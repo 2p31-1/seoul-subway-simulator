@@ -24,6 +24,20 @@ const EVER_BLUE: f64 = rgb(0x195ca6);
 
 const VAL_GREEN: f64 = rgb(0x67b547);
 
+/// The roof of a VAL 208 comes down to the nose over this length.
+pub const VAL_BROW: f64 = 1.15;
+/// The green line of the U Line widens towards the nose and bends upwards.
+/// Lower and upper edge by the distance from the tip, read from B06:
+/// https://2427junction.com/61a-8u103.jpg
+fn val_sweep(z: f64) -> UV {
+    let q = clamp((1.45 - z) / 1.4, 0., 1.);
+    [1.19 + 0.27 * js::pow(q, 2.2), 1.261 + 0.78 * js::pow(q, 3.2)]
+}
+/// The nose leans back by 0.7 m between the lip and the roof.
+fn val_rake(y: f64) -> f64 {
+    if y < 1.04 { 0.25 * js::pow((1.04 - y) / 0.285, 2.) } else { 0.74 * js::pow((y - 1.04) / 1.91, 1.8) }
+}
+
 // Each half of the lower roundel is painted on its sliding door. The crown
 // above the lintel stays fixed. No paint crosses a window or the centre seal.
 pub fn sillim_door(m: &CoachMesh, f: &TrainSpec, x: f64, z: f64, d: f64) {
@@ -43,11 +57,23 @@ pub fn automated_bay(m: &CoachMesh, f: &TrainSpec, x: f64, a: f64, b: f64, j: f6
     if f.code == "Kj" {
         let lead = j == 0.;
         if lead {
-            m.patch(PAINT, VAL_GREEN, &(|u: f64, v: f64| S(a + u * 0.87, mix(mix(1.379, 1.19, u), mix(1.727, 1.261, u), v))), 4., 1.);
-            m.sticker(DARK_GLYPH, if reverse { PLACARD.service } else { PLACARD.number }, &S, a + 0.183, 2.59, -side * 0.301, 0.175);
-            m.sticker(INK, PLACARD.operator, &S, a + 0.267, 1.158, -side * 0.381, 0.109);
+            let nose = -f.length / 2.;
+            let end = js::min(b, nose + 1.45);
+            m.patch(PAINT, VAL_GREEN, &(|u: f64, v: f64| {
+                let z = mix(a, end, u);
+                let [lo, hi] = val_sweep(z - nose);
+                S(z, mix(lo, hi, v))
+            }), 6., 1.);
+            m.sheet(PAINT, VAL_GREEN, &S, end, 1.19, b, 1.261, None);
+            m.sticker(DARK_GLYPH, if reverse { PLACARD.service } else { PLACARD.number }, &S, nose + 0.63, 2.2, -side * 0.301, 0.19);
+            m.sticker(INK, PLACARD.operator, &S, nose + 0.47, 1.155, -side * 0.34, 0.098);
+            // Joint with the nose, and the hatch over the wheel.
+            let line = side_at(x + side * 0.008);
+            m.sheet(RUBBER, rgb(0x23282c), &line, a - 0.007, 0.755, a + 0.007, 3.23, None);
+            m.sheet(RUBBER, rgb(0x5a6064), &line, a + 0.45, 0.755, a + 0.456, 1.17, None);
+        } else {
+            m.sheet(PAINT, VAL_GREEN, &S, a, 1.19, b, 1.261, None);
         }
-        m.sheet(PAINT, VAL_GREEN, &S, if lead { a + 0.87 } else { a }, 1.19, b, 1.261, None);
     } else if f.code == "Kk" && j != 1. {
         let dir = if j == 0. { 1. } else { -1. };
         let start = if dir > 0. { a } else { b };
@@ -149,8 +175,13 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     let S = |depth: f64| {
         move |x: f64, y: f64| {
             let u = js::abs(x) / half;
-            let rake = if val { 0.237 * js::max(0., y - 1.33) / 2. } else { 0.117 * js::pow(y - 1.78, 2.) };
+            let rake = if val { val_rake(y) } else { 0.117 * js::pow(y - 1.78, 2.) };
             let curve = if val { 0.105 * js::pow(u, 6.) } else { 0.183 * js::pow(u, 4.) + 0.075 * u * u };
+            if val {
+                // Straight sides behind the nose. The brow over the glass meets the roof.
+                let lean = js::min(curve + rake * (1. - 0.12 * js::pow(u, 4.)), g.shoulder - z - 0.065 - 0.004);
+                return [sign * x, y, sign * (z + 0.065 + lean - depth)];
+            }
             [sign * x, y, sign * (z + 0.065 + curve + rake * (1. - 0.64 * js::pow(u, 4.)) - depth)]
         }
     };
@@ -183,8 +214,10 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     }
     let base = f.floor - 0.225;
     let top = rows[rows.len() - 1];
-    let join = if mirror { g.back } else { g.front };
-    let cap = |x: f64| g.eave + (f.height - g.eave) * js::pow(js::max(0., 1. - js::pow(x / half, 2.)), 0.29);
+    let join = if mirror { g.back } else { g.shoulder };
+    // The crown is low where the roof of the U Line starts.
+    let brow = if val { 0.3 } else { 1. };
+    let cap = |x: f64| g.eave + brow * (f.height - g.eave) * js::pow(js::max(0., 1. - js::pow(x / half, 2.)), 0.29);
     let last = |x: f64| top[0] + (if kn { 0.033 * js::max(0., 1. - js::pow(x / (half * top[1]), 2.)) } else { 0. });
     let across = |lo: &dyn Fn(f64) -> f64, hi: &dyn Fn(f64) -> f64, c: f64, depth: f64| {
         let face = S(depth);
@@ -229,16 +262,25 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
                 PAINT,
                 VAL_GREEN,
                 &(|u: f64, v: f64| {
-                    let y = mix(1.456 - 0.077 * u, 1.855 - 0.128 * u, v);
-                    [sign * (x + d * 0.007), y, mix(edge(x, y)[2], join, u)]
+                    // Both edges start on the slanted corner.
+                    let edge_at = |k: usize| {
+                        let mut from = 0.2;
+                        for _ in 0..6 {
+                            from = edge(x, val_sweep(from)[k])[2] - z;
+                        }
+                        let from = mix(from, join - z, u);
+                        [from, val_sweep(from)[k]]
+                    };
+                    let ([a, lo], [b, hi]) = (edge_at(0), edge_at(1));
+                    [sign * (x + d * 0.007), mix(lo, hi, v), sign * (z + mix(a, b, v))]
                 }),
-                6.,
+                8.,
                 3.,
             );
             m.patch(
                 PAINT,
                 VAL_GREEN,
-                &(|u: f64, v: f64| S(0.014)(d * half * mix(0.809 - 0.014 * v, 1., u), mix(1.455, 2.123 - 0.268 * u, v))),
+                &(|u: f64, v: f64| S(0.014)(d * half * mix(0.809 - 0.014 * v, 1., u), mix(1.45, 2.1 - 0.29 * u, v))),
                 7.,
                 3.,
             );
@@ -266,6 +308,21 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
             }),
             32.,
             1.,
+        );
+    }
+    if val {
+        // From the low crown over the glass up to the full roof.
+        m.patch(
+            PAINT,
+            white,
+            &(|u: f64, v: f64| {
+                let x = half * js::sin(js::PI * (u - 0.5));
+                let rise = mix(brow, 1., js::sin(v * js::PI / 2.));
+                let y = g.eave + rise * (f.height - g.eave) * js::pow(js::max(0., 1. - js::pow(x / half, 2.)), 0.29);
+                [sign * x, y, sign * (join + VAL_BROW * v)]
+            }),
+            32.,
+            6.,
         );
     }
     let sticker = |mat: Finish, rect: Rect, x: f64, y: f64, w: f64, h: f64| {

@@ -474,13 +474,15 @@ m.fill(TRIM, steel, &S, &[[d * 0.927, 0.469], [d * 1.419, 0.469], [d * 1.516, 0.
 m.fill(TRIM, steel, &S, &[[d * 0.784, 0.469], [d * 0.927, 0.469], [d * 0.927, 0.649], [d * 0.784, 0.616]]);
 m.box_(TRIM, rgb(0x343639), [d * 1.487, 0.735, front + 0.644], [0.059, 0.392, 0.815]);
 }
+// The two ribbed blocks sit inside the opening, behind the front.
 let x = d * (if white { 0.852 } else { 0.805 });
-m.housing(TRIM, rgb(0x282a2d), [x, 0.853, front + 0.103], [if white { 0.339 } else { 0.423 }, 0.337, 0.261], 0.055, 'z', 4.);
+let deep = front + if white { 0.11 } else { 0.07 };
+m.housing(TRIM, rgb(0x1f2123), [x, 0.853, deep + 0.103], [if white { 0.339 } else { 0.423 }, 0.337, 0.261], 0.055, 'z', 4.);
 for k in js::range(0., 5.) {
 let y = 0.724 + k * 0.058;
-m.box_(TRIM, rgb(0x626361), [x, y, front - 0.038], [if white { 0.286 } else { 0.371 }, 0.029, 0.066]);
+m.box_(TRIM, rgb(0x4d4f4e), [x, y, deep - 0.038], [if white { 0.286 } else { 0.371 }, 0.029, 0.066]);
 if m.detailed {
-m.box_(TRIM, rgb(0x868784), [x, y + 0.013, front - 0.058], [if white { 0.28 } else { 0.365 }, 0.008, 0.027]);
+m.box_(TRIM, rgb(0x6d6f6c), [x, y + 0.013, deep - 0.058], [if white { 0.28 } else { 0.365 }, 0.008, 0.027]);
 }
 }
 let socket = d * (if white { 1.182 } else { 1.288 });

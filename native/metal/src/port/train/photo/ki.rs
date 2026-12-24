@@ -75,10 +75,119 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     }
 }
 
+/// The white body is cut open in the middle, from here down, and comes 0.54 m
+/// below the floor on both sides. 391008 and 391912, the lime batch:
+/// https://cdn.goyang1.com/news/photo/202306/20204_40337_5919.jpg
+const LINTEL: f64 = 0.03;
+const HEM: f64 = -0.535;
+const OPENING: f64 = 1.05;
+
+/// Cheeks, the recess between them with what hangs in it, and the snow plough.
+/// `P` is the surface of the nose at a depth. Placed by the two photographs.
+fn chin<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, P: &impl Fn(f64) -> R) {
+    let b = f.floor;
+    let nose = -f.length / 2.;
+    let back = nose + 0.47;
+    let dark = rgb(0x14171a);
+    let n = if m.distant { 4. } else { 10. };
+    for d in SIDES {
+        // The lower corner by the opening is round, and so is the outer one.
+        let lip = |v: f64| HEM + (LINTEL - HEM) * v;
+        let inner = |v: f64| OPENING + 0.06 * js::pow(js::max(0., 1. - v * 7.), 2.) - 0.05 * js::pow(js::max(0., v * 14. - 13.), 2.);
+        m.patch(PAINT, WHITE, &(|u: f64, v: f64| P(0.)(d * mix(inner(v), g.half, u), b + lip(v))), 2. * n, n);
+        m.patch(
+            PAINT,
+            WHITE,
+            &(|u: f64, v: f64| {
+                let y = b + mix(HEM, LINTEL + 0.2, v);
+                [d * g.half, y, mix(P(0.)(g.half, y)[2], g.front + 0.16, u)]
+            }),
+            2.,
+            2.,
+        );
+        let edge = |depth: f64| {
+            let down = js::range_to(0., n).map(|j| 1. - j / n).map(|v| P(depth)(d * inner(v), b + lip(v)));
+            let out = js::range_to(1., n).map(|j| P(depth)(d * mix(inner(0.), g.half, j / n), b + HEM));
+            down.chain(out).collect::<Vec<_>>()
+        };
+        m.loft(TRIM, rgb(0x5b6065), &edge(0.), &edge(-0.05), false);
+        let seam = |y: f64| js::range_to(0., n).map(|j| P(0.003)(d * mix(OPENING, g.half, j / n), b + y)).collect::<Vec<_>>();
+        m.loft(RUBBER, rgb(0x3f4449), &seam(-0.034), &seam(-0.045), false);
+        m.sheet(TRIM, rgb(0x24282b), &side_at(d * OPENING), P(0.)(OPENING, b)[2], b + HEM, back, b + LINTEL, None);
+        // Brake hoses hang from a round notch at the edge.
+        let notch = |z: f64| [d * 1.09, b - 0.2, P(z)(1.09, b - 0.2)[2]];
+        m.rod(RUBBER, dark, notch(-0.03), notch(0.004), 0.092, 14., 0.092, true);
+        if m.distant {
+            continue;
+        }
+        m.rod(ALLOY, rgb(0x8d9294), notch(0.004), notch(0.035), 0.05, 10., 0.044, true);
+        // Ribbed anticlimber and the row of sockets below it.
+        let x = d * 0.82;
+        let z = nose + 0.2;
+        m.box_(TRIM, rgb(0x33383c), [x, b - 0.13, z + 0.1], [0.2, 0.22, 0.2]);
+        for j in js::range(0., 3.) {
+            m.housing(ALLOY, rgb(0xc3c8cb), [x, b - 0.066 - 0.062 * j, z - 0.01], [0.152, 0.052, 0.05], 0.012, 'z', 3.);
+        }
+        m.box_(TRIM, rgb(0x1e2225), [d * 0.86, b - 0.336, z + 0.05], [0.4, 0.104, 0.1]);
+        for j in js::range(0., 4.) {
+            m.box_(ENAMEL, if j == 1. { rgb(0x66705a) } else { rgb(0x30353a) }, [d * (0.72 + 0.092 * j), b - 0.336, z - 0.004], [0.068, 0.066, 0.012]);
+        }
+    }
+    // Roof and rear wall of the recess.
+    m.patch(TRIM, dark, &(|u: f64, v: f64| {
+        let x = (2. * u - 1.) * OPENING;
+        [x, b + LINTEL, mix(P(0.)(x, b + LINTEL)[2], back, v)]
+    }), n, 1.);
+    m.sheet(RUBBER, dark, &flat_at(back), -OPENING, b + HEM, OPENING, b + LINTEL, None);
+    m.box_(TRIM, rgb(0x23272a), [0., b - 0.43, nose + 0.4], [2.02, 0.09, 0.12]);
+    // A cast coupler with an open mouth, as on 391008. 391912 wears a cover.
+    let y = b - 0.14;
+    let near = nose - 0.05;
+    m.rod(TRIM, rgb(0x4b4f51), [0., y, back], [0., y, near + 0.2], 0.1, 12., 0.1, true);
+    m.housing(ALLOY, rgb(0x8c8a84), [0., y, near + 0.14], [0.36, 0.33, 0.28], 0.03, 'z', 4.);
+    m.ring_with(ALLOY, rgb(0xa3a19a), &flat_at(near - 0.004), 0., y, 0.35, 0.32, 0.03, 0.05, &flat_at(near - 0.004), 0.02, 4.);
+    m.round(RUBBER, dark, &flat_at(near - 0.003), 0., y, 0.255, 0.225, 0.02, 4.);
+    m.rod(ALLOY, rgb(0xb3ae9f), [0.04, y + 0.03, near], [-0.02, y, near - 0.09], 0.055, 10., 0.03, true);
+    m.box_(TRIM, rgb(0x5d5e5b), [0., y - 0.2, near + 0.16], [0.3, 0.07, 0.2]);
+    // Plough: a flat plate between the cheeks.
+    let plate = nose + 0.13;
+    m.box_(ALLOY, rgb(0xaab3bc), [0., 0.505, plate], [2.05, 0.34, 0.022]);
+    m.box_(TRIM, rgb(0x565c61), [0., 0.672, plate + 0.02], [2.05, 0.02, 0.06]);
+    if m.distant {
+        return;
+    }
+    for d in SIDES {
+        m.box_(TRIM, rgb(0x3a3f43), [d * 0.7, 0.62, plate + 0.17], [0.08, 0.2, 0.32]);
+    }
+    // One hose hangs in a wide loop, the other lies over the plough. The
+    // points are read from 391912: across and down from the lintel, and forward.
+    let hose = |c: f64, r: f64, points: &[V]| {
+        let path = points.iter().map(|[x, y, z]| [*x, b + LINTEL - y, plate - z]).collect::<Vec<_>>();
+        m.tube(RUBBER, c, &path, r, 6., false);
+    };
+    hose(
+        rgb(0x1d2022),
+        0.021,
+        &[
+            [0.54, 0.2, -0.08], [0.52, 0.33, 0.02], [0.4, 0.55, 0.06], [0.35, 0.69, 0.07], [0.41, 0.8, 0.07], [0.52, 0.84, 0.07],
+            [0.8, 0.8, 0.07], [1.05, 0.8, 0.07], [1.21, 0.7, 0.06], [1.24, 0.53, 0.05], [1.2, 0.34, 0.03], [1.1, 0.24, 0.],
+        ],
+    );
+    hose(
+        rgb(0x1d2022),
+        0.026,
+        &[[-0.56, 0.22, -0.08], [-0.52, 0.34, 0.02], [-0.43, 0.47, 0.06], [-0.3, 0.57, 0.07], [-0.13, 0.63, 0.07], [0.08, 0.64, 0.06], [0.27, 0.64, 0.05]],
+    );
+    for x in [0.54, -0.56] {
+        m.rod(TRIM, rgb(0x565b5d), [x, b - 0.1, plate + 0.3], [x, b - 0.14, plate + 0.06], 0.036, 10., 0.036, true);
+        m.rod(ALLOY, rgb(0xc4c6c2), [x, b - 0.14, plate + 0.07], [x, b - 0.14, plate + 0.04], 0.052, 12., 0.046, true);
+    }
+    m.housing(ALLOY, rgb(0xb6b5ab), [0.09, b + LINTEL - 0.56, plate - 0.06], [0.11, 0.16, 0.05], 0.012, 'z', 3.);
+}
+
 pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let b = f.floor;
     let h = g.half;
-    let base = b - 0.225;
     let top = g.eave;
     let foot = b + 0.247;
     let ledge = b + 0.642;
@@ -114,7 +223,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             n,
         );
     };
-    row(PAINT, WHITE, base, foot, &outer, 4., 0.);
+    row(PAINT, WHITE, b + LINTEL, foot, &outer, 3., 0.);
     let shoulder = |y: f64| 1.555 - 0.65 * js::pow((y - foot) / (ledge - foot), 2.);
     row(PAINT, GRAPHITE, foot, ledge, &shoulder, 9., 0.);
     row(PAINT, LIME, ledge, sill, &frame, 8., 0.);
@@ -224,7 +333,6 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     }
     row(RUBBER, SEAL, sill - 0.036, sill, &(|y: f64| width(sill) + 0.038 - (sill - y) * 0.51), 1., 0.004);
     row(TRIM, rgb(0x363b47), head, head + 0.026, &(|_: f64| 1.24), 1., 0.005);
-    row(TRIM, rgb(0x858a91), base + 0.029, base + 0.038, &outer, 1., 0.006);
     m.patch(
         PAINT,
         WHITE,
@@ -236,16 +344,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         42.,
         1.,
     );
-    m.patch(
-        TRIM,
-        rgb(0x4d535e),
-        &(|u: f64, v: f64| {
-            let x = mix(-h, h, u);
-            [x, base, mix(S(x, base)[2], g.front, v)]
-        }),
-        32.,
-        1.,
-    );
+    chin(m, f, g, &paint_at);
     m.sticker(INK, PLACARD.service, &paint_at(0.013), 0.588, b + 2.066, -0.446, 0.19);
     m.sticker(INK, PLACARD.destination, &paint_at(0.013), -0.324, b + 2.066, -1.047, 0.217);
     m.sticker(GLYPH, PLACARD.emblem, &paint_at(0.012), 0., b + 0.435, -0.55, 0.145);

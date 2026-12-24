@@ -17,7 +17,7 @@ cp "$binary" "$app/Contents/MacOS/seoul-metal"
 # The scene reads its files by the same paths as below native/assets/. Globs: some
 # names are composed at run time, and a missing file only leaves a gap in the
 # picture.
-files="$(cd "$root/native/assets" && printf '%s\n' data/seoul*.{json,bin} data/service/* data/satellite/*.webp \
+files="$(cd "$root/native/assets" && printf '%s\n' data/seoul*.{json,bin} data/service/* data/town/*.bin data/satellite/*.webp \
     art/*.png art/seoul/*.webp materials/*.{jpg,hdr} audio/regions.json)"
 scene=0
 while IFS= read -r file; do
@@ -38,3 +38,5 @@ plutil -lint "$plist" >/dev/null
 printf 'APPL????' > "$app/Contents/PkgInfo"
 # Downloaded or copied files may carry quarantine flags, which are rejected.
 xattr -cr "$app"
+# No operator's name may be in the app. See docs/metal-parity/operators.md.
+"$here/scripts/check-names.py" "$app"

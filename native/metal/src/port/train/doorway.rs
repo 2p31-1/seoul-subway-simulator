@@ -27,18 +27,22 @@ pub fn light(code: &str) -> Option<Light> {
 }
 
 /// Leaves that swing clear and open outside the body: flush ones on the Shinbundang
-/// cars, and ones that stand proud of the side even when closed on the EverLine.
+/// cars and the AREX express, and ones that stand proud of the side even when closed
+/// on the EverLine.
+/// https://2427junction.com/koreaseoularex1000.html
 pub fn plug(code: &str) -> bool {
-    code == "Kg" || code == "Kk"
+    matches!(code, "Kg" | "Kk" | "KeX")
 }
 
-/// Radius of the upper and lower corners of the hole in the side. The AREX, GTX and
-/// Incheon Line 2 doors and the light rail cars are not measured yet.
+/// Radius of the upper and lower corners of the hole in the side. The AREX local, GTX
+/// and Incheon Line 2 doors and the light rail cars are not measured yet.
 fn corners(code: &str) -> Option<[f64; 2]> {
     Some(match code {
         "K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki" => [0.085, 0.07],
         // The lower corners sit behind a wider step on these.
         "K2" | "K3" | "K4" | "K5" | "K6" | "K7" | "K8" | "K9" | "Ka" | "Kg" => [0.085, 0.],
+        // Square doors. Only the seam is needed, the radius is a guess.
+        "KeX" => [0.02, 0.],
         _ => return None,
     })
 }

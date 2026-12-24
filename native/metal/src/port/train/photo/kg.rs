@@ -1,6 +1,7 @@
 //! src/train/photo/Kg.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::operators::{Operator, Slot, has_mark, paint};
 use crate::train::util::*;
 // Shinbundang D000. The proportions below are visual estimates, in metres.
 // D109 and D112 (forward), D111 (tail lights and central rescue door)
@@ -18,33 +19,6 @@ const CRIMSON: f64 = rgb(0xb91b35);
 const SILVER: f64 = rgb(0xd7d8d6);
 const MASK: f64 = rgb(0x151b24);
 const SEAL: f64 = rgb(0x0d1016);
-
-// Small strokes in the existing paint mesh; the wordmark moves with its panel.
-fn wordmark(m: &CoachMesh, S: Surface) {
-    let stroke = |x: f64, y: f64, u: f64, v: f64, w: f64| {
-        let len = js::hypot(&[u - x, v - y]);
-        let a = (v - y) * w / (2. * len);
-        let b = (x - u) * w / (2. * len);
-        m.quad(PAINT, rgb(0xfffaf0), S(x + a, y + b), S(u + a, v + b), S(u - a, v - b), S(x - a, y - b), None, None, None);
-    };
-    stroke(0., 0., 0., 1., 0.2);
-    for y in [0., 1.] {
-        stroke(-0.14, y, 0.33, y, 0.133);
-    }
-    stroke(0.33, 0., 0.55, 0.18, 0.158);
-    stroke(0.55, 0.18, 0.55, 0.82, 0.186);
-    stroke(0.55, 0.82, 0.33, 1., 0.158);
-    stroke(0.762, 0., 1.422, 1., 0.136);
-    stroke(0.744, 1., 1.402, 0., 0.233);
-    for x in [1.58, 2.11, 2.34, 2.83, 3.07] {
-        stroke(x, 0., x, 0.77, 0.11);
-    }
-    stroke(2.34, 0.77, 2.83, 0., 0.107);
-    stroke(1.56, 0., 1.956, 0., 0.111);
-    for y in [0., 0.385, 0.77] {
-        stroke(3.06, y, 3.502, y, 0.108);
-    }
-}
 
 pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool) {
     let s = js::sign(x);
@@ -72,7 +46,7 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
         return;
     }
     let mid = (z0 + z1) / 2.;
-    wordmark(m, &(|u: f64, v: f64| [x + s * 0.008, b + 0.324 + 0.239 * v, mid - s * ((u - 1.75) * 0.267 + 0.052 * v)]));
+    paint(m, Operator::Shinbundang, Slot::WordOnDark, &side_at(x + s * 0.008), mid, b + 0.444, -s * 1.01, 0.262);
 }
 
 fn coupler(m: &CoachMesh, z: f64) {
@@ -251,7 +225,9 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     label(PLACARD.service, 0.917, 3.232, 0.553, 0.218, INK);
     label(if rear { PLACARD.tail_number } else { PLACARD.number }, 0., 1.235, 0.578, 0.151, GLYPH);
     m.round(PAINT, CRIMSON, &S, 0., 1.521, 0.169, 0.168, 0.007, 2.);
-    label(PLACARD.emblem, 0., 1.521, 0.143, 0.143, INK);
+    if has_mark(Operator::Shinbundang) {
+        label(PLACARD.emblem, 0., 1.521, 0.143, 0.143, INK);
+    }
     // Single central lens in the rescue door, above the DX plate.
     m.round(RUBBER, SEAL, &S, 0., 1.852, 0.237, 0.237, 0.118, 5.);
     m.round(CHROME, rgb(0x70727b), &shell(0.026), 0., 1.852, 0.168, 0.168, 0.084, 5.);

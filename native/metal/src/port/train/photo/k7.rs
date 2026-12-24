@@ -24,8 +24,6 @@ const LINE: f64 = 0.018;
 
 const FINISH: Finish = Finish::new([0.335, 0.48, 0.064, 2.]);
 
-const PILOT: Finish = Finish::new([0.39, 0.24, 0.28, 2.]);
-
 pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool) {
     let q = side_at(x + js::sign(x) * 0.0035);
     let h = f.floor + WAIST;
@@ -51,8 +49,8 @@ fn gear(m: &CoachMesh, f: &TrainSpec) {
     let front = |x: f64, t: f64| [x, t, z + 0.274 + 0.138 * js::pow(x / 1.4, 4.) + 0.054 * (h - t)];
     let plate = |a: f64, b: f64, bottom: f64, upper: &dyn Fn(f64) -> f64| {
         m.patch(
-            PILOT,
-            rgb(0xd5d6cc),
+            PAINT,
+            rgb(0xdfe0db),
             &(|u: f64, v: f64| {
                 let x = mix(a, b, u);
                 front(x, mix(bottom, upper(js::abs(x)), v))
@@ -63,10 +61,16 @@ fn gear(m: &CoachMesh, f: &TrainSpec) {
     };
     let bottom = 0.202;
     let lip = 0.504;
-    plate(-0.519, 0.519, bottom, &(|_: f64| lip));
+    // White plate with a wide well. Its lower corners are rounded, as on
+    // the second batch at Dobongsan (photo 9525a4d4, car number unread).
+    let rim = |x: f64| {
+        let t = clamp((x - 0.51) / 0.21, 0., 1.);
+        mix(lip, h - 0.022, 0.5 * t + 0.5 * t * t * t)
+    };
+    plate(-0.51, 0.51, bottom, &rim);
     for s in SIDES {
-        plate(s * 0.519, s * 0.641, bottom, &(|x: f64| mix(lip, h - 0.022, (x - 0.519) / 0.122)));
-        plate(s * 0.641, s * 1.39, bottom, &(|_: f64| h - 0.022));
+        plate(s * 0.51, s * 0.72, bottom, &rim);
+        plate(s * 0.72, s * 1.39, bottom, &(|_: f64| h - 0.022));
         let turn = |u: f64, v: f64| {
             let t = mix(bottom, h - 0.022, v);
             let x = 1.39 + u * (0.026 + 0.046 * v);
@@ -74,20 +78,23 @@ fn gear(m: &CoachMesh, f: &TrainSpec) {
             p[2] += 0.44 * u;
             p
         };
-        m.patch(PILOT, rgb(0xa3a9a9), &turn, 3., 2.);
+        m.patch(PAINT, rgb(0xc9cbc6), &turn, 3., 2.);
         let block = front(s * 0.978, h - 0.102);
         m.housing(RUBBER, rgb(0x191b1f), block, [0.196, 0.206, 0.037], 0.024, 'z', 4.);
         m.box_(TRIM, GRAPHITE, [block[0], block[1] + 0.02, block[2] - 0.03], [0.105, 0.117, 0.037]);
         m.rod(ALLOY, rgb(0x717370), [block[0], block[1], block[2] - 0.045], [block[0], block[1], block[2] - 0.062], 0.026, 8., 0.026, true);
-        let recess = [front(s * 0.519, lip), front(s * 0.641, h - 0.022), front(s * 1.39, h - 0.022)];
+        let mut recess = js::range_to(0., 6.).map(|i| 0.51 + 0.035 * i).map(|x| front(s * x, rim(x))).collect::<Vec<_>>();
+        recess.push(front(s * 1.39, h - 0.022));
         m.loft(TRIM, rgb(0x454942), &recess, &recess.iter().copied().map(|[x, t, p]| [x, t, p + 0.128]).collect::<Vec<_>>(), false);
     }
     m.box_(TRIM, rgb(0x10151a), [0., h - 0.21, z + 0.59], [2.75, 0.615, 0.19]);
-    m.box_(RUBBER, rgb(0x151718), [0., y, z + 0.318], [1.09, 0.301, 0.23]);
-    m.box_(TRIM, rgb(0x5d605f), [0., y, z + 0.028], [0.447, 0.261, 0.397]);
-    m.housing(ALLOY, rgb(0xa4a69e), [0., y, z - 0.123], [0.43, 0.301, 0.096], 0.022, 'z', 4.);
+    m.box_(RUBBER, rgb(0x0c0e10), [0., 0.3 + h / 2. - 0.05, z + 0.47], [1.5, h - 0.4, 0.05]);
+    // The head hardly reaches past the plate.
+    let z = z + 0.2;
+    m.box_(TRIM, rgb(0x3b3e3e), [0., y, z + 0.028], [0.447, 0.261, 0.397]);
+    m.housing(ALLOY, rgb(0x5d605e), [0., y, z - 0.123], [0.43, 0.301, 0.096], 0.022, 'z', 4.);
     m.round(RUBBER, rgb(0x111517), &flat_at(z - 0.172), 0., y, 0.361, 0.215, 0.012, 5.);
-    m.ring(TRIM, rgb(0x939489), &flat_at(z - 0.175), 0., y, 0.396, 0.246, 0.019, 0.019);
+    m.ring(TRIM, rgb(0x62645e), &flat_at(z - 0.175), 0., y, 0.396, 0.246, 0.019, 0.019);
     m.rod(TRIM, rgb(0x64625a), [-0.096, y, z - 0.155], [0.014, y - 0.004, z - 0.28], 0.073, 8., 0.046, true);
     m.box_(TRIM, rgb(0x565854), [0.102, y - 0.011, z - 0.193], [0.085, 0.116, 0.089]);
     m.rod(RUBBER, SEAL, [0.013, y - 0.004, z - 0.28], [0.013, y - 0.004, z - 0.284], 0.024, 10., 0.024, true);

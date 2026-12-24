@@ -1,6 +1,7 @@
 //! src/train/conventional.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::*;
 use crate::train::intercity::{CarModel, IntercityCar, Railcar, cross, minus, normalize};
 use crate::train::util::*;
@@ -30,36 +31,6 @@ fn chassis(m: &CoachMesh, spacing: f64) {
     m.box_(RUBBER, COAL, [0., 0.65, 0.], [1.8, 0.52, 0.79]);
 }
 
-// The wordmark is made from short strokes so coaches share the same
-// material and never allocate a separate text atlas.
-fn korail(m: &CoachMesh, S: Surface, w: f64) {
-    let mark = [
-        [0., 0., 0., 1.],
-        [0., 0.45, 0.73, 1.],
-        [0.18, 0.61, 0.74, 0.],
-        [1.97, 0., 1.97, 1.],
-        [1.97, 1., 2.58, 1.],
-        [2.58, 1., 2.58, 0.53],
-        [2.58, 0.53, 1.97, 0.53],
-        [2.24, 0.53, 2.67, 0.],
-        [2.86, 0., 3.25, 1.],
-        [3.25, 1., 3.63, 0.],
-        [3.03, 0.34, 3.48, 0.34],
-        [3.87, 0., 3.87, 1.],
-        [4.22, 1., 4.22, 0.],
-        [4.22, 0., 4.87, 0.],
-    ];
-    let at = |x: f64, y: f64| S((x - 2.43 + y * 0.09) * w / 5., (y - 0.5) * w / 5.);
-    for [a, b, c, d] in mark.iter() {
-        let k = 0.09 / js::hypot(&[c - a, d - b]);
-        let x = (b - d) * k;
-        let y = (c - a) * k;
-        m.quad(PAINT, BLUE, at(a + x, b + y), at(c + x, d + y), at(c - x, d - y), at(a - x, b - y), None, None, None);
-    }
-    m.ring_with(PAINT, BLUE, &at, 1.33, 0.5, 1.02, 1.12, 0.49, 0.18, &at, 0.3, 2.);
-    m.quad(PAINT, BLUE, at(0.79, 0.86), at(1.31, 0.69), at(1.87, 0.12), at(1.43, 0.37), None, None, None);
-}
-
 // No. 8224 hauling a Mugunghwa. The recessed lamps sit above a solid
 // blue buffer beam with two hose loops and a central coupler.
 // https://yamacyan77.up.seesaa.net/00402266N000000002/8222_mug_1213.jpg
@@ -73,7 +44,7 @@ pub(super) fn locomotive(m: &CoachMesh) {
         let side = side_at(s * 1.514);
         // Blue sloping eaves and ventilation grilles above the white flank.
         m.quad(PAINT, BLUE, [1.5 * s, 3.26, -7.77], [1.5 * s, 3.26, 7.77], [1.23 * s, 3.85, 7.49], [1.23 * s, 3.85, -7.49], None, None, None);
-        korail(m, &(|x: f64, y: f64| side(-s * x, y + 2.35)), 3.12);
+        paint(m, Operator::Rail, Slot::Word, &(|x: f64, y: f64| side(-s * x, y)), 0., 2.35, 3.2, 0.74);
         for end in SIDES {
             m.sheet(PAINT, rgb(0x97999b), &side, end * 5.94, 1.22, end * 6.8, 3.22, None);
             m.sheet(PAINT, IVORY, &side_at(s * 1.524), end * 5.98, 1.26, end * 6.76, 3.21, None);
@@ -160,7 +131,7 @@ pub(super) fn locomotive(m: &CoachMesh) {
         }
         m.sheet(PAINT, rgb(0x8b2935), &face(0.019), -0.165, 2.42, 0.165, 2.72, None);
         m.round(if s < 0. { LED } else { RUBBER }, if s < 0. { rgb(0xfff1d1) } else { COAL }, &face(0.035), 0., 2.56, 0.19, 0.19, 0.09, 2.);
-        korail(m, &(|x: f64, y: f64| [s * x, 2.07 + y, s * 9.34]), 1.56);
+        paint(m, Operator::Rail, Slot::Word, &(|x: f64, y: f64| [s * x, y, s * 9.34]), 0., 2.07, 1.6, 0.37);
         // Fleet number 8224, with twin lower lamp clusters.
         let digit = |x: f64, y: f64| [x, y, s * 9.35];
         for (i, bars) in ["abcdefg", "abged", "abged", "fgbc"].into_iter().enumerate() {
@@ -223,30 +194,13 @@ fn saloon(m: &CoachMesh, itx: bool, cab: bool, last: bool) {
                 m.sheet(ALLOY, rgb(0x757d86), &at(0.033), z0, 1.03 + j * 0.145, z1, 1.072 + j * 0.145, None);
             }
             if cab {
-                let logo = |x: f64, y: f64| at(0.05)(-7.14 - s * (x + 0.14 * y), 1.47 + y);
-                m.sheet(ALLOY, STEEL, &logo, -0.397, -0.104, -0.34, 0.079, None);
-                m.sheet(PAINT, SCARLET, &logo, -0.389, 0.106, 0.21, 0.143, None);
-                m.sheet(ALLOY, STEEL, &logo, -0.26, 0.019, -0.087, 0.066, None);
-                m.sheet(ALLOY, STEEL, &logo, -0.2, -0.104, -0.14, 0.065, None);
-                for d in SIDES {
-                    m.quad(
-                        ALLOY,
-                        STEEL,
-                        logo(0.05 - d * 0.086, -0.104),
-                        logo(0.11 - d * 0.086, -0.104),
-                        logo(0.11 + d * 0.086, 0.068),
-                        logo(0.05 + d * 0.086, 0.068),
-                        None,
-                        None,
-                        None,
-                    );
-                }
+                paint(m, Operator::Intercity, Slot::WordOnDark, &at(0.05), -7.14, 1.489, -s * 0.66, 0.247);
                 m.quad(PAINT, IVORY, side(z0, 1.92), side(z0 - 1.39, 0.98), side(z0, 0.98), side(z0 + 0.28, 1.92), None, None, None);
                 m.quad(PAINT, ITX_RED, side(start, 1.85), side(start, 3.22), side(-7.18, 3.22), side(-8.54, 1.85), None, None, None);
             }
         } else {
             m.sheet(PAINT, BLUE, &side, start, 3.04, z1, 3.24, None);
-            korail(m, &(|x: f64, y: f64| at(0.031)(s * (7.55 - x), 1.46 + y)), 1.59);
+            paint(m, Operator::Rail, Slot::Word, &(|x: f64, y: f64| at(0.031)(s * (7.55 - x), y)), 0., 1.46, 1.62, 0.38);
         }
         let n = if cab {
             8.

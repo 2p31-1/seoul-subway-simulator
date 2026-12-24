@@ -5,6 +5,7 @@ use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::printing::PLACARD;
 use crate::train::shell::CarSpace;
+use crate::operators::{Operator, Slot, book, paint};
 use crate::train::util::*;
 
 // Gimpo Goldline 1119, the recessed six-sided light housings on 1228,
@@ -15,6 +16,13 @@ use crate::train::util::*;
 const GOLD: f64 = rgb(0xbb925d);
 const BRONZE: f64 = rgb(0x362827);
 const BLACK: f64 = rgb(0x11151b);
+
+/// Two windows and the post between them, from 1209.
+/// https://2427junction.com/61a-8gp02.jpg
+pub const LIGHT: f64 = 1.02;
+pub const POST: f64 = 0.16;
+/// The band just encloses the windows (61a-8gp04.jpg).
+const BAND: UV = [0.768, 1.8];
 
 // Surface coordinates are metres above the floor and observer's right.
 // Each section gives the outer mask and the clear aperture in half-widths.
@@ -274,16 +282,10 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     m.round(RUBBER, BLACK, &S(0.013), 0., 1.968, 0.584, 0.239, 0.039, 5.);
     legend(m, &S, PLACARD.destination, 0., 1.968, 0.535, 0.184, false);
     legend(m, &S, if rear { PLACARD.tail_number } else { PLACARD.number }, 0., 0.204, 0.422, 0.119, true);
-    // Blue and gold rail symbol at the left of the indicator.
-    for [x, color] in [[-0.644, rgb(0x4268ad)], [-0.571, rgb(0xeff7f3)], [-0.498, rgb(0xf1c636)]] {
-        m.fill(
-            PAINT,
-            color,
-            &S(0.022),
-            &[[x - 0.031, 1.89], [x + 0.02, 2.014], [x + 0.135, 2.014], [x + 0.11, 1.975], [x + 0.054, 1.975], [x + 0.012, 1.89]],
-        );
+    paint(m, Operator::Gimpo, Slot::SymbolOnDark, &S(0.022), -0.52, 1.952, 0.32, 0.13);
+    if book().get(Operator::Gimpo).own(Slot::WordOnDark).is_some() {
+        paint(m, Operator::Gimpo, Slot::WordOnDark, &S(0.022), 0.512, 1.962, 0.32, 0.15);
     }
-    m.tube(PAINT, rgb(0x5888bc), &[S(0.019)(0.37, 1.982), S(0.019)(0.51, 2.031), S(0.019)(0.654, 1.963), S(0.019)(0.48, 1.894)], 0.017, 5., false);
     m.rod(CHROME, rgb(0x6f6d70), S(0.022)(-0.085, 0.741), S(0.022)(0.227, 0.741), 0.015, 6., 0.015, true);
     wiper(m, &S, [0., 0.74], [-0.456, 1.241], [-0.707, 1.517]);
 }
@@ -298,8 +300,16 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
     let door = js::abs(x) < f.width / 2. - 0.02;
     let cab = js::abs(z0 + f.length / 2. - 0.48) < 0.001;
     let end = z0 < f.doors[0] || z1 > f.doors[(f.doors.len() as f64 - 1.) as usize];
+    let twin = matches!(&*f.code, "Km" | "Kp") && !door && !cab;
+    let last = z1 > f.doors[f.doors.len() - 1];
+    if twin && last {
+        m.sheet(PAINT, color, &P, z0, b + lower, z1, b + upper, None);
+        return;
+    }
     let w =
-        if door { js::min(0.565, f.door_width / 2. - 0.142) } else { js::max(0., js::min(l - f.door_width - 0.106, if end { 1.19 } else { 2.34 })) };
+        if twin && !end {
+            2. * LIGHT + POST
+        } else if door { js::min(0.565, f.door_width / 2. - 0.142) } else { js::max(0., js::min(l - f.door_width - 0.106, if end { 1.19 } else { 2.34 })) };
     let edge = if cab { 0.322 } else { js::max(0., (l - w) * 0.5 - 0.008) };
     let low = if door { 0.771 } else { 0.805 };
     let high = if door { 1.73 } else { 1.764 };
@@ -330,13 +340,56 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
     m.sheet(PAINT, color, &P, start, b + lower, z1, b + low, None);
     m.sheet(PAINT, color, &P, start, b + high, z1, b + js::min(upper, if door { 1.857 } else { 2.244 }), None);
     m.sheet(PAINT, color, &P, z1 - edge, b + low, z1, b + high, None);
+    if twin && !end {
+        let mid = (z0 + z1) / 2.;
+        m.sheet(PAINT, color, &P, mid - POST / 2. + 0.008, b + low, mid + POST / 2. - 0.008, b + high, None);
+    }
     if !door && f.doors.iter().copied().any(|d| js::abs(z1 - d + f.door_width / 2.) < 0.01) {
         m.sheet(PAINT, color, &P, z1, b + 1.872, z1 + f.door_width, b + upper, None);
     }
 }
 
+/// Black joint and tread around the outside doors (61a-8gp04.jpg).
+pub fn door_frame(m: &CoachMesh, f: &TrainSpec, o: f64, z: f64, height: f64) {
+    if m.distant {
+        return;
+    }
+    let side = js::sign(o);
+    let face = side_at(o + side * 0.005);
+    let b = f.floor;
+    m.ring(RUBBER, rgb(0x15181a), &face, z, b + height / 2., f.door_width + 0.05, height + 0.05, 0.05, 0.028);
+    m.box_(TRIM, rgb(0x4c4f50), [o + side * 0.014, b - 0.035, z], [0.028, 0.034, f.door_width + 0.09]);
+}
+
+/// Green and white sign beside the gangway.
+fn wheelchair(m: &CoachMesh, x: f64, y: f64, z: f64) {
+    if m.distant {
+        return;
+    }
+    let side = js::sign(x);
+    let (white, green) = (rgb(0xeef3ee), rgb(0x1f9460));
+    m.round(PAINT, white, &side_at(x + side * 0.002), z, y, 0.235, 0.235, 0.022, 4.);
+    m.ring(PAINT, green, &side_at(x + side * 0.004), z, y, 0.227, 0.227, 0.02, 0.008);
+    // The figure faces the front of the picture on both sides.
+    let P = side_at(x + side * 0.006);
+    let at = |u: f64, v: f64| P(z - side * u, y + v);
+    m.round(PAINT, green, &(|u: f64, v: f64| at(u, v)), -0.012, 0.074, 0.03, 0.03, 0.015, 4.);
+    let r = 0.004;
+    m.tube(PAINT, green, &[at(-0.012, 0.052), at(-0.006, 0.), at(0.036, -0.002), at(0.056, -0.054), at(0.076, -0.048)], r * 2., 5., false);
+    m.tube(PAINT, green, &[at(-0.01, 0.03), at(0.034, 0.026)], r * 1.4, 5., false);
+    let wheel: Vec<V> = js::range_to(0., 14.).map(|i| {
+        let t = mix(1.9, 5.9, i / 14.);
+        at(-0.004 + 0.052 * js::cos(t), -0.034 + 0.052 * js::sin(t))
+    }).collect();
+    m.tube(PAINT, green, &wheel, r * 1.4, 5., false);
+}
+
 pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool) {
-    window_band(m, f, x, z0, z1, BRONZE, 0.642, 1.923);
+    let [low, high] = BAND;
+    window_band(m, f, x, z0, z1, BRONZE, low, high);
+    if z1 > f.length / 2. - 0.3 {
+        wheelchair(m, x + js::sign(x) * 0.003, f.floor + 1.39, z1 - 0.57);
+    }
     if js::abs(z0 + f.length / 2. - 0.48) > 0.001 {
         return;
     }
@@ -346,8 +399,8 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
         BRONZE,
         &(|u: f64, v: f64| {
             let z = mix(z0, z0 + 0.97, u);
-            let y = 0.642 - 0.296 * js::pow(1. - u, 2.);
-            P(z, f.floor + mix(y, 0.642, v))
+            let y = low - (low - 0.346) * js::pow(1. - u, 2.);
+            P(z, f.floor + mix(y, low, v))
         }),
         14.,
         1.,
