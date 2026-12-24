@@ -43,7 +43,7 @@ use super::stations::gyeongin::gyeongin_station;
 use super::stations::gyeongin_halls::gyeongin_form;
 use super::stations::crossings::{has_crossing, station_crossing};
 use super::stations::sangbong::{sangbong, sangbong_fence, sangbong_island, sangbong_jungang, sangbong_wells};
-use super::stations::deck_hall::{DECK_SOFFIT, deck_hall, deck_station};
+use super::stations::deck_hall::{deck_hall, deck_soffit, deck_station};
 use super::stations::idle_edge::{idle_fill, middle_pair};
 use super::stations::incheon_screens::{glass_marks, screen_look};
 use super::stations::station_front::station_front;
@@ -4207,7 +4207,7 @@ pub(super) fn catenary_beside(
             let [min, max] = span(&roads);
             let slab = suin_slab(c, st, d);
             let vault = if deck_hall(c, st) {
-                DECK_SOFFIT
+                deck_soffit(c, st)
             } else if konkuk(c, st) {
                 7.38
             } else if c.line.code == "K2" && (st.stop.code == "237" || elevated(c, st).is_some()) {

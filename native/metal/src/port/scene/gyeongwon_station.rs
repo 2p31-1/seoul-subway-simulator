@@ -6,6 +6,7 @@ use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
+use crate::scene::other_lines::apart;
 use crate::scene::platform_finish::ROOF_DECK;
 use crate::scene::road_models::{RoadVehicle, road_body};
 use crate::scene::signs::Signs;
@@ -447,86 +448,90 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
     let left = 19.97;
     let right = 28.69;
     let mid = (left + right) / 2.;
-    let p = js::min(at(-88.), at(127.));
-    let q = js::max(at(-88.), at(127.));
-    let axis = |d: f64| x(mid, d);
-    let w = (right - left) / 2.;
-    b.sweep_with(
-        Mat::CEMENT,
-        p,
-        q,
-        &[P(-w, -2.53), P(-w, f - 0.081), P(w, f - 0.081), P(w, -2.53)],
-        0xa3a3a1,
-        2.,
-        1.5,
-        Sweep { shift: Some(&axis), ..Sweep::default() },
-    );
-    b.sweep_with(Mat::GRANITE, p, q, &[P(-w, f), P(w, f)], 0xe5e6e3, 2.41, 1.5, Sweep { shift: Some(&axis), ..Sweep::default() });
-    for sign in [-1., 1.] {
-        let rim = |d: f64| axis(d) + sign * s * (w - 0.19);
-        let bar = |d: f64| axis(d) + sign * s * (w - 0.66);
+    // Beside the shared Bundang line that platform comes from its own model.
+    let apart = apart(&c.line.code, "Kd", &st.stop.name);
+    if !apart {
+        let p = js::min(at(-88.), at(127.));
+        let q = js::max(at(-88.), at(127.));
+        let axis = |d: f64| x(mid, d);
+        let w = (right - left) / 2.;
         b.sweep_with(
-            Mat::BUMPS,
+            Mat::CEMENT,
             p,
             q,
-            &[P(-0.15, f + 0.012), P(0.15, f + 0.012)],
-            0xeec546,
-            0.6,
+            &[P(-w, -2.53), P(-w, f - 0.081), P(w, f - 0.081), P(w, -2.53)],
+            0xa3a3a1,
             2.,
-            Sweep { shift: Some(&bar), ..Sweep::default() },
+            1.5,
+            Sweep { shift: Some(&axis), ..Sweep::default() },
         );
-        b.sweep_with(
-            Mat::BASE,
-            p,
-            q,
-            &[P(-0.125, f + 2.29), P(-0.125, f + 2.93), P(0.125, f + 2.93), P(0.125, f + 2.29)],
-            0xc9cbcb,
-            1.,
-            2.,
-            Sweep { shift: Some(&rim), ..Sweep::default() },
-        );
-        b.sweep_with(
-            Mat::PAINT,
-            p,
-            q,
-            &[P(-0.135, f + 2.38), P(-0.135, f + 2.46), P(0.135, f + 2.46), P(0.135, f + 2.38)],
-            0xe4b332,
-            1.,
-            2.,
-            Sweep { shift: Some(&rim), ..Sweep::default() },
-        );
-        b.sweep_with(
-            Mat::GLASS,
-            p,
-            q,
-            &[P(0., f + 0.13), P(0., f + 2.32)],
-            0x91a9ac,
-            1.,
-            2.,
-            Sweep { shift: Some(&rim), ..Sweep::default() },
-        );
-        for i in js::range(0., 86.) {
-            let d = at(-86.8 + 2.486 * i);
-            b.box_(Mat::STEEL, d, rim(d), f + 1.19, 0.178, 2.41, 0.16, 0xc8c9c8);
-            b.box_(Mat::RUBBER, d + 1.21, rim(d), f + 1.19, 0.061, 2.32, 0.037, 0x273231);
-            b.box_(Mat::STEEL, d, rim(d), f + 0.11, 0.15, 0.21, 2.5, 0xacb1b4);
-        }
-        let key = board(
-            b,
-            if sign < 0. { "청량리     ③  →" } else { "←  ④    선릉  기흥  수원  인천" },
-            if sign < 0. { "Cheongnyangni" } else { "Seolleung    Giheung    Suwon    Incheon" },
-        );
-        for u in js::through(-78., 107., 22.) {
-            let d = at(u);
-            let r = axis(d) + s * sign * 2.14;
-            b.box_(Mat::BASE, d, r, 4.11, 3.46, 0.68, 0.128, 0x203a55);
-            for k in [-1., 1.] {
-                b.face(key, d + k * 0.071, r, 4.11, 3.41, 0.659, if k > 0. { PI } else { 0. }, 0xffffff, 0.);
-                b.box_(Mat::STEEL, d, r + k * 1.23, 4.99, 0.036, 1.11, 0.046, 0xa09e95);
+        b.sweep_with(Mat::GRANITE, p, q, &[P(-w, f), P(w, f)], 0xe5e6e3, 2.41, 1.5, Sweep { shift: Some(&axis), ..Sweep::default() });
+        for sign in [-1., 1.] {
+            let rim = |d: f64| axis(d) + sign * s * (w - 0.19);
+            let bar = |d: f64| axis(d) + sign * s * (w - 0.66);
+            b.sweep_with(
+                Mat::BUMPS,
+                p,
+                q,
+                &[P(-0.15, f + 0.012), P(0.15, f + 0.012)],
+                0xeec546,
+                0.6,
+                2.,
+                Sweep { shift: Some(&bar), ..Sweep::default() },
+            );
+            b.sweep_with(
+                Mat::BASE,
+                p,
+                q,
+                &[P(-0.125, f + 2.29), P(-0.125, f + 2.93), P(0.125, f + 2.93), P(0.125, f + 2.29)],
+                0xc9cbcb,
+                1.,
+                2.,
+                Sweep { shift: Some(&rim), ..Sweep::default() },
+            );
+            b.sweep_with(
+                Mat::PAINT,
+                p,
+                q,
+                &[P(-0.135, f + 2.38), P(-0.135, f + 2.46), P(0.135, f + 2.46), P(0.135, f + 2.38)],
+                0xe4b332,
+                1.,
+                2.,
+                Sweep { shift: Some(&rim), ..Sweep::default() },
+            );
+            b.sweep_with(
+                Mat::GLASS,
+                p,
+                q,
+                &[P(0., f + 0.13), P(0., f + 2.32)],
+                0x91a9ac,
+                1.,
+                2.,
+                Sweep { shift: Some(&rim), ..Sweep::default() },
+            );
+            for i in js::range(0., 86.) {
+                let d = at(-86.8 + 2.486 * i);
+                b.box_(Mat::STEEL, d, rim(d), f + 1.19, 0.178, 2.41, 0.16, 0xc8c9c8);
+                b.box_(Mat::RUBBER, d + 1.21, rim(d), f + 1.19, 0.061, 2.32, 0.037, 0x273231);
+                b.box_(Mat::STEEL, d, rim(d), f + 0.11, 0.15, 0.21, 2.5, 0xacb1b4);
+            }
+            let key = board(
+                b,
+                if sign < 0. { "청량리     ③  →" } else { "←  ④    선릉  기흥  수원  인천" },
+                if sign < 0. { "Cheongnyangni" } else { "Seolleung    Giheung    Suwon    Incheon" },
+            );
+            for u in js::through(-78., 107., 22.) {
+                let d = at(u);
+                let r = axis(d) + s * sign * 2.14;
+                b.box_(Mat::BASE, d, r, 4.11, 3.46, 0.68, 0.128, 0x203a55);
+                for k in [-1., 1.] {
+                    b.face(key, d + k * 0.071, r, 4.11, 3.41, 0.659, if k > 0. { PI } else { 0. }, 0xffffff, 0.);
+                    b.box_(Mat::STEEL, d, r + k * 1.23, 4.99, 0.036, 1.11, 0.046, 0xa09e95);
+                }
             }
         }
     }
-    for q in [6.19, mid] {
+    for q in [6.19, mid].into_iter().filter(|q| *q != mid || !apart) {
         let width = if q == mid { 8.31 } else { 8.17 };
         let center = |d: f64| x(q, d);
         // Pale coffers with grey panels hang over the platforms only. Broad ribs

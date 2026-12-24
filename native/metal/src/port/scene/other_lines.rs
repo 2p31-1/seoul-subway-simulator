@@ -349,7 +349,7 @@ pub fn self_drawn(c: &Course, i: usize, d: f64) -> bool {
 /// 역을 저마다의 모형으로 함께 그리는 두 노선과 그 역. 어느 노선의 장면에서도 두 모형을 모두
 /// 지으므로 승강장, 지붕, 역사, 스크린도어가 같은 곳에 같은 모습으로 선다.
 pub const PARTNERS: &[([&str; 2], &[&str])] =
-    &[(["Kc", "KcS"], &["수색", "디지털미디어시티", "한국항공대"]), (["Kc", "Kf"], &["상봉", "청량리"]), (["Kc", "Ki"], &["능곡"])];
+    &[(["Kc", "KcS"], &["수색", "디지털미디어시티", "한국항공대"]), (["Kc", "Kf"], &["상봉", "청량리"]), (["Kc", "Ki"], &["능곡"]), (["Kc", "Kd"], &["왕십리"])];
 /// 두 노선이 이 역에 저마다의 모형을 두는가.
 pub fn apart(a: &str, b: &str, name: &str) -> bool {
     let on = crate::seoul::map::on;
@@ -506,7 +506,7 @@ fn drawn(c: &Course, o: &Course, d: f64) -> bool {
     let (name, [from, to]) = match (code, other) {
         (k1, "Kc") if k1.starts_with("K1") => ("용산", [-1008., 200.]),
         ("Kc", "K1") => ("용산", [-1008., 200.]),
-        ("Kc", "Kd") => ("왕십리", [-620., 286.]),
+        ("Kc", "Kd") if !apart("Kc", "Kd", "왕십리") => ("왕십리", [-620., 286.]),
         _ => return false,
     };
     c.stations.iter().find(|s| s.stop.name == name).is_some_and(|s| (from..to).contains(&((d - s.d) * c.dir)))
