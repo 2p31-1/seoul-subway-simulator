@@ -6,6 +6,7 @@ use super::platform_access::{below_concourse, stair_holes};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
+use super::other_lines::blocks;
 use super::open_bank::{grass_edge, grass_edge_at};
 use super::seoul_facades::tree;
 pub use super::turnout::Axis;
@@ -781,7 +782,7 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
         let (p, x, sign) = (c.frame(s), centre(s), c.layout_sign(s));
         let available = |offset: f64| {
             let at = (x + offset) * sign;
-            clear(p.x - p.dz * at, p.z + p.dx * at)
+            clear(p.x - p.dz * at, p.z + p.dx * at) && !blocks(c, s, x + offset, 0.)
         };
         if nominal.iter().all(|o| available(*o)) {
             return Some(PierSite { d: s, posts: nominal.to_vec() });
@@ -804,7 +805,7 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
             for r in 7..=34 {
                 let r = r as f64;
                 let at = (x + side * r) * sign;
-                if !clear(p.x - p.dz * at, p.z + p.dx * at) {
+                if !clear(p.x - p.dz * at, p.z + p.dx * at) || blocks(c, s, x + side * r, 0.) {
                     continue;
                 }
                 posts.push(side * r);

@@ -540,7 +540,9 @@ impl Station {
             b.finish()
         });
         let boxes = core.batch.boxes.take().unwrap_or_default();
-        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail(), core.moving_only());
+        // The two escalators of Namwirye leave no way up between them.
+        let twin_belts = c.line.code == "K8" && st.stop.code == "821";
+        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail() || twin_belts, core.moving_only());
         if let Some(stand) = &shared {
             turn_exits(&stand.home, rider, stop_at, &exits);
         } else {
