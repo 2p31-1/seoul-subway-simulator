@@ -419,9 +419,9 @@ def make(who):
     # Awake and at ease rather than blank.
     face = 'expression/units/asian/'
     for side in ('left', 'right'):
-        for name, k in ((f'eyebrows-{side}-up', .35), (f'eyebrows-{side}-inner-up', .2), (f'eye-{side}-opened-up', .2)):
+        for name, k in ((f'eyebrows-{side}-up', .35), (f'eye-{side}-opened-up', .2)):
             bend(body, face + name, k)
-    bend(body, face + 'mouth-corner-puller', .22)
+    bend(body, face + 'mouth-corner-puller', .38)
 
     # Eyes level with those of the resting figure, the crown inside its hair.
     folder = f'{PACK}/eyes/high-poly/high-poly'

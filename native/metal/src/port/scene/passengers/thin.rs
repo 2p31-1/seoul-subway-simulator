@@ -456,7 +456,7 @@ impl Rack {
 
 #[cfg(test)]
 mod tests {
-    use super::super::portrait;
+    use super::super::portrait::{self, Layer};
     use super::*;
     use rayon::prelude::*;
 
@@ -490,7 +490,6 @@ mod tests {
         }
         println!("triangles of all meshes by distance: {total:?}");
     }
-    /// A sheet of cloth with a fold in it loses all but its fold and its rim.
     #[test]
     fn nothing_is_gone_from_afar() {
         for (k, layer) in LAYERS.into_iter().enumerate() {
@@ -503,6 +502,53 @@ mod tests {
             }
         }
     }
+    /// Looking at the crown from all around, skin that hair covers up close is
+    /// covered from afar too.
+    #[test]
+    fn the_scalp_stays_under_the_hair() {
+        let rays = 6000;
+        let mut worst = vec![];
+        for head in 0..HEADS {
+            let of = |layer: usize, lod: Option<usize>| {
+                let g = portrait::whole(head, LAYERS[layer]).unwrap();
+                let list = lod.map_or(g.indices.clone(), |lod| baked(PIECES + head * LAYERS.len() + layer, lod));
+                let at = |i: u32| g.vertices[i as usize].position.map(f64::from);
+                list.chunks_exact(3).map(|t| [at(t[0]), at(t[1]), at(t[2])]).collect::<Vec<_>>()
+            };
+            let (skin, hair) = (0, LAYERS.iter().position(|l| *l == Layer::Hair).unwrap());
+            // The depth of the skin and of the hair along each ray.
+            let depths = |lod: Option<usize>| -> Vec<[f64; 2]> {
+                let sheets = [of(skin, lod), of(hair, lod)];
+                (0..rays)
+                    .into_par_iter()
+                    .map(|i| {
+                        let y = (f64::from(i) + 0.5) / f64::from(rays);
+                        let a = f64::from(i) * 2.399963;
+                        let r = (1. - y * y).sqrt();
+                        let out = [r * seoul_math::cos(a), y, r * seoul_math::sin(a)];
+                        let from = [out[0] * 0.4, 1.60 + out[1] * 0.4, 0.4 * out[2]];
+                        let ray = scale(out, -1.);
+                        [0, 1].map(|k| sheets[k].iter().filter_map(|t| portrait::meet(from, ray, t)).fold(f64::MAX, f64::min))
+                    })
+                    .collect()
+            };
+            let near = depths(None);
+            // The line of the hair over the brow moves a little, as any edge.
+            let aside = |i: usize| {
+                let y = (i as f64 + 0.5) / f64::from(rays);
+                (1. - y * y).sqrt() * seoul_math::sin(i as f64 * 2.399963) * (0.4 - near[i][1]) < 0.05
+            };
+            for lod in [0, 2, 4, 6, 8] {
+                let far = depths(Some(lod));
+                let bare: Vec<usize> = (0..near.len()).filter(|i| aside(*i) && near[*i][1] < 0.4 && far[*i][0] < far[*i][1] && near[*i][1] < near[*i][0] - 0.0005).collect();
+                worst.push((head, lod, bare.len()));
+            }
+        }
+        println!("{worst:?}");
+        // Out of 6000. The last steps begin at 7.6 m.
+        assert!(worst.iter().all(|(_, lod, bare)| *bare < if *lod > 4 { 150 } else { 25 }), "{worst:?}");
+    }
+    /// A sheet of cloth with a fold in it loses all but its fold and its rim.
     #[test]
     fn flat_cloth_needs_few_triangles() {
         let n = 24;

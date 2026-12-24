@@ -44,6 +44,11 @@ pub struct Head {
     pub senior: bool,
     pub sheets: Vec<Sheet>,
 }
+/// The middle of the skull. The scalp is pushed towards it, so that it stays
+/// this deep under the hair and does not come through where both are drawn
+/// with fewer triangles.
+const SKULL: V3 = [0., 1.58, 0.];
+const SINK: f64 = 0.018;
 /// One draw of a layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Coat {
@@ -287,18 +292,18 @@ impl Head {
     }
     #[cfg(test)]
     /// Gives each vertex the least cover of those it shares a face with.
-    fn shrink(g: &Geometry, rows: &mut [[f64; 4]]) {
+    fn shrink(g: &Geometry, rows: &mut [[f64; 5]], k: usize) {
         let key = |i: u32| g.vertices[i as usize].position.map(f32::to_bits);
         let mut least: HashMap<[u32; 3], f64> = HashMap::new();
         for t in g.indices.chunks_exact(3) {
-            let low = t.iter().map(|i| rows[*i as usize][3]).fold(1., f64::min);
+            let low = t.iter().map(|i| rows[*i as usize][k]).fold(1., f64::min);
             for i in t {
                 let v = least.entry(key(*i)).or_insert(1.);
                 *v = v.min(low);
             }
         }
         for (i, row) in rows.iter_mut().enumerate() {
-            row[3] = least.get(&key(i as u32)).map_or(0., |v| v.min(row[3]));
+            row[k] = least.get(&key(i as u32)).map_or(0., |v| v.min(row[k]));
         }
     }
     /// Which way the hair runs at each vertex: along the height of the
@@ -326,8 +331,8 @@ impl Head {
         }
         (0..g.vertices.len() as u32).map(|i| sums.get(&key(i)).map_or([0., 1., 0.], |v| unit(*v))).collect()
     }
-    /// Works out how open each vertex is and, on the skin, how wet, how thin
-    /// and how covered by hair. Sheet after sheet, as `mark` reads it.
+    /// Works out how open each vertex is and, on the skin, how wet, how thin,
+    /// how covered by hair and how far it is to give way to it. Sheet after sheet, as `mark` reads it.
     #[cfg(test)]
     pub(super) fn light(&self) -> Vec<u8> {
         let get = |l: Layer| self.mesh(l);
@@ -344,7 +349,7 @@ impl Head {
             let vertices = &s.mesh.vertices;
             match s.layer {
                 Layer::Skin => {
-                    let mut rows: Vec<[f64; 4]> = vertices
+                    let mut rows: Vec<[f64; 5]> = vertices
                         .par_iter()
                         .map(|v| {
                             let (p, n, on) = place(v);
@@ -355,14 +360,24 @@ impl Head {
                             let head = sub(p, rig::REST[rig::HEAD]);
                             let ear = rig::ease((head[0].abs() - 0.071) / 0.008) * rig::ease((0.06 - head[2]) / 0.02);
                             let covered = rig::ease((0.24 - hood) / 0.18);
-                            [open * (0.50 + 0.50 * hood), wet, ear, covered]
+                            // From the crown to the nape any hair above will
+                            // do, on the brow only what hides it for good:
+                            // a fringe has gaps.
+                            let away = unit(sub(p, SKULL));
+                            let above = hair.near(p, 0.03).iter().filter_map(|t| meet(p, away, t)).fold(1., f64::min);
+                            let crown = rig::ease((away[1] - 0.72) / 0.08);
+                            let covered = if above < 1. { covered.max(crown) } else { covered };
+                            let brow = rig::ease((p[2] - 0.05) / 0.02) * (1. - crown);
+                            let under = ((SINK - above) / SINK).clamp(0., 1.) * mix(1., covered, brow);
+                            [open * (0.50 + 0.50 * hood), wet, ear, covered, under]
                         })
                         .collect();
                     // The colour of the hair must not run out over the skin
                     // beside it, so only what is well inside keeps it.
                     for _ in 0..2 {
-                        Self::shrink(&s.mesh, &mut rows);
+                        Self::shrink(&s.mesh, &mut rows, 3);
                     }
+                    Self::shrink(&s.mesh, &mut rows, 4);
                     out.extend(rows.into_iter().flatten().map(light::byte));
                 }
                 Layer::Eyes => out.par_extend(vertices.par_iter().map(|v| {
@@ -391,7 +406,15 @@ impl Head {
             };
             let along = |g: &Geometry| Self::strands(g).into_iter().map(|v| v.map(|v| v as f32));
             let marks: Vec<f32> = match s.layer {
-                Layer::Skin => shares(4).collect(),
+                Layer::Skin => {
+                    let rows: Vec<f32> = shares(5).collect();
+                    for (v, row) in s.mesh.vertices.iter_mut().zip(rows.chunks_exact(5)) {
+                        let p = point(v.position);
+                        let away = unit(sub(p, SKULL));
+                        v.position = sub(p, scale(away, SINK * f64::from(row[4]))).map(|v| v as f32);
+                    }
+                    rows.chunks_exact(5).flat_map(|row| [row[0], row[1], row[2], row[3]]).collect()
+                }
                 Layer::Eyes => shares(1).flat_map(|open| [open, 1., 0., 0.]).collect(),
                 Layer::Lashes | Layer::Brows => along(&s.mesh).flat_map(|[x, y, z]| [1., x, y, z]).collect(),
                 Layer::Hair => shares(1).zip(along(&s.mesh)).flat_map(|(open, [x, y, z])| [open, x, y, z]).collect(),

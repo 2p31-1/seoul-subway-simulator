@@ -63,7 +63,7 @@ vec3 riderBleed;
     color: "\t// 그림은 결과 붉은 기만 주고, 밝기와 색은 사람마다의 살색이 정한다.
 \tvec3 riderGrain = diffuseColor.rgb / mean;
 \tdiffuseColor.rgb = vColor.rgb * mix( vec3( dot( riderGrain, vec3( 0.333333 ) ) ), riderGrain, 0.8 );
-\tdiffuseColor.rgb = mix( diffuseColor.rgb, vRiderHair * 1.3, 0.9 * vRiderMark.w );
+\tdiffuseColor.rgb = mix( diffuseColor.rgb, vRiderHair * mix( 2.2, 1.2, smoothstep( 0.03, 0.20, dot( vRiderHair, vec3( 0.333333 ) ) ) ), 0.9 * vRiderMark.w );
 ",
     surface: "\t// 이마와 콧등은 볼보다 기름지다. 머리의 관절은 높이 1.5 m에 있다.
 \tvec3 riderFace = vRiderRest - vec3( 0.0, 1.5, 0.0 );
@@ -119,7 +119,10 @@ float riderLobe( vec3 t, vec3 h, float power ) {
 ",
     color: "\triderLock = clamp( dot( diffuseColor.rgb, vec3( 0.333333 ) ) / dot( mean, vec3( 0.333333 ) ), 0.0, 2.5 );
 \triderShade = vColor.rgb;
-\tdiffuseColor.rgb = riderShade * mix( 1.0, riderLock, 0.65 );
+\t// 검은 머리는 올 사이에서 여러 번 튄 빛 때문에 한 올의 색보다 밝다. 객실 사진의 검은 머리(sRGB
+\t// 가운데값 19~55)에 맞춘 어림이다. 흰머리는 한 올의 색이 이미 밝다.
+\tfloat riderMany = mix( 2.1, 1.0, smoothstep( 0.03, 0.20, dot( riderShade, vec3( 0.333333 ) ) ) );
+\tdiffuseColor.rgb = riderShade * riderMany * mix( 1.0, riderLock, 0.65 );
 \t// 먼 단계의 그림은 가는 올이 옅어진다. 옅어진 만큼 되돌려 멀리서도 숱이 줄지 않게 한다.
 \tvec2 riderTexel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
 \tdiffuseColor.a = saturate( diffuseColor.a * ( 1.0 + 0.22 * max( 0.0, log2( max( riderTexel.x, riderTexel.y ) ) ) ) );
@@ -139,7 +142,7 @@ float riderLobe( vec3 t, vec3 h, float power ) {
 \tfloat riderSecond = riderLobe( normalize( riderStrand + ( riderSlip + 0.10 ) * geometryNormal ), riderHalf, 11.0 );
 \treflectedLight.directSpecular += irradiance * vRiderMark.x * ( 0.011 * riderFirst + 0.26 * riderSecond * riderShade + 0.0025 * riderSecond ) * riderLock;",
     after: "\treflectedLight.indirectDiffuse *= vRiderMark.x;
-\treflectedLight.indirectSpecular *= vRiderMark.x * mix( 0.04, 0.17, saturate( 0.5 * riderLock ) );
+\treflectedLight.indirectSpecular *= vRiderMark.x * mix( 0.12, 0.78, saturate( 0.5 * riderLock ) );
 ",
 };
 

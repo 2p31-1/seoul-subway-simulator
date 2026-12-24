@@ -52,6 +52,10 @@
 
 사람의 손도 9 m 안에서는 같은 살갗 셰이더로 그린다.
 
+객실 사진에서 검은 머리의 밝기는 sRGB 가운데값으로 19~55이고 색은 중성이거나 조금 따뜻하다(사진 셋, 여섯 사람 안팎). 앱은 9 안팎이었다. 셰이더의 `riderMany`와 둘레 빛의 반사를 그 차이만큼 올렸다. 올린 뒤의 화면값은 아직 재지 않았다.
+
+두피는 머리카락 아래에서 18 mm까지 안으로 들어간다(`portrait.rs`의 `SINK`). 멀리서 두 겹의 삼각형이 함께 줄면 두피가 머리카락을 뚫고 나오기 때문이다. 앞머리에 덮인 이마는 틈으로 보이므로 그대로 둔다. `the_scalp_stays_under_the_hair`가 거리마다 센다.
+
 ### 얼굴 자료
 
 `passengers/faces/`의 파일은 [`scripts/passengers/faces.py`](../../scripts/passengers/faces.py)가 MakeHuman의 CC0 자료(기본 몸, 변형, 살갗·눈·눈썹·머리)에서 만든다. 원본은 저장소에 두지 않는다. 쓴 파일마다의 이름, 허락의 근거, 해시는 `faces/sources.json`에 있고, 출처는 [`people.md`](../../native/assets/licenses/people.md)에 적었다. 변환기는 허락 목록(`ALLOWED.txt`)에 CC0로 적힌 파일이 아니면 멈춘다.
