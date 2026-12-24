@@ -142,6 +142,9 @@ for key, first, last, skip in PARTS:
             inner = [nearest(p, o, t) for p in fast]
         elif up:
             found = [x for x in crossings(o, t) if 2.5 < x < up - 2.5]
+            # 병점의 셋 가운데 첫째는 급행이 서는 대피선이다.
+            if len(found) == 3 and code in ('P156', 'P157'):
+                found = found[1:]
             inner = found if len(found) == 2 else inner
         rows.append((code, o, [*inner, up]))
     # 구로~구일의 급행은 아래층으로 지난다. 구일에서 200 m 앞부터 네 선로가 나란하다.

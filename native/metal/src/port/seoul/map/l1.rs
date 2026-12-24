@@ -258,7 +258,8 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     if own == 0. || !reference(c) {
         return own;
     }
-    four(c, d).map_or(own, |[inner, ..]| mix(own, inner, open(c, d)))
+    // 안쪽 상행은 `gap - siding`에 놓인다. 두 선로가 OSM에서 고르게 벗어나게 한다.
+    four(c, d).map_or(own, |[down, inner, up]| mix(own, (down + up - inner) / 2., open(c, d)))
 }
 
 #[cfg(test)]
