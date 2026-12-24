@@ -1,11 +1,11 @@
 //! Concrete piers between the two middle roads at the stations of Line 9.
 //!
-//! The side platforms filmed from the cab have them, close enough together to read as
-//! one wall from a passing train: rgWF_vBONXU (Yeouido and Saetgang),
-//! 0FrT1wnaKPY (Express Bus Terminal to Yeouido), E-UYelvslIA (Airport Market to
-//! Yeomchang) and the rear view WzyIQzoJ_NM (Bongeunsa to Sinnonhyeon), where
-//! the screens of the other platform show through the gaps. The third phase has
-//! not been filmed and takes the same row.
+//! The side platforms filmed from the cab have them, close enough together to
+//! read as one wall from a passing train: rgWF_vBONXU (Yeouido and Saetgang),
+//! 0FrT1wnaKPY (Sinbanpo to Yeouido), E-UYelvslIA (Airport Market to Yeomchang)
+//! and the rear view WzyIQzoJ_NM (Bongeunsa to Sinnonhyeon), where the screens
+//! of the other platform show through the gaps. So they do from the side window
+//! at Samjeon (mcuojZeYzNI, 1038 s). The remaining stations take the same row.
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::Batch;
