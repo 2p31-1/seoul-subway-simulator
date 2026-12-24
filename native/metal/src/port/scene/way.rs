@@ -1764,8 +1764,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if hood_support(b, d) || onyang_support(b, d) {
                 return;
             }
-            if let Some(north) = yongsan_north_axes(c, d) {
-                return support(b, d, &north, js::min_of(north.iter().copied()) - 2.64, js::max_of(north.iter().copied()) + 2.64);
+            if north_yard_portal(b, d) {
+                return;
             }
             if let Some(crossing) = gaebong_at(c, d) {
                 let roads: Vec<f64> = (0..4).map(|i| crossing.road(c, i, d)).collect();
@@ -2736,13 +2736,28 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
         if from_hall > 105. && from_hall < 174. {
             return;
         }
-        let p =
-            yongsan_north_axes(c, d).unwrap_or_else(|| roads(d).iter().enumerate().filter(|(i, _)| lower(*i)).map(|(_, x)| *x).collect());
+        if north_yard_portal(b, d) {
+            return;
+        }
+        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| lower(*i)).map(|(_, x)| *x).collect();
         if deck {
             han_support(b, d, &p);
         } else {
             support(b, d, &p, js::min_of(p.iter().copied()) - 2.64, js::max_of(p.iter().copied()) + 2.64);
         }
+    });
+}
+
+/// The portal over the whole yard north of Yongsan, if `d` lies in it.
+fn north_yard_portal(b: &Batch, d: f64) -> bool {
+    let Some(roads) = yongsan_north_axes(&b.course, d) else { return false };
+    support(b, d, &roads, js::min_of(roads.iter().copied()) - 2.64, js::max_of(roads.iter().copied()) + 2.64);
+    true
+}
+/// All of them between `a` and `z`, for a scene of another line that draws the yard.
+pub fn north_yard_portals(b: &Batch, a: f64, z: f64) {
+    supports(a, z, |d, _| {
+        north_yard_portal(b, d);
     });
 }
 
