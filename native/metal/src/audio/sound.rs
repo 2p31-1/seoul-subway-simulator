@@ -6,7 +6,7 @@ use super::{
     RATE, device,
     engine::Command,
     fleet, music,
-    rail::{BLOCK, Event, Mixer, Train},
+    rail::{Around, BLOCK, Event, Mixer, Train},
     speech::Speech,
 };
 use seoul_port::{
@@ -242,6 +242,14 @@ impl Sound {
         }
         self.obey();
         self.wait(now);
+    }
+
+    /// What is heard besides the train, before `mix`. Not in the notes: they
+    /// are compared with the web game, which has none of it.
+    pub fn around(&mut self, around: Around) {
+        if self.ride.is_some() {
+            self.output.send([Command::Around(around)]);
+        }
     }
 
     /// Once for every display frame, also while the trip stands still.

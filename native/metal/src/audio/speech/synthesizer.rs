@@ -769,7 +769,10 @@ mod tests {
             }
             n == 3
         });
-        assert_eq!(asked.try_iter().collect::<Vec<_>>(), [0, 1, 2, 3]);
+        // Each reports from its own thread: a busy machine may swap two of them.
+        let mut asked: Vec<_> = asked.try_iter().collect();
+        asked.sort_unstable();
+        assert_eq!(asked, [0, 1, 2, 3]);
     }
 
     #[test]

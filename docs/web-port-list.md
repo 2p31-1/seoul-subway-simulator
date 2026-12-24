@@ -8,6 +8,7 @@
 | 45 | 노선, 지형, 위성, 재질, 소리 자료를 `native/assets`로 옮김. 내용은 44회차와 같고 `public/`에는 링크를 남김 | `native/assets` | `public/data`, `public/materials`, `public/art`, `public/licenses`, `public/audio/field.wav` |
 | 45 | 코드가 읽는 JSON을 앱 쪽으로 옮김. 내용은 44회차와 같음 | `native/metal/src/port/data/*.json`, `native/metal/src/ui/native/report.json` | `src/seoul/*.json`, `src/train/transfer-doors.json`, `src/report.json` |
 | 45 | 금천구청~광명 선로를 절대좌표 지도 하나로 옮기고, 광명셔틀이 서는 10량 승강장을 역의 실제 길이로 놓음. 4량 정차 위치([설명](rail-map.md)) | `native/metal/src/port/seoul/rail_map.rs`, `scene/mapped_roads.rs` | `feature/web`에 이미 있음(`src/seoul/rail-map.ts`, `src/scene/mapped-roads.ts`) |
+| 46 | 큰 다리에서 차체의 저음을 키우고, 빗소리와 발소리, 거리·바람·대합실의 소리를 더함([근거](seoul-audio.md#큰-다리-비-걸어-다니는-곳)) | `native/metal/src/port/around.rs`, `native/metal/src/audio/rail/around.rs` | `src/audio.ts`(보낼 값), `public/audio/rail.js`(새 소리) |
 | 45 | 문제 신고의 공개 안내를 단추 아래에서 단추 안으로 옮기고, 안내가 가린 채 누르면 먼저 다 보이게 올림 | `ui/native/sheet/settings.rs`, `ui/native/interface/mod.rs`의 `covered` | `src/seoul/main.ts`, `src/seoul/style.css`의 `#report` |
 | 45 | FPS 표시(F3)에는 fps만 두고, 앱 버전·노선·위치와 성능 수치는 따로 켜는 디버그 모드(Shift+F3, 설정의 '개발자' 칸)에 적음 | `ui/native/sheet/settings.rs`, `ui/native/desk/mod.rs`의 `debug`, `play/lib.rs`, `port/game.rs`, `sim/native.rs` | `src/ui.ts`의 `Preferences`, `src/game.ts`의 F3, `src/hud.ts`, `src/seoul/main.ts` |
 | 45 | 휴대폰 화면에서 디버그 모드의 수치를 시계·FPS 줄 아래, 분기 단추가 있으면 그 아래에 놓음 | `ui/touch/frame.rs`의 `debug`, `upper` | `src/touch-hud.ts`, `src/touch-hud.css` |
@@ -27,12 +28,14 @@
 | 45 | 승객의 손과 손가락, 소매, 배낭과 가방, 신발, 드러난 귀를 더 자세한 모양으로 바꿈 | `port/scene/passengers/commuter.rs`, `port/scene/props/people/` | `src/scene/passengers.ts` |
 | 45 | 정차 표시기 아래의 승강장 감시 모니터, 편성 길이별 정차 표지와 바닥 번호, 광명행 표지 | `port/scene/props/monitor_sites.rs`, `platform_sites.rs`, `port/scene/station.rs` | `src/scene/station.ts` |
 | 45 | 조사한 자리의 보도블록과 낙엽, 노량진 좌판 옆 쓰레기, 전주 감싸개, 광운대~상봉 벽돌집의 벽돌 | `port/scene/props/street_sites.rs`, `facade_sites.rs` | `src/scene/street-finish.ts`, `korean-stalls.ts`, `powerlines.ts`, `sangbong-villas.ts` |
+| 46 | 추월하는 급행과 간선 열차, 걸을 때 옆을 지나는 전동차의 소리를 더하고, 지하 열차가 땅 위와 다른 층에서 작게 들리게 함([근거](seoul-audio.md#옆을-지나는-열차)) | `native/metal/src/port/around/passers.rs`, `port/around.rs`의 `through`, `native/metal/src/audio/rail/passer.rs` | `src/audio.ts`(보낼 값), `public/audio/rail.js`(새 소리) |
 | 45 | 광명역 구내의 선로 여덟을 지도 하나에서 이어 KTX가 터널 안까지 달리고, 역사 양 끝의 하늘이 트인 구간과 터널 입구, 승강장 지붕, 버스터미널을 놓음([설명](rail-map.md)) | `port/scene/gwangmyeong_yard.rs`, `gwangmyeong.rs`, `intercity.rs`, `way.rs`, `seoul_land.rs`, `port/seoul/rail-map.json` | `src/scene/gwangmyeong.ts`, `intercity.ts`, `way.ts`, `seoul-land.ts`, `src/seoul/rail-map.ts` |
 | 45 | 1호선 계열의 외줄 기둥 지붕을 대합실 계단 위에서 열고 전차선 빔을 계단에서 끊음. 독산 북쪽 계단을 없앰([설명](seoul-line1-surface-stations.md)) | `port/scene/stations/gyeongin.rs`, `gyeongin_halls.rs`, `port/scene/open_station.rs`, `catenary.rs` | `src/scene/stations/gyeongin.ts`, `gyeongin-halls.ts`, `src/scene/openStation.ts`, `catenary.ts` |
 | 46 | 승객과 보행자의 몸을 뼈 23개로 움직이고, 사람마다 체형·옷·머리·가방·버릇이 다르게 함. 발은 디딘 자리에 머묾([설명](metal-parity/passengers.md)) | `port/scene/passengers/`, `passengers.rs`, `street_walkers.rs` | `src/scene/passengers.ts`, `src/scene/street-walkers.ts` |
 | 46 | 살갗, 눈, 머리카락, 옷감과 옷 주름을 그리는 셰이더 | `render/web/shaders/rider.rs` | `src/scene/passengers.ts` |
 | 46 | 32 m 안의 승객과 보행자에 그림이 있는 얼굴과 머리 여덟([자료](metal-parity/passengers.md#얼굴-자료)) | `port/scene/passengers/faces.rs`, `portrait.rs`, `scripts/passengers/faces.py` | `src/scene/passengers.ts` |
 | 46 | 휴대전화를 쥔 손, 옆 사람과 이야기하는 승객, 무릎에 올린 배낭 | `port/scene/passengers/hand.rs`, `act.rs`, `passengers.rs`의 `in_talk` | `src/scene/passengers.ts` |
+| 46 | 걸을 때 승강장 안전문이 열차 소리를 막고, 문이 열리면 커지게 함([근거](seoul-audio.md#승강장-안전문)) | `native/metal/src/port/around/screens.rs`, `port/scene/station.rs`의 `screens`, `native/metal/src/audio/rail/screen.rs` | `src/audio.ts`(보낼 값), `src/scene/station.ts`(안전문 자리), `public/audio/rail.js`(새 소리) |
 
 ## 웹판(`feature/web`)의 알려진 문제
 
