@@ -200,6 +200,8 @@ struct Ride<'a> {
     paths: Vec<(Path, [f64; 2])>,
     express: Roads,
     guest_hit: f64,
+    /// How far anything reaches into the train on the player's own road.
+    own_hit: f64,
     /// Metres where an intercity train runs beside its rails.
     stray: f64,
     /// The land and the rails of its side tracks, by 50 m squares.
@@ -242,7 +244,7 @@ impl<'a> Ride<'a> {
         }
         let special = ["Kj", "Kn", "Kp"].contains(&&*c.line.train.code);
         Self { c, kit, gauge: c.line.train.gauge + 0.067, special, cells, crossing, out: Found::default(), runs: Runs::default(),
-            paths, express: Roads::new(c), guest_hit: 0., stray: 0., land: None, beside: HashMap::new(), said: Default::default() }
+            paths, express: Roads::new(c), guest_hit: 0., own_hit: 0., stray: 0., land: None, beside: HashMap::new(), said: Default::default() }
     }
     fn junction(&self, d: f64) -> bool {
         self.cells.iter().any(|[a, b]| d >= a - 1. && d <= b + 1.)
@@ -286,7 +288,11 @@ impl<'a> Ride<'a> {
                 // The road may also end where this section does.
                 let edge = i < 2 || i + 3 > count;
                 if !found.is_empty() && !(edge && self.ends(from, p)) {
-                    self.out.hit = self.out.hit.max(self.tell(found, from, *p, "road"));
+                    let depth = self.tell(found, from, *p, "road");
+                    self.out.hit = self.out.hit.max(depth);
+                    if p[0].abs() < 0.05 && p[1].abs() < CANT {
+                        self.own_hit = self.own_hit.max(depth);
+                    }
                 }
             }
         }
@@ -578,11 +584,13 @@ fn a_road_overhead_is_not_taken_for_the_road() {
 
 /// 비어 있어야 통과하는 계통. 선로를 한 지도로 옮긴 계통은 여기에 더한다.
 /// 나머지는 재어 적기만 한다.
+/// 다만 열차가 달리는 제 선로에 OWN보다 깊이 들어온 것은 모든 계통에서 실패다.
+const OWN: f64 = 0.3;
 const HELD: &[&str] = &["K1G", "K9", "Kk"];
 
 /// 두 방향의 선로와 역을 끝까지 잰다.
 fn measure(key: &str) {
-    let mut failed = vec![];
+    let (mut failed, mut blocked) = (vec![], vec![]);
     for dir in [1., -1.] {
         let (c, ground) = land(key, dir);
         let mut ride = Ride::new(&c);
@@ -594,10 +602,14 @@ fn measure(key: &str) {
             println!("{key} {dir} intercity trains: hit {:.2} m, {:.0} m without rails", ride.guest_hit, ride.stray);
         }
         ride.runs.list(key, &c, SLAB);
+        if ride.own_hit > OWN {
+            blocked.push(format!("{key} {dir}: {:.2} m on its own road", ride.own_hit));
+        }
         if ride.out != Found::default() {
             failed.push(format!("{key} {dir}: {:.2?}", ride.out));
         }
     }
+    assert!(blocked.is_empty(), "{blocked:#?}");
     assert!(failed.is_empty() || !HELD.contains(&key), "{failed:#?}");
 }
 
