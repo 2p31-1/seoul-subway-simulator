@@ -586,7 +586,10 @@ fn a_road_overhead_is_not_taken_for_the_road() {
 /// 나머지는 재어 적기만 한다.
 /// 다만 열차가 달리는 제 선로에 OWN보다 깊이 들어온 것은 모든 계통에서 실패다.
 const OWN: f64 = 0.3;
-const HELD: &[&str] = &["K1G", "K9", "Kk"];
+const HELD: &[&str] = &[
+    "K1G", "K2D", "K3", "K5", "K5M", "K6", "K8", "K9", "K9X", "Ka", "Kb", "KcD", "KcN", "Kd", "Ke", "Kf", "Kg", "Kh", "Ki", "Kk", "Km",
+    "Ko", "KoS",
+];
 
 /// 두 방향의 선로와 역을 끝까지 잰다.
 fn measure(key: &str) {
