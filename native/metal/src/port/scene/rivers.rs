@@ -181,7 +181,8 @@ impl Rivers {
     /// Render the skyline and bridge from below the waterline. Reuse the
     /// small view between updates, while the waves themselves move every
     /// frame. `now` is in milliseconds, `haze` the density of the fog.
-    pub fn reflect(&mut self, camera: &Eye, d: f64, mode: LightMode, haze: f64, now: f64) -> Reflection {
+    /// `sparing` keeps each view twice as long.
+    pub fn reflect(&mut self, camera: &Eye, d: f64, mode: LightMode, haze: f64, now: f64, sparing: bool) -> Reflection {
         let section = self.sections.iter().find(|s| s.a - 300. < d && s.b + 300. > d);
         let level = section.map_or(HAN_LEVEL, |s| s.level);
         if camera.position.y <= level + 0.05 {
@@ -195,11 +196,12 @@ impl Rivers {
         }
         let out = Reflection { strength: if shore { 1. } else { strength }, level, mirror: None };
         let fov = js::min(110., camera.fov + 12.);
+        let more = if sparing { 2. } else { 1. };
         // Refresh even a stationary observer's view while boats move.
         if self.taken.is_some_and(|t| {
-            now - t.at < 450.
+            now - t.at < 450. * more
                 && (t.haze, t.mode, t.level, t.eye.aspect, t.fov) == (haze, mode, level, camera.aspect, fov)
-                && camera.position.distance_to_squared(t.eye.position) < 9.
+                && camera.position.distance_to_squared(t.eye.position) < 9. * more * more
                 && camera.quaternion.angle_to(t.eye.quaternion) < 0.075
         }) {
             return out;
@@ -240,7 +242,7 @@ mod tests {
                     far: 12000.,
                 };
                 rivers.taken = None;
-                let out = rivers.reflect(&eye, v["d"].num(), LightMode::Day, 0., 0.);
+                let out = rivers.reflect(&eye, v["d"].num(), LightMode::Day, 0., 0., false);
                 let parts = |m: Mirror| Value::object([("projection", m.projection.into()), ("combined", m.combined.into())]);
                 Value::object([
                     ("inView", han_in_view(&water, &eye).into()),

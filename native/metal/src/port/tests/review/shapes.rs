@@ -118,6 +118,9 @@ pub fn compare_cells(name: &str, build: impl Fn(&Arc<Course>, &Arc<Surfaces>, f6
             }
         }
     }
+    if filter.is_none() {
+        super::set_aside(&format!("shapes-{name}"), &mut bad);
+    }
     println!("{name}: {chunks}칸 묶음 {draws}개, 다른 칸 {}개 {by_key:?}", bad.len());
     assert!(chunks > 0 && bad.is_empty(), "{name}\n{}", bad.iter().take(40).cloned().collect::<Vec<_>>().join("\n"));
 }

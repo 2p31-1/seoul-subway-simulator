@@ -15,7 +15,7 @@ use super::shopfronts::{Shopfronts, shop_layout};
 use super::stations::gyeongin_halls::gyeongin_hall_row;
 use super::stations::town::named_building;
 use super::storefronts::{Storefronts, storefront_site};
-use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css};
+use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css, guarded};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
@@ -290,7 +290,7 @@ struct Sheets {
 fn sheets(kit: &Surfaces) -> Arc<Sheets> {
     kit.memo.get(|| {
         let (wall, light) = (Pen::new(2048., 1024.), Pen::new(2048., 1024.));
-        paint(&wall, &light);
+        guarded(|| paint(&wall, &light));
         let share = |pen: Pen| {
             let mut t = Texture::canvas(pen.finish());
             t.srgb = true;

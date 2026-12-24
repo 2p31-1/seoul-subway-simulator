@@ -1,5 +1,5 @@
 //! src/scene/stations/gyeonggang.ts
-use super::fitout::{Between, COLUMNS, Columns, FIT, Fit, Lamp, Median, Pairs, Shaft};
+use super::fitout::{Between, COLUMNS, Columns, FIT, Fit, Form, Lamp, Median, Pairs, Pilaster, Shaft};
 
 // Gyeonggang Line platforms below ground, opened together in 2016. All four
 // have large off-white panels on a black skirt and a blue stripe over the
@@ -40,12 +40,13 @@ pub fn gyeonggang(code: &str) -> Option<Fit> {
             median: Some(Median { form: Between::Slab, length: 8.2, pitch: 9.6, color: 0xa8a49b }),
             ..BASE
         },
-        // Seongnam: grey stone discs around broad columns, crossing lamps.
+        // Seongnam: grey stone discs around broad columns, crossing lamps
+        // (photographs 6902, 6904 and 6906).
         "K410" => Fit {
             floor: 0xd2d0ca,
             wall: 0xe4dfd4,
             lights: &[(2.4, Lamp::Cross, 2.4), (-1.3, Lamp::Cross, 4.8)],
-            columns: Some(Columns { r: 0.66, base: 0x7f807f, ..WHITE }),
+            columns: Some(Columns { r: 0.72, base: 0x7f807f, disc: Some(0x77787a), ..WHITE }),
             ..BASE
         },
         // Imae: grey uprights between the bays, granite floor, a guide line along it.
@@ -59,8 +60,11 @@ pub fn gyeonggang(code: &str) -> Option<Fit> {
             median: Some(Median { form: Between::Slab, length: 7.2, pitch: 9., color: 0xa8a294 }),
             ..BASE
         },
-        // Chowol: dark green mosaic at the stairs, a grey course along the foot.
+        // Chowol: dark green mosaic at the stairs, a grey course along the foot, and
+        // walls that bend into the ceiling (photograph 2147).
         "K414" => Fit {
+            form: Some(Form::Round),
+            pilaster: Pilaster::None,
             wall: 0xe6e5e1,
             dado: Some((0.62, 0x9d9a98)),
             floor: 0xb4b3b0,

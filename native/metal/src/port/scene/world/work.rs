@@ -128,7 +128,14 @@ impl Workshop {
                 Piece::Hall(Box::new((model, shells)))
             }
             (Key::Bridge(i), job) => {
-                let span = spans(c)[i];
+                let mut span = spans(c)[i];
+                // Both directions cross the same bridge.
+                let map = c.map();
+                let middle = map.length - (span.a + span.b) / 2.;
+                let shared = c.track.lane.is_some() && c.beside((span.a + span.b) / 2.) == 0.;
+                let same = spans(&map).iter().find(|s| shared && s.a < middle && middle < s.b).copied();
+                let c = if same.is_some() { &map } else { c };
+                span = same.unwrap_or(span);
                 let mut b = Batch::new(c, kit, "River crossing");
                 b.streets = job.streets();
                 let magok = c.line.code == "Ke" && c.frame((span.a + span.b) / 2.).x > -25000.;

@@ -6,7 +6,7 @@
 //! TOUCH_STATES narrows the states, TOUCH_OUTPUT receives pictures.
 use super::{
     Command, Kind, Part, Pointer, Press, Screen, Sheet, TouchHud, Way,
-    draw::{Area, Draw},
+    draw::{Area, Draw, rgba},
     frame::{Cue, Frame, Pose, build},
     reading, visible_share,
     trip::{Journey, Phase, Scene, Trip, View},
@@ -594,6 +594,102 @@ fn buttons_are_large_and_the_lever_stays_free() {
             }
         }
     }
+}
+
+/// The readings for developers keep clear of the frame counter and of all
+/// that is drawn or pressed.
+#[test]
+fn the_debug_readings_have_their_own_place() {
+    let (j, mut t, mut scene) = example();
+    t.phase = Phase::Closed;
+    t.ato_available = true;
+    let readings = [
+        "프레임 95% 16.9 · 99% 21.4 · 최대 104 ms",
+        "20 ms 넘음 12/600 · GPU 95% 14.2 · CPU 99% 11.8 ms",
+        "화질 자동 3/6+CPU · 1320×2868",
+        "발열 매우 높음 · 메모리 1480 MB (남음 1900 MB)",
+        "앱 1.0 (45)",
+        "수도권 전철 1호선 · 신창행 · 동대문역사문화공원 → 신길온천",
+        "위치 123456 m · 시속 110.0 km",
+    ];
+    let plates = |hud: &TouchHud| -> Vec<(usize, Area)> {
+        let fill = |(i, d): (usize, &Draw)| match d {
+            Draw::Fill(a, _, c) if *c == rgba(0x08111cb8) => Some((i, *a)),
+            _ => None,
+        };
+        hud.frame.draws.iter().enumerate().filter_map(fill).collect()
+    };
+    let mut wrong = Vec::new();
+    for (w, h, insets) in [
+        (320., 568., [0.; 4]),
+        (568., 320., [0.; 4]),
+        (375., 667., [20., 0., 0., 0.]),
+        (393., 852., [59., 0., 34., 0.]),
+        (852., 393., [0., 59., 21., 59.]),
+        (667., 375., [0.; 4]),
+        (440., 956., [62., 0., 34., 0.]),
+        (956., 440., [0., 62., 21., 62.]),
+        (744., 1133., [24., 0., 20., 0.]),
+        (1366., 1024., [24., 0., 20., 0.]),
+    ] {
+        for (lefty, view) in [false, true].into_iter().flat_map(|l| [View::Cab, View::Passenger, View::Drone, View::Free, View::Glide].map(|v| (l, v))) {
+            (scene.lefty, scene.view) = (lefty, view);
+            for (branches, now) in [(0, 0.), (0, 9000.), (2, 0.), (2, 9000.)] {
+                scene.fps = Some("60 FPS".into());
+                scene.branches = ["구로 분기 · 신창행", "구로 분기 · 서동탄행"][..branches].iter().map(ToString::to_string).collect();
+                let mut hud = TouchHud::new(Screen::new(w, h, 2., insets), 0.);
+                scene.debug = vec![];
+                hud.update(&j, &t, &scene, now);
+                assert!(plates(&hud).is_empty());
+                let (plain, spots) = (hud.frame.draws.len(), hud.spots().len());
+                scene.debug = readings.map(Into::into).to_vec();
+                hud.update(&j, &t, &scene, now);
+                let name = format!("{w}x{h} {view:?} 왼손 {lefty} 분기 {branches} {now}");
+                let &[(at, plate)] = &plates(&hud)[..] else {
+                    if branches == 0 || w.min(h) > 375. {
+                        wrong.push(format!("{name}: 판이 없다"));
+                    }
+                    continue;
+                };
+                assert_eq!((at, hud.spots().len()), (plain, spots), "{name}: 다른 것은 그대로");
+                assert!(plate.x >= insets[3] && plate.right() <= w - insets[1] && plate.bottom() <= h - insets[2], "{name}: 화면 밖 {plate:?}");
+                let mut said = String::new();
+                for d in &hud.frame.draws[at + 1..] {
+                    let (Some(line), Draw::Text { label, .. }) = (d.line(), d) else { panic!("{name}: 글자뿐이다") };
+                    assert!(line.x >= plate.x && line.right() <= plate.right() + 0.01 && line.y >= plate.y && line.bottom() <= plate.bottom(), "{name}: 판 밖 {}", label.text);
+                    said += &label.text;
+                }
+                // Only small phones lose some, and only below two branches.
+                let bare = |s: &str| s.replace(' ', "");
+                let shown = readings.iter().filter(|r| bare(&said).contains(&bare(r))).count();
+                if shown < readings.len() && (branches == 0 || w.min(h) > 375.) {
+                    wrong.push(format!("{name}: {shown}줄만 보인다"));
+                }
+                for line in hud.frame.draws[..at].iter().filter_map(Draw::line).filter(|l| l.meets(plate)) {
+                    wrong.push(format!("{name}: {plate:?} 글자 {line:?}"));
+                }
+                for s in hud.spots().iter().filter(|s| s.area.meets(plate)) {
+                    wrong.push(format!("{name}: {plate:?} {:?} {:?}", s.part, s.area));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} 곳\n{}", wrong.len(), wrong.join("\n"));
+    // Also without the instruments and in an accident, not over a sheet.
+    let mut hud = TouchHud::new(Screen::new(393., 852., 3., [59., 0., 34., 0.]), 0.);
+    hud.pose.sheet = Some(Sheet::Menu);
+    hud.update(&j, &t, &scene, 0.);
+    let sheet = hud.spots().iter().find(|s| s.part == Part::Panel).unwrap().area;
+    assert!(plates(&hud).iter().all(|p| !p.1.meets(sheet)));
+    hud.pose.sheet = None;
+    scene.hidden = true;
+    hud.update(&j, &t, &scene, 0.);
+    assert_eq!(plates(&hud).len(), 1);
+    assert!(hud.spots().iter().all(|s| !s.area.meets(plates(&hud)[0].1)));
+    scene.hidden = false;
+    t.phase = Phase::Derailed;
+    hud.update(&j, &t, &scene, 0.);
+    assert_eq!(plates(&hud).len(), 1);
 }
 
 #[test]

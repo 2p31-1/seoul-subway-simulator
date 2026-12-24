@@ -2,13 +2,14 @@
 use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
-use super::platform_access::stair_holes;
+use super::platform_access::{below_concourse, stair_holes};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
 use super::open_bank::{grass_edge, grass_edge_at};
 use super::seoul_facades::tree;
 pub use super::turnout::Axis;
+use super::turnout::platform_access;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
 use crate::course::{Course, Platform};
 use crate::js;
@@ -603,6 +604,32 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
 // Join the two separate 1.33 m deep slabs. Keep the outer edge under the
 // existing parapet and retain a narrow vertical face in a portal cutting.
 pub fn rail_bank(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
+    // The stairs and the hall under the platforms lie inside a bank that is
+    // level with the street: its sides stop above their ceiling there.
+    let rooms = rooms_below(&b.course, a, z);
+    let mut from = a;
+    for (u, v) in rooms {
+        if u > from {
+            bank_piece(b, from, u, left, right, false);
+        }
+        bank_piece(b, u, v, left, right, true);
+        from = v;
+    }
+    if from < z {
+        bank_piece(b, from, z, left, right, false);
+    }
+}
+/// Parts of a section with rooms under the platforms.
+fn rooms_below(c: &Course, a: f64, z: f64) -> Vec<(f64, f64)> {
+    let st = c.nearest((a + z) * 0.5);
+    if !below_concourse(st) {
+        return vec![];
+    }
+    let at = platform_access(c, st);
+    let (u, v) = (js::max(a, at - 7.5), js::min(z, at + 34.3));
+    if u < v { vec![(u, v)] } else { vec![] }
+}
+fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
     let c = &*b.course;
     let mid = (a + z) * 0.5;
     let centre = |d: f64| (left(d) + right(d)) * 0.5;
@@ -674,11 +701,12 @@ pub fn rail_bank(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
             P3(23., -30., 0.62),
         ];
         let foot = bank_foot(b, &axis, Some(&stretch), 30.);
+        let profile = if rooms && retained { &profile[..2] } else { &profile[..] };
         b.sweep_with(
             if retained { Mat::CEMENT } else { bank_surface(b) },
             a,
             z,
-            &sided(side, &profile),
+            &sided(side, profile),
             if retained { 0xa6a39b } else { 0xffffff },
             if retained { 2.42 } else { 23. },
             2.5,

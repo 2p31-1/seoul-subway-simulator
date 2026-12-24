@@ -57,12 +57,7 @@ impl Site<'_> {
     fn block(&self, key: Mat, u: f64, w: f64, v: f64, o: f64, low: f64, high: f64, color: u32) {
         let (d, x, y) = (self.d((u + w) / 2.), self.x((v + o) / 2.), self.plot.ground + (low + high) / 2.);
         let (wide, tall, long) = (js::abs(o - v), high - low, js::abs(w - u));
-        if wide > 3. && tall > 2. && long > 3. {
-            let Openings { wells, access, room } = self.open;
-            around_wells(self.b, wells, access, key, d, x, y, wide, tall, long, color, room);
-        } else {
-            self.b.box_(key, d, x, y, wide, tall, long, color);
-        }
+        self.b.box_(key, d, x, y, wide, tall, long, color);
     }
     fn rod(&self, key: Mat, [a, b, c]: [f64; 3], [u, v, w]: [f64; 3], r: f64, color: u32) {
         self.b.rod(key, self.p(a, b, c), self.p(u, v, w), r, color, 0.);

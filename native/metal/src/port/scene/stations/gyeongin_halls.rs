@@ -9,9 +9,13 @@ use crate::scene::way::gap_at;
 /// centre and from the middle of the tracks to the right, for a train which
 /// runs from Yeoncheon through Seoul to Incheon or Sinchang. The city layer
 /// omits the same rows by their centres.
+#[derive(Clone, Copy)]
 pub struct Hall {
     pub from: f64,
     pub to: f64,
+    /// A road bridge meets the `from` end, where stairs would climb through its
+    /// deck. They are at the other end only.
+    pub bridged: bool,
     pub left: f64,
     pub right: f64,
     pub top: f64,
@@ -25,6 +29,8 @@ pub struct Hall {
     pub plain: bool,
     /// Rough stone, darker up to the waist.
     pub stone: bool,
+    /// One large tile a side.
+    pub panel: bool,
     pub tile: u32,
     pub belt: Option<u32>,
     pub ceiling: Option<u32>,
@@ -76,11 +82,13 @@ pub struct Hall {
     pub porch: Option<u32>,
     pub portal: Option<Portal>,
 }
+#[derive(Clone, Copy)]
 pub struct Lift {
     pub glass: u32,
     pub crown: u32,
     pub rise: f64,
 }
+#[derive(Clone, Copy)]
 pub struct Arch {
     pub half: f64,
     pub spring: f64,
@@ -88,7 +96,17 @@ pub struct Arch {
     pub paint: u32,
     pub roof: u32,
     pub deep: f64,
+    /// Foot of the glass and head of the open doorway below it.
+    pub sill: Option<f64>,
+    pub door: Option<f64>,
+    pub porch: bool,
+    /// Quarter rounds of green glass stepping down beside the arch.
+    pub steps: f64,
 }
+const fn arch([half, spring, rise, deep]: [f64; 4], paint: u32, roof: u32) -> Arch {
+    Arch { half, spring, rise, paint, roof, deep, sill: None, door: None, porch: false, steps: 0. }
+}
+#[derive(Clone, Copy)]
 pub struct Head {
     pub rise: f64,
     pub kind: End,
@@ -102,6 +120,7 @@ pub enum End {
     Frame,
 }
 /// Porch in front of the street doors.
+#[derive(Clone, Copy)]
 pub struct Portal {
     pub paint: u32,
     pub crown: Crown,
@@ -146,6 +165,9 @@ pub struct Form {
     /// Steelwork where platform-details.json has no reading.
     pub beam: Option<u32>,
     pub skylight: Option<u32>,
+    /// Round lamps on the beams besides the tubes: Uiwang (#2966, #2917) and
+    /// Seryu (#799, #3781).
+    pub globes: bool,
     pub hall: Option<Hall>,
     /// Another building over the tracks, without stairs to the platforms.
     pub second: Option<Hall>,
@@ -156,12 +178,12 @@ impl Form {
     }
 }
 const fn form(roof: Roof, rows: u8) -> Form {
-    Form { roof, rows, patch: None, splay: false, wall: None, beam: None, skylight: None, hall: None, second: None }
+    Form { roof, rows, patch: None, splay: false, wall: None, beam: None, skylight: None, globes: false, hall: None, second: None }
 }
 const fn hall([from, to, left, right]: [f64; 4], top: f64, [wall, stripe, roof, glass, tile]: [u32; 5]) -> Hall {
     Hall {
-        from, to, left, right, top, wall, stripe, roof, glass, tile,
-        round: false, plain: false, stone: false, belt: None, ceiling: None, vault: 0., drum: None, block: None, lift: None, brow: None,
+        from, to, bridged: false, left, right, top, wall, stripe, roof, glass, tile,
+        round: false, plain: false, stone: false, panel: false, belt: None, ceiling: None, vault: 0., drum: None, block: None, lift: None, brow: None,
         eave: None, trim: None, bow: None, arch: None, pane: 0.42, corner: None, curved: None, bowed: None, swept: None, bay: None, oriel: None,
         disc: None, head: None, float: None, hip: None, mouth: None, porch: None, portal: None,
     }
@@ -180,7 +202,8 @@ static FORMS: [(&str, Form); 82] = [
     ("101", Form { hall: Some(Hall { swept: Some(-1.), ..hall([-44.6, 0.1, -57.2, 59.1], 16.4, [0xd9dcdb, 0x9fb0b4, 0xc9cdcc, 0x6f9aa0, 0xdcdbd5]) }), ..form(Roof::Gull, 1) }),
     ("103", form(Roof::Vault, 1)),
     ("104", form(Roof::Vault, 1)),
-    ("105", form(Roof::Gull, 1)),
+    // A barrel between two rows of posts, #30104 and #32201.
+    ("105", form(Roof::Arch, 2)),
     ("106", form(Roof::Vault, 1)),
     ("107", form(Roof::Vault, 1)),
     ("108", form(Roof::Vault, 1)),
@@ -216,20 +239,24 @@ static FORMS: [(&str, Form); 82] = [
     ("146", Form { hall: Some(hall([0.3, 72., -24.1, 32.8], 15.8, [0xc4ad95, 0x9a7e69, 0xa9a59b, 0x46565c, 0xd3c9b6])), ..form(Roof::Wing, 1) }),
     ("147", form(Roof::Wing, 1)),
     ("148", Form { hall: Some(Hall { ceiling: Some(0xac9f93), ..hall([-58.4, 53., -32.1, 27.6], 37., [0xd4d1c8, 0xa7a49b, 0xb0aea6, 0x53656d, 0xded8cd]) }), ..form(Roof::Fold, 2) }),
-    ("149", Form { hall: Some(Hall { belt: Some(0x9d5a5e), portal: Some(Portal { paint: 0x74c9bb, crown: Crown::Arch, fill: 0xdcc9bb }), ..hall([-14.2, 45., -24.2, 27.], 14.2, [0xd1beb0, 0x479c92, 0xa6a49d, 0x3f5a5b, 0xd8c9b8]) }), ..form(Roof::Fold, 2) }),
+    ("149", Form { hall: Some(Hall { belt: Some(0x9d5a5e), bay: Some(0xd1beb0), portal: Some(Portal { paint: 0x74c9bb, crown: Crown::Arch, fill: 0xdcc9bb }), ..hall([-14.2, 45., -24.2, 27.], 14.2, [0xd1beb0, 0x479c92, 0xa6a49d, 0x3f5a5b, 0xd8c9b8]) }), ..form(Roof::Fold, 2) }),
     ("150", Form { hall: Some(Hall { belt: Some(0x7a3f4c), vault: 3.6, ..hall([-39., 22.8, -43.6, 32.1], 13.4, [0xc3c8c9, 0x8d979b, 0xd9dcdb, 0x42565e, 0xc79aa0]) }), ..form(Roof::Fold, 2) }),
     ("151", Form { hall: Some(Hall { round: true, belt: Some(0xb2986b), vault: 4.2, portal: Some(Portal { paint: 0xa58a78, crown: Crown::Barrel, fill: 0xe9ebe9 }), ..hall([-30.8, 42.6, -24.4, 26.1], 13.6, [0xd2cbbf, 0x3b78a8, 0xd5d7d6, 0x3e6d92, 0xe5e4e8]) }), ..form(Roof::Wing, 1) }),
     ("152", Form { skylight: Some(0xbfe6d2), hall: Some(hall([16.8, 173.3, -51.1, 67.6], 31., [0xd0bcb1, 0xa68f88, 0xa7a39c, 0x55646b, 0xd9d6cc])), ..form(Roof::Fold, 2) }),
     ("153", Form { hall: Some(Hall { vault: 1.7, porch: Some(0x4fa48c), lift: Some(Lift { glass: 0x4f9184, crown: 0xd6d8d8, rise: 0.2 }), mouth: Some(0x4fa48c), ..hall([-92.3, -38.1, -19.1, 29.2], 13.8, [0xd6d8d8, 0x9b7168, 0xc9cccc, 0x4f9184, 0xdcdcd6]) }), ..form(Roof::Gull, 1) }),
     ("154", form(Roof::Gull, 1)),
-    ("155", Form { hall: Some(Hall { porch: Some(0xa9c4b8), lift: Some(Lift { glass: 0x5c8c80, crown: 0xb9b2aa, rise: 3.4 }), brow: Some(0xb5533a), ..hall([-35.5, 37.5, -17.2, 20.], 13., [0xcfbfa8, 0xa58bb4, 0x9c9a95, 0x487069, 0xe1ded3]) }), ..form(Roof::Fold, 2) }),
+    ("155", Form { hall: Some(Hall { porch: Some(0xa9c4b8), lift: Some(Lift { glass: 0x5c8c80, crown: 0xb9b2aa, rise: 3.4 }), brow: Some(0xb5533a), ..hall([-35.5, 37.5, -17.2, 20.], 13., [0xa98078, 0x9cc3d3, 0x9c9a95, 0x487069, 0xe1ded3]) }), ..form(Roof::Fold, 2) }),
     ("156", Form { hall: Some(Hall { porch: Some(0x5f9187), eave: Some(2.1), oriel: Some(-1.), disc: Some(0x2b4f9c), ..hall([-141., -58.5, -31.6, 41.9], 15., [0xcdcbc1, 0x8f9290, 0xbab8b0, 0x4b5d64, 0xd2cfc5]) }), ..form(Roof::Arch, 2) }),
-    ("157", Form { hall: Some(Hall { porch: Some(0xc4cdc6), disc: Some(0x2b4f9c), ..hall([-0.9, 52.1, -15.6, 18.4], 14.2, [0xd5dfd9, 0x7fa49a, 0xc3c9c5, 0x4d7f7a, 0xd8d9d2]) }), ..form(Roof::Arch, 1) }),
-    ("158", Form { hall: Some(Hall { belt: Some(0xcf7f84), ceiling: Some(0xdcd5c9), drum: Some(0x3f8f82), block: Some(0xc9786c), ..hall([17.9, 122.2, -23., 33.6], 15.2, [0xd2a794, 0xe0bfae, 0xb0a79d, 0x3f7f79, 0xe2d4cb]) }), ..form(Roof::Arch, 1) }),
-    ("159", Form { hall: Some(Hall { bay: Some(0x86a3d4), corner: Some(0xdde1e1), ..hall([-25.7, 52.3, -23.5, 23.6], 12.8, [0xdde1e1, 0x86a3d4, 0xb9bebd, 0x4f6f86, 0xcfd9e2]) }), ..form(Roof::Arch, 1) }),
-    ("160", Form { skylight: Some(0x8fdccb), ..form(Roof::Arch, 1) }),
-    ("P142", Form { hall: Some(Hall { round: true, belt: Some(0xa5644a), vault: 3.2, ..hall([-17.6, 38.5, -21.3, 39.8], 13.6, [0xcdbfb2, 0x9c6a55, 0xd9dcdb, 0x4d7f7a, 0xe6e3da]) }), ..form(Roof::Fold, 2) }),
-    ("P143", Form { splay: true, hall: Some(Hall { round: true, belt: Some(0x9c6248), vault: 3.4, ..hall([-58.2, 28.8, -15.4, 16.7], 12.6, [0xcbb692, 0xb6a17e, 0xa7a49a, 0x3f6a6c, 0xe2dfd8]) }), ..form(Roof::Gull, 1) }),
+    // Curved ribs from a single girder: Dohwa (#4315), Jemulpo (#4313), Dowon
+    // (#4310), Dongincheon (#277), Suwon (#28003) and Seryu (#799).
+    ("157", Form { hall: Some(Hall { porch: Some(0xc4cdc6), disc: Some(0x2b4f9c), ..hall([-0.9, 52.1, -15.6, 18.4], 14.2, [0xd5dfd9, 0x7fa49a, 0xc3c9c5, 0x4d7f7a, 0xd8d9d2]) }), ..form(Roof::Gull, 1) }),
+    ("158", Form { hall: Some(Hall { belt: Some(0xcf7f84), ceiling: Some(0xdcd5c9), drum: Some(0x3f8f82), block: Some(0xdc9182), ..hall([17.9, 122.2, -23., 33.6], 15.2, [0xe4c6b0, 0xe0bfae, 0xb0a79d, 0x3f7f79, 0xe2d4cb]) }), ..form(Roof::Gull, 1) }),
+    ("159", Form { hall: Some(Hall { bay: Some(0x86a3d4), corner: Some(0xdde1e1), ..hall([-25.7, 52.3, -23.5, 23.6], 12.8, [0xdde1e1, 0x86a3d4, 0xb9bebd, 0x4f6f86, 0xcfd9e2]) }), ..form(Roof::Gull, 1) }),
+    ("160", Form { patch: Some(0x8fdccb), ..form(Roof::Gull, 1) }),
+    // The hall over the tracks (#25653, #19868, #19647) is shorter than the OSM
+    // footprint, which includes the stairs along the road (gasan_hall.rs).
+    ("P142", Form { hall: Some(Hall { round: true, belt: Some(0xa5644a), hip: Some(0x3d8ccb), eave: Some(0.7), trim: Some(0xd6cdb6), pane: 0.62, porch: Some(0x4fa48c), lift: Some(Lift { glass: 0x4f9184, crown: 0x6d9d92, rise: 0.6 }), ..hall([-12., 16., -14.6, 30.], 11.6, [0xd6cdb6, 0xc6c791, 0xd9d8cf, 0x4f9184, 0xe6e3da]) }), ..form(Roof::Fold, 2) }),
+    ("P143", Form { splay: true, hall: Some(Hall { bridged: true, round: true, belt: Some(0x9c6248), vault: 3.4, ..hall([-58.2, 28.8, -15.4, 16.7], 12.6, [0xcbb692, 0xb6a17e, 0xa7a49a, 0x3f6a6c, 0xe2dfd8]) }), ..form(Roof::Gull, 1) }),
     ("P144", Form { hall: Some(hall([-47.7, 21.4, -22.5, 22.5], 12.4, [0xc9c7be, 0x4c8f7b, 0xa4a7a3, 0x4a6066, 0xd9d6cc])), ..form(Roof::Wing, 1) }),
     ("P145", Form { hall: Some(hall([102.8, 142.1, -28.4, 24.9], 11.8, [0xe2e0d8, 0xa77b5d, 0xd1d0c9, 0x54666d, 0xd5d3cb])), ..form(Roof::Wing, 1) }),
     ("P146", Form { hall: Some(Hall { disc: Some(0x8f9c93), ..hall([101.8, 138.2, -22.9, 43.4], 11.6, [0xd5cdb8, 0x5db09f, 0x79bba9, 0x47595e, 0xd5d3cb]) }), ..form(Roof::Wing, 1) }),
@@ -237,29 +264,29 @@ static FORMS: [(&str, Form); 82] = [
     ("P148", Form { hall: Some(hall([-139.3, -77.8, -37.1, 23.], 12., [0xcfd2d1, 0x7fa6a0, 0xc6cac9, 0x4d6b74, 0xd8d7cf])), ..form(Roof::Gull, 1) }),
     ("P150", Form { patch: Some(0xdfe9dd), hall: Some(hall([35.8, 66.8, -13., 16.8], 12.2, [0xd6cfbf, 0x9f978a, 0xb2b0a8, 0x4d6169, 0xd6d3c8])), ..form(Roof::Gull, 1) }),
     ("P151", Form { hall: Some(Hall { float: Some(15.), ..hall([-56., 32.8, -20.5, 30.9], 14.6, [0x8c8e8d, 0x5a5f63, 0xc3c6c6, 0x5b7a84, 0xd9d9d6]) }), ..form(Roof::Gull, 1) }),
-    ("P152", Form { hall: Some(Hall { corner: Some(0xc65a35), ..hall([-96.5, -61.9, -60.5, 24.], 14.8, [0xb9b2a4, 0xc65a35, 0xaeaca4, 0x46575c, 0xd6d2c7]) }), ..form(Roof::Wing, 1) }),
+    ("P152", Form { globes: true, hall: Some(Hall { corner: Some(0xc65a35), ..hall([-96.5, -61.9, -60.5, 24.], 14.8, [0xb9b2a4, 0xc65a35, 0xaeaca4, 0x46575c, 0xd6d2c7]) }), ..form(Roof::Wing, 1) }),
     ("P153", Form { hall: Some(Hall { disc: Some(0x2f3f3a), hip: Some(0x3da287), ..hall([12.2, 35.2, -22., 21.1], 11.4, [0xe0d6bb, 0xb8ad93, 0x3da287, 0x4b5a56, 0xd9d4c5]) }), ..form(Roof::Gull, 1) }),
     ("P154", Form { wall: Some(Wall::Brick), hall: Some(Hall { disc: Some(0x2f3f3a), ..hall([-128.1, -53.4, -21.1, 34.9], 10.9, [0xd9d0ac, 0x86c3b0, 0x8fb8a4, 0x49645f, 0xd9d6c8]) }), ..form(Roof::Wing, 1) }),
-    ("P155", Form { hall: Some(Hall { ceiling: Some(0xa9a7a0), ..hall([-161.2, -56.8, -71.4, 34.8], 21., [0xc2bfb6, 0x8f9d9b, 0xb3b5b1, 0x4d848a, 0xd4d3cb]) }), ..form(Roof::Arch, 1) }),
-    ("P156", form(Roof::Wing, 1)),
+    ("P155", Form { hall: Some(Hall { ceiling: Some(0xa9a7a0), ..hall([-161.2, -56.8, -71.4, 34.8], 21., [0xc2bfb6, 0x8f9d9b, 0xb3b5b1, 0x4d848a, 0xd4d3cb]) }), ..form(Roof::Gull, 1) }),
+    ("P156", Form { globes: true, ..form(Roof::Gull, 1) }),
     ("P157", Form { hall: Some(hall([-2.8, 76.4, -43., 40.1], 15.2, [0xe4e3dd, 0xd0693c, 0xbebdb6, 0x4c6e80, 0xdedcd4])), ..form(Roof::Gull, 1) }),
     ("P158", form(Roof::Wing, 1)),
     ("P159", Form { hall: Some(hall([-13.2, 40., -26.1, 36.], 13.4, [0xd2d4d2, 0x98a09f, 0xb9bcba, 0x4e7e7d, 0xe0dfd9])), ..form(Roof::Wing, 1) }),
-    ("P160", Form { hall: Some(Hall { belt: Some(0xb46a58), ..hall([-98.1, -46.2, -46.1, 32.7], 14.8, [0xe0dfd8, 0xb7b6ad, 0xb4b5b0, 0x485963, 0xead7b9]) }), ..form(Roof::Wing, 1) }),
+    ("P160", Form { hall: Some(Hall { panel: true, belt: Some(0xb46a58), ..hall([-98.1, -46.2, -46.1, 32.7], 14.8, [0xe0dfd8, 0xb7b6ad, 0xb4b5b0, 0x485963, 0xe6dcc8]) }), ..form(Roof::Wing, 1) }),
     ("P161", Form { hall: Some(Hall { bowed: Some(-1.), ..hall([-6.8, 33.6, -24.2, 28.1], 14.4, [0xcfc5c0, 0xb9aaa6, 0xbab6b0, 0x5b9a92, 0xe7dedc]) }), ..form(Roof::Wing, 1) }),
     ("P162", Form { hall: Some(Hall { plain: true, vault: 3., ceiling: Some(0xa3a6a9), ..hall([47.1, 101.2, -14., 22.3], 13.8, [0xd8d7d2, 0xd5795a, 0xc4c5c1, 0x5b8f92, 0xe0dccf]) }), ..form(Roof::Gull, 1) }),
-    ("P163", Form { hall: Some(Hall { arch: Some(Arch { half: 5.4, spring: 15.6, rise: 4.6, paint: 0xddd6c6, roof: 0xc2985e, deep: 1.8 }), ..hall([-104.8, -26., -47.3, 37.3], 14.6, [0xe0dccd, 0xb59a66, 0xb8b6ac, 0x4b5f63, 0xdcd9cd]) }), ..form(Roof::Wing, 1) }),
+    ("P163", Form { hall: Some(Hall { arch: Some(arch([5.4, 15.6, 4.6, 1.8], 0xddd6c6, 0xc2985e)), ..hall([-104.8, -26., -47.3, 37.3], 14.6, [0xe0dccd, 0xb59a66, 0xb8b6ac, 0x4b5f63, 0xdcd9cd]) }), ..form(Roof::Wing, 1) }),
     ("P164", Form { hall: Some(Hall { pane: 0.78, ..hall([-4.5, 43.7, -34.4, 84.1], 14.2, [0xd8dbdb, 0xa3acb0, 0xc5cac9, 0x4f7683, 0xd9dad6]) }), ..form(Roof::Wing, 1) }),
     ("P165", form(Roof::Gull, 1)),
-    ("P166", Form { hall: Some(Hall { vault: 3., arch: Some(Arch { half: 6.2, spring: 10.4, rise: 4.6, paint: 0xc3c4be, roof: 0x2f8a63, deep: 3.4 }), ..hall([-18.5, 59.3, -49.3, 45.5], 12.8, [0xc3c4be, 0xd3a59c, 0x2f8a63, 0x3f8f73, 0xd8d9d3]) }), ..form(Roof::Gull, 1) }),
+    ("P166", Form { hall: Some(Hall { vault: 3., arch: Some(Arch { sill: Some(7.6), door: Some(4.7), steps: 5., ..arch([6.2, 10.4, 4.6, 3.4], 0xc3c4be, 0x2f8a63) }), ..hall([-18.5, 59.3, -49.3, 45.5], 12.8, [0xc3c4be, 0xd3a59c, 0x2f8a63, 0x47776b, 0xd8d9d3]) }), ..form(Roof::Gull, 1) }),
     ("P167", Form { hall: Some(hall([4.5, 69.9, -24.5, 45.9], 15., [0xd8d8d2, 0xc88f8a, 0xb2b4b0, 0x3f6d66, 0xd8d8d0])), ..form(Roof::Gull, 1) }),
-    ("P168", Form { hall: Some(Hall { vault: 4.2, arch: Some(Arch { half: 12.5, spring: 6.6, rise: 5.6, paint: 0xe0b5ab, roof: 0x4d9a80, deep: 1.6 }), ..hall([105., 140.3, -24., 25.], 12.6, [0xe0b5ab, 0xc88f8a, 0xcaa59d, 0x4f7a78, 0xdad5cc]) }), ..form(Roof::Gull, 1) }),
+    ("P168", Form { hall: Some(Hall { vault: 4.2, arch: Some(Arch { porch: true, ..arch([12.5, 6.6, 5.6, 1.6], 0xe0b5ab, 0x4d9a80) }), ..hall([105., 140.3, -24., 25.], 12.6, [0xe0b5ab, 0xc88f8a, 0xcaa59d, 0x4f7a78, 0xdad5cc]) }), ..form(Roof::Gull, 1) }),
     ("P169", Form { beam: Some(0x35806b), ..form(Roof::Wing, 1) }),
     ("P170", Form { hall: Some(Hall { pane: 0.82, ..hall([0.1, 47.4, -18.4, 27.9], 15., [0xd6dadb, 0x9aa6ab, 0xc9cdcd, 0x5d8d96, 0xdddcd6]) }), ..form(Roof::Wing, 1) }),
     ("P171", form(Roof::Wing, 1)),
     ("P172", Form { wall: Some(Wall::Glazed), ..form(Roof::Shed, 1) }),
     ("P173", form(Roof::Lean, 1)),
-    ("P174", form(Roof::Gull, 1)),
+    ("P174", form(Roof::Wing, 1)),
     ("P176", Form { wall: Some(Wall::Glazed), ..form(Roof::Vault, 1) }),
     ("P177", form(Roof::Wing, 1)),
     ("P157-1", form(Roof::Wing, 1)),

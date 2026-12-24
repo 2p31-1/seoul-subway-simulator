@@ -1,0 +1,42 @@
+{
+  "bob": {
+    "asset": "packs/hair01/hair/toigo_blunt_bob/bob_blunt.obj",
+    "author": "MRT",
+    "license": "CC0",
+    "mhclo_sha256": "252f6b2edbc9f1568b85ff7f367709f5c328110023573df35720a4c84879f4e1",
+    "obj_sha256": "e77b50e03ed0957fa596cc6d388cade25629c8650f734b16b581a1b51bbf11ff",
+    "sha256": "11b09b5b749e9180dccc08dc1fcfa0a31bbc65e23bbec165171924b27558195f",
+    "size": 39807,
+    "zone": 2
+  },
+  "boots": {
+    "asset": "packs/shoes01/clothes/toigo_ankle_boots_male/boots_ankle_male.obj",
+    "author": "MRT",
+    "license": "CC0",
+    "mhclo_sha256": "0143dbcfdac444a42af339bcc65352af8ad6d8d2519457aa1aff89a639dd554a",
+    "obj_sha256": "b23f306d072e5ec89b5958242111e647a76db374a8ff219b006010ff2e504294",
+    "sha256": "b4825985eb2752b5f62a589bcb26a99baaf1710020b94102eb31bc6e1dd09714",
+    "size": 55989,
+    "zone": 6
+  },
+  "knit": {
+    "asset": "packs/shirts01/clothes/toigo_fisherman_sweater/sweater_fisherman.obj",
+    "author": "MRT",
+    "license": "CC0",
+    "mhclo_sha256": "b454960bdd61985f246e88e547a127a75d590dc87d6c1a4062fb7c7c281d8999",
+    "obj_sha256": "2844465f4e798666a90f631ea4a89ae30d3e526ef045a978d338908750d21d09",
+    "sha256": "79ecda43b5bbed0e7e1d5cf993338d14b59839389811029bb9049428ae4b2102",
+    "size": 57597,
+    "zone": 3
+  },
+  "wool": {
+    "asset": "packs/pants01/clothes/toigo_wool_pants/pants_wool.obj",
+    "author": "MRT",
+    "license": "CC0",
+    "mhclo_sha256": "ac1a57a817976d80ece8a88698873d54de7f252d01ba3dca5e361693621fcf22",
+    "obj_sha256": "e02cd1e417ca3365e4dafc033f415c5186739df535d98810075cface0ce59c96",
+    "sha256": "39b43020b4cfe1c9058b9f3f0f0972f50a43b90d1a9fc6cf9c9dc7974a5d65f5",
+    "size": 36588,
+    "zone": 5
+  }
+}

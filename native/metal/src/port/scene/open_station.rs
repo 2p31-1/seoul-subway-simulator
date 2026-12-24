@@ -1,7 +1,7 @@
 //! src/scene/openStation.ts
 use super::airport_stations::airport_station;
 use super::concourse::{Hall, station_hall};
-use super::catenary::{aerial, support, supports, suspension};
+use super::catenary::{FLIGHT_ROOM, aerial, support, support_beside, supports, suspension};
 use super::dangsan::{dangsan_doors, dangsan_station};
 use super::geumjeong::geumjeong_station;
 use super::dobong::jangam_station;
@@ -16,7 +16,7 @@ use super::gyeongwon_station::{gyeongwon_access, gyeongwon_hall, gyeongwon_stati
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding};
 use super::hanyang_platform::hanyang_platform;
-use super::hanyang_seoul::hanyang_seoul;
+use super::hanyang_seoul::{hanyang_roof, hanyang_seoul};
 use super::hanyang_yard::{hanyang_outer, hanyang_side};
 use super::jayang::jayang_station;
 use super::konkuk::{konkuk, konkuk_access, konkuk_doors, konkuk_hall, konkuk_roof, konkuk_side};
@@ -522,15 +522,15 @@ pub fn station_doors(
             if recess {
                 // Service cutout around the angled cab display. Keep the mullion
                 // clear of its face and the full-height passenger leaves intact.
-                b.box_(Mat::GLASS, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
-                b.box_(Mat::GLASS, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
+                b.box_(Mat::SCREEN_GLASS, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
+                b.box_(Mat::SCREEN_GLASS, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
                 b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
                 for h in [1.54, 2.206] {
                     b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
                 }
                 b.box_(Mat::STEEL, hi - 0.046, pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
             } else {
-                b.box_(Mat::GLASS, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
+                b.box_(Mat::SCREEN_GLASS, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
             }
             let ([foot, tall], [inset, middle, high, wide]) =
                 if kk { ([0.295, 0.07], [0.135, 1.24, 1.87, 0.07]) } else { ([0.201, 0.046], [0.055, 1.196, 1.955, 0.032]) };
@@ -656,7 +656,7 @@ pub fn station_doors(
             let mid = d + o * width * 0.25;
             let px = x + s * 0.058;
             let span = width * 0.5 - 0.01;
-            leaf.box_(Mat::GLASS, mid, px, f + 1.203, 0.028, 2.04, span, glass(0x99b9c3));
+            leaf.box_(Mat::SCREEN_GLASS, mid, px, f + 1.203, 0.028, 2.04, span, glass(0x99b9c3));
             if kk {
                 leaf.box_(Mat::BASE, mid, px, f + 0.1, 0.058, 0.2, span, metal);
                 for e in [0.032, width * 0.5 - 0.032] {
@@ -1216,6 +1216,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let hi = aprons[1].right;
         b.sweep(Mat::CEMENT, a, z, &[P(lo, -1.36), P(lo, -0.42), P(hi, -0.42), P(hi, -1.36)], 0x767771, 2.2, 3.2);
         hanyang_seoul(b, st, lo, hi, f);
+        hanyang_roof(b, st, lo, hi);
         campus_platforms(b, st, aprons, labels, f, access);
         for apron in aprons {
             stairs(b, st, (apron.left + apron.right) / 2., f, labels, false, f + 3.02, access);
@@ -4039,6 +4040,13 @@ fn green_roof_height(lo: f64, hi: f64, x: f64) -> f64 {
     if js::abs(x - (lo + hi) / 2.) > 8. { 6.64 } else { 8.31 }
 }
 pub(super) fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bool, dome: Option<&SuinRoof>) {
+    catenary_beside(b, st, left, right, hub, arch, dome, &|_| vec![])
+}
+/// `flights`: middles of the stairs that climb through the height of a portal.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn catenary_beside(
+    b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bool, dome: Option<&SuinRoof>, flights: &dyn Fn(f64) -> Vec<f64>,
+) {
     let c = &*b.course;
     let h = c.line.train.wire;
     if !js::truthy(h) {
@@ -4126,7 +4134,10 @@ pub(super) fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: boo
             if !hub && !arch && !js::truthy(vault) && dome.is_none() {
                 // At Cheonmasan the masts stand behind the panelled walls (636).
                 let out = if c.line.code.starts_with("Kf") && st.stop.code == "P129" { 0.75 } else { 0. };
-                support(b, d, &roads, min - out, max + out);
+                match flights(d) {
+                    stairs if stairs.is_empty() => support(b, d, &roads, min - out, max + out),
+                    stairs => support_beside(b, d, &roads, min - out, max + out, &stairs, FLIGHT_ROOM),
+                }
                 return;
             }
             let top = 6.32;

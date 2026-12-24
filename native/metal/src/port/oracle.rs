@@ -418,6 +418,18 @@ fn compare(path: &str, web: &Value, port: &Value, out: &mut Vec<String>) {
             }
         }
         (a, b) if a == b => {}
+        (Value::List(a), Value::List(b)) if a.iter().chain(b).all(|d| matches!(d, Value::Object(_)) && matches!(d["material"], Value::Text(_))) => {
+            // The materials that only one side has, or has more of.
+            let mut left: Vec<String> = b.iter().map(|d| d["material"].text().to_owned()).collect();
+            let mut lost = vec![];
+            for name in a.iter().map(|d| d["material"].text()) {
+                match left.iter().position(|n| n == name) {
+                    Some(i) => drop(left.remove(i)),
+                    None => lost.push(name),
+                }
+            }
+            out.push(format!("{path}: web {} draws port {}, only the web {lost:?}, only the port {left:?}", a.len(), b.len()));
+        }
         (a, b) => out.push(format!("{path}: web {} port {}", short(a), short(b))),
     }
 }
@@ -527,6 +539,51 @@ fn run(name: &str, canvases: bool) -> Value {
     assert!(run.status.success(), "{name}: {}", String::from_utf8_lossy(&run.stderr));
     read(&mut run.stdout.as_slice())
 }
+/// Cases in which the app has gone past the web to meet the photographs. They
+/// are still built, but not compared. Each is listed in docs/web-port-list.md.
+const AHEAD: &[(&str, &str)] = &[
+    // The yard of Gwangmyeong comes from the map, see scene/gwangmyeong_yard.rs.
+    ("scene/clearance", "K1G+"),
+    ("scene/clearance", "K1G-"),
+    ("scene/intercity", "K1G 1"),
+    ("scene/intercity", "K1G -1"),
+    ("scene/seoul-tunnel", "K1G+"),
+    ("scene/seoul-tunnel", "K1G-"),
+    ("scene/wayside", "K1G+"),
+    ("scene/wayside", "K1G-"),
+    ("scene/way", "K1G+"),
+    ("scene/way", "K1G-"),
+    ("seoul/network", "lines"),
+    ("seoul/network", "K1G"),
+    ("seoul/network", "K1G 0"),
+    ("seoul/network", "K1G 1"),
+    ("scene/station", "K1G P144-1 광명"),
+    ("scene/world", "world K1G 광명 1"),
+    ("scene/world", "world K1G 광명 -1"),
+    ("scene/world", "stream K1G 광명 1"),
+    ("scene/world", "stream K1G 광명 -1"),
+    // The roads there are 47 mm longer, and all of the line is measured on them.
+    ("scene/traffic", "K1G"),
+    ("scene/traffic", "K1G clock"),
+    ("scene/traffic", "K1G 0"),
+    ("scene/traffic", "K1G 1"),
+    ("session", "K1G 독산 -1 drive branch 3 restart"),
+    // The sheets on one row of posts open over the stairs to the hall.
+    ("scene/station", "K1 100-2 전곡"),
+    ("scene/station", "K1 116 창동"),
+    ("scene/station", "K1S P147 안양: 지면 높이"),
+    ("scene/station", "K1S P163 서정리"),
+    // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
+    ("scene/passengers", "models"),
+    // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
+    ("scene/station", "K2 209 한양대: 흰 천장"),
+    ("scene/station", "K2 역방향 209 한양대"),
+    // Duller tactile paving only.
+    ("scene/station", "K3 335 옥수"),
+    ("scene/station", "K3 역방향 335 옥수"),
+    ("scene/station", "K3 역방향 316 원당: 누런 채광판"),
+];
+
 /// Compare every case of a file with what `port` makes of its input.
 ///
 /// With `PORT_CANVAS=1` the pictures drawn on the way are compared instead,
@@ -557,10 +614,18 @@ pub fn check_with(name: &str, pictures: Pictures, port: impl Fn(&str, &Value) ->
     }
     let _ = pictures;
     let cases = web(name);
+    println!("{name}: {} cases", cases.entries().len());
     let mut failed = vec![];
     for (case, value) in cases.entries() {
         let mut out = vec![];
         compare("", &value["output"], &port(case, &value["input"]), &mut out);
+        if AHEAD.contains(&(name, &**case)) {
+            // Take the case off the list once the web has caught up.
+            if out.is_empty() {
+                failed.push(format!("  {case}\n    is listed as ahead of the web but equals it"));
+            }
+            continue;
+        }
         if !out.is_empty() {
             let more = if out.len() > 12 { format!("\n    and {} more", out.len() - 12) } else { String::new() };
             failed.push(format!("  {case}\n    {}{more}", out[..out.len().min(12)].join("\n    ")));
@@ -668,7 +733,9 @@ pub fn track(v: &Value) -> Track {
     let triples = |k: &str| v[k].list().iter().map(|p| [p[0].num(), p[1].num(), p[2].num()]).collect();
     let pair = |p: &Value| [p[0].num(), p[1].num()];
     Track {
+        rise: None,
         seongsu: None,
+        lane: None,
         sections: v["sections"].some().map(|l| {
             l.list().iter().map(|s| RunningSection { metres: s["metres"].num(), single: s["single"].some().map(pair) }).collect()
         }),
@@ -687,6 +754,7 @@ pub fn track(v: &Value) -> Track {
             .list()
             .iter()
             .map(|s| TrackStop {
+                edge: None,
                 d: s["d"].num(),
                 i: at(&s["i"]),
                 side: s["side"].num(),
@@ -699,6 +767,7 @@ pub fn track(v: &Value) -> Track {
                 platform: t(&s["platform"]),
                 siding: t(&s["siding"]),
                 parallel: s["parallel"].some().is_some_and(Value::bool),
+                reach: s["reach"].some().map(pair),
                 absent: s["absent"].some().is_some_and(Value::bool),
                 ground: f(&s["ground"]),
                 rail_z: f(&s["railZ"]),
@@ -708,6 +777,11 @@ pub fn track(v: &Value) -> Track {
             .collect(),
         zones: triples("zones"),
         profile: triples("profile"),
+        rails: v["rails"].some().map(|r| crate::seoul::rail_map::Rails {
+            from: r["from"].num(),
+            to: r["to"].num(),
+            level: r["level"].list().iter().map(pair).collect(),
+        }),
         surface: v["surface"].some().map_or(vec![], |l| l.list().iter().map(|leg| leg.list().iter().map(pair).collect()).collect()),
         water: v["water"].some().map(|l| l.list().iter().map(pair).collect()),
         ground: v["ground"].some().map(|l| l.list().iter().map(pair).collect()),

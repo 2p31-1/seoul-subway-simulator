@@ -103,6 +103,7 @@ fn main() -> Result<(), String> {
             hidden_from_probe: &hidden,
             size,
             low,
+            grade: Default::default(),
         };
         if now == 0. {
             let start = Instant::now();

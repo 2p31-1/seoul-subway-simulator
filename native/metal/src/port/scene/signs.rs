@@ -223,6 +223,8 @@ pub struct Signs {
     /// Screens over the doors of the later phases of Line 9.
     pub nine_screen: Option<SignKey>,
     pub nine_far_screen: Option<SignKey>,
+    /// Boarding guides of Line 9 round island columns: the express track on the left or on the right.
+    pub nine_grades: Option<[SignKey; 2]>,
     // Both islands of Line 9, where local and express trains stop apart.
     pub nine_local_name: Option<SignKey>,
     pub nine_express_name: Option<SignKey>,
@@ -1387,12 +1389,6 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     });
     let warning = m.make_if(gaehwa || dangsan || matches!((route, code), ("K2", "212") | ("K6", "648")), "warning", (512, 152), PLAIN, Art::warning);
     let network_map = m.make_if(nine_head(route, st.outside) || route == "Km", "network", (512, 384), PLAIN, |_, p| network(p));
-    let charts = matches!(route, "K5" | "K5M" | "K6").then(|| Charts {
-        network: m.make(NETWORK.0, NETWORK.1, NETWORK.2, |_, p| platform_charts::network(p)),
-        guide: m.make(GUIDE.0, GUIDE.1, GUIDE.2, |_, p| platform_charts::guide(p)),
-        sos: m.make(SOS.0, SOS.1, SOS.2, |_, p| platform_charts::sos(p)),
-        screen: m.make(SCREEN.0, SCREEN.1, SCREEN.2, |_, p| platform_charts::screen(p)),
-    });
     let nine_glass = nine_head(route, st.outside);
     let poem = m.make_if(nine_glass && matches!(code, "904" | "928"), "verse", (256, 384), PLAIN, |_, p| verse(p));
     let gate_ad = (nine_glass && matches!(code, "904" | "908" | "918"))
@@ -1430,6 +1426,12 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
             m.make("disc-prev", (256, 352), PLAIN, |a, p| a.ko.disc(p, a.prev.as_ref())),
             m.make("disc-next", (256, 352), PLAIN, |a, p| a.ko.disc(p, a.next.as_ref())),
         ]
+    });
+    let charts = matches!(route, "K5" | "K5M" | "K6").then(|| Charts {
+        network: m.make(NETWORK.0, NETWORK.1, NETWORK.2, |_, p| platform_charts::network(p)),
+        guide: m.make(GUIDE.0, GUIDE.1, GUIDE.2, |_, p| platform_charts::guide(p)),
+        sos: m.make(SOS.0, SOS.1, SOS.2, |_, p| platform_charts::sos(p)),
+        screen: m.make(SCREEN.0, SCREEN.1, SCREEN.2, |_, p| platform_charts::screen(p)),
     });
     let islands = nine.and_then(|n| n.islands);
     let island = |pick: fn(&IslandSigns) -> SignKey| islands.as_ref().map(pick);
@@ -1498,6 +1500,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         wayfinding,
         nine_screen: nine.and_then(|n| n.screen),
         nine_far_screen: nine.and_then(|n| n.far_screen),
+        nine_grades: nine.and_then(|n| n.grades),
         nine_local_name: island(|i| i.local_name),
         nine_express_name: island(|i| i.express_name),
         nine_far_local_name: island(|i| i.far_local_name),
@@ -1599,6 +1602,7 @@ impl Signs {
             wayfinding: Some([0, 1, 2, 3].map(|i| key(&format!("sign-wayfinding{i}")))),
             nine_screen: None,
             nine_far_screen: None,
+            nine_grades: None,
             nine_local_name: nine.then(|| key("sign-nineLocalName")),
             nine_express_name: nine.then(|| key("sign-nineExpressName")),
             nine_far_local_name: nine.then(|| key("sign-nineFarLocalName")),
@@ -1703,6 +1707,8 @@ mod tests {
             "networkMap" => s.network_map,
             "nineScreen" => s.nine_screen,
             "nineFarScreen" => s.nine_far_screen,
+            "nineGradeLeft" => s.nine_grades.map(|g| g[0]),
+            "nineGradeRight" => s.nine_grades.map(|g| g[1]),
             "nineLocalBand" => s.nine_local_band,
             "nineExpressBand" => s.nine_express_band,
             _ => panic!("{name}"),
@@ -1743,7 +1749,12 @@ mod tests {
             }
             let pen = Pen::new(sheet.width as f64, sheet.height as f64).traced();
             sheet.draw(&pen);
-            let ops = serde_json::from_str(web["ops"].text()).unwrap();
+            // Hanyang University as its own boards spell it (docs/web-port-list.md).
+            let mut ops = web["ops"].text().replace("漢陽大   ハニャンデ", "汉阳大学   ハニャンデ");
+            if name.starts_with("209_") && (name.ends_with("_name") || name.ends_with("_reverse")) {
+                ops = ops.replace("Hanyang University", "Hanyang Univ.");
+            }
+            let ops = serde_json::from_str(&ops).unwrap();
             if let Err(e) = compare(&pen, &ops, &NoPictures) {
                 errors.push(format!("{name}: {e}"));
             }
