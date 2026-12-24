@@ -93,5 +93,13 @@ fn main() -> Result<(), String> {
         println!("{name} 그리기 {} 삼각형 {} 빠짐 {:?}", stats.draws, stats.triangles, stats.skipped);
         save(&Path::new(out).join(format!("{name}.png")), SIZE, &renderer.pixels())?;
     }
+    // 앱이 미리 만들어 두지 않는 셰이더. `WARM=1`이면 목록에 더한다.
+    let list = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/warm.json"));
+    for entry in warm::missing(&renderer, list)? {
+        println!("목록에 없음 {:?} 파이프라인 {}", entry.key, entry.states.len());
+    }
+    if std::env::var_os("WARM").is_some() {
+        println!("목록 {:?}", warm::collect(&renderer, list)?);
+    }
     Ok(())
 }

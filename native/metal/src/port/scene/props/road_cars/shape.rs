@@ -22,6 +22,9 @@ struct Bow {
     nose: f64,
     axles: [f64; 2],
     screen: f64,
+    /// Depth of the flank, and of the rear window against the front one.
+    flank: f64,
+    back: f64,
 }
 
 fn bow(kind: RoadVehicle) -> Option<Bow> {
@@ -35,6 +38,8 @@ fn bow(kind: RoadVehicle) -> Option<Bow> {
         nose: 2.41,
         axles: [-1.42, 1.44],
         screen: 0.070,
+        flank: 0.020,
+        back: 0.6,
     };
     Some(match kind {
         Sedan | Taxi => car,
@@ -50,7 +55,20 @@ fn bow(kind: RoadVehicle) -> Option<Bow> {
             axles: [-1.6375, 1.6375],
             screen: 0.085,
         },
-        Truck | Blue | Green => return None,
+        // The cab only. The bed and its boards are flat.
+        Truck => Bow {
+            side: 0.87,
+            waist: 1.121,
+            roof: 1.95,
+            top: [1.20, 0.42],
+            crown: [0., 0.018],
+            nose: 2.564,
+            axles: [1.388, -1.252],
+            screen: 0.075,
+            flank: 0.,
+            back: 0.,
+        },
+        Blue | Green => return None,
     })
 }
 
@@ -65,7 +83,7 @@ impl Bow {
         // The flank swells between the axles and never under a wheel arch.
         let clear = self.axles.iter().map(|a| ramp(0.36, 0.72, js::hypot(&[z - a, y - 0.34]))).fold(1., f64::min);
         let level = (1. - ((y - self.waist * 0.60) / (self.waist * 0.40)).powi(2)).max(0.);
-        let swell = 0.020 * level * clear * (1. - (z / 2.2).powi(2)).max(0.) * ramp(0.6, 1., x.abs() / self.side);
+        let swell = self.flank * level * clear * (1. - (z / 2.2).powi(2)).max(0.) * ramp(0.6, 1., x.abs() / self.side);
         // Bonnet, forward of the scuttle and above the lamps.
         let bonnet = self.crown[0] * across(self.side * 0.92) * ramp(0.95, 1.5, z) * ramp(self.waist - 0.30, self.waist - 0.10, y)
             * (1. - ramp(self.waist + 0.02, self.waist + 0.16, y));
@@ -75,7 +93,7 @@ impl Bow {
         let roof = self.crown[1] * on_roof * (0.72 * across(self.side * 0.70) + 0.28 * along);
         // Both screens bulge in plan, the front one more.
         let glass = ramp(self.waist - 0.01, self.waist + 0.10, y) * (1. - on_roof);
-        let screen = self.screen * glass * across(self.side * 0.90) * (ramp(middle + half * 0.6, middle + half + 0.55, z) - 0.6 * ramp(-middle + half * 0.6, -middle + half + 0.55, -z));
+        let screen = self.screen * glass * across(self.side * 0.90) * (ramp(middle + half * 0.6, middle + half + 0.55, z) - self.back * ramp(-middle + half * 0.6, -middle + half + 0.55, -z));
         // The bumper is drawn back towards its corners.
         let nose = -0.042 * (1. - across(self.side)) * ramp(self.nose - 0.75, self.nose - 0.05, z) * (1. - glass);
         [x + x.signum() * swell, y + bonnet + roof, z + screen + nose]
@@ -143,8 +161,9 @@ pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
         let [a, b, c, d] = &corners;
         let far = |a: &Corner, b: &Corner| js::hypot(&[a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]]);
         let (across, up) = (js::max(far(a, b), far(d, c)), js::max(far(a, d), far(b, c)));
-        // Only sheet metal and glass are worth it.
-        let large = bow.is_some() && js::min(across, up) > 0.03 && (a.finish[0] == 1. || a.finish[1] == -1.);
+        // Sheet metal and glass, and trim long enough to sink into the bow.
+        let skin = js::min(across, up) > 0.03 && (a.finish[0] == 1. || a.finish[1] == -1.);
+        let large = bow.is_some() && (skin || js::max(across, up) > 0.5);
         // A cell of a headlamp: a bright source in a mirrored bowl.
         let bowl = a.finish[1] > 1.2 && near(a.tint, white, 1.) && js::min(across, up) > 0.03;
         let (n, m) = if large {
@@ -238,7 +257,7 @@ mod tests {
     /// The overlay of the brake lamps, the plates and the mirrors.
     #[test]
     fn fixed_places_do_not_move() {
-        for kind in [RoadVehicle::Sedan, RoadVehicle::Taxi, RoadVehicle::Kia, RoadVehicle::Suv, RoadVehicle::Van] {
+        for kind in [RoadVehicle::Sedan, RoadVehicle::Taxi, RoadVehicle::Kia, RoadVehicle::Suv, RoadVehicle::Van, RoadVehicle::Truck] {
             let bow = bow(kind).unwrap();
             for p in [[0.644, 0.621, -2.383], [0., 0.415, bow.nose], [0.876, 0.9, -2.64], [0.9, 0., bow.axles[0]]] {
                 let q = bow.bend(p);
