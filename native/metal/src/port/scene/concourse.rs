@@ -1256,7 +1256,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
     let (orange, olive, lime, dark, gold) = (code == "K6", code == "K7", code == "Kl", code == "Kg", code == "Km");
     let (azure, capped, violet) = (code == "Kj", code == "Kn", code == "Ko");
     let red = matches!(code, "K5" | "K8") && !plain;
-    let nine = code == "K9";
+    let (nine, suin) = (code == "K9", code == "Kd");
     let arex = if code == "Ke" { arex_gate(&c.nearest(hall.track_d(hall.gate)).stop.code) } else { None };
     const SHELL: u32 = 0xd98a35;
     // Korail has blue ends and caps with a tall blue rail over the entry
@@ -1347,7 +1347,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
             if rail {
                 if ends == Ends::Steel {
                     b.box_(Mat::STEEL, g + s * 0.6, x, y + 0.49, 0.285, 0.98, 0.05, 0xc4c8c9);
-                } else {
+                } else if !suin || i + 2 >= posts.len() {
                     b.box_(Mat::PAINT, g + s * 0.6, x, y + 0.49, 0.285, 0.98, 0.05, BLUE);
                 }
                 if ends == Ends::Rim {
@@ -1409,7 +1409,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
             if arex.is_some() {
                 b.box_(Mat::STEEL, g, x, y + 0.5, 0.27, 0.94, 0.66, STEEL);
             }
-            if dark {
+            if dark || suin && rail {
                 // One long housing with a black panel on either side.
                 b.box_(Mat::STEEL, g, x, y + 0.5, 0.272, 0.98, 1.2, STEEL);
                 for s in [-1., 1.] {
@@ -1427,7 +1427,8 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
             // Low flaps folded back against the housings.
             // They stay inside the housing on Line 9.
             for o in [0.17, gap - 0.17].into_iter().filter(|_| !nine) {
-                b.box_(GATE_ARM, g, x + o, y + 0.74, 0.022, 0.44, 0.3, if last && !gold && ends != Ends::Steel { 0x2f6fb0 } else { 0x31383c });
+                let blue = last && !gold && !suin && ends != Ends::Steel;
+                b.box_(GATE_ARM, g, x + o, y + 0.74, 0.022, 0.44, 0.3, if blue { 0x2f6fb0 } else { 0x31383c });
             }
             continue;
         }
