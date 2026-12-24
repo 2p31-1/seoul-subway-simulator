@@ -7,6 +7,8 @@
 mod bores;
 mod cuts;
 mod grades;
+mod pits;
+mod masts;
 mod sidetracks;
 
 use seoul_port::course::Course;

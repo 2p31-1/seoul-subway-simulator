@@ -2,7 +2,7 @@
 use crate::canvas::{Gradient, Pen, canvas_map, css, hex};
 use crate::geom::{color, rgb, v2};
 use crate::js;
-use crate::material::{Blending, Mat, Material, Param, Program, Surfaces};
+use crate::material::{Blending, Mat, Material, Param, Program, Surfaces, WEB_LOOK};
 use crate::scene::concrete_weathering::cast_finish;
 use crate::scene::geometry::random;
 use crate::texture::Texture;
@@ -116,7 +116,11 @@ fn dangsan_floor(c: &Pen, w: f64, h: f64) {
     }
 }
 fn draw_tactile(c: &Pen, w: f64, h: f64, bump: bool) {
-    c.set_fill_style(css("#f0ad26"));
+    tactile_in(c, w, h, bump, ["#f0ad26", "#a67316", "#693d02", "#ffcb41", "#ffc33e"]);
+}
+/// Colours of the ground, the joint, the shade under a stud, the stud and its edge.
+fn tactile_in(c: &Pen, w: f64, h: f64, bump: bool, [ground, joint, shade, stud, edge]: [&str; 5]) {
+    c.set_fill_style(css(ground));
     c.fill_rect(0., 0., w, h);
     let rng = random(4771.);
     for _ in 0..7000 {
@@ -124,7 +128,7 @@ fn draw_tactile(c: &Pen, w: f64, h: f64, bump: bool) {
         let (x, y) = (rng.next() * w, rng.next() * h);
         c.fill_rect(x, y, 1.5, 1.5);
     }
-    c.set_stroke_style(css("#a67316"));
+    c.set_stroke_style(css(joint));
     c.set_line_width(3.);
     c.stroke_rect(0., 0., w, h);
     let (across, down) = if bump { (5, 5) } else { (4, 1) };
@@ -138,11 +142,11 @@ fn draw_tactile(c: &Pen, w: f64, h: f64, bump: bool) {
             } else {
                 c.round_rect(x - 10., 9., 20., h - 18., 6.);
             }
-            c.set_shadow(0., 4., 3., css("#693d02"));
-            c.set_fill_style(css("#ffcb41"));
+            c.set_shadow(0., 4., 3., css(shade));
+            c.set_fill_style(css(stud));
             c.fill();
-            c.set_shadow(0., 0., 0., css("#693d02"));
-            c.set_stroke_style(css("#ffc33e"));
+            c.set_shadow(0., 0., 0., css(shade));
+            c.set_stroke_style(css(edge));
             c.set_line_width(1.);
             c.stroke();
         }
@@ -227,6 +231,12 @@ impl Surfaces {
             let texture = Some(Arc::new(tactile(bump)));
             let name = if bump { "bumps" } else { "ribs" };
             kit.set(name, Material { map: texture.clone(), bump_map: texture, bump_scale: 0.04, ..standard(0.49, 0.) });
+            if !WEB_LOOK {
+                let pale = ["#dfb06c", "#a98350", "#77552c", "#f0c684", "#ecbf7a"];
+                let texture = Some(Arc::new(canvas_map(256., 256., |c, w, h| tactile_in(c, w, h, bump, pale)).repeating()));
+                let name = if bump { "bumps-ochre" } else { "ribs-ochre" };
+                kit.set(name, Material { map: texture.clone(), bump_map: texture, bump_scale: 0.04, ..standard(0.42, 0.) });
+            }
         }
         let paving = Some(Arc::new(canvas_map(256., 256., dangsan_floor).repeating()));
         kit.set(

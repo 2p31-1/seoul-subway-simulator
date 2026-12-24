@@ -3,15 +3,19 @@ use super::yard_joins::Join;
 use super::concrete_weathering::weather_absorber;
 use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::hapjeong_hood::hapjeong_hood;
+use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
+use super::gyeongwon_yard::gyeongwon_extra;
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
+use super::stations::neighbour::{beside_neighbours, neighbour_roads, on_neighbour};
 use super::turnout::Axis;
+use super::way::gap_at;
 use crate::canvas::{canvas_map, hex};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::model::{Draw, Model, Range, Shape};
 use crate::seoul::noise_w5::scrub_leg;
 use crate::seoul::noise::{ABSORBER, ACRYLIC, CREEPER, DANGSAN_LENGTH, NoiseRun, Run, SECTIONS, SMOKE, Section, centre, dangsan, noise_runs};
@@ -35,8 +39,8 @@ pub struct VergeLand {
     pub street: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
     /// Whether a mapped side track passes over a point.
     pub yard: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
-    /// `joins(i, j, near)`.
-    pub joins: Option<Box<dyn Fn(i32, i32, f64) -> Vec<Join> + Send + Sync>>,
+    /// `joins(i, j, near)`. 거리는 묻는 선형의 것이다. 같은 땅을 줄기와 옆 노선이 함께 쓴다.
+    pub joins: Option<Box<dyn Fn(&Course, i32, i32, f64) -> Vec<Join> + Send + Sync>>,
 }
 #[derive(Default)]
 struct Slot(RwLock<Option<Arc<VergeLand>>>);
@@ -144,6 +148,9 @@ fn walls(from: &str, to: &str) -> &'static [Run] {
         ("구리", "도농") => &[(0.51, 0.78, -1., "glass"), (0.52, 0.75, 1., "glass")],
         ("김포공항", "계양") => &[(0.81, 0.88, 1., "grey"), (0.79, 0.81, -1., "grey")],
         ("계양", "검암") => &[(0.14, 0.24, 1., "glass")],
+        // Grey boards towards the expressway from the platform end up to the first
+        // bridge: photos 44823 and 44844. The far end and the height are estimates.
+        ("영종", "운서") if !WEB_LOOK => &[(0., 0.052, -1., "grey")],
         _ => &[],
     }
 }
@@ -163,9 +170,38 @@ pub struct Barrier {
 pub fn barriers(c: &Course, a: f64, z: f64) -> Vec<Barrier> {
     route_barriers(c)
         .into_iter()
-        .filter(|r| r.first < z && r.last > a)
+        .filter(|r| r.first < z && r.last > a && !pair_beyond(c, (a + z) / 2., r.side))
         .map(|NoiseRun { first, last, side, style }| Barrier { first, last, side, style, a: js::max(a, first), z: js::min(z, last) })
+        .flat_map(|run| outside_branch(c, run))
         .collect()
+}
+/// The roads to Sinchang and to Seodongtan run side by side south of Byeongjeom with no
+/// wall between them (t-geiZME6lo 72-114 s). The wall stands where the branch has left.
+fn outside_branch(c: &Course, run: Barrier) -> Vec<Barrier> {
+    const BESIDE: f64 = 15.;
+    const PIECE: f64 = 4.;
+    if WEB_LOOK || !matches!(&*c.line.code, "K1S" | "K1D") || !c.line.shared || !js::truthy(run.side) || run.z <= run.a {
+        return vec![run];
+    }
+    let roads = neighbour_roads(c, run.a, run.z);
+    let between = |d: f64| {
+        let edge = if run.side < 0. { 0. } else { gap_at(c, d) };
+        roads.iter().any(|r| r.a <= d && d <= r.z && (2. ..BESIDE).contains(&(run.side * (r.axis(c, d) - edge))))
+    };
+    // Whole pieces counted along the line, so that every stretch cuts the wall at the same places.
+    let mut out: Vec<Barrier> = vec![];
+    let mut d = run.a;
+    while d < run.z - 1e-6 {
+        let end = js::min(run.z, ((d / PIECE + 1e-6).floor() + 1.) * PIECE);
+        if !between((d + end) / 2.) {
+            match out.last_mut() {
+                Some(last) if js::abs(last.z - d) < 1e-6 => last.z = end,
+                _ => out.push(Barrier { a: d, z: end, ..run }),
+            }
+        }
+        d = end;
+    }
+    out
 }
 
 // Only the approach faces cross the boundary between the regular deck
@@ -393,6 +429,16 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         Some(p) => (p.x)(d),
         None => side * (js::max(side * axis(d), outer_rail(c, d, side)) + offset),
     };
+    // A wall is open where the road of another line on the shared map passes through it.
+    if place.is_none() && c.line.shared {
+        let parts = beside_neighbours(c, a, z, x);
+        if parts.iter().map(|(u, v)| v - u).sum::<f64>() < z - a - 0.01 {
+            for (a, z) in parts {
+                barrier(b, &Barrier { a, z, ..*run }, side, axis, None);
+            }
+            return;
+        }
+    }
     let lift = |d: f64| match &place {
         Some(p) => (p.lift)(d),
         None if mounted => js::max(0., c.surface_level(d) - c.frame(d).y + 0.86 - sill),
@@ -644,7 +690,12 @@ pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random)
     }
     let width = 0.2 + height * 0.81;
     let shade = tint(if rng.next() < 0.21 { 0xad9054 } else { 0x73813b }, 0.62 + 0.49 * rng.next());
-    b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, rng.next() * 6., 0., 0.);
+    let turn = rng.next() * 6.;
+    // Nothing grows where the roads of other lines on the shared map converge.
+    if b.course.line.shared && (on_neighbour(&b.course, d, x, y) || gyeongwon_extra(&b.course, d).iter().any(|r| js::abs(r - x) < 1.88)) {
+        return;
+    }
+    b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, turn, 0., 0.);
 }
 
 /// Stretches of [a, z] without a surveyed wall, where the plain parapet stands.

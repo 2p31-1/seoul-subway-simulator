@@ -1,6 +1,6 @@
 //! src/scene/stations/arex-hall-yeongjong.ts
 use super::arex_hall_parts::{bar, front, ground, mass, panel, pillar, title};
-use super::arex_parts::{Shed, across, along};
+use super::arex_parts::{Shed, across, along, half_yard};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::open_station::Apron;
@@ -87,7 +87,7 @@ pub fn yeongjong_hall(s: &Shed) {
     // clear of the platforms and of all four tracks.
     let clear = |q: f64| {
         let x = across(s, q);
-        x < -3.4 || x > s.gap + 3.4
+        js::abs(x - s.gap / 2.) > half_yard(s) + 3.4
     };
     let back = 33.8;
     let a = 28.6;

@@ -1,12 +1,14 @@
 //! `src/scene/turnout.ts`.
 use super::geometry::{Batch, P, Sweep};
+use super::other_lines::one_hall;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
+use crate::seoul::map::uneven;
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
 // 628199084/7) relative to each formation centre. The 5 m clearance
-// at the front of a four-car train at Yeoju is a modelling allowance.
+// at the front of a train is a modelling allowance.
 pub fn platform_reach(c: &Course, st: &Platform, side: f64) -> f64 {
     if let Some([north, south]) = st.reach {
         return js::max(st.half, if side * c.dir < 0. { north } else { south });
@@ -29,8 +31,17 @@ pub fn platform_reach(c: &Course, st: &Platform, side: f64) -> f64 {
         "K415" => js::max(st.half, 69.),
         "K418" => js::max(st.half, if side * c.dir < 0. { 107.6 } else { 72.6 }),
         "K419" => js::max(st.half, 70.),
-        "K420" => js::max(st.half, if side < 0. { 96.3 } else { 45. }),
+        "K420" => js::max(st.half, 70.7),
         _ => js::max(st.half, 72.),
+    }
+}
+/// Where a station has a third road and no fourth: 1 where it lies `siding_at`
+/// from the own road, 2 where it lies as far from the opposite one.
+pub fn lone_road(st: &Platform) -> Option<u8> {
+    match st.siding.as_deref() {
+        Some("beside" | "behind") => Some(1),
+        Some("across" | "beyond") => Some(2),
+        _ => None,
     }
 }
 pub fn platform_end(c: &Course, st: &Platform, side: f64) -> f64 {
@@ -59,13 +70,29 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
     if st.stop.code == "K119" {
         return st.d + side * if side * c.dir < 0. { 185. } else { 239. };
     }
-    platform_end(c, st, side) + side * 164.
+    crate::seoul::map::fit_turnout(c, st, side, platform_end(c, st, side) + side * 164.)
 }
 
-// Yeoju's two trains stop at opposite ends of one island. Its stairs
-// and covered access stay in the middle when the direction changes.
+/// The same for the loop of the opposite road.
+pub fn far_turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
+    crate::seoul::map::fit_far_turnout(c, st, side, turnout_end(c, st, side))
+}
+
+/// The middle of the stairs.
 pub fn platform_access(c: &Course, st: &Platform) -> f64 {
-    if c.line.code == "Kh" && st.stop.code == "K420" { (platform_end(c, st, -1.) + platform_end(c, st, 1.)) / 2. } else { st.d }
+    // One building stands over both pairs of tracks at Susaek (OSM), 29 m towards
+    // Munsan from the platforms for Yongsan and 9 m from those for Seoul Station.
+    let susaek = one_hall(c, &st.stop.name) && st.stop.code == "K317";
+    match bridge_house(c, st).or(susaek.then_some([-7290.17, -1645.83])) {
+        Some([x, z]) => super::wayside::cross_section(c, x, z, st.d).0,
+        None => st.d,
+    }
+}
+/// The middle of a building over the tracks that stands away from the middle of
+/// the platforms. At Digital Media City OSM has it 30 m towards Munsan, one block
+/// across the tracks of both services, so its place comes from the ground.
+pub fn bridge_house(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    (st.stop.code == "K316" && matches!(&*c.line.code, "Kc" | "KcS") && c.line.shared).then_some([-6869., -1321.3])
 }
 
 pub const HEAD_WIDTH: f64 = 0.067;
@@ -101,7 +128,7 @@ pub fn switch_geometry(start: f64, end: f64, delta: Axis, gauge: f64) -> Switch 
     Switch { sign, toe: at(0.069), crossing: at(2. * rail_centre(gauge)), dir: js::sign(end - start) }
 }
 
-pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
+pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
     let c = &*b.course;
     if !c.line.code.starts_with('K') || c.line.code == "Kp" {
         return;
@@ -123,23 +150,34 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
             continue;
         }
         for side in [-1., 1.] {
-            let d = turnout_end(c, st, side);
-            if d < a || d >= z || siding(d).abs() > 0.01 {
-                continue;
-            }
-            let end = if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * swap_length(c, st, side).unwrap_or(140.) };
-            if siding(end).abs() < 2. {
-                continue;
-            }
-            junction(b, d, end, &fixed, siding);
+            let (d, other) = (turnout_end(c, st, side), far_turnout_end(c, st, side));
+            let heel = |d: f64| if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * swap_length(c, st, side).unwrap_or(140.) };
+            let joins = |d: f64, out: Axis| d >= a && d < z && out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2.;
             // The road beside or behind an island joins one running road only.
-            if matches!(st.siding.as_deref(), Some("beside" | "behind")) {
+            let lone = lone_road(st);
+            let opposite = |d: f64| far(d) - gap(d);
+            if uneven(&c.line) && lone != Some(1) && joins(other, if other == d { siding } else { &opposite }) {
+                junction(b, other, heel(other), gap, far);
+            }
+            if !joins(d, siding) {
                 continue;
             }
-            let opposite = |x: f64| gap(x) - siding(x);
-            junction(b, d, end, gap, &opposite);
+            let end = heel(d);
+            // Where one road ends nearer to the platform than the other, its turnout does too.
+            let join = |main: Axis, branch: Axis| {
+                let apart = |x: f64| (branch(x) - main(x)).abs() > 0.01;
+                let near = js::through(0., (d - platform_end(c, st, side)).abs(), 2.).map(|x| d - side * x).find(|x| apart(*x));
+                let start = near.filter(|x| (x - d).abs() > 10. && c.line.shared).unwrap_or(d);
+                junction(b, start, start + end - d, main, branch);
+            };
+            if lone != Some(2) {
+                join(&fixed, siding);
+            }
+            if lone != Some(1) && !uneven(&c.line) {
+                join(gap, far);
+            }
             if st.siding.as_deref() == Some("middle") {
-                junction(b, end, d, siding, &opposite);
+                junction(b, end, d, siding, far);
             }
         }
     }

@@ -35,6 +35,10 @@ fn plan_of(c: &Course, st: &Platform) -> Option<&'static Plan> {
         _ => None,
     }
 }
+/// Local road for Incheon to express road for Yongsan, across the island.
+pub fn island_span(c: &Course, st: &Platform) -> Option<f64> {
+    plan_of(c, st).map(|plan| plan.span)
+}
 fn express(c: &Course) -> bool {
     c.track.han.as_ref().is_some_and(|han| han.road == "express")
 }

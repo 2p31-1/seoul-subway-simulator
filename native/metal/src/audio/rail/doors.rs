@@ -39,7 +39,7 @@ static SHARP: Air = Air { body: 0.12, dark: 1500., band: 13000., ring: 0.6, brig
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Warning {
     /// A steady buzzer near 541 Hz whose third harmonic beats.
-    Korail,
+    Buzzer,
     /// 823 and 671 Hz, nine changes a second there and back.
     Warble,
     /// Pairs of bells every 0.47 s.
@@ -61,7 +61,7 @@ fn kind(code: &str, number: &str) -> (Drive, Warning) {
         _ if has_door_chime(code) => Warning::Chime,
         b'2'..=b'4' | b'f' => Warning::Warble,
         b'5'..=b'8' => Warning::Bells,
-        _ => Warning::Korail,
+        _ => Warning::Buzzer,
     };
     (drive, warning)
 }
@@ -109,7 +109,7 @@ fn door(drive: Drive, warning: Warning, opening: bool, rate: f64, hz: f64) -> Ve
     let [from, to] = if opening { OPENING } else { CLOSING };
     let sounds = !opening && warning != Warning::Chime;
     let (start, length) = match warning {
-        Warning::Korail => (from + 0.55, 4.15),
+        Warning::Buzzer => (from + 0.55, 4.15),
         Warning::Warble => (from + 0.3, 2.95),
         _ => (from + 0.05, PAIRS * PAIR + 0.3),
     };
@@ -320,7 +320,7 @@ const STEPS: [f64; 16] = [63., 40., 63., 49., 63., 62., 42., 63., 63., 44., 63.,
 fn warn(warning: Warning, t: f64, rate: f64) -> f64 {
     let real = t / rate;
     match warning {
-        Warning::Korail => {
+        Warning::Buzzer => {
             // It trembles a little. Two lines 17 Hz apart are the third harmonic.
             let shake = 0.05 * sin(5.3 * real) + 0.03 * sin(17.4 * real) + 0.02 * sin(23.1 * real + 0.3);
             let p = 541. * real + shake;
@@ -530,7 +530,7 @@ mod tests {
         assert!((21..=24).contains(&warble) && bells == 5);
         let sound = closing("K1", "312025");
         let [first, third] = [541., 1629.].map(|hz| level(&sound, hz, 12., [4., 6.]));
-        println!("Korail {first:.1} {third:.1}");
+        println!("Buzzer {first:.1} {third:.1}");
         assert!((0. ..8.).contains(&(first - third)));
     }
 

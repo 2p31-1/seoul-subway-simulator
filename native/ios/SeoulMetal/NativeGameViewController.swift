@@ -1,5 +1,6 @@
 import OSLog
 import UIKit
+import UniformTypeIdentifiers
 
 /// The game, without a web view and without JavaScript. Launch arguments for
 /// development:
@@ -27,6 +28,7 @@ final class NativeGameViewController: UIViewController {
         game = NativeGameView(query: at.flatMap { arguments.indices.contains($0) ? arguments[$0] : nil } ?? "")
         game.onState = { [weak self] in self?.changed($0) }
         game.onLink = { [weak self] in self?.show($0) }
+        game.onFile = { [weak self] in self?.file($0) }
         game.onFault = { [weak self] in self?.explain($0, title: "3D 장면을 불러오지 못했습니다") }
         view = game
     }
@@ -132,6 +134,49 @@ final class NativeGameViewController: UIViewController {
         present(UINavigationController(rootViewController: page), animated: true)
     }
 
+    // MARK: Presets of names and marks
+
+    /// Presets of this app, however the file came here.
+    private static let preset = UTType("org.seoulsubwaysimulator.railmarks") ?? .json
+    /// Not more than the engine reads.
+    private static let largest = 24 << 20
+
+    private func file(_ what: String) {
+        let next: UIViewController
+        if what == "picture" || what == "preset" {
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [what == "picture" ? .png : Self.preset], asCopy: true)
+            picker.delegate = self
+            next = picker
+        } else {
+            let share = UIActivityViewController(activityItems: [URL(fileURLWithPath: what)], applicationActivities: nil)
+            share.popoverPresentationController?.sourceView = view
+            share.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            next = share
+        }
+        guard presentedViewController == nil else { return }
+        present(next, animated: true)
+    }
+    /// From AirDrop, Files or another app.
+    func open(_ url: URL) {
+        guard url.isFileURL else { return }
+        take(url, asked: false)
+    }
+    /// The engine reads a copy with a name of ours: the file itself may be
+    /// gone or closed to it by then.
+    private func take(_ url: URL, asked: Bool) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let files = FileManager.default
+        let copy = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        // Without a copy the engine says that it cannot read the file.
+        if size <= Self.largest { try? files.copyItem(at: url, to: copy) }
+        game.give(copy, asked: asked)
+        // The system leaves its own copy of what was sent here.
+        if url.deletingLastPathComponent().lastPathComponent == "Inbox" { try? files.removeItem(at: url) }
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { _ in try? FileManager.default.removeItem(at: copy) }
+    }
+
     private func changed(_ state: NativeGameView.State) {
         // Nobody touches the screen on a long run.
         let driving = state.screen == "trip" && state.stage == "on"
@@ -150,5 +195,11 @@ final class NativeGameViewController: UIViewController {
                 MainActor.assumeIsolated { self.map { Measurements.add($0.game.report(), to: "native.txt") } }
             }
         }
+    }
+}
+
+extension NativeGameViewController: UIDocumentPickerDelegate {
+    func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        if let url = urls.first { take(url, asked: true) }
     }
 }

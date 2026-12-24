@@ -3,7 +3,7 @@ use super::dangsan_concourse::dangsan_concourse;
 use super::geometry::{Batch, HALF, P, PI, WHITE};
 use super::open_station::Apron;
 use super::platform_access::{STAIR_HALF, underpass_steps_facing};
-use super::signs::Signs;
+use super::signs::{SignKey, Signs};
 use crate::course::Platform;
 use crate::js;
 use crate::material::{mat, Mat};
@@ -269,8 +269,9 @@ pub fn dangsan_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sign
             if bay % 3. == 0. && t.abs() < 99. {
                 seat(b, labels, at, wall, s, f, s != st.side, inner);
             }
-            if bay % 6. == 1. && s == st.side {
-                board(b, labels, at, mid, f, s);
+            // The far platform has its own once both directions share the station.
+            if bay % 6. == 1. && (s == st.side || labels.both()) {
+                board(b, labels.led_at(s == st.side), at, mid, f, s);
             }
             if bay % 6. == 4. {
                 guide(b, labels, at, mid, f, s, s != st.side);
@@ -420,11 +421,11 @@ fn camera(b: &Batch, d: f64, x: f64, h: f64, f: f64) {
     b.box_(Mat::STEEL, d, x, h - 0.086, 0.18, 0.167, 0.25, 0x717474);
 }
 
-fn board(b: &Batch, labels: &Signs, d: f64, x: f64, f: f64, s: f64) {
+fn board(b: &Batch, led: SignKey, d: f64, x: f64, f: f64, s: f64) {
     let y = f + 2.69;
     b.box_(Mat::RUBBER, d, x, y, 2.47, 0.722, 0.188, 0x26272d);
     for o in [-1., 1.] {
-        b.face(labels.led, d + o * 0.099, x, y, 2.35, 0.626, if o > 0. { PI } else { 0. }, WHITE, 0.);
+        b.face(led, d + o * 0.099, x, y, 2.35, 0.626, if o > 0. { PI } else { 0. }, WHITE, 0.);
         let top = 6.2 - s * o * 0.193;
         b.pole(Mat::RUBBER, d, x + o * 0.78, (top + y) / 2., 0.029, top - y, SASH);
     }

@@ -1,8 +1,9 @@
 //! src/scene/stations/line-plaques.ts
-use crate::canvas::{Align, Baseline, Font, Ink, Outline, Pen, hex};
+use crate::canvas::{Ink, Outline, Pen, hex};
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::lines::{Line, Stop};
+use crate::operators::{self, Operator, Slot};
 use crate::scene::korean_signs::same;
 use crate::scene::sign_readings::reading;
 use crate::scene::station_plaques::{arrow, pill, spread, text, Panel, INK, WHITE};
@@ -419,15 +420,7 @@ fn hung(line: &Line, stop: &Stop) -> Option<Panel> {
         let bar = if next.is_some() { "M-456 0H456L412 48H384L406 17H-456Z" } else { "M-456 0H456V17H-456Z" };
         p.fill_path(&Outline::svg(bar));
         p.restore();
-        p.save();
-        p.translate(480., 272.);
-        p.transform(1., 0., -0.21, 1., 0., 0.);
-        p.set_font(Font { italic: true, ..Font::new(&["Arial"], 900, 42.) });
-        p.set_fill_style(WHITE);
-        p.set_text_align(Align::Center);
-        p.set_text_baseline(Baseline::Middle);
-        p.fill_text("KORAIL", 0., 0., 190.);
-        p.restore();
+        operators::word(p, Operator::Rail, Slot::WordOnDark, [396., 250., 168., 44.], WHITE);
     };
     Some(Panel { edge: Some(0x53637a), ..Panel::new(2.4, 0.8, 960., 320., paint) })
 }

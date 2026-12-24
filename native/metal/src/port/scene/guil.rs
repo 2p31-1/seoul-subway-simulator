@@ -11,6 +11,8 @@ use crate::scene::geometry::{random, Batch, HALF, P, PI, WHITE};
 use crate::scene::open_station::station_doors;
 use crate::scene::signs::Signs;
 use crate::scene::way::{gap_at, siding_at};
+use crate::seoul::map::l1::{fast, reference};
+use crate::seoul::trunk::beside_view;
 use std::sync::{Arc, LazyLock};
 
 const SANS: Stack = &["sans-serif"];
@@ -18,7 +20,7 @@ const SANS: Stack = &["sans-serif"];
 // OSM ways 311725617, 311725621, 311725620, 311725670, south to north.
 // Indices 0..3 correspond to platforms 4..1, independently of direction.
 // The Incheon local crosses over the express pair on the Guro approach.
-const CENTRES: [f64; 4] = [0., 5.1, 15.6, 20.4];
+pub const CENTRES: [f64; 4] = [0., 5.1, 15.6, 20.4];
 const APPROACH: [f64; 4] = [0., -7.5, -2.5, 9.4];
 fn index(c: &Course, st: &Platform) -> f64 {
     if st.side == 1. {
@@ -60,10 +62,39 @@ pub struct Offset {
     pub x: f64,
     pub y: f64,
 }
+/// The four roads of the reference course as this one sees them, from the road
+/// to Incheon on. `None` for a course with an alignment of its own.
+fn guil_roads(c: &Course, d: f64) -> Option<[f64; 4]> {
+    if let Some(lane) = &c.track.lane {
+        let (map, d) = (&lane.course, lane.reference(d));
+        let gap = gap_at(map, d);
+        return Some(guil_roads(map, d)?.map(|x| gap - x));
+    }
+    if let Some((trunk, at, own)) = beside_view(c, d) {
+        return Some(guil_roads(trunk, at)?.map(|x| x - own));
+    }
+    let [down, up] = reference(c).then(|| fast(c, d))?;
+    Some([0., down, up, gap_at(c, d)])
+}
+/// 낮은 세 선로가 고가의 하행보다 얼마나 낮은가. 줄기의 상행 높이에서 읽는다.
+fn low_roads(c: &Course, d: f64) -> Option<f64> {
+    if let Some(lane) = &c.track.lane {
+        return low_roads(&lane.course, lane.reference(d));
+    }
+    if let Some((trunk, at, _)) = beside_view(c, d) {
+        return low_roads(trunk, at);
+    }
+    reference(c).then(|| -c.beside(d))
+}
 pub fn guil_axis(c: &Course, g: &Guil, d: f64, i: f64) -> Offset {
     let t = (d - g.st.d) * c.dir;
     let fade = smoothstep(105., js::abs(g.st.d - g.entry), -t);
-    let level = 8.8 * (1. - smoothstep(500., 855., t));
+    // 한 지도에서는 낮은 세 선로가 상행이 달리는 높이에 있다.
+    let level = low_roads(c, d).unwrap_or_else(|| 8.8 * (1. - smoothstep(500., 855., t)));
+    let y = ((if i == 0. { 1. } else { 0. }) - (if g.active == 0. { 1. } else { 0. })) * level;
+    if let Some(roads) = guil_roads(c, d) {
+        return Offset { x: roads[i as usize], y };
+    }
     let centre = |j: f64| CENTRES[j as usize] + fade * (APPROACH[j as usize] - CENTRES[j as usize]);
     let mut x = c.dir * (centre(i) - centre(g.active));
     if t > 160. {
@@ -73,7 +104,7 @@ pub fn guil_axis(c: &Course, g: &Guil, d: f64, i: f64) -> Offset {
         let target = if g.active == 0. || g.active == 3. { [0., s, gap - s, gap] } else { [s, 0., gap, gap - s] };
         x += (target[other as usize] - x) * smoothstep(160., 705., t);
     }
-    Offset { x, y: ((if i == 0. { 1. } else { 0. }) - (if g.active == 0. { 1. } else { 0. })) * level }
+    Offset { x, y }
 }
 
 // Orient a rectangular cross-section to both the grade and the local
@@ -397,6 +428,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         .flat_map(|j| train.doors.iter().map(move |d| c.shift(c.car(st.d, j), -d)))
         .collect();
     js::sort_by(&mut positions, |x, y| x - y);
+    // On the shared map the platforms stay where they are, whichever the train uses.
+    let far_edge = if guil_roads(c, st.d).is_some() { st.edge } else { 1.69 };
     for i in [0., 1., 3.] {
         // The upper deck has its own outer cladding. Inside it shares the mint
         // steel and the blue deck of the lower one (Commons: Korail_guil_station_platform_2nd_floor.jpg).
@@ -411,8 +444,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         let lining = platform_details(&c.line.code, &st.stop.code, -1.);
         let q = guil_axis(c, g, st.d, i);
         let s = if i == 0. { -c.dir } else { c.dir };
-        let edge = if i == g.active { st.edge } else { 1.69 };
-        let width = if i == 1. { CENTRES[2] - CENTRES[1] - edge - (if g.active == 2. { st.edge } else { 1.69 }) } else { 4.75 };
+        let edge = if i == g.active { st.edge } else { far_edge };
+        let width = if i == 1. { CENTRES[2] - CENTRES[1] - edge - (if g.active == 2. { st.edge } else { far_edge }) } else { 4.75 };
         let near = q.x + s * edge;
         let centre = near + s * width / 2.;
         let y = f + q.y;
@@ -442,7 +475,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 }
             }
         }
-        if i != 1. && g.active != i {
+        // On the shared map station.rs has the doors of both outer platforms.
+        if i != 1. && g.active != i && !labels.both() {
             station_doors(
                 b,
                 labels,
@@ -454,6 +488,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 f64::from(0x285187),
                 a,
                 z,
+                None,
                 None,
             );
         }
