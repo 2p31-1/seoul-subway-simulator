@@ -79,8 +79,8 @@ fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample))
         for local in offsets {
             let dx = local * c.layout_sign(d);
             let (x, z) = (p.x - p.dz * dx, p.z + p.dx * dx);
-            // Yards and streets follow the nearest road, which may stay on the ground.
-            let rail = p.y + if local == gap && crate::seoul::map::climbs(c, d) { c.beside(d) } else { 0. };
+            // 두 선로의 높이가 다르면 옆 땅과 유치선은 가까운 쪽 선로의 높이를 따른다.
+            let rail = if local == gap && gap != 0. { p.y + c.beside(d) } else { p.y };
             push(Sample { x, z, rail, roof: rail + top, r: if station { 3.85 } else { 3.27 } });
         }
         for [x, rise] in open_roads(c, d).into_iter().flatten() {

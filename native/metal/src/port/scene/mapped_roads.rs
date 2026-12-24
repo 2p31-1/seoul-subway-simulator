@@ -14,7 +14,7 @@ use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::{KeyMap, Mat};
-use crate::seoul::rail_map::{BACK, rail_section, road_offset, road_rise};
+use crate::seoul::rail_map::{BACK, rail_section, road_offset, road_rise, shares_line_one};
 use std::cell::RefCell;
 
 /// The surface roads, from the player's side across: a road of Line 1, the
@@ -62,7 +62,8 @@ impl Plan {
             return station;
         }
         let x = road_offset(c, road, d);
-        if o < 60. { mix(station, x, smoothstep(0., 60., o)) } else { x }
+        // The roads of Line 1 have left its platforms already.
+        if o < 60. && !shares_line_one(c) { mix(station, x, smoothstep(0., 60., o)) } else { x }
     }
 }
 fn rise(c: &Course, road: usize, d: f64) -> f64 {
@@ -77,6 +78,9 @@ pub fn mapped_gap(c: &Course, d: f64) -> Option<f64> {
         return None;
     }
     let (x, o) = (road_offset(c, BACK, d), s.out(d));
+    if o < 60. && shares_line_one(c) {
+        return Some(road_offset(c, 3, d));
+    }
     if o < 60. {
         return Some(mix(mapped_plan(c)?.station[3], x, smoothstep(0., 60., o)));
     }
@@ -102,6 +106,10 @@ pub fn mapped_axes(c: &Course, d: f64) -> impl Iterator<Item = f64> + use<> {
         [0, 1, 2, 3].map(|r| Some(p.x(c, r, d)).filter(|x| js::min(x.abs(), (x - gap).abs()) > APART))
     });
     axes.into_iter().flatten().flatten()
+}
+/// All four with their levels above the player's rails.
+pub fn mapped_levels(c: &Course, d: f64) -> Vec<[f64; 2]> {
+    plan_at(c, d).map_or(vec![], |p| ROADS.map(|r| [p.x(c, r, d), rise(c, r, d)]).collect())
 }
 /// Outermost roads of the formation at the player's level.
 pub fn mapped_edges(c: &Course, d: f64) -> Option<[f64; 2]> {

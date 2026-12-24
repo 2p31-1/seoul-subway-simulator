@@ -12,7 +12,7 @@ use crate::canvas::{canvas_map, hex};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::model::{Draw, Model, Range, Shape};
 use crate::seoul::noise_w5::scrub_leg;
 use crate::seoul::noise::{ABSORBER, ACRYLIC, CREEPER, DANGSAN_LENGTH, NoiseRun, Run, SECTIONS, SMOKE, Section, centre, dangsan, noise_runs};
@@ -36,8 +36,8 @@ pub struct VergeLand {
     pub street: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
     /// Whether a mapped side track passes over a point.
     pub yard: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
-    /// `joins(i, j, near)`.
-    pub joins: Option<Box<dyn Fn(i32, i32, f64) -> Vec<Join> + Send + Sync>>,
+    /// `joins(i, j, near)`. 거리는 묻는 선형의 것이다. 같은 땅을 줄기와 옆 노선이 함께 쓴다.
+    pub joins: Option<Box<dyn Fn(&Course, i32, i32, f64) -> Vec<Join> + Send + Sync>>,
 }
 #[derive(Default)]
 struct Slot(RwLock<Option<Arc<VergeLand>>>);
@@ -145,6 +145,9 @@ fn walls(from: &str, to: &str) -> &'static [Run] {
         ("구리", "도농") => &[(0.51, 0.78, -1., "glass"), (0.52, 0.75, 1., "glass")],
         ("김포공항", "계양") => &[(0.81, 0.88, 1., "grey"), (0.79, 0.81, -1., "grey")],
         ("계양", "검암") => &[(0.14, 0.24, 1., "glass")],
+        // Grey boards towards the expressway from the platform end up to the first
+        // bridge: photos 44823 and 44844. The far end and the height are estimates.
+        ("영종", "운서") if !WEB_LOOK => &[(0., 0.052, -1., "grey")],
         _ => &[],
     }
 }

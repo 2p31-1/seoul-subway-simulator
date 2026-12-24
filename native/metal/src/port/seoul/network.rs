@@ -461,6 +461,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     {
         distances[sindorim] += if down && fixed[sindorim] { 0. } else { 85. * dir };
     }
+    if key == "K1G"
+        && let Some(guro) = find("141").filter(|&i| down && fixed[i])
+    {
+        distances[guro] += super::map::SHUTTLE_STOP;
+    }
     // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
     // section. Keep the same rolling stock cap and curve advisory as outside.
     let tunnel_limit = if matches!(key.as_bytes()[1], b'o' | b'e' | b'f' | b'h') { line.max } else { line.max.min(80.) };

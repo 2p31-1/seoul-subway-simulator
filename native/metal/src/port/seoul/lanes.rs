@@ -97,7 +97,8 @@ fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     }
     if let Some(section) = rail_section(c) {
         for (i, y) in out.iter_mut().enumerate().filter(|(i, _)| (section.a..=section.z).contains(&at(*i))) {
-            *y = road_rise(c, BACK, at(i));
+            // 지도의 상행이 하행보다 먼저 끝나는 자리부터는 이미 구한 높이를 둔다.
+            *y = Some(road_rise(c, BACK, at(i))).filter(|y| y.is_finite()).unwrap_or(*y);
         }
     }
     out

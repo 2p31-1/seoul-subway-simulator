@@ -108,6 +108,24 @@ const SPURS: &[Spur] = &[Spur {
         [300., -16.6, SHOULDER],
         [350., -16.3, SHOULDER],
     ],
+}, Spur {
+    // 용산의 이촌 쪽에서 하행에서 갈라져 막힌 끝까지 가는 유치선(OSM 507937916, 405664843). 축대의
+    // 폭은 추정이다.
+    line: "Kc",
+    station: "용산",
+    points: &[
+        [196., 0., 0.],
+        [212., -0.4, 0.],
+        [234., -1.4, 0.],
+        [257., -2.8, 0.],
+        [279., -4., SHOULDER],
+        [301., -4.9, SHOULDER],
+        [365., -4.9, SHOULDER],
+        [414., -4.7, SHOULDER],
+        [441., -4.7, SHOULDER],
+        [465., -5.3, SHOULDER],
+        [488., -5.6, SHOULDER],
+    ],
 }];
 impl Spur {
     /// 매끄럽게 이은 좌우 거리와 축대의 폭.
@@ -432,18 +450,32 @@ fn together(a: &str, b: &str) -> bool {
     let on = crate::seoul::map::on;
     a != b && [a, b].iter().all(|k| matches!(*k, "K1S" | "K4") && on(k))
 }
-/// 이 장면의 땅을 함께 깎는 다른 노선과, 그 노선에서의 구간. 금정의 범계 쪽에서 4호선은 1호선의
-/// 양쪽에서 옹벽 사이로 내려가므로, 어느 노선에서 보아도 같은 땅이 파여 있어야 한다.
+/// 옆 노선의 땅도 함께 깎는 곳: 장면의 노선, 옆 노선과 역, 그 역에서 잰 옆 노선의 구간. 금정의
+/// 범계 쪽에서 4호선은 1호선의 양쪽에서 옹벽 사이로 내려가고, 용산의 이촌 쪽에서 경의중앙선은
+/// 1호선 구내보다 낮게 달린다.
+const DUG: [(&[&str], &str, &str, [f64; 2]); 4] = [
+    (&["K4"], "K1S", "금정", [-1200., 1300.]),
+    (&["K1S", "K1D"], "K4", "금정", [-1200., 1300.]),
+    (&["K1", "K1S", "K1D"], "Kc", "용산", [YONGSAN_FAN, 640.]),
+    (&["Kc"], "K1", "용산", [YONGSAN_FAN, 600.]),
+];
+/// 이 장면의 땅을 함께 깎는 다른 노선과, 그 노선에서의 구간. 어느 노선에서 보아도 같은 땅이 파여
+/// 있어야 한다.
 pub fn dug(c: &Course) -> Vec<(Arc<Course>, [f64; 2])> {
     let on = crate::seoul::map::on;
     let code = &*c.line.code;
-    let line = if code == "K4" { "K1S" } else { "K4" };
-    if !matches!(code, "K1S" | "K1D" | "K4") || !on(code) || !on(line) {
-        return vec![];
-    }
-    let Some(others) = &home(c).track.others else { return vec![] };
-    let near = |o: &Arc<Course>| Some(o.stations.iter().find(|s| s.stop.name == "금정")?.d);
-    others.courses().iter().filter(|o| o.line.code == line).filter_map(|o| near(o).map(|d| (o.clone(), [d - 1200., d + 1300.]))).collect()
+    let Some(others) = home(c).track.others.as_ref().filter(|_| on(code)) else { return vec![] };
+    let rows = DUG.iter().filter(|(own, line, ..)| own.contains(&code) && on(line));
+    let find = |(_, line, name, [from, to]): &(&[&str], &str, &str, [f64; 2])| {
+        let o = others.courses().iter().find(|o| o.line.code == *line)?;
+        let d = o.stations.iter().find(|s| s.stop.name == *name)?.d;
+        Some((o.clone(), [d + from, d + to]))
+    };
+    rows.filter_map(find).collect()
+}
+/// 연선을 함께 그리는 옆 노선이 있을 때, `d`에서 `x`만큼 옆이 다른 노선의 레일 위인가.
+pub fn on_other_rails(c: &Course, d: f64, x: f64) -> bool {
+    !along(home(c)).is_empty() && other_roads(c).any(|(i, [a, z])| (a..=z).contains(&d) && js::abs(axis(c, i, d) - x) < 1.)
 }
 /// 역을 저마다의 모형으로 함께 그리는 두 노선과 그 역. 어느 노선의 장면에서도 두 모형을 모두
 /// 지으므로 승강장, 지붕, 역사, 스크린도어가 같은 곳에 같은 모습으로 선다.
@@ -620,13 +652,21 @@ fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to
     let far = reach(c, o);
     // 약 48도까지.
     let (least, jump) = if crossing(c, o) { (0.67, 5.) } else { (ALONG, 2.) };
+    let heading = |u: f64| {
+        let at = |u: f64| side(u).filter(|_| crossing(c, o)).map(|[x, ..]| o.place(u, x, 0.));
+        let (p, q) = (at(u - 1.)?, at(u + 1.)?);
+        let run = js::hypot(&[q.x - p.x, q.z - p.z]);
+        Some([(q.x - p.x) / run, (q.z - p.z) / run])
+    };
     let probe = |u: f64| {
         let [x, y, bank] = side(u)?;
         let p = o.place(u, x, y);
         let d = foot(c, grid, p.x, p.z)?;
         let q = c.frame(d);
         let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
-        let along = js::abs(p.dx * q.dx + p.dz * q.dz) > least;
+        // 비스듬히 넘어가는 두 선로의 간격이 벌어지는 곳에서는 옆 선로의 방향이 기준 선형과 다르다.
+        let [dx, dz] = heading(u).unwrap_or([p.dx, p.dz]);
+        let along = js::abs(dx * q.dx + dz * q.dz) > least;
         let point = [d, x, p.y - q.y, bank];
         (along && !c.tunnel(d) && js::abs(x) < far && keep(&point)).then_some(point)
     };
@@ -674,7 +714,7 @@ fn drawn(c: &Course, o: &Course, d: f64) -> bool {
         ("Kc", "K1") => ("용산", [-1008., YONGSAN_FAN]),
         ("Kc", "Kd") if !apart("Kc", "Kd", "왕십리") => ("왕십리", [-620., 286.]),
         // 구로 남쪽의 갈림(guro_junction.rs).
-        ("K1" | "K1S" | "K1D", "K1G") | ("K1G", "K1S") => ("구로", [-2000., 1100.]),
+        ("K1" | "K1S" | "K1D", "K1G") | ("K1G", "K1S") => ("구로", [-1700., 1100.]),
         _ => return false,
     };
     c.stations.iter().find(|s| s.stop.name == name).is_some_and(|s| (from..to).contains(&((d - s.d) * c.dir)))

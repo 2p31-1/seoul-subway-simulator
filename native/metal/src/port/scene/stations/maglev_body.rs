@@ -2,17 +2,17 @@
 use super::arex_hall_parts::{bar, ground, mass, panel, spot};
 use super::arex_parts::{Shed, across, along};
 use super::maglev::Form;
-use super::maglev_exit::maglev_exit;
+use super::maglev_exit::{Head, Way, maglev_exit};
 use super::maglev_ground::maglev_ground;
 use super::maglev_lantern::{Hole, oval_lantern};
 use super::maglev_ramp::maglev_ramp;
-use super::maglev_ring::{RING_DECK, parking_ring};
+use super::maglev_ring::{BRIDGE, BRIDGE_END, RING_DECK, crossing, gallery, parking_ring};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 
 // The concourse hangs below the platforms on a few broad piers. Both sides
-// are built alike, so the plan needs no mirroring for the return course.
+// are built alike but for the ways in, which know the side of the road.
 const PANEL_PALE: u32 = 0xe6e8e7;
 const BLUE: u32 = 0x3f86bd;
 // Only the brown light from the ground reaches the soffit, as in arex-parts.
@@ -113,16 +113,19 @@ pub fn maglev_body(s: &Shed, form: &Form) {
         }
         let p = from + length * 0.32;
         let r = p + 7.2;
+        // At Water Park the stair room falls towards Yongyu, to the way in at
+        // that end (photo 43241), at the others towards Terminal 1 (44077).
+        let l = |t: f64| if code == "105" { from + to - t } else { t };
         if code == "106" {
             waves(s, &x, from, to, under);
         } else {
             let band = [
-                [p - 5., x(0.09), under + 0.35],
-                [p, x(0.09), under + 0.35],
-                [r, x(0.09), 0.6],
-                [r, x(0.09), f + 0.3],
-                [r - 3.4, x(0.09), f + 0.3],
-                [p - 5., x(0.09), -1.3],
+                [l(p - 5.), x(0.09), under + 0.35],
+                [l(p), x(0.09), under + 0.35],
+                [l(r), x(0.09), 0.6],
+                [l(r), x(0.09), f + 0.3],
+                [l(r - 3.4), x(0.09), f + 0.3],
+                [l(p - 5.), x(0.09), -1.3],
             ];
             panel(s, Mat::BASE, band[0], band[1], band[4], band[5], BLUE);
             panel(s, Mat::BASE, band[1], band[2], band[3], band[4], BLUE);
@@ -130,7 +133,13 @@ pub fn maglev_body(s: &Shed, form: &Form) {
                 bar(s, v, band[(i + 1) % band.len()], 0.05, 0xf0f2f2);
             }
             for e in [0.33, 0.66] {
-                bar(s, [p - 5. + (5. + 7.2) * e * 0.4, x(0.1), under + 0.4], [r - 3.4 * (1. - e) - 1., x(0.1), f + 0.28], 0.03, 0xf0f2f2);
+                bar(
+                    s,
+                    [l(p - 5. + (5. + 7.2) * e * 0.4), x(0.1), under + 0.4],
+                    [l(r - 3.4 * (1. - e) - 1.), x(0.1), f + 0.28],
+                    0.03,
+                    0xf0f2f2,
+                );
             }
         }
         // Bright and royal blue panes under the name at Government Complex: photo 44078.
@@ -161,7 +170,7 @@ pub fn maglev_body(s: &Shed, form: &Form) {
         }
         b.face(
             labels.exterior,
-            along(s, if code == "106" { to - 9. } else { r + 7. }),
+            along(s, if code == "106" { to - 9. } else { l(r + 7.) }),
             c + k * (w + 0.14),
             -1.25,
             6.4,
@@ -183,15 +192,11 @@ pub fn maglev_body(s: &Shed, form: &Form) {
         if code == "106" && k * dir > 0. {
             maglev_ramp(s, &x, p - 6.5, under, labels.entrance);
         } else {
-            // The road passes under the left wall of Government Complex (OSM).
-            let lift = k * dir < 0. && matches!(code, "104" | "106");
-            let out = match code {
-                "103" if k * dir > 0. => 6.2,
-                _ if lift => 3.,
-                _ => 0.,
-            };
-            maglev_exit(s, &x, p - 6.5, under, labels.entrance, lift, out);
+            ways_in(s, form, k, w, under);
         }
+    }
+    if code == "104" {
+        end_gallery(s, from, w, under);
     }
     maglev_ground(s, &q, w, from, to);
     // White end walls close the concourse under the girders: photo 43805.
@@ -242,6 +247,69 @@ pub fn maglev_body(s: &Shed, form: &Form) {
             let low = ground(s, t, q(k, w - 2.4)) - 1.;
             b.pole(Mat::BASE, along(s, t), c + k * (w - 2.4), (low + under) / 2., 0.62, under - low, 0xb3b4b0);
         }
+    }
+}
+
+/// Depth of the gallery across the end of Paradise City.
+const GALLERY: f64 = 3.4;
+/// The ways in on one side of the station, k along x. Exits, steps and bridges
+/// are those of OpenStreetMap, straightened to run along the wall. Yongyu is not
+/// on the map and follows photos 44044 and 44048.
+fn ways_in(s: &Shed, form: &Form, k: f64, w: f64, under: f64) {
+    let c = s.gap / 2.;
+    let dir = s.b.course.dir;
+    let &Form { from, to, .. } = form;
+    let side = |x: f64| if dir > 0. { c + k * x } else { s.gap - (c + k * x) };
+    // Metres out from the wall.
+    let wall = |o: f64| side(w + 0.03 + o);
+    let left = k * dir > 0.;
+    let build = |place: &dyn Fn(f64, f64) -> [f64; 2], cross: bool, out: f64, lift: Option<[f64; 2]>, head: Head| {
+        maglev_exit(s, &Way { place, cross, out, lift, head }, under, s.labels.entrance);
+    };
+    match &*s.st.stop.code {
+        // Exits 2 and 3 beside the station, 1 and 4 at the ends of the bridges.
+        "102" => {
+            let near = crossing(from)[1] + 2.;
+            let far = BRIDGE_END - 2.;
+            let out = BRIDGE[0] - 0.6;
+            build(&|a, o| [near - a, wall(o)], false, out, None, Head::Behind);
+            build(&|a, o| [far + a, wall(o)], false, out, None, Head::Behind);
+        }
+        // Both flights climb towards Terminal 1. The road passes between them
+        // and the walls, and a lift stands past each landing (44077).
+        "103" => build(&|a, o| [-16. - a, wall(o)], false, 6.2, Some([3.45, 9.]), Head::Wall),
+        // Exit 1 runs into the end of the station, exit 2 along its wall.
+        "104" if left => {
+            let head = from - GALLERY - 2.;
+            build(&|a, o| [head + a, side(3.2 + o)], false, 0., Some([3.7, 8.]), Head::Behind);
+        }
+        "104" => build(&|a, o| [from - GALLERY + 2. - a, wall(o)], false, 1., None, Head::Beside),
+        // The map has one way in, on the side of the road.
+        "105" if left => build(&|a, o| [to - 2. + a, wall(o)], false, 2.4, None, Head::Wall),
+        "105" => {}
+        // Across the line, under the guideway, with the lift next to the wall.
+        _ => build(&|a, o| [from - o, side(w - 4. - a)], true, 3., Some([-1.35, 1.55]), Head::Wall),
+    }
+}
+/// A covered gallery across the end of Paradise City joins both ways in and the
+/// lift to the doors under the guideway: photos 43801 and 43803.
+fn end_gallery(s: &Shed, from: f64, w: f64, under: f64) {
+    let c = s.gap / 2.;
+    let (a, z) = (c - w - 1.18, c + 9.9);
+    let n = 14.;
+    let line = |t: f64| js::range_to(0., n).map(|i| [t, a + (z - a) * i / n]).collect::<Vec<_>>();
+    gallery(s, under, &line(from - GALLERY), &line(from - 0.06), &|i| i % 3. == 1., &|side, [_, q]| {
+        let o = q - c;
+        if side == 0 { o > 3.2 && o < 9.8 } else { js::abs(o) < 2.8 }
+    });
+    mass(s, Mat::BASE, from - 0.04, c, under + 1.1, 5.6, 2.2, 0.06, 0x22292e);
+    for o in [-2.8, -1.4, 0., 1.4, 2.8] {
+        mass(s, Mat::PAINT, from - 0.08, c + o, under + 1.1, 0.07, 2.2, 0.06, 0xc9cecf);
+    }
+    for o in [-w + 1., 0., 8.8] {
+        let (t, q) = (from - GALLERY / 2., c + o);
+        let y = ground(s, t, q) - 1.;
+        mass(s, Mat::CEMENT, t, q, (y + under - 0.5) / 2., 0.8, under - 0.5 - y, 0.8, 0xb3b4b0);
     }
 }
 

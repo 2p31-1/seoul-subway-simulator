@@ -441,7 +441,17 @@ pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[L
 pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
     for Plan { row, course, first, last, at } in plans {
         let (a, z) = (track.stops[first].d, track.stops[last].d);
-        let mut shift = course.stations[at].d - a;
+        // 줄기의 열차와 다른 자리에 서는 역(구로의 광명셔틀)은 빼고 가운데 역에서 맞춘다.
+        let apart = |i: usize| course.stations[at + i - first].d - track.stops[i].d;
+        let mut shift = apart(first);
+        if !row.between() {
+            let mut all: Vec<f64> = (first..=last).map(apart).collect();
+            all.sort_by(f64::total_cmp);
+            let middle = all[all.len() / 2];
+            if js::abs(middle - shift) > 0.5 {
+                shift = middle;
+            }
+        }
         if row.between() {
             // 역의 자리는 다르고 선로의 점은 같다. 가운데의 점에서 잰다.
             let middle = (a - row.reach[0] + z + row.reach[1]) / 2.;
@@ -453,7 +463,8 @@ pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
             }
             shift = d - p[2];
         } else {
-            for i in first..=last {
+            let here: Vec<usize> = (first..=last).filter(|&i| js::abs(apart(i) - shift) < 0.5).collect();
+            for i in here {
                 let there = &course.stations[at + i - first].track;
                 let own = &mut track.stops[i];
                 own.span = there.span;
