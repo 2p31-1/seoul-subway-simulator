@@ -43,6 +43,8 @@ pub mod nine_exits;
 pub mod nine_machines;
 pub mod osan_centre;
 pub mod own_halls;
+pub mod pipe_gate;
+pub mod suin_exit;
 pub mod platform_furniture;
 pub mod platform_lift;
 pub mod rear_fences;

@@ -275,7 +275,7 @@ fn build() -> Vec<(&'static str, Section)> {
         ("slate", section(&[(3.19, 0x798395, Flat)], 0x737778, 3., 0., 0.28)),
         ("slateGlass", section(&[(1.44, 0x798395, Flat), (2.49, 0xbec4c4, Glass), (3.19, 0x70788c, Flat)], 0x777f87, 3., 0., 0.28)),
         // On a concrete wall as high as the cab window (te6Zs1Dt26g 2499–2511 s).
-        ("stoneRib", section(&[(5.9, 0xbcb1a2, Vertical)], 0xd8d2c5, 2.5, 0., 2.45)),
+        ("stoneRib", section(&[(2.45, 0xded5c3, Slab), (5.9, 0xbcb1a2, Vertical)], 0xd8d2c5, 2.5, 0., 0.28)),
         ("cutTiers", section(&[(2.35, 0xb4bbc1, Concrete), (5.4, 0xaab1b7, Concrete)], 0xb7b4ab, 4., 0., 0.28)),
         ("stepped", section(&[(1.93, 0xa29d94, Flat), (3.43, 0xb7b3a6, Flat)], 0x837c72, 5., 0., 0.28)),
         // Tall green mesh on a pale concrete base before the Wanggil portal.

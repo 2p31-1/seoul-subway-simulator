@@ -5,6 +5,7 @@ use super::land::Land;
 use super::stairwell::{STAIRWELL, stairwell_materials, well_tint};
 use super::stations::shell_roof::{shell_height, shell_roof, under_shell};
 use super::stations::street_lifts::at_street_lift;
+use super::stations::suin_exit::{front_parts, sheet, suin};
 use super::stations::exit_form::{
     PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, exit_pole, flare_roof, front_steps, front_visor, iron_rail, lanes,
     pier_roof, pier_signs, roof_head, round_walls, sloped_roof, stone_posts, truss_roof,
@@ -262,6 +263,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             wedge(b, e, &site);
         } else if shape == Shape::Ramp {
             ramp(b, e, &site);
+        } else if shape == Shape::Sheet {
+            sheet(b, e, &site);
         } else if shape == Shape::Gate {
             gate(b, e, &site);
         } else if shape == Shape::Hood {
@@ -294,6 +297,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         if form.visor {
             front_visor(e, &site);
+        }
+        if suin(e) && canopy {
+            front_parts(b, e, &site);
         }
         if let Some(head) = form.head {
             roof_head(b, e, &site, head);
@@ -332,11 +338,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     p.fill_rect(0., 0., w, h);
                     p.set_text_align(Align::Center);
                     p.set_text_baseline(Baseline::Middle);
-                    if shape == Shape::Portal {
+                    if shape == Shape::Portal && !plate.blue {
                         title(e.exit, w / 2., h * 0.46, 74., w - 14., 0xf2b92c);
                         title(e.station, w / 2., h * 0.88, 17., w - 8., white);
                     } else if plate.blue {
-                        p.set_fill_style(hex(0x8fc31f));
+                        p.set_fill_style(hex(if suin(e) { 0xf5b81c } else { 0x8fc31f }));
                         p.begin_path();
                         p.arc(40., 32., 20., 0., js::PI * 2.);
                         p.fill();
