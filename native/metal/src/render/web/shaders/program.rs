@@ -602,7 +602,10 @@ mod tests {
         // Everything the rain and snow cover, by the names of its materials.
         for name in ["Street paving", "Street markings", "Sidewalk pavers", "seoul-terrain", "seoul-canopy", "seoul-blocks-day-v5", "seoul-blocks-lit-v5"] {
             let (_, made) = source("MeshStandardMaterial", &format!("{name}-weather-0.62")).unwrap();
-            let p = Params { maps: vec![("map".into(), 0)], colors: true, ..standard() };
+            // The walls also have the light of the windows.
+            let maps = if name.starts_with("seoul-blocks") { &["map", "emissiveMap"][..] } else { &["map"] };
+            let maps = maps.iter().map(|m| (m.to_string(), 0)).collect();
+            let p = Params { maps, colors: true, instancing: name.starts_with('S'), ..standard() };
             assert!(assemble(&p, &made).unwrap().1.contains("1.0 - max( polish, mirrored )"), "{name}");
             assert!(build(&p, &made).blocks[1].slots.contains_key("precipitation"), "{name}");
         }

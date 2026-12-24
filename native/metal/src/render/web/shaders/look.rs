@@ -285,7 +285,7 @@ mod tests {
         for name in ["seoul-canopy", "Street paving", "Street markings"] {
             let p = Params {
                 kind: "MeshStandardMaterial".into(),
-                instancing: name == "seoul-canopy",
+                instancing: true,
                 instance_color: name == "seoul-canopy",
                 colors: true,
                 normals: true,
