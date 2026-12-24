@@ -1404,8 +1404,13 @@ fn a_radio_that_is_off_has_no_volume() {
     click(&mut ui, Act::Settings);
     let bar = |ui: &Interface| ui.tree.nodes.iter().any(|n| n.action == Some(Act::Slide(Bar::Radio)));
     assert!(bar(&ui) && ui.prefs.trains);
+    let radio = ui.all_elements().into_iter().find(|e| e.label == "열차 무전").unwrap().id;
+    ui.show(radio);
+    frame(&mut ui);
     click(&mut ui, Act::Toggle(Toggle::Radio));
     assert!(!bar(&ui) && !ui.prefs.radio && ui.prefs.trains);
+    ui.show(radio);
+    frame(&mut ui);
     click(&mut ui, Act::Toggle(Toggle::Radio));
     assert!(bar(&ui));
 }
