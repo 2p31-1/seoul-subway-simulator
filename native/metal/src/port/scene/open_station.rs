@@ -2010,7 +2010,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             };
             // Some roofs bring columns of their own.
             let fitted = own.as_ref().is_some_and(|own| own.wall_posts || (own.lattice || own.tubes || own.twin || own.mast) && !stair_bay);
-            let xs: &[f64] = if clear || gwanggyo && !stair_bay || drums || coffers || light || fitted || uline || dome.is_some() || gull.is_some() || bosan || galmae || cheonmasan || bare {
+            let xs: &[f64] = if clear || gwanggyo && !stair_bay || drums || coffers || light || fitted || uline || dome.is_some() || gull.is_some() || bosan || galmae || cheonmasan || bare || lobby && stair_bay {
+                // Nothing stands beside the escalators of Cheongnyangni (42002, 42003).
                 &[]
             } else if let (false, Some(row @ (Posts::Edge | Posts::Wall))) = (stair_bay, posts) {
                 &[center + side * (w / 2. - 1.72) * (if row == Posts::Wall { 1. } else { -1. })]
@@ -2056,7 +2057,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else if own.as_ref().is_some_and(|own| own.polished) {
                     0.3
                 } else if lobby {
-                    if stair_bay { 0.26 } else { 0.45 }
+                    0.5
                 } else {
                     0.192
                 };

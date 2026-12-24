@@ -1696,6 +1696,10 @@ pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
     // decks of Incheon Line 2 (#19365, #19363) except at Incheon Grand Park.
     if route == "Kk" || route == "Kb" && id != "I226" || route == "Ka" && id == "I110" {
         GLOSS_PAVING
+    } else if route.starts_with("Kj") || matches!(route.get(..2), Some("Kc" | "Kf")) && id == "K117" {
+        // The roofed halls of the U Line (29351, 36456) and the metro platforms
+        // of Cheongnyangni (4223, 42003) mirror their lamps and doors.
+        GLOSS_PAVING
     } else if outdoor {
         open_paving(route, id)
     } else if route == "K7" && ("751"..="759").contains(&id) {
