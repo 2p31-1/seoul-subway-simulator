@@ -4,7 +4,7 @@
   float grime=0.,cabinLit=0.,supply=1.,rough=vPart.x/255.,metal=vPart.y/255.;
   vec3 paint=diffuseColor.rgb;
   vec3 BASE=mix(vec3(.735,.735,.715),vec3(.735,.695,.580),srt);
-  vec3 ACCENT=mix(vec3(.044,.078,.455),vec3(.058,.011,.046),srt);
+  vec3 ACCENT=mix(vec3(.080,.105,.460),vec3(.058,.011,.046),srt);
   const vec3 ROOF=vec3(.040,.043,.050),INKED=vec3(.012,.013,.016);
   float fine=cloud(place.zy*vec2(2.1,5.))*.6+cloud(place.zy*vec2(17.,3.))*.4;
   if(part>39.5&&part<40.5){
@@ -84,7 +84,7 @@
     paint=mix(paint,vec3(.16,.155,.145),side*inside(plate(q,vec2(6.46,1.23),vec2(6.66,1.43),.02)));
     // 기기실의 골판. 브레이크 먼지가 골을 따라 흘러내린다.
     float panel=plate(q,vec2(7.72,1.47),vec2(20.45,2.53),.012);
-    vec3 screen=mix(vec3(.235,.220,.180),vec3(.505,.480,.405),slats(d,.050,.40));
+    vec3 screen=mix(vec3(.330,.312,.262),vec3(.500,.476,.405),slats(d,.050,.32));
     float rust=smoothstep(.30,.95,cloud(vec2(d*3.1,y*.35))*.6+cloud(vec2(d*13.,y*.8))*.4+.16*(2.2-y));
     screen*=mix(vec3(1.),vec3(.80,.66,.46),.65*rust);
     paint=mix(paint,screen,side*inside(panel));
@@ -120,7 +120,7 @@
     // 벌레 자국, 아래로 갈수록 짙은 먼지
     grime=.05+.42*smoothstep(1.55,.30,y)*(.45+.55*fine)+.10*smoothstep(3.3,4.1,y);
     grime+=.16*smoothstep(9.,20.,d)*smoothstep(2.4,.9,y)*(.4+.6*fine);
-    grime+=.20*smoothstep(1.9,.2,d)*step(.93,speck(floor(place.xy*vec2(150.))))*step(.7,y);
+    grime+=.08*smoothstep(1.9,.2,d)*step(.93,speck(floor(place.xy*vec2(150.))))*step(.7,y);
     rough=mix(.20,.55,grime);metal=.04;
     if(y>3.9&&d>5.7)rough=.6;
   }else if(part>40.5&&part<44.5){
@@ -180,9 +180,22 @@
     if(leafed>.5)paint=mix(paint,vec3(.24,.25,.26),inside(rim-.028));
     paint=mix(paint,INKED,lines*.85);
     float leak=smoothstep(.55,.95,cloud(vec2(z*5.,y*.5)))*smoothstep(3.3,2.6,y);
-    grime=.035+.28*smoothstep(1.2,.32,y)*(.4+.6*fine)+.09*leak+.28*smoothstep(3.40,3.47,y)*(.5+.5*fine);
+    grime=.035+.36*smoothstep(1.15,.32,y)*(.4+.6*fine)+.09*leak+.28*smoothstep(3.40,3.47,y)*(.5+.5*fine);
     grime+=.22*smoothstep(1.4,.0,face-abs(z))*smoothstep(1.5,.7,y);
     rough=mix(.20,.6,grime);metal=.04;
+  }else if(part>44.5&&part<45.5){
+    // 운전실 안벽: 창보다 조금 크게 비우고, 창틀 둘레와 천장은 어두운 판이다.
+    float d=place.z+11.35;
+    if(place.y<1.74||d<2.2&&place.y<2.14||min(windscreen(place,d),cabWindow(place,d))<.018)discard;
+    paint=mix(vec3(.300,.315,.322),vec3(.060,.066,.072),smoothstep(2.42,2.45,place.y));
+    paint*=1.-.4*seam(abs(d-3.62),.003);
+    cabinLit=1.;supply=innerLamps.y;
+  }else if(part>47.5&&part<49.5){
+    // 문간의 안벽: 겉판의 뒷면을 가리고 문 자리만 비운다.
+    float m=doorMiddle(step(48.5,part));
+    if(plate(place.zy,vec2(m-.59,.725),vec2(m+.59,3.19),.075)<.004)discard;
+    paint=mix(vec3(.545,.575,.600),vec3(.690,.600,.450),srt);
+    cabinLit=1.;supply=innerLamps.x;
   }else if(part>49.5&&part<52.5){
     // 객실 안쪽 벽: 겉의 창보다 조금 작게 뚫려 있다.
     float style=step(50.5,part);
@@ -194,10 +207,27 @@
     // 창 사이 기둥의 세로 이음
     paint*=1.-.35*seam((fract((place.z-firstBay(style)+.255)/1.78)-.5)*1.78-.89,.003);
     cabinLit=1.;supply=innerLamps.x;
-  }else if(part>.5&&part<1.5||part>4.5&&part<7.5){
-    // 1 객실, 5 운전실, 6 안내 표시, 7 운전대의 화면과 단추
+  }else if(part>.5&&part<1.5||part>4.5&&part<9.5){
+    // 1 객실, 5 운전실, 6 안내 표시, 7 운전대의 화면과 단추, 8 점무늬 천, 9 마름모 천
     cabinLit=1.;
-    supply=part<1.5?innerLamps.x:part<5.5?innerLamps.y:part<6.5?outerLamps.w:innerLamps.z;
+    if(part>7.5){
+      // 기운 등받이와 방석을 한 식으로 두른다.
+      vec2 q=vec2(place.x,place.y+place.z);
+      if(part<8.5){
+        // 앉은 자리의 털이 누워 희끗하고, 그 위에 가는 점이 흩어져 있다.
+        paint=mix(paint*.86,paint*1.22+vec3(.012,.008,.006),smoothstep(.42,.85,cloud(q*5.5)));
+        vec2 g=q/.026;
+        g.x+=.5*mod(floor(g.y),2.);
+        vec2 cell=floor(g);
+        vec2 at=vec2(speck(cell),speck(cell+7.))*.5-.25;
+        paint=mix(paint,paint*1.9+vec3(.050,.034,.044),.8*inside((length(fract(g)-.5-at)-.085)*.026));
+      }else{
+        vec2 g=vec2(q.x+q.y,q.x-q.y)/.026;
+        float line=max(slats(g.x,1.,.80),slats(g.y,1.,.80));
+        paint*=mix(.90,1.22,line)*mix(.90,1.08,cloud(q*6.));
+      }
+    }
+    supply=part<1.5||part>7.5?innerLamps.x:part<5.5?innerLamps.y:part<6.5?outerLamps.w:innerLamps.z;
   }else if(part>89.5&&part<93.5){
     // 중간 거리: 속 없이 창만 어둡게 칠하고 객실 불빛을 비친다. 93은 운전실이다.
     float glow=part>92.5?0.:1.;
@@ -205,7 +235,7 @@
     paint=mix(vec3(.018,.022,.026),vec3(.10,.095,.085),band*glow);
     cabinLit=.55*glow;supply=innerLamps.x;rough=.08;metal=.0;
   }else{
-    grime=part<.5?.30*smoothstep(1.4,.2,place.y)*(.4+.6*fine):0.;
+    grime=part<.5?.58*smoothstep(1.35,.35,place.y)*(.5+.5*fine):0.;
   }
   vec3 dust=mix(vec3(.155,.132,.100),vec3(.070,.062,.052),fine);
   paint=mix(paint,dust,clamp(grime,0.,.85));
@@ -219,5 +249,5 @@
   if(part>1.5&&part<4.5){
     float on=part<2.5?outerLamps.x:part<3.5?outerLamps.y:outerLamps.z;
     totalEmissiveRadiance=diffuseColor.rgb*vPart.z/32.*on;
-    diffuseColor.rgb*=mix(.55,.12,on);
+    diffuseColor.rgb*=mix(part>2.5&&part<3.5?.16:.55,.12,on);
   }
