@@ -5,10 +5,11 @@
 //! estimated. s points from the wall to the walking area.
 use crate::geom::Color;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF, WHITE, tint};
 use crate::scene::nine_signs::SignKey;
 use crate::scene::stations::goldline::purifier;
+use crate::scene::stations::wall_calls::{mirror, notice, telephone, zone_post};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -131,9 +132,23 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f
         }
     }
 }
-/// Safety zone by the station office: a dark window in the wall, a red
+/// Safety zone: mirrors in the wall, a red
 /// emergency telephone sign and a post with a red lamp. Photos 36509 and 36497.
 pub fn safety_zone(b: &Batch, d: f64, wall: f64, s: f64, f: f64, post: bool) {
+    if !WEB_LOOK {
+        if post {
+            mirror(b, d - 0.35, wall, s, f, 1.4);
+            notice(b, d + 0.9, wall, s, f);
+            telephone(b, d + 1.7, wall, s, f);
+            zone_post(b, d - 1.55, wall, s, f, 1.);
+        } else {
+            mirror(b, d - 1.35, wall, s, f, 1.);
+            mirror(b, d + 1.35, wall, s, f, 1.7);
+            telephone(b, d - 0.15, wall, s, f);
+            notice(b, d - 2.3, wall, s, f);
+        }
+        return;
+    }
     let windows: &[f64] = if post { &[-0.2] } else { &[-1.6, 1.3] };
     for o in windows {
         b.box_(Mat::STEEL, d + o, wall + s * 0.02, f + 1.62, 0.05, 1.26, 1.72, 0x8d9294);

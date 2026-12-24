@@ -10,6 +10,7 @@ use super::migeum_wall::migeum_wave;
 use super::seohyeon_wall::seohyeon_bay;
 use super::smoke_glass::smoke_glass;
 use super::suseo_wall::suseo_bay;
+use super::wall_calls::{hydrant, notice, telephone};
 use super::shinbundang::shinbundang;
 use crate::course::{Course, Platform};
 use crate::geom::{self, Color, Vector3};
@@ -1547,6 +1548,15 @@ impl Room<'_> {
         for (k, d) in self.marks(9.4, 0.).into_iter().enumerate() {
             let k = k as f64;
             let h = f + 1.35;
+            if !WEB_LOOK {
+                if k % 2. != 0. {
+                    hydrant(b, d, x, s, f);
+                } else {
+                    telephone(b, d - 0.7, x, s, f);
+                    notice(b, d + 0.5, x, s, f);
+                }
+                continue;
+            }
             if k % 2. != 0. {
                 b.box_(Mat::STEEL, d, x + s * 0.03, f + 0.95, 0.06, 1.3, 0.92, 0xc6c8c8);
                 b.box_(Mat::RED, d + 0.28, x + s * 0.05, f + 2.02, 0.08, 0.09, 0.09, 0x9c2a22);
