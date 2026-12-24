@@ -18,13 +18,15 @@ mod spread;
 const MOVED: &[&str] = &[
     "K8", //
 ];
-/// 광명셔틀은 신도림과 구로에서 1호선 급행 선로를, 가산디지털단지부터 금천구청까지 1호선
-/// 신창 방면의 각역 선로를 달린다(점열이 같다). 금천구청 남쪽은 지도의 선로(rail-map.json)다.
+/// 광명셔틀은 영등포부터 구로 구내까지 1호선 급행 옆을, 거기서 금천구청까지 신창 방면의 옆을 달리다가
+/// 그 완행 선로에 들어간다. 금천구청 남쪽은 지도의 선로(rail-map.json)다. 구로에서는 8·6번이 아니라
+/// 9·5번 앞에, 다른 열차보다 63 m 남쪽에 선다. 뻗는 거리는 그 정차점에서 잰다.
 const SHUTTLE: &[Shared] = &[
-    // 구로에서는 급행의 8·6번이 아니라 9·5번 선로에, 다른 열차보다 63 m 남쪽에 선다. 그래서 역은 신도림까지만 맞춘다.
-    Shared::new("K1G", "K1", "영등포", "신도림").beside(l1::shuttle).reach(160., l1::TO_GURO),
-    Shared::new("K1G", "K1S", "가산디지털단지", "금천구청").reach(600., 105.).taper(20.),
+    Shared::new("K1G", "K1", "영등포", "구로").beside(l1::shuttle).reach(160., l1::YARD - SHUTTLE_STOP),
+    Shared::new("K1G", "K1S", "구로", "금천구청").beside(l1::shuttle_south).levels(l1::shuttle_levels).reach(5., 105.).taper(20.),
 ];
+/// 광명셔틀이 구로에서 다른 열차보다 남쪽에 서는 거리(m).
+pub const SHUTTLE_STOP: f64 = 63.;
 /// 상행과 하행이 한 기준 선형의 차선으로 달리는 계통.
 pub fn moved(key: &str) -> bool {
     [MOVED, l1::MOVED, east::MOVED, south::MOVED, solo::MOVED].iter().any(|list| list.contains(&key))
@@ -172,6 +174,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
         east::from_cheongnyangni(forward, back);
     }
     roads::over(rows, key, names, forward, back);
+    if key == "K1S" || key == "K1D" {
+        l1::to_seoksu(names, forward);
+    }
 }
 /// 대피선 분기기의 끝. `side`는 역에서 본 앞뒤이고, `own`은 승강장 끝에서 잰 지금의 식이다.
 /// `fit_siding`이 0이 되는 자리와 같아야 분기기가 선로 위에 놓인다.

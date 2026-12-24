@@ -593,7 +593,7 @@ fn drawn(c: &Course, o: &Course, d: f64) -> bool {
         ("Kc", "K1") => ("용산", [-1008., YONGSAN_FAN]),
         ("Kc", "Kd") if !apart("Kc", "Kd", "왕십리") => ("왕십리", [-620., 286.]),
         // 구로 남쪽의 갈림(guro_junction.rs).
-        ("K1" | "K1S" | "K1D", "K1G") | ("K1G", "K1S") => ("구로", [-2000., 1100.]),
+        ("K1" | "K1S" | "K1D", "K1G") | ("K1G", "K1S") => ("구로", [-1700., 1100.]),
         _ => return false,
     };
     c.stations.iter().find(|s| s.stop.name == name).is_some_and(|s| (from..to).contains(&((d - s.d) * c.dir)))
