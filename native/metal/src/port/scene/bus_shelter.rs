@@ -142,7 +142,7 @@ pub fn shelter(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) 
     let case_panel = |d: f64, q: f64, y: f64, w: f64, h: f64| {
         block(d, q, y, w + 0.08, 0.13, h + 0.18, GRAPHITE, Mat::BASE);
         block(d, q - 0.081, y, w, 0.036, h, 0xe1e6df, Mat::BASE);
-        post(key, point(d, q - 0.142, y + h * 0.397), front, w * 0.92, h * 0.175);
+        post(key, point(d, q - 0.142, y + h * 0.397), front, w * 0.92, js::min(h * 0.175, w * 0.23));
         for i in 0..blue.len() + green.len() {
             let line = y + (0.22 - i as f64 * 0.178) * h;
             block(
@@ -161,9 +161,12 @@ pub fn shelter(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) 
         }
     };
     if !js::truthy(span) {
-        column(0., 0.77, 2.68, 0.105);
-        post(key, point(0., 0.69, 2.34), front, 1.42, 0.45);
-        case_panel(0., 0.68, 1.43, 0.47, 0.89);
+        // One upright board on a post. Estimated from a street video by Guui
+        // station (youtu.be/kbu-lwLtStE, 28:57) with the eye at 1.6 m and the
+        // bus beside it: 2.2-2.5 m high, 0.47-0.54 m wide, 1.4-1.6 m long.
+        column(0., 0.77, 2.3, 0.105);
+        case_panel(0., 0.68, 1.79, 0.43, 0.93);
+        block(0., 0.68, 1.06, 0.51, 0.13, 0.42, GRAPHITE, Mat::BASE);
         return;
     }
     let full = span > 2.;
