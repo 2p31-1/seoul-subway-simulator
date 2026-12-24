@@ -636,8 +636,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if k1 && name == "회기" {
             siding = None;
         }
-        // The Gyeongbu mains pass Namyeong and Geumjeong away from their islands.
-        if seoul_express && matches!(name, "남영" | "금정") && super::map::on(key) {
+        // The Gyeongbu mains pass these stations away from the platforms of Line 1.
+        if seoul_express && matches!(name, "남영" | "용산" | "노량진" | "신도림" | "구로" | "금정" | "화서") && super::map::on(key) {
             siding = Some("bypass");
         }
         let jungnang = code == "K119";
@@ -1299,6 +1299,16 @@ fn guro_shuttle(db: &Database, base: &Route, legs: &Legs, back: bool) -> Legs {
         join_express_leg(&result, y)
     }
 }
+/// 경부 본선을 달리는 서울 급행의 하행 선형. 자리만 읽으므로 시각은 뜻이 없다.
+fn seoul_express(db: &Arc<Database>) -> Arc<Course> {
+    let stops = &db.route("K1S").stops;
+    let at = ["서울역", "영등포", "안양", "수원", "천안"].map(|name| stops.iter().position(|s| s.name == name).expect("a call of the Seoul express"));
+    let calls = at.iter().zip(1..).map(|(&i, n)| Call::new(i as f64, 3600. * n as f64, 3600. * n as f64 + 60.));
+    let run = Run { type_: "서울 급행".into(), key: "K1S".into(), dir: 1., calls: calls.collect(), ..Run::default() };
+    let booking = Booking { run: Arc::new(run), day: 0., at: 0, runs: Arc::default() };
+    let (plan, tracks) = departure(db, "K1S", at[0], 1., Some(&booking), None);
+    Arc::new(Course::new(&plan.line, 1., &tracks))
+}
 fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Booking>) -> Prepared {
     let base = db.route(if key == "K9X" { "K9" } else { key });
     let stops = &base.stops;
@@ -1546,6 +1556,10 @@ pub(crate) fn make_departure(
             pair[0].others = Some(Others::new(move || {
                 beside.iter().map(|key| db.trunk(key)[0].clone()).collect()
             }));
+        }
+        if key == "K1" && super::map::on("K1S") {
+            let db = db.clone();
+            pair[0].fork = Some(Others::new(move || vec![db.trunk("K1S")[0].clone(), seoul_express(&db)]));
         }
         pair[0].guests = super::map::guests(key)
             .map(|row| {

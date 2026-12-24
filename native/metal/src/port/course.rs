@@ -105,6 +105,8 @@ pub struct Track {
     pub trunks: Vec<crate::seoul::trunk::On>,
     /// Lines that run beside this one on tracks of their own (scene/other_lines.rs).
     pub others: Option<Arc<crate::scene::other_lines::Others>>,
+    /// K1에만 있다. 구로에서 갈라져 나가는 경부선 완행과 서울 급행의 기준 선형(scene/guro_junction.rs).
+    pub fork: Option<Arc<crate::scene::other_lines::Others>>,
     /// Lines that call at the stations of this reference course (scene/lane_station.rs).
     pub guests: Vec<crate::scene::lane_station::Guests>,
     /// The other roads at Seongsu, on lines K2 and K2S.

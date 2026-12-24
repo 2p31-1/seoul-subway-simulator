@@ -1052,6 +1052,7 @@ pub fn track(v: &Value) -> Track {
         trunks: vec![],
         facing: None,
         others: None,
+        fork: None,
         guests: vec![],
         seongsu: None,
         lane: None,

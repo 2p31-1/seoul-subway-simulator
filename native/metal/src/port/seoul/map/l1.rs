@@ -44,7 +44,8 @@ pub const ROADS: &[super::roads::Road] = &[
 pub const SHARED: &[Shared] = &[
     Shared::new("K1", "K1", "연천", "인천").only(&["경원 급행"]),
     Shared::new("K1", "K1", "연천", "남영").only(&["급행", "일반·급행선", "구로 착발"]).reach(160., NAMYEONG),
-    Shared::new("K1", "K1", "용산", "동인천").beside(fast).levels(fast_levels).only(&["급행", "일반·급행선"]).reach(EXPRESS_THROAT, 160.),
+    // 동인천 남쪽의 급행 선로가 완행에 닿는 곳까지다.
+    Shared::new("K1", "K1", "용산", "동인천").beside(fast).levels(fast_levels).only(&["급행", "일반·급행선"]).reach(EXPRESS_THROAT, 740.),
     // 개봉과 오류동 사이의 건넘선에서 완행 선로로 옮긴다.
     Shared::new("K1", "K1", "용산", "개봉").beside(fast).levels(fast_levels).only(&["구로 착발"]).reach(EXPRESS_THROAT, 700.),
     Shared::new("K1", "K1", "오류동", "인천").only(&["구로 착발"]).reach(400., 160.),
@@ -55,14 +56,15 @@ pub const SHARED: &[Shared] = &[
     // 병점의 남쪽에서 갈라진 뒤까지 표(SEODONGTAN)로 적고, 거기부터 자기 선형이다.
     Shared::new("K1D", "K1S", "의정부", "병점").beside(turnback).only(&["일반"]).reach(160., SPLIT).taper(40.),
     Shared::new("K1D", "K1S", "의정부", "남영").beside(turnback).only(&["일반·급행선"]).reach(160., NAMYEONG),
-    Shared::new("K1D", "K1", "용산", "구로").beside(fast).only(&["일반·급행선"]).reach(EXPRESS_THROAT, YARD),
+    Shared::new("K1D", "K1", "용산", "구로").beside(fast).only(&["일반·급행선"]).reach(EXPRESS_THROAT, FORK),
     Shared::new("K1D", "K1S", "가산디지털단지", "병점").beside(turnback).only(&["일반·급행선"]).reach(1100., SPLIT).taper(40.),
     Shared::new("K1S", "K1", "연천", "남영").only(&["일반·급행선"]).reach(160., NAMYEONG),
-    Shared::new("K1S", "K1", "용산", "구로").beside(fast).only(&["일반·급행선"]).reach(EXPRESS_THROAT, YARD),
+    Shared::new("K1S", "K1", "용산", "구로").beside(fast).only(&["일반·급행선"]).reach(EXPRESS_THROAT, FORK),
     Shared::new("K1S", "K1S", "가산디지털단지", "신창").only(&["일반·급행선"]).reach(1100., 160.),
 ];
 
-/// 구로역 남쪽의 갈림(guro_junction.rs)이 끝나는 곳. 가산디지털단지까지 2566 m이다.
+/// 구로역 남쪽의 갈림(guro_junction.rs)이 끝나는 곳. 가산디지털단지까지 2566 m이다. 구로에서 돌아서는
+/// 급행선 열차에게는 여기까지 급행 선로가 이어져 보인다.
 const FORK: f64 = 1100.;
 /// 하행 완행이 고가에서 다 내려와 본선과 같은 높이가 되는 곳. 가산디지털단지에서 북쪽으로 잰 거리.
 const GASAN: f64 = 400.;
@@ -109,6 +111,7 @@ fn up_table(code: &str) -> Option<&'static [Pair]> {
         "111" => Some(&HOERYONG_UP),
         "119" => Some(&GWANGUN_UP),
         "120" => Some(&SEOKGYE_UP),
+        "P157" => Some(&BYEONGJEOM_UP),
         _ => None,
     }
 }
@@ -146,11 +149,16 @@ const MAINS: f64 = 300.;
 /// 셋째 선로의 자리: 역에서 하행으로 잰 거리와 완행 하행까지의 거리. OSM 625354989, 780908615,
 /// 625354988, 625354987과 625373250에서 쟀다.
 const GWANGUN: [Pair; 10] = [
-    [-266., 0.], [-206., 3.6], [-156., 7.7], [-106., 9.4], [-6., 9.6], [94., 9.8], [194., 10.2], [244., 8.5], [294., 3.7], [344., 0.],
+    [-266., 0.], [-206., 3.6], [-156., 7.9], [-116., 9.6], [-106., 9.6], [110., 9.6], [194., 10.2], [244., 8.5], [294., 3.7], [344., 0.],
 ];
-const BYEONGJEOM: [Pair; 20] = [
-    [-495., 0.], [-440., 3.6], [-360., 3.7], [-320., 4.], [-280., 4.8], [-240., 5.3], [-200., 6.1], [-160., 6.8], [-120., 7.7], [-80., 8.6],
-    [-40., 9.1], [0., 9.4], [40., 9.6], [80., 9.9], [120., 10.1], [160., 9.3], [200., 7.3], [240., 4.7], [280., 1.2], [312., 0.],
+const BYEONGJEOM: [Pair; 18] = [
+    [-495., 0.], [-440., 3.6], [-360., 3.7], [-320., 4.], [-280., 4.8], [-240., 5.5], [-200., 6.7], [-160., 8.3], [-120., 9.4], [-105., 9.4],
+    [105., 9.4], [120., 9.5], [160., 9.2], [200., 7.3], [240., 4.7], [280., 1.2], [300., 0.2], [312., 0.],
+];
+/// 병점 상행. 승강장은 곧게 짓는데 OSM은 북쪽 끝이 1.7 m 가깝다.
+const BYEONGJEOM_UP: [Pair; 19] = [
+    [-520., 16.3], [-480., 17.6], [-440., 20.2], [-400., 19.9], [-360., 19.5], [-320., 19.4], [-280., 20.1], [-240., 20.9], [-200., 22.2],
+    [-160., 24.], [-120., 25.2], [-105., 25.2], [105., 25.2], [160., 24.9], [200., 23.9], [240., 21.4], [280., 17.8], [320., 16.], [400., 15.4],
 ];
 
 /// 병점에서 서동탄으로 갈라지는 두 선로: 역에서 잰 거리, 하행과 상행의 좌우 거리. 상행의
@@ -160,6 +168,19 @@ const SEODONGTAN: [[f64; 3]; 7] = [
     [205., 0., 32.], [240., -1.6, 27.1], [280., -4.1, 22.2], [320., -4.7, 20.5], [360., -5.4, 20.9], [400., -5.2, 24.], [440., -5.3, 27.7],
 ];
 const SPLIT: f64 = 400.;
+/// 거기부터 서동탄 하행에서 잰 상행까지의 거리(OSM 476268644, 476268643). 상행은 경부선의 서쪽으로
+/// 나가 다섯 선로를 가로지른 뒤 하행 옆으로 온다. 0점은 병점이고, 끝에서는 표준 간격에 이어진다.
+const SEODONGTAN_UP: [Pair; 17] = [
+    [360., 26.7], [400., 29.1], [440., 33.2], [480., 37.4], [520., 42.4], [560., 45.2], [600., 44.9], [640., 44.], [680., 43.],
+    [720., 40.2], [760., 35.2], [800., 30.], [840., 24.4], [880., 16.9], [920., 9.2], [960., 5.1], [1000., 4.],
+];
+/// 서동탄 가지에서 줄기를 떠난 뒤 상행까지의 거리.
+fn seodongtan_gap(c: &Course, d: f64, own: f64) -> Option<f64> {
+    let st = c.stations.iter().find(|s| s.stop.code == "P157").filter(|_| c.line.code == "K1D")?;
+    let t = (d - st.d) * c.dir;
+    let [from, to] = [SEODONGTAN_UP[0][0], SEODONGTAN_UP[SEODONGTAN_UP.len() - 1][0]];
+    (t > from && t < to).then(|| mix(along_table(&SEODONGTAN_UP, t), own, smoothstep(to - 40., to, t)))
+}
 
 /// 줄기에서 본 다른 선로의 좌우 거리. `[하행, 상행]`
 pub type Pair = [f64; 2];
@@ -665,7 +686,7 @@ fn third(st: &Platform) -> Option<Pair> {
     match st.stop.code.as_str() {
         "110" => Some([12.8, 16.9]),
         "119" => Some([9.8, 14.8]),
-        "P157" => Some([9.7, 25.3]),
+        "P157" => Some([9.4, 25.2]),
         _ => None,
     }
 }
@@ -693,7 +714,11 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     if !reference(c) || d < -MARGIN {
         return own;
     }
-    let own = at_guil(c, d, 3).or_else(|| hall(c, d).map(|h| h[2])).unwrap_or(own);
+    if let Some(gap) = seodongtan_gap(c, d, own) {
+        return gap;
+    }
+    // 네 선로가 모인 뒤에는 역의 간격이 아니다.
+    let own = at_guil(c, d, 3).or_else(|| hall(c, d).filter(|_| joined(c, d)).map(|h| h[2])).unwrap_or(own);
     // `own`은 표준 간격에 셋째 선로의 거리를 더한 값이다.
     let own = third(c.nearest(d)).map_or(own, |[siding, up]| {
         let x = siding_at(c, d);
@@ -705,8 +730,22 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         let inside = smoothstep(from, from + 40., t) * (1. - smoothstep(to - 40., to, t));
         return mix(two_roads(c, d, own), along_table(table, t), inside);
     }
-    four(c, d).map_or_else(|| two_roads(c, d, own), |[_, _, up]| mix(own, up, open(c, d)))
+    let out = four(c, d).map_or_else(|| two_roads(c, d, own), |[_, _, up]| mix(own, up, open(c, d)));
+    let past = past_guro(c, d);
+    if c.line.code != "K1S" || past < GURO_UP[0][0] || past > GURO_UP[GURO_UP.len() - 1][0] {
+        return out;
+    }
+    mix(along_table(&GURO_UP, past), out, smoothstep(1122., 1182., past))
 }
+/// 구로 남쪽의 갈림에서 경부 완행 하행부터 상행까지(OSM 335690423, 311725639, 783570015). 두 고가가 682 m에서
+/// 6 m까지 다가섰다가 다시 벌어진다.
+const GURO_UP: [Pair; 39] = [
+    [142., 15.], [162., 15.6], [182., 16.1], [202., 16.5], [222., 16.7], [242., 16.9], [262., 16.9], [282., 16.5], [302., 15.9],
+    [322., 15.4], [342., 15.], [362., 15.], [382., 14.6], [402., 13.7], [442., 13.], [482., 12.7], [522., 12.1], [542., 11.1],
+    [562., 9.8], [582., 9.], [602., 8.5], [622., 7.8], [642., 7.2], [662., 6.6], [682., 6.2], [702., 6.2], [722., 6.6], [742., 7.2],
+    [782., 9.], [822., 11.], [862., 12.6], [902., 13.2], [922., 14.1], [942., 15.9], [982., 19.3], [1022., 21.8], [1062., 22.8],
+    [1102., 23.2], [1182., 23.2],
+];
 /// 네 선로 구간의 안쪽 하행까지의 거리.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     if own == 0. || !reference(c) {

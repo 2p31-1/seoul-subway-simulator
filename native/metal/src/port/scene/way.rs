@@ -81,7 +81,7 @@ use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
 use crate::seoul::map::l1::{open_limits, open_roads, unused};
-use crate::seoul::map::{fit_far, fit_gap, fit_siding, uneven};
+use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
 use crate::course::{Course, Platform};
@@ -788,7 +788,8 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             0x252226,
             1.,
             3.,
-            Sweep { shift: Some(x0), ..Sweep::default() },
+            // 자갈과 함께 기울인다. 굽은 곳에서 안쪽 끝이 자갈 위로 나와 검은 띠로 보였다.
+            Sweep { shift: Some(x0), banked: stone && korean, ..Sweep::default() },
         );
     }
     for s in [-1., 1.] {
@@ -2003,7 +2004,10 @@ fn common(c: &Course, a: f64, z: f64) -> bool {
 /// train brings its own.
 pub fn laid(c: &Course, d: f64) -> bool {
     let Some((trunk, at, own)) = beside_view(c, d) else { return true };
-    own == 0. || unused(trunk, at, own) || road_axes(trunk, at, false).iter().any(|x| js::abs(x - own) < 0.05)
+    let near = |x: f64| js::abs(x - own) < 0.05;
+    // 병점 남쪽에서 갈라지는 서동탄 가지처럼 줄기가 옆 계통의 선로로 그리는 것도 있다.
+    let branch = || beside(&trunk.line.code).contains(&&*c.line.code) && neighbour_roads(trunk, at - 0.1, at + 0.1).iter().any(|r| near(r.axis(trunk, at)));
+    own == 0. || unused(trunk, at, own) || road_axes(trunk, at, false).into_iter().any(near) || branch()
 }
 /// `track_section` beside the roads that were on screen when it was asked for.
 pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, streets: Option<OnStreet>) -> TrackSection {

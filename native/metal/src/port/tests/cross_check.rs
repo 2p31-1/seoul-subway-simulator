@@ -7,7 +7,7 @@
 use seoul_port::course::{Course, Platform};
 use seoul_port::scene::daebang_platforms::daebang_aprons;
 use seoul_port::scene::guil::{guil_axis, guil_limits};
-use seoul_port::scene::guro_junction::guro_beside;
+use seoul_port::scene::guro_junction::{guro_beside, guro_bounds};
 use seoul_port::scene::guro_station::guro_aprons;
 use seoul_port::scene::guro_yard::guro_layout;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
@@ -135,6 +135,10 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
     }
     if let Some(guro) = guro_layout(c, d) {
         return distinct(&guro.positions);
+    }
+    // 구로 남쪽의 갈림에서는 갈림의 모형이 자기 선로를 뺀 모두를 그린다(way.rs).
+    if guro_bounds(c).is_some_and(|j| d > j.a && d < j.b) {
+        return distinct(&[vec![0.], guro_beside(c, d).iter().map(|r| r[0]).collect()].concat());
     }
     let place: Vec<f64> = (0..8).filter_map(|i| yard::offset(c, i, d)).collect();
     if !place.is_empty() {
