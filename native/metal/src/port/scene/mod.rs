@@ -177,6 +177,7 @@ pub mod subway_entrances;
 pub mod teal_overpass;
 pub mod terminal_markers;
 pub mod traffic;
+pub mod town;
 pub mod train_contact;
 pub mod ttukseom;
 pub mod tunnel_cover;
