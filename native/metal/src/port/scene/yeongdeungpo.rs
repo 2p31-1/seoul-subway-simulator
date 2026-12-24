@@ -50,9 +50,10 @@ pub fn yeongdeungpo_layout(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
     // their places between them.
     let near = 1. - smoothstep(300., 475., js::abs(d - st.d));
     let Some([down, up, main, back, _]) = six(c, d).filter(|_| near < 1. && reference(c)) else { return own };
-    let knots = [(own[1], own[1]), (own[2], up), (own[3], down), (own[6], back), (own[7], main)];
+    // Roads 5 and 6 lie where OSM has them.
+    let knots = [(own[1], own[1]), (own[2], up), (own[3], down), (own[4], own[4]), (own[5], own[5]), (own[6], back), (own[7], main)];
     own.map(|x| {
-        let i = knots.iter().skip(1).take(3).filter(|k| x < k.0).count();
+        let i = knots[1..knots.len() - 1].iter().filter(|k| x < k.0).count();
         let ((a, p), (b, q)) = (knots[i], knots[i + 1]);
         if x >= a { x } else { mix(p + (q - p) * (x - a) / (b - a), x, near) }
     })

@@ -75,7 +75,30 @@ const CROSS: [Pair; 2] = [[538., 618.], [948., 1038.]];
 /// 북쪽에서 상행이 8번 선로를 떠나 완행 선로로 나왔다가 본선으로 건너는 자리.
 const NORTH_CROSS: [Pair; 2] = [[-582., -532.], [-352., -302.]];
 /// 옆에서 따로 달리는 계통: 병점 남쪽에서 갈라지는 서동탄 가지.
-pub const BESIDE: &[(&str, &[&str])] = &[("K1", &["Kc", "Kf", "KfG"]), ("K1S", &["K1D"]), ("K1D", &["K1S"])];
+/// 광명셔틀은 영등포의 건넘선과 구로~가산디지털단지, 금천구청 남쪽에서 제 선로를 달린다.
+pub const BESIDE: &[(&str, &[&str])] =
+    &[("K1", &["Kc", "Kf", "KfG", "K7", "K1G"]), ("K7", &["K1"]), ("K1S", &["K1D", "K1G"]), ("K1D", &["K1S", "K1G"]), ("K1G", &["K1S"])];
+/// 영등포 5번을 떠난 한 선로가 급행 하행에 닿고, 거기서 상행으로 갈라지는 자리. 영등포에서 하행으로 잰
+/// 거리이고 OSM의 선로에서 읽었다.
+const SHUTTLE_CROSS: [Pair; 2] = [[505., 690.], [690., 850.]];
+/// 신도림에서 구로 구내 모형의 끝(YARD)까지.
+pub const TO_GURO: f64 = 1000. + YARD;
+/// 광명셔틀. 영등포 5번에서 급행 선로로 나와 구로에서 9번과 5번 승강장 앞으로 갈라진다.
+pub fn shuttle(c: &Course, d: f64) -> Pair {
+    if let Some(g) = guro_layout(c, d).filter(|_| past_guro(c, d) > -700.) {
+        return [g.positions[8], g.positions[4]];
+    }
+    let roads = fast(c, d);
+    let Some(st) = c.stations.iter().find(|s| s.stop.code == "139") else { return roads };
+    let t = (d - st.d) * c.dir;
+    let [[a, b], [e, f]] = SHUTTLE_CROSS;
+    if t >= f {
+        return roads;
+    }
+    let single = yeongdeungpo_layout(c, st, st.d + js::max(-474.9, js::min(474.9, d - st.d)))[4];
+    let down = mix(single, roads[0], smoothstep(a, b, t));
+    [down, mix(down, roads[1], smoothstep(e, f, t))]
+}
 /// 회기의 1호선 레일. 경의중앙선 승강장과 나란히 같은 높이에 있고 대합실은 선로 위에 있다
 /// (사진 25763, 3707). 값은 경의중앙선의 것이다.
 pub const HOEGI: f64 = 28.6;

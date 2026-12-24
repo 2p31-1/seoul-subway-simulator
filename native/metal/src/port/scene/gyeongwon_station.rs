@@ -2,6 +2,7 @@
 use crate::canvas::{Align, Font, Pen, Stack, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::*;
+use crate::operators;
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
@@ -62,16 +63,18 @@ fn draw_board(g: &Pen, w: f64, h: f64, text: &str, sub: &str) {
 }
 
 fn draw_elevation(g: &Pen, w: f64, h: f64) {
+    let (words, _) = operators::sign("MART|MOVIE|FASHION");
+    let word = |i: usize| *words.get(i).unwrap_or(&"");
     g.set_fill_style(css("#e0d6c2"));
     g.fill_rect(0., 0., w, h);
     g.set_fill_style(css("#373637"));
     g.set_font(Font::new(SANS, 700, 71.));
-    g.fill_text("e mart", 47., 87., None);
+    g.fill_text(word(0), 47., 87., 330.);
     g.set_fill_style(css("#b32720"));
     g.set_font(Font::new(SANS, 700, 72.));
-    g.fill_text("CGV", 391., 87., None);
+    g.fill_text(word(1), 391., 87., 280.);
     g.set_font(Font::new(SANS, 700, 61.));
-    g.fill_text("ENTER6", 684., 87., None);
+    g.fill_text(word(2), 684., 87., 330.);
 }
 
 pub fn board(b: &Batch, text: &str, sub: &str) -> Mat {

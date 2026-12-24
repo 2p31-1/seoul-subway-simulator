@@ -189,6 +189,11 @@ pub fn beside_view(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, f64)> {
 pub fn shares(c: &Course, d: f64) -> bool {
     on(c, d).is_some()
 }
+/// 줄기와 거기서의 거리, 이 계통의 하행과 상행이 달리는 선로.
+pub fn trunk_roads(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, [f64; 2])> {
+    let (on, _) = on(c, d).filter(|(_, w)| *w == 1.)?;
+    Some((&on.course, on.at(d), on.roads(d)))
+}
 /// `own`은 줄기가 없을 때의 값이다.
 pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };

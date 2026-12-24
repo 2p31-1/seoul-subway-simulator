@@ -2,7 +2,7 @@
 use crate::course::{Course, Platform};
 use crate::geom::{Shade, color};
 use crate::js;
-use crate::material::{Mat, Material};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::airport_stations::DAYLIGHT;
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
@@ -147,7 +147,7 @@ pub fn door_studs<'a>(b: &Batch, d: f64, at: &dyn Fn(f64) -> f64, f: f64, printe
     let s = js::sign(at(1.) - at(0.));
     let near = 0.62;
     let row = [P(at(near), f + 0.014), P(at(near + 0.3), f + 0.014)];
-    b.sweep_with(Mat::BUMPS, d - 0.9, d + 0.9, &row, color, 0.3, 2., Sweep { uv_origin: d, ..Sweep::default() });
+    b.sweep_with(Mat::OCHRE_BUMPS, d - 0.9, d + 0.9, &row, color, 0.3, 2., Sweep { uv_origin: d, ..Sweep::default() });
     for o in [-0.72, 0., 0.72] {
         let q = d + o;
         let foot = match (printed, o == 0.) {
@@ -181,7 +181,7 @@ pub fn paving(s: &Shed, bands: f64, color: u32) {
         if s.st.stop.code == "A08" {
             for side in [-1., 1.].into_iter().filter(|side| fence != *side) {
                 let x = (if side < 0. { left } else { right }) - side * 1.95;
-                b.sweep(Mat::RIBS, a, z, &[P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)], 0xffffff, 0.3, 3.2);
+                b.sweep(Mat::OCHRE_RIBS, a, z, &[P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)], 0xffffff, 0.3, 3.2);
             }
         }
         if bands == 0. {
@@ -224,10 +224,16 @@ fn inside([x, y]: Point, mid: Point, drop: f64) -> Point {
     let l = js::or(js::hypot(&[mid[0] - x, mid[1] - y]), 1.);
     [x + (mid[0] - x) * drop / l, y + (mid[1] - y) * drop / l]
 }
+const MILKY: Mat = mat("milky-glass");
 /// One bay of a roof. Skylights leave theirs open.
 pub enum Skin {
     Glass(u32),
-    Solid { outer: u32, inner: u32 },
+    /// Tinted panes that hide most of what lies behind them.
+    Tinted(u32),
+    Solid {
+        outer: u32,
+        inner: u32,
+    },
 }
 /// The underside of a roof only receives the brown light from the ground.
 /// Cool the lining and raise it to the grey of the photographs.
@@ -244,6 +250,14 @@ pub fn shell(b: &Batch, [a, z]: [f64; 2], points: &[Point], skin: impl Fn(f64) -
         match skin(i as f64) {
             None => {}
             Some(Skin::Glass(color)) => b.sweep(Mat::GLASS, a, z, &line, color, 1., 3.2),
+            Some(Skin::Tinted(tone)) => {
+                // Milky panes, bright in the sun and sea green in the shade.
+                if !WEB_LOOK && !b.kit.has(MILKY) {
+                    let pane = Material { transparent: true, opacity: 0.56, roughness: 0.22, metalness: 0.05, ..Material::standard() };
+                    b.kit.set("milky-glass", pane);
+                }
+                b.sweep(if WEB_LOOK { Mat::GLASS } else { MILKY }, a, z, &line, tone, 1., 3.2);
+            }
             Some(Skin::Solid { outer, inner }) => {
                 b.sweep(Mat::BASE, a, z, &line, outer, 1., 3.2);
                 let lining = [q, p].map(|p| inside(p, mid, 0.06)).map(|[x, y]| P3(x, y, light));
