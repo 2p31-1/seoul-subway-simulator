@@ -23,7 +23,7 @@ STEP, FAR = 10, 700
 # 바깥 선로에 승강장이 있는 역의 통과선은 오른쪽이다.
 LOOP = -1, 8, 14
 # 앱에 바깥 대피선이나 안쪽 통과선이 없거나, 자리를 따로 정한 역에는 거리를 적지 않는다.
-WITHOUT = {'K110', 'K117', 'K120', 'K123', 'K125', 'K138', 'K311', 'K314', 'K316', 'K318', 'K321'}
+WITHOUT = {'K110', 'K117', 'K120', 'K123', 'K125', 'K138', 'K311', 'K314', 'K316', 'K318'}
 THROUGH = {'K123': (1, 3, 6), 'K125': (1, 3, 6), 'K135': (1, 8, 14), 'K137': (1, 8, 14)}
 
 
@@ -59,6 +59,9 @@ def profile(path, centre, tracks, road, half=90):
         out[0] = last = middle
         for u in range(STEP, FAR + 1, STEP):
             here = beside(way * u, last)
+            if here is None and u > 80 and last < 1.2:
+                # 두 측점 사이에서 본선에 닿았다.
+                here = 0
             last = middle if here is None and u <= 80 else here
             if last is None:
                 break
@@ -120,12 +123,16 @@ if __name__ == '__main__':
                 continue
             halves = [abs(base.station(key, base.DATA[key]['stops'][j][1]) - d) / 2 if 0 <= j < len(base.DATA[key]['stops']) else 0 for j in (i - 1, i + 1)]
             x, z, *_ = base.at(path, d)
+            if key == 'Ki':
+                # 능곡의 승강장은 경의중앙선의 역 가운데에 맞춘다(map/east.rs의 SHARED).
+                x, z, *_ = base.at(base.trace(base.DATA['Kc']['forward'])[0], base.station('Kc', name))
+                d = base.foot(path, x, z)
             near = [s for s in lines if min(math.dist(s[0], (x, z)), math.dist(s[1], (x, z))) < 1100]
-            other = min(back, key=lambda p: math.dist(p[:2], (x, z)))[2]
+            other = base.foot(back, x, z)
             which = THROUGH.get(code, LOOP)
             both = [('down', profile(path, d, near, which)), ('up', profile(back, other, near, which))]
             levels = [statistics.median(v for u, v in p.items() if abs(u) <= 90) for _, p in both if p]
-            if levels and key in ('Kc', 'Kf') and code not in WITHOUT:
+            if levels and key != 'KcS' and code not in WITHOUT:
                 print('=', key, code, f'{sum(levels) / len(levels):.1f}')
             for road, p in both:
                 if p is None:
@@ -136,6 +143,11 @@ if __name__ == '__main__':
                     turn = way if road == 'down' else -way
                     rows = sorted((abs(u), v) for u, v in s.items() if u * turn > 0)
                     # 이웃 역 쪽이 더 가까운 곳까지 이어지면 그 역의 선로와 섞인 것이다.
-                    if rows and rows[-1][0] < halves[way > 0]:
+                    half = halves[way > 0]
+                    if rows and half <= rows[-1][0] < 1.1 * half:
+                        # 두 역의 한가운데를 조금 넘는 분기기는 그 앞에서 닫는다(수색).
+                        rows = [r for r in rows if r[0] < half]
+                        rows[-1] = rows[-1][0], 0
+                    if rows and rows[-1][0] < half:
                         print('@', key, code, road, side)
                         print(*(f'{u}:{v:.3f}' for u, v in rows))

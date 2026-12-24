@@ -179,7 +179,11 @@ fn lopsided(c: &Course, d: f64) -> f64 {
         return 0.;
     }
     // Beside the trunk its own two roads are the inner ones.
-    if let Some(far) = trunk_far(c, d) {
+    let own = || {
+        let even = gap_at(c, d) - fit_siding(c, d, own_siding(c, d));
+        fit_far(c, d, even)
+    };
+    if let Some(far) = trunk_far(c, d, own) {
         return far - (gap_at(c, d) - siding_at(c, d));
     }
     if let Some((trunk, at, _)) = beside_view(c, d) {

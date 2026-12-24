@@ -119,6 +119,8 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
         // from the other, too close for two trains. The middle is an estimate.
         "K110" if c.line.code == "Kc" => &[(false, &[[-315., 0.], [-262., 3.2], [-150., 3.5], [165., 3.5], [210., 3.3], [258., 0.]])],
         "K118" => &[(false, &[[-640., -4.6], [110., -4.6], [175., -9.2]])],
+        // On the shared map the Seohae Line brings its own refuge tracks.
+        "K321" if crate::seoul::map::on("Ki") => &[],
         "K321" => &[
             (true, &[[-250., 0.466], [-120., 0.12], [120., 0.12], [250., 0.466]]),
             (true, &[[-250., 0.588], [-120., 0.88], [120., 0.88], [250., 0.588]]),
