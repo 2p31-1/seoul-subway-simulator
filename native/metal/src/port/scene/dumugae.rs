@@ -13,7 +13,7 @@
 //!
 //! Estimates: the outline of the arches, the breadth of the piers, the height
 //! of the net and of the panes. The inspection has them only in close-ups. The
-//! end boxes are drawn 56 and some 70 m long, because the mapped roads lie
+//! end boxes are drawn 56 and some 20 m long, because the mapped roads lie
 //! side by side beyond that.
 use super::acoustic_wall::{Kind, Look, Reach, acoustic_wall};
 use super::geometry::*;
@@ -34,21 +34,22 @@ const STONE: Mat = mat("Dumugae field stone");
 const NET: Mat = mat("Dumugae net");
 const POOLS: Mat = mat("Street lighting");
 
-/// Middle of both roadways from Hannam to Oksu, metres on the map. It follows
-/// OSM way 175357600, moved 1.4 m uphill so that the parapet clears the
-/// catenary poles.
-pub const AXIS: [[f64; 2]; 11] = [
-    [2984.5, 3861.1],
-    [2991.3, 3851.6],
-    [2998.8, 3840.3],
-    [3006.4, 3828.8],
-    [3013.4, 3815.6],
-    [3022.3, 3797.7],
-    [3087.1, 3663.4],
-    [3155.5, 3524.3],
-    [3367.8, 3091.7],
-    [3378.6, 3070.2],
-    [3387.5, 3052.2],
+/// Middle of both roadways from Hannam to Oksu, metres on the map. It lies
+/// between the two roads as `gyeongwon_road` stacks them, some 11 m from the
+/// tracks. East of its end the upper road leaves the lower one.
+pub const AXIS: [[f64; 2]; 12] = [
+    [2981.4, 3862.7],
+    [2995.4, 3839.6],
+    [3006.5, 3818.3],
+    [3017.6, 3795.9],
+    [3028.9, 3773.6],
+    [3040.2, 3751.3],
+    [3051.4, 3729.],
+    [3073.6, 3684.1],
+    [3118.1, 3594.5],
+    [3162.7, 3505.],
+    [3206.9, 3415.3],
+    [3363.3, 3096.6],
 ];
 const HALF: f64 = 4.95;
 const WALL: f64 = 0.6;
@@ -305,6 +306,8 @@ impl Builder<'_> {
         let soffit = [P3(-inn, SOFFIT - 0.4, 0.86), P(-inn + 1.1, SOFFIT), P(inn - 1.1, SOFFIT), P3(inn, SOFFIT - 0.4, 0.86)];
         self.lay(Mat::CEMENT, [from, to], &soffit, 0xb4b5ad, 3.6, 3.);
         self.lay(Mat::CEMENT, [from, to], &[P(-HALF, deck - 0.09), P(HALF, deck - 0.09)], 0x77777a, 3.6, 3.);
+        // Beside the pavement, which is narrower than the box.
+        self.lay(Mat::CEMENT, [from, to], &[P(-inn, -0.09), P(inn, -0.09)], 0x6f6e6a, 3.6, 3.);
         let tray = [P(-inn + 0.02, 4.5), P(-inn + 0.2, 4.5), P(-inn + 0.2, 4.62), P(-inn + 0.02, 4.62)];
         self.lay(Mat::STEEL, [from, to], &tray, 0x5d605e, 2., 3.);
         self.lamps(s);
