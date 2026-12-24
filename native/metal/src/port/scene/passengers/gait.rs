@@ -103,26 +103,31 @@ pub fn walk(build: &Build, beats: f64, marks: &Marks, path: &dyn Fn(f64) -> Spot
     // How much of a stair this is, coming and going within a beat.
     let part = u % 1.;
     let stair = (-2..2).map(|k| up(k as f64)).fold(f64::max(up(2.) * part, up(-3.) * (1. - part)), f64::max);
-    out.hips = rise(build, &out);
-    if stair == 0. {
-        return out;
-    }
-    // On a stair one leg takes over from the other all at once. Keep below
-    // the lowest of the moments around, then even that out.
-    const HALF: usize = 5;
-    const APART: f64 = 0.036;
-    let near: [f64; 4 * HALF + 1] = std::array::from_fn(|i| {
-        let w = moment(build, u + (i as f64 - 2. * HALF as f64) * APART, marks, path);
+    // One leg takes over from the other all at once, on a stair most of all
+    // and in a turn a little. Keep below the lowest of the moments around,
+    // then even that out.
+    const FLAT: f64 = 0.020;
+    const STAIR: f64 = 0.036;
+    let height = |beats: f64| {
+        let w = moment(build, beats, marks, path);
         w.body.at[1] + rise(build, &w)
-    });
+    };
+    let flat = if stair < 1. { evened::<2, 9>(u, FLAT, &height) } else { 0. };
+    let steep = if stair > 0. { evened::<5, 21>(u, STAIR, &height) } else { 0. };
+    out.hips = flat + (steep - flat) * ease(stair) - out.body.at[1];
+    out
+}
+/// The least of `HALF` moments before and after, `apart` from each other,
+/// averaged over as many again.
+fn evened<const HALF: usize, const ALL: usize>(at: f64, apart: f64, height: &dyn Fn(f64) -> f64) -> f64 {
+    let near: [f64; ALL] = std::array::from_fn(|i| height(at + (i as f64 - 2. * HALF as f64) * apart));
     let (mut sum, mut all) = (0., 0.);
     for (i, w) in near.windows(2 * HALF + 1).enumerate() {
         let share = HALF as f64 + 1. - (i as f64 - HALF as f64).abs();
         sum += share * w.iter().copied().fold(f64::MAX, f64::min);
         all += share;
     }
-    out.hips += (sum / all - out.body.at[1] - out.hips) * ease(stair);
-    out
+    sum / all
 }
 fn moment(build: &Build, beats: f64, marks: &Marks, path: &dyn Fn(f64) -> Spot) -> Walk {
     let n = marks.steps() as f64;
