@@ -1493,6 +1493,8 @@
 {"id": "map-k5m-gangdong-out-d", "route": "K5M", "dir": 1, "station": "둔촌동", "offset": -300, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동에서 갈라진 마천 가지, 하행"},
 {"id": "map-k5m-gangdong-out-u", "route": "K5M", "dir": -1, "station": "둔촌동", "offset": -300, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동에서 갈라진 마천 가지, 상행"},
 {"id": "map-k6-dongmyo-d", "route": "K6", "dir": 1, "station": "동묘앞", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "1호선 밑의 동묘앞 앞, 하행"},
-{"id": "map-k6-dongmyo-u", "route": "K6", "dir": -1, "station": "동묘앞", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "1호선 밑의 동묘앞 앞, 상행"}
+{"id": "map-k6-dongmyo-u", "route": "K6", "dir": -1, "station": "동묘앞", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "1호선 밑의 동묘앞 앞, 상행"},
+{"id": "map-k1g-geumcheon-gate-air-d", "route": "K1G", "dir": 1, "station": "금천구청", "offset": 150, "view": "free", "world": [-7362, 62, 12385, -7384, 17, 12405], "fov": 60, "time": "12:00", "tags": ["map"], "note": "금천구청 남쪽에서 셔틀이 갈라지는 자리를 위에서"},
+{"id": "map-k1g-geumcheon-gate-air-u", "route": "K1G", "dir": -1, "station": "금천구청", "offset": -150, "view": "free", "world": [-7362, 62, 12385, -7384, 17, 12405], "fov": 60, "time": "12:00", "tags": ["map"], "note": "금천구청 남쪽에서 셔틀이 갈라지는 자리를 위에서"}
 ]
 }
