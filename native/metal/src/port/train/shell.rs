@@ -708,6 +708,16 @@ let body = if express { EXPRESS_ORANGE } else { f.body };
 let korail = f.code == "K1";
 if g.shoulder == g.front {
 panel(m, &Bay { z0, z1: dc - size / 2., bottom: b - 0.225, top: eave, wy: b + 1.302, ww: fixed_width, wh: 0.906, radius: 0.055, outer: o, inner: i, skin: painted(f), color: if f.code == "K5" || f.code == "Ke" { rgb(0x171b1f) } else { body }, inside: rgb(0xa7a491), interior_finish: None, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None, frame: None });
+if f.code == "K3" && !m.distant {
+// The lower edge of this light rises towards the crew door. Read from 3016:
+// https://www.korea.net/NewsFocus/Korea_in_photos/view?articleId=210686
+let S = side_at(o + side * 0.005);
+let mid = (z0 + dc - size / 2.) / 2.;
+let [near, far, low] = [mid - fixed_width / 2. - 0.004, mid + fixed_width / 2. + 0.004, b + 0.845];
+let [a, v] = [[near, low + 0.02], [far, low + 0.19]];
+m.fill(painted(f), body, &S, &[[near, low], [far, low], v, a]);
+m.fill(RUBBER, GASKET, &side_at(o + side * 0.006), &[a, v, [far, v[1] + 0.034], [near, a[1] + 0.034]]);
+}
 }
 if f.code == "K5" {
 let face = side_at(o + side * 0.006);
