@@ -171,6 +171,7 @@
 {"id": "l78-k8-817-fur", "route": "K8", "dir": 1, "station": "817", "view": "free", "spot": [-34, 3.2, 1.9], "yaw": 22, "tags": ["l78", "l78b"]},
 {"id": "l78-k8-818-fur", "route": "K8", "dir": 1, "station": "818", "view": "free", "spot": [-34, 3.2, 1.9], "yaw": 22, "tags": ["l78", "l78b"]},
 {"id": "l78-k8-822-fur", "route": "K8", "dir": 1, "station": "822", "view": "free", "spot": [-34, 3.2, 1.9], "yaw": 22, "tags": ["l78", "l78b"]},
+{"id": "l78-k8-822-bank", "route": "K8", "dir": 1, "station": "822", "view": "free", "spot": [-56, 2.2, 1.7], "yaw": 12, "tags": ["l78d", "l78"]},
 {"id": "l78-k7-714-fur", "route": "K7", "dir": 1, "station": "714", "view": "free", "spot": [-28, -3.2, 1.9], "yaw": -28, "tags": ["l78", "l78b"]},
 {"id": "l78-k8-821-stair-f", "route": "K8", "dir": 1, "station": "821", "view": "free", "spot": [-16, 3.2, 1.8], "yaw": 2, "tags": ["l78", "l78b"]},
 {"id": "l78-k8-821-board-f", "route": "K8", "dir": 1, "station": "821", "view": "free", "spot": [-44, 2.6, 1.7], "yaw": 35, "tags": ["l78", "l78b"]},

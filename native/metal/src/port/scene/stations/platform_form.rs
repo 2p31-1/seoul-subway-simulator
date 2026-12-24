@@ -1868,6 +1868,15 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
         let s = if mid < if r.single { 0. } else { r.gap / 2. } { 1. } else { -1. };
         let (edge, back) = if s > 0. { (right, left) } else { (left, right) };
         let slats = |x: f64, h: f64| {
+            // Two slim tubes side by side in a bright reflector on Lines 7 and 8
+            // (41204, 18789, 18529, 838).
+            if form.eave && !WEB_LOOK {
+                b.sweep(Mat::LAMP, a, z, &[P(x - 0.17, h - 0.005), P(x - 0.1, h + 0.075), P(x + 0.1, h + 0.075), P(x + 0.17, h - 0.005)], 0x8d9294, 1., 3.2);
+                for o in [-0.07, 0.07] {
+                    lamps(2.8, &|d| b.box_(Mat::LAMP, d, x + o, h + 0.015, 0.055, 0.045, 2.6, COOL));
+                }
+                return;
+            }
             b.sweep(Mat::LAMP, a, z, &[P(x - 0.16, h), P(x - 0.16, h + 0.09), P(x + 0.16, h + 0.09), P(x + 0.16, h)], 0x4c4d4d, 1., 3.2);
             lamps(2.8, &|d| b.box_(Mat::LAMP, d, x, h + 0.01, 0.21, 0.045, 2.66, COOL));
         };
