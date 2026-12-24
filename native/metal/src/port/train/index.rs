@@ -16,6 +16,7 @@ use super::printing::{RunLabels, StopLabel};
 use super::rooftop::rooftop;
 use super::seoul_saloon::individual_end_bay;
 use super::shell::{car_space, roof, sides_and_doors};
+use super::util::rgb;
 use super::woojin::woojin_numbers;
 use crate::geom::{Box3, Euler, Matrix4, Quaternion, Vector3, v3};
 use crate::js;
