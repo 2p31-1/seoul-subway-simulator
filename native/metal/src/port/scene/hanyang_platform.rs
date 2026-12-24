@@ -53,7 +53,9 @@ pub fn hanyang_platform(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f
         open: [st.d - 1.25, st.d + 6.62],
     };
     room.build(b, 0x96968e, [0.3, 0.2]);
-    walls(b, Mat::BASE, st.d, x(center), 9.38, width, 3.6, 15.8, 0x688583);
+    // White walls with a band of windows inside (photographs 18488 and 25180).
+    let band = [[x(center) - width / 2. + 0.6, x(center) + width / 2. - 0.6], [8.59, 10.88]];
+    walls(b, Mat::BASE, st.d, x(center), 9.38, width, 3.6, 15.8, [0xdcdbd2, 0x688583], &[band]);
     b.box_(Mat::BASE, st.d, x(center), 11.08, width, 0.2, 15.8, 0x688583);
     b.box_(Mat::PAINT, st.d, x(center), 11.4, width + 0.36, 0.46, 16.32, teal);
     for j in js::range_to(-3., 3.) {
@@ -62,7 +64,7 @@ pub fn hanyang_platform(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f
     for s in [-1., 1.] {
         let face = at(s * 7.96);
         b.box_(Mat::BASE, face, x(center), 8.05, width, 0.95, 0.26, cream);
-        b.box_(Mat::STEEL, face, x(center), 9.71, width, 2.36, 0.12, 0x39737b);
+        b.box_(Mat::GLASS, face, x(center), 9.71, width, 2.36, 0.12, 0x39737b);
         // Projecting sill, high transom and lintel frame the passage glazing.
         b.box_(Mat::STEEL, face, x(center), 8.53, width, 0.12, 0.39, steel);
         b.box_(Mat::PAINT, face, x(center), 10.32, width, 0.085, 0.24, teal);

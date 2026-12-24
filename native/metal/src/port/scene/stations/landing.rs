@@ -202,12 +202,19 @@ impl Hollow {
         }
     }
 }
-/// Four walls instead of a solid block `w` wide and `l` long.
+/// Four walls instead of a solid block `w` wide and `l` long. `windows` are the
+/// ends across the line and upwards of openings in the walls across the line.
+/// `across` is the colour of those walls and `color` that of the others.
 #[allow(clippy::too_many_arguments)]
-pub fn walls(b: &Batch, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, color: u32) {
+pub fn walls(b: &Batch, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, [across, color]: [u32; 2], windows: &[[[f64; 2]; 2]]) {
     const THICK: f64 = 0.2;
+    let through: Vec<Block> = windows.iter().map(|&[x, y]| [[d - l, d + l], x, y]).collect();
     for s in [-1., 1.] {
-        b.box_(key, d + s * (l - THICK) / 2., x, y, w, h, THICK, color);
+        let q = d + s * (l - THICK) / 2.;
+        let block = [[q - THICK / 2., q + THICK / 2.], [x - w / 2., x + w / 2.], [y - h / 2., y + h / 2.]];
+        for [[a, z], [p, r], [low, high]] in carve(block, &through) {
+            b.box_(key, (a + z) / 2., (p + r) / 2., (low + high) / 2., r - p, high - low, z - a, across);
+        }
         b.box_(key, d, x + s * (w - THICK) / 2., y, THICK, h, l - 2. * THICK, color);
     }
 }
