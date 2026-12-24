@@ -7,11 +7,12 @@
 //! 그 까닭을 적고, 같아진 역은 뺀다. 모든 역이 다른 노선은 역 자리에 `*`를 적은 한 줄로 두고
 //! 견주지 않는다. 노선을 한 지도로 옮기면 그 줄을 지우고 남은 역만 적는다.
 //! `ONLY=K3 STOPS=교대 OUT=차이.tsv cargo test --release -p seoul-port --test station_models -- --ignored --nocapture`
-use seoul_port::course::Course;
+use seoul_port::course::{Course, Platform};
 use seoul_port::geom::{Vector3, v3};
 use seoul_port::material::{Material, Surfaces};
 use seoul_port::model::{Draw, Model, Shape};
 use seoul_port::scene::station::Station;
+use seoul_port::scene::way::gap_at;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -73,6 +74,8 @@ fn only_new_differences_count() {
     known();
 }
 type Point = (String, Vector3);
+/// 벽과 바닥처럼 이어진 면의 꼭짓점은 이름 앞에 이것을 붙여, 낱개로 놓은 물건과 가른다.
+const FACE: &str = "면 ";
 
 fn points(model: &Model, kit: &Surfaces, out: &mut Vec<Point>) {
     for draw in &model.draws {
@@ -81,7 +84,7 @@ fn points(model: &Model, kit: &Surfaces, out: &mut Vec<Point>) {
         let (name, world) = (kit.material(*material).name.to_string(), model.world(*node));
         if instances.is_empty() {
             let at = |p: &[f32; 3]| *v3(p[0] as f64, p[1] as f64, p[2] as f64).apply_matrix4(world);
-            out.extend(shape.vertices.iter().map(|v| (name.clone(), at(&v.position))));
+            out.extend(shape.vertices.iter().map(|v| (format!("{FACE}{name}"), at(&v.position))));
             continue;
         }
         let middle = shape.bounding_box();
@@ -91,14 +94,56 @@ fn points(model: &Model, kit: &Surfaces, out: &mut Vec<Point>) {
         }
     }
 }
-/// 점들과, 전광판이 걸려 있는지.
-fn built(c: &Arc<Course>, kit: &Arc<Surfaces>, i: usize, net: &seoul_port::lines::Network) -> (Vec<Point>, bool) {
+/// 점들과, 타는 승강장 위에 놓인 것.
+fn built(c: &Arc<Course>, kit: &Arc<Surfaces>, i: usize, net: &seoul_port::lines::Network) -> (Vec<Point>, Fixtures) {
     let s = Station::new(c, kit, &c.stations[i], net);
     let mut out = vec![];
     for model in s.shaft.iter().chain([&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model]) {
         points(model, kit, &mut out);
     }
-    (out, s.model.draws.iter().any(|d| d.material == s.labels.led))
+    let own = on_platform(c, &c.stations[i], &out);
+    (out, own)
+}
+/// 타는 승강장 위에 놓인 것을 재질마다 센 수.
+type Fixtures = BTreeMap<String, usize>;
+/// 표지의 재질 이름은 `822_18_led`, 차선에서는 `822_5_lane_led`처럼 역과 차례가 앞에 붙는다.
+/// 방향마다 달라지는 앞부분을 떼고, 건너편 승강장의 표지도 같은 표지로 센다.
+fn plain(name: &str) -> &str {
+    let Some((_, rest)) = name.split_once('_') else { return name };
+    let Some((index, rest)) = rest.split_once('_') else { return name };
+    if index.parse::<u32>().is_err() {
+        return name;
+    }
+    match rest.strip_prefix("lane_").unwrap_or(rest) {
+        "farHeader" => "header",
+        "farPole" => "pole",
+        "farPlatform" => "platform",
+        "reverse" => "name",
+        rest => rest,
+    }
+}
+fn on_platform(c: &Course, st: &Platform, points: &[Point]) -> Fixtures {
+    // 섬식 승강장은 가운데까지, 상대식은 벽까지.
+    let width = if st.side > 0. { (gap_at(c, st.d) / 2. - st.edge).max(2.5) } else { 5. };
+    let along: Vec<_> = (0..=(st.half * 2.) as usize)
+        .map(|k| {
+            let d = st.d - st.half + k as f64;
+            (c.frame(d), st.side * c.layout_sign(d))
+        })
+        .collect();
+    let mut out = Fixtures::new();
+    for (name, p) in points {
+        let on = along.iter().any(|(q, side)| {
+            let (x, z) = (p.x - q.x, p.z - q.z);
+            let across = (z * q.dx - x * q.dz) * side;
+            (x * q.dx + z * q.dz).abs() <= 0.5 && across > st.edge + 0.3 && across < st.edge + width && (1.0..6.).contains(&(p.y - q.y))
+        });
+        if on {
+            let (face, name) = name.strip_prefix(FACE).map_or(("", &**name), |n| (FACE, n));
+            *out.entry(format!("{face}{}", plain(name))).or_default() += 1;
+        }
+    }
+    out
 }
 fn cell(p: Vector3) -> [i64; 3] {
     [p.x, p.y, p.z].map(|v| (v / 0.25).floor() as i64)
@@ -118,6 +163,41 @@ fn alone(a: &[Point], b: &[Point]) -> BTreeMap<String, (usize, Vector3)> {
     out
 }
 
+/// 두 방향이 같아도 한쪽 승강장에 있던 것이 함께 빠질 수 있다. `FIXTURES=파일`은 승강장마다
+/// 놓인 것의 수를 적고, `BEFORE=파일`은 그 수와 견줘 줄어든 것이 있으면 실패한다.
+fn nothing_lost(now: &BTreeMap<String, usize>) {
+    if let Ok(file) = std::env::var("FIXTURES") {
+        std::fs::write(file, now.iter().map(|(at, n)| format!("{at}\t{n}\n")).collect::<String>()).unwrap();
+    }
+    let Ok(file) = std::env::var("BEFORE") else { return };
+    let text = std::fs::read_to_string(file).unwrap();
+    let before: BTreeMap<&str, usize> = text.lines().map(|l| l.rsplit_once('\t').unwrap()).map(|(at, n)| (at, n.parse().unwrap())).collect();
+    let stop = |at: &str| at.splitn(3, '\t').take(2).collect::<Vec<_>>().join("\t");
+    let built: std::collections::BTreeSet<_> = now.keys().map(|at| stop(at)).collect();
+    let before: Vec<_> = before.into_iter().filter(|(at, _)| built.contains(&stop(at))).collect();
+    assert!(!before.is_empty(), "견준 승강장이 없습니다");
+    let lost = lost(&before, now);
+    println!("승강장에 놓인 것 {}가지를 견줌, 줄어든 것 {}\n{}", before.len(), lost.len(), lost.join("\n"));
+    assert!(lost.is_empty(), "승강장에서 줄어든 것이 있습니다");
+}
+/// 일부러 줄인 것: `노선<탭>역<탭>방향<탭>재질`과 까닭.
+const MEANT: &[(&str, &str)] = &[];
+/// 하나라도 줄어든 물건과, 5% 넘게 줄어든 면.
+fn lost(before: &[(&str, usize)], now: &BTreeMap<String, usize>) -> Vec<String> {
+    let left = |at: &str| now.get(at).copied().unwrap_or(0);
+    let least = |at: &str, n: usize| if at.contains(FACE) { n as f64 * 0.95 } else { n as f64 };
+    let gone = before.iter().filter(|(at, n)| (left(at) as f64) < least(at, *n) && MEANT.iter().all(|m| m.0 != *at));
+    gone.map(|(at, n)| format!("{at}\t{n} → {}", left(at))).collect()
+}
+#[test]
+fn a_missing_board_is_found() {
+    let at = |name: &str| format!("K8\t가\t상행\t{name}");
+    let now = BTreeMap::from([(at("steel"), 39), (at("면 tile"), 97), (at("면 floor"), 90)]);
+    let before = [("led", 4), ("steel", 40), ("면 tile", 100), ("면 floor", 100)].map(|(name, n)| (at(name), n));
+    let before: Vec<_> = before.iter().map(|(at, n)| (at.as_str(), *n)).collect();
+    assert_eq!(lost(&before, &now), ["led\t4 → 0", "steel\t40 → 39", "면 floor\t100 → 90"].map(at));
+    assert_eq!(["822_18_led", "822_5_lane_farHeader", "post-tile", "wall_brick_2"].map(plain), ["led", "header", "post-tile", "wall_brick_2"]);
+}
 #[test]
 #[ignore = "builds every station twice"]
 fn both_directions_see_the_same_station() {
@@ -141,6 +221,7 @@ fn both_directions_see_the_same_station() {
     let next = AtomicUsize::new(0);
     let shares = std::sync::Mutex::new(BTreeMap::new());
     let broken = std::sync::Mutex::new(vec![]);
+    let fixtures = std::sync::Mutex::new(BTreeMap::new());
     let work = || {
         let kit = Surfaces::open();
         // 앱에서는 도시가 먼저 만든다.
@@ -151,7 +232,7 @@ fn both_directions_see_the_same_station() {
             // 응암순환은 역 차례가 뒤집힌 노선으로 달린다.
             let Some(j) = up.stations.iter().rposition(|t| t.stop.code == s.stop.code && t.i == s.i) else { continue };
             let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| [built(down, &kit, *i, &net), built(up, &kit, j, &net)]));
-            let Ok([(a, down_led), (b, up_led)]) = made else {
+            let Ok([(a, on_down), (b, on_up)]) = made else {
                 broken.lock().unwrap().push(format!("{key} {}", s.stop.name));
                 out.push((1., format!("{key}\t{}\t짓지 못함", s.stop.name)));
                 continue;
@@ -170,8 +251,15 @@ fn both_directions_see_the_same_station() {
                 m.truncate(5);
                 m.iter().map(|(name, (n, p))| format!("{name} {n}({:.1},{:.1},{:.1})", p.x, p.y, p.z)).collect::<Vec<_>>().join(" ")
             };
-            let led = if down_led == up_led { "" } else if down_led { "\t상행에 전광판 없음" } else { "\t하행에 전광판 없음" };
-            out.push((share, format!("{key}\t{}\t하행 {}점\t상행 {}점\t하행에만 {}\t상행에만 {}{led}", s.stop.name, a.len(), b.len(), most(p), most(q))));
+            let mut all = fixtures.lock().unwrap();
+            for (dir, own) in [("하행", on_down), ("상행", on_up)] {
+                for (material, n) in own {
+                    // 순환선에는 같은 역이 두 번 나온다.
+                    *all.entry(format!("{key}\t{}\t{dir}\t{material}", s.stop.name)).or_insert(0usize) += n;
+                }
+            }
+            drop(all);
+            out.push((share, format!("{key}\t{}\t하행 {}점\t상행 {}점\t하행에만 {}\t상행에만 {}", s.stop.name, a.len(), b.len(), most(p), most(q))));
         }
         out
     };
@@ -190,6 +278,7 @@ fn both_directions_see_the_same_station() {
     }
     let (now, broken) = (shares.into_inner().unwrap(), broken.into_inner().unwrap());
     assert!(broken.is_empty(), "짓지 못한 역 {}곳: {}", broken.len(), broken.join(", "));
+    nothing_lost(&fixtures.into_inner().unwrap());
     let mut known = known();
     if let Ok(why) = std::env::var("KEEP") {
         let lines: std::collections::BTreeSet<_> = now.keys().map(|at| at.0.clone()).collect();
