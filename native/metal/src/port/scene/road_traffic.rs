@@ -2,7 +2,8 @@
 use super::geometry::Batch;
 use super::road_crossing::RoadCrossings;
 use super::road_flow::{vehicle_half, Crossing, Lane, RoadFlow, Visit};
-use super::road_models::{fleet_material, road_body, RoadVehicle, FLEET};
+use super::props::road_cars::road_body;
+use super::road_models::{fleet_material, RoadVehicle, FLEET};
 use super::street_finish::{road_light_material, MARKING};
 use crate::geom::*;
 use crate::js;
