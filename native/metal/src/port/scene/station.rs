@@ -3174,8 +3174,8 @@ impl Core {
                         0.,
                     );
                 }
-                if i % 4. == 3. && faced {
-                    // Clear of the name sheets on both faces.
+                if i % 4. == 3. && (faced || second && isle && near_stair) {
+                    // Clear of the name sheets on both faces, and of the flight beside the column.
                     b.box_(Mat::RED, d + radius + 0.04, x, f + 1.14, 0.23, 0.48, 0.12, tint(0x881816, 0.4));
                 } else if i % 4. == 3. {
                     b.box_(
