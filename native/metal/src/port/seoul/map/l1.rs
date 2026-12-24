@@ -60,12 +60,36 @@ const NORTH_CROSS: [Pair; 2] = [[-690., -640.], [-460., -410.]];
 /// 옆에서 따로 달리는 계통: 병점 남쪽에서 갈라지는 서동탄 가지.
 pub const BESIDE: &[(&str, &[&str])] = &[("K1S", &["K1D"]), ("K1D", &["K1S"])];
 
+/// 의정부와 광운대는 본선 두 선로가 역 앞에서 벌어진다. 역에서 잰 거리와 상행까지의 간격이다.
+/// 승강장 사이는 가운데 값 하나로 곧게 두고, 그 밖은 OSM을 40 m마다 읽었다.
+const UIJEONGBU_UP: [Pair; 20] = [
+    [-440., 4.3], [-360., 4.3], [-280., 4.3], [-240., 5.3], [-200., 8.2], [-160., 12.3], [-125., 16.1], [-110., 16.9], [-90., 16.9],
+    [90., 16.9], [140., 16.9], [200., 16.1], [240., 14.9], [320., 12.1], [360., 10.7], [400., 9.2], [440., 7.4], [480., 5.6], [520., 4.6],
+    [600., 4.7],
+];
+const GWANGUN_UP: [Pair; 17] = [
+    [-520., 4.2], [-440., 4.9], [-400., 5.6], [-360., 6.7], [-320., 7.8], [-280., 10.], [-240., 12.5], [-200., 13.2], [-130., 14.7],
+    [-90., 14.8], [90., 14.8], [280., 14.7], [320., 13.], [360., 9.3], [400., 5.8], [440., 4.9], [520., 5.2],
+];
+/// 의정부 2번 앞의 셋째 선로. 상행과 4 m 떨어지게 OSM에서 최대 1.3 m 옮겼다. 북쪽 끝은
+/// OSM에서 상행에 닿지만 모형은 하행에 잇는다.
+const UIJEONGBU: [Pair; 18] = [
+    [-290., 0.], [-240., 1.3], [-200., 4.2], [-160., 8.3], [-125., 12.], [-110., 12.8], [-90., 12.8], [90., 12.8], [140., 12.8],
+    [200., 12.], [240., 10.8], [280., 9.4], [320., 8.1], [360., 6.6], [400., 4.6], [440., 2.6], [480., 0.6], [510., 0.],
+];
+fn up_table(code: &str) -> Option<&'static [Pair]> {
+    match code {
+        "110" => Some(&UIJEONGBU_UP),
+        "119" => Some(&GWANGUN_UP),
+        _ => None,
+    }
+}
 /// 세류의 남쪽과 세마의 북쪽에서 대피선으로 그리는 본선의 길이.
 const MAINS: f64 = 300.;
 /// 셋째 선로의 자리: 역에서 하행으로 잰 거리와 완행 하행까지의 거리. OSM 625354989, 780908615,
 /// 625354988, 625354987과 625373250에서 쟀다.
 const GWANGUN: [Pair; 10] =
-    [[-360., 0.], [-300., 4.6], [-250., 8.5], [-200., 9.2], [-100., 9.5], [0., 9.7], [100., 10.2], [150., 8.5], [200., 3.7], [250., 0.]];
+    [[-360., 0.], [-300., 3.6], [-250., 7.7], [-200., 9.2], [-100., 9.5], [0., 9.7], [100., 10.2], [150., 8.5], [200., 3.7], [250., 0.]];
 const BYEONGJEOM: [Pair; 17] = [
     [-550., 0.], [-500., 3.6], [-450., 3.69], [-400., 3.79], [-350., 4.77], [-300., 5.41], [-250., 6.34], [-200., 7.3], [-150., 8.45],
     [-100., 9.09], [-50., 9.41], [0., 9.73], [50., 9.8], [100., 9.09], [150., 6.71], [200., 2.55], [250., 0.],
@@ -80,7 +104,7 @@ const YARD: f64 = 145.;
 const YARD_NORTH: f64 = -1740.;
 /// 대방과 신길에서 급행 두 선로의 간격(daebang_platforms.rs).
 const PITCH: f64 = 4.3;
-/// 용산에서 북쪽으로 잰 거리. 급행은 600 m에서 완행과 만나고(yongsan_north_yard.rs), 거기부터
+/// 용산에서 북쪽으로 잰 거리. 급행은 470 m에서 완행과 만나고(yongsan_north_yard.rs), 거기부터
 /// 완행 선로를 달린다. 본선의 표는 1100 m까지다.
 const EXPRESS_THROAT: f64 = 720.;
 /// 남영에서 1호선 지하 구간의 입구 앞까지. 경부 본선은 그 남쪽에서 완행과 나란하다.
@@ -214,7 +238,7 @@ pub fn seen<const N: usize>(c: &Course, d: f64, on_trunk: &dyn Fn(&Course, f64) 
     Some(on_trunk(trunk, at)?.map(|x| x - own))
 }
 /// 줄기가 그리지 않는, 열차가 다니지 않는 길. 용산에서 떠나고 용산에 닿는 급행의 노선은 북쪽으로도
-/// 이어져 있지만, 그 선로는 600 m 앞에서 끝나고 완행으로 건너는 분기기는 OSM에 없다.
+/// 이어져 있지만, 그 선로는 470 m 앞에서 끝나고 완행으로 건너는 분기기는 OSM에 없다.
 pub fn unused(trunk: &Course, d: f64, own: f64) -> bool {
     let north = yongsan_north_pairs(trunk, d).filter(|_| trunk.line.code == "K1");
     north.is_some_and(|[express, _]| express.iter().any(|x| js::abs(x - own) < 0.05))
@@ -274,6 +298,7 @@ fn siding_ends(code: &str) -> [Option<f64>; 2] {
         "P142" => [Some(GASAN), None],
         "P156" => [None, Some(MAINS)],
         "P158" => [Some(MAINS), None],
+        "110" => [Some(-UIJEONGBU[0][0]), Some(UIJEONGBU[UIJEONGBU.len() - 1][0])],
         "119" => [Some(-GWANGUN[0][0]), Some(GWANGUN[GWANGUN.len() - 1][0])],
         "P157" => [Some(-BYEONGJEOM[0][0]), Some(BYEONGJEOM[BYEONGJEOM.len() - 1][0])],
         _ => [None; 2],
@@ -530,7 +555,7 @@ fn third(st: &Platform) -> Option<Pair> {
         return None;
     }
     match st.stop.code.as_str() {
-        "110" => Some([13.8, 17.9]),
+        "110" => Some([12.8, 16.9]),
         "119" => Some([9.8, 14.8]),
         "P157" => Some([9.7, 25.3]),
         _ => None,
@@ -566,6 +591,12 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         let x = siding_at(c, d);
         own + (up - siding - (own - x)) * x / siding
     });
+    let st = c.nearest(d);
+    if let Some(table) = up_table(&st.stop.code) {
+        let (t, [from, to]) = ((d - st.d) * c.dir, [table[0][0], table[table.len() - 1][0]]);
+        let inside = smoothstep(from, from + 40., t) * (1. - smoothstep(to - 40., to, t));
+        return mix(two_roads(c, d, own), along_table(table, t), inside);
+    }
     four(c, d).map_or_else(|| two_roads(c, d, own), |[_, _, up]| mix(own, up, open(c, d)))
 }
 /// 네 선로 구간의 안쪽 하행까지의 거리.
@@ -575,6 +606,7 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     }
     let st = c.nearest(d);
     let table: Option<&[Pair]> = match st.stop.code.as_str() {
+        "110" => Some(&UIJEONGBU),
         "119" => Some(&GWANGUN),
         "P157" => Some(&BYEONGJEOM),
         _ => None,
