@@ -525,16 +525,17 @@ impl CoachMesh {
         self.data[0].borrow().indices.len()
     }
     /// Lining behind the painted shell drawn since `from`, so that the livery
-    /// does not show in the cab. Copies the painted faces, cut off at `low`, 8 mm
-    /// towards the middle of a car `half` wide on either side. Any further and the
-    /// lining comes through the dark covers of the corner posts, which lie 28 mm
-    /// behind the shell. The black surrounds of the glass are the same on both
-    /// sides and stay as they are.
-    pub fn line_inside(&self, from: usize, low: f64, half: f64, color: f64) {
-        const GAP: f32 = 0.008;
+    /// does not show in the cab. Copies the painted faces, cut off at `low`, `gap`
+    /// towards the middle of a car `half` wide on either side. The black surrounds
+    /// of the glass are the same on both sides and stay as they are. The deck ends
+    /// at `deck`, short of a curved nose. A sheet in the colour given with it goes on
+    /// from there to the lining, or the shell below the floor would show.
+    pub fn line_inside(&self, from: usize, low: f64, gap: f64, half: f64, color: f64, [deck, tread]: UV) {
+        let gap = gap as f32;
+        let ground = Skin::new(tread, LINING, [0., 0.], false).vertex([0.; 3], [0., 1., 0.], BLANK_UV, 1.);
         let finishes = [PAINT, ALLOY].map(|f| Skin::new(0., f, [0., 0.], false).finish);
         let skin = Skin::new(color, LINING, [0., 0.], false).vertex([0.; 3], [0.; 3], BLANK_UV, 1.);
-        let narrow = 1. - GAP / half as f32;
+        let narrow = 1. - gap / half as f32;
         let pack = &mut *self.data[0].borrow_mut();
         let faces: Vec<[u32; 3]> = pack.indices[from..].chunks_exact(3).map(|t| [t[0], t[2], t[1]]).collect();
         for face in faces {
@@ -544,10 +545,11 @@ impl CoachMesh {
                 continue;
             }
             let first = pack.vertices.len() as u32;
-            let mut add = |[x, y, z]: [f32; 3], normal: [i16; 4]| {
-                let normal = normal.map(|n| n.saturating_neg());
-                pack.vertices.push(CoachVertex { position: [x * narrow, y, z - GAP * z.signum()], normal, ..skin });
+            let inner = |[x, y, z]: [f32; 3]| [x * narrow, y, z - gap * z.signum()];
+            let mut add = |at: [f32; 3], normal: [i16; 4]| {
+                pack.vertices.push(CoachVertex { position: inner(at), normal: normal.map(|n| n.saturating_neg()), ..skin });
             };
+            let mut cuts = vec![];
             for (a, b) in [(0, 1), (1, 2), (2, 0)].map(|(a, b)| (corners[a], corners[b])) {
                 let [up, down] = [a, b].map(|v| v.position[1] - low as f32);
                 if up >= 0. {
@@ -555,12 +557,24 @@ impl CoachMesh {
                 }
                 if (up >= 0.) != (down >= 0.) {
                     let t = up / (up - down);
-                    add([0, 1, 2].map(|k| a.position[k] + (b.position[k] - a.position[k]) * t), a.normal);
+                    let at = [0, 1, 2].map(|k| a.position[k] + (b.position[k] - a.position[k]) * t);
+                    add(at, a.normal);
+                    cuts.push(inner(at));
                 }
             }
             // What is left has three or four corners, or none.
             for k in first + 2..pack.vertices.len() as u32 {
                 pack.indices.extend([first, k - 1, k]);
+            }
+            if let [a, b] = cuts[..]
+                && a[2].abs().max(b[2].abs()) > deck as f32
+            {
+                // Seen from above, whichever way round the cut was found.
+                let [a, b] = if (b[0] - a[0]) * a[2].signum() < 0. { [b, a] } else { [a, b] };
+                let n = pack.vertices.len() as u32;
+                let back = |[x, y, z]: [f32; 3]| [x, y, z.signum() * deck as f32];
+                pack.vertices.extend([a, b, back(b), back(a)].map(|position| CoachVertex { position, ..ground }));
+                pack.indices.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
             }
         }
     }
@@ -578,10 +592,18 @@ mod tests {
         let [a, b, c, d] = corners;
         m.quad(PAINT, 0x3060c0 as f64, a, b, c, d, None, None, None);
         let shell = m.data[0].borrow().vertices.len();
-        m.line_inside(from, 0.5, 1.4, 0xe0e0e0 as f64);
+        m.line_inside(from, 0.5, 0.014, 1.4, 0xe0e0e0 as f64, [4.8, 0x404040 as f64]);
         let body = m.take().body;
         let lining = &body.vertices[shell..];
         assert!(lining.iter().all(|v| v.position[1] >= 0.4999 && v.position[2] > -5.));
+        // From the cut on to the edge of the deck.
+        assert!(lining.iter().any(|v| v.position[2] == -4.8));
+        for t in body.indices.chunks_exact(3).map(|t| [0, 1, 2].map(|k| body.vertices[t[k] as usize].position)) {
+            if t.iter().any(|p| p[2] == -4.8) {
+                let [u, v] = [1, 2].map(|k| [t[k][0] - t[0][0], t[k][2] - t[0][2]]);
+                assert!(u[1] * v[0] - u[0] * v[1] > 0., "{t:?}");
+            }
+        }
         // It reaches down to the cut on both sides, leaving no torn edge.
         for side in [-1., 1.] {
             let foot = lining.iter().filter(|v| v.position[0] * side > 0.9).map(|v| v.position[1]).fold(9., f32::min);
@@ -596,7 +618,7 @@ mod tests {
         let from = m.mark();
         m.quad(PAINT, 0xd0d010 as f64, [0., 1., -5.], [0.02, 1., -5.], [0.02, 1.01, -5.], [0., 1.01, -5.], None, None, None);
         let shell = m.mark();
-        m.line_inside(from, 0.5, 1.4, 0xe0e0e0 as f64);
+        m.line_inside(from, 0.5, 0.014, 1.4, 0xe0e0e0 as f64, [4.8, 0x404040 as f64]);
         assert_eq!(m.mark(), 2 * shell);
     }
 }

@@ -15,6 +15,7 @@ use super::nose::nose;
 use super::partition::driverless;
 use super::printing::{RunLabels, StopLabel};
 use super::rooftop::rooftop;
+use super::saloon_profile::light_rail_profile;
 use super::seoul_saloon::individual_end_bay;
 use super::shell::{car_space, roof, sides_and_doors};
 use super::util::rgb;
@@ -67,7 +68,13 @@ fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool)
             automated_end(m, f, g, true, true)
         }
         if detailed && f.code.starts_with('K') {
-            m.line_inside(from, f.floor + 0.02, g.half, rgb(if driverless(&f.code) { 0xe4e4df } else { 0xc9c8bf }));
+            // The covers of the corner posts lie 28 mm behind the shell, and on steep
+            // corners a lining further in would come through them. Cars without a
+            // cab have none, but flat backs of lamps on a curved front.
+            let gap = if open_end(&f.code) { 0.014 } else { 0.008 };
+            let lining = rgb(if driverless(&f.code) { 0xe4e4df } else { 0xc9c8bf });
+            let deck = light_rail_profile(&f.code).map_or(f.deck, |v| v.deck);
+            m.line_inside(from, f.floor + 0.004, gap, g.half, lining, [-g.front - 0.03, deck]);
         }
         if desk && !open_end(&f.code) {
             driver_cab(m, f, g, !(detailed && role == Role::Lead))
