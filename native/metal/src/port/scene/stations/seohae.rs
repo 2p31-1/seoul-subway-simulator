@@ -1,10 +1,13 @@
 //! `src/scene/stations/seohae.ts`.
+use super::bridge_hall::{clad_shell, deck_reach, plan_deck_hall};
 use super::incheon1::{board, climb};
 use super::incheon2::seat;
+use super::over_halls::HallLook;
 use super::seohae_guide::{daegok_board, neunggok_board};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
+use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
@@ -62,6 +65,12 @@ pub fn bar_fence(b: &Batch, a: f64, z: f64, edge: f64, out: f64, f: f64) {
 }
 
 const PAIR: f64 = 1.85;
+/// First tread, from the middle of the platform.
+const FOOT: f64 = -7.8;
+/// The platform roof is open over the stairs from where heads reach it up to
+/// the hall, which covers the gap.
+const SLOT: [f64; 2] = [-5.4, 6.7];
+const SLOT_HALF: f64 = 1.25;
 #[allow(clippy::too_many_arguments)]
 pub fn seohae_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], labels: &Signs, f: f64, a: f64, z: f64) {
     let lo = aprons[0].left;
@@ -70,7 +79,9 @@ pub fn seohae_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], la
     for apron in aprons {
         island(b, st, kind, apron, labels, f, a, z);
     }
-    bridge(b, st, lo, hi, kind);
+    if let Some(hall) = plan_deck_hall(&b.course, st, aprons, lo, hi) {
+        building(b, st, lo, hi, kind, &hall);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -97,12 +108,34 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
     let line = |us: &[f64], lift: f64, shade: f64| us.iter().map(|&u| P3(c + u, y(u) + lift, shade)).collect::<Vec<_>>();
     let bays = js::round((z - a) / if vault { 8.6 } else { 7.2 });
     let pitch = (z - a) / bays;
-    let skin = |u: f64, v: f64, points: &[ProfilePoint], color: u32| b.sweep(Mat::BASE, u, v, points, color, 1., 5.);
-    let soffit = |u: f64, v: f64, us: &[f64]| b.sweep(Mat::BASE, u, v, &line(us, 0., 1.25), tint(ceiling, 3.4), 1., 5.);
+    let slot = SLOT.map(|d| st.d + d);
+    let over_stairs = |d: f64| d > slot[0] && d < slot[1];
+    // Strips of the roof along the platform, in two halves beside the slot.
+    let strips = |u: f64, v: f64, us: &[f64], lay: &dyn Fn(f64, f64, &[f64])| {
+        for [p, q] in [[u, js::min(v, slot[0])], [js::max(u, slot[1]), v]] {
+            if q - p > 0.01 {
+                lay(p, q, us);
+            }
+        }
+        let (p, q) = (js::max(u, slot[0]), js::min(v, slot[1]));
+        if q - p > 0.01 {
+            let left: Vec<_> = us.iter().copied().filter(|u| *u < -SLOT_HALF - 0.01).chain([-SLOT_HALF]).collect();
+            let right: Vec<_> = [SLOT_HALF].into_iter().chain(us.iter().copied().filter(|u| *u > SLOT_HALF + 0.01)).collect();
+            for half in [left, right].iter().filter(|half| half.len() > 1) {
+                lay(p, q, half);
+            }
+        }
+    };
+    let skin = |u: f64, v: f64, us: &[f64], lift: f64, color: u32| {
+        strips(u, v, us, &|p, q, us| b.sweep(Mat::BASE, p, q, &line(us, lift, 1.), color, 1., 5.));
+    };
+    let soffit = |u: f64, v: f64, us: &[f64]| {
+        strips(u, v, us, &|p, q, us| b.sweep(Mat::BASE, p, q, &line(us, 0., 1.25), tint(ceiling, 3.4), 1., 5.));
+    };
     if vault {
         let far = (edge + PAIR) / 2.;
         let us = [-edge, -far, -PAIR, -1.25, -0.6, 0., 0.6, 1.25, PAIR, far, edge];
-        skin(a, z, &line(&us, 0.2, 1.), 0x8f8d88);
+        skin(a, z, &us, 0.2, 0x8f8d88);
         soffit(a, z, &us);
     } else {
         let us = [-edge, -edge * 0.62, -edge * 0.3, -0.12, 0.12, edge * 0.3, edge * 0.62, edge];
@@ -112,15 +145,15 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
             let d = a + i * pitch;
             let m = d + pitch / 2.;
             for [u, v] in [[d, m - 1.15], [m + 1.15, d + pitch]] {
-                skin(u, v, &line(&us, 0.12, 1.), grey);
+                skin(u, v, &us, 0.12, grey);
                 soffit(u, v, &us);
             }
             for s in [-1., 1.] {
                 let pane = line(&[s * edge * 0.3, s * edge * 0.62, s * edge * 0.93], 0.06, 1.);
                 b.sweep(Mat::GLASS, m - 1.15, m + 1.15, &pane, 0xe9e2b4, 1., 5.);
-                skin(m - 1.15, m + 1.15, &line(&[s * edge * 0.93, s * edge], 0.1, 1.), grey);
+                b.sweep(Mat::BASE, m - 1.15, m + 1.15, &line(&[s * edge * 0.93, s * edge], 0.1, 1.), grey, 1., 5.);
             }
-            skin(m - 1.15, m + 1.15, &line(&[-edge * 0.3, -0.12, 0.12, edge * 0.3], 0.1, 1.), grey);
+            skin(m - 1.15, m + 1.15, &[-edge * 0.3, -0.12, 0.12, edge * 0.3], 0.1, grey);
         }
     }
     for s in [-1., 1.] {
@@ -129,15 +162,11 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
     }
     let ribs = if vault { [-3.9, -2.9, -1.15, -0.4, 0.4, 1.15, 2.9, 3.9] } else { [-4., -3., -2., -1., 1., 2., 3., 4.] };
     for u in ribs.into_iter().filter(|u| js::abs(*u) < half) {
-        b.sweep(
-            Mat::PAINT,
-            a,
-            z,
-            &[P(c + u - 0.04, y(u) - 0.01), P(c + u - 0.04, y(u) - 0.13), P(c + u + 0.04, y(u) - 0.13)],
-            beam,
-            1.,
-            7.,
-        );
+        let rib = [P(c + u - 0.04, y(u) - 0.01), P(c + u - 0.04, y(u) - 0.13), P(c + u + 0.04, y(u) - 0.13)];
+        let runs = if js::abs(u) < SLOT_HALF + 0.05 { vec![[a, slot[0]], [slot[1], z]] } else { vec![[a, z]] };
+        for [p, q] in runs {
+            b.sweep(Mat::PAINT, p, q, &rib, beam, 1., 7.);
+        }
     }
     // Twin lines of tubes above the platform edges.
     for s in [-1., 1.] {
@@ -156,9 +185,15 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
     }
     let stair = |d: f64| js::abs(d - st.d) < 10.2;
     let outer = half + 0.2;
-    let girder = if vault { vec![0., 0.65, 1.3, PAIR, 3.2, outer] } else { vec![0., 1.2, 2.6, outer] };
     for i in js::range(0., bays) {
         let d = a + (i + 0.5) * pitch;
+        let open = over_stairs(d);
+        let girder = match (vault, open) {
+            (true, false) => vec![0., 0.65, 1.3, PAIR, 3.2, outer],
+            (true, true) => vec![1.42, PAIR, 3.2, outer],
+            (false, false) => vec![0., 1.2, 2.6, outer],
+            (false, true) => vec![1.42, 2.6, outer],
+        };
         for s in [-1., 1.] {
             for pair in girder.windows(2) {
                 let [from, to] = [pair[0], pair[1]].map(|u| b.coord(d, c + s * u, y(u) - 0.22));
@@ -179,7 +214,7 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
                 b.pole(Mat::BASE, d, x, f + 0.12, 0.29, 0.24, 0x7f878b);
             }
             let (reach, down) = if vault { (0.72, 0.62) } else { (1.25, 0.8) };
-            for k in [-1., 1.] {
+            for k in [-1., 1.].into_iter().filter(|k| !open || k * q > 0.) {
                 let mut from = b.coord(d, x + k * 0.13, top - down);
                 for (u, h) in [(0.32, 0.42), (0.66, 0.16), (1., 0.02)] {
                     let to = b.coord(d, x + k * reach * u, y(q + k * reach * u) - 0.24 - h * down);
@@ -240,12 +275,12 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
             }
         }
     }
-    climb(b, st.d - 7.2, c, f, 1.);
-    b.box_(Mat::RUBBER, st.d - 7.9, c, f + 2.55, 2.3, 0.58, 0.16, 0x24262a);
-    b.face(labels.exit, st.d - 8., c, f + 2.55, 2.2, 0.5, 0., WHITE, 0.);
-    b.face(labels.exit, st.d - 7.8, c, f + 2.55, 2.2, 0.5, PI, WHITE, 0.);
+    climb(b, st.d + FOOT, c, f, 1.);
+    b.box_(Mat::RUBBER, st.d - 8.5, c, f + 2.55, 2.3, 0.58, 0.16, 0x24262a);
+    b.face(labels.exit, st.d - 8.6, c, f + 2.55, 2.2, 0.5, 0., WHITE, 0.);
+    b.face(labels.exit, st.d - 8.4, c, f + 2.55, 2.2, 0.5, PI, WHITE, 0.);
     for k in [-0.8, 0.8] {
-        b.box_(Mat::RUBBER, st.d - 7.9, c + k, (f + 2.8 + y(k)) / 2., 0.045, y(k) - f - 2.8, 0.045, 0x24262a);
+        b.box_(Mat::RUBBER, st.d - 8.5, c + k, (f + 2.8 + y(k)) / 2., 0.045, y(k) - f - 2.8, 0.045, 0x24262a);
     }
     glass_case(b, st, c, f, kind);
     for end in [a, z] {
@@ -263,7 +298,7 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
 /// Glazed cheeks along the rising stair; at Neunggok the panes at the head
 /// are teal.
 fn glass_case(b: &Batch, st: &Platform, c: f64, f: f64, kind: Kind) {
-    let base = st.d - 7.2;
+    let base = st.d + FOOT;
     let (head, frame) = if kind == Kind::Wings { (0x35b6a0, 0xc3c8c9) } else { (0x9fc8c6, 0xb9b3a7) };
     let top = 6.3;
     let h = |t: f64| js::min(top, f + 1.05 + (t - base) / 14.4 * (7.62 - f));
@@ -281,33 +316,23 @@ fn glass_case(b: &Batch, st: &Platform, c: f64, f: f64, kind: Kind) {
     }
 }
 
-fn bridge(b: &Batch, st: &Platform, lo: f64, hi: f64, kind: Kind) {
-    let (from, to) = (st.d + 3.4, st.d + 13.4);
-    let m = (from + to) / 2.;
-    let l = to - from;
-    let c = (lo + hi) / 2.;
-    let span = hi - lo + 2.4;
-    let floor = 7.55;
+/// The ticket hall across the tracks, over the heads of the stairs.
+fn building(b: &Batch, st: &Platform, lo: f64, hi: f64, kind: Kind, hall: &Hall) {
     let wings = kind == Kind::Wings;
-    b.box_(Mat::CEMENT, m, c, floor - 0.42, span, 0.7, l, 0x9b9a94);
-    let (skin, pane) = if wings { (0xd4d7d5, 0x57a998) } else { (0xb8b5ad, 0x7f9ea6) };
-    let mullion = 0xe2e4e2;
-    for d in [from, to] {
-        b.box_(Mat::BASE, d, c, floor + 0.45, span, 1.05, 0.16, skin);
-        b.box_(Mat::GLASS, d, c, floor + 1.85, span, 1.75, 0.06, pane);
-        b.box_(Mat::BASE, d, c, floor + 2.9, span, 0.36, 0.18, skin);
-        let n = js::round(span / 2.1);
-        for j in js::range_to(0., n) {
-            b.box_(Mat::PAINT, d, c - span / 2. + j * span / n, floor + 1.85, 0.08, 1.75, 0.13, mullion);
-        }
-        b.box_(Mat::PAINT, d, c, floor + 1.4, span, 0.05, 0.13, mullion);
+    let (wall, glass, trim) = if wings { (0xd4d7d5, 0x57a998, 0xdcdedc) } else { (0xb8b5ad, 0x7f9ea6, 0xc4c1b9) };
+    let look = HallLook { wall, glass, trim, frame: Some(0xe2e4e2), vault: None, gable: None };
+    clad_shell(b, st, lo, hi, hall, look);
+    if wings {
+        wavy_roof(b, st, lo, hi);
     }
-    for s in [-1., 1.] {
-        b.box_(Mat::BASE, m, c + s * span / 2., floor + 1.5, 0.18, 3.1, l, skin);
-    }
-    // Neunggok has a roof that dips and rises again across the tracks.
+}
+/// Neunggok has a roof that dips and rises again across the tracks.
+fn wavy_roof(b: &Batch, st: &Platform, lo: f64, hi: f64) {
+    let Some([from, to]) = deck_reach(&b.course, st).map(|reach| reach.map(|d| st.d + d)) else { return };
+    let (c, span) = ((lo + hi) / 2., hi - lo + 2.6);
+    let foot = 11.97;
     let n = 20.;
-    let h = |t: f64| floor + 3.25 + if wings { 0.75 * js::sin(2. * PI * t) * js::sign(b.course.dir) + 0.55 } else { 0. };
+    let h = |t: f64| foot + 0.95 + 0.75 * js::sin(2. * PI * t) * js::sign(b.course.dir);
     let p = |t: f64, d: f64, lift: f64| b.coord(d, c - span / 2. - 0.5 + t * (span + 1.), h(t) + lift);
     for j in js::range(0., n) {
         let (t, u) = (j / n, (j + 1.) / n);
@@ -315,11 +340,13 @@ fn bridge(b: &Batch, st: &Platform, lo: f64, hi: f64, kind: Kind) {
         for d in [from - 0.7, to + 0.7] {
             b.quad(Mat::BASE, p(t, d, 0.), p(u, d, 0.), p(u, d, -0.22), p(t, d, -0.22), 0xdcdedc, 1.);
         }
-        if wings {
-            for d in [from, to] {
-                let q = |t: f64, y: f64| b.coord(d, c - span / 2. + t * span, y);
-                b.quad(Mat::GLASS, q(t, floor + 3.05), q(u, floor + 3.05), q(u, h(u) - 0.02), q(t, h(t) - 0.02), 0x6ab7a7, 1.);
-            }
+        for d in [from, to] {
+            let q = |t: f64, y: f64| b.coord(d, c - span / 2. + t * span, y);
+            b.quad(Mat::GLASS, q(t, foot), q(u, foot), q(u, h(u) - 0.02), q(t, h(t) - 0.02), 0x6ab7a7, 1.);
         }
+    }
+    // The ends towards the streets.
+    for (t, x) in [(0., c - span / 2.), (1., c + span / 2.)] {
+        b.box_(Mat::BASE, (from + to) / 2., x, (foot + h(t)) / 2., 0.12, h(t) - foot, to - from, 0xd4d7d5);
     }
 }
