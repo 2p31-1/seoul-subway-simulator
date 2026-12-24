@@ -75,8 +75,27 @@ pub fn source(name: &str, source: Source) -> Source {
             Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
         }
         "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
+        "rail-v3-glass" => Source { fragment: frost(&source.fragment).into(), ..source },
         _ => source,
     }
+}
+
+/// 좌석 끝의 반투명 아크릴(`geometry::FROST`). 점무늬 유리와 달리 고르게 흐리고 정점의 색을 쓴다.
+/// 뒤의 좌석 색이 옅게 비친다. 객실 등이 꺼지면 함께 어두워진다.
+fn frost(text: &Arc<str>) -> String {
+    let dots = "    outgoingLight=mix(outgoingLight,vec3(.75,.758,.72),clamp(.13+.80*dots+lower,.0,.96));";
+    swap(
+        text,
+        dots,
+        &format!(
+            "{dots}
+    if(vRail.w>15.5){{
+      float low=1.0-smoothstep(.22,.46,vHeight);
+      outgoingLight=diffuseColor.rgb*(.66-.17*low)*mix(.06,1.0,railPower.x)+totalDiffuse*.16+reflection*.25;
+      diffuseColor.a=clamp(.70+.14*low+graze*.15,.0,.95);
+    }}"
+        ),
+    )
 }
 
 /// 건물로 분류된 16 m 칸에도 마당의 나무, 학교 언덕, 단지의 잔디가 섞여 있다. 위성 영상의 초록과
@@ -235,6 +254,12 @@ mod tests {
             let source = patched("MeshStandardMaterial", name).unwrap();
             assert!(source.fragment.contains("float seam("), "{name}");
         }
+    }
+
+    #[test]
+    fn seat_ends_have_frosted_glass() {
+        let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
+        assert!(glass.fragment.contains("vRail.w>15.5"));
     }
 
     #[test]

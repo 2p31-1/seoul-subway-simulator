@@ -22,6 +22,9 @@ pub enum Grip {
     /// As far as the wrist, whatever the hand does.
     Sleeve(usize),
     Leg(usize),
+    /// Where the sleeve of a side is set into the trunk, so many thousandths
+    /// with the sleeve.
+    Shoulder(usize, u16),
     /// A trouser leg, which leaves the foot free.
     Shank(usize),
 }
@@ -53,6 +56,13 @@ impl Grip {
                 chain(p, &bones, &[0.055, 0.045, 0.018, 0.014], &mut all);
             }
             Self::Sleeve(s) => chain(p, &[arm(s, 0), arm(s, 1), arm(s, 2)], &[0.055, 0.045], &mut all),
+            Self::Shoulder(s, part) => {
+                let part = f64::from(part) / 1000.;
+                for (grip, share) in [(Self::Trunk, 1. - part), (Self::Sleeve(s), part)] {
+                    let (bones, shares) = grip.share(p);
+                    bones.iter().zip(shares).for_each(|(b, k)| all[usize::from(*b)] += share * f64::from(k));
+                }
+            }
             Self::Leg(s) => {
                 let bones = [rig::PELVIS, leg(s, 0), leg(s, 1), leg(s, 2), leg(s, 3)];
                 chain(p, &bones, &[0.075, 0.06, 0.03, 0.02], &mut all);
@@ -207,6 +217,17 @@ impl Part<'_> {
     pub fn tint(&mut self, i: usize, k: Point) {
         let c = &mut self.figure.vertices[self.start + i].color;
         *c = std::array::from_fn(|j| (c[j] as f64 * k[j]) as f32);
+    }
+    /// Gives vertex `i` bones of its own.
+    pub fn grip(&mut self, i: usize, grip: Grip) {
+        self.figure.mark();
+        self.figure.marks[self.start + i].1 = grip;
+    }
+    /// Turns the normal of vertex `i` so far towards the unit vector `to`.
+    pub fn face(&mut self, i: usize, to: Point, share: f64) {
+        let n = &mut self.figure.vertices[self.start + i].normal;
+        let own = load(*n);
+        *n = store(unit(std::array::from_fn(|k| own[k] * (1. - share) + to[k] * share)));
     }
     pub fn paint(&mut self, i: usize, rgb: Point) {
         self.figure.vertices[self.start + i].color = store(rgb);
