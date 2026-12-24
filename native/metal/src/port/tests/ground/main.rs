@@ -13,6 +13,7 @@ mod junctions;
 mod pits;
 mod masts;
 mod sidetracks;
+mod street_props;
 mod structures;
 mod traffic;
 

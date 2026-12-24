@@ -265,6 +265,10 @@ impl Made {
             b.solid(shape, *finish, p.x, p.y, p.z, size.x, size.y, size.z, tint, yaw);
         }
     }
+    /// Whether a draw shows a part of this object.
+    pub fn has(&self, shape: &Arc<Geometry>) -> bool {
+        self.0.iter().any(|(_, g)| Arc::ptr_eq(g, shape))
+    }
     pub fn triangles(&self) -> usize {
         self.0.iter().map(|(_, g)| g.triangles()).sum()
     }

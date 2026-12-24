@@ -227,6 +227,9 @@ fn distribution(batch: &Batch, p: &Support, at: &Local) {
         circle(batch, at.at(q, 0.975), 0.067, 0.32, INSULATOR);
         circle(batch, at.at(q, 0.984), 0.086, 0.077, CAP);
     }
+    if kind % 4. != 1. {
+        super::props::placing::dress(batch, at.at(0., 0.), yaw, 0.191, 0.578 * h);
+    }
     if kind % 4. == 1. {
         // A service enclosure under the messenger with a slack loop and downlead.
         block(batch, at.at(0.28, 0.533), 0.38, 0.47, 0.24, 0xb3b7b3);
