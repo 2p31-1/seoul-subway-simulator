@@ -1,6 +1,6 @@
 //! Time, weather, scenery and sound.
 use super::*;
-use crate::{act::Toggle, icons::Icon, touch::guide::round};
+use crate::{act::{Bar, Toggle}, icons::Icon, touch::guide::round};
 
 pub struct Settings<'a> {
     /// What the list of times of day shows.
@@ -14,6 +14,10 @@ pub struct Settings<'a> {
     pub on: &'a [Toggle],
     pub quality: &'a str,
     pub volume: f32,
+    /// How hard it rains or snows, 0 to 1 and in words. None in other weather.
+    pub fall: Option<(f32, String)>,
+    /// How loud the radio is. None while it is off.
+    pub radio: Option<f32>,
     /// With the choice of the hand for the lever.
     pub touch: bool,
 }
@@ -21,6 +25,18 @@ const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
 const TWO: [Track; 2] = [Track::Share(1.); 2];
 const FIVE: [Track; 5] = [Track::Fraction(1.); 5];
 const PAIR: Style = Style { columns: &TWO, gap: [10., 10.], ..BLOCK }.fixed();
+
+fn percent(v: f32) -> String {
+    format!("{}%", round(f64::from(v) * 100.))
+}
+/// A slider below its name and its value in words.
+fn bar(ui: &mut Ui<Act>, bar: Bar, name: &str, value: f32, words: &str) {
+    ui.add(BLOCK.spread(), |ui| {
+        ui.say(LABEL, name);
+        ui.say(LABEL.color(css("#e2edff")), words);
+    });
+    ui.field(Act::Slide(bar), BLOCK.height(44.).line(1., Color::CLEAR).margin(8., 0., 0., 0.), Field::Range { value, accent: LIME });
+}
 
 impl Settings<'_> {
     pub(super) fn show(&self, ui: &mut Ui<Act>, space: &Space) {
@@ -60,6 +76,9 @@ impl Settings<'_> {
                 });
             }
             ui.tree.leave(sky);
+            if let Some((value, words)) = &self.fall {
+                ui.add(COLUMN.margin(if small { 10. } else { 14. }, 0., 0., 0.), |ui| bar(ui, Bar::Fall, if self.weather == 3 { "눈의 양" } else { "비의 양" }, *value, words));
+            }
         });
         ui.add(COLUMN.margin(0., 0., around, 0.).fixed(), |ui| {
             ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "풍경과 승객");
@@ -70,18 +89,22 @@ impl Settings<'_> {
             self.switch(ui, space, Toggle::Passengers, Some(icons::USERS), "승객·보행자");
             ui.tree.leave(layers);
         });
+        ui.add(COLUMN.margin(0., 0., around, 0.).fixed(), |ui| {
+            ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "관제와 신호");
+            let orders = ui.tree.enter(pair);
+            self.switch(ui, space, Toggle::Trains, None, "앞뒤 열차와 신호");
+            self.switch(ui, space, Toggle::Radio, None, "열차 무전");
+            ui.tree.leave(orders);
+            if let Some(loud) = self.radio {
+                ui.add(COLUMN.margin(if small { 10. } else { 14. }, 0., 0., 0.), |ui| bar(ui, Bar::Radio, "무전 음량", loud, &percent(loud)));
+            }
+        });
         let more = ui.tree.enter(pair);
         ui.solid(Act::NameOf(Named::List(Choice::Quality)), COLUMN, |ui| {
             ui.say(LABEL, "그래픽");
             crate::start::choice(ui, Choice::Quality, field, self.quality.to_owned());
         });
-        ui.add(COLUMN, |ui| {
-            ui.add(BLOCK.spread(), |ui| {
-                ui.say(LABEL, "음량");
-                ui.say(LABEL.color(css("#e2edff")), &format!("{}%", round(f64::from(self.volume) * 100.)));
-            });
-            ui.field(Act::Volume, BLOCK.height(44.).line(1., Color::CLEAR).margin(8., 0., 0., 0.), Field::Range { value: self.volume, accent: LIME });
-        });
+        ui.add(COLUMN, |ui| bar(ui, Bar::Volume, "음량", self.volume, &percent(self.volume)));
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
         self.switch(ui, space, Toggle::MouseLook, None, "마우스 따라보기 · Y");
         self.switch(ui, space, Toggle::Assist, None, "제동 보조");

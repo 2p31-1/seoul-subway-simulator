@@ -4,7 +4,7 @@ mod access;
 pub use access::Element;
 
 use crate::{
-    act::{Act, Choice, Named},
+    act::{Act, Bar, Choice, Named},
     ahead::Ahead,
     canvas::surface::{Image, Surface},
     core::{
@@ -212,6 +212,8 @@ pub struct Interface {
     pub prefs: Prefs,
     /// Announcements can be heard, as far as is known.
     pub voiced: bool,
+    /// Rain or snow of so many percent in words, for its slider.
+    pub falling: fn(&str, f32) -> String,
     /// The trip that was cut short.
     pub saved: Option<start::Saved>,
     screen: Screen,
@@ -347,6 +349,7 @@ impl Interface {
             booking: None,
             prefs,
             voiced: true,
+            falling: |_, percent| format!("{percent:.0}%"),
             saved: None,
             screen: Screen::Start,
             waiting: false,
@@ -932,6 +935,8 @@ impl Interface {
                         on: &on,
                         quality: QUALITIES.iter().find(|q| q.0 == self.prefs.quality).map_or("", |q| q.1),
                         volume: self.prefs.volume,
+                        fall: self.prefs.falls().then(|| (self.prefs.bar(Bar::Fall), (self.falling)(&self.prefs.weather, self.prefs.fall))),
+                        radio: self.prefs.radio.then_some(self.prefs.radio_volume),
                         touch: self.space.touch,
                     };
                     Sheet::Settings(&settings)
@@ -1378,8 +1383,8 @@ impl Interface {
                 self.hands.held = act.filter(|_| !stops);
                 match act {
                     // The knob follows the pointer once that moves.
-                    Some(Act::Volume) if self.on_knob(x, y) => (),
-                    Some(Act::Volume) => self.volume(x),
+                    Some(Act::Slide(b)) if self.on_knob(b, x, y) => (),
+                    Some(Act::Slide(b)) => self.slide(b, x),
                     Some(Act::Query) => self.focus_on(any, [x, y], false),
                     Some(time @ (Act::StartTime | Act::TrainTime | Act::SceneTime)) => {
                         let beside = !touch && self.place(time).is_some_and(|i| crate::core::write::time_part(&self.tree, i, &self.shown_time(time), [x, y]).is_none());
@@ -1415,7 +1420,7 @@ impl Interface {
                 f.way += dx.hypot(dy);
                 f.trace.add(time, y);
                 match f.act {
-                    Some(Act::Volume) => self.volume(x),
+                    Some(Act::Slide(b)) => self.slide(b, x),
                     Some(Act::Query) if !f.touch && self.clicks.1 < 2 => self.focus_on(Act::Query, [x, y], true),
                     Some(Act::Plan) => self.drag_map(i, dx, dy),
                     _ if f.touch && f.pulls => self.pan(|pan, room| {
@@ -1590,23 +1595,22 @@ impl Interface {
             _ => "12:00".into(),
         }
     }
-    fn on_knob(&self, x: f32, y: f32) -> bool {
-        self.place(Act::Volume).is_some_and(|i| {
+    fn on_knob(&self, bar: Bar, x: f32, y: f32) -> bool {
+        self.place(Act::Slide(bar)).is_some_and(|i| {
             let n = &self.tree.nodes[i];
             let ([l, t, _, h], [left, _, w, _]) = (n.area(), n.content_area());
-            let (across, down) = (l + left + (w - 16.) * self.prefs.volume, t + h / 2. - 8.);
+            let (across, down) = (l + left + (w - 16.) * self.prefs.bar(bar), t + h / 2. - 8.);
             crate::core::paint::under([across, down, 16., 16.], x, y)
         })
     }
-    fn volume(&mut self, x: f32) {
-        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)) else { return };
+    fn slide(&mut self, bar: Bar, x: f32) {
+        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Slide(bar))) else { return };
         let [left, _, w, _] = n.content_area();
-        let v = ((x - n.area()[0] - left - 8.) / (w - 16.)).clamp(0., 1.);
-        self.set_volume((v * 100.).round() / 100.);
+        let v = (x - n.area()[0] - left - 8.) / (w - 16.);
+        self.slide_to(bar, v * 100.);
     }
-    fn set_volume(&mut self, v: f32) {
-        if v != self.prefs.volume {
-            self.prefs.volume = v;
+    fn slide_to(&mut self, bar: Bar, percent: f32) {
+        if self.prefs.slide(bar, percent) {
             self.requests.push(Request::Prefs);
         }
     }
@@ -1681,8 +1685,8 @@ impl Interface {
     /// What a key does to the control with the ring, as in a browser.
     fn ring_key(&mut self, act: Act, key: Key) -> bool {
         let press = match act {
-            Act::Volume => {
-                let v = (self.prefs.volume * 100.).round();
+            Act::Slide(bar) => {
+                let v = (self.prefs.bar(bar) * 100.).round();
                 let v = match key {
                     Key::Right | Key::Up => v + 1.,
                     Key::Left | Key::Down => v - 1.,
@@ -1692,7 +1696,7 @@ impl Interface {
                     Key::End => 100.,
                     _ => return false,
                 };
-                self.set_volume(v.clamp(0., 100.) / 100.);
+                self.slide_to(bar, v);
                 return true;
             }
             Act::Choose(c) if key == Key::Space => !self.ahead.as_ref().is_some_and(|(at, a)| *at == c && a.busy(self.now)),
@@ -2094,9 +2098,9 @@ impl Interface {
             },
         };
         let takes = match key {
-            Key::Up | Key::Down => !matches!(act, Act::Choose(_) | Act::Volume) && !field(act),
-            Key::PageUp | Key::PageDown | Key::Home | Key::End => act != Act::Volume,
-            Key::Space => matches!(act, Act::Volume | Act::Sources | Act::Report | Act::Credit | Act::Sheet | Act::Aside),
+            Key::Up | Key::Down => !matches!(act, Act::Choose(_) | Act::Slide(_)) && !field(act),
+            Key::PageUp | Key::PageDown | Key::Home | Key::End => !matches!(act, Act::Slide(_)),
+            Key::Space => matches!(act, Act::Slide(_) | Act::Sources | Act::Report | Act::Credit | Act::Sheet | Act::Aside),
             _ => false,
         };
         let rows = || self.place(Act::Trains).or(self.place(Act::Results));

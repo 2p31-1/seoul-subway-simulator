@@ -1,5 +1,5 @@
 //! Settings of the player, stored in the form of the web edition.
-use crate::act::Toggle;
+use crate::act::{Bar, Toggle};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7,6 +7,13 @@ use serde::{Deserialize, Serialize};
 pub struct Prefs {
     pub muted: bool,
     pub volume: f32,
+    /// How hard it rains or snows, 0 to 100.
+    pub fall: f32,
+    /// Trains ahead and behind with their signals.
+    pub trains: bool,
+    /// Orders by radio, and how loud.
+    pub radio: bool,
+    pub radio_volume: f32,
     /// auto, high or low
     pub quality: String,
     /// real, day, dusk or night
@@ -38,6 +45,10 @@ impl Default for Prefs {
         Self {
             muted: false,
             volume: 0.74,
+            fall: 40.,
+            trains: true,
+            radio: true,
+            radio_volume: 0.7,
             quality: "auto".into(),
             light: "real".into(),
             assist: false,
@@ -78,6 +89,7 @@ impl Prefs {
         if !valid_time(&p.time) {
             p.time.clear();
         }
+        p.fall = if p.fall.is_finite() { p.fall.clamp(0., 100.) } else { 40. };
         if !WEATHERS.contains(&&*p.weather) {
             p.weather = "clear".into();
         }
@@ -96,6 +108,28 @@ impl Prefs {
             _ => None,
         }
     }
+    /// Where the knob of a slider is, 0 to 1.
+    pub fn bar(&self, bar: Bar) -> f32 {
+        match bar {
+            Bar::Volume => self.volume,
+            Bar::Fall => self.fall / 100.,
+            Bar::Radio => self.radio_volume,
+        }
+    }
+    /// In whole percent. Tells whether that is new.
+    pub fn slide(&mut self, bar: Bar, percent: f32) -> bool {
+        let percent = percent.round().clamp(0., 100.);
+        let (v, to) = match bar {
+            Bar::Volume => (&mut self.volume, percent / 100.),
+            Bar::Fall => (&mut self.fall, percent),
+            Bar::Radio => (&mut self.radio_volume, percent / 100.),
+        };
+        std::mem::replace(v, to) != to
+    }
+    /// It rains or snows, so that [`Self::fall`] matters.
+    pub fn falls(&self) -> bool {
+        matches!(&*self.weather, "rain" | "snow")
+    }
     /// `voiced` tells whether announcements can be heard.
     pub fn toggle(&mut self, t: Toggle, voiced: bool) {
         let v = match t {
@@ -110,6 +144,8 @@ impl Prefs {
             Toggle::Lefty => &mut self.lefty,
             Toggle::OldChime => &mut self.old_chime,
             Toggle::QuietDerail => &mut self.quiet_derail,
+            Toggle::Trains => &mut self.trains,
+            Toggle::Radio => &mut self.radio,
             Toggle::Debug => &mut self.debug,
         };
         *v = !*v;
@@ -127,6 +163,8 @@ impl Prefs {
             (Toggle::OldChime, self.old_chime),
             (Toggle::Captions, self.captions.unwrap_or(!voiced)),
             (Toggle::QuietDerail, self.quiet_derail),
+            (Toggle::Trains, self.trains),
+            (Toggle::Radio, self.radio),
             (Toggle::Debug, self.debug),
         ];
         all.into_iter().filter(|t| t.1).map(|t| t.0).collect()

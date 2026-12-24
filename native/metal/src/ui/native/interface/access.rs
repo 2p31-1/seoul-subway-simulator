@@ -2,7 +2,7 @@
 use crate::touch::Fly;
 use super::{Interface, Phase, Screen};
 use crate::{
-    act::{Act, Choice, Toggle},
+    act::{Act, Bar, Choice, Toggle},
     core::{
         Field,
         layout::{Content, Node},
@@ -88,6 +88,8 @@ impl Act {
             Self::StartLive => "현재 시각과 지정 시각 전환",
             Self::Forget => "저장한 운행 지우기",
             Self::Toggle(Toggle::Captions) => "차내와 승강장의 안내방송을 글로도 보여 줍니다",
+            Self::Toggle(Toggle::Trains) => "시간표로 달릴 때 앞뒤 열차에 맞춰 신호와 허용 속도가 바뀝니다",
+            Self::Toggle(Toggle::Radio) => "관제의 지시를 듣고 복창합니다. 꺼도 신호와 규칙은 그대로입니다",
             Self::Toggle(Toggle::Fps) => "초당 프레임 수 표시 (F3)",
             Self::Toggle(Toggle::Debug) => "프레임 시간, 메모리, 앱 버전과 위치를 화면에 적습니다 (Shift+F3)",
             Self::Toggle(Toggle::MouseLook) => "마우스를 움직여 시선을 돌립니다 (Y)",
@@ -121,7 +123,9 @@ impl Act {
             Self::Locate => "출발역으로 이동",
             Self::Fit => "선택 노선 전체 보기",
             Self::Query => "역 이름 · 역번호",
-            Self::Volume => "음량",
+            Self::Slide(Bar::Volume) => "음량",
+            Self::Slide(Bar::Fall) => "비와 눈의 양",
+            Self::Slide(Bar::Radio) => "무전 음량",
             Self::Choose(c) => match c {
                 Choice::Region => "수도권 전철 노선",
                 Choice::Car => "1호선 차량",
@@ -237,6 +241,7 @@ impl Interface {
                 Content::Field(Field::Select(v)) => ("select", v.clone()),
                 Content::Field(Field::Time(v, _)) => ("time", v.clone()),
                 Content::Field(Field::Text { value, .. }) => ("field", value.clone()),
+                Content::Field(Field::Range { .. }) if act == Act::Slide(Bar::Fall) => ("range", (self.falling)(&self.prefs.weather, self.prefs.fall)),
                 Content::Field(Field::Range { value, .. }) => ("range", format!("{}%", (value * 100.).round())),
                 _ if matches!(act, Act::Toggle(_)) => ("toggle", String::new()),
                 _ => ("button", String::new()),

@@ -184,7 +184,7 @@ fn times_settings_and_volume() {
     click(&mut ui, Act::Weather(3));
     click(&mut ui, Act::Toggle(Toggle::Roads));
     assert!(ui.prefs.weather == "snow" && !ui.prefs.roads);
-    let n = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)).unwrap();
+    let n = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Slide(Bar::Volume))).unwrap();
     let [x, y, w, h] = n.area();
     for (phase, x) in [(Phase::Down, x + w / 2.), (Phase::Move, x + w + 50.), (Phase::Up, x + w + 50.)] {
         ui.event(Event::Point { phase, id: 1, x, y: y + h / 2., touch: false });
@@ -194,7 +194,7 @@ fn times_settings_and_volume() {
     assert!(ui.open.is_none());
     assert!(ui.requests.iter().all(|r| matches!(r, Request::Prefs | Request::StartTime)));
 }
-use crate::act::Toggle;
+use crate::act::{Bar, Toggle};
 
 #[test]
 fn a_train_is_booked() {
@@ -667,7 +667,7 @@ fn every_kind_of_control_has_its_keys() {
     assert!(ui.focus == Some(Focus::Query));
     key(&mut ui, Key::Escape);
     click(&mut ui, Act::Settings);
-    while has(&ui).is_none_or(|r| r.0 != Act::Volume) {
+    while has(&ui).is_none_or(|r| r.0 != Act::Slide(Bar::Volume)) {
         key(&mut ui, Key::Tab);
     }
     let volume = |ui: &mut Interface, k| {
@@ -990,11 +990,11 @@ fn the_pointer_is_one_point_wide() {
     for (d, e, on) in [(2.25, 2.25, false), (2.625, 2.625, true), (-3., 3., false), (-3.75, 3.75, true), (-3.25, -3.25, false), (-3.75, -3.75, true), (-0.5, 30., true)] {
         assert_eq!(sunny(d, e), on, "{d} {e}");
     }
-    let [x, y, w, h] = area(Act::Volume);
+    let [x, y, w, h] = area(Act::Slide(Bar::Volume));
     let middle = y + h / 2.;
     let knob = x + 1. + (w - 18.) * ui.prefs.volume;
     for (x, y, on) in [(knob - 1., 0., false), (knob - 0.75, 0., true), (knob + 15.75, 0., true), (knob + 16., 0., false), (knob + 5., -9., false), (knob + 5., -8.75, true), (knob + 5., 8., false)] {
-        assert_eq!(ui.on_knob(x, middle + y), on, "{x} {y}");
+        assert_eq!(ui.on_knob(Bar::Volume, x, middle + y), on, "{x} {y}");
     }
 }
 
@@ -1148,7 +1148,7 @@ fn clicks_around_the_controls_do_what_they_do_in_a_browser() {
 fn the_knob_of_the_volume_stays_under_a_click() {
     let mut ui = interface();
     click(&mut ui, Act::Settings);
-    let [l, t, w, h] = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)).unwrap().area();
+    let [l, t, w, h] = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Slide(Bar::Volume))).unwrap().area();
     let place = |v: f32| l + 8. + (w - 16.) * v;
     let (before, y) = (ui.prefs.volume, t + h / 2.);
     click_at(&mut ui, place(before) + 6., y);
@@ -1374,4 +1374,38 @@ fn two_fingers_on_the_map_pick_no_station() {
     ui.event(at(Phase::Down, 1, x, y));
     ui.event(at(Phase::Up, 1, x, y));
     assert_ne!((ui.pick.route, ui.pick.stop), before);
+}
+
+#[test]
+fn rain_and_snow_have_an_amount() {
+    let mut ui = interface();
+    ui.falling = |weather, percent| format!("{weather} {percent}");
+    click(&mut ui, Act::Settings);
+    let bar = |ui: &Interface| ui.tree.nodes.iter().find(|n| n.action == Some(Act::Slide(Bar::Fall))).map(|n| n.area());
+    for (weather, falls) in [(0, false), (2, true), (1, false), (3, true), (4, false)] {
+        click(&mut ui, Act::Weather(weather));
+        assert_eq!(bar(&ui).is_some(), falls, "{weather}");
+    }
+    click(&mut ui, Act::Weather(3));
+    let [x, y, w, h] = bar(&ui).unwrap();
+    click_at(&mut ui, x + w - 9., y + h / 2.);
+    assert_eq!((ui.prefs.fall, ui.prefs.volume), (100., Prefs::default().volume));
+    let told = ui.elements().into_iter().find(|e| e.label == "비와 눈의 양").unwrap();
+    assert_eq!((told.kind, &*told.value), ("range", "snow 100"));
+    // Kept while another weather hides it.
+    click(&mut ui, Act::Weather(0));
+    click(&mut ui, Act::Weather(2));
+    assert_eq!(ui.prefs.fall, 100.);
+}
+
+#[test]
+fn a_radio_that_is_off_has_no_volume() {
+    let mut ui = interface();
+    click(&mut ui, Act::Settings);
+    let bar = |ui: &Interface| ui.tree.nodes.iter().any(|n| n.action == Some(Act::Slide(Bar::Radio)));
+    assert!(bar(&ui) && ui.prefs.trains);
+    click(&mut ui, Act::Toggle(Toggle::Radio));
+    assert!(!bar(&ui) && !ui.prefs.radio && ui.prefs.trains);
+    click(&mut ui, Act::Toggle(Toggle::Radio));
+    assert!(bar(&ui));
 }
