@@ -103,6 +103,10 @@ pub fn arrangement(course: &Arc<crate::course::Course>, kit: &Arc<crate::materia
         _ => return None,
     }
     let mut ground = b.finish();
+    // The caller moves the whole model, but ranges keep their old centres.
+    // Everything here is near.
+    ground.draws.retain(|d| d.range.as_ref().is_none_or(|r| r.near == 0.));
+    ground.draws.iter_mut().for_each(|d| d.range = None);
     ground.append(0, out);
     Some(ground)
 }

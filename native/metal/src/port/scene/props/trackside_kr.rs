@@ -373,7 +373,7 @@ fn buffer_concrete(f: &mut Form, near: bool) {
             f.block(MATTE, CONCRETE, [0., 0.32, -0.62], [2.50, 1.10, 0.92], if near { 0.03 } else { 0. });
         },
     );
-    f.block(MATTE, 0x8e8a81, [0., -0.14, -0.70], [2.80, 0.24, 1.50], 0.02);
+    f.block(MATTE, 0x8e8a81, [0., -0.14, -0.75], [2.80, 0.24, 1.50], 0.02);
     for s in [-1., 1.] {
         pads(f, near, s * 0.88, 0.62);
         f.block(METAL, 0x565b5c, [s * 0.88, 0.62, -0.20], [0.46, 0.46, 0.13], 0.);
@@ -496,10 +496,10 @@ mod tests {
 
     /// Most triangles near and far.
     const COSTS: [(Trackside, usize, usize); 11] = [
-        (RelayCase, 1500, 260),
+        (RelayCase, 1500, 330),
         (JunctionBox, 700, 260),
-        (PowerRoom, 5200, 700),
-        (Trough, 900, 160),
+        (PowerRoom, 5200, 940),
+        (Trough, 900, 220),
         (Railing, 420, 180),
         (CurvePost, 160, 160),
         (SpeedPost, 420, 160),

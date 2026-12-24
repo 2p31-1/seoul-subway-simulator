@@ -164,7 +164,15 @@ pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
         let (across, up) = (js::max(far(a, b), far(d, c)), js::max(far(a, d), far(b, c)));
         // Sheet metal and glass, and trim long enough to sink into the bow.
         let skin = js::min(across, up) > 0.03 && (a.finish[0] == 1. || a.finish[1] == -1.);
-        let large = bow.is_some() && (skin || js::max(across, up) > 0.5);
+        // A panel out of reach of every bow stays whole.
+        let bends = |bow: Bow| {
+            (0..25).any(|i| {
+                let (s, t) = ((i % 5) as f64 / 4., (i / 5) as f64 / 4.);
+                let p = Corner::mix(&Corner::mix(a, b, s), &Corner::mix(d, c, s), t).p;
+                bow.bend(p) != p
+            })
+        };
+        let large = (skin || js::max(across, up) > 0.5) && bow.is_some_and(bends);
         // A cell of a headlamp: a bright source in a mirrored bowl.
         let bowl = a.finish[1] > 1.2 && near(a.tint, white, 1.) && js::min(across, up) > 0.03;
         let (n, m) = if large {
