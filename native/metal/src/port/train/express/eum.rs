@@ -2,8 +2,8 @@
 //!
 //! 앞이 -z, 레일면이 0이고 단위는 m다. 제어차의 앞머리는 코끝에서 뒤로 잰 거리 `d`로 적는다(z = d - 13.125).
 //! 공개 제원: 제어차 26.25 m, 중간차 23.5 m, 편성 150.5 m, 너비 3.15 m, 높이 4.0 m.
-//! 앞머리의 윤곽, 도장의 경계, 이음선, 문과 창의 자리는 거의 옆에서 찍은 사진 두 장(525호, 601호)의
-//! 길이 비로 읽었다. 카메라까지의 거리는 어림했으므로 5~10 cm의 오차가 있다.
+//! 앞머리의 윤곽, 도장의 경계, 이음선, 문과 창의 자리는 거의 옆에서 찍은 사진 두 장(525호, 601호)에서 읽었다.
+//! 지붕 높이 4.0 m, 승강장 0.5 m, 축거 2.5 m가 함께 맞는 카메라를 찾아 점마다 원근을 풀었다. 오차는 5 cm 안팎이다.
 use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, finish, indoor, passenger};
 use super::rig::{Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Rig, Room, Screen, Signal, Spec, guess, source};
 use super::{CoachGeometry, Align, BODY, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, canvas_map, color, hex, mat, posed, v3};
@@ -32,12 +32,12 @@ const FLOOR: f64 = 1.25;
 const SILL: f64 = 1.0;
 /// 옆벽을 세로 조각으로 만드는 위 끝. 그 위는 지붕이다.
 const EAVE: f64 = 3.68;
-const CREASE: f64 = 3.29;
+const CREASE: f64 = 3.18;
 /// 창: 가운데 높이, 반너비, 반높이, 모서리.
-const PANE: [f64; 4] = [2.45, 0.365, 0.345, 0.13];
+const PANE: [f64; 4] = [2.345, 0.265, 0.285, 0.115];
 /// 승강문: 가운데 높이, 반너비, 반높이, 모서리.
-const DOOR: [f64; 4] = [2.40, 0.55, 1.16, 0.17];
-const DOOR_WINDOW: [f64; 4] = [2.51, 0.31, 0.47, 0.31];
+const DOOR: [f64; 4] = [2.325, 0.55, 1.085, 0.17];
+const DOOR_WINDOW: [f64; 4] = [2.43, 0.30, 0.435, 0.30];
 const INNER: f64 = 1.43;
 
 const PAINTED: Finish = finish(0.27, 0.30, 0., 0.);
@@ -107,32 +107,32 @@ const EUM: Stock = Stock {
     labels: mat("eum labels"),
     desk: mat("eum desk"),
     dragon: false,
-    blue: rgb(0x8b9fc2),
-    skirt: rgb(0x8699bb),
+    blue: rgb(0x95aac2),
+    skirt: rgb(0x8fa3bb),
     top: &[
-        [0., 0.84], [0.003, 0.93], [0.012, 1.00], [0.04, 1.07], [0.1, 1.15], [0.18, 1.225], [0.45, 1.45], [0.72, 1.67], [0.9, 1.765], [1.13, 1.83], [1.4, 1.97], [1.67, 2.16], [2.07, 2.44], [2.34, 2.61],
-        [2.61, 2.77], [2.88, 2.92], [3.15, 3.07], [3.42, 3.21], [3.69, 3.35], [3.96, 3.47], [4.23, 3.59], [4.5, 3.69], [4.77, 3.78], [5.04, 3.86], [5.3, 3.92], [5.7, 3.97], [6.3, TOP],
+        [0., 1.05], [0.003, 1.08], [0.012, 1.105], [0.04, 1.14], [0.11, 1.212], [0.24, 1.346], [0.38, 1.467], [0.52, 1.588], [0.65, 1.696], [0.73, 1.745], [0.92, 1.765], [1.05, 1.79], [1.32, 1.965], [1.59, 2.154],
+        [1.82, 2.329], [2.17, 2.55], [2.67, 2.83], [3.21, 3.12], [3.52, 3.285], [3.88, 3.47], [4.24, 3.625], [4.69, 3.77], [5.22, 3.90], [5.76, 3.98], [6.3, TOP],
     ],
     crease: &[
-        [0., 0.80], [0.003, 0.87], [0.012, 0.93], [0.04, 0.985], [0.1, 1.05], [0.35, 1.21], [0.72, 1.42], [1.2, 1.67], [1.9, 2.02], [2.25, 2.17], [2.72, 2.51], [3.22, 2.80], [3.72, 3.01], [4.22, 3.15],
-        [4.72, 3.24], [5.22, 3.275], [5.7, CREASE],
+        [0., 1.02], [0.003, 1.03], [0.012, 1.045], [0.04, 1.06], [0.1, 1.08], [0.35, 1.12], [0.72, 1.195], [0.86, 1.234], [1.18, 1.368], [1.55, 1.572], [1.8, 1.70], [2.29, 1.985], [2.38, 2.036], [2.77, 2.262],
+        [3.15, 2.487], [3.6, 2.718], [4.19, 2.958], [4.77, 3.121], [5.36, 3.167], [5.9, CREASE],
     ],
     black: [
-        &[[2.2, 2.11], [2.25, 2.14], [2.72, 2.47], [3.22, 2.75], [3.72, 2.96], [4.22, 3.10], [4.72, 3.19], [5.22, 3.22], [5.7, 3.235]],
-        &[[2.2, 2.10], [2.72, 2.14], [3.22, 2.21], [3.72, 2.30], [4.22, 2.43], [4.72, 2.50], [4.97, 2.53], [7.2, 2.53], [7.45, 2.49], [7.69, 2.40], [7.94, 2.26], [8.18, 2.14], [8.43, 2.04], [8.67, 1.975]],
+        &[[2.2, 1.925], [2.38, 2.022], [2.77, 2.245], [3.15, 2.466], [3.6, 2.689], [4.19, 2.91], [4.77, 3.05], [5.36, 3.103], [6.5, 3.107]],
+        &[[2.2, 1.92], [2.38, 2.018], [3.01, 2.102], [3.6, 2.207], [3.96, 2.276], [4.43, 2.392], [4.78, 2.45], [7.11, 2.449], [7.34, 2.426], [7.57, 2.321], [7.8, 2.204], [8.04, 2.087], [8.27, 1.994], [8.44, 1.948]],
     ],
     wave: &[[0., 0.], [1., 0.]],
-    joints: [&[[1.98, 2.06], [2.92, 0.91]], &[[3.6, SILL], [3.6, 1.19], [6.54, 3.21], [6.54, EAVE]]],
+    joints: [&[[2.26, 1.96], [3.10, 0.93]], &[[3.72, SILL], [3.72, 1.166], [6.50, 3.107], [6.50, EAVE]]],
     quarter: [
-        &[[2.95, 2.50], [3.05, 2.43], [3.22, 2.36], [3.48, 2.31], [3.72, 2.32], [4.05, 2.42], [4.32, 2.50]],
-        &[[2.95, 2.52], [3.1, 2.60], [3.22, 2.68], [3.48, 2.80], [3.72, 2.89], [4.05, 2.97], [4.32, 3.02]],
+        &[[3.10, 2.405], [3.25, 2.348], [3.43, 2.277], [3.66, 2.242], [3.82, 2.241], [4.13, 2.311], [4.45, 2.392]],
+        &[[3.10, 2.420], [3.36, 2.54], [3.72, 2.68], [4.07, 2.81], [4.45, 2.92]],
     ],
-    quarter_bar: 3.66,
-    hood: 1.05,
-    screen: [1.97, 3.42],
-    brow: 4.58,
-    crew: 8.02,
-    hatches: [[1.68, 1.31, 0.55, 0.38], [1.27, 0.71, 0.56, 0.42]],
+    quarter_bar: 3.75,
+    hood: 1.18,
+    screen: [2.09, 3.54],
+    brow: 4.70,
+    crew: 7.88,
+    hatches: [[1.95, 1.313, 0.54, 0.35], [1.545, 0.755, 0.53, 0.42]],
     cloth: [rgb(0x24458f), rgb(0x232c63)],
     shell: rgb(0xd6d2c8),
     carpet: [rgb(0x31557f), rgb(0x2e4a78)],
@@ -207,14 +207,14 @@ fn flow(knots: &[[f64; 2]], d: f64) -> f64 {
     let (t2, t3) = (t * t, t * t * t);
     knots[i][1] * (2. * t3 - 3. * t2 + 1.) + p * (t3 - 2. * t2 + t) + knots[i + 1][1] * (3. * t2 - 2. * t3) + q * (t3 - t2)
 }
-/// 겉면의 반너비. 앞머리는 평면으로 보아 뭉툭하다.
+/// 겉면의 반너비. 앞면은 위에서 보아 활처럼 굽고 덮개의 옆 이음(d 0.74)에서 옆면으로 돈다.
 const HALF: Knots = &[
-    [0., 0.20], [0.003, 0.42], [0.012, 0.62], [0.03, 0.79], [0.06, 0.92], [0.10, 1.00], [0.15, 1.065], [0.22, 1.12], [0.3, 1.165], [0.42, 1.21], [0.6, 1.24], [1.0, 1.285], [1.5, 1.335],
+    [0., 0.05], [0.003, 0.10], [0.012, 0.19], [0.04, 0.33], [0.1, 0.50], [0.2, 0.685], [0.3, 0.82], [0.42, 0.96], [0.55, 1.08], [0.66, 1.165], [0.76, 1.215], [0.9, 1.26], [1.1, 1.30], [1.5, 1.345],
     [2.3, 1.42], [3.2, 1.50], [4.5, 1.555], [6.0, WIDE],
 ];
 /// 치마의 아래 끝. 대차 자리에서 올라간다.
-const CHIN: Knots = &[[0., 0.72], [0.003, 0.64], [0.012, 0.57], [0.03, 0.51], [0.08, 0.45], [0.18, 0.395], [0.35, 0.36], [0.8, 0.335], [2., 0.33]];
-const MASK: Knots = &[[1.0, 1.02], [1.9, 1.02], [2.4, 0.99], [3.4, 0.97], [4.5, 0.94], [6.2, 0.93], [7.2, 0.93]];
+const CHIN: Knots = &[[0., 0.62], [0.012, 0.54], [0.04, 0.49], [0.1, 0.455], [0.2, 0.42], [0.38, 0.39], [0.8, 0.35], [2., 0.33]];
+const MASK: Knots = &[[1.0, 1.085], [1.9, 1.085], [2.4, 1.07], [3.4, 1.03], [4.5, 1.0], [6.2, 0.95], [7.2, 0.93]];
 
 /// 앞판의 아래끝. 정면에서 수평으로 보이도록 바깥이 `BOW`만큼 뒤에 있다.
 const BOW: f64 = 0.10;
@@ -469,15 +469,15 @@ fn knee(a: f64, b: f64, x: f64) -> f64 {
     clamp((x - a) / (b - a), 0., 1.)
 }
 /// 앞머리와 곧은 몸이 만나는 자리.
-const WALL: f64 = 9.50 - 0.53;
-const FIRST_WINDOW: f64 = 9.50 - CAB_HALF;
+const WALL: f64 = 9.24 - 0.53;
+const FIRST_WINDOW: f64 = 9.24 - CAB_HALF;
 fn nose(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, near: bool) {
     let end = WALL;
     let step = |a: f64, b: f64, fine: f64| {
         let k = if near { 1. } else { 3.2 };
         span(a, b, js::max(1., js::ceil((b - a) / (fine * k))) as usize)
     };
-    let tip = [0., 0.001, 0.003, 0.007, 0.012, 0.02, 0.03, 0.045, 0.07, 0.10, 0.14, 0.19, 0.25, 0.32, 0.42, 0.52, 0.66, 0.82, 1.0];
+    let tip = [0., 0.001, 0.003, 0.007, 0.012, 0.02, 0.03, 0.045, 0.07, 0.10, 0.14, 0.19, 0.25, 0.32, 0.42, 0.52, 0.62, 0.74, 0.86, 1.0];
     let quarter = stock.quarter_span();
     let bow = [0.02, 0.08, 0.2, 0.4, 0.7, 1.].map(|k| stock.hood + BOW * k);
     let ends = [stock.hood, stock.screen[0], stock.screen[1], 2.2, quarter[0], quarter[1]];
@@ -588,7 +588,7 @@ fn nose(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, near: bool) {
     brow(m, stock, near);
     // 코끝의 평평한 앞면
     let ring: Vec<UV> = {
-        let half: Vec<UV> = span(hem(0.), stock.yc(0.), 10).into_iter().map(|y| [stock.x(0., y), y]).chain([[0.12, flow(stock.top, 0.)]]).collect();
+        let half: Vec<UV> = span(hem(0.), stock.yc(0.), 10).into_iter().map(|y| [stock.x(0., y), y]).chain([[0.02, flow(stock.top, 0.)]]).collect();
         let back = half.iter().rev().map(|p| [-p[0], p[1]]);
         half.iter().copied().chain(back.collect::<Vec<_>>()).collect()
     };
@@ -613,9 +613,9 @@ fn lamps(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, s: f64, near: bool) {
         [s * p[0], p[1], p[2]]
     };
     let k = stock.hood - 0.95;
-    // 사다리꼴 자리: 앞이 좁고 뒤가 넓다.
-    let inner = move |d: f64| mix(0.87, 0.735, (d - k - 1.02) / 0.78);
-    let outer = move |_: f64| 1.005;
+    // 거의 나란한 두 변의 자리. 정면 사진에서 안쪽 끝이 0.87 m, 바깥 끝이 1.07 m 남짓이다.
+    let inner = move |d: f64| mix(0.875, 0.845, (d - k - 1.02) / 0.78);
+    let outer = move |_: f64| 1.068;
     let ds = span(k + 1.02, k + 1.80, if near { 8 } else { 2 });
     sheet(m, GLOSS, BLACK, &at, &ds, &inner, &outer, 1, 0.004);
     let cell = |d: f64, t: f64| [d + k, mix(inner(d + k), outer(d + k), t)];
@@ -673,23 +673,23 @@ fn brow(m: &CoachMesh, stock: &Stock, near: bool) {
 fn crew_door(m: &CoachMesh, stock: &Stock, s: f64, near: bool) {
     let side = stock.side(s);
     let d = stock.crew;
-    let leaf = [2.39, 0.355, 1.11, 0.14];
+    let leaf = [2.24, 0.32, 0.965, 0.13];
     frame(m, RUBBERY, SEAM, &side, d, leaf, 0.014, 0.004);
     for k in SIDES {
         // 홈 속의 손잡이 봉
-        plate(m, RUBBERY, BLACK, &side, d + k * 0.50, [2.12, 0.034, 0.70, 0.02], 0.004);
+        plate(m, RUBBERY, BLACK, &side, d + k * 0.477, [1.96, 0.034, 0.79, 0.02], 0.004);
         if near {
-            let p = |y: f64| raise(facing(&side, d + k * 0.50, y), 0.030);
-            m.rod(STEEL, rgb(0x54585c), p(1.45), p(2.79), 0.015, 8., 0.015, true);
-            for y in [1.47, 2.12, 2.77] {
-                m.rod(STEEL, rgb(0x3a3d40), raise(facing(&side, d + k * 0.50, y), 0.004), p(y), 0.012, 8., 0.018, true);
+            let p = |y: f64| raise(facing(&side, d + k * 0.477, y), 0.030);
+            m.rod(STEEL, rgb(0x54585c), p(1.21), p(2.71), 0.015, 8., 0.015, true);
+            for y in [1.23, 1.96, 2.69] {
+                m.rod(STEEL, rgb(0x3a3d40), raise(facing(&side, d + k * 0.477, y), 0.004), p(y), 0.012, 8., 0.018, true);
             }
         }
     }
     if !near {
         return;
     }
-    frame(m, STEEL, RIM, &side, d, [2.39, 0.385, 1.14, 0.16], 0.008, 0.004);
+    frame(m, STEEL, RIM, &side, d, [2.24, 0.35, 0.99, 0.15], 0.008, 0.004);
     // 반원 홈의 손잡이
     let grip: Vec<[f64; 2]> = (0..=12).map(|k| { let a = js::PI * k as f64 / 12.; [d + 0.02 - 0.16 * js::cos(a), 1.70 + 0.16 * js::sin(a)] }).collect();
     trace(m, STEEL, RIM, &side, &grip, 0.012, 0.005);
@@ -702,20 +702,20 @@ fn crew_door(m: &CoachMesh, stock: &Stock, s: f64, near: bool) {
     plate(m, COATED, rgb(0x5c6e88), &side, d - 0.42, [0.90, 0.05, 0.04, 0.01], 0.004);
     // 지붕 옆의 긴 물받이
     let eave = |u: f64, y: f64| side(u, y);
-    trace(m, RUBBERY, SEAM, &eave, &span(d - 0.62, d + 0.62, 6).into_iter().map(|u| [u, 3.70]).collect::<Vec<_>>(), 0.030, 0.006);
+    trace(m, RUBBERY, SEAM, &eave, &span(d - 0.58, d + 0.58, 6).into_iter().map(|u| [u, 3.50]).collect::<Vec<_>>(), 0.030, 0.006);
 }
-/// 덮개의 위끝이 옆의 이음(d 0.42)보다 뒤로 간 길이.
-const COVER: f64 = 0.17;
+/// 덮개의 위끝이 옆의 이음(d 0.74)보다 앞에 있는 길이. 옆 사진에서 위끝은 d 0.51이다.
+const COVER: f64 = -0.23;
 /// 코의 덮개: 가운데가 갈라져 양쪽으로 열리고 속에 연결기가 있다.
 fn cover(m: &CoachMesh, stock: &Stock) {
     let deck = stock.deck();
-    let edge = 0.42;
+    let edge = 0.74;
     for s in SIDES {
         let side = stock.side(s);
-        trace(m, RUBBERY, SEAM, &side, &span(hem(edge) + 0.02, stock.yc(edge), 10).into_iter().map(|y| [edge, y]).collect::<Vec<_>>(), 0.020, 0.004);
+        trace(m, RUBBERY, SEAM, &side, &span(hem(edge) + 0.02, stock.yc(edge), 10).into_iter().map(|y| [edge, y]).collect::<Vec<_>>(), 0.028, 0.004);
         let w = stock.x(edge, stock.yc(edge));
         let arc: Vec<[f64; 2]> = (0..=20).map(|k| { let r = 1. - js::pow(k as f64 / 20., 1.4); [edge + COVER * (1. - js::pow(r, 3.2)), s * w * r] }).collect();
-        trace(m, RUBBERY, SEAM, &deck, &arc, 0.020, 0.004);
+        trace(m, RUBBERY, SEAM, &deck, &arc, 0.028, 0.004);
     }
     // 가운데 이음은 덮개의 위끝에서 코끝을 돌아 걸쇠까지 끊기지 않는다.
     let tip = [0., 0.003, 0.007, 0.012, 0.02, 0.03, 0.045, 0.07, 0.10, 0.14, 0.19, 0.25, 0.32, 0.38, 0.45, 0.52];
@@ -739,11 +739,11 @@ fn nose_lines(m: &CoachMesh, stock: &Stock, s: f64) {
     let (d, y) = (j[0][0], stock.x(j[0][0], stock.yc(j[0][0])));
     trace(m, RUBBERY, SEAM, &deck, &span(0., 1., 6).into_iter().map(|t| [d - 0.16 * t, s * mix(y, 1.01, t)]).collect::<Vec<_>>(), 0.014, 0.004);
     // 치마의 이음
-    let foot = [[j[1][0] - 1.15, 0.36], [j[1][0] - 0.62, 0.67], [j[1][0], 0.91], [j[1][0] + 0.55, SILL]];
+    let foot = [[-1.75, 0.40], [-1.55, 0.49], [-1.08, 0.715], [-0.63, 0.90], [-0.12, 0.98], [0.1, SILL]].map(|[d, y]| [stock.joints[1][0][0] + d, y]);
     trace(m, RUBBERY, SEAM, &side, &dense(&foot, 0.1), 0.012, 0.004);
     let end = WALL;
-    trace(m, RUBBERY, SEAM, &side, &span(foot[3][0], end, 20).into_iter().map(|d| [d, SILL]).collect::<Vec<_>>(), 0.012, 0.004);
-    for d in [stock.joints[1][0][0] + 0.86, stock.crew - 0.58] {
+    trace(m, RUBBERY, SEAM, &side, &span(foot[5][0], end, 20).into_iter().map(|d| [d, SILL]).collect::<Vec<_>>(), 0.012, 0.004);
+    for d in [stock.joints[1][0][0] + 0.80, stock.crew - 0.67] {
         trace(m, RUBBERY, SEAM, &side, &[[d, 0.79], [d, SILL]], 0.010, 0.004);
     }
     for d in [3.35, 3.85, 4.75, 5.6, 6.35, 7.0] {
@@ -757,10 +757,10 @@ fn nose_lines(m: &CoachMesh, stock: &Stock, s: f64) {
         }
     }
     // 바깥에서 여는 손잡이와 명판
-    let d = stock.joints[1][0][0] - 0.62;
+    let d = stock.joints[1][0][0] - 0.55;
     plate(m, COATED, rgb(0x6d84a8), &side, d, [1.40, 0.035, 0.12, 0.01], 0.003);
     plate(m, RUBBERY, BLACK, &side, d, [1.40, 0.016, 0.055, 0.014], 0.008);
-    frame(m, RUBBERY, SEAM, &side, d + 0.17, [1.35, 0.034, 0.075, 0.01], 0.006, 0.004);
+    frame(m, RUBBERY, SEAM, &side, d + 0.15, [1.34, 0.034, 0.075, 0.01], 0.006, 0.004);
     // 운전실 옆창: 창틀, 세로 기둥, 밀어 여는 작은 창
     let [front, rear] = stock.quarter_span();
     let mut ring: Vec<[f64; 2]> = span(front, rear, 22).into_iter().map(|d| [d, flow(stock.quarter[1], d)]).collect();
@@ -770,8 +770,8 @@ fn nose_lines(m: &CoachMesh, stock: &Stock, s: f64) {
     trace(m, STEEL, rgb(0x55585c), &side, &ring, 0.008, 0.006);
     let b = stock.quarter_bar;
     trace(m, RUBBERY, SEAM, &side, &[[b, flow(stock.quarter[0], b)], [b + 0.02, flow(stock.quarter[1], b)]], 0.055, 0.004);
-    let y = (flow(stock.quarter[0], b + 0.34) + flow(stock.quarter[1], b + 0.34)) / 2.;
-    frame(m, RUBBERY, BLACK, &side, b + 0.34, [y, 0.235, 0.20, 0.05], 0.030, 0.004);
+    let y = (flow(stock.quarter[0], b + 0.31) + flow(stock.quarter[1], b + 0.31)) / 2.;
+    frame(m, RUBBERY, BLACK, &side, b + 0.31, [y, 0.235, 0.13, 0.05], 0.030, 0.004);
     // 앞판의 세로 통풍구 둘
     let k = stock.hood - 1.0;
     for x in [0.47, 0.585] {
@@ -824,7 +824,7 @@ fn wiper(stock: &Stock, s: f64) -> Shapes {
     let at = |d: f64, x: f64, h: f64| minus(raise(facing(&deck, d, s * x), h), o);
     let a = stock.screen[0];
     for k in [0., 0.045] {
-        m.tube(RUBBERY, rgb(0x1b1d1f), &[at(a - 0.07 + k, 0.25, 0.075), at(a + 0.18 + k, 0.44, 0.06), at(a + 0.48 + k, 0.68, 0.055)], 0.011, 6., false);
+        m.tube(STEEL, rgb(0x6b6f73), &[at(a - 0.07 + k, 0.25, 0.075), at(a + 0.18 + k, 0.44, 0.06), at(a + 0.48 + k, 0.68, 0.055)], 0.013, 6., false);
     }
     m.rod(STEEL, rgb(0x64676a), at(a + 0.46, 0.66, 0.055), at(a + 0.55, 0.72, 0.055), 0.016, 8., 0.016, true);
     m.tube(RUBBERY, BLACK, &span(0., 1., 6).into_iter().map(|t| at(mix(a + 0.12, a + 0.90, t), mix(0.63, 0.76, t), 0.022)).collect::<Vec<_>>(), 0.013, 6., false);
@@ -859,7 +859,7 @@ impl Coach {
     }
     /// 객실의 앞뒤 벽.
     pub(super) fn room(self) -> [f64; 2] {
-        if self.cab { [8.72 - CAB_HALF, self.windows()[self.rows - 1] + 0.75] } else { [-MID_END + 3.35, MID_END - 0.42] }
+        if self.cab { [8.46 - CAB_HALF, self.windows()[self.rows - 1] + 0.75] } else { [-MID_END + 3.35, MID_END - 0.42] }
     }
 }
 /// 앞머리 뒤의 대차 자리. 앞대차와 달리 허리선 바로 밑까지 둥글게 뚫려 있다.
@@ -965,9 +965,9 @@ fn wall_details(m: &CoachMesh, stock: &Stock, car: Coach, s: f64, [start, end]: 
     plate(m, RUBBERY, BLACK, &at, door, [0.60, 0.36, 0.030, 0.01], 0.004);
     trace(m, RUBBERY, SEAM, &at, &[[door - 0.52, 0.945], [door + 0.52, 0.945]], 0.012, 0.004);
     // 행선 표시기의 틀
-    let z = door - out * 2.04;
-    plate(m, GLOSS, BLACK, &at, z, [2.47, 0.255, 0.130, 0.012], 0.003);
-    frame(m, STEEL, RIM, &at, z, [2.47, 0.250, 0.125, 0.012], 0.018, 0.006);
+    let z = door - out * 1.92;
+    plate(m, GLOSS, BLACK, &at, z, [2.40, 0.255, 0.130, 0.012], 0.003);
+    frame(m, STEEL, RIM, &at, z, [2.40, 0.250, 0.125, 0.012], 0.018, 0.006);
     // 치마의 점검 뚜껑, 통풍 살, 들어올리는 자리
     let [a, b] = car.bogies();
     let (p, q) = (a + 1.85, b - 1.85);
@@ -1094,7 +1094,7 @@ fn step(stock: &Stock, s: f64) -> Shapes {
 
 // ---------------------------------------------------------------- 연결부, 지붕, 바닥
 fn hoop(stock: &Stock, z: f64, k: f64) -> Vec<V> {
-    let mut half: Vec<UV> = [0.62, 0.8, 1.2, 1.8, 2.4, 2.9, 3.29, 3.5, 3.68, 3.82, 3.92, 3.98].iter().map(|y| [stock.x(20., *y), *y]).collect();
+    let mut half: Vec<UV> = [0.62, 0.8, 1.2, 1.8, 2.4, 2.9, 3.18, 3.45, 3.68, 3.82, 3.92, 3.98].iter().map(|y| [stock.x(20., *y), *y]).collect();
     half.push([0., TOP]);
     let right = half.iter().map(|p| [p[0] * k, mix(2.2, p[1], k), z]);
     let left = half.iter().rev().skip(1).map(|p| [-p[0] * k, mix(2.2, p[1], k), z]);
@@ -2100,16 +2100,16 @@ fn markings(text: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
         };
         let body = plain(stock, s);
         let out = if car.cab { 1. } else { -1. };
-        let z = car.door() - out * 2.04;
-        label(board(index), &body, z, 2.47, 0.455, 0.215);
-        label(seats(index), &body, z, 2.225, 0.27, 0.144);
+        let z = car.door() - out * 1.92;
+        label(board(index), &body, z, 2.40, 0.455, 0.215);
+        label(seats(index), &body, z, 2.17, 0.27, 0.144);
         label(unit(index), &body, car.door() - out * 1.55, 1.085, 0.25, 0.07);
         if car.cab {
             let nose = stock.side(s);
             if stock.dragon {
                 label(unit(index), &nose, stock.joints[1][0][0] + 0.42, 1.075, 0.25, 0.07);
             }
-            label(SET_NUMBER, &nose, stock.joints[1][0][0] + if stock.dragon { 0.44 } else { 0.38 }, if stock.dragon { 2.06 } else { 2.08 }, 0.50, 0.25);
+            label(SET_NUMBER, &nose, stock.joints[1][0][0] + if stock.dragon { 0.40 } else { 0.20 }, if stock.dragon { 1.965 } else { 1.985 }, 0.50, 0.25);
         }
     }
 }
