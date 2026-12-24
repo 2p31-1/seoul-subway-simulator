@@ -312,6 +312,8 @@ impl Native {
         self.with(|session, scene| {
             let set = |game: &mut Game, scene: &mut Stagehand| {
                 game.choose_view(scene, pose.camera()?);
+                game.preferences.fall = pose.fall();
+                game.sim.set_fall(game.preferences.falling());
                 place(pose, &station, &mut game.sim, scene.world, scene.sink)?;
                 if let Some(d) = &pose.derail {
                     game.after = d.after;

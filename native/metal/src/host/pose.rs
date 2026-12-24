@@ -160,6 +160,9 @@ impl Pose {
         let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
         serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))
     }
+    pub fn fall(&self) -> f64 {
+        self.fall
+    }
     pub fn camera(&self) -> Result<Mode, String> {
         Ok(match self.view.as_str() {
             "cab" => Mode::Cab,
@@ -399,12 +402,18 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
         changeover.update(position, true);
     }
     s.update_brakes(0.);
+    // Those of the way here belong to another place.
+    s.signals = None;
     s.set_signals(p.trains);
     if let Some(ahead) = p.intercity {
         let rear = s.position + s.course.half_train + ahead;
         if !s.signals.as_mut().is_some_and(|signals| signals.park_guest(rear, 1e5)) {
             return Err(format!("간선열차를 세울 수 없는 자리 {ahead}"));
         }
+    }
+    let time = s.service_time();
+    if let Some(signals) = &mut s.signals {
+        signals.look(&s.course, time, s.position, s.speed);
     }
     world.switch_to(sim, mode, sink);
     let stand = match (p.orbit, p.world, p.spot) {

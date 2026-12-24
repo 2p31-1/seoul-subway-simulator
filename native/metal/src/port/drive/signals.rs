@@ -538,6 +538,12 @@ impl Signals {
         self.cab.free = self.free_to(ME) - front;
         self.cab.gap = self.gap(ME);
     }
+    /// Show what a train put here would see. Nothing brakes it.
+    pub fn look(&mut self, c: &Course, time: f64, at: f64, v: f64) {
+        self.step(c, time, at, v);
+        self.cab.head = None;
+        self.guard(0., 0, 1., true);
+    }
     fn drive(&mut self, c: &Course, r: usize) {
         let now = self.clock;
         let mut t = self.others[r];
