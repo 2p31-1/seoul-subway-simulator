@@ -851,8 +851,13 @@ impl SeoulLand {
     pub fn attach_verges(self: &Arc<Self>) {
         self.attach_to(&self.course);
     }
-    /// The same for a train on a lane beside the course of this land.
+    /// 같은 땅을 다른 선형에도 붙인다. 상행의 기준 선형과 다른 계통의 줄기도 함께인데,
+    /// 선로 칸은 그 선형에서 지어지기 때문이다(scene/way.rs의 `track_beside`).
     pub fn attach_to(self: &Arc<Self>, course: &Course) {
+        let lane = course.track.lane.iter().map(|lane| &lane.course);
+        for under in lane.chain(course.track.trunks.iter().map(|on| &on.course)) {
+            self.attach_to(under);
+        }
         let [planting, ground, pier, water, joins, roof, street, yard] = [(); 8].map(|_| Arc::downgrade(self));
         set_verge_land(course, VergeLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
