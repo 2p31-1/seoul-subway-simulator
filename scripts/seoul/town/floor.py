@@ -102,7 +102,7 @@ def floor_plan(L):
         paved&=~square
         for m in spare.values(): m&=~square
     # ---- 실제 자료의 주차장, 운동장, 밭
-    cut=geo.union_all([g for g in L['street']]+[q.buffer(.3) for q in L['wet']]) if L['street'] else None
+    cut=geo.union_all([g for g in L['street']]+[q.buffer(.3) for q in L['wet']]+L.get('fore',[])) if L['street'] else None
     def real(gs,cls,least=40):
         res=[]
         for g in gs:

@@ -5,6 +5,7 @@ from shapes import *
 from gbm import patch
 from floor import floor_plan,outline,cover
 from sat import colour
+from fore import yards
 from scipy import ndimage as nd
 PAD=64; REACH=700
 KIND=dict(villa=0,house=1,shop=2,hall=2,works=3,flats=4,farm=5,green=6,shed=7)
@@ -37,7 +38,7 @@ class World:
                 for q in np.split(r,np.flatnonzero(np.diff(a[r,3]))+1) if len(r) else []:
                     if len(q)>1: out.append((geo.LineString(a[q,:2]),bool(a[q[0],3])))
         return out
-KEEP='x0 z0 n near hard ways areas frame out fp R_rail R_wet R_gate R_street R_old taken street R_green R_farm R_hold rows old R_alley alley wet fi fj info R_estate masts R_hall G fronts halls'.split()
+KEEP='x0 z0 n near hard ways areas frame out fp R_rail R_wet R_gate R_street R_old taken street R_green R_farm R_hold rows old R_alley alley wet fi fj info R_estate masts R_hall G fronts halls fore'.split()
 RES=1.0; TILE=176; FILE=16*TILE            # 파일 하나는 176 m 칸 16×16
 WIDE=dict(motorway=8,trunk=8,primary=8,secondary=6.5,tertiary=4.5,residential=2.6,unclassified=2.8,living_street=2.4,service=2.2,pedestrian=2.4,footway=1.,path=.8,steps=1.,cycleway=1.2,track=1.8,construction=4)
 LANES=dict(residential=2.4,unclassified=2.6,living_street=2.2,service=1.9,pedestrian=2.2,track=1.5)   # 앱이 안 그리는 좁은 길의 반폭
@@ -78,6 +79,7 @@ def make(w,fi,fj):
     hold=[g for tg,g in areas if on(tg,HOLD)]; green=[g for tg,g in areas if on(tg,GREEN)]; farm=[g for tg,g in areas if tg.get('landuse') in FARM]
     works=grid([g for tg,g in areas if tg.get('landuse')in('industrial','port')]); trade=grid([g for tg,g in areas if tg.get('landuse')in('commercial','retail') or tg.get('amenity')=='marketplace'])
     gates=[geo.Point(p).buffer(9) for p in w.gates if box[0]<p[0]<box[2] and box[1]<p[1]<box[3]]
+    fore=[g for g in yards(w.lines) if g.intersects(frame)]; gates+=fore       # 역 정면 모델이 까는 앞마당
     R_old=grid(list(old)+list(oldt)); R_oldw=grid(list(old)+list(oldt),1.2); R_street=grid(street,1.6); R_rail=grid(rail); R_wet=grid(wet)
     R_green=grid(green); R_farm=grid(farm); R_hold=grid(hold); R_gate=grid(gates); R_alley=grid(osmroad)
     # 역 건물과 승강장은 앱이 따로 만든다. 단지와 큰 건물 둘레에는 추정한 집을 놓지 않는다

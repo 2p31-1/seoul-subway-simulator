@@ -1,12 +1,13 @@
 //! Power poles along the alleys, the wires between them and the drops to the
 //! houses. Heights and sizes are estimates after street views of old quarters.
 use super::data::{Kind, Plot};
-use super::homes::Clear;
+use super::homes::{Clear, DETAIL};
 use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
+use crate::scene::props::alley::{self, Alley};
 use std::sync::{Arc, LazyLock};
 
 static SHAFT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CylinderGeometry(&[0.1, 0.17, 1., 8.]).bound()));
@@ -56,10 +57,13 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
             b.block(Mat::BASE, x - s * 0.24, y + 4.2, z + c * 0.24, 0.34, 0.5, 0.2, 0xc3c5c0, turn);
         }
         if role > 0.45 {
-            // A lamp on an arm over the alley.
-            let (u, v) = (x + s * 0.9, z - c * 0.9);
-            b.rod(Mat::BASE, v3(x, y + 5.3, z), v3(u, y + 5.65, v), 0.025, STEEL, 0.05);
-            b.block(Mat::BASE, u, y + 5.63, v, 0.2, 0.09, 0.42, 0xd5d7d2, turn);
+            // A lamp over the alley, which lies to the side of +Z turned back.
+            let at = v3(x + s * 0.14, y + 5.2, z - c * 0.14);
+            alley::model(b, at, turn + js::PI, (role * 997.) as u32, DETAIL, Alley::Lamp);
+        }
+        // Deliveries stop at the foot of the pole.
+        if role < 0.12 {
+            alley::model(b, v3(x + c * 1.5, y + 0.1, z + s * 1.5), js::atan2(c, s), (role * 9970.) as u32, DETAIL, Alley::Delivery);
         }
         // Drops to the nearest houses.
         let mut near: Vec<_> = plot.homes.iter().filter(|h| !matches!(h.kind, Kind::Shed | Kind::Greenhouse)).map(|h| {

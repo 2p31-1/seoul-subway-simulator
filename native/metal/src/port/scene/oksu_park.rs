@@ -1215,7 +1215,11 @@ fn furniture(b: &Batch, t: f64, shade: bool, bikes: bool) {
     let d = *cross(t + 1.).at(9.4, 0.).sub(p);
     let yaw = js::atan2(d.x, d.z);
     if bikes {
-        return bike_rack(b, p, yaw + PI);
+        // The paving falls 4 cm from the kerb to the outer edge of the path.
+        let near = sidewalk(t);
+        let far = near + 0.34 + plaza(t) * 10.;
+        let y = 7.98 + (LEVEL - 0.06 - 7.98) * (9.4 - near) / (far - near);
+        return bike_rack(b, v3(p.x, y, p.z), yaw + PI);
     }
     let u = js::sin(yaw);
     let v = js::cos(yaw);
