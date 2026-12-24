@@ -44,7 +44,7 @@ use super::seoul_tunnel::{
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
 use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, mate_roads, other_roads, rise};
-use super::sunk_beside::{risen_way, sunk, sunk_way};
+use super::sunk_beside::{slab_beside, risen_way, sunk, sunk_way};
 use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, road_beside, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
@@ -1679,9 +1679,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     if c.line.code == "K1" && yard.layout.as_deref() == Some("twin") {
         gyeongin_bed(b, a, z, &|d| left_edge(c, d), &|d| right_edge(c, d));
     } else {
-        b.sweep(Mat::CEMENT, a, z, &[P(-2.72, -1.33), P(-2.72, -0.35), P(-2.6, -0.35), P(2.52, -0.35), P(2.52, -1.33)], 0xacaaa2, 2., 3.2);
+        // Beside the ramp of Line 1 the slab ends behind its wall.
+        let [l, r] = [-1., 1.].map(|side| slab_beside(c, a, z, side).map_or(2.72, |x| js::min(2.72, x)));
+        b.sweep(Mat::CEMENT, a, z, &[P(-l, -1.33), P(-l, -0.35), P(0.12 - l, -0.35), P(2.52, -0.35), P(2.52, -1.33)], 0xacaaa2, 2., 3.2);
         let slab = || {
-            let line = [P(-2.52, -1.33), P(-2.52, -0.35), P(2.72, -0.35), P(2.72, -1.33)];
+            let line = [P(-2.52, -1.33), P(-2.52, -0.35), P(r, -0.35), P(r, -1.33)];
             b.sweep_with(Mat::CEMENT, a, z, &line, 0xacaaa2, 2., 3.2, Sweep { shift: Some(&|d| right_edge(c, d)), ..Sweep::default() });
         };
         if dives {

@@ -85,6 +85,12 @@ fn beside(c: &Course, d: f64, wanted: &dyn Fn(usize) -> bool) -> Option<Sunk> {
 pub fn over_sunk(c: &Course, d: f64, x: f64) -> bool {
     sunk(c, d).or_else(|| risen(c, d)).is_some_and(|s| (x - outer_axis(c, d, s.side)) * s.side > 0. && (s.far(c, d) + s.side * 2.75 - x) * s.side > 0.)
 }
+/// 이 노선의 맨 바깥 선로에서 1호선 쪽 옹벽의 안쪽 면까지. 노반의 슬래브는 여기까지만 깐다.
+pub fn slab_beside(c: &Course, a: f64, z: f64, side: f64) -> Option<f64> {
+    let s = sunk(c, (a + z) / 2.).filter(|s| s.side == side)?;
+    let room = |d: f64| js::abs(axis(c, s.near, d) - outer_axis(c, d, side));
+    Some(js::max(1.6, js::min_of([a, (a + z) / 2., z].into_iter().map(room)) - 1.98))
+}
 /// 이 노선의 장면에서 1호선이 내려가는 옹벽 사이인가. 나무는 이 밖에 심는다.
 pub fn in_ramp(c: &Course, x: f64, z: f64, room: f64) -> bool {
     struct Way(Vec<[f64; 2]>);
