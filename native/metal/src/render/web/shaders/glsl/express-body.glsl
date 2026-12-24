@@ -2,7 +2,7 @@
   vec3 place=vPlace;
   float grime=0.,cabinLit=0.,rough=vPart.x/255.,metal=vPart.y/255.;
   vec3 paint=diffuseColor.rgb;
-  const vec3 IVORY=vec3(.628,.612,.556),BLUE=vec3(.088,.142,.440),TEAL=vec3(.018,.555,.465);
+  const vec3 IVORY=vec3(.628,.612,.556),BLUE=vec3(.086,.170,.440),TEAL=vec3(.018,.555,.465);
   const vec3 SCARLET=vec3(.46,.020,.030),SKIRT=vec3(.088,.086,.080),ROOF=vec3(.262,.246,.226),INKED=vec3(.012,.013,.016);
   float fine=cloud(place.zy*vec2(2.1,5.))*.6+cloud(place.zy*vec2(17.,3.))*.4;
   if(part>9.5&&part<10.5){
@@ -43,8 +43,8 @@
     lines=max(lines,seam(d-7.22,.005)*step(.8,y)*step(y,3.4));
     lines=max(lines,seam(d-17.72,.006)*step(.8,y));
     float side=step(.75,x);
-    lines=max(lines,side*seam(plate(vec2(d,y),vec2(1.93,1.24),vec2(2.74,2.10),.17),.006));
-    lines=max(lines,side*seam(plate(vec2(d,y),vec2(3.12,1.17),vec2(3.42,1.60),.09),.005));
+    lines=max(lines,side*seam(plate(vec2(d,y),vec2(2.36,1.20),vec2(3.02,2.10),.15),.006));
+    lines=max(lines,side*seam(plate(vec2(d,y),vec2(3.24,1.17),vec2(3.52,1.60),.09),.005));
     lines=max(lines,side*seam(plate(vec2(d,y),vec2(1.24,1.06),vec2(1.52,1.27),.03),.005));
     // 등 사이의 통풍 살
     float grille=plate(vec2(place.x,y),vec2(-.245,1.62),vec2(.245,1.88),.05);
@@ -85,7 +85,7 @@
     }
     paint=mix(paint,INKED,lines*.85);
     // 앞쪽의 벌레 자국, 아래로 갈수록 짙은 먼지
-    grime=.10+.55*smoothstep(1.7,.35,y)*(.45+.55*fine)+.34*smoothstep(3.4,4.1,y)*(.5+.5*fine);
+    grime=.10+.72*smoothstep(1.9,.40,y)*(.45+.55*fine)+.34*smoothstep(3.4,4.1,y)*(.5+.5*fine);
     grime+=.25*smoothstep(1.9,.2,d)*step(.975,speck(floor(place.xy*vec2(140.))))*step(1.,y)*(1.-smoothstep(.2,.9,fwidth(y)*140.));
     rough=mix(mix(.24,.55,grime),.95,vented);metal=.05;
   }else if(part>10.5&&part<15.5){
@@ -155,7 +155,7 @@
     }
     paint=mix(paint,INKED,lines*.85);
     float leak=smoothstep(.55,.95,cloud(vec2(z*13.,y*.5)))*smoothstep(3.3,2.6,y);
-    grime=.07+.62*smoothstep(1.40,.35,y)*(.35+.65*fine)+.07*leak+.62*smoothstep(3.38,3.47,y)*(.45+.55*fine);
+    grime=.08+.80*smoothstep(1.75,.40,y)*(.35+.65*fine)+.07*leak+.62*smoothstep(3.38,3.47,y)*(.45+.55*fine);
     grime+=.25*smoothstep(1.4,.0,stop-abs(z))*smoothstep(1.6,.8,y);
     rough=mix(.25,.6,grime);metal=.05;
   }else if(part>19.5&&part<22.5){
@@ -167,6 +167,17 @@
     if(opening<0.)discard;
     paint*=mix(1.,.55,smoothstep(.035,.0,hole)*.6);
     cabinLit=1.;
+  }else if(part>22.5&&part<23.5){
+    // KTX 운전실의 옆벽과 천장: 창만 뚫고, 창 둘레는 검은 틀, 앞유리 위는 어두운 덮개다.
+    float d=place.z+11.35,hole=powerGlass(place,d);
+    if(hole<-.004)discard;
+    paint=mix(paint,vec3(.016,.017,.019),1.-smoothstep(.028,.032,hole));
+    paint*=mix(1.,.72,smoothstep(2.72,2.68,place.y));
+    float joint=seam(d-4.40,.003)+seam(place.y-3.40,.003)*step(4.4,d);
+    paint*=1.-.6*clamp(joint,0.,1.);
+    cabinLit=1.;
+  }else if(part>23.5&&part<24.5){
+    cabinLit=1.; // KTX 운전실의 책상과 계기
   }else if(part>.5&&part<1.5){
     cabinLit=1.;
   }else if(part>29.5&&part<33.5){
@@ -183,7 +194,8 @@
   diffuseColor.rgb=paint;
   if(cabinLit>0.){
     totalEmissiveRadiance=paint*vPart.z/32.*cabinLit;
-    diffuseColor.rgb*=.25;
+    // 운전실은 큰 창으로 바깥빛이 들고, 객실은 거의 등만 받는다.
+    diffuseColor.rgb*=part>22.5&&part<24.5?.85:.25;
   }
   // 등: 2 전조등, 3 후미등, 4 늘 켜진 것
   if(part>1.5&&part<4.5){

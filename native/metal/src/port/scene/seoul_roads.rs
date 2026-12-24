@@ -506,6 +506,7 @@ impl Builder<'_> {
                     for d in js::upto(from + 3.75, to - 1.25, 9.1) {
                         // Cast-iron storm grates lie at the gutter, outside the edge stripe.
                         paint_in(edge - sign * 0.168, 0.031, 0.205, 0x303034, d - 0.336, d + 0.336);
+                        super::props::street_sites::at_grate(street, row, sign, d, &at, rot);
                         for dt in [-0.24, -0.079, 0.079, 0.24] {
                             paint_in(edge - sign * 0.166, 0.034, 0.213, 0x626368, d + dt - 0.028, d + dt + 0.028);
                         }
@@ -514,6 +515,7 @@ impl Builder<'_> {
                 if pedestrian {
                     let p = at(crossing_at, edge + sign * 0.78, 0.11);
                     if clear(p, 0.35) {
+                        super::props::street_sites::at_crossing(street, row, sign, p, dir, rot);
                         strip(edge + 0.76 * sign, -0.18, 1.59, 0.44, 0xbcbcb3, crossing_at - 2.09, crossing_at + 2.09);
                         strip(edge + 0.66 * sign, 0.154, 0.56, 0.031, 0xecbb32, crossing_at - 1.78, crossing_at + 1.78);
                         if side > 2. {
@@ -662,7 +664,11 @@ impl Builder<'_> {
                     control,
                     turns,
                 });
+                let before = placed.len();
                 fixtures(street, placed, &signal);
+                if placed.len() != before {
+                    super::props::street_sites::at_signal(street, row, &signal);
+                }
                 for lane in &mut traffic[first_lane..] {
                     lane.stop = Some(lane.offset + if lane.sign > 0. { limit - 1.96 } else { crossing_at + 4.02 });
                     lane.crossing = Some(signal.clone());

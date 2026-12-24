@@ -11,13 +11,14 @@ use seoul_port::{
     model::{ModelId, SceneSink},
     scene::{
         flight::Stand,
+        wide_yards,
         world::{RailWorld, lighting::probe_position, view::Mode as View},
     },
     seoul::environment::{Preferences, Quality, Weather, environmental_start},
     session::{Pick, Railway},
     simulation::Mode,
     train::{
-        express::{Car, Level, make_detail},
+        express::{Car, Circuits, Level, make_detail, make_lit},
         intercity::{IntercityKind, make_intercity},
     },
 };
@@ -33,7 +34,9 @@ fn main() -> Result<(), String> {
     let place = std::env::var("PLACE").unwrap_or("K1S,안양,1,260,-9".into());
     let [key, station, dir, ahead, lateral] = place.split(',').collect::<Vec<_>>()[..] else { return Err("PLACE".into()) };
     let number = |s: &str| s.parse::<f64>().map_err(|_| format!("숫자 {s}"));
-    let (ahead, lateral) = (number(ahead)?, number(lateral)?);
+    // 수원에서 옆 자리를 `본선`으로 적으면 간선 열차가 실제로 다니는 선로의 가운데에 세운다.
+    let ahead = number(ahead)?;
+    let lateral = if lateral == "본선" { None } else { Some(number(lateral)?) };
     let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets"));
     seoul_port::seoul::city::set_source_dir(public.to_str().unwrap());
     let railway = Railway::open()?;
@@ -86,11 +89,14 @@ fn main() -> Result<(), String> {
             println!("{kind} 만들기 {:.0} ms, 그리기 {vertices}", start.elapsed().as_secs_f64() * 1e3);
             let id = renderer.insert(model);
             let start = std::time::Instant::now();
-            let detail = make_detail(&world.kit, stock);
-            println!("{kind} 가까운 단계 {:.0} ms", start.elapsed().as_secs_f64() * 1e3);
+            let lamps: Option<Vec<bool>> = std::env::var("LIGHTS").ok().map(|v| v.chars().map(|c| c == '1').collect());
             // LIGHTS=1101011: 전조등, 후미등, 표지등, 표시기, 객실, 운전실, 운전대
-            if let Ok(v) = std::env::var("LIGHTS") {
-                let b: Vec<bool> = v.chars().map(|c| c == '1').collect();
+            let detail = match &lamps {
+                Some(b) if matches!(stock, IntercityKind::Ktx) => Some(make_lit(&world.kit, Circuits { front: b[0], tail: b[1], board: b[3], saloon: b[4], cab: b[5] })),
+                _ => make_detail(&world.kit, stock),
+            };
+            println!("{kind} 가까운 단계 {:.0} ms", start.elapsed().as_secs_f64() * 1e3);
+            if let Some(b) = lamps {
                 for rear in [false, true] {
                     seoul_port::train::express::switch(&world.kit, rear, seoul_port::train::express::Lights { head: b[0], tail: b[1], marker: b[2], sign: b[3], saloon: b[4], cab: b[5], desk: b[6] });
                 }
@@ -101,7 +107,8 @@ fn main() -> Result<(), String> {
             for (i, length) in lengths.iter().enumerate() {
                 let (center, span) = (front - length / 2., length * 0.35);
                 front -= length;
-                let at = |d: f64| c.place(d, lateral * c.layout_sign(d), 0.);
+                let side = |d: f64| lateral.unwrap_or_else(|| wide_yards::suwon_main(&c, c.nearest(d), d, true).expect("본선은 수원에만 있음"));
+                let at = |d: f64| c.place(d, side(d) * c.layout_sign(d), 0.);
                 let (p, q) = (at(center - span), at(center + span));
                 let turn = Euler::ordered((q.y - p.y).atan2((q.x - p.x).hypot(q.z - p.z)), (p.x - q.x).atan2(p.z - q.z), (p.roll + q.roll) / 2., Order::YXZ);
                 let turn = *Quaternion::default().set_from_euler(turn);

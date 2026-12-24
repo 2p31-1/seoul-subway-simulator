@@ -16,11 +16,15 @@ pub struct Fact<T> {
     pub value: T,
     pub proof: Proof,
 }
+/// 출처 글은 코드와 시험에만 두고 앱 실행 파일에는 담지 않는다.
+const fn kept(from: &'static str) -> &'static str {
+    if cfg!(test) { from } else { "" }
+}
 pub const fn source<T: Copy>(value: T, from: &'static str) -> Fact<T> {
-    Fact { value, proof: Proof::Source(from) }
+    Fact { value, proof: Proof::Source(kept(from)) }
 }
 pub const fn guess<T: Copy>(value: T, from: &'static str) -> Fact<T> {
-    Fact { value, proof: Proof::Guess(from) }
+    Fact { value, proof: Proof::Guess(kept(from)) }
 }
 
 /// 한 차를 굽은 선로에 놓는 치수. 돌려 이은 차도 돌리기 전의 좌표로 적는다.

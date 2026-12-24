@@ -66,6 +66,7 @@ impl Style {
         match name {
             "set" => Self::rect(256., 256., 256., 122.),
             "seats" => Self::rect(512., 256., 256., 128.),
+            "train" => Self::rect(686., 384., 332., 103.),
             _ => Self::rect(256., 384., 412., 128.),
         }
     }
@@ -106,23 +107,30 @@ fn prints(lit: bool) -> crate::texture::Texture {
             write("033", 384., 317., 104., 600, 0x2c2e31);
             write("좌석번호", 640., 292., 40., 500, 0xf4f4f0);
             write("14D ← 1A", 640., 344., 50., 500, 0xf4f4f0);
-            // 붉은 점 표시기
-            c.set_fill_style(hex(0x15161a));
-            c.begin_path();
-            c.round_rect(256., 384., 412., 128., 26.);
-            c.fill();
-            c.set_fill_style(hex(0x2c2728));
-            c.begin_path();
-            c.round_rect(270., 398., 384., 100., 16.);
-            c.fill();
         }
-        write("KTX", 462., 450., 84., 700, if lit { 0xff3a52 } else { 0xff4038 });
-        c.set_fill_style(hex(0x201c1e));
-        for k in 0..64 {
-            c.fill_rect(270. + 6. * k as f64, 398., 1.6, 100.);
-        }
-        for k in 0..17 {
-            c.fill_rect(270., 398. + 6. * k as f64, 384., 1.6);
+        // 붉은 점 표시기. 실차는 행선과 열번을 번갈아 보인다(서울역 사진의 BUSAN, 00133).
+        for (x, k, s) in [(256., 1., "BUSAN"), (686., 332. / 412., "00133")] {
+            let (y, w, h) = (384., 412. * k, 128. * k);
+            if !lit {
+                c.set_fill_style(hex(0x15161a));
+                c.begin_path();
+                c.round_rect(x, y, w, h, 26. * k);
+                c.fill();
+                c.set_fill_style(hex(0x2c2728));
+                c.begin_path();
+                c.round_rect(x + 14. * k, y + 14. * k, w - 28. * k, h - 28. * k, 16. * k);
+                c.fill();
+            }
+            c.set_fill_style(hex(if lit { 0xff3a52 } else { 0xff4038 }));
+            c.set_font(Font::new(LETTERS, 600, 78. * k));
+            c.fill_text(s, x + w / 2., y + h / 2. + 2., None);
+            c.set_fill_style(hex(0x201c1e));
+            for i in 0..64 {
+                c.fill_rect(x + (14. + 6. * i as f64) * k, y + 14. * k, 1.6 * k, 100. * k);
+            }
+            for i in 0..17 {
+                c.fill_rect(x + 14. * k, y + (14. + 6. * i as f64) * k, 384. * k, 1.6 * k);
+            }
         }
     })
 }
@@ -281,7 +289,7 @@ impl Circuits {
         let off = |part: u8| match part {
             2 => !self.front,
             3 => !self.tail,
-            1 | 20..=22 | 30 => !room,
+            1 | 20..=24 | 30 => !room,
             _ => false,
         };
         if !shape.vertices.iter().any(|v| off(v.finish[3])) {

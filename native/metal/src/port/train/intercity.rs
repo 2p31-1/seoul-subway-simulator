@@ -4,6 +4,7 @@ use crate::train::util::*;
 use crate::js;
 use crate::geom::{Euler, Matrix4, v3};
 use crate::material::{Material, Program, Surfaces, mat};
+use crate::operators::{Operator, Slot, paint};
 use crate::model::{CoachGeometry, Draw, Model, Shape};
 use crate::train::index::posed;
 use std::sync::Arc;
@@ -454,24 +455,7 @@ m.box_(TRIM, TYRE, [s * (if san { 1.497 } else { 1.42 }), 2.055, TIP + 7.553], [
 
 /// `z`는 가운데의 자리, `k`는 크기다. 배경 모형은 -5.401과 1을 쓴다.
 pub(in crate::train) fn emblem(m: &CoachMesh, s: f64, w: f64, z: f64, k: f64) {
-if !super::marks::OPERATOR_MARKS {
-return;
-}
-let at = |u: f64, v: f64| [s * (w + 0.023), 1.975 + v * 0.428 * k, z - s * (u + 0.23 * v) * 0.451 * k];
-let bar = |a: f64, b: f64, c: f64, d: f64, color: f64| {
-let r = 0.103 / js::hypot(&[d - b, c - a]);
-let x = (b - d) * r;
-let y = (c - a) * r;
-m.quad(PAINT, color, at(a - x, b - y), at(c - x, d - y), at(c + x, d + y), at(a + x, b + y), None, None, None);
-};
-bar(-1.649, 0., -1.649, 1., rgb(0x182f81));
-bar(-1.618, 0.412, -1.049, 1., rgb(0x182f81));
-bar(-1.364, 0.673, -0.991, 0., rgb(0x182f81));
-bar(-1.008, 0.94, -0.051, 0.94, rgb(0x182f81));
-bar(-0.535, 0., -0.535, 0.99, rgb(0x182f81));
-bar(-0.025, 1., 0.933, 0., rgb(0x182f81));
-bar(0.013, 0., 0.655, 0.835, rgb(0xc4233f));
-m.quad(PAINT, rgb(0xc4233f), at(0.529, 0.826), at(0.742, 0.853), at(1.52, 1.307), at(1.196, 1.25), None, None, None);
+paint(m, Operator::HighSpeed, Slot::Word, &side_at(s * (w + 0.023)), z, 1.975 + 0.225 * k, -s * 1.5 * k, 0.56 * k);
 }
 
 fn power_car(m: &CoachMesh, san: bool) {

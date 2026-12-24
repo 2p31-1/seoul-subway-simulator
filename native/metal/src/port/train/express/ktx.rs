@@ -227,7 +227,7 @@ pub fn power_near(style: &Style) -> Shapes {
             let (w, h, n) = (curve(&HALF, d), curve(&TOP, d) - BELT, curve(&FULL, d));
             [s * (w * js::pow(1. - js::pow((y - BELT) / h, n), 1. / n) + 0.006), y, z]
         };
-        label(&text, style.print("set"), &number, s, TIP + 2.32, 1.67, 0.42, 0.20);
+        label(&text, style.print("set"), &number, s, TIP + 2.69, 1.67, 0.42, 0.20);
     }
     Shapes::pack(m, glass, text)
 }
@@ -284,9 +284,16 @@ fn lamps(m: &CoachMesh) {
     }
 }
 fn blinds(m: &CoachMesh) {
-    // 반쯤 내린 햇빛 가리개
+    // 창마다 위쪽 말이에 감아 올린 햇빛 가리개와 당김 고리. 눈높이(3.22 m)보다 위에 둔다.
+    let cloth = rgb(0xa9a598);
     for s in SIDES {
-        m.quad(indoor(0.30), rgb(0xa9a598), front(s * 0.07, 3.36, -0.07), front(s * 0.80, 3.33, -0.07), front(s * 0.84, 3.16, -0.07), front(s * 0.07, 3.18, -0.07), None, None, None);
+        let (a, b) = (front(s * 0.08, 3.415, -0.08), front(s * 0.80, 3.365, -0.08));
+        m.rod(indoor(0.24), cloth, a, b, 0.020, 12., 0.020, true);
+        let (c, d) = (front(s * 0.08, 3.355, -0.07), front(s * 0.80, 3.315, -0.07));
+        m.quad(indoor(0.30), cloth, a, b, d, c, None, None, None);
+        m.rod(indoor(0.18), DARK, c, d, 0.006, 6., 0.006, true);
+        let ring = front(s * 0.42, 3.31, -0.07);
+        m.tube(STEEL, SILVER, &(0..10).map(|k| js::PI * k as f64 / 5.).map(|t| [ring[0] + 0.012 * js::cos(t), ring[1] + 0.012 * js::sin(t), ring[2]]).collect::<Vec<_>>(), 0.002, 5., true);
     }
 }
 fn roof_gear(m: &CoachMesh) {
@@ -443,12 +450,11 @@ fn under(m: &CoachMesh, kind: Kind) {
         for k in 0..5 {
             m.box_(STEEL, rgb(0x82817c), [s * (1.21 + 0.045 * k as f64), 0.882, z], [0.012, 0.010, 0.78]);
         }
-        m.box_(indoor(0.30), TEAL, [s * 1.165, 0.97, z], [0.02, 0.20, 0.80]);
-        // 디딤판의 노란 끝과 발밑 등
-        m.box_(indoor(0.42), rgb(0xd8b02c), [s * 1.408, 0.882, z], [0.026, 0.008, 0.80]);
-        for d in SIDES {
-            m.box_(indoor(3.4), rgb(0xffe2ae), [s * 1.178, 0.975, z + d * 0.22], [0.008, 0.032, 0.20]);
-        }
+        // 문턱 밑의 청록 면과 가운데의 흰 명판(글자는 넣지 않는다)
+        m.box_(indoor(0.34), rgb(0x2f8f88), [s * 1.172, 0.94, z], [0.024, 0.25, 0.84]);
+        m.box_(indoor(0.34), rgb(0xc9ccc8), [s * 1.187, 0.965, z], [0.006, 0.085, 0.21]);
+        // 디딤판의 닳은 쇠 테
+        m.box_(STEEL, rgb(0xd6d4cc), [s * 1.408, 0.882, z], [0.026, 0.008, 0.80]);
         // 차 끝 옆의 회색 공기 배관 마개와 손잡이
         m.rod(STEEL, rgb(0x4d4d4b), [s * 1.445, 0.93, 8.28], [s * 1.462, 0.93, 8.28], 0.045, 14., 0.045, true);
     }
@@ -599,7 +605,7 @@ pub fn step(s: f64) -> Shapes {
     let empty = || CoachMesh::new(false, false, false);
     let m = empty();
     m.box_(STEEL, rgb(0xc6c5bf), [s * 1.50, 0.62, 0.], [0.30, 0.026, 0.92]);
-    m.box_(COATED, rgb(0xd8b02c), [s * 1.638, 0.6345, 0.], [0.022, 0.006, 0.90]);
+    m.box_(STEEL, rgb(0xd6d4cc), [s * 1.638, 0.6345, 0.], [0.022, 0.006, 0.90]);
     for k in 0..5 {
         m.box_(STEEL, rgb(0x8b8a85), [s * (1.38 + 0.046 * k as f64), 0.636, 0.], [0.012, 0.010, 0.90]);
     }
@@ -619,7 +625,7 @@ pub fn labels(kind: Kind, number: usize, style: &Style) -> CoachMesh {
             label(&m, plate, &at, s, z, 1.77, 0.25, 0.25);
             label(&m, style.print("seats"), &at, s, z, 2.05, 0.36, 0.18);
         }
-        label(&m, style.print("board"), &at, s, door - 1.215, 2.43, 0.45, 0.14);
+        label(&m, style.print(if number % 2 == 0 { "board" } else { "train" }), &at, s, door - 1.215, 2.43, 0.45, 0.14);
     }
     m
 }

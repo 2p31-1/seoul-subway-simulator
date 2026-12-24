@@ -51,7 +51,7 @@ float lampEye(vec3 p,float d){
   vec2 q=vec2(abs(p.x)-.775,p.y-1.745);
   q=vec2(q.x*.940+q.y*.342,q.y*.940-q.x*.342);
   // 안쪽 끝이 뾰족하고 아래 가장자리가 곧다.
-  float r=length(vec2(q.x/.42,(q.y-.10*q.x)/max(.05,.132+.15*q.x)))-1.;
+  float r=length(vec2(q.x/.42,(q.y-.10*q.x)/max(.06,.150+.12*q.x)))-1.;
   return max(r*.14,d-2.9);
 }
 float powerGlass(vec3 p,float d){
