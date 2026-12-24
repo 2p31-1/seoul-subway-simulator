@@ -144,6 +144,8 @@ pub mod line2_finish;
 pub mod lean_exits;
 pub mod lot;
 pub mod metro_doors;
+pub mod ceiling_props;
+pub mod wall_safety;
 pub mod line2_rails;
 pub mod line2_signs;
 pub mod line2_viaduct;

@@ -108,6 +108,9 @@ pub fn patched(kind: &str, name: &str) -> Option<Source> {
     if let Some(own) = super::rider::source(kind, name) {
         return Some(own);
     }
+    if let Some(own) = super::look::own(kind, name) {
+        return Some(own);
+    }
     let found = TABLE.iter().find(|p| p.kind == kind && p.name == name)?;
     let plain = LIBRARY.library.get(kind);
     let side = |own: &Option<Arc<str>>, plain: Option<&Arc<str>>| own.clone().or_else(|| plain.cloned());
@@ -601,6 +604,21 @@ mod tests {
         for (name, source) in &*WEATHER {
             let made = build(&Params { instancing: *name == "weather-field", ..custom.clone() }, source);
             assert!(made.blocks[1].slots.contains_key("seconds"), "{name}");
+        }
+        // Everything the rain and snow cover, by the names of its materials.
+        for name in ["Street paving", "Street markings", "Sidewalk pavers", "seoul-terrain", "seoul-canopy", "seoul-blocks-day-v5", "seoul-blocks-lit-v5"] {
+            let (_, made) = source("MeshStandardMaterial", &format!("{name}-weather-0.62")).unwrap();
+            // The walls also have the light of the windows.
+            let maps = if name.starts_with("seoul-blocks") { &["map", "emissiveMap"][..] } else { &["map"] };
+            let maps = maps.iter().map(|m| (m.to_string(), 0)).collect();
+            let p = Params { maps, colors: true, instancing: name.starts_with('S'), ..standard() };
+            assert!(assemble(&p, &made).unwrap().1.contains("1.0 - max( polish, mirrored )"), "{name}");
+            assert!(build(&p, &made).blocks[1].slots.contains_key("precipitation"), "{name}");
+        }
+        for name in ["seoul-terrain", "seoul-canopy"] {
+            let (_, made) = source("MeshStandardMaterial", name).unwrap();
+            let p = Params { maps: vec![("map".into(), 0)], colors: true, ..standard() };
+            assert!(build(&p, &made).blocks[1].slots.contains_key("season"), "{name}");
         }
         let wet = COVER.patch(&LIBRARY.library["MeshStandardMaterial"], 0.7);
         assert!(wet.fragment.contains("0.700") && !wet.fragment.contains("WEIGHT"));

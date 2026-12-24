@@ -414,6 +414,17 @@ pub fn ballast(kit: &Surfaces) -> Mat {
     BALLAST
 }
 
+/// The bed of a side track: a unit box laid along its rails. The stone of the
+/// main track, in metres of the map so that it neither stretches with the box
+/// nor breaks where two of them meet.
+pub fn yard_stone(kit: &Surfaces) -> Mat {
+    const YARD: Mat = mat("yard-ballast");
+    if !kit.has(YARD) {
+        kit.set("yard-ballast", CRUSHED_STONE.clone().with_program(Program("seoul-yard-ballast"), vec![]));
+    }
+    YARD
+}
+
 // Main track, in metres. The grain size is independent of the rail batch
 // length. Darken the ballast next to sleeper ends and under the rail feet,
 // leaving the less contaminated stone on the shoulders a little lighter.

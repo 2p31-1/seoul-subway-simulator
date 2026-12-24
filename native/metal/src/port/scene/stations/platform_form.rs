@@ -8,6 +8,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_PITCH, PAVING, PAVING_PITCH, Wall, ceiling_glow};
 use crate::scene::station_survey::Lights;
+use crate::scene::stations::ceiling_props::{Aisle, ceiling_props};
 use crate::scene::stations::folded_ceiling::folded_ceiling;
 use crate::scene::stations::pier_signs::pier_plates;
 use crate::scene::stations::ribbed_wall::ribbed_wall;
@@ -1003,6 +1004,8 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
         forms.entry(("K7", "734")).or_default().floor = Some(Floor::Folded);
         // Photographs of Myeong-dong show the same burgundy enamel as on Line 2.
         forms.entry(("K4", "424")).or_default().coping = Some(0x76535d);
+        // At Cheonho the pale slabs run between the columns and the doors.
+        forms.entry(("K5", "547")).or_default().trail = &[-1.55];
     }
     forms
 });
@@ -2444,6 +2447,16 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                     b.pole(Mat::LAMP, d + 1.4, edge - s * 1.5, h - 0.022, 0.11, 0.025, 0xf2f4f4);
                 });
             }
+            if !WEB_LOOK {
+                let line = form.lamp_line || r.lights == Some(Lights::Disc);
+                // An island has two aisles, one along each edge.
+                let post = if !centre { form.row.unwrap_or(2.35) } else if r.row { w / 2. } else { 2.5 };
+                let aisles = if centre { vec![(left, mid, -1.), (right, mid, 1.)] } else { vec![(edge, back, s)] };
+                for (edge, back, s) in aisles {
+                    let row = Aisle { a, z, centre: r.d, edge, back, s, rim, post, lamps: &rows, pitch: if line { 0.1 } else { form.lamp_pitch }, vented: form.vents.is_some(), spots: form.spots };
+                    ceiling_props(b, &row, |x| h + lift(x), in_well);
+                }
+            }
             // Air outlets between the fixtures.
             if let Some(vents) = form.vents {
                 for x in if centre { vec![left + w * 0.2, right - w * 0.2] } else { vec![edge - s * w * 0.52] } {
@@ -3156,7 +3169,14 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
         match form.trail_tone {
             None => b.sweep(Mat::RIBS, a, z, &line, AGED_YELLOW, 0.3, 3.2),
             Some(tone) if form.trail_width.is_some() => b.sweep(PAVING, a, z, &line, tone, PAVING_PITCH, 1.55),
-            Some(tone) => b.sweep(Mat::BASE, a, z, &line, tone, 1., 3.2),
+            Some(tone) if WEB_LOOK => b.sweep(Mat::BASE, a, z, &line, tone, 1., 3.2),
+            Some(tone) => {
+                // Four raised bars, and a little dirt between them (Cheonho).
+                b.sweep(Mat::BASE, a, z, &line, *color(tone).multiply_scalar(0.7), 1., 4.2);
+                for o in [-0.108, -0.036, 0.036, 0.108] {
+                    b.sweep(Mat::BASE, a, z, &[P(x + o - 0.022, f + 0.014), P(x + o + 0.022, f + 0.014)], tone, 1., 4.2);
+                }
+            }
         }
     }
     // Short bars of coloured stone in two staggered rows.

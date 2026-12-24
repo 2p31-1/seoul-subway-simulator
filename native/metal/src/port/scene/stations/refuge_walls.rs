@@ -171,11 +171,12 @@ fn wall(b: &Batch, &Look { side, bands, post, bay, lean, off, bank, .. }: &Look,
     let rise = [(0.05, top - 0.05), (3.2, top + 0.95), (7., top + 2.1), (11., -6.2), (0.05, -6.2)];
     let grass = 0x7f8b55;
     let slope: Vec<_> = rise[..4].iter().map(|&(x, h)| P(s * x, h)).collect();
-    b.sweep_with(Mat::BED, a, z, &slope, grass, 4., 4., Sweep { shift: Some(&axis), ..Default::default() });
+    let turf = crate::scene::season::turf(b, Mat::BED);
+    b.sweep_with(turf, a, z, &slope, grass, 4., 4., Sweep { shift: Some(&axis), ..Default::default() });
     for d in [a, z] {
         let [p, q, r, t, u] = rise.map(|(x, h)| b.coord(d, axis(d) + s * x, h));
-        b.quad(Mat::BED, p, q, r, t, grass, 4.);
-        b.quad(Mat::BED, p, t, u, u, grass, 4.);
+        b.quad(turf, p, q, r, t, grass, 4.);
+        b.quad(turf, p, t, u, u, grass, 4.);
     }
     let m = js::round((z - a) / 3.);
     for i in js::range_to(0., m) {

@@ -224,7 +224,7 @@ impl Grounds {
             ..Texture::file(&format!("data/satellite/{i}_{j}.webp"))
         };
         let skin = Material { color: rgb(0.61, 0.61, 0.61), map: Some(Arc::new(photo)), ..Material::standard() };
-        let params = vec![("landUse", Param::Texture(mask)), ("groundCover", Param::Texture(grain))];
+        let params = vec![("landUse", Param::Texture(mask)), ("groundCover", Param::Texture(grain)), ("season", Param::from(vec![0.; 4]))];
         let name = format!("Seoul terrain {i},{j}");
         let key = self.kit.set(&name, skin.with_program(Program("seoul-terrain"), params));
         front(&self.kit, key);

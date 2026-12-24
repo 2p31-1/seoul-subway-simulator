@@ -208,7 +208,7 @@ pub struct RailWorld {
     estimates: Estimates,
     signs: Arc<SignSheet>,
     minute: Option<f64>,
-    street_light: Option<(LightMode, Weather)>,
+    street_light: Option<(LightMode, f64)>,
     cover: Option<GroundCover>,
     windscreen: Option<Windscreen>,
     /// Of this frame, while the glass is wet.
@@ -760,9 +760,11 @@ impl RailWorld {
         let extent = [p.min(q), p.max(q)];
         let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent, distance: on_map(d) };
         self.ground.update(&ground, prefs, &mut self.work, sink);
-        if self.street_light != Some((self.day, prefs.weather)) {
-            self.street_light = Some((self.day, prefs.weather));
-            street_lighting(&self.kit, self.day, prefs.weather);
+        super::season::dress(&self.kit, self.ground.skins(), super::season::season(crate::seoul::environment::month_day(sim.environment_start + sim.elapsed * 1000.)));
+        let rain = super::weather::rain(prefs);
+        if self.street_light != Some((self.day, rain)) {
+            self.street_light = Some((self.day, rain));
+            street_lighting(&self.kit, self.day, rain);
         }
         let view = cityscape::View {
             x,

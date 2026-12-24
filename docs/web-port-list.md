@@ -75,10 +75,19 @@
 | 46 | 법랑 판, 돌판, 광고판에 비친 등이 타일처럼 조각나지 않고 길게 이어짐. 신도림역(2호선) 바닥 색을 사진에서 다시 읽음. 바닥에 비친 등을 밝게 | `render/web/shaders/gloss.wgsl`의 `tiled`, `port/polish.rs`, `port/scene/station_survey.rs` | `src/scene/post.ts`, `src/seoul/station-survey.json` |
 | 46 | 3·4호선 지하 역 안전문에 발빠짐 주의 표와 드문드문 빛나는 광고, 노선도. 7·8호선 지하 역(부천·인천·별내 구간 빼고)에도 드문 광고를 넣고 바닥의 노선색 줄을 없앰. 교대(3호선)의 자주색 띠를 넣고 명동의 붉은 띠를 자주색 법랑으로 | `port/scene/stations/metro_doors.rs`, `line2_finish.rs`의 `door_lining`, `platform_form.rs`의 `coping` | `src/scene/openStation.ts`, `src/scene/station.ts` |
 | 46 | 가상 광고를 네 가지에서 열 가지로 늘리고 역마다 네 가지를 골라 씀 | `port/scene/campaigns.rs`, `signs.rs` | `src/scene/koreanSigns.ts`, `src/scene/signs.ts` |
+| 46 | 바닥·벽·유리에 비친 상의 점무늬를 없앰(비친 면의 방향을 그 화소의 자리에서 구함) | `render/web/shaders/gloss.wgsl`의 `trace` | `src/scene/post.ts` |
+| 46 | 가산디지털단지역(7호선) 천장 색을 사진에서 다시 읽음 | `port/scene/station_survey.rs` | `src/seoul/station-survey.json` |
 | 46 | 출구 계단 위의 터널 윗벽을 계단 천장 아래로 내리지 않게 함. 간석오거리의 막힌 출구가 열리고 마산(김포골드라인)의 윗벽이 낮아짐 | `port/scene/station.rs`의 `ends` | `src/scene/station.ts` |
 | 46 | 탑석역 받침 층이 승강장 아래 대합실로 들어오지 않게 함 | `port/scene/stations/uline.rs`의 `storey` | `src/scene/stations/uline.ts` |
 | 46 | 일산역 1번 출구를 역 건물 안에서 건물 앞으로 옮김 | `port/data/subway-entrances.json` | `src/seoul/subway-entrances.json` |
 | 46 | 승강장 바닥 보를 아래 대합실로 가는 계단 구멍 앞에서, 오르는 사람의 머리가 나오는 자리까지 끊음(안산·수리산 등) | `port/scene/open_station.rs` | `src/scene/openStation.ts` |
+| 47 | 5~8호선 벽 역명판 옆에 휴대용 비상조명등 함과 소화전함을 둠(사진에서 본 역은 `wall_safety.rs`에 적음, 나머지는 추정) | `port/scene/stations/wall_safety.rs`, `scene/station.rs` | `src/scene/station.ts` |
+| 47 | 승강장 바닥 테라초의 알갱이를 뚜렷하게. 9호선 지하 역 바닥에 등이 거울처럼 비침 | `port/scene/platform_finish.rs`의 `paving`, `floor_finish` | `src/scene/platform-finish.ts` |
+| 47 | 천호역(5호선)의 유도 띠를 기둥과 문 사이로 옮기고, 옅은 유도 띠에 골을 넣음 | `port/scene/stations/platform_form.rs` | `src/scene/stations/platform-form.ts` |
+| 47 | 비친 사람과 물건의 윤곽이 옆으로 길게 번지지 않게, 두께를 넘은 반사를 흐리게 없앰 | `render/web/shaders/gloss.wgsl` | 해당 없음(화면 공간 반사는 앱에만 있음) |
+| 47 | 3~8호선 평평한 천장에 매단 스피커, 환기구, 흡입구, 감지기, 카메라를 두고 계단 표지 옆에 비상구 표지를 둠(본 역은 `ceiling_props.rs`에 적음, 나머지와 간격은 추정) | `port/scene/stations/ceiling_props.rs`, `platform_form.rs`, `scene/station.rs` | `src/scene/stations/platform-form.ts` |
+| 47 | 5~8호선 벽에 낮은 유도등, 점검구, 중계기 함을 더함(자리는 추정) | `port/scene/stations/wall_safety.rs` | `src/scene/station.ts` |
+| 47 | 건대입구(7호선) 벽 역명판을 띠 안 한 줄로 바꾸고, 5~8호선 띠에 알루미늄 테두리를 두름 | `port/scene/station_plaques.rs` | `src/scene/station-plaques.ts` |
 | 47 | 구로역 양쪽 목에 건넘선 열 개와 시셔스를 넣음. 6·7번과 기지선이 옆 선로와 겹치던 자리는 한 벌만 그림 | `port/scene/guro_links.rs`, `guro_junction.rs`, `guro_yard.rs` | `src/scene/guro-junction.ts`, `src/scene/guro-yard.ts` |
 | 47 | 수도권 차량기지 스무 곳에 열차를 세우고 검수고를 지음. 시각에 따라 수가 다름 | `port/scene/depots/`, `seoul_land.rs`의 `siding_level`, `world/ground.rs` | `src/scene/seoul-land.ts` |
 | 47 | 경의·중앙선 용산역의 옆 선로 열두 줄과 승강장 다섯을 지도 자리로 옮겨 역 밖의 선로와 이음 | `port/scene/open_station.rs`의 `YONGSAN_ROADS` | `src/scene/openStation.ts` |

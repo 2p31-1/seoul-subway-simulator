@@ -8,8 +8,8 @@ use super::world::view::{Body, Mode, View};
 use super::yeongjong::yeongjong_span;
 use crate::course::Course;
 use crate::js::{self, PI};
-use crate::material::{Mat, Surfaces, mat};
 use crate::drive::fall::Fall;
+use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 use crate::seoul::environment::Weather;
 use crate::geom::{Color, Quaternion, Vector3, Vector4, v3};
 use std::sync::LazyLock;
@@ -83,7 +83,51 @@ pub const GROUND_COVER: [(Mat, bool, f64); 5] = [
     (Mat::STONE, false, 0.7),
     (Mat::STONE, true, 0.7),
 ];
+/// Beyond what the web covers: paved ground, platforms under the sky, roofs
+/// and trees. The last pair scales the rain and the snow. Roads have puddles of
+/// their own, and traffic keeps most of the snow off them.
+const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 23] = [
+    (mat("Sidewalk pavers"), false, 0.62, [1., 0.9]),
+    (mat("Sidewalk pavers"), true, 0.62, [1., 0.9]),
+    (mat("paving-open"), false, 0.6, [1., 0.8]),
+    (mat("paving-open"), true, 0.6, [1., 0.8]),
+    (mat("Street paving"), false, 0.5, [0., 0.55]),
+    (mat("Street markings"), false, 0.5, [0., 0.4]),
+    (mat("Seoul buildings day"), false, 0.7, [1., 1.2]),
+    (mat("Seoul buildings dusk"), false, 0.7, [1., 1.2]),
+    (mat("Seoul buildings night"), false, 0.7, [1., 1.2]),
+    // Snow only dusts the pines and hedges in photos 27467, 27468 and 19985.
+    (mat("Seoul foliage"), false, 0.55, [0.6, 0.5]),
+    (super::avenue_trees::LEAVES, false, 0.55, [0.6, 0.5]),
+    (super::avenue_trees::NEEDLES, false, 0.55, [0.6, 0.5]),
+    (super::avenue_trees::WOOD, false, 0.55, [0.8, 0.35]),
+    (mat("turf-stone"), true, 0.7, [1., 1.]),
+    (mat("turf-stone"), false, 0.7, [1., 1.]),
+    (mat("turf-rubber"), false, 0.7, [1., 1.]),
+    (mat("turf-base"), true, 0.7, [1., 1.]),
+    (mat("turf-base"), false, 0.7, [1., 0.6]),
+    (mat("turf-bed"), true, 0.7, [1., 1.]),
+    (mat("turf-cement"), true, 0.7, [1., 1.]),
+    (mat("yard-ballast"), false, 0.8, [1., 1.]),
+    (mat("blade"), false, 0.55, [0.6, 0.7]),
+    (mat("depot grass"), false, 0.7, [1., 1.]),
+];
 pub const TERRAIN_COVER: f64 = 0.68;
+
+/// How much water or snow lies under the open sky for the strength of the fall.
+/// Up to 1 more of the ground gets wet or white. Beyond it water stands higher
+/// and the snow closes over what still shows. An estimate.
+pub fn lying(strength: f64) -> f64 {
+    if strength > 0. { js::min(2., 0.3 + 0.7 * strength) } else { 0. }
+}
+
+/// Water on the roads under the open sky.
+pub fn rain(prefs: &crate::seoul::environment::Preferences) -> f64 {
+    match prefs.weather {
+        Weather::Rain => lying(Fall { weather: Weather::Rain, amount: prefs.fall }.strength()),
+        _ => 0.,
+    }
+}
 
 /// How far precipitation reaches behind and ahead before a tunnel mouth.
 pub fn weather_opening(course: &Course, d: f64) -> [f64; 2] {
@@ -245,7 +289,10 @@ impl WeatherEffects {
             (None, None) => return None,
         };
         let vector = |v: Vector4| vec![v.x, v.y, v.z, v.w];
-        for (key, copy, weight) in GROUND_COVER.into_iter().chain(skins.map(|key| (key, false, TERRAIN_COVER))) {
+        let plain = |(key, copy, weight)| (key, copy, weight, [1., 1.]);
+        let open = OPEN_COVER.into_iter().filter(|_| !WEB_LOOK);
+        let skins = skins.map(|key| plain((key, false, TERRAIN_COVER)));
+        for (key, copy, weight, [rain, snow]) in GROUND_COVER.into_iter().map(plain).chain(open).chain(skins) {
             if !kit.has(key) {
                 continue;
             }
@@ -255,7 +302,7 @@ impl WeatherEffects {
             }
             kit.edit(key, copy, |m| {
                 m.weather = Some(weight);
-                m.set_param("precipitation", now.precipitation.to_vec());
+                m.set_param("precipitation", vec![now.precipitation[0] * rain, now.precipitation[1] * snow]);
                 m.set_param("coverTrack", now.track.to_vec());
                 m.set_param("coverRoof", now.platform.to_vec());
                 m.set_param("deck", vector(now.cover.deck));
@@ -329,7 +376,7 @@ impl WeatherEffects {
         let snow = weather == Weather::Snow;
         let (p, st) = (course.frame(d), course.nearest(d));
         bridge_cover(course, d, p.y, p.pitch, &mut self.cover);
-        let lies = outside * js::min(1., 0.3 + 0.7 * strength);
+        let lies = outside * lying(strength);
         self.ground = if snow { [0., lies] } else { [lies, 0.] };
         let cars = &view.coaches[..view.coaches.len().min(12)];
         let eye = view.eye.position;
@@ -389,4 +436,21 @@ fn beads(car: Pose, view: &View, body: &Body, amount: f64) -> Beads {
         rotation.multiply(*Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), PI * 0.5));
     }
     Beads { position, rotation, size, amount }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::environment::Preferences;
+
+    #[test]
+    fn more_falls_and_more_lies() {
+        let at = |weather, fall| rain(&Preferences { weather, fall, ..Preferences::default() });
+        let wet: Vec<f64> = (0..=100).map(|i| at(Weather::Rain, f64::from(i))).collect();
+        assert_eq!((wet[0], wet[crate::drive::fall::USUAL as usize]), (0., 1.));
+        assert!(wet.windows(2).all(|w| w[1] >= w[0]) && wet[90] > wet[40] && wet[100] <= 2., "{wet:?}");
+        for weather in [Weather::Clear, Weather::Cloudy, Weather::Snow, Weather::Fog] {
+            assert_eq!(at(weather, 90.), 0.);
+        }
+    }
 }

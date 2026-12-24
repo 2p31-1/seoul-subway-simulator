@@ -1,4 +1,5 @@
 //! `src/scene/sidetrack-support.ts`.
+use super::ballast::yard_stone;
 use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
@@ -10,7 +11,7 @@ use crate::course::Course;
 use crate::geom::{BoxGeometry, Geometry, Matrix4};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -274,7 +275,11 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
         bed.elements[13] -= 0.275;
         b.add(&WALL, Mat::SEOUL_PIER, &bed, 0x99968c);
     }
-    b.add(paving, Mat::STONE, &top, 0x80776d);
+    if WEB_LOOK {
+        b.add(paving, Mat::STONE, &top, 0x80776d);
+    } else {
+        b.add(paving, yard_stone(&b.kit), &top, 0xf0f0f0);
+    }
 }
 
 #[cfg(test)]
