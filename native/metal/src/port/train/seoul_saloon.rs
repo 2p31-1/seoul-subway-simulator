@@ -5,7 +5,7 @@ use crate::train::cushion_data::{BACK as CUSHION_BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::gtx_interior::{gtx_end_bay, gtx_end_led, gtx_seats};
-use crate::train::new_metro::{broken_rails, ceiling_grille, hand_rails, lamp_seams_and_vents, side_screen};
+use crate::train::new_metro::{broken_rails, ceiling_grille, hand_rails, handle, lamp_seams_and_vents, side_screen};
 use crate::train::partition::ceiling_start;
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{MouldedSeat, SeatKind, Trim, door_monitor, maternity_seat, moulded_seat, saloon_profile, seat_colour, seat_kind};
@@ -508,7 +508,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let metal = plan.trim == Trim::Stainless;
     let nine = plan.trim == Trim::Nine;
     let gtx = plan.trim == Trim::Gtx;
-    let broken = broken_rails(plan.trim);
+    let broken = broken_rails(&f.code, plan.trim);
     let legacy = f.code == "K1" && !modern;
     let a = ceiling_start(f, g) + 0.035;
     let b = g.back - 0.04;
@@ -592,29 +592,19 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         let r = side * 0.726;
         let h = y + 1.91;
         m.rod(RAIL, STEEL, [r, h, a], [r, h, b], 0.017, 10., 0.017, true);
-        let supports = if metal {
-            12.
-        } else if nine {
-            8.
-        } else {
-            10.
-        };
-        for k in js::range_to(0., supports) {
-            let z = mix(a + 0.02, b - 0.02, k / supports);
-            if metal || gtx {
+        for k in js::range_to(0., 10.) {
+            let z = mix(a + 0.02, b - 0.02, k / 10.);
+            if gtx {
                 m.rod(RAIL, STEEL, [r, h, z], [r, t - 0.154, z], 0.014, 7., 0.014, true);
-                if side > 0. && (!gtx || k % 3. == 1.) {
-                    m.rod(RAIL, STEEL, [-r - 0.057, t - 0.154, z], [r + 0.057, t - 0.154, z], 0.014, 8., 0.014, true);
-                }
                 m.rod(RAIL, STEEL, [r, t - 0.154, z], [r, t, z], 0.018, 8., 0.018, true);
             } else {
                 let fairing = f.code == "Kc" || f.code == "Ki";
-                let mat = if nine || plan.trim == Trim::Rotem || fairing { LINING } else { RAIL };
+                let mat = if plan.trim == Trim::Rotem || fairing { LINING } else { RAIL };
                 m.tube(
                     mat,
                     if fairing { rgb(0xf0efee) } else { STEEL },
                     &[[r, h, z], [r + side * 0.048, h + 0.018, z], [side * 0.885, h + 0.218, z], [side * 0.896, t, z]],
-                    if nine || fairing { 0.029 } else { 0.015 },
+                    if fairing { 0.029 } else { 0.015 },
                     9.,
                     false,
                 );
@@ -644,6 +634,12 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             {
                 continue;
             }
+            if gtx {
+                // Blue loops under pale stems, set A06 in August 2025.
+                // https://commons.wikimedia.org/wiki/File:20250815_GTX_A06편성_내부.jpg
+                handle(m, f, r, z, k, plan.strap, rgb(0xc3c4cb));
+                continue;
+            }
             let end = if short { k % 8. == 0. || k % 8. == 7. } else { js::abs(z) > 7.75 };
             let low = h - (if end { 0.261 } else { 0.153 }) - (if !short && k % 2. == 1. { 0.054 } else { 0. });
             let grip = if plan.trim == Trim::Rotem && side < 0. { rgb(0xa22f3b) } else { plan.strap };
@@ -660,7 +656,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
                 [-0.055, -0.061],
             ];
             m.tube(LOOP, grip, &loop_shape.iter().copied().map(|[u, v]| [r + 0.98 * u, low + v, z + 0.19 * u]).collect::<Vec<_>>(), 0.0108, 8., true);
-            let belt = if nine || plan.trim == Trim::Seohae || plan.trim == Trim::Ic2 {
+            let belt = if plan.trim == Trim::Seohae || plan.trim == Trim::Ic2 {
                 grip
             } else if plan.trim == Trim::Rotem {
                 rgb(0xe2daca)
@@ -693,13 +689,13 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             m.rod(RUBBER, rgb(0x171a1d), [0., t - 0.155, z], [0., t - 0.164, z], 0.034, 12., 0.034, true);
         }
     }
-    if broken {
+    if broken || gtx {
         ceiling_grille(m, t, a, b);
         if matches!(plan.trim, Trim::Moulded | Trim::Dx) {
             lamp_seams_and_vents(m, f, t, a, b);
         }
     }
-    for n in js::range(0., if broken { 0. } else { 12. }) {
+    for n in js::range(0., if broken || gtx { 0. } else { 12. }) {
         let z = mix(a, b, (n + 0.5) / 12.);
         let vent = l / 12.
             * (if modern {

@@ -101,8 +101,8 @@ fn plans(code: &str) -> Option<Saloon> {
             aisle: hex(0xcccac8), border: hex(0x8c8f94), stripe: hex(0x469b7b), width: 0.551, ..REGIONAL
         },
         "Ko" => Saloon {
-            count: 7., pitch: 3.784 / 7., trim: Trim::Gtx, seat: hex(0x6faacb), priority: hex(0x8cb3c4), strap: hex(0x1a5166),
-            aisle: hex(0x989599), border: hex(0x454346), stripe: hex(0xb42c78), width: 0.851,
+            count: 7., pitch: 3.784 / 7., trim: Trim::Gtx, seat: hex(0x6faacb), priority: hex(0x8cb3c4), strap: hex(0x3a6d84),
+            aisle: hex(0x757071), border: hex(0x757071), stripe: hex(0xb42c78), width: 0.851,
         },
         _ => return None,
     })

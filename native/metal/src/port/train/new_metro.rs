@@ -73,20 +73,22 @@ enum Hold {
 
 /// 봉이 문마다 끊기는 차종. 6호선 628편성(1871369), 7호선 736편성(1871209), 8호선 804편성
 /// (1871197), 9호선 940편성(1871028), 신분당선 D20편성(1870810)의 사진에서 보았다. 괄호 안은
-/// https://transphoto.org/photo/ 뒤의 번호다.
-fn hold(trim: Trim) -> Option<Hold> {
+/// https://transphoto.org/photo/ 뒤의 번호다. 경강선은 371211호의 2026년 7월 사진
+/// (https://commons.wikimedia.org/wiki/File:20260707_37111편성_내부.jpg)이다.
+fn hold(code: &str, trim: Trim) -> Option<Hold> {
     match trim {
+        _ if code == "Kh" => Some(Hold::Arms),
         Trim::Moulded | Trim::Nine | Trim::Dx => Some(Hold::Arms),
         Trim::Stainless => Some(Hold::Posts),
         _ => None,
     }
 }
-pub fn broken_rails(trim: Trim) -> bool {
-    hold(trim).is_some()
+pub fn broken_rails(code: &str, trim: Trim) -> bool {
+    hold(code, trim).is_some()
 }
 
 pub fn hand_rails(m: &CoachMesh, f: &TrainSpec, plan: &Saloon, ceiling: f64, a: f64, b: f64) {
-    let Some(hold) = hold(plan.trim) else { return };
+    let Some(hold) = hold(&f.code, plan.trim) else { return };
     let h = f.floor + RAIL_HEIGHT;
     let grip = plan.strap;
     let list = rails(f, a, b);
@@ -108,7 +110,7 @@ pub fn hand_rails(m: &CoachMesh, f: &TrainSpec, plan: &Saloon, ceiling: f64, a: 
             m.box_(RAIL, STEEL, [r, ceiling - 0.005, middle], [0.07, 0.01, 0.07]);
             let count = js::floor((end - start - 0.26) / 0.33);
             for i in js::range(0., count) {
-                handle(m, f, r, mix(start + 0.14, end - 0.14, (i + 0.5) / count), i, grip);
+                handle(m, f, r, mix(start + 0.14, end - 0.14, (i + 0.5) / count), i, grip, grip);
             }
         }
     }
@@ -155,7 +157,7 @@ fn cross_handle(m: &CoachMesh, x: f64, bar: f64, z: f64, grip: f64) {
 }
 
 /// 줄 두 가닥이 봉에 걸리고, 긴 플라스틱 대 아래에 세모 손잡이가 달린다.
-fn handle(m: &CoachMesh, f: &TrainSpec, r: f64, z: f64, i: f64, grip: f64) {
+pub fn handle(m: &CoachMesh, f: &TrainSpec, r: f64, z: f64, i: f64, grip: f64, stem: f64) {
     let h = f.floor + RAIL_HEIGHT;
     let low = h - (if js::abs(z) > 7.75 { 0.261 } else { 0.165 }) - (if i % 2. == 1. { 0.054 } else { 0. });
     let shape = [
@@ -172,7 +174,7 @@ fn handle(m: &CoachMesh, f: &TrainSpec, r: f64, z: f64, i: f64, grip: f64) {
     ];
     m.tube(LOOP, grip, &shape.map(|[u, v]| [r + 0.98 * u, low + v, z + 0.19 * u]), 0.0108, 8., true);
     let top = low + js::min(0.115, (h - low) * 0.55);
-    m.rod(LOOP, grip, [r, low - 0.004, z], [r, top, z], 0.0165, 9., 0.0145, true);
+    m.rod(LOOP, stem, [r, low - 0.004, z], [r, top, z], 0.0165, 9., 0.0145, true);
     let cord = [[-0.004, top - 0.005], [-0.02, h - 0.012], [-0.017, h + 0.012], [0., h + 0.021], [0.017, h + 0.012], [0.02, h - 0.012], [0.004, top - 0.005]];
     m.tube(STRAP, rgb(0xbfc1bc), &cord.map(|[x, y]| [r + x, y, z]), 0.004, 5., false);
 }
@@ -228,7 +230,7 @@ mod tests {
 
     #[test]
     fn rails_stop_at_every_door() {
-        for code in ["K3", "K4", "K6", "K7", "K8", "K9", "Kg"] {
+        for code in ["K3", "K4", "K6", "K7", "K8", "K9", "Kg", "Kh"] {
             let f = get_train_spec(code, None);
             let list = rails(&f, -f.length / 2. + 2.3, f.length / 2. - 0.4);
             assert!(list.len() >= f.doors.len(), "{code}: {list:?}");
