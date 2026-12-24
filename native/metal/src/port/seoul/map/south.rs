@@ -270,9 +270,9 @@ fn from_change(c: &Course, d: f64) -> f64 {
     c.track.change_at.map_or(f64::INFINITY, |at| js::abs(d - at))
 }
 /// 반대 선로가 기준 선로보다 높은 만큼. 엇갈리는 자리에서 상행이 위로 지난다. 7 m와 앞뒤
-/// 길이는 추정이고, 비탈은 가장 급한 곳이 3%쯤이다.
+/// 길이는 추정이다. 기준 선로의 비탈 0.13%를 더해도 가장 급한 곳이 3%를 넘지 않는 길이다.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
-    7. * (1. - smoothstep(60., 410., from_change(c, d)))
+    7. * (1. - smoothstep(60., 440., from_change(c, d)))
 }
 /// 두 선로가 저마다의 노반이나 고가를 갖는 곳. 상판 둘의 끝이 닿지 않는 간격부터다.
 pub fn own_decks(c: &Course, d: f64) -> bool {
