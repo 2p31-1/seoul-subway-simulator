@@ -1017,6 +1017,8 @@
 {"id": "sn-pf-kf-k119", "route": "Kf", "station": "중랑", "view": "free", "spot": [-12.5, -3.19, 2.74], "fov": 70, "headlight": false, "tags": ["free", "study-north"]},
 {"id": "sn-pf-kf-k121", "route": "Kf", "station": "망우", "view": "free", "spot": [-12.5, -7.46, 2.74], "fov": 70, "headlight": false, "tags": ["free", "study-north"]},
 {"id": "sn-pf-kfg-119", "route": "KfG", "station": "광운대", "view": "free", "spot": [-12.5, -3.68, 2.74], "fov": 70, "headlight": false, "tags": ["free", "study-north"]},
-{"id": "sn-fr-k336", "route": "KcN", "station": "운천", "view": "free", "spot": [14, 38, 2.6], "yaw": -110, "pitch": 2, "fov": 78, "headlight": false, "tags": ["free", "study-north"], "note": "운천역 정면의 벽돌"}
+{"id": "sn-fr-k336", "route": "KcN", "station": "운천", "view": "free", "spot": [14, 38, 2.6], "yaw": -110, "pitch": 2, "fov": 78, "headlight": false, "tags": ["free", "study-north"], "note": "운천역 정면의 벽돌"},
+{"id": "sn-pf-kc-k124-roof", "route": "Kc", "station": "도농", "view": "free", "spot": [70, -7.46, 2.74], "fov": 70, "headlight": false, "tags": ["free", "study-north"], "note": "초록 지붕과 둥근 기둥"},
+{"id": "sn-pf-kc-k312-drum", "route": "Kc", "station": "공덕", "view": "free", "spot": [45, -3.68, 2.74], "fov": 70, "headlight": false, "tags": ["free", "study-north"], "note": "굵은 원기둥"}
 ]
 }

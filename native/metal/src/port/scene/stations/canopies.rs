@@ -315,7 +315,7 @@ fn namyangju(id: &str) -> Option<Roof> {
         "K121" => Roof { machines: STEEL, ..roof(4.98, Barrel(5.04, 0.95, 0.6), Rib::Beam) },
         "K122" => Roof { machines: STEEL, polished: true, booth: Some(0xb9c6c6), ..roof(5.05, Bent(5.62, 5.22, 5.62, 0.6), Rib::Beam) },
         "K123" => Roof { machines: row(&[0xc9cccd, 0xdad9d4]), booth: Some(0x5c8f7c), hung: true, clear: &[2, 3, 4], wall: Some(5.4), wall_posts: true, ..roof(5.3, Vaulted(0., 8.45, 5.42, 0.1, 1.8), Rib::Beam) },
-        "K124" => Roof { machines: STEEL, ..roof(5.05, Barrel(5.08, 1.15, 0.6), Rib::Beam) },
+        "K124" => Roof { shaft: Some(0.3), machines: STEEL, ..roof(5.05, Barrel(5.08, 1.15, 0.6), Rib::Beam) },
         "K125" => Roof { machines: STEEL, hung: true, open: 4, wall: Some(5.3), wall_posts: true, booth: Some(0x2b4f86), ..roof(5.2, Vaulted(0., 8.2, 5.32, 0.1, 1.8), Rib::Beam) },
         "K126" => Roof { machines: STEEL, clear: &[1, 2, 4, 5], tint: Some(0x0a704f), cladding: true, ..roof(5.1, Points(|e| vec![P(e.near - 0.6, 5.98), P((e.near + e.post) / 2. - 0.2, 5.8), P(e.post - 0.65, 5.32), P(e.post + 0.65, 5.32), P((e.far + e.post) / 2. + 0.2, 5.8), P(e.far + 0.6, 5.98)]), Rib::Beam) },
         _ => return None,
