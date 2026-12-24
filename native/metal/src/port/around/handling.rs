@@ -22,6 +22,17 @@ pub struct Signal {
     pub shown: bool,
 }
 
+/// The couplers met those of a train ahead, too slowly for an accident.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Bump {
+    /// Tells one blow from the next, in seconds.
+    pub at: f64,
+    /// In km/h.
+    pub speed: f64,
+    /// Between the front and the listener.
+    pub cars: usize,
+}
+
 /// The wipers of the windscreen.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Wiper {

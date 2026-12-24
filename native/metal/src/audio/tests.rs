@@ -348,6 +348,28 @@ fn seats_and_the_doors_beside_are_heard() {
     let cab = play("look", &|t| Around { seated: (t < 3.).then_some(true).or((t > 5.).then_some(false)), ..Default::default() });
     assert!(cab == calm);
 
+    // The train touches the one ahead after two seconds.
+    let bump = |name: &str, speed, cars| {
+        play(name, &|t| Around {
+            seated: Some(false),
+            bump: (t >= 2.).then_some(rail::Bump { at: 7., speed, cars }),
+            ..Default::default()
+        })
+    };
+    let blows = [("bump-1", 1., 0), ("bump-7-far", 7., 5), ("bump-7", 7., 0)].map(|(name, speed, cars)| {
+        let x = bump(name, speed, cars);
+        let peak = x.iter().fold(0_f32, |a, x| a.max(x.abs()));
+        let more = part(&x, 2., 2.4) - part(&calm, 2., 2.4);
+        println!("{name}: {more:+.1} dB(A), peak {peak:.2}");
+        assert!(x[..2 * HZ - 1024] == calm[..2 * HZ - 1024]);
+        assert!((part(&x, 5., 8.) - part(&calm, 5., 8.)).abs() < 0.01 && peak < 0.8);
+        more
+    });
+    assert!(blows[0] > 0.3 && blows[1] > 0.3 && blows[2] > blows[0].max(blows[1]) + 3., "{blows:?}");
+    // One from before the sound began stays silent.
+    let old = play("bump-old", &|_| Around { seated: Some(false), bump: Some(rail::Bump { at: 7., speed: 7., cars: 0 }), ..Default::default() });
+    assert!(old == calm);
+
     // The door to the next car: open from 1 s to 2 s, shut from 4 s to 5 s.
     let next = play("next-car", &|t| Around {
         seated: Some(false),

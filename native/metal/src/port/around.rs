@@ -12,7 +12,7 @@ use crate::simulation::Simulation;
 mod handling;
 mod passers;
 mod screens;
-pub use handling::{Grip, Signal, Wiper};
+pub use handling::{Bump, Grip, Signal, Wiper};
 pub use passers::{Neighbours, Passer};
 pub use screens::Screens;
 
@@ -48,6 +48,8 @@ pub struct Around {
     pub grip: Grip,
     pub signal: Signal,
     pub wiper: Wiper,
+    /// The last one of this trip.
+    pub bump: Option<Bump>,
     /// Other trains. Filled in from `Neighbours`.
     pub passers: [Option<Passer>; 3],
 }

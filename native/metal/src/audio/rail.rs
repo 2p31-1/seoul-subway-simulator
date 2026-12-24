@@ -15,6 +15,7 @@ mod around;
 mod bands;
 mod bank;
 mod body;
+mod coupler;
 mod doors;
 mod leaves;
 mod passer;
@@ -35,8 +36,9 @@ mod web_doors;
 
 pub(crate) use around::Around;
 #[cfg(test)]
-pub(crate) use seoul_port::around::Passer;
+pub(crate) use seoul_port::around::{Bump, Passer};
 use around::Surroundings;
+use coupler::Coupler;
 use leaves::Leaves;
 use bank::{Bank, Mix, Sample};
 use body::Body;
@@ -201,6 +203,7 @@ pub(super) struct Mixer {
     warning: Warning,
     wiper: Blade,
     seat: Seat,
+    coupler: Coupler,
     /// Between the cars, in front and at the back, and how far each is open.
     ends: [(Leaves, f64); 2],
     /// How much faster the motors turn than the train runs, in m/s, and how
@@ -336,6 +339,7 @@ impl Mixer {
             warning: Warning::new(rate),
             wiper: Blade::new(rate),
             seat: Seat::new(rate),
+            coupler: Coupler::new(rate),
             ends: [(); 2].map(|_| (Leaves::new(rate), 0.)),
             creep: [0., 1.],
         }
@@ -523,6 +527,7 @@ impl Mixer {
             self.warning.set(around.signal);
             self.wiper.set(around.wiper);
             self.seat.set(around.seated);
+            self.coupler.set(around.bump);
             for (door, open) in self.ends.iter_mut().zip(around.ends) {
                 door.1 = open;
             }
@@ -1064,6 +1069,7 @@ impl Mixer {
         self.warning.render([left, right], self.cab);
         self.wiper.render([left, right], self.cab + 0.1 * self.front);
         self.seat.render([left, right]);
+        self.coupler.render([left, right]);
         for (door, open) in &mut self.ends {
             door.render([left, right], *open, 0.6 * (1. - self.outside), 0.);
         }
