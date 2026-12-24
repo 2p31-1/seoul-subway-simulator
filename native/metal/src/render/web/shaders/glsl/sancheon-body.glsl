@@ -4,7 +4,7 @@
   float grime=0.,cabinLit=0.,supply=1.,rough=vPart.x/255.,metal=vPart.y/255.;
   vec3 paint=diffuseColor.rgb;
   vec3 BASE=mix(vec3(.735,.735,.715),vec3(.735,.695,.580),srt);
-  vec3 ACCENT=mix(vec3(.080,.105,.460),vec3(.058,.011,.046),srt);
+  vec3 ACCENT=mix(vec3(.100,.128,.470),vec3(.058,.011,.046),srt);
   const vec3 ROOF=vec3(.040,.043,.050),INKED=vec3(.012,.013,.016);
   float fine=cloud(place.zy*vec2(2.1,5.))*.6+cloud(place.zy*vec2(17.,3.))*.4;
   if(part>39.5&&part<40.5){
@@ -194,7 +194,7 @@
     // 문간의 안벽: 겉판의 뒷면을 가리고 문 자리만 비운다.
     float m=doorMiddle(step(48.5,part));
     if(plate(place.zy,vec2(m-.59,.725),vec2(m+.59,3.19),.075)<.004)discard;
-    paint=mix(vec3(.545,.575,.600),vec3(.690,.600,.450),srt);
+    paint=mix(vec3(.680,.700,.710),vec3(.690,.600,.450),srt);
     cabinLit=1.;supply=innerLamps.x;
   }else if(part>49.5&&part<52.5){
     // 객실 안쪽 벽: 겉의 창보다 조금 작게 뚫려 있다.
