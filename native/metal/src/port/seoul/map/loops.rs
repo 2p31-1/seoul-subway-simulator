@@ -83,14 +83,16 @@ mod tests {
     #[test]
     fn every_loop_closes_at_its_own_toe() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        let mut uneven = 0;
+        let mut uneven = std::collections::BTreeSet::new();
         for key in ["Kc", "Kf"] {
             let (plan, tracks) = departure_of(&db, key);
             let c = Course::new(&plan.line, 1., &tracks);
             for s in c.stations.iter().filter(|s| s.siding.as_deref() == Some("inner")) {
                 for side in [-1., 1.] {
                     let toes = [turnout_end(&c, s, side), far_turnout_end(&c, s, side)];
-                    uneven += (js::abs(toes[0] - toes[1]) > 15.) as usize;
+                    if js::abs(toes[0] - toes[1]) > 15. {
+                        uneven.insert(format!("{key} {} {}", s.stop.name, if side < 0. { "앞" } else { "뒤" }));
+                    }
                     let own = |d: f64| js::abs(siding_at(&c, d));
                     let far = |d: f64| js::abs(far_siding_at(&c, d) - gap_at(&c, d));
                     for (toe, road) in [(toes[0], &own as &dyn Fn(f64) -> f64), (toes[1], &far)] {
@@ -107,7 +109,10 @@ mod tests {
                 }
             }
         }
-        // data/gyeongui-loops.txt에서 안쪽 대피선을 가진 역의 상행과 하행 끝을 견준 수와 같다.
-        assert_eq!(uneven, 16);
+        // data/gyeongui-loops.txt에서 하행과 상행의 마지막 거리가 15 m 넘게 다른 가지.
+        let both = ["Kc 금촌", "Kc 서빙고", "Kc 신원", "Kc 아신", "Kc 운정", "Kc 파주", "Kf 청평"];
+        let mut table: std::collections::BTreeSet<_> = both.iter().flat_map(|name| ["앞", "뒤"].map(|side| format!("{name} {side}"))).collect();
+        table.extend(["Kc 원덕 앞", "Kf 대성리 앞"].map(String::from));
+        assert_eq!(uneven, table);
     }
 }
