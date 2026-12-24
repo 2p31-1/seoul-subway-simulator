@@ -1274,6 +1274,18 @@
 {"id": "map-kfg-sangbong-front-u", "route": "KfG", "dir": -1, "station": "상봉", "offset": 3005, "view": "front", "tags": ["map"], "note": "망우선 옆 선로"},
 {"id": "map-kfg-cover-siding-u", "route": "KfG", "dir": -1, "station": "상봉", "offset": 3040, "view": "window", "tags": ["map"], "note": "덮개 밑의 옆 선로와 유치선"},
 {"id": "map-kfg-cover-u", "route": "KfG", "dir": -1, "station": "상봉", "offset": 2830, "view": "window", "tags": ["map"], "note": "덮개 밑의 경원선 선로"},
-{"id": "map-kfg-cover-d", "route": "KfG", "dir": 1, "station": "광운대", "offset": 1250, "view": "front", "tags": ["map"], "note": "덮개를 하행 운전실에서"}
+{"id": "map-kfg-cover-d", "route": "KfG", "dir": 1, "station": "광운대", "offset": 1250, "view": "front", "tags": ["map"], "note": "덮개를 하행 운전실에서"},
+{"id": "map-kcs-gangmae-edge-d", "route": "KcS", "dir": 1, "station": "강매", "offset": 60, "view": "front", "tags": ["map"], "note": "강매 남쪽, 두 계통이 갈라지는 곳"},
+{"id": "map-kcs-gangmae-edge-u", "route": "KcS", "dir": -1, "station": "강매", "offset": -120, "view": "front", "tags": ["map"], "note": "강매 남쪽, 두 계통이 갈라지는 곳"},
+{"id": "map-ki-neunggok-edge-d", "route": "Ki", "dir": 1, "station": "능곡", "offset": 150, "view": "front", "tags": ["map"], "note": "능곡 남쪽, 경의선에서 갈라지는 곳"},
+{"id": "map-ki-neunggok-edge-u", "route": "Ki", "dir": -1, "station": "능곡", "offset": -210, "view": "front", "tags": ["map"], "note": "능곡 남쪽, 경의선에서 갈라지는 곳"},
+{"id": "map-kf-hoegi-edge-d", "route": "Kf", "dir": 1, "station": "회기", "offset": 250, "view": "front", "tags": ["map"], "note": "회기에서 1호선·중앙선과 갈라지고 만나는 곳"},
+{"id": "map-kf-hoegi-edge-u", "route": "Kf", "dir": -1, "station": "회기", "offset": -310, "view": "front", "tags": ["map"], "note": "회기에서 1호선·중앙선과 갈라지고 만나는 곳"},
+{"id": "map-kf-jungnang-edge-d", "route": "Kf", "dir": 1, "station": "중랑", "offset": 300, "view": "front", "tags": ["map"], "note": "중랑과 상봉 사이, 줄기에서 갈라지는 곳"},
+{"id": "map-kf-jungnang-edge-u", "route": "Kf", "dir": -1, "station": "중랑", "offset": -360, "view": "front", "tags": ["map"], "note": "중랑과 상봉 사이, 줄기에서 갈라지는 곳"},
+{"id": "map-kfg-sangbong-edge-d", "route": "KfG", "dir": 1, "station": "상봉", "offset": 60, "view": "front", "tags": ["map"], "note": "상봉에서 망우선이 갈라지는 곳"},
+{"id": "map-kfg-sangbong-edge-u", "route": "KfG", "dir": -1, "station": "상봉", "offset": -120, "view": "front", "tags": ["map"], "note": "상봉에서 망우선이 갈라지는 곳"},
+{"id": "map-kcd-imjingang-edge-d", "route": "KcD", "dir": 1, "station": "임진강", "offset": 200, "view": "front", "tags": ["map"], "note": "임진강 북쪽, 단선으로 들어가는 곳"},
+{"id": "map-kcd-imjingang-edge-u", "route": "KcD", "dir": -1, "station": "임진강", "offset": -260, "view": "front", "tags": ["map"], "note": "임진강 북쪽, 단선으로 들어가는 곳"}
 ]
 }

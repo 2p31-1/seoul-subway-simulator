@@ -81,7 +81,7 @@ fn shed(b: &Batch, from: f64, near: f64, far: f64, side: f64) {
         let (x, ended) = across(c, d, &SIDING);
         (!ended).then(|| (x - edge(d)) * side)
     };
-    let front = |d: f64| edge(d) + side * siding(d).map_or(3., |x| clamp(x / 2., 2.2, 3.));
+    let front = |d: f64| edge(d) + side * siding(d).map_or(3., |x| clamp(x / 2., 2., 3.));
     let back = |d: f64| across(c, d, &COVERED).0 + side * 2.5;
     // Profiles read from the front posts at 0 to the back wall at `DEEP`.
     const DEEP: f64 = 10.;
@@ -116,7 +116,7 @@ fn shed(b: &Batch, from: f64, near: f64, far: f64, side: f64) {
         b.rod(Mat::PAINT, b.coord(d, x(4.5), y + 7.), b.coord(d, x(DEEP), y + 6.15), 0.09, teal, 0.);
         // No post stands where the siding has not yet left the line, and only
         // every second frame reaches the ground (one post in view at a time).
-        if i % 6. == 0. && siding(d).is_none_or(|o| o > 4.4) {
+        if i % 6. == 0. && siding(d).is_none_or(|o| o > 4.) {
             b.box_(Mat::PAINT, d, x(0.), y + 3.1, 0.24, 6.3, 0.24, teal);
             b.rod(Mat::PAINT, b.coord(d, x(0.), y + 5.1), b.coord(d, x(0.) + side * 1.2, y + 6.4), 0.06, teal, 0.);
         }
