@@ -105,7 +105,7 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
     const SMOOTH: f64 = 30.;
     // 차체가 스치지 않을 가장 좁은 간격과, 한 노반으로 볼 가장 넓은 간격.
     // 성수의 지선은 본선 두 선로와 섬식 승강장 둘을 사이에 두고 갈라져 나온다.
-    let limits = [c.line.train.width + 0.6, if c.line.code == "K2S" { 25. } else { 9. }];
+    let limits = [c.line.train.width + 0.6, if c.line.code == "K2S" { 25. } else { 13. }];
     let n = c.samples();
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let measure = |d: f64| {
@@ -124,7 +124,9 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
     };
     let single = |d: f64| c.track.sections.iter().flatten().filter_map(|s| s.single).any(|[a, z]| d > a - 122. && d < z + 122.);
     let open_pair = |s: &Platform| {
-        s.outside && s.side < 0. && s.siding.is_none() && s.layout.as_deref() == Some("side") && !single(s.d)
+        // 곤지암과 부발은 본선 바깥에 승강장이 있고 그 너머가 대피선이다.
+        let main = s.siding.is_none() || c.line.code == "Kh" && s.siding.as_deref() == Some("inner");
+        s.outside && s.side < 0. && main && s.layout.as_deref() == Some("side") && !single(s.d)
     };
     let mapped: Vec<Option<f64>> = (0..n).map(|i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten()).collect();
     // 아직 쓸 수 없는 자리까지의 거리를 앞뒤로 훑어 잰다.
@@ -135,7 +137,8 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         if open_pair(s) && (far < s.half + 25. || !(0. ..=c.length).contains(&d)) {
             return false;
         }
-        let forked = s.siding.is_some() || s.layout.as_deref() == Some("stacked");
+        // 바깥의 대피선은 본선의 간격을 바꾸지 않는다.
+        let forked = !matches!(s.siding.as_deref(), None | Some("flank" | "inner")) || s.layout.as_deref() == Some("stacked");
         mapped[i].is_none() || c.tunnel(d) || single(d) || far < s.half + if forked { 190. } else { 25. }
     };
     let mut room = vec![f64::INFINITY; n];
