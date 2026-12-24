@@ -12,6 +12,8 @@ use crate::seoul::trunk::{main_road, siding};
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[];
+/// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
+pub const ROADS: &[super::roads::Road] = &[];
 /// 줄기 위를 달리는 구간. 한 줄에 하나.
 pub const SHARED: &[Shared] = &[
     Shared::new("K4", "K4", "진접", "오이도").only(&["급행"]),
@@ -160,6 +162,10 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     let Some((p, out)) = apart_at(c, d) else { return own };
     let [a, z] = [p.points[0][0], p.points[p.points.len() - 1][0]];
     mix(own, curve(p.points, out), smoothstep(0., 60., js::min(out - a, z - out)))
+}
+/// 대피선 분기기의 끝(m). 자료가 없는 역은 `own`이다.
+pub fn fit_turnout(_: &Course, _: &Platform, _: f64, own: f64) -> f64 {
+    own
 }
 /// 대피선까지의 거리.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {

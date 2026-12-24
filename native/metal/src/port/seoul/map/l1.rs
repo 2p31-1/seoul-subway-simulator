@@ -18,6 +18,8 @@ use std::sync::LazyLock;
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[];
+/// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
+pub const ROADS: &[super::roads::Road] = &[];
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 용산 북쪽의 급행 인상선과, 서울 급행이 달리는
 /// 서울역(지상)~용산은 줄기와 다른 선로다.
 pub const SHARED: &[Shared] = &[

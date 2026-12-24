@@ -2,10 +2,12 @@
 //! 구간(`SHARED`)을 구간을 맡은 파일에 한 줄씩 적는다. 읽는 코드는 seoul/trunk.rs에 있다.
 //! docs/rail-map.md의 "줄기" 참고.
 use super::trunk::{Shared, siding};
-use crate::course::Course;
+use super::network::Legs;
+use crate::course::{Course, Platform};
 use std::sync::LazyLock;
 mod east;
 pub mod l1;
+pub mod roads;
 mod solo;
 mod south;
 mod spread;
@@ -91,4 +93,23 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
     if c.line.code == "K4" { south::fit_rise(c, d) } else { 0. }
+}
+/// 각역 열차의 선로가 본선에서 갈라지는 역. 맡은 파일이 `ROADS`에 점열을 적으면 기준
+/// 선형이 그 선로를 지난다. 곧은 통과선은 그 기준에서 잰 `fit_siding`이 놓는다.
+pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) {
+    let rows = match key {
+        "K1" | "K1S" | "K1D" => l1::ROADS,
+        "Kc" | "KcS" | "KcD" | "KcN" | "Kf" | "KfG" | "Ki" => east::ROADS,
+        "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::ROADS,
+        _ => solo::ROADS,
+    };
+    roads::over(rows, key, names, forward, back);
+}
+/// 대피선 분기기의 끝. `side`는 역에서 본 앞뒤이고, `own`은 승강장 끝에서 잰 지금의 식이다.
+/// `fit_siding`이 0이 되는 자리와 같아야 분기기가 선로 위에 놓인다.
+pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
+    match c.line.code.as_str() {
+        "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
+        _ => own,
+    }
 }

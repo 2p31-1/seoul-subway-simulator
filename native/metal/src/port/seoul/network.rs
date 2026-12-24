@@ -1321,6 +1321,10 @@ fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Bo
         let [a, b] = back[0][0];
         back[0].insert(0, [a + dx * 80., b + dz * 80.]);
     }
+    if on_lanes(key) {
+        let names: Vec<&str> = stops.iter().map(|s| s.name.as_str()).collect();
+        super::map::fit_legs(key, &names, &mut forward, &mut back);
+    }
     over_roads(key, &mut forward, &mut back);
     Prepared { stops: stops.clone(), forward, back }
 }
