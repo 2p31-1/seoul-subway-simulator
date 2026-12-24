@@ -92,7 +92,8 @@ const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 10] = [
     (mat("Seoul buildings day"), false, 0.7, [1., 1.2]),
     (mat("Seoul buildings dusk"), false, 0.7, [1., 1.2]),
     (mat("Seoul buildings night"), false, 0.7, [1., 1.2]),
-    (mat("Seoul foliage"), false, 0.55, [0.6, 1.]),
+    // Snow only dusts the pines and hedges in photos 27467, 27468 and 19985.
+    (mat("Seoul foliage"), false, 0.55, [0.6, 0.5]),
 ];
 pub const TERRAIN_COVER: f64 = 0.68;
 
