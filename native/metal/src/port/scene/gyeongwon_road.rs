@@ -162,16 +162,53 @@ const LINKS: &[Link] = &[
 // The stacked portion of Seobinggo-ro is squeezed between the embankment
 // and the hillside. Aerial imagery shows the upper two-lane road 175357600
 // over 921806374 and their flare into Ttukseom-ro 1491915091 / 1395426736.
-// Correct the default 17 m width and align both decks with the west bank
-// of the simulated Kc pair. Neighbouring chains share their shifted nodes.
-/// How far west the upper road moves at each easting so that its axis falls
-/// within a metre of that of the lower one. The map draws them side by side.
-/// Both have two lanes in a box 9.9 m wide (Dumugae Bridge, Seoul's 2017
-/// inspection, opengov.seoul.go.kr/public/14410138).
-const UPPER: [[f64; 2]; 12] = [
-    [2979., 0.], [3000., 3.], [3021., 4.65], [3051., 4.05], [3089., 3.6], [3127., 3.75],
-    [3166., 3.], [3204., 2.45], [3242., 2.7], [3281., 2.65], [3320., 2.7], [3363., 2.8],
+// Correct the default 17 m width and lay both roads on the axis of the box
+// (9.9 m wide with two lanes to a level, Seoul's 2017 inspection,
+// opengov.seoul.go.kr/public/14410138). Neighbouring chains share their
+// shifted nodes.
+/// Middle of both roadways of Dumugae Bridge, the double-deck box of
+/// Seobinggo-ro, from Hannam to Oksu. It follows OSM way 175357600, moved
+/// 1.4 m uphill to clear the catenary poles beside it.
+const DUMUGAE: [[f64; 2]; 11] = [
+    [2984.5, 3861.1],
+    [2991.3, 3851.6],
+    [2998.8, 3840.3],
+    [3006.4, 3828.8],
+    [3013.4, 3815.6],
+    [3022.3, 3797.7],
+    [3087.1, 3663.4],
+    [3155.5, 3524.3],
+    [3367.8, 3091.7],
+    [3378.6, 3070.2],
+    [3387.5, 3052.2],
 ];
+/// Draws a point beside the box onto its axis. Before and behind the box the
+/// road returns to where it was within `lead` and `tail` metres.
+fn onto_dumugae([x, z]: [f64; 2], lead: f64, tail: f64) -> [f64; 2] {
+    let last = DUMUGAE.len() - 2;
+    let (mut start, mut best) = (0., (f64::INFINITY, [x, z], 0.));
+    for (i, w) in DUMUGAE.windows(2).enumerate() {
+        let (dx, dz) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+        let l = js::hypot(&[dx, dz]);
+        let mut t = ((x - w[0][0]) * dx + (z - w[0][1]) * dz) / l;
+        // The first and the last piece run on past the ends of the box.
+        if i > 0 {
+            t = js::max(0., t);
+        }
+        if i < last {
+            t = js::min(l, t);
+        }
+        let at = [w[0][0] + dx * t / l, w[0][1] + dz * t / l];
+        let away = js::hypot(&[at[0] - x, at[1] - z]);
+        if away < best.0 {
+            best = (away, at, start + t);
+        }
+        start += l;
+    }
+    let (_, at, t) = best;
+    let k = smoothstep(-lead, 0., t) * (1. - smoothstep(start, start + tail, t));
+    [x + (at[0] - x) * k, z + (at[1] - z) * k]
+}
 fn oksu_approach(row: &Road) -> Option<Road> {
     let &Road { x, z, u, v, salt: id, .. } = row;
     let upper = id == 5232. || id == 1077.;
@@ -180,19 +217,10 @@ fn oksu_approach(row: &Road) -> Option<Road> {
     }
     let shift = |x: f64, z: f64| {
         if upper {
-            // Directly above the lower road as far as the east end of the box,
-            // where the two part before their levels meet.
-            let n = UPPER.windows(2).position(|k| x <= k[1][0]);
-            let a = match n {
-                _ if x <= UPPER[0][0] => 0.,
-                Some(n) => {
-                    let ([p, q], [r, s]) = (UPPER[n], UPPER[n + 1]);
-                    q + (s - q) * (x - p) / (r - p)
-                }
-                None => UPPER[UPPER.len() - 1][1],
-            };
-            let dx = (a + 11.158 * smoothstep(3363., 3385., x)) * (1. - smoothstep(3385., 3449., x));
-            return [x - dx, z - dx * 0.5];
+            // Past the east end of the box the upper road has to clear the
+            // lower one before their levels meet.
+            let dx = 4. * smoothstep(3385., 3412., x) * (1. - smoothstep(3412., 3470., x));
+            return onto_dumugae([x - dx, z - dx * 0.5], 30., 30.);
         }
         // Keep the two one-way roads apart in front of Hannam station.
         // The lower one returns under the upper one at its bridge start.
@@ -200,7 +228,7 @@ fn oksu_approach(row: &Road) -> Option<Road> {
         let w = smoothstep(2526., 2550., x) * (1. - 0.82 * separated);
         let mix = smoothstep(2955., 3065., x);
         let dx = (4.4 + 1.61 * mix + 1.73 * smoothstep(3377., 3402., x)) * w * (1. - smoothstep(3414., 3464., x));
-        [x - dx, z - 7.7 * w * (1. - mix) - 0.5 * dx * mix]
+        onto_dumugae([x - dx, z - 7.7 * w * (1. - mix) - 0.5 * dx * mix], 30., 45.)
     };
     let ([x1, z1], [u1, v1]) = (shift(x, z), shift(u, v));
     let mut r = Road { x: x1, z: z1, u: u1, v: v1, ..row.clone() };
@@ -208,7 +236,9 @@ fn oksu_approach(row: &Road) -> Option<Road> {
     if !upper || mid >= 3363. {
         // Start the two-lane section at the bend by Hannam's east end.
         // Extending the taper one segment further clips the platform buffer.
-        let lanes = if mid < 2745. || mid >= 3377. && mid < 3396. { 3. } else { if mid < 3377. { 2. } else { 4. } };
+        // The walls of the box stand 8.7 m apart, so both widen behind it.
+        let wide = if upper { 3430. } else { 3396. };
+        let lanes = if mid < 2745. || mid >= 3389. && mid < wide { 3. } else { if mid < 3389. { 2. } else { 4. } };
         r.width = if lanes == 2. { 7. } else { if lanes == 3. { 10. } else { 14. } };
         r.forward = lanes;
     }
