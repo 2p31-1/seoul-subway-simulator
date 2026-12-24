@@ -11,6 +11,7 @@ use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
 use super::stations::line2_campus::print;
 use super::stations::nine_machines::{lift_block, machines, safety_zone};
+use super::stations::nine_relief::relief;
 use super::stations::nine_sheet::{route_sheet, transfer_sheet};
 use super::station_survey::{station_survey, Lights};
 use crate::canvas::{Align, Baseline, Font, css};
@@ -416,6 +417,18 @@ pub fn nine_station(
                         b.box_(Mat::STEEL, d + o * 0.63, x + s * 0.104, h - 0.392, 0.036, 0.061, 0.043, 0x777776);
                     }
                 }
+            }
+            // One cabinet to a wall, at a name board clear of benches and machines.
+            let relief_at = match code as u32 {
+                928 => Some((-9., 0.)),
+                // At VHS Medical Center it stands to the left of the name.
+                938 => Some((27., -1.75)),
+                _ => None,
+            };
+            if let Some((at, beside)) = relief_at.filter(|_| side && !WEB_LOOK)
+                && js::abs(d - mid - at * b.course.dir) < 0.1
+            {
+                relief(b, d + beside * s * b.layout_sign(d), x + s * 0.02, s, f, code == 938.);
             }
             if code == 906. && panel.is_some() && s * b.course.dir == -1. && js::abs(d - mid) < 4. {
                 // Rescue equipment under the name on the Magongnaru side.

@@ -42,6 +42,7 @@ pub mod migeum_wall;
 pub mod nine_ceiling;
 pub mod nine_desk;
 pub mod nine_late;
+pub mod nine_relief;
 pub mod nine_sheet;
 pub mod nine_exits;
 pub mod nine_machines;
