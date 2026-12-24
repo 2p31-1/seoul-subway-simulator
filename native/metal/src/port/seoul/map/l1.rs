@@ -1031,17 +1031,52 @@ mod tests {
         }
         assert!(read(&rows, 151.).is_none() && read(&rows, -1.).is_none());
     }
-    /// 줄기는 지상에서 OSM의 점마다 0.5 m 안을 지난다. 두 점 사이의 현이 아니라 점에서 잰다.
+    /// OSM의 꺾인 점 `q`를 둥글린 곳. 지도는 분기기를 한 점의 꺾임으로 적지만 실제 레일은 곡선으로 돈다.
+    /// 꺾인 각에서 번호를 얻고(1/N = 2 tan(각/2)), 반지름은 리드 곡선의 기하인 2·궤간·N²로 둔다. 곡선은
+    /// 양옆 변의 절반을 넘지 못하므로, 점이 촘촘한 보통 곡선은 거의 움직이지 않는다.
+    fn rounded([p, q, r]: [[f64; 2]; 3]) -> [f64; 2] {
+        const GAUGE: f64 = 1.435;
+        let leg = |to: [f64; 2]| {
+            let (x, z) = (to[0] - q[0], to[1] - q[1]);
+            let far = js::hypot(&[x, z]);
+            ([x / far, z / far], far)
+        };
+        let ((a, m), (b, n)) = (leg(p), leg(r));
+        let half = (std::f64::consts::PI - (a[0] * b[0] + a[1] * b[1]).clamp(-1., 1.).acos()) / 2.;
+        if !half.is_finite() || half < 1e-4 {
+            return q;
+        }
+        let number = 0.5 / half.tan();
+        let tangent = (2. * GAUGE * number * number * half.tan()).min(m / 2.).min(n / 2.);
+        // 원호의 가운데는 꺾인 점에서 두 변의 가운데 쪽으로 이만큼 들어온다.
+        let inward = tangent * (half / 2.).tan();
+        let (x, z) = (a[0] + b[0], a[1] + b[1]);
+        let size = js::hypot(&[x, z]);
+        [q[0] + x / size * inward, q[1] + z / size * inward]
+    }
+    #[test]
+    fn a_kink_becomes_the_curve_of_a_turnout() {
+        // 100 m 변의 1:8 꺾임은 궤간의 1/4쯤 들어오고, 곧은 점과 촘촘한 완만한 곡선은 그대로다.
+        let bend = |leg: f64, angle: f64| rounded([[-leg, 0.], [0., 0.], [leg * angle.cos(), leg * angle.sin()]]);
+        let turnout = bend(100., (1f64 / 8.).atan());
+        assert!((js::hypot(&turnout) - 1.435 / 4.).abs() < 0.01 && turnout[1] > 0., "{turnout:?}");
+        assert_eq!(bend(100., 0.), [0., 0.]);
+        assert!(js::hypot(&bend(20., 0.02)) < 0.06);
+    }
+    /// 줄기는 지상에서 OSM의 점마다 0.5 m 안을 지난다. 두 점 사이의 현이 아니라 점에서 재고, 꺾인 점은
+    /// 어디서나 `rounded`로 둥글린다.
     #[test]
     fn the_trunk_follows_the_map() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let mut far: Vec<String> = vec![];
         for key in ["K1", "K1S"] {
             let [c, _] = db.trunk(key);
-            let open = c.track.path.iter().filter(|p| p[2] > 0. && p[2] < c.length && !c.tunnel(p[2]));
+            let open = c.track.path.windows(3).filter(|w| w[1][2] > 0. && w[1][2] < c.length && !c.tunnel(w[1][2]));
             let mut count = 0;
-            for &[x, z, d] in open {
+            for near in open {
                 count += 1;
+                let d = near[1][2];
+                let [x, z] = rounded(std::array::from_fn(|i| [near[i][0], near[i][1]]));
                 let d = along(&c, [x, z], d);
                 // 줄기를 타는 곳의 점열은 줄기의 것이라 줄기에서 잰다. 구로에서는 줄기의 옆 선로를 달린다.
                 if beside_view(&c, d).is_some() {
