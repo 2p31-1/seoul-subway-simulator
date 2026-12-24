@@ -11,6 +11,7 @@ use crate::scene::daebang_platforms::island_span;
 use crate::scene::guil::CENTRES;
 use crate::scene::guro_junction::run_level;
 use crate::scene::guro_yard::{guro_layout, guro_station};
+use crate::scene::gyeongin_station::get_gaebong;
 use crate::scene::han::han_layout;
 use crate::scene::turnout::platform_reach;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
@@ -51,8 +52,7 @@ pub const SHARED: &[Shared] = &[
     // 동인천 남쪽의 급행 선로가 완행에 닿는 곳까지다.
     Shared::new("K1", "K1", "용산", "동인천").beside(fast).levels(fast_levels).only(&["급행", "일반·급행선"]).reach(EXPRESS_THROAT, 740.),
     // 개봉과 오류동 사이의 건넘선에서 완행 선로로 옮긴다.
-    Shared::new("K1", "K1", "용산", "개봉").beside(fast).levels(fast_levels).only(&["구로 착발"]).reach(EXPRESS_THROAT, 700.),
-    Shared::new("K1", "K1", "오류동", "인천").only(&["구로 착발"]).reach(400., 160.),
+    Shared::new("K1", "K1", "용산", "인천").beside(guro_local).levels(fast_levels).only(&["구로 착발"]).reach(EXPRESS_THROAT, 160.),
     Shared::new("K1S", "K1", "연천", "구로").beside(south).levels(south_levels).only(&["일반"]).reach(160., YARD),
     Shared::new("K1S", "K1S", "연천", "신창").beside(rapid).only(&["급행", "경원 급행"]),
     Shared::new("K1S", "K1", "남영", "구로").beside(main_line).levels(main_levels).only(&["서울 급행"]).reach(PORTAL, YARD),
@@ -321,6 +321,16 @@ const FAN: f64 = 160.;
 /// 경인선과 용산~구로의 급행 선로.
 pub fn fast(c: &Course, d: f64) -> Pair {
     beside(c, d, 0)
+}
+/// 구로에서 떠나거나 끝나는 완행. 개봉까지 급행 선로를 달리고 그 남쪽의 건넘선(gyeongin_station.rs)에서
+/// 완행 선로로 옮긴다.
+pub fn guro_local(c: &Course, d: f64) -> Pair {
+    let over = get_gaebong(c).map_or(0., |plan| plan.turn(d));
+    if over == 1. {
+        return [0., gap_at(c, d)];
+    }
+    let [down, up] = fast(c, d);
+    [mix(down, 0., over), mix(up, gap_at(c, d), over)]
 }
 /// 경부 본선. 서울 급행이 달린다.
 pub fn main_line(c: &Course, d: f64) -> Pair {
