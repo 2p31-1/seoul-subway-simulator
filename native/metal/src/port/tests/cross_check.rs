@@ -14,7 +14,8 @@ use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
 use seoul_port::scene::stations::neighbour::neighbour_roads;
 use seoul_port::scene::turnout::platform_end;
 use seoul_port::scene::lane_station;
-use seoul_port::scene::way::{far_siding_at, gap_at, side_roads, siding_at};
+use seoul_port::scene::other_lines::{axis, other_roads, rise};
+use seoul_port::scene::way::{far_siding_at, gap_at, laid, side_roads, siding_at};
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
 use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
 use seoul_port::seoul::map::l1::{fast_levels, open_roads};
@@ -32,6 +33,16 @@ struct Ride {
     dir: f64,
     name: String,
     course: Arc<Course>,
+    /// 첫 정차역부터 끝 정차역까지. 노선의 나머지는 이 열차가 다니지 않는다.
+    span: [f64; 2],
+}
+/// 시각표의 열차가 역에서 더 나아가는 길이와, 열차에서 내다보이는 길이.
+const OVERRUN: f64 = 200.;
+const SIGHT: f64 = 600.;
+impl Ride {
+    fn runs(&self, d: f64, more: f64) -> bool {
+        d >= self.span[0] - more && d <= self.span[1] + more
+    }
 }
 
 /// 계통과 방향마다 기본 열차 하나와, 시각표에 있는 종별마다 가장 긴 열차 하나.
@@ -50,7 +61,17 @@ fn rides(only: Option<&[&str]>) -> Vec<Ride> {
             let mut make = |kind: &str, from: usize, booking: Option<&Booking>| {
                 let (plan, tracks) = departure(&db, key, from, dir, booking, None);
                 let way = if dir > 0. { "하행" } else { "상행" };
-                out.push(Ride { key: key.into(), dir, name: format!("{key} {way} {kind}"), course: Arc::new(Course::new(&plan.line, dir, &tracks)) });
+                let course = Arc::new(Course::new(&plan.line, dir, &tracks));
+                // K1S와 K1D의 용산~구로 셔틀처럼 노선의 일부만 달리는 열차가 있다.
+                let ends = booking.map(|b| [b.run.calls.first().unwrap(), b.run.calls.last().unwrap()].map(|c| c.station as usize - shift));
+                let span = ends.filter(|_| key != "K2" && key != "K6").map_or([0., course.length], |ends| {
+                    let at = |i: usize| course.stations.iter().find(|s| s.i == i).map(|s| s.d);
+                    match ends.map(at) {
+                        [Some(a), Some(z)] if a < z => [a, z],
+                        _ => [0., course.length],
+                    }
+                });
+                out.push(Ride { key: key.into(), dir, name: format!("{key} {way} {kind}"), course, span });
             };
             if key != "K9X" {
                 make("기본", if dir > 0. { 0 } else { line.stops.len() - 1 }, None);
@@ -139,6 +160,8 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
 /// 자기 레일과 높이가 다를 수 있는 옆 선로: 노량진~신도림의 네 선로와 구로 남쪽의 갈림.
 fn raised(c: &Course, d: f64) -> Vec<[f64; 2]> {
     let mut out: Vec<[f64; 2]> = open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).collect();
+    // 다른 계통의 기준 선형에서 온 옆 선로.
+    out.extend(other_roads(c).filter(|(_, [a, z])| *a <= d && d <= *z).map(|(i, _)| [axis(c, i, d), rise(c, i, d)]));
     // 안양천을 건너는 급행 두 선로는 상행 완행과 같은 높이다.
     if let Some([y, _]) = fast_levels(c, d).filter(|_| c.line.code == "K1" && c.track.lane.is_none()) {
         out.extend(side_roads(c, d).map(|x| [x, y - c.frame(d).y]));
@@ -153,7 +176,7 @@ fn home(c: &Course, d: f64) -> (&Course, f64) {
     let mut out = (c, d);
     let mut here = (map, at);
     while let Some((trunk, at, own)) = beside_view(here.0, here.1) {
-        if !roads(trunk, at).iter().any(|x| (x - own).abs() < 0.05) {
+        if !laid(here.0, here.1) {
             break;
         }
         here = (&**trunk, at);
@@ -283,12 +306,12 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
     at.extend((0..=(c.length / 100.) as usize).map(|i| i as f64 * 100.));
     at.sort_by(f64::total_cmp);
     at.dedup();
-    for d in at {
+    for d in at.into_iter().filter(|d| list[n].runs(*d, OVERRUN)) {
         let own = c.frame(d);
         for (m, close) in near(list, grid, n, d) {
             let e = &list[m].course;
             let (f, x, y) = foot(e, own.x, own.z, close);
-            if f < 0. || f > e.length {
+            if f < 0. || f > e.length || !list[m].runs(f, SIGHT) {
                 continue;
             }
             // 옆 선로를 달리는 열차는 줄기가 그린 선로를 본다.
@@ -324,10 +347,13 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             }
         }
     }
-    for s in c.stations.iter().filter(|s| !s.absent) {
+    for s in c.stations.iter().filter(|s| !s.absent && list[n].runs(s.d, 0.)) {
         for (m, close) in near(list, grid, n, s.d) {
             let e = &list[m].course;
             let t = e.nearest(close);
+            if !list[m].runs(t.d, SIGHT) {
+                continue;
+            }
             if t.absent || t.stop.name != s.stop.name || t.stop.code != s.stop.code || (t.d - close).abs() > 150. {
                 continue;
             }

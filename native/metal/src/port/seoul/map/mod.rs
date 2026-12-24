@@ -87,7 +87,7 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
 
 /// 자기 선로로 옆을 나란히 달리는 다른 계통.
 pub fn beside(key: &str) -> &'static [&'static str] {
-    east::BESIDE.iter().find(|row| row.0 == key).map_or(&[], |row| row.1)
+    east::BESIDE.iter().chain(l1::BESIDE).find(|row| row.0 == key).map_or(&[], |row| row.1)
 }
 /// 레일 높이표를 고치는 자리. `stops`는 역의 이름과 거리, `profile`은 [거리, 높이, 평평한
 /// 반길이]이고 거리 순서다. 기울기 제한은 이 뒤에 걸린다.
@@ -128,6 +128,7 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
 pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
     match c.line.code.as_str() {
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
+        "K1" | "K1S" | "K1D" => l1::fit_turnout(c, st, side, own),
         "K3" | "Kh" => solo::fit_turnout(c, st, side, own),
         _ => own,
     }

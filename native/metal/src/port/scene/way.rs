@@ -80,7 +80,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard};
-use crate::seoul::map::l1::{open_limits, open_roads};
+use crate::seoul::map::l1::{open_limits, open_roads, unused};
 use crate::seoul::map::{fit_far, fit_gap, fit_siding};
 use crate::seoul::trunk::{Home, beside_view, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -1768,7 +1768,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 rails.extend([siding_at(c, d), far_siding_at(c, d)]);
             }
             rails.extend(mapped_axes(c, d));
-            rails.extend(open_roads(c, d).into_iter().flat_map(|r| [r[0][0], r[1][0]]));
+if let Some(r) = open_roads(c, d) {
+                // Mains on the level between the player's two roads hang from the same portals.
+                let list = if r[0][0] == 0. && r[2][1] == 0. { &r[2..] } else { &r[..2] };
+                rails.extend(list.iter().map(|r| r[0]).filter(|x| js::abs(x - gap_at(c, d)) > 0.02 && js::abs(*x) > 0.02));
+            }
             let around = |rails: &[f64], margin: f64| {
                 support(b, d, rails, js::min_of(rails.iter().copied()) - margin, js::max_of(rails.iter().copied()) + margin)
             };
@@ -1962,9 +1966,9 @@ fn common(c: &Course, a: f64, z: f64) -> bool {
 }
 /// Whether the trunk lays the road this train runs on. Where it does not, the
 /// train brings its own.
-fn laid(c: &Course, d: f64) -> bool {
+pub fn laid(c: &Course, d: f64) -> bool {
     let Some((trunk, at, own)) = beside_view(c, d) else { return true };
-    own == 0. || road_axes(trunk, at, false).iter().any(|x| js::abs(x - own) < 0.05)
+    own == 0. || unused(trunk, at, own) || road_axes(trunk, at, false).iter().any(|x| js::abs(x - own) < 0.05)
 }
 /// `track_section` beside the roads that were on screen when it was asked for.
 pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, streets: Option<OnStreet>) -> TrackSection {
@@ -2717,6 +2721,13 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let lay = |list: [usize; 2]| {
         let beds = TrackBeds::new(b, a, z, 1., &roads);
         for i in list {
+            // Not those the course draws as its own pair or its refuge tracks.
+            let mid = (a + z) / 2.;
+            let drawn = [0., gap_at(c, mid), siding_at(c, mid), far_siding_at(c, mid)];
+            let level = open_roads(c, mid).map_or(0., |r| r[i][1]);
+            if js::abs(level) < 1. && drawn.iter().any(|x| js::abs(x - roads(mid)[i]) < 0.02) {
+                continue;
+            }
             let axis = |d: f64| roads(d)[i];
             beds.lay(&axis, |r| r[i]);
             for q in [-0.751, 0.751] {
@@ -2730,6 +2741,9 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let drop = |c: &Course, d: f64| open_roads(c, d).map_or(0., |r| r[2][1]);
     b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
         lay([2, 3]);
+        if roads((a + z) / 2.)[0] == 0. && drop(c, (a + z) / 2.) == 0. {
+            return;
+        }
         supports(a, z, |d, _| {
             // Inside the box and its ramps the wire hangs from the walls.
             if drop(c, d) > -1.5 {
