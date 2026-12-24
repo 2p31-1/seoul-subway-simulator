@@ -14,6 +14,11 @@ pub(crate) use crosswalk::{at_crossing, at_signal};
 pub(crate) use roadside::{at_grate, at_tree};
 pub(crate) use vending::at_vending;
 
+/// Standalone round post with amber bands. The foot rests on the pavement.
+pub(crate) fn striped_bollard(b: &Batch, p: super::Vector3, yaw: f64, lod: Lod) -> super::Vector3 {
+    market::bollard(&Frame::new(b, p, yaw), lod)
+}
+
 /// Keep all the small items in the host surface's frame. It can slope in
 /// both directions. Only the camera-distance centre is in world space.
 fn on_surface(b: &Batch, pose: Matrix4, build: impl Fn(&Batch, Lod)) {
@@ -193,7 +198,7 @@ pub(super) fn samples(test: &mut impl FnMut(&str, usize, &dyn Fn(&Batch, super::
     test("D3-Gutter", 150, &|b, p, yaw, seed, lod| {
         roadside::gutter(&Frame::new(b, p, yaw), seed, lod)
     });
-    test("D5-Market", 600, &|b, p, yaw, _, lod| market::bollard(&Frame::new(b, p, yaw), lod));
+    test("D5-Market", 600, &|b, p, yaw, _, lod| striped_bollard(b, p, yaw, lod));
     test("D5-Post", 150, &|b, p, yaw, _, lod| {
         let f = Frame::new(b, p, yaw);
         f.block(0., 0.3625, 0., 0.147, 0.725, 0.147, 0x393c3d);

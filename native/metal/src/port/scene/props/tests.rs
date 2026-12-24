@@ -112,6 +112,9 @@ fn models(mut test: impl FnMut(&str, usize, &Build<'_>)) {
     alley::samples(&mut test);
     yard_detail::samples(&mut test);
     belongings::samples(&mut test);
+    forecourt_cycles::samples(&mut test);
+    forecourt_street::samples(&mut test);
+    forecourt_transit::samples(&mut test);
     for cover in [PoleCover::Studded, PoleCover::Hazard] {
         test(&format!("E1-{cover:?}"), 1500, &|b, p, y, s, l| {
             pole_cover(b, p, y, s, l, 0.34, cover)
@@ -148,7 +151,9 @@ fn every_model() {
             (size, model)
         };
         let origin = v3(0., 0., 0.);
-        let portable = name.starts_with("Alley-") || name.starts_with("Yard-") || name.starts_with("Bag-");
+        let forecourt =
+            name == "D5-Market" || name.starts_with("Cycle-") || name.starts_with("Forecourt-") || name.starts_with("Transit-");
+        let portable = forecourt || name.starts_with("Alley-") || name.starts_with("Yard-") || name.starts_with("Bag-");
         for seed in [17, 42] {
             let mut near = 0;
             for lod in [Lod::Near, Lod::Mid] {
@@ -181,7 +186,15 @@ fn every_model() {
                 }
                 let (count, bounds) = check(name, &m, &fixture.kit, size, origin, 0.);
                 let (rot_size, rot) = run(seed, lod, origin, 0.86);
-                assert_eq!(count, check(name, &rot, &fixture.kit, rot_size, origin, 0.86).0);
+                let (rot_count, rot_bounds) = check(name, &rot, &fixture.kit, rot_size, origin, 0.86);
+                assert_eq!(count, rot_count);
+                if forecourt {
+                    assert_eq!(size, rot_size, "{name} reservation changed with direction");
+                    assert!(count > 0, "{name} missing in {lod:?}");
+                    for (a, b) in bounds.into_iter().zip(rot_bounds) {
+                        assert!((a - b).abs() < 0.01, "{name} local bound {a} -> {b}");
+                    }
+                }
                 if portable {
                     if lod == Lod::Near {
                         near = count;
