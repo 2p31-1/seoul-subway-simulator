@@ -2939,7 +2939,7 @@ impl Core {
                 }
                 let aside = d < stairs - 3. || d > stairs + 12.;
                 if foot_seat_stop(&self.c.line.code, &st.stop.code) && i % 4. == (if x == line { 1. } else { 3. }) && aside {
-                    foot_seat(b, d, x, f);
+                    foot_seat(b, d, x, f, radius);
                 }
                 if let Some(color) = twin_bench_color(&self.c.line.code, &st.stop.code).filter(|_| i % 3. == 1.) {
                     twin_bench(b, d + 3.1, x, f, color);

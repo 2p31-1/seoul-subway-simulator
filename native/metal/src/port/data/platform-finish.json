@@ -193,6 +193,7 @@
 {"route":"Kf","ids":["P125"],"through":"glass"},
 {"route":"Kf","ids":["P126"],"through":"glass"},
 {"route":"K8","ids":["822"],"vending":"#b3202a"},
+{"route":"K3","ids":["313"],"vending":"#d3cb52"},
 {"route":"K7","ids":["715"],"vending":"#0f6b45"},
 {"route":"K7","ids":["714","715","750"],"hoops":true},
 {"route":"K7","ids":["754"],"guide":false,"radius":0.64,"bandHeight":0.74,"collar":true},

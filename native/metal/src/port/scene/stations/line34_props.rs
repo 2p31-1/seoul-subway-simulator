@@ -2,9 +2,11 @@
 //!
 //! Single objects read from platform photographs of Lines 3 and 4. Links are in
 //! docs/seoul-line34-platforms.md. Sizes and places along the platform are estimates.
-use crate::js;
+use crate::canvas::css;
+use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, HALF, P, P3, WHITE};
+use crate::scene::stations::hall_fittings::print;
 use crate::scene::stations::plastic_seats::EIGHT;
 use crate::scene::stations::platform_furniture::Shop;
 
@@ -76,7 +78,24 @@ pub fn foot_seat_stop(route: &str, id: &str) -> bool {
     (route, id) == ("K3", "328")
 }
 /// Anguk: white eight-sided seat on a narrower foot round some of the columns.
-pub fn foot_seat(b: &Batch, d: f64, x: f64, f: f64) {
+/// Its sides are pierced with rows of small upright slots (848).
+pub fn foot_seat(b: &Batch, d: f64, x: f64, f: f64, side: f64) {
+    let holes = print(b, "foot-seat-holes", 512., 768., 0., |p| {
+        p.set_fill_style(css("#e9e9e7"));
+        p.fill_rect(0., 0., 512., 768.);
+        p.set_fill_style(css("#4a4a4a"));
+        for i in 0..26 {
+            for j in 0..32 {
+                // Gaps scattered along each file.
+                if (i * 7 + j * 5 + i * j) % 6 != 0 {
+                    p.fill_rect(20. + f64::from(i) * 18.4, 16. + f64::from(j) * 23.2, 4.5, 13.);
+                }
+            }
+        }
+    });
+    for (o, q, turn) in [(0., 1., HALF), (0., -1., -HALF), (1., 0., PI), (-1., 0., 0.)] {
+        b.face(holes, d + o * (side + 0.004), x + q * (side + 0.004), f + 1.72, side * 1.86, 2.1, turn, WHITE, 0.);
+    }
     b.place(&EIGHT, Mat::BASE, d, x, f + 0.17, 1., 0.34, 1., 0xdededb);
     b.place(&EIGHT, Mat::BASE, d, x, f + 0.4, 1.36, 0.12, 1.36, 0xf0f0ee);
     b.face(Mat::SHADOW, d, x, f + 0.03, 3.3, 3.3, 0., WHITE, -HALF);
