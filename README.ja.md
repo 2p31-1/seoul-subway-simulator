@@ -52,4 +52,4 @@ npm start
 
 英語・日本語のIssueやプルリクエストを歓迎します。現在遊べる都市は東京です。別の都市については、[隣り合う2駅や車両1両から提案する手順](docs/adding-a-city.md)をご覧ください。素材の出所や再配布条件が分からない場合は、ファイルを添付する前に出典のリンクを共有してください。
 
-自作コードは[MITライセンス](LICENSE)です。画像、マーク、編集音源、地図、運行データは[それぞれの利用条件](ASSETS.md)に従います。[地理データ](public/licenses/data.md)・[車両](public/licenses/trains.md)・[運行情報](public/licenses/live.md)・[音](public/licenses/audio.md)・[画像](public/licenses/art.md)の出典もご確認ください。
+自作コードは[MITライセンス](LICENSE)です。画像、マーク、編集音源、地図、運行データは[それぞれの利用条件](ASSETS.md)に従います。[地理データ](native/assets/licenses/data.md)・[車両](native/assets/licenses/trains.md)・[運行情報](native/assets/licenses/live.md)・[音](native/assets/licenses/audio.md)・[画像](native/assets/licenses/art.md)の出典もご確認ください。

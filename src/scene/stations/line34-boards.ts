@@ -1,7 +1,7 @@
 import type {Line,Stop} from '../../lines.ts'
 import {stationFont} from '../koreanSigns.ts'
-import entries from '../../seoul/subway-entrances.json' with {type:'json'}
-import board from '../../seoul/hub-boards.json' with {type:'json'}
+import entries from '../../../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
+import board from '../../../native/metal/src/port/data/hub-boards.json' with {type:'json'}
 
 // Boards over the platforms of Lines 3 and 4. Each one names fixed hubs,
 // whatever the service, and marks the side of the train with an arrow or the

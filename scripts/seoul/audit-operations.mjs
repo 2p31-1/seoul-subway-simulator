@@ -2,7 +2,7 @@
 // node scripts/seoul/audit-operations.mjs [K1...] > outputs/operations.jsonl
 import {readdirSync,readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {departure,seoulNetwork} from '../../src/seoul/network.ts'
 import {corridorRuns} from '../../src/seoul/service.ts'
 import {Dispatch} from '../../src/seoul/dispatch.ts'
@@ -16,7 +16,7 @@ if(process.argv.includes('--wasm')){
   if(await loadDynamics(bytes)!=='wasm')throw Error('Unable to load rail_core.wasm')
 }
 const net=seoulNetwork(db)
-const directory=new URL('../../public/data/service/',import.meta.url)
+const directory=new URL('../../native/assets/data/service/',import.meta.url)
 const ato=process.argv.includes('--ato')
 const prefixes=process.argv.slice(2).filter(p=>p!=='--ato'&&p!=='--wasm')
 let n=0,errors=0

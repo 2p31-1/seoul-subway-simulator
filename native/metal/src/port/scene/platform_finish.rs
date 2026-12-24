@@ -346,7 +346,7 @@ pub struct Finish {
 // Several rows may describe one station. Later ones add to it.
 static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
     let rows: Vec<Observation<'static>> =
-        serde_json::from_str(include_str!("../../../../../src/seoul/platform-finish.json")).unwrap();
+        serde_json::from_str(include_str!("../data/platform-finish.json")).unwrap();
     let mut known = HashMap::<_, Known>::new();
     let hex = |c: &str| u32::from_str_radix(&c[1..], 16).unwrap();
     // The table lives as long as the program, and so do its lists.

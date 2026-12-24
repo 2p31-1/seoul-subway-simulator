@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import test from 'node:test'
 import {fileURLToPath} from 'node:url'
-import levels from '../src/seoul/surface-levels.json' with {type:'json'}
+import levels from '../native/metal/src/port/data/surface-levels.json' with {type:'json'}
 
 // 남위례와 검바위에서는 옹벽이 땅보다 18 m, 10 m 높게 서 있었다.
 test('walls of open cuts end near the land behind them and hold no earth or street inside, on Lines 1, 2, 4, 7, 8, Incheon Line 2 and the airport line',()=>{

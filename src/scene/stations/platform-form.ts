@@ -8,7 +8,7 @@ import {pierPlates} from './pier-signs.ts'
 import {finishPitch} from '../platform-finish.ts'
 import {ribbedWall} from './ribbed-wall.ts'
 import {coreCeiling} from './stone-core.ts'
-import rows from '../../seoul/platform-form.json' with {type:'json'}
+import rows from '../../../native/metal/src/port/data/platform-form.json' with {type:'json'}
 
 // Ceilings, floors and wall bases that set a station apart from the shared
 // flat room. Heights are above the platform, estimated from photographs

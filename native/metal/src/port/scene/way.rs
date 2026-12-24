@@ -2822,7 +2822,7 @@ pub mod tests {
     #[test]
     fn geumjeong_boards_by_direction() {
         use crate::seoul::network::{Database, departure};
-        let db = Database::read(include_bytes!("../../../../../public/data/seoul.json")).unwrap();
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
         for key in ["K4", "K1S", "K1D"] {
             let i = db.route(key).stops.iter().position(|s| s.name == "금정").unwrap();
             let outer = key == "K4";

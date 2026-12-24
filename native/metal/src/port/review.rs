@@ -26,7 +26,7 @@ use std::io::Read;
 use std::sync::Arc;
 
 fn file(name: &str) -> Vec<u8> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/");
     let packed = std::fs::read(format!("{path}{name}")).unwrap();
     let mut out = vec![];
     flate2::read::MultiGzDecoder::new(&packed[..]).read_to_end(&mut out).unwrap();

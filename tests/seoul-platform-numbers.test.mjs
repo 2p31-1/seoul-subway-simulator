@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
-import numbers from '../src/seoul/platform-numbers.json' with {type:'json'}
+import numbers from '../native/metal/src/port/data/platform-numbers.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'

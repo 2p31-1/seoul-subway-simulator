@@ -24,7 +24,8 @@ if [[ -z $profile ]]; then
 fi
 [[ $profile == release ]] && profile_flag=--release || profile_flag=
 
-# Xcode runs phases with a minimal PATH; cargo and node (build.rs) live here.
+# Xcode runs phases with a minimal PATH; cargo lives here, and node for
+# SEOUL_RUST_FEATURES=web-oracle.
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 # The default rustup toolchain may be old; the crate pins stable, which has
 # both iOS targets. Never install targets from a build phase.

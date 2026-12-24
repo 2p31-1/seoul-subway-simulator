@@ -6,7 +6,7 @@
 // the 64 m elevation grid along such legs instead. Only ever lowers the level.
 // Writes src/seoul/surface-levels.json: 'line from to' -> [fraction of the leg, height].
 import {writeFileSync} from 'node:fs'
-import levels from '../../src/seoul/surface-levels.json' with {type:'json'}
+import levels from '../../native/metal/src/port/data/surface-levels.json' with {type:'json'}
 import {routes} from '../../src/seoul/network.ts'
 import {outerAxis} from '../../src/scene/way.ts'
 import {mix} from '../../src/lines.ts'
@@ -76,5 +76,5 @@ for(const key of Object.keys(routes)){
     out[[code,q.stop.code,p.stop.code].join(' ')]=rows.toReversed().map(([u,v])=>[+(1-u).toFixed(4),v])
   }
 }
-writeFileSync(new URL('../../src/seoul/surface-levels.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}\n')
+writeFileSync(new URL('../../native/metal/src/port/data/surface-levels.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}\n')
 console.error(Object.keys(out).length/2+' legs')
