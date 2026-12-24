@@ -16,6 +16,7 @@ pub mod lines;
 pub mod material;
 pub mod memo;
 pub mod model;
+pub mod operators;
 #[cfg(any(test, feature = "oracle"))]
 pub mod oracle;
 #[cfg(any(test, feature = "oracle"))]

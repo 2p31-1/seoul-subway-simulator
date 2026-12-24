@@ -15,7 +15,7 @@ use super::{
     texture::{self, Look, Mipper},
 };
 use glam::{DMat3, DMat4, DVec3, DVec4};
-use seoul_port::model::SceneSink;
+use seoul_port::model::{Part, SceneSink};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
@@ -109,6 +109,8 @@ pub(super) struct Instances {
     pub morph: Option<g::TextureView>,
     /// 제자리에서 고쳐 쓰는 모프 가중치.
     pub weights: Option<g::Texture>,
+    /// 뼈대로 움직이는 사람의 자세. 인스턴스마다 한 줄이다.
+    pub poses: Option<(g::Texture, g::TextureView)>,
     /// 고친 셰이더만 읽는 인스턴스별 속성.
     pub streams: HashMap<String, Stream>,
     pub count: u32,
@@ -116,6 +118,8 @@ pub(super) struct Instances {
     /// [`CLUSTER`]개씩 묶은 인스턴스를 감싸는 구. 화면 밖의 묶음은 그리지 않는다. 배치가
     /// 바뀌는 인스턴스에는 없다.
     pub clusters: Vec<[f64; 4]>,
+    /// 형상의 구간마다 다른 인스턴스를 그릴 때 화면과 그림자에 그릴 것.
+    pub parts: Option<[Vec<Part>; 2]>,
 }
 
 /// 한 번에 제외를 판단하는 인스턴스의 수.
@@ -182,9 +186,8 @@ struct Item {
     keys: [u64; 3],
     geometry: u32,
     instances: Option<u32>,
-    range: (u32, u32),
-    /// 그릴 인스턴스의 구간들.
-    runs: Vec<(u32, u32)>,
+    /// 그릴 것: 형상의 구간과 인스턴스의 구간.
+    runs: Vec<[(u32, u32); 2]>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -228,19 +231,44 @@ impl Context {
     }
 }
 
-/// 이번 프레임에 고쳐 쓸 버퍼 조각. 조각마다 올리면 그때마다 Metal 버퍼가 하나씩 생기므로
+/// 이번 프레임에 고쳐 쓸 버퍼와 표의 조각. 조각마다 올리면 그때마다 Metal 버퍼가 하나씩 생기므로
 /// 모아서 한 버퍼로 올리고 그리기 전에 옮긴다.
 #[derive(Default)]
 pub(super) struct Uploads {
     data: Vec<u8>,
-    list: Vec<(g::Buffer, u64, usize)>,
+    list: Vec<(usize, Upload)>,
+}
+
+/// 모아 둔 자료의 한 자리에서 옮길 곳.
+enum Upload {
+    Buffer { to: g::Buffer, at: u64, size: usize },
+    /// 표의 첫 줄부터 `rows`개. 줄은 256바이트의 배수로 벌려 놓았다.
+    Table { to: g::Texture, stride: u32, rows: u32 },
 }
 
 impl Uploads {
     pub fn push(&mut self, buffer: &g::Buffer, at: u64, data: &[u8]) {
         if !data.is_empty() {
+            self.list.push((self.data.len(), Upload::Buffer { to: buffer.clone(), at, size: data.len() }));
             self.data.extend_from_slice(data);
-            self.list.push((buffer.clone(), at, data.len()));
+        }
+    }
+
+    /// `texelFetch`로 읽는 표를 첫 줄부터 고쳐 쓴다. 표보다 긴 자료는 버린다.
+    pub fn push_table(&mut self, table: &g::Texture, data: &[u8]) {
+        let texel = table.format().block_copy_size(None).unwrap() as usize;
+        let row = table.width() as usize * texel;
+        let rows = (data.len() / row).min(table.height() as usize);
+        if rows == 0 {
+            return;
+        }
+        // 옮기는 명령은 화소의 배수에서 시작해야 한다.
+        self.data.resize(self.data.len().next_multiple_of(texel), 0);
+        let stride = row.next_multiple_of(g::COPY_BYTES_PER_ROW_ALIGNMENT as usize);
+        self.list.push((self.data.len(), Upload::Table { to: table.clone(), stride: stride as u32, rows: rows as u32 }));
+        for line in data.chunks_exact(row).take(rows) {
+            self.data.extend_from_slice(line);
+            self.data.resize(self.data.len() + stride - row, 0);
         }
     }
 
@@ -260,10 +288,23 @@ impl Uploads {
             usage: g::BufferUsages::COPY_SRC,
         });
         let mut encoder = device.create_command_encoder(&Default::default());
-        let mut from = 0;
-        for (buffer, at, size) in self.list.drain(..) {
-            encoder.copy_buffer_to_buffer(&staging, from, &buffer, at, size as u64);
-            from += size as u64;
+        for (from, part) in self.list.drain(..) {
+            match part {
+                Upload::Buffer { to, at, size } => encoder.copy_buffer_to_buffer(&staging, from as u64, &to, at, size as u64),
+                Upload::Table { to, stride, rows } => {
+                    let layout = g::TexelCopyBufferLayout {
+                        offset: from as u64,
+                        bytes_per_row: Some(stride),
+                        rows_per_image: None,
+                    };
+                    let size = g::Extent3d {
+                        width: to.width(),
+                        height: rows,
+                        depth_or_array_layers: 1,
+                    };
+                    encoder.copy_buffer_to_texture(g::TexelCopyBufferInfo { buffer: &staging, layout }, to.as_image_copy(), size);
+                }
+            }
         }
         self.data.clear();
         Some(encoder.finish())
@@ -523,7 +564,7 @@ impl Renderer {
     pub fn device(adapter: &g::Adapter) -> g::DeviceDescriptor<'static> {
         g::DeviceDescriptor {
             label: Some("web scene"),
-            required_features: adapter.features() & (g::Features::FLOAT32_FILTERABLE | g::Features::SHADER_BARYCENTRICS | g::Features::TIMESTAMP_QUERY),
+            required_features: adapter.features() & (g::Features::FLOAT32_FILTERABLE | g::Features::SHADER_BARYCENTRICS | g::Features::TIMESTAMP_QUERY | g::Features::TEXTURE_COMPRESSION_ASTC),
             required_limits: adapter.limits(),
             ..Default::default()
         }
@@ -894,10 +935,12 @@ impl Renderer {
             coloured: colour.is_some(),
             morph,
             weights: None,
+            poses: None,
             streams: HashMap::new(),
             count: record.count,
             sphere: record.sphere,
             clusters: vec![],
+            parts: None,
         };
         Ok(self.instances.insert(record.id, instances).is_some())
     }
@@ -1712,6 +1755,13 @@ impl Renderer {
             return None;
         }
         let runs = match instances {
+            Some(Instances { parts: Some([seen, thrown]), .. }) => {
+                let parts = if c.output.color.is_none() { thrown } else { seen };
+                if parts.is_empty() {
+                    return None;
+                }
+                parts.iter().map(|p| [p.indices, p.instances].map(|[from, to]| (from, to))).collect()
+            }
             Some(i) if !i.clusters.is_empty() && d.culled => {
                 let mut runs: Vec<(u32, u32)> = vec![];
                 for (k, ball) in (0..copies).step_by(CLUSTER).zip(&i.clusters) {
@@ -1727,9 +1777,9 @@ impl Renderer {
                 if runs.is_empty() {
                     return None;
                 }
-                runs
+                runs.into_iter().map(|copies| [range, copies]).collect()
             }
-            _ => vec![(0, copies)],
+            _ => vec![[range, (0, copies)]],
         };
         let frame = match c.blocks.get(&ready.shader) {
             Some(at) => *at,
@@ -1791,14 +1841,13 @@ impl Renderer {
             keys: [
                 c.environment.map_or(0, |e| e as u64 + 1),
                 material as u64,
-                match (morph, instances.and_then(|i| i.morph.as_ref())) {
+                match (morph, instances.filter(|i| i.morph.is_some() || i.poses.is_some())) {
                     (None, None) => 0,
                     _ => (d.instances.unwrap_or(0) as u64) << 32 | d.geometry as u64 + 1,
                 },
             ],
             geometry: d.geometry,
             instances: d.instances,
-            range,
             runs,
         })
     }
@@ -2001,6 +2050,10 @@ impl Renderer {
                             let view = item.instances.and_then(|i| self.instances[&i].morph.as_ref());
                             (view.unwrap_or(&blank.flat), &blank.sampler)
                         }
+                        "poseTexture" => {
+                            let view = item.instances.and_then(|i| self.instances[&i].poses.as_ref());
+                            (view.map_or(&blank.flat, |p| &p.1), &blank.sampler)
+                        }
                         name => material
                             .and_then(|m| self.material_texture(m, name))
                             .map_or((&blank.flat, &blank.sampler), |t| (&t.view, &t.sampler)),
@@ -2051,7 +2104,6 @@ impl Renderer {
                     buffers[slot] = buffer;
                 }
             }
-            let (a, b) = item.range;
             let first = instances.map_or(0, |i| i.first);
             if !program.points
                 && let Some((buffer, ..)) = &geometry.index
@@ -2060,7 +2112,7 @@ impl Renderer {
                 pass.set_index_buffer(buffer.slice(..), g::IndexFormat::Uint32);
                 index = Some(buffer);
             }
-            for (from, to) in &item.runs {
+            for [(a, b), (from, to)] in &item.runs {
                 let copies = first + from..first + to;
                 if program.points {
                     let each = if item.instances.is_some() { copies } else { a + geometry.base..b + geometry.base };
@@ -2543,7 +2595,8 @@ impl Renderer {
             stats.draws = items.len();
             stats.triangles = items
                 .iter()
-                .map(|i| (i.range.1 - i.range.0) as u64 / 3 * i.runs.iter().map(|r| (r.1 - r.0) as u64).sum::<u64>())
+                .flat_map(|i| &i.runs)
+                .map(|[range, copies]| (range.1 - range.0) as u64 / 3 * (copies.1 - copies.0) as u64)
                 .sum();
         }
         let sky = match &p.background {

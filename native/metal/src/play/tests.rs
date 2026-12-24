@@ -64,6 +64,8 @@ impl Scene for Still {
 const NOON: f64 = 1_773_975_600_000.;
 struct Player {
     session: Session,
+    /// The names in use. They are the same for the whole program.
+    names: Option<std::sync::MutexGuard<'static, ()>>,
     scene: Option<Still>,
     now: f64,
     /// The file of the trip to go on with.
@@ -86,7 +88,7 @@ impl Player {
         if let Some(text) = &file {
             session.remember(text);
         }
-        let mut p = Self { session, scene: None, now: 0., file, heard: vec![], told: vec![] };
+        let mut p = Self { session, names: None, scene: None, now: 0., file, heard: vec![], told: vec![] };
         p.frame();
         p
     }
@@ -1097,4 +1099,103 @@ fn a_booked_train_goes_on_with_its_timetable() {
     q.click("계속하기");
     assert_eq!(q.sim().plan.service.as_ref().unwrap().start, p.sim().plan.service.as_ref().unwrap().start);
     assert_eq!(state(&q), state(&p));
+}
+
+static NAMES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// A window in which names can be changed, and which leaves those of the app.
+struct Names(Player);
+impl Names {
+    fn new() -> Self {
+        let lock = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+        let mut p = Player::new(1280., 800.);
+        p.names = Some(lock);
+        p.session.names_in(None);
+        Self(p)
+    }
+}
+impl Drop for Names {
+    fn drop(&mut self) {
+        seoul_port::operators::install(Default::default());
+    }
+}
+/// A preset of a company which does not exist.
+fn preset(name: &str) -> Vec<u8> {
+    let mut book = seoul_port::operators::Book::default();
+    book.entitle(name);
+    book.rename(seoul_port::operators::Operator::City, "한빛도시철도", "Hanbit Metro");
+    book.write().into_bytes()
+}
+fn operator(p: &Player) -> String {
+    let c = p.session.ui.catalog();
+    c.routes[c.find("K2").unwrap()].operator.clone()
+}
+#[test]
+fn names_are_edited_in_the_settings() {
+    let mut names = Names::new();
+    let p = &mut names.0;
+    assert_eq!(operator(p), "서울지하철");
+    p.click("설정");
+    p.click("이름과 마크");
+    assert_eq!(p.session.ui.sheet_name(), "이름과 마크");
+    let field = |p: &Player, label: &str| p.session.ui.all_elements().into_iter().find(|e| e.kind == "field" && e.label == label).map(|e| e.value);
+    assert_eq!(field(p, "한글 이름").as_deref(), Some("서울지하철"));
+    // The first change makes a preset, whose name can be changed, too.
+    assert!(field(p, "프리셋 이름").is_none());
+    p.click("한글 이름");
+    p.session.event(p.scene.as_mut(), Event::Replace("한빛".into()));
+    p.frame();
+    p.session.event(p.scene.as_mut(), Event::Compose("도".into()));
+    p.session.event(p.scene.as_mut(), Event::Text("도시철도".into()));
+    p.frame();
+    assert_eq!((operator(p).as_str(), field(p, "한글 이름").as_deref()), ("한빛도시철도", Some("한빛도시철도")));
+    assert_eq!(field(p, "프리셋 이름").as_deref(), Some("내 이름"));
+    // An empty line is the plain name once it is left.
+    p.session.event(p.scene.as_mut(), Event::Replace(String::new()));
+    p.frame();
+    assert_eq!((operator(p).as_str(), field(p, "한글 이름").as_deref()), ("서울지하철", Some("")));
+    p.session.event(p.scene.as_mut(), Event::Blur);
+    p.frame();
+    assert_eq!(field(p, "한글 이름").as_deref(), Some("서울지하철"));
+}
+#[test]
+fn a_preset_from_outside_is_shown_and_a_wrong_one_changes_nothing() {
+    let mut names = Names::new();
+    let p = &mut names.0;
+    p.session.received(p.scene.as_mut(), Ok(b"{}".to_vec()));
+    p.frame();
+    assert_eq!((operator(p).as_str(), p.session.ui.sheet_name()), ("서울지하철", ""));
+    p.session.received(p.scene.as_mut(), Ok(preset("한빛")));
+    p.frame();
+    assert_eq!((operator(p).as_str(), p.session.ui.sheet_name()), ("한빛도시철도", "이름과 마크"));
+    // The facts for a report have no names of the user's.
+    p.click("완료");
+    assert_eq!(p.session.ui.sheet_name(), "환경 설정");
+    p.click("완료");
+    p.session.received(p.scene.as_mut(), Err("파일을 읽지 못했습니다.".into()));
+    p.frame();
+    assert_eq!((operator(p).as_str(), p.session.ui.sheet_name()), ("한빛도시철도", ""));
+}
+#[test]
+fn a_trip_goes_on_with_its_new_names() {
+    let mut names = Names::new();
+    let p = &mut names.0;
+    p.click("직접 운전");
+    p.run(3.);
+    let (at, elapsed) = (p.sim().position, p.sim().elapsed);
+    let before = p.session.ticket;
+    p.session.received(p.scene.as_mut(), Ok(preset("한빛")));
+    p.frame();
+    assert_eq!(p.session.ui.sheet_name(), "이름과 마크");
+    p.click("닫기");
+    p.frame();
+    // The scene is made anew at the same place, and waits there.
+    assert_eq!(p.session.ticket, before + 1);
+    assert!(p.session.riding() && p.session.game().unwrap().stage == Stage::Pause);
+    assert!((p.sim().position - at).abs() < 0.5 && p.sim().elapsed >= elapsed && p.sim().elapsed - elapsed < 1.);
+    // Without a change nothing is made.
+    p.click("설정");
+    p.click("이름과 마크");
+    p.click("닫기");
+    p.frame();
+    assert_eq!(p.session.ticket, before + 1);
 }

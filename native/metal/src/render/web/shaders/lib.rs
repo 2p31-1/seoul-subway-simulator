@@ -3,6 +3,7 @@
 pub mod glsl;
 mod look;
 pub mod program;
+pub mod rider;
 pub mod skins;
 mod wet;
 

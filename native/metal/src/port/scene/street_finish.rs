@@ -348,7 +348,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
         LightMode::Dusk => dusk,
         LightMode::Day => day,
     };
-    for key in [ASPHALT, PAINTED] {
+    for key in [ASPHALT, PAINTED].into_iter().chain(super::town::SURFACES) {
         if kit.has(key) {
             kit.edit(key, false, |m| m.set_param("roadRain", v2(rain, by(0.109, 0.38, 1.))));
         }

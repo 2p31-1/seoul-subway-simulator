@@ -57,6 +57,25 @@ impl Drawing {
     }
 }
 
+/// Colours in ASTC blocks, which every Apple GPU reads as they are.
+#[derive(Clone, Copy, Debug)]
+pub struct Baked {
+    /// Texels along the side of a block.
+    pub block: u32,
+    pub width: u32,
+    pub height: u32,
+    /// From the full size down to a single texel.
+    pub levels: u32,
+    pub data: &'static [u8],
+}
+impl Baked {
+    /// Size in blocks and bytes of each level.
+    pub fn sizes(&self) -> impl Iterator<Item = [u32; 2]> {
+        let Self { block, width, height, levels, .. } = *self;
+        (0..levels).map(move |i| [width, height].map(|v| (v >> i).max(1).div_ceil(block)))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Image {
     /// Below `native/assets/`: jpg, png, webp or hdr.
@@ -64,6 +83,8 @@ pub enum Image {
     Canvas(Arc<Drawing>),
     /// The first row is at v = 0 unless `flip_y`.
     Pixels { format: Format, width: u32, height: u32, data: Arc<Vec<u8>> },
+    /// Comes compressed with every smaller size of it, the first row at v = 0.
+    Baked(Baked),
     /// Drawn by a pass of the renderer, such as the river mirror.
     Target(&'static str),
 }
@@ -125,6 +146,9 @@ impl Texture {
     }
     pub fn file(path: &str) -> Self {
         Self::new(Image::File(path.into()))
+    }
+    pub fn baked(picture: Baked) -> Self {
+        Self { srgb: true, flip_y: false, ..Self::new(Image::Baked(picture)) }
     }
     pub fn canvas(canvas: Canvas) -> Self {
         Self::new(Image::Canvas(Arc::new(Drawing::new(canvas))))

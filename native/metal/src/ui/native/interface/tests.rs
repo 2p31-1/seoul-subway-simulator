@@ -17,7 +17,7 @@ fn route(code: &str, name: &str, title: &str, stops: &[&str]) -> Route {
         name: name.into(),
         title: title.into(),
         color: "#1654ab".into(),
-        operator: "서울교통공사".into(),
+        operator: "서울지하철".into(),
         model: "3000호대".into(),
         cars: 10,
         length: 1000. * stops.len() as f64,
