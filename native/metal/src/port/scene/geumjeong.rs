@@ -4,7 +4,7 @@ use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
 use super::open_station::{Apron, Bench};
 use super::signs::Signs;
 use super::station_survey::station_survey;
-use super::stations::landing::{Block, carve, keep_room};
+use super::stations::landing::{Block, STONE, carve, ceiling, keep_room, paving};
 use super::way::gap_at;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -652,7 +652,7 @@ fn concourse(b: &Batch, stairs: &[f64], foot: f64, d: f64, x: f64, span: f64, no
     };
     let wide = span - 1.6;
     keep_room(b, [d - r, d + r], [x - wide / 2., x + wide / 2.], 7.64);
-    b.box_(Mat::GRANITE, d, x, 7.63, wide, 0.02, 2. * r - 0.1, 0xc4c3be);
+    paving(b, [d - r + 0.05, d + r - 0.05], [x - wide / 2., x + wide / 2.], 7.64, STONE);
     for t in if north { &[0.][..] } else { &[-0.6, -0.2, 0.2, 0.6][..] } {
         for u in js::upto(x - wide / 2. + 1.6, x + wide / 2. - 0.8, 3.) {
             b.box_(Mat::LAMP, d + t * r, u, 10.36, 1.3, 0.05, 0.22, 0xf4f8ff);
@@ -660,6 +660,7 @@ fn concourse(b: &Batch, stairs: &[f64], foot: f64, d: f64, x: f64, span: f64, no
     }
     if !north {
         b.box_(Mat::BASE, d, x, 10.42, wide, 0.06, 2. * r - 0.3, 0xe2e1dc);
+        ceiling(b, [d - r + 0.15, d + r - 0.15], [x - wide / 2., x + wide / 2.], 10.39);
     }
     b.box_(Mat::CEMENT, d, x, 7.15, span, 0.94, r * 2., 0x929190);
     for k in [-1., 1.] {
