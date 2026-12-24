@@ -240,6 +240,11 @@ impl Hall {
         let hall = Hall { z, fit: OnceLock::new(), ..self.clone() };
         hall.measure(c, ground).climb
     }
+    /// The same hall without the part behind that `both_ways` added.
+    #[cfg(test)]
+    pub(crate) fn ahead_only(&self) -> Self {
+        Self { a: self.well[0] - BACK, rear: None, fit: OnceLock::new(), ..self.clone() }
+    }
     /// Length of the stairs of an exit, with the landing behind them.
     pub fn mouth_run(&self) -> f64 {
         0.6 + self.climb() * 0.3 + 1.1
