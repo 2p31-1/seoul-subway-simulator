@@ -1,0 +1,642 @@
+{
+  "license": "CC0-1.0",
+  "from": {
+    "src/makehuman/data": "https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data",
+    "packs/makehuman_system_assets": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+    "packs/hair01": "https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip"
+  },
+  "files": {
+    "head-0.bin": {
+      "bytes": 234865,
+      "sha256": "57c4a4a550e1adbb67388e90f28e469037ed28156603576da3dd2a85104495e0",
+      "triangles": 15648
+    },
+    "head-1.bin": {
+      "bytes": 175245,
+      "sha256": "fc95f58b91a51b318d779b341001b53e78eaf589405d8d6f76137a7017ab0ce4",
+      "triangles": 11578
+    },
+    "head-2.bin": {
+      "bytes": 252409,
+      "sha256": "3a477c233a011f842f24ffeb10eabbb75f1ccfd1e8bc981a509f9c8c02937080",
+      "triangles": 16044
+    },
+    "head-3.bin": {
+      "bytes": 205817,
+      "sha256": "dd144fb4e3bfcb78997e86bbe397d0be893172335906fa5706cac030745ac159",
+      "triangles": 13852
+    },
+    "head-4.bin": {
+      "bytes": 197457,
+      "sha256": "0b628dab0fd6bec7f90df99f95b407819a3d1c8862580eeb7c6838f6f44a0e60",
+      "triangles": 13568
+    },
+    "head-5.bin": {
+      "bytes": 205873,
+      "sha256": "35229b631b23af1137949dd98988bac48310c874e740105cb54938f0707c04bb",
+      "triangles": 13856
+    },
+    "head-6.bin": {
+      "bytes": 209601,
+      "sha256": "7eec1ef1d2fcaaea1cae84e26fb2dea34dfc9c4bc0fdd65e2adb99de5fff495a",
+      "triangles": 14088
+    },
+    "head-7.bin": {
+      "bytes": 175485,
+      "sha256": "3bc2662615055ad99c7e8f5c87f5e80da1acdf9dcaf5ff3bbccbaaf48816f363",
+      "triangles": 11586
+    },
+    "picture-00.bin": {
+      "source": "packs/makehuman_system_assets/skins/young_asian_female/young_lightskinned_female_diffuse3.png",
+      "size": [
+        1536,
+        1536
+      ],
+      "block": 4,
+      "bytes": 3145786,
+      "sha256": "5dae9584be49c23a2626091e8fccef481782afba4668d667cb51aac1b41c740b"
+    },
+    "picture-01.bin": {
+      "source": "packs/makehuman_system_assets/eyes/materials/brown_eye.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "block": 4,
+      "bytes": 1398138,
+      "sha256": "31df830b6300bd435e0cbae40762a1c5d4098b7e3b865e27a9d93f92c482c495"
+    },
+    "picture-02.bin": {
+      "source": "packs/makehuman_system_assets/eyelashes/eyelashes02/eyelashes02.png",
+      "size": [
+        512,
+        512
+      ],
+      "block": 4,
+      "bytes": 349562,
+      "sha256": "8994e895666e236904ce97242aa24aac18b50414b4d015764b8882ae988e8337"
+    },
+    "picture-03.bin": {
+      "source": "packs/makehuman_system_assets/eyebrows/eyebrow001/eyebrow001.png",
+      "size": [
+        512,
+        512
+      ],
+      "block": 4,
+      "bytes": 349562,
+      "sha256": "994577a4e39f2ed90f94a3ab2f3acb0c2a6dfec6ba6517233647e4011345f483"
+    },
+    "picture-04.bin": {
+      "source": "packs/hair01/hair/toigo_blunt_bob_with_bangs/AuburnHair.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "block": 6,
+      "bytes": 2497722,
+      "sha256": "94d1826eb91d42ab19684a44122ea9012d0619f78c014aac2e451b52254f0d02"
+    },
+    "picture-05.bin": {
+      "source": "packs/makehuman_system_assets/skins/middleage_asian_male/middleage_lightskinned_male_diffuse2.png",
+      "size": [
+        1536,
+        1536
+      ],
+      "block": 4,
+      "bytes": 3145786,
+      "sha256": "557cb8d9c99b341e9d7baa65396cccd42676467bdfe22d8a1f06ee34c5a7c736"
+    },
+    "picture-06.bin": {
+      "source": "packs/makehuman_system_assets/eyelashes/eyelashes03/eyelashes03.png",
+      "size": [
+        512,
+        512
+      ],
+      "block": 4,
+      "bytes": 349562,
+      "sha256": "a6814e072528fbbeea3cec4ef92369ff6ce00a4cc38d77c019c23c9ab4ea7e20"
+    },
+    "picture-07.bin": {
+      "source": "packs/makehuman_system_assets/eyebrows/eyebrow008/eyebrow008.png",
+      "size": [
+        512,
+        512
+      ],
+      "block": 4,
+      "bytes": 349562,
+      "sha256": "05e7a0cca04aff6df0abc5dcf81d556bdf4f5c7b5dc2de7de13d15fee2d5d881"
+    },
+    "picture-08.bin": {
+      "source": "packs/makehuman_system_assets/hair/short04/short04_diffuse.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "block": 6,
+      "bytes": 2497722,
+      "sha256": "a989f7104431a166e09d374fbf9d2c986a0bf390c0fd79bbebc1920cf176c545"
+    },
+    "picture-09.bin": {
+      "source": "packs/makehuman_system_assets/eyebrows/eyebrow004/eyebrow004.png",
+      "size": [
+        512,
+        512
+      ],
+      "block": 4,
+      "bytes": 349562,
+      "sha256": "e189aed809937272ace7f9c630056176580f3d2a2befad3df08f1da4310e867a"
+    },
+    "picture-10.bin": {
+      "source": "packs/makehuman_system_assets/hair/ponytail01/ponytail01_diffuse.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "block": 6,
+      "bytes": 2497722,
+      "sha256": "4f805cf2152565135b02dd88c8521849df243b4303db426522452c74a19c3401"
+    },
+    "picture-11.bin": {
+      "source": "packs/makehuman_system_assets/skins/young_asian_male/young_lightskinned_male_diffuse3.png",
+      "size": [
+        1536,
+        1536
+      ],
+      "block": 4,
+      "bytes": 3145786,
+      "sha256": "02ce8573aaafbe2b1847a1a60427cdc89fb03a8c7752fa7bf1338434f0e25440"
+    },
+    "picture-12.bin": {
+      "source": "packs/makehuman_system_assets/hair/short02/short02_diffuse.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "block": 6,
+      "bytes": 2497722,
+      "sha256": "5cd8a241a9eb764f191d887fefa8116bc10073b0f5be72ebd82e744fbe1247f5"
+    },
+    "picture-13.bin": {
+      "source": "packs/makehuman_system_assets/skins/middleage_asian_female/middleage_lightskinned_female_diffuse2.png",
+      "size": [
+        1536,
+        1536
+      ],
+      "block": 4,
+      "bytes": 3145786,
+      "sha256": "911fde428a22133e24492c8dee341ead6b74a15e6012af4a1bc1950de384b128"
+    },
+    "picture-14.bin": {
+      "source": "packs/hair01/hair/toigo_curled_under_bob/GingerHair.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "block": 6,
+      "bytes": 2497722,
+      "sha256": "1ffb8d00222873d3fc8366a330a7c2c9fa15c2e7f21b0aca75913cc436a2ad4d"
+    },
+    "picture-15.bin": {
+      "source": "packs/makehuman_system_assets/skins/old_asian_female/old_lightskinned_female_diffuse2.png",
+      "size": [
+        1536,
+        1536
+      ],
+      "block": 4,
+      "bytes": 3145786,
+      "sha256": "9008dd3d1fbbf8fb234d121f1f04c613516ef6fb598e11f311ab1d00b4755a32"
+    },
+    "picture-16.bin": {
+      "source": "packs/makehuman_system_assets/skins/old_asian_male/old_lightskinned_male_diffuse2.png",
+      "size": [
+        1536,
+        1536
+      ],
+      "block": 4,
+      "bytes": 3145786,
+      "sha256": "e9bc094bcc403430e1484daf8f3ffc1e2d3520f0b8979ccacd16475711cb18c3"
+    },
+    "picture-17.bin": {
+      "source": "packs/makehuman_system_assets/eyebrows/eyebrow009/eyebrow009.png",
+      "size": [
+        512,
+        512
+      ],
+      "block": 4,
+      "bytes": 349562,
+      "sha256": "15111baf74c5902582529f5848e3941c160c719f6c420f9df862aede25c71f2d"
+    }
+  },
+  "sources": {
+    "packs/hair01/hair/toigo_blunt_bob_with_bangs/AuburnHair.png": {
+      "license": "CC0-1.0",
+      "basis": "CC0 in file",
+      "sha256": "87515d144d5e6f7722bac12fcf424bce6f7ffa1045425bf8fe959ad55efe9af6"
+    },
+    "packs/hair01/hair/toigo_blunt_bob_with_bangs/bob_blunt_bangs.obj": {
+      "license": "CC0-1.0",
+      "basis": "CC0 in file",
+      "sha256": "88429d8919a9bf30bdf3ace3a0f18751561e02ef67c8fc839c57a610fa49dfe4"
+    },
+    "packs/hair01/hair/toigo_blunt_bob_with_bangs/toigo_blunt_bob_with_bangs.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "CC0 in file",
+      "sha256": "a10c85fea05740d19fbdb378169052ed0a857281753b5d286080c7a8720fee50"
+    },
+    "packs/hair01/hair/toigo_curled_under_bob/GingerHair.png": {
+      "license": "CC0-1.0",
+      "basis": "CC0 in file",
+      "sha256": "d87528154919da855eb5cf05d9a9a036fc5f8510c2a0d7baea155d7890ebfdc8"
+    },
+    "packs/hair01/hair/toigo_curled_under_bob/bob_curled_under.obj": {
+      "license": "CC0-1.0",
+      "basis": "CC0 in file",
+      "sha256": "0d57c1689f5972a405c3e251151fba9ab0ffbff7e19c2da8056c16d0929b7841"
+    },
+    "packs/hair01/hair/toigo_curled_under_bob/toigo_curled_under_bob.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "CC0 in file",
+      "sha256": "725bf6f11fbea1ec2f461a52ed73774df195180c3e113716fbbc00639d81e78a"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow001/eyebrow001.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "54c8892c2ba577f4152d779ce1f20f7cd323beb8cbd9cb701796165c221b4f5b"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow001/eyebrow001.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "88b13146395133f3901715e11706cdfd293e5d6087ad7c5e01efe1485a26b513"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow001/eyebrow001.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "9940f7d0b1b223709a19b05156ba6f6e9e4dbdbced02d7574f4d51d72c58967b"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow004/eyebrow004.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "c0d0c3a0e457ecf6a6a969bb57d1ddd42909845ad612d7ca3b129d265dd6c157"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow004/eyebrow004.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "f46d623621f28bbad757465721bcc7bbe816f0958d7a4b0f925b0e27733944e1"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow004/eyebrow004.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "899b2ae3d6d46bef093b8da0fa2e2c21f07f7565b5e13c57139d1288a3a8e27e"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow008/eyebrow008.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "2b9de3129344240abbbf19fbcb88c5f29f34ce1b9883229516c7e60f51bed226"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow008/eyebrow008.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "096453e23c6a626ec79045e3c157fc726b678d7d7d957ddc56673aa59c6d34ea"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow008/eyebrow008.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "b2243e030ca6e74d402f2ec421262f67773b13e1b9f1930fcca626b5cd8e7d84"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow009/eyebrow009.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "14819547ba73a98baac1f6eb445e19c22010d2ea30b8a15ee0ca8767c0f3e509"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow009/eyebrow009.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "037a2edb3252e1fe4a57e63dcb1598916609fd0339f2b453b2f71e9c4cbd481c"
+    },
+    "packs/makehuman_system_assets/eyebrows/eyebrow009/eyebrow009.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "4d33c85718ca5accf44625652daf0ae6e8cc007ed8138280e4d95601717910c3"
+    },
+    "packs/makehuman_system_assets/eyelashes/eyelashes02/eyelashes02.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "51b858de6005bf9476035a739a695726b2227b853daf60cbf0f6b5eb9f70628e"
+    },
+    "packs/makehuman_system_assets/eyelashes/eyelashes02/eyelashes02.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "331595b4e19a179be1fe603edc58ba6d088ab7898007b7e8321428efcbaf2eba"
+    },
+    "packs/makehuman_system_assets/eyelashes/eyelashes02/eyelashes02.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "6375eb8934d86d49eb2a37589e179614fb557dd92a772ced11e269ad6d72d79d"
+    },
+    "packs/makehuman_system_assets/eyelashes/eyelashes03/eyelashes03.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "d98e0c9b8c7df400fe850952fd7c8471eceeb5814ded4fece8bcceac8e55b2ec"
+    },
+    "packs/makehuman_system_assets/eyelashes/eyelashes03/eyelashes03.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "d1073c69e962e3b2524158d4b5e7026c85e4d181206d4d331dfbe2d2d16ac160"
+    },
+    "packs/makehuman_system_assets/eyelashes/eyelashes03/eyelashes03.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "3bae1d182039b695d5012b0d463bdc6a7c6e6669c7e0cf2eadef35aec4023ec5"
+    },
+    "packs/makehuman_system_assets/eyes/high-poly/high-poly.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "b183cfe37120ab726f9b3f2ea6cd3a64c44ce7b4bd91a77c841cf70c04f83a0d"
+    },
+    "packs/makehuman_system_assets/eyes/high-poly/high-poly.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "da2493215b708a344c33dc72f2a9a5b8fa985dcc5a70ad3b208995cf871da8e1"
+    },
+    "packs/makehuman_system_assets/eyes/materials/brown_eye.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "4659691c7295ad6206c78b003e5fd0e5f91dcd53032fa914a229bb48cabe424b"
+    },
+    "packs/makehuman_system_assets/hair/ponytail01/ponytail01.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "97fc50b12bcb3b1c7b33edddd8d427a2604ffb06fe79b31132bf47f82d7afbac"
+    },
+    "packs/makehuman_system_assets/hair/ponytail01/ponytail01.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "d9f5fe96fbedbc8006220d87aad0e4a33d15286eb6b21f5929661cdc490ebf5a"
+    },
+    "packs/makehuman_system_assets/hair/ponytail01/ponytail01_diffuse.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "dcb364300cac06ce8bef91b2f7c0970baf310898bbdd06b0c6b884ee9306eb97"
+    },
+    "packs/makehuman_system_assets/hair/short02/short02.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "625736cdb73e6d094df6e5a2df18f371781f1d2cd37b0ae15795c5d7051c3ec2"
+    },
+    "packs/makehuman_system_assets/hair/short02/short02.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "48f979114adfa712165a69cc55c45a70831af1fb3cba8e2a89120f0c87407b64"
+    },
+    "packs/makehuman_system_assets/hair/short02/short02_diffuse.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "47fe33831a3929567c733356dd66243116e05df2ace1f884ddca0080b728229f"
+    },
+    "packs/makehuman_system_assets/hair/short04/short04.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "d60640aa4c4ffce1aa269647ba436b6ee0bb21bb948f927b84e27a48d2107157"
+    },
+    "packs/makehuman_system_assets/hair/short04/short04.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "676964a133ee35ffcea1195382bf75542da7a298931e4001bc7b0d7b707225de"
+    },
+    "packs/makehuman_system_assets/hair/short04/short04_diffuse.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "0bef7fc0e403db5a40fabb2111ebfa6f7e8158e204c6e56b8da98e9ef527846e"
+    },
+    "packs/makehuman_system_assets/skins/middleage_asian_female/middleage_lightskinned_female_diffuse2.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "39c505ca224387bef0b20cd2bf513c3997c27c7e7434447228c9991b87cb8d01"
+    },
+    "packs/makehuman_system_assets/skins/middleage_asian_male/middleage_lightskinned_male_diffuse2.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "e897c4cc1b6ad5d10a7d2b2be92402feda4e772e6582dfaf0a1e8fc4621d8097"
+    },
+    "packs/makehuman_system_assets/skins/old_asian_female/old_lightskinned_female_diffuse2.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "e0c6317c2354ee54c16ad5f871293121e4eee697d16423536bb1db3641d56bc9"
+    },
+    "packs/makehuman_system_assets/skins/old_asian_male/old_lightskinned_male_diffuse2.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "8b3232676c5b271b4f44ead68845155d93f15de641b6819561781e16701a6c59"
+    },
+    "packs/makehuman_system_assets/skins/young_asian_female/young_lightskinned_female_diffuse3.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "1d82f782b7d2da732229633bd2d14754d873fff53cdb1d088977bcf67ae19dde"
+    },
+    "packs/makehuman_system_assets/skins/young_asian_male/young_lightskinned_male_diffuse3.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "f50016a5507fc687dc8df06599c8ea48de950cd185de33a71cafc1319ddab4d5"
+    },
+    "src/makehuman/data/3dobjs/base.obj": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c"
+    },
+    "src/makehuman/data/targets/cheek/l-cheek-bones-incr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "244ffa39d2d2db94ff15130719346b4cae2236bf2a309c5682eac352da06be50"
+    },
+    "src/makehuman/data/targets/cheek/l-cheek-volume-incr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "edb0bf9389aa7fd00f9d735603729b687b3899e9a6df0934ca14aa4d44574e27"
+    },
+    "src/makehuman/data/targets/cheek/r-cheek-bones-incr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "a393f67acce21568ab832091daadab267685d464492647cb0c4e8cb5af58c4c9"
+    },
+    "src/makehuman/data/targets/cheek/r-cheek-volume-incr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "dfdde51eb34b3e2c70a4c0c9fe876339dd80ee6ec0fbb3f798e630af556f9695"
+    },
+    "src/makehuman/data/targets/chin/chin-height-incr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "8b13d4a1e0f4b105cb51a346cd8a3618c9349e620d0197cc442905e83de8ae53"
+    },
+    "src/makehuman/data/targets/chin/chin-triangle.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "bd4f02068b8ea3a35cbbdd38554246d686e3f0fbb3ba395f5432dbac76ed3df5"
+    },
+    "src/makehuman/data/targets/chin/chin-width-decr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "ac081bd1652c203fc8973f20988a868a423a49f1fe6449cb974727fd46c26af1"
+    },
+    "src/makehuman/data/targets/expression/units/asian/eye-left-opened-up.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "c379cbc9106315180fc5646ff8fd063268f47d2f564598606559d82a589c1310"
+    },
+    "src/makehuman/data/targets/expression/units/asian/eye-right-opened-up.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "1e342b3b0731d5cdbd5e223817303c0364782f0de52887cc3e414fdb451c184f"
+    },
+    "src/makehuman/data/targets/expression/units/asian/eyebrows-left-inner-up.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "2fa94d522d54bb33078c72ac111da75005b5b2bf495d647c6e9fd5b41245b287"
+    },
+    "src/makehuman/data/targets/expression/units/asian/eyebrows-left-up.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "4f770b7281ed9502c2e164850e41265310a445d0534bbc9a8faa949c05677775"
+    },
+    "src/makehuman/data/targets/expression/units/asian/eyebrows-right-inner-up.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "c97c24303a308d042f353e00038f35bc15b0d253cbdc9213dbe50fb01809893c"
+    },
+    "src/makehuman/data/targets/expression/units/asian/eyebrows-right-up.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "496a446cb77aad463dfd952a8a648e758ee0954c64a96a4e4412f9a042391881"
+    },
+    "src/makehuman/data/targets/expression/units/asian/mouth-corner-puller.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "75ec1f2356c381aa44065f2b812daafae85c5a918843b978d04cf6d8bc79dbe4"
+    },
+    "src/makehuman/data/targets/eyes/l-eye-eyefold-down.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "4cbc747fc0be444ccf1546387203370fb9d6a7fffb77ffd84a0ccb75449d7c46"
+    },
+    "src/makehuman/data/targets/eyes/l-eye-height2-decr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "11f97a658461ab341b75165acc280dd5541a0ebf57d84dab24819a3af8ee5d25"
+    },
+    "src/makehuman/data/targets/eyes/l-eye-scale-incr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "f35550dc3170ca1c0aacae0b598ca139e4f1f913f2ccea146ec6ea5b4e050dbb"
+    },
+    "src/makehuman/data/targets/eyes/r-eye-eyefold-down.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "44569bba940133d44e07cb66f2946c419e36ff59b45a0e24497930468b749b8a"
+    },
+    "src/makehuman/data/targets/eyes/r-eye-height2-decr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "8fbe66bf11786f68697b5ba720f6f76e1a99f0db066249d369e4476e016f3f64"
+    },
+    "src/makehuman/data/targets/eyes/r-eye-scale-incr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "e1f4cb48575b60a46589635b99a8b87587ba82d7524a8ac1445ace0ba002e918"
+    },
+    "src/makehuman/data/targets/head/head-diamond.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "7072c718c8476ca38d6758fb7531fd945612d51acdca6555da8a8f770284c41d"
+    },
+    "src/makehuman/data/targets/head/head-fat-decr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "00473b6069f9cf6c05a2f1fd0c0bae20bb4ec45e9552bb5695f1d1533f3cc119"
+    },
+    "src/makehuman/data/targets/head/head-fat-incr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "075d18cdfea9e781ae0152132bfea97ea9b901ffdece8d5e6866cb1744f10056"
+    },
+    "src/makehuman/data/targets/head/head-oval.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "a17cd3a600588a344babe520fbd4d4edcb096db3328051fe692dfb997a1a678d"
+    },
+    "src/makehuman/data/targets/head/head-rectangular.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "bbfcbd4d6334df18515e73abb707b8a948adb74e0aba88a728c8e146dd5f4e4b"
+    },
+    "src/makehuman/data/targets/head/head-round.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "bd96b745b19432ac838f15438aa87e9002f597e59353861721e12e6da0f2c625"
+    },
+    "src/makehuman/data/targets/head/head-square.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "001d0d135d964daf4ad99ba46a0f77c5bc2378f04e53c2b5a20242ab19cbf265"
+    },
+    "src/makehuman/data/targets/macrodetails/asian-female-old.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "1a90cb281df640df55fbce3acd6588f27b28affeb96a7f693f6f038aefc204d8"
+    },
+    "src/makehuman/data/targets/macrodetails/asian-female-young.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "095fe79694fa19e1fe98d93009ec116199bd524e081c640351a10eccf2cca1eb"
+    },
+    "src/makehuman/data/targets/macrodetails/asian-male-old.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "36dc5a3a135ded33885e814806b0e3668ca5bf44bddcebdee48ae75ae68bc3d3"
+    },
+    "src/makehuman/data/targets/macrodetails/asian-male-young.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "ed2e8c191cb6b87b4a2d97c80486acb2604fa549316c7aa2a738a5d5a14334dc"
+    },
+    "src/makehuman/data/targets/macrodetails/universal-female-old-averagemuscle-averageweight.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249"
+    },
+    "src/makehuman/data/targets/macrodetails/universal-female-young-averagemuscle-averageweight.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249"
+    },
+    "src/makehuman/data/targets/macrodetails/universal-male-old-averagemuscle-averageweight.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249"
+    },
+    "src/makehuman/data/targets/macrodetails/universal-male-young-averagemuscle-averageweight.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249"
+    },
+    "src/makehuman/data/targets/mouth/mouth-scale-horiz-incr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "ccfc39cca249883ebc46af6f2c96c4130df13a67ebce30a2550af17a48637770"
+    },
+    "src/makehuman/data/targets/nose/nose-hump-incr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "87f167e76cc908e8f28fed8623cf55e737f59499e8338cfe78f5d635382a5191"
+    },
+    "src/makehuman/data/targets/nose/nose-scale-horiz-incr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "cc319e3ddb0523fa2b563dcfc840cf2f915a890abe5612009a0becebecd3c5ae"
+    },
+    "src/makehuman/data/targets/nose/nose-width2-decr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "d3301686c7dfd94b0a39fd0693ff26ea66d24b08037488f814e7a8bb340109d9"
+    }
+  }
+}
