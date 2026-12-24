@@ -6,9 +6,10 @@
 use super::alley::{self, Alley};
 use super::{Batch, Frame, Lod, Mat, UNITS, Vector3, facade_sites, js, v3};
 use crate::canvas::{canvas_map, css};
-use crate::geom::{CylinderGeometry, Geometry, v2};
+use crate::geom::{CylinderGeometry, Geometry, Vertex, v2};
 use crate::material::Material;
-use std::sync::{Arc, LazyLock};
+use std::collections::VecDeque;
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -72,6 +73,91 @@ struct Plan {
     accent: u32,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Face {
+    Left,
+    Front,
+    Right,
+    Back,
+}
+
+// Only the shop entrance changes the openings with seed. Position, yaw
+// and wall tint belong to the instance. Compare the exact validated sizes:
+// sharing a nearby size would separate the frame from the wall.
+#[derive(Clone, Copy, PartialEq)]
+struct SkinKey {
+    kind: Kind,
+    w: f64,
+    d: f64,
+    height: f64,
+    floors: usize,
+    entrance: usize,
+}
+
+const RECENT: usize = 64;
+#[derive(Default)]
+struct Skins(Mutex<VecDeque<(SkinKey, Weak<Geometry>)>>);
+
+impl Skins {
+    fn lookup(&self, key: SkinKey, insert: Option<&Arc<Geometry>>) -> Option<Arc<Geometry>> {
+        let mut entries = self.0.lock().unwrap();
+        if let Some(i) = entries.iter().position(|(k, _)| *k == key) {
+            let (_, old) = entries.remove(i).unwrap();
+            if let Some(g) = old.upgrade() {
+                entries.push_front((key, old));
+                return Some(g);
+            }
+        }
+        if let Some(g) = insert {
+            if entries.len() == RECENT {
+                entries.pop_back();
+            }
+            entries.push_front((key, Arc::downgrade(g)));
+        }
+        None
+    }
+}
+
+// Batch::quad starts its UVs at zero for each call. The skin unwraps
+// once from the back-left corner. U follows the perimeter in metres and
+// V is the height above grade, continuous at all four corners.
+struct Skin {
+    key: SkinKey,
+    cached: Option<Arc<Geometry>>,
+    mesh: Geometry,
+}
+
+impl Skin {
+    fn strip(&mut self, face: Face, a: f64, b: f64, low: f64, high: f64) {
+        if self.cached.is_some() {
+            return;
+        }
+        let SkinKey { w, d, .. } = self.key;
+        let i = self.mesh.vertices.len() as u32;
+        for (x, y) in [(a, low), (b, low), (b, high), (a, high)] {
+            let (p, u) = match face {
+                Face::Left => ([-w / 2., y, x], d / 2. + x),
+                Face::Front => ([x, y, d / 2.], d + w / 2. + x),
+                Face::Right => ([w / 2., y, -x], d + w + d / 2. + x),
+                Face::Back => ([-x, y, -d / 2.], 2. * d + w + w / 2. + x),
+            };
+            self.mesh.vertices.push(Vertex::at(p, [u, y]));
+        }
+        self.mesh.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+    }
+
+    fn finish(mut self, cache: &Skins) -> Arc<Geometry> {
+        if let Some(g) = self.cached {
+            return g;
+        }
+        self.mesh.has.uv = true;
+        let g = Arc::new(self.mesh.compute_vertex_normals().bound());
+        // Tiles can load simultaneously. Recheck before publishing, with
+        // all geometry and accessory work outside the lock.
+        cache.lookup(self.key, Some(&g)).unwrap_or(g)
+    }
+}
+
 impl Plan {
     fn accepts(kind: Kind, width: f64, depth: f64, floors: usize, height: f64) -> bool {
         let levels = match kind {
@@ -89,7 +175,11 @@ impl Plan {
         self.height / self.floors as f64
     }
 
-    fn front(&self, f: &Frame<'_>, floor: usize) {
+    fn bays(&self) -> usize {
+        ((self.w / 3.6).ceil() as usize).clamp(2, 6)
+    }
+
+    fn front(&self, f: &Frame<'_>, floor: usize, skin: &mut Skin) {
         let (h, w) = (self.pitch(), self.w);
         let y = h * floor as f64;
         let shop = self.kind == Kind::Shop;
@@ -97,11 +187,11 @@ impl Plan {
         let entry = floor == 0;
         let mut openings = Vec::with_capacity(7);
         if shop {
-            let n = ((w / 3.6).ceil() as usize).clamp(2, 6);
+            let n = self.bays();
             let bay = w / n as f64;
             for i in 0..n {
                 let x = (i as f64 + 0.5) * bay - w / 2.;
-                let door = entry && i == self.seed as usize % n;
+                let door = entry && i == skin.key.entrance;
                 let sill = if door {
                     0.06
                 } else if entry {
@@ -157,7 +247,7 @@ impl Plan {
             }
         }
         openings.sort_unstable_by(|a, b| a.x.total_cmp(&b.x));
-        self.row(f, w, y, &openings, true);
+        self.row(f, w, y, &openings, Face::Front, skin);
         if shop {
             let band = if entry { (h * 0.72).max(2.02) } else { h * 0.78 };
             let bh = (h - band - 0.13).min(0.70);
@@ -192,26 +282,32 @@ impl Plan {
         }
     }
 
-    fn row(&self, f: &Frame<'_>, width: f64, y: f64, holes: &[Opening], front: bool) {
+    fn row(&self, f: &Frame<'_>, width: f64, y: f64, holes: &[Opening], face: Face, skin: &mut Skin) {
         let pitch = self.pitch();
-        let strip = |left: f64, right: f64, low: f64, high: f64| {
-            let corner = |x, h: f64| f.at(x, y + h, 0.);
-            f.batch.quad(self.skin, corner(left, low), corner(right, low), corner(right, high), corner(left, high), self.wall, 1.);
-        };
         let mut x = -width * 0.5;
         for (index, o) in holes.iter().enumerate() {
             let (a, b) = (o.x - o.w * 0.5, o.x + o.w * 0.5);
-            strip(x, a, 0., pitch);
-            strip(a, b, 0., o.low);
-            strip(a, b, o.high, pitch);
-            o.window(f, y, self, index, front);
+            skin.strip(face, x, a, y, y + pitch);
+            skin.strip(face, a, b, y, y + o.low);
+            skin.strip(face, a, b, y + o.high, y + pitch);
+            o.window(f, y, self, index, face == Face::Front);
             x = b;
         }
-        strip(x, width * 0.5, 0., pitch);
+        skin.strip(face, x, width * 0.5, y, y + pitch);
     }
 
     fn elevations(&self, b: &Frame<'_>) {
         let (w, d, h) = (self.w, self.d, self.pitch());
+        let pool = b.batch.kit.memo.peek(Skins::default);
+        let key = SkinKey {
+            kind: self.kind,
+            w,
+            d,
+            height: self.height,
+            floors: self.floors,
+            entrance: if self.kind == Kind::Shop { self.seed as usize % self.bays() } else { 0 },
+        };
+        let mut skin = Skin { key, cached: pool.lookup(key, None), mesh: Geometry::default() };
         let view = |x, z, angle| Frame::new(b.batch, b.at(x, 0., z), b.yaw + angle);
         let front = view(0., d / 2., 0.);
         let rear = view(0., -d / 2., js::PI);
@@ -228,7 +324,7 @@ impl Plan {
         }
         for floor in first..self.floors {
             let y = h * floor as f64;
-            self.front(&front, floor);
+            self.front(&front, floor, &mut skin);
             let mut back = Vec::new();
             let n = ((w / 4.).round() as usize).clamp(1, 4);
             for i in 0..n {
@@ -242,16 +338,17 @@ impl Plan {
                     stair: false,
                 });
             }
-            self.row(&rear, w, y, &back, false);
-            for face in [&left, &right] {
+            self.row(&rear, w, y, &back, Face::Back, &mut skin);
+            for (face, side) in [(&left, Face::Left), (&right, Face::Right)] {
                 let vent = Opening { x: 0.11 * d, w: (d * 0.24).min(1.34), low: h * 0.46, high: h * 0.78, door: false, stair: false };
-                self.row(face, d, y, &[vent], false);
+                self.row(face, d, y, &[vent], side, &mut skin);
             }
             if floor != 0 && (self.kind != Kind::Brick || floor % 2 == 0) {
                 let c = if raised { 0xa36352 } else { TRIM };
                 b.block(0., y, 0., w + 0.068, 0.122, d + 0.068, c);
             }
         }
+        b.batch.solid(&skin.finish(pool), self.skin, b.p.x, b.p.y, b.p.z, 1., 1., 1., self.wall, b.yaw);
         self.services(&right, bottom);
     }
 
@@ -614,6 +711,8 @@ mod tests {
     // count. Count all actual placements, even when the batch shares buffers.
     fn inspect(b: Batch, p: Vector3, yaw: f64, size: Vector3, kind: Kind, pitch: f64) -> usize {
         let glass = finishes(&b).glass;
+        let wall = if matches!(kind, Kind::House | Kind::Brick) { facade_sites::masonry(&b.kit) } else { finishes(&b).stone };
+        let mut checked = false;
         let (s, c) = js::sin_cos(yaw);
         let mut total = 0;
         let mut top = 0f64;
@@ -623,6 +722,12 @@ mod tests {
         let facade = size.z / 2. - 0.94;
         for draw in b.finish().draws {
             let Shape::Standard(g) = &draw.shape else { panic!("expected geometry") };
+            if draw.material == wall {
+                assert_eq!(draw.instances.len(), 1);
+                assert!(!checked);
+                check_skin(g, size.x - 0.59, size.z - 1.11);
+                checked = true;
+            }
             let points = if g.indices.is_empty() { g.vertices.len() } else { g.indices.len() };
             assert!(points > 0 && points % 3 == 0 && g.has.normal);
             assert!(g.indices.iter().all(|&i| (i as usize) < g.vertices.len()));
@@ -659,6 +764,7 @@ mod tests {
                 }
             }
         }
+        assert!(checked);
         assert!(front_glass);
         assert_eq!(entrance, kind != Kind::Pilotis);
         assert_eq!(foot, [true, true]);
@@ -699,18 +805,21 @@ mod tests {
     fn one_skin_per_batch_and_reproducible_seed() {
         let fixture = batch();
         let p = v3(-8., 0., 13.);
-        let build = |seed| {
+        let build = |seed: u32| {
             let b = Batch::new(&fixture.course, &fixture.kit, "low-rise grouping");
             let glass = finishes(&b).glass;
             for i in 0..2 {
                 let at = v3(p.x + 12. * i as f64, p.y, p.z);
-                model(&b, at, 0., Kind::Brick, 9., 12., 4, 11.6, seed).unwrap();
+                model(&b, at, 0., Kind::Brick, 9., 12., 4, 11.6, seed + i).unwrap();
             }
             let out = b.finish();
             let list: Vec<_> = out.draws.iter().filter(|d| d.material == glass).collect();
             assert_eq!(list.len(), 1);
             let wall = facade_sites::masonry(&fixture.kit);
             assert_eq!(out.draws.iter().filter(|d| d.material == wall).count(), 1);
+            let outer = &out.draws.iter().find(|d| d.material == wall).unwrap().instances;
+            assert_eq!(outer.len(), 2);
+            assert_ne!(outer[0].color, outer[1].color);
             let material = fixture.kit.material(glass);
             assert!(material.map.is_some() && !material.transparent);
             list[0].instances.clone()
@@ -721,5 +830,67 @@ mod tests {
         assert_eq!(first, build(17));
         assert_ne!(first, build(18));
         assert_eq!(fixture.kit.names().len(), count);
+    }
+    fn check_skin(g: &Geometry, w: f64, d: f64) {
+        assert!(g.has.uv && !g.has.color);
+        let mut faces = [false; 4];
+        for v in &g.vertices {
+            let [x, y, z] = v.position.map(f64::from);
+            let [nx, _, nz] = v.normal;
+            let (index, distance, u) = if nz > 0.99 {
+                (0, z - d / 2., d + x + w / 2.)
+            } else if nx > 0.99 {
+                (1, x - w / 2., d + w + d / 2. - z)
+            } else if nz < -0.99 {
+                (2, z + d / 2., 2. * d + w + w / 2. - x)
+            } else {
+                assert!(nx < -0.99);
+                (3, x + w / 2., z + d / 2.)
+            };
+            faces[index] = true;
+            assert!(distance.abs() < 2e-6);
+            assert!((v.uv[0] as f64 - u).abs() < 1e-5);
+            assert_eq!(v.uv[1] as f64, y);
+        }
+        assert!(faces.into_iter().all(|v| v));
+    }
+
+    #[test]
+    fn skin_sharing_tracks_openings_and_lifetime() {
+        let fixture = batch();
+        let wall = finishes(&fixture).stone;
+        let shop = |w, d, n, h, seed| {
+            let b = Batch::new(&fixture.course, &fixture.kit, "skin sharing");
+            model(&b, v3(-2., 0., 11.), 0.32, Kind::Shop, w, d, n, h, seed).unwrap();
+            let out = b.finish();
+            let draw = out.draws.iter().find(|draw| draw.material == wall).unwrap();
+            let Shape::Standard(g) = &draw.shape else { panic!("expected a wall") };
+            Arc::clone(g)
+        };
+        let g = shop(12., 16., 4, 14., 0);
+        // Four shop bays. The next door position needs a different cut,
+        // whereas a different tint and the same door can use the same mesh.
+        assert!(Arc::ptr_eq(&g, &shop(12., 16., 4, 14., 4)));
+        for other in [
+            shop(12., 16., 4, 14., 1),
+            shop(12.1, 16., 4, 14., 0),
+            shop(12., 16.1, 4, 14., 0),
+            shop(12., 16., 4, 14.1, 0),
+            shop(12., 16., 5, 14., 0),
+        ] {
+            assert!(!Arc::ptr_eq(&g, &other));
+        }
+        let weak = Arc::downgrade(&g);
+        drop(g);
+        assert!(weak.upgrade().is_none());
+        let restored = shop(12., 16., 4, 14., 0);
+        check_skin(&restored, 11.41, 14.89);
+        let pool = Skins::default();
+        let mut key = SkinKey { kind: Kind::Shop, w: 11.41, d: 14.89, height: 14., floors: 4, entrance: 0 };
+        for _ in 0..RECENT + 4 {
+            assert!(pool.lookup(key, Some(&restored)).is_none());
+            key.w += 0.1;
+        }
+        assert_eq!(pool.0.lock().unwrap().len(), RECENT);
     }
 }
