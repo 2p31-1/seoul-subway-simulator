@@ -161,6 +161,9 @@ pub struct Batch {
     /// Lights placed so far, where a floor is going to mirror them.
     pub lamps: RefCell<Option<Vec<Lamp>>>,
     /// `onStreet` for this chunk, set by the tile that builds it.
+    /// Where the stop displays of the trains on the other roads stand: distance
+    /// and offset. The screens leave an opening around them.
+    pub displays: Vec<[f64; 2]>,
     pub streets: Option<OnStreet>,
     _building: crate::material::Building,
 }
@@ -199,6 +202,7 @@ impl Batch {
             boxes: RefCell::default(),
             lamps: RefCell::default(),
             streets: None,
+            displays: vec![],
             _building: kit.build(),
         }
     }

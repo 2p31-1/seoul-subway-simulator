@@ -6,9 +6,11 @@
 //! 반대 방향의 열차는 기준 선형의 차선이라 따로 적지 않는다. docs/rail-map.md 참고.
 use super::map;
 use super::network::{Database, Label, Legs, XY, departure_of};
+use super::rail_map::mapped_roads;
 use crate::course::{Course, MARGIN, Track};
 use crate::js;
 use crate::lines::{mix, smoothstep};
+use crate::scene::turnout::lone_road;
 use crate::scene::way::{gap_at, far_siding_at, siding_at};
 use std::sync::Arc;
 
@@ -42,10 +44,12 @@ pub struct Shared {
     pub reach: [f64; 2],
     /// 정차 위치가 줄기의 역 가운데와 다르다. 거리를 역이 아니라 가까운 점에서 맞춘다.
     pub own_stops: bool,
+    /// 줄기를 떠난 뒤 자기 선형으로 옮겨 가는 길이. 두 점열이 거기서 같으면 짧아도 된다.
+    pub taper: f64,
 }
 impl Shared {
     pub const fn new(key: &'static str, on: &'static str, from: &'static str, to: &'static str) -> Self {
-        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false }
+        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false, taper: TAPER }
     }
     pub const fn beside(self, roads: Roads) -> Self {
         Self { roads, ..self }
@@ -58,6 +62,9 @@ impl Shared {
     }
     pub const fn own_stops(self) -> Self {
         Self { own_stops: true, ..self }
+    }
+    pub const fn taper(self, taper: f64) -> Self {
+        Self { taper, ..self }
     }
     /// 역은 따로 있고 사이의 선로만 함께 쓰는가.
     pub fn between(&self) -> bool {
@@ -107,7 +114,7 @@ impl On {
         if at < -MARGIN || at > self.course.length + MARGIN {
             return 0.;
         }
-        1. - smoothstep(0., TAPER, js::max(self.from - d, d - self.to))
+        1. - smoothstep(0., self.row.taper, js::max(self.from - d, d - self.to))
     }
     /// 달리는 선로와 반대 선로. 줄기의 배치 좌표.
     fn roads(&self, d: f64) -> [f64; 2] {
@@ -168,10 +175,15 @@ pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
 /// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
 pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
-    let siding = if on.roads(d)[0] == 0. {
-        siding_at(&on.course, on.at(d)) * on.turn(c, d)
-    } else {
+    let [x, up] = on.roads(d);
+    let (trunk, at) = (&on.course, on.at(d));
+    let siding = if x != 0. {
         on.across(c, d, |_| 0.)
+    } else if on.row.between() || lone_road(trunk.nearest(at)) != Some(2) || js::abs(up - gap_at(trunk, at)) < 1e-6 {
+        siding_at(trunk, at) * on.turn(c, d)
+    } else {
+        // 돌아오는 열차가 줄기의 셋째 선로에 서면, 이 열차에게는 줄기의 상행 선로가 셋째다.
+        (up - gap_at(trunk, at)) * on.turn(c, d)
     };
     if w == 1. { siding } else { mix(own(), siding, w) }
 }
@@ -378,7 +390,10 @@ pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[L
             if first > 0 {
                 meet(&mut forward[first - 1], a, true);
             }
-            if last < forward.len() {
+            if last < forward.len() && last + 1 == forward.len() && mapped_roads(key, 1.).is_some() {
+                // 지도에서 온 선로의 점은 옮기지 않는다.
+                forward[last][0] = z;
+            } else if last < forward.len() {
                 meet(&mut forward[last], z, false);
             }
         }
