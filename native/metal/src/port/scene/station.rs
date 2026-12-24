@@ -4262,8 +4262,11 @@ impl Core {
         // the other direction, beyond the second island.
         let full = 2. * self.platform_axis;
         let paired = matches!(st.siding.as_deref(), Some("outer" | "middle")) && s > 0.;
+        // Beside a third road the other direction stops at the platform by the wall.
+        let across = (self.mixed && !self.isle).then(|| gap_at(&self.c, st.d));
         let aside = |edge: f64| {
             let near = js::min(js::abs(edge), js::abs(edge - gap));
+            let near = across.map_or(near, |track| js::min(near, js::abs(edge - track)));
             (if paired { js::min(near, js::abs(edge - full)) } else { near }) > e + 0.4
         };
         // Air outlets in the flat ceilings that have no form of their own, between
@@ -4299,6 +4302,7 @@ impl Core {
             } else {
                 let mut xs = vec![-s * 1.2, gap + s * 1.2];
                 xs.extend((paired && self.labels.both()).then_some(full + s * 1.2));
+                xs.extend(across.map(|track| track - 1.2));
                 xs
             };
             for x in xs {
@@ -4354,7 +4358,10 @@ impl Core {
             }
             let exit = !korea && j % 3. == 2.;
             // The far side has the boards of the other direction.
-            let far = (self.labels.both() && !self.stacked).then_some((if paired { full } else { gap } - x, -s, false));
+            let far = (self.labels.both() && !self.stacked).then(|| match across {
+                Some(track) => (track + js::abs(x), 1., false),
+                None => (if paired { full } else { gap } - x, -s, false),
+            });
             for (x, s, near) in [(x, s, true)].into_iter().chain(far) {
                 let key = if exit { self.labels.exit } else { self.labels.boarding(near) };
                 let width = if exit { 2.08 } else { 2.54 };
@@ -4506,7 +4513,10 @@ impl Core {
                 continue;
             }
             let marker = side * (edge + 0.36);
-            let xs = if self.stacked { vec![marker] } else { vec![marker, gap - marker] };
+            let mut xs = if self.stacked { vec![marker] } else { vec![marker, gap - marker] };
+            if self.mixed && !self.isle {
+                xs.push(gap_at(c, st.d) + edge + 0.36);
+            }
             for x in xs {
                 b.pole(Mat::PAINT, d + dir * 0.5, x, floor + 1.32, 0.054, 2.62, 0x777875);
                 for j in js::upto(0., 5., 1.) {

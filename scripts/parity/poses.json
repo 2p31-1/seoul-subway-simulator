@@ -920,6 +920,10 @@
 {"id": "map-k5-gangdong-front-d", "route": "K5", "dir": 1, "station": "강동", "offset": 270, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동 동쪽 교차, 5호선 하행"},
 {"id": "map-k5-gangdong-front-u", "route": "K5", "dir": -1, "station": "강동", "offset": -420, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동 동쪽 교차, 5호선 상행"},
 {"id": "map-k5m-gangdong-front-d", "route": "K5M", "dir": 1, "station": "강동", "offset": 270, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동 동쪽 교차, 마천지선 하행"},
-{"id": "map-k5m-gangdong-front-u", "route": "K5M", "dir": -1, "station": "강동", "offset": -420, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동 동쪽 교차, 마천지선 상행"}
+{"id": "map-k5m-gangdong-front-u", "route": "K5M", "dir": -1, "station": "강동", "offset": -420, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동 동쪽 교차, 마천지선 상행"},
+{"id": "map-k6-saejeol-wall-d", "route": "K6", "dir": 1, "station": "새절", "offset": 250, "view": "free", "world": [-5691.0, 2.8, -2739.7, -5678.4, 2.0, -2805.4], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 하행 열차"},
+{"id": "map-k6-saejeol-wall-u", "route": "K6", "dir": -1, "station": "새절", "offset": 250, "view": "free", "world": [-5691.0, 2.8, -2739.7, -5678.4, 2.0, -2805.4], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 상행 열차"},
+{"id": "map-k5-gangdong-wall-d", "route": "K5", "dir": 1, "station": "강동", "offset": 250, "view": "free", "world": [13625.9, 1.6, 3343.4, 13687.9, 0.8, 3368.6], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 하행 열차"},
+{"id": "map-k5-gangdong-wall-u", "route": "K5", "dir": -1, "station": "강동", "offset": 250, "view": "free", "world": [13625.9, 1.6, 3343.4, 13687.9, 0.8, 3368.6], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 상행 열차"}
 ]
 }
