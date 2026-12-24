@@ -15,6 +15,11 @@ pub enum Order {
     Keyboard(f32),
     /// Whether updates list the elements of the page.
     Describe(bool),
+    /// The user chose this file, or sent it to the app without being asked.
+    File {
+        path: std::path::PathBuf,
+        asked: bool,
+    },
     /// Scroll an element into view.
     Show(u32),
     Size {

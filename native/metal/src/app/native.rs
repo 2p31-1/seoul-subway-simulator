@@ -104,6 +104,8 @@ struct Setup {
     bare: bool,
     /// A phone with these parts covered: top, right, bottom and left.
     insets: Option<[f32; 4]>,
+    /// A preset of names and marks for a replay, `SEOUL_NAMES`.
+    names: Option<PathBuf>,
 }
 
 impl Setup {
@@ -128,6 +130,7 @@ impl Setup {
             pace: Pace::default(),
             bare: false,
             insets: None,
+            names: std::env::var_os("SEOUL_NAMES").map(Into::into),
         })
     }
     fn trips(&self) -> RideStore {
@@ -316,6 +319,9 @@ impl<'a> Replay<'a> {
         game.session.ui.patient(true);
         if let Some(insets) = setup.insets {
             game.resize(place, true, insets);
+        }
+        if let Some(names) = &setup.names {
+            game.chosen(names);
         }
         let trips = setup.trips();
         if let Some(trip) = trips.read() {
@@ -573,6 +579,8 @@ impl<'a> Replay<'a> {
 ///                      stands there
 ///   `go`               drives on from there, every frame with all its pieces
 ///                      unless the replay is `--hasty`
+///   `file <path>`      answers a request for a file, and `drop <path>` is a
+///                      preset which was dropped on the window
 ///   `rest`             the window is hidden, as when the app is left
 ///   `prefs <json>`     the settings of the trips from here on
 ///   `open`             waits for the scene of a trip that was begun by a click
@@ -703,6 +711,9 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
             }
             // Long enough that the next tap is no double one.
             "blink" => r.game.blink(),
+            // The answer to a request for a file, and a preset from outside.
+            "file" => r.game.chosen(Path::new(rest)),
+            "drop" => r.game.received(Path::new(rest)),
             "rest" => r.game.hide(true),
             "blur" => _ = r.game.event(Event::Blur),
             "state" => {
@@ -817,6 +828,7 @@ impl Live {
         let sound = (!self.setup.silent).then(Sound::new);
         let (device, queue) = (screen.device.clone(), screen.queue.clone());
         let mut game = Native::new(&self.setup.public, &self.setup.settings, bounds(&window), device, queue, sound)?;
+        game.session.names_in(self.setup.store.as_ref().map(|p| p.with_file_name("names")));
         if let Some(trip) = self.trips.read() {
             game.session.remember(&trip);
         }
@@ -868,6 +880,17 @@ impl Live {
                 }
                 Request::Keep(trip) => self.trips.keep(trip),
                 Request::Haptic(_) => (),
+                Request::Choose { picture } => {
+                    if let Some(path) = files::choose(picture) {
+                        game.chosen(&path);
+                    }
+                }
+                Request::Export { name, bytes } => {
+                    if let Some(path) = files::save(&name) {
+                        let done = std::fs::write(path, bytes);
+                        game.session.ui.toast(if done.is_ok() { "프리셋을 저장했습니다." } else { "프리셋을 저장하지 못했습니다." }, 3100.);
+                    }
+                }
             }
         }
         let ui = &game.session.ui;
@@ -942,6 +965,7 @@ impl ApplicationHandler for Live {
                 let at = position.to_logical::<f32>(scale);
                 self.mouse.moved(game, [at.x, at.y]);
             }
+            WindowEvent::DroppedFile(path) => game.received(&path),
             WindowEvent::CursorLeft { .. } => _ = game.event(Event::Leave),
             WindowEvent::MouseInput { button, state, .. } => self.mouse.button(game, button, state == ElementState::Pressed),
             WindowEvent::PinchGesture { delta, .. } => self.mouse.pinch(game, delta),
