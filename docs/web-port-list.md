@@ -27,3 +27,6 @@
 | 45 | 조사한 자리의 보도블록과 낙엽, 노량진 좌판 옆 쓰레기, 전주 감싸개, 광운대~상봉 벽돌집의 벽돌 | `port/scene/props/street_sites.rs`, `facade_sites.rs` | `src/scene/street-finish.ts`, `korean-stalls.ts`, `powerlines.ts`, `sangbong-villas.ts` |
 | 45 | 광명역 구내의 선로 여덟을 지도 하나에서 이어 KTX가 터널 안까지 달리고, 역사 양 끝의 하늘이 트인 구간과 터널 입구, 승강장 지붕, 버스터미널을 놓음([설명](rail-map.md)) | `port/scene/gwangmyeong_yard.rs`, `gwangmyeong.rs`, `intercity.rs`, `way.rs`, `seoul_land.rs`, `port/seoul/rail-map.json` | `src/scene/gwangmyeong.ts`, `intercity.ts`, `way.ts`, `seoul-land.ts`, `src/seoul/rail-map.ts` |
 | 45 | 1호선 계열의 외줄 기둥 지붕을 대합실 계단 위에서 열고 전차선 빔을 계단에서 끊음. 독산 북쪽 계단을 없앰([설명](seoul-line1-surface-stations.md)) | `port/scene/stations/gyeongin.rs`, `gyeongin_halls.rs`, `port/scene/open_station.rs`, `catenary.rs` | `src/scene/stations/gyeongin.ts`, `gyeongin-halls.ts`, `src/scene/openStation.ts`, `catenary.ts` |
+| 46 | 승객과 보행자의 몸을 뼈 23개로 움직이고, 사람마다 체형·옷·머리·가방·버릇이 다르게 함. 발은 디딘 자리에 머묾([설명](metal-parity/passengers.md)) | `port/scene/passengers/`, `passengers.rs`, `street_walkers.rs` | `src/scene/passengers.ts`, `src/scene/street-walkers.ts` |
+| 46 | 살갗, 눈, 머리카락, 옷감과 옷 주름을 그리는 셰이더 | `render/web/shaders/rider.rs` | `src/scene/passengers.ts` |
+| 46 | 휴대전화를 쥔 손, 옆 사람과 이야기하는 승객, 무릎에 올린 배낭 | `port/scene/passengers/hand.rs`, `act.rs`, `passengers.rs`의 `in_talk` | `src/scene/passengers.ts` |
