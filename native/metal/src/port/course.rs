@@ -105,6 +105,8 @@ pub struct Track {
     pub trunks: Vec<crate::seoul::trunk::On>,
     /// Lines that run beside this one on tracks of their own (scene/other_lines.rs).
     pub others: Option<Arc<crate::scene::other_lines::Others>>,
+    /// Lines that call at the stations of this reference course (scene/lane_station.rs).
+    pub guests: Vec<crate::scene::lane_station::Guests>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }

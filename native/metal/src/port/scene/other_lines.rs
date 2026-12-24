@@ -18,7 +18,7 @@ impl Others {
     pub fn new(build: impl FnOnce() -> Vec<Arc<Course>> + Send + 'static) -> Arc<Self> {
         Arc::new(Self { build: Mutex::new(Some(Box::new(build))), courses: OnceLock::new() })
     }
-    fn courses(&self) -> &[Arc<Course>] {
+    pub fn courses(&self) -> &[Arc<Course>] {
         self.courses.get_or_init(|| {
             let build = self.build.lock().unwrap().take();
             build.expect("the courses are built once")()
