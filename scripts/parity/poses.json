@@ -522,6 +522,16 @@
 {"id": "mouth-park", "route": "Kb", "dir": 1, "station": "인천대공원", "offset": 1109, "view": "free", "world": [-19289.5, 50.8, 13848.1, -19287.4, 24.8, 13919.9], "fov": 55, "tags": ["track", "cut"], "note": "인천대공원 뒤 깊은 갱구"},
 {"id": "mouth-sinhyeon", "route": "Ki", "dir": 1, "station": "신현", "offset": 589, "view": "free", "world": [-16750, 33.3, 17944.8, -16743.1, 7.3, 17873.4], "fov": 55, "tags": ["track", "cut"], "note": "신현 뒤 깊은 갱구"},
 {"id": "daebang-siding", "route": "K1", "dir": 1, "station": "용산", "offset": 3900, "view": "free", "world": [-4356, 25.5, 5874, -4384, 22.5, 5842], "fov": 55, "tags": ["track", "alignment"], "note": "지하 통과부 지붕 옆에서 땅까지 받친 측선"},
-{"id": "derail-piers", "route": "K2", "dir": 1, "station": "성수", "offset": -420, "speed": 80, "view": "scene", "tags": ["derail"], "note": "성수 고가 아래의 결과 장면. 긴급차량이 교각을 피해 선다", "derail": {"cause": "overspeed", "t": 99, "after": 4}}
+{"id": "derail-piers", "route": "K2", "dir": 1, "station": "성수", "offset": -420, "speed": 80, "view": "scene", "tags": ["derail"], "note": "성수 고가 아래의 결과 장면. 긴급차량이 교각을 피해 선다", "derail": {"cause": "overspeed", "t": 99, "after": 4}},
+{"id": "town-ydp-sky", "route": "K1", "dir": 1, "station": "영등포", "offset": 0, "view": "free", "world": [-6080, 150, 5560, -6240, 18, 5880], "fov": 55, "tags": ["town", "day"], "note": "영등포 남쪽을 하늘에서"},
+{"id": "town-ydp-top", "route": "K1", "dir": 1, "station": "영등포", "offset": 0, "view": "free", "world": [-6190, 190, 5760, -6240, 20, 5620], "fov": 55, "tags": ["town", "day"], "note": "영등포역 위에서 본 남쪽 둘레"},
+{"id": "town-ydp-alley", "route": "K1", "dir": 1, "station": "영등포", "offset": 0, "view": "free", "world": [-6262, 40, 5700, -6240, 20, 5860], "fov": 55, "tags": ["town", "day"], "note": "영등포 남쪽 골목"},
+{"id": "town-ydp-platform", "route": "K1S", "dir": 1, "station": "영등포", "offset": 0, "view": "free", "world": [-6240, 20.5, 5640, -6330, 22, 5760], "fov": 55, "tags": ["town", "day"], "note": "영등포 승강장에서 본 남쪽"},
+{"id": "town-gm-sky", "route": "K1G", "dir": 1, "station": "광명", "offset": -60, "view": "free", "world": [-8000, 170, 16350, -8240, 20, 16720], "fov": 55, "tags": ["town", "day"], "note": "광명역 동쪽 하늘"},
+{"id": "town-gm-west", "route": "K1G", "dir": 1, "station": "광명", "offset": -60, "view": "free", "world": [-8330, 120, 16950, -8480, 20, 16650], "fov": 55, "tags": ["town", "day"], "note": "광명역 서쪽 주차장"},
+{"id": "town-ydp-cab", "route": "K1", "dir": -1, "station": "영등포", "offset": -330, "view": "cab", "tags": ["town", "day"], "note": "영등포로 들어가는 운전실"},
+{"id": "town-ydp-window", "route": "K1", "dir": 1, "station": "영등포", "offset": 260, "view": "passenger", "tags": ["town", "day"], "note": "영등포를 지난 차창"},
+{"id": "town-gm-cab", "route": "K1G", "dir": 1, "station": "광명", "offset": -330, "view": "cab", "tags": ["town", "day"], "note": "광명으로 들어가는 운전실"},
+{"id": "town-gm-seat", "route": "K1G", "dir": 1, "station": "광명", "offset": 0, "view": "passenger", "tags": ["town", "day"], "note": "광명 승강장에서"}
 ]
 }

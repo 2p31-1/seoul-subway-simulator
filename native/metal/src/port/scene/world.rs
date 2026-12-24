@@ -58,6 +58,7 @@ use super::road_traffic::park;
 use super::seoul_land::SeoulLand;
 use super::signal_traffic::Estimates;
 use super::station::Station;
+use super::town::Town;
 use super::traffic::free_timetable;
 use super::street_finish::{SignSheet, street_lighting, street_materials};
 use super::street_walkers::Parade;
@@ -257,7 +258,8 @@ impl RailWorld {
             blocks,
             Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower)),
             park,
-        );
+        )
+        .with_town(Town::open());
         let city = Arc::new(city);
         let roofs = Arc::downgrade(&city);
         land.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
