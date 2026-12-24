@@ -154,3 +154,41 @@ fn none_on_yards_roads_rivers_or_entrances() {
     let few: Vec<_> = on.iter().map(|(k, l)| (k, l.len(), &l[..l.len().min(8)])).collect();
     assert!(few.is_empty(), "{few:?}");
 }
+
+/// Not a check: writes the lines the data tools in `scripts/seoul/town` read.
+/// `TOWN_COURSES=courses.json cargo test -p seoul-port write_courses -- --ignored`
+#[test]
+#[ignore = "writes courses.json for scripts/seoul/town"]
+fn write_courses() {
+    let Ok(file) = std::env::var("TOWN_COURSES") else { return };
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let round = |v: f64| (v * 10.).round() / 10.;
+    let (mut lines, mut stations) = (serde_json::Map::new(), serde_json::Map::new());
+    for line in seoul_network(&db).iter() {
+        for dir in [1., -1.] {
+            let (plan, tracks) = departure(&db, &line.code, 0, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let points: Vec<_> = (0..=(c.length / 10.) as usize)
+                .map(|i| {
+                    let d = i as f64 * 10.;
+                    let p = c.frame(d);
+                    serde_json::json!([round(p.x), round(p.z), round(p.y), c.tunnel(d) as u8])
+                })
+                .collect();
+            lines.insert(format!("{}/{dir}", line.code), points.into());
+            if dir == 1. {
+                let stops: Vec<_> = c
+                    .stations
+                    .iter()
+                    .map(|s| {
+                        let p = c.frame(s.d);
+                        serde_json::json!([&*s.stop.name, &*s.stop.code, round(p.x), round(p.z), c.tunnel(s.d) as u8])
+                    })
+                    .collect();
+                stations.insert(line.code.to_string(), stops.into());
+            }
+        }
+    }
+    println!("{} lines", stations.len());
+    std::fs::write(file, serde_json::json!({"lines": lines, "stations": stations}).to_string()).unwrap();
+}

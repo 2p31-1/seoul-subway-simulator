@@ -6,7 +6,7 @@
 
 | 순서 | 파일 | 하는 일 |
 |---|---|---|
-| 1 | `courses.json` | 38계통 두 방향의 선형 `lines["K1/1"]=[[x,z,높이,터널],…]`(10 m 간격)과 역 `stations["K1"]=[[이름,번호,x,z,터널],…]`. 아직 만드는 도구가 저장소에 없다 |
+| 1 | `courses.json` | 38계통 두 방향의 선형 `lines["K1/1"]=[[x,z,높이,터널],…]`(10 m 간격)과 역 `stations["K1"]=[[이름,번호,x,z,터널],…]`. `TOWN_COURSES=<파일> cargo test -p seoul-port write_courses -- --ignored`가 쓴다. 노선의 선형이 바뀌면 다시 뽑는다 |
 | 2 | `overture.py` | 선로 700 m 안의 건물 외곽선 → `ov.npz` |
 | 3 | `osm.py` | 땅의 쓰임, 좁은 길, 선로, 물 → `osm.pkl` |
 | 4 | `measure.py 0/1` | 100 m 칸마다 앱의 건물과 위성 자료를 견줌 |
