@@ -61,30 +61,20 @@ const DEOKSO: &[Look] = &[
 ];
 /// Concrete foot of the sheet walls.
 const FOOT: acoustic_wall::Band = (0.12, 0xaaa79d, Cast);
-const SHEETS: Wall = Wall { foot: -0.9, bands: Cow::Borrowed(&[]), post: 0, bay: 2.6, lean: None, accent: None };
-static SINWON: Wall = Wall { bands: Cow::Borrowed(&[FOOT, (1.5, 0x4bab76, Louver), (4.3, 0xb4e4b2, Louver)]), post: 0xb7bdb9, ..SHEETS };
-static ASIN: Wall = Wall { bands: Cow::Borrowed(&[FOOT, (1.5, 0x45a570, Louver), (4.3, 0x9fdca6, Louver)]), post: 0xaab2ae, ..SHEETS };
-static GUKSU: Wall = Wall {
-    bands: Cow::Borrowed(&[FOOT, (1.05, 0x2f9a66, Louver), (2., 0x55b87c, Louver), (2.4, 0x6fb3a6, Clear), (3.3, 0x6fb3a6, Clear)]),
-    post: 0x9db1ab,
-    lean: Some((2.4, 0.36)),
-    ..SHEETS
-};
-static YANGSU: Wall =
-    Wall { bands: Cow::Borrowed(&[FOOT, (1.7, 0x3f9a4c, Louver), (2.5, 0x7fae9c, Clear), (4.4, 0x4aa65a, Louver)]), post: 0x9fb8a4, ..SHEETS };
-static NEUNGGOK: Wall = Wall {
-    bands: Cow::Borrowed(&[
+const fn slotted(bands: &'static [acoustic_wall::Band], post: u32, bay: f64, lean: Option<(f64, f64)>) -> Wall {
+    Wall { foot: -0.9, bands: Cow::Borrowed(bands), post, bay, lean, accent: None, dusty: false }
+}
+static SINWON: Wall = slotted(&[FOOT, (1.5, 0x4bab76, Louver), (4.3, 0xb4e4b2, Louver)], 0xb7bdb9, 2.6, None);
+static ASIN: Wall = slotted(&[FOOT, (1.5, 0x45a570, Louver), (4.3, 0x9fdca6, Louver)], 0xaab2ae, 2.6, None);
+static GUKSU: Wall = slotted(&[FOOT, (1.05, 0x2f9a66, Louver), (2., 0x55b87c, Louver), (2.4, 0x6fb3a6, Clear), (3.3, 0x6fb3a6, Clear)], 0x9db1ab, 2.6, Some((2.4, 0.36)));
+static YANGSU: Wall = slotted(&[FOOT, (1.7, 0x3f9a4c, Louver), (2.5, 0x7fae9c, Clear), (4.4, 0x4aa65a, Louver)], 0x9fb8a4, 2.6, None);
+static NEUNGGOK: Wall = slotted(&[
         (0.5, 0xa8a69f, Cast),
         (1.4, 0x3da968, Louver),
         (1.85, 0xcdbfae, Louver),
         (2.85, 0x9fb7ae, Clear),
         (3.3, 0xcdbfae, Louver),
-    ]),
-    post: 0x8d9698,
-    bay: 4.,
-    lean: Some((2.85, 0.3)),
-    ..SHEETS
-};
+    ], 0x8d9698, 4., Some((2.85, 0.3)));
 /// The walls built of sheets between H posts, and their side.
 fn sheets(code: &str) -> Option<(Side, &'static Wall)> {
     Some(match code {
