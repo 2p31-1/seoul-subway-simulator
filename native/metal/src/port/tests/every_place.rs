@@ -399,6 +399,7 @@ fn every_stair_can_be_walked() {
                     println!("{key} {dir} {} 계단 {i} {way}: {}", st.stop.name, if passed { "거리로 나감".into() } else { format!("남은 거리 {left:.1} m") });
                     if !good {
                         blocked(&world, c, st.d, q.y);
+                        println!("    막은 것: {}", blockers(&world, &stage));
                         failed.push(format!("{key} {dir} {} 계단 {i} {way} {left:.1} m", st.stop.name));
                     }
                 }

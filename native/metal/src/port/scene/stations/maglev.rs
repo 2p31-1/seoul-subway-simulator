@@ -367,7 +367,8 @@ fn balustrades(s: &Shed, m: f64) {
             }
         }
     }
-    stub_in(b, Mat::CHROME, d - 7.78, m + 0.54, f + 0.47, 0.045, 0.94, 0xc6c9c9);
+    // It stands towards the middle, so that people pass between it and the glass.
+    stub_in(b, Mat::CHROME, d - 7.78, m + 0.26, f + 0.47, 0.045, 0.94, 0xc6c9c9);
     // White posts carry a dark signal head and a column of yellow stickers.
     for u in [-1.2, -0.1, 0.1, 1.2] {
         b.box_(Mat::PAINT, d - 8.3, m + u, f + 0.56, 0.13, 1.12, 0.16, 0xe4e6e5);
