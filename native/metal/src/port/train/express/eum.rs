@@ -130,7 +130,7 @@ const EUM: Stock = Stock {
     quarter_bar: 3.75,
     hood: 1.18,
     screen: [2.09, 3.54],
-    brow: 4.70,
+    brow: 4.82,
     crew: 7.88,
     hatches: [[1.95, 1.313, 0.54, 0.35], [1.545, 0.755, 0.53, 0.42]],
     cloth: [rgb(0x24458f), rgb(0x232c63)],
@@ -211,17 +211,18 @@ fn flow(knots: &[[f64; 2]], d: f64) -> f64 {
 }
 /// 겉면의 반너비. 앞면은 위에서 보아 활처럼 굽고 덮개의 옆 이음(d 0.74)에서 옆면으로 돈다.
 const HALF: Knots = &[
-    [0., 0.05], [0.003, 0.10], [0.012, 0.19], [0.04, 0.33], [0.1, 0.50], [0.2, 0.685], [0.3, 0.82], [0.42, 0.96], [0.55, 1.08], [0.66, 1.165], [0.76, 1.215], [0.9, 1.26], [1.1, 1.30], [1.5, 1.345],
-    [2.3, 1.42], [3.2, 1.50], [4.5, 1.555], [6.0, WIDE],
+    [0., 0.05], [0.003, 0.10], [0.012, 0.19], [0.04, 0.33], [0.1, 0.50], [0.2, 0.685], [0.3, 0.82], [0.42, 0.96], [0.55, 1.08], [0.66, 1.165], [0.76, 1.215], [0.9, 1.26], [1.1, 1.29], [1.6, 1.37],
+    [2.3, 1.46], [3.2, 1.545], [4.5, 1.57], [6.0, WIDE],
 ];
 /// 치마의 아래 끝. 대차 자리에서 올라간다.
 const CHIN: Knots = &[[0., 0.62], [0.012, 0.54], [0.04, 0.49], [0.1, 0.455], [0.2, 0.42], [0.38, 0.39], [0.8, 0.35], [2., 0.33]];
-const MASK: Knots = &[[1.0, 1.085], [1.9, 1.085], [2.4, 1.07], [3.4, 1.03], [4.5, 1.0], [6.2, 0.95], [7.2, 0.93]];
+/// 검은 앞판의 반너비. 앞유리 위에서 가장 넓다(정면 사진).
+const MASK: Knots = &[[1.0, 1.08], [1.5, 1.08], [2.3, 1.12], [3.2, 1.135], [3.9, 1.15], [5.2, 1.10], [6.3, 1.0], [7.2, 0.93]];
 
 /// 앞판의 아래끝. 정면에서 수평으로 보이도록 바깥이 `BOW`만큼 뒤에 있다.
-const BOW: f64 = 0.10;
+const BOW: f64 = 0.35;
 fn mask(stock: &Stock, d: f64) -> f64 {
-    flow(MASK, js::max(d, stock.hood)) * js::sqrt(clamp((d - stock.hood) / BOW, 0., 1.))
+    flow(MASK, js::max(d, stock.hood)) * js::pow(clamp((d - stock.hood) / BOW, 0., 1.), 1. / 3.4)
 }
 /// 앞판의 겉면. 가운데가 두 와이퍼 축 사이에서 솟아 있다.
 fn hump(stock: &Stock) -> impl Fn(f64, f64) -> V + '_ {
@@ -481,7 +482,7 @@ fn nose(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, near: bool) {
     };
     let tip = [0., 0.001, 0.003, 0.007, 0.012, 0.02, 0.03, 0.045, 0.07, 0.10, 0.14, 0.19, 0.25, 0.32, 0.42, 0.52, 0.62, 0.74, 0.86, 1.0];
     let quarter = stock.quarter_span();
-    let bow = [0.02, 0.08, 0.2, 0.4, 0.7, 1.].map(|k| stock.hood + BOW * k);
+    let bow = [0.0005, 0.006, 0.03, 0.08, 0.2, 0.4, 0.7, 1.].map(|k| stock.hood + BOW * k);
     let ends = [stock.hood, stock.screen[0], stock.screen[1], 2.2, quarter[0], quarter[1]];
     let mut ds: Vec<f64> = tip.to_vec();
     ds.extend(step(1.0, 6.6, 0.12));
@@ -553,7 +554,7 @@ fn nose(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, near: bool) {
         }
         half(&deck, &list(b, 6.6), &|_| 0., &mask, n(8), GLOSS, rgb(0x22272f));
         half(&deck, &list(6.6, end), &|_| 0., &mask, n(8), PAINTED, ROOFING);
-        let pane = sorted(list(a, b).into_iter().chain(heights([(a + b) / 2., 0., (b - a) / 2., 0.13], if near { 6 } else { 2 })).collect());
+        let pane = sorted(list(a, b).into_iter().chain(screen_steps(stock, if near { 6 } else { 2 })).collect());
         let wide = |d: f64| windscreen(stock, d);
         half(&deck, &pane, &wide, &mask, n(4), GLOSS, NIGHT);
         let screen = |d: f64, x: f64| {
@@ -600,31 +601,42 @@ fn nose(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, near: bool) {
         wipers_base(m, stock);
     }
 }
-/// 앞유리의 반너비. 위아래 끝에서 모서리가 둥글다.
+/// 앞유리의 아래 끝에서 양옆이 가운데보다 뒤에 있는 길이.
+const SWEEP: f64 = 0.22;
+/// 앞유리의 반너비. 위가 조금 넓고, 아래 끝은 `SWEEP`만큼 휘었으며 위의 모서리는 둥글다.
 fn windscreen(stock: &Stock, d: f64) -> f64 {
     let [a, b] = stock.screen;
     let t = (d - a) / (b - a);
-    let w = mix(0.845, 0.80, clamp(t, 0., 1.));
+    let w = mix(0.87, 0.94, clamp(t, 0., 1.));
+    let low = w * js::pow(clamp((d - a) / SWEEP, 0., 1.), 1. / 3.2);
     let shape = [(a + b) / 2., w, (b - a) / 2., 0.13];
-    js::max(reach(shape, clamp(d, a + 1e-5, b - 1e-5)), w - 0.13)
+    let high = if t > 0.5 { js::max(reach(shape, js::min(d, b - 1e-5)), w - 0.13) } else { w };
+    js::min(low, high)
+}
+/// 앞유리를 나누는 자리: 휜 아래 끝과 둥근 위 모서리에서 촘촘하다.
+fn screen_steps(stock: &Stock, n: usize) -> Vec<f64> {
+    let [a, b] = stock.screen;
+    let low = [0., 0.0005, 0.006, 0.03, 0.08, 0.2, 0.4, 0.7, 1.].map(|k| a + SWEEP * k);
+    sorted(low.into_iter().chain(heights([(a + b) / 2., 0., (b - a) / 2., 0.13], n)).filter(|d| *d <= a + SWEEP + 1e-9 || *d > (a + b) / 2.).collect())
 }
 fn lamps(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, s: f64, near: bool) {
     let deck = stock.deck();
-    let at = |d: f64, x: f64| {
-        let p = deck(d, x);
+    let k = stock.hood - 0.95;
+    // 자리의 앞뒤 끝은 앞판의 끝을 따라 바깥이 뒤로 간다.
+    let at = move |d: f64, x: f64| {
+        let p = deck(k + 1.14 + (d - k - 1.02) * 0.76 + 0.9 * (x - 0.87), x);
         [s * p[0], p[1], p[2]]
     };
-    let k = stock.hood - 0.95;
-    // 거의 나란한 두 변의 자리. 정면 사진에서 안쪽 끝이 0.87 m, 바깥 끝이 1.07 m 남짓이다.
-    let inner = move |d: f64| mix(0.875, 0.845, (d - k - 1.02) / 0.78);
-    let outer = move |_: f64| 1.068;
+    // 정면 사진에서 안쪽 끝은 앞에서 0.90 m, 뒤에서 0.83 m고 바깥 끝은 앞판의 끝이다.
+    let inner = move |d: f64| mix(0.90, 0.83, (d - k - 1.02) / 0.78);
+    let outer = move |d: f64| mix(1.065, 1.095, (d - k - 1.02) / 0.78);
     let ds = span(k + 1.02, k + 1.80, if near { 8 } else { 2 });
     sheet(m, GLOSS, BLACK, &at, &ds, &inner, &outer, 1, 0.004);
     let cell = |d: f64, t: f64| [d + k, mix(inner(d + k), outer(d + k), t)];
     // 뒤쪽 셋째: 흰 전조등 넷. 앞쪽: 점 다섯 줄의 빨간 후미등
     let lamp = |f: Finish, c: f64, d: f64, t: f64, r: f64, lift: f64| {
         let [u, v] = cell(d, t);
-        plate(m, f, c, &|a, b| at(b, a), v, [u, r, r, r * 0.95], lift);
+        plate(m, f, c, &|a, b| at(b, a), v, [u, r, r / 0.76, r * 0.95], lift);
     };
     for (d, t) in [(1.51, 0.36), (1.51, 0.70), (1.63, 0.33), (1.63, 0.69)] {
         if near {
@@ -664,13 +676,13 @@ fn brow(m: &CoachMesh, stock: &Stock, near: bool) {
         sheet(m, f, color, &deck, &span(c - h, c + h, if near { 4 } else { 1 }), &|d| -wide(d), &wide, if near { 6 } else { 2 }, lift);
     };
     if near {
-        let [h, a, b] = [0.205, 0.335, 0.43];
+        let [h, a, b] = [0.38, 0.375, 0.475];
         let path = [[c - h, -a], [c - h, 0.], [c - h, a], [c + h, b], [c + h, 0.], [c + h, -b], [c - h, -a]];
         trace(m, RUBBERY, rgb(0x5a5d62), &deck, &dense(&path, 0.10), 0.013, 0.004);
-        slab(GLOSS, rgb(0x2b3a4c), [0.125, 0.215, 0.275], 0.004);
-        slab(STEEL, SILVER, [0.082, 0.118, 0.160], 0.007);
+        slab(GLOSS, rgb(0x2b3a4c), [0.26, 0.255, 0.325], 0.004);
+        slab(STEEL, SILVER, [0.12, 0.140, 0.180], 0.007);
     }
-    slab(FRONT, rgb(0xf4f8ff), [0.066, 0.100, 0.138], 0.010);
+    slab(FRONT, rgb(0xf4f8ff), [0.095, 0.120, 0.155], 0.010);
 }
 fn crew_door(m: &CoachMesh, stock: &Stock, s: f64, near: bool) {
     let side = stock.side(s);
@@ -716,7 +728,7 @@ fn cover(m: &CoachMesh, stock: &Stock) {
         let side = stock.side(s);
         trace(m, RUBBERY, SEAM, &side, &span(hem(edge) + 0.02, stock.yc(edge), 10).into_iter().map(|y| [edge, y]).collect::<Vec<_>>(), 0.028, 0.004);
         let w = stock.x(edge, stock.yc(edge));
-        let arc: Vec<[f64; 2]> = (0..=20).map(|k| { let r = 1. - js::pow(k as f64 / 20., 1.4); [edge + COVER * (1. - js::pow(r, 3.2)), s * w * r] }).collect();
+        let arc: Vec<[f64; 2]> = (0..=20).map(|k| { let r = 1. - js::pow(k as f64 / 20., 1.4); [edge + COVER * (1. - js::pow(r, 2.4)), s * w * r] }).collect();
         trace(m, RUBBERY, SEAM, &deck, &arc, 0.028, 0.004);
     }
     // 가운데 이음은 덮개의 위끝에서 코끝을 돌아 걸쇠까지 끊기지 않는다.
@@ -739,7 +751,7 @@ fn nose_lines(m: &CoachMesh, stock: &Stock, s: f64) {
     let j = stock.joints[0];
     trace(m, RUBBERY, SEAM, &side, &dense(j, 0.08), 0.014, 0.004);
     let (d, y) = (j[0][0], stock.x(j[0][0], stock.yc(j[0][0])));
-    trace(m, RUBBERY, SEAM, &deck, &span(0., 1., 6).into_iter().map(|t| [d - 0.16 * t, s * mix(y, 1.01, t)]).collect::<Vec<_>>(), 0.014, 0.004);
+    trace(m, RUBBERY, SEAM, &deck, &span(0., 1., 6).into_iter().map(|t| [d - 0.09 * t, s * mix(y, 1.115, t)]).collect::<Vec<_>>(), 0.014, 0.004);
     // 치마의 이음
     let foot = [[-1.75, 0.40], [-1.55, 0.49], [-1.08, 0.715], [-0.63, 0.90], [-0.12, 0.98], [0.1, SILL]].map(|[d, y]| [stock.joints[1][0][0] + d, y]);
     trace(m, RUBBERY, SEAM, &side, &dense(&foot, 0.1), 0.012, 0.004);
@@ -776,12 +788,12 @@ fn nose_lines(m: &CoachMesh, stock: &Stock, s: f64) {
     frame(m, RUBBERY, BLACK, &side, b + 0.31, [y, 0.235, 0.13, 0.05], 0.030, 0.004);
     // 앞판의 세로 통풍구 둘
     let k = stock.hood - 1.0;
-    for x in [0.47, 0.585] {
-        let slot = |a: f64, b: f64, w: f64, c: f64, l: f64| trace(m, RUBBERY, c, &deck, &[[k + a, s * x], [k + b, s * (x - 0.05)]], w, l);
+    for x in [0.44, 0.555] {
+        let slot = |a: f64, b: f64, w: f64, c: f64, l: f64| trace(m, RUBBERY, c, &deck, &[[k + a, s * x], [k + b, s * (x + 0.115)]], w, l);
         slot(1.06, 1.36, 0.075, BLACK, 0.004);
         for i in 0..9 {
             let d = k + 1.08 + 0.031 * i as f64;
-            let c = x - 0.05 * (d - k - 1.06) / 0.30;
+            let c = x + 0.115 * (d - k - 1.06) / 0.30;
             trace(m, COATED, rgb(0x4a4f57), &deck, &[[d, s * (c - 0.03)], [d, s * (c + 0.03)]], 0.009, 0.008);
         }
     }
@@ -794,7 +806,7 @@ fn nose_lines(m: &CoachMesh, stock: &Stock, s: f64) {
     }
     // 앞유리 고무와 가는 은빛 테
     let [a, e] = stock.screen;
-    let ds = sorted(span(a, e, 14).into_iter().chain(heights([(a + e) / 2., 0., (e - a) / 2., 0.13], 6)).collect());
+    let ds = sorted(span(a, e, 14).into_iter().chain(screen_steps(stock, 6)).collect());
     let mut rim: Vec<[f64; 2]> = vec![[a, 0.]];
     rim.extend(ds.iter().map(|d| [*d, s * windscreen(stock, *d)]));
     rim.push([e, 0.]);
@@ -802,7 +814,7 @@ fn nose_lines(m: &CoachMesh, stock: &Stock, s: f64) {
     let wider: Vec<[f64; 2]> = rim.iter().map(|[d, x]| [mix((a + e) / 2., *d, 1.03), x * 1.03]).collect();
     trace(m, STEEL, rgb(0x73767a), &deck, &wider, 0.009, 0.005);
     // 앞유리 밑 덮개의 물결 모양 끝
-    let hem: Vec<[f64; 2]> = span(0., 0.86, 14).into_iter().map(|x| [a - 0.17 + 0.09 * js::cos(x * 9.) * js::max(0., 1. - x / 0.45) + 0.12 * js::max(0., x - 0.5), s * x]).collect();
+    let hem: Vec<[f64; 2]> = [[0., -0.26], [0.1, -0.22], [0.25, -0.09], [0.36, -0.13], [0.5, -0.19], [0.64, -0.09], [0.78, 0.04], [0.90, 0.19]].map(|[x, d]| [a + d, s * x]).to_vec();
     trace(m, RUBBERY, BLACK, &hood, &dense(&hem, 0.04), 0.020, 0.005);
     for x in [0.12, 0.42, 0.72] {
         plate(m, STEEL, RIM, &|u, v| hood(v, u), s * x, [a - 0.10, 0.012, 0.012, 0.011], 0.006);
@@ -826,10 +838,10 @@ fn wiper(stock: &Stock, s: f64) -> Shapes {
     let at = |d: f64, x: f64, h: f64| minus(raise(facing(&deck, d, s * x), h), o);
     let a = stock.screen[0];
     for k in [0., 0.045] {
-        m.tube(STEEL, rgb(0x6b6f73), &[at(a - 0.07 + k, 0.25, 0.075), at(a + 0.18 + k, 0.44, 0.06), at(a + 0.48 + k, 0.68, 0.055)], 0.013, 6., false);
+        m.tube(STEEL, rgb(0x6b6f73), &[at(a - 0.07 + k, 0.25, 0.075), at(a + 0.42 + k, 0.70, 0.06), at(a + 0.86 + k, 0.81, 0.055)], 0.013, 6., false);
     }
-    m.rod(STEEL, rgb(0x64676a), at(a + 0.46, 0.66, 0.055), at(a + 0.55, 0.72, 0.055), 0.016, 8., 0.016, true);
-    m.tube(RUBBERY, BLACK, &span(0., 1., 6).into_iter().map(|t| at(mix(a + 0.12, a + 0.90, t), mix(0.63, 0.76, t), 0.022)).collect::<Vec<_>>(), 0.013, 6., false);
+    m.rod(STEEL, rgb(0x64676a), at(a + 0.86, 0.80, 0.055), at(a + 0.86, 0.865, 0.050), 0.016, 8., 0.016, true);
+    m.tube(RUBBERY, BLACK, &span(0., 1., 6).into_iter().map(|t| at(mix(a + 0.30, a + 1.27, t), mix(0.755, 0.885, t), 0.022)).collect::<Vec<_>>(), 0.013, 6., false);
     Shapes::pack(m, mesh(), mesh())
 }
 

@@ -40,7 +40,7 @@ const LONG: Stock = Stock {
     quarter_bar: 4.17,
     hood: 1.25,
     screen: [2.27, 3.78],
-    brow: 5.02,
+    brow: 5.13,
     crew: 8.16,
     hatches: [[2.18, 1.311, 0.62, 0.376], [1.70, 0.705, 0.62, 0.456]],
     cloth: [rgb(0x74777d), rgb(0x94837d)],
