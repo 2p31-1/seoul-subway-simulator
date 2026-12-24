@@ -720,6 +720,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             Some(210.)
         } else if kh && !outside[j] {
             Some(144.)
+        } else if on && key == "Ki" && name == "능곡" {
+            // The islands of the four-car trains are as long as the platforms of
+            // the Gyeongui Line beside them, about 177 m (OSM 1382978272 and others).
+            Some(170.)
         } else {
             None
         };

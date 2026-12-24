@@ -3,6 +3,7 @@ use super::yard_joins::Join;
 use super::concrete_weathering::weather_absorber;
 use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::hapjeong_hood::hapjeong_hood;
+use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
@@ -163,7 +164,7 @@ pub struct Barrier {
 pub fn barriers(c: &Course, a: f64, z: f64) -> Vec<Barrier> {
     route_barriers(c)
         .into_iter()
-        .filter(|r| r.first < z && r.last > a)
+        .filter(|r| r.first < z && r.last > a && !pair_beyond(c, (a + z) / 2., r.side))
         .map(|NoiseRun { first, last, side, style }| Barrier { first, last, side, style, a: js::max(a, first), z: js::min(z, last) })
         .collect()
 }

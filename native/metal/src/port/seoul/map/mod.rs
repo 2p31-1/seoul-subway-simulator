@@ -153,7 +153,14 @@ pub fn uneven(key: &str) -> bool {
 }
 /// 두 선로가 저마다의 노반이나 고가를 갖는 곳인가.
 pub fn own_decks(c: &Course, d: f64) -> bool {
-    on(&c.line.code) && south::own_decks(c, d)
+    on(&c.line.code) && (south::own_decks(c, d) || east::climbs(c, d))
+}
+/// 하행만 고가로 오르고 상행은 땅에 남는 곳인가. 그 끝에서 노반의 조각을 나눈다.
+pub fn climbs(c: &Course, d: f64) -> bool {
+    on(&c.line.code) && east::climbs(c, d)
+}
+pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
+    east::climb_ends(c).filter(|_| on(&c.line.code))
 }
 /// 두 선로가 멀리 떨어진 저마다의 굴로 드는 곳인가.
 pub fn own_bores(c: &Course, d: f64) -> bool {

@@ -33,7 +33,7 @@ use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass
 use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
-    PierSite, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, rail_pier_site, rail_viaduct, suburban_bank,
+    PierSite, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, bank_foot, rail_pier_site, rail_viaduct, suburban_bank,
 };
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
 use super::seongsu::junction_tracks;
@@ -43,7 +43,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::other_lines::{YONGSAN_FAN, along, along_within, apart, between_level, mate_roads};
+use super::other_lines::{YONGSAN_FAN, along, along_within, apart, line_beside, between_level, mate_roads};
 use super::stations::neighbour::{beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
@@ -1315,6 +1315,30 @@ const PALE_CUT: Color = rgb(1.12, 1.12, 1.06);
 /// The cement print is dark. This brings it up to clean, dry concrete.
 static PALE_CEMENT: LazyLock<Color> = LazyLock::new(|| tint(0xe3dccd, 2.2));
 /// Weathered light grey concrete, above what a hex colour reaches on the brown texture.
+/// The approach of one road to its own bridge, between upright walls because
+/// other roads run close beside it. The walls are an estimate.
+fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
+    const DEEP: f64 = 30.;
+    let foot = bank_foot(b, axis, None, DEEP);
+    let line = [P(-3., -DEEP), P(-3., -0.45), P(3., -0.45), P(3., -DEEP)];
+    b.sweep_with(Mat::CEMENT, a, z, &line, *PALE_CEMENT, 2., 2.5, Sweep { shift: Some(axis), height: Some(&foot), ..Sweep::default() });
+    // A coping along the top and a joint between the pours.
+    for side in [-1., 1.] {
+        let cap = [P(side * 2.98, -0.85), P(side * 3.1, -0.85), P(side * 3.1, -0.4), P(side * 2.98, -0.4)];
+        b.sweep_with(Mat::CEMENT, a, z, &cap, *PALE_CEMENT, 2., 2.5, Sweep { shift: Some(axis), ..Sweep::default() });
+        interval(
+            a,
+            z,
+            10.,
+            &mut |d, _| {
+                let x = axis(d) + side * 3.;
+                let low = js::min(-1., rail_foot(&b.course, d, x, -DEEP, 0., 0.));
+                b.box_(Mat::BASE, d, x, (low - 0.85) / 2., 0.03, -0.85 - low, 0.05, 0x77736a);
+            },
+            0.,
+        );
+    }
+}
 /// The ground that carries the tracks of Line 1 between the two cuttings of
 /// Line 4 north of Geumjeong. The terrain is open from one cutting to the other.
 fn between_cuts(b: &Batch, a: f64, z: f64) {
@@ -1496,6 +1520,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     // Beyond Geumjeong each road of Line 4 climbs over Line 1 on its own, and
     // before it each goes down between walls to a bore of its own.
     let own_decks = crate::seoul::map::own_decks(c, mid);
+    // South of Gangmae only the down road climbs. The other stays on the ground.
+    let climbs = crate::seoul::map::climbs(c, mid);
+    let grounded: Lift = (BESIDE, |c, _, d| c.beside(d));
     // Keep the sloped shoulders, parapets and catenary portals outside the
     // additional Hanyang loops while the running slabs stay on their own axes.
     let left = |d: f64| outer_axis(c, d, -1.);
@@ -1574,7 +1601,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 continue;
             }
             // The main line comes down to Yeongdeungpo in the open.
-            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() && !open_fields(c, d) && stone_cut(c, d).is_none() && !gwangun_cover(c, d, s) && !banked(c, d, s) {
+            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() && !open_fields(c, d) && stone_cut(c, d).is_none() && !gwangun_cover(c, d, s) && !banked(c, d, s) && !line_beside(c, d, x) {
                 if ilsan {
                     let ribbed = upper < RIB_TOP && ribbed_at(c, d);
                     match walls.iter_mut().rfind(|w| w.2 == s) {
@@ -1624,19 +1651,16 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         gyeongin_bed(b, a, z, &|d| left_edge(c, d), &|d| right_edge(c, d));
     } else {
         b.sweep(Mat::CEMENT, a, z, &[P(-2.72, -1.33), P(-2.72, -0.35), P(-2.6, -0.35), P(2.52, -0.35), P(2.52, -1.33)], 0xacaaa2, 2., 3.2);
-        b.sweep_with(
-            Mat::CEMENT,
-            a,
-            z,
-            &[P(-2.52, -1.33), P(-2.52, -0.35), P(2.72, -0.35), P(2.72, -1.33)],
-            0xacaaa2,
-            2.,
-            3.2,
-            Sweep { shift: Some(&|d| right_edge(c, d)), ..Sweep::default() },
-        );
+        let slab = || {
+            let line = [P(-2.52, -1.33), P(-2.52, -0.35), P(2.72, -0.35), P(2.72, -1.33)];
+            b.sweep_with(Mat::CEMENT, a, z, &line, 0xacaaa2, 2., 3.2, Sweep { shift: Some(&|d| right_edge(c, d)), ..Sweep::default() });
+        };
+        if climbs { b.raised(grounded, slab) } else { slab() }
     }
     let north_axes = yongsan_north_axes(c, mid);
-    if own_decks {
+    if climbs {
+        if deck { rail_viaduct(b, a, z, &left, &left, suburban, None) } else { walled_ramp(b, a, z, &left) }
+    } else if own_decks {
         between_cuts(b, a, z);
         for x in [&left as Axis, &right] {
             if deck { rail_viaduct(b, a, z, x, x, suburban, None) } else { rail_bank(b, a, z, x, x) }
@@ -1649,8 +1673,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     if slab_line(c) {
         centre_walk(b, a, z, 1.);
     }
-    let flank = |side: f64, x0: Axis, a: f64, z: f64| {
+    let flank = |side: f64, x0: Axis, a: f64, z: f64, open_bank: bool| {
         let edge = side * 2.48;
+        if line_beside(c, mid, x0(mid) + side * 2.83) {
+            return;
+        }
         if c.line.code == "K9" && yard.stop.code == "901" && js::abs(mid - yard.d) < 390. {
             // The throat at Gimpo depot shares an at-grade ballast bed with the sidings.
             let x = side * 2.4;
@@ -1767,11 +1794,17 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             interval(u, v, 2.4, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + edge, 1.02, 0.05, 0.5, 0.05, 0x6b7073), 0.);
         }
     };
-    if own_decks {
-        flank(1., &left, a, z);
-        flank(-1., &right, a, z);
+    if climbs {
+        for side in [-1., 1.] {
+            verge(b, a, z, side, &left, true);
+            viaduct_rail(b, a, z, side, &left);
+        }
+        b.raised(grounded, || flank(1., &right, a, z, true));
+    } else if own_decks {
+        flank(1., &left, a, z, open_bank);
+        flank(-1., &right, a, z, open_bank);
     }
-    for side in [-1., 1.] {
+    for side in [-1., 1.].into_iter().filter(|_| !climbs) {
         let x0: Axis = if side == -1. { &left } else { &right };
         if north_axes.as_ref().is_some_and(|n| n.iter().any(|x| side * (x - x0(mid)) > 1.)) {
             continue;
@@ -1783,14 +1816,14 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         js::sort_by(&mut openings, |p, q| p[0] - q[0]);
         for [p, q] in openings {
             if p - from > 0.05 {
-                flank(side, x0, from, p);
+                flank(side, x0, from, p, open_bank);
             }
             from = js::max(from, q);
         }
         if from == a {
-            flank(side, x0, a, z);
+            flank(side, x0, a, z, open_bank);
         } else if z - from > 0.05 {
-            flank(side, x0, from, z);
+            flank(side, x0, from, z, open_bank);
         }
     }
     if c.line.code.starts_with("K") {
@@ -1838,7 +1871,8 @@ if let Some(r) = open_roads(c, d) {
             }
             if own_decks {
                 for x in rails {
-                    support(b, d, &[x], x - 2.41, x + 2.41);
+                    let stand = || support(b, d, &[x], x - 2.41, x + 2.41);
+                    if climbs && x != 0. { b.raised(grounded, stand) } else { stand() }
                 }
                 return;
             }
@@ -2047,7 +2081,9 @@ pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> Tr
 /// either direction sees the same scenery. Separate bores and roads at their
 /// own levels are built for the train that runs there.
 fn common(c: &Course, a: f64, z: f64) -> bool {
-    js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && c.beside(d) == 0. && laid(c, d))
+    // The reference course lays the opposite road of these lines at its own level.
+    let level = |d: f64| c.beside(d) == 0. || uneven(&c.line.code);
+    js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && level(d) && laid(c, d))
 }
 /// Whether the trunk lays the road this train runs on. Where it does not, the
 /// train brings its own.
@@ -2289,6 +2325,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     gyeongchun_spans(b, a, z);
     uline_depot(b, a, z);
     split.extend(depot_ends(c));
+    split.extend(crate::seoul::map::climb_ends(c).into_iter().flatten());
     let han = c.track.han.as_ref();
     if let Some(han) = han {
         split.extend([
@@ -2438,7 +2475,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         }
         beside_pairs(b, start, end);
         draw_mapped(b, start, end);
-        let shared_bed = !underground && !in_platform && (c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf"));
+        let shared_bed = !underground && !in_platform && !crate::seoul::map::climbs(c, mid) && (c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf"));
         if shared_bed && st.layout.as_deref() == Some("island") && st.siding.is_none() {
             loop_fill(b, start, end);
         }
@@ -2618,14 +2655,20 @@ fn loop_fill(b: &Batch, a: f64, z: f64) {
         if w < 0.2 {
             continue;
         }
-        let lay = |share: f64, y: f64, color: u32| {
-            let o = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / w), ..Sweep::default() };
+        let lay = |share: f64, y: f64, color: u32, ease: Axis| {
+            let o = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / w * ease(d)), ..Sweep::default() };
             b.sweep_with(ballast(&b.kit), a, z, &[P(-w * share, y), P(w * share, y)], color, 1.48, 3., o);
         };
-        lay(1., -0.42, 0xc2bbb0);
+        lay(1., -0.42, 0xc2bbb0, &|_| 1.);
+        // The weeds between the roads thin out towards the platforms.
+        let weeds = |d: f64| {
+            let st = c.nearest(d);
+            let out = js::abs(d - st.d) - platform_reach(c, st, d - st.d);
+            if crate::seoul::map::on(&c.line.code) { 0.01 + 0.99 * smoothstep(0., 40., out) } else { 1. }
+        };
         // At Yongsan the through road runs up the middle.
         if w > 1.6 && !yongsan_jungang(&c.line.code, &c.nearest((a + z) / 2.).stop.code) {
-            lay(0.46, -0.4, 0x9a9a62);
+            lay(0.46, -0.4, 0x9a9a62, &weeds);
         }
     }
 }

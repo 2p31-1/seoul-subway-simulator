@@ -1,4 +1,5 @@
 //! src/scene/gyeongui.ts
+use super::other_lines::pair_beyond;
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
@@ -132,6 +133,10 @@ pub fn outer_rail(c: &Course, d: f64, side: f64) -> f64 {
     if (c.line.code != "Kc" && c.line.code != "KcS") || side * c.layout_sign(d) * c.dir != -1. {
         return 0.;
     }
+    // On the shared map the other pair stands where OSM has it and brings its own wayside.
+    if crate::seoul::map::on(&c.line.code) {
+        return 0.;
+    }
     let (start, end) = leg_at(c, d);
     let Some((_, samples)) = leg_row(CORRIDORS, &start.stop.name, &end.stop.name) else { return 0. };
     let index = (if c.line.code == "Kc" { 1 } else { 3 }) + usize::from(c.dir < 0.);
@@ -164,6 +169,9 @@ pub fn gyeongui_margin(c: &Course, d: f64, side: f64) -> Option<Margin> {
     let is = |from: &str, to: &str| start.stop.name == from && end.stop.name == to;
     let f = (d - start.d) / (end.d - start.d);
     let shore = side * c.layout_sign(d) * c.dir;
+    if pair_beyond(c, d, side) {
+        return None;
+    }
     if shore < 0. && outer_rail(c, d, side) > 7. {
         let leg = leg_row(CORRIDORS, &start.stop.name, &end.stop.name)?.0;
         return Some(Margin { leg, kind: "parallel", start: start.d, length: end.d - start.d, shore });

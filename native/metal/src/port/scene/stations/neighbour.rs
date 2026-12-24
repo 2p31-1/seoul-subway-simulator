@@ -149,6 +149,8 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
         "K138" if crate::seoul::map::on("Kc") => &[
             (false, &[[-470., -2.6], [-425., -5.9], [-350., -4.3], [-300., -5.7], [-250., -9.], [-200., -13.6], [0., -14.2], [160., -14.7]]),
             (false, &[[-345., -0.1], [-300., -1.6], [-250., -4.6], [-200., -9.1], [0., -9.7], [160., -10.6]]),
+            // The first yard road (OSM 587692682), too near for the mapped background.
+            (false, &[[-261., 0.], [-240., 2.6], [-200., 4.9], [-160., 4.5], [-120., 4.6], [0., 5.2], [120., 5.7], [160., 5.9]]),
         ],
         // Yongsan: the through road between the pair (OSM 405672581), which leaves the
         // road for Yongmun and returns to it. OSM has it 4.0 m from that road and 3.0 m
