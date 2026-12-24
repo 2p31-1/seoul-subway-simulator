@@ -2,6 +2,7 @@
 //!
 //! Every line of the Seoul network has a code starting with `K`, so the
 //! drawings the web keeps for the Tokyo lines are not here.
+use super::campaigns::{DESIGNS, campaigns, design};
 use super::geometry::Batch;
 use super::korean_signs::{
     address, among, discs, hue, is_korail, korean_signs, plain_face, poster, pylons, same, sign_operator, suin_gate, station_font, Agency, KoreanSigns, NAMWIRYE_READING,
@@ -44,10 +45,10 @@ pub struct Sheet {
     /// Lettering without a ground, laid over the lintel of the doors.
     pub clear: bool,
     draw: Painter,
-    /// The advertisements are the same at every station.
+    /// Stations share the advertisements.
     poster: Option<usize>,
 }
-static POSTERS: [OnceLock<Texture>; 4] = [const { OnceLock::new() }; 4];
+static POSTERS: [OnceLock<Texture>; DESIGNS] = [const { OnceLock::new() }; DESIGNS];
 impl Sheet {
     pub fn draw(&self, p: &Pen) {
         (self.draw)(p)
@@ -171,6 +172,9 @@ pub struct Signs {
     pub far_pole: SignKey,
     pub platform: SignKey,
     pub far_platform: Option<SignKey>,
+    /// `platform` and `boards` for the train on the lane beside the reference
+    /// course, which stops on the far side.
+    ride: Option<(SignKey, Option<GuideBoards>)>,
     pub hangang: Option<SignKey>,
     pub far_hangang: Option<SignKey>,
     pub exit: SignKey,
@@ -254,6 +258,19 @@ impl Signs {
         self.kit.edit(key, false, |m| m.map = Some(map));
         g.shown = state;
         true
+    }
+    /// The board of the platform where the player's train stops.
+    pub fn boarding(&self, near: bool) -> SignKey {
+        self.ride.as_ref().filter(|_| !near).map_or(self.platform, |r| r.0)
+    }
+    pub fn boarding_guide(&self, near: bool) -> Option<&GuideBoards> {
+        self.ride.as_ref().filter(|_| !near).map_or(self.boards.as_ref(), |r| r.1.as_ref())
+    }
+    /// Take what the train on a lane needs from the signs of its own course.
+    pub fn board_lane(&mut self, own: Self) {
+        self.ride = Some((own.platform, own.boards));
+        (self.stop, self.indicator, self.guide) = (own.stop, own.indicator, own.guide);
+        self.keys.extend(own.keys);
     }
     pub fn dispose(&self) {
         self.kit.remove(&self.keys);
@@ -1102,7 +1119,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         boards,
     });
     let mut sheets = vec![];
-    let mut m = Maker { art: art.clone(), sheets: &mut sheets, prefix: format!("{code}_{}_", st.index) };
+    let mut m = Maker { art: art.clone(), sheets: &mut sheets, prefix: format!("{code}_{}_{}", st.index, if c.track.lane.is_some() { "lane_" } else { "" }) };
     let nine: Option<NineSigns> = (!st.outside && (route == "K9" || route == "K9X")).then(|| {
         let local = net.iter().find(|l| l.code == "K9").unwrap_or(line);
         nine_signs(c, st, &local.stops, &art.links, &mut |id, w, h, brightness, draw| m.boxed(id, w, h, brightness, draw))
@@ -1317,9 +1334,10 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let network_map = m.make_if(nine_head(route, st.outside) || route == "Km", "network", (512, 384), PLAIN, |_, p| network(p));
     let rim = matches!(route, "K5" | "K5M" | "K6" | "K7" | "K8") && door_finish(route, code).is_some_and(|d| d.rim.is_some());
     let caution = m.make_if(nine_head(route, st.outside) || route == "Ke" || rim, "caution", (512, 128), PLAIN, Art::caution);
-    let ads = [("poster0", 0), ("poster1", 1), ("poster2", 2), ("poster3", 3)]
+    let four = campaigns(code);
+    let ads = [("poster0", four[0]), ("poster1", four[1]), ("poster2", four[2]), ("poster3", four[3])]
         .map(|(id, i)| {
-            let key = m.make(id, (512, 512), 0.9, move |_, p| poster(p, i));
+            let key = m.make(id, (512, 512), 0.9, move |_, p| design(p, i));
             m.sheets.last_mut().unwrap().poster = Some(i);
             key
         });
@@ -1386,6 +1404,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         far_pole,
         platform,
         far_platform,
+        ride: None,
         hangang,
         far_hangang,
         exit,
@@ -1478,6 +1497,7 @@ impl Signs {
             far_pole: key("sign-farPole"),
             platform: key("sign-platform"),
             far_platform: Some(key("sign-farPlatform")),
+            ride: None,
             hangang: Some(key("sign-hangang")),
             far_hangang: Some(key("sign-farHangang")),
             exit: key("sign-exit"),

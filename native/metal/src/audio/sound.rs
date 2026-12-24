@@ -130,6 +130,11 @@ impl Sound {
         let mut ride = RailAudio::default();
         ride.set_old_chime(self.old_chime);
         ride.set_captions(self.captions, now);
+        #[cfg(test)]
+        let early = !super::rail::is_web();
+        #[cfg(not(test))]
+        let early = true;
+        ride.set_early(early);
         self.ride = Some(ride);
         self.voices = 0;
         self.looked = f64::NEG_INFINITY;
@@ -286,6 +291,7 @@ impl Sound {
         for command in ride.commands() {
             match command {
                 ride::Command::Frame(frame) => self.send(Command::Frame(frame)),
+                ride::Command::Chime(at) => self.send(Command::Chime(at)),
                 ride::Command::Rewind(at) => self.send(Command::Rewind(at)),
                 ride::Command::Event { name, at, side } => self.send(Command::Event(name, at, side)),
                 ride::Command::Announce(order) => match order {

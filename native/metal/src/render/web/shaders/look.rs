@@ -28,7 +28,19 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 \t\t\t\tvec2 rim = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
 \t\t\t\tshadow = mix( 1.0, shadow, smoothstep( 0.0, 0.08, min( rim.x, rim.y ) ) );",
     );
-    at(chunks, "roughnessmap_pars_fragment", "#ifdef USE_ROUGHNESSMAP", "uniform float polish;\n#ifdef USE_ROUGHNESSMAP");
+    at(chunks, "roughnessmap_pars_fragment", "#ifdef USE_ROUGHNESSMAP", "uniform float polish;\nuniform float cabin;\n#ifdef USE_ROUGHNESSMAP");
+    // 객실 등은 벽과 천장의 밝은 그림으로만 있어 승객을 비추지 않는다. 밤에 역 사이를 달리면 어두운
+    // 옷이 새까맣게 뭉개진다. 승객의 재질은 조도가 하한 아래로 내려가지 않게 한다. 위에서 오는 빛이라
+    // 아래를 보는 면은 절반만 받는다.
+    at(
+        chunks,
+        "lights_fragment_end",
+        "#if defined( RE_IndirectDiffuse )",
+        "#if defined( RE_IndirectDiffuse ) && defined( STANDARD ) && ( NUM_HEMI_LIGHTS > 0 )
+\tirradiance = max( irradiance, vec3( cabin * ( 0.75 + 0.25 * dot( geometryNormal, hemisphereLights[ 0 ].direction ) ) ) );
+#endif
+#if defined( RE_IndirectDiffuse )",
+    );
     at(
         chunks,
         "opaque_fragment",

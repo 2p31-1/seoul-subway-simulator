@@ -10,6 +10,7 @@ use seoul_port::course::Course;
 use seoul_port::material::Surfaces;
 use seoul_port::scene::arex_west::arex_west_at;
 use seoul_port::scene::land::Surface;
+use seoul_port::scene::pits::pits;
 use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_land::{SeoulLand, cut_rise};
 use seoul_port::scene::stations::sindun::walled_cut;
@@ -41,6 +42,8 @@ fn most(of: impl IntoIterator<Item = f64>) -> f64 {
 fn walls(c: &Arc<Course>, land: &SeoulLand, seen: &mut HashSet<(i64, i64)>, out: &mut Found, runs: &mut Runs) {
     let kit = Surfaces::open();
     load_seoul_trees(&kit);
+    // The land also opens over the stairs and halls of stations.
+    let stairs = pits(c, |x, z| land.ground(x, z));
     let mut section: Option<(f64, Built)> = None;
     let mut note = |kind, d, size| runs.note(kind, d, size, STEP * 3.);
     for d in (0..).map(|i| f64::from(i) * STEP).take_while(|d| *d < c.length) {
@@ -51,7 +54,7 @@ fn walls(c: &Arc<Course>, land: &SeoulLand, seen: &mut HashSet<(i64, i64)>, out:
         let at = |across: f64| (p.x - p.dz * across * sign, p.z + p.dx * across * sign);
         let open = |across: f64| {
             let (x, z) = at(across);
-            land.surface.open(x, z)
+            land.surface.open(x, z) && !stairs.iter().any(|pit| pit.holds(x, z))
         };
         let level = |across: f64| {
             let (x, z) = at(across);
