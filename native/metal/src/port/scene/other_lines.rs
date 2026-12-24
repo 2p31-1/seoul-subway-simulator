@@ -5,17 +5,24 @@ use crate::js;
 use crate::lines::mix;
 use crate::scene::way::{gap_at, siding_at};
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
-type Build = Box<dyn Fn() -> Vec<Arc<Course>> + Send + Sync>;
-/// 다른 계통의 기준 선형. 장면이 처음 물을 때 만든다.
+type Build = Box<dyn FnOnce() -> Vec<Arc<Course>> + Send>;
+/// 다른 계통의 기준 선형. 장면이 처음 물을 때 만든다. 노선 자료를 먼저 버리는 곳도 있어서,
+/// 만들 때까지 자료를 쥐고 있다가 만든 뒤에 놓는다.
 pub struct Others {
-    build: Build,
+    build: Mutex<Option<Build>>,
     courses: OnceLock<Vec<Arc<Course>>>,
 }
 impl Others {
-    pub fn new(build: impl Fn() -> Vec<Arc<Course>> + Send + Sync + 'static) -> Arc<Self> {
-        Arc::new(Self { build: Box::new(build), courses: OnceLock::new() })
+    pub fn new(build: impl FnOnce() -> Vec<Arc<Course>> + Send + 'static) -> Arc<Self> {
+        Arc::new(Self { build: Mutex::new(Some(Box::new(build))), courses: OnceLock::new() })
+    }
+    fn courses(&self) -> &[Arc<Course>] {
+        self.courses.get_or_init(|| {
+            let build = self.build.lock().unwrap().take();
+            build.expect("the courses are built once")()
+        })
     }
 }
 impl std::fmt::Debug for Others {
@@ -46,7 +53,7 @@ impl Road {
 struct Roads(Vec<Road>);
 fn of(c: &Course) -> &[Road] {
     let Some(others) = &c.track.others else { return &[] };
-    &c.memo.peek(|| Roads(others.courses.get_or_init(&others.build).iter().flat_map(|o| beside(c, o)).collect())).0
+    &c.memo.peek(|| Roads(others.courses().iter().flat_map(|o| beside(c, o)).collect())).0
 }
 /// 기준 선형과, 상행이면 거기서의 거리.
 fn home(c: &Course) -> &Course {
@@ -149,5 +156,23 @@ fn close(run: &mut Vec<Point>, out: &mut Vec<Road>) {
     points.dedup_by(|b, a| b[0] - a[0] < 0.5);
     if points.len() > 5 {
         out.push(Road(points));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::network::{Database, departure_of};
+    /// 노선 자료를 버린 뒤에 물어도, 능곡의 경의중앙선 옆에는 서해선의 두 선로가 있다.
+    #[test]
+    fn the_roads_outlive_the_network() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure_of(&db, "Kc");
+        let c = Course::new(&plan.line, 1., &tracks);
+        drop(db);
+        let d = c.stations.iter().find(|s| s.stop.name == "능곡").unwrap().d;
+        let near = other_roads(&c).filter(|(_, [a, z])| *a < d && d < *z).map(|(i, _)| axis(&c, i, d)).collect::<Vec<_>>();
+        assert_eq!(near.len(), 2, "{near:?}");
+        assert!(near.iter().all(|x| *x > 10. && *x < gap_at(&c, d) - 10.), "{near:?}");
     }
 }

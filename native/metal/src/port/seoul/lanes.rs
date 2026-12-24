@@ -81,7 +81,7 @@ impl Lane {
     }
 }
 /// 지상과 고가의 간격을 지도에서 잰 값으로 쓰는 계통. 맡은 레인이 그림을 보고 더한다.
-const MEASURED: &[&str] = &["K2", "K2S", "K3", "Kb", "Kk", "Kp", "K6", "K7", "Kg", "Kh", "Kj", "KjD", "Km", "Ka"];
+const MEASURED: &[&str] = &["K8", "K2", "K2S", "K3", "Kb", "Kk", "Kp", "K6", "K7", "Kg", "Kh", "Kj", "KjD", "Km", "Ka"];
 /// 기준 표본마다 반대 선로가 얼마나 높은지. `level`은 기준 거리에서 상행 자료의 높이.
 fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;

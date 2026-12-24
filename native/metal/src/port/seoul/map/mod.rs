@@ -3,7 +3,8 @@
 //! docs/rail-map.md의 "줄기" 참고.
 use super::trunk::{Shared, siding};
 use super::network::Legs;
-use crate::course::{Course, Platform};
+use crate::course::{Course, Platform, Track, TrackStop};
+use crate::lines::Line;
 use std::sync::LazyLock;
 mod east;
 pub mod l1;
@@ -15,6 +16,13 @@ mod spread;
 /// 광명셔틀과 8호선.
 const MOVED: &[&str] = &[
     "K8", //
+];
+/// 광명셔틀은 신도림과 구로에서 1호선 급행 선로를, 가산디지털단지부터 금천구청까지 1호선
+/// 신창 방면의 각역 선로를 달린다(점열이 같다). 금천구청 남쪽은 지도의 선로(rail-map.json)다.
+const SHUTTLE: &[Shared] = &[
+    // 구로에서는 급행의 8·6번이 아니라 9·5번 선로에 선다. 그 갈림은 역 앞 530 m에서 시작한다.
+    Shared::new("K1G", "K1", "신도림", "구로").beside(l1::fast).levels(l1::fast_levels).reach(500., -530.),
+    Shared::new("K1G", "K1S", "가산디지털단지", "금천구청").reach(600., 0.),
 ];
 /// 상행과 하행이 한 기준 선형의 차선으로 달리는 계통.
 pub fn moved(key: &str) -> bool {
@@ -49,7 +57,7 @@ static TRIED: LazyLock<Vec<Shared>> = LazyLock::new(|| {
 });
 pub fn shared(key: &str) -> impl Iterator<Item = &'static Shared> {
     let tried = TRIED.iter().any(|s| s.key == key);
-    let table = [l1::SHARED, east::SHARED, south::SHARED, solo::SHARED].into_iter().flatten();
+    let table = [SHUTTLE, l1::SHARED, east::SHARED, south::SHARED, solo::SHARED].into_iter().flatten();
     table.filter(move |_| !tried).chain(TRIED.iter()).filter(move |s| s.key == key)
 }
 
@@ -62,6 +70,11 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_gap(c, d, own),
         _ => solo::fit_gap(c, d, own),
     }
+}
+/// 열차가 통과선에서 벗어나 승강장 쪽 대피선으로 옮겨 가는 거리. 진행 방향의 오른쪽이 +다.
+/// 거리 `d`와 점열은 곧게 나가는 통과선의 것이다.
+pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
+    if line.code == "K9" { south::aside(line, track, half, d) } else { 0. }
 }
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     match c.line.code.as_str() {

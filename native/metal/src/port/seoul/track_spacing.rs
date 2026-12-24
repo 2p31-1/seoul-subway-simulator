@@ -185,6 +185,14 @@ pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], 
         layout[0].last_mut().unwrap().single = Some([d - CROSSOVER, d + 700.]);
         layout[1][0].single = Some([-700., CROSSOVER]);
     }
+    if line == "K1G" && stops.first().is_some_and(|s| s.name == "영등포") {
+        // The shuttle has one road at its one platform. The two part 690 m
+        // south of it, where the mapped paths of both directions do.
+        const PARTING: f64 = 690.;
+        let d = tracks[1].stops.last().unwrap().d;
+        layout[0][0].single = Some([-700., PARTING]);
+        layout[1].last_mut().unwrap().single = Some([d - PARTING, d + 700.]);
+    }
     let [a, b] = layout;
     tracks[0].sections = Some(a);
     tracks[1].sections = Some(b);

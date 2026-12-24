@@ -127,6 +127,20 @@ impl On {
         let p = self.course.place(at, self.roads(d)[0] * self.course.layout_sign(at), 0.);
         [p.x, p.z, self.levels(d).map_or(p.y, |y| y[0])]
     }
+    /// 옆 선로를 달리는 `c`의 수직선이 줄기의 다른 선로와 만나는 자리까지, `c`의 배치 좌표.
+    /// 두 선로가 벌어지는 곳에서는 수직선의 방향이 줄기와 달라 좌우 거리의 차와 같지 않다.
+    fn across(&self, c: &Course, d: f64, road: impl Fn([f64; 2]) -> f64) -> f64 {
+        let p = c.frame(d);
+        let mut at = self.at(d);
+        for _ in 0..4 {
+            let x = road((self.row.roads)(&self.course, at)) * self.course.layout_sign(at);
+            let q = self.course.place(at, x, 0.);
+            at -= (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
+        }
+        let x = road((self.row.roads)(&self.course, at)) * self.course.layout_sign(at);
+        let q = self.course.place(at, x, 0.);
+        ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
+    }
     /// 거리가 레일을 따라 잰 길이인가. 줄기의 옆 선로나 차선에서는 아니다.
     pub fn measured(&self) -> bool {
         std::ptr::fn_addr_eq(self.row.roads, main_road as Roads) && !self.course.has_run()
@@ -149,7 +163,7 @@ pub fn beside_view(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, f64)> {
 pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     let [down, up] = on.roads(d);
-    let gap = (up - down) * on.turn(c, d);
+    let gap = if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |roads| roads[1]) };
     if w == 1. { gap } else { mix(own(), gap, w) }
 }
 /// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
@@ -158,13 +172,13 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let [x, up] = on.roads(d);
     let (trunk, at) = (&on.course, on.at(d));
     let siding = if x != 0. {
-        -x
+        on.across(c, d, |_| 0.)
     } else if on.row.between() || lone_road(trunk.nearest(at)) != Some(2) || js::abs(up - gap_at(trunk, at)) < 1e-6 {
-        siding_at(trunk, at)
+        siding_at(trunk, at) * on.turn(c, d)
     } else {
         // 돌아오는 열차가 줄기의 셋째 선로에 서면, 이 열차에게는 줄기의 상행 선로가 셋째다.
-        up - gap_at(trunk, at)
-    } * on.turn(c, d);
+        (up - gap_at(trunk, at)) * on.turn(c, d)
+    };
     if w == 1. { siding } else { mix(own(), siding, w) }
 }
 pub fn trunk_rise(c: &Course, d: f64, own: f64) -> f64 {
@@ -213,11 +227,22 @@ impl Home {
         let other = c.track.lane.as_ref().map(|lane| &lane.course).or(c.track.facing.as_ref().map(|f| &f.0))?;
         Some(Self { course: other.clone(), sign: -self.sign, shift: c.length - self.shift })
     }
-    /// 이 자리에서 그대로 따르는 줄기로. 옆 선로를 달리면 None이다.
-    /// `at`은 `course`의 거리다.
-    pub fn on_trunk(&self, at: f64) -> Option<Self> {
-        let (on, _) = on(&self.course, at).filter(|(on, w)| *w == 1. && !on.row.between() && on.roads(at)[0] == 0.)?;
-        Some(Self { course: on.course.clone(), sign: self.sign, shift: self.shift + on.shift })
+    /// 이 자리에서 따르는 줄기와, 거기서 본 열차의 선로의 좌우 거리. 0이면 줄기의 선로
+    /// 그대로다. `at`은 `course`의 거리다.
+    pub fn on_trunk(&self, at: f64) -> Option<(Self, f64)> {
+        let (on, _) = on(&self.course, at).filter(|(on, w)| *w == 1. && !on.row.between())?;
+        let home = Self { course: on.course.clone(), sign: self.sign, shift: self.shift + on.shift };
+        Some((home, on.roads(at)[0]))
+    }
+    /// `course`에서 본 열차의 선로까지, 레일의 오른쪽으로 잰 거리. `d`는 열차의 거리다.
+    pub fn road(&self, train: &Course, d: f64) -> f64 {
+        let (p, q) = (self.course.frame(self.reference(d)), train.frame(d));
+        (q.z - p.z) * p.dx - (q.x - p.x) * p.dz
+    }
+    /// `course`의 선로에서 오른쪽으로 `x`인 자리를 열차의 선로에서 잰다.
+    pub fn beside(&self, train: &Course, d: f64, x: f64) -> f64 {
+        let road = self.road(train, d);
+        if self.mirrored() { road - x } else { x - road }
     }
     pub fn of(c: &Arc<Course>, a: f64, z: f64, common: impl Fn(&Course, f64, f64) -> bool) -> Self {
         let mut home = Self::own(c);
