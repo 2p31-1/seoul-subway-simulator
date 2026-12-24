@@ -139,8 +139,13 @@ fn split_at(c: &Course, d: f64) -> f64 {
             None => 1.,
         };
     }
-    let side = if d < s.d { -1. } else { 1. };
-    let end = js::max(js::abs(turnout_end(c, s, side) - s.d), js::abs(far_turnout_end(c, s, side) - s.d));
+    // Jungnang has turnouts of its own, which only the shared map follows here.
+    let end = if crate::seoul::map::on(&c.line.code) {
+        let side = if d < s.d { -1. } else { 1. };
+        js::max(js::abs(turnout_end(c, s, side) - s.d), js::abs(far_turnout_end(c, s, side) - s.d))
+    } else {
+        platform_reach(c, s, d - s.d) + 164.
+    };
     return 1. - smoothstep(end - 140., end, js::abs(d - s.d));
 }
 
