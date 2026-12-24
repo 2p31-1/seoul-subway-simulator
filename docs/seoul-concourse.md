@@ -222,7 +222,6 @@
 | 역 | 부품 | 사진 |
 |---|---|---|
 | 5호선 김포공항 512 | 위로 갈수록 넓어지며 벽 쪽으로 기우는 흰 판 기둥, 옅은 하늘색 벽, 천장의 청록 띠. 개찰구 안쪽의 노란 벽에 칠교 모양 조각. 조각의 모양은 새로 만든 여덟 가지를 되풀이함 | [대합실](https://m.blog.naver.com/qkrtmdwns0x/223145775520), [벽](https://commons.wikimedia.org/wiki/File:Gimpo_airport_stn_line_5.jpg) |
-| 6호선 녹사평 629 | 천장 가운데의 유리 돔, 유리 난간을 두른 위층, 구리색 기둥, 옅은 초록 유리벽, 끝벽의 네모가 겹친 원색 판 셋. 실제 역은 지하 4층까지 트여 있지만 여기서는 한 층만 높였음. 판의 무늬는 비슷하게 새로 그린 것 | [계단과 판](https://commons.wikimedia.org/wiki/File:Seoul-metro-629-Noksapyeong-station-precinct-20181126-161324.jpg), [돔](https://commons.wikimedia.org/wiki/File:Seoul-metro-629-Noksapyeong-station-precinct-20181126-161502.jpg), [위층](https://commons.wikimedia.org/wiki/File:Noksa05.jpg) |
 
 개화산 511의 2번 출구에는 `line56_town.rs`가 [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-511-Gaehwasan-station-entrance-2-20180914-171612.jpg)의 둥근 은색 역사와 붉은 문틀을 짓는다. 지도에는 네모 건물 하나로만 있어서 둥근 앞면의 반지름 20 m와 높이 11.8 m는 문 크기에 견준 추정이다.
 

@@ -613,19 +613,6 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shades.wall = Some(0xc2d8d8);
                 paint.shades.lattice = Some(0x7f9f9b);
             }
-            // Noksapyeong: a glass dome over floors with glass railings, green
-            // glass walls and coppery columns. 20892, 20894, 25805.
-            ("K6", "629") => {
-                paint.tall = Some(3.);
-                paint.crown = Some(Crown::Eye);
-                paint.gallery = Some(Gallery::Glass);
-                paint.cladding = Some(Wall::Panel);
-                paint.shell = Some(Clad::Steel);
-                paint.girth = Some(0.6);
-                paint.shades.wall = Some(0xa3bdab);
-                paint.shades.post = Some(0xa8643f);
-                paint.shades.crown = Some(0xcfcabd);
-            }
             // Gwanghwamun: white panels with three open joints. 27884, 30064.
             ("K5", "533") => {
                 paint.shell = Some(Clad::Panel);

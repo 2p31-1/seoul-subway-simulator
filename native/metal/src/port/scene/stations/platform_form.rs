@@ -1020,12 +1020,6 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
                 form.cove = cove_color(route, id);
             }
         }
-        // The vaults of Hapjeong and Korea University end at a wall across the
-        // platform, with a flat ceiling between them (#2977, #25292).
-        for id in ["622", "640"] {
-            let form = forms.entry(("K6", id)).or_default();
-            (form.level, form.vents) = (Some(24.), Some(Vents::Square));
-        }
         forms.entry(("K6", "628")).or_default().vents = Some(Vents::Holes);
         forms.entry(("K6", "636")).or_default().vents = Some(Vents::Square);
         forms.entry(("K5", "P555")).or_default().crossed = true;

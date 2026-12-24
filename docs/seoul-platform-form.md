@@ -343,14 +343,13 @@
 | 역 | 부품 | 사진 |
 |---|---|---|
 | 5·6호선에서 천장 모양을 적은 역. 신내 제외 | 안전문 머리와 등 사이를 잇는 금속 곡면 | [김포공항](https://m.blog.naver.com/jihwan090428/223933824403), [합정](https://m.blog.naver.com/qkrtmdwns0x/223288074093), [공덕](https://commons.wikimedia.org/wiki/File:20260807_6%ED%98%B8%EC%84%A0_%EA%B3%B5%EB%8D%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| 6호선 합정, 고려대 | 둥근 천장이 역 가운데에서 끝나고 계단 둘레는 평천장. 둘 사이를 세로 판 벽이 막음 | [합정 1](https://commons.wikimedia.org/wiki/File:622_Hapjeong_Station_Line_6_Platform_20240630_102943.jpg), [합정 2](https://commons.wikimedia.org/wiki/File:622_Hapjeong_Station_Line_6_Platform_20240630_131913.jpg), [고려대](https://commons.wikimedia.org/wiki/File:Goryodae03.jpg) |
 | 6호선 삼각지 | 평천장 판 사이의 구멍 아홉 개짜리 판 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223885169678) |
 | 5호선 김포공항, 신길, 공덕 등 환승역 | 둥근 기둥을 감싼 짙은 갈아타는 곳 안내 | [공덕](https://commons.wikimedia.org/wiki/File:20260807_6%ED%98%B8%EC%84%A0_%EA%B3%B5%EB%8D%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 5호선 군자 | 기둥 띠를 7호선 색으로, 천장 가운데를 지나는 둥근 관과 7호선 방면을 적은 어두운 구간. 글이 놓인 자리는 추정 | [사진](https://commons.wikimedia.org/wiki/File:20250708_5%ED%98%B8%EC%84%A0_%EA%B5%B0%EC%9E%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 5호선 발산, 명일 | 흰 바탕에 노란 출구 번호와 그림표를 넣은 넓은 매단 표지 | [발산](https://commons.wikimedia.org/wiki/File:Seoul-metro-515-Balsan-station-platform-20180915-164124.jpg), [명일](https://commons.wikimedia.org/wiki/File:Seoul-metro-551-Myeongil-station-platform-20180914-122322.jpg) |
 | 5호선 아차산, 길동, 고덕 | 반은 희고 반은 노란 넓은 매단 표지. 화살표는 벽 쪽 끝 | [아차산](https://commons.wikimedia.org/wiki/File:Seoul-metro-545-Achasan-station-platform-20180914-110404.jpg), [길동](https://commons.wikimedia.org/wiki/File:Seoul-metro-549-Gil-dong-station-platform-20180914-114506.jpg), [고덕](https://commons.wikimedia.org/wiki/File:Seoul-metro-552-Godeok-station-platform-20180914-123614.jpg) |
 
-금속 곡면은 사진이 있는 역의 모양을 두 노선의 나머지 역에도 쓴 공용 모델이다. 합정과 고려대에서 평천장이 역 가운데에서 양쪽으로 24 m씩 이어진다는 값, 곡면의 깊이, 표지를 거는 자리와 크기는 사진 추정이다. 표지의 출구 번호는 지도에 있는 번호 가운데 가장 작은 것과 큰 것이다.
+금속 곡면은 사진이 있는 역의 모양을 두 노선의 나머지 역에도 쓴 공용 모델이다. 곡면의 깊이, 표지를 거는 자리와 크기는 사진 추정이다. 표지의 출구 번호는 지도에 있는 번호 가운데 가장 작은 것과 큰 것이다.
 
 ## 7·8호선 승강장 폭과 기둥 줄
 
