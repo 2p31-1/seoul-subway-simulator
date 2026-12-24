@@ -107,6 +107,7 @@ mod tests {
                 }
             }
         }
-        assert!(uneven > 20, "{uneven}");
+        // data/gyeongui-loops.txt에서 안쪽 대피선을 가진 역의 상행과 하행 끝을 견준 수와 같다.
+        assert_eq!(uneven, 16);
     }
 }
