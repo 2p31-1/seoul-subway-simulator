@@ -6,10 +6,11 @@ use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
-use crate::scene::geometry::{Batch, PI};
-use crate::scene::guro_links::{TIE, exposed, guro_links, lead_level, link_nodes};
+use crate::scene::geometry::{Batch, PI, random};
+use crate::scene::guro_links::{LAP, TIE, exposed, guro_links, lead_level, link_nodes};
 use crate::scene::guro_yard::{guro_layout, guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
 use crate::scene::turnout::rail_centre;
+use crate::scene::verge::grass_tuft;
 use crate::scene::way::gap_at;
 use crate::seoul::map::l1::{fast, fast_levels, trunk_of};
 use std::collections::HashMap;
@@ -512,9 +513,11 @@ fn build(c: &Course, j: &Junction) -> Plan {
         let normal = |x: f64, h: f64| v3(-p.dz * x * dir, h - p.y, p.dx * x * dir);
         if let Some(mut place) = on_shared_map(c, id, t) {
             // The other road of the pair runs on beside the player's own.
-            if id == MATES[player as usize] && id != 3. && id != 1. {
-                let own = v3(p.x, p.y, p.z);
-                place.lerp(*normal(gap_at(c, start + t * dir), place.y).add(own), smoothstep(890., 1100., t));
+            let forked = trunk_of(c).is_some_and(|t| t.track.fork.is_some());
+            if id == MATES[player as usize] && id != 3. && id != 1. && !forked {
+                let at = start + t * dir;
+                let mate = c.place(at, gap_at(c, at) * c.layout_sign(at), 0.);
+                place.lerp(v3(mate.x, place.y, mate.z), smoothstep(890., 1100., t));
             }
             return place;
         }
@@ -636,15 +639,19 @@ fn twin(id: f64) -> Option<usize> {
         _ => None,
     }
 }
+/// 마른 흙과 풀. 바탕 그림(stone)이 붉은 갈색이라 푸른 쪽으로 물들여야 영상의 빛깔이 된다.
+const DRY: u32 = 0xb0bda1;
 impl Plan {
     /// 고가의 `i`번째 토막을 받치는 기둥의 자리. 30 m마다 서고, 밑으로 선로가 지나면 없다.
     fn pier(&self, id: f64, nodes: &[Axis], i: usize) -> Option<Vector3> {
         let (u, t) = (nodes[i - 1].p, (nodes[i - 1].t + nodes[i].t) / 2.);
         (i % 6 == 0 && guro_upper_road(id, t) && self.clear(u, 10., u.y - 1.7, 1.48, -1.)).then_some(u)
     }
-    fn near_pier(&self, p: Vector3, room: f64) -> bool {
-        let mut piers = self.roads.iter().flat_map(|r| (1..r.nodes.len()).filter_map(|i| self.pier(r.id, &r.nodes, i)));
-        piers.any(|q| js::hypot(&[p.x - q.x, p.z - q.z]) < room)
+    /// `p`에서 `room` 안에 있는 가장 가까운 고가 기둥의 자리와 고가의 높이.
+    fn near_pier(&self, p: Vector3, room: f64) -> Option<Vector3> {
+        let far = |q: &Vector3| js::hypot(&[p.x - q.x, p.z - q.z]);
+        let piers = self.roads.iter().flat_map(|r| (1..r.nodes.len()).filter_map(|i| self.pier(r.id, &r.nodes, i)));
+        piers.filter(|q| far(q) < room).min_by(|a, b| far(a).total_cmp(&far(b)))
     }
     /// A road between its nodes, which are five metres apart. Not for the
     /// triangle.
@@ -743,19 +750,44 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
     // These supports follow the actual wire grid, even in the reverse
     // direction. Where an overpass is close, use a suspended arm.
     supports(a, z, |d, _| {
+        // 고가 기둥 바로 옆에 전주가 붙는 자리에서는 9 m 안에서 앞뒤로 비켜 세운다. 상판이 높으면
+        // 기둥에 가로대를 단다.
+        let at = |d: f64, s: f64| b.coord(d, s * 2.43, 0.);
+        let rail = |d: f64| b.coord(d, 0., 0.).y;
+        let stands = |d: f64| {
+            let y = rail(d);
+            let free = |s: f64| clear(at(d, s), y - 0.56, y + 6.5, 0.21, -1.);
+            let hangs = |q: &Vector3| q.y - 1.9 > y + 6.7;
+            [-1., 1.].into_iter().any(|s| free(s) && plan.near_pier(at(d, s), 4.).as_ref().is_none_or(hangs))
+        };
+        let d = [0., 3., -3., 6., -6., 9., -9.].into_iter().map(|e| d + e * c.dir).find(|d| stands(*d)).unwrap_or(d);
         let t = (d - j.start) * c.dir;
         let under = guil(j.player).is_some() && t > 358. && t < 560.;
         let p = b.coord(d, 0., 0.);
         // 고가의 기둥과 겹치지 않는 쪽을 먼저 고른다.
         let free = |s: &f64| clear(b.coord(d, s * 2.43, 0.), p.y - 0.56, p.y + 6.5, 0.21, -1.);
-        let open = |s: &f64| free(s) && !plan.near_pier(b.coord(d, s * 2.43, 0.), 4.);
-        let side = [-1., 1.].into_iter().find(open).or_else(|| [-1., 1.].into_iter().find(free));
+        let open = |s: &f64| free(s) && plan.near_pier(b.coord(d, s * 2.43, 0.), 4.).is_none();
+        let hangs = |s: &f64| free(s) && plan.near_pier(b.coord(d, s * 2.43, 0.), 4.).is_some_and(|q| q.y - 1.9 > p.y + 6.7);
+        let pick = |f: &dyn Fn(&f64) -> bool| [-1., 1.].into_iter().find(f);
+        let side = pick(&open).or_else(|| pick(&hangs)).or_else(|| pick(&free));
         if under && side.is_none() {
             suspension(b, d, 0., 1., 6.7, None);
             return;
         }
         let Some(side) = side else { return };
         let post = side * 2.43;
+        // 양쪽 모두 여의치 않으면 전주를 따로 세우지 않고 고가 기둥에 가로대를 단다.
+        if let Some(pier) = plan.near_pier(b.coord(d, post, 0.), 4.).filter(|q| q.y - 1.9 > p.y + 6.7) {
+            let root = |h: f64| {
+                let mut q = b.coord(d, 0., h);
+                (q.x, q.z) = (pier.x, pier.z);
+                q
+            };
+            b.rod(Mat::STEEL, root(6.44), b.coord(d, -side * 0.33, 6.44), 0.08, 0x929593, 0.);
+            b.rod(Mat::STEEL, root(5.3), b.coord(d, side * 1.1, 6.4), 0.04, 0x858580, 0.);
+            suspension(b, d, 0., side, 6.4, None);
+            return;
+        }
         b.box_(Mat::CEMENT, d, post, -0.08, 0.49, 0.99, 0.52, 0x999890);
         b.box_(Mat::STEEL, d, post, 3.34, 0.21, 6.4, 0.23, 0x929593);
         b.box_(Mat::STEEL, d, post * 0.36, 6.44, 3.27, 0.14, 0.17, 0x929593);
@@ -780,6 +812,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
     let gauge = rail_centre(c.line.train.gauge);
     let beam = beams(b);
     let stone = ballast(&b.kit);
+    let [from, to] = [(a - j.start) * c.dir, (z - j.start) * c.dir];
+    let [from, to] = [js::min(from, to) - LAP, js::max(from, to) + LAP];
     for Road { id, nodes } in roads {
         let id = *id;
         let player = id == j.player;
@@ -788,7 +822,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             let last = nodes[i as usize];
             let t = (first.t + last.t) * 0.5;
             let d = j.start + c.dir * t;
-            if d < a || d >= z {
+            let part = [js::max(first.t, from), js::min(last.t, to)];
+            if part[1] - part[0] < 0.01 {
                 continue;
             }
             let u = first.p;
@@ -804,16 +839,25 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             if mate.is_some_and(|x| js::abs(x) < 0.05) {
                 continue;
             }
+            // All rails go on to the end of the stretch, as those of the links
+            // do, and meet the next one there. The rest belongs to the stretch that
+            // holds its middle.
+            if !player {
+                let [f, g] = part.map(|t| (t - first.t) / (last.t - first.t));
+                for x in [-gauge, gauge] {
+                    beam(at(f, x, -0.085), at(g, x, -0.085), Mat::STEEL, 0.092, 0.142, 0x744f3b, 0.);
+                    beam(at(f, x, -0.012), at(g, x, -0.012), Mat::CHROME, 0.067, 0.027, 0xc6c6bb, 0.);
+                }
+            }
+            if d < a || d >= z {
+                continue;
+            }
             // Towards Gasan the spans are grey concrete boxes on round piers (#54176,
             // #54177, #54178). Green girders cross the stream only (#54179).
             let concrete = t > 860.;
             let (key, girder, flange) = if concrete { (Mat::CEMENT, 0xa3a099, 0x96938c) } else { (Mat::PAINT, STEEL, EDGE) };
             if !player {
                 slab(stone, 0., -0.345, 3.49, 0.18, 0xb6ada1);
-                for s in [-1., 1.] {
-                    slab(Mat::STEEL, s * gauge, -0.085, 0.092, 0.142, 0x744f3b);
-                    slab(Mat::CHROME, s * gauge, -0.012, 0.067, 0.027, 0xc6c6bb);
-                }
                 let n = js::ceil(length / 0.74);
                 for k in js::range(0., n) {
                     let f = (k + 0.5) / n;
@@ -881,7 +925,19 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                         let level = |w: f64, h: f64| mix(-0.44, fill(h), (bed - 1.9) / (w - 1.9));
                         face(stone, [put(0., 1.9, -0.44), put(0., bed, level(w, h)), put(1., bed, level(x, y)), put(1., 1.9, -0.44)], 0xafa797);
                         if js::max(w, x) > bed {
-                            face(Mat::STONE, [put(0., bed, level(w, h)), put(0., w, fill(h)), put(1., x, fill(y)), put(1., bed, level(x, y))], 0x8c8462);
+                            // 굽은 곳에서 토막 사이가 부챗살로 벌어지므로, 조금 낮은 판을 앞뒤와 옆으로 겹쳐 댄다.
+                            let more = |h: f64| if js::abs(h) < 0.7 { 0.4 } else { 0. };
+                            let under = |f: f64, x: f64, h: f64| *put(f, x, h).add_scaled_vector(UP, -0.03);
+                            let (p, q) = (-0.05, 1.05);
+                            face(Mat::STONE, [under(p, 1.9, -0.44), under(p, w + more(h), fill(h)), under(q, x + more(y), fill(y)), under(q, 1.9, -0.44)], DRY);
+                            face(Mat::STONE, [put(0., bed, level(w, h)), put(0., w, fill(h)), put(1., x, fill(y)), put(1., bed, level(x, y))], DRY);
+                            let rng = random(i * 97. + id * 7919. + s * 13.);
+                            for _ in 0..js::floor((w + x - 2. * bed) * 0.9) as usize {
+                                let (f, k) = (rng.next(), rng.next());
+                                let u = mix(bed, mix(w, x, f), 0.06 + 0.94 * k);
+                                let g = put(f, u, mix(mix(level(w, h), level(x, y), f), mix(fill(h), fill(y), f), k));
+                                grass_tuft(b, g.x, g.y, g.z, 0.12 + 0.3 * rng.next(), rng.next() * 0.5, rng.next() * 6.);
+                            }
                         }
                         if h < -0.7 && y < -0.7 {
                             let wall = [put(0., w, h - 0.6), put(1., x, y - 0.6), put(1., x, -0.3), put(0., w, -0.3)];
@@ -905,7 +961,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                         let ([x, h, _], [v, k, what]) = (p[0], p[1]);
                         let (key, color) = match what {
                             0. => (stone, 0xafa797),
-                            1. => (Mat::STONE, 0x7f8262),
+                            1. => (Mat::STONE, 0x97b085),
                             _ => (Mat::CEMENT, 0xb7b6b0),
                         };
                         face(key, [put(0., x, h), put(0., v, k), put(1., v, k), put(1., x, h)], color);

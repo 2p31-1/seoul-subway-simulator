@@ -3,11 +3,13 @@ use super::arex_west::susaek_rails;
 use super::gwangmyeong_yard;
 use super::han::{han_layout, han_siding};
 use super::mapped_roads::mapped_axes;
+use super::other_lines::dug;
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
 use crate::seoul::map::l1::open_roads;
 use crate::course::Course;
 use crate::js;
 use crate::seoul::seongsu::{seongsu_cell, yard_cell};
+use crate::seoul::track_spacing::shared_route;
 use crate::material::KeyMap;
 
 const SIZE: f64 = 60.;
@@ -40,6 +42,52 @@ pub struct Clearance {
 }
 #[cfg(test)]
 type Floor = dyn Fn(f64, f64, f64, f64, f64) -> f64 + Send + Sync;
+/// 한 선형의 `from`~`to`를 지나는 선로들.
+fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample)) {
+    let mut d = -180.;
+    while d < to {
+        if d < from {
+            d += 3.;
+            continue;
+        }
+        let (p, s) = (c.frame(d), c.nearest(d));
+        let gap = gap_at(c, d);
+        let station = js::abs(s.d - d) < s.half + 3.;
+        let wide = c.line.code.starts_with("K1") && matches!(&*s.stop.code, "P155" | "P168");
+        let mut offsets = if wide {
+            let extra = siding_at(c, d);
+            vec![0., extra, far_siding_at(c, d), gap]
+        } else if station {
+            vec![0., gap * 0.5, gap]
+        } else {
+            vec![0., gap]
+        };
+        if c.line.code == "Ke" {
+            offsets.extend(susaek_rails(c, d));
+        }
+        offsets.extend(mapped_axes(c, d));
+        if let Some(han) = han_layout(c, d) {
+            offsets.extend(han.positions);
+            offsets.extend(han_siding(c, d));
+        }
+        if station && s.layout.as_deref() == Some("stacked") && crate::seoul::map::on(&c.line.code) && shared_route(c, s.d, 0.) {
+            // One road at one platform, on the same side for both directions.
+            offsets.push(3.6 * s.side.signum());
+        } else if station && s.side < 0. {
+            offsets.extend([-3.6, gap + 3.6]);
+        }
+        for local in offsets {
+            let dx = local * c.layout_sign(d);
+            let (x, z) = (p.x - p.dz * dx, p.z + p.dx * dx);
+            push(Sample { x, z, rail: p.y, roof: p.y + top, r: if station { 3.85 } else { 3.27 } });
+        }
+        for [x, rise] in open_roads(c, d).into_iter().flatten() {
+            let p = c.place(d, x * c.layout_sign(d), 0.);
+            push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: p.y + rise + top, r: 3.27 });
+        }
+        d += 3.;
+    }
+}
 impl Clearance {
     /// The stand-in `{floor: ...}` of the case files.
     #[cfg(test)]
@@ -69,41 +117,10 @@ impl Clearance {
                 push(Sample { x, z, rail, roof: rail + 14.2, r: 3. });
             }
         }
-        let mut d = -180.;
-        while d < c.length + 180. {
-            let (p, s) = (c.frame(d), c.nearest(d));
-            let gap = gap_at(c, d);
-            let station = js::abs(s.d - d) < s.half + 3.;
-            let wide = c.line.code.starts_with("K1") && matches!(&*s.stop.code, "P155" | "P168");
-            let mut offsets = if wide {
-                let extra = siding_at(c, d);
-                vec![0., extra, far_siding_at(c, d), gap]
-            } else if station {
-                vec![0., gap * 0.5, gap]
-            } else {
-                vec![0., gap]
-            };
-            if c.line.code == "Ke" {
-                offsets.extend(susaek_rails(c, d));
-            }
-            offsets.extend(mapped_axes(c, d));
-            if let Some(han) = han_layout(c, d) {
-                offsets.extend(han.positions);
-                offsets.extend(han_siding(c, d));
-            }
-            if station && s.side < 0. {
-                offsets.extend([-3.6, gap + 3.6]);
-            }
-            for local in offsets {
-                let dx = local * c.layout_sign(d);
-                let (x, z) = (p.x - p.dz * dx, p.z + p.dx * dx);
-                push(Sample { x, z, rail: p.y, roof: p.y + top, r: if station { 3.85 } else { 3.27 } });
-            }
-            for [x, rise] in open_roads(c, d).into_iter().flatten() {
-                let p = c.place(d, x * c.layout_sign(d), 0.);
-                push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: p.y + rise + top, r: 3.27 });
-            }
-            d += 3.;
+        run(c, [-180., c.length + 180.], top, &mut push);
+        // 옹벽 사이로 내려가는 옆 노선. 두 노선의 장면에서 같은 땅과 건물이 보이게 한다.
+        for (o, span) in dug(c) {
+            run(&o, span, top, &mut push);
         }
         Self { bins, ..Self::default() }
     }

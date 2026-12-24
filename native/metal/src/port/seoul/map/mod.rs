@@ -5,6 +5,7 @@ use super::trunk::{Shared, siding};
 use super::network::Legs;
 use crate::course::{Course, Platform, Track, TrackStop};
 use crate::lines::Line;
+use super::rail_map::GATE;
 use std::sync::LazyLock;
 mod east;
 pub mod l1;
@@ -18,13 +19,15 @@ mod spread;
 const MOVED: &[&str] = &[
     "K8", //
 ];
-/// 광명셔틀은 신도림과 구로에서 1호선 급행 선로를, 가산디지털단지부터 금천구청까지 1호선
-/// 신창 방면의 각역 선로를 달린다(점열이 같다). 금천구청 남쪽은 지도의 선로(rail-map.json)다.
+/// 광명셔틀은 영등포부터 구로 구내까지 1호선 급행 옆을, 거기서 금천구청까지 신창 방면의 옆을 달리다가
+/// 그 완행 선로에 들어간다. 금천구청 남쪽은 지도의 선로(rail-map.json)다. 구로에서는 8·6번이 아니라
+/// 9·5번 앞에, 다른 열차보다 63 m 남쪽에 선다. 뻗는 거리는 그 정차점에서 잰다.
 const SHUTTLE: &[Shared] = &[
-    // 구로에서는 급행의 8·6번이 아니라 9·5번 선로에, 다른 열차보다 63 m 남쪽에 선다. 그래서 역은 신도림까지만 맞춘다.
-    Shared::new("K1G", "K1", "영등포", "신도림").beside(l1::shuttle).reach(160., l1::TO_GURO),
-    Shared::new("K1G", "K1S", "가산디지털단지", "금천구청").reach(600., 105.).taper(20.),
+    Shared::new("K1G", "K1", "영등포", "구로").beside(l1::shuttle).reach(160., l1::YARD - SHUTTLE_STOP),
+    Shared::new("K1G", "K1S", "구로", "금천구청").beside(l1::shuttle_south).levels(l1::shuttle_levels).reach(5., GATE).taper(6.),
 ];
+/// 광명셔틀이 구로에서 다른 열차보다 남쪽에 서는 거리(m).
+pub const SHUTTLE_STOP: f64 = 63.;
 /// 상행과 하행이 한 기준 선형의 차선으로 달리는 계통.
 pub fn moved(key: &str) -> bool {
     [MOVED, l1::MOVED, east::MOVED, south::MOVED, solo::MOVED].iter().any(|list| list.contains(&key))
@@ -115,13 +118,18 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
 
 /// 자기 선로로 옆을 나란히 달리는 다른 계통.
 pub fn beside(key: &str) -> &'static [&'static str] {
-    east::BESIDE.iter().chain(l1::BESIDE).find(|row| row.0 == key && on(key)).map_or(&[], |row| row.1)
+    east::BESIDE.iter().chain(l1::BESIDE).chain(south::BESIDE).find(|row| row.0 == key && on(key)).map_or(&[], |row| row.1)
+}
+/// `other`의 선로가 `key`의 장면에서 높이 지날 때 그 축대와 상판도 옆 선로와 함께 그리는가.
+pub fn carries(key: &str, other: &str) -> bool {
+    matches!((key, other), ("K4", "Kd") | ("Kd", "K4") | ("K1S" | "K1D", "K4"))
 }
 /// 레일 높이표를 고치는 자리. `stops`는 역의 이름과 거리, `profile`은 [거리, 높이, 평평한
 /// 반길이]이고 거리 순서다. 기울기 제한은 이 뒤에 걸린다.
 pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
     if on(key) {
         east::fit_profile(key, dir, stops, profile);
+        south::fit_profile(key, stops, profile);
     }
 }
 /// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
@@ -136,7 +144,7 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
 }
 /// 안쪽 상행 선로를 따로 적는 계통인지.
 pub fn has_far(key: &str) -> bool {
-    on(key) && matches!(key, "K1" | "K1S" | "K1D" | "K4" | "Kd" | "K9" | "K9X" | "Ke") || uneven(key)
+    on(key) && matches!(key, "K1" | "K1S" | "K1D" | "K1G" | "K4" | "Kd" | "K9" | "K9X" | "Ke") || uneven(key)
 }
 /// 상행과 하행의 대피선이 서로 다른 자리에서 갈라지는 계통인지. 한쪽이 이미 본선에
 /// 닿은 곳에도 다른 쪽이 남아 있다.
@@ -145,7 +153,15 @@ pub fn uneven(key: &str) -> bool {
 }
 /// 두 선로가 저마다의 노반이나 고가를 갖는 곳인가.
 pub fn own_decks(c: &Course, d: f64) -> bool {
-    c.line.code == "K4" && on("K4") && south::own_decks(c, d)
+    on(&c.line.code) && south::own_decks(c, d)
+}
+/// 두 선로가 멀리 떨어진 저마다의 굴로 드는 곳인가.
+pub fn own_bores(c: &Course, d: f64) -> bool {
+    on(&c.line.code) && south::own_bores(c, d)
+}
+/// 한 상자 굴이 그 두 굴로 갈라지는 거리.
+pub fn bores_part(c: &Course) -> Option<f64> {
+    south::bores_part(c).filter(|_| on(&c.line.code))
 }
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
@@ -164,7 +180,13 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     if key == "Kc" && names.last() == Some(&"지평") {
         east::to_jipyeong(forward.last_mut().expect("no legs"));
     }
+    if key == "Kf" {
+        east::from_cheongnyangni(forward, back);
+    }
     roads::over(rows, key, names, forward, back);
+    if key == "K1S" || key == "K1D" {
+        l1::to_seoksu(names, forward);
+    }
 }
 /// 대피선 분기기의 끝. `side`는 역에서 본 앞뒤이고, `own`은 승강장 끝에서 잰 지금의 식이다.
 /// `fit_siding`이 0이 되는 자리와 같아야 분기기가 선로 위에 놓인다.

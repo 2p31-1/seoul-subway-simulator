@@ -626,7 +626,11 @@ impl RailWorld {
         let above = flight.is_some() && self.view.flight.sky || high.is_some();
         let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
         let active = above || near_daylight(c, d);
-        let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent: self.stream.extent(), distance: d };
+        // The land is built on `course.map()`, so the track that exists is told in its distances.
+        let on_map = |d: f64| c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
+        let [p, q] = self.stream.extent().map(on_map);
+        let extent = [p.min(q), p.max(q)];
+        let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent, distance: on_map(d) };
         self.ground.update(&ground, prefs, &mut self.work, sink);
         if self.street_light != Some((self.day, prefs.weather)) {
             self.street_light = Some((self.day, prefs.weather));
