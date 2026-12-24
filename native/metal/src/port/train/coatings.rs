@@ -73,8 +73,10 @@ pub use super::metro_display::metro_desk as has_route_monitor;
 pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canvases) -> Coatings {
     let Canvases { atlas, display, route } = canvases;
     let code = &*spec.code;
-    // `new Vector4()` starts with w = 1.
-    let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., 1.], power: [1., 0.] };
+    // The last one turns the cards of a coach by so many places. Seoul sheets
+    // keep the marks and numbers of the body among them, which stay put.
+    let card = if code.starts_with('K') { 0. } else { 1. };
+    let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., card], power: [1., 0.] };
     let plug = if code == "Ko" {
         spec.door_width + 0.039
     } else if super::doorway::plug(code) {
@@ -230,6 +232,18 @@ mod tests {
     use super::*;
     use crate::oracle::{Value, check};
     use crate::texture::Image;
+
+    /// A train on the other track is never entered, and showed an advert in
+    /// the place of the name on its sides.
+    #[test]
+    fn marks_of_seoul_sheets_stay_put() {
+        for (code, card) in [("K1", 0.), ("K3", 0.), ("G", 1.)] {
+            let spec = super::super::fleet::get_train_spec(code, None);
+            let (kit, blank) = (Surfaces::default(), Arc::new(Texture::pixels(vec![0; 4], 1, 1, Format::Rgba8)));
+            let c = make_coatings(&kit, "x", &spec, &Canvases { atlas: blank.clone(), display: blank, route: None });
+            assert_eq!(c.state.motion[3], card, "{code}");
+        }
+    }
 
     #[test]
     fn same_as_web() {

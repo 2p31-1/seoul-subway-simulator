@@ -224,8 +224,8 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     label(PLACARD.destination, -0.917, 3.232, 0.597, 0.217, INK);
     label(PLACARD.service, 0.917, 3.232, 0.553, 0.218, INK);
     label(if rear { PLACARD.tail_number } else { PLACARD.number }, 0., 1.235, 0.578, 0.151, GLYPH);
-    m.round(PAINT, CRIMSON, &S, 0., 1.521, 0.169, 0.168, 0.007, 2.);
     if has_mark(Operator::Shinbundang) {
+        m.round(PAINT, CRIMSON, &S, 0., 1.521, 0.169, 0.168, 0.007, 2.);
         label(PLACARD.emblem, 0., 1.521, 0.143, 0.143, INK);
     }
     // Single central lens in the rescue door, above the DX plate.

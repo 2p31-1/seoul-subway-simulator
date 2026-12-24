@@ -6,7 +6,7 @@ use crate::material::Mat;
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
 // 628199084/7) relative to each formation centre. The 5 m clearance
-// at the front of a four-car train at Yeoju is a modelling allowance.
+// at the front of a train is a modelling allowance.
 pub fn platform_reach(c: &Course, st: &Platform, side: f64) -> f64 {
     if let Some([north, south]) = st.reach {
         return js::max(st.half, if side * c.dir < 0. { north } else { south });
@@ -29,8 +29,17 @@ pub fn platform_reach(c: &Course, st: &Platform, side: f64) -> f64 {
         "K415" => js::max(st.half, 69.),
         "K418" => js::max(st.half, if side * c.dir < 0. { 107.6 } else { 72.6 }),
         "K419" => js::max(st.half, 70.),
-        "K420" => js::max(st.half, if side < 0. { 96.3 } else { 45. }),
+        "K420" => js::max(st.half, 70.7),
         _ => js::max(st.half, 72.),
+    }
+}
+/// Where a station has a third road and no fourth: 1 where it lies `siding_at`
+/// from the own road, 2 where it lies as far from the opposite one.
+pub fn lone_road(st: &Platform) -> Option<u8> {
+    match st.siding.as_deref() {
+        Some("beside" | "behind") => Some(1),
+        Some("across" | "beyond") => Some(2),
+        _ => None,
     }
 }
 pub fn platform_end(c: &Course, st: &Platform, side: f64) -> f64 {
@@ -59,13 +68,12 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
     if st.stop.code == "K119" {
         return st.d + side * if side * c.dir < 0. { 185. } else { 239. };
     }
-    platform_end(c, st, side) + side * 164.
+    crate::seoul::map::fit_turnout(c, st, side, platform_end(c, st, side) + side * 164.)
 }
 
-// Yeoju's two trains stop at opposite ends of one island. Its stairs
-// and covered access stay in the middle when the direction changes.
-pub fn platform_access(c: &Course, st: &Platform) -> f64 {
-    if c.line.code == "Kh" && st.stop.code == "K420" { (platform_end(c, st, -1.) + platform_end(c, st, 1.)) / 2. } else { st.d }
+/// The middle of the stairs.
+pub fn platform_access(_: &Course, st: &Platform) -> f64 {
+    st.d
 }
 
 pub const HEAD_WIDTH: f64 = 0.067;
@@ -101,7 +109,7 @@ pub fn switch_geometry(start: f64, end: f64, delta: Axis, gauge: f64) -> Switch 
     Switch { sign, toe: at(0.069), crossing: at(2. * rail_centre(gauge)), dir: js::sign(end - start) }
 }
 
-pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
+pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
     let c = &*b.course;
     if !c.line.code.starts_with('K') || c.line.code == "Kp" {
         return;
@@ -131,15 +139,23 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
             if siding(end).abs() < 2. {
                 continue;
             }
-            junction(b, d, end, &fixed, siding);
             // The road beside or behind an island joins one running road only.
-            if matches!(st.siding.as_deref(), Some("beside" | "behind")) {
-                continue;
+            let lone = lone_road(st);
+            // Where one road ends nearer to the platform than the other, its turnout does too.
+            let join = |main: Axis, branch: Axis| {
+                let apart = |x: f64| (branch(x) - main(x)).abs() > 0.01;
+                let near = js::through(0., (d - platform_end(c, st, side)).abs(), 2.).map(|x| d - side * x).find(|x| apart(*x));
+                let start = near.filter(|x| (x - d).abs() > 10. && crate::seoul::map::on(&c.line.code)).unwrap_or(d);
+                junction(b, start, start + end - d, main, branch);
+            };
+            if lone != Some(2) {
+                join(&fixed, siding);
             }
-            let opposite = |x: f64| gap(x) - siding(x);
-            junction(b, d, end, gap, &opposite);
+            if lone != Some(1) {
+                join(gap, far);
+            }
             if st.siding.as_deref() == Some("middle") {
-                junction(b, end, d, siding, &opposite);
+                junction(b, end, d, siding, far);
             }
         }
     }
