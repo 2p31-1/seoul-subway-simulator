@@ -780,19 +780,6 @@ const AHEAD: &[(&str, &str)] = &[
     ("scene/seoul-land", "K1"),
     ("scene/seoul-land", "K1 reverse"),
     ("scene/seoul-land", "Kc reverse"),
-    // Crossovers at both ends of Guro, and ballast between tracks of two levels.
-    ("scene/guro-junction", "K1일반1"),
-    ("scene/guro-junction", "K1일반-1"),
-    ("scene/guro-junction", "K1급행1"),
-    ("scene/guro-junction", "K1급행-1"),
-    ("scene/guro-junction", "K1S서울 급행1"),
-    ("scene/guro-junction", "K1S서울 급행-1"),
-    ("scene/guro-junction", "K1G일반1"),
-    ("scene/guro-junction", "K1G일반-1"),
-    ("scene/guro-yard", "K1일반1"),
-    ("scene/guro-yard", "K1일반-1"),
-    ("scene/guro-yard", "K1급행1"),
-    ("scene/guro-yard", "K1급행-1"),
     // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
     ("scene/passengers", "models"),
     // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
