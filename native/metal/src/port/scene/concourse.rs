@@ -305,7 +305,7 @@ pub fn plan_hall(
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
-enum Pattern {
+pub enum Pattern {
     /// Cross bands.
     #[default]
     Cross,
@@ -331,6 +331,8 @@ enum Pattern {
     Rungs,
     /// Long slabs far apart.
     Slabs,
+    /// A close net of narrow dark lines.
+    Net,
     /// No inlay at all.
     Plain,
 }
@@ -1681,6 +1683,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         if rail.clear {
             paint.column = Some(Column::None);
         }
+        paint.pattern = rail.pattern.unwrap_or(paint.pattern);
+        paint.spot = rail.spot.or(paint.spot);
+        paint.shades.inlay = rail.inlay.or(paint.shades.inlay);
         paint.shades.floor = Some(rail_halls::warm(rail.floor.or(paint.shades.floor).unwrap_or(dress.floor)));
         paint.shades.wall = Some(rail_halls::warm(paint.shades.wall.unwrap_or(dress.wall)));
     }
@@ -2236,7 +2241,7 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
     let band = |u: f64, v: f64, l: f64, r: f64| b.sweep(stone, u, v, &[P(l, y + 0.004), P(r, y + 0.004)], color, slabs, 3.2);
     let l0 = left + 0.42;
     let r0 = right - 0.42;
-    if !matches!(paint.pattern, Pattern::Scatter | Pattern::Plain) {
+    if !matches!(paint.pattern, Pattern::Scatter | Pattern::Plain | Pattern::Net) {
         for [l, r] in [[left, l0], [r0, right]] {
             if hall.open.is_some() {
                 band(a, w0, l, r);
@@ -2291,6 +2296,17 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
         Pattern::Rungs => {
             for d in js::upto(gate + 2.4, z - 0.8, 1.8) {
                 band(d, d + 0.2, l0, r0);
+            }
+        }
+        // Daeseongni (#29621, #19385): dark lines both ways, about 1.8 m apart.
+        Pattern::Net => {
+            for [u, v] in fields {
+                for d in js::upto(u + 0.5, v - 0.2, 1.8) {
+                    band(d, d + 0.16, l0, r0);
+                }
+                for x in js::upto(l0 + 0.7, r0 - 0.2, 1.8) {
+                    band(u, v, x, x + 0.16);
+                }
             }
         }
         // Seodongtan (#30608, #32922): a few long dark slabs, far apart.

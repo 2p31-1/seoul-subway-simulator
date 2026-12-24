@@ -412,7 +412,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             if sign <= 0. {
                 course.reverse();
             }
-            b.sweep_with(Mat::CEMENT, lo, hi, &course, 0x6d6f69, 1.1, 3., form());
+            b.sweep_with(Mat::CEMENT, lo, hi, &course, 0x868880, 1.1, 3., form());
         }
         let last = js::max(along(lo), along(hi));
         let blocks = js::range(js::floor(js::min(along(lo), along(hi)) / 0.86), f64::INFINITY).take_while(|n| n * 0.86 < last);
@@ -423,7 +423,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             if d < lo || d >= hi || rng.next() < 0.05 {
                 continue;
             }
-            let grey = 0x86 + js::floor(rng.next() * 52.) as u32;
+            let grey = 0xa4 + js::floor(rng.next() * 52.) as u32;
             let x = anchor(d) + sign * (i * 0.11 + 0.06 - rng.next() * 0.09);
             let (y, long) = (-0.75 + (i + 0.5) * 0.33 * k, 0.68 + rng.next() * 0.16);
             b.box_(Mat::CEMENT, d, x, y, 0.26, 0.27 * k, long, grey << 16 | (grey + 1) << 8 | (grey - 5));

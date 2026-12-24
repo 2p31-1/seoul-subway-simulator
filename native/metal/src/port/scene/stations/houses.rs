@@ -42,12 +42,14 @@ struct House {
     /// Colour of the square, and of the bands laid across it.
     tone: u32,
     weave: Option<u32>,
+    /// Colour of the square on both sides of a middle walk, 11 m from its axis.
+    flank: Option<u32>,
     /// Whether a name pole stands on the square.
     pole: bool,
     draw: fn(&Site, &Signs),
 }
 const fn house(code: &'static str, x: f64, z: f64, court: f64, draw: fn(&Site, &Signs)) -> House {
-    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, pole: true, draw }
+    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, flank: None, pole: true, draw }
 }
 static GYEONGCHUN: [House; 15] = [
     House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
@@ -62,15 +64,16 @@ static GYEONGCHUN: [House; 15] = [
     house("P133", 42097., -22682., 15., sangcheon),
     House { back: 14.3, ..house("P134", 47123., -27553., 24., gapyeong) },
     house("P136", 54031., -29402., 0., baegyangri),
-    house("P137", 57999., -26641., 18., gangchon),
+    House { tone: 0x8f8f89, weave: Some(0x96544b), ..house("P137", 57999., -26641., 18., gangchon) },
     House { back: 8.2, ..house("P138", 65104., -27983., 15., gimyujeong) },
-    house("P140", 65291., -35393., 0., chuncheon),
+    // The round front stands east of the sidings, clear of the footprint's centre.
+    house("P140", 65351., -35366., 12., chuncheon),
 ];
 static JUNGANG: [House; 30] = [
     House { back: 12., front: 17., ..house("K121", 10205., -3722., 30., mangu) },
     House { back: 8., front: 8.5, ..house("K125", 19123., -4220., 27., yangjeong) },
     House { front: 7., tone: 0xa9685e, ..house("K126", 20392., -2283., 12., deokso) },
-    house("K128", 23553., 2176., 18., paldang),
+    House { flank: Some(0x9c5a4c), ..house("K128", 23553., 2176., 18., paldang) },
     house("K130", 31020., 2253., 6., yangsu),
     house("K131", 34851., 4430., 12., sinwon),
     house("K132", 37268., 5562., 12., guksu),
@@ -214,7 +217,8 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
                     lay(i + u, j, i + 1., j + v, weave);
                 }
             }
-            lay(i + u, j + v, i + 1., j + 1., row.tone);
+            let side = js::abs(i + 0.5 - n / 2.) * step > 11.;
+            lay(i + u, j + v, i + 1., j + 1., row.flank.filter(|_| side).unwrap_or(row.tone));
         }
     }
     if !row.pole {

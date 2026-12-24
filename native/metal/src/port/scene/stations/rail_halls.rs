@@ -12,7 +12,7 @@ use crate::canvas::{Pen, canvas_map};
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
-use crate::scene::concourse::{Hall, arrow, rect, write};
+use crate::scene::concourse::{Hall, Pattern, arrow, rect, write};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
 use super::arex_parts::skylight;
@@ -51,6 +51,10 @@ pub struct RailHall {
     pub painted: bool,
     /// Paving, where nearer photographs correct concourse.json.
     pub floor: Option<u32>,
+    pub inlay: Option<u32>,
+    pub pattern: Option<Pattern>,
+    /// Side of small dark stones at the corners of the slabs.
+    pub spot: Option<f64>,
     pub square: bool,
     /// The room is spanned from wall to wall.
     pub clear: bool,
@@ -81,6 +85,9 @@ const PLAIN: RailHall = RailHall {
     post: None,
     painted: false,
     floor: None,
+    inlay: None,
+    pattern: None,
+    spot: None,
     square: false,
     clear: false,
     over: None,
@@ -107,7 +114,7 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             // 32669, 30429.
             "P130" => RailHall { cladding: STONE, screen: true, ..NEW },
             // 19385, 29621.
-            "P131" => RailHall { cladding: STONE, screen: true, machines: 1., clear: true, ..NEW },
+            "P131" => RailHall { cladding: STONE, screen: true, machines: 1., clear: true, pattern: Some(Pattern::Net), ..NEW },
             // 31516, 37251.
             "P132" => RailHall { cladding: SHEET, screen: true, ribs: Some(0x6a6d70), post: Some(0xcfd5d8), floor: Some(0xc4bcae), ..NEW },
             // 31512, 29616, 26907.
@@ -117,7 +124,7 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             // 31629, 29677 and 31625, 37608.
             "P136" => RailHall { cladding: STONE, screen: true, ..NEW },
             // Two fields of pressed panels lie in its ceiling (52858).
-            "P137" => RailHall { cladding: STONE, screen: true, boss: true, clear: true, ..NEW },
+            "P137" => RailHall { cladding: STONE, screen: true, boss: true, clear: true, pattern: Some(Pattern::Scatter), ..NEW },
             // 31620, 29675.
             "P138" => RailHall { cladding: STONE, machines: 1., ..NEW },
             // 26909, 32916.
@@ -131,14 +138,15 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
     Some(match id {
         // Bricks of baked clay along the passage (29909, 19656).
         "K111" => RailHall { cladding: STONE, wall: Some(0xb0673f), floor: Some(0xc9bda8), ..PLAIN },
-        // 23901, 32677: beige square columns among white panels.
-        "K119" => RailHall { cladding: SHEET, post: Some(0xb7aa97), square: true, ..PLAIN },
+        // 30433, 26876: two rows of thick round columns in beige, white panels.
+        "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), ..PLAIN },
         // 31051, 36215: gates and pale blue panels in the manner of Line 8.
-        "K123" => RailHall { ends: Ends::Steel, cladding: SHEET, wall: Some(0xc2ced3), post: Some(0xdfe1df), painted: true, ..PLAIN },
-        // 31435, 29564.
-        "K126" => RailHall { cladding: SHEET, screen: true, ..PLAIN },
+        "K123" => RailHall { ends: Ends::Steel, cladding: SHEET, wall: Some(0xacc3d1), post: Some(0xdfe1df), painted: true, ..PLAIN },
+        // 31435, 29564, 31436: square columns of grey stone.
+        "K126" => RailHall { cladding: SHEET, screen: true, post: Some(0xa3a4a3), square: true, ..PLAIN },
         // 31790, 28741 and 31784, 37981.
-        "K128" | "K130" => RailHall { cladding: STONE, screen: true, ..PLAIN },
+        "K128" => RailHall { cladding: STONE, screen: true, pattern: Some(Pattern::Scatter), ..PLAIN },
+        "K130" => RailHall { cladding: STONE, screen: true, ..PLAIN },
         // 31787, 29796.
         "K129" => RailHall { cladding: SHEET, ..PLAIN },
         // Small rooms without columns (31780, 29793; 31777, 20205; 31775, 29788).
@@ -150,8 +158,12 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         // 30987, 29246.
         "K318" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, ..PLAIN },
         // 32470, 30282 and 32054.
-        "K319" => RailHall { cladding: STONE, screen: true, ..PLAIN },
-        "K320" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, ..PLAIN },
+        "K319" => RailHall { cladding: STONE, screen: true, floor: Some(0xb8ad9d), inlay: Some(0x7f7c77), ..PLAIN },
+        "K320" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, pattern: Some(Pattern::Plain), spot: Some(0.2), ..PLAIN },
+        // 29529, 41489: grey bands that hardly show in the paving.
+        "K321" => RailHall { pattern: Some(Pattern::Cross), inlay: Some(0x92908b), ..PLAIN },
+        // 29778: small black stones at the corners of the slabs.
+        "K138" => RailHall { pattern: Some(Pattern::Plain), spot: Some(0.13), ..PLAIN },
         // 24595, 28884.
         "K322" => RailHall { cladding: SHEET, boss: true, ..PLAIN },
         // Cream stone and a yellowish floor (42280, 42276).

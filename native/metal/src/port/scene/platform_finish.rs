@@ -389,6 +389,10 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
             });
         }
     }
+    // Yongsan: an unbroken yellow row with red studs at the doors (26716, 27775).
+    if let Some(k) = known.get_mut(&("Kc", "K110")) {
+        k.doors = None;
+    }
     known
 });
 

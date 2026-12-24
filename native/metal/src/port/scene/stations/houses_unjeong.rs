@@ -174,8 +174,10 @@ pub fn yadang(s: &Site, labels: &Signs) {
     }
     s.sign(labels.exterior, 0., front - 0.2, 13.8, 15., 3.);
 }
-/// Tanhyeon: grey angular volumes and slanting stairs above a stone wall.
-pub fn tanhyeon(s: &Site, labels: &Signs) {
+/// Tanhyeon: grey angular volumes and slanting stairs above a stone wall. The
+/// tower stands at the north end, where the footbridge leaves (#20631).
+pub fn tanhyeon(site: &Site, labels: &Signs) {
+    let s = &FromSquare(site);
     let front = 6.;
     let grey = 0xb3b8ba;
     s.box_(Mat::BASE, 2., -0.4, 8., 26., 2. * front - 0.8, 7.4, grey);
@@ -230,7 +232,7 @@ pub fn tanhyeon(s: &Site, labels: &Signs) {
     }
     s.box_(Mat::RUBBER, 4., front + 0.3, 1.6, 7., 0.4, 3.2, 0x2f3a3d);
     s.box_(Mat::PAINT, 4., front + 0.9, 3.6, 8., 0.9, 0.6, BLUE);
-    s.sign(labels.exterior, 18.5, front + 0.3, 15., 10., 2.);
+    site.sign(labels.exterior, -18.5, front + 0.3, 15., 10., 2.);
 }
 /// Geumneung: leaning white struts either side of a raised glass hall.
 pub fn geumneung(s: &Site, labels: &Signs) {
@@ -262,64 +264,61 @@ pub fn geumneung(s: &Site, labels: &Signs) {
     s.box_(Mat::PAINT, 0., front + 3.54, 3.8, 9., 0.08, 0.6, BLUE);
     s.sign(labels.exterior, 4., front + 0.7, 13.2, 12.6, 2.52);
 }
-/// A plan written as seen from the square, with u to the right, where the
-/// tracks towards Jipyeong run to the left.
-struct FromSquare<'a>(&'a Site<'a>);
-#[allow(clippy::too_many_arguments)]
-impl Plan for FromSquare<'_> {
-    fn box_(&self, key: Mat, u: f64, v: f64, y: f64, along: f64, deep: f64, high: f64, color: u32) {
-        self.0.box_(key, -u, v, y, along, deep, high, color);
-    }
-    fn quad(&self, color: u32, p: &[Spot]) {
-        // Reversed, so that the faces still look outwards.
-        let p: Vec<_> = p.iter().rev().map(|&[u, v, y]| [-u, v, y]).collect();
-        self.0.quad(color, &p);
-    }
-    fn rod(&self, [u, v, y]: Spot, [w, x, z]: Spot, r: f64, color: u32) {
-        self.0.rod([-u, v, y], [-w, x, z], r, color);
-    }
-}
-/// Haengsin: stone blocks round a glazed corner drum, two signs on the roof
-/// (#19026, #38550).
+/// Haengsin: stone blocks round a glazed drum, two signs on the roof
+/// (#19026, #38550). The places along the front follow the outline of the
+/// building on the map: the way in at the east end, the drum near the middle.
 pub fn haengsin(site: &Site, labels: &Signs) {
     let s = &FromSquare(site);
     let front = 8.;
     let stone = 0xd8cdbd;
-    s.box_(Mat::BASE, 4., 0., 6.6, 34., 2. * front, 14.6, stone);
-    joints(s, 4., front + 0.02, 34., 0.4, 13.6, 1.1);
-    s.box_(Mat::BASE, 4., 0., 13.95, 34.6, 2. * front + 0.6, 0.4, 0xe6dfd2);
-    for [u, w, y, h] in [[-7., 8., 9.4, 3.], [4., 4., 10.4, 1.], [4., 4., 8.4, 0.8], [-7., 7., 3.6, 2.4], [4., 6., 3.2, 1.6]] {
-        ribbon(s, u, front + 0.05, w, y - h / 2., y + h / 2., 1.4, 0x4f676a);
+    let glass = 0x4f676a;
+    // The stone block between the way in and the drum.
+    s.box_(Mat::BASE, -6.5, 0., 6.6, 25., 2. * front, 14.6, stone);
+    joints(s, -6.5, front + 0.02, 25., 0.4, 13.6, 1.1);
+    s.box_(Mat::BASE, -6.5, 0., 13.95, 25.6, 2. * front + 0.6, 0.4, 0xe6dfd2);
+    for [u, w, y, h] in [[-13.5, 8., 9.4, 3.], [-3., 4., 10.4, 1.], [-3., 4., 8.4, 0.8], [-13.5, 7., 3.6, 2.4], [-3., 6., 3.2, 1.6]] {
+        ribbon(s, u, front + 0.05, w, y - h / 2., y + h / 2., 1.4, glass);
     }
-    // Glazed drum at the right corner, with an open ring above.
-    let round = |r: f64, lo: f64, hi: f64, color: u32| drum(s, 17., front - 1.5, r, -PI / 2., PI * 0.75, lo, hi, 12., &|_| color, r);
+    // The drum stands out from the front, with an open ring above.
+    let (axis, out) = (6., front + 0.6);
+    let round = |r: f64, lo: f64, hi: f64, color: u32| drum(s, axis, out, r, -PI * 0.62, PI * 0.62, lo, hi, 14., &|_| color, r);
     round(4.2, -0.4, 3., stone);
     round(4., 3., 11.8, 0x56787a);
     round(4.3, 11.8, 12.8, stone);
     round(4.6, 14.4, 15.2, 0xe6dfd2);
     for i in js::range(0., 7.) {
-        let t = -PI / 2. + i * PI * 1.25 / 6.;
-        let p = [17. + 4.05 * js::sin(t), front - 1.5 + 4.05 * js::cos(t), 3.];
+        let t = -PI * 0.55 + i * PI * 1.1 / 6.;
+        let p = [axis + 4.05 * js::sin(t), out + 4.05 * js::cos(t), 3.];
         s.rod(p, [p[0], p[1], 14.4], 0.08, MULLION);
     }
-    s.box_(Mat::BASE, 24., -2., 6., 7., 11., 13.4, 0x7f8482);
+    // A dark louvred shaft, then a lower block with a window on each floor.
+    s.box_(Mat::BASE, 11.5, 0., 6.7, 5., 2. * front + 0.4, 14.8, 0x6f7472);
+    for y in js::upto(1.2, 13.6, 0.8) {
+        s.box_(Mat::BASE, 11.5, front + 0.24, y, 5., 0.08, 0.12, 0x5a5f5e);
+    }
+    s.box_(Mat::BASE, 22., 0., 5.4, 16., 2. * front, 12.2, stone);
+    joints(s, 22., front + 0.02, 16., 0.4, 11.2, 1.1);
+    s.box_(Mat::BASE, 22., 0., 11.6, 16.5, 2. * front + 0.5, 0.35, 0xe6dfd2);
+    for y in [3.4, 8.2] {
+        ribbon(s, 21., front + 0.05, 10., y - 1.2, y + 1.2, 1.4, glass);
+    }
     // Leaning glass hall and low entrance on the left.
-    s.quad(0x6b8e8b, &[[-13., front - 1., 0.], [-30., front - 1., 0.], [-32., front - 1., 16.4], [-13., front - 1., 12.6]]);
-    for i in js::range_to(0., 7.) {
-        s.rod([-13. - 2.45 * i, front - 0.9, 0.], [-13. - 2.7 * i, front - 0.9, 12.6 + 0.54 * i], 0.09, 0xe3e6e2);
+    s.quad(0x6b8e8b, &[[-19., front - 1., 0.], [-31., front - 1., 0.], [-33., front - 1., 16.4], [-19., front - 1., 12.6]]);
+    for i in js::range_to(0., 5.) {
+        s.rod([-19. - 2.4 * i, front - 0.9, 0.], [-19. - 2.8 * i, front - 0.9, 12.6 + 0.76 * i], 0.09, 0xe3e6e2);
     }
     for y in [4., 8., 12.] {
-        s.rod([-13., front - 0.88, y], [-31.4, front - 0.88, y + 0.5], 0.08, 0xe3e6e2);
+        s.rod([-19., front - 0.88, y], [-31. - y / 8.2, front - 0.88, y + 0.4], 0.08, 0xe3e6e2);
     }
-    s.quad(0xbec3c1, &[[-12., front + 3., 12.8], [-34., front + 3., 17.4], [-34., -front, 17.4], [-12., -front, 12.8]]);
-    s.box_(Mat::BASE, -21.5, -2., 6., 17., 10., 12., 0xc9c3b6);
-    s.box_(Mat::BASE, -20., front + 2.6, 4.4, 18., 8., 0.9, 0x9a8f80);
-    for u in [-28., -20., -12.] {
+    s.quad(0xbec3c1, &[[-18., front + 3., 12.8], [-34.5, front + 3., 17.2], [-34.5, -front, 17.2], [-18., -front, 12.8]]);
+    s.box_(Mat::BASE, -25., -2., 6., 12., 10., 12., 0xc9c3b6);
+    s.box_(Mat::BASE, -25., front + 2.6, 4.4, 15., 8., 0.9, 0x9a8f80);
+    for u in [-31.5, -25., -18.5] {
         s.box_(Mat::BASE, u, front + 6., 1.8, 0.9, 0.9, 4.6, stone);
     }
-    s.box_(Mat::RUBBER, -20., front - 0.8, 1.9, 13., 0.14, 3.8, 0x2e3a3d);
-    s.box_(Mat::PAINT, -20., front + 6.64, 4.4, 9., 0.08, 0.62, BLUE);
-    for [u, v] in [[-9., front - 1.], [9., front - 1.]] {
+    s.box_(Mat::RUBBER, -25., front - 0.8, 1.9, 10., 0.14, 3.8, 0x2e3a3d);
+    s.box_(Mat::PAINT, -25., front + 6.64, 4.4, 9., 0.08, 0.62, BLUE);
+    for [u, v] in [[-14.5, front - 1.], [-1.5, front - 1.]] {
         s.box_(Mat::PAINT, u, v, 15.7, 6.8, 0.5, 2.4, 0x2f6cb8);
         site.sign(labels.exterior, -u, v + 0.27, 15.7, 12.2, 2.44);
     }

@@ -140,8 +140,8 @@ pub fn goksan(s: &Site, labels: &Signs) {
     let front = 7.;
     let half = 15.;
     let stone = 0xc9bda5;
-    let cu = -half;
-    let cv = front - 1.;
+    let cu = -half + 1.;
+    let cv = front - 1.6;
     s.box_(Mat::BASE, 0., 0., 5.6, 2. * half, 2. * front, 12.8, stone);
     joints(s, 1., front + 0.02, 2. * half - 2., 0.2, 5.6, 0.95);
     s.box_(Mat::PAINT, 0., front + 0.03, 8.4, 2. * half - 1.6, 0.1, 5., GREEN);
@@ -166,18 +166,40 @@ pub fn goksan(s: &Site, labels: &Signs) {
     s.box_(Mat::STEEL, 0., front + 0.1, 10., 2. * half - 1.6, 0.08, 0.07, 0xb8d0c4);
     s.box_(Mat::PAINT, 6., front + 0.04, 3.6, 2.6, 0.06, 0.5, 0x4e5a58);
     s.box_(Mat::BASE, 9., -2., 12.6, 5., 4., 2.4, stone);
-    // The round corner stands on one post and ends in an open ring.
-    let wall = |lo: f64, hi: f64, color: u32, r: f64| drum(s, cu, cv, r, -PI, PI, lo, hi, 16., &|_| color, r);
-    wall(4.6, 6.6, 0xbcb4a3, 3.);
-    wall(6.6, 8., 0x3f6a63, 2.8);
-    wall(8., 8.7, 0xbcb4a3, 3.);
-    wall(8.7, 10.6, 0x39474a, 2.6);
-    wall(10.6, 12.2, 0xbcb4a3, 3.);
-    drum(s, cu, cv, 3., -PI, PI, 4.6, 4.6, 16., &|_| 0x8d8779, 0.);
-    drum(s, cu, cv, 3., -PI, PI, 12.2, 12.2, 16., &|_| 0xc8c0af, 1.9);
-    s.rod([cu - 0.6, cv + 0.6, -0.4], [cu - 0.6, cv + 0.6, 4.7], 0.42, 0xb3ab9b);
-    doors(s, cu + 4.4, front + 0.08, 5., 2.9, 4.);
-    s.box_(Mat::PAINT, cu + 4.4, front + 0.6, 3.3, 6., 1., 0.55, BLUE);
+    // Yellow panels stand between the panes.
+    for u in [-8.6, -2.2, 4.2, 10.6] {
+        s.box_(Mat::PAINT, u, front + 0.07, 8.4, 0.9, 0.1, 5., 0xc4ad6a);
+    }
+    // The round corner stands on posts over the entrance. Its wall is whole
+    // towards the road and opens on a half-round balcony beside the glass,
+    // under a ring that is open to the sky.
+    let (r, clad) = (4., 0xc6c0b2);
+    let wall = |from: f64, to: f64, lo: f64, hi: f64, r: f64, w: f64, color: u32| drum(s, cu, cv, r, from, to, lo, hi, 24., &|_| color, w);
+    let open = 0.25;
+    wall(-PI, PI, 4.6, 7.4, r, r, clad);
+    wall(-PI, open, 7.4, 11.2, r, r, clad);
+    wall(-PI, PI, 11.2, 12.6, r, r, clad);
+    wall(-PI, PI, 4.6, 4.6, r, 0., 0x9c9586);
+    wall(-PI, PI, 12.6, 12.6, r, r - 0.7, 0xd2ccbe);
+    // Inner faces, seen through the opening and from above.
+    wall(PI, -PI, 11.2, 12.6, r - 0.7, r - 0.7, 0xaaa497);
+    wall(PI, -PI, 11.2, 11.2, r, r - 0.7, 0x9c9586);
+    wall(open, -PI, 7.4, 11.2, r - 0.3, r - 0.3, 0xaaa497);
+    wall(-PI, PI, 6.4, 6.4, r - 0.3, 0., 0x8f8a7e);
+    wall(PI, open, 6.4, 7.4, r - 0.3, r - 0.3, 0xaaa497);
+    wall(open, PI, 7.4, 7.4, r, r - 0.3, 0xd2ccbe);
+    for y in [5.5, 6.5, 8.4, 9.4, 10.4] {
+        wall(-PI, if y < 7.4 { PI } else { open }, y, y + 0.035, r + 0.02, r + 0.02, 0xa39d90);
+    }
+    for t in [-0.95, -0.35] {
+        drum(s, cu, cv, r + 0.03, t, t + 0.2, 8.5, 9.7, 2., &|_| 0x3d5456, r + 0.03);
+    }
+    for t in [-1.2, 0.] {
+        let (u, v) = (cu + 3.2 * js::sin(t), cv + 3.2 * js::cos(t));
+        s.rod([u, v, -0.4], [u, v, 4.7], 0.42, 0xb3ab9b);
+    }
+    doors(s, cu + 2.8, front + 0.08, 5., 2.9, 4.);
+    s.box_(Mat::PAINT, cu + 1.2, cv + 3.7, 4.1, 5.6, 0.3, 0.6, BLUE);
     for i in js::range(0., 3.) {
         s.rod([-3. + 1.7 * i, front + 6., 0.], [-3. + 1.7 * i, front + 6., 9.4], 0.07, 0xdadcdb);
     }

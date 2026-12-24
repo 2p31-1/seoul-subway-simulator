@@ -61,9 +61,21 @@ fn color(s: &str) -> u32 {
 }
 
 /// Paving read again from photographs taken nearer to the floor.
-const FLOORS: [((&str, &str), u32); 1] = [
+const FLOORS: [((&str, &str), u32); 4] = [
     // Yangpyeong: warm speckled granite (37941).
     (("Kc", "K135"), 0xa59b8c),
+    // Jipyeong: grey granite (6006).
+    (("Kc", "K138"), 0xa6a49e),
+    // Daeseong-ri: pale grey granite (26757).
+    (("Kf", "P131"), 0xa9a7a1),
+    (("KfG", "P131"), 0xa9a7a1),
+];
+
+/// Foot of the columns read again from photographs in better light.
+const FEET: [((&str, &str), u32); 2] = [
+    // Cheongnyangni: salmon granite under pale granite (4223, 42002).
+    (("Kc", "K117"), 0xa57965),
+    (("Kf", "K117"), 0xa57965),
 ];
 
 static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
@@ -91,6 +103,9 @@ static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
     }
     for ((route, id), floor) in FLOORS {
         stations.entry((route, id)).or_default().floor = Some(floor);
+    }
+    for ((route, id), foot) in FEET {
+        stations.entry((route, id)).or_default().base = Some(foot);
     }
     stations
 });

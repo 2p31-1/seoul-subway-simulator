@@ -762,9 +762,12 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     b.quad(Mat::PAINT, foot[0], foot[1], ring(i + 1., 0.2, 0.36), ring(i, 0.2, 0.36), cone, 1.);
                 }
             }
-            if st.stop.code == "P134" && !stair {
-                b.pole(Mat::PAINT, d, x, f + 2.74, 0.36, 0.34, 0x4f9fa8);
-                b.pole(Mat::PAINT, d, x, f + 1.22, 0.27, 2.44, 0xd5d8d6);
+            if st.stop.code == "P134" {
+                // White to head height under a turquoise collar (511, 26758).
+                for &o in if stair { &[-1.41, 1.41][..] } else { &columns } {
+                    b.pole(Mat::PAINT, d, x + s * o, f + 2.74, 0.36, 0.34, 0x4f9fa8);
+                    b.pole(Mat::PAINT, d, x + s * o, f + 1.22, 0.27, 2.44, 0xd5d8d6);
+                }
             }
             if let Some(rim) = row.rim.filter(|_| s > 0.) {
                 b.box_(Mat::PAINT, d, centre(d), line[0][1] - 0.2, 2. * line[0][0], 0.14, 0.12, rim);

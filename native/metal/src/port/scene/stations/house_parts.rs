@@ -78,6 +78,23 @@ impl Plan for Site<'_> {
         Site::rod(self, e, f, r, color);
     }
 }
+/// A plan written as seen from the square, with u to the right, for houses on
+/// the side where the tracks run the other way.
+pub struct FromSquare<'a>(pub &'a Site<'a>);
+#[allow(clippy::too_many_arguments)]
+impl Plan for FromSquare<'_> {
+    fn box_(&self, key: Mat, u: f64, v: f64, y: f64, along: f64, deep: f64, high: f64, color: u32) {
+        self.0.box_(key, -u, v, y, along, deep, high, color);
+    }
+    fn quad(&self, color: u32, p: &[Spot]) {
+        // Reversed, so that the faces still look outwards.
+        let p: Vec<_> = p.iter().rev().map(|&[u, v, y]| [-u, v, y]).collect();
+        self.0.quad(color, &p);
+    }
+    fn rod(&self, [u, v, y]: Spot, [w, x, z]: Spot, r: f64, color: u32) {
+        self.0.rod([-u, v, y], [-w, x, z], r, color);
+    }
+}
 #[derive(Clone, Copy, PartialEq)]
 pub enum Axis {
     U,
