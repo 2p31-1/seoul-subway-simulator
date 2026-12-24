@@ -403,6 +403,19 @@ pub fn line_beside(c: &Course, d: f64, x: f64) -> bool {
         here && js::abs(axis(c, i, d) - x) < NEAR && js::abs(rise(c, i, d)) < 1.
     })
 }
+/// 같은 쪽 바깥에 경의선의 다른 두 선로가 나란한가. 그 연선은 그 노선이 짓는다.
+pub fn pair_beyond(c: &Course, d: f64, side: f64) -> bool {
+    const FAR: f64 = 50.;
+    let h = home(c);
+    if !matches!(&*h.line.code, "Kc" | "KcS") || !crate::seoul::map::on(&h.line.code) {
+        return false;
+    }
+    let edge = if side < 0. { 0. } else { gap_at(c, d) };
+    other_roads(c).any(|(i, [from, to])| {
+        let line = of(h)[i].1.as_ref().map(|line| &*line.code);
+        matches!(line, Some("Kc" | "KcS")) && (from..=to).contains(&d) && (3. ..FAR).contains(&(side * (axis(c, i, d) - edge)))
+    })
+}
 /// 이 선로를 `d`에서 그 노선이 스스로 그리는가.
 pub fn self_drawn(c: &Course, i: usize, d: f64) -> bool {
     let Some(line) = &of(home(c))[i].1 else { return false };
