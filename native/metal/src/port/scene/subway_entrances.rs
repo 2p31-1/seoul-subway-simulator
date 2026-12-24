@@ -159,7 +159,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             b.block(mat, x + c * u + s * v, y + h, z - s * u + c * v, a, bh, d, color, yaw)
         };
         let (frame, dark) = (0x959fa0, 0x303b40);
-        let (canopy, attached, arch) = (roof != "open", roof == "wall", roof == "arch");
+        let (canopy, attached, arch) = (roof != "open" || super::stations::seohae_exits::kit(e).is_some(), roof == "wall", roof == "arch");
         let kind = exit_shape(e);
         let shape = kind.shape;
         // These roofs bring their own posts and panes.

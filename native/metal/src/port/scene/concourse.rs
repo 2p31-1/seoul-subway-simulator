@@ -2048,7 +2048,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Hoops and the disc hang below a whole ceiling.
     let recess = matches!(paint.crown, Some(Crown::Louver | Crown::Halo | Crown::Well));
     match &crown {
-        Some((_, oval)) if recess => {
+        Some((_, oval)) if recess || matches!(paint.crown, Some(Crown::Dots | Crown::Steps)) => {
             if tall > 0. {
                 panels(a, loft, left, right, top);
             }
@@ -2276,6 +2276,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         0x9a9d9e
     } else if code == "Km" {
         0x7d6434
+    } else if code == "Kb" {
+        // Pale cabinets under a navy head (27826, 18891, 40619).
+        0xc4c8ca
     } else {
         0x24406f
     };
@@ -2316,6 +2319,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Not the same sheet in the same place at every station.
     let turn = if plain_halls() { 0 } else { id.bytes().map(usize::from).sum() };
     let art = own && own_hall(b, id, &room, &posts, tall);
+    let upper = super::stations::incheon_halls::Upper { tall, loft, machines: [gate + 2.55, gate + 2.55 + count * 0.94] };
+    super::stations::incheon_halls::incheon_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &upper);
+    if code == "Ki" && !matches!(id, "S13" | "S14" | "S15") {
+        let runs = [0, 1].map(|i| whole_wall(&bays[i], a, hall.windows.map_or(z, |w| w[i][0])));
+        super::stations::seohae_halls::seohae_hall(b, id, &room, &posts, &runs);
+    }
     if hall.windows.is_none() && !art && rail.is_none() {
         for i in 0..labels.ads.len() {
             let ad = labels.ads[(i + turn) % labels.ads.len()];
@@ -2651,6 +2660,8 @@ fn columns(
                 0.28
             } else if paint.coffer {
                 COFFER_RISE
+            } else if crown.as_ref().is_some_and(|(kind, _)| *kind == Crown::Steps) {
+                super::stations::hall_crown::STEPS_RISE
             } else {
                 0.
             };
@@ -2667,7 +2678,7 @@ fn columns(
                 let far = shades.far.filter(|_| s > 0. && k > 0.);
                 let eight = paint.eight || far.is_some();
                 let post = far.or(shades.mate.filter(|_| k % 2. != 0.)).unwrap_or(tint);
-                if centre.is_none() && crown.as_ref().is_some_and(|(kind, oval)| *kind != Crown::Rings && in_oval(oval, d, x, 0.6)) {
+                if centre.is_none() && crown.as_ref().is_some_and(|(kind, oval)| !matches!(kind, Crown::Rings | Crown::Steps) && in_oval(oval, d, x, 0.6)) {
                     continue;
                 }
                 // None stands in the way of the stairs, where islands lie off the middle.

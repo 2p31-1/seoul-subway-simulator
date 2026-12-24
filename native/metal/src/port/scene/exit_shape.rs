@@ -4,6 +4,7 @@ use super::stations::exit_form::{Site, TINTED, Totem, exit_form};
 use super::stations::lean_exits::{Lean, lean};
 use super::stations::gurae_ring::{REACH, RING_V};
 use super::stations::nine_exits::{Single, single_exit};
+use super::stations::seohae_exits;
 use super::subway_entrances::Entrance;
 use crate::geom::*;
 use crate::js::{self, PI};
@@ -106,6 +107,7 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
         Shape::Plain
     };
     let pole = form.pole.or_else(|| find(&TOTEMS, e));
+    let shape = if seohae_exits::kit(e).is_some() { Shape::Gate } else { shape };
     let named = matches!(pole, Some(Totem::Sky | Totem::Aqua | Totem::Plum | Totem::Slate | Totem::Amber));
     let open = e.roof == "open";
     ExitShape {
@@ -150,6 +152,9 @@ pub struct Board {
     pub blue: bool,
 }
 pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
+    if let Some(kit) = seohae_exits::kit(e) {
+        return Some(seohae_exits::board(e, kit));
+    }
     let (w, front) = (e.width, -e.length / 2.);
     let own = single(e);
     let plate = |h: f64, v: f64, width: f64, height: f64| Board { h, v, width, height, size: [512., 64.], back: true, blue: false };
@@ -158,7 +163,7 @@ pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
         Shape::Wedge => Board { back: false, ..plate(3.03, front - js::min(0.35, nose(e, 0.35)) - 0.075, w - 0.3, 0.29) },
         // Hung from the canopy before the doors of the dome.
         _ if hoops(e) == Some(Hoop::Dome) => Board { blue: true, ..plate(2.62, front - 1.9, 2.4, 0.3) },
-        // The Seohae Line hangs a blue one under the lintel (3295, 3290, 19341).
+        // Korail hangs a blue one under the lintel.
         Shape::Gate if exit_shape(e).pole == Some(Totem::Blue) => Board { blue: true, ..plate(2.42, front + 0.42, w * 0.8, 0.32) },
         // A small one hangs below the copper roof, the other two have their pillar.
         _ if own == Some(Single::Shell) => plate(2.6, front + 1.1, 2., 0.25),
@@ -329,6 +334,9 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
     if let Some(own) = single(e) {
         return single_exit(b, e, s, own);
     }
+    if let Some(kit) = seohae_exits::kit(e) {
+        return seohae_exits::seohae_exit(b, e, s, kit);
+    }
     match hoops(e) {
         Some(Hoop::Dome) => return dome(b, e, s),
         Some(kind) => return hoop(b, e, s, kind),
@@ -365,7 +373,7 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
         color,
     );
     // On Incheon Line 2 it follows the stairs down to the wall (3287, 19017).
-    // Those of the Seohae Line stay level to the end (3290, 19343).
+    // Those of Korail stay level to the end.
     let fall = match pole {
         Some(Totem::Amber) => 1.8,
         Some(Totem::Blue) => 0.,
