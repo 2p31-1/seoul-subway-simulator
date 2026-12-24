@@ -212,14 +212,15 @@ fn mask_side(p: &Pen) {
     block(p, "#ffffff", 88., 508., 32., 44.);
 }
 /// Glazed relief cabinet of Lines 3 and 4, 1.2 m wide. `s` points away from
-/// the wall behind it. Zero is among the columns, where it looks up the line.
+/// the wall behind it. Zero is among the columns,
+/// where people come from both ends and either end shows the front.
 pub fn relief_case(b: &Batch, route: &str, id: &str, d: f64, x: f64, s: f64, f: f64) {
     let (wide, deep, high) = (1.2, 0.44, 1.94);
     let korail = if route.starts_with("K3") { id < "320" } else { id > "433" };
     let (front, side, paint) = if korail {
-        (print(b, "mask-front", 600., 970., 0., mask_front), print(b, "mask-side", 220., 970., 0., mask_side), 0x747a58)
+        (print(b, "mask-front", 600., 970., 0.74, mask_front), print(b, "mask-side", 220., 970., 0.74, mask_side), 0x747a58)
     } else {
-        (print(b, "relief-front", 600., 970., 0., relief_front), print(b, "relief-side", 220., 970., 0., relief_side), 0x4a7fd0)
+        (print(b, "relief-front", 600., 970., 0.74, relief_front), print(b, "relief-side", 220., 970., 0.74, relief_side), 0x4a7fd0)
     };
     let y = f + 0.06 + high / 2.;
     let (across, along) = if s == 0. { (wide, deep) } else { (deep, wide) };
@@ -228,6 +229,7 @@ pub fn relief_case(b: &Batch, route: &str, id: &str, d: f64, x: f64, s: f64, f: 
     let (near, far) = (deep / 2. + 0.004, wide / 2. + 0.004);
     if s == 0. {
         b.face(front, d + near, x, y, wide, high, PI, WHITE, 0.);
+        b.face(front, d - near, x, y, wide, high, 0., WHITE, 0.);
         for q in [-1., 1.] {
             b.face(side, d, x + q * far, y, deep, high, q * HALF, WHITE, 0.);
         }
@@ -254,7 +256,7 @@ pub fn foot_seat_stop(route: &str, id: &str) -> bool {
 /// Anguk: white eight-sided seat on a narrower foot round some of the columns.
 /// Its sides are pierced with rows of small upright slots (848).
 pub fn foot_seat(b: &Batch, d: f64, x: f64, f: f64, side: f64) {
-    let holes = print(b, "foot-seat-holes", 512., 768., 0., |p| {
+    let holes = print(b, "foot-seat-holes", 512., 768., 0.88, |p| {
         p.set_fill_style(css("#e9e9e7"));
         p.fill_rect(0., 0., 512., 768.);
         p.set_fill_style(css("#4a4a4a"));
