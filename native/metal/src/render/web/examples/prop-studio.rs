@@ -3,13 +3,13 @@
 //! `cargo run --release -p seoul-render --features captures --example prop-studio -- 자리.txt <폴더>`
 //!
 //! 한 줄에 `이름 묶음 시각 날씨 눈x 눈y 눈z 표적x 표적y 표적z 화각`. 묶음은 scene/props/studio.rs에 있고
-//! 좌표는 그 묶음의 것(m, 바닥이 0)이다. 묶음은 역에서 떨어진 공중의 판 위에 선다.
+//! 좌표는 그 묶음의 것(m, 바닥이 0)이다. 소품마다 삼각형 수와 크기를 `costs.tsv`에 적는다. 묶음은 역에서 떨어진 공중의 판 위에 선다.
 use seoul_port::{
     geom::{Matrix4, Quaternion, Vector3, v3},
     model::SceneSink,
     scene::{
         flight::Stand,
-        props::studio::arrangement,
+        props::studio::{arrangement, costs},
         world::{RailWorld, lighting::probe_position, view::Mode as View},
     },
     seoul::environment::{Preferences, Quality, Weather, environmental_start},
@@ -27,6 +27,7 @@ fn main() -> Result<(), String> {
     let [list, out] = &args[..] else { return Err("prop-studio 자리.txt <폴더>".into()) };
     let list = std::fs::read_to_string(list).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
+    std::fs::write(Path::new(out).join("costs.tsv"), costs().join("\n")).map_err(|e| e.to_string())?;
     let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets"));
     seoul_port::seoul::city::set_source_dir(public.to_str().unwrap());
     let railway = Railway::open()?;

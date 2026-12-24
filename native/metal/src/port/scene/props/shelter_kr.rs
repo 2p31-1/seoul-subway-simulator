@@ -10,7 +10,7 @@ const BACK: f64 = -2.25;
 const ROOF: f64 = 2.44;
 
 /// The compact shelter has a 1.58 m roof, the full one 6.64 m.
-fn made(full: bool, near: bool) -> &'static Made {
+pub(super) fn made(full: bool, near: bool) -> &'static Made {
     static ALL: LazyLock<[[Made; 2]; 2]> = LazyLock::new(|| [false, true].map(|full| [false, true].map(|near| build(full, near))));
     &ALL[full as usize][near as usize]
 }

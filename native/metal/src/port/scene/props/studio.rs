@@ -106,3 +106,35 @@ pub fn arrangement(course: &Arc<crate::course::Course>, kit: &Arc<crate::materia
     ground.append(0, out);
     Some(ground)
 }
+
+/// Triangles and extents of everything above, one line each, for the tables
+/// in the documentation and the limits in the tests.
+pub fn costs() -> Vec<String> {
+    let mut out = vec![];
+    for (lod, far) in [(Lod::Near, false), (Lod::Mid, true)] {
+        let line = |name: String, made: &form::Made| {
+            let [a, b] = made.bounds();
+            format!("{name}\t{lod:?}\t{}\t{:.3} {:.3} {:.3}\t{a:.3?} {b:.3?}", made.triangles(), b[0] - a[0], b[1] - a[1], b[2] - a[2])
+        };
+        for kind in street_kr::Street::ALL {
+            out.push(line(format!("{kind:?}"), &street_kr::mesh(kind, lod)));
+        }
+        for kind in trackside_kr::Trackside::ALL {
+            out.push(line(format!("{kind:?}"), &trackside_kr::mesh(kind, lod)));
+        }
+        for kind in shop_frames_kr::Frontage::ALL {
+            for (part, made) in ["", " fittings"].iter().zip(shop_frames_kr::meshes(kind, lod, kind.usual().map(|v| js::round(v / 0.05) as u32)).iter()) {
+                out.push(line(format!("{kind:?}{part}"), made));
+            }
+        }
+        for full in [false, true] {
+            out.push(line(format!("shelter {full}"), shelter_kr::made(full, !far)));
+        }
+        for kind in RoadVehicle::ALL {
+            let g = road_cars::road_body(kind, far, None);
+            let n = if g.indices.is_empty() { g.vertices.len() } else { g.indices.len() } / 3;
+            out.push(format!("{kind:?}\t{lod:?}\t{n}\t{} vertices", g.vertices.len()));
+        }
+    }
+    out
+}

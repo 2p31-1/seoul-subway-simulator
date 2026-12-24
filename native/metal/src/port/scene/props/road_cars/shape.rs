@@ -100,7 +100,7 @@ impl Corner {
     }
 }
 
-/// Powers of two, so that both sides of a seam are divided alike.
+/// Powers of two, so that a coarse edge has every other point of a fine one.
 fn pieces(length: f64, step: f64) -> usize {
     ((length / step).ceil().max(1.) as usize).next_power_of_two().min(16)
 }
@@ -113,6 +113,8 @@ pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
     let liveries = [0x185ec1, 0x5eb430, 0xc73443].map(single);
     let coated = [0xf2f2ed, 0xe4eceb, 0xedeee9].map(single);
     let chrome = single(CHROME);
+    let white = single(0xe9f7ff);
+    let mirror = single(0x59636b);
     let near = |a: [f32; 3], b: [f32; 3], k: f32| (0..3).all(|i| (a[i] - b[i] * k).abs() < 2e-4);
     let mut out: Vec<Vertex> = vec![];
     let mut marks: Vec<[f32; 2]> = vec![];
@@ -143,7 +145,24 @@ pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
         let (across, up) = (js::max(far(a, b), far(d, c)), js::max(far(a, d), far(b, c)));
         // Only sheet metal and glass are worth it.
         let large = bow.is_some() && js::min(across, up) > 0.03 && (a.finish[0] == 1. || a.finish[1] == -1.);
-        let (n, m) = if large { (pieces(across, 0.34), pieces(up, 0.34)) } else { (1, 1) };
+        // A cell of a headlamp: a bright source in a mirrored bowl.
+        let bowl = a.finish[1] > 1.2 && near(a.tint, white, 1.) && js::min(across, up) > 0.03;
+        let (n, m) = if large {
+            (pieces(across, 0.34), pieces(up, 0.34))
+        } else if bowl {
+            (4, 4)
+        } else {
+            (1, 1)
+        };
+        let bent = |q: &Corner| Corner { p: bow.map_or(q.p, |bow| bow.bend(q.p)), ..*q };
+        // A point on an edge. The neighbour may be divided more finely, so
+        // the number of bends depends on the edge alone, and points between
+        // them lie on the straight line: no gaps and no steps.
+        let along = |a: &Corner, b: &Corner, t: f64| {
+            let n = pieces(far(a, b), 0.34) as f64;
+            let i = js::min((t * n).floor(), n - 1.);
+            Corner::mix(&bent(&Corner::mix(a, b, i / n)), &bent(&Corner::mix(a, b, (i + 1.) / n)), t * n - i)
+        };
         let mut hash = 0_u64;
         for v in a.tint.iter().chain(&a.finish) {
             hash = hash.wrapping_mul(0x100_0000_01b3) ^ v.to_bits() as u64;
@@ -151,24 +170,33 @@ pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
         for row in 0..m {
             for col in 0..n {
                 let at = |i: usize, j: usize| {
-                    let (s, t) = (i as f64 / n as f64, j as f64 / m as f64);
                     // Whole panels keep the exact numbers they came with.
-                    let mut q = match (n * m, i, j) {
-                        (1, 0, 0) => *a,
-                        (1, 1, 0) => *b,
-                        (1, 1, 1) => *c,
-                        (1, 0, 1) => *d,
-                        _ => Corner::mix(&Corner::mix(a, b, s), &Corner::mix(d, c, s), t),
-                    };
-                    if let Some(bow) = bow {
-                        q.p = bow.bend(q.p);
+                    match (n * m, i, j) {
+                        (1, 0, 0) => return bent(a),
+                        (1, 1, 0) => return bent(b),
+                        (1, 1, 1) => return bent(c),
+                        (1, 0, 1) => return bent(d),
+                        _ => {}
                     }
-                    q
+                    let (s, t) = (i as f64 / n as f64, j as f64 / m as f64);
+                    if j == 0 {
+                        along(a, b, s)
+                    } else if j == m {
+                        along(d, c, s)
+                    } else if i == 0 {
+                        along(a, d, t)
+                    } else if i == n {
+                        along(b, c, t)
+                    } else {
+                        bent(&Corner::mix(&Corner::mix(a, b, s), &Corner::mix(d, c, s), t))
+                    }
                 };
                 let q = [at(col, row), at(col + 1, row), at(col + 1, row + 1), at(col, row + 1)];
                 for j in [0, 1, 2, 0, 2, 3] {
-                    out.push(Vertex::at(q[j].p, q[j].uv).with_color(q[j].tint.map(f64::from)));
-                    marks.push(q[j].finish);
+                    let edge = bowl && (row == 0 || row == 3 || col == 0 || col == 3);
+                    let (tint, finish) = if edge { (mirror, [0., 0.005]) } else { (q[j].tint, q[j].finish) };
+                    out.push(Vertex::at(q[j].p, q[j].uv).with_color(tint.map(f64::from)));
+                    marks.push(finish);
                     groups.push(hash);
                 }
             }
@@ -225,6 +253,34 @@ mod tests {
         for (i, v) in g.vertices.iter().enumerate() {
             if finish[2 * i] == 1. && v.position[1] > 0.63 {
                 assert!(v.color.iter().all(|c| *c > 0.99));
+            }
+        }
+    }
+    /// Neighbouring panels have the same points on the edge they share.
+    #[test]
+    fn panels_meet_without_steps() {
+        let g = pressed(sedan_mesh(), RoadVehicle::Sedan);
+        let ExtraData::F32(finish) = &g.extra[0].data else { panic!() };
+        // On the flank between the axles, below the waist.
+        let flank = |i: u32| {
+            let [x, y, z] = g.vertices[i as usize].position;
+            finish[2 * i as usize] == 1. && x > 0.8 && (0.36..0.93).contains(&y) && (-0.9..0.9).contains(&z)
+        };
+        let paint: Vec<&[u32]> = g.indices.chunks_exact(3).filter(|t| t.iter().all(|i| flank(*i))).collect();
+        assert!(paint.len() > 60, "{}", paint.len());
+        for t in &paint {
+            for k in 0..3 {
+                let [a, b] = [t[k], t[(k + 1) % 3]].map(|i| g.vertices[i as usize].position.map(f64::from));
+                let long = js::hypot(&[b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+                for v in paint.iter().flat_map(|t| t.iter()) {
+                    let p = g.vertices[*v as usize].position.map(f64::from);
+                    let s = (0..3).map(|i| (p[i] - a[i]) * (b[i] - a[i])).sum::<f64>() / long / long;
+                    let off: [f64; 3] = std::array::from_fn(|i| p[i] - a[i] - (b[i] - a[i]) * s);
+                    // Close to the edge in side view, so on it in depth too.
+                    if (0.02..0.98).contains(&s) && js::hypot(&[off[1], off[2]]) < 1e-5 {
+                        assert!(off[0].abs() < 2e-4, "{a:?} {b:?} {p:?}");
+                    }
+                }
             }
         }
     }

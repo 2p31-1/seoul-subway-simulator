@@ -87,7 +87,7 @@ pub fn model(b: &Batch, p: Vector3, yaw: f64, lod: Lod, kind: Frontage, size: [f
 }
 
 type Pair = Arc<[Made; 2]>;
-fn meshes(kind: Frontage, lod: Lod, steps: [u32; 2]) -> Pair {
+pub(super) fn meshes(kind: Frontage, lod: Lod, steps: [u32; 2]) -> Pair {
     type Key = (Frontage, bool, [u32; 2]);
     static CACHE: LazyLock<Mutex<HashMap<Key, Pair>>> = LazyLock::new(Default::default);
     let near = lod == Lod::Near;
