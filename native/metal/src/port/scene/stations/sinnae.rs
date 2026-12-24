@@ -1,7 +1,7 @@
 //! src/scene/stations/sinnae.ts
 use crate::course::Platform;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::catenary::supports;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
@@ -14,7 +14,10 @@ const SKIRTING: u32 = 0x7d7a75;
 const DARK: u32 = 0x2d2f31;
 const DUCT: u32 = 0x8b8e8f;
 const TRAY: u32 = 0x6d6f70;
-const SHELL: u32 = 0xb9b7b0;
+/// Taupe panels and their paler eaves on the outside (#45526).
+const SHELL: u32 = if WEB_LOOK { 0xb9b7b0 } else { 0xaca093 };
+const EAVES: u32 = 0xc0b3a7;
+const SEAM: u32 = 0x8f857a;
 
 /// Sinnae on Line 6 is one road and one platform inside a hall at ground
 /// level beside the depot. Seen in the photographs of the platform: the panel
@@ -22,9 +25,9 @@ const SHELL: u32 = 0xb9b7b0;
 /// and trays, light strip over the doors, benches, boards and the end door.
 /// The track side is open to the depot: woods, a mast and rusty rails show
 /// through the windows of a standing train (#7063, #7070). The kerb and the
-/// columns on that side and the outside of the hall were not in any photograph.
-/// They are plain estimates. Sources are listed in
-/// docs/seoul-underground-platforms.md.
+/// columns on that side were not in any photograph. They are plain estimates.
+/// The outside follows #45526, which shows one end of it beside the lobby.
+/// Sources are listed in docs/seoul-underground-platforms.md.
 pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f: f64, ground: f64) {
     let s = st.side;
     let (a, z, e) = (st.d - st.half, st.d + st.half, st.edge);
@@ -172,11 +175,14 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         }
     }
 
-    if crate::material::WEB_LOOK {
+    if WEB_LOOK {
         run(Mat::BASE, whole, &[[far, ground], [far, roof]], 0x77797a);
         run(Mat::BASE, whole, &[[far - 0.2, ground], [far - 0.2, roof + 0.5]], SHELL);
     } else {
         open_side(b, whole, s, far, [ground, f, roof]);
+        // The wing of the lobby stands in front of the long wall.
+        shell_trim(b, walled, s, back + 0.3, ground, [sill, head, roof + 0.5]);
+        shell_trim(b, wide, s, deep + 0.2, ground, [f + 3., roof, roof + 0.42]);
     }
     // Estimated plain shell: the outer faces.
     run(Mat::BASE, walled, &[[back + 0.3, ground], [back + 0.3, sill]], SHELL);
@@ -194,6 +200,22 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
             b.box_(Mat::STEEL, d, 0., (wire + 0.24 + roof) / 2., 0.07, roof - wire - 0.24, 0.07, 0x7e8283);
             b.pole(Mat::BASE, d, 0., wire + 0.42, 0.07, 0.26, 0x9a5b41);
         });
+    }
+}
+
+/// Seams, eaves and downpipes on the outside of a wall at `x`. The window lies
+/// between `sill` and `head`.
+fn shell_trim(b: &Batch, [a, z]: [f64; 2], s: f64, x: f64, ground: f64, [sill, head, top]: [f64; 3]) {
+    for y in js::upto(ground + 1.2, top - 0.6, 1.2).filter(|y| *y < sill - 0.1 || *y > head + 0.1) {
+        b.sweep(Mat::BASE, a, z, &[P(s * (x + 0.006), y), P(s * (x + 0.006), y + 0.02)], SEAM, 2., 3.2);
+    }
+    let (low, out) = (top - 0.46, x + 0.32);
+    let eaves = [P(s * x, low), P(s * out, low), P(s * out, top + 0.02), P(s * x, top + 0.02)];
+    b.sweep(Mat::BASE, a, z, &eaves, EAVES, 2., 3.2);
+    let middle = (a + z) / 2.;
+    let steps = js::floor(((z - a) / 2. - 0.6) / 19.2);
+    for d in js::through(-steps, steps, 1.).map(|k| middle + k * 19.2) {
+        b.box_(Mat::STEEL, d, s * (x + 0.09), (ground + low) / 2., 0.14, low - ground, 0.14, 0xb5afa8);
     }
 }
 
