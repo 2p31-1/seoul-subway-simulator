@@ -200,7 +200,7 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
             member(Mat::BASE, centre, y - 0.83, width, 1.63, 0x666664);
             if cycle {
                 member(Mat::CEMENT, centre + side * width / 2., y, 0.42, 0.16, 0xc0bfb5);
-                pickets(&b, start, end, centre + side * width / 2., &JAMSIL_OUTER);
+                pickets(&b, start, end, &|_| centre + side * width / 2., &JAMSIL_OUTER);
             } else {
                 member(Mat::CEMENT, centre + side * width / 2., y + 0.37, 0.42, 0.86, 0xc0bfb5);
             }
