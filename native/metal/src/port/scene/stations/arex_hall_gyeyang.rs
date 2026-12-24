@@ -94,8 +94,13 @@ fn incheon_platforms(s: &Shed) {
             let d = a + (z - a) * j / n;
             b.box_(Mat::PAINT, d, wall(d), f + 2.15, 0.13, 2.1, 0.1, PALE);
         }
+        // The building runs on past the end of the platform.
+        let (from, to) = pair.slabs.as_ref().map_or((a, z), |p| {
+            let [u, v] = p[i].ends();
+            (js::max(a, u), js::min(z, v))
+        });
         let floor = [P(0., pair.lift - 0.45), P(0., f), P(k, f), P(k, pair.lift - 1.3)];
-        b.sweep_with(Mat::CEMENT, a, z, &floor, 0xc5c6c2, 2., 3.2, Sweep { shift: Some(&edge), stretch: Some(&deep), ..Default::default() });
+        b.sweep_with(Mat::CEMENT, from, to, &floor, 0xc5c6c2, 2., 3.2, Sweep { shift: Some(&edge), stretch: Some(&deep), ..Default::default() });
     }
 }
 pub fn gyeyang_hall(s: &Shed) {
