@@ -3,48 +3,55 @@ scene/clearance	K1G-	2c94290b785d2209	45회차 배포본의 모양. 웹과 다�
 scene/intercity	K1G -1	e4ff8554104aa2e5	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
 scene/intercity	K1G 1	d101b86acef1cc73	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
 scene/passengers	models	fe03f07d6c813fa7	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/seoul-land	K1	ee7a4455aaeee39e	계단 위와 승강장 밑을 비움(46회차, docs/web-port-list.md)
-scene/seoul-land	K1 reverse	572b43235947b3da	계단 위와 승강장 밑을 비움(46회차, docs/web-port-list.md)
-scene/seoul-land	Kc reverse	c0ad08f4498d54a3	계단 위와 승강장 밑을 비움(46회차, docs/web-port-list.md)
-scene/seoul-tunnel	K1G+	8d6ce93ea600e50c	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/seoul-tunnel	K1G-	d359b4ddb3faf725	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/station	K1 100-2 전곡	3bef8eed3dad9636	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/station	K1 116 창동	426dea8d4018f75b	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/station	K1 142 구일	b7c503389771200b	출구가 대합실 벽 앞에서 끝남(46회차)
+scene/platform-details	values	ffefa89ecbaaaa3a	양평 바닥의 색을 사진에 맞춤(46회차, docs/web-port-list.md)
+scene/road-traffic	traffic	ecedbbfc51308a73	정류장과 신호등이 지하철 출구 앞을 비켜 섬(46회차, docs/web-port-list.md)
+scene/seoul-land	K1	61c2cf7241752439	계단 위와 승강장 밑을 비움. 나머지 땅은 웹에서 옮긴 보강과 같음(46회차, docs/web-port-list.md)
+scene/seoul-land	K1 reverse	fcefcca2986a8023	계단 위와 승강장 밑을 비움. 나머지 땅은 웹에서 옮긴 보강과 같음(46회차, docs/web-port-list.md)
+scene/seoul-land	Kc reverse	de8db7953b796d86	계단 위와 승강장 밑을 비움. 나머지 땅은 웹에서 옮긴 보강과 같음(46회차, docs/web-port-list.md)
+scene/seoul-roads	center	286d0e115405cbaa	정류장과 신호등이 지하철 출구 앞을 비켜 섬(46회차, docs/web-port-list.md)
+scene/seoul-tunnel	K1G+	f0653ecfe44c9ee4	시험이 견주는 9호선 단면 값이 늘어남. 터널 모양은 45회차 그대로
+scene/seoul-tunnel	K1G-	9ae2e23f387342a9	시험이 견주는 9호선 단면 값이 늘어남. 터널 모양은 45회차 그대로
+scene/station	K1 100-2 전곡	3976dc9adf858bf3	대합실로 가는 계단 위의 지붕을 엶(45회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K1 116 창동	721c5f64a8ab841e	대합실로 가는 계단 위의 지붕을 엶(45회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K1 142 구일	9d86017fd6e19125	출구가 대합실 벽 앞에서 끝남. 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
 scene/station	K1G P144-1 광명	28565575cc8b96a1	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/station	K1S P147 안양: 지면 높이	60cb592a9c963ec4	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/station	K1S P163 서정리	33839114c98e1c04	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/station	K2 209 한양대: 흰 천장	934d77155e8ea612	한양대역의 바닥돌과 등 간격, 흰 법랑 기둥, 안전문의 유리와 문구를 사진에 맞춤(46회차, docs/web-port-list.md)
-scene/station	K2 210 뚝섬: 마루 채광과 벽돌 바닥	4e6a723acc9b8f6d	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 211 성수: 녹색 지붕	4b014aeaae95caa8	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 212 건대입구: 지하 통로 둘	04d98f68b8b52b48	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 213 구의: 녹색 지붕	1c1dc9c3a4709a5d	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 214 강변	a86d2e9585ccc999	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 215 잠실나루	7f381cdb6b9ee09d	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 231 신대방: 석판 벽과 둥근 기둥	05fb338f2b4c3f2a	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 232 구로디지털단지: 물결 타일	1d3e7fd798b5eed6	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 237 당산	d9cd0027ec64dfdc	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 역방향 209 한양대	4357ef82df677e38	한양대역의 바닥돌과 등 간격, 흰 법랑 기둥, 안전문의 유리와 문구를 사진에 맞춤(46회차, docs/web-port-list.md)
-scene/station	K2 역방향 210 뚝섬	410bdd8d5eaa5e46	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 역방향 211 성수	159a71c17e207a5a	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 역방향 212 건대입구	060ac57eef460fe2	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 역방향 214 강변: 낮은 안전문	8a03f9d8a403ade9	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 역방향 233 대림: 꺾은 줄 타일	ba153e0bb27d9546	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2 역방향 237 당산	efebcaf318380a11	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
+scene/station	K1S P147 안양: 지면 높이	cae1b82761e69ed5	대합실로 가는 계단 위의 지붕을 엶(45회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K1S P163 서정리	51343f07acb02cbb	대합실로 가는 계단 위의 지붕을 엶(45회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 209 한양대: 흰 천장	d0755781a37f9d52	한양대역의 바닥돌과 등 간격, 흰 법랑 기둥, 안전문의 유리와 문구를 사진에 맞춤(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 210 뚝섬: 마루 채광과 벽돌 바닥	f39e6050a8331755	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 211 성수: 녹색 지붕	d9fa54d34eadc755	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 212 건대입구: 지하 통로 둘	4293d9ec9128dd66	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 213 구의: 녹색 지붕	0d7918dc0c2d6ad3	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 214 강변	698a37923a6c64e0	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 215 잠실나루	f8a55a77f1eabf73	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 231 신대방: 석판 벽과 둥근 기둥	4ad1f5cc33352945	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 232 구로디지털단지: 물결 타일	715a71f3b5955f33	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 237 당산	0a863e4c59e9e662	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 역방향 209 한양대	2e823014f97fbba5	한양대역의 바닥돌과 등 간격, 흰 법랑 기둥, 안전문의 유리와 문구를 사진에 맞춤(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 역방향 210 뚝섬	045a047821d4138b	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 역방향 211 성수	0bbdd18819781053	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 역방향 212 건대입구	147d60b51834e7a0	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 역방향 214 강변: 낮은 안전문	f7692e4208603e20	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 역방향 233 대림: 꺾은 줄 타일	f7df15f76a3ad36e	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2 역방향 237 당산	b6586180c161c5c1	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
 scene/station	K2S 211 성수 지선	ec2eb8127c0901f3	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2S 211-1 용답	d1968bb1ba223a2b	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K2S 211-2 신답: 승강장 정원	09506b90008e0ff3	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차, docs/web-port-list.md)
-scene/station	K3 335 옥수	194219df2b5ea19c	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/station	K3 역방향 316 원당: 누런 채광판	03e22ec10c82c38e	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/station	K3 역방향 335 옥수	ab8a77b54e81f063	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/station	K4 453 안산	9574900a44cbebed	상판의 들보를 계단 구멍에서 끊음(46회차)
+scene/station	K2S 211-1 용답	2258e7b603e6b41d	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K2S 211-2 신답: 승강장 정원	1457d27ac6cf1730	2호선 지상역 안전문의 막대와 발빠짐 주의 표, 갈색 유리, 바닥 줄 없앰(46회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K3 335 옥수	0c1fa489495c42a3	점자블록 색(45회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K3 역방향 316 원당: 누런 채광판	b2eca14878dd5f6e	점자블록 색(45회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K3 역방향 335 옥수	2ab4c507ae480cb0	점자블록 색(45회차). 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K4 445 수리산: 가운데가 열린 지붕	d1749786710c4e5b	상판의 들보를 계단 구멍에서 끊음. 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
+scene/station	K4 453 안산	5f627f77b205baea	상판의 들보를 계단 구멍에서 끊음. 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
 scene/station	Ki  둘째 역	9cb3e242397dce27	상판의 들보를 계단 구멍에서 끊음(46회차)
+scene/station	Kk Y112 지석: 오르는 지붕	ec4e4494269eb4a2	에스컬레이터가 있는 계단통을 그 폭만큼 넓힘(46회차, docs/web-port-list.md)
+scene/station	Kk 역방향 Y116 초당	60148cb51b3c99d9	에스컬레이터가 있는 계단통을 그 폭만큼 넓힘(46회차, docs/web-port-list.md)
+scene/station	Km G102 마산: 세 자리 의자	fafbf43ed4ffcd13	터널 윗벽을 출구 계단 천장 아래로 내리지 않음(46회차, docs/web-port-list.md)
 scene/traffic	K1G	769d4a4f02a12c70	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
 scene/traffic	K1G 0	87cf8ae1ab27abdf	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
 scene/traffic	K1G 1	87cf8ae1ab27abdf	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
 scene/traffic	K1G clock	7b808b71cb205f95	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/way	K1G+	76778b19ce087ecd	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
-scene/way	K1G-	0b226eb0e73a3b88	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/way	K1G+	37f763ab0cf1a49e	선로 둘레의 덩굴과 기둥을 웹의 보강과 같게 함(46회차). 옮긴 선로 자리는 45회차 그대로
+scene/way	K1G-	55fd248ab847e5df	선로 둘레의 덩굴과 기둥을 웹의 보강과 같게 함(46회차). 옮긴 선로 자리는 45회차 그대로
 scene/wayside	K1G+	26634d009ad28296	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
 scene/wayside	K1G-	34027374af85b8eb	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
 scene/world	stream K1G 광명 -1	1b8d60e71b5bbe7e	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
