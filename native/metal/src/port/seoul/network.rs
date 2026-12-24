@@ -1286,7 +1286,9 @@ fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Bo
         result.splice(*first..first + express.len(), express.iter().cloned());
         join_express_leg(&result, *first)
     };
-    let pair = || if fast { (merge(&base.forward, false), merge(&base.back, true)) } else { (base.forward.clone(), base.back.clone()) };
+    // Local trains of Line 9 follow the through roads as well. Course moves them
+    // onto the loops at their platforms (seoul/map/south.rs).
+    let pair = || if fast || key == "K9" { (merge(&base.forward, false), merge(&base.back, true)) } else { (base.forward.clone(), base.back.clone()) };
     if key == "K9X" {
         let (mut forward, mut back) = pair();
         forward.remove(0);

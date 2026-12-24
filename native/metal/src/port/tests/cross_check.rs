@@ -12,8 +12,9 @@ use seoul_port::scene::gwangmyeong_yard as yard;
 use seoul_port::scene::han::han_layout;
 use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
 use seoul_port::scene::stations::neighbour::neighbour_roads;
-use seoul_port::scene::turnout::{lone_road, platform_end};
-use seoul_port::scene::way::{gap_at, side_roads};
+use seoul_port::scene::turnout::platform_end;
+use seoul_port::scene::lane_station;
+use seoul_port::scene::way::{far_siding_at, gap_at, side_roads, siding_at};
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
 use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
 use seoul_port::seoul::map::l1::open_roads;
@@ -29,7 +30,7 @@ struct Ride {
     key: String,
     dir: f64,
     name: String,
-    course: Course,
+    course: Arc<Course>,
 }
 
 /// 계통과 방향마다 기본 열차 하나와, 시각표에 있는 종별마다 가장 긴 열차 하나.
@@ -48,7 +49,7 @@ fn rides(only: Option<&[&str]>) -> Vec<Ride> {
             let mut make = |kind: &str, from: usize, booking: Option<&Booking>| {
                 let (plan, tracks) = departure(&db, key, from, dir, booking, None);
                 let way = if dir > 0. { "하행" } else { "상행" };
-                out.push(Ride { key: key.into(), dir, name: format!("{key} {way} {kind}"), course: Course::new(&plan.line, dir, &tracks) });
+                out.push(Ride { key: key.into(), dir, name: format!("{key} {way} {kind}"), course: Arc::new(Course::new(&plan.line, dir, &tracks)) });
             };
             if key != "K9X" {
                 make("기본", if dir > 0. { 0 } else { line.stops.len() - 1 }, None);
@@ -193,15 +194,28 @@ type Point = [f64; 2];
 fn joined(c: &Course) -> bool {
     c.track.lane.is_some() || c.track.facing.is_some()
 }
-/// 자기 승강장과 건너편 승강장의 양 끝.
+/// 서지 않고 옆 선로로 지나가 자기 승강장이 없는 급행인가.
+fn passes(c: &Arc<Course>, s: &Platform) -> bool {
+    s.siding.as_deref() == Some("bypass") || lane_station::on_map(c, s).is_some_and(|stand| stand.passes(c, s))
+}
+/// 역에 있는 모든 승강장의 양 끝. 첫 값은 자기 열차가 서는 면이다. 대피선이 있는 섬은
+/// 대피선 쪽 면도 센다. 거기 서는 다른 열차가 있기 때문이다.
 fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
     let mut edges = vec![s.side * s.edge];
-    if lone_road(s).is_some() {
-        // 셋째 선로가 있으면 승강장 하나는 가운데 두 선로 사이에 있다.
-        let roads = [0., gap_at(c, s.d)].into_iter().chain(side_roads(c, s.d));
-        edges.extend(roads.flat_map(|x| [x - s.edge, x + s.edge]));
-    } else if s.layout.as_deref() != Some("stacked") {
-        edges.push(gap_at(c, s.d) - s.side * s.edge);
+    if s.layout.as_deref() != Some("stacked") {
+        let gap = gap_at(c, s.d);
+        let (extra, far) = (siding_at(c, s.d), far_siding_at(c, s.d));
+        match s.siding.as_deref() {
+            Some("outer") => edges.push(extra - s.edge),
+            Some("inner") => edges.push(extra + s.edge),
+            _ => {}
+        }
+        edges.push(gap - s.side * s.edge);
+        match s.siding.as_deref() {
+            Some("outer") => edges.push(far + s.edge),
+            Some("inner") => edges.push(far - s.edge),
+            _ => {}
+        }
     }
     let end = |x: f64, side: f64| {
         let d = platform_end(c, s, side);
@@ -280,11 +294,16 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             if t.absent || t.stop.name != s.stop.name || t.stop.code != s.stop.code || (t.d - close).abs() > 150. {
                 continue;
             }
+            if passes(c, s) || passes(e, t) {
+                continue;
+            }
             let [p, q] = faces(c, s)[0];
             let gap = |a: Point, b: Point| (a[0] - b[0]).hypot(a[1] - b[1]);
             let far = |[u, v]: [Point; 2]| gap(u, p).max(gap(v, q)).min(gap(v, p).max(gap(u, q)));
             let off = faces(e, t).into_iter().map(far).fold(f64::INFINITY, f64::min);
             let mapped = joined(c) && joined(e);
+            // 가장 가까운 면도 다른 승강장이면 상대는 이 면을 그리지 않는다.
+            let state = |off: f64| if off < 2.5 { state(off) } else { State::Missing };
             out.push(Note { pair: (n, m), what: "승강장 끝", state: state(off), off, at: s.stop.name.clone(), mapped });
         }
     }

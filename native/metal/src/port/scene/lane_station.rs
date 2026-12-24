@@ -1,6 +1,7 @@
 //! Which course a station is modelled on. Trains on a lane (seoul/lanes.rs) and
 //! those of the lines that run over the same rails (seoul/trunk.rs) share it.
 use crate::course::{Course, Platform};
+use crate::scene::platform_access::Face;
 use crate::scene::turnout::lone_road;
 use crate::js;
 use crate::seoul::eungam::approach;
@@ -51,23 +52,27 @@ fn on_lane(c: &Course, down: &Platform, up: &Platform) -> Option<bool> {
 pub struct Stand {
     pub home: Home,
     pub st: Platform,
+    /// The train runs on another road than the trains of `home`: an express on
+    /// the through road, or a line of its own at the other face of the island.
+    pub aside: bool,
 }
 impl Stand {
     fn turned(&self) -> Option<Self> {
         let (_, st) = counterpart(&self.home.course, &self.st)?;
-        Some(Self { home: self.home.turned()?, st })
+        Some(Self { home: self.home.turned()?, st, aside: self.aside })
     }
     /// The same station on the line whose rails this one uses.
     fn on_trunk(&self) -> Option<Self> {
         let on_reference = if self.home.course.track.lane.is_some() { self.turned()? } else { self.clone() };
-        let Self { home: own, st } = on_reference;
-        let home = own.on_trunk(st.d)?;
+        let Self { home: own, st, aside } = on_reference;
+        let (home, road) = own.on_trunk(st.d)?;
         // Trains of the Eungam loop call at Eungam twice.
         let d = st.d + home.reference(0.) - own.reference(0.);
         let named = home.course.stations.iter().filter(|s| s.stop.name == st.stop.name);
         let there = named.min_by(|a, b| js::abs(a.d - d).total_cmp(&js::abs(b.d - d)))?.clone();
-        let same = alike(&there, &st) || WHOLE.contains(&&*st.stop.code);
-        (same && !st.absent && !there.absent).then_some(Self { home, st: there })
+        // The model has the platforms at every road, whichever the train is on.
+        let same = if road == 0. { alike(&there, &st) || WHOLE.contains(&&*st.stop.code) } else { there.siding.is_some() };
+        (same && !st.absent && !there.absent).then_some(Self { home, st: there, aside: aside || road != 0. })
     }
     /// Whether the model is on the lane of the pair this course belongs to.
     fn on_lane(&self) -> Option<bool> {
@@ -77,7 +82,7 @@ impl Stand {
     }
     /// Where the model is, for a train that stops at `st` of `c`.
     fn of(c: &Arc<Course>, st: &Platform) -> Self {
-        let mut here = Self { home: Home::own(c), st: st.clone() };
+        let mut here = Self { home: Home::own(c), st: st.clone(), aside: false };
         while let Some(trunk) = here.on_trunk() {
             here = trunk;
         }
@@ -95,11 +100,32 @@ impl Stand {
 pub fn on_map(c: &Arc<Course>, st: &Platform) -> Option<Stand> {
     Some(Stand::of(c, st)).filter(|s| !Arc::ptr_eq(&s.home.course, c))
 }
+impl Stand {
+    /// The train that stops at the model's own platform in the direction of travel.
+    pub fn local(&self) -> Option<(Arc<Course>, Platform)> {
+        let own = if self.home.mirrored() { self.turned()? } else { self.clone() };
+        Some((own.home.course, own.st))
+    }
+    /// An express on a road of its own that does not stop here. The nonstop
+    /// trains to the airport have no calls between the two terminals.
+    pub fn passes(&self, train: &Course, st: &Platform) -> bool {
+        // Behind a flank road there is no platform at all.
+        let loops = [&self.st, st].iter().any(|s| s.siding.as_deref() == Some("flank"));
+        self.aside && (loops || st.siding.as_deref() == Some("bypass") || train.line.code == "Ke")
+    }
+    /// The platform edge at the train's road, seen from the course of the model.
+    pub fn face(&self, train: &Course, st: &Platform) -> Face {
+        let sign = self.home.course.layout_sign(self.home.reference(st.d));
+        let way = train.layout_sign(st.d) * if self.home.mirrored() { -1. } else { 1. };
+        let s = st.side * way * sign;
+        Face { x: self.home.road(train, st.d) * sign + s * st.edge, s }
+    }
+}
 /// The trains on the opposite road and their platform, where both directions
 /// share the station. Their stop signs stand there for either train.
 pub fn facing(c: &Arc<Course>, st: &Platform) -> Option<(Arc<Course>, Platform)> {
     let stand = Stand::of(c, st);
     stand.on_lane()?;
-    let Stand { home, st } = if stand.home.mirrored() { stand } else { stand.turned()? };
+    let Stand { home, st, .. } = if stand.home.mirrored() { stand } else { stand.turned()? };
     Some((home.course, st))
 }
