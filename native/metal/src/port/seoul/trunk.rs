@@ -126,6 +126,20 @@ impl On {
         let p = self.course.place(at, self.roads(d)[0] * self.course.layout_sign(at), 0.);
         [p.x, p.z, self.levels(d).map_or(p.y, |y| y[0])]
     }
+    /// 옆 선로를 달리는 `c`의 수직선이 줄기의 다른 선로와 만나는 자리까지, `c`의 배치 좌표.
+    /// 두 선로가 벌어지는 곳에서는 수직선의 방향이 줄기와 달라 좌우 거리의 차와 같지 않다.
+    fn across(&self, c: &Course, d: f64, road: impl Fn([f64; 2]) -> f64) -> f64 {
+        let p = c.frame(d);
+        let mut at = self.at(d);
+        for _ in 0..4 {
+            let x = road((self.row.roads)(&self.course, at)) * self.course.layout_sign(at);
+            let q = self.course.place(at, x, 0.);
+            at -= (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
+        }
+        let x = road((self.row.roads)(&self.course, at)) * self.course.layout_sign(at);
+        let q = self.course.place(at, x, 0.);
+        ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
+    }
     /// 거리가 레일을 따라 잰 길이인가. 줄기의 옆 선로나 차선에서는 아니다.
     pub fn measured(&self) -> bool {
         std::ptr::fn_addr_eq(self.row.roads, main_road as Roads) && !self.course.has_run()
@@ -148,14 +162,17 @@ pub fn beside_view(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, f64)> {
 pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     let [down, up] = on.roads(d);
-    let gap = (up - down) * on.turn(c, d);
+    let gap = if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |roads| roads[1]) };
     if w == 1. { gap } else { mix(own(), gap, w) }
 }
 /// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
 pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
-    let x = on.roads(d)[0];
-    let siding = if x == 0. { siding_at(&on.course, on.at(d)) } else { -x } * on.turn(c, d);
+    let siding = if on.roads(d)[0] == 0. {
+        siding_at(&on.course, on.at(d)) * on.turn(c, d)
+    } else {
+        on.across(c, d, |_| 0.)
+    };
     if w == 1. { siding } else { mix(own(), siding, w) }
 }
 pub fn trunk_rise(c: &Course, d: f64, own: f64) -> f64 {

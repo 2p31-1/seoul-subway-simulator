@@ -12,7 +12,7 @@ use seoul_port::scene::gwangmyeong_yard as yard;
 use seoul_port::scene::han::han_layout;
 use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
 use seoul_port::scene::stations::neighbour::neighbour_roads;
-use seoul_port::scene::turnout::{lone_road, platform_end};
+use seoul_port::scene::turnout::platform_end;
 use seoul_port::scene::lane_station;
 use seoul_port::scene::way::{far_siding_at, gap_at, side_roads, siding_at};
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
