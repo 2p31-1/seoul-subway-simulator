@@ -7,7 +7,9 @@ use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
+use super::stations::neighbour::neighbour_roads;
 use super::turnout::Axis;
+use super::way::gap_at;
 use crate::canvas::{canvas_map, hex};
 use crate::course::Course;
 use crate::geom::*;
@@ -169,7 +171,36 @@ pub fn barriers(c: &Course, a: f64, z: f64) -> Vec<Barrier> {
         .into_iter()
         .filter(|r| r.first < z && r.last > a && !pair_beyond(c, (a + z) / 2., r.side))
         .map(|NoiseRun { first, last, side, style }| Barrier { first, last, side, style, a: js::max(a, first), z: js::min(z, last) })
+        .flat_map(|run| outside_branch(c, run))
         .collect()
+}
+/// The roads to Sinchang and to Seodongtan run side by side south of Byeongjeom with no
+/// wall between them (t-geiZME6lo 72-114 s). The wall stands where the branch has left.
+fn outside_branch(c: &Course, run: Barrier) -> Vec<Barrier> {
+    const BESIDE: f64 = 15.;
+    const PIECE: f64 = 4.;
+    if WEB_LOOK || !matches!(&*c.line.code, "K1S" | "K1D") || !crate::seoul::map::on(&c.line.code) || !js::truthy(run.side) || run.z <= run.a {
+        return vec![run];
+    }
+    let roads = neighbour_roads(c, run.a, run.z);
+    let between = |d: f64| {
+        let edge = if run.side < 0. { 0. } else { gap_at(c, d) };
+        roads.iter().any(|r| r.a <= d && d <= r.z && (2. ..BESIDE).contains(&(run.side * (r.axis(c, d) - edge))))
+    };
+    // Whole pieces counted along the line, so that every stretch cuts the wall at the same places.
+    let mut out: Vec<Barrier> = vec![];
+    let mut d = run.a;
+    while d < run.z - 1e-6 {
+        let end = js::min(run.z, ((d / PIECE + 1e-6).floor() + 1.) * PIECE);
+        if !between((d + end) / 2.) {
+            match out.last_mut() {
+                Some(last) if js::abs(last.z - d) < 1e-6 => last.z = end,
+                _ => out.push(Barrier { a: d, z: end, ..run }),
+            }
+        }
+        d = end;
+    }
+    out
 }
 
 // Only the approach faces cross the boundary between the regular deck

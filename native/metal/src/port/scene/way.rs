@@ -2952,6 +2952,39 @@ fn outer_mains(c: &Course, d: f64) -> Option<[f64; 3]> {
         None
     }
 }
+/// Gravel from the own pair to the mains beside it. Where they part it ends on both sides.
+fn between_mains(b: &Batch, a: f64, z: f64) {
+    // Half of the width that is filled right across, and how far the edge falls beyond it. Estimates.
+    const HALF: f64 = 7.;
+    const EDGE: f64 = 0.9;
+    let c = &*b.course;
+    let inside = |d: f64| js::max(a + 1e-6, js::min(z - 1e-6, d));
+    let mid = (a + z) / 2.;
+    if !level_mains(c, mid) || [a, mid, z].iter().any(|&d| outer_mains(c, inside(d)).is_none()) || rail_decks(c).iter().any(|s| mid >= s.a && mid < s.z) {
+        return;
+    }
+    // The near main, the own road next to it and half of the way between them.
+    let place = |d: f64| {
+        let d = inside(d);
+        let near = outer_mains(c, d).map_or(0., |[near, ..]| near);
+        let gap = gap_at(c, d);
+        let own = if near < 0. { js::min(0., gap) } else { js::max(0., gap) };
+        [near, own, js::abs(near - own) / 2.]
+    };
+    if place(mid)[2] < 2.2 {
+        return;
+    }
+    for main in [true, false] {
+        let axis = |d: f64| place(d)[usize::from(!main)];
+        let wide = |d: f64| js::min(HALF, place(d)[2]);
+        let [near, own, _] = place(mid);
+        let left = (near < own) != main;
+        let height = |d: f64, x: f64, y: f64| if js::abs(x) > 0.99 { y - EDGE * smoothstep(HALF, HALF + 1.5, place(d)[2]) } else { y };
+        let half = if left { [P(-1., -0.46), P(-0.85, -0.46), P(0., -0.46)] } else { [P(0., -0.46), P(0.85, -0.46), P(1., -0.46)] };
+        let along = Sweep { shift: Some(&axis), stretch: Some(&wide), height: Some(&height), ..Sweep::default() };
+        b.sweep_with(ballast(&b.kit), a, z, &half, 0xb9b2a4, 1.48, 2., along);
+    }
+}
 /// The express pair and the Gyeongbu mains where no yard model draws them.
 fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
@@ -2981,6 +3014,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         }
     };
     lay([0, 1]);
+    between_mains(b, a, z);
     let drop = |c: &Course, d: f64| open_roads(c, d).map_or(0., |r| r[2][1]);
     b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
         lay([2, 3]);

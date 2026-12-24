@@ -390,7 +390,7 @@ pub fn ballast_texels() -> [Vec<u8>; 2] {
     });
     [pixels, normals]
 }
-const BALLAST: Mat = mat("ballast");
+pub(super) const BALLAST: Mat = mat("ballast");
 /// Worked out once, whichever thread or scene asks first.
 static CRUSHED_STONE: LazyLock<Material> = LazyLock::new(|| {
     let [map, normal_map] = ballast_texels().map(|bytes| Texture {
