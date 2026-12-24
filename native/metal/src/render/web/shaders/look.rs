@@ -64,7 +64,8 @@ pub fn source(name: &str, source: Source) -> Source {
             fragment: swap(&source.fragment, "vMirrorSize.w*2.6,1.4)*lit.x*lit.y,1.);", "vMirrorSize.w*2.6,1.4),lit.x*lit.y);").into(),
             ..source
         },
-        "seoul-terrain" => Source { fragment: ground(&source.fragment).into(), ..source },
+        "seoul-canopy" => Source { fragment: super::season::canopy(&source.fragment).into(), ..source },
+        "seoul-terrain" => Source { fragment: super::season::ground(&ground(&source.fragment)).into(), ..source },
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
             Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
         }

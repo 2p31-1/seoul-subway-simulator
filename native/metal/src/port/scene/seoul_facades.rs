@@ -264,7 +264,7 @@ pub fn load_seoul_trees(kit: &Surfaces) {
     texture.anisotropy = 4.;
     let canopy =
         Material { map: Some(Arc::new(texture)), vertex_colors: true, alpha_test: 0.31, roughness: 1., ..Material::standard() };
-    kit.set("Seoul foliage", canopy.with_program(Program("seoul-canopy"), vec![]));
+    kit.set("Seoul foliage", canopy.with_program(Program("seoul-canopy"), vec![("season", vec![0.; 4].into())]));
     kit.set("Seoul bark", Material::standard());
 }
 

@@ -148,6 +148,7 @@ pub mod split_side;
 pub mod road_traffic;
 pub mod seongsu;
 pub mod seoul_bridges;
+pub mod season;
 pub mod seoul_facades;
 pub mod seoul_icons;
 pub mod seoul_land;

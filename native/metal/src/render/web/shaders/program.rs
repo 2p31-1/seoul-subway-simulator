@@ -606,6 +606,11 @@ mod tests {
             assert!(assemble(&p, &made).unwrap().1.contains("1.0 - max( polish, mirrored )"), "{name}");
             assert!(build(&p, &made).blocks[1].slots.contains_key("precipitation"), "{name}");
         }
+        for name in ["seoul-terrain", "seoul-canopy"] {
+            let (_, made) = source("MeshStandardMaterial", name).unwrap();
+            let p = Params { maps: vec![("map".into(), 0)], colors: true, ..standard() };
+            assert!(build(&p, &made).blocks[1].slots.contains_key("season"), "{name}");
+        }
         let wet = COVER.patch(&LIBRARY.library["MeshStandardMaterial"], 0.7);
         assert!(wet.fragment.contains("0.700") && !wet.fragment.contains("WEIGHT"));
         assert!(build(&standard(), &wet).blocks[1].slots.contains_key("precipitation"));

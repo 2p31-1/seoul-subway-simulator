@@ -168,7 +168,7 @@ static METASEQUOIA: Kind =
     Kind { height: [12.5, 3.5], width: [4.2, 0.8], foot: 2.7, spire: true, leaf: [0x6f8a5c, 0x7f9a68], bark: 0x6b4c3a, trunk: 1.35, ..BROAD };
 static GINKGO: Kind = Kind { height: [8.8, 3.], width: [3.9, 0.8], foot: 3.2, leaf: [0xa3b566, 0xb9c274], bark: 0x6a6156, trunk: 1.1, ..BROAD };
 static PLANE: Kind = Kind { height: [10.6, 3.], width: [5.4, 0.8], foot: 4.1, leaf: [0x8fa36c, 0xa2b37e], bark: 0x9a9484, trunk: 1.6, ..BROAD };
-static PINE: Kind = Kind { height: [7., 2.4], width: [4., 1.], foot: 4.3, leaf: [0x54694c, 0x617657], bark: 0x6e4d3b, trunk: 0.95, ..BROAD };
+static PINE: Kind = Kind { height: [7., 2.4], width: [4., 1.], foot: 4.3, leaf: [0x4f694f, 0x5c765e], bark: 0x6e4d3b, trunk: 0.95, ..BROAD };
 static ZELKOVA: Kind = Kind { height: [9.4, 2.4], width: [5.8, 0.7], foot: 3.6, leaf: [0x86a068, 0x9cb27a], bark: 0x5f5245, trunk: 1.35, ..BROAD };
 /// Only stations whose photographs show the row. See docs/seoul-subway-entrances.md.
 fn planted(station: &str) -> Option<&'static Kind> {

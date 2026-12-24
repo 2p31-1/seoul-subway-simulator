@@ -623,6 +623,7 @@ impl RailWorld {
         let active = above || near_daylight(c, d);
         let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent: self.stream.extent(), distance: d };
         self.ground.update(&ground, prefs, &mut self.work, sink);
+        super::season::dress(&self.kit, self.ground.skins(), super::season::season(crate::seoul::environment::month_day(sim.environment_start + sim.elapsed * 1000.)));
         let rain = super::weather::rain(prefs);
         if self.street_light != Some((self.day, rain)) {
             self.street_light = Some((self.day, rain));
