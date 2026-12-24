@@ -2,6 +2,9 @@
 //! those of the lines that run over the same rails (seoul/trunk.rs) share it.
 use crate::course::{Course, Platform};
 use crate::scene::turnout::lone_road;
+use crate::js;
+use crate::seoul::eungam::approach;
+use crate::seoul::lanes::Lane;
 use crate::seoul::track_spacing::shared_route;
 use crate::seoul::trunk::Home;
 use std::sync::Arc;
@@ -13,6 +16,11 @@ const APART: [&str; 9] = ["902", "A05", "P144-1", "161", "142", "901", "907", "1
 /// train uses.
 const WHOLE: [&str; 3] = ["122", "140", "141"];
 
+/// The lane a train runs on at a station. Trains bound for the Eungam loop
+/// follow one as far as Eungam.
+pub fn lane_at<'a>(c: &'a Course, st: &Platform) -> Option<&'a Arc<Lane>> {
+    c.track.lane.as_ref().or_else(|| approach(c, st.d)?.track.lane.as_ref())
+}
 /// The course of the trains on the opposite road and their platform here.
 fn counterpart(c: &Course, st: &Platform) -> Option<(Arc<Course>, Platform)> {
     let other = c.track.lane.as_ref().map(|lane| &lane.course).or(c.track.facing.as_ref().map(|f| &f.0))?;
@@ -52,9 +60,12 @@ impl Stand {
     /// The same station on the line whose rails this one uses.
     fn on_trunk(&self) -> Option<Self> {
         let on_reference = if self.home.course.track.lane.is_some() { self.turned()? } else { self.clone() };
-        let Self { home, st } = on_reference;
-        let home = home.on_trunk(st.d)?;
-        let there = home.course.stations.iter().find(|s| s.stop.name == st.stop.name)?.clone();
+        let Self { home: own, st } = on_reference;
+        let home = own.on_trunk(st.d)?;
+        // Trains of the Eungam loop call at Eungam twice.
+        let d = st.d + home.reference(0.) - own.reference(0.);
+        let named = home.course.stations.iter().filter(|s| s.stop.name == st.stop.name);
+        let there = named.min_by(|a, b| js::abs(a.d - d).total_cmp(&js::abs(b.d - d)))?.clone();
         let same = alike(&there, &st) || WHOLE.contains(&&*st.stop.code);
         (same && !st.absent && !there.absent).then_some(Self { home, st: there })
     }

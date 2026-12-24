@@ -41,10 +41,12 @@ pub struct Shared {
     /// 첫 역과 끝 역의 중심에서 바깥으로 몇 m까지 줄기를 따르는가. 실제 분기기까지 적는다.
     /// 음수면 역은 두고 사이의 선로만 함께 쓴다.
     pub reach: [f64; 2],
+    /// 정차 위치가 줄기의 역 가운데와 다르다. 거리를 역이 아니라 가까운 점에서 맞춘다.
+    pub own_stops: bool,
 }
 impl Shared {
     pub const fn new(key: &'static str, on: &'static str, from: &'static str, to: &'static str) -> Self {
-        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2] }
+        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false }
     }
     pub const fn beside(self, roads: Roads) -> Self {
         Self { roads, ..self }
@@ -55,9 +57,12 @@ impl Shared {
     pub const fn only(self, kinds: &'static [&'static str]) -> Self {
         Self { kinds, ..self }
     }
+    pub const fn own_stops(self) -> Self {
+        Self { own_stops: true, ..self }
+    }
     /// 역은 따로 있고 사이의 선로만 함께 쓰는가.
     fn between(&self) -> bool {
-        self.reach.iter().any(|r| *r < 0.)
+        self.own_stops || self.reach.iter().any(|r| *r < 0.)
     }
     pub const fn reach(self, before: f64, after: f64) -> Self {
         Self { reach: [before, after], ..self }
@@ -83,7 +88,16 @@ impl std::fmt::Debug for On {
         write!(f, "On({} {:.0}..{:.0} {:+.1})", self.course.line.code, self.from, self.to, self.shift)
     }
 }
+/// 같은 계통의 다른 운행이 달리는 선로를 그대로 따른다(seoul/eungam.rs).
+static WHOLE: Shared = Shared::new("", "", "", "");
 impl On {
+    pub fn whole(course: Arc<Course>, from: f64, to: f64, shift: f64) -> Self {
+        Self { course, row: &WHOLE, from, to, shift }
+    }
+    /// 줄기를 따르는 마지막 거리.
+    pub fn end(&self) -> f64 {
+        self.to
+    }
     /// 줄기에서 같은 자리의 거리.
     pub fn at(&self, d: f64) -> f64 {
         d + self.shift

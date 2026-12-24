@@ -119,12 +119,14 @@ fn plain(name: &str) -> &str {
         "farPole" => "pole",
         "farPlatform" => "platform",
         "reverse" => "name",
-        rest => rest,
+        "hub-near-1" | "hub-near1" | "hub-far-1" | "hub-far1" => "hub",
+        rest => rest.trim_end_matches("-back"),
     }
 }
 fn on_platform(c: &Course, st: &Platform, points: &[Point]) -> Fixtures {
     // 섬식 승강장은 가운데까지, 상대식은 벽까지.
-    let width = if st.side > 0. { (gap_at(c, st.d) / 2. - st.edge).max(2.5) } else { 5. };
+    // 한가운데 선 기둥과 등은 양쪽에서 모두 센다.
+    let width = if st.side > 0. { (gap_at(c, st.d) / 2. - st.edge).max(2.5) + 0.1 } else { 5. };
     let along: Vec<_> = (0..=(st.half * 2.) as usize)
         .map(|k| {
             let d = st.d - st.half + k as f64;
@@ -139,6 +141,9 @@ fn on_platform(c: &Course, st: &Platform, points: &[Point]) -> Fixtures {
             (x * q.dx + z * q.dz).abs() <= 0.5 && across > st.edge + 0.3 && across < st.edge + width && (1.0..6.).contains(&(p.y - q.y))
         });
         if on {
+            if std::env::var("SHOW").is_ok_and(|show| show == plain(name)) {
+                println!("{} {} {name} {:.1} {:.2} {:.1}", st.stop.name, c.dir, p.x, p.y, p.z);
+            }
             let (face, name) = name.strip_prefix(FACE).map_or(("", &**name), |n| (FACE, n));
             *out.entry(format!("{face}{}", plain(name))).or_default() += 1;
         }
@@ -163,6 +168,7 @@ fn alone(a: &[Point], b: &[Point]) -> BTreeMap<String, (usize, Vector3)> {
     out
 }
 
+/// `SHOW=재질`은 센 것의 자리를 모두 적는다.
 /// 두 방향이 같아도 한쪽 승강장에 있던 것이 함께 빠질 수 있다. `FIXTURES=파일`은 승강장마다
 /// 놓인 것의 수를 적고, `BEFORE=파일`은 그 수와 견줘 줄어든 것이 있으면 실패한다.
 fn nothing_lost(now: &BTreeMap<String, usize>) {
