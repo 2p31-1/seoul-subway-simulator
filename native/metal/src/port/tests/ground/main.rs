@@ -1,15 +1,20 @@
 //! 노선 전체를 훑어 땅과 선로 구조물이 맞물리는지 본다. 웹판의
-//! scripts/seoul/audit-cuts.mjs, audit-tunnel-cover.mjs, audit-road-grade.mjs, audit-sidetracks.mjs를
-//! 옮긴 것이다. 땅 높이는 64 m 고도 격자이므로 만든 장면끼리만 견준다. 실제 지형과
-//! 같은지는 알 수 없다.
+//! scripts/seoul/audit-cuts.mjs, audit-tunnel-cover.mjs, audit-road-grade.mjs, audit-sidetracks.mjs,
+//! audit-envelope.mjs, audit-structures.mjs를 옮긴 것이다. 땅 높이는 64 m 고도
+//! 격자이므로 만든 장면끼리만 견준다. 실제 지형과 같은지는 알 수 없다.
 //! `PLACES=K1,K4 cargo test --release -p seoul-port --test ground -- --nocapture`
 //! PLACES=all이면 모든 노선을 보고, `RUNS=1`이면 걸린 구간을 하나씩 적는다.
 mod bores;
+mod clearance;
 mod cuts;
 mod grades;
+mod gallery;
+mod junctions;
 mod pits;
 mod masts;
 mod sidetracks;
+mod structures;
+mod traffic;
 
 use seoul_port::course::Course;
 use seoul_port::geom::{Matrix4, v3};
@@ -72,6 +77,9 @@ impl Runs {
         if std::env::var_os("RUNS").is_none() {
             return;
         }
+        self.list(key, c, step);
+    }
+    fn list(&self, key: &str, c: &Course, step: f64) {
         for r in &self.0 {
             let st = c.before(r.from);
             println!(

@@ -4,9 +4,11 @@ use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::stations::bridge_hall::under_hall_reach;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
+use super::stations::neighbour::neighbour_roads;
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
+use super::other_lines::{blocks, line_beside};
 use super::open_bank::{grass_edge, grass_edge_at};
 use super::seoul_facades::tree;
 pub use super::turnout::Axis;
@@ -14,6 +16,7 @@ use super::turnout::platform_access;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::seoul::map::l1::open_roads;
 use crate::lines::smoothstep;
 use crate::material::{Mat, Material, mat};
 use crate::texture::{Filter, Format, Texture};
@@ -409,6 +412,7 @@ fn decks_of(c: &Course) -> Vec<Deck> {
             }
         }
     }
+    super::rail_bridges::add_road_bridges(c, &mut result, |x, z| project(c, x, z));
     result
 }
 
@@ -506,6 +510,30 @@ pub fn bank_surface(b: &Batch) -> Mat {
 fn light(d: f64, x: f64, _y: f64) -> f64 {
     0.88 + 0.09 * js::sin(d * 0.073 + x * 0.24) + 0.06 * js::cos(d * 0.31 - x)
 }
+/// How far a slope that starts at `axis` may spread at each distance (0..1) without running
+/// down over a neighbouring road below it. A retained foot stands there instead.
+fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>, profile: &'a [ProfilePoint]) -> impl Fn(f64) -> f64 + 'a {
+    let roads = if c.line.shared { neighbour_roads(c, a, z) } else { vec![] };
+    move |d| {
+        let mut f = 1.;
+        let others = roads.iter().filter(|r| d >= r.a && d <= r.z).map(|r| [r.axis(c, d), r.rise(c, d)]);
+        let mains = c.line.shared.then(|| open_roads(c, d)).flatten().into_iter().flatten();
+        for [road, up] in others.chain(mains) {
+            // Roads in a bore lie under the slope.
+            if !(-9.5..-2.).contains(&up) {
+                continue;
+            }
+            let room = (road - axis(d)) * side;
+            let Some(i) = profile.windows(2).position(|p| p[1][1] <= up) else { continue };
+            let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
+            let reach = if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x };
+            if room > 0. && reach > 0. {
+                f = js::min(f, js::max(0.02, (room - 2.6) / reach));
+            }
+        }
+        f
+    }
+}
 /// The profile of one side: mirrored and reversed for side -1.
 fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
     let mut points: Vec<ProfilePoint> = profile.iter().map(|[x, y, k]| [side * x, *y, *k]).collect();
@@ -579,15 +607,16 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     }
     let axis = |d: f64| shift(d) + side * 5.9 * spread.map_or(1., |s| s(d));
     let ends: Vec<f64> = rail_decks(c).iter().flat_map(|p| [p.a, p.z]).filter(|d| *d > a - 23. && *d < z + 23.).collect();
+    let profile =
+        [P(0., -3.32), P(3.2, -8.2), P(6.5, -11.2), P(7.5, -11.27), P(15., -18.4), P(16., -18.47), P(23., -25.), P3(25., -36., 0.64)];
+    let clear = before_low_roads(c, a, z, side, &axis, &profile);
     let stretch = |d: f64| {
-        let mut f = 1.;
+        let mut f = clear(d);
         for end in &ends {
             f = js::min(f, smoothstep(0., 23., (end - d).abs()));
         }
         (0.005 + 0.995 * f) * spread.map_or(1., |s| s(d))
     };
-    let profile =
-        [P(0., -3.32), P(3.2, -8.2), P(6.5, -11.2), P(7.5, -11.27), P(15., -18.4), P(16., -18.47), P(23., -25.), P3(25., -36., 0.64)];
     let foot = bank_foot(b, &axis, Some(&stretch), 36.);
     b.sweep_with(
         bank_surface(b),
@@ -664,6 +693,9 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
         let level = !retained && grass_edge_at(c, mid);
         let shoulder = |d: f64| if level { grass_edge(c, d) } else { 0. };
         let axis = |d: f64| if side < 0. { left(d) } else { right(d) } + side * (2.5 + shoulder(d));
+        if line_beside(c, mid, axis(mid)) {
+            continue;
+        }
         if level {
             let line = if side > 0. { [P(-1., -0.47), P(0., -0.5)] } else { [P(0., -0.5), P(1., -0.47)] };
             let wide = |d: f64| 0.01 + shoulder(d);
@@ -682,18 +714,6 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
                 }
             }
         }
-        // Same survey axis as hanyang-platform.ts (OSM footbridge 700446438).
-        // The near traffic lane starts about 39 m from that axis. A full slope
-        // fits on three approaches but the southbound Line 4 throat is wider.
-        let stretch = |d: f64| {
-            if !(hanyang && side == c.dir) {
-                return taper(d);
-            }
-            let p = c.frame(d);
-            let r = axis(d) * c.layout_sign(d);
-            let edge = (p.x - p.dz * r + 10994.8) * 0.787 - (p.z + p.dx * r - 28443.85) * 0.617;
-            js::min(taper(d), js::max(0.05, (36.6 - edge) / 12.))
-        };
         let profile = [
             P(0., -0.49),
             P(0.41, -0.57),
@@ -705,6 +725,20 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
             P3(20., -17., 0.82),
             P3(23., -30., 0.62),
         ];
+        let clear = before_low_roads(c, a, z, side, &axis, &profile);
+        // Same survey axis as hanyang-platform.ts (OSM footbridge 700446438).
+        // The near traffic lane starts about 39 m from that axis. A full slope
+        // fits on three approaches but the southbound Line 4 throat is wider.
+        let stretch = |d: f64| {
+            let taper = |d: f64| js::min(taper(d), clear(d));
+            if !(hanyang && side == c.dir) {
+                return taper(d);
+            }
+            let p = c.frame(d);
+            let r = axis(d) * c.layout_sign(d);
+            let edge = (p.x - p.dz * r + 10994.8) * 0.787 - (p.z + p.dx * r - 28443.85) * 0.617;
+            js::min(taper(d), js::max(0.05, (36.6 - edge) / 12.))
+        };
         let foot = bank_foot(b, &axis, Some(&stretch), 30.);
         let profile = if rooms && retained { &profile[..2] } else { &profile[..] };
         b.sweep_with(
@@ -782,7 +816,7 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
         let (p, x, sign) = (c.frame(s), centre(s), c.layout_sign(s));
         let available = |offset: f64| {
             let at = (x + offset) * sign;
-            clear(p.x - p.dz * at, p.z + p.dx * at)
+            clear(p.x - p.dz * at, p.z + p.dx * at) && !blocks(c, s, x + offset, 0.)
         };
         if nominal.iter().all(|o| available(*o)) {
             return Some(PierSite { d: s, posts: nominal.to_vec() });
@@ -805,7 +839,7 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
             for r in 7..=34 {
                 let r = r as f64;
                 let at = (x + side * r) * sign;
-                if !clear(p.x - p.dz * at, p.z + p.dx * at) {
+                if !clear(p.x - p.dz * at, p.z + p.dx * at) || blocks(c, s, x + side * r, 0.) {
                     continue;
                 }
                 posts.push(side * r);

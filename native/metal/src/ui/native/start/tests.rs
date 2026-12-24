@@ -284,7 +284,7 @@ fn matches_chromium() {
 
         let found = catalog.search(&case.query);
         let on: Vec<Toggle> = case.settings.iter().flat_map(|s| s.on.iter().map(|id| toggle(id))).collect();
-        let settings = case.settings.as_ref().map(|s| Settings { light: &s.light, time: &s.time, typed: None, weather: s.weather, on: &on, quality: &s.quality, volume: s.volume, touch: case.touch });
+        let settings = case.settings.as_ref().map(|s| Settings { light: &s.light, time: &s.time, typed: None, weather: s.weather, on: &on, quality: &s.quality, volume: s.volume, fall: None, radio: None, touch: case.touch });
         let table = case.table.as_ref().map(|t| {
             let rows: Vec<Row> = t.rows.iter().map(|r| Row { time: r.time.clone(), kind: r.kind.clone(), local: r.local, text: r.text.clone(), number: r.number.clone() }).collect();
             let seconds = |s: &str| s.split(':').map(|p| p.parse::<f64>().unwrap()).fold(0., |a, b| a * 60. + b);

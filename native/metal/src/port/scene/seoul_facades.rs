@@ -16,12 +16,14 @@ use super::stations::gyeongin_halls::gyeongin_hall_row;
 use super::stations::hall_stands::plain_halls;
 use super::stations::town::named_building;
 use super::storefronts::{Storefronts, storefront_site};
+use super::sunk_beside::in_ramp;
+use super::subway_entrances::at_entrance;
 use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css, guarded};
 use crate::course::Course;
 use crate::geom::*;
 use crate::operators;
 use crate::js;
-use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Model};
 use crate::texture::Texture;
 use std::sync::{Arc, LazyLock};
@@ -222,13 +224,18 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     // Weeping willows are rare in the upland forest. Keep them more
     // frequent in low riverside thickets.
     let shape = (rng.next() * if y > 38. && thicket { 3.16 } else { 4. }).floor() as usize;
-    let shade = FOLIAGE_COLORS[(rng.next() * 5.).floor() as usize];
+    // The bluish tones stay green all winter. Most trees do not, and no willow.
+    let shade = match (rng.next() * 5.).floor() as usize {
+        2 if !WEB_LOOK => 0xbcd5a6,
+        4 if !WEB_LOOK && shape == 3 => 0xb4d09c,
+        n => FOLIAGE_COLORS[n],
+    };
     let shade = tint(shade, 0.39 + rng.next() * 0.47);
     let mut matrix = Matrix4::new();
     matrix.make_rotation_y(rng.next() * PI);
     matrix.scale(v3(width * (0.86 + rng.next() * 0.36), height, width));
     matrix.set_position(x, y - height * if thicket && height < 6. { 0.27 } else { 0.078 }, z);
-    if b.on_street(x, z, js::min(2.2, width * 0.18)) {
+    if b.on_street(x, z, js::min(2.2, width * 0.18)) || in_ramp(&b.course, x, z, 0.3) {
         return;
     }
     b.add(&CROWNS[shape], FOLIAGE, &matrix, shade);
@@ -249,7 +256,11 @@ pub fn potted(b: &Batch, at: Vector3, height: f64, rng: &Random, width: f64) {
         return;
     }
     let shape = (rng.next() * 3.).floor() as usize;
-    let shade = FOLIAGE_COLORS[(rng.next() * 5.).floor() as usize];
+    // Indoors the leaves stay on all year: only the evergreen tones.
+    let shade = match (rng.next() * 5.).floor() as usize {
+        n if WEB_LOOK => FOLIAGE_COLORS[n],
+        n => FOLIAGE_COLORS[if n % 2 == 0 { 2 } else { 4 }],
+    };
     let shade = tint(shade, 1.5 + rng.next() * 0.7);
     let mut matrix = Matrix4::new();
     matrix.make_rotation_y(rng.next() * PI);
@@ -265,8 +276,10 @@ pub fn load_seoul_trees(kit: &Surfaces) {
     texture.anisotropy = 4.;
     let canopy =
         Material { map: Some(Arc::new(texture)), vertex_colors: true, alpha_test: 0.31, roughness: 1., ..Material::standard() };
-    kit.set("Seoul foliage", canopy.with_program(Program("seoul-canopy"), vec![]));
+    kit.set("Seoul foliage", canopy.with_program(Program("seoul-canopy"), vec![("season", vec![0.; 4].into())]));
     kit.set("Seoul bark", Material::standard());
+    super::avenue_trees::load(kit);
+    super::season::load(kit);
 }
 
 const SEOUL: Stack = &["Seoul", "sans-serif"];
@@ -871,6 +884,10 @@ impl SeoulBlocks {
             }
         }
     }
+    /// Whether the platform model stands where a record does.
+    pub fn on_station(&self, row: &SeoulBlock) -> bool {
+        self.station.as_ref().is_some_and(|s| s.covers(row.x, row.z, row.w, row.l, row.yaw * 0.001))
+    }
     /// The web defaults are no land and `clear = -Infinity`.
     pub fn building(&mut self, row: &SeoulBlock, ground: f64, mode: LightMode, land: Option<&dyn Land>, clear: f64) {
         let near = land.is_some();
@@ -983,6 +1000,16 @@ impl SeoulBlocks {
             [0x73777d, 0x7e8187, 0x858781][style_seed % 3]
         } else {
             [0x507c70, 0x767e7a, 0x847c76, 0x648d83][style_seed % 4]
+        };
+        // Neighbours paint their roofs years apart: a third in green, most of it
+        // bleached, the rest bare or grey. The shares are estimates.
+        let roof = if office || apt || h > 32. {
+            roof
+        } else {
+            const ROOFS: [u32; 12] = [
+                0x5f7a6c, 0x74897b, 0x85948a, 0x6b8073, 0x7c7e7a, 0x8d8a83, 0x9b978e, 0x6f7170, 0x85807a, 0xa19b90, 0x7a6d64, 0x908c86,
+            ];
+            ROOFS[(mix(x, 3571, z, 911) >> 5) as usize % ROOFS.len()]
         };
         let district = if !apt && rural.is_none() && h <= 20. && js::max(w, l) <= 32. { roof_district(x, z) } else { None };
         // Surveyed towers, hotels and station fronts keep their own cladding.
@@ -1779,14 +1806,20 @@ impl SeoulBlocks {
                 let tx = x + c * (i - width * 0.5) - s * offset;
                 let tz = z + s * (i - width * 0.5) + c * offset;
                 let y = land.ground(tx, tz);
-                if !(clearance(tx, tz, 8., 8., a) > y || land.on_track(tx, tz, 8., 8., a) || self.batch.on_street(tx, tz, 2.)) {
+                if !(clearance(tx, tz, 8., 8., a) > y
+                    || land.on_track(tx, tz, 8., 8., a)
+                    || self.batch.on_street(tx, tz, 2.)
+                    || at_entrance(tx, tz, 1.5))
+                {
                     let height = 5. + rng.next() * 5.;
                     tree(&self.batch, tx, y, tz, height, &rng, height, false);
                     // Underplanting is lower and set back towards the plinth.
                     for d in [-1.7, 1.7] {
                         let u = tx + d * c + side * 1.75 * s;
                         let v = tz + d * s - side * 1.75 * c;
-                        tree(&self.batch, u, land.ground(u, v), v, 1.55 + rng.next() * 1.6, &rng, 3.6, true);
+                        if !at_entrance(u, v, 1.5) {
+                            tree(&self.batch, u, land.ground(u, v), v, 1.55 + rng.next() * 1.6, &rng, 3.6, true);
+                        }
                     }
                 }
                 i += 7. + rng.next() * 6.;

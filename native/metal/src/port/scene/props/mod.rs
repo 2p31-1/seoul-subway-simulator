@@ -6,15 +6,33 @@ use crate::js;
 use crate::material::Mat;
 use std::sync::{Arc, LazyLock};
 
+pub mod low_rise_kr;
+pub mod road_cars;
+
 mod monitor;
 pub(crate) mod monitor_sites;
 pub use monitor::{Split, cctv, update_cctv};
+pub mod alley;
+pub mod belongings;
 pub mod facade;
+pub mod form;
 pub(crate) mod facade_sites;
+pub mod forecourt_cycles;
+pub mod forecourt_street;
+pub mod forecourt_transit;
 pub mod platform;
+pub mod platform_korail;
 pub(crate) mod platform_sites;
+pub mod shelter_kr;
+pub mod shop_frames_kr;
 pub mod street;
+pub mod street_kr;
 pub(crate) mod street_sites;
+#[cfg(feature = "captures")]
+pub mod studio;
+pub mod trackside_kr;
+pub mod yard_detail;
+pub mod trees_kr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lod {

@@ -2,6 +2,7 @@
 //! the same stock, its motors. Levels follow the player's own train as it is
 //! heard from outside; what a coach keeps out is an estimate.
 use super::bank::{Bank, Mix, Sample};
+use super::leaves::Leaves;
 use super::screen::Screen;
 use super::traction::{Axle, Drive, Motion};
 use super::{BLOCK, PI, TAU, bands, ramp, random, sin, smooth, unit};
@@ -27,6 +28,7 @@ pub(super) struct Neighbour {
     time: f64,
     wall: [[f64; 2]; 2],
     screen: Screen,
+    leaves: Leaves,
     noise: [f64; 2],
     motor: f64,
     phases: [f64; 4],
@@ -52,6 +54,7 @@ impl Neighbour {
             time: 0.,
             wall: [[0.; 2]; 2],
             screen: Screen::new(rate),
+            leaves: Leaves::new(rate),
             noise: [0.; 2],
             motor: 0.,
             phases: [0.; 4],
@@ -91,7 +94,7 @@ impl Neighbour {
         ] {
             *a = smooth(*a, b, glide);
         }
-        (now.length, now.alike, now.wall) = (goal.length, goal.alike, goal.wall);
+        (now.length, now.alike, now.wall, now.doors) = (goal.length, goal.alike, goal.wall, goal.doors);
         self.away = smooth(self.away, away, glide);
         self.time += dt;
         let Passer { level, speed, closing, gain, beside, pan, length, alike, .. } = self.now;
@@ -137,6 +140,7 @@ impl Neighbour {
             self.motors([&mut *l, &mut *r], level, [speed, gain, shift, pan]);
         }
 
+        self.leaves.render([&mut *l, &mut *r], self.now.doors, level, pan);
         self.screen.pass([&mut *l, &mut *r], screened);
 
         // A coach keeps out what is high, twice over.

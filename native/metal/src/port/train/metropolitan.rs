@@ -164,6 +164,7 @@ let low = if flat { 1.985 } else if round { 2.028 } else { 2.137 };
 let high = if flat { 2.409 } else if round { 2.52 } else { 2.526 };
 let u = lean * mix(lower, upper, 0.56);
 let h = mix(low, high, 0.56);
+m.wiper(v(px, py), [S(0.065)(lean * lower, low), S(0.065)(lean * upper, high)], || {
 m.rod(TRIM, SEAL, S(0.022)(px, py), v(px, py), 0.046, 12., 0.046, true);
 m.rod(REFLECTOR, rgb(0x51514f), v(px, py), S(0.103)(px, py), 0.022, 9., 0.022, true);
 m.tube(RUBBER, SEAL, &[v(px, py), v(mix(px, u, 0.171), mix(py, h, 0.171)), S(0.083)(u, h)], 0.011, 7., false);
@@ -172,6 +173,7 @@ let blade = |a: f64, rise: f64| S(0.065)(lean * mix(lower, upper, a), mix(low, h
 m.rod(RUBBER, rgb(0x0c1010), blade(0., 0.), blade(1., 0.), 0.012, 7., 0.012, true);
 m.rod(TRIM, rgb(0x313334), blade(0.08, 0.017), blade(0.92, 0.017), 0.005, 6., 0.005, true);
 m.rod(TRIM, rgb(0x171819), S(0.085)(u, h), S(0.057)(u, h), 0.018, 7., 0.018, true);
+});
 }
 
 // Four independent cab profiles, all relative to the end of the car.
@@ -474,13 +476,15 @@ m.fill(TRIM, steel, &S, &[[d * 0.927, 0.469], [d * 1.419, 0.469], [d * 1.516, 0.
 m.fill(TRIM, steel, &S, &[[d * 0.784, 0.469], [d * 0.927, 0.469], [d * 0.927, 0.649], [d * 0.784, 0.616]]);
 m.box_(TRIM, rgb(0x343639), [d * 1.487, 0.735, front + 0.644], [0.059, 0.392, 0.815]);
 }
+// The two ribbed blocks sit inside the opening, behind the front.
 let x = d * (if white { 0.852 } else { 0.805 });
-m.housing(TRIM, rgb(0x282a2d), [x, 0.853, front + 0.103], [if white { 0.339 } else { 0.423 }, 0.337, 0.261], 0.055, 'z', 4.);
+let deep = front + if white { 0.11 } else { 0.07 };
+m.housing(TRIM, rgb(0x1f2123), [x, 0.853, deep + 0.103], [if white { 0.339 } else { 0.423 }, 0.337, 0.261], 0.055, 'z', 4.);
 for k in js::range(0., 5.) {
 let y = 0.724 + k * 0.058;
-m.box_(TRIM, rgb(0x626361), [x, y, front - 0.038], [if white { 0.286 } else { 0.371 }, 0.029, 0.066]);
+m.box_(TRIM, rgb(0x4d4f4e), [x, y, deep - 0.038], [if white { 0.286 } else { 0.371 }, 0.029, 0.066]);
 if m.detailed {
-m.box_(TRIM, rgb(0x868784), [x, y + 0.013, front - 0.058], [if white { 0.28 } else { 0.365 }, 0.008, 0.027]);
+m.box_(TRIM, rgb(0x6d6f6c), [x, y + 0.013, deep - 0.058], [if white { 0.28 } else { 0.365 }, 0.008, 0.027]);
 }
 }
 let socket = d * (if white { 1.182 } else { 1.288 });

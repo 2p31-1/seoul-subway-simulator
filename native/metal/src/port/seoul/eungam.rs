@@ -99,7 +99,10 @@ pub fn returning(db: &Arc<Database>, own: &Track) -> Track {
         list(first).into_iter().filter(|p| before(p[0])).chain(shifted).collect()
     };
     let tail = second.path.iter().filter(|p| inside(p[2])).map(|p| [p[0], p[1], p[2] + at]);
+    // 땅속에서 이으므로 같은 구간을 두 번 적지 않는다.
+    let last = first.zones.iter().filter(|z| z[0] < at).last().map(|z| z[1]);
     let zones = second.zones.iter().filter(|z| z[0] < end).map(|z| [z[0] + at, z[1], z[2]]);
+    let zones = zones.enumerate().filter(|(i, z)| *i > 0 || Some(z[1]) != last).map(|(_, z)| z);
     let section = |s: &RunningSection| RunningSection { metres: s.metres, single: s.single.map(|[a, z]| [a + at, z + at]) };
     let sections = first.sections.as_ref().zip(second.sections.as_ref());
     let land = first.ground.as_ref().zip(second.ground.as_ref());

@@ -19,6 +19,7 @@ pub mod kl;
 pub mod km;
 pub mod ko;
 pub mod kp;
+mod pilot;
 use super::{fleet::TrainSpec, geometry::CoachMesh, shell::CarSpace};
 
 macro_rules! models {

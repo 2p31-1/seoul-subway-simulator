@@ -44,7 +44,7 @@ void main(){
   vec3 point=(viewMatrix*vec4(p,1.)).xyz;
   vec3 shift=mat3(viewMatrix)*trail*mix(.021,.007,snow)*(.58+seed.w*.61);
   vec2 segment=shift.xy-shift.z*point.xy/min(point.z,-.12);
-  float size=mix(.005+.00054*distance,.011+.012*seed.w+.00063*distance,snow);
+  float size=mix(.005+.00054*distance,.011+.012*seed.w+.00063*distance,snow)*max(1.,amount);
   vec2 axis=normalize(segment+vec2(.000001));
   point.xy+=position.y*(segment*.5+axis*size)+position.x*vec2(-axis.y,axis.x)*size;
   loc=position.xy;

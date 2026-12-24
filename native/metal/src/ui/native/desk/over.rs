@@ -71,7 +71,7 @@ fn matches_chromium() {
     let worst = Mutex::new(Vec::new());
     let report = check::run(&root, "OVER", |file| {
         let case = load(file);
-        let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: case.layer, scroll: None, board: 0., touch: false, insets: [0.; 4] };
+        let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: case.layer, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0. };
         let start = std::time::Instant::now();
         let tree = frame(case.window, &show, &mut hands(&case));
         let built = start.elapsed();
