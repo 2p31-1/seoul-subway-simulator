@@ -916,6 +916,10 @@
 {"id": "map-k1s-geumj-s-d", "route": "K1S", "dir": 1, "station": "금정", "offset": 230, "view": "free", "world": [-2933.8, 76, 21789.4, -2981.4, 42, 21663.1], "fov": 50, "tags": ["map"], "note": "금정 남쪽의 본선, 하행"},
 {"id": "map-k1s-geumj-s-u", "route": "K1S", "dir": -1, "station": "금정", "offset": -230, "view": "free", "world": [-2933.8, 76, 21789.4, -2981.4, 42, 21663.1], "fov": 50, "tags": ["map"], "note": "금정 남쪽의 본선, 상행"},
 {"id": "map-k1s-pass-geumj-fast", "route": "K1S", "dir": 1, "station": "안양", "offset": 3330, "view": "front", "service": "18:53", "time": "12:00", "tags": ["map"], "note": "서울 급행에서 본 금정"},
-{"id": "map-k1s-pass-geumj-slow", "route": "K1S", "dir": 1, "station": "금정", "offset": -430, "view": "front", "time": "12:00", "tags": ["map"], "note": "완행에서 본 금정"}
+{"id": "map-k1s-pass-geumj-slow", "route": "K1S", "dir": 1, "station": "금정", "offset": -430, "view": "front", "time": "12:00", "tags": ["map"], "note": "완행에서 본 금정"},
+{"id": "map-k5-gangdong-front-d", "route": "K5", "dir": 1, "station": "강동", "offset": 270, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동 동쪽 교차, 5호선 하행"},
+{"id": "map-k5-gangdong-front-u", "route": "K5", "dir": -1, "station": "강동", "offset": -420, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동 동쪽 교차, 5호선 상행"},
+{"id": "map-k5m-gangdong-front-d", "route": "K5M", "dir": 1, "station": "강동", "offset": 270, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동 동쪽 교차, 마천지선 하행"},
+{"id": "map-k5m-gangdong-front-u", "route": "K5M", "dir": -1, "station": "강동", "offset": -420, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동 동쪽 교차, 마천지선 상행"}
 ]
 }

@@ -392,6 +392,13 @@ fn beside_line(e: &Course, f: f64, x: f64, y: f64, z: f64) -> Option<[f64; 2]> {
     let near = roads(e, f).into_iter().map(|q| [(q - x).abs(), (level(q) - y).abs()]);
     near.min_by(|a, b| (a[0] + a[1]).total_cmp(&(b[0] + b[1])))
 }
+/// 마천지선 상행은 강동 동쪽에서 5호선의 두 선로 아래를 건넌다. 옆 선로에 높이를 따로 줄 수 없어
+/// 두 계통의 장면이 이 350 m에서 0.57 m까지 다르다. 옆 선로의 높이를 넣으면 이 예외를 지운다.
+const GANGDONG: [f64; 2] = [250., 600.];
+const GANGDONG_OFF: f64 = 0.58;
+fn at_gangdong(c: &Course, d: f64) -> bool {
+    c.stations.iter().filter(|s| s.stop.name == "강동").any(|s| (GANGDONG[0]..=GANGDONG[1]).contains(&((d - s.d) * c.dir)))
+}
 fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
     let c = &list[n].course;
     let shifted = |m: usize| if m == 0 { shift } else { 0. };
@@ -436,7 +443,13 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             }
             let known = |c: &Course, d: f64| on_map(c, d) || yard::offset(c, 0, d).is_some();
             let mapped = known(c, d) && known(e, f);
-            let mut note = |what, state, off| out.push(Note { pair: (n, m), what, state, off, at: place(c, d), mapped });
+            // 강동의 교차 밖이거나 거기서도 정한 값을 넘으면 줄기를 떠난 뒤라도 센다.
+            let macheon = matches!((&*list[n].key, &*list[m].key), ("K5", "K5M") | ("K5M", "K5"));
+            let crossing = macheon && at_gangdong(c, d);
+            let mut note = |what, state, off| {
+                let mapped = mapped || macheon && !(crossing && off <= GANGDONG_OFF);
+                out.push(Note { pair: (n, m), what, state, off, at: place(c, d), mapped });
+            };
             note("선로", if off < 2.5 { state(off) } else { State::Missing }, off);
             if off < 2.5 {
                 note("높이", state((y - own.y).abs()), (y - own.y).abs());
