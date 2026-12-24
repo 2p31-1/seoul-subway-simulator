@@ -293,7 +293,10 @@ fn own_gap(c: &Course, d: f64) -> f64 {
     if s.layout.as_deref() == Some("twin") && s.stop.name == "금정" {
         // The inner pair straddles both Gyeongbu through tracks. Add both
         // transfer islands for Line 4. Ease back before the Beomgye portals.
-        let pair = 13.9 + if c.line.code == "K4" { 2. * (s.width.unwrap() + 2. * s.edge) } else { 0. };
+        // On the shared map each island is as wide as the roads of Line 1 and Line 4 leave it:
+        // 11.3 m between their axes (OSM 10.9 and 11.8).
+        let wide = if c.line.shared { 8.04 } else { s.width.unwrap() };
+        let pair = 13.9 + if c.line.code == "K4" { 2. * (wide + 2. * s.edge) } else { 0. };
         return pair + (base - pair) * smoothstep(135., 460., run.abs());
     }
     if s.stop.code == "907" && c.line.code.starts_with("K9") {
