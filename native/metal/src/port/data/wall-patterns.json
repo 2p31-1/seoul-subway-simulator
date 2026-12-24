@@ -94,7 +94,7 @@
 {"route":"K2","id":"239","dir":0,"wall":"panel","tile":"#d6cfc0"},
 {"route":"K2","id":"240","dir":0,"wall":"square","tile":"#ded4c5","layers":[{"kind":"pier","width":0.8,"every":14.1,"at":[4.7],"color":"#83594a"}]},
 {"route":"K2","id":"241","dir":0,"wall":"panel","tile":"#e2e0d8","layers":[{"kind":"run","width":0.9,"cove":1.1,"colors":["#d9bcc2","#e2e0d8","#d9bcc2","#e2e0d8","#d3d08e","#e2e0d8","#d3d08e","#e2e0d8","#c9cfc6","#e2e0d8"]}]},
-{"route":"K2","id":"242","dir":0,"wall":"brick","tile":"#e2d7ba"},
+{"route":"K2","id":"242","dir":0,"wall":"brick","tile":"#e2d7ba","layers":[{"kind":"pier","width":0.8,"every":9.4,"at":[2.35],"color":"#e2d7ba","depth":0.35,"ribs":1}]},
 {"route":"K2","id":"243","dir":0,"wall":"brick","tile":"#a89a8b"},
 {"route":"K2S","id":"211-3","dir":0,"wall":"panel","tile":"#ebeae6"},
 {"route":"K2D","id":"234-1","dir":0,"wall":"square","layers":[{"kind":"band","from":0.6,"to":0.8,"color":"#b4d38f"},{"kind":"band","from":3.0,"to":3.2,"color":"#b4d38f"}]},

@@ -648,6 +648,24 @@
 {"id": "people-k7", "route": "K7", "station": "728", "view": "passenger", "pitch": -4, "time": "08:10", "tags": ["people"], "note": "다른 노선의 같은 자리"},
 {"id": "people-kc", "route": "Kc", "station": "상봉", "view": "passenger", "pitch": -4, "time": "08:10", "tags": ["people"], "note": "다른 노선의 같은 자리"},
 {"id": "people-plat", "route": "K2", "station": "강남", "view": "free", "spot": [10, 6, 2.4], "yaw": -20, "time": "08:10", "doors": true, "tags": ["people"], "note": "승강장에서 타고 내리는 사람"},
-{"id": "l2f-x3-jnw", "route": "K2", "station": "잠실나루", "view": "free", "spot": [70, -19, -5], "yaw": 173, "pitch": 6, "tags": ["street", "station"], "note": "잠실나루 앞마당과 상가(사진 52245 자리)"}
+{"id": "l2f-x3-jnw", "route": "K2", "station": "잠실나루", "view": "free", "spot": [70, -19, -5], "yaw": 173, "pitch": 6, "tags": ["street", "station"], "note": "잠실나루 앞마당과 상가(사진 52245 자리)"},
+{"id": "l2v-dd", "route": "K2", "station": "동대문역사문화공원", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "동대문역사문화공원 승강장"},
+{"id": "l2v-sg", "route": "K2", "station": "신당", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "신당 승강장"},
+{"id": "l2v-sw", "route": "K2", "station": "상왕십리", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "상왕십리 승강장"},
+{"id": "l2v-ws", "route": "K2", "station": "왕십리", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "왕십리 승강장"},
+{"id": "l2v-jm", "route": "K2", "station": "잠실", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "잠실 승강장"},
+{"id": "l2v-js", "route": "K2", "station": "잠실새내", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "잠실새내 승강장"},
+{"id": "l2v-jh", "route": "K2", "station": "종합운동장", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "종합운동장 승강장"},
+{"id": "l2v-sl", "route": "K2", "station": "선릉", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "선릉 승강장"},
+{"id": "l2v-ys", "route": "K2", "station": "역삼", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "역삼 승강장"},
+{"id": "l2v-sc", "route": "K2", "station": "서초", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "서초 승강장"},
+{"id": "l2v-nk", "route": "K2", "station": "낙성대", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "낙성대 승강장"},
+{"id": "l2v-sn", "route": "K2", "station": "서울대입구", "view": "free", "dir": 1, "spot": [-45, -2.75, 2.75], "yaw": -10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "서울대입구 승강장"},
+{"id": "l2v-sr", "route": "K2", "station": "신림", "view": "free", "dir": 1, "spot": [-45, -2.75, 2.75], "yaw": -10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "신림 승강장"},
+{"id": "l2v-sin", "route": "K2", "station": "신촌", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "신촌 승강장"},
+{"id": "l2v-ed", "route": "K2", "station": "이대", "view": "free", "dir": 1, "spot": [-45, 3.2, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "이대 승강장"},
+{"id": "l2v-ah", "route": "K2", "station": "아현", "view": "free", "dir": 1, "spot": [-45, -2.75, 2.75], "yaw": -10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "아현 승강장"},
+{"id": "l2v-cj", "route": "K2", "station": "충정로", "view": "free", "dir": 1, "spot": [-45, -2.75, 2.75], "yaw": -10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "충정로 승강장"},
+{"id": "l2v-ah-r", "route": "K2", "station": "아현", "view": "free", "dir": -1, "spot": [-45, -2.75, 2.75], "yaw": -10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "아현 승강장 반대 방향"}
 ]
 }
