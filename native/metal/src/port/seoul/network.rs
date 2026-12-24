@@ -8,7 +8,7 @@ use super::lanes::share_track;
 use super::rail_curves::join_express_leg;
 use super::rail_map::{fit_roads, grade_roads, over_roads};
 use super::seongsu::{Roads, seongsu_profile};
-use super::service::{Booking, apply_booking};
+use super::service::{Booking, Call, Run, apply_booking};
 use super::stock::{seoul_label, stock};
 use super::trunk::{join_trunks, over_trunks, trunk_pair};
 use super::track_spacing::{JUNGNANG_FORK, fit_sections, loop_station};
@@ -1535,6 +1535,30 @@ pub(crate) fn make_departure(
                 Guests { from: row.from, to: row.to, courses: Others::new(move || db.trunk(row.key).to_vec()) }
             })
             .collect();
+        if key == "Ke" && super::map::on(key) {
+            // The nonstop trains to the airport call at three of the stations.
+            let db = db.clone();
+            let courses = Others::new(move || {
+                let nonstop = |dir: Dir| {
+                    let stops = db.route("Ke").stops.iter().enumerate();
+                    let at = stops.filter(|(_, s)| ["서울역", "인천공항1터미널", "인천공항2터미널"].contains(&s.name.as_str()));
+                    let mut at: Vec<usize> = at.map(|(i, _)| i).collect();
+                    if dir < 0. {
+                        at.reverse();
+                    }
+                    // Only the calls matter here, so the times are arbitrary.
+                    let calls = at.iter().enumerate().map(|(n, &i)| Call::new(i as f64, 3600. * (n + 1) as f64, 3600. * (n + 1) as f64 + 60.));
+                    let run = Run { type_: "직통".into(), key: "Ke".into(), dir, calls: calls.collect(), ..Run::default() };
+                    let booking = Booking { run: Arc::new(run), day: 0., at: 0, runs: Arc::default() };
+                    let (plan, tracks) = departure(&db, "Ke", at[0], dir, Some(&booking), None);
+                    Arc::new(Course::new(&plan.line, dir, &tracks))
+                };
+                [1., -1.].map(nonstop).to_vec()
+            });
+            for [from, to] in [["서울역", "서울역"], ["인천공항1터미널", "인천공항2터미널"]] {
+                pair[0].guests.push(Guests { from, to, courses: courses.clone() });
+            }
+        }
         share_track(&line, &mut pair);
     }
     let mut plan = Journey { service: None, line, start, dir, stop_indices, train: None };
