@@ -1048,6 +1048,7 @@ pub fn track(v: &Value) -> Track {
         rise: None,
         beside_run: None,
         spread: None,
+        trunks: vec![],
         facing: None,
         seongsu: None,
         lane: None,

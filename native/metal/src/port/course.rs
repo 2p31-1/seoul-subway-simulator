@@ -98,6 +98,8 @@ pub struct Track {
     pub spread: Option<Arc<[[f64; 2]]>>,
     /// The course of the trains on the opposite road, where they share this one.
     pub facing: Option<crate::seoul::lanes::Facing>,
+    /// Where this reference course runs over that of another line (seoul/trunk.rs).
+    pub trunks: Vec<crate::seoul::trunk::On>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }
@@ -298,6 +300,16 @@ impl Course {
                 zz[i] = z / w;
             }
         }
+        let on_trunk = |i: usize| {
+            let d = i as f64 * STEP - MARGIN;
+            crate::seoul::trunk::on_trunk(&data.trunks, d).map(|(on, w)| (on, d, w))
+        };
+        for i in 0..n {
+            if let Some((on, d, w)) = on_trunk(i) {
+                let [x, z, y] = on.place(d);
+                (xx[i], zz[i], yy[i]) = (mix(xx[i], x, w), mix(zz[i], z, w), mix(yy[i] as f64, y, w) as f32);
+            }
+        }
         for i in 0..n {
             let (a, b) = (i.saturating_sub(3), (i + 3).min(n - 1));
             let raw = js::atan2(xx[a] - xx[b], zz[a] - zz[b]);
@@ -382,11 +394,18 @@ impl Course {
             for v in &mut bank {
                 *v = js::asin(*v as f64 / gauge) as f32;
             }
+            for (i, v) in bank.iter_mut().enumerate() {
+                if let Some((on, d, w)) = on_trunk(i) {
+                    *v = mix(*v as f64, on.course.frame(on.at(d)).roll, w) as f32;
+                }
+            }
         }
         let mut run = vec![];
         if let Some(lane) = &data.lane {
             // Offsets are measured across the reference course.
             hh = lane.points.iter().map(|p| p[3]).collect();
+        }
+        if data.lane.is_some() || data.trunks.iter().any(|on| !on.measured()) {
             let mut sum = 0.;
             run = (0..n)
                 .map(|i| {
@@ -538,6 +557,10 @@ impl Course {
         let t = clamp((d + MARGIN) / STEP, 0., (rise.len() - 1) as f64);
         let i = (t as usize).min(rise.len() - 2);
         mix(rise[i], rise[i + 1], t - i as f64)
+    }
+    /// Whether distances are not lengths along the rails.
+    pub fn has_run(&self) -> bool {
+        !self.run.is_empty()
     }
     pub fn samples(&self) -> usize {
         self.x.len()

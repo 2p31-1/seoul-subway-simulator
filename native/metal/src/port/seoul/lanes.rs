@@ -8,6 +8,7 @@
 //! docs/rail-map.md 참고.
 use super::rail_map::{BACK, rail_section, road_rise};
 use super::track_spacing::loop_station;
+use super::trunk::{trunk_edge, trunk_rise};
 use crate::js;
 use crate::course::{Course, MARGIN, STEP, Track, TrackStop, elevation};
 use crate::lines::{Line, clamp, mix, smoothstep};
@@ -85,6 +86,9 @@ fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let mut out: Vec<f64> = (0..c.samples()).map(|i| level(at(i)) - c.frame(at(i)).y).collect();
     part(&mut out);
+    for (i, y) in out.iter_mut().enumerate() {
+        *y = trunk_rise(c, at(i), *y);
+    }
     if let Some(section) = rail_section(c) {
         for (i, y) in out.iter_mut().enumerate().filter(|(i, _)| (section.a..=section.z).contains(&at(*i))) {
             *y = road_rise(c, BACK, at(i));
@@ -213,7 +217,8 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     let mut shared = Track { rise: Some(rise.clone()), spread: rough.track.spread.clone(), ..down.clone() };
     let back = build(-1., mirrored(up, &shared, opposite(build(1., shared.clone()))));
     for (k, stop) in shared.stops.iter_mut().enumerate() {
-        stop.edge = Some(rough.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge));
+        let own = || rough.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge);
+        stop.edge = Some(trunk_edge(&rough.track.trunks, stop.d).unwrap_or_else(own));
     }
     let mut lane = opposite(build(1., shared.clone()));
     let mut length = 0.;
@@ -283,6 +288,7 @@ fn mirrored(up: &Track, down: &Track, lane: Lane) -> Track {
         beside_run: None,
         spread: None,
         facing: None,
+        trunks: vec![],
         lane: Some(Arc::new(lane)),
         ..up.clone()
     }

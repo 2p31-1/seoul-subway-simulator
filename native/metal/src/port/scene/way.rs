@@ -80,6 +80,8 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard};
+use crate::seoul::map::{fit_gap, fit_siding};
+use crate::seoul::trunk::{Home, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::*;
@@ -88,7 +90,6 @@ use crate::lines::{clamp, smoothstep};
 use crate::material::{KeyMap, Mat, Surfaces, mat};
 use crate::model::Model;
 use crate::seoul::seongsu::{ISLAND_PITCH, seongsu_cell, west, yard_cell};
-use crate::seoul::lanes::mapped_spread;
 use crate::seoul::track_spacing::{loop_station, shared_route, spacing};
 use std::cell::RefCell;
 use std::sync::{Arc, LazyLock, RwLock};
@@ -152,6 +153,9 @@ fn island_width(c: &Course, d: f64) -> f64 {
     return (clamp(js::or(s.width.unwrap_or(0.), 8.), least, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
 }
 pub fn siding_at(c: &Course, d: f64) -> f64 {
+    trunk_siding(c, d, || fit_siding(c, d, own_siding(c, d)))
+}
+fn own_siding(c: &Course, d: f64) -> f64 {
     if on_map(c, d) {
         return 0.;
     }
@@ -180,6 +184,10 @@ pub fn siding_at(c: &Course, d: f64) -> f64 {
     }
     if s.siding.as_deref() == Some("inner") {
         let length = platform_reach(c, s, d - s.d);
+        // The islands of the airport line are 7 to 9 m wide.
+        if c.line.code == "Ke" {
+            return -base - island_width(c, d);
+        }
         return -base - 8.08 * (1. - smoothstep(length, length + 85., js::abs(d - s.d)));
     }
     if s.siding.as_deref() == Some("through") {
@@ -193,7 +201,7 @@ pub fn gap_at(c: &Course, d: f64) -> f64 {
     if let Some(lane) = &c.track.lane {
         return gap_at(&lane.course, lane.reference(d));
     }
-    mapped_spread(c, d, own_gap(c, d))
+    trunk_gap(c, d, || fit_gap(c, d, own_gap(c, d)))
 }
 fn own_gap(c: &Course, d: f64) -> f64 {
     if let Some(gap) = mapped_gap(c, d) {
@@ -1906,15 +1914,20 @@ pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, street
         terminal_markers(b, a, z);
         lamps
     };
-    let Some(lane) = c.track.lane.as_ref().filter(|_| common(c, a, z)) else {
+    let home = Home::of(c, a, z, common);
+    if Arc::ptr_eq(&home.course, c) {
         return track_along(c, kit, a, z, streets, own);
-    };
+    }
     // The signals stand for the train's own direction. Everything else comes
-    // from the reference course.
+    // from the reference course, or from the trunk it runs over.
     let mut b = Batch::new(c, kit, "Trackside");
     b.streets = streets.clone();
-    let of = |_: &Batch, a: f64, z: f64| own(&b, lane.reference(z), lane.reference(a));
-    let mut out = track_along(&lane.course, kit, lane.reference(z), lane.reference(a), streets, of);
+    let of = |_: &Batch, a: f64, z: f64| {
+        let [a, z] = home.back(a, z);
+        own(&b, a, z)
+    };
+    let [from, to] = home.span(a, z);
+    let mut out = track_along(&home.course, kit, from, to, streets, of);
     out.model.append(0, b.finish());
     if let Some(lamps) = &mut out.lamps {
         lamps.attach(&out.model);
