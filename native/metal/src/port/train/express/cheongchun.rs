@@ -1084,7 +1084,7 @@ fn collector(model: &mut Model, car: &mut Car, node: usize) {
 fn wipers(model: &mut Model, car: &mut Car, node: usize) {
     for s in SIDES {
         let pivot = nose(s * 0.201, 1.986, 0.065);
-        let hinge = movement(model, car, node, Part::Wiper, place(pivot), Motion::Turn([0., -0.511, 0.8596], -1.147));
+        let hinge = movement(model, car, node, Part::Wiper, place(pivot), Motion::Turn([0., -0.535f64.sin(), 0.535f64.cos()], -1.147));
         let w = mesh();
         w.rod(IRON, MASK, [0., 0., 0.], [0., 0., 0.084], 0.037, 7., 0.044, true);
         for d in [0., 0.019] {
@@ -1155,10 +1155,17 @@ pub(super) fn make(kit: &Surfaces) -> Detail {
     make_with_lights(kit, RUNNING)
 }
 pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
+    make_with_controls(kit, lights).0
+}
+// 차 순서(0부터), 제어기 이름, 마디, 기준 자세, 기준 자세에 대한 변위.
+// 의자·핸들과 바늘은 0~1, 역전기와 토글은 -1~1로 정규화한 게임용 입력이다.
+pub(super) type Control = (usize, &'static str, usize, Matrix4, Motion);
+pub(super) fn make_with_controls(kit: &Surfaces, lights: Lights) -> (Detail, Vec<Control>) {
     fittings(kit);
     consist(lights)
 }
-fn consist(lights: Lights) -> Detail {
+fn consist(lights: Lights) -> (Detail, Vec<Control>) {
+    let mut controls = Vec::with_capacity(30);
     let mut model = frame();
     let mut cars = Vec::with_capacity(8);
     let axle = wheel();
@@ -1182,6 +1189,7 @@ fn consist(lights: Lights) -> Detail {
         }
         if c.cab() {
             wipers(&mut model, &mut car, node);
+            cab_controls(&mut model, &mut car, node, number - 1, lights.cab, &mut controls);
         }
         if c.power() {
             collector(&mut model, &mut car, node);
@@ -1208,7 +1216,7 @@ fn consist(lights: Lights) -> Detail {
         car.leaves = Some(first);
         cars.push(car);
     }
-    Detail { model, cars }
+    (Detail { model, cars }, controls)
 }
 
 #[cfg(test)]
@@ -1294,9 +1302,70 @@ mod tests {
             assert_eq!(size, indices);
         }
     }
+    fn check_controls(set: &Detail, controls: &[Control]) {
+        const NAMES: [&str; 14] = [
+            "throttle",
+            "brake",
+            "reverser",
+            "speed",
+            "pressure_main",
+            "pressure_brake",
+            "wiper_left",
+            "wiper_right",
+            "switch_headlights",
+            "switch_wiper",
+            "horn",
+            "emergency",
+            "pedal",
+            "seat",
+        ];
+        assert_eq!(controls.len(), 2 * NAMES.len());
+        for i in [0, 7] {
+            let car = &set.cars[i];
+            let root = set.model.draws[car.near[0]].node;
+            let mut nodes = std::collections::HashSet::new();
+            for name in NAMES {
+                let &(_, _, node, home, motion) = controls.iter().find(|(j, k, ..)| *j == i && *k == name).unwrap();
+                assert!(nodes.insert(node));
+                assert_eq!(set.model.nodes[node].parent, Some(root));
+                assert_eq!(set.model.nodes[node].local, home);
+                assert!(car.near.iter().any(|d| set.model.draws[*d].node == node));
+                assert!(car.middle.iter().all(|d| set.model.draws[*d].node != node));
+                if name.starts_with("wiper") {
+                    assert!(car.joints().iter().any(|j| j.node == node && j.part == Part::Wiper && j.motion == motion));
+                }
+                let mut transform = Matrix4::new();
+                match motion {
+                    Motion::Turn(axis, angle) => {
+                        assert!((axis.iter().map(|c| c * c).sum::<f64>() - 1.).abs() < 1e-6);
+                        transform.make_rotation_axis(v3(axis[0], axis[1], axis[2]), angle);
+                    }
+                    Motion::Slide([a, b, c]) => {
+                        transform.make_translation(a, b, c);
+                    }
+                }
+                let end = *Matrix4::new().multiply_matrices(home, transform);
+                assert_ne!(home, end);
+                assert!(end.elements.iter().all(|v| v.is_finite()));
+                if matches!(motion, Motion::Turn(..)) {
+                    assert_eq!(home.elements[12..15], end.elements[12..15]);
+                }
+                if name == "seat" {
+                    assert!(end.elements[14] > home.elements[14]);
+                }
+                if name == "speed" {
+                    let [a, b, _, d] = CAB.screens[1].corners;
+                    assert!((home.elements[12] - (a[0] + b[0]) * 0.5).abs() < 1e-6);
+                    assert!((home.elements[13] - mix(a[1], d[1], 0.51)).abs() < 1e-6);
+                    assert!((home.elements[14] - mix(a[2], d[2], 0.51) - 0.009).abs() < 1e-6);
+                }
+            }
+        }
+    }
     #[test]
     fn orientation_motion_and_budget() {
-        let set = consist(RUNNING);
+        let (set, controls) = consist(RUNNING);
+        check_controls(&set, &controls);
         let far = distant(RUNNING);
         let mut bytes = HashMap::new();
         assert_eq!(far.draws.len(), 8);
@@ -1667,7 +1736,7 @@ fn cab(sh: &Shell) {
     let f = indoor(0.37);
     let grey = rgb(0x646b70);
     let deck = rgb(0x393f45);
-    let [x, _, z] = CAB.eyes[0];
+    let x = CAB.eyes[0][0];
     m.box_(f, grey, [0., ENTRY - 0.068, -8.491], [2.541, 0.129, 1.588]);
     m.box_(f, deck, [0., 1.536, -9.069], [2.294, 0.761, 0.513]);
     m.housing(f, grey, [0., 1.961, -8.847], [2.496, 0.135, 0.945], 0.075, 'y', 2.);
@@ -1690,7 +1759,7 @@ fn cab(sh: &Shell) {
                 let tick = |r: f64| surface(0.5 + angle.sin() * r * 0.559, 0.51 - angle.cos() * r, 0.006);
                 m.rod(INFORMATION, if k > 13 { RUST } else { PEARL }, tick(0.277), tick(0.333), 0.003, 4., 0.003, true);
             }
-            m.rod(INFORMATION, rgb(0xf29942), surface(0.5, 0.51, 0.008), surface(0.385, 0.704, 0.008), 0.006, 6., 0.003, true);
+            // 속도 바늘은 cab_controls의 화면에 평행한 마디에서 그린다.
         } else {
             for i in 0..5 {
                 let t = 0.132 + i as f64 * 0.148;
@@ -1704,8 +1773,17 @@ fn cab(sh: &Shell) {
         let u = x + s * 0.312;
         m.housing(f, deck, [u, 2.052, -8.535], [0.187, 0.058, 0.274], 0.027, 'y', 2.);
         m.box_(IRON, EDGE, [u, 2.084, -8.535], [0.029, 0.006, 0.204]);
-        m.rod(STEEL, SILVER, [u, 2.076, -8.537], [u, 2.205, -8.492], 0.016, 7., 0.016, true);
-        m.rod(RUBBERY, MASK, [u - 0.058, 2.211, -8.491], [u + 0.058, 2.211, -8.491], 0.033, 8., 0.033, true);
+        // 위치 눈금은 운전 모형의 역행 4단·제동 7단에 맞춘다.
+        let count = if s < 0. { 7 } else { 4 };
+        for i in 0..=count {
+            let p = i as f64 / count as f64;
+            m.box_(
+                f,
+                if i == 0 { YELLOW } else { SILVER },
+                [u + s * 0.041, 2.082, -8.625 + 0.18 * p],
+                [if i == 0 { 0.039 } else { 0.021 }, 0.003, 0.005],
+            );
+        }
         for i in 0..5 {
             let d = 0.332 + i as f64 * 0.117;
             let tint = [GREEN, rgb(0xb54c3b), YELLOW, EDGE, SILVER][i];
@@ -1715,25 +1793,234 @@ fn cab(sh: &Shell) {
         let dial = 0.705 + s * 0.18;
         m.rod(IRON, EDGE, [dial, 2.213, -9.078], [dial, 2.213, -8.925], 0.114, 18., 0.114, true);
         m.rod(CAB_LIGHT, PEARL, [dial, 2.213, -8.923], [dial, 2.213, -8.917], 0.094, 18., 0.094, true);
-        m.rod(IRON, MASK, [dial, 2.213, -8.913], [dial + s * 0.047, 2.263, -8.913], 0.005, 5., 0.003, true);
+        m.ring(STEEL, STEEL_GREY, &flat_at(-8.914), dial, 2.213, 0.211, 0.211, 0.106, 0.009);
+        for j in 0..=24 {
+            let theta = (-0.75 + j as f64 / 16.) * js::PI;
+            let tick = |r: f64| [dial + r * theta.sin(), 2.213 + r * theta.cos(), -8.915];
+            m.rod(
+                IRON,
+                if j >= 21 { RUST } else { MASK },
+                tick(if j % 4 == 0 { 0.062 } else { 0.073 }),
+                tick(0.085),
+                0.002,
+                4.,
+                0.002,
+                true,
+            );
+        }
         // 햇빛 가리개, 손잡이와 측창 아래 가로대.
-        m.box_(f, grey, [s * 0.521, 3.088, -8.936], [1.023, 0.107, 0.108]);
-        m.box_(f, MASK, [s * 0.521, 3.009, -8.946], [1.002, 0.079, 0.021]);
+        m.box_(f, grey, [s * 0.521, 3.088, -8.788], [1.023, 0.107, 0.108]);
+        m.box_(f, MASK, [s * 0.521, 3.009, -8.798], [1.002, 0.079, 0.021]);
         m.rod(STEEL, SILVER, [s * 1.397, 2.128, -7.643], [s * 1.397, 2.128, -6.986], 0.023, 7., 0.023, true);
         m.box_(f, LINER, [s * 0.992, 2.296, -5.987], [1.008, 2.269, 0.076]);
         m.rod(STEEL, SILVER, [s * 0.477, 1.979, -6.067], [s * 0.477, 2.587, -6.067], 0.018, 7., 0.018, true);
         m.box_(CAB_LIGHT, rgb(0xfff4dc), [s * 0.575, 3.328, -7.494], [0.128, 0.051, 1.561]);
     }
-    m.box_(f, LINER, [0., 3.331, -7.843], [2.699, 0.046, 2.936]);
+    // 평평한 천장 모서리가 앞머리 밖으로 삐져나오지 않도록 안쪽 단면에서 이은다.
+    m.box_(f, LINER, [0., 3.331, (JOINT - 5.987) * 0.5], [2.944, 0.046, -5.987 - JOINT]);
+    for s in SIDES {
+        let lip = |u: f64| nose(s * u, 3.308, -0.075);
+        for i in 0..18 {
+            let p = lip(i as f64 / 18.);
+            let q = lip((i + 1) as f64 / 18.);
+            m.quad(f, LINER, p, q, [q[0], 3.308, JOINT], [p[0], 3.308, JOINT], None, None, None);
+        }
+    }
     m.box_(f, LINER, [0., 2.298, -5.987], [0.973, 2.268, 0.059]);
     m.ring(IRON, grey, &flat_at(-6.021), 0., 2.178, 0.818, 2.016, 0.036, 0.023);
     m.box_(IRON, STEEL_GREY, [0.319, 2.064, -6.055], [0.063, 0.217, 0.063]);
-    m.rod(IRON, EDGE, [x, ENTRY, z], [x, 1.608, z], 0.088, 10., 0.104, true);
-    m.housing(f, deck, [x, 1.613, z], [0.533, 0.119, 0.558], 0.069, 'y', 3.);
-    m.housing(f, deck, [x, 1.987, z + 0.285], [0.527, 0.718, 0.121], 0.083, 'z', 3.);
-    m.housing(f, MASK, [x, 2.378, z + 0.308], [0.393, 0.194, 0.112], 0.061, 'z', 3.);
-    for s in SIDES {
-        m.box_(IRON, grey, [x + s * 0.293, 1.732, z + 0.105], [0.034, 0.265, 0.046]);
-        m.box_(f, MASK, [x + s * 0.293, 1.859, z], [0.069, 0.051, 0.396]);
+    cab_fittings(m, x);
+}
+
+// 368000호대 운전실 내부 정면 자료는 미확보. 측창과 운전실 뒷벽 사진을 기준으로,
+// 스위치·계기·발판·좌석의 위치와 조작 범위는 운전 시야를 위한 추정값으로 둔다.
+const LEVER_Y: f64 = 2.089;
+const LEVER_Z: f64 = -8.535;
+const PRESSURE_Y: f64 = 2.213;
+const PRESSURE_Z: f64 = -8.909;
+const SWITCHES: [(&str, f64); 2] = [("switch_headlights", 0.118), ("switch_wiper", 0.213)];
+const CHAIR_Z: f64 = -7.982;
+const ARM_DARK: f64 = rgb(0x252c34);
+const ARM_CLOTH: f64 = rgb(0x29394f);
+
+fn cab_fittings(m: &CoachMesh, x: f64) {
+    let dim = indoor(0.30);
+    let pale = rgb(0xc0c2be);
+    // 계기 앞턱과 좌우 다리. 제어기 뒤는 발을 넣을 수 있도록 비워 둔다.
+    m.box_(dim, ARM_DARK, [0., 1.967, -8.367], [2.329, 0.083, 0.034]);
+    for u in [-1.075, 0.055, 1.036] {
+        m.housing(dim, rgb(0x555c64), [u, 1.531, -8.678], [0.247, 0.75, 0.411], 0.043, 'y', 2.);
+        m.box_(RUBBERY, EDGE, [u, 1.203, -8.669], [0.241, 0.084, 0.395]);
+        for k in 0..6 {
+            m.box_(IRON, ARM_DARK, [u, 1.398 + 0.032 * k as f64, -8.466], [0.146, 0.009, 0.009]);
+        }
     }
+    // 화면 외곽과 하단 물리 키. 표시 영역은 CAB.screens 안쪽이다.
+    for screen in CAB.screens {
+        let [a, b, _, d] = screen.corners;
+        let at = |u: f64, v: f64| [mix(a[0], b[0], u), mix(a[1], d[1], v), mix(a[2], d[2], v) + 0.002];
+        for s in [0., 1.] {
+            let k = if s == 0. { -0.032 } else { 1.032 };
+            m.rod(dim, ARM_DARK, at(k, -0.022), at(k, 1.021), 0.007, 6., 0.007, true);
+        }
+        for i in 0..7 {
+            let p = (i as f64 + 1.) / 8.;
+            let c = match i {
+                0 => rgb(0x547769),
+                6 => rgb(0x87514f),
+                _ => STEEL_GREY,
+            };
+            m.box_(dim, c, at(p, 1.04), [0.021, 0.009, 0.011]);
+        }
+    }
+    for s in SIDES {
+        // 압력계 아래쪽 취부와 차광 덮개
+        let u = 0.705 + s * 0.18;
+        m.box_(dim, ARM_DARK, [u, 2.088, -9.018], [0.15, 0.129, 0.099]);
+        m.box_(dim, MASK, [u, 2.331, -8.99], [0.222, 0.016, 0.202]);
+        m.box_(STEEL, STEEL_GREY, [x + s * 0.18, ENTRY + 0.02, CHAIR_Z + 0.086], [0.04, 0.04, 0.728]);
+        // 뒷벽 배전함의 틈과 손잡이
+        m.ring(IRON, STEEL_GREY, &flat_at(-6.03), s * 0.986, 2.279, 0.741, 1.873, 0.029, 0.011);
+        m.box_(STEEL, MASK, [s * 0.725, 2.03, -6.046], [0.026, 0.139, 0.027]);
+        for j in 0..6 {
+            m.box_(dim, STEEL_GREY, [s * 1.021, 1.489 + j as f64 * 0.031, -6.032], [0.352, 0.01, 0.007]);
+        }
+        m.box_(dim, ARM_DARK, [s * 1.253, 1.965, -7.359], [0.443, 0.068, 0.598]);
+    }
+    m.housing(dim, ARM_DARK, [-0.062, 2.052, LEVER_Z], [0.097, 0.054, 0.179], 0.018, 'y', 2.);
+    m.box_(RUBBERY, EDGE, [-0.062, 2.079, LEVER_Z], [0.019, 0.004, 0.121]);
+    for (_, u) in SWITCHES {
+        m.rod(IRON, MASK, [u, 2.031, -8.63], [u, 2.049, -8.63], 0.027, 8., 0.023, true);
+        m.rod(STEEL, pale, [u, 2.048, -8.63], [u, 2.055, -8.63], 0.019, 8., 0.016, true);
+    }
+    m.rod(IRON, YELLOW, [1.036, 2.021, -8.535], [1.036, 2.044, -8.535], 0.066, 18., 0.061, true);
+    m.rod(RUBBERY, EDGE, [0.166, 2.026, -8.469], [0.166, 2.04, -8.469], 0.043, 10., 0.04, true);
+    // 송수화기와 짧은 나선형 코드
+    m.housing(dim, EDGE, [-1.097, 2.104, -8.525], [0.054, 0.048, 0.216], 0.022, 'z', 2.);
+    for s in SIDES {
+        let z = -8.525 + s * 0.087;
+        m.rod(dim, MASK, [-1.097, 2.034, z], [-1.097, 2.113, z], 0.046, 10., 0.035, true);
+    }
+    let mut cord = vec![[-1.097, 2.071, -8.442], [-1.111, 2.051, -8.342]];
+    for i in 0..=42 {
+        let t = i as f64 / 42.;
+        let a = t * js::PI * 12.;
+        cord.push([-1.11 + 0.146 * t + 0.012 * a.sin(), 2.044 - 0.339 * t, -8.32 + 0.012 * a.cos()]);
+    }
+    cord.extend([[-0.951, 1.641, -8.34], [-0.987, 1.598, -8.466]]);
+    m.tube(RUBBERY, EDGE, &cord, 0.006, 5., false);
+    // 후면 접이석, 하부 소화기와 송풍구
+    m.housing(dim, ARM_CLOTH, [0.944, 1.822, -6.117], [0.542, 0.461, 0.098], 0.048, 'z', 2.);
+    m.rod(dim, rgb(0x9f3c33), [-1.24, 1.17, -6.285], [-1.24, 1.629, -6.285], 0.083, 12., 0.069, true);
+    m.rod(STEEL, MASK, [-1.24, 1.626, -6.285], [-1.24, 1.682, -6.285], 0.029, 7., 0.022, true);
+    m.box_(IRON, MASK, [-1.204, 1.692, -6.285], [0.143, 0.023, 0.028]);
+    m.box_(dim, STEEL_GREY, [0., 3.294, -6.649], [0.851, 0.027, 0.305]);
+    for i in -3..=3 {
+        m.box_(dim, ARM_DARK, [0., 3.279, -6.649 + 0.036 * i as f64], [0.78, 0.006, 0.012]);
+    }
+}
+
+fn chair(m: &CoachMesh) {
+    let dim = indoor(0.34);
+    m.box_(STEEL, MASK, [0., 0.066, 0.], [0.429, 0.056, 0.391]);
+    m.rod(IRON, ARM_DARK, [0., 0.09, 0.], [0., 0.331, 0.], 0.113, 12., 0.088, true);
+    m.rod(STEEL, SILVER, [0., 0.33, 0.], [0., 0.414, 0.], 0.053, 10., 0.053, true);
+    m.housing(dim, ARM_CLOTH, [0., 0.458, -0.033], [0.534, 0.129, 0.514], 0.055, 'y', 3.);
+    // 등받이는 흉부에서 넓고 머리받침으로 올라가면서 좁아진다.
+    let sections = [
+        [0.448, 0.228, 0.183],
+        [0.534, 0.244, 0.202],
+        [0.759, 0.273, 0.229],
+        [0.948, 0.253, 0.273],
+        [1.088, 0.199, 0.294],
+        [1.101, 0.135, 0.308],
+    ];
+    let rows = sections.map(|[height, width, z]| {
+        (0..=16)
+            .map(|i| {
+                let angle = i as f64 * js::PI / 8.;
+                let contour = |a: f64| a.signum() * a.abs().powf(0.578);
+                [width * contour(angle.cos()), height, z + 0.065 * contour(angle.sin())]
+            })
+            .collect::<Vec<_>>()
+    });
+    skin(m, dim, ARM_CLOTH, &rows, |p| [0., p[1], 0.181 + (p[1] - 0.45) * 0.183]);
+    m.housing(dim, ARM_DARK, [0., 1.215, 0.314], [0.342, 0.202, 0.121], 0.057, 'z', 3.);
+    for s in SIDES {
+        m.rod(STEEL, STEEL_GREY, [s * 0.092, 1.053, 0.302], [s * 0.092, 1.183, 0.302], 0.011, 6., 0.011, true);
+        m.rod(IRON, ARM_DARK, [s * 0.274, 0.449, 0.114], [s * 0.295, 0.678, 0.153], 0.021, 7., 0.021, true);
+        m.housing(dim, MASK, [s * 0.294, 0.698, 0.008], [0.062, 0.049, 0.338], 0.025, 'z', 2.);
+        m.rod(IRON, MASK, [s * 0.226, 0.41, -0.117], [s * 0.277, 0.394, -0.187], 0.009, 6., 0.012, true);
+    }
+}
+
+fn needle(m: &CoachMesh, c: f64, angle: f64, length: f64) {
+    let p = |r: f64, d: f64| [angle.sin() * r + angle.cos() * d, angle.cos() * r - angle.sin() * d, 0.];
+    m.quad(CAB_LIGHT, c, p(-0.017, -0.004), p(length, -0.001), p(length, 0.001), p(-0.017, 0.004), None, None, None);
+    m.rod(IRON, EDGE, [0., 0., -0.002], [0., 0., 0.005], 0.009, 10., 0.008, true);
+}
+fn cab_controls(model: &mut Model, car: &mut Car, node: usize, index: usize, on: bool, controls: &mut Vec<Control>) {
+    // 와이퍼는 rig와 이 표에서 같은 회전축을 공유한다.
+    for (i, j) in car.joints().iter().filter(|j| j.part == Part::Wiper).enumerate() {
+        controls.push((index, ["wiper_left", "wiper_right"][i], j.node, j.home, j.motion));
+    }
+    let mut add = |name: &'static str, home: Matrix4, motion: Motion, draw: &dyn Fn(&CoachMesh)| {
+        let m = mesh();
+        if !on {
+            m.surface.set(Some(dark_both));
+        }
+        draw(&m);
+        let hinge = model.node(node, home);
+        let shape = Shapes::pack(m, mesh(), mesh());
+        attach(model, &mut car.near, &shape, hinge, car.turned, false);
+        controls.push((index, name, hinge, home, motion));
+    };
+    let turn = |r| Motion::Turn([1., 0., 0.], r);
+    let x = CAB.eyes[0][0];
+    for s in SIDES {
+        let name = if s < 0. { "brake" } else { "throttle" };
+        add(name, place([x + s * 0.312, LEVER_Y, LEVER_Z]), turn(-s * 0.626), &|m| {
+            let grip = if s < 0. { rgb(0x722f32) } else { ARM_DARK };
+            m.rod(STEEL, SILVER, [0., 0., 0.], [0., 0.123, 0.], 0.013, 8., 0.011, true);
+            m.rod(RUBBERY, EDGE, [0., 0., 0.], [0., 0.048, 0.], 0.028, 9., 0.019, true);
+            m.rod(RUBBERY, grip, [-0.061, 0.131, 0.], [0.061, 0.131, 0.], 0.029, 12., 0.029, true);
+            for k in SIDES {
+                m.rod(STEEL, STEEL_GREY, [k * 0.057, 0.131, 0.], [k * 0.066, 0.131, 0.], 0.028, 10., 0.025, true);
+            }
+        });
+        let gauge = if s < 0. { "pressure_main" } else { "pressure_brake" };
+        add(gauge, place([0.705 + s * 0.18, PRESSURE_Y, PRESSURE_Z]), Motion::Turn([0., 0., 1.], -1.5 * js::PI), &|m| {
+            needle(m, if s < 0. { EDGE } else { rgb(0xa52724) }, -0.75 * js::PI, 0.073)
+        });
+    }
+    add("reverser", place([-0.062, 2.083, LEVER_Z]), turn(0.528), &|m| {
+        m.rod(STEEL, SILVER, [0., 0., 0.], [0., 0.063, 0.], 0.009, 7., 0.009, true);
+        m.housing(IRON, ARM_DARK, [0., 0.069, 0.], [0.066, 0.032, 0.053], 0.013, 'y', 2.);
+    });
+    let [a, b, _, d] = CAB.screens[1].corners;
+    let tilt = (d[2] - a[2]).atan2(a[1] - d[1]);
+    let home = posed(v3(mix(a[0], b[0], 0.5), mix(a[1], d[1], 0.51), mix(a[2], d[2], 0.51) + 0.009), Euler::new(-tilt, 0., 0.));
+    add("speed", home, Motion::Turn([0., 0., 1.], -1.54 * js::PI), &|m| needle(m, rgb(0xf29942), -0.77 * js::PI, 0.077));
+    for (name, u) in SWITCHES {
+        add(name, place([u, 2.055, -8.63]), turn(0.59), &|m| {
+            m.rod(STEEL, SILVER, [0., 0., 0.], [0., 0.039, 0.], 0.007, 7., 0.006, true);
+            m.rod(RUBBERY, ARM_DARK, [0., 0.034, 0.], [0., 0.058, 0.], 0.011, 7., 0.009, true);
+        });
+    }
+    add("horn", place([0.166, 2.04, -8.469]), Motion::Slide([0., -0.011, 0.]), &|m| {
+        m.rod(CAB_LIGHT, PEARL, [0., 0., 0.], [0., 0.024, 0.], 0.027, 10., 0.026, true);
+    });
+    add("emergency", place([1.036, 2.044, -8.535]), Motion::Slide([0., -0.023, 0.]), &|m| {
+        m.rod(IRON, EDGE, [0., 0., 0.], [0., 0.036, 0.], 0.021, 9., 0.021, true);
+        m.rod(indoor(0.53), rgb(0xb52623), [0., 0.032, 0.], [0., 0.063, 0.], 0.043, 14., 0.046, true);
+    });
+    add("pedal", place([x, ENTRY + 0.046, -8.518]), turn(-0.252), &|m| {
+        let tread = |x: f64, z: f64| [x, -z * 0.465, z];
+        m.quad(IRON, MASK, tread(-0.156, 0.), tread(0.156, 0.), tread(0.156, -0.234), tread(-0.156, -0.234), None, None, None);
+        for i in 1..7 {
+            let z = -0.032 * i as f64;
+            m.rod(RUBBERY, EDGE, tread(-0.133, z), tread(0.133, z), 0.006, 5., 0.006, true);
+        }
+    });
+    add("seat", place([x, ENTRY, CHAIR_Z]), Motion::Slide([0., 0., 0.179]), &chair);
 }
