@@ -1651,6 +1651,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     }
     let flank = |side: f64, x0: Axis, a: f64, z: f64| {
         let edge = side * 2.48;
+        if line_beside(c, mid, x0(mid) + side * 2.83) {
+            return;
+        }
         if c.line.code == "K9" && yard.stop.code == "901" && js::abs(mid - yard.d) < 390. {
             // The throat at Gimpo depot shares an at-grade ballast bed with the sidings.
             let x = side * 2.4;
