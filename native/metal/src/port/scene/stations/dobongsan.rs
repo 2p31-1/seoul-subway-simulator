@@ -348,13 +348,14 @@ fn side(b: &Batch, st: &Platform, a: f64, pitch: f64, wall: f64, k: f64, f: f64,
             way_board(b, d, x, f + 2.78, f + 3.5);
             continue;
         }
-        // The departure screens show the trains of the simulated platform.
-        if k > 0. {
+        // The departure screens show the trains of the simulated platform, or of
+        // both where the directions share the station.
+        if k > 0. && !labels.both() {
             continue;
         }
         b.box_(Mat::RUBBER, d, x, f + 2.78, 2.5, 0.72, 0.15, 0x23272a);
         for s in [-1., 1.] {
-            b.face(labels.led, d + s * 0.081, x, f + 2.78, 2.4, 0.66, if s > 0. { PI } else { 0. }, WHITE, 0.);
+            b.face(labels.led_at(k < 0.), d + s * 0.081, x, f + 2.78, 2.4, 0.66, if s > 0. { PI } else { 0. }, WHITE, 0.);
             b.box_(Mat::STEEL, d, x + s * 0.95, f + 3.6, 0.04, 1.3, 0.04, 0x767b79);
         }
         b.box_(Mat::STEEL, d, x, f + 4.22, 3.6, 0.09, 0.09, 0xa6a69e);

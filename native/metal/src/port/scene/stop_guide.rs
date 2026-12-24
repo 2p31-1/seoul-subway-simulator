@@ -4,7 +4,7 @@ use super::korean_signs::{is_korail, station_font};
 use super::spare_cars::spare_cars;
 use crate::canvas::{hex, rgba, Align, Baseline, Font, Ink, Pen, Stack};
 use crate::course::{Course, Platform};
-use crate::geom::{v3, Euler, Order};
+use crate::geom::{v3, Color, Euler, Order};
 use crate::js;
 use crate::material::Mat;
 use crate::train::crew_window::{crew_limits, crew_window, korean_eye};
@@ -198,7 +198,8 @@ pub fn stop_guide_position(c: &Course, st: &Platform) -> StopGuidePosition {
     StopGuidePosition { at, y, d, disc }
 }
 
-pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: Mat, display: Option<Mat>) {
+/// `display`: the material and colour of the lit panel.
+pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: Mat, display: Option<(Mat, Color)>) {
     let c = &b.course;
     let s = st.side;
     let e = st.edge;
@@ -216,7 +217,7 @@ pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: Mat, display: Option<Mat>
     b.box_(Mat::RUBBER, at, s * (e + 0.113), y, 0.043, 0.374, w - 0.057, 0x333738);
     b.box_(Mat::STEEL, at, s * (e + 0.069), y, 0.061, 0.503, w + 0.005, 0x696c6d);
     b.face(plate, at, s * (e + 0.035), y, w, 0.5, yaw, WHITE, 0.);
-    let Some(display) = display else { return };
+    let Some((display, color)) = display else { return };
     // Cant the display towards the approaching cab. The outer edge sits in
     // the fixed pane, and the near corner stays outside the swept car body.
     let angle = -s * 0.71;
@@ -233,7 +234,7 @@ pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: Mat, display: Option<Mat>
         0.545,
         0.421,
         angle,
-        WHITE,
+        color,
         0.,
     );
 }
@@ -291,7 +292,7 @@ mod tests {
             let c = course(input);
             let b = Batch::new(&c, &kit, "");
             let at = c.stations.iter().map(|st| {
-                fit_stop_guide(&b, st, Mat::PAINT, (st.index % 3 != 0).then_some(Mat::LIGHT));
+                fit_stop_guide(&b, st, Mat::PAINT, (st.index % 3 != 0).then_some((Mat::LIGHT, WHITE)));
                 let p = stop_guide_position(&c, st);
                 Value::object([
                     ("indicator", indicator_distance(&c, st).into()),
