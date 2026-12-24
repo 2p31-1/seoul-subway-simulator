@@ -271,6 +271,14 @@ impl Coach {
             _ => 16,
         }
     }
+    // 문 옆에서 객실로 가는 쪽. 바깥에서 보는 글자의 오른쪽은 -side * z 방향이다.
+    // 5·6호차 사진의 19D←1C, 15D←1C와 3호차의 B→A 면을 바탕으로
+    // 나머지 면의 좌석군과 흐릿한 끝 번호는 이 모형의 편성 방향과 열 수로 추정했다.
+    fn seat_range(self, side: f64) -> String {
+        let (end, start) = if (side > 0.) != self.turned() { ('D', 'C') } else { ('B', 'A') };
+        let arrow = if self.door() * side > 0. { '→' } else { '←' };
+        format!("{}{end}{arrow}1{start}", self.rows())
+    }
     fn row(self, n: usize) -> f64 {
         let start = match self.number {
             1 | 6 => -6.51,
@@ -1644,24 +1652,28 @@ fn fluting(m: &CoachMesh, side: Surface, start: f64, end: f64, cab: bool, near: 
     }
     strip(COATED, LIP, 1.74, 1.89, 0., 0.);
     if cab {
+        // 급하게 꺾이는 흰 띠 윗모서리는 사선에서 수평으로 부드럽게 돈다.
+        let inside = side(taper(1.74), 1.74);
+        let corner = taper(1.89) - 0.24;
+        let run = (corner + 6.29) * 0.10 / 0.99;
+        let mut previous = side(corner - run, 1.79);
         m.quad(
             COATED,
             LIP,
             side(-6.29, 0.90),
             side(-5.97, 0.90),
-            side(taper(1.74), 1.74),
-            side(taper(1.89) - 0.24, 1.89),
+            inside,
+            previous,
             None,
             None,
             None,
         );
-        m.tri(
-            COATED,
-            LIP,
-            side(taper(1.89) - 0.24, 1.89),
-            side(taper(1.74), 1.74),
-            side(taper(1.89), 1.89),
-        );
+        for t in [0.25, 0.5, 0.75, 1.] {
+            let p = side(corner + run * (2. * t - 1.), 1.89 - 0.10 * (1. - t) * (1. - t));
+            m.tri(COATED, LIP, previous, inside, p);
+            previous = p;
+        }
+        m.tri(COATED, LIP, previous, inside, side(taper(1.89), 1.89));
     }
 }
 
@@ -1670,6 +1682,16 @@ const CREW_FRONT: f64 = CREW_Z - 0.16;
 const CREW_BACK: f64 = CREW_Z + 0.16;
 const CREW_LOW: f64 = 2.366;
 const CREW_HIGH: f64 = 3.126;
+
+// 승무원문 뒤에서 검은 면의 경계가 지붕으로 올라간다. 문 옆의 기울기를
+// 이어받아 꼭대기에서 완만하게 끝낸다. 경계는 측면 사진에서 읽은 근삿값이다.
+const SHOULDER_CUT: f64 = -7.40;
+fn roof_cut(y: f64) -> f64 {
+    let h = y - 3.24;
+    let slope = (SHOULDER_CUT + 7.63) / (3.24 - BAND);
+    SHOULDER_CUT + slope * h * (1. - 0.5 * h / (ROOF - 3.24))
+}
+
 // 승무원문 창을 가로지르는 내장판과 외판의 해당 부분만 자른다.
 fn crew_sheet(m: &CoachMesh, f: Finish, c: f64, side: Surface, z0: f64, y0: f64, z1: f64, y1: f64) {
     let (a, b) = (z0.max(CREW_FRONT), z1.min(CREW_BACK));
@@ -1710,13 +1732,19 @@ fn crew_paint(m: &CoachMesh, side: Surface) {
         ],
     );
     m.sheet(ENAMEL, MASK, side, CREW_FRONT, CREW_HIGH, CREW_BACK, 3.24, None);
-    m.fill(
-        ENAMEL,
-        RED,
-        side,
-        &[[-7.63, lower(-7.63)], [-6.91, 2.94], [-6.69, BAND], [-7.63, BAND]],
-    );
-    m.tri(ENAMEL, MASK, side(-7.63, BAND), side(-7.40, 3.24), side(-7.63, 3.24));
+    // 창 위의 수평선과 사선을 접선으로 잇는다. 끝은 폭이 0이므로 삼각형으로 닫는다.
+    let mut bottom = side(-7.63, lower(-7.63));
+    let mut top = side(-7.63, BAND);
+    let bend = 2. * (BAND - 2.94) / STRIPE_SLOPE;
+    for t in [0., 0.25, 0.5, 0.75] {
+        let z = -6.91 + bend * t;
+        let next = side(z, BAND - (BAND - 2.94) * (1. - t) * (1. - t));
+        let rim = side(z, BAND);
+        m.quad(ENAMEL, RED, bottom, next, rim, top, None, None, None);
+        (bottom, top) = (next, rim);
+    }
+    m.tri(ENAMEL, RED, bottom, side(-6.91 + bend, BAND), top);
+    m.tri(ENAMEL, MASK, side(-7.63, BAND), side(SHOULDER_CUT, 3.24), side(-7.63, 3.24));
 }
 fn crew(m: &CoachMesh, s: f64, near: bool) {
     let side = |d| side_at(s * (HALF + d));
@@ -1870,7 +1898,7 @@ fn shell(m: &CoachMesh, glass: &CoachMesh, car: Coach, s: f64, near: bool) {
     let mut front = vec![];
     let mut roof = vec![];
     for &[y, x, _] in &PROFILE[10..] {
-        let cut = if car.cab() { -7.40 - (y - 3.24) * 1.30 } else { a };
+        let cut = if car.cab() { roof_cut(y) } else { a };
         if car.cab() {
             front.push(vec![[s * x, y, a], [s * x, y, cut]]);
         }
@@ -2037,7 +2065,11 @@ fn fixtures(model: &mut Model, car: &mut Car, spec: Coach, node: usize, switches
 }
 
 const LABEL: Mat = mat("itx labels");
-fn fittings(kit: &Surfaces) {
+// 같은 줄의 차호·왼쪽 호차판·오른쪽 호차판·전광판을 분리해 반대쪽 화살표도 정방향으로 읽힌다.
+fn seat_column(side: f64) -> f64 {
+    if side < 0. { 119. } else { 211. }
+}
+fn glazing(kit: &Surfaces) {
     if !kit.has(WINDOW) {
         kit.set(
             "itx window",
@@ -2062,12 +2094,19 @@ fn fittings(kit: &Surfaces) {
                 depth_write: false,
                 opacity: 0.245,
                 side: Side::Double,
-                roughness: 0.073,
+                // 안에서 내다보는 투과율은 유지하고 굽은 유리에 비치는 지붕과 하늘을 보강한다.
+                polish: 0.80,
+                env_map_intensity: 1.22,
+                roughness: 0.06,
                 metalness: 0.07,
                 ..Material::standard()
             },
         );
     }
+}
+
+fn fittings(kit: &Surfaces) {
+    glazing(kit);
     for (name, tint, brightness) in [(CAB_LIGHT, 0xfff2dc, 0.32), (ROOM_LIGHT, 0xfff8eb, 1.57), (MARKER, 0xff3324, 0.9)] {
         if !kit.has(mat(name)) {
             kit.set(
@@ -2085,7 +2124,8 @@ fn fittings(kit: &Surfaces) {
     if kit.has(LABEL) {
         return;
     }
-    // 승강장에 보이는 차호와 호차판, 행선지와 무관한 고정 안내. 도안·로고는 넣지 않는다.
+    // 전광판 윗줄 왼쪽은 호차, 오른쪽은 열번, 아랫줄은 행선이다.
+    // 차종마다 공유하는 모형에 운행별 정보가 없으므로 열번과 행선 칸은 꺼 둔다.
     use super::{Align, Arc, Baseline, Font, LETTERS, canvas_map, color, hex};
     let atlas = |lit| {
         canvas_map(512., 512., |c, w, h| {
@@ -2103,22 +2143,37 @@ fn fittings(kit: &Surfaces) {
             };
             for (i, n) in [0, 1, 2, 3, 4, 9].into_iter().enumerate() {
                 let y = i as f64 * 80.;
+                let car = Coach { number: i + 1 };
                 if !lit {
-                    write(&format!("21060{n}"), 102., y + 40., 47., 0xf3f1e8);
-                    c.set_fill_style(hex(0x204b91));
-                    c.fill_rect(212., y + 3., 84., 74.);
-                    c.set_fill_style(hex(0xf0eee3));
-                    c.fill_rect(212., y + 45., 84., 32.);
-                    write(&format!("{}호차", i + 1), 254., y + 24., 25., 0xffffff);
-                    write("일반실", 254., y + 61., 20., 0x13273f);
+                    write(&format!("21060{n}"), 58., y + 40., 26., 0xf3f1e8);
+                    for side in SIDES {
+                        let x = seat_column(side) + 44.;
+                        c.set_fill_style(hex(0x1b4591));
+                        c.fill_rect(x - 42., y + 2., 84., 36.);
+                        c.set_fill_style(hex(0xf7efdb));
+                        c.fill_rect(x - 42., y + 40., 84., 38.);
+                        write(&format!("{}호차", car.number), x, y + 15., 21., 0xffffff);
+                        write("car number", x, y + 31., 10., 0xffffff);
+                        write("좌석번호", x, y + 48., 13., 0x18335c);
+                        write(&car.seat_range(side), x, y + 67., 18., 0x102d57);
+                    }
                     c.set_fill_style(hex(0x171513));
                     c.fill_rect(307., y + 2., 201., 76.);
                 }
-                write(&format!("{}호차  CAR {}", i + 1, i + 1), 407., y + 23., 29., 0xe9bd50);
-                write("일 반 실", 407., y + 57., 29., 0xff5041);
-                c.set_fill_style(hex(0x181513));
-                for j in 0..16 {
-                    c.fill_rect(308., y + j as f64 * 5., 199., 0.78);
+                let green = 0x68eb68;
+                c.set_stroke_style(hex(green));
+                c.set_line_width(2.);
+                c.begin_path();
+                c.round_rect(315., y + 8., 34., 29., 2.);
+                c.stroke();
+                write(&car.number.to_string(), 332., y + 23., 27., 0xffb02a);
+                write("호차", 381., y + 23., 27., green);
+                c.set_fill_style(hex(if lit { 0x000000 } else { 0x080d10 }));
+                for j in 0..39 {
+                    c.fill_rect(311. + j as f64 * 5., y + 5., 0.85, 70.);
+                }
+                for j in 0..14 {
+                    c.fill_rect(311., y + 5. + j as f64 * 5., 193., 0.85);
                 }
             }
             if !lit {
@@ -2146,8 +2201,8 @@ fn fittings(kit: &Surfaces) {
 fn markings(m: &CoachMesh, text: &CoachMesh, car: Coach, s: f64, information: bool) {
     let d = car.door();
     let side = |extra| side_at(s * (HALF + extra));
-    let label = |left, width, z, y, w, h, offset| {
-        let uv = [left, (car.number - 1) as f64 * 80., width, 80.].map(|v| v / 512.);
+    let label = |left, width, height, z, y, w, h, offset| {
+        let uv = [left, (car.number - 1) as f64 * 80. + (80. - height) * 0.5, width, height].map(|v| v / 512.);
         text.sticker(COATED, uv, &|u, h| side(offset)(z - s * u, h), 0., y, w, h);
     };
     let panel = d - 1.842 * d.signum();
@@ -2155,14 +2210,14 @@ fn markings(m: &CoachMesh, text: &CoachMesh, car: Coach, s: f64, information: bo
     m.round(RUBBERY, BLACK, &side(0.01), panel, panel_y, 0.541, 0.244, 0.027, 3.);
     m.ring(STEEL, FRAME, &side(0.013), panel, panel_y, 0.527, 0.233, 0.021, 0.013);
     if information {
-        label(305., 205., panel, panel_y, 0.46, 0.185, 0.017);
+        label(305., 205., 80., panel, panel_y, 0.46, 0.185, 0.017);
     } else {
         // 기존 캔버스의 비어 있는 여백을 가리키면 꺼진 흑색 표시기와 인쇄 차호만 남는다.
         let blank = [0.06, 0.954, 0.15, 0.032];
         text.sticker(COATED, blank, &|u, h| side(0.017)(panel - s * u, h), 0., panel_y, 0.46, 0.185);
     }
-    label(210., 88., d + 0.811 * d.signum(), 1.992, 0.202, 0.163, 0.013);
-    label(0., 205., 0., 1.356, 0.592, 0.181, 0.01);
+    label(seat_column(s), 88., 80., d + 0.811 * d.signum(), 2.01, 0.202, 0.19, 0.013);
+    label(0., 116., 46., 0., 1.356, 0.592, 0.181, 0.01);
     if car.cab() {
         text.sticker(
             COATED,
@@ -3119,6 +3174,54 @@ fn consist(lights: Lights) -> (Detail, Vec<Control>) {
 mod tests {
     use super::*;
     use std::{collections::HashMap, sync::Arc};
+
+    #[test]
+    fn seat_plates_face_the_saloon_on_both_sides() {
+        assert_eq!(Coach { number: 5 }.seat_range(-1.), "19D←1C");
+        assert_eq!(Coach { number: 6 }.seat_range(-1.), "15D←1C");
+        assert!(Coach { number: 3 }.seat_range(-1.).ends_with("B→1A"));
+        for number in 1..=6 {
+            let car = Coach { number };
+            for s in SIDES {
+                let signs = |on| {
+                    let text = mesh();
+                    markings(&mesh(), &text, car, s, on);
+                    text.take().body.vertices
+                };
+                let on = signs(true);
+                let off = signs(false);
+                // 전광판만 꺼지고 좌석 안내와 옆 번호는 같은 면에 남는다.
+                assert_ne!(on[0].uv, off[0].uv);
+                assert_eq!(&on[4..], &off[4..]);
+                let plate = &on[4..8];
+                assert_eq!(f64::from(plate[0].uv[0]) * 512., seat_column(s));
+                assert!(plate.iter().all(|v| v.position[1] > 1.89));
+                let right = f64::from(plate[1].position[2] - plate[0].position[2]);
+                let arrow = if car.seat_range(s).contains('→') { right } else { -right };
+                assert!(arrow * car.door() < 0.);
+                assert!(on[8].uv[0] < plate[0].uv[0] && plate[1].uv[0] < on[0].uv[0]);
+            }
+        }
+    }
+
+    #[test]
+    fn cab_glass_keeps_visibility_and_roof_paint_does_not_double_back() {
+        let kit = Surfaces::default();
+        glazing(&kit);
+        let glass = kit.material(mat(FRONT_GLASS));
+        assert_eq!(glass.side, Side::Double);
+        assert!(glass.transparent && !glass.depth_write && glass.vertex_colors);
+        assert_eq!(glass.opacity, 0.245);
+        assert_eq!(kit.material(WINDOW).opacity, 0.53);
+        assert!(glass.polish > 0.735 && glass.polish <= 1. && glass.env_map_intensity > 1.);
+        assert_eq!(roof_cut(3.24), SHOULDER_CUT);
+        let mut last = -7.63;
+        for &[y, _, _] in &PROFILE[10..] {
+            let cut = roof_cut(y);
+            assert!(cut > last && cut < -6.91);
+            last = cut;
+        }
+    }
 
     #[test]
     fn openings_seats_and_formation() {

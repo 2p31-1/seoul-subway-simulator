@@ -413,7 +413,8 @@ fn windscreen(m: &CoachMesh, g: &CoachMesh, s: f64) {
             [x + s * 0.047, y, z]
         })
         .collect::<Vec<V>>();
-    m.tube(TRIM, rgb(0xc8c6bb), &rail, 0.038, 8., false);
+    // 정면에서 드러나는 안쪽 테두리는 검은 실링이다. 위쪽 차광막은 밝은 색을 유지한다.
+    m.tube(RUBBERY, SEAL, &rail, 0.038, 8., false);
 }
 
 // 실차의 흰 띠는 연결기 덮개 옆에서 좁아지고 승무원문 앞까지 넓어진다.
@@ -946,6 +947,22 @@ fn leaf(s: f64, reverse: bool, range: Range, lights: Lights) -> Shapes {
     Shapes::pack(m, g, mesh())
 }
 
+// 문 앞에서 객실 안쪽으로 읽는 순서. 1호는 15A 휠체어 공간부터, 4호의 1A·B는 짐칸이라
+// 첫 좌석을 1C로 추정한다. 판을 마주 보면 양측 출입문에서 양 끝의 순서도 뒤집힌다.
+fn seat_range(i: usize, right: bool) -> String {
+    let (near, far) = [("15A", "1A"), ("1A", "19D"), ("1A", "18D"), ("1C", "16D")][i];
+    if right {
+        format!("{near}→{far}")
+    } else {
+        format!("{far}←{near}")
+    }
+}
+
+// 호차별 112 px 띠의 오른쪽을 상하로 나눈다. 왼쪽 화살표가 위, 오른쪽 화살표가 아래다.
+fn seat_rect(i: usize, right: bool) -> [f64; 4] {
+    [397., (i * 112 + usize::from(right) * 56 + 1) as f64, 114., 54.]
+}
+
 fn materials(kit: &Surfaces) {
     if kit.has(LABEL) {
         return;
@@ -977,7 +994,6 @@ fn materials(kit: &Surfaces) {
         },
     );
     use super::{Align, Arc, Baseline, Font, LETTERS, canvas_map, color, hex};
-    // 상표 없이 차호, 좌석 범위와 호차만 고정. 행선은 운행 계통에 따라 바뀌므로 넣지 않는다.
     let atlas = |on| {
         canvas_map(512., 512., |c, w, h| {
             c.clear_rect(0., 0., w, h);
@@ -996,17 +1012,33 @@ fn materials(kit: &Surfaces) {
                 let y = i as f64 * 112.;
                 if !on {
                     write(no, 274., y + 56., 52., 0xeff0ec);
-                    write("좌석번호", 454., y + 34., 22., 0xeeeeea);
-                    write(["15A←1A", "19D←1A", "18D←1A", "16D←1C"][i], 454., y + 69., 23., 0xeeeeea);
+                    for right in [false, true] {
+                        let [x, top, w, _] = seat_rect(i, right);
+                        write("좌석번호", x + w / 2., top + 13., 17., 0xeeeeea);
+                        write(&seat_range(i, right), x + w / 2., top + 37., 23., 0xeeeeea);
+                    }
                     c.set_fill_style(hex(0x141719));
                     c.fill_rect(0., y, 132., 110.);
                 }
-                write(&format!("{}  Car", i + 1), 66., y + 21., 32., 0x53edaf);
-                write(&format!("{} 호차", i + 1), 66., y + 55., 30., 0xfed24b);
-                write("일반실", 66., y + 88., 28., 0xff4040);
+                // 상단은 녹색 테두리·황색 호차. make_detail은 차종만 받으므로 편별 열번(황색)과
+                // 행선(적색)이 들어갈 중·하단은 공용 모형에 고정하지 않고 소등해 둔다.
+                let green = 0x43eda0;
+                c.set_fill_style(hex(green));
+                for x in [9., 56.] {
+                    c.fill_rect(x, y + 14., 3., 26.);
+                }
+                for top in [14., 37.] {
+                    c.fill_rect(9., y + top, 50., 3.);
+                }
+                write(&(i + 1).to_string(), 34., y + 27., 23., 0xffea69);
+                write("Car", 92., y + 27., 28., green);
+                // 점 사이의 어두운 격자. 인쇄면에만 남고 꺼진 두 줄은 빛을 내지 않는다.
+                c.set_fill_style(hex(if on { 0 } else { 0x080b0e }));
+                for j in 0..30 {
+                    c.fill_rect(6. + 4. * j as f64, y + 8., 0.61, 96.);
+                }
                 for j in 0..24 {
-                    c.set_fill_style(hex(0x24171c));
-                    c.fill_rect(0., y + 4.5 * j as f64, 132., 0.61);
+                    c.fill_rect(6., y + 8. + 4. * j as f64, 120., 0.61);
                 }
             }
             if !on {
@@ -1035,10 +1067,10 @@ fn labels(m: &CoachMesh, t: &CoachMesh, i: usize, s: f64, information: bool) {
     let z = d + d.signum() * 0.741;
     let at = side_at(s * (HALF + 0.019));
     m.round(RUBBERY, SEAL, &at, z, 2.308, 0.351, 0.372, 0.025, 3.);
-    let sticker = |x, w, origin, y, width, height| {
+    let sticker = |rect: [f64; 4], origin, y, width, height| {
         t.sticker(
             COATED,
-            [x, 112. * i as f64, w, 111.].map(|v| v / 512.),
+            rect.map(|v| v / 512.),
             &|u, h| [s * (HALF + 0.023), h, origin - s * u],
             0.,
             y,
@@ -1046,11 +1078,14 @@ fn labels(m: &CoachMesh, t: &CoachMesh, i: usize, s: f64, information: bool) {
             height,
         );
     };
+    let top = 112. * i as f64;
     if information {
-        sticker(0., 132., z, 2.308, 0.317, 0.308);
+        sticker([0., top, 132., 111.], z, 2.308, 0.317, 0.308);
     }
-    sticker(396., 116., z, 1.992, 0.283, 0.205);
-    sticker(141., 253., -1.14, 1.32, 0.435, 0.213);
+    // 스티커 가로축 u는 국소 z에 -s 배율로 대응한다. 차 전체가 돌아가도 부호는 유지된다.
+    let right = s * (z - d) > 0.;
+    sticker(seat_rect(i, right), z, 1.992, 0.298, 0.15);
+    sticker([141., top, 253., 111.], -1.14, 1.32, 0.435, 0.213);
     m.box_(STEEL, FRAME, at(0., 3.209), [0.058, 0.124, 0.173]);
     for k in 0..3 {
         let z = 0.054 * (k as f64 - 1.);
@@ -2839,6 +2874,41 @@ fn interior(m: &CoachMesh, g: &CoachMesh, i: usize, lights: Lights) {
 mod tests {
     use super::*;
     use std::{collections::HashMap, sync::Arc};
+
+    #[test]
+    fn seat_marks_follow_the_external_door_on_each_side() {
+        // 차량 국소 좌표 -x, +x 순서. 안내기를 끈 뒤에도 인쇄된 좌석 범위는 남는다.
+        let signs = [
+            ["1A←15A", "15A→1A"],
+            ["1A→19D", "19D←1A"],
+            ["18D←1A", "1A→18D"],
+            ["16D←1C", "1C→16D"],
+        ];
+        for (i, marks) in signs.into_iter().enumerate() {
+            for (s, expected) in SIDES.into_iter().zip(marks) {
+                for on in [false, true] {
+                    let t = mesh();
+                    labels(&mesh(), &t, i, s, on);
+                    let printed = t.take().body;
+                    assert_eq!(printed.vertices.len(), if on { 12 } else { 8 });
+                    let card = printed
+                        .vertices
+                        .chunks_exact(4)
+                        .find(|q| (q[0].position[1] - 2.067).abs() < 0.001)
+                        .unwrap();
+                    // 좌우 꼭짓점 중 실제 출입문에 더 가까운 모서리로 인쇄 방향을 판정한다.
+                    let left = card[0].position[2] as f64;
+                    let right = card[1].position[2] as f64;
+                    let door_on_right = (door(i) - right).abs() < (door(i) - left).abs();
+                    assert_eq!(seat_range(i, door_on_right), expected);
+                    let top = 112. * i as f32 + if door_on_right { 57. } else { 1. };
+                    assert_eq!(card[0].uv.map(|v| v * 512.), [397., 512. - top]);
+                    assert_eq!(card[2].uv.map(|v| v * 512.), [511., 512. - top - 54.]);
+                }
+            }
+        }
+    }
+
     #[test]
     fn six_lighting_circuits() {
         // 기본 주행 상태에서 한 회로씩 끄고 실제 메시의 발광값을 확인한다.
