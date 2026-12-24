@@ -2,6 +2,7 @@
 use super::board::{BoardInput, FarBoard, StationBoard};
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
 use super::lane_station::{facing, on_map};
+use crate::seoul::lanes::Lane;
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
 use super::geometry::{OnStreet, random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
@@ -416,6 +417,11 @@ impl Station {
         }
         let own_hall = |hall: Arc<concourse::Hall>| match &rider.track.lane {
             Some(lane) if shared.is_some() => keep_hall(rider, stop_at, concourse::Hall { lane: Some(lane.clone()), ..(*hall).clone() }),
+            None if shared.is_some() => {
+                // The station of the trains on the lane, seen from the reference course.
+                let lane = Arc::new(Lane { course: c.clone(), points: vec![] });
+                keep_hall(rider, stop_at, concourse::Hall { lane: Some(lane), ..(*hall).clone() })
+            }
             _ => hall,
         };
         // Halls that no `Core` keeps, such as those over surface stations.

@@ -352,6 +352,8 @@ pub fn turn_exits(map: &Course, c: &Course, st: &Platform, list: &[PlatformExit]
 pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, aprons: &[Apron], far: Option<Face>, divided: bool) -> Vec<PlatformExit> {
     let f = c.line.train.floor - 0.026;
     let side = st.side;
+    // The edge the train stops at, and the way from it onto the platform.
+    let face = far.unwrap_or(Face { x: side * st.edge, s: side });
     let mut routes: Vec<PlatformExit> = vec![];
     let mut treads: Vec<Tread> = boxes.iter().filter_map(tread).collect();
     let ground = ground_gate(c, st).filter(|gate| side == gate.town);
@@ -469,9 +471,9 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 }
             }
             ("Km", "G100") => {
-                let wall = side * (st.edge + st.width.unwrap_or(0.));
+                let wall = face.x + face.s * st.width.unwrap_or(0.);
                 let d = st.d - dir * 9.6;
-                level(d, wall - side * 0.5, d, wall + side * 4.6, 1.6);
+                level(d, wall - face.s * 0.5, d, wall + face.s * 4.6, 1.6);
             }
             // Through the middle gate of the building behind the platform.
             ("KcN" | "KcD", "K336") => {
@@ -489,8 +491,8 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             }
             // Through the wide end of the hall, between its two piers.
             ("K6", "648") => {
-                let back = side * (st.edge + st.width.unwrap_or(4.4));
-                level(st.d + dir * 73.5, back - side * 0.7, st.d + dir * 73.5, back + side * 4.4, 1.8);
+                let back = face.x + face.s * st.width.unwrap_or(4.4);
+                level(st.d + dir * 73.5, back - face.s * 0.7, st.d + dir * 73.5, back + face.s * 4.4, 1.8);
             }
             ("K9", "901") => {
                 for lane in [-0.485, 0.485] {

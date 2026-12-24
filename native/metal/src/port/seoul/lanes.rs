@@ -105,6 +105,23 @@ fn opposite(course: Arc<Course>) -> Lane {
 fn reversed<T, U>(list: &[T], each: impl Fn(&T) -> U) -> Vec<U> {
     list.iter().rev().map(each).collect()
 }
+/// 한쪽 승강장에만 붙은 셋째 선로(강동, 광명사거리, 새절, 수서)를 반대 방향에서도
+/// 적는다. 거리는 그대로 두고 반대 선로에서 잰다(`scene/turnout.rs`의 `lone_road`).
+fn mirror_third_roads(pair: &mut [Track; 2]) {
+    let seen = |own: &TrackStop| match own.siding.as_deref()? {
+        "beside" => Some("across".to_string()),
+        "behind" => Some("beyond".to_string()),
+        _ => None,
+    };
+    let [down, up] = pair;
+    for (a, b) in down.stops.iter_mut().zip(up.stops.iter_mut().rev()) {
+        if let Some(kind) = seen(a) {
+            b.siding = Some(kind);
+        } else if let Some(kind) = seen(b) {
+            a.siding = Some(kind);
+        }
+    }
+}
 /// `pair[1]`을 `pair[0]`이 만드는 기준 선형의 차선으로 바꾼다. 역의 성격(승강장
 /// 번호, 문이 열리는 쪽, 대피선)은 상행의 것을 두고, 자리와 높이는 기준을 따른다.
 pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
@@ -112,6 +129,8 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     if down.stops.len() != up.stops.len() || down.stops.iter().zip(up.stops.iter().rev()).any(|(a, b)| a.i != b.i) {
         return;
     }
+    mirror_third_roads(pair);
+    let [down, up] = &*pair;
     let build = |dir: f64, track: Track| {
         let track = Arc::new(track);
         Arc::new(Course::new(line, dir, &HashMap::from([(line.code.clone(), [track.clone(), track])])))

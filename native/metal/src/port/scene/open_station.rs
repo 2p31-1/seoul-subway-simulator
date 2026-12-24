@@ -199,14 +199,6 @@ pub fn station_doors(
             None => labels.header,
         }),
     };
-    // The return train at Yeoju faces the opposite end of the island.
-    let turned: Vec<f64>;
-    let positions = if kh && other && st.stop.code == "K420" {
-        turned = positions.iter().rev().map(|d| a + z - d).collect();
-        &turned
-    } else {
-        positions
-    };
     let dobong = b.course.line.code == "K7" && st.stop.code == "710";
     let dangsan = c.line.code == "K2" && st.stop.code == "237";
     let jayang = b.course.line.code == "K7" && st.stop.code == "728";

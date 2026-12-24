@@ -344,13 +344,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         None
     };
     let (mut path, mut distances) = trace(changed.as_ref().unwrap_or(legs));
-    // At Yeoju the mapped stop nodes are near opposite ends of the
-    // island. Locate the formation centres with room for the leading cab.
+    // At Yeoju the mapped stop nodes are 78 m apart, each at the leading cab of
+    // a four-car train in the middle of the island (OSM 628199084 and 628199087).
+    // Both trains stop there, 40.9 m short of the node of the arriving one.
     // Moving the first point changes chainage for every subsequent point.
     if kh {
         let n = path.len();
         let (end, inner) = if down { (n - 1, path[n - 2]) } else { (0, path[1]) };
-        let shift = if down { 15.2 } else { -11.45 };
+        let shift = if down { 40.9 } else { -37.1 };
         let [x, z, _] = path[end];
         let fraction = shift / hypot(&[inner[0] - x, inner[1] - z]);
         path[end][0] += fraction * (inner[0] - x);
@@ -364,6 +365,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         }
     }
     let mut markers = distances.clone();
+    // The survey fractions of the last leg are those between the nodes.
+    if kh {
+        if down {
+            *markers.last_mut().expect("no stops") += 40.9;
+        } else {
+            markers[0] = 37.1;
+        }
+    }
     // A stop_position at the leading end of a train is not the centre of
     // its platform. Project the shared map pin back onto each physical rail,
     // restricting the search window so a neighbouring line cannot win.

@@ -104,7 +104,9 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
     }
     let s = c.nearest(d);
     let mut out = vec![0.];
-    if !shared_route(c, d, 0.) && !(s.layout.as_deref() == Some("stacked") && (d - s.d).abs() < 360.) {
+    // 김포공항의 두 선로는 층이 다른 따로 난 굴로 들어온다. 장암과 신내는 단선이 끝나면 두 선로를 모두 그린다.
+    let apart = s.layout.as_deref() == Some("stacked") && matches!(s.stop.code.as_str(), "902" | "A05") && (d - s.d).abs() < 360.;
+    if !shared_route(c, d, 0.) && !apart {
         out.push(gap_at(c, d));
     }
     if on_map(c, d) {
