@@ -1,7 +1,7 @@
 //! `src/scene/stations/nine-ceiling.ts`.
 use crate::geom::Vector3;
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, P, ProfilePoint};
 
 /// Inside of a ticket hall.
@@ -364,8 +364,17 @@ pub fn nine_clear(id: &str) -> bool {
     id == "920"
 }
 /// Columns of rammed earth on a pale round foot at Hanseong Baekje: photo 32304.
-pub fn nine_column(b: &Batch, id: &str, d: f64, x: f64, y: f64, r: f64, h: f64) {
+/// Elsewhere four curved panels go round a column, with upright joints between
+/// them (27394, 30230, 40857 and 29362). Where the joints face is an estimate.
+#[allow(clippy::too_many_arguments)]
+pub fn nine_column(b: &Batch, id: &str, d: f64, x: f64, y: f64, r: f64, h: f64, panels: bool) {
     if id != "935" {
+        if panels && !WEB_LOOK {
+            for s in [-1., 1.] {
+                b.box_(Mat::BASE, d + s * r, x, y + h / 2., 0.012, h - 0.2, 0.006, 0x8c8f90);
+                b.box_(Mat::BASE, d, x + s * r, y + h / 2., 0.006, h - 0.2, 0.012, 0x8c8f90);
+            }
+        }
         return;
     }
     b.pole(Mat::GRANITE, d, x, y + 0.02, r + 0.34, 0.04, 0xd9cbb4);

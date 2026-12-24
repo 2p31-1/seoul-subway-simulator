@@ -4,7 +4,7 @@ use super::turnout::{Axis, rail_centre};
 use crate::course::{Course, Frame};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Instance, Model, Range, Reach};
 use crate::texture::{Filter, Format, Texture};
 use std::cell::OnceCell;
@@ -158,8 +158,9 @@ pub fn line_one_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64) {
         0.,
         if flip { -roll } else { roll },
     );
-    for side in [-1., 1.] {
-        let centre = side * g;
+    // The bearer also carries the rails of the road that branches off.
+    let second = (!WEB_LOOK && extra.abs() > 0.3).then_some(extra);
+    for centre in std::iter::once(0.).chain(second).flat_map(|road| [road - g, road + g]) {
         let (u, v) = (x + centre * cos + 0.155 * sin, centre * sin - 0.155 * cos);
         b.box_r(Mat::RUBBER, d, u, v, 0.169, 0.012, 0.193, 0x382e26, 0., 0., roll);
     }
@@ -560,7 +561,8 @@ impl Road {
         self.chips.push(part);
     }
     fn fasten(&mut self, f: &Fastening, position: f64) {
-        if self.taken(position) {
+        let shared = self.taken(position);
+        if shared && WEB_LOOK {
             return;
         }
         for (k, [mut seat, mut clip]) in f.parts.into_iter().enumerate() {
@@ -568,6 +570,10 @@ impl Road {
             let Spot { sign, sin, cos, .. } = f.spot;
             let at = f.spot.seen(self.layer.center, position + centre * cos, centre * sign * sin);
             (seat.columns[3], clip.columns[3]) = (at, at);
+            // Beside the player's road only the rails it does not have.
+            if shared && ((position + centre).abs() - self.rail).abs() < 0.3 {
+                continue;
+            }
             let [seat_reach, clip_reach] = &f.reach[k % 2];
             clip_reach.cover(&mut self.spheres[1], &at);
             seat_reach.cover(&mut self.spheres[2], &at);
@@ -607,12 +613,120 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64) -> f64 {
         1.65,
         Sweep { shift: Some(axis), lum: Some(&|_, _, _| dim), banked: true, uv_origin: origin, ..Sweep::default() },
     );
+    if !WEB_LOOK && z > a {
+        let bed = Bed::new(a, z, axis, *tone.clone().multiply_scalar(dim * (1. + 0.08 * pale)), origin);
+        let before = b.beds.borrow().clone();
+        for other in &before {
+            bed.show_through(b, other);
+            other.show_through(b, &bed);
+        }
+        b.beds.borrow_mut().push(bed);
+    }
     pale
+}
+
+/// Where the ballast of one road lies.
+#[derive(Clone)]
+pub(super) struct Bed {
+    a: f64,
+    z: f64,
+    /// Offsets of the road, `STEP` metres apart.
+    at: Arc<[f64]>,
+    tone: Color,
+    origin: f64,
+}
+const STEP: f64 = 0.5;
+/// The rails in the shading of the bed, from its axis.
+const RAIL: f64 = 0.751;
+impl Bed {
+    fn new(a: f64, z: f64, axis: Axis, tone: Color, origin: f64) -> Self {
+        let n = ((z - a) / STEP).ceil() as usize;
+        Self { a, z, at: (0..=n).map(|i| axis(js::min(z, a + i as f64 * STEP))).collect(), tone, origin }
+    }
+    fn offset(&self, d: f64) -> f64 {
+        let t = ((d - self.a) / STEP).clamp(0., (self.at.len() - 1) as f64);
+        let i = (t as usize).min(self.at.len().saturating_sub(2));
+        self.at[i] + (self.at[i + 1] - self.at[i]) * (t - i as f64)
+    }
+    /// The stretches where the ballast of `over` hides the dark stone under
+    /// the rail on side `s`, which lies in a shallow trough.
+    fn hidden(&self, over: &Bed, s: f64) -> Vec<[f64; 2]> {
+        let (a, z) = (js::max(self.a, over.a), js::min(self.z, over.z));
+        let mut out: Vec<[f64; 2]> = vec![];
+        let mut d = a;
+        while d < z - 0.01 {
+            let e = js::min(z, d + STEP);
+            let there = |d: f64| {
+                let gap = self.offset(d) - over.offset(d);
+                gap.abs() > 0.1 && surface_height((gap + s * RAIL).abs()) > surface_height(RAIL) - 0.012
+            };
+            if there(d) || there(e) {
+                match out.last_mut() {
+                    Some(last) if last[1] == d => last[1] = e,
+                    _ => out.push([d, e]),
+                }
+            }
+            d = e;
+        }
+        out
+    }
+    /// Two roads part at a turnout and their beds overlap. The higher stone of
+    /// one then buries the trough under the inner rail of the other, and only
+    /// the outer two of the four dark bands were left. Lay the buried ones on top.
+    fn show_through(&self, b: &Batch, over: &Bed) {
+        for s in [-1., 1.] {
+            for [a, z] in self.hidden(over, s) {
+                let shift = |d: f64| self.offset(d);
+                let height = |d: f64, x: f64, lift: f64| {
+                    let gap = self.offset(d) - over.offset(d);
+                    let cant = js::sin(b.frame(d).roll) * b.layout_sign(d);
+                    js::max(surface_height(x.abs()), surface_height((x + gap).abs()) + gap * cant) + lift
+                };
+                let band = [(-0.36, -0.008, 0.93), (-0.22, 0.004, 0.82), (-0.09, 0.009, 0.62), (0., 0.01, 0.54), (0.09, 0.009, 0.62), (0.22, 0.004, 0.82), (0.36, -0.008, 0.93)];
+                b.sweep_with(
+                    TRACK_BALLAST,
+                    a,
+                    z,
+                    &band.map(|(x, lift, k)| P3(s * RAIL + x, lift, k)),
+                    self.tone,
+                    TILE,
+                    STEP,
+                    Sweep { shift: Some(&shift), height: Some(&height), banked: true, uv_origin: self.origin, u_start: 1.96815 + s * RAIL - 0.36, ..Sweep::default() },
+                );
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn four_rails_have_four_dark_bands() {
+        // The offset grows from none to 4 m, as at a turnout.
+        let open = |d: f64| 4. * smoothstep(d, 10., 110.);
+        let (main, branch) = (Bed::new(0., 120., &|_| 0., Color::of(0xffffff), 0.), Bed::new(0., 120., &open, Color::of(0xffffff), 0.));
+        let shown = |bed: &Bed, over: &Bed, s: f64, d: f64| {
+            let gap = bed.offset(d) - over.offset(d);
+            let buried = surface_height((gap + s * RAIL).abs()) > surface_height(RAIL) + 1e-9;
+            !buried || bed.hidden(over, s).iter().any(|r| d >= r[0] && d <= r[1])
+        };
+        for i in 0..=480 {
+            let d = f64::from(i) * 0.25;
+            if open(d) < 0.12 {
+                continue;
+            }
+            for s in [-1., 1.] {
+                assert!(shown(&main, &branch, s, d) && shown(&branch, &main, s, d), "{d} m, 벌어진 폭 {:.2}, 쪽 {s}", open(d));
+            }
+        }
+        // Only the inner rails are ever buried, and nothing is added once the beds part.
+        let last = main.hidden(&branch, 1.).last().unwrap()[1];
+        assert!(!main.hidden(&branch, 1.).is_empty() && open(last) < 2.6, "{last}");
+        let far = Bed::new(0., 120., &|_| 4., Color::of(0xffffff), 0.);
+        assert!([-1., 1.].iter().all(|s| main.hidden(&far, *s).is_empty() && far.hidden(&main, *s).is_empty()));
+    }
     use crate::oracle::{Value, check, course};
     use crate::scene::{rail_ground::bank_surface, verge::barriers, way::track_section};
 
