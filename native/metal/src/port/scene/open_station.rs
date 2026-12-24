@@ -48,7 +48,7 @@ use super::stations::idle_edge::{idle_fill, middle_pair};
 use super::stations::incheon_screens::{glass_marks, screen_look};
 use super::stations::station_front::station_front;
 use super::stations::canopies::{VENDORS, canopies, canopy_wires, lift, name_strip, station_roof, tube_post, vendors, waiting_room};
-use super::stations::cheongnyangni::{DECK_REACH, DECK_UNDER, cheongnyangni, cheongnyangni_floor, cheongnyangni_hall};
+use super::stations::cheongnyangni::{DECK_REACH, DECK_UNDER, cheongnyangni, cheongnyangni_floor, cheongnyangni_hall, hall_span};
 use super::stations::cheonmasan::{cheonmasan_brace, cheonmasan_ceiling, cheonmasan_wall, window_bays};
 use super::stations::line34_props::{platform_lift, post_stripes, wall_locker, wall_locker_color};
 use super::stations::refuge_walls::refuge_wall;
@@ -1383,7 +1383,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     }
     let lobby = cheongnyangni(&c.line.code, &st.stop.code);
     if lobby {
-        cheongnyangni_hall(b, st, lo, hi);
+        if let Some([lo, hi]) = hall_span(c, st, lo, hi) {
+            cheongnyangni_hall(b, st, lo, hi);
+        }
         let centres: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).collect();
         cheongnyangni_floor(b, st, &centres, f);
     }

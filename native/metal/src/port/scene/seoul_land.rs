@@ -31,6 +31,7 @@ use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
 use super::pits::{Pit, cut, pits};
 use super::namwirye::namwirye_wall;
+use super::other_lines::along;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
 use super::oryu_yard::oryu_mapped_yard;
@@ -143,6 +144,7 @@ impl Heights {
         let water = |x: f64, z: f64| is_water(cover, rails.anyang_x, x, z);
         out.cut_rivers(c, &water);
         out.cut_railway(c);
+        out.cut_beside(c);
         out.cover_tunnels(c, &water);
         if c.line.code == "K1G" {
             // Gwangmyeong lies in a cut, open to the sky at both ends of its hall.
@@ -370,6 +372,26 @@ impl Heights {
                         let slope = smoothstep(near, far, r);
                         let old = self.cut.get(&k).copied().unwrap_or(f64::INFINITY);
                         self.cut.insert(k, js::min_of([raw, mix(target, raw, slope), old]));
+                    }
+                }
+            }
+        }
+    }
+    // A line that lays its own way beside this one also stands between its own
+    // retaining walls. Leave the same space open there as in its own scene.
+    fn cut_beside(&mut self, c: &Course) {
+        for row in along(c) {
+            let o = &*row.course;
+            let portals = portals(o);
+            let platform = |d: f64| o.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
+            let walled = |d: f64| d > 0. && d < o.length && cut_rise(o, d) > 0.8 && !platform(d) && walled_cut(o, d).is_none();
+            for [_, [from, to]] in &row.spans {
+                // The ends of a span lie at a tunnel mouth as often as not.
+                for d in upto(from - 48., to + 48., 24.) {
+                    if o.tunnel(d) {
+                        self.tunnel_clearance(o, d, &portals, &walled);
+                    } else if [-48., -24., 0., 24., 48.].iter().any(|e| walled(d + e)) {
+                        self.cut_clearance(o, d, &portals, &walled);
                     }
                 }
             }

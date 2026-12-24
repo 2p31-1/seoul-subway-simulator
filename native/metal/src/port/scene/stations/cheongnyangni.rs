@@ -4,12 +4,14 @@
 //! over the tracks, and thick two-tone columns carry it through the flat
 //! platform ceilings (42002, 42003, 42011, 4223). Heights and the extent of the
 //! deck are estimates from those photographs.
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::geom::Vector3;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, P3};
+use crate::scene::other_lines::apart;
 use crate::scene::platform_finish::GLOSS_PAVING;
+use crate::scene::way::gap_at;
 
 pub fn cheongnyangni(line: &str, code: &str) -> bool {
     (line.starts_with("Kc") || line.starts_with("Kf")) && code == "K117"
@@ -34,6 +36,20 @@ pub fn cheongnyangni_floor(b: &Batch, st: &Platform, centres: &[f64], f: f64) {
             }
         }
     }
+}
+/// Far edge of platforms 1 and 2 from the nearer Jungang track: OSM 903353258 lies
+/// 17.1 m from it, and the island beyond is 8.9 m wide.
+const FAR_ISLAND: f64 = 27.7;
+/// Platforms under the station building. On the shared map the Jungang line builds
+/// it over the island of the Gyeongchun Line too, so it has one roof in either scene.
+pub fn hall_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> Option<[f64; 2]> {
+    if !apart("Kc", "Kf", &st.stop.name) {
+        return Some([lo, hi]);
+    }
+    if !c.line.code.starts_with("Kc") {
+        return None;
+    }
+    Some(if c.dir > 0. { [js::min(lo, -FAR_ISLAND), hi] } else { [lo, js::max(hi, gap_at(c, st.d) + FAR_ISLAND)] })
 }
 pub fn cheongnyangni_hall(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let (under, reach) = (DECK_UNDER, DECK_REACH);
