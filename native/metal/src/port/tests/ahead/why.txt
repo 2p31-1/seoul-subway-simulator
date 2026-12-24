@@ -1,0 +1,34 @@
+scene/clearance	K1G+	fe21cfb6cdc6d3f5	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/clearance	K1G-	2c94290b785d2209	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/intercity	K1G -1	e4ff8554104aa2e5	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/intercity	K1G 1	d101b86acef1cc73	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/passengers	models	fe03f07d6c813fa7	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/seoul-tunnel	K1G+	8d6ce93ea600e50c	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/seoul-tunnel	K1G-	d359b4ddb3faf725	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/station	K1 100-2 전곡	3bef8eed3dad9636	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/station	K1 116 창동	426dea8d4018f75b	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/station	K1G P144-1 광명	28565575cc8b96a1	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/station	K1S P147 안양: 지면 높이	60cb592a9c963ec4	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/station	K1S P163 서정리	33839114c98e1c04	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/station	K2 209 한양대: 흰 천장	35f9759a0a6d3ea8	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/station	K2 역방향 209 한양대	26cb55b879b43e7c	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/station	K3 335 옥수	194219df2b5ea19c	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/station	K3 역방향 316 원당: 누런 채광판	03e22ec10c82c38e	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/station	K3 역방향 335 옥수	ab8a77b54e81f063	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/traffic	K1G	769d4a4f02a12c70	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/traffic	K1G 0	87cf8ae1ab27abdf	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/traffic	K1G 1	87cf8ae1ab27abdf	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/traffic	K1G clock	7b808b71cb205f95	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/way	K1G+	76778b19ce087ecd	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/way	K1G-	0b226eb0e73a3b88	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/wayside	K1G+	26634d009ad28296	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/wayside	K1G-	34027374af85b8eb	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/world	stream K1G 광명 -1	1b8d60e71b5bbe7e	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/world	stream K1G 광명 1	73eafe7239f106c2	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/world	world K1G 광명 -1	bb0efd2704ddd7c0	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+scene/world	world K1G 광명 1	e136dece98e08dcc	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+seoul/network	K1G	affaec283504b482	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+seoul/network	K1G 0	98470bcf0500fb9d	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+seoul/network	K1G 1	98470bcf0500fb9d	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+seoul/network	lines	54032e2c9585f162	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
+session	K1G 독산 -1 drive branch 3 restart	17de12393e0be5d2	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
