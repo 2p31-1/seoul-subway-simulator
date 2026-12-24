@@ -250,9 +250,10 @@ impl<'a> Ride<'a> {
         }
         let special = ["Kj", "Kn", "Kp"].contains(&&*c.line.train.code);
         let stops = c.stations.iter().map(|s| s.d);
+        // The course may end at the middle of the last platform.
         let reach = [
-            stops.clone().fold(f64::INFINITY, f64::min) - c.half_train,
-            stops.fold(f64::NEG_INFINITY, f64::max) + c.half_train,
+            (stops.clone().fold(f64::INFINITY, f64::min) - c.half_train).max(0.),
+            (stops.fold(f64::NEG_INFINITY, f64::max) + c.half_train).min(c.length),
         ];
         Self { c, kit, gauge: c.line.train.gauge + 0.067, special, cells, crossing, out: Found::default(), runs: Runs::default(),
             paths, express: Roads::new(c), guest_hit: 0., own_hit: 0., own_gap: 0., reach, stray: 0., land: None, beside: HashMap::new(), said: Default::default() }
