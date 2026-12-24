@@ -57,6 +57,28 @@ pub struct CoachGeometry {
     pub vertices: Vec<CoachVertex>,
     pub indices: Vec<u32>,
     pub sphere: Sphere,
+    /// The windscreen wipers among the vertices.
+    pub wipers: Vec<Wiper>,
+    /// Doors to the next car among them.
+    pub leaves: Vec<Leaf>,
+}
+/// A door between two cars, as it stands closed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Leaf {
+    /// The end of the car it is at, as the sign of z.
+    pub end: f64,
+    /// Metres along x to its pocket.
+    pub slide: f64,
+    pub vertices: std::ops::Range<usize>,
+}
+/// A wiper as it is parked. Where it may go follows from the glass.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wiper {
+    /// From the spindle to the blade: one arm, or the two parallel links that
+    /// keep the blade upright.
+    pub links: Vec<[[f64; 3]; 2]>,
+    pub blade: [[f64; 3]; 2],
+    pub vertices: std::ops::Range<usize>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
@@ -286,6 +308,9 @@ pub trait SceneSink {
     fn set_draw_shadow(&mut self, _id: ModelId, _draw: usize, _cast: bool, _receive: bool) {
         unimplemented!("set_draw_shadow")
     }
+    /// Overwrite vertices of a coach from `first` on. Every draw with the same
+    /// shape shows them.
+    fn write_vertices(&mut self, _id: ModelId, _draw: usize, _first: usize, _vertices: &[CoachVertex]) {}
     /// Overwrite instances from `first` on.
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]);
     /// Draw only the first `count` instances.

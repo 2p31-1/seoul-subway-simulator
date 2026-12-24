@@ -277,12 +277,14 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     lamps(m, &S, b + 0.4255, rear);
     // Low parked arm stays below the horizontal sightline from the desk.
     let pivot = S(0.067)(0.744, sill - 0.101);
-    m.rod(RUBBER, SEAL, S(0.001)(0.744, sill - 0.101), pivot, 0.033, 9., 0.026, true);
-    m.tube(TRIM, rgb(0x191e23), &[pivot, S(0.078)(0.374, sill + 0.092), S(0.071)(0.15, sill + 0.136)], 0.011, 6., false);
-    m.tube(RUBBER, rgb(0x11151a), &[S(0.043)(-0.12, sill + 0.102), S(0.043)(0.15, sill + 0.136), S(0.043)(0.52, sill + 0.154)], 0.013, 6., false);
-    if !m.distant {
-        m.tube(TRIM, rgb(0x23282d), &[S(0.054)(-0.054, sill + 0.111), S(0.074)(0.15, sill + 0.136), S(0.057)(0.437, sill + 0.152)], 0.007, 6., false);
-        m.rod(CHROME, rgb(0x828381), pivot, S(0.075)(0.744, sill - 0.101), 0.012, 6., 0.012, true);
-    }
+    m.wiper(pivot, [S(0.043)(-0.12, sill + 0.102), S(0.043)(0.52, sill + 0.154)], || {
+        m.rod(RUBBER, SEAL, S(0.001)(0.744, sill - 0.101), pivot, 0.033, 9., 0.026, true);
+        m.tube(TRIM, rgb(0x191e23), &[pivot, S(0.078)(0.374, sill + 0.092), S(0.071)(0.15, sill + 0.136)], 0.011, 6., false);
+        m.tube(RUBBER, rgb(0x11151a), &[S(0.043)(-0.12, sill + 0.102), S(0.043)(0.15, sill + 0.136), S(0.043)(0.52, sill + 0.154)], 0.013, 6., false);
+        if !m.distant {
+            m.tube(TRIM, rgb(0x23282d), &[S(0.054)(-0.054, sill + 0.111), S(0.074)(0.15, sill + 0.136), S(0.057)(0.437, sill + 0.152)], 0.007, 6., false);
+            m.rod(CHROME, rgb(0x828381), pivot, S(0.075)(0.744, sill - 0.101), 0.012, 6., 0.012, true);
+        }
+    });
     apron(m, f);
 }

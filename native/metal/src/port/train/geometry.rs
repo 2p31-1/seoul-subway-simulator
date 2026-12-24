@@ -3,7 +3,7 @@
 //! JavaScript default explicitly.
 use crate::geom::{Sphere, Vector3};
 use crate::js;
-use crate::model::{CoachGeometry, CoachVertex};
+use crate::model::{CoachGeometry, CoachVertex, Leaf, Wiper};
 use std::cell::{Cell, RefCell};
 use std::sync::LazyLock;
 
@@ -240,6 +240,29 @@ impl CoachMesh {
         self.front.set(true);
         draw();
         self.front.set(false);
+    }
+    /// A parked windscreen wiper which turns with its arm. `blade` is both
+    /// ends of the rubber. What `draw` adds can be swept over the glass.
+    pub fn wiper(&self, pivot: V, blade: [V; 2], draw: impl FnOnce()) {
+        self.upright_wiper(&[[pivot, along(blade[0], blade[1], 0.5)]], blade, draw)
+    }
+    /// The same with two parallel links, each from its spindle to the blade,
+    /// which then does not turn.
+    pub fn upright_wiper(&self, links: &[[V; 2]], blade: [V; 2], draw: impl FnOnce()) {
+        let from = self.data[0].borrow().vertices.len();
+        draw();
+        let mut body = self.data[0].borrow_mut();
+        let vertices = from..body.vertices.len();
+        body.wipers.push(Wiper { links: links.to_vec(), blade, vertices });
+    }
+    /// A door to the next car. What `draw` adds slides aside as a whole.
+    pub fn leaf(&self, end: f64, slide: f64, draw: impl FnOnce()) {
+        let count = || [0, 1].map(|k| self.data[k].borrow().vertices.len());
+        let from = count();
+        draw();
+        for (k, (from, to)) in from.into_iter().zip(count()).enumerate().filter(|(_, (a, b))| a < b) {
+            self.data[k].borrow_mut().leaves.push(Leaf { end, slide, vertices: from..to });
+        }
     }
     /// The finished buffers. The mesh is empty afterwards.
     pub fn take(&self) -> CoachBuffers {

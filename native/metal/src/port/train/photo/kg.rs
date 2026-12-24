@@ -290,14 +290,17 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         );
         // Paired parallel arms and parked blades leave the centre pane clear.
         let pivot = shell(0.033)(d * 0.861, 1.973);
-        m.rod(TRIM, rgb(0x212327), F(d * 0.861, 1.973), pivot, 0.036, 8., 0.036, true);
-        for k in [0., 0.041] {
-            m.rod(RUBBER, SEAL, shell(0.035)(d * (0.861 + k), 1.973), shell(0.042)(d * (1.174 + k), 2.602), 0.009, 5., 0.009, true);
-        }
-        let mut blade: Vec<V> = vec![];
-        for j in js::range_to(0., 6.) {
-            blade.push(shell(0.041)(d * (1.123 + 0.122 * j / 6.), 2.171 + j * 0.118));
-        }
-        m.tube(RUBBER, SEAL, &blade, 0.013, 5., false);
+        let links = [0., 0.041].map(|k| [shell(0.035)(d * (0.861 + k), 1.973), shell(0.042)(d * (1.174 + k), 2.602)]);
+        m.upright_wiper(&links, [shell(0.041)(d * 1.123, 2.171), shell(0.041)(d * 1.245, 2.879)], || {
+            m.rod(TRIM, rgb(0x212327), F(d * 0.861, 1.973), pivot, 0.036, 8., 0.036, true);
+            for k in [0., 0.041] {
+                m.rod(RUBBER, SEAL, shell(0.035)(d * (0.861 + k), 1.973), shell(0.042)(d * (1.174 + k), 2.602), 0.009, 5., 0.009, true);
+            }
+            let mut blade: Vec<V> = vec![];
+            for j in js::range_to(0., 6.) {
+                blade.push(shell(0.041)(d * (1.123 + 0.122 * j / 6.), 2.171 + j * 0.118));
+            }
+            m.tube(RUBBER, SEAL, &blade, 0.013, 5., false);
+        });
     }
 }

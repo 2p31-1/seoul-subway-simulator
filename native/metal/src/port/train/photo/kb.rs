@@ -86,22 +86,25 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         panel(TRIM, SEAM, l + 0.009, r - 0.009, &|_: f64| 1.681, &|_: f64| 1.986, 0.013, 9., 4.);
         kit.label(if d < 0. { PLACARD.destination } else { PLACARD.service }, false, x, 1.831, 0.476, 0.179, INK, 0.026);
         // Two parallel links on each pantograph wiper, anchored to the grille.
-        for span in [-0.032, 0.032] {
-            let pivot = d * (0.709 + span);
-            let tip = d * (0.955 + span);
-            m.rod(TRIM, rgb(0x24252b), S(0.011)(pivot, 0.531), S(0.075)(pivot, 0.531), 0.033, 8., 0.033, true);
-            m.rod(CHROME, rgb(0x999ea5), S(0.075)(pivot, 0.531), S(0.086)(pivot, 0.531), 0.014, 8., 0.014, true);
-            m.rod(RUBBER, SEAM, S(0.067)(pivot, 0.531), S(0.054)(tip, 1.143), 0.012, 8., 0.012, true);
-        }
-        m.rod(TRIM, MASK, S(0.054)(d * 0.923, 1.143), S(0.054)(d * 0.998, 1.143), 0.016, 8., 0.016, true);
-        m.tube(
-            RUBBER,
-            SEAM,
-            &[0.789, 0.977, 1.143, 1.33, 1.508].into_iter().map(|y| S(0.046)(d * (0.984 + 0.073 * (y - 1.143)), y)).collect::<Vec<_>>(),
-            0.013,
-            6.,
-            false,
-        );
+        let links = [-0.032, 0.032].map(|span| [S(0.067)(d * (0.709 + span), 0.531), S(0.054)(d * (0.955 + span), 1.143)]);
+        m.upright_wiper(&links, [0.789, 1.508].map(|y| S(0.046)(d * (0.984 + 0.073 * (y - 1.143)), y)), || {
+            for span in [-0.032, 0.032] {
+                let pivot = d * (0.709 + span);
+                let tip = d * (0.955 + span);
+                m.rod(TRIM, rgb(0x24252b), S(0.011)(pivot, 0.531), S(0.075)(pivot, 0.531), 0.033, 8., 0.033, true);
+                m.rod(CHROME, rgb(0x999ea5), S(0.075)(pivot, 0.531), S(0.086)(pivot, 0.531), 0.014, 8., 0.014, true);
+                m.rod(RUBBER, SEAM, S(0.067)(pivot, 0.531), S(0.054)(tip, 1.143), 0.012, 8., 0.012, true);
+            }
+            m.rod(TRIM, MASK, S(0.054)(d * 0.923, 1.143), S(0.054)(d * 0.998, 1.143), 0.016, 8., 0.016, true);
+            m.tube(
+                RUBBER,
+                SEAM,
+                &[0.789, 0.977, 1.143, 1.33, 1.508].into_iter().map(|y| S(0.046)(d * (0.984 + 0.073 * (y - 1.143)), y)).collect::<Vec<_>>(),
+                0.013,
+                6.,
+                false,
+            );
+        });
     }
     // Alternating dark louvers, brushed lips and orange inserts on the door.
     let lo = 0.178;

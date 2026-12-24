@@ -126,15 +126,17 @@ pub fn wiper<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, pivot: 
     if m.distant {
         return;
     }
-    m.rod(TRIM, rgb(0x353a3d), S(0.)(pivot[0], pivot[1]), S(0.055)(pivot[0], pivot[1]), 0.039, 10., 0.027, true);
-    m.rod(RUBBER, rgb(0x15181a), S(0.048)(pivot[0], pivot[1]), S(0.071)(joint[0], joint[1]), 0.011, 6., 0.011, true);
-    m.rod(TRIM, rgb(0x41464a), S(0.072)(joint[0], joint[1]), S(0.052)(tip[0], tip[1]), 0.009, 6., 0.009, true);
-    let mut points: Vec<V> = vec![];
-    for i in js::range_to(0., 7.) {
-        let t = mix(-0.86, 1., i / 7.);
-        points.push(S(0.034)(mix(joint[0], tip[0], t), mix(joint[1], tip[1], t)));
-    }
-    m.tube(RUBBER, rgb(0x15171b), &points, 0.012, 5., false);
+    m.wiper(S(0.055)(pivot[0], pivot[1]), [-0.86, 1.].map(|t| S(0.034)(mix(joint[0], tip[0], t), mix(joint[1], tip[1], t))), || {
+        m.rod(TRIM, rgb(0x353a3d), S(0.)(pivot[0], pivot[1]), S(0.055)(pivot[0], pivot[1]), 0.039, 10., 0.027, true);
+        m.rod(RUBBER, rgb(0x15181a), S(0.048)(pivot[0], pivot[1]), S(0.071)(joint[0], joint[1]), 0.011, 6., 0.011, true);
+        m.rod(TRIM, rgb(0x41464a), S(0.072)(joint[0], joint[1]), S(0.052)(tip[0], tip[1]), 0.009, 6., 0.009, true);
+        let mut points: Vec<V> = vec![];
+        for i in js::range_to(0., 7.) {
+            let t = mix(-0.86, 1., i / 7.);
+            points.push(S(0.034)(mix(joint[0], tip[0], t), mix(joint[1], tip[1], t)));
+        }
+        m.tube(RUBBER, rgb(0x15171b), &points, 0.012, 5., false);
+    });
 }
 
 pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {

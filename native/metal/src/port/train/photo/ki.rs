@@ -215,12 +215,14 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         // Mirrored bottom pivots carry two parked blades on the single pane.
         let pivot = paint_at(0.039)(d * 0.096, sill - 0.122);
         let blade = |t: f64| paint_at(0.03)(d * (0.096 + t * 0.976), sill - 0.122 + t * 0.786);
-        m.rod(RUBBER, SEAL, S(d * 0.096, sill - 0.122), pivot, 0.042, 12., 0.042, true);
-        m.rod(TRIM, rgb(0x232b33), pivot, blade(0.53), 0.019, 7., 0.011, true);
-        m.tube(RUBBER, rgb(0x10171a), &js::range(0., 9.).map(|i| blade(0.25 + i * 0.092)).collect::<Vec<_>>(), 0.013, 6., false);
-        if m.detailed {
-            m.rod(RUBBER, SEAL, blade(0.51), blade(0.65), 0.023, 6., 0.023, true);
-        }
+        m.wiper(pivot, [blade(0.25), blade(0.986)], || {
+            m.rod(RUBBER, SEAL, S(d * 0.096, sill - 0.122), pivot, 0.042, 12., 0.042, true);
+            m.rod(TRIM, rgb(0x232b33), pivot, blade(0.53), 0.019, 7., 0.011, true);
+            m.tube(RUBBER, rgb(0x10171a), &js::range(0., 9.).map(|i| blade(0.25 + i * 0.092)).collect::<Vec<_>>(), 0.013, 6., false);
+            if m.detailed {
+                m.rod(RUBBER, SEAL, blade(0.51), blade(0.65), 0.023, 6., 0.023, true);
+            }
+        });
     }
     row(RUBBER, SEAL, sill - 0.036, sill, &(|y: f64| width(sill) + 0.038 - (sill - y) * 0.51), 1., 0.004);
     row(TRIM, rgb(0x363b47), head, head + 0.026, &(|_: f64| 1.24), 1., 0.005);

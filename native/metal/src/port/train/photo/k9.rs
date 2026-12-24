@@ -349,10 +349,12 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         }
     }
     // Single parked pantograph wiper at the lower edge of the wide pane.
-    m.rod(RUBBER, BLACK, S(0.002)(0.56, 1.851), S(0.039)(0.56, 1.851), 0.034, 10., 0.034, true);
     let arm = S(0.046);
-    m.rod(TRIM, rgb(0x282629), arm(0.56, 1.851), arm(-0.107, 2.129), 0.012, 8., 0.012, true);
-    m.rod(TRIM, rgb(0x464143), arm(0.55, 1.83), arm(0.191, 1.991), 0.01, 8., 0.01, true);
-    m.rod(RUBBER, BLACK, arm(-0.371, 2.146), arm(0.196, 2.134), 0.011, 8., 0.011, true);
+    m.wiper(arm(0.56, 1.851), [arm(-0.371, 2.146), arm(0.196, 2.134)], || {
+        m.rod(RUBBER, BLACK, S(0.002)(0.56, 1.851), S(0.039)(0.56, 1.851), 0.034, 10., 0.034, true);
+        m.rod(TRIM, rgb(0x282629), arm(0.56, 1.851), arm(-0.107, 2.129), 0.012, 8., 0.012, true);
+        m.rod(TRIM, rgb(0x464143), arm(0.55, 1.83), arm(0.191, 1.991), 0.01, 8., 0.01, true);
+        m.rod(RUBBER, BLACK, arm(-0.371, 2.146), arm(0.196, 2.134), 0.011, 8., 0.011, true);
+    });
     apron(m, g, z);
 }
