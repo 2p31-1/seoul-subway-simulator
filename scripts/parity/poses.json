@@ -635,6 +635,7 @@
 {"id":"way56-639-f","route":"K6","station":"안암","view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"안암 승강장"},
 {"id":"way56-648-f","route":"K6","station":"신내","view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"신내 승강장"},
 {"id":"way56-648-r","route":"K6","station":"신내","dir":-1,"view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"신내 승강장"},
+{"id":"way56-648-cab","route":"K6","station":"신내","dir":-1,"view":"free","spot":[-60,0,2.6],"yaw":0,"tags":["line56","station"],"note":"신내 선로 쪽, 선로 가운데에서"},
 {"id":"way56-520-hall","route":"K5","station":"목동","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"목동 대합실"},
 {"id":"way56-521-hall","route":"K5","station":"오목교","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"오목교 대합실"},
 {"id":"way56-522-hall","route":"K5","station":"양평","view":"free","spot":[20,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"양평 대합실"},
