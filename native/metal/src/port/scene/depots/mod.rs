@@ -3,7 +3,7 @@ pub mod car;
 pub mod hall;
 
 use super::geometry::Batch;
-use super::land::Cell;
+use super::land::{Cell, Surface};
 use super::seoul_land::SeoulLand;
 use crate::geom::{Geometry, Matrix4, Vector3, v3};
 use crate::material::{Mat, Material, Surfaces, mat};
@@ -100,6 +100,17 @@ pub fn stabled(b: &Batch, land: &SeoulLand, (i, j): Cell, minute: f64) {
         let Some(rails) = set.ends.iter().map(|&[x, z]| land.siding_level(x, z).map(|y| v3(x, y, z))).collect::<Option<Vec<_>>>() else {
             continue;
         };
+        // The land rises over a siding at the foot of an embankment. No train
+        // stands where its rails are buried.
+        let buried = rails.windows(2).any(|p| {
+            (0..=4).any(|k| {
+                let at = *p[0].clone().lerp(p[1], k as f64 / 4.);
+                land.surface.ground(at.x, at.z) > at.y - 0.05
+            })
+        });
+        if buried {
+            continue;
+        }
         let last = set.ends.len() - 2;
         for (n, at) in middles.enumerate().filter(|(_, p)| cell(*p) == (i, j)) {
             let kind = match n {
