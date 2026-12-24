@@ -947,7 +947,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                         ("Kb", "I221") => -39.,
                         // Both roads reach this level within the grade limit from
                         // the lower storey at Gimpo Airport. Estimated.
-                        ("K9" | "K9X", "903") if on => -18.5,
+                        ("K9" | "K9X", "903") if on => -20.,
                         // Where two lines cross, the storeys are published (station
                         // articles on itwiki.kr) and the metres are estimates that keep
                         // one tunnel clear of the other. Line 9 lies right under Line 3

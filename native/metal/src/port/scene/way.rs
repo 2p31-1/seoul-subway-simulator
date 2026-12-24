@@ -39,7 +39,7 @@ use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
 use super::seongsu::junction_tracks;
 use super::seoul_tunnel::{
     bore_at, bore_portal, bore_spacing, city_vaults, early_bores, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel, shared_arch,
-    line_nine_vaults, sillim_cuts, sillim_portal,
+    level_ends, line_nine_vaults, sillim_cuts, sillim_portal,
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
@@ -380,6 +380,10 @@ pub fn is_tube(c: &Course, d: f64) -> bool {
     // the stations it has passed would put the ends of a bore elsewhere.
     if let Some(lane) = &c.track.lane {
         return is_tube(&lane.course, lane.reference(d));
+    }
+    // Over a trunk both sets of trains see the bores the trunk draws.
+    if let Some((trunk, at, _)) = beside_view(c, d) {
+        return is_tube(trunk, at);
     }
     if c.line.code.starts_with("K9") || c.line.code == "Ke" {
         let st = c.nearest(d);
@@ -2329,6 +2333,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     uline_depot(b, a, z);
     split.extend(depot_ends(c));
     split.extend(crate::seoul::map::climb_ends(c).into_iter().flatten());
+    split.extend(level_ends(c).iter().flatten().copied());
     let han = c.track.han.as_ref();
     if let Some(han) = han {
         split.extend([

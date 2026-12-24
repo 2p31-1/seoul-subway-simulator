@@ -8,10 +8,10 @@ use crate::course::{Course, Platform, Track, TrackStop};
 use crate::js;
 use crate::lines::{Line, clamp, mix, smoothstep};
 use crate::scene::gayang::PAIR;
-use crate::scene::turnout::platform_reach;
+use crate::scene::turnout::{platform_reach, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::lanes::mapped_spread;
-use crate::seoul::trunk::{main_road, siding};
+use crate::seoul::trunk::{beside_view, main_road, siding};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -150,8 +150,16 @@ fn loop_width(c: &Course, s: &Platform, d: f64, up: bool) -> Option<f64> {
 /// 두 층이던 공항철도의 두 선로가 여기서 같은 높이가 되고, 두 굴이 닿지 않게 레일을 8 m 넘게 낮춘
 /// 추정이다. 김포공항에서 잰 거리와 레일 높이다.
 const UNDER_LINE_5: [f64; 2] = [650., -19.5];
+/// 9호선의 두 층은 공항시장 앞 330 m에서 한 높이가 된다. 거기서부터 두 선로가 한 아치 굴을 지나는 것이
+/// 운전실 영상에 보인다(scene/seoul_tunnel.rs VAULTS). 레일 높이는 아래층에서 비탈 한도 안으로
+/// 올라올 수 있는 만큼인 추정이다.
+const ONE_VAULT: [f64; 2] = [340., -9.];
 pub fn fit_profile(key: &str, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
     let at = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    if let (Some(gimpo), Some(market)) = (at("김포공항").filter(|_| key.starts_with("K9")), at("공항시장")) {
+        profile.push([market + js::sign(gimpo - market) * ONE_VAULT[0], ONE_VAULT[1], 0.]);
+        profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
     let (Some(gimpo), Some(magok)) = (at("김포공항").filter(|_| key == "Ke"), at("마곡나루")) else { return };
     let way = js::sign(magok - gimpo);
     profile.push([gimpo + way * UNDER_LINE_5[0], UNDER_LINE_5[1], 0.]);
@@ -453,6 +461,13 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
 }
 /// 대피선 분기기의 끝(m). 자료가 없는 역은 `own`이다.
 pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
+    // 급행이 지나는 분기기는 각역 열차의 것이다.
+    if c.line.code == "K9X" {
+        let (down, at, way) = c.track.lane.as_ref().map_or((c, s.d, side), |lane| (&*lane.course, lane.reference(s.d), -side));
+        if let Some((trunk, at, _)) = beside_view(down, at) {
+            return s.d + side * js::abs(turnout_end(trunk, trunk.nearest(at), way) - at);
+        }
+    }
     if c.line.code.starts_with("K9") && nine_loop(&s.stop.code, s) != 0. {
         return own + side * (loop_ends(s)[1] - 164.);
     }
