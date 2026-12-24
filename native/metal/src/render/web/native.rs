@@ -348,6 +348,7 @@ impl Renderer {
                 let weak: Weak<dyn Any + Send + Sync> = Arc::downgrade(&(data.clone() as Arc<dyn Any + Send + Sync>));
                 (Some(Source::Memory(Arc::as_ptr(data) as *const () as usize)), Some(weak))
             }
+            port::Image::Baked(b) => (Some(Source::Memory(b.data.as_ptr() as usize)), None),
             port::Image::Target(_) => (None, None),
         };
         let key = source.map(|s| (s, look.storage()));
@@ -397,6 +398,9 @@ impl Renderer {
     }
 
     fn upload_native(&mut self, image: &port::Image, look: &Look) -> g::Texture {
+        if let port::Image::Baked(b) = image {
+            return texture::upload_baked(&self.gpu.device, &self.gpu.queue, b, look.srgb);
+        }
         let (wide, drawn);
         let (size, data): (_, &[u8]) = match image {
             port::Image::Canvas(c) => {
@@ -422,7 +426,7 @@ impl Renderer {
                 wide = texture::widen(*width, *height, channels, scalar, data);
                 ((*width, *height, wide.half), &wide.data)
             }
-            port::Image::File(_) | port::Image::Target(_) => unreachable!("화소가 없는 이미지"),
+            port::Image::File(_) | port::Image::Baked(_) | port::Image::Target(_) => unreachable!("화소가 없는 이미지"),
         };
         texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, data, look)
     }
@@ -744,7 +748,7 @@ impl SceneSink for Renderer {
             let targets = self.geometry[&geometry].morph.as_ref().map_or(0, |m| m.count as usize);
             let relative = self.geometry[&geometry].morph.as_ref().is_some_and(|m| m.relative);
             if count > 0 {
-                let own = targets > 0 || !d.instance_extra.is_empty();
+                let own = targets > 0 || !d.instance_extra.is_empty() || !d.poses.is_empty();
                 let (buffer, at) = if own {
                     let usage = g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST;
                     (self.buffer(bytemuck::cast_slice(&d.instances), usage), 0)
@@ -763,6 +767,13 @@ impl SceneSink for Renderer {
                     coloured: true,
                     morph: weights.as_ref().map(|t| t.create_view(&Default::default())),
                     weights,
+                    poses: (!d.poses.is_empty()).then(|| {
+                        let size = [d.poses.len() as u32 / count, count, 1];
+                        let data = bytemuck::cast_slice(&d.poses);
+                        let table = texture::table(&self.gpu.device, &self.gpu.queue, size, g::TextureFormat::Rgba32Float, data);
+                        let view = table.create_view(&Default::default());
+                        (table, view)
+                    }),
                     streams: d.instance_extra.iter().map(|e| self.stream(e, true)).collect(),
                     count,
                     sphere: d.sphere.as_ref().map(ball),
@@ -772,6 +783,7 @@ impl SceneSink for Renderer {
                     } else {
                         clusters(bytemuck::cast_slice(&d.instances), self.geometry[&geometry].sphere)
                     },
+                    parts: None,
                 };
                 self.instances.insert(id, record);
             }
@@ -923,18 +935,20 @@ impl SceneSink for Renderer {
         };
         if let Some(table) = &self.instances[&id].weights {
             let rows = Self::weights(weights, targets, relative);
-            let width = table.width();
-            let size = g::Extent3d {
-                width,
-                height: (rows.len() as u32 / width).min(table.height()),
-                depth_or_array_layers: 1,
-            };
-            let layout = g::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(width * 4),
-                rows_per_image: None,
-            };
-            self.gpu.queue.write_texture(table.as_image_copy(), bytemuck::cast_slice(&rows), layout, size);
+            self.uploads.push_table(table, bytemuck::cast_slice(&rows));
+        }
+    }
+
+    fn write_poses(&mut self, id: ModelId, draw: usize, poses: &[[f32; 4]]) {
+        let table = self.part(id, draw).and_then(|id| self.instances.get(&id)).and_then(|i| i.poses.as_ref());
+        if let Some((table, _)) = table {
+            self.uploads.push_table(table, bytemuck::cast_slice(poses));
+        }
+    }
+
+    fn set_parts(&mut self, id: ModelId, draw: usize, seen: &[seoul_port::model::Part], thrown: &[seoul_port::model::Part]) {
+        if let Some(i) = self.part(id, draw).and_then(|id| self.instances.get_mut(&id)) {
+            i.parts = Some([seen.to_vec(), thrown.to_vec()]);
         }
     }
 

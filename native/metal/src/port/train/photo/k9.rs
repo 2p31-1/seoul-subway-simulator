@@ -1,6 +1,7 @@
 //! src/train/photo/K9.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::operators::{Operator, Slot, paint};
 use crate::train::util::*;
 // Original 9000 series, set 917. Dimensions below are estimates from the
 // earlier Gaehwa cars, including the open escape hatch of 9001.
@@ -49,24 +50,7 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
 // type Face=(depth?:number)=>Surface
 
 fn badge<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, y: f64) {
-    let point = |angle: f64, r: f64| S(0.023)(r * js::cos(angle), y + r * js::sin(angle));
-    let white = rgb(0xf8f8f3);
-    // Broken outer ring with the two swept tails of the 9.
-    m.patch(PAINT, white, &(|u: f64, v: f64| point(mix(-1.23, 4.139, u), mix(0.094, 0.151, v))), 32., 1.);
-    let P = S(0.024);
-    m.round(PAINT, white, &P, 0., y, 0.079, 0.079, 0.039, 5.);
-    for [a, b, width] in [[0.011, -0.049, 0.026], [0.086, -0.012, 0.037]] {
-        m.patch(
-            PAINT,
-            white,
-            &(|u: f64, v: f64| {
-                let x = mix(a, b, u * (2. - u)) - width * u * v;
-                P(x, y - 0.149 + 0.149 * u)
-            }),
-            10.,
-            1.,
-        );
-    }
+    paint(m, Operator::Nine, Slot::SymbolOnDark, &S(0.024), 0., y, -0.302, 0.302);
 }
 
 fn lamps<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, rear: bool, d: f64) {

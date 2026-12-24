@@ -2,6 +2,7 @@
 use super::printing::{A, AIRPORT_LABELS, Region, draw};
 use crate::canvas::*;
 use crate::js;
+use crate::operators::{self, Operator, Slot};
 
 // The end-wall accessibility strip, maternity badge and floor vinyl are
 // different prints. Photos: https://news.seoul.go.kr/traffic/archives/27958
@@ -14,10 +15,10 @@ const WHITE: Ink = css("#fafaf7");
 const RED: Ink = css("#b82228");
 const PINK: Ink = css("#cf3476");
 
-const KORAIL: Stack = &["Korail", "Seoul", "Apple SD Gothic Neo", "Noto Sans KR", "sans-serif"];
+const RAIL: Stack = &["Rail", "Seoul", "Apple SD Gothic Neo", "Noto Sans KR", "sans-serif"];
 fn label(p: &Pen, msg: impl AsRef<str>, x: f64, y: f64, size: f64, fill: Ink, width: f64, weight: f64) {
     p.set_fill_style(fill);
-    p.set_font(Font::new(KORAIL, weight as u16, size));
+    p.set_font(Font::new(RAIL, weight as u16, size));
     p.fill_text(msg.as_ref(), x, y, width);
 }
 fn box_(p: &Pen, x: f64, y: f64, w: f64, h: f64, fill: Ink, r: f64) {
@@ -303,8 +304,9 @@ fn airport_end(p: &Pen) {
     sign(a.maker, css("#c8c9c7"), &|_, _| {
         box_(p, 0., 82., 222., 11., css("#ece7d3"), 0.);
         label(p, "2024", 32., 18., 12., WHITE, 920., 720.);
-        label(p, "HYUNDAI", 124., 34., 16., navy, 82., 720.);
-        label(p, "Rotem", 147., 64., 33., navy, 107., 830.);
+        let (maker, _) = operators::sign("ROLLING|STOCK");
+        label(p, maker[0], 124., 34., 16., navy, 82., 720.);
+        label(p, maker.get(1).unwrap_or(&""), 147., 64., 33., navy, 107., 830.);
         stroke(p, burgundy, 4., &[139., 44., 146., 40.]);
     });
     sign(a.cctv, WHITE, &|_, _| {
@@ -315,7 +317,7 @@ fn airport_end(p: &Pen) {
             ["목  적", "고객 안전 · 질서 유지"],
             ["촬영시간", "24시간 연속 촬영"],
             ["촬영범위", "전동차 내부"],
-            ["관리주체", "공항철도"],
+            ["관리주체", operators::ko(Operator::Airport)],
         ];
         for (i, [key, value]) in rows.into_iter().enumerate() {
             let i = i as f64;
@@ -403,14 +405,7 @@ pub fn passenger_signs(p: &Pen, code: &str) {
         prohibition(p, true);
     });
     sign(a.korail, css("#e4e4e0"), &|w, h| {
-        p.translate(w / 2., h / 2.);
-        p.scale(w / 640., h / 154.);
-        p.transform(1., 0., -0.18, 1., 0., 0.);
-        label(p, "KORAIL", 0., 4., 139., css("#174796"), 626., 870.);
-        p.save();
-        p.scale(1.28, 1.);
-        arc(p, -92., 0., 49., 0., js::PI * 2., 5., css("#e6ebee"));
-        p.restore();
+        operators::word(p, Operator::Rail, Slot::Word, [w * 0.05, h * 0.1, w * 0.9, h * 0.8], css("#174796"));
     });
     sign(a.access_bar, css("#333733"), &|w, h| {
         p.scale(w / 972., h / 216.);

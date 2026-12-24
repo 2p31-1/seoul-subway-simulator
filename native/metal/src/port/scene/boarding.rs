@@ -8,8 +8,11 @@ use std::f64::consts::PI;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rider {
+    /// 8 and over are elderly. Also settles the lane and the pace.
     pub id: usize,
     pub height: f64,
+    /// Who it is: see `passengers::look`.
+    pub who: u32,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SeatedRider {
@@ -82,8 +85,8 @@ pub(super) fn unit(v: f64) -> f64 {
 fn nonzero(v: f64) -> f64 {
     if v == 0. { 1. } else { v }
 }
-fn rider(rng: &Random) -> Rider {
-    Rider { id: (8. * rng.next()).floor() as usize, height: 0.93 + rng.next() * 0.11 }
+fn rider(rng: &Random, who: u32) -> Rider {
+    Rider { id: (8. * rng.next()).floor() as usize, height: 0.93 + rng.next() * 0.11, who }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -113,6 +116,74 @@ pub struct Pose {
     pub yaw: f64,
     pub stride: f64,
     pub lift: f64,
+}
+
+/// Where the feet of a walker come down on the way out, as distances for
+/// `exit_walk` at `pace`, and that pace. One tread for each step on stairs.
+pub fn exit_marks(exits: &[PlatformExit], d: f64, x: f64, id: usize, step: f64) -> Option<(Vec<f64>, f64)> {
+    let (e, approach, run, pace) = exit_way(exits, d, x, id)?;
+    // A short step before the first tread.
+    let short = if e.steps == 0. { 0. } else { 0.6 * step };
+    let n = ((approach - short) / step).round().max(1.);
+    let mut marks: Vec<f64> = (0..=n as usize).map(|k| (approach - short) * k as f64 / n).collect();
+    if short > 0. {
+        marks.push(approach);
+    }
+    if e.steps == 0. {
+        let n = (run / step).round().max(1.);
+        marks.extend((1..=n as usize).map(|k| approach + run * k as f64 / n));
+        return Some((marks, pace));
+    }
+    // Well onto each tread, where it is level. Landings take more steps.
+    let climb = |r: f64| approach + run * r / 0.68;
+    let mut last = 0.;
+    for j in 0..e.steps as usize {
+        let (mut a, mut b) = (last, 1.);
+        for _ in 0..30 {
+            let m = (a + b) / 2.;
+            if tread(e, m).0 < j as f64 + 0.7 { a = m } else { b = m }
+        }
+        let gap = (b - last) * run;
+        let n = (gap / step).ceil().max(1.) as usize;
+        marks.extend((1..=n).map(|k| climb(last + (b - last) * k as f64 / n as f64)));
+        last = b;
+    }
+    Some((marks, pace))
+}
+fn exit_way(exits: &[PlatformExit], d: f64, x: f64, id: usize) -> Option<(&PlatformExit, f64, f64, f64)> {
+    let away = |e: &PlatformExit| hypot(&[e.d - d, e.x - x]);
+    let e = exits.iter().reduce(|best, e| if away(e) < away(best) { e } else { best })?;
+    let dir = if e.end_d < e.d { -1. } else { 1. };
+    let lane = (id as f64 % 3. - 1.) * f64::min(0.46, f64::max(0., e.width * 0.5 - 0.36));
+    let approach = (e.d - dir * 1.3 - d).abs() + (e.x + lane - x).abs() + 1.3;
+    Some((e, approach, hypot(&[e.end_d - e.d, e.end_x - e.x, e.end_y - e.y]), 1.16 + 0.048 * (id as f64 % 6.)))
+}
+/// Treads behind somebody a share of the way along a stair, and how much of
+/// a landing.
+fn tread(e: &PlatformExit, r: f64) -> (f64, f64) {
+    // The common underpass has a landing after 19 steps. Jayang has two
+    // landings. Keep the feet level while crossing each horizontal slab.
+    let span = (e.end_d - e.d).abs();
+    let rest = if e.end_y >= e.y {
+        0.
+    } else if e.steps == 38. && (span - 13.3).abs() < 0.02 {
+        1.14
+    } else if e.steps == 42. {
+        0.99
+    } else {
+        0.
+    };
+    let flights = if rest == 0.99 { 3. } else { 2. };
+    let treads = span - rest * (flights - 1.);
+    let mut landing = 0.;
+    if rest != 0. {
+        let mut j = 1.;
+        while j < flights {
+            landing += f64::max(0., f64::min(rest, r * span - treads * j / flights - rest * (j - 1.)));
+            j += 1.;
+        }
+    }
+    (if rest != 0. { (r * span - landing) * e.steps / treads } else { r * e.steps }, landing)
 }
 
 /// Distances increase towards the train's front. Stay on the platform side
@@ -154,29 +225,7 @@ pub fn exit_walk(exits: &[PlatformExit], d: f64, x: f64, id: usize, seconds: f64
     let yaw = initial
         + atan2(sin(turn_angle - initial), cos(turn_angle - initial)) * unit(walk / 0.58);
     let r = if on_stairs { climb / run } else { 0. };
-    // The common underpass has a landing after 19 steps. Jayang has two
-    // landings. Keep the feet level while crossing each horizontal slab.
-    let span = (e.end_d - e.d).abs();
-    let rest = if e.end_y >= e.y {
-        0.
-    } else if e.steps == 38. && (span - 13.3).abs() < 0.02 {
-        1.14
-    } else if e.steps == 42. {
-        0.99
-    } else {
-        0.
-    };
-    let flights = if rest == 0.99 { 3. } else { 2. };
-    let treads = span - rest * (flights - 1.);
-    let mut landing = 0.;
-    if rest != 0. {
-        let mut j = 1.;
-        while j < flights {
-            landing += f64::max(0., f64::min(rest, r * span - treads * j / flights - rest * (j - 1.)));
-            j += 1.;
-        }
-    }
-    let step = if rest != 0. { (r * span - landing) * e.steps / treads } else { r * e.steps };
+    let (step, landing) = tread(e, r);
     let rise = if stepped { (step.floor() + unit((step % 1.) * 2.)) / e.steps } else { r };
     let cycle = (f64::min(walk, approach) / 0.55
         + (if stepped { step + landing / 0.55 } else { f64::max(0., climb) / 0.55 }))
@@ -253,18 +302,21 @@ impl Boarding {
         let transfer = st.stop.transfers.as_ref().is_some_and(|t| !t.is_empty());
         let load = f64::min(0.97, density + (if transfer { 0.18 } else { 0.06 }));
         let old = std::mem::take(&mut self.doors);
+        // Three to a door, numbered along the train, and others at each
+        // station. Seats have the numbers below.
+        let who = |door: usize, k: u32| 100_000 + (st.i as u32 % 997) * 300 + (door as u32 * 3 + k) % 300;
         self.doors = (0..count)
             .map(|i| {
                 let aboard = match old.get(i) {
                     Some(prev) if prev.into == 1. => prev.entering,
                     Some(prev) if prev.out == 1. => None,
                     Some(prev) => prev.aboard,
-                    None => (next.next() < density).then(|| rider(&next)),
+                    None => (next.next() < density).then(|| rider(&next, who(i, 0))),
                 };
                 let leaving = aboard.is_some() && (terminal || next.next() < (if transfer { 0.81 } else { 0.49 }));
                 let boards = !terminal && (aboard.is_none() || leaving) && next.next() < load;
-                let entering = boards.then(|| rider(&next));
-                let waiting = (!terminal && next.next() < density * 0.78).then(|| rider(&next));
+                let entering = boards.then(|| rider(&next, who(i, 1)));
+                let waiting = (!terminal && next.next() < density * 0.78).then(|| rider(&next, who(i, 2)));
                 let lane = if next.next() < 0.5 { -1. } else { 1. };
                 Exchange { aboard, leaving, entering, waiting, lane, delay: next.next() * 0.46, out: 0., into: 0. }
             })
@@ -374,7 +426,7 @@ pub(super) mod tests {
     fn queue(_: usize, row: &Value) -> Value {
         let seat = |s: &Value| {
             let s = s.nums();
-            SeatedRider { rider: Rider { id: s[0] as usize, height: s[1] }, side: s[2], z: s[3] }
+            SeatedRider { rider: Rider { id: s[0] as usize, height: s[1], who: 0 }, side: s[2], z: s[3] }
         };
         let seats: Vec<_> = row["seats"].list().iter().map(seat).collect();
         let list = terminal_queue(&seats, &row["doors"].nums());

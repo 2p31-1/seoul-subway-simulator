@@ -4,7 +4,7 @@ use crate::course::{Course, Frame};
 use crate::geom::*;
 use crate::js;
 use crate::material::{KeyMap, Mat, Surfaces};
-use crate::model::{Draw, Instance, Model, Range};
+use crate::model::{Draw, Instance, Model, Range, Shape};
 use std::cell::{Cell, RefCell};
 use std::sync::{Arc, LazyLock};
 
@@ -110,6 +110,8 @@ pub struct Sweep<'a> {
     /// Width factor at a distance.
     pub stretch: Option<&'a dyn Fn(f64) -> f64>,
     pub uv_origin: f64,
+    /// Metres across the texture before the first point.
+    pub u_start: f64,
     /// Height at (d, x, y), in place of the profile's.
     pub height: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
 }
@@ -160,6 +162,12 @@ pub struct Batch {
     pub boxes: RefCell<Option<Vec<BoxCall>>>,
     /// Lights placed so far, where a floor is going to mirror them.
     pub lamps: RefCell<Option<Vec<Lamp>>>,
+    /// Ballast laid so far, to find where two roads share it.
+    pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
+    /// Where the stop displays of the trains on the other roads stand: distance,
+    /// offset, and 1 for a train running with the distances or -1. The screens
+    /// leave an opening around them.
+    pub displays: Vec<[f64; 3]>,
     /// `onStreet` for this chunk, set by the tile that builds it.
     pub streets: Option<OnStreet>,
     _building: crate::material::Building,
@@ -198,7 +206,9 @@ impl Batch {
             model: RefCell::default(),
             boxes: RefCell::default(),
             lamps: RefCell::default(),
+            beds: RefCell::default(),
             streets: None,
+            displays: vec![],
             _building: kit.build(),
         }
     }
@@ -228,6 +238,14 @@ impl Batch {
             return 1.;
         }
         turned_sign(&self.course, self.turn, d)
+    }
+    /// Where Line 4 changes sides between `a` and `b`. Nothing may be drawn in
+    /// one piece across it: it would swing over the road from hand to hand.
+    fn side_change(&self, a: f64, b: f64) -> Option<f64> {
+        if self.axis.get().is_some() || self.turn.is_some() {
+            return None;
+        }
+        self.course.track.change_at.filter(|at| *at > a + 0.0001 && *at < b - 0.0001)
     }
     /// False where no tile has set `streets`.
     pub fn on_street(&self, x: f64, z: f64, gap: f64) -> bool {
@@ -420,7 +438,15 @@ impl Batch {
         self.add(if flat { &UNITS.unit_box } else { &UNITS.tube }, key, &m, color);
     }
     pub fn pipe<'a>(&self, key: Mat, start: f64, end: f64, x: f64, y: f64, r: f64, color: impl Into<Shade<'a>>) {
-        self.rod(key, self.coord(start, x, y), self.coord(end, x, y), r, color, 0.);
+        let shade = color.into();
+        let ends = [Some(start), self.side_change(js::min(start, end), js::max(start, end)), Some(end)];
+        let mut ends = ends.into_iter().flatten();
+        let mut a = ends.next().unwrap();
+        for b in ends {
+            let x = x * self.layout_sign((a + b) / 2.);
+            self.rod(key, coord(&self.frame(a), x, y), coord(&self.frame(b), x, y), r, shade, 0.);
+            a = b;
+        }
     }
     /// World-space corners in perimeter order, with U along AB and V along AD.
     pub fn quad<'a>(&self, key: Mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: impl Into<Shade<'a>>, tile: f64) {
@@ -466,6 +492,12 @@ impl Batch {
         // The order of the meshes follows the first call for a key.
         self.mesh(key, |_| ());
         let rgb = Color::of(color);
+        if let Some(at) = self.side_change(a, b) {
+            self.sweep_with(key, a, at, points, rgb, tile, step, o);
+            self.sweep_with(key, at, b, points, rgb, tile, step, o);
+            return;
+        }
+        let sign = self.layout_sign((a + b) / 2.);
         if self.lamps.borrow().is_some() && o.shift.is_none() && o.stretch.is_none() && o.height.is_none() {
             let of = |i: usize| points.iter().map(move |p| p[i]);
             let (l, r, low) = (js::min_of(of(0)), js::max_of(of(0)), js::min_of(of(1)));
@@ -491,14 +523,13 @@ impl Batch {
             let offset = o.shift.map_or(0., |f| f(d));
             let width = o.stretch.map_or(1., |f| f(d));
             let (sine, cosine) = if o.banked { js::sin_cos(p.roll) } else { (0., 1.) };
-            let sign = self.layout_sign(d);
             for j in 0..span {
                 let [xx, h, k] = points[j];
                 let y = o.height.map_or(h, |f| f(d, xx, h));
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
                 let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
-                let uv = [diffs[j] / tile, (d - origin) / tile];
+                let uv = [(diffs[j] + o.u_start) / tile, (d - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
             }
         }
@@ -573,6 +604,36 @@ pub fn slide(instances: &mut [Instance], moved: &mut f64, distance: f64) -> bool
     }
     true
 }
+/// For every flat print among the leaves of a gate, the Z axis of the nearest
+/// box, which runs along the track. Empty for everything else.
+pub fn track_ways(model: &Model) -> Vec<Vec<[f64; 2]>> {
+    let flat = |d: &Draw| matches!(&d.shape, Shape::Standard(g) if Arc::ptr_eq(g, &UNITS.plane));
+    let at = |i: &Instance| [i.columns[3][0] as f64, i.columns[3][1] as f64, i.columns[3][2] as f64];
+    let boxes = |d: &Draw| matches!(&d.shape, Shape::Standard(g) if Arc::ptr_eq(g, &UNITS.unit_box));
+    let solid: Vec<_> = model.draws.iter().filter(|d| boxes(d)).flat_map(|d| &d.instances).map(|i| (at(i), i.columns[2])).collect();
+    let nearest = |p: [f64; 3]| {
+        let far = |q: &[f64; 3]| (0..3).map(|k| (p[k] - q[k]) * (p[k] - q[k])).sum::<f64>();
+        let z = solid.iter().min_by(|a, b| far(&a.0).total_cmp(&far(&b.0))).map_or([0.; 3], |s| s.1);
+        let long = js::hypot(&[z[0] as f64, z[2] as f64]);
+        [z[0] as f64 / long, z[2] as f64 / long]
+    };
+    let ways = |d: &Draw| if flat(d) && !solid.is_empty() { d.instances.iter().map(|i| nearest(at(i))).collect() } else { vec![] };
+    model.draws.iter().map(ways).collect()
+}
+/// `slide` along the given directions.
+pub fn slide_along(instances: &mut [Instance], ways: &[[f64; 2]], moved: &mut f64, distance: f64) -> bool {
+    let delta = distance - *moved;
+    if delta.abs() < 0.00001 {
+        return false;
+    }
+    *moved = distance;
+    for (i, way) in instances.iter_mut().zip(ways) {
+        for (axis, along) in [(0, way[0]), (2, way[1])] {
+            i.columns[3][axis] = (i.columns[3][axis] as f64 - delta * along) as f32;
+        }
+    }
+    true
+}
 
 #[cfg(test)]
 mod tests {
@@ -617,6 +678,7 @@ mod tests {
                 stretch: Some(&|d| 1. + 0.001 * d),
                 uv_origin: at,
                 height: Some(&|d, x, y| y + 0.1 * js::cos(x + d)),
+                ..Sweep::default()
             };
             b.sweep_with(Mat::RAIL_WEB, at, at + 60., &profile, 0x8a7766, 2.6, 1.5, options);
             model(&b.finish(), &kit)

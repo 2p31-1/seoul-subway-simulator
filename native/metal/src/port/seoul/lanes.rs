@@ -8,9 +8,11 @@
 //! docs/rail-map.md 참고.
 use super::rail_map::{BACK, rail_section, road_rise};
 use super::track_spacing::loop_station;
+use super::trunk::{trunk_edge, trunk_rise};
 use crate::js;
-use crate::course::{Course, MARGIN, STEP, Track, TrackStop, elevation};
-use crate::lines::{Line, clamp};
+use crate::course::{Course, MARGIN, Platform, STEP, Track, TrackStop, elevation};
+use crate::lines::{Line, clamp, mix, smoothstep};
+use crate::scene::turnout::platform_reach;
 use crate::scene::way::gap_at;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -30,6 +32,19 @@ impl std::fmt::Debug for Lane {
 impl PartialEq for Lane {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.course, &other.course) && self.points == other.points
+    }
+}
+/// 기준 선형의 차선을 달리는 상행 `Course`. 하행 열차가 상행의 정차 표지를 세울 때 쓴다.
+#[derive(Clone)]
+pub struct Facing(pub Arc<Course>);
+impl std::fmt::Debug for Facing {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "Facing({})", self.0.line.code)
+    }
+}
+impl PartialEq for Facing {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 /// 응암순환처럼 한 선로를 한 방향으로만 쓰는 곳.
@@ -65,17 +80,161 @@ impl Lane {
         self.course.length - d
     }
 }
+/// 지상과 고가의 간격을 지도에서 잰 값으로 쓰는 계통. 맡은 레인이 그림을 보고 더한다.
+const MEASURED: &[&str] = &[
+    "K8", //
+    "K2", "K2S", "K3", "K6", "K7", "Ka", "Kb", "Kg", "Kh", "Kj", "KjD", "Kk", "Km", "Kp", // map-solo
+    "K4", "Kd", "Ke", // map-south
+];
 /// 기준 표본마다 반대 선로가 얼마나 높은지. `level`은 기준 거리에서 상행 자료의 높이.
 fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let mut out: Vec<f64> = (0..c.samples()).map(|i| level(at(i)) - c.frame(at(i)).y).collect();
     part(&mut out);
+    for (i, y) in out.iter_mut().enumerate() {
+        *y = trunk_rise(c, at(i), *y + super::map::fit_rise(c, at(i)));
+    }
     if let Some(section) = rail_section(c) {
         for (i, y) in out.iter_mut().enumerate().filter(|(i, _)| (section.a..=section.z).contains(&at(*i))) {
             *y = road_rise(c, BACK, at(i));
         }
     }
     out
+}
+/// 지상과 고가에서 두 선로의 간격을 상행 자료의 점열에서 잰 값과, 그 값을 얼마나 쓰는지.
+/// `old`는 기준 거리를 상행 자료의 거리로 바꾼다. 승강장과 분기기, 단선, 터널은 노선마다
+/// 정한 식이 맞으므로 0이고, 그 끝에서 100 m에 걸쳐 잰 값으로 옮긴다. 지상의 상대식
+/// 승강장 사이는 그 역에서 잰 값들의 가운데 값 하나로 곧게 둔다.
+fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
+    const EASE: f64 = 100.;
+    const SMOOTH: f64 = 30.;
+    // 단선이 두 선로로 갈라지는 분기점에서 이만큼은 식을 섞지 않고 잰 값만 쓴다.
+    const THROAT: f64 = 250.;
+    // 차체가 스치지 않을 가장 좁은 간격과, 한 노반으로 볼 가장 넓은 간격.
+    // 성수의 지선은 본선 두 선로와 섬식 승강장 둘을 사이에 두고 갈라져 나온다.
+    let limits = [c.line.train.width + 0.6, if c.line.code == "K2S" { 25. } else { 13. }];
+    let n = c.samples();
+    let at = |i: usize| i as f64 * STEP - MARGIN;
+    let measure = |d: f64| {
+        let (p, sign, near) = (c.frame(d), c.layout_sign(d), old(d));
+        let from = up.path.partition_point(|q| q[2] < near - 200.).saturating_sub(1);
+        let to = (up.path.partition_point(|q| q[2] < near + 200.) + 1).min(up.path.len());
+        let local = |q: &[f64; 3]| {
+            let (x, z) = (q[0] - p.x, q[1] - p.z);
+            (x * p.dx + z * p.dz, (z * p.dx - x * p.dz) * sign)
+        };
+        let across = up.path[from..to].windows(2).filter_map(|w| {
+            let ((u, x), (v, y)) = (local(&w[0]), local(&w[1]));
+            (u * v <= 0. && u != v).then(|| x + (y - x) * u / (u - v))
+        });
+        across.min_by(|a, b| a.abs().total_cmp(&b.abs())).filter(|x| *x > 0. && *x < 45.)
+    };
+    let single = |d: f64| c.track.sections.iter().flatten().filter_map(|s| s.single).any(|[a, z]| d > a - 122. && d < z + 122.);
+    let mapped: Vec<Option<f64>> = (0..n).map(|i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten()).collect();
+    // 단선의 분기점에서 두 선로 쪽으로 나온 거리.
+    let fork = |d: f64| {
+        let roads = c.track.sections.iter().flatten().filter_map(|s| s.single);
+        roads.map(|[a, z]| js::max(a - d, d - z)).fold(f64::INFINITY, js::min)
+    };
+    // 선형을 매끄럽게 하면 분기점에서도 두 선로가 조금 떨어진 것으로 잰다. 단선에서는 두 선로가
+    // 하나이므로, 분기점에서 0이 되도록 그만큼을 60 m에 걸쳐 뺀다.
+    let ends: Vec<(f64, f64)> = c.track.sections.iter().flatten().filter_map(|s| s.single).flat_map(|[a, z]| {
+        let first = |i: Option<usize>| i.and_then(|i| mapped.get(i).copied().flatten()).unwrap_or(0.);
+        [(a, first((0..n).rev().find(|&i| at(i) < a))), (z, first((0..n).find(|&i| at(i) > z)))]
+    }).collect();
+    let left = |d: f64| {
+        let near = ends.iter().min_by(|p, q| (p.0 - d).abs().total_cmp(&(q.0 - d).abs()));
+        near.map_or(0., |(end, gap)| gap * (1. - smoothstep(0., 60., (d - end).abs())))
+    };
+    let throat = |i: usize| (0. ..THROAT).contains(&fork(at(i))) && mapped[i].is_some() && !c.tunnel(at(i));
+    let open_pair = |s: &Platform| {
+        // 곤지암과 부발은 본선 바깥에 승강장이 있고 그 너머가 대피선이다.
+        let main = s.siding.is_none() || c.line.code == "Kh" && s.siding.as_deref() == Some("inner");
+        s.outside && s.side < 0. && main && s.layout.as_deref() == Some("side") && !single(s.d)
+    };
+    // 지상의 섬식 승강장은 너비에서 정한 간격을 지키고, 그 밖의 목은 잰 대로 벌어진다.
+    let open_island = |s: &Platform| {
+        let main = matches!(s.siding.as_deref(), None | Some("flank")) && s.stop.code != "211";
+        s.outside && s.side > 0. && main && s.layout.as_deref() == Some("island") && !single(s.d)
+    };
+    let halls: Vec<(f64, f64, f64)> = c
+        .stations
+        .iter()
+        .filter(|s| open_pair(s) || open_island(s))
+        .filter_map(|s| {
+            if open_island(s) {
+                return Some((s.d, s.half + 10., gap_at(c, s.d)));
+            }
+            let mut own: Vec<f64> = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half).filter_map(|i| mapped[i]).collect();
+            own.sort_by(f64::total_cmp);
+            // 종점에서는 상행 자료가 승강장에 닿기 전에 끝나기도 한다. 가장 가까운 값을 쓴다.
+            let beyond = || {
+                let near = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half + EASE);
+                near.filter_map(|i| mapped[i].map(|x| (js::abs(at(i) - s.d), x))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|v| v.1)
+            };
+            // 경강선의 승강장은 열차보다 길다. 그 끝까지 간격이 같아야 가장자리가 곧다.
+            let reach = if c.line.code == "Kh" { js::max(platform_reach(c, s, -1.), platform_reach(c, s, 1.)) } else { s.half };
+            own.get(own.len() / 2).copied().or_else(beyond).map(|x| (s.d, reach + 10., clamp(x, limits[0], limits[1])))
+        })
+        .collect();
+    // 아직 쓸 수 없는 자리까지의 거리를 앞뒤로 훑어 잰다.
+    let shut = |i: usize| {
+        let d = at(i);
+        let s = c.nearest(d);
+        let far = js::abs(d - s.d);
+        if halls.iter().any(|h| h.0 == s.d) && (far < s.half + 25. || !(0. ..=c.length).contains(&d)) {
+            return false;
+        }
+        // 바깥의 대피선은 본선의 간격을 바꾸지 않는다.
+        let forked = !matches!(s.siding.as_deref(), None | Some("flank" | "inner")) || s.layout.as_deref() == Some("stacked");
+        mapped[i].is_none() || c.tunnel(d) || single(d) && !throat(i) || far < s.half + if forked { 190. } else { 25. }
+    };
+    let mut room = vec![f64::INFINITY; n];
+    for i in 0..n {
+        room[i] = if shut(i) { 0. } else if i > 0 { room[i - 1] + STEP } else { room[0] };
+    }
+    for i in (0..n - 1).rev() {
+        room[i] = js::min(room[i], room[i + 1] + STEP);
+    }
+    (0..n)
+        .map(|i| {
+            // 단선 안에서는 두 선로가 하나다. 다른 값을 두면 분기점을 낀 두 표본 사이에서 섞여 나온다.
+            if fork(at(i)) <= 0. {
+                return [0., 0.];
+            }
+            // 분기점에서는 두 선로가 만나므로 평균하는 폭을 줄이고 0까지 좁아지게 둔다.
+            let throat = throat(i);
+            let (wide, least) = if throat { (js::min(SMOOTH, fork(at(i))), 0.) } else { (SMOOTH, limits[0]) };
+            let reach = (wide / STEP) as usize;
+            let part = &mapped[i.saturating_sub(reach)..(i + reach + 1).min(n)];
+            let (sum, count) = part.iter().flatten().fold((0., 0.), |(s, k), x| (s + x, k + 1.));
+            let over = if throat { left(at(i)) } else { 0. };
+            let gap = if count > 0. { clamp(sum / count - over, least, limits[1]) } else { 0. };
+            let open = if throat { 1. } else if room[i].is_finite() { smoothstep(0., EASE, room[i]) } else { 1. };
+            // 굴 입구가 바로 앞에 있어도 승강장 사이는 곧다.
+            let hall = halls.iter().map(|(d, half, own)| (js::abs(at(i) - d) - half, *own)).min_by(|a, b| a.0.total_cmp(&b.0));
+            match hall {
+                Some((far, own)) if far < EASE => {
+                    let gap = if count > 0. { gap } else { own };
+                    [mix(own, gap, smoothstep(0., EASE, far)), js::max(open, 1. - smoothstep(0., EASE / 2., far))]
+                }
+                Some((_, own)) if count == 0. => [own, open],
+                _ => [gap, open],
+            }
+        })
+        .collect()
+}
+/// 지도에서 잰 간격을 쓰는 곳에서는 그 값을, 아니면 `own`을 돌려준다.
+pub fn mapped_spread(c: &Course, d: f64, own: f64) -> f64 {
+    let Some([gap, w]) = spread_at(c, d) else { return own };
+    if w == 0. { own } else { mix(own, gap, w) }
+}
+/// 잰 간격과, 그 값을 얼마나 쓰는지. 재지 못한 자리의 간격은 0이다.
+pub fn spread_at(c: &Course, d: f64) -> Option<[f64; 2]> {
+    let spread = c.track.spread.as_ref()?;
+    let t = clamp((d + MARGIN) / STEP, 0., spread.len() as f64 - 1.);
+    let i = (t as usize).min(spread.len() - 2);
+    Some(std::array::from_fn(|k| mix(spread[i][k], spread[i + 1][k], t - i as f64)))
 }
 fn opposite(course: Arc<Course>) -> Lane {
     let c = &*course;
@@ -92,6 +251,24 @@ fn opposite(course: Arc<Course>) -> Lane {
 fn reversed<T, U>(list: &[T], each: impl Fn(&T) -> U) -> Vec<U> {
     list.iter().rev().map(each).collect()
 }
+/// 한쪽 승강장에만 붙은 셋째 선로(강동, 광명사거리, 새절, 수서)를 반대 방향에서도
+/// 적는다. 거리는 그대로 두고 반대 선로에서 잰다(`scene/turnout.rs`의 `lone_road`).
+/// 셋째 선로까지의 거리는 사이에 낀 섬의 너비로 정하므로 그 섬에 서는 쪽의 너비를 함께 쓴다.
+fn mirror_third_roads(pair: &mut [Track; 2]) {
+    let seen = |own: &TrackStop| match own.siding.as_deref()? {
+        "beside" => Some("across".to_string()),
+        "behind" => Some("beyond".to_string()),
+        _ => None,
+    };
+    let [down, up] = pair;
+    for (a, b) in down.stops.iter_mut().zip(up.stops.iter_mut().rev()) {
+        if let Some(kind) = seen(a) {
+            (b.siding, b.isle) = (Some(kind), a.width.or(Some(0.)));
+        } else if let Some(kind) = seen(b) {
+            (a.siding, a.isle) = (Some(kind), b.width.or(Some(0.)));
+        }
+    }
+}
 /// `pair[1]`을 `pair[0]`이 만드는 기준 선형의 차선으로 바꾼다. 역의 성격(승강장
 /// 번호, 문이 열리는 쪽, 대피선)은 상행의 것을 두고, 자리와 높이는 기준을 따른다.
 pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
@@ -99,6 +276,8 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     if down.stops.len() != up.stops.len() || down.stops.iter().zip(up.stops.iter().rev()).any(|(a, b)| a.i != b.i) {
         return;
     }
+    mirror_third_roads(pair);
+    let [down, up] = &*pair;
     let build = |dir: f64, track: Track| {
         let track = Arc::new(track);
         Arc::new(Course::new(line, dir, &HashMap::from([(line.code.clone(), [track.clone(), track])])))
@@ -110,15 +289,21 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         let ([a, b], [u, v]) = ([down.stops[i - 1].d, down.stops[i].d], [up.stops[n - i].d, up.stops[n - 1 - i].d]);
         u + clamp((d - a) / (b - a), 0., 1.) * (v - u)
     };
-    let rough = build(1., down.clone());
+    let mut rough = build(1., down.clone());
+    if MEASURED.contains(&line.code.as_str()) {
+        let spread = spreads(&rough, up, old).into();
+        rough = build(1., Track { spread: Some(spread), ..down.clone() });
+    }
     let rise: Arc<[f64]> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
     // 두 선로를 지나는 차체가 모두 닿지 않는 승강장 끝선을 두 방향이 함께 쓴다.
-    let mut shared = Track { rise: Some(rise.clone()), ..down.clone() };
-    let back = build(-1., mirrored(up, &shared, opposite(build(1., shared.clone()))));
+    let mut shared = Track { rise: Some(rise.clone()), spread: rough.track.spread.clone(), ..down.clone() };
+    let front = build(1., shared.clone());
+    let back = build(-1., mirrored(up, &shared, opposite(front.clone())));
     for (k, stop) in shared.stops.iter_mut().enumerate() {
-        stop.edge = Some(rough.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge));
+        let own = || front.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge);
+        stop.edge = Some(trunk_edge(&rough.track.trunks, stop.d).unwrap_or_else(own));
     }
-    let mut lane = opposite(build(1., shared.clone()));
+    let lane = opposite(build(1., shared.clone()));
     let mut length = 0.;
     let step = |(i, p): (usize, &[f64; 4])| {
         let q = lane.points[i.saturating_sub(1)];
@@ -126,9 +311,16 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         length
     };
     shared.beside_run = Some(lane.points.iter().enumerate().map(step).collect());
-    let reference = Arc::get_mut(&mut lane.course).expect("the course was just built");
-    reference.track = Arc::new(shared.clone());
-    pair[1] = mirrored(up, &shared, lane);
+    // 상행이 타는 역도 기준 선형에 지으므로, 그 기준 선형에서도 건너편 열차를 알아야 한다.
+    // 서로를 붙잡아 지워지지 않는 고리가 되지 않게, 그 건너편은 한 겹에서 끝난다.
+    let points = lane.points;
+    let over = |facing: Option<Facing>| {
+        let course = build(1., Track { facing, ..shared.clone() });
+        mirrored(up, &shared, Lane { course, points: points.clone() })
+    };
+    let across = Facing(build(-1., over(None)));
+    pair[1] = over(Some(across));
+    shared.facing = Some(Facing(build(-1., pair[1].clone())));
     pair[0] = shared;
 }
 /// 기준 `down`을 뒤집어 차선 위의 상행으로 만든다.
@@ -183,6 +375,9 @@ fn mirrored(up: &Track, down: &Track, lane: Lane) -> Track {
         rails: down.rails.as_ref().map(|r| super::rail_map::Rails { from: to(r.to), to: to(r.from), level: reversed(&r.level, point) }),
         rise: None,
         beside_run: None,
+        spread: None,
+        facing: None,
+        trunks: vec![],
         lane: Some(Arc::new(lane)),
         ..up.clone()
     }

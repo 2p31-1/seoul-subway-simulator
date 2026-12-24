@@ -19,6 +19,7 @@ use super::storefronts::{Storefronts, storefront_site};
 use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css, guarded};
 use crate::course::Course;
 use crate::geom::*;
+use crate::operators;
 use crate::js;
 use crate::material::{Mat, Material, Program, Surfaces, mat};
 use crate::model::{Draw, Model};
@@ -333,7 +334,7 @@ fn paint(wall: &Pen, light: &Pen) {
         wall.set_fill_style([css("#224369"), css("#286455"), css("#395f8a"), css("#376b57")][i]);
         wall.fill_rect(x - 54., y + 7., 108., 5.);
         wall.set_font(Font::new(SEOUL, 700, 27.));
-        wall.fill_text(label, x, y + 46., 107.);
+        wall.fill_text(operators::sign(label).0[0], x, y + 46., 107.);
     }
     // The last row of the number sheet holds the illuminated fascia
     // panels. Generic shop types only, no invented business names.
