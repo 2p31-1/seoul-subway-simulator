@@ -43,7 +43,9 @@ fn lamp(k: &RoadKit, distant: bool, p: Point, w: f64, h: f64, front: bool) {
     let [x, y, z] = p;
     let (color, power) = if front { (HEAD, 1.43) } else { (STOP, 0.84) };
     if distant {
-        k.end(z, x, y - h * 0.5, w, h, color, power, 0.);
+        // Only the lenses shine. The dark cover around them blends into the body.
+        let (a, b) = if front { (w * 0.62, h * 0.55) } else { (w, h) };
+        k.end(z, x, y - b * 0.5, a, b, color, power, 0.);
         return;
     }
 
