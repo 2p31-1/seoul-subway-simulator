@@ -174,7 +174,10 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
         b.box_(Mat::STEEL, d, x, h(d, x - main(d)) - 0.008, 0.012 + i * 0.004, 0.016, 0.568, 0xababa6);
     }
     let centre = main(crossing) + s * half;
-    b.box_(Mat::GRIME, crossing, centre, -0.154, 0.56, 0.037, 4.8, 0x4c3c32);
+    // One tie plate on each sleeper, not a single sheet across the ballast.
+    for j in -3..=3 {
+        b.box_(Mat::STEEL, crossing + j as f64 * 0.625, centre, -0.146, 0.56, 0.022, 0.176, 0x57463a);
+    }
     for side in [-1., 1.] {
         let route = if side == -1. { main } else { branch };
         let shift = |d: f64| route(d) + side * s * (half - 0.125 - 0.087 * js::max(0., (d - crossing).abs() - 2.38));
