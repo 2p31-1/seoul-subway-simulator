@@ -341,6 +341,11 @@ fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f
             m.loft(LINING, color, &rim(0.), &rim(0.048), true);
             m.tube(LINING, color, &rim(0.024), 0.02, 6., true);
         }
+        if f.code == "Kl" && q < 0. && s > 0. && mid < f.doors[0] {
+            // The desk is right in front of this end, and a pole here would hide it
+            // from whoever drives.
+            continue;
+        }
         tube(&end_pole([0.6, 0.5], [top, 1.89]));
         let bar = if ever { 0.78 } else { 0.87 };
         m.rod(RAIL, SILVER, pt(0.119, bar, z), pt(0.615, bar, z), 0.014, 8., 0.014, true);
