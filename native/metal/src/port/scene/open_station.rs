@@ -1203,7 +1203,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let hall = if gwanggyo {
         a + 7.45
     } else {
-        st.d + 5.
+        platform_access(c, st) + 5.
     };
     let access = if gwanggyo { hall + 5. } else { gyeongwon_access(c, st).unwrap_or_else(|| platform_access(c, st)) };
     let university = konkuk(&b.course, st);
@@ -2559,7 +2559,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let upper = plan_deck_hall(c, st, aprons, lo, hi);
         if let Some((upper, [from, to])) = upper.as_deref().zip(deck_reach(c, st)) {
             // Surisan. The roof stops at both ends of the building over the tracks.
-            let (u, v) = (st.d + from, st.d + to);
+            let (u, v) = (access + from, access + to);
             build_line_shed(b, shed, aprons, lo, hi, a, u, f, ceilings);
             build_line_shed(b, shed, aprons, lo, hi, v, z, f, ceilings);
             shed_under_deck(b, shed, aprons, lo, hi, u, v, f, 6.46);
