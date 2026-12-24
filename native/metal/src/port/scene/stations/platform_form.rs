@@ -1024,7 +1024,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
         // platform, with a flat ceiling between them (#2977, #25292).
         for id in ["622", "640"] {
             let form = forms.entry(("K6", id)).or_default();
-            (form.level, form.vents) = (Some(24.), Some(Vents::Square));
+            (form.level, form.vents, form.bright) = (Some(24.), Some(Vents::Square), Some(1.6));
         }
         forms.entry(("K6", "628")).or_default().vents = Some(Vents::Holes);
         forms.entry(("K6", "636")).or_default().vents = Some(Vents::Square);

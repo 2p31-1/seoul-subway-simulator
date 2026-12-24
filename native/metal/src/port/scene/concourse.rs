@@ -598,8 +598,6 @@ static PAINTS: LazyLock<HashMap<(&str, &str), Paints>> = LazyLock::new(|| {
     }
     paints
 });
-/// Open joints of columns clad in large panels.
-const PANEL_JOINTS: &[(f64, f64, u32)] = &[(0.75, 0.014, 0x77787a), (1.48, 0.014, 0x77787a), (2.21, 0.014, 0x77787a)];
 /// Lines that share a prefix share a row, as `K5` and `K5M`.
 fn paint(route: &str, id: &str) -> Option<Paints> {
     let line = route.get(..2).unwrap_or(route);
@@ -611,7 +609,8 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
             ("K5", "512") => {
                 paint.leaning = true;
                 paint.shades.wall = Some(0xc2d8d8);
-                paint.shades.lattice = Some(0x7f9f9b);
+                paint.shades.lattice = Some(0xa9c2bc);
+                paint.shades.floor = Some(0xa39d95);
             }
             // Noksapyeong: a glass dome over floors with glass railings, green
             // glass walls and coppery columns. 20892, 20894, 25805.
@@ -623,26 +622,16 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shell = Some(Clad::Steel);
                 paint.girth = Some(0.6);
                 paint.shades.wall = Some(0xa3bdab);
-                paint.shades.post = Some(0xa8643f);
+                paint.shades.post = Some(0xb87a50);
                 paint.shades.crown = Some(0xcfcabd);
             }
-            // Gwanghwamun: white panels with three open joints. 27884, 30064.
-            ("K5", "533") => {
-                paint.shell = Some(Clad::Panel);
-                paint.hoops = PANEL_JOINTS;
-            }
-            // Hangangjin: yellow enamel panels with thin dark joints. 18546, 25389.
-            ("K6", "631") => {
-                paint.shell = Some(Clad::Panel);
-                paint.hoops = &[(0.62, 0.016, 0x3d3626), (1.5, 0.016, 0x3d3626), (2.38, 0.016, 0x3d3626)];
-            }
-            // Gangdong: grey granite under beige boards, columns as on the
-            // platform, no dark bands. 29412, 29413.
+            // Hangangjin: pale ochre enamel panels. 18546, 25389.
+            ("K6", "631") => paint.shades.post = Some(0xd8bd72),
+            // Gangdong: warm grey granite under beige boards, no dark bands.
+            // 29412, 29413.
             ("K5", "548") => {
                 paint.pattern = Pattern::Plain;
-                paint.shell = Some(Clad::Panel);
-                paint.hoops = PANEL_JOINTS;
-                paint.shades.floor = Some(0xa39d95);
+                paint.shades.floor = Some(0xaba095);
                 paint.shades.ceiling = Some(0xd6bd9f);
             }
             _ => {}
@@ -2008,6 +1997,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         Some((_, oval)) if recess => {
             if tall > 0. {
                 panels(a, loft, left, right, top);
+            }
+            if tall > 0. && paint.gallery.is_some() {
+                panels(loft - LEDGE, loft, left, right, top + tall);
             }
             crown_ceiling(oval, if tall > 0. { loft } else { a }, z, left, right, |u, v, l, r| panels(u, v, l, r, top + tall));
         }
