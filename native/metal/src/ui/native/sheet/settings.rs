@@ -89,16 +89,6 @@ impl Settings<'_> {
             self.switch(ui, space, Toggle::Passengers, Some(icons::USERS), "승객·보행자");
             ui.tree.leave(layers);
         });
-        ui.add(COLUMN.margin(0., 0., around, 0.).fixed(), |ui| {
-            ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "관제와 신호");
-            let orders = ui.tree.enter(pair);
-            self.switch(ui, space, Toggle::Trains, None, "앞뒤 열차와 신호");
-            self.switch(ui, space, Toggle::Radio, None, "열차 무전");
-            ui.tree.leave(orders);
-            if let Some(loud) = self.radio {
-                ui.add(COLUMN.margin(if small { 10. } else { 14. }, 0., 0., 0.), |ui| bar(ui, Bar::Radio, "무전 음량", loud, &percent(loud)));
-            }
-        });
         let more = ui.tree.enter(pair);
         ui.solid(Act::NameOf(Named::List(Choice::Quality)), COLUMN, |ui| {
             ui.say(LABEL, "그래픽");
@@ -115,6 +105,16 @@ impl Settings<'_> {
             self.switch(ui, space, Toggle::Lefty, None, "왼손 배치");
         }
         ui.tree.leave(more);
+        ui.add(COLUMN.margin(around, 0., around, 0.).fixed(), |ui| {
+            ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "관제와 신호");
+            let orders = ui.tree.enter(pair);
+            self.switch(ui, space, Toggle::Trains, None, "앞뒤 열차와 신호");
+            self.switch(ui, space, Toggle::Radio, None, "열차 무전");
+            ui.tree.leave(orders);
+            if let Some(loud) = self.radio {
+                ui.add(COLUMN.margin(if small { 10. } else { 14. }, 0., 0., 0.), |ui| bar(ui, Bar::Radio, "무전 음량", loud, &percent(loud)));
+            }
+        });
         let (ink, words) = (css("#e7edf4"), crate::report::words());
         let row = if small { Style { min: [Auto, Px(45.)], ..ROW.pad(sides(9., 7.)).margin(7., 0., 0., 0.) } } else { ROW.pad(sides(12., 11.)).margin(10., 0., 0., 0.) };
         ui.control(Act::Report, true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
