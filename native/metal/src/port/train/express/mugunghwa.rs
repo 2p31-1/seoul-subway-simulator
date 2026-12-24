@@ -534,7 +534,7 @@ fn crown(m: &CoachMesh, end: f64, x: f64) {
 
 fn cooler(shell: &Shell, z: f64, length: f64) {
     let m = &shell.body;
-    let row = |w, h, l: f64| [[-w, h, z - l], [w, h, z - l], [w, h, z + l], [-w, h, z + l]];
+    let row = |w: f64, h: f64, l: f64| [[-w, h, z - l], [w, h, z - l], [w, h, z + l], [-w, h, z + l]];
     let base = row(0.91, 3.637, length / 2.);
     let rim = row(0.866, 3.741, length / 2. - 0.035);
     let top = row(0.768, 4.138, length / 2. - 0.376);
