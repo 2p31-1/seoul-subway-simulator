@@ -405,7 +405,9 @@ impl Course {
             // Offsets are measured across the reference course.
             hh = lane.points.iter().map(|p| p[3]).collect();
         }
-        if data.lane.is_some() || data.trunks.iter().any(|on| !on.measured()) {
+        // Eased bends are shorter than the surveyed line. Trains on both roads
+        // measure along the rails once they share the course.
+        if data.lane.is_some() || data.rise.is_some() || data.trunks.iter().any(|on| !on.measured()) {
             let mut sum = 0.;
             run = (0..n)
                 .map(|i| {

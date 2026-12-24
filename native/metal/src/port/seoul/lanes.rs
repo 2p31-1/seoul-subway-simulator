@@ -250,9 +250,10 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     let rise: Arc<[f64]> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
     // 두 선로를 지나는 차체가 모두 닿지 않는 승강장 끝선을 두 방향이 함께 쓴다.
     let mut shared = Track { rise: Some(rise.clone()), spread: rough.track.spread.clone(), ..down.clone() };
-    let back = build(-1., mirrored(up, &shared, opposite(build(1., shared.clone()))));
+    let front = build(1., shared.clone());
+    let back = build(-1., mirrored(up, &shared, opposite(front.clone())));
     for (k, stop) in shared.stops.iter_mut().enumerate() {
-        let own = || rough.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge);
+        let own = || front.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge);
         stop.edge = Some(trunk_edge(&rough.track.trunks, stop.d).unwrap_or_else(own));
     }
     let mut lane = opposite(build(1., shared.clone()));

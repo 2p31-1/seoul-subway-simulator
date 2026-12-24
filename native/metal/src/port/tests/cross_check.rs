@@ -159,6 +159,10 @@ fn foot(c: &Course, x: f64, z: f64, mut d: f64) -> (f64, f64, f64) {
     (d, ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d), p.y)
 }
 type Point = [f64; 2];
+/// 상·하행이 한 기준 선형을 쓰는 계통인가.
+fn joined(c: &Course) -> bool {
+    c.track.lane.is_some() || c.track.facing.is_some()
+}
 /// 자기 승강장과 건너편 승강장의 양 끝.
 fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
     let mut edges = vec![s.side * s.edge];
@@ -241,7 +245,8 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let gap = |a: Point, b: Point| (a[0] - b[0]).hypot(a[1] - b[1]);
             let far = |[u, v]: [Point; 2]| gap(u, p).max(gap(v, q)).min(gap(v, p).max(gap(u, q)));
             let off = faces(e, t).into_iter().map(far).fold(f64::INFINITY, f64::min);
-            out.push(Note { pair: (n, m), what: "승강장 끝", state: state(off), off, at: s.stop.name.clone(), mapped: false });
+            let mapped = joined(c) && joined(e);
+            out.push(Note { pair: (n, m), what: "승강장 끝", state: state(off), off, at: s.stop.name.clone(), mapped });
         }
     }
     out
@@ -325,6 +330,23 @@ fn mixed_lengths(list: &[Ride]) {
     for ((name, id), cars) in faces.iter().filter(|f| f.1.len() > 1) {
         println!("다른 량수 {name} {id}: {}", cars.iter().map(|(n, at)| format!("{n}({at})")).collect::<Vec<_>>().join(", "));
     }
+}
+/// 지도로 옮긴 계통의 곡선에서 객차 가운데 사이가 객차 길이보다 0.5 m 넘게 좁은 곳.
+/// 거리는 다듬기 전의 선을 따라 재므로, 선로를 따라 다시 재지 않으면 객차가 겹친다.
+fn squeezed(ride: &Ride) -> Option<String> {
+    let c = &ride.course;
+    if !joined(c) {
+        return None;
+    }
+    let long = c.length_of_car;
+    let gap = |d: f64| {
+        let (a, b) = (c.coach(d), c.coach(c.shift(d, long)));
+        (b.x - a.x).hypot(b.z - a.z) - long
+    };
+    let steps = ((c.length - 2. * long) / 5.) as usize;
+    let tight: Vec<_> = (0..steps).map(|i| long + i as f64 * 5.).map(|d| (d, gap(d))).filter(|g| g.1 < -0.5).collect();
+    let (d, least) = tight.iter().min_by(|a, b| a.1.total_cmp(&b.1))?;
+    Some(format!("{}: {} {least:.2} m, 모두 {} m", ride.name, place(c, *d), tight.len() * 5))
 }
 /// 지도로 옮긴 자리에서 어긋난 것.
 fn wrong<'a>(list: &[Ride], notes: &'a [Note]) -> Vec<String> {
@@ -442,4 +464,6 @@ fn every_run_shares_one_map() {
     assert!(!notes.is_empty(), "견준 쌍이 없습니다");
     let bad = wrong(&list, &notes);
     assert!(bad.is_empty(), "지도로 옮긴 자리에서 어긋남 {}: {bad:#?}", bad.len());
+    let tight: Vec<String> = list.iter().filter_map(squeezed).collect();
+    assert!(tight.is_empty(), "객차가 겹치는 계통 {}: {tight:#?}", tight.len());
 }
