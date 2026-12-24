@@ -1,7 +1,8 @@
 //! src/scene/stations/arex-cheongna.ts
 use super::arex_parts::{Shed, beam, cross_board, name_board, post};
+use crate::geom::color;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 
@@ -10,15 +11,36 @@ use crate::scene::open_station::Apron;
 // above the white wall with paired louvres. Dimensions follow the photos.
 const DECK: f64 = 4.72;
 const WING: f64 = 6.05;
+/// The floor: a broad grey band at every pair of columns, and three narrow dark
+/// bars between them that end short of the columns. Photos 18825 and 40847.
+/// Widths are read against the slabs.
+pub fn cheongna_bars(s: &Shed) {
+    let &Shed { b, aprons, a, z, f, .. } = s;
+    let pitch = (z - a) / js::round((z - a) / 8.1);
+    for &Apron { left, right, .. } in aprons {
+        let m = (left + right) / 2.;
+        for d in js::upto(a + pitch / 2., z, pitch) {
+            b.box_(Mat::BASE, d, m, f + 0.003, right - left - 1.9, 0.01, 0.95, 0x8d8b86);
+            for i in 1..=3 {
+                let q = d + pitch * f64::from(i) / 4.;
+                if q < z - 0.5 {
+                    b.box_(Mat::BASE, q, m, f + 0.004, 4.1, 0.012, 0.3, 0x55575a);
+                }
+            }
+        }
+    }
+}
 pub fn cheongna_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 2]) {
     let &Shed { b, st, labels, a, z, f, .. } = s;
     let m = (left + right) / 2.;
     let row = 2.42;
+    // The deck is grey metal, much lighter than it came out (18825 and 46912).
+    let [deck, purlin] = if WEB_LOOK { [color(0x74787a), color(0xa7adb0)] } else { [tint(0x8a8f91, 2.6), tint(0xa7adb0, 1.7)] };
     for [u, v] in [[a, hole[0]], [hole[1], z]] {
         if v <= u {
             continue;
         }
-        b.sweep(Mat::BASE, u, v, &[P(m + row, f + DECK), P(m - row, f + DECK)], 0x74787a, 1., 3.2);
+        b.sweep(Mat::BASE, u, v, &[P(m + row, f + DECK), P(m - row, f + DECK)], deck, 1., 3.2);
         b.sweep(Mat::BASE, u, v, &[P(m - row, f + DECK + 0.3), P(m + row, f + DECK + 0.3)], 0x9ea4a7, 1., 3.2);
         for j in (-2..=2).map(f64::from) {
             let x = m + j * 0.82;
@@ -27,7 +49,7 @@ pub fn cheongna_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 2
                 u,
                 v,
                 &[P(x - 0.04, f + DECK), P(x - 0.04, f + DECK - 0.11), P(x + 0.04, f + DECK - 0.11), P(x + 0.04, f + DECK)],
-                0xa7adb0,
+                purlin,
                 1.,
                 3.2,
             );
