@@ -12,6 +12,7 @@ use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, O
 use crate::course::Platform;
 use crate::js;
 use crate::lines::{Line, Stop};
+use crate::material::WEB_LOOK;
 
 pub type Paint = Box<dyn Fn(&Pen, f64, Option<&Stop>, Option<&Stop>) + Send + Sync>;
 pub struct Panel {
@@ -601,6 +602,21 @@ fn wing(route: &str, st: &Platform) -> Panel {
     } else if strip != line {
         bands.push((2.86 + up, 0.138, strip));
     }
+    // Konkuk University has a newer print: all names on the strip, a duller olive
+    // and bare wings (photographs 2841, 5896, 5943 and 6824).
+    let one_line = !WEB_LOOK && stop.code == "727";
+    let (line, strip) = if one_line { (0x4a4f38, 0x23704f) } else { (line, strip) };
+    if one_line {
+        bands = vec![(2.60 + up, 0.338, line), (2.86 + up, 0.138, strip)];
+    }
+    if !WEB_LOOK && among(route, "5678") {
+        // Aluminium edges hold the enamel.
+        let top = if bands.len() > 1 { 2.935 } else { 2.775 };
+        bands.extend([(2.425 + up, 0.022, 0xb4b7b6), (2.775 + up, 0.018, 0xb4b7b6)]);
+        if top > 2.8 && stop.code != "618" {
+            bands.push((top + up, 0.018, 0xb4b7b6));
+        }
+    }
     let panels = if let Some(wall) = &wall {
         wall.panels
     } else if known.is_none() || matches!(&*stop.code, "523" | "540" | "810") {
@@ -659,7 +675,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
             let top = if swept { "M-184 -65L70 -326H486L232 -65Z" } else { "M-184 -65L42 -326H200V-65Z" };
             let bottom = if swept { "M-184 65L130 405H543L232 65Z" } else { "M-184 65L88 405H200V65Z" };
             let blades = Outline::svg(&format!("{} {}", top, bottom));
-            p.set_fill_style(hex(line));
+            p.set_fill_style(hex(if one_line { 0x5c5936 } else { line }));
             p.fill_path(&blades);
             p.clip_path(&blades);
             p.set_fill_style(hex(0xf2f2eb));
@@ -670,6 +686,15 @@ fn wing(route: &str, st: &Platform) -> Panel {
             p.restore();
             p.set_fill_style(hex(line));
             p.fill_rect(0., 269., 1536., 120.);
+            if !WEB_LOOK {
+                p.set_fill_style(hex(0xb4b7b6));
+                p.fill_rect(0., 263., 1536., 7.);
+                p.fill_rect(0., 388., 1536., 8.);
+            }
+            if one_line {
+                one_line_names(p, &stop, side, prev, next);
+                return;
+            }
             pill(p, 710., 146., 116., 116., 58., WHITE);
             text(p, &stop.code, 768., 206., 53., 107., hex(line), 600, false);
             let cheonho = stop.code == "811";
@@ -745,6 +770,30 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 text(p, "Transfer", x - to * 190., 463., 20., 108., INK, 600, false);
             }
         })
+    }
+}
+/// Everything on the strip: the next stop, an arrow, the number and the name
+/// with its readings, and the stop before.
+fn one_line_names(p: &Pen, stop: &Stop, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+    let tone = hex(0x4a4f38);
+    pill(p, 541., 285., 88., 88., 44., WHITE);
+    text(p, &stop.code, 585., 331., 40., 74., tone, 600, false);
+    text(p, &stop.name, 768., 331., 74., 262., WHITE, 600, false);
+    text(p, &stop.en, 1012., 307., 38., 210., WHITE, 500, false);
+    text(p, reading(&stop.name), 1012., 353., 26., 210., WHITE, 500, false);
+    for (near, o) in [(prev, -side), (next, side)] {
+        let Some(near) = near else { continue };
+        // The names stand a little to the right of the middle.
+        let x = if o < 0. { 210. } else { 1360. };
+        let c = if same(near, next) { WHITE } else { hex(0xdfe0d8) };
+        pill(p, x - 170., 293., 72., 72., 36., c);
+        text(p, &near.code, x - 134., 330., 31., 62., tone, 600, false);
+        text(p, &near.name, x + 20., 314., 42., 220., c, 600, false);
+        text(p, &near.en, x - 24., 356., 20., 130., c, 500, false);
+        text(p, readings(&near.name).unwrap_or_default(), x + 100., 356., 15., 110., c, 500, false);
+    }
+    if next.is_some() {
+        arrow(p, if side < 0. { 450. } else { 1155. }, 329., side, if side < 0. { 60. } else { 44. }, WHITE);
     }
 }
 // Boards of the later extensions fill one 1.2 × 0.6 m wall panel. A white

@@ -62,6 +62,7 @@ use super::stations::platform_form::{
 };
 use super::stations::gyeongin::{loop_rail, passing_rail};
 use super::stations::platform_backs::passing_rails;
+use super::stations::ceiling_props::exit_lamp;
 use super::stations::wall_safety::{Spot, wall_safety};
 use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, ui_stairs};
 use super::stations::canopies::vendors;
@@ -1584,7 +1585,7 @@ impl Core {
                             let bench = |at: f64| [-37.6, -18.8, 18.8, 37.6].iter().any(|off| js::abs(at - st.d - off) < 2.1);
                             let locker = |at: f64| [-25.85, 30.55].iter().any(|&o| js::abs(at - st.d - self.locker_bay(o)) < 1.4);
                             let free = |at: f64| at > a + 1. && at < z - 1. && !bench(at) && !locker(at);
-                            wall_safety(b, &st.stop.code, &Spot { d, x, sign, floor: f }, (index / 3.) as usize, free);
+                            wall_safety(b, &st.stop.code, &Spot { d, x, sign, floor: f, top: self.form.map_or(high, |form| js::min(high, f + form.height)) }, (index / 3.) as usize, free);
                         }
                     } else if is_label {
                         b.box_(Mat::STEEL, d, x + 0.073 * sign, h, 0.126, 0.861, 3.96, 0x333c44);
@@ -3078,6 +3079,9 @@ impl Core {
         let x = if lifts[1] > 0. { axis } else { x };
         b.box_(Mat::RUBBER, d - 0.48, x, top - 0.7, board + 0.29, 0.56, 0.14, 0x22252a);
         b.plate(self.labels.exit, d - 0.48, x, top - 0.7, board + 0.19, 0.51, 0., 0.076, WHITE);
+        if !WEB_LOOK && self.c.line.code.starts_with('K') && !self.outdoor {
+            exit_lamp(b, d - 0.48, x - turn * (board / 2. + 0.44), top - 0.6, top);
+        }
         for o in [-1., 1.] {
             b.box_(Mat::STEEL, d - 0.48, x + o * width * 0.35, top - 0.35, 0.04, 0.7, 0.04, 0x8a8c8b);
         }

@@ -59,6 +59,10 @@
 | 47 | 5~8호선 벽 역명판 옆에 휴대용 비상조명등 함과 소화전함을 둠(사진에서 본 역은 `wall_safety.rs`에 적음, 나머지는 추정) | `port/scene/stations/wall_safety.rs`, `scene/station.rs` | `src/scene/station.ts` |
 | 47 | 승강장 바닥 테라초의 알갱이를 뚜렷하게. 9호선 지하 역 바닥에 등이 거울처럼 비침 | `port/scene/platform_finish.rs`의 `paving`, `floor_finish` | `src/scene/platform-finish.ts` |
 | 47 | 천호역(5호선)의 유도 띠를 기둥과 문 사이로 옮기고, 옅은 유도 띠에 골을 넣음 | `port/scene/stations/platform_form.rs` | `src/scene/stations/platform-form.ts` |
+| 47 | 비친 사람과 물건의 윤곽이 옆으로 길게 번지지 않게, 두께를 넘은 반사를 흐리게 없앰 | `render/web/shaders/gloss.wgsl` | 해당 없음(화면 공간 반사는 앱에만 있음) |
+| 47 | 3~8호선 평평한 천장에 매단 스피커, 환기구, 흡입구, 감지기, 카메라를 두고 계단 표지 옆에 비상구 표지를 둠(본 역은 `ceiling_props.rs`에 적음, 나머지와 간격은 추정) | `port/scene/stations/ceiling_props.rs`, `platform_form.rs`, `scene/station.rs` | `src/scene/stations/platform-form.ts` |
+| 47 | 5~8호선 벽에 낮은 유도등, 점검구, 중계기 함을 더함(자리는 추정) | `port/scene/stations/wall_safety.rs` | `src/scene/station.ts` |
+| 47 | 건대입구(7호선) 벽 역명판을 띠 안 한 줄로 바꾸고, 5~8호선 띠에 알루미늄 테두리를 두름 | `port/scene/station_plaques.rs` | `src/scene/station-plaques.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 

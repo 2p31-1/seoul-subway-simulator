@@ -911,6 +911,71 @@ fn locker(c: &Pen, w: f64, h: f64) {
         c.fill_text(t, 64., 167. + i as f64 * 51., None);
     }
 }
+/// Green emergency exit sign: a man who runs through a white doorway.
+#[cfg_attr(any(test, feature = "oracle"), allow(dead_code))]
+fn exit_lamp(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#0f8a4b"));
+    c.fill_rect(0., 0., w, h);
+    c.set_fill_style(css("#f3f8f2"));
+    c.fill_rect(62., 10., 46., 68.);
+    c.set_fill_style(css("#0f8a4b"));
+    c.begin_path();
+    c.arc(82., 24., 6.5, 0., js::PI * 2.);
+    c.fill();
+    c.set_stroke_style(css("#0f8a4b"));
+    c.set_line_width(7.);
+    for line in [&[[80., 34.], [74., 52.], [88., 62.], [84., 78.]][..], &[[74., 52.], [68., 64.], [50., 66.]], &[[80., 36.], [94., 46.], [104., 42.]], &[[79., 36.], [66., 38.], [60., 48.]]] {
+        c.begin_path();
+        c.move_to(line[0][0], line[0][1]);
+        for p in &line[1..] {
+            c.line_to(p[0], p[1]);
+        }
+        c.stroke();
+    }
+    c.set_stroke_style(css("#f3f8f2"));
+    c.begin_path();
+    c.move_to(50., 66.);
+    c.line_to(62., 65.);
+    c.stroke();
+    // The arrow to the door.
+    c.set_fill_style(css("#f3f8f2"));
+    c.fill_rect(30., 41., 18., 6.);
+    c.begin_path();
+    c.move_to(30., 32.);
+    c.line_to(14., 44.);
+    c.line_to(30., 56.);
+    c.fill();
+}
+/// White plate with green arrows both ways and the running man between them.
+#[cfg_attr(any(test, feature = "oracle"), allow(dead_code))]
+fn guide_lamp(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#eef4ee"));
+    c.fill_rect(0., 0., w, h);
+    let green = css("#128a4d");
+    c.set_fill_style(green);
+    c.fill_rect(66., 8., 48., 48.);
+    for s in [-1., 1.] {
+        c.fill_rect(if s < 0. { 30. } else { 126. }, 28., 24., 8.);
+        c.begin_path();
+        c.move_to(90. + s * 80., 32.);
+        c.line_to(90. + s * 60., 18.);
+        c.line_to(90. + s * 60., 46.);
+        c.fill();
+    }
+    c.set_fill_style(css("#eef4ee"));
+    c.begin_path();
+    c.arc(92., 18., 5., 0., js::PI * 2.);
+    c.fill();
+    c.set_stroke_style(css("#eef4ee"));
+    c.set_line_width(5.);
+    for line in [[[91., 25.], [87., 38.], [98., 50.]], [[87., 38.], [82., 46.], [72., 48.]], [[91., 26.], [101., 33.], [108., 30.]]] {
+        c.begin_path();
+        c.move_to(line[0][0], line[0][1]);
+        c.line_to(line[1][0], line[1][1]);
+        c.line_to(line[2][0], line[2][1]);
+        c.stroke();
+    }
+}
 /// The pale strip on the door of a fire hydrant box.
 #[cfg_attr(any(test, feature = "oracle"), allow(dead_code))]
 fn hydrant_name(c: &Pen, w: f64, h: f64) {
@@ -1058,6 +1123,10 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("locker"),
     #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("hydrant-name"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("exit-lamp"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("guide-lamp"),
     mat("ui-exit"),
     mat("ui-way"),
     mat("door-studs"),
@@ -1255,6 +1324,10 @@ pub fn finish_materials(kit: &Surfaces) {
         kit.sign("locker", &Arc::new(canvas_map(128., 416., locker)), 0.74);
         #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
         kit.sign("hydrant-name", &Arc::new(canvas_map(64., 208., hydrant_name)), 0.74);
+        #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+        kit.sign("exit-lamp", &Arc::new(canvas_map(160., 88., exit_lamp)), 1.5);
+        #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+        kit.sign("guide-lamp", &Arc::new(canvas_map(180., 64., guide_lamp)), 1.2);
         kit.sign("ui-exit", &Arc::new(canvas_map(96., 464., exit_post)), 0.8);
         kit.sign("ui-way", &Arc::new(canvas_map(168., 512., exit_panel)), 0.8);
         let studs = Some(Arc::new(canvas_map(256., 256., studs).repeating()));
