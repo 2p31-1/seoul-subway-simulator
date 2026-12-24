@@ -374,45 +374,61 @@ impl Walk {
 /// 거리로 이어지는 계단은 걷는 도중에 자리가 바뀌면 닿은 것으로 센다. 그런 계단은 끝이 뚜껑
 /// 아래에 있기도 하므로, 되돌아 걸을 때는 자리가 바뀌기 바로 전에 섰던 곳에서 떠난다. 거기서
 /// 머리 위의 뚜껑이 아니라 앞에 선 벽이 막고 있었으면 닿은 것으로 세지 않는다.
+/// 한 출구에 계단과 에스컬레이터가 나란하면 가운데는 난간이다. 가운데로 못 가면 양쪽
+/// 줄을 하나씩 걷고, 어느 한 줄도 못 가야 막힌 것이다.
 fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &mut f64, e: &PlatformExit, mut each: impl FnMut(&Walk, &RailWorld, &Stage)) {
     let course = sim.course.clone();
     let c = &*course;
     // 평평한 출구는 옆으로 난다. 길 가운데에서 떠난다.
     let ahead = if e.end_d == e.d { 0. } else { (e.end_d - e.d).signum() };
     let (foot, head) = ((e.d - ahead * 1.2, e.x, e.y), (e.end_d, e.end_x, e.end_y));
-    let mut stood = None;
+    let mut stood: Option<(f64, Vector3)> = None;
     for (way, from, to) in [("위아래로", foot, head), ("되돌아", head, foot)] {
-        let [p, q] = [from, to].map(|(d, x, y)| c.place(d, x, y));
-        let start = stood.take().unwrap_or(v3(p.x, p.y, p.z));
-        let mut arrive = |world: &mut RailWorld, at: Vector3| {
-            let yaw = (at.x - q.x).atan2(at.z - q.z);
-            world.arrive(Arrival { feet: v3(at.x, at.y + 0.1, at.z), yaw, d: from.0, way: None });
-            draw(world, stage, sim, &noon(), now, 0.);
-            draw(world, stage, sim, &noon(), now, 0.);
-        };
-        arrive(world, start);
-        let mut walk = Walk { way, left: f64::INFINITY, passed: false, walled: false, goal: q.y };
-        for _ in 0..30 * 40 {
-            let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
-            walk.left = walk.left.min((eye.x - q.x).hypot(eye.z - q.z).max((feet - q.y).abs()));
-            if walk.left < 0.8 {
-                break;
+        // 되돌아 걸을 때는 올라온 줄이 먼저다.
+        let begun = stood.take();
+        let first = begun.map_or(0., |(lane, _)| lane);
+        let lanes = [first].into_iter().chain([0., -0.25, 0.25].into_iter().filter(|&lane| lane != first));
+        let mut last = None;
+        for lane in lanes {
+            stood = None;
+            let aside = lane * e.width;
+            let [p, q] = [from, to].map(|(d, x, y)| if ahead == 0. { c.place(d + aside, x, y) } else { c.place(d, x + aside, y) });
+            let start = begun.filter(|(at, _)| *at == lane).map_or(v3(p.x, p.y, p.z), |(_, at)| at);
+            let mut arrive = |world: &mut RailWorld, at: Vector3| {
+                let yaw = (at.x - q.x).atan2(at.z - q.z);
+                world.arrive(Arrival { feet: v3(at.x, at.y + 0.1, at.z), yaw, d: from.0, way: None });
+                draw(world, stage, sim, &noon(), now, 0.);
+                draw(world, stage, sim, &noon(), now, 0.);
+            };
+            arrive(world, start);
+            let mut walk = Walk { way, left: f64::INFINITY, passed: false, walled: false, goal: q.y };
+            for _ in 0..30 * 40 {
+                let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
+                walk.left = walk.left.min((eye.x - q.x).hypot(eye.z - q.z).max((feet - q.y).abs()));
+                if walk.left < 0.8 {
+                    break;
+                }
+                let yaw = (eye.x - q.x).atan2(eye.z - q.z);
+                world.view.flight.person.yaw = yaw;
+                world.step_flight(sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                let next = world.view.flight.person.eye;
+                walk.passed = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
+                if walk.passed {
+                    let at = v3(eye.x, feet, eye.z);
+                    arrive(world, at);
+                    world.step_flight(sim, 1. / 30., Controls::default());
+                    walk.walled = world.view.flight.person.walled(yaw);
+                    stood = Some((lane, at));
+                    break;
+                }
             }
-            let yaw = (eye.x - q.x).atan2(eye.z - q.z);
-            world.view.flight.person.yaw = yaw;
-            world.step_flight(sim, 1. / 30., Controls { forward: true, ..Controls::default() });
-            let next = world.view.flight.person.eye;
-            walk.passed = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
-            if walk.passed {
-                let at = v3(eye.x, feet, eye.z);
-                arrive(world, at);
-                world.step_flight(sim, 1. / 30., Controls::default());
-                walk.walled = world.view.flight.person.walled(yaw);
-                stood = Some(at);
+            let good = walk.good();
+            last = Some(walk);
+            if good {
                 break;
             }
         }
-        each(&walk, world, stage);
+        each(&last.unwrap(), world, stage);
     }
 }
 
@@ -470,8 +486,8 @@ fn every_stair_can_be_walked() {
 
 /// 걷기 시험이 막힌 길을 놓치지 않는지 본다. 계단과 개찰구의 가운데에 벽을 세우면, 그냥은
 /// 끝까지 걷던 길이 모두 실패해야 한다. 대합실로 이어지는 계단은 내려올 때도 막혀야 한다.
+/// 다른 시험의 바탕이라 노선마다 도는 시험들과 달리 늘 돌린다. 몇 분 걸린다.
 #[test]
-#[ignore = "역마다 1분쯤 걸린다"]
 fn a_blocked_way_is_found() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
     seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
