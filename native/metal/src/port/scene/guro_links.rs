@@ -46,6 +46,9 @@ pub const LINKS: [Link; 10] = [
 /// The two that cross each other.
 const SCISSORS: [usize; 2] = [5, 6];
 const STEP: f64 = 2.5;
+/// How far rails run on past the end of a stretch. The roads do not all cross
+/// it at right angles, and those that share a bed have to end together.
+pub(super) const LAP: f64 = 1.5;
 /// Half the length of a sleeper and of its share beside another one.
 pub(super) const TIE: f64 = 1.22;
 
@@ -175,25 +178,30 @@ pub fn guro_links(b: &Batch, a: f64, z: f64) {
         let step = (l.end() - l.start()) / count;
         for i in js::range(0., count) {
             let t = l.start() + i * step;
-            // Cut at the ends of the stretch, where the next one goes on.
-            let [t, end] = [js::max(t, from), js::min(t + step, to)];
-            if end - t < 0.01 {
-                continue;
-            }
-            let ends = [t, end].map(|t| (at(t), y.axes(at, t).1));
-            let line = |x: f64, h: f64| ends.map(|(p, right)| *p.clone().add_scaled_vector(right, x).add_scaled_vector(v3(0., 1., 0.), h));
-            let strip = |key: Mat, x: f64, h: f64, w: f64, tall: f64, color: u32| {
-                let [u, v] = line(x, h);
+            // The part within the stretch, or up to `lap` past its ends.
+            let part = |lap: f64| {
+                let ends = [js::max(t, from - lap), js::min(t + step, to + lap)];
+                (ends[1] - ends[0] > 0.01).then(|| ends.map(|t| (at(t), y.axes(at, t).1)))
+            };
+            let line = |ends: [(Vector3, Vector3); 2], x: f64, h: f64| {
+                ends.map(|(p, right)| *p.clone().add_scaled_vector(right, x).add_scaled_vector(v3(0., 1., 0.), h))
+            };
+            let strip = |ends, key: Mat, x: f64, h: f64, w: f64, tall: f64, color: u32| {
+                let [u, v] = line(ends, x, h);
                 beam(u, v, key, w, tall, color);
             };
-            // Just below the beds it runs into.
-            strip(stone, 0., -0.352, 3.3, 0.17, 0xb6ada1);
-            for s in [-1., 1.] {
-                strip(Mat::STEEL, s * gauge, -0.085, 0.092, 0.142, 0x744f3b);
-                strip(Mat::CHROME, s * gauge, -0.012, 0.067, 0.027, 0xc6c6bb);
+            if let Some(ends) = part(LAP) {
+                for s in [-1., 1.] {
+                    strip(ends, Mat::STEEL, s * gauge, -0.085, 0.092, 0.142, 0x744f3b);
+                    strip(ends, Mat::CHROME, s * gauge, -0.012, 0.067, 0.027, 0xc6c6bb);
+                }
             }
-            for h in [4.6, 5.69] {
-                strip(Mat::STEEL, 0., h, 0.033, 0.034, 0x4f4941);
+            if let Some(ends) = part(0.) {
+                // Just below the beds it runs into.
+                strip(ends, stone, 0., -0.352, 3.3, 0.17, 0xb6ada1);
+                for h in [4.6, 5.69] {
+                    strip(ends, Mat::STEEL, 0., h, 0.033, 0.034, 0x4f4941);
+                }
             }
         }
         for t in js::upto(js::ceil(l.start() / 0.62) * 0.62, l.end(), 0.62).filter(|t| inside(*t)) {

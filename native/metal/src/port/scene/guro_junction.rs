@@ -7,7 +7,7 @@ use crate::material::Mat;
 use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{Batch, PI};
-use crate::scene::guro_links::{TIE, exposed, guro_links, lead_level, link_nodes};
+use crate::scene::guro_links::{LAP, TIE, exposed, guro_links, lead_level, link_nodes};
 use crate::scene::guro_yard::{guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
 use crate::scene::turnout::rail_centre;
 use std::collections::HashMap;
@@ -681,7 +681,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
     let beam = beams(b);
     let stone = ballast(&b.kit);
     let [from, to] = [(a - j.start) * c.dir, (z - j.start) * c.dir];
-    let [from, to] = [js::min(from, to), js::max(from, to)];
+    let [from, to] = [js::min(from, to) - LAP, js::max(from, to) + LAP];
     for Road { id, nodes } in roads {
         let id = *id;
         let player = id == j.player;
@@ -707,8 +707,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             if mate.is_some_and(|x| js::abs(x) < 0.05) {
                 continue;
             }
-            // The rails end with the stretch, where those of the next one
-            // and of the links start. The rest belongs to the stretch that
+            // All rails go on to the end of the stretch, as those of the links
+            // do, and meet the next one there. The rest belongs to the stretch that
             // holds its middle.
             if !player {
                 let [f, g] = part.map(|t| (t - first.t) / (last.t - first.t));
