@@ -15,7 +15,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         AudioSession.shared.onAvailabilityChange = { [weak self] in self?.native?.setAudible($0) }
         window.rootViewController = screen()
         window.makeKeyAndVisible()
+        open(options.urlContexts)
     }
+
+    /// A preset of names from AirDrop, Files or another app.
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { open(contexts) }
+    private func open(_ contexts: Set<UIOpenURLContext>) { contexts.first.map { native?.open($0.url) } }
 
     private func screen() -> UIViewController {
         #if DEBUG

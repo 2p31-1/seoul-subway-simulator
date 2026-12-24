@@ -10,11 +10,12 @@ use super::migeum_wall::migeum_wave;
 use super::seohyeon_wall::seohyeon_bay;
 use super::smoke_glass::smoke_glass;
 use super::suseo_wall::suseo_bay;
+use super::wall_calls::{hydrant, notice, telephone};
 use super::shinbundang::shinbundang;
 use crate::course::{Course, Platform};
 use crate::geom::{self, Color, Vector3};
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::{Flight, Hall};
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
@@ -30,6 +31,9 @@ pub enum Inlay {
     Bars,
     Squares,
     Bands,
+    /// Pale bands from the doors past the middle, and between them dark ones that
+    /// come from the wall.
+    Stagger,
     Long,
     Weave,
     Chevron,
@@ -256,6 +260,8 @@ pub struct Fit {
     pub columns: Option<Columns>,
     /// Stone cubes with timber tops instead of the long benches.
     pub cubes: bool,
+    /// A lower ceiling with lit edges along the columns of an island.
+    pub soffit: bool,
     /// Colour of flat pilasters that follow the curved top of the wall in the `Round` form.
     pub pilaster: Pilaster,
     /// Timber slats under the ceiling in front of the stairs: colour and length.
@@ -355,6 +361,7 @@ pub const FIT: Fit = Fit {
     tab: None,
     columns: None,
     cubes: false,
+    soffit: false,
     pilaster: Pilaster::Bands,
     timber: None,
     dado: None,
@@ -385,11 +392,36 @@ pub const FIT: Fit = Fit {
     cabinet_bench: false,
     machine: false,
 };
+/// Shades read again against the floor of the same photographs. The walls of the
+/// Goldline are no brighter than its floor (404, 520, 522, 523 and 6394), nor are
+/// those of Magongnaru (6414) and Cargo Terminal (24887), and the ceilings of the airport railway in the
+/// city are greyer than they came out (24980, 25801, 3072 and 24642). Those four
+/// were taken in the dark, so their ceilings go only half of the way.
+fn reread(route: &str, id: &str, mut fit: Fit) -> Fit {
+    let scale = |c: u32, k: [f64; 3]| {
+        let part = |shift: u32, k: f64| (js::round(f64::from(c >> shift & 255) * k) as u32) << shift;
+        part(16, k[0]) | part(8, k[1]) | part(0, k[2])
+    };
+    match (route, id) {
+        ("Km", _) => fit.wall = scale(fit.wall, [0.84, 0.825, 0.8]),
+        ("Ke", "A01") => fit.ceiling = 0x747573,
+        ("Ke", "A02") => fit.ceiling = 0x838583,
+        ("Ke", "A03") => fit.ceiling = 0x72716e,
+        ("Ke", "A04") => fit.ceiling = 0x82827f,
+        ("Ke", "A09") => {
+            fit.wall = scale(fit.wall, [0.86; 3]);
+            fit.inlay = Some((Inlay::Stagger, 0xd2d0cb));
+        }
+        ("Ke", "A042") => fit.wall = scale(fit.wall, [0.84; 3]),
+        _ => {}
+    }
+    fit
+}
 pub fn fitting(c: &Course, st: &Platform) -> Option<Fit> {
     if st.outside {
         return None;
     }
-    match &*c.line.code {
+    let fit = match &*c.line.code {
         "Km" => goldline(&st.stop.code),
         "Ke" => arex_underground(&st.stop.code),
         "Kg" => shinbundang(&st.stop.code),
@@ -397,7 +429,8 @@ pub fn fitting(c: &Course, st: &Platform) -> Option<Fit> {
         "Kh" => gyeonggang(&st.stop.code),
         code if code.starts_with("Ko") => gtx(&st.stop.code),
         _ => None,
-    }
+    }?;
+    Some(if WEB_LOOK { fit } else { reread(&c.line.code, &st.stop.code, fit) })
 }
 
 /// The part of a ceiling section between two distances from the doors.
@@ -822,6 +855,13 @@ impl Room<'_> {
         }
     }
 
+    /// Tactile tiles. Only the airport railway and the Goldline were measured.
+    fn studs(&self) -> Mat {
+        if self.gold_line || self.arex_line { Mat::OCHRE_BUMPS } else { Mat::BUMPS }
+    }
+    fn guides(&self) -> Mat {
+        if self.gold_line || self.arex_line { Mat::OCHRE_RIBS } else { Mat::RIBS }
+    }
     fn door_side(&self, edge: f64, s: f64) {
         let &Self { b, st, fit, a, z, f, y, roof, ref cars, gold_line, arex_line, .. } = self;
         let at = |u: f64| edge + s * u;
@@ -900,7 +940,7 @@ impl Room<'_> {
                 if arex_line {
                     door_studs(b, d, &at, f, st.stop.code == "A042", pad);
                 } else {
-                    b.sweep(Mat::BUMPS, d - 0.98, d + 0.98, &[P(at(0.44), f + 0.014), P(at(1.02), f + 0.014)], pad, 0.29, 2.);
+                    b.sweep(self.studs(), d - 0.98, d + 0.98, &[P(at(0.44), f + 0.014), P(at(1.02), f + 0.014)], pad, 0.29, 2.);
                 }
                 for o in if arex_line { &[][..] } else { &[-1., 0., 1.] } {
                     let q = d + o * 0.8;
@@ -923,11 +963,11 @@ impl Room<'_> {
                     continue;
                 }
                 let near = at(if arex_line { 0.93 } else { 1.04 });
-                b.sweep(Mat::RIBS, d - 0.15, d + 0.15, &[P(near, f + 0.014), P(at(1.46), f + 0.014)], tint(0xfff0dc, 0.9), 0.29, 3.2);
+                b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(near, f + 0.014), P(at(1.46), f + 0.014)], tint(0xfff0dc, 0.9), 0.29, 3.2);
             }
         }
         if !fit.pads {
-            b.sweep(Mat::RIBS, a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
+            b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
         }
         for &(u, kind, pitch) in fit.lights {
             if kind == Lamp::Spot && u > 0. && u < 1.7 {
@@ -1086,6 +1126,9 @@ impl Room<'_> {
             }
         }
         self.wall_face(x, -s, width);
+        if fit.form == Some(Form::Fold) && !WEB_LOOK {
+            self.folds(x, -s);
+        }
         if fit.form == Some(Form::Slats) {
             for u in js::upto(1.24, 2.86, 0.17) {
                 b.sweep(
@@ -1298,6 +1341,29 @@ impl Room<'_> {
                 b.box_(Mat::LIGHT, d, at(u), level - 0.008, w + 0.06, 0.02, l + 0.06, 0x9fa3a5);
                 b.box_(Mat::STRIP, d, at(u), level - 0.02, w, 0.014, l, 0xfafcfa);
             }
+        }
+    }
+
+    /// White sheets folded out of the top of the wall, one to a bay. Each is deep
+    /// at the end away from the stairs and runs back into the wall: photos 520,
+    /// 32866 and 30567. The depths and the bay are estimates.
+    fn folds(&self, x: f64, s: f64) {
+        const BAY: f64 = 2.4;
+        let &Self { b, fit, f, end, z, .. } = self;
+        for d in self.marks(BAY, 0.) {
+            if d + BAY > z - 0.2 || self.in_well(d, 0.3) || self.in_well(d + BAY, 0.3) || self.in_tall(d, BAY) {
+                continue;
+            }
+            let (near, far) = if end > 0. { (d + 0.02, d + BAY - 0.02) } else { (d + BAY - 0.02, d + 0.02) };
+            let at = |t: f64, out: f64, h: f64| b.coord(t, x + s * out, f + h);
+            // Foot on the wall, the folded edge and the top, at either end.
+            let [foot, edge, top] = [at(near, 0.01, 2.27), at(near, 0.52, 2.52), at(near, 0.3, 3.)];
+            let [low, fold, high] = [at(far, 0.01, 2.34), at(far, 0.1, 2.56), at(far, 0.08, 3.)];
+            let shade = |k: f64| tint(fit.wall, 1.98 * k);
+            b.quad(Mat::PAINT, foot, low, fold, edge, shade(0.62), 1.);
+            b.quad(Mat::PAINT, edge, fold, high, top, shade(1.), 1.);
+            // The open end shows the side of the sheet.
+            b.quad(Mat::PAINT, foot, edge, top, at(near, 0.01, 3.), shade(0.8), 1.);
         }
     }
 
@@ -1521,6 +1587,15 @@ impl Room<'_> {
         for (k, d) in self.marks(9.4, 0.).into_iter().enumerate() {
             let k = k as f64;
             let h = f + 1.35;
+            if !WEB_LOOK {
+                if k % 2. != 0. {
+                    hydrant(b, d, x, s, f);
+                } else {
+                    telephone(b, d - 0.7, x, s, f);
+                    notice(b, d + 0.5, x, s, f);
+                }
+                continue;
+            }
             if k % 2. != 0. {
                 b.box_(Mat::STEEL, d, x + s * 0.03, f + 0.95, 0.06, 1.3, 0.92, 0xc6c8c8);
                 b.box_(Mat::RED, d + 0.28, x + s * 0.05, f + 2.02, 0.08, 0.09, 0.09, 0x9c2a22);
@@ -1545,6 +1620,16 @@ impl Room<'_> {
                 b.box_(stone, d, at(middle), f + 0.004, to - from, 0.007, 0.42, color);
             }
             b.sweep(stone, a, z, &[P(at(width - 0.36), f + 0.005), P(at(width - 0.02), f + 0.005)], color, 1., 3.2);
+            return;
+        }
+        if kind == Inlay::Stagger {
+            // Photos 24887, 18826 and 19681. The spacing is an estimate.
+            for (i, d) in self.marks(2.4, 0.).into_iter().enumerate() {
+                let (u, v, c) = if i % 2 == 0 { (from, js::min(to, width * 0.72), color) } else { (js::min(to, width * 0.52), to, 0x5a5a5b) };
+                if v - u > 0.3 {
+                    b.box_(stone, d, at((u + v) / 2.), f + 0.004, v - u, 0.007, 0.42, c);
+                }
+            }
             return;
         }
         let slab = |d: f64, u: f64, w: f64, l: f64, c: u32| {
@@ -1821,7 +1906,7 @@ impl Room<'_> {
         rail(2.68, 0x9da2a5, Mat::STEEL, 0.04, 0.5);
         b.box_(Mat::STEEL, along(-0.42), lane(0.75), f + 0.008, 1.3, 0.016, 0.8, 0x7a7e80);
         b.sweep(
-            Mat::BUMPS,
+            self.studs(),
             js::min(along(-1.75), along(-1.45)),
             js::max(along(-1.75), along(-1.45)),
             &[P(lane(0.1), f + 0.013), P(lane(2.65), f + 0.013)],
@@ -1923,10 +2008,10 @@ impl Room<'_> {
         }
         let yellow = tint(0xfff0dc, 0.9);
         let from = at(if fit.pads { 1.04 } else { 1.76 });
-        b.sweep(Mat::RIBS, d - 0.15, d + 0.15, &[P(from, f + 0.013), P(at(lane + 0.15), f + 0.013)], yellow, 0.29, 3.2);
+        b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(from, f + 0.013), P(at(lane + 0.15), f + 0.013)], yellow, 0.29, 3.2);
         let turn = d + e * 0.15;
         let ribs = [P(at(lane - 0.15), f + 0.013), P(at(lane + 0.15), f + 0.013)];
-        b.sweep(Mat::RIBS, js::min(turn, foot), js::max(turn, foot), &ribs, yellow, 0.29, 3.2);
+        b.sweep(self.guides(), js::min(turn, foot), js::max(turn, foot), &ribs, yellow, 0.29, 3.2);
     }
     /// The train door nearest to `want`, the first of two as near.
     fn door_near(&self, want: f64) -> Option<f64> {
@@ -2367,6 +2452,34 @@ impl Room<'_> {
     }
 
     /// Island platform with central columns, stairs and two rows of light.
+    /// A lower ceiling along the columns. Its curved edges catch the line of light
+    /// beside them: photo 24642. The drop and the curve are estimates.
+    fn soffit(&self, centre: f64, half: f64) {
+        let &Self { b, a, z, roof, .. } = self;
+        if half < 1.2 {
+            return;
+        }
+        let curve = [(0., 0.005, 1.5), (0.1, 0.17, 1.36), (0.3, 0.31, 1.14), (0.6, 0.39, 0.94), (0.95, 0.41, 0.8)];
+        let left = curve.iter().map(|&(u, h, k)| P3(centre - half + u, roof - h, k));
+        let right = curve.iter().rev().map(|&(u, h, k)| P3(centre + half - u, roof - h, k));
+        let points: Vec<_> = left.chain(right).collect();
+        let part = |from: f64, to: f64| {
+            if to - from < 2. {
+                return;
+            }
+            b.sweep(Mat::LIGHT, from, to, &points, 0xb9b39c, 1., 3.2);
+            for d in [from, to] {
+                b.box_(Mat::LIGHT, d, centre, roof - 0.2, half * 2. - 0.5, 0.4, 0.03, 0x8f8c80);
+            }
+        };
+        let mut from = a + 0.3;
+        for [lo, hi] in self.openings(-1.4) {
+            part(from, lo);
+            from = hi + 0.2;
+        }
+        part(from, z - 0.3);
+    }
+
     fn isle(&self, columns: &Columns, aprons: &[Apron], left: f64, right: f64) {
         let &Self { b, fit, labels, a, z, f, y, mid, roof, dir, ref flights, .. } = self;
         let centre = (left + right) / 2.;
@@ -2407,6 +2520,9 @@ impl Room<'_> {
                 }
             }
             self.crossings(&|u| centre + u, -span, span);
+        }
+        if fit.soffit && !WEB_LOOK {
+            self.soffit(centre, half - 3.52);
         }
         for s in [-1., 1.] {
             let at = |u: f64| centre + s * (half - u);
@@ -2478,6 +2594,16 @@ impl Room<'_> {
             }
             if let Some(plinth) = fit.plinth {
                 b.box_(self.stone, d, centre, f + 0.006, 2.9, 0.009, 2.9, plinth);
+            }
+            if self.hall && !WEB_LOOK {
+                // Incheon Airport Terminal 1: four in a row, photo 28488.
+                let row = if i % 2. == 0. { 4 } else { 0 };
+                for at in (0..row).map(|k| d - columns.r - 0.75 - 0.88 * f64::from(k)) {
+                    if at > a + 1. && !self.in_well(at, 0.6) {
+                        self.cube(at, centre);
+                    }
+                }
+                continue;
             }
             if i % 2. == 0. && columns.seat.is_none() {
                 for o in [-1., 1.] {
@@ -2718,10 +2844,10 @@ impl Room<'_> {
             let cross = every.reduce(|p, q| if away(q) < away(p) { q } else { p }).unwrap_or(mid);
             let (last, pad) = (mid + e * (st.half - 1.), tint(0xfff0dc, 0.9));
             let wide = [P(centre - half + 0.82, f + 0.012), P(centre + half - 0.82, f + 0.012)];
-            b.sweep(Mat::RIBS, cross - 0.15, cross + 0.15, &wide, pad, 0.29, 3.2);
+            b.sweep(self.guides(), cross - 0.15, cross + 0.15, &wide, pad, 0.29, 3.2);
             let (p, q) = (cross + e * 0.3, last);
-            b.sweep(Mat::RIBS, js::min(p, q), js::max(p, q), &[P(centre - 0.15, f + 0.012), P(centre + 0.15, f + 0.012)], pad, 0.29, 3.2);
-            b.sweep(Mat::BUMPS, cross - 0.3, cross + 0.3, &[P(centre - 0.3, f + 0.013), P(centre + 0.3, f + 0.013)], pad, 0.3, 3.2);
+            b.sweep(self.guides(), js::min(p, q), js::max(p, q), &[P(centre - 0.15, f + 0.012), P(centre + 0.15, f + 0.012)], pad, 0.29, 3.2);
+            b.sweep(self.studs(), cross - 0.3, cross + 0.3, &[P(centre - 0.3, f + 0.013), P(centre + 0.3, f + 0.013)], pad, 0.3, 3.2);
         }
         self.inlay(&|u| centre + u, width, -half + 2., half - 2.);
     }

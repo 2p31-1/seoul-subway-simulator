@@ -125,7 +125,7 @@ impl Shader {
                 // 32비트 실수 텍스처. iOS의 GPU는 필터링을 지원하지 않을 수 있다.
                 // 깊이는 가까운 화소만, 모프 표는 texelFetch로만 읽는다.
                 let depth = t.name == "zMap";
-                let table = matches!(t.name.as_str(), "morphTargetsTexture" | "morphTexture");
+                let table = matches!(t.name.as_str(), "morphTargetsTexture" | "morphTexture" | "poseTexture");
                 entries.push(g::BindGroupLayoutEntry {
                     binding: t.binding,
                     visibility: g::ShaderStages::VERTEX_FRAGMENT,

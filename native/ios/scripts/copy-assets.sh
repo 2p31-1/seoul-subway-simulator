@@ -16,7 +16,7 @@ fi
 mkdir -p "$app/licenses"
 # Globs: some names are composed at run time, and a missing file only leaves a
 # gap in the picture.
-files="$(cd "$root/native/assets" && printf '%s\n' data/seoul*.{json,bin} data/service/*.bin data/satellite/*.webp \
+files="$(cd "$root/native/assets" && printf '%s\n' data/seoul*.{json,bin} data/service/*.bin data/town/*.bin data/satellite/*.webp \
     art/*.png art/seoul/*.webp materials/*.{jpg,hdr})"
 count=0
 while IFS= read -r file; do

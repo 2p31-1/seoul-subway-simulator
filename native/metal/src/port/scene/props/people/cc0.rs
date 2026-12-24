@@ -152,6 +152,20 @@ fn fitted(original: &Geometry, item: Item<'_>) -> Option<Geometry> {
     Some(mesh.build())
 }
 
+/// A garment by itself, with nothing of the piece it takes the place of.
+pub fn garment(item: Item<'_>) -> Option<Geometry> {
+    let mut mesh = Mesh::default();
+    match item {
+        Item::Bob(data) => mesh.add(data, HAIR)?,
+        Item::Knit(data) => mesh.add(data, OUTER)?,
+        Item::Slacks { trousers, boots } => {
+            mesh.add(trousers, BOTTOM)?;
+            mesh.add(boots, SHOES)?;
+        }
+    }
+    Some(mesh.build())
+}
+
 /// The caller supplies a full existing piece. A missing cuff, boot, attribute
 /// or incompatible shader layout leaves the original piece intact.
 pub fn fit(original: Geometry, item: Item<'_>) -> Geometry {

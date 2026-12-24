@@ -228,6 +228,9 @@ pub fn ease_rail_curves(
         let (dx, dz, ex, ez) = (a - u, b - v, p - a, q - b);
         bends[i + 1] = 2. * js::atan2(dx * ez - dz * ex, dx * ex + dz * ez) / (e - s);
     }
+    // Line 1 on the shared map keeps within half a metre of every mapped point.
+    // The fit stops short of twice the tolerance, plus the slack of a chord.
+    let open = if line.code.starts_with("K1") && track.rise.is_some() { 0.15 } else { 0.45 };
     let mut room = vec![Room::default(); n];
     let mut j = 0;
     for (i, r) in room.iter_mut().enumerate() {
@@ -238,7 +241,7 @@ pub fn ease_rail_curves(
         let ([a, b, s], [u, v, e]) = (path[j], path[j + 1]);
         let length = e - s;
         let f = (d - s) / length;
-        r.tolerance = if tunnels[i] != 0 { 2. } else { 0.45 };
+        r.tolerance = if tunnels[i] != 0 { 2. } else { open };
         if f <= 0. || f >= 1. {
             continue;
         }

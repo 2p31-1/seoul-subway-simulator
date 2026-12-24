@@ -4,6 +4,7 @@ use super::open_station::Apron;
 use super::stations::everline::side_belt;
 use super::stations::ground_houses::{GROUND_WAY, TERMINAL_RUN, ground_gate, terminal_gate};
 use super::way::{gap_at, siding_at};
+use crate::seoul::trunk::Home;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
@@ -66,9 +67,10 @@ pub struct Face {
     pub s: f64,
 }
 impl Face {
-    /// Where the train on a lane stops, seen from the reference course.
-    pub fn beside(map: &Course, st: &Platform) -> Self {
-        Self { x: gap_at(map, map.length - st.d) - st.side * st.edge, s: -st.side }
+    /// Where the train on the opposite road stops, seen from the course of the
+    /// model. `at` is the distance there.
+    pub fn beside(map: &Course, at: f64, st: &Platform) -> Self {
+        Self { x: gap_at(map, at) - st.side * st.edge, s: -st.side }
     }
     pub fn is(&self, x: f64, s: f64) -> bool {
         js::abs(self.x - x) < 0.05 && self.s == s
@@ -76,6 +78,12 @@ impl Face {
     fn on(&self, left: f64, right: f64) -> bool {
         self.is(if self.s > 0. { left } else { right }, self.s)
     }
+}
+/// Whether the train on the reference course, or that on its lane, stops at a
+/// platform between two edges. Both see the same boards.
+pub fn served(c: &Course, st: &Platform, left: f64, right: f64) -> bool {
+    let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
+    near || Face { x: gap_at(c, st.d) - st.side * st.edge, s: -st.side }.on(left, right)
 }
 /// Whether the train of the player stops at a platform between two edges.
 pub fn boarded(b: &Batch, st: &Platform, left: f64, right: f64) -> bool {
@@ -335,10 +343,13 @@ fn tread(call: &BoxCall, least: f64) -> Option<Tread> {
     let solid = [Mat::GRANITE, Mat::CEMENT, Mat::BASE, Mat::STEEL, Mat::PAINT, Mat::TILE, Mat::RUBBER, Mat::LIGHT].contains(&key);
     solid.then_some(Tread { d, x, y: y + h / 2., w, l })
 }
-/// The exits of a station on the reference course, for the train on the lane
-/// beside it.
-pub fn turn_exits(map: &Course, c: &Course, st: &Platform, list: &[PlatformExit]) {
-    let turn = |d: f64, x: f64| (map.length - d, gap_at(map, d) * map.layout_sign(d) - x);
+/// The exits of a station that was built on another course.
+pub fn turn_exits(home: &Home, c: &Course, st: &Platform, list: &[PlatformExit]) {
+    // The sides of the exits are those of the rails, not of the layout.
+    let turn = |d: f64, x: f64| {
+        let [own, _] = home.back(d, d);
+        (own, home.beside(c, own, x))
+    };
     let own = |e: &PlatformExit| {
         let ((d, x), (end_d, end_x)) = (turn(e.d, e.x), turn(e.end_d, e.end_x));
         PlatformExit { d, x, end_d, end_x, ..*e }
@@ -353,6 +364,8 @@ pub fn turn_exits(map: &Course, c: &Course, st: &Platform, list: &[PlatformExit]
 pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, aprons: &[Apron], far: Option<Face>, divided: bool, moving: bool) -> Vec<PlatformExit> {
     let f = c.line.train.floor - 0.026;
     let side = st.side;
+    // The edge the train stops at, and the way from it onto the platform.
+    let face = far.unwrap_or(Face { x: side * st.edge, s: side });
     let mut routes: Vec<PlatformExit> = vec![];
     let mut treads: Vec<Tread> = boxes.iter().filter_map(|call| tread(call, if moving { 0.93 } else { 0.97 })).collect();
     let ground = ground_gate(c, st).filter(|gate| side == gate.town);
@@ -470,9 +483,9 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 }
             }
             ("Km", "G100") => {
-                let wall = side * (st.edge + st.width.unwrap_or(0.));
+                let wall = face.x + face.s * st.width.unwrap_or(0.);
                 let d = st.d - dir * 9.6;
-                level(d, wall - side * 0.5, d, wall + side * 4.6, 1.6);
+                level(d, wall - face.s * 0.5, d, wall + face.s * 4.6, 1.6);
             }
             // Through the middle gate of the building behind the platform.
             ("KcN" | "KcD", "K336") => {
@@ -490,8 +503,8 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             }
             // Through the wide end of the hall, between its two piers.
             ("K6", "648") => {
-                let back = side * (st.edge + st.width.unwrap_or(4.4));
-                level(st.d + dir * 73.5, back - side * 0.7, st.d + dir * 73.5, back + side * 4.4, 1.8);
+                let back = face.x + face.s * st.width.unwrap_or(4.4);
+                level(st.d + dir * 73.5, back - face.s * 0.7, st.d + dir * 73.5, back + face.s * 4.4, 1.8);
             }
             ("K9", "901") => {
                 for lane in [-0.485, 0.485] {

@@ -32,12 +32,12 @@
 
 지도는 웹과 같은 `native/assets/data/seoul-map.json`을 `<App>.app/data/seoul-map.json`으로 복사합니다. `scripts/seoul/map.py`가 OpenStreetMap 도로·하천을 단순화해 만든 파일입니다. 출처와 ODbL 1.0 조건은 [native/assets/licenses/seoul.md](../../native/assets/licenses/seoul.md)에 있으며 이 문서도 `<App>.app/licenses/`에 들어갑니다.
 
-열차 미리보기는 새로 만들지 않습니다. 웹이 쓰는 `native/assets/art/seoul/*.webp`를 모두 순회해 같은 이름으로 `<App>.app/art/seoul/`에 복사합니다. 현재 36장이며 이름은 웹과 같은 규칙으로 정합니다.
+열차 미리보기는 새로 만들지 않습니다. `native/assets/art/seoul/*.webp`를 모두 순회해 같은 이름으로 `<App>.app/art/seoul/`에 복사합니다. 현재 36장이며 이름은 웹과 같은 규칙으로 정합니다.
 
 - 노선 기호 `1`~`9`, 광역 `a`~`p`, 2호선 지선 `2S`·`2D`, 9호선 급행 `9X`, 직통 `eX`
 - 1호선 차량 `311047`·`5111`·`312014`(기본 `312025`는 `1`), 광명 셔틀(`K1G`) `1G-<차량>`
 
-미리보기는 `scripts/seoul/previews.mjs`가 게임의 3D 차량을 직접 렌더링한 자작 이미지입니다. 실차 사진은 들어 있지 않으며, 코드의 MIT 라이선스가 아닌 [native/assets/licenses/art.md](../../native/assets/licenses/art.md)의 조건을 따릅니다. 이 문서는 `<App>.app/licenses/`에 함께 들어갑니다. `copy-assets.sh`에는 파일 목록이 따로 없습니다. 차량을 추가할 때는 `previews.mjs`의 `choices`에 넣고 렌더링하세요. 다른 그림을 추측해 대신 넣지 마세요.
+미리보기는 `native/metal/src/render/web/examples/portraits.rs`가 게임의 3D 차량을 직접 렌더링한 자작 이미지입니다. 실차 사진은 들어 있지 않으며, 코드의 MIT 라이선스가 아닌 [native/assets/licenses/art.md](../../native/assets/licenses/art.md)의 조건을 따릅니다. 이 문서는 `<App>.app/licenses/`에 함께 들어갑니다. `copy-assets.sh`에는 파일 목록이 따로 없습니다. 차량을 추가할 때는 `portraits.rs`의 `NAMES`에 넣고 렌더링하세요. 다른 그림을 추측해 대신 넣지 마세요.
 
 엔진 C 헤더와 모듈 맵은 `native/metal/include/`(`seoul_metal.h`, 모듈 `SeoulMetalCore`)에 둡니다. `SWIFT_INCLUDE_PATHS`와 `HEADER_SEARCH_PATHS`가 이 폴더를 가리키므로 Swift에서는 `import SeoulMetalCore`로 사용합니다. Rust 산출물은 `native/metal/target/<triple>/<debug|release>/`에 생기며 Debug 구성은 `debug`, Release 구성은 `release` 프로필을 사용합니다. `RUST_PROFILE=release`처럼 지정해 바꿀 수 있습니다.
 

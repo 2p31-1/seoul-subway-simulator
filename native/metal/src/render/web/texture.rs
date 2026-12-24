@@ -438,6 +438,38 @@ pub fn upload(
     out
 }
 
+/// 압축해 둔 그림을 밉까지 그대로 올린다.
+pub fn upload_baked(device: &g::Device, queue: &g::Queue, b: &seoul_port::texture::Baked, srgb: bool) -> g::Texture {
+    let block = match b.block {
+        4 => g::AstcBlock::B4x4,
+        6 => g::AstcBlock::B6x6,
+        n => unreachable!("{n}칸 ASTC"),
+    };
+    let channel = if srgb { g::AstcChannel::UnormSrgb } else { g::AstcChannel::Unorm };
+    let out = device.create_texture(&g::TextureDescriptor {
+        label: Some("baked texture"),
+        size: g::Extent3d { width: b.width, height: b.height, depth_or_array_layers: 1 },
+        mip_level_count: b.levels,
+        sample_count: 1,
+        dimension: g::TextureDimension::D2,
+        format: g::TextureFormat::Astc { block, channel },
+        usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let mut data = b.data;
+    for (level, [across, down]) in b.sizes().enumerate() {
+        let (own, rest) = data.split_at((across * down * 16) as usize);
+        data = rest;
+        queue.write_texture(
+            g::TexelCopyTextureInfo { mip_level: level as u32, ..out.as_image_copy() },
+            own,
+            g::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(across * 16), rows_per_image: None },
+            g::Extent3d { width: across * b.block, height: down * b.block, depth_or_array_layers: 1 },
+        );
+    }
+    out
+}
+
 /// 올린 RGBA8 텍스처의 일부를 바꾼다. 네모는 원본의 왼쪽 위에서 잰 x, y, 너비, 높이다.
 pub fn replace(
     device: &g::Device,

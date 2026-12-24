@@ -10,6 +10,7 @@ use super::stations::gyeongin_halls::soffit_at;
 use super::stations::neighbour::road_beside;
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
+use super::wide_yards::mast_between;
 use crate::course::Course;
 use crate::js;
 use crate::seoul::track_spacing::shared_route;
@@ -894,9 +895,12 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     // an island platform.
     if open && width > 27. {
         for i in 1..live.len() {
-            let x = (live[i] + live[i - 1]) / 2.;
-            if live[i] - live[i - 1] > 7.2
-                && columns.iter().all(|p| js::abs(x - p) > 11.)
+            if live[i] - live[i - 1] <= 7.2 {
+                continue;
+            }
+            // The Gyeongbu roads run through the widest gaps.
+            let Some(x) = mast_between(&b.course, d, live[i - 1], live[i]) else { continue };
+            if columns.iter().all(|p| js::abs(x - p) > 11.)
                 && road_beside(&b.course, d, x).is_none()
             {
                 columns.push(x);

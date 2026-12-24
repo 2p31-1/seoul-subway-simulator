@@ -1,6 +1,7 @@
 //! src/scene/storefronts.ts
 use crate::canvas::{canvas_map, css, Align, Baseline, Font, Ink, Pen};
 use crate::geom::*;
+use crate::operators;
 use crate::js;
 use crate::material::{mat, Blending, Mat, Material, Surfaces};
 use crate::model::Draw;
@@ -101,6 +102,8 @@ pub fn storefront_site(row: &SeoulBlock, height: f64) -> Option<Site> {
 // emart24 https://www.seoulnavi.com/shop/3266/
 const PANELS: [u32; 4] = [0x2d3037, 0x663589, 0x303738, 0x494b52];
 const ACCENTS: [u32; 4] = [0x38c6e3, 0xaadc23, 0xe8492d, 0xffaf16];
+/// 지어낸 네 가지 편의점과, 튀어나온 간판에 쓰는 짧은 말.
+const SIGNS: [&str; 4] = ["우리동네 편의점|24", "골목 편의점|24", "모퉁이 편의점|24", "한걸음 마트|24"];
 struct Sheet(Arc<Texture>);
 fn graphics(c: &Pen) {
     let rand = random(18279.);
@@ -132,38 +135,45 @@ fn graphics(c: &Pen) {
         c.set_shadow_color(css("#15151a"));
         c.set_shadow_blur(3.);
         c.set_shadow_offset_y(3.);
-        if i == 0. {
+        let (words, own) = operators::sign(SIGNS[i as usize]);
+        let word = |i: usize| *words.get(i).unwrap_or(&"");
+        if !own {
+            let ink = [cyan, lime, css("#ff8625"), gold][i as usize];
+            rect(0., 82., 1024., 7., ink);
+            label(450., 46., 62., white, word(0), 560.);
+            label(964., 46., 40., ink, word(1), 80.);
+        } else if i == 0. {
             for x in [38., 615.] {
                 rect(x, 20., 252., 16., cyan);
                 rect(if x == 38. { x } else { x + 236. }, 20., 16., 54., cyan);
             }
-            label(403., 52., 83., white, "GS", 102.);
-            label(499., 52., 83., cyan, "25", 91.);
-            label(964., 32., 40., white, "GS", 80.);
-            label(964., 68., 42., cyan, "25", 80.);
+            label(403., 52., 83., white, word(0), 102.);
+            label(499., 52., 83., cyan, word(1), 91.);
+            label(964., 32., 40., white, word(0), 80.);
+            label(964., 68., 42., cyan, word(1), 80.);
         } else if i == 1. {
             pill(22., 23., 177., 52., lime);
             pill(350., 25., 535., 48., lime);
-            label(110., 51., 29., css("#572784"), "Nice to", 141.);
-            label(273., 52., 79., white, "CU", 108.);
+            label(110., 51., 29., css("#572784"), word(0), 141.);
+            label(273., 52., 79., white, word(1), 108.);
             pill(918., 16., 94., 63., white);
-            label(965., 50., 47., css("#6e2387"), "CU", 81.);
+            label(965., 50., 47., css("#6e2387"), word(1), 81.);
         } else if i == 2. {
             for x in [15., 680., 921.] {
                 for (i, col) in [css("#ff8625"), css("#009b68"), css("#eb3227")].into_iter().enumerate() {
                     rect(x, 12. + i as f64 * 27., if x == 921. { 86. } else { 208. }, 18., col);
                 }
             }
-            label(450., 53., 77., white, "7-ELEVEN", 343.);
+            label(450., 53., 77., white, word(0), 343.);
             rect(944., 6., 43., 84., white);
-            label(965., 47., 88., css("#f54d22"), "7", 47.);
+            label(965., 47., 88., css("#f54d22"), word(1), 47.);
         } else {
-            label(408., 53., 80., white, "mart", 144.);
-            label(315., 53., 83., gold, "e", 42.);
-            label(522., 53., 81., gold, "24", 82.);
-            label(745., 51., 22., white, "이마트24 편의점", 184.);
-            label(964., 33., 43., gold, "e", 72.);
-            label(964., 68., 47., gold, "24", 79.);
+            label(408., 53., 80., white, word(1), 144.);
+            label(315., 53., 83., gold, word(0), 42.);
+            label(522., 53., 81., gold, word(2), 82.);
+            label(745., 51., 22., white, word(3), 184.);
+            label(964., 33., 43., gold, word(0), 72.);
+            label(964., 68., 47., gold, word(2), 79.);
         }
         c.restore();
     }

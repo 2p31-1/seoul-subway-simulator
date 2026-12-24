@@ -8,6 +8,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_PITCH, PAVING, PAVING_PITCH, Wall, ceiling_glow};
 use crate::scene::station_survey::Lights;
+use crate::scene::stations::folded_ceiling::folded_ceiling;
 use crate::scene::stations::pier_signs::pier_plates;
 use crate::scene::stations::ribbed_wall::ribbed_wall;
 use crate::scene::stations::stair_bay::{Bay, stair_bay};
@@ -262,6 +263,8 @@ pub struct Form {
     /// Beyond this distance past the centre the wall steps forward to the
     /// given depth.
     pub jut: Option<[f64; 2]>,
+    /// Length over which the end of the wall turns towards the doors (25220).
+    pub slant: f64,
     pub lift: Lifts,
     /// Width of the stairs in the middle of an island, and how far in front of
     /// them two square posts stand.
@@ -457,6 +460,8 @@ pub struct Form {
     /// A barrel vault of this rise covers the narrow part past the step. The rest
     /// is flat.
     pub crest: Option<f64>,
+    /// Depth of the folded plates over the narrow part past the step.
+    pub folds: Option<f64>,
     /// Rise of a shallow arch over the walkway, between a flat strip along the
     /// wall or the columns and the lamps over the doors.
     pub arc: Option<f64>,
@@ -533,6 +538,7 @@ impl Default for Form {
             width: None,
             row: None,
             jut: None,
+            slant: 0.,
             lift: Lifts::None,
             flight: None,
             beside: None,
@@ -635,6 +641,7 @@ impl Default for Form {
             lane_beside: None,
             cuff: None,
             crest: None,
+            folds: None,
             arc: None,
             trail_to: None,
             band_from: None,
@@ -691,6 +698,7 @@ struct Row<'a> {
     width: Option<f64>,
     row: Option<f64>,
     jut: Option<[f64; 2]>,
+    slant: Option<f64>,
     lift: Option<Lifts>,
     flight: Option<Vec<f64>>,
     beside: Option<&'a str>,
@@ -792,6 +800,7 @@ struct Row<'a> {
     lane_beside: Option<f64>,
     cuff: Option<f64>,
     crest: Option<f64>,
+    folds: Option<f64>,
     arc: Option<f64>,
     trail_to: Option<f64>,
     band_from: Option<f64>,
@@ -851,6 +860,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.width = r.width.or(p.width);
             p.row = r.row.or(p.row);
             p.jut = r.jut.or(p.jut);
+            p.slant = r.slant.unwrap_or(p.slant);
             p.lift = r.lift.unwrap_or(p.lift);
             p.flight = flight.or(p.flight);
             p.beside = hex(r.beside).or(p.beside);
@@ -959,6 +969,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.lane_beside = r.lane_beside.or(p.lane_beside);
             p.cuff = r.cuff.or(p.cuff);
             p.crest = r.crest.or(p.crest);
+            p.folds = r.folds.or(p.folds);
             p.arc = r.arc.or(p.arc);
             p.trail_to = r.trail_to.or(p.trail_to);
             p.band_from = r.band_from.or(p.band_from);
@@ -2510,6 +2521,12 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                     run(a, z, x);
                 }
             }
+            if let (Some(drop), Some(jut)) = (form.folds.filter(|_| !centre), form.jut) {
+                let part = if s > 0. { [step + 0.3, z - 0.3] } else { [a + 0.3, step - 0.3] };
+                if part[1] < well[0] || part[0] > well[1] {
+                    folded_ceiling(b, part, [edge - s * 1.1, edge - s * (jut[1] - 0.55)], h, drop, s, panel);
+                }
+            }
             let broad = rows.len();
             if let Some(jut) = form.jut.filter(|_| !centre) {
                 rows.extend(form.narrow_at.iter().map(|q| edge - s * (jut[1] - q)));
@@ -3070,10 +3087,16 @@ pub fn form_step(b: &Batch, form: &Form, d: f64, x: f64, s: f64, f: f64, top: f6
     let Some(([from, depth], width)) = form.jut.zip(form.width) else { return };
     let at = d + s * from;
     let face = x + s * (width - depth);
-    let point = |u: f64, h: f64| b.coord(at, u, h);
+    let near = at - s * form.slant;
+    let point = |u: f64, h: f64| b.coord(if u == x { near } else { at }, u, h);
     // The courses run upwards in the texture, as on the wall itself.
     for (lo, hi, k) in [(-0.36, 0.86, 0.36), (0.86, 1.8, 0.74), (1.8, top, 0.95)] {
         b.quad(key, point(x, hi), point(x, lo), point(face, lo), point(face, hi), tint(shade, k), tile);
+    }
+    if form.slant > 0. {
+        let (foot, skirt) = (|u: f64, h: f64| b.coord(if u == x { near } else { at } - s * 0.012, u, h), f + 0.12);
+        b.quad(Mat::BASE, foot(x, skirt), foot(x, f), foot(face, f), foot(face, skirt), 0x2a2829, 1.);
+        return;
     }
     b.box_(Mat::BASE, at - s * 0.006, (x + face) / 2., f + 0.06, js::abs(face - x), 0.12, 0.012, 0x2a2829);
 }

@@ -1,10 +1,12 @@
 //! src/scene/guro-yard.ts
 use crate::course::Course;
 use crate::js;
+use crate::lines::mix;
 use crate::material::Mat;
 use crate::scene::ballast::{ballast, track_bed};
 use crate::scene::catenary::{aerial, support, supports};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
+use crate::seoul::map::l1::{reference, seen, six};
 use crate::seoul::track_spacing::spacing;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -175,8 +177,20 @@ pub fn guro_layout(c: &Course, d: f64) -> Option<GuroLayout> {
         return None;
     }
     let player = guro_player(c);
-    let raw = cross_section(c, d, t, player);
-    let positions = raw.map(|x| if x == raw[player as usize] { 0. } else { (x - raw[player as usize]) * c.dir });
+    // Every train of the shared map sees the roads of the trunk.
+    let positions = seen(c, d, &|trunk, at| guro_layout(trunk, at).map(|l| l.positions)).unwrap_or_else(|| {
+        let raw = cross_section(c, d, t, player);
+        let mut out = raw.map(|x| if x == raw[player as usize] { 0. } else { (x - raw[player as usize]) * c.dir });
+        // On the shared map the other pairs come in from Sindorim as they lie
+        // in OSM, instead of parting from the player's own.
+        if let Some([down, up, main, back, _]) = six(c, d).filter(|_| t < SECTIONS[0][0] && reference(c)) {
+            let ratio = js::max(0., (t - NORTH) / (SECTIONS[0][0] - NORTH));
+            for (i, x) in [(4, up), (5, up), (6, up), (7, down), (8, down), (9, back), (10, main)] {
+                out[i] = mix(x, (SECTIONS[0][i + 1] - SECTIONS[0][4]) * c.dir, ratio);
+            }
+        }
+        out
+    });
     let mate = [2., 3., 0., 1., 8., 7., 7., 5., 4., 10., 9.][player as usize];
     Some(GuroLayout { positions, player, t, gap: positions[mate as usize] })
 }

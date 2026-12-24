@@ -580,7 +580,9 @@ m.sticker(INK, PLACARD.line, &exterior, z + D / 2. + 0.234, b + 1.459, -side * 0
 }
 }
 if m.detailed {
-if plan.is_none() || index == (if side > 0. { f.doors.len() as f64 - 1. } else { 0. }) {
+// Ahead of the first door of a cab car is the cab. Its wall has the call point.
+let in_cab = cab && index == 0. && super::partition::wall(f).is_some();
+if !in_cab && (plan.is_none() || index == (if side > 0. { f.doors.len() as f64 - 1. } else { 0. })) {
 m.sticker(STICKER, PLACARD.call, &side_at(i - side * 0.008), z - D / 2. - 0.19, b + 1.57, side * 0.089, 0.14);
 let call = z - D / 2. - 0.19;
 m.housing(TRIM, rgb(0x85898b), [i - side * 0.007, b + 1.435, call], [0.015, 0.144, 0.096], 0.007, 'x', 4.);
@@ -643,8 +645,8 @@ panel(m, &Bay { z0: dc - size / 2., z1: dc + size / 2., bottom: b - 0.038, top: 
 m.sheet(painted(f), body, &side_at(o), if korail { dc + size / 2. - 0.001 } else { z1 - 0.091 }, b - 0.225, z1, eave, None);
 m.sheet(painted(f), body, &side_at(o), dc - size / 2., b - 0.225, dc + size / 2., b - 0.038, None);
 m.sheet(painted(f), body, &side_at(o), dc - size / 2., b + 1.85, dc + size / 2., eave, None);
-m.sheet(DESK, rgb(0xb4ae9d), &side_at(i), dc - size / 2., b + 1.85, z1, eave, None);
-m.sheet(DESK, rgb(0xb4ae9d), &side_at(i), dc + size / 2., b, z1, b + 1.85, None);
+m.sheet(LINING, rgb(0xcac5b6), &side_at(i), dc - size / 2., b + 1.85, z1, eave, None);
+m.sheet(LINING, rgb(0xcac5b6), &side_at(i), dc + size / 2., b, z1, b + 1.85, None);
 m.ring_with(TRIM, rgb(0x515658), &side_at(o + side * 0.006), dc, b + 0.904, size + 0.022, 1.904, 0.019, 0.013, &side_at(o - side * 0.014), js::max(0.001, 0.019 - 0.013), 5.);
 m.box_(CHROME, rgb(0xd7dbe0), [o + side * 0.019, b + 0.713, dc - 0.11], [0.036, 0.033, 0.178]);
 m.box_(RUBBER, rgb(0x22272d), [o, b + 0.043, dc], [0.009, 0.088, 0.36]);

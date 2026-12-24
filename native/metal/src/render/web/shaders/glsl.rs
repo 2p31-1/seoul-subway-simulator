@@ -677,7 +677,7 @@ pub fn group(name: &str) -> Group {
     match name {
         "modelMatrix" | "modelViewMatrix" | "normalMatrix" | "receiveShadow"
         | "morphTargetBaseInfluence" | "morphTargetInfluences" | "morphTargetsTexture"
-        | "morphTargetsTextureSize" | "morphTexture" | "center" => Group::Object,
+        | "morphTargetsTextureSize" | "morphTexture" | "poseTexture" | "center" => Group::Object,
         "projectionMatrix" | "viewMatrix" | "cameraPosition" | "isOrthographic"
         | "ambientLightColor" | "lightProbe" | "directionalLights" | "spotLights"
         | "pointLights" | "hemisphereLights" | "directionalLightShadows" | "spotLightShadows"

@@ -62,9 +62,9 @@ pub fn rect(p: &Pen, x: f64, y: f64, w: f64, h: f64, color: Ink, r: f64) {
     }
 }
 const SEOUL: Stack = &["Seoul", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "sans-serif"];
-const KORAIL: Stack = &["Korail", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "sans-serif"];
+const RAIL: Stack = &["Rail", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "sans-serif"];
 pub fn label(p: &Pen, s: impl AsRef<str>, x: f64, y: f64, size: f64, color: Ink, max: f64, weight: f64, metro: bool) {
-    p.set_font(Font::new(if metro { SEOUL } else { KORAIL }, weight as u16, size));
+    p.set_font(Font::new(if metro { SEOUL } else { RAIL }, weight as u16, size));
     p.set_text_align(Align::Center);
     p.set_text_baseline(Baseline::Middle);
     p.set_fill_style(color);

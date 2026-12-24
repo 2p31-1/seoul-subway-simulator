@@ -5,10 +5,11 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::signs::SignKey;
+use crate::scene::stations::namwirye_cladding::Cladding;
 
 const PANEL: u32 = 0xe6e7e4;
 const STRIPE: u32 = 0xa49d90;
-const PANE: u32 = 0x2b4a52;
+const PANE: u32 = 0x7fb3c4;
 const DARK: u32 = 0x23343d;
 const LINE: u32 = 0xc3c6c4;
 // OSM building outline, 84 by 35 m, beside the Bokjeong-bound platform.
@@ -27,6 +28,12 @@ fn front(t: f64) -> f64 {
 }
 fn roof(t: f64) -> f64 {
     13.7 + (t - NEAR) * 0.0225
+}
+/// Metres along the curved front from its Bokjeong end.
+fn along(t: f64) -> f64 {
+    let n = js::max(1., js::ceil((t - NEAR) / 0.5));
+    let step = (t - NEAR) / n;
+    js::range(0., n).map(|i| js::hypot(&[step, front(NEAR + step * (i + 1.)) - front(NEAR + step * i)])).sum()
 }
 pub fn namwirye_hall(b: &Batch, st: &Platform, center: f64, name: SignKey) {
     let dir = b.course.dir;
@@ -54,6 +61,7 @@ pub fn namwirye_hall(b: &Batch, st: &Platform, center: f64, name: SignKey) {
             );
         }
     };
+    let mut skin = Cladding::default();
     for i in js::range(0., n) {
         let u = seg(i);
         let v = seg(i + 1.);
@@ -61,13 +69,32 @@ pub fn namwirye_hall(b: &Batch, st: &Platform, center: f64, name: SignKey) {
         b.quad(Mat::BASE, p(u, BACK, UNDER), p(v, BACK, UNDER), p(v, front(v), UNDER), p(u, front(u), UNDER), 0x5c6163, 1.);
         // The platform hall opens through the lower back wall.
         let low = if u < 13. && v > -13. { 7.6 } else { UNDER };
-        b.quad(Mat::BASE, p(u, BACK, low), p(v, BACK, low), top(BACK, v), top(BACK, u), PANEL, 1.);
+        skin.quad([
+            (p(u, BACK, low), [u, low]),
+            (p(v, BACK, low), [v, low]),
+            (top(BACK, v), [v, roof(v)]),
+            (top(BACK, u), [u, roof(u)]),
+        ]);
     }
     // Curtain wall between the white sill and the parapet.
-    band(Mat::BASE, NEAR, FAR, UNDER, 4.55, PANEL, 0.);
+    let mut clad = |from: f64, to: f64, low: f64, high: f64| {
+        let parts = js::max(1., js::ceil((to - from) / 4.));
+        for i in js::range(0., parts) {
+            let u = from + (to - from) * i / parts;
+            let v = from + (to - from) * (i + 1.) / parts;
+            let (h, k) = (js::min(high, roof(u)), js::min(high, roof(v)));
+            skin.quad([
+                (p(u, front(u), low), [along(u), low]),
+                (p(v, front(v), low), [along(v), low]),
+                (p(v, front(v), k), [along(v), k]),
+                (p(u, front(u), h), [along(u), h]),
+            ]);
+        }
+    };
+    clad(NEAR, FAR, UNDER, 4.55);
+    clad(NEAR, SPLIT, 11.3, 20.);
+    clad(SPLIT, FAR, 4.55, 20.);
     band(Mat::PAINT, NEAR, SPLIT, 4.55, 11.3, PANE, 0.);
-    band(Mat::BASE, NEAR, SPLIT, 11.3, 20., PANEL, 0.);
-    band(Mat::BASE, SPLIT, FAR, 4.55, 20., PANEL, 0.);
     for t in js::upto(NEAR, SPLIT, 2.35) {
         b.rod(Mat::BASE, p(t, front(t) + 0.05, 4.5), p(t, front(t) + 0.05, 11.35), 0.05, 0x7f9aa5, 0.09);
     }
@@ -77,16 +104,7 @@ pub fn namwirye_hall(b: &Batch, st: &Platform, center: f64, name: SignKey) {
             b.rod(Mat::BASE, p(t, front(t) + 0.05, y), p(v, front(v) + 0.05, y), 0.045, 0x7f9aa5, 0.08);
         }
     }
-    // Large-format joints and the scattered buff panels.
-    for y in js::upto(5.9, 14.6, 1.35) {
-        for t in js::upto(SPLIT, FAR, 4.) {
-            let v = js::min(FAR, t + 4.);
-            if y > roof(t) - 0.2 {
-                continue;
-            }
-            b.rod(Mat::BASE, p(t, front(t) + 0.015, y), p(v, front(v) + 0.015, y), 0.012, LINE, 0.03);
-        }
-    }
+    // The scattered buff panels.
     let rng = random(821.);
     for i in (0..24).map(f64::from) {
         let row = i % 8.;
@@ -106,17 +124,15 @@ pub fn namwirye_hall(b: &Batch, st: &Platform, center: f64, name: SignKey) {
     for t in js::through(5., 19., 3.5) {
         b.rod(Mat::BASE, p(t, front(t) + 0.1, 10.5), p(t, front(t) + 0.1, 12.65), 0.28, PANEL, 0.32);
     }
-    end(b, p);
+    end(b, p, &mut skin);
     // Rear corner towards Bokjeong and the lift head above the roof.
-    b.quad(
-        Mat::BASE,
-        p(NEAR, BACK, UNDER),
-        p(NEAR, front(NEAR), UNDER),
-        p(NEAR, front(NEAR), roof(NEAR)),
-        p(NEAR, BACK, roof(NEAR)),
-        PANEL,
-        1.,
-    );
+    skin.quad([
+        (p(NEAR, BACK, UNDER), [BACK, UNDER]),
+        (p(NEAR, front(NEAR), UNDER), [front(NEAR), UNDER]),
+        (p(NEAR, front(NEAR), roof(NEAR)), [front(NEAR), roof(NEAR)]),
+        (p(NEAR, BACK, roof(NEAR)), [BACK, roof(NEAR)]),
+    ]);
+    skin.finish(b, PANEL);
     b.quad(
         Mat::PAINT,
         p(NEAR - 0.03, front(NEAR) - 13., 4.55),
@@ -175,15 +191,31 @@ pub fn namwirye_hall(b: &Batch, st: &Platform, center: f64, name: SignKey) {
 }
 
 /// The end wall leans out over the car park, with one tall window.
-fn end(b: &Batch, p: &dyn Fn(f64, f64, f64) -> Vector3) {
+fn end(b: &Batch, p: &dyn Fn(f64, f64, f64) -> Vector3, skin: &mut Cladding) {
     let h = roof(FAR + LEAN);
     let lead = |y: f64| FAR + LEAN * (y - UNDER) / (h - UNDER);
     let f = front(FAR);
     let fh = front(FAR + LEAN) - 0.6;
     let edge = |y: f64| f + (fh - f) * (y - UNDER) / (h - UNDER);
-    b.quad(Mat::BASE, p(FAR, BACK, UNDER), p(FAR, f, UNDER), p(FAR + LEAN, fh, h), p(FAR + LEAN, BACK, h), PANEL, 1.);
-    b.quad(Mat::BASE, p(FAR, f, UNDER), p(FAR, f, UNDER), p(FAR + LEAN, fh, h), p(FAR, f, roof(FAR)), PANEL, 1.);
-    b.quad(Mat::BASE, p(FAR, BACK, UNDER), p(FAR, BACK, UNDER), p(FAR + LEAN, BACK, h), p(FAR, BACK, roof(FAR)), PANEL, 1.);
+    skin.quad([
+        (p(FAR, BACK, UNDER), [BACK, UNDER]),
+        (p(FAR, f, UNDER), [f, UNDER]),
+        (p(FAR + LEAN, fh, h), [fh, h]),
+        (p(FAR + LEAN, BACK, h), [BACK, h]),
+    ]);
+    let far = along(FAR);
+    skin.quad([
+        (p(FAR, f, UNDER), [far, UNDER]),
+        (p(FAR, f, UNDER), [far, UNDER]),
+        (p(FAR + LEAN, fh, h), [far + LEAN, h]),
+        (p(FAR, f, roof(FAR)), [far, roof(FAR)]),
+    ]);
+    skin.quad([
+        (p(FAR, BACK, UNDER), [FAR, UNDER]),
+        (p(FAR, BACK, UNDER), [FAR, UNDER]),
+        (p(FAR + LEAN, BACK, h), [FAR + LEAN, h]),
+        (p(FAR, BACK, roof(FAR)), [FAR, roof(FAR)]),
+    ]);
     b.quad(Mat::BASE, p(FAR, BACK, roof(FAR)), p(FAR + LEAN, BACK, h), p(FAR + LEAN, fh, h), p(FAR, f, roof(FAR)), 0xb9bcba, 1.);
     let face = |q: f64, y: f64, out: f64| p(lead(y) + out, q, y);
     let l = BACK + 10.6;
@@ -195,12 +227,6 @@ fn end(b: &Batch, p: &dyn Fn(f64, f64, f64) -> Vector3) {
     }
     for y in [5.1, 7., 8.9, 10.8, 12.7] {
         b.rod(Mat::BASE, face(l, y, 0.08), face(r, y, 0.08), 0.03, 0x73858b, 0.06);
-    }
-    for y in js::upto(3.5, h - 0.3, 1.35) {
-        let parts = if y > 5. && y < 12.7 { vec![(BACK, l), (r, edge(y))] } else { vec![(BACK, edge(y))] };
-        for (u, v) in parts {
-            b.rod(Mat::BASE, face(u, y, 0.012), face(v, y, 0.012), 0.012, LINE, 0.03);
-        }
     }
     let rng = random(1218.);
     for i in (0..14).map(f64::from) {

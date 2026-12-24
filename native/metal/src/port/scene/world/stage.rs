@@ -102,6 +102,9 @@ impl SceneSink for Stage {
     fn write_morph_weights(&mut self, id: ModelId, draw: usize, weights: &[f32]) {
         self.model(id).draws[draw].morph_weights[..weights.len()].copy_from_slice(weights);
     }
+    fn write_poses(&mut self, id: ModelId, draw: usize, poses: &[[f32; 4]]) {
+        self.model(id).draws[draw].poses[..poses.len()].copy_from_slice(poses);
+    }
     fn write_texture(&mut self, _: u64, rect: [u32; 4], pixels: &[u8]) {
         self.calls.textures += 1;
         self.calls.pixels += (rect[2] * rect[3]) as usize;

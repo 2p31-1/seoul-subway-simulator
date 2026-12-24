@@ -1,6 +1,7 @@
 //! src/scene/han.ts
 use crate::course::{Course, HanCrossing, Platform};
 use crate::lines::{clamp, mix, smoothstep};
+use crate::seoul::map::l1::{reference, seen, six};
 
 // Sections across the fitted K1 fast, K1 and K1S limited roads, projected
 // normal to the outbound D track. Metres from its north abutment, then
@@ -102,6 +103,11 @@ pub fn han_layout(c: &Course, d: f64) -> Option<HanLayout> {
         "local" => 2,
         _ => 0,
     };
+    // Every train of the shared map sees the six roads of the trunk.
+    if let Some(positions) = seen(c, d, &|trunk, at| han_layout(trunk, at).map(|l| l.positions)) {
+        let mate = pair + if c.dir == 1. { 1 } else { 0 };
+        return Some(HanLayout { positions, pair, gap: positions[mate], y });
+    }
     let road = pair + if c.dir == 1. { 0 } else { 1 };
     let m = if t < 0. {
         (d - h.north) * c.dir
@@ -139,6 +145,13 @@ pub fn han_layout(c: &Course, d: f64) -> Option<HanLayout> {
         let station = side * mix(gap / 2., far, fade);
         let relative = mix(mix(station, pos(j) - shift, blend), YONGSAN[j + 2] - yongsan_centre(pair), hub);
         (centre + relative) * c.dir
+    });
+    // On the shared map the other pairs leave Noryangjin for their places in
+    // OSM, instead of closing up on the player's own.
+    let away = six(c, d).filter(|_| pair == 2 && !is_north && n > 0. && reference(c));
+    let positions = away.map_or(positions, |[a, b, e, f, _]| {
+        let out = [a, b, 0., gap, e, f];
+        std::array::from_fn(|j| if fade == 1. || j / 2 == 1 { positions[j] } else { mix(out[j], NORYANGJIN[j] - NORYANGJIN[pair], fade) })
     });
     Some(HanLayout { positions, pair, gap, y })
 }

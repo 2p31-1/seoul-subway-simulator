@@ -16,6 +16,7 @@ use crate::i18n::tr;
 use crate::identity::{display_code, display_line, display_text, draw_mark, draw_operator};
 use crate::js;
 use crate::lines::{Network, Stop};
+use crate::operators::{self, Operator, Slot};
 use crate::seoul::brake_blend::BrakeBlend;
 use crate::seoul::changeover::ChangeoverState;
 use crate::seoul::dispatch::CabDisplay;
@@ -234,24 +235,6 @@ fn matrix(c: &Pen, w: f64, h: f64) {
         c.fill_rect(i, 0., 1.1, h);
     }
 }
-fn metro_mark(c: &Pen, x: f64, y: f64, r: f64, bg: Ink, fg: Ink) {
-    circle(c, x, y, r, bg);
-    c.save();
-    c.translate(x, y);
-    c.scale(r, r);
-    c.transform(1., 0., -0.32, 1., 0., 0.);
-    c.set_stroke_style(fg);
-    c.set_line_width(0.22);
-    c.begin_path();
-    c.move_to(0.88, -0.46);
-    c.line_to(-0.26, -0.46);
-    c.bezier_curve_to(-0.65, -0.46, -0.65, 0., -0.26, 0.);
-    c.line_to(0.26, 0.);
-    c.bezier_curve_to(0.65, 0., 0.65, 0.46, 0.26, 0.46);
-    c.line_to(-0.88, 0.46);
-    c.stroke();
-    c.restore();
-}
 const AMBER: Ink = css("#ff9a30");
 const RED_LED: Ink = css("#ff4936");
 const GREEN_LED: Ink = css("#c5ee8e");
@@ -362,62 +345,36 @@ fn exterior_identity(c: &Pen, spec: &TrainSpec, destination: &str, service: &str
         draw(c, A.emblem, css("#080d14"), |_, _| {
             if code == "K4" {
                 c.scale(0.25, 1.);
-                text(c, "Seoul", 162., 105., 128., css("#fff"), 740., 285.);
-                metro_mark(c, 376., 96., 72., css("#fff"), css("#10131c"));
-                text(c, "Metro", 604., 105., 128., css("#fff"), 740., 288.);
+                operators::word(c, Operator::City, Slot::WordOnDark, [18., 22., 732., 150.], css("#fff"));
             } else {
-                metro_mark(c, 96., 96., 82., css("#fff"), css("#10131c"));
+                operators::symbol(c, Operator::City, Slot::SymbolOnDark, [14., 14., 164., 164.]);
             }
         });
         draw(c, A.operator, css("#fff"), |_, _| {
-            metro_mark(c, 65., 64., 53., css("#173e99"), css("#fff"));
-            text(c, "서울교통공사", 248., 50., 42., css("#233354"), 750., 233.);
-            text(c, "Seoul Metro", 248., 94., 29., css("#233354"), 630., 229.);
+            operators::names(c, Operator::City, Slot::Symbol, [12., 11., 360., 106.], [css("#233354"); 2], true);
         });
     }
     if code == "K9" {
         draw(c, A.operator, css("#050809"), |_, _| {
-            c.transform(1., 0., -0.19, 1., 13., 0.);
-            text(c, "METRO 9", 192., 69., 114., css("#fff"), 800., 352.);
+            operators::word(c, Operator::Nine, Slot::WordOnDark, [14., 18., 356., 92.], css("#fff"));
         });
     }
     if code == "KeX" {
         draw(c, A.operator, css("#101419"), |_, _| {
-            c.set_fill_style(css("#fafbf8"));
-            c.begin_path();
-            c.ellipse(192., 64., 180., 61., -0.04, 0., js::PI * 2.);
-            c.fill();
-            c.transform(1., 0., -0.21, 1., 14., 0.);
-            c.set_fill_style(css("#0978bd"));
-            c.begin_path();
-            c.move_to(38., 72.);
-            c.quadratic_curve_to(53., 39., 123., 29.);
-            c.quadratic_curve_to(93., 50., 109., 95.);
-            c.quadratic_curve_to(42., 89., 38., 72.);
-            c.fill();
-            text(c, "A R E X", 218., 69., 75., css("#142d70"), 800., 197.);
+            operators::word(c, Operator::AirportExpress, Slot::SymbolOnDark, [10., 3., 364., 122.], css("#fafbf8"));
         });
         draw(c, A.service, css("#0754ba"), |_, _| {
             c.scale(0.25, 1.);
-            c.set_fill_style(css("#fff"));
-            c.begin_path();
-            c.move_to(17., 73.);
-            c.quadratic_curve_to(29., 32., 153., 20.);
-            c.quadratic_curve_to(96., 52., 130., 119.);
-            c.quadratic_curve_to(22., 110., 17., 73.);
-            c.fill();
-            text(c, "A’REX", 279., 85., 111., css("#fff"), 800., 261.);
-            text(c, "Airport Express", 280., 155., 34., css("#fff"), 680., 262.);
-            text(c, "EXPRESS", 725., 102., 176., css("#ffcf57"), 840., 555.);
+            operators::word(c, Operator::AirportExpress, Slot::WordOnDark, [12., 14., 1000., 164.], css("#fff"));
         });
     }
     if code == "Kg" {
         for (region, operator) in [(A.emblem, false), (A.operator, true)] {
             draw(c, region, css("#fff"), |w, h| {
-                c.transform(1., 0., -0.2, 1., h * 0.1, 0.);
-                text(c, "DX", if operator { 94. } else { 96. }, h * 0.54, h * 0.88, css("#d71937"), 900., 170.);
                 if operator {
-                    text(c, "LINE", 275., 72., 85., css("#313d47"), 800., w - 209.);
+                    operators::word(c, Operator::Shinbundang, Slot::Word, [10., 12., w - 20., h - 24.], css("#d71937"));
+                } else {
+                    operators::symbol(c, Operator::Shinbundang, Slot::Symbol, [4., 4., w - 8., h - 8.]);
                 }
             });
         }
@@ -427,8 +384,7 @@ fn exterior_identity(c: &Pen, spec: &TrainSpec, destination: &str, service: &str
             c.translate(96., 96.);
             c.rotate(-js::PI / 2.);
             c.scale(0.25, 1.);
-            c.transform(1., 0., -0.2, 1., 0., 0.);
-            text(c, "GTX-A", 0., 6., 163., css("#ffffff"), 850., 700.);
+            operators::word(c, Operator::Gtx, Slot::WordOnDark, [-352., -72., 704., 144.], css("#ffffff"));
         });
     }
     if matches!(code, "Kc" | "Kd" | "Kf" | "Kh" | "Ki") {
@@ -446,13 +402,7 @@ fn exterior_identity(c: &Pen, spec: &TrainSpec, destination: &str, service: &str
                 |w, h| {
                     let fg = if side { css("#10469a") } else { css("#f7f5ed") };
                     c.scale(w / 384., h / 128.);
-                    c.transform(1., 0., -0.17, 1., 12., 0.);
-                    text(c, "KORAIL", 192., 68., 104., fg, 900., 352.);
-                    c.set_stroke_style(fg);
-                    c.set_line_width(5.);
-                    c.begin_path();
-                    c.ellipse(124., 64., 44., 36., -0.37, 0., js::PI * 2.);
-                    c.stroke();
+                    operators::word(c, Operator::Rail, if side { Slot::Word } else { Slot::WordOnDark }, [12., 14., 360., 100.], fg);
                 },
             );
         }
@@ -580,16 +530,8 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
         for (region, front) in [(A.operator, true), (A.emblem, false)] {
             draw(c, region, if front { css("#081117") } else { css("#fff") }, |w, h| {
                 c.scale(w / 384., h / 128.);
-                c.set_fill_style(if front { css("#f9fbff") } else { css("#0389d4") });
-                c.begin_path();
-                c.move_to(8., 83.);
-                c.quadratic_curve_to(29., 37., 150., 19.);
-                c.quadratic_curve_to(94., 43., 103., 103.);
-                c.quadratic_curve_to(39., 106., 8., 83.);
-                c.fill();
-                c.transform(1., 0., -0.21, 1., 14., 0.);
-                text(c, "A R E X", 242., 73., 86., if front { css("#f9fbff") } else { css("#142d70") }, 800., 263.);
-                stroke(c, if front { css("#f9fbff") } else { css("#f29736") }, 5., &[[166., 22.], [178., 33.], [193., 12.]]);
+                let (slot, ink) = if front { (Slot::WordOnDark, css("#f9fbff")) } else { (Slot::Word, css("#142d70")) };
+                operators::word(c, Operator::Airport, slot, [6., 8., 372., 112.], ink);
             });
         }
     }
@@ -618,17 +560,14 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
             matrix(c, w, h);
         });
         draw(c, A.emblem, css("#12161a"), |_, _| {
-            circle(c, 96., 96., 83., css("#e4e5e6"));
-            circle(c, 96., 96., 70., css("#262d36"));
-            text(c, "S", 96., 102., 139., css("#f5f5f5"), 840., 113.);
+            operators::symbol(c, Operator::City, Slot::SymbolOnDark, [13., 13., 166., 166.]);
         });
         draw(c, A.operator, css("#f5f5f2"), |_, _| {
-            text(c, "서울교통공사", 192., 49., 56., css("#283a53"), 780., 367.);
-            text(c, "Seoul Metro", 192., 97., 29., css("#364754"), 600., 310.);
+            operators::names(c, Operator::City, Slot::Symbol, [8., 10., 368., 108.], [css("#283a53"), css("#364754")], false);
         });
     }
     if spec.code == "Kj" {
-        draw(c, A.operator, css("#eeefed"), |_, _| text(c, "U LINE", 192., 69., 114., css("#144079"), 790., 362.));
+        draw(c, A.operator, css("#eeefed"), |_, _| operators::word(c, Operator::Uijeongbu, Slot::Word, [12., 14., 360., 100.], css("#144079")));
         for (label, region) in [(&spec.number, A.number), (&rear_number(spec), A.service)] {
             draw(c, region, css("#fff"), |w, h| text(c, label, w / 2., h / 2., 172., css("#15171a"), 850., w * 0.92));
         }
@@ -643,26 +582,21 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
         }
     }
     if spec.code == "Kk" {
-        draw(c, A.operator, css("#fff"), |w, h| text(c, "Yongin EverLine", w / 2., h / 2., 99., css("#5baf36"), 580., w * 0.9));
+        draw(c, A.operator, css("#fff"), |w, h| operators::word(c, Operator::Yongin, Slot::Word, [w * 0.05, h * 0.08, w * 0.9, h * 0.84], css("#5baf36")));
         draw(c, A.number, css("#030404"), |w, h| text(c, &spec.number, w / 2., h / 2., 177., css("#fff"), 730., 423.));
         draw(c, A.service, css("#fff"), |w, h| text(c, &spec.number, w / 2., h / 2., 163., css("#131619"), 730., 233.));
     }
     if spec.code == "K1" {
         // Exterior print is needed on distant trains as well as the driver's car.
-        let wordmark = |region: Region, bg: Ink, fg: Ink| {
+        // The slots are square to the eye once they are on the train.
+        let wordmark = |region: Region, slot: Slot, bg: Ink, fg: Ink| {
             draw(c, region, bg, |w, h| {
-                c.translate(w / 2., h / 2.);
-                c.transform(1., 0., -0.18, 1., 0., 0.);
-                text(c, "KORAIL", 0., 18., 375., fg, 900., w * 0.94);
-                c.set_stroke_style(fg);
-                c.set_line_width(18.);
-                c.begin_path();
-                c.ellipse(-193., 14., 177., 143., -0.36, 0., js::PI * 2.);
-                c.stroke();
+                c.scale(w / 860., h / 235.);
+                operators::word(c, Operator::Rail, slot, [30., 24., 800., 187.], fg);
             })
         };
-        wordmark(A.ad[7], css("#eeeeec"), css("#10469a"));
-        wordmark(A.ad[4], css("#08090a"), css("#f7f5ed"));
+        wordmark(A.ad[7], Slot::Word, css("#eeeeec"), css("#10469a"));
+        wordmark(A.ad[4], Slot::WordOnDark, css("#08090a"), css("#f7f5ed"));
         draw(c, A.set_number, css("#030404"), |w, h| {
             text(c, tail(&spec.number, 2), w / 2., h / 2., 256., css("#fff"), 750., 215.)
         });
@@ -1357,7 +1291,7 @@ impl Prints {
         self.draw(D.car_label, ground, |c, _, _| match number.as_deref().filter(|n| !n.is_empty()) {
             Some(number) if spec.code == "K1" => {
                 c.set_fill_style(css("#1a2129"));
-                c.set_font(Font::new(&["Korail", "Barlow Condensed", "sans-serif"], 750, 39.));
+                c.set_font(Font::new(&["Rail", "Barlow Condensed", "sans-serif"], 750, 39.));
                 c.fill_text(number, 64., 34., 118.);
             }
             Some(number) => text(c, number, 64., 34., 48., css("#1a2129"), 750., 121.),

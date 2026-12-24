@@ -5,6 +5,7 @@ use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::printing::PLACARD;
 use crate::train::shell::CarSpace;
+use crate::operators::{has_mark, Operator};
 use crate::train::util::*;
 
 // Seoul Metro 316, Dawonsys second batch, 3016 / 3916.
@@ -35,6 +36,9 @@ fn decal(m: &CoachMesh, mat: Finish, rect: Rect, S: Surface, x: f64, y: f64, w: 
 }
 
 fn badge<R: Fn(f64, f64) -> V>(m: &CoachMesh, P: &impl Fn(f64) -> R) {
+    if !has_mark(Operator::City) {
+        return;
+    }
     let y = 1.741;
     let S = P(0.039);
     let center = S(0., y);

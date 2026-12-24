@@ -4,7 +4,8 @@ use super::station_survey::station_survey;
 use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::smoothstep;
+use crate::lines::{mix, smoothstep};
+use crate::seoul::map::l1::{reference, seen, six};
 use crate::material::{mat, Mat};
 use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
@@ -38,13 +39,30 @@ fn station_place(c: &Course, st: &Platform, d: f64) -> (usize, f64) {
     (active, station_metre(active, (d - st.d) * c.dir))
 }
 pub fn yeongdeungpo_layout(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
+    // Every train of the shared map sees the roads of the trunk.
+    if let Some(roads) = seen(c, d, &|trunk, at| Some(yeongdeungpo_layout(trunk, trunk.nearest(at), at))) {
+        return roads;
+    }
     let (active, s) = station_place(c, st, d);
     let origin = road(active, s);
-    std::array::from_fn(|i| (road(i, s) - origin) * c.dir)
+    let own: [f64; ROADS] = std::array::from_fn(|i| (road(i, s) - origin) * c.dir);
+    // The trunk meets the roads of OSM where the yard ends. The sidings keep
+    // their places between them.
+    let near = 1. - smoothstep(300., 475., js::abs(d - st.d));
+    let Some([down, up, main, back, _]) = six(c, d).filter(|_| near < 1. && reference(c)) else { return own };
+    let knots = [(own[1], own[1]), (own[2], up), (own[3], down), (own[6], back), (own[7], main)];
+    own.map(|x| {
+        let i = knots.iter().skip(1).take(3).filter(|k| x < k.0).count();
+        let ((a, p), (b, q)) = (knots[i], knots[i + 1]);
+        if x >= a { x } else { mix(p + (q - p) * (x - a) / (b - a), x, near) }
+    })
 }
 /// The edges of the platforms. The one of road 5 goes straight on where the
 /// track turns away to its points, but keeps to a train that stops there.
 fn platform_roads(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
+    if let Some(roads) = seen(c, d, &|trunk, at| Some(platform_roads(trunk, trunk.nearest(at), at))) {
+        return roads;
+    }
     let (active, s) = station_place(c, st, d);
     let origin = road(active, s);
     let last = if active == 4 { -140. } else { -90. };
@@ -52,8 +70,19 @@ fn platform_roads(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
 }
 /// The sidings beside a point, on the scale of `yeongdeungpo_layout`.
 pub fn yeongdeungpo_sidings(c: &Course, st: &Platform, d: f64) -> Vec<f64> {
-    let (active, s) = station_place(c, st, d);
-    sidings().iter().filter(|t| t.reaches(s)).map(|t| (t.side(s) - road(active, s)) * c.dir).collect()
+    // A place that does not depend on the train, like the roads above.
+    let side = |t: &Siding| {
+        let on = |c: &Course, d: f64| {
+            let (active, s) = station_place(c, c.nearest(d), d);
+            t.reaches(s).then(|| [(t.side(s) - road(active, s)) * c.dir])
+        };
+        match seen::<1>(c, d, &|_, _| Some([0.])) {
+            Some(_) => seen(c, d, &on),
+            None => on(c, d),
+        }
+    };
+    debug_assert_eq!(c.nearest(d).stop.code, st.stop.code);
+    sidings().iter().filter_map(side).map(|[x]| x).collect()
 }
 
 pub fn yeongdeungpo_axis(c: &Course, st: &Platform, d: f64, down: bool) -> f64 {

@@ -1,5 +1,5 @@
 //! src/scene/stations/arex-geomam.ts
-use super::arex_parts::{LINING_LIGHT, Shed, Skin, barrel, barrel_height, cross_board, name_board, post, rib, shell, skylight, stools};
+use super::arex_parts::{LINING_LIGHT, Shed, Skin, barrel, barrel_height, cross_board, half_yard, name_board, post, rib, shell, skylight, stools};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
@@ -13,12 +13,12 @@ const RISE: f64 = 9.35;
 const POWER: f64 = 2.8;
 const PALE: u32 = 0xdfe0dc;
 pub fn geomam_height(s: &Shed, x: f64) -> f64 {
-    barrel_height(x - s.gap / 2., s.gap / 2. + 3.2, BASE, RISE, POWER)
+    barrel_height(x - s.gap / 2., half_yard(s) + 3.2, BASE, RISE, POWER)
 }
 pub fn geomam_roof(s: &Shed) {
     let &Shed { b, st, labels, a, z, f, gap, .. } = s;
     let c = gap / 2.;
-    let r = gap / 2. + 3.2;
+    let r = half_yard(s) + 3.2;
     let points = barrel(c, r, BASE, RISE, POWER, 22.);
     let mid = [c, 1.5];
     let height = |x: f64| geomam_height(s, x);

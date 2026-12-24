@@ -6,6 +6,7 @@ use crate::train::geometry::*;
 use crate::train::photo::km::{legend, moulding, window_band};
 use crate::train::printing::PLACARD;
 use crate::train::shell::CarSpace;
+use crate::operators::{Operator, Slot, paint};
 use crate::train::util::*;
 
 // Ui-Sinseol LRT. The operator's UL102 has a centre escape leaf, a
@@ -18,15 +19,6 @@ const LEMON: f64 = rgb(0xdad919);
 const TEAL: f64 = rgb(0x065e9c);
 const MASK: f64 = rgb(0x171c24);
 const SEAL: f64 = rgb(0x0c1118);
-
-fn mark(m: &CoachMesh, P: Surface, x: f64, y: f64, w: f64, col: f64) {
-    let at = |u: f64, v: f64| P(x + w * u, y + js::abs(w) * v);
-    m.fill(PAINT, col, &at, &[[-0.5, -0.21], [-0.28, 0.22], [-0.105, 0.22], [-0.326, -0.21]]);
-    m.fill(PAINT, col, &at, &[[-0.5, -0.21], [-0.46, -0.29], [-0.16, -0.29], [-0.04, -0.18], [-0.32, -0.18]]);
-    for dx in [0.08, 0.4] {
-        m.fill(PAINT, col, &at, &[[dx - 0.27, -0.26], [dx - 0.07, 0.18], [dx, 0.22], [dx + 0.125, 0.22], [dx - 0.086, -0.225], [dx - 0.153, -0.26]]);
-    }
-}
 
 pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let S = moulding(
@@ -136,7 +128,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     m.ring(TRIM, rgb(0x53565d), &S(0.031), 0., 1.95, 0.794, 0.301, 0.022, 0.017);
     legend(m, &S, PLACARD.destination, 0., 1.95, 0.686, 0.214, false);
     legend(m, &S, if rear { PLACARD.tail_number } else { PLACARD.number }, 0.687, 1.925, 0.416, 0.112, true);
-    mark(m, &S(0.026), 0., 0.5, 0.55, LEMON);
+    paint(m, Operator::Ui, Slot::WordOnDark, &S(0.026), 0., 0.48, 0.58, 0.29);
     m.box_(RUBBER, rgb(0x1a2028), [0., f.floor - 0.248, -f.length / 2. + 0.33], [2.44, 0.067, 0.385]);
 }
 
@@ -152,7 +144,7 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
         let end = if f.doors.iter().copied().any(|d| js::abs(z1 - d + f.door_width / 2.) < 0.01) { z1 + f.door_width } else { z1 };
         m.sheet(PAINT, TEAL, &P, z0, b + 1.979, end, b + 2.13, None);
         if cab {
-            mark(m, &P, z0 + 0.444, b + 0.454, -side * 0.48, rgb(0x174278));
+            paint(m, Operator::Ui, Slot::Word, &P, z0 + 0.444, b + 0.437, -side * 0.5, 0.25);
             m.sheet(PAINT, rgb(0x174278), &P, z0 + 0.154, b + 0.252, z0 + 1.191, b + 0.269, None);
         }
     }

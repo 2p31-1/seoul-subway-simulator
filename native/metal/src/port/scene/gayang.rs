@@ -16,7 +16,7 @@ use std::sync::{Arc, LazyLock};
 // Line 9 phase 1, drawing A-501 (KONEPS 20240909598, file 15, p.21).
 // The dimension strings give a 165 m platform and a 27.8 m station box.
 // Track offsets and stair positions are scaled from the B2 drawing.
-const PAIR: f64 = 9.45;
+pub const PAIR: f64 = 9.45;
 const CENTRE_GAP: f64 = 4.6;
 const STEEL: u32 = 0xb8b9b4;
 const SLATE: u32 = 0x37424b;

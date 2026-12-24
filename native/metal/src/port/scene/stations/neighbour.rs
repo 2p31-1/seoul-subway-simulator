@@ -3,10 +3,12 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
-use crate::scene::geometry::{Batch, P, P3, ProfilePoint, Sweep};
+use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
+use crate::scene::other_lines;
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::turnout::{Axis, platform_end};
 use crate::scene::way::gap_at;
+use std::collections::HashMap;
 
 // Platforms of another line beside the ones the player uses. Offsets are
 // measured to the right of the outbound track, from the mapped centre lines.
@@ -82,6 +84,11 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
                 &[[-200., -3.6], [-160., -8.4], [-120., -11.8], [-80., -12.6], [0., -12.3], [80., -12.2], [120., -13.2], [200., -15.8]];
             &[(false, BYPASS)]
         }
+        // Jipyeong: the main towards Wonju and road 3, on the far side of the island.
+        "K138" if crate::seoul::map::on("Kc") => &[
+            (false, &[[-470., -2.6], [-425., -5.9], [-350., -4.3], [-300., -5.7], [-250., -9.], [-200., -13.6], [0., -14.2], [160., -14.7]]),
+            (false, &[[-345., -0.1], [-300., -1.6], [-250., -4.6], [-200., -9.1], [0., -9.7], [160., -10.6]]),
+        ],
         "K118" => &[(false, &[[-640., -4.6], [110., -4.6], [175., -9.2]])],
         "K321" => &[
             (true, &[[-250., 0.466], [-120., 0.12], [120., 0.12], [250., 0.466]]),
@@ -97,14 +104,32 @@ fn korail(c: &Course) -> bool {
 pub struct Neighbour {
     pub a: f64,
     pub z: f64,
-    /// Distance of the stop.
-    stop: f64,
-    road: Road,
+    kind: Kind,
+}
+#[derive(Clone, Copy)]
+enum Kind {
+    /// A row of the table above and the distance of its stop.
+    Table(f64, Road),
+    /// A road of another line on the shared map (scene/other_lines.rs).
+    Line(usize),
 }
 impl Neighbour {
+    /// How its rails lie above the player's, where they have a level of their own.
+    pub fn lift(&self) -> Option<Lift> {
+        match self.kind {
+            Kind::Line(i) => {
+                debug_assert!(i != BESIDE);
+                Some((i, other_lines::rise))
+            }
+            Kind::Table(..) => None,
+        }
+    }
     pub fn axis(&self, c: &Course, d: f64) -> f64 {
-        let (share, points) = self.road;
-        let t = (d - self.stop) * c.dir;
+        let (stop, (share, points)) = match self.kind {
+            Kind::Line(i) => return other_lines::axis(c, i, d),
+            Kind::Table(stop, road) => (stop, road),
+        };
+        let t = (d - stop) * c.dir;
         let gap = gap_at(c, d);
         let j = points[1..points.len() - 1].iter().take_while(|p| p[0] < t).count() + 1;
         let ([u, p], [v, q]) = (points[j - 1], points[j]);
@@ -119,9 +144,13 @@ pub fn neighbour_roads(c: &Course, a: f64, z: f64) -> Vec<Neighbour> {
         let mut ends = [road.1[0][0], road.1[road.1.len() - 1][0]].map(|t| st.d + t * c.dir);
         js::sort_by(&mut ends, |p, q| p - q);
         let (from, to) = (js::max(a, ends[0]), js::min(z, ends[1]));
-        (to - from >= 0.1).then_some(Neighbour { a: from, z: to, stop: st.d, road: *road })
+        (to - from >= 0.1).then_some(Neighbour { a: from, z: to, kind: Kind::Table(st.d, *road) })
     };
-    roads(c, &st.stop.code).iter().filter_map(part).collect()
+    let lines = other_lines::other_roads(c).filter_map(|(i, [from, to])| {
+        let (from, to) = (js::max(a, from), js::min(z, to));
+        (to - from >= 0.1).then_some(Neighbour { a: from, z: to, kind: Kind::Line(i) })
+    });
+    roads(c, &st.stop.code).iter().filter_map(part).chain(lines).collect()
 }
 /// Axis of a neighbouring track whose trains would brush a mast at `x`.
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
@@ -157,12 +186,12 @@ pub fn bridge_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> (f64, f64) {
     if c.dir > 0. { (-10.9, hi) } else { (lo, gap + 10.9) }
 }
 // The mapped rows beside those tracks would lie across them.
-struct Lines(Vec<[f64; 2]>);
+struct Lines(HashMap<(i32, i32), Vec<[f64; 2]>>);
+fn cell(x: f64, z: f64) -> (i32, i32) {
+    ((x / 3.).floor() as i32, (z / 3.).floor() as i32)
+}
 pub fn neighbour_mapped(c: &Course, x: f64, z: f64) -> bool {
-    if !korail(c) {
-        return false;
-    }
-    let line = c.memo.get(|| {
+    let line = c.memo.peek(|| {
         let mut line = vec![];
         for st in c.stations.iter().filter(|st| !roads(c, &st.stop.code).is_empty()) {
             for d in js::upto(st.d - 650., st.d + 650., 4.) {
@@ -175,9 +204,21 @@ pub fn neighbour_mapped(c: &Course, x: f64, z: f64) -> bool {
                 }
             }
         }
-        Lines(line)
+        for (i, [a, z]) in other_lines::other_roads(c) {
+            for d in js::upto(a, z, 3.) {
+                let p = c.place(d, other_lines::axis(c, i, d) * c.layout_sign(d), 0.);
+                line.push([p.x, p.z]);
+            }
+        }
+        let mut cells: HashMap<_, Vec<_>> = HashMap::new();
+        for p in line {
+            cells.entry(cell(p[0], p[1])).or_default().push(p);
+        }
+        Lines(cells)
     });
-    line.0.iter().any(|[u, v]| js::pow(u - x, 2.) + js::pow(v - z, 2.) < 9.)
+    let (i, j) = cell(x, z);
+    let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|k| line.0.get(&k)).flatten();
+    near.into_iter().any(|[u, v]| js::pow(u - x, 2.) + js::pow(v - z, 2.) < 9.)
 }
 
 pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
@@ -188,7 +229,7 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
         return;
     }
     let (from, to, gap) = (platform_end(c, st, -1.), platform_end(c, st, 1.), gap_at(c, st.d));
-    if code == "K138" {
+    if code == "K138" && !crate::seoul::map::on("Kc") {
         rail(b, from, to, gap - st.edge - 0.32, f);
     }
     for row in rows {

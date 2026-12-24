@@ -14,7 +14,7 @@ use std::sync::{Arc, OnceLock};
 
 const BLACK: &str = "#111214";
 const WHITE: &str = "#f4f5ec";
-const FACE: Stack = &["Arial", "Korail", "Apple SD Gothic Neo", "sans-serif"];
+const FACE: Stack = &["Arial", "Rail", "Apple SD Gothic Neo", "sans-serif"];
 
 /// Every printed face beside the track, with what is written on it.
 #[derive(Clone, Copy, Debug, PartialEq)]

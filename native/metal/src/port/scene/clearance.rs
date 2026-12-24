@@ -3,7 +3,8 @@ use super::arex_west::susaek_rails;
 use super::gwangmyeong_yard;
 use super::han::{han_layout, han_siding};
 use super::mapped_roads::mapped_axes;
-use super::way::{gap_at, proportions, siding_at};
+use super::way::{far_siding_at, gap_at, proportions, siding_at};
+use crate::seoul::map::l1::open_roads;
 use crate::course::Course;
 use crate::js;
 use crate::seoul::seongsu::{seongsu_cell, yard_cell};
@@ -76,7 +77,7 @@ impl Clearance {
             let wide = c.line.code.starts_with("K1") && matches!(&*s.stop.code, "P155" | "P168");
             let mut offsets = if wide {
                 let extra = siding_at(c, d);
-                vec![0., extra, gap - extra, gap]
+                vec![0., extra, far_siding_at(c, d), gap]
             } else if station {
                 vec![0., gap * 0.5, gap]
             } else {
@@ -97,6 +98,10 @@ impl Clearance {
                 let dx = local * c.layout_sign(d);
                 let (x, z) = (p.x - p.dz * dx, p.z + p.dx * dx);
                 push(Sample { x, z, rail: p.y, roof: p.y + top, r: if station { 3.85 } else { 3.27 } });
+            }
+            for [x, rise] in open_roads(c, d).into_iter().flatten() {
+                let p = c.place(d, x * c.layout_sign(d), 0.);
+                push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: p.y + rise + top, r: 3.27 });
             }
             d += 3.;
         }

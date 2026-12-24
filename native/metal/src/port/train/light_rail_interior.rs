@@ -4,6 +4,7 @@ use crate::js;
 use crate::train::cushion_data::{BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
+use crate::train::partition::driverless;
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{LightRail, has_long_bench, light_rail_profile};
 use crate::train::shell::CarSpace;
@@ -71,7 +72,15 @@ pub fn light_rail_ends(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, reverse: bool
         SCREEN.door_lcd
     };
     for s in SIDES {
-        let z = if s > 0. { g.cab_back + 0.085 } else { g.back - 0.11 };
+        let z = if s < 0. {
+            g.back - 0.11
+        } else if driverless(code) && !led && g.front < g.cab_back - 0.5 {
+            // No wall behind the desk: the display hangs just inside the windscreen.
+            // https://2427junction.com/61a-8gp20.jpg, 8ui13.jpg, 8i116.jpg.
+            g.front + 0.75
+        } else {
+            g.cab_back + 0.085
+        };
         m.box_(LINING, rgb(0xd5d9d3), [0., y, z], [width + 0.206, 0.328, 0.105]);
         m.box_(RUBBER, rgb(0x202729), [0., y, z + s * 0.054], [width + 0.041, height + 0.035, 0.015]);
         let face = flat_at(z + s * 0.063);
@@ -100,13 +109,101 @@ const SHELL: [UV; 12] = [
     [0.122, 0.81],
 ];
 
+/// The seats between the first doors and the windscreen of a driverless set:
+/// three priority seats a side on the Ui-Sinseol cars, five on the Gimpo cars,
+/// and a pair of transverse seats on the maglev.
+/// https://2427junction.com/61a-8ui13.jpg, 61a-8gp20.jpg, 61a-8i116.jpg
+pub fn front_seats(m: &CoachMesh, f: &TrainSpec) {
+    let door = f.doors[0] - f.door_width / 2. - 0.16;
+    for s in SIDES {
+        match &*f.code {
+            "Kl" => bench_row(m, f, s, door - 0.675, 3., rgb(0x86a45c), false),
+            "Km" => bench_row(m, f, s, door - 1.12, 5., light_rail_profile("Km").unwrap().seat, false),
+            "Kp" => {
+                let seat = light_rail_profile("Kp").unwrap().seat;
+                let pt = |d: f64, y: f64, z: f64| [s * (f.width / 2. - d), f.floor + y, z];
+                let z = door - 1.25;
+                m.housing(LINING, CREAM, pt(0.452, 0.193, z), [0.631, 0.37, 0.861], 0.112, 'y', 4.);
+                m.housing(UPHOLSTERY, seat, pt(0.452, 0.406, z), [0.66, 0.105, 0.904], 0.103, 'y', 4.);
+                m.housing(UPHOLSTERY, seat, pt(0.447, 0.658, z), [0.583, 0.486, 0.149], 0.056, 'z', 4.);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// One moulded seat, `z` being its centre.
+fn shell_seat(m: &CoachMesh, f: &TrainSpec, s: f64, material: Finish, color: f64, pitch: f64, z: f64) {
+    let section = |u: f64| {
+        SHELL
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, [d, y])| {
+                let deep = if i > 8 { 0.016 * u * u } else { 0. };
+                let dish = if i > 4 && i < 9 { 0.021 * u * u } else { 0. };
+                [s * (f.width / 2. - (d + deep)), f.floor + (y + dish), z + u * pitch / 2.]
+            })
+            .collect::<Vec<_>>()
+    };
+    for j in js::range(-2., 2.) {
+        m.loft(material, color, &section(j / 2.), &section((j + 1.) / 2.), true);
+    }
+}
+
+/// The seats over the wheels at both ends of a VAL 208: three on each side at
+/// the windscreen, three and two at the coupled end, where a cabinet takes the
+/// place of the last one.
+/// https://2427junction.com/61a-8u107.jpg, 61a-8u108.jpg
+pub fn wheel_seats(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, s: f64) {
+    const PITCH: f64 = 0.42;
+    let LightRail { seat, .. } = light_rail_profile(&f.code).unwrap();
+    let pt = |d: f64, y: f64, z: f64| [s * (f.width / 2. - d), f.floor + y, z];
+    let edge = f.doors[f.doors.len() - 1] + f.door_width / 2. + 0.12;
+    for end in SIDES {
+        let count = if end > 0. && s < 0. { 2. } else { 3. };
+        let long = count * PITCH;
+        let mid = end * (edge + long / 2.);
+        m.box_(LINING, CREAM, pt(0.33, 0.185, mid), [0.43, 0.37, long]);
+        m.box_(RUBBER, rgb(0x33383d), pt(0.335, 0.025, mid), [0.436, 0.05, long + 0.008]);
+        if count < 3. {
+            let from = edge + long + 0.02;
+            let deep = 0.56;
+            let tall = g.ceiling - f.floor;
+            m.box_(LINING, CREAM, pt(0.1 + deep / 2., tall / 2., (from + g.back - 0.03) / 2.), [deep, tall, g.back - 0.03 - from]);
+        }
+        if !m.detailed {
+            m.box_(GEL, seat, pt(0.36, 0.41, mid), [0.47, 0.09, long]);
+            m.box_(GEL, seat, pt(0.17, 0.62, mid), [0.1, 0.4, long]);
+            continue;
+        }
+        for k in js::range(0., count) {
+            shell_seat(m, f, s, GEL, seat, PITCH, end * (edge + (k + 0.5) * PITCH));
+        }
+        // The side of the first seat with its arm rest, the grille under it
+        // and the pole beside the door.
+        let z = end * edge;
+        m.housing(GEL, rgb(0x2f5f9a), pt(0.36, 0.5, z), [0.47, 0.27, 0.035], 0.06, 'z', 4.);
+        m.box_(GEL, rgb(0x2f5f9a), pt(0.39, 0.655, z), [0.4, 0.035, 0.05]);
+        m.round(RAIL, rgb(0xb5b6b0), &flat_at(z - end * 0.004), s * (f.width / 2. - 0.33), f.floor + 0.2, 0.33, 0.24, 0.01, 3.);
+        let rail = js::min(0.571, f.width / 2. * 0.455) - 0.054;
+        m.tube(
+            RAIL,
+            SILVER,
+            &[pt(0.585, 0.4, z), pt(0.6, 0.72, z), pt(0.56, 0.9, z), pt(0.56, 1.6, z), pt(f.width / 2. - rail, 1.89, z)],
+            0.016,
+            8.,
+            false,
+        );
+    }
+}
+
 // Reference carriages: https://2427junction.com/61a-8y110.jpg,
 // 8u109.jpg, 8ui07.jpg, 8gp13.jpg, 8sl08.jpg and 8i111.jpg.
 pub fn light_rail_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64) {
-    let LightRail { seat, count, pitch, .. } = light_rail_profile(&f.code).unwrap();
+    let LightRail { seat, count, .. } = light_rail_profile(&f.code).unwrap();
     let pt = |d: f64, y: f64, z: f64| [s * (f.width / 2. - d), f.floor + y, z];
     let val = f.code == "Kj";
-    let ever = f.code == "Kk";
     let mag = f.code == "Kp";
     if !has_long_bench(&*f.code, s, mid, false) {
         if val {
@@ -124,6 +221,16 @@ pub fn light_rail_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64) {
         }
         return;
     }
+    bench_row(m, f, s, mid, count, seat, !mag);
+}
+
+/// A row of seats along the side, with its panels, rails and poles.
+fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f64, maternity: bool) {
+    let LightRail { pitch, .. } = light_rail_profile(&f.code).unwrap();
+    let pt = |d: f64, y: f64, z: f64| [s * (f.width / 2. - d), f.floor + y, z];
+    let val = f.code == "Kj";
+    let ever = f.code == "Kk";
+    let mag = f.code == "Kp";
     let width = count * pitch;
     let a = mid - width / 2.;
     let b = mid + width / 2.;
@@ -142,26 +249,12 @@ pub fn light_rail_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64) {
     for k in js::range(0., count) {
         let z = a + (k + 0.5) * pitch;
         if ever || val {
-            let material = if ever { BRUSHED } else { GEL };
-            let section = |u: f64| {
-                SHELL
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .map(|(i, [d, y])| {
-                        let i = i as f64;
-                        pt(d + (if i > 8. { 0.016 * u * u } else { 0. }), y + (if i > 4. && i < 9. { 0.021 * u * u } else { 0. }), z + u * pitch / 2.)
-                    })
-                    .collect::<Vec<_>>()
-            };
-            for j in js::range(-2., 2.) {
-                m.loft(material, seat, &section(j / 2.), &section((j + 1.) / 2.), true);
-            }
+            shell_seat(m, f, s, if ever { BRUSHED } else { GEL }, seat, pitch, z);
             if ever {
                 m.round(BRUSHED, rgb(0x9ea6a8), &(|u: f64, v: f64| pt(0.201 - 0.184 * v, 0.64 + v, z + u)), 0., 0., pitch - 0.056, 0.322, 0.16, 5.);
             }
         } else {
-            let pink = !mag && k == (if s == 1. { 0. } else { count - 1. });
+            let pink = maternity && k == (if s == 1. { 0. } else { count - 1. });
             for pad in [PAN, BACK] {
                 m.upholstered_pad(pad, if pink { rgb(0xcb4f82) } else { seat }, s, f.width / 2., f.floor, z - pitch / 2., z + pitch / 2.);
             }

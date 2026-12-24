@@ -9,6 +9,7 @@ use super::printing::StopLabel;
 use crate::canvas::*;
 use crate::js;
 use crate::lines::Network;
+use crate::operators::{self, Operator, Slot};
 use crate::scene::sign_readings::readings;
 use crate::seoul::stock::seoul_label;
 
@@ -277,7 +278,7 @@ fn korail_panel(
     let tag_color = if service == "서울 급행" { css("#238044") } else { css("#cd3727") };
     rect(p, 0., 0., 640., 360., WHITE, 0.);
     path(p, css("#eceff8"), &[0., 0., 640., 0., 640., 124., 340., 48., 0., 85.]);
-    label(p, "KORAIL", 554., 33., 27., css("#212577"), 125., 850., false);
+    operators::word(p, Operator::Rail, Slot::Word, [492., 16., 124., 34.], css("#212577"));
     let width = if headline {
         js::min(if !tag.is_empty() { 248. } else { 344. }, (js::length(destination) as f64 + 1.) * 69.)
     } else if !tag.is_empty() {
@@ -565,7 +566,7 @@ fn four_stop_panel(
     }
     rect(p, 0., 0., 640., 7., color, 0.);
     path(p, color, &[412., 4., 640., 4., 640., 44., 455., 44.]);
-    metro_label(p, "서울교통공사", 83., 30., 18., fg, 135., 700.);
+    metro_label(p, operators::ko(Operator::City), 83., 30., 18., fg, 135., 700.);
     metro_label(p, dest, 536., 24., 26., WHITE, 166., 700.);
     if phase == 3. && !links.is_empty() {
         metro_label(p, "환승", 320., 56., 36., fg, 620., 700.);
@@ -889,7 +890,7 @@ fn vertical_panel(
             transfer_badge(p, link, 25. + n * 31., 66., 15.);
         }
     } else {
-        metro_label(p, "서울교통공사", 70., 26., 16., WHITE, 118., 700.);
+        metro_label(p, operators::ko(Operator::City), 70., 26., 16., WHITE, 118., 700.);
         metro_label(
             p,
             if en {
@@ -1341,7 +1342,7 @@ pub fn passenger(p: &Pen, view: &View) {
         campaign(p, ad, 540., 304.);
         rect(p, 540., 0., 100., 360., css("#122b54"), 0.);
         rect(p, 0., 304., 640., 56., css("#081936"), 0.);
-        label(p, "DX LINE", 590., 26., 19., WHITE, 82., 700., false);
+        operators::word(p, Operator::Shinbundang, Slot::WordOnDark, [549., 11., 82., 30.], WHITE);
         label(p, &format!("{}행", destination), 590., 89., 22., YELLOW, 92., 700., false);
         if let Some(now) = now {
             label(p, local_time(now, false), 590., 214., 26., WHITE, 87., 700., false);

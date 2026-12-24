@@ -4,6 +4,7 @@ use crate::canvas::{css, hex, rgba, Align, Baseline, Font, Gradient, Ink, Pen};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{Dir, Line, Stop};
+use crate::operators::{self, Operator, Slot};
 use crate::train::passenger_art::{campaign, rect};
 use crate::train::saloon_profile::saloon_profile;
 use crate::train::seated_load::{seat_density, seat_tier, Stock};
@@ -507,7 +508,7 @@ impl PlatformScreen {
         let next = self.station((st.index as f64) + 1.);
         rect(p, 0., 0., 640., 57., hex(0xf3f5fb), 0.);
         rect(p, 148., -24., 322., 81., self.ink, 40.);
-        text(p, "서울교통공사", 76., 28., 19., hex(0x144785), 128.);
+        text(p, operators::ko(Operator::City), 76., 28., 19., hex(0x144785), 128.);
         text(p, &st.stop.name, 308., 18., 22., WHITE, 248.);
         text(p, &st.stop.en, 308., 42., 17., WHITE, 245.);
         if let Some(next) = next {
@@ -600,8 +601,8 @@ impl PlatformScreen {
             express,
             ..
         } = d;
-        rect(p, 25., 14., 38., 34., hex(0x1552b3), 17.);
-        text(p, "서울교통공사", 122., 32., 17., WHITE, 108.);
+        let marked = operators::symbol(p, Operator::City, Slot::SymbolOnDark, [25., 13., 38., 36.]);
+        text(p, operators::ko(Operator::City), if marked { 122. } else { 90. }, 32., 17., WHITE, 108.);
         text(p, now, 320., 32., 32., WHITE, 135.);
         if let Some(date) = d.date {
             text(p, &calendar(date), 511., 32., 16., WHITE, 207.);
@@ -719,7 +720,7 @@ impl PlatformScreen {
         glow.add_color_stop(1., hex(0x05080c));
         p.set_fill_style(&glow);
         p.fill_rect(0., 0., 640., 226.);
-        text(p, if ict { "인천교통공사" } else { "서울교통공사" }, 98., 30., 19., WHITE, 162.);
+        text(p, operators::ko(if ict { Operator::Incheon } else { Operator::City }), 98., 30., 19., WHITE, 162.);
         text(p, &d.now, 558., 30., 30., WHITE, 118.);
         if let Some((first, last)) = first_last {
             text(p, "우리역 첫차, 막차", 320., 30., 23., WHITE, 252.);
@@ -853,7 +854,7 @@ impl PlatformScreen {
         rect(p, 0., 0., 640., 360., hex(0x12141e), 0.);
         rect(p, 149., 14., 2., 220., hex(0xa8b0bd), 0.);
         rect(p, 154., 142., 469., 2., hex(0xa8b0bd), 0.);
-        text(p, "인천교통공사", 80., 46., 18., WHITE, 119.);
+        text(p, operators::ko(Operator::Incheon), 80., 46., 18., WHITE, 119.);
         if let Some(date) = d.date {
             text(
                 p,
@@ -883,7 +884,7 @@ impl PlatformScreen {
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
         let green = hex(0x93fdaf);
-        rail_text(p, "KORAIL", 92., 24., 26., hex(0x3ac7ee), 151.);
+        operators::word(p, Operator::Rail, Slot::WordOnDark, [17., 9., 150., 30.], hex(0x3ac7ee));
         rail_text(p, tr("This train", "이번열차"), 132., 77., 42., green, 201.);
         rail_text(p, ":", 266., 77., 42., green, 40.);
         rail_text(p, &d.dest, 444., 77., 46., WHITE, 283.);
@@ -961,7 +962,7 @@ impl PlatformScreen {
             text(p, "1호선", 56., 126., 21., WHITE, 79.);
             text(p, &self.st.stop.name, 56., 165., 23., WHITE, 79.);
             text(p, &self.st.stop.en, 56., 188., 16., WHITE, 79.);
-            text(p, "서울교통공사", 56., 282., 15., WHITE, 79.);
+            text(p, operators::ko(Operator::City), 56., 282., 15., WHITE, 79.);
             p.translate(102., 0.);
             p.scale(538. / 640., 1.);
         }

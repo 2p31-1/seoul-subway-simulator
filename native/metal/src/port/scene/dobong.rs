@@ -7,6 +7,7 @@ use super::open_station::Apron;
 use super::seoul_facades::tree;
 use super::signs::Signs;
 use super::stations::jangam_hall::{JANGAM_EXIT, JANGAM_HALL_SPAN, jangam_hall};
+use super::stations::jangam_yard::jangam_yard;
 use super::station_plaques::JANGAM_STRIP;
 use super::stations::tiles::tiles;
 use crate::course::Platform;
@@ -167,6 +168,7 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         b.box_(Mat::BASE, bay, back - s * 0.004, f + 2.16, 0.012, 0.338, bay_width, JANGAM_STRIP);
         b.face(labels.name_for(false), bay, back - s * 0.022, f + 2.05, 4.32, 2.07, -s * js::PI / 2., WHITE, 0.);
     }
-    jangam_hall(b, st, back, f, ground, labels);
+    jangam_hall(b, st, back, f, ground);
+    jangam_yard(b, st);
     supports(a, z, |d, _| support(b, d, &[0.], start, end));
 }

@@ -28,7 +28,8 @@ const DUJEONG: &[&[f64]] = &[
     &[100., 15., 20.1, 24.1], &[150., 15., 20., 24.2],
 ];
 // Byeongjeom (#800, #29204): the two main roads pass between the islands, whose
-// outer roads are 37 m apart.
+// outer roads are 37 m apart. Trains from Cheonan use the inner face, platform 3.
+// The outer road, platform 4, leads to Seodongtan.
 #[rustfmt::skip]
 const BYEONGJEOM: &[&[f64]] = &[
     &[-150., 13.4, 18.], &[-100., 14.5, 19.2], &[-50., 15.2, 19.9], &[0., 15.2, 20.], &[50., 15.1, 20.], &[100., 15., 20.],
@@ -199,11 +200,13 @@ fn wide_road(c: &Course, st: &Platform, plan: &Plan, d: f64, n: usize) -> f64 {
     let t = (d - st.d) * c.dir;
     let gap = gap_at(c, d);
     let inner = siding_at(c, d) + 4.3;
+    // At Byeongjeom the opposite road is on the inner face of its island.
+    let outer = if st.siding.as_deref() == Some("beside") { 4.3 } else { inner };
     // Two roads leave each other room where the islands are drawn wider than mapped.
     let pair = plan.roads[0].len() == 3;
     let at = |n: usize| {
         let room = |k: usize| if pair { k as f64 * 4.2 } else { 0. };
-        clamp(mapped(plan, t, n), inner + room(n - 1), gap - inner - if pair { (2. - n as f64) * 4.2 } else { 0. })
+        clamp(mapped(plan, t, n), inner + room(n - 1), gap - outer - if pair { (2. - n as f64) * 4.2 } else { 0. })
     };
     let mut x = at(n);
     // Three roads: the middle one is centred along the platforms.
@@ -240,6 +243,36 @@ pub fn suwon_main(c: &Course, st: &Platform, d: f64, down: bool) -> Option<f64> 
     } else {
         x + (join - x) * smoothstep(JOINED - 90., JOINED, t)
     })
+}
+
+/// The Gyeongbu roads between the two Line 1 roads of Suwon, Byeongjeom or
+/// Dujeong, from the player's side. Beyond the mapped rows they keep the last
+/// offsets, which is an estimate.
+pub fn between_roads(c: &Course, d: f64) -> Vec<f64> {
+    let st = c.nearest(d);
+    let Some(plan) = plan_of(c, st).filter(|_| !st.absent) else { return vec![] };
+    let t = (d - st.d) * c.dir;
+    let mut roads: Vec<f64> = if st.stop.code == "P155" && t > LAST {
+        [true, false].iter().filter_map(|&down| suwon_main(c, st, d, down)).collect()
+    } else {
+        (1..plan.roads[0].len()).map(|n| wide_road(c, st, plan, d, n)).collect()
+    };
+    js::sort_by(&mut roads, |a, b| a - b);
+    roads
+}
+/// Where a mast may stand between two tracks: halfway, or halfway between two
+/// of the roads in between that leave it room on both sides.
+pub fn mast_between(c: &Course, d: f64, lo: f64, hi: f64) -> Option<f64> {
+    const APART: f64 = 4.6;
+    let middle = (lo + hi) / 2.;
+    let mut roads = vec![lo];
+    roads.extend(between_roads(c, d).into_iter().filter(|x| *x > lo + 0.1 && *x < hi - 0.1));
+    roads.push(hi);
+    if roads.len() == 2 {
+        return Some(middle);
+    }
+    let free = roads.windows(2).filter(|w| w[1] - w[0] >= APART).map(|w| (w[0] + w[1]) / 2.);
+    free.min_by(|a, b| js::abs(a - middle).total_cmp(&js::abs(b - middle)))
 }
 
 struct Spot<'a> {

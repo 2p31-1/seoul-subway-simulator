@@ -1,5 +1,6 @@
 //! src/train/photo/K2.ts
 #![allow(non_snake_case)]
+use crate::operators::{has_mark, Operator};
 use crate::train::util::*;
 use crate::js;
 // Dimensions estimated by scaling the 3.12 m body width in photos and video.
@@ -284,6 +285,7 @@ let y = cap(x);
 let S = layer(0.012);
 let head = |x: f64| cap(x) - (if modern { 0.296 } else { 0.175 }) - 0.082 * js::pow(x / w, 8.);
 let arc = |x: f64, end: f64, r: f64| r - js::sqrt(js::max(0., r * r - js::pow(js::max(0., js::abs(x) - end + r), 2.)));
+let marked = has_mark(Operator::City);
 if !modern {
 let lo = |x: f64| 1.124 + arc(x, outer, 0.289);
 let dark_lo = |x: f64| 1.318 + arc(x, w, 0.123);
@@ -301,7 +303,9 @@ patch(RUBBER, SEAL, x - 0.005, x + 0.005, &|_: f64| 1.194, &|_: f64| glass_hi, 0
 }
 patch(RUBBER, SEAL, 0.661, 1.249, &|_: f64| 1.187, &|_: f64| 1.201, 0.016, 12., 3.);
 m.tube(RUBBER, SEAL, &[S(0.661, glass_hi), S(0.676, glass_hi + 0.079), S(0.797, head(0.797))], 0.008, 6., false);
+if marked {
 m.round(GEL, rgb(0x2556b7), &layer(0.016), 0., 1.71, 0.238, 0.216, 0.108, 5.);
+}
 sign(m, &layer, LOGO, 0., 1.595, 1.065, 0.484, 0.019, GLYPH);
 } else {
 // 2045 has a broad grey lamp panel below the one-piece windscreen.
@@ -325,9 +329,11 @@ let p = layer(0.011)(d * h, y + v * BAND_HEIGHT);
 [d * (h + u * 0.004), p[1], mix(p[2], g.front, u)]
 }), 1., 2.);
 }
+if marked {
 m.round(CHROME, rgb(0xc3c6ca), &layer(0.015), 0., 1.695, 0.276, 0.276, 0.138, 8.);
 m.round(GEL, rgb(0x244eaa), &layer(0.016), 0., 1.695, 0.257, 0.257, 0.128, 8.);
 sign(m, &layer, [LOGO[0] + LOGO[2] * 0.354, LOGO[1], LOGO[2] * 0.292, LOGO[3] * 0.55], 0., 1.695, 0.307, 0.29, 0.019, GLYPH);
+}
 }
 // Genuine openings with a recessed glass shader, never an opaque texture
 // behind the driving position. The wide pane is on the driver's side.

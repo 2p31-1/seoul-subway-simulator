@@ -3,6 +3,7 @@ use super::passenger_art::*;
 use super::printing::StopLabel;
 use crate::canvas::*;
 use crate::js;
+use crate::operators::{self, Operator, Slot};
 use crate::scene::sign_readings::readings;
 use crate::seoul::stock::seoul_label;
 
@@ -180,8 +181,7 @@ pub fn dx_line(
     rect(p, 0., 0., 640., 360., PAPER, 0.);
     rect(p, 12., 11., 127., 36., css("#10131a"), 18.);
     label(p, &format!("{}행", destination), 75., 30., 23., WHITE, 110., 700., false);
-    rect(p, 508., 17., 19., 19., RED, 2.);
-    label(p, "DX LINE", 581., 28., 20., INK, 77., 850., false);
+    operators::word(p, Operator::Shinbundang, Slot::Word, [506., 12., 114., 30.], INK);
     let before = at(stops, i - 1.);
     if let (true, Some(stop)) = (page % 4. == 0., stop) {
         diagram(p, line_stops, stop, stops[0].code > stops[stops.len() - 1].code);

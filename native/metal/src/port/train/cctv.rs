@@ -36,9 +36,9 @@ fn pose(position: Vector3, x: f64, y: f64) -> Matrix4 {
 }
 impl SaloonMonitor {
     /// `grid` is false by default: one picture on KORAIL sets, four on the metro.
-    pub fn new(eye: Vector3, floor: f64, length: f64, grid: bool) -> Self {
+    pub fn new(eye: Vector3, floor: f64, length: f64, grid: bool, code: &str) -> Self {
         let (display, place) = if grid {
-            let surface = fascia(eye.x, floor, -length / 2., Panel::Cctv, 0.025, false, false);
+            let surface = fascia(eye.x, floor, -length / 2., Panel::Cctv, 0.025, code);
             (mount_plane(PlaneGeometry(&[]), &surface, 0.368, 0.23), Matrix4::new())
         } else {
             let at = Vector3::new(eye.x + 0.844, floor + 0.932, -length / 2. + 0.797);
@@ -88,7 +88,7 @@ mod tests {
     fn same_as_web() {
         check("train/cctv", |_, input| {
             let f = &get_train_spec(input["code"].text(), input["vehicle"].some().map(Value::text));
-            let mut monitor = SaloonMonitor::new(cab_position(f), f.floor, f.length, f.code != "K1");
+            let mut monitor = SaloonMonitor::new(cab_position(f), f.floor, f.length, f.code != "K1", &f.code);
             let shots = input["times"].nums().into_iter().map(|t| {
                 let list = monitor.update(t, input["low"].bool()).into_iter();
                 list.map(|s| Value::object([("camera", s.camera.into()), ("viewport", s.viewport.map(f64::from).into())])).collect::<Vec<_>>()

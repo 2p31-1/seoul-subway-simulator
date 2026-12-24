@@ -5,6 +5,7 @@ use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::printing::PLACARD;
 use crate::train::shell::CarSpace;
+use crate::operators::{Operator, Slot, paint};
 use crate::train::util::*;
 
 // Incheon line 1, first batch. 1115 after repaint, 1101 in the workshop.
@@ -100,14 +101,7 @@ impl<D: Fn(f64, f64) -> f64> Incheon<'_, D> {
         }
     }
     pub fn badge(&self, y: f64, size: f64, d: f64) {
-        let p = self.skin(d);
-        let shape = |color: f64, xy: &[UV]| {
-            self.m.fill(PAINT, color, &p, &xy.iter().copied().map(|[a, b]| [a * size, y + b * size]).collect::<Vec<_>>());
-        };
-        shape(rgb(0x63b921), &[[0.03, 0.48], [0.22, 0.42], [0.36, 0.28], [0.12, 0.31]]);
-        shape(rgb(0xee351d), &[[-0.38, 0.24], [-0.05, 0.24], [-0.05, -0.09], [-0.38, -0.18]]);
-        shape(rgb(0xfb7617), &[[-0.05, 0.24], [0.26, 0.24], [0.24, -0.015], [-0.05, -0.09]]);
-        shape(rgb(0x0b9aeb), &[[-0.09, -0.15], [0.39, -0.042], [0.31, -0.25], [0.15, -0.39], [-0.09, -0.51]]);
+        paint(self.m, Operator::Incheon, Slot::Symbol, &self.skin(d), 0., y, size, size);
     }
 }
 

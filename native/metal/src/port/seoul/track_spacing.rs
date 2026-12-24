@@ -7,6 +7,8 @@ type Point = [f64; 2];
 // First junction of the Mangwoo crossover (OSM 404546101), measured
 // eastwards along both tracks from Jungnang's projected station centre.
 pub const JUNGNANG_FORK: f64 = 465.;
+/// From the stop at Sindorim to the crossover of the Sinjeong branch.
+const SINJEONG_FORK: f64 = 100.;
 /// Yeokchon to Gusan on Line 6, one track served in one direction.
 pub fn loop_station(code: &str) -> bool {
     matches!(code, "611" | "612" | "613" | "614" | "615")
@@ -97,12 +99,16 @@ fn adjacent(x: f64) -> bool {
 pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], r: &[Vec<Point>], tracks: &mut [Track; 2]) {
     let jangam = line == "K7" && stops.first().is_some_and(|s| s.name == "장암");
     let sinnae = line == "K6" && stops.last().is_some_and(|s| s.name == "신내");
-    if jangam || sinnae {
+    let on = super::map::on(line);
+    let kkachisan = on && line == "K2D" && stops.last().is_some_and(|s| s.name == "까치산");
+    if jangam || sinnae || kkachisan {
         // Both directions use OSM way 321131946 at Jangam. The common
         // vertices end at the turnout into 455642404 / 554737600. Sinnae is
         // the other end of Line 6, with one road at its platform. Extend
         // the single road past the drawable terminal margin to avoid a
         // second switch behind the stop. Other sections stay paired.
+        // The Sinjeong branch runs over one road from Sinjeongnegeori to its
+        // one platform at Kkachisan (OSM 640451721).
         let reversed = |path: &[Point]| path.iter().rev().copied().collect::<Vec<_>>();
         let (out, back) =
             if jangam { (f[0].clone(), r.last().unwrap().clone()) } else { (reversed(f.last().unwrap()), reversed(&r[0])) };
@@ -122,6 +128,13 @@ pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], 
                 let mut sections = vec![RunningSection { metres: 3.86, single: None }; t.stops.len() - 1];
                 let at = if last { sections.len() - 1 } else { 0 };
                 sections[at].single = Some(if last { [d - shared, d + 700.] } else { [-700., shared] });
+                if kkachisan {
+                    // Platform 3 at Sindorim has one road as far as the crossover
+                    // beyond it (OSM 1212976939). The depot road becomes the second.
+                    let d = if last { 0. } else { t.stops.last().unwrap().d };
+                    let at = sections.len() - 1 - at;
+                    sections[at].single = Some(if last { [-700., SINJEONG_FORK] } else { [d - SINJEONG_FORK, d + 700.] });
+                }
                 t.sections = Some(sections);
             }
         }
@@ -165,6 +178,22 @@ pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], 
             }
         }
     }
+    if on && line == "Kc" && stops.last().is_some_and(|s| s.name == "지평") {
+        // Both directions use platform road 4 up to the crossover short of it
+        // (OSM 934654132).
+        const CROSSOVER: f64 = 430.;
+        let d = tracks[0].stops.last().unwrap().d;
+        layout[0].last_mut().unwrap().single = Some([d - CROSSOVER, d + 700.]);
+        layout[1][0].single = Some([-700., CROSSOVER]);
+    }
+    if on && line == "K1G" && stops.first().is_some_and(|s| s.name == "영등포") {
+        // The shuttle has one road at its one platform. The two part 690 m
+        // south of it, where the mapped paths of both directions do.
+        const PARTING: f64 = 690.;
+        let d = tracks[1].stops.last().unwrap().d;
+        layout[0][0].single = Some([-700., PARTING]);
+        layout[1].last_mut().unwrap().single = Some([d - PARTING, d + 700.]);
+    }
     let [a, b] = layout;
     tracks[0].sections = Some(a);
     tracks[1].sections = Some(b);
@@ -175,7 +204,7 @@ pub fn spacing(c: &Course, d: f64) -> f64 {
     let s = c.before(d);
     let Some(section) = sections.get(s.index) else { return 3.86 };
     let pair = section.single;
-    if matches!(&*c.line.code, "K6" | "K7") {
+    if matches!(&*c.line.code, "K6" | "K7") || &*c.line.code == "K2D" && super::map::on("K2D") {
         return pair.map_or(section.metres, |p| section.metres * smoothstep(0., 122., js::max(p[0] - d, d - p[1])));
     }
     if let Some(p) = pair {

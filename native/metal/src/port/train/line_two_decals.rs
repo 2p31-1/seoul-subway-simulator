@@ -5,6 +5,7 @@ use super::passenger_art::number;
 use super::printing::{PLACARD, Rect, StopLabel};
 use crate::canvas::*;
 use crate::js;
+use crate::operators::{self, Operator, Slot};
 
 // A static operator plaque fits in the service slot. The red LED combines
 // the train number and destination on a single board.
@@ -88,28 +89,14 @@ pub fn line_two_decals(c: &Pen, f: &TrainSpec, destination: &str, service: &str,
         c.save();
         c.translate(384., 50.);
         c.scale(1.1, 0.56);
-        c.set_fill_style(css("#19479c"));
-        c.begin_path();
-        c.arc(0., 0., 78., 0., js::PI * 2.);
-        c.fill();
-        c.transform(1., 0., -0.35, 1., 0., 0.);
-        c.set_stroke_style(css("#fff"));
-        c.set_line_width(21.);
-        c.begin_path();
-        c.move_to(66., -44.);
-        c.line_to(-20., -44.);
-        c.bezier_curve_to(-59., -44., -59., 0., -20., 0.);
-        c.line_to(20., 0.);
-        c.bezier_curve_to(59., 0., 59., 44., 20., 44.);
-        c.line_to(-66., 44.);
-        c.stroke();
+        let marked = operators::symbol(c, Operator::City, Slot::Symbol, [-78., -78., 156., 156.]);
         c.restore();
         if refresh {
             return;
         }
         c.save();
         c.scale(1.72, 1.);
-        text("서울교통공사", 384. / 1.72, 146., 80., css("#ffdc62"), 414.);
+        text(operators::ko(Operator::City), 384. / 1.72, if marked { 146. } else { 96. }, 80., css("#ffdc62"), 414.);
         c.restore();
     });
 }

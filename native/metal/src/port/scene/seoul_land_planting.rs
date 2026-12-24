@@ -12,6 +12,7 @@ use super::riverside::SeoulWater;
 use super::seoul_facades::{SeoulBlock, tree};
 use super::seoul_landmarks::{pavement, ridge_roof};
 use super::stations::gyeyang_front::gyeyang_plot;
+use super::stations::lot::lot_ground;
 use super::ttukseom::ttukseom_paved;
 use super::unyeon_woods::unyeon_woods;
 use super::woodland::{Woodland, woodland};
@@ -56,6 +57,7 @@ impl Planting<'_> {
     fn root(&self, x: f64, z: f64, width: f64) -> Option<f64> {
         let code = self.course.line.code.as_str();
         if code == "K7" && ttukseom_paved(x, z) || matches!(code, "Kc" | "K3") && oksu_path(x, z) || code == "Ka" && gyeyang_plot(x, z)
+            || lot_ground(code, x, z)
         {
             return None;
         }

@@ -1,6 +1,7 @@
 //! src/scene/shopfronts.ts
 use crate::canvas::{canvas_map, css, hex, Align, Baseline, Font, Ink, Pen};
 use crate::geom::*;
+use crate::operators;
 use crate::js;
 use crate::material::{Mat, Material};
 use crate::model::Draw;
@@ -186,9 +187,112 @@ fn palette(s: &Front) -> [u32; 3] {
 // canvas sized to its tenants and releases it when the tile leaves view.
 const CELL_W: f64 = 288.;
 const CELL_H: f64 = 116.;
+/// One bay of a shop without goods on shelves, 50 x 48 from `x`: cash
+/// machines and a counter, a reception with seats, desks or washers.
+fn room(c: &Pen, kind: ShopKind, x: f64, bay: usize, accent: Ink) {
+    let rect = |u: f64, y: f64, w: f64, h: f64, color: Ink| {
+        c.set_fill_style(color);
+        c.fill_rect(x + u, y, w, h);
+    };
+    let disc = |u: f64, y: f64, r: f64, color: Ink| {
+        c.set_fill_style(color);
+        c.begin_path();
+        c.arc(x + u, y, r, 0., 2. * js::PI);
+        c.fill();
+    };
+    let (dark, steel, wood) = (css("#343c43"), css("#c3cacd"), css("#a67d55"));
+    rect(0., 55., 50., 48., css("#d9ddd8"));
+    rect(0., 97., 50., 6., css("#a3a49e"));
+    // A swivel or waiting chair, seen from the street.
+    let seat = |u: f64, color: Ink| {
+        rect(u, 84., 9., 7., color);
+        rect(u, 91., 9., 2., dark);
+        rect(u + 4., 93., 1.5, 6., dark);
+    };
+    match kind {
+        ShopKind::Bank if bay < 3 => {
+            rect(0., 55., 50., 7., accent);
+            for u in [3., 26.] {
+                rect(u, 64., 20., 35., steel);
+                rect(u + 3., 67., 14., 10., css("#26557f"));
+                rect(u + 5., 69., 8., 1.5, css("#d8ecf8"));
+                rect(u + 5., 72., 10., 1.5, css("#9cc5e0"));
+                rect(u + 3., 79., 14., 6., css("#8d989d"));
+                rect(u + 5., 81., 6., 1.5, dark);
+                rect(u + 13., 80., 3., 3., css("#58c08a"));
+                rect(u + 1., 87., 18., 10., css("#e7eae8"));
+            }
+        }
+        ShopKind::Bank => {
+            rect(4., 60., 34., 9., dark);
+            rect(7., 62., 9., 5., css("#ff8a4c"));
+            rect(20., 63., 14., 2., css("#e9eef0"));
+            for u in [9., 32.] {
+                disc(u, 77., 3., css("#caa184"));
+                rect(u - 4., 80., 8., 5., css("#394b66"));
+            }
+            rect(0., 84., 50., 15., wood);
+            rect(0., 83., 50., 2., css("#f3f1ea"));
+            rect(20., 77., 1.5, 7., css("#eef6f8"));
+        }
+        ShopKind::Clinic if bay % 2 == 0 => {
+            rect(5., 60., 26., 14., css("#f7f8f5"));
+            rect(16., 62., 4., 10., accent);
+            rect(13., 65., 10., 4., accent);
+            disc(39., 78., 3., css("#caa184"));
+            rect(35., 81., 8., 4., css("#f7fafa"));
+            rect(0., 84., 50., 15., css("#eceee9"));
+            rect(0., 83., 50., 2., wood);
+            rect(0., 95., 50., 2., accent);
+        }
+        ShopKind::Clinic => {
+            rect(6., 59., 15., 18., css("#f3efe2"));
+            rect(8., 62., 11., 7., css("#93b8a5"));
+            rect(27., 58., 17., 41., css("#b9a68d"));
+            rect(40., 78., 2., 4., dark);
+            for u in [2., 12.] {
+                seat(u, css("#5f8d8a"));
+            }
+        }
+        ShopKind::Laundry => {
+            for (u, y) in [(1., 56.), (24., 56.), (1., 78.), (24., 78.)] {
+                rect(u, y, 21., 20., css("#eef1f1"));
+                rect(u + 2., y + 1.5, 12., 2., css("#9aa7ad"));
+                disc(u + 10.5, y + 11.5, 7.5, steel);
+                disc(u + 10.5, y + 11.5, 5.8, css("#33434d"));
+                disc(u + 9.5, y + 13., 3.4, if (u + y) as usize % 4 == bay % 4 { css("#8ea9bb") } else { css("#c98f76") });
+            }
+        }
+        _ => {
+            // Desks under a map or a notice board.
+            if bay % 2 == 0 {
+                rect(4., 58., 38., 18., css("#f2ecd4"));
+                rect(6., 60., 34., 14., css("#bcd2b4"));
+                rect(6., 66., 34., 2., css("#f8f4e4"));
+                rect(21., 60., 2., 14., css("#f8f4e4"));
+                rect(27., 69., 8., 3., css("#8fb6d0"));
+            } else {
+                rect(5., 57., 16., 24., css("#8a7a66"));
+                for k in (0..3).map(f64::from) {
+                    rect(6., 58. + k * 8., 14., 6., css("#5d6468"));
+                    rect(7., 59. + k * 8., 11., 5., accent);
+                }
+            }
+            rect(27., 77., 11., 8., dark);
+            rect(28., 78., 9., 6., css("#a9cbe0"));
+            rect(31., 85., 3., 2., dark);
+            rect(2., 87., 44., 3., wood);
+            rect(4., 90., 2., 10., dark);
+            rect(42., 90., 2., 10., dark);
+            seat(13., css("#46505c"));
+        }
+    }
+}
 fn lettering(c: &Pen, s: &Front) {
     let [base, fg, accent] = palette(s).map(hex);
     let Front { kind, name, seed, floor, .. } = *s;
+    // A preset gives the chains their own words, which start with the title.
+    let name = operators::sign(name).0[0];
     let dining = matches!(kind, ShopKind::Restaurant | ShopKind::Fastfood | ShopKind::Bar);
     let rect = |x: f64, y: f64, w: f64, h: f64, color: Ink| {
         c.set_fill_style(color);
@@ -331,6 +435,10 @@ fn lettering(c: &Pen, s: &Front) {
         }
         for i in (0..5).map(f64::from) {
             let x = i * 50.;
+            if matches!(kind, ShopKind::Bank | ShopKind::Clinic | ShopKind::Estate | ShopKind::Laundry | ShopKind::Service) {
+                room(c, kind, x, i as usize, accent);
+                continue;
+            }
             rect(x, 55., 43., 48., css("#51575b"));
             if kind == ShopKind::Beauty || kind == ShopKind::Fashion {
                 rect(x + 4., 57., 35., 39., css("#ab988a"));
