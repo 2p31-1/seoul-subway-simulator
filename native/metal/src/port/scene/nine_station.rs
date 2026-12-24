@@ -11,6 +11,7 @@ use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
 use super::stations::line2_campus::print;
 use super::stations::nine_machines::{lift_block, machines, safety_zone};
+use super::stations::nine_median::nine_median;
 use super::stations::nine_relief::relief;
 use super::stations::nine_sheet::{route_sheet, transfer_sheet};
 use super::station_survey::{station_survey, Lights};
@@ -332,6 +333,9 @@ pub fn nine_station(
         slab(mid - half, mid + half, from, far_wall);
     } else {
         slab(a, z, wall, far_wall);
+    }
+    if !WEB_LOOK {
+        nine_median(b, mid, [a, z], y, |x| aprons.iter().any(|p| x > p.left - 1. && x < p.right + 1.));
     }
     // A pair of tubes along the track. They leave gaps and hang in two rows:
     // photos 4411, 18802, 26129 and 27922.
