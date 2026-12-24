@@ -728,6 +728,8 @@ impl Core {
         // single platforms of the Eungam loop have one of their own. At Saejeol the
         // second platform is a side one, and the hall belongs to the island.
         let saejeol = code == "K6" && st.stop.code == "616";
+        // So does that of any other island with a third road behind it.
+        let own = saejeol || self.isle;
         let twins = matches!(code, "K5" | "K6" | "K7" | "Ka" | "Ki")
             && st.side > 0.
             && matches!(st.siding.as_deref(), Some("outer" | "middle"))
@@ -739,9 +741,9 @@ impl Core {
             && self.custom_aprons.is_none()
             && self.fit.is_none()
             && self.looped.is_none()
-            && (!self.mixed || saejeol)
+            && (!self.mixed || own)
             && code != "Kl"
-            && (matches!(st.siding.as_deref(), None | Some("through")) || twins || saejeol)
+            && (matches!(st.siding.as_deref(), None | Some("through")) || twins || own)
             && (st.half > 28. || code == "Kn" || code == "Kb" && self.fitted.is_some() && incheon2_hall(st))
             && !konkuk(c, st)
             && !matches!(&*st.stop.code, "709" | "142" | "728");
@@ -783,7 +785,7 @@ impl Core {
         } else {
             // The opening takes in the escalators beside the stairs.
             let [low, width] = self.stair_well();
-            let axes = if island && !twins || self.single { vec![low] } else { vec![low, wall + far_wall - low] };
+            let axes = if island && !twins || self.single || self.isle { vec![low] } else { vec![low, wall + far_wall - low] };
             (axes.into_iter().map(|x| flight(st.d - 9.5, x, width, y - floor)).collect(), None)
         };
         Some(plan_hall(c, st, floor, y, wall, far_wall, flights, bank, tall))
