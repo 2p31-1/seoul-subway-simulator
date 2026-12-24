@@ -7,6 +7,10 @@ import numpy as np,shapely as geo
 YARDS=[('K1S','135',-13.3,-1,80,116,-14,72),('K1S','P165',-152.5,-1,69,44.5,-3.4,30),('K1S','P164',19.6,-1,34.4,33,0,33),
  ('K1','150',-77.5,1,20.6,80.5,0,42),('K1','150',-8.1,-1,43.6,37,0,24),('K1','148',-2.7,1,27.6,56,0,92),
  ('K1S','P147',5.4,1,39.3,56,0,17),('K1S','P155',-109,1,34.8,52,0,20),('K1S','P155',-109,-1,71.4,52,-9,20),('K1S','P152',-79.2,-1,60.5,38,-1.6,9),('K1S','P159',1.3,-1,12.6,34,0,72)]
+# 절대 좌표로 놓은 정면: 광장에서 본 왼쪽 끝, 오른쪽 끝, 벽에서 가까운 끝과 먼 끝
+WALLS=[('세류',(3210.5,35731.8),(3190.8,35684.9),0,7.6),('신창',(-2448.8,88385.8),(-2507.4,88411.2),-.4,16),('광운대',(7343.4,-6462.9),(7379.3,-6361.9),0,9.6)]
+# 칸을 넓힐 때 더할 것: 서동탄(OSM 476321278 북동쪽 9 m), 망월사 서쪽, 광운대 남쪽 상가 앞,
+# stations/houses.rs의 court(경의중앙·경춘), scripts/seoul/plazas.py의 SITES(경강선)
 def yards(courses):
     out=[]
     for key,code,off,side,edge,half,v0,v1 in YARDS:
@@ -20,6 +24,9 @@ def yards(courses):
                 b=a[i]+u*t*10 if code=='135' else a[j]
                 rim.append(b+w*(edge+v))
         out.append(geo.make_valid(geo.Polygon(rim)))
+    for _,left,right,v0,v1 in WALLS:
+        a,b=np.array(left),np.array(right); u=(b-a)/np.hypot(*(b-a)); n=np.array([-u[1],u[0]])      # 광장 쪽
+        out.append(geo.Polygon([a+n*v0,b+n*v0,b+n*v1,a+n*v1]))
     return out
 if __name__=='__main__':
     from lib import *
