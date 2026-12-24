@@ -117,7 +117,7 @@ static WANG: &[Branch] = &[
     Branch {
         id: 1025048900.,
         from: Some(-1.),
-        points: &[[-292., 0.], [-227., -4.42], [-133., -4.21], [151., -3.94], [181., -7.57], [264., -8.76]],
+        points: &[[-292., 0.], [-227., -4.42], [-133., -4.21], [151., -3.94], [181., -7.57], [264., -8.76], [302., -8.55]],
         ..PLAIN
     },
     Branch {
@@ -162,7 +162,7 @@ static WANG_SHARED: &[Branch] = &[
     Branch {
         id: 1025048900.,
         from: Some(-1.),
-        points: &[[-292., 0.], [-227., -4.42], [-133., -4.21], [151., -3.94], [181., -7.57], [264., -8.76]],
+        points: &[[-292., 0.], [-227., -4.42], [-133., -4.21], [151., -3.94], [181., -7.57], [264., -8.76], [302., -8.55]],
         ..PLAIN
     },
     Branch {
@@ -224,7 +224,7 @@ fn yards(c: &Course) -> std::sync::Arc<Yards> {
             for s in &c.stations {
                 match &*s.stop.code {
                     "K112" => list.push(Yard { d: s.d, seob: true, start: -632., end: 397. }),
-                    "K116" => list.push(Yard { d: s.d, seob: false, start: -620., end: 286. }),
+                    "K116" => list.push(Yard { d: s.d, seob: false, start: -620., end: 302. }),
                     _ => {}
                 }
             }
@@ -664,12 +664,15 @@ pub fn gyeongwon_yard_shoulder(b: &Batch, a: f64, z: f64, side: f64, axis: Axis)
     };
     let centre = |d: f64| (limit(d) + axis(d)) / 2.;
     let width = |d: f64| (limit(d) - axis(d)).abs() * 0.5;
+    // The bed at Wangsimni is the ballast of the roads beside it.
+    let bed = !section.seob && shared();
+    let key = if bed { ballast(&b.kit) } else { Mat::STONE };
     b.sweep_with(
-        Mat::STONE,
+        key,
         a,
         z,
         &[P(-1., -3.32), P(-1., -0.489), P(1., -0.489), P(1., -3.32)],
-        0x8b8069,
+        if bed { 0xaba08f } else { 0x8b8069 },
         1.54,
         1.6,
         Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&bank_foot(b, &centre, Some(&width), 3.32)), ..Sweep::default() },
@@ -679,11 +682,11 @@ pub fn gyeongwon_yard_shoulder(b: &Batch, a: f64, z: f64, side: f64, axis: Axis)
         return true;
     }
     b.sweep_with(
-        Mat::STONE,
+        key,
         a,
         z,
         &[P(0., -0.49), P(side * 0.71, -0.54), P(side * 3.76, -3.32)],
-        0x887862,
+        if bed { 0xaba08f } else { 0x887862 },
         1.8,
         1.55,
         Sweep { shift: Some(&limit), height: Some(&bank_foot(b, &limit, None, 3.32)), ..Sweep::default() },

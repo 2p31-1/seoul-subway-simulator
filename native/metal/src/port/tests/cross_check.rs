@@ -523,7 +523,8 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
                 let (dx, dz) = (v[0] - u[0], v[1] - u[1]);
                 [p, q].map(|a| ((a[1] - u[1]) * dx - (a[0] - u[0]) * dz).abs() / dx.hypot(dz)).into_iter().fold(0., f64::max)
             };
-            let differ = (s.half - t.half).abs() > 10.;
+            let built = lane_station::on_map(e, t).map_or(t.half, |stand| stand.st.half);
+            let differ = (s.half - built).abs() > 10.;
             let whole = || seen_faces(e, t).into_iter().map(|face| if differ { aside(face) } else { far(face) }).fold(f64::INFINITY, f64::min);
             let off = beside_longer(e, t, s.half, [p, q]).unwrap_or_else(whole);
             let mapped = joined(c) && joined(e);

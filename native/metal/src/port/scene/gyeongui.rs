@@ -1,4 +1,5 @@
 //! src/scene/gyeongui.ts
+use super::other_lines::pair_beyond;
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
@@ -132,6 +133,10 @@ pub fn outer_rail(c: &Course, d: f64, side: f64) -> f64 {
     if (c.line.code != "Kc" && c.line.code != "KcS") || side * c.layout_sign(d) * c.dir != -1. {
         return 0.;
     }
+    // On the shared map the other pair stands where OSM has it and brings its own wayside.
+    if crate::seoul::map::on(&c.line.code) {
+        return 0.;
+    }
     let (start, end) = leg_at(c, d);
     let Some((_, samples)) = leg_row(CORRIDORS, &start.stop.name, &end.stop.name) else { return 0. };
     let index = (if c.line.code == "Kc" { 1 } else { 3 }) + usize::from(c.dir < 0.);
@@ -164,6 +169,9 @@ pub fn gyeongui_margin(c: &Course, d: f64, side: f64) -> Option<Margin> {
     let is = |from: &str, to: &str| start.stop.name == from && end.stop.name == to;
     let f = (d - start.d) / (end.d - start.d);
     let shore = side * c.layout_sign(d) * c.dir;
+    if pair_beyond(c, d, side) {
+        return None;
+    }
     if shore < 0. && outer_rail(c, d, side) > 7. {
         let leg = leg_row(CORRIDORS, &start.stop.name, &end.stop.name)?.0;
         return Some(Margin { leg, kind: "parallel", start: start.d, length: end.d - start.d, shore });
@@ -172,6 +180,16 @@ pub fn gyeongui_margin(c: &Course, d: f64, side: f64) -> Option<Margin> {
     // wide formation there until both directions shared one map.
     let both = crate::seoul::map::on("Kc");
     if (c.dir < 0. || both) && shore > 0. && (is("대곡", "능곡") || is("곡산", "대곡") || is("능곡", "행신") && f < 0.61) {
+        return None;
+    }
+    // The formation widens only where a siding lies beside the outer track. Here
+    // the nearest one of the depot is 24 m or more away on OSM, past open ground.
+    let clear = is("능곡", "행신")
+        || is("행신", "강매")
+        || is("강매", "한국항공대")
+        || is("문산", "파주") && f > 0.19 && f < 0.49
+        || is("한국항공대", "수색") && f > 0.67 && f < 0.83;
+    if both && shore > 0. && clear {
         return None;
     }
     let (leg, spans) = leg_row(MARGINS, &start.stop.name, &end.stop.name)?;

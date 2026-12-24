@@ -494,6 +494,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let ground = match river {
             _ if ydp => 15.5,
             _ if oksu => 10.5,
+            // The street above Line 3's platforms. The height sampled at the pin of the
+            // Bundang line is that of the hill to the south.
+            _ if on && key == "Kd" && code == "K221" => 13.1,
             Some(river) => terrain.min(river - 1.2),
             None => terrain,
         };
@@ -720,6 +723,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             Some(210.)
         } else if kh && !outside[j] {
             Some(144.)
+        } else if on && key == "Ki" && name == "능곡" {
+            // The islands of the four-car trains are as long as the platforms of
+            // the Gyeongui Line beside them, about 177 m (OSM 1382978272 and others).
+            Some(170.)
         } else {
             None
         };
@@ -941,14 +948,29 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                         // Both roads reach this level within the grade limit from
                         // the lower storey at Gimpo Airport. Estimated.
                         ("K9" | "K9X", "903") if on => -18.5,
-                        // Seoul Station's platform is 51.9 m down (press reports). The
-                        // other two are estimates, below the Gyeongui Line's tunnel.
-                        ("Ke", "A01") if on => -53.,
-                        ("Ke", "A02") if on => -30.,
-                        ("Ke", "A03") if on => -27.,
+                        // Where two lines cross, the storeys are published (station
+                        // articles on itwiki.kr) and the metres are estimates that keep
+                        // one tunnel clear of the other. Line 9 lies right under Line 3
+                        // at Express Bus Terminal and two storeys under Line 2 at Sports
+                        // Complex. At Seonjeongneung it is two storeys above the Bundang line.
+                        ("K9" | "K9X", "923") if on => -28.,
+                        ("K9" | "K9X", "927") if on => -15.,
+                        ("K9" | "K9X", "930") if on => -25.,
+                        ("Kd", "K214") if on => -23.5,
+                        // Two storeys below Line 3 at Suseo, and below its tunnel on
+                        // the way there from Daemosan.
+                        ("Kd", "K220") if on => -27.,
+                        ("Kd", "K221") if on => -19.5,
                         // Bokjeong's Bundang platform lies one storey below that of
-                        // Line 8, with a single flight between. The metres are an estimate.
+                        // Line 8, with a single flight between.
                         ("Kd", "K222") if on => -23.,
+                        // Seoul Station's platform is 51.9 m down (press reports). The
+                        // airport line is the lowest of the lines at each of the others.
+                        ("Ke", "A01") if on => -53.,
+                        ("Ke", "A02") if on => -39.,
+                        ("Ke", "A03") if on => -29.,
+                        ("Ke", "A04") if on => -22.,
+                        ("Ke", "A042") if on => -24.5,
                         _ => -17.,
                     }
                 }
@@ -1025,13 +1047,25 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     dip(-24.);
                 }
             }
+            // Past the two storeys at Gimpo Airport both roads run level, below Line 5
+            // in the same street. An estimate.
+            if on && ke && between("마곡나루", "김포공항") {
+                profile.push([if name == "김포공항" { d + 650. } else { far - 650. }, -19.5, 0.]);
+            }
+            // Line 9 climbs over Line 7, which it crosses 411 m past Express Bus
+            // Terminal. An estimate.
+            if on && key.starts_with("K9") && between("고속터미널", "사평") {
+                profile.push([if name == "고속터미널" { d + 405. } else { far - 405. }, -2.2, 0.]);
+            }
             if on && key == "K2D" && between("신도림", "도림천") {
                 let [run, fall] = SINJEONG_DIVE;
                 profile.push([if name == "신도림" { d + run } else { far - run }, SINDORIM_RAIL - fall, 0.]);
             }
             let source = if key == "K9X" { "K9" } else { key };
             let leg = format!("{source} {code} {}", next.code);
-            for [u, y] in VALLEYS.get(&leg).into_iter().flatten() {
+            // On both sides of Suseo the Bundang line is already below the valleys.
+            let deep = on && key == "Kd" && [code, &next.code].contains(&"K221");
+            for [u, y] in VALLEYS.get(&leg).into_iter().flatten().filter(|_| !deep) {
                 profile.push([d + (far - d) * u, *y, 0.]);
             }
             surface.extend(SURFACES.get(&leg).map(|l| l.iter().map(|[u, y]| [d + (far - d) * u, *y]).collect::<Vec<_>>()));

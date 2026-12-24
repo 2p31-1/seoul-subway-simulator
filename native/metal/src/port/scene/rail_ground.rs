@@ -6,7 +6,7 @@ use super::platform_access::{below_concourse, stair_holes};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
-use super::other_lines::blocks;
+use super::other_lines::{blocks, line_beside};
 use super::open_bank::{grass_edge, grass_edge_at};
 use super::seoul_facades::tree;
 pub use super::turnout::Axis;
@@ -664,6 +664,9 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
         let level = !retained && grass_edge_at(c, mid);
         let shoulder = |d: f64| if level { grass_edge(c, d) } else { 0. };
         let axis = |d: f64| if side < 0. { left(d) } else { right(d) } + side * (2.5 + shoulder(d));
+        if line_beside(c, mid, axis(mid)) {
+            continue;
+        }
         if level {
             let line = if side > 0. { [P(-1., -0.47), P(0., -0.5)] } else { [P(0., -0.5), P(1., -0.47)] };
             let wide = |d: f64| 0.01 + shoulder(d);

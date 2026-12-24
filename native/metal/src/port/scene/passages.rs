@@ -138,7 +138,7 @@ impl Passages {
             }
             for r in Self::stairs(c, st).iter() {
                 // These stairs of the platform lead into the hall.
-                if upper.as_ref().is_some_and(|hall| hall.flights.iter().any(|f| (hall.track_d(f.d) - r.d).abs() < 1.)) {
+                if upper.as_ref().is_some_and(|hall| hall.feet().any(|d| (hall.track_d(d) - r.d).abs() < 1.)) {
                     continue;
                 }
                 let p = place(c, r.end_d, r.end_x, r.end_y);

@@ -303,12 +303,23 @@ pub const BESIDE: &[(&str, &[&str])] = &[
     ("KfG", &["Kc", "Kf", "K1"]),
 ];
 
+/// 강매 정차점에서 하행이 오르기 시작하는 곳과 다 내려온 곳.
+const CLIMB: [f64; 2] = [560., 1480.];
+/// 그 사이에서는 두 선로가 저마다의 노반을 갖는다. 양 끝 10 m는 높이차가 0.3 m보다 작다.
+pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
+    let s = c.stations.iter().find(|s| s.stop.name == "강매").filter(|_| c.line.code == "Kc")?;
+    let [a, z] = [CLIMB[0] + 10., CLIMB[1] - 10.].map(|u| s.d + c.dir * u);
+    Some([a.min(z), a.max(z)])
+}
+pub fn climbs(c: &Course, d: f64) -> bool {
+    climb_ends(c).is_some_and(|[a, z]| (a..z).contains(&d))
+}
 /// 강매 남쪽에서 경의중앙선 하행만 서울역 계통의 두 선로 위를 넘는다. 상행은 땅 위에
 /// 남는다. 넘는 자리는 OSM의 다리(layer 1)이고, 높이는 아래 선로의 전차선과 거더
 /// 두께로 어림한 값이다. 추정.
 fn over_seoul_roads(gangmae: f64, profile: &mut Vec<[f64; 3]>) {
     const OVER: f64 = 7.2;
-    let points = [(560., 0.), (889., OVER), (1149., OVER), (1480., 0.)].map(|(u, up)| [gangmae + u, elevation(profile, gangmae + u) + up, 0.]);
+    let points = [(CLIMB[0], 0.), (889., OVER), (1149., OVER), (CLIMB[1], 0.)].map(|(u, up)| [gangmae + u, elevation(profile, gangmae + u) + up, 0.]);
     profile.extend(points);
 }
 /// 경춘선 상봉 서쪽의 레일 높이. 중앙선과 망우선에서 온 선로들이 분기기로 만나므로
