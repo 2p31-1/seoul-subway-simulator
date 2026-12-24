@@ -143,10 +143,15 @@ impl On {
     fn across(&self, c: &Course, d: f64, road: impl Fn(f64) -> f64) -> f64 {
         let p = c.frame(d);
         let mut at = self.at(d);
-        for _ in 0..4 {
+        // 두 선로가 비스듬히 갈라지는 곳에서는 네 번으로 모자란다.
+        for _ in 0..16 {
             let x = road(at) * self.course.layout_sign(at);
             let q = self.course.place(at, x, 0.);
-            at -= (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
+            let run = (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
+            at -= run;
+            if js::abs(run) < 1e-4 {
+                break;
+            }
         }
         let x = road(at) * self.course.layout_sign(at);
         let q = self.course.place(at, x, 0.);

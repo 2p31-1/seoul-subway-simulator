@@ -44,7 +44,8 @@ pub const ROADS: &[super::roads::Road] = &[
 pub const SHARED: &[Shared] = &[
     Shared::new("K1", "K1", "연천", "인천").only(&["경원 급행"]),
     Shared::new("K1", "K1", "연천", "남영").only(&["급행", "일반·급행선", "구로 착발"]).reach(160., NAMYEONG),
-    Shared::new("K1", "K1", "용산", "동인천").beside(fast).levels(fast_levels).only(&["급행", "일반·급행선"]).reach(EXPRESS_THROAT, 160.),
+    // 동인천 남쪽의 급행 선로가 완행에 닿는 곳까지다.
+    Shared::new("K1", "K1", "용산", "동인천").beside(fast).levels(fast_levels).only(&["급행", "일반·급행선"]).reach(EXPRESS_THROAT, 740.),
     // 개봉과 오류동 사이의 건넘선에서 완행 선로로 옮긴다.
     Shared::new("K1", "K1", "용산", "개봉").beside(fast).levels(fast_levels).only(&["구로 착발"]).reach(EXPRESS_THROAT, 700.),
     Shared::new("K1", "K1", "오류동", "인천").only(&["구로 착발"]).reach(400., 160.),
@@ -146,7 +147,7 @@ const MAINS: f64 = 300.;
 /// 셋째 선로의 자리: 역에서 하행으로 잰 거리와 완행 하행까지의 거리. OSM 625354989, 780908615,
 /// 625354988, 625354987과 625373250에서 쟀다.
 const GWANGUN: [Pair; 10] = [
-    [-266., 0.], [-206., 3.6], [-156., 7.7], [-106., 9.4], [-6., 9.6], [94., 9.8], [194., 10.2], [244., 8.5], [294., 3.7], [344., 0.],
+    [-266., 0.], [-206., 3.6], [-156., 7.9], [-116., 9.6], [-106., 9.6], [110., 9.6], [194., 10.2], [244., 8.5], [294., 3.7], [344., 0.],
 ];
 const BYEONGJEOM: [Pair; 20] = [
     [-495., 0.], [-440., 3.6], [-360., 3.7], [-320., 4.], [-280., 4.8], [-240., 5.3], [-200., 6.1], [-160., 6.8], [-120., 7.7], [-80., 8.6],
@@ -709,7 +710,8 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     if let Some(gap) = seodongtan_gap(c, d, own) {
         return gap;
     }
-    let own = at_guil(c, d, 3).or_else(|| hall(c, d).map(|h| h[2])).unwrap_or(own);
+    // 네 선로가 모인 뒤에는 역의 간격이 아니다.
+    let own = at_guil(c, d, 3).or_else(|| hall(c, d).filter(|_| joined(c, d)).map(|h| h[2])).unwrap_or(own);
     // `own`은 표준 간격에 셋째 선로의 거리를 더한 값이다.
     let own = third(c.nearest(d)).map_or(own, |[siding, up]| {
         let x = siding_at(c, d);
