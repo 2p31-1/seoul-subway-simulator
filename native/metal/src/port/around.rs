@@ -136,6 +136,7 @@ pub fn around(sim: &Simulation, view: &View, fall: Fall, volume: f64, screens: O
         snow: on(Weather::Snow),
         grip: grip(sim, view.listener_car()),
         signal: signal(sim),
+        bump: sim.bumped.map(|(at, speed)| Bump { at, speed, cars: view.listener_car() }),
         ..Around::default()
     };
     let Some(mode) = view.mode.flight() else {
@@ -230,6 +231,10 @@ mod tests {
         let snow = |amount| around(&sim, &view, of(Weather::Snow, amount), 0.7, None).snow;
         assert!(snow(0.) == 0. && snow(10.) < 0.9 && (snow(USUAL) - 1.).abs() < 1e-9 && snow(100.) > 1.1);
         assert_eq!(around(&sim, &view, Fall::default(), 0.7, None).grip, Grip::default());
+        assert!(around(&sim, &view, Fall::default(), 0.7, None).bump.is_none());
+        sim.bumped = Some((12., 4.));
+        let bump = around(&sim, &view, Fall::default(), 0.7, None).bump;
+        assert_eq!(bump, Some(Bump { at: 12., speed: 4., cars: view.listener_car() }));
 
         sim.set_fall(of(Weather::Rain, 100.));
         sim.flats = 12.;
