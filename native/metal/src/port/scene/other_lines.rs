@@ -127,7 +127,8 @@ impl Road {
 struct Roads(Vec<Road>);
 fn of(c: &Course) -> &[Road] {
     let Some(others) = &c.track.others else { return &[] };
-    let lines = || others.courses().iter().filter(|o| c.line.code != "Kc" || o.line.code != "K1");
+    // 한 지도로 옮기지 않은 노선은 방향마다 자리가 다르므로 배경에 맡긴다.
+    let lines = || others.courses().iter().filter(|o| crate::seoul::map::on(&o.line.code));
     let all = || {
         let mut out = spurs(c, c);
         for o in lines() {
@@ -397,6 +398,7 @@ fn drawn(c: &Course, o: &Course, d: f64) -> bool {
     let (code, other) = (&*c.line.code, &*o.line.code);
     let (name, [from, to]) = match (code, other) {
         (k1, "Kc") if k1.starts_with("K1") => ("용산", [-1008., 200.]),
+        ("Kc", "K1") => ("용산", [-1008., 200.]),
         ("Kc", "Kd") => ("왕십리", [-620., 286.]),
         _ => return false,
     };
