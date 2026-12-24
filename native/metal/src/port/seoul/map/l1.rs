@@ -320,6 +320,18 @@ fn seodongtan_levels(c: &Course, d: f64) -> Option<Pair> {
     let y = c.frame(d).y;
     Some([y, y + down])
 }
+/// 구로의 갈림을 지난 신창 하행이 고가에서 내려오는 동안 상행과 본선이 땅 위에 남는 구간. 끝에서는
+/// 높이차가 0.3 m다. 기준 선형의 거리다.
+pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
+    if c.line.code != "K1S" || !reference(c) {
+        return None;
+    }
+    Some([guro_station(c)? + FORK, gasan(c)? - GASAN - 35.])
+}
+pub fn climbs(c: &Course, d: f64) -> bool {
+    let (c, d) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    climb_ends(c).is_some_and(|[a, z]| (a..z).contains(&d))
+}
 /// 상행이 저만의 길로 내려가 있는 곳인가.
 pub fn dives(c: &Course, d: f64) -> bool {
     let at = c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));

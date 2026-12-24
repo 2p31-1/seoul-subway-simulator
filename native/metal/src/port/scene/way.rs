@@ -2178,7 +2178,7 @@ pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> Tr
 /// own levels are built for the train that runs there.
 fn common(c: &Course, a: f64, z: f64) -> bool {
     // The reference course lays the opposite road of these lines at its own level.
-    let level = |d: f64| c.beside(d) == 0. || uneven(&c.line) || crate::seoul::map::dives(c, d);
+    let level = |d: f64| c.beside(d) == 0. || uneven(&c.line) || crate::seoul::map::dives(c, d) || crate::seoul::map::climbs(c, d);
     js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && level(d) && laid(c, d))
 }
 /// Whether the trunk lays the road this train runs on. Where it does not, the
@@ -3067,7 +3067,7 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
     // The own pair, then the open roads, each with its height.
     let all = |d: f64| {
         let d = inside(d);
-        open_roads(c, d).map(|r| [[0., 0.], [gap_at(c, d), 0.], r[0], r[1], r[2], r[3]])
+        open_roads(c, d).map(|r| [[0., 0.], [gap_at(c, d), c.beside(d)], r[0], r[1], r[2], r[3]])
     };
     let (Some(here), Some(_), Some(_)) = (all(mid), all(a), all(z)) else { return };
     if rail_decks(c).iter().any(|s| mid >= s.a && mid < s.z) {
@@ -3112,9 +3112,9 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         for i in list {
             // Not those the course draws as its own pair or its refuge tracks.
             let mid = (a + z) / 2.;
-            let drawn = [0., gap_at(c, mid), siding_at(c, mid), far_siding_at(c, mid)];
+            let drawn = [[0., 0.], [gap_at(c, mid), c.beside(mid)], [siding_at(c, mid), 0.], [far_siding_at(c, mid), 0.]];
             let level = open_roads(c, mid).map_or(0., |r| r[i][1]);
-            if js::abs(level) < 1. && drawn.iter().any(|x| js::abs(x - roads(mid)[i]) < 0.02) {
+            if drawn.iter().any(|[x, y]| js::abs(x - roads(mid)[i]) < 0.02 && js::abs(y - level) < 1.) {
                 continue;
             }
             let axis = |d: f64| roads(d)[i];
@@ -3135,8 +3135,9 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             return;
         }
         supports(a, z, |d, _| {
-            // Inside the box and its ramps the wire hangs from the walls.
-            if drop(c, d) > -1.5 {
+            // Inside the box and its ramps the wire hangs from the walls. Beside the ramp of the
+            // down road south of Guro the mains lie in the open.
+            if drop(c, d) > -1.5 || crate::seoul::map::climbs(c, d) {
                 let [_, _, down, up] = roads(d);
                 let (mut lo, mut hi) = (js::min(down, up) - 2.41, js::max(down, up) + 2.41);
                 if let Some([near, _, leg]) = outer_mains(c, d) {
