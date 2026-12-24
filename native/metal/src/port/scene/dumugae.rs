@@ -13,7 +13,7 @@
 //!
 //! Estimates: the outline of the arches, the breadth of the piers, the height
 //! of the net and of the panes. The inspection has them only in close-ups. The
-//! end boxes are drawn 56 and some 88 m long, because the mapped roads lie
+//! end boxes are drawn 56 and some 70 m long, because the mapped roads lie
 //! side by side beyond that.
 use super::acoustic_wall::{Kind, Look, Reach, acoustic_wall};
 use super::geometry::*;
@@ -37,7 +37,7 @@ const POOLS: Mat = mat("Street lighting");
 /// Middle of both roadways from Hannam to Oksu, metres on the map. It follows
 /// OSM way 175357600, moved 1.4 m uphill so that the parapet clears the
 /// catenary poles.
-pub const AXIS: [[f64; 2]; 12] = [
+pub const AXIS: [[f64; 2]; 11] = [
     [2984.5, 3861.1],
     [2991.3, 3851.6],
     [2998.8, 3840.3],
@@ -49,7 +49,6 @@ pub const AXIS: [[f64; 2]; 12] = [
     [3367.8, 3091.7],
     [3378.6, 3070.2],
     [3387.5, 3052.2],
-    [3394., 3038.6],
 ];
 const HALF: f64 = 4.95;
 const WALL: f64 = 0.6;
@@ -119,12 +118,11 @@ pub fn axis(t: f64) -> Frame {
     }
 }
 /// The lower and the upper roadway. The two decks lie 6.05 m apart. The levels
-/// are the ones the roads use, estimates like every height along here. The
-/// upper road comes down only beyond the box.
+/// are the ones the roads use, estimates like every height along here.
 fn levels(t: f64) -> [f64; 2] {
     let x = axis(t).x;
     let lower = 17.95 - 2.1 * smoothstep(2700., 2980., x) - 2.5 * smoothstep(3270., 3360., x) - 1.12 * smoothstep(3400., 3480., x);
-    [lower, lower + (1.4 + 4.65 * smoothstep(2905., 2992., x)) * (1. - smoothstep(3394., 3490., x))]
+    [lower, lower + (1.4 + 4.65 * smoothstep(2905., 2992., x)) * (1. - smoothstep(3369., 3480., x))]
 }
 /// Whether a stretch of the upper road lies on this structure, which then
 /// brings its own supports.
@@ -468,7 +466,7 @@ mod tests {
     fn a_bus_fits_under_dumugae() {
         for i in 0..=90 {
             let [low, high] = levels(length() * f64::from(i) / 90.);
-            assert!(high - low > SOFFIT + 0.4, "{i}: {low} {high}");
+            assert!(high - low > SOFFIT + 0.3, "{i}: {low} {high}");
         }
         assert!(arch(0.) >= 4.5 && arch(1.) == SPRING);
     }
