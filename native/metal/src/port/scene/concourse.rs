@@ -143,7 +143,12 @@ impl Hall {
     /// Distance along the track of a place in the hall.
     pub fn track_d(&self, d: f64) -> f64 {
         let d = self.turn.map_or(d, |at| 2. * at - d);
-        self.lane.as_ref().map_or(d, |lane| lane.reference(d))
+        self.lane.as_ref().map_or(d, |lane| lane.back(d, d)[0])
+    }
+    /// The reverse of `track_d`.
+    fn hall_d(&self, d: f64) -> f64 {
+        let d = self.lane.as_ref().map_or(d, |lane| lane.reference(d));
+        self.turn.map_or(d, |at| 2. * at - d)
     }
     /// For `Batch::turned`.
     pub fn turned(&self) -> Option<[f64; 2]> {
@@ -275,7 +280,7 @@ pub fn within_hall(c: &Course, st: &Platform, eye: Vector3, at: f64) -> f64 {
 /// Whether the hall of a station lies over or under this point of the track.
 pub fn along_hall(c: &Course, st: &Platform, at: f64) -> bool {
     station_hall(c, st).is_some_and(|hall| {
-        let d = hall.track_d(at);
+        let d = hall.hall_d(at);
         d > hall.a && d < hall.z
     })
 }
