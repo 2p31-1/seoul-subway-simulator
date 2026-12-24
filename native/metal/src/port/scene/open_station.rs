@@ -1530,25 +1530,28 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             let wall = [P3(x, -1.3, 0.5), P(x, f + kerb), P(x - fence * 0.16, f + kerb), P(x - fence * 0.16, f)];
             b.sweep(Mat::CEMENT, a, z, &wall, 0x9b9c98, 2., 3.2);
             let rails: &[f64] = if bars { &[foot, 1.27] } else { &[0.52, 0.89, 1.27] };
+            // Stainless at Eungbong (932, 19673).
+            let bright = c.line.code == "Kc" && st.stop.code == "K115";
+            let (metal, bar, post) = if bright { (0xd6dadb, 0xe2e6e7, 0xd0d5d7) } else { (0x858d93, 0xaeb4b8, 0x8d9499) };
             for h in rails {
                 b.sweep(
                     Mat::STEEL,
                     a,
                     z,
                     &[P(x, f + h), P(x, f + h + 0.042), P(x - fence * 0.062, f + h + 0.042)],
-                    0x858d93,
+                    metal,
                     1.,
                     3.2,
                 );
             }
             for d in js::upto(a, z, 1.8) {
-                b.box_(Mat::STEEL, d, x, f + 0.8, 0.091, 1.12, 0.063, 0x8d9499);
+                b.box_(Mat::STEEL, d, x, f + 0.8, 0.091, 1.12, 0.063, post);
             }
             if bars {
                 for d in js::upto(a + 0.15, z, 0.15) {
                     let p = |o: f64, y: f64| b.coord(d + o, x, y);
                     let (from, to) = (f + foot + 0.02, f + 1.29);
-                    b.quad(Mat::STEEL, p(-0.012, from), p(0.012, from), p(0.012, to), p(-0.012, to), 0xaeb4b8, 1.);
+                    b.quad(Mat::STEEL, p(-0.012, from), p(0.012, from), p(0.012, to), p(-0.012, to), bar, 1.);
                 }
             }
         }
@@ -2695,17 +2698,17 @@ fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out:
         b.box_(Mat::STEEL, d + 7., inner + out * o, f + 0.56, 0.03, 0.94, 0.09, 0x9a7d66);
     }
     b.pipe(Mat::CHROME, d - 7.25, d + 7., inner, f + 1.05, 0.045, 0xdfe2e3);
-    b.rod(Mat::CHROME, b.coord(d + 7., inner, f + 1.05), b.coord(d + 7., wall, f + 1.05), 0.09, 0xdfe2e3, 0.);
+    b.rod(Mat::CHROME, b.coord(d + 7., inner, f + 1.05), b.coord(d + 7., wall, f + 1.05), 0.045, 0xdfe2e3, 0.);
     // The thick rail turns back at the head of the flight and runs down it
     // (29349, 29355); the wall has a thin one.
     let bend = [(-7.25, 0., 1.05), (-7.36, 0.05, 1.05), (-7.4, 0.14, 1.04), (-7.34, 0.23, 1.02), (-7.2, 0.27, 0.96), (-1.25, 0.27, -1.95)];
     for w in bend.windows(2) {
         let [p, q] = [w[0], w[1]].map(|(u, o, h)| b.coord(d + u, inner + out * o, f + h));
-        b.rod(Mat::CHROME, p, q, 0.09, 0xdfe2e3, 0.);
+        b.rod(Mat::CHROME, p, q, 0.045, 0xdfe2e3, 0.);
     }
     b.box_(Mat::STEEL, d - 7.2, inner + out * 0.27, f + 0.47, 0.09, 0.94, 0.03, 0x9a7d66);
     let thin = wall - out * 0.1;
-    b.rod(Mat::CHROME, b.coord(d - 7., thin, f + 0.86), b.coord(d - 1.25, thin, f - 1.95), 0.05, 0xd3d7d8, 0.);
+    b.rod(Mat::CHROME, b.coord(d - 7., thin, f + 0.86), b.coord(d - 1.25, thin, f - 1.95), 0.022, 0xd3d7d8, 0.);
     for o in [-0.8, 0.8] {
         b.box_(Mat::STEEL, d - 7.15, x + o, (roof + f + 2.39) / 2., 0.047, roof - f - 2.39, 0.044, 0x34383c);
     }
