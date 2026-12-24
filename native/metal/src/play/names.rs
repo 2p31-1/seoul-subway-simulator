@@ -437,7 +437,6 @@ mod tests {
         // A damaged file is told of, and an index which is gone is made anew.
         fs::write(at.join("index.json"), "{").unwrap();
         fs::write(at.join("7.railmarks"), "not a preset").unwrap();
-        fs::write(at.join("../x.railmarks"), "").ok();
         let mut lost = Shelf::open(Some(at.clone()));
         assert_eq!((lost.at, lost.presets.len()), (0, 2));
         lost.at = 2;
