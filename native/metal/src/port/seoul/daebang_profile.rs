@@ -10,7 +10,7 @@ use crate::lines::{Dir, Line};
 // second floor, while Singil is a ground-level station below its concourse.
 pub const NORTH: [f64; 2] = [-4338.4, 5811.6];
 pub const SOUTH: [f64; 2] = [-4505.5, 5864.6];
-const UNDERPASS_LEVEL: f64 = 19.9;
+pub const UNDERPASS_LEVEL: f64 = 19.9;
 const SINGIL_LEVEL: f64 = 22.3;
 
 pub fn fit_daebang(

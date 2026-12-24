@@ -8,10 +8,13 @@ import re, shutil, subprocess, sys, tempfile, zlib
 from pathlib import Path
 
 NAMES = ['서울교통공사', '서울메트로', '서울도시철도공사', '한국철도공사', '코레일', '인천교통공사', '네오트랜스',
-         '남서울경전철', '용인경량전철', '의정부경량전철', '지티엑스에이운영', '메트로9호선', '메트로 9호선', '에스알 주식회사']
+         '남서울경전철', '용인경량전철', '의정부경량전철', '지티엑스에이운영', '메트로9호선', '메트로 9호선', '에스알 주식회사',
+         # 거리의 간판. port/operators.rs의 sign을 거친다.
+         '스타벅스', '이디야', '투썸', '파리바게뜨', '뚜레쥬르', '빽다방', '던킨']
 # "Seoul Metropolitan Government"는 회사의 이름이 아니다.
 LATIN = [r'Seoul Metro(?!politan)', r'KORAIL', r'Korea Railroad Corporation', r'Incheon Transit Corporation',
-         r'NeoTrans', r"A'REX", r'METRO 9\b']
+         r'NeoTrans', r"A'REX", r'METRO 9\b',
+         r'STARBUCKS', r'TWOSOME', r'TERAROSA', r'7-ELEVEN', r'ENTER6']
 
 
 def pattern(encoding):

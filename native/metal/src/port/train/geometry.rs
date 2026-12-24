@@ -525,11 +525,13 @@ impl CoachMesh {
         self.data[0].borrow().indices.len()
     }
     /// Lining behind the painted shell drawn since `from`, so that the livery
-    /// does not show in the cab. Copies the large painted faces, cut off at `low`,
-    /// 14 mm towards the middle of a car `half` wide on either side. The black
-    /// surrounds of the glass are the same on both sides and stay as they are.
+    /// does not show in the cab. Copies the painted faces, cut off at `low`, 8 mm
+    /// towards the middle of a car `half` wide on either side. Any further and the
+    /// lining comes through the dark covers of the corner posts, which lie 28 mm
+    /// behind the shell. The black surrounds of the glass are the same on both
+    /// sides and stay as they are.
     pub fn line_inside(&self, from: usize, low: f64, half: f64, color: f64) {
-        const GAP: f32 = 0.014;
+        const GAP: f32 = 0.008;
         let finishes = [PAINT, ALLOY].map(|f| Skin::new(0., f, [0., 0.], false).finish);
         let skin = Skin::new(color, LINING, [0., 0.], false).vertex([0.; 3], [0.; 3], BLANK_UV, 1.);
         let narrow = 1. - GAP / half as f32;
@@ -537,10 +539,8 @@ impl CoachMesh {
         let faces: Vec<[u32; 3]> = pack.indices[from..].chunks_exact(3).map(|t| [t[0], t[2], t[1]]).collect();
         for face in faces {
             let corners = face.map(|i| pack.vertices[i as usize]);
-            let far = |a: usize, b: usize| (0..3).map(|k| (corners[a].position[k] - corners[b].position[k]).powi(2)).sum::<f32>();
-            let large = far(0, 1).max(far(1, 2)).max(far(2, 0)) > 0.07 * 0.07;
             let painted = finishes.contains(&corners[0].finish) && corners[0].color[..3].iter().any(|c| *c > 18);
-            if !large || !painted {
+            if !painted {
                 continue;
             }
             let first = pack.vertices.len() as u32;
@@ -588,5 +588,15 @@ mod tests {
             assert!((foot - if side < 0. { 0.5 } else { 0.6 }).abs() < 1e-3, "{foot}");
         }
         assert!(body.indices.iter().all(|i| (*i as usize) < body.vertices.len()));
+    }
+    /// A curved nose is made of narrow strips. The paint must not show between them.
+    #[test]
+    fn small_faces_are_lined_too() {
+        let m = CoachMesh::new(true, false, false);
+        let from = m.mark();
+        m.quad(PAINT, 0xd0d010 as f64, [0., 1., -5.], [0.02, 1., -5.], [0.02, 1.01, -5.], [0., 1.01, -5.], None, None, None);
+        let shell = m.mark();
+        m.line_inside(from, 0.5, 1.4, 0xe0e0e0 as f64);
+        assert_eq!(m.mark(), 2 * shell);
     }
 }
