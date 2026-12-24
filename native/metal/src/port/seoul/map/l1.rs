@@ -80,7 +80,7 @@ const YARD: f64 = 145.;
 const YARD_NORTH: f64 = -1740.;
 /// 대방과 신길에서 급행 두 선로의 간격(daebang_platforms.rs).
 const PITCH: f64 = 4.3;
-/// 용산에서 북쪽으로 잰 거리. 급행은 600 m에서 완행과 만나고(yongsan_north_yard.rs), 거기부터
+/// 용산에서 북쪽으로 잰 거리. 급행은 470 m에서 완행과 만나고(yongsan_north_yard.rs), 거기부터
 /// 완행 선로를 달린다. 본선의 표는 1100 m까지다.
 const EXPRESS_THROAT: f64 = 720.;
 /// 남영에서 1호선 지하 구간의 입구 앞까지. 경부 본선은 그 남쪽에서 완행과 나란하다.
@@ -214,7 +214,7 @@ pub fn seen<const N: usize>(c: &Course, d: f64, on_trunk: &dyn Fn(&Course, f64) 
     Some(on_trunk(trunk, at)?.map(|x| x - own))
 }
 /// 줄기가 그리지 않는, 열차가 다니지 않는 길. 용산에서 떠나고 용산에 닿는 급행의 노선은 북쪽으로도
-/// 이어져 있지만, 그 선로는 600 m 앞에서 끝나고 완행으로 건너는 분기기는 OSM에 없다.
+/// 이어져 있지만, 그 선로는 470 m 앞에서 끝나고 완행으로 건너는 분기기는 OSM에 없다.
 pub fn unused(trunk: &Course, d: f64, own: f64) -> bool {
     let north = yongsan_north_pairs(trunk, d).filter(|_| trunk.line.code == "K1");
     north.is_some_and(|[express, _]| express.iter().any(|x| js::abs(x - own) < 0.05))

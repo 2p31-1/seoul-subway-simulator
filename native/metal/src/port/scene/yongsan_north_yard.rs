@@ -5,7 +5,7 @@ use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::buffer_stop_model::stop;
 use crate::scene::geometry::{Batch, Sweep, P};
-use crate::scene::han::{han_layout, han_siding};
+use crate::scene::han::{BAY_END, bay_shift, han_layout, han_siding};
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::way::gap_at;
 use crate::seoul::map::l1::reference;
@@ -44,8 +44,8 @@ const END: f64 = -260.;
 // OSM 405672579 and 507937912 end south of the flyover. No train runs from
 // there to Line 1 and the map has no crossover, but the alignment of the
 // express goes on to the north: it leaves the yard for Line 1 here.
-const BUFFERS: f64 = -600.;
-const MERGE: f64 = -340.;
+const BUFFERS: f64 = BAY_END;
+const MERGE: f64 = -300.;
 /// The express and main roads north of the hall, as the trunk lays them out:
 /// where the trains to Incheon, and those to the surface station of Seoul, run.
 pub fn yongsan_north_pairs(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
@@ -119,8 +119,8 @@ enum Route {
     Siding { column: usize, parent: usize },
     /// Grows out of the player's road.
     Slot { target: f64 },
-    /// An express road of the shared map, straight to its buffer stop.
-    Bay { target: f64 },
+    /// An express road of the shared map (0 for the down one) to its buffer stop.
+    Bay { road: usize, target: f64 },
 }
 struct Road {
     from: f64,
@@ -174,7 +174,7 @@ impl Roads {
                 mix(q, self.x(c, &self.lines[parent], s), smoothstep(-498., to, s))
             }
             Route::Slot { target } => target * smoothstep(from, END, s),
-            Route::Bay { target } => target,
+            Route::Bay { road, target } => target + bay_shift(road, s) - bay_shift(road, END),
         }
     }
 }
@@ -200,8 +200,8 @@ fn lay_out(c: &Course) -> Roads {
         lines.push(survey(START, 0, 0, -483.));
         lines.push(road(START, END, Route::Local { target: slots[1] }));
     } else if reference(c) {
-        for target in &slots[..2] {
-            lines.push(road(BUFFERS, END, Route::Bay { target: *target }));
+        for (i, target) in slots[..2].iter().enumerate() {
+            lines.push(road(BUFFERS, END, Route::Bay { road: i, target: *target }));
         }
     } else {
         // OSM 405672579 and 507937912 terminate south of the flyover.
@@ -390,7 +390,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
             if i % 7. == 0. {
                 b.box_(Mat::BASE, d, x, c.line.train.wire + 0.46, 0.027, 0.93, 0.027, 0x51463e);
             }
-            if r.from != START && s < r.from + 15. || r.to != END && s > r.to - 18. {
+            if r.from != START && s < r.from + 15. && !matches!(r.route, Route::Bay { .. }) || r.to != END && s > r.to - 18. {
                 continue;
             }
             b.box_(Mat::BASE, d, x, -0.212, 2.4, 0.124, 0.243, 0x968b79);
