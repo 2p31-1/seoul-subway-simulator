@@ -1941,6 +1941,16 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 }
                 return;
             }
+            if c.line.shared && rails.len() == 2 && js::abs(c.beside(d)) > 0.7 {
+                // The roads of the pair climb apart: the wires of each hang at their own height,
+                // and the masts between them stand in one place.
+                let gap = gap_at(c, d);
+                let ends = |x: f64| [-1., 1.].map(|s| if (gap - 2. * x) * s > 0. { gap / 2. } else { x + s * 2.41 });
+                let [lo, hi] = ends(0.);
+                support(b, d, &[0.], lo, hi);
+                let [lo, hi] = ends(gap);
+                return b.raised(grounded, || support(b, d, &[gap], lo, hi));
+            }
             let (mut lo, mut hi) = (left(d) - 2.41, right(d) + 2.41);
             if let Some([near, far, leg]) = outer_mains(c, d) {
                 // One portal spans the mains too, or its leg stands clear of them.
