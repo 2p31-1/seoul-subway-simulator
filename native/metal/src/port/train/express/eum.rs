@@ -1805,9 +1805,21 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
         // 햇빛 가리개
         sheet(m, indoor(0.26), rgb(0x55585c), &top, &span(b - 0.24, b - 0.04, 3), &|_| 0.03, &|d| windscreen(stock, d) - 0.10, 3, -0.10);
     }
-    m.box_(dim, tint(wall, 0.92), [0., 2.42, z(back)], [0.74, 1.80, 0.045]);
-    
-    m.box_(dim, RIM, [0.28, 2.42, z(back - 0.045)], [0.10, 0.035, 0.04]);
+    // 뒷벽: 오른쪽으로 치우친 나무빛 문과, 그 옆의 장비판
+    m.box_(dim, rgb(0xc79d66), [0.33, 2.42, z(back)], [0.66, 1.80, 0.045]);
+    for (x, y, w, h) in [(0.33, 3.33, 0.72, 0.03), (-0.015, 2.42, 0.03, 1.80), (0.675, 2.42, 0.03, 1.80)] {
+        m.box_(dim, rgb(0x8d8f8c), [x, y, z(back)], [w, h, 0.060]);
+    }
+    m.box_(dim, RIM, [0.08, 2.42, z(back - 0.045)], [0.10, 0.035, 0.04]);
+    m.box_(dim, rgb(0xcfcdc2), [-0.48, 2.78, z(back)], [0.62, 0.90, 0.050]);
+    m.box_(dim, rgb(0x6c6f70), [-0.48, 2.78, z(back - 0.026)], [0.50, 0.76, 0.006]);
+    for i in 0..3 {
+        for j in 0..3 {
+            let (x, y) = (-0.48 + 0.15 * (i as f64 - 1.), 2.78 + 0.22 * (j as f64 - 1.));
+            m.box_(indoor(0.30), rgb(0xe4e2d8), [x, y, z(back - 0.031)], [0.105, 0.13, 0.004]);
+            m.box_(dim, rgb(0x44484a), [x, y + 0.03, z(back - 0.034)], [0.075, 0.018, 0.003]);
+        }
+    }
     // 운전대: 운전사를 둘러싼 상판과 앞의 검은 덮개
     let arc = |r: f64, y: f64| -> Vec<V> { span(-80., 80., 16).into_iter().map(|t| { let t = t * js::PI / 180.; [EYE[0] + r * js::sin(t), y, EYE[2] - r * js::cos(t)] }).collect() };
     let strip = |a: &[V], b: &[V], c: f64| m.loft(dim, c, a, b, false);
