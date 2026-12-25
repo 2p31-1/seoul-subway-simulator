@@ -5,7 +5,10 @@
 //! tower and the long market halls at Dongdaemun (1781, 1784), the hotel beside
 //! Heunginjimun (22621), the old bank with its two corner domes (53588), the red
 //! brick theatre and gallery at Hyehwa (1932) and the bakery and the hotel at
-//! Dongguk University (1800, 53573). Outlines follow OpenStreetMap (ODbL).
+//! Dongguk University (1800, 53573), the theatre at Myeongdong (3431), the stone
+//! stores and the towers at Hoehyeon (1948, 23036), the tower in white bands at
+//! Seoul Station (21776) and the library, the fire station and the store in
+//! Gwacheon and Pyeongchon (46337, 46194, 34404). Outlines follow OpenStreetMap (ODbL).
 //! Heights the map does not give, colours and parts are read from the
 //! photographs and are estimates.
 use super::line34_town::{Site, axes};
@@ -165,6 +168,20 @@ static BAKERY: [Spot; 8] = [
     [2378.9, 722.9],
     [2378.5, 718.5],
 ];
+static STAGE: [Spot; 11] = [
+    [530.6, 195.6], [560.8, 192.2], [565.6, 233.8], [560.2, 237.9], [539.9, 240.2], [541.2, 249.2],
+    [528.3, 250.9], [526.1, 231.7], [522.2, 232.2], [520.8, 217.4], [534.8, 215.1],
+];
+static HALLS: [[Spot; 4]; 3] = [
+    [[8274.1, 7728.1], [8334.9, 7705.3], [8353.9, 7755.9], [8293.1, 7778.7]],
+    [[8261.0, 7891.1], [8235.5, 7832.5], [8285.0, 7810.9], [8310.5, 7869.5]],
+    [[8343.3, 7836.4], [8299.2, 7820.1], [8312.7, 7783.6], [8356.8, 7799.9]],
+];
+/// Glass foyer between the halls (way 583785168).
+static FOYER: [Spot; 12] = [
+    [8276.6, 7781.2], [8291.7, 7785.4], [8293.7, 7778.5], [8323.8, 7766.3], [8325.6, 7770.7], [8337.8, 7775.8],
+    [8309.3, 7844.], [8300.9, 7847.8], [8284.2, 7811.], [8285.6, 7806.2], [8270.7, 7802.], [8273.9, 7790.7],
+];
 static EAST_COURT: [Spot; 4] = [[-82.6, -1298.0], [-33.6, -1295.9], [-37.4, -1208.0], [-86.4, -1210.1]];
 static INNER_COURT: [Spot; 4] = [[-142.7, -1436.3], [-140.2, -1513.2], [-33.3, -1509.7], [-35.8, -1432.8]];
 
@@ -244,8 +261,95 @@ pub(super) fn gate_block(x: f64, z: f64) -> Option<Block> {
             let front = Bands { h: 12., floors: 3., base: 3.4, wall: 0xc6c6c0, pane: 0x5f6c73, share: 0.5 };
             formed(12., None, Form::Bands(front))
         }
+        (543., 222.) => {
+            let front = Grid { h: 19., floors: 4., bay: 4.6, base: 5., open: [0.3, 0.62], wall: 0xa99e88, pane: 0x2c3033, foot: Some(0x34393b) };
+            Block { height: 21., plan: Some(&STAGE), form: Some(Form::Grid(front)), draw: Some(round_corner) }
+        }
+        // The trade halls at Hangnyeoul (1288, 1290).
+        (8314., 7742.) => Block { plan: Some(&HALLS[0]), ..own(14.5, vaulted) },
+        (8273., 7851.) => Block { plan: Some(&HALLS[1]), ..own(14.5, vaulted) },
+        (8328., 7810.) => Block { plan: Some(&HALLS[2]), ..own(14.5, vaulted) },
+        (8298., 7801.) => {
+            let front = Grid { h: 9., floors: 1., bay: 3., base: 0.8, open: [0.9, 0.86], wall: 0xd3d6d4, pane: 0x5f7d84, foot: None };
+            formed(9., Some(&FOYER), Form::Grid(front))
+        }
+        (_, z) if z > 0. => return stone_block(x, z),
         _ => return None,
     })
+}
+/// Fronts that differ only in stone and windows.
+fn stone_block(x: f64, z: f64) -> Option<Block> {
+    let front = |h, floors, bay, base, open, wall, pane, foot| Some(Form::Grid(Grid { h, floors, bay, base, open, wall, pane, foot }));
+    let (height, form) = match (x, z) {
+        // The old bank with a deep cornice, and the old store beside it.
+        (226., 553.) => (30., front(29., 5., 5.4, 6., [0.5, 0.6], 0xbab2a3, 0x363d40, Some(0x4a4a45))),
+        (283., 557.) => (25., front(25., 4., 4.6, 5.2, [0.36, 0.56], 0xcdc6b6, 0x383f43, Some(0x3f4549))),
+        (250., 629.) => (90., front(90., 19., 3.6, 9., [0.42, 0.4], 0x9a8f84, 0x34383a, Some(0x4a4f50))),
+        // White fins from the street to the roof.
+        (-157., 735.) => (86., front(86., 22., 2.3, 6., [0.56, 0.9], 0xdcdbd6, 0x2c3237, Some(0x3a4044))),
+        (-385., 1393.) => {
+            let bands = Bands { h: 99., floors: 24., base: 7., wall: 0xe3e3df, pane: 0x5b6469, share: 0.42 };
+            (99., Some(Form::Bands(bands)))
+        }
+        (1638., 14836.) => (13.5, front(13.5, 3., 5.6, 1.6, [0.36, 0.5], 0xaba9a3, 0x4f7867, None)),
+        (1106., 15253.) => (12.5, front(12.5, 2., 4.2, 4.4, [0.62, 0.5], 0x8d4837, 0x59676b, Some(0x3a3331))),
+        (-1267., 19004.) => (25., front(25., 5., 9., 5., [0.2, 0.3], 0xc4bfb4, 0x4d5a60, Some(0x49535a))),
+        _ => return None,
+    };
+    let draw: Option<fn(&Pen, &[Spot])> = (x == 226.).then_some(cornice as fn(&Pen, &[Spot]));
+    Some(Block { height, form, draw, plan: None })
+}
+/// White hall under a shallow curved roof of pale metal.
+fn vaulted(d: &Pen, plan: &[Spot]) {
+    let &[a, q, r, e] = plan else { return };
+    let (eave, rise, n) = (11., 3.5, 12.);
+    d.prism(plan, -3., eave, 0xdddbd3, 0x9fadb5);
+    // From the side a-q across to e-r.
+    let on = |u: Spot, v: Spot, t: f64| [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
+    let high = |t: f64| eave + rise * js::sin(js::PI * t);
+    let quad = |k: [Vector3; 4], color: u32| d.b.quad(Mat::PAINT, k[0], k[1], k[2], k[3], color, 6.);
+    for i in js::range(0., n) {
+        let (t, u) = (i / n, (i + 1.) / n);
+        let tone = if i % 2. == 0. { 0xa3b1b9 } else { 0x98a7b0 };
+        let [p0, p1, p2, p3] = [d.at(on(a, e, t), high(t)), d.at(on(q, r, t), high(t)), d.at(on(q, r, u), high(u)), d.at(on(a, e, u), high(u))];
+        quad([p0, p1, p2, p3], tone);
+        // The two gables.
+        quad([d.at(on(a, e, u), eave), d.at(on(a, e, t), eave), p0, p3], 0xdddbd3);
+        quad([d.at(on(q, r, t), eave), d.at(on(q, r, u), eave), p2, p1], 0xdddbd3);
+    }
+    for (i, a, z) in sides(plan) {
+        d.pane([a, z], [0.04, 0.96], [8.6, 10.2], 0x6b7f88, i);
+        d.pane([a, z], [0.3, 0.7], [0.3, 4.6], 0x4b5559, i + 9.);
+    }
+}
+/// Overhanging edge along the roof.
+fn cornice(d: &Pen, plan: &[Spot]) {
+    for (_, a, z) in sides(plan) {
+        let yaw = -js::atan2(z[1] - a[1], z[0] - a[0]);
+        let s = Site { d, at: axes((a[0] + z[0]) / 2., (a[1] + z[1]) / 2., yaw) };
+        s.block([0., 0., length(a, z) + 1.4, 1.4], 28.6, 30., 0xc4bcae);
+        s.block([0., 0., length(a, z) + 0.7, 0.7], 27.2, 27.7, 0xc4bcae);
+    }
+}
+/// Tall round corner of the theatre with oval windows below its rim, and the
+/// glass drum on the roof.
+fn round_corner(d: &Pen, _: &[Spot]) {
+    const STONE: u32 = 0xb0a58e;
+    let (x, z) = (560.5, 234.);
+    d.prism(&turn(round(x, z, 6.4, 24)), -2., 21.6, STONE, 0x8d8a82);
+    for (y, r) in [(4.6, 7.8), (18.2, 6.7), (21., 6.9)] {
+        d.prism(&turn(round(x, z, r, 24)), y, y + 0.7, 0xbdb29c, 0x8d8a82);
+    }
+    for k in js::range(0., 5.) {
+        // From the street in the east round to the south.
+        let t = -0.5 + k * 0.62;
+        let (u, v) = (js::cos(t), js::sin(t));
+        let side = |w: f64| [x + u * 6.45 - v * w, z + v * 6.45 + u * w];
+        for (low, high, w) in [(6.4, 9.6, 1.1), (11., 14.6, 1.1), (15.8, 17.6, 0.55)] {
+            d.pane([side(w), side(-w)], [0., 1.], [low, high], 0x2c3033, k);
+        }
+    }
+    d.prism(&turn(round(541., 221., 7., 20)), 19., 24., 0xb9c7cb, 0x9aa5a8);
 }
 
 /// Middles of the buildings that the records leave out.
