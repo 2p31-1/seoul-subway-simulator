@@ -56,6 +56,8 @@ enum Wall {
 use Wall::*;
 fn walls(station: (&str, &str)) -> &'static [Wall] {
     match station {
+        // Juyeop: large teal panels (#31112, #42353, #42360, #42361).
+        ("K3", "310") => &[Courses(0.6, 0.585, 0.3, &[0x4a918d])],
         // Madu: brown courses on pale yellow tiles (#31106).
         ("K3", "312") => &[Courses(0.62, 0.16, 1.05, &[0x9a5a3e, 0x9a5a3e, 0x3f5a48])],
         // Hwajeong: a green band turns down with the stairs (#31096).

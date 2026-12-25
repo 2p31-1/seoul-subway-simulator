@@ -1858,6 +1858,7 @@ impl Core {
                     }
                 }
                 let face = super::stations::line34_rest::Face { a, z, x, sign, floor: f, top: high, centre: st.d, beside, light: &luminous, shade: &shade };
+                super::stations::k3_survey::platform(b, &st.stop.code, &face, &name_boards(st.d, st.half, z));
                 let pattern = pattern.filter(|_| !super::stations::line34_rest::wall(b, &st.stop.code, &face));
                 if let (Some(pattern), Some(wall)) = (pattern, wall_kind) {
                     let light = |d: f64| luminous(d, 0., 0.);

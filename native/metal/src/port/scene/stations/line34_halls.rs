@@ -676,9 +676,14 @@ pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], 
         ("K4", "424") => papered(b, room, ways, &ASKEW),
         ("K4", "425") => forests(b, room),
         ("K4", "426") => papered(b, room, ways, &MEANDER),
-        ("K3", "324") => lines(b, room, &[(0.95, 0.24), (2.05, 0.24)], 0x8a5b41),
+        ("K3", "324") if crate::material::WEB_LOOK => lines(b, room, &[(0.95, 0.24), (2.05, 0.24)], 0x8a5b41),
         ("K3", "323") => stripes(b, room, posts),
-        ("K3", "325") => lines(b, room, &[(0.98, 0.07), (1.14, 0.07), (2.02, 0.07), (2.18, 0.07)], 0xf1f0ea),
+        ("K3", "325") => {
+            lines(b, room, &[(0.98, 0.07), (1.14, 0.07)], 0xf1f0ea);
+            if crate::material::WEB_LOOK {
+                lines(b, room, &[(2.02, 0.07), (2.18, 0.07)], 0xf1f0ea);
+            }
+        }
         ("K3", "327") => waffle(b, room, 0x55544d),
         ("K3", "350") => coves(b, room),
         ("K4", "435") => {

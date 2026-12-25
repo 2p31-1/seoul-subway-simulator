@@ -648,7 +648,8 @@ pub fn front_site(line: &str, x: f64, z: f64) -> bool {
 }
 /// Exits whose steps and roof belong to the front of the building.
 pub fn front_mouth(line: &str, station: &str, exit: &str) -> bool {
-    matches!(line, "K3" | "K4") && matches!(station, "원당" | "대야미" | "불암산" | "상계" | "창동")
+    !crate::material::WEB_LOOK && (line, station, exit) == ("K3", "대곡", "5")
+        || matches!(line, "K3" | "K4") && matches!(station, "원당" | "대야미" | "불암산" | "상계" | "창동")
         || matches!((line, station, exit), ("K4" | "Kd", "안산" | "중앙" | "고잔" | "정왕", _) | ("K4" | "Kd", "한대앞", "2") | ("K4", "상록수", _) | ("K4", "신길온천", "1" | "2") | ("K4", "수리산", _))
 }
 

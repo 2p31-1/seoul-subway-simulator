@@ -709,6 +709,112 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shades.floor = Some(0xaba095);
                 paint.shades.ceiling = Some(0xd6bd9f);
             }
+            // Daehwa: yellow tiles round the shafts, single black and brown slabs in
+            // the floor. 30277, 32463, 39412, 39416, 39418. See k3_survey.rs.
+            ("K3", "309") => {
+                paint.shell = Some(Clad::Tile);
+                paint.pattern = Pattern::Motley;
+                paint.shades.stripe = None;
+                paint.shades.inlay = Some(0x34322f);
+            }
+            // Juyeop: brown hoops at the head and the foot, a round recess with
+            // stained glass. 24087, 36412, 42355 and 24085, 29334, 42362.
+            ("K3", "310") => {
+                paint.shell = Some(Clad::Tile);
+                paint.hoops = &[(0.4, 0.2, 0xa8663f), (2.6, 0.2, 0xa8663f)];
+                paint.crown = Some(Crown::Well);
+                paint.shades.crown = Some(0x232427);
+                paint.shades.stripe = None;
+            }
+            // Jeongbalsan and Baekseok: grooved sheets. 24405, 36386, 36394, 36398
+            // and 31098, 31100, 36364.
+            ("K3", "311") => paint.cladding = Some(Wall::Ribbed),
+            ("K3", "313") => {
+                paint.cladding = Some(Wall::Ribbed);
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+            }
+            // Madu: hoops at the head and the foot, dark stone round the columns.
+            // 42042, 42043, 36380 and 36377, 36381, 36383.
+            ("K3", "312") => {
+                paint.shell = Some(Clad::Tile);
+                paint.hoops = &[(0.4, 0.2, 0xa5553c), (2.6, 0.2, 0xa5553c)];
+                paint.pad = Some(Pad::Square);
+                paint.shades.stripe = None;
+            }
+            // Daegok and Wondang: pale tiles and square columns. 31381, 36910, 42313
+            // and 29319, 31089, 36335.
+            ("K3", "314") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Square);
+                paint.shades.wall = Some(0xdfdccd);
+                paint.shades.post = Some(0xdfdccd);
+            }
+            ("K3", "316") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Square);
+                paint.shades.wall = Some(0xe1dcce);
+                paint.shades.post = Some(0xe1dcce);
+            }
+            // Hwajeong: dark stone and a bench round the columns, large black slabs.
+            // 29322, 36350, 36354 and 31095, 36348, 36356.
+            ("K3", "315") => {
+                paint.shell = Some(Clad::Tile);
+                paint.pad = Some(Pad::Square);
+                paint.pattern = Pattern::Blocks;
+                paint.bench = true;
+            }
+            // Wonheung: white panels round the shafts. 4384, 24957, 34720, 36284.
+            ("K3", "317") => {
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+            }
+            // Samsong: grooved sheets, dark stone round the columns, reddish slabs
+            // here and there. 31066, 33217, 36264, 36268 and 29306, 34716, 36265.
+            ("K3", "318") => {
+                paint.cladding = Some(Wall::Ribbed);
+                paint.pad = Some(Pad::Square);
+                paint.pattern = Pattern::Motley;
+            }
+            // Jichuk: cream brick. 25532, 30285, 33870, 39452, 39454, 54018.
+            ("K3", "319") => {
+                paint.cladding = Some(Wall::Brick);
+                paint.shades.wall = Some(0xe0d6bc);
+            }
+            // Gupabal: brown brick with cream figures, square columns in white
+            // panels. 36955, 36961, 36962, 53928 and 31418, 36957, 36959, 36960.
+            ("K3", "320") => {
+                paint.cladding = Some(Wall::Brick);
+                paint.column = Some(Column::Square);
+                paint.hoops = PANEL_JOINTS;
+                paint.shades.wall = Some(0x93694f);
+            }
+            // Yeonsinnae: round white shafts. 3328, 24330, 24335.
+            ("K3", "321") => {
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+            }
+            // Bulgwang: orange tiles on edge round the shafts. 41555, 41556.
+            ("K3", "322") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+            }
+            // Nokbeon: tiles on edge with brown rows up the wall. 32478, 39457, 39460.
+            ("K3", "323") => paint.cladding = Some(Wall::Upright),
+            // Hongje: tiled shafts with brown hoops. 24960, 29551, 36971, 36975, 36985.
+            ("K3", "324") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(0.4, 0.2, 0xa5633c), (2.4, 0.2, 0xa5633c)];
+            }
+            // Muakjae: tiled round shafts. 30291, 30292, 35243, 39465.
+            ("K3", "325") => {
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+            }
             // Lamps lie across the hall. 24631, 47393 and 25880, 24585.
             ("Ke", "A02") => paint.lights = None,
             ("Ke", "A03") => paint.lights = Some(Lights::Strip),
@@ -2101,6 +2207,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     if hall.windows.is_none() {
         line2_halls::hall_walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k3_survey::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         line2_halls::hall_pictures(b, id, hall, top, &bare);
     }
     open_walls(b, hall, wall, key, pitch);
@@ -2539,6 +2646,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::jungang_sites::hall(b, id, &above);
     super::stations::jungang_rooms::hall(b, id, &above);
     super::stations::line1_east_sites::hall(b, id, &above);
+    super::stations::k3_survey::hall(b, id, &above, &room);
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
     if !crate::material::WEB_LOOK {
         line56_hall(b, (code.get(..2).unwrap_or(code), id), &room, tall);
@@ -3022,11 +3130,12 @@ fn columns(
                 }
                 part(Mat::STEEL, y + h - 0.04, 0.08, 0.02, 0x9a9c9d);
                 line2_halls::shaft(b, id, posts.len(), [d, x, y], r, h);
+                super::stations::k3_survey::shaft(b, id, [d, x, y], r, h);
                 // Joints of the curved panels.
                 if nine {
                     nine_column(b, id, d, x, y, r, h, round && !faced);
                 }
-                let smooth = nine && id == "935" || plain_shaft(id);
+                let smooth = nine && id == "935" || plain_shaft(id) || !WEB_LOOK && b.course.line.code.starts_with("K3") && matches!(id, "311" | "313");
                 if !smooth && shades.foot.is_none() && !eight && !faced && dress.finish.clad == Clad::Panel && dress.round {
                     for at in [0.75, 1.48, 2.21] {
                         part(Mat::STEEL, y + at, 0.014, 0.004, 0x77787a);

@@ -200,7 +200,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let shape = kind.shape;
         // These roofs bring their own posts and panes.
         let hooded = own_hood(e);
-        let own = hooded.is_some() || shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel || form.shell || form.flare;
+        let own = super::stations::k3_survey::own_roof(e) || hooded.is_some() || shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel || form.shell || form.flare;
         let flights = lanes(w, form.mouth.unwrap_or("s"));
         let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y, frame, glaze: form.glaze };
         let skirt = y - low + 0.25;
@@ -365,6 +365,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             block(Mat::PAINT, 0., 0.014, front + 0.34, w - 0.43, 0.028, 0.29, 0xf1c046);
         }
         super::stations::k1n_survey::exit(b, e, &site);
+        super::stations::k3_north::exit(b, e, &site);
         if attached || e.above {
             block(Mat::GLASS, 0., 1.32, back - 0.12, w - 0.32, 2.64, 0.12, 0x738e94);
             for side in [-1., 1.] {
@@ -449,7 +450,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             iron_rail(b, e, &site);
         }
         let fascia = form.cap.then(|| cap_roof(b, e, &site));
-        if let Some(kind) = hooded {
+        if super::stations::k3_survey::own_roof(e) {
+            super::stations::k3_survey::roof(b, e, &site);
+        } else if let Some(kind) = hooded {
             hood_roof(b, e, &site, kind);
         } else if form.shell {
             shell_roof(b, &site);
@@ -508,7 +511,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         if let Some(pole) = kind.pole {
             let name = format!("Seoul exit {}{}", if canopy && !form.flare { "pole " } else { "" }, e.node);
-            if exit_pole(b, e, &site, pole, &name) && (!canopy || kind.bare || form.flare) {
+            if exit_pole(b, e, &site, pole, &name) && (!canopy || kind.bare || form.flare || super::stations::k3_survey::own_roof(e)) {
                 continue;
             }
         }
