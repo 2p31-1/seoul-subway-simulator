@@ -1,6 +1,7 @@
 //! 운전 조작과 운행 규칙의 시험. 웹판의 같은 이름 시험을 옮긴 것이다.
 //! 웹의 결과와 견주는 시험과 달리, 규칙 자체를 확인한다.
 mod adaptive;
+mod asking;
 mod ato;
 mod brakes;
 mod calendar;
