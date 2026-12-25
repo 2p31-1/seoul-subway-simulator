@@ -548,9 +548,18 @@ fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>
             let room = (gap_at(c, d) - axis(d)) * side;
             if room < -WALL {
                 f = js::min(f, js::max(0.02, smoothstep(0., AGAIN, -WALL - room)));
-            } else if let Some(i) = profile.windows(2).position(|p| p[1][1] <= up) {
-                let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
-                let reach = if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x };
+            } else {
+                const ROOF: f64 = 6.;
+                let [foot, low, _] = profile[profile.len() - 1];
+                let reach = match profile.windows(2).position(|p| p[1][1] <= up) {
+                    Some(i) => {
+                        let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
+                        if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x }
+                    }
+                    // A slope that ends above the rails still ends inside of the bore.
+                    None if low < up + ROOF => foot,
+                    None => 0.,
+                };
                 if reach > 0. {
                     f = js::min(f, js::max(0.02, (room - WALL) / reach));
                 }
