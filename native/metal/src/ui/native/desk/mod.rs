@@ -173,8 +173,8 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
     }
     (desk.ui, list, words)
 }
-/// Move subtitles up by a share of the room above them, in a tree which is
-/// placed. `others` are controls outside of the tree, `least` is the upper
+/// Move subtitles up by a share of the room above them, or down from below
+/// what covers them, in a tree which is placed. `others` are controls outside of the tree, `least` is the upper
 /// edge of what may be covered.
 pub fn raise(tree: &mut Tree<Act>, words: &Words, share: f32, others: &[Area], least: f32) {
     const GAP: f32 = 6.;
@@ -186,9 +186,10 @@ pub fn raise(tree: &mut Tree<Act>, words: &Words, share: f32, others: &[Area], l
     let all = own.chain(others.iter().copied());
     let beside = |a: &Area| a[0] >= right + GAP || a[0] + a[2] <= left - GAP;
     let limit = all.filter(|a| a[1] < top && a[2] * a[3] > 0. && !beside(a)).map(|a| a[1] + a[3] + GAP).fold(least, f32::max);
-    if share > 0. && limit < top {
-        let n = &mut tree.nodes[words.column];
-        n.layout.location.y -= (share * (top - limit)).round();
+    // They keep clear of what reaches down to them, too, but not of a sheet.
+    let by = if limit <= top { (share * (limit - top)).round() } else { (limit - top).ceil() };
+    if by != 0. && by <= 90. {
+        tree.nodes[words.column].layout.location.y += by;
         tree.settle();
     }
 }

@@ -38,6 +38,8 @@ pub struct Prefs {
     pub cars: bool,
     pub passengers: bool,
     pub fps: bool,
+    /// When the train has to be where.
+    pub times: bool,
     pub mouse_look: bool,
     pub lefty: bool,
     /// Earlier classical transfer cues instead of the original ones.
@@ -74,6 +76,7 @@ impl Default for Prefs {
             cars: true,
             passengers: true,
             fps: false,
+            times: true,
             mouse_look: false,
             lefty: false,
             old_chime: false,
@@ -164,6 +167,7 @@ impl Prefs {
             Toggle::Cars => &mut self.cars,
             Toggle::Passengers => &mut self.passengers,
             Toggle::Fps => &mut self.fps,
+            Toggle::Times => &mut self.times,
             Toggle::MouseLook => &mut self.mouse_look,
             Toggle::Assist => &mut self.assist,
             Toggle::Lefty => &mut self.lefty,
@@ -185,6 +189,7 @@ impl Prefs {
             (Toggle::Cars, self.cars),
             (Toggle::Passengers, self.passengers),
             (Toggle::Fps, self.fps),
+            (Toggle::Times, self.times),
             (Toggle::MouseLook, self.mouse_look),
             (Toggle::Assist, self.assist),
             (Toggle::Lefty, self.lefty),
