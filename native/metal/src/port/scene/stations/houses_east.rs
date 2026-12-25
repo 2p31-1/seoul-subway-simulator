@@ -303,18 +303,21 @@ pub fn sinnae(s: &Site, labels: &Signs) {
     let p = |u: f64, v: f64, o: f64| [u, v, y(v) + o];
     let w = a + 1.6;
     let f = front + 2.2;
+    // It ends short of the back wall: the ticket hall over the tracks begins there,
+    // with its floor just below the height of this edge.
+    let r = -front + 0.8;
     // The side of the line decides which way round a face looks out.
     let sheet = |color: u32, p: [Spot; 4]| {
         s.quad(color, &p);
         s.quad(color, &[p[3], p[2], p[1], p[0]]);
     };
-    sheet(0x55504e, [p(-w, -f, 0.5), p(w, -f, 0.5), p(w, f, 0.5), p(-w, f, 0.5)]);
-    sheet(0x6b6563, [p(-w, -f, -0.3), p(w, -f, -0.3), p(w, f, -0.3), p(-w, f, -0.3)]);
-    for v in [-f, f] {
+    sheet(0x55504e, [p(-w, r, 0.5), p(w, r, 0.5), p(w, f, 0.5), p(-w, f, 0.5)]);
+    sheet(0x6b6563, [p(-w, r, -0.3), p(w, r, -0.3), p(w, f, -0.3), p(-w, f, -0.3)]);
+    for v in [r, f] {
         sheet(0x4a4644, [p(-w, v, -0.3), p(w, v, -0.3), p(w, v, 0.5), p(-w, v, 0.5)]);
     }
     for u in [-w, w] {
-        sheet(0x4a4644, [p(u, -f, -0.3), p(u, f, -0.3), p(u, f, 0.5), p(u, -f, 0.5)]);
+        sheet(0x4a4644, [p(u, r, -0.3), p(u, f, -0.3), p(u, f, 0.5), p(u, r, 0.5)]);
     }
     glazed(s, k * -0.6, front + 0.05, 6.2, 5.9, 8.9, 1.5, 0x3f7f9c);
     for u in [-10.4, -7.4] {
