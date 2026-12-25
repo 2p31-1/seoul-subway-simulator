@@ -254,6 +254,7 @@ pub mod namwirye_platform;
 pub mod namwirye_yard;
 pub mod oksu_rooms;
 pub mod oryudong;
+pub mod oryudong_front;
 pub mod over_halls;
 pub mod plastic_seats;
 pub mod panel_walls;

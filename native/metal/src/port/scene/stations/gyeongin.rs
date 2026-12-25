@@ -30,7 +30,7 @@ use super::hall_front::{
 use super::hoegi_stair::{hoegi_piers, hoegi_stair};
 use super::line1_halls::{SILL, end_windows};
 use super::onyang::{ONYANG_WIDTH, onyang_sides};
-use super::oryudong::oryu_dong;
+use super::{oryudong::oryu_dong, oryudong_front::oryudong_front};
 use super::osan_centre::{draw_osan_centre, osan_front};
 use super::platform_backs::{baebang_hall, bound, bucheon_tiles, jemulpo_ceiling, paving_pattern, platform_back, stone_dado};
 use super::platform_furniture::{
@@ -2363,6 +2363,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     if id == "100-2" && !WEB_LOOK {
         jeongok_front(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
+    }
+    if id == "144" && !WEB_LOOK {
+        oryudong_front(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
     }
     if id == "111" && !WEB_LOOK {
         hoeryong_stair(b);
