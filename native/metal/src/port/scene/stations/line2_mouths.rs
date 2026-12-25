@@ -29,6 +29,10 @@ pub enum Hood {
     Survey,
     /// Exit 1 of Sagajeong, see k7_east.rs.
     East,
+    /// More of Line 7, see k7_south.rs.
+    South,
+    /// And k7_west.rs.
+    West,
     /// Exits of Line 4, see k4_survey.rs.
     Fourth,
     /// More of them, see k4_north.rs.
@@ -63,6 +67,8 @@ pub fn own_hood(e: &Entrance) -> Option<Hood> {
         ("이대", "2" | "3") => Hood::Roundel,
         (station, exit) if super::k7_survey::own_roof(station, exit) => Hood::Survey,
         (station, exit) if super::k7_east::own_roof(station, exit) => Hood::East,
+        (station, exit) if super::k7_south::own_roof(station, exit) => Hood::South,
+        (station, exit) if super::k7_west::own_roof(station, exit) => Hood::West,
         (station, exit) if super::k5_river::own_roof(station, exit) => Hood::River,
         (station, exit) if super::k5_hanam::own_roof(station, exit) => Hood::Hanam,
         _ => return None,
@@ -75,6 +81,15 @@ pub fn lining(e: &Entrance) -> u32 {
         return tiles;
     }
     if let Some(tiles) = super::k7_east::lining(e.station, e.exit) {
+        return tiles;
+    }
+    if let Some(tiles) = super::k7_river::lining(e.station, e.exit) {
+        return tiles;
+    }
+    if let Some(tiles) = super::k7_south::lining(e.station, e.exit) {
+        return tiles;
+    }
+    if let Some(tiles) = super::k7_west::lining(e.station, e.exit) {
         return tiles;
     }
     match (e.station, e.exit) {
@@ -293,6 +308,8 @@ pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
         Hood::Vault => vault(b, e, s),
         Hood::Survey => super::k7_survey::roof(b, e, s),
         Hood::East => super::k7_east::roof(b, e, s),
+        Hood::South => super::k7_south::roof(b, e, s),
+        Hood::West => super::k7_west::roof(b, e, s),
         Hood::River => super::k5_river::roof(b, e, s),
         Hood::Hanam => super::k5_hanam::roof(b, e, s),
         Hood::Lattice => lattice(b, e, s),

@@ -122,7 +122,7 @@ pub(super) fn bulletin(s: &Spot) {
         s.block(Mat::PAINT, [u, h, 0.056], [wide, high, 0.003], color);
     }
 }
-fn cash_machine(s: &Spot) {
+pub(super) fn cash_machine(s: &Spot) {
     let title = print(s.b, "Line 7 cash machine", 512., 128., 1.1, |p| {
         rect(p, "#1f4fae", 0., 0., 512., 128.);
         write(p, "현금지급기", 256., 66., 80., 470., "#fff", 700);
@@ -134,7 +134,7 @@ fn cash_machine(s: &Spot) {
     s.block(Mat::STEEL, [0., 1., 0.64], [0.6, 0.05, 0.14], 0xb4b9bb);
     s.face(title, [0., 1.86, 0.646], [0.76, 0.19]);
 }
-fn snack_machine(s: &Spot) {
+pub(super) fn snack_machine(s: &Spot) {
     s.block(Mat::PAINT, [0., 0.95, 0.02], [0.92, 1.9, 0.72], 0x1c3fae);
     s.block(Mat::LIGHT, [-0.08, 1.38, 0.74], [0.62, 0.66, 0.008], 0xf2ead6);
     for h in [1.2, 1.42, 1.64] {
@@ -144,7 +144,7 @@ fn snack_machine(s: &Spot) {
     s.block(Mat::RUBBER, [-0.08, 0.42, 0.74], [0.5, 0.18, 0.012], 0x15181c);
 }
 /// The green machine that prints certificates, under a dark screen.
-fn certificates(s: &Spot) {
+pub(super) fn certificates(s: &Spot) {
     s.block(Mat::PAINT, [0., 0.45, 0.02], [1.3, 0.9, 0.66], 0x46b04a);
     s.block(Mat::PAINT, [0., 1.22, 0.02], [1.3, 0.64, 0.5], 0x2a2e33);
     s.block(Mat::PAINT, [0., 1.8, 0.02], [1.3, 0.5, 0.08], 0x1b1e22);
@@ -154,7 +154,7 @@ fn certificates(s: &Spot) {
     }
 }
 /// The library without a keeper: a lit screen, a dark hatch and a desk.
-fn library(s: &Spot) {
+pub(super) fn library(s: &Spot) {
     let title = print(s.b, "Line 7 library", 1024., 128., 1.1, |p| {
         rect(p, "#2b2e33", 0., 0., 1024., 128.);
         write(p, "스마트 도서관", 512., 66., 88., 900., "#9ed04a", 700);

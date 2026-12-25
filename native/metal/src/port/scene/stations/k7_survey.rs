@@ -264,14 +264,14 @@ impl<'a> Room<'a> {
 /// into the room.
 pub(super) struct Spot<'a> {
     pub(super) b: &'a Batch,
-    y: f64,
+    pub(super) y: f64,
     face: Face,
     at: f64,
     line: f64,
 }
 impl Spot<'_> {
     /// Distance along the hall and place across it.
-    fn place(&self, u: f64, out: f64) -> [f64; 2] {
+    pub(super) fn place(&self, u: f64, out: f64) -> [f64; 2] {
         match self.face {
             Left => [self.at + u, self.line + out],
             Right => [self.at - u, self.line - out],
