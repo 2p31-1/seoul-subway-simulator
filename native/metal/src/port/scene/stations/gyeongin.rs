@@ -715,7 +715,9 @@ fn post(b: &Batch, d: f64, x: f64, f: f64, top: f64, look: &Look, labels: &Signs
     let code = &*b.course.nearest(d).stop.code;
     let open = !look.round && !wide && flanged(code);
     let rings = tiers(code).filter(|_| !wide);
-    let r = if wide { 0.42 } else { girth(code).unwrap_or(if look.round { 0.165 } else { 0.15 }) };
+    // Cream drums of Kwangwoon Univ. since its works (#29537, #31394). The width is an estimate.
+    let drums = !crate::material::WEB_LOOK && code == "119" && look.round;
+    let r = if wide { 0.42 } else { girth(code).unwrap_or(if drums { 0.3 } else if look.round { 0.165 } else { 0.15 }) };
     let foot = look.base_height.unwrap_or(0.24);
     if code == "104" {
         funnel(b, d, x, f + 3.55, f + 4.35, r, 0.8, paint);
