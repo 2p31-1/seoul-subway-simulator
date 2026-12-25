@@ -258,6 +258,13 @@ impl Made {
     pub fn put(&self, b: &Batch, p: Vector3, yaw: f64) {
         self.scaled(b, p, yaw, v3(1., 1., 1.), 0xffffff);
     }
+    /// The same in any pose.
+    pub fn set(&self, b: &Batch, pose: &Matrix4) {
+        finishes(&b.kit);
+        for (finish, shape) in &self.0 {
+            b.add(shape, *finish, pose, 0xffffff);
+        }
+    }
     /// `tint` multiplies the colours in the mesh.
     pub fn scaled(&self, b: &Batch, p: Vector3, yaw: f64, size: Vector3, tint: u32) {
         finishes(&b.kit);
@@ -268,6 +275,10 @@ impl Made {
     /// Whether a draw shows a part of this object.
     pub fn has(&self, shape: &Arc<Geometry>) -> bool {
         self.0.iter().any(|(_, g)| Arc::ptr_eq(g, shape))
+    }
+    /// Whether this is the first of its parts, to count objects by.
+    pub fn first(&self, shape: &Arc<Geometry>) -> bool {
+        self.0.first().is_some_and(|(_, g)| Arc::ptr_eq(g, shape))
     }
     pub fn triangles(&self) -> usize {
         self.0.iter().map(|(_, g)| g.triangles()).sum()

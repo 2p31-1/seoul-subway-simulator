@@ -9,8 +9,10 @@ use std::sync::LazyLock;
 
 mod kerb;
 mod pole;
+mod track;
 pub(crate) use kerb::along;
 pub(crate) use pole::dress;
+pub(crate) use track::{point_machine, shoulder, siding_stop};
 
 /// Stations whose surroundings are dressed so far, and how far from an exit.
 const STATIONS: [&str; 2] = ["한양대", "용산"];

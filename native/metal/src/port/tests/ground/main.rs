@@ -15,6 +15,7 @@ mod masts;
 mod sidetracks;
 mod street_props;
 mod structures;
+mod track_props;
 mod traffic;
 
 use seoul_port::course::Course;
