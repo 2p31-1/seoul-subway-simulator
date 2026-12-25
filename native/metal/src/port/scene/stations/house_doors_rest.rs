@@ -165,6 +165,12 @@ pub fn porch(b: &Batch, land: &dyn Land, e: &Entrance) {
             block(Mat::PAINT, 0., y + HEAD + 0.2, foot - 0.1, WIDE + 0.5, 0.55, 0.14, board);
             if bridge == 0. {
                 block(Mat::RUBBER, 0., top + 1.2, back - 0.02, WIDE - 0.2, 2.4, 0.05, 0x263036);
+                if e.node == "+신촌 KcS" {
+                    // The mapped station is left out over the cutting. This is the part the stairs lead into.
+                    let low = floor(0., back + 2.) - 0.4;
+                    block(Mat::BASE, 0., (low + top + 3.6) / 2., back + 2.02, 7., top + 3.6 - low, 4., 0xdfe3e4);
+                    block(Mat::BASE, 0., top + 3.7, back + 2.02, 7.4, 0.2, 4.4, 0x8f9496);
+                }
                 return;
             }
             // Deck to the wall of the hall, a dark doorway at its end.

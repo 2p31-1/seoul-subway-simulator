@@ -22,8 +22,9 @@ const DOORS: [(&str, &[&str], [f64; 3]); 23] = [
     ("남위례", &["K8"], [14289.03, 11434.65, -2.1296]),
     // Glass lobby of exit 1 (20095, 25820, 32433).
     ("개화", &["K9"], [-15882.3, -1397.6, -1.2224]),
-    // Door of exit 1 at the west front (45518, 27065). Line 6 does not draw the house.
-    ("신내", &["Kf"], [11049.81, -5175.22, 1.4993]),
+    // Door of exit 1 at the west front (45518, 27065). On Line 6 the mapped block
+    // of the house stands there, and a canopy would be inside its wall.
+    ("신내", &["K6", "Kf"], [11049.81, -5175.22, 1.4993]),
     // Between the columns of the front (25925, 26008, 41304).
     ("계양", &["Ka", "Ke"], [-21361.66, -598.28, -3.1349]),
     // Covered stairs of exit 2 (31116). The run of the flight is an estimate.
@@ -120,6 +121,6 @@ mod tests {
         let geomam: Vec<_> = entrances().filter(|e| e.station == "검암").collect();
         assert!(WEB_LOOK || geomam.len() == 2 && geomam.iter().filter(|e| hall_door("Ke", e)).count() == 1);
         assert!(!geomam.iter().any(|e| hall_door("Kb", e)));
-        assert!(!built("K6", "신내", "") && !built("K2", "한양대", "1"));
+        assert!(!built("K6", "석계", "") && !built("K2", "한양대", "1"));
     }
 }
