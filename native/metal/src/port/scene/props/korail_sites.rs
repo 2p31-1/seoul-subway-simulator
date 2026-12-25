@@ -1,5 +1,5 @@
 //! Seats and boarding signs on the Gyeongui–Jungang platforms from Yongsan to
-//! Cheongnyangni. Everything keeps the distance of the bay it stands in, so it
+//! Cheongnyangni, and seats at a few stations further east. Everything keeps the distance of the bay it stands in, so it
 //! moves with the platform. Numbers are photographs in the ledger.
 use super::platform::print;
 use super::platform_korail::{self as kit, Kind, Layout, Seat};
@@ -225,6 +225,10 @@ fn seat(line: &str, code: &str) -> Option<Seat> {
         // Patterned boards on two steel legs, without rails (34963). The slots
         // cut into the top are left out.
         ("Kc", "K122") => Some(Seat::Plain),
+        // Gyeongchun Line, two rails on thick boards: Sinnae (26755), Byeollae
+        // (3646, 6011), Toegyewon (90), Sareung (34857), Geumgok (34875) and
+        // Pyeongnae-Hopyeong (40332).
+        ("Kf" | "KfG", "P122" | "P124" | "P125" | "P126" | "P127" | "P128") => Some(Seat::Divided),
         _ => None,
     }
 }

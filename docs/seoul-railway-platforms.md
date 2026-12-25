@@ -51,6 +51,7 @@
 | 왕십리 | 폭 약 0.75 m(추정), 양쪽에서 앉는 의자 | [1](https://commons.wikimedia.org/wiki/File:20260719_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [2](https://commons.wikimedia.org/wiki/File:Q17184_Wangsimni_A04.JPG) |
 | 청량리 | 금속판 두 개에 얹은 나무판 하나 | [청량리](https://m.blog.naver.com/qkrtmdwns0x/222616703552) |
 | 양원 | 손잡이 없는 무늬 나무판, 쇠 다리 두 개. 판에 뚫린 홈은 넣지 않음 | [양원](https://m.blog.naver.com/qkrtmdwns0x/222837119538) |
+| 경춘선 신내, 별내, 퇴계원, 사릉, 금곡, 평내호평 | 두꺼운 나무판, 가운데 양쪽에 손잡이 하나씩 | [신내](https://blog.hamatokotan.com/station/kr/sinnae/), [별내](https://m.blog.naver.com/qkrtmdwns0x/223559869677), [퇴계원](https://commons.wikimedia.org/wiki/File:20240921_%ED%87%B4%EA%B3%84%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사릉](https://m.blog.naver.com/qkrtmdwns0x/222945513293), [금곡](https://m.blog.naver.com/qkrtmdwns0x/222902753431), [평내호평](https://m.blog.naver.com/qkrtmdwns0x/221325037693) |
 
 매다는 방면판은 용산, 이촌, 옥수, 왕십리에 있다. 행선은 사진에서 읽었다([용산](https://sta.nuttari.net/overseas/korea/gyeongbu/yongsan), [이촌](https://m.blog.naver.com/qkrtmdwns0x/222786939414), [옥수](https://sta.nuttari.net/overseas/korea/gyeongwon/oksu), [왕십리](https://commons.wikimedia.org/wiki/File:20260719_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 다만 용산 2번의 행선과 이촌 2번의 역 이름은 읽을 수 있는 사진이 없어 노선 순서로 정한 추정이다. 운영사 마크 대신 글자만 쓴다.
 
