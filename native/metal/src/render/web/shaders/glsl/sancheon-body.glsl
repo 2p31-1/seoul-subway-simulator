@@ -231,15 +231,15 @@
         float off=abs(place.x-middle)+.05*(cloud(q*7.)-.5);
         float worn=(1.-smoothstep(.05,.20,off))*(place.y>1.62?1.-smoothstep(.10,.32,abs(place.y-1.86)):1.);
         worn*=(1.-smoothstep(.6,.8,abs(lie.x)))*(.65+.35*cloud(q*13.));
-        paint=mix(paint*.88,paint*1.55+vec3(.030,.025,.022),.75*worn);
+        paint=mix(paint*.88,paint*1.6+vec3(.160,.140,.148),.9*worn);
         vec2 g=q/.021;
         g.x+=.5*mod(floor(g.y),2.);
         vec2 cell=floor(g);
-        vec2 at=vec2(speck(cell),speck(cell+7.))*.24-.12;
+        vec2 at=vec2(speck(cell),speck(cell+7.))*.5-.25;
         // 화소의 크기는 칸에서 끊기지 않는 q로 잰다. 점이 화소보다 작아지면 옅어진다.
         float px=clamp(length(fwidth(q))*.7,.0001,.02),away=length(fract(g)-.5-at)*.021;
         float ink=clamp((.0016-away)/px+.5,0.,1.)*min(1.,.0032/px);
-        paint=mix(paint,paint*1.9+vec3(.050,.034,.044),.8*ink);
+        paint=mix(paint,paint*1.9+vec3(.050,.034,.044),ink*(.35+.45*speck(cell+3.)));
       }else if(part>10.5){
         // 깔개의 거친 털과 무늬. 멀어지면 무늬가 옅어진다.
         paint*=mix(.80,1.14,cloud(q*170.)*.5+cloud(q*9.)*.5);
