@@ -277,6 +277,8 @@ pub mod k7_east;
 pub mod k7_river;
 pub mod k7_south;
 pub mod k7_west;
+pub mod k7_bucheon;
+pub mod k7_end;
 pub mod k1n_north;
 pub mod k1n_far;
 pub mod k1i_survey;

@@ -2864,6 +2864,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k7_river::hall(b, id, &above);
     super::stations::k7_south::hall(b, id, &above);
     super::stations::k7_west::hall(b, id, &above);
+    super::stations::k7_bucheon::hall(b, id, &above);
+    super::stations::k7_end::hall(b, id, &above);
     super::stations::k6_end::hall(b, id, &above);
     super::stations::k1n_north::hall(b, id, &above);
     super::stations::k1n_far::hall(b, id, &above);
