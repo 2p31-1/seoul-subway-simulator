@@ -1960,6 +1960,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 let [lo, hi] = ends(0.);
                 support(b, d, &[0.], lo, hi);
                 let [lo, hi] = ends(gap);
+                // The footing of the upper mast reaches down to that of the lower one.
+                let up = c.beside(d);
+                let (low, high) = (js::min(0., up) - 0.39, js::max(0., up) - 0.39);
+                b.box_(Mat::CEMENT, d, gap / 2., (low + high) / 2., 0.72, high - low, 0.8, 0xb7b4a6);
                 return b.raised(grounded, || support(b, d, &[gap], lo, hi));
             }
             let (mut lo, mut hi) = (left(d) - 2.41, right(d) + 2.41);
