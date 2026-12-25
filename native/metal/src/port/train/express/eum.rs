@@ -1687,9 +1687,11 @@ fn cabin(m: &CoachMesh, text: &CoachMesh, stock: &Stock, car: Coach, index: usiz
         // 창 위의 등, 선반의 옆면과 밑, 비치는 푸른 유리, 선반 위의 벽과 등
         along(s, rgb(0xd8d3c6), indoor(0.62), [1.41, 2.925], [1.33, 2.935], [z0, z1]);
         along(s, rgb(0xa49f93), indoor(0.42), [1.33, 2.935], [1.02, 3.045], [z0, z1]);
-        // 유리는 뒤에서 빛을 받아 창 쪽이 더 짙은 초록이고, 짙은 틀이 양옆을 문다.
-        along(s, rgb(0x9ce4c2), indoor(0.72), [1.02, 3.045], [0.93, 3.0573], [z0, z1]);
-        along(s, rgb(0xbfdcc9), indoor(0.70), [0.93, 3.0573], [0.80, 3.075], [z0, z1]);
+        // 유리는 뒤에서 빛을 받아 창 쪽에서 안으로 서서히 옅어지는 초록이고, 짙은 틀이 양옆을 문다.
+        for (k, c) in [0xa2d9c0, 0xabdac5, 0xb3dbc9, 0xbbdccd, 0xc2ddd0].into_iter().enumerate() {
+            let [a, b] = [k, k + 1].map(|k| [mix(1.02, 0.80, k as f64 / 5.), mix(3.045, 3.075, k as f64 / 5.)]);
+            along(s, rgb(c), indoor(0.70), a, b, [z0, z1]);
+        }
         along(s, rgb(0x585b54), indoor(0.36), [1.025, 3.0415], [1.005, 3.0442], [z0, z1]);
         along(s, rgb(0x585b54), indoor(0.36), [0.822, 3.0691], [0.80, 3.0721], [z0, z1]);
         for k in 1..js::floor((z1 - z0) / 1.96) as usize {
