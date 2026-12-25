@@ -83,6 +83,8 @@ pub fn vehicle_half(kind: RoadVehicle) -> f64 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Driver {
     s: f64,
+    /// 교차로 안에 갇혀 선 시간.
+    stuck: f64,
     v: f64,
     half: f64,
     kind: RoadVehicle,
@@ -158,7 +160,7 @@ fn start(lane: &TrafficLane) -> f64 {
 }
 fn car(path: &Path, id: f64, s: f64) -> Driver {
     let (kind, seed) = vehicle_kind(&path.links[0].lane, id);
-    let mut vehicle = Driver { s, v: path.speed, half: vehicle_half(kind), kind, seed, route: None };
+    let mut vehicle = Driver { s, stuck: 0., v: path.speed, half: vehicle_half(kind), kind, seed, route: None };
     // Choose from stops near the actual spawn position only once. A change
     // of OSM edge, a stream update or a LOD switch must not repaint the bus.
     if matches!(kind, RoadVehicle::Blue | RoadVehicle::Green) {
@@ -396,6 +398,7 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
             }
         }
         let gap = ahead.map_or(f64::INFINITY, |(s, _, half)| s - half - front - GAP);
+        driver.stuck = if held && driver.v < 0.05 { driver.stuck + dt } else { 0. };
         let mut limit = f64::INFINITY;
         if let Some(next) = gates.get(gate) {
             let d = next.stop - front;
@@ -411,21 +414,28 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
             let blocked = rest < need || ahead.is_some_and(|(s, v, half)| s - half < need && v < 3.);
             // 지나가는 차가 남아 있으면 초록이어도 기다린다. 이미 달려오던 차는 멈출 수 있을 때만.
             let halt = d >= driver.v * driver.v / 7.6;
-            let shuts = |g: &Gate, d: f64| {
-                let light = g.aspect(time, shut);
+            // 두 교차로의 차가 서로 비켜 주기를 기다리면 아무도 못 나간다. 오래 갇히면 한쪽 축부터 빠져나간다.
+            let patient = |g: &Gate| driver.stuck < 10. + 15. * g.axis() as f64;
+            let shuts = |g: &Gate, d: f64, after: f64| {
+                let light = g.aspect(time + after, shut);
                 let crossed = match g.watch {
-                    Watch::Road(Rule::Signal) => halt && d < 25. && !free(g),
+                    Watch::Road(Rule::Signal) => halt && d < 25. && !free(g) && patient(g),
                     // 앞 교차로에 꼬리가 남은 차는 달려오는 차를 기다리느라 그 안에 서지 않는다.
-                    Watch::Road(Rule::Yield) => !free(g) || !held && now[g.place].coming[0],
+                    Watch::Road(Rule::Yield) => !free(g) && patient(g) || !held && now[g.place].coming[0],
                     _ => false,
                 };
-                crossed || light == Aspect::Red || light == Aspect::Amber && halt
+                crossed || light == Aspect::Red || light == Aspect::Amber && halt && !held
             };
             // 두 신호의 축이 다르면 함께 초록인 때가 없다. 그때는 첫 신호만 본다.
             let signal = |g: &Gate| g.watch == Watch::Road(Rule::Signal);
             let apart = |g: &Gate| signal(g) && signal(next) && g.axis() != next.axis();
-            let beyond = halt && gates[gate + 1..][..chain].iter().any(|g| !apart(g) && shuts(g, d));
-            if blocked || beyond || shuts(next, d) {
+            let beyond = halt && gates[gate + 1..][..chain].iter().any(|g| {
+                // 다음 정지선에 닿을 때의 신호로 정한다. 초록의 끝에 들어가면 첫 교차로 안에 서게 된다.
+                let far = js::max(0., g.stop - front);
+                let after = js::max(far / speed, (js::sqrt(driver.v * driver.v + 3. * far) - driver.v) / 1.5);
+                !apart(g) && (shuts(g, d, 0.) || shuts(g, d, after))
+            });
+            if blocked || beyond || shuts(next, d, 0.) {
                 limit = js::max(0., d);
             }
             if next.watch == Watch::Road(Rule::Major) && limit == f64::INFINITY && d < speed * 4.5 + 8. {
