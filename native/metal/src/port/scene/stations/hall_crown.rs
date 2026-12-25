@@ -1,4 +1,5 @@
 //! `src/scene/stations/hall-crown.ts`.
+use super::line56_halls::skylight;
 use super::platform_form::{Vents, air_outlet};
 use crate::geom::Color;
 use crate::js::{self, PI};
@@ -13,6 +14,10 @@ use serde::Deserialize;
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Crown {
+    /// Citizens' Park on Incheon Line 2, a white oval strewn with small lamps (#30688).
+    Dots,
+    /// Incheon City Hall on Line 2, ovals one above the other (#27396, #27826).
+    Steps,
     /// Byeollae, blue slats and short tubes in a broad oval.
     Louver,
     /// Dasan and Jangja Lake Park, an oval recess with a lit rim.
@@ -21,9 +26,17 @@ pub enum Crown {
     Drop,
     /// Amsa History Park, hoops of light under an open black ceiling.
     Rings,
+    /// Onam, a deep cream drum of downlights that hangs free. Its ribs are drawn
+    /// with the hall in line34_halls. Not in the data of the web.
+    #[serde(skip)]
+    Bloom,
     /// Hanam City Hall on Line 5, a plain blue-grey round recess with panel lights.
     Well,
+    /// Noksapyeong on Line 6, a glass dome in the middle of a wide cone.
+    Eye,
 }
+/// Height of the topmost oval of `Crown::Steps`.
+pub const STEPS_RISE: f64 = 0.36;
 #[derive(Clone, Copy, Debug)]
 pub struct Oval {
     pub d: f64,
@@ -35,12 +48,11 @@ pub struct Oval {
 /// Where the feature lies, halfway between the gates and the exits.
 pub fn crown_oval(kind: Crown, gate: f64, z: f64, left: f64, right: f64) -> Oval {
     let most = if kind == Crown::Louver { 6.4 } else { 5.2 };
-    Oval {
-        d: (gate + z) / 2. + 0.4,
-        x: (left + right) / 2.,
-        rd: js::min(most, (z - gate) / 2. - 2.6),
-        rx: js::min((right - left) / 2. - 1.1, most),
-    }
+    let rd = js::min(most, (z - gate) / 2. - 2.6);
+    let rx = js::min((right - left) / 2. - 1.1, most);
+    let round = js::min(rd, rx);
+    let [rd, rx] = if kind == Crown::Eye { [round, round] } else { [rd, rx] };
+    Oval { d: (gate + z) / 2. + 0.4, x: (left + right) / 2., rd, rx }
 }
 pub fn in_oval(o: &Oval, d: f64, x: f64, m: f64) -> bool {
     js::pow((d - o.d) / (o.rd + m), 2.) + js::pow((x - o.x) / (o.rx + m), 2.) < 1.
@@ -88,7 +100,7 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
             b.quad(key, at(u, m(x), up), at(u, x, up), at(v, q, up), at(v, m(q), up), c, tile);
         }
     };
-    if matches!(kind, Crown::Louver | Crown::Halo | Crown::Well) {
+    if matches!(kind, Crown::Louver | Crown::Halo | Crown::Well | Crown::Eye) {
         ring(Mat::BASE, [1., -0.003], [1.13, -0.003], panel, false);
     }
     match kind {
@@ -107,6 +119,37 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
                     for x in js::upto(o.x - w + 0.7 + (i % 2) as f64 * 0.8, o.x + w - 0.7, 2.) {
                         b.box_(Mat::LAMP, d + pitch / 2., x, h + 0.07, 1.1, 0.05, 0.07, 0xeef4ff);
                     }
+                }
+            }
+        }
+        Crown::Dots => {
+            ring(Mat::BASE, [1., -0.003], [1.13, -0.003], panel, false);
+            ring(Mat::PAINT, [1., 0.], [1., 0.4], color, true);
+            disc(CEILING, 1., 0.4, color, 4.8);
+            // Curved rows, closer together than the panels.
+            for [k, n] in [[0.86, 22.], [0.64, 16.], [0.42, 11.], [0.18, 5.]] {
+                for i in js::range(0., n) {
+                    let t = PI * 2. * (i + k * 3.) / n;
+                    b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * k, o.x + js::sin(t) * o.rx * k, h + 0.39, 0.075, 0.02, GLOW);
+                }
+            }
+        }
+        Crown::Steps => {
+            ring(Mat::BASE, [1., -0.003], [1.13, -0.003], panel, false);
+            let step = STEPS_RISE / 3.;
+            for (i, [k, l]) in [[1., 0.78], [0.78, 0.55], [0.55, 0.]].into_iter().enumerate() {
+                let up = i as f64 * step;
+                ring(Mat::PAINT, [k, up], [k, up + step], color, true);
+                if l > 0. {
+                    ring(CEILING, [k, up + step], [l, up + step], color, true);
+                } else {
+                    disc(CEILING, k, up + step, color, 4.8);
+                }
+                let n = [20., 13., 6.][i];
+                let m = if l > 0. { (k + l) / 2. } else { k * 0.55 };
+                for j in js::range(0., n) {
+                    let t = PI * 2. * (j + 0.5) / n;
+                    b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * m, o.x + js::sin(t) * o.rx * m, h + up + step - 0.008, 0.08, 0.02, GLOW);
                 }
             }
         }
@@ -136,6 +179,37 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
                 }
             }
         }
+        Crown::Eye => {
+            const DOME: f64 = 0.74;
+            const STEPS: usize = 5;
+            ring(Mat::BASE, [1., 0.], [DOME + 0.07, 0.42], color, true);
+            ring(Mat::LIGHT, [DOME + 0.07, 0.42], [DOME, 0.46], 0xf1f2ee, true);
+            let glass = skylight(b);
+            let level = |i: usize| {
+                let k = 1. - i as f64 / STEPS as f64;
+                [DOME * k, 0.46 + 0.55 * (1. - k * k)]
+            };
+            for i in 0..STEPS {
+                ring(glass, level(i), level(i + 1), 0xf4f8fb, true);
+            }
+            // Bars in triangles under the panes, every other hoop out of step.
+            let node = |i: usize, j: f64| {
+                let [k, up] = level(i);
+                let t = PI * 2. * (j + (i % 2) as f64 / 2.) / 18.;
+                at(o.d - js::cos(t) * o.rd * k, o.x + js::sin(t) * o.rx * k, up - 0.03)
+            };
+            for i in 0..STEPS {
+                for j in js::range(0., 18.) {
+                    let here = node(i, j);
+                    let back = if i % 2 == 0 { j - 1. } else { j + 1. };
+                    b.rod(Mat::PAINT, here, node(i, j + 1.), 0.022, 0xb9bcb8, 0.);
+                    b.rod(Mat::PAINT, here, node(i + 1, j), 0.022, 0xb9bcb8, 0.);
+                    if i + 1 < STEPS {
+                        b.rod(Mat::PAINT, here, node(i + 1, back), 0.022, 0xb9bcb8, 0.);
+                    }
+                }
+            }
+        }
         Crown::Drop => {
             let low = -0.3;
             ring(Mat::PAINT, [1., low], [1., 0.], 0xdfe0e0, false);
@@ -151,6 +225,18 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
             // Stepped head of the column.
             for [r, s] in [[0.72, -0.62], [0.84, -0.52], [0.96, -0.42], [1.1, -0.32]] {
                 b.pole(Mat::PAINT, o.d, o.x, h + s, r, 0.07, 0xe6e6e4);
+            }
+        }
+        Crown::Bloom => {
+            let low = -0.72;
+            ring(Mat::PAINT, [1., low], [1., 0.], 0xe9e4cf, false);
+            ring(Mat::PAINT, [1., low], [0.95, low], 0xf1eee0, true);
+            ring(Mat::PAINT, [0.95, low], [0.95, -0.4], 0xe9e4cf, true);
+            disc(Mat::BASE, 0.95, -0.4, 0x6f6a35, 1.);
+            disc(Mat::PAINT, 0.76, -0.46, 0xdfded6, 1.);
+            for i in js::range(0., 12.) {
+                let t = PI * 2. * (i + 0.5) / 12.;
+                b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * 0.86, o.x + js::sin(t) * o.rx * 0.86, h - 0.415, 0.09, 0.02, GLOW);
             }
         }
         Crown::Rings => {

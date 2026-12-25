@@ -5,7 +5,9 @@ use super::{
     gpu::{Fill, Gpu, Shape, Values, firm},
     program::{FILM, Params},
     scn::Frame,
+    windscreen::Windscreen,
 };
+use seoul_port::scene::windscreen::Drops;
 use wgpu as g;
 
 pub const HDR: g::TextureFormat = g::TextureFormat::Rgba16Float;
@@ -183,7 +185,12 @@ impl Film {
         }
     }
 
-    pub fn develop(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<&Lens>) {
+    /// `shine`는 광택에 주변을 비출 때, `glass`는 앞유리가 젖었을 때만 있다.
+    #[expect(clippy::too_many_arguments)]
+    pub fn develop(
+        &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<&Lens>,
+        glass: Option<(&mut Windscreen, &Lens, &Drops)>,
+    ) {
         let (w, h) = (self.size[0] as f64, self.size[1] as f64);
         let run = |gpu: &mut Gpu,
                        encoder: &mut g::CommandEncoder,
@@ -210,7 +217,7 @@ impl Film {
                 },
             );
         };
-        if frame.high {
+        if frame.high || glass.is_some() {
             let source = gpu.device.create_bind_group(&g::BindGroupDescriptor {
                 label: None,
                 layout: &self.resolve.get_bind_group_layout(0),
@@ -246,6 +253,9 @@ impl Film {
             }
             _ => &self.scene,
         };
+        if let Some((windscreen, lens, drops)) = glass {
+            windscreen.draw(gpu, encoder, scene, &self.flat_depth, self.size, lens, drops);
+        }
         let pixel = [1. / w, 1. / h];
         let [a, b] = &self.glow;
         let small = [((self.size[0] >> 2).max(1)) as f64, ((self.size[1] >> 2).max(1)) as f64];

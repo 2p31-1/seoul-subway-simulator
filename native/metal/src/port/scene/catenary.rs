@@ -713,9 +713,10 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         left = west.map(|x| js::min(left, x)).or(mains[0]).map_or(left, |x| x - 2.41);
         right = east.map(|x| js::max(right, x)).or(mains[1]).map_or(right, |x| x + 2.41);
     }
-    // Under the flyover south of Gangmae the wires hang below its deck, and a mast would come up through it.
+    // Under the flyovers south of Gangmae and beyond Hanyang Univ. at Ansan the wires hang below the deck,
+    // and a mast would come up through it.
     let over = |r: &Neighbour| (4. ..9.).contains(&r.rise(&c, d)) && (left - 2.2..right + 2.2).contains(&r.axis(&c, d));
-    if shared && c.line.code == "KcS" && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
+    if shared && matches!(&*c.line.code, "KcS" | "Kd") && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
         return;
     }
     if shared {

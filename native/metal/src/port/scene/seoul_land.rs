@@ -39,6 +39,7 @@ use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_junction::{Range, marking_range};
 use super::road_network::{Road, RoadMap, RoadNetwork};
+use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
 use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear};
 use super::ttukseom::ttukseom_roads;
@@ -177,6 +178,7 @@ impl Heights {
         out.cut_ramp(c);
         out.cover_tunnels(c, [0., c.length], &water);
         dug.iter().for_each(|(o, span)| out.cover_tunnels(o, *span, &water));
+        out.clear_mouths(c);
         if c.line.code == "K1G" {
             // Gwangmyeong lies in a cut, open to the sky at both ends of its hall.
             // The plaza around it is level. Every triangle that touches the edge of
@@ -489,6 +491,58 @@ impl Heights {
             }
         }
         self.cut.extend(raised.into_iter().map(|(k, [_, level])| (k, level)));
+    }
+    /// 굴 어귀 앞의 열린 선로 위로 흙이 올라온 자리를 레일 밑까지 낮춘다. 격자가 64 m라, 굴 위의
+    /// 언덕을 이은 비탈이 어귀 앞까지 내려와 레일을 덮는다(양원과 구리 사이의 망우터널은 3 m).
+    /// 옹벽 사이는 `cut_clearance`가 따로 비우므로 건드리지 않는다.
+    fn clear_mouths(&mut self, c: &Course) {
+        const FRONT: f64 = 160.;
+        const BELOW: f64 = 1.5;
+        if c.closed_circuit() {
+            return;
+        }
+        let walled = |x: f64, z: f64, nodes: &TerrainNodes| {
+            let (i, j) = ((x / 32.).floor() as i32, (z / 32.).floor() as i32);
+            [(0, 0), (1, 0), (0, 1), (1, 1)].iter().any(|(u, v)| nodes.get(&(i + u, j + v)).is_some_and(|n| n.inside > SKY))
+        };
+        let mut spots = vec![];
+        for p in portals(c) {
+            for d in upto(p - FRONT, p + FRONT, 4.).filter(|d| *d >= 0. && *d <= c.length && !c.tunnel(*d)) {
+                let y = c.frame(d).y - BELOW;
+                let (left, right) = (outer_axis(c, d, -1.) - 3., outer_axis(c, d, 1.) + 3.);
+                for k in 0..=4 {
+                    let q = c.place(d, mix(left, right, f64::from(k) / 4.) * c.layout_sign(d), 0.);
+                    if !walled(q.x, q.z, &self.nodes) {
+                        spots.push([q.x, q.z, y]);
+                    }
+                }
+            }
+        }
+        // 한 점을 낮추면 둘레의 다른 자리도 낮아진다. 남은 만큼만 거듭 낮춘다.
+        for _ in 0..12 {
+            for &[x, z, y] in &spots {
+                let over = self.road_base(x, z) - y;
+                if over <= 0.02 {
+                    continue;
+                }
+                let (i, j) = ((x / 64.).floor(), (z / 64.).floor());
+                let (u, v) = (x / 64. - i, z / 64. - j);
+                let (i, j) = (i as i32, j as i32);
+                let corners = [
+                    ((i, j), (1. - u) * (1. - v)),
+                    ((i + 1, j), u * (1. - v)),
+                    ((i, j + 1), (1. - u) * v),
+                    ((i + 1, j + 1), u * v),
+                ];
+                // 레일보다 높은 점만 낮춘다.
+                let high: Vec<_> = corners.into_iter().filter(|(k, _)| self.level(k.0, k.1) > y).collect();
+                let share: f64 = high.iter().map(|(_, w)| w * w).sum();
+                for (k, w) in high {
+                    let level = self.level(k.0, k.1);
+                    self.cut.insert(k, js::max(y, level - over * w / share));
+                }
+            }
+        }
     }
     // A line that lays its own way beside this one also stands between its own
     // retaining walls. Leave the same space open there as in its own scene.
@@ -1015,7 +1069,8 @@ impl SeoulLand {
         let base = Arc::new(move |x: f64, z: f64| base.road_base(x, z));
         let clear = envelope.clone();
         let clear = Arc::new(move |x: f64, z: f64, w: f64, l: f64, turn: f64| clear.floor(x, z, w, l, turn));
-        let grade = Arc::new(RoadGrade::new(course.clone(), base, clear, roads.clone()));
+        let tracks = SideTracks::new(course, data, base.clone(), envelope);
+        let grade = Arc::new(RoadGrade::over(course.clone(), base, clear, tracks, roads.clone()));
         let carve = grade.clone();
         let carve = Arc::new(move |x: f64, z: f64, y: f64| carve.cut(x, z, y));
         let mut junction: HashMap<Cell, Vec<YongsanPoint>> = HashMap::new();
@@ -1423,7 +1478,12 @@ impl Land for SeoulLand {
             || on_track(&self.data.yards, x, z, w, l, angle)
     }
     fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {
-        !gwangmyeong_yard::open(x, z, width) && !in_ramp(&self.course, x, z, 0.3 * width) && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
+        !gwangmyeong_yard::open(x, z, width)
+            && !in_ramp(&self.course, x, z, 0.3 * width)
+            && !super::stations::chowol_hall::chowol_ground(x, z, width)
+            // A trunk in front of an exit bars the way, and its crown hides the sign.
+            && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
+            && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
     }
     fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
         rail_pier_clear(&self.roads, &self.data.yards, x, z, radius, ignore_paths)

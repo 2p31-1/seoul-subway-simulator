@@ -810,11 +810,25 @@ const AHEAD: &[(&str, &str)] = &[
     ("scene/station", "K3 335 옥수"),
     ("scene/station", "K3 역방향 335 옥수"),
     ("scene/station", "K3 역방향 316 원당: 누런 채광판"),
+    // Trussed and girdered canopy, conifers behind the fence, upright sheets, outer benches.
+    ("scene/station", "K4 449 한대앞"),
+    ("scene/station", "K4 454 신길온천"),
+    ("scene/station", "K4 431 동작: 한쪽 기둥"),
+    ("scene/station", "K4 역방향 431 동작"),
+    ("scene/station", "K3 325 안국: 노선색 띠 역명판"),
+    ("scene/station", "K4 428 삼각지"),
+    // Ogeum has a framed board where the web still letters the wall.
+    ("scene/signs", "K3 0 1"),
+    ("scene/signs", "K3 -1 -1"),
     // Paving of Yangpyeong.
     ("scene/platform-details", "values"),
     // The stairwell is as wide as the stairs with the escalator beside them.
     ("scene/station", "Kk Y112 지석: 오르는 지붕"),
     ("scene/station", "Kk 역방향 Y116 초당"),
+    // The hall below the platforms has a floor at the foot of the stairs, as at
+    // the two above.
+    ("scene/station", "Kk Y118 김량장: 둥근 지붕"),
+    ("scene/station", "Kk 역방향 Y120 고진"),
     // Shelters and signals make way for the exits of the subway.
     ("scene/seoul-roads", "center"),
     ("scene/road-traffic", "traffic"),

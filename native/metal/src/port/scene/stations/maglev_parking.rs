@@ -1,6 +1,7 @@
 //! src/scene/stations/maglev-parking.ts
 use super::arex_hall_parts::{ground, mass, spot};
 use super::arex_parts::{Shed, across, along};
+use crate::scene::season::turf;
 use crate::canvas::{canvas_map, css};
 use crate::js;
 use crate::material::{Mat, Material, mat};
@@ -102,12 +103,12 @@ pub fn maglev_parking(s: &Shed) {
             for q in [near, far] {
                 // A grassed bank, one and a half across to one down.
                 let out = if q == near { -k } else { k } * 4.8;
-                b.sweep(Mat::CEMENT, a - 4., z + 4., &[P(across(s, q + out), level - 3.2), P(across(s, q), level)], GRASS, 3., 8.);
+                b.sweep(turf(b, Mat::CEMENT), a - 4., z + 4., &[P(across(s, q + out), level - 3.2), P(across(s, q), level)], GRASS, 3., 8.);
             }
             for t in [from - 4., to + 4.] {
                 let p = |q: f64, y: f64| spot(s, [t, q, y]);
                 let foot = |q: f64| spot(s, [t + if t < from { -4.8 } else { 4.8 }, q, level - 3.2]);
-                b.quad(Mat::CEMENT, foot(near - k * 4.8), foot(far + k * 4.8), p(far, level), p(near, level), GRASS, 3.);
+                b.quad(turf(b, Mat::CEMENT), foot(near - k * 4.8), foot(far + k * 4.8), p(far, level), p(near, level), GRASS, 3.);
             }
             // Planted kerb along the guideway side.
             strip(near, near + k * 1.6, level + 0.12, 0x6f7a52);

@@ -62,7 +62,8 @@ impl Stretch {
         let wide = (0..=4).map(|i| gap_at(c, from + (to - from) * f64::from(i) / 4.).abs() + 5.).fold(40., f64::max);
         let local = |[x, y, z]: [f64; 3]| {
             let mut d = (from + to) / 2. + (x - middle.x) * middle.dx + (z - middle.z) * middle.dz;
-            for _ in 0..3 {
+            // Far from the surveyed road a metre of it is only 0.7 m of rail in a tight bend.
+            for _ in 0..10 {
                 let i = ((d - from + 10.) * 2.).round().clamp(0., frames.len() as f64 - 1.);
                 let p = &frames[i as usize];
                 d = from - 10. + i / 2. + (x - p.x) * p.dx + (z - p.z) * p.dz;

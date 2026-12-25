@@ -228,7 +228,7 @@ fn world(input: &Value) -> Value {
         }
         let sky = Weather::parse(r["weather"].text()).unwrap();
         let frame =
-            WeatherFrame { course: &c, view: &view, body: &body, speed: sim.speed, doors: r["doors"].num(), weather: sky, day };
+            WeatherFrame { course: &c, view: &view, body: &body, speed: sim.speed, doors: r["doors"].num(), weather: sky, fall: 40., day };
         weather.update(&frame, &mut light);
         light.reflect_station(&c, &view);
 
@@ -419,6 +419,51 @@ fn stream(input: &Value) -> Value {
     assert_eq!(again.add_stations, kept);
     assert!(again.add_sections.is_empty() && again.drop_sections.is_empty());
     out
+}
+
+/// The halls of Line 9 reach back over the flights at the rear of the platform.
+/// Where the street does not lie over that part, the whole hall would be left out.
+#[test]
+fn rear_stairs_do_not_lose_the_hall() {
+    use super::ground::Grounds;
+    use crate::material::Surfaces;
+    use crate::scene::clearance::Clearance;
+    use crate::scene::land::Surface;
+    use crate::scene::seoul_land::SeoulLand;
+    use crate::scene::station::Station;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
+    crate::seoul::city::set_source_dir(root);
+    let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let (data, ..) = Grounds::load_files().unwrap();
+    let line = net.iter().find(|l| l.code == "K9").unwrap();
+    let (mut lost, mut seen) = (vec![], 0);
+    for dir in [1., -1.] {
+        let start = if dir > 0. { 0 } else { line.stops.len() - 1 };
+        let (plan, tracks) = departure(&db, &line.code, start, dir, None, None);
+        let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+        let kit = Surfaces::open();
+        for st in &c.stations {
+            let station = Station::new(&c, &kit, st, &net);
+            let Some(up) = &station.upstairs else { continue };
+            let hall = &up.hall;
+            if hall.rear.is_none() {
+                continue;
+            }
+            let ground = |x: f64, z: f64| land.ground(x, z);
+            let [ahead, both] = [hall.ahead_only().climb_with(&c, None, ground), hall.climb_with(&c, None, ground)];
+            seen += 1;
+            println!("{} {} {dir}: climb {ahead} -> {both}", st.stop.code, st.stop.name);
+            if ahead >= 0. && both < 0. {
+                lost.push(format!("{} {} {dir}", st.stop.code, st.stop.name));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{seen} halls, lost: {lost:#?}");
+    // Without the look of the app no hall reaches back.
+    assert!(seen > 0 || crate::material::WEB_LOOK, "no hall reaches back");
 }
 
 /// Shops make some ticket halls longer. The street must still lie over them,

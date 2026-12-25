@@ -282,7 +282,6 @@ fn has_feed(spec: &TrainSpec, code: &str) -> bool {
 fn service<'a>(line: &'a Line, run: &'a Run) -> &'a str {
     match &run.number {
         Some(number) => number,
-        None if line.code.starts_with("K1") => "0107",
         None if line.code.starts_with('K') => &line.train.number,
         None => "21S",
     }

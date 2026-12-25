@@ -2,7 +2,7 @@
 use crate::touch::Fly;
 use super::{Interface, Open, Phase, Screen};
 use crate::{
-    act::{Act, Choice, Toggle, Word},
+    act::{Act, Bar, Choice, Toggle, Word},
     core::{
         Field,
         layout::{Content, Node},
@@ -55,6 +55,7 @@ impl Act {
             Self::Map => "노선도에서 위치 보기 (G)",
             Self::PreviousCar => "앞 차량",
             Self::NextCar => "뒤 차량",
+            Self::Seat => "가까운 빈자리에 앉기 · 일어서기 (E)",
             Self::View(View::Cab) => "운전실 (2)",
             Self::View(View::Passenger) => "객실 (3)",
             Self::View(View::Window) => "창가 (4)",
@@ -73,7 +74,9 @@ impl Act {
             Self::DoorAuto => "자동문 전환 (X)",
             Self::Headlight => "전조등 (U)",
             Self::Foglight => "안개등 (O)",
+            Self::Wiper => "와이퍼 정지 · 간헐 · 저속 · 고속 (;)",
             Self::Door => "출입문 (Space)",
+            Self::Answer => "관제의 지시를 복창 (Enter)",
             Self::Ato => "자동운전 출발·해제 (F)",
             Self::Brake => "제동 (S)",
             Self::Neutral => "타행 (N)",
@@ -88,6 +91,9 @@ impl Act {
             Self::StartLive => "현재 시각과 지정 시각 전환",
             Self::Forget => "저장한 운행 지우기",
             Self::Toggle(Toggle::Captions) => "차내와 승강장의 안내방송을 글로도 보여 줍니다",
+            Self::Toggle(Toggle::Wipers) => "비나 눈이 오면 와이퍼가 저절로 움직입니다. 직접 돌리면 그 운행 동안은 손으로 조작합니다",
+            Self::Toggle(Toggle::Trains) => "시간표로 달릴 때 앞뒤 열차에 맞춰 신호와 허용 속도가 바뀝니다",
+            Self::Toggle(Toggle::Radio) => "관제의 지시를 듣고 복창합니다. 꺼도 신호와 규칙은 그대로입니다",
             Self::Toggle(Toggle::Fps) => "초당 프레임 수 표시 (F3)",
             Self::Toggle(Toggle::Debug) => "프레임 시간, 메모리, 앱 버전과 위치를 화면에 적습니다 (Shift+F3)",
             Self::Toggle(Toggle::MouseLook) => "마우스를 움직여 시선을 돌립니다 (Y)",
@@ -111,6 +117,7 @@ impl Act {
             Self::Regen => "회생제동",
             Self::Settings => "설정",
             Self::Help => "도움말",
+            Self::Answer => "무전 복창",
             Self::Full => "전체 화면",
             Self::CloseStops | Self::CloseSheet => "닫기",
             Self::StartTime => "자유 운행 출발 시각",
@@ -121,7 +128,9 @@ impl Act {
             Self::Locate => "출발역으로 이동",
             Self::Fit => "선택 노선 전체 보기",
             Self::Query => "역 이름 · 역번호",
-            Self::Volume => "음량",
+            Self::Slide(Bar::Volume) => "음량",
+            Self::Slide(Bar::Fall) => "비와 눈의 양",
+            Self::Slide(Bar::Radio) => "무전 음량",
             Self::Choose(c) => match c {
                 Choice::Region => "수도권 전철 노선",
                 Choice::Car => "1호선 차량",
@@ -246,6 +255,7 @@ impl Interface {
                 Content::Field(Field::Select(v)) => ("select", v.clone()),
                 Content::Field(Field::Time(v, _)) => ("time", v.clone()),
                 Content::Field(Field::Text { value, .. }) => ("field", value.clone()),
+                Content::Field(Field::Range { .. }) if act == Act::Slide(Bar::Fall) => ("range", (self.falling)(&self.prefs.weather, self.prefs.fall)),
                 Content::Field(Field::Range { value, .. }) => ("range", format!("{}%", (value * 100.).round())),
                 _ if matches!(act, Act::Toggle(_)) => ("toggle", String::new()),
                 _ => ("button", String::new()),

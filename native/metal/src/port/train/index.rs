@@ -5,14 +5,17 @@ use super::cab::{cab_position, driver_cab, master_handle, master_position, rotar
 use super::coatings::{Canvases, Coatings, make_coatings};
 use super::equipment::{equipment, pantograph};
 use super::fleet::{TrainSpec, get_train_spec};
-use super::geometry::{ALLOY, CoachBuffers, CoachMesh, clamp};
+use super::geometry::{CoachBuffers, CoachMesh, clamp};
 use super::handle_layout::{HandleLayout, handle_angle, handle_layout};
 use super::interior::passenger_space;
+use super::levitation::levitation;
 use super::line5::{line_five_collector, line_five_lead};
 use super::metro_desk::route_planes;
 use super::nose::nose;
 use super::partition::driverless;
 use super::printing::{RunLabels, StopLabel};
+use super::rooftop::rooftop;
+use super::saloon_profile::light_rail_profile;
 use super::seoul_saloon::individual_end_bay;
 use super::shell::{car_space, roof, sides_and_doors};
 use super::util::rgb;
@@ -20,7 +23,8 @@ use super::woojin::woojin_numbers;
 use crate::geom::{Box3, Euler, Matrix4, Quaternion, Vector3, v3};
 use crate::js;
 use crate::material::{Mat, Surfaces};
-use crate::model::{CoachGeometry, Draw, Model, ModelId, SceneSink, Shape};
+use crate::model::{CoachGeometry, CoachVertex, Draw, Leaf, Model, ModelId, SceneSink, Shape};
+use crate::scene::windscreen::{Arms, Pane};
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
@@ -52,12 +56,11 @@ fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool)
     roof(m, f, g);
     passenger_space(m, f, g, cab);
     if f.code == "Kp" {
-        for x in [-0.92, 0.92] {
-            m.box_(ALLOY, rgb(0x44474c), [x, 0.38, 0.], [0.62, 0.68, f.length - 1.24])
-        }
+        levitation(m, f, g, cab)
     } else {
         equipment(m, f, g, cab)
     }
+    rooftop(m, f, g);
     if cab {
         let from = m.mark();
         let draw = || if open_end(&f.code) { automated_end(m, f, g, rear, false) } else { nose(m, f, g, rear) };
@@ -66,7 +69,13 @@ fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool)
             automated_end(m, f, g, true, true)
         }
         if detailed && f.code.starts_with('K') {
-            m.line_inside(from, f.floor + 0.02, g.half, rgb(if driverless(&f.code) { 0xe4e4df } else { 0xc9c8bf }));
+            // The covers of the corner posts lie 28 mm behind the shell, and on steep
+            // corners a lining further in would come through them. Cars without a
+            // cab have none, but flat backs of lamps on a curved front.
+            let gap = if open_end(&f.code) { 0.014 } else { 0.008 };
+            let lining = rgb(if driverless(&f.code) { 0xe4e4df } else { 0xc9c8bf });
+            let deck = light_rail_profile(&f.code).map_or(f.deck, |v| v.deck);
+            m.line_inside(from, f.floor + 0.004, gap, g.half, lining, [-g.front - 0.03, deck]);
         }
         if desk && !open_end(&f.code) {
             driver_cab(m, f, g, !(detailed && role == Role::Lead))
@@ -207,6 +216,59 @@ pub struct Train {
     interiors: [Vec<Mat>; 3],
     last_time: Option<f64>,
     last_speed: f64,
+    front: Option<Front>,
+    /// The doors to the next cars of each interior shown, and how far those
+    /// in front and at the back are open.
+    leaves: [(Vec<Ajar>, [f64; 2]); 3],
+    /// The same of the plain bodies. Cars of one kind share them, so the
+    /// doors of all of them move.
+    plain: [(Vec<Ajar>, [f64; 2]); 3],
+}
+/// Part of a door between two cars, closed.
+struct Ajar {
+    draw: usize,
+    back: bool,
+    slide: f64,
+    first: usize,
+    rest: Vec<CoachVertex>,
+}
+fn ajar(model: &Model, draws: Range<usize>, rear: bool) -> Vec<Ajar> {
+    let shapes = model.draws.iter().enumerate().filter(|(i, _)| draws.contains(i)).filter_map(|(i, d)| match &d.shape {
+        Shape::Coach(g) => Some((i, g)),
+        _ => None,
+    });
+    // The rear car is a leading one turned round.
+    let turned = if rear { -1. } else { 1. };
+    let of = |(draw, g): (usize, &Arc<CoachGeometry>)| {
+        let part = |l: &Leaf| {
+            let range = l.vertices.clone();
+            Ajar { draw, back: l.end * turned > 0., slide: l.slide, first: range.start, rest: g.vertices[range].to_vec() }
+        };
+        g.leaves.iter().map(part).collect::<Vec<_>>()
+    };
+    shapes.flat_map(of).collect()
+}
+/// The front window of the lead car with its wipers.
+struct Front {
+    pane: Arc<Pane>,
+    /// The wipers of the plain body and of the one with the interior, and
+    /// where they were last drawn.
+    arms: [(Option<Arms>, f64); 2],
+}
+impl Front {
+    /// The body comes first of what `add` makes, and then the glass.
+    fn new(plain: &Model, saloon: Option<&Model>) -> Option<Self> {
+        let shape = |model: &Model, draw: usize| match &model.draws.get(draw)?.shape {
+            Shape::Coach(g) => Some(g.clone()),
+            _ => None,
+        };
+        let pane = Pane::new(&*shape(saloon.unwrap_or(plain), 1)?)?;
+        let arms = |model: Option<&Model>| {
+            let arms = model.and_then(|m| shape(m, 0)).map(|g| Arms::new(&pane, &g));
+            (arms.filter(|a| !a.is_empty()), 0.)
+        };
+        Some(Self { arms: [arms(Some(plain)), arms(saloon)], pane: Arc::new(pane) })
+    }
 }
 /// The set that runs a service. `code` may name a branch, such as K2S.
 pub fn train_spec(code: &str, destination: &str, stops: &[StopLabel], run: &RunLabels) -> TrainSpec {
@@ -282,6 +344,12 @@ pub fn make_train(
         }
         (model, bodies, saloon.map(|t| t.join().unwrap()))
     });
+    let front = Front::new(&model, saloon.as_ref());
+    let mut plain: [(Vec<Ajar>, [f64; 2]); 3] = Default::default();
+    for car in [0, 1, cars - 1].into_iter().filter(|car| *car < cars && !distant) {
+        let kind = role(f, car);
+        plain[kind as usize].0 = ajar(&model, bodies[car].clone(), kind == Role::Rear);
+    }
     Train {
         cab: cab_position(f),
         // Standing at the last vestibule, just inside the doorway,
@@ -300,6 +368,9 @@ pub fn make_train(
         interiors: Default::default(),
         last_time: None,
         last_speed: 0.,
+        front,
+        leaves: Default::default(),
+        plain,
         coatings,
         spec,
     }
@@ -451,6 +522,13 @@ impl Train {
             sink.set_transform(id, 1, &world);
         }
     }
+    /// An interior that the renderer does not have yet.
+    pub fn interior(&self, role: Role) -> Option<&Model> {
+        match &self.saloons[role as usize] {
+            Stage::Ready(model) => Some(model),
+            _ => None,
+        }
+    }
     /// True when `set_interior_car` would have to build the interior itself.
     pub fn needs_saloon(&self, car: usize) -> Option<Role> {
         let role = role(&self.spec, car);
@@ -495,7 +573,8 @@ impl Train {
         }
         let role = role(&self.spec, index) as usize;
         if let Stage::Ready(model) = &self.saloons[role] {
-            self.interiors[role] = model.draws.iter().map(|d| d.material).collect()
+            self.interiors[role] = model.draws.iter().map(|d| d.material).collect();
+            self.leaves[role] = (ajar(model, 0..model.draws.len(), role == Role::Rear as usize), [0.; 2]);
         }
         let id = insert(&mut self.saloons[role], sink);
         sink.set_transform(id, 1, &self.places[index]);
@@ -549,6 +628,47 @@ impl Train {
             }
         }
     }
+    /// The front window, and its wipers as the driver sees them.
+    pub fn windscreen(&self) -> Option<(Arc<Pane>, Arms)> {
+        let front = self.front.as_ref()?;
+        let [(plain, _), (saloon, _)] = &front.arms;
+        let arms = saloon.as_ref().or(plain.as_ref()).cloned().unwrap_or_default();
+        Some((front.pane.clone(), arms))
+    }
+    /// Lay the wipers of the lead car where they are now, from 0 (parked) to
+    /// 1. As long as they stay nothing is written.
+    pub fn wipe(&mut self, sink: &mut dyn SceneSink, at: f64) {
+        let Some(front) = &mut self.front else { return };
+        for (stage, (arms, last)) in [&self.shells, &self.saloons[Role::Lead as usize]].into_iter().zip(&mut front.arms) {
+            if let (Stage::Shown(id), Some(arms)) = (stage, arms)
+                && *last != at
+            {
+                *last = at;
+                arms.pose(&front.pane, at, |first, list| sink.write_vertices(*id, 0, first, list));
+            }
+        }
+    }
+    /// Slide the doors to the cars in front and behind, 0 being closed, and
+    /// those of these cars which face them.
+    pub fn slide_ends(&mut self, sink: &mut dyn SceneSink, open: [f64; 2]) {
+        let Some(car) = self.selected else { return };
+        let own = role(&self.spec, car) as usize;
+        if let Stage::Shown(id) = self.saloons[own] {
+            slide(sink, id, &mut self.leaves[own], open);
+        }
+        let mut facing = [[0.; 2]; 3];
+        if car > 0 {
+            facing[role(&self.spec, car - 1) as usize][1] = open[0];
+        }
+        if car + 1 < self.bodies.len() {
+            facing[role(&self.spec, car + 1) as usize][0] = open[1];
+        }
+        if let Stage::Shown(id) = self.shells {
+            for (leaves, open) in self.plain.iter_mut().zip(facing) {
+                slide(sink, id, leaves, open);
+            }
+        }
+    }
     pub fn dispose(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink) {
         let [a, b, c] = &mut self.saloons;
         for stage in [&mut self.shells, a, b, c] {
@@ -559,6 +679,14 @@ impl Train {
         self.selected = None;
         self.coatings.dispose(kit);
     }
+}
+fn slide(sink: &mut dyn SceneSink, id: ModelId, (leaves, last): &mut (Vec<Ajar>, [f64; 2]), open: [f64; 2]) {
+    for leaf in leaves.iter().filter(|l| open[usize::from(l.back)] != last[usize::from(l.back)]) {
+        let by = (leaf.slide * open[usize::from(leaf.back)]) as f32;
+        let moved = |v: &CoachVertex| CoachVertex { position: [v.position[0] + by, v.position[1], v.position[2]], ..*v };
+        sink.write_vertices(id, leaf.draw, leaf.first, &leaf.rest.iter().map(moved).collect::<Vec<_>>());
+    }
+    *last = open;
 }
 fn insert(stage: &mut Stage, sink: &mut dyn SceneSink) -> ModelId {
     let id = match std::mem::replace(stage, Stage::Missing) {
@@ -575,7 +703,6 @@ mod tests {
     use super::super::fleet::{metro_car, rear_number};
     use super::super::intercity::{IntercityKind::*, make_intercity};
     use super::*;
-    use crate::model::CoachVertex;
     use crate::oracle::{Value, check};
     use crate::texture::{Format, Texture};
 
@@ -607,6 +734,24 @@ mod tests {
         draw(&m);
         let parts = m.take().parts().map(|g| if g.indices.is_empty() { Value::Null } else { digest(&g, false) });
         parts.into()
+    }
+
+    /// The rear car has its door in front, the others where cars follow.
+    #[test]
+    fn doors_between_cars_are_at_their_ends() {
+        let spec = get_train_spec("K7", None);
+        for (role, ends) in [(Role::Lead, vec![true]), (Role::Coach, vec![false, true]), (Role::Rear, vec![false])] {
+            let mut model = Model::default();
+            for (_, shape) in parts(build_coach(&spec, role, true, false)) {
+                model.push(Draw::new(Shape::Coach(shape), Mat(0)));
+            }
+            let list = ajar(&model, 0..model.draws.len(), role == Role::Rear);
+            let mut found: Vec<bool> = list.iter().map(|l| l.back).collect();
+            found.sort();
+            found.dedup();
+            assert_eq!(found, ends, "{role:?}");
+            assert!(list.iter().all(|l| l.slide.abs() > 0.5 && !l.rest.is_empty()));
+        }
     }
 
     #[test]
@@ -648,8 +793,9 @@ mod tests {
                     };
                     add("sides", &|m| sides_and_doors(m, f, g, cab, rear));
                     add("roof", &|m| roof(m, f, g));
-                    if f.code != "Kp" {
-                        add("equipment", &|m| equipment(m, f, g, cab));
+                    add("equipment", &|m| if f.code == "Kp" { levitation(m, f, g, cab) } else { equipment(m, f, g, cab) });
+                    if matches!(&*f.code, "Km" | "Kp") {
+                        add("rooftop", &|m| rooftop(m, f, g));
                     }
                     if cab {
                         add("face", &|m| {

@@ -1,11 +1,39 @@
 //! Sites seen from the train or in a street walk. Keep the site's durable
 //! silhouette in the host model. Only the near relief uses distance ranges.
 use super::facade::{BrickDetail, PoleCover, brick_detail, pole_cover};
-use super::{Batch, Frame, Lod, Mat, Vector3, add_detail};
+use super::{Batch, Frame, Lod, Mat, UNITS, Vector3, add_detail};
 use crate::canvas::{canvas_map, css};
 use crate::geom::v2;
 use crate::material::{Material, Surfaces};
 use std::sync::Arc;
+
+#[cfg(test)]
+mod examples;
+mod homes;
+mod overhead;
+mod singil;
+pub(crate) mod unplaced;
+#[cfg(test)]
+pub(crate) use examples::{Example, sample};
+
+/// Same mounts and fan grille for villas and alley walls.
+pub(super) fn condenser(f: &Frame<'_>, lod: Lod) {
+    homes::condenser(f, lod);
+}
+
+// All the fittings reuse the batch's unit mesh and the common surface.
+fn drum(f: &Frame<'_>, x: f64, y: f64, z: f64, diameter: f64, h: f64, tint: u32) {
+    let a = f.at(x, y, z);
+    f.batch
+        .solid(&UNITS.tube, Mat::BASE, a.x, a.y, a.z, diameter, h, diameter, tint, f.yaw);
+}
+
+fn cable(f: &Frame<'_>, points: &[[f64; 3]], size: f64, tint: u32) {
+    let at = |[x, y, z]: [f64; 3]| f.at(x, y, z);
+    for pair in points.windows(2) {
+        f.batch.rod(Mat::BASE, at(pair[0]), at(pair[1]), size * 0.5, tint, size);
+    }
+}
 
 fn sleeve(x: f64, z: f64) -> Option<PoleCover> {
     match (x, z) {
@@ -22,12 +50,21 @@ fn sleeve(x: f64, z: f64) -> Option<PoleCover> {
 
 /// True when the original half-wrap should be omitted.
 pub(crate) fn distribution_wrap(b: &Batch, p: Vector3, yaw: f64, seed: u32) -> bool {
-    let Some(cover) = sleeve(p.x, p.z) else { return false };
-    add_detail(b, p, "Alley pole cover", |b, lod| {
-        // Tapered host has radius 198 mm at its buried foot and 112 mm at the cap.
-        pole_cover(b, p, yaw, seed, lod, 0.375, cover);
+    // A single existing tile owner per surveyed walk. Houses and garden
+    // walls have independent ground samples and camera distance centres.
+    singil::at_support(b, p);
+    let cover = sleeve(p.x, p.z);
+    let pots = overhead::pot_site(p.x, p.z);
+    if !pots && cover.is_none() {
+        return false;
+    }
+    add_detail(b, p, "Alley pole fittings", |b, lod| {
+        if let Some(kind) = cover {
+            pole_cover(b, p, yaw, seed, lod, 0.375, kind);
+        }
+        overhead::fittings(&Frame::new(b, p, yaw), seed, lod, pots);
     });
-    true
+    cover.is_some()
 }
 
 // Metric running bond, four bricks by twelve courses. UVs on Batch::quad
@@ -36,7 +73,7 @@ pub(crate) fn distribution_wrap(b: &Batch, p: Vector3, yaw: f64, seed: u32) -> b
 const REPEAT_W: f64 = 0.800;
 const REPEAT_H: f64 = 0.804;
 struct FiredClay(Mat);
-fn masonry(kit: &Surfaces) -> Mat {
+pub(super) fn masonry(kit: &Surfaces) -> Mat {
     kit.memo
         .peek(|| {
             let mut map = canvas_map(400., 402., |pen, w, h| {
@@ -114,6 +151,7 @@ impl Villa {
             for &[u, y, w, h] in reveals {
                 self.reveal(b, lod, u, y, w, h);
             }
+            homes::details(self, b, lod);
         });
     }
 
@@ -135,6 +173,12 @@ impl Villa {
                 f.block(x, 0., 0.036, 0.029, h, 0.026, trim);
             }
             f.block(0., h * 0.5 + 0.018, -0.004, w + 0.13, 0.04, 0.058, trim);
+            if matches!(self.metres, 3230 | 3768) {
+                // Narrow lower slide and a latch on the overlapping leaf.
+                // The hardware is inferred from the paired frames.
+                f.block(0., -h * 0.5 + 0.013, 0.025, w, 0.028, 0.054, trim);
+                f.block(0.023, 0., 0.052, 0.036, 0.098, 0.018, 0x85877e);
+            }
         }
     }
 }

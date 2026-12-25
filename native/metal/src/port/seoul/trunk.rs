@@ -199,7 +199,15 @@ pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     let [down, up] = on.roads(d);
     let gap = if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |at| (on.row.roads)(&on.course, at)[1]) };
-    if w == 1. { gap } else { mix(own(), gap, w) }
+    if w == 1. {
+        return gap;
+    }
+    // 수인분당선의 하행은 청량리를 나와 경의중앙선 하행을 건너 상행으로 옮겨 간다. 상행은 그 건너는
+    // 자리에서 단선이 될 때까지 경의중앙선의 하행을 그대로 달린다.
+    if c.line.shared && c.line.code == "Kd" && c.nearest(d).stop.name == "청량리" {
+        return js::max(0., gap);
+    }
+    mix(own(), gap, w)
 }
 /// 줄기를 함께 쓰면서 자기 대피선이 따로 있는 역인가.
 pub fn keeps_loop(c: &Course, name: &str) -> bool {

@@ -101,7 +101,7 @@ pub fn namwirye_yard(b: &Batch, st: &Platform) {
     for t in [77., 90.] {
         lot.bus_roof(path.at(t, bay(t) + 2.5), path.yaw(t), 4.2);
     }
-    for t in [48., 71., 92., 113., 136.] {
+    for t in [48., 71., 92., 116., 136.] {
         lot.lamp(path.at(t, -HALF - 0.75), path.yaw(t) + js::PI / 2., 6.8, 0x8c9296);
     }
     for t in js::through(30., 56., 2.6) {

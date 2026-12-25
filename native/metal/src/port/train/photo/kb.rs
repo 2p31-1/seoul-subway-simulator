@@ -1,6 +1,7 @@
 //! src/train/photo/Kb.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::train::doorway::{HIGH_LIGHT, coat, light};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::photo::ka::incheon;
@@ -86,22 +87,25 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         panel(TRIM, SEAM, l + 0.009, r - 0.009, &|_: f64| 1.681, &|_: f64| 1.986, 0.013, 9., 4.);
         kit.label(if d < 0. { PLACARD.destination } else { PLACARD.service }, false, x, 1.831, 0.476, 0.179, INK, 0.026);
         // Two parallel links on each pantograph wiper, anchored to the grille.
-        for span in [-0.032, 0.032] {
-            let pivot = d * (0.709 + span);
-            let tip = d * (0.955 + span);
-            m.rod(TRIM, rgb(0x24252b), S(0.011)(pivot, 0.531), S(0.075)(pivot, 0.531), 0.033, 8., 0.033, true);
-            m.rod(CHROME, rgb(0x999ea5), S(0.075)(pivot, 0.531), S(0.086)(pivot, 0.531), 0.014, 8., 0.014, true);
-            m.rod(RUBBER, SEAM, S(0.067)(pivot, 0.531), S(0.054)(tip, 1.143), 0.012, 8., 0.012, true);
-        }
-        m.rod(TRIM, MASK, S(0.054)(d * 0.923, 1.143), S(0.054)(d * 0.998, 1.143), 0.016, 8., 0.016, true);
-        m.tube(
-            RUBBER,
-            SEAM,
-            &[0.789, 0.977, 1.143, 1.33, 1.508].into_iter().map(|y| S(0.046)(d * (0.984 + 0.073 * (y - 1.143)), y)).collect::<Vec<_>>(),
-            0.013,
-            6.,
-            false,
-        );
+        let links = [-0.032, 0.032].map(|span| [S(0.067)(d * (0.709 + span), 0.531), S(0.054)(d * (0.955 + span), 1.143)]);
+        m.upright_wiper(&links, [0.789, 1.508].map(|y| S(0.046)(d * (0.984 + 0.073 * (y - 1.143)), y)), || {
+            for span in [-0.032, 0.032] {
+                let pivot = d * (0.709 + span);
+                let tip = d * (0.955 + span);
+                m.rod(TRIM, rgb(0x24252b), S(0.011)(pivot, 0.531), S(0.075)(pivot, 0.531), 0.033, 8., 0.033, true);
+                m.rod(CHROME, rgb(0x999ea5), S(0.075)(pivot, 0.531), S(0.086)(pivot, 0.531), 0.014, 8., 0.014, true);
+                m.rod(RUBBER, SEAM, S(0.067)(pivot, 0.531), S(0.054)(tip, 1.143), 0.012, 8., 0.012, true);
+            }
+            m.rod(TRIM, MASK, S(0.054)(d * 0.923, 1.143), S(0.054)(d * 0.998, 1.143), 0.016, 8., 0.016, true);
+            m.tube(
+                RUBBER,
+                SEAM,
+                &[0.789, 0.977, 1.143, 1.33, 1.508].into_iter().map(|y| S(0.046)(d * (0.984 + 0.073 * (y - 1.143)), y)).collect::<Vec<_>>(),
+                0.013,
+                6.,
+                false,
+            );
+        });
     }
     // Alternating dark louvers, brushed lips and orange inserts on the door.
     let lo = 0.178;
@@ -148,11 +152,24 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     let b = f.floor;
     let at_front = js::abs(z0 + f.length / 2. - 0.48) < 0.001;
     let end = if at_front { js::min(z1, z0 + 0.93) } else { z0 };
-    let top = 0.757;
-    let sill = if js::abs(x) < f.width / 2. - 0.01 { 0.776 } else { 0.819 };
-    for [c, a, t] in [[rgb(0xffffff), 0.506, 0.572], [ORANGE, 0.572, top], [MASK, top, sill]] {
+    // 61a-40203.jpg: the belt lies close below the windows.
+    let top = 0.935;
+    let light = light("Kb").unwrap();
+    let door = f.doors.iter().copied().find(|d| z0 > d - f.door_width / 2. && z1 < d + f.door_width / 2.);
+    if let Some(door) = door {
+        // The leaves are black around the lights and a darker grey than the side below.
+        let mid = (z0 + z1) / 2.;
+        let hole = door + js::sign(mid - door) * f.door_width / 4.;
+        coat(m, MASK, &p, [z0, z1], [b + top, b + 1.857], hole, b, &light);
+        m.sheet(PAINT, rgb(0x8d9096), &p, z0, b + 0.015, z1, b + 0.678, None);
+    }
+    let sill = if door.is_some() { top } else { HIGH_LIGHT[0] - HIGH_LIGHT[1] / 2. + 0.002 };
+    for [c, a, t] in [[rgb(0xffffff), 0.678, 0.746], [ORANGE, 0.746, top], [MASK, top, sill]] {
+        if t <= a {
+            continue;
+        }
         let height = |z: f64, y: f64| {
-            let u = clamp((z - z0 - 0.139 * (top - y) / (top - 0.506)) / 0.72, 0., 1.);
+            let u = clamp((z - z0 - 0.139 * (top - y) / (top - 0.678)) / 0.72, 0., 1.);
             b + mix(-0.225, y, 1. - js::pow(1. - u, 3.))
         };
         if at_front {
