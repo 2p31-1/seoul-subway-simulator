@@ -348,6 +348,13 @@ const SEODONGTAN_STOP: (f64, f64) = (2203., 27.5);
 fn from_byeongjeom(c: &Course, d: f64) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == "P157").map(|s| (d - s.d) * c.dir)
 }
+/// 서동탄 가지가 경부선의 줄기를 떠난 뒤인가. 줄기의 본선을 달리는 장거리 열차는 여기로 들어오지 않는다.
+pub fn on_spur(c: &Course, d: f64) -> bool {
+    // 열차의 앞뒤를 재는 간격만큼 먼저 끝낸다.
+    const LEAD: f64 = 6.;
+    let (home, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    c.line.shared && home.line.code == "K1D" && from_byeongjeom(home, at).is_some_and(|t| t > SPLIT - LEAD)
+}
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
     from_byeongjeom(c, d).filter(|_| c.line.code == "K1D").map_or(0., dive)
@@ -939,6 +946,15 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
     }
     struct Six(Vec<Row<5>>);
     read(&c.memo.peek(|| Six(project(c, "6"))).0, d)
+}
+/// 수원의 두 저상 승강장에 붙은 선로 4~7번. 이 열차에서 본 좌우 거리다. 가운데 둘이 본선의 하행과 상행이고,
+/// 남쪽 목에서 급행 선로에 이어질 때까지 적혀 있다. 줄기에 놓이지 않은 열차는 None.
+pub fn suwon_yard(c: &Course, d: f64) -> Option<[f64; 4]> {
+    struct Yard(Vec<Row<4>>);
+    if c.line.code == "K1S" && reference(c) {
+        return read(&c.memo.peek(|| Yard(project(c, "S"))).0, d);
+    }
+    seen(c, d, &suwon_yard)
 }
 /// 남영 앞뒤의 경부 본선 하행과 상행.
 fn namyeong(c: &Course, d: f64) -> Option<Pair> {
