@@ -644,7 +644,9 @@ fn squeezed(ride: &Ride) -> Option<String> {
         (b.x - a.x).hypot(b.z - a.z) - long
     };
     let steps = ((c.length - 2. * long) / 5.) as usize;
-    let tight: Vec<_> = (0..steps).map(|i| long + i as f64 * 5.).map(|d| (d, gap(d))).filter(|g| g.1 < -0.5).collect();
+    // 용산~구로 셔틀(일반·급행선)은 구로에서 끝난다. 그 너머의 선형은 다른 노선으로 이어 놓은 것이고 열차가 가지 않는다.
+    let there = |d: &f64| ride.runs(*d, OVERRUN);
+    let tight: Vec<_> = (0..steps).map(|i| long + i as f64 * 5.).filter(there).map(|d| (d, gap(d))).filter(|g| g.1 < -0.5).collect();
     let (d, least) = tight.iter().min_by(|a, b| a.1.total_cmp(&b.1))?;
     Some(format!("{}: {} {least:.2} m, 모두 {} m", ride.name, place(c, *d), tight.len() * 5))
 }

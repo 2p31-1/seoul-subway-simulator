@@ -14,6 +14,7 @@ use super::{land, Runs, FILES};
 use seoul_port::course::Course;
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{mat, Mat, Surfaces};
+use seoul_port::scene::gyeongwon_yard::spur_axes;
 use seoul_port::model::{Model, Shape, Topology};
 use seoul_port::scene::guil::guil_limits;
 use seoul_port::scene::guro_junction::guro_bounds;
@@ -327,7 +328,7 @@ impl<'a> Ride<'a> {
                 let edge = !within && (i < 2 || i + 3 > count);
                 if !found.is_empty() && !(edge && self.ends(from, p)) {
                     let depth = self.tell(found, from, *p, "road");
-                    if !self.allowed(from, depth) || own {
+                    if own || !self.allowed(from, depth) && !self.on_spur(from, p[0]) {
                         self.out.hit = self.out.hit.max(depth);
                     }
                     if own {
@@ -336,6 +337,11 @@ impl<'a> Ride<'a> {
                 }
             }
         }
+    }
+    /// 왕십리 구내의 유치선(OSM 672855094와 이어지는 778783885, 1025048905)인가. 어느 계통도 달리지 않는
+    /// 선로라, 거기 들어온 기둥과 난간은 적기만 하고 떨어뜨리지 않는다. 수인분당선에만 있다.
+    fn on_spur(&self, d: f64, x: f64) -> bool {
+        x.abs() > 1. && spur_axes(self.c, d).iter().any(|s| (s - x).abs() < 0.5)
     }
     /// Whether the table has this place with at least that much.
     fn allowed(&self, d: f64, depth: f64) -> bool {
@@ -525,7 +531,7 @@ impl<'a> Ride<'a> {
                 xs.sort_by(f64::total_cmp);
                 for pair in xs.windows(2) {
                     let gap = pair[1] - pair[0];
-                    if gap <= 0.03 || gap >= 3.5 {
+                    if gap <= 0.03 || gap >= 3.5 || pair.iter().any(|x| self.on_spur(d, *x)) {
                         continue;
                     }
                     // A turnout keeps changing its distance.
