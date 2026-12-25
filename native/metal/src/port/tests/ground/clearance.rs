@@ -26,11 +26,15 @@ use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::other_lines::{axis, line_code, other_roads};
+use seoul_port::scene::bridges::spans;
+use seoul_port::scene::seoul_bridges::seoul_bridge;
 use seoul_port::scene::station::Station;
+use seoul_port::scene::street_finish::street_materials;
 use seoul_port::scene::way::{gap_at, siding_at, track_section};
+use seoul_port::scene::world::ground::{BuiltPlot, Grounds, Order, Plot};
 use seoul_port::seoul::seongsu::{seongsu_cell, yard_cell};
 use seoul_port::seoul::track_spacing::shared_route;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::sync::Arc;
 
@@ -410,7 +414,12 @@ impl<'a> Ride<'a> {
                     p[1],
                 );
             }
-            self.runs.note(if what == "road" { "hit" } else { "intercity hit" }, from, depth, 12.);
+            let kind = match what {
+                "road" => "hit",
+                "intercity train" => "intercity hit",
+                _ => what,
+            };
+            self.runs.note(kind, from, depth, 12.);
         }
         most
     }
@@ -640,13 +649,37 @@ impl<'a> Ride<'a> {
 struct Beside {
     earth: f64,
     tracks: f64,
+    /// 길, 보도, 가로 시설물.
+    streets: f64,
+    /// 한강과 하천의 다리.
+    bridges: f64,
 }
 impl Ride<'_> {
+    /// 제 선로의 열차 자리에 들어온 깊이.
+    fn block<'m>(&mut self, models: impl IntoIterator<Item = &'m Model>, a: f64, z: f64, what: &'static str) -> f64 {
+        let mut deep = 0f64;
+        for model in models {
+            let things = Stretch::new(model, self.c, a, z);
+            for d in (0..).map(|j| a + f64::from(j) * SLAB).take_while(|d| d + SLAB <= z) {
+                if d < self.reach[0] || d + SLAB > self.reach[1] {
+                    continue;
+                }
+                let found = self.sweep(&things, d, self.half(d + SLAB / 2.), [0.; 2], [0.; 2]);
+                if !found.is_empty() {
+                    deep = deep.max(self.tell(found, d, [0.; 2], what));
+                }
+            }
+        }
+        deep
+    }
     /// 앱은 선로 토막과 역 말고도 땅과 지도의 다른 철길을 따로 그린다. 그것이 제 선로를 막는지 본다.
-    fn surroundings(&mut self) -> Beside {
+    /// 건물과 심은 나무는 아직 보지 않는다.
+    fn surroundings(&mut self, grounds: &Grounds) -> Beside {
         let (c, land) = (self.c, self.land.clone().unwrap());
         let mut out = Beside::default();
-        let mut models: HashMap<(i32, i32), Model> = HashMap::new();
+        let mut models: HashMap<(i32, i32), (Model, BuiltPlot)> = HashMap::new();
+        let mut decks: HashMap<usize, Model> = HashMap::new();
+        let spans = spans(c);
         for i in 0..(c.length / SECTION).ceil() as usize {
             let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
             for d in (0..).map(|j| a + f64::from(j) * SLAB).take_while(|d| *d < z) {
@@ -676,23 +709,24 @@ impl Ride<'_> {
                 }
             }
             models.retain(|cell, _| near.contains(cell));
+            let tiles = Arc::new(near.iter().copied().collect::<HashSet<_>>());
             for cell in near {
-                let model = models.entry(cell).or_insert_with(|| {
+                let (tracks, streets) = models.entry(cell).or_insert_with(|| {
                     let b = Batch::new(c, &self.kit, "");
                     land.sidetracks(&b, cell);
-                    b.finish()
+                    (b.finish(), grounds.build(Plot::Street(cell), Order::Street(tiles.clone())))
                 });
-                let things = Stretch::new(model, c, a, z);
-                for d in (0..).map(|j| a + f64::from(j) * SLAB).take_while(|d| d + SLAB <= z) {
-                    if d < self.reach[0] || d + SLAB > self.reach[1] {
-                        continue;
-                    }
-                    let found = self.sweep(&things, d, self.half(d + SLAB / 2.), [0.; 2], [0.; 2]);
-                    if !found.is_empty() {
-                        let deep = self.tell(found, d, [0.; 2], "other tracks");
-                        out.tracks = out.tracks.max(deep);
-                    }
+                let deep = self.block([&*tracks], a, z, "other tracks");
+                out.tracks = out.tracks.max(deep);
+                // 길의 조각에는 배경 선로도 들어 있다. 앞에서 걸린 토막은 다시 세지 않는다.
+                if deep == 0. {
+                    out.streets = out.streets.max(self.block(streets.solid(), a, z, "street"));
                 }
+            }
+            decks.retain(|i, _| spans[*i].b > a - 60.);
+            for (i, span) in spans.iter().enumerate().filter(|(_, s)| s.a < z + 60. && s.b > a - 60.) {
+                let deck = decks.entry(i).or_insert_with(|| seoul_bridge(Batch::new(c, &self.kit, ""), span.a, span.b));
+                out.bridges = out.bridges.max(self.block([&*deck], a, z, "bridge"));
             }
         }
         out
@@ -704,14 +738,19 @@ impl Ride<'_> {
 #[test]
 fn neither_earth_nor_other_tracks_block_the_road() {
     let mut failed = vec![];
-    for (key, dir) in lines(&["K4"]).into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]) {
+    // 자료의 자리는 FILES를 처음 열 때 정해진다.
+    let chosen = lines(&["K4"]);
+    let (_, hills, power) = Grounds::load_files().unwrap();
+    for (key, dir) in chosen.into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]) {
         let (c, ground) = land(&key, dir);
         let mut ride = Ride::new(&c);
+        street_materials(&ride.kit);
+        let grounds = Grounds::new(&ground, &ride.kit, hills.clone(), power.clone());
         ride.land = Some(ground);
-        let out = ride.surroundings();
+        let out = ride.surroundings(&grounds);
         let _ = writeln!(std::io::stderr(), "{key} {dir} beside: {out:.2?}");
         ride.runs.list(&key, &c, SLAB);
-        if out.earth > 0. || out.tracks > 0. {
+        if [out.earth, out.tracks, out.streets, out.bridges].iter().any(|v| *v > 0.) {
             failed.push(format!("{key} {dir}: {out:.2?}"));
         }
     }
