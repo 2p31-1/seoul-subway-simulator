@@ -1546,10 +1546,11 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             continue;
         }
         if !WEB_LOOK && st.stop.code == "P159" && s == -c.dir {
-            // Only 24 m of the hall come forward to the square in the east.
+            // Only 24 m of the hall come forward to the square in the east. The wall
+            // stands 14.4 m from the middle, so that the doors of the stairs fit.
             let front = StreetFace::new(b, st.d + c.dir * 1.3, edge, s, &axis);
             sweep(FRONT_PANEL, a, z, &[P(edge + s * 0.1, SLAB - 0.6), P(edge + s * 0.1, hall.top)], hall.wall, 2.4);
-            osandae_front(&front, 13.5, SLAB + 0.05 - front.level);
+            osandae_front(&front, 11.7, SLAB + 0.05 - front.level);
             continue;
         }
         if !WEB_LOOK && st.stop.code == "150" {

@@ -1329,8 +1329,8 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, ra
             nine_gate(b, g, x, y, kind, open);
         }
         if closed_body {
-            // The Bundang Line has blue ends at the wide gate only (18898, 25515, 18897).
-            let steel = suin && i + 2 < posts.len();
+            // The Bundang Line and Namyeong have blue ends at the wide gate only (18898, 25515, 18897, 31235).
+            let steel = (suin || ends == Ends::Wide) && i + 2 < posts.len();
             rail_halls::gate_housing(b, g, x, y, if steel { Ends::Steel } else { ends });
             for s in [-1., 1.] {
                 b.box_(Mat::RUBBER, g + s * 0.796, x, y + 0.72, 0.15, 0.22, 0.012, 0x15191b);
@@ -1475,7 +1475,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, ra
             // Low flaps folded back against the housings.
             // They stay inside the housing on Line 9.
             for o in [0.17, gap - 0.17].into_iter().filter(|_| !nine) {
-                let blue = last && !gold && !suin && ends != Ends::Steel && (rail || code != "K4");
+                let blue = last && !gold && !suin && !matches!(ends, Ends::Steel | Ends::Wide) && (rail || code != "K4");
                 let color = if ends == Ends::Navy { 0x8f3030 } else if blue { 0x3a4f96 } else { 0x31383c };
                 b.box_(GATE_ARM, g, x + o, y + 0.74, 0.022, 0.44, 0.3, color);
             }
@@ -1575,7 +1575,7 @@ pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2]
     for (side, key, w, h) in [(out, print.gates, 6.4, 0.4), (-out, print.out, 4.6, 0.43)] {
         let d = gate + side * 1.1;
         b.box_(Mat::RUBBER, d, middle, y + 2.42, w + 0.06, h + 0.06, 0.12, 0x24282b);
-        b.face(key, d + side * 0.064, middle, y + 2.42, w, h, if side > 0. { PI } else { 0. }, WHITE, 0.);
+        b.face(key, d + side * 0.078, middle, y + 2.42, w, h, if side > 0. { PI } else { 0. }, WHITE, 0.);
         for o in [-0.42, 0.42] {
             b.box_(Mat::STEEL, d, middle + o * w, y + 2.72, 0.035, 0.18, 0.035, 0x7f888b);
         }
@@ -2496,14 +2496,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if !paint.open {
         booth(b, hall, shades.booth.unwrap_or(0x8f7e70), print.booth);
     }
-    // Suspended signs over the gates. Each side reads its own.
+    // Suspended signs over the gates. Each side reads its own. A few millimetres
+    // between face and case are lost far from the origin, so leave 18.
     let hang = |d: f64, x: f64, h: f64, w: f64, high: f64, front: Option<Mat>, rear: Option<Mat>| {
         b.box_(Mat::RUBBER, d, x, h, w + 0.06, high + 0.06, 0.12, 0x24282b);
         if let Some(front) = front {
-            b.face(front, d - 0.064, x, h, w, high, 0., WHITE, 0.);
+            b.face(front, d - 0.078, x, h, w, high, 0., WHITE, 0.);
         }
         if let Some(rear) = rear {
-            b.face(rear, d + 0.064, x, h, w, high, PI, WHITE, 0.);
+            b.face(rear, d + 0.078, x, h, w, high, PI, WHITE, 0.);
         }
         for o in [-0.42, 0.42] {
             let up = roof(d, x + o * w);
@@ -2538,10 +2539,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let ways: Vec<f64> = if open.is_some() { vec![centre] } else { flights.iter().map(|f| f.x).collect() };
     for x in ways {
         hang(w1 + 0.5, x, y + 2.45, 3.2, 0.3, Some(print.out), None);
-        b.face(print.tracks, w1 + 0.566, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
+        b.face(print.tracks, w1 + 0.578, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
         if let Some([r0, _]) = rear {
             hang(r0 - 0.5, x, y + 2.45, 3.2, 0.3, None, Some(print.out));
-            b.face(print.tracks, r0 - 0.566, x, y + 2.45, 3.2, 0.2, 0., WHITE, 0.);
+            b.face(print.tracks, r0 - 0.578, x, y + 2.45, 3.2, 0.2, 0., WHITE, 0.);
         }
     }
     for x in mouths {
@@ -2554,7 +2555,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         if z - gate > 13.5 && right - left > 9. {
             let x = js::max(left + 2.6, js::min(right - 2.6, lane - 0.6));
             hang(at, x, y + 2.42, wide, wide * 96. / 1024., Some(print.out), None);
-            b.face(print.tracks, at + 0.066, x, y + 2.42, wide, wide / 16., PI, WHITE, 0.);
+            b.face(print.tracks, at + 0.078, x, y + 2.42, wide, wide / 16., PI, WHITE, 0.);
         }
         let whole = !vault && !own && !nine && over.is_none() && slats.is_none() && arch.is_none() && flush.is_none() && !paint.coffer && rise == 0.;
         let flat = |d: f64, x: f64| whole && d < sky - 0.4 && crown.as_ref().is_none_or(|(_, oval)| !in_oval(oval, d, x, 0.7));
@@ -2567,7 +2568,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let head = y + 2.44 + 0.36 * k;
         let wide = face_width(&b.course, st, 2.38 * k);
         b.box_(Mat::RUBBER, gate + 1.2, centre, y + 2.44, wide + 0.08 * k, 0.75 * k, 0.17, 0x131719);
-        b.face(labels.led, gate + 1.29, centre, y + 2.44, wide, 0.67 * k, PI, WHITE, 0.);
+        b.face(labels.led, gate + 1.303, centre, y + 2.44, wide, 0.67 * k, PI, WHITE, 0.);
         for o in [-0.3, 0.3] {
             let up = ribbed.and_then(|v| v.over(gate + 1.2, centre + o * wide)).unwrap_or(top);
             b.box_(Mat::STEEL, gate + 1.2, centre + o * wide, (head + up) / 2., 0.035, up - head, 0.035, 0x7f888b);
@@ -2614,7 +2615,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         }
         let x = if s > 0. { left } else { right };
         b.box_(Mat::STEEL, d, x + s * 0.03, y + 1.55, 0.06, h + 0.1, w + 0.1, 0x5e666b);
-        b.face(key, d, x + s * 0.066, y + 1.55, w, h, s * HALF, WHITE, 0.);
+        b.face(key, d, x + s * 0.078, y + 1.55, w, h, s * HALF, WHITE, 0.);
     };
     if hall.windows.is_none() && paint.garden != Some(Garden::Basin) {
         board(gate + 9.6, 1., labels.map, 4.4, 1.1);

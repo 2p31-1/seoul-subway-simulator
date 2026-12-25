@@ -44,6 +44,7 @@ pub fn gate_ends(line: &str, id: &str) -> Ends {
         _ if !line1(line) => Ends::Blue,
         "100-3" | "100-2" | "100-1" | "101" | "106" | "112" | "113" | "116" | "118" | "147" | "157" | "159" => Ends::Steel,
         "P173" => Ends::Rim,
+        "134" => Ends::Wide,
         "160" | "P155" | "P156" | "P157" | "P158" | "P159" | "P160" | "P161" | "P163" | "P164" | "P166" | "P167" => Ends::Navy,
         _ => Ends::Blue,
     }
