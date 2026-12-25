@@ -1,6 +1,7 @@
 //! src/scene/stations/canopies.ts
 use super::bridge_hall::deck_reach;
 use super::sangbong::kiosk;
+use super::susaek_roof;
 use super::undercroft::{croft_bay, croft_hall, undercroft};
 use crate::course::Platform;
 use crate::js::{self, PI};
@@ -125,8 +126,8 @@ pub struct Roof {
     clear: &'static [usize],
     /// Leading segments left open to the sky between the ribs.
     open: usize,
-    /// Undulating edge boards.
-    wave: Option<u32>,
+    /// The whole roof rises and falls along the platform (susaek_roof.rs).
+    wave: bool,
     tint: Option<u32>,
     /// Louvred screen outside the loop tracks.
     screen: Option<u32>,
@@ -173,7 +174,7 @@ const fn roof(h: f64, shape: Shape, rib: Rib) -> Roof {
         wide: false,
         clear: &[],
         open: 0,
-        wave: None,
+        wave: false,
         tint: None,
         screen: None,
         windbreak: None,
@@ -295,7 +296,7 @@ fn gyeongui(id: &str) -> Option<Roof> {
         "K320" => Roof { booth: Some(0xa8b4b6), cladding: true, ..roof(5.1, Bent(5.76, 5.3, 5.76, 0.6), Rib::Beam) },
         "K319" => Roof { machines: row(&[0x8d9396, 0x8d9396]), pair: Some(1.96), girder: Some(0.95), booth: Some(0x9fb0b4), ..roof(5.25, Bent(5.95, 5.5, 5.95, 0.6), Rib::Truss) },
         "K318" => Roof { cladding: true, booth: Some(0x93a4a8), ..roof(4.98, Barrel(5.04, 0.72, 0.6), Rib::Beam) },
-        "K317" => Roof { limbs: true, foot: Some(0.1), pair: Some(1.5), wide: true, sky: Some((1, 4.2, 1)), tint: Some(0x4db4d8), wave: Some(0x8dd3f4), booth: Some(0x2a6fae), ..roof(5.35, Bent(5.62, 6.05, 5.62, 0.7), Rib::Beam) },
+        "K317" => Roof { limbs: true, foot: Some(0.1), pair: Some(1.5), wide: true, wave: true, booth: Some(0x2a6fae), ..roof(5.35, Bent(5.62, 6.05, 5.62, 0.7), Rib::Beam) },
         "K316" => Roof { machines: STEEL, limbs: true, cladding: true, ..roof(5.05, Bent(5.2, 5.62, 5.2, 0.7), Rib::Beam) },
         _ => return None,
     })
@@ -438,7 +439,8 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
         let post_color = details.post_color.or(common.post_color);
         let paint = details.beam.or(common.beam).unwrap_or(0x8e9592);
         let ceiling = lift(details.ceiling.or(common.ceiling).unwrap_or(0x77736c));
-        let skin = 0x9aa19f;
+        // Bright sheets with ribs across the platform (61004, 21553).
+        let skin = 0xc8cdcc;
         let at = |d: f64, q: f64, y: f64| b.coord(d, centre(d) + s * q, y);
         let strip = |u: f64, v: f64, i: usize, glass: bool| {
             let top = [line[i - 1], line[i]].map(|[q, y, _]| P(s * q, y));
@@ -450,7 +452,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 b.sweep_with(key, u, v, &top, color, 1., 3.2, Sweep { shift: Some(&centre), lum, ..Sweep::default() });
                 return;
             }
-            b.sweep_with(Mat::BASE, u, v, &top, skin, 2., 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
+            b.sweep_with(ROOF_DECK, u, v, &top, skin, 1.6, 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
             let lining = row.soffit.filter(|soffit| soffit.0 == i);
             let (key, color, tile) = lining.map_or((ROOF_DECK, ceiling, 0.8), |(_, color)| (Mat::BASE, color, 2.));
             b.sweep_with(
@@ -464,7 +466,12 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 Sweep { shift: Some(&centre), lum: Some(&|_, _, _| 1.5), ..Sweep::default() },
             );
         };
+        let ride = |d: f64| if row.wave { susaek_roof::ride(d, a, pitch) } else { 0. };
         for &[u, v] in &spans {
+            if row.wave {
+                susaek_roof::waves(b, [u, v], [a, pitch], [line[0][0], last[0]], s, &|q| level(&line, q), &centre, ceiling);
+                continue;
+            }
             for i in 1 + row.open..line.len() {
                 let Some((_, pane, _)) = row.sky.filter(|sky| (sky.0..=sky.2).contains(&(i - 1))) else {
                     strip(u, v, i, row.clear.contains(&i));
@@ -521,29 +528,6 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     Sweep { shift: Some(&centre), ..Sweep::default() },
                 );
             }
-            if let Some(wave) = row.wave {
-                for [q, y, _] in [line[0], last] {
-                    // Susaek: a light blue board rises and dips along both eaves.
-                    let count = js::ceil((v - u) / 1.7);
-                    let step = (v - u) / count;
-                    let crest = |d: f64| y + 0.42 + 0.36 * js::sin((d - a) * 2. * PI / 15.3);
-                    for j in js::range(0., count) {
-                        let d = u + j * step;
-                        let e = d + step;
-                        for [m, n] in [[d, e], [e, d]] {
-                            b.quad(
-                                Mat::PAINT,
-                                at(m, q, crest(m) - 0.62),
-                                at(n, q, crest(n) - 0.62),
-                                at(n, q, crest(n)),
-                                at(m, q, crest(m)),
-                                wave,
-                                1.,
-                            );
-                        }
-                    }
-                }
-            }
             if let Some(crown) = row.crown.filter(|_| s > 0.) {
                 let q = line[0][0];
                 let y = line[0][1];
@@ -579,6 +563,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             if cut && js::abs(d - access) < clear + 0.1 {
                 continue;
             }
+            let line: Vec<ProfilePoint> = line.iter().map(|&[q, y, k]| [q, y + ride(d), k]).collect();
             let drop = 0.16;
             let r = if row.rib == Rib::Tube { 0.075 } else { 0.07 };
             for j in js::range(1., line.len() as f64) {
@@ -879,12 +864,14 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                         let from = k * row.pair.unwrap_or(0.);
                         let out = k * reach - from;
                         let bend = |t: f64| [js::pow(t, 2.1), foot + (level(&line, q) - 0.3 - foot) * t];
+                        const SPREAD: f64 = 2.1;
+                        let sag = ride(d) - ride(d + SPREAD);
                         for j in js::range(0., 3.) {
                             let [u, y] = bend(j / 3.);
                             let [v, h] = bend((j + 1.) / 3.);
                             b.rod(Mat::PAINT, at(d, post + from + out * u, y), at(d, post + from + out * v, h), 0.13, color, 0.);
                             for e in [-1., 1.] {
-                                b.rod(Mat::PAINT, at(d + e * 2.1 * u, post + from, y), at(d + e * 2.1 * v, post + from, h), 0.12, color, 0.);
+                                b.rod(Mat::PAINT, at(d + e * SPREAD * u, post + from, y - sag * j / 3.), at(d + e * SPREAD * v, post + from, h - sag * (j + 1.) / 3.), 0.12, color, 0.);
                             }
                         }
                         continue;

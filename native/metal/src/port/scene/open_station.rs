@@ -33,6 +33,8 @@ use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
 use super::stations::escalators::{escalator_pair, escalators};
 use super::stations::stair_house::stair_house;
+use super::stations::roof_tops::{Top, flat_top};
+use super::stations::susaek_roof::stair_tiers;
 use super::stations::maglev::{maglev_station, maglev_steps, maglev_stop};
 use super::stations::gate_room::{GateRoom, bands, column, panels};
 use super::stations::landing::{HEAD, Hollow};
@@ -88,6 +90,7 @@ use super::stations::panel_walls::{battens, panel_wall, panelled};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::ballast::ballast;
 use super::other_lines::{partners, yields_ground, yields_hall};
+use super::stations::hoegi_house::hoegi_house;
 use super::stations::over_halls::{HallLook, hall_gable, hall_look, hall_vault, hall_wings};
 use super::stations::sinnae::sinnae_station;
 use super::stations::undercroft::undercroft;
@@ -1436,7 +1439,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let lobby = cheongnyangni(&c.line.code, &st.stop.code);
     if lobby {
         if let Some([lo, hi]) = hall_span(c, st, lo, hi) {
-            cheongnyangni_hall(b, st, lo, hi);
+            cheongnyangni_hall(b, st, lo, hi, labels.exterior);
         }
         let centres: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).collect();
         cheongnyangni_floor(b, st, &centres, f);
@@ -2732,6 +2735,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 deck_shell(b, st, lo, hi, upper, fascia);
             }
             overpass(b, hall, lo, hi, fascia, false, hall_look(c, st), upper.as_deref());
+            stair_tiers(b, st, &under, hall, upper.as_deref());
         }
         if !b.part {
             station_houses(b, st, labels);
@@ -2739,6 +2743,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         neighbours(b, st, f);
         if !walled {
             hall_wings(b, st, over[0], over[1]);
+            hoegi_house(b, st, labels, bridge_span(c, st, over[0], over[1]));
         }
         if pungsan(c, st) {
             stone_walls(b, st, lo, hi);
@@ -3108,6 +3113,10 @@ pub(super) fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, in
         b.box_(Mat::BASE, d, x, 9.69, span - 0.44, 4.33, 13.62, look.map_or(0x9c9fa1, |look| look.wall));
     }
     b.box_(Mat::PAINT, d, x, 11.93, span + 0.64, 0.36, 14.85, look.map_or(fascia, |look| look.trim));
+    if vault.is_none() && gable.is_none() {
+        let vents = [-0.36, 0.36].map(|q| Top { u: d, v: x + q * span, y: 0., along: 4.9, deep: 2.6, ..Top::default() });
+        flat_top(b, d, x, 12.11, span + 0.64, 14.85, -1., &vents);
+    }
     for q in [-0.36, 0.36].into_iter().filter(|_| vault.is_none() && gable.is_none()) {
         let vent = x + q * span;
         b.box_(Mat::BASE, d, vent, 12.72, 2.52, 1.24, 4.67, 0xbec0bb);

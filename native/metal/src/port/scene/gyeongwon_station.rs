@@ -17,6 +17,7 @@ use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
 use crate::scene::turnout::platform_end;
 use crate::scene::stations::escalators::{escalator_pair, escalators};
+use crate::scene::stations::wangsimni_porch::wangsimni_porch;
 use crate::scene::way::gap_at;
 use std::sync::Arc;
 
@@ -782,6 +783,7 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         }
     }
     wangsimni_mall(b, st);
+    wangsimni_porch(b, st);
 }
 
 // OSM 159603684, 1258113340/41 and 1258207418 give the station plan
@@ -874,24 +876,25 @@ fn wangsimni_mall(b: &Batch, st: &Platform) {
     box_(Mat::BASE, -45.31, -7.27, 25.91, 39.24, 13.43, 51.59, cream);
     box_(Mat::BASE, -45.31, -7.27, 32.63, 39.72, 0.43, 52.24, pink);
     box_(Mat::BASE, 5.14, 5.02, 23.11, 13.98, 7.82, 50.19, cream);
-    box_(Mat::BASE, 4.92, -35.16, 15.16, 15.77, 13.63, 65.49, cream);
+    box_(Mat::BASE, 29.85, -35.16, 15.16, 15.77, 13.63, 15.63, cream);
     box_(Mat::BASE, 80.46, -34.38, 17.44, 18.3, 18.36, 94.58, cream);
     box_(Mat::BASE, 84.84, -35.82, 26.8, 15.11, 0.37, 80.41, 0x75824a);
-    // The west elevation steps out over the passenger drop-off. Keep the
+    // The west elevation steps out over the passenger drop-off. South of it
+    // stands the porch of wangsimni_porch.rs. Keep the
     // road clear beneath the canopy and support it inside the kerb line.
-    box_(Mat::CEMENT, 50., -35.77, 8.07, 15.26, 0.69, 154.91, pink);
-    box_(Mat::BASE, 50., -30.98, 3.21, 9.97, 9.12, 154.86, cream);
-    box_(Mat::BASE, 50., -36.04, 3.08, 0.23, 7.61, 151.63, glass);
-    for t in js::upto(-25., 126., 5.61) {
+    box_(Mat::CEMENT, 74.75, -35.77, 8.07, 15.26, 0.69, 105.41, pink);
+    box_(Mat::BASE, 74.75, -30.98, 3.21, 9.97, 9.12, 105.36, cream);
+    box_(Mat::BASE, 74.75, -36.04, 3.08, 0.23, 7.61, 102.13, glass);
+    for t in js::upto(25.49, 126., 5.61) {
         box_(Mat::CEMENT, t, -36.97, 3.12, 1.39, 9.34, 0.85, cream);
         box_(Mat::LAMP, t + 2.71, -39.92, 7.66, 0.21, 0.09, 4.68, 0xfff1ce);
         box_(Mat::STEEL, t, -43.14, 14.87, 0.29, 12.9, 0.088, 0xaa9381);
     }
     for h in [10.09, 14.04, 17.51] {
-        box_(Mat::BASE, 56.76, -43.64, h, 0.31, 1.89, 137.31, 0x493e36);
-        box_(Mat::BASE, 56.76, -43.83, h, 0.16, 1.71, 136.88, glass);
-        box_(Mat::CEMENT, 56.76, -43.96, h - 1.12, 0.78, 0.32, 138.22, cream);
-        for t in js::through(-11., 124., 2.16) {
+        box_(Mat::BASE, 73.7, -43.64, h, 0.31, 1.89, 103.43, 0x493e36);
+        box_(Mat::BASE, 73.7, -43.83, h, 0.16, 1.71, 103., glass);
+        box_(Mat::CEMENT, 73.7, -43.96, h - 1.12, 0.78, 0.32, 104.34, cream);
+        for t in js::through(23.56, 124., 2.16) {
             box_(Mat::STEEL, t, -43.94, h, 0.18, 1.79, 0.092, 0x896f59);
         }
     }

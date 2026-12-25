@@ -1,4 +1,5 @@
 //! `src/scene/seoul-roads.ts`.
+use super::blue_span::{blue_girders, blue_span};
 use super::bus_routes::{nearby_bus_stops, BusStop};
 use super::bus_shelter::{bus_berth, shelter, Berth};
 use super::campus::{campus_surface, campus_verge};
@@ -362,6 +363,9 @@ impl Builder<'_> {
         let teal = teal_span(row);
         if teal {
             teal_girders(pavement, row, a, b, overlap, &strip, land, floor);
+        }
+        if blue_span(row) {
+            blue_girders(width, [-overlap, length + overlap], &strip);
         }
         if raised
             && !boxed

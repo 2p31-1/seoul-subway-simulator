@@ -786,7 +786,7 @@ fn roof(b: &Batch, a: f64, z: f64, mid: f64, half: f64, f: f64, row: &Island, sh
     let centre = |d: f64| mid + shift(d);
     let along = || Sweep { shift: Some(&centre), ..Sweep::default() };
     let skin: Vec<ProfilePoint> = top.iter().map(|p| P(p[0], p[1] + 0.08)).collect();
-    b.sweep_with(Mat::BASE, a, z, &skin, 0x9aa19f, 2., 3.2, along());
+    b.sweep_with(ROOF_DECK, a, z, &skin, 0xc8cdcc, 1.6, 3.2, along());
     let under: Vec<ProfilePoint> = top.iter().rev().copied().collect();
     b.sweep_with(ROOF_DECK, a, z, &under, row.deck, 0.8, 3.2, Sweep { lum: Some(&|_, _, _| 1.5), ..along() });
     for s in [-1., 1.] {
