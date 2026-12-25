@@ -37,11 +37,18 @@ pub struct Upper<'a> {
     pub bare: &'a dyn Fn(f64, f64, usize) -> bool,
     pub posts: &'a [[f64; 4]],
 }
+/// The branch to Kkachisan.
+fn on_branch(b: &Batch) -> bool {
+    !WEB_LOOK && b.course.line.code == "K2D"
+}
 pub fn side_platform(b: &Batch, id: &str, side: &Side) {
     if ours(b) {
         super::line2_euljiro::platform(b, id, side);
         super::line2_teheran::platform(b, id, side);
         super::line2_gwanak::platform(b, id, side);
+        super::line2_sinchon::platform(b, id, side);
+    }
+    if on_branch(b) {
         super::line2_sinchon::platform(b, id, side);
     }
 }
@@ -50,6 +57,9 @@ pub fn upper_hall(b: &Batch, id: &str, upper: &Upper) {
         super::line2_euljiro::hall(b, id, upper);
         super::line2_teheran::hall(b, id, upper);
         super::line2_gwanak::hall(b, id, upper);
+        super::line2_sinchon::hall(b, id, upper);
+    }
+    if on_branch(b) {
         super::line2_sinchon::hall(b, id, upper);
     }
 }
@@ -117,7 +127,7 @@ pub fn fans(b: &Batch, id: &str) -> Option<Mat> {
 /// Tile patterns on the free lengths of both side walls: `runs` holds those of
 /// the left and of the right wall.
 pub fn hall_walls(b: &Batch, id: &str, hall: &Hall, top: f64, facing: Wall, runs: &[Vec<[f64; 2]>; 2]) {
-    let Some(pattern) = wall_pattern(ROWS, id, 0.).filter(|_| ours(b)) else { return };
+    let Some(pattern) = wall_pattern(ROWS, id, 0.).filter(|_| ours(b) || on_branch(b)) else { return };
     let &Hall { y, gate, left, right, .. } = hall;
     let shade = [(y, 0.82), (y + 1.2, 1.), (top, 0.92)];
     for (i, (x, sign)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {
@@ -552,7 +562,7 @@ mod tests {
     }
     #[test]
     fn every_hall_row_can_be_read() {
-        for id in ["202", "203", "204", "205", "217", "218", "222", "224", "225", "227", "228", "235", "236", "241", "243"] {
+        for id in ["202", "203", "204", "205", "217", "218", "222", "224", "225", "227", "228", "221", "230", "234-1", "234-3", "235", "236", "239", "241", "243"] {
             assert!(wall_pattern(ROWS, id, 0.).is_some(), "{id}");
         }
     }

@@ -1779,6 +1779,8 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
         2 if route == "K2" && matches!(id, "225" | "230") && !WEB_LOOK => Some(DoorFinish { frame: 0x5b5f62, glass: 0x8b9da0, rim: Some(0x34383a), ..SLATE }),
         // Yongdu: pale metal frames under the white head (501, 27379).
         2 if route == "K2S" && id == "211-3" && !WEB_LOOK => Some(DoorFinish { frame: 0xa9aeb1, glass: 0x8b9da0, ..PALE }),
+        // Black frames at Jamsilsaenae (765, 2970, 29776).
+        2 if route == "K2" && id == "217" && !WEB_LOOK => Some(DARK),
         2 => Some(DoorFinish { frame: 0x8e9295, glass: 0x8b9da0, ..PALE }),
         _ => None,
     }
