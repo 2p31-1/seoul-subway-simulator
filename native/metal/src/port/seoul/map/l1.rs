@@ -1274,6 +1274,7 @@ fn far_of_table(c: &Course, d: f64, own: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::seoul::network::Database;
+    use crate::seoul::rail_curves::rounded;
     use std::collections::HashMap;
 
     /// 표는 절대 좌표이고, 나란한 두 선로는 차가 서로 닿지 않을 만큼 떨어져 있다.
@@ -1297,29 +1298,6 @@ mod tests {
             assert!((read(&rows, d).unwrap()[0] - d * 0.1 - 4.).abs() < 1e-9, "{d}");
         }
         assert!(read(&rows, 151.).is_none() && read(&rows, -1.).is_none());
-    }
-    /// OSM의 꺾인 점 `q`를 둥글린 곳. 지도는 분기기를 한 점의 꺾임으로 적지만 실제 레일은 곡선으로 돈다.
-    /// 꺾인 각에서 번호를 얻고(1/N = 2 tan(각/2)), 반지름은 리드 곡선의 기하인 2·궤간·N²로 둔다. 곡선은
-    /// 양옆 변의 절반을 넘지 못하므로, 점이 촘촘한 보통 곡선은 거의 움직이지 않는다.
-    fn rounded([p, q, r]: [[f64; 2]; 3]) -> [f64; 2] {
-        const GAUGE: f64 = 1.435;
-        let leg = |to: [f64; 2]| {
-            let (x, z) = (to[0] - q[0], to[1] - q[1]);
-            let far = js::hypot(&[x, z]);
-            ([x / far, z / far], far)
-        };
-        let ((a, m), (b, n)) = (leg(p), leg(r));
-        let half = (std::f64::consts::PI - (a[0] * b[0] + a[1] * b[1]).clamp(-1., 1.).acos()) / 2.;
-        if !half.is_finite() || half < 1e-4 {
-            return q;
-        }
-        let number = 0.5 / half.tan();
-        let tangent = (2. * GAUGE * number * number * half.tan()).min(m / 2.).min(n / 2.);
-        // 원호의 가운데는 꺾인 점에서 두 변의 가운데 쪽으로 이만큼 들어온다.
-        let inward = tangent * (half / 2.).tan();
-        let (x, z) = (a[0] + b[0], a[1] + b[1]);
-        let size = js::hypot(&[x, z]);
-        [q[0] + x / size * inward, q[1] + z / size * inward]
     }
     #[test]
     fn a_kink_becomes_the_curve_of_a_turnout() {
