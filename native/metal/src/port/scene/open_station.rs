@@ -2328,6 +2328,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 // Either gives way to the stairs and takes the next free bay.
                 if i >= 5. && !roomed {
                     waiting_room(b, mid, center, f, 0xa8bcc0);
+                    fittings::ends::room_bottle(b, &st.stop.code, mid, center, f);
                     roomed = true;
                 } else if i >= bays - 7. && !vended {
                     vended = true;
