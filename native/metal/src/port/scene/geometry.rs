@@ -160,6 +160,9 @@ pub struct Batch {
     model: RefCell<Model>,
     /// Upright boxes placed by `box_`, when a station asks for them.
     pub boxes: RefCell<Option<Vec<BoxCall>>>,
+    /// Columns of a roof that things can hang on: distance, lateral place, half
+    /// the depth and the floor. See `props::placing::platform`.
+    pub uprights: RefCell<Vec<[f64; 4]>>,
     /// Lights placed so far, where a floor is going to mirror them.
     pub lamps: RefCell<Option<Vec<Lamp>>>,
     /// Ballast laid so far, to find where two roads share it.
@@ -210,6 +213,7 @@ impl Batch {
             signs: RefCell::default(),
             model: RefCell::default(),
             boxes: RefCell::default(),
+            uprights: RefCell::default(),
             lamps: RefCell::default(),
             beds: RefCell::default(),
             stands: RefCell::default(),
@@ -347,6 +351,10 @@ impl Batch {
             list.len() - 1
         });
         list[at].instances.push(instance);
+    }
+    /// Notes a column that stands clear of the stairs.
+    pub fn upright(&self, d: f64, x: f64, r: f64, floor: f64) {
+        self.uprights.borrow_mut().push([d, x, r, floor]);
     }
     /// `box(key, d, x, y, w, h, l, c)`. Pass `WHITE` for the default colour.
     pub fn box_<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>) {

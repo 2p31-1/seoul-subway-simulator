@@ -1,4 +1,5 @@
 //! src/scene/incheon-terminal.ts
+use crate::scene::props::placing::platform as fittings;
 use super::platform_details::{platform_details, PlatformDetails};
 use super::station_survey::station_survey;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
@@ -207,6 +208,8 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
             b.box_(Mat::LAMP, d, x, h - 0.25, 0.135, 0.042, 2.54, 0xfff9eb);
         }
     }
+    let eaves = fittings::Edges { from: a, to: z, left: l, right: r, fence: 0., access: st.d, floor: f };
+    fittings::cameras(b, &st.stop.code, &eaves, |_| h - 0.14);
     for (j, t) in js::upto(3., z - a - 1., 10.).enumerate() {
         let d = if dir > 0. { a + t } else { z - t };
         if round {
@@ -217,6 +220,7 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
             b.box_(Mat::CEMENT, d, m, f + 0.26, 0.41, 0.52, 0.43, 0xa8acac);
             b.box_(Mat::PAINT, d, m, f + 0.62, 0.25, 0.2, 0.29, NAVY);
         }
+        b.upright(d, m, if round { 0.3 } else { 0.21 }, f);
         for s in [-1., 1.] {
             b.rod(Mat::BASE, b.coord(d, m, f + 2.52), b.coord(d, m + s * w * 0.38, h - 0.055), 0.071, detail.beam.unwrap_or(ICE), 0.131);
             b.rod(Mat::STEEL, b.coord(d, m, h + 0.14), b.coord(d, m + s * w * 0.49, h - 0.09), 0.072, detail.beam.unwrap_or(METAL), 0.115);

@@ -1,4 +1,5 @@
 //! Same-direction platform pairs seen in src/scene/geumjeong.ts
+use crate::scene::props::placing::platform as fittings;
 use super::track_boards::hang_track_boards;
 use super::catenary::{FLIGHT_ROOM, support, support_beside, supports};
 use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
@@ -1176,6 +1177,10 @@ pub fn geumjeong_station(
                 );
             }
         }
+        let eaves = fittings::Edges { from: a, to: z, left: mid - WIDTH / 2., right: mid + WIDTH / 2., fence: 0., access: st.d, floor: f };
+        fittings::cameras(b, &st.stop.code, &eaves, |_| roof - 0.1);
+        // Beyond the stairs, where no bench stands. The place is an estimate.
+        fittings::machine_row(b, &st.stop.code, st.d + 84. * c.dir, mid, 1., f);
         for i in -12i32..=12 {
             if (5..=8).contains(&i.abs()) {
                 continue;
@@ -1215,6 +1220,7 @@ pub fn geumjeong_station(
                 );
             }
             b.box_(Mat::STEEL, d, mid, f + 0.122, 0.416, 0.244, 0.416, 0x737875);
+            b.upright(d, mid, 0.2, f);
             for o in [-1., 1.] {
                 b.rod(
                     Mat::PAINT,

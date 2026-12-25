@@ -772,6 +772,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                     slab(d, on(f + h - size / 2.), on(f + h + size / 2.), 0.29, 0.51, Color::of(tone));
                 }
                 b.box_(Mat::STEEL, d, x(r - 1.24), f + 0.03, 0.4, 0.06, 0.46, 0x8c9391);
+                b.upright(d, x(r - 1.05), 0.24, f);
             }
         }
         if shed.lattice {

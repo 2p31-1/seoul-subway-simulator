@@ -1918,6 +1918,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     for o in if stair { &[-1.52, 1.52][..] } else { &[0.] } {
                         post(b, d, x + o, f, top, &look, labels, flat, false);
                     }
+                    if !stair {
+                        posts.add(Column { d, x, r: 0.2, floor: f });
+                    }
                     continue;
                 }
                 if whole {
