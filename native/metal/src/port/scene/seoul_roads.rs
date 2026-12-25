@@ -652,6 +652,15 @@ impl Builder<'_> {
             let roof = floor(p.x, p.z, size, size, 0.);
             p.y < roof && p.y + height > roof - ROOF
         };
+        let span = length + width + 8.;
+        let by_rails = floor(cx, cz, span, span, 0.) > f64::NEG_INFINITY;
+        // 옆자리 `q`가 선로 위에 놓이는 구간. 건널목에서는 연석과 분리대를 끊는다.
+        let tracks = |q: f64| -> Vec<[f64; 2]> {
+            match by_rails && !bridge {
+                true => gaps(0., length, |t| !on_rails(at(t, q, 0.13), 0.4, 1.3)).into_iter().map(|(lo, hi)| [lo - 0.3, hi + 0.3]).collect(),
+                false => vec![],
+            }
+        };
         // 보도 옆 비탈의 끝이 닿는 땅에 열차가 다니는지.
         let rails_below = |x: f64, z: f64| on_rails(v3(x, land.ground(x, z), z), 0., 1.3);
         let clear = |p: Vector3, gap: f64| {
@@ -701,6 +710,7 @@ impl Builder<'_> {
             if divided && sign < 0. && !bridge && !freeway {
                 let mut cuts = gone(width * 0.5 - 0.1, width * 0.5 + 0.1);
                 cuts.extend(&inside);
+                cuts.extend(tracks(edge));
                 for [lo, hi] in rest(0., length, &mut cuts) {
                     strip(edge, 0.136, 0.365, 0.34, 0x98988e, lo, hi);
                     if width >= 11. {
@@ -712,7 +722,9 @@ impl Builder<'_> {
             if boxed {
                 continue;
             }
-            let kerbs = rest(0., length, &mut gone(width * 0.5, width * 0.5 + 0.2));
+            let mut cuts = gone(width * 0.5, width * 0.5 + 0.2);
+            cuts.extend(tracks(edge + sign * 0.1));
+            let kerbs = rest(0., length, &mut cuts);
             let broken = |d: f64, r: f64| kerbs.iter().all(|[lo, hi]| d < lo + if *lo > 0. { r } else { 0. } || d > hi - if *hi < length { r } else { 0. });
             if bridge || freeway {
                 let joint = |angle: f64| 0.02 + js::min(1.5, js::max(0., sign * js::tan(angle / 2.) * width * 0.5));
@@ -740,6 +752,10 @@ impl Builder<'_> {
                 // 굽은 길의 안쪽에서는 이웃 토막의 보도와 엇갈려 끝이 튀어나온다.
                 let inner = |angle: f64| js::min(length * 0.45, js::max(0., -sign * js::tan(angle / 2.)) * (width * 0.5 + side * 0.5));
                 let paved = rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side));
+                // 선로와 맞닿은 길에서는 보도를 열차의 자리 밖까지만 깐다. 구간과 남는 폭.
+                let whole = side + 0.1;
+                let fits = |t: f64, reach: f64| !by_rails || !on_rails(at(t, edge + sign * reach, 0.13), 0.3, 1.3);
+                let mut tight: Vec<([f64; 2], f64)> = vec![];
                 // 보도가 끊긴 자리에서는 차도의 옆면이 드러난다. 다른 길이 덮지 않는 곳만 묻는다.
                 if !raised && open {
                     let taken = |x: f64, z: f64| streets.contains(x, z, 0.02) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05);
@@ -754,28 +770,41 @@ impl Builder<'_> {
                     if hi - lo < 0.03 || hi - lo < 4. && lo > 0.1 && hi < length - 0.1 || hi - lo < 2.5 && hi - lo < length * 0.4 {
                         continue;
                     }
-                    for ([lo, hi], [near, far]) in stair_pit::around([lo, hi], [0.1, side + 0.1], &wells) {
-                        strip_in(street, SIDEWALK, edge + sign * (near + far) * 0.5, -0.19, far - near, 0.65, 0xffffff, lo, hi);
+                    let full: Vec<[f64; 2]> = gaps(lo, hi, |t| !fits(t, whole)).into_iter().map(|(lo, hi)| [lo, hi]).collect();
+                    let mut pieces: Vec<([f64; 2], f64)> = full.iter().map(|run| (*run, whole)).collect();
+                    for [lo, hi] in rest(lo, hi, &mut full.clone()) {
+                        let room = |reach: &f64| js::upto(lo, hi, 1.5).chain([hi]).all(|t| fits(t, *reach));
+                        let reach = (1..=8).map(|i| whole - 0.3 * f64::from(i)).find(|reach| *reach < 0.4 || room(reach)).unwrap_or(0.);
+                        tight.push(([lo, hi], reach));
+                        // 한 사람도 서지 못하는 폭이면 깔지 않는다.
+                        if reach >= 0.7 {
+                            pieces.push(([lo, hi], reach));
+                        }
                     }
-                    if !raised && open {
-                        let taken = |x: f64, z: f64| {
-                            streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05)
-                        };
-                        let outside = Brink { at: &at, edge: edge + sign * (side + 0.1), sign, top: road_bank::TOP, ground: &|x, z| land.ground(x, z), taken: &taken };
-                        banks.add(&outside, lo, hi);
-                        // 파인 선로 옆에는 비탈을 눕힐 자리가 없다. 보도 밑을 옹벽으로 막는다.
-                        let face = edge + sign * (side - 0.02);
-                        let drop = |t: f64| {
-                            let p = at(t, face, 0.);
-                            p.y - land.ground(p.x, p.z)
-                        };
-                        let free = |t: f64| {
-                            let foot = at(t, face + sign * 0.6 * js::max(0., drop(t)), 0.);
-                            drop(t) < 0.4 || !rails_below(foot.x, foot.z)
-                        };
-                        for (lo, hi) in gaps(lo, hi, free) {
-                            let deep = js::upto(lo, hi, 2.).chain([hi]).map(drop).fold(0.4, js::max) + 0.3;
-                            strip_in(street, Mat::CEMENT, face, -deep * 0.5, 0.2, deep, 0xb1ada2, lo, hi);
+                    for ([lo, hi], reach) in pieces {
+                        for ([lo, hi], [near, far]) in stair_pit::around([lo, hi], [0.1, reach], &wells) {
+                            strip_in(street, SIDEWALK, edge + sign * (near + far) * 0.5, -0.19, far - near, 0.65, 0xffffff, lo, hi);
+                        }
+                        if !raised && open {
+                            let taken = |x: f64, z: f64| {
+                                streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05)
+                            };
+                            let outside = Brink { at: &at, edge: edge + sign * reach, sign, top: road_bank::TOP, ground: &|x, z| land.ground(x, z), taken: &taken };
+                            banks.add(&outside, lo, hi);
+                            // 파인 선로 옆에는 비탈을 눕힐 자리가 없다. 보도 밑을 옹벽으로 막는다.
+                            let face = edge + sign * (reach - 0.12);
+                            let drop = |t: f64| {
+                                let p = at(t, face, 0.);
+                                p.y - land.ground(p.x, p.z)
+                            };
+                            let free = |t: f64| {
+                                let foot = at(t, face + sign * 0.6 * js::max(0., drop(t)), 0.);
+                                drop(t) < 0.4 || !rails_below(foot.x, foot.z)
+                            };
+                            for (lo, hi) in gaps(lo, hi, free) {
+                                let deep = js::upto(lo, hi, 2.).chain([hi]).map(drop).fold(0.4, js::max) + 0.3;
+                                strip_in(street, Mat::CEMENT, face, -deep * 0.5, 0.2, deep, 0xb1ada2, lo, hi);
+                            }
                         }
                     }
                 }
@@ -803,6 +832,7 @@ impl Builder<'_> {
                 if side > 2. && to - from > 3. {
                     let mut cuts = gone(width * 0.5 + 1.4, width * 0.5 + 1.8);
                     cuts.extend(wells.iter().filter(|(_, q)| q[0] < 1.8 && q[1] > 1.4).map(|w| w.0));
+                    cuts.extend(tight.iter().filter(|(_, reach)| *reach < 1.9).map(|t| t.0));
                     for [lo, hi] in rest(0., length, &mut cuts) {
                         strip(edge + sign * 1.61, 0.14, 0.27, 0.016, 0xd4a545, lo, hi);
                         super::props::placing::guide(street, edge + sign * 1.61, lo, hi, &at);
@@ -903,7 +933,7 @@ impl Builder<'_> {
             const LAMP: f64 = 9.5;
             let lamp = (to - from > 18. || !road_name.is_empty()) && sign > 0.;
             let overhead = (lamp && width >= 10. && forward >= 2. && !freeway && !bridge).then(|| overhead(t)).flatten();
-            if lamp && !blocked(t) && !on_rails(p, 0.66, LAMP) && (bridge || freeway || clear(p, 0.33)) {
+            if lamp && !blocked(t) && !on_rails(p, 1.3, LAMP) && (bridge || freeway || clear(p, 0.33)) {
                 street_lamp(
                     street,
                     signs,
@@ -980,7 +1010,11 @@ impl Builder<'_> {
         }
         for i in 0..forward as u32 {
             let q = (width - 0.62) * 0.5 - (i as f64 + 0.5) * pitch;
-            let symbol = |shape: &Arc<Geometry>, t: f64, side: f64| mark(shape, at(t, q, 0.052), rot, v3(side, 1., 1.), WHITE);
+            let symbol = |shape: &Arc<Geometry>, t: f64, side: f64| {
+                if !on_rails(at(t, q, 0.052), 3., 1.3) {
+                    mark(shape, at(t, q, 0.052), rot, v3(side, 1., 1.), WHITE);
+                }
+            };
             let routes = js::to_uint32(turns).wrapping_shr(i * 3) & 7;
             if limit - from > 9. {
                 if routes == 0 || routes & 2 != 0 {

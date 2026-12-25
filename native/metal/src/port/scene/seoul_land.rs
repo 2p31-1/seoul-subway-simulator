@@ -1078,6 +1078,8 @@ pub struct SeoulLand {
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     /// Entrances with real stairs below the street, by place.
     dug: HashSet<[u64; 2]>,
+    /// 지하차도와 그리로 내려가는 길.
+    bores: Vec<super::underpass::Bore>,
 }
 /// Middles of two short pieces that touch no other track in OpenStreetMap and
 /// lie more than 20 m from the nearest one: ways 1162787856 and 990706383.
@@ -1127,6 +1129,7 @@ impl SeoulLand {
             levels: SidetrackLevels::default(),
             roofs: OnceLock::new(),
             dug: HashSet::new(),
+            bores: vec![],
         };
         out.dig();
         Arc::new(out)
@@ -1136,6 +1139,7 @@ impl SeoulLand {
         use super::{stair_pit, subway_entrances};
         // 지하차도로 내려가는 길.
         let ramps = super::underpass::wells(&self.grade, &|x, z| self.surface.ground(x, z));
+        self.bores = super::underpass::bores(&self.grade, &|x, z| self.surface.ground(x, z));
         for corners in ramps {
             self.surface.add_well(corners);
         }
@@ -1180,7 +1184,7 @@ impl SeoulLand {
         self.attach_one(course);
     }
     fn attach_one(self: &Arc<Self>, course: &Course) {
-        let [planting, ground, pier, under, water, joins, roof, street, yard] = [(); 9].map(|_| Arc::downgrade(self));
+        let [planting, ground, pier, under, water, joins, roof, street, yard, bores] = [(); 10].map(|_| Arc::downgrade(self));
         set_verge_land(course, VergeLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
             ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
@@ -1193,6 +1197,9 @@ impl SeoulLand {
             })),
             street: Some(Box::new(move |x, z| street.upgrade().is_some_and(|l| l.street(x, z).is_some()))),
             yard: Some(Box::new(move |x, z| yard.upgrade().is_some_and(|l| l.yard(x, z)))),
+            bores: Some(Box::new(move |x, z, r| {
+                bores.upgrade().map_or(vec![], |l| l.bores.iter().filter(|b| b.near(x, z).0 < r).copied().collect())
+            })),
             joins: Some(Box::new(move |c, i, j, near| joins.upgrade().map_or(vec![], |l| l.joins(c, (i, j), near)))),
         });
     }

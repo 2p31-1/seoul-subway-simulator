@@ -16,6 +16,7 @@ use super::turnout::platform_access;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
 use crate::course::{Course, Platform};
 use crate::js;
+use super::underpass::Bore;
 use super::way::gap_at;
 use crate::seoul::map::l1::open_roads;
 use crate::lines::smoothstep;
@@ -598,6 +599,46 @@ fn on_bore<'a>(c: &'a Course, a: f64, z: f64, axis: Axis<'a>) -> impl Fn(f64) ->
         own.into_iter().chain(others).fold(f64::NEG_INFINITY, f64::max)
     }
 }
+/// The streets that pass under the bank beside a section, each in a box of its own. The slope is folded
+/// in front of them: grass used to hang over the mouth of the Jeungsan underpass and through its bore.
+struct Streets<'a> {
+    c: &'a Course,
+    bores: Vec<Bore>,
+}
+impl<'a> Streets<'a> {
+    fn new(c: &'a Course, a: f64, z: f64) -> Self {
+        let p = c.frame((a + z) / 2.);
+        let land = verge_land(c);
+        let bores = land.as_ref().and_then(|l| l.bores.as_ref()).map_or(vec![], |near| near(p.x, p.z, (z - a) / 2. + 60.));
+        Self { c, bores }
+    }
+    /// Sweeps go in short steps there, or a slope would reach into the bore between two of them.
+    fn step(&self) -> f64 {
+        if self.bores.is_empty() { 2.5 } else { 0.7 }
+    }
+    fn at(&self, d: f64, x: f64) -> (f64, f64) {
+        let (p, r) = (self.c.frame(d), x * self.c.layout_sign(d));
+        (p.x - p.dz * r, p.z + p.dx * r)
+    }
+    /// How far a slope that starts at `x` may spread (0..1) if it is `reach` wide.
+    fn spread(&self, d: f64, x: f64, side: f64, reach: f64) -> f64 {
+        const GAP: f64 = 0.5;
+        let mut room = f64::INFINITY;
+        for bore in &self.bores {
+            for out in js::upto(0., 24., 4.) {
+                let (u, v) = self.at(d, x + side * out);
+                room = js::min(room, out + 2. * js::max(0., bore.near(u, v).0 - GAP));
+            }
+        }
+        js::max(0.005, js::min(1., room / reach))
+    }
+    /// The lowest level of the folded slope: it ends on the roof of the bore.
+    fn least(&self, d: f64, x: f64) -> f64 {
+        let ((u, v), y) = (self.at(d, x), self.c.frame(d).y);
+        let over = self.bores.iter().map(|b| b.near(u, v)).filter(|(gap, _)| *gap < 0.);
+        over.map(|(_, roof)| js::min(-0.5, roof.map_or(-0.5, |top| top - y))).fold(f64::NEG_INFINITY, js::max)
+    }
+}
 /// The profile of one side: mirrored and reversed for side -1.
 pub fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
     let mut points: Vec<ProfilePoint> = profile.iter().map(|[x, y, k]| [side * x, *y, *k]).collect();
@@ -634,8 +675,11 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     });
     let gravel = [P(0., -0.31), P(0.81, -0.44), P(1.34, -0.48), P(3.08, -1.64), P(4.18, -3.32)];
     let edge = |d: f64| outer(d) + side * 1.72;
-    let clear = before_low_roads(c, a, z, side, &edge, &gravel, -0.6);
-    let narrow = squeeze.is_none() && [a, mid, z].iter().any(|d| clear(*d) < 1.);
+    let streets = Streets::new(c, a, z);
+    let step = streets.step();
+    let low = before_low_roads(c, a, z, side, &edge, &gravel, -0.6);
+    let clear = |d: f64| js::min(low(d), streets.spread(d, edge(d), side, 4.18));
+    let narrow = squeeze.is_none() && ([a, mid, z].iter().any(|d| clear(*d) < 1.) || !streets.bores.is_empty());
     let spread = if narrow { Some(&clear as Axis) } else { squeeze.as_ref().map(|f| f as Axis) };
     if wall.is_some() {
         let curb = |d: f64| outer(d) + side * 1.94;
@@ -669,14 +713,14 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     // the edge of the path beside the ballast (60723, 60636, 60701).
     let green = c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf");
     let least = on_bore(c, a, z, &edge);
-    let down_to = |d: f64, _: f64, y: f64| js::max(y, least(d));
+    let down_to = |d: f64, _: f64, y: f64| js::max(y, js::max(least(d), streets.least(d, shift(d) + side * 1.72)));
     let edge = Sweep { shift: Some(&shift), stretch: spread, height: Some(&down_to), ..Sweep::default() };
     let gravel = if green { &shoulder[..3] } else { &shoulder[..] };
-    b.sweep_with(Mat::STONE, a, z, &sided(side, gravel), 0x988b75, 2.15, 2.5, edge);
+    b.sweep_with(Mat::STONE, a, z, &sided(side, gravel), 0x988b75, 2.15, step, edge);
     if green {
         let grass = [P3(3.06, -0.48, 0.9), P3(4.8, -1.64, 0.96), P(5.9, -3.32)];
-        let edge = Sweep { shift: Some(&shift), lum: Some(&light), stretch: spread, ..Sweep::default() };
-        b.sweep_with(bank_surface(b), a, z, &sided(side, &grass), 0xffffff, 23., 2.5, edge);
+        let edge = Sweep { shift: Some(&shift), lum: Some(&light), stretch: spread, height: Some(&down_to), ..Sweep::default() };
+        b.sweep_with(bank_surface(b), a, z, &sided(side, &grass), 0xffffff, 23., step, edge);
     }
     let axis = |d: f64| shift(d) + side * 5.9 * spread.map_or(1., |s| s(d));
     let ends: Vec<f64> = rail_decks(c).iter().flat_map(|p| [p.a, p.z]).filter(|d| *d > a - 23. && *d < z + 23.).collect();
@@ -684,7 +728,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         [P(0., -3.32), P(3.2, -8.2), P(6.5, -11.2), P(7.5, -11.27), P(15., -18.4), P(16., -18.47), P(23., -25.), P3(25., -36., 0.64)];
     let clear = before_low_roads(c, a, z, side, &axis, &profile, -2.);
     let stretch = |d: f64| {
-        let mut f = clear(d);
+        let mut f = js::min(clear(d), streets.spread(d, axis(d), side, 25.));
         for end in &ends {
             f = js::min(f, smoothstep(0., 23., (end - d).abs()));
         }
@@ -692,7 +736,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     };
     let foot = bank_foot(b, &axis, Some(&stretch), 36.);
     let least = on_bore(c, a, z, &axis);
-    let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), least(d));
+    let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), js::max(least(d), streets.least(d, axis(d))));
     b.sweep_with(
         bank_surface(b),
         a,
@@ -700,7 +744,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         &sided(side, &profile),
         0xffffff,
         23.,
-        2.5,
+        step,
         Sweep { shift: Some(&axis), lum: Some(&light), stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() },
     );
     wall.is_some()
@@ -763,6 +807,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
         }
         0.01 + 0.99 * f
     };
+    let streets = Streets::new(c, a, z);
     let hanyang = (c.line.code == "K4" || c.line.code == "Kd") && c.nearest(mid).stop.name == "한대앞";
     for side in [-1., 1.] {
         let level = !retained && grass_edge_at(c, mid);
@@ -805,7 +850,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
         // The near traffic lane starts about 39 m from that axis. A full slope
         // fits on three approaches but the southbound Line 4 throat is wider.
         let stretch = |d: f64| {
-            let taper = |d: f64| js::min(taper(d), clear(d));
+            let taper = |d: f64| js::min(js::min(taper(d), clear(d)), streets.spread(d, axis(d), side, 23.));
             if !(hanyang && side == c.dir) {
                 return taper(d);
             }
@@ -816,7 +861,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
         };
         let foot = bank_foot(b, &axis, Some(&stretch), 30.);
         let least = on_bore(c, a, z, &axis);
-        let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), least(d));
+        let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), js::max(least(d), streets.least(d, axis(d))));
         let profile = if rooms && retained { &profile[..2] } else { &profile[..] };
         b.sweep_with(
             if retained { Mat::CEMENT } else { bank_surface(b) },
@@ -825,7 +870,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
             &sided(side, profile),
             if retained { 0xa6a39b } else { 0xffffff },
             if retained { 2.42 } else { 23. },
-            2.5,
+            streets.step(),
             Sweep {
                 shift: Some(&axis),
                 lum: if retained { None } else { Some(&light) },

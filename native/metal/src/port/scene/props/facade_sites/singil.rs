@@ -332,6 +332,7 @@ mod tests {
             street: None,
             yard: None,
             joins: None,
+            bores: None,
         }
     }
 

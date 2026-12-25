@@ -755,19 +755,23 @@ fn every_exit_can_be_entered() {
                     format!("앞 {:.1} 옆 {:.1} 높이 {:.1}", x * s + z * k, x * k - z * s, person.feet - from.1)
                 };
                 // 보도 높이로 올린 출구는 보도에서 걸어 올라갈 수 있어야 한다. 가로등이나
-                // 정류장이 막는 자리가 있으므로 둘레의 보도 여덟 곳까지 차례로 본다.
+                // 정류장이 막는 자리가 있으므로 둘레의 보도 열두 곳까지 차례로 본다.
                 let (s, k) = e.yaw.sin_cos();
                 let at = |u: f64, v: f64| (e.x + k * u + s * v, e.z - s * u + k * v);
                 let door = at(0., -e.length / 2. - 1.);
                 let step = doorstep(&*land, e, door.0, door.1);
                 if step > land.ground(door.0, door.1) + 0.01 {
                     println!("  출구 {name} 올림 {:.2} m, 바닥 {step:.2}", step - land.ground(door.0, door.1));
-                    let from: Vec<_> = [7., 10., 5., 13.].into_iter().flat_map(|far| (0..16).map(move |i| (far, f64::from(i) * std::f64::consts::PI / 8.)))
+                    let mut from: Vec<_> = [7., 10., 5., 13.].into_iter().flat_map(|far| (0..16).map(move |i| (far, f64::from(i) * std::f64::consts::PI / 8.)))
                         .map(|(far, turn)| (door.0 + turn.sin() * far, door.1 + turn.cos() * far))
                         .filter(|(x, z)| !at_entrance(*x, *z, 0.5) && land.paving(*x, *z).is_finite())
-                        .take(8)
                         .collect();
+                    // 똑바로 걷기만 하므로 출구의 뒤나 옆에서 떠나면 제 벽에 막힌다. 앞쪽부터 본다.
+                    let ahead = |&(x, z): &(f64, f64)| ((x - door.0) * s + (z - door.1) * k) / (x - door.0).hypot(z - door.1);
+                    from.sort_by(|a, b| ahead(a).total_cmp(&ahead(b)));
+                    from.truncate(12);
                     let mut left = f64::INFINITY;
+                    let mut tried = vec![];
                     for (x, z) in &from {
                         let feet = v3(*x, land.paving(*x, *z).max(land.ground(*x, *z)) + 0.2, *z);
                         world.arrive(Arrival { feet, yaw: 0., d: way[0].d, way: None });
@@ -775,16 +779,26 @@ fn every_exit_can_be_entered() {
                         let near = toward(&mut world, door.0, door.1, 7);
                         let v = 2.6 - e.length / 2.;
                         let inside = at(0., v);
-                        left = left.min(if near == 0. { 0. } else { toward(&mut world, inside.0, inside.1, 4) });
+                        // 출구에서 본 자리(옆, 안쪽)와 높이.
+                        let own = |x: f64, z: f64| format!("({:.1}, {:.1})", (x - e.x) * k - (z - e.z) * s, (x - e.x) * s + (z - e.z) * k);
+                        let stood = |world: &RailWorld| {
+                            let person = &world.view.flight.person;
+                            format!("{} 높이 {:.2} [{}]", own(person.eye.x, person.eye.z), person.feet, blockers(world, &stage))
+                        };
+                        let first = stood(&world);
+                        let rest = if near == 0. { 0. } else { toward(&mut world, inside.0, inside.1, 4) };
+                        left = left.min(rest);
                         if left == 0. {
                             break;
                         }
+                        tried.push(format!("  {}에서 떠나 문 앞까지 {near:.1} m: {first}, 안까지 {rest:.1} m: {}", own(*x, *z), stood(&world)));
                     }
                     if from.is_empty() {
                         println!("{key} {dir} {} 출구 {name} 거리에서: 둘레에 보도 없음", st.stop.name);
                     } else {
                         if !say("거리에서", left) {
                             println!("  막은 것: {}", blockers(&world, &stage));
+                            tried.iter().for_each(|line| println!("{line}"));
                         }
                     }
                 }
