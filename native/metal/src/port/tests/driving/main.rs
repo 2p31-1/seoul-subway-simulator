@@ -12,6 +12,7 @@ mod guide;
 mod junctions;
 mod keys;
 mod lamps;
+mod passing;
 mod radio;
 mod reverser;
 mod route;

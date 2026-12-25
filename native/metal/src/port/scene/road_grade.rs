@@ -668,9 +668,14 @@ impl RoadGrade {
 /// Beside the lanes the pavement needs room too.
 /// 넓은 길과 만나는 토막이 그 길의 가장자리에서 어긋나도 되는 높이. 토막은 곧은 비탈이라
 /// 가파르면 끝이 가로지르는 길 위로 판처럼 튀어나온다(회기역 앞 이문로).
-const STEP_UP: f64 = 0.25;
+const STEP_UP: f64 = 0.15;
 /// 그러느라 교차로에 넘기는 높이의 한도.
-const LOSS: f64 = 1.;
+const LOSS: f64 = 1.5;
+/// 첫 끝이 다른 끝보다 `o`에 가까운가.
+fn near_end(r: &Road, o: &Road) -> bool {
+    let (x, z) = ((o.x + o.u) / 2., (o.z + o.v) / 2.);
+    js::hypot(&[r.x - x, r.z - z]) < js::hypot(&[r.u - x, r.v - z])
+}
 /// 토막마다 교차로를 평평하게 두려면 넘지 말아야 할 높이차. 넓은 길과 만나지 않으면 ∞.
 fn level_junctions(roads: &RoadNetwork, ids: &[RoadId], loose: &[([(usize, usize); 2], f64)]) -> Vec<f64> {
     let mut meets: HashMap<Node, Vec<usize>> = HashMap::new();
@@ -687,9 +692,25 @@ fn level_junctions(roads: &RoadNetwork, ids: &[RoadId], loose: &[([(usize, usize
             return;
         }
         let sine = js::abs((r.u - r.x) * (o.v - o.z) - (r.v - r.z) * (o.u - o.x)) / (l * k);
-        if sine > 0.6 {
-            let reach = js::min(l, o.width / 2. / sine);
-            out[n] = js::min(out[n], STEP_UP / reach * l);
+        if sine <= 0.6 {
+            return;
+        }
+        // 비스듬히 만나면 이 길의 한쪽 가장자리가 더 멀리까지 겹친다.
+        let reach = (o.width / 2. + r.width / 2. * js::sqrt(1. - js::min(1., sine * sine))) / sine;
+        let ends = [node(o.x, o.z), node(o.u, o.v)];
+        let begin = ends.contains(&node(r.x, r.z)) || !ends.contains(&node(r.u, r.v)) && near_end(r, o);
+        // 토막이 짧으면 같은 길의 다음 토막까지 이어진다.
+        let (mut at, mut from, mut left) = (n, begin, reach);
+        for _ in 0..6 {
+            let r = &roads[ids[at]];
+            let l = r.length();
+            out[at] = js::min(out[at], STEP_UP / reach * l);
+            left -= l;
+            let end = if from { node(r.u, r.v) } else { node(r.x, r.z) };
+            let next = meets[&end].iter().copied().find(|k| *k != at && roads[ids[*k]].salt == r.salt && r.salt != 0.);
+            let Some(next) = next.filter(|_| left > 1.) else { break };
+            let o = &roads[ids[next]];
+            (at, from) = (next, node(o.x, o.z) == end);
         }
     };
     for list in meets.values() {
@@ -875,7 +896,7 @@ mod tests {
         let rows = [road(10., 10., 50., 10., 20.), road(50., 10., 90., 10., 20.), road(50., 10., 50., 50., 12.), road(50., 50., 50., 90., 12.), road(90., 10., 90., 40., 6.)];
         let ids: Vec<RoadId> = rows.into_iter().map(|r| roads.push((0, 0), r)).collect();
         let drops = level_junctions(&roads, &ids, &[]);
-        assert!((drops[2] - 1.).abs() < 1e-9, "10 m에 0.25 m: {drops:?}");
+        assert!((drops[2] - 0.6).abs() < 1e-9, "10 m에 0.15 m: {drops:?}");
         assert!(drops[3].is_infinite() && drops[4] < 1.);
         assert!((drops[0], drops[1]) != (f64::INFINITY, f64::INFINITY), "12 m 길도 넓다");
     }
