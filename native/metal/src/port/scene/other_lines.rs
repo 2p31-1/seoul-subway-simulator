@@ -771,7 +771,7 @@ pub fn blocks(c: &Course, d: f64, x: f64, level: f64) -> bool {
     own.into_iter().chain(others).any(|(road, up)| up < level - 3. && js::abs(road - x) < CLEAR)
 }
 /// 선로 중심에서 기둥 중심까지의 가장 짧은 거리. 차량 한계 1.9 m에 기둥의 반 폭과 여유를 더했다.
-const CLEAR: f64 = 3.4;
+pub const CLEAR: f64 = 3.4;
 /// 옆 선로의 서쪽 끝이 다른 노선의 상행에 붙는 분기기. 두 선로는 거의 곧게 엇갈리므로, 엇갈리는
 /// 자리 앞뒤를 상행에 접하는 호로 바꾸고 텅레일에서 끝낸다.
 struct Blade {
@@ -854,8 +854,9 @@ type Side<'a> = &'a dyn Fn(f64) -> Option<[f64; 3]>;
 /// `o`의 옆을 `side`만큼 떨어져 달리는 선로를 `c`의 거리로 옮긴다.
 fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], side: Side, keep: &dyn Fn(&Point) -> bool) -> Vec<Road> {
     let far = reach(c, o);
-    // 약 48도까지.
-    let (least, jump) = if crossing(c, o) || parting(c, &c.line.code, &o.line.code) { (0.67, 5.) } else { (ALONG, 2.) };
+    // 약 48도까지. 망우를 지나 굴로 드는 경춘선에서 경의중앙선은 어귀 앞에서 20도 넘게 벌어진다.
+    let mangu = c.line.shared && matches!((&*c.line.code, &*o.line.code), ("Kf" | "KfG", "Kc"));
+    let (least, jump) = if mangu || crossing(c, o) || parting(c, &c.line.code, &o.line.code) { (0.67, 5.) } else { (ALONG, 2.) };
     let heading = |u: f64| {
         let at = |u: f64| side(u).filter(|_| crossing(c, o)).map(|[x, ..]| o.place(u, x, 0.));
         let (p, q) = (at(u - 1.)?, at(u + 1.)?);
