@@ -436,7 +436,7 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
         m.housing(TRIM, rgb(0x21272b), P(0., 1.03, 0.13), [0.45, 0.144, 0.44], 0.028, 'z', 4.);
         m.fill(PAINT, rgb(0xffc020), &(|x: f64, y: f64| P(x, y, -0.094)), &[[0., 1.086], [-0.053, 0.991], [0.053, 0.991]]);
         // Dark wall behind the bumper, up to the lip.
-        m.box_(TRIM, rgb(0x1f2427), P(0., 0.91, 0.52), [half * 1.86, 0.33, 0.3]);
+        m.box_(TRIM, rgb(0x1f2427), P(0., 0.905, 0.505), [half * 1.86, 0.32, 0.3]);
         m.box_(RUBBER, rgb(0x21272b), P(0., 1.026, -0.097), [0.012, 0.035, 0.006]);
     }
     for d in SIDES {

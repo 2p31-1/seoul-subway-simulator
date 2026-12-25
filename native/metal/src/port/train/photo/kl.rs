@@ -30,6 +30,8 @@ pub fn long_light(code: &str) -> bool {
 /// https://2427junction.com/61a-8ui03.jpg
 pub const LIGHT: f64 = 1.6;
 pub const POST: f64 = 0.58;
+/// Where the dark band and the strip along the sill start.
+const LEAD: f64 = 0.41;
 
 pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let S = moulding(
@@ -153,7 +155,12 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     // Narrow blue cantrail, deep charcoal kick strip with a curved leading corner.
     if !door {
         let end = if f.doors.iter().copied().any(|d| js::abs(z1 - d + f.door_width / 2.) < 0.01) { z1 + f.door_width } else { z1 };
-        m.sheet(PAINT, TEAL, &P, z0, b + 1.979, end, b + 2.13, None);
+        if cab {
+            // One dark shape with the band below, its upper corner rounded.
+            m.patch(PAINT, TEAL, &(|u: f64, v: f64| P(mix(z0 + LEAD + 0.2 * js::pow(v, 3.), end, u), b + mix(1.973, 2.13, v))), 1., 10.);
+        } else {
+            m.sheet(PAINT, TEAL, &P, z0, b + 1.973, end, b + 2.13, None);
+        }
         if cab {
             paint(m, Operator::Ui, Slot::Word, &P, z0 + 0.444, b + 0.437, -side * 0.5, 0.25);
             m.sheet(PAINT, rgb(0x174278), &P, z0 + 0.154, b + 0.252, z0 + 1.191, b + 0.269, None);
@@ -161,7 +168,7 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     }
     let lo = if door { 0.015 } else { -0.218 };
     if cab {
-        m.patch(PAINT, MASK, &(|u: f64, v: f64| P(z0 + (z1 - z0) * u, b + lo + v * (0.074 - lo) * js::sqrt(js::min(1., u * 4.)))), 10., 1.);
+        m.patch(PAINT, MASK, &(|u: f64, v: f64| P(mix(z0 + LEAD, z1, u), b + lo + v * (0.074 - lo) * js::sqrt(js::min(1., u * 9.)))), 24., 1.);
     } else {
         m.sheet(PAINT, MASK, &P, z0, b + lo, z1, b + 0.074, None);
     }

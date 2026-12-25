@@ -4,6 +4,7 @@ use crate::train::util::*;
 use crate::js;
 use crate::train::photo::{has_photo_model, kl, km, photo_stripe};
 use crate::train::doorway;
+use crate::train::partition::panels_start;
 use crate::train::crew_window::{CrewLimits, CrewWindow, crew_limits, crew_window};
 use crate::train::woojin::{woojin_side};
 use crate::train::arex::{airport_side, airport_stripe};
@@ -695,7 +696,14 @@ let CrewWindow { size, dc, left, right, fixed_width, single, z, .. } = crew_wind
 if single {
 let [level, tall] = doorway::side_light(&f.code).unwrap_or([1.277, 0.916]);
 let dark_frame = f.code == "Kb";
-panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + level, ww: if f.code == "Km" { km::FRONT_LIGHT[1] } else if long { kl::LIGHT } else { z1 - z0 - 0.66 }, wh: tall, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame || matches!(&*f.code, "Kl" | "Km" | "Kp")), interior_finish: None, moulded_reveal: None, window_z: Some(z), frame: None });
+let ww = if f.code == "Km" { km::FRONT_LIGHT[1] } else if long { kl::LIGHT } else { z1 - z0 - 0.66 };
+// The black surround starts at the glass. Ahead of it the mask is painted on.
+let glass = if dark_frame { z0 } else { z - ww / 2. - 0.012 };
+if glass > z0 {
+m.sheet(painted(f), f.body, &side_at(o), z0, b - 0.225, glass, eave, None);
+m.sheet(LINING, CREAM, &side_at(i), z0, b - 0.225, glass, eave, None);
+}
+panel(m, &Bay { z0: glass, z1, bottom: b - 0.225, top: eave, wy: b + level, ww, wh: tall, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame || matches!(&*f.code, "Kl" | "Km" | "Kp")), interior_finish: None, moulded_reveal: None, window_z: Some(z), frame: None });
 if dark_frame {
 m.sheet(PAINT, BLACK_FRAME, &side_at(o + side * 0.002), z0, b + 1.735, z1, b + g.door_height, None);
 }
@@ -956,7 +964,7 @@ if f.code == "Kj" && j == f.doors.len() as f64 {
 // white panel. https://2427junction.com/61a-8u101.jpg
 let split = a + 0.9;
 panel(m, &Bay { z1: split, ww: 0.6, window_z: Some(a + 0.45), dark_frame: Some(true), ..bay });
-panel(m, &Bay { z0: split, ww: 0., window_z: None, ..bay });
+panel(m, &Bay { z0: split, ww: 0., window_z: None, dark_frame: None, ..bay });
 } else {
 panel(m, &Bay { dark_frame: Some(f.code == "Kb" || f.code == "Kj"), ..bay });
 }
@@ -1087,10 +1095,11 @@ let crown = f.height - eave;
 let soffit = ceiling - (if f.code == "K5" || f.code == "K6" { 0.019 } else { 0.087 });
 let cap = |a: f64, z: f64| [half * js::sin(a), eave + crown * js::pow(js::max(0., js::cos(a)), 0.58), z];
 // The cove stays inside a nose that narrows.
-let cove = js::max(front, g.shoulder - 0.3);
+let panels = panels_start(f, g);
+let cove = js::max(panels, g.shoulder - 0.3);
 let start = g.shoulder + if f.code == "Kj" && g.shoulder > front { super::automated::VAL_BROW } else { 0. };
 m.patch(painted(f), color, &(|u: f64, v: f64| cap((u - 0.5) * js::PI, mix(start, back, v))), if m.detailed { 32. } else { 14. }, 1.);
-m.box_(LINING, rgb(0xe7e6e0), [0., ceiling + 0.016, (front + back) / 2.], [(half - 0.24) * 2., 0.038, back - front]);
+m.box_(LINING, rgb(0xe7e6e0), [0., ceiling + 0.016, (panels + back) / 2.], [(half - 0.24) * 2., 0.038, back - panels]);
 for sign in SIDES {
 let p = [[sign * (half - 0.116), eave - 0.006, cove], [sign * (half - 0.193), soffit, cove], [sign * (half - 0.366), ceiling, cove]];
 m.loft(LINING, rgb(0xd5d5d1), &p, &p.iter().copied().map(|[x, y, _]| [x, y, back]).collect::<Vec<_>>(), false);

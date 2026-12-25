@@ -303,9 +303,17 @@ pub fn extinguisher(m: &CoachMesh, x: f64, y: f64, z: f64) {
     m.box_(RUBBER, rgb(0x24282a), [x, y + 0.215, z + 0.06], [0.1, 0.05, 0.03]);
 }
 
+/// Where the panels of the ceiling begin.
+pub fn panels_start(f: &TrainSpec, g: &CarSpace) -> f64 {
+    // Behind the glass of the U Line, which leans back this far.
+    if f.code == "Kj" && g.shoulder > g.front { g.shoulder + 0.02 } else { g.front }
+}
 /// Where the lamps and the straps begin. Without a wall they run on almost to
 /// the windscreen (61a-8gp20.jpg, 61a-8ui13.jpg, 61a-7d123.jpg).
 pub fn ceiling_start(f: &TrainSpec, g: &CarSpace) -> f64 {
+    if f.code == "Kj" && g.shoulder > g.front {
+        return panels_start(f, g);
+    }
     if f.code == "Kg" && g.cab_back - g.front > 1. {
         return HEADER - f.length / 2.;
     }
