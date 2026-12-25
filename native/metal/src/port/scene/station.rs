@@ -2344,7 +2344,10 @@ impl Core {
                 let orange = self.outdoor && orange_pads(&self.c.line.code, &st.stop.code);
                 let own = self.finish.and_then(|p| p.doors);
                 let red = self.outdoor && red_doorways(&self.c.line.code, &st.stop.code);
-                let marks = if yard || orange {
+                let marks = if orange && self.c.line.code != "Kg" {
+                    // One row: Namdong Induspark, Sari, Yamok and Jungang.
+                    Some(Doors::Single)
+                } else if yard || orange {
                     Some(Doors::Pads)
                 } else if red {
                     Some(Doors::Studs)
