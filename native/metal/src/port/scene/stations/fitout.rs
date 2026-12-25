@@ -24,7 +24,7 @@ use crate::scene::open_station::Apron;
 use crate::scene::platform_details::{forest_bay, platform_details};
 use crate::scene::platform_finish::{GLOSS_PAVING, PAVING_PITCH, ROOF_DECK, WALL_GRAIN, Wall, floor_finish};
 use crate::scene::signs::Signs;
-use crate::scene::spare_cars::car_centres;
+use crate::scene::spare_cars::door_centres;
 use crate::scene::way::gap_at;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -497,7 +497,8 @@ struct Room<'a> {
     mid: f64,
     dir: f64,
     end: f64,
-    cars: Vec<f64>,
+    /// The middle of every door along the platform.
+    gates: Vec<f64>,
     gold_line: bool,
     arex_line: bool,
     /// Free height of Terminal 1, with one end under the glass vault.
@@ -635,7 +636,7 @@ pub fn fit_station(
         mid,
         dir,
         end,
-        cars: car_centres(&b.course, st),
+        gates: door_centres(&b.course, st),
         hall,
         gold_line: b.course.line.code == "Km",
         arex_line: b.course.line.code == "Ke",
@@ -904,54 +905,51 @@ impl Room<'_> {
     }
     /// Golden studs at each door, joined by one guide line along the platform.
     fn door_pads(&self, edge: f64, s: f64) {
-        let &Self { b, st, fit, a, z, f, ref cars, gold_line, arex_line, .. } = self;
+        let &Self { b, st, fit, a, z, f, ref gates, gold_line, arex_line, .. } = self;
         let at = |u: f64| edge + s * u;
-        for car in cars {
-            for off in &b.course.line.train.doors {
-                let d = car - off;
-                if gold_line {
-                    door_marks(b, d, &at, f);
-                    continue;
-                }
-                let pad = tint(fit.pad, 0.9);
-                if arex_line {
-                    door_studs(b, d, &at, f, st.stop.code == "A042", pad);
-                } else {
-                    b.sweep(self.studs(), d - 0.98, d + 0.98, &[P(at(0.44), f + 0.014), P(at(1.02), f + 0.014)], pad, 0.29, 2.);
-                }
-                for o in if arex_line { &[][..] } else { &[-1., 0., 1.] } {
-                    let q = d + o * 0.8;
-                    b.sweep_with(
-                        Mat::PAINT,
-                        q - 0.13,
-                        q + 0.13,
-                        &[P(0., f + 0.018), P(-s * 0.2, f + 0.018)],
-                        0x26272a,
-                        1.,
-                        0.13,
-                        Sweep {
-                            shift: Some(&|_| at(1.02)),
-                            stretch: Some(&|t| js::max(0., 1. - js::abs(t - q) / 0.13)),
-                            ..Default::default()
-                        },
-                    );
-                }
-                if fit.feet {
-                    // Discs 0.36 m across, the pair of soles towards the doors.
-                    for (o, u) in [-1.62, -1.18, 1.18, 1.62].into_iter().flat_map(|o| [1.35, 1.95].map(|u| (o, u))) {
-                        b.pole(Mat::PAINT, d + o, at(u), f + 0.008, 0.18, 0.006, 0xf2cf1c);
-                        for k in [-0.055, 0.055] {
-                            b.box_(Mat::PAINT, d + o + k, at(u - 0.03), f + 0.013, 0.11, 0.004, 0.066, 0x2a2822);
-                            b.box_(Mat::PAINT, d + o + k, at(u + 0.075), f + 0.013, 0.06, 0.004, 0.052, 0x2a2822);
-                        }
+        for &d in gates {
+            if gold_line {
+                door_marks(b, d, &at, f);
+                continue;
+            }
+            let pad = tint(fit.pad, 0.9);
+            if arex_line {
+                door_studs(b, d, &at, f, st.stop.code == "A042", pad);
+            } else {
+                b.sweep(self.studs(), d - 0.98, d + 0.98, &[P(at(0.44), f + 0.014), P(at(1.02), f + 0.014)], pad, 0.29, 2.);
+            }
+            for o in if arex_line { &[][..] } else { &[-1., 0., 1.] } {
+                let q = d + o * 0.8;
+                b.sweep_with(
+                    Mat::PAINT,
+                    q - 0.13,
+                    q + 0.13,
+                    &[P(0., f + 0.018), P(-s * 0.2, f + 0.018)],
+                    0x26272a,
+                    1.,
+                    0.13,
+                    Sweep {
+                        shift: Some(&|_| at(1.02)),
+                        stretch: Some(&|t| js::max(0., 1. - js::abs(t - q) / 0.13)),
+                        ..Default::default()
+                    },
+                );
+            }
+            if fit.feet {
+                // Discs 0.36 m across, the pair of soles towards the doors.
+                for (o, u) in [-1.62, -1.18, 1.18, 1.62].into_iter().flat_map(|o| [1.35, 1.95].map(|u| (o, u))) {
+                    b.pole(Mat::PAINT, d + o, at(u), f + 0.008, 0.18, 0.006, 0xf2cf1c);
+                    for k in [-0.055, 0.055] {
+                        b.box_(Mat::PAINT, d + o + k, at(u - 0.03), f + 0.013, 0.11, 0.004, 0.066, 0x2a2822);
+                        b.box_(Mat::PAINT, d + o + k, at(u + 0.075), f + 0.013, 0.06, 0.004, 0.052, 0x2a2822);
                     }
                 }
-                if fit.pads {
-                    continue;
-                }
-                let near = at(if arex_line { 0.93 } else { 1.04 });
-                b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(near, f + 0.014), P(at(1.46), f + 0.014)], tint(0xfff0dc, 0.9), 0.29, 3.2);
             }
+            if fit.pads {
+                continue;
+            }
+            let near = at(if arex_line { 0.93 } else { 1.04 });
+            b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(near, f + 0.014), P(at(1.46), f + 0.014)], tint(0xfff0dc, 0.9), 0.29, 3.2);
         }
         if !fit.pads {
             b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
@@ -1011,7 +1009,7 @@ impl Room<'_> {
         }
     }
     fn door_side(&self, edge: f64, s: f64) {
-        let &Self { b, st, fit, a, z, f, y, roof, ref cars, gold_line, arex_line, .. } = self;
+        let &Self { b, st, fit, a, z, f, y, roof, ref gates, gold_line, arex_line, .. } = self;
         let at = |u: f64| edge + s * u;
         if let Some(bore) = fit.bore {
             self.lining(edge, s, bore);
@@ -2208,9 +2206,7 @@ impl Room<'_> {
     /// The train door nearest to `want`, the first of two as near.
     fn door_near(&self, want: f64) -> Option<f64> {
         let away = |q: f64| js::abs(q - want);
-        let doors = &self.b.course.line.train.doors;
-        let every = self.cars.iter().flat_map(|car| doors.iter().map(move |off| car - off));
-        every.reduce(|p, q| if away(q) < away(p) { q } else { p })
+        self.gates.iter().copied().reduce(|p, q| if away(q) < away(p) { q } else { p })
     }
 
     /// Black sign case on two black hangers.
@@ -3057,9 +3053,7 @@ impl Room<'_> {
             // One guide strip runs across from door to door outside the totem and
             // meets another from the fare gates. Photos 6363, 19298 and 30561.
             let away = |q: f64| js::abs(q - mid - e * 8.6);
-            let doors = &b.course.line.train.doors;
-            let every = self.cars.iter().flat_map(|car| doors.iter().map(move |off| car - off));
-            let cross = every.reduce(|p, q| if away(q) < away(p) { q } else { p }).unwrap_or(mid);
+            let cross = self.gates.iter().copied().reduce(|p, q| if away(q) < away(p) { q } else { p }).unwrap_or(mid);
             let (last, pad) = (mid + e * (st.half - 1.), tint(0xfff0dc, 0.9));
             let wide = [P(centre - half + 0.82, f + 0.012), P(centre + half - 0.82, f + 0.012)];
             b.sweep(self.guides(), cross - 0.15, cross + 0.15, &wide, pad, 0.29, 3.2);

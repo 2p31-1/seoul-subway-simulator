@@ -97,7 +97,7 @@ sheet!(Placard A PLACARD (2048., ATLAS_HEIGHT) {
     korail 2. = [1382., 3724., 544., 130.];
     metro_strip 2. = [792., 3854., 1256., 242.];
     destination 7. = [0., 0., 768., 192.];
-    service 2. = [768., 0., 256., 192.];
+    service 7. = [768., 0., 256., 192.];
     number 16. = [1024., 0., 480., 192.];
     emblem 2. = [1504., 0., 192., 192.];
     line 2. = [1696., 0., 352., 192.];
@@ -312,7 +312,7 @@ fn exterior_identity(c: &Pen, spec: &TrainSpec, destination: &str, service: &str
         });
     }
     draw(c, A.destination, css("#080d14"), |w, h| {
-        if (code == "K3" || code == "K4") && !train.is_empty() {
+        if matches!(code, "K3" | "K4" | "KeX") && !train.is_empty() {
             text(c, destination, 242., 98., 131., colors[0], 680., 455.);
             text(c, &train, 622., 98., 110., colors[1], 590., 249.);
         } else {

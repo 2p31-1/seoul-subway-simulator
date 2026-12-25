@@ -5,7 +5,7 @@
 //! cargo run --release --example coach-view -- <folder> K4 K1:5111 K3/front,side,roof
 //! ```
 //!
-//! The views `saloon`, `seats`, `bay` and `ceiling` are from inside.
+//! The views `saloon`, `seats`, `bay`, `back` and `ceiling` are from inside.
 //! `NEAR=1` draws the car you stand beside, `FAR=1` the one at the end of the line.
 //! Writes `<code>-<car>-<view>.png`. The cars are lead, coach and rear, seen
 //! as in the depot: every cab points away from its own body.
@@ -55,6 +55,7 @@ fn view(name: &str, l: f32, floor: f32) -> Option<(V, V, f32)> {
         "saloon" => ([0.1, floor + 1.6, -l + 3.2], [0., floor + 1.15, l], 62.),
         "seats" => ([-0.2, floor + 1.65, -1.6], [1.1, floor + 0.55, 0.9], 62.),
         "bay" => ([0., floor + 1.55, l - 6.4], [0., floor + 1.1, l], 66.),
+        "back" => ([-0.15, floor + 1.55, l - 2.9], [0., floor + 1.1, 0.], 62.),
         "ceiling" => ([0.1, floor + 1.3, -2.], [0.5, floor + 2.1, 0.8], 70.),
         _ => return None,
     })

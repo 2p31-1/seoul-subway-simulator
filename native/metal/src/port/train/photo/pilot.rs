@@ -36,7 +36,16 @@ pub fn pilot(m: &CoachMesh, f: &TrainSpec, face: Surface) {
         let y = mix(LOW, LIP, v);
         at((2. * u - 1.) * edge(y), y)
     }), 2. * n, 1.);
-    m.round(RUBBER, BLACK, face, 0., b + 0.038, 0.77, 0.1, 0.045, 5.);
+    // Strips that follow the bend of the front, or the front would come through the middle.
+    let notch = |u: f64| {
+        let x = 0.385 * js::sin((u - 0.5) * js::PI);
+        let t = clamp((js::abs(x) - 0.34) / 0.045, 0., 1.);
+        (x, 0.005 + 0.045 * js::sqrt(1. - t * t))
+    };
+    m.patch(RUBBER, BLACK, &(|u: f64, v: f64| {
+        let (x, half) = notch(u);
+        face(x, b + 0.038 + half * (2. * v - 1.))
+    }), if m.distant { 10. } else { 24. }, 1.);
     for s in SIDES {
         // Closer steps in the round corner.
         let rise = |v: f64| mix(LIP, b, v * v);

@@ -390,7 +390,7 @@ fn gap_fillers(c: &Course, st: &Platform) -> Vec<GapFiller> {
     let mut out = vec![];
     for i in js::upto(0., t.count, 1.) {
         let centre = c.car(st.d, i);
-        for &dz in &t.doors {
+        for dz in t.doors_of(i as usize) {
             let d = c.shift(centre, -dz);
             let sill = c.body_edge(centre, dz, side, None);
             if edge - sill <= 0.112 {
@@ -2217,7 +2217,7 @@ impl Core {
             let mut positions = vec![];
             for i in js::upto(0., t.count, 1.) {
                 let centre = c.car(st.d, i);
-                positions.extend(t.doors.iter().map(|dz| c.shift(centre, -dz)));
+                positions.extend(t.doors_of(i as usize).map(|dz| c.shift(centre, -dz)));
             }
             js::sort_by(&mut positions, |a, b| a - b);
             let leaves = Arc::ptr_eq(&self.slide_a.course, c).then_some([&self.slide_a, &self.slide_b]);
@@ -2313,13 +2313,13 @@ impl Core {
         if self.c.track.beside_run.is_some() {
             for i in js::range(0., t.count) {
                 let centre = self.c.car_beside(st.d, i);
-                beside.extend(t.doors.iter().map(|dz| self.c.shift_beside(centre, -dz)));
+                beside.extend(t.doors_of(i as usize).map(|dz| self.c.shift_beside(centre, -dz)));
             }
             beside.sort_by(f64::total_cmp);
         }
         for i in js::upto(0., t.count, 1.) {
             let centre = self.c.car(st.d, i);
-            positions.extend(t.doors.iter().map(|dz| self.c.shift(centre, -dz)));
+            positions.extend(t.doors_of(i as usize).map(|dz| self.c.shift(centre, -dz)));
         }
         let own = self.gap_steps();
         js::sort_by(&mut positions, |a, b| a - b);
@@ -3740,9 +3740,7 @@ impl Core {
     }
     /// Middle of every door of a train that stands at the platform.
     fn door_centres(&self) -> Vec<f64> {
-        let (t, half) = (&self.c.line.train, self.c.half_train);
-        let car = |i: f64| t.doors.iter().map(move |dz| self.st.d + half - (i + 0.5) * t.length - dz);
-        js::range(0., t.count as f64).flat_map(car).collect()
+        self.c.line.train.all_doors().map(|ahead| self.st.d + ahead).collect()
     }
     /// Broad flights on islands have a double rail down the middle.
     fn middle_rail(&self) -> bool {
