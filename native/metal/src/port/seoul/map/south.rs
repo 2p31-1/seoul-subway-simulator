@@ -381,6 +381,8 @@ pub fn bores_part(c: &Course) -> Option<f64> {
 /// 반대 선로까지의 거리. `own`은 역과 구간의 식이 낸 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     let own = mapped_spread(c, d, own);
+    // 동작대교의 거더와 아치는 두 선로가 나란한 것으로 지었다. OSM은 4.3~5.3 m로 흔들린다.
+    let own = if c.line.code == "K4" { mix(4.8, own, super::solo::off_bridge(c, d)) } else { own };
     // 좌우 부호가 바뀌는 점에서 0을 지나야 상행 선로가 옆으로 뛰지 않는다.
     let own = own * smoothstep(0., 60., from_change(c, d));
     let s = c.nearest(d);

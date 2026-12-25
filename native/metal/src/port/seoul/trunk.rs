@@ -521,6 +521,25 @@ pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
                 own.elevation_source = there.elevation_source.clone();
             }
         }
+        // 굴 입구의 비율은 정차 노드 사이에서 잰 것이라, 역의 가운데에서 자른 구간에는 맞지 않는다.
+        if !row.between() && first < last {
+            // 줄기와 다른 높이로 달리는 곳(서울 급행의 대방 지하차도)의 입구는 제 것이다.
+            let split = |d: f64| {
+                let [at, lay] = [d + shift, course.place(d + shift, 0., 0.).y];
+                (row.levels)(&course, at).is_some_and(|y| js::abs(y[0] - lay) > 1.5)
+            };
+            let limit = |inside: f64, own: f64| track.zones.iter().find(|q| q[1] == inside).map_or(own, |q| q[2]);
+            let mouths: Vec<[f64; 3]> = course
+                .track
+                .zones
+                .iter()
+                .map(|q| [q[0] - shift, q[1], limit(q[1], q[2])])
+                .filter(|q| q[0] > a && q[0] < z && !split(q[0]))
+                .collect();
+            track.zones.retain(|q| q[0] <= a || q[0] >= z || split(q[0]));
+            track.zones.extend(mouths);
+            track.zones.sort_by(|p, q| p[0].total_cmp(&q[0]));
+        }
         let far = |edge: bool, reach: f64| if edge && !row.between() { f64::INFINITY } else { reach };
         track.trunks.push(On {
             from: a - far(first == 0, row.reach[0]),

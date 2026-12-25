@@ -95,15 +95,16 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         "K7" => mix(own, mapped, off_bridge(c, d)),
         // 당산철교는 상판 하나에 두 선로가 나란하다. OSM에서는 곧은 데가 3.70~3.78 m, 굽은 데를
         // 지나 4.04~4.15 m이고, 굽기 시작하는 100 m에서만 두 선의 점이 어긋나 6.4 m까지 벌어진다.
-        // 잠실철교는 4.2~4.7 m로 고르므로 그대로 쓴다.
         "K2" if c.frame(d).x < 0. => mix(own, mapped, off_bridge(c, d)),
+        // 잠실철교는 4.2~4.6 m인데 잠실나루 쪽 끝 90 m에서 3.5 m까지 준다. 거더에 맞춰 고르게 둔다.
+        "K2" => mix(4.4, mapped, off_bridge(c, d)),
         _ => mapped,
     }
 }
 /// 한강 다리 위에서 0, 벗어나면 1. 상판과 트러스는 두 선로가 나란한 것으로 지었고, OSM의 두
 /// 선이 다리 위에서 흔들리는 것은 그린 이의 오차로 본다. 승강장의 간격은 끝까지 같아야 하므로,
 /// 승강장이 다리에 가까우면 그 사이에서만 옮기고, 붙어 있으면(자양) 승강장 끝부터 다리 위에서 옮긴다.
-fn off_bridge(c: &Course, d: f64) -> f64 {
+pub(super) fn off_bridge(c: &Course, d: f64) -> f64 {
     const EASE: f64 = 60.;
     let side = |edge: f64, out: f64| {
         let s = c.nearest(edge);
