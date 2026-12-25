@@ -136,6 +136,22 @@ pub fn shuttle_south(c: &Course, d: f64) -> Pair {
     let joining = smoothstep(1182., 1217., past);
     [ends(&SHUTTLE_DOWN).unwrap_or(0.), ends(&SHUTTLE_UP).map_or(up, |x| mix(x, up, joining))]
 }
+/// 구로 남쪽의 갈림에서 그 두 선로를 `c`의 배치 좌표로. 모형(guro_junction.rs)이 그려 `neighbour_roads`에는 없다.
+pub fn shuttle_axes(c: &Course, d: f64) -> Vec<f64> {
+    if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
+        return vec![];
+    }
+    let (trunk, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    if !(YARD..1217.).contains(&past_guro(trunk, at)) {
+        return vec![];
+    }
+    let (p, sign) = (c.frame(d), c.layout_sign(d));
+    let from_here = |x: f64| {
+        let q = trunk.place(at, x * trunk.layout_sign(at), 0.);
+        ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * sign
+    };
+    shuttle_south(trunk, at).map(from_here).to_vec()
+}
 /// 그 높이. 하행은 옆 고가와 함께 경인선을 넘고, 상행은 그 고가 밑으로 내려간다. 추정.
 pub fn shuttle_levels(c: &Course, d: f64) -> Option<Pair> {
     const DOWN: [[f64; 3]; 3] = [[YARD, 21.9, 0.], [510., 20.5, 0.], [808., 26.3, 0.]];
@@ -277,6 +293,13 @@ const BYEONGJEOM: [Pair; 18] = [
     [-495., 0.], [-440., 3.6], [-360., 3.7], [-320., 4.], [-280., 4.8], [-240., 5.5], [-200., 6.7], [-160., 8.3], [-120., 9.4], [-105., 9.4],
     [105., 9.4], [120., 9.5], [160., 9.2], [200., 7.3], [240., 4.7], [280., 1.2], [300., 0.2], [312., 0.],
 ];
+/// 군포의 바깥 대피선. 승강장이 없고, 완행이 서 있는 동안 급행이 지나간다. 역에서 하행으로 잰 거리와 옆 완행까지의
+/// 거리다. 하행은 OSM 496138765이고, 거기서는 3.1 m라 두 열차가 닿으므로 4.1 m로 벌린다(추정).
+/// 상행은 OSM 1201388183이고, 승강장의 북쪽 끝에서 0.2 m 벌린다.
+const GUNPO: [Pair; 4] = [[-353., 0.], [-280., -4.1], [190., -4.1], [251., 0.]];
+const GUNPO_UP: [Pair; 9] = [
+    [-357., 0.], [-280., 0.8], [-200., 1.8], [-150., 3.4], [-110., 4.1], [0., 4.8], [55., 6.], [130., 3.6], [250., 0.],
+];
 /// 병점 상행. 승강장은 곧게 짓는데 OSM은 북쪽 끝이 1.7 m 가깝다.
 const BYEONGJEOM_UP: [Pair; 19] = [
     [-520., 16.3], [-480., 17.6], [-440., 20.2], [-400., 19.9], [-360., 19.5], [-320., 19.4], [-280., 20.1], [-240., 20.9], [-200., 22.2],
@@ -321,9 +344,9 @@ fn seodongtan_levels(c: &Course, d: f64) -> Option<Pair> {
     Some([y, y + down])
 }
 /// 구로의 갈림을 지난 신창 하행이 고가에서 내려오는 동안 상행과 본선이 땅 위에 남는 구간. 끝에서는
-/// 높이차가 0.3 m다. 기준 선형의 거리다.
+/// 높이차가 0.3 m다. 서동탄행은 그 줄기를 달리고, 광명셔틀의 하행도 그 옆에서 함께 내려온다. 기준 선형의 거리다.
 pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
-    if c.line.code != "K1S" || !reference(c) {
+    if !matches!(&*c.line.code, "K1S" | "K1D" | "K1G") || !reference(c) {
         return None;
     }
     Some([guro_station(c)? + FORK, gasan(c)? - GASAN - 35.])
@@ -331,6 +354,14 @@ pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
 pub fn climbs(c: &Course, d: f64) -> bool {
     let (c, d) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
     climb_ends(c).is_some_and(|[a, z]| (a..z).contains(&d))
+}
+/// 구로 남쪽의 갈림을 지난 뒤의 광명셔틀 상행인가. 하행이 신창행 고가 옆과 비탈을 달리는 동안에도 두 방향은
+/// 하행에서 지은 같은 장면을 본다.
+pub fn past_the_fork(c: &Course, d: f64) -> bool {
+    let Some(lane) = c.track.lane.as_ref().filter(|_| c.line.code == "K1G" && c.line.shared) else { return false };
+    let (c, d) = (&*lane.course, lane.reference(d));
+    // 구내 모형이 끝나는 곳을 품은 조각부터.
+    past_guro(c, d) >= FORK - 60. && gasan(c).is_some_and(|at| d < at)
 }
 /// 상행이 저만의 길로 내려가 있는 곳인가.
 pub fn dives(c: &Course, d: f64) -> bool {
@@ -421,9 +452,43 @@ pub fn south(c: &Course, d: f64) -> Pair {
     let own = || [0., gap_at(c, d)];
     guro_layout(c, js::min(d, yard_end(c))).filter(|_| past_guro(c, d) < YARD + 400.).map_or_else(own, |g| [g.positions[2], g.positions[0]])
 }
-/// K1S의 급행. 병점에서는 완행이 서는 섬의 반대쪽 선로에 선다.
+/// K1S의 급행. 병점에서는 완행이 서는 섬의 반대쪽 선로에 서고, 군포에서는 바깥 대피선으로 완행을 앞지른다.
+/// 군포의 건넘선은 북쪽이 본선에서 완행으로, 남쪽이 완행에서 본선으로 가는 것이라 앞지르는 데 쓰지 못한다.
 pub fn rapid(c: &Course, d: f64) -> Pair {
-    onto_loop(c, d, "P157")
+    loops(c, d).unwrap_or_else(|| onto_loop(c, d, "P157"))
+}
+/// 군포의 바깥 대피선 [하행, 상행]. 줄기가 그린다.
+fn loops(c: &Course, d: f64) -> Option<Pair> {
+    let t = gunpo(c, d).filter(|t| *t > GUNPO_UP[0][0] && *t < GUNPO[3][0])?;
+    Some([along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t)])
+}
+/// 군포가 가장 가까운 역인 곳에서, 군포에서 하행으로 잰 거리.
+fn gunpo(c: &Course, d: f64) -> Option<f64> {
+    if c.line.code != "K1S" || !reference(c) {
+        return None;
+    }
+    let st = c.nearest(d);
+    (st.stop.code == "P150").then_some(d - st.d)
+}
+/// 군포에서 나란히 선 다른 열차의 좌우 거리. 완행에서는 바깥 대피선의 급행이고, 급행에서는 승강장의 완행이다.
+/// 대피선이 끝난 곳에서는 두 열차가 한 선로를 달린다.
+pub fn passed_at(c: &Course, d: f64) -> Option<f64> {
+    fn roads(c: &Course, d: f64) -> Option<[f64; 4]> {
+        seen(c, d, &roads).or_else(|| gunpo(c, d).map(|t| [along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t), 0., gap_at(c, d)]))
+    }
+    let [down, up, local_down, local_up] = roads(c, d)?;
+    let (outer, local) = if c.dir > 0. { (down, local_down) } else { (up, local_up) };
+    Some(if js::abs(outer) > js::abs(local) { outer } else { local })
+}
+/// 이 자리의 `open_roads` 앞의 둘이 대피선이고 뒤의 둘은 줄기가 옆 선로로 그리는 본선인가.
+pub fn on_loops(c: &Course, d: f64) -> bool {
+    if let Some(lane) = &c.track.lane {
+        return on_loops(&lane.course, lane.reference(d));
+    }
+    if let Some((trunk, at, _)) = beside_view(c, d) {
+        return on_loops(trunk, at);
+    }
+    loops(c, d).is_some()
 }
 /// 서울 급행. 수원까지 본선을 달리고 남쪽의 건넘선에서 완행 선로로 들어온다.
 pub fn limited(c: &Course, d: f64) -> Pair {
@@ -599,7 +664,7 @@ fn ridden_mains(c: &Course, d: f64) -> Option<Pair> {
 }
 /// 병점은 셋째 선로만 있는 역으로, 금정은 4호선과 섬을 나누는 역으로 짓는다. 그 앞뒤에서도 본선은
 /// 끊기지 않고 완행 두 선로 사이를 지나간다.
-fn passing_mains(c: &Course, d: f64) -> Option<Pair> {
+pub fn passing_mains(c: &Course, d: f64) -> Option<Pair> {
     if !passing(c).iter().flatten().any(|[from, to]| d > *from && d < *to) {
         return None;
     }
@@ -654,7 +719,8 @@ pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
     end.map_or(own, |run| st.d + side * run)
 }
 /// 구내 모형이 없는 곳에서 줄기가 함께 그리는 선로: 급행 하행·상행, 본선 하행·상행.
-/// 노량진~신도림, 구로~가산디지털단지, 수원 남쪽의 건넘선이다. 뒤의 두 곳에서는 급행 자리에 완행을 적는다. 이 열차에서 본 좌우 거리와, 이 열차의 레일에서 잰 높이다.
+/// 노량진~신도림, 구로~가산디지털단지, 수원 남쪽의 건넘선이다. 뒤의 두 곳에서는 급행 자리에 완행을, 군포에서는
+/// 바깥 대피선을 적는다. 이 열차에서 본 좌우 거리와, 이 열차의 레일에서 잰 높이다.
 pub fn open_roads(c: &Course, d: f64) -> Option<[[f64; 2]; 4]> {
     let x = open_axes(c, d)?;
     let y = c.frame(d).y;
@@ -666,6 +732,8 @@ fn open_axes(c: &Course, d: f64) -> Option<[f64; 4]> {
         return Some(x);
     }
     let pairs = in_the_open(c, d).then(|| [fast(c, d), main_line(c, d)]);
+    let mains = || passing_mains(c, d).unwrap_or_else(|| [siding_at(c, d), far_siding_at(c, d)]);
+    let pairs = pairs.or_else(|| loops(c, d).map(|out| [out, mains()]));
     let [[a, b], [e, f]] = pairs.or_else(|| Some([[0., gap_at(c, d)], south_mains(c, d).or_else(|| passing_mains(c, d)).or_else(|| links(c, d)).or_else(|| north_mains(c, d))?]))?;
     Some([a, b, e, f])
 }
@@ -685,7 +753,7 @@ fn open_levels(c: &Course, d: f64) -> Option<[f64; 4]> {
         let [a, b] = main_levels(c, d).unwrap_or([y; 2]);
         return Some([y, y + c.beside(d), a, b]);
     }
-    if passing_mains(c, d).or_else(|| links(c, d)).is_some() {
+    if passing_mains(c, d).or_else(|| links(c, d)).or_else(|| loops(c, d)).is_some() {
         return Some([y, y + c.beside(d), y, y + c.beside(d)]);
     }
     let [a, b] = main_levels(c, d).unwrap_or([y; 2]);
@@ -712,6 +780,8 @@ pub fn open_limits(c: &Course) -> Vec<f64> {
     out.extend(guro_station(c).map(|at| at + FORK));
     out.extend(gasan(c).map(|at| at - GASAN));
     out.extend(passing(c).into_iter().flatten().flatten());
+    let gunpo = c.stations.iter().find(|s| s.stop.code == "P150").map(|s| s.d);
+    out.extend(gunpo.into_iter().flat_map(|at| [GUNPO_UP[0][0], GUNPO[0][0], GUNPO_UP[8][0], GUNPO[3][0]].map(|t| at + t)));
     out
 }
 
@@ -1195,6 +1265,31 @@ mod tests {
                 assert!([0, 1, 2].iter().all(|&i| most(true, i) < 0.5), "{key} {}: {}", part[0].0, list(true));
             }
         }
+    }
+    /// 군포의 대피선은 양 끝에서 완행에 닿고, 승강장에 선 완행 옆을 닿지 않고 지난다.
+    #[test]
+    fn the_loops_of_gunpo_clear_the_local() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1S");
+        let at = c.stations.iter().find(|s| s.stop.code == "P150").unwrap().d;
+        let mut last = [0.; 2];
+        for t in -380_i32..=280 {
+            let d = at + t as f64;
+            let [down, up] = rapid(&c, d);
+            let off = [-down, up - gap_at(&c, d)];
+            for (i, (p, q)) in last.iter().zip(&off).enumerate() {
+                assert!(js::abs(p - q) < 0.12, "{t} m 선로 {i}: {p:.2} → {q:.2}");
+                assert!(t.abs() > 105 || *q > 3.9, "{t} m 선로 {i}: {q:.2}");
+            }
+            if let Some(r) = open_roads(&c, d).filter(|_| on_loops(&c, d)) {
+                assert!(js::abs(r[0][0] - down) + js::abs(r[1][0] - up) < 1e-9 && r[2][0] > 4. && r[3][0] < gap_at(&c, d) - 3.4, "{t} m {r:?}");
+            }
+            let there = |own: usize| passed_at(&db.trunk("K1S")[own], if own == 0 { d } else { c.length - d }).unwrap();
+            // 완행에서 본 급행. 상행은 왼쪽이 바깥이라 부호가 뒤집힌다.
+            assert!(js::abs(there(0) - down) < 1e-9 && js::abs(js::abs(there(1)) - off[1]) < 0.1, "{t} m {:.2} {:.2} {off:?}", there(0), there(1));
+            last = off;
+        }
+        assert!(last == [0.; 2]);
     }
     /// 노량진~신도림의 옆 선로는 구내 모형의 배치와 끊김 없이 이어지고 서로 닿지 않는다.
     #[test]

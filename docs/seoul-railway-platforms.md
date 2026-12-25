@@ -59,10 +59,6 @@
 
 왕십리 자판기 세 대의 양끝에는 [보관함](https://m.blog.naver.com/qkrtmdwns0x/222624363301)이 하나씩 있다. 사진 한 장으로 정했다.
 
-## 왕십리 에스컬레이터 위의 방
+## 왕십리 계단 위의 대합실
 
-경의중앙선 승강장에서 올라가는 에스컬레이터 위로 천장, 들보와 건물 바닥을 뚫고, 건물 속에 대합실이 들어갈 방을 비웠다. 치수는 [gyeongwon_station.rs](../native/metal/src/port/scene/gyeongwon_station.rs)의 `WANGSIMNI_ROOM`, `WANGSIMNI_FLOOR`, `WANGSIMNI_WELL`에 있다.
-
-- 방은 길이 48 m, 폭 16.4 m다. 크기와 자리는 모두 **추정**이다. 전차선과 수인분당선 승강장을 피하도록 잡았고, 실측 자료는 없다.
-- 방 바닥은 에스컬레이터 위쪽 디딤판과 같은 높이(선로 좌표로 7.17 m)다.
-- 천장의 작은 등은 대합실 사진([1](https://commons.wikimedia.org/wiki/File:Korail_Wangsimni_Station_Ticket_Gate.JPG), [2](https://blog.hamatokotan.com/station/kr/wangsimni/))을 따랐고, 간격은 추정이다.
+경의중앙선과 수인분당선 두 섬의 계단 위로 천장, 들보와 건물 바닥을 뚫고, 건물 속에 대합실을 둔다. 치수는 [gyeongwon_station.rs](../native/metal/src/port/scene/gyeongwon_station.rs)의 `WANG_ROOM`, `WANG_SIDES`, `WANG_FLOOR`, `WANG_WELL`에 있다. 평면의 크기와 자리는 모두 **추정**이며 실측 자료는 없다.

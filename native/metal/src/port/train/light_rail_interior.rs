@@ -295,6 +295,10 @@ fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f
             // Towards the windscreen the row ends without a panel. A pole rises from
             // the corner of the seat and sweeps back to the rail overhead, and a bar
             // joins it to the side. https://2427junction.com/61a-8gp20.jpg
+            // The one on the side of the desk would cross its gauges, so it is left out.
+            if s > 0. {
+                continue;
+            }
             let foot = z + 0.06;
             let pole: Vec<_> = js::range(0., 13.)
                 .map(|i| {

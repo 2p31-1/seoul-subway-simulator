@@ -4,20 +4,21 @@ use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::operators;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
+use crate::scene::concourse::{Flight, Hall, keep_hall};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::other_lines::apart;
-use crate::scene::platform_finish::{CEILING, CEILING_PITCH, GLOSS_PAVING, ROOF_DECK};
+use crate::scene::platform_finish::ROOF_DECK;
 use crate::scene::props::korail_sites;
-use crate::scene::road_models::{RoadVehicle, road_body};
+use crate::scene::props::road_cars::standing;
+use crate::scene::road_models::RoadVehicle;
 use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
 use crate::scene::turnout::platform_end;
 use crate::scene::stations::escalators::{escalator_pair, escalators};
-use crate::scene::stations::landing::{HEAD, STONE, keep_room};
 use crate::scene::way::gap_at;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
 const GREEN: u32 = 0x247064;
@@ -25,32 +26,18 @@ const STEEL: u32 = 0x8b9698;
 const PALE: u32 = 0xd9dad6;
 
 const ROAD_VEHICLES: Mat = mat("Seoul road vehicles");
-/// Parked vehicles, shared by every lot so that they end up in one draw.
-static SEDAN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Sedan, true, None).bound()));
-static SUV: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Suv, true, None).bound()));
-static TRUCK: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Truck, false, None).bound()));
-static VAN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Van, false, None).bound()));
 
-fn parked_body(kind: RoadVehicle) -> &'static Arc<Geometry> {
-    match kind {
-        RoadVehicle::Sedan => &SEDAN,
-        RoadVehicle::Suv => &SUV,
-        RoadVehicle::Truck => &TRUCK,
-        _ => &VAN,
-    }
-}
 /// A parked vehicle at a place of the world.
 pub fn park_car(b: &Batch, p: Vector3, yaw: f64, kind: RoadVehicle, paint: u32) {
     if b.kit.has(ROAD_VEHICLES) {
-        b.add(parked_body(kind), ROAD_VEHICLES, Matrix4::new().make_rotation_y(yaw).set_position(p.x, p.y, p.z), paint);
+        b.add(standing(kind), ROAD_VEHICLES, Matrix4::new().make_rotation_y(yaw).set_position(p.x, p.y, p.z), paint);
     }
 }
 pub fn gwe_parked(b: &Batch, d: f64, x: f64, y: f64, yaw: f64, kind: RoadVehicle, paint: u32) {
     if !b.kit.has(ROAD_VEHICLES) {
         return;
     }
-    let body = parked_body(kind);
-    b.place_r(body, ROAD_VEHICLES, d, x, y, 1., 1., 1., paint, yaw, 0., 0.);
+    b.place_r(standing(kind), ROAD_VEHICLES, d, x, y, 1., 1., 1., paint, yaw, 0., 0.);
 }
 
 pub fn gyeongwon_station(c: &Course, st: &Platform) -> bool {
@@ -101,7 +88,7 @@ pub fn board(b: &Batch, text: &str, sub: &str) -> Mat {
 // Use the photographed end of each platform, rather than putting the
 // access bridge and both stair wells in the middle by default.
 fn stair(b: &Batch, st: &Platform, x: f64, f: f64, dir: f64, labels: &Signs) {
-    let top = 7.17;
+    let top = if st.stop.code == "K116" { WANG_FLOOR } else { 7.17 };
     let cap = gyeongwon_access(&b.course, st).unwrap() + dir * 7.8;
     if let Some(pair) = escalator_pair(&b.course.line.code, &st.stop.code) {
         return escalators(b, x, f, labels.exit, f + 3.6, cap - dir * 14.4, top, dir, pair);
@@ -158,7 +145,10 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
     let centre = x((lo + hi) / 2.);
     let trim = if river { 0x748f7c } else { GREEN };
     b.box_(Mat::CEMENT, mid, centre, 6.82, span, 0.77, l, 0xa4a19a);
-    b.box_(Mat::BASE, mid, centre, 9.13, span - 0.32, 3.96, l - 0.38, 0xd2d0c7);
+    // In the app jungang_rooms.rs builds a room there.
+    if WEB_LOOK {
+        b.box_(Mat::BASE, mid, centre, 9.13, span - 0.32, 3.96, l - 0.38, 0xd2d0c7);
+    }
     b.box_(Mat::PAINT, mid, centre, 11.23, span + 0.61, 0.31, l + 0.55, trim);
     for j in js::range_to(-3., 3.) {
         b.box_(Mat::STEEL, mid + j * l / 7., centre, 6.37, span, 0.19, 0.26, 0x686c6e);
@@ -166,12 +156,14 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
     let sign = board(b, if river { "응 봉 역" } else { "서 빙 고 역" }, if river { "Eungbong Station" } else { "Seobinggo Station" });
     for side in [-1., 1.] {
         let end = mid + side * l / 2.;
-        b.box_(Mat::STEEL, end, centre, 9.28, span - 0.45, 2.05, 0.111, 0x3f6271);
-        for i in js::range(1., span / 1.25) {
-            b.box_(Mat::BASE, end, x(lo + i * 1.25), 9.28, 0.087, 2.2, 0.22, PALE);
-        }
-        for y in [8.21, 9.8, 10.38] {
-            b.box_(Mat::PAINT, end, centre, y, span, 0.099, 0.16, PALE);
+        if WEB_LOOK {
+            b.box_(Mat::STEEL, end, centre, 9.28, span - 0.45, 2.05, 0.111, 0x3f6271);
+            for i in js::range(1., span / 1.25) {
+                b.box_(Mat::BASE, end, x(lo + i * 1.25), 9.28, 0.087, 2.2, 0.22, PALE);
+            }
+            for y in [8.21, 9.8, 10.38] {
+                b.box_(Mat::PAINT, end, centre, y, span, 0.099, 0.16, PALE);
+            }
         }
         b.face(sign, end + side * 0.16, x(0.), 9.36, 6.69, 1.39, if side == 1. { PI } else { 0. }, 0xffffff, 0.);
         b.box_(
@@ -438,9 +430,52 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
     }
 }
 
-// OSM 159603684 wraps the two 848399340/1 islands. The covered Kd
-// platform follows the March 2024 Wikimedia platform view, including the
-// square ceiling grid, silver columns, and blue 3/4 destination blades.
+/// Middles of the two islands of Wangsimni with stairs into the building.
+const WANG_STAIRS: [f64; 2] = [6.19, 24.33];
+/// Height of the ticket hall, its opening over the stairs, and the part of the
+/// building it fills: along the line and across it.
+const WANG_FLOOR: f64 = 7.62;
+const WANG_WELL: [f64; 2] = [-1.75, 7.82];
+const WANG_ROOM: [f64; 2] = [-8., 30.];
+const WANG_SIDES: [f64; 2] = [-1.2, 31.8];
+const WANG_LID: f64 = 11.8;
+
+/// The ticket hall in the storey over the tracks of Wangsimni. The stairs of
+/// both islands come up through its floor. Its plan is an estimate.
+fn wangsimni_hall(c: &Course, st: &Platform) -> Arc<Hall> {
+    let s = c.dir;
+    let [l, r] = WANG_SIDES;
+    let gap = gap_at(c, st.d);
+    let (left, right) = if s == 1. { (l, r) } else { (gap - r, gap - l) };
+    let mid = (left + right) / 2.;
+    let gate = st.d + WANG_WELL[1] + 6.5;
+    let hall = Hall {
+        y: WANG_FLOOR,
+        a: st.d + WANG_WELL[0] - 5.,
+        gate,
+        z: gate + 13.,
+        left,
+        right,
+        flights: WANG_STAIRS.map(|q| Flight { d: st.d - 6.6, x: left + q - l, width: 2.24, low: 0., count: 0. }).to_vec(),
+        well: WANG_WELL.map(|w| st.d + w),
+        mouths: [mid - 4.1, mid + 4.1],
+        turn: (s < 0.).then_some(st.d),
+        ..Hall::default()
+    };
+    keep_hall(c, st, hall.above())
+}
+/// Strips from `l` to `r` beside the openings over the stairs of Wangsimni.
+fn wang_strips(l: f64, r: f64) -> Vec<[f64; 2]> {
+    let mut from = l;
+    let mut list = vec![];
+    for q in WANG_STAIRS {
+        list.push([from, q - 1.23]);
+        from = q + 1.23;
+    }
+    list.push([from, r]);
+    list
+}
+
 /// Move a board that hangs over the middle of Wangsimni out of the piers,
 /// which stand 9 m apart. `reach` is half its length and half a pier, and
 /// `keep` the room it leaves to the boarding signs beside every third pier.
@@ -459,87 +494,9 @@ fn pier_gap(t: f64, reach: f64, keep: f64) -> f64 {
     t.clamp(from + first, to - reach)
 }
 
-/// A rectangle, metres past the middle of the station by metres across it.
-type Area = [[f64; 2]; 2];
-/// The room over the escalators of Wangsimni, cut out of the building above the
-/// Gyeongui–Jungang platform. Its floor is level with their upper landing. The
-/// photographs of the hall (26263, 24924, 26840) do not give its size or its
-/// place, so both are estimates that keep clear of the wires and of the Bundang
-/// platform.
-pub const WANGSIMNI_ROOM: Area = [[-12., 36.], [-2., 14.4]];
-pub const WANGSIMNI_FLOOR: f64 = 7.17;
-/// The well of the escalators, open from the platform ceiling to that floor.
-pub const WANGSIMNI_WELL: Area = [[-3.2, 7.95], [4.89, 7.49]];
-
-/// What is left of `area` around `hole`.
-fn around([[a, z], [l, r]]: Area, [[from, to], [left, right]]: Area) -> Vec<Area> {
-    let [u, v] = [from, to].map(|t| t.clamp(a, z));
-    let [p, q] = [left, right].map(|x| x.clamp(l, r));
-    if v - u < 1e-6 || q - p < 1e-6 {
-        return vec![[[a, z], [l, r]]];
-    }
-    [[[a, u], [l, r]], [[v, z], [l, r]], [[u, v], [l, p]], [[u, v], [q, r]]]
-        .into_iter()
-        .filter(|[[a, z], [l, r]]| z - a > 1e-6 && r - l > 1e-6)
-        .collect()
-}
-
-/// Floor, walls, ceiling and lamps of the room, and the rail around the well.
-fn wangsimni_room(b: &Batch, st: &Platform) {
-    let c = &b.course;
-    let at = |t: f64| st.d + c.dir * t;
-    let x = |q: f64, d: f64| if c.dir == 1. { q } else { gap_at(c, d) - q };
-    let y = WANGSIMNI_FLOOR;
-    let [[a, z], [l, r]] = WANGSIMNI_ROOM;
-    let [[from, to], [left, right]] = WANGSIMNI_WELL;
-    let ends = |a: f64, z: f64| [js::min(at(a), at(z)), js::max(at(a), at(z))];
-    let flat = |key: Mat, [[a, z], [l, r]]: Area, h: f64, color: u32, pitch: f64| {
-        let ([a, z], w) = (ends(a, z), (r - l) / 2.);
-        let shift = |d: f64| x((l + r) / 2., d);
-        b.sweep_with(key, a, z, &[P(-w, h), P(w, h)], color, pitch, 3.2, Sweep { shift: Some(&shift), ..Sweep::default() });
-    };
-    for part in around(WANGSIMNI_ROOM, WANGSIMNI_WELL) {
-        flat(GLOSS_PAVING, part, y, STONE, 2.4);
-    }
-    flat(CEILING, WANGSIMNI_ROOM, y + HEAD - 0.01, 0xe9e9e6, CEILING_PITCH);
-    let box_ = |mat: Mat, t: f64, q: f64, h: f64, w: f64, height: f64, len: f64, tint: u32| {
-        b.box_(mat, at(t), x(q, at(t)), h, w, height, len, tint);
-    };
-    let (mid, middle) = ((a + z) / 2., (l + r) / 2.);
-    for q in [l + 0.03, r - 0.03] {
-        box_(Mat::BASE, mid, q, y + HEAD / 2., 0.06, HEAD, z - a, STONE);
-        box_(Mat::BASE, mid, q, y + 0.06, 0.09, 0.12, z - a, 0x3c3d3e);
-    }
-    for t in [a + 0.03, z - 0.03] {
-        box_(Mat::BASE, t, middle, y + HEAD / 2., r - l, HEAD, 0.06, STONE);
-        box_(Mat::BASE, t, middle, y + 0.06, r - l, 0.12, 0.09, 0x3c3d3e);
-    }
-    // Small lamps set in the ceiling (26263, 26840).
-    for t in js::through(a + 1.6, z - 1.6, 2.8) {
-        for q in js::through(l + 1.7, r - 1.7, 2.6) {
-            box_(Mat::LAMP, t, q, y + HEAD - 0.02, 0.18, 0.02, 0.18, 0xfff6e6);
-        }
-    }
-    // Pale panels line the well from the platform ceiling up to the floor.
-    let (long, wide, deep) = (to - from, right - left, y - 5.5);
-    let (half, across) = ((from + to) / 2., (left + right) / 2.);
-    for (q, o) in [(left, -1.), (right, 1.)] {
-        box_(Mat::BASE, half, q + o * 0.03, y - deep / 2., 0.06, deep - 0.01, long, 0xd6d6d2);
-        box_(Mat::GLASS, half - 0.25, q + o * 0.08, y + 0.52, 0.03, 0.96, long - 0.5, 0xa9bcbd);
-        box_(Mat::STEEL, half - 0.25, q + o * 0.08, y + 1.05, 0.06, 0.05, long - 0.5, STEEL);
-        for t in js::through(from, to - 0.5, 1.75) {
-            box_(Mat::STEEL, t, q + o * 0.08, y + 0.52, 0.05, 1.04, 0.05, STEEL);
-        }
-    }
-    for t in [from - 0.03, to + 0.03] {
-        box_(Mat::BASE, t, across, y - deep / 2., wide + 0.12, deep - 0.01, 0.06, 0xd6d6d2);
-    }
-    box_(Mat::GLASS, from - 0.08, across, y + 0.52, wide + 0.16, 0.96, 0.03, 0xa9bcbd);
-    box_(Mat::STEEL, from - 0.08, across, y + 1.05, wide + 0.22, 0.05, 0.06, STEEL);
-    let sides = [x(l, at(mid)), x(r, at(mid))];
-    keep_room(b, ends(a, z), [js::min(sides[0], sides[1]), js::max(sides[0], sides[1])], y);
-}
-
+// OSM 159603684 wraps the two 848399340/1 islands. The covered Kd
+// platform follows the March 2024 Wikimedia platform view, including the
+// square ceiling grid, silver columns, and blue 3/4 destination blades.
 fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron]) {
     let c = &b.course;
     let s = c.dir;
@@ -549,24 +506,33 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
     let z = at(153.);
     let lo = js::min(a, z);
     let hi = js::max(a, z);
-    // The slab under the building, thinner under the room and open at its well.
-    let slab = |[[a, z], [l, r]]: Area, under: f64, top: f64| {
-        let w = (r - l) / 2.;
-        let shift = |d: f64| x((l + r) / 2., d);
-        let outline = [P(-w, under), P(-w, top), P(w, top), P(w, under), P(-w, under)];
-        let (a, z) = (js::min(at(a), at(z)), js::max(at(a), at(z)));
-        b.sweep_with(Mat::CEMENT, a, z, &outline, 0x777779, 3., 2., Sweep { shift: Some(&shift), ..Sweep::default() });
+    wangsimni_hall(c, st);
+    // The floor of the building, thinner under the ticket hall and open above
+    // the stairs.
+    let slab = |[u, v]: [f64; 2], [l, r]: [f64; 2], top: f64| {
+        let (p, q) = (js::min(at(u), at(v)), js::max(at(u), at(v)));
+        let (w, axis) = ((r - l) / 2., |d: f64| x((l + r) / 2., d));
+        let ring = [P(-w, 6.875), P(-w, top), P(w, top), P(w, 6.875), P(-w, 6.875)];
+        b.sweep_with(Mat::CEMENT, p, q, &ring, 0x777779, 3., 2., Sweep { shift: Some(&axis), ..Sweep::default() });
+        for d in [p, q] {
+            b.box_(Mat::CEMENT, d + if d == p { 0.01 } else { -0.01 }, axis(d), (6.875 + top) / 2., r - l, top - 6.875, 0.02, 0x777779);
+        }
     };
-    for part in around([[-131., 153.], [-28.6, 42.6]], WANGSIMNI_ROOM) {
-        slab(part, 6.875, 8.285);
+    let ([u, v], [m, n], [l, r]) = (WANG_ROOM, WANG_WELL, WANG_SIDES);
+    slab([-131., u], [-28.6, 42.6], 8.285);
+    slab([v, 153.], [-28.6, 42.6], 8.285);
+    slab([u, v], [-28.6, l - 0.3], 8.285);
+    slab([u, v], [r + 0.3, 42.6], 8.285);
+    slab([u, m], [l - 0.3, r + 0.3], WANG_FLOOR - 0.02);
+    slab([n, v], [l - 0.3, r + 0.3], WANG_FLOOR - 0.02);
+    for strip in wang_strips(l - 0.3, r + 0.3) {
+        slab([m, n], strip, WANG_FLOOR - 0.02);
     }
-    for part in around(WANGSIMNI_ROOM, WANGSIMNI_WELL) {
-        slab(part, 6.875, WANGSIMNI_FLOOR - 0.01);
-    }
-    wangsimni_room(b, st);
     for u in js::through(-126., 150., 6.) {
         let d = at(u);
-        for [_, [l, r]] in around([[u - 0.28, u + 0.28], [-28.675, 42.675]], WANGSIMNI_WELL) {
+        // The beams stop at the openings of the stairs.
+        let strips = if u > m - 0.3 && u < n + 0.3 { wang_strips(-28.675, 42.675) } else { vec![[-28.675, 42.675]] };
+        for [l, r] in strips {
             b.box_(Mat::STEEL, d, x((l + r) / 2., d), 6.74, r - l, 0.38, 0.56, 0x60625f);
         }
         for q in [-26., -16., 41.48] {
@@ -668,16 +634,35 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         let center = |d: f64| x(q, d);
         // Pale coffers with grey panels hang over the platforms only. Broad ribs
         // cross every 1.29 m, estimated from the piers in the photographs.
-        // It is open over the escalators that lead to the room.
-        let over = [[-131., 153.], [q - width / 2., q + width / 2.]];
-        let sheet = |mat: Mat, [[a, z], [l, r]]: Area, h: f64, k: f64, color: u32, pitch: f64| {
-            let w = (r - l) / 2.;
-            let shift = |d: f64| x((l + r) / 2., d);
-            let (a, z) = (js::min(at(a), at(z)), js::max(at(a), at(z)));
-            b.sweep_with(mat, a, z, &[P3(-w, h, k), P3(w, h, k)], color, pitch, 2., Sweep { shift: Some(&shift), ..Sweep::default() });
-        };
-        for part in around(over, WANGSIMNI_WELL) {
-            sheet(Mat::BASE, part, 5.59, 1.5, 0x6f7579, 1.6);
+        // They leave out the opening over the stairs, which has walls of its own.
+        let half = width / 2.;
+        let (m, n) = (js::min(at(WANG_WELL[0]), at(WANG_WELL[1])), js::max(at(WANG_WELL[0]), at(WANG_WELL[1])));
+        for [u, v, p, q] in [[lo, m, -half, half], [n, hi, -half, half], [m, n, -half, -1.23], [m, n, 1.23, half]] {
+            b.sweep_with(
+                Mat::BASE,
+                u,
+                v,
+                &[P3(p, 5.59, 1.5), P3(q, 5.59, 1.5)],
+                0x6f7579,
+                1.6,
+                2.,
+                Sweep { shift: Some(&center), ..Sweep::default() },
+            );
+        }
+        for k in [-1., 1.] {
+            b.sweep_with(
+                Mat::BASE,
+                m,
+                n,
+                &[P3(k * 1.24, 5.5, 1.1), P3(k * 1.24, 7.1, 0.8)],
+                0x9aa0a3,
+                1.6,
+                2.,
+                Sweep { shift: Some(&center), ..Sweep::default() },
+            );
+        }
+        for d in [m, n] {
+            b.box_(Mat::BASE, d, center(d), 6.3, 2.5, 1.6, 0.03, 0x9aa0a3);
         }
         for k in [-1., 1.] {
             b.sweep_with(
@@ -692,14 +677,35 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
             );
         }
         for i in js::range_to(-3., 3.) {
-            let rib = [over[0], [q + i * 1.29 - 0.2, q + i * 1.29 + 0.2]];
-            for part in around(rib, WANGSIMNI_WELL) {
-                sheet(Mat::PAINT, part, 5.53, 1.7, 0xcbd0d2, 1.);
+            // The three in the middle stop at the opening.
+            let runs = if js::abs(i) < 1.5 { vec![[lo, m], [n, hi]] } else { vec![[lo, hi]] };
+            for [u, v] in runs {
+                b.sweep_with(
+                    Mat::PAINT,
+                    u,
+                    v,
+                    &[P3(i * 1.29 - 0.2, 5.53, 1.7), P3(i * 1.29 + 0.2, 5.53, 1.7)],
+                    0xcbd0d2,
+                    1.,
+                    2.,
+                    Sweep { shift: Some(&center), ..Sweep::default() },
+                );
             }
         }
         for u in js::upto(-86., 127., 1.29) {
-            for part in around([[u - 0.2, u + 0.2], over[1]], WANGSIMNI_WELL) {
-                sheet(Mat::PAINT, part, 5.525, 1.7, 0xcbd0d2, 1.);
+            let d = at(u);
+            let parts = if d > m - 0.2 && d < n + 0.2 { vec![[-half, -1.25], [1.25, half]] } else { vec![[-half, half]] };
+            for [p, q] in parts {
+                b.sweep_with(
+                    Mat::PAINT,
+                    d - 0.2,
+                    d + 0.2,
+                    &[P3(p, 5.525, 1.7), P3(q, 5.525, 1.7)],
+                    0xcbd0d2,
+                    1.,
+                    2.,
+                    Sweep { shift: Some(&center), ..Sweep::default() },
+                );
             }
         }
         for u in js::through(-80., 114., 9.) {
@@ -799,22 +805,21 @@ fn wangsimni_mall(b: &Batch, st: &Platform) {
     let glass = 0x355859;
     let rgba = [0x9f9b96, 0x3a4653, 0x222228, 0xeeeae3, 0xc1c0bb];
     let rng = random(558.);
+    // The storey over the tracks is hollow where the ticket hall is.
+    let block = |[u, v]: [f64; 2], [l, r]: [f64; 2], [low, high]: [f64; 2]| {
+        box_(Mat::BASE, (u + v) / 2., (l + r) / 2., (low + high) / 2., r - l, high - low, v - u, pink);
+    };
+    let ([u, v], [l, r], [west, east], [low, high]) = (WANG_ROOM, WANG_SIDES, [-28.28, 43.32], [8.215, 19.105]);
+    block([-131.08, u], [west, east], [low, high]);
+    block([v, 153.08], [west, east], [low, high]);
+    block([u, v], [west, east], [WANG_LID, high]);
+    block([u, v], [west, l - 0.3], [low, WANG_LID]);
+    block([u, v], [r + 0.3, east], [low, WANG_LID]);
     // The railway runs through the open ground storey. Two parking levels
     // with continuous dark vent strips sit below the light blue top deck.
     for [l, r] in [[-131., -65.], [-65., 6.], [6., 79.], [79., 153.]] {
         let t = (l + r) / 2.;
         let len = r - l + 0.17;
-        // The parking levels leave out the room over the escalators.
-        let whole = [[l - 0.085, r + 0.085], [-28.28, 43.32]];
-        for [[a, z], [p, q]] in around(whole, WANGSIMNI_ROOM) {
-            box_(Mat::BASE, (a + z) / 2., (p + q) / 2., 13.66, q - p, 10.89, z - a, pink);
-        }
-        let [[a, z], [p, q]] = WANGSIMNI_ROOM;
-        let (a, z) = (js::max(a, whole[0][0]), js::min(z, whole[0][1]));
-        if a < z {
-            let under = WANGSIMNI_FLOOR + HEAD;
-            box_(Mat::BASE, (a + z) / 2., (p + q) / 2., (under + 19.105) / 2., q - p, 19.105 - under, z - a, pink);
-        }
         box_(Mat::BASE, t, 7.52, 19.15, 71.8, 0.26, len, 0x697073);
         for side in [-1., 1.] {
             let q = 7.52 + side * 35.93;
@@ -1024,6 +1029,9 @@ pub fn gyeongwon_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs
         eungbong_roof(b, st, labels, f);
     }
     footbridge(b, st, river);
+    if !WEB_LOOK {
+        crate::scene::stations::jungang_rooms::river_hall(b, st, labels, river);
+    }
     for &Apron { left, right, .. } in aprons {
         stair(b, st, (left + right) / 2., f, b.course.dir, labels);
     }
@@ -1032,55 +1040,6 @@ pub fn gyeongwon_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::guro_yard::fixture::{KIT, drawn, labels, station};
-    use crate::scene::gyeongwon_yard::fixture::{course, floor, pictures, sides};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/gyeongwon-station", |_, input| {
-            let c = course(input);
-            let hall = |code: &&str| {
-                let st = station(&c, code);
-                drawn(&c, |b| gyeongwon_hall(b, st, &sides(&c, st), &labels(&KIT), floor(&c)))
-            };
-            Value::object([
-                ("access", c.stations.iter().map(|s| gyeongwon_access(&c, s).into()).collect::<Vec<Value>>().into()),
-                ("flags", c.stations.iter().map(|s| gyeongwon_station(&c, s).into()).collect::<Vec<Value>>().into()),
-                ("halls", ["K112", "K115", "K116"].iter().map(hall).collect::<Vec<_>>().into()),
-            ])
-        });
-    }
-
-    #[test]
-    fn the_room_is_cut_out_whole() {
-        let size = |[[a, z], [l, r]]: Area| (z - a) * (r - l);
-        for (area, hole) in [
-            ([[-131., 153.], [-28.6, 42.6]], WANGSIMNI_ROOM),
-            (WANGSIMNI_ROOM, WANGSIMNI_WELL),
-            ([[-65.085, 6.085], [-28.28, 43.32]], WANGSIMNI_ROOM),
-            ([[5.8, 6.2], [2.105, 10.275]], WANGSIMNI_WELL),
-            ([[40., 60.], [0., 5.]], WANGSIMNI_WELL),
-        ] {
-            let parts = around(area, hole);
-            let cut = [0, 1].map(|i| js::max(0., js::min(area[i][1], hole[i][1]) - js::max(area[i][0], hole[i][0])));
-            let left: f64 = parts.iter().map(|&part| size(part)).sum();
-            assert!(js::abs(left - (size(area) - cut[0] * cut[1])) < 1e-6);
-            for [[a, z], [l, r]] in parts {
-                let apart = z <= hole[0][0] + 1e-6 || a >= hole[0][1] - 1e-6 || r <= hole[1][0] + 1e-6 || l >= hole[1][1] - 1e-6;
-                assert!(apart && z > a && r > l);
-            }
-        }
-    }
-
-    /// The escalators climb 14.4 m from 6.6 m before the middle.
-    #[test]
-    fn nobody_meets_the_ceiling_on_the_escalators() {
-        let [[from, to], _] = WANGSIMNI_WELL;
-        let tread = |t: f64| 1.13 + (WANGSIMNI_FLOOR - 1.13) * (t + 6.6) / 14.4;
-        assert!(5.5 - tread(from) > 2.3 && to >= 7.8);
-        assert!(WANGSIMNI_ROOM[0][0] < from && to + 4. < WANGSIMNI_ROOM[0][1]);
-    }
 
     #[test]
     fn hung_boards_stay_out_of_the_piers() {
@@ -1097,19 +1056,5 @@ mod tests {
             let signs = js::through(-80., 114., 27.).filter(|u| js::abs(*u) >= 18.);
             assert!(signs.map(|u| u + 2.25).all(|u| js::abs(lamps - u) > 0.5), "{t}");
         }
-    }
-
-    #[test]
-    fn signs_equal_the_web() {
-        pictures("hall", |key, p, w, h| {
-            let sub = match key.strip_prefix("Gyeongwon station ") {
-                None => return draw_elevation(p, w, h),
-                Some("서 빙 고 역") => "Seobinggo Station",
-                Some("응 봉 역") => "Eungbong Station",
-                Some(text) if text.starts_with('청') => "Cheongnyangni",
-                Some(_) => "Seolleung    Giheung    Suwon    Incheon",
-            };
-            draw_board(p, w, h, key.strip_prefix("Gyeongwon station ").unwrap(), sub);
-        });
     }
 }

@@ -1,0 +1,668 @@
+//! Stairs beside the viaduct at the elevated stations of Line 2. Two flights
+//! on one pavement climb towards each other to the same landing of the hall:
+//! exits 7 and 8 of Ttukseom (18466, 20695, 29767, 31737), exits 1 and 4 of
+//! Guui (19334, 19872, 28301, 29770). The feet follow the numbered entrances
+//! of OSM. The other flights repeat the photographed ones, and heights and
+//! sizes are estimates in metres. Exit 4 of Hanyang University is a footbridge
+//! over the pavement to a door in the wall (25862, 28632, OSM 187161239).
+use super::line2_finish::LINE_TWO_HALL;
+use crate::canvas::{Align, Baseline, Font, canvas_map, css};
+use crate::course::Platform;
+use crate::geom::{Vector3, v3};
+use crate::js;
+use crate::material::{Mat, Material, WEB_LOOK, mat};
+use crate::scene::geometry::*;
+use crate::scene::konkuk::HALL_HALF;
+use crate::scene::subway_entrances::Entrance;
+use crate::scene::verge::{VergeLand, verge_land};
+use crate::scene::wayside::cross_section;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Roof {
+    /// Two escalators below a flat grey hood and a pale sloping roof.
+    Slab,
+    /// Steps under a barrel of blue-green sheet.
+    Arch,
+    /// Escalators in a box of green glass.
+    Glass,
+    /// Steps in the open, with a flat glass roof over the upper half.
+    Open,
+}
+struct Exit {
+    station: &'static str,
+    code: &'static str,
+    number: &'static str,
+    foot: [f64; 2],
+    /// Where the way turns into the hall.
+    landing: [f64; 2],
+    roof: Roof,
+}
+const fn exit(station: &'static str, code: &'static str, number: &'static str, foot: [f64; 2], landing: [f64; 2], roof: Roof) -> Exit {
+    Exit { station, code, number, foot, landing, roof }
+}
+static EXITS: [Exit; 16] = [
+    exit("뚝섬", "210", "1", [6047., 2036.], [6066., 2043.], Roof::Slab),
+    exit("뚝섬", "210", "2", [6083.9, 2047.9], [6066., 2043.], Roof::Arch),
+    exit("뚝섬", "210", "3", [6209.8, 2094.7], [6228., 2102.], Roof::Arch),
+    exit("뚝섬", "210", "4", [6273.9, 2119.7], [6228., 2102.], Roof::Slab),
+    exit("뚝섬", "210", "5", [6249.7, 2145.], [6214., 2136.], Roof::Slab),
+    exit("뚝섬", "210", "6", [6195.1, 2128.4], [6214., 2136.], Roof::Arch),
+    exit("뚝섬", "210", "7", [6076.3, 2078.1], [6058., 2069.], Roof::Arch),
+    exit("뚝섬", "210", "8", [6039.2, 2056.4], [6058., 2069.], Roof::Slab),
+    exit("구의", "213", "1", [9466.9, 3217.8], [9507., 3205.], Roof::Glass),
+    exit("구의", "213", "4", [9473.8, 3242.3], [9512., 3230.], Roof::Slab),
+    exit("구의", "213", "2", [9633.6, 3167.7], [9594., 3180.], Roof::Glass),
+    exit("구의", "213", "3", [9644.5, 3188.7], [9604., 3201.], Roof::Slab),
+    // Guro Digital Complex (28528). The viaduct is on the left of who climbs.
+    exit("구로디지털단지", "232", "1", [-6707.9, 8992.4], [-6683., 8997.], Roof::Open),
+    // Konkuk University (1378, 4716, 7603). The strips beside the hall in the
+    // outline of the station, OSM 628519406, give the way they climb.
+    exit("건대입구", "212", "2", [8171.2, 2870.6], [8124., 2850.], Roof::Slab),
+    exit("건대입구", "212", "5", [8165.6, 2893.5], [8141., 2884.], Roof::Slab),
+    exit("건대입구", "212", "6", [7991., 2824.], [8011., 2832.5], Roof::Slab),
+];
+const WIDE: f64 = 1.95;
+/// Hall floor below the rail, as in line2_elevated.
+const FLOOR: f64 = -4.8;
+const GREY: u32 = 0x85888a;
+const FRAME: u32 = 0x9aa1a2;
+const CONCRETE: u32 = 0xaeaba2;
+
+/// Whether the mouth of the exit table gives way to the stairs built here.
+pub fn viaduct_stairs(station: &str, number: &str) -> bool {
+    // Exit 1 of Konkuk University is the walkway of line2_walls.rs.
+    !WEB_LOOK && (EXITS.iter().any(|e| e.station == station && e.number == number) || (station, number) == ("건대입구", "1"))
+}
+/// Whether a post of this radius stands on one of these stairs or before it.
+pub fn at_viaduct_stairs(x: f64, z: f64, radius: f64) -> bool {
+    !WEB_LOOK
+        && EXITS.iter().any(|e| {
+            let (dx, dz) = (e.landing[0] - e.foot[0], e.landing[1] - e.foot[1]);
+            let long = js::hypot(&[dx, dz]);
+            let (px, pz) = (x - e.foot[0], z - e.foot[1]);
+            let along = (px * dx + pz * dz) / long;
+            along > -3. - radius && along < js::min(long, 18.) + radius && js::abs(px * dz - pz * dx) / long < WIDE + 0.4 + radius
+        })
+}
+
+/// Exits 2 and 3 of Sindaebang. They leave the second footbridge over
+/// Dorimcheon the way 1 and 4 leave the first one (18980, 20702, 24232), turned
+/// round. The feet are OSM nodes 3404818455 and 3404818456, the rest an estimate.
+pub fn more_entrances() -> Vec<Entrance<'static>> {
+    if WEB_LOOK {
+        return Vec::new();
+    }
+    let one = |node, exit, x, z| Entrance {
+        x,
+        z,
+        yaw: 1.964324 - PI,
+        width: 3.16,
+        length: 7.5,
+        roof: "slab",
+        wall: "granite",
+        exit,
+        node,
+        station: "신대방",
+        en: "Sindaebang",
+        tint: 9410201,
+        above: true,
+        curb: false,
+        apron: [0.35, 0.8, 2.4, 0.8],
+    };
+    vec![one("3404818455", "2", -5746.37, 8746.64), one("3404818456", "3", -5766.57, 8725.34)]
+}
+
+fn both(b: &Batch, key: Mat, p: [Vector3; 4], color: u32, tile: f64) {
+    b.quad(key, p[0], p[1], p[2], p[3], color, tile);
+    b.quad(key, p[3], p[2], p[1], p[0], color, tile);
+}
+/// Frame of one flight: metres along it from its foot, metres away from the
+/// middle towards the street, and the level.
+struct Way<'a> {
+    b: &'a Batch,
+    land: Option<Arc<VergeLand>>,
+    start: f64,
+    along: f64,
+    middle: f64,
+    side: f64,
+    street: f64,
+}
+impl Way<'_> {
+    fn at(&self, t: f64, o: f64, y: f64) -> Vector3 {
+        let p = self.b.coord(self.start + self.along * t, self.middle + self.side * o, 0.);
+        v3(p.x, y, p.z)
+    }
+    fn ground(&self, t: f64, o: f64) -> f64 {
+        let p = self.at(t, o, 0.);
+        self.land.as_ref().and_then(|l| l.ground.as_ref()).map_or(self.street, |g| g(p.x, p.z))
+    }
+    fn free(&self, t: f64, o: f64, radius: f64) -> bool {
+        let p = self.at(t, o, 0.);
+        self.land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()).is_none_or(|f| f(p.x, p.z, radius))
+    }
+    /// Upright or sloping strip along the way between two levels.
+    fn strip(&self, key: Mat, o: f64, [t0, t1]: [f64; 2], low: [f64; 2], high: [f64; 2], color: u32) {
+        both(self.b, key, [self.at(t0, o, low[0]), self.at(t1, o, low[1]), self.at(t1, o, high[1]), self.at(t0, o, high[0])], color, 1.6);
+    }
+    fn plate(&self, key: Mat, [o0, o1]: [f64; 2], [t0, t1]: [f64; 2], y: [f64; 2], color: u32) {
+        both(self.b, key, [self.at(t0, o0, y[0]), self.at(t0, o1, y[0]), self.at(t1, o1, y[1]), self.at(t1, o0, y[1])], color, 1.6);
+    }
+    /// A solid slab across the way.
+    fn slab(&self, key: Mat, across: [f64; 2], along: [f64; 2], [low, high]: [f64; 2], color: u32) {
+        for y in [low, high] {
+            self.plate(key, across, along, [y, y], color);
+        }
+        for o in across {
+            self.strip(key, o, along, [low, low], [high, high], color);
+        }
+        for t in along {
+            both(self.b, key, [self.at(t, across[0], low), self.at(t, across[1], low), self.at(t, across[1], high), self.at(t, across[0], high)], color, 1.6);
+        }
+    }
+}
+
+/// Printed face as someone sees it who walks up the way.
+fn sign(way: &Way, key: Mat, t: f64, o: f64, y: f64, wide: f64, high: f64) {
+    let (p, q) = (way.at(t, o, y), way.at(t + 1., o, y));
+    let (fx, fz) = (q.x - p.x, q.z - p.z);
+    let long = js::hypot(&[fx, fz]);
+    let (rx, rz) = (-fz / long * wide / 2., fx / long * wide / 2.);
+    let at = |k: f64, up: f64| v3(p.x + rx * k, y + up * high / 2., p.z + rz * k);
+    way.b.quad_uv(key, [(at(-1., -1.), [0., 0.]), (at(1., -1.), [1., 0.]), (at(1., 1.), [1., 1.]), (at(-1., 1.), [0., 1.])], WHITE);
+}
+fn font(px: f64) -> Font {
+    Font::new(&["Seoul", "Malgun Gothic", "sans-serif"], 700, px)
+}
+fn hood_board(b: &Batch, st: &Platform, number: &str) -> Mat {
+    let id = format!("Seoul station front exit board {} {number}", st.stop.code);
+    let key = mat(&id);
+    if !b.kit.has(key) {
+        let map = canvas_map(1024., 112., |g, w, h| {
+            g.set_fill_style(css("#75787a"));
+            g.fill_rect(0., 0., w, h);
+            g.set_text_align(Align::Center);
+            g.set_text_baseline(Baseline::Middle);
+            g.set_fill_style(css("#2f9a62"));
+            g.begin_path();
+            g.ellipse(70., h / 2., 34., 34., 0., 0., 2. * PI);
+            g.fill();
+            g.set_fill_style(css("#f3f4f2"));
+            g.set_font(font(24.));
+            g.fill_text("2호선", 70., h / 2. + 2., 60.);
+            g.set_font(font(62.));
+            g.fill_text(&st.stop.name, w * 0.44, h / 2. + 3., 240.);
+            g.set_font(font(28.));
+            g.fill_text(&st.stop.en, w * 0.66, h / 2. + 3., 220.);
+            g.set_fill_style(css("#e6b23a"));
+            g.set_font(font(66.));
+            g.fill_text(number, w - 70., h / 2. + 3., None);
+        });
+        b.kit.set(&id, Material { map: Some(Arc::new(map)), roughness: 0.55, ..Material::standard() });
+    }
+    key
+}
+fn pillar_board(b: &Batch, st: &Platform, number: &str) -> Mat {
+    let id = format!("Seoul station front exit pillar {} {number}", st.stop.code);
+    let key = mat(&id);
+    if !b.kit.has(key) {
+        let map = canvas_map(160., 800., |g, w, h| {
+            g.set_fill_style(css("#2b7f88"));
+            g.fill_rect(0., 0., w, h);
+            g.set_fill_style(css("#e9b83c"));
+            g.fill_rect(0., 0., w, 120.);
+            g.set_text_align(Align::Center);
+            g.set_text_baseline(Baseline::Middle);
+            // Plain front view of a train.
+            g.set_fill_style(css("#26272a"));
+            g.fill_rect(48., 24., 64., 62.);
+            g.set_fill_style(css("#e9b83c"));
+            g.fill_rect(58., 36., 44., 22.);
+            g.set_font(font(96.));
+            g.fill_text(number, w / 2., 186., None);
+            g.set_fill_style(css("#f3f5f3"));
+            g.set_font(font(92.));
+            for (i, t) in st.stop.name.chars().enumerate() {
+                g.fill_text(t.encode_utf8(&mut [0; 4]), w / 2., 310. + i as f64 * 104., None);
+            }
+        });
+        b.kit.set(&id, Material { map: Some(Arc::new(map)), roughness: 0.55, ..Material::standard() });
+    }
+    key
+}
+
+/// Everything here belongs to one station and is drawn once for both platforms.
+pub fn viaduct_exits(b: &Batch, st: &Platform, lo: f64, hi: f64) {
+    let c = &*b.course;
+    if WEB_LOOK || c.line.code != "K2" {
+        return;
+    }
+    if st.stop.code == "209" {
+        return hanyang_bridge(b, st, lo, hi);
+    }
+    // How far the hall has to reach beyond its glazed part, at either end.
+    let mut wings = [0f64; 2];
+    for e in EXITS.iter().filter(|e| e.code == st.stop.code) {
+        if let Some(arrival) = flight(b, st, e, lo, hi) {
+            let t = arrival - st.d;
+            let k = (t > 0.) as usize;
+            wings[k] = js::max(wings[k], js::abs(t) + 3.4);
+        }
+    }
+    if st.stop.code == "232" {
+        let reach = guro_wall(b, st, lo, hi);
+        let k = (reach > 0.) as usize;
+        wings[k] = js::max(wings[k], js::abs(reach));
+    }
+    let hall = if st.stop.code == "212" { HALL_HALF } else { LINE_TWO_HALL };
+    for (k, reach) in wings.into_iter().enumerate() {
+        if reach > hall + 1. {
+            wing(b, st, lo, hi, hall, if k == 0 { -1. } else { 1. }, js::min(reach, st.half + 8.));
+        }
+    }
+}
+/// The hall floor and its walls between the glazed part and the stairs.
+fn wing(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: f64, k: f64, reach: f64) {
+    let (p, q) = (st.d + k * hall, st.d + k * reach);
+    let (a, z) = (js::min(p, q), js::max(p, q));
+    b.sweep(Mat::CEMENT, a, z, &[P(lo, FLOOR - 0.5), P(lo, FLOOR), P(hi, FLOOR), P(hi, FLOOR - 0.5), P(lo, FLOOR - 0.5)], CONCRETE, 2.4, 3.2);
+    for (wall, s) in [(lo, -1.), (hi, 1.)] {
+        let x = |out: f64| wall + s * out;
+        b.sweep(Mat::CEMENT, a, z, &[P(x(0.), FLOOR), P(x(0.), -1.2)], 0x9d988e, 2.4, 3.2);
+        b.sweep(Mat::CEMENT, a, z, &[P(x(-0.2), -1.2), P(x(-0.2), FLOOR)], 0xc9c6ba, 2.4, 3.2);
+        let n = js::ceil((z - a) / 5.);
+        for i in js::range(0., n) {
+            let d = a + (i + 0.5) * (z - a) / n;
+            b.box_(Mat::BASE, d, x(0.01), -2.3, 0.05, 0.95, 2.6, 0x33414a);
+            b.box_(Mat::GLASS, d, x(0.045), -2.3, 0.02, 0.95, 2.6, 0x8fa6ad);
+            b.box_(Mat::STEEL, d, x(0.06), -2.3, 0.05, 0.95, 0.06, 0xa3a7a4);
+        }
+    }
+    b.box_(Mat::CEMENT, q, (lo + hi) / 2., (FLOOR - 1.2) / 2., hi - lo, -1.2 - FLOOR, 0.2, 0x9d988e);
+}
+
+/// Returns where the way enters the hall.
+fn flight(b: &Batch, st: &Platform, e: &Exit, lo: f64, hi: f64) -> Option<f64> {
+    let c = &*b.course;
+    let near = |p: [f64; 2]| cross_section(c, p[0], p[1], st.d);
+    let ((start, lateral), (end, _)) = (near(e.foot), near(e.landing));
+    let side = js::sign(lateral - (lo + hi) / 2.);
+    let wall = if side < 0. { lo } else { hi };
+    let street = c.frame(st.d).y + st.ground.map_or(-9., |g| g - c.frame(st.d).y);
+    let mut way = Way { b, land: verge_land(c), start, along: js::sign(end - start), middle: 0., side, street };
+    let near_end = js::abs(end - start);
+    let wide = WIDE + 0.3;
+    let mapped = js::max(side * (lateral - wall), wide + 0.3);
+    // The model of the street may leave less room than the pavement has.
+    let out = [0., -0.5, 0.5, -1., 1., -1.5, 1.5, -2., 2., -3.].into_iter().map(|k| mapped + k).filter(|o| *o >= wide + 0.3).find(|o| {
+        way.middle = wall + side * o;
+        [0., 2., 4., 6.].into_iter().all(|t| [-WIDE, 0., WIDE].into_iter().all(|u| way.free(t, u, 0.2)))
+    })?;
+    way.middle = wall + side * out;
+    let grounds = [-WIDE, 0., WIDE].map(|o| way.ground(0., o));
+    let base = js::max_of(grounds) + 0.34;
+    let floor = c.frame(end).y + FLOOR;
+    let rise = floor - base;
+    // Ttukseom stands so high here that only steep stairs reach its hall in time.
+    let run = rise * js::max(1.6, js::min(1.8, (near_end - 2.4) / rise));
+    if !(1.5..14.5).contains(&rise) {
+        return None;
+    }
+    let long = js::max(near_end, run + 2.4);
+    let end = start + way.along * long;
+    let way = &way;
+    let level = |t: f64| base + rise * js::max(0., js::min(1., t / run));
+    mouth(way, st, e, base);
+    hood(way, st, e, base);
+    steps(way, e.roof, rise, run, base);
+    // Stringers, closed down to the pavement where nobody could walk below.
+    let low = |t: f64, o: f64| if level(t) - way.ground(t, o) < 2.4 { js::min(way.ground(t, o), base) - 0.4 } else { level(t) - 0.75 };
+    let n = js::ceil(run / 1.2);
+    for o in [-WIDE, WIDE] {
+        for i in js::range(0., n) {
+            let (t0, t1) = (run * i / n, run * (i + 1.) / n);
+            let deep = low((t0 + t1) / 2., o) - level((t0 + t1) / 2.);
+            way.strip(Mat::CEMENT, o, [t0, t1], [level(t0) + deep, level(t1) + deep], [level(t0) + 0.95, level(t1) + 0.95], CONCRETE);
+        }
+    }
+    way.plate(Mat::CEMENT, [-WIDE, WIDE], [2.4, run], [level(2.4) - 0.75, floor - 0.75], CONCRETE);
+    // The level way along the wall to the door of the hall.
+    let far = long + 1.6;
+    way.slab(Mat::CEMENT, [-WIDE, WIDE], [run, far], [floor - 0.5, floor], CONCRETE);
+    for o in [-WIDE, WIDE] {
+        // The inner side is open at the door.
+        let stop = if o < 0. { long - 1.6 } else { far };
+        way.strip(Mat::CEMENT, o, [run, stop], [floor, floor], [floor + 0.95, floor + 0.95], CONCRETE);
+    }
+    way.slab(Mat::CEMENT, [-WIDE, WIDE], [far - 0.12, far], [floor, floor + 2.85], CONCRETE);
+    cover(way, e.roof, &level, run, far, long);
+    for t in js::through(run * 0.62, far, 7.5) {
+        let foot = js::min(way.ground(t, 0.), level(t));
+        if way.free(t, 0., 0.5) && level(t) - foot > 2.4 {
+            b.rod(Mat::CEMENT, way.at(t, 0., foot - 0.4), way.at(t, 0., level(t) - 0.7), 0.42, 0xb9b7ae, 0.);
+        }
+    }
+    // Link through the wall of the hall.
+    let gap = [-out, -WIDE];
+    let door = [long - 1.6, long + 1.6];
+    way.slab(Mat::CEMENT, gap, door, [floor - 0.5, floor], CONCRETE);
+    way.slab(Mat::CEMENT, gap, door, [floor + 2.6, floor + 2.85], CONCRETE);
+    for t in door {
+        both(b, Mat::CEMENT, [way.at(t, gap[0], floor), way.at(t, gap[1], floor), way.at(t, gap[1], floor + 2.6), way.at(t, gap[0], floor + 2.6)], CONCRETE, 1.6);
+    }
+    way.strip(Mat::BASE, -out + 0.12, door, [floor, floor], [floor + 2.6, floor + 2.6], 0x34393b);
+    Some(end)
+}
+/// Two steps, the paving, the guide strip and the pillar with the number.
+fn mouth(way: &Way, st: &Platform, e: &Exit, base: f64) {
+    for (i, reach) in [1.5, 1.15].into_iter().enumerate() {
+        let top = base - 0.17 * (1. - i as f64);
+        let low = js::min(way.ground(-reach, 0.), base - 0.34) - 0.3;
+        way.slab(Mat::GRANITE, [-WIDE - 0.25, WIDE + 0.25], [-reach, 0.2], [low, top], 0xa9a7a1);
+    }
+    way.plate(Mat::PAINT, [-WIDE + 0.2, WIDE - 0.2], [-0.75, -0.45], [base + 0.01, base + 0.01], 0xe7b53a);
+    let (o, t) = (WIDE + 0.75, -0.9);
+    if !way.free(t, o, 0.25) {
+        return;
+    }
+    let ground = way.ground(t, o);
+    let key = pillar_board(way.b, st, e.number);
+    way.b.rod(Mat::STEEL, way.at(t, o, ground - 0.2), way.at(t, o, ground + 1.3), 0.07, 0x8d9293, 0.);
+    way.slab(Mat::PAINT, [o - 0.21, o + 0.21], [t - 0.21, t + 0.21], [ground + 1.3, ground + 3.4], 0x2b7f88);
+    way.slab(Mat::PAINT, [o - 0.213, o + 0.213], [t - 0.213, t + 0.213], [ground + 3.085, ground + 3.405], 0xe9b83c);
+    sign(way, key, t - 0.22, o, ground + 2.35, 0.42, 2.1);
+}
+fn steps(way: &Way, roof: Roof, rise: f64, run: f64, base: f64) {
+    let n = js::ceil(rise / 0.168);
+    let (tread, riser) = (run / n, rise / n);
+    // Lanes across the way from the wall to the street.
+    let lanes: &[(f64, f64, bool)] = if matches!(roof, Roof::Arch | Roof::Open) { &[(-WIDE, WIDE, false)] } else { &[(-1.6, -0.3, true), (0.3, 1.6, true)] };
+    for &(from, to, moving) in lanes {
+        for i in js::range(0., n) {
+            let (y, t) = (base + riser * i, tread * i);
+            let (top, face) = if moving { (0x4a4d4f, 0x2c2f31) } else { (0xb1aea6, 0x97948c) };
+            both(way.b, Mat::GRANITE, [way.at(t, from, y), way.at(t, to, y), way.at(t, to, y + riser), way.at(t, from, y + riser)], face, 1.6);
+            way.plate(Mat::GRANITE, [from, to], [t, t + tread], [y + riser, y + riser], top);
+        }
+        if moving {
+            for o in [from - 0.12, to + 0.12] {
+                way.strip(Mat::STEEL, o, [-0.7, run], [base, base + rise], [base + 0.82, base + rise + 0.9], 0xb3b8b9);
+                way.b.rod(Mat::RUBBER, way.at(-0.8, o, base + 0.9), way.at(0.3, o, base + 0.98), 0.045, 0x1f2224, 0.);
+                way.b.rod(Mat::RUBBER, way.at(0.3, o, base + 0.98), way.at(run, o, base + rise + 0.96), 0.045, 0x1f2224, 0.);
+            }
+        } else {
+            for o in [from + 0.12, (from + to) / 2., to - 0.12] {
+                way.b.rod(Mat::STEEL, way.at(0.2, o, base + 0.9), way.at(run, o, base + rise + 0.9), 0.03, 0x4f9470, 0.);
+                for i in js::through(0.2, run, 1.8) {
+                    let y = base + rise * i / run;
+                    way.b.rod(Mat::STEEL, way.at(i, o, y), way.at(i, o, y + 0.9), 0.022, 0x4f9470, 0.);
+                }
+            }
+        }
+    }
+    if !matches!(roof, Roof::Arch | Roof::Open) {
+        for [from, to] in [[-WIDE, -1.72], [-0.18, 0.18], [1.72, WIDE]] {
+            way.plate(Mat::STEEL, [from, to], [0., run], [base + 0.5, base + rise + 0.5], 0xa5aaab);
+        }
+    }
+}
+fn cover(way: &Way, roof: Roof, level: &dyn Fn(f64) -> f64, run: f64, far: f64, long: f64) {
+    let sheet = mat("dangsan-skylight");
+    let head = if roof == Roof::Arch { 2.05 } else { 2.75 };
+    let start = match roof {
+        Roof::Arch => 0.4,
+        Roof::Open => run * 0.5,
+        _ => 1.8,
+    };
+    let pieces = [[start, run], [run, far]];
+    for [t0, t1] in pieces {
+        let y = [level(t0) + head, level(t1) + head];
+        let n = js::max(1., js::round((t1 - t0) / 2.2));
+        let (glass, frame) = match roof {
+            Roof::Slab | Roof::Open => (0xb9c9ca, FRAME),
+            Roof::Arch => (0x7fb3a6, 0x4f8f78),
+            Roof::Glass => (0x7fb0aa, 0x73807f),
+        };
+        for o in [-WIDE, WIDE] {
+            let ends = if o < 0. && t0 == run { [t0, long - 1.6] } else { [t0, t1] };
+            if roof != Roof::Open {
+                way.strip(sheet, o, ends, [level(ends[0]) + 0.95, level(ends[1]) + 0.95], [level(ends[0]) + head, level(ends[1]) + head], glass);
+            }
+            way.b.rod(Mat::STEEL, way.at(t0, o, y[0]), way.at(t1, o, y[1]), 0.06, frame, 0.16);
+        }
+        for i in js::range_to(0., n) {
+            let t = t0 + (t1 - t0) * i / n;
+            for o in [-WIDE, WIDE] {
+                way.b.rod(Mat::STEEL, way.at(t, o, level(t) + 0.9), way.at(t, o, level(t) + head), 0.045, frame, 0.09);
+            }
+            if roof == Roof::Arch {
+                for k in js::range(0., 8.) {
+                    let [p, q] = [k, k + 1.].map(|k| arc(way, t, level(t) + head, k / 8.));
+                    way.b.rod(Mat::STEEL, p, q, 0.03, frame, 0.);
+                }
+            } else {
+                way.b.rod(Mat::STEEL, way.at(t, -WIDE - 0.12, level(t) + head + 0.03), way.at(t, WIDE + 0.12, level(t) + head + 0.03), 0.05, frame, 0.1);
+            }
+        }
+        if roof == Roof::Arch {
+            for k in js::range(0., 8.) {
+                let [p, q] = [k, k + 1.].map(|k| arc(way, t0, y[0], k / 8.));
+                let [r, s] = [k + 1., k].map(|k| arc(way, t1, y[1], k / 8.));
+                both(way.b, sheet, [p, q, r, s], 0x8fc0cb, 1.6);
+            }
+        } else {
+            let color = if roof == Roof::Slab { 0xe6eae9 } else { 0x9cc4bf };
+            way.plate(sheet, [-WIDE - 0.15, WIDE + 0.15], [t0, t1], [y[0] + 0.1, y[1] + 0.1], color);
+        }
+    }
+}
+fn arc(way: &Way, t: f64, y: f64, k: f64) -> Vector3 {
+    way.at(t, -js::cos(PI * k) * WIDE, y + js::sin(PI * k) * 0.95)
+}
+/// The hood over the mouth, with the name along its front.
+fn hood(way: &Way, st: &Platform, e: &Exit, base: f64) {
+    if e.roof == Roof::Open {
+        return;
+    }
+    let key = hood_board(way.b, st, e.number);
+    if e.roof == Roof::Arch {
+        way.slab(Mat::PAINT, [-WIDE - 0.1, WIDE + 0.1], [0.24, 0.36], [base + 2.1, base + 2.52], 0x75787a);
+        return sign(way, key, 0.23, 0., base + 2.31, 3.8, 0.4);
+    }
+    let edge = WIDE + 0.45;
+    way.slab(Mat::PAINT, [-edge, edge], [-1.5, 2.1], [base + 2.85, base + 3.27], GREY);
+    sign(way, key, -1.51, 0., base + 3.06, 2. * edge - 0.1, 0.38);
+    for o in [-WIDE, WIDE] {
+        for t in [-0.9, 1.7] {
+            way.b.rod(Mat::STEEL, way.at(t, o, base - 0.1), way.at(t, o, base + 2.86), 0.09, 0xc3c7c6, 0.18);
+        }
+    }
+    way.slab(Mat::LAMP, [-1.2, 1.2], [0.4, 0.5], [base + 2.83, base + 2.86], 0xf5f2e4);
+}
+
+/// Exit 6 of Guro Digital Complex (3706, 20261, 31677, OSM node 3404819664): a
+/// white wall closes the end of the station below the tracks, with a wide and a
+/// narrow flight behind chamfered openings. Coloured lines run over the wall.
+/// Returns how far from the middle of the station the hall has to reach.
+fn guro_wall(b: &Batch, st: &Platform, lo: f64, hi: f64) -> f64 {
+    const MOUTH: [f64; 2] = [-6655., 8991.5];
+    const WHITE_WALL: u32 = 0xe9eae6;
+    let c = &*b.course;
+    let (start, q) = cross_section(c, MOUTH[0], MOUTH[1], st.d);
+    let (middle, half) = ((lo + hi) / 2., (hi - lo) / 2.);
+    let along = js::sign(st.d - start);
+    let street = st.ground.unwrap_or(c.frame(st.d).y);
+    // `o` grows towards the side of the wide flight.
+    let way = &Way { b, land: verge_land(c), start, along, middle, side: js::sign(q - middle), street };
+    let foot = way.ground(-0.5, 0.);
+    let (floor, top) = (c.frame(start).y + FLOOR, c.frame(start).y - 1.7);
+    let rise = floor - foot;
+    if !(3. ..14.5).contains(&rise) || half < 6. {
+        return 0.;
+    }
+    let run = rise * 1.65;
+    let holes = [[-half + 1.2, -half + 4.4], [-half + 6.4, half - 1.6]];
+    let head = foot + 3.1;
+    let face = |[o0, o1]: [f64; 2], [y0, y1]: [f64; 2], t: f64, color: u32| {
+        both(b, Mat::PAINT, [way.at(t, o0, y0), way.at(t, o1, y0), way.at(t, o1, y1), way.at(t, o0, y1)], color, 1.6);
+    };
+    face([-half, half], [head, top], 0., WHITE_WALL);
+    for [o0, o1] in [[-half, holes[0][0]], [holes[0][1], holes[1][0]], [holes[1][1], half]] {
+        face([o0, o1], [foot - 0.6, head], 0., WHITE_WALL);
+    }
+    for o in [-half, half] {
+        way.strip(Mat::PAINT, o, [0., run + 1.], [foot - 0.8; 2], [top; 2], 0xd5d6d2);
+    }
+    let n = js::ceil(rise / 0.168);
+    for [l, r] in holes {
+        for (o, k) in [(l, 1.), (r, -1.)] {
+            let p = [way.at(0., o, head), way.at(0., o + k * 0.8, head), way.at(0., o, head - 0.8)];
+            both(b, Mat::PAINT, [p[0], p[1], p[2], p[0]], WHITE_WALL, 1.6);
+            way.strip(Mat::PAINT, o, [0., run], [foot - 0.2, floor - 0.2], [head, floor + 2.7], 0xd9dad5);
+        }
+        way.plate(Mat::PAINT, [l, r], [0., run], [head, floor + 2.7], 0xc6c8c4);
+        for i in js::range(0., n) {
+            let (t, y) = (0.8 + (run - 0.8) * i / n, foot + rise * i / n);
+            let (next, up) = (0.8 + (run - 0.8) * (i + 1.) / n, y + rise / n);
+            face([l, r], [y, up], t, 0x6f6d69);
+            way.plate(Mat::GRANITE, [l, r], [t, next], [up, up], 0x8f8c86);
+        }
+        way.plate(Mat::GRANITE, [l, r], [-0.05, 0.8], [foot + 0.02; 2], 0xa9a7a1);
+        way.plate(Mat::PAINT, [l + 0.3, r - 0.3], [0.2, 0.5], [foot + 0.03; 2], 0xe7b53a);
+        let rails: &[f64] = if r - l > 5. { &[0.02, 0.5, 0.98] } else { &[0.04, 0.96] };
+        for k in rails {
+            let o = l + (r - l) * k;
+            b.rod(Mat::STEEL, way.at(0.8, o, foot + 0.95), way.at(run, o, floor + 0.95), 0.03, 0xb9bfc0, 0.);
+            for t in js::through(0.8, run, 1.8) {
+                let y = foot + rise * (t - 0.8) / (run - 0.8);
+                b.rod(Mat::STEEL, way.at(t, o, y), way.at(t, o, y + 0.95), 0.022, 0xb9bfc0, 0.);
+            }
+        }
+    }
+    // Name band over the wide flight and the lines of the wall.
+    let [l, r] = holes[1];
+    face([l - 0.3, r + 0.3], [head + 0.25, head + 0.72], -0.03, 0x5f6466);
+    sign(way, hood_board(b, st, "6"), -0.05, (l + r) / 2., head + 0.485, 4.2, 0.45);
+    for (i, color) in [0x2f8f56, 0xe6b23a, 0x2f8f56].into_iter().enumerate() {
+        let k = i as f64 * 0.32;
+        let (from, to, y) = (l - 0.55 - k, r - 0.4 - k, js::min(head + 1.2 + k, top - 0.3));
+        face([from, to], [y, y + 0.11], -0.02, color);
+        face([from, from + 0.11], [foot + 0.5 + k, y], -0.02, color);
+        let end = (0..12).map(|j| {
+            let a = j as f64 * PI / 6.;
+            [js::cos(a) * 0.16, js::sin(a) * 0.16]
+        });
+        for [u, v] in end {
+            let (x, z) = (to + 0.12, y + 0.055);
+            let p = [way.at(-0.02, x, z), way.at(-0.02, x + u, z + v), way.at(-0.02, x + u * 0.87 - v * 0.5, z + v * 0.87 + u * 0.5)];
+            both(b, Mat::PAINT, [p[0], p[1], p[2], p[0]], color, 1.6);
+        }
+    }
+    face([holes[0][0], holes[0][1]], [head + 1.1, head + 1.22], -0.02, 0xd9502c);
+    start + along * run - st.d
+}
+
+/// Exit 4 of Hanyang University: steps from the pavement of Wangsimni-ro and
+/// a short bridge to a door in the panelled wall.
+fn hanyang_bridge(b: &Batch, st: &Platform, lo: f64, hi: f64) {
+    const FOOT: [f64; 2] = [5772., 1149.7];
+    const HEAD: [f64; 2] = [5770.3, 1133.6];
+    const DOOR: [f64; 2] = [5792.1, 1131.4];
+    let c = &*b.course;
+    let (start, _) = cross_section(c, FOOT[0], FOOT[1], st.d);
+    let (end, q) = cross_section(c, HEAD[0], HEAD[1], st.d);
+    let (door, _) = cross_section(c, DOOR[0], DOOR[1], st.d);
+    let side = js::sign(q - (lo + hi) / 2.);
+    let wall = if side < 0. { lo } else { hi } + side * 0.26;
+    let along = js::sign(end - start);
+    let street = st.ground.unwrap_or(c.frame(st.d).y);
+    let way = Way { b, land: verge_land(c), start, along, middle: q, side, street };
+    let floor = c.frame(door).y + 7.42;
+    let foot = js::max(way.ground(0., 0.), way.ground(0., 1.));
+    let (rise, run) = (floor - foot, js::abs(end - start) - 1.3);
+    if !(1.5..11.).contains(&rise) || !way.free(0., 0., 0.5) || !way.free(run, 0., 0.5) {
+        return;
+    }
+    let half = 1.4;
+    let n = js::ceil(rise / 0.168);
+    let level = |t: f64| foot + rise * js::max(0., js::min(1., t / run));
+    for i in js::range(0., n) {
+        let (t, y) = (run * i / n, foot + rise * i / n);
+        let (next, top) = (run * (i + 1.) / n, foot + rise * (i + 1.) / n);
+        both(b, Mat::GRANITE, [way.at(t, -half, y), way.at(t, half, y), way.at(t, half, top), way.at(t, -half, top)], 0x97948c, 1.6);
+        way.plate(Mat::GRANITE, [-half, half], [t, next], [top, top], 0xb1aea6);
+    }
+    way.plate(Mat::CEMENT, [-half, half], [0., run], [foot - 0.35, floor - 0.35], CONCRETE);
+    for o in [-half, half] {
+        way.strip(Mat::CEMENT, o, [0., run], [foot - 0.35, floor - 0.35], [foot + 0.2, floor + 0.2], CONCRETE);
+        fence(&way, [0., o, foot + 0.15], [run, o, floor + 0.05]);
+    }
+    // Turn into the bridge. `o` counts towards the station from here.
+    let reach = js::abs(wall - q);
+    let middle = js::abs(end - start) + 0.1;
+    let wide = 1.5;
+    let bridge = [middle - wide, middle + wide];
+    let inner = -reach;
+    way.slab(Mat::CEMENT, [inner, half], bridge, [floor - 0.55, floor], CONCRETE);
+    way.plate(Mat::PAINT, [inner, -half], [middle - 0.15, middle + 0.15], [floor + 0.012, floor + 0.012], 0xe7b53a);
+    fence(&way, [bridge[0], -half, floor], [bridge[0], inner + 0.4, floor]);
+    fence(&way, [bridge[1], half, floor], [bridge[1], inner + 0.4, floor]);
+    fence(&way, [bridge[0], half, floor], [bridge[1], half, floor]);
+    for (t, o) in [(run * 0.6, 0.), (middle, 0.), (middle, inner / 2.)] {
+        let ground = way.ground(t, o);
+        if way.free(t, o, 0.5) && level(t) - ground > 1.2 {
+            b.rod(Mat::CEMENT, way.at(t, o, ground - 0.5), way.at(t, o, level(t) - 0.4), 0.4, 0xb9b7ae, 0.);
+        }
+    }
+    // The door stands back in a frame of pale panels.
+    let face = |out: f64| inner + out;
+    let panel = 0xd6d7d3;
+    way.slab(Mat::BASE, [face(-0.1), face(0.5)], [middle - 3.4, middle - 1.9], [floor - 0.55, floor + 3.9], panel);
+    way.slab(Mat::BASE, [face(-0.1), face(0.5)], [middle + 1.9, middle + 3.4], [floor - 0.55, floor + 3.9], panel);
+    way.slab(Mat::BASE, [face(-0.1), face(0.5)], [middle - 1.9, middle + 1.9], [floor + 2.6, floor + 3.9], panel);
+    for y in [0.9, 1.9, 2.9] {
+        way.strip(Mat::BASE, face(0.505), [middle - 3.4, middle - 1.9], [floor + y; 2], [floor + y + 0.025; 2], 0x9b9d99);
+        way.strip(Mat::BASE, face(0.505), [middle + 1.9, middle + 3.4], [floor + y; 2], [floor + y + 0.025; 2], 0x9b9d99);
+    }
+    way.strip(Mat::BASE, face(0.02), [middle - 1.9, middle + 1.9], [floor; 2], [floor + 2.6; 2], 0x2f3437);
+    for t in [-1.35, -0.45, 0.45, 1.35] {
+        way.slab(Mat::STEEL, [face(0.03), face(0.1)], [middle + t - 0.035, middle + t + 0.035], [floor, floor + 2.3], 0xaeb3b3);
+    }
+    way.strip(Mat::GLASS, face(0.06), [middle - 1.85, middle - 0.45], [floor; 2], [floor + 2.3; 2], 0x8fa9a6);
+    way.strip(Mat::GLASS, face(0.06), [middle + 0.45, middle + 1.85], [floor; 2], [floor + 2.3; 2], 0x8fa9a6);
+    // Its name board faces the bridge, across the way of the steps.
+    let key = hood_board(b, st, "4");
+    let at = |t: f64, y: f64| way.at(t, face(0.53), floor + y);
+    let (p, r) = (at(middle - 2.4, 0.), at(middle + 2.4, 0.));
+    // Seen from the street, looking at the wall.
+    let look = way.at(middle, face(-1.), 0.);
+    let from = way.at(middle, face(1.), 0.);
+    let (fx, fz) = (look.x - from.x, look.z - from.z);
+    let forward = (r.x - p.x) * -fz + (r.z - p.z) * fx > 0.;
+    let [l, m] = if forward { [middle - 2.4, middle + 2.4] } else { [middle + 2.4, middle - 2.4] };
+    b.quad_uv(key, [(at(l, 2.75), [0., 0.]), (at(m, 2.75), [1., 0.]), (at(m, 3.2), [1., 1.]), (at(l, 3.2), [0., 1.])], WHITE);
+}
+/// Pale upright bars below a rail.
+fn fence(way: &Way, from: [f64; 3], to: [f64; 3]) {
+    let at = |k: f64, up: f64| way.at(from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k + up);
+    let n = js::max(1., js::round(at(0., 0.).distance_to(at(1., 0.)) / 0.16));
+    for up in [0.12, 1.1] {
+        way.b.rod(Mat::STEEL, at(0., up), at(1., up), 0.03, 0xc2ccd4, 0.);
+    }
+    for i in js::range_to(0., n) {
+        way.b.rod(Mat::STEEL, at(i / n, 0.), at(i / n, 1.1), if i % 10. == 0. { 0.03 } else { 0.011 }, 0xc2ccd4, 0.);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exits_climb_towards_the_hall() {
+        for e in &EXITS {
+            let long = js::hypot(&[e.landing[0] - e.foot[0], e.landing[1] - e.foot[1]]);
+            assert!((12. ..60.).contains(&long), "{} {}", e.station, e.number);
+            assert!(at_viaduct_stairs(e.foot[0], e.foot[1], 0.1) && viaduct_stairs(e.station, e.number));
+        }
+    }
+}

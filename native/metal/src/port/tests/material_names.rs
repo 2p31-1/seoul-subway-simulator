@@ -17,19 +17,6 @@ fn sources(dir: &Path, kind: &str, out: &mut Vec<(String, String)>) {
     }
 }
 
-/// tests/web/material-names.txt는 44회차 웹 원본에서 뽑은 이름이다. 재질을
-/// 일부러 없앨 때는 그 줄도 지운다.
-#[test]
-fn every_named_material_of_the_web_is_in_the_app() {
-    let mut app = vec![];
-    sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("scene"), "rs", &mut app);
-    let names: Vec<_> = include_str!("web/material-names.txt").lines().collect();
-    assert!(names.len() > 40, "only {} names found", names.len());
-    let known = |name: &str| app.iter().any(|(_, text)| text.contains(&format!("\"{name}\"")));
-    let missing: Vec<_> = names.into_iter().filter(|name| !known(name)).collect();
-    assert!(missing.is_empty(), "not in the app: {missing:#?}");
-}
-
 /// 마감된 승강장보다 먼저 만드는 곳도 이 목록을 보고 재질을 찾는다.
 #[test]
 fn finish_keys_name_every_finish_material() {

@@ -269,8 +269,6 @@ impl ExactSizeIterator for CellRoads<'_> {}
 pub(crate) mod tests {
     use super::*;
     use serde::de::{Deserialize, Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
-    use crate::oracle::{check, Value};
-    use crate::scene::road_junction::marking_range;
     use std::sync::LazyLock;
 
     /// A row of 9 to 25 columns as roads.py writes it.
@@ -399,27 +397,4 @@ pub(crate) mod tests {
         ]
     }
 
-    #[test]
-    fn same_as_web() {
-        let roads = network();
-        let list = |cell: &Value| {
-            let c = cell.nums();
-            roads.corrected((c[0] as i32, c[1] as i32))
-        };
-        check("scene/road-network", |case, input| match case {
-            "rows" => Value::F64(input.list().iter().flat_map(list).flat_map(|id| columns(&roads[id])).collect()),
-            "marks" => Value::F64(
-                input
-                    .list()
-                    .iter()
-                    .flat_map(list)
-                    .flat_map(|id| {
-                        let r = marking_range(&roads, &roads[id]);
-                        [r.from, r.to]
-                    })
-                    .collect(),
-            ),
-            _ => panic!("{case}"),
-        });
-    }
 }

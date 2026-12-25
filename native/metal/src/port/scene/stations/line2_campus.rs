@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 const PALE: u32 = 0xe9e8e3;
 const DARK: u32 = 0x2a2826;
-const BRICK: u32 = 0xfff0cb;
+const BRICK: u32 = if crate::material::WEB_LOOK { 0xfff0cb } else { 0xffffff };
 
 /// Daylight behind the windows of the road side. A camera set for the lamps
 /// sees them burnt out, with the street faint behind. Only its inner face
@@ -29,7 +29,7 @@ pub fn campus_platforms(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let z = st.d + st.half;
     let c = f + 3.02;
     let pitch = 5.;
-    let tile = finish(&b.kit, Tile::Glazed);
+    let tile = if crate::material::WEB_LOOK { finish(&b.kit, Tile::Glazed) } else { super::survey_rest::campus_bricks(b) };
     let panel = finish(&b.kit, Tile::Panels);
     if !b.kit.has(WINDOW_GLARE) {
         let light = b.kit.material(Mat::LIGHT).plain_copy();

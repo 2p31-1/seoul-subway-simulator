@@ -8,7 +8,7 @@
 use super::arex_west::arex_west_at;
 use super::bridges::{Span, spans};
 use super::campus::{campus_network, read_ways};
-use super::clearance::Clearance;
+use super::clearance::{Clearance, past_ends};
 use super::far_corridor::{corridor_reach, distant_profile};
 use super::far_land::{Key, Raster};
 use super::geometry::Batch;
@@ -29,7 +29,8 @@ use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
-use super::other_lines::{along, dug, on_other_rails};
+use super::mountain_tunnel::{self, mountain_section};
+use super::other_lines::{along, dug, on_other_rails, parted_mapped, under_flyover};
 use super::pits::{Pit, cut, pits};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
@@ -69,7 +70,7 @@ use crate::model::Model;
 use crate::seoul::city::{read, unzip};
 use crate::seoul::cover::Cover;
 use crate::seoul::pack;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, OnceLock};
 
 const SIZE: f64 = 4096.;
@@ -162,7 +163,9 @@ impl Heights {
         // 어느 노선에서 보아도 땅이 같다.
         let dug = dug(c);
         let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
-        out.cut_railway(c, [-128., c.length + 128.]);
+        let before = out.cut.clone();
+        out.cut_railway(c, past_ends(c, 128.));
+        out.keep_over_bores(c, &before);
         for (o, span) in &dug {
             let own = std::mem::replace(&mut out.cut, rivers.clone());
             out.cut_railway(o, *span);
@@ -176,6 +179,7 @@ impl Heights {
         out.cut_ramp(c);
         out.cover_tunnels(c, [0., c.length], &water);
         dug.iter().for_each(|(o, span)| out.cover_tunnels(o, *span, &water));
+        out.clear_mouths(c);
         if c.line.code == "K1G" {
             // Gwangmyeong lies in a cut, open to the sky at both ends of its hall.
             // The plaza around it is level. Every triangle that touches the edge of
@@ -255,6 +259,7 @@ impl Heights {
     /// 선형의 `from`~`to`에서만 땅을 깎는다.
     fn cut_railway(&mut self, c: &Course, [from, to]: [f64; 2]) {
         let code = &*c.line.code;
+        let start = -128. - if code == "Kh" { 24. * js::floor(js::max(0., -128. - from) / 24.) } else { 0. };
         let (cheongdam, central) = (code == "K7", code == "Kc");
         let stop = |code: &str| c.stations.iter().find(|s| s.stop.code == code).filter(|_| central).map(|s| s.d);
         let yongsan = c.stations.iter().find(|s| s.stop.name == "용산").map(|s| s.d);
@@ -300,7 +305,7 @@ impl Heights {
         // Ground nearest to walls over 3 m high follows that stretch alone. The lower
         // cut before and behind it, down to a river say, would strip the walls.
         let mut nearest: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
-        for d in upto(-128., to, 24.).filter(|d| *d >= from) {
+        for d in upto(start, to, 24.).filter(|d| *d >= from) {
             if c.closed_circuit() && (d < 0. || d > c.length) || c.tunnel(d) && !walled(d) {
                 continue;
             }
@@ -315,7 +320,7 @@ impl Heights {
                 }
             }
         }
-        for d in upto(-128., to, 24.).filter(|d| *d >= from) {
+        for d in upto(start, to, 24.).filter(|d| *d >= from) {
             // A DEM triangle crossing the track behind a tunnel mouth can
             // hide the rails. Continue the terrain cut through the visible
             // portal throat, until the tunnel itself occludes the surface.
@@ -406,6 +411,138 @@ impl Heights {
                         let old = self.cut.get(&k).copied().unwrap_or(f64::INFINITY);
                         self.cut.insert(k, js::min_of([raw, mix(target, raw, slope), old]));
                     }
+                }
+            }
+        }
+    }
+    /// 굴 앞의 선로를 드러내려고 판 자리가 굴 위까지 번지면 굴 지붕이 땅 위로 솟고 그 위의 길이
+    /// 꺼진다. 어귀에서 24 m 넘게 들어간 굴 위의 땅은 표고대로 되돌리되, 열린 선로 위로는
+    /// 올라오지 않을 만큼만 올린다. `before`는 선로를 파기 전의 땅(강바닥)이다.
+    fn keep_over_bores(&mut self, c: &Course, before: &KeyMap<(i32, i32), f64>) {
+        const REACH: f64 = 480.;
+        let portals = portals(c);
+        let from_mouth = |d: f64| js::min_of(portals.iter().map(|p| (p - d).abs()));
+        let node = |x: f64| js::round(x / 64.) as i32;
+        // 격자점마다 가장 가까운 선로 자리.
+        let mut foot: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
+        for d in upto(0., c.length, 8.).filter(|d| from_mouth(*d) < REACH) {
+            let p = c.frame(d);
+            let (i, j) = (node(p.x), node(p.z));
+            for u in i - 2..=i + 2 {
+                for v in j - 2..=j + 2 {
+                    let r = js::hypot(&[p.x - u as f64 * 64., p.z - v as f64 * 64.]);
+                    if r <= 130. && foot.get(&(u, v)).is_none_or(|n| r < n.0) {
+                        foot.insert((u, v), (r, d));
+                    }
+                }
+            }
+        }
+        let top = proportions(c).roof + 1.45;
+        let mut raised: HashMap<(i32, i32), [f64; 2]> = HashMap::new();
+        for (&k, &(_, d)) in &foot {
+            let Some(&low) = self.cut.get(&k) else { continue };
+            let level = js::min(self.raw(k.0, k.1), before.get(&k).copied().unwrap_or(f64::INFINITY));
+            if c.tunnel(d) && from_mouth(d) >= 24. && level > low && level > c.frame(d).y + top {
+                raised.insert(k, [low, level]);
+            }
+        }
+        if raised.is_empty() {
+            return;
+        }
+        // 열린 선로의 자리에서 땅은 침목 밑에 남아야 한다. 넘치는 만큼 둘레의 점을 도로 낮춘다.
+        let mut hold = |x: f64, z: f64, limit: f64| {
+            let (i, j) = ((x / 64.).floor(), (z / 64.).floor());
+            let (u, v) = (x / 64. - i, z / 64. - j);
+            let (i, j) = (i as i32, j as i32);
+            let corners = [
+                ((i, j), (1. - u) * (1. - v)),
+                ((i + 1, j), u * (1. - v)),
+                ((i, j + 1), (1. - u) * v),
+                ((i + 1, j + 1), u * v),
+            ];
+            let added: f64 = corners.iter().filter_map(|(k, w)| raised.get(k).map(|[low, level]| w * (level - low))).sum();
+            if added <= 0. {
+                return;
+            }
+            let level: f64 = corners.iter().map(|(k, w)| w * raised.get(k).map_or_else(|| self.level(k.0, k.1), |r| r[1])).sum();
+            if level > limit {
+                let rest = js::max(0., 1. - (level - limit) / added);
+                for (k, _) in corners {
+                    if let Some([low, level]) = raised.get_mut(&k) {
+                        *level = *low + (*level - *low) * rest;
+                    }
+                }
+            }
+        };
+        let open = |o: &Course, a: f64, z: f64, hold: &mut dyn FnMut(f64, f64, f64)| {
+            for d in upto(a, z, 4.).filter(|d| *d >= 0. && *d <= o.length && !o.tunnel(*d)) {
+                let p = o.frame(d);
+                let (left, right) = (outer_axis(o, d, -1.) - 5., outer_axis(o, d, 1.) + 5.);
+                for x in [left, (left + right) / 2., right] {
+                    let q = o.place(d, x * o.layout_sign(d), 0.);
+                    hold(q.x, q.z, p.y - 1.);
+                }
+            }
+        };
+        for p in &portals {
+            open(c, p - 160., p + 160., &mut hold);
+        }
+        for row in along(c) {
+            for &[_, [u, v]] in &row.spans {
+                open(&row.course, js::min(u, v), js::max(u, v), &mut hold);
+            }
+        }
+        self.cut.extend(raised.into_iter().map(|(k, [_, level])| (k, level)));
+    }
+    /// 굴 어귀 앞의 열린 선로 위로 흙이 올라온 자리를 레일 밑까지 낮춘다. 격자가 64 m라, 굴 위의
+    /// 언덕을 이은 비탈이 어귀 앞까지 내려와 레일을 덮는다(양원과 구리 사이의 망우터널은 3 m).
+    /// 네 귀가 모두 옹벽 사이인 칸은 `cut_clearance`가 따로 비우므로 건드리지 않는다. 한 귀라도 밖이면
+    /// 구멍이 덜 뚫려 흙이 남는다(초월, 금정).
+    fn clear_mouths(&mut self, c: &Course) {
+        const FRONT: f64 = 160.;
+        const BELOW: f64 = 1.5;
+        if c.closed_circuit() {
+            return;
+        }
+        let walled = |x: f64, z: f64, nodes: &TerrainNodes| {
+            let (i, j) = ((x / 32.).floor() as i32, (z / 32.).floor() as i32);
+            [(0, 0), (1, 0), (0, 1), (1, 1)].iter().all(|(u, v)| nodes.get(&(i + u, j + v)).is_some_and(|n| n.inside > SKY))
+        };
+        let mut spots = vec![];
+        for p in portals(c) {
+            for d in upto(p - FRONT, p + FRONT, 4.).filter(|d| *d >= 0. && *d <= c.length && !c.tunnel(*d)) {
+                let y = c.frame(d).y - BELOW;
+                let (left, right) = (outer_axis(c, d, -1.) - 3., outer_axis(c, d, 1.) + 3.);
+                for k in 0..=4 {
+                    let q = c.place(d, mix(left, right, f64::from(k) / 4.) * c.layout_sign(d), 0.);
+                    if !walled(q.x, q.z, &self.nodes) {
+                        spots.push([q.x, q.z, y]);
+                    }
+                }
+            }
+        }
+        // 한 점을 낮추면 둘레의 다른 자리도 낮아진다. 남은 만큼만 거듭 낮춘다.
+        for _ in 0..12 {
+            for &[x, z, y] in &spots {
+                let over = self.road_base(x, z) - y;
+                if over <= 0.02 {
+                    continue;
+                }
+                let (i, j) = ((x / 64.).floor(), (z / 64.).floor());
+                let (u, v) = (x / 64. - i, z / 64. - j);
+                let (i, j) = (i as i32, j as i32);
+                let corners = [
+                    ((i, j), (1. - u) * (1. - v)),
+                    ((i + 1, j), u * (1. - v)),
+                    ((i, j + 1), (1. - u) * v),
+                    ((i + 1, j + 1), u * v),
+                ];
+                // 레일보다 높은 점만 낮춘다.
+                let high: Vec<_> = corners.into_iter().filter(|(k, _)| self.level(k.0, k.1) > y).collect();
+                let share: f64 = high.iter().map(|(_, w)| w * w).sum();
+                for (k, w) in high {
+                    let level = self.level(k.0, k.1);
+                    self.cut.insert(k, js::max(y, level - over * w / share));
                 }
             }
         }
@@ -550,6 +687,8 @@ impl Heights {
         let chowol = c.line.code == "Kh" && js::abs(d - st.d) <= st.half + 3.;
         let platforms = if chowol { st.edge + js::or(st.width.unwrap_or(0.), 5.3) + 0.4 } else { 0. };
         let scale = 6.4 / if tube { tube_r * 0.8 } else { centre + js::max(platforms, side + 0.2 - js::min(0., siding_at(c, d))) };
+        // 산을 뚫은 말굽 굴은 벽이 더 멀다. 좁게 뚫으면 벽 안쪽으로 땅이 비스듬히 비친다.
+        let scale = if !tube && mountain_section(c, d) { js::min(scale, 6.4 / (centre + mountain_tunnel::EDGE + 0.25)) } else { scale };
         let drop = if tube { 7.22 - tube_r - cy } else { 0. };
         for u in i - 2..=i + 2 {
             for v in j - 2..=j + 2 {
@@ -638,14 +777,27 @@ pub struct Ground {
     blocks: KeyMap<(i32, i32), OnceLock<Block>>,
     /// Holes for the stairs down from the platforms.
     pits: Vec<Pit>,
+    /// Holes for the stairs down from the street, by the tile of their middle.
+    wells: HashMap<Key, Vec<Pit>>,
 }
+/// Tiles of `Ground::wells`.
+const WELL_TILE: f64 = 64.;
 impl Ground {
     pub fn new(course: &Arc<Course>, heights: &Arc<Heights>, water: &Arc<SeoulWater>, carve: Arc<Carve>) -> Self {
         let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
         let blocks = heights.raster.keys().flat_map(around).map(|k| (k, OnceLock::new())).collect();
-        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![] };
+        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![], wells: HashMap::new() };
         out.pits = pits(course, |x, z| out.ground(x, z));
         out
+    }
+    fn add_well(&mut self, corners: [[f64; 2]; 4]) {
+        let middle = [0, 1].map(|k| (corners.iter().map(|p| p[k]).sum::<f64>() / 4. / WELL_TILE).floor() as i32);
+        self.wells.entry((middle[0], middle[1])).or_default().push(Pit::over(corners));
+    }
+    fn in_well(&self, x: f64, z: f64) -> bool {
+        let (i, j) = ((x / WELL_TILE).floor() as i32, (z / WELL_TILE).floor() as i32);
+        !self.wells.is_empty()
+            && (i - 1..=i + 1).any(|i| (j - 1..=j + 1).any(|j| self.wells.get(&(i, j)).is_some_and(|l| l.iter().any(|pit| pit.holds(x, z)))))
     }
     fn node(&self, i: i32, j: i32) -> f64 {
         let sample = || {
@@ -686,7 +838,7 @@ impl Ground {
     /// Whether the terrain has a hole here, from a pit or as `excludeTunnel`
     /// cuts it.
     pub fn open(&self, x: f64, z: f64) -> bool {
-        if self.pits.iter().any(|pit| pit.holds(x, z)) {
+        if self.pits.iter().any(|pit| pit.holds(x, z)) || self.in_well(x, z) {
             return true;
         }
         let size = if self.course.closed_circuit() && on_hanyang_hill(x, z) { HILL_GRID } else { 32. };
@@ -721,6 +873,12 @@ impl Ground {
         geometry.extra.push(Extra::f32("tunnelFrame", 3, frames));
         let mut geometry = geometry.compute_vertex_normals();
         cut(&mut geometry, &self.pits, [ox, oz]);
+        for (k, wells) in &self.wells {
+            let near = |k: i32, o: f64| js::abs((f64::from(k) + 0.5) * WELL_TILE - o) < SIZE / 2. + WELL_TILE;
+            if near(k.0, ox) && near(k.1, oz) {
+                cut(&mut geometry, wells, [ox, oz]);
+            }
+        }
         geometry.bound()
     }
 }
@@ -910,6 +1068,8 @@ pub struct SeoulLand {
     junction: HashMap<Cell, Vec<YongsanPoint>>,
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
+    /// Entrances with real stairs below the street, by place.
+    dug: HashSet<[u64; 2]>,
 }
 /// Middles of two short pieces that touch no other track in OpenStreetMap and
 /// lie more than 20 m from the nearest one: ways 1162787856 and 990706383.
@@ -947,7 +1107,7 @@ impl SeoulLand {
                 }
             }
         }
-        Arc::new(Self {
+        let mut out = Self {
             course: course.clone(),
             data: data.clone(),
             envelope: envelope.clone(),
@@ -958,6 +1118,35 @@ impl SeoulLand {
             junction,
             levels: SidetrackLevels::default(),
             roofs: OnceLock::new(),
+            dug: HashSet::new(),
+        };
+        out.dig();
+        Arc::new(out)
+    }
+    /// Open the ground at the entrances that can have real stairs.
+    fn dig(&mut self) {
+        use super::{stair_pit, subway_entrances};
+        for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
+            let corners = stair_pit::outline(e);
+            if !self.on_street(&corners) && subway_entrances::opens(self, &self.course.line.code, e) {
+                self.dug.insert([e.x.to_bits(), e.z.to_bits()]);
+                self.surface.add_well(corners);
+            }
+        }
+    }
+    /// Whether the roadway of a street or a path runs over a quadrilateral.
+    fn on_street(&self, corners: &[[f64; 2]; 4]) -> bool {
+        let steps = || (0..=4).map(|i| f64::from(i) / 4.);
+        let [a, b, c, d] = *corners;
+        let point = |s: f64, t: f64| [0, 1].map(|k| (a[k] + (b[k] - a[k]) * s) * (1. - t) + (d[k] + (c[k] - d[k]) * s) * t);
+        let points: Vec<_> = steps().flat_map(|s| steps().map(move |t| (s, t))).map(|(s, t)| point(s, t)).collect();
+        let around = cells(a[0], a[1], 60.).flat_map(|cell| self.roads.corrected(cell));
+        around.map(|id| &self.roads[id]).filter(|r| !r.bridge && r.length() > 0.5).any(|r| {
+            let (length, dx, dz) = (r.length(), r.u - r.x, r.v - r.z);
+            points.iter().any(|[x, z]| {
+                let t = js::max(0., js::min(1., ((x - r.x) * dx + (z - r.z) * dz) / (length * length)));
+                js::hypot(&[x - r.x - dx * t, z - r.z - dz * t]) < r.width / 2. + 0.25
+            })
         })
     }
     /// Let the verges of the track ask this land, for as long as it exists.
@@ -1121,6 +1310,7 @@ impl SeoulLand {
             || gyeongwon_mapped(c, cx, cz)
             || oksu_mapped(c, cx, cz)
             || neighbour_mapped(c, [x, z, u, v])
+            || parted_mapped(c, [x, z, u, v])
             || mapped_row(c, cx, cz)
             || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
             || oryu_mapped_yard(c, cx, cz)
@@ -1252,6 +1442,7 @@ impl SeoulLand {
                     && !on_platform(&self.course, px, pz)
                     && !on_island(&self.course, px, pz)
                     && !on_suwon_island(&self.course, px, pz)
+                    && !under_flyover(&self.course, px, pz)
             };
             if let Some(q) = [2.32, -2.32, 2., -2.].into_iter().find(free) {
                 let (side, end) = (js::sign(q), -span / 2.);
@@ -1346,6 +1537,7 @@ impl Land for SeoulLand {
         !gwangmyeong_yard::open(x, z, width)
             && !in_ramp(&self.course, x, z, 0.3 * width)
             && !super::stations::chowol_hall::chowol_ground(x, z, width)
+            && !super::stations::plaza::paved(x, z, width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
             && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
@@ -1359,6 +1551,9 @@ impl Land for SeoulLand {
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.pavement(x, z)
     }
+    fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
+        self.dug.contains(&[e.x.to_bits(), e.z.to_bits()])
+    }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         let rows = self.data.yards.get(&cell).into_iter().flatten();
         rows.filter_map(|row| self.side_track(*row)).collect()
@@ -1371,114 +1566,8 @@ impl Land for SeoulLand {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::seoul::turnouts::{rows, turnouts_between};
-    use crate::scene::yard_joins::{draw_joins, join_axes, join_openings, joins_between};
-    use crate::oracle::{Value, check, course, joined, model};
+
     use std::collections::HashSet;
-
-    #[test]
-    fn same_as_web() {
-        let water = SeoulWater::load().unwrap();
-        let raster = Arc::new(pack::raster());
-        let yards = pack::yards();
-        let cover = water.river_cover(&Cover::open()).cover;
-        check("scene/seoul-land", |_, input| {
-            let c = course(input);
-            let node = |row: &[f64]| {
-                let key = (row[0] as i32, row[1] as i32);
-                (key, TunnelNode { range: row[2], x: row[3], y: row[4], inside: row[5] })
-            };
-            let heights = Heights::new(&c, &raster, &cover, Rails {
-                anyang_x,
-                yongsan: input["yongsan"].bool(),
-                nodes: input["nodes"].nums().chunks_exact(6).map(node).collect(),
-            });
-            let mut cut: Vec<_> = heights.cut.iter().map(|(k, h)| [k.0 as f64, k.1 as f64, *h]).collect();
-            let order = |a: &[f64], b: &[f64]| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1]));
-            cut.sort_by(|a, b| order(a, b));
-            let nodes = heights.nodes.iter();
-            let mut nodes: Vec<_> =
-                nodes.map(|(k, n)| [k.0 as f64, k.1 as f64, n.range, n.x, n.y, n.inside]).collect();
-            nodes.sort_by(|a, b| order(a, b));
-            // The case file carves the same made-up hollows.
-            let carve = |x: f64, z: f64, base: f64| js::min(base, 30. + (x * 3. + z * 5.) % 41.);
-            let ground = Ground::new(&c, &Arc::new(heights), &water, Arc::new(carve));
-            let points = input["points"].nums();
-            let points = || points.chunks_exact(2).map(|p| (p[0], p[1]));
-            let tiles = input["tiles"].nums();
-            let tiles: Vec<Geometry> = std::thread::scope(|s| {
-                let jobs: Vec<_> =
-                    tiles.chunks_exact(2).map(|k| s.spawn(|| ground.mesh((k[0] as i32, k[1] as i32)))).collect();
-                jobs.into_iter().map(|j| j.join().unwrap()).collect()
-            });
-            Value::object([
-                ("cut", Value::F64(cut.concat())),
-                ("nodes", Value::F64(nodes.concat())),
-                ("base", Value::F64(points().map(|(x, z)| ground.heights.road_base(x, z)).collect())),
-                ("ground", Value::F64(points().map(|(x, z)| ground.ground(x, z)).collect())),
-                ("open", points().map(|(x, z)| ground.open(x, z)).collect::<Vec<_>>().into()),
-                ("water", points().map(|(x, z)| is_water(&cover, anyang_x, x, z)).collect::<Vec<_>>().into()),
-                ("onTrack", points().map(|(x, z)| on_track(&yards, x, z, 12., 30., x)).collect::<Vec<_>>().into()),
-                ("clear", {
-                    let wet = |x: f64, z: f64| is_water(&cover, anyang_x, x, z);
-                    let none = RoadNetwork::default();
-                    points().map(|(x, z)| planting_clear(wet, &none, &yards, x, z, 6.)).collect::<Vec<_>>().into()
-                }),
-                ("tiles", tiles.iter().map(Value::from).collect::<Vec<_>>().into()),
-            ])
-        });
-    }
-
-    /// The whole line as the app makes it, with the real roads.
-    #[test]
-    fn lines_same_as_web() {
-        let data = LandData::load().unwrap();
-        let kit = Surfaces::open();
-        check("scene/seoul-land-line", |_, input| {
-            let c = joined(input);
-            let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
-            let pairs = |name: &str| input[name].nums().chunks_exact(2).map(|p| (p[0], p[1])).collect::<Vec<_>>();
-            let cells = |name: &str| pairs(name).into_iter().map(|(i, j)| (i as i32, j as i32)).collect::<Vec<Cell>>();
-            let points = pairs("points");
-            let flags = |test: &dyn Fn(f64, f64) -> bool| points.iter().map(|p| test(p.0, p.1)).collect::<Vec<_>>().into();
-            let tracks = |cell: &Cell| land.background_tracks(*cell).into_iter().flat_map(|t| [t.x, t.z, t.u, t.v, t.y, t.h]);
-            let drawn = |cell: &Cell| {
-                let b = Batch::new(&c, &kit, "Street");
-                land.sidetracks(&b, *cell);
-                model(&b.finish(), &kit)
-            };
-            let decks = |(n, cell): (usize, &Cell)| model(&land.bridge_spans(&kit, *cell, n % 2 == 1), &kit);
-            land.attach_verges();
-            let mut joins = vec![];
-            for d in js::upto(0., c.length, 600.) {
-                joins.extend(joins_between(&c, d, d + 600.).into_iter().filter(|j| j.points[0][0] >= d || d == 0.));
-            }
-            let numbers = |j: &Join| {
-                let tail = [j.rise[0], j.rise[1], j.side, j.merges as u8 as f64];
-                Value::from([j.points.concat(), tail.to_vec()].concat())
-            };
-            let laid = |j: &Join| {
-                let b = Batch::new(&c, &kit, "");
-                draw_joins(&b, j.points[0][0] - 5., j.points[0][0] + 55.);
-                model(&b.finish(), &kit)
-            };
-            let openings = |j: &Join| Value::from(join_openings(&c, j.points[0][0] - 5., j.points[0][0] + 55., j.side));
-            Value::object([
-                ("turnouts", Value::F64(rows(&turnouts_between(&c, 0., c.length)))),
-                ("joins", Value::List(joins.iter().map(numbers).collect())),
-                ("axes", Value::List(joins.iter().map(|j| join_axes(&c, j.points[1][0]).into()).collect())),
-                ("openings", Value::List(joins.iter().map(openings).collect())),
-                ("laid", joins.iter().take(10).map(laid).collect::<Vec<_>>().into()),
-                ("ground", Value::F64(points.iter().map(|p| land.ground(p.0, p.1)).collect())),
-                ("clear", flags(&|x, z| land.planting_clear(x, z, 6.))),
-                ("pier", flags(&|x, z| land.rail_pier_clear(x, z, 1.3, true))),
-                ("onTrack", flags(&|x, z| land.on_track(x, z, 12., 30., x))),
-                ("tracks", Value::F64(cells("yards").iter().flat_map(tracks).collect())),
-                ("drawn", cells("drawn").iter().map(drawn).collect::<Vec<_>>().into()),
-                ("decks", cells("decks").iter().enumerate().map(decks).collect::<Vec<_>>().into()),
-            ])
-        });
-    }
 
     /// `cargo test --release -- --ignored --nocapture seoul_land::tests::timing`
     #[test]

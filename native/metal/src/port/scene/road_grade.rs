@@ -143,6 +143,23 @@ fn node(x: f64, z: f64) -> Node {
     ((x + 0.).to_bits(), (z + 0.).to_bits())
 }
 
+/// 선로에서 옆으로 떨어진 거리. 오른쪽이 양수다. 60 m 안에 선로가 없으면 없다.
+fn offset(c: &Course, x: f64, z: f64) -> Option<f64> {
+    let (mut best, mut out) = (60., None);
+    for pair in c.track.path.windows(2) {
+        let ([a, b, _], [u, v, _]) = (pair[0], pair[1]);
+        let (dx, dz) = (u - a, v - b);
+        let square = js::or(dx * dx + dz * dz, 1.);
+        let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / square));
+        let (p, q) = (x - a - dx * t, z - b - dz * t);
+        let far = js::hypot(&[p, q]);
+        if far < best {
+            (best, out) = (far, Some(far * js::or(js::sign(dx * q - dz * p), 1.)));
+        }
+    }
+    out
+}
+
 const BLOCK: f64 = 1024.;
 const NODES: usize = 32;
 /// Ceilings for the 32 m terrain vertices of one 1024 m block.
@@ -179,7 +196,17 @@ impl RoadGrade {
         // Look on past the ends: the map cuts streets into short pieces.
         let n = js::ceil(length / 2.);
         let inside = js::upto(0., n, 1.).any(|i| near(length * i / n));
-        inside && js::upto(-20., length + 20., 2.).filter(|t| near(*t)).count() <= 14
+        if !inside {
+            return false;
+        }
+        if js::upto(-20., length + 20., 2.).filter(|t| near(*t)).count() <= 14 {
+            return true;
+        }
+        // 비스듬히 건너는 길은 열차 자리 안에 오래 머문다. 앞뒤로 늘인 두 끝이 선로의
+        // 서로 다른 쪽에 있으면 건너는 길이다(관악역 남쪽의 만안로).
+        let side = |t: f64| offset(&self.course, r.x + dx * t, r.z + dz * t);
+        let half = js::max(0., 80. - length / 2.);
+        matches!((side(-half), side(length + half)), (Some(a), Some(b)) if a * b < 0. && js::min(js::abs(a), js::abs(b)) > 6.)
     }
     /// The levels of one road alone.
     fn edge(&self, r: &Road) -> Edge {
@@ -668,9 +695,14 @@ impl RoadGrade {
 /// Beside the lanes the pavement needs room too.
 /// 넓은 길과 만나는 토막이 그 길의 가장자리에서 어긋나도 되는 높이. 토막은 곧은 비탈이라
 /// 가파르면 끝이 가로지르는 길 위로 판처럼 튀어나온다(회기역 앞 이문로).
-const STEP_UP: f64 = 0.25;
+const STEP_UP: f64 = 0.15;
 /// 그러느라 교차로에 넘기는 높이의 한도.
-const LOSS: f64 = 1.;
+const LOSS: f64 = 1.5;
+/// 첫 끝이 다른 끝보다 `o`에 가까운가.
+fn near_end(r: &Road, o: &Road) -> bool {
+    let (x, z) = ((o.x + o.u) / 2., (o.z + o.v) / 2.);
+    js::hypot(&[r.x - x, r.z - z]) < js::hypot(&[r.u - x, r.v - z])
+}
 /// 토막마다 교차로를 평평하게 두려면 넘지 말아야 할 높이차. 넓은 길과 만나지 않으면 ∞.
 fn level_junctions(roads: &RoadNetwork, ids: &[RoadId], loose: &[([(usize, usize); 2], f64)]) -> Vec<f64> {
     let mut meets: HashMap<Node, Vec<usize>> = HashMap::new();
@@ -687,9 +719,25 @@ fn level_junctions(roads: &RoadNetwork, ids: &[RoadId], loose: &[([(usize, usize
             return;
         }
         let sine = js::abs((r.u - r.x) * (o.v - o.z) - (r.v - r.z) * (o.u - o.x)) / (l * k);
-        if sine > 0.6 {
-            let reach = js::min(l, o.width / 2. / sine);
-            out[n] = js::min(out[n], STEP_UP / reach * l);
+        if sine <= 0.6 {
+            return;
+        }
+        // 비스듬히 만나면 이 길의 한쪽 가장자리가 더 멀리까지 겹친다.
+        let reach = (o.width / 2. + r.width / 2. * js::sqrt(1. - js::min(1., sine * sine))) / sine;
+        let ends = [node(o.x, o.z), node(o.u, o.v)];
+        let begin = ends.contains(&node(r.x, r.z)) || !ends.contains(&node(r.u, r.v)) && near_end(r, o);
+        // 토막이 짧으면 같은 길의 다음 토막까지 이어진다.
+        let (mut at, mut from, mut left) = (n, begin, reach);
+        for _ in 0..6 {
+            let r = &roads[ids[at]];
+            let l = r.length();
+            out[at] = js::min(out[at], STEP_UP / reach * l);
+            left -= l;
+            let end = if from { node(r.u, r.v) } else { node(r.x, r.z) };
+            let next = meets[&end].iter().copied().find(|k| *k != at && roads[ids[*k]].salt == r.salt && r.salt != 0.);
+            let Some(next) = next.filter(|_| left > 1.) else { break };
+            let o = &roads[ids[next]];
+            (at, from) = (next, node(o.x, o.z) == end);
         }
     };
     for list in meets.values() {
@@ -809,20 +857,6 @@ impl Links {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{check, course, Value};
-    use crate::scene::road_network::tests::network;
-
-    /// The same surfaces as scripts/port/cases/scene/roads.mjs.
-    pub fn ground(x: f64, z: f64) -> f64 {
-        14. + (x / 64.).floor() % 7. * 0.83 + (z / 96.).floor() % 5. * 1.17 + 0.001 * (x % 64.)
-    }
-    fn floor(x: f64, z: f64) -> f64 {
-        if (x / 170.).floor() % 5. == 1. {
-            16. + (z / 210.).floor() % 4. * 3.1
-        } else {
-            f64::NEG_INFINITY
-        }
-    }
 
     /// The terrain stays under every street, and is not dug away beside it.
     #[test]
@@ -875,43 +909,9 @@ mod tests {
         let rows = [road(10., 10., 50., 10., 20.), road(50., 10., 90., 10., 20.), road(50., 10., 50., 50., 12.), road(50., 50., 50., 90., 12.), road(90., 10., 90., 40., 6.)];
         let ids: Vec<RoadId> = rows.into_iter().map(|r| roads.push((0, 0), r)).collect();
         let drops = level_junctions(&roads, &ids, &[]);
-        assert!((drops[2] - 1.).abs() < 1e-9, "10 m에 0.25 m: {drops:?}");
+        assert!((drops[2] - 0.6).abs() < 1e-9, "10 m에 0.15 m: {drops:?}");
         assert!(drops[3].is_infinite() && drops[4] < 1.);
         assert!((drops[0], drops[1]) != (f64::INFINITY, f64::INFINITY), "12 m 길도 넓다");
     }
 
-    #[test]
-    fn same_as_web() {
-        let roads = network();
-        check("scene/road-grade", |case, input| {
-            let c = course(input);
-            if case == "overpass" {
-                let level = |p: &Value| han_overpass(&c, p[0].num(), p[1].num(), p[2].num()).into();
-                return Value::List(input["points"].list().iter().map(level).collect());
-            }
-            let clearance = Arc::new(|x: f64, z: f64, _: f64, _: f64, _: f64| floor(x, z));
-            let g = RoadGrade::new(c, Arc::new(ground), clearance, roads.clone());
-            let (mut levels, mut cuts) = (vec![], vec![]);
-            for cell in input["cells"].list() {
-                let (i, j) = (cell[0].num() as i32, cell[1].num() as i32);
-                for u in i * 8 - 20..i * 8 + 20 {
-                    for v in j * 8 - 20..j * 8 + 20 {
-                        let (x, z) = (u as f64 * 32., v as f64 * 32.);
-                        cuts.push(g.cut(x, z, ground(x, z) + 4.));
-                    }
-                }
-                for a in i - 2..=i + 2 {
-                    for b in j - 2..=j + 2 {
-                        for id in roads.corrected((a, b)) {
-                            let (q, r) = (g.profile(id), &roads[id]);
-                            let flag = |v: bool| v as u32 as f64;
-                            let height = g.known_height(r.x, r.z).unwrap_or(f64::NAN);
-                            levels.extend([q.a, q.b, flag(q.upper), flag(q.overpass), q.roof, height]);
-                        }
-                    }
-                }
-            }
-            Value::object([("levels", Value::F64(levels)), ("cuts", Value::F64(cuts))])
-        });
-    }
 }

@@ -247,6 +247,19 @@ impl Flight {
         self.yaw -= dx * 0.005;
         self.height = clamp(self.height + dy * 0.32, 3., 320.);
     }
+    /// `look` by a drag or the arrow keys, which turn the eye the same way
+    /// everywhere.
+    pub fn drag(&mut self, mode: FlightMode, dx: f64, dy: f64) {
+        if mode == FlightMode::Drone && !self.sky {
+            // On the tether in a tunnel the eye swings from side to side in
+            // front of the train and looks back.
+            let side = clamp(js::asin(js::sin(self.yaw)) + dx * 0.005, -PI / 2., PI / 2.);
+            self.look(mode, 0., dy);
+            self.yaw = side;
+        } else {
+            self.look(mode, dx, dy);
+        }
+    }
     /// `arrange` of js/host/index.js, after `reset`. `d` is the position of
     /// the train.
     pub fn stand(&mut self, c: &Course, land: &impl Terrain, mode: FlightMode, d: f64, stand: Option<Stand>, turn: f64, tilt: f64) {

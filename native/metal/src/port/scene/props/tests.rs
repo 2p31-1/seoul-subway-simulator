@@ -57,12 +57,31 @@ type Build<'a> = dyn Fn(&Batch, Vector3, f64, u32, Lod) -> Vector3 + 'a;
 
 /// Each entry is a single object, before a station chooses where to place it.
 fn models(mut test: impl FnMut(&str, usize, &Build<'_>)) {
-    test("A1-Cabinet", 600, &|b, p, y, s, l| {
-        monitor_sites::cabinet(b, &Frame::new(b, p, y), s, l, true)
+    for low in [false, true] {
+        for blue in [false, true] {
+            test(&format!("A1-Cabinet-{low}-{blue}"), 600, &|b, p, y, s, l| {
+                monitor_sites::cabinet(b, &Frame::new(b, p, y), s, l, blue, low)
+            });
+        }
+    }
+    test("A1-Pair", 600, &|b, p, y, s, l| {
+        monitor_sites::post(b, &Frame::new(b, p, y), s, l, &[Split::Cars, Split::Quad], true)
     });
-    test("A1-Silver", 600, &|b, p, y, s, l| {
-        monitor_sites::cabinet(b, &Frame::new(b, p, y), s, l, false)
+    test("A1-Stack", 600, &|b, p, y, s, l| {
+        monitor_sites::post(b, &Frame::new(b, p, y), s, l, &[Split::Spare, Split::Quad, Split::Cars], false)
     });
+    for rows in [1, 2] {
+        test(&format!("A1-Ceiling{rows}"), 600, &|b, p, y, s, l| monitor_sites::ceiling(b, &Frame::new(b, p, y), s, l, rows));
+    }
+    test("A1-Wide", 600, &|b, p, y, s, l| {
+        monitor_sites::wide(b, &Frame::new(b, p, y), s, l)
+    });
+    test("A1-Hung", 600, &|b, p, y, s, l| {
+        monitor_sites::hung(b, &Frame::new(b, p, y), s, l)
+    });
+    for hood in [false, true] {
+        test(&format!("A1-Board{hood}"), 600, &|b, p, y, s, l| monitor_sites::board(b, &Frame::new(b, p, y), s, l, hood));
+    }
     test("A1-Status", 600, &|b, p, y, s, l| {
         monitor_sites::status(b, &Frame::new(b, p, y), s, l)
     });

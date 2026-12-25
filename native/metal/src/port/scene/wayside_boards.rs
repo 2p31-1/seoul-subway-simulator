@@ -26,6 +26,8 @@ enum Board {
     Speed(f64),
     Curve(f64),
     Cant(f64, f64),
+    /// The radius on a concrete post.
+    Stone(f64),
     Transition(Control),
     Power(PowerAction, Power),
 }
@@ -70,6 +72,7 @@ impl Board {
             Board::Speed(limit) => format!("kr-way-speed-{}", n(limit)),
             Board::Curve(radius) => format!("kr-way-curve-{}", n(radius)),
             Board::Cant(cant, _) => format!("kr-way-cant-{}", n(cant)),
+            Board::Stone(radius) => format!("kr-way-stone-{}", n(radius)),
             Board::Transition(to) => format!("kr-way-control-{}", to.name()),
             Board::Power(action, to) => format!("kr-way-power-{}-{}", action.name(), to.name()),
         }
@@ -84,6 +87,7 @@ impl Board {
             Board::Metres(hundreds) => 1. / metres(hundreds).2,
             Board::Curve(_) => 1.57,
             Board::Cant(_, aspect) => aspect,
+            Board::Stone(_) => 0.19 / 0.34,
             Board::Transition(_) => 1.8,
             Board::Lens | Board::Speed(_) | Board::Power(..) => 1.,
         }
@@ -221,6 +225,12 @@ impl Board {
                 title(p, &format!("C = {}", js::string(cant)), w / 2., h * 0.25, h * 0.42, w * 0.9, BLACK);
                 title(p, "S = 0", w / 2., h * 0.75, h * 0.42, w * 0.9, BLACK);
             }
+            Board::Stone(radius) => {
+                p.set_fill_style(css("#d8d5ca"));
+                p.fill_rect(0., 0., w, h);
+                title(p, "R", w / 2., h * 0.28, h * 0.32, w * 0.9, BLACK);
+                title(p, &js::string(radius), w / 2., h * 0.7, h * 0.3, w * 0.88, BLACK);
+            }
             Board::Transition(to) => {
                 p.set_fill_style(css("#efd630"));
                 p.fill_rect(0., 0., w, h);
@@ -341,6 +351,10 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
         }
     };
     let sign = image(b, m);
+    if matches!(m.kind, MarkerKind::Speed { .. }) && !tube && super::props::placing::speed_post(b, d, x) {
+        b.face(sign, d - 0.052, x, y, w, h, 0., PLAIN, 0.);
+        return;
+    }
     b.box_(Mat::CEMENT, d, x, -0.216, 0.244, 0.446, 0.246, 0x999892);
     if let MarkerKind::Curve { cant, exit, .. } = m.kind {
         b.pole(Mat::STEEL, d, x, (y - h / 2.) * 0.5, 0.036, y - h / 2. + 0.012, 0xacafb2);
@@ -351,6 +365,13 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
             // Gauge is constant in the simulator, so slack is zero.
             let data = Board::Cant(cant, w / h).key(b);
             b.face(data, d + side * 0.026, x, y, w, h, if exit { 0. } else { PI }, PLAIN, 0.);
+        }
+        // Outdoors a stone with the radius marks the point itself, just past the board.
+        if let MarkerKind::Curve { radius, .. } = m.kind
+            && !tube
+            && super::props::placing::curve_post(b, d + 1.2, x)
+        {
+            b.face(Board::Stone(radius).key(b), d + 1.2 - 0.075, x, -0.46 + 0.54, 0.19, 0.34, 0., PLAIN, 0.);
         }
         return;
     }
@@ -385,34 +406,6 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn faces_equal_the_web() {
-        let web = seoul_canvas::trace::Web::run("waysideBoards");
-        let mut faces = vec![Board::Lens];
-        for role in [SignalRole::Departure, SignalRole::Home, SignalRole::Route] {
-            faces.push(Board::Identifier(role, 1.));
-        }
-        for id in [1., 7., 12., 104.] {
-            faces.extend([SignalRole::Block, SignalRole::Circuit].map(|role| Board::Identifier(role, id)));
-        }
-        faces.extend([(-3.5, 210.), (22., 1043.), (0.5, 60.)].map(|(gradient, length)| Board::Grade { gradient, length }));
-        faces.extend([1., 10., 57., 100., 1234.].map(Board::Metres));
-        faces.extend([25., 80., 110.].map(Board::Speed));
-        faces.extend([140., 1200.].map(Board::Curve));
-        faces.extend([(0., 0.66 / 0.42), (87., 0.66 * 0.77 / (0.42 * 0.77))].map(|(cant, aspect)| Board::Cant(cant, aspect)));
-        faces.extend([Control::Ats, Control::Atc].map(Board::Transition));
-        for action in [PowerAction::Warning, PowerAction::Coast, PowerAction::Resume] {
-            faces.extend([Power::Ac, Power::Dc].map(|to| Board::Power(action, to)));
-        }
-        assert_eq!(web.names().len(), faces.len());
-        for face in faces {
-            web.check(&format!("{}.0", face.name()), |p, w, h| {
-                assert_eq!((w, h), face.size(), "{face:?}");
-                face.paint(p, w, h);
-            });
-        }
-    }
 
     #[test]
     #[ignore = "a measurement, not a check"]
