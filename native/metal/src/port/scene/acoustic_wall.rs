@@ -157,6 +157,17 @@ static SINGIL_RIBS: Look = Look {
     accent: None,
     dusty: false,
 };
+/// Onyangoncheon, at both ends: blue folds below and above a clear band, between dark
+/// posts on a low kerb (26868, 26869). The heights are those that the tables have there.
+static ONYANG: Look = Look {
+    foot: -1.2,
+    bands: Cow::Borrowed(&[(0.28, 0xb5b1a6, Cast), (1.44, 0x7f9fc0, Louver), (2.49, 0xbec4c4, Clear), (3.19, 0x5f86b0, Louver)]),
+    post: 0x5c636b,
+    bay: 3.,
+    lean: None,
+    accent: None,
+    dusty: false,
+};
 /// Beside the station house of Wollong (25042).
 static WOLLONG: Look = Look {
     foot: 0.15,
@@ -174,6 +185,7 @@ pub fn look_of(style: &str) -> Option<&'static Look> {
         "greenPane" => Some(&SINGIL),
         "patchTall" => Some(&SUNGKYUNKWAN),
         "louvreCap" => Some(&NAMYEONG),
+        "skyGlass" => Some(&ONYANG),
         "twoTier" => Some(&SINGIL_TIERS),
         "darkRib" => Some(&SINGIL_RIBS),
         _ => None,

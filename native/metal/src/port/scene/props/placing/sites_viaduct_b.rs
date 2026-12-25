@@ -4,6 +4,7 @@
 //! there and on which side was seen. The metres are estimates against the door.
 use super::super::street_more_kr::More::Shelter;
 use super::forecourt::{Look, Square, Thing::*};
+use super::sites_l1::SLATE;
 use super::sites_metro::Extra::{Bollard, Cycles};
 
 pub(super) static SQUARES: &[Square] = &[
@@ -19,7 +20,7 @@ pub(super) static SQUARES: &[Square] = &[
     },
     // On the right, its shutter to the path (#21567). It stands further from the
     // path than in the picture, past the pillar of the gate under the deck.
-    Square { station: "창동", exit: "1", spots: &[(Kiosk, 8.6, -0.4, Look::Left)] },
+    Square { station: "창동", exit: "1", spots: &[(Kiosk(SLATE), 8.6, -0.4, Look::Left)] },
     // Behind the roof of the exit, open to the road on the right (#4296).
     Square { station: "원인재", exit: "6", spots: &[(Other(Shelter), 4.2, -12.5, Look::Right)] },
     // The roofed racks along the hedge, across the square on the right (#49371,

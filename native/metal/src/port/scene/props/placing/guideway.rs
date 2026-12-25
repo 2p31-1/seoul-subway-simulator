@@ -66,6 +66,8 @@ const CASES: [(&str, f64, f64); 6] =
     [("기흥", 45., 1.), ("기흥", 75., -1.), ("삼가", -320., -1.), ("고진", -80., -1.), ("고진", -125., 1.), ("전대·에버랜드", -50., 1.)];
 /// From the road to the middle of the walk, and the top of its slab.
 const WALK: [f64; 2] = [3.17, 1.14];
+/// From the middle of a case to the end of the pipe behind it.
+const DEEP: f64 = 0.49;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
@@ -135,7 +137,7 @@ fn things(c: &Course) -> Things {
                 let away = js::sign(gap) * side * WALK[0];
                 if side < 0. { away } else { gap + away }
             };
-            if let Some(d) = room(c, st.d + c.dir * on, c.dir, &place, 0.3, 2.7) {
+            if let Some(d) = room(c, st.d + c.dir * on, c.dir, &place, DEEP, 2.7) {
                 out.push(Thing { kind: Kind::Case, d, x: place(d), y: WALK[1], face: -js::sign(gap_at(c, d)) * side });
             }
         }
@@ -339,7 +341,7 @@ mod tests {
                 (trackside_kr::mesh(Trackside::JunctionBox, lod), 0.18),
                 (verge_kr::mesh(Verge::RadioMast, lod), 0.16),
                 (verge_kr::mesh(Verge::ArmMast, lod), 0.52),
-                (trackside_kr::mesh(Trackside::RelayCase, lod), 0.3),
+                (trackside_kr::mesh(Trackside::RelayCase, lod), DEEP),
             ] {
                 let [low, high] = made.bounds();
                 assert!(low[2] >= -half - 1e-6 && high[2] <= half + 1e-6, "{low:?} {high:?}");

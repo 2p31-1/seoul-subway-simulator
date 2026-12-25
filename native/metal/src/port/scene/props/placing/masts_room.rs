@@ -9,7 +9,7 @@ use super::shared_ground;
 use crate::course::Course;
 use crate::geom::Vector3;
 use crate::js;
-use crate::material::{Mat, Surfaces};
+use crate::material::{Mat, Surfaces, WEB_LOOK};
 use crate::model::{Draw, Shape};
 use crate::scene::line1_lineside::{draw_wall, lineside_walls};
 use crate::scene::rail_signals::Mount;
@@ -353,8 +353,8 @@ fn nothing_beside_the_line_stands_in_a_mast_or_a_case() {
             }
         }
         println!("{}: {drawn} triangles, {masts} parts of masts, {others} cases and posts", row.name);
-        // Without these the row would say nothing.
-        if drawn == 0 || masts == 0 {
+        // Without these the row would say nothing. Some of them only the app has.
+        if !WEB_LOOK && (drawn == 0 || masts == 0) {
             wrong.push(format!("{}: {drawn} triangles beside {masts} parts of masts", row.name));
         }
     }

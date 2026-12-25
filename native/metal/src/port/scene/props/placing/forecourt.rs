@@ -25,6 +25,7 @@ use super::sites_metro_b::METRO_B;
 use super::sites_metro_c::METRO_C;
 use super::sites_metro_d::METRO_D;
 use super::sites_metro_e::METRO_E;
+use super::sites_metro_f::METRO_F;
 use super::sites_left;
 use super::sites_outer::{self, FRONTS, MOUTHS};
 use super::sites_rest;
@@ -84,8 +85,8 @@ pub(super) enum Thing {
     Post,
     /// A street bin and the colour of its round top.
     Bin(u32),
-    /// A dark closed kiosk of the city.
-    Kiosk,
+    /// A closed kiosk of the city and the colour of its walls.
+    Kiosk(u32),
     /// What stands around the exits of underground stations.
     Metro(Extra),
     /// Things of the pavement that several stations have.
@@ -113,7 +114,7 @@ impl Thing {
             Cube(_) => [0.72, 0.72],
             Post => [0.12, 0.12],
             Bin(_) => [0.3, 0.25],
-            Kiosk => [1.25, 0.95],
+            Kiosk(_) => [1.25, 0.95],
             Metro(extra) => extra.half(),
             Other(more) => more.half(),
         }
@@ -233,7 +234,7 @@ static SQUARES: &[Square] = &[
 /// those of the underground ones too.
 fn squares() -> impl Iterator<Item = &'static Square> {
     SQUARES.iter().chain(METRO.iter().chain(METRO_B)
-        .chain(METRO_C).chain(METRO_D).chain(METRO_E).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).chain(sites_street::SQUARES).chain(sites_viaduct_b::SQUARES).filter(|_| WITH_STREETS))
+        .chain(METRO_C).chain(METRO_D).chain(METRO_E).chain(METRO_F).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).chain(sites_street::SQUARES).chain(sites_viaduct_b::SQUARES).filter(|_| WITH_STREETS))
 }
 
 /// On the ground before an entrance: the place `right` and `out` of its door.
@@ -615,7 +616,7 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, [racks, cycles]): (Lo
         Cube(tint) => mesh_of(&format!("granite cube {tint:x}"), lod, |f, near| cube(f, near, tint)).put(b, p, yaw),
         Post => mesh(Street::BollardSteel, lod).put(b, p, yaw),
         Bin(dome) => mesh_of(&format!("street bin {dome:x}"), lod, |f, near| bin(f, near, dome)).put(b, p, yaw),
-        Kiosk => mesh_of("street kiosk", lod, kiosk).put(b, p, yaw),
+        Kiosk(wall) => mesh_of(&format!("street kiosk {wall:x}"), lod, |f, near| kiosk(f, near, wall)).put(b, p, yaw),
         Metro(Extra::Cycles(n)) => sites_metro::cycle(b, &seat.pose(yaw, 0., 0., true), seed, cycles, n, row),
         Metro(extra) => extra.draw(b, p, yaw, seed, lod),
         Other(more) => more.draw(b, p, yaw, seed, lod),
@@ -841,6 +842,7 @@ fn flowers(f: &mut Form, near: bool) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::sites_l1::{ASH, SLATE};
     use super::*;
     use crate::scene::land::Surface;
     use crate::scene::storefronts::testing::batch;
@@ -1091,7 +1093,8 @@ mod tests {
             Bowl(COPPER),
             Cube(CREAM),
             Bin(CREAM),
-            Kiosk,
+            Kiosk(SLATE),
+            Kiosk(ASH),
         ];
         for thing in things {
             let [half, deep] = thing.half();
@@ -1114,7 +1117,7 @@ mod tests {
                     Cube(tint) => mesh_of(&format!("granite cube {tint:x}"), lod, |f, near| cube(f, near, tint)),
                     Post => mesh(Street::BollardSteel, lod),
                     Bin(dome) => mesh_of(&format!("street bin {dome:x}"), lod, |f, near| bin(f, near, dome)),
-                    Kiosk => mesh_of("street kiosk", lod, kiosk),
+                    Kiosk(wall) => mesh_of(&format!("street kiosk {wall:x}"), lod, |f, near| kiosk(f, near, wall)),
                     Metro(_) | Other(_) => unreachable!("tested beside its table"),
                 };
                 let [low, high] = made.bounds();

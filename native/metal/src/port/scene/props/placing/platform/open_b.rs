@@ -453,6 +453,8 @@ mod tests {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let net = seoul_network(&db);
         let kit = Surfaces::open();
+        // The app has the trees before any station (`Grounds::new`).
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
         let mut wrong: Vec<String> = vec![];
         for &(line, code, wanted) in SITES {
             let mut seen: Vec<Vec<(&str, [f64; 2])>> = vec![];

@@ -348,6 +348,40 @@ fn no_indicator_where_none_was_seen() {
         }
     }
 }
+/// The starting signals that were measured in pictures stand there, for every line on those
+/// rails and both ways, beyond the platform and left of their road with a head on a post.
+#[test]
+fn starting_signals_stand_where_they_were_seen() {
+    let (mut wrong, mut seen) = (vec![], 0);
+    for (key, name, way, far) in
+        [("Kf", "춘천", -1., 223.), ("Kf", "가평", -1., 248.), ("Kf", "가평", 1., 248.), ("Kf", "평내호평", -1., 188.), ("Kh", "부발", 1., 165.)]
+    {
+        for c in all().filter(|c| c.line.code.starts_with(key)) {
+            let Some(st) = c.stations.iter().find(|s| s.stop.name == name) else { continue };
+            let dir: f64 = way * c.dir;
+            let starts = |h: &Signal| h.role == SignalRole::Departure && h.station == st.index && h.reverse == (dir < 0.);
+            let case = format!("{} {:+} {name} {way:+}", c.line.code, c.dir);
+            let Some(h) = planned(c).into_iter().find(starts) else {
+                wrong.push(format!("{case}: none"));
+                continue;
+            };
+            seen += 1;
+            let u: f64 = (h.d - st.d) * dir;
+            // `clear_post` moves it this far at most.
+            if (u - far).abs() > 4.3 || u < drawn_reach(c, st, dir) + 5. {
+                wrong.push(format!("{case}: {u:.1} m from the middle"));
+            }
+            if plan_head::applies(c, &h) {
+                let at = plan_head::place(c, &h, false);
+                println!("{case}: {u:.1} m, tall {:?}", at.map(|p| p.tall));
+                if at.is_none() {
+                    wrong.push(format!("{case}: no room for a head"));
+                }
+            }
+        }
+    }
+    assert!(seen >= 10 && wrong.is_empty(), "{seen} {wrong:#?}");
+}
 /// A repeater in a tunnel hangs on the wall where that is known, within reach of it.
 #[test]
 fn repeaters_hang_on_the_walls_of_tunnels() {

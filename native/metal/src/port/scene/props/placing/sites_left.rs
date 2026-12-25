@@ -4,7 +4,7 @@
 //! which side was seen. The metres are estimates
 //! from the photographs, measured against the door.
 use super::forecourt::{Look, Square, Thing};
-use super::sites_l1::Door;
+use super::sites_l1::{Door, SLATE};
 use super::sites_metro::Extra;
 use Thing::{Bowl, Kiosk, Metro, Phone, Rack};
 
@@ -67,7 +67,7 @@ pub(super) static DOORS: &[Door] = &[
         station: "수원",
         at: [2072.74, 33169.74],
         yaw: 0.55,
-        spots: &[(Metro(Extra::Cart), -3.5, 1.5, Look::Right), (Kiosk, 3.9, 0.6, Look::Out)],
+        spots: &[(Metro(Extra::Cart), -3.5, 1.5, Look::Right), (Kiosk(SLATE), 3.9, 0.6, Look::Out)],
     },
 ];
 

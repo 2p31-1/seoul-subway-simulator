@@ -506,6 +506,12 @@ fn build() -> Vec<(&'static str, Section)> {
         // Low green boards with pale bars on top, across a strip of bare ground at Sangcheon
         // (xd6NO3G6Lh8 1233 s), est.
         ("fieldWall", Section { setback: 7.2, ..section(&[(0.95, 0x7fae90, Flat), (1.5, 0xc3cbc6, Pickets)], 0xaab5ae, 3., 0., 0.) }),
+        // Four tiers of ribbed grey sheets between flat posts, on the wall of the ramp and then
+        // on the ground before Sinnae (JQwcbkAgwAA 30-81 s, 56097-56107). Sizes by the usual
+        // two metre bays, est.
+        ("tierPanel", section(&[(0.6, 0xaca79c, Vertical), (1.1, 0xaca79c, Vertical), (1.6, 0xaca79c, Vertical), (2.1, 0xaca79c, Vertical)], 0x979b96, 2., 0., 0.1)),
+        // The blue walls at both ends of Onyangoncheon (`acoustic_wall.rs`).
+        ("skyGlass", section(&[(0.28, 0xb5b1a6, Slab), (1.44, 0x7f9fc0, Flat), (2.49, 0xbec4c4, Glass), (3.19, 0x5f86b0, Flat)], 0x5c636b, 3., 0., -1.2)),
         ("mintPanes", section(&[(0.95, 0x9cc7b4, Flat), (2.05, 0x8fcdb8, Glass), (3.1, 0x8fcdb8, Glass)], 0x9fb9ae, 2., 0., 0.28)),
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),

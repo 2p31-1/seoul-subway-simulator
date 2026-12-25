@@ -131,6 +131,9 @@ fn walls(from: &str, to: &str) -> &'static [Run] {
         // Blue below and clear above, 2:29:30 up to the road bridge at .46, and
         // 2:34:50 after the one at .70. Then green glazing from 2:36:00.
         ("탕정", "배방") => &[(0.2, 0.47, 0., "slateGlass")],
+        // Blue on both sides from the platforms on, at both ends (26868, 26869).
+        ("배방", "온양온천") if !WEB_LOOK => &[(0.72, 1., 0., "skyGlass")],
+        ("온양온천", "신창") if !WEB_LOOK => &[(0., 0.04, 0., "skyGlass"), (0.04, 0.16, 0., "lowGlass")],
         ("배방", "온양온천") => &[(0.72, 0.94, 0., "slateGlass")],
         ("온양온천", "신창") => &[(0.04, 0.16, 0., "lowGlass")],
         // Towards Seoul in ABSAeSrvsG8, 71:20–71:50 and 74:40. The road bridge
@@ -463,7 +466,7 @@ struct Stand {
 }
 fn stand(c: &Course, run: &Barrier) -> Stand {
     let at = (run.first + run.last) / 2.;
-    let mounted = run.style == "cutting" || matches!(run.style, "topMesh" | "frost") && c.surface_level(at) > c.frame(at).y;
+    let mounted = run.style == "cutting" || matches!(run.style, "topMesh" | "frost" | "tierPanel") && c.surface_level(at) > c.frame(at).y;
     // Between Gwangun University and Sangbong the screens hide the low wall
     // of the cutting, so they stand on its inner face.
     let faced = c.line.code == "KfG" && !mounted && c.surface_level(at) > c.frame(at).y - 0.8;

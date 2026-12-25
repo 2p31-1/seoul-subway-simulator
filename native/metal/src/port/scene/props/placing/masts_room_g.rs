@@ -7,9 +7,12 @@ use crate::scene::verge::{Barrier, nearest_face};
 
 /// Line, the station next to it, how far from there, and the styles.
 type Near = (&'static str, &'static str, f64, &'static [&'static str]);
-const NEAR: [Near; 17] = [
+const NEAR: [Near; 20] = [
+    ("K1S", "P176", 1600., &["skyGlass"]),
+    ("K6", "648", 900., &["tierPanel"]),
     ("Ke", "A07", 700., &["lowFence"]),
     ("Ke", "A072", 700., &["lowFence"]),
+    ("K4", "447", 250., &["paleNet"]),
     ("K4", "455", 500., &["darkRib", "low"]),
     ("Kd", "K257", 500., &["darkRib", "low"]),
     ("K4", "456", 500., &["hillWall", "ivyBank"]),
@@ -21,7 +24,7 @@ const NEAR: [Near; 17] = [
     ("Kh", "K413", 700., &["bankNet"]),
     ("Kh", "K417", 1100., &["postFence"]),
     ("Kh", "K418", 4500., &["postFence"]),
-    ("Kh", "K419", 700., &["bankNet", "farFence"]),
+    ("Kh", "K419", 900., &["bankNet", "farFence"]),
     ("KfG", "P133", 1300., &["paleNet", "fieldWall"]),
     ("KfG", "P130", 2800., &["lowFence"]),
     ("KfG", "P135", 250., &["greenFence"]),
@@ -34,6 +37,10 @@ fn runs(c: &Course, &(_, code, far, styles): &Near) -> Vec<Barrier> {
 
 #[test]
 fn walls_seen_again_leave_the_masts_and_cases_alone() {
+    // Only the app has them.
+    if WEB_LOOK {
+        return;
+    }
     const SECTION: f64 = 60.;
     const LEAST: f64 = 0.02;
     let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
@@ -93,6 +100,9 @@ fn walls_seen_again_leave_the_masts_and_cases_alone() {
 /// that the course of Line 4 has there, and those of Line 4 the other way round.
 #[test]
 fn walls_at_oido_stand_beyond_the_outer_roads_of_both_lines() {
+    if WEB_LOOK {
+        return;
+    }
     let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
     let mut wrong: Vec<String> = vec![];
     for (line, code, other, there) in [("Kd", "K258", "K4", "456"), ("K4", "456", "Kd", "K258")] {

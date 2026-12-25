@@ -8,6 +8,12 @@
 //!   sheets on pale concrete (xd6NO3G6Lh8 2856-2871 s). The film has them along the street
 //!   beside the yard, so they stand 0.8 m before its mapped edge. By that distance they are
 //!   about 2.6 m high.
+//! - Green net along the west edge of the yard of Chuncheon, seen to the south from the end
+//!   of the platform (26915). The tracks before it, at their mapped places, and posts taken
+//!   to be 2 m apart both put it some 27 m from the camera, 17.5 m from the road to
+//!   Chuncheon, give or take 3 m. It begins where the mapped sidings leave room for it, 190 m
+//!   from the station. Its far end is an estimate.
+use super::far_fence::level;
 use super::geometry::Batch;
 use super::verge::{Barrier, Place, barrier};
 use super::wayside::cross_section;
@@ -17,13 +23,18 @@ use crate::material::WEB_LOOK;
 
 struct Row {
     line: &'static str,
-    /// Two stations with the wall between them.
+    /// Two stations with the wall between them, or one near by twice.
     between: [&'static str; 2],
     style: &'static str,
     points: &'static [[f64; 2]],
 }
 const YEONGDEUNGPO: [&str; 2] = ["영등포", "신도림"];
-const ROWS: [Row; 3] = [
+const CHUNCHEON: [&str; 2] = ["춘천", "춘천"];
+const NET: &[[f64; 2]] =
+    &[[65196.4, -35189.5], [65183.5, -35162.4], [65170.5, -35135.4], [65157.6, -35108.0], [65140.9, -35071.7], [65124.1, -35035.3]];
+const ROWS: [Row; 5] = [
+    Row { line: "Kf", between: CHUNCHEON, style: "farFence", points: NET },
+    Row { line: "KfG", between: CHUNCHEON, style: "farFence", points: NET },
     Row {
         line: "K1G",
         between: YEONGDEUNGPO,
@@ -65,6 +76,8 @@ const ROWS: [Row; 3] = [
 ];
 /// Reach of the plinth below the rail.
 const DEEP: f64 = 1.58;
+/// Foot of the wires of the net below its level.
+const WIRES: f64 = 0.42;
 
 struct Wall {
     style: &'static str,
@@ -113,15 +126,20 @@ fn build(b: &Batch, a: f64, z: f64) {
         let side = js::sign(wall.x((first + last) / 2.));
         let run = Barrier { first, last, side, style: wall.style, a: js::max(a, first), z: js::min(z, last) };
         let x = |d: f64| wall.x(d);
-        barrier(b, &run, side, &x, Some(Place { x: &x, lift: &|_| 0., deep: DEEP, free: [false; 2] }));
+        // The net stands on the land, the others at the level of the rails.
+        let net = wall.style == "farFence";
+        let lift = |d: f64| if net { level(&b.course, d, wall.x(d)) + WIRES } else { 0. };
+        barrier(b, &run, side, &x, Some(Place { x: &x, lift: &lift, deep: DEEP, free: [false; 2] }));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::material::Surfaces;
+    use crate::material::{Mat, Surfaces};
+    use crate::model::Shape;
     use crate::scene::rail_signals::places::rails;
+    use crate::scene::verge::{VergeLand, set_verge_land};
     use crate::seoul::city;
     use crate::seoul::network::{Database, make_departure};
     use std::sync::Arc;
@@ -135,10 +153,11 @@ mod tests {
         let mut wrong: Vec<String> = vec![];
         // Line, whether on the shared map, number of walls, metres of them all, and the least and
         // greatest offset. The crossover of the shuttle lies elsewhere on the shared map.
-        let rows: [(&str, bool, usize, f64, [f64; 2]); 3] = [
+        let rows: [(&str, bool, usize, f64, [f64; 2]); 4] = [
             ("K1G", false, 2_usize, 472.0_f64, [11.0_f64, 30.0_f64]),
             ("K1G", true, 2_usize, 472.0_f64, [2.55_f64, 40.0_f64]),
-            ("Kf", true, 1_usize, 225.0_f64, [11.0_f64, 34.0_f64]),
+            ("Kf", true, 2_usize, 395.0_f64, [11.0_f64, 34.0_f64]),
+            ("KfG", false, 1_usize, 170.0_f64, [11.0_f64, 34.0_f64]),
         ];
         for (line, shared, count, long, [least, most]) in rows {
             for dir in [1.0_f64, -1.0_f64] {
@@ -172,6 +191,65 @@ mod tests {
                     if b.finish().draws.is_empty() {
                         wrong.push(format!("{line} shared {shared} {dir} {}: nothing is drawn", wall.style));
                     }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The net of Chuncheon is on the left of the trains that come in and on the right of those
+    /// that leave, at one place, and its foot is on the land whether that lies high or low.
+    #[test]
+    fn the_net_at_chuncheon_stands_on_the_land() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("Kf").stops.len() - 1 };
+            let (plan, tracks) = make_departure(&data, "Kf", start, dir, None, None, true);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let net = walls(&c).iter().find(|w| w.style == "farFence").unwrap();
+            let [first, last] = net.ends();
+            if net.x(first) * dir * c.layout_sign(first) > 0.0_f64 {
+                wrong.push(format!("{dir}: {:.1}, on the side of the station house", net.x(first)));
+            }
+            for [x, z] in NET {
+                let (d, off) = cross_section(&c, *x, *z, first);
+                if (net.x(d) - off).abs() > 0.3_f64 {
+                    wrong.push(format!("{dir} at {d:.0}: {:.1} for {off:.1}", net.x(d)));
+                }
+            }
+            let mid: f64 = (first + last) / 2.0_f64;
+            for depth in [-3.0_f64, -1.0_f64, 0.5_f64] {
+                let land: f64 = c.frame(mid).y + depth;
+                let ground = VergeLand {
+                    roof_at: None,
+                    street: None,
+                    yard: None,
+                    ground: Some(Box::new(move |_, _| land)),
+                    planting_clear: Box::new(|_, _, _| true),
+                    rail_pier_clear: None,
+                    water: None,
+                    joins: None,
+                };
+                set_verge_land(&c, ground);
+                let b = Batch::new(&c, &kit, "");
+                build(&b, mid - 3.0_f64, mid + 3.0_f64);
+                let mut wires: [f64; 2] = [f64::INFINITY, f64::NEG_INFINITY];
+                let mut deep: f64 = f64::INFINITY;
+                for draw in b.finish().draws.iter().filter(|r| r.instances.is_empty()) {
+                    let Shape::Standard(g) = &draw.shape else { continue };
+                    for v in &g.vertices {
+                        let y: f64 = f64::from(v.position[1]) - land;
+                        deep = deep.min(y);
+                        if draw.material == Mat::STEEL {
+                            wires = [wires[0].min(y), wires[1].max(y)];
+                        }
+                    }
+                }
+                println!("{dir} {depth}: wires {:.2} to {:.2}, foot {deep:.2}", wires[0], wires[1]);
+                if wires[0].abs() > 0.15_f64 || (wires[1] - 2.02_f64).abs() > 0.15_f64 || deep > -0.5_f64 {
+                    wrong.push(format!("{dir} {depth}: {wires:.2?} {deep:.2}"));
                 }
             }
         }

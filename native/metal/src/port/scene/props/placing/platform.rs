@@ -26,7 +26,11 @@ mod both_ways;
 #[cfg(test)]
 pub(crate) mod clear;
 #[cfg(test)]
+mod one_model;
+#[cfg(test)]
 mod overlaps;
+#[cfg(test)]
+mod seated;
 use super::super::platform_korail::{self as kit, Kind};
 use super::super::weathered::sky;
 use super::super::{Frame, Mat};

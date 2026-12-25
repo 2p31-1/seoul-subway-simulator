@@ -2,6 +2,10 @@
 //! 44524: green mesh on a kerb between the track and the expressway. Photo 44509: the top of
 //! a concrete wall with a grey railing above the lane on the other side. The runs of
 //! `noise_again.rs` go on from there, as they stop at the platforms.
+//!
+//! Cheongna has the green mesh on both sides: before the expressway beside the trains to Seoul
+//! (34187, 34188; 3312 and 27414 name that side) and before the pines and the passage of the
+//! station beside those to the airport (27183, 52914).
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::WEB_LOOK;
@@ -12,21 +16,35 @@ use crate::scene::verge::{Barrier, Place, barrier, verge_land};
 /// From the edges of the bed to the fences, just behind the masts of the wires (44510).
 const OUT: f64 = 3.15;
 const PIECE: f64 = 8.;
+#[cfg(test)]
+thread_local! {
+    /// Leaves both out, for a look at what the station draws besides them.
+    static BARE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 /// `lo` and `hi` are the edges of the bed under all the tracks, from `a` to `z`.
 pub fn outer_fences(b: &Batch, st: &Platform, bed: [f64; 2], ends: [f64; 2]) {
+    #[cfg(test)]
+    if BARE.get() {
+        return;
+    }
     if !WEB_LOOK {
         draw(b, st, bed, ends);
     }
 }
 /// Side, place across the track and style of both.
 fn lines(c: &Course, st: &Platform, [lo, hi]: [f64; 2]) -> Vec<(f64, f64, &'static str)> {
-    if c.line.code != "Ke" || st.stop.code != "A072" {
+    if c.line.code != "Ke" {
         return vec![];
     }
-    // The expressway lies on the left of the trains to the airport.
+    let other = match &*st.stop.code {
+        "A071" => "lowFence",
+        "A072" => "railWall",
+        _ => return vec![],
+    };
+    // At Yeongjong the expressway lies on the left of the trains to the airport.
     let left = -c.dir * c.layout_sign(st.d);
-    [(left, "lowFence"), (-left, "railWall")].map(|(side, style)| (side, if side < 0. { lo - OUT } else { hi + OUT }, style)).to_vec()
+    [(left, "lowFence"), (-left, other)].map(|(side, style)| (side, if side < 0. { lo - OUT } else { hi + OUT }, style)).to_vec()
 }
 fn draw(b: &Batch, st: &Platform, bed: [f64; 2], [first, last]: [f64; 2]) {
     let c = &*b.course;
@@ -66,16 +84,16 @@ mod tests {
     /// Both stand along the platforms at one place for the trains of both directions, and
     /// clear of the trains on all four tracks.
     #[test]
-    fn fences_beside_yeongjong_clear_the_trains() {
+    fn fences_beside_the_platforms_clear_the_trains() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let kit = Surfaces::open();
         let mut wrong: Vec<String> = vec![];
         let mut found: Vec<Vec<(&str, [f64; 2])>> = vec![];
-        for dir in [1.0_f64, -1.0_f64] {
+        for (code, dir) in ["A072", "A071"].into_iter().flat_map(|code| [(code, 1.0_f64), (code, -1.0_f64)]) {
             let start = if dir > 0.0_f64 { 0 } else { data.route("Ke").stops.len() - 1 };
             let (plan, tracks) = departure(&data, "Ke", start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-            let st = c.stations.iter().find(|s| s.stop.code == "A072").unwrap();
+            let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
             let roads = |d: f64| -> [f64; 4] { [0.0_f64, siding_at(&c, d), gap_at(&c, d) - siding_at(&c, d), gap_at(&c, d)] };
             let lo: f64 = roads(st.d).into_iter().fold(f64::INFINITY, f64::min) - 2.36_f64;
             let bed: [f64; 2] = [lo, gap_at(&c, st.d) - lo];
@@ -97,9 +115,9 @@ mod tests {
                     most = most.max((d - st.d).abs());
                 }
             }
-            println!("{dir}: {least:.2} m from a track, up to {most:.0} m from the middle");
+            println!("{code} {dir}: {least:.2} m from a track, up to {most:.0} m from the middle");
             if !(3.0_f64..12.0_f64).contains(&least) || (most - st.half).abs() > 3.0_f64 {
-                wrong.push(format!("{dir}: {least:.2} m from a track, up to {most:.0} of {:.0} m", st.half));
+                wrong.push(format!("{code} {dir}: {least:.2} m from a track, up to {most:.0} of {:.0} m", st.half));
             }
             let spot = |&(_, x, style): &(f64, f64, &'static str)| {
                 let p = c.place(st.d, x * c.layout_sign(st.d), 0.0_f64);
@@ -107,22 +125,22 @@ mod tests {
             };
             found.push(lines(&c, st, bed).iter().map(spot).collect());
         }
-        for (style, p) in &found[0] {
-            let far = found[1].iter().filter(|q| q.0 == *style).map(|q| (p[0] - q.1[0]).hypot(p[1] - q.1[1])).fold(f64::INFINITY, f64::min);
+        for (style, p, back) in found.chunks(2).flat_map(|pair| pair[0].iter().map(move |(style, p)| (style, p, &pair[1]))) {
+            let far = back.iter().filter(|q| q.0 == *style).map(|q| (p[0] - q.1[0]).hypot(p[1] - q.1[1])).fold(f64::INFINITY, f64::min);
             if far > 12.0_f64 {
                 wrong.push(format!("{style}: {far:.1} m from that of the other direction"));
             }
         }
-        if found[0].len() != 2_usize {
+        if found.iter().any(|f| f.len() != 2_usize) {
             wrong.push(format!("{found:?}"));
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
-    /// Nothing that the station itself draws, its masts and the piers of the roof among it,
+    /// Nothing else that the station draws, its masts and the piers of the roof among it,
     /// stands in either fence.
     #[test]
-    fn fences_beside_yeongjong_clear_the_station() {
+    fn fences_beside_the_platforms_clear_the_station() {
         /// Half the thickness of a fence with its posts, and its height above the rail.
         const HALF: f64 = 0.1;
         const HIGH: [f64; 2] = [0.1, 1.8];
@@ -132,15 +150,17 @@ mod tests {
         let kit = Surfaces::open();
         crate::scene::seoul_facades::load_seoul_trees(&kit);
         let mut wrong: Vec<String> = vec![];
-        for dir in [1.0_f64, -1.0_f64] {
+        for (code, dir) in ["A072", "A071"].into_iter().flat_map(|code| [(code, 1.0_f64), (code, -1.0_f64)]) {
             let start = if dir > 0.0_f64 { 0 } else { data.route("Ke").stops.len() - 1 };
             let (plan, tracks) = departure(&data, "Ke", start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-            let st = c.stations.iter().find(|s| s.stop.code == "A072").unwrap();
+            let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
             let lo: f64 =
                 [0.0_f64, siding_at(&c, st.d), gap_at(&c, st.d) - siding_at(&c, st.d)].into_iter().fold(f64::INFINITY, f64::min) - 2.36_f64;
             let fences = lines(&c, st, [lo, gap_at(&c, st.d) - lo]);
+            BARE.set(true);
             let station = Station::new(&c, &kit, st, &net);
+            BARE.set(false);
             let (mut seen, mut hits): (usize, usize) = (0, 0);
             for draw in &station.model.draws {
                 let Shape::Standard(g) = &draw.shape else { continue };
@@ -191,14 +211,20 @@ mod tests {
                         hits += 1;
                         // The first of them tell what it is.
                         if hits <= 12_usize {
-                            wrong.push(format!("{dir} {style}: {:?} at {:.1}, {:.2}, {:.2}", draw.material, at[0] - st.d, at[1], at[2]));
+                            wrong.push(format!(
+                                "{code} {dir} {style}: {:?} at {:.1}, {:.2}, {:.2}",
+                                draw.material,
+                                at[0] - st.d,
+                                at[1],
+                                at[2]
+                            ));
                         }
                     }
                 }
             }
-            println!("{dir}: {seen} triangles, {hits} pieces in a fence at {fences:?}");
+            println!("{code} {dir}: {seen} triangles, {hits} pieces in a fence at {fences:?}");
             if seen < 1000_usize || fences.len() != 2_usize {
-                wrong.push(format!("{dir}: {seen} triangles, {} fences", fences.len()));
+                wrong.push(format!("{code} {dir}: {seen} triangles, {} fences", fences.len()));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

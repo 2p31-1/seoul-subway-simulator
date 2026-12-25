@@ -26,6 +26,8 @@ const MOUNDS: [[f64; 2]; 2] = [[1.65, 1.05], [1.2, 0.9]];
 /// As much blue as red: evergreen in `season.rs`.
 const PINE: [u32; 3] = [0x3f5c40, 0x466347, 0x3b5640];
 const MOUND: u32 = 0x4a604a;
+/// How much lower than their size some mounds are, est.
+const LOWER: f64 = 0.16;
 const BARK: u32 = 0x6d4c3a;
 const SOIL: u32 = 0x6f5b47;
 /// The grass, a little above the bank of `rail_bank`, and its edge under the ballast.
@@ -223,7 +225,11 @@ pub(super) fn between_roads(b: &Batch, a: f64, z: f64) {
                 wood.put(b, p, yaw);
                 crown.clad(b, p, yaw, green);
             }
-            Kind::Mound(n) => mounds()[n].clad(b, p, yaw, green),
+            Kind::Mound(n) => {
+                // No two of them are alike. The number is that of the place in the row.
+                let own = super::unlike::mixed(0x6e21, i as f64);
+                mounds()[n].clad_as(b, p, yaw, green, 1. - LOWER * share(own, 83), super::unlike::tone(own));
+            }
         }
     }
 }
@@ -268,6 +274,35 @@ mod tests {
             }
             // The stems show under the crown.
             assert!(crown.bounds()[0][1] > 0.3);
+        }
+    }
+
+    /// No mound is as high or as dark as another, and both directions see the same.
+    #[test]
+    fn mounds_are_not_all_alike() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let ways = [1.0_f64, -1.0_f64].map(|dir| {
+            let c = courses(&data, "K1S", dir).pop().unwrap();
+            let mut all: Vec<[f32; 4]> = vec![];
+            for plant in &plan(&c).plants {
+                let Kind::Mound(n) = plant.kind else { continue };
+                let b = Batch::new(&c, &kit, "");
+                between_roads(&b, plant.d - 0.01_f64, plant.d + 0.01_f64);
+                let model = b.finish();
+                let mut found = model.draws.iter().filter(|d| matches!(&d.shape, Shape::Standard(shape) if mounds()[n].first(shape)));
+                let i = found.next().expect("a mound").instances[0];
+                all.push([i.columns[3][0], i.columns[3][2], i.columns[1][1], i.color[0]]);
+            }
+            all
+        });
+        println!("{:?}", ways[0]);
+        assert!(ways[0].len() >= 4 && ways[0].len() == ways[1].len());
+        for (n, p) in ways[0].iter().enumerate() {
+            assert!((1.0 - LOWER as f32 - 0.001..=1.0).contains(&p[2]), "{p:?}");
+            assert!(ways[0][..n].iter().all(|q| q[2] != p[2]), "{p:?}");
+            let same = ways[1].iter().find(|q| (p[0] - q[0]).hypot(p[1] - q[1]) < 1.5);
+            assert!(same.is_some_and(|q| q[2..] == p[2..]), "{p:?} {same:?}");
         }
     }
 

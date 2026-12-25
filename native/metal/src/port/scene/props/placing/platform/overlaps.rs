@@ -212,6 +212,8 @@ fn things_of_open_platforms_stand_in_no_round_post() {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let net = seoul_network(&db);
     let kit = Surfaces::open();
+    // The app has the trees before any station (`Grounds::new`).
+    crate::scene::seoul_facades::load_seoul_trees(&kit);
     let (mut wrong, mut posts, mut looked) = (vec![], 0_usize, 0_usize);
     for (line, codes) in SITES {
         for dir in [1_f64, -1_f64] {

@@ -249,7 +249,7 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
             [js::min(0.2 - wide / 2., feet[0] - 0.75), js::max(wide / 2. - 0.2, feet[1] + 0.75)]
         };
         let under = rail_crosshead(b, d, mid + (u + v) / 2., top, v - u, 0.9, 1.7, 0xa8a59c);
-        stood.push((d, feet.clone()));
+        stood.push((d, under, feet.clone()));
         for o in feet {
             let x = mid + o;
             let foot = js::min(under - 0.6, rail_foot(c, d, x, -16., 1.6, 1.6));

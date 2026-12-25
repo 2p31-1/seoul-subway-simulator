@@ -1803,8 +1803,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
-            // The wire fence at Geomam and those of the Gyeongchun Line take the place of this one.
-            let own = c.line.code == "Ke" || !crate::material::WEB_LOOK && gyeongchun;
+            // The wire fences at Geomam and Banwol and those of the Gyeongchun Line take its place.
+            let own = c.line.code == "Ke" || !crate::material::WEB_LOOK && (gyeongchun || c.line.code == "K4");
             let wire = if own { barriers(c, a, z) } else { vec![] };
             let wire = wire.into_iter().find(|r| r.side == side && matches!(r.style, "lowFence" | "paleNet" | "fieldWall"));
             let wire = wire.map(|r| [r.first, r.last]).or_else(|| super::props::placing::slope_fence(c, a, z, side));

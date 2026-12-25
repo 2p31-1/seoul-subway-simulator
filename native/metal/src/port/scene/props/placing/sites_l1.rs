@@ -237,9 +237,9 @@ pub(super) static DOORS: &[Door] = &[
     },
     // Exit 1. On the pavement east of the bridge, clear of its deck, with its
     // back to the street (#19239, #26970).
-    Door { station: "남영", at: [-590.11, 2701.63], yaw: 0.2632, spots: &[(Kiosk, -14., 0., Look::Door)] },
+    Door { station: "남영", at: [-590.11, 2701.63], yaw: 0.2632, spots: &[(Kiosk(SLATE), -14., 0., Look::Door)] },
     // Exit 4 of the passage. On the pavement to the west of it (#19249).
-    Door { station: "대방", at: [-4525.58, 5889.21], yaw: -2.8797, spots: &[(Kiosk, -5.5, -2., Look::Door)] },
+    Door { station: "대방", at: [-4525.58, 5889.21], yaw: -2.8797, spots: &[(Kiosk(SLATE), -5.5, -2., Look::Door)] },
     // Exit 1. Cycles along the wall beyond the windows on the right (#28232).
     Door { station: "인천", at: [-31895.21, 9966.68], yaw: -1.5708, spots: &[(Metro(Extra::Cycles(4)), 10., 1.2, Look::Out)] },
 ];
@@ -257,25 +257,34 @@ pub(super) fn bin(f: &mut Form, near: bool, dome: u32) {
     f.block(MATTE, 0x141516, [0., 1.03, 0.226], [0.36, 0.08, 0.006], 0.);
 }
 
-/// A closed kiosk of dark panels, 2.4 m wide, 1.8 m deep and 2.5 m high, est.
-/// (#19239, #26970, #19249, #26980). Its back carries a board, left blank.
-pub(super) fn kiosk(f: &mut Form, near: bool) {
-    let (body, panel, dark) = (0x3a3c3f, 0x44474a, 0x1b1d1f);
+/// Walls of the dark kiosks and of the pale ones at Sinchon.
+pub(super) const SLATE: u32 = 0x3a3c3f;
+pub(super) const ASH: u32 = 0xb0adab;
+
+/// A closed kiosk of panels, 2.4 m wide, 1.8 m deep and 2.5 m high, est.
+/// (#19239, #26970, #19249, #26980). The back of the dark one carries a
+/// board, left blank. The pale one has a yellowish top and brown paper behind
+/// its window (#28345, #28346); its back was not seen.
+pub(super) fn kiosk(f: &mut Form, near: bool, body: u32) {
+    let (panel, top, window, joint, board) = match body {
+        ASH => (0x9a9795, 0xcfc09a, 0x887065, 0x9a9795, ASH),
+        _ => (0x44474a, body, 0x1b1d1f, 0x1b1d1f, 0x4f86a8),
+    };
     let edge = if near { 0.02 } else { 0. };
     f.block(MATTE, 0x77767a, [0., 0.05 - FOOT / 2., 0.], [2.3, 0.1 + FOOT, 1.6], 0.);
     f.block(MATTE, body, [0., 1.25, 0.], [2.4, 2.3, 1.66], edge);
-    f.block(GLOSSY, body, [0., 2.44, 0.], [2.46, 0.12, 1.76], edge);
+    f.block(GLOSSY, top, [0., 2.44, 0.], [2.46, 0.12, 1.76], edge);
     // The hatch at the front, below its flap, and the shelf before it.
-    f.block(GLOSSY, dark, [-0.2, 1.5, 0.836], [1.7, 0.9, 0.012], 0.);
+    f.block(GLOSSY, window, [-0.2, 1.5, 0.836], [1.7, 0.9, 0.012], 0.);
     f.block(MATTE, panel, [-0.2, 2.02, 0.88], [1.8, 0.05, 0.12], 0.);
     f.block(MATTE, panel, [-0.2, 1.02, 0.88], [1.7, 0.04, 0.12], 0.);
     // The board on the back.
-    f.block(GLOSSY, 0x4f86a8, [0., 1.55, -0.836], [1.9, 0.8, 0.012], 0.);
+    f.block(GLOSSY, board, [0., 1.55, -0.836], [1.9, 0.8, 0.012], 0.);
     if near {
         // Joints of the boards below, all around.
         for i in 0..4 {
             let y = 0.3 + f64::from(i) * 0.2;
-            f.block(MATTE, dark, [0., y, 0.], [2.41, 0.014, 1.67], 0.);
+            f.block(MATTE, joint, [0., y, 0.], [2.41, 0.014, 1.67], 0.);
         }
     }
 }

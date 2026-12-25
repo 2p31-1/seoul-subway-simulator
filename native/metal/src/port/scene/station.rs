@@ -3597,6 +3597,8 @@ impl Core {
             floor: f,
             board: self.labels.plaque.as_ref().map_or(3.96, |p| p.width),
             lockers: [-25.85, 30.55].map(|near| self.locker_bay(near)),
+            // The platforms of these halls are as wide on either side.
+            lean: self.form.as_ref().zip(self.aprons.borrow().first()).and_then(|(form, p)| wall_lean(form, p.right - p.left, y - f)),
         };
         super::props::placing::platform::under::fit(b, st, &sides);
         if let Some(row) = pier_row(station_key(&self.c.line.code, &st.stop.code)) {

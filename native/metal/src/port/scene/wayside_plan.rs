@@ -10,6 +10,7 @@ use std::sync::Arc;
 use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::lane_station::drawn_reach;
+use super::rail_signals::places::table::starting;
 use super::turnout::{platform_end, platform_reach, rail_centre};
 use crate::course::{Course, Platform};
 use crate::js;
@@ -365,7 +366,8 @@ fn station_pair(
         .as_ref()
         .and_then(|all| all.get(s.index.min(t.index)))
         .and_then(|r| r.single);
-    let start = signal_boundary(c, s, dir) + dir * 26.;
+    let seen = starting(c, s, dir).map(|u| s.d + dir * u);
+    let start = seen.unwrap_or_else(|| signal_boundary(c, s, dir) + dir * 26.);
     let end = signal_boundary(c, t, -dir) - dir * 58.;
     // The single roads of Lines 6 and 7 run through to the buffer stop, the
     // one between Munsan and Imjingang through Uncheon.

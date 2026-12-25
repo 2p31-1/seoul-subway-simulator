@@ -187,6 +187,8 @@ impl Site {
 fn reach(thing: Thing) -> [f64; 2] {
     match thing {
         Thing::Phone(..) => [0.42, 2.52],
+        // Its plate reaches up to the boards that hang low.
+        Thing::Pillar => [2. * thing.out() + 0.02, 2.37],
         // Nothing stands right under a sign either.
         _ => [2. * thing.out() + 0.02, 2.1],
     }

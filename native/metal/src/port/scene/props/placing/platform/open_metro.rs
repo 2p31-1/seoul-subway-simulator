@@ -160,8 +160,17 @@ fn barred(boxes: &[BoxCall], [d0, d1]: [f64; 2], [x0, x1]: [f64; 2], [y0, y1]: [
         over(b.y, b.h, y0, y1) && over(b.x, b.w, x0, x1) && over(b.d, long, d0, d1)
     })
 }
+#[cfg(test)]
+thread_local! {
+    /// Leaves out what `furnish` adds, and nothing else of the station.
+    static UNFURNISHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 /// Called when the station is drawn. Its own boxes say where there is room.
 pub(crate) fn furnish(b: &Batch, st: &Platform, aprons: &[Apron], f: f64) {
+    #[cfg(test)]
+    if UNFURNISHED.get() {
+        return;
+    }
     if bare() || WEB_LOOK {
         return;
     }
@@ -323,12 +332,17 @@ mod tests {
                 let (plan, tracks) = departure(&db, line, start, dir, None, None);
                 let c = Arc::new(Course::new(&plan.line, dir, &tracks));
                 let st = c.stations.iter().find(|s| s.stop.code == code && !s.absent).unwrap();
-                let model = |bare: bool| {
-                    BARE.set(bare);
+                // Without any props a side platform counts its bays from the other end, and
+                // has its posts elsewhere. Only the things of `fit` have no other way.
+                let fitted = fit(line, code).is_some();
+                let model = |without: bool| {
+                    BARE.set(without && fitted);
+                    UNFURNISHED.set(without && !fitted);
                     PLACED.with_borrow_mut(Vec::clear);
                     drop(drawn());
                     drop(Station::new(&c, &kit, st, &net));
                     BARE.set(false);
+                    UNFURNISHED.set(false);
                     drawn().unwrap()
                 };
                 let before = model(true).boxes;

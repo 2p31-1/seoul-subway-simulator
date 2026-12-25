@@ -32,6 +32,8 @@ const GUIDEWAY: f64 = 0.72;
 const NOWON: f64 = 0.65;
 /// Outside of the bands that `metro_storey.rs` lays around the columns of Dongjak.
 const DONGJAK: f64 = 0.845;
+/// Top of the stripes there, which need as much room below the beam.
+const STRIPES: f64 = 1.9;
 const SIDES: usize = 28;
 const YELLOW: u32 = 0xc99a2b;
 const PANEL: u32 = 0x8b8b90;
@@ -153,9 +155,9 @@ pub(crate) fn guideway_foot(b: &Batch, d: f64, x: f64) {
     });
 }
 
-/// The columns below a station of Line 4: their distances and their places from
-/// the line `mid`.
-pub(crate) fn storey_feet(b: &Batch, code: &str, mid: f64, rows: &[(f64, Vec<f64>)]) {
+/// The columns below a station of Line 4: their distances, the height of the beam
+/// on them and their places from the line `mid`.
+pub(crate) fn storey_feet(b: &Batch, code: &str, mid: f64, rows: &[(f64, f64, Vec<f64>)]) {
     /// Bottom and top of the panels.
     const PANELS: [f64; 2] = [1.1, 4.];
     if off() || b.course.line.code != "K4" || !matches!(code, "411" | "431") {
@@ -163,12 +165,12 @@ pub(crate) fn storey_feet(b: &Batch, code: &str, mid: f64, rows: &[(f64, Vec<f64
     }
     let Some(land) = verge_land(&b.course) else { return };
     let nowon = code == "411";
-    for (d, x) in rows.iter().flat_map(|(d, feet)| feet.iter().map(move |o| (*d, mid + o))) {
-        let Some(p) = foot(b, &land, d, x) else { continue };
+    for (d, beam, x) in rows.iter().flat_map(|(d, beam, feet)| feet.iter().map(move |o| (*d, *beam, mid + o))) {
+        let Some(p) = foot(b, &land, d, x).filter(|p| b.coord(d, x, beam).y - p.y > STRIPES) else { continue };
         ranged(b, p, "Pier feet", [0., FAR], |b| {
             let key = finish(&b.kit, Tile::Hazard);
             if !nowon {
-                Band { low: -0.15, high: 1.9, pair: 0.5, rise: 1. }.ring(b, key, p, DONGJAK + 0.015);
+                Band { low: -0.15, high: STRIPES, pair: 0.5, rise: 1. }.ring(b, key, p, DONGJAK + 0.015);
                 return;
             }
             let q = b.coord(d, x + 1., 0.);
@@ -181,7 +183,7 @@ pub(crate) fn storey_feet(b: &Batch, code: &str, mid: f64, rows: &[(f64, Vec<f64
     }
     if nowon {
         for w in rows.windows(2) {
-            let ((d, feet), (t, next)) = (&w[0], &w[1]);
+            let ((d, _, feet), (t, _, next)) = (&w[0], &w[1]);
             for (o, q) in feet.iter().zip(next) {
                 // The street runs between the two rows of columns.
                 let x = |o: f64| mid + o - js::sign(o) * (NOWON - 0.1);
@@ -270,11 +272,18 @@ mod tests {
         }
         out
     }
-    /// The shafts: upright things some metres high and as thick as a pier.
+    /// The shafts: upright things as thick as a pier and at least as high as the
+    /// stripes with the 0.8 m in the ground.
     fn shafts(draws: &[Draw], wide: f64) -> Vec<&Instance> {
         let long = |v: [f32; 3]| js::hypot(&v.map(f64::from));
         let is = |i: &&Instance| (long(i.columns[0]) - wide).abs() < 0.01_f64 && (long(i.columns[2]) - wide).abs() < 0.01_f64;
-        draws.iter().filter(|r| r.range.is_none()).flat_map(|r| &r.instances).filter(is).filter(|i| long(i.columns[1]) > 3_f64).collect()
+        let high = |i: &&Instance| long(i.columns[1]) > STRIPES + 0.79_f64;
+        draws.iter().filter(|r| r.range.is_none()).flat_map(|r| &r.instances).filter(is).filter(high).collect()
+    }
+    /// The walls of a station, as `station.rs` has them.
+    fn walls(c: &Course, st: &crate::course::Platform) -> (f64, f64) {
+        let out = st.edge + st.width.unwrap();
+        (-out, gap_at(c, st.d) + out)
     }
     /// How far a point lies outside the skin of the nearest shaft.
     fn outside(p: [f64; 3], shafts: &[&Instance], round: bool) -> f64 {
@@ -312,7 +321,7 @@ mod tests {
                 let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
                 let b = Batch::new(&c, &kit, "feet");
                 if let Some(storey) = metro_storey(line, code) {
-                    let (lo, hi) = (-st.edge - 5.3_f64, gap_at(&c, st.d) + st.edge + 5.3_f64);
+                    let (lo, hi) = walls(&c, st);
                     build_metro_storey(&b, st, storey, lo, hi, st.d - st.half, st.d + st.half);
                 } else {
                     maglev_viaduct(&b, st.d - 440_f64, st.d + 400_f64);
@@ -369,7 +378,7 @@ mod tests {
             land.attach_verges();
             let st = c.stations.iter().find(|s| s.stop.code == "411").unwrap();
             let b = Batch::new(&c, &kit, "feet");
-            let (lo, hi) = (-st.edge - 5.3_f64, gap_at(&c, st.d) + st.edge + 5.3_f64);
+            let (lo, hi) = walls(&c, st);
             build_metro_storey(&b, st, metro_storey("K4", "411").unwrap(), lo, hi, st.d - st.half, st.d + st.half);
             let draws = b.finish().draws;
             let bars = draws.iter().filter(|r| r.range.is_some_and(|g| g.far == POSTS || g.far == THIN));

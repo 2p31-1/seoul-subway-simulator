@@ -31,15 +31,25 @@ fn paired(line: &str, from: &str, to: &str) -> bool {
 /// stretches that keep the relay case. Seen from the track the tall one is on the
 /// left: 59681 from a train to Hannam and 56172 from one to Sangbong.
 pub(super) fn cases(b: &Batch, d: f64, right: f64, pose: impl Fn(f64) -> Matrix4) -> bool {
-    let c = &*b.course;
-    let p = c.before(d);
-    if !c.stations.get(p.index + 1).is_some_and(|q| paired(&c.line.code, &p.stop.name, &q.stop.name)) {
-        return false;
-    }
-    let [tall, short] = paints(c, d, right);
+    let Some([tall, short]) = pair_at(b, d, right) else { return false };
     mesh(Lineside::TallCase, Lod::Mid).stained(b, &pose(d + right * APART), tall);
     mesh(Lineside::ShortCase, Lod::Mid).stained(b, &pose(d - right * APART), short);
     true
+}
+/// The paint of the pair at `d`, None on the stretches that keep the relay case. Over the
+/// rails of another line `b` is built on that one, and only the train tells the stretch: the
+/// trains from Gwangun University come onto the Gyeongchun Line before Sangbong.
+fn pair_at(b: &Batch, d: f64, right: f64) -> Option<[u32; 2]> {
+    let on = |c: &Course, d: f64, right: f64| {
+        let p = c.before(d);
+        let q = c.stations.get(p.index + 1)?;
+        paired(&c.line.code, &p.stop.name, &q.stop.name).then(|| paints(c, d, right))
+    };
+    on(&b.course, d, right).or_else(|| {
+        let (train, home) = b.train.as_ref()?;
+        let [at, _] = home.back(d, d);
+        on(train, at, if home.mirrored() { -right } else { right })
+    })
 }
 /// What the paint of the pair is multiplied by. The film DRWXtPhUCZU passes two pairs past
 /// Gwangun University at 126 s, just beyond the platforms: first a brown case with a pale
@@ -400,6 +410,54 @@ mod tests {
             drawn.extend((tall > 0).then_some(d));
         }
         assert!(!drawn.is_empty());
+    }
+    /// Before Sangbong the trains from Gwangun University run on the rails of the Gyeongchun
+    /// Line, and the sections are built on that line. The pairs stand there as well.
+    #[test]
+    fn pairs_go_on_over_the_rails_of_another_line() {
+        use super::super::shared_ground::courses;
+        use crate::seoul::trunk::Home;
+        let kit = Surfaces::open();
+        let mut wrong: Vec<String> = vec![];
+        let ways = [1.0_f64, -1.0_f64].map(|dir| {
+            let c = courses(&DATA, "KfG", dir).pop().unwrap();
+            let [from, to] = [at(&c, "광운대"), at(&c, "상봉")];
+            let ends: [f64; 2] = [to - c.dir * 200.0_f64, to - c.dir * 90.0_f64];
+            let plan = WaysidePlan::of(&c);
+            let sites = plan.sites_in(ends[0].min(ends[1]), ends[0].max(ends[1]));
+            let head = |s: &WaysideSite| if let WaysideSite::Signal(h) = s { (h.role != SignalRole::Circuit).then_some(h.d) } else { None };
+            let signals: Vec<f64> = sites.iter().filter_map(head).collect();
+            let spans: Vec<[f64; 2]> = signals.iter().map(|d| [d - 2.0_f64, d + 2.0_f64]).collect();
+            let models = drive(&c, &kit, &spans);
+            let cases = [mesh(Lineside::TallCase, Lod::Mid), mesh(Lineside::ShortCase, Lod::Mid), trackside_kr::mesh(Trackside::RelayCase, Lod::Mid)];
+            for &d in &signals {
+                let found = cases.each_ref().map(|made| count(&standing(&c, &models, made, d), d, 5.0_f64));
+                println!("KfG {dir:+} {:.0} m before Sangbong: {found:?}", js::abs(to - d));
+                if found != [1, 1, 0] {
+                    wrong.push(format!("{dir:+} {:.0} m before Sangbong: {found:?}", js::abs(to - d)));
+                }
+            }
+            if signals.is_empty() {
+                wrong.push(format!("{dir:+}: no signal"));
+            }
+            // The same places on the rails, whichever way the train goes.
+            let mut over = 0;
+            let paints: Vec<Option<[u32; 2]>> = (1200..1390)
+                .map(|n| {
+                    let d: f64 = from + c.dir * (f64::from(n) + 0.5_f64) * TROUGH;
+                    let home = Home::of(&c, d, d, |_, _, _| true);
+                    over += usize::from(home.course.line.code != c.line.code);
+                    let mut b = Batch::new(&home.course, &kit, "");
+                    b.train = Some((c.clone(), home.clone()));
+                    pair_at(&b, home.reference(d), 1.0_f64)
+                })
+                .collect();
+            println!("KfG {dir:+}: {over} places on another line");
+            assert!(paints.iter().all(Option::is_some), "{dir:+}");
+            paints
+        });
+        assert_eq!(ways[0], ways[1]);
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
     /// South of Seoksu and before Sangbong the line lies between low walls, which
     /// stand where the trough would run. Outside of them it goes on.

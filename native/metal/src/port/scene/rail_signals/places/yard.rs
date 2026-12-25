@@ -27,7 +27,8 @@ const BLADES: usize = 4;
 const SHUNT: usize = 2;
 /// The signals of the block plan stand 26 m beyond the platform.
 const USUAL: usize = 11;
-const LAST: usize = 35;
+/// So many sections farther out are tried before those nearer to the platform.
+const MORE: usize = 24;
 /// As all heads have in the photographs whose lamps could be counted, at Sangbong,
 /// Hoegi, Gwangundae and Cheongnyangni.
 const LAMPS: u8 = 3;
@@ -88,6 +89,8 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             .map(|d| Section { d, own: [road_axes(c, d, true), oryu_axes(c, d)].concat(), all: rails(c, d) })
             .collect();
         let roads = roads(c, st, start);
+        // Where it was seen, the signals of all roads stand near one cross section.
+        let usual = super::table::starting(c, st, side).map_or(USUAL, |u| ((u - (start - st.d) * side) / STEP).max(0.) as usize);
         // What was seen on the post of a road here, and whether that has a shunting signal.
         let seen = |main: bool| super::table::post(&c.line.code, &st.stop.name, side * c.dir, main);
         let shunts = |main: bool| seen(main).is_some_and(|p| p.shunt);
@@ -109,7 +112,7 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             let n = trace.x.len();
             // The first of these that finds room, the last word for a route indicator.
             let (forms, order): (Vec<(Kind, Mount, f64, bool)>, Vec<usize>) = if starts {
-                let order = (USUAL..n.min(LAST)).chain((0..n.min(USUAL)).rev()).collect();
+                let order = (usual..n.min(usual + MORE)).chain((0..n.min(usual)).rev()).collect();
                 // The post at Daegok comes from the other line. This one is for maps without it.
                 let known = shunts(road.main);
                 let main = Kind::Main { lamps: seen(road.main).map_or(LAMPS, |p| p.lamps) };

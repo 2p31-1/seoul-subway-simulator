@@ -40,8 +40,8 @@ pub(super) static DOORS: &[Door] = &[
         spots: &[(Slab, -7.5, 4., Look::Right), (Map, -7.4, 7.2, Look::Right)],
     },
     // Exit 1. A board before the hedge on the left (#46005). The real one has two
-    // posts and is narrower.
-    Door { station: "동오", at: [6954.02, -19864.25], yaw: 2.3385, spots: &[(Map, -4.3, 4.9, Look::Right)] },
+    // posts and is narrower. It stood 0.6 m nearer, against the road above.
+    Door { station: "동오", at: [6954.02, -19864.25], yaw: 2.3385, spots: &[(Map, -4.9, 4.9, Look::Right)] },
     // Exit 1. The long row below the house, at the fence above the stream
     // (#44748). The door is 4.5 m left of the real one. The row stood up to 3 m
     // further right, against the piers.
@@ -49,8 +49,9 @@ pub(super) static DOORS: &[Door] = &[
         station: "새말", at: [7605.88, -20289.48], yaw: -1.2890,
         spots: &[(Metro(Cycles(8)), 5.05, -12.6, Look::Left), (Metro(Cycles(8)), 5.05, -19.2, Look::Left)],
     },
-    // Exit 1, the one of the app. One leans at the wall of the road (#44715).
-    Door { station: "송산", at: [9646.74, -18992.06], yaw: -2.8029, spots: &[(Metro(Cycles(1)), 3.0, 1.8, Look::Out)] },
+    // Exit 1, the one of the app. One leans at the wall of the road (#44715). Here
+    // it stands at the kerb, past the tactile strip.
+    Door { station: "송산", at: [9646.74, -18992.06], yaw: -2.8029, spots: &[(Metro(Cycles(1)), 4.3, 1.8, Look::Out)] },
     // Exit 1, the one of the app, but measured from the end of the house on the
     // left. One row at that wall (#46571), one at the foot of the slope beyond
     // it (#34399).

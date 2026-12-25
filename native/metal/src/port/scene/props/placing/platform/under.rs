@@ -10,11 +10,12 @@
 use super::*;
 use crate::canvas::{Align, Baseline, Font, Pen, css};
 use crate::scene::korean_signs::station_font;
+use crate::scene::lane_station::facing;
 use crate::scene::stations::fit_out::wire_bin;
 use crate::scene::stations::lean_wall::lean_at;
 use crate::scene::stations::line2_campus::print;
 use crate::scene::stations::metro_kit::{extinguisher as bottle, metro_kit, sos_pillar};
-use crate::scene::stations::platform_form::{Form, wall_runs};
+use crate::scene::stations::platform_form::{Form, Leaning, wall_runs};
 use crate::scene::stations::platform_lift::platform_lift;
 use crate::scene::stations::tower_cooler::tower_cooler;
 use crate::scene::stations::transfer_piers::pier_row;
@@ -92,6 +93,18 @@ impl Thing {
             Thing::Own(piece) => piece.half,
         }
     }
+    /// Its highest part that is close to the wall, above the floor.
+    fn head(self) -> f64 {
+        match self {
+            Thing::Phone(..) => 2.42,
+            Thing::Pillar => 2.19,
+            Thing::Bottle => 0.6,
+            Thing::Heart => 1.6,
+            Thing::Niche => 2.06,
+            Thing::Lamps => 1.61,
+            _ => 1.9,
+        }
+    }
     /// From the wall to the middle of it.
     pub(super) fn out(self) -> f64 {
         match self {
@@ -142,7 +155,7 @@ pub(super) const BELOW: f64 = f64::NEG_INFINITY;
 
 /// The things of each platform and about how far from its middle they stand, in
 /// the direction of the first course, or one of the words above.
-fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
+pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
     use Thing::*;
     match (line, stop) {
         // Between two benches (7143, 7147) and at the end of one (42907).
@@ -281,6 +294,8 @@ pub(crate) struct Sides<'a> {
     pub board: f64,
     /// Metres from the middle to the lockers.
     pub lockers: [f64; 2],
+    /// The wall of a bored hall that leans in.
+    pub lean: Option<Leaning>,
 }
 
 /// What hangs or stands against the walls already, in metres from the middle.
@@ -295,7 +310,10 @@ pub(super) fn taken(line: &str, stop: &str, half: f64, sides: &Sides) -> Vec<[f6
         let index = n + end;
         let room = if n == 0 || index % 3 == 1 {
             // Every other board of Lines 5 to 8 has lamps and a hydrant beside it.
-            if late && index / 3 % 2 == 0 { 3.65 } else { sides.board / 2. + 0.05 }
+            // Below some boards of the older lines hangs a notice of 3.03 m (`wall_kit`).
+            let notice = metro_kit(line, stop) && n % 2 == 0 && n % 4 != 0;
+            let wide = if notice { js::max(sides.board, 3.03) } else { sides.board };
+            if late && index / 3 % 2 == 0 { 3.65 } else { wide / 2. + 0.05 }
         } else if plain {
             return None;
         } else if index % 10 == 2 {
@@ -360,17 +378,16 @@ struct Site {
     u: f64,
     board: f64,
 }
-/// Lines whose stations have a model of their own for each direction.
+/// Lines whose stations have a model of their own for each direction until they run on
+/// the shared map.
 pub(super) fn two_models(line: &str) -> bool {
     line.starts_with("K1") || line.starts_with("K2") || matches!(line, "K4" | "Kd")
 }
-/// Middles of the name boards in the direction of the first course. Lines 1, 2
-/// and 4 and the Suin-Bundang Line have a model for each direction, with the
-/// boards in other bays. Theirs are all counted.
-fn boards(line: &str, half: f64) -> Vec<f64> {
+/// Middles of the name boards in the direction of the first course. Where each direction
+/// has a model of its own, `two`, the boards hang in other bays there. All are counted.
+fn boards(two: bool, half: f64) -> Vec<f64> {
     let end = js::floor((half - 3.) / BAY) as i32;
     let own = |n: i32| n == 0 || (n + end) % 3 == 1;
-    let two = two_models(line);
     (-end..=end).filter(|&n| own(n) || two && own(-n)).map(|n| f64::from(n) * BAY).collect()
 }
 /// All places right beside a name board, from one end of the platform to the
@@ -404,10 +421,17 @@ pub(super) fn lot(stop: &str, count: usize) -> usize {
     ((part - js::floor(part)) * count as f64) as usize % count
 }
 /// Where the things of a table stand, in the direction of the first course.
-/// `open` tells whether there is a wall of the platform at a place.
-pub(super) fn settle(line: &str, stop: &str, half: f64, sides: &Sides, list: &[(Thing, f64)], open: &dyn Fn(f64, f64) -> bool) -> Vec<(Thing, f64)> {
+/// `open` tells whether there is a wall of the platform at a place, `two` is that of `boards`.
+fn settle(
+    (line, stop): (&str, &str),
+    two: bool,
+    half: f64,
+    sides: &Sides,
+    list: &[(Thing, f64)],
+    open: &dyn Fn(f64, f64) -> bool,
+) -> Vec<(Thing, f64)> {
     let least = nearest(line, stop);
-    let boards = boards(line, half);
+    let boards = boards(two, half);
     let mut full = taken(line, stop, half, sides);
     let mut last: Option<Site> = None;
     let mut out = vec![];
@@ -470,14 +494,17 @@ pub(crate) fn fit(b: &Batch, st: &Platform, sides: &Sides) {
     let whole = |d: f64, room: f64| walls.iter().all(|(_, runs)| runs.iter().any(|run| d - room > run.a && d + room < run.z));
     // On both sides of the middle, so that the lot is the same from either direction.
     let open = |u: f64, room: f64| whole(st.d + u, room + 0.4) && whole(st.d - u, room + 0.4);
-    for (thing, u) in settle(line, stop, st.half, sides, list, &open) {
+    let two = two_models(line) && facing(&b.course, st).is_none();
+    for (thing, u) in settle((line, stop), two, st.half, sides, list, &open) {
         let room = thing.half() + 0.4;
         let d = st.d + u * b.course.dir;
         for (s, runs) in &walls {
             let s = *s;
             let Some(run) = runs.iter().find(|run| d - room > run.a && d + room < run.z) else { continue };
             let lean = sides.form.is_some_and(|form| form.tilt);
-            draw(b, thing, d, run.x, s, sides.floor, lean);
+            // Where the wall leans in, a thing is as far out as the wall at its head.
+            let x = run.x + s * sides.lean.map_or(0., |lean| lean.at(thing.head()));
+            draw(b, thing, d, x, s, sides.floor, lean);
         }
     }
 }
@@ -497,8 +524,9 @@ pub(crate) fn back_wall(b: &Batch, st: &Platform, x: f64, s: f64, f: f64) {
             b.pole(Mat::BASE, d, x + s * 0.03, f + 1.5, 0.05, 0.1, 0xe4e4e0);
             b.box_(Mat::BASE, d, x + s * 0.02, f + 1.5, 0.04, 0.12, 0.12, 0xdadbd8);
         }
-        // Magongnaru (35224): bags on shelves in a grey frame, beside a bench.
-        ("Ke", "A042") => draw(b, Thing::Case(0x8d979f), at(44.), x, s, f, false),
+        // Magongnaru (35224): bags on shelves in a grey frame, beside a bench. Here
+        // it stands clear of the dark band of the wall at 43.2 m.
+        ("Ke", "A042") => draw(b, Thing::Case(0x8d979f), at(44.1), x, s, f, false),
         (line, stop) => {
             for &(thing, u, _) in under_c::walls(line, stop).iter().filter(|row| row.2.here(b, st, x)) {
                 draw(b, thing, at(u), x, s, f, false);
@@ -553,8 +581,10 @@ pub(super) fn draw(b: &Batch, thing: Thing, d: f64, x: f64, s: f64, f: f64, lean
         let own = Batch::new(&b.course, &b.kit, "Apart");
         own.boxes.replace(Some(vec![]));
         put(&own, thing, d, x, s, f, lean);
+        let boxes = own.boxes.take().unwrap_or_default();
+        super::seated::note(b, thing.name(), [x, s, f], &boxes);
         if let Some(list) = b.boxes.borrow_mut().as_mut() {
-            list.extend(own.boxes.take().unwrap_or_default());
+            list.extend(boxes);
         }
         return;
     }
@@ -801,12 +831,12 @@ mod tests {
         for half in [105., 108., 112., 116.] {
             let joints = joints(half);
             let joint = |near: f64| joints.iter().copied().min_by(|p, q| js::abs(p - near).total_cmp(&js::abs(q - near))).unwrap();
-            let sides = Sides { form: None, walls: [0.; 2], ends: [-half, half], floor: 0., board: 4.16, lockers: [-25.85, 30.55].map(joint) };
-            let boards = boards("K2", half);
+            let sides = Sides { form: None, walls: [0.; 2], ends: [-half, half], floor: 0., board: 4.16, lockers: [-25.85, 30.55].map(joint), lean: None };
+            let boards = boards(true, half);
             let mut spots: Vec<i32> = vec![];
             for stop in stops {
                 let list = things("K2", stop);
-                let found = settle("K2", stop, half, &sides, list, &|_, _| true);
+                let found = settle(("K2", stop), true, half, &sides, list, &|_, _| true);
                 assert_eq!(found.len(), list.len(), "{stop} at {half}");
                 for (thing, u) in &found {
                     let away = boards.iter().map(|board| js::abs(board - u)).fold(f64::INFINITY, |p, q| js::min(p, q));
@@ -897,6 +927,7 @@ mod tests {
         let mut courses: std::collections::HashMap<(&str, usize), Arc<Course>> = std::collections::HashMap::new();
         for &(line, code, names) in ROWS.iter().chain(under_b::ROWS).chain(under_c::ROWS).chain(under_island::ROWS) {
             let mut seen: Vec<Vec<(&str, [f64; 2])>> = vec![];
+            let mut middles: Vec<[f64; 2]> = vec![];
             for dir in [1_f64, -1_f64] {
                 let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
                 let make = || {
@@ -918,6 +949,10 @@ mod tests {
                 let (floor, gap) = (c.line.train.floor - 0.026, gap_at(&c, st.d));
                 let steps = flights(line);
                 let mut bad = |what: String| wrong.push(format!("{line} {dir:+} {code} {what}"));
+                // Without a shared map each direction has a model on a survey of its own, and
+                // the two stand apart. That is a fault too, and the distance is printed.
+                let middle = c.place(st.d, gap / 2. * c.layout_sign(st.d), 0.);
+                middles.push([middle.x, middle.z]);
                 let mut spots = vec![];
                 for (name, counts) in each.iter().filter(|_| island) {
                     let want = names.iter().filter(|own| *own == name).count();
@@ -1016,6 +1051,10 @@ mod tests {
                         }
                         let ([from, to], [foot, top], [left, right]) = (ends(q.d - d, q.l), ends(q.y - floor, q.h), ends(q.x - x, q.w));
                         let own = from > -long - 0.01 && to < long + 0.01 && foot > low - 0.01 && top < high + 0.01;
+                        // The lines between the panels are the face of the wall itself.
+                        if js::abs(q.w) < 0.011 && js::abs(q.l) < 0.013 && js::abs(q.h) > 2. {
+                            continue;
+                        }
                         let meets = from < long - 0.02 && to > 0.02 - long && foot < high - 0.02 && top > low + 0.02;
                         if !own && meets && left < deep - 0.02 && right > 0.02 - deep {
                             bad(format!("{name} at {u:.1} is in {:.2}×{:.2}×{:.2} at {:.1}", q.w, q.h, q.l, (q.d - st.d) * c.dir));
@@ -1025,6 +1064,10 @@ mod tests {
                     spots.push((name, [p.x, p.z]));
                 }
                 seen.push(spots);
+            }
+            let apart: f64 = (middles[0][0] - middles[1][0]).hypot(middles[0][1] - middles[1][1]);
+            if apart > SAME {
+                println!("{line} {code}: the models of the two directions are {apart:.1} m apart");
             }
             for (here, there) in [(0, 1), (1, 0)] {
                 for (name, p) in &seen[here] {

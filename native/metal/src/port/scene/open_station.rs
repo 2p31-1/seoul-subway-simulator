@@ -93,7 +93,7 @@ use super::stations::sinnae::sinnae_station;
 use super::stations::undercroft::undercroft;
 use super::stations::line2_finish::{Tile, elevated, finish, line_two_look, stair_axis};
 use super::stations::seohae::{seohae, seohae_station};
-use super::stations::ansan_line::station_key;
+use super::stations::ansan_line::{door_line, station_key};
 use super::stations::line_plaques::{STRIP_REACH, window_strip};
 use super::stations::plastic_seats::window_seat;
 use super::stations::platform_hedge::platform_hedge;
@@ -317,6 +317,8 @@ pub fn station_doors(
         0x74787b
     } else if amber {
         0xeda22c
+    } else if let Some(paint) = door_line(c, st, [edge, s]) {
+        paint
     } else if suin && st.stop.code == "K254" {
         0x52abc8
     } else if jayang {

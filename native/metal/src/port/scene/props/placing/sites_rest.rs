@@ -71,10 +71,14 @@ pub(super) static DOORS: &[Door] = &[
 #[cfg(test)]
 mod tests {
     use super::super::Batch;
-    use super::super::forecourt::{seen_at_once, square, street_doors};
+    use super::super::forecourt::{feet, seen_at_once, square, street_doors};
     use super::super::sites::WITH_STREETS;
+    use super::super::sites_left::DOORS as DOORS_LEFT;
     use super::*;
+    use crate::scene::building_clearance::inside_building;
+    use crate::scene::infill::load_seoul_buildings;
     use crate::scene::land::{Land, Surface};
+    use crate::scene::seoul_facades::SeoulBlock;
     use crate::scene::storefronts::testing::batch;
     use crate::scene::subway_entrances::entrances;
 
@@ -143,11 +147,44 @@ mod tests {
     /// The records of these two stations are no houses. Any other keeps things out.
     #[test]
     fn only_the_record_of_a_drawn_station_is_no_roof() {
-        for (station, open) in [("자양", true), ("안양", true), ("성수", false), ("평택지제", false)] {
+        for (station, open) in [("자양", true), ("성수", false), ("평택지제", false)] {
             let b = batch();
             entrances().filter(|e| e.station == station).for_each(|e| street_doors(&b, &Housed, e));
             assert_eq!(!b.finish().draws.is_empty(), open && WITH_STREETS, "{station}");
         }
+    }
+
+    /// Free ground with the houses of these records.
+    struct Recorded(Vec<SeoulBlock>);
+    impl Surface for Recorded {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            Ground(true).ground(x, z)
+        }
+    }
+    impl Land for Recorded {
+        fn water(&self, x: f64, z: f64) -> bool {
+            Ground(true).water(x, z)
+        }
+        fn on_track(&self, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bool {
+            Ground(true).on_track(x, z, w, l, angle)
+        }
+        fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
+            Ground(true).rail_pier_clear(x, z, radius, ignore_paths)
+        }
+        fn roof_at(&self, x: f64, z: f64) -> f64 {
+            if self.0.iter().any(|house| inside_building(house, x, z)) { 20. } else { f64::NEG_INFINITY }
+        }
+    }
+    /// The row at Anyang stands across the edge of the record, 0.7 m of every
+    /// cycle outside. So the houses here are those of the map.
+    #[test]
+    fn the_row_at_anyang_stands_across_the_edge_of_the_record() {
+        let door = DOORS_LEFT.iter().find(|d| d.station == "안양").unwrap();
+        let near = |r: &SeoulBlock| (r.x - door.at[0]).abs() < 300_f64 && (r.z - door.at[1]).abs() < 300_f64;
+        let land = Recorded(load_seoul_buildings().unwrap().into_iter().filter(near).collect());
+        let row = feet(&batch(), &land, door);
+        assert_eq!(row.len(), 6_usize);
+        assert!(row.iter().all(|[x, z]| land.roof_at(*x, *z) == 20_f64), "{row:.1?}");
     }
 
     /// The road below the viaduct at Sindaebang and the guide path of the square

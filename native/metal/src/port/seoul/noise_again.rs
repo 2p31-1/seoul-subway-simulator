@@ -86,9 +86,6 @@ fn fences(line: &str, from: &str, to: &str) -> &'static [Run] {
         // From the end of the platforms of Oido: a wall under the hill to the north (26463,
         // 28901) and creeper over a fence to the south (25681). The lengths are estimates.
         ("K4" | "Kd", "정왕", "오이도") => &[(0.83, 1., 1., "hillWall"), (0.83, 1., -1., "ivyBank")],
-        // A grey sheet fence with creepers between the end of the depot and Jungnangcheon,
-        // on the left of a train to Seongsu: 0bzcHL8UghU 177 s. The film runs fast, so it is
-        // placed by the map: from the first points of the yard to the head of the viaduct.
         // Beside the Gyeongchun Line, after xd6NO3G6Lh8. Wire on the hill side before the bore at
         // 1287 s, and low boards across bare ground at 1233 s.
         ("Kf", "청평", "상천") => &[(0.74, 0.756, -1., "paleNet")],
@@ -100,11 +97,27 @@ fn fences(line: &str, from: &str, to: &str) -> &'static [Run] {
         // Beside the Gyeonggang Line, after y1SC3C0GhiI at 861, 2007, 2541 and 2793-2811 s.
         ("Kh", "경기광주", "초월") => &[(0.0888, 0.125, 1., "bankNet")],
         ("Kh", "신둔도예촌", "이천") => &[(0.866, 0.888, 1., "postFence")],
-        ("Kh", "부발", "세종대왕릉") => &[(0.5223, 0.5295, -1., "postFence")],
-        ("Kh", "세종대왕릉", "여주") => &[(0.0686, 0.1039, 1., "bankNet"), (0.074, 0.109, -1., "farFence")],
+        // Measured between the orange arch (2505 s) and the bridge over the line at 2589 s.
+        ("Kh", "부발", "세종대왕릉") => &[(0.5141, 0.5197, -1., "postFence")],
+        // Measured back from the road boxes 900 and 1150 m on, by the width of their mouths. The
+        // nets are in every frame from 2793 to 2805 s, the left one to 2811 s.
+        ("Kh", "세종대왕릉", "여주") => &[
+            (0.0627, 0.0927, 1., "bankNet"),
+            (0.0927, 0.1239, 1., "bankNet"),
+            (0.0627, 0.0927, -1., "farFence"),
+            (0.0927, 0.1239, -1., "farFence"),
+            (0.1239, 0.1558, -1., "farFence"),
+        ],
+        // Grey wire under one tube beside the footpath from the house of Banwol to the bore, on
+        // the side of the house (photos 46572, 46578 to 46580).
+        ("K4", "반월", "상록수") => &[(0., 0.044, -1., "paleNet")],
         // Green screens on the viaduct from the west end of the platforms of Soraepogu, on the
         // side of exit 2 (photos 24751 and 26492). The other side is not seen.
-        ("Kd", "소래포구", "인천논현") => &[(0., 0.28, 1., "limeGreen")],
+        // Where they end is an estimate.
+        ("Kd", "소래포구", "인천논현") => &[(0., 0.26, 1., "limeGreen")],
+        // A grey sheet fence with creepers between the end of the depot and Jungnangcheon,
+        // on the left of a train to Seongsu: 0bzcHL8UghU 177 s. The film runs fast, so it is
+        // placed by the map: from the first points of the yard to the head of the viaduct.
         ("K2S", "성수", "용답") => &[(0.5333, 0.5622, 1., "greyFold")],
         _ => &[],
     }
@@ -251,9 +264,9 @@ mod tests {
             ("K1D", 2_usize),
             ("K2S", 1_usize),
             ("Ke", 3_usize),
-            ("K4", 4_usize),
+            ("K4", 5_usize),
             ("Kd", 5_usize),
-            ("Kh", 5_usize),
+            ("Kh", 8_usize),
         ] {
             // Style and both ends of every fence, on the map.
             let [there, back] = [1.0_f64, -1.0_f64].map(|dir| {
@@ -352,6 +365,45 @@ mod tests {
                 let near: f64 = back.iter().filter(|b| b.0 == *style).map(|b| off(&b.1)).fold(f64::INFINITY, f64::min);
                 if near > 12.0_f64 {
                     wrong.push(format!("{line} {style}: {near:.1} m apart"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The fences of the Gyeonggang Line keep the places that the film gives them between its
+    /// bridges, and the nets past Sejongdaewangneung have no gap.
+    #[test]
+    fn fences_of_the_gyeonggang_line_stand_where_the_film_has_them() {
+        /// Station, side towards Yeoju, style, and both ends in metres past the station.
+        const SEEN: [(&str, f64, &str, [f64; 2]); 3] = [
+            ("K418", -1.0, "postFence", [4262.0, 4308.0]),
+            ("K419", 1.0, "bankNet", [338.0, 668.0]),
+            ("K419", -1.0, "farFence", [338.0, 840.0]),
+        ];
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("Kh").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kh", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let runs = find(&c, &|_, _| &[], true);
+            for (code, side, style, [from, to]) in SEEN {
+                let at: f64 = c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+                let mut found: Vec<[f64; 2]> = runs
+                    .iter()
+                    .filter(|r| r.style == style && r.side * dir * c.layout_sign((r.first + r.last) / 2.0_f64) * side > 0.0_f64)
+                    .map(|r| [(r.first - at) * dir, (r.last - at) * dir])
+                    .map(|[p, q]| [p.min(q), p.max(q)])
+                    .filter(|r| r[0] > 0.0_f64 && r[1] < 5000.0_f64)
+                    .collect();
+                found.sort_by(|p, q| p[0].total_cmp(&q[0]));
+                let ends = found.first().zip(found.last()).map(|(p, q)| [p[0], q[1]]);
+                if ends.is_none_or(|e| (e[0] - from).abs() > 12.0_f64 || (e[1] - to).abs() > 12.0_f64) {
+                    wrong.push(format!("{dir} {code} {style}: {found:.0?}"));
+                }
+                if found.windows(2).any(|w| (w[1][0] - w[0][1]).abs() > 0.5_f64) {
+                    wrong.push(format!("{dir} {code} {style}: a gap in {found:.1?}"));
                 }
             }
         }

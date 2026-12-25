@@ -35,9 +35,19 @@ pub(super) static DOORS: &[Door] = &[
         station: "잠실나루", at: [11152.42, 5071.15], yaw: -1.149,
         spots: &[(Metro(Cycles(24)), 14.1, 4.4, Look::Out), (Metro(Cycles(24)), 31.5, 4.4, Look::Out)]
     },
-    // Along the road before exit 2 (#27616). The pavement of the app is too
-    // narrow there, so the row stands 18 m on, where the road turns away.
-    Door { station: "상계", at: [8416.29, -10506.77], yaw: 0.9236, spots: &[(Metro(Cycles(10)), 22.3, 1.5, Look::Out)] },
+    // Along the railing of the road before exit 2, most of them side on
+    // (#27616). In the app 1.7 m of pavement lie between the wall and the road,
+    // so they stand in a line at the kerb, 26 m on, where it is widest.
+    Door {
+        station: "상계", at: [8416.29, -10506.77], yaw: 0.9236,
+        spots: &[
+            (Metro(Cycles(1)), 26.5, 1.35, Look::Left), (Metro(Cycles(1)), 29., 1.35, Look::Left),
+            (Metro(Cycles(1)), 31.5, 1.4, Look::Right), (Metro(Cycles(1)), 34.4, 1.35, Look::Left),
+            (Metro(Cycles(1)), 36.9, 1.4, Look::Left), (Metro(Cycles(1)), 39.4, 1.35, Look::Right),
+            (Metro(Cycles(1)), 42.2, 1.4, Look::Left), (Metro(Cycles(1)), 44.7, 1.4, Look::Left),
+            (Metro(Cycles(1)), 47.2, 1.35, Look::Right), (Metro(Cycles(1)), 50.1, 1.4, Look::Left),
+        ],
+    },
 ];
 
 #[cfg(test)]
@@ -153,8 +163,9 @@ mod tests {
     #[test]
     fn long_rows_and_other_things_stand_apart() {
         let all = grounds();
-        // Fifteen points for every cycle, half a metre or less between them.
-        let long = |i: usize| all[i].1.len() >= 15 * 8 && DOORS.iter().any(|d| d.station == all[i].0);
+        // Fifteen points for every cycle, half a metre or less between them. At
+        // Sanggye every cycle of the line is a row of its own.
+        let long = |i: usize| (all[i].1.len() >= 15 * 8 || all[i].0 == "상계") && DOORS.iter().any(|d| d.station == all[i].0);
         let rows: Vec<usize> = (0..all.len()).filter(|i| long(*i)).collect();
         let listed: usize = DOORS.iter().map(|d| d.spots.len()).sum();
         assert_eq!(rows.len(), if WITH_STREETS { listed } else { 0 });

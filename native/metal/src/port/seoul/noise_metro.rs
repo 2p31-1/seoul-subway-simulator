@@ -1,12 +1,13 @@
 //! Low cast parapets of Lines 2 and 4 and the high walls at Sindaebang, seen again
 //! in photographs and in the cab film gPu-4oOsXZc.
 //! The web has a folded sheet there or the plain parapet.
-//! The wire fences at Yangchon and Geomam stand here too, from photographs.
+//! The wire fences at Yangchon and Geomam stand here too, from photographs, and the wall
+//! before Sinnae, from a film.
 use super::noise::NoiseRow;
 use crate::material::WEB_LOOK;
 
 // From 0 or to 1: `find` keeps them clear of the platforms.
-static ROWS: [NoiseRow; 13] = [
+static ROWS: [NoiseRow; 15] = [
     // 1908-1941 s. The left wall is in the sun, the cables on the right one hardly show in the shade.
     ("K2", "구로디지털단지", "대림", 0., 1., 0., "cableCast"),
     // 1998-2028 s on the right, photos 27440, 27463 and 27416 on the left.
@@ -35,6 +36,12 @@ static ROWS: [NoiseRow; 13] = [
     // Photos 27892 and 42419: green, on the outer side of the road from Seoul, on past
     // the viaduct of Incheon Line 2. The far end is an estimate.
     ("Ke", "계양", "검암", 0.96, 1., 1., "lowFence"),
+    // JQwcbkAgwAA 30-81 s, a film from the side window: on the sunny side of a winter noon, so
+    // to the north, beyond the other road. It stands on the wall of the ramp up to 0.708, where
+    // the ground of the port comes down to the rail. Nearer to the bore the two roads spread.
+    // Both ends are estimates, the second by the last bridge.
+    ("K6", "봉화산", "신내", 0.46, 0.708, -1., "tierPanel"),
+    ("K6", "봉화산", "신내", 0.708, 0.8, -1., "tierPanel"),
 ];
 
 #[cfg(test)]

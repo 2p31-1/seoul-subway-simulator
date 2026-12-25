@@ -447,10 +447,12 @@ mod tests {
             let before = courses(line).map(|c| barriers(&c, 0., c.length));
             SEEN.set(Some(true));
             for (c, before) in courses(line).into_iter().zip(before) {
-                let (new, old): (Vec<_>, Vec<_>) = barriers(&c, 0., c.length).into_iter().partition(|r| r.style == style);
+                // The app has more fences of this style from `noise_again`, with or without these.
+                let (new, old): (Vec<_>, Vec<_>) = barriers(&c, 0., c.length).into_iter().partition(|r| !before.contains(r));
                 assert_eq!(old, before, "{line}");
                 assert_eq!(new.len(), 1, "{line} {new:?}");
                 let run = new[0];
+                assert_eq!(run.style, style, "{line}");
                 let mid = (run.first + run.last) / 2.;
                 assert!(long.contains(&(run.last - run.first)) && c.nearest(mid).stop.name == station, "{line} {run:?}");
                 for way in sides {
@@ -465,6 +467,92 @@ mod tests {
             }
             SEEN.set(None);
         }
+    }
+    /// The ribbed wall before Sinnae stands to the north without a gap, at one place for the
+    /// trains of both directions, and clear of every road. It is on the wall of the ramp first.
+    #[test]
+    fn the_wall_before_sinnae_stands_to_the_north() {
+        SEEN.set(Some(true));
+        let mut wrong: Vec<String> = vec![];
+        let mut ends: Vec<[[f64; 2]; 2]> = vec![];
+        for c in courses("K6") {
+            let mut runs: Vec<Barrier> = barriers(&c, 0.0_f64, c.length).into_iter().filter(|r| r.style == "tierPanel").collect();
+            // From the bore towards Sinnae.
+            runs.sort_by(|p, q| (p.first * c.dir).total_cmp(&(q.first * c.dir)));
+            let [ramp, level] = runs[..] else {
+                wrong.push(format!("{:+}: {runs:?}", c.dir));
+                continue;
+            };
+            let long: f64 = ramp.last - ramp.first + level.last - level.first;
+            let gap: f64 = if c.dir > 0.0_f64 { level.first - ramp.last } else { ramp.first - level.last };
+            if gap.abs() > 0.5_f64 || !(400.0_f64..500.0_f64).contains(&long) {
+                wrong.push(format!("{:+}: {long:.0} m with a gap of {gap:.1}", c.dir));
+            }
+            for (run, high) in [(ramp, true), (level, false)] {
+                let mid: f64 = (run.first + run.last) / 2.0_f64;
+                if (c.surface_level(mid) > c.frame(mid).y) != high {
+                    wrong.push(format!("{:+} {mid:.0}: the ground is {:.1} m above the rail", c.dir, c.surface_level(mid) - c.frame(mid).y));
+                }
+                if run.side * c.dir * c.layout_sign(mid) != -1.0_f64 {
+                    wrong.push(format!("{:+} {mid:.0}: side {}", c.dir, run.side));
+                }
+                for i in 0_i32..=20_i32 {
+                    let d: f64 = run.first + (run.last - run.first) * f64::from(i) / 20.0_f64;
+                    if c.tunnel(d) || !passes(&c, d, nearest_face(&c, &run, run.side, d), 0.0_f64) {
+                        wrong.push(format!("{:+} {d:.0}: in the way", c.dir));
+                    }
+                }
+            }
+            let at = |run: &Barrier, d: f64| {
+                let (f, x) = (c.frame(d), nearest_face(&c, run, run.side, d) * c.layout_sign(d));
+                [f.x - x * f.dz, f.z + x * f.dx]
+            };
+            ends.push(if c.dir > 0.0_f64 { [at(&ramp, ramp.first), at(&level, level.last)] } else { [at(&ramp, ramp.last), at(&level, level.first)] });
+        }
+        SEEN.set(None);
+        if let [there, back] = ends[..] {
+            for (p, q) in there.iter().zip(back) {
+                let off: f64 = (p[0] - q[0]).hypot(p[1] - q[1]);
+                if off > 12.0_f64 {
+                    wrong.push(format!("{p:.0?} and {q:.0?} are {off:.1} m apart"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+    /// The blue walls go on from the platforms of Onyangoncheon at both ends and on both
+    /// sides, clear of every road. The green ones towards Sinchang begin behind them.
+    #[test]
+    fn blue_walls_stand_at_both_ends_of_onyangoncheon() {
+        // Only the app has them.
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        let mut wrong: Vec<String> = vec![];
+        for c in courses("K1S") {
+            let st = c.stations.iter().find(|s| s.stop.code == "P176").unwrap();
+            let runs = barriers(&c, 0.0_f64, c.length);
+            let blue: Vec<&Barrier> = runs.iter().filter(|r| r.style == "skyGlass").collect();
+            for way in [-1.0_f64, 1.0_f64] {
+                let near = |r: &Barrier| if way > 0.0_f64 { r.first - st.d } else { st.d - r.last };
+                let first = blue.iter().map(|r| near(r)).filter(|d| *d > 0.0_f64).fold(f64::INFINITY, f64::min);
+                if first > st.half + 8.0_f64 {
+                    wrong.push(format!("{:+}: {first:.0} m from the station, towards {way:+}", c.dir));
+                }
+            }
+            if !blue.iter().all(|r| r.side == 0.0_f64) || !runs.iter().any(|g| g.style == "lowGlass" && blue.iter().any(|r| (g.first - r.last).abs() < 0.5_f64 || (r.first - g.last).abs() < 0.5_f64)) {
+                wrong.push(format!("{:+}: {blue:?}", c.dir));
+            }
+            for run in blue {
+                for (side, i) in [-1.0_f64, 1.0_f64].into_iter().flat_map(|side| (0_i32..=20_i32).map(move |i| (side, i))) {
+                    let d: f64 = run.first + (run.last - run.first) * f64::from(i) / 20.0_f64;
+                    if c.tunnel(d) || !passes(&c, d, nearest_face(&c, run, side, d), 0.0_f64) {
+                        wrong.push(format!("{:+} {d:.0} {side:+}: in the way", c.dir));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
     /// The lids lie between the ballast and the wall, and below the rail.
     #[test]

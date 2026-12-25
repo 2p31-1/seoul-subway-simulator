@@ -23,7 +23,7 @@
 
 | 무엇 | 본 것 | 추정 |
 |---|---|---|
-| 4등 | 맨 위 노랑([군포](https://commons.wikimedia.org/wiki/File:Korail_KTX-I%2C_Gunpo_%2820240403%29_%2854220932445%29.jpg)), 둘째 빨강([천안](https://blog.hamatokotan.com/station/kr/cheonan/), [부발](https://sta.nuttari.net/overseas/korea/gyeonggang/bubal), [용산](https://commons.wikimedia.org/wiki/File:Metro_in_Seoul_Yongsan_Station.jpg)), 셋째 초록([대곡](https://commons.wikimedia.org/wiki/File:Seohae_line_39111.jpg)) | 맨 아래 노랑 |
+| 4등 | 맨 위 노랑([군포](https://commons.wikimedia.org/wiki/File:Korail_KTX-I%2C_Gunpo_%2820240403%29_%2854220932445%29.jpg)), 둘째 빨강([천안](https://blog.hamatokotan.com/station/kr/cheonan/), [부발](https://sta.nuttari.net/overseas/korea/gyeonggang/bubal), [용산](https://commons.wikimedia.org/wiki/File:Metro_in_Seoul_Yongsan_Station.jpg)), 셋째 초록([대곡](https://commons.wikimedia.org/wiki/File:Seohae_line_39111.jpg)), 맨 아래 노랑(평내호평 서울 쪽 승강장 들머리에서 위아래 노랑 둘이 함께, 운전실 앞 영상) | 없음 |
 | 3등 | 맨 위 노랑과 맨 아래 초록이 함께([보산](https://commons.wikimedia.org/wiki/File:Bosan_train_station_north.jpg), [회기](https://m.blog.naver.com/ianhan/220826410416)), 가운데 빨강([인천](https://blog.hamatokotan.com/station/kr/incheon/)) | 없음 |
 | 입환, 3등 | 위 둘이 한 통이고 셋째는 따로, 맨 위 빨강([상봉](https://m.blog.naver.com/ianhan/221521921872), [죽전](https://commons.wikimedia.org/wiki/File:Korail_Class_351000_EMU_2nd_batch.jpg)) | 파랑과 흰 등의 자리 |
 | 입환, 2등 | 둥근 통 둘, 위가 빨강([인천](https://blog.hamatokotan.com/station/kr/incheon/), [청량리](https://blog.hamatokotan.com/station/kr/cheongnyangni/)) | 아래의 파랑. 이 모양을 입환표지로 쓰는 것 |
@@ -141,6 +141,7 @@
 ### 분기기와의 거리
 
 - 신호 계획(`wayside_plan.rs`의 `station_pair`)은 출발을 승강장 끝에서 26m 밖, 장내를 승강장 끝에서 58m 앞에 둔다. 전차선 기둥을 피해 4.2m까지 옮긴다. 승강장 끝은 그려지는 것(`lane_station::drawn_reach`)이다. 남의 선로를 달리는 짧은 열차의 역은 줄기 노선의 긴 승강장으로 그려져서, 제 자료의 길이로는 대곡의 서해선 신호기가 승강장 안에 섰다.
+- 춘천, 가평, 평내호평, 부발의 출발은 `table::STARTING`의 잰 자리에 둔다([확인한 자리](#실제-자리를-확인한-역)). 다른 선로의 출발도 그 단면부터 찾는다.
 - 시방서(Ⅱ-4쪽)는 장내를 마주 보는 첫 분기기에서 100m 이상, 등진 분기기에서는 차량접촉한계표지에서 60m 이상 떨어뜨린다. **지금 신호 계획은 이 거리를 따지지 않는다.**
 - 역의 다른 선로는 `yard::station`이 승강장 끝 4m 밖부터 2m 간격으로 선로를 따라간다. 두 선로의 가운데가 3.55m보다 가까워지면 거기서 멈춘다. 마주 보는 분기이면 선로가 0.02m 벌어지기 시작한 곳에서 8m를 되돌리고, 입환은 4m를 더 되돌린다(추정). 출발은 그 전의 26~72m에서 먼저 찾고, 없으면 승강장 쪽으로 되짚는다.
 - 입환은 두 선로가 가까워지는 곳의 바로 앞 40m 안에서, 가까운 쪽부터 찾는다.
@@ -195,9 +196,14 @@
 
 | 역 | 신호기 | 자리 | 근거 |
 |---|---|---|---|
-| 확인된 역 없음 | - | - | - |
+| 춘천 | 청량리 쪽 출발 | 역 가운데에서 223m | 영상. 선로 셋의 신호기가 한 단면에 있고, 옆 선로와 만나는 크로싱의 67m 앞 |
+| 가평 | 두 방향의 출발 | 248m | 영상. 크로싱의 52m 앞. 춘천 쪽은 뒷면을 보고 잼 |
+| 평내호평 | 청량리 쪽 출발 | 188m | 영상에서 승강장 끝의 103m 밖. 그쪽 옆 선로의 지도가 없어 그린 승강장 끝에서 잼 |
+| 부발 | 여주 쪽 출발 | 165m | 영상. 왼쪽 옆 선로가 5.7m 떨어진 곳을 지도에서 찾음 |
 
-`places/table.rs`에서 `Basis::Seen`인 역은 신호기를 사진에서 본 곳이다. 그래도 거리는 재지 못해 자리는 다른 역처럼 규칙으로 정했다. 공개된 신호기 위치 목록은 찾지 못했다.
+영상은 열차 앞 창에서 찍은 경춘선 상행과 경강선 하행이다. 거리는 화면 속 레일 간격과 지평선으로 셈해 지도의 선로에 맞춘 것이라 15~20m 틀릴 수 있다. 신호기는 모두 제 선로의 왼쪽에 있었다. 남춘천의 출발은 승강장 끝에서 40m쯤으로 규칙과 비슷해 그대로 둔다.
+
+`places/table.rs`에서 `Basis::Seen`인 역은 신호기를 사진에서 본 곳이다. 위의 네 역 말고는 거리는 재지 못해 자리는 다른 역처럼 규칙으로 정했다. 공개된 신호기 위치 목록은 찾지 못했다.
 
 | 역 | 사진에서 본 것 | 모르는 것 |
 |---|---|---|

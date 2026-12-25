@@ -58,7 +58,9 @@ mod tests {
     use super::super::super::shared_ground::courses;
     use super::super::clear::drawn;
     use super::*;
-    use crate::material::Surfaces;
+    use crate::geom::Color;
+    use crate::material::{Surfaces, WEB_LOOK};
+    use crate::model::Shape;
     use crate::scene::station::Station;
     use crate::seoul::network::{Database, seoul_network};
 
@@ -111,6 +113,61 @@ mod tests {
                 first = spots;
             } else if !spots.iter().all(|p| first.iter().any(|q| (p[0] - q[0]).hypot(p[1] - q[1]) < 0.5_f64)) {
                 wrong.push(format!("{line} {dir:+}: {spots:.1?}, not {first:.1?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The line over the doors has the colour of the photographs at the face where the
+    /// train stops, on the finished station and on every map.
+    #[test]
+    fn the_line_over_the_doors_is_painted_as_seen() {
+        if WEB_LOOK {
+            return;
+        }
+        const BLUE: u32 = 0x4faacf;
+        const ORANGE: u32 = 0xeda22c;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let kit = Surfaces::open();
+        let mut wrong: Vec<String> = vec![];
+        // The station, and the colours for the trains away from Seoul and back.
+        for (line, name, paints) in [
+            ("K4", "한대앞", [BLUE, BLUE]),
+            ("Kd", "한대앞", [ORANGE, ORANGE]),
+            ("K4", "정왕", [BLUE, BLUE]),
+            ("Kd", "정왕", [BLUE, BLUE]),
+            ("K4", "오이도", [BLUE, ORANGE]),
+            ("Kd", "오이도", [BLUE, ORANGE]),
+        ] {
+            for (dir, paint) in [1.0_f64, -1.0_f64].into_iter().zip(paints) {
+                for c in courses(&db, line, dir) {
+                    let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
+                    drop(drawn());
+                    let station = Station::new(&c, &kit, st, &net);
+                    let model = drawn().expect("no platforms");
+                    let (home, there) = (&model.c, &model.st);
+                    let across = |x: f64, z: f64| cross_section(home, x, z, there.d);
+                    let p = c.place(st.d, st.side * st.edge * c.layout_sign(st.d), 0.0_f64);
+                    let edge: f64 = across(p.x, p.z).1;
+                    let mut met = [0_usize; 2];
+                    for draw in station.model.draws.iter().filter(|d| d.instances.is_empty()) {
+                        let Shape::Standard(shape) = &draw.shape else { continue };
+                        for (k, hex) in [BLUE, ORANGE].into_iter().enumerate() {
+                            let rgb: [f32; 3] = Color::of(hex).to_array().map(|v| v as f32);
+                            for v in shape.vertices.iter().filter(|v| v.color == rgb) {
+                                let (d, x) = across(f64::from(v.position[0]), f64::from(v.position[2]));
+                                met[k] += usize::from((d - there.d).abs() < 40.0_f64 && (x - edge).abs() < 0.5_f64);
+                            }
+                        }
+                    }
+                    let text = format!("{line} {dir:+} {name} shared {}: {} blue and {} orange corners", c.line.shared, met[0], met[1]);
+                    println!("{text}");
+                    let own = usize::from(paint == ORANGE);
+                    if met[own] == 0 || met[1 - own] > 0 {
+                        wrong.push(text);
+                    }
+                }
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
