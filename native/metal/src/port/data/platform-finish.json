@@ -201,6 +201,8 @@
 {"route":"K5","ids":["520","522","525"],"vending":"#f1efe9"},
 {"route":"K5","ids":["523"],"vending":"#b3202a"},
 {"route":"K5","ids":["526"],"vending":"#2348a0"},
+{"route":"K5","ids":["534","535"],"vending":"#1f7d4c"},
+{"route":"K5","ids":["537"],"vending":"#2f62b5"},
 {"route":"K8","ids":["822"],"vending":"#b3202a"},
 {"route":"K3","ids":["313"],"vending":"#d3cb52"},
 {"route":"K4","ids":["417","425"],"vending":"#e6e9ea"},

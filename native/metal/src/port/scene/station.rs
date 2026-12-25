@@ -4068,6 +4068,9 @@ impl Core {
         if super::stations::k8_south::bench(b, &self.st.stop.code, [d, x, f]) {
             return;
         }
+        if super::stations::k5_east::bench(b, (&*self.c.line.code, &*self.st.stop.code), [d, x, f]) {
+            return;
+        }
         if super::stations::k8_survey::bench(b, &self.st.stop.code, [d, x, f]) {
             return;
         }

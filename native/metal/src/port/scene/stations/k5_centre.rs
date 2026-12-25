@@ -19,7 +19,7 @@ pub(super) fn board_of(id: &str, east: bool) -> Option<Board> {
         ("528" | "531", true) => &[GWANGHWAMUN, WANGSIMNI, HANAM, MACHEON],
         ("528", false) => &[GIMPO, BANGHWA],
         ("531", false) => &[DISTRICT, KKACHISAN, GIMPO, BANGHWA],
-        _ => return None,
+        _ => return super::k5_east::board_of(id, east),
     };
     Some(Board { names, disc: id == "528", number: None })
 }
@@ -27,13 +27,13 @@ pub(super) fn board_of(id: &str, east: bool) -> Option<Board> {
 /// (Yeouido), 32163 (Mapo), 33717, 35113 and 38797 (Aeogae), 27466
 /// (Chungjeongno), 23435 and 32155 (Seodaemun).
 pub(super) fn white_beam(id: &str) -> bool {
-    matches!(id, "526" | "528" | "530" | "531" | "532")
+    matches!(id, "526" | "528" | "530" | "531" | "532") || super::k5_east::white_beam(id)
 }
 /// Halls whose beams are charcoal instead: 28766, 29839 and 31844 (Magok), 29815,
 /// 31817, 34996, 41070 and 41075 (Yeongdeungpo Market), 28717 from 2026
 /// (Yeouinaru), 24298 (Gongdeok), 27884, 30064 and 32151 (Gwanghwamun).
 pub fn dark_beams(route: &str, id: &str) -> bool {
-    !WEB_LOOK && route.starts_with("K5") && matches!(id, "514" | "524" | "527" | "529" | "533")
+    !WEB_LOOK && route.starts_with("K5") && (matches!(id, "514" | "524" | "527" | "529" | "533") || super::k5_east::dark_beam(id))
 }
 
 /// Called when the common hall stands, not where it has windows or doors.
@@ -48,7 +48,7 @@ pub(super) fn hall(b: &Batch, id: &str, upper: &Upper) {
         }
         // 38786.
         "532" => door_posts(b, upper, 0x9a6b48),
-        _ => {}
+        _ => super::k5_east::hall(b, id, upper),
     }
     // 35117, 38807 (Mapo) and 35114 (Aeogae).
     if matches!(id, "528" | "530") {

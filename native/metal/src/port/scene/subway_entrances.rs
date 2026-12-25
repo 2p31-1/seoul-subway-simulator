@@ -56,6 +56,8 @@ static ENTRANCES: LazyLock<Vec<Entry>> =
     LazyLock::new(|| {
         let mut all: Vec<Entry> = serde_json::from_str(include_str!("../data/subway-entrances.json")).unwrap();
         all.extend(more_entrances());
+        super::stations::k5_river::cover(&mut all);
+        super::stations::k5_hanam::cover(&mut all);
         all
     });
 static TILES: LazyLock<HashMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {

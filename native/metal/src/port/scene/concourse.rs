@@ -706,6 +706,31 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
             }
             // Mokdong: its benches stand clear of the columns, see k5_west.rs. 35237, 30272.
             ("K5", "520") => paint.bench = false,
+            // Gil-dong: round white columns in steel up to a man's height. 18885, 19874, 30413.
+            ("K5", "549") => {
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(0.97, 1.66, 0x9a9c9b), (1.82, 0.04, 0x6f7375)];
+            }
+            // Hanam Geomdansan: a blue sky strewn with round lamps, a round bench hugs
+            // a column. 42581, 45721, 45724, 45734, 46723.
+            ("K5", "558") => {
+                paint.crown = Some(Crown::Dots);
+                paint.shades.crown = Some(0x4f87ad);
+                paint.bench = true;
+            }
+            // Olympic Park: a bright green band at the foot of the walls. 35303, 39792, 39793.
+            ("K5", "P550") => {
+                paint.shades.dado = Some(0x86a035);
+                paint.dado_top = Some(0.42);
+                paint.clean = true;
+            }
+            // Ogeum: a flat barrel over the way to the gates. 41625, 41626, 41627.
+            ("K5", "P552") => paint.arch = Some(0.9),
+            // Macheon: open to a storey with glass railings above. 30377, 39736, 46762.
+            ("K5", "P555") => {
+                paint.tall = Some(3.);
+                paint.gallery = Some(Gallery::Glass);
+            }
             // Gwanghwamun: white panels with three open joints. 27884, 30064.
             ("K5", "533") => {
                 paint.shell = Some(Clad::Panel);

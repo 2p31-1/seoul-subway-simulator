@@ -33,6 +33,10 @@ pub enum Hood {
     Fourth,
     /// More of them, see k4_north.rs.
     North,
+    /// Exit 1 of Gangdong, see k5_river.rs.
+    River,
+    /// Exits of Myeongil and Hanam City Hall, see k5_hanam.rs.
+    Hanam,
     /// Those in the centre, see k4_centre.rs.
     Centre,
     /// Those from Ichon to Seoul Grand Park, see k4_south.rs.
@@ -59,12 +63,17 @@ pub fn own_hood(e: &Entrance) -> Option<Hood> {
         ("이대", "2" | "3") => Hood::Roundel,
         (station, exit) if super::k7_survey::own_roof(station, exit) => Hood::Survey,
         (station, exit) if super::k7_east::own_roof(station, exit) => Hood::East,
+        (station, exit) if super::k5_river::own_roof(station, exit) => Hood::River,
+        (station, exit) if super::k5_hanam::own_roof(station, exit) => Hood::Hanam,
         _ => return None,
     })
 }
 
 /// Walls of the stairs, by exit. Others keep the tint of their station.
 pub fn lining(e: &Entrance) -> u32 {
+    if let Some(tiles) = super::k5_river::lining(e.station, e.exit).or_else(|| super::k5_hanam::lining(e.station, e.exit)) {
+        return tiles;
+    }
     if let Some(tiles) = super::k7_east::lining(e.station, e.exit) {
         return tiles;
     }
@@ -112,6 +121,9 @@ pub fn lining(e: &Entrance) -> u32 {
         ("봉천", "6") => 0xdcdbd4,
         // 18557
         ("신림", "1") => 0xdcdcd6,
+        // Pale green tiles (1132), cream tiles (28370, 32653).
+        ("행당", "2") => 0xbcd3cd,
+        ("마장", "1" | "3") => 0xd2c493,
         // 2537, 20243
         ("문래", "1" | "3") => 0xd6d8d8,
         // Navy tiles (20804, 28502).
@@ -281,6 +293,8 @@ pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
         Hood::Vault => vault(b, e, s),
         Hood::Survey => super::k7_survey::roof(b, e, s),
         Hood::East => super::k7_east::roof(b, e, s),
+        Hood::River => super::k5_river::roof(b, e, s),
+        Hood::Hanam => super::k5_hanam::roof(b, e, s),
         Hood::Lattice => lattice(b, e, s),
         Hood::Fourth => super::k4_survey::hood(b, e, s),
         Hood::North => super::k4_north::hood(b, e, s),

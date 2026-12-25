@@ -31,7 +31,7 @@ pub(super) struct Board {
 pub(super) const GIMPO: (&str, &str) = ("김포공항", "Gimpo Int'l Airport");
 pub(super) const KKACHISAN: (&str, &str) = ("까치산", "Kkachisan");
 pub(super) const WANGSIMNI: (&str, &str) = ("왕십리", "Wangsimni");
-const GANGDONG: (&str, &str) = ("강동", "Gangdong");
+pub(super) const GANGDONG: (&str, &str) = ("강동", "Gangdong");
 pub(super) const HANAM: (&str, &str) = ("하남검단산", "Hanam Geomdansan");
 pub(super) const MACHEON: (&str, &str) = ("마천", "Macheon");
 pub(super) const BANGHWA: (&str, &str) = ("방화", "Banghwa");
@@ -113,8 +113,9 @@ pub fn boarding(b: &Batch, st: &Platform, [d, x, h]: [f64; 3], ceiling: f64, s: 
     const WIDE: f64 = 2.6;
     let line = &b.course.line;
     let id = &*st.stop.code;
-    // At Balsan they take turns with the boards to the exits (907).
-    if WEB_LOOK || !line.code.starts_with("K5") || id == "515" && turn % 2. != 0. {
+    // At Balsan they take turns with the boards to the exits (907), at Achasan,
+    // Gil-dong, Myeongil and Godeok that is an estimate.
+    if WEB_LOOK || !line.code.starts_with("K5") || matches!(id, "515" | "545" | "549" | "551" | "552") && turn % 2. != 0. {
         return false;
     }
     let east = ahead > 0.;

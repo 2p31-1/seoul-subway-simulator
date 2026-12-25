@@ -12,7 +12,7 @@ use crate::scene::geometry::*;
 const YEOUIDO: (&str, &str) = ("여의도", "Yeouido");
 pub(super) const DISTRICT: (&str, &str) = ("영등포구청", "Yeongdeungpo-gu Office");
 pub(super) const GWANGHWAMUN: (&str, &str) = ("광화문", "Gwanghwamun");
-const GUNJA: (&str, &str) = ("군자", "Gunja");
+pub(super) const GUNJA: (&str, &str) = ("군자", "Gunja");
 
 /// `east` is the way to Hanam and Macheon. Those boards were read at every
 /// station here: 4706, 4684, 4682, 4680, 4542, 4541, 4539, 4602, 4601, 4600,
