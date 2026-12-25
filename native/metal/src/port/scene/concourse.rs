@@ -2955,7 +2955,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let ways: Vec<f64> = if open.is_some() { vec![centre] } else { flights.iter().map(|f| f.x).collect() };
     for x in ways {
         hang(w1 + 0.5, x, y + 2.45, 3.2, 0.3, Some(print.out), None);
-        b.face(print.tracks, w1 + 0.566, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
+        let change = if js::abs(x - own_stairs) > 0.1 { rail_halls::transfer_board(b, st) } else { None };
+        b.face(change.unwrap_or(print.tracks), w1 + 0.566, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
         if let Some([r0, _]) = rear {
             hang(r0 - 0.5, x, y + 2.45, 3.2, 0.3, None, Some(print.out));
             b.face(print.tracks, r0 - 0.566, x, y + 2.45, 3.2, 0.2, 0., WHITE, 0.);

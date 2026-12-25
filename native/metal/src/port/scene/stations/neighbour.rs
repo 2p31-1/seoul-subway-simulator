@@ -2,7 +2,7 @@
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{Line, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::byeongjeom_dive::way;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
@@ -600,7 +600,39 @@ pub fn bridge_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> (f64, f64) {
         return (lo, hi);
     }
     let gap = gap_at(c, st.d);
-    if c.dir > 0. { (-10.9, hi) } else { (lo, gap + 10.9) }
+    // In the app the stairs of that platform come up into the hall, and the pier stands beyond them.
+    let reach = if WEB_LOOK || !c.line.shared { 10.9 } else { 14.4 };
+    if c.dir > 0. { (-reach, hi) } else { (lo, gap + reach) }
+}
+/// The platform of the other line under the building at Hoegi. One changes there through the hall over
+/// the tracks (24517, 30427). Where its stairs stand along the platform is an estimate.
+pub fn hoegi_beside(c: &Course, st: &Platform) -> Option<other_lines::Slab> {
+    let here = matches!((&*c.line.code, &*st.stop.code), ("Kc" | "Kf", "K118") | ("K1", "123"));
+    if WEB_LOOK || !here || !c.line.shared {
+        return None;
+    }
+    let row = islands(&c.line, &st.stop.code).first()?;
+    beyond(c, &st.stop.name, row.of.as_ref()?, row.right - row.left)
+}
+/// The platforms whose stairs lead into the hall, with that one.
+pub fn hoegi_aprons(c: &Course, st: &Platform, under: &[Apron]) -> Vec<Apron> {
+    let mut out = under.to_vec();
+    if let Some(slab) = hoegi_beside(c, st) {
+        let [left, right] = slab.at(st.d);
+        out.push(Apron { left, right, fence: 0. });
+        js::sort_by(&mut out, |p, q| p.left - q.left);
+    }
+    out
+}
+/// Where the heads of people on those stairs reach the roof of the platform.
+fn hoegi_well(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    hoegi_beside(c, st)?;
+    if korail(c) {
+        return Some([st.d - 1.6, st.d + 7.2]);
+    }
+    // From the end wall of the building of Line 1 (gyeongin_halls.rs) down its flight.
+    let ends = [0.2, 10.6].map(|t| st.d + c.dir * t);
+    Some([js::min(ends[0], ends[1]), js::max(ends[0], ends[1])])
 }
 // The mapped rows beside those tracks would lie across them.
 /// Points of the drawn roads and their direction.
@@ -727,7 +759,7 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
             b.sweep_with(Mat::BUMPS, a, z, &pads, 0xffffff, 0.304, 2., along());
             if row.doors { screens(b, a, z, x - s * 0.2, s, f, &shift) } else { rail(b, a, z, x - s * 0.32, f) }
         }
-        roof(b, a, z, mid, half, f, row, &shift);
+        roof(b, a, z, mid, half, f, row, &shift, hoegi_well(c, st));
     }
 }
 
@@ -774,21 +806,39 @@ fn rail(b: &Batch, a: f64, z: f64, x: f64, f: f64) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn roof(b: &Batch, a: f64, z: f64, mid: f64, half: f64, f: f64, row: &Island, shift: Axis) {
+fn roof(b: &Batch, a: f64, z: f64, mid: f64, half: f64, f: f64, row: &Island, shift: Axis, well: Option<[f64; 2]>) {
+    /// Half the width of an opening over stairs.
+    const OPEN: f64 = 1.5;
     let w = half + 0.35;
     let at = |q: f64| row.lift + row.eave + row.rise * (1. - js::pow(q / w, 2.));
-    let top: Vec<ProfilePoint> = (0..7)
-        .map(|i| {
-            let q = -w + 2. * w * i as f64 / 6.;
-            P(q, at(q))
-        })
-        .collect();
+    let sheet = |from: f64, to: f64| -> Vec<ProfilePoint> {
+        (0..7)
+            .map(|i| {
+                let q = from + (to - from) * i as f64 / 6.;
+                P(q, at(q))
+            })
+            .collect()
+    };
+    let whole = || vec![sheet(-w, w)];
+    let beside = || vec![sheet(-w, -OPEN), sheet(OPEN, w)];
+    let bays = well.map_or(vec![(a, z, whole())], |[u, v]| vec![(a, u, whole()), (u, v, beside()), (v, z, whole())]);
     let centre = |d: f64| mid + shift(d);
     let along = || Sweep { shift: Some(&centre), ..Sweep::default() };
-    let skin: Vec<ProfilePoint> = top.iter().map(|p| P(p[0], p[1] + 0.08)).collect();
-    b.sweep_with(ROOF_DECK, a, z, &skin, 0xc8cdcc, 1.6, 3.2, along());
-    let under: Vec<ProfilePoint> = top.iter().rev().copied().collect();
-    b.sweep_with(ROOF_DECK, a, z, &under, row.deck, 0.8, 3.2, Sweep { lum: Some(&|_, _, _| 1.5), ..along() });
+    for (a, z, tops) in &bays {
+        for top in tops {
+            let skin: Vec<ProfilePoint> = top.iter().map(|p| P(p[0], p[1] + 0.08)).collect();
+            b.sweep_with(ROOF_DECK, *a, *z, &skin, 0xc8cdcc, 1.6, 3.2, along());
+            let under: Vec<ProfilePoint> = top.iter().rev().copied().collect();
+            b.sweep_with(ROOF_DECK, *a, *z, &under, row.deck, 0.8, 3.2, Sweep { lum: Some(&|_, _, _| 1.5), ..along() });
+        }
+    }
+    if let Some([u, v]) = well {
+        for s in [-1., 1.] {
+            let (x, y) = (s * OPEN, at(OPEN));
+            let trim = [P(x - 0.04, y + 0.1), P(x - 0.04, y - 0.16), P(x + 0.04, y - 0.16), P(x + 0.04, y + 0.1)];
+            b.sweep_with(Mat::PAINT, u, v, &trim, row.beam, 1., 3.2, along());
+        }
+    }
     for s in [-1., 1.] {
         let (x, y) = (s * w, at(w));
         let fascia = [P(x - 0.05, y + 0.1), P(x - 0.05, y - 0.2), P(x + 0.05, y - 0.2), P(x + 0.05, y + 0.1)];
@@ -799,9 +849,12 @@ fn roof(b: &Batch, a: f64, z: f64, mid: f64, half: f64, f: f64, row: &Island, sh
     for i in js::range(0., n) {
         let d = a + (i + 0.5) * pitch;
         let mid = centre(d);
-        for pair in top.windows(2) {
-            let ([p, y, _], [q, h, _]) = (pair[0], pair[1]);
-            b.rod(Mat::PAINT, b.coord(d, mid + p, y - 0.12), b.coord(d, mid + q, h - 0.12), 0.14, row.beam, 0.22);
+        let open = well.is_some_and(|[u, v]| d > u - 0.3 && d < v + 0.3);
+        for top in if open { beside() } else { whole() } {
+            for pair in top.windows(2) {
+                let ([p, y, _], [q, h, _]) = (pair[0], pair[1]);
+                b.rod(Mat::PAINT, b.coord(d, mid + p, y - 0.12), b.coord(d, mid + q, h - 0.12), 0.14, row.beam, 0.22);
+            }
         }
         let posts: &[f64] = if js::truthy(row.rows) { &[-row.rows, row.rows] } else { &[0.] };
         for &q in posts {

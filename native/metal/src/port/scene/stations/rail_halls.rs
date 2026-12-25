@@ -11,7 +11,7 @@
 use crate::canvas::{Pen, canvas_map};
 use crate::course::Platform;
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::{Hall, Pattern, arrow, rect, write};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
@@ -330,6 +330,25 @@ fn sign(b: &Batch, name: &str, w: f64, h: f64, draw: &dyn Fn(&Pen)) -> Mat {
     }
     b.own_sign(key);
     key
+}
+/// Hoegi: over the stairs to the platform of the other line, with its name and where its trains go
+/// (24517). The wording for the Gyeongui-Jungang side is an estimate.
+pub fn transfer_board(b: &Batch, st: &Platform) -> Option<Mat> {
+    if WEB_LOOK {
+        return None;
+    }
+    let words = match &*st.stop.code {
+        "K118" => "1호선  인천 · 소요산",
+        "123" => "경의중앙선 · 경춘선",
+        _ => return None,
+    };
+    Some(sign(b, &format!("Rail hall change {}", st.stop.code), 1536., 96., &|p| {
+        rect(p, BLUE, 0., 0., 1536., 96.);
+        arrow(p, 90., 48., 40., 0., "#fff");
+        write(p, "갈아타는 곳", 370., 51., 58., 420., "#fff", 700);
+        write(p, "Transfer", 740., 51., 36., 240., "#fff", 500);
+        write(p, words, 1190., 51., 54., 600., "#fff", 700);
+    }))
 }
 pub struct RailPrints {
     /// Over the gates, ten times as wide as high.

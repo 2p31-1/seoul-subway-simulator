@@ -85,7 +85,7 @@ use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
 use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campus_pane, campus_platforms, campus_poster};
 use super::stations::line2_elevated::line_two_elevated;
-use super::stations::neighbour::{bridge_span, clear_span, hall_aprons, hall_sides, neighbour_roads, neighbours};
+use super::stations::neighbour::{bridge_span, clear_span, hall_aprons, hall_sides, hoegi_aprons, hoegi_beside, neighbour_roads, neighbours};
 use super::stations::panel_walls::{battens, panel_wall, panelled};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::ballast::ballast;
@@ -2786,7 +2786,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         } else if above && !walled {
             // Somebody on foot can go up into most of the buildings over the tracks.
             let (lo, hi) = bridge_span(c, st, over[0], over[1]);
-            let upper = plan_deck_hall(c, st, &under, lo, hi);
+            let upper = plan_deck_hall(c, st, &hoegi_aprons(c, st, &under), lo, hi);
             if let Some(upper) = &upper {
                 deck_shell(b, st, lo, hi, upper, fascia);
             }
@@ -2797,6 +2797,11 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             station_houses(b, st, labels);
         }
         neighbours(b, st, f);
+        // The way to the trains of Line 1 at Hoegi.
+        if let Some(slab) = hoegi_beside(c, st).filter(|_| !b.part) {
+            let [left, right] = slab.at(st.d);
+            unlisted(b, || stairs(b, st, well_centre(c, st, left, right), f, labels, hub, 6.2, st.d));
+        }
         if !walled {
             hall_wings(b, st, over[0], over[1]);
             hoegi_house(b, st, labels, bridge_span(c, st, over[0], over[1]));
@@ -3029,6 +3034,12 @@ fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out:
     }
 }
 
+/// Stairs of the platform of another line. The passengers of this train do not take them for their own.
+pub(super) fn unlisted(b: &Batch, draw: impl FnOnce()) {
+    let list = b.boxes.take();
+    draw();
+    *b.boxes.borrow_mut() = list;
+}
 pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, hub: bool, roof: f64, d: f64) {
     if u_line_hall(&b.course.line.code, &st.stop.code) && below_concourse(st) {
         if let Some(hall) = station_hall(&b.course, st) {

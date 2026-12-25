@@ -28,6 +28,7 @@ use super::hall_front::{
     front_block, front_mouth, hall_front, hall_roof, jiksan_front, juan_bulge, juan_front, lift_tower, oriel, rising_end, swept_roof,
 };
 use super::hoegi_stair::{hoegi_piers, hoegi_stair};
+use super::neighbour::hoegi_beside;
 use super::line1_halls::{SILL, end_windows};
 use super::onyang::{ONYANG_WIDTH, onyang_sides};
 use super::oryudong::oryu_dong;
@@ -50,7 +51,7 @@ use crate::scene::track_boards::{hang_track_boards, has_boards};
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::geometry::*;
-use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, window_wall};
+use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, unlisted, window_wall};
 use crate::scene::platform_access::{below_concourse, boarded, served};
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{self, ROOF_DECK};
@@ -1944,13 +1945,18 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         flights.retain(|(d, _)| js::abs(*d - st.d - c.dir * hall.from) > 0.01);
     }
     plan_under_hall(c, st, aprons, f, st.d, None);
+    // Hoegi: the middle of the flight from the Gyeongui-Jungang platform to the same end of the building.
+    let across = hoegi_beside(c, st).zip(flights.first()).map(|(slab, &(at, s))| {
+        let [left, right] = slab.at(at - s * FLIGHT / 2.);
+        (left + right) / 2.
+    });
     // Somebody on foot can go through one end of the building.
     let upper = hall.zip(flights.first()).and_then(|(hall, &(at, s))| {
         let [p, q] = covered[0];
         let length = js::min(q - p, 30.);
         let ends = [at, at + s * length].map(|d| middle(c, d));
         let [l, r] = if c.dir > 0. { [hall.left, hall.right] } else { [-hall.right, -hall.left] };
-        let stairs: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).collect();
+        let stairs: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).chain(across).collect();
         plan_end_hall(c, st, at, s, length, js::max_of(ends) + l + 0.5, js::min_of(ends) + r - 0.5, &stairs, FLIGHT, None)
     });
     if id == "144" {
@@ -2401,6 +2407,13 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     let lo = js::min_of(aprons.iter().map(|p| p.left));
     let hi = js::max_of(aprons.iter().map(|p| p.right));
+    if let Some((x, &(d, s))) = across.zip(flights.first()) {
+        unlisted(b, || hall_stairs(b, x, f, d, s, 0.3, labels, 0x5c7f78));
+        // The roof of that platform is higher than those of Line 1, so its board hangs lower.
+        for k in [-0.8, 0.8] {
+            b.box_(Mat::STEEL, d - s * (FLIGHT + 0.62), x + k, (VALLEY + 6.2) / 2., 0.048, 6.2 - VALLEY, 0.048, 0x899393);
+        }
+    }
     // A portal at the height of a flight to the hall leaves it free. Its pieces
     // stand on the platforms beside the glazed covers.
     let beside = |d: f64| {

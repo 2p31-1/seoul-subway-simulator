@@ -728,6 +728,78 @@ fn the_transfer_at_oksu_is_free() {
     assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
 }
 
+/// 회기역 1호선 승강장과 경의중앙·경춘선 승강장 사이를 선로 위 대합실로 오간다. 세 노선의 장면에서, 양방향 열차로
+/// 양쪽을 걷는다. 개찰구 안쪽만 지난다. 걷다가 거리로 자리가 바뀌어도 실패다.
+#[cfg(feature = "app-look")]
+#[test]
+fn the_transfer_at_hoegi_is_free() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut failed = vec![];
+    for (key, code) in [("Kc", "K118"), ("Kf", "K118"), ("K1", "123")] {
+        for dir in [1., -1.] {
+            let mut sim = local(&db, &net, key, dir);
+            let course = sim.course.clone();
+            let c = &*course;
+            let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+            place(&mut sim, st.d);
+            let (mut world, mut stage) = open(&sim, &net);
+            world.switch_to(&sim, Mode::Free, &mut stage);
+            let mut now = 1e6;
+            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+            let hall = station_hall(c, st).expect("회기의 대합실");
+            assert_eq!(hall.flights.len(), 2, "{key} {dir}: 두 승강장의 계단이 대합실에 닿지 않는다");
+            // 승강장 끝 계단 앞과, 계단을 다 오른 대합실 안. 두 자리 모두 개찰구 안쪽이다.
+            let floor = c.line.train.floor - 0.026;
+            let [p, q] = [0, 1].map(|i| {
+                let flight = &hall.flights[i];
+                let head = hall.well[1] + 1.4;
+                assert!(head < hall.gate - 1.);
+                [(flight.d - 1.4, floor), (head, hall.y)].map(|(d, y)| hall.place(c, d, flight.x, y))
+            });
+            let there = [p[0], p[1], q[1], q[0]];
+            let back = [q[0], q[1], p[1], p[0]];
+            for (how, line) in [("첫 승강장에서", there), ("둘째 승강장에서", back)] {
+                let mut d = st.d;
+                for _ in 0..20 {
+                    let at = c.frame(d);
+                    d += (line[0].x - at.x) * at.dx + (line[0].z - at.z) * at.dz;
+                }
+                let feet = v3(line[0].x, line[0].y + 0.1, line[0].z);
+                world.arrive(Arrival { feet, yaw: facing(line[0], line[1]), d, way: None });
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                for (n, &goal) in line.iter().enumerate().skip(1) {
+                    let left = |world: &RailWorld| {
+                        let person = &world.view.flight.person;
+                        (person.eye.x - goal.x).hypot(person.eye.z - goal.z).max((person.feet - goal.y).abs())
+                    };
+                    let mut moved = false;
+                    for _ in 0..30 * 40 {
+                        if left(&world) < 0.35 || moved {
+                            break;
+                        }
+                        let eye = world.view.flight.person.eye;
+                        world.view.flight.person.yaw = facing(eye, goal);
+                        world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                        let next = world.view.flight.person.eye;
+                        moved = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
+                    }
+                    if moved || left(&world) >= 0.35 {
+                        let why = if moved { "거리로 나감".to_string() } else { blockers(&world, &stage) };
+                        println!("{key} {dir} {how}: {n}번째 자리 앞 {:.1} m에서 멈춤. {why}", left(&world));
+                        failed.push(format!("{key} {dir} {how} {n}번째"));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
+}
+
 /// `x`, `z`에서 `reach` 안에 있어 사람을 막을 수 있는 것. 재질과 닿은 자리(세계 좌표), 발에서 잰 높이를 적는다.
 fn around(world: &RailWorld, stage: &Stage, (x, z): (f64, f64), reach: f64) -> Vec<String> {
     let person = &world.view.flight.person;
