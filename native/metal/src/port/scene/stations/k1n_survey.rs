@@ -390,7 +390,7 @@ impl Spot<'_> {
             End => [self.line - out, self.at + u],
         }
     }
-    fn point(&self, u: f64, h: f64, out: f64) -> Vector3 {
+    pub(super) fn point(&self, u: f64, h: f64, out: f64) -> Vector3 {
         let [d, x] = self.place(u, out);
         self.b.coord(d, x, self.y + h)
     }

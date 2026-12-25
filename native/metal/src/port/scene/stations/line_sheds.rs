@@ -211,6 +211,8 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     hang: 4.86,
                     posts: Posts::None,
                     pier: Some((0.36, 0xc6c9ba)),
+                    // 30969
+                    booth: Some((0x35302f, 0x2a5fc0)),
                     wall: Some(Wall {
                         panel: 0xc9cdc0,
                         frame: 0x363c3c,
@@ -375,6 +377,8 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     column: Some(0.43),
                     lattice: true,
                     boards: Some(0.24),
+                    // 30974
+                    booth: Some((0x222428, 0x2b5cb0)),
                     wall: Some(Wall {
                         panel: 0xcfc5ae,
                         frame: 0x1f8f66,

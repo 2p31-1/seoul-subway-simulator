@@ -2351,6 +2351,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 vendors(b, mid, center, f, side, &[0xaab0b3, 0x7f8589], false);
             }
             // Single lit drink machines stand between the columns of Yongsan.
+            if super::stations::k4_survey::machines(b, key, [i, bays], [mid, center, f], fence, w) {
+                continue;
+            }
             if let Some(booth) = cover.and_then(|shed| shed.booth)
                 && fence != 0.
                 && i == bays - 5.
@@ -2884,8 +2887,9 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
             b.box_(Mat::GRANITE, d + 7.08, x, hall.y - 0.066, 2.2, 0.132, 0.24, 0xb7b7b2);
         }
         b.box_(Mat::BUMPS, d - if maglev { 8.72 } else { 7.32 }, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
-        let screen = screened(&b.course.line.code, &st.stop.code);
-        if screen {
+        let brick = super::stations::k4_north::parapet(b, &b.course.line.code, &st.stop.code, [d, x, f]);
+        let screen = brick || screened(&b.course.line.code, &st.stop.code);
+        if screen && !brick {
             well_screen(b, d, x, f);
         }
         for s in [-1., 1.] {

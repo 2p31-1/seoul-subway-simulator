@@ -129,6 +129,7 @@
   {"route": "K3", "ids": ["348"], "photos": [27762], "near": ["totem"]},
   {"route": "K3", "ids": ["351"], "photos": [25287], "lanes": 5},
   {"route": "K4", "ids": ["409"], "photos": [29238], "right": ["clothes", "food"]},
+  {"route": "K4", "ids": ["413"], "photos": [38771, 38775], "left": ["lockers"], "right": ["vend"]},
   {"route": "K4", "ids": ["414"], "photos": [21443, 21445], "lanes": 8, "left": ["mart"], "right": ["clothes", "clothes"]},
   {"route": "K4", "ids": ["415"], "photos": [26526], "left": ["mart"]},
   {"route": "K4", "ids": ["416"], "photos": [21424, 21425], "lanes": 9, "right": ["clothes", "cosmetics"]},

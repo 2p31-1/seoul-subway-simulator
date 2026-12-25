@@ -25,9 +25,19 @@ pub enum Hood {
     Lattice,
     Hoops,
     Roundel,
+    /// Exits of Line 4, see k4_survey.rs.
+    Fourth,
+    /// More of them, see k4_north.rs.
+    North,
 }
 /// Roofs that replace the kit of the exit.
 pub fn own_hood(e: &Entrance) -> Option<Hood> {
+    if super::k4_north::own(e) {
+        return Some(Hood::North);
+    }
+    if super::k4_survey::own(e) {
+        return Some(Hood::Fourth);
+    }
     Some(match (e.station, e.exit) {
         ("강남", "7") => Hood::Vault,
         ("잠실", "1" | "2") => Hood::Lattice,
@@ -233,6 +243,8 @@ pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
     match kind {
         Hood::Vault => vault(b, e, s),
         Hood::Lattice => lattice(b, e, s),
+        Hood::Fourth => super::k4_survey::hood(b, e, s),
+        Hood::North => super::k4_north::hood(b, e, s),
         Hood::Hoops | Hood::Roundel => hoops(b, e, s, kind == Hood::Roundel),
     }
 }
