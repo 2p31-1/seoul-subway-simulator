@@ -1225,7 +1225,10 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     };
     let free = |s: f64| {
         let room = if s < 0. { -l } else { r } - 1.;
-        js::max(js::max(inside, js::min(spread, room)), beside_yard(c, st, s))
+        // The far road at Jemulpo swings out below the end towards Dowon, by
+        // more than `gap_at` knows (clearance test, 1.6 m into its trains).
+        let swing = if !WEB_LOOK && st.stop.code == "158" && s > 0. { 2.1 } else { 0. };
+        js::max(js::max(inside, js::min(spread, room)), beside_yard(c, st, s)) + swing
     };
     // The ticket hall lays its own floor over the slab.
     let top = SLAB + if upper.is_some() { 1.11 } else { 1.16 };
