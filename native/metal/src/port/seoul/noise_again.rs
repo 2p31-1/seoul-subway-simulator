@@ -1,6 +1,7 @@
 //! Railings of the Gyeongchun Line that the tables of the web have as three tubes
 //! or not at all, and high walls that they leave out, looked at again in the cab film
 //! xd6NO3G6Lh8. The ends come from the seconds of the film and may be some 60 m off.
+//! Fences beside three other lines, which the tables leave out, stand here too.
 use super::noise::Run;
 
 /// Between Sinnae and Pyeongnae Hopyeong two tubes run over upright bars (2109-2118,
@@ -13,7 +14,7 @@ const OTHERWISE: [(&str, f64); 2] = [("갈매", 0.079), ("신내", 0.039)];
 /// The runs of the tables between two stations, `from` being nearer to Seoul.
 pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run> {
     if !matches!(line, "Kf" | "KfG" | "Kc") {
-        return runs;
+        return [runs, fences(line, from, to).to_vec()].concat();
     }
     let mut out = vec![];
     for run in runs {
@@ -50,6 +51,26 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
     out
 }
 
+/// Fences seen beside other lines. The ends are read from the seconds of the films, est.
+#[rustfmt::skip]
+fn fences(line: &str, from: &str, to: &str) -> &'static [Run] {
+    match (line, from, to) {
+        // White pickets on the parapet beside the road, opposite the green net:
+        // Jt-wJk5vgaQ 1746-1761 s and RPyeaOIIqRE 78-90 s.
+        ("Kk", "기흥", "강남대") => &[(0.775, 0.952, -1., "picketFence")],
+        // Grey wire with leaning arms behind the parapet, D0nF5q4J4-s 2925 s.
+        ("Kb", "남동구청", "인천대공원") => &[(0.53, 0.556, 1., "barbFence")],
+        // The same on the left and green net on the right up to the bore, 3048 s.
+        ("Kb", "인천대공원", "운연") => &[(0.245, 0.275, -1., "barbFence"), (0.245, 0.275, 1., "wireFence")],
+        // Green net beyond the ends of the platforms, on the east side to the north and on
+        // the west side to the south (photos 28713, 28714 and 28756). By the gauge of the rails
+        // it stands 6.2 to 7.7 m from the track. The length is an estimate.
+        ("K1" | "K1S", "전곡", "연천") => &[(0., 0.0266, 1., "farFence")],
+        ("K1" | "K1S", "전곡", "청산") => &[(0., 0.069, 1., "farFence")],
+        _ => &[],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::noise::find;
@@ -68,7 +89,7 @@ mod tests {
     fn railings_seen_again_on_the_gyeongchun_line() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let mut long: Vec<Vec<f64>> = vec![];
-        for (line, dir) in ["Kf", "KfG", "Kc", "Kh", "K1"].into_iter().flat_map(|line| [(line, 1.), (line, -1.)]) {
+        for (line, dir) in ["Kf", "KfG", "Kc", "Kh", "K3"].into_iter().flat_map(|line| [(line, 1.), (line, -1.)]) {
             let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
             let (plan, tracks) = departure(&data, line, start, dir, None, None);
             let c = Course::new(&plan.line, dir, &tracks);
@@ -171,6 +192,61 @@ mod tests {
                 }
                 if rails(&branch, d).into_iter().any(|axis| (axis - x * branch.layout_sign(d)).abs() < 2.35_f64) {
                     wrong.push(format!("{dir} {d:.0}: too near a track"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Fences of other lines: on one side of the map and at one place for the trains of
+    /// both directions, in the open and clear of every train.
+    #[test]
+    fn fences_seen_beside_other_lines() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for (line, many) in [("Kk", 1_usize), ("Kb", 3_usize), ("K1", 2_usize), ("K1S", 2_usize)] {
+            // Style and both ends of every fence, on the map.
+            let [there, back] = [1.0_f64, -1.0_f64].map(|dir| {
+                let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let [old, new] = [false, true].map(|again| find(&c, &|_, _| &[], again));
+                let mut out: Vec<(&str, [[f64; 2]; 2])> = vec![];
+                for r in new.iter().filter(|r| !old.contains(r)) {
+                    let run = Barrier { first: r.first, last: r.last, side: r.side, style: r.style, a: r.first, z: r.last };
+                    let long: f64 = r.last - r.first;
+                    if !(25.0_f64..200.0_f64).contains(&long) {
+                        wrong.push(format!("{line} {dir} {}: {long:.0} m", r.style));
+                    }
+                    for i in 0_i32..=10_i32 {
+                        let d: f64 = r.first + long * f64::from(i) / 10.0_f64;
+                        let x: f64 = nearest_face(&c, &run, r.side, d);
+                        if c.tunnel(d) || rails(&c, d).into_iter().any(|axis| (axis - x).abs() < 2.35_f64) {
+                            wrong.push(format!("{line} {dir} {}: {d:.0} {x:.2}", r.style));
+                        }
+                    }
+                    let mut ends = [r.first, r.last].map(|d| {
+                        let (f, x) = (c.frame(d), nearest_face(&c, &run, r.side, d) * c.layout_sign(d));
+                        [f.x - x * f.dz, f.z + x * f.dx]
+                    });
+                    if dir < 0.0_f64 {
+                        ends.reverse();
+                    }
+                    out.push((r.style, ends));
+                }
+                out
+            });
+            println!("{line}: {there:.0?} {back:.0?}");
+            if there.len() != many || back.len() != many {
+                wrong.push(format!("{line}: {} and {} of {many}", there.len(), back.len()));
+            }
+            for (style, ends) in &there {
+                let off = |other: &[[f64; 2]; 2]| {
+                    (0_usize..2).map(|i| (ends[i][0] - other[i][0]).hypot(ends[i][1] - other[i][1])).fold(0.0_f64, f64::max)
+                };
+                let near: f64 = back.iter().filter(|b| b.0 == *style).map(|b| off(&b.1)).fold(f64::INFINITY, f64::min);
+                if near > 12.0_f64 {
+                    wrong.push(format!("{line} {style}: {near:.1} m apart"));
                 }
             }
         }

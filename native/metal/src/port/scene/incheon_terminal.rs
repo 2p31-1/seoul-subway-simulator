@@ -136,6 +136,9 @@ fn lay_track(b: &Batch, a: f64, z: f64, rails: Rails) {
         }
         if face >= a && face < z {
             crate::scene::props::placing::incheon_stop(b, face, q, dir);
+            if !crate::material::WEB_LOOK && i == 1 {
+                crate::scene::props::placing::stones_before(b, face, q, dir);
+            }
         }
     }
     let toe = at(THROAT);

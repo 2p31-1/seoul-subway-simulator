@@ -2,6 +2,7 @@
 use super::bus_shelter::draw_stop;
 use super::cheongdam::cheongdam_lighting;
 use super::geometry::{random, Batch, OnStreet};
+use super::korean_stalls::{COUNTERS, counter_glow};
 use super::road_grade::{Cell, Road, RoadNetwork};
 use super::road_signs::draw_road_sign;
 use super::sign_sizes::{OVERHEAD, SPEED, name_plate};
@@ -346,6 +347,10 @@ pub fn street_materials(kit: &Surfaces) {
             },
         );
         kit.set("Street LEDs", Material { color: color(0xbfc3c0), ..Material::basic() });
+        if !WEB_LOOK {
+            // Before any stall is built, so that `street_lighting` finds it.
+            counter_glow(kit);
+        }
         Ready
     });
 }
@@ -383,6 +388,9 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
             m.visible = mode != LightMode::Day;
             m.opacity = by(0.106, 0.047, 0.047) * (1. + 0.32 * rain.min(1.));
         });
+    }
+    if !WEB_LOOK && kit.has(COUNTERS) {
+        kit.edit(COUNTERS, false, |m| m.visible = mode != LightMode::Day);
     }
     if kit.has(PANELS) {
         kit.edit(PANELS, false, |m| m.emissive_intensity = sign_glow(mode, WEB_LOOK));

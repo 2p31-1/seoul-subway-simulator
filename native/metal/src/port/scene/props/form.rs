@@ -183,11 +183,23 @@ impl Form {
     }
     /// A round bar along a path. Radii at both ends.
     pub fn tube(&mut self, finish: Mat, tint: u32, path: &[P], radius: [f64; 2], sides: usize) {
+        self.bar(finish, tint, path, radius, sides, [true; 2]);
+    }
+    /// `tube` without its ends, for one that ends inside of other things. A path
+    /// back to its start makes a ring without a seam.
+    pub fn pipe(&mut self, finish: Mat, tint: u32, path: &[P], radius: [f64; 2], sides: usize) {
+        self.bar(finish, tint, path, radius, sides, [false; 2]);
+    }
+    fn bar(&mut self, finish: Mat, tint: u32, path: &[P], radius: [f64; 2], sides: usize, caps: [bool; 2]) {
         let n = path.len();
+        let round = !caps[0] && sub(path[n - 1], path[0]).iter().all(|v| v.abs() < 1e-6);
+        // The ends of a ring lean like its other joints.
+        let (before, after) = if round { (n - 2, 1) } else { (0, n - 1) };
         let mut side = [0.; 3];
         let rings: Vec<Vec<P>> = (0..n)
             .map(|i| {
-                let along = unit(sub(path[(i + 1).min(n - 1)], path[i.saturating_sub(1)]));
+                let next = if i + 1 < n { i + 1 } else { after };
+                let along = unit(sub(path[next], path[if i > 0 { i - 1 } else { before }]));
                 // Carry the frame along, so that the tube does not twist.
                 let start = if i > 0 {
                     side
@@ -208,7 +220,7 @@ impl Form {
                     .collect()
             })
             .collect();
-        self.loft(finish, tint, &rings, [true; 2]);
+        self.loft(finish, tint, &rings, caps);
     }
     /// A disc or a rod between two points.
     pub fn rod(&mut self, finish: Mat, tint: u32, a: P, b: P, radius: f64, sides: usize) {
@@ -367,6 +379,26 @@ mod tests {
         assert!((volume(&rod) - 0.02 * js::PI).abs() < 0.001);
         let sheet = made(&|f| f.slab(MATTE, 0xffffff, &[[0., 0.], [1., 0.], [1., 1.], [0., 1.]], 0.5, 0.1));
         assert!((volume(&sheet) - 0.1).abs() < 1e-5);
+    }
+    #[test]
+    fn a_pipe_lacks_its_ends_and_a_ring_its_seam() {
+        let made = |path: &[P], open: bool| {
+            let mut f = Form::default();
+            if open { f.pipe(MATTE, 0xffffff, path, [0.1; 2], 16) } else { f.tube(MATTE, 0xffffff, path, [0.1; 2], 16) }
+            f.done()
+        };
+        let bar = [[0., 1., 0.], [2., 1., 0.]];
+        assert_eq!(made(&bar, false).triangles() - made(&bar, true).triangles(), 2 * (16 - 2));
+        assert_eq!(made(&bar, false).bounds(), made(&bar, true).bounds());
+        let ring: Vec<P> = (0..=32)
+            .map(|i| {
+                let (s, c) = js::sin_cos(f64::from(i) / 32. * 2. * js::PI);
+                [10., c, 10. + s]
+            })
+            .collect();
+        // A gap would spoil the volume this far from the origin.
+        let ring = volume(&made(&ring, true));
+        assert!((0.1905..0.192).contains(&ring), "{ring}");
     }
     #[test]
     fn a_bend_is_smooth_and_an_edge_stays_sharp() {

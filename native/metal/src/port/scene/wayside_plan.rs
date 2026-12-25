@@ -705,4 +705,47 @@ mod tests {
         println!("{count} signals");
         assert!(count > 100 && wrong.is_empty(), "{count} {wrong:#?}");
     }
+
+    /// Where the two roads have levels of their own, a train back lays its road itself, with
+    /// masts on a grid of its own. Signals keep off the masts of the course that lays the road.
+    #[test]
+    fn signals_keep_off_the_masts_of_the_road_that_is_laid() {
+        use crate::scene::way::common;
+        use crate::seoul::network::{Database, departure, seoul_network};
+        use crate::seoul::trunk::Home;
+        // The scenery is built in sections of this length.
+        const SECTION: f64 = 60.;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (mut wrong, mut count, mut own): (Vec<String>, usize, usize) = (vec![], 0, 0);
+        for line in seoul_network(&db).iter().filter(|l| crate::seoul::map::on(&l.code)) {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start: usize = if dir > 0.0_f64 || line.code == "K2" { 0 } else { line.stops.len() - 1 };
+                let (plan, tracks) = departure(&db, &line.code, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                for site in &WaysidePlan::of(&c).sites {
+                    let WaysideSite::Signal(h) = site else { continue };
+                    let st = c.nearest(h.d);
+                    let hidden = (st.d - h.d).abs() < drawn_reach(&c, st, h.d - st.d) + 1.2_f64;
+                    if h.role == SignalRole::Circuit || hidden || c.tunnel(h.d) {
+                        continue;
+                    }
+                    let a: f64 = js::floor(h.d / SECTION) * SECTION;
+                    let home = Home::of(&c, a, a + SECTION, common);
+                    let at: f64 = home.reference(h.d);
+                    if home.course.tunnel(at) {
+                        continue;
+                    }
+                    count += 1;
+                    own += usize::from(c.track.lane.is_some() && Arc::ptr_eq(&home.course, &c));
+                    let grid: f64 = (at - ORIGIN) / MAST_SPAN;
+                    let off: f64 = (grid - js::round(grid)).abs() * MAST_SPAN;
+                    if off < 1.199_f64 {
+                        wrong.push(format!("{} {dir:+} {:.1} {:?}: {off:.2} m from a mast of {home:?}", line.code, h.d, h.role));
+                    }
+                }
+            }
+        }
+        println!("{count} signals, {own} beside a road that a train back lays itself");
+        assert!(count > 0 && wrong.is_empty(), "{count} {wrong:#?}");
+    }
 }

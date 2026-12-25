@@ -144,7 +144,7 @@ pub fn campus_platforms(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
             // A hydrant cabinet and an extinguisher stand just past each name board.
             if i % 4. == 2. {
-                tidy(b, m - 1.2, &|u| x(u + 0.08), f);
+                tidy(b, m - 1.2, &|u| x(u + 0.08), f, 1.);
             }
             if i % 4. == 1. {
                 name_wall(b, labels, m, &x, s, f, s != st.side);
@@ -153,7 +153,7 @@ pub fn campus_platforms(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             } else if i % 8. == 6. {
                 guide(b, labels, m, &x, &|_| c, f - 0.12);
             } else if i % 8. == 7. {
-                machine(b, m, &|u| x(u + 0.1), f);
+                machine(b, m, &|u| x(u + 0.1), f, 1.);
             }
         }
     }

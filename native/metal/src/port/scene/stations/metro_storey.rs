@@ -222,6 +222,7 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
     let single = row.posts == Posts::Single;
     let square = row.posts == Posts::Square;
     let offsets = if single { vec![0.] } else { vec![-edge, edge] };
+    let mut stood = vec![];
     for i in js::range(0., n) {
         let at = a + (i + 0.5) * step;
         let within = |d: f64| d > from + 0.6 && d < to - 0.6;
@@ -248,6 +249,7 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
             [js::min(0.2 - wide / 2., feet[0] - 0.75), js::max(wide / 2. - 0.2, feet[1] + 0.75)]
         };
         let under = rail_crosshead(b, d, mid + (u + v) / 2., top, v - u, 0.9, 1.7, 0xa8a59c);
+        stood.push((d, feet.clone()));
         for o in feet {
             let x = mid + o;
             let foot = js::min(under - 0.6, rail_foot(c, d, x, -16., 1.6, 1.6));
@@ -277,6 +279,7 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
             b.box_(Mat::CEMENT, d, mid, under - 0.35, wide * 0.34, 0.7, 1.7, 0xa8a59c);
         }
     }
+    crate::scene::props::placing::storey_feet(b, &st.stop.code, mid, &stood);
     if metro_storey(&c.line.code, &st.stop.code).is_some_and(|own| std::ptr::eq(own, &CHANGDONG)) {
         for (end, exit) in [(-1., "1"), (1., "2")] {
             under_gate(b, st, mid, end * c.dir, exit);

@@ -18,7 +18,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::seoul::map::l1::open_roads;
 use crate::lines::smoothstep;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::texture::{Filter, Format, Texture};
 use std::sync::{Arc, LazyLock};
 
@@ -502,7 +502,11 @@ static BANK: LazyLock<Material> = LazyLock::new(|| {
 });
 pub fn bank_surface(b: &Batch) -> Mat {
     if !b.kit.has(RAIL_BANK) {
-        b.kit.set("rail-bank", BANK.clone());
+        b.kit.set("rail-bank", super::season::grass(BANK.clone()));
+        if !WEB_LOOK {
+            // The copy with vertex colours leaves the shader out.
+            b.kit.edit(RAIL_BANK, true, |m| *m = super::season::grass(m.clone()));
+        }
     }
     RAIL_BANK
 }

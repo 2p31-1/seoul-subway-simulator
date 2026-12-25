@@ -14,6 +14,7 @@ use super::incheon2_underground::AISLE;
 use crate::course::{Course, Platform};
 use crate::scene::geometry::Batch;
 use crate::scene::open_station::Apron;
+use crate::scene::props::placing::platform::under_island::Stands;
 use crate::scene::signs::Signs;
 
 const AZURE: u32 = 0x8dbede;
@@ -101,8 +102,21 @@ const LATER: Style = Style {
     ..FIRST
 };
 #[allow(clippy::too_many_arguments)]
-pub fn incheon1_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron], labels: &Signs, a: f64, z: f64, f: f64, y: f64) {
-    let first = ("I112"..="I132").contains(&&*st.stop.code);
-    let draw = if st.layout.as_deref() == Some("island") { islands } else { fit_out };
-    draw(b, st, aprons, labels, a, z, f, y, plan, if first { &FIRST } else { &LATER });
+pub fn incheon1_interior(
+    b: &Batch,
+    st: &Platform,
+    plan: &Plan,
+    aprons: &[Apron],
+    labels: &Signs,
+    a: f64,
+    z: f64,
+    f: f64,
+    y: f64,
+) -> Stands {
+    let style = if ("I112"..="I132").contains(&&*st.stop.code) { &FIRST } else { &LATER };
+    if st.layout.as_deref() == Some("island") {
+        return islands(b, st, aprons, labels, a, z, f, y, plan, style);
+    }
+    fit_out(b, st, aprons, labels, a, z, f, y, plan, style);
+    Stands::default()
 }

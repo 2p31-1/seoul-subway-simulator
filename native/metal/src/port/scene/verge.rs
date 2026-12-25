@@ -4,15 +4,17 @@ use super::yard_joins::Join;
 use super::concrete_weathering::weather_absorber;
 use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::hapjeong_hood::hapjeong_hood;
+use super::open_concrete::cement;
 use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::gyeongwon_yard::gyeongwon_extra;
-use super::props::placing::{POSTS, THIN, thinned};
+use super::props::placing::{POSTS, THIN, thinned, two_forms};
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
 use super::stations::bank_scrub::cut_at;
 use super::stations::neighbour::{beside_neighbours, neighbour_roads, on_neighbour};
 use super::turnout::Axis;
+use super::wall_wear::{Bays, PLINTH, dirt, laid};
 use super::way::{gap_at, outer_axis};
 use crate::canvas::{canvas_map, hex};
 use crate::course::Course;
@@ -380,6 +382,7 @@ pub(super) fn creeper(b: &Batch) {
 /// 789 s): a double line runs in waves, bars below each crest, nested arcs in
 /// each trough and a white half disc on the slope between. One wave is drawn at
 /// a time. Its length is taken from the posts, two to a wave.
+/// One bay from `from` on, against the distances where `long` is negative.
 fn waves(b: &Batch, from: f64, long: f64, axis: &dyn Fn(f64) -> f64) {
     let (white, grey) = (0xe6e7e2, 0xb9bebd);
     let at = |t: f64, y: f64| b.coord(from + t * long, axis(from + t * long), y);
@@ -424,7 +427,7 @@ fn waves(b: &Batch, from: f64, long: f64, axis: &dyn Fn(f64) -> f64) {
 fn open_fence(style: &str) -> bool {
     matches!(
         style,
-        "lowFence" | "bars" | "ivyFence" | "ivyBank" | "twinRail" | "whiteRail" | "pipeRail" | "waveRail" | "balustrade" | "barRail" | "crossRail"
+        "lowFence" | "farFence" | "bars" | "ivyFence" | "ivyBank" | "twinRail" | "whiteRail" | "pipeRail" | "waveRail" | "balustrade" | "barRail" | "crossRail"
     )
 }
 
@@ -484,10 +487,13 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     let c = &*b.course;
     let dir = c.dir;
     let origin = if dir > 0. { run.first } else { run.last } - dir * if side * dir * c.layout_sign((a + z) / 2.) > 0. { 67. } else { 0. };
+    let back = b.back();
     // The retaining wall carries the panes while cables follow the track.
     let cutting = style == "cutting";
     let Stand { offset, mounted, faced } = stand(c, run);
     let sill = if style == "topMesh" { 2.24 } else { foot };
+    // Its foot follows the ground beside the bank.
+    let far = style == "farFence";
     let x = |d: f64| match &place {
         Some(p) => (p.x)(d),
         None => wall_line(c, d, side, axis(d), offset),
@@ -505,15 +511,18 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     let lift = |d: f64| match &place {
         Some(p) => (p.lift)(d),
         None if mounted => js::max(0., c.surface_level(d) - c.frame(d).y + 0.86 - sill),
+        None if far => super::far_fence::level(c, d, x(d)) - foot,
         None => 0.,
     };
+    // Concrete of the wall itself. The web counts it from the start of the track.
+    let own = Sweep { shift: Some(&x), uv_origin: if WEB_LOOK { 0. } else { origin }, back, ..Sweep::default() };
     let free = || Reach { first: run.first, last: run.last, step: place.as_ref().map_or_else(|| free_ends(c, run, side), |p| p.free) };
     // Barriers surveyed bay by bay. Their heights are read above the rail.
     if let Some(look) = look_of(style) {
         if let Some(Place { deep, free, .. }) = &place {
             let color = 0xd6d6d1;
             let footing = [P3(-0.15, -*deep, 0.9), P(-0.15, look.foot), P(0.15, look.foot), P3(0.15, -*deep, 0.9)];
-            b.sweep_with(Mat::CEMENT, a, z, &footing, color, 2.6, 2., Sweep { shift: Some(&x), ..Sweep::default() });
+            b.sweep_with(cement(b), a, z, &footing, color, 2.6, 2., own);
             // A wing wall slopes down from a free end.
             for (end, way, here) in [(run.first, -1., free[0] && a <= run.first), (run.last, 1., free[1] && z >= run.last)] {
                 let far = end + way * (deep + look.foot) * 1.3;
@@ -524,16 +533,19 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
                 let slope = (x(end) - x(end - way * 2.)) / 2.;
                 let at = |d: f64, o: f64, y: f64| b.coord(d, x(end) + slope * js::abs(d - end) + o, y);
                 for o in [-0.15, 0.15] {
-                    b.quad(Mat::CEMENT, at(end, o, -*deep), at(far, o, -*deep), at(far, o, -*deep), at(end, o, look.foot), color, 2.6);
-                    b.quad(Mat::CEMENT, at(end, o, look.foot), at(far, o, -*deep), at(far, o, -*deep), at(end, o, -*deep), color, 2.6);
+                    b.quad(cement(b), at(end, o, -*deep), at(far, o, -*deep), at(far, o, -*deep), at(end, o, look.foot), color, 2.6);
+                    b.quad(cement(b), at(end, o, look.foot), at(far, o, -*deep), at(far, o, -*deep), at(end, o, -*deep), color, 2.6);
                 }
-                b.quad(Mat::CEMENT, at(end, -0.15, look.foot), at(end, 0.15, look.foot), at(far, 0.15, -*deep), at(far, -0.15, -*deep), color, 2.6);
-                b.quad(Mat::CEMENT, at(far, -0.15, -*deep), at(far, 0.15, -*deep), at(end, 0.15, look.foot), at(end, -0.15, look.foot), color, 2.6);
+                b.quad(cement(b), at(end, -0.15, look.foot), at(end, 0.15, look.foot), at(far, 0.15, -*deep), at(far, -0.15, -*deep), color, 2.6);
+                b.quad(cement(b), at(far, -0.15, -*deep), at(far, 0.15, -*deep), at(end, 0.15, look.foot), at(end, -0.15, look.foot), color, 2.6);
             }
         }
         return acoustic_wall(b, look, free(), [a, z], side, &x, &|_| 0.);
     }
     let height = |d: f64, _: f64, y: f64| y + lift(d);
+    // As many bays as between the posts.
+    let bays = Bays::new(c, [run.first, run.last], js::ceil((run.last - run.first) / pitch), side);
+    let even = |_: f64, _: f64| 1.;
     if cutting {
         for y in [0.55, 0.67, 0.79] {
             let cable = [P(-side * 0.23, y - 0.035), P(-side * 0.30, y - 0.03), P(-side * 0.30, y + 0.03), P(-side * 0.23, y + 0.035)];
@@ -541,14 +553,17 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         }
     } else if let Some(Place { deep, .. }) = &place {
         let footing = [P3(-0.17, -*deep, 0.28), P3(-0.17, foot, 0.72), P(0.17, foot), P3(0.17, -*deep, 0.28)];
-        let line = Sweep { shift: Some(&x), uv_origin: origin, height: Some(&height), ..Sweep::default() };
-        b.sweep_with(Mat::CEMENT, a, z, &footing, 0xa49c8f, 2.6, 2., line);
+        let line = Sweep { shift: Some(&x), uv_origin: origin, back, height: Some(&height), ..Sweep::default() };
+        b.sweep_with(cement(b), a, z, &footing, 0xa49c8f, 2.6, 2., line);
     } else if let Some(color) = *parapet {
         // Same faces as the plain EverLine parapet, a little proud of it.
         // On a bank the kerb reaches down into the slope behind it.
         let low = if style.starts_with("bank") { -1. } else { -0.4 };
         let wall = [P3(-side * 0.15, low, 0.2 - low), P(-side * 0.15, foot), P(side * 0.15, foot), P(side * 0.15, low)];
-        b.sweep_with(Mat::CEMENT, a, z, &wall, color, 2., 2.5, Sweep { shift: Some(&x), ..Sweep::default() });
+        // The plain parapet of the EverLine goes on from it and takes no rain or snow.
+        let (key, line) =
+            if c.line.code == "Kk" { (Mat::CEMENT, Sweep { shift: Some(&x), ..Sweep::default() }) } else { (cement(b), own) };
+        b.sweep_with(key, a, z, &wall, color, 2., 2.5, line);
     } else if !mounted {
         // One that stands beyond a siding goes down into the bank there.
         let base = if outer_rail(c, (a + z) / 2., side) > 6. || offset > 7.5 { -12. } else { -1.58 };
@@ -566,20 +581,18 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             _ if style == "stoneRib" => 0xd2dadf,
             _ => 0xa49c8f,
         };
-        b.sweep_with(
-            Mat::CEMENT,
-            a,
-            z,
-            &[P3(-0.17, base, pale(0.28)), P3(-0.17, -0.48, pale(0.52)), P3(-0.17, foot, pale(0.72)), P(0.17, foot), P3(0.17, -0.48, pale(0.52)), P3(0.17, base, pale(0.28))],
-            tone,
-            2.6,
-            2.,
-            Sweep { shift: Some(&x), ..Sweep::default() },
-        );
+        let kerb =
+            [P3(-0.17, base, pale(0.28)), P3(-0.17, -0.48, pale(0.52)), P3(-0.17, foot, pale(0.72)), P(0.17, foot), P3(0.17, -0.48, pale(0.52)), P3(0.17, base, pale(0.28))];
+        let line = Sweep { height: if far { Some(&height) } else { None }, ..own };
+        if WEB_LOOK {
+            b.sweep_with(Mat::CEMENT, a, z, &kerb, tone, 2.6, 2., line);
+        } else {
+            laid(b, &bays, [a, z], cement(b), &kerb, tone, 2.6, PLINTH, &lift, &even, line, false);
+        }
         // Close its hollow where the wall stops.
         for (end, at) in [(run.first, a <= run.first), (run.last, z >= run.last)] {
             if at {
-                b.box_(Mat::CEMENT, end, x(end), (base + foot) / 2., 0.35, foot - base, 0.05, tone);
+                b.box_(Mat::CEMENT, end, x(end), (base + foot) / 2. + lift(end), 0.35, foot - base, 0.05, tone);
             }
         }
         // Carry the plinth back to the viaduct slab, outside the OCS feet. A wall
@@ -615,7 +628,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     if side > 0. && matches!(style, "bronze" | "bronzeGlass" | "cutting") {
         let mid = |d: f64| axis(d) / 2.;
         let panels = [P(-0.057, -0.39), P(-0.057, 0.91), P(0.057, 0.91), P(0.057, -0.39)];
-        b.sweep_with(Mat::CEMENT, a, z, &panels, 0xb5aca3, 2., 2., Sweep { shift: Some(&mid), ..Sweep::default() });
+        b.sweep_with(cement(b), a, z, &panels, 0xb5aca3, 2., 2., Sweep { shift: Some(&mid), ..own });
         joints(2.5, &|d| b.box_(Mat::COLUMN, d, mid(d), 0.29, 0.15, 1.34, 0.08, 0xe1dbca));
     }
     // Gyeonggi Gwangju: corrugated shoulders, open hoops above both tracks.
@@ -651,26 +664,32 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         }
         let panel = key == ABSORBER;
         let points: Vec<ProfilePoint> = strip.points.iter().map(|[u, y, k]| [side * u, *y, *k]).collect();
-        b.sweep_with(
-            if panel { acoustic_panel(b) } else { key },
-            a,
-            z,
-            &points,
-            strip.color,
-            if panel { 2.3 } else { 2.6 },
-            2.,
-            Sweep {
-                shift: Some(&x),
-                lum: if panel { Some(&patina) } else { None },
-                uv_origin: origin,
-                height: if mounted || place.is_some() { Some(&height) } else { None },
-                ..Sweep::default()
-            },
-        );
+        let tile = if panel { 2.3 } else { 2.6 };
+        let line = Sweep {
+            shift: Some(&x),
+            lum: if panel { Some(&patina) } else { None },
+            uv_origin: origin,
+            back,
+            height: if mounted || far || place.is_some() { Some(&height) } else { None },
+            ..Sweep::default()
+        };
+        let key = if panel { acoustic_panel(b) } else if key == Mat::CEMENT { cement(b) } else { key };
+        match dirt(style, strip.material, &points).filter(|_| !WEB_LOOK) {
+            Some(dirt) => {
+                let own = |u: f64, y: f64| if panel { patina(u, 0., y) } else { 1. };
+                let lay = |b: &Batch, plain: bool| laid(b, &bays, [a, z], key, &points, strip.color, tile, dirt, &lift, &own, line, plain);
+                if dirt.marks[1] > 0. { two_forms(b, [a, z], lay) } else { lay(b, false) }
+            }
+            None => b.sweep_with(key, a, z, &points, strip.color, tile, 2., line),
+        }
     }
     if style == "waveRail" {
         joints(pitch, &|d| {
-            if d + pitch <= run.last + 0.01 {
+            if back {
+                if d - pitch >= run.first - 0.01 {
+                    waves(b, d, -js::min(pitch, d - run.first), &x);
+                }
+            } else if d + pitch <= run.last + 0.01 {
                 waves(b, d, js::min(pitch, run.last - d), &x);
             }
         });
@@ -686,13 +705,19 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     if style == "wireCoil" {
         // Loops of .7 m, drawn as one flat ribbon of eight chords a turn.
         let (n, turn) = (8., 0.55);
+        let (from, way) = if back { (run.last, -1.) } else { (run.first, 1.) };
         let at = |k: f64| {
-            let d = run.first + k * turn / n;
+            let d = from + way * k * turn / n;
             let t = k * js::PI * 2. / n;
             (d, x(d) - side * (0.1 - 0.35 * js::cos(t)), top + 0.3 + 0.35 * js::sin(t) + lift(d))
         };
-        let mut k = js::ceil((a - run.first) * n / turn);
-        while run.first + (k + 1.) * turn / n <= z {
+        let before = if back { run.last - z } else { a - run.first };
+        let mut k = js::ceil(before * n / turn);
+        let inside = |k: f64| {
+            let d = from + way * (k + 1.) * turn / n;
+            if back { d >= a } else { d <= z }
+        };
+        while inside(k) {
             let ((d, u, h), (e, v, g)) = (at(k), at(k + 1.));
             b.quad(Mat::STEEL, b.coord(d, u, h), b.coord(d, u, h + 0.028), b.coord(e, v, g + 0.028), b.coord(e, v, g), 0x8f9594, 1.);
             k += 1.;
@@ -702,8 +727,11 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     let picket = if style == "picketFence" { 0.045 } else { 0.028 };
     // Railings without panes or sheets. Their tubes stay, the bars and the posts are for near by.
     let railing = matches!(style, "bars" | "picketFence" | "pipeRail" | "twinRail" | "whiteRail");
-    let bars = |b: &Batch| {
-        joints(if picket > 0.03 { 0.14 } else { 0.2 }, &|d| {
+    // From far off half as many bars, twice as wide.
+    let bars = |b: &Batch, plain: bool| {
+        let (pitch, picket) = if plain { (0.4, picket * 2.) } else { (if picket > 0.03 { 0.14 } else { 0.2 }, picket) };
+        let picket = if back { -picket } else { picket };
+        joints(pitch, &|d| {
             let rise = lift(d);
             for [y, h, u, v] in ribs {
                 let low = x(d) + side * (u - 0.036);
@@ -720,10 +748,10 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             }
         });
     };
-    if !ribs.is_empty() {
-        if railing { thinned(b, [a, z], &x, THIN, bars) } else { bars(b) }
+    if !ribs.is_empty() && railing {
+        thinned(b, [a, z], &x, THIN, |b| bars(b, false));
     }
-    let posts = |b: &Batch| {
+    let posts = |b: &Batch, plain: bool| {
         joints(pitch, &|d| {
             if *cast {
                 return b.box_(Mat::BASE, d, x(d), 1.18, 0.316, 1.87, 0.029, 0x767778);
@@ -738,20 +766,35 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
                 None if matches!(style, "barbFence" | "armMesh") => 0.4,
                 None => 1.,
             };
-            b.box_(Mat::BASE, d, x(d), mid, 0.16 * slim, knee - foot, 0.103 * slim, post);
-            for s in [-1., 1.] {
-                b.box_(frame, d, x(d) + s * 0.087 * slim, mid, 0.025, knee - foot, 0.153 * slim, post);
+            if plain {
+                // The outline of the flanges.
+                b.box_(frame, d, x(d), mid, 0.174 * slim + 0.025, knee - foot, 0.153 * slim, post);
+            } else {
+                b.box_(Mat::BASE, d, x(d), mid, 0.16 * slim, knee - foot, 0.103 * slim, post);
+                for s in [-1., 1.] {
+                    b.box_(frame, d, x(d) + s * 0.087 * slim, mid, 0.025, knee - foot, 0.153 * slim, post);
+                }
+                b.box_(Mat::STEEL, d, x(d), foot + 0.04 + rise, 0.255 * slim, 0.09, 0.26 * slim, 0x605e57);
             }
-            b.box_(Mat::STEEL, d, x(d), foot + 0.04 + rise, 0.255 * slim, 0.09, 0.26 * slim, 0x605e57);
             if js::truthy(bend) {
                 let lean = side * js::atan2(bend, top - knee);
                 let (wide, deep) = if slim < 0.5 { (0.06, 0.05) } else { (0.185, 0.14) };
                 let height = js::hypot(&[bend, top - knee]);
-                b.box_r(Mat::STEEL, d, x(d) - side * bend / 2., (knee + top) / 2. + rise, wide, height, deep, post, 0., 0., lean);
+                // As dull as the post under it. A flat face of steel throws the headlamps back.
+                let head = if WEB_LOOK { Mat::STEEL } else { Mat::BASE };
+                b.box_r(head, d, x(d) - side * bend / 2., (knee + top) / 2. + rise, wide, height, deep, post, 0., 0., lean);
             }
         })
     };
-    if railing { thinned(b, [a, z], &x, POSTS, posts) } else { posts(b) }
+    if railing {
+        return thinned(b, [a, z], &x, POSTS, |b| posts(b, false));
+    }
+    two_forms(b, [a, z], |b, plain| {
+        if !ribs.is_empty() {
+            bars(b, plain);
+        }
+        posts(b, plain);
+    });
 }
 
 fn blades() -> Geometry {

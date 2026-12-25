@@ -4,7 +4,7 @@
 //! bicycles, boards and doors in the pictures, so they are estimates. The
 //! maps and pictures are plain fields of colour, without lettering, badges or
 //! the outline of a real place. p is on the ground and +Z is the front.
-use super::form::{Form, GLOSSY, MATTE, METAL, Made};
+use super::form::{Form, GLOSSY, LENS, MATTE, METAL, Made};
 use super::street_kr::mesh_of;
 use super::*;
 
@@ -297,7 +297,7 @@ fn cabin(f: &mut Form, near: bool) {
     // Two machines against the back.
     for x in [-0.4, 0.4] {
         f.block(GLOSSY, dark, [x, 0.8, -0.38], [0.6, 1.4, 0.4], edge);
-        f.block(GLOSSY, 0xaab3b8, [x, 1.2, -0.172], [0.42, 0.3, 0.012], 0.);
+        f.block(LENS, 0xaab3b8, [x, 1.2, -0.172], [0.42, 0.3, 0.012], 0.);
     }
 }
 

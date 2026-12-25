@@ -87,7 +87,7 @@ pub const GROUND_COVER: [(Mat, bool, f64); 5] = [
 /// Beyond what the web covers: paved ground, platforms under the sky, roofs
 /// and trees. The last pair scales the rain and the snow. Roads have puddles of
 /// their own, and traffic keeps most of the snow off them.
-const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 27] = [
+const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 29] = [
     (mat("Sidewalk pavers"), false, 0.62, [1., 0.9]),
     (mat("Sidewalk pavers"), true, 0.62, [1., 0.9]),
     (mat("paving-open"), false, 0.6, [1., 0.8]),
@@ -108,11 +108,15 @@ const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 27] = [
     (mat("turf-base"), true, 0.7, [1., 1.]),
     (mat("turf-base"), false, 0.7, [1., 0.6]),
     (mat("turf-bed"), true, 0.7, [1., 1.]),
+    // The slopes of the banks and cuttings.
+    (mat("rail-bank"), true, 0.7, [1., 1.]),
     (mat("turf-cement"), true, 0.7, [1., 1.]),
     (mat("yard-ballast"), false, 0.8, [1., 1.]),
     (mat("blade"), false, 0.55, [0.6, 0.7]),
     (mat("depot grass"), false, 0.7, [1., 1.]),
-    // Props. Above 0.75 no puddles stand on them.
+    // Above 0.75 no puddles stand on them.
+    (super::open_concrete::OPEN, true, 0.76, [1., 1.]),
+    // Props.
     (props::form::MATTE, false, 0.76, [1., 1.]),
     (props::form::GLOSSY, false, 0.76, [1., 1.]),
     (props::form::METAL, false, 0.76, [1., 1.]),

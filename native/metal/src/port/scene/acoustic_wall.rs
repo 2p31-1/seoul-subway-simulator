@@ -7,10 +7,13 @@
 //! photograph with the eye taken 1.6 m above the platform, so they are good to
 //! some 0.3 m. Bay lengths are read the same way.
 use super::geometry::{Batch, P3, ProfilePoint, Random, Sweep, random, tint};
+use super::open_concrete::cement;
+use super::props::placing::two_forms;
 use super::verge::acoustic_panel;
+use super::wall_wear::{Bays, PLINTH};
 use crate::canvas::{canvas_map, hex};
 use crate::js;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::seoul::noise::{ACRYLIC, Face, SECTIONS, Section};
 use crate::texture::Texture;
 use std::borrow::Cow;
@@ -276,8 +279,14 @@ fn mix(color: u32, k: f64) -> u32 {
 }
 
 /// Draws the bays of a reach that start within `[a, z)`. The track lies
-/// on the `-s` side of `axis`; `lift` raises the wall above the rail.
-pub fn acoustic_wall(
+/// on the `-s` side of `axis`; `lift` raises the wall above the rail. From far off it is plain.
+pub fn acoustic_wall(b: &Batch, look: &Look, reach: Reach, ends: [f64; 2], s: f64, axis: &dyn Fn(f64) -> f64, lift: &dyn Fn(f64) -> f64) {
+    two_forms(b, ends, |b, plain| bays_of(b, look, reach, ends, s, axis, lift, plain));
+}
+/// The same in full, or `plain` for far off: flat sheets as bright as the folded ones on
+/// average, and nothing that is thinner than a hand.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn bays_of(
     b: &Batch,
     look: &Look,
     Reach { first, last, step }: Reach,
@@ -285,6 +294,7 @@ pub fn acoustic_wall(
     s: f64,
     axis: &dyn Fn(f64) -> f64,
     lift: &dyn Fn(f64) -> f64,
+    plain: bool,
 ) {
     if last - first < 0.5 {
         return;
@@ -292,6 +302,9 @@ pub fn acoustic_wall(
     let n = js::max(1., js::round((last - first) / look.bay));
     let bay = (last - first) / n;
     let top = look.bands[look.bands.len() - 1].0;
+    // Marks and tones stay in their place whichever way the train runs.
+    let bays = Bays::new(&b.course, [first, last], n, s);
+    let along = |d: f64| if WEB_LOOK { d - first } else { bays.along(d) };
     let inward = |h: f64| match look.lean {
         Some((from, by)) if h > from => -s * by * (h - from) / (top - from),
         _ => 0.,
@@ -315,11 +328,20 @@ pub fn acoustic_wall(
         }
         let to = from + bay;
         let mid = (from + to) / 2.;
-        let rng = bay_random(b, mid, axis(mid));
+        let rng = if WEB_LOOK { bay_random(b, mid, axis(mid)) } else { bays.random(bays.number(i)) };
         let lay = |key: Mat, line: &[ProfilePoint], color: u32, tile: f64, lum: Option<&dyn Fn(f64, f64, f64) -> f64>| {
-            let o = Sweep { shift: Some(axis), height: Some(&height), uv_origin: first, lum, ..Sweep::default() };
-            b.sweep_with(key, from, to, line, color, tile, if lum.is_some() { 0.5 } else { 2. }, o);
+            let uv_origin = if b.back() { last } else { first };
+            let o = Sweep { shift: Some(axis), height: Some(&height), uv_origin, back: b.back(), lum, ..Sweep::default() };
+            let step = match (lum.is_some(), plain) {
+                (true, false) => 0.5,
+                (true, true) => 1.,
+                (false, false) => 2.,
+                (false, true) => bay,
+            };
+            b.sweep_with(key, from, to, line, color, tile, step, o);
         };
+        // The marks closest together, which steps of a metre would miss.
+        let fine = if plain { 0. } else { 1. };
         let mut low = look.foot;
         let cap = limit(i);
         for (k, &(high, color, kind)) in look.bands.iter().enumerate() {
@@ -337,23 +359,23 @@ pub fn acoustic_wall(
                     // Rain runs down from the coping, damp climbs from the foot.
                     let stain = |d: f64, _: f64, y: f64| {
                         let y = y - lift(d);
-                        let u = d - first;
-                        let run = js::max(0., js::sin(u * 1.9) * js::sin(u * 0.73 + 1.) + 0.35 * js::sin(u * 5.3));
+                        let u = along(d);
+                        let run = js::max(0., js::sin(u * 1.9) * js::sin(u * 0.73 + 1.) + 0.35 * fine * js::sin(u * 5.3));
                         1. - 0.22 * run * js::exp(-(high - y) * 0.8) - 0.1 * js::exp(-(high - y) * 7.) - 0.18 * js::exp(-js::max(0., y + 0.4) * 1.5)
                     };
-                    let rows = js::max(1., js::ceil(tall / 0.4));
                     let face: Vec<_> =
-                        js::range_to(0., rows).map(|j| P3(-s * 0.15, low + tall * j / rows, 1.)).chain([P3(s * 0.15, high, 1.05), P3(s * 0.15, low, 0.7)]).collect();
-                    let key = if kind == Cast { Mat::CEMENT } else { ashlar(b) };
+                        levels([low, high], 0.4, plain).into_iter().map(|y| P3(-s * 0.15, y, 1.)).chain([P3(s * 0.15, high, 1.05), P3(s * 0.15, low, 0.7)]).collect();
+                    let key = if kind == Cast { cement(b) } else { ashlar(b) };
+                    let color = if WEB_LOOK { color } else { mix(color, bays.tone(bays.number(i), PLINTH.tone)) };
                     lay(key, &face, color, if kind == Cast { 2.6 } else { 2.5 }, Some(&stain));
-                    if kind == Cast && tall > 1. {
+                    if kind == Cast && tall > 1. && !plain {
                         // Board joints with the cone holes of the form ties.
                         let line = -s * 0.153;
                         let strip = |d: f64, y: f64, h: f64, l: f64, k: f64| {
                             let p = |o: f64, v: f64| b.coord(d + o * l / 2., axis(d + o * l / 2.) + line, y + v * h / 2. + lift(d));
-                            b.quad(Mat::CEMENT, p(-1., -1.), p(1., -1.), p(1., 1.), p(-1., 1.), mix(color, k), 1.);
+                            b.quad(key, p(-1., -1.), p(1., -1.), p(1., 1.), p(-1., 1.), mix(color, k), 1.);
                         };
-                        strip(from, (low + high) / 2., tall, 0.018, 0.62);
+                        strip(if b.back() { to } else { from }, (low + high) / 2., tall, 0.018, 0.62);
                         strip(mid, high - 1.2, 0.014, bay, 0.74);
                         for h in [0.35, 0.95, 1.55] {
                             for t in [0.2, 0.5, 0.8] {
@@ -371,22 +393,26 @@ pub fn acoustic_wall(
                     let sheets = js::max(1., js::round(tall / 0.45));
                     let wash = |d: f64, _: f64, y: f64| {
                         let y = y - lift(d);
-                        let u = d - first;
-                        let run = js::max(0., 0.4 + js::sin(u * 2.3 + high) * js::sin(u * 0.9) + 0.4 * js::sin(u * 7.1 + low));
+                        let u = along(d);
+                        let run = js::max(0., 0.4 + js::sin(u * 2.3 + high) * js::sin(u * 0.9) + 0.4 * fine * js::sin(u * 7.1 + low));
                         let seam = (high - y) * sheets / tall;
                         1. - 0.13 * run * js::exp(-(seam - js::floor(seam)) * 1.6) - 0.16 * js::exp(-(y - low) * 5.)
                     };
                     let rows = js::max(2., js::round(tall / 0.125));
-                    let line: Vec<_> = js::range(0., rows)
+                    let flat = js::range(0., sheets).flat_map(|j| {
+                        // A dark seam under every sheet, as broad as its rail and its shade.
+                        [(j + 0.04) / sheets, (j + 0.96) / sheets].map(|t| P3(x0 + (x1 - x0) * t, low + tall * t, FLAT))
+                    });
+                    let folded = js::range(0., rows)
                         .flat_map(|j| {
                             let at = |t: f64| (x0 + (x1 - x0) * t, low + tall * t);
                             let ((u, y), (v, w)) = (at(j / rows), at((j + 0.72) / rows));
                             [P3(u, y, 0.74), P3(v - s * 0.012, w, 1.)]
                         })
-                        .chain([P3(x1, high, 0.88)])
-                        .collect();
+                        .chain([P3(x1, high, 0.88)]);
+                    let line: Vec<_> = if plain { [P3(x0, low, FLAT)].into_iter().chain(flat).chain([P3(x1, high, FLAT)]).collect() } else { folded.collect() };
                     lay(acoustic_panel(b), &line, shade, 2.3, Some(&wash));
-                    for j in js::range(1., sheets) {
+                    for j in js::range(1., if plain { 0. } else { sheets }) {
                         let t = j / sheets;
                         rail(&lay, x0 + (x1 - x0) * t, low + tall * t, 0.007, mix(color, 0.62));
                     }
@@ -404,14 +430,13 @@ pub fn acoustic_wall(
                 Upright => {
                     let shade = mix(color, 0.96 + rng.next() * 0.06);
                     let wash = |d: f64, _: f64, y: f64| {
-                        let u = d - first;
-                        let run = js::max(0., js::sin(u * 2.1 + high) * js::sin(u * 0.83) + 0.4 * js::sin(u * 6.3 + low));
+                        let u = along(d);
+                        let run = js::max(0., js::sin(u * 2.1 + high) * js::sin(u * 0.83) + 0.4 * fine * js::sin(u * 6.3 + low));
                         1. - 0.13 * run * js::exp(-(high - y + lift(d)) * 1.1) - 0.17 * js::exp(-(y - lift(d) - low) * 4.)
                     };
-                    let rows = js::max(1., js::ceil(tall / 0.45));
-                    let line: Vec<_> = js::range_to(0., rows).map(|j| P3(x0 + (x1 - x0) * j / rows, low + tall * j / rows, 1.)).collect();
+                    let line: Vec<_> = levels([low, high], 0.45, plain).into_iter().map(|y| P3(x0 + (x1 - x0) * (y - low) / tall, y, 1.)).collect();
                     lay(folds(b), &line, shade, 1.6, Some(&wash));
-                    if k > 0 {
+                    if k > 0 && !plain {
                         rail(&lay, x0, low, 0.012, mix(color, 0.7));
                     }
                     if !glazed {
@@ -439,15 +464,17 @@ pub fn acoustic_wall(
                     if !glazed {
                         rail(&lay, x1, high, 0.03, look.post);
                     }
-                    let p = |h: f64| b.coord(mid, axis(mid) + inward(h) - s * 0.012, h + lift(mid));
-                    b.rod(Mat::STEEL, p(low), p(high), 0.017, look.post, 0.);
+                    if !plain {
+                        let p = |h: f64| b.coord(mid, axis(mid) + inward(h) - s * 0.012, h + lift(mid));
+                        b.rod(Mat::STEEL, p(low), p(high), 0.017, look.post, 0.);
+                    }
                 }
             }
             low = high;
         }
-        post(b, look, from, s, axis(from), lift(from), sill, js::max(cap, limit(i - 1.)));
+        post(b, look, from, s, axis(from), lift(from), sill, js::max(cap, limit(i - 1.)), plain);
         if i == n - 1. {
-            post(b, look, to, s, axis(to), lift(to), sill, cap);
+            post(b, look, to, s, axis(to), lift(to), sill, cap, plain);
         }
         // Close the hollow of the concrete where it stops.
         if sill > look.foot {
@@ -459,6 +486,16 @@ pub fn acoustic_wall(
         }
     }
 }
+/// Brightness of a folded sheet on average, with the rails of its seams.
+const FLAT: f64 = 0.867;
+/// Levels up a face every `step` metres or less. From far off only those where its shade bends.
+fn levels([low, high]: [f64; 2], step: f64, plain: bool) -> Vec<f64> {
+    if plain && high - low > 4. * step {
+        return vec![low, low + step, (low + high) / 2., high - step, high];
+    }
+    let rows = js::max(1., js::ceil((high - low) / step));
+    js::range_to(0., rows).map(|j| low + (high - low) * j / rows).collect()
+}
 /// Frame of a sheet along the wall, `t` metres to each side of a level.
 fn rail(lay: &dyn Fn(Mat, &[ProfilePoint], u32, f64, Option<&dyn Fn(f64, f64, f64) -> f64>), x: f64, y: f64, t: f64, color: u32) {
     let line = [P3(x - 0.035, y - t, 0.62), P3(x - 0.035, y + t, 1.), P3(x + 0.035, y + t, 1.05), P3(x + 0.035, y - t, 0.62)];
@@ -466,25 +503,36 @@ fn rail(lay: &dyn Fn(Mat, &[ProfilePoint], u32, f64, Option<&dyn Fn(f64, f64, f6
 }
 /// An H section with its two flanges along the wall. The sheets sit between them.
 #[allow(clippy::too_many_arguments)]
-fn post(b: &Batch, look: &Look, d: f64, s: f64, x: f64, rise: f64, sill: f64, high: f64) {
+fn post(b: &Batch, look: &Look, d: f64, s: f64, x: f64, rise: f64, sill: f64, high: f64, plain: bool) {
     let (deep, wide, thick) = (0.15, 0.15, 0.014);
     let top = look.bands[look.bands.len() - 1].0;
     let straight = look.lean.map_or(high, |p| js::min(p.0, high));
     let (mid, tall) = ((sill + straight) / 2. + rise, straight - sill);
     // Painted, est. Bare steel throws the headlamps back like a mirror at night.
-    b.box_(Mat::BASE, d, x, mid, deep, tall, 0.012, tint(look.post, 0.8));
-    for o in [-1., 1.] {
-        b.box_(Mat::BASE, d, x + o * (deep - thick) / 2., mid, thick, tall, wide, look.post);
+    if plain {
+        // The outline of the flanges.
+        b.box_(Mat::BASE, d, x, mid, deep, tall, wide, look.post);
+    } else {
+        b.box_(Mat::BASE, d, x, mid, deep, tall, 0.012, tint(look.post, 0.8));
+        for o in [-1., 1.] {
+            b.box_(Mat::BASE, d, x + o * (deep - thick) / 2., mid, thick, tall, wide, look.post);
+        }
     }
     if let Some((from, by)) = look.lean.filter(|p| high > p.0 + 0.12) {
         let (up, turn) = (high + 0.05 - from, s * js::atan2(by, top - from));
         let long = up / js::cos(turn) + 0.02;
         let (cx, cy) = (x - s * by * up / (top - from) / 2., from + up / 2. + rise);
+        if plain {
+            return b.box_r(Mat::BASE, d, cx, cy, deep * 0.8, long, wide, look.post, 0., 0., turn);
+        }
         b.box_r(Mat::BASE, d, cx, cy, deep * 0.8, long, 0.012, tint(look.post, 0.8), 0., 0., turn);
         for o in [-1., 1.] {
             let off = o * (deep * 0.8 - thick) / 2.;
             b.box_r(Mat::BASE, d, cx + off * js::cos(turn), cy + off * js::sin(turn), thick, long, wide, look.post, 0., 0., turn);
         }
+    }
+    if plain {
+        return;
     }
     // Base plate and its anchor bolts.
     b.box_(Mat::STEEL, d, x, sill + 0.012 + rise, 0.27, 0.024, 0.26, 0x8d9291);

@@ -1,13 +1,49 @@
 //! Relief goods cabinets in the platform walls of Line 9: masks in silver bags
 //! behind two windows, under or beside the station name. Samseong Jungang has a
 //! blue strip down the side (3449, 3521 and 2647), VHS Medical Center a red one
-//! along the top (27859 and 3344). The part below the photographs is estimated.
+//! along the top (27859 and 3344). Eonju and Bongeunsa have a blue one along
+//! the top (36510 and 2648), Saetgang, Sinnonhyeon, Sinmokdong, Sinbanpo and
+//! Jeungmi a red one with other words (33667, 7473, 33832, 33807 and 7573). The part below the photographs is estimated.
 use crate::canvas::{Align, Baseline, Font, Pen, css};
 use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, HALF, WHITE, random};
 use crate::scene::korean_signs::station_font;
+use crate::scene::props::placing::platform::{placed, under::Way};
 use crate::scene::stations::line2_campus::print;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Strip {
+    /// Blue, down the right side.
+    Side,
+    /// Along the top.
+    Blue,
+    Red,
+    /// Red, for the equipment to rescue passengers.
+    Rescue,
+}
+/// The name board of a cabinet in metres from the middle, how far the cabinet
+/// stands to the right of it, its strip, and the platform if a photograph tells
+/// it. Which board it is is an estimate.
+pub fn relief_at(code: u32) -> Option<(f64, f64, Strip, Way)> {
+    Some(match code {
+        908 => (63., -1.75, Strip::Rescue, Way::Up),
+        // Right under the name.
+        911 => (-45., 0., Strip::Rescue, Way::Up),
+        916 => (51., 0., Strip::Rescue, Way::Up),
+        922 => (-57., 0., Strip::Rescue, Way::Up),
+        925 => (63., 1.75, Strip::Rescue, Way::Up),
+        // The narrower cabinet to the left of this one is left out.
+        926 => (51., 1.75, Strip::Blue, Way::Both),
+        // This one and 938 are older than the rule of 11.07 m from the stairs and
+        // stand as in the photographs, about 5 and 1 m from them.
+        928 => (-9., 0., Strip::Side, Way::Both),
+        929 => (-57., -1.75, Strip::Blue, Way::Up),
+        // At VHS Medical Center it stands to the left of the name.
+        938 => (27., -1.75, Strip::Red, Way::Both),
+        _ => return None,
+    })
+}
 
 const W: f64 = 1024.;
 const H: f64 = 460.;
@@ -66,8 +102,18 @@ fn mask(p: &Pen, x: f64, y: f64, r: f64) {
         p.fill();
     }
 }
+fn goods(p: &Pen, color: &str, w: f64, h: f64) {
+    rect(p, color, 0., 0., w, h);
+    mask(p, 330., h / 2., 40.);
+    write(p, "구호용품 보관함", 570., 60., 62., 400.);
+    write(p, "Relief Goods Storage", 570., 112., 24., 400.);
+}
 /// `x` is the face of the wall and `s` points away from it.
-pub fn relief(b: &Batch, d: f64, x: f64, s: f64, f: f64, red: bool) {
+pub fn relief(b: &Batch, d: f64, x: f64, s: f64, f: f64, strip: Strip) {
+    // Right under a name the red strip touches the lower edge of the board.
+    let low = matches!(&*b.course.nearest(d).stop.code, "911" | "916" | "922");
+    let f = if low { f - 0.22 } else { f };
+    placed(if low { "under low goods" } else { "under goods" }, d, x + s * 0.012);
     let front = print(b, "nine-relief-doors", W, H, |p, _, _| {
         door(p, 0., 378., 31.);
         door(p, 382., 642., 57.);
@@ -75,14 +121,16 @@ pub fn relief(b: &Batch, d: f64, x: f64, s: f64, f: f64, red: bool) {
     let y = f + 0.75;
     b.box_(Mat::PAINT, d, x + s * 0.012, y, 0.024, 0.74, 1.62, 0x9a9d9e);
     b.face(front, d, x + s * 0.026, y, 1.6, 0.72, s * HALF, WHITE, 0.);
-    if red {
-        let strip = print(b, "nine-relief-red", 1024., 144., |p, w, h| {
-            rect(p, "#c2272d", 0., 0., w, h);
-            mask(p, 330., h / 2., 40.);
-            write(p, "구호용품 보관함", 570., 60., 62., 400.);
-            write(p, "Relief Goods Storage", 570., 112., 24., 400.);
-        });
-        b.face(strip, d, x + s * 0.028, f + 1.235, 1.6, 0.225, s * HALF, WHITE, 0.);
+    if strip != Strip::Side {
+        let top = match strip {
+            Strip::Rescue => print(b, "nine-relief-rescue", 1024., 144., |p, w, h| {
+                rect(p, "#b3222a", 0., 0., w, h);
+                write(p, "승 객 구 호 장 비 함", 270., h / 2., 62., 460.);
+            }),
+            Strip::Blue => print(b, "nine-relief-across", 1024., 144., |p, w, h| goods(p, "#1f55b5", w, h)),
+            _ => print(b, "nine-relief-red", 1024., 144., |p, w, h| goods(p, "#c2272d", w, h)),
+        };
+        b.face(top, d, x + s * 0.028, f + 1.235, 1.6, 0.225, s * HALF, WHITE, 0.);
     } else {
         let strip = print(b, "nine-relief-blue", 160., 560., |p, w, h| {
             rect(p, "#1f55b5", 0., 0., w, h);

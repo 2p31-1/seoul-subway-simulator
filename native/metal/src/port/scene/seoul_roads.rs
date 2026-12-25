@@ -846,7 +846,7 @@ impl Builder<'_> {
                         grove,
                         land,
                         floor,
-                        &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &blocked, seed: &seed, taken: Some(&|x: f64, z: f64, r: f64| at_entrance(x, z, r) || super::props::placing::taken(x, z, r)) },
+                        &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &blocked, seed: &seed, taken: Some(&|x: f64, z: f64, r: f64| at_entrance(x, z, r) || super::props::placing::taken(x, z, r) || super::props::placing::in_columns(course, x, z)) },
                     );
                 }
                 let walk = Side {

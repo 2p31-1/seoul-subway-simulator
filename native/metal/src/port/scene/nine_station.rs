@@ -7,12 +7,13 @@ use super::nine_oval::{COVE_HALF, COVE_SPAN, cove_at, cove_ceiling, cove_top, ov
 use super::open_station::Apron;
 use super::platform_details::platform_details;
 use super::platform_finish::{Clad, Finish, GRAIN_PAVING, GRAIN_PITCH, Posts, TILE_WIDTH, Wall};
+use super::props::placing::platform::under_island::Stands;
 use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
 use super::stations::line2_campus::print;
-use super::stations::nine_machines::{lift_block, machines, safety_zone};
+use super::stations::nine_machines::{lift_block, machines, row_at, safety_zone};
 use super::stations::nine_median::nine_median;
-use super::stations::nine_relief::relief;
+use super::stations::nine_relief::{relief, relief_at};
 use super::stations::nine_sheet::{route_sheet, transfer_sheet};
 use super::station_survey::{station_survey, Lights};
 use crate::canvas::{Align, Baseline, Font, css};
@@ -247,7 +248,8 @@ pub fn nine_station(
     [f, y]: [f64; 2],
     [wall, far_wall]: [f64; 2],
     above: Option<&Hall>,
-) {
+) -> Stands {
+    let mut stands = Stands::default();
     let code = address(&st.stop.code);
     let first = code <= 925.;
     let third = code >= 931.;
@@ -445,16 +447,10 @@ pub fn nine_station(
                 }
             }
             // One cabinet to a wall, at a name board clear of benches and machines.
-            let relief_at = match code as u32 {
-                928 => Some((-9., 0.)),
-                // At VHS Medical Center it stands to the left of the name.
-                938 => Some((27., -1.75)),
-                _ => None,
-            };
-            if let Some((at, beside)) = relief_at.filter(|_| side && !WEB_LOOK)
+            if let Some((at, beside, strip, _)) = relief_at(code as u32).filter(|goods| side && !WEB_LOOK && goods.3.here(b, st, x))
                 && js::abs(d - mid - at * b.course.dir) < 0.1
             {
-                relief(b, d + beside * s * b.layout_sign(d), x + s * 0.02, s, f, code == 938.);
+                relief(b, d + beside * s * b.layout_sign(d), x + s * 0.02, s, f, strip);
             }
             if code == 906. && panel.is_some() && s * b.course.dir == -1. && js::abs(d - mid) < 4. {
                 // Rescue equipment under the name on the Magongnaru side.
@@ -466,6 +462,7 @@ pub fn nine_station(
             }
         }
         if side {
+            super::props::placing::platform::under::back_wall(b, st, x, s, f);
             for d in pitches(24., 8.8 * b.course.dir) {
                 if js::abs(d - mid) >= 12. && js::abs(d - mid) <= 23. {
                     continue;
@@ -1181,6 +1178,9 @@ pub fn nine_station(
                     lift_block(b, d, x, f, h, r, post, base, &|right| labels.name_for(right));
                     continue;
                 }
+                if island {
+                    stands.posts.push([d, x, if round { r + 0.012 } else { 0.58 }]);
+                }
                 if round {
                     b.pole(Mat::PAINT, d, x, f + h / 2., r, h, post);
                     for dy in [0.14, 0.91, 1.68, 2.45, 3.22] {
@@ -1302,6 +1302,7 @@ pub fn nine_station(
                         let x = centre + offset;
                         for o in [-1., 1.] {
                             let q = d - (d - mid).signum() * 3. + o * 0.882;
+                            stands.seats.push([q, x]);
                             b.box_(Mat::BASE, q, x, f + 0.21, 0.522, 0.42, 1.74, base);
                             let seat = observed.bench.unwrap_or(0xd4a25a);
                             if code == 913. {
@@ -1327,6 +1328,7 @@ pub fn nine_station(
                     }
                 } else if island {
                     seat(d + 3., centre);
+                    stands.seats.push([d + 3., centre]);
                 } else if code == 929. {
                     // Two benches end to end: photos 739 and 35197.
                     for o in [-0.95, 0.95] {
@@ -1376,7 +1378,7 @@ pub fn nine_station(
         if island {
             machines(b, &st.stop.code, mid - bay * 27., centre - 0.42, 1., f, bay);
         } else {
-            let (d, wall) = (mid - bay * 28.2, at(width - 0.03));
+            let (d, wall) = (mid - bay * row_at(&st.stop.code), at(width - 0.03));
             machines(b, &st.stop.code, d, wall, -s, f, bay);
             if [926., 927., 930.].contains(&code) {
                 safety_zone(b, d, wall, -s, f, code != 927.);
@@ -1413,6 +1415,10 @@ pub fn nine_station(
         }
         chains(b, st, apron, f);
     }
+    // The flights of the hall from 14 m on, and the same at the other end.
+    let run = above.and_then(|hall| hall.flights.first()).map_or(10.2, |flight| flight.count * 0.292);
+    stands.stairs = vec![[mid - 14. - run, mid - 14.], [mid + 14., mid + 14. + run]];
+    stands
 }
 
 #[cfg(test)]

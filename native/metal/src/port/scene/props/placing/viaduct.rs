@@ -217,15 +217,16 @@ pub(crate) fn pier(b: &Batch, d: f64, x: f64, posts: &[f64], ends: [f64; 2], sof
 }
 fn under(b: &Batch, d: f64, x: f64, posts: &[f64], ends: [f64; 2], soffit: f64, platform: Option<&Platform>) {
     let c = &*b.course;
-    // The paint goes on below the platforms of Dangsan (#41174) and Nowon (#21392).
-    if seen(c, d).is_none() && platform.is_none_or(|p| !matches!(&*p.stop.code, "237" | "411")) {
+    // The paint goes on below the platforms of Dangsan (#41174) and past Guui.
+    let beyond = platform.is_none() && super::pier_feet::beyond_guui(c, d);
+    if seen(c, d).is_none() && !beyond && platform.is_none_or(|p| &*p.stop.code != "237") {
         return;
     }
     let (p, q) = (b.coord(d, x, soffit), b.coord(d, x + 1., soffit));
     let across = [q.x - p.x, q.z - p.z];
     // Below a platform the columns stay square.
     let round = platform.is_none() && round(c, d);
-    if platform.is_none() {
+    if platform.is_none() && !beyond {
         let wide = if round { ROUND } else { SQUARE[0] };
         let at = v3(p.x, p.y + 0.02, p.z);
         let head = Head { at, across, posts: posts.to_vec(), ends, wide, depth: 0.05, drop: 0.92, half: 1.06, run: RUN };

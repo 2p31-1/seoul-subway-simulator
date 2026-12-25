@@ -5,8 +5,9 @@
 //! 0.3 m wide by the gauge of the rails; the height is an estimate.
 use super::*;
 use crate::course::Course;
-use crate::material::{Mat, WEB_LOOK};
+use crate::material::WEB_LOOK;
 use crate::scene::geometry::{P, Sweep};
+use crate::scene::open_concrete::cement;
 use crate::scene::turnout::Axis;
 use crate::scene::way::gap_at;
 
@@ -50,7 +51,7 @@ pub(crate) fn pale_kerb(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bo
 }
 pub(super) fn lay(b: &Batch, a: f64, z: f64, line: Axis) {
     let ring = [P(-HALF, FOOT), P(-HALF, TOP), P(HALF, TOP), P(HALF, FOOT)];
-    b.sweep_with(Mat::CEMENT, a, z, &ring, 0xe6e4dc, 1., 2., Sweep { shift: Some(line), ..Sweep::default() });
+    b.sweep_with(cement(b), a, z, &ring, 0xe6e4dc, 1., 2., Sweep { shift: Some(line), back: b.back(), ..Sweep::default() });
 }
 
 #[cfg(test)]

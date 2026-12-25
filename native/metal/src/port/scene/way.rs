@@ -2248,7 +2248,7 @@ pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> Tr
 /// Whether both roads run through one structure here, so that a train of
 /// either direction sees the same scenery. Separate bores and roads at their
 /// own levels are built for the train that runs there.
-fn common(c: &Course, a: f64, z: f64) -> bool {
+pub(super) fn common(c: &Course, a: f64, z: f64) -> bool {
     // The reference course lays the opposite road of these lines at its own level.
     let level = |d: f64| c.beside(d) == 0. || uneven(&c.line) || crate::seoul::map::dives(c, d) || crate::seoul::map::climbs(c, d);
     js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && level(d) && laid(c, d))
@@ -2295,6 +2295,7 @@ fn track_along(
     trackside: impl Fn(&Batch, f64, f64) -> Option<Lamps>,
 ) -> TrackSection {
     let mut b = Batch::new(c, kit, "Track");
+    b.section = Some([a, z]);
     b.streets = streets.clone();
     b.train = train;
     let mut lamps = None;
@@ -2323,6 +2324,7 @@ fn track_along(
     // The way of the lines beside this one, the same from either.
     for (o, [from, to]) in along_within(c, a, z) {
         let mut b = Batch::new(&o, kit, "Track beside");
+        b.section = Some([from, to]);
         b.part = true;
         b.streets = streets.clone();
         track_span(&b, from, to, |b, a, z| {
@@ -2800,6 +2802,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     orange_arch(b, a, z);
     dark_cut(b, a, z);
     flat_headwall(b, a, z);
+    super::props::placing::portal_faces(b, a, z);
     hill_lift(b, a, z);
     gonjiam_works(b, a, z);
     road_box(b, a, z);

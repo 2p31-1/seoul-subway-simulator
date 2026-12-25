@@ -10,6 +10,7 @@ use super::super::forecourt_transit::{TaxiRank, taxi_rank};
 use super::super::form::finishes;
 use super::super::weathered::OPEN;
 use super::sites::WITH_STREETS;
+use super::verge::ranged;
 use super::yanghwa::limited;
 use super::*;
 use crate::material::{Mat, WEB_LOOK};
@@ -113,7 +114,12 @@ fn square(b: &Batch) {
         }
         let p = at(SHELTER);
         if free(p, 2.4) {
-            taxi_rank(b, on(p, LIFT), road, 17, Lod::Near, TaxiRank::Shelter);
+            // It shows as far as the cabs.
+            for (lod, band) in [(Lod::Near, [0., 25.]), (Lod::Mid, [25., FAR])] {
+                ranged(b, on(p, LIFT), "Taxi stand", band, |b| {
+                    taxi_rank(b, on(p, LIFT), road, 17, lod, TaxiRank::Shelter);
+                });
+            }
             for o in [-0.85, 0.85] {
                 lot.block(Mat::BASE, at([SHELTER[0] + o, SHELTER[1]]), -0.1, 0.52, 0.42, 0.42, 0x4a4038, north);
             }

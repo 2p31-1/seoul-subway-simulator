@@ -2,11 +2,12 @@
 //! them and what stands before their doors. Only what a photograph shows is
 //! here. All distances are estimates from the photographs, measured against
 //! the door, and the amounts are estimates too, not counts.
+use super::super::street_more_kr::More;
 use super::forecourt::{Look, Square, Thing};
 use super::sites_l1::Door;
 use super::sites_metro::Extra;
 use super::{Site, site_of};
-use Thing::{Bowl, Cabin, Hood, Metro, Rack, Trough};
+use Thing::{Bowl, Cabin, Hood, Metro, Other, Rack, Trough};
 
 /// Cables, refuse, bins and posts, as in `sites`. Stations that no photograph
 /// shows from the street are left out.
@@ -103,14 +104,14 @@ pub(super) static DOORS: &[Door] = &[
         yaw: 0.859,
         spots: &[(Rack(3), 9.8, 6., Look::Left)],
     },
-    // Exit 1. Two posts on the way to the street (#24739).
+    // Exit 1. Two posts with pale bands on the way to the street (#24739).
     Door {
         station: "어천",
         at: [-6120.98, 35078.38],
         yaw: 2.707,
         spots: &[
-            (Metro(Extra::Bollard), -3., 11., Look::Out),
-            (Metro(Extra::Bollard), 0., 11., Look::Out),
+            (Other(More::Ringed), -3., 11., Look::Out),
+            (Other(More::Ringed), 0., 11., Look::Out),
         ],
     },
 ];

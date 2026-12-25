@@ -337,7 +337,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
                 0xffffff,
                 5.,
                 1.7,
-                Sweep { shift: Some(&anchor), uv_origin: st.d, ..Sweep::default() },
+                Sweep { shift: Some(&anchor), uv_origin: st.d, back: b.back(), ..Sweep::default() },
             );
         }
         let start = js::min(along(lo), along(hi));
@@ -370,10 +370,10 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         let rise = |d: f64, _: f64, y: f64| if y <= -0.6 { y } else { -0.6 + (y + 0.6) * ramp(along(d)) };
         // Leaves cover all of the slope.
         leaves(b);
-        let form = Sweep { shift: Some(&foot), uv_origin: st.d, height: Some(&rise), ..Sweep::default() };
+        let form = Sweep { shift: Some(&foot), uv_origin: st.d, back: b.back(), height: Some(&rise), ..Sweep::default() };
         b.sweep_with(CREEPER, lo, hi, &profile(&BANK), 0xb9c69a, 3., 4., form);
         let fence = |d: f64| outer(d) + sign * 9.2;
-        let form = || Sweep { shift: Some(&fence), uv_origin: st.d, height: Some(&rise), ..Sweep::default() };
+        let form = || Sweep { shift: Some(&fence), uv_origin: st.d, back: b.back(), height: Some(&rise), ..Sweep::default() };
         let name = "Gyeongwon crest";
         if !b.kit.has(mat(name)) {
             b.kit.set(
@@ -412,7 +412,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             js::min_of([1., u / 3., (strip.end - strip.start - u) / 3.]) * (1. - 0.42 * js::exp(-js::pow((u - 37.) / 4.5, 2.)))
         };
         let slump = |d: f64, _: f64, h: f64| -0.75 + (h + 0.75) * js::max(0.03, top(d));
-        let form = || Sweep { shift: Some(&anchor), uv_origin: st.d, height: Some(&slump), ..Sweep::default() };
+        let form = || Sweep { shift: Some(&anchor), uv_origin: st.d, back: b.back(), height: Some(&slump), ..Sweep::default() };
         for i in 0..7 {
             let k = i as f64;
             let (o, y) = (sign * k * 0.11, -0.75 + k * 0.33);
@@ -443,7 +443,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         // Low grass and weeds from the ballast to the foot of the viaduct.
         leaves(b);
         let (far, edge) = if strip.hedge { (7.3, 7.6) } else { (8.4, 8.8) };
-        let form = Sweep { shift: Some(&outer), uv_origin: st.d, ..Sweep::default() };
+        let form = Sweep { shift: Some(&outer), uv_origin: st.d, back: b.back(), ..Sweep::default() };
         b.sweep_with(CREEPER, lo, hi, &profile(&[[2.5, -0.62], [3.2, -0.56], [far, -0.56], [edge, -1.4]]), 0xc4d08e, 1.3, 4., form);
     }
     let low = js::min(along(lo), along(hi));

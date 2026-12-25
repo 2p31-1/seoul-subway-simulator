@@ -510,7 +510,7 @@ pub fn phone_flag(b: &Batch, d: f64, x: f64, s: f64, h: f64, red: bool) {
 }
 
 /// Clear bag in a ring of steel bars (#389, #516).
-fn wire_bin(b: &Batch, d: f64, x: f64, f: f64) {
+pub(crate) fn wire_bin(b: &Batch, d: f64, x: f64, f: f64) {
     let (h, r) = (0.72, 0.25);
     b.pole(Mat::GLASS, d, x, f + h / 2. + 0.03, r - 0.02, h - 0.08, 0xdfe6e6);
     for o in [0.03, h] {
@@ -1025,7 +1025,15 @@ impl Side<'_> {
         }
     }
 
-    pub fn posts(&self, post: &Post, u: f64) {
+    /// Gives the distance, the lateral place and the radius of each, with its foot.
+    pub fn posts(&self, post: &Post, u: f64) -> Vec<[f64; 3]> {
+        let foot = match post.kind {
+            Kind::Tile | Kind::Chamfer => 0.63,
+            Kind::Enamel => 0.57,
+            Kind::Panel => 0.48,
+            Kind::Mosaic => 0.52,
+        };
+        let mut stands = vec![];
         let &Self { b, x, f, roof, end, .. } = self;
         let q = x(u);
         let h = roof - f;
@@ -1067,6 +1075,7 @@ impl Side<'_> {
             if js::abs(t) > end - 3. || self.beside(t, RAIL + 1.3) || post.few && !self.beside(t, RAIL + 1.3 + 8.4) {
                 continue;
             }
+            stands.push([d, q, foot]);
             if let Some(halo) = post.halo {
                 round_plate(b, Mat::GRANITE, d, q, 1.3, f + 0.005, stone(halo, 4.6));
                 round_plate(b, Mat::GRANITE, d, q, 0.96, f + 0.008, stone(0xaca7a1, 4.6));
@@ -1163,6 +1172,7 @@ impl Side<'_> {
                 }
             }
         }
+        stands
     }
 
     pub fn pavement(&self) {

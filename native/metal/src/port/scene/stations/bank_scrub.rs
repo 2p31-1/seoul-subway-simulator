@@ -11,6 +11,7 @@ use crate::course::Course;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, random};
+use crate::scene::open_concrete::cement;
 use crate::scene::rail_ground::{bank_surface, rail_decks, rail_foot};
 use crate::scene::seoul_facades::{FOLIAGE, tree};
 use crate::scene::turnout::platform_end;
@@ -188,8 +189,8 @@ fn cut_slope(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) {
             }
             if cut.curb != 0. {
                 let under = if gyeongchun { UNDER } else { -1.6 };
-                face(Mat::CEMENT, FOOT - 0.3, &|_| under, FOOT - 0.3, &rise(FOOT), 0xbfc6ca, 2.5);
-                face(Mat::CEMENT, FOOT - 0.3, &rise(FOOT), FOOT, &rise(FOOT), 0xcbd2d5, 2.5);
+                face(cement(b), FOOT - 0.3, &|_| under, FOOT - 0.3, &rise(FOOT), 0xbfc6ca, 2.5);
+                face(cement(b), FOOT - 0.3, &rise(FOOT), FOOT, &rise(FOOT), 0xcbd2d5, 2.5);
             }
             face(green, FOOT, &rise(FOOT), 9.3, &rise(9.3), 0xe2e0c4, 23.);
             face(green, 9.3, &rise(9.3), BROW, &rise(BROW), 0xe2e0c4, 23.);

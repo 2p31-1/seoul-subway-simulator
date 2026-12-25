@@ -10,8 +10,14 @@ pub(crate) mod ends_light;
 pub(crate) mod ends_more;
 mod more;
 mod more_b;
+pub(crate) mod open_b;
+pub(crate) mod open_metro;
 mod speakers;
 pub(crate) mod under;
+mod under_b;
+mod under_c;
+pub(crate) mod under_island;
+mod under_low;
 #[cfg(test)]
 mod both_things;
 #[cfg(test)]
@@ -152,7 +158,7 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("K4", "450") => Fit { cameras: true, ..none },
         ("K4", "451") => Fit { baskets: &[-24.], cameras: true, ..none },
         ("K4", "452") => Fit { baskets: &[43.], ..none },
-        (line, stop) => return more::fit(line, stop).or_else(|| more_b::fit(line, stop)),
+        (line, stop) => return more::fit(line, stop).or_else(|| more_b::fit(line, stop)).or_else(|| open_metro::fit(line, stop)),
     })
 }
 /// From the axis of a column to the edge of the stone or cone at its foot, where
@@ -543,7 +549,7 @@ thread_local! {
     /// What was placed: its name, metres along and across the line.
     pub(crate) static PLACED: std::cell::RefCell<Vec<(&'static str, f64, f64)>> = const { std::cell::RefCell::new(vec![]) };
 }
-fn placed(_name: &'static str, _d: f64, _x: f64) {
+pub(crate) fn placed(_name: &'static str, _d: f64, _x: f64) {
     #[cfg(test)]
     PLACED.with_borrow_mut(|p| p.push((_name, _d, _x)));
 }

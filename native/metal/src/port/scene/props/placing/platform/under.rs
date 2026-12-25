@@ -1,25 +1,47 @@
 //! What stands against the walls of the side platforms below ground:
 //! emergency telephones with their red plates, cases with relief goods, a
-//! drink machine, a defibrillator and extinguishers on the floor. Which things
+//! drink machine, a defibrillator, hand lamps, air coolers and extinguishers on
+//! the floor. Which things
 //! a station has and what they stand beside was seen in the photographs named
 //! below. The metres along the platform and the sizes are estimates.
+//! This table has Lines 1 to 4 and the first stations of the others. Those that
+//! follow of Lines 5 to 8 are in `under_b.rs`, of the other lines in `under_c.rs`.
+//! Islands have no wall. Theirs is `under_island.rs`.
 use super::*;
 use crate::canvas::{Align, Baseline, Font, Pen, css};
 use crate::scene::korean_signs::station_font;
+use crate::scene::stations::fit_out::wire_bin;
 use crate::scene::stations::lean_wall::lean_at;
 use crate::scene::stations::line2_campus::print;
-use crate::scene::stations::metro_kit::{extinguisher as bottle, sos_pillar};
+use crate::scene::stations::metro_kit::{extinguisher as bottle, metro_kit, sos_pillar};
 use crate::scene::stations::platform_form::{Form, wall_runs};
 use crate::scene::stations::platform_lift::platform_lift;
+use crate::scene::stations::tower_cooler::tower_cooler;
+use crate::scene::stations::transfer_piers::pier_row;
+use crate::scene::stations::wall_safety::hand_lamps;
 
-const RED: u32 = 0xb5202a;
-const PINK: u32 = 0xd8256a;
-const BLUE: u32 = 0x2f7fb5;
-const YELLOW: u32 = 0xe0b81f;
-const ORANGE: u32 = 0xd9812a;
+pub(super) const RED: u32 = 0xb5202a;
+pub(super) const PINK: u32 = 0xd8256a;
+pub(super) const BLUE: u32 = 0x2f7fb5;
+pub(super) const YELLOW: u32 = 0xe0b81f;
+pub(super) const ORANGE: u32 = 0xd9812a;
+
+/// A thing with a model of its own. `draw` takes the batch, the distance, the
+/// face of the wall, the side it looks to and the floor.
+pub(super) struct Piece {
+    /// Begins with "under ". The test finds the things by it.
+    pub name: &'static str,
+    /// Half of the wall it takes up, with a little room.
+    pub half: f64,
+    /// From the wall to the middle of it.
+    pub out: f64,
+    pub draw: fn(&Batch, f64, f64, f64, f64),
+}
+/// Dark cabinet on castors with a screen and a round sensor on its top.
+pub(super) const CABINET: Thing = Thing::Own(&Piece { name: "under cabinet", half: 0.42, out: 0.36, draw: cabinet });
 
 #[derive(Clone, Copy)]
-enum Thing {
+pub(super) enum Thing {
     /// Colours of the plate and of the telephone below it.
     Phone(u32, u32),
     /// The red pillar of the older lines.
@@ -33,6 +55,11 @@ enum Thing {
     Bottle,
     /// White doors with dark panes, level with the wall under a blue strip.
     Niche,
+    /// Red case with three hand lamps.
+    Lamps,
+    /// White tower that cools or cleans the air.
+    Tower,
+    Own(&'static Piece),
 }
 impl Thing {
     fn name(self) -> &'static str {
@@ -44,10 +71,13 @@ impl Thing {
             Thing::Heart => "under heart",
             Thing::Bottle => "under bottle",
             Thing::Niche => "under niche",
+            Thing::Lamps => "under lamps",
+            Thing::Tower => "under tower",
+            Thing::Own(piece) => piece.name,
         }
     }
     /// Half of the wall it takes up, with a little room.
-    fn half(self) -> f64 {
+    pub(super) fn half(self) -> f64 {
         match self {
             Thing::Phone(..) => 0.28,
             Thing::Pillar => 0.27,
@@ -57,10 +87,13 @@ impl Thing {
             Thing::Heart => 0.33,
             Thing::Bottle => 0.2,
             Thing::Niche => 0.67,
+            Thing::Lamps => 0.3,
+            Thing::Tower => 0.33,
+            Thing::Own(piece) => piece.half,
         }
     }
     /// From the wall to the middle of it.
-    fn out(self) -> f64 {
+    pub(super) fn out(self) -> f64 {
         match self {
             Thing::Phone(..) => 0.1,
             Thing::Pillar => 0.17,
@@ -70,17 +103,52 @@ impl Thing {
             Thing::Heart => 0.3,
             Thing::Bottle => 0.17,
             Thing::Niche => 0.04,
+            Thing::Lamps => 0.07,
+            Thing::Tower => 0.26,
+            Thing::Own(piece) => piece.out,
         }
     }
 }
 
+/// The platforms of a station with one on either side, by where their trains go.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Way {
+    /// No photograph tells which one it is.
+    Both,
+    /// Towards the last station of the table of the line.
+    Up,
+    Down,
+}
+impl Way {
+    /// Whether the wall at `x` is behind such a platform. The track of the course
+    /// lies at 0 and the other one across the gap.
+    pub(crate) fn here(self, b: &Batch, st: &Platform, x: f64) -> bool {
+        let own = js::abs(x) < js::abs(x - gap_at(&b.course, st.d));
+        self == Way::Both || (self == Way::Up) == (own == (b.course.dir > 0.))
+    }
+}
+
+/// Instead of the metres in a table, for what stands beside a name board. Which
+/// board is drawn by lot from the code of the station, the same from either
+/// direction. Metres are for places that a photograph tells, the free spot
+/// nearest to them.
+pub(super) const ANY: f64 = f64::NAN;
+/// For the second of two things: the other side of the same board, if there is
+/// room, or else the nearest place beside a board.
+pub(super) const NEXT: f64 = f64::INFINITY;
+/// On the floor under the middle of a name board. Only for what is lower than
+/// the board. The lot is as for `ANY`.
+pub(super) const BELOW: f64 = f64::NEG_INFINITY;
+
 /// The things of each platform and about how far from its middle they stand, in
-/// the direction of the first course. The free spot nearest to it is taken.
+/// the direction of the first course, or one of the words above.
 fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
     use Thing::*;
     match (line, stop) {
         // Between two benches (7143, 7147) and at the end of one (42907).
         ("K5", "558") => &[(Doors, 39.3), (Phone(PINK, ORANGE), 28.)],
+        // The cabinet beside a name board, the telephone past it (6676, 6677).
+        ("K5", "557") => &[(CABINET, 25.), (Phone(PINK, ORANGE), 29.)],
         // Past a name board and a hydrant (5836), beside a name board (36567).
         ("K7", "757") => &[(Phone(RED, YELLOW), 30.), (Case(0x746c57), -30.)],
         // Past a name board (6666), before the lift (6663).
@@ -98,16 +166,96 @@ fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         ("K3", "311") => &[(Phone(RED, YELLOW), 30.)],
         // Between a name board and a bench (6816).
         ("K2", "238") => &[(Pillar, -35.)],
+        // Beside a name board and the maps (29688).
+        ("K2", "207") => &[(CABINET, ANY)],
+        // The lamps right beside a name board (7322, 7324, 7327). The pillar stands
+        // past them in 7324. There is no room for both on that side of the board.
+        ("K2D", "234-1") => &[(Lamps, 30.7), (Pillar, 25.7)],
+        // Between a name board and the blue locker (7315).
+        ("K2D", "234-2") => &[(Lamps, 30.7)],
         // At the end of a picture, past a bench (7295).
         ("K4", "439") => &[(Bottle, 39.6)],
         // At the wall behind the stools (35385).
         ("K1" | "K1S" | "K1D", "128") => &[(Bottle, 30.)],
-        _ => &[],
+        // The case of lamps at one end of a name board (34003).
+        ("K1" | "K1S" | "K1D", "125") => &[(Lamps, ANY)],
+        // The same (34006). The tower stands past it (2096).
+        ("K1" | "K1S" | "K1D", "126") => &[(Lamps, ANY), (Tower, NEXT)],
+        // Against the wall (24527).
+        ("K1" | "K1S" | "K1D", "132") => &[(Tower, ANY)],
+        // Lamps at one end of the board (33487, 3515), a bottle at the other (3515).
+        ("K2", "202") => &[(Lamps, ANY), (Bottle, NEXT)],
+        // On both sides of the blue locker, about 25 m before stairs (18503).
+        ("K2", "203") => &[(Pillar, 40.), (Tower, NEXT)],
+        // Beside a name board (7531; 2776, 2821, 33993).
+        ("K2", "205" | "208") => &[(Lamps, ANY)],
+        // A name board between the two, the end of the platform behind them (31687).
+        ("K2", "227") => &[(Tower, 88.), (Pillar, NEXT)],
+        // Near a name board (41597, 33570).
+        ("K2", "236") => &[(Lamps, ANY), (Bottle, NEXT)],
+        // At the end of the maps, right before stairs (4189).
+        ("K2", "240") => &[(Bottle, 23.)],
+        // Beside a name board (33908).
+        ("K2", "242") => &[(Lamps, ANY)],
+        // Lamps past a name board (34009), the pillar past the notice beside one (25322).
+        ("K1" | "K1S" | "K1D", "127") => &[(Lamps, ANY), (Pillar, NEXT)],
+        // At one end of a name board (250; 33722).
+        ("K2", "204" | "225") => &[(Lamps, ANY)],
+        // Left of a name board (3648).
+        ("K2S", "211-3") => &[(Lamps, ANY)],
+        // Past the pier beside a name board (257).
+        ("K2D", "234-3") => &[(Lamps, ANY)],
+        // On the floor at one end of a name board (33906).
+        ("K2D", "234-4") => &[(Bottle, ANY)],
+        // At one end of a name board (33633; 33987; 24967, 805).
+        ("K3", "337" | "344" | "348") => &[(Lamps, ANY)],
+        // Below one end of a name board (5870), lamps past another (20114).
+        ("K3", "341") => &[(under_low::ORANGE_BASKET, ANY), (Lamps, ANY)],
+        // Past the relief case beside a name board (28560), beside one (851).
+        ("K3", "342" | "343") => &[(under_low::ORANGE_BASKET, ANY)],
+        // Below the two ends of a name board (330).
+        ("K4", "415") => &[(under_low::BLUE_BASKET, ANY), (Bottle, NEXT)],
+        // Left of a name board (33708).
+        ("K4", "416") => &[(Lamps, ANY)],
+        // Between the maps beside a name board and a bench (28517).
+        ("K4", "420") => &[(under_low::BLUE_BASKET, ANY)],
+        // Right of a name board (33370).
+        ("K4", "405") => &[(Pillar, ANY)],
+        // Lamps and a bottle at the ends of a name board (5933), the pillar beside
+        // another (2463). Beside the piers no board has both ends free.
+        ("K2", "206") => &[(Lamps, ANY), (Bottle, NEXT), (Pillar, ANY)],
+        // A machine, the relief case and a bottle in a row (780; 40149). The row
+        // is parted: the short platform has no such gap.
+        ("K2S", "211-4") => &[(Case(BLUE), ANY), (Bottle, NEXT), (Drinks(0xe9ebec), ANY)],
+        // Below one end of a name board (5519; 3572; 2625).
+        ("K3", "322") | ("K4", "418" | "432") => &[(Lamps, ANY)],
+        // Lamps beside a name board, the bottle at the end of a bench (20108).
+        ("K3", "325") => &[(Lamps, ANY), (Bottle, 36.)],
+        // A bottle below one end of a name board (5889).
+        ("K3", "349") => &[(Bottle, ANY)],
+        // Between a bench and a map (24606, 24614).
+        ("K3", "350") => &[(Pillar, ANY)],
+        // Against the renewed walls (38775; 38701).
+        ("K4", "413") => &[(Drinks(0xe9ebec), ANY)],
+        ("K4", "435") => &[(Drinks(0x8f949a), ANY)],
+        // In a row of machines (39916), for which the wall has no room.
+        ("K4", "427") => &[(under_low::BLUE_BASKET, ANY)],
+        // Between a name board and a hydrant (46543).
+        ("K3", "315") => &[(Phone(RED, YELLOW), ANY)],
+        // Between a name board and a bench (7336). The lamps hang below a notice
+        // near stairs (47196).
+        ("K4", "438") => &[(Bottle, ANY), (Lamps, -23.)],
+        // The steel case right under a name board (6981), the basket by the wall (6995).
+        ("K4", "406") => &[(under_low::GEAR, BELOW), (under_low::BASKET, ANY)],
+        _ => match under_b::things(line, stop) {
+            [] => under_c::things(line, stop),
+            list => list,
+        },
     }
 }
 
 /// Bays of the walls in station.rs.
-const BAY: f64 = 4.7;
+pub(super) const BAY: f64 = 4.7;
 /// The stairs take up from 11 m before the middle to 0.9 m past it. Lines 1, 2
 /// and 4 draw them the other way round for the trains back, so both sides are
 /// left free. After them the foot of the stairs and two metres.
@@ -115,6 +263,12 @@ const STAIRS: f64 = 11. + 11.07;
 /// The telephone of Seongnam hangs beside the stairs. It stands in nobody's way.
 fn nearest(line: &str, stop: &str) -> f64 {
     if (line, stop) == ("K7", "761") { 11. + 1.8 } else { STAIRS }
+}
+
+/// No photograph of the renewed walls at Onam (6980, 6995), Ssangmun (2886,
+/// 38775) and Seonbawi (33701, 38701) shows a poster.
+pub(crate) fn no_posters(line: &str, stop: &str) -> bool {
+    !bare() && !WEB_LOOK && matches!((line, stop), ("K4", "406" | "413" | "435"))
 }
 
 /// Both side walls of a platform as station.rs draws them.
@@ -132,9 +286,10 @@ pub(crate) struct Sides<'a> {
 /// What hangs or stands against the walls already, in metres from the middle.
 /// The boards are counted from one end, so trains of the two directions find
 /// them in other bays. The places of both are left free.
-fn taken(line: &str, stop: &str, half: f64, sides: &Sides) -> Vec<[f64; 2]> {
-    let late = matches!(line, "K5" | "K7" | "K8");
-    let plain = matches!(stop, "558" | "804");
+pub(super) fn taken(line: &str, stop: &str, half: f64, sides: &Sides) -> Vec<[f64; 2]> {
+    let late = matches!(line, "K5" | "K5M" | "K6" | "K7" | "K8");
+    // No posters or charts, by the rule of station.rs.
+    let plain = stop.parse::<u32>().is_ok_and(|n| line == "K8" && n < 810 || line == "K5" && n > 553);
     let end = js::floor((half - 3.) / BAY) as i32;
     let bays = (-end..=end).filter_map(|n| {
         let index = n + end;
@@ -145,27 +300,153 @@ fn taken(line: &str, stop: &str, half: f64, sides: &Sides) -> Vec<[f64; 2]> {
             return None;
         } else if index % 10 == 2 {
             if late { 1.55 } else { 2.35 }
-        } else if index % 5 == 2 || late && index % 6 != 0 {
+        } else if index % 5 == 2 || late && index % 6 != 0 || no_posters(line, stop) {
             return None;
         } else {
             1.7
         };
         Some((f64::from(n) * BAY, room))
     });
-    let bench = if line.starts_with("K1") { 2.3 } else { 1.1 };
-    let benches = [18.8, 37.6].map(|o| (o, bench));
+    let benches = BENCHES.map(|o| (o, bench(line)));
     let lockers = sides.lockers.map(|o| (o, 0.75)).into_iter().filter(|_| !late);
     let lift = platform_lift(line, stop).map(|lift| (lift.at, lift.width / 2. + 0.7));
-    bays.chain(benches).chain(lockers).chain(lift).flat_map(|(o, room)| [[o - room, o + room], [-o - room, room - o]]).collect()
-}
-/// The free place nearest to `near` for something that is `room` wide to each
-/// side, at least `least` from the middle.
-fn place(taken: &[[f64; 2]], half: f64, least: f64, near: f64, room: f64) -> Option<f64> {
-    let free = |u: &f64| {
-        let far = js::abs(*u);
-        far - room >= least && far + room <= half - 3. && taken.iter().all(|[from, to]| u + room <= *from || u - room >= *to)
+    let joints = joints(half);
+    let joint = |near: f64| joints.iter().copied().min_by(|p, q| js::abs(p - near).total_cmp(&js::abs(q - near)));
+    // Machines that stand in some joints between two posters, and steel piers in
+    // all of them at Euljiro 1-ga.
+    let more: Vec<(f64, f64)> = match (line, stop) {
+        ("K1" | "K1S" | "K1D", "126" | "128") => [-60., -47., 47., 60.].into_iter().filter_map(joint).map(|o| (o, 0.8)).collect(),
+        ("K2", "202") => joints.iter().map(|&o| (o, 0.3)).collect(),
+        // Broad piers at Sindang (248, 25344).
+        ("K2", "206") => joints.iter().map(|&o| (o, 0.65)).collect(),
+        // The dark wall with screens at Bangbae fills an open bay.
+        ("K2", "225") => (-end..=end).filter(|n| (n + end) % 10 == 7).map(|n| (f64::from(n) * BAY, 1.85)).collect(),
+        // Hydrants, pillars and the case of metro_kit.rs stand in joints.
+        _ if metro_kit(line, stop) => {
+            [(2., 0.75), (-7., 0.75), (9., 0.75), (5., 0.27), (-4., 0.27), (-6., 0.56)].map(|(n, room)| ((n + 0.5) * BAY, room)).to_vec()
+        }
+        _ => vec![],
     };
-    js::range(0., 1200.).flat_map(|k| [near + k * 0.05, near - k * 0.05]).find(free)
+    let own = under_b::fixed(line, stop, half, sides.lockers);
+    let piers = pier_row((line, stop)).map_or(vec![], |row| row.middles(half)).into_iter().map(|o| (o, 0.8));
+    let all = bays.chain(benches).chain(lockers).chain(lift).chain(more).chain(own).chain(piers);
+    all.flat_map(|(o, room)| [[o - room, o + room], [-o - room, room - o]]).collect()
+}
+/// Middles of the benches on either side, and half the length of one.
+const BENCHES: [f64; 2] = [18.8, 37.6];
+fn bench(line: &str) -> f64 {
+    if line.starts_with("K1") { 2.3 } else { 1.1 }
+}
+/// Joints between two bays of posters, as `locker_bay` in station.rs finds them.
+fn joints(half: f64) -> Vec<f64> {
+    let end = js::floor((half - 3.) / BAY) as i32;
+    let poster = |n: i32| n != 0 && (n + end) % 3 != 1 && (n + end) % 5 != 2;
+    (-end..end).filter(|&n| poster(n) && poster(n + 1)).map(|n| (f64::from(n) + 0.5) * BAY).collect()
+}
+/// Whether something `room` wide to each side can stand at `u`, at least `least`
+/// from the middle.
+fn free(taken: &[[f64; 2]], half: f64, least: f64, u: f64, room: f64) -> bool {
+    let far = js::abs(u);
+    far - room >= least && far + room <= half - 3. && taken.iter().all(|[from, to]| u + room <= *from || u - room >= *to)
+}
+/// The free place nearest to `near`.
+pub(super) fn place(taken: &[[f64; 2]], half: f64, least: f64, near: f64, room: f64) -> Option<f64> {
+    js::range(0., 1200.).flat_map(|k| [near + k * 0.05, near - k * 0.05]).find(|u| free(taken, half, least, *u, room))
+}
+
+/// A place by the middle of a name board.
+#[derive(Clone, Copy)]
+struct Site {
+    u: f64,
+    board: f64,
+}
+/// Lines whose stations have a model of their own for each direction.
+pub(super) fn two_models(line: &str) -> bool {
+    line.starts_with("K1") || line.starts_with("K2") || matches!(line, "K4" | "Kd")
+}
+/// Middles of the name boards in the direction of the first course. Lines 1, 2
+/// and 4 and the Suin-Bundang Line have a model for each direction, with the
+/// boards in other bays. Theirs are all counted.
+fn boards(line: &str, half: f64) -> Vec<f64> {
+    let end = js::floor((half - 3.) / BAY) as i32;
+    let own = |n: i32| n == 0 || (n + end) % 3 == 1;
+    let two = two_models(line);
+    (-end..=end).filter(|&n| own(n) || two && own(-n)).map(|n| f64::from(n) * BAY).collect()
+}
+/// All places right beside a name board, from one end of the platform to the
+/// other, up to three metres before the ends.
+fn beside(taken: &[[f64; 2]], boards: &[f64], half: f64, least: f64, room: f64) -> Vec<Site> {
+    let sides = boards.iter().flat_map(|&board| [(board, -1.), (board, 1.)]);
+    sides
+        .filter_map(|(board, s)| {
+            // Some boards have more on both sides of them.
+            let own = taken.iter().filter(|[from, to]| js::abs(from + to - 2. * board) < 0.01);
+            let reach = own.map(|[from, to]| (to - from) / 2.).fold(0_f64, |p, q| js::max(p, q));
+            let spots = [0.15, 0.08, 0.02].map(|gap| board + s * (reach + gap + room));
+            spots.into_iter().find(|u| free(taken, half, least, *u, room)).map(|u| Site { u, board })
+        })
+        .collect()
+}
+/// The places right under a name board. The board itself is all that may be there.
+fn below(taken: &[[f64; 2]], boards: &[f64], half: f64, least: f64, room: f64, [board, bench]: [f64; 2]) -> Vec<Site> {
+    let clear = |&u: &f64| {
+        let itself = |[from, to]: &[f64; 2]| js::abs(from + to - 2. * u) < 0.01 && js::abs(to - from - board - 0.1) < 0.01;
+        let rest: Vec<[f64; 2]> = taken.iter().copied().filter(|range| !itself(range)).collect();
+        BENCHES.iter().all(|o| js::abs(js::abs(u) - o) > bench + room) && free(&rest, half - 5., least, u, room)
+    };
+    boards.iter().copied().filter(clear).map(|u| Site { u, board: u }).collect()
+}
+/// One of `count`, by the number of the station. Steps of the golden section
+/// keep neighbours apart: with three places or more they never share one.
+pub(super) fn lot(stop: &str, count: usize) -> usize {
+    let n = stop.bytes().filter(u8::is_ascii_digit).fold(0_f64, |n, c| n * 10. + f64::from(c - b'0'));
+    let part = n * 0.618_033_988_75;
+    ((part - js::floor(part)) * count as f64) as usize % count
+}
+/// Where the things of a table stand, in the direction of the first course.
+/// `open` tells whether there is a wall of the platform at a place.
+pub(super) fn settle(line: &str, stop: &str, half: f64, sides: &Sides, list: &[(Thing, f64)], open: &dyn Fn(f64, f64) -> bool) -> Vec<(Thing, f64)> {
+    let least = nearest(line, stop);
+    let boards = boards(line, half);
+    let mut full = taken(line, stop, half, sides);
+    let mut last: Option<Site> = None;
+    let mut out = vec![];
+    for (i, &(thing, near)) in list.iter().enumerate() {
+        let room = thing.half();
+        let by = |room: f64| -> Vec<Site> {
+            let all: Vec<Site> = beside(&full, &boards, half, least, room).into_iter().filter(|site| open(site.u, room)).collect();
+            // Five more metres at either end only where a short platform has no other place.
+            let inner: Vec<Site> = all.iter().copied().filter(|site| js::abs(site.u) + room <= half - 8.).collect();
+            if inner.is_empty() { all } else { inner }
+        };
+        let drawn = |all: Vec<Site>| if all.is_empty() { None } else { Some(all[lot(stop, all.len())]) };
+        let site = if near == BELOW {
+            let mut all = below(&full, &boards, half, least, room, [sides.board, bench(line)]);
+            all.retain(|site| open(site.u, room));
+            drawn(all)
+        } else if let Some(last) = last.filter(|_| near == NEXT) {
+            // Another board counts as 200 m more.
+            let away = |site: &Site| js::abs(site.u - last.u) + if js::abs(site.board - last.board) < 0.01 { 0. } else { 200. };
+            by(room).into_iter().min_by(|p, q| away(p).total_cmp(&away(q)))
+        } else if near.is_nan() || near == NEXT {
+            let all = by(room);
+            // Boards with room for the next thing on their other side come first.
+            let across = list.get(i + 1).filter(|next| next.1 == NEXT).map_or(vec![], |next| by(next.0.half()));
+            let pair = |site: &Site| across.iter().any(|q| q.board == site.board && (q.u - q.board) * (site.u - site.board) < 0.);
+            let pairs: Vec<Site> = all.iter().copied().filter(pair).collect();
+            drawn(if pairs.is_empty() { all } else { pairs })
+        } else {
+            place(&full, half, least, near, room).map(|u| {
+                let board = boards.iter().copied().min_by(|p, q| js::abs(p - u).total_cmp(&js::abs(q - u)));
+                Site { u, board: board.unwrap_or(u) }
+            })
+        };
+        let Some(site) = site else { continue };
+        full.push([site.u - room - 0.4, site.u + room + 0.4]);
+        last = Some(site);
+        out.push((thing, site.u));
+    }
+    out
 }
 
 pub(crate) fn fit(b: &Batch, st: &Platform, sides: &Sides) {
@@ -174,14 +455,26 @@ pub(crate) fn fit(b: &Batch, st: &Platform, sides: &Sides) {
     if bare() || WEB_LOOK || list.is_empty() {
         return;
     }
-    let mut full = taken(line, stop, st.half, sides);
-    for &(thing, near) in list {
-        let Some(u) = place(&full, st.half, nearest(line, stop), near, thing.half()) else { continue };
+    // Across the track from an island or from the one platform of a terminus the
+    // wall stands right beside the trains.
+    let platform = |s: f64| match st.layout.as_deref() {
+        Some("island") => false,
+        Some("stacked") => s == -st.side,
+        _ => true,
+    };
+    let walls: Vec<_> = [(sides.walls[0], 1.), (sides.walls[1], -1.)]
+        .into_iter()
+        .filter(|&(_, s)| platform(s))
+        .map(|(wall, s)| (s, wall_runs(sides.form, sides.ends[0], sides.ends[1], st.d, wall, s, Some(b.course.dir))))
+        .collect();
+    let whole = |d: f64, room: f64| walls.iter().all(|(_, runs)| runs.iter().any(|run| d - room > run.a && d + room < run.z));
+    // On both sides of the middle, so that the lot is the same from either direction.
+    let open = |u: f64, room: f64| whole(st.d + u, room + 0.4) && whole(st.d - u, room + 0.4);
+    for (thing, u) in settle(line, stop, st.half, sides, list, &open) {
         let room = thing.half() + 0.4;
-        full.push([u - room, u + room]);
         let d = st.d + u * b.course.dir;
-        for (wall, s) in [(sides.walls[0], 1.), (sides.walls[1], -1.)] {
-            let runs = wall_runs(sides.form, sides.ends[0], sides.ends[1], st.d, wall, s, Some(b.course.dir));
+        for (s, runs) in &walls {
+            let s = *s;
             let Some(run) = runs.iter().find(|run| d - room > run.a && d + room < run.z) else { continue };
             let lean = sides.form.is_some_and(|form| form.tilt);
             draw(b, thing, d, run.x, s, sides.floor, lean);
@@ -206,17 +499,32 @@ pub(crate) fn back_wall(b: &Batch, st: &Platform, x: f64, s: f64, f: f64) {
         }
         // Magongnaru (35224): bags on shelves in a grey frame, beside a bench.
         ("Ke", "A042") => draw(b, Thing::Case(0x8d979f), at(44.), x, s, f, false),
-        _ => {}
+        (line, stop) => {
+            for &(thing, u, _) in under_c::walls(line, stop).iter().filter(|row| row.2.here(b, st, x)) {
+                draw(b, thing, at(u), x, s, f, false);
+            }
+        }
     }
 }
-/// Sosa (36536): the goods are let into the wall. Between the map and a bench.
+/// The walls of `fit_out`, on the Seohae Line and Incheon Line 1.
 pub(crate) fn seohae_wall(b: &Batch, st: &Platform, x: f64, s: f64, f: f64) {
-    if !bare() && !WEB_LOOK && (&*b.course.line.code, st.stop.code.as_str()) == ("Ki", "S16") {
-        draw(b, Thing::Niche, st.d - 2.45 * b.course.dir, x, s, f, false);
+    let list: &[(Thing, f64, Way)] = match (&*b.course.line.code, st.stop.code.as_str()) {
+        // Sosa (36536): the goods are let into the wall. Between the map and a bench.
+        ("Ki", "S16") => &[(Thing::Niche, -2.45, Way::Both)],
+        // Geomdan Lake Park (34646): at the end of a bench.
+        ("Ka", "I107") => &[(Thing::Tower, 9., Way::Both)],
+        (line, stop) => under_c::walls(line, stop),
+    };
+    if bare() || WEB_LOOK {
+        return;
+    }
+    for &(thing, u, _) in list.iter().filter(|row| row.2.here(b, st, x)) {
+        draw(b, thing, st.d + u * b.course.dir, x, s, f, false);
     }
 }
 /// Incheon (42226, 42227): a red plate on a round pier and an extinguisher
-/// below it. Which pier is an estimate. Both faces have them.
+/// below it. Which pier is an estimate. Both faces have them. A steel bin with
+/// a clear bag stands beside such a pier (34644).
 pub(crate) fn pier(b: &Batch, st: &Platform, d: f64, x: f64, r: f64, f: f64) {
     let here = (&*b.course.line.code, st.stop.code.as_str()) == ("Kd", "K272") && js::abs(d - st.d - 54. * b.course.dir) < 0.1;
     if bare() || WEB_LOOK || !here {
@@ -228,9 +536,12 @@ pub(crate) fn pier(b: &Batch, st: &Platform, d: f64, x: f64, r: f64, f: f64) {
         plate(b, d, face, s, f, RED);
         draw(b, Thing::Bottle, d, face, s, f, false);
     }
+    let at = d + (r + 0.32) * b.course.dir;
+    placed("under bin", at, x);
+    wire_bin(b, at, x, f);
 }
 
-fn draw(b: &Batch, thing: Thing, d: f64, x: f64, s: f64, f: f64, lean: bool) {
+pub(super) fn draw(b: &Batch, thing: Thing, d: f64, x: f64, s: f64, f: f64, lean: bool) {
     placed(thing.name(), d, x + s * thing.out());
     match thing {
         Thing::Phone(sign, body) => {
@@ -247,11 +558,14 @@ fn draw(b: &Batch, thing: Thing, d: f64, x: f64, s: f64, f: f64, lean: bool) {
         Thing::Heart => heart_stand(b, d, x + s * 0.3, s, f),
         Thing::Bottle => bottle(b, d, x + s * 0.17, f),
         Thing::Niche => niche(b, d, x, s, f),
+        Thing::Lamps => hand_lamps(b, d, x, s, f + 1.36),
+        Thing::Tower => tower_cooler(b, d, x + s * 0.26, s, f, 0xe6e7e4),
+        Thing::Own(piece) => (piece.draw)(b, d, x, s, f),
     }
 }
 
 /// A plate that stands out from the wall and is read along the platform.
-fn plate(b: &Batch, d: f64, x: f64, s: f64, f: f64, color: u32) {
+pub(super) fn plate(b: &Batch, d: f64, x: f64, s: f64, f: f64, color: u32) {
     let sign = print(b, "under-sos", 256., 256., handset);
     let (out, y) = (x + s * 0.22, f + 2.32);
     b.box_(Mat::STEEL, d, x + s * 0.02, y, 0.04, 0.2, 0.05, 0x9da1a2);
@@ -277,7 +591,7 @@ fn handset(p: &Pen, _: f64, _: f64) {
     p.fill_text("SOS", 128., 212., Some(220.));
 }
 /// Telephone with a black handset on the left and a dark dial.
-fn telephone(b: &Batch, d: f64, x: f64, s: f64, f: f64, color: u32) {
+pub(super) fn telephone(b: &Batch, d: f64, x: f64, s: f64, f: f64, color: u32) {
     let y = f + 1.36;
     b.box_(Mat::STEEL, d, x + s * 0.02, y, 0.04, 0.46, 0.3, 0x9da1a2);
     b.box_(Mat::PAINT, d, x + s * 0.09, y, 0.12, 0.38, 0.25, color);
@@ -287,7 +601,7 @@ fn telephone(b: &Batch, d: f64, x: f64, s: f64, f: f64, color: u32) {
 
 /// Case with bags of masks on five shelves (36567). The red strips say what it
 /// is for. The mark and the small print of the photograph are left out.
-fn relief_case(b: &Batch, d: f64, x: f64, s: f64, f: f64, frame: u32) {
+pub(super) fn relief_case(b: &Batch, d: f64, x: f64, s: f64, f: f64, frame: u32) {
     let front = print(b, "under-relief", 480., 700., shelves);
     b.box_(Mat::PAINT, d, x + s * 0.24, f + 0.97, 0.42, 1.82, 1.2, frame);
     b.box_(Mat::RUBBER, d, x + s * 0.24, f + 0.03, 0.4, 0.06, 1.16, 0x23272b);
@@ -326,7 +640,7 @@ fn shelves(p: &Pen, w: f64, h: f64) {
 
 /// Five steel doors with small panes, two above and three below, all but level
 /// with the wall (42907).
-fn steel_doors(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
+pub(super) fn steel_doors(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
     b.box_(Mat::STEEL, d, x + s * 0.03, f + 1.02, 0.06, 1.8, 1.3, 0xa9adae);
     for [at, h, wide, tall] in
         [[-0.32, 1.52, 0.62, 0.76], [0.32, 1.52, 0.62, 0.76], [-0.42, 0.63, 0.42, 0.98], [0.22, 0.86, 0.82, 0.52], [0.22, 0.34, 0.82, 0.4]]
@@ -341,7 +655,7 @@ fn steel_doors(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
 
 /// White doors level with the wall, a tall pane beside two others, under a
 /// blue strip (36536). The small print and the mark are left out.
-fn niche(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
+pub(super) fn niche(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
     let head = print(b, "under-strip", 640., 100., strip);
     b.box_(Mat::PAINT, d, x + s * 0.02, f + 1.26, 0.04, 1.2, 1.28, 0xe8e8e5);
     b.box_(Mat::PAINT, d, x + s * 0.02, f + 1.96, 0.04, 0.2, 1.28, BLUE);
@@ -364,8 +678,26 @@ fn strip(p: &Pen, w: f64, h: f64) {
     p.fill_text(TEXT, w / 2., h / 2., Some(w - 60.));
 }
 
+/// Dark steel cabinet with a small screen in its upper half (6677, 29688). What
+/// it does cannot be read in the photographs. Small print is left out.
+pub(super) fn cabinet(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
+    let (q, front) = (x + s * 0.36, x + s * 0.662);
+    b.box_(Mat::PAINT, d, q, f + 0.88, 0.6, 1.6, 0.76, 0x2d3135);
+    for [o, k] in [[-0.3, -0.22], [-0.3, 0.22], [0.3, -0.22], [0.3, 0.22]] {
+        b.box_(Mat::RUBBER, d + o, q + k, f + 0.04, 0.06, 0.08, 0.06, 0x17191b);
+    }
+    b.box_(Mat::RUBBER, d, front, f + 1.36, 0.006, 0.34, 0.5, 0x15181b);
+    b.box_(Mat::LIGHT, d, front + s * 0.004, f + 1.36, 0.004, 0.28, 0.43, 0x4a5866);
+    b.box_(Mat::RUBBER, d, front, f + 0.98, 0.004, 0.012, 0.74, 0x111315);
+    for k in 0..6 {
+        b.box_(Mat::RUBBER, d, front, f + 0.3 + f64::from(k) * 0.08, 0.004, 0.025, 0.56, 0x111315);
+    }
+    b.pole(Mat::STEEL, d, q, f + 1.74, 0.04, 0.12, 0x8d9294);
+    b.pole(Mat::PAINT, d, q, f + 1.82, 0.12, 0.05, 0x33373b);
+}
+
 /// Red stand with a defibrillator behind a small window over a white sheet.
-fn heart_stand(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
+pub(super) fn heart_stand(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
     let paint: u32 = 0xc42028;
     b.box_(Mat::PAINT, d, x, f + 0.02, 0.4, 0.04, 0.5, paint);
     b.box_(Mat::PAINT, d, x, f + 0.82, 0.12, 1.56, 0.42, paint);
@@ -389,8 +721,16 @@ mod tests {
     use std::sync::Arc;
 
     /// Half the length along the wall, half the depth, the lowest and the
-    /// highest part above the floor.
-    fn size(name: &str) -> [f64; 4] {
+    /// highest part above the floor. The tables have baskets of their own.
+    fn size(line: &str, name: &str) -> [f64; 4] {
+        let table = match &line[..2] {
+            "K1" | "K2" | "K3" | "K4" => under_low::SIZES,
+            "K5" | "K6" | "K7" | "K8" => under_b::SIZES,
+            _ => under_c::SIZES,
+        };
+        if let Some((_, size)) = table.iter().find(|(own, _)| *own == name) {
+            return *size;
+        }
         match name {
             "under phone" => [0.2, 0.32, 1.1, 2.52],
             "under pillar" => [0.21, 0.22, 0., 2.37],
@@ -399,6 +739,10 @@ mod tests {
             "under heart" => [0.26, 0.21, 0., 1.62],
             "under niche" => [0.66, 0.06, 0.6, 2.08],
             "under plate" => [0.2, 0.21, 2.12, 2.52],
+            "under lamps" => [0.26, 0.09, 1.1, 1.62],
+            "under cabinet" => [0.4, 0.32, 0., 1.86],
+            "under tower" => [0.31, 0.24, 0., 1.92],
+            "under bin" => [0.27, 0.27, 0., 0.78],
             _ => [0.14, 0.14, 0., 0.6],
         }
     }
@@ -417,9 +761,13 @@ mod tests {
     }
     /// Where the flights are, before and past the middle.
     fn flights(line: &str) -> [[f64; 2]; 2] {
+        if let Some((_, flights)) = under_c::FLIGHTS.iter().find(|(own, _)| *own == line) {
+            return *flights;
+        }
         match line {
             "Kd" | "Ke" => [[16., 25.8], [-25.8, -16.]],
             "Ki" => [[14.5, 35.5], [-35.5, -14.5]],
+            "Ka" => [[25.5, 46.5], [-46.5, -25.5]],
             _ => [[-11., 0.9], [-0.9, 11.]],
         }
     }
@@ -427,14 +775,48 @@ mod tests {
     fn feet(line: &str) -> &'static [f64] {
         if line == "Kd" { &[16., -16.] } else { &[-9.65] }
     }
+    /// The lot spreads the things over the platforms of a line. They stand right
+    /// beside a name board, and two of them by the same one where there is room.
+    #[test]
+    fn neighbours_differ() {
+        let stops = ["202", "204", "205", "207", "208", "236", "242"];
+        for half in [105., 108., 112., 116.] {
+            let joints = joints(half);
+            let joint = |near: f64| joints.iter().copied().min_by(|p, q| js::abs(p - near).total_cmp(&js::abs(q - near))).unwrap();
+            let sides = Sides { form: None, walls: [0.; 2], ends: [-half, half], floor: 0., board: 4.16, lockers: [-25.85, 30.55].map(joint) };
+            let boards = boards("K2", half);
+            let mut spots: Vec<i32> = vec![];
+            for stop in stops {
+                let list = things("K2", stop);
+                let found = settle("K2", stop, half, &sides, list, &|_, _| true);
+                assert_eq!(found.len(), list.len(), "{stop} at {half}");
+                for (thing, u) in &found {
+                    let away = boards.iter().map(|board| js::abs(board - u)).fold(f64::INFINITY, |p, q| js::min(p, q));
+                    assert!(away < sides.board / 2. + 0.05 + 0.15 + thing.half() + 0.3, "{stop} at {half}: {away:.2} m from a name board");
+                }
+                spots.push(js::round(found[0].1) as i32);
+            }
+            spots.sort_unstable();
+            spots.dedup();
+            assert!(spots.len() >= 4, "{half}: {spots:?}");
+        }
+        for (code, count) in (201..445).flat_map(|code| (3..40).map(move |count| (code, count))) {
+            assert_ne!(lot(&code.to_string(), count), lot(&(code + 1).to_string(), count), "{code} of {count}");
+        }
+    }
     /// Every wall has its things. They are at the same spot on the ground from
     /// either direction, away from the stairs and the doors, and in nothing else.
     #[test]
     fn the_walls_below_ground_have_room() {
         const ROOM: f64 = 11.07;
         const SAME: f64 = 5.;
-        const ROWS: [(&str, &str, &[&str]); 14] = [
+        const ROWS: &[(&str, &str, &[&str])] = &[
             ("K5", "558", &["under case", "under phone"]),
+            ("K5", "557", &["under cabinet", "under phone"]),
+            ("K2", "207", &["under cabinet"]),
+            ("K2D", "234-1", &["under lamps", "under pillar"]),
+            ("K2D", "234-2", &["under lamps"]),
+            ("Ka", "I107", &["under tower"]),
             ("K7", "757", &["under phone", "under case"]),
             ("K7", "760", &["under phone", "under case"]),
             ("K7", "761", &["under phone"]),
@@ -447,37 +829,124 @@ mod tests {
             ("Kd", "K211", &["under phone"]),
             ("Ki", "S16", &["under niche"]),
             ("Ke", "A042", &["under case"]),
-            ("Kd", "K272", &["under plate", "under bottle"]),
+            ("Kd", "K272", &["under plate", "under bottle", "under bin"]),
+            ("K1", "125", &["under lamps"]),
+            ("K1", "126", &["under lamps", "under tower"]),
+            ("K1", "132", &["under tower"]),
+            ("K2", "202", &["under lamps", "under bottle"]),
+            ("K2", "203", &["under pillar", "under tower"]),
+            ("K2", "205", &["under lamps"]),
+            ("K2", "208", &["under lamps"]),
+            ("K2", "227", &["under tower", "under pillar"]),
+            ("K2", "236", &["under lamps", "under bottle"]),
+            ("K2", "240", &["under bottle"]),
+            ("K2", "242", &["under lamps"]),
+            ("K3", "315", &["under phone"]),
+            ("K4", "438", &["under bottle", "under lamps"]),
+            ("K4", "406", &["under gear", "under basket"]),
+            ("K1", "127", &["under lamps", "under pillar"]),
+            ("K2", "204", &["under lamps"]),
+            ("K2", "225", &["under lamps"]),
+            ("K2S", "211-3", &["under lamps"]),
+            ("K2D", "234-3", &["under lamps"]),
+            ("K2D", "234-4", &["under bottle"]),
+            ("K3", "337", &["under lamps"]),
+            ("K3", "341", &["under basket", "under lamps"]),
+            ("K3", "342", &["under basket"]),
+            ("K3", "343", &["under basket"]),
+            ("K3", "344", &["under lamps"]),
+            ("K3", "348", &["under lamps"]),
+            ("K4", "405", &["under pillar"]),
+            ("K4", "415", &["under basket", "under bottle"]),
+            ("K4", "416", &["under lamps"]),
+            ("K4", "420", &["under basket"]),
+            ("K2", "206", &["under lamps", "under bottle", "under pillar"]),
+            ("K2S", "211-4", &["under case", "under bottle", "under drinks"]),
+            ("K3", "322", &["under lamps"]),
+            ("K3", "325", &["under lamps", "under bottle"]),
+            ("K3", "349", &["under bottle"]),
+            ("K3", "350", &["under pillar"]),
+            ("K4", "413", &["under drinks"]),
+            ("K4", "418", &["under lamps"]),
+            ("K4", "427", &["under basket"]),
+            ("K4", "432", &["under lamps"]),
+            ("K4", "435", &["under drinks"]),
         ];
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let net = seoul_network(&db);
         let kit = Surfaces::open();
         let mut wrong: Vec<String> = vec![];
-        for (line, code, names) in ROWS {
+        let mut courses: std::collections::HashMap<(&str, usize), Arc<Course>> = std::collections::HashMap::new();
+        for &(line, code, names) in ROWS.iter().chain(under_b::ROWS).chain(under_c::ROWS).chain(under_island::ROWS) {
             let mut seen: Vec<Vec<(&str, [f64; 2])>> = vec![];
             for dir in [1_f64, -1_f64] {
                 let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
-                let (plan, tracks) = departure(&db, line, start, dir, None, None);
-                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let make = || {
+                    let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                    Arc::new(Course::new(&plan.line, dir, &tracks))
+                };
+                let c = courses.entry((line, start)).or_insert_with(make).clone();
                 let st = c.stations.iter().find(|s| s.stop.code == code && !s.absent).unwrap_or_else(|| panic!("{line} {code}"));
+                let size = |name: &str| size(line, name);
                 PLACED.with_borrow_mut(Vec::clear);
                 drop(drawn());
                 drop(Station::new(&c, &kit, st, &net));
                 // From here on `c` and `st` are those of the model.
-                let Drawn { c, st, boxes, things, .. } = drawn().unwrap_or_else(|| panic!("{line} {code} gave no boxes"));
+                let model = drawn().unwrap_or_else(|| panic!("{line} {code} gave no boxes"));
+                // The things of an island: how many stand on each that has columns.
+                let island = under_island::ROWS.iter().any(|row| (row.0, row.1) == (line, code));
+                let each: Vec<(&str, Vec<usize>)> = names.iter().map(|name| (*name, model.each(name))).collect();
+                let Drawn { c, st, boxes, things, posts, strips, floors, .. } = model;
                 let (floor, gap) = (c.line.train.floor - 0.026, gap_at(&c, st.d));
                 let steps = flights(line);
                 let mut bad = |what: String| wrong.push(format!("{line} {dir:+} {code} {what}"));
                 let mut spots = vec![];
-                for name in names {
+                for (name, counts) in each.iter().filter(|_| island) {
+                    let want = names.iter().filter(|own| *own == name).count();
+                    let bare = |&[left, right]: &[f64; 2]| !posts.is_empty() && !posts.iter().any(|p| p[1] > left && p[1] < right);
+                    let right = floors.len() == counts.len() && floors.iter().zip(counts).all(|(span, count)| *count == if bare(span) { 0 } else { want });
+                    if !right || counts.iter().all(|count| *count == 0) {
+                        bad(format!("{name}: {counts:?} on the islands"));
+                    }
+                }
+                for name in names.iter().filter(|_| !island) {
                     let count = things.iter().filter(|t| t.0 == *name).count();
-                    if count != 2 {
-                        bad(format!("{name}: {count} on two walls"));
+                    // The bin stands alone in the middle of an island.
+                    let alone = *name == "under bin" || under_c::ONE.contains(&(line, code, *name));
+                    // So does the platform at the one road of a terminus.
+                    let walls = if alone || st.layout.as_deref() == Some("stacked") { 1 } else { 2 };
+                    if count != walls {
+                        bad(format!("{name}: {count} on {walls} walls"));
                     }
                 }
                 for &(name, d, x) in things.iter().filter(|t| t.0.starts_with("under ")) {
                     let u = (d - st.d) * c.dir;
-                    let [long, deep, low, high] = size(name);
+                    let [mut long, mut deep, low, high] = size(name);
+                    // At a column they look along the platform.
+                    if island && !under_island::walled(line, code) {
+                        (long, deep) = (deep, long);
+                    }
+                    if island {
+                        let span = floors.iter().find(|[left, right]| x > *left && x < *right);
+                        let least = span.map_or(0., |[left, right]| js::min(x - left, right - x) - deep);
+                        if least < under_island::PASS - 0.02 {
+                            bad(format!("{name} at {u:.1}: {least:.2} m to walk past"));
+                        }
+                        // On the floor they are clear of every column.
+                        let into = |p: &[f64; 3]| js::abs(d - p[0]) < p[2] + long - 0.03 && js::abs(x - p[1]) < p[2] + deep - 0.03;
+                        if low < 0.5 && posts.iter().any(into) {
+                            bad(format!("{name} at {u:.1} is in a column"));
+                        }
+                        // It is well away from a guiding strip, or a column that it
+                        // stands before is at least as wide on that side.
+                        for strip in &strips {
+                            let side = js::sign(strip - x);
+                            let hidden = |p: &[f64; 3]| js::abs(d - p[0]) < p[2] + 0.8 && (x + side * deep - p[1]) * side <= p[2] && js::abs(x - p[1]) < p[2];
+                            if js::abs(strip - x) - deep < 0.7 && !posts.iter().any(hidden) {
+                                bad(format!("{name} at {u:.1} crowds the guiding strip at {strip:.2}"));
+                            }
+                        }
+                    }
                     let away = steps.iter().map(|[from, to]| js::max(from - u, u - to)).fold(f64::INFINITY, js::min);
                     let hung = beside_stairs(line, code, name);
                     if away < if hung.is_some() { 1.5 } else { ROOM } {
@@ -522,6 +991,11 @@ mod tests {
                         }
                     }
                     for q in &boxes {
+                        // The sheets and the coat of the column a telephone hangs on.
+                        let on = |p: &[f64; 3]| js::abs(q.d - p[0]) + js::abs(q.l) / 2. < p[2] + 0.06 && js::abs(q.x - p[1]) + js::abs(q.w) / 2. < p[2] + 0.06;
+                        if low > 0.5 && posts.iter().any(on) {
+                            continue;
+                        }
                         let ([from, to], [foot, top], [left, right]) = (ends(q.d - d, q.l), ends(q.y - floor, q.h), ends(q.x - x, q.w));
                         let own = from > -long - 0.01 && to < long + 0.01 && foot > low - 0.01 && top < high + 0.01;
                         let meets = from < long - 0.02 && to > 0.02 - long && foot < high - 0.02 && top > low + 0.02;

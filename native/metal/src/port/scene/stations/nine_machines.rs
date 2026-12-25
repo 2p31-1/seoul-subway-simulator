@@ -31,8 +31,15 @@ fn row(code: &str) -> &'static [Kind] {
         "918" => &[Snack, Water, Air],
         "919" => &[Bin, Drinks, Water],
         "920" => &[Drinks, Air],
+        // Photo 39221.
+        "924" => &[Water, Drinks],
         _ => &[],
     }
+}
+/// Metres from the middle to the row at a side wall, against the first course.
+/// At Sapyeong it is further out, clear of the foot of the stairs.
+pub fn row_at(code: &str) -> f64 {
+    if code == "924" { 51. } else { 28.2 }
 }
 fn width(kind: Kind) -> f64 {
     match kind {

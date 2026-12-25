@@ -7,23 +7,41 @@ use super::homes::{Clear, DETAIL, slope};
 use super::room;
 use crate::geom::*;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
+use crate::model::Range;
+use crate::scene::avenue_trees::LEAVES;
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
 use crate::scene::props::{forecourt_cycles::kickboard, forecourt_transit::{TaxiRank, taxi_rank}, street_sites::striped_bollard};
 use crate::scene::road_traffic::park_on;
+use crate::scene::season::turf;
 use crate::scene::seoul_facades::tree;
+use crate::scene::street_finish::{LED, lamp_pool};
 use std::sync::{Arc, LazyLock};
 
 static ROUND: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CylinderGeometry(&[0.5, 0.5, 1., 14.]).bound()));
 static BOWL: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CylinderGeometry(&[0.5, 0.36, 1., 14.]).bound()));
 static BUSH: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(SphereGeometry(&[0.5, 10., 7.]).bound()));
+/// The bush in white, as the material of the leaves asks for
+/// the colours of the mesh.
+static PETALS: LazyLock<Arc<Geometry>> = LazyLock::new(|| white(SphereGeometry(&[0.5, 10., 7.])));
+/// A blossom from `CLOSE` on, where it is a few pixels wide.
+static DOT: LazyLock<Arc<Geometry>> = LazyLock::new(|| white(SphereGeometry(&[0.5, 6., 4.])));
+fn white(mut g: Geometry) -> Arc<Geometry> {
+    g.has.color = true;
+    Arc::new(g.bound())
+}
+/// Metres to the nearest blossom from where on all are drawn as dots.
+const CLOSE: f64 = 50.;
+/// Tiles this far away are not detailed any more.
+const GONE: f64 = 2000.;
 const STEEL: u32 = 0x5d6466;
 const WOOD: u32 = 0x9a6f48;
 const GRANITE: u32 = 0xaeaaa1;
 
 pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
     let mut ranks: Vec<[f64; 2]> = vec![];
+    let mut blooms = vec![];
     for &([x, z, angle], thing) in &plot.things {
         let size = match thing {
             Thing::Tree => 5.,
@@ -53,12 +71,19 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
             }
             Thing::Lamp => {
                 let top = 5.6;
+                // They burn with the street lamps and light the square (#24538).
+                let lit = !WEB_LOOK && b.kit.has(LED);
+                if lit {
+                    let [gx, gz] = slope(land, x, z);
+                    let up = *v3(-gx, 1., -gz).normalize();
+                    lamp_pool(b, v3(x, y + 0.05, z), *Quaternion::default().set_from_unit_vectors(v3(0., 1., 0.), up), 8., 8.);
+                }
                 b.solid(&ROUND, Mat::BASE, x, y + 0.2, z, 0.3, 0.4, 0.3, STEEL, 0.);
                 b.solid(&ROUND, Mat::BASE, x, y + top / 2., z, 0.13, top, 0.13, STEEL, 0.);
                 for side in [-1., 1.] {
                     part(Mat::BASE, side * 0.42, 0., top - 0.12, [0.84, 0.07, 0.09], STEEL);
                     part(Mat::BASE, side * 0.86, 0., top - 0.17, [0.62, 0.09, 0.26], 0x3f4649);
-                    part(Mat::LAMP, side * 0.86, 0., top - 0.225, [0.5, 0.02, 0.18], 0xfff3d8);
+                    part(if lit { LED } else { Mat::LAMP }, side * 0.86, 0., top - 0.225, [0.5, 0.02, 0.18], 0xfff3d8);
                 }
                 // Now and then shared scooters stand by the post, a little askew.
                 if rng.next() < 0.22 {
@@ -71,11 +96,13 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
             Thing::Planter => {
                 let wide = 1.1 + rng.next() * 0.5;
                 b.solid(&BOWL, Mat::BASE, x, y + 0.3, z, wide, 0.6, wide, [0x7b5236, 0x8d8a83, 0x6d4a33][(rng.next() * 3.) as usize], 0.);
-                b.solid(&BUSH, Mat::BASE, x, y + 0.66, z, wide * 0.94, 0.6, wide * 0.94, 0x4d6b35, 0.);
+                // The plants wither in winter.
+                let leaf = turf(b, Mat::BASE);
+                b.solid(&BUSH, leaf, x, y + 0.66, z, wide * 0.94, 0.6, wide * 0.94, 0x4d6b35, 0.);
                 let bloom = [0xb23a63, 0x8b4ea0, 0xd98a2b, 0xc9c26a][(rng.next() * 4.) as usize];
                 for i in 0..9 {
                     let (a, r) = (i as f64 * 2.4, wide * (0.12 + 0.03 * i as f64));
-                    b.solid(&BUSH, Mat::BASE, x + js::cos(a) * r, y + 0.93 - r * 0.22, z + js::sin(a) * r, 0.16, 0.13, 0.16, bloom, 0.);
+                    blooms.push((v3(x + js::cos(a) * r, y + 0.93 - r * 0.22, z + js::sin(a) * r), bloom));
                 }
             }
             Thing::Bench => {
@@ -134,5 +161,68 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
                 part(Mat::BASE, 2.9, 0.5, 2.45, [0.5, 0.62, 0.05], 0x2464a8);
             }
         }
+    }
+    flowers(b, &blooms);
+}
+/// The blossoms of a whole tile, which share one draw in either band.
+fn flowers(b: &Batch, blooms: &[(Vector3, u32)]) {
+    let Some((center, reach)) = around(blooms.iter().map(|b| b.0)) else { return };
+    let turn = CLOSE + reach;
+    // The flowers go with the leaves of the trees.
+    let petal = if b.kit.has(LEAVES) { LEAVES } else { Mat::BASE };
+    for (shape, band) in [(&*PETALS, [0., turn]), (&*DOT, [turn, GONE])] {
+        ranged(b, center, band, |b| {
+            for &(p, tint) in blooms {
+                b.solid(shape, petal, p.x, p.y, p.z, 0.16, 0.13, 0.16, tint, 0.);
+            }
+        });
+    }
+}
+/// The middle of some places and the metres to the furthest of them.
+fn around(places: impl Iterator<Item = Vector3> + Clone) -> Option<(Vector3, f64)> {
+    let n = places.clone().count() as f64;
+    let sum = places.clone().fold([0.; 3], |s, p| [s[0] + p.x, s[1] + p.y, s[2] + p.z]);
+    let center = v3(sum[0] / n, sum[1] / n, sum[2] / n);
+    (n > 0.).then(|| (center, places.map(|p| p.distance_to(center)).fold(0., js::max)))
+}
+/// Drawn while the camera is between `near` and `far` of `center`.
+fn ranged(b: &Batch, center: Vector3, [near, far]: [f64; 2], build: impl FnOnce(&Batch)) {
+    let part = Batch::new(&b.course, &b.kit, "Station square");
+    build(&part);
+    let mut model = part.finish();
+    for draw in &mut model.draws {
+        draw.range = Some(Range { center, near, far, hysteresis: 0. });
+    }
+    b.append(model);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Shape;
+    use crate::scene::storefronts::testing::batch;
+
+    /// All blossoms are in both bands, which meet, and nobody is closer than
+    /// `CLOSE` to one that is drawn as a dot.
+    #[test]
+    fn blossoms_get_simpler_only_from_afar() {
+        let at = [v3(3., 5., 1.), v3(43., 6., 1.), v3(10., 5., -30.)];
+        let b = batch();
+        flowers(&b, &at.map(|p| (p, 0xb23a63)));
+        let draws = b.finish().draws;
+        let [near, far] = &draws[..] else { panic!("{} draws", draws.len()) };
+        let [a, z] = [near, far].map(|d| d.range.unwrap());
+        assert!(a.near == 0. && a.far == z.near && z.near < z.far);
+        assert!(at.iter().all(|p| a.far - p.distance_to(a.center) >= CLOSE - 1e-9));
+        let cost = |d: &crate::model::Draw| {
+            assert_eq!(d.instances.len(), at.len());
+            let Shape::Standard(g) = &d.shape else { panic!("a mesh of its own") };
+            g.triangles()
+        };
+        assert!(cost(far) * 3 < cost(near), "{} {}", cost(far), cost(near));
+        // A tile without planters gets nothing.
+        let b = batch();
+        flowers(&b, &[]);
+        assert!(b.finish().draws.is_empty());
     }
 }

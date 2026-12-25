@@ -1,5 +1,5 @@
-//! Boxes and posts on the viaducts of the U Line and of Incheon Line 2, and the
-//! mast between the roads at Yangchon. They
+//! Boxes and posts on the viaducts of the U Line and of Incheon Line 2, the
+//! mast between the roads at Yangchon and the cases of the EverLine. They
 //! stand only where a cab view showed them. Places were read from the seconds
 //! of the films and from the perspective, so they are estimates.
 use super::super::trackside_kr::{self, Trackside};
@@ -59,12 +59,21 @@ const MAST: f64 = 2.24;
 /// 45544, 45547, 46769 and 5250. The distance was read from 45544.
 const ARM: f64 = 5.;
 
+/// White cases on the walks beside the crossovers of the EverLine: metres from the
+/// station towards Everland, and the road that has it on its right, 1 towards Everland.
+/// Films Jt-wJk5vgaQ at 120, 570, 573 and 1089 s and RPyeaOIIqRE at 24, 30 and 1245 s.
+const CASES: [(&str, f64, f64); 6] =
+    [("기흥", 45., 1.), ("기흥", 75., -1.), ("삼가", -320., -1.), ("고진", -80., -1.), ("고진", -125., 1.), ("전대·에버랜드", -50., 1.)];
+/// From the road to the middle of the walk, and the top of its slab.
+const WALK: [f64; 2] = [3.17, 1.14];
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
     Caps,
     Box,
     Mast,
     Arm,
+    Case,
 }
 #[derive(Clone, Copy, Debug)]
 struct Thing {
@@ -116,13 +125,29 @@ fn things(c: &Course) -> Things {
             }
         }
     }
+    if c.line.code == "Kk" {
+        // The line is counted from Giheung.
+        for (name, on, road) in CASES {
+            let Some(st) = c.stations.iter().find(|s| s.stop.name == name) else { continue };
+            let side = -road * c.dir;
+            let place = |d: f64| {
+                let gap = gap_at(c, d);
+                let away = js::sign(gap) * side * WALK[0];
+                if side < 0. { away } else { gap + away }
+            };
+            if let Some(d) = room(c, st.d + c.dir * on, c.dir, &place, 0.3, 2.7) {
+                out.push(Thing { kind: Kind::Case, d, x: place(d), y: WALK[1], face: -js::sign(gap_at(c, d)) * side });
+            }
+        }
+    }
     if c.line.code == "Km"
         && let Some(st) = c.stations.iter().find(|s| s.stop.name == "양촌")
     {
         // The line is counted from Yangchon.
         let place = |d: f64| gap_at(c, d) / 2.;
         if let Some(d) = room(c, st.d + c.dir * (st.half + ARM), c.dir, &place, 0.52, 2.) {
-            out.push(Thing { kind: Kind::Arm, d, x: place(d), y: DECK, face: 1. });
+            // Its case is on the side of Gurae (45544).
+            out.push(Thing { kind: Kind::Arm, d, x: place(d), y: DECK, face: -c.dir * c.layout_sign(d) });
         }
     }
     Things(out)
@@ -158,7 +183,7 @@ pub(crate) fn guideway_things(b: &Batch, a: f64, z: f64) {
         return;
     }
     let c = &*b.course;
-    if !c.line.code.starts_with("Kj") && !matches!(&*c.line.code, "Kb" | "Km") {
+    if !c.line.code.starts_with("Kj") && !matches!(&*c.line.code, "Kb" | "Kk" | "Km") {
         return;
     }
     let all = c.memo.get(|| things(c));
@@ -171,6 +196,7 @@ pub(crate) fn guideway_things(b: &Batch, a: f64, z: f64) {
                 Kind::Box => trackside_kr::mesh(Trackside::JunctionBox, lod),
                 Kind::Mast => verge_kr::mesh(Verge::RadioMast, lod),
                 Kind::Arm => verge_kr::mesh(Verge::ArmMast, lod),
+                Kind::Case => trackside_kr::mesh(Trackside::RelayCase, lod),
             };
             ranged(b, b.coord(t.d, t.x, t.y), "Guideway box", range, |b| made.set(b, &at));
         }
@@ -181,6 +207,7 @@ pub(crate) fn guideway_things(b: &Batch, a: f64, z: f64) {
 mod tests {
     use super::*;
     use crate::material::Surfaces;
+    use crate::scene::stations::everline_yard::walks;
     use crate::seoul::network::{Database, departure};
     use std::sync::Arc;
 
@@ -203,17 +230,19 @@ mod tests {
         let caps = STOPS.iter().filter(|s| s.1).count();
         let boxes = STOPS.iter().map(|s| usize::from(s.2) + usize::from(s.3)).sum::<usize>();
         for (line, dir, want) in [
-            ("Kj", 1., [caps, boxes, 0, 0]),
-            ("Kj", -1., [caps, boxes, 0, 0]),
-            ("KjD", 1., [caps, boxes, 0, 0]),
-            ("Kb", 1., [0, 0, MASTS.len(), 0]),
-            ("Kb", -1., [0, 0, MASTS.len(), 0]),
-            ("Km", 1., [0, 0, 0, 1]),
-            ("Km", -1., [0, 0, 0, 1]),
+            ("Kj", 1., [caps, boxes, 0, 0, 0]),
+            ("Kj", -1., [caps, boxes, 0, 0, 0]),
+            ("KjD", 1., [caps, boxes, 0, 0, 0]),
+            ("Kb", 1., [0, 0, MASTS.len(), 0, 0]),
+            ("Kb", -1., [0, 0, MASTS.len(), 0, 0]),
+            ("Kk", 1., [0, 0, 0, 0, CASES.len()]),
+            ("Kk", -1., [0, 0, 0, 0, CASES.len()]),
+            ("Km", 1., [0, 0, 0, 1, 0]),
+            ("Km", -1., [0, 0, 0, 1, 0]),
         ] {
             let c = course(line, dir);
             let all = things(&c).0;
-            assert_eq!([Kind::Caps, Kind::Box, Kind::Mast, Kind::Arm].map(|k| count(&all, k)), want, "{line} {dir}");
+            assert_eq!([Kind::Caps, Kind::Box, Kind::Mast, Kind::Arm, Kind::Case].map(|k| count(&all, k)), want, "{line} {dir}");
             for t in &all {
                 let st = c.nearest(t.d);
                 assert!(js::abs(t.d - st.d) > st.half + 1. && !c.tunnel(t.d), "{line} {t:?}");
@@ -224,7 +253,7 @@ mod tests {
     /// room that a board of one of them may ask for.
     #[test]
     fn both_directions_agree() {
-        for line in ["Kj", "Kb", "Km"] {
+        for line in ["Kj", "Kb", "Kk", "Km"] {
             let [there, back] = [1., -1.].map(|dir| {
                 let c = course(line, dir);
                 let b = Batch::new(&c, &Surfaces::open(), "guideway");
@@ -236,9 +265,64 @@ mod tests {
             }
         }
     }
+    /// Every case has a walk of the EverLine under it, and the walks lie at one place on
+    /// the map for both directions, 100 m of them at Gojin.
+    #[test]
+    fn cases_stand_on_the_walks() {
+        let mut wrong: Vec<String> = vec![];
+        let [there, back] = [1.0_f64, -1.0_f64].map(|dir| {
+            let c = course("Kk", dir);
+            let runs = walks(&c, true);
+            for t in things(&c).0 {
+                if !runs.iter().any(|[a, z]| t.d - 0.6_f64 > *a && t.d + 0.6_f64 < *z) {
+                    wrong.push(format!("{dir} {t:?}"));
+                }
+            }
+            let gojin = c.stations.iter().find(|s| s.stop.name == "고진").unwrap().d;
+            let long: f64 = runs.iter().filter(|[a, z]| js::abs((a + z) / 2.0_f64 - gojin) < 200.0_f64).map(|[a, z]| z - a).sum();
+            if js::abs(long - 100.0_f64) > 0.1_f64 || runs.len() != walks(&c, false).len() + 1 {
+                wrong.push(format!("{dir}: {long:.1} m at Gojin"));
+            }
+            runs.iter().flatten().map(|d| c.frame(*d)).map(|f| [f.x, f.z]).collect::<Vec<[f64; 2]>>()
+        });
+        for p in &there {
+            // The two roads run some 4 m apart, more at Giheung.
+            let off: f64 = back.iter().map(|q| js::hypot(&[p[0] - q[0], p[1] - q[1]])).fold(f64::INFINITY, js::min);
+            if off > 12.0_f64 {
+                wrong.push(format!("{p:.0?}: {off:.1} m"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+    /// The case of the mast at Yangchon hangs on the side of Gurae, out and back.
+    #[test]
+    fn the_case_at_yangchon_looks_to_gurae() {
+        let made = verge_kr::mesh(Verge::ArmMast, Lod::Mid);
+        for dir in [1.0_f64, -1.0_f64] {
+            let c = course("Km", dir);
+            let d: f64 = things(&c).0.iter().find(|t| t.kind == Kind::Arm).unwrap().d;
+            let b = Batch::new(&c, &Surfaces::open(), "guideway");
+            guideway_things(&b, d - 1.0_f64, d + 1.0_f64);
+            let model = b.finish();
+            let mut seen: usize = 0;
+            for draw in &model.draws {
+                if !matches!(&draw.shape, crate::model::Shape::Standard(shape) if made.first(shape)) {
+                    continue;
+                }
+                for i in &draw.instances {
+                    // The case lies at -X of the model.
+                    let p = c.frame(d);
+                    let along: f64 = -(f64::from(i.columns[0][0]) * p.dx + f64::from(i.columns[0][2]) * p.dz) * dir;
+                    assert!(along > 0.9_f64, "{dir}: {along:.2}");
+                    seen += 1;
+                }
+            }
+            assert!(seen > 0, "{dir}: no mast");
+        }
+    }
     #[test]
     fn other_lines_stay_as_they_are() {
-        for line in ["K1", "K2", "K4", "Kc", "Kh", "Ki", "Kk", "Kl", "Ke"] {
+        for line in ["K1", "K2", "K4", "Kc", "Kh", "Ki", "Kl", "Ke"] {
             let c = course(line, 1.);
             assert!(things(&c).0.is_empty(), "{line}");
             let b = Batch::new(&c, &Surfaces::open(), "guideway");
@@ -255,6 +339,7 @@ mod tests {
                 (trackside_kr::mesh(Trackside::JunctionBox, lod), 0.18),
                 (verge_kr::mesh(Verge::RadioMast, lod), 0.16),
                 (verge_kr::mesh(Verge::ArmMast, lod), 0.52),
+                (trackside_kr::mesh(Trackside::RelayCase, lod), 0.3),
             ] {
                 let [low, high] = made.bounds();
                 assert!(low[2] >= -half - 1e-6 && high[2] <= half + 1e-6, "{low:?} {high:?}");

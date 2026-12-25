@@ -2,10 +2,13 @@
 use crate::canvas::{Align, Baseline, Font, Gradient, Ink, Pen, Stack, canvas_map, css, rgba};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Blending, Mat, Material, WEB_LOOK, mat};
+use crate::material::{Blending, Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
+use crate::scene::props::form::finishes;
+use crate::scene::props::weathered::OPEN;
 use crate::scene::seoul_landmarks::pavement;
+use crate::scene::street_finish::LED;
 use std::fmt;
 use std::sync::{Arc, LazyLock};
 
@@ -348,6 +351,16 @@ fn draw_glow(c: &Pen) {
     c.set_fill_style(&g);
     c.fill_rect(0., 0., 128., 128.);
 }
+pub const COUNTERS: Mat = mat("Market counter glow");
+/// The light before a counter. `street_lighting` puts it out by day.
+pub fn counter_glow(kit: &Surfaces) -> Mat {
+    if !kit.has(COUNTERS) {
+        let map = Arc::new(canvas_map(128., 128., |c, _, _| draw_glow(c)));
+        let pool = Material { map: Some(map), transparent: true, depth_write: false, ..Material::basic() };
+        kit.set("Market counter glow", Material { blending: Blending::Additive, ..pool });
+    }
+    COUNTERS
+}
 pub fn korean_stalls(b: &Batch, land: &dyn Land, i: f64, j: f64) {
     for (surface, west) in draw_rows(b, land, i, j) {
         super::props::street_sites::at_market(b, surface, west);
@@ -488,8 +501,15 @@ fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row]) -> Vec<(M
                 Mat::BASE,
             );
             part(&SIGN_FACE, shelves(b, kind), 0., 1.33, front + 0.016, w - 0.19, 1.87, 1., 0xffffff, 0.);
-            box_(0., 2.49, -overhang / 2., w, 0.13, rear, if bar { 0x52728a } else { shade }, Mat::RUBBER);
-            part(&ROOF, Mat::RUBBER, 0., 2.33, f - overhang / 2., w, 0.055, overhang, shade, 0.28 / overhang);
+            // Rain and snow lie on the roof.
+            let cover = if WEB_LOOK {
+                Mat::RUBBER
+            } else {
+                finishes(&b.kit);
+                OPEN
+            };
+            box_(0., 2.49, -overhang / 2., w, 0.13, rear, if bar { 0x52728a } else { shade }, cover);
+            part(&ROOF, cover, 0., 2.33, f - overhang / 2., w, 0.055, overhang, shade, 0.28 / overhang);
             box_(0., 2.106, f - 0.04, w, 0.18, 0.06, shade, Mat::RUBBER);
             part(
                 &SIGN_FACE,
@@ -511,17 +531,14 @@ fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row]) -> Vec<(M
             );
             // A broad, soft pool under the fluorescent strips. The textured
             // additive pass keeps the pavers visible without a light per stall.
-            let glow = mat("Market counter glow");
-            if !b.kit.has(glow) {
-                let map = Arc::new(canvas_map(128., 128., |c, _, _| draw_glow(c)));
-                let pool = Material { map: Some(map), transparent: true, depth_write: false, ..Material::basic() };
-                b.kit.set("Market counter glow", Material { blending: Blending::Additive, ..pool });
-            }
+            let glow = counter_glow(&b.kit);
+            // The strips burn with the street lamps.
+            let tube = if !WEB_LOOK && b.kit.has(LED) { LED } else { Mat::LAMP };
             part(&SIGN_FACE, glow, 0., 0.012, f, w * 1.25, if bar { 3.45 } else { 2.8 }, 1., 0xa68767, -js::PI / 2.);
             for s in [-1., 1.] {
                 box_(s * (side - 0.085), 1.17, front + 0.065, 0.08, 2.34, 0.09, metal, Mat::STEEL);
                 box_(s * (side - 0.09), 1.16, -f + 0.07, 0.11, 2.32, 0.18, metal, Mat::BASE);
-                box_(s * w * 0.26, 1.81, front + 0.135, w * 0.28, 0.047, 0.1, 0xffcd85, Mat::LAMP);
+                box_(s * w * 0.26, 1.81, front + 0.135, w * 0.28, 0.047, 0.1, 0xffcd85, tube);
                 if fruit || cloth {
                     part(&ROUND, Mat::STRIP, s * w * 0.27, 1.865, f - 0.32, 0.135, 0.114, 0.135, 0xffdd89, 0.);
                     box_(s * w * 0.27, 2.055, f - 0.32, 0.023, 0.27, 0.023, 0x514c45, Mat::BASE);
@@ -770,6 +787,19 @@ mod tests {
             }
         }
         assert_eq!(seen, [[true; 2]; 2]);
+    }
+
+    #[test]
+    fn counters_light_the_ground_only_after_dark() {
+        use crate::scene::materials::LightMode;
+        use crate::scene::street_finish::{street_lighting, street_materials};
+        let kit = Surfaces::open();
+        street_materials(&kit);
+        let glow = counter_glow(&kit);
+        for (mode, lit) in [(LightMode::Day, false), (LightMode::Dusk, true), (LightMode::Night, true)] {
+            street_lighting(&kit, mode, 0.);
+            assert_eq!(kit.material(glow).visible, lit || WEB_LOOK);
+        }
     }
 
     #[test]

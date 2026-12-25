@@ -35,7 +35,7 @@ pub const TURF: [(Mat, Mat, &str); 5] = [
     (Mat::CEMENT, mat("turf-cement"), "turf-cement"),
 ];
 /// Plants with a material of their own.
-const PLANTS: [Mat; 4] = [mat("blade"), mat("creeper"), mat("Gyeongwon ivy"), mat("depot grass")];
+const PLANTS: [Mat; 5] = [mat("blade"), mat("creeper"), mat("Gyeongwon ivy"), mat("depot grass"), mat("rail-bank")];
 
 /// A material of plants that dry up in winter.
 pub fn grass(m: Material) -> Material {
@@ -59,7 +59,7 @@ pub fn turf(b: &Batch, base: Mat) -> Mat {
 /// Give the leaves and the ground the season where they have another.
 pub fn dress(kit: &Surfaces, skins: impl Iterator<Item = Mat>, now: Season) {
     let plain = skins.chain([FOLIAGE, LEAVES, NEEDLES]).chain(PLANTS).chain(TURF.map(|t| t.1)).map(|key| (key, false));
-    for (key, copy) in plain.chain([mat("creeper")].into_iter().chain(TURF.map(|t| t.1)).map(|key| (key, true))) {
+    for (key, copy) in plain.chain([mat("creeper"), mat("rail-bank")].into_iter().chain(TURF.map(|t| t.1)).map(|key| (key, true))) {
         if !kit.has(key) {
             continue;
         }

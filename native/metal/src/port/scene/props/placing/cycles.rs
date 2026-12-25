@@ -1,9 +1,10 @@
 //! How much of the cycles on a square is drawn. Some rows have more than forty
 //! of them, and a full cycle costs more than four thousand triangles. The ones
 //! nearest to the door are drawn in full, up to five or one bay, and the others
-//! as from further away. Long rows get a plain cycle there.
+//! with less. Long rows get a plain cycle there. From 25 m on all of them are
+//! drawn as from far away.
 use super::super::form::{Form, MATTE, Made};
-use super::super::street_kr::{Street, mesh, mesh_of};
+use super::super::street_kr::{Street, in_a_row, mesh, mesh_of};
 use super::Lod;
 use crate::js;
 use std::sync::Arc;
@@ -16,6 +17,17 @@ const CLOSE: usize = 5;
 /// for one more, as its roof and its rack cost about as much as a cycle.
 const FEW: usize = 16;
 
+/// How a cycle or a rack is drawn.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Detail {
+    Full,
+    /// Behind the first ones, but close enough to be walked up to.
+    Row,
+    /// From where the second band of `add_detail` begins.
+    Far,
+    /// The stand-in for the cycles of long rows.
+    Plain,
+}
 pub(super) struct Plan {
     /// Metres from the door to the last full one.
     reach: f64,
@@ -40,23 +52,36 @@ impl Plan {
     pub(super) fn close(&self, off: f64) -> bool {
         off <= self.reach
     }
-    /// Detail of the cycles there, none for the plain ones.
-    pub(super) fn detail(&self, off: f64, lod: Lod) -> Option<Lod> {
-        if self.close(off) {
-            Some(lod)
-        } else if self.plain {
-            None
-        } else {
-            Some(Lod::Mid)
+    /// Detail of the cycles there in one of the two bands of `add_detail`.
+    pub(super) fn detail(&self, off: f64, lod: Lod) -> Detail {
+        if self.plain && !self.close(off) { Detail::Plain } else { self.rack(off, lod) }
+    }
+    /// Detail of their rack.
+    pub(super) fn rack(&self, off: f64, lod: Lod) -> Detail {
+        match lod {
+            Lod::Mid => Detail::Far,
+            Lod::Near if self.close(off) => Detail::Full,
+            Lod::Near => Detail::Row,
         }
     }
 }
 
 /// The cycle of the streets in this detail, or the plain one.
-pub(super) fn model(detail: Option<Lod>) -> Arc<Made> {
+pub(super) fn model(detail: Detail) -> Arc<Made> {
     match detail {
-        Some(lod) => mesh(Street::Cycle, lod),
-        None => mesh_of("plain cycle", Lod::Mid, |f, _| plain(f)),
+        Detail::Plain => mesh_of("plain cycle", Lod::Mid, |f, _| plain(f)),
+        _ => made(Street::Cycle, detail),
+    }
+}
+/// The rack in this detail. No rack is plain.
+pub(super) fn rack(detail: Detail) -> Arc<Made> {
+    made(Street::CycleRack, detail)
+}
+fn made(kind: Street, detail: Detail) -> Arc<Made> {
+    match detail {
+        Detail::Full => mesh(kind, Lod::Near),
+        Detail::Row => in_a_row(kind),
+        Detail::Far | Detail::Plain => mesh(kind, Lod::Mid),
     }
 }
 /// Wheels, frame, bar and saddle where the cycle of `street_kr` has them.
@@ -90,11 +115,13 @@ mod tests {
         let row = |n: usize, each: usize| Plan::new((0..n).map(|i| (3. + i as f64, each)).collect());
         // Sixteen in the open: five in full, the others as from further away.
         let open = row(16, 1);
-        let full = (0..16).filter(|i| open.detail(3. + f64::from(*i), Lod::Near) == Some(Lod::Near)).count();
-        assert_eq!((full, open.detail(9., Lod::Near)), (5, Some(Lod::Mid)));
+        let full = (0..16).filter(|i| open.detail(3. + f64::from(*i), Lod::Near) == Detail::Full).count();
+        assert_eq!((full, open.detail(9., Lod::Near)), (5, Detail::Row));
+        assert!([3., 9.].iter().all(|off| open.detail(*off, Lod::Mid) == Detail::Far));
         // Nine bays: one in full, the others plain.
         let long = row(9, BAY);
-        assert!(long.close(3.) && !long.close(4.) && long.detail(4., Lod::Near).is_none());
+        assert!(long.close(3.) && !long.close(4.) && long.detail(4., Lod::Near) == Detail::Plain);
+        assert!(long.rack(4., Lod::Near) == Detail::Row && long.rack(3., Lod::Mid) == Detail::Far);
         // Things without cycles have no say.
         assert!(!Plan::new(vec![(1., 0)]).close(1.));
     }
@@ -102,8 +129,15 @@ mod tests {
     /// Its wheels are on the ground at the same places, and it is cheap.
     #[test]
     fn the_plain_cycle_stands_in_for_the_other() {
-        let (plain, whole) = (model(None), model(Some(Lod::Mid)));
+        let (plain, whole) = (model(Detail::Plain), model(Detail::Far));
         assert!(plain.triangles() <= 180, "{}", plain.triangles());
+        // Every step costs less than the one before it, and all are alike in size.
+        let steps = [Detail::Full, Detail::Row, Detail::Far].map(model);
+        assert!(steps.windows(2).all(|w| w[1].triangles() * 2 < w[0].triangles() * 3 / 2), "{:?}", steps.map(|m| m.triangles()));
+        let boxes = [Detail::Full, Detail::Row, Detail::Far].map(|detail| model(detail).bounds());
+        for (a, b) in boxes.iter().flatten().zip(boxes.iter().skip(1).flatten()) {
+            assert!((0..3).all(|i| js::abs(a[i] - b[i]) < 0.03), "{boxes:?}");
+        }
         let ([low, high], [least, most]) = (plain.bounds(), whole.bounds());
         assert!(low[1] > -0.01 && low[1] < 0.03, "{low:?}");
         for i in [0, 2] {

@@ -9,7 +9,7 @@
 //! and pillars of the exits themselves are those of `subway_entrances`.
 use super::super::form::{Form, GLOSSY, LENS, MATTE, METAL, Made};
 use super::super::street_kr::{Street, mesh, mesh_of};
-use super::cycles::model;
+use super::cycles::{Detail, model};
 use super::forecourt::{
     FOOT, Look, Square,
     Thing::{Banded, Metro, Rack},
@@ -464,6 +464,15 @@ impl Extra {
             Stub => mesh_of("worn yellow post", lod, stub),
         }
     }
+    /// How far before its foot a lamp lights the ground.
+    pub(super) fn shines(self) -> Option<f64> {
+        match self {
+            Lamp(_) | Leaf | Arm | Bell => Some(0.4),
+            Lantern => Some(0.5),
+            Twin(_) => Some(0.),
+            _ => None,
+        }
+    }
     /// Draws one part. The cycles have a function of their own.
     pub(super) fn draw(self, b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod) {
         let made = self.mesh(lod, self.form(seed));
@@ -491,7 +500,7 @@ fn wares(lod: Lod, form: u32) -> Arc<Made> {
     mesh_of(&format!("stall goods {form}"), lod, |f, near| goods(f, near, form as usize))
 }
 /// One place of a row of `n` cycles. `pose` turns it to the back of the row.
-pub(super) fn cycle(b: &Batch, pose: &Matrix4, seed: u32, detail: Option<Lod>, n: u32) {
+pub(super) fn cycle(b: &Batch, pose: &Matrix4, seed: u32, detail: Detail, n: u32) {
     // One place in eight of a row is free.
     if n > 1 && chance(seed, 30, 0.125) {
         return;
@@ -861,7 +870,7 @@ mod tests {
             let (mut stand, mut back) = (0_i32, 0_i32);
             for i in 0_u32..120 {
                 let b = batch();
-                cycle(&b, &Matrix4::new(), i * 7919, Some(Lod::Mid), n);
+                cycle(&b, &Matrix4::new(), i * 7919, Detail::Row, n);
                 let draws = b.finish().draws;
                 let Some(first) = draws.first() else { continue };
                 stand += 1_i32;

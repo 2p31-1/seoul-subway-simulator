@@ -131,6 +131,13 @@ pub(crate) fn ducted(c: &Course) -> bool {
     c.line.code != "Kh"
 }
 
+/// Where the lengths of the trough are counted from: the station that a train down the
+/// line has passed last, also for one that runs up it.
+fn grid(c: &Course, d: f64) -> f64 {
+    let p = c.before(d);
+    if c.dir > 0. { p.d } else { c.stations.get(p.index + 1).unwrap_or(p).d }
+}
+
 /// The shoulder on one `side` between `a` and `z`, beside the outermost track
 /// there. False on the side without the cables, which keeps its plain drain.
 pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool {
@@ -142,7 +149,7 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
     if side != cable_side(c, (a + z) / 2.) {
         return false;
     }
-    let from = c.before((a + z) / 2.).d;
+    let from = grid(c, (a + z) / 2.);
     let first = js::ceil((a - from) / TROUGH - 0.5);
     let mut d = from + (first + 0.5) * TROUGH;
     while d < z {
@@ -151,14 +158,17 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
             // A case takes the place of one length of the trough.
             let at = case_at(b, d);
             let kind = if at { Trackside::RelayCase } else { Trackside::Trough };
-            let turned = if at && side * c.layout_sign(d) > 0. { js::PI } else { 0. };
-            let cased = at && super::lineside::cases(b, d, |d| along_track(b, d, x, GROUND, turned));
+            let right = side * c.layout_sign(d);
+            // The front of a case looks at the track. The lids lie down the line.
+            let about = if at { right > 0. } else { c.dir < 0. };
+            let turned = if about { js::PI } else { 0. };
+            let cased = at && super::lineside::cases(b, d, right, |d| along_track(b, d, x, GROUND, turned));
             if !cased && (at || ducted(c)) {
                 mesh(kind, Lod::Mid).set(b, &along_track(b, d, x, GROUND, turned));
             }
             // The coil between the rails is wired to a box behind the trough.
             if coil_beside(b, d - TROUGH / 2., d + TROUGH / 2.) && carried(c, d, side, outer, LINE + BEHIND, SLOPE) {
-                let out = if side * c.layout_sign(d) > 0. { js::PI } else { 0. };
+                let out = if right > 0. { js::PI } else { 0. };
                 mesh(Trackside::JunctionBox, Lod::Mid).set(b, &along_track(b, d, x + side * BEHIND, SLOPE, out));
             }
         }
@@ -461,7 +471,7 @@ mod tests {
                     let mut b = Batch::new(&home.course, &kit, "");
                     b.train = Some((c.clone(), home.clone()));
                     let at: f64 = home.reference(d);
-                    let from: f64 = home.course.before(at).d;
+                    let from: f64 = grid(&home.course, at);
                     let piece: f64 = from + (((at - from) / TROUGH).floor() + 0.5_f64) * TROUGH;
                     if ![-1.0_f64, 0.0_f64, 1.0_f64].iter().any(|n| case_at(&b, piece + n * TROUGH)) {
                         wrong.push(format!("{line} {dir:+} {d:.1}: a signal without a case"));

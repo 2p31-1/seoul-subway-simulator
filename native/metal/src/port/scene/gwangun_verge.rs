@@ -90,7 +90,7 @@ fn shed(b: &Batch, from: f64, near: f64, far: f64, side: f64) {
     let strip = |key: Mat, points: &[[f64; 2]], color: u32, tile: f64| {
         let mut p: Vec<ProfilePoint> = points.iter().map(|&[x, y]| P(x, y)).collect();
         for _ in 0..2 {
-            let line = Sweep { shift: Some(&front), stretch: Some(&wide), uv_origin: from, height: Some(&height), ..Sweep::default() };
+            let line = Sweep { shift: Some(&front), stretch: Some(&wide), uv_origin: from, back: b.back(), height: Some(&height), ..Sweep::default() };
             b.sweep_with(key, a, z, &p, color, tile, 4., line);
             p.reverse();
         }

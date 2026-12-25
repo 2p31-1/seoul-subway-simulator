@@ -13,15 +13,20 @@ use super::super::Frame;
 use super::super::form::{Form, GLOSSY, MATTE, METAL};
 use super::super::square_kr::{self, Stand};
 use super::super::street_kr::{Street, mesh, mesh_of};
-use super::cycles::{self, model};
+use super::super::street_more_kr::More;
+use super::cycles::{self, Detail, model, rack};
 use super::sites::WITH_STREETS;
 use super::sites_gyeongui;
 use super::sites_l1::{DOORS, Door, bin, kiosk};
 use super::sites_metro::{self, Extra, METRO};
 use super::sites_metro_b::METRO_B;
+use super::sites_metro_c::METRO_C;
+use super::sites_metro_d::METRO_D;
+use super::sites_metro_e::METRO_E;
 use super::sites_left;
 use super::sites_outer::{self, FRONTS, MOUTHS};
 use super::sites_rest;
+use super::sites_street;
 use super::sites_suin;
 use super::sites_under;
 use super::sites_viaduct;
@@ -33,7 +38,9 @@ use crate::scene::avenue_trees::LEAVES;
 use crate::scene::building_clearance::inside_building;
 use crate::scene::geometry::random;
 use crate::scene::land::Land;
+use crate::scene::season::turf;
 use crate::scene::seoul_facades::{FOLIAGE, SeoulBlock, tree};
+use crate::scene::street_finish::{LED, MARKING, road_light_material};
 use crate::scene::subway_entrances::{Entry, entrances as every_exit};
 use std::sync::LazyLock;
 
@@ -78,6 +85,8 @@ pub(super) enum Thing {
     Kiosk,
     /// What stands around the exits of underground stations.
     Metro(Extra),
+    /// Things of the pavement that several stations have.
+    Other(More),
 }
 use Thing::*;
 
@@ -103,6 +112,7 @@ impl Thing {
             Bin(_) => [0.3, 0.25],
             Kiosk => [1.25, 0.95],
             Metro(extra) => extra.half(),
+            Other(more) => more.half(),
         }
     }
 }
@@ -219,7 +229,8 @@ static SQUARES: &[Square] = &[
 /// The squares of all tables. The switch of the street stations takes away
 /// those of the underground ones too.
 fn squares() -> impl Iterator<Item = &'static Square> {
-    SQUARES.iter().chain(METRO.iter().chain(METRO_B).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).filter(|_| WITH_STREETS))
+    SQUARES.iter().chain(METRO.iter().chain(METRO_B)
+        .chain(METRO_C).chain(METRO_D).chain(METRO_E).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).chain(sites_street::SQUARES).filter(|_| WITH_STREETS))
 }
 
 /// On the ground before an entrance: the place `right` and `out` of its door.
@@ -323,7 +334,8 @@ pub(crate) fn taken(x: f64, z: f64, radius: f64) -> bool {
 /// The steepest square a row of cycles follows.
 const STEEP: f64 = 0.25;
 /// Where one part stands: the ground at its middle, and how that rises to its
-/// right and to its front. Only a row of cycles asks for the slope.
+/// right and to its front. Only a row of cycles and the light of a lamp ask for
+/// the slope.
 #[derive(Clone, Copy)]
 struct Seat {
     at: Vector3,
@@ -341,6 +353,7 @@ impl Seat {
             Rack(_) | Shed(_) | Hood(_) | Banded(_) | Metro(Extra::Cycles(_)) => {
                 [slope(y(-1.5, 0.), y(1.5, 0.), 3.), slope(y(0., -0.9), y(0., 0.9), 1.8)]
             }
+            Metro(extra) if extra.shines().is_some() => [slope(y(-1.5, 0.), y(1.5, 0.), 3.), slope(y(0., -1.5), y(0., 1.5), 3.)],
             _ => [0.; 2],
         };
         Self { at: v3(x, y(0., 0.), z), rise }
@@ -370,7 +383,8 @@ pub(crate) fn square(b: &Batch, land: &dyn Land, e: &Entry) {
     if super::super::BARE.get() {
         return;
     }
-    if let Some(square) = squares().find(|s| s.station == e.station && s.exit == e.exit) {
+    // An exit may have a row in `sites_street` besides its own.
+    for square in squares().filter(|s| s.station == e.station && s.exit == e.exit) {
         stand(b, land, e, square.spots);
     }
 }
@@ -466,7 +480,7 @@ fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
             for (lod, near, far) in [(Lod::Near, 0., 25.), (Lod::Mid, 25., FAR)] {
                 let part = Batch::new(&b.course, &b.kit, "Station planter");
                 for p in places {
-                    draw(&part, p, yaw, seed(p.at), (lod, None), thing);
+                    draw(&part, p, yaw, seed(p.at), (lod, [Detail::Plain; 2]), thing);
                     grown(&part, p.at, thing);
                 }
                 let mut model = part.finish();
@@ -484,7 +498,7 @@ fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
             for p in places {
                 // Only the first bay has its roof and its rack in full.
                 let own = if room_for(thing) == cycles::BAY && !plan.close(off(p)) { Lod::Mid } else { lod };
-                draw(b, p, yaw, seed(p.at), (own, plan.detail(off(p), lod)), thing);
+                draw(b, p, yaw, seed(p.at), (own, [plan.rack(off(p), lod), plan.detail(off(p), lod)]), thing);
             }
         });
     }
@@ -501,8 +515,8 @@ fn grown(b: &Batch, p: Vector3, thing: Thing) {
     }
 }
 
-/// The second detail is that of the cycles, see `cycles`.
-fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, cycles): (Lod, Option<Lod>), thing: Thing) {
+/// The other details are those of the racks and of the cycles, see `cycles`.
+fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, [racks, cycles]): (Lod, [Detail; 2]), thing: Thing) {
     let p = seat.at;
     let f = Frame::new(b, p, yaw);
     match thing {
@@ -517,7 +531,7 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, cycles): (Lod, Option
                 square_kr::mesh(Stand::Band, lod).put(b, p, yaw);
             }
             // The rack and the cycles are under it. The roof is level, they lie on the slope.
-            mesh(Street::CycleRack, lod).sheltered_at(b, &seat.pose(yaw, 0., -0.45, false), 0xffffff);
+            rack(racks).sheltered_at(b, &seat.pose(yaw, 0., -0.45, false), 0xffffff);
             // One place in five is free. The tints make the cycles of the
             // city into those of other people.
             for i in 0..5 {
@@ -538,7 +552,7 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, cycles): (Lod, Option
             }
         }
         Cabin => {
-            square_kr::mesh(Stand::Cabin, lod).put(b, p, yaw);
+            square_kr::mesh(Stand::Cabin, lod).lit(b, p, yaw, SCREEN);
             for (x, y, z, w, h, d) in
                 [(0., 1.1, 0.6, 1.6, 1.8, 0.012), (-0.87, 1.475, 0., 0.012, 0.67, 1.1), (0.87, 1.475, 0., 0.012, 0.67, 1.1)]
             {
@@ -550,7 +564,11 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, cycles): (Lod, Option
         Slab => square_kr::mesh(Stand::Map, lod).put(b, p, yaw),
         Gallery => square_kr::mesh(Stand::Wall, lod).put(b, p, yaw),
         Stone => mesh_of("concrete block", lod, stone).put(b, p, yaw),
-        Planter => mesh_of("wooden planter", lod, planter).put(b, p, yaw),
+        Planter => {
+            mesh_of("wooden planter", lod, planter).put(b, p, yaw);
+            // Its grass is straw in winter.
+            b.block(turf(b, Mat::BASE), p.x, p.y + 0.79, p.z, 1.26, 0.04, 1.26, 0x55713a, yaw);
+        }
         // The same box from both sides, but not the same shrubs.
         Trough => square_kr::mesh(Stand::Trough, lod).put(b, p, yaw + sites_metro::half_turn(seed)),
         Ring => mesh_of("round bench", lod, ring).put(b, p, yaw),
@@ -568,7 +586,29 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, cycles): (Lod, Option
         Bin(dome) => mesh_of(&format!("street bin {dome:x}"), lod, |f, near| bin(f, near, dome)).put(b, p, yaw),
         Kiosk => mesh_of("street kiosk", lod, kiosk).put(b, p, yaw),
         Metro(Extra::Cycles(n)) => sites_metro::cycle(b, &seat.pose(yaw, 0., 0., true), seed, cycles, n),
-        Metro(extra) => extra.draw(b, p, yaw, seed, lod),
+        Metro(extra) => {
+            extra.draw(b, p, yaw, seed, lod);
+            if let Some(front) = extra.shines() {
+                pool(b, &seat.pose(yaw, 0., front, false));
+            }
+        }
+        Other(more) => more.draw(b, p, yaw, seed, lod),
+    }
+}
+
+/// The screens of the machines in a booth. They burn with the street lamps, a
+/// little over white at night (#53958, #42969).
+const SCREEN: u32 = 0x9fb0b8;
+/// The light of a low lamp on the ground after dark, 5 m across, est. (#2564,
+/// #2562). It is that of the street lamps, which `street_lighting` puts out by
+/// day.
+fn pool(b: &Batch, pose: &Matrix4) {
+    const WIDE: f64 = 5.;
+    if b.kit.has(LED) {
+        let mut m = *Matrix4::new().make_translation(0., 0.08, 0.);
+        m.premultiply(*pose);
+        m.scale(v3(WIDE, 1., WIDE));
+        b.add(&MARKING, road_light_material(&b.kit), &m, 0xffffff);
     }
 }
 
@@ -701,7 +741,6 @@ fn planter(f: &mut Form, near: bool) {
         f.block(MATTE, wood, [0., 0.82, s * 0.69], [1.5, 0.06, 0.12], 0.);
         f.block(MATTE, wood, [s * 0.69, 0.82, 0.], [0.12, 0.06, 1.26], 0.);
     }
-    f.block(MATTE, 0x55713a, [0., 0.79, 0.], [1.26, 0.04, 1.26], 0.);
     f.rod(MATTE, 0x6d5a48, [0., 0.8, 0.], [0., 2.1, 0.], 0.035, if near { 8 } else { 4 });
 }
 /// 2.2 m across, est., with the trunk of an old tree inside.
@@ -866,10 +905,10 @@ mod tests {
             let mut feet = 0;
             for draw in &b.finish().draws {
                 let crate::model::Shape::Standard(shape) = &draw.shape else { continue };
-                let on = |kind: Street| [Lod::Near, Lod::Mid].iter().any(|lod| mesh(kind, *lod).first(shape));
-                let ends = if on(Street::Cycle) || model(None).first(shape) {
+                let kinds = [Detail::Full, Detail::Row, Detail::Far, Detail::Plain];
+                let ends = if kinds.iter().any(|kind| model(*kind).first(shape)) {
                     [[0., -0.55], [0., 0.55]]
-                } else if on(Street::CycleRack) {
+                } else if kinds.iter().any(|kind| rack(*kind).first(shape)) {
                     [[-1.5, 0.], [1.5, 0.]]
                 } else {
                     continue;
@@ -991,7 +1030,7 @@ mod tests {
                     Post => mesh(Street::BollardSteel, lod),
                     Bin(dome) => mesh_of(&format!("street bin {dome:x}"), lod, |f, near| bin(f, near, dome)),
                     Kiosk => mesh_of("street kiosk", lod, kiosk),
-                    Metro(_) => unreachable!("tested beside its table"),
+                    Metro(_) | Other(_) => unreachable!("tested beside its table"),
                 };
                 let [low, high] = made.bounds();
                 assert!(low[0] >= -half && high[0] <= half && low[2] >= -deep && high[2] <= deep, "{thing:?} {low:?} {high:?}");
@@ -1024,6 +1063,47 @@ mod tests {
             }
         }
         assert!(draws.iter().any(|d| d.material == GLOSSY));
+    }
+
+    /// The lamps of the exits light the ground with those of the street, and the
+    /// machines of a booth shine after dark.
+    #[test]
+    fn what_shines_at_night_is_out_by_day() {
+        use crate::scene::materials::LightMode;
+        use crate::scene::street_finish::{street_lighting, street_materials};
+        let drawn = |station: &str, exit: &str| {
+            let b = batch();
+            street_materials(&b.kit);
+            let s = squares().find(|s| s.station == station && s.exit == exit).unwrap();
+            square(&b, &Plain(true), entry(s));
+            (b.kit.clone(), s, b.finish().draws)
+        };
+        let count = |draws: &[crate::model::Draw], key: Mat, near: f64| -> usize {
+            let band = draws.iter().filter(|d| d.material == key && d.range.is_some_and(|r| r.near == near));
+            band.map(|d| d.instances.len()).sum()
+        };
+        let lamps = [("월드컵경기장", "1"), ("월드컵경기장", "3"), ("한성백제", "1"), ("송파나루", "1"), ("삼각지", "3"), ("마두", "1")];
+        for (station, exit) in lamps {
+            let (kit, s, draws) = drawn(station, exit);
+            let pools = road_light_material(&kit);
+            let lamps = s.spots.iter().filter(|spot| matches!(spot.0, Metro(extra) if extra.shines().is_some())).count();
+            assert!(lamps > 0, "{station} {exit}");
+            for near in [0., 25.] {
+                assert_eq!(count(&draws, pools, near), lamps, "{station} {exit} from {near} m");
+                assert!(count(&draws, LED, near) >= lamps, "{station} {exit} from {near} m");
+            }
+            for draw in draws.iter().filter(|d| d.material == pools) {
+                for q in draw.instances.iter().map(|i| *v3(0., 0., 0.).apply_matrix4(i.matrix())) {
+                    assert!(q.y > 5_f64 && q.y < 5.2_f64, "{station} {exit} {}", q.y);
+                }
+            }
+            for (mode, lit) in [(LightMode::Day, false), (LightMode::Dusk, true), (LightMode::Night, true)] {
+                street_lighting(&kit, mode, 0.);
+                assert_eq!(kit.material(pools).visible, lit);
+                assert_eq!(kit.material(LED).color.r > 1_f64, lit);
+            }
+        }
+        assert!(count(&drawn("반월", "1").2, LED, 0.) > 0);
     }
 
     /// From December to March the bowls stand with bare earth.

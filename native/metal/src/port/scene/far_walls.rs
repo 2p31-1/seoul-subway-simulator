@@ -29,7 +29,7 @@ const ROWS: [Row; 3] = [
         between: YEONGDEUNGPO,
         style: "copedWall",
         points: &[
-            [-6683.3, 5809.0],
+            [-6684.4, 5809.6],
             [-6712.6, 5824.9],
             [-6746.7, 5843.4],
             [-6781.1, 5861.8],

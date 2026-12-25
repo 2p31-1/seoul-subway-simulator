@@ -58,8 +58,10 @@ fn toe(c: &Course) -> Toe {
         let (d, side) = (st.d + c.dir * on, side * c.dir);
         let Some(cut) = cuts.iter().find(|r| r.side == side && d > r.a && d < r.z) else { continue };
         let walls = barriers(c, cut.a, cut.z);
-        for i in 0..((cut.z - cut.a) / UNIT) as usize {
-            let d = cut.a + (i as f64 + 0.5) * UNIT;
+        // Counted from the station, so that the joints are the same both ways.
+        let ends = [cut.a, cut.z].map(|d| (d - st.d) * c.dir / UNIT);
+        for i in js::range(js::ceil(js::min(ends[0], ends[1])), js::floor(js::max(ends[0], ends[1]))) {
+            let d = st.d + c.dir * (i + 0.5) * UNIT;
             let (a, z) = (d - UNIT / 2., d + UNIT / 2.);
             let near = c.nearest(d);
             let blocked = [a, d, z].iter().any(|d| c.tunnel(*d))
@@ -103,7 +105,8 @@ pub(crate) fn toe_drain(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) {
             })
         })
         .collect();
-    let lay = |b: &Batch, kind: Verge, d: f64| mesh(kind, Lod::Mid).set(b, &pose(b, d, UNIT, &line, LIPS, 0.));
+    let turned = down(c);
+    let lay = |b: &Batch, kind: Verge, d: f64| mesh(kind, Lod::Mid).set(b, &pose(b, d, UNIT, &line, LIPS, turned));
     // One draw for the whole section. Only what lies in the drain has a range.
     for &d in &units {
         lay(b, Verge::Drain, d);
@@ -257,13 +260,17 @@ pub(crate) fn wall_trough(b: &Batch, run: &Barrier, side: f64) {
     let c = &*b.course;
     for d in lids(c, run, side) {
         let line = |d: f64| lid_line(c, run, side, d);
-        trackside_kr::mesh(Trackside::Trough, Lod::Mid).set(b, &pose(b, d, TROUGH, &line, DECK, 0.));
+        trackside_kr::mesh(Trackside::Trough, Lod::Mid).set(b, &pose(b, d, TROUGH, &line, DECK, down(c)));
     }
 }
 
 /// Whether everything on rails passes a thing at `x`, `half` its width.
 fn passes(c: &Course, d: f64, x: f64, half: f64) -> bool {
     !rails(c, d).into_iter().any(|axis| js::abs(axis - x) < GAUGE + half - 1e-6)
+}
+/// Turns a thing whose two ends differ, so that its +X points down the line both ways.
+fn down(c: &Course) -> f64 {
+    if c.dir < 0. { js::PI } else { 0. }
 }
 /// +X runs along `line` from one end to the other of a thing `long` metres
 /// long, so that units in a row meet on a curve. +Z points to its right.
@@ -334,6 +341,30 @@ mod tests {
                 }
             }
         }
+    }
+    /// The joints of the drain are at the same places out and back.
+    #[test]
+    fn a_drain_has_the_same_joints_both_ways() {
+        let mut wrong: Vec<String> = vec![];
+        for line in ["Kh", "Kf"] {
+            let ways = courses(line);
+            for (code, on, side) in super::SEEN {
+                // Metres from the station, down the line.
+                let [out, back] = ways.each_ref().map(|c| -> Vec<f64> {
+                    let Some(st) = c.stations.iter().find(|s| s.stop.code == code) else { return vec![] };
+                    let units = toe(c).0.into_iter().filter(|p| p[1] == side * c.dir).map(|p| (p[0] - st.d) * c.dir);
+                    units.filter(|u| (u - on).abs() < 250.0_f64).collect()
+                });
+                let near = |u: &f64| out.iter().map(|v| (u - v).abs()).fold(f64::INFINITY, f64::min);
+                let pairs: Vec<f64> = back.iter().map(near).filter(|gap| *gap < UNIT / 2.0_f64 + 0.01_f64).collect();
+                let off: f64 = pairs.iter().copied().fold(0.0_f64, f64::max);
+                println!("{line} {code} {on:+}: {} out, {} back, {} pairs, {off:.3} m", out.len(), back.len(), pairs.len());
+                if off > 0.05_f64 || pairs.len() * 10 < out.len() * 8 {
+                    wrong.push(format!("{line} {code} {on:+}: {} of {} pairs, {off:.3} m", pairs.len(), out.len()));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
     /// One draw for the concrete, and none of the silt beyond its range.
     #[test]

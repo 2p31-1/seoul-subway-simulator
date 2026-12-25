@@ -1164,6 +1164,7 @@ pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f
 }
 
 pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, gap: f64, bench: Bench) {
+    fittings::open_b::furnish(b, st, aprons, gap, f);
     if st.stop.name == "금정" && st.layout.as_deref() == Some("twin") && aprons.len() == 2 {
         geumjeong_station(b, st, aprons, labels, f, gap, bench);
         return;

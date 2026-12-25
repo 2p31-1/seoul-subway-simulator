@@ -9,7 +9,7 @@ use crate::material::Mat;
 use crate::scene::buffer_stop_model::finish;
 #[cfg(test)]
 use crate::scene::buffer_stop_model::stop;
-use crate::scene::geometry::WHITE;
+use crate::scene::geometry::{P, Sweep, WHITE};
 
 /// Ends of the two tracks 0.57 km past Yeoju and the way back along each,
 /// from the line ends in OSM. A photograph from the platform (19802) shows
@@ -57,6 +57,27 @@ pub(crate) fn incheon_stop(b: &Batch, d: f64, x: f64, dir: f64) {
     b.pole(Mat::STEEL, at(BOARD), x, HIGH / 2. + 0.05, 0.025, HIGH - 0.1, 0x3a3e3d);
     b.box_(Mat::BASE, at(BOARD - 0.045), x, HIGH, 0.42, 0.42, 0.03, 0x3a3e3d);
     b.face(finish(b, false), at(BOARD - 0.065), x, HIGH, 0.4, 0.4, turn, WHITE, 0.);
+}
+
+/// How far the flat stones reach before the heap on the left one of the two roads side by
+/// side at Incheon. In geophoto ko28247 its rails go under some 9 m before the bar, by the
+/// gauge of the rails and the pitch of the sleepers, 0.6 m. The bar of the heap stands 2 m
+/// behind its toe. On the right road they go under 3 m before it, which the heap alone shows.
+const LAP: f64 = 7.;
+/// Top of these stones above the rail, est.
+const OVER: f64 = 0.03;
+
+/// The flat stones over the rails before the heap of `incheon_stop`.
+pub(crate) fn stones_before(b: &Batch, d: f64, x: f64, dir: f64) {
+    let toe = d - dir * LAP;
+    // Under the slope of the heap, which reaches the rail head 0.5 m behind its toe.
+    let end = d + dir * 0.7;
+    let bed = [P(-1.75, -0.5), P(-1.3, OVER), P(1.3, OVER), P(1.75, -0.5)];
+    // They rise out of the sleepers.
+    let height = |q: f64, _: f64, y: f64| y - 0.3 * js::max(0., 1. - js::abs(q - toe) / 0.7);
+    let axis = |_: f64| x;
+    let line = Sweep { shift: Some(&axis), height: Some(&height), ..Sweep::default() };
+    b.sweep_with(Mat::STONE, js::min(toe, end), js::max(toe, end), &bed, 0xafa99c, 1.7, 0.7, line);
 }
 
 #[cfg(test)]
@@ -170,6 +191,29 @@ mod tests {
         crate::scene::props::shine::dull("buffer board", &again.finish().draws, &b.kit, Some([f.dx, f.dz]));
         let [p] = places(b)[..] else { panic!("one heap") };
         assert!(js::hypot(&[p.x - want.x, p.y - want.y, p.z - want.z]) < 1e-6);
+    }
+    /// The flat stones cover the rails, reach under the heap and end well before the train.
+    #[test]
+    fn stones_cover_the_rails_before_the_heap() {
+        let c = course("K1", 1.);
+        let st = c.stations.last().unwrap();
+        let face: f64 = buffer_stop(&c).unwrap() + c.half_train;
+        let b = Batch::new(&c, &crate::material::Surfaces::open(), "Track ends");
+        stones_before(&b, face, 0., 1.);
+        let f = c.frame(face);
+        let (mut near, mut far, mut top): (f64, f64, f64) = (f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for draw in b.finish().draws {
+            let crate::model::Shape::Standard(g) = &draw.shape else { continue };
+            for v in &g.vertices {
+                let [x, y, z] = v.position.map(f64::from);
+                let along: f64 = (x - f.x) * f.dx + (z - f.z) * f.dz;
+                (near, far, top) = (near.min(along), far.max(along), top.max(y - f.y));
+            }
+        }
+        println!("{near:.2} to {far:.2} m, {top:.3} m over the rail");
+        assert!((-9.0_f64..-5.0_f64).contains(&near) && far > 0.5_f64, "{near} {far}");
+        assert!((0.0_f64..0.1_f64).contains(&top), "{top}");
+        assert!(face + near > st.d + c.half_train + 5.0_f64);
     }
     /// From either direction the stones lie behind the toe, away from the train.
     #[test]

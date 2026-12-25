@@ -280,6 +280,7 @@ pub fn load_seoul_trees(kit: &Surfaces) {
     kit.set("Seoul bark", Material::standard());
     super::avenue_trees::load(kit);
     super::season::load(kit);
+    super::open_concrete::load(kit);
 }
 
 const SEOUL: Stack = &["Seoul", "sans-serif"];

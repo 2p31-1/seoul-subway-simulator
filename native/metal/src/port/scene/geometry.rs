@@ -99,6 +99,16 @@ struct Collection {
     instances: Vec<Instance>,
 }
 
+/// Things drawn in full within `edge` of a point and plain beyond it.
+struct Forms {
+    center: Vector3,
+    edge: f64,
+    parts: [Batch; 2],
+}
+/// Whether the rest of a section goes along in both forms where it has the same shape and
+/// material, so that the walls bring no draws of their own. It takes some memory.
+const SHARE: bool = true;
+
 /// The rarely used arguments of `sweep`, in their original order. They may
 /// call the batch again: nothing is borrowed while they run.
 #[derive(Clone, Copy, Default)]
@@ -111,6 +121,8 @@ pub struct Sweep<'a> {
     /// Width factor at a distance.
     pub stretch: Option<&'a dyn Fn(f64) -> f64>,
     pub uv_origin: f64,
+    /// Counts the texture against the distances. See `Batch::back`.
+    pub back: bool,
     /// Metres across the texture before the first point.
     pub u_start: f64,
     /// Height at (d, x, y), in place of the profile's.
@@ -177,6 +189,10 @@ pub struct Batch {
     /// The station of another line, drawn beside the one the player's train calls at
     /// (`other_lines::partners`). What both lines share is left to that one.
     pub part: bool,
+    /// Ends of the section of track that it holds, for one that holds a section.
+    pub section: Option<[f64; 2]>,
+    /// The walls, once in full and once plain. See `in_forms`.
+    forms: RefCell<Vec<Forms>>,
     /// The train whose signals stand beside this track, and where its course has the track.
     /// `None` where they are those of `course`.
     pub train: Option<(Arc<Course>, Home)>,
@@ -220,6 +236,8 @@ impl Batch {
             beds: RefCell::default(),
             streets: None,
             part: false,
+            section: None,
+            forms: RefCell::default(),
             train: None,
             displays: vec![],
             _building: kit.build(),
@@ -244,6 +262,11 @@ impl Batch {
         draw();
         self.axis.set(line);
         self.frame.set(known);
+    }
+    /// Whether the train runs up the line. What is counted along a wall then begins at the
+    /// far end, so that a place looks the same from both directions. The web does not do it.
+    pub fn back(&self) -> bool {
+        !crate::material::WEB_LOOK && self.course.dir < 0.
     }
     /// `course.layoutSign(d)` of the line as the batch sees it.
     pub fn layout_sign(&self, d: f64) -> f64 {
@@ -541,7 +564,13 @@ impl Batch {
         // Far along a line 32-bit coordinates are as coarse as the joints of
         // tiles, which then fray. Whole repeats are left out of the count.
         let whole = tile * 40.;
-        let origin = if crate::material::WEB_LOOK || o.uv_origin != 0. { o.uv_origin } else { js::floor(a / whole) * whole };
+        let origin = match () {
+            _ if crate::material::WEB_LOOK || o.uv_origin != 0. => o.uv_origin,
+            // From the other end of the line, where the trains down it begin to count.
+            _ if o.back => self.course.length - js::floor((self.course.length - b) / whole) * whole,
+            _ => js::floor(a / whole) * whole,
+        };
+        let way = if o.back { -1. } else { 1. };
         let parts = ((b - a) / step).ceil();
         let span = points.len();
         let mut diffs = vec![0.; span];
@@ -568,7 +597,7 @@ impl Batch {
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
                 let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
                 let u = if spread { points[0][0] * width + offset + run[j] * width.abs() } else { diffs[j] + o.u_start };
-                let uv = [u / tile, (d - origin) / tile];
+                let uv = [u / tile, way * (d - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
             }
         }
@@ -604,9 +633,66 @@ impl Batch {
         self.index.borrow().keys().any(|k| k.1 == key)
             || self.meshes.borrow().iter().any(|m| m.0 == key)
             || self.model.borrow().draws.iter().any(|d| d.material == key)
+            || self.forms.borrow().iter().any(|f| f.parts[0].uses(key))
+    }
+    /// Builds something in full and once more with `true`, plain. All that has the same
+    /// centre and edge is drawn together, one form at a time.
+    pub fn in_forms(&self, center: Vector3, edge: f64, build: impl Fn(&Batch, bool)) {
+        // Nothing is borrowed while it runs.
+        let mut forms = self.forms.take();
+        let at = forms.iter().position(|f| f.center == center && f.edge == edge).unwrap_or_else(|| {
+            let parts = [(); 2].map(|_| Batch::new(&self.course, &self.kit, "Wall").turned(self.turn));
+            forms.push(Forms { center, edge, parts });
+            forms.len() - 1
+        });
+        for (part, plain) in forms[at].parts.iter().zip([false, true]) {
+            part.axis.set(self.axis.get());
+            part.frame.set((f64::NAN, Frame::default()));
+            // The list of upright boxes takes the full form alone, in the order of the calls.
+            if !plain {
+                part.boxes.replace(self.boxes.take());
+            }
+            build(part, plain);
+            if !plain {
+                self.boxes.replace(part.boxes.take());
+            }
+        }
+        self.forms.replace(forms);
+    }
+    /// Moves what has the shape and the material of a wall into both of its forms.
+    fn share(&self, Forms { parts, .. }: &Forms) {
+        self.meshes.borrow_mut().retain(|(key, from)| {
+            let own = !parts.iter().any(|p| p.meshes.borrow().iter().any(|m| m.0 == *key));
+            for part in parts.iter().filter(|_| !own) {
+                part.mesh(*key, |g| {
+                    let first = g.vertices.len() as u32;
+                    g.vertices.extend(from.vertices.iter().cloned());
+                    g.indices.extend(from.indices.iter().map(|i| i + first));
+                });
+            }
+            own
+        });
+        self.collections.borrow_mut().retain(|from| {
+            let same = |c: &Collection| c.material == from.material && Arc::ptr_eq(&c.shape, &from.shape);
+            let own = !parts.iter().any(|p| p.collections.borrow().iter().any(same));
+            for part in parts.iter().filter(|_| !own) {
+                let mut list = part.collections.borrow_mut();
+                let instances = from.instances.iter().cloned();
+                match list.iter().position(same) {
+                    Some(at) => list[at].instances.extend(instances),
+                    None => list.push(Collection { shape: from.shape.clone(), material: from.material, instances: instances.collect() }),
+                }
+            }
+            own
+        });
     }
     /// The buffers for the renderer. Shadows follow the web rules.
     pub fn finish(self) -> Model {
+        let forms = self.forms.take();
+        // Two centres would switch at different places.
+        if let ([only], true) = (&forms[..], SHARE && self.section.is_some()) {
+            self.share(only);
+        }
         let mut out = self.model.into_inner();
         for c in self.collections.into_inner() {
             let material = self.kit.material(c.material);
@@ -625,6 +711,15 @@ impl Batch {
             out.push(draw);
         }
         out.signs.extend(self.signs.into_inner());
+        for Forms { center, edge, parts: [full, plain] } in forms {
+            for (part, [near, far]) in [(full, [0., edge]), (plain, [edge, f64::INFINITY])] {
+                let mut model = part.finish();
+                for draw in &mut model.draws {
+                    draw.range = Some(Range { center, near, far, hysteresis: 0. });
+                }
+                out.append(0, model);
+            }
+        }
         out
     }
 }

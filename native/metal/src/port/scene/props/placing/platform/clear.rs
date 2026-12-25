@@ -30,6 +30,10 @@ pub(crate) struct Drawn {
     spans: Vec<Span>,
     /// The platforms with a railing of `end_gate`, islands or not.
     ends: Vec<Span>,
+    /// Columns of an island in `under_island.rs`: distance, lateral place, radius.
+    pub(super) posts: Vec<[f64; 3]>,
+    /// Lateral places of the guiding strips on those islands.
+    pub(super) strips: Vec<f64>,
     /// Every platform of the model. None where it lays its own (Incheon, Yeongdeungpo).
     pub(super) floors: Vec<Span>,
 }
@@ -48,6 +52,13 @@ thread_local! {
     static DRAWN: RefCell<Option<Drawn>> = const { RefCell::new(None) };
     static ISLANDS: RefCell<Vec<Span>> = const { RefCell::new(vec![]) };
     static ENDS: RefCell<Vec<Span>> = const { RefCell::new(vec![]) };
+    static POSTS: RefCell<Vec<[f64; 3]>> = const { RefCell::new(vec![]) };
+    static STRIPS: RefCell<Vec<f64>> = const { RefCell::new(vec![]) };
+}
+/// Called with the columns where things stand at them, and the guiding strips.
+pub(super) fn posts(list: &[[f64; 3]], strips: Vec<f64>) {
+    POSTS.set(list.to_vec());
+    STRIPS.set(strips);
 }
 /// Called for the railing at each end of a platform.
 pub(super) fn end(span: Span) {
@@ -70,7 +81,8 @@ pub(crate) fn island(span: Span) {
 /// those it was drawn on.
 pub(crate) fn note(c: &Arc<Course>, st: &Platform, boxes: &[BoxCall], floors: &[Span]) {
     let (things, spans, ends) = (PLACED.with_borrow(Vec::clone), ISLANDS.take(), ENDS.take());
-    DRAWN.set(Some(Drawn { c: c.clone(), st: st.clone(), boxes: boxes.to_vec(), things, spans, ends, floors: floors.to_vec() }));
+    let (posts, strips) = (POSTS.take(), STRIPS.take());
+    DRAWN.set(Some(Drawn { c: c.clone(), st: st.clone(), boxes: boxes.to_vec(), things, spans, ends, posts, strips, floors: floors.to_vec() }));
 }
 /// The model drawn last, once.
 pub(crate) fn drawn() -> Option<Drawn> {

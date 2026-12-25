@@ -25,16 +25,18 @@ fn paired(line: &str, from: &str, to: &str) -> bool {
         .any(|&(l, a, z)| line.starts_with(l) && ((from, to) == (a, z) || (from, to) == (z, a)))
 }
 /// Two cases in place of the relay case at `d`. `pose` gives the frame of a
-/// thing on the line of the trough whose front looks at the track. False on
-/// the stretches that keep the relay case.
-pub(super) fn cases(b: &Batch, d: f64, pose: impl Fn(f64) -> Matrix4) -> bool {
+/// thing on the line of the trough whose front looks at the track, on its right
+/// (1) or its left (-1) for someone who looks along the distances. False on the
+/// stretches that keep the relay case. Seen from the track the tall one is on the
+/// left: 59681 from a train to Hannam and 56172 from one to Sangbong.
+pub(super) fn cases(b: &Batch, d: f64, right: f64, pose: impl Fn(f64) -> Matrix4) -> bool {
     let c = &*b.course;
     let p = c.before(d);
     if !c.stations.get(p.index + 1).is_some_and(|q| paired(&c.line.code, &p.stop.name, &q.stop.name)) {
         return false;
     }
-    mesh(Lineside::TallCase, Lod::Mid).set(b, &pose(d - APART));
-    mesh(Lineside::ShortCase, Lod::Mid).set(b, &pose(d + APART));
+    mesh(Lineside::TallCase, Lod::Mid).set(b, &pose(d + right * APART));
+    mesh(Lineside::ShortCase, Lod::Mid).set(b, &pose(d - right * APART));
     true
 }
 
@@ -68,8 +70,10 @@ pub(crate) fn scrub_cases(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) {
         if b.streets.as_ref().is_some_and(|on| on(p.x, p.z, HALF[0])) {
             continue;
         }
-        for (kind, way) in [(Lineside::TallCase, -1.), (Lineside::ShortCase, 1.)] {
-            put(b, kind, Lod::Mid, d + way * APART * c.dir, x, SHOULDER, -side * js::PI / 2.);
+        // As in `cases`.
+        let right = side * c.layout_sign(d);
+        for (kind, way) in [(Lineside::TallCase, right), (Lineside::ShortCase, -right)] {
+            put(b, kind, Lod::Mid, d + way * APART, x, SHOULDER, -side * js::PI / 2.);
         }
     }
 }
@@ -244,6 +248,33 @@ mod tests {
         for size in [tall, short] {
             assert!(APART + size[0] <= TROUGH / 2. && size[2] <= 0.33);
         }
+    }
+    /// Whoever stands on the track and looks at the pair has the tall case on the left,
+    /// whichever way the distances run and on both sides.
+    #[test]
+    fn the_tall_case_is_on_the_left() {
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { DATA.route("Kc").stops.len() - 1 };
+            let (plan, tracks) = departure(&DATA, "Kc", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let d: f64 = (at(&c, "서빙고") + at(&c, "한남")) / 2.0_f64;
+            for right in [1.0_f64, -1.0_f64] {
+                let b = Batch::new(&c, &Surfaces::open(), "");
+                let x: f64 = right * c.layout_sign(d) * 6.0_f64;
+                let turned: f64 = if right > 0.0_f64 { js::PI } else { 0.0_f64 };
+                assert!(cases(&b, d, right, |d| super::super::track::along_track(&b, d, x, GROUND, turned)), "{dir}: no pair");
+                let models = [b.finish()];
+                let [tall, short] = [Lineside::TallCase, Lineside::ShortCase].map(|k| standing(&c, &models, &mesh(k, Lod::Mid), d));
+                assert!(tall.len() == 1 && short.len() == 1, "{tall:?} {short:?}");
+                // On the right side of the track the left hand points along the distances.
+                let left: f64 = (tall[0][0] - short[0][0]) * right;
+                if (left - 2.0_f64 * APART).abs() > 0.05_f64 {
+                    wrong.push(format!("{dir} {right}: {left:.2} m"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
     #[test]
     fn crossing_signs_are_only_drawn_nearby() {

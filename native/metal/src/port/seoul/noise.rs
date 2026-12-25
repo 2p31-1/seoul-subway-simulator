@@ -477,6 +477,8 @@ fn build() -> Vec<(&'static str, Section)> {
         // at Obin, and green boards on the retaining wall of Jipyeong.
         // Beyond the siding.
         ("mintSlots", Section { setback: 6.9, ..section(&[(1.2, 0x9fd0b8, Flat), (1.95, 0xb9c3c4, Glass)], 0x8a8f8e, 4., 0., 0.15) }),
+        // Green net at the foot of a bank (`far_fence.rs`).
+        ("farFence", Section { setback: 6.6, ..section(&[(1.6, 0x5f8068, Mesh)], 0x70876f, 2.5, 0., -0.42) }),
         ("mintPanes", section(&[(0.95, 0x9cc7b4, Flat), (2.05, 0x8fcdb8, Glass), (3.1, 0x8fcdb8, Glass)], 0x9fb9ae, 2., 0., 0.28)),
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),

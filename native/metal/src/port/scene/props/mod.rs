@@ -30,6 +30,7 @@ pub mod shelter_kr;
 pub mod shop_frames_kr;
 pub mod street;
 pub mod street_kr;
+pub mod street_more_kr;
 pub(crate) mod street_sites;
 #[cfg(feature = "captures")]
 pub mod studio;

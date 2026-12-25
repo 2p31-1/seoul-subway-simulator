@@ -47,6 +47,7 @@ use super::stations::fitout::{fit_hall, fit_station, fitting, Fit};
 use super::stations::incheon1_underground::{INCHEON1_BANK, incheon1_interior, incheon1_underground};
 use super::stations::incheon1_islands::{BLOCK, shut_screens};
 use super::stations::platform_form::air_outlet;
+use super::props::placing::platform::under_island::Stands;
 use super::stations::wonjong::WONJONG_WELL;
 use super::stations::incheon2_underground::{AISLE, bank_flight, incheon2_hall, incheon2_interior, incheon2_underground};
 use super::stations::seohae_underground::{SEOHAE_BANK, seohae_interior, seohae_lane, seohae_underground};
@@ -259,6 +260,12 @@ struct Core {
     others: Vec<Head>,
     /// Every train that calls here, in the same order whichever the player drives.
     callers: Vec<Caller>,
+    /// Columns of the platforms, by distance, lateral place and radius, and the
+    /// middles of the benches on an island. Columns with seats around them are left out.
+    posts: RefCell<Vec<[f64; 3]>>,
+    seats: RefCell<Vec<[f64; 2]>>,
+    /// Flights on the islands that a set of its own drew, from and to.
+    climbs: RefCell<Vec<[f64; 2]>>,
     /// Edges with screen doors along them.
     screened: RefCell<Vec<f64>>,
     /// Ticket hall over the platform.
@@ -529,6 +536,7 @@ impl Station {
         let access = if stop == "161" && code == "K1" { incheon_access(c, st) } else { platform_access(c, st) };
         super::props::placing::platform::at_uprights(&core.batch, stop, access, &platforms);
         super::props::placing::platform::ends::dress(&core.batch, st, &core.screened.borrow(), &platforms, [core.a, core.z], core.floor);
+        core.dress_islands();
         // What stands at the head of the train belongs to its own course.
         let head = shared.is_some().then(|| Batch::new(front, kit, "Station head"));
         let at_head = head.as_ref().unwrap_or(&core.batch);
@@ -965,6 +973,9 @@ impl Core {
             turned: false,
             others: vec![],
             callers: vec![],
+            posts: RefCell::default(),
+            seats: RefCell::default(),
+            climbs: RefCell::default(),
             hall: OnceCell::new(),
         };
         if let Some(hall) = core.plan_hall() {
@@ -1704,7 +1715,7 @@ impl Core {
         if self.nine {
             let aprons = &*self.aprons.borrow();
             let hall = self.hall.get_or_init(|| nine_concourse(&self.c, st, aprons, [f, y], [wall, far_wall]));
-            nine_station(b, st, aprons, &self.labels, [a, z], [f, y], [wall, far_wall], Some(hall));
+            self.keep(nine_station(b, st, aprons, &self.labels, [a, z], [f, y], [wall, far_wall], Some(hall)));
             return;
         }
         if let Some(fit) = &self.fit {
@@ -1721,7 +1732,7 @@ impl Core {
         if let Some(fitted) = &self.fitted {
             let (aprons, labels) = (&*self.aprons.borrow(), &self.labels);
             match fitted {
-                Fitted::Incheon1(plan) => incheon1_interior(b, st, plan, aprons, labels, a, z, f, y),
+                Fitted::Incheon1(plan) => self.keep(incheon1_interior(b, st, plan, aprons, labels, a, z, f, y)),
                 Fitted::Incheon2(plan) => incheon2_interior(b, st, plan, aprons, labels, a, z, f, y),
                 Fitted::Seohae(interior) => seohae_interior(b, st, interior, aprons, labels, a, z, f, y),
             }
@@ -2129,7 +2140,9 @@ impl Core {
                             b.box_(Mat::PAINT, d, x + 0.113 * sign, h, 0.2, w / 4. + 0.12, w + 0.11, 0x32353d);
                         }
                         b.face(self.labels.map, d, x + 0.227 * sign, h, w, w / 4., facing, WHITE, 0.);
-                    } else if !matches!(&*self.c.line.code, "Kc" | "Kl") {
+                    } else if !matches!(&*self.c.line.code, "Kc" | "Kl")
+                        && !super::props::placing::platform::under::no_posters(&self.c.line.code, &st.stop.code)
+                    {
                         // The Ui-Sinseol Line sells no advertising space on its platforms,
                         // and the walls from Hyochang Park to Gajwa hold only name boards
                         // and benches (18504, 360, 931).
@@ -3025,6 +3038,7 @@ impl Core {
                 // The stone carries its own joints, plinth and head.
                 let octagon = plastic.is_some_and(|p| p.octagon);
                 let carved = octagon && !by_down;
+                let mut seated = false;
                 let radius = if octagon {
                     STONE_RADIUS
                 } else if detail.forest == Some(true) {
@@ -3356,12 +3370,17 @@ impl Core {
                     // Leave the way to the stairs free on both sides.
                     let clear = i % 4. == if x == line { 1. } else { 3. } && (d < stairs - 3. || d > stairs + 12.);
                     if let Some(ring) = ring.filter(|_| clear) {
+                        seated = true;
                         ring_seats(b, plastic, ring, d, x, f, radius);
                     }
                 }
                 let aside = d < stairs - 3. || d > stairs + 12.;
                 if foot_seat_stop(&self.c.line.code, &st.stop.code) && i % 4. == (if x == line { 1. } else { 3. }) && aside {
                     foot_seat(b, d, x, f, radius);
+                    seated = true;
+                }
+                if !seated {
+                    self.posts.borrow_mut().push([d, x, radius]);
                 }
                 if let Some(color) = twin_bench_color(&self.c.line.code, &st.stop.code).filter(|_| i % 3. == 1.) {
                     twin_bench(b, d + 3.1, x, f, color);
@@ -3588,7 +3607,7 @@ impl Core {
                 y: self.form.filter(|form| form.ceiling == Some(Ceiling::Flat)).map_or(y, |form| f + form.height),
                 near: column + 0.5,
                 far: gap - column - 0.5,
-                open: vec![[stairs - 3.4, stairs + 12.6], [st.d - 49., st.d - 43.6], [st.d + 43.6, st.d + 49.]],
+                open: self.spine_open().to_vec(),
                 bands: plaque.map_or(&[], |p| &p.bands),
                 board: plaque.map(|p| SpineBoard { at: p.at, width: p.width, height: p.height, name: &name }),
             };
@@ -3757,6 +3776,51 @@ impl Core {
     /// Stairs of Lines 7 and 8 stand open to the platform, against the wall.
     fn open_stairs(&self) -> bool {
         self.form.is_some_and(|p| p.ceiling.is_some()) && matches!(&*self.c.line.code, "K7" | "K8")
+    }
+    fn keep(&self, stands: Stands) {
+        self.posts.borrow_mut().extend(stands.posts);
+        self.seats.borrow_mut().extend(stands.seats);
+        self.climbs.borrow_mut().extend(stands.stairs);
+    }
+    /// What stands at the columns of the islands. Last, so that it finds a free one.
+    fn dress_islands(&self) {
+        // Line 9 has islands that are not on the side of `on_island`.
+        if !(self.on_island() || self.nine) || self.outdoor || self.st.absent {
+            return;
+        }
+        let aprons = self.aprons.borrow();
+        let open = aprons.iter().filter(|p| p.left > self.wall + 0.01 && p.right < self.far_wall - 0.01);
+        let spans: Vec<[f64; 2]> = open.map(|p| [p.left, p.right]).collect();
+        let form = self.form.as_ref();
+        let spine = form.is_some_and(|form| form.divider.is_some()) && self.side > 0.;
+        // `form_spine` hangs a name board every 14.1 m.
+        let mut gaps = if spine { self.spine_open().to_vec() } else { vec![] };
+        if let Some(plaque) = self.labels.plaque.as_ref().filter(|_| spine) {
+            gaps.extend((-8..=8).map(|n| self.st.d + f64::from(n) * 14.1).map(|d| [d - plaque.width / 2. - 0.1, d + plaque.width / 2. + 0.1]));
+        }
+        // Wide strips are paving. A path without a side of its own runs down the middle.
+        let mut trail = form.filter(|form| form.trail_width.is_none()).map_or(vec![], |form| form.trail.to_vec());
+        trail.extend(form.filter(|form| form.lane.is_some() && form.lane_sides.is_none()).map(|form| form.lane_beside.unwrap_or(0.)));
+        super::props::placing::platform::under_island::fit(
+            &self.batch,
+            &self.st,
+            &super::props::placing::platform::under_island::Isles {
+                spans: &spans,
+                posts: &self.posts.borrow(),
+                seats: &self.seats.borrow(),
+                pits: &self.pits().iter().map(|p| [p.from, p.to]).chain(self.climbs.borrow().iter().copied()).collect::<Vec<_>>(),
+                trail: &trail,
+                lanes: form.filter(|form| form.lane.is_some()).and_then(|form| form.lane_sides),
+                core: form.and_then(|form| form.core).map(|_| WALL_HALF).or_else(|| spine.then(|| self.gap / 2. - self.edge - 3.)),
+                gaps: &gaps,
+                floor: self.floor,
+            },
+        );
+    }
+    /// Ways through the wall of `form_spine`: at the stairs and near both ends.
+    fn spine_open(&self) -> [[f64; 2]; 3] {
+        let d = self.st.d;
+        [[d - 12.9, d + 3.1], [d - 49., d - 43.6], [d + 43.6, d + 49.]]
     }
     fn on_island(&self) -> bool {
         (self.side > 0. || self.isle) && !self.single && !self.flank.get()
@@ -4060,6 +4124,9 @@ impl Core {
         if super::props::korail_sites::seated(b, &self.st.stop.code, d, x, f) {
             return;
         }
+        if self.on_island() {
+            self.seats.borrow_mut().push([d, x]);
+        }
         let detail = self.details[(x > self.platform_axis) as usize];
         if js::abs(d - self.st.d) > 30. && outer_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
             return;
@@ -4218,6 +4285,7 @@ impl Core {
                 aprons.iter_mut().for_each(|p| p.fence = 0.);
             }
             open_station(b, st, &aprons, &self.labels, self.floor, gap, &|d, x, s| self.bench(d, x, s));
+            super::props::placing::platform::open_metro::furnish(b, st, &aprons, self.floor);
             if let Some(hall) = station_hall(&self.c, st) {
                 self.hall.get_or_init(|| hall);
             }

@@ -144,7 +144,9 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     };
     // Flared concrete headwall and a rough, recessed earth face behind it.
     let (front, back) = (row(d + into * 0.08), row(d + into * 0.66));
-    for i in 0..JOINTS {
+    // A front of its own takes the place of the stones.
+    let faced = super::props::placing::portal_faced(c, d);
+    for i in 0..if faced { 0 } else { JOINTS } {
         let stone = |row: &Row, r: f64, width: f64, thickness: f64, color: u32| {
             b.rod(Mat::CEMENT, pos(row, i, r), pos(row, i + 1, r), width, color, thickness);
         };
@@ -281,7 +283,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let next = Cell::new(0);
         let height = |_: f64, _: f64, _: f64| heights[next.replace(next.get() + 1)];
         let lum = |s: f64, x: f64, _: f64| 1. + 0.19 * js::cos(x * 0.63 + s * 0.42) + 0.14 * js::sin(s * 0.3 - x * 0.4);
-        b.sweep_with(Mat::STONE, lo, hi, points, color, 4., step, Sweep { lum: Some(&lum), uv_origin: d, height: Some(&height), ..Default::default() });
+        b.sweep_with(super::season::turf(b, Mat::STONE), lo, hi, points, color, 4., step, Sweep { lum: Some(&lum), uv_origin: d, height: Some(&height), ..Default::default() });
     };
     surface(0.5, reach, &profile, &|row, j, level| slope(row, profile[j][0], profile[j][1], level), 0x5e9073, 3.);
     // Sink the bridge seat into the ground without drawing a face across
@@ -294,7 +296,9 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     let foot = row(d);
     for side in [-1., 1.] {
         let x = mid + side * (radius + 0.39);
-        b.box_(Mat::CEMENT, d, x, cy / 2. - 0.32, 0.79, cy + 0.78, 1.2, 0x999587);
+        if !faced {
+            b.box_(Mat::CEMENT, d, x, cy / 2. - 0.32, 0.79, cy + 0.78, 1.2, 0x999587);
+        }
         let toe = P(mid + side * (rim - 0.19), -1.5);
         let n = shoulders.len() + 1;
         let wing = if side < 0. { [&profile[..n], &[toe]].concat() } else { [&[toe], &profile[profile.len() - n..]].concat() };
@@ -310,7 +314,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         surface(-19., 0.5, &wing, &flare, 0x70886b, 2.8);
         let base = js::min(-1., ground(&foot, x) - 1.2);
         b.box_(Mat::CEMENT, d, x, (base - 0.56) * 0.5, 0.87, -0.56 - base, 1.2, 0x88857e);
-        for i in 0..5 {
+        for i in 0..if faced { 0 } else { 5 } {
             let color = if i % 2 != 0 { 0xedb638 } else { 0x333237 };
             b.box_(Mat::PAINT, d - into * 0.63, x, 0.58 + i as f64 * 0.21, 0.45, 0.21, 0.057, color);
         }
