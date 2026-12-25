@@ -257,9 +257,11 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
     let dir = b.course.dir;
     let d = |u: f64| st.d + dir * u;
     let um = (FROM + TO) / 2.;
-    let x = |q: f64| dir * q;
-    let rng = random(416.);
     let gap = gap_at(&b.course, st.d);
+    // Offsets are from the track to Yeoju, whichever way the train goes. The
+    // door on the map is 24.4 m from it.
+    let x = |q: f64| if dir > 0. { q } else { gap - q };
+    let rng = random(416.);
     let street = cut_top(um);
     let slab = |u: f64, v: f64, l: f64, r: f64| b.box_(Mat::CEMENT, d((u + v) / 2.), (l + r) / 2., 7.04, r - l, 1.04, v - u, 0x9d9b94);
     let lo = js::min(x(NEAR), x(FAR));
@@ -348,7 +350,7 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
         }
     }
     // The street floor stands clear of the wall beside the platform.
-    let wall = js::max_of(aprons.iter().map(|o| if dir > 0. { o.right } else { -o.left })) + 0.9;
+    let wall = js::max_of(aprons.iter().map(|o| if dir > 0. { o.right } else { gap - o.left })) + 0.9;
     let depth = FAR - wall;
     b.box_(Mat::BASE, d(um), x(wall + depth / 2.), (street + 6.5) / 2. - 0.5, depth - 0.9, 7.5 - street, 29.4, CREAM);
 
