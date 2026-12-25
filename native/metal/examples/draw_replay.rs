@@ -9,6 +9,9 @@
 #[path = "../src/render/web/shaders/glsl.rs"]
 mod glsl;
 #[allow(dead_code)]
+#[path = "../src/render/web/shaders/cars.rs"]
+mod cars;
+#[allow(dead_code)]
 #[path = "../src/render/web/shaders/skins.rs"]
 mod skins;
 
