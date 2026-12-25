@@ -281,7 +281,8 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     patch(PAINT, BLUE, -frame, frame, &(|_: f64| 1.65), &sill, 0.015);
     patch(RUBBER, SEAL, -frame, frame, &(|_: f64| top - 0.03), &arch, 0.011);
     let brow = |x: f64| arch(x) - 0.075;
-    patch(PAINT, BLUE, -1.393, 1.393, &(|_: f64| top + 0.062), &brow, 0.021);
+    // Down to behind the steel bar.
+    patch(PAINT, BLUE, -1.393, 1.393, &(|_: f64| top + 0.04), &brow, 0.021);
     patch(BRUSHED, STEEL, -w, w, &(|_: f64| top), &(|_: f64| top + 0.045), 0.031);
     patch(RUBBER, SEAL, -w, w, &(|_: f64| top - 0.024), &(|_: f64| top), 0.032);
     patch(RUBBER, SEAL, -w, w, &(|x: f64| sill(x) - 0.019), &(|x: f64| sill(x) + 0.013), 0.023);
