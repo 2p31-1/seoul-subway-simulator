@@ -72,6 +72,9 @@ fn models(mut test: impl FnMut(&str, usize, &Build<'_>)) {
     for rows in [1, 2] {
         test(&format!("A1-Ceiling{rows}"), 600, &|b, p, y, s, l| monitor_sites::ceiling(b, &Frame::new(b, p, y), s, l, rows));
     }
+    test("A1-Wide", 600, &|b, p, y, s, l| {
+        monitor_sites::wide(b, &Frame::new(b, p, y), s, l)
+    });
     test("A1-Hung", 600, &|b, p, y, s, l| {
         monitor_sites::hung(b, &Frame::new(b, p, y), s, l)
     });

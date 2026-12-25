@@ -3071,6 +3071,7 @@
 {"id": "monitor-banghwa", "route": "K5", "dir": -1, "station": "방화", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "가로로 화면 둘과 표"},
 {"id": "monitor-donggureung", "route": "K8", "dir": 1, "station": "동구릉", "view": "cab", "yaw": 30, "tags": ["monitor"], "note": "검은 틀의 화면 셋"},
 {"id": "monitor-chowol", "route": "Kh", "dir": 1, "station": "초월", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "평평한 판의 화면 둘"},
-{"id": "monitor-gwangju", "route": "Kh", "dir": 1, "station": "경기광주", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "가리개 달린 함"}
+{"id": "monitor-gwangju", "route": "Kh", "dir": 1, "station": "경기광주", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "가리개 달린 함"},
+{"id": "monitor-seonbu", "route": "Ki", "dir": 1, "station": "선부", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "표시기 아래 넓은 화면 하나"}
 ]
 }
