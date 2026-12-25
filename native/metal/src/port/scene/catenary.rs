@@ -722,6 +722,13 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     if shared && below && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
         return;
     }
+    // North of Hanyang Univ. at Ansan the Bundang road climbs away from that of Line 4. For a few metres
+    // it is too high to reach over and too close for a mast before it: the supports on both sides carry
+    // the wires past.
+    let tight = |x: f64, side: f64| beam_end(&c, d, rails, x, side).is_some_and(|m| rails.iter().any(|r| js::abs(r - m) < 2.));
+    if shared && matches!(&*c.line.code, "K4" | "Kd") && (tight(left, -1.) || tight(right, 1.)) {
+        return;
+    }
     if shared {
         // Not over a road that climbs or falls away, where there is room before it.
         let place = |x: f64, end: f64, side: f64| {
