@@ -3077,6 +3077,8 @@
 {"id": "bank-seonbu", "route": "Ki", "dir": 1, "station": "S25", "view": "free", "world": [-14814.38, 14.54, 25622.08, -14814.77, 13.68, 25632.09], "fov": 58, "tags": ["roads", "bank"], "note": "선부 1번 출구 옆 보도의 높이와 비탈"},
 {"id": "bank-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [-420.02, 20.3, 4780.85, -409.49, 19.2, 4789.07], "fov": 60, "tags": ["roads", "bank"], "note": "이촌 1번 출구 옆 보도의 높이와 비탈"},
 {"id": "led-asan", "route": "K1S", "dir": 1, "station": "아산", "view": "free", "spot": [18, 3.6, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "세운 역명판: 사진 55, 25520, 33425"},
+{"id": "led-uncheon", "route": "KcN", "dir": 1, "station": "운천", "view": "free", "spot": [-13, 3.4, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "세운 역명판과 안내기: 사진 19318"},
+{"id": "led-uncheon-back", "route": "KcN", "dir": 1, "station": "운천", "view": "free", "spot": [39, 3.4, 2.75], "yaw": 180, "tags": ["free", "day", "station", "platform", "board"], "note": "세운 역명판과 안내기: 사진 19318"},
 {"id": "led-soraepogu", "route": "Kd", "dir": 1, "station": "소래포구", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "창틀의 역명판: 사진 3582, 375"},
 {"id": "led-wolgot", "route": "Kd", "dir": 1, "station": "월곶", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "바깥쪽에 매단 역명판: 사진 3585, 5103"},
 {"id": "lednear-sangbong-15", "route": "Kf", "dir": 1, "station": "상봉", "view": "free", "spot": [15, 4.4, 2.75], "fov": 62, "tags": ["free", "day", "station", "platform", "board"], "note": "안내기 가까이에서 봄"},
