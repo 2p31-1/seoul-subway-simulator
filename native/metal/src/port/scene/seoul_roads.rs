@@ -685,7 +685,13 @@ impl Builder<'_> {
                     barrier(lo, hi);
                 }
             } else {
+                // 굽은 길의 안쪽에서는 이웃 토막의 보도와 엇갈려 끝이 튀어나온다.
+                let inner = |angle: f64| js::min(length * 0.45, js::max(0., -sign * js::tan(angle / 2.)) * (width * 0.5 + side * 0.5));
                 for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side)) {
+                    let (lo, hi) = (js::max(lo, inner(entry)), js::min(hi, length - inner(exit)));
+                    if hi - lo < 0.03 {
+                        continue;
+                    }
                     strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, lo, hi);
                     if !raised && open {
                         let taken = |x: f64, z: f64| {
@@ -738,7 +744,10 @@ impl Builder<'_> {
                         if side > 2. {
                             strip(edge + 1.24 * sign, 0.155, 0.68, 0.024, 0xd5a536, crossing_at - 0.14, crossing_at + 0.14);
                         }
-                        for s in [-1., 1.] {
+                        let kerb = |t: f64, q: f64| at(crossing_at + t, edge + sign * q, 0.135);
+                        let free = |t: f64, p: Vector3| !broken(crossing_at + t, 0.15) && clear(p, 0.15);
+                        let ends: &[f64] = if super::props::placing::crossing(street, &kerb, &free) { &[] } else { &[-1., 1.] };
+                        for s in ends {
                             let mut q = *p.clone().add_scaled_vector(dir, 1.63 * s);
                             q.y += 0.33;
                             block(q, 0.147, 0.91, 0.147, 0x393c3d);
@@ -856,6 +865,7 @@ impl Builder<'_> {
                     blocked: &occupied,
                     clear: &clear,
                 };
+                super::props::placing::along(street, &walk);
                 if course.line.code.starts_with('K') {
                     street_walkers(walkers, land, [x, z, u], row.name.is_some(), &walk);
                 }
@@ -994,6 +1004,7 @@ mod tests {
 
     #[test]
     fn same_as_web() {
+        crate::scene::props::BARE.set(true);
         load_road_features(&data("seoul-road-features.bin")).unwrap();
         let roads = network();
         check("scene/seoul-roads", |case, input| {
@@ -1103,6 +1114,7 @@ mod tests {
     /// The roads as each line draws them, on its real terrain.
     #[test]
     fn real_ground_same_as_web() {
+        crate::scene::props::BARE.set(true);
         load_road_features(&data("seoul-road-features.bin")).unwrap();
         let maps = LandData::load().unwrap();
         // The comparison of people means nothing unless there are some.

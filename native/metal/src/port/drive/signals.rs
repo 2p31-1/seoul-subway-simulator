@@ -13,7 +13,7 @@ use crate::course::Course;
 use crate::js;
 use crate::lines::{Journey, clamp};
 use crate::scene::wayside_plan::{Control, SignalRole, WaysidePlan, WaysideSite, number};
-use crate::seoul::service::{Call, Service, counterpart};
+use crate::seoul::service::{Call, Service, counterpart, rapid};
 use std::sync::Arc;
 
 const TICK: f64 = 0.25;
@@ -182,7 +182,7 @@ fn quad(c: &Course, i: usize) -> Pair {
         let s = &*c.stations[i].stop.code;
         match s.strip_prefix('P') {
             Some(p) if (142. ..=155.).contains(&number(p)) => Pair::Limited,
-            None if (135. ..=160.).contains(&number(s)) => Pair::Rapid,
+            None if (133. ..=160.).contains(&number(s)) => Pair::Rapid,
             _ => Pair::Nobody,
         }
     };
@@ -251,7 +251,7 @@ impl Plan {
             }
             out
         };
-        let express = journey.train.as_ref().is_some_and(|t| t.type_ != "일반" && t.type_ != "경원 급행");
+        let express = journey.train.as_ref().is_some_and(|t| rapid(&journey.line.code, &t.type_));
         let limited = journey.train.as_ref().is_some_and(|t| t.type_ == "서울 급행");
         let mut rows = vec![row(&d, usize::MAX, [express, limited], &mine)?];
         for (id, t) in service.signal_trains.iter().flatten().enumerate().filter(|t| !t.1.reverse) {
@@ -330,7 +330,8 @@ impl Plan {
         let (a, b) = (&self.rows[a], &self.rows[b]);
         match self.quad[section] {
             Pair::Nobody => true,
-            Pair::Rapid => a.express == b.express,
+            // 서울 급행 comes from the main line, beside both.
+            Pair::Rapid => a.express == b.express && a.limited == b.limited,
             Pair::Limited => a.limited == b.limited,
         }
     }

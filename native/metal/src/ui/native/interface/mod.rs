@@ -271,6 +271,9 @@ pub struct Interface {
     toast: Option<(String, f64)>,
     /// Until when an example shows the height of subtitles.
     sample: f64,
+    /// The list for the control room is open in a large window, with the
+    /// reports or without.
+    talk: Option<bool>,
     /// The last click into the field: when, which one in a row, and where.
     clicks: (f64, u32, f32),
     /// The shift key is held.
@@ -383,6 +386,7 @@ impl Interface {
             rest: None,
             toast: None,
             sample: 0.,
+            talk: None,
             clicks: (f64::NEG_INFINITY, 0, 0.),
             shift: false,
             clicked: None,
@@ -490,6 +494,24 @@ impl Interface {
         self.behind = self.start_of_tab().filter(|_| self.waiting);
         self.map.select(&self.catalog, self.pick, true, waits_at);
         self.leave();
+    }
+    /// Which page of the list for the control room is open: that of the
+    /// reports, or not.
+    pub fn talking(&self) -> Option<bool> {
+        self.small.as_ref().map_or(self.talk, |s| s.hud.talking())
+    }
+    /// Open or close it.
+    pub fn talk(&mut self) {
+        match &mut self.small {
+            Some(small) => small.hud.tap(touch::Part::Toggle(touch::Sheet::Radio), self.now),
+            None => self.talk = if self.talk.is_some() { None } else { Some(false) },
+        }
+    }
+    pub fn turn_talk(&mut self) {
+        match &mut self.small {
+            Some(small) => small.hud.turn(self.now),
+            None => self.talk = self.talk.map(|reports| !reports),
+        }
     }
     pub fn toast(&mut self, text: &str, ms: f64) {
         self.toast = Some((text.into(), self.now + ms));
@@ -725,6 +747,9 @@ impl Interface {
         if self.toast.as_ref().is_some_and(|t| t.1 <= now) {
             self.toast = None;
         }
+        if view.is_none_or(|v| v.trip.talk.is_none()) {
+            self.talk = None;
+        }
         if now - self.map_moved > 150. {
             self.map.settle();
         }
@@ -855,7 +880,7 @@ impl Interface {
         if self.space.touch {
             ui.tree.grid = 1.;
         }
-        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets, message: 0., mute_radio: true, sample: false };
+        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets, message: 0., mute_radio: true, sample: false, talk: None };
         let mut tree = desk::build(ui, self.window, &show).0.tree;
         tree.place(width, height);
         self.painter.prepare(&tree, f64::from(scale), [self.surface.width as i32, self.surface.height as i32]);
@@ -914,8 +939,8 @@ impl Interface {
             _ => None,
         };
         let map = (self.screen == Screen::Start).then(|| self.map.image(&self.catalog)).flatten();
-        let words = crate::touch::reading::clock(clock);
-        let time = self.prefs.fixed_time().unwrap_or(&words[..5]).to_owned();
+        let hours = crate::touch::reading::clock(clock);
+        let time = self.prefs.fixed_time().unwrap_or(&hours[..5]).to_owned();
         let booked = self.booking.as_ref().map(|b| b.describe(&self.catalog, self.pick.route));
         let query = self.query();
         let field = self.focus.map(|f| f.act());
@@ -947,7 +972,7 @@ impl Interface {
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample };
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample, talk: self.talk };
                 let (next, list, said) = desk::build(ui, self.window, &show);
                 (ui, center, spoken) = (next, list.filter(|_| show.scroll.is_none()), said);
             }
@@ -965,7 +990,7 @@ impl Interface {
                     time: &shown,
                     typed: part(Act::StartTime),
                     fixed: self.prefs.fixed_time().is_some(),
-                    clock: &words,
+                    clock: &hours,
                     muted: self.prefs.muted,
                     waiting: self.waiting,
                     saved: self.saved.as_ref().filter(|_| !self.waiting),

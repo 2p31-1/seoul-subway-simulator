@@ -23,6 +23,7 @@ use seoul_port::scene::han::on_han;
 use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_paths};
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::seoul_land::SeoulLand;
+use seoul_port::scene::other_lines::{axis, line_code, other_roads};
 use seoul_port::scene::station::Station;
 use seoul_port::scene::way::{gap_at, siding_at, track_section};
 use seoul_port::seoul::seongsu::{seongsu_cell, yard_cell};
@@ -269,6 +270,17 @@ impl<'a> Ride<'a> {
         let pivot = long * 0.348;
         train.width / 2. + 0.02 + (pivot * pivot).max((long / 2.) * (long / 2.) - pivot * pivot) / 2. * self.c.curvature(d).abs()
     }
+    /// How much farther than ours the trains on another line's road at `x` reach to either side.
+    fn wider(&self, d: f64, x: f64) -> f64 {
+        let here = other_roads(self.c).filter(|(_, [a, z])| (*a..=*z).contains(&d)).map(|(i, _)| (i, (axis(self.c, i, d) - x).abs()));
+        let Some((i, off)) = here.min_by(|p, q| p.1.total_cmp(&q.1)) else { return 0. };
+        if x.abs() < 0.5 || off > 0.3 {
+            return 0.;
+        }
+        let map = self.c.track.lane.as_ref().map_or(self.c, |lane| &lane.course);
+        let line = line_code(self.c, i).and_then(|code| map.track.others.as_ref()?.courses().iter().find(|o| &*o.line.code == code));
+        line.map_or(0., |o| (o.line.train.width - self.c.line.train.width) / 2.)
+    }
     /// The middle and level of every road.
     fn roads(&self, track: &Stretch, d: f64) -> Vec<[f64; 2]> {
         if self.special {
@@ -301,6 +313,7 @@ impl<'a> Ride<'a> {
             let w = self.half((from + to) / 2.);
             for p in &roads[i] {
                 let Some(q) = next(i + 1, p, 0.4) else { continue };
+                let w = w + self.wider((from + to) / 2., p[0]);
                 let own = p[0].abs() < 0.05 && p[1].abs() < CANT;
                 let within = own && from >= self.reach[0] && to <= self.reach[1];
                 // Buffers and tunnel fronts stand at the very end of a road.
@@ -450,13 +463,14 @@ impl<'a> Ride<'a> {
             let bend = self.c.curvature((from + to) / 2.).abs();
             let w = COACH / 2. + 0.02 + 24.5 * 24.5 / 16. * bend;
             let roads = if rails { self.roads(track, from + 0.02) } else { vec![] };
+            let [low, high] = [from, to].map(|d| self.express.level(self.c, d));
             for [x, y] in lanes {
-                let found = self.sweep(things, from, w, [x, 0.], [y, 0.]);
-                let depth = self.tell(found, from, [x, 0.], "intercity train");
+                let found = self.sweep(things, from, w, [x, low], [y, high]);
+                let depth = self.tell(found, from, [x, low], "intercity train");
                 self.guest_hit = self.guest_hit.max(depth);
                 // Farther out the sections do not reach.
                 let near = rails && x.abs() < 37.;
-                if near && !roads.iter().any(|r| (r[0] - x).abs() < 0.3 && r[1].abs() < LEVEL) && !self.side_track(from, x) {
+                if near && !roads.iter().any(|r| (r[0] - x).abs() < 0.3 && (r[1] - low).abs() < LEVEL) && !self.side_track(from, x) {
                     self.stray += SLAB;
                     self.runs.note("no rails under an intercity train", from, x.abs(), 12.);
                 }
