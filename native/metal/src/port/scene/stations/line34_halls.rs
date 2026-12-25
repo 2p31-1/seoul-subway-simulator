@@ -715,7 +715,9 @@ pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], 
         ("K4", "440") => askew(b, room),
         ("K4", "441") => waffle(b, room, 0xb9ab86),
         ("K4", "442") => {
-            green(b, room);
+            if crate::material::WEB_LOOK {
+                green(b, room);
+            }
             pieces(b, room, posts);
         }
         _ => {}

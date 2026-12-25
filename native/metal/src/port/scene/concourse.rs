@@ -2890,6 +2890,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k4_north::hall(b, id, &above);
     super::stations::k4_centre::hall(b, id, &above);
     super::stations::k4_south::hall(b, id, &above);
+    super::stations::k4_gwacheon::hall(b, id, &above);
     super::stations::line1_east_sites::hall(b, id, &above);
     super::stations::k3_survey::hall(b, id, &above, &room);
     super::stations::k5_survey::hall(b, id, &above);

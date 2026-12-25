@@ -48,7 +48,7 @@ pub fn hood(b: &Batch, e: &Entrance, s: &Site) {
 }
 
 /// The name on a blue board that hangs across the mouth, facing the street.
-fn blue_board(b: &Batch, e: &Entrance, s: &Site, [h, v]: [f64; 2], width: f64) {
+pub(super) fn blue_board(b: &Batch, e: &Entrance, s: &Site, [h, v]: [f64; 2], width: f64) {
     const HIGH: f64 = 0.28;
     let key = print(b, &format!("Seoul exit {}", e.node), 1024., js::round(1024. * HIGH / width), 0.92, |p| {
         let mid = 512. * HIGH / width;
@@ -542,7 +542,7 @@ fn sand(b: &Batch, s: &Spot) {
 }
 /// Seonbawi: an eight-sided seat of pale stone in a wooden rim round a column,
 /// with a wooden back (35098). Which columns have one is an estimate.
-fn octagons(b: &Batch, upper: &Upper) {
+pub(super) fn octagons(b: &Batch, upper: &Upper) {
     const WOOD: u32 = 0x8a4f2b;
     let hall = upper.hall;
     let mut posts: Vec<_> = upper.posts.iter().filter(|p| p[0] > hall.gate + 5. && p[0] < hall.z - 3.).collect();

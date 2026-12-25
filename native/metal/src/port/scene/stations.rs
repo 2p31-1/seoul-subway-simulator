@@ -188,6 +188,7 @@ pub mod k4_survey;
 pub mod k4_north;
 pub mod k4_centre;
 pub mod k4_south;
+pub mod k4_gwacheon;
 pub mod line2_river_walk;
 pub mod line2_seongsu;
 pub mod line2_yongdap;

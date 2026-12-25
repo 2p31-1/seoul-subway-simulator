@@ -55,6 +55,8 @@ pub enum Hood {
     Centre,
     /// Those from Ichon to Seoul Grand Park, see k4_south.rs.
     Gwacheon,
+    /// Those from Gwacheon to Sanbon, see k4_gwacheon.rs.
+    Government,
 }
 /// Roofs that replace the kit of the exit.
 pub fn own_hood(e: &Entrance) -> Option<Hood> {
@@ -66,6 +68,9 @@ pub fn own_hood(e: &Entrance) -> Option<Hood> {
     }
     if super::k9_centre::own(e) {
         return Some(Hood::Nine);
+    }
+    if super::k4_gwacheon::own(e) {
+        return Some(Hood::Government);
     }
     if super::k4_south::own(e) {
         return Some(Hood::Gwacheon);
@@ -206,6 +211,16 @@ pub fn lining(e: &Entrance) -> u32 {
         ("경마공원", "1" | "2" | "5" | "6") => 0xdcdcd8,
         // 32111
         ("대공원", "5") => 0xb3b2ad,
+        // 46339, 46343, 46355
+        ("과천", "1" | "3") => 0x86ad97,
+        // 46353, 32107; 46346
+        ("과천", "5" | "7") => 0xbcb2a7,
+        // 46179, 46181; 46201; 46424
+        ("정부과천청사", "2" | "7" | "8") => 0xd9d6cf,
+        // 30023
+        ("인덕원", "1") => 0xc9b09c,
+        // 25374; 32092
+        ("범계", "1" | "7") => 0xddd3b4,
         // 23801
         ("서울역", "14") => 0x94573c,
         // 28348
@@ -351,6 +366,7 @@ pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
         Hood::North => super::k4_north::hood(b, e, s),
         Hood::Centre => super::k4_centre::hood(b, e, s),
         Hood::Gwacheon => super::k4_south::hood(b, e, s),
+        Hood::Government => super::k4_gwacheon::hood(b, e, s),
         Hood::Hoops | Hood::Roundel => hoops(b, e, s, kind == Hood::Roundel),
     }
 }
