@@ -44,6 +44,7 @@ pub mod floor_marks_kr;
 pub mod square_kr;
 pub mod speaker_kr;
 pub mod stop_sign_kr;
+pub mod track_gear_kr;
 pub mod verge_kr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

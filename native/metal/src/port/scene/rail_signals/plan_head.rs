@@ -38,11 +38,15 @@ const BELOW: f64 = 0.38;
 /// signals and driverless lines have no colour lights. Sosa to Wonsi on the Seohae
 /// line belongs to another operator, who also maintains it.
 pub fn applies(c: &Course, h: &Signal) -> bool {
-    let line = matches!(c.line.code.get(..2), Some("K1" | "K4" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki"));
-    line && matches!(h.control, Control::Ats | Control::Atp)
+    matches!(h.control, Control::Ats | Control::Atp)
         && matches!(h.role, SignalRole::Home | SignalRole::Departure | SignalRole::Block)
-        && !c.tunnel(h.d)
-        && !other_operator(c, h.d)
+        && national(c, h.d)
+}
+/// The same for the road itself, whatever stands there. Only where the signals
+/// are ATS or ATP: K4 and Kd have parts with cab signals, too.
+pub fn national(c: &Course, d: f64) -> bool {
+    let line = matches!(c.line.code.get(..2), Some("K1" | "K4" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki"));
+    line && !c.tunnel(d) && !other_operator(c, d)
 }
 /// Whether the road there belongs to another operator: between two stations from
 /// Sosa (S16) on.

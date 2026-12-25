@@ -27,6 +27,7 @@ mod sites_more;
 mod surface;
 mod track;
 mod track_end;
+mod track_gear;
 mod verge;
 mod yard;
 #[cfg(test)]
@@ -44,6 +45,7 @@ pub(crate) use shop::{Wall, front};
 pub(crate) use surface::{drain, guide, lids, warn};
 pub(crate) use track::{curve_post, point_machine, shoulder, siding_stop, speed_post};
 pub(crate) use track_end::{incheon_stop, track_ends};
+pub(crate) use track_gear::{gear, replaced, starting_coils};
 pub(crate) use verge::{toe_drain, wall_door};
 // Called from the turnouts of the other lane once both are together.
 #[allow(unused_imports)]

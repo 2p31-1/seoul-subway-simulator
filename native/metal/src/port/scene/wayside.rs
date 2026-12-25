@@ -24,10 +24,11 @@ use super::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use super::yongsan_north_yard::yongsan_north_axes;
 use crate::seoul::map::l1::open_roads;
 use crate::course::Course;
-use crate::geom::{color, rgb, CircleGeometry, Color, CylinderGeometry, Geometry};
+use crate::geom::{color, rgb, v3, CircleGeometry, Color, CylinderGeometry, Geometry, Vector3};
 use crate::js;
+use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
-use crate::model::{Instance, Model, Shape};
+use crate::model::{Draw, Instance, Model, ModelId, SceneSink, Shape};
 use crate::seoul::track_spacing::shared_route;
 
 // One colour buffer per track batch. Only its small lens collection changes
@@ -81,6 +82,140 @@ pub struct Lamps {
     /// Index of the lens draw in the model.
     pub draw: usize,
     pub instances: Vec<Instance>,
+    groups: Vec<Group>,
+    far: Option<Far>,
+}
+
+/// Seen from afar a glass is smaller than a pixel and falls between its samples. A disc
+/// before every lit glass then keeps this share of the distance across, 1.6 of 1080
+/// lines at the angle of view of the cab. It takes over at the distance where the glass
+/// itself has that size, so nothing jumps there.
+const SPOT: f64 = 0.002;
+/// Beyond 800 m a disc grows no more.
+const WIDEST: f64 = 1.6;
+/// At least this far before the glass, clear of the longest hood.
+const BEFORE: f64 = 0.25;
+/// Times the square of the distance: three steps of the depth buffer there.
+const STEP: f64 = 5e-6;
+/// Between the middles of two lit lamps of one head, in discs, so that a gap stays.
+const ASUNDER: f64 = 1.5;
+/// Seconds in which the discs of a new section grow.
+const DAWN: f64 = 0.8;
+
+/// Lamps of one head that are told apart from afar.
+struct Group {
+    lamps: Range<usize>,
+    /// Two lit lamps move apart so that both are seen. The white lamps of an indicator
+    /// stay where they are and only grow until they touch.
+    apart: bool,
+    /// To the nearest head on another post.
+    room: f64,
+    /// Height of the uppermost disc of a route indicator on the same post. The discs
+    /// of the signal over it stay above.
+    floor: Option<f64>,
+}
+impl Group {
+    /// `own` are the lamps of this group and `under` those of a route indicator, which
+    /// counts if it hangs below them on the same post and looks the same way.
+    fn keep_above(&mut self, own: &[Instance], under: &[Instance]) {
+        let (Some(a), Some(b)) = (own.first(), under.first()) else { return };
+        let (p, q) = (place(a), place(b));
+        let along: f32 = a.columns[2].iter().zip(b.columns[2]).map(|(u, v)| u * v).sum();
+        let top = under.iter().map(|i| place(i).y).fold(f64::NEG_INFINITY, js::max);
+        let foot = own.iter().map(|i| place(i).y).fold(f64::INFINITY, js::min);
+        if js::hypot(&[p.x - q.x, p.z - q.z]) > 0.5 || along <= 0. || top >= foot {
+            return;
+        }
+        // Its own discs grow until they touch. One with letters is a single lamp.
+        let pairs = under.iter().enumerate().flat_map(|(k, a)| under[..k].iter().map(move |b| place(a).distance_to(place(b))));
+        let widest = pairs.filter(|r| *r > 1e-3).fold(f64::INFINITY, js::min);
+        let widest = if widest.is_finite() { widest } else { width(b) };
+        let edge = top + widest / 2.;
+        self.floor = Some(self.floor.map_or(edge, |floor| js::max(floor, edge)));
+    }
+}
+/// The draw of the discs.
+struct Far {
+    draw: usize,
+    /// When it was first seen, in milliseconds.
+    since: Option<f64>,
+    /// What the renderer has.
+    shown: Option<Vec<Instance>>,
+}
+/// Who looks at the lamps.
+#[derive(Clone, Copy, Debug)]
+pub struct Sight {
+    pub eye: Vector3,
+    /// The angle of view against that of the cab, as the ratio of the tangents.
+    pub zoom: f64,
+    /// How much of its growth a disc pays for with its light: 0 by day, 1 in the dark.
+    pub dim: f64,
+}
+impl Sight {
+    /// `fov` in degrees. `night` from 0 to 1, `outside` 0 in a tunnel.
+    pub fn new(eye: Vector3, fov: f64, night: f64, outside: f64) -> Self {
+        let half = |fov: f64| js::tan(fov.to_radians() / 2.);
+        Self { eye, zoom: half(fov) / half(68.), dim: mix(1., night, outside) }
+    }
+}
+fn place(i: &Instance) -> Vector3 {
+    let [x, y, z] = i.columns[3].map(|v| v as f64);
+    v3(x, y, z)
+}
+/// The width of a lens: its shape is a circle of diameter 1.
+fn width(i: &Instance) -> f64 {
+    js::hypot(&i.columns[0].map(|v| v as f64))
+}
+/// The discs before the lit ones of `lamps`, which belong to one head. `grown` is 1
+/// except while they appear.
+fn discs(lamps: &[Instance], group: &Group, seen: &Sight, grown: f64, out: &mut Vec<Instance>) {
+    let dark = inactive();
+    let dark = [dark.r as f32, dark.g as f32, dark.b as f32];
+    let lit: Vec<&Instance> = lamps.iter().filter(|i| i.color != dark).collect();
+    let Some(first) = lit.first() else { return };
+    let glass = width(first);
+    let mut middle = Vector3::default();
+    lit.iter().for_each(|i| {
+        middle.add_scaled_vector(place(i), 1. / lit.len() as f64);
+    });
+    let way = *Vector3::default().sub_vectors(seen.eye, middle);
+    let d = js::max(way.length(), 1e-3);
+    // Nobody sees a lamp from behind, and its hood hides it from the side.
+    let [x, y, z] = first.columns[2].map(|v| v as f64);
+    let facing = v3(x, y, z).dot(way) / d;
+    let gap = lit
+        .iter()
+        .enumerate()
+        .flat_map(|(k, a)| lit[..k].iter().map(move |b| place(a).distance_to(place(b))))
+        .fold(f64::INFINITY, js::min);
+    let mut full = js::min(js::min(WIDEST, group.room), SPOT * d * seen.zoom);
+    if !group.apart {
+        full = js::min(full, gap);
+    }
+    let size = mix(glass, full, smoothstep(0.35, 0.7, facing) * grown);
+    if size <= glass {
+        return;
+    }
+    let spread = if group.apart { js::max(1., ASUNDER * size / gap) } else { 1. };
+    let lowest = lit.iter().map(|i| middle.y + (place(i).y - middle.y) * spread - size / 2.).fold(f64::INFINITY, js::min);
+    let lift = group.floor.map_or(0., |floor| js::max(0., floor - lowest));
+    // Along the line of sight, so that a disc covers its glass wherever the eye is.
+    let ahead = js::max(BEFORE, STEP * js::pow(js::min(d, 800.), 2.)) / (d * facing);
+    let share = js::pow(glass / size, seen.dim);
+    let scale = size / glass * (1. - ahead);
+    for i in lit {
+        let mut at = place(i);
+        at.sub(middle).multiply_scalar(spread).add(middle);
+        at.y += lift;
+        at.lerp(seen.eye, ahead);
+        let mut disc = *i;
+        for column in &mut disc.columns[..2] {
+            *column = column.map(|v| (v as f64 * scale) as f32);
+        }
+        disc.columns[3] = [at.x as f32, at.y as f32, at.z as f32];
+        disc.color = disc.color.map(|v| (v as f64 * share) as f32);
+        out.push(disc);
+    }
 }
 
 /// The mast is on the outside of the active road. On a shared single
@@ -435,6 +570,10 @@ pub fn receiver(b: &Batch, site: &Beacon) {
     }
     // Use the same crossfall as the rails, including right-running layouts.
     let roll = b.frame(d).roll * c.layout_sign(d);
+    // The national railway has cases of its own at the same places.
+    if super::props::placing::gear(b, site, axis, shift, roll) {
+        return;
+    }
     let (cos, sin) = (js::cos(roll), js::sin(roll));
     let part = |key: Mat, along: f64, across: f64, y: f64, width: f64, height: f64, length: f64, col: u32| {
         let x = shift + across;
@@ -489,7 +628,84 @@ impl Lamps {
         if let Some(i) = model.draws.iter().position(|d| lens(&d.shape)) {
             self.draw = i;
             self.instances = model.draws[i].instances.clone();
+            self.group();
         }
+    }
+    /// Which lamps belong together, and how far the next post is.
+    fn group(&mut self) {
+        use rail_signals::Kind;
+        let group = |index: usize, count: usize, apart: bool| Group { lamps: index..index + count, apart, room: f64::INFINITY, floor: None };
+        let mut list: Vec<Group> = self.heads.iter().map(|h| group(h.index, h.count, true)).collect();
+        for head in &self.beside {
+            // The figure of an indicator with letters is a dense field already.
+            if head.site.kind != Kind::RouteText {
+                let apart = matches!(head.site.kind, Kind::Main { .. } | Kind::Shunt { .. });
+                list.push(group(head.index, head.bulbs.len(), apart));
+            }
+        }
+        let feet: Vec<Vector3> = list.iter().map(|g| place(&self.instances[g.lamps.start])).collect();
+        for (g, a) in list.iter_mut().zip(&feet) {
+            let far = feet.iter().map(|b| js::hypot(&[a.x - b.x, a.z - b.z]));
+            // Closer than this they are on the same post.
+            g.room = far.filter(|r| *r > 0.5).fold(f64::INFINITY, js::min);
+        }
+        for head in &self.beside {
+            if matches!(head.site.kind, Kind::RouteRows | Kind::RouteText) {
+                let lamps = &self.instances[head.index..head.index + head.bulbs.len()];
+                list.iter_mut().filter(|g| g.apart).for_each(|g| g.keep_above(&self.instances[g.lamps.clone()], lamps));
+            }
+        }
+        self.groups = list;
+    }
+    /// Takes the place of `old`, whose section is built again. Discs that were seen
+    /// already do not grow once more.
+    pub fn replace(&mut self, old: &Lamps) {
+        if let (Some(far), Some(old)) = (&mut self.far, &old.far) {
+            far.since = old.since;
+        }
+    }
+    /// Adds the draw of the discs to the model whose lenses are attached. It has one
+    /// place for every lamp, and none is seen before `look`.
+    pub fn add_far(&mut self, model: &mut Model) {
+        if self.instances.is_empty() {
+            return;
+        }
+        let mut draw = Draw::instanced(&SHAPES.aperture, model.draws[self.draw].material, self.instances.clone());
+        if let Some(sphere) = &mut draw.sphere {
+            // The widest discs, moved apart and towards the eye.
+            sphere.radius += 6.;
+        }
+        for i in &mut draw.instances {
+            i.columns[0] = [0.; 3];
+            i.columns[1] = [0.; 3];
+        }
+        self.far = Some(Far { draw: model.push(draw), since: None, shown: None });
+    }
+    fn far_discs(&self, seen: &Sight, grown: f64) -> Vec<Instance> {
+        let mut out = vec![];
+        for g in &self.groups {
+            discs(&self.instances[g.lamps.clone()], g, seen, grown, &mut out);
+        }
+        out
+    }
+    /// The discs for this frame, after `update`. `now` is in milliseconds. With `settle`
+    /// they have their full size at once.
+    pub fn look(&mut self, seen: &Sight, now: f64, settle: bool, id: ModelId, sink: &mut dyn SceneSink) {
+        let Some(far) = &self.far else { return };
+        let since = far.since.unwrap_or(if settle { f64::NEG_INFINITY } else { now });
+        let list = self.far_discs(seen, smoothstep(0., DAWN, (now - since) / 1000.));
+        let Some(far) = &mut self.far else { return };
+        far.since = Some(since);
+        if far.shown.as_ref() == Some(&list) {
+            return;
+        }
+        if !list.is_empty() {
+            sink.write_instances(id, far.draw, 0, &list);
+        }
+        if far.shown.as_ref().map(Vec::len) != Some(list.len()) {
+            sink.set_instance_count(id, far.draw, list.len());
+        }
+        far.shown = Some(list);
     }
     /// `updateWayside`: recolour the lamps whose aspect changed, and return
     /// the instances to write again.
@@ -555,13 +771,18 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
         return None;
     }
     red_footbridge(b, a, z, gap_at(c, (a + z) / 2.) / 2.);
+    for beacon in super::props::placing::starting_coils(c, a, z) {
+        receiver(b, &beacon);
+    }
     let mut cluster = Lamps::default();
     // Every head of the section is in the same two draws of each material.
     let stages = rail_signals::models::Stages::new(b, a, z);
     for site in WaysidePlan::of(c).sites_in(a, z) {
         let d = match site {
             WaysideSite::Beacon(beacon) => {
-                receiver(b, beacon);
+                if !super::props::placing::replaced(c, beacon) {
+                    receiver(b, beacon);
+                }
                 continue;
             }
             WaysideSite::Signal(h) => h.d,
@@ -762,6 +983,241 @@ mod tests {
             }
             Value::object([("changes", Value::F32(changes)), ("position", sim.position.into())])
         });
+    }
+
+    fn open_course(key: &str) -> std::sync::Arc<Course> {
+        use crate::seoul::network::{departure, Database};
+        // The lines ask it again for the roads of others, so it stays.
+        static DATA: LazyLock<Arc<Database>> =
+            LazyLock::new(|| Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap());
+        let db = &*DATA;
+        let (plan, tracks) = departure(db, key, 0, 1., None, None);
+        std::sync::Arc::new(Course::new(&plan.line, 1., &tracks))
+    }
+    /// Every section of some lines whose lamps are attached, with its course.
+    fn sections() -> Vec<(std::sync::Arc<Course>, Vec<Lamps>)> {
+        let kit = Surfaces::open();
+        let route = |key: &str| {
+            let c = open_course(key);
+            let mut out = vec![];
+            let mut a = 0.;
+            while a < c.length {
+                let b = Batch::new(&c, &kit, "");
+                if let Some(mut lamps) = wayside(&b, a, a + 60.) {
+                    lamps.attach(&b.finish());
+                    out.push(lamps);
+                }
+                a += 60.;
+            }
+            (c, out)
+        };
+        ["K1", "K2", "Kf", "K9"].map(route).into()
+    }
+    fn state<'a>(c: &'a Course, position: f64, estimates: &'a Estimates) -> SignalState<'a> {
+        SignalState {
+            course: c,
+            service: None,
+            service_time: 0.,
+            position,
+            last: c.stations.len() - 1,
+            current: 0,
+            stopped: false,
+            closed: false,
+            departure_time: None,
+            estimates,
+            signals: None,
+        }
+    }
+    /// An eye `d` metres before a lamp, or behind it.
+    fn before(i: &Instance, d: f64, dim: f64) -> Sight {
+        let [x, y, z] = i.columns[2].map(|v| v as f64);
+        Sight { eye: *place(i).add_scaled_vector(v3(x, y, z), d), zoom: 1., dim }
+    }
+    fn lit(lamps: &[Instance]) -> Vec<Instance> {
+        let dark = inactive().to_array().map(|v| v as f32);
+        lamps.iter().filter(|i| i.color != dark).copied().collect()
+    }
+    /// The colours follow the lamps through every state that a run brings about.
+    #[test]
+    fn every_lit_lamp_has_one_disc_of_its_colour() {
+        let (mut seen, mut changes) = (0, 0);
+        for (c, list) in &mut sections() {
+            let estimates = Estimates::default();
+            for lamps in list {
+                for k in 0..12 {
+                    let changed = lamps.update(&state(c, c.length * k as f64 / 11., &estimates)).is_some();
+                    changes += (k > 0 && changed) as usize;
+                    for g in &lamps.groups {
+                        let all = &lamps.instances[g.lamps.clone()];
+                        let lit = lit(all);
+                        let look = |sight: Sight| {
+                            let mut out = vec![];
+                            discs(all, g, &sight, 1., &mut out);
+                            out
+                        };
+                        for (d, dim) in [(200., 0.), (400., 1.), (600., 0.5)] {
+                            let out = look(before(&all[0], d, dim));
+                            assert_eq!(out.len(), lit.len(), "{d} m");
+                            for (disc, lamp) in out.iter().zip(&lit) {
+                                let ahead = js::max(BEFORE, STEP * d * d) / d;
+                                let share = js::pow(width(lamp) * (1. - ahead) / width(disc), dim);
+                                for (a, b) in disc.color.iter().zip(lamp.color) {
+                                    assert!((*a as f64 - b as f64 * share).abs() < 0.03 * share + 1e-4, "{disc:?} {lamp:?}");
+                                }
+                                seen += 1;
+                            }
+                        }
+                        // Close by the glass is enough, and from behind nothing shines.
+                        assert!(look(before(&all[0], 30., 0.)).is_empty());
+                        assert!(look(before(&all[0], -400., 0.)).is_empty());
+                    }
+                }
+            }
+        }
+        assert!(seen > 1000 && changes > 20, "{seen} discs, {changes} changes");
+    }
+    /// From one step to the next a lamp neither jumps in size nor in light.
+    #[test]
+    fn lamps_grow_smoothly_on_the_screen() {
+        for (c, list) in &mut sections() {
+            let estimates = Estimates::default();
+            for lamps in list {
+                lamps.update(&state(c, 0., &estimates));
+                for g in &lamps.groups {
+                    let all = &lamps.instances[g.lamps.clone()];
+                    let Some(&lamp) = lit(all).first() else { continue };
+                    for dim in [0., 1.] {
+                        let mut last: Option<[f64; 2]> = None;
+                        let mut d = 780.;
+                        while d > 30. {
+                            let mut out = vec![];
+                            discs(all, g, &before(&lamp, d, dim), 1., &mut out);
+                            // How wide it looks at 1 m, and its brightness.
+                            let ahead = js::max(BEFORE, STEP * d * d) / d;
+                            let now = out.first().map_or([width(&lamp) / d, 1.], |o| {
+                                let bright = |i: &Instance| i.color.iter().map(|v| *v as f64).sum::<f64>();
+                                [width(o) / (1. - ahead) / d, bright(o) / bright(&lamp)]
+                            });
+                            if let Some(last) = last {
+                                for (a, b) in now.iter().zip(last) {
+                                    assert!((a / b - 1.).abs() < 0.025, "{last:?} to {now:?} at {d} m");
+                                }
+                            }
+                            last = Some(now);
+                            d /= 1.02;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    /// Lamps of one head stay apart and in their order, and none reaches the next post.
+    #[test]
+    fn discs_are_not_mistaken_for_others() {
+        for (c, list) in &mut sections() {
+            let estimates = Estimates::default();
+            for lamps in list {
+                for k in 0..12 {
+                    lamps.update(&state(c, c.length * k as f64 / 11., &estimates));
+                    for g in &lamps.groups {
+                        let all = &lamps.instances[g.lamps.clone()];
+                        let lit = lit(all);
+                        for d in [100., 200., 400., 680.] {
+                            let mut out = vec![];
+                            discs(all, g, &before(&all[0], d, 0.), 1., &mut out);
+                            for (k, a) in out.iter().enumerate() {
+                                assert!(width(a) <= js::max(SPOT * d, width(&lit[k])) + 1e-6);
+                                assert!(width(a) <= g.room + 1e-6);
+                                for (j, b) in out[..k].iter().enumerate() {
+                                    let clear = if g.apart { ASUNDER } else { 1. };
+                                    assert!(place(a).distance_to(place(b)) >= clear * width(a) * 0.999 - 1e-3, "{a:?} {b:?}");
+                                    if g.apart {
+                                        let above = |list: &[Instance]| place(&list[j]).y > place(&list[k]).y;
+                                        assert_eq!(above(&lit), above(&out));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    /// A lamp of a head at `y`, looking along +z.
+    fn lamp(y: f64, size: f64, color: Color) -> Instance {
+        let s = size as f32;
+        Instance {
+            columns: [[s, 0., 0.], [0., s, 0.], [0., 0., 1.], [0., y as f32, 0.]],
+            color: color.to_array().map(|v| v as f32),
+        }
+    }
+    /// The discs of a signal over a route indicator rise before they reach it.
+    #[test]
+    fn discs_stay_above_the_indicator() {
+        let head = |lit: [bool; 4]| -> Vec<Instance> {
+            let tints = [AMBER, RED, GREEN, AMBER];
+            (0..4).map(|i| lamp(5.94 - 0.18 * i as f64, 0.12, if lit[i] { tints[i] } else { inactive() })).collect()
+        };
+        let rows = [4.8, 4.61, 4.42].map(|y| lamp(y, 0.083, WHITE));
+        let letter = [lamp(4.6, 0.4, AMBER)];
+        for (under, edge) in [(&rows[..], 4.895), (&letter[..], 4.8)] {
+            for lit in [[true, false, false, true], [true, false, true, false], [false, false, true, false]] {
+                let own = head(lit);
+                let mut g = Group { lamps: 0..4, apart: true, room: f64::INFINITY, floor: None };
+                g.keep_above(&own, under);
+                assert!((g.floor.unwrap() - edge).abs() < 1e-3, "{:?}", g.floor);
+                for d in [100., 300., 450., 680.] {
+                    let seen = before(&own[0], d, 0.);
+                    let mut out = vec![];
+                    discs(&own, &g, &seen, 1., &mut out);
+                    for disc in &out {
+                        // Back along the line of sight into the plane of the glass.
+                        let at = place(disc);
+                        let far = seen.eye.z / (seen.eye.z - at.z);
+                        let bottom = seen.eye.y + (at.y - width(disc) / 2. - seen.eye.y) * far;
+                        assert!(bottom > edge - 0.01, "{lit:?} at {d} m: {bottom} under {edge}");
+                    }
+                }
+            }
+        }
+        // One that hangs higher, stands elsewhere or looks the other way is no floor.
+        let own = head([true; 4]);
+        let mut back = rows;
+        back.iter_mut().for_each(|i| i.columns[2] = [0., 0., -1.]);
+        let mut aside = rows;
+        aside.iter_mut().for_each(|i| i.columns[3][0] = 2.);
+        for other in [&back[..], &aside[..], &[lamp(6.5, 0.083, WHITE)][..]] {
+            let mut g = Group { lamps: 0..4, apart: true, room: f64::INFINITY, floor: None };
+            g.keep_above(&own, other);
+            assert_eq!(g.floor, None);
+        }
+    }
+    /// A section that is built again goes on from the time of the old one.
+    #[test]
+    fn a_new_section_goes_on_where_the_old_one_was() {
+        let far = |since| Lamps { far: Some(Far { draw: 0, since, shown: None }), ..Lamps::default() };
+        let mut new = far(None);
+        new.replace(&far(Some(5.)));
+        assert_eq!(new.far.as_ref().unwrap().since, Some(5.));
+        new.replace(&Lamps::default());
+        assert_eq!(new.far.unwrap().since, Some(5.));
+    }
+    /// The discs have a draw of their own that is empty until somebody looks.
+    #[test]
+    fn discs_share_one_more_draw() {
+        let c = open_course("K1");
+        let b = Batch::new(&c, &Surfaces::open(), "");
+        let mut lamps = wayside(&b, 0., 3000.).unwrap();
+        let mut model = b.finish();
+        lamps.attach(&model);
+        let (n, count) = (model.draws.len(), lamps.instances.len());
+        lamps.add_far(&mut model);
+        assert_eq!(model.draws.len(), n + 1);
+        let draw = &model.draws[n];
+        assert_eq!(draw.material, model.draws[lamps.draw].material);
+        assert!(draw.instances.len() == count && draw.instances.iter().all(|i| width(i) == 0.));
+        lamps.update(&state(&c, 0., &Estimates::default()));
+        assert!(lamps.far_discs(&Sight::new(place(&lamps.instances[0]), 68., 0., 1.), 1.).len() <= count);
     }
 
     /// Milliseconds this thread has run, which other work on the machine

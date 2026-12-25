@@ -69,7 +69,7 @@ use super::street_finish::{SignSheet, street_lighting, street_materials};
 use super::street_walkers::Parade;
 use super::train_contact::Contact;
 use super::way::{Gap, flatten};
-use super::wayside::Lamps;
+use super::wayside::{Lamps, Sight};
 use super::weather::{Cover, GroundCover, WeatherEffects, WeatherFrame, bridge_cover};
 use super::windscreen::{Drops, Shower, Windscreen};
 use crate::course::{Course, Platform};
@@ -648,8 +648,14 @@ impl RailWorld {
     }
     fn accept(&mut self, key: Key, piece: Piece, sink: &mut dyn SceneSink) {
         match (key, piece) {
-            (Key::Section(i), Piece::Section(Section { model, lamps, crossing })) => {
+            (Key::Section(i), Piece::Section(Section { mut model, mut lamps, crossing })) => {
                 self.air.2.section(i, Some(&model));
+                if let Some(lamps) = &mut lamps {
+                    lamps.add_far(&mut model);
+                    if let Some(old) = self.track.get(&i).and_then(|t| t.lamps.as_ref()) {
+                        lamps.replace(old);
+                    }
+                }
                 if let Some(old) = self.track.insert(i, Track { shown: Shown::new(model, sink), lamps, crossing }) {
                     old.shown.remove(&self.kit, sink);
                 }
@@ -968,6 +974,17 @@ impl RailWorld {
             day: self.day,
         };
         self.weather.update(&frame, &mut self.lighting);
+        let night = match self.day {
+            LightMode::Night => 1.,
+            LightMode::Dusk => 0.5,
+            LightMode::Day => 0.,
+        };
+        let sight = Sight::new(self.view.eye.position, self.view.eye.fov, night, self.lighting.outside);
+        for track in self.track.values_mut() {
+            if let Some(lamps) = &mut track.lamps {
+                lamps.look(&sight, now, settle, track.shown.id, sink);
+            }
+        }
         self.wet(sim, prefs, sink);
         self.slide_ends(now, sink);
         self.cover = self.weather.cover_ground(&self.kit, self.ground.skins(), self.cover);
