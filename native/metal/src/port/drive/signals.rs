@@ -89,6 +89,23 @@ pub enum Hold {
     Service,
     Emergency,
 }
+/// Why the way ahead ends where it does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Cause {
+    #[default]
+    Clear,
+    /// Behind a train on the same road.
+    Train,
+    /// Behind an intercity train.
+    Guest,
+    /// At a station where a train of the timetable goes first: one that
+    /// begins there, one on the side road, one that is to pass.
+    Begins,
+    Leaves,
+    Passes,
+    GuestPasses,
+    Fault,
+}
 /// The signals of this train.
 #[derive(Clone, Debug)]
 pub struct Cab {
@@ -106,6 +123,8 @@ pub struct Cab {
     /// Metres from the front to where it must stop, and to the train ahead.
     pub free: f64,
     pub gap: f64,
+    /// What ends `free`.
+    pub cause: Cause,
     head: Option<usize>,
     /// Up to where the special running goes.
     special_to: f64,
@@ -363,6 +382,7 @@ impl Signals {
             stops: 0,
             free: f64::INFINITY,
             gap: f64::INFINITY,
+            cause: Cause::Clear,
             head: None,
             special_to: 0.,
         };
@@ -432,43 +452,53 @@ impl Signals {
     }
     /// Up to where the front of a train may go.
     fn free_to(&self, r: usize) -> f64 {
+        self.way(r).0
+    }
+    fn way(&self, r: usize) -> (f64, Cause) {
         let (plan, t) = (&*self.plan, &self.others[r]);
         let k = plan.section(t.at);
-        let mut end = f64::INFINITY;
+        let mut end = (f64::INFINITY, Cause::Clear);
+        let nearer = |end: (f64, Cause), at: f64, why: Cause| if at < end.0 { (at, why) } else { end };
         for s in k..plan.lists.len().min(plan.rows[r].last) {
             // 25 m past the stop stands the starting signal.
             let here = plan.d[s] + plan.half + 25.;
-            if s > k && here > (t.at + plan.half + 1500.).min(end) {
+            if s > k && here > (t.at + plan.half + 1500.).min(end.0) {
                 break;
             }
             for o in plan.before(r, s) {
                 let other = &self.others[o];
                 let hold = match other.state {
                     State::Done => continue,
-                    State::Waiting => s == plan.rows[o].first,
-                    _ if self.aside(o) => other.at <= plan.d[s] + 2. * plan.half + 2. && other.at >= plan.d[s] - 40.,
+                    State::Waiting => (s == plan.rows[o].first).then_some(Cause::Begins),
+                    _ if self.aside(o) => {
+                        (other.at <= plan.d[s] + 2. * plan.half + 2. && other.at >= plan.d[s] - 40.).then_some(Cause::Leaves)
+                    }
                     _ if other.at > t.at => {
-                        end = end.min(plan.block(other.at - plan.half));
+                        end = nearer(end, plan.block(other.at - plan.half), Cause::Train);
                         break;
                     }
                     // Behind, but to pass this train here.
-                    _ => plan.passed(r, s),
+                    _ => plan.passed(r, s).then_some(Cause::Passes),
                 };
-                if hold && t.at <= plan.d[s] + 2. {
-                    end = end.min(here);
+                if let Some(why) = hold.filter(|_| t.at <= plan.d[s] + 2.) {
+                    end = nearer(end, here, why);
                 }
             }
         }
         if let Some((i, false)) = self.fault.filter(|_| r == ME) {
-            end = end.min(plan.heads[i].d - 8.);
+            end = nearer(end, plan.heads[i].d - 8., Cause::Fault);
         }
         let here = self.near(t.at).filter(|s| t.at <= plan.d[*s] + 2.);
         if let Some(s) = here.filter(|s| self.guests.as_ref().is_some_and(|g| g.passes(plan.d[*s]))) {
-            end = end.min(plan.d[s] + plan.half + 25.);
+            end = nearer(end, plan.d[s] + plan.half + 25., Cause::GuestPasses);
         }
         // One that went ahead against the signals.
         let gap = self.gap(r);
-        if gap < f64::INFINITY { end.min(plan.block(t.at + plan.half + gap)) } else { end }
+        if gap < f64::INFINITY {
+            let guest = self.guests.as_ref().is_some_and(|g| g.rear(Body { at: t.at, half: plan.half }).is_some_and(|d| d - t.at - plan.half <= gap));
+            end = nearer(end, plan.block(t.at + plan.half + gap), if guest { Cause::Guest } else { Cause::Train });
+        }
+        end
     }
     /// Metres of empty track before the front of a train.
     fn gap(&self, r: usize) -> f64 {
@@ -535,7 +565,8 @@ impl Signals {
             }
         }
         let front = at + self.plan.half;
-        self.cab.free = self.free_to(ME) - front;
+        let (end, cause) = self.way(ME);
+        (self.cab.free, self.cab.cause) = (end - front, cause);
         self.cab.gap = self.gap(ME);
     }
     /// Show what a train put here would see. Nothing brakes it.
@@ -818,6 +849,20 @@ impl Signals {
             standing: (t.state == State::Standing).then_some([time - t.since, t.leave - time]),
             aside: self.aside(r),
         })
+    }
+    /// Where the train ahead is late, in seconds, and its speed and place.
+    pub fn leader(&self) -> Option<(f64, Other)> {
+        let (id, _) = self.ahead()?;
+        let r = (1..self.others.len()).find(|r| self.plan.rows[*r].id == id && self.others[*r].at > self.others[ME].at)?;
+        let (t, row) = (self.others[r], &self.plan.rows[r]);
+        let next = row.times[t.station]?;
+        let due = if t.state == State::Standing { next.dep } else { next.arr };
+        let to_go = if t.state == State::Standing { 0. } else { (self.plan.d[t.station] - t.at) / t.v.max(8.) };
+        Some((self.clock + to_go - due, t))
+    }
+    /// The signals of this road, for the tests.
+    pub fn heads(&self) -> impl Iterator<Item = f64> + '_ {
+        self.plan.heads.iter().map(|h| h.post)
     }
     /// Whether the player lets another train pass.
     pub fn waits(&self) -> bool {
