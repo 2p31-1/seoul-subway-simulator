@@ -45,13 +45,13 @@ pub struct Shared {
     /// 정차 위치가 줄기의 역 가운데와 다르다. 거리를 역이 아니라 가까운 점에서 맞춘다.
     pub own_stops: bool,
     /// 줄기를 떠난 뒤 자기 선형으로 옮겨 가는 길이. 두 점열이 거기서 같으면 짧아도 된다.
-    pub taper: f64,
+    pub taper: [f64; 2],
     /// 줄기 옆을 달리면서 자기 대피선이 따로 있는 역의 이름.
     pub loops: &'static [&'static str],
 }
 impl Shared {
     pub const fn new(key: &'static str, on: &'static str, from: &'static str, to: &'static str) -> Self {
-        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false, taper: TAPER, loops: &[] }
+        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false, taper: [TAPER; 2], loops: &[] }
     }
     pub const fn beside(self, roads: Roads) -> Self {
         Self { roads, ..self }
@@ -69,6 +69,10 @@ impl Shared {
         Self { own_stops: true, ..self }
     }
     pub const fn taper(self, taper: f64) -> Self {
+        Self { taper: [taper; 2], ..self }
+    }
+    /// 처음과 끝에서 옮겨 가는 길이가 다를 때. 분기기마다 번수가 다르다.
+    pub const fn tapers(self, taper: [f64; 2]) -> Self {
         Self { taper, ..self }
     }
     /// 역은 따로 있고 사이의 선로만 함께 쓰는가.
@@ -121,7 +125,8 @@ impl On {
         if at < -MARGIN || at > self.course.length + MARGIN {
             return 0.;
         }
-        1. - smoothstep(0., self.row.taper, js::max(self.from - d, d - self.to))
+        let [first, last] = self.row.taper;
+        js::min(1. - smoothstep(0., first, self.from - d), 1. - smoothstep(0., last, d - self.to))
     }
     /// 달리는 선로와 반대 선로. 줄기의 배치 좌표.
     fn roads(&self, d: f64) -> [f64; 2] {
@@ -236,9 +241,10 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     };
     // 몇 미터 만에 줄기를 떠나는 곳은 지도의 선로가 바로 이어받는 이음매다. 거기서 대피선을 옮기면 옆으로 미끄러진다.
     const JOINT: f64 = 10.;
-    if w == 1. || on.row.taper < JOINT && w >= 0.5 {
+    let short = on.row.taper[usize::from(d > on.to)] < JOINT;
+    if w == 1. || short && w >= 0.5 {
         siding
-    } else if on.row.taper < JOINT {
+    } else if short {
         own()
     } else {
         mix(own(), siding, w)

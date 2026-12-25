@@ -3,7 +3,7 @@
 //! 땅 위의 선로 간격은 OSM에서 잰 표(data/gyeongui-spread.txt)를 따른다. 대곡~강매에는
 //! 경의중앙선, 서해선, 서울역 계통의 여섯 선로가 나란하고, 세 계통이 모두 경의중앙선
 //! 하행에서 잰 같은 값으로 자리를 찾는다.
-use super::{Shared, jungnang};
+use super::{Shared, jungnang, through};
 use super::loops::Loops;
 use super::roads::Road;
 use super::spread::Spread;
@@ -69,14 +69,6 @@ pub const ROADS: &[Road] = &[
             [-6808.38, -1241.53], [-6793.02, -1228.76], [-6777.64, -1215.99], [-6762.24, -1203.22], [-6746.93, -1190.30],
             [-6731.78, -1177.13], [-6716.80, -1163.72], [-6701.93, -1150.15], [-6687.06, -1136.58],
         ],
-        up: &[],
-    },
-    // 원종의 각역 열차는 바깥 선로에 서고 본선은 두 섬의 안쪽을 지난다(OSM 1058238445).
-    // 점열은 본선을 따라 그어져 있어, 섬이 본선 자리에 겹쳤다.
-    Road {
-        key: "Ki",
-        at: "원종",
-        down: &[[-15300.78, 4221.42], [-15301.42, 4260.90], [-15288.88, 4439.02], [-15291.71, 4880.86], [-15299.46, 4981.90], [-15299.25, 5021.59]],
         up: &[],
     },
 ];
@@ -283,6 +275,12 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         let along = column(c, d, BACK).map_or(own, |gap| js::max(gap, NARROWEST));
         return mix(along, jungnang::gap(u), jungnang::trust(u));
     }
+    let plain = measured(c, d, s, own);
+    // 통과선 표의 끝에서는 표 밖의 값과 섞는다. 굴 안에서는 OSM의 간격이 아니라 식의 값이다.
+    through::gap(c, s, d).map_or(plain, |near| through::blend(plain, near))
+}
+/// 표에서 잰 간격. 굴 안과 표의 바깥에서는 식의 값 `own`이다.
+fn measured(c: &Course, d: f64, s: &Platform, own: f64) -> f64 {
     let out = past(c, d, s);
     let mut w = trust(c, d);
     if out < THROAT {
@@ -349,6 +347,9 @@ fn inner_forks(c: &Course, ends: &[f64]) -> Vec<f64> {
 /// 경의중앙선 안쪽에 나란한 두 선로. 대곡에서는 서해선, 행신과 강매에서는 서울역 계통이다.
 /// 능곡의 대피선은 식에 맡긴다.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
+    if let Some(x) = through::apart(c, c.nearest(d), d, false) {
+        return x;
+    }
     let own = own * widened(c, c.nearest(d));
     if let Some((full, share)) = looped(c, d, false) {
         return full * share;
@@ -385,6 +386,9 @@ fn looped(c: &Course, d: f64, far: bool) -> Option<(f64, f64)> {
 }
 /// 반대 선로의 대피선까지의 거리.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
+    if let Some(x) = through::apart(c, c.nearest(d), d, true) {
+        return gap_at(c, d) - x;
+    }
     if let Some((full, share)) = looped(c, d, true) {
         return gap_at(c, d) - full * share;
     }
@@ -394,6 +398,9 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
     }
 }
 pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64, far: bool) -> f64 {
+    if let Some(u) = through::toe(c, s, side, far) {
+        return s.d + side * u;
+    }
     let toe = s.siding.as_ref().and_then(|_| loops(c).toe(c, s, side, far));
     toe.map_or(own, |u| s.d + side * u)
 }
