@@ -3094,8 +3094,8 @@
 {"id": "inc-kc-hannam-f", "route": "Kc", "dir": 1, "station": "한남", "view": "free", "spot": [-40, -3.2, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "한남 의자: 사진 35340"},
 {"id": "inc-kc-eungbong-f", "route": "Kc", "dir": 1, "station": "응봉", "view": "free", "spot": [-40, -3.2, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "응봉 의자: 사진 932, 19673"},
 {"id": "inc-wr-vendors", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "spot": [52.5, 3.4, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "자판기 세 대와 양끝 보관함: 사진 40098"},
-{"id": "inc-door-s18", "route": "Ki", "station": "S18", "dir": 1, "view": "free", "offset": 0, "spot": [-11, -3.4, 2.75], "tags": ["inc"], "note": "문 앞 점자판이 한 줄인지: 사진 36779"},
-{"id": "inc-door-s23", "route": "Ki", "station": "S23", "dir": 1, "view": "free", "offset": 0, "spot": [-11, -3.4, 2.75], "tags": ["inc"], "note": "문 앞 점자판이 한 줄인지: 사진 36750"},
-{"id": "inc-door-s28", "route": "Ki", "station": "S28", "dir": 1, "view": "free", "offset": 0, "spot": [-11, -3.4, 2.75], "tags": ["inc"], "note": "문 앞 점자판이 한 줄인지: 사진 36720"}
+{"id": "inc-door-s18", "route": "Ki", "station": "S18", "dir": 1, "view": "free", "offset": 0, "spot": [-11, -3.4, 2.75], "tags": ["inc"], "note": "문 앞 점자판이 한 줄인지: 조사 목록 36779행"},
+{"id": "inc-door-s23", "route": "Ki", "station": "S23", "dir": 1, "view": "free", "offset": 0, "spot": [-11, -3.4, 2.75], "tags": ["inc"], "note": "문 앞 점자판이 한 줄인지: 조사 목록 36750행"},
+{"id": "inc-door-s28", "route": "Ki", "station": "S28", "dir": 1, "view": "free", "offset": 0, "spot": [-11, -3.4, 2.75], "tags": ["inc"], "note": "문 앞 점자판이 한 줄인지: 조사 목록 36720행"}
 ]
 }

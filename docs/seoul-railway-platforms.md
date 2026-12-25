@@ -39,3 +39,26 @@
 ## 낮 조명
 
 경의중앙선과 경춘선의 낮 사진에서는 승강장 형광등이 꺼져 있거나 거의 보이지 않는다. 두 노선의 지상 승강장 조명은 낮에 어두운 관으로 보이고, 해 질 무렵과 밤에 켜진다. 켜지는 시각은 확인한 값이 아니다.
+
+## 용산~청량리의 의자와 방면판
+
+경의중앙선 승강장에 놓은 물건이다. 자리는 역의 기둥 칸을 따르며, 몇 번째 칸인지는 대부분 추정이다. 코드는 [korail_sites.rs](../native/metal/src/port/scene/props/korail_sites.rs)에 있다.
+
+| 역 | 의자 | 사진 |
+|---|---|---|
+| 이촌, 서빙고, 한남, 응봉 | 두꺼운 나무판, 가운데 양쪽에 손잡이 하나씩 | [이촌](https://commons.wikimedia.org/wiki/File:Korail-K111-Ichon-station-platform-20191022-150948.jpg), [서빙고](https://m.blog.naver.com/qkrtmdwns0x/222639376720), [한남](https://m.blog.naver.com/qkrtmdwns0x/222639386325), [응봉](https://m.blog.naver.com/qkrtmdwns0x/222639445126) |
+| 옥수 | 옅은 다리에 얹은 얇은 나무판 | [옥수](https://commons.wikimedia.org/wiki/File:Oksu_Station_%28Gyeongui_Jungang_Line%29_20220430_002.jpg) |
+| 왕십리 | 폭 약 0.75 m(추정), 양쪽에서 앉는 의자 | [1](https://commons.wikimedia.org/wiki/File:20260719_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [2](https://commons.wikimedia.org/wiki/File:Q17184_Wangsimni_A04.JPG) |
+| 청량리 | 금속판 두 개에 얹은 나무판 하나 | [청량리](https://m.blog.naver.com/qkrtmdwns0x/222616703552) |
+
+매다는 방면판은 용산, 이촌, 옥수, 왕십리에 있다. 행선은 사진에서 읽었다([용산](https://sta.nuttari.net/overseas/korea/gyeongbu/yongsan), [이촌](https://m.blog.naver.com/qkrtmdwns0x/222786939414), [옥수](https://sta.nuttari.net/overseas/korea/gyeongwon/oksu), [왕십리](https://commons.wikimedia.org/wiki/File:20260719_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 다만 용산 2번의 행선과 이촌 2번의 역 이름은 읽을 수 있는 사진이 없어 노선 순서로 정한 추정이다. 운영사 마크 대신 글자만 쓴다.
+
+왕십리 자판기 세 대의 양끝에는 [보관함](https://m.blog.naver.com/qkrtmdwns0x/222624363301)이 하나씩 있다. 사진 한 장으로 정했다.
+
+## 왕십리 에스컬레이터 위의 방
+
+경의중앙선 승강장에서 올라가는 에스컬레이터 위로 천장, 들보와 건물 바닥을 뚫고, 건물 속에 대합실이 들어갈 방을 비웠다. 치수는 [gyeongwon_station.rs](../native/metal/src/port/scene/gyeongwon_station.rs)의 `WANGSIMNI_ROOM`, `WANGSIMNI_FLOOR`, `WANGSIMNI_WELL`에 있다.
+
+- 방은 길이 48 m, 폭 16.4 m다. 크기와 자리는 모두 **추정**이다. 전차선과 수인분당선 승강장을 피하도록 잡았고, 실측 자료는 없다.
+- 방 바닥은 에스컬레이터 위쪽 디딤판과 같은 높이(선로 좌표로 7.17 m)다.
+- 천장의 작은 등은 대합실 사진([1](https://commons.wikimedia.org/wiki/File:Korail_Wangsimni_Station_Ticket_Gate.JPG), [2](https://blog.hamatokotan.com/station/kr/wangsimni/))을 따랐고, 간격은 추정이다.
