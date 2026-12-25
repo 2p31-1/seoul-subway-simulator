@@ -64,7 +64,7 @@ pub fn upper_hall(b: &Batch, id: &str, upper: &Upper) {
     }
 }
 
-/// Rows of the walls of halls in `wall-patterns.json`.
+/// Rows of the walls of halls in `hall-patterns.json`.
 const ROWS: &str = "K2 hall";
 const FANS: &str = "City Hall fans";
 /// Side of one picture of the paving in metres.
