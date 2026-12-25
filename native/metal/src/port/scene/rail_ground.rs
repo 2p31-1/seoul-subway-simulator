@@ -489,7 +489,7 @@ pub fn bank_texels() -> Vec<u8> {
     }
     texels
 }
-const RAIL_BANK: Mat = mat("rail-bank");
+pub const RAIL_BANK: Mat = mat("rail-bank");
 static BANK: LazyLock<Material> = LazyLock::new(|| {
     let map = Texture {
         srgb: true,
@@ -513,6 +513,28 @@ pub fn bank_surface(b: &Batch) -> Mat {
 fn light(d: f64, x: f64, _y: f64) -> f64 {
     0.88 + 0.09 * js::sin(d * 0.073 + x * 0.24) + 0.06 * js::cos(d * 0.31 - x)
 }
+/// How far a slope may spread (0..1) beside a road that dives under its bank. `room` is the distance
+/// from the top of the slope to that road and `up` the level of its rails. The slope stops at the
+/// outside of its walls and starts again once the bore is under the bed.
+fn over_bore(room: f64, up: f64, profile: &[ProfilePoint]) -> f64 {
+    const WALL: f64 = 3.1;
+    const AGAIN: f64 = 2.;
+    const ROOF: f64 = 6.;
+    if room < -WALL {
+        return js::max(0.02, smoothstep(0., AGAIN, -WALL - room));
+    }
+    let [foot, low, _] = profile[profile.len() - 1];
+    let reach = match profile.windows(2).position(|p| p[1][1] <= up) {
+        Some(i) => {
+            let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
+            if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x }
+        }
+        // A slope that ends above the rails still ends inside of the bore.
+        None if low < up + ROOF => foot,
+        None => 0.,
+    };
+    if reach > 0. { js::min(1., js::max(0.02, (room - WALL) / reach)) } else { 1. }
+}
 /// How far a slope that starts at `axis` may spread at each distance (0..1) without running
 /// down over a neighbouring road below it. A retained foot stands there instead. Roads less
 /// than `top` below are left to the shoulder.
@@ -532,6 +554,11 @@ fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>
                 continue;
             }
             let room = (road - axis(d)) * side;
+            // From the Gyeongbu line that road is a neighbour.
+            if super::byeongjeom_dive::sunk(c, d, road) {
+                f = js::min(f, over_bore(room, up, profile));
+                continue;
+            }
             let Some(i) = profile.windows(2).position(|p| p[1][1] <= up) else { continue };
             let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
             let reach = if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x };
@@ -539,37 +566,39 @@ fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>
                 f = js::min(f, js::max(0.02, (room - 2.6) / reach));
             }
         }
-        // The course's own road that dives under the bank (Byeongjeom) is not among those. The
-        // slope stops at the outside of its walls and starts again once the bore is under the bed.
+        // The course's own road that dives under the bank (Byeongjeom) is not among those.
         let up = c.beside(d);
         if c.line.shared && (-9.5..top).contains(&up) && crate::seoul::map::dives(c, d) {
-            const WALL: f64 = 3.1;
-            const AGAIN: f64 = 2.;
-            let room = (gap_at(c, d) - axis(d)) * side;
-            if room < -WALL {
-                f = js::min(f, js::max(0.02, smoothstep(0., AGAIN, -WALL - room)));
-            } else {
-                const ROOF: f64 = 6.;
-                let [foot, low, _] = profile[profile.len() - 1];
-                let reach = match profile.windows(2).position(|p| p[1][1] <= up) {
-                    Some(i) => {
-                        let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
-                        if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x }
-                    }
-                    // A slope that ends above the rails still ends inside of the bore.
-                    None if low < up + ROOF => foot,
-                    None => 0.,
-                };
-                if reach > 0. {
-                    f = js::min(f, js::max(0.02, (room - WALL) / reach));
-                }
-            }
+            f = js::min(f, over_bore((gap_at(c, d) - axis(d)) * side, up, profile));
         }
         f
     }
 }
+/// The lowest level of a slope from `axis` at each distance. Where the edge of the bank crosses the bore
+/// of a road that dives under it, the slope is folded to a sheet (`over_bore`), which would hang down
+/// across the rails: it ends on the roof there. Elsewhere there is no limit.
+fn on_bore<'a>(c: &'a Course, a: f64, z: f64, axis: Axis<'a>) -> impl Fn(f64) -> f64 + 'a {
+    const PAST: f64 = 5.;
+    // To the outside of the walls and one step of the sweep further.
+    const HALF: f64 = 3.5;
+    const ROOF: f64 = 6.;
+    let near = c.line.shared && matches!(&*c.line.code, "K1S" | "K1D");
+    let roads = if near && c.line.code == "K1S" { neighbour_roads(c, a - PAST, z + PAST) } else { vec![] };
+    move |d| {
+        let over = |x: f64, up: f64| {
+            let here = up < -2. && js::abs(x - axis(d)) < HALF && super::byeongjeom_dive::bored(c, d, x);
+            here.then(|| js::min(up + ROOF, -0.5))
+        };
+        let own = if near { over(gap_at(c, d), c.beside(d)) } else { None };
+        let others = roads.iter().filter(|r| d >= r.a - PAST && d <= r.z + PAST).filter_map(|r| {
+            let at = js::max(r.a, js::min(r.z, d));
+            over(r.axis(c, at), r.rise(c, at))
+        });
+        own.into_iter().chain(others).fold(f64::NEG_INFINITY, f64::max)
+    }
+}
 /// The profile of one side: mirrored and reversed for side -1.
-fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
+pub fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
     let mut points: Vec<ProfilePoint> = profile.iter().map(|[x, y, k]| [side * x, *y, *k]).collect();
     if side <= 0. {
         points.reverse();
@@ -638,7 +667,9 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     // On the Gyeongui-Jungang and Gyeongchun lines grass and scrub begin at
     // the edge of the path beside the ballast (60723, 60636, 60701).
     let green = c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf");
-    let edge = Sweep { shift: Some(&shift), stretch: spread, ..Sweep::default() };
+    let least = on_bore(c, a, z, &edge);
+    let down_to = |d: f64, _: f64, y: f64| js::max(y, least(d));
+    let edge = Sweep { shift: Some(&shift), stretch: spread, height: Some(&down_to), ..Sweep::default() };
     let gravel = if green { &shoulder[..3] } else { &shoulder[..] };
     b.sweep_with(Mat::STONE, a, z, &sided(side, gravel), 0x988b75, 2.15, 2.5, edge);
     if green {
@@ -659,6 +690,8 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         (0.005 + 0.995 * f) * spread.map_or(1., |s| s(d))
     };
     let foot = bank_foot(b, &axis, Some(&stretch), 36.);
+    let least = on_bore(c, a, z, &axis);
+    let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), least(d));
     b.sweep_with(
         bank_surface(b),
         a,
@@ -781,6 +814,8 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
             js::min(taper(d), js::max(0.05, (36.6 - edge) / 12.))
         };
         let foot = bank_foot(b, &axis, Some(&stretch), 30.);
+        let least = on_bore(c, a, z, &axis);
+        let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), least(d));
         let profile = if rooms && retained { &profile[..2] } else { &profile[..] };
         b.sweep_with(
             if retained { Mat::CEMENT } else { bank_surface(b) },
