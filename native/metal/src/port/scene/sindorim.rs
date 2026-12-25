@@ -3,9 +3,9 @@ use super::platform_details::platform_details;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, mat};
-use crate::scene::track_boards::hang_track_boards;
+use crate::scene::track_boards::hang_boards_of;
 use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
-use crate::scene::guro_yard::guro_layout;
+use crate::scene::guro_yard::{guro_layout, guro_up};
 use crate::scene::open_station::Apron;
 use crate::scene::signs::Signs;
 use crate::scene::stations::platform_backs::passing_rails;
@@ -312,7 +312,7 @@ impl Roof<'_> {
     }
 }
 
-fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &dyn Fn(f64, f64, f64)) {
+fn canopy(b: &Batch, st: &Platform, p: &Apron, near: &dyn Fn(f64) -> bool, f: f64, labels: &Signs, bench: &dyn Fn(f64, f64, f64)) {
     let cyan = platform_details(&b.course.line.code, &st.stop.code, 0.).ceiling.unwrap_or(0x4f939c);
     let s = b.course.dir;
     let x = (p.left + p.right) / 2.;
@@ -393,11 +393,9 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
             }
         } else if (t + 108.) % 18. == 6. {
             bench(m, x, js::or(p.fence, s));
+        } else if (t + 108.) % 36. == 12. {
+            hang_boards_of(b, st, labels, m, [p.left, p.right, p.fence], f, &|_| 4.65, 0., near);
         } else if active {
-            if (t + 108.) % 36. == 12. {
-                hang_track_boards(b, st, labels, m, [p.left, p.right, p.fence], f, &|_| 4.65, 0.);
-                continue;
-            }
             let q = x - st.side * 1.67;
             b.box_(Mat::RUBBER, m, q, f + 2.55, 2.44, 0.55, 0.17, 0x202426);
             for o in [-1., 1.] {
@@ -533,7 +531,17 @@ pub fn sindorim_station(
         ends(b, st, p, i, f);
         back_wall(b, st, p, i, f);
         access(b, st, (p.left + p.right) / 2., f, labels);
-        canopy(b, st, p, f, labels, bench);
+        // The road of the lower number lies on the side of platform 1.
+        let near = |way: f64| {
+            let road = match i as usize {
+                0 => 0,
+                1 => 2,
+                _ if way == b.course.dir => 4,
+                _ => 7,
+            };
+            guro_up(road) == (b.course.dir < 0.)
+        };
+        canopy(b, st, p, &near, f, labels, bench);
     }
     concourse(b, st, aprons, f);
 }

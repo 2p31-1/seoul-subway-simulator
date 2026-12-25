@@ -188,10 +188,15 @@ pub struct Apron {
 pub fn yongsan_aprons(c: &Course, st: &Platform) -> [Apron; 3] {
     let layout = han_layout(c, st.d).expect("Yongsan lies on the Han layout");
     let origin = layout.gap / 2. - c.dir * yongsan_centre(layout.pair);
+    // The pair of the player may be closer together than on the map. Its platforms follow it.
+    let road = |i: usize| {
+        let x = origin + c.dir * YONGSAN[i];
+        [0., layout.gap].into_iter().find(|own| crate::js::abs(own - x) < 0.5).unwrap_or(x)
+    };
     [1, 3, 5].map(|i| {
-        let a = origin + c.dir * (YONGSAN[i] + st.edge);
+        let a = road(i) + c.dir * st.edge;
         // Leave the back fence of 6 inside the platform, clear of intercity stock.
-        let z = origin + c.dir * (YONGSAN[i + 1] - st.edge - (if i == 5 { 0.18 } else { 0. }));
+        let z = road(i + 1) - c.dir * (st.edge + (if i == 5 { 0.18 } else { 0. }));
         Apron { left: crate::js::min(a, z), right: crate::js::max(a, z), fence: if i == 5 { c.dir } else { 0. } }
     })
 }

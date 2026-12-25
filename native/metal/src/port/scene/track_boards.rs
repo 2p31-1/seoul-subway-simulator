@@ -8,6 +8,7 @@
 //! the board, 1.34 m, and an eye 1.55 m above the floor.
 use super::board_sizes::hang_board;
 use super::geometry::Batch;
+use super::platform_access::{boarded, served};
 use super::signs::{SignKey, Signs};
 use super::way::gap_at;
 use crate::course::{Course, Platform};
@@ -71,9 +72,27 @@ fn screen(labels: &Signs, near: bool) -> SignKey {
 pub fn hang_track_boards(
     b: &Batch, st: &Platform, labels: &Signs, d: f64, [left, right, fence]: [f64; 3], f: f64, soffit: &dyn Fn(f64) -> f64, lift: f64,
 ) {
+    let near = |way: f64| near_edge(&b.course, st, if way < 0. { left } else { right });
+    hang_boards_of(b, st, labels, d, [left, right, fence], f, soffit, lift, &near);
+}
+/// The same where other tracks lie between those of the player. `near` tells by
+/// the edge whether its trains go the way of the reference course.
+#[allow(clippy::too_many_arguments)]
+pub fn hang_boards_of(
+    b: &Batch, st: &Platform, labels: &Signs, d: f64, [left, right, fence]: [f64; 3], f: f64, soffit: &dyn Fn(f64) -> f64, lift: f64,
+    near: &dyn Fn(f64) -> bool,
+) {
     for Spot { x, way } in spots(left, right, fence, board_reach(st)) {
-        let near = near_edge(&b.course, st, if way < 0. { left } else { right });
-        hang_board(b, st, screen(labels, near), d, x, f, soffit(x), lift);
+        hang_board(b, st, screen(labels, near(way)), d, x, f, soffit(x), lift);
+    }
+}
+/// Whether a platform has arrival boards. Those of Korail hang over the platform of
+/// the trains back as well, on lines whose two directions have courses of their own.
+pub fn has_boards(b: &Batch, st: &Platform, labels: &Signs, left: f64, right: f64) -> bool {
+    if labels.both() || labels.korail {
+        served(&b.course, st, left, right)
+    } else {
+        boarded(b, st, left, right)
     }
 }
 

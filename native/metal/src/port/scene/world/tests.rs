@@ -472,7 +472,9 @@ fn every_korail_platform_has_arrival_boards() {
     use crate::material::Surfaces;
     use crate::scene::board_sizes::HUNG;
     use crate::scene::korean_signs::is_korail;
+    use crate::scene::lane_station::on_map;
     use crate::scene::station::Station;
+    use crate::scene::way::gap_at;
     use crate::seoul::network::{Database, departure, seoul_network};
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
     crate::seoul::city::set_source_dir(root);
@@ -490,15 +492,22 @@ fn every_korail_platform_has_arrival_boards() {
             }
             HUNG.lock().unwrap().clear();
             drop(Station::new(&c, &kit, st, &net));
-            let mut hung: Vec<_> = HUNG.lock().unwrap().iter().filter(|h| h.0 == st.stop.code).map(|h| (h.1, h.2)).collect();
+            // A train beside another line sees the station of that one, under its number.
+            let stand = on_map(&c, st);
+            let (home, at) = stand.as_ref().map_or((&c, st), |s| (&s.home.course, &s.st));
+            let mut hung: Vec<_> = HUNG.lock().unwrap().iter().filter(|h| h.0 == at.stop.code).map(|h| (h.1, h.2)).collect();
             hung.sort_by(|p, q| p.0.total_cmp(&q.0).then(p.1.total_cmp(&q.1)));
             let layout = st.layout.as_deref().unwrap_or("-");
             let list: Vec<_> = hung.iter().map(|(d, x)| format!("{d:.0}/{x:.1}")).collect();
             println!("{} {} {} {layout}: {} [{}]", line.code, st.stop.code, st.stop.name, hung.len(), list.join(" "));
             // Two of them side by side on an island.
             let pairs = hung.windows(2).filter(|w| (w[0].0 - w[1].0).abs() < 0.1).count();
-            if hung.is_empty() || layout == "island" && pairs == 0 {
-                bad.push(format!("{} {} {}: {} boards, {pairs} pairs", line.code, st.stop.code, st.stop.name, hung.len()));
+            // And some over the platform of the trains back.
+            let gap = gap_at(home, at.d);
+            let (out, back): (Vec<_>, Vec<_>) = hung.iter().partition(|h| h.1.abs() <= (h.1 - gap).abs());
+            if out.is_empty() || back.is_empty() || layout == "island" && pairs == 0 {
+                let (out, back) = (out.len(), back.len());
+                bad.push(format!("{} {} {}: {out} boards out, {back} back, {pairs} pairs", line.code, st.stop.code, st.stop.name));
             }
         }
     }

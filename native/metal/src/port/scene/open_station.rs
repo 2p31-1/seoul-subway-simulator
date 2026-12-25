@@ -98,7 +98,7 @@ use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_ro
 use super::stations::metro_doors::{PUSH_BAR, Pane, later_doors, map_board, metro_doors, older_doors, pane as pane_kind};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
-use super::track_boards::{board_in_middle, hang_track_boards, near_edge};
+use super::track_boards::{board_in_middle, hang_track_boards, has_boards, near_edge};
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_station;
@@ -1428,6 +1428,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let center = (left + right) / 2.;
         let side = if left > 0. { 1. } else { -1. };
         let active = if labels.both() { served(c, st, left, right) } else { boarded(b, st, left, right) };
+        let timed = has_boards(b, st, labels, left, right);
         let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
         let dir = if twin || st.layout.as_deref() == Some("side") && st.side == -1. && matches!(st.siding.as_deref(), None | Some("through")) {
             if near { c.dir } else { -c.dir }
@@ -2501,7 +2502,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 && overhead(b, &st.stop.code, near == (c.dir > 0.), center, side, w, fence == 0., d + 0.86, h, js::min(h - 0.84, f + 2.67))
             {
                 // Two rows of names in place of the common board.
-            } else if active && (screen || i % 2. == 0. && !gyeonggang) {
+            } else if timed && screen || active && i % 2. == 0. && !gyeonggang {
                 let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };

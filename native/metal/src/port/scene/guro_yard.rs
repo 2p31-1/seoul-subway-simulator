@@ -42,6 +42,11 @@ pub fn guro_player(c: &Course) -> f64 {
     }
 }
 
+/// Whether the trains of a road run towards Seoul.
+pub fn guro_up(road: usize) -> bool {
+    matches!(road, 0 | 1 | 4 | 5 | 6 | 9)
+}
+
 struct Origin(Option<f64>);
 pub fn guro_station(c: &Course) -> Option<f64> {
     if !matches!(&*c.line.code, "K1" | "K1S" | "K1D" | "K1G") {

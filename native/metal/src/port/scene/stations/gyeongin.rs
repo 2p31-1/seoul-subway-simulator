@@ -25,7 +25,7 @@ use crate::geom::Vector3;
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
-use crate::scene::track_boards::hang_track_boards;
+use crate::scene::track_boards::{hang_track_boards, has_boards};
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::geometry::*;
@@ -1794,6 +1794,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let x = (left + right) / 2.;
         let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
         let stops = if labels.both() { served(c, st, left, right) } else { boarded(b, st, left, right) };
+        let timed = has_boards(b, st, labels, left, right);
         let side = if left > 0. { 1. } else { -1. };
         let dir = if !split {
             0.
@@ -2035,6 +2036,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                         b.face(labels.name_inside(far, both && o == fence), d, x + o * (0.072 + flat), y, 3.38, 0.704, o * HALF, WHITE, 0.);
                     }
                 }
+                continue;
+            }
+            if !stops && timed && screens(i) {
+                hang_track_boards(b, st, labels, d, [left, right, fence], f, &|_| soffit, flat);
                 continue;
             }
             if !stops {

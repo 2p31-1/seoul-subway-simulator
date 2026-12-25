@@ -639,11 +639,7 @@ fn platform_end(b: &Batch, at: f64, mid: f64, f: f64, t: f64, down: bool) {
     }
 }
 
-fn communication(b: &Batch, st: &Platform, d: f64, x: f64, [s, half]: [f64; 2], f: f64, labels: &Signs, active: bool) {
-    if active || labels.both() {
-        // The other edge has the trains of the other line, whose board shows the same calls here.
-        hang_track_boards(b, st, labels, d + 1.12, [x - half, x + half, 0.], f, &|_| 5.405, 0.);
-    }
+fn communication(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
     let side = x + s * 0.422;
     b.box_(Mat::PAINT, d, side, 3.845, 0.491, 0.491, 0.068, 0x862121);
     for k in [-1., 1.] {
@@ -1226,7 +1222,11 @@ pub fn geumjeong_station(
                 );
             }
             if i.abs() % 6 == 2 {
-                communication(b, st, d, mid, [s, wide / 2.], f, labels, active);
+                communication(b, d, mid, s, f);
+            }
+            if matches!(i.abs(), 2 | 11) {
+                // The other edge has the trains of the other line, whose board shows the same calls here.
+                hang_track_boards(b, st, labels, d + 1.12, [mid - wide / 2., mid + wide / 2., 0.], f, &|_| 5.405, 0.);
             }
             if i.abs() % 3 == 0 {
                 let at = d + 2.58;
