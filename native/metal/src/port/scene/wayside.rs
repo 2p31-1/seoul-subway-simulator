@@ -1,4 +1,5 @@
 //! Port of `src/scene/wayside.ts`.
+use super::rail_signals::{self, plan_head};
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
@@ -64,10 +65,18 @@ struct Lamp {
     road: Option<Road>,
     adjacent: bool,
 }
+/// A head of `rail_signals` and its lamps, from `index` on.
+struct Beside {
+    site: rail_signals::Site,
+    bulbs: Vec<rail_signals::Bulb>,
+    index: usize,
+    shown: Option<rail_signals::Display>,
+}
 /// The lamps of one chunk. `instances` mirrors the lens draw of its model.
 #[derive(Default)]
 pub struct Lamps {
     heads: Vec<Lamp>,
+    beside: Vec<Beside>,
     count: usize,
     /// Index of the lens draw in the model.
     pub draw: usize,
@@ -518,6 +527,20 @@ impl Lamps {
             let first = changed.map_or(i, |r| r.start);
             changed = Some(first..i + lamp.count);
         }
+        // These follow the heads of the plan in the same draw.
+        for head in &mut self.beside {
+            let shown = rail_signals::state::display(&head.site, sim);
+            if head.shown == Some(shown) {
+                continue;
+            }
+            head.shown = Some(shown);
+            for (i, bulb) in head.bulbs.iter().enumerate() {
+                let c = rail_signals::state::colour(*bulb, &shown).unwrap_or(dark);
+                self.instances[head.index + i].color = [c.r as f32, c.g as f32, c.b as f32];
+            }
+            let first = changed.map_or(head.index, |r| r.start);
+            changed = Some(first..head.index + head.bulbs.len());
+        }
         changed
     }
 }
@@ -543,6 +566,32 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
             continue;
         }
         match site {
+            WaysideSite::Signal(h) if plan_head::applies(c, h) => {
+                let first = plan_head::place(c, h, false);
+                // The two central tracks of the four-track part have heads of their own.
+                let paired = gyeongin_road(c, d, false).is_some() && siding_at(c, d).abs() >= 4.14 && gyeongin_road(c, d, true).is_some();
+                let second = plan_head::place(c, h, true).filter(|o| paired && first.is_none_or(|p| (o.x - p.x).abs() > 0.6));
+                for (at, adjacent) in [(first, false), (second, true)] {
+                    let Some(at) = at else { continue };
+                    let road = gyeongin_road(c, d, adjacent);
+                    let count = if road.is_some() { 3 } else { lens_count(h, false) };
+                    let dir = if h.reverse { -1. } else { 1. };
+                    // What hangs lowest on the same post.
+                    let under = rail_signals::places::sites(c, d - 0.01, d + 0.01)
+                        .into_iter()
+                        // Those of the other roads show nothing, and have posts of their own.
+                        .filter(|s| !adjacent && s.mount == rail_signals::Mount::Shared && s.dir == dir && s.control != rail_signals::Watch::Rest)
+                        .min_by(|a, b| a.low.total_cmp(&b.low))
+                        .map(|s| (s.kind, s.low));
+                    cluster.heads.push(Lamp { signal: *h, index: cluster.count, count, aspect: None, road, adjacent });
+                    cluster.count += count;
+                    let glass = lens(b);
+                    plan_head::draw(b, h, at, count, plan_head::MAIN, under, &mut |l| {
+                        let size = l.radius * 2.;
+                        b.place_r(&SHAPES.aperture, glass, l.d, l.x, l.y, size, size, 1., inactive(), l.yaw, 0., 0.);
+                    });
+                }
+            }
             WaysideSite::Signal(h) => {
                 let tunnel = c.tunnel(d);
                 let low = tunnel || h.control == Control::Mixed || h.role == SignalRole::Route;
@@ -585,5 +634,19 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
             WaysideSite::Beacon(_) => {}
         }
     }
-    (!cluster.heads.is_empty()).then_some(cluster)
+    rail_signals::draw(b, a, z, |site, lenses| {
+        if lenses.is_empty() {
+            return;
+        }
+        let glass = lens(b);
+        for l in lenses {
+            let size = l.radius * 2.;
+            b.place_r(&SHAPES.aperture, glass, l.d, l.x, l.y, size, size, 1., inactive(), l.yaw, 0., 0.);
+        }
+        let bulbs: Vec<_> = lenses.iter().map(|l| l.bulb).collect();
+        let index = cluster.count;
+        cluster.count += bulbs.len();
+        cluster.beside.push(Beside { site: site.clone(), bulbs, index, shown: None });
+    });
+    (cluster.count > 0).then_some(cluster)
 }

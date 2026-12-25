@@ -133,6 +133,7 @@ pub mod platform_screens;
 pub mod post;
 pub mod powerlines;
 pub mod props;
+pub mod rail_signals;
 pub mod rail_bridges;
 pub mod rail_ground;
 pub mod red_footbridge;
