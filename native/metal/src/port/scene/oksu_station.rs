@@ -5,7 +5,7 @@ use super::station_survey::station_survey;
 use super::catenary::{supports, suspension};
 use super::geometry::*;
 use super::open_station::{Apron, Bench};
-use super::platform_access::{apron_holes, underpass_end, underpass_steps};
+use super::platform_access::{STAIR_HALF, Well, apron_holes, pierce, underpass_end, underpass_steps};
 use super::props::korail_sites;
 use super::stations::line_sheds::waiting_booth;
 use super::stations::line34_props::{wall_locker, wall_locker_color};
@@ -617,8 +617,14 @@ fn waiting_room(b: &Batch, st: &Platform, wall: f64, s: f64, f: f64, labels: &Si
 }
 fn downstairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
     let d = st.d;
-    underpass_steps(b, d, x, f);
-    underpass_end(b, d, x, f, false);
+    if WEB_LOOK {
+        underpass_steps(b, d, x, f);
+        underpass_end(b, d, x, f, false);
+    } else {
+        hall_steps(f, HALL_FLOOR - b.course.frame(d).y, |key, t, u, y, [w, h, l], c| b.box_(key, d + t, x + u, y, w, h, l, c));
+        // The cut face of the platform and the deck above the foot.
+        b.box_(Mat::CEMENT, d + 7.05, x, (f - 1.6) / 2., 2.21, f + 1.3, 0.1, 0xa9adab);
+    }
     b.box_(Mat::BUMPS, d - 7.24, x, f + 0.011, 2.14, 0.025, 0.37, WHITE);
     for s in SIDES {
         let q = x + s * 1.09;
@@ -628,6 +634,23 @@ fn downstairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
     }
     b.box_(Mat::STEEL, d + 7., x, f + 0.49, 2.25, 0.98, 0.09, METAL);
     panel(b, d - 7.1, x, f + 2.49, 5.13, 2.39, 0.6, [labels.exit; 2]);
+}
+/// Floor of the Line 3 hall, level with the walkway. Photo 30441.
+const HALL_FLOOR: f64 = 23.75;
+/// Steps from a platform of Line 3 to the hall, in an opening 14 m long. `lay`
+/// takes the distance from its middle, the offset, the height, the size and the colour.
+fn hall_steps(top: f64, floor: f64, lay: impl Fn(Mat, f64, f64, f64, [f64; 3], u32)) {
+    let rise = (top - floor) / 33.;
+    for i in js::range(0., 32.) {
+        let landing = if i == 18. { 1.14 } else { 0. };
+        let t = -7. + (i + 0.5) * 0.32 + (if i > 18. { 1.14 } else { 0. }) + landing / 2.;
+        let y = top - (i + 1.) * rise;
+        lay(Mat::GRANITE, t, 0., y - 0.115, [2. * STAIR_HALF - 0.04, 0.23, 0.322 + landing], 0xb7b7b2);
+        lay(Mat::STEEL, t - 0.137 - landing / 2., 0., y + 0.002, [2. * STAIR_HALF - 0.06, 0.008, 0.04], 0xd6d4d0);
+    }
+    for s in SIDES {
+        lay(Mat::CEMENT, 0., s * STAIR_HALF, (top + floor) / 2., [0.052, top - floor, 14.], 0xa9adab);
+    }
 }
 const LANDING: f64 = 7.66;
 fn upstairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
@@ -687,7 +710,15 @@ fn lower_hall(b: &Batch, st: &Platform, mid: f64, out: f64) {
                 b.box_(Mat::BASE, d, mid, 10.86, 2. * out, 0.36, 0.216, GREEN);
             }
         }
-        b.box_(Mat::GLASS, st.d, axis, 7.32, 0.058, 7.11, 10., 0x7baca0);
+        if WEB_LOOK || s != -b.course.dir {
+            b.box_(Mat::GLASS, st.d, axis, 7.32, 0.058, 7.11, 10., 0x7baca0);
+        } else {
+            // The walkway comes in between two posts, beside the head of the stairs.
+            for [from, to, low, high] in [[-5., 5., 3.765, 7.28], [-0.7, 5., 7.28, 9.8], [-5., 5., 9.8, 10.875]] {
+                let d = st.d + b.course.dir * (from + to) / 2.;
+                b.box_(Mat::GLASS, d, axis, (low + high) / 2., 0.058, high - low, to - from, 0x7baca0);
+            }
+        }
         // The glazed end above the train entrance follows the barrel profile.
         let end = st.d + s * 20.;
         for i in js::range_to(-15., 15.) {
@@ -762,6 +793,9 @@ impl Section<'_> {
     }
 }
 
+/// Tangent of half the turn of the walkway. Its inner sides meet this much
+/// before the bend for every metre from the middle.
+const MITRE: f64 = 0.7855;
 fn interchange(b: &Batch) {
     // The way ends at the wall of K114, 10.7 m from the middle of its tracks.
     // Three metres further its floor would hang over the stairs there.
@@ -773,20 +807,43 @@ fn interchange(b: &Batch) {
         let part = section(b, route[(j - 1.) as usize], route[j as usize]);
         let len = part.len;
         let bays = js::ceil(len / 2.3);
-        part.long(Mat::CEMENT, 0., floor - 0.31, 7.34, 0.62, 0xb3b1a2, len + 0.44);
-        part.arc_long(&roof, 0xb5cdca, 0.128, len + 0.25);
+        // The way begins at the wall of the Line 3 hall. Its inner sides stop at the bend.
+        let (lo, hi) = (if WEB_LOOK || j != 1. { 0. } else { 8.3 }, len);
+        let span = |u: f64| {
+            let cut = if WEB_LOOK { 0. } else { js::max(0., -u) * MITRE };
+            if j == 1. { (lo, hi - cut) } else { (lo + cut, hi) }
+        };
+        if WEB_LOOK {
+            part.long(Mat::CEMENT, 0., floor - 0.31, 7.34, 0.62, 0xb3b1a2, len + 0.44);
+            part.arc_long(&roof, 0xb5cdca, 0.128, len + 0.25);
+        } else {
+            let (from, to) = if j == 1. { (lo - 0.2, hi + 0.22) } else { (lo - 0.22, hi - 0.3) };
+            part.at(Mat::CEMENT, 0., floor - 0.31, 7.34, 0.62, 0xb3b1a2, to - from, (from + to) / 2.);
+            for pair in roof.windows(2) {
+                let middle = (pair[0][0] + pair[1][0]) / 2.;
+                let (from, to) = span(middle);
+                part.arc_at(pair, 0xb5cdca, 0.128, to - from + 0.1, (from + to) / 2.);
+            }
+        }
         for s in SIDES {
-            part.run(Mat::BASE, s * 3.54, floor + 0.42, 0.17, 0.85, IVORY);
-            part.run(Mat::PAINT, s * 3.55, floor - 0.17, 0.25, 0.37, GREEN);
-            part.run(Mat::GLASS, s * 3.52, 24.92, 0.05, 0.82, 0x92c4ad);
-            part.run(Mat::STRIP, s * 3.46, 25.2, 0.041, 0.044, 0xb4e2ca);
+            let (from, to) = span(s * 3.54);
+            let (l, m) = (to - from, (from + to) / 2.);
+            part.at(Mat::BASE, s * 3.54, floor + 0.42, 0.17, 0.85, IVORY, l, m);
+            part.at(Mat::PAINT, s * 3.55, floor - 0.17, 0.25, 0.37, GREEN, l, m);
+            part.at(Mat::GLASS, s * 3.52, 24.92, 0.05, 0.82, 0x92c4ad, l, m);
+            part.at(Mat::STRIP, s * 3.46, 25.2, 0.041, 0.044, 0xb4e2ca, l, m);
         }
         for i in js::range_to(0., bays) {
             let t = i * len / bays;
+            let within = |u: f64| WEB_LOOK || t > span(u).0 - 0.01 && t < span(u).1 + 0.01;
             for s in SIDES {
-                part.at(Mat::PAINT, s * 3.52, 24.57, 0.14, 1.71, GREEN, 0.109, t);
+                if within(s * 3.54) {
+                    part.at(Mat::PAINT, s * 3.52, 24.57, 0.14, 1.71, GREEN, 0.109, t);
+                }
             }
-            part.arc_at(&roof, GREEN, 0.181, 0.106, t);
+            if within(-3.54) {
+                part.arc_at(&roof, GREEN, 0.181, 0.106, t);
+            }
             // Pass above both arms of Ttukseom-ro (519060515 / 921827549).
             if if j == 1. { i == 9. } else { i == 4. || i == 19. || i == 27. } {
                 part.at(Mat::CEMENT, 0., 22.76, 7.46, 0.88, 0x9f9a8e, 1.34, t);
@@ -800,12 +857,36 @@ fn interchange(b: &Batch) {
         b.add(shape, key, &pose(v3(3548., y, 2766.), 0., 0., 0., v3(r, h, r)), color);
     };
     let (drum, cap) = (&SHAPES.drum, &SHAPES.cap);
-    corner(drum, Mat::CEMENT, 23.46, 3.73, 0.65, 0xa8a99b);
-    corner(drum, Mat::PAINT, 23.59, 3.71, 0.39, GREEN);
-    corner(drum, Mat::BASE, 24.21, 3.66, 0.89, IVORY);
-    corner(drum, Mat::GLASS, 24.99, 3.56, 0.92, 0x8fbfa7);
-    corner(drum, Mat::PAINT, 25.32, 3.64, 0.15, GREEN);
-    corner(cap, Mat::PAINT, 25.87, 3.58, 1., 0xb5cdca);
+    if WEB_LOOK {
+        corner(drum, Mat::CEMENT, 23.46, 3.73, 0.65, 0xa8a99b);
+        corner(drum, Mat::PAINT, 23.59, 3.71, 0.39, GREEN);
+        corner(drum, Mat::BASE, 24.21, 3.66, 0.89, IVORY);
+        corner(drum, Mat::GLASS, 24.99, 3.56, 0.92, 0x8fbfa7);
+        corner(drum, Mat::PAINT, 25.32, 3.64, 0.15, GREEN);
+        corner(cap, Mat::PAINT, 25.87, 3.58, 1., 0xb5cdca);
+    } else {
+        // Only the outside of the turn has a wall, so that people can walk through.
+        corner(drum, Mat::CEMENT, 23.43, 3.73, 0.65, 0xb3b1a2);
+        corner(drum, Mat::PAINT, 26.355, 2.7, 0.128, 0xb5cdca);
+        // Angles of the outer normals of the two pieces.
+        let [first, last] = [0, 1].map(|j| js::atan2(route[j][0] - route[j + 1][0], route[j + 1][1] - route[j][1]));
+        let at = |k: f64| {
+            let angle = first + (last - first) * k / 6.;
+            [3548. + 3.54 * js::cos(angle), 2766. + 3.54 * js::sin(angle)]
+        };
+        for k in js::range(0., 6.) {
+            let side = section(b, at(k), at(k + 1.));
+            let len = side.len + 0.03;
+            side.long(Mat::BASE, 0.02, floor + 0.42, 0.17, 0.85, IVORY, len);
+            side.long(Mat::PAINT, 0.11, floor - 0.17, 0.25, 0.37, GREEN, len);
+            side.long(Mat::GLASS, 0., 24.92, 0.05, 0.82, 0x92c4ad, len);
+            side.long(Mat::STRIP, -0.06, 25.2, 0.041, 0.044, 0xb4e2ca, len);
+            side.arc_long(&[[-0.86, 26.36], [-0.27, 25.98], [-0.02, 25.31]], 0xb5cdca, 0.128, len);
+            if k == 2. || k == 4. {
+                side.at(Mat::PAINT, 0., 24.57, 0.14, 1.71, GREEN, 0.109, 0.);
+            }
+        }
+    }
     b.block(Mat::COLUMN, 3548., 15.51, 2766., 1.78, 15.31, 1.78, 0xafae9d, 0.);
 }
 // Centre points sampled from the two running alignments. The outer
@@ -990,6 +1071,31 @@ fn scenery_track(b: &Batch, a: [f64; 3], p: [f64; 3], s: f64, metro: bool, i: f6
         part.at(Mat::STEEL, 0., (contact(f) + messenger(f)) / 2., 0.021, messenger(f) - contact(f), METAL, 0.026, len * f);
     }
 }
+/// The middle of the stairs of the inactive Line 3 on their piece of the platform.
+const WELL: f64 = 9.;
+const WELL_AXIS: f64 = 5.74;
+/// The four flights of `upstairs` for the inactive K114, and the glazing across
+/// the hall between them.
+fn overhead_stairs(part: &Section, foot: f64, top: f64, outer: f64) {
+    let (middle, rise) = (part.len / 2., top - foot);
+    let slope = js::atan2(rise, 13.2);
+    for e in SIDES {
+        part.at(Mat::GLASS, 0., top + 1.52, 2. * outer - 8., 3.07, 0x78a29a, 0.062, middle + e * 5.);
+        for s in SIDES {
+            let x = s * (outer - 2.42);
+            for j in js::range(0., 40.) {
+                let h = rise * (j + 1.) / 40.;
+                part.at(Mat::GRANITE, x, foot + h / 2., 3.06, h, 0x93b0a4, 0.34, middle + e * (18.2 - 0.33 * (j + 0.5)));
+            }
+            for k in SIDES {
+                for height in [0.64, 1.04] {
+                    let y = foot + rise / 2. + height;
+                    part.part(Mat::STEEL, x + k * 1.52, y, 0.047, 0.047, IVORY, js::hypot(&[13.2, rise]), middle + e * 11.6, 0., e * slope);
+                }
+            }
+        }
+    }
+}
 fn other_line(b: &Batch, metro: bool) {
     let path = if metro { UPPER } else { LOWER };
     let frame = if metro { ORANGE } else { GREEN };
@@ -1011,7 +1117,18 @@ fn other_line(b: &Batch, metro: bool) {
             b.add(&SHAPES.unit, material, &pose(at, -js::atan2(h - y, len), js::atan2(v - x, w - z), 0., size), color);
         };
         let joint = !metro && (i == 1. || i == (path.len() as f64) - 1.);
-        pitched(0., if joint { -1.29 } else { -1.03 }, width * 2., if joint { 0.76 } else { 1.28 }, Mat::CEMENT, 0x8e8983);
+        // Line 3 has stairs to its hall here as well, a little south of the middle.
+        let well = !WEB_LOOK && metro && i == 13.;
+        let pierced = |over: f64, l: f64, r: f64, y: f64, h: f64, key: Mat, color: u32| {
+            pierce(-over / 2., len + over / 2., l, r, &[Well::new(WELL, STAIR_HALF)], &[-WELL_AXIS, WELL_AXIS], |from, to, l, r| {
+                part.at(key, (l + r) / 2., y, r - l, h, color, to - from, (from + to) / 2.);
+            });
+        };
+        if well {
+            pierced(0.17, -width, width, deck - 1.03, 1.28, Mat::CEMENT, 0x8e8983);
+        } else {
+            pitched(0., if joint { -1.29 } else { -1.03 }, width * 2., if joint { 0.76 } else { 1.28 }, Mat::CEMENT, 0x8e8983);
+        }
         let count = js::ceil(len / 26.);
         for j in js::range(0., count) {
             let t = len * (j + 0.5) / count;
@@ -1052,7 +1169,18 @@ fn other_line(b: &Batch, metro: bool) {
                 }
                 continue;
             }
-            part.long(Mat::BASE, s * (outer + 3.7) / 2., deck + 0.39, outer - 3.7, 1.51, IVORY, len + 0.61);
+            if well {
+                let (l, r) = if s < 0. { (-outer, -3.7) } else { (3.7, outer) };
+                pierced(0.61, l, r, deck + 0.39, 1.51, Mat::BASE, IVORY);
+                let (x, top) = (s * WELL_AXIS, deck + 1.145);
+                hall_steps(top, HALL_FLOOR, |key, t, u, y, [w, h, l], c| part.at(key, x + u, y, w, h, c, l, WELL + t));
+                for k in SIDES {
+                    part.at(Mat::BASE, x + k * 1.09, top + 0.48, 0.12, 0.96, IVORY, 14.11, WELL);
+                }
+                part.at(Mat::STEEL, x, top + 0.49, 2.25, 0.98, METAL, 0.09, WELL + 7.);
+            } else {
+                part.long(Mat::BASE, s * (outer + 3.7) / 2., deck + 0.39, outer - 3.7, 1.51, IVORY, len + 0.61);
+            }
             part.long(Mat::GLASS, s * 3.84, deck + 2.43, 0.079, 2.63, 0x79acbc, len + 0.26);
             part.long(Mat::BASE, s * 3.84, deck + 3.74, 0.22, 0.47, IVORY, len + 0.26);
             part.long(Mat::PAINT, s * outer, deck + 1.64, 0.22, 1., frame, len + 0.8);
@@ -1081,9 +1209,26 @@ fn other_line(b: &Batch, metro: bool) {
         } else if hall {
             part.long(Mat::BASE, 0., deck + 11.2, 22.24, 0.38, 0xb4bcb8, len + 0.37);
             part.long(Mat::PAINT, 0., deck + 7.36, 22., 0.66, RED, 10.);
+            if !WEB_LOOK {
+                overhead_stairs(&part, deck + 1.145, deck + 7.69, outer);
+            }
             for s in SIDES {
-                part.long(Mat::GLASS, s * outer, deck + 7.15, 0.15, 7.76, 0x579280, len + 0.34);
-                part.long(Mat::PAINT, s * outer, deck + 9.79, 0.23, 2.24, SMOKE, len + 0.34);
+                if WEB_LOOK || s < 0. {
+                    part.long(Mat::GLASS, s * outer, deck + 7.15, 0.15, 7.76, 0x579280, len + 0.34);
+                    part.long(Mat::PAINT, s * outer, deck + 9.79, 0.23, 2.24, SMOKE, len + 0.34);
+                } else {
+                    // The walkway comes in between a post and the pane beside it.
+                    let (a, z) = (-0.17, len + 0.17);
+                    let wall = |key: Mat, w: f64, color: u32, [from, to, low, high]: [f64; 4]| {
+                        part.at(key, outer, deck + (low + high) / 2., w, high - low, color, to - from, (from + to) / 2.);
+                    };
+                    for pane in [[a, z, 3.27, 7.03], [a, 15.1, 7.03, 9.75], [19.35, z, 7.03, 9.75], [a, z, 9.75, 11.03]] {
+                        wall(Mat::GLASS, 0.15, 0x579280, pane);
+                    }
+                    for band in [[a, 15.1, 8.67, 10.91], [15.1, 19.35, 9.75, 10.91], [19.35, z, 8.67, 10.91]] {
+                        wall(Mat::PAINT, 0.23, SMOKE, band);
+                    }
+                }
                 part.at(Mat::GLASS, 0., deck + 9.41, 2. * outer, 3.2, 0x8fadb7, 0.17, if s < 0. { 0. } else { len });
                 for j in js::range_to(0., 8.) {
                     part.at(Mat::PAINT, s * outer, deck + 7.1, 0.27, 8.1, GREEN, 0.22, len * j / 8.);
@@ -1117,6 +1262,29 @@ fn other_line(b: &Batch, metro: bool) {
         }
     }
 }
+/// The walkable part of the Line 3 hall on piece `i` of `UPPER`.
+fn open_hall(part: &Section, i: f64, labels: &Signs) {
+    let end = part.len + 0.36;
+    let from = if i == 12. { part.len - 4. } else { -0.36 };
+    if i == 12. {
+        part.at(Mat::BASE, 0., 24.52, 15.39, 4.32, 0xb9b6ac, from + 0.36, (from - 0.36) / 2.);
+    }
+    part.at(Mat::BASE, 0., (22.3 + HALL_FLOOR) / 2., 15.39, HALL_FLOOR - 22.3, 0xb9b6ac, end - from, (from + end) / 2.);
+    for s in SIDES {
+        part.run(Mat::STRIP, s * 3.5, 26.06, 0.09, 0.05, 0xf5f7eb);
+        // The way out ends at a screen straight ahead of the stairs. The way
+        // to the other line runs on between the two.
+        if i == 14. {
+            part.at(Mat::GLASS, s * 4.85, HALL_FLOOR + 1.05, 5.69, 2.1, 0x9ab4bd, 0.06, 2.);
+            part.at(Mat::STEEL, s * 4.85, HALL_FLOOR + 2.13, 5.69, 0.07, METAL, 0.1, 2.);
+            part.at(Mat::STEEL, s * 2.03, HALL_FLOOR + 1.08, 0.08, 2.16, METAL, 0.1, 2.);
+            part.at(labels.exit, s * 4.85, HALL_FLOOR + 1.7, 2.39, 0.6, 0xffffff, 0.12, 2.);
+        }
+    }
+    if i == 17. {
+        part.at(Mat::TILE, 0., 25.05, 15.7, 2.7, 0xd2c6b2, 0.16, part.len + 0.28);
+    }
+}
 fn upper_hall(b: &Batch, labels: &Signs) {
     let land = verge_land(&b.course);
     let ground = land.as_ref().and_then(|l| l.ground.as_ref());
@@ -1128,15 +1296,36 @@ fn upper_hall(b: &Batch, labels: &Signs) {
         let part = section(b, [x, z], [u, v]);
         let len = part.len;
         part.long(Mat::CEMENT, 0., 22.02, 16.49, 0.57, 0xa7a397, len + 0.76);
-        part.long(Mat::BASE, 0., 24.52, 15.39, 4.32, 0xb9b6ac, len + 0.72);
+        // The hall is open from the stairs to the walkway to K114.
+        if WEB_LOOK || i < 12. {
+            part.long(Mat::BASE, 0., 24.52, 15.39, 4.32, 0xb9b6ac, len + 0.72);
+        } else {
+            open_hall(&part, i, labels);
+        }
         for s in SIDES {
-            part.long(Mat::TILE, s * 7.84, 24.38, 0.26, 4.02, 0xd2c6b2, len + 0.72);
-            part.long(Mat::PAINT, s * 7.99, 24.94, 0.14, 1.21, 0x394d57, len + 0.71);
+            let mouth = !WEB_LOOK && i == 17. && s > 0.;
+            if mouth {
+                let (a, z) = (-0.36, len + 0.36);
+                for [from, to, low, high] in
+                    [[a, 4.6, 22.37, 26.39], [11.75, z, 22.37, 26.39], [4.6, 11.75, 22.37, 23.7], [4.6, 11.75, 25.85, 26.39]]
+                {
+                    part.at(Mat::TILE, s * 7.84, (low + high) / 2., 0.26, high - low, 0xd2c6b2, to - from, (from + to) / 2.);
+                }
+                for [from, to] in [[a, 4.6], [11.75, z]] {
+                    part.at(Mat::PAINT, s * 7.99, 24.94, 0.14, 1.21, 0x394d57, to - from, (from + to) / 2.);
+                }
+            } else {
+                part.long(Mat::TILE, s * 7.84, 24.38, 0.26, 4.02, 0xd2c6b2, len + 0.72);
+                part.long(Mat::PAINT, s * 7.99, 24.94, 0.14, 1.21, 0x394d57, len + 0.71);
+            }
             for h in [22.23, 22.42] {
                 part.long(Mat::PAINT, s * 8., h, 0.14, 0.14, if h > 22.3 { BLUE } else { ORANGE }, len + 0.74);
             }
             let n = js::ceil(len / 2.04);
             for j in js::range(0., n) {
+                if mouth && j * len / n > 4.5 && j * len / n < 11.85 {
+                    continue;
+                }
                 part.at(Mat::BASE, s * 8.04, 24.94, 0.123, 1.25, METAL, 0.136, j * len / n);
             }
         }
@@ -1195,8 +1384,10 @@ fn upper_hall(b: &Batch, labels: &Signs) {
         );
     }
     shop.at(Mat::BUMPS, 0., apron + 0.015, 0.38, 0.03, 0xe6b531, 4.21, -2.45);
-    // Footbridges to the two split stairs at exits 1/2 and 5/6.
-    for [a, p] in [[[3479., 2692.], [3494., 2687.]], [[3475., 2693.], [3460., 2697.5]], [[3510., 2765.], [3493., 2770.]]] {
+    // Footbridges to the two split stairs at exits 1/2 and 5/6. The last one
+    // stops at the wall of the open hall.
+    let south = if WEB_LOOK { [3510., 2765.] } else { [3504.4, 2766.7] };
+    for [a, p] in [[[3479., 2692.], [3494., 2687.]], [[3475., 2693.], [3460., 2697.5]], [south, [3493., 2770.]]] {
         let part = section(b, a, p);
         let len = part.len;
         part.long(Mat::CEMENT, 0., 21.83, 4.26, 0.76, 0x9f9686, len + 0.43);
