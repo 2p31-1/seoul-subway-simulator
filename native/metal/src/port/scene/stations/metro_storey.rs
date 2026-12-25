@@ -13,6 +13,7 @@ use crate::scene::platform_finish::Wall;
 use crate::scene::rail_ground::{rail_crosshead, rail_foot};
 use super::forecourt::{SLAB, pave, street};
 use super::station_yard::{Paving, Yard, beam_name, exit_strip};
+use crate::scene::subway_entrances::at_entrance;
 use crate::scene::verge::verge_land;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -176,8 +177,12 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
     let (l, r) = (lo - 0.045, hi + 0.045);
     let mid = (lo + hi) / 2.;
     let clear = |d: f64, x: f64, reach: f64| {
-        let Some(test) = land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()) else { return true };
         let p = c.place(d, x * c.layout_sign(d), 0.);
+        // Not in front of an exit either: a pier shut exit 2 of Jichuk.
+        if at_entrance(p.x, p.z, reach) {
+            return false;
+        }
+        let Some(test) = land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()) else { return true };
         test(p.x, p.z, reach)
     };
     let sides = [(l, -1.), (r, 1.)];

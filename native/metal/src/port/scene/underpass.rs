@@ -123,7 +123,7 @@ pub fn trenches(grade: &RoadGrade, ids: &[RoadId]) -> HashMap<RoadId, Trench> {
     while let Some((id, far)) = open.pop_front() {
         let salt = matches!(roads[id].kind, RoadKind::Under { .. }).then_some(roads[id].salt);
         for p in ends(&roads[id]) {
-            for &o in &meets[&key(p)] {
+            for &o in meets.get(&key(p)).into_iter().flatten() {
                 let r = &roads[o];
                 let far = if matches!(r.kind, RoadKind::Under { .. }) { 0. } else { far + r.length() };
                 if !found.contains(&o) && (Some(r.salt) == salt || far < REACH && depth(o) > LEAST) {
@@ -146,7 +146,7 @@ pub fn trenches(grade: &RoadGrade, ids: &[RoadId]) -> HashMap<RoadId, Trench> {
         for (i, p) in ends(r).into_iter().enumerate() {
             // 이 끝에서 곧게 이어지는 토막.
             let away = heading(id, i);
-            let others = meets[&key(p)].iter().copied().filter(|o| *o != id);
+            let others = meets.get(&key(p)).into_iter().flatten().copied().filter(|o| *o != id);
             let straight = others.filter_map(|o| {
                 let q = heading(o, usize::from(key(ends(&roads[o])[0]) != key(p)));
                 let cos = -(q[0] * away[0] + q[1] * away[1]);

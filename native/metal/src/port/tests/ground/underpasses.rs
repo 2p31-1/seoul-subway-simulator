@@ -6,12 +6,14 @@ use seoul_port::scene::road_network::{RoadId, RoadKind};
 use std::collections::{BTreeMap, HashMap};
 
 const TILE: f64 = 4096.;
+/// 모든 운행. 양평의 지하차도에서 장면을 만들다 멈춘 것을 놓친 적이 있어 노선을 고르지 않는다.
+const ALL: &[&str] = &["K1", "K1S", "K1D", "K1G", "K2", "K2S", "K2D", "K3", "K4", "K5", "K5M", "K6", "K7", "K8", "K9", "Ka", "Kb", "Kc", "KcS", "KcN", "KcD", "Kd", "Ke", "Kf", "KfG", "Kg", "Kh", "Ki", "Kj", "KjD", "Kp", "Kk", "Kl", "Km", "Kn", "Ko", "KoS"];
 
 #[test]
 fn streets_pass_under_the_railway() {
     let mut failed = vec![];
     let mut seen = 0;
-    for key in lines(&["K1", "K1S", "K1D", "K3", "K4", "Kc", "Kg", "Kf", "Ks", "Kd", "Kb"]) {
+    for key in lines(ALL) {
         let (_, land) = land(&key, 1.);
         let grade = &land.grade;
         let mut ids: Vec<RoadId> = grade.trenches.keys().copied().collect();
