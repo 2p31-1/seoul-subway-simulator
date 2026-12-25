@@ -244,7 +244,7 @@ static FORMS: [(&str, Form); 82] = [
     // Two sheets rise from one deep girder over the island (#24753, #20101).
     ("137", form(Roof::Wing, 1)),
     ("138", form(Roof::Fold, 2)),
-    ("143", Form { hall: Some(Hall { round: true, belt: Some(0x9f7770), ..hall([-19.4, 127.7, -25.5, 26.6], 15.4, [0xaeb3aa, 0x3b725c, 0x9a9d98, 0x4d6a74, 0xe4dac6]) }), ..form(Roof::Fold, 2) }),
+    ("143", Form { hall: Some(Hall { round: true, belt: Some(0x9f7770), ..hall([-19.4, 127.7, -25.5, 26.6], 13.2, [0xaeb3aa, 0x3b725c, 0x9a9d98, 0x4d6a74, 0xe4dac6]) }), ..form(Roof::Fold, 2) }),
     ("144", Form { hall: Some(hall([-8., 50., -14.2, 14.2], 13.2, [0xc08f86, 0x9c5f58, 0xb9b2a6, 0x3f6a64, 0xd9d7cf])), ..form(Roof::Fold, 2) }),
     // One row of posts under a single girder: straight sheets rise from it at
     // Onsu (#26754), Yeokgok (#503), Sosa (#274) and Bugae (#45592), sheets on

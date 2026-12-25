@@ -12,7 +12,7 @@ use super::jije_front::jije_front;
 use super::osandae_front::osandae_front;
 use super::uiwang_front::uiwang_front;
 use super::seodongtan_front::seodongtan_front;
-use super::{bongmyeong_front::bongmyeong_front, namyeong_bridge::namyeong_bridge, onyang_front::onyang_front, singil_front::singil_front, songtan_front::songtan_front, sosa_front::sosa_front};
+use super::{bongmyeong_front::bongmyeong_front, gaebong_front::{ROOM, gaebong_front}, namyeong_bridge::namyeong_bridge, onyang_front::onyang_front, singil_front::singil_front, songtan_front::songtan_front, sosa_front::sosa_front};
 use super::{asan_front::asan_front, cheongsan_front::cheongsan_front};
 use super::daebang_hall::daebang_hall;
 use super::gwangundae_front::gwangundae_front;
@@ -724,7 +724,7 @@ fn tiers(code: &str) -> Option<&'static [(f64, f64, u32)]> {
 }
 /// Name board on the arch of the front, not on the roof.
 fn facade_name(code: &str) -> bool {
-    matches!(code, "P166" | "P168")
+    matches!(code, "P166" | "P168") || code == "143" && !WEB_LOOK
 }
 /// Tiles around the steps down: Sosa pink (#29374), Juan blue (#27875) and
 /// Seryu pale pink (#7575).
@@ -1598,6 +1598,13 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             gasan_street(b, st.d, c.dir, s, hall, &axis, band);
             continue;
         }
+        if !WEB_LOOK && st.stop.code == "143" {
+            let edge = edge - s * ROOM;
+            if edge * s > near + 1. {
+                shell(b, a + 0.8, z - 0.8, js::min(s * near, edge), js::max(s * near, edge), -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            }
+            continue;
+        }
         let bay = hall.oriel == Some(s * c.dir);
         let bowed = if bay { juan_bulge(0.09) - 0.1 } else { 0. };
         if hall.porch.is_some() && edge * s >= near {
@@ -2348,6 +2355,11 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     if id == "P170" && !WEB_LOOK {
         bongmyeong_front(b);
+    }
+    if id == "143" && !WEB_LOOK {
+        if let Some(hall) = hall {
+            gaebong_front(b, b.coord(st.d, 0., 0.).y + hall.top + 0.4);
+        }
     }
     if id == "P162" && !WEB_LOOK {
         songtan_front(b, b.coord(st.d, 0., 0.).y);

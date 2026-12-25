@@ -78,6 +78,7 @@ pub mod namyeong_bridge;
 pub mod onyang_front;
 pub mod singil_front;
 pub mod songtan_front;
+pub mod gaebong_front;
 pub mod sosa_front;
 pub mod asan_front;
 pub mod cheongsan_front;
