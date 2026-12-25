@@ -193,7 +193,7 @@ pub fn airport_nose(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         6.,
         false,
     );
-    m.tube(TRIM, rgb(0x555e6a), &js::range(0., 21.).map(|i| face(0.03)((i - 10.) * 0.079, lip((i - 10.) * 0.079))).collect::<Vec<_>>(), 0.007, 6., false);
+    m.tube(TRIM, rgb(0x555e6a), &js::range(0., 49.).map(|i| (i / 24. - 1.) * 0.79).map(|x| face(0.028)(x, lip(x) + 0.002)).collect::<Vec<_>>(), 0.011, 6., false);
     for d in SIDES {
         for y in [1.41, 1.81] {
             m.round(CHROME, rgb(0xbfc7cd), &face(0.011), d * 0.575, y, 0.032, 0.032, 0.016, 5.);
