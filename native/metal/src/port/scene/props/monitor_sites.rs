@@ -27,6 +27,8 @@ enum Style {
     Board,
     /// The same in the open, on a wide white foot and under a black hood.
     Hood,
+    /// Seohae Line: one wide camera screen right under the indicator.
+    Wide,
 }
 impl Style {
     /// From the top down, except on `status`.
@@ -42,6 +44,7 @@ impl Style {
             Self::Row => &[Split::Single, Split::Single, Split::Cars],
             Self::Hung => &[Split::Single, Split::Single, Split::Single],
             Self::Board | Self::Hood => &[Split::Quad, Split::Cars],
+            Self::Wide => &[Split::Single],
         }
     }
 }
@@ -95,6 +98,11 @@ impl Bank {
             // The other cabinets of this line hide their screens.
             ("Kh","K414") if dir>0. => (Style::Board, true), // 1062 s
             ("Kh","K413") if dir>0. => (Style::Hood, true), // 774 s
+            // https://www.youtube.com/watch?v=Ym81vVETkzY&t=12s
+            // Sosa to Wonsi before the opening in 2018, 12, 45, 60, 78, 87,
+            // 96, 108, 117, 126 and 135 s. Sosaeul and Siheung Daeya were
+            // not seen. The screen of Sinhyeon may be split in two.
+            ("Ki","S16"|"S19"|"S20"|"S22"|"S23"|"S24"|"S25"|"S26"|"S27"|"S28") if dir>0. => (Style::Wide, false),
             _ => return None,
         };
         // Up to five screens each.
@@ -157,6 +165,7 @@ impl Bank {
             Style::Hung => hung(b, &f, self.base, lod),
             Style::Board => board(b, &f, self.base, lod, false),
             Style::Hood => board(b, &f, self.base, lod, true),
+            Style::Wide => wide(b, &f, self.base, lod),
         };
     }
 }
@@ -242,6 +251,20 @@ pub(super) fn hung(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod) -> Vector3 {
         f.block(0.045, 0.6, -0.11, 0.018, 1.1, 0.018, 0x1d1f20);
     }
     v3(0.50, 2.28, 0.25)
+}
+
+// Seonbu, 108 s, and Choji, 117 s, seen in small frames. The screen is as
+// wide as the indicator right above it. Its height and the post are assumed.
+pub(super) fn wide(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod) -> Vector3 {
+    f.block(0., 1.84, -0.04, 0.60, 0.40, 0.09, 0x33383a);
+    f.block(0., 1.02, -0.12, 0.07, 2.04, 0.07, 0x7b8183);
+    f.block(0., 0.012, -0.12, 0.24, 0.024, 0.24, 0x545451);
+    screen(b, f, seed, Split::Single, [0., 1.84, 0.02], [0.56, 0.35]);
+    if lod == Lod::Near {
+        f.block(0., 2.045, -0.03, 0.62, 0.01, 0.12, 0x4a4f51);
+        f.block(0.045, 0.8, -0.12, 0.018, 1.5, 0.018, 0x1d1f20);
+    }
+    v3(0.62, 2.05, 0.30)
 }
 
 // Chowol, 1062 s, and Gyeonggi Gwangju, 774 s. The upper screen is about
@@ -352,7 +375,7 @@ fn monitored_platforms_are_direction_specific() {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let kit = Surfaces::open();
     let mut left = None;
-    for (line, dir, want) in [("K2", -1., 37), ("K4", 1., 5), ("K1", -1., 1), ("K5", -1., 3), ("K8", 1., 4), ("Kh", 1., 2)] {
+    for (line, dir, want) in [("K2", -1., 37), ("K4", 1., 5), ("K1", -1., 1), ("K5", -1., 3), ("K8", 1., 4), ("Kh", 1., 2), ("Ki", 1., 10)] {
         let start = if dir > 0. || line == "K2" { 0 } else { db.route(line).stops.len() - 1 };
         let (plan, tracks) = departure(&db, line, start, dir, None, None);
         let c = Arc::new(Course::new(&plan.line, dir, &tracks));
@@ -455,6 +478,7 @@ fn monitored_platforms_are_direction_specific() {
                 "415" | "416" => continue, // not recorded
                 "201" | "219" | "228" | "229" | "230" | "234" | "239" | "241" | "243" => true,
                 "419" | "510" | "K413" | "K414" => true,
+                code if code.starts_with('S') => true,
                 _ => false,
             };
             assert_eq!(side == left, expected, "{code}");
