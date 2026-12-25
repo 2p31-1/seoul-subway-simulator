@@ -19,10 +19,11 @@ const PITCH: f64 = 0.18;
 const WHITE: f64 = 0.0415;
 const ARM: f64 = 0.19;
 pub const ROUND: f64 = 0.30;
-/// Half the square with the lit figure of a letter indicator, and half its case.
-/// Est.: as large as the lit identification sign of the same specification.
-pub const LETTER: f64 = 0.175;
-pub const CASE: f64 = 0.25;
+/// Half the square with the lit figure of a letter indicator, and half its case: as
+/// wide as the plate of the signal in photographs of Daegok, Bubal and Geumjeong, and
+/// all face but for a thin rim.
+pub const LETTER: f64 = 0.20;
+pub const CASE: f64 = 0.23;
 /// Radius of the round cases of a shunting signal. The sizes of its parts are est. from
 /// photographs of Incheon, Sangbong, Daegok and Jukjeon, which differ by a fifth.
 pub const DRUM: f64 = 0.095;

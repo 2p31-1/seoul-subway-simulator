@@ -5,6 +5,7 @@
 use crate::course::{Course, Platform};
 use crate::scene::guro_yard::guro_layout;
 use crate::scene::han::{han_layout, han_siding};
+use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::turnout::lone_road;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::wayside::road_axes;
@@ -32,12 +33,11 @@ const fn rule(line: &'static str, name: &'static str) -> Row {
 pub const STATIONS: &[Row] = &[
     rule("K1", "의정부"),
     // Seen: three lamps, a letter indicator, the figure 4 and a shunting signal on one
-    // post (blog.naver.com/ianhan/221521921872).
+    // post (blog.naver.com/ianhan/221521921872). The third road, the only one that gets
+    // its signals from here, is drawn on the shared map alone.
     Row { line: "K1", name: "광운대", basis: Basis::Seen, calling: false },
-    rule("K1", "회기"),
     rule("K1", "용산"),
     rule("K1", "구로"),
-    rule("K1", "부평"),
     // Seen: at the end of the platform towards Dongincheon, left of the road, three
     // lamps with the figure 2 and a low shunting signal of two lamps beside them
     // (photo 3636). The other roads are not seen.
@@ -59,8 +59,8 @@ pub const STATIONS: &[Row] = &[
     rule("Kf", "망우"),
     // The same post as at K1.
     Row { line: "Kf", name: "광운대", basis: Basis::Seen, calling: false },
+    // Incheon of this line is underground, where no signal here is placed.
     rule("Kd", "청량리"),
-    rule("Kd", "인천"),
 ];
 pub fn row(line: &str, name: &str) -> Option<&'static Row> {
     STATIONS.iter().chain(super::more::MORE).find(|r| line.starts_with(r.line) && r.name == name)
@@ -135,7 +135,8 @@ pub fn roads(c: &Course, st: &Platform, d: f64) -> Vec<Road> {
                 push(far_siding_at(c, d), if lone.is_some() { Use::Both } else { Use::Run(-1.) }, None, false);
             }
         }
-        for x in road_axes(c, d, true) {
+        // The freight roads of Oryu-dong are not among the axes of the line.
+        for x in road_axes(c, d, true).into_iter().chain(oryu_axes(c, d)) {
             push(x, Use::Yard, None, false);
         }
     }

@@ -6,6 +6,7 @@ use super::table::{Road, SAME, Use, roads};
 use super::{Placed, fit, free, level, plan_head, rails, top, width};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::rail_signals::models::layout::ROUND;
 use crate::scene::rail_signals::{Kind, Mount, Plate, Site, Watch};
 use crate::scene::turnout::platform_end;
@@ -84,7 +85,7 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
         let sections: Vec<Section> = js::upto(0., REACH, STEP)
             .map(|k| start + side * k)
             .take_while(|d| (0. ..c.length).contains(d) && !c.tunnel(*d))
-            .map(|d| Section { d, own: road_axes(c, d, true), all: rails(c, d) })
+            .map(|d| Section { d, own: [road_axes(c, d, true), oryu_axes(c, d)].concat(), all: rails(c, d) })
             .collect();
         let roads = roads(c, st, start);
         for road in roads.iter().filter(|r| r.used != Use::Other) {
@@ -116,7 +117,7 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             let mut tries = forms.iter().flat_map(|form| order.iter().map(move |i| (*form, *i)));
             let place = tries.find_map(|((kind, mount, low, ways), i)| {
                 let (s, axis) = (&sections[i], trace.x[i]);
-                // The figure of the road reaches beyond the ladder.
+                // Room for a sign of 0.50 m, as in the specification of `plate`.
                 let half = js::max(width(kind, mount), if starts && road.number.is_some() { 0.255 } else { 0. });
                 let half = if ways { js::max(half, ROUND + 0.005) } else { half };
                 let x = fit(c, s.d, axis, side, half, top(kind, mount, low), &s.all)?;

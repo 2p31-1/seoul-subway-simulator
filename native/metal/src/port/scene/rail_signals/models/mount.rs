@@ -4,11 +4,12 @@ use super::super::{Kind, Mount, Site};
 use super::Stand;
 use super::head::BACK;
 use super::layout::{Body, Layout};
+use crate::geom::Geometry;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::UNITS;
 use crate::scene::props::form::{Form, MATTE, Made};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 /// Pale concrete, white paint, galvanised steel.
 const CONCRETE: u32 = 0xc6c1b3;
@@ -16,6 +17,9 @@ const PALE: u32 = 0xd3d5d0;
 const CREAM: u32 = 0xcfc7ae;
 const ZINC: u32 = 0x858b8b;
 const TREAD: u32 = 0x61666a;
+
+/// Radius of the post of a running signal.
+const TALL: f64 = 0.065;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Post {
@@ -29,18 +33,23 @@ pub fn post(kind: Kind, mount: Mount) -> Option<Post> {
     match (mount, kind) {
         (Mount::Shared | Mount::Hung, _) => None,
         (Mount::Ground, _) | (_, Kind::Shunt { .. } | Kind::Calling) => Some(slim),
-        _ => Some(Post { radius: 0.065, tall: true }),
+        _ => Some(Post { radius: TALL, tall: true }),
     }
 }
 /// The pointed plastic cap of the posts, dark in the photographs. A unit is the radius of the post.
 static CAP: LazyLock<Made> = LazyLock::new(|| {
     let mut f = Form::default();
     let profile = [(1.14, 0.), (1.14, 0.45), (0.72, 0.8), (0.95, 1.4), (0.62, 2.2), (0.3, 3.), (0.16, 3.4), (0., 3.8)];
-    f.turned(MATTE, 0x3a322e, [0., 0., 0.], &profile, 10);
+    f.turned(MATTE, TIP, [0., 0., 0.], &profile, 10);
     f.done()
 });
+pub const TIP: u32 = 0x3a322e;
+/// The same cap from afar.
+pub const CONE: [(f64, f64); 3] = [(1.14, 0.), (0.95, 1.4), (0., POINT)];
 /// Offset of the stile of the ladder.
 const STILE: f64 = 0.205;
+/// The middle of the ladder from the axis of the post.
+const BEHIND: f64 = -0.03;
 /// Height of the cap.
 const POINT: f64 = 3.8;
 
@@ -53,31 +62,33 @@ pub fn summit(site: &Site, shape: &Layout) -> Option<f64> {
 fn tip(site: &Site, shape: &Layout, p: Post) -> f64 {
     site.low + shape.body.edges()[2] + super::plate::over(site) + if p.tall { 0.3 } else { 0.1 }
 }
-/// The cream cable box under a running signal, and its height with the gap above.
+/// Height of the cap over the lowest lamp and the radius of its post.
+pub fn cap(site: &Site, shape: &Layout) -> Option<[f64; 2]> {
+    let p = post(site.kind, site.mount)?;
+    Some([tip(site, shape, p) - site.low, p.radius])
+}
+/// The cream cable box under a running signal and under the route indicator on the
+/// same post, and its height with the gap above.
 pub const JOINT: f64 = 0.15;
 pub fn joint(site: &Site) -> bool {
-    matches!((site.kind, site.mount), (Kind::Main { .. }, Mount::Post))
+    matches!(
+        (site.kind, site.mount),
+        (Kind::Main { .. }, Mount::Post) | (Kind::RouteRows | Kind::RouteText, Mount::Shared)
+    )
 }
 
 pub fn draw(s: &Stand, site: &Site, shape: &Layout) {
     if let Some(p) = post(site.kind, site.mount) {
         stand(s, site, shape, p);
+    } else if joint(site) {
+        cable_box(s, site, shape, TALL);
     }
-    let [half, low, high] = shape.body.edges();
-    let [low, high] = [low + site.low, high + site.low];
-    // Two bars behind the body, held by the post or by the hanger.
-    let bars = [low + (high - low) * 0.22, low + (high - low) * 0.78];
-    let wide = match shape.body {
-        Body::Pill { .. } => half * 0.7,
-        Body::Shunt { .. } | Body::Letter | Body::Narrow { .. } => half * 1.2,
-        // Inside the round ends at both heights.
-        _ => half * 1.3,
-    };
+    let (wide, bars) = bars(site, shape);
     for y in bars {
         s.block(Mat::STEEL, [0., y, BACK - 0.018], [wide, 0.05, 0.036], PALE);
     }
     if site.mount == Mount::Hung {
-        hanger(s, site, wide / 2. - 0.03, bars[0] - 0.05);
+        hanger(s, site, wide / 2. - 0.03, bars[0] - 0.05, true);
         return;
     }
     // A post of another head may be thinner, so the clamps reach well into it.
@@ -86,29 +97,82 @@ pub fn draw(s: &Stand, site: &Site, shape: &Layout) {
         s.block(Mat::STEEL, [0., y, (start + BACK - 0.03) / 2.], [0.09, 0.05, BACK - 0.03 - start], 0x74797b);
     }
 }
+/// Two bars behind the body, held by the post or by the hanger: their width, and
+/// the middles over the rails.
+fn bars(site: &Site, shape: &Layout) -> (f64, [f64; 2]) {
+    let [half, low, high] = shape.body.edges();
+    let wide = match shape.body {
+        Body::Pill { .. } => half * 0.7,
+        Body::Shunt { .. } | Body::Letter | Body::Narrow { .. } => half * 1.2,
+        // Inside the round ends at both heights.
+        _ => half * 1.3,
+    };
+    (wide, [0.22, 0.78].map(|share| site.low + low + (high - low) * share))
+}
+/// The mount from afar: post, foot, cable box, deck and the stile of the ladder without
+/// its rungs, the cap being part of `head::plain`.
+pub fn plain(s: &Stand, site: &Site, shape: &Layout) {
+    let (wide, bars) = bars(site, shape);
+    if site.mount == Mount::Hung {
+        // The straps of the hanger hide the bars.
+        hanger(s, site, wide / 2. - 0.03, bars[0] - 0.05, false);
+        return;
+    }
+    for y in bars {
+        s.block(Mat::STEEL, [0., y, BACK - 0.018], [wide, 0.05, 0.036], PALE);
+    }
+    let Some(p) = post(site.kind, site.mount) else {
+        if joint(site) {
+            cable_box(s, site, shape, TALL);
+        }
+        return;
+    };
+    let (foot, top, r) = (site.base - 0.39, tip(site, shape, p), p.radius);
+    shaft(s, p, &UNITS.octagon, foot, top);
+    footing(s, site, p, foot);
+    if joint(site) {
+        cable_box(s, site, shape, r);
+    }
+    if let Some(y) = deck(site, shape, p) {
+        s.block(Mat::STEEL, [0., y, -r - 0.15], [0.40, 0.03, 0.30], TREAD);
+        let [foot, up] = stile(site, shape);
+        s.block(Mat::STEEL, [STILE, (foot + up) / 2., BEHIND], [0.024, up - foot, 0.024], ZINC);
+    }
+}
+/// The lower and the upper end of the ladder.
+fn stile(site: &Site, shape: &Layout) -> [f64; 2] {
+    [site.base + 0.15, site.low + shape.body.edges()[2] - 0.2]
+}
+fn shaft(s: &Stand, p: Post, round: &Arc<Geometry>, foot: f64, top: f64) {
+    let (key, tint) = if p.tall { (Mat::CEMENT, CONCRETE) } else { (Mat::PAINT, PALE) };
+    s.shape(round, key, [0., (foot + top) / 2., 0.], [2. * p.radius, top - foot, 2. * p.radius], tint);
+}
+fn footing(s: &Stand, site: &Site, p: Post, foot: f64) {
+    let w = if p.tall { 0.42 } else { 0.3 };
+    s.block(Mat::CEMENT, [0., (foot + site.base + 0.04) / 2., 0.], [w, site.base + 0.04 - foot, w], 0x858581);
+}
+fn cable_box(s: &Stand, site: &Site, shape: &Layout, r: f64) {
+    s.block(Mat::PAINT, [0., site.low + shape.body.edges()[1] - JOINT / 2., r + 0.01], [0.14, 0.11, 0.08], CREAM);
+}
+/// The height of the deck of a head that nobody reaches from the ground.
+fn deck(site: &Site, shape: &Layout, p: Post) -> Option<f64> {
+    let y = site.low + shape.body.edges()[1] - 0.72;
+    (p.tall && y >= site.base + 1.).then_some(y)
+}
 fn stand(s: &Stand, site: &Site, shape: &Layout, p: Post) {
-    let [_, edge, high] = shape.body.edges();
     let foot = site.base - 0.39;
     let top = tip(site, shape, p);
     let r = p.radius;
-    let (key, tint) = if p.tall { (Mat::CEMENT, CONCRETE) } else { (Mat::PAINT, PALE) };
-    let round = if p.tall { &UNITS.pillar } else { &UNITS.tube };
-    s.shape(round, key, [0., (foot + top) / 2., 0.], [2. * r, top - foot, 2. * r], tint);
+    shaft(s, p, if p.tall { &UNITS.pillar } else { &UNITS.tube }, foot, top);
     CAP.scaled(s.b, s.at([0., top, 0.]), s.yaw, crate::geom::v3(r, r, r), 0xffffff);
-    let w = if p.tall { 0.42 } else { 0.3 };
-    s.block(Mat::CEMENT, [0., (foot + site.base + 0.04) / 2., 0.], [w, site.base + 0.04 - foot, w], 0x858581);
+    footing(s, site, p, foot);
     if joint(site) {
-        s.block(Mat::PAINT, [0., site.low + edge - JOINT / 2., r + 0.01], [0.14, 0.11, 0.08], CREAM);
+        cable_box(s, site, shape, r);
     }
-    // The rest is for heads that nobody reaches from the ground.
-    let deck = site.low + edge - 0.72;
-    if !p.tall || deck < site.base + 1. {
-        return;
-    }
+    let Some(deck) = deck(site, shape, p) else { return };
     // Rungs from the post to a single stile on its right, up beside the head. Est.
-    let up = site.low + high - 0.2;
-    let foot = site.base + 0.15;
-    let z = -0.03;
+    let [foot, up] = stile(site, shape);
+    let z = BEHIND;
     s.shape(&UNITS.tube, Mat::STEEL, [STILE, (foot + up) / 2., z], [0.024, up - foot, 0.024], ZINC);
     let rungs = js::floor((up - foot - 0.05) / 0.305) as usize + 1;
     for i in 0..rungs {
@@ -126,7 +190,7 @@ fn stand(s: &Stand, site: &Site, shape: &Layout, p: Post) {
     }
 }
 /// Two flats from the underside of the gantry to the lower bar, joined at the top.
-fn hanger(s: &Stand, site: &Site, side: f64, low: f64) {
+fn hanger(s: &Stand, site: &Site, side: f64, low: f64, near: bool) {
     let side = js::max(0.06, side);
     // Without a height the straps end just over the head.
     let top = js::max(site.top, low + 0.2);
@@ -135,5 +199,7 @@ fn hanger(s: &Stand, site: &Site, side: f64, low: f64) {
         s.block(Mat::STEEL, [o, (low + top) / 2., z], [0.05, top - low, 0.03], PALE);
     }
     s.block(Mat::STEEL, [0., top - 0.01, z], [side * 2. + 0.05, 0.02, 0.2], ZINC);
-    s.block(Mat::STEEL, [0., top - 0.05, z], [side * 2., 0.05, 0.02], ZINC);
+    if near {
+        s.block(Mat::STEEL, [0., top - 0.05, z], [side * 2., 0.05, 0.02], ZINC);
+    }
 }

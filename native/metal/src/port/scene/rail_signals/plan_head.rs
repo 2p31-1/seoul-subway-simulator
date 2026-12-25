@@ -2,13 +2,13 @@
 //! same bodies, posts and plates as the other signals of `models`. `wayside.rs`
 //! draws the glass and sets the colours, and keeps its own heads for everybody else.
 use super::models::layout::{Body, DROP, PILL, ROUND, layout};
-use super::models::{Stand, draw as head, plate};
+use super::models::{Stages, Stand, plate};
 use super::places::level;
 use super::{Kind, Lens, Mount, Plate, Site, Watch};
 use crate::course::Course;
 use crate::js;
 use crate::material::Mat;
-use crate::scene::geometry::Batch;
+use crate::scene::signal_traffic::gyeongin_road;
 use crate::scene::way::gap_at;
 use crate::scene::wayside::post_position;
 use crate::scene::wayside_plan::{Control, Signal, SignalRole};
@@ -97,12 +97,20 @@ pub fn hang(low: f64, kinds: &[Kind]) -> Vec<f64> {
 }
 /// The head of the plan as a site of `models`. `low` is for the wide head only and
 /// counts from the rails of its own road.
+///
+/// A starting signal has the number of its road, white on black, in the photographs.
+/// The course knows the road of its own trains only. Where the number is not known, as
+/// on the way back or beside four tracks, there is no plate.
 pub fn site(c: &Course, h: &Signal, at: Place, count: usize, low: f64) -> Site {
-    let text = match h.role {
-        // Seen at Sangbong as "2장내", black on white. Est. for the other one.
-        SignalRole::Home => "장내".into(),
-        SignalRole::Departure => "출발".into(),
-        _ => js::string(h.id),
+    let plate = match h.role {
+        // Seen at Sangbong as "2장내", black on white.
+        SignalRole::Home => Some(Plate { text: "장내".into(), dark: false }),
+        SignalRole::Departure => {
+            let known = !h.reverse && gyeongin_road(c, h.d, false).is_none();
+            let number = c.stations.get(h.station).filter(|_| known).and_then(|s| s.platform.clone());
+            number.map(|text| Plate { text, dark: true })
+        }
+        _ => Some(Plate { text: js::string(h.id), dark: false }),
     };
     let up = if h.reverse { level(c, h.d, gap_at(c, h.d)) } else { 0. };
     Site {
@@ -114,7 +122,7 @@ pub fn site(c: &Course, h: &Signal, at: Place, count: usize, low: f64) -> Site {
         base: up - 0.27,
         low: up + if at.tall { low } else { GROUND },
         top: 0.,
-        plate: Some(Plate { text, dark: false }),
+        plate,
         control: Watch::Plan { at: h.d },
     }
 }
@@ -122,23 +130,31 @@ pub fn site(c: &Course, h: &Signal, at: Place, count: usize, low: f64) -> Site {
 /// green and, of four, the second yellow, as `Lamps::update` expects them. `under` is
 /// the lowest head that hangs on the same post: the name goes below it.
 #[allow(clippy::too_many_arguments)]
-pub fn draw(b: &Batch, h: &Signal, at: Place, count: usize, low: f64, under: Option<(Kind, f64)>, lamp: &mut dyn FnMut(Lens)) {
-    let mut own = site(&b.course, h, at, count, low);
+pub fn draw(stages: &Stages, h: &Signal, at: Place, count: usize, low: f64, under: Option<(Kind, f64)>, lamp: &mut dyn FnMut(Lens)) {
+    let mut own = site(stages.course(), h, at, count, low);
     // Numbers are on a disc beside the post, where nothing hangs.
     let name = if h.role == SignalRole::Block { None } else { under.and_then(|u| own.plate.take().map(|p| (u, p))) };
-    head(b, &own, lamp);
+    stages.draw(&own, lamp);
     if let Some(((kind, low), name)) = name {
         let last = Site { kind, mount: Mount::Shared, low, ..own.clone() };
-        plate::draw(&Stand::new(b, &last), &last, &layout(kind, Mount::Shared), &name);
+        let (shape, [near, far]) = (layout(kind, Mount::Shared), stages.stands(&last));
+        plate::draw(&near, &last, &shape, &name);
+        plate::plain(&far, &last, &shape, &name);
     }
     if h.role != SignalRole::Block {
-        relay_case(&Stand::new(b, &own), own.base);
+        let [near, far] = stages.stands(&own);
+        relay_case(&near, own.base, true);
+        relay_case(&far, own.base, false);
     }
 }
-/// The case behind the post, as at the older heads: folded lid, door and latch.
-fn relay_case(s: &Stand, base: f64) {
+/// The case behind the post, as at the older heads: folded lid, door and latch. From
+/// afar the case and its lid.
+fn relay_case(s: &Stand, base: f64, near: bool) {
     s.block(Mat::BASE, [0., base + 0.413, -0.61], [0.317, 0.71, 0.286], 0x8e9592);
     s.block(Mat::STEEL, [0., base + 0.78, -0.61], [0.355, 0.037, 0.323], 0xb0b6b4);
+    if !near {
+        return;
+    }
     s.block(Mat::STEEL, [0., base + 0.395, -0.76], [0.259, 0.596, 0.021], 0xbfc2bc);
     s.block(Mat::RUBBER, [0.08, base + 0.41, -0.781], [0.026, 0.11, 0.028], 0x40454c);
     s.block(Mat::RUBBER, [0., base + 0.095, -0.28], [0.081, 0.093, 0.544], 0x303539);
@@ -241,7 +257,7 @@ mod tests {
                     let mut lenses = vec![];
                     let at = Place { x: -2.2, tall };
                     let h = signal(SignalRole::Block, reverse);
-                    draw(&batch(), &h, at, count, MAIN, None, &mut |l| lenses.push(l));
+                    draw(&Stages::new(&batch(), 500., 500.), &h, at, count, MAIN, None, &mut |l| lenses.push(l));
                     let bulbs: Vec<Bulb> = lenses.iter().map(|l| l.bulb).collect();
                     assert_eq!(bulbs, [Yellow, Red, Green, Second][..count]);
                     assert!(lenses.windows(2).all(|p| p[0].y > p[1].y));
@@ -259,7 +275,9 @@ mod tests {
             for (tall, under) in [(true, None), (true, Some((Kind::RouteRows, 3.22))), (false, None)] {
                 let b = batch();
                 let at = Place { x: -2.2, tall };
-                draw(&b, &signal(role, false), at, 4, MAIN, under, &mut |_| ());
+                let stages = Stages::new(&b, 500., 500.);
+                draw(&stages, &signal(role, false), at, 4, MAIN, under, &mut |_| ());
+                stages.finish();
                 let f = b.frame(500.);
                 let (mut triangles, mut top) = (0, 0.);
                 for draw in &b.finish().draws {
@@ -298,6 +316,6 @@ mod tests {
         }
         let near = |a: Vec<f64>, b: &[f64]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01);
         assert!(near(hang(MAIN, &[Kind::RouteRows, Kind::Calling]), &[3.22, 3.783]));
-        assert!(near(hang(MAIN, &[Kind::RouteText, Kind::Calling]), &[3.35, 3.728]));
+        assert!(near(hang(MAIN, &[Kind::RouteText, Kind::Calling]), &[3.37, 3.728]));
     }
 }

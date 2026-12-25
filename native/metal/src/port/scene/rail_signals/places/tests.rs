@@ -21,8 +21,27 @@ fn all() -> impl Iterator<Item = &'static Arc<Course>> {
     COURSES.iter().flatten()
 }
 
-/// Stations of `more` without a second road, or without room beside it.
-const NONE: &[&str] = &[];
+/// Stations of `more` that get no signal beside the running roads. Those of the running
+/// roads themselves come from the block plan and are not counted.
+const NONE: &[&str] = &[
+    // The double road becomes a single one. There is no other road.
+    "K1 전곡",
+    "K1 청산",
+    "K1 소요산",
+    // Two running roads at one island.
+    "K1 회기",
+    // The plan signals the local and the express pair. Sidings are only known with the
+    // land, which is not loaded here.
+    "K1 부평",
+    // Two running roads. The sidings come with the land here too.
+    "Kc 일산",
+    // The mains lie 3.6 m from the platform roads. A narrow head between them needs 3.72 m.
+    "Kc 양정",
+    // One platform road. The roads beside it are drawn as neighbours, not as its own.
+    "Kc 지평",
+];
+/// The third road is only drawn on the shared map.
+const SHARED: &[&str] = &["K1 광운대"];
 
 /// Prints how many heads each station got. A road without room gets none.
 #[test]
@@ -49,7 +68,8 @@ fn every_station_of_the_table_has_signals() {
             count(&|s| s.kind == Kind::Calling),
         );
         let name = format!("{} {}", row.line, row.name);
-        if rest == 0 && (first || !NONE.contains(&&*name)) {
+        let known = !first && NONE.contains(&&*name) || !c.line.shared && SHARED.contains(&&*name);
+        if rest == 0 && !known {
             bare.push(name);
         }
         if !row.calling {

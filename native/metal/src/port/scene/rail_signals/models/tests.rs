@@ -1,5 +1,5 @@
 use super::super::{Bulb, Kind, Lens, Mount, Plate, Site, Watch};
-use super::{Stand, draw, half, head, layout, summit};
+use super::{NEAR, Stages, Stand, draw, half, head, layout, summit};
 use crate::js;
 use crate::model::{Model, Shape};
 use crate::scene::storefronts::testing::batch;
@@ -35,15 +35,21 @@ fn sites() -> Vec<Site> {
     out
 }
 struct Drawn {
-    /// Triangles seen from the post, +X right and +Z towards the driver.
-    faces: Vec<[P; 3]>,
+    /// Triangles seen from the post, +X right and +Z towards the driver: those of
+    /// the full shape and those of the plain one.
+    faces: [Vec<[P; 3]>; 2],
     lenses: Vec<Lens>,
     /// The middles of the lenses and their directions in the same axes.
     seen: Vec<[P; 2]>,
 }
-fn faces(model: &Model) -> Vec<[P; 3]> {
-    let mut out = vec![];
+fn faces(model: &Model) -> [Vec<[P; 3]>; 2] {
+    let mut both = [vec![], vec![]];
     for draw in &model.draws {
+        let range = draw.range.expect("every part has its distances");
+        assert_eq!(range.hysteresis, 0.);
+        let plain = range.near > 0.;
+        assert!(if plain { range.near > NEAR && range.far > 5000. } else { (NEAR..40.).contains(&range.far) });
+        let out = &mut both[plain as usize];
         let Shape::Standard(g) = &draw.shape else { panic!("a coach") };
         for i in &draw.instances {
             let m = i.matrix();
@@ -59,7 +65,7 @@ fn faces(model: &Model) -> Vec<[P; 3]> {
             }
         }
     }
-    out
+    both
 }
 fn drawn(site: &Site) -> Drawn {
     let b = batch();
@@ -76,7 +82,7 @@ fn drawn(site: &Site) -> Drawn {
             [local([p.x, p.y, p.z]), [cos * s - sin * c, 0., sin * s + cos * c]]
         })
         .collect();
-    let faces = faces(&b.finish()).into_iter().map(|t| t.map(local)).collect();
+    let faces = faces(&b.finish()).map(|list| list.into_iter().map(|t| t.map(local)).collect());
     Drawn { faces, lenses, seen }
 }
 /// Depths at which a line along Z through (x, y) meets the triangles.
@@ -100,14 +106,68 @@ fn hits(faces: &[[P; 3]], x: f64, y: f64) -> Vec<f64> {
 fn every_head_is_light_and_keeps_to_its_room() {
     for site in sites() {
         let shown = drawn(&site);
-        let n = shown.faces.len();
+        let n = shown.faces[0].len();
         assert!((200..=2500).contains(&n), "{n} triangles: {site:?}");
         let (room, top) = (half(&site) + 0.002, summit(&site) + 0.002);
-        for [x, y, z] in shown.faces.iter().flatten() {
+        for [x, y, z] in shown.faces.iter().flatten().flatten() {
             assert!(x.abs() <= room, "{x} beside {room}: {site:?}");
             assert!((site.base - 0.4..=top).contains(y), "{y} over {top}: {site:?}");
             assert!((-0.45..=0.45).contains(z), "{z} along: {site:?}");
         }
+    }
+}
+/// The two shapes change places unseen, and the plain one is worth it.
+#[test]
+fn plain_heads_keep_their_outline() {
+    for site in sites() {
+        let shown = drawn(&site);
+        let [near, far] = shown.faces.each_ref().map(Vec::len);
+        assert!(far > 0 && far * 4 < near, "{far} of {near} triangles: {site:?}");
+        let ends = shown.faces.each_ref().map(|list| {
+            let points = || list.iter().flatten();
+            [0, 1, 2].map(|k| {
+                let least = points().map(|p| p[k]).fold(f64::MAX, f64::min);
+                [least, points().map(|p| p[k]).fold(f64::MIN, f64::max)]
+            })
+        });
+        for (a, b) in ends[0].iter().flatten().zip(ends[1].iter().flatten()) {
+            assert!((a - b).abs() <= 0.05, "{ends:?}: {site:?}");
+        }
+    }
+}
+/// Three heads of a section take as many draws as one, and nobody within `NEAR` of
+/// any of them sees it plain.
+#[test]
+fn heads_of_a_section_share_their_draws() {
+    for (kind, mount) in kinds().into_iter().flat_map(|k| MOUNTS.map(|m| (k, m))) {
+        let section = |places: &[[f64; 2]]| {
+            let b = batch();
+            let stages = Stages::new(&b, D - 30., D + 30.);
+            let mut lenses = 0;
+            let heads: Vec<_> = places
+                .iter()
+                .map(|&[d, x]| {
+                    let one = Site { d, x, ..site(kind, mount, if x < 0. { 1. } else { -1. }, "*1") };
+                    stages.draw(&one, &mut |_| lenses += 1);
+                    b.coord(d, x, one.low)
+                })
+                .collect();
+            stages.finish();
+            let model = b.finish();
+            let ranges: Vec<_> = model.draws.iter().map(|d| d.range.unwrap()).collect();
+            let border = ranges[0].far;
+            for r in &ranges {
+                assert!(r.center == ranges[0].center && r.hysteresis == 0.);
+                assert!(r.near == 0. && r.far == border || r.near == border && r.far > 5000., "{r:?}");
+                assert!(heads.iter().all(|p| p.distance_to(r.center) + NEAR <= border + 1e-6), "{r:?}");
+            }
+            let near = ranges.iter().filter(|r| r.near == 0.).count();
+            (near, ranges.len() - near, lenses)
+        };
+        let one = section(&[[D, -2.6]]);
+        let three = section(&[[D - 29., -2.6], [D + 3., 12.4], [D + 29., -21.]]);
+        assert_eq!((three.0, three.1), (one.0, one.1), "{kind:?} {mount:?}");
+        assert_eq!(three.2, 3 * one.2);
     }
 }
 #[test]
@@ -115,9 +175,9 @@ fn heads_are_no_wider_than_a_site_allows() {
     let wide = |kind, mount, text| half(&site(kind, mount, 1., text));
     assert!(wide(Kind::Main { lamps: 4 }, Mount::Post, "3") < 0.24);
     assert!(wide(Kind::RouteRows, Mount::Shared, "") <= 0.301);
-    assert!(wide(Kind::RouteText, Mount::Shared, "") <= 0.251);
-    // The lit sign of 철도건설공사 전문시방서 is 0.50 m across, that of a shunting road 0.20 m.
-    assert!((wide(Kind::Main { lamps: 3 }, Mount::Post, "*1") - 0.25).abs() < 1e-9);
+    assert!(wide(Kind::RouteText, Mount::Shared, "") <= 0.231);
+    // The sign of a road is narrower than the plate of its signal.
+    assert!(wide(Kind::Main { lamps: 3 }, Mount::Post, "*1") <= 0.231);
     assert!(wide(Kind::Main { lamps: 3 }, Mount::Ground, "*1") < 0.17);
     assert!(wide(Kind::Shunt { low: true, route: true }, Mount::Ground, "3") < 0.17);
 }
@@ -154,9 +214,12 @@ fn glass_lies_before_the_body_and_faces_the_train() {
                 let (s, c) = js::sin_cos(i as f64 * js::PI / 4.);
                 let r = if i == 8 { 0. } else { lens.radius * 0.93 };
                 // Off the seams of the meshes.
-                let depths = hits(&shown.faces, at[0] + c * r + 1.3e-4, at[1] + s * r + 0.7e-4);
-                assert!(depths.iter().all(|z| *z < at[2]), "covered at {i}: {lens:?} {site:?}");
-                assert!(depths.iter().any(|z| (0.002..0.012).contains(&(at[2] - z))), "no back at {i}: {lens:?} {site:?}");
+                // From afar the glass lies free before the case.
+                for (faces, gap) in shown.faces.iter().zip([0.012, 0.035]) {
+                    let depths = hits(faces, at[0] + c * r + 1.3e-4, at[1] + s * r + 0.7e-4);
+                    assert!(depths.iter().all(|z| *z < at[2]), "covered at {i}: {lens:?} {site:?}");
+                    assert!(depths.iter().any(|z| (0.002..gap).contains(&(at[2] - z))), "no back at {i}: {lens:?} {site:?}");
+                }
             }
         }
     }
@@ -197,5 +260,7 @@ fn shunting_lamps_hang_over_their_box() {
 fn equal_heads_share_their_meshes() {
     for kind in kinds() {
         assert!(std::sync::Arc::ptr_eq(&head::mesh(kind, Mount::Post), &head::mesh(kind, Mount::Hung)));
+        let plain = |mount| head::plain(kind, mount, None);
+        assert!(std::sync::Arc::ptr_eq(&plain(Mount::Shared), &plain(Mount::Hung)));
     }
 }

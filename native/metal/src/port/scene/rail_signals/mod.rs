@@ -5,8 +5,9 @@
 //!
 //! `models` draws one signal and hands each of its lamps to the caller.
 //! `places` says where they stand, `state` which lamps are lit.
-use super::geometry::Batch;
 use super::signal_traffic::{Aspect, SignalState};
+use crate::course::Course;
+use std::sync::Arc;
 
 pub mod models;
 pub mod places;
@@ -126,12 +127,12 @@ pub struct Display {
 
 /// Draws the heads between `a` and `z`. `lamp` puts the glass of a lamp of the
 /// head that was pushed last.
-pub fn draw(b: &Batch, a: f64, z: f64, mut head: impl FnMut(&Site, &[Lens])) {
-    for mut site in places::sites(&b.course, a, z) {
+pub fn draw(stages: &models::Stages, c: &Arc<Course>, a: f64, z: f64, mut head: impl FnMut(&Site, &[Lens])) {
+    for mut site in places::sites(c, a, z) {
         // What a letter indicator says is lit up in its face, not on a plate.
         let says = if site.kind == Kind::RouteText { site.plate.take() } else { None };
         let mut lenses = vec![];
-        models::draw(b, &site, &mut |lens| match (&says, lens.bulb) {
+        stages.draw(&site, &mut |lens| match (&says, lens.bulb) {
             (Some(plate), Bulb::Letter) => lenses.extend(dots(&plate.text, lens, site.dir)),
             _ => lenses.push(lens),
         });

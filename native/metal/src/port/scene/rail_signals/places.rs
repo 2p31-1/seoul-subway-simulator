@@ -73,7 +73,7 @@ impl Fan {
 }
 
 /// Lines with signals beside the track that belong to the national railway.
-fn korail(c: &Course) -> bool {
+pub(crate) fn korail(c: &Course) -> bool {
     matches!(c.line.code.get(..2), Some("K1" | "K4" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki"))
 }
 fn top(kind: Kind, mount: Mount, low: f64) -> f64 {
@@ -114,7 +114,7 @@ fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f64, rails: &
     Some(axis + s * js::min(max, js::max(2.168, min)))
 }
 /// Whether a row of masts is close, on the grid of the course that draws them.
-fn mast(c: &Course, d: f64) -> bool {
+pub(crate) fn mast(c: &Course, d: f64) -> bool {
     if let Some(lane) = &c.track.lane {
         return mast(&lane.course, lane.reference(d));
     }

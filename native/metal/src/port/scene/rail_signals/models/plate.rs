@@ -15,6 +15,9 @@ const WHITE: &str = "#f4f5ec";
 const FACE: Stack = &["Arial", "Rail", "Apple SD Gothic Neo", "sans-serif"];
 /// Clear of the head and of the post.
 const GAP: f64 = 0.06;
+/// How much lower a sign hangs. From the head to the sign photographs show 0.6 to 1.4
+/// of the width of the plate, 0.8 to 0.9 at Geumjeong, Daegok and Cheonan.
+const LOWER: f64 = 0.17;
 
 /// Sizes from 철도건설공사 전문시방서 (신호편, 2017.7), EG010108, except where est.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,7 +28,9 @@ enum Style {
     /// Words in black on white. Est.
     Board,
     /// Lit identification sign of a running signal, white on black: the number of
-    /// the road at a starting signal, the name of the line at a home signal.
+    /// the road at a starting signal, the name of the line at a home signal. It is
+    /// 0.50 m across there, but 0.86 of the plate of the signal in photographs. The
+    /// plate is est. smaller than it may be, and the sign keeps its proportion.
     Sign,
     /// The small plate of a shunting road, white on black.
     Road,
@@ -47,7 +52,7 @@ impl Style {
         match self {
             Self::Disc => [0.16, 0.16, 0.014],
             Self::Board => [0.25, 0.15, 0.014],
-            Self::Sign => [0.50, 0.50, 0.13],
+            Self::Sign => [0.40, 0.40, 0.13],
             Self::Road => [0.20, 0.20, 0.014],
         }
     }
@@ -64,7 +69,11 @@ fn middle(site: &Site, shape: &Layout, plate: &Plate) -> [f64; 3] {
         Mount::Ground => [0., high + GAP + half, radius + 0.016 + deep],
         Mount::Hung => [0., low - GAP - half, super::head::BACK + 0.006 + deep],
         _ if style == Style::Disc => [-(radius + 0.01 + half), low - GAP - half, 0.03],
-        _ => [0., low - GAP - half - if joint(site) { JOINT } else { 0. }, radius + 0.016 + deep],
+        _ => {
+            let joint = if joint(site) { JOINT } else { 0. };
+            let lower = if style == Style::Sign { LOWER } else { 0. };
+            [0., low - GAP - joint - lower - half, radius + 0.016 + deep]
+        }
     }
 }
 /// How far the plate reaches to the side.
@@ -117,10 +126,10 @@ fn face(b: &Batch, style: Style, plate: &Plate) -> Mat {
                 p.stroke_rect(5., 5., w - 10., h - 10.);
                 title(p, &plate.text, middle, h * 0.72, w * 0.88, 700, ink);
             }
-            // Characters 0.35 m high with thin strokes, 0.225 m wide each.
+            // Characters 0.7 of the sign high, bold in the photographs.
             Style::Sign => {
                 p.fill_rect(0., 0., w, h);
-                title(p, &plate.text, middle, h * 0.97, w * 0.9, 400, ink);
+                title(p, &plate.text, middle, h * 0.97, w * 0.9, 700, ink);
             }
         }
     })
@@ -144,7 +153,26 @@ pub fn draw(s: &Stand, site: &Site, shape: &Layout, plate: &Plate) {
         _ => s.block(Mat::PAINT, [x, y, z - 0.002 - deep / 2.], [w, h, deep], 0xc9ccc8),
     }
     s.shape(&UNITS.plane, key, [x, y, z], [w, h, 1.], PLAIN);
-    let behind = z - deep - 0.001;
+    hold(s, site, shape, [x, y, z - deep - 0.001]);
+}
+/// The plate from afar, without straps and arm. A square within its rim backs a disc.
+pub fn plain(s: &Stand, site: &Site, shape: &Layout, plate: &Plate) {
+    let style = Style::of(site, plate);
+    let [x, y, z] = middle(site, shape, plate);
+    let y = y + site.low;
+    let [w, h, deep] = style.size();
+    let side = if style == Style::Disc { std::f64::consts::FRAC_1_SQRT_2 * 0.98 } else { 1. };
+    let tint = if style == Style::Sign { 0x191d20 } else { 0xc9ccc8 };
+    // Further back than close by: from afar 2 mm are less than the depth buffer can tell.
+    s.block(Mat::PAINT, [x, y, z - 0.02 - deep / 2.], [w * side, h * side, deep], tint);
+    s.shape(&UNITS.plane, face(s.b, style, plate), [x, y, z], [w, h, 1.], PLAIN);
+    // The post of another head: the stub reaches back to its axis.
+    if x == 0. && site.mount == Mount::Shared {
+        hold(s, site, shape, [x, y, z - deep - 0.001]);
+    }
+}
+/// What holds a plate whose back is at `behind`.
+fn hold(s: &Stand, site: &Site, shape: &Layout, [x, y, behind]: [f64; 3]) {
     match site.mount {
         // Two straps from the head above.
         Mount::Hung => {

@@ -529,6 +529,10 @@ impl Lamps {
         }
         // These follow the heads of the plan in the same draw.
         for head in &mut self.beside {
+            // The heads of the other roads never change.
+            if head.shown.is_some() && head.site.control == rail_signals::Watch::Rest {
+                continue;
+            }
             let shown = rail_signals::state::display(&head.site, sim);
             if head.shown == Some(shown) {
                 continue;
@@ -552,6 +556,8 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
     }
     red_footbridge(b, a, z, gap_at(c, (a + z) / 2.) / 2.);
     let mut cluster = Lamps::default();
+    // Every head of the section is in the same two draws of each material.
+    let stages = rail_signals::models::Stages::new(b, a, z);
     for site in WaysidePlan::of(c).sites_in(a, z) {
         let d = match site {
             WaysideSite::Beacon(beacon) => {
@@ -586,7 +592,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
                     cluster.heads.push(Lamp { signal: *h, index: cluster.count, count, aspect: None, road, adjacent });
                     cluster.count += count;
                     let glass = lens(b);
-                    plan_head::draw(b, h, at, count, plan_head::MAIN, under, &mut |l| {
+                    plan_head::draw(&stages, h, at, count, plan_head::MAIN, under, &mut |l| {
                         let size = l.radius * 2.;
                         b.place_r(&SHAPES.aperture, glass, l.d, l.x, l.y, size, size, 1., inactive(), l.yaw, 0., 0.);
                     });
@@ -634,7 +640,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
             WaysideSite::Beacon(_) => {}
         }
     }
-    rail_signals::draw(b, a, z, |site, lenses| {
+    rail_signals::draw(&stages, &b.course, a, z, |site, lenses| {
         if lenses.is_empty() {
             return;
         }
@@ -648,6 +654,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
         cluster.count += bulbs.len();
         cluster.beside.push(Beside { site: site.clone(), bulbs, index, shown: None });
     });
+    stages.finish();
     (cluster.count > 0).then_some(cluster)
 }
 
