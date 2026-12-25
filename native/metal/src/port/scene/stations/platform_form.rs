@@ -1055,7 +1055,7 @@ impl Floor {
     }
     /// Repeat in metres: 0.4 m black and white stones, fans of small setts
     /// 0.6 m across, 0.3 m clay tiles with odd patches, plain yellow-brown
-    /// clay, pale 0.4 m stones with a few black ones, dark 0.3 × 0.6 m slabs
+    /// clay, 0.6 m stones in a grid of brown rows, dark 0.3 × 0.6 m slabs
     /// laid aslant in running bond, 0.2 m pink tiles in fours between single
     /// rows of grey stone, rings of setts 1.4 m across, and 0.4 m stones in
     /// two greys. Nested octagons of brown lines, each across four 0.4 m
@@ -1065,7 +1065,8 @@ impl Floor {
             Floor::Checker | Floor::Octagon | Floor::Squares => 1.6,
             Floor::Fan => 1.2,
             Floor::Clay => 2.4,
-            Floor::Patch | Floor::Spot => 4.8,
+            Floor::Patch => 4.8,
+            Floor::Spot => SPOT_PITCH,
             Floor::Slate => 1.2 * js::sqrt(2.),
             Floor::Marble | Floor::Folded => Wall::Marble.pitch(),
             Floor::Speckle => Wall::Speckle.pitch(),
@@ -1258,18 +1259,36 @@ fn lattice(c: &Pen, rng: &Random) {
         }
     }
 }
+/// Twelve granite stones of 0.6 m a side at Bokjeong (#18800): brown rows cross
+/// every sixth stone over the platform and every fourth along it, and the
+/// stones where they meet are black.
+const SPOT_PITCH: f64 = 7.2;
+/// From the middle of the platform to the start of the pattern on its left half,
+/// so that the black stones lie as far out as on the right.
+const SPOT_TURN: f64 = 3.;
 fn spots(c: &Pen, rng: &Random) {
     const N: usize = 12;
     let size = 512. / N as f64;
-    let tones = ["#c9c4b8", "#c1bbae", "#cfcabf", "#b9b2a6", "#c6b9a9"].map(css);
+    let grey = ["#bfc0b8", "#b8b9b1", "#c6c6bf", "#bcbbb3"].map(css);
+    let brown = ["#bba48f", "#b39c88", "#c0aa96", "#b7a18e"].map(css);
     c.set_fill_style(css("#8a867e"));
     c.fill_rect(0., 0., 512., 512.);
     for i in 0..N {
         for j in 0..N {
-            let black = [15, 47, 82, 113].contains(&(i * N + j));
-            c.set_fill_style(if black { css("#35332f") } else { tones[(rng.next() * 5.) as usize] });
-            c.fill_rect(i as f64 * size + 0.7, j as f64 * size + 0.7, size - 1.4, size - 1.4);
+            let tone = (rng.next() * 4.) as usize;
+            c.set_fill_style(match (i % 6 == 2, j % 4 == 0) {
+                (true, true) => css("#3d3536"),
+                (false, false) => grey[tone],
+                _ => brown[tone],
+            });
+            c.fill_rect(i as f64 * size + 0.4, j as f64 * size + 0.4, size - 0.8, size - 0.8);
         }
+    }
+    // Grain of the granite.
+    let grain = ["#6f6a6430", "#f2efe938"].map(css);
+    for n in 0..5200 {
+        c.set_fill_style(grain[n % 2]);
+        c.fill_rect(rng.next() * 512., rng.next() * 512., 1.2, 1.2);
     }
 }
 /// One bay of Taereung, 4.2 m square: a band of pale stones along two sides
@@ -3341,6 +3360,15 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
             }
             for d in js::upto(a + step, z, step) {
                 b.sweep(PAVING, d - w, d + w, &[P(lo, f + 0.007), P(hi, f + 0.007)], dark, PAVING_PITCH, 1.55);
+            }
+        }
+        Some(Floor::Spot) => {
+            // Both halves count from the middle, one black row at the station's centre.
+            let mid = (left + right) / 2.;
+            for (from, to, u_start) in [(lo, mid, SPOT_TURN - (mid - lo)), (mid, hi, 0.)] {
+                let half = [P(from, f + 0.006), P(to, f + 0.006)];
+                let laid = Sweep { uv_origin: centre + 0.3, u_start, ..Default::default() };
+                b.sweep_with(Floor::Spot.material(), a, z, &half, 0xffffff, SPOT_PITCH, 1.55, laid);
             }
         }
         Some(kind) => {

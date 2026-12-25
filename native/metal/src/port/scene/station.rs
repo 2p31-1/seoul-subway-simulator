@@ -2539,7 +2539,8 @@ impl Core {
         let ginza = st.stop.code == "G09";
         let kyobashi = st.stop.code == "G10";
         let tochomae = st.stop.code == "E28";
-        let stone = finish.is_some_and(|p| p.clad == Clad::Stone || p.clad == Clad::Marble && p.posts == Posts::All);
+        // Eight-sided, unless the survey says the post is square (Gasan, #28511).
+        let stone = finish.is_some_and(|p| p.clad == Clad::Stone && self.survey.round != Some(false) || p.clad == Clad::Marble && p.posts == Posts::All);
         let foot = finish.is_some_and(|p| p.posts == Posts::Foot);
         let default_round = !stone && !foot && self.survey.round.or(finish.and_then(|p| p.round)).unwrap_or(["여의도", "강남", "동작", "성수"].contains(&&*st.stop.name)
             || (!ginza && !kyobashi && (self.luxury || self.c.line.code == "E" || theme == 1.)));
@@ -2781,6 +2782,8 @@ impl Core {
                 };
                 let clad = if detail.forest == Some(true) { None } else { finish.map(|p| p.clad) };
                 let seams = finish.is_some_and(|p| p.seams);
+                let red = seams && self.c.line.code == "K8" && st.stop.code == "820";
+                let joint = if red { 0xc9bfb6 } else { 0x77767a };
                 let wide = finish.map_or(TILE_WIDTH, |p| p.tile_width);
                 let spiral = plastic.and_then(|p| p.spiral).filter(|_| round);
                 let shaft = match clad {
@@ -2941,20 +2944,22 @@ impl Core {
                         }
                         // Enamelled panels meet at open joints. Tiles run to the ceiling.
                         if !matches!(clad, Clad::Tile | Clad::Small | Clad::Brick | Clad::Marble) {
-                            let n = if seams { 3. } else { 4. };
+                            // Pale strips at Bokjeong, in five courses (#18800).
+                            let n = if red { 5. } else if seams { 3. } else { 4. };
                             for j in js::range(1., n) {
-                                pole(f + length * j / n, 0.012, 0.003, Mat::STEEL, 0x77767a);
+                                pole(f + length * j / n, if red { 0.018 } else { 0.012 }, 0.003, Mat::STEEL, joint);
                             }
                         }
                         if seams && round {
                             // Two thin blades through the shaft leave four upright joints.
                             let across = (radius + 0.003) * 2.;
-                            for [w, l] in [[across, 0.01], [0.01, across]] {
-                                b.box_(Mat::STEEL, d, x, f + length / 2., w, length, l, 0x77767a);
+                            let thin = if red { 0.018 } else { 0.01 };
+                            for [w, l] in [[across, thin], [thin, across]] {
+                                b.box_(Mat::STEEL, d, x, f + length / 2., w, length, l, joint);
                             }
                         }
                         let plain = self.form.and_then(|form| form.band_from).unwrap_or(0.);
-                        if let Some(band) = detail.band.or(self.survey.band).filter(|_| !by_down && js::abs(d - st.d) > plain) {
+                        if let Some(band) = detail.band.or(self.survey.band).filter(|_| !by_down && js::abs(d - st.d) > plain && !(red && !gate && i % 2. == 1.)) {
                             pole(f + finish.map_or(2.36, |p| p.band_height), 0.2, 0.006, Mat::PAINT, band);
                         }
                         if let Some(band) = self.form.as_ref().and_then(|form| form.band).filter(|_| !by_down) {
