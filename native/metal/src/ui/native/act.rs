@@ -180,6 +180,8 @@ pub enum Toggle {
     RadioCaptions,
     /// Failures and other events out of the ordinary.
     Incidents,
+    /// When the train has to be where.
+    Times,
     /// Readings for developers and reports, apart from the frame counter.
     Debug,
 }

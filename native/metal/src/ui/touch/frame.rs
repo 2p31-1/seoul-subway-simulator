@@ -557,6 +557,44 @@ impl Build<'_> {
             x += w + 7.;
         }
         self.free = y + tall + 6.;
+        self.timetable(x + 3., y, tall);
+    }
+    /// When the train has to be where, behind the clock at `x` and below it.
+    fn timetable(&mut self, x: f32, y: f32, tall: f32) {
+        let Some(times) = &self.read.times else { return };
+        let t = Type::new(12., 600.).line(tall.max(14.4)).tabular();
+        let (plain, strong) = (rgb(0xc9d8e6), rgb(0xeef4fb));
+        let part = |(name, value): &(&'static str, String)| {
+            let mut list = vec![];
+            if !name.is_empty() {
+                list.push((label(name, Type { weight: 400., ..t }), plain));
+            }
+            list.push((label(value, t), strong));
+            list
+        };
+        let mut lines: Vec<Vec<Vec<(Label, Color)>>> = vec![times.first.iter().map(part).collect(), times.second.iter().map(part).collect()];
+        lines[0].extend(times.late.iter().map(|(words, how)| vec![(label(words, t), how.color())]));
+        let (left, most) = self.upper();
+        let (mut x, mut y, high) = (x, y, tall.max(14.4) + 2.);
+        let mut fresh = false;
+        for (i, line) in lines.into_iter().filter(|l| !l.is_empty()).enumerate() {
+            if i > 0 && !fresh {
+                (x, y, fresh) = (left, y + high, true);
+            }
+            for part in line {
+                let wide = part.iter().map(|p| p.0.width + 4.).sum::<f32>() - 4.;
+                if !fresh && x + wide > left + most.min(340.) {
+                    (x, y, fresh) = (left, y + high, true);
+                }
+                for (l, color) in part {
+                    let w = l.width;
+                    self.text(l, x, y, color, true);
+                    x += w + 4.;
+                }
+                (x, fresh) = (x + 5., false);
+            }
+        }
+        self.free = y + high + 4.;
     }
     /// Clock, notice and frame counter below the next stop: each with its
     /// colour and the room before it.
@@ -1294,7 +1332,10 @@ impl Build<'_> {
         if names.is_empty() {
             return;
         }
-        let y0 = self.top + if s.tablet() { 128. } else { 112. };
+        let mut y0 = self.top + if s.tablet() { 128. } else { 112. };
+        if self.read.times.is_some() {
+            y0 = y0.max(self.free);
+        }
         let (left, most) = self.upper();
         let text = Type::new(13., 600.).line(16.9);
         let (mut x, mut y, mut line) = (left, y0, 0f32);

@@ -954,3 +954,52 @@ fn an_order_can_be_answered_by_the_thumb() {
     hud.update(&j, &t, &scene, 0.);
     assert!(hud.spots().iter().all(|s| s.part != Part::Answer));
 }
+
+/// The times stay inside the screen and clear of everything else, and say
+/// what matters at the time.
+#[test]
+fn the_timetable_is_written_below_the_next_stop() {
+    use super::{reading::Punctual, trip::Timing};
+    let (j, mut t, mut scene) = example();
+    scene.times = true;
+    (t.phase, t.speed) = (Phase::Driving, 20.);
+    let next = j.stations[t.target].name.clone();
+    let stop = Timing { station: next.clone(), stops: true, arrive: Some(43400.), dwell: Some(30.), close: Some(43425.), depart: Some(43430.), late: Some(72.), estimated: false };
+    let words = |t: &Trip| super::reading::read(&j, t, &scene).times.unwrap();
+    t.timing = Some(stop.clone());
+    let w = words(&t);
+    assert_eq!(w.first, [("도착", "12:03:20".to_string())]);
+    assert_eq!(w.second, [("정차", "30초".to_string()), ("문 닫기", "12:03:45".to_string()), ("출발", "12:03:50".to_string())]);
+    assert_eq!(w.late, Some(("1분 12초 늦음".to_string(), Punctual::Late)));
+    t.timing = Some(Timing { station: "가온".to_string(), stops: false, late: Some(-8.), estimated: true, ..stop.clone() });
+    let w = words(&t);
+    assert_eq!(w.first, [("", "추정".to_string()), ("통과", "가온".to_string()), ("", "12:03:20".to_string())]);
+    assert_eq!((w.second.len(), w.late), (0, Some(("8초 이름".to_string(), Punctual::Early))));
+    scene.times = false;
+    assert!(super::reading::read(&j, &t, &scene).times.is_none());
+    scene.times = true;
+    for timing in [t.timing.clone().unwrap(), stop.clone(), Timing { station: "디지털미디어시티".to_string(), late: Some(0.3), ..stop }] {
+        t.timing = Some(timing);
+        for (w, h) in [(320., 568.), (393., 852.), (667., 375.), (852., 393.), (820., 1180.)] {
+            for (lefty, fps) in [(false, false), (true, true)] {
+                (scene.lefty, scene.fps) = (lefty, fps.then(|| "60 FPS".to_string()));
+                let mut areas = |times| -> Vec<Area> {
+                    scene.times = times;
+                    let mut hud = TouchHud::new(Screen::new(w, h, 2., [0.; 4]), 0.);
+                    hud.update(&j, &t, &scene, 0.);
+                    hud.frame.draws.iter().filter_map(|d| d.line()).collect()
+                };
+                let (others, all) = (areas(false), areas(true));
+                let name = format!("{w}x{h} {lefty}");
+                assert!(all.len() > others.len() + 2, "{name}");
+                for (i, a) in all.iter().enumerate().filter(|(_, a)| !others.contains(a)) {
+                    assert!(a.x >= 0. && a.x + a.w <= w && a.y + a.h <= h, "{name}: {a:?}");
+                    for b in all.iter().enumerate().filter(|b| b.0 != i).map(|b| b.1) {
+                        let apart = a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 3. || b.y + b.h <= a.y + 3.;
+                        assert!(apart, "{name}: {a:?} {b:?}");
+                    }
+                }
+            }
+        }
+    }
+}

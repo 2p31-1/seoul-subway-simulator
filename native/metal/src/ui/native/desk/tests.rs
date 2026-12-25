@@ -275,3 +275,38 @@ fn an_order_has_its_panel_and_its_button() {
         }
     }
 }
+
+/// The card with the times stays inside its corner in every window.
+#[test]
+fn the_card_has_room_for_the_timetable() {
+    use crate::{core::layout::Content, touch::trip::Timing};
+    let all: Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    scene.times = true;
+    let stop = Timing { station: "디지털미디어시티".into(), stops: true, arrive: Some(43400.), dwell: Some(30.), close: Some(43425.), depart: Some(43430.), late: Some(72.), estimated: true };
+    for mode in [Mode::Drive, Mode::Ride] {
+        trip.mode = mode;
+        for timing in [stop.clone(), Timing { stops: false, ..stop.clone() }] {
+            trip.timing = Some(timing);
+            for (width, height) in [(1440., 900.), (1024., 700.), (800., 600.), (640., 400.), (640., 1000.)] {
+                let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0., mute_radio: false, sample: false };
+                let tree = frame(Window { width, height, scale: 1. }, &show, &mut Hands::default());
+                let card = tree.nodes.iter().find(|n| n.action == Some(Act::Line)).unwrap().area();
+                let written = |n: &crate::core::layout::Node<Act>| match &n.content {
+                    Content::Text(items) => items.iter().flat_map(|i| &i.chars).collect::<String>(),
+                    _ => String::new(),
+                };
+                let name = format!("{width}x{height} {mode:?}");
+                let late = tree.nodes.iter().find(|n| written(n) == "1분 12초 늦음").unwrap_or_else(|| panic!("{name}")).area();
+                println!("{name}: {card:?} {late:?}");
+                assert!(late[0] >= card[0] && late[0] + late[2] <= card[0] + card[2] && late[1] + late[3] <= card[1] + card[3], "{name}: {card:?} {late:?}");
+                assert!(card[1] + card[3] <= 0.5 * height, "{name}: {card:?}");
+                if height > 500. {
+                    assert!(card[1] + card[3] < 0.3 * height, "{name}: {card:?}");
+                }
+            }
+        }
+    }
+}

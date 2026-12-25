@@ -98,6 +98,7 @@ impl Settings<'_> {
         });
         ui.add(COLUMN, |ui| bar(ui, Bar::Volume, "음량", self.volume, &percent(self.volume)));
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
+        self.switch(ui, space, Toggle::Times, None, "운행 시각 표시");
         self.switch(ui, space, Toggle::MouseLook, None, "마우스 따라보기 · Y");
         self.switch(ui, space, Toggle::Assist, None, "제동 보조");
         self.switch(ui, space, Toggle::OldChime, None, "옛 환승 음악");

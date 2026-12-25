@@ -121,6 +121,7 @@ impl Ride {
             fullscreen: !cfg!(target_os = "ios"),
             lefty: false,
             hidden: false,
+            times: true,
             score: false,
             branches: Vec::new(),
             caption: String::new(),
@@ -711,7 +712,7 @@ impl Session {
         if let Some(ride) = &mut self.ride {
             let show = &mut ride.show;
             show.glide = glide.unwrap_or_default();
-            (show.muted, show.lefty) = (prefs.muted, prefs.lefty);
+            (show.muted, show.lefty, show.times) = (prefs.muted, prefs.lefty, prefs.times);
             show.hidden = ride.game.hidden;
             show.rate = ride.game.rate as u32;
             show.fps.clone_from(&self.meter.text);
