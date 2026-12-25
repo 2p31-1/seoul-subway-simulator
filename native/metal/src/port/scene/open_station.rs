@@ -1175,6 +1175,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     }
     if b.course.line.code == "K2" && st.stop.code == "237" && aprons.len() == 2 {
         dangsan_station(b, st, aprons, labels, f, gap);
+        super::stations::line2_river_walk::river_walk(b, st, f);
         catenary(b, st, aprons[0].left, aprons[1].right, false, true, None);
         return;
     }
@@ -2725,6 +2726,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     }
     station_front(b, st, lo, hi);
     super::stations::line2_yongdap::yongdap_street(b, st, labels, lo, hi);
+    super::stations::line2_exits::viaduct_exits(b, st, lo, hi);
     platform_hedge(b, st, lo, hi, f);
 }
 fn sindap_garden(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, house: Option<&Gate>) {
