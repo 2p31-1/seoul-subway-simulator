@@ -227,8 +227,13 @@ fn seat(line: &str, code: &str) -> Option<Seat> {
         ("Kc", "K122") => Some(Seat::Plain),
         // Gyeongchun Line, two rails on thick boards: Sinnae (26755), Byeollae
         // (3646, 6011), Toegyewon (90), Sareung (34857), Geumgok (34875) and
-        // Pyeongnae-Hopyeong (40332).
-        ("Kf" | "KfG", "P122" | "P124" | "P125" | "P126" | "P127" | "P128") => Some(Seat::Divided),
+        // Pyeongnae-Hopyeong (40332), then Maseok (35336), Daeseong-ri (34874),
+        // Cheongpyeong (34873), Sangcheon (34871) and Gulbongsan (34925).
+        ("Kf" | "KfG", "P122" | "P124" | "P125" | "P126" | "P127" | "P128" | "P130" | "P131" | "P132" | "P133" | "P135") => Some(Seat::Divided),
+        // The same without rails: Gapyeong (34870), Baegyang-ri (34924),
+        // Gangchon (34923), Gimyujeong (34920), Namchuncheon (34918) and
+        // Chuncheon (30607, 35432).
+        ("Kf" | "KfG", "P134" | "P136" | "P137" | "P138" | "P139" | "P140") => Some(Seat::Plain),
         _ => None,
     }
 }

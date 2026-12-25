@@ -3101,6 +3101,7 @@
 {"id": "inc-gb-2", "route": "Kb", "dir": 1, "station": "검바위", "view": "free", "offset": 0, "spot": [2.5, -17.5, -5.7], "yaw": 180, "pitch": 6, "fov": 65, "tags": ["inc"], "note": "2번 출구 계단: 사진 27247, 46158"},
 {"id": "inc-gb-3", "route": "Kb", "dir": 1, "station": "검바위", "view": "free", "offset": 0, "spot": [2.5, 13.0, -5.7], "yaw": 180, "pitch": 6, "fov": 65, "tags": ["inc"], "note": "3번 출구 계단: 사진 27253, 30708"},
 {"id": "inc-kc-yangwon-f", "route": "Kc", "dir": 1, "station": "양원", "view": "free", "spot": [-40, -3.2, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "양원 의자: 사진 34963"},
-{"id": "inc-kf-geumgok-f", "route": "Kf", "dir": 1, "station": "P127", "view": "free", "spot": [-40, -3.2, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "금곡 의자: 사진 34875"}
+{"id": "inc-kf-geumgok-f", "route": "Kf", "dir": 1, "station": "P127", "view": "free", "spot": [-40, -3.2, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "금곡 의자: 사진 34875"},
+{"id": "inc-kf-gangchon-f", "route": "Kf", "dir": 1, "station": "P137", "view": "free", "spot": [-40, -3.2, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "강촌 의자: 사진 34923"}
 ]
 }
