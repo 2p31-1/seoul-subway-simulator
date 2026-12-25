@@ -5,5 +5,6 @@
  {"route":"K8","id":"806","at":25.85,"width":2.5,"depth":1.8,"glass":"#3f9a7c","frame":"#b7bcba"},
  {"route":"Ki","id":"S13","at":-5.05,"width":1.9,"depth":1.9,"glass":"#7f9a96","frame":"#8b9092"},
  {"route":"Ki","id":"S15","at":-5.05,"width":1.9,"depth":1.9,"glass":"#7f9a96","frame":"#8b9092"},
+ {"route":"Ki","id":"S26","at":-5.05,"width":1.9,"depth":1.9,"glass":"#3c5f5c","frame":"#6b7276"},
  {"route":"Ki","id":"S16","at":-5.05,"width":1.9,"depth":1.9,"glass":"#2f6a58","frame":"#3a3f42"}
 ]

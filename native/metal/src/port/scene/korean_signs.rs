@@ -2509,7 +2509,7 @@ impl KoreanSigns {
     fn incheon_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         let n = if self.line.code == "Ki" { 0 } else { self.s.code.get(1..).and_then(|n| n.parse::<u32>().ok()).unwrap_or(0) };
         let bare = n > 132 || n != 0 && (n < 110 || n == 120);
-        let head = super::stations::ki_survey::head(&self.line.code, &self.s.code, next);
+        let head = super::stations::ki_south::head(&self.line.code, &self.s.code, side, next);
         let grey = hex(0x868c90);
         p.set_fill_style(hex(match &*self.line.code {
             "Ka" => 0xdfe2e4,
@@ -2517,6 +2517,10 @@ impl KoreanSigns {
             _ => 0xe9ebea,
         }));
         p.fill_rect(0., 0., 768., 128.);
+        if let Some(tone) = super::stations::ki_south::stripe(&self.line.code, &self.s.code) {
+            p.set_fill_style(hex(tone));
+            p.fill_rect(0., 117., 768., 11.);
+        }
         let caption = |stop: &Stop, x: f64, size: f64, c: Ink, main: bool| {
             let length = js::length(&stop.name) as f64;
             let pick = |large: f64, small: f64| if main { large } else { small };
@@ -2528,14 +2532,14 @@ impl KoreanSigns {
             }
             self.label(p, &stop.name, at, pick(42., 48.), size, wide, c, 700);
             self.label(p, english(stop), at, pick(75., 73.), pick(16., 12.), wide, c, 500);
-            if bare {
+            if bare || super::stations::ki_south::three_rows(&self.line.code) {
                 self.label(p, station_reading(stop), at, pick(96., 89.), pick(13., 10.), wide, c, 500);
             }
         };
         caption(&self.s, 384., 40., INK, true);
         if head.bar {
             p.set_fill_style(hex(0xcf3339));
-            p.fill_rect(384. + head.turn * 26. - 62., 94., 124., 9.);
+            p.fill_rect(384. + head.turn * 26. - 62., 106., 124., 8.);
         }
         if n > 200 {
             let length = js::length(&self.s.name) as f64;
@@ -2563,7 +2567,7 @@ impl KoreanSigns {
         }
     }
     pub fn header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
-        if matches!(&*self.line.code, "Ka" | "Ki") && !self.outside || self.line.code == "Kb" {
+        if matches!(&*self.line.code, "Ka" | "Ki") && !self.outside || self.line.code == "Kb" || super::stations::ki_south::stripe(&self.line.code, &self.s.code).is_some() {
             return self.incheon_header(p, side, prev, next);
         }
         if self.everline.is_some() {

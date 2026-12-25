@@ -57,6 +57,11 @@ pub fn board<'a>(stations: &'a [Platform], st: &Platform, stops: Vec<&'a Stop>) 
         ("S15", "원시") => &["원시", "소사"],
         ("S13" | "S15", "일산") => &["일산", "대곡"],
         ("S16", "일산") => &["부천종합운동장", "대곡", "일산"],
+        // 4441, 4440, 4439, 6166, 29445.
+        ("S23" | "S24" | "S25", "일산") => &["대곡", "일산"],
+        // 7130, 516.
+        ("S23", "원시") => &["달미", "원시"],
+        ("S24", "원시") => &["선부", "원시"],
         _ => return stops,
     };
     names.iter().filter_map(|n| stations.iter().find(|s| s.stop.name == *n)).map(|s| &s.stop).collect()
@@ -105,7 +110,7 @@ pub fn exit(b: &Batch, st: &Platform, way: Way) -> Option<Mat> {
 }
 /// Width of the exit board over the platform.
 pub fn exit_width(id: &str) -> f64 {
-    if !WEB_LOOK && id == "S16" { 2.3 } else { 1.64 }
+    if !WEB_LOOK && matches!(id, "S16" | "S26") { 2.3 } else { 1.64 }
 }
 
 /// Name on the white capsule. Gimpo Airport and Bucheon Stadium stack three
@@ -127,7 +132,7 @@ pub fn capsule(p: &Pen, stop: &Stop) -> bool {
             text(p, &stop.en, 1165., 104., 46., 310., INK, 500, false);
             text(p, reading(&stop.name), 1165., 160., 34., 310., INK, 500, false);
         }
-        _ => return false,
+        _ => return super::ki_south::capsule(p, stop),
     }
     true
 }
@@ -142,15 +147,16 @@ pub struct Head {
     pub bar: bool,
 }
 /// From Sosa to Sinhyeon the roundels follow the names, over a red bar (7162,
-/// 7173, 3307, 7091, 7095, 4913, 4912, 4910). At the three stations of 2023 and on the
+/// 7173, 3307, 7091, 7095, 4913, 4912, 4910). The bar is the same elsewhere (4925,
+/// 5478, 7422, 4914, 7421, 6632, 6629, 4885). At the three stations of 2023 and on the
 /// north side of Sosa they go before, with the arrow between both names (4925,
 /// 5478, 7422, 7421, 4914, 4885, 6629).
 pub fn head(line: &str, code: &str, next: Option<&Stop>) -> Head {
     let north = next.is_some_and(|s| s.name == "부천종합운동장");
     match code {
         _ if WEB_LOOK || line != "Ki" => Head { turn: 1., arrow: 354., bar: false },
-        "S13" | "S14" | "S15" => Head { turn: 1., arrow: 144., bar: false },
-        "S16" if north => Head { turn: 1., arrow: 144., bar: false },
+        "S13" | "S14" | "S15" => Head { turn: 1., arrow: 144., bar: true },
+        "S16" if north => Head { turn: 1., arrow: 144., bar: true },
         "S16" | "S17" | "S18" | "S19" | "S20" => Head { turn: -1., arrow: 354., bar: true },
         _ => Head { turn: 1., arrow: 354., bar: false },
     }
@@ -181,7 +187,10 @@ pub fn platform(side: &Side, id: &str) {
             write(p, "엘리베이터", 386., 50., 62., 440., DARK, 700);
             write(p, "Elevator", 386., 101., 32., 440., DARK, 500);
         });
-        b.face(key, d, wall + s * (lift.width + 0.1), f + 2.86, 1.5, 0.3, s * HALF, WHITE, 0.);
+        // Choji has a blue one, see `ki_south`.
+        if id != "S26" {
+            b.face(key, d, wall + s * (lift.width + 0.1), f + 2.86, 1.5, 0.3, s * HALF, WHITE, 0.);
+        }
     }
     if id == "S15" {
         // The lowest panels of the square posts are white (6632, 6633, 6635, 6636,
@@ -261,20 +270,24 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     }
     let mut room = Room::new(b, upper);
     if id == "S20" {
-        // Yellow sand box by the stairs of the way out (36766).
-        if let Some(s) = room.slot(Face::Right, 12.5, 1.3) {
-            let key = print(b, "Seohae sand box", 256., 96., 1., |p| {
-                rect(p, "#e8a417", 0., 0., 256., 96.);
-                write(p, "모 래 함", 128., 50., 56., 230., DARK, 700);
-            });
-            s.block(Mat::PAINT, [0., 0.4, 0.06], [1.04, 0.68, 0.62], 0xe8a417);
-            s.block(Mat::PAINT, [0., 0.78, 0.02], [1.18, 0.08, 0.7], 0xefae22);
-            s.block(Mat::PAINT, [0., 0.87, 0.14], [1.12, 0.1, 0.46], 0xefae22);
-            s.face(key, [0., 0.56, 0.686], [0.56, 0.21]);
-        }
-        return;
+        return sand_box(b, &mut room);
     }
-    // Dark notice frame with sheets side by side (36793; 53856, 44364; 45792; 53912).
+    notice_frame(b, &mut room);
+}
+/// Yellow sand box by the stairs of the way out (36766).
+pub(super) fn sand_box(b: &Batch, room: &mut Room) {
+    let Some(s) = room.slot(Face::Right, 12.5, 1.3) else { return };
+    let key = print(b, "Seohae sand box", 256., 96., 1., |p| {
+        rect(p, "#e8a417", 0., 0., 256., 96.);
+        write(p, "모 래 함", 128., 50., 56., 230., DARK, 700);
+    });
+    s.block(Mat::PAINT, [0., 0.4, 0.06], [1.04, 0.68, 0.62], 0xe8a417);
+    s.block(Mat::PAINT, [0., 0.78, 0.02], [1.18, 0.08, 0.7], 0xefae22);
+    s.block(Mat::PAINT, [0., 0.87, 0.14], [1.12, 0.1, 0.46], 0xefae22);
+    s.face(key, [0., 0.56, 0.686], [0.56, 0.21]);
+}
+/// Dark notice frame with sheets side by side (36793; 53856, 44364; 45792; 53912).
+pub(super) fn notice_frame(b: &Batch, room: &mut Room) {
     let Some(s) = room.slot(Face::Right, 13.5, 3.) else { return };
     let key = print(b, "Seohae notice frame", 1160., 464., 0.95, |p| {
         rect(p, "#4b4e55", 0., 0., 1160., 464.);
@@ -301,7 +314,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
 
 /// Green and white line plan on the columns outside the gates (33264; 45622, 45623,
 /// 45624; 29483, 29484; 19327, 31304). Those of Wonjong are square.
-fn tracks(b: &Batch, id: &str, upper: &Upper) {
+pub(super) fn tracks(b: &Batch, id: &str, upper: &Upper) {
     let stations = &b.course.stations;
     let Some(here) = stations.iter().position(|s| s.stop.code == id) else { return };
     let mut ways: [Vec<&str>; 2] = [

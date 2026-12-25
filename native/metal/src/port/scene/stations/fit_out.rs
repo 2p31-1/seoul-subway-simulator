@@ -368,6 +368,7 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
             incheon_platform(&side, id);
         }
         super::ki_survey::platform(&side, id);
+        super::ki_south::platform(&side, id);
 
         let Style { plaque, signs: boards, .. } = style;
         let face = x(width);

@@ -102,7 +102,7 @@ pub enum Way {
 /// it is long and points ahead (390, 955), beside them short and points to the
 /// flight along the wall (19295, 513).
 pub fn seohae_exit(b: &Batch, st: &Platform, way: Way) -> Option<Mat> {
-    if let Some(key) = super::ki_survey::exit(b, st, way) {
+    if let Some(key) = super::ki_south::exit(b, st, way).or_else(|| super::ki_survey::exit(b, st, way)) {
         return Some(key);
     }
     if !matches!(&*st.stop.code, "S17" | "S18" | "S19" | "S20" | "S22" | "S23" | "S24" | "S25" | "S27" | "S28") {

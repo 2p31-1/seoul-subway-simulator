@@ -262,7 +262,9 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
         if i % 4. == 0. {
             hang_board(b, st, labels.led, q, x, f, roof, 0.);
         } else {
-            board(b, labels.platform, q, x, f + 2.62, 2.5, 0.484, roof);
+            if !super::ki_south::neunggok_way(b, st, near, side, [q, x, f + 2.62, roof]) {
+                board(b, labels.platform, q, x, f + 2.62, 2.5, 0.484, roof);
+            }
         }
     }
     if !vault {
