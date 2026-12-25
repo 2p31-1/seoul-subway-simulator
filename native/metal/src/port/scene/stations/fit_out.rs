@@ -397,7 +397,7 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         }
         if !plan.ledge {
             for &t in style.seats {
-                if !super::ki1_survey::bench(b, id, at(t), x(width - 0.36), f) && !super::ki1_north::bench(b, id, at(t), x(width - 0.36), f) {
+                if !super::ki1_survey::bench(b, id, at(t), x(width - 0.36), f) && !super::ki1_north::bench(b, id, at(t), x(width - 0.36), f) && !super::ki1_centre::bench(b, id, at(t), x(width - 0.36), f) && !super::ki1_songdo::bench(b, id, at(t), x(width - 0.36), f) {
                     seat(b, at(t), x(width - 0.36), f);
                 }
             }
@@ -421,7 +421,10 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
             }
         }
         for &t in style.vend {
-            if super::ki1_north::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f) {
+            if super::ki1_north::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f)
+                || super::ki1_centre::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f)
+                || super::ki1_songdo::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f)
+            {
                 continue;
             }
             if super::ki1_survey::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f) {

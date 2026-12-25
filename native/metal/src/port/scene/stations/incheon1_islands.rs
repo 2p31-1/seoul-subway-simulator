@@ -107,8 +107,10 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         if let Some(posts) = &plan.posts {
             row.posts(posts, 0.);
         }
-        furniture(b, &line, mid, f, end, old, super::ki1_north::island_paint(&st.stop.code));
+        let paint = super::ki1_north::island_paint(&st.stop.code).or_else(|| super::ki1_centre::island_paint(&st.stop.code));
+        furniture(b, &line, mid, f, end, old, paint);
         super::ki1_north::island(b, &st.stop.code, &line, mid, f);
+        super::ki1_centre::island(b, &st.stop.code, &line, mid, f);
     }
 }
 

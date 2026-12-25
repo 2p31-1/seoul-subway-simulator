@@ -21,6 +21,10 @@ const CLEAR: u32 = 0xc3d0d0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Hood {
+    /// The south of Incheon Line 1, see ki1_songdo.rs.
+    IncheonSongdo,
+    /// More of Incheon Line 1, see ki1_centre.rs.
+    IncheonCentre,
     /// Exits of the Cargo Terminal, see ka_airport.rs.
     Cargo,
     /// Exits from Sunae to Giheung, see ksb_yongin.rs.
@@ -78,6 +82,12 @@ pub enum Hood {
 }
 /// Roofs that replace the kit of the exit.
 pub fn own_hood(e: &Entrance) -> Option<Hood> {
+    if super::ki1_songdo::own(e) {
+        return Some(Hood::IncheonSongdo);
+    }
+    if super::ki1_centre::own(e) {
+        return Some(Hood::IncheonCentre);
+    }
     if super::ka_airport::own(e) {
         return Some(Hood::Cargo);
     }
@@ -406,6 +416,8 @@ fn walls(e: &Entrance, s: &Site, stone: u32) {
 
 pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
     match kind {
+        Hood::IncheonSongdo => super::ki1_songdo::hood(b, e, s),
+        Hood::IncheonCentre => super::ki1_centre::hood(b, e, s),
         Hood::Cargo => super::ka_airport::hood(b, e, s),
         Hood::Yongin => super::ksb_yongin::hood(b, e, s),
         Hood::IncheonNorth => super::ki1_north::hood(b, e, s),

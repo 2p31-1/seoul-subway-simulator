@@ -300,6 +300,8 @@ pub mod k1n_far;
 pub mod k1i_survey;
 pub mod ki1_survey;
 pub mod ki1_north;
+pub mod ki1_centre;
+pub mod ki1_songdo;
 pub mod k1i_bupyeong;
 pub mod k1i_incheon;
 pub mod ki2_survey;

@@ -108,7 +108,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     build(&mut room);
 }
 /// Dark strips that show the way to the stairs.
-fn ways(room: &mut Room) {
+pub(super) fn ways(room: &mut Room) {
     for face in [Left, Right] {
         stand(room, face, -1.4, 0.66, way);
     }
@@ -206,21 +206,21 @@ fn samgeori(room: &mut Room) {
     // 34547.
     pew(room, 16.);
 }
-fn pew(room: &mut Room, near: f64) {
+pub(super) fn pew(room: &mut Room, near: f64) {
     if let Some(s) = room.slot(Right, near, 1.9) {
         s.bench(1.8);
     }
 }
-fn atm(s: &Spot) {
+pub(super) fn atm(s: &Spot) {
     s.cabinet(0x2a5cae, "#2a5cae", "현금 인출기");
 }
 /// Cream doors in a blue frame with a sloping hood.
-fn lockers(s: &Spot) {
+pub(super) fn lockers(s: &Spot) {
     s.lockers(0xe9e4d5);
     s.block(Mat::PAINT, [0., 2., 0.], [1.78, 0.2, 0.46], NAVY);
 }
 /// Six white doors with a screen in a blue frame (35571, 35577, 35810).
-fn parcels(s: &Spot) {
+pub(super) fn parcels(s: &Spot) {
     let title = print(s.b, "Incheon parcels", 768., 128., 1.05, |p| {
         rect(p, "#24489a", 0., 0., 768., 128.);
         write(p, "무인 택배 접수", 384., 66., 74., 700., "#fff", 700);
@@ -237,7 +237,7 @@ fn parcels(s: &Spot) {
     s.block(Mat::LIGHT, [-0.57, 1.5, 0.62], [0.3, 0.46, 0.006], 0x9fd3ea);
 }
 /// The older yellow box of sand under a flat sloping lid.
-fn grit(s: &Spot) {
+pub(super) fn grit(s: &Spot) {
     let yellow = 0xf0c019;
     let name = print(s.b, "Incheon grit box", 256., 96., 0.95, |p| {
         rect(p, "#f4f4f0", 0., 0., 256., 96.);
@@ -273,7 +273,7 @@ fn feet(b: &Batch, upper: &Upper) {
 }
 /// Squares of veined marble round the columns (29086, 29087, 30772, 35569,
 /// 35572).
-fn marble(b: &Batch, upper: &Upper) {
+pub(super) fn marble(b: &Batch, upper: &Upper) {
     let hall = upper.hall;
     for &[d, x, r, _] in upper.posts {
         let e = r + 0.75;
@@ -355,7 +355,7 @@ fn stone(b: &Batch, e: &Entrance, s: &Site) {
     both(b, glass, [end(-edge, 0.98), end(edge, 0.98), end(edge, high(back)), end(-edge, high(back))], tone);
 }
 
-fn tunnel(b: &Batch, e: &Entrance, s: &Site) {
+pub(super) fn tunnel(b: &Batch, e: &Entrance, s: &Site) {
     const N: usize = 10;
     const BAYS: usize = 7;
     // The arch springs from the coping of the walls.

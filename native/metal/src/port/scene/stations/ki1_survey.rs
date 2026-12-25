@@ -251,7 +251,7 @@ pub(super) fn way(s: &Spot) {
 }
 
 /// The yellow box of sand under a round lid.
-fn sand(s: &Spot) {
+pub(super) fn sand(s: &Spot) {
     const N: usize = 6;
     let yellow = 0xf0b51c;
     let name = print(s.b, "Incheon sand box", 256., 96., 0.95, |p| {
