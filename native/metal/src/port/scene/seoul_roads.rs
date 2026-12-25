@@ -634,6 +634,8 @@ impl Builder<'_> {
             let roof = floor(p.x, p.z, size, size, 0.);
             p.y < roof && p.y > roof - RAIL_ROOM
         };
+        // 보도 옆 비탈의 끝이 닿는 땅에 열차가 다니는지.
+        let rails_below = |x: f64, z: f64| on_rails(v3(x, land.ground(x, z), z), 0.);
         let clear = |p: Vector3, gap: f64| {
             let size = gap * 2. + 1.;
             !on_rails(p, gap * 2.) && !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
@@ -713,7 +715,7 @@ impl Builder<'_> {
                 let paved = rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side));
                 // 보도가 끊긴 자리에서는 차도의 옆면이 드러난다. 다른 길이 덮지 않는 곳만 묻는다.
                 if !raised && open {
-                    let taken = |x: f64, z: f64| streets.contains(x, z, 0.02) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05);
+                    let taken = |x: f64, z: f64| streets.contains(x, z, 0.02) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05);
                     let outside = Brink { at: &at, edge: edge + sign * 0.02, sign, top: 0., ground: &|x, z| land.ground(x, z), taken: &taken };
                     for [lo, hi] in rest(0., length, &mut paved.clone()) {
                         banks.add(&outside, lo, hi);
@@ -730,10 +732,24 @@ impl Builder<'_> {
                     }
                     if !raised && open {
                         let taken = |x: f64, z: f64| {
-                            streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05)
+                            streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05)
                         };
                         let outside = Brink { at: &at, edge: edge + sign * (side + 0.1), sign, top: road_bank::TOP, ground: &|x, z| land.ground(x, z), taken: &taken };
                         banks.add(&outside, lo, hi);
+                        // 파인 선로 옆에는 비탈을 눕힐 자리가 없다. 보도 밑을 옹벽으로 막는다.
+                        let face = edge + sign * (side - 0.02);
+                        let drop = |t: f64| {
+                            let p = at(t, face, 0.);
+                            p.y - land.ground(p.x, p.z)
+                        };
+                        let free = |t: f64| {
+                            let foot = at(t, face + sign * 0.6 * js::max(0., drop(t)), 0.);
+                            drop(t) < 0.4 || !rails_below(foot.x, foot.z)
+                        };
+                        for (lo, hi) in gaps(lo, hi, free) {
+                            let deep = js::upto(lo, hi, 2.).chain([hi]).map(drop).fold(0.4, js::max) + 0.3;
+                            strip_in(street, Mat::CEMENT, face, -deep * 0.5, 0.2, deep, 0xb1ada2, lo, hi);
+                        }
                     }
                 }
                 for [lo, hi] in &kerbs {

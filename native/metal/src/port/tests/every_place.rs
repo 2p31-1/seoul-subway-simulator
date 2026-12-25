@@ -455,7 +455,7 @@ fn every_stair_can_be_walked() {
             draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
             if let Some(hall) = station_hall(c, st).filter(|hall| hall.climb() < 0.) {
                 // 땅이 낮아 짓지 못한 대합실. 계단 위가 막힌다.
-                let land = SeoulLand::new(&course, LAND.get_or_init(|| LandData::load().unwrap()), &Arc::new(Clearance::new(&course)));
+                let land = SeoulLand::new(&course.map(), LAND.get_or_init(|| LandData::load().unwrap()), &Arc::new(Clearance::new(&course.map())));
                 let covers: Vec<_> = (0..=8)
                     .map(|i| hall.place(c, hall.a + (hall.z + 5. - hall.a) * f64::from(i) / 8., (hall.left + hall.right) / 2., hall.y))
                     .map(|p| format!("{:.1}", land.ground(p.x, p.z) - p.y))
@@ -689,7 +689,7 @@ fn every_exit_can_be_entered() {
         let mut sim = local(db, net, key, dir);
         let course = sim.course.clone();
         let c = &*course;
-        let land = SeoulLand::new(&course, LAND.get_or_init(|| LandData::load().unwrap()), &Arc::new(Clearance::new(&course)));
+        let land = SeoulLand::new(&course.map(), LAND.get_or_init(|| LandData::load().unwrap()), &Arc::new(Clearance::new(&course.map())));
         for (i, st) in c.stations.iter().enumerate() {
             if wanted.as_ref().is_some_and(|w| !w.split(',').any(|w| w == st.stop.name)) {
                 continue;
