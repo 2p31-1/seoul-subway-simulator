@@ -77,6 +77,15 @@ pub fn sindun_hall(c: &Course, st: &Platform, d: f64) -> bool {
     let u = (d - st.d) * c.dir;
     sindun(c, st) && u > FROM - 0.3 && u < TO + 0.3
 }
+/// The granite before the street front: its middle and its length along the
+/// line, its middle and its width across it.
+const GRANITE: [f64; 4] = [(FROM + TO) / 2., 36., FAR + 8.4, 16.];
+/// The level of that granite where it lies under a place, in the world.
+pub fn sindun_granite(c: &Course, st: &Platform, d: f64, q: f64) -> Option<f64> {
+    let [u, long, x, wide] = GRANITE;
+    let on = js::abs((d - st.d) * c.dir - u) < long / 2. && js::abs(q * c.dir - x) < wide / 2.;
+    on.then(|| c.frame(st.d + c.dir * u).y + cut_top(u) - 0.02)
+}
 const CROWN: [[f64; 2]; 10] =
     [[-15.7, 9.6], [-15.7, 11.9], [-14.8, 12.9], [-10., 13.8], [-4., 14.2], [4., 14.2], [10., 13.8], [14.8, 12.9], [15.7, 11.9], [15.7, 9.6]];
 static POT: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
@@ -388,5 +397,6 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
     let arm = |u: f64, h: f64| b.coord(d(at + u), jar, street + h);
     b.rod(Mat::BASE, arm(-4.6, 0.9), arm(-1.9, 2.9), 0.5, 0xa07a40, 0.);
     b.rod(Mat::BASE, arm(-1.9, 2.9), arm(-0.5, 3.7), 0.36, 0xa07a40, 0.);
-    b.box_(Mat::GRANITE, d(um), x(FAR + 8.4), street - 0.82, 16., 1.6, 36., 0xc4bdb1);
+    let [at, long, q, wide] = GRANITE;
+    b.box_(Mat::GRANITE, d(at), x(q), street - 0.82, wide, 1.6, long, 0xc4bdb1);
 }

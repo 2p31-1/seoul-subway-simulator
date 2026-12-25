@@ -14,6 +14,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{stair_holes, under_deck};
 use crate::scene::platform_finish::GLOSS_PAVING;
+use crate::scene::props::placing::platform::ends_light;
 use crate::scene::signs::{SignKey, Signs};
 use crate::scene::station_survey::station_survey;
 use std::sync::Arc;
@@ -156,6 +157,7 @@ fn shed(section: &Section) {
     let (from, to) = (st.edge + c + 0.55, r + 0.1);
     for d in [a + 0.1, z - 0.1] {
         for s in [-1., 1.] {
+            let from = from + ends_light::room(&b.course, st, js::sign(d - (a + z) / 2.), s);
             b.box_(Mat::BASE, d, c + s * (from + to) / 2., f + 1.5, to - from, 3., 0.16, 0xb9bcbb);
             b.box_(Mat::STEEL, d, c + s * (from + to) / 2., f + 1.5, to - from + 0.01, 0.02, 0.18, 0x82878a);
         }

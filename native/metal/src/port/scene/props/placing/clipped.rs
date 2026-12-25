@@ -1,0 +1,354 @@
+//! Round clipped shrubs between the tracks, only where a film showed them:
+//! - Sangnoksu, both sides towards Banwol: a strip of grass between the running
+//!   track and the refuge track with a row of low mounds (w82nya1_t0c 0 and 3 s).
+//! - Geumcheon-gu Office from Gwangmyeong (7IZCumA9B_c 84 s) and Sindorim towards
+//!   Yeongdeungpo (291 s): two or three just beside the track to Yeongdeungpo.
+//! The films tell the gap between the tracks and the station; metres along the
+//! track, numbers and sizes are estimates. The leaves stay on in winter, when the
+//! second film was made.
+use super::super::form::{Form, MATTE, Made};
+use super::*;
+use crate::course::{Course, Platform};
+use crate::material::{Mat, WEB_LOOK};
+use crate::scene::avenue_trees::NEEDLES;
+use crate::scene::catenary::{ORIGIN, SPAN};
+use crate::scene::geometry::{P, Sweep};
+use crate::scene::mapped_roads::mapped_levels;
+use crate::scene::rail_ground::rail_decks;
+use crate::scene::rail_signals::places::rails;
+use crate::scene::season::turf;
+use crate::scene::turnout::platform_reach;
+use crate::scene::way::{far_siding_at, gap_at, siding_at};
+use crate::scene::wayside::cross_section;
+use crate::seoul::map::l1::fast;
+use std::sync::{Arc, LazyLock};
+
+/// Radius and height.
+const SIZES: [[f64; 2]; 3] = [[0.6, 0.85], [0.8, 1.1], [1.25, 1.35]];
+/// A green with as much blue as red keeps its leaves in `season.rs`.
+const GREEN: u32 = 0x4a604a;
+const RED: u32 = 0x5c3f38;
+/// From a track centre to the leaves.
+const CLEAR: f64 = 2.45;
+/// Below the rail: the grass laid here, and the gravel of `way.rs` and `mapped_roads.rs`.
+const GRASS: f64 = -0.40;
+const GRAVEL: f64 = -0.46;
+/// The top of the bank between the four tracks of Line 1 (`rail_bank`).
+const BANK: f64 = -0.56;
+
+/// The mound on its own foot, which goes a little into the ground.
+fn mound([r, h]: [f64; 2], tone: u32) -> Made {
+    const SIDES: usize = 16;
+    let ring = |&[part, up]: &[f64; 2]| {
+        (0..SIDES)
+            .map(|i| {
+                let a = i as f64 / SIDES as f64 * js::PI * 2.;
+                let bump = 1. + 0.05 * js::sin(3. * a + 5. * up) + 0.04 * js::sin(7. * a - 9. * up);
+                let (s, c) = js::sin_cos(a);
+                [s * r * part * bump / 1.09, h * up, c * r * part * bump / 1.09]
+            })
+            .collect::<Vec<_>>()
+    };
+    let rings = [[0.84, -0.1], [1., 0.2], [0.99, 0.5], [0.86, 0.76], [0.56, 0.94], [0.2, 1.]];
+    let mut f = Form::default();
+    f.loft(MATTE, tone, &rings.iter().map(ring).collect::<Vec<_>>(), [false, true]);
+    f.done()
+}
+pub(super) fn models() -> &'static [[Arc<Made>; 3]; 2] {
+    static MADE: LazyLock<[[Arc<Made>; 3]; 2]> = LazyLock::new(|| [GREEN, RED].map(|tone| SIZES.map(|size| Arc::new(mound(size, tone)))));
+    &MADE
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Bush {
+    d: f64,
+    x: f64,
+    y: f64,
+    size: usize,
+    red: bool,
+}
+/// The grass between a running track and its refuge track from `a` to `z`.
+#[derive(Clone, Copy)]
+struct Strip {
+    a: f64,
+    z: f64,
+    up: bool,
+}
+struct Plan {
+    bushes: Vec<Bush>,
+    strips: Vec<Strip>,
+}
+
+/// The running track and the refuge track for trains to Banwol, or the other two.
+fn pair(c: &Course, d: f64, up: bool) -> [f64; 2] {
+    let pairs = [[0., siding_at(c, d)], [gap_at(c, d), far_siding_at(c, d)]];
+    // The up road lies on the right of someone who looks towards Oido.
+    let right = |p: &[f64; 2]| (p[1] - p[0]) * c.layout_sign(d) * c.dir > 0.;
+    pairs.into_iter().find(|p| width(*p) > 0.01 && right(p) == up).unwrap_or([0.; 2])
+}
+fn width([main, side]: [f64; 2]) -> f64 {
+    js::abs(side - main)
+}
+/// Metres past a station in the down direction. Trains back look them up on the
+/// reference course, so that both find the same place on a curve.
+fn past(c: &Course, st: &Platform, t: f64) -> f64 {
+    let mut d = st.d + c.dir * t;
+    let Some(lane) = &c.track.lane else { return d };
+    let home = &lane.course;
+    let Some(there) = home.stations.iter().find(|s| s.stop.code == st.stop.code) else { return d };
+    for _ in 0..4 {
+        d += (there.d + home.dir * t - lane.reference(d)) * home.dir * c.dir;
+    }
+    d
+}
+/// The shuttle to Gwangmyeong as Line 1 sees it, or the other way round.
+fn beside_line<'a>(c: &'a Course, code: &str) -> Option<&'a Arc<Course>> {
+    let home = c.track.lane.as_ref().map_or(c, |lane| &*lane.course);
+    home.track.others.as_ref()?.courses().iter().find(|o| o.line.code == code)
+}
+/// The same shrub as another line past Geumcheon-gu Office finds it.
+fn seen_from(o: &Course, c: &Course, b: &Bush) -> Option<Bush> {
+    let st = o.stations.iter().find(|s| s.stop.code == "P144")?;
+    let p = c.place(b.d, b.x * c.layout_sign(b.d), 0.);
+    let (d, x) = cross_section(o, p.x, p.z, past(o, st, 185.));
+    Some(Bush { d, x, y: BANK, ..*b })
+}
+/// Clear on every line that passes it.
+fn free(c: &Course, b: &Bush) -> bool {
+    let also = if c.line.code == "K1G" { beside_line(c, "K1S") } else { None };
+    clear(c, b) && also.is_none_or(|o| seen_from(o, c, b).is_none_or(|b| clear(o, &b)))
+}
+/// Clear of the masts, which each direction counts from its own start, of bridges
+/// and of every train.
+fn clear(c: &Course, b: &Bush) -> bool {
+    let r = SIZES[b.size][0];
+    let mast = |d: f64| js::abs(d - ORIGIN - js::round((d - ORIGIN) / SPAN) * SPAN);
+    mast(b.d) > r + 0.5
+        && mast(c.length - b.d) > r + 0.5
+        && !c.tunnel(b.d)
+        && !rail_decks(c).iter().any(|s| b.d > s.a - 3. && b.d < s.z + 3.)
+        && [-r, 0., r].iter().all(|o| rails(c, b.d + o).into_iter().all(|x| js::abs(x - b.x) > CLEAR - 0.05 + r))
+}
+/// The group a little further along where a mast is in the way of one of them.
+fn shifted(c: &Course, at: impl Fn(f64) -> Option<Vec<Bush>>) -> Vec<Bush> {
+    let tries = [0., 1., -1., 2., -2., 3., -3., 4.5, -4.5, 6., -6.].into_iter().filter_map(at);
+    tries.into_iter().find(|list| list.iter().all(|b| free(c, b))).unwrap_or_default()
+}
+
+/// Off a road on the side `way`, clear of it along the whole bush: a road that comes
+/// nearer reaches it before its middle does.
+fn off(road: impl Fn(f64) -> f64, d: f64, r: f64, way: f64) -> f64 {
+    way * (js::max_of([-r, 0., r].map(|o| road(d + o) * way)) + CLEAR + r)
+}
+fn sangnoksu(c: &Course, plan: &mut Plan) {
+    /// The two slabs meet the grass here.
+    const LEAST: f64 = 5.4;
+    /// Metres past the platform, and size.
+    const LEFT: [(f64, usize); 6] = [(8., 1), (14., 0), (23., 1), (30., 0), (37., 1), (46., 0)];
+    const RIGHT: [(f64, usize); 3] = [(10., 1), (22., 0), (35., 1)];
+    let Some(st) = c.stations.iter().find(|s| s.stop.code == "448" && !s.absent) else { return };
+    let reach = platform_reach(c, st, -c.dir);
+    let end = past(c, st, -reach);
+    for (up, list) in [(true, &LEFT[..]), (false, &RIGHT[..])] {
+        let at = |t: f64| past(c, st, -reach - t);
+        let long = js::range(0., 90.).take_while(|t| width(pair(c, at(*t), up)) > LEAST).last().unwrap_or(0.);
+        if long < 5. {
+            continue;
+        }
+        plan.strips.push(Strip { a: js::min(end, at(long)), z: js::max(end, at(long)), up });
+        for &(t, size) in list {
+            plan.bushes.extend(shifted(c, |by| {
+                let d = at(t + by);
+                let [main, side] = pair(c, d, up);
+                let r = SIZES[size][0];
+                // Nearer to the refuge track, and behind the kerb.
+                let x = off(|d| pair(c, d, up)[1], d, r, js::sign(main - side));
+                // Not as far as its neighbours.
+                (js::abs(by) < 3.5 && js::abs(x - main) - r > KERB + 0.2).then(|| vec![Bush { d, x, y: GRASS, size, red: false }])
+            }));
+        }
+    }
+}
+/// Beside the track to Yeongdeungpo at `near`, on the side of `other`, at the given
+/// places, sizes and colours.
+fn beside(c: &Course, list: &[(f64, usize, bool)], at: impl Fn(f64) -> f64, tracks: impl Fn(f64) -> Option<[f64; 3]>) -> Vec<Bush> {
+    shifted(c, |by| {
+        let bush = |&(t, size, red): &(f64, usize, bool)| {
+            let d = at(t + by);
+            let [near, other, y] = tracks(d)?;
+            let road = |d: f64| tracks(d).map_or(near, |t| t[0]);
+            Some(Bush { d, x: off(road, d, SIZES[size][0], js::sign(other - near)), y, size, red })
+        };
+        list.iter().map(bush).collect()
+    })
+}
+fn sindorim(c: &Course, plan: &mut Plan) {
+    // From the middle of the platforms towards Yeongdeungpo.
+    const SEEN: [(f64, usize, bool); 3] = [(139.6, 1, true), (142.4, 1, false), (145.4, 2, true)];
+    let Some(st) = c.stations.iter().find(|s| s.stop.name == "신도림" && !s.absent) else { return };
+    // The express pair in the yard of Guro, which begins north of here and is level.
+    let tracks = |d| {
+        let [down, up] = fast(c, d);
+        Some([up, down, GRAVEL])
+    };
+    plan.bushes.extend(beside(c, &SEEN, |t| past(c, st, -t), tracks));
+}
+fn geumcheon(c: &Course, plan: &mut Plan) {
+    // Towards Gwangmyeong. From here on `mapped_roads.rs` fills the whole width.
+    const SEEN: [(f64, usize, bool); 2] = [(183., 2, false), (186.6, 1, false)];
+    let Some(st) = c.stations.iter().find(|s| s.stop.code == "P144") else { return };
+    let tracks = |d: f64| {
+        let gap = gap_at(c, d);
+        // The up roads lie on the right of someone who looks towards Gwangmyeong.
+        let s = c.layout_sign(d) * c.dir;
+        // Line 1 leaves the shuttle's own up road here, a little further out.
+        let axes: Vec<f64> = mapped_levels(c, d).into_iter().map(|[x, _]| x * s).chain([0., gap * s]).collect();
+        let out = axes.iter().copied().fold(f64::NEG_INFINITY, js::max);
+        let near = axes.iter().copied().filter(|x| *x > out - 2.).fold(out, js::min);
+        let other = axes.iter().copied().filter(|x| *x < out - 2.).fold(f64::NEG_INFINITY, js::max);
+        (axes.len() > 2 && other.is_finite()).then_some([near * s, other * s, GRAVEL])
+    };
+    plan.bushes.extend(beside(c, &SEEN, |t| past(c, st, t), tracks));
+}
+/// Line 1 runs past the same shrubs. They are those of the shuttle, on the map.
+fn geumcheon_beside(c: &Course, plan: &mut Plan) {
+    let Some(o) = beside_line(c, "K1G") else { return };
+    let mut theirs = Plan { bushes: vec![], strips: vec![] };
+    geumcheon(o, &mut theirs);
+    plan.bushes.extend(theirs.bushes.iter().filter_map(|b| seen_from(c, o, b)));
+}
+fn plan(c: &Course) -> Plan {
+    let mut out = Plan { bushes: vec![], strips: vec![] };
+    match &*c.line.code {
+        "K4" => sangnoksu(c, &mut out),
+        "K1G" => geumcheon(c, &mut out),
+        // The trains to Seodongtan run on the course of this line there.
+        "K1S" => geumcheon_beside(c, &mut out),
+        "K1" => sindorim(c, &mut out),
+        _ => {}
+    }
+    out
+}
+
+/// Off the middle of the running track, on the ballast side of the grass.
+const KERB: f64 = 2.74;
+/// The shrubs between the tracks from `a` to `z`, with the grass under them where
+/// nothing else fills the space.
+pub(crate) fn clipped_shrubs(b: &Batch, a: f64, z: f64) {
+    if !WEB_LOOK && !b.part {
+        build(b, a, z);
+    }
+}
+fn build(b: &Batch, a: f64, z: f64) {
+    let c = &*b.course;
+    let plan = c.memo.get(|| plan(c));
+    for strip in &plan.strips {
+        let (from, to) = (js::max(a, strip.a), js::min(z, strip.z));
+        if to - from < 0.05 {
+            continue;
+        }
+        let middle = |d: f64| pair(c, d, strip.up).iter().sum::<f64>() / 2.;
+        let half = |d: f64| js::max(0.01, width(pair(c, d, strip.up)) / 2. - 2.38);
+        let w = js::max(half(from), half(to));
+        let along = Sweep { shift: Some(&middle), stretch: Some(&|d| half(d) / w), ..Sweep::default() };
+        b.sweep_with(turf(b, Mat::STONE), from, to, &[P(-w, GRASS), P(w, GRASS)], 0x86a48c, 4., 3., along);
+        // The film has the white strip only beside the track to Banwol.
+        if strip.up {
+            let line = |d: f64| {
+                let [main, side] = pair(c, d, true);
+                main + js::sign(side - main) * KERB
+            };
+            super::pale_kerb::lay(b, from, to, &line);
+        }
+    }
+    for (i, bush) in plan.bushes.iter().enumerate().filter(|(_, p)| p.d >= a && p.d < z) {
+        let green = if b.kit.has(NEEDLES) { NEEDLES } else { MATTE };
+        let made = &models()[usize::from(bush.red)][bush.size];
+        made.clad(b, b.coord(bush.d, bush.x, bush.y), i as f64 * 1.9, if bush.red { MATTE } else { green });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::form::volume;
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::model::{Model, Shape};
+    use crate::scene::way::track_section;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+
+    /// Highest surface along the track that is drawn at a place, up to `top`.
+    fn ground(models: &[Model], [x, z]: [f64; 2], top: f64) -> f64 {
+        let mut y = f64::NEG_INFINITY;
+        for draw in models.iter().flat_map(|m| &m.draws).filter(|d| d.instances.is_empty()) {
+            let Shape::Standard(shape) = &draw.shape else { continue };
+            for t in shape.indices.chunks_exact(3) {
+                let [p, q, r] = [0, 1, 2].map(|i| shape.vertices[t[i] as usize].position.map(f64::from));
+                let area = (q[0] - p[0]) * (r[2] - p[2]) - (r[0] - p[0]) * (q[2] - p[2]);
+                if area.abs() < 1e-6 {
+                    continue;
+                }
+                let v = ((x - p[0]) * (r[2] - p[2]) - (r[0] - p[0]) * (z - p[2])) / area;
+                let w = ((q[0] - p[0]) * (z - p[2]) - (x - p[0]) * (q[2] - p[2])) / area;
+                let at = p[1] + v * (q[1] - p[1]) + w * (r[1] - p[1]);
+                if v >= 0. && w >= 0. && v + w <= 1. && at < top {
+                    y = y.max(at);
+                }
+            }
+        }
+        y
+    }
+
+    /// The shrubs stand on ground that is drawn, clear of every train, and a train
+    /// the other way finds them at the same places.
+    #[test]
+    fn shrubs_stand_on_the_ground_between_the_tracks() {
+        for (tones, tone) in models().iter().zip([GREEN, RED]) {
+            for (made, [r, h]) in tones.iter().zip(SIZES) {
+                let [low, high] = made.bounds();
+                assert!(volume(made) > 0. && made.triangles() < 200, "{tone:x}");
+                assert!(low[1] < 0. && (high[1] - h).abs() < 1e-3 && high[0].max(high[2]).max(-low[0]).max(-low[2]) <= r + 1e-6);
+            }
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let mut wrong = vec![];
+        for (line, least) in [("K4", 9), ("K1", 3), ("K1G", 2)] {
+            let rows = [1., -1.].map(|dir| {
+                let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
+                let (track, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&track.line, dir, &tracks));
+                let mut all = vec![];
+                for bush in &plan(&c).bushes {
+                    let r = SIZES[bush.size][0];
+                    let near = rails(&c, bush.d).into_iter().map(|x| (x - bush.x).abs() - r).fold(f64::INFINITY, f64::min);
+                    let p = b_at(&c, bush);
+                    // The section as the world builds it, and what is laid here.
+                    let mut drawn = vec![track_section(&c, &kit, bush.d - 5., bush.d + 5.).model];
+                    let b = Batch::new(&c, &kit, "");
+                    build(&b, bush.d - 5., bush.d + 5.);
+                    drawn.push(b.finish());
+                    let [_, y, _] = p;
+                    let air = y - ground(&drawn, [p[0], p[2]], y + 0.3);
+                    println!("{line} {dir} {bush:?}: {near:.2} m from a track, {air:.2} m of air");
+                    if near < 2.35 || !(-0.15..0.08).contains(&air) {
+                        wrong.push(format!("{line} {dir} {bush:?}: {near:.2} {air:.2}"));
+                    }
+                    all.push([p[0], p[2]]);
+                }
+                all
+            });
+            assert!(rows[0].len() >= least && rows[0].len() == rows[1].len(), "{line}: {} {}", rows[0].len(), rows[1].len());
+            for p in &rows[0] {
+                let far = rows[1].iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, f64::min);
+                assert!(far < 1.5, "{line} {p:?}: {far}");
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+    fn b_at(c: &Arc<Course>, bush: &Bush) -> [f64; 3] {
+        let p = Batch::new(c, &Surfaces::open(), "").coord(bush.d, bush.x, bush.y);
+        [p.x, p.y, p.z]
+    }
+}

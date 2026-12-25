@@ -12,6 +12,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::open_station::lay_deck;
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
+use crate::scene::props::placing::platform::arex::furnish;
 use crate::scene::way::{gap_at, siding_at};
 
 /// The five surface stations of the airport railway have their own sheds.
@@ -50,6 +51,8 @@ pub fn arex_station(site: &Shed, mut stairs: impl FnMut(f64, f64)) {
         "A071" => aprons.iter().for_each(|p| cheongna_roof(s, p, hole)),
         _ => aprons.iter().for_each(|p| yeongjong_roof(s, p, hole)),
     }
+    let platforms: Vec<_> = aprons.iter().map(|p| [p.left, p.right, p.fence]).collect();
+    furnish(b, st, [a, z], &platforms, s.f);
     let top = match code {
         "A07" => 4.8,
         "A071" | "A072" => 5.4,

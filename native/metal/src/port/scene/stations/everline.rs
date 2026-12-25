@@ -15,6 +15,7 @@ use crate::scene::korean_signs::everline_hue;
 use crate::scene::open_station::{Apron, lay_deck, stairs};
 use crate::scene::platform_access::{STAIR_HALF, Stairwell, UNDERPASS_DROP, underpass_steps};
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::ends_light;
 use crate::scene::rail_ground::{rail_foot, rail_pier_site};
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
@@ -241,7 +242,10 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         } else if arched {
             ribs(b, a, z, wall, s, f, top(st.d, wall + s * over));
         }
-        end_screens(b, a, z, wall, s, f, top, (if s < 0. { aprons[0].right } else { aprons[aprons.len() - 1].left }) + s * 0.55);
+        // The screen doors of today turn the corner at two stations.
+        let turned = ends_light::turned(&b.course.line.code, &st.stop.code);
+        let from = if turned { ends_light::REACH } else { 0.55 };
+        end_screens(b, a, z, wall, s, f, top, (if s < 0. { aprons[0].right } else { aprons[aprons.len() - 1].left }) + s * from, !turned);
     }
     for p in aprons.iter() {
         let s = js::or(p.fence, if p.left < mid { -1. } else { 1. });
@@ -627,7 +631,8 @@ fn eave_side(b: &Batch, a: f64, z: f64, wall: f64, s: f64, f: f64, eave: f64, to
     }
 }
 
-fn end_screens(b: &Batch, a: f64, z: f64, wall: f64, s: f64, f: f64, top: impl Fn(f64, f64) -> f64, edge: f64) {
+#[allow(clippy::too_many_arguments)]
+fn end_screens(b: &Batch, a: f64, z: f64, wall: f64, s: f64, f: f64, top: impl Fn(f64, f64) -> f64, edge: f64, cabinet: bool) {
     let w = js::abs(edge - wall);
     let frame = 0xa9a69c;
     for d in [a + 0.06, z - 0.06] {
@@ -654,8 +659,10 @@ fn end_screens(b: &Batch, a: f64, z: f64, wall: f64, s: f64, f: f64, top: impl F
         // Stainless cabinet where the platform barrier meets the end ladder.
         let q = edge - s * 0.1;
         let out = if d < (a + z) / 2. { 1. } else { -1. };
-        b.box_(Mat::STEEL, d + out * 0.42, q, f + 0.62, 0.42, 1.24, 0.5, 0x9c9f9e);
-        b.box_(Mat::PAINT, d + out * 0.42, q - s * 0.216, f + 0.92, 0.012, 0.3, 0.36, 0xe6c62e);
+        if cabinet {
+            b.box_(Mat::STEEL, d + out * 0.42, q, f + 0.62, 0.42, 1.24, 0.5, 0x9c9f9e);
+            b.box_(Mat::PAINT, d + out * 0.42, q - s * 0.216, f + 0.92, 0.012, 0.3, 0.36, 0xe6c62e);
+        }
         for k in [-1., 1.] {
             b.box_(Mat::STEEL, d - out * 0.16, edge - s * 0.02 + k * 0.2, f + 2.1, 0.035, 4.2, 0.035, frame);
         }
@@ -1095,7 +1102,7 @@ fn lower_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         stairs(b, st, cx(p), f, labels, false, y, access);
         escalator(b, st.d - 7.8, cx(p) + s * 1.76, f);
         glazing(b, a, z, wall, s, f, |_| y, false);
-        end_screens(b, a, z, wall, s, f, |_, _| y + 0.4, edge + s * 0.55);
+        end_screens(b, a, z, wall, s, f, |_, _| y + 0.4, edge + s * 0.55, true);
         furniture(b, st, labels, wall, s, f, |_| y, a, z, mid, true);
         // The front of the terminus towards Giheung has no lift towers.
         for d in [a - 1.3, z + 1.3] {

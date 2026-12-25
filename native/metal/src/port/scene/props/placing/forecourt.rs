@@ -15,9 +15,13 @@ use super::super::square_kr::{self, Stand};
 use super::super::street_kr::{Street, mesh, mesh_of};
 use super::cycles::{self, model};
 use super::sites::WITH_STREETS;
+use super::sites_gyeongui;
 use super::sites_l1::{DOORS, Door, bin, kiosk};
 use super::sites_metro::{self, Extra, METRO};
 use super::sites_metro_b::METRO_B;
+use super::sites_left;
+use super::sites_outer::{self, FRONTS, MOUTHS};
+use super::sites_suin;
 use super::*;
 use crate::geom::Matrix4;
 use crate::material::Mat;
@@ -123,15 +127,12 @@ pub(super) struct Square {
     pub(super) exit: &'static str,
     pub(super) spots: &'static [Spot],
 }
-const DARK: u32 = 0x45403c;
+pub(super) const DARK: u32 = 0x45403c;
 const CREAM: u32 = 0xd8c9ae;
 const COPPER: u32 = 0x7c4a35;
 static SQUARES: &[Square] = &[
     // A row on either side of the lane between the trees (#19726, #27028).
     Square { station: "이촌", exit: "4", spots: &[(Hood(5), -3.8, 15.3, Look::Right), (Hood(4), 4.7, 13.5, Look::Left)] },
-    // The box stands at the wall on the right (#27031, #19736), the roof
-    // along the wall of the lane further out (#27032).
-    Square { station: "한남", exit: "1", spots: &[(Phone(DARK), 4.2, 0.7, Look::Out), (Hood(2), 5.2, 11.5, Look::Left)] },
     // Blue, behind the foot of the ramp (#46570).
     Square { station: "반월", exit: "1", spots: &[(Cabin, 7., 2.8, Look::Out)] },
     // Two rows back to back along the kerb (#34491) and four blocks across
@@ -211,10 +212,10 @@ static SQUARES: &[Square] = &[
     Square { station: "영종", exit: "1", spots: &[(Gallery, -7., 3., Look::Out)] },
 ];
 
-/// The squares of the three tables. The switch of the street stations takes away
+/// The squares of all tables. The switch of the street stations takes away
 /// those of the underground ones too.
 fn squares() -> impl Iterator<Item = &'static Square> {
-    SQUARES.iter().chain(METRO.iter().chain(METRO_B).filter(|_| WITH_STREETS))
+    SQUARES.iter().chain(METRO.iter().chain(METRO_B).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).filter(|_| WITH_STREETS))
 }
 
 /// On the ground before an entrance: the place `right` and `out` of its door.
@@ -242,9 +243,9 @@ fn at_door(d: &Door) -> Option<Entry> {
     let first = every_exit().find(|e| e.station == d.station)?;
     Some(Entry { x: d.at[0], z: d.at[1], yaw: d.yaw, length: 0., ..*first })
 }
-/// None when the streets of `sites_l1` are left bare.
+/// None when the streets of the lines on the surface are left bare.
 fn doors() -> impl Iterator<Item = &'static Door> {
-    DOORS.iter().filter(|_| WITH_STREETS)
+    DOORS.iter().chain(FRONTS).chain(sites_suin::DOORS).chain(sites_gyeongui::DOORS).chain(sites_left::DOORS).filter(|_| WITH_STREETS)
 }
 /// Corners, edges and middle of the ground one part takes.
 fn footprint(thing: Thing) -> impl Iterator<Item = [f64; 2]> {
@@ -365,7 +366,7 @@ pub(crate) fn street_doors(b: &Batch, land: &dyn Land, e: &Entry) {
     }
 }
 /// The parts of a thing that have room, and where they stand.
-fn seats(land: &dyn Land, e: &Entry, spot: &Spot) -> Vec<Seat> {
+fn seats(b: &Batch, land: &dyn Land, e: &Entry, spot: &Spot) -> Vec<Seat> {
     let free = |along: f64| {
         footprint(spot.0).all(|[u, v]| {
             let [x, z] = of_spot(e, spot, along + u, v);
@@ -379,7 +380,7 @@ fn seats(land: &dyn Land, e: &Entry, spot: &Spot) -> Vec<Seat> {
     };
     let level = |x: f64, z: f64| {
         let paved = land.paving(x, z);
-        if paved.is_finite() { paved } else { land.ground(x, z) }
+        sites_outer::floor(&b.course, x, z, if paved.is_finite() { paved } else { land.ground(x, z) })
     };
     parts(spot.0).filter(|u| free(*u)).map(|u| Seat::of(e, spot, u, level)).collect()
 }
@@ -392,7 +393,7 @@ fn room_for(thing: Thing) -> usize {
     }
 }
 fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
-    let rows: Vec<Vec<Seat>> = spots.iter().map(|spot| seats(land, e, spot)).collect();
+    let rows: Vec<Vec<Seat>> = spots.iter().map(|spot| seats(b, land, e, spot)).collect();
     let door = before(e, 0., 2.);
     let off = |p: &Seat| js::hypot(&[p.at.x - door[0], p.at.z - door[1]]);
     let parts = spots.iter().zip(&rows).flat_map(|(spot, row)| {
@@ -1021,5 +1022,20 @@ mod tests {
             assert_eq!(drawn.count(), 1, "{}", d.station);
         }
         assert_eq!(doors().count() > 0, WITH_STREETS);
+    }
+
+    /// Where the nearest exit of the app looks aside from the door of the map,
+    /// nothing is placed by that exit: Hannam.
+    #[test]
+    fn exits_that_look_aside_place_nothing() {
+        for d in doors() {
+            let far = |e: &Entry| js::hypot(&[e.x - d.at[0], e.z - d.at[1]]);
+            let e = every_exit().filter(|e| e.station == d.station).min_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
+            if (e.yaw - d.yaw).cos() < 30_f64.to_radians().cos() {
+                let b = batch();
+                square(&b, &Plain(true), e);
+                assert!(b.finish().draws.is_empty(), "{} {}", e.station, e.exit);
+            }
+        }
     }
 }

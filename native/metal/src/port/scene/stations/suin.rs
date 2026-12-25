@@ -20,6 +20,7 @@ use crate::scene::rail_ground::rail_foot;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 use crate::scene::turnout::platform_access;
+use crate::scene::way::{gap_at, siding_at};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -489,12 +490,26 @@ fn columns(
     }
 }
 
+/// The pavement on one side of Incheon Nonhyeon, before a wall at `x`: from and
+/// to along the line, then across it.
+fn wing_paving(st: &Platform, x: f64, s: f64) -> [f64; 4] {
+    [st.d - 25., st.d + 25., x + s * 0.1, x + s * 14.]
+}
+/// The same for a place outside the station. The walls stand outside the inner
+/// roads there.
+pub fn nonhyeon_paving(c: &Course, st: &Platform, s: f64) -> [f64; 4] {
+    let reach = 2.36 + SKIRT - siding_at(c, st.d);
+    wing_paving(st, if s < 0. { -reach } else { gap_at(c, st.d) + reach }, s)
+}
+
+/// How far the walls stand outside the platforms and the outer roads.
+const SKIRT: f64 = 0.12;
 /// The hall stands on the street below the platforms. Side skirts follow the
 /// whole deck, and the enclosed part is limited to the middle of the station.
 #[allow(clippy::too_many_arguments)]
 fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Kind, labels: &Signs) {
-    let l = lo - 0.12;
-    let r = hi + 0.12;
+    let l = lo - SKIRT;
+    let r = hi + SKIRT;
     let mid = (l + r) / 2.;
     let span = match kind {
         Vault => z - a,
@@ -557,7 +572,8 @@ fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Ki
             } else {
                 nonhyeon_front(b, st, labels, x, s, hall);
                 letters(b, labels.exterior, st.d, x + s * 0.4, 3.1, 1.05, s);
-                pave(b, st.d - 25., st.d + 25., x + s * 0.1, x + s * 14., &BRICK);
+                let [a, z, near, far] = wing_paving(st, x, s);
+                pave(b, a, z, near, far, &BRICK);
             }
         }
         for d in [u, v] {

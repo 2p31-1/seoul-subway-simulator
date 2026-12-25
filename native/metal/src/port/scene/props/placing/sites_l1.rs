@@ -80,7 +80,7 @@ pub(super) static DOORS: &[Door] = &[
     // the door is not seen.
     Door { station: "지행", at: [6852.78, -36190.07], yaw: 1.5208, spots: &[(Hood(5), 33., -0.5, Look::Out)] },
     // Exit 1. Right of the steps, along the wall that stands back (#34415).
-    Door { station: "동두천중앙", at: [6910.05, -37271.34], yaw: 1.5708, spots: &[(Hood(5), 29., -9.5, Look::Out)] },
+    Door { station: "동두천중앙", at: [6910.05, -37271.34], yaw: 1.5708, spots: &[(Hood(5), 29., -3., Look::Out)] },
     // Exit 2, on the side of the main street. Boxes, then two bowls, along the
     // wall (#38908). How far from the door is an estimate.
     Door {
@@ -145,7 +145,7 @@ pub(super) static DOORS: &[Door] = &[
         yaw: 1.71,
         spots: &[
             (Trough, -3.8, 3.2, Look::Out),
-            (Metro(Extra::Cycles(5)), 14., 1.1, Look::Out),
+            (Metro(Extra::Cycles(5)), 11.2, 3.1, Look::Out),
             (Metro(Extra::Stall), 6.3, 8.8, Look::Out),
             (Bin(OLIVE), 3., 8.6, Look::Out),
         ],
@@ -244,8 +244,9 @@ pub(super) static DOORS: &[Door] = &[
             (Metro(Extra::Cycles(4)), -3., 11., Look::Left),
         ],
     },
-    // Exit 1. Before the bridge, with its back to the street (#19239, #26970).
-    Door { station: "남영", at: [-590.11, 2701.63], yaw: 0.2632, spots: &[(Kiosk, -5.4, -0.8, Look::Door)] },
+    // Exit 1. On the pavement east of the bridge, clear of its deck, with its
+    // back to the street (#19239, #26970).
+    Door { station: "남영", at: [-590.11, 2701.63], yaw: 0.2632, spots: &[(Kiosk, -14., 0., Look::Door)] },
     // Exit 4 of the passage. On the pavement to the west of it (#19249).
     Door { station: "대방", at: [-4525.58, 5889.21], yaw: -2.8797, spots: &[(Kiosk, -5.5, -2., Look::Door)] },
     // Exit 1. Cycles along the wall beyond the windows on the right (#28232).

@@ -537,12 +537,16 @@ pub fn gwangju_hall(b: &Batch, st: &Platform, mid: f64, r: f64, labels: &Signs, 
 /// Height of the name pylons in the forecourts.
 const PYLON: f64 = 8.2;
 
+/// The pavement before the hall: from and to along the line, then across it.
+pub fn hall_paving(plot: &Plot) -> [f64; 4] {
+    let half = plot.length / 2.;
+    [plot.d - half, plot.d + half, plot.front + plot.s * 0.3, plot.front + plot.s * 16.]
+}
 pub fn has_street_hall(code: &str) -> bool {
     matches!(code, "K417" | "K418" | "K419" | "K420")
 }
 pub fn street_hall(b: &Batch, code: &str, plot: Plot, labels: &Signs, open: Openings) {
     let e = &Site { b, plot, open };
-    let half = plot.length / 2.;
     match code {
         "K417" => icheon(e, labels),
         "K418" => bubal(e, labels),
@@ -550,6 +554,7 @@ pub fn street_hall(b: &Batch, code: &str, plot: Plot, labels: &Signs, open: Open
         _ => yeoju(e, labels),
     }
     let kind = if code == "K419" { &SLAB } else { &BRICK };
-    pave(b, plot.d - half, plot.d + half, plot.front + plot.s * 0.3, plot.front + plot.s * 16., kind);
+    let [a, z, u, v] = hall_paving(&plot);
+    pave(b, a, z, u, v, kind);
     pylon(b, labels.pylon, e.d(if code == "K418" { -44. } else { 44. }), e.x(20.), PYLON);
 }

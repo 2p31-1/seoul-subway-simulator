@@ -7,6 +7,8 @@
 //! places are estimates. The bay behind the walk is one too: in the
 //! photographs the taxis wait at the kerb, where the road here has a lane.
 use super::super::forecourt_transit::{TaxiRank, taxi_rank};
+use super::super::form::finishes;
+use super::super::weathered::OPEN;
 use super::sites::WITH_STREETS;
 use super::yanghwa::limited;
 use super::*;
@@ -116,10 +118,12 @@ fn square(b: &Batch) {
                 lot.block(Mat::BASE, at([SHELTER[0] + o, SHELTER[1]]), -0.1, 0.52, 0.42, 0.42, 0x4a4038, north);
             }
         }
+        // Snow lies on them as on the paving around.
+        finishes(&b.kit);
         for i in js::range(0., 5.) {
             let p = at([-9.4 + 1.8 * i, SOUTH + 0.1]);
             if free(p, 0.4) {
-                lot.block(Mat::GRANITE, p, -0.1, 0.55, 0.42, 0.42, 0x9a9890, north);
+                lot.block(OPEN, p, -0.1, 0.55, 0.42, 0.42, 0x9a9890, north);
             }
         }
         for (i, p) in PINES.into_iter().enumerate() {
@@ -165,6 +169,15 @@ mod tests {
             out
         };
         [list(&[SIDEWALK, ASPHALT]), list(&[FLEET])]
+    }
+    #[test]
+    fn snow_lies_on_the_stones() {
+        let c = &courses("Kf")[0];
+        set_verge_land(c, flat(78., 9.));
+        let b = Batch::new(c, &Surfaces::open(), "chuncheon");
+        square(&b);
+        let stones = b.finish().draws.iter().filter(|d| d.material == OPEN).map(|d| d.instances.len()).sum::<usize>();
+        assert_eq!(stones, 5);
     }
     #[test]
     fn the_square_leaves_the_road_and_the_yard_free() {

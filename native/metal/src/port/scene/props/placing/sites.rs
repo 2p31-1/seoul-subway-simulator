@@ -4,6 +4,9 @@
 use super::sites_b::STREETS;
 use super::sites_l1::LINE_1;
 use super::sites_more::MORE;
+use super::sites_outer::OUTER;
+use super::sites_gyeongui::GYEONGUI;
+use super::sites_suin::SUIN;
 use super::{REACH, Site, Vector3, site_of};
 use crate::js;
 use crate::scene::subway_entrances::entrances;
@@ -151,13 +154,13 @@ pub(super) static SITES: &[Site] = &[
     // Lanes not seen.
     site_of("정왕", 0.3, 0.6, 0.15, 0.4),
 ];
-/// `false` leaves the stations of `sites_b` and `sites_l1` bare, should a frame
+/// `false` leaves the stations of `sites_b` and of the lines on the surface bare, should a frame
 /// take too long.
 pub(super) const WITH_STREETS: bool = true;
 
-/// The stations of the four tables.
+/// The stations of all tables.
 pub(super) fn listed() -> impl Iterator<Item = &'static Site> {
-    SITES.iter().chain(MORE).chain(STREETS.iter().chain(LINE_1).filter(|_| WITH_STREETS))
+    SITES.iter().chain(MORE).chain(STREETS.iter().chain(LINE_1).chain(OUTER).chain(SUIN).chain(GYEONGUI).filter(|_| WITH_STREETS))
 }
 
 type Exit = ([f64; 2], &'static Site);
