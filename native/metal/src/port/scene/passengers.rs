@@ -121,6 +121,36 @@ pub struct Coaches<'a> {
     pub length: f64,
 }
 
+/// The car the player is in or one next to it, as seen from the former.
+struct Neighbour {
+    coach: usize,
+    /// From its space to that of the player's car, and by how much it is turned there.
+    across: Matrix4,
+    yaw: f64,
+}
+impl Neighbour {
+    fn new(cars: &[Carriage], car: usize, coach: usize) -> Self {
+        let mut across = *cars[car].world.clone().invert();
+        across.multiply(cars[coach].world);
+        Self { coach, across, yaw: cars[coach].yaw - cars[car].yaw }
+    }
+    /// The car itself and those at its ends.
+    fn all(cars: &[Carriage], car: usize) -> Vec<Self> {
+        (car.saturating_sub(1)..cars.len().min(car + 2)).map(|coach| Self::new(cars, car, coach)).collect()
+    }
+}
+/// Whether `eye` in a car may see somebody `at` a place in the next one through
+/// the end between them.
+fn through_the_end(eye: V3, at: V3, length: f64) -> bool {
+    /// Half the widest way through, 0.556 m, and some more.
+    const OPEN: f64 = 0.8;
+    /// How far feet and elbows reach from the hips.
+    const LIMBS: f64 = 0.65;
+    let wall = at[2].signum() * length / 2.;
+    let part = ((wall - eye[2]) / (at[2] - eye[2])).clamp(0., 1.);
+    (eye[0] + (at[0] - eye[0]) * part).abs() < OPEN + LIMBS * part
+}
+
 /// Seconds `Boarding` gives somebody to leave through a door.
 const LEAVE: f64 = 2.4;
 /// From the wall to the hips of somebody on a bench.
@@ -164,7 +194,7 @@ struct Moment {
 }
 
 pub struct Passengers {
-    /// In the car, in its space.
+    /// In the car and in those next to it, in the space of the car.
     aboard: Cast,
     /// Between the car and the platform exits, in the world.
     afoot: Cast,
@@ -173,9 +203,10 @@ pub struct Passengers {
     /// Ways of those walking, by who they are, and whether they still are.
     trips: HashMap<u32, (Trip, bool)>,
     boarding: Boarding,
-    seats: Option<(Seating, Vec<SeatedRider>)>,
-    /// Of the car the player is in.
-    straps: Option<(usize, Vec<V3>)>,
+    /// In the same cars.
+    seats: Vec<(Seating, Vec<SeatedRider>)>,
+    /// Of every car.
+    straps: Vec<Vec<V3>>,
     /// Those who talk with the one beside them, and on which side that is.
     talking: HashMap<u32, f64>,
     /// Riders on their way off at the terminal, by car in order of visit.
@@ -193,8 +224,8 @@ impl Default for Passengers {
             crowd: Crowd::default(),
             trips: HashMap::new(),
             boarding: Boarding::default(),
-            seats: None,
-            straps: None,
+            seats: Vec::new(),
+            straps: Vec::new(),
             talking: HashMap::new(),
             unloading: Vec::new(),
             seat_load: None,
@@ -258,10 +289,6 @@ impl Passengers {
         }
         self.aboard.place(sink);
     }
-    /// Where those in the car sit and stand, as x and z in its space.
-    pub fn places(&self) -> Vec<[f64; 2]> {
-        self.aboard.places().map(|at| [at[0], at[2]]).collect()
-    }
     /// The models of those in the car. Whoever hides the train has to hide
     /// them too, as the web does for the reflections of a station.
     pub fn aboard(&self) -> impl Iterator<Item = ModelId> {
@@ -295,8 +322,8 @@ impl Passengers {
             // Another trip, with other people.
             let start = ((s.clock - s.elapsed) / 60.).round() as i64;
             self.crowd = Crowd::new(&c.line.code, [c.dir as i64, s.current as i64, start]);
-            self.seats = None;
-            self.straps = None;
+            self.seats.clear();
+            self.straps.clear();
             self.trips.clear();
             self.last = None;
         }
@@ -316,7 +343,7 @@ impl Passengers {
         self.last = Some(moment);
         self.changed = true;
         let half = v3(t.width / 2., 1.5, t.length / 2.);
-        self.aboard.bounds(Sphere::new(v3(0., t.floor + 1., 0.), half.length()));
+        self.aboard.bounds(Sphere::new(v3(0., t.floor + 1., 0.), half.length() + t.length));
         self.aboard.begin(t.cars[car].world);
         self.afoot.begin(Cast::around(eye));
         if !enabled {
@@ -327,37 +354,57 @@ impl Passengers {
 
         let local = *eye.clone().apply_matrix4(*t.cars[car].world.clone().invert());
         let inside = local.x.abs() < t.width / 2. && local.z.abs() < t.length / 2.;
-        let rear = car > 0 && car == t.cars.len() - 1;
-        let seating = Seating { car, density: round(density * 1000.) };
-        if self.seats.as_ref().is_none_or(|s| s.0 != seating) {
-            let seated = seat_riders(t, s, car, rear, density);
-            self.talking = in_talk(&seated, self.crowd.seed());
-            self.seats = Some((seating, seated));
+        let near_by = Neighbour::all(t.cars, car);
+        let rear = |coach: usize| coach > 0 && coach == t.cars.len() - 1;
+        let seating = |coach: usize| Seating { car: coach, density: round(density * 1000.) };
+        if !self.seats.iter().map(|s| s.0).eq(near_by.iter().map(|n| seating(n.coach))) {
+            self.seats = near_by.iter().map(|n| (seating(n.coach), seat_riders(t, s, n.coach, rear(n.coach), density))).collect();
+            self.talking = self.seats.iter().flat_map(|s| in_talk(&s.1, self.crowd.seed())).collect();
+            // Who they are must not depend on whom one sees first.
+            for r in self.seats.iter().flat_map(|s| &s.1) {
+                self.crowd.person(r.rider.who, senior(&r.rider), t.doors.len());
+            }
         }
-        let seated = &self.seats.as_ref().unwrap().1;
-        if self.straps.as_ref().is_none_or(|s| s.0 != car) {
-            self.straps = Some((car, straps_of(&s.course.line.train, car, rear)));
+        if self.straps.is_empty() {
+            self.straps = (0..t.cars.len()).map(|coach| straps_of(&s.course.line.train, coach, rear(coach))).collect();
         }
         // How much the floor shakes under those standing.
         let ride = (s.speed.abs() / 14.).min(1.);
         let aboard = &mut self.aboard;
-        // In the car, unless the player is in the same place.
-        let mut carry = |l: &Look, s: &Stance, at: V3, yaw: f64, clear: f64, lap: bool| {
-            let gap = rig::sub(at, [local.x, local.y, local.z]);
-            if !inside || (gap[0] * gap[0] + gap[2] * gap[2]).sqrt() > clear {
-                aboard.add(l, s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap);
+        // In the car, unless the player is in the same place, or in the next
+        // one if they can be seen there.
+        let mut carry = |coach: usize, at: V3, yaw: f64, clear: f64, pose: &dyn Fn() -> (Look, Stance, bool)| {
+            let Some(n) = near_by.iter().find(|n| n.coach == coach) else { return };
+            let own = coach == car;
+            let (at, yaw) = if own {
+                (at, yaw)
+            } else {
+                let v = *v3(at[0], at[1], at[2]).apply_matrix4(n.across);
+                ([v.x, v.y, v.z], yaw + n.yaw)
+            };
+            let eye = [local.x, local.y, local.z];
+            if inside && !own && !through_the_end(eye, at, t.length) {
+                return;
+            }
+            let gap = rig::sub(at, eye);
+            if !inside || !own || (gap[0] * gap[0] + gap[2] * gap[2]).sqrt() > clear {
+                let (l, s, lap) = pose();
+                aboard.add(&l, &s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap);
             }
         };
         let crowd = std::cell::RefCell::new(&mut self.crowd);
         let known = |r: &Rider| crowd.borrow_mut().person(r.who, senior(r), t.doors.len());
         let bench = |side: f64| side * (t.width / 2. - BENCH);
-        let mut sit = |l: &Look, r: &SeatedRider| {
-            let lap = l.bag.is_some();
-            let pose = match self.talking.get(&r.rider.who) {
-                Some(to) => act::chatting(&Look { habit: Habit::Idle, ..l.clone() }, now, lap, *to),
-                None => act::seated(l, now, lap),
-            };
-            carry(l, &pose, [bench(r.side), t.floor, r.z], -r.side * PI / 2., 0.62, lap);
+        let mut sit = |coach: usize, r: &SeatedRider| {
+            carry(coach, [bench(r.side), t.floor, r.z], -r.side * PI / 2., 0.62, &|| {
+                let l = known(&r.rider);
+                let lap = l.bag.is_some();
+                let pose = match self.talking.get(&r.rider.who) {
+                    Some(to) => act::chatting(&Look { habit: Habit::Idle, ..l.clone() }, now, lap, *to),
+                    None => act::seated(&l, now, lap),
+                };
+                (l, pose, lap)
+            });
         };
         let sign = c.door_side(st);
         let access = platform_exits(c, st);
@@ -382,26 +429,24 @@ impl Passengers {
 
         if !terminal {
             // A car already emptied at the terminal stays empty.
-            if !self.unloading.iter().any(|u| u.0 == car) {
-                for r in seated {
-                    sit(&known(&r.rider), r);
-                }
+            for (seating, seated) in self.seats.iter().filter(|s| !self.unloading.iter().any(|u| u.0 == s.0.car)) {
+                seated.iter().for_each(|r| sit(seating.car, r));
             }
         } else {
-            if !self.unloading.iter().any(|u| u.0 == car) {
-                self.unloading.push((car, terminal_queue(seated, t.doors)));
+            for (seating, seated) in &self.seats {
+                if !self.unloading.iter().any(|u| u.0 == seating.car) {
+                    self.unloading.push((seating.car, terminal_queue(seated, t.doors)));
+                }
             }
             for (coach, queue) in &mut self.unloading {
                 let coach = *coach;
                 for q in queue.iter_mut().filter(|q| !q.done) {
                     let (r, age) = (q.rider, end_time - q.start);
-                    let l = known(&r.rider);
                     if age <= 0. {
-                        if car == coach {
-                            sit(&l, &r);
-                        }
+                        sit(coach, &r);
                         continue;
                     }
+                    let l = known(&r.rider);
                     let body = &t.cars[coach];
                     let facing = body.yaw - r.side * PI / 2.;
                     if age < q.rise {
@@ -458,13 +503,14 @@ impl Passengers {
             // the first and the last door of the train.
             let at_cab = i == 0 || i + 1 == self.boarding.doors.len();
             let away = if (dz < 0.) == at_cab { 1. } else { -1. };
-            let post = |r: &Rider, l: &Look| Post::new(r, l, &self.straps.as_ref().unwrap().1, t.floor, dz, away);
+            let post = |r: &Rider, l: &Look| Post::new(r, l, &self.straps[coach], t.floor, dz, away);
             let mut stand = |r: &Rider| {
-                if coach == car {
-                    let l = known(r);
-                    let post = post(r, &l);
-                    carry(&l, &post.stance(&l, now, ride), [post.x, t.floor, post.z], post.yaw, 0.56, false);
+                if coach.abs_diff(car) > 1 {
+                    return;
                 }
+                let l = known(r);
+                let post = post(r, &l);
+                carry(coach, [post.x, t.floor, post.z], post.yaw, 0.56, &|| (l.clone(), post.stance(&l, now, ride), false));
             };
             // Between separated doorways people would walk in the track bed.
             // Keep those not done yet at their point of departure.

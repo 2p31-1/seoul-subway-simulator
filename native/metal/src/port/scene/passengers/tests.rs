@@ -92,8 +92,9 @@ fn the_same_people_and_nobody_twice() {
             ride.step(f, 0., f["unloading"].num());
             let count = web.list().iter().filter(|g| g[0].num() >= 10.).map(|g| g[1].nums().len() / 12).sum::<usize>();
             let (aboard, afoot) = (everybody(&ride.people.aboard), everybody(&ride.people.afoot));
-            assert_eq!(aboard.len(), count, "{case} {n}");
-            assert_eq!(ride.people.aboard.count(), count);
+            // Those in the cars at its ends come on top.
+            assert!(aboard.len() >= count, "{case} {n}");
+            assert_eq!(ride.people.aboard.count(), aboard.len());
             met += count + afoot.len();
             let mut looks: Vec<&str> = aboard.iter().chain(&afoot).map(|p| &*p.0).collect();
             looks.sort();
@@ -125,6 +126,30 @@ fn the_same_people_and_nobody_twice() {
     }
     println!("{met} people, fastest {fastest:.2} m/s");
     assert!(met > 5000);
+}
+#[test]
+fn the_next_car_shows_through_its_end() {
+    // From a seat across from the way through.
+    let eye = [1., 2.3, 3.];
+    let seen = |x: f64, z: f64| through_the_end(eye, [x, 1.1, z], 19.5);
+    assert!(seen(0., 12.) && seen(-1.16, 12.) && seen(-1.16, 28.) && seen(0.2, -17.));
+    // Behind the wall on the same side.
+    assert!(!seen(1.16, 28.) && !seen(3.4, 20.));
+    // The one behind on a bend: its people go with it.
+    let car = |x: f64, z: f64, yaw: f64| {
+        let mut world = *Matrix4::new().make_rotation_y(yaw);
+        world.elements[12] = x;
+        world.elements[14] = z;
+        Carriage { world, yaw }
+    };
+    let cars = [car(40., -20., 0.2), car(41., 0., 0.3), car(43., 20., 0.4)];
+    let all = Neighbour::all(&cars, 1);
+    assert_eq!(all.iter().map(|n| n.coach).collect::<Vec<_>>(), [0, 1, 2]);
+    assert_eq!(Neighbour::all(&cars, 2).len(), 2);
+    let own = *v3(1., 1.1, -4.).apply_matrix4(all[2].across);
+    let there = cars[1].to_world(own.x, own.y, own.z);
+    assert!(rig::length(rig::sub(there, cars[2].to_world(1., 1.1, -4.))) < 1e-9);
+    assert!((all[2].yaw - 0.1).abs() < 1e-12);
 }
 /// Old meshes of whole people, still made for others to look at.
 #[test]
