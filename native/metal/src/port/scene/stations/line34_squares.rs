@@ -29,6 +29,13 @@ enum Kind {
     Pale,
     /// Dark setts with scattered white ones.
     Dots,
+    /// Sports grounds: bare sand, grass, grass inside a red running track, green
+    /// or red hard courts.
+    Sand,
+    Turf,
+    Stadium,
+    Court,
+    Clay,
     Pond,
 }
 #[derive(Deserialize)]
@@ -109,6 +116,26 @@ pub(super) fn squares(b: &Batch, land: &dyn Land, tile: (i32, i32), mode: LightM
                 ground(b, land, &s.area, [0x87888a, 0x828386]);
                 dots(b, land, &s.area);
             }
+            Kind::Sand => {
+                field(b, land, &s.area, 0xc4b08f, 0.);
+                goals(b, land, &s.area, mode);
+            }
+            Kind::Turf => {
+                field(b, land, &s.area, 0x5a8050, 0.);
+                goals(b, land, &s.area, mode);
+            }
+            Kind::Stadium => {
+                field(b, land, &s.area, 0xa85a48, 0.);
+                field(b, land, &shrunk(&s.area, 10.), 0x55824b, 0.03);
+            }
+            Kind::Court => {
+                field(b, land, &s.area, 0x4c7a63, 0.);
+                lines(b, land, &s.area);
+            }
+            Kind::Clay => {
+                field(b, land, &s.area, 0xb0704e, 0.);
+                lines(b, land, &s.area);
+            }
             Kind::Pond => pond(b, land, &s.area, mode),
         }
     }
@@ -140,6 +167,72 @@ fn dots(b: &Batch, land: &dyn Land, area: &[Point]) {
         }
     }
 }
+/// The outline drawn in towards its middle by about this much.
+fn shrunk(area: &[Point], by: f64) -> Vec<Point> {
+    let n = area.len() as f64;
+    let mid = [0, 1].map(|k| area.iter().map(|p| p[k]).sum::<f64>() / n);
+    let near = |p: &Point| {
+        let k = 1. - js::min(0.6, by / js::max(1., length(mid, *p)));
+        [mid[0] + (p[0] - mid[0]) * k, mid[1] + (p[1] - mid[1]) * k]
+    };
+    area.iter().map(near).collect()
+}
+/// Plain ground of a sports field. The colours of the field at Seoul National
+/// University of Education are read from 19524 and of sand from 22516. The map
+/// rarely names the surface of the others, so theirs is an estimate.
+fn field(b: &Batch, land: &dyn Land, area: &[Point], color: u32, lift: f64) {
+    ground_by(land, area, &mut |corners, _| {
+        let [p, q, r] = corners.map(|p| Vector3::new(p.x, p.y + lift, p.z));
+        let up = (q.z - p.z) * (r.x - p.x) - (q.x - p.x) * (r.z - p.z) > 0.;
+        let (q, r) = if up { (q, r) } else { (r, q) };
+        b.quad(Mat::BASE, p, q, r, r, color, 6.);
+    });
+}
+/// White lines inside the edge of a court with four corners and across it.
+fn lines(b: &Batch, land: &dyn Land, area: &[Point]) {
+    if area.len() != 4 {
+        return;
+    }
+    let c = shrunk(area, 2.2);
+    let half = |a: Point, z: Point| [(a[0] + z[0]) / 2., (a[1] + z[1]) / 2.];
+    let long = length(c[0], c[1]) > length(c[1], c[2]);
+    let across = if long { [half(c[0], c[1]), half(c[2], c[3])] } else { [half(c[1], c[2]), half(c[3], c[0])] };
+    for [a, z] in [[c[0], c[1]], [c[1], c[2]], [c[2], c[3]], [c[3], c[0]], across] {
+        let l = js::max(0.1, length(a, z));
+        let n = js::ceil(l / 3.);
+        let (c, s) = ((z[0] - a[0]) / l * 0.04, (z[1] - a[1]) / l * 0.04);
+        let at = |k: f64, o: f64| {
+            let (x, y) = (a[0] + (z[0] - a[0]) * k / n - s * o, a[1] + (z[1] - a[1]) * k / n + c * o);
+            Vector3::new(x, pavement(land, x, y) + 0.125, y)
+        };
+        for k in js::range(0., n) {
+            b.quad(Mat::PAINT, at(k, 1.), at(k + 1., 1.), at(k + 1., -1.), at(k, -1.), 0xe4e6e2, 1.);
+        }
+    }
+}
+/// Goals at the two short ends of a field with four corners.
+fn goals(b: &Batch, land: &dyn Land, area: &[Point], mode: LightMode) {
+    let &[p, q, r, e] = area else { return };
+    let ends = if length(p, q) < length(q, r) { [[p, q], [r, e]] } else { [[q, r], [e, p]] };
+    let half = |[a, z]: [Point; 2]| [(a[0] + z[0]) / 2., (a[1] + z[1]) / 2.];
+    let (from, to) = (half(ends[0]), half(ends[1]));
+    let l = length(from, to);
+    if l < 30. {
+        return;
+    }
+    let (c, s) = ((to[0] - from[0]) / l, (to[1] - from[1]) / l);
+    for (o, k) in [(from, 1.), (to, -1.)] {
+        let mid = [o[0] + c * k * 5., o[1] + s * k * 5.];
+        let d = Pen { b, y: pavement(land, mid[0], mid[1]) + 0.1, mode };
+        let at = |v: f64, back: f64, y: f64| d.at([mid[0] - s * v - c * k * back, mid[1] + c * v - s * k * back], y);
+        for v in [-2.5, 2.5] {
+            b.rod(Mat::PAINT, at(v, 0., -0.3), at(v, 0., 2.1), 0.05, 0xe9ebe9, 0.);
+            b.rod(Mat::PAINT, at(v, 0., 2.1), at(v, 1.4, 0.), 0.03, 0xd3d6d5, 0.);
+        }
+        b.rod(Mat::PAINT, at(-2.5, 0., 2.1), at(2.5, 0., 2.1), 0.05, 0xe9ebe9, 0.);
+        b.rod(Mat::PAINT, at(-2.5, 1.4, 0.03), at(2.5, 1.4, 0.03), 0.03, 0xd3d6d5, 0.);
+    }
+}
 /// Still green water between rough stones.
 fn pond(b: &Batch, land: &dyn Land, area: &[Point], mode: LightMode) {
     ground_by(land, area, &mut |[p, q, r], _| {
@@ -169,7 +262,7 @@ mod tests {
         assert!(SQUARES.len() > 30);
         for s in SQUARES.iter() {
             let [a, z] = s.span();
-            assert!(z[0] - a[0] < 260. && z[1] - a[1] < 260., "{}", s.way);
+            assert!(z[0] - a[0] < 300. && z[1] - a[1] < 300., "{}", s.way);
             assert!(!square_ground(a[0] - 1., a[1] - 1., 1.) || SQUARES.iter().any(|o| within(&o.area, a[0] - 1., a[1] - 1.)));
         }
         // The square at Pyeongchon.
