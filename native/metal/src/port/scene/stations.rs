@@ -261,6 +261,7 @@ pub mod platform_hedge;
 pub mod wall_gears;
 pub mod wall_calls;
 pub mod wangsimni_porch;
+pub mod wangsimni_room;
 pub mod wall_letters;
 pub mod line34_flights;
 pub mod idle_edge;
