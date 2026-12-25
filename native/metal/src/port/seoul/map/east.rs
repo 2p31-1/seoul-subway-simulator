@@ -3,7 +3,7 @@
 //! 땅 위의 선로 간격은 OSM에서 잰 표(data/gyeongui-spread.txt)를 따른다. 대곡~강매에는
 //! 경의중앙선, 서해선, 서울역 계통의 여섯 선로가 나란하고, 세 계통이 모두 경의중앙선
 //! 하행에서 잰 같은 값으로 자리를 찾는다.
-use super::{Shared, jungnang};
+use super::{Shared, jungnang, through};
 use super::loops::Loops;
 use super::roads::Road;
 use super::spread::Spread;
@@ -283,6 +283,9 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         let along = column(c, d, BACK).map_or(own, |gap| js::max(gap, NARROWEST));
         return mix(along, jungnang::gap(u), jungnang::trust(u));
     }
+    if let Some(near) = through::gap(c, s, d) {
+        return through::blend(column(c, d, BACK).map_or(own, |gap| js::max(gap, NARROWEST)), near);
+    }
     let out = past(c, d, s);
     let mut w = trust(c, d);
     if out < THROAT {
@@ -349,6 +352,9 @@ fn inner_forks(c: &Course, ends: &[f64]) -> Vec<f64> {
 /// 경의중앙선 안쪽에 나란한 두 선로. 대곡에서는 서해선, 행신과 강매에서는 서울역 계통이다.
 /// 능곡의 대피선은 식에 맡긴다.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
+    if let Some(x) = through::apart(c, c.nearest(d), d, false) {
+        return x;
+    }
     let own = own * widened(c, c.nearest(d));
     if let Some((full, share)) = looped(c, d, false) {
         return full * share;
@@ -385,6 +391,9 @@ fn looped(c: &Course, d: f64, far: bool) -> Option<(f64, f64)> {
 }
 /// 반대 선로의 대피선까지의 거리.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
+    if let Some(x) = through::apart(c, c.nearest(d), d, true) {
+        return gap_at(c, d) - x;
+    }
     if let Some((full, share)) = looped(c, d, true) {
         return gap_at(c, d) - full * share;
     }
@@ -394,6 +403,9 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
     }
 }
 pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64, far: bool) -> f64 {
+    if let Some(u) = through::toe(c, s, side, far) {
+        return s.d + side * u;
+    }
     let toe = s.siding.as_ref().and_then(|_| loops(c).toe(c, s, side, far));
     toe.map_or(own, |u| s.d + side * u)
 }

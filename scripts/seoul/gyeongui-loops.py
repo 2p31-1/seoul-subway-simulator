@@ -19,12 +19,12 @@ base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 
 STEP, FAR = 10, 700
-# 승강장 앞에서 대피선까지. 이 범위에 선로가 없으면 앱의 식을 그대로 쓴다. 대피선은 왼쪽,
-# 바깥 선로에 승강장이 있는 역의 통과선은 오른쪽이다.
+# 승강장 앞에서 왼쪽의 대피선까지. 이 범위에 선로가 없으면 앱의 식을 그대로 쓴다.
 LOOP = -1, 8, 14
-# 앱에 바깥 대피선이나 안쪽 통과선이 없거나, 자리를 따로 정한 역에는 거리를 적지 않는다.
-WITHOUT = {'K110', 'K117', 'K120', 'K123', 'K125', 'K138', 'K311', 'K314', 'K316', 'K318'}
-THROUGH = {'K123': (1, 3, 6), 'K125': (1, 3, 6), 'K135': (1, 8, 14), 'K137': (1, 8, 14)}
+# 앱에 바깥 대피선이 없거나, 자리를 따로 정한 역에는 거리를 적지 않는다.
+WITHOUT = {'K110', 'K117', 'K120', 'K138', 'K311', 'K314', 'K316', 'K318'}
+# 바깥 선로에 승강장이 있는 역의 통과선은 gyeongui-through.py가 적는다.
+THROUGH = {'K123', 'K125', 'K135', 'K137'}
 
 
 def profile(path, centre, tracks, road, half=90):
@@ -119,7 +119,7 @@ if __name__ == '__main__':
         back = base.trace(base.DATA[key]['back'])[0]
         for i, (code, name, *_) in enumerate(base.DATA[key]['stops']):
             d = base.station(key, name)
-            if key == 'Ki' and name not in ('능곡', '원종') or key == 'KcS' and d < base.station(key, '강매'):
+            if code in THROUGH or key == 'Ki' and name not in ('능곡', '원종') or key == 'KcS' and d < base.station(key, '강매'):
                 continue
             halves = [abs(base.station(key, base.DATA[key]['stops'][j][1]) - d) / 2 if 0 <= j < len(base.DATA[key]['stops']) else 0 for j in (i - 1, i + 1)]
             x, z, *_ = base.at(path, d)
@@ -129,8 +129,7 @@ if __name__ == '__main__':
                 d = base.foot(path, x, z)
             near = [s for s in lines if min(math.dist(s[0], (x, z)), math.dist(s[1], (x, z))) < 1100]
             other = base.foot(back, x, z)
-            which = THROUGH.get(code, LOOP)
-            both = [('down', profile(path, d, near, which)), ('up', profile(back, other, near, which))]
+            both = [('down', profile(path, d, near, LOOP)), ('up', profile(back, other, near, LOOP))]
             levels = [statistics.median(v for u, v in p.items() if abs(u) <= 90) for _, p in both if p]
             if levels and key != 'KcS' and code not in WITHOUT:
                 print('=', key, code, f'{sum(levels) / len(levels):.1f}')
