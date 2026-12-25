@@ -2386,7 +2386,7 @@
 {"id": "board-anyang", "route": "K1S", "dir": 1, "station": "안양", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "코레일 3색 LED: 사진 281"},
 {"id": "board-sogang", "route": "Kc", "dir": 1, "station": "서강대", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "코레일 지하역 LCD 한 장: 사진 32837"},
 {"id": "board-taepyeong", "route": "Kd", "dir": 1, "station": "태평", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "코레일 지하역 LCD 한 장: 사진 561"},
-{"id": "board-sadang", "route": "K4", "dir": 1, "station": "사당", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "LCD 두 장: 사진 349"},
+{"id": "board-sadang", "route": "K4", "dir": 1, "station": "사당", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "LCD 두 장: 사진 349"},
 {"id": "board-onsu", "route": "K7", "dir": 1, "station": "온수", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "LCD 두 장: 사진 344"},
 {"id": "board-seongnam", "route": "K7", "dir": 1, "station": "석남", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "LCD 한 장: 사진 302"},
 {"id": "board-maeheon", "route": "Kg", "dir": 1, "station": "양재시민의숲", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "LCD 두 장: 사진 994"},
