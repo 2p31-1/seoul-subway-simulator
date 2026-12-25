@@ -2289,7 +2289,14 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let far = if id == "P176" { ONYANG_WIDTH + 1.72 } else { 2.36 };
         let left = js::min(lo, out - far);
         let right = js::max(hi, gap_at(c, st.d) - out + far);
-        let wide = if tall { 0.5 } else { 0. };
+        // The rear walls of the platforms reach down past the deck, 3 cm in front of it.
+        let wide = if tall {
+            0.5
+        } else if WEB_LOOK {
+            0.
+        } else {
+            -0.03
+        };
         lay_deck(b, st, aprons, a, z, left - wide, right + wide, 0x767771);
         // The frames take the survey of the station, without either side's.
         let plain = Look { beam: common.beam, ceiling: common.ceiling, ..look(route, id, 0., None) };
