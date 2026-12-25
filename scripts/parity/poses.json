@@ -2045,6 +2045,7 @@
 {"id":"line56-622-m3","route":"K6","station":"합정","view":"free","spot":[34,5.0,2.75],"yaw":180,"pitch":8,"tags":["line56","station"],"note":"합정 승강장 가운데의 평천장"},
 {"id":"line56-640-m1","route":"K6","station":"고려대","view":"free","spot":[-34,5.0,2.75],"yaw":0,"pitch":8,"tags":["line56","station"],"note":"고려대 승강장 가운데의 평천장"},
 {"id":"line56-640-m2","route":"K6","station":"고려대","view":"free","spot":[-14,5.0,2.75],"yaw":0,"pitch":8,"tags":["line56","station"],"note":"고려대 승강장 가운데의 평천장"},
+{"id":"line56-631-m2","route":"K6","station":"한강진","view":"free","spot":[-14,5.0,2.75],"yaw":0,"pitch":8,"tags":["line56","station"],"note":"한강진 계단 앞의 안내판, 휘어 오르는 벽 옆"},
 {"id":"line56-640-m3","route":"K6","station":"고려대","view":"free","spot":[34,5.0,2.75],"yaw":180,"pitch":8,"tags":["line56","station"],"note":"고려대 승강장 가운데의 평천장"},
 {"id":"way56-548-hall","route":"K5","station":"강동","view":"free","spot":[-23,-3,8.0],"yaw":0,"tags":["line56","station"],"note":"강동 대합실"},
 {"id":"line56-512-back","route":"K5","station":"김포공항","dir":-1,"view":"free","spot":[-20,-2,8.24],"yaw":0,"tags":["line56","station"],"note":"김포공항 대합실, 반대 방향의 자리로"},

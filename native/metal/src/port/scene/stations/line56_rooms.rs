@@ -6,7 +6,7 @@
 //! 922 (Gongdeok), 18520 (Samgakji); walls across the vault 2977 and 2981
 //! (Hapjeong), 25292 (Korea University). Sizes are read off these against doors
 //! 2.1 m high; how far the flat part reaches is an estimate.
-use super::platform_form::Form;
+use super::platform_form::{Form, wall_lean};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::Platform;
 use crate::geom::Color;
@@ -309,6 +309,15 @@ pub fn way_board(b: &Batch, st: &Platform, [d, x, h]: [f64; 3], ceiling: f64, s:
         b.box_(Mat::STEEL, d, x + off, (ceiling + h + high / 2.) / 2., 0.03, ceiling - h - high / 2., 0.03, 0x2c2f32);
     }
     true
+}
+/// How far to lower the board at the foot of the stairs, and how far to move it
+/// from a wall that leans in, so that its upper corner stays clear (#2977,
+/// #25292). `h` is the height of its middle above the platform and `room` the
+/// free width beside it at the floor. None beside an upright wall.
+pub fn board_by_leaning_wall(form: &Form, [depth, top]: [f64; 2], h: f64, room: f64) -> Option<[f64; 2]> {
+    const DROP: f64 = 0.2;
+    let lean = wall_lean(form, depth, top)?;
+    Some([DROP, js::max(0., lean.at(h - DROP + 0.28) + 0.05 - room)])
 }
 const DUCT: f64 = 0.27;
 /// Lower half of the duct under the ridge at Gunja (18460, 21396).
