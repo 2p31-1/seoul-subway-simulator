@@ -143,6 +143,23 @@ fn node(x: f64, z: f64) -> Node {
     ((x + 0.).to_bits(), (z + 0.).to_bits())
 }
 
+/// 선로에서 옆으로 떨어진 거리. 오른쪽이 양수다. 60 m 안에 선로가 없으면 없다.
+fn offset(c: &Course, x: f64, z: f64) -> Option<f64> {
+    let (mut best, mut out) = (60., None);
+    for pair in c.track.path.windows(2) {
+        let ([a, b, _], [u, v, _]) = (pair[0], pair[1]);
+        let (dx, dz) = (u - a, v - b);
+        let square = js::or(dx * dx + dz * dz, 1.);
+        let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / square));
+        let (p, q) = (x - a - dx * t, z - b - dz * t);
+        let far = js::hypot(&[p, q]);
+        if far < best {
+            (best, out) = (far, Some(far * js::or(js::sign(dx * q - dz * p), 1.)));
+        }
+    }
+    out
+}
+
 const BLOCK: f64 = 1024.;
 const NODES: usize = 32;
 /// Ceilings for the 32 m terrain vertices of one 1024 m block.
@@ -179,7 +196,17 @@ impl RoadGrade {
         // Look on past the ends: the map cuts streets into short pieces.
         let n = js::ceil(length / 2.);
         let inside = js::upto(0., n, 1.).any(|i| near(length * i / n));
-        inside && js::upto(-20., length + 20., 2.).filter(|t| near(*t)).count() <= 14
+        if !inside {
+            return false;
+        }
+        if js::upto(-20., length + 20., 2.).filter(|t| near(*t)).count() <= 14 {
+            return true;
+        }
+        // 비스듬히 건너는 길은 열차 자리 안에 오래 머문다. 앞뒤로 늘인 두 끝이 선로의
+        // 서로 다른 쪽에 있으면 건너는 길이다(관악역 남쪽의 만안로).
+        let side = |t: f64| offset(&self.course, r.x + dx * t, r.z + dz * t);
+        let half = js::max(0., 80. - length / 2.);
+        matches!((side(-half), side(length + half)), (Some(a), Some(b)) if a * b < 0. && js::min(js::abs(a), js::abs(b)) > 6.)
     }
     /// The levels of one road alone.
     fn edge(&self, r: &Road) -> Edge {

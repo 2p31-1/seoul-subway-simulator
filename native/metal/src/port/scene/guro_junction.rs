@@ -936,7 +936,11 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                                 let (f, k) = (rng.next(), rng.next());
                                 let u = mix(bed, mix(w, x, f), 0.06 + 0.94 * k);
                                 let g = put(f, u, mix(mix(level(w, h), level(x, y), f), mix(fill(h), fill(y), f), k));
-                                grass_tuft(b, g.x, g.y, g.z, 0.12 + 0.3 * rng.next(), rng.next() * 0.5, rng.next() * 6.);
+                                let (height, tint, turn) = (0.12 + 0.3 * rng.next(), rng.next() * 0.5, rng.next() * 6.);
+                                // A road that has only begun to climb still lies in the bed.
+                                if clear(g, g.y - 0.3, g.y + 0.6, 0., id) {
+                                    grass_tuft(b, g.x, g.y, g.z, height, tint, turn);
+                                }
                             }
                         }
                         if h < -0.7 && y < -0.7 {

@@ -20,7 +20,7 @@ const RED: f64 = rgb(0xd54450);
 const SEAL: f64 = rgb(0x11161c);
 const MASK: f64 = rgb(0x1b222e);
 
-const SILVER: Finish = Finish::new([0.39, 0.29, 0.052, 1.]);
+pub const SILVER: Finish = Finish::new([0.39, 0.29, 0.052, 1.]);
 
 // type Skin=(depth?:number)=>Surface
 

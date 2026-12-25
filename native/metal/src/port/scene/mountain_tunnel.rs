@@ -51,7 +51,8 @@ pub fn hill_bore(c: &Course) -> Option<[f64; 2]> {
 
 const SPRING: f64 = 2.12;
 const RISE: f64 = 5.03;
-const EDGE: f64 = 3.45;
+/// 바깥 선로의 중심에서 벽까지.
+pub const EDGE: f64 = 3.45;
 const JOINTS: i32 = 28;
 pub fn vault_point(gap: f64, i: f64) -> Vector2 {
     let theta = f64::from(i) * PI / f64::from(JOINTS);
@@ -120,6 +121,20 @@ struct Row {
 impl Row {
     fn place(&self, x: f64, y: f64) -> Vector3 {
         coord(&self.frame, x * self.side, y)
+    }
+}
+
+/// 길이나 집 앞에서 끊긴 둔덕을 바깥에서 안쪽으로 45도까지만 오르게 낮춘다. 굴의 바로 옆 1.7 m와 굴
+/// 위는 콘크리트를 덮어야 하므로 그대로 둔다.
+fn rest(points: &[ProfilePoint], line: &mut [f64], mid: f64, rim: f64) {
+    let outside = |j: usize, side: f64| (points[j][0] - mid) * side - rim;
+    for side in [-1., 1.] {
+        let mut order: Vec<usize> = (0..points.len()).filter(|&j| outside(j, side) > 1.8).collect();
+        order.sort_by(|p, q| outside(*q, side).total_cmp(&outside(*p, side)));
+        for pair in order.windows(2) {
+            let run = outside(pair[0], side) - outside(pair[1], side);
+            line[pair[1]] = js::min(line[pair[1]], line[pair[0]] + run);
+        }
     }
 }
 
@@ -203,6 +218,9 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let rock = js::sin(t * 0.28 + q * 0.47) * 0.36 + js::cos(q * 0.37 - t * 0.13) * 0.76;
         let crest = cy + ry + 1.7 + 6. * smoothstep(3., 48., t) + rock - 0.11 * q.abs();
         let top = mix(lip, crest, smoothstep(0.5, 14., t));
+        // 노반이 땅보다 높은 곳에서도 둔덕이 절벽이 되지 않게, 높이 1에 1.9만큼 눕힌다(가장 가파른 곳이
+        // 약 38도). 기울기는 추정이다.
+        let width = if b.course.line.shared { js::max(width, js::min(38., 1.9 * (top - floor))) } else { width };
         let weight = 1. - smoothstep(0., width, side);
         // The lane at Maseok runs along an open field atop the bore. Grade
         // the last metres across the skew road, avoiding sawtooth shoulders
@@ -263,9 +281,13 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let mut heights = Vec::with_capacity((parts as usize + 1) * points.len());
         for i in 0..=parts as usize {
             let row = row(lo + (hi - lo) * i as f64 / parts);
+            let levels: Vec<f64> = points.iter().map(|&[x, ..]| ground(&row, x)).collect();
+            let mut line: Vec<f64> = levels.iter().enumerate().map(|(j, level)| height(&row, j, *level)).collect();
+            if b.course.line.shared {
+                rest(points, &mut line, mid, rim);
+            }
             for (j, &[x, ..]) in points.iter().enumerate() {
-                let level = ground(&row, x);
-                let y = height(&row, j, level);
+                let (level, y) = (levels[j], line[j]);
                 if y > -0.5 || (x - mid).abs() > rim {
                     plant(&row, x, y, level);
                 }
@@ -275,7 +297,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let next = Cell::new(0);
         let height = |_: f64, _: f64, _: f64| heights[next.replace(next.get() + 1)];
         let lum = |s: f64, x: f64, _: f64| 1. + 0.19 * js::cos(x * 0.63 + s * 0.42) + 0.14 * js::sin(s * 0.3 - x * 0.4);
-        b.sweep_with(Mat::STONE, lo, hi, points, color, 4., step, Sweep { lum: Some(&lum), uv_origin: d, height: Some(&height), ..Default::default() });
+        b.sweep_with(super::season::turf(b, Mat::STONE), lo, hi, points, color, 4., step, Sweep { lum: Some(&lum), uv_origin: d, height: Some(&height), ..Default::default() });
     };
     surface(0.5, reach, &profile, &|row, j, level| slope(row, profile[j][0], profile[j][1], level), 0x5e9073, 3.);
     // Sink the bridge seat into the ground without drawing a face across

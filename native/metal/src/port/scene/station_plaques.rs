@@ -6,7 +6,7 @@ use super::stations::column_sheet::column_sheet;
 use super::stations::express_plaques::{express_plaque, island_plate, post_strip};
 use super::stations::metro_pillar::metro_pillar;
 use super::stations::line2_signs::elevated_plaque;
-use super::stations::line_plaques::line_plaque;
+use super::stations::line_plaques::{line_plaque, standing_board};
 use super::sign_readings::{reading, readings};
 use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, Outline, Pen};
 use crate::course::Platform;
@@ -1463,6 +1463,9 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
 pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
     if st.outside && matches!(&*line.code, "K4" | "Kc" | "Kf") && st.stop.code != "K114" {
         return line_plaque(line, st);
+    }
+    if line.code.starts_with("K1") && st.stop.code == "P172" {
+        return Some(standing_board(&st.stop));
     }
     if line.code == "Km" {
         return Some(goldline(&st.stop));

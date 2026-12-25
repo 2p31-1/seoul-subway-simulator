@@ -5,6 +5,7 @@ use super::open_station::Apron;
 use super::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use super::seoul_facades::{FOLIAGE, tree};
 use super::way::{gap_at, siding_at};
+use crate::seoul::map::l1::open_roads;
 use crate::course::{Course, Frame, Platform};
 use crate::js;
 use crate::lines::{clamp, smoothstep};
@@ -458,7 +459,11 @@ fn four_yard(b: &Batch, st: &Platform, plan: &Four, a: f64, z: f64) {
     let [own, far] = plan.sides(c);
     b.sweep(ballast(&b.kit), p, q, &[P(-own - 2.6, -0.6), P(gap + far + 2.6, -0.6)], 0xb9b2a4, 1.48, 2.);
     for x in [plan.near / 2., gap - plan.near / 2.] {
-        let half = |_: f64| plan.near / 2. - RIM;
+        // The roads draw together again before the ends of the platforms.
+        let half = |d: f64| {
+            let roads = open_roads(c, d).into_iter().flatten().map(|[r, _]| r).chain([0., gap_at(c, d)]);
+            js::max(0.5, js::min(plan.near / 2., roads.map(|r| js::abs(r - x)).fold(f64::INFINITY, js::min)) - RIM)
+        };
         let hall = roofless(&st.stop.code);
         low_platform(b, st, a, z, Low { wrap: st.stop.code == "P165", from: -122., to: 122., hall, paving: plan.paving, green: true, axis: &|_| x, half: &half });
     }

@@ -7,7 +7,7 @@ use super::han::han_position;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::soffit_at;
-use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, mains_beside, mast_beside, neighbour_roads, road_beside};
+use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
 use super::wide_yards::mast_between;
@@ -713,9 +713,12 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         left = west.map(|x| js::min(left, x)).or(mains[0]).map_or(left, |x| x - 2.41);
         right = east.map(|x| js::max(right, x)).or(mains[1]).map_or(right, |x| x + 2.41);
     }
-    // Under the flyover south of Gangmae the wires hang below its deck, and a mast would come up through it.
+    // Under the flyovers south of Gangmae and beyond Hanyang Univ. at Ansan the wires hang below the deck,
+    // and a mast would come up through it.
     let over = |r: &Neighbour| (4. ..9.).contains(&r.rise(&c, d)) && (left - 2.2..right + 2.2).contains(&r.axis(&c, d));
-    if shared && c.line.code == "KcS" && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
+    // So do those of Line 1 below the flyover of the Mangu Line north of Cheongnyangni.
+    let below = matches!(&*c.line.code, "KcS" | "Kd") || c.line.code.starts_with("K1") && matches!(&*c.nearest(d).stop.name, "회기" | "청량리");
+    if shared && below && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
         return;
     }
     if shared {
@@ -724,6 +727,9 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
             beam_end(&c, d, rails, x, side).or_else(|| mast_beside(&c, d, rails, end, side)).unwrap_or(x)
         };
         (left, right) = (place(left, ends[0], -1.), place(right, ends[1], 1.));
+        // Nor in the doors of the next line's platform, as beside the Gyeongchun Line at Sangbong.
+        let clear = |x: f64| island_middle(&c, d, x).filter(|m| rails.iter().all(|r| js::abs(r - m) >= 2.41)).unwrap_or(x);
+        (left, right) = (clear(left), clear(right));
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {

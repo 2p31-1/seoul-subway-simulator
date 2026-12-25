@@ -154,10 +154,9 @@ static WANG_SHARED: &[Branch] = &[
         ..PLAIN
     },
     Branch {
-        // OSM joins it to the Bundang main at -257. That main is still 4 m down in its cutting
-        // there: its climb out from under the river is an estimate. The track ends before the wall.
-        id: TAIL,
-        points: &[[-554., 9.1], [-336., 8.96], [-318., 9.4]],
+        id: 1465570749.,
+        to: Some(405479643.),
+        points: &[[-554., 9.1], [-336., 8.96], [-304., 10.37], [-275., 13.94], [-257., 15.34]],
         ..PLAIN
     },
     Branch {
@@ -181,8 +180,6 @@ static WANG_SHARED: &[Branch] = &[
         ..PLAIN
     },
 ];
-/// The tail track between the two lines.
-const TAIL: f64 = 1465570749.;
 /// The spurs beyond the Bundang mains, which they leave.
 const SPURS: [f64; 2] = [778783885., 672855094.];
 /// How far the Bundang mains beside the yard lie below the Jungang rails, 0 or less.
@@ -636,7 +633,7 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
             continue;
         }
         let Some(id) = id else {
-            if old && path.id != 319981385. || shared(c) && path.id == TAIL && s < 0. {
+            if old && path.id != 319981385. {
                 b.box_(Mat::STEEL, d, x(d), 0.31, 2.17, 0.82, 0.39, 0x594630);
                 b.box_(Mat::PAINT, d, x(d), 0.74, 2.24, 0.23, 0.46, 0xc6422f);
                 b.box_(Mat::PAINT, d, x(d), 0.74, 0.58, 0.23, 0.51, 0xeee5d6);
