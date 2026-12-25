@@ -1640,8 +1640,10 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         }
         if st.stop.code == "123" {
             // Covered stairs on both sides; the south one hides three of the piers.
+            // The north one starts at the tall block (#27013). The south one ends
+            // at exit 2 on the map, with the hall reaching on past it (#1175, #1439).
             let north = s == c.dir;
-            let top = st.d + c.dir * if north { -22.6 } else { -7.4 };
+            let top = st.d + c.dir * if north { -22.6 } else { -58. };
             if !north {
                 hoegi_piers(b, a, z, edge, s, &axis, span(top + s * -2., top + s * 25.5));
             }
