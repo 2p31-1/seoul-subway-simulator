@@ -130,6 +130,17 @@ fn snow_gathers_where_the_wipers_turn() {
     assert!(s.spots.iter().any(|p| p.snow > 0.75), "a ridge");
 }
 #[test]
+fn the_wind_leaves_less_snow_on_the_glass() {
+    let most = |speed: f64, strength: f64| {
+        let mut s = screen("K4");
+        (0..4).for_each(|_| s.settle(Shower { strength, snow: true, speed, auto: false }));
+        s.spots.iter().map(|p| p.snow).fold(0., f32::max)
+    };
+    let [still, slow, fast] = [0., 8., 20.].map(|v| most(v, 1.));
+    assert!(still > slow && slow > fast && fast > 0.05 && still < 0.45, "{still} {slow} {fast}");
+    assert!(most(0., 2.) > still);
+}
+#[test]
 #[ignore = "a measurement"]
 fn a_step_of_the_glass() {
     let mut s = screen("K3");
