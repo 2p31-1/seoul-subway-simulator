@@ -261,6 +261,9 @@ fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, start: f64, labels: &
             b.rod(Mat::PAINT, point(t, q, 0.62), point(t, q, lift), 0.045, paint, 0.09);
         }
     }
+    if !WEB_LOOK {
+        stair_cladding(b, [foot, x, f], s, w / 2. + 0.09, top);
+    }
     let e = w / 2. + 0.24;
     let cover = lift + 0.1;
     b.quad(Mat::BASE, point(start, -e, cover), point(1., -e, cover), point(1., e, cover), point(start, e, cover), 0x7f8c90, 1.);
@@ -270,6 +273,31 @@ fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, start: f64, labels: &
         b.box_(Mat::STEEL, foot - s * 0.62, x + k * 0.8, (VALLEY + f + 2.71) / 2., 0.048, VALLEY - f - 2.71, 0.048, 0x899393);
     }
     b.box_(Mat::BUMPS, foot - s * 0.55, x, f + 0.011, w, 0.024, 0.33, WHITE);
+}
+
+/// Boards below the parapets of a flight and a panelled wall with the door of a
+/// store room behind its head, where the solid steps would show bare cement.
+/// The common model of these stations; the door is an estimate.
+fn stair_cladding(b: &Batch, [foot, x, f]: [f64; 3], s: f64, half: f64, top: f64) {
+    const BOARD: u32 = 0xd3cdbf;
+    const SEAM: u32 = 0xa7a296;
+    for k in [-1., 1.] {
+        let at = |t: f64, y: f64| b.coord(foot + s * FLIGHT * t, x + k * half, y);
+        // Two triangles over the wedge, facing both ways.
+        for [t, u] in [[0., 1.], [1., 0.]] {
+            b.quad(Mat::BASE, at(1., top), at(t, f), at(0.5, f), at(u, f), BOARD, 1.2);
+        }
+    }
+    let back = foot + s * (FLIGHT + 0.03);
+    let face = back + s * 0.036;
+    b.box_(Mat::BASE, back, x, (f + SLAB) / 2., 2. * half + 0.04, SLAB - f, 0.06, BOARD);
+    for y in js::upto(f + 1.1, SLAB, 1.1) {
+        b.box_(Mat::BASE, face, x, y, 2. * half, 0.014, 0.012, SEAM);
+    }
+    b.box_(Mat::BASE, face, x, f + 0.07, 2. * half + 0.04, 0.14, 0.02, 0x55585a);
+    b.box_(Mat::PAINT, face, x, f + 1.05, 1., 2.1, 0.03, 0x8d9496);
+    b.box_(Mat::PAINT, face + s * 0.012, x, f + 1.03, 0.88, 2., 0.03, 0xb4babb);
+    b.box_(Mat::STEEL, face + s * 0.05, x + 0.34, f + 1., 0.12, 0.03, 0.04, 0xc7c9c5);
 }
 
 /// Top of the sheets over a platform, blue at most stations. Pale grey at
