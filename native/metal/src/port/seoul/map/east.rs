@@ -295,7 +295,7 @@ fn measured(c: &Course, d: f64, s: &Platform, own: f64) -> f64 {
     let mut w = trust(c, d);
     if out < THROAT {
         // 승강장 끝선은 역에 하나라서, 굴이나 표의 끝이 바로 앞이어도 간격은 승강장을 따라
-        // 하나다. 승강장 배치가 OSM과 달라 간격만 옮길 수 없는 춘천은 식의 값을 둔다.
+        // 하나다. 표가 정차점에서 끝나는 춘천은 승강장 배치의 값(split_side.rs)을 쓴다.
         let own = held(c, s, BACK).is_none() || c.line.code.starts_with("Kf") && s.stop.code == "P140";
         w = mix(if own { 0. } else { trust(c, s.d) }, w, smoothstep(0., THROAT, out));
     }
