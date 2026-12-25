@@ -19,7 +19,7 @@ const LEAST: f64 = 0.06;
 /// 비탈의 끝을 땅속으로 묻는 깊이.
 const SUNK: f64 = 0.05;
 /// 이보다 낮은 비탈은 둘레의 땅과 같은 색이다.
-const LEVEL: f64 = 0.8;
+const LEVEL: f64 = 1.2;
 const STEP: f64 = 4.;
 
 /// 보도 한 토막의 바깥 가장자리.
@@ -29,19 +29,21 @@ pub struct Brink<'a> {
     /// 보도 바깥 가장자리의 `q`.
     pub edge: f64,
     pub sign: f64,
+    /// 가장자리의 윗면. 도로면에서 잰다.
+    pub top: f64,
     pub ground: &'a dyn Fn(f64, f64) -> f64,
     /// 비탈을 놓을 수 없는 자리: 다른 도로, 선로, 물, 출구.
     pub taken: &'a dyn Fn(f64, f64) -> bool,
 }
 /// 보도 윗면.
-const TOP: f64 = 0.135;
+pub const TOP: f64 = 0.135;
 
 /// 위와 아래 가장자리의 점. 놓을 수 없거나 필요 없으면 없다.
 fn slope(side: &Brink, t: f64) -> Option<[Vector3; 2]> {
     RUNS.into_iter().find_map(|run| slope_of(side, t, run))
 }
 fn slope_of(side: &Brink, t: f64, run: f64) -> Option<[Vector3; 2]> {
-    let top = (side.at)(t, side.edge, TOP);
+    let top = (side.at)(t, side.edge, side.top);
     let mut drop = top.y - (side.ground)(top.x, top.z);
     if drop.is_nan() || drop < LEAST {
         return None;
@@ -52,7 +54,7 @@ fn slope_of(side: &Brink, t: f64, run: f64) -> Option<[Vector3; 2]> {
         if !(LEAST..=MOST).contains(&drop) {
             return None;
         }
-        foot = (side.at)(t, side.edge + side.sign * drop * run, TOP);
+        foot = (side.at)(t, side.edge + side.sign * drop * run, side.top);
         foot.y = (side.ground)(foot.x, foot.z) - SUNK;
         drop = top.y - foot.y;
     }
@@ -145,7 +147,7 @@ mod tests {
     use super::*;
 
     fn side<'a>(sign: f64, at: &'a dyn Fn(f64, f64, f64) -> Vector3, ground: &'a dyn Fn(f64, f64) -> f64, taken: &'a dyn Fn(f64, f64) -> bool) -> Brink<'a> {
-        Brink { at, edge: sign * 6., sign, ground, taken }
+        Brink { at, edge: sign * 6., sign, top: TOP, ground, taken }
     }
 
     #[test]
