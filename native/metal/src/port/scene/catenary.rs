@@ -11,6 +11,7 @@ use super::stations::gyeongin_halls::soffit_at;
 use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
+use super::way::gap_at;
 use super::wide_yards::mast_between;
 use crate::course::Course;
 use crate::js;
