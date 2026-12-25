@@ -170,6 +170,24 @@ fn people_walk_from_every_exit_to_the_pavement() {
                     println!("  설 자리 없음 {} {}: 발치의 높이 {:.1?}, 둘레 {:.1?}", e.station, e.exit, site.at((0, 0)).iter().map(|y| y - high).collect::<Vec<_>>(), around.iter().map(|y| f64::from(*y) / 10.).collect::<Vec<_>>());
                 }
                 if found != Walk::Free {
+                    // 끊긴 자리를 찾을 단면. 입구의 가운데와 두 옆에서 앞으로, 그리고 앞 0.9 m에서 옆으로. 높이는 문턱 밑의 땅에서 잰다.
+                    let ground = seoul_port::scene::subway_entrances::threshold(&*land, e).unwrap_or(high);
+                    println!("  단면 {} {}: 문턱 {:.2}, 올린 바닥 {high:.2}, 땅 {:.2}", e.station, e.exit, ground, land.ground(e.x, e.z));
+                    let ways = [("앞", [0., 0.], [0., -1.]), ("앞-", [-e.width / 2., 0.], [0., -1.]), ("앞+", [e.width / 2., 0.], [0., -1.]), ("옆-", [0., -0.6], [-1., 0.]), ("옆+", [0., -0.6], [1., 0.])];
+                    for (name, from, out) in ways {
+                        let row: Vec<String> = (0..14)
+                            .map(|i| {
+                                let d = f64::from(i) * 0.5;
+                                let (u, w) = (from[0] + out[0] * d, v + from[1] + out[1] * d);
+                                let (x, z) = (e.x + co * u + s * w, e.z - s * u + co * w);
+                                let k = [(x, 0), (z, 1)].map(|(p, a)| ((p - site.middle[a]) / CELL).round() as i32);
+                                let list: Vec<String> = site.at((k[0], k[1])).iter().map(|y| y - high).filter(|y| y.abs() < 4.).map(|y| format!("{y:.2}")).collect();
+                                let paved = land.paving(x, z);
+                                format!("{}{}", list.join("/"), if paved.is_finite() { format!("(보도 {:.2})", paved - high) } else { String::new() })
+                            })
+                            .collect();
+                        println!("    {name} {}", row.join(" | "));
+                    }
                     failed.push(format!("{key} {} {} {found:.2?}", e.station, e.exit));
                 }
             }
