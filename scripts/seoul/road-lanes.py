@@ -256,6 +256,7 @@ for p, all_of in moves.items():
         joint[p] = 0., 0.
     elif len(all_of) > 1:
         joint[p] = tuple(sum(d[k] for d, _ in all_of)/len(all_of) for k in (0, 1))
+placed = []
 for line, lanes, want, name in planned:
     at = [0.]
     for r in line:
@@ -280,10 +281,51 @@ for line, lanes, want, name in planned:
     for a, b, c, r, o in zip(points, points[1:], points[2:], line, line[1:]):
         h = math.atan2(c[1] - b[1], c[0] - b[0]) - math.atan2(b[1] - a[1], b[0] - a[0])
         bends.append(max(-127, min(127, round(math.remainder(h, math.tau)*100))) if o.begin or r.end else 0)
+    placed.append((line, lanes, points, bends, name))
+
+# 고치지 않는 줄기도 버스차로는 받는다. 모양은 그대로 둔다.
+known = {id(line) for line, *_ in placed}
+for line in chains:
+    if id(line) not in known and any(r.forward > 2 for r in line):
+        name = next((r.name for r in line if r.name), '')
+        placed.append((line, [r.forward for r in line], nodes_of(line), None, name))
+
+# 중앙버스차로는 중앙 정류장 사이로 이어진다. 정류장은 버스차로 오른쪽의 섬이라 그 방향의 차도 안이나 옆에 있다.
+islands = [(s['x'], s['z']) for s in json.loads((PORT/'bus-stops.json').read_text())['stops'] if s['type'] == '중앙차로']
+served = defaultdict(list)
+for x, z in islands:
+    best = None
+    for k, (line, lanes, points, _, _) in enumerate(placed):
+        at = 0
+        for n, p, q in zip(lanes, points, points[1:]):
+            l = math.dist(p, q)
+            dx, dz = (q[0] - p[0])/l, (q[1] - p[1])/l
+            t, side = (x - p[0])*dx + (z - p[1])*dz, (z - p[1])*dx - (x - p[0])*dz
+            if -2 < t < l + 2 and n > 2 and not line[0].bridge and abs(side) < width(n)/2 + 4 and (not best or abs(side) < best[0]):
+                best = abs(side), k, at + t
+            at += l
+    if best:
+        served[best[1]].append(best[2])
+count['중앙 정류장이 붙은 줄기'], count['붙은 중앙 정류장'] = len(served), sum(map(len, served.values()))
+for k, (line, lanes, points, bends, name) in enumerate(placed):
+    spans = []
+    for s in sorted(served.get(k, [])):
+        if spans and s - spans[-1][1] < 1800:
+            spans[-1][1] = s + 350
+        else:
+            spans.append([s - 350, s + 350])
+    run = 0
     far = line[0].chain/10
     for i, (r, n, p, q) in enumerate(zip(line, lanes, points, points[1:])):
-        if n < r.forward or math.dist(p, r.key[:2]) + math.dist(q, r.key[2:]) > .05:
-            table[tuple(r.key)] = (*p, *q, width(n) if n < r.forward else r.width, n, round(far*10), bends[i - 1] if i else r.begin, bends[i] if i < len(bends) else r.end, bus_lane(r, name, n))
+        middle = run + math.dist(p, q)/2
+        run += math.dist(p, q)
+        bus = 2 if n > 2 and any(a < middle < b for a, b in spans) else bus_lane(r, name, n)
+        length['중앙버스차로'] += math.dist(p, q)*(bus == 2)
+        if bends is None:
+            if bus != r.bus:
+                table[tuple(r.key)] = (*p, *q, r.width, n, r.chain, r.begin, r.end, bus)
+        elif n < r.forward or bus != r.bus or math.dist(p, r.key[:2]) + math.dist(q, r.key[2:]) > .05:
+            table[tuple(r.key)] = (*p, *q, width(n) if n < r.forward else r.width, n, round(far*10), bends[i - 1] if i else r.begin, bends[i] if i < len(bends) else r.end, bus)
         far += math.dist(p, q)
 # 지하차도는 이어지는 도로를 따라간다.
 ends = {}
