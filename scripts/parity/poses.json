@@ -1032,6 +1032,7 @@
 {"id":"marks-front-k3","route":"K3","dir":1,"station":"옥수","offset":350,"view":"free","spot":[108.5,2.6,2.3],"yaw":-163,"fov":42,"tags":["free","train","marks"],"note":"3호선 앞면의 마크 자리"},
 {"id":"marks-front-k4","route":"K4","dir":1,"station":"반월","offset":400,"view":"free","spot":[108.5,2.6,2.3],"yaw":-163,"fov":42,"tags":["free","train","marks"],"note":"4호선 앞면의 마크 자리"},
 {"id":"marks-front-k5","route":"K5","dir":1,"station":"광화문","offset":320,"view":"free","spot":[88.5,2.6,2.3],"yaw":-163,"fov":42,"tags":["free","train","marks"],"note":"5호선 앞면의 마크 자리"},
+{"id":"marks-front-k6","route":"K6","dir":1,"station":"봉화산","offset":-400,"view":"free","spot":[90,0,2.2],"yaw":180,"pitch":0,"fov":26,"tags":["free","train","marks"],"note":"6호선 앞면의 이름. 흰 판이 없다"},
 {"id":"marks-front-k7","route":"K7","dir":1,"station":"자양","offset":-300,"view":"free","spot":[88.5,2.6,2.3],"yaw":-163,"fov":42,"tags":["free","train","marks"],"note":"7호선 앞면의 마크 자리"},
 {"id":"marks-front-k9","route":"K9","dir":1,"station":"개화","offset":60,"view":"free","spot":[68.5,2.6,2.3],"yaw":-163,"fov":42,"tags":["free","train","marks"],"note":"9호선 앞면의 마크 자리"},
 {"id":"marks-front-ka","route":"Ka","dir":1,"station":"계산","offset":300,"view":"free","spot":[80.5,2.6,2.3],"yaw":-163,"fov":42,"tags":["free","train","marks"],"note":"인천 1호선 앞면의 마크 자리"},
