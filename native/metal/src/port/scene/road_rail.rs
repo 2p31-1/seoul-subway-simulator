@@ -91,6 +91,11 @@ pub fn level_openings(c: &Course) -> Vec<[f64; 2]> {
     let open = !WEB_LOOK;
     if open { levels(c).0.iter().map(|l| [l.d, open_half(l.name)]).collect() } else { vec![] }
 }
+/// 건널목 둘레의 땅은 선로와 같은 높이다. 사진 41255, 27186, 46462, 2505, 42716의 백마에는 철망뿐이고 벽이 없다.
+/// 땅의 자료가 거칠어 조금 높게 나와도 절토의 옹벽을 세우지 않는다. 거리와 높이는 추정.
+pub fn flat_at_level(c: &Course, d: f64, upper: f64) -> bool {
+    upper < 1.5 && level_openings(c).iter().any(|[at, _]| js::abs(d - at) < 150.)
+}
 /// `a`에서 `z`까지에서 건널목의 길을 뺀 나머지.
 pub fn beside_levels(c: &Course, a: f64, z: f64) -> Vec<(f64, f64)> {
     let mut out = vec![(a, z)];
@@ -247,8 +252,18 @@ mod tests {
             let built = [k - 1., k, k + 1.].map(|k| track_section(c, &kit, k * 60., (k + 1.) * 60.).model);
             let sweeps = built.iter().flat_map(|m| &m.draws).filter(|d| d.instances.is_empty() && (!concrete || d.material == Mat::CEMENT));
             let shapes = sweeps.filter_map(|d| if let Shape::Standard(g) = &d.shape { Some(g.clone()) } else { None });
+            // 상자로 놓은 벽도 본다. 기둥처럼 짧은 것은 아니다.
+            let boxes = built.iter().flat_map(|m| &m.draws).filter(|d| !concrete || d.material == Mat::CEMENT).flat_map(|d| &d.instances);
+            let long = boxes.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| [m[0], m[2]].iter().any(|v| js::hypot(&[v[0], v[2]]) > 2.));
+            let corners = long.flat_map(|m| {
+                (0..8).map(move |k| {
+                    let half = |axis: usize| if k >> axis & 1 == 0 { -0.5 } else { 0.5 };
+                    std::array::from_fn(|r| m[3][r] + (0..3).map(|axis| m[axis][r] * half(axis)).sum::<f64>())
+                })
+            });
             shapes
                 .flat_map(|g| g.vertices.iter().map(|v| v.position.map(f64::from)).collect::<Vec<_>>())
+                .chain(corners)
                 .map(|[u, y, v]| [(u - x) * f.dx + (v - z) * f.dz, (v - z) * f.dx - (u - x) * f.dz, y - f.y])
                 .collect()
         };
