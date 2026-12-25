@@ -223,7 +223,7 @@ fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], l
     let x = (l + r) / 2.;
     let shuttle = numbers.len() == 1;
     b.sweep(Mat::CEMENT, start, end, &[P(l, -0.46), P(l, h - 0.16), P(r, h - 0.16), P(r, -0.46)], 0xaaa99f, 2.3, 3.2);
-    b.sweep(Mat::GRANITE, start, end, &[P(l, h - 0.17), P(l, h), P(r, h), P(r, h - 0.17)], 0xe7e4df, 2., 3.2);
+    b.sweep(shell::floor(b, true), start, end, &[P(l, h - 0.17), P(l, h), P(r, h), P(r, h - 0.17)], 0xf2f1ee, shell::SLABS, 3.2);
     for d in [start, end] {
         b.box_(Mat::CEMENT, d, x, h * 0.5 - 0.24, r - l, h + 0.48, 0.11, 0x9f9e98);
     }
