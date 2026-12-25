@@ -41,6 +41,16 @@ impl TrainSpec {
         let turned = is_turned(car, self.count as usize);
         (0..self.doors.len()).map(move |k| door_of(&self.doors, turned, k))
     }
+    /// The doors of a car that people use. Behind the front door of the last car of
+    /// the AREX express there is only luggage.
+    /// https://2427junction.com/koreaseoularex1000.html
+    pub fn ways_in(&self, car: usize) -> Vec<f64> {
+        let mut doors: Vec<f64> = self.doors_of(car).collect();
+        if self.code == "KeX" && is_turned(car, self.count as usize) {
+            doors.pop();
+        }
+        doors
+    }
     /// The doors of the whole train, as distances ahead of its middle.
     pub fn all_doors(&self) -> impl Iterator<Item = f64> + '_ {
         let ahead = move |car: usize| ((self.count - 1.) / 2. - car as f64) * self.length;

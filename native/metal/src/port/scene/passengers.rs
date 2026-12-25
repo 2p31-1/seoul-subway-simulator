@@ -41,7 +41,7 @@ use crate::material::Surfaces;
 use crate::model::{ModelId, SceneSink};
 use crate::simulation::ARRIVAL_WINDOW;
 use crate::train::airport_interior::AIRPORT_BENCH;
-use crate::train::express_interior::{PLACES, ROWS, row};
+use crate::train::express_interior::{PLACES, ROWS, row, rows};
 use crate::train::line5::line_five_bench;
 use crate::train::saloon_profile::{
     SeatKind, has_long_bench, light_rail_profile, moulded_seat, saloon_profile, seat_kind,
@@ -322,6 +322,12 @@ impl Passengers {
         };
         self.seat_load = Some(density);
         let movement = self.boarding.update(s, st, t.cars.len() * t.doors.len(), load, end_time);
+        if c.line.train.code == "KeX"
+            && let Some(door) = self.boarding.doors.last_mut()
+        {
+            // Only luggage goes through this one.
+            (door.aboard, door.entering, door.waiting, door.leaving) = (None, None, None, false);
+        }
         let now = s.elapsed + end_time;
         let moment = Moment { now, car, movement, enabled, eye: [eye.x, eye.y, eye.z] };
         if self.last == Some(moment) {
@@ -623,7 +629,7 @@ fn row_riders(car: usize, rear: bool, density: f64) -> Vec<SeatedRider> {
             for k in 0..ROWS {
                 for x in PLACES {
                     who += 1;
-                    let Some(person) = next.next(true) else { continue };
+                    let Some(person) = next.next(rows(end, rear).contains(&k)) else { continue };
                     // There are no seats kept for the old, who sit among the others.
                     let old = who % 7 == 3;
                     let id = person.style as usize % if old { 2 } else { 8 } + if old { 8 } else { 0 };

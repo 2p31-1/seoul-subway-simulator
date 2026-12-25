@@ -45,6 +45,9 @@ pub struct Pose {
     orbit: Option<Orbit>,
     /// Eye and target in world coordinates.
     world: Option<[f64; 6]>,
+    /// The car of a passenger, counted from the front, and whether they sit.
+    car: usize,
+    seated: bool,
     /// Along the track from the train, to the right and up.
     spot: Option<[f64; 3]>,
     time: String,
@@ -133,6 +136,8 @@ impl Default for Pose {
             fov: None,
             orbit: None,
             world: None,
+            car: 0,
+            seated: false,
             spot: None,
             time: "12:00".into(),
             date: None,
@@ -419,6 +424,9 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
         signals.look(&s.course, time, s.position, s.speed);
     }
     world.switch_to(sim, mode, sink);
+    if mode == Mode::Passenger && (p.car > 0 || p.seated) {
+        world.passenger_choice(sim, p.car, p.seated, sink);
+    }
     let stand = match (p.orbit, p.world, p.spot) {
         _ if mode == Mode::Drone => p.orbit.map(|o| Stand::Orbit { radius: o.radius, height: o.height }),
         (_, Some([x, y, z, a, b, c]), _) => Some(Stand::World { eye: v3(x, y, z), target: v3(a, b, c) }),

@@ -78,7 +78,7 @@ pub struct Body {
     /// Lead-car eye positions, looking in the direction of travel.
     pub cab: Vector3,
     pub passenger: Vector3,
-    /// Centre of the rearmost door of a leading car, and of the last one, which
+    /// Centre of the rearmost door people use of a leading car, and of the last one, which
     /// runs turned round.
     pub last_doors: [f64; 2],
     /// How far the cab eye may move forwards and back.
@@ -90,7 +90,7 @@ impl Body {
         self.last_doors[usize::from(car > 0 && car + 1 == self.cars)]
     }
     /// Where a passenger stands in a car, beside its rearmost door.
-    fn standing(&self, car: usize) -> Vector3 {
+    pub fn standing(&self, car: usize) -> Vector3 {
         let Vector3 { x, y, z } = self.passenger;
         v3(x, y, z + (self.last_door(car) - self.last_doors[0]))
     }

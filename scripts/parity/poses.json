@@ -1882,6 +1882,8 @@
 {"id":"wall-kex-stand","route":"Ke","station":"서울역","service":"12:10","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"직통 객실 전체"},
 {"id":"wall-kex-day","route":"Ke","station":"서울역","service":"12:10","view":"passenger","fov":72,"offset":30000,"speed":100,"tags":["interior","train","passenger"],"note":"낮의 직통 객실과 승객"},
 {"id":"wall-kex-end","route":"Ke","station":"서울역","service":"12:10","view":"passenger","fov":72,"yaw":60,"pitch":-12,"tags":["interior","train","passenger"],"note":"직통 객실의 좌석 옆"},
+{"id":"wall-kex-bags","route":"Ke","station":"서울역","service":"12:10","view":"passenger","car":5,"yaw":180,"fov":72,"tags":["interior","train","passenger"],"note":"직통 마지막 칸, 좌석 네 줄 너머의 짐칸 벽"},
+{"id":"wall-kex-bags-seat","route":"Ke","station":"서울역","service":"12:10","view":"passenger","car":5,"seated":true,"fov":72,"tags":["interior","train","passenger"],"note":"직통 마지막 칸의 좌석에 앉은 눈"},
 {"id":"skin-k4-front","route":"K4","station":"동작","dir":-1,"offset":848,"view":"free","spot":[110,0,2.2],"yaw":180,"fov":26,"tags":["train","skin"]},
 {"id":"skin-k4-left","route":"K4","station":"동작","dir":-1,"offset":848,"view":"free","spot":[106,5,2.4],"yaw":-144,"fov":36,"tags":["train","skin"]},
 {"id":"skin-k4-right","route":"K4","station":"동작","dir":-1,"offset":848,"view":"free","spot":[106,-5,2.4],"yaw":144,"fov":36,"tags":["train","skin"]},

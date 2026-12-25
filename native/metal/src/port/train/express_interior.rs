@@ -3,8 +3,9 @@
 //! behind it the other.
 //
 // Read from 61a-51008.jpg to 61a-51018.jpg at https://2427junction.com/ (car 1403
-// and the last car of set 03). The sizes are estimates from these photographs. The
-// last car really gives most of its room to luggage. Here it has seats throughout.
+// and the last car of set 03, 1803). The sizes are estimates from these photographs.
+// The last car gives about two thirds of its room to luggage. No photograph shows
+// that room from the inside, so it is bare here.
 use crate::js;
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
@@ -12,6 +13,7 @@ use crate::train::partition::cab_wall;
 use crate::train::printing::SCREEN;
 use crate::train::shell::CarSpace;
 use crate::train::util::*;
+use std::ops::Range;
 
 const WHITE: f64 = rgb(0xe9ebeb);
 const GREY: f64 = rgb(0xb9bdc0);
@@ -33,6 +35,18 @@ const SCREENS: f64 = 5.93;
 /// From the lining to the middle of the car.
 const WALL: f64 = 1.443;
 
+/// The wall before the luggage in the last car, which has four rows behind it. They
+/// all face the way out. https://2427junction.com/61a-51018.jpg
+const LUGGAGE: f64 = 1.86;
+
+/// The rows on either side of the middle of the car that are really there.
+pub fn rows(end: f64, last: bool) -> Range<usize> {
+    match (last, end > 0.) {
+        (false, _) => 0..ROWS,
+        (true, true) => 2..ROWS,
+        (true, false) => 0..0,
+    }
+}
 /// Hips along the car of a row, which faces the end it is counted towards.
 pub fn row(end: f64, k: usize) -> f64 {
     end * (FIRST + PITCH * k as f64)
@@ -138,7 +152,8 @@ fn pair(m: &CoachMesh, s: f64, floor: f64, z: f64, dir: f64) {
 }
 
 /// The wall of glass and the screens on either side of the aisle, under an arch.
-fn screens(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64) {
+/// On the side `plain` there is nothing to read.
+fn screens(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, plain: Option<f64>) {
     let b = f.floor;
     let arch = |x: f64| b + 2.02 - 0.16 * js::pow(js::min(1., js::abs(x) / 1.1), 2.);
     let steps = if m.detailed { 16. } else { 6. };
@@ -151,13 +166,14 @@ fn screens(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64) {
         }
         m.quad(LINING, WHITE, [l, arch(l), z - depth], [r, arch(r), z - depth], [r, arch(r), z + depth], [l, arch(l), z + depth], None, None, None);
     }
-    for d in SIDES {
+    let lit = || SIDES.into_iter().filter(move |d| Some(*d) != plain);
+    for d in lit() {
         m.box_(RUBBER, DARK, [0., b + 2.135, z + d * (depth + 0.004)], [0.62, 0.115, 0.01]);
     }
     for s in SIDES {
         // The white case of the screens, one for either way.
         m.housing(LINING, WHITE, [s * 1.045, b + 1.665, z], [0.79, 0.45, 0.11], 0.022, 'z', 3.);
-        for d in SIDES {
+        for d in lit() {
             let face = flat_at(z + d * 0.058);
             m.round(RUBBER, DARK, &face, s * 1.02, b + 1.69, 0.5, 0.3, 0.012, 2.);
             if m.detailed {
@@ -222,11 +238,13 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         let (x, y) = (s * 1.01, b + 1.775);
         // They stop just short of the cases of the screens.
         let reach = SCREENS - 0.075;
-        m.rod(TRIM, rgb(0xaab0b4), [x, y, -reach], [x, y, reach], 0.032, 12., 0.032, true);
-        m.box_(FROST, rgb(0xb5dccd), [s * 1.23, y - 0.004, 0.], [0.4, 0.012, reach * 2.]);
+        let from = if m.reversed { LUGGAGE } else { -reach };
+        m.rod(TRIM, rgb(0xaab0b4), [x, y, from], [x, y, reach], 0.032, 12., 0.032, true);
+        m.box_(FROST, rgb(0xb5dccd), [s * 1.23, y - 0.004, (from + reach) / 2.], [0.4, 0.012, reach - from]);
         if m.detailed {
-            for k in js::range_to(0., 12.) {
-                let z = mix(-reach + 0.015, reach - 0.015, k / 12.);
+            let bars = js::round((reach - from) / 0.97);
+            for k in js::range_to(0., bars) {
+                let z = mix(from + 0.015, reach - 0.015, k / bars);
                 m.box_(TRIM, rgb(0xaab0b4), [s * 1.225, y - 0.012, z], [0.44, 0.022, 0.03]);
             }
         }
@@ -317,15 +335,50 @@ fn end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, side: f64) {
     m.box_(RUBBER, rgb(0x24282a), at(0.73), [0.1, 0.05, 0.03]);
 }
 
+/// The wall before the luggage, seen from the seats, with one plain hinged door.
+fn luggage_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
+    let b = f.floor;
+    let wall = flat_at(LUGGAGE);
+    m.sheet(LINING, WHITE, &wall, -WALL, b, WALL, g.ceiling, None);
+    if m.distant {
+        return;
+    }
+    for d in SIDES {
+        let near = |out: f64| flat_at(LUGGAGE + d * out);
+        m.ring(RUBBER, rgb(0x5d6265), &near(0.004), 0., b + 0.94, 0.63, 1.87, 0.02, 0.008);
+        m.round(RUBBER, rgb(0x14181a), &near(0.005), 0., b + 1.46, 0.23, 0.64, 0.1, 6.);
+        m.ring(RUBBER, rgb(0x2b3033), &near(0.008), 0., b + 1.46, 0.26, 0.67, 0.115, 0.022);
+        let grip = [-0.25, b + 0.98, LUGGAGE + d * 0.012];
+        m.box_(RAIL, STEEL, grip, [0.05, 0.13, 0.016]);
+        let out = LUGGAGE + d * 0.055;
+        m.rod(RAIL, STEEL, grip, [grip[0], grip[1], out], 0.01, 8., 0.01, true);
+        m.rod(RAIL, STEEL, [grip[0], grip[1], out], [grip[0] + 0.11, grip[1], out], 0.01, 8., 0.01, true);
+    }
+    if !m.detailed {
+        return;
+    }
+    let near = |out: f64| flat_at(LUGGAGE + out);
+    m.sticker(MONITOR, SCREEN.car_label, &near(0.006), 0., b + 2.03, 0.27, 0.1);
+    let x = -0.47;
+    m.sheet(LINING, rgb(0xf0e8c8), &near(0.006), x - 0.11, b + 1.75, x, b + 1.91, None);
+    m.sheet(LINING, rgb(0xb8342c), &near(0.006), x, b + 1.75, x + 0.11, b + 1.91, None);
+    m.round(LINING, rgb(0xd2d5d5), &near(0.004), x, b + 1.45, 0.19, 0.28, 0.02, 3.);
+    m.round(RUBBER, rgb(0x5b2f2b), &near(0.009), x, b + 1.45, 0.1, 0.14, 0.02, 3.);
+}
+
 pub fn express_interior(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     let b = f.floor;
     let (a, v) = (g.cab_back, g.back - 0.027);
     if m.distant {
         for s in SIDES {
             for e in SIDES {
-                let mid = e * (FIRST + PITCH * 2.5);
-                m.box_(UPHOLSTERY, NAVY, [s * 0.86, b + 0.4, mid], [1.04, 0.12, PITCH * 6.]);
-                for k in 0..ROWS {
+                let rows = rows(e, m.reversed);
+                if rows.is_empty() {
+                    continue;
+                }
+                let mid = (row(e, rows.start) + row(e, rows.end - 1)) / 2.;
+                m.box_(UPHOLSTERY, NAVY, [s * 0.86, b + 0.4, mid], [1.04, 0.12, PITCH * rows.len() as f64]);
+                for k in rows {
                     m.box_(UPHOLSTERY, NAVY, [s * 0.86, b + 0.78, row(e, k) - e * 0.27], [1.0, 0.76, 0.12]);
                 }
             }
@@ -334,26 +387,33 @@ pub fn express_interior(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
         for z in [a, v] {
             m.sheet(LINING, WHITE, &flat_at(z), -WALL, b, WALL, g.ceiling, None);
         }
+        if m.reversed {
+            luggage_wall(m, f, g);
+        }
         return;
     }
-    m.sheet(VINYL, CARPET, &top_at(b + 0.002), -WALL, a, WALL, v, None);
+    let from = if m.reversed { LUGGAGE } else { a };
+    m.sheet(VINYL, CARPET, &top_at(b + 0.002), -WALL, from, WALL, v, None);
     if m.detailed {
         // Woven lines across the car.
-        let count = ((v - a) / 0.09).floor();
+        let count = ((v - from) / 0.09).floor();
         for k in js::range(0., count) {
-            let z = a + (k + 0.5) * 0.09;
+            let z = from + (k + 0.5) * 0.09;
             m.sheet(VINYL, tint(CARPET, 0.86), &top_at(b + 0.0035), -WALL, z, WALL, z + 0.03, None);
         }
     }
     for s in SIDES {
         for e in SIDES {
-            for k in 0..ROWS {
+            for k in rows(e, m.reversed) {
                 pair(m, s, b, row(e, k), e);
             }
         }
     }
-    for z in [-SCREENS, SCREENS] {
-        screens(m, f, g, z);
+    screens(m, f, g, SCREENS, m.reversed.then_some(1.));
+    if m.reversed {
+        luggage_wall(m, f, g);
+    } else {
+        screens(m, f, g, -SCREENS, None);
     }
     ceiling(m, f, g);
     for e in SIDES {
@@ -394,6 +454,7 @@ mod tests {
         assert!(FIRST >= back);
         assert!(PITCH >= knees + back);
         assert!(row(1., ROWS - 1) + knees < SCREENS);
+        assert!(row(1., rows(1., true).start) - back > LUGGAGE + 0.05);
         assert!(SCREENS + 0.06 < f.doors[1] - f.door_width / 2.);
         // An aisle of at least half a metre, and a pair within the wall.
         assert!(PLACES[0] - 0.28 > 0.25 && PLACES[1] + 0.28 < WALL);
