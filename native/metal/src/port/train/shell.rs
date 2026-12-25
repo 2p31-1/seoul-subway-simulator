@@ -358,7 +358,7 @@ let korail = f.code == "K1";
 let legacy = korail && (f.number == "5111" || f.number == "311047");
 let upper_paint = if legacy { if f.number == "5111" { rgb(0xcf4943) } else { rgb(0xda645b) } } else { rgb(0x23488a) };
 let door_color = steel.unwrap_or_else(|| if airport { rgb(0x171e26) } else if orange { EXPRESS_ORANGE } else if f.code == "Kn" { SILLIM_BLUE } else if f.code == "A" { f.band } else { f.body });
-let lining_color = if airport { rgb(0x929bb1) } else if f.code == "K5" { rgb(0xa5aaac) } else if plan.is_some() { rgb(0xb1b3b3) } else if "GHM".contains(&*f.code) { rgb(0xe8e4dd) } else { rgb(0xe1e1dc) };
+let lining_color = if airport { rgb(0x929bb1) } else if f.code == "Kj" { rgb(0x8b8072) } else if f.code == "K5" { rgb(0xa5aaac) } else if plan.is_some() { rgb(0xb1b3b3) } else if "GHM".contains(&*f.code) { rgb(0xe8e4dd) } else { rgb(0xe1e1dc) };
 let header = if orange { door_color } else { f.body };
 m.sheet(painted(f), header, &S, z - D / 2., top, z + D / 2., eave, None);
 if legacy {
@@ -463,7 +463,8 @@ let centre = (outer + inner) / 2.;
 // The dark joint is about 45 mm wide over both leaves.
 m.box_(RUBBER, rgb(0x161d1b), [centre, b + dh / 2., a + d * if light.is_some() { 0.005 } else { 0. }], [if light.is_some() { js::abs(outer - inner) + 0.014 } else { 0.047 }, dh - 0.007, if light.is_some() { 0.021 } else { 0.012 }]);
 m.box_(TRIM, rgb(0xb2b9bf), [centre, b + dh / 2., h], [0.044, dh - 0.007, 0.012]);
-if f.code != "K5" {
+// The cars of the light rail lines and of Incheon 2 have a plain black joint.
+if f.code != "K5" && f.code != "Kb" && light_rail_profile(&*f.code).is_none() {
 m.box_(ENAMEL, rgb(0xf6b700), [inner - side * 0.002, b + dh / 2., a + d * 0.012], [0.006, dh - 0.016, 0.015]);
 }
 m.box_(RAIL, rgb(0xa4a9aa), [inner - side * 0.002, b + 0.04, center], [0.005, 0.056, w - 0.013]);
@@ -994,7 +995,7 @@ if len > 0.42 {
 m.box_(RAIL, rgb(0xb9bfc0), [i - side * 0.002, b + 0.054, mid], [0.014, 0.108, len]);
 m.box_(RUBBER, rgb(0x635f5d), [i - side * 0.012, b + 0.011, mid], [0.012, 0.018, len]);
 }
-if width > 0.4 && f.code != "Ko" {
+if width > 0.4 && f.code != "Ko" && !(express && !end) {
 m.box_(RAIL, rgb(0xd5dbdb), [i - side * 0.008, if f.code == "Kj" { b + 0.64 } else { wy - 0.482 }, pane], [0.039, 0.025, width + 0.057]);
 if m.detailed {
 if !end && cabin.is_none() && f.code != "K5" {

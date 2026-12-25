@@ -152,7 +152,7 @@ pub fn tunnel_cover(b: &Batch, a: f64, z: f64, narrow: bool, left: &dyn Fn(f64) 
     let roof = |d: f64, _: f64, _: f64| crest(d);
     runs(&|i| shown(i) && !aloft(i), &|from, to| {
         let o = Sweep { shift: Some(&middle), lum: Some(&earth), stretch: Some(&half), height: Some(&roof), ..Default::default() };
-        b.sweep_with(Mat::STONE, from, to, &LID, GRASS, 4., STEP, o);
+        b.sweep_with(super::season::turf(b, Mat::STONE), from, to, &LID, GRASS, 4., STEP, o);
     });
     runs(&|i| shown(i) && aloft(i), &|from, to| {
         let o = Sweep { shift: Some(&middle), stretch: Some(&half), height: Some(&roof), ..Default::default() };
@@ -200,7 +200,7 @@ pub fn tunnel_cover(b: &Batch, a: f64, z: f64, narrow: bool, left: &dyn Fn(f64) 
         let bank = |d: f64, x: f64, _: f64| slope(d, x * s / SPAN);
         runs(&|i| shown(i) && sites[i].width[k] + sites[i + 1].width[k] > 0., &|from, to| {
             let o = Sweep { shift: Some(&edge), lum: Some(&earth), stretch: Some(&scale), height: Some(&bank), ..Default::default() };
-            b.sweep_with(Mat::STONE, from, to, &shape, GRASS, 4., STEP, o);
+            b.sweep_with(super::season::turf(b, Mat::STONE), from, to, &shape, GRASS, 4., STEP, o);
         });
         // The wall stands at the foot of the slope, or right beside the bore.
         let toe = |d: f64| edge(d) + s * width(d);

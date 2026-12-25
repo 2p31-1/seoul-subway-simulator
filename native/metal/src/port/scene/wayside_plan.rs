@@ -139,7 +139,7 @@ fn board(d: f64, kind: MarkerKind) -> WaysideSite {
 }
 
 /// `Number(text)` for station codes and platform numbers.
-pub(super) fn number(text: &str) -> f64 {
+pub(crate) fn number(text: &str) -> f64 {
     let text = text.trim();
     if text.is_empty() {
         return 0.;
@@ -180,12 +180,19 @@ pub fn control_at(line: &str, previous: &str, next: &str) -> Control {
                 Control::Atc
             }
         }
+        // The commuter trains go by ATS there. ATP is for the locomotives and
+        // the faster trains on the same track. docs/driving-signals.md
+        "Kc" | "Kf" | "Kh" => Control::Ats,
         // Seohae Rail, 업무보고 2022.9 p.7. Sosa–Wonsi converted to ATP
         // for through operation over the Daegok extension.
-        "Kc" | "Kf" | "Kh" | "Ki" => Control::Atp,
+        "Ki" => Control::Atp,
         "Kg" | "Kk" | "Km" | "Kn" | "Kb" => Control::Cbtc,
         _ => Control::Ato,
     }
+}
+/// Lines with the equipment of both ATS and ATP beside the track.
+fn both_systems(line: &str) -> bool {
+    matches!(line.get(..2).unwrap_or(line), "Kc" | "Kf" | "Kh")
 }
 fn trackside(control: Control) -> bool {
     matches!(control, Control::Ats | Control::MetroAts | Control::Mixed | Control::Atp)
@@ -358,6 +365,7 @@ fn station_pair(
     let colour = trackside(control);
     let distance = match control {
         Control::MetroAts | Control::Mixed => 177.,
+        Control::Ats if both_systems(&c.line.code) => 660.,
         Control::Ats => 480.,
         Control::Atp => 660.,
         Control::Cbtc => 320.,
@@ -402,14 +410,14 @@ fn station_pair(
             following: d,
         });
         let mut beacon = |kind, d| out.push(WaysideSite::Beacon(Beacon { d, kind, reverse }));
+        if control == Control::Atp || both_systems(&c.line.code) {
+            // Two beacons per group in the rail centreline.
+            for delta in [6., 9.] {
+                beacon(BeaconKind::Balise, d - dir * delta);
+            }
+        }
         match control {
             Control::Ats | Control::MetroAts | Control::Mixed => beacon(BeaconKind::Ats, d - dir * 20.),
-            // Two beacons per group in the rail centreline.
-            Control::Atp => {
-                for delta in [6., 9.] {
-                    beacon(BeaconKind::Balise, d - dir * delta);
-                }
-            }
             Control::Cbtc if i != count => beacon(BeaconKind::Tag, d - dir * 7.),
             _ => {}
         }
@@ -626,7 +634,10 @@ mod tests {
     fn every_site_equals_the_web() {
         check("scene/wayside_plan", |case, input| {
             if case == "control" {
-                let of = |p: &Value| control_at(p[0].text(), p[1].text(), p[2].text()).name().into();
+                let of = |p: &Value| {
+                    let name = control_at(p[0].text(), p[1].text(), p[2].text()).name();
+                    Value::from(if both_systems(p[0].text()) { "atp" } else { name })
+                };
                 return Value::List(input.list().iter().map(of).collect());
             }
             let c = course(input);
@@ -640,7 +651,13 @@ mod tests {
                     .copied()
                     .eq(plan.sites.iter().filter(|s| s.d() >= -200. && s.d() < c.length + 200.))
             );
-            Value::List(plan.sites.iter().map(site).collect())
+            // The record has only ATP where there are both.
+            let recorded = |s: &WaysideSite| match *s {
+                WaysideSite::Beacon(b) if both_systems(&c.line.code) && matches!(b.kind, BeaconKind::Ats) => None,
+                WaysideSite::Signal(h) if both_systems(&c.line.code) => Some(site(&WaysideSite::Signal(Signal { control: Control::Atp, ..h }))),
+                _ => Some(site(s)),
+            };
+            Value::List(plan.sites.iter().filter_map(recorded).collect())
         });
     }
 }

@@ -6,8 +6,9 @@
 use crate::canvas::{Gradient, Pen, canvas_map, css};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
-use crate::scene::geometry::{Batch, P, WHITE};
+use crate::scene::geometry::{Batch, HALF, P, WHITE};
 use crate::scene::platform_finish::{GLOSS_PAVING, Wall};
+use crate::scene::stations::hall_crown::{Crown, crown_oval};
 use crate::scene::stations::line34_flights::flight_walls;
 use crate::scene::stations::nine_ceiling::Room;
 use crate::scene::stations::own_halls::Post;
@@ -57,6 +58,98 @@ fn waffle(b: &Batch, &Room { left, right, a, z, gate, top, .. }: &Room, color: u
     for d in js::upto(gate + 0.75 - js::floor((gate + 0.75 - a) / 1.5) * 1.5, z - 0.1, 1.5) {
         if d > a + 0.1 {
             b.box_(Mat::BASE, d, (left + right) / 2., (top + h) / 2. + 0.004, right - left, 0.162, 0.17, color);
+        }
+    }
+}
+/// Rise of the glass over the hall of Jinjeop above its walls.
+const DOME_RISE: f64 = 1.6;
+/// Jinjeop: past the gates a shallow dome of glass in white triangles lights the
+/// hall, on a column that branches like a tree. Dark slots are scattered over
+/// pale walls (23526). The real dome is larger and stands above the street.
+/// `glass` is the material of the panes and `high` the top of the walls.
+pub fn tree_dome(b: &Batch, r: &Room, glass: Mat, high: f64) {
+    const N: usize = 8;
+    const M: usize = 10;
+    const WALL: u32 = 0xdcdedb;
+    const FRAME: u32 = 0xf1f2f0;
+    let &Room { left, right, a, z, y, top, lane, .. } = r;
+    let (mid, wide, long) = ((left + right) / 2., right - left, z - a);
+    let at = |d: f64, x: f64| {
+        let (u, v) = ((x - mid) * 2. / wide, (d - a) * 2. / long - 1.);
+        high + DOME_RISE * (1. - u * u) * (1. - v * v)
+    };
+    for (x, s) in [(left, 1.), (right, -1.)] {
+        b.sweep(GLOSS_PAVING, a, z, &[P(x, top), P(x, high)], WALL, 1.6, 3.2);
+        for (i, d) in js::upto(a + 0.7, z - 0.5, 1.1).enumerate() {
+            let h = top + 0.45 + ((i * 5) % 7) as f64 / 7. * (high - top - 0.9);
+            b.box_(Mat::PAINT, d, x + s * 0.008, h, 0.016, 0.5, 0.07, 0x2f3134);
+        }
+    }
+    for d in [a, z] {
+        b.quad(GLOSS_PAVING, b.coord(d, left, top), b.coord(d, left, high), b.coord(d, right, high), b.coord(d, right, top), WALL, 1.6);
+    }
+    // Every other row of knots is half a pane out of step.
+    let knot = |j: usize, i: usize| {
+        let d = a + long * j as f64 / M as f64;
+        let x = js::min(right, left + wide * (i as f64 + if j % 2 == 1 { 0.5 } else { 0. }) / N as f64);
+        (d, x)
+    };
+    let bar = |p: (f64, f64), q: (f64, f64), thick: f64| {
+        b.rod(Mat::PAINT, b.coord(p.0, p.1, at(p.0, p.1) - 0.04), b.coord(q.0, q.1, at(q.0, q.1) - 0.04), thick, FRAME, 0.);
+    };
+    for j in 0..=M {
+        for i in 0..N {
+            bar(knot(j, i), knot(j, i + 1), 0.045);
+        }
+        if j == M {
+            break;
+        }
+        let (d, e) = (knot(j, 0).0, knot(j + 1, 0).0);
+        for i in 0..=N {
+            bar(knot(j, i), knot(j + 1, i), 0.045);
+            if j % 2 == 1 && i < N {
+                bar(knot(j, i), knot(j + 1, i + 1), 0.045);
+            } else if j % 2 == 0 && i > 0 {
+                bar(knot(j, i), knot(j + 1, i - 1), 0.045);
+            }
+        }
+        for i in 0..N {
+            let (l, r) = (left + wide * i as f64 / N as f64, left + wide * (i + 1) as f64 / N as f64);
+            b.quad(glass, b.coord(d, l, at(d, l)), b.coord(e, l, at(e, l)), b.coord(e, r, at(e, r)), b.coord(d, r, at(d, r)), 0xfffaf2, 1.);
+        }
+    }
+    // The trunk keeps clear of the tactile path.
+    let d = (a + z) / 2.;
+    let x = if js::abs(mid - lane) < 1. { lane + if lane > mid { -1.2 } else { 1.2 } } else { mid };
+    let fork = y + 2.7;
+    b.pole(Mat::PAINT, d, x, (y + fork) / 2., 0.17, fork - y, FRAME);
+    b.pole(Mat::STEEL, d, x, y + 0.14, 0.24, 0.28, 0xb4b8b9);
+    for i in js::range(0., 5.) {
+        let t = PI * 2. * i / 5. + 0.3;
+        let (p, q) = (d + js::cos(t) * js::min(2.6, long * 0.3), x + js::sin(t) * js::min(2., wide * 0.3));
+        b.rod(Mat::PAINT, b.coord(d, x, fork - 0.05), b.coord(p, q, at(p, q) - 0.08), 0.085, FRAME, 0.);
+    }
+    b.face(Mat::SHADOW, d, x, y + 0.03, 1.6, 1.6, 0., WHITE, -HALF);
+}
+/// Half the width of the raised middle at Garak Market.
+fn cove_half(left: f64, right: f64) -> f64 {
+    js::min(2.1, (right - left) * 0.24)
+}
+/// Whether a lamp of the plain ceiling at `x` would hang above those ledges.
+pub fn above_coves(route: &str, id: &str, x: f64, left: f64, right: f64) -> bool {
+    route.starts_with("K3") && id == "350" && js::abs(x - (left + right) / 2.) > cove_half(left, right) - 0.7
+}
+/// Garak Market: the middle of the ceiling stands higher, between slanting
+/// panels lit from behind a ledge along both sides (41513).
+fn coves(b: &Batch, &Room { left, right, a, z, top, .. }: &Room) {
+    const DROP: f64 = 0.34;
+    let (c, half) = ((left + right) / 2., cove_half(left, right));
+    for (wall, s) in [(left, -1.), (right, 1.)] {
+        let (inner, ledge) = (c + s * half, c + s * (half + 0.7));
+        b.sweep(Mat::STRIP, a, z, &[P(inner, top - 0.012), P(ledge, top - DROP + 0.05)], 0xfff4dc, 1., 6.4);
+        b.sweep(Mat::BASE, a, z, &[P(ledge, top - DROP + 0.05), P(ledge, top - DROP), P(wall, top - DROP)], 0xe4e2db, 1., 6.4);
+        for d in js::upto(a + 2., z - 1., 3.) {
+            b.box_(Mat::LAMP, d, (ledge + wall) / 2., top - DROP - 0.012, 0.3, 0.02, 1.2, 0xe8f0ff);
         }
     }
 }
@@ -490,6 +583,84 @@ fn stripes(b: &Batch, &Room { y, .. }: &Room, posts: &[Post]) {
         }
     }
 }
+/// Beomgye: brown pieces on edge between the pale ones, in two rows low on
+/// the round columns (#30017).
+fn pieces(b: &Batch, &Room { y, .. }: &Room, posts: &[Post]) {
+    const N: f64 = 16.;
+    for &[d, x, r, _] in posts {
+        let q = r + 0.012;
+        for i in js::range(0., N) {
+            let t = PI * 2. * i / N;
+            let w = PI / N * 0.46;
+            let at = |o: f64, h: f64| b.coord(d + js::cos(t + o) * q, x + js::sin(t + o) * q, y + h);
+            for [low, high] in [[0.18, 0.54], [0.75, 1.11]] {
+                b.quad(Mat::PAINT, at(-w, low), at(w, low), at(w, high), at(-w, high), 0x8d745f, 1.);
+            }
+        }
+    }
+}
+/// Rings of quads round a vertical axis, through `line` of radius and height.
+fn turned(b: &Batch, key: Mat, d: f64, x: f64, line: &[[f64; 2]], color: u32) {
+    const N: f64 = 28.;
+    let at = |i: f64, [r, h]: [f64; 2]| b.coord(d + js::cos(PI * 2. * i / N) * r, x + js::sin(PI * 2. * i / N) * r, h);
+    for pair in line.windows(2) {
+        for i in js::range(0., N) {
+            b.quad(key, at(i, pair[0]), at(i + 1., pair[0]), at(i + 1., pair[1]), at(i, pair[1]), color, 1.);
+        }
+    }
+}
+/// Byeollae Byeolgaram: a thick column that opens under the oval, inside a
+/// round balustrade of glass (#23534).
+fn balustrade(b: &Batch, &Room { left, right, gate, z, y, top, .. }: &Room) {
+    let o = crown_oval(Crown::Halo, gate, z, left, right);
+    let r = js::min(2.5, js::min(o.rd, o.rx) - 0.4);
+    turned(b, Mat::BASE, o.d, o.x, &[[0.66, y], [0.66, top - 1.15], [0.72, top - 0.8], [0.9, top - 0.42], [1.25, top - 0.08], [1.3, top + 0.24]], 0xe9e8e2);
+    turned(b, Mat::PAINT, o.d, o.x, &[[r + 0.06, y], [r + 0.06, y + 0.16], [r - 0.06, y + 0.16], [r - 0.06, y]], 0xdcdcd6);
+    turned(b, Mat::GLASS, o.d, o.x, &[[r, y + 0.18], [r, y + 1.08]], 0xc3d6d8);
+    turned(b, Mat::STEEL, o.d, o.x, &[[r - 0.03, y + 1.1], [r + 0.03, y + 1.1], [r + 0.03, y + 1.15], [r - 0.03, y + 1.15], [r - 0.03, y + 1.1]], 0xb9bdbe);
+    for i in js::range(0., 14.) {
+        let t = PI * 2. * i / 14.;
+        b.pole(Mat::STEEL, o.d + js::cos(t) * r, o.x + js::sin(t) * r, y + 0.62, 0.022, 0.94, 0xb4b8b9);
+    }
+}
+/// The Jinjeop extension hangs charcoal boards with a yellow field for the way
+/// out, unlike the rest of the line (#23530, #23534, #18881).
+pub fn jinjeop(line: &str, id: &str) -> bool {
+    line == "K4" && matches!(id, "405" | "406" | "408")
+}
+/// Onam: yellow ribs under the hanging disc run together and bend down into a
+/// ring, and white ribs cross the ceiling round it (#23530).
+fn blossom(b: &Batch, room: &Room) {
+    let &Room { left, right, gate, z, y, top, .. } = room;
+    // Upright lines of pale blue light between the wall panels (#23530, #32447).
+    for (x, s) in walls(room) {
+        for d in js::upto(gate + 2.4, z - 0.8, 3.6) {
+            b.box_(Mat::LAMP, d, x + s * 0.012, (y + top) / 2. - 0.05, 0.02, top - y - 0.5, 0.05, 0xa9e6f2);
+        }
+    }
+    const N: f64 = 32.;
+    const FOOT: f64 = 1.12;
+    let o = crown_oval(Crown::Bloom, gate, z, left, right);
+    let at = |t: f64, r: f64, h: f64| b.coord(o.d + js::cos(t) * r * o.rd, o.x + js::sin(t) * r * o.rx, top - h);
+    let run = [(0.94, 0.6), (0.5, 0.66), (0.3, 0.7), (0.21, 0.78), (0.175, 0.92), (0.17, FOOT)];
+    for i in js::range(0., N) {
+        let t = PI * 2. * i / N;
+        for pair in run.windows(2) {
+            b.rod(Mat::PAINT, at(t, pair[0].0, pair[0].1), at(t, pair[1].0, pair[1].1), 0.034, 0xd6c83c, 0.);
+        }
+        for h in [FOOT, FOOT - 0.05] {
+            b.rod(Mat::PAINT, at(t, 0.17, h), at(t + PI * 2. / N, 0.17, h), 0.03, 0xd6c83c, 0.);
+        }
+    }
+    let h = top - 0.03;
+    for s in [-1., 1.] {
+        for k in [-1., 1.] {
+            let (from, to) = (o.x + s * o.rx * 0.72, if s < 0. { left } else { right });
+            let (u, v) = (o.d + k * o.rd * 0.72, o.d + k * (o.rd + 1.8));
+            strip(b, h, [u - 0.17, from, from + s * 0.24], [v - 0.17, to - s * 0.24, to], 0xf4f3ec);
+        }
+    }
+}
 /// `posts` are the columns of the hall and `ways` its flights to the street.
 pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], ways: &[Way]) {
     match station {
@@ -509,6 +680,7 @@ pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], 
         ("K3", "323") => stripes(b, room, posts),
         ("K3", "325") => lines(b, room, &[(0.98, 0.07), (1.14, 0.07), (2.02, 0.07), (2.18, 0.07)], 0xf1f0ea),
         ("K3", "327") => waffle(b, room, 0x55544d),
+        ("K3", "350") => coves(b, room),
         ("K4", "435") => {
             lines(b, room, &[(0.44, 0.6)], 0xb5703f);
             lines(b, room, &[(0.96, 0.1), (2.08, 0.1), (2.34, 0.1)], 0x5f8262);
@@ -521,7 +693,11 @@ pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], 
             ducts(b, room);
             jambs(b, room, None);
         }
-        ("K4", "408") => stained(b, room),
+        ("K4", "406") => blossom(b, room),
+        ("K4", "408") => {
+            stained(b, room);
+            balustrade(b, room);
+        }
         ("K4", "413") => drum(b, room),
         ("K4", "415") => {
             blades(b, room);
@@ -533,7 +709,10 @@ pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], 
         ("K4", "429") => cascade(b, room),
         ("K4", "440") => askew(b, room),
         ("K4", "441") => waffle(b, room, 0xb9ab86),
-        ("K4", "442") => green(b, room),
+        ("K4", "442") => {
+            green(b, room);
+            pieces(b, room, posts);
+        }
         _ => {}
     }
     for way in ways {

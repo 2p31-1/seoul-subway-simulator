@@ -12,6 +12,8 @@ use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, O
 use crate::course::Platform;
 use crate::js;
 use crate::lines::{Line, Stop};
+use crate::material::WEB_LOOK;
+use crate::operators::{self, Operator};
 
 pub type Paint = Box<dyn Fn(&Pen, f64, Option<&Stop>, Option<&Stop>) + Send + Sync>;
 pub struct Panel {
@@ -601,6 +603,21 @@ fn wing(route: &str, st: &Platform) -> Panel {
     } else if strip != line {
         bands.push((2.86 + up, 0.138, strip));
     }
+    // Konkuk University has a newer print: all names on the strip, a duller olive
+    // and bare wings (photographs 2841, 5896, 5943 and 6824).
+    let one_line = !WEB_LOOK && stop.code == "727";
+    let (line, strip) = if one_line { (0x4a4f38, 0x23704f) } else { (line, strip) };
+    if one_line {
+        bands = vec![(2.60 + up, 0.338, line), (2.86 + up, 0.138, strip)];
+    }
+    if !WEB_LOOK && among(route, "5678") {
+        // Aluminium edges hold the enamel.
+        let top = if bands.len() > 1 { 2.935 } else { 2.775 };
+        bands.extend([(2.425 + up, 0.022, 0xb4b7b6), (2.775 + up, 0.018, 0xb4b7b6)]);
+        if top > 2.8 && stop.code != "618" {
+            bands.push((top + up, 0.018, 0xb4b7b6));
+        }
+    }
     let panels = if let Some(wall) = &wall {
         wall.panels
     } else if known.is_none() || matches!(&*stop.code, "523" | "540" | "810") {
@@ -659,7 +676,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
             let top = if swept { "M-184 -65L70 -326H486L232 -65Z" } else { "M-184 -65L42 -326H200V-65Z" };
             let bottom = if swept { "M-184 65L130 405H543L232 65Z" } else { "M-184 65L88 405H200V65Z" };
             let blades = Outline::svg(&format!("{} {}", top, bottom));
-            p.set_fill_style(hex(line));
+            p.set_fill_style(hex(if one_line { 0x5c5936 } else { line }));
             p.fill_path(&blades);
             p.clip_path(&blades);
             p.set_fill_style(hex(0xf2f2eb));
@@ -670,6 +687,15 @@ fn wing(route: &str, st: &Platform) -> Panel {
             p.restore();
             p.set_fill_style(hex(line));
             p.fill_rect(0., 269., 1536., 120.);
+            if !WEB_LOOK {
+                p.set_fill_style(hex(0xb4b7b6));
+                p.fill_rect(0., 263., 1536., 7.);
+                p.fill_rect(0., 388., 1536., 8.);
+            }
+            if one_line {
+                one_line_names(p, &stop, side, prev, next);
+                return;
+            }
             pill(p, 710., 146., 116., 116., 58., WHITE);
             text(p, &stop.code, 768., 206., 53., 107., hex(line), 600, false);
             let cheonho = stop.code == "811";
@@ -745,6 +771,30 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 text(p, "Transfer", x - to * 190., 463., 20., 108., INK, 600, false);
             }
         })
+    }
+}
+/// Everything on the strip: the next stop, an arrow, the number and the name
+/// with its readings, and the stop before.
+fn one_line_names(p: &Pen, stop: &Stop, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+    let tone = hex(0x4a4f38);
+    pill(p, 541., 285., 88., 88., 44., WHITE);
+    text(p, &stop.code, 585., 331., 40., 74., tone, 600, false);
+    text(p, &stop.name, 768., 331., 74., 262., WHITE, 600, false);
+    text(p, &stop.en, 1012., 307., 38., 210., WHITE, 500, false);
+    text(p, reading(&stop.name), 1012., 353., 26., 210., WHITE, 500, false);
+    for (near, o) in [(prev, -side), (next, side)] {
+        let Some(near) = near else { continue };
+        // The names stand a little to the right of the middle.
+        let x = if o < 0. { 210. } else { 1360. };
+        let c = if same(near, next) { WHITE } else { hex(0xdfe0d8) };
+        pill(p, x - 170., 293., 72., 72., 36., c);
+        text(p, &near.code, x - 134., 330., 31., 62., tone, 600, false);
+        text(p, &near.name, x + 20., 314., 42., 220., c, 600, false);
+        text(p, &near.en, x - 24., 356., 20., 130., c, 500, false);
+        text(p, readings(&near.name).unwrap_or_default(), x + 100., 356., 15., 110., c, 500, false);
+    }
+    if next.is_some() {
+        arrow(p, if side < 0. { 450. } else { 1155. }, 329., side, if side < 0. { 60. } else { 44. }, WHITE);
     }
 }
 // Boards of the later extensions fill one 1.2 × 0.6 m wall panel. A white
@@ -972,14 +1022,18 @@ fn cargo_terminal(stop: &Stop) -> Panel {
     })
 }
 // Line 2, Commons: Wangsimni (20180916-080526), Jamsil
-// (20180914-141438), Yeoksam (20250705). The first two are short
-// plaques. Yeoksam has the adjoining stations in the continuous band.
+// (20180914-141438), Yeoksam (20250705). Yeoksam and Jamsil have
+// the adjoining stations in the continuous band. At Jamsil that band is
+// green beside the name and turns to pink over green, the colour of Line 8,
+// behind the pictograms (#3337, #3555).
 fn green_plaque(stop: &Stop) -> Panel {
     let stop = stop.clone();
     let yeoksam = stop.code == "221";
     let wangsimni = stop.code == "208";
+    let jamsil = !WEB_LOOK && stop.code == "216";
+    let wings = yeoksam || jamsil;
     let tone = hex(0x126a3b);
-    let w = if yeoksam { 2048. } else { 1024. };
+    let w = if wings { 2048. } else { 1024. };
     let ko = if yeoksam {
         "(센터필드)"
     } else if wangsimni {
@@ -994,14 +1048,23 @@ fn green_plaque(stop: &Stop) -> Panel {
     } else {
         "(Songpa-gu Office)"
     };
-    let bands = if stop.code == "216" { vec![] } else { vec![(2.49, if yeoksam { 0.18 } else { 0.22 }, 0x126a3b)] };
+    let bands = match &*stop.code {
+        "216" if jamsil => vec![(2.64, 0.19, 0xc9567f), (2.395, 0.3, 0x126a3b)],
+        "216" => vec![],
+        _ => vec![(2.49, if yeoksam { 0.18 } else { 0.22 }, 0x126a3b)],
+    };
+    let size = if jamsil { (5.52, 0.69) } else if yeoksam { (4.16, 0.52) } else { (2.76, 0.69) };
     Panel {
         bands,
         enamel: true,
-        ..Panel::new(if yeoksam { 4.16 } else { 2.76 }, if yeoksam { 0.52 } else { 0.69 }, w, 256., move |p, side, prev, next| {
-            if yeoksam {
+        ..Panel::new(size.0, size.1, w, 256., move |p, side, prev, next| {
+            if wings {
                 p.set_fill_style(tone);
-                p.fill_rect(0., 84., w, 88.);
+                if jamsil {
+                    p.fill_rect(0., 37., w, 182.);
+                } else {
+                    p.fill_rect(0., 84., w, 88.);
+                }
                 for (station, o) in [(prev, -side), (next, side)] {
                     let Some(station) = station else {
                         continue;
@@ -1311,6 +1374,22 @@ fn ui_board(stop: &Stop) -> Panel {
 // Lines 1 and 2 share a round-ended plaque on a band in the line colour.
 // Mullae photographs are linked in docs/seoul-underground-platforms.md.
 // `line_plaque` draws the plaques of the lines 3 and 4.
+/// Band of a Line 2 wall that is two thirds as high as the plaque, not one
+/// third: Sadang (#2873), Nakseongdae (#24596) and Ahyeon (#25525). Its upper
+/// part takes the colour of the crossing line at Sindang (#5933), Seoul
+/// National University of Education (#26249) and Yeongdeungpo-gu Office (#2855).
+fn broad_band(route: &str, code: &str) -> Option<Option<u32>> {
+    if WEB_LOOK || route != "K2" {
+        return None;
+    }
+    match code {
+        "226" | "227" | "242" => Some(None),
+        "206" => Some(Some(0xcf8a58)),
+        "223" => Some(Some(0xdf6b3f)),
+        "236" => Some(Some(0x6f4fa0)),
+        _ => None,
+    }
+}
 fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
     let number = stop.code.split('-').next().and_then(|n| n.parse::<u32>().ok());
     let color = match route.get(..2)? {
@@ -1325,7 +1404,10 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
     // Dongmyo adds the orange of Line 6 above the navy band (#3510, #25765).
     // Jongno 3-ga has orange over purple between its boards and navy only beside
     // the name (#271 of July 2024, #41364).
+    let broad = broad_band(route, &stop.code);
     let bands = match &*stop.code {
+        _ if let Some(Some(upper)) = broad => vec![(2.58, 0.14, upper), (2.42, 0.18, color)],
+        _ if broad.is_some() => vec![(2.49, 0.32, color)],
         "127" if metro1 => vec![(2.655, 0.15, 0xcf8257), (2.49, 0.18, 0x2b4a8f)],
         "130" if metro1 => vec![(2.575, 0.17, 0xe88a2c), (2.405, 0.17, 0x5f3f86)],
         _ => vec![(2.49, 0.18, color)],
@@ -1334,18 +1416,35 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
     let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
         let tone = hex(color);
         p.set_fill_style(tone);
-        p.fill_rect(0., 84., 2048., 88.);
+        // Middle of the names beside the plaque.
+        let mid = match broad {
+            Some(None) => {
+                p.fill_rect(0., 49., 2048., 158.);
+                128.
+            }
+            Some(Some(upper)) => {
+                p.fill_rect(0., 118., 2048., 89.);
+                p.set_fill_style(hex(upper));
+                p.fill_rect(0., 49., 2048., 69.);
+                p.set_fill_style(tone);
+                162.
+            }
+            None => {
+                p.fill_rect(0., 84., 2048., 88.);
+                128.
+            }
+        };
         for (station, o) in [(prev, -side), (next, side)] {
             let Some(station) = station else { continue };
             let x = 1024. + o * 791.;
-            pill(p, x - 160., 100., 56., 56., 28., WHITE);
-            text(p, &station.code, x - 132., 128., 26., 48., tone, 600, false);
-            text(p, &station.name, x - 34., 128., 45., 113., WHITE, 600, false);
-            text(p, &station.en, x + 97., 111., 26., 123., WHITE, 600, false);
-            text(p, reading(&station.name), x + 97., 147., 18., 126., WHITE, 600, false);
+            pill(p, x - 160., mid - 28., 56., 56., 28., WHITE);
+            text(p, &station.code, x - 132., mid, 26., 48., tone, 600, false);
+            text(p, &station.name, x - 34., mid, 45., 113., WHITE, 600, false);
+            text(p, &station.en, x + 97., mid - 17., 26., 123., WHITE, 600, false);
+            text(p, reading(&station.name), x + 97., mid + 19., 18., 126., WHITE, 600, false);
         }
         if next.is_some() {
-            arrow(p, 1024. + side * 567., 128., side, 51., WHITE);
+            arrow(p, 1024. + side * 567., mid, side, 51., WHITE);
         }
         p.save();
         p.translate(512., 0.);
@@ -1467,7 +1566,7 @@ pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
             ..Panel::new(3.84, 0.56, 1536., 224., |p, side, prev, next| korail_capsule(p, side, prev, next, None))
         },
         ("Kl", _) => ui_board(&st.stop),
-        ("Kc", "K311" | "K312" | "K313" | "K314" | "K315") => return gyeongui(&st.stop),
+        ("Kc" | "KcS", "K311" | "K312" | "K313" | "K314" | "K315") => return gyeongui(&st.stop),
         _ => return express_plaque(line, &st.stop).or_else(|| metro_capsule(&line.code, &st.stop, dir)),
     })
 }
@@ -1864,6 +1963,7 @@ pub fn column_plaque(line: &Line, st: &Platform) -> Option<Panel> {
 // Fixed concourse diagram. The two services and connections follow the
 // public AREX chart, https://www.airportrailroad.com/train/normal/introduce.
 // The orange line is passenger information, independent of player services.
+/// A name which a preset may change is empty here: only the Gimpo line has one.
 fn airport_links(code: &str) -> Option<&'static [(&'static str, Ink)]> {
     Some(match code {
         "A01" => const { &[("1호선", hex(0x164592)), ("4호선", hex(0x2ca7cb)), ("GTX-A", hex(0x892c66)), ("경의선", hex(0x6cbba8))] },
@@ -1873,7 +1973,7 @@ fn airport_links(code: &str) -> Option<&'static [(&'static str, Ink)]> {
         "A042" => const { &[("9호선", hex(0xb69c58))] },
         "A05" => {
             const {
-                &[("5호선", hex(0x8260a4)), ("9호선", hex(0xb69c58)), ("김포골드라인", hex(0xaa921d)), ("서해선", hex(0x89af43))]
+                &[("5호선", hex(0x8260a4)), ("9호선", hex(0xb69c58)), ("", hex(0xaa921d)), ("서해선", hex(0x89af43))]
             }
         }
         "A06" => const { &[("인천1호선", hex(0x73a8ca))] },
@@ -1950,6 +2050,7 @@ pub fn airport_diagram(p: &Pen, stops: &[Stop], current: &str) {
             let j = j as f64;
             let y = 341. + j * 39.;
             pill(p, x - 51., y - 9., 18., 18., 9., col);
+            let label = if label.is_empty() { operators::ko(Operator::Gimpo) } else { label };
             text(p, label, x + 22., y, 19., 96., INK, 500, false);
         }
     }

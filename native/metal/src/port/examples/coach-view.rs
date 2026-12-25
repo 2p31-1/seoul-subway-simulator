@@ -5,6 +5,7 @@
 //! cargo run --release --example coach-view -- <folder> K4 K1:5111 K3/front,side,roof
 //! ```
 //!
+//! The views `saloon`, `seats`, `bay` and `ceiling` are from inside.
 //! `NEAR=1` draws the car you stand beside, `FAR=1` the one at the end of the line.
 //! Writes `<code>-<car>-<view>.png`. The cars are lead, coach and rear, seen
 //! as in the depot: every cab points away from its own body.
@@ -50,8 +51,32 @@ fn view(name: &str, l: f32, floor: f32) -> Option<(V, V, f32)> {
         // Square to a doorway of a four-door car, then along the sill.
         "door" => ([-9., mid, -2.45], [0., mid, -2.45], 20.),
         "sill" => ([-4., 2.6, -4.6], [-1.5, floor + 1., -2.45], 34.),
+        // Inside: from one end to the other, down on the seats, and the end wall.
+        "saloon" => ([0.1, floor + 1.6, -l + 3.2], [0., floor + 1.15, l], 62.),
+        "seats" => ([-0.2, floor + 1.65, -1.6], [1.1, floor + 0.55, 0.9], 62.),
+        "bay" => ([0., floor + 1.55, l - 6.4], [0., floor + 1.1, l], 66.),
+        "ceiling" => ([0.1, floor + 1.3, -2.], [0.5, floor + 2.1, 0.8], 70.),
         _ => return None,
     })
+}
+/// The part of a triangle beyond the near plane as a fan, each corner with its
+/// shares of the three vertices.
+fn clip(p: [V; 3]) -> Vec<(V, V)> {
+    const NEAR: f32 = 0.05;
+    let mut out = vec![];
+    for i in 0..3 {
+        let j = (i + 1) % 3;
+        let share = |k: usize, t: f32| [0, 1, 2].map(|n| if n == k { t } else { 0. });
+        if p[i][2] >= NEAR {
+            out.push((p[i], share(i, 1.)));
+        }
+        if (p[i][2] >= NEAR) != (p[j][2] >= NEAR) {
+            let t = (NEAR - p[i][2]) / (p[j][2] - p[i][2]);
+            let (a, b) = (share(i, 1. - t), share(j, t));
+            out.push(([0, 1, 2].map(|n| p[i][n] + (p[j][n] - p[i][n]) * t), [0, 1, 2].map(|n| a[n] + b[n])));
+        }
+    }
+    out
 }
 fn png(path: &str, w: usize, h: usize, rgb: &[u8]) {
     let mut crc = [0u32; 256];
@@ -128,12 +153,12 @@ fn main() {
                         let v = [0, 1, 2].map(|i| &part.vertices[t[i] as usize]);
                         let p = v.map(|v| {
                             let d = sub(v.position, eye);
-                            (dot(d, x), dot(d, y), dot(d, z))
+                            [dot(d, x), dot(d, y), dot(d, z)]
                         });
-                        if p.iter().any(|p| p.2 < 0.05) {
-                            continue;
-                        }
-                        let s = p.map(|p| [w as f32 / 2. + k * p.0 / p.2, h as f32 / 2. - k * p.1 / p.2, 1. / p.2]);
+                        let corners = clip(p);
+                        for n in 1..corners.len().saturating_sub(1) {
+                        let fan = [corners[0], corners[n], corners[n + 1]];
+                        let s = fan.map(|(p, _)| [w as f32 / 2. + k * p[0] / p[2], h as f32 / 2. - k * p[1] / p[2], 1. / p[2]]);
                         let area = (s[1][0] - s[0][0]) * (s[2][1] - s[0][1]) - (s[1][1] - s[0][1]) * (s[2][0] - s[0][0]);
                         if area.abs() < 1e-6 {
                             continue;
@@ -154,6 +179,7 @@ fn main() {
                                     continue;
                                 }
                                 let b = [0, 1, 2].map(|i| b[i] * s[i][2] / near);
+                                let b = [0, 1, 2].map(|v| b[0] * fan[0].1[v] + b[1] * fan[1].1[v] + b[2] * fan[2].1[v]);
                                 let blend = |f: &dyn Fn(usize) -> f32| b[0] * f(0) + b[1] * f(1) + b[2] * f(2);
                                 let mut colour = [0, 1, 2].map(|c| blend(&|i| f32::from(v[i].color[c]) / 255.));
                                 let mut alpha = 1.;
@@ -184,6 +210,7 @@ fn main() {
                                     image[at][c] = image[at][c] * (1. - alpha) + (colour[c] * light).min(1.) * alpha
                                 }
                             }
+                        }
                         }
                     }
                 }

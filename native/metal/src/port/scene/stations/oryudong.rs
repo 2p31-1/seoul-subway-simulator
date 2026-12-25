@@ -79,7 +79,8 @@ pub fn oryu_dong(b: &Batch, st: &Platform, aprons: &[Apron], f: f64) -> [f64; 2]
     let [street, park] = if c.dir > 0. { [l, r] } else { [r, l] };
     let out = c.dir;
     sweep(Mat::CEMENT, a, z, &[P3(street, -2.6, 0.8), P(street, TOP)], 0xb9b5ab, 2.4);
-    sweep(Mat::BASE, a, z, &[P(park, TOP + 0.01), P(park + out * 7., TOP - 0.4), P(park + out * 31., -2.2)], 0x7d8650, 1.);
+    let turf = crate::scene::season::turf(b, Mat::BASE);
+    sweep(turf, a, z, &[P(park, TOP + 0.01), P(park + out * 7., TOP - 0.4), P(park + out * 31., -2.2)], 0x7d8650, 1.);
     for d in [a + 2.6, z - 2.6] {
         b.box_(Mat::BASE, d, axis(d) + street - out * 2.6, TOP / 2. + 0.4, 5.2, TOP + 5.6, 5.4, 0xb79f8f);
         b.box_(Mat::STEEL, d, axis(d) + street - out * 2.6, TOP / 2. + 0.6, 5.3, TOP + 1.4, 2.7, 0x3f6a64);
@@ -109,7 +110,7 @@ pub fn oryu_dong(b: &Batch, st: &Platform, aprons: &[Apron], f: f64) -> [f64; 2]
     ] {
         let x = pair(c.dir * p, c.dir * q);
         let d = pair(at(u), at(v));
-        sweep(Mat::BASE, d[0], d[1], &[P(x[0], TOP + y), P(x[1], TOP + y)], color, 1.);
+        sweep(if y < 0.1 && color != 0xb6b3a9 { turf } else { Mat::BASE }, d[0], d[1], &[P(x[0], TOP + y), P(x[1], TOP + y)], color, 1.);
     }
     if b.kit.has(FOLIAGE) {
         let rng = random(144.);

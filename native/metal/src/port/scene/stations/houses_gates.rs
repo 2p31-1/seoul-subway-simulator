@@ -86,7 +86,7 @@ pub fn deokso(s: &Site, labels: &Signs) {
     for u in [-5., 4.2] {
         s.rod([u, front - 1., 8.4], [u + 0.5, front + 1., 5.2], 0.1, 0xdfe2e2);
     }
-    s.box_(Mat::PAINT, -0.5, front + 1.3, 3.95, 8.8, 0.16, 0.85, BLUE);
+    s.band(-0.5, front + 1.3, 3.95, 8.8, 0.16, 0.85, BLUE);
     for u in [-4., -0.5, 3.] {
         s.rod([u, front + 1.2, 4.3], [u, front + 1.2, 4.75], 0.05, 0xdfe2e2);
     }
@@ -143,7 +143,7 @@ pub fn gangmae(site: &Site, labels: &Signs) {
             s.rod([o * 5.7, v, 1.8], [o * (5.7 + 0.7), v + 1.1, if o < 0. { 5.4 } else { 7. }], 0.17, 0xeceeed);
         }
     }
-    s.box_(Mat::PAINT, 0., front - 3.2, 5.1, 8.6, 0.2, 0.75, BLUE);
+    site.band(0., front - 3.2, 5.1, 8.6, 0.2, 0.75, BLUE);
     // Gabled wing with a glazed slope along the inner stair.
     let v = front - 2.;
     s.box_(Mat::BASE, 14.5, -3., 2.7, 16., 2. * v, 6.6, white);
