@@ -8,7 +8,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 
-const SHELL: u32 = 0xaca093;
+const SHELL: u32 = 0xc8bcae;
 const EAVES: u32 = 0xc0b3a7;
 const SEAM: u32 = 0x8f857a;
 const PANEL: u32 = 0xe4e3e2;
@@ -117,7 +117,7 @@ impl Lobby<'_> {
     fn windows(&self, posts: &[Post], x: f64) {
         for w in posts.windows(2) {
             let ([t0, l0, h0, _], [t1, l1, h1, _]) = (w[0], w[1]);
-            self.pane(Mat::GLASS, x, [t0, t1], [l0, l1], [h0, h1], 0x8fa0a6);
+            self.pane(Mat::GLASS, x, [t0, t1], [l0, l1], [h0, h1], 0x59676d);
             if h0 - l0 > 0.001 || h1 - l1 > 0.001 {
                 for (e, f) in [(l0, l1), (h0, h1)] {
                     self.rod([t0, x, e], [t1, x, f], 0.045, FRAME);
