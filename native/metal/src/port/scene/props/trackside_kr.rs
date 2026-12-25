@@ -284,7 +284,8 @@ fn curve_post(f: &mut Form) {
 fn speed_post(f: &mut Form, near: bool) {
     let n = if near { 14 } else { 6 };
     f.turned(METAL, ZINC, [0., 0., 0.], &[(0.030, 0.), (0.030, 2.36), (0., 2.37)], n);
-    f.block(MATTE, CONCRETE, [0., 0.03, 0.], [0.32, 0.08, 0.32], 0.012);
+    // p is 0.12 m over the slab under the ballast, so the footing goes deeper.
+    f.block(MATTE, CONCRETE, [0., -0.07, 0.], [0.32, 0.28, 0.32], 0.012);
     f.block(METAL, 0xc9cccb, [0., 2.05, 0.040], [0.60, 0.60, 0.004], 0.);
     if near {
         for y in [1.86, 2.24] {
@@ -552,6 +553,15 @@ mod tests {
         let [_, high] = mesh(PointMachine, Lod::Near).bounds();
         assert!(high[1] <= 0.012, "{high:?}");
         assert!(high[0] < 1.95);
+    }
+    /// `track.rs` puts the post 0.23 m below the rail, and the deck of a viaduct
+    /// lies at 0.41 m.
+    #[test]
+    fn speed_post_stands_in_the_bed() {
+        for lod in [Lod::Near, Lod::Mid] {
+            let [low, _] = mesh(SpeedPost, lod).bounds();
+            assert!(low[1] - 0.23 < -0.41, "{low:?}");
+        }
     }
     #[test]
     fn repeated_units_meet_and_share_draws() {

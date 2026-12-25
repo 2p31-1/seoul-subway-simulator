@@ -126,7 +126,6 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
     }
     guard(b, a, z, side, outer);
     room(b, a, z, side, outer);
-    super::yard::mast(b, a, z, side, outer);
     true
 }
 /// From the trough to the box, on the slope that begins there.

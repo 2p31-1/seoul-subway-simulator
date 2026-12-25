@@ -145,6 +145,7 @@ mod tests {
     use super::super::super::verge_kr::{self, Verge};
     use super::super::super::yard_kr::{self, Yard};
     use super::super::crossing_motion::CrossingBarriers;
+    use super::super::yard::{HOLD, LIT, blocked};
     use super::*;
     use crate::material::{Mat, Material, Surfaces, mat};
     use crate::model::{Model, Shape};
@@ -156,6 +157,7 @@ mod tests {
     use crate::scene::seoul_roads::{RoadTile, StreetSource};
     use crate::scene::storefronts::testing::batch;
     use crate::scene::street_finish::Streets;
+    use crate::scene::verge::verge_land;
     use crate::scene::way::{gap_at, outer_axis, track_section};
     use crate::scene::wayside_plan::SignalRole;
     use crate::seoul::city;
@@ -370,29 +372,50 @@ mod tests {
         }
         assert!(wrong.is_empty(), "{wrong:?}");
     }
-    /// Loads the land of four lines, for the masts stand on level ground. The one
-    /// of Oryu-dong comes from `oryu_yard.rs`.
+    /// Loads the land of four lines, for the masts stand on it. The one of
+    /// Oryu-dong comes from `oryu_yard.rs`. Buildings are not loaded here.
     #[test]
     fn a_ring_mast_is_drawn_at_each_of_the_four_stations() {
-        let mut missing = vec![];
-        for (line, name) in [("K1", "오류동"), ("Kc", "디지털미디어시티"), ("KcD", "도라산"), ("K1S", "천안")] {
+        let pole = yard_kr::mesh(Yard::RingMast, Lod::Mid);
+        // Feet of the masts that the sections of a stretch bring.
+        let feet = |c: &Arc<Course>, span: [f64; 2]| -> Vec<[f64; 3]> {
+            let models = drive(c, &Surfaces::open(), &[span]);
+            let draws = models.iter().flat_map(|m| &m.draws);
+            draws
+                .filter(|d| matches!(&d.shape, Shape::Standard(shape) if pole.first(shape)))
+                .flat_map(|d| d.instances.iter().map(|i| i.columns[3].map(f64::from)))
+                .collect()
+        };
+        let mut wrong = vec![];
+        let c = course("K1");
+        let _land = landed(&c);
+        let d = at(&c, "오류동");
+        let found = feet(&c, [d - 200., d - 150.]);
+        if found.len() != 1 {
+            wrong.push(format!("오류동: {found:?}"));
+        }
+        for (line, name, places) in LIT {
             let c = course(line);
             let _land = landed(&c);
-            let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
-            // The eight places that `yard.rs` tries on either side.
-            let spans = [-1., 1.].map(|way| {
-                let from = platform_reach(&c, st, way) + 19.;
-                let [p, q] = [from, from + 84.].map(|t| (st.d + way * t).clamp(0., c.length - 1.));
-                [p.min(q), p.max(q)]
-            });
-            let models = drive(&c, &Surfaces::open(), &spans);
-            let masts = standing(&c, &models, &yard_kr::mesh(Yard::RingMast, Lod::Mid), st.d);
-            println!("{name}: {:?}", masts.iter().map(|p| [p[0] - st.d, p[1]]).collect::<Vec<_>>());
-            if masts.is_empty() {
-                missing.push(name);
+            let d = at(&c, name);
+            let found = feet(&c, [d - c.dir * HOLD; 2]);
+            println!("{name}: rail {:.2}, feet {found:.2?}", c.frame(d).y);
+            if found.len() != places.len() {
+                wrong.push(format!("{name}: {} masts of {}", found.len(), places.len()));
+            }
+            let land = verge_land(&c).unwrap();
+            for &[x, z] in places {
+                let ground = land.ground.as_ref().unwrap()(x, z);
+                if !found.iter().any(|p| js::hypot(&[p[0] - x, p[1] - ground, p[2] - z]) < 0.02) {
+                    wrong.push(format!("{name}: none on the ground at {x}, {ground:.2}, {z}"));
+                }
+                let why = blocked(&c, [x, z], d);
+                if !why.is_empty() {
+                    wrong.push(format!("{name}: at {x}, {z} there is {}", why.join(" and ")));
+                }
             }
         }
-        assert!(missing.is_empty(), "{missing:?}");
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
     /// The crossing north of Baengma belongs to the streets, not to the track.
     #[test]

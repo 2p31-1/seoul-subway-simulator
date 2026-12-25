@@ -55,6 +55,7 @@ pub(crate) use verge::{toe_drain, wall_door, wall_trough};
 // Called from the turnouts of the other lane once both are together.
 #[allow(unused_imports)]
 pub(crate) use yard::clearance;
+pub(crate) use yard::ring_masts;
 
 /// A station whose surroundings are dressed. The numbers are estimates from
 /// photographs of its streets (props.md), 1 being the common amount.

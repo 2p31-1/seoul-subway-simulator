@@ -1,6 +1,8 @@
 //! Where the things of `yard_kr` stand: the clearance mark behind a turnout,
 //! the lamp mast of a yard and the heap at the end of a siding.
-use super::super::yard_kr::{FOOT, MARK, Yard, mesh};
+#[cfg(test)]
+use super::super::yard_kr::FOOT;
+use super::super::yard_kr::{MARK, Yard, mesh};
 use super::*;
 use crate::geom::Matrix4;
 use crate::model::Range;
@@ -12,6 +14,7 @@ use crate::scene::verge::verge_land;
 
 /// What stands higher than the rail comes no nearer to any track centre, as in
 /// `track.rs`.
+#[cfg(test)]
 const GAUGE: f64 = 2.35;
 /// Between the two roads at a clearance mark. On the railway they are about
 /// 4 m apart there, an estimate from photographs. The mark lies below the rail,
@@ -25,10 +28,6 @@ const BESIDE: f64 = APART / 2. - MARK;
 /// Top of the stones between two roads, below the rail.
 const STONES: f64 = -0.46;
 
-/// Whether everything on rails passes a thing at `x`, `half` its width.
-fn passes(b: &Batch, d: f64, x: f64, half: f64) -> bool {
-    clear(b, d, x, GAUGE + half)
-}
 /// Whether no track centre is nearer to `x` than `room`.
 fn clear(b: &Batch, d: f64, x: f64, room: f64) -> bool {
     let c = &*b.course;
@@ -70,57 +69,86 @@ pub(crate) fn clearance(b: &Batch, start: f64, end: f64, main: Axis, branch: Axi
     true
 }
 
-/// Stations where a mast with a ring of lamps was seen beside the tracks.
-/// Where it stands there is an estimate.
-const LIT: [&str; 4] = ["오류동", "디지털미디어시티", "도라산", "천안"];
-/// From the outermost track to the middle of the mast, between the trough
-/// and the wall of the electrical room.
-const OUT: f64 = 6.5;
+/// Masts with a ring of lamps, by line and station, on the map: x and z of the
+/// middle of each. Read from one photograph each, so they are estimates to some
+/// 15 m along the line. Across it they stand in the gap between two sidings of
+/// the map that fits the picture.
+///
+/// 27024: behind the canopy, some 50 m before a camera that looks to Susaek, 26 m
+/// or more to its left. The next gap wide enough is 42 m from the middle.
+/// 26884: some 100 and 220 m past the camera and 30 m to the right, over the
+/// trees. The roads bend away to the left there, as they do past the end of the line.
+/// 26867: some 110 to 165 m before the end of a platform of the Gyeongbu line,
+/// 24 m to the right, among the sidings.
+///
+/// The mast of Oryu-dong is in `oryu_yard.rs`.
+pub(super) const LIT: [(&str, &str, &[[f64; 2]]); 3] = [
+    ("Kc", "디지털미디어시티", &[[-6967.2, -1298.8]]),
+    ("KcD", "도라산", &[[-23885.3, -37053.9], [-23975.4, -37127.0]]),
+    ("K1S", "천안", &[[14889.7, 84118.7]]),
+];
+/// The section that builds them holds this place, in metres before the middle of
+/// the platforms. Dorasan ends there, and its masts stand beyond.
+pub(super) const HOLD: f64 = 50.;
 
-/// The mast of a yard, beyond the end of the platforms on one `side`.
-pub(crate) fn mast(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) {
+/// The masts of a yard. They stand on the land, which lies some 2 m below the
+/// rails beside the line and farther below on a bank.
+pub(crate) fn ring_masts(b: &Batch, a: f64, z: f64) {
     #[cfg(test)]
     if super::super::BARE.get() {
         return;
     }
     let c = &*b.course;
-    let st = c.nearest((a + z) / 2.);
-    // The airport line passes the yard of Digital Media City and has none itself.
-    if c.line.code == "Ke" || !LIT.contains(&&*st.stop.name) {
+    let Some((_, name, places)) = LIT.iter().find(|row| row.0 == c.line.code) else { return };
+    let Some(st) = c.stations.iter().find(|st| &*st.stop.name == *name) else { return };
+    let d = st.d - c.dir * HOLD;
+    if d < a || d >= z {
         return;
     }
-    let way = if (a + z) / 2. < st.d { -1. } else { 1. };
-    // The room stands at whole steps of 12 m from 25 m on, the mast between.
-    let from = platform_reach(c, st, way) + 19.;
-    if js::abs((a + z) / 2. - st.d) > from + 84. + (z - a) {
-        return;
-    }
-    for i in 0..8 {
-        let d = st.d + way * (from + i as f64 * 12.);
-        let Some(site) = mast_site(b, d, outer(d) + side * OUT) else { continue };
-        // Every chunk looks along the same places and only one builds it.
-        if d >= a && d < z {
-            banded(b, site, Yard::RingMast, b.frame(d).yaw, 1500.);
-        }
-        return;
+    let Some(land) = verge_land(c) else { return };
+    let Some(ground) = &land.ground else { return };
+    for &[x, z] in *places {
+        banded(b, v3(x, ground(x, z), z), Yard::RingMast, b.frame(d).yaw, 1500.);
     }
 }
-fn mast_site(b: &Batch, d: f64, x: f64) -> Option<Vector3> {
-    let c = &*b.course;
-    if c.tunnel(d) || rail_decks(c).iter().any(|s| d > s.a - 6. && d < s.z + 6.) || !passes(b, d, x, FOOT) {
-        return None;
+/// What is in the way of a mast there.
+#[cfg(test)]
+pub(super) fn blocked(c: &crate::course::Course, [x, z]: [f64; 2], near: f64) -> Vec<String> {
+    let Some(land) = verge_land(c) else { return vec!["no land".into()] };
+    let on = |test: &Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>| test.as_ref().is_some_and(|on| on(x, z));
+    let mut out = vec![];
+    for (bad, why) in [
+        (!(land.planting_clear)(x, z, 1.), "a road, a side track, water or an entrance"),
+        (on(&land.street), "a street"),
+        (on(&land.yard), "a side track"),
+        (on(&land.water), "water"),
+        (land.roof_at.as_ref().is_some_and(|at| at(x, z) != f64::NEG_INFINITY), "a building"),
+    ] {
+        if bad {
+            out.push(why.to_string());
+        }
     }
-    let land = verge_land(c)?;
-    let ground = land.ground.as_ref()?;
-    let p = b.coord(d, x, 0.);
-    let taken = !(land.planting_clear)(p.x, p.z, 1.)
-        || land.street.as_ref().is_some_and(|on| on(p.x, p.z))
-        || land.yard.as_ref().is_some_and(|on| on(p.x, p.z))
-        || land.water.as_ref().is_some_and(|on| on(p.x, p.z))
-        || land.roof_at.as_ref().is_some_and(|at| at(p.x, p.z) != f64::NEG_INFINITY)
-        || b.streets.as_ref().is_some_and(|on| on(p.x, p.z, 1.));
-    let y = ground(p.x, p.z);
-    (!taken && js::abs(y - p.y) < 1.5).then(|| v3(p.x, y, p.z))
+    // The tracks that the line lays itself, as far as it goes.
+    let mut d = near;
+    for _ in 0..4 {
+        let p = c.frame(d);
+        d = (d + (x - p.x) * p.dx + (z - p.z) * p.dz).clamp(0., c.length - 0.2);
+    }
+    let p = c.frame(d);
+    let at = ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+    let mut axes = rails(c, d);
+    axes.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)));
+    let room = axes.iter().map(|axis| js::abs(axis - at)).fold(f64::INFINITY, js::min);
+    if room < GAUGE + FOOT {
+        out.push(format!("a track {room:.2} m from the middle"));
+    }
+    if rail_decks(c).iter().any(|s| d > s.a - 6. && d < s.z + 6.) && room < 12. {
+        out.push("a bridge".into());
+    }
+    if c.tunnel(d) {
+        out.push("a tunnel".into());
+    }
+    out
 }
 
 /// The heap at the end of a siding. `p` is on the rail head where its toe
