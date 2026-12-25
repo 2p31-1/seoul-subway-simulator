@@ -478,10 +478,21 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 b.box_(Mat::PAINT, m, x, f + 1.64, 0.058, 0.088, 5.18, ORANGE);
                 b.face(labels.name_for(s != st.side), m, x - s * 0.043, f + 1.64, 4.86, 0.81, -s * HALF, WHITE, 0.);
             }
-            if j % 7. == 1. {
+            // Hung in the row of the posts and read from both sides (218, 640 and 4218).
+            if !metro && j % 7. == 4. {
+                let (wide, high, y) = (2.4, 0.83, f + 2.75);
+                b.box_(Mat::STEEL, m, pillar, y, 0.136, high + 0.06, wide + 0.06, 0x53637a);
+                for o in SIDES {
+                    b.box_(Mat::STEEL, m + o * 0.9, pillar, (y + side_roof) / 2., 0.05, side_roof - y, 0.05, 0x888d92);
+                    b.face(labels.name_inside(-s == st.side, o == s), m, pillar + o * 0.075, y, wide, high, o * HALF, WHITE, 0.);
+                }
+            }
+            // The arrival boards beside the stairs stand in for those over them (655).
+            let beside = !metro && (j == 16. || j == 27.);
+            if j % 7. == 1. || beside {
                 let x = (wall + edge) * 0.5;
                 let near = s == st.side;
-                if j % 2. == 0. && (near || labels.both()) {
+                if (j % 2. == 0. || beside) && (near || labels.both()) {
                     hang_board(b, st, labels.led_at(near), m, x, f, side_roof - 0.1, 0.);
                     continue;
                 }
