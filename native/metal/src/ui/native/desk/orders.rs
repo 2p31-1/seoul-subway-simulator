@@ -13,7 +13,9 @@ impl Desk<'_, '_> {
         let call = orders::call(self.t, self.s.rate);
         // Also without the words the driver has to answer.
         let answer = call.as_ref().is_some_and(|c| c.open) && !small;
-        let call = call.filter(|_| !show.mute_radio);
+        // Passengers hear the radio in the cab alone.
+        let heard = self.t.mode == Mode::Drive || self.s.view == View::Cab;
+        let call = call.filter(|_| heard && !show.mute_radio);
         let caption = if show.sample && self.s.caption.is_empty() { "자막이 이 높이에 나옵니다." } else { &self.s.caption };
         if call.is_none() && caption.is_empty() && !answer {
             return None;
