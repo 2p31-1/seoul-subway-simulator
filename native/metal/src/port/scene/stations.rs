@@ -258,6 +258,7 @@ pub mod grand_park;
 pub mod maglev_dome;
 pub mod maglev_parking;
 pub mod sangbong;
+pub mod sangbong_house;
 pub mod suin_front;
 pub mod geombawi_exit4;
 pub mod gyeyang_access;

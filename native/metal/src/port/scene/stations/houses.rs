@@ -12,6 +12,7 @@ use super::houses_plaza::{aerospace, byeollae, cheongpyeong, media_city, pyeongn
 use super::houses_unjeong::{geumchon, geumneung, haengsin, tanhyeon, unjeong, yadang};
 use super::pole_sign::pole_sign;
 use super::roof_tops::house_tops;
+use super::sangbong_house::sangbong_house;
 use super::viaduct_house::viaduct_house;
 use crate::course::Platform;
 use crate::js::{self, PI};
@@ -55,7 +56,10 @@ struct House {
 const fn house(code: &'static str, x: f64, z: f64, court: f64, draw: fn(&Site, &Signs)) -> House {
     House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, flank: None, pole: true, draw }
 }
-static GYEONGCHUN: [House; 15] = [
+/// Beside Mangu-ro, south of both lines, which share it.
+const SANGBONG: House = House { back: 8.4, pole: false, ..house("K120", 9525., -3409., 0., sangbong_house) };
+static GYEONGCHUN: [House; 16] = [
+    SANGBONG,
     House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
     house("P122", 11089., -5175., 9., sinnae),
     House { back: 8.4, ..house("P124", 13217., -8489., 21., byeollae) },
@@ -73,7 +77,8 @@ static GYEONGCHUN: [House; 15] = [
     // The round front stands east of the sidings, clear of the footprint's centre.
     house("P140", 65351., -35366., 12., chuncheon),
 ];
-static JUNGANG: [House; 30] = [
+static JUNGANG: [House; 31] = [
+    SANGBONG,
     House { back: 12., front: 17., ..house("K121", 10205., -3722., 30., mangu) },
     House { back: 8., front: 8.5, tone: 0x9d9a93, ..house("K125", 19123., -4220., 27., yangjeong) },
     House { front: 7., tone: 0xa9685e, ..house("K126", 20392., -2283., 12., deokso) },
