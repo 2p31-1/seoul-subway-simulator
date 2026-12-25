@@ -276,7 +276,7 @@ impl Guests {
     /// The trains by their place in `intercity_paths`, `f` of the way from
     /// the tick before to the last, and from where to where on the side road.
     pub fn trains(&self, f: f64) -> impl Iterator<Item = (usize, f64, Option<[f64; 2]>)> + '_ {
-        let side = |g: &Guest| g.beside.map(|i| self.plan.refuges[i]).map(|[a, z, _]| [a, z]);
+        let side = move |g: &Guest| g.beside.map(|i| self.plan.refuges[i]).map(|[a, z, _]| [a, z]);
         self.on.iter().map(move |g| (self.plan.paths[g.path].0, g.was + (g.at - g.was) * f, side(g)))
     }
     /// Those on the road of the player, for the signals beside it.
