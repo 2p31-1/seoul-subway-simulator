@@ -29,6 +29,7 @@ use seoul_port::scene::way::{gap_at, siding_at, track_section};
 use seoul_port::seoul::seongsu::{seongsu_cell, yard_cell};
 use seoul_port::seoul::track_spacing::shared_route;
 use std::collections::HashMap;
+use std::io::Write;
 use std::sync::Arc;
 
 const SECTION: f64 = 60.;
@@ -685,6 +686,11 @@ fn measure(key: &str) {
         ride.track();
         ride.stations();
         println!("{key} {dir} {:.2?}", ride.out);
+        // 묶음이 끝나기 전에도 볼 수 있게, 시험이 붙잡아 두는 출력과 따로 바로 적는다.
+        let runs: Vec<String> = ride.runs.0.iter().filter(|r| r.kind.contains("hit") || r.kind.contains("gap") || r.kind == "bare").map(|r| {
+            format!("\n  {} {} {:+.0} m, 크기 {:.2}", r.kind, c.before(r.from).stop.name, r.from - c.before(r.from).d, r.size)
+        }).collect();
+        let _ = writeln!(std::io::stderr(), "{key} {dir}: own hit {:.2} m, own gap {:.1} m, {:.2?}{}", ride.own_hit, ride.own_gap, ride.out, runs.concat());
         println!("{key} {dir} own road: hit {:.2} m, {:.1} m without a rail", ride.own_hit, ride.own_gap);
         if !ride.paths.is_empty() {
             println!("{key} {dir} intercity trains: hit {:.2} m, {:.0} m without rails", ride.guest_hit, ride.stray);
