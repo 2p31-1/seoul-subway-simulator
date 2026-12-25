@@ -200,7 +200,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let shape = kind.shape;
         // These roofs bring their own posts and panes.
         let hooded = own_hood(e);
-        let own = super::stations::k3_survey::own_roof(e) || hooded.is_some() || shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel || form.shell || form.flare;
+        let own = super::stations::k6_survey::arched(e) || super::stations::k3_survey::own_roof(e) || hooded.is_some() || shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel || form.shell || form.flare;
         let flights = lanes(w, form.mouth.unwrap_or("s"));
         let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y, frame, glaze: form.glaze };
         let skirt = y - low + 0.25;
@@ -382,6 +382,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             shelter_plate(b, e, &site);
             super::stations::line1_jongno_sites::exit(b, e, &site);
             super::stations::line1_rest::exit(b, e, &site);
+            super::stations::k6_survey::exit(b, e, &site);
             if !form.round {
                 let h = if wall == "glass" { 0.27 } else { 0.95 };
                 for side in [-1., 1.] {
@@ -482,6 +483,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             flare_roof(b, e, &site);
         } else if form.pier {
             pier_roof(b, e, &site);
+        } else if super::stations::k6_survey::arch(b, e, &site) {
         } else if arch {
             let hp = |i: f64, v: f64| point(w * i / 10., 3.38 - 0.022 * i * i, v);
             let (glass, over) = site.pane(form.glaze.map(|g| g.roof), tint);
@@ -515,7 +517,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 continue;
             }
         }
-        if hooded.is_some() {
+        if hooded.is_some() || super::stations::k6_survey::arched(e) {
             continue;
         }
         if form.pier {

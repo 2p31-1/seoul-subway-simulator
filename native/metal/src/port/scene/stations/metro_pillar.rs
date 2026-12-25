@@ -61,8 +61,10 @@ fn orange(p: &Pen, stop: &Stop, side: f64, prev: Option<&Stop>, next: Option<&St
         text(p, value, x, y + 1., r * 0.94, r * 1.7, c, 600, false);
     };
     ring(&stop.code, 192., 68., 43., WHITE);
-    text(p, &spaced(&stop.name), 192., 164., if js::length(&stop.name) > 5 { 50. } else { 72. }, 346., WHITE, 600, false);
-    text(p, &stop.en, 192., 226., 38., 340., WHITE, 600, false);
+    if !super::k6_survey::pillar_names(p, stop) {
+        text(p, &spaced(&stop.name), 192., 164., if js::length(&stop.name) > 5 { 50. } else { 72. }, 346., WHITE, 600, false);
+        text(p, &stop.en, 192., 226., 38., 340., WHITE, 600, false);
+    }
     text(p, kana(&stop.name), 192., 276., 30., 330., WHITE, 500, false);
     p.set_fill_style(black);
     p.fill_rect(8., 308., 368., 4.);

@@ -2311,7 +2311,11 @@ impl KoreanSigns {
             if six {
                 if big {
                     self.label(p, &stop.code, x + half + 17., 44., 14., 30., hue, 500);
-                    self.label(p, english(stop), x, 82., 17., 150., hue, 500);
+                    if let Some((second, _)) = super::stations::k6_survey::head_name(&self.line.code, &stop.code) {
+                        let wide = js::min(76., (js::length(second) as f64 + 0.7) * 11.);
+                        self.label(p, &format!("({second})"), x + half + 5. + wide / 2., 61., 11., wide, hue, 500);
+                    }
+                    self.label(p, &super::stations::k6_survey::head_english(&self.line.code, &stop.code, english(stop)), x, 82., 17., 190., hue, 500);
                     self.label(p, word(reading), x, 101., 13., 140., hue, 500);
                 } else {
                     self.label(p, english(stop), x, 77., 12., 96., hue, 500);

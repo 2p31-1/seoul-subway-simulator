@@ -2869,7 +2869,10 @@ impl Core {
         let block = centre_block_at(&self.c.line.code, &st.stop.code).filter(|_| s > 0.).map(|filled| {
             let mut ends = [filled.from, filled.to].map(|o| st.d + o * self.c.dir);
             js::sort_by(&mut ends, |p, q| p - q);
-            centre_block(b, ends[0], ends[1], center, filled.half, f, js::min(y, low + 0.03));
+            let top = js::min(y, low + 0.03);
+            if !super::stations::k6_survey::tiled_block(b, &st.stop.code, ends, [center, filled.half], [f, top], &self.labels) {
+                centre_block(b, ends[0], ends[1], center, filled.half, f, top);
+            }
             ends
         });
         for i in js::upto(0., count * 2. + 1., 1.) {

@@ -321,7 +321,7 @@ pub struct Block {
     pub half: f64,
 }
 pub fn centre_block_at(route: &str, id: &str) -> Option<Block> {
-    ((route, id) == ("K4", "421")).then_some(Block { from: 66., to: 101., half: 1.2 })
+    ((route, id) == ("K4", "421")).then_some(Block { from: 66., to: 101., half: 1.2 }).or_else(|| super::k6_survey::block_at(route, id))
 }
 /// White panels over a dark foot, with a sky blue band at eye level.
 pub fn centre_block(b: &Batch, a: f64, z: f64, x: f64, half: f64, f: f64, top: f64) {

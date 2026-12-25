@@ -592,7 +592,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
     } else if known.is_some() {
         stop.code == "614"
     } else {
-        st.layout.as_deref() == Some("island") || ["611", "613", "614", "615", "618"].contains(&&*stop.code)
+        st.layout.as_deref() == Some("island") || ["611", "613", "614", "615", "618"].contains(&&*stop.code) || !WEB_LOOK && stop.code == "616"
     };
     // Extend the enamel strip to the adjoining wall. The vertical centre
     // of the printed strip is 39 px above the plaque's mounting centre.
@@ -628,7 +628,8 @@ fn wing(route: &str, st: &Platform) -> Panel {
         Some((0.69, 5., 0xe6e5df))
     };
     let stop = stop.clone();
-    let second = second_name(&stop.code).filter(|_| wall.is_some());
+    let six = super::stations::k6_survey::second_name(route, &stop.code);
+    let second = second_name(&stop.code).filter(|_| wall.is_some()).or(six.map(|n| n.0));
     let guide = wall.is_some() && matches!(&*stop.code, "814" | "817");
     Panel {
         at: 2.49 + up,
@@ -715,7 +716,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 text(p, "(풍납토성)", 886., 340., 44., 191., WHITE, 600, false);
             }
             let cx = 768. - side * 48.;
-            text(p, &format!("{}{}", stop.en, if cheonho { " (Pungnaptoseong)" } else { "" }), cx, 437., 44., 286., WHITE, 500, false);
+            text(p, &format!("{}{}", stop.en, if cheonho { " (Pungnaptoseong)".to_owned() } else { six.map_or_else(String::new, |n| format!(" ({})", n.1)) }), cx, 437., 44., 286., WHITE, 500, false);
             text(
                 p,
                 &if let Some(cn) = cn { format!("{}  {}", cn, reading(&stop.name)) } else { reading(&stop.name).to_owned() },

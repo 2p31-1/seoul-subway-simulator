@@ -260,6 +260,7 @@ pub mod house_parts;
 pub mod houses;
 pub mod mixed_brick;
 pub mod line34_rest;
+pub mod k6_survey;
 pub mod survey_rest;
 pub mod houses_east;
 pub mod houses_ilsan;
