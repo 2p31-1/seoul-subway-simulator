@@ -493,22 +493,23 @@ pub fn dug(c: &Course) -> Vec<(Arc<Course>, [f64; 2])> {
 pub fn on_other_rails(c: &Course, d: f64, x: f64) -> bool {
     !along(home(c)).is_empty() && other_roads(c).any(|(i, [a, z])| (a..=z).contains(&d) && js::abs(axis(c, i, d) - x) < 1.)
 }
-/// 강매 남쪽에서 서울역 계통의 위를 넘는 경의중앙선 하행의 상판 밑인가. 그 아래 차량기지 선로의
-/// 전주가 상판을 뚫고 올라오지 않게 한다.
+/// 다른 노선의 고가가 지상 선로 위를 넘는 곳. 그 아래 선로의 계통, 가까운 역, 역에서 하행 쪽으로 잰 거리.
+/// 강매 남쪽은 경의중앙선 하행, 한대앞의 사리 쪽은 4호선이다.
+const FLYOVERS: &[(&str, &str, f64)] = &[("KcS", "강매", 900.), ("Kd", "한대앞", -670.)];
+/// 그런 고가의 상판 밑인가. 그 아래 옆 선로의 전주가 상판을 뚫고 올라오지 않게 한다.
 pub fn under_flyover(c: &Course, x: f64, z: f64) -> bool {
-    if c.line.code != "KcS" || !c.line.shared {
-        return false;
-    }
-    let Some(st) = c.stations.iter().find(|s| s.stop.name == "강매") else { return false };
-    let from = st.d + 900. * c.dir;
-    let p = c.frame(from);
-    if js::hypot(&[x - p.x, z - p.z]) > 700. {
-        return false;
-    }
-    let (d, at) = super::wayside::cross_section(c, x, z, from);
-    // 전주와 그 팔, 상판의 반 너비.
-    let over = |i: usize| (4. ..9.).contains(&rise(c, i, d)) && js::abs(axis(c, i, d) - at) < 5.5;
-    other_roads(c).any(|(i, [a, z])| (a..=z).contains(&d) && over(i))
+    c.line.shared && FLYOVERS.iter().filter(|f| *f.0 == *c.line.code).any(|&(_, name, along)| {
+        let Some(st) = c.stations.iter().find(|s| s.stop.name == name) else { return false };
+        let from = st.d + along * c.dir;
+        let p = c.frame(from);
+        if js::hypot(&[x - p.x, z - p.z]) > 700. {
+            return false;
+        }
+        let (d, at) = super::wayside::cross_section(c, x, z, from);
+        // 전주와 그 팔, 상판의 반 너비.
+        let over = |i: usize| (4. ..9.).contains(&rise(c, i, d)) && js::abs(axis(c, i, d) - at) < 5.5;
+        other_roads(c).any(|(i, [a, z])| (a..=z).contains(&d) && over(i))
+    })
 }
 /// 역을 저마다의 모형으로 함께 그리는 두 노선과 그 역. 어느 노선의 장면에서도 두 모형을 모두
 /// 지으므로 승강장, 지붕, 역사, 스크린도어가 같은 곳에 같은 모습으로 선다.

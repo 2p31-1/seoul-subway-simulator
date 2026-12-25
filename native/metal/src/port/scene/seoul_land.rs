@@ -161,7 +161,9 @@ impl Heights {
         // 어느 노선에서 보아도 땅이 같다.
         let dug = dug(c);
         let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
+        let before = out.cut.clone();
         out.cut_railway(c, [-128., c.length + 128.]);
+        out.keep_over_bores(c, &before);
         for (o, span) in &dug {
             let own = std::mem::replace(&mut out.cut, rivers.clone());
             out.cut_railway(o, *span);
@@ -408,6 +410,85 @@ impl Heights {
                 }
             }
         }
+    }
+    /// 굴 앞의 선로를 드러내려고 판 자리가 굴 위까지 번지면 굴 지붕이 땅 위로 솟고 그 위의 길이
+    /// 꺼진다. 어귀에서 24 m 넘게 들어간 굴 위의 땅은 표고대로 되돌리되, 열린 선로 위로는
+    /// 올라오지 않을 만큼만 올린다. `before`는 선로를 파기 전의 땅(강바닥)이다.
+    fn keep_over_bores(&mut self, c: &Course, before: &KeyMap<(i32, i32), f64>) {
+        const REACH: f64 = 480.;
+        let portals = portals(c);
+        let from_mouth = |d: f64| js::min_of(portals.iter().map(|p| (p - d).abs()));
+        let node = |x: f64| js::round(x / 64.) as i32;
+        // 격자점마다 가장 가까운 선로 자리.
+        let mut foot: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
+        for d in upto(0., c.length, 8.).filter(|d| from_mouth(*d) < REACH) {
+            let p = c.frame(d);
+            let (i, j) = (node(p.x), node(p.z));
+            for u in i - 2..=i + 2 {
+                for v in j - 2..=j + 2 {
+                    let r = js::hypot(&[p.x - u as f64 * 64., p.z - v as f64 * 64.]);
+                    if r <= 130. && foot.get(&(u, v)).is_none_or(|n| r < n.0) {
+                        foot.insert((u, v), (r, d));
+                    }
+                }
+            }
+        }
+        let top = proportions(c).roof + 1.45;
+        let mut raised: HashMap<(i32, i32), [f64; 2]> = HashMap::new();
+        for (&k, &(_, d)) in &foot {
+            let Some(&low) = self.cut.get(&k) else { continue };
+            let level = js::min(self.raw(k.0, k.1), before.get(&k).copied().unwrap_or(f64::INFINITY));
+            if c.tunnel(d) && from_mouth(d) >= 24. && level > low && level > c.frame(d).y + top {
+                raised.insert(k, [low, level]);
+            }
+        }
+        if raised.is_empty() {
+            return;
+        }
+        // 열린 선로의 자리에서 땅은 침목 밑에 남아야 한다. 넘치는 만큼 둘레의 점을 도로 낮춘다.
+        let mut hold = |x: f64, z: f64, limit: f64| {
+            let (i, j) = ((x / 64.).floor(), (z / 64.).floor());
+            let (u, v) = (x / 64. - i, z / 64. - j);
+            let (i, j) = (i as i32, j as i32);
+            let corners = [
+                ((i, j), (1. - u) * (1. - v)),
+                ((i + 1, j), u * (1. - v)),
+                ((i, j + 1), (1. - u) * v),
+                ((i + 1, j + 1), u * v),
+            ];
+            let added: f64 = corners.iter().filter_map(|(k, w)| raised.get(k).map(|[low, level]| w * (level - low))).sum();
+            if added <= 0. {
+                return;
+            }
+            let level: f64 = corners.iter().map(|(k, w)| w * raised.get(k).map_or_else(|| self.level(k.0, k.1), |r| r[1])).sum();
+            if level > limit {
+                let rest = js::max(0., 1. - (level - limit) / added);
+                for (k, _) in corners {
+                    if let Some([low, level]) = raised.get_mut(&k) {
+                        *level = *low + (*level - *low) * rest;
+                    }
+                }
+            }
+        };
+        let open = |o: &Course, a: f64, z: f64, hold: &mut dyn FnMut(f64, f64, f64)| {
+            for d in upto(a, z, 4.).filter(|d| *d >= 0. && *d <= o.length && !o.tunnel(*d)) {
+                let p = o.frame(d);
+                let (left, right) = (outer_axis(o, d, -1.) - 5., outer_axis(o, d, 1.) + 5.);
+                for x in [left, (left + right) / 2., right] {
+                    let q = o.place(d, x * o.layout_sign(d), 0.);
+                    hold(q.x, q.z, p.y - 1.);
+                }
+            }
+        };
+        for p in &portals {
+            open(c, p - 160., p + 160., &mut hold);
+        }
+        for row in along(c) {
+            for &[_, [u, v]] in &row.spans {
+                open(&row.course, js::min(u, v), js::max(u, v), &mut hold);
+            }
+        }
+        self.cut.extend(raised.into_iter().map(|(k, [_, level])| (k, level)));
     }
     // A line that lays its own way beside this one also stands between its own
     // retaining walls. Leave the same space open there as in its own scene.
