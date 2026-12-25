@@ -8,6 +8,7 @@ use crate::lines::Line;
 use super::rail_map::GATE;
 use std::sync::LazyLock;
 mod east;
+pub mod jungnang;
 pub mod l1;
 mod loops;
 pub mod roads;
