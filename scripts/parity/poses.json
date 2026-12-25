@@ -3076,6 +3076,7 @@
 {"id": "bank-siheung", "route": "Ki", "dir": 1, "station": "S22", "view": "free", "world": [-15227.31, 10.25, 20384.4, -15220.71, 10.05, 20391.94], "fov": 58, "tags": ["roads", "bank"], "note": "시흥시청 1번 출구 옆 보도의 높이와 비탈"},
 {"id": "bank-wonsi", "route": "Ki", "dir": 1, "station": "S28", "view": "free", "world": [-16911.84, 12.08, 29313.98, -16912.8, 11.73, 29304.01], "fov": 58, "tags": ["roads", "bank"], "note": "원시 1번 출구 옆 보도의 높이와 비탈"},
 {"id": "bank-seonbu", "route": "Ki", "dir": 1, "station": "S25", "view": "free", "world": [-14814.38, 14.54, 25622.08, -14814.77, 13.68, 25632.09], "fov": 58, "tags": ["roads", "bank"], "note": "선부 1번 출구 옆 보도의 높이와 비탈"},
-{"id": "bank-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [-420.02, 20.3, 4780.85, -409.49, 19.2, 4789.07], "fov": 60, "tags": ["roads", "bank"], "note": "이촌 1번 출구 옆 보도의 높이와 비탈"}
+{"id": "bank-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [-420.02, 20.3, 4780.85, -409.49, 19.2, 4789.07], "fov": 60, "tags": ["roads", "bank"], "note": "이촌 1번 출구 옆 보도의 높이와 비탈"},
+{"id": "led-asan", "route": "K1", "dir": 1, "station": "아산", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "세운 역명판: 사진 55, 25520, 33425"}
 ]
 }
