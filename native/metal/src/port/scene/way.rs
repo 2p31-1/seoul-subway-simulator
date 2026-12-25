@@ -3370,7 +3370,14 @@ fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walle
             let others: Vec<f64> = others.filter(|[_, up]| js::abs(up - level) < 4.).map(|[x, _]| (x - edge(d)) * side).collect();
             // A crossover leaves the mains through the fence, anywhere on this piece.
             let crossing = [u, d, v].into_iter().flat_map(|d| joins_beside(c, d).into_iter().map(move |x| [d, x])).map(|[d, x]| (x - edge(d)) * side);
-            let room = others.into_iter().chain(crossing).filter(|x| *x > 0.5).fold(f64::INFINITY, js::min);
+            // Roads of other lines run in beside the mains: the up road of the Gyeongchun Line does so east of
+            // Cheongnyangni.
+            let beside = |d: f64| {
+                let near = neighbour_roads(c, d - 0.1, d + 0.1).into_iter().filter(move |r| js::abs(r.rise(c, d) - level) < 4.);
+                near.map(move |r| [d, r.axis(c, d)]).chain([siding_at(c, d), far_siding_at(c, d)].map(|x| [d, x]))
+            };
+            let beside = [u + 0.1, d, v - 0.1].into_iter().filter(|_| c.line.shared).flat_map(beside).map(|[d, x]| (x - edge(d)) * side);
+            let room = others.into_iter().chain(crossing).chain(beside).filter(|x| *x > 0.5).fold(f64::INFINITY, js::min);
             if room < 6. {
                 continue;
             }
