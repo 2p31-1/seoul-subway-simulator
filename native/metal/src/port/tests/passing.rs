@@ -135,7 +135,7 @@ fn text(r: &Ride) -> String {
 }
 #[test]
 fn roads_of_every_overtaking_station() {
-    let to = std::env::var_os("OUT").map_or_else(|| std::env::temp_dir().join("passing"), PathBuf::from);
+    let to = std::env::var_os("OUT").map_or_else(|| std::env::temp_dir().join("passing-41"), PathBuf::from);
     std::fs::create_dir_all(&to).unwrap();
     let rides = rides();
     std::thread::scope(|s| {
