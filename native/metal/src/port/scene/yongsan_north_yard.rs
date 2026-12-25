@@ -1,12 +1,19 @@
 //! src/scene/yongsan-north-yard.ts
 use crate::course::Course;
+use crate::geom::Color;
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
+use crate::scene::ballast::{TrackBeds, ballast, line_one_sleeper};
+use crate::scene::buffer_stop_model::stop;
+use crate::scene::catenary::aerial;
 use crate::scene::geometry::{Batch, Sweep, P};
-use crate::scene::han::{han_layout, han_siding};
+use crate::scene::han::{BAY_END, bay_shift, han_layout, han_siding};
+use crate::scene::other_lines::line_one;
 use crate::scene::rail_ground::rail_foot;
-use crate::scene::way::gap_at;
+use crate::scene::way::{gap_at, interval, north_yard_portals, running_rail};
+use crate::seoul::map::l1::{along_table, reference};
+use crate::seoul::trunk::beside_view;
 use crate::scene::yongsan_tracks::{yongsan_tracks, YongsanTrack};
 use std::sync::Arc;
 
@@ -38,19 +45,51 @@ const SECTIONS: [[f64; 7]; 19] = [
 ];
 const START: f64 = -1100.;
 const END: f64 = -260.;
+// OSM 405672579 and 507937912 end south of the flyover. No train runs from
+// there to Line 1 and the map has no crossover, but the alignment of the
+// express goes on to the north: it leaves the yard for Line 1 here.
+const BUFFERS: f64 = BAY_END;
+const MERGE: f64 = -300.;
+/// The express and main roads north of the hall, as the trunk lays them out:
+/// where the trains to Incheon, and those to the surface station of Seoul, run.
+pub fn yongsan_north_pairs(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
+    let h = c.track.han.as_ref()?;
+    let s = (d - h.yongsan) * c.dir;
+    if s >= END {
+        return None;
+    }
+    let gap = gap_at(c, d);
+    let express = if s <= BUFFERS {
+        [0., gap]
+    } else {
+        let [down, up, ..] = han_layout(c, d)?.positions;
+        let f = smoothstep(BUFFERS, MERGE, s);
+        [down * f, mix(gap, up, f)]
+    };
+    let tracks = roads(c);
+    // Beyond the survey they keep their distance.
+    let at = js::max(s, SECTIONS[0][0]);
+    let mains = [1, 2].map(|column| {
+        let road = tracks.lines.iter().find(|r| matches!(r.route, Route::Survey { column: k, .. } if k == column && r.from == START));
+        road.map_or(0., |r| tracks.x(c, r, at) * c.dir)
+    });
+    Some([express, mains])
+}
 // Replace the coarse OSM scenery only inside the surveyed fan, including
 // the short east sidings. The western maintenance depot stays independent.
 pub fn yongsan_north_mapped(c: &Course, x: f64, z: f64) -> bool {
-    if c.track.han.is_none() || x < -1100. || x > -557. || z < 3020. || z > 3960. {
+    if x < -1100. || x > -557. || z < 3020. || z > 3960. || c.track.han.is_none() && line_one(c).is_none() {
         return false;
     }
+    // The Line 1 station carries the fan on to the platforms.
+    let end = if c.track.han.is_some() { -174. } else { END };
     let Some(road) = yongsan_tracks(c).map(|t| t.one_down) else { return false };
     let mut s = z - 4247.;
     for _ in 0..4 {
         let p = road.point(s);
         s = p.s + (x - p.x) * p.dx + (z - p.z) * p.dz;
     }
-    if s < START + 12. || s > -174. {
+    if s < START + 12. || s > end {
         return false;
     }
     let p = road.point(s);
@@ -86,7 +125,21 @@ enum Route {
     Siding { column: usize, parent: usize },
     /// Grows out of the player's road.
     Slot { target: f64 },
+    /// 한 지도에서 OSM으로 적은 선로. 표의 첫 점에서 다른 선로와 갈라진다.
+    Path { table: &'static [[f64; 2]], target: f64 },
+    /// An express road of the shared map (0 for the down one) to its buffer stop.
+    Bay { road: usize, target: f64 },
 }
+/// 용산 북쪽 구내에서 갈라지는 다섯 선로. 역에서 잰 거리와 완행 하행에서 서쪽으로 잰 거리다. 본선 상행에서
+/// 갈라지는 둘(698048378, 380153980), 구내 선로에서 갈라지는 셋(428889982, 428889984, 428889979)이다.
+#[rustfmt::skip]
+const FAN: [(&[[f64; 2]], usize); 5] = [
+    (&[[-326., 22.5], [-313., 24.2], [-293., 26.3], [-273., 29.], [-260., 30.8]], 4),
+    (&[[-386., 22.3], [-373., 23.6], [-353., 25.5], [-333., 27.9], [-313., 30.7], [-293., 33.4], [-273., 36.], [-260., 37.6]], 5),
+    (&[[-362., 32.2], [-353., 34.], [-333., 38.7], [-313., 42.5], [-293., 46.5], [-273., 50.1], [-260., 51.9]], 6),
+    (&[[-428., 55.8], [-413., 58.1], [-393., 60.4], [-373., 62.4], [-353., 63.6], [-333., 63.9], [-313., 63.6], [-293., 63.4], [-273., 63.3], [-260., 63.2]], 8),
+    (&[[-346., 63.8], [-333., 64.4], [-313., 66.], [-293., 67.8], [-273., 70.5], [-260., 72.]], 9),
+];
 struct Road {
     from: f64,
     to: f64,
@@ -117,7 +170,8 @@ impl Roads {
                 let mut q = self.origin(c, s) + if column > 0 { sample(s, column) } else { 0. };
                 // The generic Namyeong scenery omits the innermost road beside
                 // the Line 1 formation. Tie into its surviving neighbour at the seam.
-                if !self.main && column == 1 && s < -1030. {
+                // On the shared map both mains run on to the north (map/l1.rs).
+                if !self.main && column == 1 && s < -1030. && !c.line.shared {
                     q = mix(self.origin(c, s) + sample(s, 2), q, smoothstep(START, -1030., s));
                 }
                 if self.main && (column == 3 || column == 5) && from < -800. {
@@ -138,7 +192,12 @@ impl Roads {
                 }
                 mix(q, self.x(c, &self.lines[parent], s), smoothstep(-498., to, s))
             }
+            Route::Path { table, target } => {
+                let ([from, _], [to, end]) = (table[0], table[table.len() - 1]);
+                self.origin(c, s) + along_table(table, s) + (target - end) * smoothstep(from, to, s)
+            }
             Route::Slot { target } => target * smoothstep(from, END, s),
+            Route::Bay { road, target } => target + bay_shift(road, s) - bay_shift(road, END),
         }
     }
 }
@@ -163,6 +222,10 @@ fn lay_out(c: &Course) -> Roads {
         // pair to its east and ease it into the local pair at the throat.
         lines.push(survey(START, 0, 0, -483.));
         lines.push(road(START, END, Route::Local { target: slots[1] }));
+    } else if reference(c) {
+        for (i, target) in slots[..2].iter().enumerate() {
+            lines.push(road(BUFFERS, END, Route::Bay { road: i, target: *target }));
+        }
     } else {
         // OSM 405672579 and 507937912 terminate south of the flyover.
         for i in 0..2 {
@@ -170,7 +233,13 @@ fn lay_out(c: &Course) -> Roads {
             lines.push(road(-474. + index * 27., END, Route::Stub { index, target: slots[i] }));
         }
     }
-    if reverse {
+    if !main && reference(c) {
+        // 구내 선로 셋은 승강장으로 가는 선로에 닿는다. 가장 동쪽 것(380059562)은 OSM에서 27 m 더 남쪽에서 만난다.
+        for (from, column, slot, split) in [(START, 1, 2, -465.), (START, 2, 3, -465.), (-900., 3, 5, -330.), (-850., 4, 6, -350.), (-1000., 5, 6, -300.), (START, 6, 7, -300.)] {
+            lines.push(survey(from, column, slot, split));
+        }
+        lines.extend(FAN.iter().map(|&(table, slot)| road(table[0][0], END, Route::Path { table, target: slots[slot] })));
+    } else if reverse {
         // The northbound express is on the far western side of the fan.
         // Bring the intervening sidings back into the local pair in stages.
         for (column, from, parent, to) in [(1, START, 0, -360.), (2, START, 1, -365.), (3, -900., 1, -325.), (4, -850., 1, -290.)]
@@ -203,6 +272,15 @@ fn lay_out(c: &Course) -> Roads {
 
 /// Every road of the yard at d with the playable pair, blades included.
 pub fn yongsan_north_roads(c: &Course, d: f64) -> Option<Vec<f64>> {
+    // Every train of the shared map sees the yard of the trunk.
+    if let Some(lane) = &c.track.lane {
+        let (map, d) = (&lane.course, lane.reference(d));
+        let gap = gap_at(map, d);
+        return Some(yongsan_north_roads(map, d)?.into_iter().map(|x| gap - x).collect());
+    }
+    if let Some((trunk, at, own)) = beside_view(c, d) {
+        return Some(yongsan_north_roads(trunk, at)?.into_iter().map(|x| x - own).collect());
+    }
     let h = c.track.han.as_ref()?;
     let s = (d - h.yongsan) * c.dir;
     if s < START || s >= END {
@@ -211,6 +289,25 @@ pub fn yongsan_north_roads(c: &Course, d: f64) -> Option<Vec<f64>> {
     let tracks = roads(c);
     let lines = tracks.lines.iter().filter(|r| s >= r.from && s < r.to);
     Some([0., gap_at(c, d)].into_iter().chain(lines.map(|r| tracks.x(c, r, s) * c.dir)).collect())
+}
+/// Where the main line of `han_layout`'s position 4 or 5 runs through the
+/// yard. The outer `None` is outside it, the inner one where that road does
+/// not reach.
+pub fn yongsan_north_main(c: &Course, d: f64, position: usize) -> Option<Option<f64>> {
+    let h = c.track.han.as_ref()?;
+    let s = (d - h.yongsan) * c.dir;
+    if s < START || s >= END {
+        return None;
+    }
+    let tracks = roads(c);
+    let end = han_layout(c, h.yongsan + END * c.dir)?.positions[position] * c.dir;
+    let bound = |r: &&Road| matches!(r.route, Route::Survey { target, .. } if js::abs(target - end) < 0.01);
+    let Some(own) = tracks.lines.iter().find(bound) else { return Some(None) };
+    let column = |r: &Road| if let Route::Survey { column, .. } = r.route { Some(column) } else { None };
+    // Before its points it shares a road with others.
+    let same = tracks.lines.iter().filter(|r| column(r) == column(own));
+    let road = std::iter::once(own).chain(same).find(|r| s >= r.from && s < r.to);
+    Some(road.map(|r| tracks.x(c, r, s) * c.dir))
 }
 // Feed the same axes to both of way.ts's overhead-support passes. Using
 // only the playable pair here puts poles in the diverging switch tracks.
@@ -223,6 +320,29 @@ pub fn yongsan_north_axes(c: &Course, d: f64) -> Option<Vec<f64>> {
     }
     js::sort_by(&mut axes, |a, b| a - b);
     Some(axes)
+}
+
+/// The same yard seen from the Gyeongui–Jungang Line: the model of Line 1, laid out on
+/// the reference course of Line 1. The flyover draws the pair of Line 1 itself.
+pub fn yongsan_yard_beside(b: &Batch, a: f64, z: f64) {
+    let c = &b.course;
+    if c.line.code != "Kc" {
+        return;
+    }
+    let Some(hub) = yongsan_tracks(c) else { return };
+    let lo = ((if c.dir > 0. { a } else { z }) - hub.yongsan) * c.dir;
+    let hi = lo + z - a;
+    if lo >= END || hi <= START {
+        return;
+    }
+    let Some(line) = line_one(c) else { return };
+    let Some(h) = &line.track.han else { return };
+    let part = Batch::new(line, &b.kit, "Yongsan north yard");
+    let ends = [js::max(lo, START), js::min(hi, END)].map(|s| h.yongsan + s * line.dir);
+    let (from, to) = (js::min(ends[0], ends[1]), js::max(ends[0], ends[1]));
+    yongsan_north_yard(&part, from, to);
+    north_yard_portals(&part, from, to);
+    b.append(part.finish());
 }
 
 pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
@@ -249,6 +369,8 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
                 continue;
             }
             let x = tracks.x(c, road, s) * c.dir;
+            // 막힌 급행 두 선로 쪽으로는 자갈밭이 그 끝에서 40 m에 걸쳐 넓어진다.
+            let x = if matches!(road.route, Route::Bay { .. }) { x * smoothstep(road.from, road.from + 40., s) } else { x };
             left = js::min(left, x);
             right = js::max(right, x);
         }
@@ -257,14 +379,18 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
     // Preserve metre-scale ballast UVs as the formation changes width.
     let width = bounds((u + v) / 2.).1;
     let w = width / 2.;
+    // 한 지도에서는 두 노선의 장면이 이 바닥을 함께 쓴다. 역 쪽의 자갈밭(way.rs)과 재질과 빛깔이 같다.
+    let shared = reference(c);
+    let grass = smoothstep(185., 486., js::abs((lo + hi) / 2.));
+    let fill = if shared { *Color::of(0xd2ccc6).lerp(Color::of(0xb4ae94), grass) } else { Color::of(0x867c72) };
     b.sweep_with(
-        Mat::STONE,
+        if shared { ballast(&b.kit) } else { Mat::STONE },
         js::min(u, v),
         js::max(u, v),
         &[P(-w, -2.35), P(-w, -0.585), P(w, -0.585), P(w, -2.35)],
-        0x867c72,
-        2.,
-        3.,
+        fill,
+        if shared { 1.48 } else { 2. },
+        if shared { 1.48 } else { 3. },
         Sweep {
             shift: Some(&|d| bounds(d).0),
             stretch: Some(&|d| bounds(d).1 / width),
@@ -287,6 +413,26 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
         let left = at(if c.dir > 0. { u } else { v });
         let right = at(if c.dir > 0. { v } else { u });
         let axis = |d: f64| tracks.x(c, r, (d - h.yongsan) * c.dir) * c.dir;
+        // Near a set of points the sleepers belong to the other road.
+        let joins = |s: f64| r.from != START && s < r.from + 15. && !matches!(r.route, Route::Bay { .. }) || r.to != END && s > r.to - 18.;
+        if matches!(r.route, Route::Bay { .. }) && r.from >= lo && r.from < hi {
+            stop(b, at(r.from), axis(at(r.from)), -c.dir);
+        }
+        // On the shared map the roads look like those beside the platforms (way.rs).
+        if shared {
+            TrackBeds::new(b, left, right, 1., &axis).lay(&axis, |x| *x);
+            for q in [-0.751, 0.751] {
+                running_rail(b, left, right, q, &axis, true, true);
+            }
+            let mut sleeper = |d: f64, _: f64| {
+                if !joins((d - h.yongsan) * c.dir) {
+                    line_one_sleeper(b, d, axis(d), 0., 0.751);
+                }
+            };
+            interval(left, right, 0.625, &mut sleeper, 0.);
+            aerial(b, left, right, &axis);
+            continue;
+        }
         b.sweep_with(
             Mat::STONE,
             left,
@@ -338,7 +484,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
             if i % 7. == 0. {
                 b.box_(Mat::BASE, d, x, c.line.train.wire + 0.46, 0.027, 0.93, 0.027, 0x51463e);
             }
-            if r.from != START && s < r.from + 15. || r.to != END && s > r.to - 18. {
+            if joins(s) {
                 continue;
             }
             b.box_(Mat::BASE, d, x, -0.212, 2.4, 0.124, 0.243, 0x968b79);

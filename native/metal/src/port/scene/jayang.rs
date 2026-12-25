@@ -1,4 +1,5 @@
 //! src/scene/jayang.ts
+use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
 use super::platform_finish::Wall;
 use super::station_survey::station_survey;
@@ -7,6 +8,7 @@ use super::geometry::*;
 use super::korean_signs::station_font;
 use super::road_network::Road;
 use super::signs::Signs;
+use super::stations::jayang_mouths::{Stair, broad_mouth, hood_board};
 use super::ttukseom::{jayang_ramp_rows, ttukseom_road_level};
 use super::verge::verge_land;
 use crate::canvas::{Align, Baseline, Font, Ink, Pen, canvas_map, css};
@@ -368,10 +370,12 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             if !exit && !led && i % 3. != 0. {
                 continue;
             }
+            if led {
+                hang_board(b, st, labels.led, at(t + 1.7), q(x(5.44)), f, 6.7, 0.);
+                continue;
+            }
             let panel = if exit {
                 if t > 0. { labels.far_exit } else { labels.exit }
-            } else if led {
-                labels.led
             } else if active {
                 labels.platform
             } else {
@@ -380,13 +384,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             let u = x(5.44);
             let y = 4.095;
             let w = 2.71;
-            let height = if exit {
-                0.655
-            } else if led {
-                0.745
-            } else {
-                0.544
-            };
+            let height = if exit { 0.655 } else { 0.544 };
             box_(Mat::BASE, t + 1.7, u, y, w + 0.096, height + 0.077, 0.14, 0x344343);
             for k in [-1., 1.] {
                 box_(Mat::STEEL, t + 1.7, u + k * 0.99, (y + 6.7) / 2., 0.042, 6.7 - y, 0.042, SILVER);
@@ -553,6 +551,16 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
                 }
             }
         }
+        // The boards face down the stairs.
+        let turn = -js::atan2(dx * dir, dt * dir);
+        let board = |key: Mat, l: f64, lateral: f64, y: f64, w: f64, h: f64| {
+            let t = start + (dt * l - dx * lateral) / run;
+            b.face(key, at(t), q(u + (dx * l + dt * lateral) / run), y, w, h, turn, WHITE, 0.);
+        };
+        let mouth = Stair { at: &at_point, block: &block, board: &board, width };
+        if n == 1. {
+            broad_mouth(b, &mouth, elevation);
+        }
         let sides = [-1., 1.];
         let frame = |l: f64, y: f64, j: f64| {
             let angle = j * PI / 8.;
@@ -614,6 +622,9 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             }
             if n == 3. || (n != 1. && k == 0.) {
                 continue;
+            }
+            if n != 1. && k == 1. {
+                hood_board(b, &mouth, &js::string(n), p, level(i));
             }
             // Blue curved hoods, independent of the passenger doors.
             for arc in js::range(0., 8.) {

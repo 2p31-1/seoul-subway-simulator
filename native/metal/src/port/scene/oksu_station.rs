@@ -1,10 +1,13 @@
 //! src/scene/oksu-station.ts
+use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
 use super::station_survey::station_survey;
 use super::catenary::{supports, suspension};
 use super::geometry::*;
 use super::open_station::{Apron, Bench};
 use super::platform_access::{apron_holes, underpass_end, underpass_steps};
+use super::props::korail_sites;
+use super::props::placing::platform::end_gate;
 use super::stations::line_sheds::waiting_booth;
 use super::stations::line34_props::{wall_locker, wall_locker_color};
 use super::stations::oksu_rooms::{oksu_rooms, oksu_taken};
@@ -476,30 +479,48 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 b.box_(Mat::PAINT, m, x, f + 1.64, 0.058, 0.088, 5.18, ORANGE);
                 b.face(labels.name_for(s != st.side), m, x - s * 0.043, f + 1.64, 4.86, 0.81, -s * HALF, WHITE, 0.);
             }
-            if j % 7. == 1. {
+            // Hung in the row of the posts and read from both sides (218, 640 and 4218).
+            if !metro && j % 7. == 4. {
+                let (wide, high, y) = (2.4, 0.83, f + 2.75);
+                b.box_(Mat::STEEL, m, pillar, y, 0.136, high + 0.06, wide + 0.06, 0x53637a);
+                for o in SIDES {
+                    b.box_(Mat::STEEL, m + o * 0.9, pillar, (y + side_roof) / 2., 0.05, side_roof - y, 0.05, 0x888d92);
+                    b.face(labels.name_inside(-s == st.side, o == s), m, pillar + o * 0.075, y, wide, high, o * HALF, WHITE, 0.);
+                }
+            }
+            // The arrival boards beside the stairs stand in for those over them (655).
+            let beside = !metro && (j == 16. || j == 27.);
+            if j % 7. == 1. || beside {
                 let x = (wall + edge) * 0.5;
-                let key = if j % 2. == 0. && s == st.side {
-                    labels.led
-                } else if s == st.side {
+                let near = s == st.side;
+                if (j % 2. == 0. || beside) && (near || labels.both()) {
+                    hang_board(b, st, labels.led_at(near), m, x, f, side_roof - 0.1, 0.);
+                    continue;
+                }
+                let key = if near {
                     labels.platform
                 } else {
                     labels.far_platform.unwrap_or(labels.platform)
                 };
                 // The board marks the side of the train, so its faces are a pair.
-                let led = key == labels.led;
-                let hubs = labels.hubs.filter(|_| !led);
-                let faces = match if s == st.side { hubs.map(|h| h.near) } else { hubs.and_then(|h| h.far) } {
+                let faces = match labels.hubs_at(near) {
                     Some([left, right]) if s * b.course.layout_sign(m) > 0. => [left, right],
                     Some([left, right]) => [right, left],
                     None => [key; 2],
                 };
-                panel(b, m, x, f + 2.77, side_roof - 0.1, 2.25, if led { 2.25 * 360. / 1280. } else { 0.45 }, faces);
+                let down = near == (b.course.dir > 0.);
+                let faces = if metro { faces } else { korail_sites::faces(b, &st.stop.code, down, -s, m).unwrap_or(faces) };
+                panel(b, m, x, f + 2.77, side_roof - 0.1, 2.25, 0.45, faces);
             }
         }
         for d in [a, z] {
             let x = (left + right) / 2.;
             let w = right - left;
             b.box_(Mat::CEMENT, d, x, (f - 0.44) / 2., w, f + 0.44, 0.15, 0x8d8f8a);
+            // The platforms of the Jungang Line end in a railing (#655, #47553).
+            if !metro && end_gate(b, &st.stop.code, d, js::sign(d - (a + z) / 2.), [left, right], f) {
+                continue;
+            }
             b.box_(Mat::GLASS, d, x, (f + shoulder) * 0.5, w, shoulder - f, 0.083, 0x86acb5);
             b.box_(Mat::PAINT, d, x, shoulder - 0.14, w, 0.27, 0.21, paint);
             for i in js::range_to(0., 4.) {

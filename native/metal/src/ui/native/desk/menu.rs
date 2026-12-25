@@ -109,7 +109,7 @@ impl Desk<'_, '_> {
 
         let manual: Vec<f64> = t.results.iter().filter(|r| !r.automatic).map(|r| r.score).collect();
         let seconds = t.elapsed.max(0.);
-        let stats = [
+        let mut stats = vec![
             (fixed(t.distance / 1000., 2), " km", "주행 거리"),
             (format!("{}:{:02}", (seconds / 60.).floor(), (seconds % 60.).floor()), "", "경과 시간"),
             if manual.is_empty() {
@@ -118,6 +118,9 @@ impl Desk<'_, '_> {
                 (round(manual.iter().sum::<f64>() / manual.len() as f64).to_string(), " 점", "평균 정차 점수")
             },
         ];
+        if let Some(score) = t.radio.as_ref().and_then(|r| r.score) {
+            stats.push((round(score).to_string(), " 점", "무전"));
+        }
         let band = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..ROW.spread().gaps(8.).pad(sides(18., 1.)).margin(20., 0., 10., 0.).fixed() };
         self.ui.add(band, |ui| {
             for (value, unit, name) in &stats {

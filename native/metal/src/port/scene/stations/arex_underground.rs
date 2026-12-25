@@ -65,6 +65,7 @@ pub fn arex_underground(code: &str) -> Option<Fit> {
         // stone and a lit cove along the columns. Photo 24642.
         "A04" => Fit {
             machine: true,
+            soffit: true,
             floor: 0x5b5954,
             wall: 0xa6a29a,
             panel: [1.8, 0.9],

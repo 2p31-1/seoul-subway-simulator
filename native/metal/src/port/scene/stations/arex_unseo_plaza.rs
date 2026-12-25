@@ -4,8 +4,9 @@
 //! square of tan and pink slabs with grey bands and pines at its flanks
 //! (photos 24754, 20268, 40813 and 46911). Beyond the expressway a brick square
 //! leads to the way under the road, below a green glass roof that falls in an
-//! arc, with a glazed lift beside it (19214 and 25262). The map has no outline
-//! of either square. Their sizes and the place of the far entrance are estimates.
+//! arc, with a glazed lift beside it (19214 and 25262). The far entrance stands
+//! where the map has exit 2 and the end of the subway (node 8236377497, way
+//! 1107949641). The map has no outline of either square; their sizes are estimates.
 use crate::canvas::{canvas_map, css};
 use crate::js::{self, PI};
 use crate::material::{Mat, Material, mat};
@@ -13,7 +14,7 @@ use crate::scene::geometry::{WHITE, random};
 use crate::scene::pine::pine;
 use crate::scene::rail_ground::rail_street;
 use crate::scene::stations::arex_hall_parts::{bar, bar_in, mass, panel, pillar, spot, tiled};
-use crate::scene::stations::arex_parts::{Shed, across, along};
+use crate::scene::stations::arex_parts::{Seat, Shed, across, along, turn_of};
 use std::sync::Arc;
 
 fn street(s: &Shed, t: f64, q: f64) -> f64 {
@@ -114,7 +115,10 @@ pub fn unseo_plaza(s: &Shed) {
     mass(s, Mat::BASE, 12., 74., y + 2.6, 0.36, 5.4, 1.05, 0x24272a);
     mass(s, Mat::BASE, 12., 74.19, y + 4.55, 0.02, 0.5, 0.5, 0x2b6cb5);
     b.face(s.labels.pole, along(s, 12.), across(s, 74.2), y + 3., 0.72, 2.2, PI / 2. * b.course.dir, WHITE, 0.);
-    underpass(s);
+    // Laid out towards Seoul, as it is seen from the far square with the lift on
+    // the right. The mouth opens at exit 2, right across from exit 1.
+    let seat = Seat { d: along(s, 22.), run: -b.course.dir, x: across(s, -14.5), turn: turn_of(s) };
+    underpass(&Shed { seat: Some(seat), ..*s });
 }
 fn underpass(s: &Shed) {
     let t0 = 18.8;
@@ -220,11 +224,11 @@ fn underpass(s: &Shed) {
             mass(s, Mat::PAINT, t + o, -79., h + 0.22, 0.42, 0.44, 0.06, 0x26282a);
         }
     }
-    let l = street(s, 33.6, -84.);
-    mass(s, Mat::BASE, 33.6, -84., l + 1.12, 9., 2.24, 1.9, 0x4a4f57);
+    let l = street(s, 11., -86.);
+    mass(s, Mat::BASE, 11., -86., l + 1.12, 9., 2.24, 1.9, 0x4a4f57);
     for i in js::range_to(0., 9.) {
-        mass(s, Mat::PAINT, 33.6, -88.5 + i, l + 1.12, 0.03, 2.24, 1.93, 0x33373d);
+        mass(s, Mat::PAINT, 11., -90.5 + i, l + 1.12, 0.03, 2.24, 1.93, 0x33373d);
     }
-    mass(s, Mat::PAINT, 33.6, -84., l + 1.12, 9.02, 0.03, 1.93, 0x33373d);
-    mass(s, Mat::BASE, 33.2, -84., l + 2.62, 9.8, 0.08, 3.3, 0xb98a66);
+    mass(s, Mat::PAINT, 11., -86., l + 1.12, 9.02, 0.03, 1.93, 0x33373d);
+    mass(s, Mat::BASE, 11.4, -86., l + 2.62, 9.8, 0.08, 3.3, 0xb98a66);
 }

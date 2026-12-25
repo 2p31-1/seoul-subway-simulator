@@ -8,9 +8,7 @@
 use super::faces::HEADS;
 use super::portrait::LAYERS;
 use super::rig::{BONES, V3, cross, dot, length, scale, sub, unit};
-use super::wardrobe::{LODS, PIECES};
-#[cfg(test)]
-use super::wardrobe::Piece;
+use super::wardrobe::{LODS, PIECES, Piece};
 use crate::geom::{Extra, ExtraData, Geometry};
 use std::cmp::Reverse;
 use std::sync::Arc;
@@ -351,7 +349,6 @@ impl<'a> Folding<'a> {
 }
 
 /// The mesh with these of its triangles and no vertex that they do not use.
-#[cfg(test)]
 pub fn with(g: &Geometry, indices: &[u32]) -> Geometry {
     let mut to = vec![u32::MAX; g.vertices.len()];
     let mut used = vec![];
@@ -395,7 +392,6 @@ fn baked(i: usize, lod: usize) -> Vec<u32> {
     let list = &all[if k == 0 { 0 } else { end(k - 1) }..end(k)];
     list.chunks_exact(2).map(|v| u32::from(u16::from_le_bytes([v[0], v[1]]))).collect()
 }
-#[cfg(test)]
 pub fn piece(p: Piece, lod: usize) -> Geometry {
     with(&p.whole(), &baked(p.index(), lod))
 }

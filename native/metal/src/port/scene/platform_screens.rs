@@ -1,9 +1,11 @@
 //! src/scene/platform-screens.ts
+use super::board_sizes::{board_size, korail_board, Kind};
 use super::korean_signs::station_font;
 use crate::canvas::{css, hex, rgba, Align, Baseline, Font, Gradient, Ink, Pen};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{Dir, Line, Stop};
+use crate::operators::{self, Operator, Slot};
 use crate::train::passenger_art::{campaign, rect};
 use crate::train::saloon_profile::saloon_profile;
 use crate::train::seated_load::{seat_density, seat_tier, Stock};
@@ -108,10 +110,10 @@ pub struct BoardDisplay {
 
 // Platform equipment belongs to the station, independent of the train's
 // operator. A site-specific exception wins over a corridor-level reference.
-pub fn board_style(line: &str, station: &str, korail: bool) -> &'static str {
-    if korail {
-        if line == "Kd" && station == "K222" {
-            return "bokjeong";
+pub fn board_style(line: &str, station: &str, korail: bool, outside: bool) -> &'static str {
+    if korail_board(line, korail, outside) {
+        if board_size(line, station, korail, outside).kind == Kind::Single {
+            return "panel";
         }
         if line.starts_with("Kc") {
             return "gyeongui";
@@ -137,12 +139,6 @@ pub fn board_style(line: &str, station: &str, korail: bool) -> &'static str {
         return "incheon";
     }
     return "regional";
-}
-// A single 16:9 monitor, without a second panel for advertising.
-// Hanam Pungsan (8TEJ7PzVwC8), Samsan Gymnasium (mg9111g59R4) and
-// the Bundang platform of Bokjeong (8qo5o6WC-P8).
-pub fn single_board(line: &str, station: &str) -> bool {
-    return (line == "K5" && station == "556") || (line == "K7" && station == "757") || (line == "Kd" && station == "K222");
 }
 /// `text` with the rail fonts.
 fn rail_text(p: &Pen, s: &str, x: f64, y: f64, size: f64, color: Ink, width: f64) {
@@ -212,6 +208,8 @@ fn matrix(p: &Pen) {
 }
 pub struct PlatformScreen {
     pub style: &'static str,
+    /// One panel, without a second for advertising.
+    single: bool,
     /// Colour of the line.
     ink: Ink,
     line: Arc<Line>,
@@ -222,7 +220,8 @@ pub struct PlatformScreen {
 impl PlatformScreen {
     pub fn new(course: &Arc<Course>, st: &Platform, korail: bool) -> Self {
         Self {
-            style: board_style(&course.line.code, &st.stop.code, korail),
+            style: board_style(&course.line.code, &st.stop.code, korail, st.outside),
+            single: board_size(&course.line.code, &st.stop.code, korail, st.outside).kind == Kind::Single,
             ink: css(&course.line.color),
             line: course.line.clone(),
             dir: course.dir,
@@ -263,7 +262,7 @@ impl PlatformScreen {
         let step = if count == 1. { 0. } else { 484. / (count - 1.) };
         let start = index - count + 1.;
         let at = |i: f64| 562. - (index - i) * step;
-        let rail = *style == "bokjeong";
+        let rail = *style == "panel";
         let bar = self.ink;
         rect(p, 8., 291., 624., 14., bar, 0.);
         for i in js::through(start, index, 1.) {
@@ -507,7 +506,7 @@ impl PlatformScreen {
         let next = self.station((st.index as f64) + 1.);
         rect(p, 0., 0., 640., 57., hex(0xf3f5fb), 0.);
         rect(p, 148., -24., 322., 81., self.ink, 40.);
-        text(p, "서울교통공사", 76., 28., 19., hex(0x144785), 128.);
+        text(p, operators::ko(Operator::City), 76., 28., 19., hex(0x144785), 128.);
         text(p, &st.stop.name, 308., 18., 22., WHITE, 248.);
         text(p, &st.stop.en, 308., 42., 17., WHITE, 245.);
         if let Some(next) = next {
@@ -600,8 +599,8 @@ impl PlatformScreen {
             express,
             ..
         } = d;
-        rect(p, 25., 14., 38., 34., hex(0x1552b3), 17.);
-        text(p, "서울교통공사", 122., 32., 17., WHITE, 108.);
+        let marked = operators::symbol(p, Operator::City, Slot::SymbolOnDark, [25., 13., 38., 36.]);
+        text(p, operators::ko(Operator::City), if marked { 122. } else { 90. }, 32., 17., WHITE, 108.);
         text(p, now, 320., 32., 32., WHITE, 135.);
         if let Some(date) = d.date {
             text(p, &calendar(date), 511., 32., 16., WHITE, 207.);
@@ -719,7 +718,7 @@ impl PlatformScreen {
         glow.add_color_stop(1., hex(0x05080c));
         p.set_fill_style(&glow);
         p.fill_rect(0., 0., 640., 226.);
-        text(p, if ict { "인천교통공사" } else { "서울교통공사" }, 98., 30., 19., WHITE, 162.);
+        text(p, operators::ko(if ict { Operator::Incheon } else { Operator::City }), 98., 30., 19., WHITE, 162.);
         text(p, &d.now, 558., 30., 30., WHITE, 118.);
         if let Some((first, last)) = first_last {
             text(p, "우리역 첫차, 막차", 320., 30., 23., WHITE, 252.);
@@ -853,7 +852,7 @@ impl PlatformScreen {
         rect(p, 0., 0., 640., 360., hex(0x12141e), 0.);
         rect(p, 149., 14., 2., 220., hex(0xa8b0bd), 0.);
         rect(p, 154., 142., 469., 2., hex(0xa8b0bd), 0.);
-        text(p, "인천교통공사", 80., 46., 18., WHITE, 119.);
+        text(p, operators::ko(Operator::Incheon), 80., 46., 18., WHITE, 119.);
         if let Some(date) = d.date {
             text(
                 p,
@@ -879,11 +878,11 @@ impl PlatformScreen {
     }
     // Bokjeong (8qo5o6WC-P8) uses a separate destination, subject
     // and departure line above the WHITE station labels.
-    fn bokjeong(&self, p: &Pen, d: &BoardDisplay) {
+    fn panel(&self, p: &Pen, d: &BoardDisplay) {
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
         let green = hex(0x93fdaf);
-        rail_text(p, "KORAIL", 92., 24., 26., hex(0x3ac7ee), 151.);
+        operators::word(p, Operator::Rail, Slot::WordOnDark, [17., 9., 150., 30.], hex(0x3ac7ee));
         rail_text(p, tr("This train", "이번열차"), 132., 77., 42., green, 201.);
         rail_text(p, ":", 266., 77., 42., green, 40.);
         rail_text(p, &d.dest, 444., 77., 46., WHITE, 283.);
@@ -961,7 +960,7 @@ impl PlatformScreen {
             text(p, "1호선", 56., 126., 21., WHITE, 79.);
             text(p, &self.st.stop.name, 56., 165., 23., WHITE, 79.);
             text(p, &self.st.stop.en, 56., 188., 16., WHITE, 79.);
-            text(p, "서울교통공사", 56., 282., 15., WHITE, 79.);
+            text(p, operators::ko(Operator::City), 56., 282., 15., WHITE, 79.);
             p.translate(102., 0.);
             p.scale(538. / 640., 1.);
         }
@@ -1047,14 +1046,14 @@ impl PlatformScreen {
             self.korail(p, d);
         } else if kind == "nine" {
             self.nine(p, d);
-        } else if single_board(&self.line.code, &self.st.stop.code) {
+        } else if self.single {
             // The texture atlas uses the same 1280 pixels as the twin sets.
             // The housing and visible screen are half as wide in the world.
             p.scale(2., 1.);
-            if kind == "bokjeong" {
-                self.bokjeong(p, d);
-            } else {
-                self.smrt(p, d);
+            match kind {
+                "panel" => self.panel(p, d),
+                "metro" => self.metro(p, d),
+                _ => self.smrt(p, d),
             }
             self.location(p, d);
         } else {

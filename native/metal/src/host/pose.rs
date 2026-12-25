@@ -23,7 +23,7 @@ use seoul_port::scene::world::{RailWorld, lighting::probe_position, view::{Mode,
 use seoul_port::seoul::city::set_source_dir;
 use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
 use seoul_port::seoul::network::{Database, boardable, departure, seoul_network};
-use seoul_port::seoul::service::{Booking, departures, read_runs, runs_file};
+use seoul_port::seoul::service::{Booking, Runs, corridor, departures, read_runs, runs_file};
 use seoul_port::simulation::{Cause, self, Phase, Reverser, Simulation};
 use serde::Deserialize;
 use std::path::Path;
@@ -50,6 +50,13 @@ pub struct Pose {
     time: String,
     date: Option<String>,
     weather: String,
+    /// How hard it rains or snows, 0 to 100.
+    fall: f64,
+    /// Trains ahead and behind on the same road, for a trip of the timetable.
+    trains: bool,
+    /// An intercity train stands this many metres before the train, where it
+    /// shares the road. Needs `trains`.
+    intercity: Option<f64>,
     /// km/h
     speed: f64,
     notch: i32,
@@ -61,6 +68,9 @@ pub struct Pose {
     /// The first train of the timetable from `HH:MM`, on a weekday unless
     /// `holiday` is set.
     service: Option<String>,
+    /// The train of the timetable with this number, at the time it is here:
+    /// `elapsed` seconds after it arrived, or came past.
+    train: Option<String>,
     holiday: bool,
     prefs: Choices,
     /// Settings changed after the scene has been drawn.
@@ -89,6 +99,7 @@ pub struct Change {
     passengers: Option<bool>,
     time: Option<String>,
     weather: Option<String>,
+    fall: Option<f64>,
 }
 /// Settings other than those of the game, under their names there.
 #[derive(Clone, Debug, Deserialize)]
@@ -99,10 +110,11 @@ struct Choices {
     roads: bool,
     cars: bool,
     passengers: bool,
+    wipers: bool,
 }
 impl Default for Choices {
     fn default() -> Self {
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true }
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -128,6 +140,9 @@ impl Default for Pose {
             time: "12:00".into(),
             date: None,
             weather: "clear".into(),
+            fall: seoul_port::drive::fall::USUAL,
+            trains: false,
+            intercity: None,
             speed: 0.,
             notch: 0,
             doors: false,
@@ -136,6 +151,7 @@ impl Default for Pose {
             elapsed: 3.,
             vehicle: "312025".into(),
             service: None,
+            train: None,
             holiday: false,
             prefs: Choices::default(),
             then: None,
@@ -148,6 +164,9 @@ impl Pose {
     pub fn read(file: &str) -> Result<Self, String> {
         let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
         serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))
+    }
+    pub fn fall(&self) -> f64 {
+        self.fall
     }
     pub fn camera(&self) -> Result<Mode, String> {
         Ok(match self.view.as_str() {
@@ -175,17 +194,40 @@ impl Pose {
     pub fn pick(&self, network: &[Arc<Line>]) -> Result<Pick, String> {
         let line = network.iter().find(|l| l.code == self.route).ok_or_else(|| format!("계통 없음 {}", self.route))?;
         let at = self.at(line)?;
+        if let Some(number) = &self.train {
+            let booking = self.numbered(number, at)?;
+            let index = booking.run.calls[booking.at].station as usize - usize::from(self.route == "K9X");
+            return Ok(Pick { key: self.route.clone(), index, dir: self.dir, booking: Some(booking), vehicle: self.vehicle.clone() });
+        }
         let from = Posed::origin(self, line.stops.len(), at, |i| boardable(&self.route, &line.stops[i].name));
         let index = from.ok_or("출발역 없음")?;
         let booking = self.service.as_ref().map(|time| self.booking(time, index)).transpose()?;
         Ok(Pick { key: self.route.clone(), index, dir: self.dir, booking, vehicle: self.vehicle.clone() })
     }
+    fn runs(&self) -> Result<(f64, Runs), String> {
+        let day = f64::from(u8::from(self.holiday));
+        let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file(&self.route, day)))?;
+        Ok((day, read_runs(&file, &self.route).map_err(|e| format!("시간표: {e}"))?))
+    }
+    /// A train boarded at its last stop before stop `at`, or there.
+    fn numbered(&self, number: &str, at: usize) -> Result<Booking, String> {
+        let (day, runs) = self.runs()?;
+        let shift = usize::from(self.route == "K9X");
+        let key = corridor(&self.route);
+        let run = runs.iter().find(|r| r.number == number && r.key == key && r.dir == self.dir).ok_or_else(|| format!("시간표에 없음 {number}"))?.clone();
+        let here = run.calls.iter().position(|c| c.station as usize == at + shift).ok_or_else(|| format!("{number}의 길에 없음 {}", self.station))?;
+        let open = |j: &usize| {
+            let c = &run.calls[*j];
+            (*j == 0 || c.arr > 0.) && c.dep > 0. && c.station as usize >= shift
+        };
+        let to = if self.offset >= -1.25 { here + 1 } else { here };
+        let at = (0..to).rev().find(open).ok_or("출발역 없음")?;
+        Ok(Booking { run, day, at, runs })
+    }
     /// The first departure from `time` on.
     fn booking(&self, time: &str, from: usize) -> Result<Booking, String> {
         let (h, m) = time.split_once(':').and_then(|(h, m)| Some((h.parse::<f64>().ok()?, m.parse::<f64>().ok()?))).ok_or("service HH:MM")?;
-        let day = f64::from(u8::from(self.holiday));
-        let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file(&self.route, day)))?;
-        let runs = read_runs(&file, &self.route).map_err(|e| format!("시간표: {e}"))?;
+        let (day, runs) = self.runs()?;
         let all = departures(&runs, &self.route, from, self.dir, day);
         let found = all.into_iter().find(|b| b.run.calls[b.at].dep >= h * 3600. + m * 60.);
         found.ok_or_else(|| format!("시간표에 없음 {} {time}", self.route))
@@ -253,8 +295,10 @@ impl Posed {
             roads: pose.prefs.roads,
             cars: pose.prefs.cars,
             passengers: pose.prefs.passengers,
+            wipers: pose.prefs.wipers,
             time: pose.time.clone(),
             weather: weather(&pose.weather)?,
+            fall: pose.fall,
             shake: false,
             ..Preferences::default()
         };
@@ -311,6 +355,7 @@ impl Posed {
         if let Some(to) = &to.weather {
             p.weather = weather(to)?;
         }
+        p.fall = to.fall.unwrap_or(p.fall);
         if let Some(to) = &to.time {
             p.time.clone_from(to);
             let booked = self.sim.plan.service.as_ref().map(|s| s.start);
@@ -342,6 +387,7 @@ impl Posed {
             eye: &world.view.eye,
             lighting: &world.lighting,
             weather: &world.weather,
+            glass: world.drops(),
             seconds: self.sim.elapsed,
             mirror: world.reflection.mirror.as_ref(),
             feed: world.feed.as_ref(),
@@ -368,7 +414,15 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
     let marker = marker.or_else(|| c.stations.iter().find(|v| v.stop.name == *name)).ok_or("노선에 없는 역")?;
     s.position = (marker.d + p.offset).max(0.).min(c.length);
     s.elapsed = p.elapsed;
-    s.environment_start -= p.elapsed * 1000.;
+    if p.train.is_some() && let Some(service) = s.plan.service.clone() {
+        // A stop of the course has the number of the timetable.
+        let i = &marker.i;
+        let passed = || service.pass_times.as_ref()?.get(i).copied();
+        let there = service.times.get(i).map(|t| if t.arr > 0. { t.arr } else { t.dep }).or_else(passed).ok_or("시간표에 없는 역")?;
+        let way = if p.speed > 0. { p.offset / (p.speed / 3.6) } else { 0. };
+        s.elapsed = (there + way + p.elapsed - service.start).max(0.);
+    }
+    s.environment_start -= s.elapsed * 1000.;
     (s.speed, s.accel, s.notch, s.buzzer, s.stage) = (p.speed / 3.6, 0., p.notch, 0., 1.);
     (s.headlight, s.foglight) = (p.headlight, p.foglight);
     let here = s.calls.iter().rposition(|i| c.stations[*i].d <= s.position + 1.25).unwrap_or(0);
@@ -386,6 +440,19 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
         changeover.update(position, true);
     }
     s.update_brakes(0.);
+    // Those of the way here belong to another place.
+    s.signals = None;
+    s.set_signals(p.trains);
+    if let Some(ahead) = p.intercity {
+        let rear = s.position + s.course.half_train + ahead;
+        if !s.signals.as_mut().is_some_and(|signals| signals.park_guest(rear, 1e5)) {
+            return Err(format!("간선열차를 세울 수 없는 자리 {ahead}"));
+        }
+    }
+    let time = s.service_time();
+    if let Some(signals) = &mut s.signals {
+        signals.look(&s.course, time, s.position, s.speed);
+    }
     world.switch_to(sim, mode, sink);
     let stand = match (p.orbit, p.world, p.spot) {
         _ if mode == Mode::Drone => p.orbit.map(|o| Stand::Orbit { radius: o.radius, height: o.height }),

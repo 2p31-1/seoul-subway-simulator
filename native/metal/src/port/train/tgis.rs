@@ -59,7 +59,7 @@ pub fn whole(v: f64) -> String {
     js::string(js::round(v))
 }
 
-const FACE: Stack = &["Korail", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "sans-serif"];
+const FACE: Stack = &["Rail", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "sans-serif"];
 #[allow(clippy::too_many_arguments)]
 pub fn weighted(p: &Pen, s: impl AsRef<str>, x: f64, y: f64, size: f64, c: Ink, max: f64, align: Align, weight: u16) {
     p.set_font(Font::new(FACE, weight, size));
@@ -220,7 +220,8 @@ fn signalling(s: &CabState) -> &'static str {
         Some(c) => c.signal.name(),
         None => match s.train.code.as_str() {
             "K2" => "ATP",
-            "K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki" => "ATS",
+            "K1" | "Kc" | "Kd" | "Kf" | "Kh" => "ATS",
+            "Ki" => "ATP",
             _ => "ATC",
         },
     }

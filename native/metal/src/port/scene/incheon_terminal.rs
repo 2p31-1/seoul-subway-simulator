@@ -6,6 +6,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{Mat, mat};
+use crate::scene::track_boards::hang_track_boards;
 use crate::scene::buffer_stop_model::stop as buffer;
 use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::*;
@@ -22,7 +23,7 @@ use std::sync::Arc;
 // Buffer nodes 2394400586, 2394400540 and 2394400539 project to +118.2,
 // +182.5 and +182.6 m. The rebuilt track 2 boarding area is 80 m closer
 // to the hall than stop node 5204562065 (NIB, youtube.com/watch?v=Xfu1MQ4NKJA).
-const OFFSET: f64 = 64.3;
+pub const OFFSET: f64 = 64.3;
 const THROAT: f64 = -197.;
 const CLEARANCE: f64 = 118.2;
 
@@ -181,7 +182,7 @@ fn panel(b: &Batch, n: f64) -> Mat {
 
 // A shallow folded metal roof, with the suspended signs in the central
 // aisle. Dimensions and the spacing of the trusses are visual estimates.
-fn canopy(b: &Batch, a: f64, z: f64, m: f64, w: f64, f: f64, labels: &Signs, bench: Bench, third: bool, detail: PlatformDetails) {
+fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labels: &Signs, bench: Bench, third: bool, detail: PlatformDetails) {
     let dir = b.course.dir;
     let round = detail.round == Some(true);
     let plinth = detail.base_height.unwrap_or(0.52);
@@ -230,11 +231,7 @@ fn canopy(b: &Batch, a: f64, z: f64, m: f64, w: f64, f: f64, labels: &Signs, ben
                 b.box_(Mat::STEEL, d + dir * 3. + k, m, (f + 2.81 + h) / 2., 0.04, h - f - 2.81, 0.043, METAL);
             }
         } else if !third && j % 3 == 1 {
-            b.box_(Mat::RUBBER, d + dir * 4., m, f + 2.64, 2.39, 0.71, 0.16, 0x181e24);
-            for s in [-1., 1.] {
-                b.face(labels.led, d + dir * 4. - s * 0.083, m, f + 2.64, 2.29, 0.63, if s > 0. { 0. } else { PI }, 0xffffff, 0.);
-                b.box_(Mat::STEEL, d + dir * 4., m + s * 0.72, h - 0.45, 0.045, 0.94, 0.04, METAL);
-            }
+            hang_track_boards(b, st, labels, d + dir * 4., [m - w / 2., m + w / 2., 0.], f, &|_| h, 0.);
         } else if !third {
             for s in [-1., 1.] {
                 bench(d + dir * 4., m - s * 0.39, s);
@@ -419,13 +416,16 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         let z = road.centre + half + 4.5;
         let mut positions: Vec<f64> = vec![];
         let active = st.platform.as_ref().is_some_and(|p| *p == (i + 1).to_string());
+        // Where both directions share the model, the train may stand at the other face.
+        let active = b.far.map_or(active, |face| face.is(edge, s));
         for j in js::range(0., t.count) {
             let centre = c.car(road.centre, j);
             let body = Some(c.coach(centre));
             for &dz in &t.doors {
                 let d = c.shift(centre, -dz);
                 positions.push(d);
-                if !active {
+                // Shared platforms get the gap fillers of both trains (station.rs).
+                if !active || labels.both() {
                     continue;
                 }
                 let sill = c.body_edge(centre, dz, 1., body);
@@ -438,7 +438,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         // Silver gates and blue trim, youtube.com/watch?v=204wq0NDGyU.
         // Track 3 is a stabling road. Its gates stay closed.
         positions.sort_by(f64::total_cmp);
-        station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY as f64, a, z, active.then_some(leaves));
+        station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY as f64, a, z, active.then_some(leaves), None);
         let strip = edge + s * 0.73;
         b.sweep(Mat::BUMPS, a, z, &[P(strip - 0.147, f + 0.015), P(strip + 0.147, f + 0.015)], 0xffffff, 0.295, 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(edge + s * 0.35 - 0.021, f + 0.009), P(edge + s * 0.35 + 0.021, f + 0.009)], 0xf4d97c, 1., 3.2);
@@ -474,7 +474,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         }
     }
     let roof = |u: f64, v: f64, q: f64, w: f64, third: bool| {
-        canopy(b, js::min(at(u), at(v)), js::max(at(u), at(v)), x(q), w, f, labels, bench, third,
+        canopy(b, st, js::min(at(u), at(v)), js::max(at(u), at(v)), x(q), w, f, labels, bench, third,
             if third { PlatformDetails::default() } else { platform_details(&c.line.code, &st.stop.code, 0.) })
     };
     roof(-29., 192., gap / 2., gap - e * 2. + 0.5, false);

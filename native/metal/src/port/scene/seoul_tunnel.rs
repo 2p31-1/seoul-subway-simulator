@@ -1,15 +1,17 @@
 //! src/scene/seoul-tunnel.ts
+use super::stations::gayang_shaft::{beside, end_shafts, pierced, stretches};
 use super::stations::ui_tunnel::ui_tunnel;
 use super::bores::{BoreForm, bore_form, low_fittings, northern_kg, wall_fittings};
 use super::incheon2_track::slab_line;
+use super::lamp_pools::{far_lamp, lamp_pools};
 use super::nine_loop::{draw_loop_leads, loop_width};
 use super::tunnel_links::{TIMBER, TunnelLink, draw_link, line_nine_links, open_links};
 use super::twin_bore::in_twin_bore;
-use super::geometry::{Batch, P, P3, PI, ProfilePoint, Sweep};
+use super::geometry::{BESIDE, Batch, P, P3, PI, ProfilePoint, Sweep};
 use super::turnout::Axis;
-use super::way::{gap_at, proportions, siding_at};
+use super::way::{Proportions, far_siding_at, gap_at, is_tube, proportions, siding_at};
 use crate::course::Course;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::js;
 use crate::lines::smoothstep;
 use std::sync::{Arc, LazyLock};
@@ -416,9 +418,94 @@ pub fn dress_wall(b: &Batch, a: f64, z: f64, sign: f64, edge: Axis, dress: &Dres
         let x = edge(d) - sign * if boxed { 0.28 } else if tube { 0.12 } else { 0.19 };
         let y = if nine { 3.04 } else if tube { cy + 0.67 } else { 2.84 };
         b.box_(Mat::STEEL, d, x, y, 0.124, 0.19, 1.48, 0x555659);
-        b.box_(Mat::LAMP, d, x - sign * 0.078, y, 0.055, 0.092, 1.36, if nine { 0xf5f4e2 } else { 0xc8e2f5 });
+        b.box_(far_lamp(b), d, x - sign * 0.078, y, 0.055, 0.092, 1.36, if nine { 0xf5f4e2 } else { 0xc8e2f5 });
         b.box_(Mat::BASE, d, x - sign * 0.09, y, 0.07, 0.12, 0.026, 0x717474);
     });
+}
+
+/// Whether the two roads run at different levels here, so that one box cannot
+/// hold both.
+pub fn two_levels(c: &Course, d: f64) -> bool {
+    level_ends(c).iter().any(|&[a, z]| d >= a && d < z)
+}
+struct LevelEnds(Vec<[f64; 2]>);
+/// The underground stretches where the roads differ in level, to the metre.
+pub fn level_ends(c: &Course) -> &[[f64; 2]] {
+    let find = || {
+        let mut out: Vec<[f64; 2]> = vec![];
+        if !c.uneven() {
+            return LevelEnds(out);
+        }
+        let mut from = None;
+        for d in js::range(0., c.length + 1.) {
+            let apart = d < c.length && c.tunnel(d) && js::abs(c.beside(d)) > 0.02 && gap_at(c, d) > 3.6;
+            match (from, apart) {
+                (None, true) => from = Some(d),
+                (Some(a), false) => {
+                    out.push([a, d]);
+                    from = None;
+                }
+                _ => {}
+            }
+        }
+        LevelEnds(out)
+    };
+    &c.memo.peek(find).0
+}
+/// Half of the wall between two roads at different levels.
+const DIVIDER: f64 = 0.15;
+/// A closed cell for each road, with its own floor and roof. No drawing of
+/// these ramps is published. The wall between the cells is an estimate.
+fn split_level(b: &Batch, a: f64, z: f64) {
+    let c = &*b.course;
+    let nine = c.line.code.starts_with("K9");
+    let Proportions { roof, side, .. } = proportions(c);
+    let pitch = if nine { 12. } else { 15. };
+    let light = |d: f64, _x: f64, y: f64| {
+        let pool = 0.5 + 0.5 * js::cos(2. * PI * (d - 1.25) / pitch);
+        (0.53 + 0.63 * pool * pool) * (0.65 + 0.35 * js::min(1., js::max(0., y) / 1.5))
+    };
+    let cell = |out: f64| {
+        let ends = |d: f64| {
+            let gap = gap_at(c, d);
+            if out < 0. { [-side, gap / 2. - DIVIDER] } else { [gap / 2. + DIVIDER, gap + side] }
+        };
+        let centre = |d: f64| ends(d).iter().sum::<f64>() / 2.;
+        let half = |d: f64| (ends(d)[1] - ends(d)[0]) / 2.;
+        let w = half(a);
+        let stretch = |d: f64| half(d) / w;
+        let along = || Sweep { shift: Some(&centre), stretch: Some(&stretch), lum: Some(&light), ..Default::default() };
+        let color = if nine { 0xc1beb4 } else { 0xaaa7a0 };
+        b.sweep_with(Mat::CEMENT, a, z, &tunnel_profile(TunnelShape::Box, w, roof, 0., &COMMON), color, 4.8, 1.5, along());
+        b.sweep_with(Mat::BED, a, z, &[P(-w, -0.38), P(w, -0.38)], 0x454648, 3., 1.5, along());
+        repeat(a, z, if nine { 8. } else { 9. }, 0., |d, _| {
+            b.box_(Mat::CEMENT, d, centre(d), roof - 0.23, half(d) * 2. - 0.1, 0.48, 0.55, 0x96948e);
+            b.box_(Mat::CEMENT, d, centre(d) + out * (half(d) - 0.11), roof * 0.5, 0.24, roof, 0.52, 0xa3a096);
+        });
+        // Cables, lamps and the walkway keep to the outer wall.
+        let edge = |d: f64| ends(d)[if out < 0. { 0 } else { 1 }];
+        let depth = out * 0.71;
+        b.sweep_with(
+            Mat::CEMENT, a, z, &[P(0., 0.21), P(-depth, 0.21), P(-depth, -0.4)], 0x83827d, 3., 2.,
+            Sweep { shift: Some(&edge), lum: Some(&light), ..Default::default() },
+        );
+        dress_wall(b, a, z, out, &edge, &Dress { nine, boxed: true, tube: false, cy: 0., pitch });
+    };
+    cell(-1.);
+    b.raised((BESIDE, |c, _, d| c.beside(d)), || cell(1.));
+    // The bare end of the wall, or the step to the wider box of a storey.
+    for d in [a, z] {
+        let inside = if d == a { d - 0.05 } else { d + 0.05 };
+        let to = if is_tube(c, inside) {
+            side
+        } else if !two_levels(c, inside) {
+            gap_at(c, d) / 2. + DIVIDER
+        } else {
+            continue;
+        };
+        let from = gap_at(c, d) / 2. - DIVIDER;
+        b.box_(Mat::CEMENT, d, (from + to) / 2., roof / 2. - 0.2, js::max(0.02, to - from), roof + 0.4, 0.02, 0x9b978e);
+    }
 }
 
 pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
@@ -427,6 +514,11 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     if code == "Kl" {
         ui_tunnel(b, a, z, tube);
         return false;
+    }
+    let mid = (a + z) / 2.;
+    if !tube && two_levels(c, mid) && !shared_arch(c, mid) {
+        split_level(b, a, z);
+        return true;
     }
     let nine = code.starts_with("K9");
     let single_box = tube && c.nearest((a + z) / 2.).layout.as_deref() == Some("stacked");
@@ -448,19 +540,30 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     // The third road at Sinnonhyeon widens the bore on its own side only.
     let middle = |d: f64| if tube { 0. } else { gap_at(c, d) * 0.5 };
     let wider = |d: f64| if tube { 0. } else { loop_width(c, d) / 2. };
-    let centre = |d: f64| middle(d) + wider(d);
-    let half = |d: f64| wall + middle(d) + js::abs(wider(d)) - if tube { 0. } else { js::min(0., siding_at(c, d)) };
+    // How far the loops lie outside the running roads. They need not mirror one another.
+    let loops = |d: f64| {
+        if tube {
+            return [0., 0.];
+        }
+        let near = js::max(0., -siding_at(c, d));
+        [near, if crate::seoul::map::has_far(&c.line) { js::max(0., far_siding_at(c, d) - gap_at(c, d)) } else { near }]
+    };
+    let centre = |d: f64| middle(d) + wider(d) + (loops(d)[1] - loops(d)[0]) / 2.;
+    let half = |d: f64| wall + middle(d) + js::abs(wider(d)) + (loops(d)[0] + loops(d)[1]) / 2.;
     let width = |d: f64| half(d) / wall;
     let low = low_fittings(c, (a + z) / 2.);
     let divided = bore_form(c, (a + z) / 2.) == Some(BoreForm::Divided);
-    let pitch = if nine { 12. } else { low.map_or(15., |fit| fit.pitch) };
+    // In the wide vaults between Sinnonhyeon and Bongeunsa the lamps stand some 20
+    // to 28 m apart (WzyIQzoJ_NM 243 to 258 s), estimated from the sleepers.
+    let sparse = !WEB_LOOK && nine && shape == TunnelShape::Arch && (925. ..929.).contains(&line_nine_pair(c, mid));
+    let pitch = if sparse { 24. } else if nine { 12. } else { low.map_or(15., |fit| fit.pitch) };
     let illumination = |d: f64, _x: f64, y: f64| {
         let pool = 0.5 + 0.5 * js::cos(2. * PI * (d - 1.25) / pitch);
         (0.53 + 0.63 * pool * pool) * (0.65 + 0.35 * js::min(1., js::max(0., y) / 1.5))
     };
     let vault = vault(c);
     let profile = tunnel_profile(shape, wall, roof, cy, &vault);
-    let lit = Sweep { shift: Some(&centre), lum: Some(&illumination), stretch: Some(&width), ..Default::default() };
+    let shafts = if boxed { end_shafts(c, a, z) } else { vec![] };
     let lining = if nine {
         0xc1beb4
     } else if slab_line(c) {
@@ -470,7 +573,20 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     } else {
         0xaaa7a0
     };
-    b.sweep_with(if shield { Mat::LINER } else { Mat::CEMENT }, a, z, &profile, lining, 4.8, if low.is_some() { 2. } else { 1.5 }, lit);
+    let line = |u: f64, v: f64, points: &[ProfilePoint]| {
+        let lit = Sweep { shift: Some(&centre), lum: Some(&illumination), stretch: Some(&width), ..Default::default() };
+        b.sweep_with(if shield { Mat::LINER } else { Mat::CEMENT }, u, v, points, lining, 4.8, if low.is_some() { 2. } else { 1.5 }, lit);
+    };
+    if shafts.is_empty() {
+        line(a, z, &profile);
+    } else {
+        stretches(&shafts, a, z, |u, v, across| {
+            let d = (u + v) / 2.;
+            for part in pierced(&profile, across, |x| (x - centre(d)) / width(d)) {
+                line(u, v, &part);
+            }
+        });
+    }
     let floor = [P(-wall, -0.38), P(wall, -0.38)];
     b.sweep_with(Mat::BED, a, z, &floor, 0x454648, 3., 1.5, Sweep { shift: Some(&centre), stretch: Some(&width), ..Default::default() });
     if nine {
@@ -562,7 +678,14 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
                 b.box_(Mat::CEMENT, d, x, 0.04, 0.43, 0.61, length + 0.09, 0x646460);
             }
             if nine {
-                b.box_(Mat::CEMENT, d, x, roof - 0.23, span * 2. - 0.18, 0.48, 0.55, 0x96948e);
+                let over: Vec<_> = shafts.iter().copied().filter(|s| d > s.a - 0.3 && d < s.z + 0.3).collect();
+                if over.is_empty() {
+                    b.box_(Mat::CEMENT, d, x, roof - 0.23, span * 2. - 0.18, 0.48, 0.55, 0x96948e);
+                } else {
+                    for [l, r] in beside(&over, x - span + 0.09, x + span - 0.09) {
+                        b.box_(Mat::CEMENT, d, (l + r) / 2., roof - 0.23, r - l, 0.48, 0.55, 0x96948e);
+                    }
+                }
                 for sign in [-1., 1.] {
                     b.box_(Mat::CEMENT, d, x + sign * (span - 0.11), roof * 0.5, 0.24, roof, 0.52, 0xa3a096);
                     b.box_r(Mat::CEMENT, d, x + sign * (span - 0.47), roof - 0.67, 0.94, 0.32, 0.54, 0x96948e, 0., 0., -sign * 0.75);
@@ -631,6 +754,12 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             let cable = [P(-0.04, 3.42), P(0., 3.36), P(0.04, 3.42)];
             b.sweep_with(Mat::RUBBER, a, z, &cable, 0x2b2b2b, 1., 4., Sweep { shift: Some(&haunch), ..Default::default() });
         }
+    }
+    if shafts.is_empty() {
+        // The heights and sides of `wall_fittings` and `dress_wall`.
+        let lamp = low.map_or(if nine { 3.04 } else if tube { cy + 0.67 } else { 2.84 }, |fit| fit.lamp);
+        let sides: &[f64] = if low.is_none() && nine && boxed { &[-1.] } else { &[-1., 1.] };
+        lamp_pools(b, a, z, &profile, lamp, pitch, sides, &centre, &width);
     }
     for sign in [-1., 1.] {
         let edge = |d: f64| centre(d) + sign * (half(d) - if shield { 0.48 } else { 0. });

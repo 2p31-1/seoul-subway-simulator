@@ -12,6 +12,9 @@ use super::riverside::SeoulWater;
 use super::seoul_facades::{SeoulBlock, tree};
 use super::seoul_landmarks::{pavement, ridge_roof};
 use super::stations::gyeyang_front::gyeyang_plot;
+use super::stations::exit_court::court_ground;
+use super::stations::line78_town::landmark_ground;
+use super::stations::lot::lot_ground;
 use super::ttukseom::ttukseom_paved;
 use super::unyeon_woods::unyeon_woods;
 use super::woodland::{Woodland, woodland};
@@ -56,6 +59,9 @@ impl Planting<'_> {
     fn root(&self, x: f64, z: f64, width: f64) -> Option<f64> {
         let code = self.course.line.code.as_str();
         if code == "K7" && ttukseom_paved(x, z) || matches!(code, "Kc" | "K3") && oksu_path(x, z) || code == "Ka" && gyeyang_plot(x, z)
+            || lot_ground(code, x, z)
+            || court_ground(x, z, width)
+            || landmark_ground(x, z, width)
         {
             return None;
         }
@@ -257,7 +263,7 @@ impl Planting<'_> {
             }
             let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, slope, Order::YXZ));
             let layer = |y: f64, size: Vector3, tone: usize| {
-                b.add(&EARTH, Mat::RUBBER, Matrix4::new().compose(v3(x, y, z), turn, size), TONES[tone]);
+                b.add(&EARTH, super::season::turf(b, Mat::RUBBER), Matrix4::new().compose(v3(x, y, z), turn, size), TONES[tone]);
             };
             let y = y - 0.09;
             layer(y, v3(4.16, 0.56 + r * 0.11, 0.87), if r < 0.48 { 0 } else { 1 });

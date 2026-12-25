@@ -5,6 +5,7 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::seoul::daebang_profile::{NORTH, SOUTH};
+use crate::seoul::map::l1::open_roads;
 
 // Between Noryangjin and Singil the Gyeongbu main pair drops below the four
 // Line 1 tracks and passes underneath. Every service draws the pair it runs
@@ -189,7 +190,7 @@ pub fn daebang_underpass(b: &Batch, a: f64, z: f64) {
         }
         // The box is modelled for the train inside it only. Close it off to
         // everybody else a few metres behind the mouth.
-        if han.road != "main" {
+        if han.road != "main" && open_roads(c, (a + z) / 2.).is_none() {
             block(Mat::RUBBER, mouth - out * 5., 0., 18.4, ROOF - 0.7, 2. * HALF - 1.6, 0.3, 0x15171a);
         }
         for i in 0..18 {

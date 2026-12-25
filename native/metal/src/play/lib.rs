@@ -6,19 +6,21 @@
 //! another thread after [`Order::Open`] and answers with [`Session::opened`]
 //! or [`Session::failed`].
 pub mod convert;
+pub mod names;
 pub mod readings;
 #[cfg(test)]
 mod tests;
 
 use seoul_port::{
     course::Course,
+    drive::asking::Ask,
     game::{Effect, Game, Key, KeyPress, Scene, Stage},
     lines::{Journey, Network, point_at},
     scene::world::view::Mode as Camera,
     seoul::{
         branches::Branch,
         driving_keys::NotchAction,
-        environment::Preferences,
+        environment::{Preferences, Weather},
         service::{self, Runs},
     },
     session::{Pick, Railway},
@@ -65,6 +67,11 @@ pub enum Order {
     Browse(&'static str),
     /// Tell of a problem. The owner knows the device and the sound.
     Report(Facts),
+    /// Let the user choose a file, a PNG picture or a preset, and answer with
+    /// `Session::chosen`.
+    Choose { picture: bool },
+    /// Let the user keep this file or hand it on.
+    Export { name: String, bytes: Arc<[u8]> },
 }
 const SOURCES: &str = "licenses/seoul.md";
 const MAP_SOURCE: &str = "https://www.openstreetmap.org/copyright";
@@ -115,9 +122,11 @@ impl Ride {
             fullscreen: !cfg!(target_os = "ios"),
             lefty: false,
             hidden: false,
+            times: true,
             score: false,
             branches: Vec::new(),
             caption: String::new(),
+            wiper: trip::Wiper::default(),
         };
         Self { journey: readings::journey(sim), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), pick, game }
     }
@@ -176,6 +185,8 @@ pub struct Session {
     /// The start screen has to tell of it.
     news: bool,
     meter: Meter,
+    /// Names and marks of the operators.
+    shelf: names::Shelf,
     /// Measured by the app for the debug mode, one reading per line.
     pub debug: Vec<String>,
     /// Version of the app, for the same.
@@ -195,7 +206,8 @@ impl Session {
         let ground = std::fs::read(data.join("data/seoul-map.json")).map_err(|e| format!("data/seoul-map.json: {e}"))?;
         let ground: Vec<Vec<Vec<[f64; 2]>>> = serde_json::from_slice(&ground).map_err(|e| format!("data/seoul-map.json: {e}"))?;
         let catalog = convert::catalog(&railway.network);
-        let ui = Interface::new(catalog, &ground, data.join("art/seoul"), Prefs::read(prefs), window);
+        let mut ui = Interface::new(catalog, &ground, data.join("art/seoul"), Prefs::read(prefs), window);
+        ui.falling = convert::falling;
         Ok(Self {
             ui,
             railway,
@@ -206,6 +218,7 @@ impl Session {
             saved: None,
             news: false,
             meter: Meter::default(),
+            shelf: names::Shelf::default(),
             debug: Vec::new(),
             about: String::new(),
             wall: 0.,
@@ -334,7 +347,21 @@ impl Session {
         self.ride = Some(ride);
         self.ui.trip();
         self.effects(Some(scene));
+        self.warn_of_wet_rails();
         true
+    }
+    /// Only once, before the first drive in rain or snow.
+    fn warn_of_wet_rails(&mut self) {
+        // Rubber tyres hold on wet tracks.
+        let drives = self.ride.as_ref().is_some_and(|r| r.game.sim.mode == Mode::Drive && r.game.sim.adhesion.is_some());
+        let prefs = &mut self.ui.prefs;
+        if !drives || prefs.wet_told || !prefs.falls() {
+            return;
+        }
+        prefs.wet_told = true;
+        let what = if prefs.weather == "snow" { "눈" } else { "비" };
+        self.orders.push(Order::Save(prefs.write()));
+        self.ui.toast(&format!("{what} 때문에 지상 구간의 레일이 미끄럽습니다. 평소보다 일찍, 약하게 제동하세요."), 7000.);
     }
     pub fn failed(&mut self, ticket: u64) {
         if self.next.as_ref().is_some_and(|n| n.0 == ticket) {
@@ -352,6 +379,7 @@ impl Session {
     }
     fn open(&mut self, game: Game, pick: Pick, saved: Option<Box<Simulation>>) {
         self.ticket += 1;
+        self.drawn_with_names();
         self.ride = None;
         let ride = Box::new(Ride::new(game, pick, self.wall));
         let sim = &ride.game.sim;
@@ -406,6 +434,33 @@ impl Session {
             self.carry_out(scene);
             return true;
         }
+        let on = self.ride.as_ref().filter(|r| !command && r.game.stage == Stage::On);
+        if let Some(talk) = on.and_then(|r| r.trip.talk.clone()) {
+            let open = self.ui.talking();
+            match (key, open) {
+                (Key::Quote, _) => {
+                    if !press.repeat {
+                        self.ui.talk();
+                    }
+                    return true;
+                }
+                (Key::Escape, Some(_)) => {
+                    self.ui.talk();
+                    return true;
+                }
+                (Key::Digit(n) | Key::Numpad(n), Some(reports)) => {
+                    let topic = talk.page(reports).nth(usize::from(n).wrapping_sub(1)).filter(|_| !talk.busy && !press.repeat);
+                    if n == 0 && talk.turns(reports) {
+                        self.ui.turn_talk();
+                    } else if let Some(topic) = topic {
+                        self.ui.talk();
+                        self.tap(scene, Act::Topic(topic.id));
+                    }
+                    return true;
+                }
+                _ => (),
+            }
+        }
         let Some(ride) = &mut self.ride else { return false };
         if ride.game.on_map() {
             let back = matches!(key, Key::Letter(b'G') | Key::Escape);
@@ -454,13 +509,16 @@ impl Session {
         // The sound heeds no other keys.
         let sound = code == "KeyM";
         let (control, command) = (control && !sound, other && (system || !sound));
-        // These two only have a meaning after a derailment.
+        // These two only have a meaning after a derailment, and Enter also
+        // while the control room waits for an answer.
         let fallen = self.game().is_some_and(|g| g.sim.derailment.is_some());
-        let key = Key::parse(code).filter(|key| fallen || !matches!(key, Key::Enter | Key::Backspace));
+        let called = self.game().is_some_and(|g| g.sim.radio.as_ref().is_some_and(|r| r.open().is_some()));
+        let key = Key::parse(code).filter(|key| fallen || called && *key == Key::Enter || !matches!(key, Key::Enter | Key::Backspace));
         key.is_some_and(|key| self.key(scene, KeyPress { key, repeat, shift, control, command }, down))
     }
     /// The window is hidden.
     pub fn hide<S: Scene>(&mut self, mut scene: Option<&mut S>) {
+        self.shelf.save(f64::INFINITY);
         if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
             ride.game.auto_pause(scene);
         }
@@ -526,6 +584,7 @@ impl Session {
             Request::Fullscreen => self.orders.push(Order::Fullscreen),
             Request::Sources => self.orders.push(Order::Browse(SOURCES)),
             Request::Report => self.orders.push(Order::Report(self.facts())),
+            Request::Names(ask) => self.ask(scene, ask),
             Request::MapCredit => self.orders.push(Order::Browse(MAP_SOURCE)),
             Request::Press(Act::Fly(m)) => {
                 if let (Some(ride), Some(scene)) = (&mut self.ride, scene) {
@@ -563,6 +622,18 @@ impl Session {
         }
         let Some(scene) = scene else { return };
         match act {
+            Act::Talk => self.ui.talk(),
+            Act::TopicPage => self.ui.turn_talk(),
+            Act::Topic(id) => {
+                // On a small screen the sheet has closed already.
+                if self.ui.talking().is_some() {
+                    self.ui.talk();
+                }
+                // What cannot be asked any more is ignored.
+                if let Some(&topic) = Ask::ALL.get(usize::from(id)) {
+                    ride.game.sim.ask(topic);
+                }
+            }
             Act::View(v) => ride.game.choose_view(scene, convert::view(v)),
             Act::ResetCamera => ride.game.reset_flight(scene),
             _ => {
@@ -674,14 +745,19 @@ impl Session {
         }
         if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
             ride.game.frame(scene, now);
+            ride.show.wiper = trip::Wiper {
+                step: scene.wiper(false) as u8,
+                wet: matches!(ride.game.preferences.weather, Weather::Rain | Weather::Snow),
+            };
         }
         self.effects(scene.as_deref_mut());
         self.meter.frame(now);
+        self.shelf.save(now);
         let prefs = &self.ui.prefs;
         if let Some(ride) = &mut self.ride {
             let show = &mut ride.show;
             show.glide = glide.unwrap_or_default();
-            (show.muted, show.lefty) = (prefs.muted, prefs.lefty);
+            (show.muted, show.lefty, show.times) = (prefs.muted, prefs.lefty, prefs.times);
             show.hidden = ride.game.hidden;
             show.rate = ride.game.rate as u32;
             show.fps.clone_from(&self.meter.text);

@@ -1,5 +1,6 @@
 use super::*;
 use seoul_port::{
+    drive::wiper::Speed,
     scene::{derailment::Cause, person::Controls},
     seoul::environment::Preferences,
     simulation::Phase,
@@ -17,10 +18,15 @@ struct Still {
     frames: usize,
     /// What every step on foot or in the air was given.
     steps: Vec<Controls>,
+    /// What every frame of walking through the car was given.
+    strolls: Vec<[f64; 2]>,
+    /// The next step leads out onto a platform.
+    door: bool,
+    wiper: Speed,
 }
 impl Still {
     fn new(mode: Camera) -> Self {
-        Self { mode, car: 0, sitting: false, frames: 0, steps: vec![] }
+        Self { mode, car: 0, sitting: false, frames: 0, steps: vec![], strolls: vec![], door: false, wiper: Speed::Off }
     }
 }
 impl Scene for Still {
@@ -51,6 +57,25 @@ impl Scene for Still {
     fn turn_head(&mut self, _: f64, _: f64) {}
     fn zoom(&mut self, _: f64) {}
     fn walk(&mut self, _: f64, _: f64) {}
+    fn walkable(&self) -> bool {
+        self.mode.riding()
+    }
+    fn stroll(&mut self, _: f64, forward: f64, right: f64) {
+        self.strolls.push([forward, right]);
+        if std::mem::take(&mut self.door) {
+            self.mode = Camera::Free;
+        }
+    }
+    fn settle(&mut self) -> Option<bool> {
+        self.sitting = !self.sitting;
+        Some(true)
+    }
+    fn wiper(&mut self, turn: bool) -> Speed {
+        if turn {
+            self.wiper = self.wiper.next();
+        }
+        self.wiper
+    }
     fn render(&mut self, _: &Simulation, _: &Preferences, _: f64, _: f64) {
         self.frames += 1;
     }
@@ -64,6 +89,8 @@ impl Scene for Still {
 const NOON: f64 = 1_773_975_600_000.;
 struct Player {
     session: Session,
+    /// The names in use. They are the same for the whole program.
+    names: Option<std::sync::MutexGuard<'static, ()>>,
     scene: Option<Still>,
     now: f64,
     /// The file of the trip to go on with.
@@ -86,7 +113,7 @@ impl Player {
         if let Some(text) = &file {
             session.remember(text);
         }
-        let mut p = Self { session, scene: None, now: 0., file, heard: vec![], told: vec![] };
+        let mut p = Self { session, names: None, scene: None, now: 0., file, heard: vec![], told: vec![] };
         p.frame();
         p
     }
@@ -216,6 +243,64 @@ fn a_trip_from_the_start_screen_to_the_next_station() {
     p.press("Escape");
     p.click("노선도로 돌아가기");
     assert!(p.session.game().is_none() && p.scene.is_none() && p.says("직접 운전"));
+}
+
+/// The keys of the driver do the same in the saloon, where the arrows walk.
+#[test]
+fn a_driver_can_walk_through_the_saloon() {
+    fn hold(p: &mut Player, code: &str, down: bool) {
+        let key = Key::parse(code).unwrap();
+        p.session.key(p.scene.as_mut(), KeyPress { key, repeat: false, shift: false, control: false, command: false }, down);
+        p.frame();
+    }
+    let mut p = Player::new(1440., 1300.);
+    p.click("3호선");
+    p.click("직접 운전");
+    p.run(12.);
+    p.click("문 닫기");
+    p.run(8.);
+    // In the cab the arrows move the reverser.
+    let reverser = p.sim().reverser;
+    p.press("ArrowDown");
+    assert!(p.sim().reverser != reverser);
+    p.press("ArrowUp");
+    assert_eq!(p.sim().reverser, reverser);
+    assert!(p.scene.as_ref().unwrap().strolls.is_empty());
+    p.click("객실");
+    assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Passenger);
+    // Here they walk and leave it alone.
+    hold(&mut p, "ArrowDown", true);
+    p.run(0.2);
+    hold(&mut p, "ArrowDown", false);
+    hold(&mut p, "ArrowUp", true);
+    p.run(0.2);
+    hold(&mut p, "ArrowUp", false);
+    let walked = std::mem::take(&mut p.scene.as_mut().unwrap().strolls);
+    assert!(walked.contains(&[-1., 0.]) && walked.contains(&[1., 0.]), "{walked:?}");
+    assert!(p.sim().reverser == reverser && p.sim().notch == 0);
+    // W still is the handle, and nobody walks by it.
+    p.press("KeyW");
+    assert!(p.sim().notch > 0);
+    assert!(p.scene.as_ref().unwrap().strolls.iter().all(|s| *s == [0., 0.]));
+    p.press("KeyN");
+    assert_eq!(p.sim().notch, 0);
+    p.press("KeyE");
+    assert!(p.scene.as_ref().unwrap().sitting);
+    // The wiper is one key in every view.
+    for (view, step) in [("운전실", "간헐"), ("외부", "저속"), ("객실", "고속"), ("운전실", "정지")] {
+        p.click(view);
+        p.press("Semicolon");
+        assert!(p.says(&format!("와이퍼 {step}")), "{view} {step}");
+    }
+    assert!(p.scene.as_ref().unwrap().strolls.iter().all(|s| *s == [0., 0.]));
+    // Out of a door the arrow that was held does not go on turning the head.
+    p.click("객실");
+    p.scene.as_mut().unwrap().door = true;
+    hold(&mut p, "ArrowUp", true);
+    p.run(0.2);
+    assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Free);
+    assert!(p.session.game().unwrap().held_keys().is_empty());
+    hold(&mut p, "ArrowUp", false);
 }
 
 #[test]
@@ -619,6 +704,38 @@ fn a_small_window_has_the_lever() {
     assert_eq!(show.view, Seen::Cab);
 }
 
+/// A train which its brake holds can change direction, by the buttons of every
+/// layout.
+#[test]
+fn the_reverser_moves_while_the_brake_holds() {
+    use seoul_port::simulation::Reverser;
+    for (width, height, touch) in [(1440., 900., false), (640., 400., false), (393., 852., true), (852., 393., true)] {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.frame();
+        p.click("직접 운전");
+        p.run(1.);
+        if touch {
+            p.click("운전대");
+        }
+        let name = format!("{width}x{height}");
+        for notch in [-1, -3, -8, -9] {
+            if notch == -9 {
+                p.press("KeyB");
+            }
+            while p.sim().notch > notch {
+                p.press("KeyS");
+            }
+            p.run(0.3);
+            for (label, way) in [("후진", Reverser::Reverse), ("중립", Reverser::Neutral), ("전진", Reverser::Forward)] {
+                p.click(label);
+                p.run(0.3);
+                assert_eq!((p.sim().reverser, p.sim().notch, p.sim().speed), (way, notch, 0.), "{name} {label}");
+            }
+        }
+    }
+}
+
 /// The first step of a held lever comes 300 ms after the finger, before the
 /// trip moves on in that frame, and the next ones count from there. Messages
 /// keep clear of the lever.
@@ -691,6 +808,8 @@ fn a_small_window_with_a_mouse_keeps_the_instruments() {
 #[test]
 fn the_keyboard_presses_buttons_in_a_trip() {
     let mut p = Player::new(1440., 1300.);
+    // Enter also answers the control room.
+    p.session.ui.prefs.radio = false;
     let press = |p: &mut Player, code: &str, how: Held| {
         let used = p.session.press(p.scene.as_mut(), code, true, how);
         p.session.press(p.scene.as_mut(), code, false, how);
@@ -740,6 +859,8 @@ fn the_keyboard_presses_buttons_in_a_trip() {
 #[test]
 fn the_tab_key_comes_to_the_branches_last() {
     let mut p = Player::new(1440., 1300.);
+    // Without the button to answer.
+    p.session.ui.prefs.radio = false;
     let line = p.session.network().iter().find(|l| l.code == "K5").unwrap();
     let index = line.stops.iter().position(|s| s.name == "강동").unwrap();
     let pick = Pick { key: "K5".into(), index, dir: 1., booking: None, vehicle: "312025".into() };
@@ -753,7 +874,7 @@ fn the_tab_key_comes_to_the_branches_last() {
     };
     assert_eq!(tab(false), "정차역과 현재 위치");
     assert!(tab(true).contains("분기"));
-    assert_eq!(tab(true), "제동 보조");
+    assert_eq!(tab(true), "와이퍼");
     assert!(tab(false).contains("분기"));
     assert_eq!(tab(false), "정차역과 현재 위치");
     assert_eq!(tab(false), "시간 배속");
@@ -798,8 +919,10 @@ fn the_tab_key_begins_anew_after_the_stops() {
 /// The button of a passenger for the stops is behind the desk of the driver.
 #[test]
 fn the_tab_key_goes_on_behind_the_desk() {
-    for (shift, next) in [(false, "정차역과 현재 위치"), (true, "제동 보조")] {
+    for (shift, next) in [(false, "정차역과 현재 위치"), (true, "와이퍼")] {
         let mut p = Player::new(1440., 1300.);
+        // Without the button to answer.
+        p.session.ui.prefs.radio = false;
         let pick = Pick { key: "K3".into(), index: 20, dir: 1., booking: None, vehicle: "312025".into() };
         p.session.set_out(pick, Mode::Ride);
         p.frame();
@@ -874,6 +997,8 @@ fn the_tab_key_goes_on_behind_the_instruments() {
 #[test]
 fn the_tab_key_stays_at_a_button_of_the_closed_menu() {
     let mut p = Player::new(640., 400.);
+    // Without the button to answer.
+    p.session.ui.prefs.radio = false;
     let line = p.session.network().iter().find(|l| l.code == "K4").unwrap();
     let index = line.stops.iter().position(|s| s.name == "이촌").unwrap();
     let pick = Pick { key: "K4".into(), index, dir: 1., booking: None, vehicle: "312025".into() };
@@ -890,7 +1015,7 @@ fn the_tab_key_stays_at_a_button_of_the_closed_menu() {
     press(&mut p, "KeyP", false);
     while press(&mut p, "Tab", true).as_deref() != Some("소리 전환") {}
     assert_eq!(press(&mut p, "Escape", false), None);
-    assert_eq!(press(&mut p, "Tab", true).as_deref(), Some("제동 보조"));
+    assert_eq!(press(&mut p, "Tab", true).as_deref(), Some("와이퍼"));
 }
 
 /// The time at which trips start is for the next one.
@@ -953,7 +1078,7 @@ fn a_menu_scrolls_in_a_low_window() {
 fn state(p: &Player) -> String {
     let game = p.session.game().unwrap();
     let ride = p.session.ride.as_ref().unwrap();
-    let look = Look { view: Camera::Cab, car: 0, sitting: false };
+    let look = Look { view: Camera::Cab, car: 0, sitting: false, at: None };
     Saved::new(&game.sim, &ride.pick, look, "", 0.).unwrap().write()
 }
 /// The app is ended without a word in each of these moments, opened again,
@@ -1095,4 +1220,325 @@ fn a_booked_train_goes_on_with_its_timetable() {
     q.click("계속하기");
     assert_eq!(q.sim().plan.service.as_ref().unwrap().start, p.sim().plan.service.as_ref().unwrap().start);
     assert_eq!(state(&q), state(&p));
+}
+
+/// The first drive in the rain tells of slippery rails, and no other.
+#[test]
+fn wet_rails_are_told_of_once() {
+    let mut p = Player::new(1440., 900.);
+    let told = |p: &Player| p.says("레일이 미끄럽습니다");
+    p.click("직접 운전");
+    assert!(p.session.riding() && !told(&p) && !p.session.ui.prefs.wet_told);
+    let mut p = Player::new(1440., 900.);
+    p.session.ui.prefs.weather = "rain".into();
+    p.click("직접 운전");
+    assert!(p.session.riding() && told(&p) && p.session.ui.prefs.wet_told);
+    let mut p = Player::new(1440., 900.);
+    (p.session.ui.prefs.weather, p.session.ui.prefs.wet_told) = ("rain".into(), true);
+    p.click("직접 운전");
+    assert!(p.session.riding() && !told(&p));
+}
+
+/// The button and Enter answer the control room, and the slider speaks of
+/// millimetres.
+#[test]
+fn an_order_is_repeated_by_the_button() {
+    let mut p = Player::new(1440., 900.);
+    p.click("직접 운전");
+    let open = |p: &Player| p.sim().radio.as_ref().is_some_and(|r| r.open().is_some());
+    for _ in 0..60 {
+        if open(&p) {
+            break;
+        }
+        p.run(1.);
+    }
+    assert!(open(&p));
+    // The readings follow a little later.
+    p.run(0.5);
+    assert!(p.says("관제"));
+    p.click("무전 복창");
+    p.run(0.5);
+    assert!(!open(&p));
+    assert!(p.says("기관사"));
+    assert_eq!((p.session.ui.falling)("rain", 50.), "강한 비 15 mm/h");
+}
+
+/// Without the words of the control room the button is left. Without voice and
+/// words there are no orders.
+#[test]
+fn an_order_without_words_keeps_its_button() {
+    for (width, height, touch) in [(1440., 900., false), (393., 852., true)] {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.session.ui.prefs.radio_captions = false;
+        p.frame();
+        p.click("직접 운전");
+        let open = |p: &Player| p.sim().radio.as_ref().is_some_and(|r| r.open().is_some());
+        for _ in 0..60 {
+            if open(&p) {
+                break;
+            }
+            p.run(1.);
+        }
+        p.run(0.5);
+        let words = p.sim().radio.as_ref().unwrap().log.last().unwrap().text.clone();
+        assert!(open(&p) && !p.says(&words) && p.says("복창"), "{width}x{height}");
+        p.session.ui.prefs.radio_captions = true;
+        p.frame();
+        assert!(p.says(&words), "{width}x{height}");
+    }
+    let mut p = Player::new(1440., 900.);
+    (p.session.ui.prefs.radio_captions, p.session.ui.prefs.radio_voice) = (false, false);
+    p.click("직접 운전");
+    assert!(p.sim().radio.is_none());
+}
+
+/// The driver asks from the list, by button and by key, and hears an answer.
+/// The list is shut meanwhile. Passengers have no radio to ask with.
+#[test]
+fn the_control_room_answers_the_driver() {
+    use seoul_port::drive::{
+        asking::Ask,
+        radio::{From, Kind},
+    };
+    for (width, height, touch) in [(1440., 900., false), (640., 400., false), (393., 852., true), (852., 393., true)] {
+        let name = format!("{width}x{height}");
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.session.ui.prefs.incidents = false;
+        p.frame();
+        p.click("직접 운전");
+        p.run(1.);
+        let button = if touch { "무전" } else { "관제에 물어보기" };
+        p.click(button);
+        assert_eq!(p.session.ui.talking(), Some(false), "{name}");
+        p.click(Ask::Leave.label());
+        assert_eq!((p.sim().asking(), p.session.ui.talking()), (Some(Ask::Leave), None), "{name}");
+        p.run(1.);
+        // The list may be looked at, but the call has to end first.
+        p.press("Quote");
+        assert_eq!(p.session.ui.talking(), Some(false), "{name}");
+        p.press("Digit1");
+        assert_eq!(p.sim().asking(), Some(Ask::Leave), "{name}");
+        p.press("Escape");
+        assert_eq!(p.session.ui.talking(), None, "{name}");
+        for _ in 0..180 {
+            let radio = p.sim().radio.as_ref().unwrap();
+            if radio.open().is_some() {
+                p.press("Enter");
+            }
+            if p.sim().asking().is_none() {
+                break;
+            }
+            p.run(1.);
+        }
+        assert_eq!(p.sim().asking(), None, "{name}");
+        let log = &p.sim().radio.as_ref().unwrap().log;
+        let said = |from| log.iter().filter(|l| l.kind == Kind::Asked(Ask::Leave) && l.from == from).count();
+        assert!(said(From::Driver) >= 2 && said(From::Control) >= 2, "{name}: {log:?}");
+        // By the keys, a report of the second page.
+        p.run(0.5);
+        let reports: Vec<_> = p.sim().asks().into_iter().filter(|a| a.report()).collect();
+        assert!(!reports.is_empty(), "{name}");
+        p.press("Quote");
+        p.press("Digit0");
+        assert_eq!(p.session.ui.talking(), Some(true), "{name}");
+        p.press("Digit1");
+        assert_eq!((p.sim().asking(), p.session.ui.talking()), (Some(reports[0]), None), "{name}");
+    }
+    let mut p = Player::new(1440., 900.);
+    p.click("탑승하기");
+    p.run(1.);
+    p.press("Quote");
+    assert_eq!((p.sim().mode, p.session.ui.talking()), (Mode::Ride, None));
+}
+
+/// The words of the control room are read wherever its voice is heard, and
+/// nowhere else. Without the voice they are read at the same places.
+#[test]
+fn the_control_room_is_read_where_it_is_heard() {
+    use seoul_port::{
+        audio::{Listener, radio_reach},
+        drive::radio::{From, Kind, Line},
+    };
+    use Camera::*;
+    let mut p = Player::new(1440., 900.);
+    p.click("직접 운전");
+    p.run(1.);
+    let mut n = 0;
+    for voice in [true, false] {
+        p.session.ui.prefs.radio_voice = voice;
+        for mode in [Mode::Drive, Mode::Ride] {
+            for view in [Cab, Passenger, Window, Exterior, Front, Drone, Free, Glide, Side, Top, Scene] {
+                n += 1;
+                let text = format!("여기는 관제, 시험 {n}번.");
+                let scene = p.scene.as_mut().unwrap();
+                p.session.set_up(scene, |game, scene| {
+                    (game.sim.mode, scene.mode) = (mode, view);
+                    let at = game.sim.elapsed;
+                    game.sim.radio.as_mut().unwrap().log.push(Line { from: From::Control, kind: Kind::Check, text: text.clone(), at });
+                });
+                p.session.ride.as_mut().unwrap().show.view = convert::shown(view);
+                p.frame();
+                assert_eq!(p.says(&text), radio_reach(mode, Listener::at(view)) > 0., "{mode:?} {view:?} {voice}");
+            }
+        }
+    }
+}
+
+/// Subtitles move up as far as there is room, and never over anything which
+/// they do not cover at their usual place.
+#[test]
+fn subtitles_move_up_without_covering_anything() {
+    let sizes = [
+        (1440., 900., false),
+        (1024., 700., false),
+        (800., 600., false),
+        (640., 400., false),
+        (700., 1000., false),
+        (393., 852., true),
+        (320., 568., true),
+        (667., 375., true),
+        (852., 393., true),
+        (820., 1180., true),
+    ];
+    for (width, height, touch) in sizes {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.session.ui.prefs.radio = false;
+        p.frame();
+        p.click("직접 운전");
+        p.run(6.);
+        for caption in ["출입문 닫습니다.", "이번 역은 압구정, 압구정역입니다. 내리실 문은 오른쪽입니다. 고객 여러분께서는 안전하게 내리시기 바랍니다."] {
+            let mut last = f32::MAX;
+            let mut usual = vec![];
+            for lift in [0., 0.5, 1.] {
+                p.session.caption(caption);
+                p.session.ui.prefs.caption_lift = lift;
+                p.run(0.1);
+                let all = p.session.ui.elements();
+                let own = all.iter().find(|e| e.label.contains(&caption[..12])).unwrap_or_else(|| panic!("{width}x{height}: {all:#?}")).rect;
+                let covers = |e: &&seoul_ui::interface::Element| {
+                    let [x, y, w, h] = e.rect;
+                    e.rect != own && x < own[0] + own[2] && own[0] < x + w && y < own[1] + own[3] && own[1] < y + h
+                };
+                let covered: Vec<String> = all.iter().filter(covers).map(|e| e.label.clone()).collect();
+                let name = format!("{width}x{height} {lift} {caption}");
+                assert!(own[1] >= 0. && own[1] <= last, "{name}: {own:?}");
+                if lift == 0. {
+                    usual = covered;
+                } else {
+                    assert!(covered.iter().all(|c| usual.contains(c)), "{name}: {covered:?}");
+                }
+                println!("{name}: {}", own[1]);
+                last = own[1];
+            }
+            if width == 1440. {
+                assert!(last < 30., "{last}");
+            }
+        }
+    }
+}
+
+static NAMES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// A window in which names can be changed, and which leaves those of the app.
+struct Names(Player);
+impl Names {
+    fn new() -> Self {
+        let lock = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+        let mut p = Player::new(1440., 1300.);
+        p.names = Some(lock);
+        p.session.names_in(None);
+        Self(p)
+    }
+}
+impl Drop for Names {
+    fn drop(&mut self) {
+        seoul_port::operators::install(Default::default());
+    }
+}
+/// A preset of a company which does not exist.
+fn preset(name: &str) -> Vec<u8> {
+    let mut book = seoul_port::operators::Book::default();
+    book.entitle(name);
+    book.rename(seoul_port::operators::Operator::City, "한빛도시철도", "Hanbit Metro");
+    book.rename(seoul_port::operators::Operator::Gimpo, "가온골드", "Gaon Gold");
+    book.write().into_bytes()
+}
+fn operator(p: &Player) -> String {
+    let c = p.session.ui.catalog();
+    c.routes[c.find("K2").unwrap()].operator.clone()
+}
+#[test]
+fn names_are_edited_in_the_settings() {
+    let mut names = Names::new();
+    let p = &mut names.0;
+    assert_eq!(operator(p), "서울지하철");
+    p.click("설정");
+    p.click("이름과 마크");
+    assert_eq!(p.session.ui.sheet_name(), "이름과 마크");
+    let field = |p: &Player, label: &str| p.session.ui.all_elements().into_iter().find(|e| e.kind == "field" && e.label == label).map(|e| e.value);
+    assert_eq!(field(p, "한글 이름").as_deref(), Some("서울지하철"));
+    // The first change makes a preset, whose name can be changed, too.
+    assert!(field(p, "프리셋 이름").is_none());
+    p.click("한글 이름");
+    p.session.event(p.scene.as_mut(), Event::Replace("한빛".into()));
+    p.frame();
+    p.session.event(p.scene.as_mut(), Event::Compose("도".into()));
+    p.session.event(p.scene.as_mut(), Event::Text("도시철도".into()));
+    p.frame();
+    assert_eq!((operator(p).as_str(), field(p, "한글 이름").as_deref()), ("한빛도시철도", Some("한빛도시철도")));
+    assert_eq!(field(p, "프리셋 이름").as_deref(), Some("내 이름"));
+    // An empty line is the plain name once it is left.
+    p.session.event(p.scene.as_mut(), Event::Replace(String::new()));
+    p.frame();
+    assert_eq!((operator(p).as_str(), field(p, "한글 이름").as_deref()), ("서울지하철", Some("")));
+    p.session.event(p.scene.as_mut(), Event::Blur);
+    p.frame();
+    assert_eq!(field(p, "한글 이름").as_deref(), Some("서울지하철"));
+}
+#[test]
+fn a_preset_from_outside_is_shown_and_a_wrong_one_changes_nothing() {
+    let mut names = Names::new();
+    let p = &mut names.0;
+    p.session.received(p.scene.as_mut(), Ok(b"{}".to_vec()));
+    p.frame();
+    assert_eq!((operator(p).as_str(), p.session.ui.sheet_name()), ("서울지하철", ""));
+    p.session.received(p.scene.as_mut(), Ok(preset("한빛")));
+    p.frame();
+    assert_eq!((operator(p).as_str(), p.session.ui.sheet_name()), ("한빛도시철도", "이름과 마크"));
+    // This line has the name of its operator.
+    let c = p.session.ui.catalog();
+    assert_eq!(c.routes[c.find("Km").unwrap()].name, "가온골드");
+    // The facts for a report have no names of the user's.
+    p.click("완료");
+    assert_eq!(p.session.ui.sheet_name(), "환경 설정");
+    p.click("완료");
+    p.session.received(p.scene.as_mut(), Err("파일을 읽지 못했습니다.".into()));
+    p.frame();
+    assert_eq!((operator(p).as_str(), p.session.ui.sheet_name()), ("한빛도시철도", ""));
+}
+#[test]
+fn a_trip_goes_on_with_its_new_names() {
+    let mut names = Names::new();
+    let p = &mut names.0;
+    p.click("직접 운전");
+    p.run(3.);
+    let (at, elapsed) = (p.sim().position, p.sim().elapsed);
+    let before = p.session.ticket;
+    p.session.received(p.scene.as_mut(), Ok(preset("한빛")));
+    p.frame();
+    assert_eq!(p.session.ui.sheet_name(), "이름과 마크");
+    p.click("닫기");
+    p.frame();
+    // The scene is made anew at the same place, and waits there.
+    assert_eq!(p.session.ticket, before + 1);
+    assert!(p.session.riding() && p.session.game().unwrap().stage == Stage::Pause);
+    assert!((p.sim().position - at).abs() < 0.5 && p.sim().elapsed >= elapsed && p.sim().elapsed - elapsed < 1.);
+    // Without a change nothing is made.
+    p.click("설정");
+    p.click("이름과 마크");
+    p.click("닫기");
+    p.frame();
+    assert_eq!(p.session.ticket, before + 1);
 }

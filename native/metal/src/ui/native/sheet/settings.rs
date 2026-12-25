@@ -1,6 +1,6 @@
 //! Time, weather, scenery and sound.
 use super::*;
-use crate::{act::Toggle, icons::Icon, touch::guide::round};
+use crate::{act::{Bar, Toggle}, icons::Icon, touch::guide::round};
 
 pub struct Settings<'a> {
     /// What the list of times of day shows.
@@ -14,6 +14,12 @@ pub struct Settings<'a> {
     pub on: &'a [Toggle],
     pub quality: &'a str,
     pub volume: f32,
+    /// How hard it rains or snows, 0 to 1 and in words. None in other weather.
+    pub fall: Option<(f32, String)>,
+    /// How loud the radio is. None while it says nothing.
+    pub radio: Option<f32>,
+    /// How far subtitles are moved up, 0 to 1.
+    pub lift: f32,
     /// With the choice of the hand for the lever.
     pub touch: bool,
 }
@@ -21,6 +27,18 @@ const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
 const TWO: [Track; 2] = [Track::Share(1.); 2];
 const FIVE: [Track; 5] = [Track::Fraction(1.); 5];
 const PAIR: Style = Style { columns: &TWO, gap: [10., 10.], ..BLOCK }.fixed();
+
+fn percent(v: f32) -> String {
+    format!("{}%", round(f64::from(v) * 100.))
+}
+/// A slider below its name and its value in words.
+fn bar(ui: &mut Ui<Act>, bar: Bar, name: &str, value: f32, words: &str) {
+    ui.add(BLOCK.spread(), |ui| {
+        ui.say(LABEL, name);
+        ui.say(LABEL.color(css("#e2edff")), words);
+    });
+    ui.field(Act::Slide(bar), BLOCK.height(44.).line(1., Color::CLEAR).margin(8., 0., 0., 0.), Field::Range { value, accent: LIME });
+}
 
 impl Settings<'_> {
     pub(super) fn show(&self, ui: &mut Ui<Act>, space: &Space) {
@@ -60,6 +78,9 @@ impl Settings<'_> {
                 });
             }
             ui.tree.leave(sky);
+            if let Some((value, words)) = &self.fall {
+                ui.add(COLUMN.margin(if small { 10. } else { 14. }, 0., 0., 0.), |ui| bar(ui, Bar::Fall, if self.weather == 3 { "눈의 양" } else { "비의 양" }, *value, words));
+            }
         });
         ui.add(COLUMN.margin(0., 0., around, 0.).fixed(), |ui| {
             ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "풍경과 승객");
@@ -75,25 +96,43 @@ impl Settings<'_> {
             ui.say(LABEL, "그래픽");
             crate::start::choice(ui, Choice::Quality, field, self.quality.to_owned());
         });
-        ui.add(COLUMN, |ui| {
-            ui.add(BLOCK.spread(), |ui| {
-                ui.say(LABEL, "음량");
-                ui.say(LABEL.color(css("#e2edff")), &format!("{}%", round(f64::from(self.volume) * 100.)));
-            });
-            ui.field(Act::Volume, BLOCK.height(44.).line(1., Color::CLEAR).margin(8., 0., 0., 0.), Field::Range { value: self.volume, accent: LIME });
-        });
+        ui.add(COLUMN, |ui| bar(ui, Bar::Volume, "음량", self.volume, &percent(self.volume)));
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
+        self.switch(ui, space, Toggle::Times, None, "운행 시각 표시");
         self.switch(ui, space, Toggle::MouseLook, None, "마우스 따라보기 · Y");
         self.switch(ui, space, Toggle::Assist, None, "제동 보조");
+        self.switch(ui, space, Toggle::Wipers, None, "와이퍼 자동");
         self.switch(ui, space, Toggle::OldChime, None, "옛 환승 음악");
-        self.switch(ui, space, Toggle::Captions, None, "자막");
+        self.switch(ui, space, Toggle::Captions, None, "안내방송 자막");
         self.switch(ui, space, Toggle::QuietDerail, None, "탈선 음향 줄이기");
         if self.touch {
             self.switch(ui, space, Toggle::Lefty, None, "왼손 배치");
         }
         ui.tree.leave(more);
+        let height = if self.lift > 0. { format!("위로 {}", percent(self.lift)) } else { "기본".into() };
+        ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| bar(ui, Bar::Captions, "자막 높이", self.lift, &height));
+        ui.add(COLUMN.margin(around, 0., around, 0.).fixed(), |ui| {
+            ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "관제와 신호");
+            let orders = ui.tree.enter(pair);
+            self.switch(ui, space, Toggle::Trains, None, "앞뒤 열차와 신호");
+            self.switch(ui, space, Toggle::Incidents, None, "이상 상황");
+            self.switch(ui, space, Toggle::Radio, None, "열차 무전");
+            self.switch(ui, space, Toggle::RadioVoice, None, "관제 음성");
+            self.switch(ui, space, Toggle::RadioCaptions, None, "관제 자막");
+            ui.tree.leave(orders);
+            if let Some(loud) = self.radio {
+                ui.add(COLUMN.margin(if small { 10. } else { 14. }, 0., 0., 0.), |ui| bar(ui, Bar::Radio, "무전 음량", loud, &percent(loud)));
+            }
+        });
         let (ink, words) = (css("#e7edf4"), crate::report::words());
         let row = if small { Style { min: [Auto, Px(45.)], ..ROW.pad(sides(9., 7.)).margin(7., 0., 0., 0.) } } else { ROW.pad(sides(12., 11.)).margin(10., 0., 0., 0.) };
+        ui.control(Act::Names, true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
+            ui.add(COLUMN.flexible(1.), |ui| {
+                ui.say(LABEL.color(ink), "이름과 마크");
+                ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(3., 0., 0., 0.) }, "운영사의 이름을 고치고 그림을 넣습니다.");
+            });
+            ui.icon(icons::TRAIN_FRONT, 18., ink);
+        });
         ui.control(Act::Report, true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
             // Inside, so that nobody presses it without having seen that all
             // can read it.
@@ -108,6 +147,11 @@ impl Settings<'_> {
             let own = ui.tree.enter(pair);
             self.switch(ui, space, Toggle::Debug, None, if small { "디버그 모드" } else { "디버그 모드 · Shift+F3" });
             ui.tree.leave(own);
+        });
+        let about = crate::about::words();
+        ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| {
+            ui.text(BLOCK.text(LABEL).margin(0., 0., 6., 0.), &about.title);
+            ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.6)) }, &about.unofficial);
         });
         let wide = Style { at_column: [Place::Line(1), Place::Line(-1)], min: [Auto, Px(42.)], ..MIDDLE.round(10.).fill(LIME) };
         // Always in sight while the sheet scrolls: over its lower edge, which
@@ -126,8 +170,10 @@ impl Settings<'_> {
         let on = self.on.contains(&toggle);
         let ink = css("#e7edf4");
         let row = if space.small() { Style { min: [Auto, Px(45.)], ..ROW.gaps(4.).pad(sides(9., 7.)) } } else { ROW.gaps(8.).pad(sides(12., 11.)) };
-        let style = row.round(10.).fill(css("#1b2635")).line(1., css("#334150"));
-        ui.on(on).control(Act::Toggle(toggle), true, style, |ui| {
+        // Both are ways to follow the radio.
+        let idle = matches!(toggle, Toggle::RadioVoice | Toggle::RadioCaptions) && !self.on.contains(&Toggle::Radio);
+        let style = Style { opacity: if idle { 0.44 } else { 1. }, ..row.round(10.).fill(css("#1b2635")).line(1., css("#334150")) };
+        ui.on(on).control(Act::Toggle(toggle), !idle, style, |ui| {
             if let Some(icon) = icon.filter(|_| space.width > 410.) {
                 ui.icon(icon, 18., ink);
             }

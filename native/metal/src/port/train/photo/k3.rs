@@ -5,6 +5,7 @@ use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::printing::PLACARD;
 use crate::train::shell::CarSpace;
+use crate::operators::{has_mark, Operator};
 use crate::train::util::*;
 
 // Seoul Metro 316, Dawonsys second batch, 3016 / 3916.
@@ -16,9 +17,9 @@ const BLACK: f64 = rgb(0x10151a);
 const GRAPHITE: f64 = rgb(0x2d3239);
 const STEEL: f64 = rgb(0xa5acaf);
 
-const FASCIA: Finish = Finish::new([0.165, 0.24, 0.075, 1.]);
+pub const FASCIA: Finish = Finish::new([0.165, 0.24, 0.075, 1.]);
 
-const STAINLESS: Finish = Finish::new([0.26, 0.43, 0.16, 2.]);
+pub const STAINLESS: Finish = Finish::new([0.26, 0.43, 0.16, 2.]);
 
 // type Project=(depth?:number)=>Surface
 
@@ -35,6 +36,9 @@ fn decal(m: &CoachMesh, mat: Finish, rect: Rect, S: Surface, x: f64, y: f64, w: 
 }
 
 fn badge<R: Fn(f64, f64) -> V>(m: &CoachMesh, P: &impl Fn(f64) -> R) {
+    if !has_mark(Operator::City) {
+        return;
+    }
     let y = 1.741;
     let S = P(0.039);
     let center = S(0., y);
@@ -269,10 +273,12 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let p = P(0.055);
     m.rod(TRIM, rgb(0x25292e), S(0.111, 1.849), p(0.111, 1.849), 0.039, 10., 0.039, true);
     m.rod(CHROME, STEEL, p(0.111, 1.849), P(0.065)(0.111, 1.849), 0.016, 8., 0.016, true);
-    for dx in [0., 0.024] {
-        m.rod(TRIM, rgb(0x1c2023), p(0.111 + dx, 1.849), p(-0.658 + dx, 2.312), 0.01, 7., 0.01, true);
-    }
-    m.tube(RUBBER, rgb(0x14161b), &[p(-0.446, 2.193), p(-0.662, 2.294), p(-0.866, 2.396), p(-1.024, 2.463)], 0.015, 7., false);
+    m.wiper(p(0.111, 1.849), [p(-0.446, 2.193), p(-1.024, 2.463)], || {
+        for dx in [0., 0.024] {
+            m.rod(TRIM, rgb(0x1c2023), p(0.111 + dx, 1.849), p(-0.658 + dx, 2.312), 0.01, 7., 0.01, true);
+        }
+        m.tube(RUBBER, rgb(0x14161b), &[p(-0.446, 2.193), p(-0.662, 2.294), p(-0.866, 2.396), p(-1.024, 2.463)], 0.015, 7., false);
+    });
     running_gear(m, f, g);
 }
 

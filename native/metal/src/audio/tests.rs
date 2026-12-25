@@ -5,6 +5,7 @@ use super::{
     rail::{Mixer, Train},
     *,
 };
+use seoul_port::around::{Grip, Signal, Wiper};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -154,7 +155,9 @@ fn the_surroundings_are_heard_beside_the_train() {
     let stroll = Around { pace: 1.5, ..away };
     let hall = Around { sky: 0., hall: 1., walls: 1., ..stroll };
     level("street-walk", far, stroll);
-    level("street-snow", far, Around { snow: true, ..stroll });
+    level("street-snow", far, Around { snow: 1., ..stroll });
+    let quiet = [0., 0.4, 1., 1.8].map(|snow| level(&format!("street-snow-{snow}"), far, Around { snow, ..away }));
+    assert!(quiet.windows(2).all(|q| q[1] < q[0] - 0.5), "{quiet:?}");
     let run = level("hall-run", far, Around { pace: 5., ..hall });
     let still = level("hall", far, Around { pace: 0., ..hall });
     level("glide", far, Around { wind: 25., ..away });
@@ -191,6 +194,224 @@ fn the_surroundings_are_heard_beside_the_train() {
     }
 }
 
+/// Ten seconds in a train where `how` tells the grip and the signal at every
+/// moment, without the first two. With AUDIO_WAV_DIR=dir it also keeps them.
+fn wet(name: &str, frame: rail::Frame, rain: f64, how: &dyn Fn(f64) -> (Grip, Signal)) -> Vec<f32> {
+    let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K4", number: "", length: 20. });
+    let (mut left, mut right) = ([0.; 128], [0.; 128]);
+    let mut out = Vec::new();
+    for i in 0..10 * HZ / 128 {
+        let at = (i * 128) as f64 / f64::from(RATE);
+        if i % 19 == 0 {
+            let (grip, signal) = how(at);
+            mixer.around(rail::Around { volume: 0.74, rain, grip, signal, ..Default::default() });
+            mixer.frame(rail::Frame { at, position: 1000. + frame.speed * at, volume: 0.74, ..frame });
+        }
+        mixer.render(&mut left, &mut right);
+        out.extend(left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]));
+    }
+    if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+        std::fs::write(std::path::Path::new(&dir).join(format!("wet-{name}.wav")), sound::wav(&out)).unwrap();
+    }
+    let heard: Vec<f32> = out[4 * HZ..].iter().step_by(2).copied().collect();
+    let peak = heard.iter().fold(0_f32, |a, x| a.max(x.abs()));
+    println!("{name:16} {:6.1} dB(A), peak {peak:.3}", loudness(&heard));
+    heard
+}
+
+fn saloon(speed: f64) -> rail::Frame {
+    rail::Frame { camera: rail::Camera::Passenger, speed, ..Default::default() }
+}
+
+fn rolls(_: f64) -> (Grip, Signal) {
+    Default::default()
+}
+
+/// Rain that pours, wheels that spin, slide and have flats.
+#[test]
+fn wet_rail_is_heard() {
+    use rail::Frame;
+    // Six times the rain against the usual (`Fall::strength` is its root).
+    let rain: Vec<f32> = [0.5, 1., 2.5].map(|r| loudness(&wet(&format!("rain-{r}"), saloon(0.), r, &rolls))).into();
+    assert!(rain[1] > rain[0] + 0.3 && (3. ..12.).contains(&(rain[2] - rain[1])), "{rain:?}");
+
+    // Spinning up for a second and caught again, over and over.
+    let wave = |t: f64, top: f64| top * if t % 1.4 < 0.9 { t % 1.4 / 0.9 } else { ((1.4 - t % 1.4) / 0.4 - 0.2).max(0.) };
+    let pull = Frame { power: 1., ..saloon(5.) };
+    let holds = wet("power", pull, 0., &rolls);
+    let spins = wet("spin", pull, 0., &|t| (Grip { motor: wave(t, 3.), wheels: wave(t, 3.), flat: 0. }, Signal::default()));
+    let brake = Frame { regen: 0.5, air: 0.4, cylinder: 150., ..saloon(12.) };
+    let stops = wet("brake", brake, 0., &rolls);
+    let slides = wet("slide", brake, 0., &|t| (Grip { motor: -wave(t, 6.), wheels: -wave(t, 6.), flat: 0. }, Signal::default()));
+    let (spun, slid) = (loudness(&spins) - loudness(&holds), loudness(&slides) - loudness(&stops));
+    println!("spinning {spun:+.1} dB(A), sliding {slid:+.1} dB(A)");
+    assert!((0.5..8.).contains(&spun) && (0.5..8.).contains(&slid));
+
+    // A flat strikes once a turn: 0.86 m across.
+    let flat = |metres| move |_: f64| (Grip { flat: metres, ..Default::default() }, Signal::default());
+    let (round, worn) = (wet("round", saloon(12.), 0., &rolls), wet("flat", saloon(12.), 0., &flat(120.)));
+    let louder = loudness(&worn) - loudness(&round);
+    let turn = std::f64::consts::PI * 0.86 / 12.;
+    // What the flats add, as all noise stays the same: how long until it is
+    // like itself again.
+    let blows: Vec<f32> = worn.iter().zip(&round).map(|(a, b)| a - b).collect();
+    let mut loud: Vec<f32> = blows.chunks(HZ / 200).map(|c| c.iter().map(|x| x * x).sum::<f32>().sqrt()).collect();
+    let mean = loud.iter().sum::<f32>() / loud.len() as f32;
+    loud.iter_mut().for_each(|x| *x -= mean);
+    let alike = |lag: usize| loud.iter().zip(&loud[lag..]).map(|(a, b)| a * b).sum::<f32>() / loud.iter().map(|x| x * x).sum::<f32>();
+    let every = (20..80).max_by(|a, b| alike(*a).total_cmp(&alike(*b))).unwrap();
+    println!("a flat {louder:+.1} dB(A), every {:.3} s of {turn:.3}, alike {:.2}", every as f64 / 200., alike(every));
+    assert!((0.3..6.).contains(&louder) && (every as f64 / 200. - turn).abs() < 0.006 && alike(every) > 0.5);
+}
+
+#[test]
+fn the_signal_is_heard_in_the_cab() {
+    use rail::{Camera, Frame};
+    // The buzzer stays in the cab, and the chime comes once.
+    let fast = |_: f64| (Grip::default(), Signal { alarm: true, limit: 45., shown: true });
+    let cab = |camera| Frame { camera, ..saloon(12.) };
+    let [inside, behind] = [Camera::Cab, Camera::Passenger].map(|c| {
+        tone(&wet(&format!("alarm-{c:?}"), cab(c), 0., &fast)[..HZ], 1960.)
+    });
+    // Neither is loud: both lie where a small loudspeaker is at its best.
+    assert!((0.004..0.02).contains(&inside) && behind < 0.1 * inside, "{inside} {behind}");
+    // The speed falls and goes on changing: one chime, and one for what it has
+    // come to after five seconds.
+    let stands = |name: &str, shown| {
+        let falls = move |t: f64| {
+            let limit = if t < 4.1 { 65. } else if t < 8. { 45. + (t * 10.).floor() % 7. } else { 25. };
+            (Grip::default(), Signal { alarm: false, limit, shown })
+        };
+        wet(name, Frame { camera: Camera::Cab, ..saloon(0.) }, 0., &falls)
+    };
+    let (heard, still) = (stands("chime", true), stands("chime-off", false));
+    let added: Vec<f32> = heard.iter().zip(&still).map(|(a, b)| a - b).collect();
+    let peaks: Vec<f32> = added.chunks(HZ / 2).map(|c| c.iter().fold(0_f32, |a, x| a.max(x.abs()))).collect();
+    println!("chime by half seconds {peaks:.4?}");
+    let rings: Vec<usize> = (0..peaks.len()).filter(|i| peaks[*i] > 0.01).collect();
+    assert_eq!(rings, [0, 10], "{peaks:?}");
+    assert!(peaks.iter().all(|p| *p < 0.03));
+}
+
+#[test]
+fn a_wiper_sweeps_and_knocks() {
+    use rail::{Around, Camera, Frame};
+    // A wiper goes there and back in two seconds and knocks where it turns.
+    let sweep = |dry: f64| {
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K4", number: "", length: 20. });
+        let (mut left, mut right, mut out) = ([0.; 128], [0.; 128], Vec::new());
+        for i in 0..6 * HZ / 128 {
+            let at = (i * 128) as f64 / f64::from(RATE);
+            if i % 19 == 0 {
+                let way = 1. - (1. - at % 2.).abs();
+                let wiper = Wiper { at: if at < 1. { 0. } else { (at - 1.).min(1.).min(way) }, dry };
+                mixer.around(Around { volume: 0.74, wiper, ..Default::default() });
+                mixer.frame(Frame { at, position: 1000., camera: Camera::Cab, volume: 0.74, ..Default::default() });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(&left);
+        }
+        println!("wiper, dry {dry}: at rest {:.1}, moving {:.1} dB(A)", loudness(&out[HZ / 2..HZ]), loudness(&out[3 * HZ..5 * HZ]));
+        loudness(&out[3 * HZ..5 * HZ]) - loudness(&out[HZ / 2..HZ])
+    };
+    let (wet, dry) = (sweep(0.), sweep(1.));
+    assert!((0.5..12.).contains(&wet) && dry > wet, "{wet} {dry}");
+}
+
+#[test]
+fn a_dry_rail_changes_nothing() {
+    // Wheels which roll on dry rail change no sample.
+    let same = wet("dry", saloon(12.), 0., &|_| (Grip::default(), Signal { alarm: false, limit: 65., shown: true }));
+    assert!(same == wet("round", saloon(12.), 0., &rolls));
+}
+
+/// Someone sits down after two seconds and gets up after four, on a train
+/// which stands. One of its neighbours opens its doors and shuts them.
+#[test]
+fn seats_and_the_doors_beside_are_heard() {
+    use rail::{Around, Camera, Frame, Passer};
+    let play = |name: &str, how: &dyn Fn(f64) -> Around| {
+        let camera = if how(0.).away { Camera::Exterior } else { Camera::Passenger };
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K1", number: "", length: 20. });
+        let (mut left, mut right, mut out) = ([0.; 128], [0.; 128], Vec::new());
+        for i in 0..8 * HZ / 128 {
+            let at = (i * 128) as f64 / f64::from(RATE);
+            if i % 6 == 0 {
+                mixer.around(Around { volume: 0.74, ..how(at) });
+                mixer.frame(Frame { at, position: 1000., camera, volume: if camera == Camera::Exterior { 0.05 } else { 0.74 }, ..Default::default() });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]));
+        }
+        if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+            std::fs::write(std::path::Path::new(&dir).join(format!("stand-{name}.wav")), sound::wav(&out)).unwrap();
+        }
+        out.iter().step_by(2).copied().collect::<Vec<f32>>()
+    };
+    let part = |x: &[f32], from: f64, to: f64| loudness(&x[(from * HZ as f64) as usize..(to * HZ as f64) as usize]);
+
+    let calm = play("feet", &|_| Around { seated: Some(false), ..Default::default() });
+    let sits = play("seat", &|t| Around { seated: Some((2. ..4.).contains(&t)), ..Default::default() });
+    let more = |from, to| part(&sits, from, to) - part(&calm, from, to);
+    let (down, up) = (more(2., 2.6), more(4., 4.4));
+    println!("down {down:+.1} dB(A), up {up:+.1} dB(A)");
+    assert!((1. ..12.).contains(&down) && (0.3..down).contains(&up));
+    assert!(sits[..2 * HZ - 1024] == calm[..2 * HZ - 1024] && more(5., 8.).abs() < 0.01);
+    // To another view and back: nobody sat down.
+    let cab = play("look", &|t| Around { seated: (t < 3.).then_some(true).or((t > 5.).then_some(false)), ..Default::default() });
+    assert!(cab == calm);
+
+    // The train touches the one ahead after two seconds.
+    let bump = |name: &str, speed, cars| {
+        play(name, &|t| Around {
+            seated: Some(false),
+            bump: (t >= 2.).then_some(rail::Bump { at: 7., speed, cars }),
+            ..Default::default()
+        })
+    };
+    let blows = [("bump-1", 1., 0), ("bump-7-far", 7., 5), ("bump-7", 7., 0)].map(|(name, speed, cars)| {
+        let x = bump(name, speed, cars);
+        let peak = x.iter().fold(0_f32, |a, x| a.max(x.abs()));
+        let more = part(&x, 2., 2.4) - part(&calm, 2., 2.4);
+        println!("{name}: {more:+.1} dB(A), peak {peak:.2}");
+        assert!(x[..2 * HZ - 1024] == calm[..2 * HZ - 1024]);
+        assert!((part(&x, 5., 8.) - part(&calm, 5., 8.)).abs() < 0.01 && peak < 0.8);
+        more
+    });
+    assert!(blows[0] > 0.3 && blows[1] > 0.3 && blows[2] > blows[0].max(blows[1]) + 3., "{blows:?}");
+    // One from before the sound began stays silent.
+    let old = play("bump-old", &|_| Around { seated: Some(false), bump: Some(rail::Bump { at: 7., speed: 7., cars: 0 }), ..Default::default() });
+    assert!(old == calm);
+
+    // The door to the next car: open from 1 s to 2 s, shut from 4 s to 5 s.
+    let next = play("next-car", &|t| Around {
+        seated: Some(false),
+        ends: [(t - 1.).min(5. - t).clamp(0., 1.), 0.],
+        ..Default::default()
+    });
+    let more = |from, to| part(&next, from, to) - part(&calm, from, to);
+    println!("next car: moving {:+.1}, shut {:+.1} dB(A)", more(1.2, 1.9), more(4.98, 5.2));
+    assert!((0.3..8.).contains(&more(1.2, 1.9)) && more(4.98, 5.2) > 1. && more(6., 8.).abs() < 0.01);
+
+    // Among the people of a platform.
+    let beside = |doors| Around {
+        away: true,
+        hall: 1.,
+        walls: 1.,
+        passers: [None, None, Some(Passer { level: 0.8, length: 19., doors, ..Default::default() })],
+        ..Default::default()
+    };
+    let shut = play("shut", &|_| beside(0.));
+    // Open from 1 s to 3.8 s, shut from 4.5 s to 7.3 s.
+    let doors = play("leaves", &|t| beside(((t - 1.) / 2.8).min((7.3 - t) / 2.8).clamp(0., 1.)));
+    let more = |from, to| part(&doors, from, to) - part(&shut, from, to);
+    println!("moving {:+.1}, open {:+.1}, shut {:+.1} dB(A)", more(1.5, 3.5), more(4.2, 4.5), more(7.28, 7.5));
+    assert!((2. ..12.).contains(&more(1.5, 3.5)) && more(7.28, 7.5) > more(1.5, 3.5) && doors[..HZ - 1024] == shut[..HZ - 1024]);
+    // Another train in its place makes no sound.
+    let next = play("next", &|t| beside(f64::from(t > 4.)));
+    assert!(next == shut);
+}
+
 /// Ten cars pass at `speed`, beside a listener at `beside` metres. With
 /// AUDIO_WAV_DIR=dir it also keeps what it heard.
 #[test]
@@ -210,7 +431,7 @@ fn a_passing_train_comes_and_goes() {
                     let near = (0..20).map(far).fold(f64::INFINITY, f64::min);
                     let closing = speed * (head / 100.).clamp(-1., 1.);
                     let (level, beside) = ((power / 0.063).sqrt().min(1.2), ((26. - near) / 16.).clamp(0., 1.));
-                    Passer { level, speed, closing, gain: 0., beside, pan: 0.4, length: 20., alike, wall: 0. }
+                    Passer { level, speed, closing, gain: 0., beside, pan: 0.4, length: 20., alike, wall: 0., doors: 0. }
                 });
                 let away = camera == Camera::Exterior;
                 mixer.around(Around { volume: 0.74, away, passers: [None, passer, None], ..Default::default() });
