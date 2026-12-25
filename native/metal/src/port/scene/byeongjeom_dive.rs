@@ -43,6 +43,12 @@ fn along(k: &Course, stop: f64, x: f64, z: f64) -> Option<f64> {
     let (t, off) = beside(k, stop, x, z)?;
     (off < 0.8).then_some(t)
 }
+/// 이 장면에서 `x`에 있는 옆 선로가 내려가는 상행인가.
+pub fn sunk(c: &Course, d: f64, x: f64) -> bool {
+    let Some((k, stop)) = branch(c).filter(|_| &*c.line.code == "K1S") else { return false };
+    let p = c.place(d, x * c.layout_sign(d), 0.);
+    along(k, stop, p.x, p.z).is_some()
+}
 /// 병점에서 잰 거리와, 상행 선로에서 벗어난 거리.
 fn beside(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
     const MIDDLE: f64 = (DIVE[0] + DIVE[1]) / 2.;
