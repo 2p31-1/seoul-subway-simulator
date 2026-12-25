@@ -379,7 +379,7 @@ fn tubes(b: &Batch, upper: &Upper) {
     run(0, hall.gate + 0.9, hall.gate + 6.5, &[2.2, 2.31, 2.42]);
 }
 /// Miasageori: notices in a dark recess of a white wall (38734, 38735).
-fn notices(b: &Batch, s: &Spot) {
+pub(super) fn notices(b: &Batch, s: &Spot) {
     let key = print(b, "Miasageori notices", 1120., 400., 1.05, |p| {
         rect(p, "#d9dcdc", 0., 0., 1120., 400.);
         rect(p, "#24327c", 0., 0., 1120., 66.);
@@ -426,7 +426,7 @@ fn tiers(b: &Batch, upper: &Upper, walls: &mut Walls) {
 }
 /// Sungshin Women's University: steel doors of the office between brick, notices
 /// beside them (38728).
-fn office(b: &Batch, s: &Spot) {
+pub(super) fn office(b: &Batch, s: &Spot) {
     let title = print(b, "Sungshin office", 640., 128., 1.05, |p| {
         rect(p, "#e9ecec", 0., 0., 640., 128.);
         p.set_fill_style(hex(0x24428c));
@@ -451,7 +451,7 @@ fn office(b: &Batch, s: &Spot) {
     }
 }
 /// The blue case with glass doors and things for an emergency (38713).
-fn relief(b: &Batch, s: &Spot) {
+pub(super) fn relief(b: &Batch, s: &Spot) {
     let title = print(b, "Hansung relief case", 512., 96., 1., |p| {
         rect(p, "#2f66b0", 0., 0., 512., 96.);
         write(p, "구호용품 보관함", 256., 50., 56., 480., "#fff", 700);
@@ -469,7 +469,7 @@ fn relief(b: &Batch, s: &Spot) {
 }
 /// The yellow case that charges wheelchairs (38716 Hansung University, 40170
 /// Dongdaemun).
-fn charger(b: &Batch, s: &Spot) {
+pub(super) fn charger(b: &Batch, s: &Spot) {
     let key = print(b, "Line 4 wheelchair charger", 256., 256., 1., |p| {
         rect(p, "#e2a21c", 0., 0., 256., 256.);
         write(p, "휠체어 충전", 128., 44., 40., 236., "#2c2b2a", 700);

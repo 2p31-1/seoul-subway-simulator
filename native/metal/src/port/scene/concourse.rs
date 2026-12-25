@@ -2227,6 +2227,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         line2_halls::hall_walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k6_centre::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k6_west::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k4_centre::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k3_survey::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         line2_halls::hall_pictures(b, id, hall, top, &bare);
     }
@@ -2474,7 +2475,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     // Tiled parapets round the stairs, with a rail on top.
     // Halls open to the platform have glass round the opening (ui_atrium.rs).
-    let railed = open.is_none() && super::stations::line2_rest::balustrades(b, id, y, &wells, &holes);
+    let railed = open.is_none()
+        && (super::stations::line2_rest::balustrades(b, id, y, &wells, &holes) || super::stations::k4_south::rails(b, id, y, &wells, &holes));
     for (i, &[u, v]) in wells.iter().enumerate().filter(|_| open.is_none() && !railed) {
         for &[l, r] in &holes {
             // People come out at `way`, where the parapet ends.
@@ -2675,6 +2677,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::jungang_rooms::hall(b, id, &above);
     super::stations::k4_survey::hall(b, id, &above, &room);
     super::stations::k4_north::hall(b, id, &above);
+    super::stations::k4_centre::hall(b, id, &above);
+    super::stations::k4_south::hall(b, id, &above);
     super::stations::line1_east_sites::hall(b, id, &above);
     super::stations::k3_survey::hall(b, id, &above, &room);
     super::stations::k5_survey::hall(b, id, &above);
