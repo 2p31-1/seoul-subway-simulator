@@ -1412,5 +1412,17 @@ fn a_radio_that_is_off_has_no_volume() {
     ui.show(radio);
     frame(&mut ui);
     click(&mut ui, Act::Toggle(Toggle::Radio));
-    assert!(bar(&ui));
+    assert!(bar(&ui) && ui.prefs.ordered());
+    // The voice has the slider. Without both nothing is ordered.
+    let mut press = |label: &str| {
+        let id = ui.all_elements().into_iter().find(|e| e.label == label).unwrap().id;
+        ui.show(id);
+        frame(&mut ui);
+        let act = if label == "관제 음성" { Toggle::RadioVoice } else { Toggle::RadioCaptions };
+        click(&mut ui, Act::Toggle(act));
+        (bar(&ui), ui.prefs.ordered())
+    };
+    assert_eq!(press("관제 음성"), (false, true));
+    assert_eq!(press("관제 자막"), (false, false));
+    assert_eq!(press("관제 음성"), (true, true));
 }

@@ -102,6 +102,15 @@ pub struct Show<'a> {
     /// Lower edge of a message over the small controls, which the subtitles
     /// keep clear of. 0 without one.
     pub message: f32,
+    /// The control room is not written down.
+    pub mute_radio: bool,
+    /// An example shows where subtitles are, above everything.
+    pub sample: bool,
+}
+/// Subtitles, and what they keep clear of when they move up.
+pub struct Words {
+    column: usize,
+    above: Vec<usize>,
 }
 
 /// A panel of the instruments.
@@ -123,12 +132,14 @@ struct Desk<'a, 'h> {
     t: &'a Trip,
     s: &'a Scene,
     route: Color,
+    /// Panels at the upper edge.
+    above: Vec<usize>,
 }
 
 /// Build and place the tree of a frame.
 pub fn frame(window: Window, show: &Show, hands: &mut Hands<Act>) -> Tree<Act> {
     let ui = Ui::new(BLOCK.width(window.width).height(window.height), hands, window.scale);
-    let (ui, list) = build(ui, window, show);
+    let (ui, list, _) = build(ui, window, show);
     let mut tree = ui.tree;
     tree.place(window.width, window.height);
     if let Some((list, row)) = list.filter(|_| show.scroll.is_none()) {
@@ -138,15 +149,16 @@ pub fn frame(window: Window, show: &Show, hands: &mut Hands<Act>) -> Tree<Act> {
 }
 /// Add the instruments and what lies over them. Returns the list of stops
 /// and the row of the current one, when they are shown.
-pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, Option<(usize, usize)>) {
+pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, Option<(usize, usize)>, Option<Words>) {
     let (j, t, s) = (show.journey, show.trip, show.scene);
     let route = Color::parse(&j.line.color).unwrap_or(css("#ffa51f"));
-    let mut desk = Desk { ui, w: window, j, t, s, route };
+    let mut desk = Desk { ui, w: window, j, t, s, route, above: vec![] };
+    let mut words = None;
     if t.fault.is_none() && !show.bare {
         if s.hidden { desk.shown_again() } else { desk.instruments() }
     }
     if t.fault.is_none() && !s.hidden {
-        desk.subtitles(show.bare, show.insets, show.message);
+        words = desk.subtitles(show).map(|column| Words { column, above: std::mem::take(&mut desk.above) });
     }
     // Also without the instruments and in an accident.
     if !show.bare && !s.debug.is_empty() {
@@ -159,7 +171,26 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
     if let Some(((list, _), at)) = list.zip(show.scroll) {
         desk.ui.tree.nodes[list].scroll = at;
     }
-    (desk.ui, list)
+    (desk.ui, list, words)
+}
+/// Move subtitles up by a share of the room above them, in a tree which is
+/// placed. `others` are controls outside of the tree, `least` is the upper
+/// edge of what may be covered.
+pub fn raise(tree: &mut Tree<Act>, words: &Words, share: f32, others: &[Area], least: f32) {
+    const GAP: f32 = 6.;
+    let panels: Vec<Area> = tree.nodes.iter().filter(|n| n.parent == words.column).map(|n| n.area()).collect();
+    let Some(top) = panels.iter().map(|p| p[1]).reduce(f32::min) else { return };
+    let left = panels.iter().map(|p| p[0]).fold(f32::MAX, f32::min);
+    let right = panels.iter().map(|p| p[0] + p[2]).fold(0., f32::max);
+    let own = words.above.iter().map(|&i| tree.nodes[i].area());
+    let all = own.chain(others.iter().copied());
+    let beside = |a: &Area| a[0] >= right + GAP || a[0] + a[2] <= left - GAP;
+    let limit = all.filter(|a| a[1] < top && a[2] * a[3] > 0. && !beside(a)).map(|a| a[1] + a[3] + GAP).fold(least, f32::max);
+    if share > 0. && limit < top {
+        let n = &mut tree.nodes[words.column];
+        n.layout.location.y -= (share * (top - limit)).round();
+        tree.settle();
+    }
 }
 /// Scroll a list so that a row lies in its middle.
 pub fn bring_to_middle(tree: &mut Tree<Act>, list: usize, row: usize) {
@@ -200,6 +231,8 @@ impl Desk<'_, '_> {
         self.trip_card(&read);
         self.tools(&read);
         self.ui.tree.leave(top);
+        let nodes = self.ui.tree.nodes.iter().enumerate();
+        self.above.extend(nodes.filter(|(_, n)| n.parent == top).map(|(i, _)| i));
         // In upright windows the cameras have a row of their own below.
         let upright = self.w.upright();
         let column = Style { align: if upright { Align::Auto } else { Align::End }, column: upright, ..bar.absolute_at([Auto, Px(pad), Px(pad), Px(pad)]) };
@@ -217,6 +250,7 @@ impl Desk<'_, '_> {
         self.ui.tree.leave(bottom);
         if self.s.score && !self.beside_card() {
             let at = [Px(pad), Auto, Auto, Part(0.5)];
+            self.above.push(self.ui.tree.nodes.len());
             self.score(PANEL.absolute_at(at), false);
         }
         self.ui.tree.leave(at);

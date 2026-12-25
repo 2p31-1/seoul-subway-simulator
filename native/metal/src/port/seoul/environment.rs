@@ -59,6 +59,8 @@ pub struct Preferences {
     /// Orders by radio.
     pub radio: bool,
     pub radio_volume: f64,
+    /// Failures and other events out of the ordinary.
+    pub incidents: bool,
     pub terrain: bool,
     pub roads: bool,
     pub cars: bool,
@@ -90,6 +92,7 @@ impl Default for Preferences {
             trains: true,
             radio: true,
             radio_volume: 0.7,
+            incidents: true,
             terrain: true,
             roads: true,
             cars: true,

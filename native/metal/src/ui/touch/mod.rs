@@ -232,6 +232,10 @@ impl TouchHud {
     pub fn texts(&self) -> Vec<(String, draw::Area)> {
         self.frame.texts()
     }
+    /// Where buttons and words are, for what is drawn around them.
+    pub fn taken(&self) -> impl Iterator<Item = draw::Area> {
+        self.frame.spots.iter().map(|s| s.area).chain(self.frame.draws.iter().filter_map(|d| d.line()))
+    }
     /// The topmost of them at a point.
     pub fn at(&self, x: f32, y: f32) -> Option<&Spot> {
         self.frame.at(x, y)

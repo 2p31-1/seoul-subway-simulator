@@ -16,8 +16,10 @@ pub struct Settings<'a> {
     pub volume: f32,
     /// How hard it rains or snows, 0 to 1 and in words. None in other weather.
     pub fall: Option<(f32, String)>,
-    /// How loud the radio is. None while it is off.
+    /// How loud the radio is. None while it says nothing.
     pub radio: Option<f32>,
+    /// How far subtitles are moved up, 0 to 1.
+    pub lift: f32,
     /// With the choice of the hand for the lever.
     pub touch: bool,
 }
@@ -99,17 +101,22 @@ impl Settings<'_> {
         self.switch(ui, space, Toggle::MouseLook, None, "마우스 따라보기 · Y");
         self.switch(ui, space, Toggle::Assist, None, "제동 보조");
         self.switch(ui, space, Toggle::OldChime, None, "옛 환승 음악");
-        self.switch(ui, space, Toggle::Captions, None, "자막");
+        self.switch(ui, space, Toggle::Captions, None, "안내방송 자막");
         self.switch(ui, space, Toggle::QuietDerail, None, "탈선 음향 줄이기");
         if self.touch {
             self.switch(ui, space, Toggle::Lefty, None, "왼손 배치");
         }
         ui.tree.leave(more);
+        let height = if self.lift > 0. { format!("위로 {}", percent(self.lift)) } else { "기본".into() };
+        ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| bar(ui, Bar::Captions, "자막 높이", self.lift, &height));
         ui.add(COLUMN.margin(around, 0., around, 0.).fixed(), |ui| {
             ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "관제와 신호");
             let orders = ui.tree.enter(pair);
             self.switch(ui, space, Toggle::Trains, None, "앞뒤 열차와 신호");
+            self.switch(ui, space, Toggle::Incidents, None, "이상 상황");
             self.switch(ui, space, Toggle::Radio, None, "열차 무전");
+            self.switch(ui, space, Toggle::RadioVoice, None, "관제 음성");
+            self.switch(ui, space, Toggle::RadioCaptions, None, "관제 자막");
             ui.tree.leave(orders);
             if let Some(loud) = self.radio {
                 ui.add(COLUMN.margin(if small { 10. } else { 14. }, 0., 0., 0.), |ui| bar(ui, Bar::Radio, "무전 음량", loud, &percent(loud)));
@@ -161,8 +168,10 @@ impl Settings<'_> {
         let on = self.on.contains(&toggle);
         let ink = css("#e7edf4");
         let row = if space.small() { Style { min: [Auto, Px(45.)], ..ROW.gaps(4.).pad(sides(9., 7.)) } } else { ROW.gaps(8.).pad(sides(12., 11.)) };
-        let style = row.round(10.).fill(css("#1b2635")).line(1., css("#334150"));
-        ui.on(on).control(Act::Toggle(toggle), true, style, |ui| {
+        // Both are ways to follow the radio.
+        let idle = matches!(toggle, Toggle::RadioVoice | Toggle::RadioCaptions) && !self.on.contains(&Toggle::Radio);
+        let style = Style { opacity: if idle { 0.44 } else { 1. }, ..row.round(10.).fill(css("#1b2635")).line(1., css("#334150")) };
+        ui.on(on).control(Act::Toggle(toggle), !idle, style, |ui| {
             if let Some(icon) = icon.filter(|_| space.width > 410.) {
                 ui.icon(icon, 18., ink);
             }
