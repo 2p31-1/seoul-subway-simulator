@@ -406,7 +406,7 @@ fn grade_crossing(b: &Batch, site: &Crossing) {
             let key = format!("Gyeongwon-crossing-{}", name);
             let board = mat(&key);
             if !b.kit.has(board) {
-                b.kit.sign(&key, &Arc::new(canvas_map(384., 92., |g, w, h| draw_crossing(g, w, h, name))), 0.92);
+                super::painted::painted(&b.kit, &key, canvas_map(384., 92., |g, w, h| draw_crossing(g, w, h, name)), 0.92);
             }
             b.own_sign(board);
             part(Mat::BASE, u, v, 4.05, 0.085, 0.33, 1.34, 0x434241, 0.);

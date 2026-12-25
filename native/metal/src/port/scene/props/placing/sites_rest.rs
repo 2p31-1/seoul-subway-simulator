@@ -14,7 +14,8 @@ pub(super) static SQUARES: &[Square] = &[
     // Behind the mouth, between its glass and the shops (#19334).
     Square { station: "구의", exit: "1", spots: &[(Metro(Extra::Cycles(3)), -3.2, -4.5, Look::Left)] },
     // At the right post, before the railing (#23756, #31681).
-    Square { station: "신대방", exit: "4", spots: &[(Metro(Extra::Cycles(2)), 3.1, 1.2, Look::Out)] },
+    // Here beside the wall behind it, off the road below the viaduct.
+    Square { station: "신대방", exit: "4", spots: &[(Metro(Extra::Cycles(2)), 3.1, -3., Look::Out)] },
     // A crowd of them along the green fence on the right, a few at the pillar
     // by the kerb (#28570).
     Square { station: "대림", exit: "10", spots: &[(Metro(Extra::Cycles(7)), 4.6, 5.5, Look::Left), (Metro(Extra::Cycles(2)), -3.2, 8.5, Look::Out)] },
@@ -146,6 +147,27 @@ mod tests {
             let b = batch();
             entrances().filter(|e| e.station == station).for_each(|e| street_doors(&b, &Housed, e));
             assert_eq!(!b.finish().draws.is_empty(), open && WITH_STREETS, "{station}");
+        }
+    }
+
+    /// The road below the viaduct at Sindaebang and the guide path of the square
+    /// at Sindun are not in the land that takes things away.
+    #[test]
+    fn nothing_stands_on_the_road_or_the_path_beside_it() {
+        use super::super::forecourt::grounds;
+        use crate::js;
+        // The middle of the road or path, and half its width with room beside it.
+        let ways: [(&str, [f64; 4], f64); 2] =
+            [("신대방", [-5726., 8749., -5769., 8705.], 7.5), ("신둔도예촌", [37728.05, 27808., 37728.2, 27810.3], 0.25)];
+        for (station, [x, z, u, v], half) in ways {
+            let points: Vec<_> = grounds().into_iter().filter(|(name, _)| *name == station).flat_map(|(_, ground)| ground).collect();
+            assert!(!points.is_empty(), "{station}");
+            for [a, b] in points {
+                let (dx, dz) = (u - x, v - z);
+                let t = (((a - x) * dx + (b - z) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+                let away = js::hypot(&[a - x - dx * t, b - z - dz * t]);
+                assert!(away > half, "{station} at {a:.1} {b:.1}: {away:.2}");
+            }
         }
     }
 }

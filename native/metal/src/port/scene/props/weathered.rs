@@ -35,6 +35,16 @@ fn open(key: Mat) -> Mat {
     if !WEB_LOOK && key == Mat::BASE { OPEN } else { key }
 }
 
+/// `base` and `steel` for what may stand beyond the end of a roof. The weather
+/// leaves them dry where the station covers them.
+pub(super) fn sky(b: &Batch) -> [Mat; 2] {
+    if WEB_LOOK {
+        return [Mat::BASE, Mat::STEEL];
+    }
+    form::finishes(&b.kit);
+    [OPEN, METAL]
+}
+
 /// `add_detail` for things in the open that are drawn with `base`.
 pub(super) fn add_open(b: &Batch, center: Vector3, name: &'static str, build: impl Fn(&Batch, Lod)) {
     form::finishes(&b.kit);
@@ -65,6 +75,7 @@ mod tests {
             track: [0., 0., 0., 1.],
             opening: [-40., 40.],
             platform: [900., 1100., 10.],
+            sky: [[0.; 4]; 3],
             half_coach: [10., 1.6],
             coaches: [[0., 0., 0., 1.]; 12],
             car_count: 1,
@@ -90,6 +101,43 @@ mod tests {
         for (from, to, _) in DRY {
             let [a, c] = [from, to].map(|key| b.kit.material(key));
             assert_eq!((a.roughness, a.metalness, a.polish, a.vertex_colors), (c.roughness, c.metalness, c.polish, c.vertex_colors));
+        }
+    }
+
+    /// Seokgye has 8 m of open platform beyond its roof (#26464). A shed covers
+    /// the whole platform, and so do the gulls of Samdong, which go on past the
+    /// train of four cars. The railing at the end takes what falls there.
+    #[test]
+    fn rain_falls_beyond_the_roofs() {
+        use crate::course::Course;
+        use crate::scene::props::placing::platform::{end_gate, end_steps};
+        use crate::scene::stations::gyeongin::roof_ends;
+        use crate::scene::turnout::platform_end;
+        use crate::seoul::network::{Database, departure};
+        use std::sync::Arc;
+
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for (line, code, sky) in [("K1", "120", 8_f64), ("K1", "107", 0_f64), ("Kh", "K412", 0_f64)] {
+            for dir in [1_f64, -1_f64] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let st = c.stations.iter().find(|st| &*st.stop.code == code).unwrap();
+                for (at, way) in roof_ends(&c, st).into_iter().zip([-1_f64, 1_f64]) {
+                    let end = if WEB_LOOK { st.d + way * st.half } else { platform_end(&c, st, way) };
+                    let open = if WEB_LOOK { 0_f64 } else { sky };
+                    assert!(((end - at) * way - open).abs() < 1e-6_f64, "{line} {dir:+} {code}: {at} of {end}");
+                }
+                let b = Batch::new(&c, &Surfaces::open(), "platform end");
+                let kit = b.kit.clone();
+                let gate = end_gate(&b, code, st.d + st.half, 1_f64, [-9_f64, -2_f64], 1_f64);
+                assert_eq!(gate, code != "107", "{code}");
+                end_steps(&b, code, st.d + st.half, 1_f64, [-9_f64, -2_f64], 1_f64);
+                snow().cover_ground(&kit, std::iter::empty(), None);
+                for draw in b.finish().draws.iter().filter(|d| d.material != Mat::PAINT && d.material != mat("no-entry")) {
+                    assert_eq!(kit.material(draw.material).weather.is_some(), !WEB_LOOK, "{code}: {:?}", draw.material);
+                }
+            }
         }
     }
 

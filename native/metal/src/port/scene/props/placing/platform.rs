@@ -27,6 +27,7 @@ pub(crate) mod clear;
 #[cfg(test)]
 mod overlaps;
 use super::super::platform_korail::{self as kit, Kind};
+use super::super::weathered::sky;
 use super::super::{Frame, Mat};
 use super::*;
 use crate::material::mat;
@@ -832,6 +833,8 @@ fn hydrant(f: &Frame<'_>) {
     // The plates are painted for the app only.
     if !WEB_LOOK {
         f.panel(mat("hydrant-name"), 0., 0.72, 0.254, 0.14, 0.455, 0xffffff);
+        // The lamp beside the bell is always lit (#42929, #33750, #19368).
+        f.panel(Mat::LIGHT, 0.14, 1.5, 0.2745, 0.055, 0.035, 0xe8362a);
     }
 }
 
@@ -933,6 +936,7 @@ pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [
         return true;
     }
     let Some((door, plate)) = gate(stop) else { return false };
+    let [flat, steel] = sky(b);
     let side = gate_side(stop, gap_at(&b.course, d) / 2., [left, right], way);
     // The island of Digital Media City lies between the pairs of two services.
     // Its plate is on the side of the pair for Yongsan, whichever draws it.
@@ -956,21 +960,21 @@ pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [
         let [p, q] = [p + 0.03, q - 0.03];
         for y in [1.15, 1.03, 0.12] {
             // Flat towards the train. Smooth steel would throw the headlamps back.
-            b.box_(Mat::BASE, d, (p + q) / 2., floor + y, q - p, 0.05, 0.05, 0xb4b9bb);
+            b.box_(flat, d, (p + q) / 2., floor + y, q - p, 0.05, 0.05, 0xb4b9bb);
         }
         for x in [p, q] {
-            b.pole(Mat::STEEL, d, x, floor + 0.575, 0.025, 1.15, 0xb4b9bb);
+            b.pole(steel, d, x, floor + 0.575, 0.025, 1.15, 0xb4b9bb);
         }
         let n = js::ceil((q - p) / 0.14);
         for i in js::upto(1., n, 1.) {
-            b.pole(Mat::STEEL, d, p + (q - p) * i / n, floor + 0.575, 0.011, 0.91, 0xb4b9bb);
+            b.pole(steel, d, p + (q - p) * i / n, floor + 0.575, 0.011, 0.91, 0xb4b9bb);
         }
     }
     if door {
         let x = at(wide + doorway - 0.1);
-        b.box_(Mat::BASE, d - way * 0.04, x, floor + 0.9, 0.12, 0.16, 0.05, 0x7d8386);
+        b.box_(flat, d - way * 0.04, x, floor + 0.9, 0.12, 0.16, 0.05, 0x7d8386);
         for y in [0.3, 0.9] {
-            b.pole(Mat::STEEL, d, at(wide), floor + y, 0.034, 0.12, 0x8a8f92);
+            b.pole(steel, d, at(wide), floor + y, 0.034, 0.12, 0x8a8f92);
         }
     }
     if plate {
@@ -1049,21 +1053,22 @@ pub(crate) fn end_steps(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: 
     ends_more::dress(b, stop, d, way, [left, right], floor);
     let Some(x) = ends_more::flight(&b.course, stop, d, way, [left, right]) else { return };
     const GROUND: f64 = -0.45;
+    let [flat, steel] = sky(b);
     placed("steps", d, x);
     let count = js::ceil((floor - GROUND) / 0.2);
     let rise = (floor - GROUND) / count;
     for i in js::upto(1., count, 1.) {
-        b.box_(Mat::BASE, d + way * (0.02 + 0.22 * i), x, floor - rise * i, 0.8, 0.03, 0.22, 0xa3a9ab);
+        b.box_(flat, d + way * (0.02 + 0.22 * i), x, floor - rise * i, 0.8, 0.03, 0.22, 0xa3a9ab);
     }
     let run = 0.22 * count;
     for s in [-1., 1.] {
         let u = x + s * 0.42;
         let at = |t: f64, up: f64| b.coord(d + way * (0.1 + run * t), u, floor + (GROUND - floor) * t + up);
-        b.rod(Mat::BASE, at(0., -0.06), at(1., 0.), 0.05, 0x9aa0a2, 0.1);
-        b.rod(Mat::STEEL, at(0., 0.9), at(1., 0.9), 0.022, 0xb4b9bb, 0.);
-        b.rod(Mat::STEEL, at(0., 0.48), at(1., 0.48), 0.016, 0xb4b9bb, 0.);
+        b.rod(flat, at(0., -0.06), at(1., 0.), 0.05, 0x9aa0a2, 0.1);
+        b.rod(steel, at(0., 0.9), at(1., 0.9), 0.022, 0xb4b9bb, 0.);
+        b.rod(steel, at(0., 0.48), at(1., 0.48), 0.016, 0xb4b9bb, 0.);
         for t in [0., 0.5, 1.] {
-            b.rod(Mat::STEEL, at(t, 0.), at(t, 0.9), 0.02, 0xb4b9bb, 0.);
+            b.rod(steel, at(t, 0.), at(t, 0.9), 0.02, 0xb4b9bb, 0.);
         }
     }
 }

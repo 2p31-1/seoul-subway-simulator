@@ -86,8 +86,11 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
                     part(if lit { LED } else { Mat::LAMP }, side * 0.86, 0., top - 0.225, [0.5, 0.02, 0.18], 0xfff3d8);
                 }
                 // Now and then shared scooters stand by the post, a little askew.
-                if rng.next() < 0.22 {
-                    for (u, seed) in [(0.75, 17), (1.45, 42)] {
+                let found = rng.next();
+                if found < 0.22 {
+                    // Either of the two is the nearer one.
+                    let [near, far] = if !WEB_LOOK && found < 0.11 { [42, 17] } else { [17, 42] };
+                    for (u, seed) in [(0.75, near), (1.45, far)] {
                         let (px, pz) = (x + c * u, z + s * u);
                         kickboard(b, v3(px, land.ground(px, pz) + 0.12, pz), -angle + (rng.next() - 0.5) * 0.3, seed, DETAIL);
                     }

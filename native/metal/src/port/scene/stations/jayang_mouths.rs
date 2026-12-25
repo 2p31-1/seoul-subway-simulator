@@ -7,10 +7,10 @@ use super::lot::door_board;
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, Surfaces, mat};
 use crate::scene::geometry::Batch;
 use crate::scene::korean_signs::station_font;
-use std::sync::Arc;
+use crate::scene::painted::painted;
 
 /// The axes of one staircase: `l` runs up the stairs, `q` across them.
 pub struct Stair<'a> {
@@ -30,10 +30,10 @@ fn name_board(b: &Batch, exit: &str) -> Mat {
     door_board(b, "자양", "Jayang", exit, "#747f28")
 }
 /// The word on the granite stub, one letter below the other.
-fn stub_word(b: &Batch) -> Mat {
+pub(crate) fn stub_word(kit: &Surfaces) -> Mat {
     let name = "Jayang stub";
     let key = mat(name);
-    if !b.kit.has(key) {
+    if !kit.has(key) {
         let map = canvas_map(96., 288., |c, w, h| {
             c.set_fill_style(css("#c6c2b8"));
             c.fill_rect(0., 0., w, h);
@@ -45,9 +45,8 @@ fn stub_word(b: &Batch) -> Mat {
                 c.fill_text(t, w / 2., 38. + 53. * i as f64, Some(60.));
             }
         });
-        b.kit.sign(name, &Arc::new(map), 0.92);
+        painted(kit, name, map, 0.92);
     }
-    b.own_sign(key);
     key
 }
 
@@ -93,7 +92,9 @@ pub fn broad_mouth(b: &Batch, s: &Stair, y: f64) {
             block(Mat::RUBBER, -0.068, side * q, y + 0.72, 0.11, 0.34, 0.006, 0x25282a);
         }
     }
-    (s.board)(stub_word(b), -0.68, -half - 0.12, y + 0.86, 0.36, 1.08);
+    let word = stub_word(&b.kit);
+    b.own_sign(word);
+    (s.board)(word, -0.68, -half - 0.12, y + 0.86, 0.36, 1.08);
     // Pictograms hang below the lintel over the left flight.
     block(Mat::PAINT, 0.1, -1.5, y + 2.72, 1.2, 0.3, 0.07, 0x2b2c2e);
     for i in js::range(0., 5.) {

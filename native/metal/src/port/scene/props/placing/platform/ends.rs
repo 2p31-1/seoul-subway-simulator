@@ -217,13 +217,14 @@ fn hoop(b: &Batch, [p, q]: [f64; 2], x: f64, f: f64, rail: Rail) {
     const TOP: f64 = 1.18;
     const BEND: f64 = 0.12;
     let at = |d: f64, y: f64| b.coord(d, x, f + y);
-    let tube = |a: Vector3, z: Vector3, r: f64| b.rod(Mat::STEEL, a, z, r, STEEL, 0.);
+    let [_, steel] = sky(b);
+    let tube = |a: Vector3, z: Vector3, r: f64| b.rod(steel, a, z, r, STEEL, 0.);
     for (d, way) in [(p, 1.), (q, -1.)] {
         tube(at(d, 0.), at(d, TOP - BEND), 0.025);
         let knee = (d + way * BEND * 0.3, TOP - BEND * 0.3);
         tube(at(d, TOP - BEND), at(knee.0, knee.1), 0.025);
         tube(at(knee.0, knee.1), at(d + way * BEND, TOP), 0.025);
-        b.pole(Mat::STEEL, d, x, f + 0.008, 0.05, 0.016, 0x8a8f92);
+        b.pole(steel, d, x, f + 0.008, 0.05, 0.016, 0x8a8f92);
     }
     tube(at(p + BEND, TOP), at(q - BEND, TOP), 0.025);
     for y in [1.03, 0.13] {
@@ -235,7 +236,7 @@ fn hoop(b: &Batch, [p, q]: [f64; 2], x: f64, f: f64, rail: Rail) {
     }
     let n = js::ceil((q - p) / 0.14);
     for i in js::upto(1., n, 1.) {
-        b.pole(Mat::STEEL, p + (q - p) * i / n, x, f + 0.58, 0.01, 0.9, STEEL);
+        b.pole(steel, p + (q - p) * i / n, x, f + 0.58, 0.01, 0.9, STEEL);
     }
 }
 

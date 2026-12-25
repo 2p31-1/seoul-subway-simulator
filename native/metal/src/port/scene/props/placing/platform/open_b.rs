@@ -5,6 +5,7 @@
 use super::under::{plate, telephone};
 use super::*;
 use crate::scene::open_station::Apron;
+use crate::scene::stations::everline;
 use crate::scene::stations::fit_out::wire_bin;
 use crate::scene::turnout::platform_end;
 
@@ -117,8 +118,17 @@ impl Side<'_> {
         // `furniture` of everline.rs has the steel cabinet here.
         let away = if matches!(stop, "Y117" | "Y120") { 7.5 } else { 9.9 };
         // Red plates up at the columns: 18833, 46444, 18837 and 46634.
-        if matches!(stop, "Y112" | "Y113" | "Y116" | "Y124") {
-            self.sos(self.at(-away), 0.05, 0.3);
+        match stop {
+            // On the face of the round post there, which a plate on the wall would go into.
+            "Y112" | "Y113" | "Y116" => {
+                let [a, z] = [-1., 1.].map(|side| platform_end(&self.b.course, self.st, side));
+                let off = |d: &f64| js::abs(d - self.at(-away));
+                if let Some(d) = everline::posts(a, z).into_iter().min_by(|p, q| off(p).total_cmp(&off(q))) {
+                    self.sos(d, everline::POST[0] + everline::POST[1], 0.3);
+                }
+            }
+            "Y124" => self.sos(self.at(-away), 0.05, 0.3),
+            _ => {}
         }
         // The telephone on a post of its own (7403, 2401, 18838, 53860).
         match stop {
@@ -501,6 +511,47 @@ mod tests {
                 let off = off.fold(f64::INFINITY, js::min);
                 if off > 5. {
                     wrong.push(format!("{line} {code}: {name} is {off:.1} m from the one of the other direction"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The round posts are not among the boxes of the station, but their square feet
+    /// are. No plate goes into a post, and each hangs on one.
+    #[test]
+    fn the_plates_hang_on_the_round_posts() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let kit = Surfaces::open();
+        let mut wrong: Vec<String> = vec![];
+        for code in ["Y112", "Y113", "Y116"] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0.0_f64 { 0 } else { db.route("Kk").stops.len() - 1 };
+                let (plan, tracks) = departure(&db, "Kk", start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let st = c.stations.iter().find(|st| &*st.stop.code == code).unwrap();
+                PLACED.with_borrow_mut(Vec::clear);
+                drop(clear::drawn());
+                drop(Station::new(&c, &kit, st, &net));
+                let model = clear::drawn().unwrap();
+                let same = |p: f64, q: f64| js::abs(p - q) < 0.001;
+                let feet: Vec<_> = model.boxes.iter().filter(|b| same(b.w, 0.62) && same(b.h, 0.4) && same(b.l, 0.62)).collect();
+                let plates: Vec<_> = model.things.iter().filter(|p| p.0 == "open plate").collect();
+                if plates.len() != 2 || feet.is_empty() {
+                    wrong.push(format!("{code} {dir:+}: {} plates, {} posts", plates.len(), feet.len()));
+                }
+                for &&(_, d, x) in &plates {
+                    let [l, w, ..] = size(code, "open plate");
+                    let r = everline::POST[1];
+                    let inside = feet.iter().any(|b| js::abs(b.d - d) < r + l && js::abs(b.x - x) < r + w);
+                    let held = feet.iter().any(|b| js::abs(b.d - d) < 0.01 && js::abs(b.x - x) < r + w + 0.06);
+                    if inside || !held {
+                        wrong.push(format!("{code} {dir:+}: the plate at {:.2} is in a post: {inside}, on one: {held}", d - model.st.d));
+                    }
                 }
             }
         }

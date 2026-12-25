@@ -481,7 +481,8 @@ pub fn interval(a: f64, b: f64, step: f64, visit: &mut dyn FnMut(f64, f64), off:
         i += 1.;
     }
 }
-fn plate(kit: &Surfaces, name: &str, text: &str, dark: bool) -> Mat {
+/// The pale plate is painted: the lamps of the tunnel and the headlamps light it.
+pub(super) fn plate(kit: &Surfaces, name: &str, text: &str, dark: bool) -> Mat {
     let key = mat(name);
     if kit.has(key) {
         return key;
@@ -495,7 +496,7 @@ fn plate(kit: &Surfaces, name: &str, text: &str, dark: bool) -> Mat {
         ctx.set_font(Font::new(LATIN, 800, 88.));
         ctx.fill_text(text, w / 2., h * 0.53, w * 0.94);
     });
-    kit.sign(name, &Arc::new(texture), if dark { 0.87 } else { 0.57 })
+    if dark { kit.sign(name, &Arc::new(texture), 0.87) } else { super::painted::painted(kit, name, texture, 0.57) }
 }
 // OSM 420058750 leaves the depot-side running road at 333.1 m. The
 // simulated opposite road is drawn at the standard spacing, so the two
@@ -1341,6 +1342,16 @@ fn tunnel(b: &Batch, a: f64, z: f64, tube: bool) {
 const PALE_CUT: Color = rgb(1.12, 1.12, 1.06);
 /// The cement print is dark. This brings it up to clean, dry concrete.
 static PALE_CEMENT: LazyLock<Color> = LazyLock::new(|| tint(0xe3dccd, 2.2));
+/// The cutting between Sinhyeon and Siheung City Hall: plain pale walls without a
+/// coping or a rail (Ym81vVETkzY 63 s).
+fn plain_trough(c: &Course, d: f64) -> bool {
+    if crate::material::WEB_LOOK || c.line.code != "Ki" {
+        return false;
+    }
+    let at = c.before(d);
+    let next = c.stations.get(at.index + 1).unwrap_or(at);
+    matches!((&*at.stop.code, &*next.stop.code), ("S20", "S22") | ("S22", "S20"))
+}
 /// Weathered light grey concrete, above what a hex colour reaches on the brown texture.
 /// The approach of one road to its own bridge, between upright walls because
 /// other roads run close beside it. The walls are an estimate.
@@ -1644,11 +1655,14 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                     }
                 } else {
                     // Line 2 cuttings south of Dangsan and Sindorim are plain, pale concrete.
-                    let plain = c.line.code == "K2";
+                    let bare = plain_trough(c, d);
+                    let plain = c.line.code == "K2" || bare;
                     let (coping, tone) = if plain { (Mat::CEMENT, 0xb4aea2) } else { (Mat::COLUMN, 0xc3beb2) };
                     b.box_(Mat::CEMENT, d, x, (upper - 0.8) * 0.5, 0.38, upper + 1.6, span, if plain { PALE_CUT } else { cast });
                     b.box_(coping, d, x, upper + 0.45, 0.46, 0.78, span, tone);
-                    b.box_(Mat::STEEL, d, x, upper + 0.89, 0.44, 0.09, span, 0x52565a);
+                    if !bare {
+                        b.box_(Mat::STEEL, d, x, upper + 0.89, 0.44, 0.09, span, 0x52565a);
+                    }
                     // Smooth pale concrete at Sillim, with a joint between the pours.
                     b.box_(Mat::COLUMN, d, x - s * 0.192, (upper - 0.8) * 0.5, 0.012, upper + 1.6, 0.045, 0x8f897d);
                 }
@@ -1765,6 +1779,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
             bank_scrub(b, a, z, side, x0);
             super::props::placing::toe_drain(b, a, z, side, x0);
+            super::props::placing::cut_fence(b, a, z, side, x0);
             // The side with the cables has the modelled trough and its cases.
             if !super::props::placing::shoulder(b, a, z, side, x0) && super::props::placing::ducted(c) {
                 let q = side * 2.69;

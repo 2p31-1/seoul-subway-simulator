@@ -76,8 +76,9 @@ fn things(line: &str, stop: &str) -> &'static [(Item, f64)] {
         ("K2", "215") => &[(One(GREEN_BASKET), 44.)],
         // The row and the basket at its end (37745), the pillar (46787).
         ("K2", "231") => &[(Row(&[WHITE_DRINKS, STORE | 0x1f3f93, 0xdfa01f]), 44.), (One(GREEN_BASKET), NEXT), (One(Thing::Pillar), 62.)],
-        // By the wall past the machines (37736).
-        ("K2", "232") => &[(One(GREEN_BASKET), 44.)],
+        // A white machine, a blue cupboard and a red coffee machine, then the
+        // baskets (37736).
+        ("K2", "232") => &[(Row(&[WHITE_DRINKS, STORE | 0x1f3f93, 0xb3282a]), 44.), (One(GREEN_BASKET), NEXT)],
         // Beside a name board (41546, 25484).
         ("K2", "233") => &[(One(Thing::Pillar), 44.)],
         // Under a name board, the basket a little farther on (5347).
@@ -294,7 +295,7 @@ mod tests {
             ("K2", "214", &[("open machines", 2)]),
             ("K2", "215", &[("under basket", 2)]),
             ("K2", "231", &[("open machines", 2), ("under basket", 2), ("under pillar", 2)]),
-            ("K2", "232", &[("under basket", 2)]),
+            ("K2", "232", &[("open machines", 2), ("under basket", 2)]),
             ("K2", "233", &[("under pillar", 2)]),
             ("K2", "237", &[("under bottle", 2), ("under basket", 2)]),
             ("K2S", "211-2", &[("under post", 2), ("under basket", 2), ("under plate", 2)]),

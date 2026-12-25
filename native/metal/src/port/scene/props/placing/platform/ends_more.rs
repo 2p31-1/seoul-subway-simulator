@@ -137,16 +137,17 @@ pub(super) fn bars(b: &Batch, d: f64, [p, q]: [f64; 2], floor: f64) {
         return;
     }
     let [p, q] = [p + 0.03, q - 0.03];
+    let [flat, steel] = sky(b);
     for y in [1.15, 1.03, 0.12] {
         // Flat towards the train. Smooth steel would throw the headlamps back.
-        b.box_(Mat::BASE, d, (p + q) / 2., floor + y, q - p, 0.05, 0.05, BAR);
+        b.box_(flat, d, (p + q) / 2., floor + y, q - p, 0.05, 0.05, BAR);
     }
     for x in [p, q] {
-        b.pole(Mat::STEEL, d, x, floor + 0.575, 0.025, 1.15, BAR);
+        b.pole(steel, d, x, floor + 0.575, 0.025, 1.15, BAR);
     }
     let n = js::ceil((q - p) / 0.14);
     for i in js::upto(1., n, 1.) {
-        b.pole(Mat::STEEL, d, p + (q - p) * i / n, floor + 0.575, 0.011, 0.91, BAR);
+        b.pole(steel, d, p + (q - p) * i / n, floor + 0.575, 0.011, 0.91, BAR);
     }
 }
 
@@ -188,8 +189,9 @@ fn housed(b: &Batch, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) {
     let (x, w) = (at((from + to) / 2.), to - from);
     placed("hut", front, x);
     let mid = front + way * DEEP / 2.;
-    b.box_(Mat::BASE, mid, x, floor + HIGH / 2., w, HIGH, DEEP, 0xc3c6c5);
-    b.box_(Mat::BASE, mid, x, floor + HIGH + 0.04, w + 0.12, 0.08, DEEP + 0.12, 0x9a9fa0);
+    let [flat, _] = sky(b);
+    b.box_(flat, mid, x, floor + HIGH / 2., w, HIGH, DEEP, 0xc3c6c5);
+    b.box_(flat, mid, x, floor + HIGH + 0.04, w + 0.12, 0.08, DEEP + 0.12, 0x9a9fa0);
     // The door with its gap, handle and two small plates.
     let face = front - way * 0.008;
     let door = at((from + to) / 2. + 0.25);
@@ -236,8 +238,9 @@ mod tests {
         bars(&b, 100_f64, [-2_f64, 2_f64], 1_f64);
         let draws = b.finish().draws;
         let count = |key: Mat| draws.iter().filter(|d| d.material == key).map(|d| d.instances.len()).sum::<usize>();
-        assert_eq!(count(Mat::BASE), 3_usize);
-        assert!(count(Mat::STEEL) > 20_usize);
+        let [flat, steel] = sky(&batch());
+        assert_eq!(count(flat), 3_usize);
+        assert!(count(steel) > 20_usize);
     }
 
     /// The real stations have these things, trains of both directions see them

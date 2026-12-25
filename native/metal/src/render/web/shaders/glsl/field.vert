@@ -7,6 +7,17 @@ bool belowRoad(float along,float lateral,float y){
     ||(along>=carriageway.x&&along<=carriageway.y&&abs(lateral-carriageway.z-along*deckPlane.w)<carriageway.w);
 }
 
+uniform vec4 skyNear,skyFar,skyHalls;
+// From side to side the sky is open between the canopies of a station, except
+// below the buildings over its tracks. Pairs of equal numbers are none.
+float skyStrip(float at,vec2 ends){
+  return step(.01,ends.y-ends.x)*smoothstep(ends.x-.3,ends.x+.3,at)*(1.-smoothstep(ends.y-.3,ends.y+.3,at));
+}
+float skyBetween(float along,float lateral){
+  float open=max(max(skyStrip(lateral,skyNear.xy),skyStrip(lateral,skyNear.zw)),max(skyStrip(lateral,skyFar.xy),skyStrip(lateral,skyFar.zw)));
+  return open*(1.-max(skyStrip(along,skyHalls.xy),skyStrip(along,skyHalls.zw)));
+}
+
 attribute vec4 seed;
 uniform float seconds,snow,amount,roofY,speed;
 uniform vec4 track;
@@ -30,7 +41,7 @@ void main(){
   density=amount*(1.-smoothstep(20.,35.,distance))*smoothstep(.37,1.65,distance);
   if(along<opening.x||along>opening.y)density=0.;
   if(belowRoad(along,lateral,p.y))density=0.;
-  if(along>platform.x&&along<platform.y&&abs(lateral)<platform.z&&p.y<roofY+2.82)density=0.;
+  if(along>platform.x&&along<platform.y&&abs(lateral)<platform.z&&p.y<roofY+2.82)density*=skyBetween(along,lateral);
   if(p.y<roofY+.3){
     for(int i=0;i<12;i++){
       if(i>=carCount)break;

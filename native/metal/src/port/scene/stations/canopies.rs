@@ -3,7 +3,7 @@ use crate::scene::props::placing::platform::{along, away, front, vending, vendor
 use super::bridge_hall::deck_reach;
 use super::sangbong::kiosk;
 use super::undercroft::{croft_bay, croft_hall, undercroft};
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
 use crate::scene::catenary::{supports, suspension};
@@ -340,6 +340,21 @@ pub fn station_roof(route: &str, id: &str) -> Option<Roof> {
         });
     }
     None
+}
+
+/// Both edges of the sheets over the platform between `left` and `right`, as `canopies`
+/// lays them.
+pub fn canopy_edges(c: &Course, st: &Platform, left: f64, right: f64) -> Option<[f64; 2]> {
+    let row = station_roof(&c.line.code, &st.stop.code)?;
+    let axis = gap_at(c, st.d) / 2.;
+    let s = if (left + right) / 2. >= axis - 0.01 { 1. } else { -1. };
+    let lone = left < axis && right > axis;
+    let (p, q) = (js::abs(left - axis), js::abs(right - axis));
+    let (near, far) = (if lone { left - axis } else { js::min(p, q) }, js::max(p, q));
+    let line = row.shape.line(Edge { near, far, post: (near + far) / 2. });
+    let inner = if row.crown.is_some() { 0. } else { line[row.open][0] };
+    let [p, q] = [inner, line[line.len() - 1][0]].map(|q| axis + s * q);
+    Some([js::min(p, q), js::max(p, q)])
 }
 
 fn level(line: &[ProfilePoint], q: f64) -> f64 {

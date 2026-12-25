@@ -111,6 +111,17 @@ fn paint(b: &Batch, st: &Platform) -> Tone {
     }
 }
 
+/// The posts along the walls of a hall: the depth of their axis from the wall, and
+/// their radius where they are round.
+pub(crate) const POST: [f64; 2] = [0.42, 0.19];
+/// Where they stand between the ends of the platform.
+pub(crate) fn posts(a: f64, z: f64) -> Vec<f64> {
+    let bays = js::round((z - a) / 5.);
+    let pitch = (z - a) / bays;
+    let at = |i: f64| if i == 0. { a + 0.2 } else { if i == bays { z - 0.2 } else { a + i * pitch } };
+    js::range_to(0., bays).map(at).collect()
+}
+
 fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, mid: f64, a: f64, z: f64, lo: f64, hi: f64) {
     let dir = b.course.dir;
     let tone = paint(b, st);
@@ -181,15 +192,14 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
     }
     let bays = js::round((z - a) / 5.);
     let pitch = (z - a) / bays;
-    for i in js::range_to(0., bays) {
-        let d = if i == 0. { a + 0.2 } else { if i == bays { z - 0.2 } else { a + i * pitch } };
+    for (i, d) in js::range_to(0., bays).zip(posts(a, z)) {
         for pair in segments.windows(2) {
             let [u, v] = [pair[0], pair[1]].map(&span);
             cross_beam(b, Mat::PAINT, d, u, top(d, u) - 0.24, v, top(d, v) - 0.24, 0.2, 0.4, beam);
         }
         for s in [-1., 1.] {
             let wall = if s < 0. { lo } else { hi };
-            let x = wall - s * 0.42;
+            let x = wall - s * POST[0];
             let y = top(d, x) - 0.35;
             if arched {
                 b.box_(Mat::PAINT, d, x, (f + y) / 2., 0.34, y - f, 0.24, post);
@@ -198,7 +208,7 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
                 cross_beam(b, Mat::PAINT, d, x - s * 0.02, y - 1.5, p, y - 0.55, 0.2, 0.34, post);
                 cross_beam(b, Mat::PAINT, d, p, y - 0.55, q, top(d, q) - 0.42, 0.2, 0.34, post);
             } else {
-                b.pole(Mat::PAINT, d, x, (f + y) / 2., 0.19, y - f, post);
+                b.pole(Mat::PAINT, d, x, (f + y) / 2., POST[1], y - f, post);
                 b.box_(Mat::CEMENT, d, x, f + 0.2, 0.62, 0.4, 0.62, 0xa9a498);
             }
             // Floodlight on a short bracket and the hanging lamp over the aisle.

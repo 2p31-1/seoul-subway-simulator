@@ -1,7 +1,13 @@
 //! Colours of the pavements. The pattern of the blocks stays that of the road
 //! builder. Only stations where two photographs or more agree on something
-//! else than its grey are listed.
+//! else than its grey are listed. Below them, how high the paving lies that the
+//! exits of the subway lay around themselves.
 use super::*;
+use crate::scene::exit_shape::{Shape, exit_shape};
+use crate::scene::land::Land;
+use crate::scene::stations::exit_form::{RISER, exit_form};
+use crate::scene::stations::station_front::front_mouth;
+use crate::scene::subway_entrances::{Entry, entrance_levels, entrances_near, ground_levels};
 
 /// What the road builder lays beside a road.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,14 +49,112 @@ pub(crate) fn paving(p: Vector3) -> Paving {
     LOOKS.iter().find(|(station, _)| *station == here.station).map_or(PLAIN, |(_, look)| *look)
 }
 
+/// Drops smaller than this are left as they are.
+pub(super) const LEAST: f64 = 0.02;
+/// What an exit lays around itself.
+struct Laid {
+    /// Triangles that people walk on.
+    faces: Vec<[Vector3; 3]>,
+    /// The entrance itself, at the level where the paving meets it.
+    slab: [Vector3; 4],
+}
+/// The paving around the exits near a place. What stands or shines on it asks
+/// here how high it lies.
+pub(super) struct Aprons(Vec<Laid>);
+impl Aprons {
+    pub(super) fn around(b: &Batch, land: &dyn Land, e: &Entry) -> Self {
+        const NEAR: f64 = 60.;
+        let near = entrances_near(e.x, e.z).filter(|o| js::hypot(&[o.x - e.x, o.z - e.z]) < NEAR);
+        Self(near.filter_map(|o| laid(&b.course.line.code, land, o)).collect())
+    }
+    /// The top of the paving. Under an entrance it goes on from edge to edge.
+    pub(super) fn top(&self, x: f64, z: f64) -> Option<f64> {
+        let paved = self.0.iter().flat_map(|l| &l.faces).filter_map(|t| over(*t, x, z)).max_by(f64::total_cmp);
+        paved.or_else(|| self.0.iter().find_map(|l| under(&l.slab, x, z)))
+    }
+    /// Whether a point lies in an entrance itself.
+    pub(super) fn inside(&self, x: f64, z: f64) -> bool {
+        self.0.iter().any(|l| under(&l.slab, x, z).is_some() && l.faces.iter().all(|t| over(*t, x, z).is_none()))
+    }
+}
+fn under(p: &[Vector3; 4], x: f64, z: f64) -> Option<f64> {
+    over([p[0], p[1], p[2]], x, z).or_else(|| over([p[0], p[2], p[3]], x, z))
+}
+/// The height of a triangle at a point of the map, if it covers it.
+fn over([a, b, c]: [Vector3; 3], x: f64, z: f64) -> Option<f64> {
+    let area = |p: Vector3, q: Vector3, x: f64, z: f64| (q.x - p.x) * (z - p.z) - (q.z - p.z) * (x - p.x);
+    let all = area(a, b, c.x, c.z);
+    if js::abs(all) < 1e-6 {
+        return None;
+    }
+    let [i, j, k] = [area(b, c, x, z), area(c, a, x, z), area(a, b, x, z)].map(|part| part / all);
+    (js::min(i, js::min(j, k)) > -1e-6).then_some(i * a.y + j * b.y + k * c.y)
+}
+/// Two triangles, split as `Batch::quad` does.
+fn quad(faces: &mut Vec<[Vector3; 3]>, [a, b, c, d]: [Vector3; 4]) {
+    faces.extend([[a, b, c], [a, c, d]]);
+}
+/// As `subway_entrances` lays it, which the test below compares. The new exits
+/// with a forecourt of their own and those in the front of a station are left out.
+fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
+    if front_mouth(line, e.station, e.exit) {
+        return None;
+    }
+    let ([_, highest], [_, high]) = (ground_levels(land, e)?, entrance_levels(land, e)?);
+    let (s, c) = js::sin_cos(e.yaw);
+    let at = |u: f64, y: f64, v: f64| v3(e.x + c * u + s * v, y, e.z - s * u + c * v);
+    let earth = |u: f64, v: f64| {
+        let p = at(u, 0., v);
+        land.ground(p.x, p.z)
+    };
+    // Lifted to a pavement far above the ground.
+    let raised = high > highest + 0.01;
+    if !raised && matches!(exit_shape(e).shape, Shape::Lean(_)) {
+        return None;
+    }
+    let steps = exit_form(e).steps;
+    let rise = match steps > 0. {
+        true => steps * RISER + 0.02,
+        false if e.curb => 0.52,
+        false => 0.12,
+    };
+    let sill = high + rise;
+    let pavement = |u: f64, v: f64| at(u, if raised { high } else { earth(u, v) } + 0.05, v);
+    let foot = |u: f64, v: f64| if steps > 0. { pavement(u, v) } else { at(u, sill, v) };
+    let (half, front, back) = (e.width / 2., -e.length / 2., e.length / 2.);
+    let [left, right, ahead, rear] = e.apron;
+    let slab = [foot(-half, front), foot(half, front), foot(half, back), foot(-half, back)];
+    let edge = [
+        pavement(-half - left, front - ahead),
+        pavement(half + right, front - ahead),
+        pavement(half + right, back + rear),
+        pavement(-half - left, back + rear),
+    ];
+    let mut faces = vec![];
+    for (i, distance) in [ahead, right, rear, left].into_iter().enumerate() {
+        if distance > 0. {
+            let j = (i + 1) % 4;
+            quad(&mut faces, [slab[i], slab[j], edge[j], edge[i]]);
+        }
+    }
+    Some(Laid { faces, slab })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::geom::Color;
+    use crate::material::Mat;
+    use crate::model::{Draw, Shape};
+    use crate::scene::land::Surface;
     use crate::scene::road_corner::{self, Corner};
     use crate::scene::storefronts::testing::batch;
     use crate::scene::street_finish::street_materials;
+    use crate::scene::subway_entrances::subway_entrances;
 
+    fn tint(c: u32) -> [f32; 3] {
+        Color::of(c).to_array().map(|v| v as f32)
+    }
     fn exits() -> impl Iterator<Item = (&'static str, Vector3)> {
         entrances().filter_map(|e| {
             let p = v3(e.x, 0., e.z);
@@ -79,7 +183,6 @@ mod tests {
 
     #[test]
     fn corners_and_ribs_follow_the_pavement() {
-        let tint = |c: u32| Color::of(c).to_array().map(|v| v as f32);
         for name in ["옥수", "석계", "상봉"] {
             let (_, p) = exits().find(|e| e.0 == name).unwrap();
             let look = paving(p);
@@ -98,5 +201,88 @@ mod tests {
             assert!(!ribs.draws.is_empty());
             assert!(ribs.draws.iter().flat_map(|d| &d.instances).all(|i| i.color == tint(look.ribs)), "{name}");
         }
+    }
+
+    /// Waves of land with strips of pavement across it, `lift` above the ground.
+    struct Waves {
+        lift: f64,
+    }
+    impl Surface for Waves {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            20. + 2.5 * js::sin(x * 0.021) + 2. * js::cos(z * 0.027)
+        }
+    }
+    impl Land for Waves {
+        fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+            false
+        }
+        fn paving(&self, x: f64, z: f64) -> f64 {
+            let walk = (x + 0.4 * z).rem_euclid(17.) < 3.4;
+            if walk { self.ground(x, z) + self.lift } else { f64::NEG_INFINITY }
+        }
+    }
+    /// The paving among the draws, as triangles.
+    fn drawn(draws: &[Draw]) -> Vec<[Vector3; 3]> {
+        let tone = tint(0xbfbcb6);
+        let mut out = vec![];
+        for draw in draws.iter().filter(|d| d.material == Mat::TILE && d.instances.len() < 2) {
+            let Shape::Standard(g) = &draw.shape else { continue };
+            for t in g.indices.chunks_exact(3) {
+                let [a, b, c] = [t[0], t[1], t[2]].map(|i| g.vertices[i as usize]);
+                if a.color.iter().zip(tone).all(|(p, q)| (p - q).abs() < 1e-4) {
+                    out.push([a.p(), b.p(), c.p()]);
+                }
+            }
+        }
+        out
+    }
+    /// `laid` says how the exits are paved, and nothing but this keeps it like
+    /// the drawing.
+    #[test]
+    fn the_paving_lies_where_the_exits_draw_it() {
+        const STATIONS: &str = "오금 송파나루 남성 월드컵경기장 한성백제 개롱 삼각지 낙성대 내방 천왕 종각 중계 아라 봉천";
+        fn tile(e: &Entry) -> (i32, i32) {
+            ((e.x / 176.).floor() as i32, (e.z / 176.).floor() as i32)
+        }
+        let tiles: std::collections::BTreeSet<_> = entrances().filter(|e| STATIONS.split(' ').any(|s| s == e.station)).map(|e| tile(e)).collect();
+        let mut wrong: Vec<String> = vec![];
+        let (mut seen, mut raised) = (0_usize, 0_usize);
+        for lift in [0.135_f64, 0.7_f64, 2.4_f64] {
+            let land = Waves { lift };
+            for &tile_ in &tiles {
+                let b = batch();
+                super::super::super::BARE.set(true);
+                subway_entrances(&b, &land, tile_);
+                super::super::super::BARE.set(false);
+                let line = b.course.line.code.to_string();
+                let shown = drawn(&b.finish().draws);
+                let exits: Vec<_> = entrances().filter(|e| tile(e) == tile_).collect();
+                let all = Aprons(exits.iter().filter_map(|e| laid(&line, &land, e)).collect());
+                raised += exits.iter().filter(|e| entrance_levels(&land, e).is_some_and(|l| l[1] > land.ground(e.x, e.z) + 1.5)).count();
+                for e in &exits {
+                    let grid = || js::through(-9., 9., 0.47);
+                    let (mut both, mut one) = (0_usize, 0_usize);
+                    for [x, z] in grid().flat_map(|u| grid().map(move |v| [e.x + u, e.z + v])) {
+                        let there = shown.iter().filter_map(|t| over(*t, x, z)).max_by(f64::total_cmp);
+                        let here = all.0.iter().flat_map(|l| &l.faces).filter_map(|t| over(*t, x, z)).max_by(f64::total_cmp);
+                        match (there, here) {
+                            (Some(p), Some(q)) if js::abs(p - q) > LEAST => {
+                                wrong.push(format!("{} {} lift {lift}: {q:.2} for {p:.2} at {x:.1} {z:.1}", e.station, e.exit));
+                            }
+                            (Some(_), Some(_)) => both += 1,
+                            (None, None) => {}
+                            _ => one += 1,
+                        }
+                    }
+                    // A point on an edge may fall to either side.
+                    if one * 50 > both {
+                        wrong.push(format!("{} {} lift {lift}: {one} of {both} points on one side only", e.station, e.exit));
+                    }
+                    seen += usize::from(both > 0);
+                }
+            }
+        }
+        assert!(seen > 60_usize && raised > 5_usize, "{seen} {raised}");
+        assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
     }
 }

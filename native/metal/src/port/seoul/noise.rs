@@ -307,6 +307,8 @@ fn build() -> Vec<(&'static str, Section)> {
         // depot at Jichuk.
         ("lowPale", section(&[(1.5, 0xbdb09c, Slab)], 0xaca08d, 5., 0., 0.28)),
         ("cableCast", cable_cast()),
+        // Drawn by `plate_girder.rs`. It stands farther out than a wall, so that its brackets have room.
+        ("plateGirder", Section { setback: 3.5, ..section(&[(2.15, 0x2e6457, Flat)], 0x2e6457, 2.5, 0., 0.28) }),
         // Sillim to Sindaebang (8NF0WlOcXkQ 4248-4296 s): ribbed grey sheets under two
         // rows of clear panes, square posts. The sheets end a little below the eye of a
         // standing passenger, from which the heights are estimated.

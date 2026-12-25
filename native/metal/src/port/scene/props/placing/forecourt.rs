@@ -15,6 +15,8 @@ use super::super::square_kr::{self, Stand};
 use super::super::street_kr::{Street, mesh, mesh_of};
 use super::super::street_more_kr::More;
 use super::cycles::{self, Detail, model, rack};
+use super::left_cycles::{self, Row};
+use super::paving::{Aprons, LEAST};
 use super::sites::WITH_STREETS;
 use super::sites_gyeongui;
 use super::sites_l1::{DOORS, Door, bin, kiosk};
@@ -30,8 +32,9 @@ use super::sites_street;
 use super::sites_suin;
 use super::sites_under;
 use super::sites_viaduct;
+use super::sites_viaduct_b;
 use super::*;
-use crate::geom::Matrix4;
+use crate::geom::{Geometry, Has, Matrix4, Vertex};
 use crate::material::Mat;
 use crate::model::Range;
 use crate::scene::avenue_trees::LEAVES;
@@ -40,9 +43,9 @@ use crate::scene::geometry::random;
 use crate::scene::land::Land;
 use crate::scene::season::turf;
 use crate::scene::seoul_facades::{FOLIAGE, SeoulBlock, tree};
-use crate::scene::street_finish::{LED, MARKING, road_light_material};
+use crate::scene::street_finish::{LED, road_light_material};
 use crate::scene::subway_entrances::{Entry, entrances as every_exit};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Thing {
@@ -230,7 +233,7 @@ static SQUARES: &[Square] = &[
 /// those of the underground ones too.
 fn squares() -> impl Iterator<Item = &'static Square> {
     SQUARES.iter().chain(METRO.iter().chain(METRO_B)
-        .chain(METRO_C).chain(METRO_D).chain(METRO_E).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).chain(sites_street::SQUARES).filter(|_| WITH_STREETS))
+        .chain(METRO_C).chain(METRO_D).chain(METRO_E).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).chain(sites_street::SQUARES).chain(sites_viaduct_b::SQUARES).filter(|_| WITH_STREETS))
 }
 
 /// On the ground before an entrance: the place `right` and `out` of its door.
@@ -333,9 +336,11 @@ pub(crate) fn taken(x: f64, z: f64, radius: f64) -> bool {
 
 /// The steepest square a row of cycles follows.
 const STEEP: f64 = 0.25;
+/// How deep a thing may be in the paving of an exit, so that it does not hang
+/// over the lower side.
+const DEEP: f64 = 0.3;
 /// Where one part stands: the ground at its middle, and how that rises to its
-/// right and to its front. Only a row of cycles and the light of a lamp ask for
-/// the slope.
+/// right and to its front. Only a row of cycles asks for the slope.
 #[derive(Clone, Copy)]
 struct Seat {
     at: Vector3,
@@ -353,10 +358,23 @@ impl Seat {
             Rack(_) | Shed(_) | Hood(_) | Banded(_) | Metro(Extra::Cycles(_)) => {
                 [slope(y(-1.5, 0.), y(1.5, 0.), 3.), slope(y(0., -0.9), y(0., 0.9), 1.8)]
             }
-            Metro(extra) if extra.shines().is_some() => [slope(y(-1.5, 0.), y(1.5, 0.), 3.), slope(y(0., -1.5), y(0., 1.5), 3.)],
             _ => [0.; 2],
         };
         Self { at: v3(x, y(0., 0.), z), rise }
+    }
+    /// The same on the paving of the exits, if any of it reaches under the part.
+    fn paved(self, e: &Entry, spot: &Spot, along: f64, level: impl Fn(f64, f64) -> f64, aprons: &Aprons) -> Self {
+        let top = |x: f64, z: f64| js::max(level(x, z), aprons.top(x, z).unwrap_or(f64::NEG_INFINITY));
+        let foot = || footprint(spot.0).map(move |[u, v]| ([u, v], of_spot(e, spot, along + u, v)));
+        if foot().all(|(_, [x, z])| top(x, z) - level(x, z) < LEAST) {
+            return self;
+        }
+        let mut seat = Self::of(e, spot, along, top);
+        let over = |([u, v], [x, z]): ([f64; 2], [f64; 2])| top(x, z) - (seat.at.y + seat.rise[0] * u + seat.rise[1] * v);
+        let (low, high) = (js::min_of(foot().map(over)), js::max_of(foot().map(over)));
+        // Rather a little in the paving than above it.
+        seat.at.y += js::max(low, high - DEEP);
+        seat
     }
     /// A thing `u` to the right and `v` to the front, upright but with its foot along the
     /// slope. `turned` looks to the back.
@@ -412,7 +430,7 @@ fn drawn_station(x: f64, z: f64) -> bool {
         .any(|[cx, cz, w, l, yaw]| inside_building(&SeoulBlock { x: cx, z: cz, w, l, yaw, ..SeoulBlock::default() }, x, z))
 }
 /// The parts of a thing that have room, and where they stand.
-fn seats(b: &Batch, land: &dyn Land, e: &Entry, spot: &Spot) -> Vec<Seat> {
+fn seats(b: &Batch, land: &dyn Land, aprons: &Aprons, e: &Entry, spot: &Spot) -> Vec<Seat> {
     let free = |along: f64| {
         footprint(spot.0).all(|[u, v]| {
             let [x, z] = of_spot(e, spot, along + u, v);
@@ -424,17 +442,20 @@ fn seats(b: &Batch, land: &dyn Land, e: &Entry, spot: &Spot) -> Vec<Seat> {
                 && (land.roof_at(x, z) == f64::NEG_INFINITY || drawn_station(x, z))
         })
     };
-    let level = |x: f64, z: f64| {
-        let laid = [land.paving(x, z), land.covering(x, z)].into_iter().find(|y| y.is_finite());
-        sites_outer::floor(&b.course, x, z, laid.unwrap_or_else(|| land.ground(x, z)))
-    };
-    parts(spot.0).filter(|u| free(*u)).map(|u| Seat::of(e, spot, u, level)).collect()
+    let level = |x: f64, z: f64| level(b, land, x, z);
+    parts(spot.0).filter(|u| free(*u)).map(|u| Seat::of(e, spot, u, level).paved(e, spot, u, level, aprons)).collect()
+}
+/// The top of what the land and the stations lay on the ground.
+fn level(b: &Batch, land: &dyn Land, x: f64, z: f64) -> f64 {
+    let laid = [land.paving(x, z), land.covering(x, z)].into_iter().find(|y| y.is_finite());
+    sites_outer::floor(&b.course, x, z, laid.unwrap_or_else(|| land.ground(x, z)))
 }
 /// The middles of the parts before a door that have room, on the map.
 #[cfg(test)]
 pub(super) fn feet(b: &Batch, land: &dyn Land, d: &Door) -> Vec<[f64; 2]> {
     let door = at_door(d).unwrap_or_else(|| panic!("{} has no exit", d.station));
-    d.spots.iter().flat_map(|spot| seats(b, land, &door, spot)).map(|s| [s.at.x, s.at.z]).collect()
+    let aprons = Aprons::around(b, land, &door);
+    d.spots.iter().flat_map(|spot| seats(b, land, &aprons, &door, spot)).map(|s| [s.at.x, s.at.z]).collect()
 }
 /// The triangles that a station shows from `near` metres on: from close by those
 /// of the things that somebody can stand within 25 m of at once, from further
@@ -464,7 +485,8 @@ fn room_for(thing: Thing) -> usize {
     }
 }
 fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
-    let rows: Vec<Vec<Seat>> = spots.iter().map(|spot| seats(b, land, e, spot)).collect();
+    let aprons = Aprons::around(b, land, e);
+    let rows: Vec<Vec<Seat>> = spots.iter().map(|spot| seats(b, land, &aprons, e, spot)).collect();
     let door = before(e, 0., 2.);
     let off = |p: &Seat| js::hypot(&[p.at.x - door[0], p.at.z - door[1]]);
     let parts = spots.iter().zip(&rows).flat_map(|(spot, row)| {
@@ -480,7 +502,7 @@ fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
             for (lod, near, far) in [(Lod::Near, 0., 25.), (Lod::Mid, 25., FAR)] {
                 let part = Batch::new(&b.course, &b.kit, "Station planter");
                 for p in places {
-                    draw(&part, p, yaw, seed(p.at), (lod, [Detail::Plain; 2]), thing);
+                    draw(&part, p, yaw, seed(p.at), (lod, [Detail::Plain; 2]), thing, Row::default());
                     grown(&part, p.at, thing);
                 }
                 let mut model = part.finish();
@@ -494,11 +516,17 @@ fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
         for p in places {
             grown(b, p.at, thing);
         }
+        let front = if let Metro(extra) = thing { extra.shines() } else { None };
+        let pools: Vec<_> = places.iter().filter_map(|p| pool(b, land, &aprons, p, yaw, front?)).collect();
+        let row = if let Metro(Extra::Cycles(n)) = thing { Row::of(e.station, n) } else { Row::default() };
         add_detail(b, middle, "Station square", |b, lod: Lod| {
+            for (shape, m) in &pools {
+                b.add(shape, road_light_material(&b.kit), m, 0xffffff);
+            }
             for p in places {
                 // Only the first bay has its roof and its rack in full.
                 let own = if room_for(thing) == cycles::BAY && !plan.close(off(p)) { Lod::Mid } else { lod };
-                draw(b, p, yaw, seed(p.at), (own, [plan.rack(off(p), lod), plan.detail(off(p), lod)]), thing);
+                draw(b, p, yaw, seed(p.at), (own, [plan.rack(off(p), lod), plan.detail(off(p), lod)]), thing, row);
             }
         });
     }
@@ -516,7 +544,7 @@ fn grown(b: &Batch, p: Vector3, thing: Thing) {
 }
 
 /// The other details are those of the racks and of the cycles, see `cycles`.
-fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, [racks, cycles]): (Lod, [Detail; 2]), thing: Thing) {
+fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, [racks, cycles]): (Lod, [Detail; 2]), thing: Thing, row: Row) {
     let p = seat.at;
     let f = Frame::new(b, p, yaw);
     match thing {
@@ -536,7 +564,7 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, [racks, cycles]): (Lo
             // city into those of other people.
             for i in 0..5 {
                 if chance(seed, 30 + i, 0.8) {
-                    let tint = [0xffffff, 0x8f9db8, 0xb87f78, 0x84898c][(seed >> (2 * i) & 3) as usize];
+                    let tint = left_cycles::own(seed, 73 + i);
                     // The rail holds the wheel, the rest stands as it was left.
                     let pose = askew(&seat.pose(yaw, (f64::from(i) - 2.) * 0.75, 0.08, true), 0., sway(seed, 50 + i, 0.05));
                     model(cycles).sheltered_at(b, &pose, tint);
@@ -570,7 +598,10 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, [racks, cycles]): (Lo
             b.block(turf(b, Mat::BASE), p.x, p.y + 0.79, p.z, 1.26, 0.04, 1.26, 0x55713a, yaw);
         }
         // The same box from both sides, but not the same shrubs.
-        Trough => square_kr::mesh(Stand::Trough, lod).put(b, p, yaw + sites_metro::half_turn(seed)),
+        Trough => {
+            let turn = yaw + sites_metro::half_turn(seed);
+            square_kr::mesh(Stand::Trough, lod).scaled(b, p, turn, v3(1., 1., 1.), left_cycles::shade(seed));
+        }
         Ring => mesh_of("round bench", lod, ring).put(b, p, yaw),
         Bowl(shell) => {
             mesh_of(&format!("flower bowl {shell:x}"), lod, |f, near| bowl(f, near, shell)).put(b, p, yaw);
@@ -585,13 +616,8 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, [racks, cycles]): (Lo
         Post => mesh(Street::BollardSteel, lod).put(b, p, yaw),
         Bin(dome) => mesh_of(&format!("street bin {dome:x}"), lod, |f, near| bin(f, near, dome)).put(b, p, yaw),
         Kiosk => mesh_of("street kiosk", lod, kiosk).put(b, p, yaw),
-        Metro(Extra::Cycles(n)) => sites_metro::cycle(b, &seat.pose(yaw, 0., 0., true), seed, cycles, n),
-        Metro(extra) => {
-            extra.draw(b, p, yaw, seed, lod);
-            if let Some(front) = extra.shines() {
-                pool(b, &seat.pose(yaw, 0., front, false));
-            }
-        }
+        Metro(Extra::Cycles(n)) => sites_metro::cycle(b, &seat.pose(yaw, 0., 0., true), seed, cycles, n, row),
+        Metro(extra) => extra.draw(b, p, yaw, seed, lod),
         Other(more) => more.draw(b, p, yaw, seed, lod),
     }
 }
@@ -601,15 +627,41 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, [racks, cycles]): (Lo
 const SCREEN: u32 = 0x9fb0b8;
 /// The light of a low lamp on the ground after dark, 5 m across, est. (#2564,
 /// #2562). It is that of the street lamps, which `street_lighting` puts out by
-/// day.
-fn pool(b: &Batch, pose: &Matrix4) {
+/// day. It lies on the paving of the exits and leaves out their stairs.
+fn pool(b: &Batch, land: &dyn Land, aprons: &Aprons, seat: &Seat, yaw: f64, front: f64) -> Option<(Arc<Geometry>, Matrix4)> {
     const WIDE: f64 = 5.;
-    if b.kit.has(LED) {
-        let mut m = *Matrix4::new().make_translation(0., 0.08, 0.);
-        m.premultiply(*pose);
-        m.scale(v3(WIDE, 1., WIDE));
-        b.add(&MARKING, road_light_material(&b.kit), &m, 0xffffff);
+    // A cell at the edge of an exit ends below its side wall, which reaches 0.24 m in.
+    const CELL: f64 = 0.23;
+    const OVER: f64 = 0.06;
+    if !b.kit.has(LED) {
+        return None;
     }
+    let top = |x: f64, z: f64| js::max(level(b, land, x, z), aprons.top(x, z).unwrap_or(f64::NEG_INFINITY));
+    let (s, c) = js::sin_cos(yaw);
+    let (mx, mz) = (seat.at.x + s * front, seat.at.z + c * front);
+    let y = top(mx, mz);
+    let n = (WIDE / CELL).ceil() as usize + 1;
+    let at = |i: usize| (i as f64 - n as f64 / 2.) * CELL;
+    // Whether each corner is in an exit.
+    let mut inside = vec![];
+    let mut g = Geometry { has: Has { normal: true, uv: true, ..Has::default() }, ..Geometry::default() };
+    for (u, v) in (0..=n).flat_map(|j| (0..=n).map(move |i| (i, j))).map(|(i, j)| (at(i), at(j))) {
+        let (dx, dz) = (c * u + s * v, c * v - s * u);
+        // Not up a wall nor down a bank.
+        let most = 0.1 + STEEP * js::hypot(&[u, v]);
+        let rise = js::max(-most, js::min(most, top(mx + dx, mz + dz) - y));
+        g.vertices.push(Vertex::at([dx, rise, dz], [0.5 + u / WIDE, 0.5 - v / WIDE]).with_normal([0., 1., 0.]));
+        inside.push(aprons.inside(mx + dx, mz + dz));
+    }
+    for (i, j) in (0..n).flat_map(|j| (0..n).map(move |i| (i, j))) {
+        let near = |k: usize| js::min(js::abs(at(k)), js::abs(at(k + 1)));
+        let corners = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)].map(|(i, j)| j * (n + 1) + i);
+        if js::hypot(&[near(i), near(j)]) < WIDE / 2. && !corners.iter().all(|k| inside[*k]) {
+            g.indices.extend([0, 1, 2, 0, 2, 3].map(|k: usize| corners[k] as u32));
+        }
+    }
+    let m = *Matrix4::new().make_translation(mx, y + OVER, mz);
+    (!g.indices.is_empty()).then(|| (Arc::new(g.bound()), m))
 }
 
 /// How far the feet go on below the ground, for squares that slope.
@@ -898,10 +950,11 @@ mod tests {
                 true
             }
         }
-        for (station, least) in [("이촌", 30), ("인천논현", 12), ("주엽", 30)] {
+        for (station, least) in [("이촌", 30), ("인천논현", 12), ("주엽", 3)] {
             let s = squares().find(|s| s.station == station).unwrap();
             let b = batch();
             square(&b, &Hill, entry(s));
+            let aprons = Aprons::around(&b, &Hill, entry(s));
             let mut feet = 0;
             for draw in &b.finish().draws {
                 let crate::model::Shape::Standard(shape) = &draw.shape else { continue };
@@ -913,7 +966,15 @@ mod tests {
                 } else {
                     continue;
                 };
-                for m in draw.instances.iter().map(|i| i.matrix()) {
+                // What reaches the paving of an exit is no part of this plane. The test
+                // below looks at it.
+                let wide = if ends[0][0] == 0. { 0.45 } else { 1.7 };
+                let paved = |m: Matrix4| {
+                    let corner = |x: f64, z: f64| *v3(x * wide, 0., z).apply_matrix4(m);
+                    let around = [-1., 0., 1.].into_iter().flat_map(|x| [-1., 0., 1.].map(|z| corner(x, z)));
+                    around.into_iter().any(|q| aprons.top(q.x, q.z).is_some())
+                };
+                for m in draw.instances.iter().map(|i| i.matrix()).filter(|m| !paved(*m)) {
                     for [x, z] in ends {
                         let q = *v3(x, 0., z).apply_matrix4(m);
                         // The matrices are of single precision.
@@ -1106,6 +1167,83 @@ mod tests {
         assert!(count(&drawn("반월", "1").2, LED, 0.) > 0);
     }
 
+    /// Land that falls by a tenth.
+    struct Hill;
+    impl Surface for Hill {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            40. + 3. * js::sin(x * 0.03) + 0.5 * js::cos(z * 0.09)
+        }
+    }
+    impl Land for Hill {
+        fn water(&self, _: f64, _: f64) -> bool {
+            false
+        }
+        fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+            false
+        }
+        fn rail_pier_clear(&self, _: f64, _: f64, _: f64, _: bool) -> bool {
+            true
+        }
+    }
+    /// Nothing is deep in the paving of an exit, or hangs over it where it could
+    /// be lower. The light of the lamps lies on it and not over the stairs.
+    #[test]
+    fn things_and_their_light_lie_on_the_paving_of_the_exits() {
+        use crate::scene::street_finish::street_materials;
+        let mut wrong: Vec<String> = vec![];
+        let (mut paved, mut pools) = (0_usize, 0_usize);
+        for land in [&Plain(true) as &dyn Land, &Hill] {
+            for s in squares() {
+                let (b, e) = (batch(), entry(s));
+                street_materials(&b.kit);
+                let aprons = Aprons::around(&b, land, e);
+                let top = |x: f64, z: f64| js::max(level(&b, land, x, z), aprons.top(x, z).unwrap_or(f64::NEG_INFINITY));
+                for spot in s.spots {
+                    let name = format!("{} {} {:?}", s.station, s.exit, spot.0);
+                    for seat in seats(&b, land, &aprons, e, spot) {
+                        let [mx, mz] = of_spot(e, spot, 0., 0.);
+                        let way = of_spot(e, spot, 1., 0.);
+                        let along = (seat.at.x - mx) * (way[0] - mx) + (seat.at.z - mz) * (way[1] - mz);
+                        let foot: Vec<_> = footprint(spot.0).map(|[u, v]| ([u, v], of_spot(e, spot, along + u, v))).collect();
+                        if foot.iter().all(|(_, [x, z])| top(*x, *z) - level(&b, land, *x, *z) < LEAST) {
+                            continue;
+                        }
+                        paved += 1;
+                        let deep = foot.iter().map(|([u, v], [x, z])| top(*x, *z) - (seat.at.y + seat.rise[0] * u + seat.rise[1] * v));
+                        let (low, high) = (js::min_of(deep.clone()), js::max_of(deep));
+                        if high > 0.301_f64 || low < -0.001_f64 && high < 0.299_f64 {
+                            wrong.push(format!("{name}: {low:.2} to {high:.2} m in the paving"));
+                        }
+                        let Metro(extra) = spot.0 else { continue };
+                        let Some(front) = extra.shines() else { continue };
+                        let Some((g, m)) = pool(&b, land, &aprons, &seat, e.yaw + js::PI + spot.3.turn(), front) else { continue };
+                        pools += 1;
+                        let (mut shown, mut off) = (0_usize, 0_usize);
+                        for t in g.indices.chunks_exact(3) {
+                            let [i, j, k] = [t[0], t[1], t[2]].map(|i| *g.vertices[i as usize].p().apply_matrix4(m));
+                            let [x, y, z] = [(i.x + j.x + k.x) / 3., (i.y + j.y + k.y) / 3., (i.z + j.z + k.z) / 3.];
+                            let (sin, cos) = js::sin_cos(e.yaw);
+                            let (u, v) = ((x - e.x) * cos - (z - e.z) * sin, (x - e.x) * sin + (z - e.z) * cos);
+                            if js::abs(u) < e.width / 2. - 0.24 && js::abs(v) < e.length / 2. - 0.24 {
+                                wrong.push(format!("{name}: light over the stairs at {u:.2} {v:.2}"));
+                            }
+                            if !aprons.inside(x, z) {
+                                shown += 1;
+                                off += usize::from(y < top(x, z) || y > top(x, z) + 0.2_f64);
+                            }
+                        }
+                        // A third of the round at least. The paving breaks off at its edge.
+                        if shown < 240 || off * 5 > shown {
+                            wrong.push(format!("{name}: {off} of {shown} triangles of light off the paving"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(paved > 300_usize && pools > 30_usize, "{paved} {pools}");
+        assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
+    }
+
     /// From December to March the bowls stand with bare earth.
     #[test]
     fn flowers_leave_with_the_leaves_and_the_bowls_stay() {
@@ -1230,6 +1368,91 @@ mod tests {
                 square(&b, &Plain(true), e);
                 assert!(b.finish().draws.is_empty(), "{} {}", e.station, e.exit);
             }
+        }
+    }
+
+    /// What people leave differs from place to place, and what stands in ranks
+    /// does not. Somebody who comes back or walks up to a row finds the same one.
+    #[test]
+    fn rows_differ_by_their_place_and_nothing_else() {
+        // The cycles from close by and from further away, as matrix and colour.
+        let seen = |build: &dyn Fn(&Batch)| -> [Vec<([u32; 12], [u32; 3])>; 2] {
+            let b = batch();
+            build(&b);
+            let draws = b.finish().draws;
+            [0_f64, 25_f64].map(|near| {
+                let mut all = vec![];
+                for d in draws.iter().filter(|d| d.range.is_some_and(|r| r.near == near)) {
+                    let crate::model::Shape::Standard(shape) = &d.shape else { continue };
+                    if [Detail::Full, Detail::Row, Detail::Far, Detail::Plain].iter().any(|kind| model(*kind).first(shape)) {
+                        let bits = |i: &crate::model::Instance| -> [u32; 12] { std::array::from_fn(|k| i.columns[k / 3][k % 3].to_bits()) };
+                        all.extend(d.instances.iter().map(|i| (bits(i), i.color.map(f32::to_bits))));
+                    }
+                }
+                all.sort_unstable();
+                all
+            })
+        };
+        let tints = |all: &[([u32; 12], [u32; 3])]| all.iter().map(|c| c.1).collect::<std::collections::HashSet<_>>().len();
+        let (mut free, mut lists) = (0_usize, std::collections::HashSet::new());
+        let mut check = |station: &'static str, e: &Entry, spots: &[Spot]| {
+            for spot in spots {
+                let Metro(Extra::Cycles(n)) = spot.0 else { continue };
+                let one = std::slice::from_ref(spot);
+                let [close, away] = seen(&|b| stand(b, &Plain(true), e, one));
+                assert_eq!(close, away, "{station} {n}");
+                assert_eq!(close, seen(&|b| stand(b, &Plain(true), e, one))[0], "{station} {n}");
+                let row = Row::of(station, n);
+                let b = batch();
+                let places = seats(&b, &Plain(true), &Aprons::around(&b, &Plain(true), e), e, spot).len();
+                assert!(close.len() == places || row.gaps && close.len() < places && !close.is_empty(), "{station} {n}: {}", close.len());
+                free += places - close.len();
+                if row.hired.is_some() {
+                    assert_eq!(tints(&close), 1, "{station} {n}");
+                } else if close.len() > 6 {
+                    assert!(tints(&close) > 1, "{station} {n}");
+                }
+                lists.insert((station, n));
+            }
+        };
+        for s in squares() {
+            check(s.station, entry(s), s.spots);
+        }
+        for d in doors() {
+            check(d.station, &at_door(d).unwrap(), d.spots);
+        }
+        if WITH_STREETS {
+            assert!(free > 3_usize, "{free}");
+            // No line of the two lists has lost its row.
+            for key in left_cycles::GAPS.into_iter().chain(left_cycles::HIRED.map(|h| h.0)) {
+                assert!(lists.contains(&key), "{key:?}");
+            }
+        }
+        // Forty places in one batch take no more draws than one, and as many
+        // tints as people have a hand in.
+        for (thing, varied) in [
+            (Metro(Extra::Hedge(1)), true),
+            (Metro(Extra::Cone), true),
+            (Trough, true),
+            (Metro(Extra::Cycles(1)), true),
+            (Metro(Extra::Ball), false),
+            (Metro(Extra::Bollard), false),
+            (Post, false),
+            (Stone, false),
+        ] {
+            let many = |n: u32| {
+                let b = batch();
+                for i in 0..n {
+                    let seat = Seat { at: v3(f64::from(i) * 3., 0., 0.), rise: [0.; 2] };
+                    draw(&b, &seat, 0., i * 7919, (Lod::Near, [Detail::Row; 2]), thing, Row::default());
+                }
+                b.finish().draws
+            };
+            let (single, all) = (many(1), many(40));
+            assert_eq!(single.len(), all.len(), "{thing:?}");
+            assert!(single.iter().zip(&all).all(|(a, b)| a.material == b.material), "{thing:?}");
+            let colors: std::collections::HashSet<_> = all[0].instances.iter().map(|i| i.color.map(f32::to_bits)).collect();
+            assert_eq!(colors.len() > 3, varied, "{thing:?} {}", colors.len());
         }
     }
 }

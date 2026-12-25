@@ -6,7 +6,7 @@ use super::noise::NoiseRow;
 use crate::material::WEB_LOOK;
 
 // From 0 or to 1: `find` keeps them clear of the platforms.
-static ROWS: [NoiseRow; 9] = [
+static ROWS: [NoiseRow; 13] = [
     // 1908-1941 s. The left wall is in the sun, the cables on the right one hardly show in the shade.
     ("K2", "구로디지털단지", "대림", 0., 1., 0., "cableCast"),
     // 1998-2028 s on the right, photos 27440, 27463 and 27416 on the left.
@@ -15,6 +15,13 @@ static ROWS: [NoiseRow; 9] = [
     // They run from the platform to the cutting before the tunnel. Its place comes from
     // the time in the films, which differ by some 200 m there, so 0.42 is an estimate.
     ("K2", "신림", "신대방", 0.42, 1., 0., "ribPane"),
+    // The green girders by the stream, 8NF0WlOcXkQ 4614 s (#54371) between walls at 4608 and
+    // 4620 s, where the map has the line cross the road along Dorimcheon. The wall goes on
+    // at 4623-4638 s (#54373-54376), where the web leaves it out. The ends are estimates.
+    ("K2", "대림", "신도림", 0.08, 0.265, 0., "tallPane"),
+    ("K2", "대림", "신도림", 0.265, 0.315, 0., "plateGirder"),
+    ("K2", "대림", "신도림", 0.315, 0.505, 0., "tallPane"),
+    ("K2", "대림", "신도림", 0.53, 0.69, 0., "tallPane"),
     // Photo 28827 on both sides, near Buramsan. Where it ends is an estimate.
     ("K4", "불암산", "상계", 0., 0.5, 0., "ribCast"),
     // Photos 1384 and 28764 towards Buramsan, 1385, 1430 and 24485 towards Nowon, over

@@ -81,7 +81,7 @@ pub(super) static METRO_D: &[Square] = &[
     // At the kerb on the left (#4665).
     Square { station: "염창", exit: "4", spots: &[(Metro(Cycles(1)), -1.65, 4.3, Look::Out)] },
     // Behind the rail on the left, and one against that rail (#30188).
-    Square { station: "삼전", exit: "4", spots: &[(Metro(Hedge(2)), -3.4, -2.2, Look::Left), (Metro(Cycles(1)), -5.4, 0.2, Look::Out)] },
+    Square { station: "삼전", exit: "4", spots: &[(Metro(Hedge(2)), -3.4, -2.2, Look::Left), (Metro(Cycles(1)), -5.4, -1.2, Look::Out)] },
     // Low shrubs along the wall on the left (#30019).
     Square { station: "평촌", exit: "2", spots: &[(Metro(Hedge(2)), -2.2, -2.2, Look::Left)] },
     // A row along the wall on the right (#30375).
@@ -161,5 +161,42 @@ mod tests {
             }
         }
         assert!(twice.is_empty(), "{twice:#?}");
+    }
+
+    /// Nor do their outlines meet, whichever tables they are from. The things of
+    /// one row are held apart in `forecourt.rs`.
+    #[test]
+    fn rows_of_all_tables_stand_apart() {
+        // A part has columns of three points: middle, half its width, half its depth.
+        let mut parts: Vec<(usize, &str, [[f64; 2]; 3])> = vec![];
+        for (row, (station, at)) in grounds().into_iter().enumerate() {
+            // A taxi stand is one part of its own size.
+            let size = if at.len() % 15 == 0 { 15_usize } else { at.len() };
+            for part in at.chunks_exact(size) {
+                let o = part[size / 2];
+                let to = |i: usize| [part[i][0] - o[0], part[i][1] - o[1]];
+                parts.push((row, station, [o, to(size - 2), to(size / 2 + 1)]));
+            }
+        }
+        let gap = |[p, a, b]: &[[f64; 2]; 3], [q, u, v]: &[[f64; 2]; 3]| {
+            let apart = |n: &[f64; 2]| {
+                let along = |w: &[f64; 2]| js::abs(w[0] * n[0] + w[1] * n[1]);
+                let reach: f64 = [a, b, u, v].into_iter().map(along).sum();
+                (along(&[p[0] - q[0], p[1] - q[1]]) - reach) / js::hypot(n)
+            };
+            [a, b, u, v].into_iter().map(apart).fold(f64::NEG_INFINITY, js::max)
+        };
+        let (mut wrong, mut near) = (vec![], 0_usize);
+        for (i, (row, station, one)) in parts.iter().enumerate() {
+            for (_, _, other) in parts[..i].iter().filter(|(r, s, _)| r != row && s == station) {
+                let free = gap(one, other);
+                near += usize::from(free < 1_f64);
+                if free <= 0_f64 {
+                    wrong.push(format!("{station} {:.1?}: {free:.2}", one[0]));
+                }
+            }
+        }
+        assert!(near > 50_usize, "{near}");
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

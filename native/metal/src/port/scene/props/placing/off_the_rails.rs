@@ -80,7 +80,7 @@ fn faults(c: &Course, things: &[Ground]) -> Vec<String> {
 }
 
 /// Both directions of every line of the file, one after the other.
-fn each_course(mut look: impl FnMut(&str, Course)) {
+pub(super) fn each_course(mut look: impl FnMut(&str, Course)) {
     let file = city::read("data/seoul.json").unwrap();
     // The express of line 9 has no rails of its own in the file.
     let listed: HashMap<String, serde::de::IgnoredAny> = serde_json::from_slice(&file).unwrap();

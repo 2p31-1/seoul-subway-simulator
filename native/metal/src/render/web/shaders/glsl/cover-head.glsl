@@ -6,6 +6,16 @@ bool belowRoad(float along,float lateral,float y){
     ||(along>=carriageway.x&&along<=carriageway.y&&abs(lateral-carriageway.z-along*deckPlane.w)<carriageway.w);
 }
 uniform vec2 precipitation; uniform vec4 coverTrack; uniform vec3 coverRoof;
+uniform vec4 skyNear,skyFar,skyHalls;
+// From side to side the sky is open between the canopies of a station, except
+// below the buildings over its tracks. Pairs of equal numbers are none.
+float skyStrip(float at,vec2 ends){
+  return step(.01,ends.y-ends.x)*smoothstep(ends.x-.3,ends.x+.3,at)*(1.-smoothstep(ends.y-.3,ends.y+.3,at));
+}
+float skyBetween(float along,float lateral){
+  float open=max(max(skyStrip(lateral,skyNear.xy),skyStrip(lateral,skyNear.zw)),max(skyStrip(lateral,skyFar.xy),skyStrip(lateral,skyFar.zw)));
+  return open*(1.-max(skyStrip(along,skyHalls.xy),skyStrip(along,skyHalls.zw)));
+}
 
 #ifndef WET_MIRROR
 #define WET_MIRROR

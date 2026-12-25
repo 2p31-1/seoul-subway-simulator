@@ -14,6 +14,7 @@ use super::forecourt::{
     FOOT, Look, Square,
     Thing::{Banded, Metro, Rack},
 };
+use super::left_cycles::{Row, leant, own, shade};
 use super::{Batch, Lod, Vector3, askew, chance, share, sway};
 use crate::geom::Matrix4;
 use crate::js;
@@ -479,6 +480,7 @@ impl Extra {
         let yaw = yaw + self.turn(seed);
         match self {
             Lamp(_) | Twin(_) | Leaf | Arm | Lantern | Bell => made.lit(b, p, yaw, GLASS),
+            Hedge(_) | Cone => made.scaled(b, p, yaw, Vector3 { x: 1., y: 1., z: 1. }, shade(seed)),
             _ => made.put(b, p, yaw),
         }
         // Neither rain nor snow gets under the parasol.
@@ -500,19 +502,21 @@ fn wares(lod: Lod, form: u32) -> Arc<Made> {
     mesh_of(&format!("stall goods {form}"), lod, |f, near| goods(f, near, form as usize))
 }
 /// One place of a row of `n` cycles. `pose` turns it to the back of the row.
-pub(super) fn cycle(b: &Batch, pose: &Matrix4, seed: u32, detail: Detail, n: u32) {
-    // One place in eight of a row is free.
-    if n > 1 && chance(seed, 30, 0.125) {
+pub(super) fn cycle(b: &Batch, pose: &Matrix4, seed: u32, detail: Detail, n: u32, row: Row) {
+    if row.gaps && chance(seed, 30, 0.125) {
         return;
     }
-    let tint = [0xffffff, 0x8f9db8, 0xb87f78, 0x84898c][(seed >> 3 & 3) as usize];
+    if let Some(tint) = row.hired {
+        model(detail).stained(b, &askew(pose, 0., sway(seed, 49, 0.015)), tint);
+        return;
+    }
     // Without a rail nobody lines them up. One alone has more room before and
     // behind it, and one in three of those was left the other way round.
     let (on, aside, back) = if n == 1 { (0.1, 0., chance(seed, 53, 0.35)) } else { (0.04, 0.025, false) };
     let mut place = *Matrix4::new().make_translation(sway(seed, 56, aside), 0., 0.);
     place.premultiply(*pose);
     let turn = sway(seed, 49, 0.05) + if back { js::PI } else { 0. };
-    model(detail).stained(b, &askew(&place, sway(seed, 48, on), turn), tint);
+    model(detail).stained(b, &leant(&askew(&place, sway(seed, 48, on), turn), seed), own(seed, 70));
 }
 
 /// One length of 1.5 m that joins the next, `deep` to each side and `high`
@@ -635,12 +639,13 @@ fn goods(f: &mut Form, near: bool, form: usize) {
     for (x, z) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
         f.block(METAL, 0x8b9092, [x * 0.84, 0.345 - FOOT / 2., 0.54 + z * 0.3], [0.03, 0.69 + FOOT, 0.03], 0.);
     }
+    // Those on the ground go into it, as it may fall towards one side.
     let crates = [
         (-0.6, 0.86, 0.54, 0.46, 0.26, 0.4, 0),
         (-0.06, 0.84, 0.56, 0.48, 0.22, 0.42, 1),
         (0.56, 0.89, 0.52, 0.5, 0.32, 0.4, 2),
-        (-0.4, 0.17, 0.54, 0.6, 0.34, 0.5, 1),
-        (0.44, 0.17, 0.54, 0.56, 0.34, 0.46, 0),
+        (-0.4, 0.17 - FOOT / 2., 0.54, 0.6, 0.34 + FOOT, 0.5, 1),
+        (0.44, 0.17 - FOOT / 2., 0.54, 0.56, 0.34 + FOOT, 0.46, 0),
     ];
     for (x, y, z, w, h, d, own) in crates {
         let tint = [0xb8392f, 0x2f7a4c, 0xdfe4e6][(own + form) % 3];
@@ -830,6 +835,8 @@ mod tests {
                 let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
                 let dry = d.material != MATTE && d.material != GLOSSY && d.material != METAL;
                 if goods.has(shape) {
+                    // Nothing ends at the level of the ground, which may fall.
+                    assert!(shape.vertices.iter().all(|v| js::abs(f64::from(v.position[1])) > 0.1_f64), "{stall:?}");
                     assert_eq!(dry, !crate::material::WEB_LOOK, "{stall:?} {:?}", d.material);
                     under += 1;
                 } else {
@@ -866,11 +873,11 @@ mod tests {
     /// by more than the gap to the next, and all stay on the ground.
     #[test]
     fn cycles_are_left_as_people_leave_them() {
-        for (n, reach) in [(1_u32, [0.36_f64, 1.02_f64]), (5_u32, [0.37_f64, 0.95_f64])] {
+        for (n, reach) in [(1_u32, [0.4_f64, 1.02_f64]), (5_u32, [0.41_f64, 0.95_f64])] {
             let (mut stand, mut back) = (0_i32, 0_i32);
             for i in 0_u32..120 {
                 let b = batch();
-                cycle(&b, &Matrix4::new(), i * 7919, Detail::Row, n);
+                cycle(&b, &Matrix4::new(), i * 7919, Detail::Row, n, Row { gaps: n > 1_u32, hired: None });
                 let draws = b.finish().draws;
                 let Some(first) = draws.first() else { continue };
                 stand += 1_i32;

@@ -70,6 +70,7 @@ pub mod rail_halls;
 pub mod rear_fences;
 pub mod refuge_walls;
 pub mod road_boxes;
+pub mod roof_sky;
 pub mod seohyeon_wall;
 pub mod shell_roof;
 pub mod smoke_glass;

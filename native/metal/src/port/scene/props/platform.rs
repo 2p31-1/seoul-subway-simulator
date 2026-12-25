@@ -80,7 +80,7 @@ pub fn stop_marker(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, cars: u
                 StopMarker::Rail(station) => (0.4, station, true),
                 _ => (0.3, "", false),
             };
-            let key = print(b, &name, width * 800., 400., 0.83, |pen, w, h| {
+            let key = matte(b, &name, width * 800., 400., 0.83, 0.92, |pen, w, h| {
                 stop_plate(pen, w, h, station, cars as f64, false, rail);
             });
             // Two short channels behind the folded lip, four inset fixing heads.
@@ -102,7 +102,7 @@ pub fn stop_marker(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, cars: u
             v3(width + 0.006, 0.506, 0.047)
         }
         StopMarker::Floor => {
-            let key = print(b, &name, 800., 128., 0.85, |pen, w, h| {
+            let key = matte(b, &name, 800., 128., 0.85, 0.94, |pen, w, h| {
                 pen.set_fill_style(hex(0xfffef5));
                 pen.fill_rect(0., 0., w, h);
                 pen.set_text_align(Align::Center);
@@ -130,7 +130,7 @@ pub fn stop_marker(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, cars: u
                 LazyLock::new(|| Arc::new(CylinderGeometry(&[0.5, 0.5, 1., 14.]).rotate_x(js::PI / 2.).bound()));
             static FACE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CircleGeometry(&[0.5, 32.]).bound()));
             static FACE_MID: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CircleGeometry(&[0.5, 14.]).bound()));
-            let key = print(b, &name, 256., 256., 0.83, |pen, w, h| {
+            let key = matte(b, &name, 256., 256., 0.83, 0.92, |pen, w, h| {
                 stop_plate(pen, w, h, "", cars as f64, true, false);
             });
             let body = f.at(0., 1., 0.042);

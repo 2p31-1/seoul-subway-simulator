@@ -12,7 +12,7 @@ use crate::canvas::{Align, Font, Ink, Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::{Mat, Material, Program, mat};
+use crate::material::{Mat, Material, Program, Surfaces, mat};
 use std::f64::consts::FRAC_1_SQRT_2;
 use std::sync::{Arc, LazyLock};
 
@@ -1182,6 +1182,16 @@ fn waypost(c: &Pen, s: f64) {
         c.fill_text(label, 320. + 143. * d, y + 44., 233.);
     }
 }
+/// The arrows are thin painted boards. `s` is the side they are read from.
+pub(super) fn trail_board(kit: &Surfaces, s: f64) -> Mat {
+    let name = if s < 0. { "Oksu trails -1" } else { "Oksu trails 1" };
+    let key = mat(name);
+    if !kit.has(key) {
+        super::painted::painted(kit, name, canvas_map(640., 480., |c, _, _| waypost(c, s)), 0.72);
+        kit.edit(key, false, |m| m.alpha_test = 0.48);
+    }
+    key
+}
 // Distances on the Oksu riverside waypost in the June 2026 cycling
 // photos (ipbg1.tistory.com/6882402). Face each arrow along the route.
 fn trail_guide(b: &Batch) {
@@ -1190,12 +1200,7 @@ fn trail_guide(b: &Batch) {
     b.rod(Mat::BASE, p, *p.clone().add(v3(0., 3.39, 0.)), 0.075, 0x30363d, 0.);
     b.rod(Mat::BASE, *p.clone().add(v3(0., 0.55, 0.)), *p.clone().add(v3(0., 0.63, 0.)), 0.082, 0xd6b55d, 0.);
     for s in [-1., 1.] {
-        let name = if s < 0. { "Oksu trails -1" } else { "Oksu trails 1" };
-        let key = mat(name);
-        if !b.kit.has(key) {
-            b.kit.sign(name, &Arc::new(canvas_map(640., 480., |c, _, _| waypost(c, s))), 0.72);
-            b.kit.edit(key, false, |m| m.alpha_test = 0.48);
-        }
+        let key = trail_board(&b.kit, s);
         b.own_sign(key);
         let mut face = *Matrix4::new().make_rotation_y(if s > 0. { yaw } else { yaw + PI }).scale(v3(2.16, 1.62, 1.));
         b.add(&WASH, key, face.set_position(p.x + s * 0.082 * js::sin(yaw), 10.64, p.z + s * 0.082 * js::cos(yaw)), 0xffffff);
@@ -1376,7 +1381,6 @@ pub fn oksu_park(b: &Batch, land: &dyn Land, i: i32, j: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::material::Surfaces;
     use crate::oracle::{Value, check, course, model};
     use crate::scene::cheongdam::*;
     use crate::scene::hanyang_seoul::hanyang_roads;

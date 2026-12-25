@@ -80,11 +80,14 @@ fn strip(b: &Batch, key: Mat, a: Vector3, z: Vector3, width: f64, height: f64, c
     b.add(&BOX_SHAPE, key, &matrix, color);
 }
 
+/// The ends of the shelter, metres from the stop towards Gimpo Airport. Beyond the second
+/// the platform is open. The ticket hall covers the other end.
+pub const SHELTER: [f64; 2] = [-37., 65.];
 fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Bench) {
     let dir = b.course.dir;
     let at = |t: f64| st.d + t * dir;
-    let a = js::min(at(-37.), at(65.));
-    let z = js::max(at(-37.), at(65.));
+    let [from, to] = SHELTER.map(at);
+    let (a, z) = (js::min(from, to), js::max(from, to));
     // Steel space truss under a transparent barrel vault.
     // Platform reference: m8zceTXHcBU at 02:00 and F3eXA1j1wWw at 02:05.
     let survey = station_survey(&b.course.line.code, &st.stop.code);
@@ -1130,6 +1133,43 @@ mod tests {
     use crate::material::Surfaces;
     use crate::oracle::{check, model, Value};
     use crate::scene::guro_yard::fixture::{bench, course, labels, station};
+    use crate::scene::stations::gyeongin::roof_ends;
+    use crate::scene::turnout::platform_end;
+    use crate::seoul::network::{Database, departure};
+
+    /// Rain and snow fall on the platform from the end of the clear roof on.
+    #[test]
+    fn rain_starts_where_the_shelter_ends() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1_f64, -1_f64] {
+            let start = if dir > 0. { 0 } else { data.route("K9").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K9", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let (kit, st) = (Surfaces::open(), station(&c, "901"));
+            let signs = labels(&kit);
+            let b = Batch::new(&c, &kit, "");
+            yard_materials(&b);
+            shelter(&b, st, gap_at(&c, st.d) / 2., 1.1, &signs, &bench(&b));
+            let ends = roof_ends(&c, st);
+            // Towards Gimpo Airport, and the buffers.
+            let [open, hall] = if dir > 0. { [ends[1], ends[0]] } else { ends };
+            assert_eq!(hall, platform_end(&c, st, -dir));
+            let at = c.frame(open);
+            let model = b.finish();
+            let mut last = f64::NEG_INFINITY;
+            for draw in model.draws.iter().filter(|d| d.material == CANOPY) {
+                let crate::model::Shape::Standard(shape) = &draw.shape else { continue };
+                for v in &shape.vertices {
+                    let [x, _, z] = v.position.map(f64::from);
+                    last = js::max(last, ((x - at.x) * at.dx + (z - at.z) * at.dz) * dir);
+                }
+            }
+            assert!(js::abs(last) < 0.1, "{dir:+}: the roof ends {last:.2} m from {open:.1}");
+        }
+    }
 
     #[test]
     fn same_as_web() {

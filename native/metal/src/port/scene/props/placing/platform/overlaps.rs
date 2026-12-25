@@ -5,14 +5,16 @@
 //! list of boxes. It only prints what it finds, since a bracket that ends
 //! inside its column is meant to:
 //! `cargo test --release overlaps -- --ignored --nocapture`
+//! The round posts of the surface platforms have a test that runs.
 use super::PLACED;
 use super::clear::{Drawn, drawn};
+use super::under::APART;
 use crate::course::Course;
 use crate::geom::{Matrix4, Vector3, v3};
 use crate::js;
-use crate::material::Surfaces;
-use crate::model::{Model, Shape};
-use crate::scene::geometry::BoxCall;
+use crate::material::{Surfaces, WEB_LOOK};
+use crate::model::{Model, Range, Shape};
+use crate::scene::geometry::{BoxCall, UNITS};
 use crate::scene::station::Station;
 use crate::seoul::network::{Database, departure, seoul_network};
 use std::collections::{BTreeMap, HashMap};
@@ -180,6 +182,104 @@ fn the_details_of_a_station_are_seen() {
     assert!(!parts.is_empty() && !middles.is_empty());
     let reach = c.half_train + 200.;
     assert!(parts.iter().all(|p| js::abs(p.at[0][0] - st.d) < reach && p.at[1][2] - p.at[0][2] < 20.));
+}
+/// The tests of the tables hold the things of the surface platforms against
+/// upright boxes. Round posts are not among those, so they are taken from the
+/// model without the things: `APART` leaves out those of `under.rs`, and the
+/// others are details, which are seen from 25 m at most or have a plainer form
+/// from there on.
+#[test]
+fn things_of_open_platforms_stand_in_no_round_post() {
+    const SITES: &[(&str, &[&str])] = &[
+        ("K2", &["209", "210", "212", "214", "215", "231", "232", "233", "237"]),
+        ("K2S", &["211-2"]),
+        ("K3", &["335"]),
+        ("K4", &["409", "410", "411", "412", "431"]),
+        ("K6", &["648"]),
+        ("K7", &["709", "710", "728"]),
+        ("K8", &["821"]),
+        ("K9", &["901"]),
+        ("Kj", &["U112", "U114", "U115", "U117", "U119", "U120", "U121", "U122", "U123"]),
+        ("Kk", &["Y110", "Y112", "Y113", "Y116", "Y117", "Y119", "Y120", "Y124"]),
+        ("Kb", &["I201", "I226"]),
+        ("Kp", &["101", "102", "105", "106"]),
+        ("Ke", &["A08"]),
+        ("Ki", &["S12"]),
+    ];
+    if WEB_LOOK {
+        return;
+    }
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let kit = Surfaces::open();
+    let (mut wrong, mut posts, mut looked) = (vec![], 0_usize, 0_usize);
+    for (line, codes) in SITES {
+        for dir in [1_f64, -1_f64] {
+            let start = if dir > 0_f64 { 0_usize } else { db.route(line).stops.len() - 1_usize };
+            let (plan, tracks) = departure(&db, line, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for code in *codes {
+                let st = c.stations.iter().find(|s| *s.stop.code == **code && !s.absent).unwrap();
+                PLACED.with_borrow_mut(Vec::clear);
+                drop(drawn());
+                APART.set(true);
+                let station = Station::new(&c, &kit, st, &net);
+                APART.set(false);
+                let Drawn { c, st, things, .. } = drawn().unwrap();
+                let floor = c.line.train.floor - 0.026_f64;
+                let mut round: Vec<[f64; 3]> = vec![];
+                let detail = |r: &Range| r.far == 25_f64 || r.near == 25_f64;
+                for draw in station.model.draws.iter().filter(|draw| !draw.range.as_ref().is_some_and(detail)) {
+                    let Shape::Standard(shape) = &draw.shape else { continue };
+                    if ![&UNITS.tube, &UNITS.pillar, &UNITS.octagon].into_iter().any(|unit| Arc::ptr_eq(unit, shape)) {
+                        continue;
+                    }
+                    for i in &draw.instances {
+                        let [side, up, _, at] = i.columns.map(|v| v.map(f64::from));
+                        let high = js::hypot(&up);
+                        let [d, x, y] = local(&c, st.d, v3(at[0], at[1], at[2]));
+                        // Upright, and between the feet and the head of somebody.
+                        if up[1] > high * 0.999_f64 && y - high / 2_f64 < floor + 1.5_f64 && y + high / 2_f64 > floor + 0.1_f64 {
+                            round.push([d, x, js::hypot(&side) / 2_f64]);
+                        }
+                    }
+                }
+                posts += round.len();
+                for &(name, d, x) in things.iter().filter(|t| t.0.starts_with("open ") || t.0.starts_with("under ")) {
+                    // Half the length and half the width.
+                    let [long, wide] = match name {
+                        // These hang on a post.
+                        "open plate" | "under plate" | "open call" => continue,
+                        "open machines" => [0.55_f64, 0.39_f64],
+                        "open machine" => [0.39_f64, 0.55_f64],
+                        "open bench" => [1_f64, 0.23_f64],
+                        "open pair" => [0.4_f64, 0.19_f64],
+                        "open bin" => [0.25_f64, 0.25_f64],
+                        "open basket" => [0.19_f64, 0.19_f64],
+                        "open hydrant" => [0.38_f64, 0.2_f64],
+                        "open phone" => [0.15_f64, 0.1_f64],
+                        "open bottle" => [0.13_f64, 0.13_f64],
+                        // The core of a pillar, a bottle or a basket of `under.rs`.
+                        _ => [0.1_f64, 0.1_f64],
+                    };
+                    looked += 1_usize;
+                    for [p, q, r] in &round {
+                        let off = js::hypot(&[js::max(js::abs(d - p) - long, 0_f64), js::max(js::abs(x - q) - wide, 0_f64)]);
+                        if off < r - 0.02_f64 {
+                            wrong.push(format!(
+                                "{line} {dir:+} {code}: {name} at {:+.2}, {x:.2} is in a post of {r:.2} at {:+.2}, {q:.2}",
+                                d - st.d,
+                                p - st.d
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{posts} posts, {looked} things");
+    assert!(posts > 100_usize && looked > 100_usize, "{posts} posts, {looked} things");
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 #[test]
 #[ignore = "prints a list"]

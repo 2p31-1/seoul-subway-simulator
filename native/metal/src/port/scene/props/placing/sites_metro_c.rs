@@ -66,8 +66,8 @@ pub(super) static METRO_C: &[Square] = &[
         station: "내방",
         exit: "5",
         spots: &[
-            (Metro(Cycles(1)), 2.6, 1.8, Look::Out),
-            (Metro(Cycles(1)), 3.6, 1.9, Look::Out),
+            (Metro(Cycles(1)), 2.6, 3.1, Look::Out),
+            (Metro(Cycles(1)), 3.6, 3.2, Look::Out),
             (Metro(Hedge(4)), 2.3, -3.4, Look::Right),
         ],
     },
@@ -81,7 +81,7 @@ pub(super) static METRO_C: &[Square] = &[
     // A blue parasol further back on the left (#28408).
     Square { station: "숭실대입구", exit: "3", spots: &[(Metro(Stall), -4.4, -7., Look::Out)] },
     // A clipped hedge from the pillar to the left (#30468, #28460).
-    Square { station: "개포동", exit: "2", spots: &[(Metro(Hedge(2)), -4.2, -0.4, Look::Out)] },
+    Square { station: "개포동", exit: "2", spots: &[(Metro(Hedge(2)), -4.2, -0.7, Look::Out)] },
     Square { station: "개포동", exit: "4", spots: &[(Metro(Hedge(3)), -5.1, -0.4, Look::Out)] },
     // Along the kerb on the left (#30464).
     Square { station: "대모산입구", exit: "2", spots: &[(Metro(Hedge(5)), -7.85, 1., Look::Right)] },
@@ -101,7 +101,7 @@ pub(super) static METRO_C: &[Square] = &[
     Square { station: "센트럴파크", exit: "4", spots: &[(Rack(2), 3.7, -4.9, Look::Right)] },
     // A row from the door to the sign on the right (#2031, #23379). Hired ones and
     // scooters among them are left out.
-    Square { station: "아라", exit: "1", spots: &[(Metro(Cycles(5)), 5.2, 3.2, Look::Right)] },
+    Square { station: "아라", exit: "1", spots: &[(Metro(Cycles(5)), 5.2, 3.9, Look::Right)] },
     // One at the wall on the left and two at the sign on the right (#29226).
     Square {
         station: "아라", exit: "5", spots: &[(Metro(Cycles(1)), -2.35, -1.6, Look::Out), (Metro(Cycles(2)), 4.4, 1.8, Look::Right)]
@@ -151,7 +151,7 @@ pub(super) static METRO_C: &[Square] = &[
     // From the wall on the right (#24491).
     Square { station: "송도달빛축제공원", exit: "4", spots: &[(Metro(Hedge(4)), 5.4, -1.6, Look::Out)] },
     // Against the rail of the road on the left (#27248).
-    Square { station: "아시아드경기장", exit: "2", spots: &[(Metro(Cycles(1)), -4.6, 1.6, Look::Out)] },
+    Square { station: "아시아드경기장", exit: "2", spots: &[(Metro(Cycles(1)), -4.6, 3.1, Look::Out)] },
     // From the steps towards the road (#30711, #27246).
     Square { station: "독정", exit: "1", spots: &[(Metro(Hedge(5)), 6.9, -0.4, Look::Out)] },
     Square { station: "독정", exit: "2", spots: &[(Metro(Hedge(4)), -6., 0.6, Look::Out)] },

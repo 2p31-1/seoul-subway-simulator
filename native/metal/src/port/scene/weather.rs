@@ -234,6 +234,8 @@ pub struct Field {
     /// Along the track between which the sky is open.
     pub opening: [f64; 2],
     pub platform: [f64; 3],
+    /// Open sky between the roofs there (stations/roof_sky.rs).
+    pub sky: [[f64; 4]; 3],
     pub half_coach: [f64; 2],
     /// Origin and direction of each coach: x, z, dx, dz.
     pub coaches: [[f64; 4]; 12],
@@ -286,6 +288,7 @@ pub struct GroundCover {
     precipitation: [f64; 2],
     track: [f64; 4],
     platform: [f64; 3],
+    sky: [[f64; 4]; 3],
     cover: Cover,
 }
 impl WeatherEffects {
@@ -294,7 +297,7 @@ impl WeatherEffects {
     /// `last` is the result for the frame before.
     pub fn cover_ground(&self, kit: &Surfaces, skins: impl Iterator<Item = Mat>, last: Option<GroundCover>) -> Option<GroundCover> {
         let now = match (&self.field, last) {
-            (Some(f), _) => GroundCover { precipitation: self.ground, track: f.track, platform: f.platform, cover: self.cover },
+            (Some(f), _) => GroundCover { precipitation: self.ground, track: f.track, platform: f.platform, sky: f.sky, cover: self.cover },
             (None, Some(last)) => GroundCover { precipitation: [0., 0.], ..last },
             (None, None) => return None,
         };
@@ -315,6 +318,9 @@ impl WeatherEffects {
                 m.set_param("precipitation", vec![now.precipitation[0] * rain, now.precipitation[1] * snow]);
                 m.set_param("coverTrack", now.track.to_vec());
                 m.set_param("coverRoof", now.platform.to_vec());
+                for (name, sky) in ["skyNear", "skyFar", "skyHalls"].into_iter().zip(now.sky) {
+                    m.set_param(name, sky.to_vec());
+                }
                 m.set_param("deck", vector(now.cover.deck));
                 m.set_param("carriageway", vector(now.cover.road));
                 m.set_param("deckPlane", vector(now.cover.plane));
@@ -406,6 +412,7 @@ impl WeatherEffects {
             LightMode::Dusk => 0.72,
             LightMode::Day => 1.4,
         };
+        let roofs = super::stations::roof_sky::roofs(course, st, d);
         self.field = Some(Field {
             snow,
             color: *if snow { palette.flake } else { palette.drop }.multiply_scalar(shade),
@@ -415,11 +422,14 @@ impl WeatherEffects {
             roof_y: p.y + body.height,
             track: [p.x, p.z, p.dx, p.dz],
             opening: weather_opening(course, d),
-            platform: [st.d - st.half - d, st.d + st.half - d, js::max(8., st.width.unwrap_or(7.) + 3.)],
+            platform: roofs.shelter,
+            sky: roofs.sky,
             half_coach: [body.length * 0.5 + 0.28, body.width * 0.5 + 0.154],
             coaches,
             car_count: cars.len(),
         });
+        // The windows stay wet beside a canopy.
+        let station = if roofs.wet_track() { 0. } else { station };
         if flying || snow || station > 0.98 || matches!(mode, Mode::Exterior | Mode::Front) {
             return;
         }

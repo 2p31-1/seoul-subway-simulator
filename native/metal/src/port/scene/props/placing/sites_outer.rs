@@ -111,7 +111,7 @@ pub(super) static FRONTS: &[Door] = &[
         at: [37748.34, 27792.59],
         yaw: 0.313,
         spots: &[
-            (Slab, 23.7, -9.6, Look::Right),
+            (Slab, 23.4, -9.6, Look::Right),
             (Bowl(CREAM), 25.4, -16.6, Look::Out),
             (Bowl(CREAM), 25.5, -20.1, Look::Out),
             (Bowl(CREAM), 25.6, -23.6, Look::Out),

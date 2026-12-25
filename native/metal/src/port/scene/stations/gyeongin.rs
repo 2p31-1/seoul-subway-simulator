@@ -5,7 +5,7 @@ use super::direction_boards::hang_guide;
 use super::dongincheon::draw_dongincheon;
 use super::forecourt::pylon;
 use super::gasan_hall::{gasan_posts, gasan_street};
-use super::gyeongin_halls::{Form, Hall, Roof, SLAB, Wall, beside_yard, form_of, middle, shed};
+use super::gyeongin_halls::{Form, Hall, Roof, SLAB, Wall, beside_yard, form_of, gyeongin_form, middle, oryu_deck, shed};
 use super::hall_front::{
     arcade, arch_front, barrel_stair, bowed_front, brow, bugae_porch, byeongjeom_front, curved_end, disc_sign, dongam_front, floating_roof,
     front_block, front_mouth, hall_front, hall_roof, jiksan_front, juan_bulge, juan_front, lift_tower, oriel, rising_end, swept_roof,
@@ -20,7 +20,7 @@ use super::platform_furniture::{
     wall_seats,
 };
 use super::under_station::under_station;
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::geom::Vector3;
 use crate::scene::props::placing::platform::{Column, Columns, Edges, along, away, cameras, end_gate, end_steps, front, machine_row_along, row_reach};
 use crate::js;
@@ -28,6 +28,7 @@ use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
+use crate::scene::gaehwa;
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, window_wall};
 use crate::scene::platform_access::{below_concourse, boarded, served};
@@ -182,6 +183,34 @@ fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look) {
 }
 fn span(p: f64, q: f64) -> Span {
     [js::min(p, q), js::max(p, q)]
+}
+/// How far the sheets end short of the platforms.
+const SKY: f64 = 8.;
+/// Where the shelter of a station begins and ends, for the rain and the snow. The
+/// buildings over the tracks go on over some of the open ends. The web takes the
+/// length of the train.
+pub fn roof_ends(c: &Course, st: &Platform) -> Span {
+    if WEB_LOOK {
+        return [st.d - st.half, st.d + st.half];
+    }
+    let [a, z] = [-1., 1.].map(|side| platform_end(c, st, side));
+    if c.line.code == "K9" && st.stop.code == "901" {
+        let open = st.d + c.dir * gaehwa::SHELTER[1];
+        return if c.dir > 0. { [a, open] } else { [open, z] };
+    }
+    let Some(form) = gyeongin_form(c, st).filter(|form| !form.covers()) else { return [a, z] };
+    let [mut from, mut to] = [a + SKY, z - SKY];
+    let deck = (&*st.stop.code == "144").then_some([oryu_deck::FROM, oryu_deck::TO]);
+    let halls = [form.hall.as_ref(), form.second.as_ref()].into_iter().flatten().map(|hall| [hall.from, hall.to]);
+    for [p, q] in halls.chain(deck).map(|[p, q]| span(st.d + c.dir * p, st.d + c.dir * q)) {
+        if p < from && q > from {
+            from = js::max(a, p);
+        }
+        if p < to && q > to {
+            to = js::min(z, q);
+        }
+    }
+    [from, to]
 }
 /// Pieces of a span which remain outside the given openings.
 fn clear([a, z]: Span, holes: &[Span]) -> Vec<Span> {
@@ -1796,7 +1825,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     // The sheets end short of the platforms, which stay open to the sky.
     let whole = shape.covers();
     let tall = whole && id != "P172" && (st.layout.as_deref() == Some("island") || st.siding.as_deref() == Some("inner"));
-    let roofs = clear([a + 8., z - 8.], &covered);
+    let roofs = clear([a + SKY, z - SKY], &covered);
     let under = below_concourse(st);
     let bridge = hall.is_none() && !under;
     let single = matches!(shape.roof, Roof::Wing | Roof::Gull);

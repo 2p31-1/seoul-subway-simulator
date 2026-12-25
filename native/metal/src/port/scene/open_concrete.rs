@@ -54,6 +54,7 @@ mod tests {
             track: [0., 0., 0., 1.],
             opening: [-40., 40.],
             platform: [900., 1100., 10.],
+            sky: [[0.; 4]; 3],
             half_coach: [10., 1.6],
             coaches: [[0., 0., 0., 1.]; 12],
             car_count: 1,

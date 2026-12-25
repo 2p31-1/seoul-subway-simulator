@@ -362,18 +362,19 @@ pub fn counter_glow(kit: &Surfaces) -> Mat {
     COUNTERS
 }
 pub fn korean_stalls(b: &Batch, land: &dyn Land, i: f64, j: f64) {
-    for (surface, west) in draw_rows(b, land, i, j) {
+    for (surface, west) in draw_list(b, land, i, j, &ROWS, !WEB_LOOK) {
         super::props::street_sites::at_market(b, surface, west);
     }
     if !WEB_LOOK {
-        draw_list(b, land, i, j, &BELOW);
+        draw_list(b, land, i, j, &BELOW, true);
     }
 }
 
 // Keep the shared rows separate from their camera-range-dependent details.
 // Only rows that passed the land and clearance checks return a surface.
+#[cfg(test)]
 fn draw_rows(b: &Batch, land: &dyn Land, i: f64, j: f64) -> Vec<(Matrix4, bool)> {
-    draw_list(b, land, i, j, &ROWS)
+    draw_list(b, land, i, j, &ROWS, false)
 }
 /// The middles of the stalls that only the app has.
 #[cfg(test)]
@@ -384,7 +385,8 @@ pub(super) fn below() -> Vec<[f64; 2]> {
     };
     BELOW.iter().flat_map(|row| (0..row.count as i32).map(move |k| at(row, k))).collect()
 }
-fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row]) -> Vec<(Matrix4, bool)> {
+/// `own` lays out the goods of every stall by its place. The web has them alike.
+fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row], own: bool) -> Vec<(Matrix4, bool)> {
     let mut markets = Vec::new();
     for row in rows {
         let Row { angle, count, width: w, depth: l, kind, .. } = *row;
@@ -397,6 +399,7 @@ fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row]) -> Vec<(M
             if js::floor(x / 250.) != i || js::floor(z / 250.) != j {
                 continue;
             }
+            let mix = if own { js::floor(random(x * 211. + z * 1319.).next() * 20.) } else { 0. };
             let ax = |u: f64, v: f64| x + u * dx - v * dz;
             let az = |u: f64, v: f64| z + u * dz + v * dx;
             // Sample the oriented footprint, not the enclosing circle: some
@@ -464,6 +467,9 @@ fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row]) -> Vec<(M
                 0x858982
             } else if bar {
                 [0xb38a73, 0x873527, 0x2a544c][k as usize]
+            } else if cloth && row.x > -7000. {
+                // Weathered greys (#15037 to #15041).
+                [0x8e9ea2, 0xb7bdbb, 0x7f9198][k as usize]
             } else if cloth {
                 [0xb52537, 0x74473f, 0xb6ac97][k as usize]
             } else if index == 1. {
@@ -565,7 +571,7 @@ fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row]) -> Vec<(M
                         0.34,
                         0.018,
                         0.27,
-                        [0xb16b2d, 0xe8d3a4, 0x74984c, 0xc14422][r as usize],
+                        [0xb16b2d, 0xe8d3a4, 0x74984c, 0xc14422][((r + mix) % 4.) as usize],
                         Mat::BASE,
                     );
                 }
@@ -623,7 +629,7 @@ fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row]) -> Vec<(M
                             t - 0.07,
                             0.116,
                             1. - 0.025 * h,
-                            [0xcfc3ae, 0x708596, 0x967277, 0xdddcd6, 0xa7a79c][((h + r + k) % 5.) as usize],
+                            [0xcfc3ae, 0x708596, 0x967277, 0xdddcd6, 0xa7a79c][((h + r + k + mix) % 5.) as usize],
                             Mat::RUBBER,
                         );
                         box_(u, height, f - 0.145 - 0.0125 * h, t - 0.1, 0.024, 0.018, ivory, Mat::BASE);

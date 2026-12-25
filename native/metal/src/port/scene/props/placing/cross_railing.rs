@@ -34,12 +34,13 @@ fn crosses() -> Arc<Made> {
     MADE.clone()
 }
 
-/// The open railings of the tables, on the line `x` of the wall. False for every
+/// The open railings and the girders of the tables, on the line `x` of the wall. False for every
 /// other style.
 pub(crate) fn open_railing(b: &Batch, run: &Barrier, side: f64, x: Axis) -> bool {
     match run.style {
         "barRail" => super::barred_railing::bars(b, run.a, run.z, side, x),
         "crossRail" => build(b, run, side, x),
+        "plateGirder" => super::plate_girder::plate_girder(b, run, side, x),
         _ => return false,
     }
     true

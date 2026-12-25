@@ -9,9 +9,10 @@
 use super::road_boxes::{Kind, road_boxes};
 use crate::course::Course;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, random};
 use crate::scene::open_concrete::cement;
+use crate::scene::props::placing::cut_fenced;
 use crate::scene::rail_ground::{bank_surface, rail_decks, rail_foot};
 use crate::scene::seoul_facades::{FOLIAGE, tree};
 use crate::scene::turnout::platform_end;
@@ -138,6 +139,17 @@ fn cut_rise(c: &Course, d: f64, side: f64, offset: f64) -> Option<f64> {
             + (cut.height * (0.94 + 0.06 * js::sin(d * 0.09)) - cut.curb) * f * js::min(1., (offset - FOOT) / (BROW - FOOT)),
     )
 }
+/// Top of the kerb at the foot of a slope, above the rail.
+pub(crate) fn kerb_top(c: &Course, d: f64, side: f64) -> Option<f64> {
+    let kerbed = banks(c).0.iter().find(|r| r.side == side && d > r.a && d < r.z)?.curb > 0.;
+    if kerbed { cut_rise(c, d, side, FOOT) } else { None }
+}
+/// Metres past Sejongdaewangneung where the lower half of both slopes is bare, pale
+/// sprayed rock behind the fence (y1SC3C0GhiI 2835 and 2838 s). The ends are estimates.
+const BARE: std::ops::Range<f64> = 1385. ..1560.;
+fn rocky(c: &Course, d: f64) -> bool {
+    !WEB_LOOK && c.line.code == "Kh" && c.stations.iter().any(|s| s.stop.code == "K419" && BARE.contains(&((d - s.d) * c.dir)))
+}
 /// Level of the foot of a slope without a kerb on the Gyeongchun Line.
 const DITCH: f64 = -1.7;
 /// Where the faces begin there, just under the bank, which lies at -1.72 m.
@@ -192,7 +204,11 @@ fn cut_slope(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) {
                 face(cement(b), FOOT - 0.3, &|_| under, FOOT - 0.3, &rise(FOOT), 0xbfc6ca, 2.5);
                 face(cement(b), FOOT - 0.3, &rise(FOOT), FOOT, &rise(FOOT), 0xcbd2d5, 2.5);
             }
-            face(green, FOOT, &rise(FOOT), 9.3, &rise(9.3), 0xe2e0c4, 23.);
+            if rocky(c, (d + e) / 2.) {
+                face(cement(b), FOOT, &rise(FOOT), 9.3, &rise(9.3), 0xd6c7ab, 6.);
+            } else {
+                face(green, FOOT, &rise(FOOT), 9.3, &rise(9.3), 0xe2e0c4, 23.);
+            }
             face(green, 9.3, &rise(9.3), BROW, &rise(BROW), 0xe2e0c4, 23.);
             if gyeongchun {
                 let brow = rise(BROW);
@@ -279,6 +295,10 @@ pub fn bank_scrub(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) {
             if rng.next() < (if near > 13. { 0.66 } else { 0.18 }) {
                 continue;
             }
+            // Nothing grows through the fence or on the bare rock.
+            if cut && (cut_fenced(c, d) && offset < 7.2 || rocky(c, d) && offset < 10.2) {
+                continue;
+            }
             let x = axis(d) + side * offset;
             // The shoulder falls away on a bank and meets the ground in a field.
             let slope = if offset < 5.9 { -1.64 - (offset - 4.8) * 1.53 } else { -3.32 };
@@ -362,6 +382,33 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+    /// Behind the fence past Sejongdaewangneung the lower half of the slope is bare, and
+    /// no bush stands on it. The next cutting is green down to the kerb.
+    #[test]
+    fn the_rock_past_sejongdaewangneung_is_bare() {
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", Material::standard());
+        for c in courses("Kh") {
+            let grown = |past: f64, side: f64| -> usize {
+                let d: f64 = station(&c, "K419") + c.dir * past;
+                let b = Batch::new(&c, &kit, "scrub");
+                bank_scrub(&b, d - 25.0_f64, d + 25.0_f64, side, &|d| outer_axis(&c, d, side));
+                let draws = b.finish().draws;
+                let near = |i: &crate::model::Instance| {
+                    let [x, z] = [0_usize, 2].map(|k| f64::from(i.columns[3][k]));
+                    js::through(d - 30.0_f64, d + 30.0_f64, 1.0_f64).any(|q| {
+                        let p = c.place(q, (outer_axis(&c, q, side) + side * FOOT) * c.layout_sign(q), 0.0_f64);
+                        (p.x - x).hypot(p.z - z) < 4.6_f64
+                    })
+                };
+                draws.iter().filter(|r| r.material == FOLIAGE).flat_map(|r| &r.instances).filter(|i| near(i)).count()
+            };
+            for side in [-1.0_f64, 1.0_f64] {
+                assert_eq!(grown(1470.0_f64, side), 0_usize, "{} {side}", c.dir);
+            }
+            assert!(grown(3400.0_f64, -c.dir) + grown(3400.0_f64, c.dir) > 0_usize, "{}", c.dir);
         }
     }
     #[test]

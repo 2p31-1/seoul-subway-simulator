@@ -82,7 +82,8 @@ fn by_the_road(c: &Course, d: f64) -> bool {
     d > js::min(p, q) && d < js::max(p, q)
 }
 
-/// Stripes on a pier: bottom and top above the ground, width of a pair of them
+/// Stripes on a pier: bottom and top above the ground in its middle, which may
+/// fall by 10 cm to one side, width of a pair of them
 /// along the face, and how far they rise for each metre to the right.
 #[derive(Clone, Copy)]
 struct Band {
@@ -134,7 +135,7 @@ fn foot(b: &Batch, land: &VergeLand, d: f64, x: f64) -> Option<Vector3> {
 
 /// The round pier of the maglev at `d` and `x`.
 pub(crate) fn guideway_foot(b: &Batch, d: f64, x: f64) {
-    const SLEEVE: Band = Band { low: 0.04, high: 1.36, pair: 0.5, rise: -1.4 };
+    const SLEEVE: Band = Band { low: -0.1, high: 1.36, pair: 0.5, rise: -1.4 };
     const THICK: f64 = 0.13;
     if off() || !by_the_road(&b.course, d) {
         return;
@@ -167,7 +168,7 @@ pub(crate) fn storey_feet(b: &Batch, code: &str, mid: f64, rows: &[(f64, Vec<f64
         ranged(b, p, "Pier feet", [0., FAR], |b| {
             let key = finish(&b.kit, Tile::Hazard);
             if !nowon {
-                Band { low: 0.02, high: 1.9, pair: 0.5, rise: 1. }.ring(b, key, p, DONGJAK + 0.015);
+                Band { low: -0.15, high: 1.9, pair: 0.5, rise: 1. }.ring(b, key, p, DONGJAK + 0.015);
                 return;
             }
             let q = b.coord(d, x + 1., 0.);
@@ -329,6 +330,10 @@ mod tests {
                     let up = y - land.ground(x, z);
                     if !(least..most).contains(&off) || !(-0.3_f64..2.3_f64).contains(&up) {
                         wrong.push(format!("{name} at {x:.1} {z:.1}: {off:.3} m off the pier, {up:.2} m up"));
+                    }
+                    // Those of Nowon begin higher up (#21641).
+                    if code != "411" && (0_f64..0.7_f64).contains(&up) {
+                        wrong.push(format!("{name} at {x:.1} {z:.1}: {up:.2} m over the ground"));
                     }
                     if !land.rail_pier_clear(x, z, -0.05_f64, false) {
                         wrong.push(format!("{name} at {x:.1} {z:.1}: in the road"));

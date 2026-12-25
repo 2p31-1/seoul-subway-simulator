@@ -541,8 +541,26 @@ pub(crate) fn pier(b: &Batch, st: &Platform, d: f64, x: f64, r: f64, f: f64) {
     wire_bin(b, at, x, f);
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Leaves the things of `draw` out of the model. Their places and boxes are noted.
+    pub(super) static APART: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 pub(super) fn draw(b: &Batch, thing: Thing, d: f64, x: f64, s: f64, f: f64, lean: bool) {
     placed(thing.name(), d, x + s * thing.out());
+    #[cfg(test)]
+    if APART.get() {
+        let own = Batch::new(&b.course, &b.kit, "Apart");
+        own.boxes.replace(Some(vec![]));
+        put(&own, thing, d, x, s, f, lean);
+        if let Some(list) = b.boxes.borrow_mut().as_mut() {
+            list.extend(own.boxes.take().unwrap_or_default());
+        }
+        return;
+    }
+    put(b, thing, d, x, s, f, lean);
+}
+fn put(b: &Batch, thing: Thing, d: f64, x: f64, s: f64, f: f64, lean: bool) {
     match thing {
         Thing::Phone(sign, body) => {
             // Each part keeps to the wall at its own height.

@@ -123,6 +123,7 @@ pub mod open_concrete;
 pub mod open_station;
 pub mod oryu_yard;
 pub mod other_lines;
+pub mod painted;
 pub mod park_bikes;
 pub mod passages;
 pub mod passengers;

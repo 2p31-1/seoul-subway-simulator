@@ -532,6 +532,10 @@ impl Station {
             core.canopy();
             core.ends();
         }
+        if !part && !st.absent {
+            let home = shared.as_ref().map(|s| &s.home);
+            super::stations::roof_sky::keep(rider, stop_at, home, st, &core.aprons.borrow(), core.batch.layout_sign(st.d));
+        }
         let platforms: Vec<_> = core.aprons.borrow().iter().map(|p| [p.left, p.right]).collect();
         let access = if stop == "161" && code == "K1" { incheon_access(c, st) } else { platform_access(c, st) };
         super::props::placing::platform::at_uprights(&core.batch, stop, access, &platforms);

@@ -19,11 +19,11 @@ pub(super) static METRO_B: &[Square] = &[
     Square { station: "남성", exit: "1", spots: &[(Metro(Cycles(3)), -2.78, -1.9, Look::Left)] },
     // At the kerb on the left (#1138), beside the lamp on the right (#1141).
     Square { station: "남성", exit: "2", spots: &[(Metro(Cycles(1)), -1.85, 4.5, Look::Out), (Metro(Cycles(1)), -1.85, 6.6, Look::Out)] },
-    Square { station: "남성", exit: "3", spots: &[(Metro(Cycles(1)), 2.7, 2.4, Look::Out)] },
+    Square { station: "남성", exit: "3", spots: &[(Metro(Cycles(1)), 2.7, 3.1, Look::Out)] },
     // Against the wall on the left (#28413), without the cycles for hire.
     Square { station: "천왕", exit: "1", spots: &[(Metro(Cycles(2)), -2.78, -1.6, Look::Left)] },
-    // Between the way in and the road (#3687).
-    Square { station: "천왕", exit: "3", spots: &[(Metro(Hedge(4)), 3., 1., Look::Right)] },
+    // Between the way in and the road (#3687), open before the door, est.
+    Square { station: "천왕", exit: "3", spots: &[(Metro(Hedge(1)), 3., -0.95, Look::Right), (Metro(Hedge(2)), 3., 3.6, Look::Right)] },
     // One against the wall and a hedge beyond the path on the left (#28415).
     Square { station: "천왕", exit: "4", spots: &[(Metro(Cycles(1)), -2.3, -2.6, Look::Out), (Metro(Hedge(6)), -7., -0.5, Look::Right)] },
     // Behind the corner on the left (#4268).

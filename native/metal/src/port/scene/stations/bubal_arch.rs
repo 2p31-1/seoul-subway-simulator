@@ -39,6 +39,13 @@ fn site(c: &Course, code: &str, from: f64, to: f64) -> Option<Site> {
 pub fn arch_site(c: &Course) -> Option<Site> {
     site(c, "K417", SPRING, SPRING + SPAN)
 }
+/// The same kind of bridge between Bubal and Sejongdaewangneung, seen at 2499-2508 s.
+/// Way 589031156 is the only bridge that fits the seconds of the film between the road
+/// box at 2430 s and the viaduct at 2640 s. It has the height and lean of the first,
+/// which is an estimate. No ties were seen.
+fn second_arch(c: &Course) -> Option<Site> {
+    if crate::material::WEB_LOOK { None } else { site(c, "K418", 3379., 3473.) }
+}
 pub fn cut_site(c: &Course) -> Option<Site> {
     site(c, "K412", 199., 245.)
 }
@@ -56,16 +63,24 @@ pub fn rib_at(t: f64) -> [f64; 2] {
 /// Two box ribs leaning towards each other, tied by three beams at the crown.
 pub fn orange_arch(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
-    let Some(s) = arch_site(c).filter(|s| s.a >= a && s.a < z) else { return };
+    for (s, tied) in [(arch_site(c), true), (second_arch(c), false)] {
+        if let Some(s) = s.filter(|s| s.a >= a && s.a < z) {
+            arch(b, s, tied);
+        }
+    }
+}
+fn arch(b: &Batch, s: Site, tied: bool) {
+    let c = &*b.course;
+    let span = s.z - s.a;
     let at = |t: f64, side: f64, along: f64, across: f64, up: f64| {
-        let d = s.a + SPAN * t + along;
+        let d = s.a + span * t + along;
         let [y, out] = rib_at(t);
         b.coord(d, axis(c, d, side) + side * (out + across), y + up)
     };
     for side in [-1., 1.] {
         // Corners run round the box: outer foot, inner foot, inner head, outer head.
         let ring = |t: f64| {
-            let slope = 4. * (1. - 2. * t) * (RISE + SUNK) / SPAN;
+            let slope = 4. * (1. - 2. * t) * (RISE + SUNK) / span;
             let n = js::hypot(&[1., slope]);
             let (l, h) = (-slope / n * DEEP, DEEP / n);
             [[WIDE, -1.], [-WIDE, -1.], [-WIDE, 1.], [WIDE, 1.]].map(|[x, e]| at(t, side, l * e, x, h * e))
@@ -87,15 +102,15 @@ pub fn orange_arch(b: &Batch, a: f64, z: f64) {
         for i in js::range_to(2., 7.) {
             let t = i / 9.;
             let [y, _] = rib_at(t);
-            let d = s.a + SPAN * t;
+            let d = s.a + span * t;
             let x = axis(c, d, side) + side * 3.75;
-            if y > 4. {
+            if tied && y > 4. {
                 b.rod(Mat::STEEL, at(t, side, 0., WIDE * 0.6, -DEEP * 0.8), b.coord(d, x, 0.9), 0.045, 0xc9ccca, 0.);
             }
         }
     }
     for t in [0.36, 0.5, 0.64] {
-        let d = s.a + SPAN * t;
+        let d = s.a + span * t;
         let g = gap_at(c, d);
         let [y, out] = rib_at(t);
         let w = g + 2. * out - 2. * WIDE + 0.1;
@@ -289,4 +304,37 @@ pub fn open_shoulder(c: &Course, d: f64) -> bool {
     let p = c.before(d);
     let plain = |code: &str| matches!(code, "K247" | "K248" | "K249" | "K250" | "K251");
     plain(&p.stop.code) && c.stations.get(p.index + 1).is_some_and(|s| plain(&s.stop.code))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::scene::rail_ground::rail_decks;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+    use std::sync::Arc;
+
+    /// Both orange bridges stand on a deck of the map, whichever way the train runs.
+    #[test]
+    fn two_orange_arches_stand_on_their_decks() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        for dir in [1.0_f64, -1.0_f64] {
+            let start: usize = if dir > 0.0_f64 { 0 } else { data.route("Kh").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kh", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for s in [arch_site(&c).unwrap(), second_arch(&c).unwrap()] {
+                let near: Vec<[f64; 2]> = rail_decks(&c).iter().filter(|r| r.a < s.z && r.z > s.a).map(|r| [r.a, r.z]).collect();
+                assert!(near.iter().any(|r| r[0] < s.a + 12.0_f64 && r[1] > s.z - 12.0_f64), "{dir}: {:.0} {:.0} {near:?}", s.a, s.z);
+                let made = |a: f64, z: f64| {
+                    let b = Batch::new(&c, &kit, "");
+                    orange_arch(&b, a, z);
+                    b.finish().draws.iter().filter(|r| r.material == Mat::PAINT).count()
+                };
+                assert!(made(s.a - 1.0_f64, s.a + 1.0_f64) > 0_usize, "{dir}: no arch");
+                assert_eq!(made(s.a + 1.0_f64, s.z + 1.0_f64), 0_usize, "{dir}: twice");
+            }
+        }
+    }
 }

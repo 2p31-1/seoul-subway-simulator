@@ -3,6 +3,7 @@
 //! Faces sit just in front of opaque pressed-metal backs. Transparent
 //! corners allow discs and ovals to keep their outline at long range.
 use super::geometry::{Batch, PI, WHITE as PLAIN};
+use super::painted::paint;
 use super::props::placing::{LOW_PLATE, distance_post, low_plates};
 use super::rail_ground::{AIR, ground_beside};
 use super::wayside_plan::{Control, Marker, MarkerKind, PowerAction, Signal, SignalRole};
@@ -107,20 +108,19 @@ impl Board {
         let name = self.name();
         let key = mat(&name);
         if !b.kit.has(key) {
-            let texture = self.picture();
-            let color = rgb(0.78, 0.78, 0.78);
-            b.kit.set(
-                &name,
-                Material {
-                    map: Some(Arc::new(texture)),
-                    color,
-                    alpha_test: 0.48,
-                    ..Material::basic()
-                },
-            );
+            b.kit.set(&name, self.look(self.picture()));
         }
         b.own_sign(key);
         key
+    }
+    /// Only the lens shines at night. The boards are painted.
+    fn look(self, picture: Texture) -> Material {
+        let map = Arc::new(picture);
+        let look = match self {
+            Board::Lens => Material { map: Some(map), color: rgb(0.78, 0.78, 0.78), ..Material::basic() },
+            _ => paint(map, 0.78),
+        };
+        Material { alpha_test: 0.48, ..look }
     }
     fn picture(self) -> Texture {
         // Signals come and go all along the line, and the lens takes longer
@@ -460,6 +460,30 @@ mod tests {
                 assert_eq!((w, h), face.size(), "{face:?}");
                 face.paint(p, w, h);
             });
+        }
+    }
+
+    #[test]
+    fn only_the_lens_shines_at_night() {
+        use crate::material::{Lighting, WEB_LOOK};
+        let boards = [
+            Board::Lens,
+            Board::Identifier(SignalRole::Block, 7_f64),
+            Board::Grade { gradient: -3.5_f64, length: 210_f64 },
+            Board::Metres(57_f64),
+            Board::Kilopost(57_f64),
+            Board::Speed(80_f64),
+            Board::Curve(140_f64),
+            Board::Stone(140_f64),
+            Board::Transition(Control::Atc),
+            Board::Power(PowerAction::Coast, Power::Ac),
+        ];
+        for board in boards {
+            let m = board.look(board.picture());
+            let shines = board == Board::Lens || WEB_LOOK;
+            assert_eq!(m.lighting == Lighting::Basic, shines, "{board:?}");
+            // The corners of discs and ovals stay cut out.
+            assert_eq!(m.alpha_test, 0.48_f64, "{board:?}");
         }
     }
 

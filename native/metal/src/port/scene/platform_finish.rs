@@ -1650,10 +1650,11 @@ pub fn finish_materials(kit: &Surfaces) {
         reed.repeat = v2(3., 1.);
         set("post-reed", reed, 0.36, 0.02);
         kit.sign("locker", &Arc::new(canvas_map(128., 416., locker)), 0.74);
+        // Painted plates have no light of their own.
         #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
-        kit.sign("hydrant-name", &Arc::new(canvas_map(64., 208., hydrant_name)), 0.74);
+        set("hydrant-name", canvas_map(64., 208., hydrant_name), 0.6, 0.);
         #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
-        kit.sign("no-entry", &Arc::new(canvas_map(360., 280., no_entry)), 0.74);
+        set("no-entry", canvas_map(360., 280., no_entry), 0.6, 0.);
         #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
         kit.sign("exit-lamp", &Arc::new(canvas_map(160., 88., exit_lamp)), 1.5);
         #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]

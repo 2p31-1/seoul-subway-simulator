@@ -29,7 +29,7 @@ const SIZES: [[f64; 2]; 3] = [[0.6, 0.85], [0.8, 1.1], [1.25, 1.35]];
 const GREEN: u32 = 0x4a604a;
 const RED: u32 = 0x5c3f38;
 /// From a track centre to the leaves.
-const CLEAR: f64 = 2.45;
+pub(super) const CLEAR: f64 = 2.45;
 /// Below the rail: the grass laid here, and the gravel of `way.rs` and `mapped_roads.rs`.
 const GRASS: f64 = -0.40;
 const GRAVEL: f64 = -0.46;
@@ -37,7 +37,7 @@ const GRAVEL: f64 = -0.46;
 const BANK: f64 = -0.56;
 
 /// The mound on its own foot, which goes a little into the ground.
-fn mound([r, h]: [f64; 2], tone: u32) -> Made {
+pub(super) fn mound([r, h]: [f64; 2], tone: u32) -> Made {
     const SIDES: usize = 16;
     let ring = |&[part, up]: &[f64; 2]| {
         (0..SIDES)
@@ -91,7 +91,7 @@ fn width([main, side]: [f64; 2]) -> f64 {
 }
 /// Metres past a station in the down direction. Trains back look them up on the
 /// reference course, so that both find the same place on a curve.
-fn past(c: &Course, st: &Platform, t: f64) -> f64 {
+pub(super) fn past(c: &Course, st: &Platform, t: f64) -> f64 {
     let mut d = st.d + c.dir * t;
     let Some(lane) = &c.track.lane else { return d };
     let home = &lane.course;
@@ -118,16 +118,18 @@ fn free(c: &Course, b: &Bush) -> bool {
     let also = if c.line.code == "K1G" { beside_line(c, "K1S") } else { None };
     clear(c, b) && also.is_none_or(|o| seen_from(o, c, b).is_none_or(|b| clear(o, &b)))
 }
+fn clear(c: &Course, b: &Bush) -> bool {
+    room(c, b.d, b.x, SIZES[b.size][0])
+}
 /// Clear of the masts, which each direction counts from its own start, of bridges
 /// and of every train.
-fn clear(c: &Course, b: &Bush) -> bool {
-    let r = SIZES[b.size][0];
+pub(super) fn room(c: &Course, d: f64, x: f64, r: f64) -> bool {
     let mast = |d: f64| js::abs(d - ORIGIN - js::round((d - ORIGIN) / SPAN) * SPAN);
-    mast(b.d) > r + 0.5
-        && mast(c.length - b.d) > r + 0.5
-        && !c.tunnel(b.d)
-        && !rail_decks(c).iter().any(|s| b.d > s.a - 3. && b.d < s.z + 3.)
-        && [-r, 0., r].iter().all(|o| rails(c, b.d + o).into_iter().all(|x| js::abs(x - b.x) > CLEAR - 0.05 + r))
+    mast(d) > r + 0.5
+        && mast(c.length - d) > r + 0.5
+        && !c.tunnel(d)
+        && !rail_decks(c).iter().any(|s| d > s.a - 3. && d < s.z + 3.)
+        && [-r, 0., r].iter().all(|o| rails(c, d + o).into_iter().all(|q| js::abs(q - x) > CLEAR - 0.05 + r))
 }
 /// The group a little further along where a mast is in the way of one of them.
 fn shifted(c: &Course, at: impl Fn(f64) -> Option<Vec<Bush>>) -> Vec<Bush> {
@@ -241,6 +243,8 @@ const KERB: f64 = 2.74;
 pub(crate) fn clipped_shrubs(b: &Batch, a: f64, z: f64) {
     if !WEB_LOOK && !b.part {
         build(b, a, z);
+        super::four_roads::between_roads(b, a, z);
+        super::seobinggo::beside_yard(b, a, z);
     }
 }
 fn build(b: &Batch, a: f64, z: f64) {
@@ -273,7 +277,7 @@ fn build(b: &Batch, a: f64, z: f64) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::super::form::volume;
     use super::super::shared_ground::courses;
     use super::*;
@@ -284,7 +288,7 @@ mod tests {
     use crate::seoul::network::Database;
 
     /// Highest surface along the track that is drawn at a place, up to `top`.
-    fn ground(models: &[Model], [x, z]: [f64; 2], top: f64) -> f64 {
+    pub(in super::super) fn ground(models: &[Model], [x, z]: [f64; 2], top: f64) -> f64 {
         let mut y = f64::NEG_INFINITY;
         for draw in models.iter().flat_map(|m| &m.draws).filter(|d| d.instances.is_empty()) {
             let Shape::Standard(shape) = &draw.shape else { continue };
