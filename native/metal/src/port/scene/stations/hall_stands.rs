@@ -75,6 +75,8 @@ enum Near {
     Relief,
     /// Lit pictures on four sides, between two columns.
     Totem,
+    /// A slim light box that leans on the column.
+    Pane,
 }
 /// Print round the columns.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -522,6 +524,14 @@ fn stand(b: &Batch, wall: f64, s: f64, y: f64, bay: &Bay) {
         }
     }
 }
+/// One lit sheet over a red strip and a white one in a black case, turned to
+/// the way out (30105, 30108, 29672, 32199, 32669). Its size is an estimate.
+fn pane(b: &Batch, i: usize, d: f64, x: f64, y: f64) {
+    b.box_(Mat::RUBBER, d, x, y + 1.02, 0.86, 2.04, 0.26, 0x1b1d20);
+    b.face(poster(b, i + 1), d + 0.142, x, y + 1.27, 0.72, 1.32, PI, WHITE, 0.);
+    b.box_(Mat::PAINT, d + 0.134, x, y + 0.54, 0.72, 0.07, 0.014, 0xc3312c);
+    b.box_(Mat::PAINT, d + 0.134, x, y + 0.4, 0.72, 0.18, 0.014, 0xe6e8e8);
+}
 fn machine(b: &Batch, near: Near, d: f64, x: f64, y: f64) {
     if near == Near::Atm {
         // Blue cabinets with a white foot (26825, 30406).
@@ -612,6 +622,12 @@ pub fn hall_stands(b: &Batch, id: &str, hall: &Hall, plan: Option<&Plan>, bays: 
     let mut out: Vec<Post> = posts.iter().copied().filter(|p| p[0] > hall.gate + 5. && p[0] < hall.z - 4.).collect();
     js::sort_by(&mut out, |p, q| p[0] - q[0]);
     for (i, &near) in plan.near.iter().enumerate() {
+        if near == Near::Pane {
+            if let Some(&[d, x, r, _]) = out.get(i * 3 % out.len().max(1)) {
+                pane(b, i, d + r + 0.15, x, y);
+            }
+            continue;
+        }
         // On both sides in turn.
         if near != Near::Totem {
             if let Some(&[d, x, r, _]) = out.get(i * 3 % out.len().max(1)) {

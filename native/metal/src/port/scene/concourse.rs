@@ -11,6 +11,7 @@ use super::geometry::*;
 use super::korean_signs::{is_korail, station_font};
 use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft, floor_finish};
 use super::signs::{Sheet, Signs};
+use super::stations::gate_fence;
 use super::stations::globe_lamp::globe;
 use super::stations::hall_decks;
 use super::stations::hall_garden::{Garden, hall_garden};
@@ -1254,6 +1255,8 @@ struct Lane {
     pane: u32,
     /// Red ends under a dark bent rail on Incheon Line 1.
     turn: bool,
+    /// Railings of upright bars and an emergency gate instead of panes.
+    bars: bool,
 }
 const GATE_PITCH: f64 = 0.92;
 const GATE_WIDE: f64 = 1.36;
@@ -1276,7 +1279,7 @@ pub(super) fn gate_span(c: &Course, st: &Platform, hall: &Hall) -> [f64; 2] {
 /// Fare gates, 1.25 m long. Old lines turn three arms, newer ones have
 /// flaps that stand open. Nobody has to pay, so arms do not block the way.
 /// Returns the ends of the row across the hall.
-fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, kind, rail, ends, most, lid, pane, turn }: Lane) -> [f64; 2] {
+fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, kind, rail, ends, most, lid, pane, turn, bars }: Lane) -> [f64; 2] {
     const STEEL: u32 = 0xb4b9ba;
     // Line 6 has orange end panels with a grab rail that rises from them
     // (photographs 27386, 24850), lines 5 and 7 red panels on plain steel (23435, 25212).
@@ -1496,6 +1499,24 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             b.rod(GATE_ARM, hub, b.coord(g + 0.05 + dz, x + 0.15 + dx, y + 0.78 + dy), 0.02, line, 0.);
         }
     }
+    if bars {
+        let near = [posts[0] - 0.17, posts[posts.len() - 1] + 0.17];
+        let sides = [[near[1], if closed { right - 0.06 } else { right - 3.62 }], [left + 0.06, near[0]]];
+        // Only one emergency gate, by the wide one where there is room.
+        let mut swing = false;
+        for (span, near) in sides.into_iter().zip([near[1], near[0]]) {
+            let (at, rest) = if swing { (None, span) } else { gate_fence::split(span, near) };
+            if let Some(at) = at {
+                gate_fence::swing(b, g, at, y);
+                swing = true;
+            }
+            gate_fence::railing(b, g, rest, y);
+        }
+        if !closed {
+            gate_fence::railing(b, g, [right - 0.72, right - 0.06], y);
+        }
+        return [x0, x0 + total];
+    }
     // Bent tube barriers with glass close the rest of the line.
     let fence = |u: f64, v: f64| {
         if v - u < 0.35 {
@@ -1579,6 +1600,7 @@ pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2]
         lid: None,
         pane: 0xa9d3cd,
         turn: false,
+        bars: false,
     });
     let print = hall_signs(b, st, &Shades::default(), out < 0.);
     let middle = (x0 + x1) / 2.;
@@ -2113,6 +2135,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         lid: shades.lid,
         pane: shades.rail.unwrap_or(0xa9d3cd),
         turn: paint.turn,
+        bars: korail && matches!(code.get(..2), Some("K1" | "Kc" | "Kf")),
     });
     let lane = x1 - 0.68;
     if let Some(Open { reach, middle, .. }) = open {

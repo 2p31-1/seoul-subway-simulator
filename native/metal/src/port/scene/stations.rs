@@ -16,6 +16,7 @@ pub mod direction_boards;
 pub mod dongincheon;
 pub mod folded_ceiling;
 pub mod gonjiam;
+pub mod gate_fence;
 pub mod gonjiam_works;
 pub mod gurae_ring;
 pub mod gyeonggang_fronts;
