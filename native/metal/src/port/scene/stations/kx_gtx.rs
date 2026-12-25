@@ -883,7 +883,7 @@ mod tests {
 
     #[test]
     fn every_exit_of_the_line_has_a_roof_of_its_own() {
-        for (station, count) in [("킨텍스", 3), ("운정중앙", 1), ("성남", 1), ("동탄", 1)] {
+        for (station, count) in [("킨텍스", 4), ("운정중앙", 1), ("성남", 2), ("동탄", 2)] {
             assert_eq!(entrances().filter(|e| e.station == station && own(e)).count(), count, "{station}");
         }
     }

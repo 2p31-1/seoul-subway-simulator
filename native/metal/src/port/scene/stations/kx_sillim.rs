@@ -883,7 +883,7 @@ mod tests {
 
     #[test]
     fn every_exit_of_the_line_has_the_white_roof() {
-        assert_eq!(entrances().filter(|e| own(e)).count(), 10);
+        assert_eq!(entrances().filter(|e| own(e)).count(), 11);
     }
     #[test]
     fn benches_keep_inside_the_platform() {
