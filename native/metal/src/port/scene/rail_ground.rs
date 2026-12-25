@@ -490,7 +490,7 @@ pub fn bank_texels() -> Vec<u8> {
     }
     texels
 }
-const RAIL_BANK: Mat = mat("rail-bank");
+pub const RAIL_BANK: Mat = mat("rail-bank");
 static BANK: LazyLock<Material> = LazyLock::new(|| {
     let map = Texture {
         srgb: true,
@@ -599,7 +599,7 @@ fn on_bore<'a>(c: &'a Course, a: f64, z: f64, axis: Axis<'a>) -> impl Fn(f64) ->
     }
 }
 /// The profile of one side: mirrored and reversed for side -1.
-fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
+pub fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
     let mut points: Vec<ProfilePoint> = profile.iter().map(|[x, y, k]| [side * x, *y, *k]).collect();
     if side <= 0. {
         points.reverse();

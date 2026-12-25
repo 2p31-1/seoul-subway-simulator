@@ -566,6 +566,36 @@ impl Batch {
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
             }
         }
+        let mut kept = vec![];
+        if let Some(bore) = super::byeongjeom_dive::Hollow::near(self, key, [a, b]) {
+            let mut whole = vec![true; rings * span];
+            for i in 1..rings {
+                for j in 1..span {
+                    let index = i * span + j;
+                    let corners = [index - span - 1, index - span, index - 1, index].map(|v| out[v]);
+                    if let Some(rest) = bore.cut(&corners) {
+                        whole[index] = false;
+                        kept.push(rest);
+                    }
+                }
+            }
+            if !kept.is_empty() {
+                self.mesh(key, |g| {
+                    let first = g.vertices.len() as u32;
+                    g.vertices.append(&mut out);
+                    for index in (span..rings * span).filter(|v| v % span > 0 && whole[*v]) {
+                        let quad = [index - span - 1, index - span, index, index - span - 1, index, index - 1];
+                        g.indices.extend(quad.map(|v| first + v as u32));
+                    }
+                    for (mut vertices, indices) in kept {
+                        let first = g.vertices.len() as u32;
+                        g.vertices.append(&mut vertices);
+                        g.indices.extend(indices.into_iter().map(|v| first + v));
+                    }
+                });
+                return;
+            }
+        }
         self.mesh(key, |g| {
             let first = g.vertices.len();
             g.vertices.append(&mut out);
