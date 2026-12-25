@@ -855,7 +855,7 @@ impl RailWorld {
         self.boards.take_discarded();
         let signals = state::signals(sim, &self.estimates);
         let cars = if self.track.values().any(|t| t.tongues.is_some()) { self.others.cars() } else { vec![] };
-        let trains = points::Trains { position: sim.position, half: c.half_train, signals: sim.signals.as_ref(), time: signals.service_time, cars: &cars };
+        let trains = points::Trains { course: c, position: sim.position, half: c.half_train, signals: sim.signals.as_ref(), time: signals.service_time, cars: &cars };
         for track in self.track.values_mut() {
             if let Some(lamps) = &mut track.lamps
                 && let Some(range) = lamps.update(&signals)
