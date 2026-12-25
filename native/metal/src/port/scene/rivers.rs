@@ -4,12 +4,13 @@
 //! The branches for lines outside Seoul (Warren trusses, levees) are not
 //! ported. The bridges themselves come from `seoul_bridges` and `magok`.
 use super::materials::LightMode;
+use crate::seoul::environment::Weather;
 use super::gyeongan::gyeongan_water;
 use super::riverside::{HAN_LEVEL, SeoulWater, seoul_water, water_level};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js::{self, PI};
-use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
+use crate::material::{Mat, Material, Param, Program, Side, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Model};
 use std::sync::Arc;
 
@@ -167,12 +168,18 @@ impl Rivers {
         self.sections.iter().map(move |s| s.level != HAN_LEVEL && s.a < d + 2160. && s.b > d - 2160.)
     }
     /// `phase` and `tint` of the shader.
-    pub fn light(&self, kit: &Surfaces, time: f64, mode: LightMode) {
-        let tint = Color::of(match mode {
+    pub fn light(&self, kit: &Surfaces, time: f64, mode: LightMode, weather: Weather) {
+        let mut tint = Color::of(match mode {
             LightMode::Day => 0xe0efff,
             LightMode::Dusk => 0xc5a18e,
             LightMode::Night => 0x223043,
         });
+        // The river has the colour of the sky: blue in the sun, but slate grey
+        // under a closed one (2014 photo of Jayang, record 1020).
+        if !WEB_LOOK && mode == LightMode::Day && weather != Weather::Clear {
+            let dim = if weather == Weather::Rain { 0.78 } else { 0.92 };
+            tint = rgb(1.17 * dim, 0.90 * dim, 0.76 * dim);
+        }
         kit.edit(WATER, false, |m| {
             m.set_param("phase", time % 2056.);
             m.set_param("tint", vec![tint.r, tint.g, tint.b]);

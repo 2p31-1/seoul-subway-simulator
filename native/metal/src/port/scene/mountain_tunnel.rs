@@ -294,7 +294,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let next = Cell::new(0);
         let height = |_: f64, _: f64, _: f64| heights[next.replace(next.get() + 1)];
         let lum = |s: f64, x: f64, _: f64| 1. + 0.19 * js::cos(x * 0.63 + s * 0.42) + 0.14 * js::sin(s * 0.3 - x * 0.4);
-        b.sweep_with(Mat::STONE, lo, hi, points, color, 4., step, Sweep { lum: Some(&lum), uv_origin: d, height: Some(&height), ..Default::default() });
+        b.sweep_with(super::season::turf(b, Mat::STONE), lo, hi, points, color, 4., step, Sweep { lum: Some(&lum), uv_origin: d, height: Some(&height), ..Default::default() });
     };
     surface(0.5, reach, &profile, &|row, j, level| slope(row, profile[j][0], profile[j][1], level), 0x5e9073, 3.);
     // Sink the bridge seat into the ground without drawing a face across
