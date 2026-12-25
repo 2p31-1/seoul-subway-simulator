@@ -260,6 +260,8 @@ pub mod suin_hall;
 pub mod ksb_survey;
 pub mod ksb_bundang;
 pub mod ksb_yongin;
+pub mod ksb_suwon;
+pub mod ksb_incheon;
 pub mod tiles;
 pub mod wall_patterns;
 pub mod wall_dashes;

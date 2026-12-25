@@ -20,7 +20,7 @@ use crate::scene::subway_entrances::Entrance;
 
 /// Called when the common hall stands.
 pub fn hall(b: &Batch, id: &str, upper: &Upper) {
-    if WEB_LOOK || b.course.line.code != "Kd" || upper.hall.windows.is_some() || upper.hall.doors {
+    if WEB_LOOK || b.course.line.code != "Kd" || upper.hall.windows.is_some() {
         return;
     }
     let build = match id {
@@ -54,9 +54,9 @@ fn sunae(room: &mut Room) {
     room.vending(Left, 13., &[0x6b4a36, YELLOW]);
     stand(room, Left, 15.4, 1.5, photo_booth);
     // 46735.
-    stand(room, End, 0., 2.6, |s| s.shop(2.6, "#6a7076", "편의점", 0x7d8387));
+    stand(room, End, -0.9, 2.6, |s| s.shop(2.6, "#6a7076", "편의점", 0x7d8387));
     // 35346.
-    stand(room, End, 2.6, 1.9, |s| s.bench(1.8));
+    stand(room, End, 1.4, 1.7, |s| s.bench(1.6));
 }
 fn jeongja(room: &mut Room) {
     // 39100.
@@ -118,8 +118,8 @@ fn jukjeon(room: &mut Room) {
     // 35343.
     room.vending(Left, 13., &[YELLOW]);
     // The pink door and the bamboo in the tiles beside it (39961).
-    stand(room, Left, 14.6, 1.2, |s| s.doorway(0xd58fa6, "수유방"));
-    stand(room, Left, 16.2, 1.7, bamboo);
+    stand(room, Right, 1.4, 1.2, |s| s.doorway(0xd58fa6, "수유방"));
+    stand(room, Left, 14.6, 1.7, bamboo);
     // 34493, 30447.
     stand(room, End, 0., 2.9, bright_wall);
 }
