@@ -1,7 +1,7 @@
 //! 지도의 측선이 땅에서 뜨지 않고 서로 이어지는지 본다. 자리와 모양은 그려지는
 //! 그대로 읽는다. 측선은 배경이고 열차가 다니지 않는다.
 use super::{land, lines};
-use seoul_port::material::{Mat, Surfaces};
+use seoul_port::material::{Mat, Surfaces, mat};
 use seoul_port::model::Model;
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
@@ -48,7 +48,7 @@ fn side_tracks_lie_on_the_ground_and_join() {
                 land.sidetracks(&b, cell);
                 let model = b.finish();
                 let walls: HashMap<_, _> = placed(&model, Mat::SEOUL_PIER).into_iter().map(|m| (middle(&m), m)).collect();
-                for bed in placed(&model, Mat::STONE) {
+                for bed in placed(&model, mat("yard-ballast")) {
                     beds += 1;
                     let foot = walls.get(&middle(&bed)).unwrap_or(&bed);
                     let [across, up, along, at] = *foot;
@@ -71,7 +71,7 @@ fn side_tracks_lie_on_the_ground_and_join() {
                     }
                 }
                 // The bright heads of the rails, without the overlap at both ends.
-                for [_, _, along, at] in placed(&model, Mat::STEEL).into_iter().filter(|m| (long(m[1]) - 0.018).abs() < 1e-4) {
+                for [_, _, along, at] in placed(&model, Mat::CHROME).into_iter().filter(|m| (long(m[1]) - 0.018).abs() < 1e-4) {
                     let share = 0.5 * (1. - 0.04 / long(along));
                     let normal = [along[2], -along[0]].map(|v| v / along[0].hypot(along[2]));
                     for sign in [-share, share] {

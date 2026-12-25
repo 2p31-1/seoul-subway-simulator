@@ -1554,13 +1554,15 @@ impl SeoulLand {
             }
         }
         for s in [-1., 1.] {
-            block(Mat::STEEL, 0., s * 0.751, 0.513, v3(0.088, 0.141, span + 0.04), 0x714b39);
-            block(Mat::STEEL, 0., s * 0.751, 0.584, v3(0.069, 0.018, span + 0.04), 0xb5aa98);
+            // 본선의 레일과 같은 재질과 색이다.
+            block(Mat::RAIL_WEB, 0., s * 0.751, 0.513, v3(0.088, 0.141, span + 0.04), 0x724c36);
+            block(Mat::CHROME, 0., s * 0.751, 0.584, v3(0.069, 0.018, span + 0.04), 0xd7c9b5);
         }
         let count = (span / 0.71).ceil();
         for n in 0..count as i32 {
             let t = ((n as f64 + 0.5) / count - 0.5) * span;
-            block(Mat::SLEEPER, t, 0., 0.39, v3(2.34, 0.13, 0.22), 0x817669);
+            // 0.17 m보다 높아야 셰이더가 콘크리트 침목으로 보고 레일 옆의 녹과 때를 입힌다. 윗면은 0.455 m다.
+            block(Mat::SLEEPER, t, 0., 0.365, v3(2.47, 0.18, 0.26), 0x8c857a);
         }
     }
     // Decks and approach streets must change detail on the same 250 m

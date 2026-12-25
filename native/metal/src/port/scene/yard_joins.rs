@@ -437,9 +437,9 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
                 P(q + 0.014, -0.14),
                 P(q + 0.067, -0.163),
             ];
-            b.sweep_with(Mat::GRIME, from, to, &web, 0x6e4632, 1., 1.25, along());
+            b.sweep_with(Mat::RAIL_WEB, from, to, &web, 0x724c36, 1., 1.25, along());
             let head = [P(q - 0.034, -0.019), P(q - 0.0335, 0.), P(q + 0.0335, 0.), P(q + 0.034, -0.019)];
-            b.sweep_with(Mat::CHROME, from, to, &head, 0xcac8bb, 1., 1.25, along());
+            b.sweep_with(Mat::CHROME, from, to, &head, 0xd7c9b5, 1., 1.25, along());
         }
         let mut i = (from / 0.625).ceil();
         while i * 0.625 < to {
@@ -450,7 +450,7 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
                 continue;
             }
             let yaw = js::atan((x(d + 0.3) - x(d - 0.3)) / 0.6);
-            b.box_r(Mat::SLEEPER, d, q, -0.215 + rise(d), 2.41, 0.121, 0.23, 0x9b9489, -yaw, 0., 0.);
+            b.box_r(Mat::SLEEPER, d, q, -0.2445 + rise(d), 2.47, 0.18, 0.26, 0x8c857a, -yaw, 0., 0.);
         }
         if js::max_of(join.rise.iter().map(|r| r.abs())) <= 0.4 {
             aerial(b, from, to, &x);

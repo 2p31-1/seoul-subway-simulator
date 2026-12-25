@@ -336,6 +336,10 @@ pub fn inner_ends(c: &Course) -> Vec<f64> {
     ends.extend(inner_forks(c, &ends));
     ends
 }
+/// 안쪽의 두 선로가 본선에서 갈라지는 분기기의 후보. 줄기가 직접 그리므로 다른 노선의 분기기로는 나오지 않는다.
+pub fn inner_toes(c: &Course) -> Vec<f64> {
+    if c.line.code != "Kc" || c.track.lane.is_some() { vec![] } else { inner_ends(c) }
+}
 /// 안쪽의 두 선로가 저마다 본선에서 갈라지는 자리. 조각이 이 자리를 걸치면 레일이 빈다.
 fn inner_forks(c: &Course, ends: &[f64]) -> Vec<f64> {
     struct Forks(Vec<f64>);

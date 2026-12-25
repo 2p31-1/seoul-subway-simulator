@@ -172,6 +172,7 @@ struct Turnouts(Vec<Turnout>);
 pub fn turnouts(c: &Course) -> &[Turnout] {
     &c.memo.peek(|| {
         let mut list = station_turnouts(c);
+        list.extend(inner_turnouts(c, &list));
         if c.line.shared {
             list.extend(line_forks(c).iter().map(|f| {
                 let main = if f.far { Road::Gap } else { Road::Own };
@@ -185,6 +186,28 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
         }
         Turnouts(list)
     }).0
+}
+/// 줄기의 장면이 직접 그리는 안쪽 두 선로의 분기기. 대곡 서쪽에서 서해선이 갈라지는 곳이다.
+fn inner_turnouts(c: &Course, known: &[Turnout]) -> Vec<Turnout> {
+    const LONGEST: f64 = 130.;
+    let mut out: Vec<Turnout> = vec![];
+    for toe in crate::seoul::map::inner_toes(c) {
+        for (main, branch) in [(Road::Own, Road::Siding), (Road::Gap, Road::Far)] {
+            let apart = |d: f64| (branch.at(c, d) - main.at(c, d)).abs();
+            for way in [-1., 1.] {
+                // 텅레일 쪽으로는 붙어 있고, 다른 쪽으로는 차량 한 대만큼 벌어져야 분기기다.
+                if apart(toe) > 0.1 || apart(toe - way * 4.) > 0.05 {
+                    continue;
+                }
+                let Some(end) = js::through(10., LONGEST, 1.).map(|u| toe + way * u).find(|d| apart(*d) > 2.2) else { continue };
+                let twice = |t: &Turnout| t.main == main && (t.start - toe).abs() < 20. && (t.end - t.start) * way > 0.;
+                if !known.iter().chain(&out).any(twice) {
+                    out.push(Turnout { start: toe, end, main, branch, moves: true });
+                }
+            }
+        }
+    }
+    out
 }
 fn station_turnouts(c: &Course) -> Vec<Turnout> {
     let mut list = vec![];

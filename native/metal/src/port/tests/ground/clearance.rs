@@ -453,7 +453,7 @@ impl<'a> Ride<'a> {
             let b = Batch::new(self.c, &self.kit, "");
             land.sidetracks(&b, cell);
             let model = b.finish();
-            let heads = model.draws.iter().filter(|o| o.material == Mat::STEEL).flat_map(|o| &o.instances);
+            let heads = model.draws.iter().filter(|o| o.material == Mat::CHROME).flat_map(|o| &o.instances);
             let ends = heads.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| (m[1][1].abs() - 0.018).abs() < 2e-3);
             let list = ends.map(|m| {
                 let ([u, _, v], [x, _, z]) = (m[2], m[3]);
