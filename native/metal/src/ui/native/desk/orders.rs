@@ -6,12 +6,19 @@ use crate::{
 };
 
 impl Desk<'_, '_> {
-    /// `small`: the buttons are those of `touch`, which has its own one to
-    /// answer and its branches below the next stop.
-    pub(super) fn subtitles(&mut self, small: bool, insets: [f32; 4], message: f32) {
+    /// `show.bare`: the buttons are those of `touch`, which has its own one to
+    /// answer and its branches below the next stop. Returns the column.
+    pub(super) fn subtitles(&mut self, show: &Show) -> Option<usize> {
+        let (small, insets, message) = (show.bare, show.insets, show.message);
         let call = orders::call(self.t, self.s.rate);
-        if call.is_none() && self.s.caption.is_empty() {
-            return;
+        // Also without the words the driver has to answer.
+        let answer = call.as_ref().is_some_and(|c| c.open) && !small;
+        // Passengers hear the radio in the cab alone.
+        let heard = self.t.mode == Mode::Drive || self.s.view == View::Cab;
+        let call = call.filter(|_| heard && !show.mute_radio);
+        let caption = if show.sample && self.s.caption.is_empty() { "자막이 이 높이에 나옵니다." } else { &self.s.caption };
+        if call.is_none() && caption.is_empty() && !answer {
+            return None;
         }
         let Window { width, height, .. } = self.w;
         let size = (0.012 * width).clamp(12., 16.);
@@ -37,18 +44,17 @@ impl Desk<'_, '_> {
         if message > 0. {
             top = top.max(message + 6.);
         }
-        let Some(call) = call else {
-            self.ui.text(Style { shift: [-0.5, 0.], ..style.absolute_at([Px(top), Auto, Auto, Part(0.5)]) }, &self.s.caption);
-            return;
-        };
-        let column = Style { align: Align::Center, ..COLUMN.gaps(6.) };
+        let z = if show.sample { 105 } else { 0 };
+        let column = Style { align: Align::Center, z, ..COLUMN.gaps(6.) };
         let at = self.ui.tree.enter(column.absolute_at([Px(top), Px(0.), Auto, Px(0.)]));
-        if !self.s.caption.is_empty() {
-            self.ui.text(style, &self.s.caption);
+        if !caption.is_empty() {
+            self.ui.text(style, caption);
         }
-        let who = t.weight(700.).color(css("#8fd0ff"));
-        self.ui.rich(style, &[Span(call.who, who), Span("  ", t), Span(call.text, t)]);
-        if call.open && !small {
+        if let Some(call) = &call {
+            let who = t.weight(700.).color(css("#8fd0ff"));
+            self.ui.rich(style, &[Span(call.who, who), Span("  ", t), Span(call.text, t)]);
+        }
+        if answer {
             let back = AMBER.mix(css("#ffcd76"), self.ui.over(Act::Answer));
             let button = MIDDLE.height(34.).gaps(8.).pad(sides(0., 14.)).round(9.).fill(back);
             let ink = css("#201807");
@@ -59,5 +65,6 @@ impl Desk<'_, '_> {
             });
         }
         self.ui.tree.leave(at);
+        Some(at)
     }
 }
