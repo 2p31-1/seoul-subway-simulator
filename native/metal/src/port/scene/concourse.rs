@@ -488,6 +488,8 @@ struct Paints {
     dado_top: Option<f64>,
     /// Deep pyramids in a concrete ceiling.
     coffer: bool,
+    /// Ceiling panels pressed with rings.
+    boss: bool,
     /// Height of a barrel over the open area between the columns.
     arch: Option<f64>,
     /// One large feature in the ceiling of the open area.
@@ -2179,7 +2181,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let bright = |d: f64, _: f64, _: f64| roof_light * (2.2 + 0.12 * js::cos((d - gate) * PI / 1.5));
     let panels = |u: f64, v: f64, l: f64, r: f64, h: f64| {
         let glow = Sweep { lum: Some(&bright), ..Sweep::default() };
-        let (deck, pitch) = if rail.is_some_and(|r| r.boss) { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
+        let (deck, pitch) = if paint.boss || rail.is_some_and(|r| r.boss) { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
         b.sweep_with(deck, u, v, &[P(l, h), P(r, h)], lid, pitch, 1.5, glow);
     };
     // The disc of Onam has no column under it (#23530).
