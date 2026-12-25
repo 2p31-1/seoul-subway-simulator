@@ -122,9 +122,14 @@ fn grip(sim: &Simulation, car: usize) -> Grip {
 }
 fn signal(sim: &Simulation) -> Signal {
     let Some(cab) = sim.signals.as_ref().map(|s| &s.cab) else { return Signal::default() };
-    let shown = !matches!(cab.control, Control::Ats | Control::MetroAts | Control::Mixed);
     // Free road is a speed like any other to the chime.
-    Signal { alarm: cab.alarm.is_some(), limit: cab.limit.min(999.), shown }
+    Signal { alarm: cab.alarm.is_some(), limit: cab.limit.min(999.), shown: coded(cab.control) }
+}
+/// Whether the speed comes in steps, one for a block. By ATS it is that of the
+/// signal beside the track, and by ATP and CBTC it follows the train ahead
+/// kilometre by kilometre.
+fn coded(control: Control) -> bool {
+    matches!(control, Control::Atc | Control::Ato)
 }
 
 pub fn around(sim: &Simulation, view: &View, fall: Fall, volume: f64, screens: Option<&Screens>) -> Around {
@@ -201,6 +206,14 @@ mod tests {
         let course = Arc::new(Course::new(&plan.line, 1., &tracks));
         let view = View::new(&course, Mode::Cab, 1.6);
         (Simulation::new(course, Arc::new(plan), simulation::Mode::Ride).unwrap(), view)
+    }
+
+    #[test]
+    fn only_speed_codes_are_told_by_a_chime() {
+        use crate::scene::wayside_plan::control_at;
+        let told = |line, a, b| coded(control_at(line, a, b));
+        assert!(told("K3", "320", "321") && told("K7", "720", "721"));
+        assert!(!told("Kc", "K120", "K121") && !told("K1", "140", "141") && !told("K2", "220", "221") && !told("Kn", "1", "2"));
     }
 
     #[test]
