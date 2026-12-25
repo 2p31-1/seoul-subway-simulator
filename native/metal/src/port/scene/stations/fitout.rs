@@ -236,6 +236,9 @@ pub struct Fit {
     pub red: bool,
     /// The triangles lie on the stone behind the studs.
     pub behind: bool,
+    /// From the middle of a door of Korail to the outer triangles and to the end
+    /// of the studs. Tiles are 0.30 m.
+    pub wings: [f64; 2],
     /// Every second wall panel in another stone.
     pub second: Option<u32>,
     pub stripe: Option<Stripe>,
@@ -364,6 +367,7 @@ pub const FIT: Fit = Fit {
     pad: 0xfff0dc,
     red: false,
     behind: false,
+    wings: [0.6, 0.9],
     second: None,
     stripe: None,
     core: None,
@@ -948,7 +952,7 @@ impl Room<'_> {
             b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
         }
     }
-    /// Six studded slabs in one row before each door, with three triangles: the
+    /// Six studded slabs (seven at Gosaek and Omokcheon) in one row before each door, with three triangles: the
     /// middle one points away from the train, the outer two at it (Gaepo-dong,
     /// Jeongja, Bojeong, Maegyo and twenty more). The distance from the edge is
     /// that of the stations on the surface, an estimate.
@@ -959,6 +963,7 @@ impl Room<'_> {
         let c = &b.course;
         let at = |u: f64| edge + s * u;
         let pad = tint(fit.pad, 0.9);
+        let [wing, half] = fit.wings;
         if &*st.stop.code == "K409" {
             // Pangyo has a ribbed line of its own farther in.
             b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
@@ -975,12 +980,12 @@ impl Room<'_> {
                 let d = if far { c.shift_beside(centre, -off) } else { c.shift(centre, -off) };
                 let row = [P(at(NEAR), f + 0.014), P(at(FAR), f + 0.014)];
                 if fit.red {
-                    b.sweep(mat("door-studs"), d - 0.9, d + 0.9, &row, 0xb9626b, 0.304, 2.);
+                    b.sweep(mat("door-studs"), d - half, d + half, &row, 0xb9626b, 0.304, 2.);
                 } else {
-                    b.sweep(self.studs(), d - 0.9, d + 0.9, &row, pad, 0.3, 2.);
+                    b.sweep(self.studs(), d - half, d + half, &row, pad, 0.3, 2.);
                 }
                 for o in [-1., 0., 1.] {
-                    let q = d + o * 0.62;
+                    let q = d + o * wing;
                     let (base, tip) = if o == 0. { (NEAR, 0.21) } else { (FAR, -0.21) };
                     b.sweep_with(
                         Mat::PAINT,

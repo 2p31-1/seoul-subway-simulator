@@ -69,6 +69,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // Gangnam-gu Office: speckled granite on the walls and the wide columns, dark
         // bars in the floor.
         "K213" => Fit {
+            wings: [0.75, 0.9],
             veins: true,
             grain: true,
             wall: 0xb0b1b3,
@@ -84,6 +85,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // Seonjeongneung: speckled granite, a dark slab spreading behind each board,
         // amber and slate floor squares.
         "K214" => Fit {
+            wings: [0.75, 0.9],
             grain: true,
             wall: 0xb0b1b3,
             panel: [1.2, 0.6],
@@ -379,6 +381,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             Fit { median: Some(SHAFT), wall: 0xe1dcd7, core: Some(0xd8bdb9), floor: 0xc0bab2, dado: Some((1.28, 0x6a6668)), columns: Some(Columns { pitch: 9.6, ..WHITE }), ..SUWON }
         }
         "K246" => Fit {
+            wings: [0.9, 1.05],
             smoke: true,
             upright: true,
             floor: 0xc5beb4,
@@ -390,6 +393,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // Omokcheon: a low mid-grey foot and a short grey course behind each board
         // (photographs 370, 100 and 42899).
         "K247" => Fit {
+            wings: [0.9, 1.05],
             upright: true,
             floor: 0xc8c1b9,
             dado: Some((0.82, 0x83817d)),
@@ -403,10 +407,11 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // Sungui and Sinpo: four curved stone ribs in one bay of the wall, blue glass
         // between them at Sinpo (photographs 3036, 30119, 382 and 25260).
         "K270" => Fit { ribs: Some((0x9a9b99, 0x82868a)), ..SUIN },
-        "K271" => Fit { ribs: Some((0x9a9b99, 0x5f9cc0)), ..SUIN },
+        "K271" => Fit { wings: [0.75, 0.9], ribs: Some((0x9a9b99, 0x5f9cc0)), ..SUIN },
         // Incheon: brick arches along the middle of the island, and a dark line in
         // the floor along the panels round the stairs (383).
         "K272" => Fit {
+            wings: [0.75, 0.9],
             trim: Some(0x55565a),
             upright: false,
             arcade: true,
