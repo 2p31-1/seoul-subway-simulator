@@ -197,6 +197,17 @@ pub fn control_at(line: &str, previous: &str, next: &str) -> Control {
         _ => Control::Ato,
     }
 }
+/// What the cab monitor calls the equipment at `d`. None where the name depends on the train.
+pub fn signal_name(c: &Course, d: f64) -> Option<&'static str> {
+    let s = c.before(d);
+    let t = c.stations.get(s.index + 1)?;
+    match control_at(&c.line.code, &s.stop.code, &t.stop.code) {
+        Control::Ats | Control::MetroAts => Some("ATS"),
+        Control::Atc => Some("ATC"),
+        Control::Atp => Some("ATP"),
+        _ => None,
+    }
+}
 /// The trains of the Suin–Bundang Line between Wangsimni and Cheongnyangni.
 fn on_jungang(line: &str, previous: &str, next: &str) -> bool {
     line.starts_with("Kd") && [previous, next].iter().all(|code| matches!(*code, "K209" | "K210"))

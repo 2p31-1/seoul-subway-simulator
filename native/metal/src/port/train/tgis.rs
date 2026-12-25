@@ -34,6 +34,7 @@ pub struct CabState<'a> {
     pub ato: bool,
     pub brakes: Option<&'a BrakeBlend>,
     pub changeover: Option<&'a ChangeoverState>,
+    pub signal: Option<&'static str>,
 }
 const WHITE: Ink = css("#f2f5f5");
 const BLACK: Ink = css("#0b0c10");
@@ -218,12 +219,12 @@ fn cylinder(s: &CabState, i: usize) -> Text {
 fn signalling(s: &CabState) -> &'static str {
     match s.changeover {
         Some(c) => c.signal.name(),
-        None => match s.train.code.as_str() {
+        None => s.signal.unwrap_or(match s.train.code.as_str() {
             "K2" => "ATP",
             "K1" | "Kc" | "Kd" | "Kf" | "Kh" => "ATS",
             "Ki" => "ATP",
             _ => "ATC",
-        },
+        }),
     }
 }
 fn clock(s: &CabState) -> String {

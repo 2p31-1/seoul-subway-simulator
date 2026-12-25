@@ -1018,6 +1018,8 @@ pub struct PrintState<'a> {
     pub clock: Option<f64>,
     pub display: Option<&'a CabDisplay>,
     pub changeover: Option<&'a ChangeoverState>,
+    /// What the train is signalled by here, for lines without a changeover to operate.
+    pub signal: Option<&'static str>,
     pub brakes: Option<&'a BrakeBlend>,
 }
 
@@ -1055,6 +1057,7 @@ struct CabKey {
     /// The clock of the monitors other than those of Lines 2-8.
     second: Option<f64>,
     changeover: Option<ChangeoverKey>,
+    signal: Option<&'static str>,
     brakes: Option<Vec<i32>>,
 }
 
@@ -1144,6 +1147,7 @@ impl PrintState<'_> {
             clock: None,
             display: None,
             changeover: None,
+            signal: None,
             brakes: None,
         }
     }
@@ -1366,6 +1370,7 @@ impl Prints {
             distance: distances.then(|| shown_distance(remaining)),
             second: now.filter(|_| spec.code.starts_with('K') && !metro_desk(&spec.code)).map(f64::floor),
             changeover: s.changeover.map(changeover_key),
+            signal: s.signal,
             brakes: s.brakes.map(brake_key),
         };
         let same = self.travel.as_ref() == Some(&travel);
@@ -1390,6 +1395,7 @@ impl Prints {
             ato: s.display.is_some_and(|d| d.ato),
             brakes: s.brakes,
             changeover: s.changeover,
+            signal: s.signal,
         };
         if airport {
             airport_display(&self.pen, &state);
