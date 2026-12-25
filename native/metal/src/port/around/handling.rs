@@ -18,7 +18,7 @@ pub struct Signal {
     pub alarm: bool,
     /// Allowed speed in km/h, 0 without such equipment.
     pub limit: f64,
-    /// The cab shows it, and tells when it changes.
+    /// The cab shows speed codes, and tells when another one comes.
     pub shown: bool,
 }
 

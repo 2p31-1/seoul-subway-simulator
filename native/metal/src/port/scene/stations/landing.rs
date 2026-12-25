@@ -7,13 +7,25 @@ use crate::geom::Vector3;
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
-use crate::scene::geometry::Batch;
+use crate::scene::geometry::{Batch, P};
+use crate::scene::platform_finish::{CEILING, CEILING_PITCH, GLOSS_PAVING};
 use std::sync::RwLock;
 
 /// Height of the last tread of the usual stairs.
 pub const FLOOR: f64 = 7.62;
 /// From the floor to the ceiling.
 pub const HEAD: f64 = 2.8;
+/// Pale stone of the floors.
+pub const STONE: u32 = 0xc9c8c3;
+
+/// Polished slabs, as in the halls of `concourse`.
+pub fn paving(b: &Batch, [a, z]: [f64; 2], [left, right]: [f64; 2], y: f64, color: u32) {
+    b.sweep(GLOSS_PAVING, a, z, &[P(left, y), P(right, y)], color, 2.4, 3.2);
+}
+/// White panels just under a ceiling.
+pub fn ceiling(b: &Batch, [a, z]: [f64; 2], [left, right]: [f64; 2], y: f64) {
+    b.sweep(CEILING, a, z, &[P(left, y - 0.01), P(right, y - 0.01)], 0xe9e9e6, CEILING_PITCH, 3.2);
+}
 
 /// Where the rooms built so far lie on the map.
 #[derive(Default)]
@@ -124,10 +136,11 @@ impl Landing {
     pub fn shell(&self, b: &Batch, head: f64) {
         let &Self { d: [a, z], x: [left, right], floor, .. } = self;
         self.pieces([a, z], [left, right], |[u, v], [l, r]| {
-            b.box_(Mat::GRANITE, (u + v) / 2., (l + r) / 2., floor - 0.01, r - l, 0.02, v - u, 0xc9c8c3);
+            paving(b, [u, v], [l, r], floor, STONE);
         });
         let (mid, wide) = ((left + right) / 2., right - left);
         b.box_(Mat::BASE, (a + z) / 2., mid, floor + head + 0.05, wide, 0.1, z - a, 0xe4e4e0);
+        ceiling(b, self.d, self.x, floor + head);
         self.rails(b);
         keep_room(b, self.d, self.x, self.floor);
     }
@@ -189,12 +202,19 @@ impl Hollow {
         }
     }
 }
-/// Four walls instead of a solid block `w` wide and `l` long.
+/// Four walls instead of a solid block `w` wide and `l` long. `windows` are the
+/// ends across the line and upwards of openings in the walls across the line.
+/// `across` is the colour of those walls and `color` that of the others.
 #[allow(clippy::too_many_arguments)]
-pub fn walls(b: &Batch, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, color: u32) {
+pub fn walls(b: &Batch, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, [across, color]: [u32; 2], windows: &[[[f64; 2]; 2]]) {
     const THICK: f64 = 0.2;
+    let through: Vec<Block> = windows.iter().map(|&[x, y]| [[d - l, d + l], x, y]).collect();
     for s in [-1., 1.] {
-        b.box_(key, d + s * (l - THICK) / 2., x, y, w, h, THICK, color);
+        let q = d + s * (l - THICK) / 2.;
+        let block = [[q - THICK / 2., q + THICK / 2.], [x - w / 2., x + w / 2.], [y - h / 2., y + h / 2.]];
+        for [[a, z], [p, r], [low, high]] in carve(block, &through) {
+            b.box_(key, (a + z) / 2., (p + r) / 2., (low + high) / 2., r - p, high - low, z - a, across);
+        }
         b.box_(key, d, x + s * (w - THICK) / 2., y, THICK, h, l - 2. * THICK, color);
     }
 }

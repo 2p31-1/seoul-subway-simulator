@@ -441,6 +441,21 @@ pub fn beam_end(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> Option<
     let inner = roads.iter().map(|[r, _]| (road - r) * side).filter(|t| *t > 0.02).reduce(js::min)?;
     (inner >= 3.4).then_some(road - side * inner / 2.)
 }
+/// Where a portal over `rails` has to open for higher roads that run between them, as the
+/// Gyeongui Line does through the yard north of Yongsan: the ends of the beams on both sides.
+pub fn beam_gaps(c: &Course, d: f64, rails: &[f64]) -> Vec<[f64; 2]> {
+    let mut rails = rails.to_vec();
+    js::sort_by(&mut rails, |p, q| p - q);
+    let others = neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| [r.axis(c, d), r.rise(c, d)]).collect::<Vec<_>>();
+    let mains = open_roads(c, d).into_iter().flatten();
+    let high: Vec<f64> = others.into_iter().chain(mains).filter(|[_, up]| (0.7..8.).contains(up)).map(|r| r[0]).collect();
+    let gap = |pair: &[f64]| {
+        let within = || high.iter().copied().filter(|x| *x > pair[0] + 0.02 && *x < pair[1] - 0.02);
+        let (first, last) = (within().reduce(js::min)?, within().reduce(js::max)?);
+        (first - pair[0] >= 3.4 && pair[1] - last >= 3.4).then_some([(pair[0] + first) / 2., (last + pair[1]) / 2.])
+    };
+    rails.windows(2).filter_map(gap).collect()
+}
 /// The same for the express pair and the mains that Line 1 lays beside its own pair.
 pub fn mains_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     open_roads(c, d)?.into_iter().find(|[axis, up]| js::abs(axis - x) < 1.7 && js::abs(*up) < 1.5).map(|[axis, _]| axis)
