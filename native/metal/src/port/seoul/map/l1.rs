@@ -435,12 +435,26 @@ pub fn rapid(c: &Course, d: f64) -> Pair {
 }
 /// 군포의 바깥 대피선 [하행, 상행]. 줄기가 그린다.
 fn loops(c: &Course, d: f64) -> Option<Pair> {
+    let t = gunpo(c, d).filter(|t| *t > GUNPO_UP[0][0] && *t < GUNPO[3][0])?;
+    Some([along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t)])
+}
+/// 군포가 가장 가까운 역인 곳에서, 군포에서 하행으로 잰 거리.
+fn gunpo(c: &Course, d: f64) -> Option<f64> {
     if c.line.code != "K1S" || !reference(c) {
         return None;
     }
     let st = c.nearest(d);
-    let t = d - st.d;
-    (st.stop.code == "P150" && t > GUNPO_UP[0][0] && t < GUNPO[3][0]).then(|| [along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t)])
+    (st.stop.code == "P150").then_some(d - st.d)
+}
+/// 군포에서 나란히 선 다른 열차의 좌우 거리. 완행에서는 바깥 대피선의 급행이고, 급행에서는 승강장의 완행이다.
+/// 대피선이 끝난 곳에서는 두 열차가 한 선로를 달린다.
+pub fn passed_at(c: &Course, d: f64) -> Option<f64> {
+    fn roads(c: &Course, d: f64) -> Option<[f64; 4]> {
+        seen(c, d, &roads).or_else(|| gunpo(c, d).map(|t| [along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t), 0., gap_at(c, d)]))
+    }
+    let [down, up, local_down, local_up] = roads(c, d)?;
+    let (outer, local) = if c.dir > 0. { (down, local_down) } else { (up, local_up) };
+    Some(if js::abs(outer) > js::abs(local) { outer } else { local })
 }
 /// 이 자리의 `open_roads` 앞의 둘이 대피선이고 뒤의 둘은 줄기가 옆 선로로 그리는 본선인가.
 pub fn on_loops(c: &Course, d: f64) -> bool {
@@ -1246,6 +1260,9 @@ mod tests {
             if let Some(r) = open_roads(&c, d).filter(|_| on_loops(&c, d)) {
                 assert!(js::abs(r[0][0] - down) + js::abs(r[1][0] - up) < 1e-9 && r[2][0] > 4. && r[3][0] < gap_at(&c, d) - 3.4, "{t} m {r:?}");
             }
+            let there = |own: usize| passed_at(&db.trunk("K1S")[own], if own == 0 { d } else { c.length - d }).unwrap();
+            // 완행에서 본 급행. 상행은 왼쪽이 바깥이라 부호가 뒤집힌다.
+            assert!(js::abs(there(0) - down) < 1e-9 && js::abs(js::abs(there(1)) - off[1]) < 0.1, "{t} m {:.2} {:.2} {off:?}", there(0), there(1));
             last = off;
         }
         assert!(last == [0.; 2]);

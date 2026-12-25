@@ -13,6 +13,7 @@ use crate::lines::{clamp, segment};
 use crate::seoul::calendar::service_clock;
 use crate::lines::{Journey, Network};
 use crate::seoul::service::{Call, Service, available, counterpart, opposing_calls, read_runs, runs_file};
+use crate::seoul::map::l1::passed_at;
 use crate::seoul::track_spacing::shared_route;
 use crate::seoul::trunk::refuge;
 use crate::train::fleet::get_train_spec;
@@ -250,7 +251,9 @@ impl Traffic {
                     let q = guil_axis(c, &g, p, if c.dir > 0. { 1. } else { 2. });
                     c.place(p, q.x * c.layout_sign(p), q.y)
                 }
-                None => c.place(p, if beside { siding_at(c, p) * c.layout_sign(p) } else { 0. }, 0.),
+                // The roads in the middle of Gunpo are the mains. The express goes around the platforms.
+                None if beside => c.place(p, passed_at(c, p).unwrap_or_else(|| siding_at(c, p)) * c.layout_sign(p), 0.),
+                None => c.place(p, 0., 0.),
             };
             let mut shown = Shown { updated: true, ..Shown::default() };
             for car in 0..self.cars {
@@ -263,7 +266,7 @@ impl Traffic {
                 shown.cars.push(CarPose { car, position: [pos.x, pos.y, pos.z], rotation });
             }
             let door = t.standing.map_or(0., |[since, left]| clamp((since - 1.).min(left - 3.) / 1.9, 0., 1.));
-            let side = c.door_side(station) * if beside && island_between(c, station) { -1. } else { 1. };
+            let side = c.door_side(station) * if beside && passed_at(c, station.d).is_none() && island_between(c, station) { -1. } else { 1. };
             shown.motion = Motion {
                 speed: t.v * 3.6,
                 left: if side > 0. { door } else { 0. },
