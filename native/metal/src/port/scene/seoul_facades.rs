@@ -220,6 +220,10 @@ fn crown(n: usize) -> Geometry {
 }
 const FOLIAGE_COLORS: [u32; 5] = [0xe4ead5, 0xdee5bb, 0xb5d5bd, 0xe1d99b, 0xadd0ac];
 
+/// Thickets below this height are bushes of leafy twigs. The cards are drawn for
+/// trees, and their bare branches look like loose sticks on a bush.
+const BUSH: f64 = 3.4;
+
 /// The web defaults are `width = height` and `thicket = false`.
 pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width: f64, thicket: bool) {
     // Weeping willows are rare in the upland forest. Keep them more
@@ -239,6 +243,13 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
             let kind = avenue_trees::mixed(v3(x, y, z), matches!(shade, 0xb5d5bd | 0xadd0ac));
             let width = js::min(width, height * 0.95) * (0.86 + girth * 0.2);
             avenue_trees::stand(b, kind, v3(x, y, z), [width, height * 0.93, 0.92], [turn, light]);
+        }
+        return;
+    }
+    if thicket && height < BUSH && b.kit.has(avenue_trees::WOOD) {
+        if !b.on_street(x, z, js::min(2.2, width * 0.18)) && !in_ramp(&b.course, x, z, 0.3) {
+            let evergreen = matches!(shade, 0xb5d5bd | 0xadd0ac);
+            avenue_trees::bush(b, evergreen, v3(x, y, z), [width * (0.86 + girth * 0.36), height * 0.78], [turn, light]);
         }
         return;
     }

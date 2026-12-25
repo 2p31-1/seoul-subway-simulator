@@ -85,9 +85,25 @@ impl Blocks {
         *kept = Arc::downgrade(&blocks);
         Ok(blocks)
     }
+    /// Whether a mapped building stands within `gap` metres of a point.
+    fn near(&self, x: f64, z: f64, gap: f64) -> bool {
+        let (u, v) = key(x, z);
+        let spots = [[0., 0.], [gap, 0.], [-gap, 0.], [0., gap], [0., -gap]];
+        (u - 1..=u + 1).flat_map(|i| (v - 1..=v + 1).map(move |j| (i, j))).flat_map(|k| self.tile(k)).any(|row| {
+            (row.x - x).abs().max((row.z - z).abs()) < (row.w + row.l) * 0.5 + gap + 2.
+                && spots.iter().any(|s| inside_building(row, x + s[0], z + s[1]))
+        })
+    }
     fn tile(&self, k: Key) -> &[SeoulBlock] {
         self.tiles.get(&k).map_or(&[], Vec::as_slice)
     }
+}
+
+/// Whether a tree at a point would grow through the wall of a mapped building.
+/// Buildings are cut back to 0.65 m from the carriageway, closer than the trees.
+pub fn beside_building(x: f64, z: f64, gap: f64) -> bool {
+    static BLOCKS: OnceLock<Option<Arc<Blocks>>> = OnceLock::new();
+    BLOCKS.get_or_init(|| Blocks::load().ok()).as_ref().is_some_and(|b| b.near(x, z, gap))
 }
 
 /// `land.skyline`: the bridges and the towers the records do not have.
