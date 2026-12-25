@@ -86,6 +86,14 @@ fn low_roads(c: &Course, d: f64) -> Option<f64> {
     }
     reference(c).then(|| -c.beside(d))
 }
+/// The four roads of the Gyeongin Line anywhere on its map, in the order of `CENTRES`,
+/// with the heights of their rails above those of this one. `None` without the map.
+pub fn gyeongin_axes(c: &Course, d: f64) -> Option<[Offset; 4]> {
+    let (roads, level) = (guil_roads(c, d)?, low_roads(c, d)?);
+    let high = |i: usize| if i == 0 { level } else { 0. };
+    let own = (0..4).min_by(|a, b| roads[*a].abs().total_cmp(&roads[*b].abs()))?;
+    Some(std::array::from_fn(|i| Offset { x: roads[i], y: high(i) - high(own) }))
+}
 pub fn guil_axis(c: &Course, g: &Guil, d: f64, i: f64) -> Offset {
     let t = (d - g.st.d) * c.dir;
     let fade = smoothstep(105., js::abs(g.st.d - g.entry), -t);

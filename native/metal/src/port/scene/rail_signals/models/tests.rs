@@ -10,7 +10,7 @@ const MOUNTS: [Mount; 4] = [Mount::Post, Mount::Shared, Mount::Hung, Mount::Grou
 
 fn kinds() -> Vec<Kind> {
     let mut out = vec![Kind::Main { lamps: 3 }, Kind::Main { lamps: 4 }];
-    out.extend([Kind::Repeater, Kind::RouteRows, Kind::RouteText, Kind::Calling]);
+    out.extend([Kind::Repeater, Kind::RouteRows, Kind::RouteText, Kind::RouteArrows, Kind::Calling]);
     for low in [false, true] {
         out.extend([false, true].map(|route| Kind::Shunt { low, route }));
     }
@@ -192,6 +192,7 @@ fn each_lamp_comes_once_and_in_order() {
     assert_eq!(bulbs(Kind::Repeater), [Upright, Slant, Level, Centre, Level, Slant, Upright]);
     assert_eq!(bulbs(Kind::RouteRows), [Row(1), Row(0), Centre, Row(2), Row(1)]);
     assert_eq!(bulbs(Kind::RouteText), [Letter]);
+    assert_eq!(bulbs(Kind::RouteArrows), [Row(2), Row(0)]);
     assert_eq!(bulbs(Kind::Calling), [Calling, Calling]);
     for low in [false, true] {
         assert_eq!(bulbs(Kind::Shunt { low, route: false }), [ShuntStop, ShuntGo]);

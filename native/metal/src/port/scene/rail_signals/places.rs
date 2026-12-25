@@ -98,7 +98,7 @@ pub(super) fn level(c: &Course, d: f64, road: f64) -> f64 {
 }
 /// The place of a post left of a road, clear of the trains on all of them. The same
 /// room as in `post_position`, for a head `half` to either side and `height` up.
-fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f64, rails: &[f64]) -> Option<f64> {
+pub(super) fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f64, rails: &[f64]) -> Option<f64> {
     let s = -dir;
     let train = &c.line.train;
     let lean = -height * js::sin(c.frame(d).roll) * c.layout_sign(d);
@@ -225,21 +225,24 @@ fn hung(c: &Course, h: &Signal, kind: Kind, low: f64) -> Option<f64> {
     let room = fit(c, h.d, axis, dir, width(kind, Mount::Shared), top(kind, Mount::Shared, low), &rails(c, h.d))?;
     ((room - own.x).abs() < 0.12).then_some(room)
 }
-/// Whether the signal has the post of `table::shunts`, with everything that is on it.
-fn laden(map: &Course, h: &Signal) -> bool {
+/// What photographs show on the post of the signal.
+fn known(map: &Course, h: &Signal) -> Option<&'static table::Post> {
     let way = if h.reverse { -map.dir } else { map.dir };
-    h.role == SignalRole::Departure
-        && table::shunts(&map.line.code, &map.stations[h.station].stop.name, way, true)
-        && plan_head::applies(map, h)
+    let post = table::post(&map.line.code, &map.stations[h.station].stop.name, way, true)?;
+    (h.role == SignalRole::Departure && plan_head::applies(map, h)).then_some(post)
+}
+/// Whether a shunting signal hangs on it, with everything else that was seen.
+fn laden(map: &Course, h: &Signal) -> bool {
+    known(map, h).is_some_and(|p| p.shunt)
 }
 /// The route indicator of a signal: the ways, its kind and its place.
 fn indicator(map: &Arc<Course>, h: &Signal) -> Option<(Fan, Kind, f64)> {
     if !plan_head::applies(map, h) {
         return None;
     }
-    let (fan, kind) = if laden(map, h) {
-        // Seen with letters, however many ways the points of the map give.
-        (fan(map, h)?, Kind::RouteText)
+    let (fan, kind) = if let Some(post) = known(map, h) {
+        // As it was seen, however many ways the points of the map give.
+        (fan(map, h)?, post.route?)
     } else {
         let fan = parting(map, h)?;
         let kind = if fan.ways.len() > 3 { Kind::RouteText } else { Kind::RouteRows };
@@ -341,7 +344,7 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
     out
 }
 
-/// The posts of `table::shunts` on the roads of this line, as the lines beside it see
+/// The posts of `table::POSTS` with a shunting signal on the roads of this line, as the lines beside it see
 /// them: the signal of the plan and then what hangs on its post. Nobody there knows the
 /// trains, so all of it is at danger.
 fn lent(map: &Arc<Course>) -> Vec<(String, Placed)> {
@@ -445,6 +448,37 @@ fn bring(line: &Course, c: &Course, name: &str, p: &Placed) -> Option<Placed> {
     carry(line, c, p, here + (p.site.d - there) * way)
 }
 
+/// How far a post that another line lends has to go to stand beyond the platform here:
+/// along the road, and the post and the road across. The trains of that line can be
+/// shorter than those of this one at the same island, and so is the platform it knows.
+fn beyond(c: &Course, p: &Placed) -> Option<[f64; 3]> {
+    const STEP: f64 = 1.4;
+    let (st, site) = (c.nearest(p.site.d), &p.site);
+    let run = site.d - st.d;
+    let (side, reach) = (js::sign(run), platform_reach(c, st, run) + 1.2);
+    if run.abs() >= reach {
+        return Some([0.; 3]);
+    }
+    let (mut d, mut road, mut best) = (site.d, p.road, None);
+    // As far out as the signals of the block plan, if there is room.
+    while (d + side * STEP - st.d).abs() <= reach + 24.8 {
+        d += side * STEP;
+        let all = rails(c, d);
+        let Some(next) = all.iter().copied().min_by(|a, b| (a - road).abs().total_cmp(&(b - road).abs())) else { break };
+        if (next - road).abs() > 0.9 {
+            break;
+        }
+        road = next;
+        if (d - st.d).abs() >= reach
+            && !mast(c, d)
+            && let Some(x) = fit(c, d, road, site.dir, half(site), top(site.kind, site.mount, site.low), &all)
+        {
+            best = Some([d - site.d, x - site.x, road - p.road]);
+        }
+    }
+    best
+}
+
 type Kept<T> = Mutex<Option<(u8, Arc<T>)>>;
 /// Kept with a course until the land is there. The mapped sidings are only known then.
 fn keep<T>(slot: &Kept<T>, land: u8, make: impl FnOnce() -> T) -> Arc<T> {
@@ -523,7 +557,8 @@ fn own_road(c: &Course, d: f64, x: f64, dir: f64) -> bool {
     let road = if dir > 0. { 0. } else { gap };
     let extra = siding_at(c, d);
     let paired = gyeongin_road(c, d, true).is_some() && extra.abs() >= 4.14;
-    (x - road).abs() < 1. || paired && (x - road - dir * extra).abs() < 1.
+    let second = || plan_head::second_road(c, d, dir < 0.).map_or(road + dir * extra, |q| q[0]);
+    (x - road).abs() < 1. || paired && (x - second()).abs() < 1.
 }
 fn build(c: &Arc<Course>) -> Vec<Placed> {
     if !korail(c) {
@@ -549,11 +584,23 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     // First the posts that a line beside this one knows better. The rules for the
     // stations then leave their roads alone. `free` is not asked: the masts and boards
     // of this course must not move a signal that the other one shows.
-    for line in lines.iter().filter(|l| l.line.code != map.line.code && table::lends(&l.line.code)) {
+    for line in lines.iter().filter(|l| l.line.code != map.line.code && table::lends(&l.line.code, &map)) {
         let mut post: Option<f64> = None;
+        let mut moved = None;
         for (name, p) in lent(line) {
             let hangs = p.site.mount == Mount::Shared;
-            let found = bring(line, c, &name, &p).filter(|p| {
+            // What hangs on the post goes with it.
+            let shifted = bring(line, &map, &name, &p).and_then(|mut p| {
+                if !hangs {
+                    moved = beyond(&map, &p);
+                }
+                let [along, across, road] = moved?;
+                p.site.d += along;
+                p.site.x += across;
+                p.road += road;
+                if lane { carry(&map, c, &p, c.length - p.site.d) } else { Some(p) }
+            });
+            let found = shifted.filter(|p| {
                 clear(p) && rails(c, p.site.d).iter().any(|x| (x - p.road).abs() < 0.5) && !own_road(c, p.site.d, p.road, p.site.dir)
             });
             if !hangs {
@@ -583,8 +630,14 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
                 continue;
             }
             let (d, main) = (p.site.d, matches!(p.site.kind, Kind::Main { .. }));
+            // One of `table::beside` belongs to the post ahead of it.
+            let low = p.site.kind == Kind::Shunt { low: true, route: false } && table::attends(&line.line.code, name, p.site.dir * c.dir);
+            let with = |o: &Placed| low && matches!(o.site.kind, Kind::Main { .. }) && (0. ..17.).contains(&((o.site.d - d) * p.site.dir));
             // Another line can lay its rails to the same platform.
             let again = |o: &Placed| {
+                if with(o) {
+                    return false;
+                }
                 o.site.control == Watch::Rest && o.site.dir == p.site.dir && (o.road - p.road).abs() < 1.5 && (o.site.d - d).abs() < 60.
             };
             if main && own_road(c, d, p.road, p.site.dir)

@@ -1,6 +1,6 @@
 //! Bodies, hoods and bezels of the heads, one mesh for each kind and one for afar.
-use super::super::{Kind, Mount};
-use super::layout::{BOX, Body, CASE, DRUM, LETTER, Lamp, PAIR, PILL, ROUND, UNDER, layout};
+use super::super::{Bulb, Kind, Mount};
+use super::layout::{ARROW, BOX, Body, CASE, DRUM, LETTER, Lamp, PAIR, PANEL, PILL, ROUND, UNDER, layout};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::props::form::{Form, GLOSSY, MATTE, METAL, Made, P};
@@ -17,10 +17,13 @@ const PALE: u32 = 0xc9ccc8;
 const PANE: u32 = 0x596063;
 /// The face of a letter indicator that is out, paler than its case.
 const MESH: u32 = 0x3e3c3e;
+/// An arrow that is out, and how far the hood over the two reaches. Est.
+const ARROW_OUT: u32 = 0xa9aca4;
+const HOOD: f64 = 0.15;
 
 /// How far ahead of the axis the glass lies: the middle of `Lens`.
 pub fn glass(body: Body) -> f64 {
-    front(body) + if body == Body::Letter { 0.004 } else { 0.029 }
+    front(body) + if matches!(body, Body::Letter | Body::Arrows { .. }) { 0.004 } else { 0.029 }
 }
 /// The front of the case that carries the lamps.
 fn front(body: Body) -> f64 {
@@ -29,7 +32,7 @@ fn front(body: Body) -> f64 {
         Body::Narrow { .. } => 0.15,
         Body::Round { .. } => 0.06,
         Body::Pill { .. } | Body::Shunt { .. } => 0.10,
-        Body::Letter => 0.12,
+        Body::Letter | Body::Arrows { .. } => 0.12,
     }
 }
 /// The outline of a pill, counter-clockwise, with `n` steps round each end.
@@ -101,6 +104,16 @@ fn rows(f: &mut Form, kind: Kind, middle: f64) {
         );
     }
 }
+/// The shapes of both arrows, a grid of pale lines in the photograph.
+fn arrows(f: &mut Form, lamps: &[Lamp], z: f64) {
+    let p = ARROW * 2. / 7.;
+    for l in lamps {
+        let s = if l.bulb == Bulb::Row(2) { p } else { -p };
+        let at = |x: f64, y: f64| -> P { [l.at[0] + s * x, l.at[1] + s * y, z] };
+        f.quad(MATTE, ARROW_OUT, [at(-8., -1.5), at(4., -1.5), at(4., 1.5), at(-8., 1.5)]);
+        f.triangle(MATTE, ARROW_OUT, [at(4., -3.7), at(8., 0.), at(4., 3.7)]);
+    }
+}
 fn draw(f: &mut Form, kind: Kind, mount: Mount) {
     let shape = layout(kind, mount);
     let z = front(shape.body);
@@ -152,6 +165,17 @@ fn draw(f: &mut Form, kind: Kind, mount: Mount) {
             for s in [-1., 1.] {
                 f.block(GLOSSY, BEZEL, [s * mid, 0., z + 0.006], [CASE - LETTER - 0.02, CASE * 2. - 0.02, 0.016], 0.004);
                 f.block(GLOSSY, BEZEL, [0., s * mid, z + 0.006], [LETTER * 2., CASE - LETTER - 0.02, 0.016], 0.004);
+            }
+            return;
+        }
+        Body::Arrows { middle } => {
+            let [a, h] = PANEL;
+            case(f, a * 2., middle - h / 2., middle + h / 2., BACK);
+            arrows(f, &shape.lamps, z + 0.002);
+            // Over the box and down both sides, open below.
+            f.block(MATTE, BLACK, [0., middle + h / 2. - 0.007, z + HOOD / 2.], [a * 2., 0.014, HOOD], 0.003);
+            for s in [-1., 1.] {
+                f.block(MATTE, BLACK, [s * (a - 0.007), middle, z + HOOD / 2.], [0.014, h - 0.002, HOOD], 0.003);
             }
             return;
         }
@@ -222,8 +246,20 @@ fn draw_plain(f: &mut Form, kind: Kind, mount: Mount, cap: Option<[f64; 2]>) {
                 pane(f, GLOSSY, BEZEL, [0., s * mid], [LETTER * 2., wide], z + 0.014);
             }
         }
+        Body::Arrows { middle } => {
+            // Further back than in `draw` for the same reason. Of the hood the top from both
+            // sides and the outside of the cheeks.
+            let ([a, h], back, far) = (PANEL, z - 0.03, z + HOOD);
+            let (low, y) = (middle - h / 2., middle + h / 2.);
+            f.block(MATTE, BLACK, [0., middle, (BACK + back) / 2.], [a * 2., h, back - BACK], 0.);
+            arrows(f, &shape.lamps, z - 0.015);
+            f.quad(MATTE, BLACK, [[-a, y, far], [a, y, far], [a, y, back], [-a, y, back]]);
+            f.quad(MATTE, BLACK, [[-a, y, back], [a, y, back], [a, y, far], [-a, y, far]]);
+            f.quad(MATTE, BLACK, [[a, low, far], [a, low, back], [a, y, back], [a, y, far]]);
+            f.quad(MATTE, BLACK, [[-a, low, back], [-a, low, far], [-a, y, far], [-a, y, back]]);
+        }
     }
-    if shape.body != Body::Letter {
+    if !matches!(shape.body, Body::Letter | Body::Arrows { .. }) {
         for l in &shape.lamps {
             hood(f, l, z);
         }

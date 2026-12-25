@@ -5,11 +5,10 @@
 //! outside the road for Songdo and faces the same way (digmon2001 223925333863, with the
 //! mouth of the tunnel ahead). Red is the lower lamp of both. Est.: the distance from
 //! the platform, and the sizes, which go by the gauge of the road beside the first one.
-use super::places::{level, mast};
+use super::places::{fit, level, mast, rails};
 use crate::course::Course;
 use crate::scene::turnout::platform_end;
 use crate::scene::way::gap_at;
-use crate::scene::wayside::post_position;
 use crate::scene::wayside_plan::{Signal, SignalRole, WaysidePlan, WaysideSite};
 
 /// The lower lamp over the rails, and from there to the upper one.
@@ -54,9 +53,12 @@ pub fn heads(c: &Course) -> Vec<Head> {
     let Some(start) = starts.min_by(|a, b| (a.d - end).abs().total_cmp(&(b.d - end).abs())) else { return vec![] };
     let Some(d) = (0..8).map(|i| end + side * (FIRST + i as f64 * STEP)).find(|d| !mast(c, *d)) else { return vec![] };
     let gap = gap_at(c, d);
-    // Left of the course are its own trains, and beyond the gap those the other way.
+    let rails = rails(c, d);
+    // Left of the course are its own trains, and beyond the gap those the other way. The
+    // roads are 3.4 m apart here, too close for `post_position` to look for the far one.
     let head = |far: bool| {
-        let x = post_position(c, d, far, HALF, TOP, false).filter(|x| if far { *x > gap } else { *x < 0. })?;
+        let (road, dir) = if far { (gap, -1.) } else { (0., 1.) };
+        let x = fit(c, d, road, dir, HALF, TOP, &rails)?;
         let up = if far { level(c, d, gap) } else { 0. };
         Some(Head { signal: Signal { d, role: SignalRole::Route, ..start }, start, x, up, rest: far != reverse })
     };
@@ -79,7 +81,6 @@ pub(crate) fn courses() -> [std::sync::Arc<Course>; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::super::places::rails;
     use super::*;
     use crate::js;
     use crate::scene::turnout::platform_reach;

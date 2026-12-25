@@ -19,7 +19,7 @@ use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState}
 use super::turnout::{platform_reach, rail_centre};
 use super::red_footbridge::red_footbridge;
 use super::way::{gap_at, is_tube, side_roads, siding_at};
-use super::wayside_boards::{identifier, lens, marker};
+use super::wayside_boards::{identifier, kilopost, lens, marker};
 use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use super::yard_joins::{join_axes, joins_beside};
 use super::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
@@ -196,7 +196,9 @@ fn discs(lamps: &[Instance], group: &Group, seen: &Sight, grown: f64, out: &mut 
         .fold(f64::INFINITY, js::min);
     let mut full = js::min(js::min(WIDEST, group.room), SPOT * d * seen.zoom);
     if !group.apart {
-        full = js::min(full, gap);
+        // Far from the middle of the map a place is good to 4 mm only, so they do not
+        // quite touch.
+        full = js::min(full, gap * 0.96);
     }
     let size = mix(glass, full, smoothstep(0.35, 0.7, facing) * grown);
     if size <= glass {
@@ -286,10 +288,23 @@ pub fn cross_section(c: &Course, x: f64, z: f64, near: f64) -> (f64, f64) {
 /// Roads that the models of the fork south of Guro and of Guil lay themselves and
 /// `road_axes` does not know. Not those that pass over or under a post.
 pub(super) fn drawn_beside(c: &Course, d: f64) -> Vec<f64> {
+    drawn_roads(c, d, 0.).into_iter().map(|q| q[0]).collect()
+}
+/// The same with the height of their rails above those of this road, for a post beside
+/// rails at the height `from`.
+pub(super) fn drawn_roads(c: &Course, d: f64, from: f64) -> Vec<[f64; 2]> {
     let guil = guil_limits(c).filter(|g| d > g.a && d < g.b);
     let guil = guil.iter().flat_map(|g| [0., 1., 2., 3.].map(|i| guil_axis(c, g, d, i))).map(|q| [q.x, q.y]);
-    let level = |y: f64| (-5. ..7.).contains(&y);
-    guro_beside(c, d).into_iter().chain(guil).filter(|q| level(q[1])).map(|q| q[0]).collect()
+    let level = |y: f64| (-5. ..7.).contains(&(y - from));
+    guro_beside(c, d).into_iter().chain(guil).filter(|q| level(q[1])).collect()
+}
+/// The height of the road that a post at `x` stands beside, where the models of the fork
+/// and of Guil draw one within reach of the post and closer than this road. The rails there
+/// do not lie level with these.
+pub(super) fn drawn_level(c: &Course, d: f64, x: f64) -> Option<f64> {
+    const REACH: f64 = 2.6;
+    let near = drawn_roads(c, d, 0.).into_iter().map(|q| ((q[0] - x).abs(), q[1]));
+    near.filter(|q| q.0 < REACH && q.0 < x.abs()).min_by(|a, b| a.0.total_cmp(&b.0)).map(|q| q.1)
 }
 pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64, adjacent: bool) -> Option<f64> {
     post_beside(c, d, reverse, margin, height, adjacent, &[])
@@ -716,8 +731,8 @@ impl Lamps {
         let group = |index: usize, count: usize, apart: bool| Group { lamps: index..index + count, apart, room: f64::INFINITY, floor: None };
         let mut list: Vec<Group> = self.heads.iter().map(|h| group(h.index, h.count, true)).collect();
         for head in &self.beside {
-            // The figure of an indicator with letters is a dense field already.
-            if head.site.kind != Kind::RouteText {
+            // The figure of an indicator with letters and an arrow are dense fields already.
+            if !matches!(head.site.kind, Kind::RouteText | Kind::RouteArrows) {
                 let apart = matches!(head.site.kind, Kind::Main { .. } | Kind::Shunt { .. });
                 list.push(group(head.index, head.bulbs.len(), apart));
             }
@@ -729,7 +744,7 @@ impl Lamps {
             g.room = far.filter(|r| *r > 0.5).fold(f64::INFINITY, js::min);
         }
         for head in &self.beside {
-            if matches!(head.site.kind, Kind::RouteRows | Kind::RouteText) {
+            if matches!(head.site.kind, Kind::RouteRows | Kind::RouteText | Kind::RouteArrows) {
                 let lamps = &self.instances[head.index..head.index + head.bulbs.len()];
                 list.iter_mut().filter(|g| g.apart).for_each(|g| g.keep_above(&self.instances[g.lamps.clone()], lamps));
             }
@@ -931,6 +946,14 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
                 }
             }
             WaysideSite::Marker(m) => {
+                // Those of the national railway stand on both banks, outside of the masts.
+                let banks = if matches!(m.kind, MarkerKind::Metres { .. }) { super::props::placing::distance_places(b, d) } else { vec![] };
+                for x in &banks {
+                    kilopost(b, m, *x);
+                }
+                if banks.iter().any(|x| *x < 0.) {
+                    continue;
+                }
                 let margin = if matches!(m.kind, MarkerKind::Metres { .. }) {
                     0.124
                 } else {

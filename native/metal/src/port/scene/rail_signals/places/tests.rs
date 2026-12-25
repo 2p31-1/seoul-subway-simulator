@@ -133,8 +133,9 @@ fn shunting_signals_share_the_post_at_daegok() {
     }
 }
 
-/// That post is the same from both lines: as many lamps, at one place and height, with
-/// the same things on it, and no second signal for the road.
+/// That post is the same from both lines: as many lamps, at one height left of the same
+/// road, with the same things on it, and no second signal for the road. It is also at one
+/// place, unless that is on the platform of the longer trains. Then it stands beyond.
 #[test]
 fn both_lines_see_one_post_at_daegok() {
     let lines = courses(&["Ki", "Kc", "KcS"]);
@@ -164,16 +165,28 @@ fn both_lines_see_one_post_at_daegok() {
         let near: Vec<Placed> = placed(c).iter().filter(|p| (p.site.d - st.d).abs() < 400.).cloned().collect();
         let host = near.iter().find(|p| {
             let (kind, q) = world(c, &p.site);
-            kind == expected[0].0 && p.site.control == Watch::Rest && js::hypot(&[q[0] - expected[0].1[0], q[2] - expected[0].1[2]]) < 0.3
+            kind == expected[0].0 && p.site.control == Watch::Rest && js::hypot(&[q[0] - expected[0].1[0], q[2] - expected[0].1[2]]) < 60.
         });
-        let host = host.unwrap_or_else(|| panic!("{name}: no post where the Seohae line has it: {near:#?}"));
+        let host = host.unwrap_or_else(|| panic!("{name}: no post near that of the Seohae line: {near:#?}"));
+        let [x, _, z] = expected[0].1;
+        let (there, _) = cross_section(c, x, z, host.site.d);
+        let reach = platform_reach(c, st, there - st.d) + 1.2;
+        println!("{name}: {:.1} m along from the post of the Seohae line, platform to {reach:.1} m", host.site.d - there);
+        let room = platform_reach(c, st, host.site.d - st.d) + 1.2;
+        assert!((host.site.d - st.d) * (there - st.d) > 0. && (host.site.d - st.d).abs() >= room - 0.05, "{name}: {host:?}");
+        // Where it stands clear of the platform here nothing moves it.
+        let moved = (there - st.d).abs() < reach;
+        assert_eq!((host.site.d - there).abs() > 0.3, moved, "{name}: {host:?}");
+        assert!(((host.site.x - host.road).abs() - main.x.abs()).abs() < 0.3, "{name}: {host:?}");
+        // The others are where the first one has gone.
+        let [px, _, pz] = world(c, &host.site).1;
         assert_eq!(host.site.plate, main.plate, "{name}");
         let post: Vec<&Placed> = near.iter().filter(|p| (p.site.d - host.site.d).abs() < 0.3 && (p.site.x - host.site.x).abs() < 0.2).collect();
         assert_eq!(post.len(), expected.len(), "{name}: {post:#?}");
         for (p, (kind, q)) in post.iter().zip(&expected) {
             let (found, r) = world(c, &p.site);
             assert_eq!(found, *kind, "{name}");
-            let off = js::hypot(&[r[0] - q[0], r[1] - q[1], r[2] - q[2]]);
+            let off = js::hypot(&[(r[0] - px) - (q[0] - x), r[1] - q[1], (r[2] - pz) - (q[2] - z)]);
             assert!(off < 0.3, "{name}: {kind:?} is {off} m away");
         }
         let same = |p: &&Placed| {
@@ -181,6 +194,109 @@ fn both_lines_see_one_post_at_daegok() {
         };
         assert_eq!(near.iter().filter(same).count(), 1, "{name}: two signals for one road");
     }
+}
+
+/// A low shunting signal stands left of its road shortly before the starting signal at
+/// Incheon and Oido, at one place from both ways.
+#[test]
+fn low_shunting_signals_stand_beside_the_starting_ones() {
+    for (key, name, coming) in [("K1", "인천", true), ("K4", "오이도", false)] {
+        for c in COURSES.iter().flatten().filter(|c| c.line.code == key) {
+            let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
+            let low = Kind::Shunt { low: true, route: false };
+            // The road that the trains come in on, or that they leave on, as `c` has it.
+            let road = |d: f64| if coming == (c.dir > 0.) { 0. } else { gap_at(c, d) };
+            let near: Vec<Placed> = placed(c).iter().filter(|p| (p.site.d - st.d).abs() < 200. && p.site.dir * c.dir < 0.).cloned().collect();
+            let found: Vec<&Placed> = near.iter().filter(|p| p.site.kind == low && (p.road - road(p.site.d)).abs() < 1.).collect();
+            assert_eq!(found.len(), 1, "{name} {:+}: {near:#?}", c.dir);
+            let site = &found[0].site;
+            assert!((site.x - found[0].road) * site.dir < 0., "{site:?}");
+            let mut mains: Vec<f64> = mains(c).iter().filter(|(h, _)| h.reverse == (site.dir < 0.)).map(|(h, _)| h.d).collect();
+            mains.extend(near.iter().filter(|p| matches!(p.site.kind, Kind::Main { .. }) && (p.road - found[0].road).abs() < 1.).map(|p| p.site.d));
+            let ahead = |d: &f64| (0. ..17.).contains(&((d - site.d) * site.dir));
+            assert!(mains.iter().any(ahead), "{name} {:+}: {site:?} {mains:?}", c.dir);
+        }
+    }
+}
+
+/// Bubal and Hanyang Univ. at Ansan have a post with a shunting signal, under the number
+/// that a photograph shows, and only the first one an indicator, one with letters.
+#[test]
+fn shunting_signals_hang_at_bubal_and_ansan() {
+    for (key, name, number, route) in [("Kh", "부발", "3", true), ("Kd", "한대앞", "4", false)] {
+        for c in COURSES.iter().flatten().filter(|c| c.line.code == key) {
+            let map = c.map();
+            let st = map.stations.iter().find(|s| s.stop.name == name).unwrap();
+            let h = planned(&map).into_iter().find(|h| laden(&map, h) && h.station == st.index).unwrap();
+            let at = plan_head::place(&map, &h, false).unwrap();
+            let main = plan_head::site(&map, &h, at, lens_count(&h, false), plan_head::MAIN);
+            assert_eq!(main.plate.map(|p| p.text).as_deref(), Some(number), "{name}");
+            // The same way whichever way this course runs.
+            let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
+            let near = sites(c, st.d - 400., st.d + 400.).into_iter().filter(|s| s.control != Watch::Rest && s.mount == Mount::Shared);
+            let hung: Vec<Site> = near.filter(|s| c.nearest(s.d).index == st.index && (s.d - st.d) * c.dir > 0. && s.dir == c.dir).collect();
+            let kinds: Vec<Kind> = hung.iter().map(|s| s.kind).collect();
+            let shunt = Kind::Shunt { low: false, route: false };
+            assert_eq!(kinds, if route { vec![Kind::RouteText, shunt] } else { vec![shunt] }, "{name} {:+}: {hung:?}", c.dir);
+        }
+    }
+}
+
+/// Road 4 of Sangbong has two arrows under its starting signal, seen from both ways, and
+/// one is lit at most.
+#[test]
+fn arrows_hang_at_sangbong() {
+    use crate::scene::rail_signals::{Display, state};
+    for key in ["Kf", "KfG"] {
+        for c in COURSES.iter().flatten().filter(|c| c.line.code == key) {
+            let st = c.stations.iter().find(|s| s.stop.name == "상봉").unwrap();
+            let all: Vec<Site> = sites(c, 0., c.length).into_iter().filter(|s| s.kind == Kind::RouteArrows).collect();
+            let name = format!("{key} {:+}: {all:?}", c.dir);
+            let own: Vec<&Site> = all.iter().filter(|s| s.control != Watch::Rest).collect();
+            assert_eq!(own.len(), 1, "{name}");
+            // Towards Cheongnyangni, whichever way this course runs.
+            assert!(all.iter().all(|s| c.nearest(s.d).index == st.index && s.dir * c.dir < 0.), "{name}");
+            for way in [None, Some(0), Some(2)] {
+                let shown = Display { way, ..Display::default() };
+                let lit = [0, 2].map(|i| state::colour(super::super::Bulb::Row(i), &shown).is_some());
+                assert_eq!(lit, [way == Some(0), way == Some(2)]);
+            }
+        }
+    }
+}
+
+/// Around the fork south of Guro and Guil every head stands beside a road that is drawn
+/// there, at the height of its rails. So do those of the second road each way.
+#[test]
+fn heads_stand_at_the_rails_of_their_road_around_guil() {
+    use crate::scene::wayside::drawn_roads;
+    let (mut wrong, mut seconds) = (vec![], [0, 0]);
+    for (i, c) in courses(&["K1", "K1S", "K1D", "K1G"]).iter().flatten().enumerate() {
+        for h in planned(c).iter().filter(|h| plan_head::applies(c, h)) {
+            let paired = siding_at(c, h.d).abs() >= 4.14 && [false, true].iter().all(|o| gyeongin_road(c, h.d, *o).is_some());
+            for adjacent in [false, true].into_iter().filter(|a| !a || paired) {
+                let Some(at) = plan_head::place(c, h, adjacent) else { continue };
+                let up = plan_head::site(c, h, at, 3, plan_head::MAIN).base + 0.27;
+                let roads = drawn_roads(c, h.d, up);
+                if roads.is_empty() {
+                    continue;
+                }
+                let by = |q: &[f64; 2]| (q[0] - at.x).abs() < 2.6 && (q[1] - up).abs() < 0.3;
+                let name = format!("{} {:+} {:.0} {:?} reverse {} second {adjacent}: {:.2} up {up:.2}", c.line.code, c.dir, h.d, h.role, h.reverse, at.x);
+                println!("{name}");
+                if !roads.iter().chain([&[0., 0.]]).any(by) {
+                    wrong.push(format!("{name}, roads {roads:.2?}"));
+                }
+                if adjacent {
+                    seconds[i % 2] += 1;
+                    let clear = |q: &[f64; 2]| (q[0] - at.x).abs() >= c.line.train.width / 2. + plan_head::SLIM;
+                    assert!(roads.iter().all(clear), "{name}, roads {roads:.2?}");
+                }
+            }
+        }
+    }
+    assert!(seconds.iter().all(|n| *n > 0), "{seconds:?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// The fork south of Guro and Guil lay roads that `rails` does not have.

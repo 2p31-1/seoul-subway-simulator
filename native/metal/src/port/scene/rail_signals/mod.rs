@@ -26,6 +26,8 @@ pub enum Kind {
     RouteRows,
     /// One letter or figure for four ways and more.
     RouteText,
+    /// Two arrows, the upper one to the right and the lower one to the left.
+    RouteArrows,
     /// Lamps for moves in the yard over a dark box, on a post or low on the
     /// ground: two, or three with `route`, the third white.
     Shunt { low: bool, route: bool },
@@ -141,6 +143,7 @@ pub fn draw(stages: &models::Stages, c: &Arc<Course>, a: f64, z: f64, mut head: 
         let mut lenses = vec![];
         stages.draw(&site, &mut |lens| match (&says, lens.bulb) {
             (Some(plate), Bulb::Letter) => lenses.extend(dots(&plate.text, lens, site.dir)),
+            _ if site.kind == Kind::RouteArrows => lenses.extend(arrow(lens, site.dir)),
             _ => lenses.push(lens),
         });
         head(&site, &lenses);
@@ -168,6 +171,20 @@ fn dots(text: &str, at: Lens, dir: f64) -> Vec<Lens> {
         for column in (0..5).filter(|i| bits >> (4 - i) & 1 == 1) {
             let right = (column as f64 - 2.) * pitch;
             out.push(Lens { x: at.x + dir * right, y: at.y + (3. - row as f64) * pitch, radius: pitch * 0.42, ..at });
+        }
+    }
+    out
+}
+/// An arrow as rows of lamps, seven high at its head and three along its shaft.
+fn arrow(at: Lens, dir: f64) -> Vec<Lens> {
+    let pitch = at.radius * 2. / 7.;
+    let ahead = if at.bulb == Bulb::Row(2) { dir } else { -dir };
+    let mut out = vec![];
+    for column in 0..16 {
+        let half = if column < 12 { 1 } else { 15 - column };
+        for row in -half..=half {
+            let along = (column as f64 - 7.5) * pitch;
+            out.push(Lens { x: at.x + ahead * along, y: at.y + row as f64 * pitch, radius: pitch * 0.42, ..at });
         }
     }
     out

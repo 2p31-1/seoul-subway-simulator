@@ -3,14 +3,15 @@
 //! draws the glass and sets the colours, and keeps its own heads for everybody else.
 use super::models::layout::{Body, DROP, PILL, ROUND, layout};
 use super::models::{Stages, Stand};
-use super::places::level;
+use super::places::{fit, level, rails};
 use super::{Kind, Lens, Mount, Plate, Site, Watch};
 use crate::course::Course;
 use crate::js;
 use crate::material::Mat;
+use crate::scene::guil::gyeongin_axes;
 use crate::scene::signal_traffic::gyeongin_road;
 use crate::scene::way::gap_at;
-use crate::scene::wayside::{drawn_beside, post_beside};
+use crate::scene::wayside::{drawn_beside, drawn_level, drawn_roads, post_beside};
 use crate::scene::wayside_plan::{Control, Signal, SignalRole};
 
 /// The lowest lamp over the rails on main roads and on loops. 운전취급규정, copy of 2020.
@@ -65,8 +66,45 @@ pub(super) fn other_operator(c: &Course, d: f64) -> bool {
 pub struct Place {
     pub x: f64,
     pub tall: bool,
+    /// The rails it belongs to above those of this road, where that is not the road of the
+    /// trains the other way.
+    pub up: Option<f64>,
+}
+/// The other road for the same way where the Gyeongin Line has four, and the height of its
+/// rails. Around Guil the road to Incheon runs 8.8 m above the other three, and the two in
+/// the middle do not lie even between the outer ones.
+pub fn second_road(c: &Course, d: f64, reverse: bool) -> Option<[f64; 2]> {
+    if c.line.code != "K1" {
+        return None;
+    }
+    let roads = gyeongin_axes(c, d)?;
+    let own = (0..4).min_by(|a, b| roads[*a].x.abs().total_cmp(&roads[*b].x.abs()))?;
+    // The two of one way lie side by side.
+    let q = roads[if reverse { 3 - (own ^ 1) } else { own ^ 1 }];
+    // The model of the fork lays it square to this road.
+    let laid = drawn_roads(c, d, q.y).into_iter().filter(|r| (r[0] - q.x).abs() < 1.5 && (r[1] - q.y).abs() < 1.);
+    Some(laid.min_by(|a, b| (a[0] - q.x).abs().total_cmp(&(b[0] - q.x).abs())).unwrap_or([q.x, q.y]))
+}
+/// A place left of that road, or else right of it, clear of all at its height.
+fn beside_second(c: &Course, d: f64, reverse: bool, room: f64) -> Option<(f64, f64)> {
+    let [x, y] = second_road(c, d, reverse)?;
+    let drawn = drawn_roads(c, d, y);
+    let mut all: Vec<f64> = drawn.iter().map(|q| q[0]).collect();
+    if drawn.is_empty() {
+        all = rails(c, d);
+    } else if (-5. ..7.).contains(&-y) {
+        all.push(0.);
+    }
+    let dir = if reverse { -1. } else { 1. };
+    let at = |dir: f64| fit(c, d, x, dir, room, COACH, &all);
+    at(dir).or_else(|| at(-dir)).map(|x| (x, y))
 }
 pub fn place(c: &Course, h: &Signal, adjacent: bool) -> Option<Place> {
+    if adjacent && let Some((slim, up)) = beside_second(c, h.d, h.reverse, SLIM) {
+        let wide = |room: f64| beside_second(c, h.d, h.reverse, room).map(|p| p.0).filter(|x| (x - slim).abs() < 0.3);
+        let tall = wide(WIDE);
+        return Some(Place { x: tall.unwrap_or(slim), tall: tall.is_some(), up: Some(up) });
+    }
     let drawn = drawn_beside(c, h.d);
     let at = |room: f64| post_beside(c, h.d, h.reverse, room, COACH, adjacent, &drawn);
     let slim = at(SLIM)?;
@@ -74,8 +112,8 @@ pub fn place(c: &Course, h: &Signal, adjacent: bool) -> Option<Place> {
     let wide = |room: f64| at(room).filter(|x| (x - slim).abs() < 0.3);
     let disc = matches!(h.role, SignalRole::Home | SignalRole::Departure).then(|| wide(DISC)).flatten();
     Some(match disc.or_else(|| wide(WIDE)) {
-        Some(x) => Place { x, tall: true },
-        None => Place { x: slim, tall: false },
+        Some(x) => Place { x, tall: true, up: None },
+        None => Place { x: slim, tall: false, up: None },
     })
 }
 /// The lowest lamps of the heads that share the post of a wide head, in the order of
@@ -83,17 +121,17 @@ pub fn place(c: &Course, h: &Signal, adjacent: bool) -> Option<Place> {
 /// in the middle between the two, before the cable box, as the specification of
 /// `layout` asks for.
 pub fn hang(low: f64, kinds: &[Kind]) -> Vec<f64> {
-    let route = kinds.iter().find(|k| matches!(k, Kind::RouteRows | Kind::RouteText)).map(|&kind| {
+    let route = kinds.iter().find(|k| matches!(k, Kind::RouteRows | Kind::RouteText | Kind::RouteArrows)).map(|&kind| {
         let shape = layout(kind, Mount::Shared);
         let top = shape.body.edges()[2];
-        // One with letters counts from its upper edge.
-        let at = low - DROP - if shape.body == Body::Letter { top } else { shape.lamps[0].at[1] };
+        // One in a box counts from its upper edge.
+        let at = low - DROP - if matches!(shape.body, Body::Letter | Body::Arrows { .. }) { top } else { shape.lamps[0].at[1] };
         [at, at + top]
     });
     let place = |&kind: &Kind| {
         let [_, under, over] = layout(kind, Mount::Shared).body.edges();
         match (kind, route) {
-            (Kind::RouteRows | Kind::RouteText, Some([at, _])) => at,
+            (Kind::RouteRows | Kind::RouteText | Kind::RouteArrows, Some([at, _])) => at,
             (_, Some([_, top])) => (top + low - PILL - under - over) / 2.,
             _ => low - BELOW - GAP - over,
         }
@@ -111,20 +149,24 @@ pub fn shunt(low: f64) -> f64 {
 /// counts from the rails of its own road.
 ///
 /// A starting signal has the number of its road, white on black, in the photographs.
-/// The course knows the road of its own trains only. Where the number is not known, as
-/// on the way back or beside four tracks, there is no plate.
+/// That of the way back is known to the course of the trains that run there. Beside four
+/// tracks, and where the two ways have maps of their own, there is no plate.
 pub fn site(c: &Course, h: &Signal, at: Place, count: usize, low: f64) -> Site {
     let plate = match h.role {
         // Seen at Sangbong as "2장내", black on white.
         SignalRole::Home => Some(Plate { text: "장내".into(), dark: false }),
         SignalRole::Departure => {
-            let known = !h.reverse && gyeongin_road(c, h.d, false).is_none();
-            let number = c.stations.get(h.station).filter(|_| known).and_then(|s| s.platform.clone());
+            let known = gyeongin_road(c, h.d, false).is_none();
+            let st = c.stations.get(h.station).filter(|_| known);
+            let number = st.and_then(|s| if h.reverse { opposite(c, &s.stop.name) } else { s.platform.clone() });
             number.map(|text| Plate { text, dark: true })
         }
         _ => Some(Plate { text: js::string(h.id), dark: false }),
     };
     let up = if h.reverse { level(c, h.d, gap_at(c, h.d)) } else { 0. };
+    // A block signal has nothing on its post that `places` hangs by `level` alone.
+    let beside = if h.reverse && h.role == SignalRole::Block && up == 0. { drawn_level(c, h.d, at.x) } else { None };
+    let up = at.up.or(beside).unwrap_or(up);
     Site {
         d: h.d,
         x: at.x,
@@ -137,6 +179,11 @@ pub fn site(c: &Course, h: &Signal, at: Place, count: usize, low: f64) -> Site {
         plate,
         control: Watch::Plan { at: h.d },
     }
+}
+/// The platform at this station of the trains the other way.
+fn opposite(c: &Course, name: &str) -> Option<String> {
+    let back = c.track.lane.as_ref().map(|l| &l.course).or(c.track.facing.as_ref().map(|f| &f.0))?;
+    back.stations.iter().find(|s| s.stop.name == name)?.platform.clone()
 }
 /// Draws a head with post, ladder, plate and relay case. `lamp` gets yellow, red,
 /// green and, of four, the second yellow, as `Lamps::update` expects them. `under` is
@@ -268,6 +315,49 @@ mod tests {
         assert!(wide > narrow, "{wide} wide and {narrow} narrow heads");
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
+    /// South of Guro the roads of the fork rise and fall one by one.
+    #[test]
+    fn block_signals_of_the_way_back_follow_their_road_at_the_fork() {
+        use crate::scene::guro_junction::guro_beside;
+        let mut seen = 0;
+        for c in COURSES.iter().filter(|c| matches!(c.line.code.as_str(), "K1" | "K1S")) {
+            for h in signals(c).iter().filter(|h| applies(c, h) && h.reverse && h.role == SignalRole::Block) {
+                let Some(at) = place(c, h, false) else { continue };
+                let roads = guro_beside(c, h.d);
+                // The road of the post is the only one so close to it.
+                let Some(road) = roads.iter().find(|q| (q[0] - at.x).abs() < 2.4) else { continue };
+                if at.x.abs() < 2.4 || road[1].abs() > 4. || gap_at(c, h.d) <= 0. || c.beside(h.d) != 0. {
+                    continue;
+                }
+                seen += 1;
+                let base = site(c, h, at, 4, MAIN).base;
+                assert!((base + 0.27 - road[1]).abs() < 0.05, "{} {:+} {:.0}: {base:.2} beside {road:?}", c.line.code, c.dir, h.d);
+            }
+        }
+        assert!(seen > 0);
+    }
+    /// A starting signal has the same number for the trains of both ways.
+    #[test]
+    fn both_ways_read_the_same_number() {
+        let number = |c: &Course, h: &Signal| {
+            let at = Place { x: -2.2, tall: true, up: None };
+            site(c, h, at, 4, MAIN).plate.map(|p| p.text)
+        };
+        let mut met = 0;
+        for pair in COURSES.chunks(2).filter(|pair| pair[1].track.lane.is_some()) {
+            for (c, back) in [(&pair[0], &pair[1]), (&pair[1], &pair[0])] {
+                let starts = |c: &Course| signals(c).into_iter().filter(|h| applies(c, h) && h.role == SignalRole::Departure).collect::<Vec<_>>();
+                let theirs = starts(back);
+                for h in starts(c).iter().filter(|h| h.reverse) {
+                    let name = &c.stations[h.station].stop.name;
+                    let Some(own) = theirs.iter().find(|o| !o.reverse && back.stations[o.station].stop.name == *name) else { continue };
+                    assert_eq!(number(c, h), number(back, own), "{} {:+} {name}", c.line.code, c.dir);
+                    met += number(c, h).is_some() as usize;
+                }
+            }
+        }
+        assert!(met > 20, "{met}");
+    }
     #[test]
     fn lamps_come_in_the_order_of_their_colours() {
         use Bulb::{Green, Red, Second, Yellow};
@@ -275,7 +365,7 @@ mod tests {
             for tall in [true, false] {
                 for count in [3, 4] {
                     let mut lenses = vec![];
-                    let at = Place { x: -2.2, tall };
+                    let at = Place { x: -2.2, tall, up: None };
                     let h = signal(SignalRole::Block, reverse);
                     draw(&Stages::new(&batch(), 500., 500.), &h, at, count, MAIN, None, &mut |l| lenses.push(l));
                     let bulbs: Vec<Bulb> = lenses.iter().map(|l| l.bulb).collect();
@@ -294,7 +384,7 @@ mod tests {
         for role in [SignalRole::Home, SignalRole::Departure, SignalRole::Block] {
             for (tall, under) in [(true, None), (true, Some((Kind::RouteRows, 3.22))), (false, None)] {
                 let b = batch();
-                let at = Place { x: -2.2, tall };
+                let at = Place { x: -2.2, tall, up: None };
                 let stages = Stages::new(&b, 500., 500.);
                 draw(&stages, &signal(role, false), at, 4, MAIN, under, &mut |_| ());
                 stages.finish();
@@ -322,7 +412,7 @@ mod tests {
     }
     #[test]
     fn heads_on_one_post_do_not_touch() {
-        for kinds in [&[Kind::RouteRows, Kind::Calling][..], &[Kind::RouteText, Kind::Calling], &[Kind::Calling]] {
+        for kinds in [&[Kind::RouteRows, Kind::Calling][..], &[Kind::RouteText, Kind::Calling], &[Kind::RouteArrows, Kind::Calling], &[Kind::Calling]] {
             for low in [MAIN, LOOP] {
                 let mut heads: Vec<_> = kinds.iter().zip(hang(low, kinds)).collect();
                 heads.sort_by(|a, b| b.1.total_cmp(&a.1));

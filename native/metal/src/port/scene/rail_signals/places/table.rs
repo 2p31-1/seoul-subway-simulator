@@ -6,6 +6,7 @@ use crate::course::{Course, Platform};
 use crate::scene::guro_yard::guro_layout;
 use crate::scene::han::{han_layout, han_siding};
 use crate::scene::oryu_yard::oryu_axes;
+use crate::scene::rail_signals::Kind;
 use crate::scene::turnout::lone_road;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::wayside::road_axes;
@@ -66,25 +67,65 @@ pub fn row(line: &str, name: &str) -> Option<&'static Row> {
     STATIONS.iter().chain(super::more::MORE).find(|r| line.starts_with(r.line) && r.name == name)
 }
 
-/// Starting signals with a shunting signal lower on the same post: the start of the
-/// code of the line, the station, the way along the line from its first station, and
-/// whether the road is the one its own trains run on.
-///
+/// What photographs show on the post of one starting signal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Post {
+    /// The start of the code of the line, and the station.
+    pub line: &'static str,
+    pub name: &'static str,
+    /// The way along the line from its first station.
+    pub way: f64,
+    /// Whether the road is the one the trains of the line run on.
+    pub own: bool,
+    pub route: Option<Kind>,
+    /// A shunting signal lower on it.
+    pub shunt: bool,
+}
 /// Seen in two photographs of the second road of Daegok towards Neunggok (Commons
 /// Seohae_line_39111.jpg and Korail_391000, 2024-04-08). The trains of the Seohae line
-/// run on it, and it is a loop to those of `Kc`. One photograph each shows the same at
-/// Gwangundae, Bubal and Hanyang Univ. at Ansan, too few to place them.
+/// run on it, and it is a loop to those of `Kc`.
 ///
 /// Both photographs show four lamps and an indicator with letters on that post, too. The
 /// line whose own trains run there places the post, and the other one gets it from there.
-const SHUNTS: [(&str, &str, f64, bool); 2] = [("Ki", "대곡", 1., true), ("Kc", "대곡", 1., false)];
-pub fn shunts(line: &str, name: &str, way: f64, own: bool) -> bool {
-    SHUNTS.iter().any(|s| line.starts_with(s.0) && s.1 == name && s.2 == way && s.3 == own)
+///
+/// Two arrows were seen at Sangbong, in three photographs of a signal under the canopy
+/// (blog.naver.com/ianhan/221521921872). Est.: that of road 4, whose sign is in one of
+/// them. The trains of the Gyeongchun Line leave there for Cheongnyangni.
+///
+/// One photograph each shows such a post with the figure 3 at Bubal (sta.nuttari.net), with
+/// an indicator, and with the figure 4 at Hanyang Univ. at Ansan (Commons, Seoul Metro
+/// 4000, 2024-04-06), without. Est.: the way, from the number of the platform. One at
+/// Gwangundae has the figure 4, and nobody knows which way its trains go.
+const POSTS: &[Post] = &[
+    Post { line: "Ki", name: "대곡", way: 1., own: true, route: Some(Kind::RouteText), shunt: true },
+    Post { line: "Kc", name: "대곡", way: 1., own: false, route: Some(Kind::RouteText), shunt: true },
+    Post { line: "Kh", name: "부발", way: 1., own: true, route: Some(Kind::RouteText), shunt: true },
+    Post { line: "Kd", name: "한대앞", way: 1., own: true, route: None, shunt: true },
+    Post { line: "Kf", name: "상봉", way: -1., own: true, route: Some(Kind::RouteArrows), shunt: false },
+];
+pub fn post(line: &str, name: &str, way: f64, own: bool) -> Option<&'static Post> {
+    POSTS.iter().find(|p| line.starts_with(p.line) && p.name == name && p.way == way && p.own == own)
 }
 
-/// Whether another line that runs beside such a post gets it from this one.
-pub fn lends(line: &str) -> bool {
-    SHUNTS.iter().any(|s| s.3 && line.starts_with(s.0))
+/// Starting signals with a low shunting signal of two lamps by itself beside them, as in
+/// `POSTS`, but whether trains with passengers leave on the road that way, and its number.
+/// Seen at Incheon, beside the road that they come in on (photo 3636), and at Oido
+/// (Commons, Seoul Metro Class 4000 EMU set 483). Est.: the way at Oido, from the number.
+const BESIDE: [(&str, &str, f64, bool, u8); 2] = [("K1", "인천", -1., false, 2), ("K4", "오이도", -1., true, 3)];
+/// The number of the road, if it has one of these.
+pub fn beside(line: &str, name: &str, way: f64, leaves: bool) -> Option<u8> {
+    BESIDE.iter().find(|b| line.starts_with(b.0) && (b.1, b.2, b.3) == (name, way, leaves)).map(|b| b.4)
+}
+
+/// Whether such a signal stands at the station, on whichever road.
+pub fn attends(line: &str, name: &str, way: f64) -> bool {
+    [false, true].iter().any(|leaves| beside(line, name, way, *leaves).is_some())
+}
+
+/// Whether another line that runs beside such a post, `c`, gets it from this one.
+pub fn lends(line: &str, c: &Course) -> bool {
+    let calls = |p: &Post| c.stations.iter().any(|s| s.stop.name == p.name);
+    POSTS.iter().any(|p| p.own && p.shunt && line.starts_with(p.line) && calls(p))
 }
 
 /// What a road is used for.

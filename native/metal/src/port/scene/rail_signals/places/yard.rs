@@ -88,8 +88,9 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             .map(|d| Section { d, own: [road_axes(c, d, true), oryu_axes(c, d)].concat(), all: rails(c, d) })
             .collect();
         let roads = roads(c, st, start);
-        // Whether a shunting signal hangs under the starting signal of a road here.
-        let shunts = |main: bool| super::table::shunts(&c.line.code, &st.stop.name, side * c.dir, main);
+        // What was seen on the post of a road here, and whether that has a shunting signal.
+        let seen = |main: bool| super::table::post(&c.line.code, &st.stop.name, side * c.dir, main);
+        let shunts = |main: bool| seen(main).is_some_and(|p| p.shunt);
         for road in roads.iter().filter(|r| r.used != Use::Other) {
             let trace = follow(road, &sections);
             let starts = match road.used {
@@ -97,6 +98,11 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
                 Use::Both => true,
                 _ => false,
             };
+            // The ways of these roads are not counted, so there are no letters.
+            let shown = seen(road.main).and_then(|p| p.route).filter(|k| *k == Kind::RouteArrows).unwrap_or(Kind::RouteRows);
+            // The number of a road with a low shunting signal beside its starting signal.
+            let low_one = super::table::beside(&c.line.code, &st.stop.name, side * c.dir, road.used == Use::Run(side)).filter(|_| road.main && starts);
+            let number = road.number.or(low_one);
             let running = |[d, x]: [f64; 2]| super::table::roads(c, st, d).iter().any(|r| r.used != Use::Yard && (r.x - x).abs() < SAME);
             let n = trace.x.len();
             // The first of these that finds room, the last word for a route indicator.
@@ -124,26 +130,41 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             let place = tries.find_map(|((kind, mount, low, ways), i)| {
                 let (s, axis) = (&sections[i], trace.x[i]);
                 // Room for a sign of 0.50 m, as in the specification of `plate`.
-                let half = js::max(width(kind, mount), if starts && road.number.is_some() { 0.255 } else { 0. });
+                let half = js::max(width(kind, mount), if starts && number.is_some() { 0.255 } else { 0. });
                 let half = if ways { js::max(half, ROUND + 0.005) } else { half };
                 let x = fit(c, s.d, axis, side, half, top(kind, mount, low), &s.all)?;
                 let clear = free(c, s.d, x, posts) && !out.iter().any(|p| (p.site.d - s.d).abs() < 1.2 && (p.site.x - x).abs() < 0.9);
-                clear.then_some((kind, mount, low, ways, s.d, x, axis))
+                clear.then_some((kind, mount, low, ways, i, x))
             });
-            let Some((kind, mount, low, ways, d, x, axis)) = place else { continue };
+            let Some((kind, mount, low, ways, i, x)) = place else { continue };
+            let (d, axis) = (sections[i].d, trace.x[i]);
             let up = level(c, d, axis);
-            let plate = road.number.filter(|_| starts).map(|n| Plate { text: n.to_string(), dark: true });
+            let plate = number.filter(|_| starts).map(|n| Plate { text: n.to_string(), dark: true });
             let mut site = Site { d, x, dir: side, kind, mount, base: up - 0.27, low: up + low, top: 0., plate, control: Watch::Rest };
             // The number of the road goes below it. `build` looks for it right after its signal.
             let under = ways.then(|| {
-                let low = up + plan_head::hang(low, &[Kind::RouteRows])[0];
-                Site { kind: Kind::RouteRows, mount: Mount::Shared, low, plate: site.plate.take(), ..site.clone() }
+                let low = up + plan_head::hang(low, &[shown])[0];
+                Site { kind: shown, mount: Mount::Shared, low, plate: site.plate.take(), ..site.clone() }
             });
             let below = (starts && mount == Mount::Post && shunts(road.main)).then(|| {
                 let kind = Kind::Shunt { low: false, route: false };
                 Site { kind, mount: Mount::Shared, low: up + plan_head::shunt(low), plate: None, ..site.clone() }
             });
+            // By itself a few metres before the post, on the same side. Est.
+            let before = low_one.and_then(|_| {
+                let (kind, mount, low) = (Kind::Shunt { low: true, route: false }, Mount::Ground, 0.725);
+                (1..=6).filter_map(|k| i.checked_sub(k)).find_map(|j| {
+                    let (s, axis) = (&sections[j], trace.x[j]);
+                    let x = fit(c, s.d, axis, side, width(kind, mount), top(kind, mount, low), &s.all)?;
+                    let up = level(c, s.d, axis);
+                    let site = Site { d: s.d, x, kind, mount, base: up - 0.27, low: up + low, plate: None, ..site.clone() };
+                    // Not beyond the post that the block plan has on the road.
+                    let after = posts.iter().any(|p| (p[1] - x).abs() < 0.6 && (-13. ..0.).contains(&((p[0] - s.d) * side)));
+                    (!after && free(c, s.d, x, posts)).then_some(Placed { site, road: axis, straight: None })
+                })
+            });
             out.extend([Some(site), under, below].into_iter().flatten().map(|site| Placed { site, road: axis, straight: None }));
+            out.extend(before);
         }
     }
     out

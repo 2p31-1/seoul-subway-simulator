@@ -3,6 +3,7 @@
 //! Faces sit just in front of opaque pressed-metal backs. Transparent
 //! corners allow discs and ovals to keep their outline at long range.
 use super::geometry::{Batch, PI, WHITE as PLAIN};
+use super::props::placing::{LOW_PLATE, distance_post, low_plates};
 use super::rail_ground::{AIR, ground_beside};
 use super::wayside_plan::{Control, Marker, MarkerKind, PowerAction, Signal, SignalRole};
 use crate::canvas::{Align, Baseline, Font, Gradient, Outline, Pen, Stack, canvas_map, css};
@@ -24,6 +25,8 @@ enum Board {
     Identifier(SignalRole, f64),
     Grade { gradient: f64, length: f64 },
     Metres(f64),
+    /// The same on the national railway, on a brighter blue.
+    Kilopost(f64),
     Speed(f64),
     Curve(f64),
     Cant(f64, f64),
@@ -70,6 +73,7 @@ impl Board {
             }
             Board::Grade { gradient, length } => format!("kr-way-grade-{}-{}", n(gradient), n(length)),
             Board::Metres(hundreds) => format!("kr-way-km-{}", n(hundreds)),
+            Board::Kilopost(hundreds) => format!("kr-way-kilopost-{}", n(hundreds)),
             Board::Speed(limit) => format!("kr-way-speed-{}", n(limit)),
             Board::Curve(radius) => format!("kr-way-curve-{}", n(radius)),
             Board::Cant(cant, _) => format!("kr-way-cant-{}", n(cant)),
@@ -85,7 +89,7 @@ impl Board {
                 w / h
             }
             Board::Grade { .. } => 4. / 3.,
-            Board::Metres(hundreds) => 1. / metres(hundreds).2,
+            Board::Metres(hundreds) | Board::Kilopost(hundreds) => 1. / metres(hundreds).2,
             Board::Curve(_) => 1.57,
             Board::Cant(_, aspect) => aspect,
             Board::Stone(_) => 0.19 / 0.34,
@@ -188,9 +192,9 @@ impl Board {
                 p.rotate(if gradient > 0. { -0.59 } else { 0.59 });
                 p.fill_path(&Outline::svg("M-35 -10H9V-21L38 0L9 21V10H-35Z"));
             }
-            Board::Metres(hundreds) => {
+            Board::Metres(hundreds) | Board::Kilopost(hundreds) => {
                 let (km, part, _) = metres(hundreds);
-                p.set_fill_style(css("#14265c"));
+                p.set_fill_style(css(if matches!(self, Board::Kilopost(_)) { "#1650c8" } else { "#14265c" }));
                 p.fill_rect(0., 0., w, h);
                 if part != 0. {
                     p.set_fill_style(css("#ffcb04"));
@@ -319,6 +323,7 @@ pub fn identifier(b: &Batch, sig: &Signal, x: f64, y: f64) {
 fn image(b: &Batch, m: &Marker) -> Mat {
     let board = match m.kind {
         MarkerKind::Grade { gradient, length } => Board::Grade { gradient, length },
+        MarkerKind::Metres { hundreds } if low_plates(&b.course) => Board::Kilopost(hundreds),
         MarkerKind::Metres { hundreds } => Board::Metres(hundreds),
         MarkerKind::Speed { limit } => Board::Speed(limit),
         // SR 도시철도 시스템 일반, figure 8-22. The radius alone occupies
@@ -339,6 +344,12 @@ fn footing(b: &Batch, d: f64, x: f64, foot: f64, wide: f64) {
         b.box_(Mat::CEMENT, d, x, (foot + low) / 2., wide, foot - low, wide, 0x999892);
     }
 }
+/// A distance post on the bank, outside of the masts.
+pub fn kilopost(b: &Batch, m: &Marker, x: f64) {
+    if let MarkerKind::Metres { hundreds } = m.kind {
+        distance_post(b, image(b, m), m.post.unwrap_or(m.d), x, [0.215, 0.215 * metres(hundreds).2]);
+    }
+}
 pub fn marker(b: &Batch, m: &Marker, x: f64) {
     let d = m.post.unwrap_or(m.d);
     let tube = b.course.tunnel(d);
@@ -357,6 +368,7 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
     } else {
         match m.kind {
             MarkerKind::Speed { .. } | MarkerKind::Power { .. } => 1.82,
+            MarkerKind::Metres { .. } if low_plates(&b.course) => LOW_PLATE,
             MarkerKind::Metres { .. } => 1.56,
             _ => 1.31,
         }
