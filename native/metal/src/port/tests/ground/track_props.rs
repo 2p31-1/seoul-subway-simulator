@@ -12,9 +12,9 @@ fn track_props_stand_once_and_leave_gaps() {
     for key in lines(&["Kc", "K1"]) {
         let (c, _) = land(&key, 1.);
         let kit = Surfaces::open();
-        let kinds = [Trackside::Trough, Trackside::RelayCase, Trackside::PointMachine];
+        let kinds = Trackside::ALL;
         let models = kinds.map(|k| mesh(k, Lod::Mid));
-        let mut found: [HashSet<[i64; 3]>; 3] = Default::default();
+        let mut found: [HashSet<[i64; 3]>; 11] = Default::default();
         let mut twice = vec![];
         let (mut a, mut parts) = (0., 0);
         while a < c.length {
@@ -34,11 +34,14 @@ fn track_props_stand_once_and_leave_gaps() {
             }
             a = z;
         }
-        let [troughs, cases, machines] = found.map(|f| f.len());
-        println!("{key}: 트로프 {:.1} km, 신호기함 {cases}, 전환기 {machines}, 길이 {:.1} km, 조각 {parts}", troughs as f64 * TROUGH / 1000., c.length / 1000.);
+        let count = |k: Trackside| found[kinds.iter().position(|x| *x == k).unwrap()].len();
+        let line: Vec<_> = kinds.iter().map(|k| format!("{k:?} {}", count(*k))).collect();
+        println!("{key}: 트로프 {:.1} km / {:.1} km, 조각 {parts}: {}", count(Trackside::Trough) as f64 * TROUGH / 1000., c.length / 1000., line.join(", "));
         assert!(twice.is_empty(), "{key}: 두 번 놓임 {:?}", &twice[..twice.len().min(8)]);
-        assert!(troughs > 0 && machines > 0, "{key}");
+        for k in [Trackside::Trough, Trackside::RelayCase, Trackside::PointMachine] {
+            assert!(count(k) > 0, "{key}: {k:?}가 없음");
+        }
         // 한쪽에만 두고 역과 다리에서 끊으므로 선로보다 짧다.
-        assert!((troughs as f64) * TROUGH < c.length, "{key}");
+        assert!(count(Trackside::Trough) as f64 * TROUGH < c.length, "{key}");
     }
 }

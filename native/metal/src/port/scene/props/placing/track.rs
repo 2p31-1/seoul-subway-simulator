@@ -2,7 +2,7 @@
 //! of the ballast with a relay case at each signal, point machines, and the
 //! stops at the ends of sidings. Which side carries the cables is an estimate;
 //! it changes from one stretch between stations to the next.
-use super::super::trackside_kr::{TROUGH, Trackside, mesh};
+use super::super::trackside_kr::{RAILING, TROUGH, Trackside, mesh};
 use super::*;
 use crate::course::Course;
 use crate::geom::Matrix4;
@@ -11,7 +11,8 @@ use crate::scene::rail_ground::{Axis, rail_decks};
 use crate::scene::stations::neighbour::neighbour_roads;
 use crate::scene::turnout::platform_reach;
 use crate::scene::wayside::road_axes;
-use crate::scene::wayside_plan::{SignalRole, WaysidePlan, WaysideSite};
+use crate::scene::verge::verge_land;
+use crate::scene::wayside_plan::{BeaconKind, SignalRole, WaysidePlan, WaysideSite};
 
 /// From the outermost track centre to the middle of the trough. The masts
 /// stand inside of it and the shoulder ends at 3.06 m.
@@ -77,10 +78,119 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
             let kind = if at { Trackside::RelayCase } else { Trackside::Trough };
             let turned = if at && side * c.layout_sign(d) > 0. { js::PI } else { 0. };
             mesh(kind, Lod::Mid).set(b, &along_track(b, d, x, GROUND, turned));
+            // The coil between the rails is wired to a box behind the trough.
+            if coil_in(c, d - TROUGH / 2., d + TROUGH / 2.) {
+                let out = if side * c.layout_sign(d) > 0. { js::PI } else { 0. };
+                mesh(Trackside::JunctionBox, Lod::Mid).set(b, &along_track(b, d, x + side * BEHIND, SLOPE, out));
+            }
         }
         d += TROUGH;
     }
+    guard(b, a, z, side, outer);
+    room(b, a, z, side, outer);
     true
+}
+/// From the trough to the box, on the slope that begins there.
+const BEHIND: f64 = 0.5;
+const SLOPE: f64 = -0.74;
+
+/// A pipe rail where the path beside the trough comes up to a bridge, over
+/// the last `RUN` metres of the bank. The length is an estimate.
+fn guard(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) {
+    const RUN: f64 = 12.;
+    let c = &*b.course;
+    for (end, way) in rail_decks(c).iter().flat_map(|s| [(s.a, -1.), (s.z, 1.)]) {
+        for i in 0..(RUN / RAILING) as usize {
+            let d = end + way * (3. + (i as f64 + 0.5) * RAILING);
+            let x = outer(d) + side * (LINE + BEHIND);
+            if d >= a && d < z && free(b, d, x) {
+                mesh(Trackside::Railing, Lod::Mid).set(b, &along_track(b, d, x, SLOPE, 0.));
+            }
+        }
+    }
+}
+
+/// The electrical room of a station, on level ground beyond the end of its
+/// platforms. Left out where the map has no such place.
+fn room(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) {
+    let c = &*b.course;
+    let Some(land) = verge_land(c) else { return };
+    let Some(ground) = land.ground.as_ref() else { return };
+    let st = c.nearest((a + z) / 2.);
+    let way = if (a + z) / 2. < st.d { -1. } else { 1. };
+    let reach = platform_reach(c, st, way);
+    if js::abs((a + z) / 2. - st.d) > reach + 25. + 84. + (z - a) {
+        return;
+    }
+    for i in 0..8 {
+        let d = st.d + way * (reach + 25. + i as f64 * 12.);
+        let Some(site) = room_site(b, d, outer(d), side, &land, ground) else { continue };
+        // Every chunk looks along the same places and only one builds it.
+        if d >= a && d < z {
+            let yaw = if side * c.layout_sign(d) > 0. { js::PI } else { 0. };
+            let mut pose = along_track(b, d, outer(d) + side * OUT, 0., yaw);
+            pose.set_position(site.x, site.y, site.z);
+            mesh(Trackside::PowerRoom, Lod::Mid).set(b, &pose);
+        }
+        return;
+    }
+}
+/// From the outermost track to the middle of the room.
+const OUT: f64 = 8.5;
+type Ground = Box<dyn Fn(f64, f64) -> f64 + Send + Sync>;
+fn room_site(b: &Batch, d: f64, outer: f64, side: f64, land: &crate::scene::verge::VergeLand, ground: &Ground) -> Option<Vector3> {
+    let c = &*b.course;
+    if c.tunnel(d) || rail_decks(c).iter().any(|s| d > s.a - 12. && d < s.z + 12.) {
+        return None;
+    }
+    let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+    for u in [-3.2, 0., 3.2] {
+        for v in [-2.2, 0., 2.2] {
+            let x = outer + side * (OUT + v);
+            let near = |axis: f64| js::abs(axis - x) < GAUGE + 1.;
+            if road_axes(c, d + u, true).into_iter().any(near) || neighbour_roads(c, d + u - 0.1, d + u + 0.1).iter().any(|r| near(r.axis(c, d + u))) {
+                return None;
+            }
+            let p = b.coord(d + u, x, 0.);
+            let taken = !(land.planting_clear)(p.x, p.z, 1.)
+                || land.street.as_ref().is_some_and(|on| on(p.x, p.z))
+                || land.yard.as_ref().is_some_and(|on| on(p.x, p.z))
+                || land.water.as_ref().is_some_and(|on| on(p.x, p.z))
+                || land.roof_at.as_ref().is_some_and(|at| at(p.x, p.z) != f64::NEG_INFINITY)
+                || b.streets.as_ref().is_some_and(|on| on(p.x, p.z, 0.6));
+            if taken {
+                return None;
+            }
+            let y = ground(p.x, p.z);
+            (low, high) = (js::min(low, y), js::max(high, y));
+        }
+    }
+    let p = b.coord(d, outer + side * OUT, 0.);
+    // The plinth is 0.3 m high, and the bank must not have buried the place.
+    (high - low < 0.28 && js::abs(high - p.y) < 1.5).then(|| v3(p.x, low, p.z))
+}
+
+/// A plate for a speed on its steel post. `foot` is below the rail.
+pub(crate) fn speed_post(b: &Batch, d: f64, x: f64) -> bool {
+    lettered(b, d, x, SPEED_FOOT, Trackside::SpeedPost)
+}
+/// The foot that keeps the plate as high as the older sign had it.
+const SPEED_FOOT: f64 = -0.23;
+/// A low concrete post with the figures of a curve, seen like the board.
+pub(crate) fn curve_post(b: &Batch, d: f64, x: f64) -> bool {
+    lettered(b, d, x, GROUND, Trackside::CurvePost)
+}
+fn lettered(b: &Batch, d: f64, x: f64, foot: f64, kind: Trackside) -> bool {
+    #[cfg(test)]
+    if super::super::BARE.get() {
+        return false;
+    }
+    // The run of the track is +X, so a quarter turn has +Z look back at the train.
+    mesh(kind, Lod::Mid).set(b, along_track(b, d, x, foot, 0.).multiply(*Matrix4::new().make_rotation_y(-js::PI / 2.)));
+    true
+}
+fn coil_in(c: &Course, a: f64, z: f64) -> bool {
+    WaysidePlan::of(c).sites_in(a, z).iter().any(|s| matches!(s, WaysideSite::Beacon(b) if b.kind == BeaconKind::Ats && !b.reverse))
 }
 fn signal_in(c: &Course, a: f64, z: f64) -> bool {
     WaysidePlan::of(c).sites_in(a, z).iter().any(|s| matches!(s, WaysideSite::Signal(h) if h.role != SignalRole::Circuit))

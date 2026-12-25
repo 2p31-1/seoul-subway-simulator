@@ -12,7 +12,7 @@ mod pole;
 mod track;
 pub(crate) use kerb::along;
 pub(crate) use pole::dress;
-pub(crate) use track::{point_machine, shoulder, siding_stop};
+pub(crate) use track::{curve_post, point_machine, shoulder, siding_stop, speed_post};
 
 /// Stations whose surroundings are dressed so far, and how far from an exit.
 const STATIONS: [&str; 2] = ["한양대", "용산"];
