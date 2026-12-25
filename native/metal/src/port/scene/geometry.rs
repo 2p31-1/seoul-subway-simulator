@@ -164,6 +164,8 @@ pub struct Batch {
     pub lamps: RefCell<Option<Vec<Lamp>>>,
     /// Ballast laid so far, to find where two roads share it.
     pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
+    /// Trees of solid models, drawn together at the end.
+    pub(super) stands: RefCell<Vec<super::avenue_trees::Stand>>,
     /// Where the stop displays of the trains on the other roads stand: distance,
     /// offset, and 1 for a train running with the distances or -1. The screens
     /// leave an opening around them.
@@ -210,6 +212,7 @@ impl Batch {
             boxes: RefCell::default(),
             lamps: RefCell::default(),
             beds: RefCell::default(),
+            stands: RefCell::default(),
             streets: None,
             part: false,
             displays: vec![],
@@ -465,6 +468,18 @@ impl Batch {
             g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
         });
     }
+    /// `quad` with its own place on the picture for every corner, so that a
+    /// pattern runs on across neighbouring quads.
+    pub fn quad_uv<'a>(&self, key: Mat, corners: [(Vector3, [f64; 2]); 4], color: impl Into<Shade<'a>>) {
+        let rgb = Color::of(color);
+        self.mesh(key, |g| {
+            let i = g.vertices.len() as u32;
+            for (p, uv) in corners {
+                g.vertices.push(Vertex::at([p.x, p.y, p.z], uv).with_color(rgb.to_array()));
+            }
+            g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+        });
+    }
     /// The mesh of a material, in the order of the first use.
     fn mesh(&self, key: Mat, change: impl FnOnce(&mut Geometry)) {
         let mut meshes = self.meshes.borrow_mut();
@@ -593,6 +608,7 @@ impl Batch {
             draw.receive_shadow = true;
             out.push(draw);
         }
+        super::avenue_trees::plant(self.stands.into_inner(), &mut out);
         out.signs.extend(self.signs.into_inner());
         out
     }

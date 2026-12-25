@@ -105,6 +105,31 @@ gasan-floor --view free --spot -20,4.4,2.75 --yaw -4 --pitch -10 --hide-hud --ro
 # 벽에 붙은 광고를 바로 앞에서.
 posters-gangnam --view free --spot -30,4.6,2.75 --yaw 60 --hide-hud --route K2 --station 강남
 posters-hyehwa --view free --spot -30,4.2,2.75 --yaw 60 --hide-hud --route K4 --station 혜화
+konkuk-wall --view free --spot -40,3.6,2.75 --yaw 45 --hide-hud --route K7 --station 건대입구
+konkuk-case --view free --spot -20,4.8,2.75 --yaw 50 --hide-hud --route K7 --station 건대입구
+cheonho-case --view free --spot -20,4.8,2.75 --yaw 60 --hide-hud --route K5 --station 천호
+cheonho-wall --view free --spot -40,3.6,2.75 --yaw 40 --hide-hud --route K5 --station 천호
+cheonho-floor --view free --spot -30,3.6,2.75 --yaw 4 --pitch -12 --hide-hud --route K5 --station 천호
+gaehwasan-wall --view free --spot -40,3.6,2.75 --yaw 45 --hide-hud --route K5 --station 개화산
+konkuk-hydrant --view free --spot 8,4.8,2.75 --yaw 50 --hide-hud --route K7 --station 건대입구
+cheonho-hydrant --view free --spot 8,4.8,2.75 --yaw 60 --hide-hud --route K5 --station 천호
+express-k9 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 고속터미널
+yeouido-k9 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 여의도
+sinnonhyeon-k9 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 신논현
+dongjak-k9 --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K9 --station 동작
+cheonho-ceiling --view free --spot -40,2.6,2.6 --yaw 8 --pitch 14 --hide-hud --route K5 --station 천호
+gasan-ceiling --view free --spot -40,3.4,2.6 --yaw 4 --pitch 14 --hide-hud --route K7 --station 가산디지털단지
+gyodae-ceiling --view free --spot -40,-3.4,2.6 --yaw -4 --pitch 14 --hide-hud --route K3 --station 교대
+konkuk-exit --view free --spot -14,2.6,2.75 --yaw 6 --pitch 6 --hide-hud --route K7 --station 건대입구
+cheonho-camera --view free --spot 19,3.4,2.5 --yaw -8 --pitch 12 --hide-hud --route K5 --station 천호
+cheonho-camera2 --view free --spot 0.2,3.1,2.5 --yaw -10 --pitch 14 --hide-hud --route K5 --station 천호
+# 비가 고인 땅과 얼룩지게 쌓인 눈.
+guil-rain --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather rain
+guil-snow --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather snow
+seongsu-rain --route K2 --station 211 --eye 6448,60,2140 --look-at 6515,26,2234 --fov 49 --hide-hud --weather rain
+seongsu-snow --route K2 --station 211 --eye 6448,60,2140 --look-at 6515,26,2234 --fov 49 --hide-hud --weather snow
+front-snow --route K1 --station 142 --offset 300 --view front --speed 40 --hide-hud --weather snow
+front-rain --route K1 --station 142 --offset 300 --view front --speed 40 --hide-hud --weather rain
 # 두 방향이 같은 지도를 보는지(docs/rail-map.md). -d와 -u는 같은 절대좌표를 하행과 상행에서 찍는다.
 south-geomam-yard-d --route Ke --station 검암 --offset 60 --time 11:00 --eye -27144,82,-267 --look-at -27379,12,-299 --fov 55 --hide-hud
 south-geomam-yard-u --route Ke --station 검암 --direction -1 --offset -60 --time 11:00 --eye -27144,82,-267 --look-at -27379,12,-299 --fov 55 --hide-hud
@@ -145,3 +170,7 @@ south-samjeon-local-u --route K9 --station 삼전 --direction -1 --offset -190
 south-samjeon-express-u --route K9X --station 삼전 --direction -1 --offset -190
 south-gayang-local-d --route K9 --station 가양 --offset -240
 south-gayang-express-d --route K9X --station 가양 --offset -240
+guil-rain-light --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather rain --fall 12
+guil-rain-heavy --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather rain --fall 90
+guil-snow-light --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather snow --fall 12
+guil-snow-heavy --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather snow --fall 90

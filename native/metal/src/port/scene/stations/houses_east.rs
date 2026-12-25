@@ -1,5 +1,6 @@
 //! src/scene/stations/houses-east.ts
 use super::house_parts::*;
+use super::pole_sign::pole_print;
 use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::signs::Signs;
@@ -27,7 +28,7 @@ pub fn yongmun(s: &Site, labels: &Signs) {
     s.box_(Mat::PAINT, -1.4, front + 1.12, 1.5, 1.7, 0.06, 1.1, 0x9fc0b4);
     joints(s, 0., front + 0.02, 26., -0.4, 7.4, 1.2);
     // Glass behind lattice screens above the stone.
-    s.box_(Mat::BASE, 0., -0.3, 11.4, 24.6, 14.8, 7.4, 0xc8cccb);
+    s.box_(Mat::BASE, 0., -0.3, 11.4, 24.6, 14., 7.4, 0xc8cccb);
     for o in [-1., 1.] {
         glazed(s, 0., o * 7.12 - 0.3, 24.2, 7.9, 9.2, 1.5, 0x6aa3a6);
         s.box_(Mat::PAINT, 0., o * 7.13 - 0.3, 12., 24.2, 0.1, 5.4, 0x55636a);
@@ -63,11 +64,13 @@ pub fn yongmun(s: &Site, labels: &Signs) {
         tiled(s, o * 25.4, -2., 5.2, 6.2, 5., 7.2, Axis::U, 0xdcd9d0, soffit);
     }
     // Blue pylon beside the forecourt.
-    s.box_(Mat::PAINT, -14.5, front + 5., 3.4, 1.5, 0.4, 7.6, 0x2357a5);
+    s.box_(Mat::PAINT, -14.5, front + 5., 3.4, 1.5, 0.4, 7.6, 0x22509a);
+    s.sign(pole_print(s.b, s.stop), -14.5, front + 5.21, 4., 1.42, 5.77);
     s.sign(labels.exterior, 0., front - 0.1, 12.3, 7.4, 1.48);
 }
 /// Jipyeong: a glazed stair hall under a falling parapet, and a brick wing.
-pub fn jipyeong(s: &Site, labels: &Signs) {
+pub fn jipyeong(site: &Site, labels: &Signs) {
+    let s = &FromSquare(site);
     let front = 6.;
     let top = |u: f64| 10.6 - 0.13 * (u + 13.);
     // Trapezoid from u to w, following the parapet.
@@ -112,10 +115,11 @@ pub fn jipyeong(s: &Site, labels: &Signs) {
     }
     s.box_(Mat::BASE, 9., front + 1., 3., 26., 2.2, 0.16, 0xb9bcb9);
     s.box_(Mat::PAINT, 4., front + 0.04, 1.2, 1.1, 0.06, 2.3, 0xd9dbd8);
-    s.sign(labels.exterior, -5.4, front + 0.32, 7.6, 6.4, 1.28);
+    site.sign(labels.exterior, 5.4, front + 0.32, 7.6, 6.4, 1.28);
 }
 /// Chuncheon: a bowed glass front of three storeys under a green gable.
-pub fn chuncheon(s: &Site, labels: &Signs) {
+pub fn chuncheon(site: &Site, labels: &Signs) {
+    let s = &FromSquare(site);
     let back = -8.;
     let half = 25.;
     let bulge = 8.5;
@@ -161,7 +165,7 @@ pub fn chuncheon(s: &Site, labels: &Signs) {
             s.rod([bow(k, 0.3)[0], bow(k, 0.3)[1], y], [w, x, y], 0.09, 0xe2e6e3);
         }
     }
-    s.box_(Mat::PAINT, 0., 9.95, 4.3, 8.4, 0.1, 0.95, 0x2357a5);
+    s.band(0., 9.95, 4.3, 8.4, 0.1, 0.95, 0x2357a5);
     // Gable: two green slopes carried above the roof on white posts.
     for (y, color) in [(0., 0x3f9a78), (-0.35, 0xe4e6e2)] {
         s.quad(color, &[[-1.5, back + 1., 20.6 + y], [-1.5, 8., 20.6 + y], [-11., 8., 15.6 + y], [-11., back + 1., 15.6 + y]]);
@@ -172,20 +176,21 @@ pub fn chuncheon(s: &Site, labels: &Signs) {
     for u in [-6., 2.4] {
         s.box_(Mat::BASE, u, 6.6, 16., 0.6, 0.6, 3.4, WHITE);
     }
-    // Lower wings along the viaduct.
-    for o in [-1., 1.] {
-        s.box_(Mat::BASE, o * 42., -3., 5., 34., 10., 11.2, PALE);
-        joints(s, o * 42., 2.02, 34., 3.4, 10.4, 1.2);
-        glazed(s, o * 42., 2.06, 31., 6.2, 8.6, 1.9, 0x54888b);
-        s.box_(Mat::BASE, o * 42., -2.8, 10.7, 34.6, 10.8, 0.3, 0xb9bbb6);
-        for i in js::range(0., 6.) {
-            s.box_(Mat::BASE, o * (27.6 + 5.8 * i), 2.3, 1.4, 0.6, 0.6, 4., 0xc9c8c1);
+    // The upper floor runs back over the sidings on posts, as far as the
+    // platforms (#25618).
+    s.box_(Mat::BASE, -3., -26., 9., 34., 36., 5.4, PALE);
+    s.box_(Mat::BASE, -3., -26., 11.85, 34.6, 36.6, 0.3, 0xb9bbb6);
+    for u in [-20.04, 14.04] {
+        s.box_(Mat::PAINT, u, -26., 9.4, 0.08, 34., 2.2, 0x54888b);
+        for v in js::upto(-43., -8.5, 1.9) {
+            s.box_(Mat::STEEL, u, v, 9.4, 0.16, 0.09, 2.2, 0xe3e8e8);
         }
     }
-    s.sign(labels.exterior, 0., 10.5, 12.6, 10.5, 2.1);
+    site.sign(labels.exterior, 0., 10.5, 12.6, 10.5, 2.1);
 }
 /// Cheonmasan: a folded pale shell with cut openings and red portals.
-pub fn cheonmasan(s: &Site, labels: &Signs) {
+pub fn cheonmasan(site: &Site, labels: &Signs) {
+    let s = &FromSquare(site);
     let front = 8.;
     let back = -8.;
     let shell = 0xc9d0da;
@@ -246,7 +251,7 @@ pub fn cheonmasan(s: &Site, labels: &Signs) {
     for u in [-7.6, 1.6] {
         s.box_(Mat::PAINT, u, front + 0.4, 1.9, 1.9, 0.9, 4.2, 0xc22c2c);
     }
-    s.box_(Mat::PAINT, -3., front + 0.5, 3.9, 8., 0.8, 0.7, 0x2357a5);
+    s.band(-3., front + 0.5, 3.9, 8., 0.8, 0.7, 0x2357a5);
     // Tubular shelter across the forecourt.
     let arc = 6.;
     for i in js::range(0., arc) {
@@ -260,7 +265,7 @@ pub fn cheonmasan(s: &Site, labels: &Signs) {
             s.rod([u, front + 9. + o, -0.6], [u, front + 9. + o, 3.35], 0.07, 0xaeb3b6);
         }
     }
-    s.sign(labels.exterior, 3.4, front + 0.3, 8.9, 8.4, 1.68);
+    site.sign(labels.exterior, -3.4, front + 0.3, 8.9, 8.4, 1.68);
 }
 /// Sinnae: a tall panelled block with a blue clerestory and a dark roof.
 pub fn sinnae(s: &Site, labels: &Signs) {
@@ -299,7 +304,7 @@ pub fn sinnae(s: &Site, labels: &Signs) {
     }
     s.box_(Mat::BASE, 7., front + 1.2, 4.3, 6.4, 2.8, 0.3, 0x4a4644);
     s.box_(Mat::RUBBER, 7., front + 0.06, 1.6, 4.6, 0.1, 3.2, 0x22272b);
-    s.box_(Mat::PAINT, 7., front + 0.2, 3.3, 4.8, 0.3, 0.5, 0x2357a5);
+    s.band(7., front + 0.2, 3.3, 4.8, 0.3, 0.5, 0x2357a5);
     for u in [-9., -6., -3.] {
         s.rod([u, front + 7., -0.6], [u, front + 7., 12.5], 0.06, 0xc3c7c9);
     }

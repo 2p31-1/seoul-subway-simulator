@@ -8,10 +8,14 @@ mod bores;
 mod clearance;
 mod cuts;
 mod grades;
+mod gallery;
+mod junctions;
 mod pits;
 mod masts;
 mod sidetracks;
 mod structures;
+mod traffic;
+mod twice;
 
 use seoul_port::course::Course;
 use seoul_port::geom::{Matrix4, v3};

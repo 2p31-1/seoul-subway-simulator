@@ -61,7 +61,7 @@ mod tests {
     use crate::scene::station::Station;
     use crate::scene::world::view::{Mode, View};
     use crate::seoul::city::read;
-    use crate::seoul::environment::Weather;
+    use crate::drive::fall::Fall;
     use crate::seoul::network::{Database, departure, seoul_network};
     use crate::simulation::{self, Simulation};
     use std::sync::Arc;
@@ -103,7 +103,7 @@ mod tests {
                 view.eye.position.set(p.x, p.y, p.z);
                 view.flight.position.set(p.x, p.y, p.z);
                 sim.doors = doors;
-                around(&sim, &view, Weather::Clear, 0.7, Some(&screens))
+                around(&sim, &view, Fall::default(), 0.7, Some(&screens))
             };
             let edge = screens.faces[0];
             let shut = heard(edge + st.side, 0.).wall;
@@ -113,7 +113,7 @@ mod tests {
             // Riding along there is nothing in the way.
             view.mode = Mode::Cab;
             view.eye_distance = st.d;
-            assert_eq!(around(&sim, &view, Weather::Clear, 0.7, Some(&screens)).wall, 0.);
+            assert_eq!(around(&sim, &view, Fall::default(), 0.7, Some(&screens)).wall, 0.);
         }
     }
 }

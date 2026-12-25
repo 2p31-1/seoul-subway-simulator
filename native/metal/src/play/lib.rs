@@ -19,7 +19,7 @@ use seoul_port::{
     seoul::{
         branches::Branch,
         driving_keys::NotchAction,
-        environment::Preferences,
+        environment::{Preferences, Weather},
         service::{self, Runs},
     },
     session::{Pick, Railway},
@@ -124,6 +124,7 @@ impl Ride {
             score: false,
             branches: Vec::new(),
             caption: String::new(),
+            wiper: trip::Wiper::default(),
         };
         Self { journey: readings::journey(sim), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), pick, game }
     }
@@ -203,7 +204,8 @@ impl Session {
         let ground = std::fs::read(data.join("data/seoul-map.json")).map_err(|e| format!("data/seoul-map.json: {e}"))?;
         let ground: Vec<Vec<Vec<[f64; 2]>>> = serde_json::from_slice(&ground).map_err(|e| format!("data/seoul-map.json: {e}"))?;
         let catalog = convert::catalog(&railway.network);
-        let ui = Interface::new(catalog, &ground, data.join("art/seoul"), Prefs::read(prefs), window);
+        let mut ui = Interface::new(catalog, &ground, data.join("art/seoul"), Prefs::read(prefs), window);
+        ui.falling = convert::falling;
         Ok(Self {
             ui,
             railway,
@@ -343,7 +345,21 @@ impl Session {
         self.ride = Some(ride);
         self.ui.trip();
         self.effects(Some(scene));
+        self.warn_of_wet_rails();
         true
+    }
+    /// Only once, before the first drive in rain or snow.
+    fn warn_of_wet_rails(&mut self) {
+        // Rubber tyres hold on wet tracks.
+        let drives = self.ride.as_ref().is_some_and(|r| r.game.sim.mode == Mode::Drive && r.game.sim.adhesion.is_some());
+        let prefs = &mut self.ui.prefs;
+        if !drives || prefs.wet_told || !prefs.falls() {
+            return;
+        }
+        prefs.wet_told = true;
+        let what = if prefs.weather == "snow" { "눈" } else { "비" };
+        self.orders.push(Order::Save(prefs.write()));
+        self.ui.toast(&format!("{what} 때문에 지상 구간의 레일이 미끄럽습니다. 평소보다 일찍, 약하게 제동하세요."), 7000.);
     }
     pub fn failed(&mut self, ticket: u64) {
         if self.next.as_ref().is_some_and(|n| n.0 == ticket) {
@@ -464,9 +480,11 @@ impl Session {
         // The sound heeds no other keys.
         let sound = code == "KeyM";
         let (control, command) = (control && !sound, other && (system || !sound));
-        // These two only have a meaning after a derailment.
+        // These two only have a meaning after a derailment, and Enter also
+        // while the control room waits for an answer.
         let fallen = self.game().is_some_and(|g| g.sim.derailment.is_some());
-        let key = Key::parse(code).filter(|key| fallen || !matches!(key, Key::Enter | Key::Backspace));
+        let called = self.game().is_some_and(|g| g.sim.radio.as_ref().is_some_and(|r| r.open().is_some()));
+        let key = Key::parse(code).filter(|key| fallen || called && *key == Key::Enter || !matches!(key, Key::Enter | Key::Backspace));
         key.is_some_and(|key| self.key(scene, KeyPress { key, repeat, shift, control, command }, down))
     }
     /// The window is hidden.
@@ -686,6 +704,10 @@ impl Session {
         }
         if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
             ride.game.frame(scene, now);
+            ride.show.wiper = trip::Wiper {
+                step: scene.wiper(false) as u8,
+                wet: matches!(ride.game.preferences.weather, Weather::Rain | Weather::Snow),
+            };
         }
         self.effects(scene.as_deref_mut());
         self.meter.frame(now);

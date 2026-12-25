@@ -186,7 +186,7 @@ pub fn namwirye_hall(b: &Batch, st: &Platform, center: f64, name: SignKey) {
     for q in [BACK + 1.6, BACK + 10.4, BACK + 18.6] {
         b.pole(Mat::BASE, at(FAR - 1.1), x(q), (UNDER - 3.4) / 2., 0.47, UNDER + 3.4, 0xdadbd8);
     }
-    b.face(name, at(FAR + LEAN * 0.95 + 0.12), x(BACK + 5.6), 14.2, 8.4, 1.68, if dir > 0. { PI } else { 0. }, WHITE, 0.);
+    b.face(name, at(FAR + LEAN * 0.95 + 0.12), x(BACK + 5.6), 14.2, 8.4, 1.68, if dir > 0. { PI } else { 0. }, 0xe1e3e0, 0.);
     stair(b, p, &|t, low, high, y| b.box_(Mat::CEMENT, at(t), x((low + high) / 2.), y, high - low, 0.15, 0.66, 0xb4b5b1));
 }
 

@@ -1,5 +1,5 @@
 //! `src/scene/stations/column-sheet.ts`.
-use crate::canvas::{Pen, hex};
+use crate::canvas::{Ink, Pen, hex};
 use crate::course::Platform;
 use crate::lines::{Line, Stop};
 use crate::scene::korean_signs::same;
@@ -28,7 +28,14 @@ pub fn column_sheet(line: &Line, st: &Platform) -> Option<Panel> {
         return line_plaque(line, st).map(|board| Panel { width: 1.18, height: 1.18 * board.height / board.width, ..board });
     }
     let route = line.code != "K3" || code.parse::<u32>().is_ok_and(|n| n > 318);
-    let s = st.stop.clone();
+    Some(Panel { bend: true, ..sheet(&st.stop, None, tone, route, 0.5) })
+}
+/// The same sheet lying flat on a pier.
+pub fn pier_sheet(stop: &Stop, second: &'static str, tone: Ink) -> Panel {
+    Panel { edge: Some(0x2c7fbd), enamel: true, ..sheet(stop, Some(second), tone, true, 0.84) }
+}
+fn sheet(stop: &Stop, second: Option<&'static str>, tone: Ink, route: bool, width: f64) -> Panel {
+    let s = stop.clone();
     let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
         let (black, grey, slate, line, sheet) = (hex(0x1c2025), hex(0x6f7173), hex(0x54565a), hex(0x3b3d41), hex(0xf4f4f6));
         let pick = |dotted: f64, cells: f64| if route { dotted } else { cells };
@@ -43,10 +50,15 @@ pub fn column_sheet(line: &Line, st: &Platform) -> Option<Panel> {
         disc(288., pick(118., 112.), pick(62., 74.), &s.code);
         // Short names are set wide.
         let name = if s.name.encode_utf16().count() < 4 { spread(&s.name, " ") } else { s.name.to_string() };
-        text(p, &name, 288., pick(254., 268.), pick(94., 104.), 492., black, 700, false);
+        // A second name in brackets lifts the first.
+        let lift = if second.is_some() { 24. } else { 0. };
+        if let Some(second) = second {
+            text(p, second, 288., 292., 38., 492., black, 600, false);
+        }
+        text(p, &name, 288., pick(254., 268.) - lift, pick(94., 104.), 492., black, 700, false);
         let small = if route { black } else { slate };
-        text(p, &s.en, 288., pick(328., 360.), pick(44., 56.), 492., small, 600, false);
-        text(p, reading(&s.name), 288., pick(376., 416.), pick(28., 34.), 480., small, 500, false);
+        text(p, &s.en, 288., pick(328., 360.) + lift * 0.4, pick(44., 56.), 492., small, 600, false);
+        text(p, reading(&s.name), 288., pick(376., 416.) + lift * 0.4, pick(28., 34.), 480., small, 500, false);
         p.set_fill_style(line);
         if route {
             for i in 0..37 {
@@ -81,5 +93,5 @@ pub fn column_sheet(line: &Line, st: &Platform) -> Option<Panel> {
             }
         }
     };
-    Some(Panel { bend: true, ..Panel::new(0.5, 0.667, 576., 768., paint) })
+    Panel::new(width, width * 0.667 / 0.5, 576., 768., paint)
 }

@@ -9,6 +9,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::other_lines::apart;
 use crate::scene::platform_finish::ROOF_DECK;
+use crate::scene::props::korail_sites;
 use crate::scene::road_models::{RoadVehicle, road_body};
 use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
@@ -20,7 +21,6 @@ const SANS: Stack = &["sans-serif"];
 const GREEN: u32 = 0x247064;
 const STEEL: u32 = 0x8b9698;
 const PALE: u32 = 0xd9dad6;
-const BLUE: u32 = 0x17648a;
 
 const ROAD_VEHICLES: Mat = mat("Seoul road vehicles");
 /// Parked vehicles, shared by every lot so that they end up in one draw.
@@ -29,16 +29,25 @@ static SUV: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVe
 static TRUCK: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Truck, false, None).bound()));
 static VAN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Van, false, None).bound()));
 
-pub fn gwe_parked(b: &Batch, d: f64, x: f64, y: f64, yaw: f64, kind: RoadVehicle, paint: u32) {
-    if !b.kit.has(ROAD_VEHICLES) {
-        return;
-    }
-    let body = match kind {
+fn parked_body(kind: RoadVehicle) -> &'static Arc<Geometry> {
+    match kind {
         RoadVehicle::Sedan => &SEDAN,
         RoadVehicle::Suv => &SUV,
         RoadVehicle::Truck => &TRUCK,
         _ => &VAN,
-    };
+    }
+}
+/// A parked vehicle at a place of the world.
+pub fn park_car(b: &Batch, p: Vector3, yaw: f64, kind: RoadVehicle, paint: u32) {
+    if b.kit.has(ROAD_VEHICLES) {
+        b.add(parked_body(kind), ROAD_VEHICLES, Matrix4::new().make_rotation_y(yaw).set_position(p.x, p.y, p.z), paint);
+    }
+}
+pub fn gwe_parked(b: &Batch, d: f64, x: f64, y: f64, yaw: f64, kind: RoadVehicle, paint: u32) {
+    if !b.kit.has(ROAD_VEHICLES) {
+        return;
+    }
+    let body = parked_body(kind);
     b.place_r(body, ROAD_VEHICLES, d, x, y, 1., 1., 1., paint, yaw, 0., 0.);
 }
 
@@ -325,8 +334,24 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
     let last = st.d + dir * 92.;
     let a = js::min(first, last);
     let z = js::max(first, last);
+    // Deep rafters and purlins of a clear blue (932, 19673); the shade under
+    // the deck takes about a third of it.
+    let blue = tint(0x1f62b0, 1.5);
     for s in [-1., 1.] {
         let q = |d: f64| centre(d) + s * 9.86;
+        for x in [2., 4.7, 7.4] {
+            let y = 8.7 - (x - 1.84) * 0.2764;
+            b.sweep_with(
+                Mat::PAINT,
+                a,
+                z,
+                &[P(s * (x - 0.05), y), P(s * (x - 0.05), y - 0.2), P(s * (x + 0.05), y - 0.2), P(s * (x + 0.05), y)],
+                blue,
+                1.,
+                2.,
+                Sweep { shift: Some(&centre), ..Sweep::default() },
+            );
+        }
         b.sweep_with(
             Mat::PAINT,
             a,
@@ -371,7 +396,13 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             for [v, w] in [[high, low], [low, end], [end, ridge], [ridge, high]] {
                 b.quad(Mat::BASE, v, w, point, point, if i % 4. == 1. { 0xc2c6c5 } else { 0xe1e3df }, 2.4);
             }
-            b.rod(Mat::PAINT, p(d, 0., 8.98), p(d, 10.55, 6.25), 0.108, BLUE, 0.194);
+            // From (x, h) to (x, h), `deep` in height.
+            let rafter = |u: f64, [x, h]: [f64; 2], [q, k]: [f64; 2], deep: f64, wide: f64| {
+                let (dx, dy) = (s * (q - x), k - h);
+                let turn = js::atan2(dy, js::abs(dx)) * js::sign(dx);
+                b.box_r(Mat::PAINT, u, centre(u) + s * (x + q) / 2., (h + k) / 2., js::hypot(&[dx, dy]), deep, wide, blue, 0., 0., turn);
+            };
+            rafter(d, [0., 8.92], [10.55, 6.19], 0.36, 0.16);
             eungbong_wall(b, &p, d, pitch / 2.);
             eungbong_wall(b, &p, d + pitch / 2., pitch / 2.);
             if i % 2. != 0. {
@@ -394,11 +425,11 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 )
             };
             under(0., 0.3, ROOF_DECK, 0x7b8083, 1.1);
-            under(0.3, 0.46, Mat::BASE, 0xe6edf0, 2.1);
+            under(0.3, 0.46, Mat::BASE, 0xeef3f5, 3.6);
             under(0.46, 0.8, ROOF_DECK, 0x7b8083, 1.1);
-            under(0.8, 1., Mat::BASE, 0xe6edf0, 2.1);
+            under(0.8, 1., Mat::BASE, 0xeef3f5, 3.6);
             for k in [0.3, 0.46, 0.8] {
-                b.rod(Mat::PAINT, p(d + k * pitch, 1.84, 8.68), p(d + k * pitch, 9.86, 6.42), 0.07, BLUE, 0.16);
+                rafter(d + k * pitch, [1.84, 8.62], [9.86, 6.36], 0.16, 0.09);
             }
             b.rod(Mat::STEEL, p(d, 5.41, 7.43), p(d, 9.86, 5.43), 0.089, STEEL, 0.145);
         }
@@ -620,6 +651,24 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         // Drinks, coffee and snacks in a row between two piers (40098).
         if q != mid {
             vendors(b, at(59.5), center(at(59.5)), f, -s, &[0xc3c6c7, 0x9da2a5, 0xe0a81e], false);
+            // Between the piers: broad benches with people on both sides, and
+            // signs for either track side by side (20180). Their bays are
+            // estimates.
+            for (k, u) in js::through(-80., 114., 9.).enumerate() {
+                if js::abs(u) < 18. {
+                    continue;
+                }
+                if k % 2 == 0 {
+                    let d = at(u + 4.5);
+                    korail_sites::bench(b, &st.stop.code, d, center(d), f);
+                }
+                if k % 3 == 0 {
+                    let d = at(u + 2.25);
+                    for o in [-1., 1.] {
+                        korail_sites::direction(b, &st.stop.code, o < 0., o * s, d, center(d) + o * s * 1.9, 5.53, f + 2.95);
+                    }
+                }
+            }
         }
         stair(b, st, x(q, st.d), f, s, labels);
     }

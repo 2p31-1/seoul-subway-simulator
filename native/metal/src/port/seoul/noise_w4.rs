@@ -19,6 +19,12 @@ pub static ROWS: &[NoiseRow] = &[
     ("K3", "삼송", "지축", 0.5, 0.727, 0., "lowPale"),
     // -9OR7YaHIpM 81–93 s
     ("K3", "삼송", "지축", 0.727, 0.871, 0., "lowPale"),
+    // Surisan, from the ends of the platforms (42336, 44218). The first picture looks
+    // south along the straight. The second is taken to look north. Lengths are estimates.
+    ("K4", "산본", "수리산", 0.72, 0.9, -1., "greyStrip"),
+    ("K4", "산본", "수리산", 0.72, 0.9, 1., "greyFold"),
+    ("K4", "수리산", "대야미", 0.043, 0.15, -1., "paleBoard"),
+    ("K4", "수리산", "대야미", 0.043, 0.15, 1., "greyFold"),
     // w82nya1_t0c 120–135 s, seen from Sangnoksu
     ("K4", "반월", "상록수", 0.195, 0.33, -1., "greenNet"),
     // w82nya1_t0c 21–33 s. The far mouth of the bore is on the map
@@ -89,9 +95,9 @@ pub static ROWS: &[NoiseRow] = &[
     // y1SC3C0GhiI 2268–2274 s
     ("Kh", "이천", "부발", 0.845, 0.888, 1., "slateGlass"),
     // y1SC3C0GhiI 2274–2301 s, 2376–2397 s
-    ("Kh", "이천", "부발", 0.88, 0.975, -1., "sheerNet"),
-    ("Kh", "이천", "부발", 0.888, 0.975, 1., "sheerNet"),
-    ("Kh", "부발", "세종대왕릉", 0.012, 0.072, 0., "sheerNet"),
+    ("Kh", "이천", "부발", 0.88, 0.956, -1., "sheerNet"),
+    ("Kh", "이천", "부발", 0.888, 0.956, 1., "sheerNet"),
+    ("Kh", "부발", "세종대왕릉", 0.0205, 0.072, 0., "sheerNet"),
     // y1SC3C0GhiI 2793–2805 s
     ("Kh", "세종대왕릉", "여주", 0.092, 0.149, 1., "glass"),
     // te6Zs1Dt26g 2496–2523 s
@@ -146,6 +152,8 @@ pub static ROWS: &[NoiseRow] = &[
     // 670, 1231 and 1416 m past Sindorim and at 847 m past Yeongdeungpo give
     // the pace; ends are read to within some 60 m. The Gwangmyeong shuttle
     // uses other tracks here.
+    // Kinds and order of the walls are read off the film; heights and colours are
+    // judged by eye. https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3300s
     ("K1", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
     ("K1", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
     ("K1", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),

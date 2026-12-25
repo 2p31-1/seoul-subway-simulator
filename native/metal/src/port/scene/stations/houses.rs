@@ -1,4 +1,5 @@
 //! src/scene/stations/houses.ts
+use super::forecourts::forecourt;
 use super::ground_houses::{ground_site, ground_station};
 use super::house_parts::*;
 use super::houses_east::{cheonmasan, chuncheon, jipyeong, sinnae, yongmun};
@@ -14,6 +15,7 @@ use super::viaduct_house::viaduct_house;
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
+use crate::scene::concourse::exit_numbers;
 use crate::scene::geometry::Batch;
 use crate::scene::signs::Signs;
 use crate::scene::turnout::bridge_house;
@@ -43,19 +45,21 @@ struct House {
     /// Colour of the square, and of the bands laid across it.
     tone: u32,
     weave: Option<u32>,
+    /// Colour of the square on both sides of a middle walk, 11 m from its axis.
+    flank: Option<u32>,
     /// Whether a name pole stands on the square.
     pole: bool,
     draw: fn(&Site, &Signs),
 }
 const fn house(code: &'static str, x: f64, z: f64, court: f64, draw: fn(&Site, &Signs)) -> House {
-    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, pole: true, draw }
+    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, flank: None, pole: true, draw }
 }
 static GYEONGCHUN: [House; 15] = [
     House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
     house("P122", 11089., -5175., 9., sinnae),
     House { back: 8.4, ..house("P124", 13217., -8489., 21., byeollae) },
-    House { back: 9., front: 12., ..house("P125", 14640., -9110., 33., toegyewon) },
-    House { back: 8.4, front: 7.8, ..house("P128", 23557., -9700., 34., pyeongnae) },
+    House { back: 9., front: 12., tone: 0x98928b, ..house("P125", 14640., -9110., 33., toegyewon) },
+    House { back: 8.4, front: 7.8, tone: 0xc2ab95, weave: Some(0xa3685a), ..house("P128", 23557., -9700., 34., pyeongnae) },
     house("P129", 27187., -10335., 12., cheonmasan),
     House { tone: 0xa3968c, weave: Some(0x9c5f57), ..house("P130", 29510., -9583., 15., maseok) },
     house("P131", 35468., -13099., 15., daeseongri),
@@ -63,40 +67,41 @@ static GYEONGCHUN: [House; 15] = [
     house("P133", 42097., -22682., 15., sangcheon),
     House { back: 14.3, ..house("P134", 47123., -27553., 24., gapyeong) },
     house("P136", 54031., -29402., 0., baegyangri),
-    house("P137", 57999., -26641., 18., gangchon),
+    House { tone: 0x8f8f89, weave: Some(0x96544b), ..house("P137", 57999., -26641., 18., gangchon) },
     House { back: 8.2, ..house("P138", 65104., -27983., 15., gimyujeong) },
-    house("P140", 65291., -35393., 0., chuncheon),
+    // The round front stands east of the sidings, clear of the footprint's centre.
+    house("P140", 65351., -35366., 12., chuncheon),
 ];
 static JUNGANG: [House; 30] = [
     House { back: 12., front: 17., ..house("K121", 10205., -3722., 30., mangu) },
-    House { back: 8., front: 8.5, ..house("K125", 19123., -4220., 27., yangjeong) },
+    House { back: 8., front: 8.5, tone: 0x9d9a93, ..house("K125", 19123., -4220., 27., yangjeong) },
     House { front: 7., tone: 0xa9685e, ..house("K126", 20392., -2283., 12., deokso) },
-    house("K128", 23553., 2176., 18., paldang),
-    house("K130", 31020., 2253., 6., yangsu),
+    House { flank: Some(0x9c5a4c), ..house("K128", 23553., 2176., 18., paldang) },
+    House { tone: 0xa88670, ..house("K130", 31020., 2253., 6., yangsu) },
     house("K131", 34851., 4430., 12., sinwon),
-    house("K132", 37268., 5562., 12., guksu),
+    House { tone: 0xb3a097, ..house("K132", 37268., 5562., 12., guksu) },
     House { back: 8.4, ..house("K133", 41115., 5801., 12., asin) },
     house("K134", 43830., 6671., 12., obin),
-    House { back: 10., ..house("K136", 50258., 10806., 18., wondeok) },
+    House { back: 10., tone: 0xb0a08d, ..house("K136", 50258., 10806., 18., wondeok) },
     house("K137", 54519., 9321., 0., yongmun),
     house("K138", 57605., 9892., 12., jipyeong),
-    house("K316", -6846., -1302., 30., media_city),
+    House { tone: 0xd1b795, weave: Some(0xb3806a), ..house("K316", -6846., -1302., 30., media_city) },
     House { back: 7., ..house("K317", -7268., -1672., 33., susaek) },
-    house("K318", -9685., -4136., 21., aerospace),
+    House { tone: 0xb39d8c, ..house("K318", -9685., -4136., 21., aerospace) },
     House { tone: 0x4c4642, weave: Some(0xc9b48c), ..house("K319", -11722., -5211., 21., gangmae) },
     House { back: 8., ..house("K320", -12729., -5153., 12., haengsin) },
     House { back: 8., tone: 0xb0796a, ..house("K321", -13863., -5906., 18., neunggok) },
     House { back: 7., ..house("K323", -15599., -8838., 15., goksan) },
     House { back: 7., tone: 0xa9685e, weave: Some(0x8f9a8c), ..house("K324", -16244., -10237., 27., baengma) },
-    House { back: 9., ..house("K325", -16967., -11783., 24., pungsan) },
+    House { back: 9., tone: 0xb98468, ..house("K325", -16967., -11783., 24., pungsan) },
     House { back: 7.6, ..house("K326", -18450., -12861., 18., ilsan) },
     House { back: 6., ..house("K327", -19156., -14210., 9., tanhyeon) },
     House { back: 8.4, front: 12., ..house("K328", -19157., -16308., 18., yadang) },
-    House { back: 7., front: 27., ..house("K329", -18669., -17702., 12., unjeong) },
-    House { back: 6., front: 10., ..house("K330", -18773., -20586., 24., geumneung) },
-    House { back: 4., front: 8., ..house("K331", -17973., -22199., 27., geumchon) },
+    House { back: 7., front: 27., tone: 0xa8705f, weave: Some(0x8a8c8d), ..house("K329", -18669., -17702., 12., unjeong) },
+    House { back: 6., front: 10., tone: 0x9b9c99, ..house("K330", -18773., -20586., 24., geumneung) },
+    House { back: 4., front: 8., tone: 0xa39f98, weave: Some(0xa5736a), ..house("K331", -17973., -22199., 27., geumchon) },
     house("K333", -16436., -25563., 15., wollong),
-    house("K334", -16371., -27661., 18., paju),
+    House { tone: 0xc3b299, weave: Some(0xb07a6a), ..house("K334", -16371., -27661., 18., paju) },
     House { back: 9., ..house("K335", -16848., -32041., 12., munsan) },
 ];
 static NORTH: [House; 3] = [
@@ -173,8 +178,11 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let land = verge_land(c);
     let ground = land.as_ref().and_then(|l| l.ground.as_ref());
     let out = [-p.dz * turn, p.dx * turn];
+    let exits = exit_numbers(c, st);
     let site = Site {
         b,
+        stop: &st.stop,
+        exits: &exits,
         x: x + out[0] * push,
         z: z + out[1] * push,
         base: ground.map_or(p.y - 1., |g| g(x, z)),
@@ -216,9 +224,15 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
                     lay(i + u, j, i + 1., j + v, weave);
                 }
             }
-            lay(i + u, j + v, i + 1., j + 1., row.tone);
+            let side = js::abs(i + 0.5 - n / 2.) * step > 11.;
+            lay(i + u, j + v, i + 1., j + 1., row.flank.filter(|_| side).unwrap_or(row.tone));
         }
     }
+    let land = |u: f64, v: f64| {
+        let p = site.at([u, v, 0.]);
+        ground(p.x, p.z) + 0.09 - site.base
+    };
+    forecourt(&site, n / 2. * step, front - 1.5, deep, &land);
     if !row.pole {
         return;
     }
@@ -336,7 +350,7 @@ fn daeseongri(s: &Site, labels: &Signs) {
         }
     }
     s.box_(Mat::BASE, 0., front + 1.2, floor + 3.1, 9.5, 2.6, 0.3, 0xd7dadb);
-    s.box_(Mat::PAINT, 0., front + 2.52, floor + 3.1, 6.4, 0.06, 0.5, 0x2357a5);
+    s.band(0., front + 2.52, floor + 3.1, 6.4, 0.06, 0.5, 0x2357a5);
     s.box_(Mat::RUBBER, 0., front + 0.12, floor + 1.4, 5.4, 0.1, 2.7, 0x232b2e);
     for i in js::range(0., 13.) {
         s.box_(
@@ -424,7 +438,7 @@ fn gapyeong(s: &Site, labels: &Signs) {
     }
     s.box_(Mat::PAINT, 0., front + 3., 5., 23., 6.4, 0.95, 0xe79a2c);
     s.box_(Mat::BASE, 0., front + 3., 4.4, 22.6, 6., 0.35, 0xf0f1ef);
-    s.box_(Mat::PAINT, 0., front + 6.24, 4.15, 8., 0.08, 0.6, 0x2357a5);
+    s.band(0., front + 6.24, 4.15, 8., 0.08, 0.6, 0x2357a5);
     s.box_(Mat::RUBBER, 0., front + 0.1, 1.7, 13., 0.12, 3.6, 0x24333a);
     s.sign(labels.exterior, 0., front + 0.36, 9.6, 8.4, 1.68);
 }
@@ -445,7 +459,7 @@ fn paldang(s: &Site, labels: &Signs) {
         s.box_(Mat::BASE, -12.9 + 5.16 * i, 12., 10.1, 1.1, 6.4, 1.2, WHITE);
     }
     s.box_(Mat::BASE, -4., 12.5, 4.6, 13., 8., 0.9, WHITE);
-    s.box_(Mat::PAINT, -4., 16.54, 4.6, 12.2, 0.06, 0.7, 0x2357a5);
+    s.band(-4., 16.54, 4.6, 12.2, 0.06, 0.7, 0x2357a5);
     for u in [-9.6, 1.6] {
         for o in [-0.5, 0.5] {
             s.rod([u + o, 15., 0.], [u + o * 2.6, 15., 4.2], 0.28, WHITE);
@@ -477,7 +491,7 @@ fn yangsu(s: &Site, labels: &Signs) {
     for u in [-6., 3.] {
         s.box_(Mat::BASE, u, front + 2.6, 1.7, 0.4, 0.4, 4.6, WHITE);
     }
-    s.box_(Mat::PAINT, -1.5, front + 3.04, 4.15, 9.6, 0.06, 0.62, 0x2357a5);
+    s.band(-1.5, front + 3.04, 4.15, 9.6, 0.06, 0.62, 0x2357a5);
     for i in js::range(0., 4.) {
         s.box_(Mat::BASE, -1.5, front + 0.2, 5. + 0.5 * i, 8.6, 0.3, 0.16, 0xc6cbcc);
     }
@@ -534,7 +548,7 @@ fn gangchon(s: &Site, labels: &Signs) {
     for k in [-4., -1., 1., 4.] {
         s.rod(ring(10.6, k, -0.6), ring(10.6, k, 4.2), 0.13, WHITE);
     }
-    s.box_(Mat::PAINT, 0., cv + 8.3, 3., 6., 0.12, 0.6, 0x2357a5);
+    s.band(0., cv + 8.3, 3., 6., 0.12, 0.6, 0x2357a5);
     for u in [-3.4, 0., 3.4] {
         s.box_(Mat::STEEL, u, cv + 6.6, 13.2, 0.08, 0.08, 2., 0x7e8486);
     }

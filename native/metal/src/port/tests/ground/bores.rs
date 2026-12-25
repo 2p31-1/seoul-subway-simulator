@@ -32,10 +32,12 @@ struct Found {
 #[test]
 fn bores_are_covered_outside_and_free_of_earth_inside() {
     let kit = Surfaces::open();
-    let mut seen = HashSet::new();
+    let mut seen = [HashSet::new(), HashSet::new()];
     let mut sum = Found::default();
-    for key in lines(&HILLS) {
-        let (c, land) = land(&key, 1.);
+    let runs = lines(&HILLS).into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]);
+    for (key, dir) in runs {
+        let (c, land) = land(&key, dir);
+        let seen = &mut seen[usize::from(dir < 0.)];
         let dim = proportions(&c);
         let mouths: Vec<f64> = c.track.zones.windows(2).filter(|z| z[0][1] != z[1][1]).map(|z| z[1][0]).collect();
         let (mut out, mut runs) = (Found::default(), Runs::default());
@@ -48,7 +50,9 @@ fn bores_are_covered_outside_and_free_of_earth_inside() {
                     let high = roads.flat_map(|o| [-1.3, 0., 1.3].map(|q| o + q)).filter_map(|q| {
                         let (x, z) = (p.x - p.dz * q * sign, p.z + p.dx * q * sign);
                         let ground = land.ground(x, z) - p.y;
-                        (ground > 0.1 && !land.surface.open(x, z)).then_some(ground)
+                        // 열차 자리(7.32 m)보다 높은 땅은 지붕 위의 흙이다(한양대). 흘러내린 비탈이라면
+                        // 어딘가에서 그 밑을 지난다.
+                        ((0.1..7.32).contains(&ground) && !land.surface.open(x, z)).then_some(ground)
                     });
                     if let Some(high) = high.reduce(f64::max) {
                         out.front += STEP;
@@ -122,7 +126,7 @@ fn bores_are_covered_outside_and_free_of_earth_inside() {
             out.exposed += STEP;
             runs.note("exposed", d, over, STEP * 2.);
         }
-        println!("{key} {out:.1?}");
+        println!("{key} {dir} {out:.1?}");
         runs.list(&key, &c, STEP);
         for (sum, one) in [
             (&mut sum.above, out.above),

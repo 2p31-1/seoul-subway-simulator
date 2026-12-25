@@ -7,6 +7,7 @@
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, P3};
+use crate::scene::stations::mixed_brick::brick_face;
 use crate::scene::stations::platform_backs::bound;
 use crate::scene::wayside::cross_section;
 
@@ -168,7 +169,6 @@ pub fn rear_fence(b: &Batch, id: &str, x: f64, s: f64, a: f64, z: f64, f: f64) -
 fn uncheon_gates(b: &Batch, at: f64, x: f64, s: f64, f: f64) {
     let dir = b.course.dir;
     let brick = 0xc79d63;
-    let course = 0xb58a52;
     let top = f + 2.85;
     // `u` runs the same way as in the building, whichever way the train goes.
     let along = |u: f64| at + dir * u;
@@ -178,8 +178,8 @@ fn uncheon_gates(b: &Batch, at: f64, x: f64, s: f64, f: f64) {
         let u = (from + to) / 2.;
         let w = to - from;
         block(Mat::BASE, u, 0.1, (f + top) / 2. - 0.6, w, 0.24, top - f + 1.2, brick);
-        for y in js::upto(f + 0.3, top - 0.1, 0.3) {
-            block(Mat::BASE, u, -0.03, y, w, 0.03, 0.03, course);
+        for v in [-0.03, 0.23] {
+            brick_face(b, [along(from), along(to)], x + s * v, [f - 0.6, top]);
         }
         block(Mat::BASE, u, 0.1, top + 0.05, w + 0.1, 0.34, 0.1, 0xd8d3c8);
     }

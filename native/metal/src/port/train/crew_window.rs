@@ -1,8 +1,9 @@
 //! src/train/crew-window.ts
+use super::doorway::side_light;
 use super::dx_front::DESK_X;
 use super::fleet::TrainSpec;
 use super::light_fronts::desk;
-use super::photo::has_photo_model;
+use super::photo::{has_photo_model, kl};
 use crate::js;
 use crate::geom::Vector3;
 
@@ -23,7 +24,10 @@ pub fn korean_eye(f: &TrainSpec) -> Vector3 {
     } else {
         f.width * 0.129 * if code == "K9" { 1. } else { -1. }
     };
-    Vector3::new(x, f.floor + 1.39, -f.length / 2. + 1.819)
+    // In a short cab the seat stands closer to the desk, and so does whoever sits in it.
+    // Otherwise the back of the seat would come into view.
+    let z = js::min(1.819 - f.length / 2., crew_limits(f).cab_back - 0.13);
+    Vector3::new(x, f.floor + 1.39, z)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,7 +76,9 @@ pub fn crew_window(f: &TrainSpec, limits: CrewLimits) -> CrewWindow {
     // Prefer the wider fixed window on cars with a narrow crew door. The
     // Line 5 quarter light has a separate external surround (woojin.ts).
     let fixed = fixed_width > right - left;
-    let z = if single {
+    let z = if code == "Kl" {
+        front + kl::POST + kl::LIGHT / 2.
+    } else if single {
         (front + cab_back) / 2.
     } else if code == "K5" {
         front + 0.29
@@ -81,6 +87,6 @@ pub fn crew_window(f: &TrainSpec, limits: CrewLimits) -> CrewWindow {
     } else {
         (left + right) / 2.
     };
-    let y = f.floor + if single { 1.277 } else if fixed { 1.302 } else { 1.238 };
+    let y = f.floor + if let Some([level, _]) = side_light(code) { level } else if single { 1.277 } else if fixed { 1.302 } else { 1.238 };
     CrewWindow { size, dc, left, right, fixed_width, single, z, y }
 }
