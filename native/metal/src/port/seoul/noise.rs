@@ -427,8 +427,10 @@ fn build() -> Vec<(&'static str, Section)> {
         ("pipeRail", section(&[(1.18, 0xb4bcbd, Rails)], 0x9ba4a5, 2., 0., 0.06)),
         ("waveRail", section(&[(0.24, 0xdcdcd4, Slab)], 0xdcdcd4, 4., 0., 0.1)),
         ("balustrade", section(&[(0.18, 0xd9d6c9, Slab), (1.02, 0xe3e0d4, Vertical), (1.2, 0xe8e6db, Slab)], 0xd9d6c9, 2.5, 0., 0.06)),
-        ("railGlass", section(&[(1.28, 0xe0e2d8, Slab), (2.25, 0xa9b4b3, Glass), (3.35, 0xa9b4b3, Glass)], 0xc3c8c5, 2.5, 0.3, 0.28)),
-        ("greyGlass", section(&[(0.62, 0xb9bcb6, Slab), (1.7, 0x8d9a9f, Glass), (2.8, 0x8d9a9f, Glass), (3.9, 0x8d9a9f, Glass)], 0xa9b0b0, 2.5, 0.42, 0.28)),
+        // Chuncheon to past Namchuncheon, both sides alike: a low concrete kerb, then
+        // clear panes between posts every 2 m, a rail at a third of their height and
+        // a short pane that leans in. Scaled from the gauge at 225 s.
+        ("railGlass", section(&[(0.78, 0xd6d7cc, Slab), (1.36, 0x9aa4a5, Glass), (2.5, 0x9aa4a5, Glass), (3.02, 0xa9b3b3, Glass)], 0xa3a7a5, 2., 0.42, 0.)),
         ("blueCurl", section(&[(1.35, 0x5f8fc6, Vertical), (2.95, 0x9dc0da, Vertical), (4.5, 0x6f9488, Vertical)], 0x5d6d70, 2.5, 0.6, 0.28)),
         ("blueBand", section(&[(1.6, 0x5d90d2, Vertical), (3.3, 0xa6c6e4, Vertical), (4.1, 0xb3cfe8, Vertical)], 0x8b98a0, 2.5, 0.3, 0.28)),
         ("mintGlass", section(&[(1., 0x5da67e, Vertical), (2.1, 0xb2bcb8, Glass), (3.4, 0xb2bcb8, Glass)], 0xa3aaa7, 2.5, 0.34, 0.28)),
