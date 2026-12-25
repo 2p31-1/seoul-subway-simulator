@@ -2352,7 +2352,7 @@ impl Core {
                     Some(if self.padded { Doors::Single } else if own == Some(Doors::Line) { Doors::Line } else { Doors::Studs })
                 } else {
                     let doors = own.filter(|_| self.fit.is_none() && (!self.outdoor || self.door_pads) && !forest);
-                    doors.map(|_| if matches!(&*self.c.line.code, "Kc" | "Kl") { Doors::Single } else if self.door_pads { Doors::Pads } else { Doors::Studs })
+                    doors.map(|_| if matches!(&*self.c.line.code, "Kc" | "Kl" | "Ki") { Doors::Single } else if self.door_pads { Doors::Pads } else { Doors::Studs })
                 };
                 if let Some(marks) = marks {
                     let mut doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(positions).copied().collect();
