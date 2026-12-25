@@ -1,6 +1,8 @@
 //! Ceilings of single halls on Line 1: a low fold or arc of slats between the
 //! columns at Oryu-dong and Gaebong, pressed panels in two colours at Baegun,
-//! long bands round a disc of light at Bugae, coloured frames at Uiwang.
+//! long bands round a disc of light at Bugae, coloured frames at Uiwang, fields
+//! of rings at Geumjeong, coloured panels among white ones at Osan and Seojeong-ri,
+//! brown boards at Cheongsan and hanging discs at Sungkyunkwan University.
 //! Read from photographs. Rises, pitches and the places of the bands are estimates.
 use super::nine_ceiling::Room;
 use crate::geom::Color;
@@ -88,13 +90,30 @@ pub enum Deck {
     Bands,
     /// Uiwang: 38204, 31885, 29873.
     Frames,
+    /// Geumjeong: 32090.
+    Rings,
+    /// Osan: 31588, 29657.
+    Motley,
+    /// Seojeong-ri: 31577, 29651.
+    Clay,
+    /// Cheongsan: 31249.
+    Boards,
+    /// Sungkyunkwan University: 29870.
+    Discs,
 }
+/// Side of a panel, plain or pressed.
+pub const PANEL: f64 = 0.6;
 pub fn deck(line: &str, id: &str) -> Option<Deck> {
     match id {
         _ if !line.starts_with("K1") => None,
         "153" => Some(Deck::Pressed),
         "151" => Some(Deck::Bands),
         "P152" => Some(Deck::Frames),
+        "P149" => Some(Deck::Rings),
+        "P160" => Some(Deck::Motley),
+        "P163" => Some(Deck::Clay),
+        "100-1" => Some(Deck::Boards),
+        "P153" => Some(Deck::Discs),
         _ => None,
     }
 }
@@ -108,30 +127,55 @@ pub fn dark(deck: Deck, room: &Room) -> impl Fn(f64, f64) -> bool + use<> {
     let [d0, x0] = disc(room);
     move |d, x| deck == Deck::Bands && js::hypot(&[d - d0, x - x0]) < DISC[0] + 0.6
 }
+type Lay<'a> = &'a dyn Fn([f64; 2], [f64; 2], u32, bool);
+/// Rows of panels along the hall. `kind` tells the colour of the panel at a
+/// place across and along, and whether it is pressed.
+fn cells(&Room { left, right, a, z, .. }: &Room, lay: Lay, kind: &dyn Fn(f64, f64) -> (u32, bool)) {
+    // A sliver at the end goes to the panel before it.
+    let count = |long: f64| js::max(1., js::ceil(long / PANEL - 0.05));
+    let (n, m) = (count(right - left), count(z - a));
+    for i in js::range(0., n) {
+        let side = [left + i * PANEL, if i == n - 1. { right } else { left + (i + 1.) * PANEL }];
+        let mut from = 0.;
+        for j in js::range_to(1., m) {
+            if j == m || kind(i, j) != kind(i, from) {
+                let (color, pressed) = kind(i, from);
+                lay([a + from * PANEL, if j == m { z } else { a + j * PANEL }], side, color, pressed);
+                from = j;
+            }
+        }
+    }
+}
 /// `lay` draws one flat field between two places along the hall and two to the
 /// side, in a colour, of plain panels or, with `true`, of pressed ones.
-pub fn fields(kind: Deck, room: &Room, lay: &dyn Fn([f64; 2], [f64; 2], u32, bool)) {
+pub fn fields(kind: Deck, room: &Room, lay: Lay) {
     let &Room { left, right, a, z, .. } = room;
     match kind {
         Deck::Pressed => {
-            const CELL: f64 = 0.75;
             const BLUE: u32 = 0x7f9fb0;
             const CREAM: u32 = 0xcfcab4;
-            let (n, m) = (js::ceil((right - left) / CELL), js::ceil((z - a) / CELL));
             // Whole rows of blue between fields where every other pair is blue.
             let blue = |i: f64, j: f64| i % 6. == 5. || i % 6. < 2. && js::floor(j / 2.) % 2. == 0.;
-            for i in js::range(0., n) {
-                let x = left + i * CELL;
-                let side = [x, js::min(x + CELL, right)];
-                let mut from = 0.;
-                for j in js::range_to(1., m) {
-                    if j == m || blue(i, j) != blue(i, from) {
-                        lay([a + from * CELL, js::min(a + j * CELL, z)], side, if blue(i, from) { BLUE } else { CREAM }, true);
-                        from = j;
-                    }
-                }
-            }
+            cells(room, lay, &|i, j| (if blue(i, j) { BLUE } else { CREAM }, true));
         }
+        Deck::Rings => cells(room, lay, &|i, _| (0xdcd8cc, i % 9. >= 5.)),
+        Deck::Motley => {
+            // Long teal panels and broader pink ones, scattered.
+            let odd = |i: f64, j: f64, n: f64| (i * 7. + j * 11. + js::floor(i / 3.) * 5.) % n;
+            cells(room, lay, &|i, j| {
+                let (p, q) = (js::floor(i / 2.), js::floor(j / 4.));
+                if i % 2. == 0. && odd(p, js::floor(j / 6.), 6.) == 1. {
+                    (0x4f9aa8, false)
+                } else if odd(p, q, 9.) == 4. {
+                    (0xc48fa4, false)
+                } else {
+                    (0xdedcd4, false)
+                }
+            });
+        }
+        Deck::Clay => cells(room, lay, &|i, j| (if i % 8. < 2. && (j + js::floor(i / 8.) * 4.) % 8. < 2. { 0xb56a48 } else { 0xdad6cb }, true)),
+        Deck::Boards => cells(room, lay, &|i, _| (if i % 14. < 11. { 0x83502f } else { 0xe2e2de }, false)),
+        Deck::Discs => lay([a, z], [left, right], 0xeeeeea, false),
         Deck::Bands => lay([a, z], [left, right], 0x93bcb7, false),
         Deck::Frames => {
             const WHITE: u32 = 0xd9dad6;
@@ -139,7 +183,6 @@ pub fn fields(kind: Deck, room: &Room, lay: &dyn Fn([f64; 2], [f64; 2], u32, boo
             const SALMON: u32 = 0xd59c86;
             // Fields of white panels inside a salmon frame inside a blue one,
             // with a margin of white. Widths in panels of 0.6 m.
-            const PANEL: f64 = 0.6;
             let ring = |[u, v]: [f64; 2], [l, r]: [f64; 2], c: u32| {
                 lay([u, u + PANEL], [l, r], c, false);
                 lay([v - PANEL, v], [l, r], c, false);
@@ -163,8 +206,31 @@ pub fn fields(kind: Deck, room: &Room, lay: &dyn Fn([f64; 2], [f64; 2], u32, boo
         }
     }
 }
+/// What hangs below the panels.
+pub fn below(b: &Batch, kind: Deck, room: &Room) {
+    match kind {
+        Deck::Bands => bands(b, room),
+        Deck::Discs => discs(b, room),
+        _ => {}
+    }
+}
+/// White discs of two sizes on short rods, clear of the boards at the gates.
+fn discs(b: &Batch, &Room { left, right, a, z, gate, top, .. }: &Room) {
+    const STEP: f64 = 3.1;
+    for (j, d) in js::upto(a + 1.8, z - 1.6, STEP).enumerate() {
+        if js::abs(d - gate) < 3.2 {
+            continue;
+        }
+        for (i, x) in js::upto(left + 1.6 + (j % 2) as f64 * STEP / 2., right - 1.4, STEP).enumerate() {
+            let r = if (i + j) % 3 == 0 { 0.85 } else { 1.2 };
+            let drop = if (i * 2 + j) % 3 == 1 { 0.3 } else { 0.2 };
+            b.pole(Mat::PAINT, d, x, top - drop, r, 0.09, 0xf0f0ec);
+            b.pole(Mat::STEEL, d, x, top - drop / 2., 0.02, drop, 0xc3c8c9);
+        }
+    }
+}
 /// Long bands of another colour below the panels, and the disc they stop at.
-pub fn bands(b: &Batch, room: &Room) {
+fn bands(b: &Batch, room: &Room) {
     const BAND: u32 = 0xe3b39a;
     const HALF: f64 = 0.17;
     const APART: f64 = 2.4;
@@ -203,7 +269,7 @@ mod tests {
     /// No hole and no field twice, whatever the size of the hall.
     #[test]
     fn fields_cover_the_ceiling_once() {
-        for kind in [Deck::Pressed, Deck::Bands, Deck::Frames] {
+        for kind in [Deck::Pressed, Deck::Bands, Deck::Frames, Deck::Rings, Deck::Motley, Deck::Clay, Deck::Boards, Deck::Discs] {
             for [w, long] in [[14.2, 31.3], [23.9, 47.], [9., 8.2]] {
                 let room = Room { left: -3., right: w - 3., a: 100., z: 100. + long, gate: 112., y: 0., top: 3., lane: 2. };
                 let area = std::cell::Cell::new(0.);

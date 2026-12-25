@@ -2398,12 +2398,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         }
         _ if deck.is_some() => {
             hall_decks::fields(deck.unwrap(), &room, &|[u, v], [l, r], tint, boss| {
-                let (key, pitch) = if boss { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
+                let (key, pitch) = if boss { (CEILING_BOSS, hall_decks::PANEL) } else { (CEILING, CEILING_PITCH) };
                 b.sweep_with(key, u, v, &[P(l, top), P(r, top)], pale(tint), pitch, 1.5, Sweep { lum: Some(&bright), uv_origin: a, ..Sweep::default() });
             });
-            if deck == Some(hall_decks::Deck::Bands) {
-                hall_decks::bands(b, &room);
-            }
+            hall_decks::below(b, deck.unwrap(), &room);
         }
         _ => {
             panels(edge, js::min(loft, sky), left, right, top);
