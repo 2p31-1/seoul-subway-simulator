@@ -16,7 +16,7 @@ use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
-use super::gyeongwon_yard::{gyeongwon_extra, spur_beside};
+use super::gyeongwon_yard::{gyeongwon_extra, spur_openings};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
 use super::hanyang_yard::hanyang_side;
 use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
@@ -1724,7 +1724,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     }
     let flank = |side: f64, x0: Axis, a: f64, z: f64, open_bank: bool| {
         let edge = side * 2.48;
-        if line_beside(c, mid, x0(mid) + side * 2.83) || spur_beside(c, mid, x0(mid) + side * 2.83) {
+        if line_beside(c, mid, x0(mid) + side * 2.83) {
             return;
         }
         if c.line.code == "K9" && yard.stop.code == "901" && js::abs(mid - yard.d) < 390. {
@@ -1877,6 +1877,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         let mut from = a;
         let mut openings = join_openings(c, a, z, side);
         openings.extend(depot_openings(c, a, z, side));
+        openings.extend(spur_openings(c, a, z, side, x0));
         js::sort_by(&mut openings, |p, q| p[0] - q[0]);
         for [p, q] in openings {
             if p - from > 0.05 {
