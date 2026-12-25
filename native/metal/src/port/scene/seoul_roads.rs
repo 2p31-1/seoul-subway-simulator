@@ -605,12 +605,16 @@ impl Builder<'_> {
                 false => vec![],
             }
         };
+        // 교차로와 횡단보도 사이에 남은 부스러기 같은 선은 긋지 않는다. 토막 전체가 짧은 곳은 앞뒤와 이어지는 선이다.
+        let lasting = |run: &[f64; 2]| run[1] - run[0] > 1.5 || run[0] < 0.01 && run[1] > length - 0.01;
         // 옆자리 `q`에서 차선을 그을 수 있는 구간.
         let runs = |q: f64| {
             let mut cuts = bare.clone();
             cuts.extend(tracks(q));
             cuts.extend(way.into_iter().flat_map(|i| meets.merged(i, q)));
-            rest(0., length, &mut cuts)
+            let mut runs = rest(0., length, &mut cuts);
+            runs.retain(lasting);
+            runs
         };
         let paint = |q: f64, y: f64, w: f64, color: u32| runs(q).iter().for_each(|[lo, hi]| paint_in(q, y, w, color, *lo, *hi));
         for i in 1..n as usize {
@@ -652,7 +656,10 @@ impl Builder<'_> {
                     }
                     for [lo, hi] in rest(lo, hi, &mut solid) {
                         for t in js::upto(-((chain * 0.1) % period), hi, period) {
-                            paint_in(q, 0.028, 0.134, WHITE, js::max(lo, t), js::min(hi, t + period * 0.45));
+                            let (from, to) = (js::max(lo, t), js::min(hi, t + period * 0.45));
+                            if to - from > 0.5 {
+                                paint_in(q, 0.028, 0.134, WHITE, from, to);
+                            }
                         }
                     }
                 }
@@ -703,7 +710,7 @@ impl Builder<'_> {
             let mut cuts = gone(width * 0.5 - 0.4, width * 0.5 - 0.24);
             cuts.extend(walks.iter().map(|t| nose(*t)));
             cuts.extend(tracks(line));
-            for [lo, hi] in rest(0., length, &mut cuts) {
+            for [lo, hi] in rest(0., length, &mut cuts).into_iter().filter(lasting) {
                 paint_in(line, 0.027, 0.133, if bridge || freeway { WHITE } else { YELLOW }, lo, hi);
             }
             if divided && sign < 0. && !bridge && !freeway {
