@@ -1349,6 +1349,7 @@ impl Land for SeoulLand {
             && !super::stations::chowol_hall::chowol_ground(x, z, width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
+            && !super::props::placing::taken(x, z, js::min(width * 0.25, 1.5))
             && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
     }
     fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {

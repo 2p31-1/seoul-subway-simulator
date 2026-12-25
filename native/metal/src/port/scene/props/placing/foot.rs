@@ -7,6 +7,8 @@ use super::super::street_kr::{Street, model};
 use super::*;
 use crate::scene::land::Land;
 
+mod things;
+
 /// One pole in this many has a heap at a station of the common kind.
 const REFUSE: f64 = 0.3;
 /// From the pole to the middle of a heap, along the street.
@@ -31,6 +33,7 @@ pub(crate) fn foot(b: &Batch, pole: Vector3, along: [f64; 2], land: &dyn Land) {
                 && !land.water(x, z)
                 && !land.on_track(x, z, 2., 2., 0.)
                 && !at_entrance(x, z, deep + 0.3)
+                && !taken(x, z, deep + 0.3)
         })
     };
     // The ground there, and the turn that opens toward the street, where the
@@ -70,27 +73,74 @@ enum Left {
     Bicycle,
     Pots,
     Boxes,
+    /// A folding sign frame of a shop.
+    Board,
+    /// Two plastic stools of a market.
+    Stools,
+    /// A handcart, or an upright hand truck.
+    Cart,
+    /// A lit pillar of cloth kept up by a fan.
+    Pillar,
 }
 /// The shares of the poles are estimates.
-const LEFT: [(Left, f64); 5] = [(Left::Clothes, 0.02), (Left::Scooter, 0.12), (Left::Bicycle, 0.1), (Left::Pots, 0.12), (Left::Boxes, 0.1)];
+const LEFT: [(Left, f64); 5] = [(Left::Clothes, 0.01), (Left::Scooter, 0.12), (Left::Bicycle, 0.1), (Left::Pots, 0.12), (Left::Boxes, 0.1)];
+/// Stations where the photographs show much more of a thing than elsewhere, or
+/// a thing the others do not have. These are drawn first, in this order, and
+/// replace the common share. Estimates: the part of the station's photographs
+/// that show the thing, pulled toward the average of all as they are few.
+static OWN: &[(&str, Left, f64)] = &[
+    // Drums with plants by a barber's (#7770, #2304), 2 of 6 photographs.
+    ("제기동", Left::Pots, 0.22),
+    // Parked before the shops (#47288, #47289), pots beside them (#47291).
+    ("상왕십리", Left::Scooter, 0.26),
+    ("상왕십리", Left::Pots, 0.24),
+    // Market lanes (#3408, #3409, #27744).
+    ("신당", Left::Scooter, 0.24),
+    ("신당", Left::Stools, 0.29),
+    // A cart and a pair of hand trucks (#3408, #5527), 2 of 11.
+    ("신당", Left::Cart, 0.13),
+    // One white frame, one black (#3260, #3277), 2 of 9.
+    ("신용산", Left::Board, 0.18),
+    // Yellow frames in the lanes (#13724, #17253), 3 of 14 with a leaning one.
+    ("합정", Left::Board, 0.19),
+    // On the pavement, one right by a pole (#17562, #17515, #17567), 5 of 15.
+    ("남구로", Left::Board, 0.28),
+    // Beside the exit (#45913, #30638), 2 of 7.
+    ("삼양사거리", Left::Scooter, 0.22),
+    // Before the shops (#45912, #45916), 2 of 7.
+    ("삼양사거리", Left::Pillar, 0.17),
+];
 /// Stations with streets of houses in the photographs.
 const HOMES: [&str; 5] = ["상봉", "망우", "중랑", "회기", "불암산"];
 
-type Free<'a> = &'a dyn Fn(f64, [f64; 2]) -> bool;
-fn left(b: &Batch, seed: u32, site: &Site, heap: Option<f64>, free: Free<'_>, put: &dyn Fn(f64) -> (Vector3, f64)) {
-    let found = LEFT.iter().enumerate().find(|(i, (kind, share))| {
-        (*kind != Left::Clothes || HOMES.contains(&site.station)) && chance(seed, 14 + *i as u32, *share)
-    });
-    let Some((_, (kind, _))) = found else { return };
-    // Half the length along the street and half the depth, and the way from
-    // the pole to the middle.
-    let (half, beside) = match kind {
+fn pick(station: &str, seed: u32) -> Option<Left> {
+    let own = || OWN.iter().filter(move |o| o.0 == station).map(|o| (o.1, o.2));
+    let common = LEFT
+        .into_iter()
+        .filter(|(kind, _)| *kind != Left::Clothes || HOMES.contains(&station))
+        .filter(|(kind, _)| own().all(|o| o.0 != *kind));
+    own().chain(common).find(|(kind, share)| chance(seed, 14 + *kind as u32, *share)).map(|(kind, _)| kind)
+}
+/// Half the length along the street and half the depth, and the way from the
+/// pole to the middle.
+fn room(kind: Left) -> ([f64; 2], f64) {
+    match kind {
         Left::Clothes => ([0.5, 0.45], 0.95),
         Left::Scooter => ([1.12, 0.45], 1.6),
         Left::Bicycle => ([0.9, 0.34], 1.35),
         Left::Pots => ([0.72, 0.35], 1.15),
         Left::Boxes => ([0.6, 0.5], 1.05),
-    };
+        Left::Board => ([0.3, 0.29], 0.7),
+        Left::Stools => ([0.5, 0.25], 0.95),
+        Left::Cart => ([0.86, 0.45], 1.35),
+        Left::Pillar => ([0.33, 0.33], 0.9),
+    }
+}
+
+type Free<'a> = &'a dyn Fn(f64, [f64; 2]) -> bool;
+fn left(b: &Batch, seed: u32, site: &Site, heap: Option<f64>, free: Free<'_>, put: &dyn Fn(f64) -> (Vector3, f64)) {
+    let Some(kind) = pick(site.station, seed) else { return };
+    let (half, beside) = room(kind);
     let first = if seed & 8 == 0 { beside } else { -beside };
     let sides = [first, -first].into_iter().filter(|s| heap.is_none_or(|t| t * s < 0.));
     let Some(s) = sides.into_iter().find(|s| free(*s, half)) else { return };
@@ -108,6 +158,11 @@ fn left(b: &Batch, seed: u32, site: &Site, heap: Option<f64>, free: Free<'_>, pu
                 alley::model(b, far, yaw + 1., seed + 1, lod, Alley::Planter)
             }
             Left::Boxes => litter(b, p, yaw, seed, lod, Litter::Recycling),
+            // Its faces look up and down the street.
+            Left::Board => things::board(b, p, along, seed, lod),
+            Left::Stools => things::stools(b, p, yaw, seed, lod),
+            Left::Cart => things::cart(b, p, yaw, seed, lod),
+            Left::Pillar => things::pillar(b, p, along, seed, lod),
         };
     });
 }

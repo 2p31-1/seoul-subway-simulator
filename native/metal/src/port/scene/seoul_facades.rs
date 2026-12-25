@@ -1809,7 +1809,8 @@ impl SeoulBlocks {
                 if !(clearance(tx, tz, 8., 8., a) > y
                     || land.on_track(tx, tz, 8., 8., a)
                     || self.batch.on_street(tx, tz, 2.)
-                    || at_entrance(tx, tz, 1.5))
+                    || at_entrance(tx, tz, 1.5)
+                    || super::props::placing::taken(tx, tz, 1.5))
                 {
                     let height = 5. + rng.next() * 5.;
                     tree(&self.batch, tx, y, tz, height, &rng, height, false);
@@ -1817,7 +1818,7 @@ impl SeoulBlocks {
                     for d in [-1.7, 1.7] {
                         let u = tx + d * c + side * 1.75 * s;
                         let v = tz + d * s - side * 1.75 * c;
-                        if !at_entrance(u, v, 1.5) {
+                        if !at_entrance(u, v, 1.5) && !super::props::placing::taken(u, v, 1.5) {
                             tree(&self.batch, u, land.ground(u, v), v, 1.55 + rng.next() * 1.6, &rng, 3.6, true);
                         }
                     }

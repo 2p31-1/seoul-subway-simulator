@@ -72,7 +72,8 @@ fn heaps_around(key: &str, stations: &[&str]) {
                 println!("  {name} {:.1?}", p.map(|v| v as f64 / 10.));
             }
         }
-        assert!(found[..3].iter().any(|f| !f.is_empty()), "{station}: 놓인 것이 없음");
+        // 제물포 앞은 전주가 드물어 자전거만 남을 수 있다.
+        assert!(found[..5].iter().any(|f| !f.is_empty()), "{station}: 놓인 것이 없음");
         assert!(!found[5].is_empty() && !found[6].is_empty(), "{station}: 맨홀이 없음");
         assert!(found[3].len() < 6, "{station}: 의류 수거함이 너무 많음");
     }
@@ -105,7 +106,7 @@ fn heaps_stay_off_the_roads_on_lines_three_and_four() {
 }
 #[test]
 fn heaps_stay_off_the_roads_on_line_two() {
-    heaps_around("K2", &["뚝섬", "대림", "당산"]);
+    heaps_around("K2", &["뚝섬", "대림", "당산", "신당"]);
     heaps_around("K2S", &["용답"]);
     heaps_around("Kc", &["응봉"]);
 }

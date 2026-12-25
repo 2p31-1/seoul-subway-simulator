@@ -149,6 +149,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         let (x, z, w, l, yaw, roof, wall, tint) = (e.x, e.z, e.width, e.length, e.yaw, e.roof, e.wall, e.tint);
         let Some([low, highest]) = ground_levels(land, e) else { continue };
+        super::props::placing::square(b, land, e);
         let raised = landing(land, e, highest);
         let high = raised.unwrap_or(highest);
         let (s, c) = js::sin_cos(yaw);

@@ -614,7 +614,10 @@ impl Builder<'_> {
         let seed = random(x * 15471. + z * 671.);
         let clear = |p: Vector3, gap: f64| {
             let size = gap * 2. + 1.;
-            !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
+            !streets.contains(p.x, p.z, gap)
+                && !land.on_track(p.x, p.z, size, size, 0.)
+                && !at_entrance(p.x, p.z, gap)
+                && !super::props::placing::taken(p.x, p.z, gap)
         };
         if let Some(rail) = &railway {
             super::props::placing::level_crossing(street, row, rail, footway(width), &at, &clear);
@@ -836,7 +839,7 @@ impl Builder<'_> {
                         grove,
                         land,
                         floor,
-                        &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &occupied, seed: &seed, taken: Some(&at_entrance) },
+                        &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &occupied, seed: &seed, taken: Some(&|x: f64, z: f64, r: f64| at_entrance(x, z, r) || super::props::placing::taken(x, z, r)) },
                     );
                 }
                 let walk = Side {
