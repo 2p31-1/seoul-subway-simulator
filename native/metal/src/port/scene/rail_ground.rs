@@ -489,7 +489,7 @@ pub fn bank_texels() -> Vec<u8> {
     }
     texels
 }
-const RAIL_BANK: Mat = mat("rail-bank");
+pub const RAIL_BANK: Mat = mat("rail-bank");
 static BANK: LazyLock<Material> = LazyLock::new(|| {
     let map = Texture {
         srgb: true,

@@ -11,6 +11,7 @@ use super::rail_ground::{bank_surface, rail_street};
 use super::turnout::Axis;
 use super::way::{gap_at, interval};
 use crate::course::{Course, Frame};
+use crate::geom::Vertex;
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
@@ -57,6 +58,10 @@ pub fn bored(c: &Course, d: f64, x: f64) -> bool {
 }
 /// 병점에서 잰 거리와, 상행 선로에서 벗어난 거리.
 fn beside(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
+    place(k, stop, x, z).map(|(t, side)| (t, js::abs(side)))
+}
+/// 그 거리에 어느 쪽인지를 붙인 것.
+fn place(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
     const MIDDLE: f64 = (DIVE[0] + DIVE[1]) / 2.;
     let from = k.frame(stop + MIDDLE * k.dir);
     if js::hypot(&[from.x - x, from.z - z]) > 420. {
@@ -74,7 +79,91 @@ fn beside(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
     let p = k.frame(d);
     let side = ((z - p.z) * p.dx - (x - p.x) * p.dz) * k.layout_sign(d);
     let t = (d - stop) * k.dir;
-    (t > DIVE[0] && t < DIVE[1]).then_some((t, js::abs(side - gap_at(k, d))))
+    (t > DIVE[0] && t < DIVE[1]).then_some((t, side - gap_at(k, d)))
+}
+/// 굴의 안쪽. 둑의 비탈과 어깨는 비스듬히 굴을 건너므로, 어느 노선이 그리든 이 안에 드는 면은 만들지
+/// 않는다. 잘린 가장자리는 굴의 벽과 천장의 두께 안에 숨고, 지붕 위는 `bore`의 자갈이 덮는다.
+pub struct Hollow<'a> {
+    k: &'a Course,
+    stop: f64,
+    /// 흙의 면인가. 콘크리트와 자갈은 굴 자신의 것도 있어 안쪽만 본다.
+    earth: bool,
+}
+impl<'a> Hollow<'a> {
+    pub fn near(b: &'a Batch, key: Mat, [a, z]: [f64; 2]) -> Option<Self> {
+        const REACH: f64 = 130.;
+        let c = &*b.course;
+        if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
+            return None;
+        }
+        let earth = key == Mat::STONE || key == super::rail_ground::RAIL_BANK;
+        if !earth && key != Mat::CEMENT && key != super::ballast::BALLAST {
+            return None;
+        }
+        let (k, stop) = branch(c)?;
+        let (p, q) = (c.frame((a + z) / 2.), k.frame(stop + (BORE[0] + BORE[1]) / 2. * k.dir));
+        (js::hypot(&[p.x - q.x, p.z - q.z]) < REACH + (z - a) / 2.).then_some(Self { k, stop, earth })
+    }
+    /// 병점에서 잰 거리, 상행 선로에서 옆으로 벗어난 거리, 그 레일에서 잰 높이.
+    fn at(&self, p: &Vertex) -> Option<[f64; 3]> {
+        let [x, y, z] = p.position.map(f64::from);
+        let (t, side) = place(self.k, self.stop, x, z)?;
+        let d = self.stop + t * self.k.dir;
+        Some([t, side, y - self.k.frame(d).y - self.k.beside(d)])
+    }
+    fn holds(&self, [t, side, up]: [f64; 3]) -> bool {
+        // 어귀의 바로 앞은 옹벽 사이다. 하늘이 열려 있어 흙은 어느 높이에도 없다.
+        const MOUTH: f64 = 12.;
+        if !self.earth {
+            return t > BORE[0] && t < BORE[1] && js::abs(side) < 2.3 && up > 0.4 && up < SOFFIT - 0.1;
+        }
+        let bored = t > BORE[0] && t < BORE[1];
+        t > BORE[0] - MOUTH && t < BORE[1] + MOUTH && js::abs(side) < INNER + 0.15 && up > FLOOR + 0.1 && (!bored || up < SOFFIT + 0.1)
+    }
+    /// 네 꼭짓점(앞의 왼쪽과 오른쪽, 뒤의 왼쪽과 오른쪽)의 면이 굴 안을 지나면, 굴 밖에 남는 조각들.
+    pub fn cut(&self, corners: &[Vertex; 4]) -> Option<(Vec<Vertex>, Vec<u32>)> {
+        const CELL: f64 = 0.2;
+        let [p, q, r, s] = corners.each_ref().map(|v| self.at(v));
+        let at = [p?, q?, r?, s?];
+        let far = |i: usize, low: f64, high: f64| at.iter().all(|p| p[i] < low) || at.iter().all(|p| p[i] > high);
+        if far(0, BORE[0] - 12., BORE[1] + 12.) || far(1, -INNER - 0.15, INNER + 0.15) || far(2, FLOOR, 1e3) {
+            return None;
+        }
+        let length = |i: usize, j: usize| {
+            let [p, q] = [i, j].map(|i| corners[i].position.map(f64::from));
+            js::hypot(&[p[0] - q[0], p[1] - q[1], p[2] - q[2]])
+        };
+        let count = |a: f64, b: f64| js::max(1., js::min(200., js::ceil(js::max(a, b) / CELL))) as usize;
+        let (n, m) = (count(length(0, 2), length(1, 3)), count(length(0, 1), length(2, 3)));
+        let weights = |i: usize, j: usize| {
+            let (u, v) = (i as f64 / n as f64, j as f64 / m as f64);
+            [(1. - u) * (1. - v), (1. - u) * v, u * (1. - v), u * v]
+        };
+        let grid = || (0..=n).flat_map(|i| (0..=m).map(move |j| (i, j)));
+        let inside: Vec<bool> = grid().map(|(i, j)| {
+            let w = weights(i, j);
+            self.holds([0, 1, 2].map(|k| (0..4).map(|c| w[c] * at[c][k]).sum()))
+        }).collect();
+        if !inside.contains(&true) {
+            return None;
+        }
+        let blend = |of: &dyn Fn(&Vertex, usize) -> f32, w: [f64; 4], k: usize| (0..4).map(|c| w[c] * f64::from(of(&corners[c], k))).sum::<f64>();
+        let vertices = grid().map(|(i, j)| {
+            let w = weights(i, j);
+            let position = [0, 1, 2].map(|k| blend(&|v, k| v.position[k], w, k));
+            let uv = [0, 1].map(|k| blend(&|v, k| v.uv[k], w, k));
+            Vertex::at(position, uv).with_color([0, 1, 2].map(|k| blend(&|v, k| v.color[k], w, k)))
+        });
+        let mut indices = vec![];
+        for (i, j) in (1..=n).flat_map(|i| (1..=m).map(move |j| (i, j))) {
+            let (wide, index) = (m + 1, i * (m + 1) + j);
+            let cell = [index - wide - 1, index - wide, index, index - 1];
+            if !cell.iter().any(|v| inside[*v]) {
+                indices.extend([cell[0], cell[1], cell[2], cell[0], cell[2], cell[3]].map(|v| v as u32));
+            }
+        }
+        Some((vertices.collect(), indices))
+    }
 }
 /// 굴 위를 건너는 경부선의 레일 높이. 굴의 가까이가 아니면 없다.
 pub fn crossed(c: &Course, x: f64, z: f64) -> Option<f64> {
