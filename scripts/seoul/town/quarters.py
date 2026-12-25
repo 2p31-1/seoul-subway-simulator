@@ -105,7 +105,8 @@ def make(w,fi,fj):
         s=cells(q,.6)
         if s: taken[s[0],s[1]]|=s[2]
         out.append(dict(r=r,ring=ring,src=src,floors=floors,group=group)); fp.append(q)
-    fronts=sorted({(q[2],q[3]) for v in w.lines['stations'].values() for q in v if not q[4] and box[0]-300<q[2]<box[2]+300 and box[1]-300<q[3]<box[3]+300})
+    # 광명은 승강장이 땅 밑이지만 역 건물은 땅 위에 있다
+    fronts=sorted({(q[2],q[3]) for v in w.lines['stations'].values() for q in v if (not q[4] or q[1]=='P144-1') and box[0]-300<q[2]<box[2]+300 and box[1]-300<q[3]<box[3]+300})
     halls=[w.og[i] for i,k in zip(q_,k_) if k=='train_station' and any(w.og[i].distance(geo.Point(p))<260 for p in fronts)]
     # ---- 1. 실제 윤곽. OSM 먼저, 그다음 위성 판독
     c=w.oc; m=(c[:,0]>x0)&(c[:,0]<x0+n)&(c[:,1]>z0)&(c[:,1]<z0+n); idx=np.flatnonzero(m)
