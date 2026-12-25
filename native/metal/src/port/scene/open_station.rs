@@ -13,7 +13,7 @@ use super::guil::guil_station;
 use super::guro_station::build_guro;
 use super::gwangmyeong::gwangmyeong_station;
 use super::gyeonggang::{gyeonggang_station, hall_height, samdong_arm, vault_length};
-use super::gyeongwon_station::{gyeongwon_access, gyeongwon_hall, gyeongwon_station};
+use super::gyeongwon_station::{between_piers, gyeongwon_access, gyeongwon_hall, gyeongwon_station};
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding, yongsan_transfer_edge};
 use super::hanyang_platform::hanyang_platform;
@@ -2462,6 +2462,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     b.face(labels.name_for(fence != st.side), mid, x - fence * 0.054, f + 1.66, board.width, board.height, -fence * HALF, WHITE, 0.);
                 }
             } else if i % 3. == 0. && !uline && !uncheon && !sheets {
+                let mid = between_piers(c, st, mid, 2.5, 0.);
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
                 let hung = labels.plaque.as_ref().filter(|_| matches!(&*c.line.code, "K4" | "Kc" | "Kf"));
                 let (wide, high) = hung.map_or((3.38, 0.704), |p| (p.width, p.height));
@@ -2537,8 +2538,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 // the exit board. The next bay has no seat of its own.
                 let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && c.line.shared;
                 bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, side);
-            // On an island, clear of the foot of the stairs.
-            } else if i % 6. == 2. && timed && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.2) {
+            // On an island, clear of the foot of the stairs. Wangsimni keeps the
+            // middle for its benches (20180).
+            } else if i % 6. == 2. && timed && key != ("Kc", "K116") && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.2) {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
                 b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
                 for o in [-1., 1.] {
@@ -2585,6 +2587,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     continue;
                 }
                 if screen && labels.korail {
+                    let at = between_piers(c, st, at, 1.2, 1.);
                     hang_track_boards(b, st, labels, at, [left, right, fence], f, &soffit, extra);
                     continue;
                 }
