@@ -16,6 +16,8 @@ use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use super::land::Yards;
 use super::other_lines::along_within;
+use crate::seoul::map::l1::open_roads;
+use crate::seoul::trunk::beside_view;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -238,15 +240,21 @@ fn closest(c: &Course, i: i32, j: i32, reach: i32) -> f64 {
     }
     at
 }
-type Tile = (i32, i32, i32);
+/// The course by its length, and the tile.
+type Tile = (u64, i32, i32, i32);
 #[derive(Default)]
 struct Tiles(Mutex<HashMap<Tile, Arc<Vec<Join>>>>);
 
 /// Joins that touch the stretch from a to z. None before the land is loaded.
 pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
-    let Some(land) = verge_land(c) else { return vec![] };
+    joins_on(c, c, a, z)
+}
+/// The joins of `c` on the land of `home`. The courses of the lines beside are shared by every
+/// ride, and the land last attached to them may be that of another one, or gone.
+fn joins_on(home: &Course, c: &Course, a: f64, z: f64) -> Vec<Join> {
+    let Some(land) = verge_land(home) else { return vec![] };
     let Some(find) = &land.joins else { return vec![] };
-    let tiles = c.memo.peek(Tiles::default);
+    let tiles = home.memo.peek(Tiles::default);
     let mut out: Vec<Join> = vec![];
     let mut seen: Vec<Tile> = vec![];
     let mut n = ((a - 330.) / 60.).floor();
@@ -261,14 +269,14 @@ pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
         for i in u - 1..=u + 1 {
             for j in v - 1..=v + 1 {
                 // A line can come back to the same tile. Distances tell them apart.
-                let id = (i, j, (d / 2000.).floor() as i32);
+                let id = (c.length.to_bits(), i, j, (d / 2000.).floor() as i32);
                 if seen.contains(&id) {
                     continue;
                 }
                 seen.push(id);
                 let known = tiles.0.lock().unwrap().get(&id).cloned();
                 let list = known.unwrap_or_else(|| {
-                    let list = Arc::new(find(c, i, j, closest(c, i, j, id.2)));
+                    let list = Arc::new(find(c, i, j, closest(c, i, j, id.3)));
                     tiles.0.lock().unwrap().insert(id, list.clone());
                     list
                 });
@@ -288,7 +296,10 @@ pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
 }
 /// Offsets of the joins at d, as far as the blades of the points.
 pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
-    let joins = joins_between(c, d, d + 0.01);
+    axes_on(c, c, d)
+}
+fn axes_on(home: &Course, c: &Course, d: f64) -> Vec<f64> {
+    let joins = joins_on(home, c, d, d + 0.01);
     joins.iter().map(|j| (join_offset(j, d), edge_road(c, d, j.side))).filter(|(x, road)| (x - road).abs() > 0.05).map(|(x, _)| x).collect()
 }
 /// The same with the joins of the lines that run beside this one on the shared map.
@@ -296,13 +307,23 @@ pub fn joins_beside(c: &Course, d: f64) -> Vec<f64> {
     if !c.line.shared || c.tunnel(d) {
         return vec![];
     }
-    let mut out = join_axes(c, d);
     let p = c.frame(d);
+    let from_here = |o: &Course, u: f64, x: f64| {
+        let q = o.place(u, x * o.layout_sign(u), 0.);
+        ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
+    };
+    let mut out = join_axes(c, d);
     for (o, [u, _]) in along_within(c, d, d + 0.02) {
-        out.extend(join_axes(&o, u).into_iter().map(|x| {
-            let q = o.place(u, x * o.layout_sign(u), 0.);
-            ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
-        }));
+        out.extend(axes_on(c, &o, u).into_iter().map(|x| from_here(&o, u, x)));
+    }
+    // The scene may be that of the reference course or of the trunk, with the joins of their own roads.
+    let mut home = c.track.lane.as_ref().map(|lane| (&lane.course, lane.reference(d)));
+    if home.is_none() {
+        home = beside_view(c, d).map(|(trunk, at, _)| (trunk, at));
+    }
+    while let Some((o, u)) = home {
+        out.extend(axes_on(c, o, u).into_iter().map(|x| from_here(o, u, x)));
+        home = beside_view(o, u).map(|(trunk, at, _)| (trunk, at));
     }
     out
 }
@@ -338,7 +359,13 @@ fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
 /// Widen a row of masts to take in the joins, with their own wires where
 /// they are clear of the running road.
 pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, right: &mut f64) {
+    // Line 1 has portals of their own over its mains. A siding of the mains hangs from those only.
+    let parted = c.line.shared && open_roads(c, d).is_some();
+    let under = rails.clone();
     for j in joins_between(c, d, d + 0.01) {
+        if parted && !under.iter().any(|x| js::abs(x - edge_road(c, d, j.side)) < 0.1) {
+            continue;
+        }
         // A siding that climbs away has wires at its own height.
         if rise_at(c, &j, d).abs() > 0.4 {
             continue;

@@ -21,6 +21,8 @@ enum Thing {
     Pine(f64, f64, f64),
     /// A zelkova or another round crown in a square bed.
     Tree(f64, f64, f64),
+    /// A small tree in a wooden tub that widens upwards.
+    Tub(f64, f64, f64),
     /// Clipped shrubs from one place to another.
     Hedge([f64; 2], [f64; 2]),
     /// A curved roof over bicycles: centre, length in metres and its panes.
@@ -65,8 +67,22 @@ fn things(code: &str) -> &'static [Thing] {
         "K138" => &[Tree(0.6, 0.6, 7.), Bench(0.6, 0.85), Tree(-0.9, 0.35, 8.), Cars(0.85, 0.2, 3)],
         // 28540, 27021, 27022
         "K316" => &[Tree(-0.75, 0.55, 6.), Tree(0.4, 0.6, 5.5), Tree(0.85, 0.3, 6.), Tree(-0.4, 0.8, 5.5), Bollards(-0.95, 0.95), Hedge([-0.95, 0.72], [-0.8, 0.72])],
-        // 34394, 38567, 1070
-        "K317" if !crate::material::WEB_LOOK => &[Bikes(0.72, 0.7, 9., TEAL), Pergola(-0.72, 0.74, 0x5b4438), Tree(-0.9, 0.3, 6.5), Tree(0.92, 0.35, 7.)],
+        // Tubs on the square (1360, 34394), a shelter of dark posts in the grove
+        // along the street (38567) and a green roof over bicycles (34394).
+        "K317" => &[
+            Tub(-0.12, 0.2, 5.5),
+            Tub(0.14, 0.3, 4.5),
+            Tub(0.42, 0.18, 3.),
+            Pergola(-0.5, 0.66, 0x4a3026),
+            Tree(-0.9, 0.5, 7.),
+            Tree(-0.9, 0.78, 7.5),
+            Tree(-0.24, 0.72, 6.5),
+            Tree(-0.7, 0.9, 7.),
+            Tree(-0.1, 0.92, 7.),
+            Bikes(0.6, 0.62, 15., TEAL),
+            Tree(0.3, 0.9, 6.5),
+            Tree(0.92, 0.88, 7.),
+        ],
         // 53679, 30985
         "K318" => &[Bikes(-0.72, 0.18, 9., TEAL), Bikes(0.72, 0.18, 9., TEAL), Pine(-0.93, 0.45, 8.), Pine(0.93, 0.45, 8.5), Pine(0.93, 0.72, 7.5)],
         // 38549
@@ -138,7 +154,17 @@ impl Square<'_> {
     /// A grass bed inside a granite kerb.
     fn bed(&self, u: f64, v: f64, y: f64, wide: f64) {
         self.box_(Mat::GRANITE, u, v, y + 0.02, wide, wide, 0.32, 0xa7a6a0);
-        self.box_(Mat::BASE, u, v, y + 0.19, wide - 0.3, wide - 0.3, 0.04, 0x5d6b3c);
+        self.box_(crate::scene::season::turf(self.site.b, Mat::BASE), u, v, y + 0.19, wide - 0.3, wide - 0.3, 0.04, 0x5d6b3c);
+    }
+    fn tub(&self, u: f64, v: f64, y: f64) {
+        const WOOD: u32 = 0x74402c;
+        self.box_(Mat::BASE, u, v, y + 0.05, 0.8, 0.8, 0.12, 0x3f2a22);
+        for i in js::range(0., 5.) {
+            let wide = 0.96 + i * 0.075;
+            self.box_(Mat::BASE, u, v, y + 0.19 + i * 0.15, wide, wide, 0.145, WOOD);
+        }
+        self.box_(Mat::BASE, u, v, y + 0.9, 1.38, 1.38, 0.1, 0x633423);
+        self.box_(Mat::BASE, u, v, y + 0.955, 1.16, 1.16, 0.02, 0x4a3b2c);
     }
     fn bench(&self, u: f64, v: f64, y: f64) {
         for k in [-1., 0., 1.] {
@@ -279,6 +305,17 @@ pub fn forecourt(site: &Site, half: f64, front: f64, deep: f64, land: &dyn Fn(f6
                     pine(b, p.x, p.y, p.z, h, &square.rng);
                 } else {
                     tree(b, p.x, p.y, p.z, h, &square.rng, h * 0.8, false);
+                }
+            }
+            Tub(x, y, h) => {
+                let (u, v) = place(x, y);
+                if square.free(u, v, 1.) {
+                    let base = land(u, v);
+                    square.tub(u, v, base);
+                    if green {
+                        let p = site.at([u, v, base + 0.94]);
+                        tree(b, p.x, p.y, p.z, h, &square.rng, h * 0.6, false);
+                    }
                 }
             }
             Hedge([x, y], [p, q]) => {

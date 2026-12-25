@@ -5,7 +5,8 @@ use crate::js;
 use crate::lines::Stop;
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::scene::geometry::{self, Batch, HALF};
-use std::cell::Cell;
+use super::roof_tops::Top;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
 /// Where a building stands. Local metres: u along the track, v from the
@@ -30,6 +31,9 @@ pub struct Site<'a> {
     /// Half length and front of the parts that touch the ground.
     pub half: Cell<f64>,
     pub front: Cell<f64>,
+    /// What has been drawn so far, for the finish of the flat roofs.
+    pub blocks: RefCell<Vec<Top>>,
+    pub slopes: RefCell<Vec<Top>>,
 }
 pub type Spot = [f64; 3];
 #[allow(clippy::too_many_arguments)]
@@ -43,11 +47,13 @@ impl Site<'_> {
             self.half.set(js::max(self.half.get(), js::abs(u) + along / 2.));
             self.front.set(js::max(self.front.get(), v + deep / 2.));
         }
+        self.blocks.borrow_mut().push(Top { u, v, y: y + high / 2., along, deep, high, color });
         let o = self.at([u, v, y]);
         self.b.block(key, o.x, o.y, o.z, deep, high, along, color, self.yaw);
     }
     /// Three or four corners.
     pub fn quad(&self, color: u32, p: &[Spot]) {
+        self.slopes.borrow_mut().push(Top::round(p));
         let [e, f, g] = [0, 1, 2].map(|i| self.at(p[i]));
         self.b.quad(Mat::BASE, e, f, g, p.get(3).map_or(g, |&h| self.at(h)), color, 2.);
     }

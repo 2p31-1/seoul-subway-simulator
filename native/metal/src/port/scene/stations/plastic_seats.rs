@@ -239,10 +239,7 @@ struct Installed<const KIND: u8>;
 /// Install the surfaces that the columns of one station need.
 pub fn seat_materials(kit: &Surfaces, seats: &Seats) {
     if seats.octagon {
-        kit.memo.peek(|| {
-            stone_material(kit);
-            Installed::<0>
-        });
+        carved_stone(kit);
     }
     if seats.fan > 0. {
         kit.memo.peek(|| {
@@ -384,10 +381,21 @@ fn stone_material(kit: &Surfaces) {
 pub const STONE_RADIUS: f64 = 0.51;
 /// Gyeongbokgung: eight-sided stone column below a wide cream board.
 pub fn stone_column(b: &Batch, d: f64, x: f64, f: f64, top: f64, color: u32) {
+    stone_shaft(b, d, x, f, top, color);
+    b.box_(Mat::PAINT, d, x, top - 0.07, 1.5, 0.1, 1.5, 0xcdc9ae);
+}
+/// The column alone, as it stands in the ticket hall (#18880, #26317).
+pub fn stone_shaft(b: &Batch, d: f64, x: f64, f: f64, top: f64, color: u32) {
+    carved_stone(&b.kit);
     let r = STONE_RADIUS / js::cos(PI / 8.);
     b.place(&EIGHT, STONE, d, x, (f + top) / 2., r, top - f, r, color);
     b.place(&EIGHT, Mat::STEEL, d, x, f + 0.045, r + 0.012, 0.09, r + 0.012, 0xa9a79f);
-    b.box_(Mat::PAINT, d, x, top - 0.07, 1.5, 0.1, 1.5, 0xcdc9ae);
+}
+fn carved_stone(kit: &Surfaces) {
+    kit.memo.peek(|| {
+        stone_material(kit);
+        Installed::<0>
+    });
 }
 /// Gyeongbokgung: eight-sided stone seat with a timber rim and backrest.
 pub fn octagon_bench(b: &Batch, d: f64, x: f64, f: f64) {
@@ -510,11 +518,12 @@ fn line_two(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
 }
 /// Walls with moulded seats also carry a bench of another make. Which bay it
 /// stands in is an estimate: here the outer ones (#35245, #35258, #35276,
-/// #35046, #30959).
+/// #35046, #30959). Suyu has slatted timber seats besides the black stone (#3443, #5892).
 pub fn outer_seat(b: &Batch, station: (&str, &str), d: f64, x: f64, s: f64, f: f64) -> bool {
     let look = match station {
         ("K3", "325") => (Frame::Pew, 0xa8642c, 0x9a5826),
         ("K3", "336") => (Frame::Loop(3., 0.18), 0x9a9896, 0xbfc3c7),
+        ("K4", "414") => (Frame::Slats, 0x9a5a34, 0x3a3d3f),
         ("K4", "420") => (Frame::Plank, 0xb9783a, 0x9b9c9a),
         ("K4", "428") => (Frame::Loop(2., 0.18), 0x9a9694, 0xbfc3c7),
         ("K4", "429") => (Frame::Loop(4., 0.24), 0xe4e3de, 0x5c5f62),
@@ -683,8 +692,10 @@ pub fn wall_seat(b: &Batch, station: (&str, &str), d: f64, x: f64, s: f64, f: f6
             return true;
         }
         WallSeat::Granite => {
-            b.box_(Mat::STEEL, d, x, f + 0.21, 0.5, 0.42, 2.9, 0x2b2e30);
-            b.box_(Mat::STEEL, d, x + s * 0.23, f + 0.66, 0.05, 0.5, 2.9, 0x232628);
+            b.box_(Mat::STEEL, d, x, f + 0.2, 0.48, 0.4, 2.88, 0x33373a);
+            // The polished top catches the light of the ceiling.
+            b.box_(Mat::BASE, d, x, f + 0.41, 0.52, 0.03, 2.92, 0x5a5e61);
+            b.box_(Mat::STEEL, d, x + s * 0.23, f + 0.66, 0.05, 0.5, 2.9, 0x3d4144);
             for o in [-1.42, -0.71, 0., 0.71, 1.42] {
                 b.box_(Mat::STEEL, d + o, x - s * 0.02, f + 0.45, 0.44, 0.06, 0.05, 0x1b1d1f);
             }

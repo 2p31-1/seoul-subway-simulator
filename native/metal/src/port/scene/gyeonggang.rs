@@ -574,34 +574,3 @@ pub fn samdong_arm(b: &Batch, d: f64, x: f64, h: f64, side: f64, reach: f64, col
         b.rod(Mat::PAINT, b.coord(d, u, p), b.coord(d, v, q), 0.1, color, 0.2);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::guro_yard::fixture::{KIT, drawn, labels};
-    use crate::scene::gyeongwon_yard::fixture::{course, floor, sides};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/gyeonggang", |_, input| {
-            let c = course(input);
-            let hall = |st: &Platform| {
-                // Odd stations get one island between the tracks, without a fence.
-                // Sindundoyechon needs its two side platforms.
-                let gap = gap_at(&c, st.d);
-                let island = [Apron { left: st.edge, right: gap - st.edge, fence: 0. }];
-                let sides = sides(&c, st);
-                let aprons = if st.index % 2 == 1 && st.stop.code != "K416" { &island[..] } else { &sides[..] };
-                drawn(&c, |b| gyeonggang_station(b, st, aprons, &labels(&KIT), st.d - st.half, st.d + st.half, floor(&c)))
-            };
-            Value::object([
-                (
-                    "height",
-                    c.stations.iter().map(|s| [-41., -37., 0., 35.9, 36.].map(|t| hall_height(s, s.d + t))).collect::<Vec<_>>().into(),
-                ),
-                ("halls", c.stations.iter().filter(|s| s.outside).map(hall).collect::<Vec<_>>().into()),
-            ])
-        });
-    }
-}

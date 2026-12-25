@@ -411,3 +411,45 @@ fn hung(line: &Line, stop: &Stop) -> Option<Panel> {
     };
     Some(Panel { edge: Some(0x53637a), ..Panel::new(2.4, 0.8, 960., 320., paint) })
 }
+
+/// Asan stands its boards by the railing, blue over a dark foot (55, 25520 and
+/// 33425). 1.6 × 1.7 m is an estimate from the railing, taken as 1.1 m high.
+pub fn standing_board(stop: &Stop) -> Panel {
+    let stop = stop.clone();
+    let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
+        let ring = |v: &str, x: f64, y: f64, r: f64, tint: Ink| {
+            p.begin_path();
+            p.arc(x, y, r, 0., PI * 2.);
+            p.set_stroke_style(tint);
+            p.set_line_width(3.);
+            p.stroke();
+            text(p, v, x, y + 1., r * 0.82, r * 1.6, tint, 600, true);
+        };
+        p.set_fill_style(hex(0x1260ad));
+        p.fill_rect(0., 0., 768., 816.);
+        ring(&stop.code, 148., 176., 50., WHITE);
+        text(p, &spread(&stop.name, "  "), 420., 172., 176., 420., WHITE, 700, true);
+        text(p, "(선문대)", 384., 334., 84., 330., WHITE, 600, true);
+        p.set_fill_style(WHITE);
+        p.fill_rect(104., 396., 560., 5.);
+        p.fill_rect(358., 396., 5., 94.);
+        text(p, &stop.en, 226., 448., 68., 230., WHITE, 600, true);
+        text(p, first_reading(&stop), 460., 448., 48., 150., WHITE, 500, true);
+        for (stop, o) in [(prev, -side), (next, side)] {
+            let Some(stop) = stop else { continue };
+            let x = 384. + o * 226.;
+            let tint = if same(stop, next) { WHITE } else { hex(0x6fa0d2) };
+            ring(&stop.code, x, 548., 32., tint);
+            text(p, &spread(&stop.name, " "), x, 630., 74., 280., tint, 700, true);
+            text(p, &stop.en, x, 688., 30., 240., tint, 500, true);
+        }
+        p.save();
+        p.translate(384., 742.);
+        p.scale(side * 0.78, 1.);
+        p.set_fill_style(hex(0xf5b55a));
+        let bar = if next.is_some() { "M-456 0H456L396 42H362L390 20H-456Z" } else { "M-456 0H456V20H-456Z" };
+        p.fill_path(&Outline::svg(bar));
+        p.restore();
+    };
+    Panel::new(1.6, 1.7, 768., 816., paint)
+}

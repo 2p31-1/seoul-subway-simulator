@@ -7,7 +7,7 @@ use super::seohae_guide::{daegok_board, neunggok_board};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
-use crate::scene::board_sizes::hang_board;
+use crate::scene::track_boards::hang_track_boards;
 use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
@@ -260,7 +260,7 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
         let side = if c > 0. { 1. } else { -1. };
         let (q, x, roof) = (d + 1.1, c - side * (half - 2.05), y(half - 2.05) - 0.2);
         if i % 4. == 0. {
-            hang_board(b, st, labels.led, q, x, f, roof, 0.);
+            hang_track_boards(b, st, labels, q, [left, right, 0.], f, &|x| y(x - c) - 0.2, 0.);
         } else {
             if !super::ki_south::neunggok_way(b, st, near, side, [q, x, f + 2.62, roof]) {
                 board(b, labels.platform, q, x, f + 2.62, 2.5, 0.484, roof);

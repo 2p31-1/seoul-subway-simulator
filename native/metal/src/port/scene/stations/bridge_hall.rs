@@ -1,4 +1,5 @@
 //! `src/scene/stations/bridge-hall.ts`.
+use super::line1_roofs::clear_height;
 use super::metro_storey::metro_storey;
 use super::over_halls::{HallLook, hall_look};
 use super::undercroft::undercroft;
@@ -6,11 +7,11 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{Dress, Flight, Hall, ROOM, keep_hall};
-use crate::scene::geometry::Batch;
+use crate::scene::geometry::{Batch, P};
 use crate::scene::nine_station::NINE_FINISH;
 use crate::scene::open_station::{Apron, well_centre};
 use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse};
-use crate::scene::platform_finish::Finish;
+use crate::scene::platform_finish::{Finish, Wall};
 use crate::scene::turnout::platform_access;
 use std::sync::Arc;
 
@@ -25,6 +26,7 @@ fn built(c: &Course, st: &Platform) -> bool {
     let id = &*st.stop.code;
     match &*c.line.code {
         "K1" | "K1S" | "K1D" => matches!(id, "P165" | "P169" | "P157-1"),
+        "KcS" if id == "K315" => true,
         "Kc" | "KcS" => matches!(
             id,
             "K335" | "K330" | "K329" | "K328" | "K327" | "K326" | "K325" | "K324" | "K323" | "K322" | "K321" | "K320" | "K319" | "K317" | "K316"
@@ -123,7 +125,7 @@ pub fn plan_end_hall(
     c: &Course, st: &Platform, at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>,
 ) -> Option<Arc<Hall>> {
     end_hall(at, s, length, left, right, stairs, run, under, 2.3).map(|mut hall| {
-        hall.high = super::k1s_anyang::high(&c.line.code, &st.stop.code);
+        hall.high = super::k1s_anyang::high(&c.line.code, &st.stop.code).or_else(|| clear_height(&c.line.code, &st.stop.code));
         keep_hall(c, st, hall)
     })
 }
@@ -211,6 +213,13 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     hall.cut = depth > -5.2 && depth < -1.7;
     Some(hall)
 }
+/// From end to end of the storey that such a hall takes on Line 1. The way is
+/// drawn before the hall is planned, and the columns of the bridge have to stay
+/// clear of the room.
+pub fn under_hall_reach(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    let open = !matches!(&*st.stop.code, "P139" | "K113") && below_concourse(st) && st.platform_depth? >= -8.;
+    (open && c.line.code.starts_with("K1")).then_some([st.d + 6.82, st.d + 33.82])
+}
 const FOOTING: u32 = 0xa9a7a0;
 /// Outside of the walls of the halls under the tracks.
 const SKIN: u32 = 0xdcddda;
@@ -230,6 +239,11 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
             b.box_(Mat::BASE, (hall.a + hall.z) / 2., x, hall.y + high / 2., 0.08, high, hall.z - hall.a, SKIN);
         }
     }
+    let brick = code.starts_with("K4") && st.stop.code == "446";
+    if brick && hall.windows.is_none() {
+        brick_front(b, hall);
+    }
+    let footing = if brick { FRONT_BRICK } else { FOOTING };
     // From the outer face of the walls to that of the doors at the exits.
     let (from, to) = (hall.a - 0.2, hall.z + 1.7);
     let (l, r, top) = (hall.left - 0.12, hall.right + 0.12, hall.y - 0.02);
@@ -248,10 +262,36 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     let h = deepest + 0.35;
     let y = top - h / 2.;
     for x in [l + 0.1, r - 0.1] {
-        b.box_(Mat::PAINT, (from + to) / 2., x, y, 0.2, h, to - from, FOOTING);
+        b.box_(Mat::PAINT, (from + to) / 2., x, y, 0.2, h, to - from, footing);
     }
     for d in [from + 0.1, to - 0.1] {
-        b.box_(Mat::PAINT, d, (l + r) / 2., y, r - l - 0.4, h, 0.2, FOOTING);
+        b.box_(Mat::PAINT, d, (l + r) / 2., y, r - l - 0.4, h, 0.2, footing);
+    }
+}
+const FRONT_BRICK: u32 = 0x7a4034;
+/// Daeyami (#28697): dark red brick between the posts of the viaduct, a bay of
+/// green sheeted glass and long dark windows. Widths and places are estimates.
+fn brick_front(b: &Batch, hall: &Hall) {
+    const GREEN: u32 = 0x6f9a34;
+    const FRAME: u32 = 0x2b3130;
+    let high = hall.high.unwrap_or(ROOM);
+    for (x, s) in [(hall.left - 0.125, -1.), (hall.right + 0.125, 1.)] {
+        let skin = [P(x, hall.y - 0.02), P(x, hall.y + high)];
+        b.sweep(Wall::Brick.material(), hall.a, hall.z, &skin, FRONT_BRICK, Wall::Brick.pitch(), 3.2);
+        let bays = js::floor((hall.z - hall.a) / 4.8);
+        let step = (hall.z - hall.a) / bays;
+        for i in js::range(0., bays) {
+            let d = hall.a + (i + 0.5) * step;
+            let doors = i == 1.;
+            let (low, top, wide) = if doors { (0.05, 2.5, 3.) } else { (1.35, 2.3, 3.2) };
+            let (y, h) = (hall.y + (low + top) / 2., top - low);
+            b.box_(Mat::PAINT, d, x + s * 0.02, y, 0.05, h + 0.1, wide + 0.1, FRAME);
+            let panes = if doors { 4. } else { 3. };
+            for k in js::range(0., panes) {
+                let at = d + ((k + 0.5) / panes - 0.5) * wide;
+                b.box_(Mat::GLASS, at, x + s * 0.05, y, 0.02, h - 0.06, wide / panes - 0.07, if doors { GREEN } else { 0x4d5c5e });
+            }
+        }
     }
 }
 /// Seoul Metro halls use the colour of their line, the others the blue of the

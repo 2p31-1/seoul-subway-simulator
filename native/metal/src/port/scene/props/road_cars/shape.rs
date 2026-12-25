@@ -126,20 +126,29 @@ fn pieces(length: f64, step: f64) -> usize {
 
 /// `g` has four vertices for each panel, as `RoadKit::panel` writes them.
 pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
-    let bow = bow(kind);
+    finished(g, bow(kind), false)
+}
+/// The same finish for a body of flat sheets.
+pub(super) fn pressed_flat(g: Geometry) -> Geometry {
+    finished(g, None, false)
+}
+/// The finish of a distant body. Its panels stay whole. On a car the light
+/// runs over the folds a little, so that a bonnet does not flash as one sheet.
+pub(super) fn far(g: Geometry, kind: RoadVehicle) -> Geometry {
+    finished(g, None, bow(kind).is_some())
+}
+fn finished(g: Geometry, bow: Option<Bow>, round: bool) -> Geometry {
     let ExtraData::F32(finish) = &g.extra[0].data else { panic!("finish of the fleet") };
     let single = |hex: i32| color(hex).to_array().map(|c| c as f32);
     let liveries = [0x185ec1, 0x5eb430, 0xc73443].map(single);
     let coated = [0xf2f2ed, 0xe4eceb, 0xedeee9].map(single);
     let chrome = single(CHROME);
-    let white = single(0xe9f7ff);
-    let mirror = single(0x59636b);
     let near = |a: [f32; 3], b: [f32; 3], k: f32| (0..3).all(|i| (a[i] - b[i] * k).abs() < 2e-4);
     let mut out: Vec<Vertex> = vec![];
     let mut marks: Vec<[f32; 2]> = vec![];
     let mut groups: Vec<u64> = vec![];
     for (i, panel) in g.vertices.chunks_exact(4).enumerate() {
-        let corners: [Corner; 4] = std::array::from_fn(|j| {
+        let mut corners: [Corner; 4] = std::array::from_fn(|j| {
             let (v, k) = (&panel[j], 2 * (4 * i + j));
             let mut tint = v.color;
             // The kit darkens the foot of every single panel, which shows as
@@ -159,6 +168,13 @@ pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
             };
             Corner { p: v.position.map(f64::from), uv: v.uv.map(f64::from), tint, finish: [finish[k], coat] }
         });
+        // Every other pane of a city bus shows the riders the other way round.
+        if corners[0].finish[1] == -2. {
+            let middle = corners.iter().map(|q| q.p[2]).sum::<f64>() / 4.;
+            if (middle / 1.3).floor().rem_euclid(2.) == 1. {
+                corners.iter_mut().for_each(|q| q.uv[0] = 1. - q.uv[0]);
+            }
+        }
         let [a, b, c, d] = &corners;
         let far = |a: &Corner, b: &Corner| js::hypot(&[a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]]);
         let (across, up) = (js::max(far(a, b), far(d, c)), js::max(far(a, d), far(b, c)));
@@ -173,12 +189,8 @@ pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
             })
         };
         let large = (skin || js::max(across, up) > 0.5) && bow.is_some_and(bends);
-        // A cell of a headlamp: a bright source in a mirrored bowl.
-        let bowl = a.finish[1] > 1.2 && near(a.tint, white, 1.) && js::min(across, up) > 0.03;
         let (n, m) = if large {
             (pieces(across, 0.34), pieces(up, 0.34))
-        } else if bowl {
-            (4, 4)
         } else {
             (1, 1)
         };
@@ -221,8 +233,7 @@ pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
                 };
                 let q = [at(col, row), at(col + 1, row), at(col + 1, row + 1), at(col, row + 1)];
                 for j in [0, 1, 2, 0, 2, 3] {
-                    let edge = bowl && (row == 0 || row == 3 || col == 0 || col == 3);
-                    let (tint, finish) = if edge { (mirror, [0., 0.005]) } else { (q[j].tint, q[j].finish) };
+                    let (tint, finish) = (q[j].tint, q[j].finish);
                     out.push(Vertex::at(q[j].p, q[j].uv).with_color(tint.map(f64::from)));
                     marks.push(finish);
                     groups.push(hash);
@@ -231,7 +242,18 @@ pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
         }
     }
     // Pressings turn by up to 60° in one fold of this mesh.
+    let rounded = round.then(|| {
+        let mut all = out.clone();
+        // Glass turns with the metal around it.
+        soften(&mut all, -0.3, |_| 0);
+        all
+    });
     soften(&mut out, 0.48, |i| groups[i]);
+    for (v, r) in out.iter_mut().zip(rounded.iter().flatten()) {
+        let n: [f32; 3] = std::array::from_fn(|i| v.normal[i] + 0.35 * r.normal[i]);
+        let l = n.iter().map(|c| c * c).sum::<f32>().sqrt();
+        v.normal = n.map(|c| c / l);
+    }
     for (v, mark) in out.iter_mut().zip(&marks) {
         // Sills and valances see the road instead of the sky.
         if mark[0] == 1. {

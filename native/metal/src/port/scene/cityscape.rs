@@ -16,11 +16,14 @@ use super::road_network::RoadNetwork;
 use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_roof_height};
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
+use super::stations::arex_hall_cheongna::cheongna_site;
 use super::stations::street_lifts::street_lifts;
+use super::stations::line34_town::{has_line34_landmark, line34_landmarks};
 use super::stations::line78_town::{has_landmark, line78_landmarks};
 use super::stations::town::named_row;
 use super::street_finish::Streets;
-use super::subway_entrances::{has_entrance, subway_entrances};
+use super::stations::hall_stands::plain_halls;
+use super::subway_entrances::{clear_entrances, has_entrance, subway_entrances};
 use super::town::{self, Town};
 use crate::course::Course;
 use crate::js;
@@ -55,8 +58,11 @@ impl Blocks {
         for mut b in rows {
             dangsan_infill(&mut b);
             named_row(&mut b);
-            if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) || terminal_site(b.x, b.z) {
+            if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) || terminal_site(b.x, b.z) || cheongna_site(b.x, b.z) {
                 continue;
+            }
+            if !plain_halls() {
+                clear_entrances(&mut b);
             }
             let k = key(b.x, b.z);
             let tile = tiles.entry(k).or_default();
@@ -81,9 +87,25 @@ impl Blocks {
         *kept = Arc::downgrade(&blocks);
         Ok(blocks)
     }
+    /// Whether a mapped building stands within `gap` metres of a point.
+    fn near(&self, x: f64, z: f64, gap: f64) -> bool {
+        let (u, v) = key(x, z);
+        let spots = [[0., 0.], [gap, 0.], [-gap, 0.], [0., gap], [0., -gap]];
+        (u - 1..=u + 1).flat_map(|i| (v - 1..=v + 1).map(move |j| (i, j))).flat_map(|k| self.tile(k)).any(|row| {
+            (row.x - x).abs().max((row.z - z).abs()) < (row.w + row.l) * 0.5 + gap + 2.
+                && spots.iter().any(|s| inside_building(row, x + s[0], z + s[1]))
+        })
+    }
     fn tile(&self, k: Key) -> &[SeoulBlock] {
         self.tiles.get(&k).map_or(&[], Vec::as_slice)
     }
+}
+
+/// Whether a tree at a point would grow through the wall of a mapped building.
+/// Buildings are cut back to 0.65 m from the carriageway, closer than the trees.
+pub fn beside_building(x: f64, z: f64, gap: f64) -> bool {
+    static BLOCKS: OnceLock<Option<Arc<Blocks>>> = OnceLock::new();
+    BLOCKS.get_or_init(|| Blocks::load().ok()).as_ref().is_some_and(|b| b.near(x, z, gap))
 }
 
 /// `land.skyline`: the bridges and the towers the records do not have.
@@ -179,9 +201,11 @@ impl City {
         if let Some(plot) = self.town.plot(k) {
             town::draw(&mut b, &plot, land, floor, mode, self.park);
         }
+        super::stations::plaza::plaza(&b.batch, land, floor, k, self.park);
         subway_entrances(&b.batch, land, k);
         street_lifts(&b.batch, land, k);
         line78_landmarks(&b.batch, land, k, mode);
+        line34_landmarks(&b.batch, land, k, mode);
         if k == (-39, 20) {
             b.dangsan_street(land);
         }
@@ -415,7 +439,7 @@ impl Skyline {
         let mut missing: Vec<Key> = need
             .into_iter()
             .filter(|k| self.built.get(k).is_none_or(|b| b.0 != mode) && self.asked.get(k) != Some(&mode))
-            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || has_landmark(*k) || city.town.has(*k))
+            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || has_landmark(*k) || has_line34_landmark(*k) || city.town.has(*k))
             .collect();
         missing.sort_by_key(|k| ((k.0 - here.0).abs().max((k.1 - here.1).abs()), *k));
         for k in missing {
@@ -496,208 +520,5 @@ impl Skyline {
         }
         (self.far, self.last, self.pending) = (None, None, None);
         self.asked.clear();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::geom::Matrix4;
-    use crate::model::{Instance, Shape};
-    use crate::oracle::{Value, check, course};
-    use crate::scene::road_network::tests::network;
-    use crate::scene::seoul_facades::{
-        load_seoul_trees,
-        tests::{Ground, covered, merged, mode, park},
-    };
-    use crate::scene::shop_map::load_shop_map;
-
-    /// Keeps models as the renderer would.
-    #[derive(Default)]
-    struct Stage {
-        models: HashMap<u64, Model>,
-        next: u64,
-    }
-    impl SceneSink for Stage {
-        fn insert(&mut self, model: Model) -> ModelId {
-            self.next += 1;
-            self.models.insert(self.next, model);
-            ModelId(self.next)
-        }
-        fn remove(&mut self, id: ModelId) {
-            self.models.remove(&id.0).expect("removed twice");
-        }
-        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
-        fn set_node_visible(&mut self, id: ModelId, node: usize, visible: bool) {
-            self.models.get_mut(&id.0).unwrap().nodes[node].visible = visible;
-        }
-        fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool) {
-            self.models.get_mut(&id.0).unwrap().draws[draw].visible = visible;
-        }
-        fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
-            let list = &mut self.models.get_mut(&id.0).unwrap().draws[draw].instances;
-            let end = first + instances.len();
-            if list.len() < end {
-                list.resize(end, instances[0]);
-            }
-            list[first..end].copy_from_slice(instances);
-        }
-        fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {
-            self.models.get_mut(&id.0).unwrap().draws[draw].instances.truncate(count);
-        }
-        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
-        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
-    }
-    fn towers() -> Towers {
-        crate::seoul::pack::towers()
-    }
-    fn packed(name: &str) -> Vec<u8> {
-        std::fs::read(format!("{}/../../../assets/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
-    }
-
-    #[test]
-    fn same_as_web() {
-        crate::seoul::city::set_source(|file| std::fs::read(format!("{}/../../../assets/{file}", env!("CARGO_MANIFEST_DIR"))).ok());
-        load_shop_map(&packed("seoul-shops.bin")).unwrap();
-        let blocks = Blocks::load().unwrap();
-        let towers = Arc::new(towers());
-        check("scene/city", |_, input| {
-            let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
-            load_seoul_trees(&kit);
-            let far = towers.clone();
-            let background: Background = Box::new(move |b, x, z, tower| {
-                b.block(crate::material::Mat::STEEL, x, 1., z, 2., 3., 4., 0x123456, 0.5);
-                for &[a, c, w, l, yaw, h] in far.values().flatten() {
-                    if js::hypot(&[a - x, c - z]) < 1500. {
-                        tower(&SeoulBlock { x: a, z: c, w, l, yaw, h, ..SeoulBlock::default() });
-                    }
-                }
-            });
-            let city = City::new(course, kit.clone(), Arc::new(Ground), Box::new(covered), network(), blocks.clone(), background, park);
-            let mut stage = Stage::default();
-            let mut skyline = Skyline::new(Arc::new(city), &towers);
-            let eyes = input["eyes"].list().iter().map(Value::nums);
-            let views = eyes.map(|eye| {
-                let (x, z) = (eye[0], eye[1]);
-                let view = View { x, z, active: true, mode, clear: true, low: input["low"].bool(), terrain: true, roads: true, cars: true };
-                let jobs = skyline.update(&mut stage, view);
-                let began = std::time::Instant::now();
-                use rayon::prelude::*;
-                let pieces: Vec<_> = jobs.into_par_iter().map(|job| (job, skyline.city.make(job), began.elapsed())).collect();
-                let count = pieces.len();
-                for (job, piece, at) in pieces {
-                    if matches!(job, Job::Horizon(..)) {
-                        println!("{count} pieces in {:?}, horizon after {at:?}", began.elapsed());
-                    }
-                    skyline.accept(&mut stage, job, piece);
-                }
-                // A second look places the far parts around the new horizon.
-                assert!(skyline.update(&mut stage, view).is_empty());
-                let model = |id: ModelId| &stage.models[&id.0];
-                let mut tiles: Vec<(String, Value)> = skyline
-                    .built
-                    .iter()
-                    .filter(|t| !model(t.1.1).draws.is_empty())
-                    .map(|(k, t)| (format!("{},{}", k.0, k.1), merged(model(t.1), &kit)))
-                    .collect();
-                tiles.sort_by(|a, b| a.0.cmp(&b.0));
-                let [horizon, roads, parked] = skyline.horizon.unwrap().map(|id| merged(model(id), &kit));
-                let find = |name: &str| {
-                    let key = crate::material::mat(name);
-                    stage.models.values().find(|m| m.draws.first().is_some_and(|d| d.material == key))
-                };
-                let rows = &find("distant-seoul").unwrap().draws[0].instances;
-                let icons = find("seoul-icons").map_or(0, |m| {
-                    m.draws.iter().filter(|d| d.visible).map(|d| if let Shape::Standard(g) = &d.shape { g.indices.len() } else { 0 }).sum()
-                });
-                let roof = |i: i32| skyline.city.roof(x + (i % 20 - 10) as f64 * 37., z + (i / 20 - 10) as f64 * 41.);
-                Value::object([
-                    ("tiles", Value::Object(tiles)),
-                    ("horizon", horizon),
-                    ("roads", roads),
-                    ("parked", parked),
-                    ("distant", Value::F32(bytemuck::cast_slice(rows).to_vec())),
-                    ("icons", icons.into()),
-                    ("roofs", (0..400).map(roof).collect::<Vec<f64>>().into()),
-                ])
-            });
-            let out = Value::List(views.collect());
-            skyline.dispose(&mut stage);
-            assert!(stage.models.is_empty(), "models left behind");
-            out
-        });
-    }
-
-    /// Time this thread has really worked, whatever else the machine does.
-    #[derive(Clone, Copy)]
-    struct Cpu(u64);
-    impl Cpu {
-        fn now() -> Self {
-            unsafe extern "C" {
-                fn clock_gettime_nsec_np(clock: u32) -> u64;
-            }
-            const THREAD_CPUTIME: u32 = 16;
-            Self(unsafe { clock_gettime_nsec_np(THREAD_CPUTIME) })
-        }
-        fn elapsed(self) -> std::time::Duration {
-            std::time::Duration::from_nanos(Self::now().0 - self.0)
-        }
-    }
-    /// `cargo test -p seoul-port --release -- --ignored --nocapture cost_of_the_city`
-    #[test]
-    #[ignore = "a measurement, not a check"]
-    fn cost_of_the_city() {
-        crate::seoul::city::set_source(|file| std::fs::read(format!("{}/../../../assets/{file}", env!("CARGO_MANIFEST_DIR"))).ok());
-        load_shop_map(&packed("seoul-shops.bin")).unwrap();
-        let t = Cpu::now();
-        let text = crate::seoul::city::unzip("./data/seoul-buildings.bin").unwrap();
-        println!("records unpacked {:?}", t.elapsed());
-        let t = Cpu::now();
-        let rows = crate::scene::infill::parse_blocks(&text).unwrap();
-        println!("records read {:?}", t.elapsed());
-        let t = Cpu::now();
-        Blocks::new(rows);
-        println!("records sorted {:?}", t.elapsed());
-        let blocks = Blocks::load().unwrap();
-        let t = Cpu::now();
-        let network = network();
-        println!("roads {:?}", t.elapsed());
-        let line = crate::oracle::web("scene/geometry");
-        let (course, kit, towers) = (course(&line["straight"]["input"]), Surfaces::open(), towers());
-        load_seoul_trees(&kit);
-        let city = City::new(course, kit, Arc::new(Ground), Box::new(covered), network, blocks, Box::new(|_, _, _, _| ()), park);
-        let t = Cpu::now();
-        let skyline = Skyline::new(Arc::new(city), &towers);
-        println!("index of distant towers {:?}", t.elapsed());
-        let (city, night) = (&skyline.city, LightMode::Night);
-        let t = Cpu::now();
-        city.kit.material(super::super::seoul_facades::seoul_facade(&city.kit, night));
-        println!("window sheets {:?}", t.elapsed());
-        for pass in ["first", "again"] {
-            for (name, x, z) in [("ichon", -1700., 4600.), ("campus", 5790., 1100.), ("yeouido", -3900., 4700.)] {
-                let (i, j) = key(x, z);
-                let mut times: Vec<(f64, usize)> = vec![];
-                for a in i - 3..=i + 3 {
-                    for b in j - 3..=j + 3 {
-                        let t = Cpu::now();
-                        let model = city.tile((a, b), night, street_cell(x, z));
-                        let n = model.draws.iter().map(|d| d.instances.len()).sum();
-                        times.push((t.elapsed().as_secs_f64() * 1e3, n));
-                    }
-                }
-                times.sort_by(|a, b| a.0.total_cmp(&b.0));
-                let total: f64 = times.iter().map(|t| t.0).sum();
-                let t = Cpu::now();
-                let h = city.horizon(x, z, night);
-                let far = t.elapsed();
-                let vertices: usize = h.blocks.draws.iter().map(|d| if let Shape::Standard(g) = &d.shape { g.vertices.len() } else { 0 }).sum();
-                let t = Cpu::now();
-                let n = skyline.distant.select(x, z, false, &|_, _| 20., &|_, _, _, _| false).len();
-                println!(
-                    "{pass} {name}: 49 tiles {total:.1} ms, median {:.2}, worst {:.2} ({} parts); horizon {far:?}, {vertices} vertices; {n} distant in {:?}",
-                    times[24].0, times[48].0, times[48].1, t.elapsed()
-                );
-            }
-        }
     }
 }

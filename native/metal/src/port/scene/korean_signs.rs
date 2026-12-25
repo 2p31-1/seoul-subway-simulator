@@ -2,6 +2,7 @@
 use super::platform_finish::{Lintel, door_finish, lintel};
 use super::sign_readings::{readings, strip_reading};
 use super::station_plaques::spread;
+use super::stations::cheongnyangni::cheongnyangni;
 use super::stations::door_heads::door_head;
 use super::stations::houses::station_house;
 use super::stations::kcw_goyang::plain_exit;
@@ -1862,6 +1863,13 @@ impl KoreanSigns {
             let metal = hex(0xf0f0ea);
             self.label(p, &format!("{}역", self.s.name), 640., 100., 142., 1100., metal, 700);
             self.label(p, &format!("{}  {}", english(&self.s), station_reading(&self.s)), 640., 212., 56., 1000., metal, 600);
+            return;
+        }
+        if cheongnyangni(&self.line.code, &self.s.code) {
+            // Blue letters on the green glass (21490, 21603).
+            let blue = hex(0x3f7fc4);
+            self.label(p, &format!("{}역", self.s.name), 640., 96., 150., 1200., blue, 700);
+            self.label(p, &format!("{} Station", english(&self.s)), 640., 214., 58., 1100., blue, 600);
             return;
         }
         if self.line.code == "Kd" && plain_face(&self.s.code) {

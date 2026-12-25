@@ -405,7 +405,7 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
 }
 
 fn nameplate(b: &Batch, st: &Platform) -> Mat {
-    let name_of_key = format!("U Line name {}", st.stop.code);
+    let name_of_key = format!("uline name {}", st.stop.code);
     let key = mat(&name_of_key);
     if !b.kit.has(key) {
         let map = canvas_map(464., 116., |g, w, h| {
@@ -538,7 +538,7 @@ pub fn u_line_lift(b: &Batch, d: f64, x: f64, out: f64, f: f64) {
 
 /// Train display on two black rods over the passage by the doors.
 pub fn u_line_board(b: &Batch, d: f64, x: f64, f: f64) {
-    const DISPLAY: Mat = mat("U Line display");
+    const DISPLAY: Mat = mat("uline display");
     let y = f + 2.72;
     b.box_(Mat::RUBBER, d, x, y, 1.62, 0.46, 0.16, 0x17191b);
     for o in [-0.38, 0.38] {
@@ -555,7 +555,7 @@ pub fn u_line_board(b: &Batch, d: f64, x: f64, f: f64) {
             g.set_fill_style(css("#ff7a3c"));
             g.fill_text(ARRIVALS, w / 2., h / 2., Some(w - 30.));
         });
-        b.kit.sign("U Line display", &Arc::new(map), 0.92);
+        b.kit.sign("uline display", &Arc::new(map), 0.92);
     }
     b.own_sign(DISPLAY);
     b.face(DISPLAY, d - 0.085, x, y, 1.5, 0.39, 0., WHITE, 0.);

@@ -25,6 +25,7 @@ python scripts/seoul/buildings.py .cache/korea.osm.pbf
 python scripts/seoul/roads.py .cache/korea.osm.pbf
 python scripts/seoul/campus.py .cache/korea.osm.pbf
 python scripts/seoul/road-features.py .cache/korea.osm.pbf
+python scripts/seoul/road-lanes.py .cache/links.pickle .cache/osm-roads.json
 python scripts/seoul/shopfronts.py .cache/korea.osm.pbf .cache/sbiz-20260930.zip
 python scripts/seoul/powerlines.py .cache/korea.osm.pbf
 python scripts/seoul/yards.py .cache/korea.osm.pbf
@@ -50,6 +51,8 @@ node scripts/seoul/cut-roads.mjs
 좌표는 동쪽을 x, 남쪽을 z로 둔 지역 평면입니다. x는 (경도 − 126.978) × 88400, z는 (37.566 − 위도) × 110990입니다. 지형 타일 한 변은 4096 m이고 높이 표본 간격은 64 m입니다. 위성 영상은 RGB 가시광 합성본을 384 × 384로 재표본화하고 가장자리에 한 픽셀씩 덧붙입니다. `satellite.py`는 영상 처리 후 ESA WorldCover 2021의 10 m 분류도를 읽습니다. 각 16 m 셀에서 아홉 지점을 표본화해 수면, 수목, 농지, 풀과 관목, 기타 중 가장 많은 분류를 저장합니다. 이 단계만 반복할 때는 `python scripts/seoul/satellite.py cover`를 실행합니다. 위성·고도 원본 일부는 `.cache`에 캐시합니다.
 
 열차 시각은 영업일 자정 기준 초 단위입니다. 다음 날 03시 전 시각은 24시간을 더합니다. 열차가 여러 계통의 공통 구간을 다닐 때는 각 계통에 연결하므로 결과 파일 행 수의 합이 원본 운행 수보다 클 수 있습니다. 정차 시간이 46초 이상인 일반 열차의 정차 중 같은 방향 급행이 지나가거나 먼저 출발하면 대피 후보로 표시합니다. 근거 시각이 없는 대피선 사용 여부는 확정하지 않습니다.
+
+`road-lanes.py`는 갈라진 도로의 차로 수를 국토교통부 표준노드링크로, 자리를 OSM으로 바로잡아 `native/metal/src/port/data/road-lanes.bin`에 씁니다. `seoul-streets.bin`은 바꾸지 않고 앱이 도로를 풀 때 덧씌웁니다. 두 입력의 모양은 스크립트 첫머리에 있습니다.
 
 `roads.py`로 도로명과 횡단보도, 도로 선형을 생성한 뒤 `powerlines.py`로 OSM 송전선과 가로변 전주 추정 위치를 계산합니다. 두 파일을 갱신할 때는 같은 지역 추출본을 사용합니다.
 
@@ -278,3 +281,5 @@ node scripts/seoul/audit-operations.mjs --wasm --ato K2
 ```sh
 node scripts/seoul/check-cab.mjs
 ```
+
+`plazas.py`는 역 앞의 버스 차로, 주차장, 보도를 뽑아 `native/metal/src/port/data/plazas.json`에 176 m 타일로 나누어 적습니다. 입력은 OSM 추출본에서 도로, 철도, 주차장을 뽑아 `(종류, 번호, 태그, WKB)`로 담은 pickle이고, 도형은 지도 좌표(m)입니다. 둘째 인수로 폴더를 주면 역마다 확인용 그림을 그립니다. 역마다 포장 무늬와 바깥 테두리, 차양 자리는 파일 위쪽 `SITES`에 있으며 사진을 보고 정한 추정입니다.

@@ -1,5 +1,6 @@
 //! The roads of the map and the changes each line makes to them: the
 //! `Roads` record and its rows in `src/scene/road-grade.ts`.
+use super::road_lanes::relane;
 use super::road_survey::survey;
 use crate::js;
 use crate::material::KeyMap;
@@ -48,6 +49,8 @@ pub struct Road {
     pub name: Option<Arc<str>>,
     pub english: Option<Arc<str>>,
     pub kind: RoadKind,
+    /// 차로를 고치며 옮긴 도로가 지도에 있던 두 끝.
+    pub mapped: Option<Box<[f64; 4]>>,
 }
 /// What the overlays of a line or campus know about their own roads.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -56,6 +59,8 @@ pub enum RoadKind {
     Mapped,
     /// Longitudinal shift per metre across the way at each end, if joined.
     Campus { steps: bool, start: Option<f64>, end: Option<f64> },
+    /// 철길 밑의 지하차도. 그 굴의 두 어귀.
+    Under { mouths: [[f64; 2]; 2] },
     /// Ends at a metro bridge deck.
     DeckEnd { x: f64, z: f64, y: f64 },
     /// A ramp with surveyed levels at both ends.
@@ -66,6 +71,10 @@ pub enum RoadKind {
 impl Road {
     pub fn length(&self) -> f64 {
         js::hypot(&[self.u - self.x, self.v - self.z])
+    }
+    /// 지도 자료에 적힌 두 끝. 다른 표가 이 좌표로 도로를 찾는다.
+    pub fn map_ends(&self) -> [f64; 4] {
+        self.mapped.as_deref().copied().unwrap_or([self.x, self.z, self.u, self.v])
     }
     pub fn is_campus(&self) -> bool {
         matches!(self.kind, RoadKind::Campus { .. })
@@ -99,7 +108,7 @@ impl RoadMap {
         let count = packed.count;
         // Blocks read for this are let go again.
         let surveyed = (0..count.div_ceil(BLOCK)).into_par_iter().flat_map_iter(|i| {
-            let block = packed.block(i);
+            let block = unpack(&packed, i);
             let fixes: Vec<_> = block.iter().enumerate().filter_map(|(n, r)| Some(((i * BLOCK + n) as RoadId, survey(r)?))).collect();
             fixes
         });
@@ -121,6 +130,12 @@ impl RoadMap {
         }
         map
     }
+    /// 고치기 전의 도로 모두.
+    #[cfg(test)]
+    pub fn raw(&self) -> Vec<Road> {
+        let packed = self.packed.as_ref().expect("the packed map");
+        (0..self.count.div_ceil(BLOCK)).flat_map(|i| packed.block(i)).collect()
+    }
     pub fn len(&self) -> usize {
         self.count
     }
@@ -134,12 +149,18 @@ impl RoadMap {
         self.cells.get(&cell).cloned().unwrap_or(0..0)
     }
 }
+/// 한 묶음의 도로를 풀고 차로를 고친다.
+fn unpack(packed: &Streets, block: usize) -> Box<[Road]> {
+    let mut roads = packed.block(block);
+    roads.iter_mut().for_each(relane);
+    roads
+}
 impl std::ops::Index<RoadId> for RoadMap {
     type Output = Road;
     fn index(&self, id: RoadId) -> &Road {
         let (block, n) = (id as usize / BLOCK, id as usize % BLOCK);
-        let unpack = || self.packed.as_ref().expect("a packed block").block(block);
-        &self.blocks[block].get_or_init(unpack)[n]
+        let open = || unpack(self.packed.as_ref().expect("a packed block"), block);
+        &self.blocks[block].get_or_init(open)[n]
     }
 }
 /// The roads of one line: the shared map and the changes its bridges,
@@ -269,8 +290,6 @@ impl ExactSizeIterator for CellRoads<'_> {}
 pub(crate) mod tests {
     use super::*;
     use serde::de::{Deserialize, Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
-    use crate::oracle::{check, Value};
-    use crate::scene::road_junction::marking_range;
     use std::sync::LazyLock;
 
     /// A row of 9 to 25 columns as roads.py writes it.
@@ -328,6 +347,7 @@ pub(crate) mod tests {
                         divided,
                         chained: columns >= 12,
                         kind: RoadKind::Mapped,
+                        mapped: None,
                     })
                 }
             }
@@ -399,27 +419,4 @@ pub(crate) mod tests {
         ]
     }
 
-    #[test]
-    fn same_as_web() {
-        let roads = network();
-        let list = |cell: &Value| {
-            let c = cell.nums();
-            roads.corrected((c[0] as i32, c[1] as i32))
-        };
-        check("scene/road-network", |case, input| match case {
-            "rows" => Value::F64(input.list().iter().flat_map(list).flat_map(|id| columns(&roads[id])).collect()),
-            "marks" => Value::F64(
-                input
-                    .list()
-                    .iter()
-                    .flat_map(list)
-                    .flat_map(|id| {
-                        let r = marking_range(&roads, &roads[id]);
-                        [r.from, r.to]
-                    })
-                    .collect(),
-            ),
-            _ => panic!("{case}"),
-        });
-    }
 }

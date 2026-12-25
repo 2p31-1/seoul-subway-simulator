@@ -7,12 +7,12 @@ use crate::scene::flight::FlightMode;
 use crate::scene::wayside_plan::Control;
 use crate::scene::world::view::{Mode, View};
 use crate::seoul::environment::Weather;
-use crate::simulation::Simulation;
+use crate::simulation::{Phase, Simulation};
 
 mod handling;
 mod passers;
 mod screens;
-pub use handling::{Bump, Grip, Signal, Wiper};
+pub use handling::{Bump, Gate, Grip, Signal, Wiper};
 pub use passers::{Neighbours, Passer};
 pub use screens::Screens;
 
@@ -50,6 +50,7 @@ pub struct Around {
     pub wiper: Wiper,
     /// The last one of this trip.
     pub bump: Option<Bump>,
+    pub gate: Option<Gate>,
     /// Other trains. Filled in from `Neighbours`.
     pub passers: [Option<Passer>; 3],
 }
@@ -109,6 +110,28 @@ fn own_wall(sim: &Simulation, view: &View, screens: &Screens) -> f64 {
     screens.wall(0., x, if here { sim.doors } else { 0. })
 }
 
+/// The screen doors in front of the player's train. A note was heard at
+/// Chungjeongno, Sillim, Sinsa and an open station of Line 3, not at every
+/// station of these two lines and nowhere else.
+fn gate(sim: &Simulation, view: &View, screens: &Screens) -> Option<Gate> {
+    let c = &*sim.course;
+    let d = if view.flying() { view.flight.distance } else { view.eye_distance };
+    if sim.phase != Phase::Closing || !screens.beside(d) || c.nearest(d).index != sim.current {
+        return None;
+    }
+    let near = if view.flying() {
+        let away = across(c, view, screens)? - screens.faces().first()?;
+        1. / (1. + away.abs() / 4.)
+    } else {
+        match view.mode {
+            Mode::Cab => 0.1,
+            Mode::Passenger => 0.35,
+            _ => 0.6,
+        }
+    };
+    Some(Gate { since: sim.stage, note: matches!(&*c.line.code, "K2" | "K3"), near })
+}
+
 /// Of the wheels heard in this car.
 fn grip(sim: &Simulation, car: usize) -> Grip {
     let Some(rails) = &sim.adhesion else { return Grip { flat: sim.flats, ..Grip::default() } };
@@ -141,6 +164,7 @@ pub fn around(sim: &Simulation, view: &View, fall: Fall, volume: f64, screens: O
         snow: on(Weather::Snow),
         grip: grip(sim, view.listener_car()),
         signal: signal(sim),
+        gate: screens.and_then(|s| gate(sim, view, s)),
         bump: sim.bumped.map(|(at, speed)| Bump { at, speed, cars: view.listener_car() }),
         ..Around::default()
     };

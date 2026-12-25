@@ -4,9 +4,9 @@ use super::station_survey::{station_survey, Survey};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
-use crate::scene::board_sizes::hang_board;
+use crate::scene::track_boards::hang_boards_of;
 use crate::scene::geometry::{Batch, HALF, P, PI, Sweep, WHITE};
-use crate::scene::guro_yard::{guro_layout, guro_station};
+use crate::scene::guro_yard::{guro_layout, guro_station, guro_up};
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::ROOF_DECK;
 use crate::scene::signs::Signs;
@@ -79,6 +79,7 @@ fn canopy(
     end: f64,
     f: f64,
     active: bool,
+    near: &dyn Fn(f64) -> bool,
     labels: &Signs,
     bench: &dyn Fn(f64, f64, f64),
     survey: Survey,
@@ -137,6 +138,7 @@ fn canopy(
             b.box_(Mat::LAMP, at(t), strip, h - 0.257, 0.142, 0.058, 3.07, 0xd9e7ed);
         }
     }
+    let mut sold = false;
     for i in (0..29).map(f64::from) {
         let t = -98.2 + i * 7.13;
         let d = at(t);
@@ -155,6 +157,13 @@ fn canopy(
         if js::abs(t + 3.58 - front) < 16.41 || t > 94. {
             continue;
         }
+        if !sold && i % 3. == 2. && t > 20. {
+            sold = super::props::placing::platform::machine_row(b, &st.stop.code, pos, q, 1., f);
+        }
+        // The eighth stands in for the ninth, which the stairs displace.
+        if i % 6. == 2. || i == 7. {
+            hang_boards_of(b, st, labels, pos, [apron.left, apron.right, apron.fence], f, &|_| h, 0., near);
+        }
         if i % 3. == 0. {
             b.box_(Mat::BASE, pos, q, h - 0.85, 0.12, 0.733, 3.71, 0x384b57);
             for k in [-1., 1.] {
@@ -163,9 +172,7 @@ fn canopy(
             }
         } else if i % 3. == 1. {
             bench(pos, q, if q > 0. { 1. } else { -1. });
-        } else if active && i % 2. == 0. {
-            hang_board(b, st, labels.led, pos, q, f, h, 0.);
-        } else if active {
+        } else if active && i % 2. == 1. {
             b.box_(Mat::RUBBER, pos, q, h - 0.94, 2.46, 0.71, 0.16, 0x1a2528);
             for k in [-1., 1.] {
                 b.face(
@@ -401,23 +408,11 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
             }
         }
         let active = player < 9. && js::abs(q) < width / 2. + st.edge + 0.01;
-        canopy(b, st, &at, apron, q, front, end - 16.7, f, active, labels, bench, survey, detail);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scene::guro_yard::fixture::{KIT, bench, course, drawn, labels, platforms, station};
-
-    #[test]
-    fn same_as_web() {
-        crate::oracle::check("scene/guro-station", |_, input| {
-            let (c, f) = (course(input), input["f"].num());
-            let st = station(&c, "141");
-            let aprons = guro_aprons(&c, st);
-            let model = drawn(&c, |b| build_guro(b, st, &aprons, &labels(&KIT), f, &bench(b)));
-            vec![platforms(&aprons), model].into()
-        });
+        // The road of the lower number lies on the side of platform 1.
+        let near = |way: f64| {
+            let road = if i == 0. { 0 } else { 2 * i as usize - (way == s) as usize };
+            guro_up(road) == (s < 0.)
+        };
+        canopy(b, st, &at, apron, q, front, end - 16.7, f, active, &near, labels, bench, survey, detail);
     }
 }

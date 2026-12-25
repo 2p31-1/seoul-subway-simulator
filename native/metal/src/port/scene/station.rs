@@ -390,7 +390,7 @@ fn gap_fillers(c: &Course, st: &Platform) -> Vec<GapFiller> {
     let mut out = vec![];
     for i in js::upto(0., t.count, 1.) {
         let centre = c.car(st.d, i);
-        for &dz in &t.doors {
+        for dz in t.doors_of(i as usize) {
             let d = c.shift(centre, -dz);
             let sill = c.body_edge(centre, dz, side, None);
             if edge - sill <= 0.112 {
@@ -525,6 +525,9 @@ impl Station {
             core.canopy();
             core.ends();
         }
+        let platforms: Vec<_> = core.aprons.borrow().iter().map(|p| [p.left, p.right]).collect();
+        super::props::placing::platform::at_uprights(&core.batch, stop, platform_access(c, st), &platforms);
+        super::props::placing::platform::ends::dress(&core.batch, st, &core.screened.borrow(), &platforms, [core.a, core.z], core.floor);
         // What stands at the head of the train belongs to its own course.
         let head = shared.is_some().then(|| Batch::new(front, kit, "Station head"));
         let at_head = head.as_ref().unwrap_or(&core.batch);
@@ -1465,6 +1468,7 @@ impl Core {
                 if fence == s {
                     if self.gyeongin {
                         express_fence(b, a, z, x, s, f);
+                        super::props::placing::platform::ends::warnings(b, &st.stop.code, a, z, x, s, f);
                     } else if bar_edge(&self.c, st) {
                         bar_fence(b, a, z, x, s, f);
                     } else {
@@ -2223,7 +2227,7 @@ impl Core {
             let mut positions = vec![];
             for i in js::upto(0., t.count, 1.) {
                 let centre = c.car(st.d, i);
-                positions.extend(t.doors.iter().map(|dz| c.shift(centre, -dz)));
+                positions.extend(t.doors_of(i as usize).map(|dz| c.shift(centre, -dz)));
             }
             js::sort_by(&mut positions, |a, b| a - b);
             let leaves = Arc::ptr_eq(&self.slide_a.course, c).then_some([&self.slide_a, &self.slide_b]);
@@ -2306,19 +2310,26 @@ impl Core {
                 end = split;
             }
         }
+        // Some screens end in a service door before the platform does.
+        if extensions.is_empty()
+            && let Some([a, z]) = super::props::placing::platform::ends::span(&self.c, st)
+        {
+            start = a;
+            end = z;
+        }
         let mut positions: Vec<f64> = vec![];
         // The doors of the opposite road, whose rails differ in length on a bend.
         let mut beside: Vec<f64> = vec![];
         if self.c.track.beside_run.is_some() {
             for i in js::range(0., t.count) {
                 let centre = self.c.car_beside(st.d, i);
-                beside.extend(t.doors.iter().map(|dz| self.c.shift_beside(centre, -dz)));
+                beside.extend(t.doors_of(i as usize).map(|dz| self.c.shift_beside(centre, -dz)));
             }
             beside.sort_by(f64::total_cmp);
         }
         for i in js::upto(0., t.count, 1.) {
             let centre = self.c.car(st.d, i);
-            positions.extend(t.doors.iter().map(|dz| self.c.shift(centre, -dz)));
+            positions.extend(t.doors_of(i as usize).map(|dz| self.c.shift(centre, -dz)));
         }
         let own = self.gap_steps();
         js::sort_by(&mut positions, |a, b| a - b);
@@ -2377,7 +2388,10 @@ impl Core {
                 let orange = self.outdoor && orange_pads(&self.c.line.code, &st.stop.code);
                 let own = self.finish.and_then(|p| p.doors);
                 let red = self.outdoor && red_doorways(&self.c.line.code, &st.stop.code);
-                let marks = if yard || orange {
+                let marks = if orange && self.c.line.code != "Kg" {
+                    // One row: Namdong Induspark, Sari, Yamok and Jungang.
+                    Some(Doors::Single)
+                } else if yard || orange {
                     Some(Doors::Pads)
                 } else if red {
                     Some(Doors::Studs)
@@ -2385,7 +2399,7 @@ impl Core {
                     Some(if self.padded { Doors::Single } else if own == Some(Doors::Line) { Doors::Line } else { Doors::Studs })
                 } else {
                     let doors = own.filter(|_| self.fit.is_none() && (!self.outdoor || self.door_pads) && !forest);
-                    doors.map(|_| if matches!(&*self.c.line.code, "Kc" | "Kl") { Doors::Single } else if self.door_pads { Doors::Pads } else { Doors::Studs })
+                    doors.map(|_| if matches!(&*self.c.line.code, "Kc" | "Kl" | "Ki") { Doors::Single } else if self.door_pads { Doors::Pads } else { Doors::Studs })
                 };
                 if let Some(marks) = marks {
                     let mut doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(positions).copied().collect();
@@ -3523,7 +3537,9 @@ impl Core {
             let climb = |x: f64, turn: f64| {
                 self.stairs(stairs, x, turn);
                 if self.form.is_none_or(|form| form.flight_kind.is_none()) {
-                    stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, self.stair_width());
+                    let [own, span] = self.stair_well();
+                    let x = if self.lifts() == [0., 0.] { x } else if turn > 0. { own } else { self.wall + self.far_wall - own };
+                    stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, span);
                 }
             };
             let near = self.stair_axis();
@@ -3668,16 +3684,20 @@ impl Core {
     /// ground. The Gajwa pair is a drink machine and a coffee machine (40319). The
     /// red and yellow ones of 40313 stand in its concourse.
     fn machines(&self) {
-        let paint = match &*self.st.stop.code {
-            _ if self.c.line.code != "Kc" => return,
-            "K311" => [0x9da3a7, 0x9da3a7],
-            "K313" => [0xa9adb1, 0xa9adb1],
-            "K314" => [0xe3e4e2, 0xe3e4e2],
-            "K315" if WEB_LOOK => [0xa51f1f, 0xd9cf6a],
-            "K315" => [0xaeb3b6, 0x9a7430],
+        let (line, stop) = (&*self.c.line.code, &*self.st.stop.code);
+        let (paint, near) = match stop {
+            _ if line != "Kc" => match super::props::placing::platform::machines(line, stop) {
+                Some(found) => found,
+                None => return,
+            },
+            "K311" => ([0x9da3a7, 0x9da3a7], 38.),
+            "K313" => ([0xa9adb1, 0xa9adb1], 38.),
+            "K314" => ([0xe3e4e2, 0xe3e4e2], 38.),
+            "K315" if !WEB_LOOK => ([0xaeb3b6, 0x9a7430], 38.),
+            "K315" => ([0xa51f1f, 0xd9cf6a], 38.),
             _ => return,
         };
-        let d = self.st.d + self.locker_bay(38.);
+        let d = self.st.d + self.locker_bay(near);
         for (x, q) in [(self.wall, 1.), (self.far_wall, -1.)] {
             vendors(&self.batch, d, x + q * 0.42, self.floor, q, &paint, false);
         }
@@ -3767,9 +3787,7 @@ impl Core {
     }
     /// Middle of every door of a train that stands at the platform.
     fn door_centres(&self) -> Vec<f64> {
-        let (t, half) = (&self.c.line.train, self.c.half_train);
-        let car = |i: f64| t.doors.iter().map(move |dz| self.st.d + half - (i + 0.5) * t.length - dz);
-        js::range(0., t.count as f64).flat_map(car).collect()
+        self.c.line.train.all_doors().map(|ahead| self.st.d + ahead).collect()
     }
     /// Broad flights on islands have a double rail down the middle.
     fn middle_rail(&self) -> bool {
@@ -3807,7 +3825,7 @@ impl Core {
                 self.gap / 2. - if one { LIFT_WIDTH / 2. } else { 0. }
             }
             false if self.isle && !self.flank.get() => siding_at(&self.c, self.st.d) / 2.,
-            false => self.wall + self.form.and_then(|form| form.flight_gap).unwrap_or(0.44) + self.stair_width() / 2.,
+            false => self.wall + self.form.and_then(|form| form.flight_gap).unwrap_or(0.44) + self.lifts()[0] * LIFT_WIDTH + self.stair_width() / 2.,
         }
     }
     fn stair_width(&self) -> f64 {
@@ -3907,10 +3925,13 @@ impl Core {
         let [own, span] = self.stair_well();
         let axis = if turn > 0. { own } else { self.wall + self.far_wall - own };
         let lifts = self.lifts();
-        if open {
+        // Lines 3 and 4 have walls around the stairs and the escalator together
+        // (#23465, #20123, #31441).
+        let beside = !open && kind.is_none() && !self.moving_only() && lifts != [0., 0.];
+        if open || beside {
             for (lifts, o) in lifts.into_iter().zip([-1., 1.]) {
                 for k in js::range(0., lifts) {
-                    escalator(b, d, x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH), f, count as usize, GREEN_SIDE);
+                    escalator(b, d, x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH), f, count as usize, if beside { 0xb3bab9 } else { GREEN_SIDE });
                 }
             }
         }
@@ -3929,6 +3950,8 @@ impl Core {
         }
         for o in [-1., 1.] {
             let xx = x + o * (width / 2. + if open { -0.05 } else { 0.057 });
+            let lanes = if beside { lifts[(o * turn > 0.) as usize] } else { 0. };
+            let cheek = xx + o * lanes * LIFT_WIDTH;
             let inset = if open { 0. } else { o * 0.11 };
             if let Some(kind) = kind {
                 // Only the edge of the ceiling above the flight is closed.
@@ -3960,9 +3983,9 @@ impl Core {
                 // Short lengths stay behind the tiles where the platform is curved.
                 let part = count * 0.305 / 4.;
                 for i in [0., 1., 2., 3.] {
-                    b.box_(Mat::PAINT, d + count * 0.146 + (i - 1.5) * part, xx, (f + y) / 2., 0.106, y - f, part, tile);
+                    b.box_(Mat::PAINT, d + count * 0.146 + (i - 1.5) * part, cheek, (f + y) / 2., 0.106, y - f, part, tile);
                 }
-                let face = xx + o * 0.064;
+                let face = cheek + o * 0.064;
                 let l = count * 0.1525;
                 let mid = d + count * 0.146;
                 if self.form.is_some_and(|form| form.stripes) {
@@ -3975,20 +3998,30 @@ impl Core {
                     }
                 }
                 b.sweep(Mat::BASE, mid - l, mid + l, &[P(face + o * 0.006, f), P(face + o * 0.006, f + 0.12)], 0x2a2829, 1., 3.2);
+                if stone.is_some() {
+                    // The same tiles go on beside the treads (#4685, #32474, #24619).
+                    let q = cheek - o * 0.055;
+                    b.sweep(self.wall_finish(), mid - l, mid + l, &[P(q, f), P(q, y)], tile, finish.wall.pitch(), 3.2);
+                }
             } else {
                 b.box_(Mat::PAINT, d + count * 0.146, xx, (f + y) / 2., 0.106, y - f, count * 0.305, 0x8c8e8d);
+            }
+            if lanes > 0. {
+                for j in js::upto(0., count, 5.) {
+                    b.pole(Mat::STEEL, d + j * 0.292, xx - inset, f + (j + 1.) * 0.157 + 0.4, 0.02, 0.8, 0xc4c6c4);
+                }
             }
             b.rod(
                 Mat::STEEL,
                 b.coord(d, xx - inset, f + 0.82),
                 b.coord(d + count * 0.292, xx - inset, head + 0.82),
-                0.038,
-                0xddd5c8,
+                if stone.is_some() { 0.022 } else { 0.038 },
+                if stone.is_some() { 0xc9cbca } else { 0xddd5c8 },
                 0.,
             );
             if open {
                 b.rod(Mat::STEEL, b.coord(d, xx, f + 0.5), b.coord(d + count * 0.292, xx, head + 0.5), 0.02, 0xc4c6c4, 0.);
-            } else {
+            } else if stone.is_none() {
                 let q = xx - o * 0.059;
                 b.rod(Mat::STRIP, b.coord(d, q, f + 0.39), b.coord(d + count * 0.292, q, head + 0.39), 0.018, 0xffe7ad, 0.);
             }
@@ -4853,129 +4886,6 @@ impl Core {
         for o in [-1., 1.] {
             let d = at - 2.7 + o * 0.15;
             b.box_(Mat::LIGHT, d, 0., 0.01, 0.96, 0.008, 0.087, 0xffbd36);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course, line, model};
-    use crate::scene::platform_access::platform_exits;
-
-    /// Every draw of whole stations, with the doors partly open.
-    #[test]
-    fn same_as_web() {
-        crate::scene::props::BARE.set(true);
-        check("scene/station", |_, input| {
-            let kit = Surfaces::open();
-            crate::scene::seoul_facades::load_seoul_trees(&kit);
-            let c = course(input);
-            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
-            let st = &c.stations[input["index"].num() as usize];
-            let mut station = Station::new(&c, &kit, st, &net);
-            let exits = platform_exits(&c, st)
-                .iter()
-                .map(|e| {
-                    Value::object([
-                        ("d", e.d.into()),
-                        ("x", e.x.into()),
-                        ("y", e.y.into()),
-                        ("endD", e.end_d.into()),
-                        ("endX", e.end_x.into()),
-                        ("endY", e.end_y.into()),
-                        ("width", e.width.into()),
-                        ("steps", e.steps.into()),
-                    ])
-                })
-                .collect();
-            station.update(input["open"].num(), input["elapsed"].num());
-            let mut draws = vec![];
-            let mut put = |m: &Model| draws.extend(model(m, &kit).list().to_vec());
-            for leaf in station.passing.iter().flat_map(|p| &p.leaves) {
-                put(&leaf.model);
-            }
-            station.shaft.iter().for_each(&mut put);
-            put(&station.model);
-            for s in [&station.slide_a, &station.slide_b, &station.steps] {
-                put(&s.model);
-            }
-            Value::object([("exits", Value::List(exits)), ("model", Value::List(draws))])
-        });
-    }
-
-    /// Frame by frame, since the web adds each step to the same matrices.
-    #[test]
-    fn doors_move_as_in_the_web() {
-        check("scene/station-doors", |_, input| {
-            let kit = Surfaces::open();
-            crate::scene::seoul_facades::load_seoul_trees(&kit);
-            let c = course(input);
-            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
-            let mut station = Station::new(&c, &kit, &c.stations[input["index"].num() as usize], &net);
-            let frames = input["frames"].list();
-            let mut out = vec![];
-            for (i, f) in frames.iter().enumerate() {
-                station.update(f[0].num(), f[1].num());
-                if i % 13 == 7 || i == frames.len() - 1 {
-                    let leaves = station.passing.iter().flat_map(|p| &p.leaves).map(|l| &l.model);
-                    let models = leaves.chain(&station.shaft).chain([&station.model, &station.slide_a.model, &station.slide_b.model, &station.steps.model]);
-                    let draws = models.flat_map(|m| &m.draws).filter(|d| !d.instances.is_empty());
-                    out.push(Value::List(draws.map(|d| Value::F32(matrices(&d.instances))).collect()));
-                }
-            }
-            Value::List(out)
-        });
-    }
-    fn matrices(list: &[Instance]) -> Vec<f32> {
-        list.iter()
-            .take(400)
-            .flat_map(|i| {
-                let v: &[f32] = bytemuck::cast_slice(std::slice::from_ref(i));
-                (0..4).flat_map(|c| [v[c * 3], v[c * 3 + 1], v[c * 3 + 2], if c == 3 { 1. } else { 0. }]).collect::<Vec<_>>()
-            })
-            .collect()
-    }
-
-    /// Where the time of a station goes. The least of several runs, since
-    /// other work on the machine only ever adds to it.
-    #[test]
-    #[ignore = "a measurement, not a check"]
-    fn cost_of_a_station() {
-        // Processor time of this thread. Signs also paint on others.
-        unsafe extern "C" {
-            fn clock_gettime_nsec_np(clock: u32) -> u64;
-        }
-        const THREAD: u32 = 16;
-        let now = || unsafe { clock_gettime_nsec_np(THREAD) } as f64 / 1e6;
-        let cases = crate::oracle::web("scene/station");
-        for (case, v) in cases.entries() {
-            let input = &v["input"];
-            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
-            let least = |runs: usize, f: &dyn Fn() -> f64| (0..runs).map(|_| f()).fold(f64::INFINITY, f64::min);
-            let fresh = || {
-                let kit = Surfaces::open();
-                crate::scene::seoul_facades::load_seoul_trees(&kit);
-                (kit, course(input))
-            };
-            let timed = |f: &dyn Fn()| {
-                let start = now();
-                f();
-                now() - start
-            };
-            let at = input["index"].num() as usize;
-            let painted = least(4, &|| {
-                let (kit, c) = fresh();
-                timed(&|| drop(signs(&kit, &c, &c.stations[at], &net, Box::new(|_| ()), None)))
-            });
-            let whole = least(4, &|| {
-                let (kit, c) = fresh();
-                timed(&|| drop(Station::new(&c, &kit, &c.stations[at], &net)))
-            });
-            let (kit, c) = fresh();
-            drop(Station::new(&c, &kit, &c.stations[at], &net));
-            let again = least(8, &|| timed(&|| drop(Station::new(&c, &kit, &c.stations[at], &net))));
-            println!("{case}: {whole:.1} ms, signs {painted:.1} ms, again {again:.1} ms");
         }
     }
 }

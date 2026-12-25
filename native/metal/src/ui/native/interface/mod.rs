@@ -271,6 +271,9 @@ pub struct Interface {
     toast: Option<(String, f64)>,
     /// Until when an example shows the height of subtitles.
     sample: f64,
+    /// The list for the control room is open in a large window, with the
+    /// reports or without.
+    talk: Option<bool>,
     /// The last click into the field: when, which one in a row, and where.
     clicks: (f64, u32, f32),
     /// The shift key is held.
@@ -327,6 +330,9 @@ struct Finger {
     from: [f32; 2],
     /// It no longer presses anything.
     far: bool,
+    /// Moves the knob of a bar. A finger has to go across first, else it may
+    /// be about to pull the sheet along.
+    slides: bool,
     /// Has the list which moves, and whether it already pulls that along.
     holds: bool,
     pulls: bool,
@@ -383,6 +389,7 @@ impl Interface {
             rest: None,
             toast: None,
             sample: 0.,
+            talk: None,
             clicks: (f64::NEG_INFINITY, 0, 0.),
             shift: false,
             clicked: None,
@@ -490,6 +497,24 @@ impl Interface {
         self.behind = self.start_of_tab().filter(|_| self.waiting);
         self.map.select(&self.catalog, self.pick, true, waits_at);
         self.leave();
+    }
+    /// Which page of the list for the control room is open: that of the
+    /// reports, or not.
+    pub fn talking(&self) -> Option<bool> {
+        self.small.as_ref().map_or(self.talk, |s| s.hud.talking())
+    }
+    /// Open or close it.
+    pub fn talk(&mut self) {
+        match &mut self.small {
+            Some(small) => small.hud.tap(touch::Part::Toggle(touch::Sheet::Radio), self.now),
+            None => self.talk = if self.talk.is_some() { None } else { Some(false) },
+        }
+    }
+    pub fn turn_talk(&mut self) {
+        match &mut self.small {
+            Some(small) => small.hud.turn(self.now),
+            None => self.talk = self.talk.map(|reports| !reports),
+        }
     }
     pub fn toast(&mut self, text: &str, ms: f64) {
         self.toast = Some((text.into(), self.now + ms));
@@ -725,6 +750,9 @@ impl Interface {
         if self.toast.as_ref().is_some_and(|t| t.1 <= now) {
             self.toast = None;
         }
+        if view.is_none_or(|v| v.trip.talk.is_none()) {
+            self.talk = None;
+        }
         if now - self.map_moved > 150. {
             self.map.settle();
         }
@@ -855,7 +883,7 @@ impl Interface {
         if self.space.touch {
             ui.tree.grid = 1.;
         }
-        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets, message: 0., mute_radio: true, sample: false };
+        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets, message: 0., mute_radio: true, sample: false, talk: None };
         let mut tree = desk::build(ui, self.window, &show).0.tree;
         tree.place(width, height);
         self.painter.prepare(&tree, f64::from(scale), [self.surface.width as i32, self.surface.height as i32]);
@@ -947,7 +975,7 @@ impl Interface {
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample };
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample, talk: self.talk };
                 let (next, list, said) = desk::build(ui, self.window, &show);
                 (ui, center, spoken) = (next, list.filter(|_| show.scroll.is_none()), said);
             }
@@ -1472,11 +1500,11 @@ impl Interface {
                 if let Some(list) = self.pan.as_ref().map(|m| m.list).filter(|_| stops) {
                     self.take(list);
                 }
-                self.held.push(Finger { id, act, x, y, way, touch, from: [x, y], far: stops, holds: stops, pulls: false, trace: Trace::new(time, y) });
+                self.held.push(Finger { id, act, x, y, way, touch, from: [x, y], far: stops, slides: !touch, holds: stops, pulls: false, trace: Trace::new(time, y) });
                 self.hands.held = act.filter(|_| !stops);
                 match act {
                     // The knob follows the pointer once that moves.
-                    Some(Act::Slide(b)) if self.on_knob(b, x, y) => (),
+                    Some(Act::Slide(b)) if touch || self.on_knob(b, x, y) => (),
                     Some(Act::Slide(b)) => self.slide(b, x),
                     Some(Act::Query | Act::Word(_)) => self.focus_on(any, [x, y], false),
                     Some(time @ (Act::StartTime | Act::TrainTime | Act::SceneTime)) => {
@@ -1513,7 +1541,7 @@ impl Interface {
                 f.way += dx.hypot(dy);
                 f.trace.add(time, y);
                 match f.act {
-                    Some(Act::Slide(b)) => self.slide(b, x),
+                    Some(Act::Slide(b)) if f.slides => self.slide(b, x),
                     Some(line @ (Act::Query | Act::Word(_))) if !f.touch && self.clicks.1 < 2 => self.focus_on(line, [x, y], true),
                     Some(Act::Plan) => self.drag_map(i, dx, dy),
                     _ if f.touch && f.pulls => self.pan(|pan, room| {
@@ -1522,6 +1550,11 @@ impl Interface {
                     }),
                     _ if f.touch => {
                         let (across, along) = (x - f.from[0], y - f.from[1]);
+                        if let Some(Act::Slide(b)) = f.act.filter(|_| !f.far && across.abs() >= 6. && across.abs() > along.abs()) {
+                            f.slides = true;
+                            self.slide(b, x);
+                            return true;
+                        }
                         f.far |= across.hypot(along) >= WANDER;
                         if let Some(by) = pulls(across, along)
                             && let Some(list) = self.pannable(x, y, -along)
@@ -1563,6 +1596,12 @@ impl Interface {
                     self.ring = None;
                 }
                 if phase == Phase::Up && !f.far {
+                    // A tap beside the knob brings it there.
+                    if let Some(Act::Slide(b)) = f.act.filter(|_| !f.slides && (x - f.from[0]).hypot(y - f.from[1]) < 10.)
+                        && !self.on_knob(b, f.from[0], f.from[1])
+                    {
+                        self.slide(b, x);
+                    }
                     if f.act == Some(Act::Plan) {
                         self.press_map(&f, x, y);
                     } else if let Some(a) = f.act.filter(|_| f.act == act) {

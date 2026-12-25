@@ -3,10 +3,11 @@ use super::platform_details::platform_details;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, mat};
-use crate::scene::board_sizes::hang_board;
+use crate::scene::track_boards::hang_boards_of;
 use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
-use crate::scene::guro_yard::guro_layout;
+use crate::scene::guro_yard::{guro_layout, guro_up};
 use crate::scene::open_station::Apron;
+use crate::scene::props::placing::platform::{Column, Columns, machine_row, shop_at, tiled_end};
 use crate::scene::signs::Signs;
 use crate::scene::stations::platform_backs::passing_rails;
 
@@ -43,6 +44,9 @@ fn ends(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
     for end in [-1., 1.] {
         let d = st.d + end * s * HALF_LENGTH;
         b.box_(Mat::CEMENT, d, mid, (f - 0.41) / 2., w, f + 0.41, 0.16, 0x797b78);
+        if tiled_end(b, d, [p.left, p.right], f) {
+            continue;
+        }
         for h in [0.19, 0.71, 1.21] {
             b.box_(Mat::STEEL, d, mid, f + h, w, 0.055, 0.063, METAL);
         }
@@ -316,7 +320,7 @@ impl Roof<'_> {
     }
 }
 
-fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &dyn Fn(f64, f64, f64)) {
+fn canopy(b: &Batch, st: &Platform, p: &Apron, near: &dyn Fn(f64) -> bool, f: f64, labels: &Signs, bench: &dyn Fn(f64, f64, f64)) {
     let cyan = platform_details(&b.course.line.code, &st.stop.code, 0.).ceiling.unwrap_or(0x4f939c);
     let s = b.course.dir;
     let x = (p.left + p.right) / 2.;
@@ -358,6 +362,7 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
         }
     }
     // Round posts stand in two rows, 2.4 m from the edges.
+    let mut clear = Columns::new(b, &st.stop.code, st.d);
     for t in js::upto(from + 4., HALF_LENGTH - 1., 12.) {
         if js::abs(t + 30.) < 1.4 || js::abs(t - 9.) < 1.4 {
             continue;
@@ -373,6 +378,9 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
             if !plain {
                 b.pole(Mat::PAINT, d, q, f + 1.5, 0.197, 0.3, 0xc9682f);
                 b.pole(Mat::PAINT, d, q, f + 1.2, 0.197, 0.3, 0x2f5f8f);
+            }
+            if o == 1. {
+                clear.add(Column { d, x: q, r: 0.2, floor: f });
             }
             b.box_(Mat::CEMENT, d, q, f + 0.1, 0.56, 0.2, 0.56, 0x7d7c78);
             for k in [-1., 1.] {
@@ -390,11 +398,24 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
             }
         }
     }
+    // Platform 1 has two from the stairs to the Guro end, some 2 and 33 m past the
+    // middle, by the pace of a walk along it on film (51239 to 51279). The other half
+    // and the other platforms keep the common distance.
+    let rows: &[f64] = if first { &[-93., -57., 2., 33.] } else { &[-93., -57., 15., 51., 87.] };
+    for &t in rows {
+        hang_boards_of(b, st, labels, at(t), [p.left, p.right, p.fence], f, &|_| 4.65, 0., near);
+    }
     for t in js::upto(-102., 102., 6.) {
         if t >= -30. && t <= 3. {
             continue;
         }
         let m = at(t + 3.);
+        if t == 30. {
+            machine_row(b, &st.stop.code, m, x, s, f);
+        }
+        if t == 48. && !first {
+            shop_at(b, &st.stop.code, m, x, f);
+        }
         if t % 18. == 0. {
             b.box_(Mat::BASE, m, x, f + 2.58, 0.12, 0.79, 3.54, STEEL);
             for o in [-1., 1.] {
@@ -403,12 +424,8 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
             }
         } else if (t + 108.) % 18. == 6. {
             bench(m, x, js::or(p.fence, s));
-        } else if active {
+        } else if active && !rows.contains(&(t + 3.)) {
             let q = x - st.side * 1.67;
-            if (t + 108.) % 36. == 12. {
-                hang_board(b, st, labels.led, m, q, f, 4.65, 0.);
-                continue;
-            }
             b.box_(Mat::RUBBER, m, q, f + 2.55, 2.44, 0.55, 0.17, 0x202426);
             for o in [-1., 1.] {
                 b.face(
@@ -543,24 +560,17 @@ pub fn sindorim_station(
         ends(b, st, p, i, f);
         back_wall(b, st, p, i, f);
         access(b, st, (p.left + p.right) / 2., f, labels);
-        canopy(b, st, p, f, labels, bench);
+        // The road of the lower number lies on the side of platform 1.
+        let near = |way: f64| {
+            let road = match i as usize {
+                0 => 0,
+                1 => 2,
+                _ if way == b.course.dir => 4,
+                _ => 7,
+            };
+            guro_up(road) == (b.course.dir < 0.)
+        };
+        canopy(b, st, p, &near, f, labels, bench);
     }
     concourse(b, st, aprons, f);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scene::guro_yard::fixture::{KIT, bench, course, drawn, labels, platforms, station};
-
-    #[test]
-    fn same_as_web() {
-        crate::oracle::check("scene/sindorim", |_, input| {
-            let (c, f) = (course(input), input["f"].num());
-            let st = station(&c, "140");
-            let aprons = sindorim_aprons(&c, st);
-            let model = drawn(&c, |b| sindorim_station(b, st, &aprons, &labels(&KIT), f, 0., &bench(b)));
-            vec![platforms(&aprons), model].into()
-        });
-    }
 }

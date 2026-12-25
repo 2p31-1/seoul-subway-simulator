@@ -1,7 +1,7 @@
 //! src/seoul/rail-curves.ts
 use crate::course::{Track, TrackStop};
 use crate::js;
-use crate::lines::Line;
+use crate::lines::{Line, mix, smoothstep};
 
 pub type XY = [f64; 2];
 
@@ -202,6 +202,71 @@ fn relax(x: &[f64], z: &[f64], rows: &[Row], tolerance: &mut [f64], tightest: &[
     }
 }
 
+/// OSM의 꺾인 점 `q`를 둥글린 곳. 지도는 분기기를 한 점의 꺾임으로 적지만 실제 레일은 곡선으로 돈다.
+/// 꺾인 각에서 번호를 얻고(1/N = 2 tan(각/2)), 반지름은 리드 곡선의 기하인 2·궤간·N²로 둔다. 곡선은
+/// 양옆 변의 절반을 넘지 못하므로, 점이 촘촘한 보통 곡선은 거의 움직이지 않는다.
+pub fn rounded([p, q, r]: [[f64; 2]; 3]) -> [f64; 2] {
+    const GAUGE: f64 = 1.435;
+    let leg = |to: [f64; 2]| {
+        let (x, z) = (to[0] - q[0], to[1] - q[1]);
+        let far = js::hypot(&[x, z]);
+        ([x / far, z / far], far)
+    };
+    let ((a, m), (b, n)) = (leg(p), leg(r));
+    let half = (js::PI - (a[0] * b[0] + a[1] * b[1]).clamp(-1., 1.).acos()) / 2.;
+    if !half.is_finite() || half < 1e-4 {
+        return q;
+    }
+    let number = 0.5 / half.tan();
+    let tangent = (2. * GAUGE * number * number * half.tan()).min(m / 2.).min(n / 2.);
+    // 원호의 가운데는 꺾인 점에서 두 변의 가운데 쪽으로 이만큼 들어온다.
+    let inward = tangent * (half / 2.).tan();
+    let (x, z) = (a[0] + b[0], a[1] + b[1]);
+    let size = js::hypot(&[x, z]);
+    [q[0] + x / size * inward, q[1] + z / size * inward]
+}
+/// 1호선의 줄기가 지상에서 지도의 점을 이보다 멀리 지나면 그 둘레만 여유를 줄여 다시 맞춘다. 줄기 전체의 여유를
+/// 줄이면 곧은 곳까지 지도의 잔떨림을 따라간다.
+const FARTHEST: f64 = 0.47;
+struct Fit<'a> {
+    x: &'a mut [f64],
+    z: &'a mut [f64],
+    /// 맞추기 전의 점과 여유.
+    from: [Vec<f64>; 2],
+    tolerance: Vec<f64>,
+    tightest: Vec<f64>,
+}
+impl Fit<'_> {
+    /// 맞춘 레일에서 `at` 둘레의 점 `p`까지.
+    fn away(&self, at: usize, p: XY) -> f64 {
+        let near = at.saturating_sub(10)..(at + 10).min(self.x.len() - 1);
+        let to = near.map(|i| {
+            let (a, b) = (self.x[i], self.z[i]);
+            let (dx, dz) = (self.x[i + 1] - a, self.z[i + 1] - b);
+            let t = js::max(0., js::min(1., ((p[0] - a) * dx + (p[1] - b) * dz) / (dx * dx + dz * dz)));
+            js::hypot(&[a + t * dx - p[0], b + t * dz - p[1]])
+        });
+        to.fold(f64::INFINITY, js::min)
+    }
+    /// 앞뒤 600 m를 다시 풀고, 양 끝 200 m에서 먼저 맞춘 레일로 잇는다.
+    fn again(&mut self, at: usize) {
+        const REACH: usize = 300;
+        const TIGHT: f64 = 40.;
+        const SEAM: f64 = 100.;
+        let (a, b) = (at.saturating_sub(REACH), (at + REACH).min(self.x.len()));
+        for i in a..b {
+            self.tolerance[i] *= 0.75 + 0.25 * js::min(1., i.abs_diff(at) as f64 / TIGHT);
+        }
+        let [mut x, mut z] = [0, 1].map(|k| self.from[k][a..b].to_vec());
+        fair_rails(&mut x, &mut z, &mut self.tolerance[a..b].to_vec(), Some(&self.tightest[a..b]));
+        for i in a..b {
+            let inside = |far: usize, end: bool| if end { 1. } else { smoothstep(0., SEAM, far as f64) };
+            let w = js::min(inside(i - a, a == 0), inside(b - 1 - i, b == self.x.len()));
+            self.x[i] = mix(self.x[i], x[i - a], w);
+            self.z[i] = mix(self.z[i], z[i - a], w);
+        }
+    }
+}
 /// What the map allows at one point of the two-metre grid.
 #[derive(Clone, Copy, Default)]
 struct Room {
@@ -283,6 +348,14 @@ pub fn ease_rail_curves(
         }
         if station.code == "K119" {
             hold(s.d - 700., s.d + 700., YARD_TOLERANCE, true);
+            // The points of the loops are smooth already, and the mains are measured from them.
+            if line.shared {
+                hold(s.d - 215., s.d + 265., 0.03, true);
+            }
+        }
+        // The points of these loops are made together with the distance to the through roads.
+        if let Some(reach) = super::map::through::reach(line, &station.code) {
+            hold(s.d - reach, s.d + reach, 0.03, true);
         }
         // 청량리에서는 경춘선과 수인분당선이 한 섬의 두 쪽에 선다. 승강장은 곧고, 그 앞의 굽은
         // 선로에 맞추느라 섬이 옆 선로 쪽으로 밀리지 않아야 한다.
@@ -339,5 +412,23 @@ pub fn ease_rail_curves(
             tightest[from..to].fill(0.);
         }
     }
+    let from = [x.to_vec(), z.to_vec()];
     fair_rails(x, z, &mut tolerance, Some(&tightest));
+    if !(line.code.starts_with("K1") && track.rise.is_some()) {
+        return;
+    }
+    let mut fit = Fit { x, z, from, tolerance, tightest };
+    for w in path.windows(3) {
+        let at = js::round((w[1][2] + margin) / step);
+        if at < 0. || at >= n as f64 || tunnels[at as usize] != 0 {
+            continue;
+        }
+        let p = rounded([w[0], w[1], w[2]].map(|p| [p[0], p[1]]));
+        for _ in 0..4 {
+            if fit.away(at as usize, p) < FARTHEST {
+                break;
+            }
+            fit.again(at as usize);
+        }
+    }
 }

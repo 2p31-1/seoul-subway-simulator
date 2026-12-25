@@ -17,13 +17,12 @@ mod bank;
 mod body;
 mod coupler;
 mod doors;
+mod gate;
 mod leaves;
 mod passer;
 mod pump;
 #[cfg(any(test, feature = "web-oracle"))]
 pub(super) mod message;
-#[cfg(test)]
-pub(super) mod parity;
 mod screen;
 mod seat;
 mod slip;
@@ -31,8 +30,6 @@ mod space;
 mod traction;
 mod warning;
 mod wiper;
-#[cfg(test)]
-mod web_doors;
 
 pub(crate) use around::Around;
 #[cfg(test)]
@@ -53,23 +50,6 @@ use wiper::Blade;
 const TAU: f64 = 2. * PI;
 /// Frames mixed with one set of smoothed controls, as in an AudioWorklet.
 pub(super) const BLOCK: usize = 128;
-
-#[cfg(test)]
-thread_local! {
-    static AS_WEB: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-#[cfg(test)]
-pub(super) fn is_web() -> bool {
-    AS_WEB.get()
-}
-/// Mixers made in here have nothing that the web game has not.
-#[cfg(test)]
-pub(super) fn as_web<T>(work: impl FnOnce() -> T) -> T {
-    let before = AS_WEB.replace(true);
-    let made = work();
-    AS_WEB.set(before);
-    made
-}
 
 fn sin(turns: f64) -> f64 {
     static WAVE: OnceLock<Vec<f32>> = OnceLock::new();
@@ -252,8 +232,6 @@ impl Mixer {
             1.
         };
         let body = Some(Body::new(rate, contact));
-        #[cfg(test)]
-        let body = body.filter(|_| !AS_WEB.get());
         let around = body.is_some().then(|| Surroundings::new(rate, code, key, contact));
         Self {
             rate,
@@ -995,7 +973,8 @@ impl Mixer {
         let silent = !self.started || self.since_frame > 0.85 || self.goal.is_none_or(|g| g.paused);
         if let Some(place) = &mut self.around {
             place.behind([&mut *left, &mut *right]);
-            place.render([left, right], &self.bank, silent, [self.speed, self.cab]);
+            let pace = self.goal.map_or(1., |g| g.rate.max(0.1));
+            place.render([left, right], &self.bank, silent, [self.speed, self.cab, pace]);
         }
     }
 

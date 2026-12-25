@@ -68,13 +68,16 @@ const KERB: f64 = 0.55;
 const SPRING: f64 = 1.5;
 /// From the middle of the road to the face of the retaining wall.
 const REVETMENT: f64 = 7.4;
-const PALE: u32 = 0xbdbab0;
-const LIGHT: u32 = 0xc8c9c1;
+const PALE: u32 = 0xb6b9b6;
+const LIGHT: u32 = 0xc2c6c3;
+/// The photograph behind `Mat::CEMENT` averages a dark brown. The frame is a
+/// pale grey in the inspection, inside and out.
+const PLASTER: f64 = 1.7;
 
 /// The louvres are a flat leaf green in the inspection, dustier in daylight.
 static BARRIER: Look = Look {
     foot: 0.,
-    bands: Cow::Borrowed(&[(0.52, 0x6a9f5c, Kind::Louver), (1.04, 0x6a9f5c, Kind::Louver), (2.04, 0xbfc8c6, Kind::Clear)]),
+    bands: Cow::Borrowed(&[(0.52, 0x809c76, Kind::Louver), (1.04, 0x809c76, Kind::Louver), (2.04, 0xbfc8c6, Kind::Clear)]),
     post: 0x8d9391,
     bay: 2.,
     lean: None,
@@ -252,7 +255,8 @@ impl Builder<'_> {
     /// Sweep with heights over the lower roadway.
     fn lay(&self, key: Mat, [p, q]: [f64; 2], line: &[ProfilePoint], color: u32, tile: f64, step: f64) {
         let height = |t: f64, _: f64, y: f64| y + levels(t)[0];
-        self.b.sweep_with(key, p, q, line, color, tile, step, Sweep { height: Some(&height), ..Sweep::default() });
+        let lum = |_: f64, _: f64, _: f64| if key == Mat::CEMENT { PLASTER } else { 1. };
+        self.b.sweep_with(key, p, q, line, color, tile, step, Sweep { height: Some(&height), lum: Some(&lum), ..Sweep::default() });
     }
     /// A face of the wall between two heights, cut off below by `edge`.
     fn face(&self, [p, q]: [f64; 2], x: f64, [low, high]: [f64; 2], color: u32, edge: Option<&dyn Fn(f64) -> f64>) {
@@ -260,7 +264,7 @@ impl Builder<'_> {
         let line: Vec<_> = js::range_to(0., rows).map(|i| P(x, low + (high - low) * i / rows)).collect();
         let cut = |t: f64, y: f64| edge.map_or(y, |e| js::max(y, e(t)));
         let height = |t: f64, _: f64, y: f64| cut(t, y) + levels(t)[0];
-        let lum = |t: f64, _: f64, y: f64| stain(t, y - levels(t)[0]);
+        let lum = |t: f64, _: f64, y: f64| PLASTER * stain(t, y - levels(t)[0]);
         let o = Sweep { height: Some(&height), lum: Some(&lum), ..Sweep::default() };
         self.b.sweep_with(Mat::CEMENT, p, q, &line, color, 3.6, if edge.is_some() { 0.5 } else { 1.5 }, o);
     }
@@ -268,7 +272,7 @@ impl Builder<'_> {
     fn across(&self, t: f64, [p, q]: [f64; 2], [low, high]: [f64; 2], color: u32) {
         let y = levels(t)[0];
         let at = |x: f64, h: f64| self.b.coord(t, x, y + h);
-        self.b.quad(Mat::CEMENT, at(p, low), at(q, low), at(q, high), at(p, high), color, 3.6);
+        self.b.quad(Mat::CEMENT, at(p, low), at(q, low), at(q, high), at(p, high), tint(color, PLASTER), 3.6);
     }
     fn span(&self, s: &Span) {
         let Span { from, to, .. } = *s;
@@ -289,13 +293,14 @@ impl Builder<'_> {
                 }
                 // The underside of the arch and the jambs below it.
                 let height = |t: f64, _: f64, _: f64| edge(t) + levels(t)[0];
-                let o = Sweep { height: Some(&height), ..Sweep::default() };
+                let bright = |_: f64, _: f64, _: f64| PLASTER;
+                let o = Sweep { height: Some(&height), lum: Some(&bright), ..Sweep::default() };
                 self.b.sweep_with(Mat::CEMENT, near[0], near[1], &[P(inn, 0.), P(out, 0.)], 0xa9a79e, 3.6, 0.5, o);
                 for t in near {
                     self.across(t, [inn, out], [KERB, SPRING], 0xb2b0a6);
                 }
                 self.face(near, out, [foot, KERB], 0x74746e, None);
-                self.lay(Mat::CEMENT, near, &[P(out, KERB), P(inn, KERB), P(inn, -0.1)], 0x676862, 3., 3.);
+                self.lay(Mat::CEMENT, near, &[P(out, KERB), P(inn, KERB), P(inn, -0.1)], 0x504f4b, 3., 3.);
             } else {
                 self.face([from, to], out, [foot, deck], PALE, None);
                 self.face([from, to], inn, [-0.1, SOFFIT], LIGHT, None);
@@ -305,9 +310,9 @@ impl Builder<'_> {
         let inn = HALF - WALL;
         let soffit = [P3(-inn, SOFFIT - 0.4, 0.86), P(-inn + 1.1, SOFFIT), P(inn - 1.1, SOFFIT), P3(inn, SOFFIT - 0.4, 0.86)];
         self.lay(Mat::CEMENT, [from, to], &soffit, 0xb4b5ad, 3.6, 3.);
-        self.lay(Mat::CEMENT, [from, to], &[P(-HALF, deck - 0.09), P(HALF, deck - 0.09)], 0x77777a, 3.6, 3.);
+        self.lay(Mat::CEMENT, [from, to], &[P(-HALF, deck - 0.09), P(HALF, deck - 0.09)], 0x5c5c5e, 3.6, 3.);
         // Beside the pavement, which is narrower than the box.
-        self.lay(Mat::CEMENT, [from, to], &[P(-inn, -0.09), P(inn, -0.09)], 0x6f6e6a, 3.6, 3.);
+        self.lay(Mat::CEMENT, [from, to], &[P(-inn, -0.09), P(inn, -0.09)], 0x565552, 3.6, 3.);
         let tray = [P(-inn + 0.02, 4.5), P(-inn + 0.2, 4.5), P(-inn + 0.2, 4.62), P(-inn + 0.02, 4.62)];
         self.lay(Mat::STEEL, [from, to], &tray, 0x5d605e, 2., 3.);
         self.lamps(s);
@@ -355,7 +360,7 @@ impl Builder<'_> {
             let x = |v: f64| side * (HALF - v);
             let rain = |t: f64, _: f64, y: f64| {
                 let up = y - levels(t)[0] - deck;
-                1. - 0.3 * js::max(0., js::sin(t * 2.3) * js::sin(t * 0.7) + 0.3 * js::sin(t * 6.1)) * js::exp(-(PARAPET - up) * 1.6)
+                PLASTER - 0.45 * js::max(0., js::sin(t * 2.3) * js::sin(t * 0.7) + 0.3 * js::sin(t * 6.1)) * js::exp(-(PARAPET - up) * 1.6)
             };
             let height = |t: f64, _: f64, y: f64| y + levels(t)[1];
             let line = [P(x(0.), -0.02), P(x(0.), PARAPET), P(x(0.25), PARAPET), P(x(0.31), 0.36), P(x(0.45), 0.12), P(x(0.45), -0.09)];
@@ -409,7 +414,7 @@ impl Builder<'_> {
         let x = -REVETMENT + 0.05;
         sheet(Mat::CEMENT, &[P(x - 0.05, 0.), P(x, 0.), P(x, band), P(x - 0.45, band)], 0xb5b1a6, 2.6, &cap);
         let drain = [P(-HALF, -0.3), P(-HALF - 0.9, -0.3), P(-HALF - 0.9, -0.75), P(-HALF - 1.4, -0.75), P(-HALF - 1.4, -0.3), P(-REVETMENT, -0.3)];
-        self.lay(Mat::CEMENT, [s.from, s.to], &drain, 0x85847c, 2.4, 3.);
+        self.lay(Mat::CEMENT, [s.from, s.to], &drain, 0x68675f, 2.4, 3.);
         self.b.box_(Mat::CEMENT, s.from, -REVETMENT + 0.04, (levels(s.from)[0] + low + ends[0]) / 2., 0.14, ends[0] - levels(s.from)[0] - low, 0.36, 0xb1ada2);
     }
     /// The end of a box, closed around the lower roadway.

@@ -8,7 +8,7 @@ use super::own_halls::Post;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::geom::color;
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
@@ -112,32 +112,14 @@ static PLANS: LazyLock<HashMap<(String, String), Arc<Plan>>> = LazyLock::new(|| 
     }
     plans
 });
-/// The halls of the web have none of this. The tests compare with it, so in
-/// them all of it is off until one of them asks.
-#[cfg(test)]
-pub mod plain {
-    use std::cell::Cell;
-    thread_local!(static ON: Cell<bool> = const { Cell::new(true) });
-    pub fn on() -> bool {
-        ON.get()
-    }
-    pub fn set(on: bool) {
-        ON.set(on)
-    }
-}
-#[cfg(not(test))]
-mod plain {
-    pub fn on() -> bool {
-        false
-    }
-}
-/// Whether the halls are to look as on the web.
+/// Whether the halls are to look as on the web, which nothing asks for any
+/// more. Its branches are to go.
 pub fn plain_halls() -> bool {
-    plain::on()
+    WEB_LOOK
 }
 /// Lines that share a prefix share a row.
 pub fn hall_plan(route: &str, id: &str) -> Option<Arc<Plan>> {
-    if plain::on() {
+    if plain_halls() {
         return None;
     }
     PLANS.get(&(route.get(..2).unwrap_or(route).into(), id.into())).cloned()
@@ -146,7 +128,7 @@ pub fn hall_plan(route: &str, id: &str) -> Option<Arc<Plan>> {
 /// two hundred stations have two to fourteen, half of them six or fewer.
 pub fn hall_lanes(route: &str, id: &str, exits: usize) -> f64 {
     let usual = match exits {
-        _ if plain::on() => 9.,
+        _ if plain_halls() => 9.,
         1..=3 => 4.,
         0 | 4..=7 => 6.,
         _ => 8.,
@@ -156,7 +138,7 @@ pub fn hall_lanes(route: &str, id: &str, exits: usize) -> f64 {
 /// Whether the hall is one of a small station, with one to three exits. Those
 /// without photographs of shops or a long row of gates are shorter and have two ticket machines.
 pub fn small_hall(route: &str, id: &str, exits: usize) -> bool {
-    !plain::on() && (1..=3).contains(&exits) && hall_plan(route, id).is_none_or(|p| p.left.is_empty() && p.right.is_empty() && p.lanes.is_none_or(|n| n < 6.))
+    !plain_halls() && (1..=3).contains(&exits) && hall_plan(route, id).is_none_or(|p| p.left.is_empty() && p.right.is_empty() && p.lanes.is_none_or(|n| n < 6.))
 }
 /// Length of the floor outside the gates, `usual` or as much as the shops need.
 /// `exits` where the hall may be shorter than usual.
@@ -728,7 +710,6 @@ mod tests {
 
     #[test]
     fn a_hall_has_room_for_its_shops() {
-        plain::set(false);
         assert_eq!([1, 3, 5].map(|n| hall_free("K5", "none", Some(n), 17.5)), [14.2, 15.8, 17.5]);
         for (route, id) in PLANS.keys() {
             let plan = hall_plan(route, id).unwrap();

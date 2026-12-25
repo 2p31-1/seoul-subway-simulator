@@ -13,6 +13,7 @@ use super::nine_signs::{GATE_BOX, GATE_NOTICE, IslandSigns, NineSigns, gate_box,
 use super::platform_finish::{door_finish, second_phase};
 use super::sign_readings::{reading, readings};
 use super::platform_access::below_concourse;
+use super::stations::cheongnyangni::cheongnyangni;
 use super::stations::houses::station_house;
 use super::stations::line34_boards::{hub_board, paint_hub_board};
 use super::stations::line34_props::blue_strips;
@@ -138,6 +139,8 @@ pub struct GuideBoards {
     pub near: [SignKey; 2],
     pub far: Option<[SignKey; 2]>,
     pub opposite: Option<[SignKey; 2]>,
+    /// Over the platform of the trains back, on a course without a lane.
+    pub back: Option<[SignKey; 2]>,
 }
 /// `platform`, `boards` and `led` of the trains on the lane beside the reference
 /// course, and the `led` of the trains on that course.
@@ -164,7 +167,8 @@ pub struct Signs {
     pub name: SignKey,
     opposite: SignKey,
     /// Both names again on the face towards the middle of a paired island. So do
-    /// the two edges of an island between a main and a refuge track (353).
+    /// the two edges of an island between a main and a refuge track (353), and
+    /// the backs of boards over the middle of a side platform.
     inward: Option<[SignKey; 2]>,
     pub plaque: Option<Arc<Panel>>,
     pub column: Option<Arc<Panel>>,
@@ -311,6 +315,17 @@ impl Signs {
     /// The board over a platform. `near`: that of the reference course.
     pub fn boarding(&self, near: bool) -> SignKey {
         self.across.filter(|_| !near).map_or(self.platform, |a| a.platform)
+    }
+    /// The same where the trains back may have no lane.
+    pub fn board_over(&self, near: bool) -> SignKey {
+        self.far_platform.filter(|_| !near && !self.both()).unwrap_or(self.boarding(near))
+    }
+    pub fn guide_over(&self, near: bool) -> Option<GuideBoards> {
+        if near || self.both() {
+            return self.boarding_guide(near).copied();
+        }
+        let boards = self.boards?;
+        boards.back.map(|near| GuideBoards { near, far: None, opposite: None, ..boards })
     }
     pub fn boarding_guide(&self, near: bool) -> Option<&GuideBoards> {
         self.across.as_ref().filter(|_| !near).map_or(self.boards.as_ref(), |a| a.boards.as_ref())
@@ -1144,7 +1159,7 @@ impl Maker<'_> {
             "warning" | "caution" | "disc-prev" | "disc-next" | "lift-name" | "arrival-sticker" | "verse" | "screen" | "farScreen" => true,
             "stop" => code == "P144-1",
             "roof-name" => matches!(code, "115" | "P171" | "P174"),
-            "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || art.line.code == "Kh" && ky_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code) || yongdap_name(&art.line.code, code),
+            "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || cheongnyangni(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || art.line.code == "Kh" && ky_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code) || yongdap_name(&art.line.code, code),
             "name" | "reverse" | "name-inner" | "reverse-inner" => window || art.line.code == "K2" && code == "237",
             _ => false,
         };
@@ -1285,7 +1300,10 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
     let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && code == "K120");
     let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge || super::stations::k6_survey::block_at(route, code).is_some() || super::stations::k6_west::bored(route, code);
-    let inward = paired.then(|| {
+    // Korail hangs the board of a side platform between the columns, so it is
+    // read from the railing as well (218 and 640 Oksu, 33405 Sangcheon).
+    let hung = korail && st.outside && st.layout.as_deref() != Some("island") && ["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l));
+    let inward = (paired || hung).then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
             m.make("reverse-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.next.as_ref(), a.prev.as_ref())),
@@ -1306,6 +1324,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let far_pole =
         m.make_if(two_faced, "column-back", col_size, 0.71, |a, p| a.pillar(p, a.next.as_ref(), a.prev.as_ref())).unwrap_or(pole);
     let upright = m.make_if((north && code != "K114" || blue_strips(route, code)) && !super::stations::kce_survey::bare_posts(route, code), "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
+    // Stations without a lane still have boards over the track of the trains back.
+    let alone = korail && st.outside && !crate::seoul::map::has_far(line);
     let boards = art.boards.as_ref().map(|boards| {
         let mut pair = |ids: [&'static str; 2], pick: fn(&Line1Boards) -> Option<&Board>| {
             pick(boards).map(|_| {
@@ -1320,8 +1340,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         let near = pair(["guide-near-1", "guide-near1"], |b| Some(&b.near)).unwrap();
         let far = pair(["guide-far-1", "guide-far1"], |b| b.far.as_ref());
         let island = st.layout.as_deref() == Some("island") && st.siding.as_deref() != Some("inner");
-        let opposite = if island { pair(["guide-opposite-1", "guide-opposite1"], |b| b.opposite.as_ref()) } else { None };
-        GuideBoards { joined: art.boards.as_ref().unwrap().look.joined, near, far, opposite }
+        let back = if island || alone { pair(["guide-opposite-1", "guide-opposite1"], |b| b.opposite.as_ref()) } else { None };
+        GuideBoards { joined: art.boards.as_ref().unwrap().look.joined, near, far, opposite: back.filter(|_| island), back }
     });
     let roof_name = m.make_if(boards.is_some() && roof_names(code), "roof-name", (768, 288), PLAIN, |a, p| a.ko.roof_name(p));
     let line1_entrance = m.make_if(boards.is_some(), "entrance", (1200, 140), PLAIN, |a, p| a.ko.line1_entrance(p));
@@ -1359,7 +1379,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     } else if dangsan {
         Some(m.make("platform-back", (1792, 176), 1.23, |a, p| a.dangsan_guide(p, -a.course.dir)))
     } else {
-        m.make_if(jayang || oksu3 || oksu_rail || isle || across || matches!(route, "Ka" | "Ki"), "platform-back", (1280, 256), 1.23, |a, p| {
+        m.make_if(jayang || oksu3 || oksu_rail || isle || across || alone || matches!(route, "Ka" | "Ki"), "platform-back", (1280, 256), 1.23, |a, p| {
             let number = if a.number == "1" { "2" } else { "1" };
             a.ko.platform(p, number, a.prev.as_ref(), &a.course.stations[0].stop, -a.course.dir, false)
         })
@@ -1385,7 +1405,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let yongsan_transfer = m.make_if(oksu_rail, "transfer-notice", (480, 736), PLAIN, Art::yongsan_transfer);
     let map = m.make("map", (2048, 512), 0.79, Art::map);
     let led = m.boxed("led", 1280, 360, 1.05, led);
-    let far_led = across.then(|| {
+    let far_led = (across || alone).then(|| {
         let board = FarBoard::new(c, st, korail);
         m.boxed("led-back", 1280, 360, 1.05, Box::new(move |p| board.paint(p)))
     });
@@ -1470,6 +1490,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         || yongdap_name(route, code)
         || arex_shed(route, code))
         && st.outside
+        || cheongnyangni(route, code)
     {
         m.make("exterior", super::stations::kh_survey::face_size(code), PLAIN, |a, p| a.ko.station_face(p))
     } else {
@@ -1747,138 +1768,10 @@ impl Signs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::course::Track;
-    use crate::oracle::{course, line, web, Value};
-    use crate::seoul::service::Service;
+    use crate::lines::Journey;
+    use crate::seoul::network::{Database, departure, seoul_network};
+
     use crate::texture::Image;
-    use seoul_canvas::trace::{compare, NoPictures};
-
-    fn check_panel(web: &Value, panel: &Option<Arc<Panel>>) {
-        let Some(p) = panel else { return assert_eq!(*web, Value::Null) };
-        let row = |(a, b, c): (f64, f64, u32)| [a, b, f64::from(c)].to_vec();
-        assert_eq!((web["width"].num(), web["height"].num()), (p.width, p.height));
-        assert_eq!(web["edge"].some().map(|v| v.num() as u32), p.edge);
-        assert_eq!(web["enamel"].bool(), p.enamel);
-        assert_eq!(web["panels"].some().map(Value::nums), p.panels.map(row));
-        assert_eq!(web["stripe"].some().map(Value::num), p.stripe.map(f64::from));
-        assert_eq!(web["bands"].list().iter().map(Value::nums).collect::<Vec<_>>(), p.bands.iter().copied().map(row).collect::<Vec<_>>());
-    }
-    fn check_station(web: &Value, s: &Signs, sheets: &[Sheet], errors: &mut Vec<String>) -> usize {
-        let key = |name: &str| match name {
-            "name" => Some(s.name),
-            "opposite" => Some(s.opposite),
-            "inner" => Some(s.name_inside(false, true)),
-            "innerOpposite" => Some(s.name_inside(true, true)),
-            "exterior" => Some(s.exterior),
-            "entrance" => Some(s.entrance),
-            "liftName" => s.lift_name,
-            "warning" => s.warning,
-            "caution" => s.caution,
-            "roofName" => s.roof_name,
-            "line1Entrance" => s.line1_entrance,
-            "pylon" => s.pylon,
-            "geumjeongSos" => s.geumjeong_sos,
-            "dangsanTransfer" => s.dangsan_transfer,
-            "store" => s.store,
-            "mall" => s.mall,
-            "towerAd" => s.tower_ad,
-            "gangnamGuide" => s.gangnam_guide,
-            "pole" => Some(s.pole),
-            "farPole" => Some(s.far_pole),
-            "upright" => s.upright,
-            "poem" => s.poem,
-            "platform" => Some(s.platform),
-            "farPlatform" => s.far_platform,
-            "backPlatform" => s.back_platform,
-            "farBackPlatform" => s.far_back_platform,
-            "hangang" => s.hangang,
-            "farHangang" => s.far_hangang,
-            "exit" => Some(s.exit),
-            "farExit" => Some(s.far_exit),
-            "waiting" => s.waiting,
-            "daiso" => s.daiso,
-            "office" => s.office,
-            "yongsanTransfer" => s.yongsan_transfer,
-            "map" => Some(s.map),
-            "led" => Some(s.led),
-            "farLed" => s.far_led,
-            "stop" => Some(s.stop),
-            "indicator" => s.indicator,
-            "car" => Some(s.car),
-            "operator" => Some(s.operator),
-            "header" => Some(s.header),
-            "farHeader" => Some(s.far_header),
-            "headMap" => s.head_map,
-            "nineLocalName" => s.nine_local_name,
-            "nineExpressName" => s.nine_express_name,
-            "nineFarLocalName" => s.nine_far_local_name,
-            "nineFarExpressName" => s.nine_far_express_name,
-            "nineLocalHeader" => s.nine_local_header,
-            "nineExpressHeader" => s.nine_express_header,
-            "nineFarLocalHeader" => s.nine_far_local_header,
-            "nineFarExpressHeader" => s.nine_far_express_header,
-            "nineLocalPlatform" => s.nine_local_platform,
-            "nineExpressPlatform" => s.nine_express_platform,
-            "nineFarLocalPlatform" => s.nine_far_local_platform,
-            "nineFarExpressPlatform" => s.nine_far_express_platform,
-            "transferDown" => s.transfer_down,
-            "networkMap" => s.network_map,
-            "nineScreen" => s.nine_screen,
-            "nineFarScreen" => s.nine_far_screen,
-            "nineGradeLeft" => s.nine_grades.map(|g| g[0]),
-            "nineGradeRight" => s.nine_grades.map(|g| g[1]),
-            "nineLocalBand" => s.nine_local_band,
-            "nineExpressBand" => s.nine_express_band,
-            _ => panic!("{name}"),
-        };
-        let names = web["names"].entries();
-        for (field, name) in names {
-            assert_eq!(key(field), Some(mat(name.text())), "{field} of {}", name.text());
-        }
-        // Nothing the web leaves out.
-        let has = |name: &str| names.iter().any(|e| e.0 == name);
-        for field in
-            ["liftName", "warning", "store", "towerAd", "gangnamGuide", "farPlatform", "waiting", "office", "indicator", "nineLocalName", "upright", "poem"]
-        {
-            assert_eq!(key(field).is_some(), has(field), "{field}");
-        }
-        let keys = |v: &Value| v.list().iter().map(|n| mat(n.text())).collect::<Vec<_>>();
-        assert_eq!(keys(&web["ads"]), s.ads);
-        assert_eq!(keys(&web["wayfinding"]), s.wayfinding.map_or(vec![], |w| w.to_vec()));
-        assert_eq!(web["korail"].bool(), s.korail);
-        assert_eq!(web["flushHeader"].bool(), s.flush_header);
-        assert_eq!(web["cityGlass"].some().map(|g| [&g["name"], &g["gap"]].map(|n| mat(n.text()))), s.city_glass.map(|g| [g.name, g.gap]));
-        check_panel(&web["plaque"], &s.plaque);
-        check_panel(&web["column"], &s.column);
-
-        let list = web["list"].list();
-        let sheet_names = |v: Vec<&str>| v.join(" ");
-        assert_eq!(sheet_names(list.iter().map(|v| v["name"].text()).collect()), sheet_names(sheets.iter().map(|s| s.name.as_str()).collect()));
-        for (web, sheet) in list.iter().zip(sheets) {
-            let name = web["name"].text();
-            assert_eq!(name, sheet.name);
-            assert_eq!((web["width"].num(), web["height"].num()), (sheet.width as f64, sheet.height as f64), "{name}");
-            assert_eq!((web["brightness"].num(), web["alphaTest"].num()), (sheet.brightness, sheet.alpha_test), "{name}");
-            assert_eq!(web["side"].num(), 0., "{name}");
-            assert_eq!(web["clear"].bool(), sheet.clear, "{name}");
-            // Compared with the arrival board.
-            if name.ends_with("_led") {
-                continue;
-            }
-            let pen = Pen::new(sheet.width as f64, sheet.height as f64).traced();
-            sheet.draw(&pen);
-            // Hanyang University as its own boards spell it (docs/web-port-list.md).
-            let mut ops = web["ops"].text().replace("漢陽大   ハニャンデ", "汉阳大学   ハニャンデ");
-            if name.starts_with("209_") && (name.ends_with("_name") || name.ends_with("_reverse")) {
-                ops = ops.replace("Hanyang University", "Hanyang Univ.");
-            }
-            let ops = serde_json::from_str(&ops).unwrap();
-            if let Err(e) = compare(&pen, &ops, &NoPictures) {
-                errors.push(format!("{name}: {e}"));
-            }
-        }
-        list.len()
-    }
 
     /// The display is drawn again only when its reading changes.
     fn check_guide(s: &mut Signs, sheets: &[Sheet], kit: &Surfaces, c: &Course, st: &Platform) {
@@ -1895,24 +1788,26 @@ mod tests {
         kit.remove(&[sheet.key]);
     }
 
-    fn network(web: &Value) -> Network {
-        web["network"]["input"].list().iter().map(|l| Arc::new(line(l))).collect()
-    }
     /// The same pixels and the same order of materials with and without threads.
     #[test]
     fn painting_together_changes_nothing() {
-        let web = web("scene/signs");
-        let net = network(&web);
-        let (_, v) = web.entries().iter().find(|e| e.0 != "network").unwrap();
-        let c = course(&v["input"]);
-        let st = &c.stations[v["input"]["chosen"].nums()[0] as usize];
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        for (key, name) in [("K3", "옥수"), ("K2", "당산"), ("K9", "여의도"), ("Kc", "청량리")] {
+            let (plan, tracks): (Journey, _) = departure(&db, key, 0, 1., None, None);
+            let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+            let st = c.stations.iter().find(|s| &*s.stop.name == name).unwrap();
+            painted_together(&c, st, &net);
+        }
+    }
+    fn painted_together(c: &Arc<Course>, st: &Platform, net: &Network) {
         let (one, all) = (Arc::new(Surfaces::default()), Arc::new(Surfaces::default()));
         let mut sheets = vec![];
-        signs(&one, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
+        signs(&one, c, st, net, Box::new(|_| ()), Some(&mut sheets));
         sheets.iter().for_each(|s| {
             s.paint(&one);
         });
-        signs(&all, &c, st, &net, Box::new(|_| ()), None);
+        signs(&all, c, st, net, Box::new(|_| ()), None);
         let pixels = |kit: &Surfaces, s: &Sheet| match &kit.material(s.key).map.as_ref().unwrap().image {
             Image::Canvas(c) => c.clone(),
             _ => panic!("{}", s.name),
@@ -1921,90 +1816,9 @@ mod tests {
             assert!(pixels(&one, s).pixels() == pixels(&all, s).pixels(), "{}", s.name);
         }
         assert!(sheets.windows(2).all(|w| all.made(w[0].key, false) < all.made(w[1].key, false)));
-    }
-    /// `cargo test -p seoul-port --release -- --ignored --nocapture cost_of_the_signs`
-    #[test]
-    #[ignore = "a measurement, not a check"]
-    fn cost_of_the_signs() {
-        // Processor time of this thread, so other work on the machine counts
-        // for little. Painting together can only be told by the clock.
-        fn cpu() -> u64 {
-            unsafe extern "C" {
-                fn clock_gettime_nsec_np(id: u32) -> u64;
-            }
-            const THREAD_CPUTIME: u32 = 16;
-            unsafe { clock_gettime_nsec_np(THREAD_CPUTIME) }
-        }
-        let start = std::time::Instant::now();
-        let clock = || start.elapsed().as_nanos() as u64;
-        let web = web("scene/signs");
-        let net = network(&web);
-        for (case, v) in web.entries().iter().filter(|e| e.0 != "network") {
-            let c = course(&v["input"]);
-            let st = &c.stations[v["input"]["chosen"].nums()[0] as usize];
-            let kit = Arc::new(Surfaces::default());
-            let least = |now: &dyn Fn() -> u64, f: &dyn Fn()| {
-                let time = || {
-                    let start = now();
-                    f();
-                    (now() - start) as f64 / 1e6
-                };
-                (0..12).map(|_| time()).fold(f64::MAX, f64::min)
-            };
-            let best = |f: &dyn Fn()| least(&cpu, f);
-            let list = || {
-                let mut sheets = vec![];
-                signs(&kit, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
-                sheets
-            };
-            let sheets = list();
-            let plan = best(&|| drop(list()));
-            let alone = || {
-                sheets.iter().for_each(|s| {
-                    s.paint(&kit);
-                })
-            };
-            let (work, one) = (best(&alone), least(&clock, &alone));
-            let all = least(&clock, &|| paint_all(&kit, &sheets));
-            println!(
-                "{case} {}: {} sheets, plan {plan:.2} ms, work {work:.1} ms; by the clock alone {one:.1} ms, together {all:.1} ms",
-                st.stop.name,
-                sheets.len()
-            );
-            if *case == web.entries().iter().find(|e| e.0 != "network").unwrap().0 {
-                let mut each: Vec<_> = sheets.iter().map(|s| (best(&|| _ = s.paint(&kit)), s.name())).collect();
-                each.sort_by(|a, b| b.0.total_cmp(&a.0));
-                each.iter().take(10).for_each(|(ms, name)| println!("  {name} {ms:.2} ms"));
-            }
-        }
+        let (kit, mut fresh) = (Arc::new(Surfaces::default()), vec![]);
+        let mut guide = signs(&kit, c, st, net, Box::new(|_| ()), Some(&mut fresh));
+        check_guide(&mut guide, &fresh, &kit, c, st);
     }
 
-    #[test]
-    fn same_as_web() {
-        let web = web("scene/signs");
-        let net = network(&web);
-        let kit = Arc::new(Surfaces::default());
-        let (mut count, mut errors) = (0, vec![]);
-        for (case, v) in web.entries().iter().filter(|e| e.0 != "network") {
-            let mut c = course(&v["input"]);
-            let output = v["output"].list();
-            if let Some(calls) = v["input"]["calls"].some() {
-                let times = calls.nums().into_iter().map(|i| (i as usize, Default::default())).collect();
-                let track = Track { service: Some(Arc::new(Service { times, ..Service::default() })), ..(*c.track).clone() };
-                Arc::get_mut(&mut c).unwrap().track = Arc::new(track);
-            }
-            for (i, web) in v["input"]["chosen"].nums().into_iter().zip(output) {
-                let st = &c.stations[i as usize];
-                let mut sheets = vec![];
-                let mut s = signs(&kit, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
-                check_guide(&mut s, &sheets, &kit, &c, st);
-                let before = errors.len();
-                count += check_station(web, &s, &sheets, &mut errors);
-                errors[before..].iter_mut().for_each(|e| *e = format!("{case} {e}"));
-            }
-        }
-        let shown = errors.iter().take(20).cloned().collect::<Vec<_>>().join("\n");
-        assert!(errors.is_empty(), "{} of {count} sheets differ\n{shown}", errors.len());
-        println!("{count} sheets");
-    }
 }

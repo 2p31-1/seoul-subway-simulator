@@ -1117,32 +1117,3 @@ pub fn gaehwa(b: &Batch, st: &Platform, gap: f64, f: f64, labels: &Signs, bench:
     concourse(b, st, gap / 2., f, labels);
     lobby(b, st, gap / 2.);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{check, model, Value};
-    use crate::scene::guro_yard::fixture::{bench, course, labels, station};
-
-    #[test]
-    fn same_as_web() {
-        let [plain, wooded] = [false, true].map(|trees| {
-            let kit = Surfaces::open();
-            if trees {
-                kit.set("Seoul foliage", Material::standard());
-            }
-            let signs = labels(&kit);
-            (kit, signs)
-        });
-        check("scene/gaehwa", |_, input| {
-            let (c, f) = (course(input), input["f"].num());
-            let (kit, signs) = if input["trees"].bool() { &wooded } else { &plain };
-            let b = Batch::new(&c, kit, "");
-            gaehwa(&b, station(&c, "901"), input["gap"].num(), f, signs, &bench(&b));
-            let model = model(&b.finish(), kit);
-            let materials = [DEPOT_GRASS, DEPOT_BALLAST].map(|k| Value::from(&*kit.material(k)));
-            vec![model, materials.into()].into()
-        });
-    }
-}

@@ -5,7 +5,7 @@
 //! new leaves in April (#24476, #643), full green in July (#19574, #36500),
 //! the first colours in late October (#28355) and bare trees again on
 //! 6 December (#689). The days between are estimates.
-use super::avenue_trees::{LEAVES, NEEDLES, WOOD};
+use super::avenue_trees::{LEAVES, NEEDLES, TWIGS, WOOD};
 use super::seoul_facades::FOLIAGE;
 use crate::js;
 use super::geometry::Batch;
@@ -35,7 +35,7 @@ pub const TURF: [(Mat, Mat, &str); 5] = [
     (Mat::CEMENT, mat("turf-cement"), "turf-cement"),
 ];
 /// Plants with a material of their own.
-const PLANTS: [Mat; 5] = [mat("Town lawn"), mat("blade"), mat("creeper"), mat("Gyeongwon ivy"), mat("depot grass")];
+const PLANTS: [Mat; 6] = [mat("Town lawn"), mat("blade"), mat("creeper"), mat("Gyeongwon ivy"), mat("depot grass"), mat("rail-bank")];
 
 /// A material of plants that dry up in winter.
 pub fn grass(m: Material) -> Material {
@@ -59,7 +59,7 @@ pub fn turf(b: &Batch, base: Mat) -> Mat {
 /// Give the leaves and the ground the season where they have another.
 pub fn dress(kit: &Surfaces, skins: impl Iterator<Item = Mat>, now: Season) {
     let plain = skins.chain([FOLIAGE, LEAVES, NEEDLES]).chain(PLANTS).chain(TURF.map(|t| t.1)).map(|key| (key, false));
-    for (key, copy) in plain.chain([mat("creeper")].into_iter().chain(TURF.map(|t| t.1)).map(|key| (key, true))) {
+    for (key, copy) in plain.chain([mat("creeper"), mat("rail-bank")].into_iter().chain(TURF.map(|t| t.1)).map(|key| (key, true))) {
         if !kit.has(key) {
             continue;
         }
@@ -74,7 +74,7 @@ pub fn dress(kit: &Surfaces, skins: impl Iterator<Item = Mat>, now: Season) {
     // that they cast no shadow either.
     if kit.has(FOLIAGE) {
         let shown = kit.material(FOLIAGE).visible;
-        for (key, want) in [(LEAVES, shown && now[1] < 1.), (NEEDLES, shown), (WOOD, shown)] {
+        for (key, want) in [(LEAVES, shown && now[1] < 1.), (NEEDLES, shown), (WOOD, shown), (TWIGS, shown && now[1] > 0.)] {
             if kit.has(key) && kit.material(key).visible != want {
                 kit.edit(key, false, |m| m.visible = want);
             }

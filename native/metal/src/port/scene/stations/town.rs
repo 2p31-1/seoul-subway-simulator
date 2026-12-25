@@ -4,17 +4,20 @@ use super::super::geometry::Batch;
 use super::super::materials::LightMode;
 use super::super::seoul_facades::SeoulBlock;
 use super::arex_town::arex_block;
+use super::hongdae_mall::hongdae_block;
 use super::line2_town::{line2_block, line2_size};
+use super::line34_giants::giant_size;
 use super::line34_town::line34_block;
 use super::line56_town::line56_block;
 use super::line78_town::line78_block;
 use super::maglev_town::maglev_block;
 use super::town_parts::{Block, Pen, turn};
+use crate::js;
 
 fn lookup(row: &SeoulBlock) -> Option<Block> {
     // Only the app has those of Lines 5 and 6.
     if !crate::material::WEB_LOOK
-        && let Some(block) = line56_block(row.x, row.z)
+        && let Some(block) = line56_block(row.x, row.z).or_else(|| hongdae_block(row.x, row.z))
     {
         return Some(block);
     }
@@ -28,7 +31,7 @@ fn lookup(row: &SeoulBlock) -> Option<Block> {
 pub fn named_row(row: &mut SeoulBlock) {
     if let Some(block) = lookup(row) {
         row.h = block.height;
-        if let Some([w, l]) = line2_size(row.x, row.z) {
+        if let Some([w, l]) = line2_size(row.x, row.z).or_else(|| giant_size(row.x, row.z)) {
             (row.w, row.l) = (w, l);
         }
     }
@@ -40,6 +43,14 @@ pub fn named_building(b: &Batch, row: &SeoulBlock, ground: f64, mode: LightMode)
     let plan = turn(match (block.plan, &row.outline) {
         (Some(plan), _) => plan.to_vec(),
         (None, Some(ring)) => ring.as_chunks::<2>().0.iter().map(|[x, z]| [row.x + x, row.z + z]).collect(),
+        // A form needs walls: the plain rectangle of the record.
+        (None, None) if block.form.is_some() => {
+            let (c, s) = (js::cos(row.yaw * 0.001), js::sin(row.yaw * 0.001));
+            [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
+                .map(|[u, v]| (u * row.w, v * row.l))
+                .map(|(u, v)| [row.x + c * u - s * v, row.z + s * u + c * v])
+                .to_vec()
+        }
         (None, None) => vec![],
     });
     if let Some(form) = block.form.filter(|_| !plan.is_empty()) {

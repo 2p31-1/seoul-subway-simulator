@@ -4,6 +4,7 @@ use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, Sweep};
 use crate::scene::platform_finish::Wall as Finish;
 use crate::scene::stations::line34_halls::Way;
+use crate::scene::stations::nine_ceiling::Room;
 
 // Walls beside the stairs of the ticket halls of Lines 3 and 4, read from the
 // photographs listed in docs/seoul-concourse.md. They were taken at different
@@ -52,6 +53,8 @@ enum Wall {
     Chevron(u32),
     /// Painted tubes in place of one handrail.
     Tubes(u32),
+    /// A small picture of a wave in beige, green and brown tiles between the flights.
+    Wave,
 }
 use Wall::*;
 fn walls(station: (&str, &str)) -> &'static [Wall] {
@@ -193,6 +196,7 @@ impl Wall {
                     quad([[u + d0, h0], [u + d1, h1], [u + d1 + wide, h1], [u + d0 + wide, h0]], 0.008, color);
                 }
             }
+            Wave => {}
             Tubes(color) => {
                 let (a, e) = (w.z + FIRST, w.end - LAST);
                 for at in [0.35, 0.55, 0.75, 0.95] {
@@ -212,6 +216,78 @@ pub fn flight_walls(b: &Batch, station: (&str, &str), y: f64, way: &Way) {
     for (x, s) in [(way.l, 1.), (way.r, -1.)] {
         for wall in walls(station) {
             wall.draw(b, x, s, &w);
+        }
+    }
+}
+/// The wall at the end of the hall beside and between the flights. The figures of
+/// the side walls go on across it, level.
+pub fn end_wall(b: &Batch, station: (&str, &str), r: &Room, ways: &[Way]) {
+    let [first, second] = ways else { return };
+    let (d, foot, high) = (r.z - 0.008, r.y + 0.13, r.top - r.y);
+    let patch = |key: Mat, [x0, x1]: [f64; 2], [h0, h1]: [f64; 2], color: u32, tile: f64| {
+        let at = |x: f64, h: f64| b.coord(d, x, js::min(r.top, js::max(foot, r.y + h)));
+        b.quad(key, at(x0, h0), at(x0, h1), at(x1, h1), at(x1, h0), color, tile);
+    };
+    let (near, far) = if first.l < second.l { (first, second) } else { (second, first) };
+    for [u, v] in [[r.left, near.l], [near.r, far.l], [far.r, r.right]] {
+        if v - u < 0.4 {
+            continue;
+        }
+        let mid = (u + v) / 2.;
+        for wall in walls(station) {
+            match *wall {
+                Climb(rows) => {
+                    for &(at, deep, color) in rows {
+                        patch(Mat::PAINT, [u, v], [at - deep / 2., at + deep / 2.], color, 1.);
+                    }
+                }
+                Courses(every, deep, from, colors) => {
+                    for (i, h) in js::upto(from, high - deep / 2., every).enumerate() {
+                        patch(Mat::PAINT, [u, v], [h - deep / 2., h + deep / 2.], colors[i % colors.len()], 1.);
+                    }
+                }
+                Uprights(every, wide, color, key) => {
+                    for x in js::upto(u + every / 2., v - wide, every) {
+                        patch(key, [x, x + wide], [0., high], color, 1.);
+                    }
+                }
+                Loose(wide, tall, share, colors) => {
+                    for (i, x) in js::upto(u, v - wide + 0.01, wide).enumerate() {
+                        for (j, h) in js::upto(tall, high - tall, tall).enumerate() {
+                            let k = (i * 37 + j * 61 + (i * j) % 11 * 7) % 100;
+                            if k < share {
+                                let color = colors[(i * 3 + j * 5 + k) % colors.len()];
+                                patch(Mat::PAINT, [x + 0.006, x + wide - 0.006], [h + 0.006, h + tall - 0.006], color, 1.);
+                            }
+                        }
+                    }
+                }
+                Brick(color) => patch(Finish::Brick.material(), [u, v], [0., high], color, Finish::Brick.pitch()),
+                Diamond(size, color, inner) if v - u > size * 2. => {
+                    for (q, color, out) in [(size, color, 0.), (size * 0.5, inner, 0.004)] {
+                        let at = |x: f64, h: f64| b.coord(d - out, mid + x * q, r.y + 1.45 + h * q);
+                        b.quad(Mat::PAINT, at(-1., 0.), at(0., 1.), at(1., 0.), at(0., -1.), color, 1.);
+                    }
+                }
+                Wave if v - u > 1.6 => {
+                    const BEIGE: u32 = 0xc3b59c;
+                    let half = 0.7;
+                    patch(Mat::PAINT, [mid - half, mid + half], [0.85, 2.05], BEIGE, 1.);
+                    let n = 14.;
+                    let w = half * 2. / n;
+                    for i in js::range(0., n) {
+                        let x = mid - half + i * w;
+                        let k = js::floor((i * 7.) % 5.);
+                        let at = |out: f64, h0: f64, h1: f64, color: u32| {
+                            let q = |x: f64, h: f64| b.coord(d - out, x, r.y + h);
+                            b.quad(Mat::PAINT, q(x, h0), q(x, h1), q(x + w, h1), q(x + w, h0), color, 1.);
+                        };
+                        at(0.004, 1.02, 1.22 + k * 0.05, 0x5b4d45);
+                        at(0.004, 1.62 + js::floor((i * 3.) % 4.) * 0.05, 1.88, 0x6f9684);
+                    }
+                }
+                Diamond(..) | Chevron(_) | Tubes(_) | Wave => {}
+            }
         }
     }
 }

@@ -120,9 +120,6 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             nv,
         );
     };
-    let all = |lo: f64, hi: f64, steps: f64| {
-        strip(PAINT, ORANGE, lo, hi, &(|_: f64| -half), &(|_: f64| half), 2. * n, steps, 0.);
-    };
     let sill = 2.006;
     let head = 3.064;
     // The glazed mask has a deep U at the bottom. Only the opening between
@@ -144,7 +141,13 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         strip(PAINT, ORANGE, 0.396, 1.094, &(|_: f64| d * 0.745), &(|_: f64| d * half), n, 3., 0.);
     }
     pocket(m, &F, front);
-    all(1.094, sill, 7.);
+    // Divided like the skirt below, which leaves no slit between the two.
+    strip(PAINT, ORANGE, 1.094, sill, &(|_: f64| -0.745), &(|_: f64| 0.745), n, 7., 0.);
+    for d in SIDES {
+        strip(PAINT, ORANGE, 1.094, sill, &(|_: f64| d * 0.745), &(|_: f64| d * half), n, 7., 0.);
+    }
+    // The flat rim of the recess and the round face part along the top edge.
+    strip(PAINT, ORANGE, 1.074, 1.112, &(|_: f64| -0.745), &(|_: f64| 0.745), n, 1., 0.004);
     strip(PAINT, MASK, 1.635, sill, &(|y: f64| -outline(y)), &outline, 2. * n, 10., 0.007);
     strip(PANE, rgb(0x263e51), sill, head, &(|y: f64| -glass(y)), &glass, 2. * n, 9., 0.);
     for d in SIDES {
@@ -155,8 +158,8 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         // A black post stands along its inner edge, both on the blue 1801 and
         // on the orange 1104. https://2427junction.com/61a-51002.jpg
         if d > 0. {
-            strip(PAINT, SEAL, sill, head, &(|_: f64| 0.535), &(|_: f64| 0.66), 3., 9., 0.004);
-            strip(CHROME, rgb(0x6c7480), sill, head, &(|_: f64| 0.527), &(|_: f64| 0.538), 1., 9., 0.01);
+            strip(RUBBER, SEAL, sill, head, &(|_: f64| 0.535), &(|_: f64| 0.66), 3., 9., 0.004);
+            strip(TRIM, rgb(0x3c424b), sill, head, &(|_: f64| 0.527), &(|_: f64| 0.538), 1., 9., 0.01);
         }
         if d > 0. && !m.distant {
             // The joint of the hatch goes on around the glass.
@@ -257,18 +260,21 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             m.quad(TRIM, rgb(0x4a392d), p, q, r, s, None, None, None);
         }
     }
-    // Three pinstripes rising towards the sides.
+    // Three pinstripes rising towards the sides. They share the columns of the orange
+    // below: on the round corners a coarser strip would sink into it.
     for h in RIBBONS.iter().copied() {
-        m.patch(
-            PAINT,
-            IVORY,
-            &(|u: f64, v: f64| {
-                let x = (2. * u - 1.) * half;
-                at(0.014)(x, h - 0.041 * js::pow(1. - js::pow(x / half, 2.), 4.) + 0.05 * v)
-            }),
-            2. * n,
-            1.,
-        );
+        for [a, b] in [[-half, -0.745], [-0.745, 0.745], [0.745, half]] {
+            m.patch(
+                PAINT,
+                IVORY,
+                &(|u: f64, v: f64| {
+                    let x = mix(a, b, u);
+                    at(0.014)(x, h - 0.041 * js::pow(1. - js::pow(x / half, 2.), 4.) + 0.05 * v)
+                }),
+                n,
+                1.,
+            );
+        }
     }
     for d in SIDES {
         let lens = |width: f64, height: f64, y: f64, x: f64, lift: f64, color: f64, mat: Finish| {

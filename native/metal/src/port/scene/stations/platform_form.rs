@@ -1858,16 +1858,23 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
         if !over(js::min_of(points.iter().map(|p| p[0])), js::max_of(points.iter().map(|p| p[0]))) {
             return span(a, z, points);
         }
-        span(a, well[0], points);
-        span(well[1], z, points);
+        // The room may be one part of a platform whose well lies in another.
+        let [u, v] = if WEB_LOOK { well } else { well.map(|d| js::max(a, js::min(z, d))) };
+        let part = |from: f64, to: f64, p: &[ProfilePoint]| {
+            if WEB_LOOK || to - from > 0.001 {
+                span(from, to, p);
+            }
+        };
+        part(a, u, points);
+        part(v, z, points);
         let mut from = -99.;
         for &[l, h] in &holes {
             if l > from {
-                span(well[0], well[1], &clip(points, from, l));
+                part(u, v, &clip(points, from, l));
             }
             from = js::max(from, h);
         }
-        span(well[0], well[1], &clip(points, from, 99.));
+        part(u, v, &clip(points, from, 99.));
     };
     let lay = |points: &[ProfilePoint], color: Color, key: Mat| lay_by(points, color, key, 4.2);
     // Suspended panels of 0.6 x 1.2 m where the map carries the joints.
@@ -3324,9 +3331,9 @@ pub fn flight_sides(b: &Batch, kind: Flight, d: f64, x: f64, f: f64, count: usiz
     for o in [-1., 1.] {
         let q = x + o * (width / 2. - 0.02);
         if kind == Flight::Stone {
-            b.box_r(Mat::GRANITE, mid, q, h + 0.28, 0.2, 0.86, length, 0x9d9b96, 0., angle, 0.);
-            b.box_r(Mat::GRANITE, mid, q, h + 0.74, 0.26, 0.07, length + 0.1, 0xb3b1ab, 0., angle, 0.);
-            b.box_(Mat::GRANITE, d - 0.2, q, f + 0.5, 0.3, 1., 0.34, 0xa5a39e);
+            b.box_r(Mat::CEMENT, mid, q, h + 0.28, 0.2, 0.86, length, 0x9d9b96, 0., angle, 0.);
+            b.box_r(Mat::CEMENT, mid, q, h + 0.74, 0.26, 0.07, length + 0.1, 0xb3b1ab, 0., angle, 0.);
+            b.box_(Mat::CEMENT, d - 0.2, q, f + 0.5, 0.3, 1., 0.34, 0xa5a39e);
             continue;
         }
         for j in js::through(0., steps, 5.) {

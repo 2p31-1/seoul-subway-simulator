@@ -91,7 +91,7 @@ fn bands(width: f64, length: f64, height: f64, flat: f64, colour: i64) -> Geomet
 }
 
 fn row(road: &Road) -> [i64; 4] {
-    [road.x, road.z, road.u, road.v].map(|n| js::round(n * 10.) as i64)
+    road.map_ends().map(|n| js::round(n * 10.) as i64)
 }
 /// 지도에 적힌 신호.
 pub fn control(road: &Road) -> Option<Control> {
@@ -176,44 +176,4 @@ pub fn road_features(batch: &Batch, road: &Road, a: f64, b: f64) -> Option<Contr
         }
     }
     control
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{check, course, model, Value};
-    use crate::scene::road_network::tests::{data, network};
-    use crate::scene::street_finish::street_materials;
-
-    fn ground(x: f64, z: f64) -> f64 {
-        14. + (x / 64.).floor() % 7. * 0.83 + (z / 96.).floor() % 5. * 1.17 + 0.001 * (x % 64.)
-    }
-
-    #[test]
-    fn same_as_web() {
-        load_road_features(&data("seoul-road-features.bin")).unwrap();
-        check("scene/road-features", |case, input| {
-            if case == "humps" {
-                let shape = |s: &Value| {
-                    let s = s.nums();
-                    Value::List(hump(s[0], s[1], s[2], s[3]).iter().map(|g| (&**g).into()).collect())
-                };
-                return Value::List(input.list().iter().map(shape).collect());
-            }
-            let kit = crate::material::Surfaces::open();
-            street_materials(&kit);
-            let b = Batch::new(&course(input), &kit, "");
-            let roads = network();
-            let mut controls = vec![];
-            for i in -40..60 {
-                for j in -40..40 {
-                    for id in roads.cell((i, j)) {
-                        let r = &roads[id];
-                        controls.push(road_features(&b, r, ground(r.x, r.z), ground(r.u, r.v)).map_or(0., |c| c as u32 as f64 + 1.));
-                    }
-                }
-            }
-            Value::object([("controls", Value::F64(controls)), ("batch", model(&b.finish(), &kit))])
-        });
-    }
 }

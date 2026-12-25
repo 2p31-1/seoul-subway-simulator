@@ -2,10 +2,34 @@
 use super::*;
 use crate::{
     core::{Span, widget::AMBER},
-    touch::orders,
+    touch::{orders, trip::Talk},
 };
 
 impl Desk<'_, '_> {
+    /// What the control room can be asked, with the digit for each, below the
+    /// buttons at the upper edge.
+    pub(super) fn topics(&mut self) {
+        let Some((reports, talk)) = self.talk.zip(self.t.talk.as_ref()) else { return };
+        let mut rows: Vec<_> = talk.page(reports).enumerate().map(|(i, t)| (Act::Topic(t.id), i + 1, &*t.label, !talk.busy)).collect();
+        if talk.turns(reports) {
+            rows.push((Act::TopicPage, 0, Talk::turn(reports), true));
+        }
+        let panel = Style { column: true, align: Align::Auto, z: 40, min: [Px(178.), Auto], size: [Length::MaxContent, Auto], ..PANEL.pad(all(5.)).gaps(1.).margin(6., 0., 0., 0.) };
+        let at = self.ui.tree.enter(panel.absolute_at([Part(1.), Px(0.), Auto, Auto]));
+        for (act, digit, label, on) in rows {
+            let h = self.ui.over(act);
+            let ink = if act == Act::TopicPage { css("#8fd0ff") } else { PAPER };
+            let style = Style { opacity: if on { 1. } else { 0.44 }, ..ROW.gaps(9.).height(27.).pad(sides(0., 8.)).round(8.).fill(Color::CLEAR.mix(css("#ffffff16"), h)) };
+            self.ui.control(act, on, style, |ui| {
+                // The digits end at 9.
+                let digit = if digit < 10 { digit.to_string() } else { String::new() };
+                ui.text(Style { text_align: Align::Center, ..BLOCK.width(10.).fixed().text(Type::new(12., 700., css("#96a5b6")).tabular()) }, &digit);
+                ui.text(BLOCK.text(Type::new(13., 560., ink)).nowrap(), label);
+            });
+        }
+        self.ui.tree.leave(at);
+    }
+
     /// `show.bare`: the buttons are those of `touch`, which has its own one to
     /// answer and its branches below the next stop. Returns the column.
     pub(super) fn subtitles(&mut self, show: &Show) -> Option<usize> {
@@ -23,9 +47,11 @@ impl Desk<'_, '_> {
         let Window { width, height, .. } = self.w;
         let size = (0.012 * width).clamp(12., 16.);
         let t = Type::new(size, 400., PAPER).line(1.5);
+        // In a low window the panel to drive with reaches up beside them.
+        let beside = if self.w.flat() && !small { 2. * (self.w.console().0 + self.w.pad() + 6.) } else { 0. };
         let style = Style {
             size: [Length::MaxContent, Auto],
-            max: [Px((0.78 * width).min(40. * size)), Auto],
+            max: [Px((0.78 * width).min(40. * size).min(width - beside)), Auto],
             text_align: Align::Center,
             wrap: Wrap::WordsAnywhere,
             ..PANEL.pad(sides(8., 14.)).text(t)

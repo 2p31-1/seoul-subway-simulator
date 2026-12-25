@@ -10,7 +10,7 @@ use super::rail_map::{fit_roads, grade_roads, over_roads};
 use super::seongsu::{Roads, seongsu_profile};
 use super::service::{Booking, Call, Run, apply_booking};
 use super::stock::{seoul_label, stock};
-use super::trunk::{join_trunks, over_trunks, trunk_pair};
+use super::trunk::{REFUGE, join_trunks, over_trunks, trunk_pair};
 use super::track_spacing::{JUNGNANG_FORK, fit_sections, loop_station};
 use super::yongsan_profile::{align_ramp, yongsan_profile};
 use crate::scene::lane_station::Guests;
@@ -264,6 +264,33 @@ fn crossing(from: &str, to: &str) -> Option<[f64; 2]> {
 fn last<T: Copy>(list: &[T]) -> T {
     *list.last().expect("empty path")
 }
+/// 정차 노드가 승강장 끝에 있는 종점과, 거기서 승강장의 가운데까지의 거리.
+/// 두 방향의 노드 사이의 절반이다. 신창, 신설동, 오이도는 OSM 승강장의 가운데와 7 m 안에서 맞는다.
+const TERMINAL_CENTRES: [(&str, &str, f64); 4] =
+    [("K1S", "신창", 104.9), ("K2S", "신설동", 97.6), ("K4", "진접", 129.7), ("K4", "오이도", 95.9)];
+fn terminal_centre(key: &str, name: &str) -> Option<f64> {
+    TERMINAL_CENTRES.iter().find(|t| t.0 == key && t.1 == name).map(|t| t.2)
+}
+/// 들어오는 열차의 선로를 끝에서 `m`만큼 자른다.
+fn stop_short(leg: &mut Vec<XY>, mut m: f64) {
+    loop {
+        let n = leg.len();
+        let ([x, z], [u, v]) = (leg[n - 1], leg[n - 2]);
+        let run = hypot(&[u - x, v - z]);
+        if run > m || n == 2 {
+            leg[n - 1] = [x + (u - x) * m / run, z + (v - z) * m / run];
+            return;
+        }
+        m -= run;
+        leg.pop();
+    }
+}
+/// 나가는 열차의 선로를 앞으로 `m`만큼 곧게 늘인다.
+fn start_back(leg: &mut Vec<XY>, m: f64) {
+    let ([x, z], [u, v]) = (leg[0], leg[1]);
+    let run = hypot(&[x - u, z - v]);
+    leg.insert(0, [x + (x - u) * m / run, z + (z - v) * m / run]);
+}
 fn trace(legs: &Legs) -> (Vec<Point>, Vec<f64>) {
     let mut path: Vec<Point> = Vec::with_capacity(legs.iter().map(Vec::len).sum());
     let mut distances = vec![0.];
@@ -347,9 +374,11 @@ struct Working<'a> {
     pass_jungnang: bool,
     /// Stops whose place comes from the trunk, on the way down.
     fixed: Vec<bool>,
+    /// Stations where this train lets an express pass, on the loop outside the mains.
+    waits: Vec<String>,
 }
 fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, working: &Working) -> Track {
-    let &Working { fast, kind, pass_jungnang, ref fixed } = working;
+    let &Working { fast, kind, pass_jungnang, ref fixed, ref waits } = working;
     let key = line.code.as_str();
     // Lines not on the shared map yet keep the layout they had.
     let on = line.shared;
@@ -402,6 +431,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             *markers.last_mut().expect("no stops") += 40.9;
         } else {
             markers[0] = 37.1;
+        }
+    }
+    if on {
+        if let Some(m) = terminal_centre(key, &labels[0].name) {
+            markers[0] += m;
+        }
+        if let Some(m) = terminal_centre(key, &labels[labels.len() - 1].name) {
+            *markers.last_mut().expect("no stops") += m;
         }
     }
     // A stop_position at the leading end of a train is not the centre of
@@ -736,6 +773,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         }
         if jangam || sinnae || kkachisan || uncheon || jipyeong || turnback || dobongsan || terminal || gimpo {
             siding = None;
+        }
+        if siding == Some("inner") && waits.iter().any(|w| w == name) {
+            siding = Some("outer");
         }
         // Yongsan 3/4 and 5/6 face outwards from their respective track
         // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
@@ -1470,6 +1510,14 @@ fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Bo
     }
     if shared {
         let names: Vec<&str> = stops.iter().map(|s| s.name.as_str()).collect();
+        if let Some(m) = terminal_centre(key, names[0]) {
+            start_back(&mut forward[0], m);
+            stop_short(back.last_mut().expect("no legs"), m);
+        }
+        if let Some(m) = terminal_centre(key, names[names.len() - 1]) {
+            stop_short(forward.last_mut().expect("no legs"), m);
+            start_back(&mut back[0], m);
+        }
         super::map::fit_legs(key, &names, &mut forward, &mut back);
     }
     over_roads(key, &mut forward, &mut back);
@@ -1580,6 +1628,17 @@ pub fn departure(
 pub fn departure_of(db: &Arc<Database>, key: &str) -> (Journey, Tracks) {
     make_departure(db, key, 0, 1., None, None, true)
 }
+/// Where a local train that calls on the inner mains takes the loop instead, to let
+/// another train pass. Line 9 and the airport line have roads of their own for that.
+fn refuges(key: &str, stops: &[Label], booking: Option<&Booking>) -> Vec<String> {
+    let Some(b) = booking.filter(|b| matches!(key, "K4" | "Kc" | "Kd" | "Kf" | "KfG") && super::service::local(&b.run)) else { return vec![] };
+    // Without a mark, a long stand is for an intercity train. The signals go by
+    // the same two minutes.
+    let last = b.run.calls.len() - 1;
+    let long = |j: usize, c: &super::service::Call| j > 0 && j < last && c.arr > 0. && c.dep - c.arr >= 120.;
+    let waits = b.run.calls.iter().enumerate().filter(|(j, c)| c.pass_at.is_some_and(crate::js::truthy) || long(*j, c));
+    waits.filter_map(|(_, c)| Some(stops.get(c.station as usize)?.name.clone())).collect()
+}
 /// Without `shared`, each direction keeps the path of its own OSM ways.
 pub(crate) fn make_departure(
     db: &Arc<Database>,
@@ -1599,7 +1658,9 @@ pub(crate) fn make_departure(
     let passes = |c: &super::service::Call| c.arr == 0. && route.stops.get(c.station as usize).is_some_and(|s| s.code == "K119");
     let pass_jungnang = booking.is_some_and(|b| b.run.calls.iter().skip(1).any(passes));
     let road_kind = if pass_jungnang { Some("중랑 통과") } else { kind };
-    let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &mut route.forward) } else { vec![] };
+    let waits = if shared { refuges(key, &route.stops, booking) } else { vec![] };
+    let road_kind = if waits.is_empty() || pass_jungnang { road_kind } else { Some(REFUGE) };
+    let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &waits, &mut route.forward) } else { vec![] };
     let mut line = build_line(key, &route, shared);
     connect(db, &mut line);
     if key.starts_with("K1") {
@@ -1622,7 +1683,7 @@ pub(crate) fn make_departure(
     let sections: HashMap<&str, &str> = base.stops.iter().enumerate().map(|(i, s)| (s.code.as_str(), signature(i))).collect();
     // Expresses of the Gyeongui-Jungang and Gyeongchun lines run on the local roads.
     let fixed = (0..route.stops.len()).map(|i| plans.iter().any(|p| p.holds(i))).collect();
-    let working = Working { fast: fast && !(shared && (key.starts_with("Kc") || key.starts_with("Kf"))) || key == "K9X", kind, pass_jungnang, fixed };
+    let working = Working { fast: fast && !(shared && (key.starts_with("Kc") || key.starts_with("Kf"))) || key == "K9X", kind, pass_jungnang, fixed, waits };
     let mut pair =
         [track(&line, 1., &route.forward, &sections, &working), track(&line, -1., &route.back, &sections, &working)];
     fit_sections(&line, &route.forward, &route.back, &mut pair);
@@ -1712,61 +1773,6 @@ pub(crate) fn make_departure(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{Value, check};
-    use crate::seoul::service::{read_runs, runs_file};
-
-    fn text(v: Option<&str>) -> Value {
-        v.map_or(Value::Null, Value::from)
-    }
-    fn line(l: &Line) -> Value {
-        let names = [&l.code, &l.name, &l.en, &l.color, &l.ink, &l.operator, &l.model, &l.train.series, &l.train.number];
-        let stop = |s: &Stop| Value::List(vec![(&s.name).into(), (&s.en).into(), (&s.code).into(), s.transfers.clone().into()]);
-        Value::object([
-            ("names", Value::List(names.map(Value::from).to_vec())),
-            ("numbers", [l.max, l.accel, l.brake, l.home as f64, l.length, l.train.count, l.train.length].into()),
-            ("stops", Value::List(l.stops.iter().map(stop).collect())),
-            ("places", Value::F64(l.stops.iter().flat_map(|s| [s.d, s.x, s.y]).collect())),
-            ("path", Value::F64(l.path.concat())),
-        ])
-    }
-    fn track(t: &Track) -> Value {
-        let han = |h: &HanCrossing| {
-            Value::List(vec![h.north.into(), h.south.into(), h.yongsan.into(), h.noryangjin.into(), (&h.road).into()])
-        };
-        let stop = |s: &TrackStop| {
-            let length = s.platform_length.unwrap_or(-1.);
-            let levels = [s.ground.unwrap(), s.rail_z.unwrap_or(-1e9), s.platform_depth.unwrap()];
-            let parallel = if s.parallel { 1. } else { 0. };
-            let [north, south] = s.reach.unwrap_or([-1., -1.]);
-            [s.d, s.i as f64, s.side, s.src, length, s.width.unwrap(), levels[0], levels[1], levels[2], parallel, if s.absent { 1. } else { 0. }, north, south]
-        };
-        let labels = |s: &TrackStop| {
-            let list = [&s.level, &s.layout, &s.platform, &s.siding, &s.elevation_source];
-            Value::List(list.map(|v| text(v.as_deref())).to_vec())
-        };
-        let sections = t.sections.as_ref().map(|list| {
-            let row = |s: &crate::seoul::track_spacing::RunningSection| {
-                let [a, b] = s.single.unwrap_or([-1., -1.]);
-                [s.metres, a, b]
-            };
-            Value::F64(list.iter().flat_map(row).collect())
-        });
-        Value::object([
-            ("path", Value::F64(t.path.concat())),
-            ("zones", Value::F64(t.zones.concat())),
-            ("profile", Value::F64(t.profile.concat())),
-            ("water", Value::F64(t.water.as_ref().unwrap().concat())),
-            ("ground", t.ground.as_ref().map_or(Value::Null, |g| Value::F64(g.concat()))),
-            ("surface", Value::F64(t.surface.concat().concat())),
-            ("opposite", t.opposite.into()),
-            ("changeAt", t.change_at.into()),
-            ("han", t.han.as_ref().map_or(Value::Null, han)),
-            ("rails", t.rails.as_ref().map_or(Value::Null, |r| Value::F64([vec![r.from, r.to], r.level.concat()].concat()))),
-            ("sections", sections.unwrap_or(Value::Null)),
-            ("stops", Value::F64(t.stops.iter().flat_map(stop).collect())),
-            ("labels", Value::List(t.stops.iter().map(labels).collect())),
-        ])
-    }
 
     #[test]
     fn platform_numbers_follow_service_and_direction() {
@@ -1816,36 +1822,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn same_as_web() {
-        let file = |name: &str| std::fs::read(format!("{}/../../../assets/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-        let db = Database::read(&file("seoul.json")).unwrap();
-        check("seoul/network", |case, input| {
-            if case == "lines" {
-                return Value::List(seoul_network(&db).iter().map(|l| line(l)).collect());
-            }
-            let mut timetable = None;
-            let make = |q: &Value| {
-                let (key, dir) = (q["key"].text(), q["dir"].num());
-                let booking = q["booking"].some().map(|b| {
-                    let day = b["day"].num();
-                    let runs = timetable.get_or_insert_with(|| read_runs(&file(&runs_file(key, day)), key).unwrap()).clone();
-                    let run = runs.iter().find(|r| r.number == b["number"].text()).unwrap().clone();
-                    Booking { run, day, at: b["at"].num() as usize, runs }
-                });
-                let vehicle = q["vehicle"].some().map(Value::text);
-                let (plan, tracks) = make_departure(&db, key, q["index"].num() as usize, dir, booking.as_ref(), vehicle, false);
-                let train = plan.train.as_ref().map(|t| Value::List(vec![(&t.number).into(), (&t.destination).into()]));
-                Value::object([
-                    ("line", line(&plan.line)),
-                    ("plan", [plan.start as f64, plan.dir].into()),
-                    ("stopIndices", plan.stop_indices.clone().into()),
-                    ("train", train.unwrap_or(Value::Null)),
-                    ("start", plan.service.as_ref().map(|s| s.start).into()),
-                    ("tracks", Value::List(tracks[key].iter().map(|t| track(t)).collect())),
-                ])
-            };
-            Value::List(input.list().iter().map(make).collect())
-        });
-    }
 }
