@@ -9,7 +9,7 @@ use super::oksu_park::{oksu_pier, oksu_ramps};
 use super::road_features::{road_features, Control};
 pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
-use super::road_bank::{Banks, Brink};
+use super::road_bank::{self, Banks, Brink};
 use super::road_corner::{self, corners, footway, Corner};
 use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
@@ -687,9 +687,19 @@ impl Builder<'_> {
             } else {
                 // 굽은 길의 안쪽에서는 이웃 토막의 보도와 엇갈려 끝이 튀어나온다.
                 let inner = |angle: f64| js::min(length * 0.45, js::max(0., -sign * js::tan(angle / 2.)) * (width * 0.5 + side * 0.5));
-                for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side)) {
+                let paved = rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side));
+                // 보도가 끊긴 자리에서는 차도의 옆면이 드러난다. 다른 길이 덮지 않는 곳만 묻는다.
+                if !raised && open {
+                    let taken = |x: f64, z: f64| streets.contains(x, z, 0.02) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05);
+                    let outside = Brink { at: &at, edge: edge + sign * 0.02, sign, top: 0., ground: &|x, z| land.ground(x, z), taken: &taken };
+                    for [lo, hi] in rest(0., length, &mut paved.clone()) {
+                        banks.add(&outside, lo, hi);
+                    }
+                }
+                for [lo, hi] in paved {
                     let (lo, hi) = (js::max(lo, inner(entry)), js::min(hi, length - inner(exit)));
-                    if hi - lo < 0.03 {
+                    // 양쪽이 끊긴 짧은 조각은 보도로 보이지 않는다.
+                    if hi - lo < 0.03 || hi - lo < 2.5 && lo > 0.1 && hi < length - 0.1 || hi - lo < 2.5 && hi - lo < length * 0.4 {
                         continue;
                     }
                     strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, lo, hi);
@@ -697,7 +707,7 @@ impl Builder<'_> {
                         let taken = |x: f64, z: f64| {
                             streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05)
                         };
-                        let outside = Brink { at: &at, edge: edge + sign * (side + 0.1), sign, ground: &|x, z| land.ground(x, z), taken: &taken };
+                        let outside = Brink { at: &at, edge: edge + sign * (side + 0.1), sign, top: road_bank::TOP, ground: &|x, z| land.ground(x, z), taken: &taken };
                         banks.add(&outside, lo, hi);
                     }
                 }

@@ -121,7 +121,9 @@ const LEAN_REACH: f64 = 0.35;
 /// Depth of the landing before a mouth beside a street.
 const LANDING: f64 = 1.8;
 /// How far beside the mouth the pavement may begin.
-const SIDEWAYS: f64 = 3.5;
+const SIDEWAYS: f64 = 5.;
+/// Tread of the steps between a landing and a pavement too high for a ramp.
+const TREAD: f64 = 0.3;
 /// The pavement an entrance opens to, where it lies so high above the ground
 /// that it would bury the entrance: exit 5 of City Hall. `high` is the highest
 /// ground under the entrance.
@@ -279,7 +281,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let beside = (joins && to_street.is_none() && paving(0., middle) == f64::NEG_INFINITY)
             .then(|| {
                 let sides = [1., -1.].map(|side| meet([side * w / 2., middle], [side, 0.], SIDEWAYS).map(|[d, top]| [side, d, top]));
-                let sides = sides.into_iter().flatten().filter(|[_, d, top]| js::abs(top - y) <= d * 0.2 + 0.2);
+                // A ramp or steps take up the difference, from the middle of the landing on.
+                let sides = sides.into_iter().flatten().filter(|[_, d, top]| js::abs(top - y) <= (d + w / 2.) * 0.45);
                 sides.min_by(|a, b| a[1].total_cmp(&b[1]))
             })
             .flatten();
@@ -306,23 +309,49 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let edge = side * w / 2.;
             let out = edge + side * d;
             let level = |v: f64| Some(paving(out, v)).filter(|y| y.is_finite()).unwrap_or(top) + 0.01 - y;
-            let [near, far] = [front, brink].map(|v| [point(edge, 0.008, v), point(out, level(v), v)]);
+            let rise = level(middle);
+            // A ramp of 1 in 6 may begin on the landing itself.
+            let ramp = js::abs(rise) * 6.;
+            let flight = if ramp <= d + w / 2. { 0. } else { js::ceil(js::abs(rise) / RISER) };
+            let run = if flight > 0. { js::max(d, flight * TREAD) } else { js::max(d, ramp) };
+            let start = out - side * run;
             block(Mat::BASE, 0., -skirt / 2., middle, w, skirt, LANDING, 0x999991);
             pave(b, [point(-w / 2., 0.008, front), point(w / 2., 0.008, front), point(w / 2., 0.008, brink), point(-w / 2., 0.008, brink)]);
-            pave(b, [near[0], near[1], far[1], far[0]]);
-            hem(near[0], near[1]);
-            hem(far[0], far[1]);
             // The guide blocks turn with the way out, on to those of the pavement.
             let strip = |from: [f64; 3], to: [f64; 3], across: [f64; 2]| {
                 let at = |p: [f64; 3], k: f64| point(p[0] + across[0] * k, p[1], p[2] + across[1] * k);
                 b.quad(Mat::PAINT, at(from, -0.15), at(to, -0.15), at(to, 0.15), at(from, 0.15), 0xf1c046, 1.);
             };
             strip([0., 0.026, front], [0., 0.026, middle - 0.15], [1., 0.]);
-            strip([side * 0.15, 0.026, middle], [edge, 0.026, middle], [0., 1.]);
-            strip([edge, 0.026, middle], [out, level(middle) + 0.018, middle], [0., 1.]);
+            if flight > 0. {
+                let flat = out - side * flight * TREAD;
+                let foot = [front, brink].map(|v| [point(edge, 0.008, v), point(flat, 0.008, v)]);
+                if (flat - edge) * side > 0.05 {
+                    pave(b, [foot[0][0], foot[0][1], foot[1][1], foot[1][0]]);
+                    hem(foot[0][0], foot[0][1]);
+                    hem(foot[1][0], foot[1][1]);
+                }
+                for i in js::range(0., flight) {
+                    let h = rise * (i + 1.) / flight;
+                    let u = flat + side * TREAD * (i + 0.5);
+                    block(Mat::BASE, u, (h - skirt) / 2., middle, TREAD, h + skirt, LANDING, if i % 2. != 0. { 0xb1aea7 } else { 0xb8b5ae });
+                }
+                if flat * side > 0.6 {
+                    strip([side * 0.15, 0.026, middle], [flat - side * 0.3, 0.026, middle], [0., 1.]);
+                }
+            } else {
+                let [near, far] = [front, brink].map(|v| [point(start, 0.008, v), point(out, level(v), v)]);
+                pave(b, [near[0], near[1], far[1], far[0]]);
+                hem(near[0], near[1]);
+                hem(far[0], far[1]);
+                if start * side > 0.15 {
+                    strip([side * 0.15, 0.026, middle], [start, 0.026, middle], [0., 1.]);
+                }
+                strip([start, 0.03, middle], [out, rise + 0.022, middle], [0., 1.]);
+            }
             let on = paving(out + side, middle);
             if on.is_finite() {
-                strip([out, level(middle) + 0.018, middle], [out + side, on + 0.028 - y, middle], [0., 1.]);
+                strip([out, rise + 0.018, middle], [out + side, on + 0.028 - y, middle], [0., 1.]);
             }
         }
         if court {
