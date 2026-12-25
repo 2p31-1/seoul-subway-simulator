@@ -33,6 +33,7 @@ use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
 use super::stations::escalators::{escalator_pair, escalators};
 use super::stations::stair_house::stair_house;
+use super::stations::susaek_roof::stair_tiers;
 use super::stations::maglev::{maglev_station, maglev_steps, maglev_stop};
 use super::stations::gate_room::{GateRoom, bands, column, panels};
 use super::stations::landing::{HEAD, Hollow};
@@ -2608,6 +2609,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 deck_shell(b, st, lo, hi, upper, fascia);
             }
             overpass(b, hall, lo, hi, fascia, false, hall_look(c, st), upper.as_deref());
+            stair_tiers(b, st, &under, hall, upper.as_deref());
         }
         if !b.part {
             station_houses(b, st, labels);

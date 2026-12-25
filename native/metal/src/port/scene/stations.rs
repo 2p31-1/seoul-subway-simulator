@@ -75,6 +75,7 @@ pub mod shell_roof;
 pub mod smoke_glass;
 pub mod stair_bay;
 pub mod stair_walls;
+pub mod susaek_roof;
 pub mod suseo_wall;
 pub mod transfer_stairs;
 pub mod ui_atrium;

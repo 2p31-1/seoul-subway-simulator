@@ -19,6 +19,8 @@ fn both(s: &Site, color: u32, color2: u32, lo: &[Spot], hi: &[Spot]) {
         );
     }
 }
+/// Paint of the flat roofs of Susaek.
+const SUSAEK_ROOF: u32 = 0x8fcbe2;
 /// Susaek: a long panelled hall with a raised glass storey, cut open at the
 ///  Munsan end by slanting glass over a wing-shaped porch (19028, 27024).
 pub fn susaek(s: &Site, labels: &Signs) {
@@ -75,6 +77,9 @@ pub fn susaek(s: &Site, labels: &Signs) {
     nose(-7.);
     s.quad(glass, &[[end, -7., 4.], [end, front - 1., 4.], [end - 2., front - 1., 8.6], [end - 2., -7., 8.6]]);
     s.quad(0xd9d3ca, &[[-44., -7.4, 8.7], [-44., front - 0.6, 8.7], [end - 2.6, front - 0.6, 8.9], [end - 2.6, -7.4, 8.9]]);
+    // The flat roofs lie light blue inside their parapets (19351, 20087).
+    s.quad(SUSAEK_ROOF, &[[-45., -6.4, 8.76], [-45., front - 1.6, 8.76], [end - 1.6, front - 1.6, 8.93], [end - 1.6, -6.4, 8.93]]);
+    s.quad(SUSAEK_ROOF, &[[-3., -6.2, 12.46], [-3., 4.2, 12.46], [-36., 4.2, 12.46], [-36., -6.2, 12.46]]);
     s.box_(Mat::BASE, -51., -0.5, 3.85, 15., 13.4, 0.5, panel);
     glazed(s, -49., front - 0.9, 10., 0.2, 3.6, 1.6, 0x3f6f63);
     s.box_(Mat::PAINT, end + 4.1, -0.5, 1.8, 0.12, 12., 3.4, 0x3f6f63);
@@ -84,6 +89,7 @@ pub fn susaek(s: &Site, labels: &Signs) {
     for (y, z, c) in [(4.1, 5.6, 0xe0dad1), (3.6, 5.3, 0xb7b0a8)] {
         s.quad(c, &[[end + 4., -6., y], [end + 4., front + 1.4, y], [end - 13., front + 1.4, z], [end - 13., -6., z]]);
     }
+    s.quad(SUSAEK_ROOF, &[[end + 3., -5., 4.21], [end + 3., front + 0.4, 4.21], [end - 1., front + 0.4, 4.57], [end - 1., -5., 4.57]]);
     s.quad(0xd9d3ca, &[[end - 13., -6., 5.3], [end - 13., front + 1.4, 5.3], [end - 13., front + 1.4, 5.6], [end - 13., -6., 5.6]]);
     for v in [front - 0.6, -4.] {
         s.rod([end + 3., v, -0.4], [end - 8., v, 4.8], 0.17, 0xd9dcda);
