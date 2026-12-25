@@ -6,6 +6,7 @@
 //! panel, the colours and the shape of the name board come from the pictures.
 //! All sizes are estimates in metres. Heights are measured from the street.
 use super::ansan_line::station_key;
+use super::hall_stands::plain_halls;
 use super::line_sheds::line_shed;
 use super::station_yard::{Paving, Yard, exit_board};
 use crate::canvas::{Align, Baseline, Font, canvas_map, css, hex};
@@ -231,6 +232,8 @@ struct Front {
     canopy: Option<Canopy>,
     lift: Option<Lift>,
     stair: Option<Porch>,
+    /// Open stairs through the end wall nearer to the platforms.
+    portal: Option<Portal>,
     pavilion: Option<Pavilion>,
     bridge: Option<Bridge>,
     arcade: Option<Arcade>,
@@ -267,6 +270,7 @@ const FRONT: Front = Front {
     canopy: None,
     lift: None,
     stair: None,
+    portal: None,
     pavilion: None,
     bridge: None,
     arcade: None,
@@ -281,6 +285,17 @@ const FRONT: Front = Front {
 };
 /// Pale lift shaft of Daegok, the only one that is not glazed.
 const SHAFT: u32 = 0xc9c6ba;
+/// Portal in an end wall: distance of its middle in front of the long wall and
+/// clear width.
+#[derive(Clone, Copy)]
+struct Portal {
+    o: f64,
+    width: f64,
+    head: u32,
+}
+/// Underside of the brow of a portal, and how far its posts stand out.
+const PORTAL_HEAD: f64 = 6.2;
+const PORTAL_OUT: f64 = 2.8;
 /// Springing of the round roof over the stairs of Singiloncheon.
 const PORCH_HEAD: f64 = 5.6;
 /// How far the stairs start in front of the wall.
@@ -576,6 +591,9 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             ribbons: &[(4.6, 6.2, 0x3f7f78)],
             feature: Some(Feature { kind: Kind::Drum, width: 9., y: 3.9, top: 14.6, color: 0x4c8f86 }),
             doors: &[(0., 9.)],
+            // Exit 2 in the end wall: white tiled posts, a brow clad again in dark
+            // ribbed metal and broad stairs (#46321, #46320, #32255).
+            portal: Some(Portal { o: -4.4, width: 6., head: 0x55585b }),
             canopy: Some(Canopy { color: 0x8b8d8c, out: 3.6, height: 3.6, ..CANOPY }),
             name: Name { color: 0x3b6fc4, width: 9., y: Some(15.6), ..NAME },
             ..FRONT
@@ -651,7 +669,7 @@ pub fn front_site(line: &str, x: f64, z: f64) -> bool {
 /// Exits whose steps and roof belong to the front of the building.
 pub fn front_mouth(line: &str, station: &str, exit: &str) -> bool {
     matches!(line, "K3" | "K4") && matches!(station, "원당" | "대야미" | "불암산" | "상계" | "창동")
-        || matches!((line, station, exit), ("K4" | "Kd", "안산" | "중앙" | "고잔" | "정왕", _) | ("K4" | "Kd", "한대앞", "2") | ("K4", "상록수", _) | ("K4", "신길온천", "1" | "2") | ("K4", "수리산", _))
+        || matches!((line, station, exit), ("K4" | "Kd", "안산" | "중앙" | "고잔" | "정왕", _) | ("K4" | "Kd", "한대앞" | "오이도", "2") | ("K4", "상록수", _) | ("K4", "신길온천", "1" | "2") | ("K4", "수리산", _))
 }
 
 fn font(px: f64) -> Font {
@@ -842,6 +860,58 @@ impl Face<'_> {
         for i in [2.5, 5., 7.5] {
             self.b.rod(Mat::STEEL, self.point(at, head + 0.8, end), ring(i, end), 0.04, FRAME, 0.);
         }
+    }
+    /// Broad stairs through the end wall at `end`, under a brow on two square posts.
+    fn portal(&self, &Portal { o, width: w, head: brow }: &Portal, end: f64, wall: u32, sign: Mat) {
+        let b = self.b;
+        let panel = Wall::Panel.material();
+        let (head, out) = (PORTAL_HEAD, PORTAL_OUT);
+        let (steps, rise, tread) = (24., 0.165, 0.32);
+        let front = end + out - 0.5;
+        let back = front - steps * tread - 1.6;
+        let mid = (end + out + back) / 2.;
+        let long = end + out - back;
+        for k in [-1., 1.] {
+            // The post ends the side wall of the stairs.
+            self.block(panel, mid, head / 2. - 0.3, o + k * (w / 2. + 0.15), long, head + 0.6, 0.3, wall);
+            self.block(panel, end + out - 0.35, head / 2. - 0.3, o + k * (w / 2. + 0.35), 0.7, head + 0.6, 0.7, wall);
+        }
+        self.block(Mat::BASE, mid, head + 0.05, o, long, 0.1, w + 0.2, 0xe3dcc6);
+        for (i, j) in [(0., -1.), (0., 1.), (1., -1.), (1., 1.)] {
+            let t = end + out - 1.6 - i * 2.6;
+            self.block(Mat::PAINT, t, head - 0.01, o + j * w * 0.22, 1.5, 0.03, 1.7, 0xd9a59c);
+            self.block(Mat::LIGHT, t, head - 0.03, o + j * w * 0.22, 0.6, 0.03, 0.9, 0xfff3d6);
+        }
+        // The brow juts out over the pavement.
+        let ribbed = Wall::Ribbed.material();
+        let (deep, tall) = (out + 1.8, 2.7);
+        self.block(ribbed, end + deep / 2., head + 0.1 + tall / 2., o, deep, tall, w + 1.5, brow);
+        self.block(Mat::PAINT, end + deep / 2., head + 0.08, o, deep + 0.02, 0.06, w + 1.52, 0x3a3c3e);
+        self.block(Mat::STEEL, end + deep / 2., head + 0.12 + tall, o, deep + 0.12, 0.12, w + 1.62, 0x46494b);
+        let yaw = if self.dir > 0. { PI } else { 0. };
+        b.face(sign, self.at(end + deep + 0.05), self.out + self.s * o, self.y(head + 0.5), w, w / 8., yaw, WHITE, 0.);
+        for i in js::range(0., steps) {
+            let up = (i + 1.) * rise;
+            let tone = if i % 2. == 0. { 0xb4b1aa } else { 0xa8a59e };
+            self.block(Mat::CEMENT, front - (i + 0.5) * tread, up / 2. - 0.4, o, tread, up + 0.8, w, tone);
+        }
+        let top = steps * rise;
+        self.block(Mat::CEMENT, (front - steps * tread + back) / 2., top / 2. - 0.4, o, 1.6, top + 0.8, w, 0xb4b1aa);
+        self.block(Mat::CEMENT, end + out - 0.1, -0.35, o, 0.8, 0.82, w + 1.4, 0xb4b1aa);
+        for k in [-1., 0., 1.] {
+            let x = o + k * (w / 2. - 0.1);
+            let foot = self.point(front, 0.9, x);
+            let high = self.point(front - steps * tread, top + 0.9, x);
+            b.rod(Mat::STEEL, foot, high, 0.03, 0xc9cdcc, 0.);
+            if k == 0. {
+                for i in js::range_to(0., 4.) {
+                    self.block(Mat::STEEL, front - steps * tread * i / 4., top * i / 4. + 0.45, x, 0.05, 0.9, 0.05, 0xc9cdcc);
+                }
+            }
+        }
+        // Light of the hall over the last step.
+        self.block(Mat::BASE, back + 0.05, (top + head) / 2., o, 0.06, head - top, w, 0xe0e3dc);
+        self.block(Mat::LIGHT, back + 0.6, head - 0.04, o, 0.3, 0.04, w * 0.7, 0xfff3d6);
     }
     fn arcade(&self, &Arcade { at, width: w, drum, color }: &Arcade, top: f64, depth: f64, wall: u32) {
         let b = self.b;
@@ -1395,6 +1465,14 @@ fn front(b: &Batch, st: &Platform, f: &Front, lo: f64, hi: f64) {
                 b.sweep(Mat::CEMENT, a, z, &[P(inner, y(foot)), P(out, y(foot))], 0x6d6e6b, 2., 6.);
             }
             for t in [-half, half] {
+                if let Some(portal) = f.portal.filter(|_| t > 0. && !plain_halls()) {
+                    let (l, r) = (portal.o - portal.width / 2., portal.o + portal.width / 2.);
+                    for (from, to, h0) in [(-f.depth, l, low), (r, 0., low), (l, r, PORTAL_HEAD)] {
+                        face.block(finish, t, (h0 + f.top) / 2., (from + to) / 2., 0.16, f.top - h0, to - from, f.wall);
+                    }
+                    face.portal(&portal, half, f.wall, porch_sign(b, st, "2"));
+                    continue;
+                }
                 b.box_(finish, face.at(t), (inner + out) / 2., y((low + f.top) / 2.), f.depth, f.top - low, 0.16, f.wall);
             }
             b.sweep(
