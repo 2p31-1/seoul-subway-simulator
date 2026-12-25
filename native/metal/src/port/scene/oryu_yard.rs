@@ -78,7 +78,6 @@ struct Plan {
     points: Vec<Switch>,
     fan: Axis,
     equipment: Axis,
-    freight: Axis,
 }
 /// The running roads at one distance.
 #[derive(Clone, Copy)]
@@ -180,7 +179,7 @@ fn section(c: &Course, d: f64) -> Section {
 // https://www.codil.or.kr/filebank/original/RK/OTKCRK185143/OTKCRK185143.pdf#page=57
 // Short curves and spacings are adjusted for the simulated island widths.
 fn layout(c: &Course, st: &Platform) -> Plan {
-    let mut plan = Plan { origin: st.d, roads: vec![], points: vec![], fan: North, equipment: North, freight: South };
+    let mut plan = Plan { origin: st.d, roads: vec![], points: vec![], fan: North, equipment: North };
     let sections = Sections::new(c);
     let mut add = |path: &[(f64, Place)], stop: bool, ties: bool| plan.add(&sections, path, stop, ties);
     // North arrival roads. Ways 311725634/704/682, 311725638, 311725635
@@ -285,7 +284,7 @@ fn layout(c: &Course, st: &Platform) -> Plan {
     add(&[(-308., On(South)), (-259., On(freight))], false, false);
     add(&[(185., On(freight)), (252., On(South))], false, false);
     add(&[(316., On(South)), (365., On(freight))], false, false);
-    Plan { fan, equipment, freight, ..plan }
+    Plan { fan, equipment, ..plan }
 }
 
 /// The yard's own roads at d, as far as the blades of their points.
@@ -297,19 +296,23 @@ pub fn oryu_axes(c: &Course, d: f64) -> Vec<f64> {
     plan.roads.iter().enumerate().filter(here).map(|(i, _)| plan.axis(sections, Yard(i), d)).collect()
 }
 
-/// The mast with a ring of lamps (photo 47308). Its foot is hidden there, so the
-/// place is an estimate: past the platforms towards Gaebong, in the gap between
-/// the running roads and the first freight road. On the side towards Onsu the
-/// roads leave only 3.1 m on either hand.
-const MAST: f64 = -175.;
+/// The mast with a ring of lamps. Photos 47267 and 47308 look towards Onsu from
+/// the station over the tracks and both have it on the left, beyond all three
+/// freight roads. Its foot is hidden in both, so the place is an estimate: 105 to
+/// 150 m from the station and 30 to 40 m from the middle of the running roads.
+const MAST: f64 = 125.;
+/// Offset from that middle, as in `layout`. The outermost freight road is at 29.5 m.
+const ASIDE: f64 = -34.5;
+/// From its middle to the edge of the stones, which reach out to it.
+const APRON: f64 = 1.3;
 /// From its middle to any track centre. A signal reaches 2.6 m from its road.
 const ROOM: f64 = 3.6;
 /// Distance and offset of the mast.
-fn mast_place(c: &Course, st: &Platform, plan: &Plan) -> Option<[f64; 2]> {
+fn mast_place(c: &Course, st: &Platform) -> Option<[f64; 2]> {
     let sections = &Sections::new(c);
     [0., 3., -3., 6., -6., 9., -9., 12., -12.].into_iter().find_map(|o| {
         let d = st.d + c.dir * (MAST + o);
-        let x = (plan.axis(sections, South, d) + plan.axis(sections, plan.freight, d)) * 0.5;
+        let x = sections.at(d).centre + c.dir * ASIDE;
         // The beam of a portal would run through the pole.
         let portal = js::abs(d - ORIGIN - js::round((d - ORIGIN) / SPAN) * SPAN) < 2.;
         let near = |d: f64| rails(c, d).into_iter().any(|axis| js::abs(axis - x) < ROOM);
@@ -317,17 +320,17 @@ fn mast_place(c: &Course, st: &Platform, plan: &Plan) -> Option<[f64; 2]> {
         free.then_some([d, x])
     })
 }
-/// The full model nearby and the plain one beyond, as in `placing/yard.rs`.
-fn mast(b: &Batch, a: f64, z: f64, st: &Platform, plan: &Plan) {
+/// The same for the chunks whose stones it widens.
+fn mast_near(c: &Course, a: f64, z: f64, st: &Platform) -> Option<[f64; 2]> {
     #[cfg(test)]
     if super::props::BARE.get() {
-        return;
+        return None;
     }
-    let from = st.d + b.course.dir * MAST;
-    if from < a - 12. || from > z + 12. {
-        return;
-    }
-    let Some([d, x]) = mast_place(&b.course, st, plan).filter(|p| p[0] >= a && p[0] < z) else { return };
+    let from = st.d + c.dir * MAST;
+    if from < a - 40. || from > z + 40. { None } else { mast_place(c, st) }
+}
+/// The full model nearby and the plain one beyond, as in `placing/yard.rs`.
+fn mast(b: &Batch, [d, x]: [f64; 2]) {
     // On the stones of the common formation.
     let center = b.coord(d, x, -0.5);
     let mut pose = Matrix4::new();
@@ -357,6 +360,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
     let sections = &Sections::new(c);
     let staging = |d: f64| plan.staging(sections, d);
     let stone = ballast(&b.kit);
+    let lit = mast_near(c, a, z, st);
     let g = rail_centre(c.line.train.gauge);
     let shoulder = |d: f64, sign: f64| {
         let live = sections.at(d).live;
@@ -369,6 +373,12 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
             if q == d || r.stop && past > 0. && past < 35. {
                 outer = js::max(outer, plan.axis(sections, Yard(i), q) * sign - js::max(0., past - 2.) * 0.8);
             }
+        }
+        // The level ground goes on to the foot of the mast.
+        if let Some([at, x]) = lit
+            && x * sign > 0.
+        {
+            outer = js::max(outer, x * sign + APRON - 3.2 - js::max(0., js::abs(d - at) - 3.) * 0.25);
         }
         outer + 3.2
     };
@@ -517,7 +527,9 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
         let all: Vec<f64> = live.into_iter().chain(tracks).collect();
         support(b, d, &live, js::min_of(all.iter().copied()) - 2.56, js::max_of(all) + 2.56);
     });
-    mast(b, a, z, st, &plan);
+    if let Some(place) = lit.filter(|p| p[0] >= a && p[0] < z) {
+        mast(b, place);
+    }
 }
 
 #[cfg(test)]
@@ -553,8 +565,10 @@ mod tests {
             let (plan, tracks) = departure(&db, "K1", start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             let st = oryu(&c).unwrap();
-            let yard = c.memo.get(|| layout(&c, st));
-            let [d, x] = mast_place(&c, st, &yard).expect("no room for the mast");
+            let [d, x] = mast_place(&c, st).expect("no room for the mast");
+            // Outside of every road on its side, 5 m from the last.
+            let last = rails(&c, d).into_iter().map(|axis| (axis - x) * -js::sign(x)).fold(f64::INFINITY, js::min);
+            assert!((4. ..6.).contains(&last), "{last}");
             for q in [d - FOOT, d, d + FOOT] {
                 assert!(oryu_section(&c, q) && !crate::scene::rail_signals::places::mast(&c, q));
                 assert!(rails(&c, q).into_iter().all(|axis| (axis - x).abs() - FOOT >= 2.35));

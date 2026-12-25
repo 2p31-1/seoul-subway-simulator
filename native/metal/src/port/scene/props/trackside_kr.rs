@@ -26,8 +26,6 @@ pub enum Trackside {
     RelayCase,
     /// A low junction box on a post. 0.42 × 0.24 × 1.05 m est.
     JunctionBox,
-    /// Prefabricated electrical room. 4.8 × 2.5 × 2.95 m est.
-    PowerRoom,
     /// Concrete cable trough with loose lids, `TROUGH` along X. 0.42 m wide
     /// and 0.20 m above the ground, est.
     Trough,
@@ -50,8 +48,8 @@ pub enum Trackside {
 use Trackside::*;
 
 impl Trackside {
-    pub const ALL: [Self; 11] = [
-        RelayCase, JunctionBox, PowerRoom, Trough, Railing, CurvePost, SpeedPost, PointMachine, BufferConcrete, BufferRail,
+    pub const ALL: [Self; 10] = [
+        RelayCase, JunctionBox, Trough, Railing, CurvePost, SpeedPost, PointMachine, BufferConcrete, BufferRail,
         BufferHydraulic,
     ];
 }
@@ -92,7 +90,6 @@ pub fn mesh(kind: Trackside, lod: Lod) -> Arc<Made> {
             match kind {
                 RelayCase => relay_case(&mut f, near),
                 JunctionBox => junction_box(&mut f, near),
-                PowerRoom => power_room(&mut f, near),
                 Trough => trough(&mut f, near),
                 Railing => railing(&mut f, near),
                 CurvePost => curve_post(&mut f),
@@ -170,67 +167,6 @@ fn junction_box(f: &mut Form, near: bool) {
         }
     }
 }
-fn power_room(f: &mut Form, near: bool) {
-    let wall = 0xd3cfc0;
-    f.block(MATTE, CONCRETE, [0., 0.15, 0.], [5.0, 0.30, 2.7], 0.02);
-    f.block(GLOSSY, wall, [0., 1.55, 0.], [4.8, 2.50, 2.5], 0.02);
-    f.moved(|[x, y, z]| [x, y - 0.03 * z, z], |f| f.block(GLOSSY, 0x7f8787, [0., 2.86, 0.], [5.02, 0.09, 2.72], 0.02));
-    // Pressed panels between posts, on all four sides.
-    if near {
-        for i in 0..23 {
-            let x = -2.31 + i as f64 * 0.21;
-            for s in [-1., 1.] {
-                if s < 0. || !(-1.75..0.45).contains(&x) {
-                    f.block(GLOSSY, wall - 0x080808, [x, 1.55, s * 1.252], [0.045, 2.40, 0.010], 0.);
-                }
-            }
-        }
-        for i in 0..11 {
-            let z = -1.05 + i as f64 * 0.21;
-            for s in [-1., 1.] {
-                f.block(GLOSSY, wall - 0x080808, [s * 2.402, 1.55, z], [0.010, 2.40, 0.045], 0.);
-            }
-        }
-    }
-    for s in [-1., 1.] {
-        // Double steel door, left of the middle.
-        let x = -0.65 + s * 0.47;
-        f.block(GLOSSY, 0x7d8a8d, [x, 1.38, 1.262], [0.92, 2.10, 0.03], 0.006);
-        slats(f, near, [x, 0.68, 1.279], [0.6, 0.36], 0x7d8a8d);
-        if near {
-            f.rod(METAL, 0xb9bdbd, [-0.65 + s * 0.07, 1.25, 1.30], [-0.65 + s * 0.07, 1.45, 1.30], 0.010, 8);
-        }
-    }
-    f.block(MATTE, CONCRETE, [-0.65, 0.09, 1.60], [2.1, 0.18, 0.55], 0.015);
-    f.block(GLOSSY, 0x7f8787, [-0.65, 2.52, 1.42], [2.1, 0.04, 0.40], 0.01);
-    f.block(MATTE, 0xe8b72a, [-1.12, 1.75, 1.279], [0.26, 0.23, 0.004], 0.);
-    f.block(MATTE, 0xecead9, [-0.18, 1.80, 1.279], [0.40, 0.18, 0.004], 0.);
-    // Air conditioners and a roof fan.
-    for x in [0.95, 1.85] {
-        f.block(GLOSSY, 0xdcdcd4, [x, 0.72, 1.45], [0.80, 0.62, 0.32], 0.015);
-        let n = if near { 24 } else { 8 };
-        f.moved(|[a, b, c]| [x - 0.13 + a, 0.72 + c, 1.61 + b], |f| f.turned(MATTE, 0x3b3f40, [0., 0., 0.], &[(0.24, 0.), (0.235, 0.008), (0., 0.008)], n));
-        for z in [1.36, 1.54] {
-            f.block(METAL, ZINC, [x, 0.355, z], [0.86, 0.05, 0.05], 0.);
-        }
-        f.block(MATTE, CONCRETE, [x, 0.165, 1.45], [0.9, 0.33, 0.40], 0.01);
-        if near {
-            for i in 0..7 {
-                let r = 0.05 + i as f64 * 0.03;
-                let circle: Vec<P> = (0..=20)
-                    .map(|k| {
-                        let (s, c) = js::sin_cos(k as f64 / 20. * 2. * js::PI);
-                        [x - 0.13 + s * r, 0.72 + c * r, 1.623]
-                    })
-                    .collect();
-                f.tube(METAL, 0xb9bdbd, &circle, [0.003; 2], 3);
-            }
-            f.tube(MATTE, 0xd9d6cb, &[[x + 0.3, 0.6, 1.33], [x + 0.3, 0.6, 1.30], [x + 0.3, 2.2, 1.30], [x + 0.3, 2.2, 1.2]], [0.025; 2], 8);
-        }
-    }
-    f.turned(METAL, ZINC, [1.4, 2.86, -0.3], &[(0.17, 0.), (0.17, 0.10), (0.24, 0.13), (0.24, 0.20), (0.10, 0.27), (0., 0.28)], if near { 20 } else { 8 });
-}
-
 fn trough(f: &mut Form, near: bool) {
     for s in [-1., 1.] {
         f.block(MATTE, CONCRETE, [0., 0.075, s * 0.18], [TROUGH, 0.15, 0.055], 0.006);
@@ -503,10 +439,9 @@ mod tests {
     use crate::scene::storefronts::testing::batch;
 
     /// Most triangles near and far.
-    const COSTS: [(Trackside, usize, usize); 11] = [
+    const COSTS: [(Trackside, usize, usize); 10] = [
         (RelayCase, 1500, 330),
         (JunctionBox, 700, 260),
-        (PowerRoom, 5200, 940),
         (Trough, 900, 220),
         (Railing, 420, 180),
         (CurvePost, 160, 160),

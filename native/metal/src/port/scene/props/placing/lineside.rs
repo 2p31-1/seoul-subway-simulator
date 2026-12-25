@@ -145,12 +145,16 @@ mod tests {
     use super::super::super::verge_kr::{self, Verge};
     use super::super::super::yard_kr::{self, Yard};
     use super::super::crossing_motion::CrossingBarriers;
+    use super::super::track::{GROUND, WIDE, cable_side};
     use super::super::yard::{HOLD, LIT, blocked};
     use super::*;
     use crate::material::{Mat, Material, Surfaces, mat};
     use crate::model::{Model, Shape};
     use crate::scene::clearance::Clearance;
+    use crate::scene::rail_ground::{AIR, carried, ground_beside, shoulder_level};
+    use crate::scene::rail_signals::models::{self, mount};
     use crate::scene::rail_signals::places::mast;
+    use crate::scene::rail_signals::plan_head;
     use crate::scene::road_features::load_road_features;
     use crate::scene::road_rail::rail_crossing;
     use crate::scene::seoul_land::{LandData, SeoulLand};
@@ -159,9 +163,11 @@ mod tests {
     use crate::scene::street_finish::Streets;
     use crate::scene::verge::verge_land;
     use crate::scene::way::{gap_at, outer_axis, track_section};
+    use crate::scene::wayside::post_position;
+    use crate::scene::wayside_boards::marker;
     use crate::scene::wayside_plan::SignalRole;
     use crate::seoul::city;
-    use crate::seoul::network::{Database, departure};
+    use crate::seoul::network::{Database, departure, make_departure};
     use std::collections::HashSet;
     use std::sync::{Arc, LazyLock};
 
@@ -334,6 +340,170 @@ mod tests {
             }
         }
     }
+    /// Highest point of the gravel and the grass that are drawn at a place, up to `top`.
+    fn bank_below(models: &[Model], [x, z]: [f64; 2], top: f64) -> f64 {
+        let mut y = f64::NEG_INFINITY;
+        for draw in models.iter().flat_map(|m| &m.draws).filter(|d| d.instances.is_empty() && [Mat::STONE, mat("rail-bank")].contains(&d.material)) {
+            let Shape::Standard(shape) = &draw.shape else { continue };
+            for corners in shape.indices.chunks_exact(3) {
+                let [p, q, r] = [0, 1, 2].map(|i| shape.vertices[corners[i] as usize].position.map(f64::from));
+                let area = (q[0] - p[0]) * (r[2] - p[2]) - (r[0] - p[0]) * (q[2] - p[2]);
+                if area.abs() < 1e-6 {
+                    continue;
+                }
+                let v = ((x - p[0]) * (r[2] - p[2]) - (r[0] - p[0]) * (z - p[2])) / area;
+                let w = ((q[0] - p[0]) * (z - p[2]) - (x - p[0]) * (q[2] - p[2])) / area;
+                let at = p[1] + v * (q[1] - p[1]) + w * (r[1] - p[1]);
+                if v >= 0. && w >= 0. && v + w <= 1. && at < top {
+                    y = y.max(at);
+                }
+            }
+        }
+        y
+    }
+    /// A lower line beside the bank makes its shoulder narrower at these places.
+    /// The trough stops there instead of standing in the air.
+    #[test]
+    fn the_trough_lies_on_the_shoulder_that_is_drawn() {
+        const AIR: f64 = 0.1;
+        let pole = trackside_kr::mesh(Trackside::Trough, Lod::Mid);
+        let (mut wrong, mut lying, mut left_out) = (vec![], 0, 0);
+        for (line, name, from, to) in [("K1S", "구로", 380., 500.), ("Ki", "곡산", 1480., 1590.), ("Kc", "응봉", 1120., 1240.)] {
+            let c = course(line);
+            let st = at(&c, name);
+            let models = drive(&c, &Surfaces::open(), &[[st + from, st + to]]);
+            // Places on the side of the trough whose shoulder is too narrow for
+            // it, though the other line leaves the trains their room.
+            let narrow = js::through(st + from, st + to, 1.).filter(|&d| {
+                let side = cable_side(&c, d);
+                let outer = |d: f64| outer_axis(&c, d, side);
+                let level = shoulder_level(&c, d, d + 0.2, side, &outer, LINE + WIDE);
+                (0.1..1.).contains(&(GROUND - level))
+            });
+            let narrow = narrow.count();
+            let (mut troughs, mut most) = (0, f64::NEG_INFINITY);
+            for draw in models.iter().flat_map(|m| &m.draws) {
+                if !matches!(&draw.shape, Shape::Standard(shape) if pole.first(shape)) {
+                    continue;
+                }
+                for i in &draw.instances {
+                    troughs += 1;
+                    for (u, v) in [(-1.45, -0.2), (-1.45, 0.2), (0., -0.2), (0., 0.2), (1.45, -0.2), (1.45, 0.2)] {
+                        let p = *v3(u, 0., v).apply_matrix4(i.matrix());
+                        let air = p.y - bank_below(&models, [p.x, p.z], p.y + 0.3);
+                        most = most.max(air);
+                        if air > AIR {
+                            let [d, x] = local(&c, st + (from + to) / 2., [p.x, p.y, p.z]);
+                            wrong.push(format!("{line} {name} {:+.1}, {x:.2}: {air:.2} m of air", d - st));
+                        }
+                    }
+                }
+            }
+            println!("{line} {name}: {troughs} troughs, at most {most:.3} m of air, {narrow} m too narrow");
+            lying += troughs;
+            left_out += narrow;
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        assert!(lying > 0 && left_out > 0, "{lying} {left_out}");
+    }
+    /// Beside the lower road of the other line the concrete goes on to the ground.
+    #[test]
+    fn boards_reach_the_ground_beside_a_lower_line() {
+        let (mut deep, mut wrong) = (0, vec![]);
+        for (line, name, from, to) in [("KfG", "광운대", 1560., 2265.), ("K1S", "영등포", 975., 1405.), ("Ki", "능곡", 540., 785.)] {
+            let c = course(line);
+            let st = at(&c, name);
+            let plan = WaysidePlan::of(&c);
+            for site in plan.sites_in(st + from, st + to) {
+                let WaysideSite::Marker(m) = site else { continue };
+                let d = m.post.unwrap_or(m.d);
+                let Some(x) = post_position(&c, d, false, 0.345, 2.12, false) else { continue };
+                let Some(ground) = ground_beside(&c, d, x, 0.122).filter(|y| *y < -0.6) else { continue };
+                deep += 1;
+                let b = Batch::new(&c, &Surfaces::open(), "Boards");
+                marker(&b, m, x);
+                let model = b.finish();
+                let boxes = model.draws.iter().filter(|d| d.material == Mat::CEMENT).flat_map(|d| &d.instances);
+                let foot = boxes.map(|i| f64::from(i.columns[3][1]) - f64::from(i.columns[1][1]).abs() / 2.).fold(f64::INFINITY, f64::min);
+                let air = foot - c.frame(d).y - ground;
+                println!("{line} {name} {:+.0}: ground {ground:.2}, {air:.2} m of air", d - st);
+                if air > AIR {
+                    wrong.push(format!("{line} {name} {:+.0}: {air:.2}", d - st));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        assert!(deep > 0);
+    }
+    /// So does that under the signals, in both of their shapes. Line 1 is narrow there
+    /// on the shared map only, which its own trains do not use yet.
+    #[test]
+    fn signals_reach_the_ground_beside_a_lower_line() {
+        let (mut deep, mut wrong) = (0, vec![]);
+        for (line, name, on, reverse) in [("K1S", "영등포", 1004., false), ("KfG", "광운대", 2160., true)] {
+            let (journey, tracks) = make_departure(&DATA, line, 0, 1., None, None, true);
+            let c = Arc::new(Course::new(&journey.line, 1., &tracks));
+            let st = at(&c, name);
+            let plan = WaysidePlan::of(&c);
+            let mut found = 0;
+            // The place comes from a calculation and may be some metres off.
+            for site in plan.sites_in(st + on - 60., st + on + 60.) {
+                let WaysideSite::Signal(h) = site else { continue };
+                if h.reverse != reverse || !plan_head::applies(&c, h) {
+                    continue;
+                }
+                let Some(place) = plan_head::place(&c, h, false) else { continue };
+                let own = plan_head::site(&c, h, place, 3, plan_head::MAIN);
+                let post = mount::post(own.kind, own.mount).expect("a post");
+                found += 1;
+                let Some(ground) = ground_beside(&c, own.d, own.x, mount::sole(post) / 2.) else {
+                    wrong.push(format!("{line} {name} {:+.0}: no ground", own.d - st));
+                    continue;
+                };
+                deep += usize::from(ground < own.base - 0.39 - AIR);
+                let b = Batch::new(&c, &Surfaces::open(), "Signals");
+                models::draw(&b, &own, &mut |_| {});
+                let model = b.finish();
+                for plain in [false, true] {
+                    let shown = model.draws.iter().filter(|d| d.material == Mat::CEMENT && d.range.is_some_and(|r| (r.near > 0.) == plain));
+                    let foot = shown.flat_map(|d| &d.instances).map(|i| f64::from(i.columns[3][1]) - f64::from(i.columns[1][1]).abs() / 2.);
+                    let air = foot.fold(f64::INFINITY, f64::min) - c.frame(own.d).y - ground;
+                    println!("{line} {name} {:+.0} at {:.2}, plain {plain}: ground {ground:.2}, {air:.2} m of air", own.d - st, own.x);
+                    if air > AIR {
+                        wrong.push(format!("{line} {name} {:+.0}, plain {plain}: {air:.2}", own.d - st));
+                    }
+                }
+            }
+            assert!(found > 0, "no signal: {line} {name}");
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        assert!(deep > 0);
+    }
+    /// The plain drain, on the side without the cables, and the fence.
+    #[test]
+    fn drain_and_fence_end_where_the_shoulder_does() {
+        let mut left_out = 0.;
+        for (line, name, from, to) in [("Ki", "능곡", 540., 780.), ("Ki", "곡산", 1440., 1560.), ("K1S", "영등포", 960., 1440.)] {
+            let c = course(line);
+            let st = at(&c, name);
+            for side in [-1., 1.] {
+                let outer = |d: f64| outer_axis(&c, d, side);
+                for (x, foot) in [(2.91, -0.42), (4.035, -1.575)] {
+                    let parts = carried(&c, st + from, st + to, side, &outer, x, foot);
+                    let kept: f64 = parts.iter().map(|(u, v)| v - u).sum();
+                    println!("{line} {name} {side:+}, {x}: {kept:.0} of {:.0} m", to - from);
+                    left_out += to - from - kept;
+                    for (u, v) in parts {
+                        for d in js::through(u, v, 0.5) {
+                            let level = shoulder_level(&c, d, d + 0.2, side, &outer, x);
+                            assert!(foot - level < AIR + 0.05, "{line} {name} {:+.1}: {level}", d - st);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(left_out > 0.);
+    }
     #[test]
     fn drains_are_drawn_in_the_three_cuttings() {
         let c = course("Kh");
@@ -390,7 +560,7 @@ mod tests {
         let c = course("K1");
         let _land = landed(&c);
         let d = at(&c, "오류동");
-        let found = feet(&c, [d - 200., d - 150.]);
+        let found = feet(&c, [d + 100., d + 150.]);
         if found.len() != 1 {
             wrong.push(format!("오류동: {found:?}"));
         }

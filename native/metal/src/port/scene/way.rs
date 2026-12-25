@@ -34,6 +34,7 @@ use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
     PierSite, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, bank_foot, rail_pier_site, rail_viaduct, suburban_bank,
+    carried,
 };
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
 use super::seongsu::junction_tracks;
@@ -1761,17 +1762,20 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             // The side with the cables has the modelled trough and its cases.
             if !super::props::placing::shoulder(b, a, z, side, x0) {
                 let q = side * 2.69;
-                b.sweep_with(
-                    Mat::CEMENT,
-                    a,
-                    z,
-                    &[P(q - 0.22, -0.42), P(q - 0.22, -0.19), P(q + 0.22, -0.19), P(q + 0.22, -0.42)],
-                    0xb5afa1,
-                    1.,
-                    2.,
-                    Sweep { shift: Some(x0), ..Sweep::default() },
-                );
-                interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
+                // It ends where a lower road beside the bank leaves no shoulder for it.
+                for (u, v) in carried(c, a, z, side, x0, 2.69 + 0.22, -0.42) {
+                    b.sweep_with(
+                        Mat::CEMENT,
+                        u,
+                        v,
+                        &[P(q - 0.22, -0.42), P(q - 0.22, -0.19), P(q + 0.22, -0.19), P(q + 0.22, -0.42)],
+                        0xb5afa1,
+                        1.,
+                        2.,
+                        Sweep { shift: Some(x0), ..Sweep::default() },
+                    );
+                    interval(u, v, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
+                }
             }
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
@@ -1782,7 +1786,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 Some(r) => vec![(u, js::min(v, r.first)), (js::max(u, r.last), v)],
                 None => vec![(u, v)],
             };
-            for (a1, z1) in fenced.into_iter().flat_map(beside).filter(|(u, v)| v > u).flat_map(clear) {
+            // Its posts go down to 1.575 m below the rail.
+            let founded = |(u, v)| carried(c, u, v, side, x0, FENCE + 0.035, -1.575);
+            for (a1, z1) in fenced.into_iter().flat_map(beside).filter(|(u, v)| v > u).flat_map(clear).flat_map(founded) {
                 interval(a1, z1, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + side * FENCE, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
                 for y in [-0.44, 0.03, 0.48] {
                     let x = side * FENCE;
@@ -3059,7 +3065,9 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
         if north_yard_portal(b, d) {
             return;
         }
-        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| lower(*i)).map(|(_, x)| *x).collect();
+        // The Gyeongui–Jungang Line climbs on its own portals; a beam of the yard would hang in front of its trains.
+        let held = |i: usize| lower(i) && !(jungang && matches!(i, 6 | 7));
+        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| held(*i)).map(|(_, x)| *x).collect();
         if deck {
             han_support(b, d, &p);
         } else {

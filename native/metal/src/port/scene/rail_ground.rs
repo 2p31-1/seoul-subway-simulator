@@ -13,6 +13,7 @@ use super::seoul_facades::tree;
 pub use super::turnout::Axis;
 use super::turnout::platform_access;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
+use super::way::outer_axis;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::seoul::map::l1::open_roads;
@@ -543,6 +544,70 @@ fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
     points
 }
 
+/// The gravel shoulder of `suburban_bank`, from the outermost track.
+static SHOULDER: [ProfilePoint; 5] = [P3(1.72, -0.31, 0.55), P(2.53, -0.44), P(3.06, -0.48), P3(4.8, -1.64, 0.56), P3(5.9, -3.32, 0.52)];
+/// The same from its upper edge, for `before_low_roads`.
+static GRAVEL: [ProfilePoint; 5] = [P(0., -0.31), P(0.81, -0.44), P(1.34, -0.48), P(3.08, -1.64), P(4.18, -3.32)];
+/// Lowest level of that shoulder between `a` and `z`, `x` metres outside of the
+/// outermost track. It is narrower above a neighbouring road that lies lower.
+/// Not for the wall past Hannam, which carries nothing on its shoulder.
+pub(crate) fn shoulder_level(c: &Course, a: f64, z: f64, side: f64, outer: Axis, x: f64) -> f64 {
+    let top = SHOULDER[0][0];
+    let edge = |d: f64| outer(d) + side * top;
+    let clear = before_low_roads(c, a, z, side, &edge, &GRAVEL, -0.6);
+    let level = |d: f64| {
+        let x = top + (x - top) / clear(d);
+        SHOULDER.windows(2).find(|p| x <= p[1][0]).map_or(f64::NEG_INFINITY, |p| p[0][1] + (p[1][1] - p[0][1]) * (x - p[0][0]) / (p[1][0] - p[0][0]))
+    };
+    js::through(a, z, 1.).map(level).fold(f64::INFINITY, js::min)
+}
+/// More air than this under a thing on the shoulder shows.
+pub(crate) const AIR: f64 = 0.08;
+/// The parts of `a`..`z` where that shoulder reaches under something that runs
+/// along the track with its outer edge at `x` and its foot at `foot`.
+pub(crate) fn carried(c: &Course, a: f64, z: f64, side: f64, outer: Axis, x: f64, foot: f64) -> Vec<(f64, f64)> {
+    // The shoulder is drawn in pieces of about this length.
+    const PIECE: f64 = 2.5;
+    let lies = |u: f64, v: f64| shoulder_level(c, u - 0.5, v + 0.5, side, outer, x) > foot - AIR;
+    if lies(a, z) {
+        return vec![(a, z)];
+    }
+    let n = js::ceil((z - a) / PIECE);
+    let mut out: Vec<(f64, f64)> = vec![];
+    for i in js::range(0., n) {
+        let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
+        if !lies(u, v) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if u - last.1 < 0.01 => last.1 = v,
+            _ => out.push((u, v)),
+        }
+    }
+    out
+}
+/// Ground under the outer edge of a post at `x`, `half` its width, below the
+/// rail: the shoulder, or the bed of the lower road that leaves no room for it.
+/// None between the tracks, on a bridge and in a tunnel.
+pub(crate) fn ground_beside(c: &Course, d: f64, x: f64, half: f64) -> Option<f64> {
+    /// From the rail down to the stones of a road.
+    const BED: f64 = 0.5;
+    /// How far off a road is looked for.
+    const REACH: f64 = 7.;
+    if c.tunnel(d) || rail_decks(c).iter().any(|s| d > s.a - 3. && d < s.z + 3.) {
+        return None;
+    }
+    let side = [-1., 1.].into_iter().find(|s| (x - outer_axis(c, d, *s)) * s > 0.)?;
+    let outer = |d: f64| outer_axis(c, d, side);
+    let bank = shoulder_level(c, d - 0.1, d + 0.1, side, &outer, js::abs(x - outer(d)) + half);
+    let others = neighbour_roads(c, d - 0.1, d + 0.1).into_iter().map(|r| [r.axis(c, d), r.rise(c, d)]);
+    let beds = others
+        .chain(open_roads(c, d).into_iter().flatten())
+        .filter(|[axis, up]| (0. ..REACH).contains(&((axis - x) * side)) && (-9.5..-0.6).contains(up))
+        .map(|[_, up]| up - BED);
+    Some(beds.fold(bank, js::max)).filter(|y| y.is_finite())
+}
+
 // Preserve the gravel shoulder and its shrubs. Below them continue with
 // grassed benches instead of stretching the last few metres of gravel into
 // a vertical face where the DEM falls away (Sindundoyechon, Jeongok).
@@ -565,9 +630,8 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
             js::max(0.004, js::min(smoothstep(275., 410., (d - st.d) * c.dir), (space - 1.72) / 11.68))
         }
     });
-    let gravel = [P(0., -0.31), P(0.81, -0.44), P(1.34, -0.48), P(3.08, -1.64), P(4.18, -3.32)];
     let edge = |d: f64| outer(d) + side * 1.72;
-    let clear = before_low_roads(c, a, z, side, &edge, &gravel, -0.6);
+    let clear = before_low_roads(c, a, z, side, &edge, &GRAVEL, -0.6);
     let narrow = squeeze.is_none() && [a, mid, z].iter().any(|d| clear(*d) < 1.);
     let spread = if narrow { Some(&clear as Axis) } else { squeeze.as_ref().map(|f| f as Axis) };
     if wall.is_some() {
@@ -597,12 +661,11 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         Some(spread) => outer(d) + side * 1.72 * (1. - spread(d)),
         None => outer(d),
     };
-    let shoulder = [P3(1.72, -0.31, 0.55), P(2.53, -0.44), P(3.06, -0.48), P3(4.8, -1.64, 0.56), P3(5.9, -3.32, 0.52)];
     // On the Gyeongui-Jungang and Gyeongchun lines grass and scrub begin at
     // the edge of the path beside the ballast (60723, 60636, 60701).
     let green = c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf");
     let edge = Sweep { shift: Some(&shift), stretch: spread, ..Sweep::default() };
-    let gravel = if green { &shoulder[..3] } else { &shoulder[..] };
+    let gravel = if green { &SHOULDER[..3] } else { &SHOULDER[..] };
     b.sweep_with(Mat::STONE, a, z, &sided(side, gravel), 0x988b75, 2.15, 2.5, edge);
     if green {
         let grass = [P3(3.06, -0.48, 0.9), P3(4.8, -1.64, 0.96), P(5.9, -3.32)];

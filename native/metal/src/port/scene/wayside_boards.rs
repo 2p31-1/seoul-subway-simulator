@@ -3,6 +3,7 @@
 //! Faces sit just in front of opaque pressed-metal backs. Transparent
 //! corners allow discs and ovals to keep their outline at long range.
 use super::geometry::{Batch, PI, WHITE as PLAIN};
+use super::rail_ground::{AIR, ground_beside};
 use super::wayside_plan::{Control, Marker, MarkerKind, PowerAction, Signal, SignalRole};
 use crate::canvas::{Align, Baseline, Font, Gradient, Outline, Pen, Stack, canvas_map, css};
 use crate::geom::rgb;
@@ -328,6 +329,16 @@ fn image(b: &Batch, m: &Marker) -> Mat {
     };
     board.key(b)
 }
+/// Concrete under a post whose foot, `wide` metres square, ends at `foot`, where
+/// a lower road beside the bank takes the shoulder away under it.
+fn footing(b: &Batch, d: f64, x: f64, foot: f64, wide: f64) {
+    /// How far it goes into the ground. An estimate.
+    const DEEP: f64 = 0.15;
+    if let Some(ground) = ground_beside(&b.course, d, x, wide / 2.).filter(|y| *y < foot - AIR) {
+        let low = ground - DEEP;
+        b.box_(Mat::CEMENT, d, x, (foot + low) / 2., wide, foot - low, wide, 0x999892);
+    }
+}
 pub fn marker(b: &Batch, m: &Marker, x: f64) {
     let d = m.post.unwrap_or(m.d);
     let tube = b.course.tunnel(d);
@@ -352,10 +363,12 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
     };
     let sign = image(b, m);
     if matches!(m.kind, MarkerKind::Speed { .. }) && !tube && super::props::placing::speed_post(b, d, x) {
+        footing(b, d, x, -0.44, 0.32);
         b.face(sign, d - 0.052, x, y, w, h, 0., PLAIN, 0.);
         return;
     }
     b.box_(Mat::CEMENT, d, x, -0.216, 0.244, 0.446, 0.246, 0x999892);
+    footing(b, d, x, -0.439, 0.244);
     if let MarkerKind::Curve { cant, exit, .. } = m.kind {
         b.pole(Mat::STEEL, d, x, (y - h / 2.) * 0.5, 0.036, y - h / 2. + 0.012, 0xacafb2);
         b.box_(Mat::STEEL, d, x, y, w + 0.008, h + 0.008, 0.045, 0x727b80);
@@ -373,6 +386,7 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
             && !tube
             && super::props::placing::curve_post(b, at, x)
         {
+            footing(b, at, x, -0.465, 0.24);
             b.face(Board::Stone(radius).key(b), at - 0.075, x, -0.46 + 0.54, 0.19, 0.34, 0., PLAIN, 0.);
         }
         return;
