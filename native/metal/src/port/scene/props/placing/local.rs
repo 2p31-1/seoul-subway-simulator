@@ -12,6 +12,7 @@ mod hoegi;
 mod ichon;
 mod jungnang;
 mod mangu;
+mod oksu;
 mod sangbong;
 mod sindorim;
 mod wangsimni;
@@ -41,6 +42,7 @@ static RULES: &[Rule] = &[
     ichon::RULE,
     jungnang::RULE,
     mangu::RULE,
+    oksu::RULE,
     sangbong::RULE,
     sindorim::RULE,
     wangsimni::RULE,
@@ -57,18 +59,19 @@ fn rule(p: Vector3, host: impl Fn(Host) -> bool) -> Option<&'static Rule> {
     RULES.iter().find(|r| r.station == site.station && host(r.host))
 }
 /// `free(s, half)`: room for something `s` from the pole. `put` gives the
-/// ground there and the turn that faces the street.
-pub(super) fn by_pole(b: &Batch, pole: Vector3, taken: Option<f64>, free: &dyn Fn(f64, [f64; 2]) -> bool, put: &dyn Fn(f64) -> (Vector3, f64)) {
-    let Some(r) = rule(pole, |h| h == Host::Pole) else { return };
+/// ground there and the turn that faces the street. True if it stands.
+pub(super) fn by_pole(b: &Batch, pole: Vector3, taken: Option<f64>, free: &dyn Fn(f64, [f64; 2]) -> bool, put: &dyn Fn(f64) -> (Vector3, f64)) -> bool {
+    let Some(r) = rule(pole, |h| h == Host::Pole) else { return false };
     let seed = seed(pole);
     if !chance(seed, 9, r.share) {
-        return;
+        return false;
     }
     let first = if seed & 4 == 0 { r.beside } else { -r.beside };
     let sides = [first, -first].into_iter().filter(|s| taken.is_none_or(|t| t * s < 0.));
-    let Some(s) = sides.into_iter().find(|s| free(*s, r.half)) else { return };
+    let Some(s) = sides.into_iter().find(|s| free(*s, r.half)) else { return false };
     let (p, yaw) = put(s);
     add_detail(b, p, "Local street things", |b, lod: Lod| (r.draw)(b, p, yaw, seed, lod));
+    true
 }
 /// On a pavement beside a lamp, on the side away from the refuse if there is
 /// any. `height` is that of the paving over the road.

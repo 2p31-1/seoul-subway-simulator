@@ -43,16 +43,17 @@ use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::js::round;
 use crate::material::Surfaces;
 use crate::model::{ModelId, SceneSink};
+use crate::seoul::map::l1::platform_road;
 use crate::simulation::ARRIVAL_WINDOW;
 use crate::train::airport_interior::AIRPORT_BENCH;
-use crate::train::express_interior::{PLACES, ROWS, row};
+use crate::train::express_interior::{PLACES, ROWS, row, rows};
 use crate::train::line5::line_five_bench;
 use crate::train::saloon_profile::{
     SeatKind, has_long_bench, light_rail_profile, moulded_seat, saloon_profile, seat_kind,
 };
 use crate::train::shell::car_space;
 use crate::train::straps::straps;
-use crate::train::fleet::TrainSpec;
+use crate::train::fleet::{TrainSpec, door_of, is_turned};
 use crate::train::seated_load::{Person, Stock, priority_plan, seat_density, seat_plan};
 use crowd::Crowd;
 use gait::Route;
@@ -121,10 +122,17 @@ fn straps_of(spec: &TrainSpec, car: usize, rear: bool) -> Vec<V3> {
 #[derive(Clone, Copy)]
 pub struct Coaches<'a> {
     pub cars: &'a [Carriage],
+    /// Of a leading car.
     pub doors: &'a [f64],
     pub width: f64,
     pub floor: f64,
     pub length: f64,
+}
+impl Coaches<'_> {
+    /// The middle of a door in the space of its carriage.
+    fn door(&self, coach: usize, k: usize) -> f64 {
+        door_of(self.doors, is_turned(coach, self.cars.len()), k)
+    }
 }
 
 /// The car the player is in or one next to it, as seen from the former.
@@ -389,6 +397,12 @@ impl Passengers {
         };
         self.seat_load = Some(density);
         let movement = self.boarding.update(s, st, t.cars.len() * t.doors.len(), load, end_time);
+        if c.line.train.code == "KeX"
+            && let Some(door) = self.boarding.doors.last_mut()
+        {
+            // Only luggage goes through this one.
+            (door.aboard, door.entering, door.waiting, door.leaving) = (None, None, None, false);
+        }
         let now = s.elapsed + end_time;
         // How far the eye is from the middle of a car, and whether it is in it.
         let gap = |i: usize| eye.distance_to(*Vector3::default().set_from_matrix_position(t.cars[i].world));
@@ -506,7 +520,8 @@ impl Passengers {
         } else {
             for (seating, seated) in close_by {
                 if !self.unloading.iter().any(|u| u.0 == seating.car) {
-                    self.unloading.push((seating.car, terminal_queue(seated, t.doors)));
+                    let doors: Vec<f64> = (0..t.doors.len()).map(|k| t.door(seating.car, k)).collect();
+                    self.unloading.push((seating.car, terminal_queue(seated, &doors)));
                 }
             }
             for (coach, queue) in &mut self.unloading {
@@ -526,7 +541,7 @@ impl Passengers {
                         street.put(&l, &act::rising(&l, now, age / q.rise), at, facing, 0.48);
                         continue;
                     }
-                    let dz = t.doors[q.door];
+                    let dz = t.door(coach, q.door);
                     let d = chainage(coach, dz);
                     let x = sign * platform_lane(&access, st.edge, r.rider.id);
                     let lasts = q.at_door - q.start - q.rise + x.abs() / q.pace;
@@ -576,7 +591,7 @@ impl Passengers {
         // towards the end of the car, but the wall of a cab is close to the
         // first and the last door of the train.
         let doorway = |i: usize| {
-            let dz = t.doors[i % t.doors.len()];
+            let dz = t.door(i / t.doors.len(), i % t.doors.len());
             (dz, if (dz < 0.) == (i == 0 || i == last_door) { 1. } else { -1. })
         };
         for (i, d) in self.boarding.doors.iter().enumerate() {
@@ -616,7 +631,9 @@ impl Passengers {
             }
             // Those who wait face the train from beside the doors.
             let queue = |lane: f64| {
-                let p = c.place(distance + lane * 1.03, sign * (st.edge + 1.04), platform);
+                let at = distance + lane * 1.03;
+                // An express on an outer loop has the road of the local between itself and them.
+                let p = c.place(at, sign * (st.edge + 1.04) + platform_road(c, at) * c.layout_sign(at), platform);
                 ([p.x, p.y, p.z], p.yaw - sign * (PI / 2. + lane * 0.64))
             };
             if let Some(r) = &d.entering {
@@ -719,8 +736,9 @@ impl Passengers {
             let l = known(&w.rider);
             let trip = street.trip(w.rider.who, || {
                 // Its beginning was not seen. Straight out of the door.
-                let dz = t.doors[w.door % t.doors.len()];
-                let d = c.shift(c.car(station.d + w.offset, (w.door / t.doors.len()) as f64), -dz);
+                let coach = w.door / t.doors.len();
+                let dz = t.door(coach, w.door % t.doors.len());
+                let d = c.shift(c.car(station.d + w.offset, coach as f64), -dz);
                 let x = c.door_side(station) * platform_lane(exits, station.edge, w.rider.id);
                 let way = Route::new(vec![place(d, x * 0.3), place(d, x)]);
                 let mut trip = Trip::outside(way, act::step(&l), exits, Outside { d, x, id: w.rider.id });
@@ -777,7 +795,7 @@ fn row_riders(car: usize, rear: bool, density: f64) -> Vec<SeatedRider> {
             for k in 0..ROWS {
                 for x in PLACES {
                     who += 1;
-                    let Some(person) = next.next(true) else { continue };
+                    let Some(person) = next.next(rows(end, rear).contains(&k)) else { continue };
                     // There are no seats kept for the old, who sit among the others.
                     let old = who % 7 == 3;
                     let id = person.style as usize % if old { 2 } else { 8 } + if old { 8 } else { 0 };

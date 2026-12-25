@@ -10,8 +10,6 @@ pub mod layout;
 pub mod page;
 pub mod paint;
 pub mod pass;
-#[cfg(all(test, feature = "web-oracle"))]
-mod reference;
 #[cfg(feature = "web-oracle")]
 pub mod script;
 pub mod style;

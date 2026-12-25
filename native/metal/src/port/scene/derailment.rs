@@ -114,6 +114,8 @@ fn flat(x: f64, z: f64) -> f64 {
 
 /// On a viaduct or a bridge.
 pub fn elevated(c: &Course, d: f64) -> bool {
+    // 상판은 기준 선형에 짓는다.
+    let (c, d) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
     rail_decks(c).iter().any(|s| d > s.a && d < s.z) || spans(c).iter().any(|s| d > s.a && d < s.b)
 }
 /// Both shoulders of rail_ground.rs, whichever is higher: metres beyond the
@@ -778,79 +780,4 @@ pub fn mains(elapsed: f64) -> f64 {
 /// The few battery lamps that come on after that.
 pub fn battery(elapsed: f64) -> f64 {
     smoothstep(1.55, 2.1, elapsed)
-}
-
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course};
-
-    /// The even country of scripts/port/cases/scene/derailment.mjs, or none.
-    pub struct Country(pub bool);
-    impl Surroundings for Country {
-        fn ground(&self, x: f64, z: f64) -> f64 {
-            if self.0 { 40. + 0.004 * x - 0.003 * z } else { f64::NAN }
-        }
-        fn roof(&self, x: f64, z: f64) -> f64 {
-            if self.0 && (x / 40.).floor() % 7. == 0. && (z / 40.).floor() % 5. == 0. { 90. } else { f64::NEG_INFINITY }
-        }
-        fn beside(&self, d: f64, side: f64) -> Option<f64> {
-            (self.0 && side > 0. && (d / 100.).floor() % 9. == 0.).then_some(2.3)
-        }
-        fn siding(&self, x: f64, z: f64) -> bool {
-            self.0 && ((x + z) / 25.).floor() % 3. == 0.
-        }
-        fn woods(&self, x: f64, z: f64) -> bool {
-            self.0 && ((x - z) / 35.).floor() % 4. == 0.
-        }
-        fn yard(&self, x: f64, z: f64) -> bool {
-            self.0 && ((x + 2. * z) / 28.).floor() % 6. == 0.
-        }
-    }
-    pub fn incident(v: &Value) -> Incident {
-        Incident {
-            cause: match v["cause"].text() {
-                "overspeed" => Cause::Overspeed,
-                "collision" => Cause::Collision,
-                _ => Cause::Buffer,
-            },
-            speed: v["speed"].num(),
-            position: v["position"].num(),
-            side: v["side"].num(),
-            car: v["car"].num() as usize,
-        }
-    }
-    #[test]
-    fn trains_fold_up_like_on_the_web() {
-        check("scene/derailment", |_, input| {
-            let c = course(input);
-            let runs = input["runs"].list().iter().map(|r| {
-                let w = Wreck::new(&c, &incident(r), &Country(r["country"].bool()));
-                let mut poses = vec![];
-                for t in input["times"].nums() {
-                    for i in 0..w.bodies() {
-                        let p = w.pose(i, t, 3.12);
-                        poses.push(Value::List(vec![p.position.into(), p.rotation.into()]));
-                    }
-                }
-                let kind = |k: Blow| format!("{k:?}").to_lowercase();
-                let blows = w.impacts.iter().map(|k| Value::List(vec![k.at.into(), k.force.into(), k.car.into(), kind(k.kind).into()]));
-                let damage = w.damage.iter().map(|d| Value::F64(vec![d.front, d.rear, d.short, d.side, d.force]));
-                let gaps = w.trampled(&c, r["position"].num(), 3.12);
-                Value::object([
-                    ("gaps", Value::List(gaps.iter().map(|g| Value::List(vec![g.side.into(), g.a.into(), g.z.into()])).collect())),
-                    ("duration", w.duration.into()),
-                    ("broken", w.broken.map_or(-1., |b| b as f64).into()),
-                    ("breaks", w.breaks.into()),
-                    ("closed", w.closed.into()),
-                    ("loose", Value::List(w.loose.iter().map(|l| (*l).into()).collect())),
-                    ("damage", Value::List(damage.collect())),
-                    ("impacts", Value::List(blows.collect())),
-                    ("poses", Value::List(poses)),
-                    ("power", Value::F64(input["times"].nums().into_iter().flat_map(|t| [mains(t), battery(t)]).collect())),
-                ])
-            });
-            Value::List(runs.collect())
-        });
-    }
 }

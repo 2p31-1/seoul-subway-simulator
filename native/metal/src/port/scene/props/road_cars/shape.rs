@@ -126,13 +126,18 @@ fn pieces(length: f64, step: f64) -> usize {
 
 /// `g` has four vertices for each panel, as `RoadKit::panel` writes them.
 pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
-    finished(g, bow(kind))
+    finished(g, bow(kind), false)
 }
 /// The same finish for a body of flat sheets.
 pub(super) fn pressed_flat(g: Geometry) -> Geometry {
-    finished(g, None)
+    finished(g, None, false)
 }
-fn finished(g: Geometry, bow: Option<Bow>) -> Geometry {
+/// The finish of a distant body. Its panels stay whole. On a car the light
+/// runs over the folds a little, so that a bonnet does not flash as one sheet.
+pub(super) fn far(g: Geometry, kind: RoadVehicle) -> Geometry {
+    finished(g, None, bow(kind).is_some())
+}
+fn finished(g: Geometry, bow: Option<Bow>, round: bool) -> Geometry {
     let ExtraData::F32(finish) = &g.extra[0].data else { panic!("finish of the fleet") };
     let single = |hex: i32| color(hex).to_array().map(|c| c as f32);
     let liveries = [0x185ec1, 0x5eb430, 0xc73443].map(single);
@@ -237,7 +242,18 @@ fn finished(g: Geometry, bow: Option<Bow>) -> Geometry {
         }
     }
     // Pressings turn by up to 60° in one fold of this mesh.
+    let rounded = round.then(|| {
+        let mut all = out.clone();
+        // Glass turns with the metal around it.
+        soften(&mut all, -0.3, |_| 0);
+        all
+    });
     soften(&mut out, 0.48, |i| groups[i]);
+    for (v, r) in out.iter_mut().zip(rounded.iter().flatten()) {
+        let n: [f32; 3] = std::array::from_fn(|i| v.normal[i] + 0.35 * r.normal[i]);
+        let l = n.iter().map(|c| c * c).sum::<f32>().sqrt();
+        v.normal = n.map(|c| c / l);
+    }
     for (v, mark) in out.iter_mut().zip(&marks) {
         // Sills and valances see the road instead of the sky.
         if mark[0] == 1. {

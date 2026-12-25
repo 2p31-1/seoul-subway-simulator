@@ -10,7 +10,6 @@
 //! 여섯째 `every_exit_can_be_entered`는 거리의 출구로 들어가 역 안에 닿고 되돌아 나오는지 본다.
 //! `every_exit_can_be_walked`는 만들다 멈추는 자리만 찾고, 어디에 닿았는지는 보지 않는다.
 //! `PLACES=K1S,Kc cargo test --release -p seoul-port --features oracle --test every_place -- --ignored --nocapture`
-//! `--features app-look`로 바꾸면 웹이 아니라 앱의 모습으로 만든다. 앱에만 있는 재질은 이렇게 해야 거친다.
 #![cfg(feature = "oracle")]
 use seoul_port::course::Course;
 use seoul_port::geom::{Vector3, v3};
@@ -19,7 +18,7 @@ use seoul_port::material::{Material, Param, kind_name, mat, program_key};
 use seoul_port::scene::concourse::station_hall;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::hall_places::{facing, hall_places, spot};
-use seoul_port::scene::land::Surface;
+use seoul_port::scene::land::{Land, Surface};
 use seoul_port::scene::passages::Arrival;
 use seoul_port::scene::passengers::gate_lines;
 use seoul_port::scene::person::Controls;
@@ -27,7 +26,7 @@ use seoul_port::scene::platform_access::{PlatformExit, platform_exits};
 use seoul_port::scene::clearance::Clearance;
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::solids::{Solids, shells};
-use seoul_port::scene::subway_entrances::{Entry, entrance_levels, entrances};
+use seoul_port::scene::subway_entrances::{Entry, at_entrance, doorstep, entrance_levels, entrances};
 use seoul_port::scene::world::RailWorld;
 use seoul_port::scene::world::stage::Stage;
 use seoul_port::scene::world::view::Mode;
@@ -682,6 +681,7 @@ fn blocked(world: &RailWorld, c: &Course, middle: f64, goal: f64) {
 
 /// 거리의 출구 앞에서 안쪽을 보고 3초, 역 안에서 다시 바깥쪽을 보고 8초 걷는다. 웹의
 /// `scripts/seoul/audit-walk.mjs`와 같은 규칙이다. 걷는 도중에 자리가 바뀌어야 지나간 것이다.
+/// 보도 높이로 올린 출구는 먼저 둘레의 보도에서 출구 앞까지 걸어 올라간다.
 /// 승강장에서 그 자리까지 걸을 수 있는지는 `every_stair_can_be_walked`가 본다.
 #[test]
 #[ignore = "takes minutes for each line"]
@@ -725,9 +725,14 @@ fn every_exit_can_be_entered() {
                     }
                 };
                 // 목표를 보며 걷는다. 다른 곳으로 이어지면 0, 아니면 남은 거리.
+                let trail = std::cell::RefCell::new(vec![]);
                 let toward = |world: &mut RailWorld, x: f64, z: f64, seconds: usize| {
-                    for _ in 0..seconds * 60 {
+                    trail.borrow_mut().clear();
+                    for frame in 0..seconds * 60 {
                         let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
+                        if frame % 12 == 0 {
+                            trail.borrow_mut().push(format!("({:.2}, {feet:.2}, {:.2})", eye.x, eye.z));
+                        }
                         world.view.flight.person.yaw = (eye.x - x).atan2(eye.z - z);
                         world.step_flight(&sim, 1. / 60., Controls { forward: true, ..Controls::default() });
                         let next = world.view.flight.person.eye;
@@ -752,6 +757,40 @@ fn every_exit_can_be_entered() {
                     let (x, z) = (person.eye.x - from.0, person.eye.z - from.2);
                     format!("앞 {:.1} 옆 {:.1} 높이 {:.1}", x * s + z * k, x * k - z * s, person.feet - from.1)
                 };
+                // 보도 높이로 올린 출구는 보도에서 걸어 올라갈 수 있어야 한다. 가로등이나
+                // 정류장이 막는 자리가 있으므로 둘레의 보도 여덟 곳까지 차례로 본다.
+                let (s, k) = e.yaw.sin_cos();
+                let at = |u: f64, v: f64| (e.x + k * u + s * v, e.z - s * u + k * v);
+                let door = at(0., -e.length / 2. - 1.);
+                let step = doorstep(&*land, e, door.0, door.1);
+                if step > land.ground(door.0, door.1) + 0.01 {
+                    println!("  출구 {name} 올림 {:.2} m, 바닥 {step:.2}", step - land.ground(door.0, door.1));
+                    let from: Vec<_> = [7., 10., 5., 13.].into_iter().flat_map(|far| (0..16).map(move |i| (far, f64::from(i) * std::f64::consts::PI / 8.)))
+                        .map(|(far, turn)| (door.0 + turn.sin() * far, door.1 + turn.cos() * far))
+                        .filter(|(x, z)| !at_entrance(*x, *z, 0.5) && land.paving(*x, *z).is_finite())
+                        .take(8)
+                        .collect();
+                    let mut left = f64::INFINITY;
+                    for (x, z) in &from {
+                        let feet = v3(*x, land.paving(*x, *z).max(land.ground(*x, *z)) + 0.2, *z);
+                        world.arrive(Arrival { feet, yaw: 0., d: way[0].d, way: None });
+                        settle(&mut world, &mut stage);
+                        let near = toward(&mut world, door.0, door.1, 7);
+                        let v = 2.6 - e.length / 2.;
+                        let inside = at(0., v);
+                        left = left.min(if near == 0. { 0. } else { toward(&mut world, inside.0, inside.1, 4) });
+                        if left == 0. {
+                            break;
+                        }
+                    }
+                    if from.is_empty() {
+                        println!("{key} {dir} {} 출구 {name} 거리에서: 둘레에 보도 없음", st.stop.name);
+                    } else {
+                        if !say("거리에서", left) {
+                            println!("  막은 것: {}", blockers(&world, &stage));
+                        }
+                    }
+                }
                 world.arrive(way[0].clone());
                 settle(&mut world, &mut stage);
                 let mouth = (e.x - e.yaw.sin() * e.length / 2., way[0].feet.y, e.z - e.yaw.cos() * e.length / 2.);
@@ -765,6 +804,8 @@ fn every_exit_can_be_entered() {
                 if !say("들어가기", left) {
                     println!("  선 자리 {began}, 멈춘 자리 {}, 출구 (x {:.2}, z {:.2}, 방향 {:.4})", seen(&world, mouth, e.yaw.sin_cos()), e.x, e.z, e.yaw);
                     println!("  막은 것: {}", blockers(&world, &stage));
+                    println!("  걸은 길(0.2초마다): {}", trail.borrow().join(" "));
+                    println!("  출구 둘레 1.5 m: {}", around(&world, &stage, (mouth.0, mouth.2), 1.5).join(", "));
                     continue;
                 }
                 settle(&mut world, &mut stage);

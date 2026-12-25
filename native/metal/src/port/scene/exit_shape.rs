@@ -2,6 +2,7 @@
 use super::geometry::Batch;
 use super::stations::exit_form::{Glaze, Site, TINTED, Totem, exit_form};
 use super::stations::lean_exits::{Lean, lean};
+use super::stations::line2_mouths::own_hood;
 use super::stations::gurae_ring::{REACH, RING_V};
 use super::stations::nine_exits::{Single, single_exit};
 use super::stations::seohae_exits;
@@ -113,6 +114,8 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
     };
     let pole = form.pole.or_else(|| find(&TOTEMS, e));
     let shape = if seohae_exits::kit(e).is_some() { Shape::Gate } else { shape };
+    // Exits with a roof of their own, see line2_mouths.rs.
+    let shape = if own_hood(e).is_some() { Shape::Plain } else { shape };
     let named = matches!(pole, Some(Totem::Sky | Totem::Aqua | Totem::Plum | Totem::Slate | Totem::Amber));
     let open = e.roof == "open";
     ExitShape {

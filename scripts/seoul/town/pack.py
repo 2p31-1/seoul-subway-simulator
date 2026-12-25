@@ -12,6 +12,10 @@ MIX=(0,0,0,0,1,1,1,2,2,3,3,4,4,5,6,7) # 마당 색의 비율. 색은 town/ground
 def shade(cls,p):
     c=p.centroid; r=(int(c.x*7)*73856093^int(c.y*7)*19349663)&0xffffffff; r=(r*2654435761>>13)&0xffff
     return MIX[r%16] if cls==0 else r%8
+def clip(p,x,z):
+    """한 칸에 든 부분. 모서리에 살짝 걸친 다각형은 빠른 자르기가 못 해서 느린 것으로 자른다."""
+    try: return clip_by_rect(p,x,z,x+TILE,z+TILE)
+    except geo.errors.GEOSException: return geo.intersection(geo.make_valid(p),geo.box(x,z,x+TILE,z+TILE))
 def pack(d):
     fi,fj=d['at']; body=[]; floors=bytearray(); mask=bytearray(32); total=dict(homes=0,covers=0,fences=0,trees=0,cars=0,stalls=0,poles=0,spans=0,things=0)
     # 5 cm로 반올림한 뒤에 고른다. 경계 바로 앞의 점이 옆 칸의 좌표로 읽히지 않게
@@ -32,7 +36,7 @@ def pack(d):
         a,b,c,e=geo.bounds(p); cls=cls|shade(cls,p)<<4
         for i in range(max(0,int(a//TILE)-fi*16),min(15,int(c//TILE)-fi*16)+1):
             for j in range(max(0,int(b//TILE)-fj*16),min(15,int(e//TILE)-fj*16)+1):
-                x,z=(fi*16+i)*TILE,(fj*16+j)*TILE; q=clip_by_rect(p,x,z,x+TILE,z+TILE)
+                x,z=(fi*16+i)*TILE,(fj*16+j)*TILE; q=clip(p,x,z)
                 for g in geo.get_parts(q):
                     if g.geom_type!='Polygon' or g.area<3: continue
                     g=tight(g)

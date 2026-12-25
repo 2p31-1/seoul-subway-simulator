@@ -1,9 +1,11 @@
 //! `src/scene/stations/under-station.ts`.
 use super::gyeongin_halls::middle;
+use super::mangwolsa_front::mangwolsa_front;
+use super::street_face::StreetFace;
 use crate::course::Platform;
 use crate::geom::Vector3;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::way::{gap_at, siding_at};
@@ -91,6 +93,8 @@ fn front_of(code: &str) -> Option<Front> {
         // Ganeung (#20629, #31609, #34334): pale panels on thick round piers.
         "109" => front([-104., 102.], 1., 0., 84., 6., [0xd2d0c7, 0x37726c, 0x3f7d78, 0x5d7580], Piers),
         // Mangwolsa (#24937, #2182): orange panels which rise in a quarter arc.
+        // They face west at the Seoul end, see `mangwolsa_front`.
+        "112" if !WEB_LOOK => front([-104., 104.], 1., 25., 40., 3.4, [0xc87038, 0xb9bbb8, 0x3f5560, 0x5e87a8], Slab),
         "112" => Front {
             swoop: true,
             ..front([-104., 104.], -1., 0., 40., 3.4, [0xc87038, 0xb9bbb8, 0x3f5560, 0x5e87a8], Slab)
@@ -188,6 +192,10 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
     // The front stands clear of the platform edge.
     let s = face;
     let edge = if s < 0. { l } else { r } + s * 0.24;
+    if code == "112" && !WEB_LOOK {
+        let front = StreetFace::new(b, at, edge, s, &axis);
+        return mangwolsa_front(&front, half, v.deep, 4.4 - front.level, pillar);
+    }
     let deep = v.deep;
     let out = edge + s * deep;
     let place = |d: f64, x: f64| axis(d) + x;
@@ -471,6 +479,8 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
     // (#37565), Mangwolsa (#36868), Tangjeong (#42590) and Sema (#37518).
     if matches!(code, "100" | "103" | "105" | "106" | "107" | "108" | "109" | "112" | "P158" | "P171" | "P173") {
         let t = if half < 10. { half + 3. } else { js::max(half * 0.72, if v.shape == Shape::Slab { 13.4 } else { 0. }) };
+        // At the same end of the front whichever way the train runs.
+        let t = if WEB_LOOK { t } else { c.dir * t };
         let x = out + s * 2.1;
         slab(Mat::GRANITE, t, x, ground + 0.12, 0.75, 0.3, 1.7, 0x8f8d88);
         slab(Mat::PAINT, t, x, ground + 3., 0.4, 5.7, 1.24, 0x2c3a4c);
