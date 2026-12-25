@@ -4139,6 +4139,7 @@
 {"id": "southp-kk-jiseok-pale", "route": "Kk", "station": "지석", "view": "free", "spot": [80, 0.3, 2.3], "yaw": 0, "tags": ["station", "south"], "note": "승강장과 선로 마감 확인"},
 {"id": "southp-kk-dunjeon-rib", "route": "Kk", "station": "둔전", "view": "free", "spot": [1870, 0.3, 2.3], "yaw": 0, "tags": ["station", "south"], "note": "승강장과 선로 마감 확인"},
 {"id": "plaza-sindun-eye", "route": "Kh", "station": "신둔도예촌", "dir": 1, "view": "free", "world": [37738, 82.3, 27812, 37724, 82, 27760], "fov": 66, "tags": ["station", "south", "plaza"], "note": "신둔도예촌역 앞마당"},
+{"id": "plaza-sindun-eye-up", "route": "Kh", "station": "신둔도예촌", "dir": -1, "view": "free", "world": [37738, 82.3, 27812, 37724, 82, 27760], "fov": 66, "tags": ["station", "south", "plaza"], "note": "신둔도예촌역 앞마당, 올라가는 방향"},
 {"id": "plaza-sindun-top", "route": "Kh", "station": "신둔도예촌", "dir": 1, "view": "free", "world": [37745, 94, 27830, 37722, 80, 27755], "fov": 66, "tags": ["station", "south", "plaza"], "note": "신둔도예촌역 앞마당"},
 {"id": "plaza-icheon-eye", "route": "Kh", "station": "이천", "dir": 1, "view": "free", "world": [41080, 71.4, 33430, 41030, 72, 33402], "fov": 66, "tags": ["station", "south", "plaza"], "note": "이천역 앞마당"},
 {"id": "plaza-icheon-top", "route": "Kh", "station": "이천", "dir": 1, "view": "free", "world": [41110, 84, 33440, 41030, 70, 33400], "fov": 66, "tags": ["station", "south", "plaza"], "note": "이천역 앞마당"},
