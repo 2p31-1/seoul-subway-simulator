@@ -473,7 +473,8 @@ fn wings(code: &str) -> Option<(u32, u32, Option<&'static str>)> {
         // 20260626 6호선 연신내역 역명판
         "614" => (0xc48841, 0xdf925c, None),
         // Digital Media City, 20191022-092436
-        "618" => (0xb06816, 0x167fbc, Some("数码媒体城")),
+        // The strip is teal over blue: 2443, 4104, 4259.
+        "618" => (0xb06816, if WEB_LOOK { 0x167fbc } else { 0x0c889c }, Some("数码媒体城")),
         // 20240810 암사역 역명판
         "810" => (0xc0607a, 0xc0607a, None),
         // 20240810 8호선 천호역 역명판
@@ -599,7 +600,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
     let up = if among(route, "5678") { HIGH_STRIP } else { 0. };
     let mut bands = vec![(2.60 + up, 0.338, line)];
     if stop.code == "618" {
-        bands.extend([(2.878 + up, 0.102, 0x167fbc), (2.81 + up, 0.033, 0x064dca)]);
+        bands.extend(if WEB_LOOK { [(2.878 + up, 0.102, 0x167fbc), (2.81 + up, 0.033, 0x064dca)] } else { [(2.895 + up, 0.068, 0x0c889c), (2.827 + up, 0.067, 0x2470c4)] });
     } else if strip != line {
         bands.push((2.86 + up, 0.138, strip));
     }
@@ -641,8 +642,8 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 p.set_fill_style(hex(strip));
                 p.fill_rect(0., 212., 1536., 49.);
                 if stop.code == "618" {
-                    p.set_fill_style(hex(0x064dca));
-                    p.fill_rect(0., 242., 1536., 12.);
+                    p.set_fill_style(hex(if WEB_LOOK { 0x064dca } else { 0x2470c4 }));
+                    p.fill_rect(0., if WEB_LOOK { 242. } else { 236. }, 1536., if WEB_LOOK { 12. } else { 25. });
                 }
             }
             // Transfer guide on the trailing side: printed on the green strip at
@@ -688,7 +689,9 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 p.fill_rect(-200., 388. - i * 20., 768., 15. - i * 1.9);
             }
             p.restore();
-            p.set_fill_style(hex(line));
+            // The names at Taereung stand on a newer coral strip (2872, 5589, 5595,
+            // 5887, 5938).
+            p.set_fill_style(hex(if !WEB_LOOK && stop.code == "645" { 0xbd6a50 } else { line }));
             p.fill_rect(0., 269., 1536., 120.);
             if !WEB_LOOK {
                 p.set_fill_style(hex(0xb4b7b6));
@@ -1651,7 +1654,10 @@ fn gongdeok_column(stop: &Stop) -> Panel {
 // station-sign-20181123-105434. Keep Jayang's current name at 728.
 fn round_column(stop: &Stop) -> Panel {
     let stop = stop.clone();
-    let war = stop.code == "628";
+    // Itaewon has the same white board without a second name (130, 2076, 2441,
+    // 3230, 33890).
+    let second = stop.code == "628";
+    let war = second || stop.code == "630";
     let hue = if war { INK } else { WHITE };
     Panel::new(0.5, 0.8, 400., 640., move |p, side, prev, next| {
         p.set_fill_style(if war { hex(0x252528) } else { hex(0x596525) });
@@ -1674,19 +1680,19 @@ fn round_column(stop: &Stop) -> Panel {
             text(p, s, x, y + 1., r * 0.86, r * 1.74, WHITE, 600, false);
         };
         number(p, 200., 95., 64., &stop.code, hex(0xbc7330));
-        text(p, if war { "삼각지" } else { "청  담" }, 200., 226., 91., 301., hue, 600, false);
-        if war {
+        text(p, if war { &*stop.name } else { "청  담" }, 200., 226., 91., 301., hue, 600, false);
+        if second {
             text(p, "(전쟁기념관)", 200., 301., 55., 331., hue, 600, false);
         }
-        text(p, &stop.en, 200., if war { 364. } else { 315. }, 43., 309., hue, 500, false);
-        if war {
+        text(p, &stop.en, 200., if second { 364. } else if war { 318. } else { 315. }, 43., 309., hue, 500, false);
+        if second {
             text(p, "(The War Memorial of Korea)", 200., 399., 22., 316., hue, 500, false);
         }
         text(
             p,
-            if war { "三角地   サムガクチ" } else { "清潭   チョンダム" },
+            if second { "三角地   サムガクチ" } else if war { readings(&stop.name).unwrap_or_default() } else { "清潭   チョンダム" },
             200.,
-            if war { 437. } else { 377. },
+            if second { 437. } else if war { 372. } else { 377. },
             29.,
             313.,
             hue,
@@ -1949,7 +1955,7 @@ pub fn column_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     if line.code.starts_with("K5") && st.stop.code == "548" {
         return Some(Panel::new(0.54, 0.486, 640., 576., gangdong));
     }
-    if (line.code == "K6" && st.stop.code == "628") || (line.code == "K7" && st.stop.code == "729") {
+    if (line.code == "K6" && (st.stop.code == "628" || !WEB_LOOK && st.stop.code == "630")) || (line.code == "K7" && st.stop.code == "729") {
         return Some(Panel { bend: line.code == "K6", ..round_column(&st.stop) });
     }
     if line.code == "K7" {

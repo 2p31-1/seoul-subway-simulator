@@ -2225,6 +2225,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     if hall.windows.is_none() {
         line2_halls::hall_walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k6_centre::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k6_west::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k3_survey::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         line2_halls::hall_pictures(b, id, hall, top, &bare);
     }
@@ -2659,6 +2661,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k1n_survey::hall(b, id, &above);
     super::stations::k7_survey::hall(b, id, &above);
     super::stations::k7_east::hall(b, id, &above);
+    super::stations::k6_end::hall(b, id, &above);
     super::stations::k1n_north::hall(b, id, &above);
     super::stations::k1n_far::hall(b, id, &above);
     super::stations::shinbundang_sites::hall(b, id, &above);

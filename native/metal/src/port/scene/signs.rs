@@ -1281,7 +1281,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     };
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
     let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && code == "K120");
-    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge || super::stations::k6_survey::block_at(route, code).is_some();
+    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge || super::stations::k6_survey::block_at(route, code).is_some() || super::stations::k6_west::bored(route, code);
     let inward = paired.then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),

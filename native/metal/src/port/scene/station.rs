@@ -1696,6 +1696,11 @@ impl Core {
             // Piers stand between the two running roads which lie side by side.
             let twice = if self.mixed && !self.isle { gap + gap_at(&self.c, st.d) } else { gap };
             form_piers(b, form, a, z, st.d, twice, y, &st.stop);
+            if form.pier.is_some() {
+                let at = |i: Option<usize>| i.and_then(|i| self.c.stations.get(i)).map(|s| &s.stop);
+                let size = super::stations::platform_form::pier_size(&self.c.line.code, form.roundel, twice);
+                super::stations::k6_east::pier_signs(b, [a, z, st.d], twice, size, &st.stop, at(st.index.checked_sub(1)), at(Some(st.index + 1)));
+            }
             form_between(b, form, a, z, st.d, twice, y);
         }
         let metro = side < 0. && self.finish.is_some() && matches!(self.c.line.code.as_bytes(), [b'K', b'1'..=b'4' | b'l', ..]);
@@ -2819,7 +2824,10 @@ impl Core {
             let sign = match &self.labels.plaque {
                 Some(plaque) if form.bore || form.stripes => {
                     let Panel { at, width, height, ref bands, .. } = **plaque;
-                    Sign { keys: [self.labels.name_for(true); 2], width, height, y: at, frame: None, bands }
+                    // The near face serves this train, the far one the train back.
+                    let own = super::stations::k6_west::bored(&self.c.line.code, &st.stop.code);
+                    let keys = if own { [false, true].map(|far| self.labels.name_inside(far, true)) } else { [self.labels.name_for(true); 2] };
+                    Sign { keys, width, height, y: at, frame: None, bands }
                 }
                 _ => {
                     let at = |i: Option<usize>| i.and_then(|i| self.c.stations.get(i)).map(|s| &s.stop);
@@ -3053,7 +3061,9 @@ impl Core {
                     None => own.unwrap_or(paint),
                 };
                 let clad = if detail.forest == Some(true) { None } else { finish.map(|p| p.clad) };
-                let seams = finish.is_some_and(|p| p.seams);
+                let red = super::stations::k6_east::joints(&self.c.line.code, &st.stop.code);
+                let seams = red.is_some() || finish.is_some_and(|p| p.seams);
+                let (joint, joint_tone, joint_wide) = red.map_or((Mat::STEEL, 0x77767a, 0.01), |c| (Mat::PAINT, c, 0.02));
                 let wide = finish.map_or(TILE_WIDTH, |p| p.tile_width);
                 let spiral = plastic.and_then(|p| p.spiral).filter(|_| round);
                 let shaft = match clad {
@@ -3223,15 +3233,15 @@ impl Core {
                         // Enamelled panels meet at open joints. Tiles run to the ceiling.
                         if !matches!(clad, Clad::Tile | Clad::Small | Clad::Brick | Clad::Marble) {
                             let n = if seams { 3. } else { 4. };
-                            for j in js::range(1., n) {
-                                pole(f + length * j / n, 0.012, 0.003, Mat::STEEL, 0x77767a);
+                            for j in js::range(if red.is_some() { 2. } else { 1. }, n) {
+                                pole(f + length * j / n, if red.is_some() { 0.02 } else { 0.012 }, 0.003, joint, joint_tone);
                             }
                         }
                         if seams && round {
                             // Two thin blades through the shaft leave four upright joints.
                             let across = (radius + 0.003) * 2.;
-                            for [w, l] in [[across, 0.01], [0.01, across]] {
-                                b.box_(Mat::STEEL, d, x, f + length / 2., w, length, l, 0x77767a);
+                            for [w, l] in [[across, joint_wide], [joint_wide, across]] {
+                                b.box_(joint, d, x, f + length / 2., w, length, l, joint_tone);
                             }
                         }
                         let plain = self.form.and_then(|form| form.band_from).unwrap_or(0.);
@@ -3922,6 +3932,8 @@ impl Core {
                 // The outside of the stair well carries the tiles of the platform wall.
                 let detail = self.details[(x > self.platform_axis) as usize];
                 let tile = detail.tile.or(self.survey.tile).unwrap_or(self.palette[0]);
+                let two = super::stations::k6_centre::standing(&self.c.line.code, &self.st.stop.code);
+                let tile = two.map_or(tile, |t| t[0]);
                 // Short lengths stay behind the tiles where the platform is curved.
                 let part = count * 0.305 / 4.;
                 for i in [0., 1., 2., 3.] {
@@ -3934,6 +3946,10 @@ impl Core {
                     stripe_flank(b, face, mid - l, mid + l, f, y);
                 } else {
                     b.sweep(self.wall_finish(), mid - l, mid + l, &[P(face, f), P(face, y)], tile, finish.wall.pitch(), 3.2);
+                    if let Some([_, dado]) = two {
+                        let low = [P(face + o * 0.003, f), P(face + o * 0.003, f + super::stations::k6_centre::DADO)];
+                        b.sweep(self.wall_finish(), mid - l, mid + l, &low, dado, finish.wall.pitch(), 3.2);
+                    }
                 }
                 b.sweep(Mat::BASE, mid - l, mid + l, &[P(face + o * 0.006, f), P(face + o * 0.006, f + 0.12)], 0x2a2829, 1., 3.2);
             } else {
@@ -4094,7 +4110,7 @@ impl Core {
                 b.box_(Mat::PAINT, d, x + o * 0.152, f + 0.432, 0.143, 0.06, 1.86, wood);
             }
             let wall = if self.mixed { x > gap_at(&self.c, self.st.d) } else { self.side < 0. || self.single };
-            if wall && !self.outdoor {
+            if wall && !self.outdoor && !super::stations::k6_east::backless(&self.c.line.code, &self.st.stop.code) {
                 b.box_(Mat::PAINT, d, x + s * 0.44, f + 0.8, 0.04, 0.15, 1.86, wood);
             }
             for o in [-0.62, 0.62] {

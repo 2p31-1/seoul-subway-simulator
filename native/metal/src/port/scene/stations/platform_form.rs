@@ -1974,6 +1974,11 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 b.rod(Mat::STEEL, b.coord(d, mid + o * 0.62, 5.22), b.coord(d, mid + o * (mid - 0.1), 5.22), 0.055, 0x7c7f80, 0.);
             }
         });
+        let lean = |h: f64| {
+            let t = js::min(1., js::max(0., (h - f - spring) / rise));
+            half * (1. - js::sqrt(1. - t * t))
+        };
+        super::k6_centre::ledges(b, r, &lean, &in_well);
         // Twin lamps follow both platform edges.
         for &Apron { left, right, .. } in r.aprons {
             let edge = if (left + right) / 2. < mid { right - 0.55 } else { left + 0.55 };
@@ -3693,7 +3698,7 @@ fn dividing_wall(b: &Batch, tone: u32, green: u32, a: f64, z: f64, x: f64, top: 
 /// of 1.1 m, piers 1.8 to 2 m long and 5.8 to 6.9 m apart (also Sadang, Seolleung,
 /// Jamsilsaenae and Sports Complex). They are about 0.6 m thick, for which the
 /// modelled tracks mostly leave no room. Estimates.
-fn pier_size(line: &str, roundel: bool, gap: f64) -> [f64; 3] {
+pub fn pier_size(line: &str, roundel: bool, gap: f64) -> [f64; 3] {
     if WEB_LOOK || line != "K2" {
         return [0.34, if roundel { 0.96 } else { 0.66 }, 5.6];
     }

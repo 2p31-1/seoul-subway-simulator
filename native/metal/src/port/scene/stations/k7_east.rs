@@ -110,7 +110,7 @@ fn yongmasan(room: &mut Room) {
 }
 
 /// Green cloth under a navy head, where the operator pins its notices.
-fn bulletin(s: &Spot) {
+pub(super) fn bulletin(s: &Spot) {
     let title = print(s.b, "Line 7 bulletin head", 768., 128., 1., |p| {
         rect(p, "#24358a", 0., 0., 768., 128.);
         write(p, "우리 역 게시판", 384., 66., 62., 700., "#fff", 700);

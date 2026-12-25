@@ -2137,6 +2137,9 @@ impl KoreanSigns {
         if matches!(&*self.line.code, "K7" | "K8") {
             return self.hub_board(p, dir);
         }
+        if super::stations::k6_end::hanger(p, &self.line, &self.s, last) {
+            return;
+        }
         if self.line.code == "Ki" {
             return self.seohae_board(p, next, last);
         }

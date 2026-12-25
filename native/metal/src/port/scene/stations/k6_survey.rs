@@ -32,14 +32,22 @@ pub fn second_name(route: &str, code: &str) -> Option<(&'static str, &'static st
         "617" => ("명지대앞", "Myongji Univ."),
         // 3869, 3916
         "619" => ("성산", "Seongsan"),
+        // 1208, 33291
+        "622" => ("세아타워", "SeAH Tower"),
         // 1210, 3903
         "624" => ("서강", "Seogang"),
         // 1215, 28909
         "625" => ("서강대앞", "Sogang Univ."),
+        // 1059, 2812, 2817, 3229, 3322
+        "629" => ("용산구청", "Yongsan-gu Office"),
         // 3991, 3992
         "639" => ("고대병원앞", "Korea Univ. Hospital"),
         // 3872
         "640" => ("종암", "Jongam"),
+        // 551, 18473, 20744
+        "641" => ("동덕여대", "Dongduk Women's Univ."),
+        // 3446, 18474, 23576
+        "642" => ("한국과학기술연구원", "KIST"),
         // 887, 3871
         "646" => ("서울여대입구", "Seoul Women's Univ."),
         // 334, 4012, 20898
@@ -197,7 +205,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
 pub fn arched(e: &Entrance) -> bool {
     !WEB_LOOK && (e.station, e.exit) == ("독바위", "1")
 }
-fn both(b: &Batch, key: Mat, [p, q, r, s]: [Vector3; 4], color: u32) {
+pub(super) fn both(b: &Batch, key: Mat, [p, q, r, s]: [Vector3; 4], color: u32) {
     b.quad(key, p, q, r, s, color, 1.);
     b.quad(key, s, r, q, p, color, 1.);
 }
@@ -252,17 +260,19 @@ pub fn arch(b: &Batch, e: &Entrance, s: &Site) -> bool {
 }
 
 /// Handrails along the ramp in front of exit 3 of Eungam (20784, 29079, 34191)
-/// and exit 4 of Gusan (24652). Someone who walks in has the local +u on the
-/// left, where the ramp lies.
+/// and exit 4 of Gusan (24652), and on both sides at exit 2 of Daeheung
+/// (20746). Someone who walks in has the local +u on the left, where the ramp
+/// of the first two lies.
 pub fn exit(b: &Batch, e: &Entrance, s: &Site) {
-    if WEB_LOOK || !matches!((e.station, e.exit), ("응암", "3") | ("구산", "4")) {
+    if WEB_LOOK || !matches!((e.station, e.exit), ("응암", "3") | ("구산", "4") | ("대흥", "2")) {
         return;
     }
     const REACH: f64 = 2.4;
     let front = -e.length / 2.;
     let steel = 0xb7bcbe;
     let edge = e.width / 2. - 0.13;
-    for u in [0.12, edge] {
+    let near = if e.station == "대흥" { -edge } else { 0.12 };
+    for u in [near, edge] {
         // The paving slopes evenly from the threshold to the pavement.
         let end = (s.ground)(u, front - e.apron[2]) + 0.05;
         if !end.is_finite() || js::abs(end) > 1.2 {

@@ -128,6 +128,7 @@ pub fn metro_pillar(line: &Line, st: &Platform) -> Option<Panel> {
     let bend = |panel: Panel| Some(Panel { bend: true, ..panel });
     match (&*line.code, &*stop.code) {
         ("K6", "610") => bend(Panel::new(0.5, 0.7, 400., 560., move |p, side, prev, next| dotted(p, &stop, side, prev, next))),
+        ("K6", "647") if !crate::material::WEB_LOOK => Some(super::k6_end::column_board(stop)),
         // Sinnae has its own boards, and the Hanam extension no such sheet.
         ("K6", "648") => None,
         ("K6", _) => bend(Panel::new(0.5, 0.68, 384., 522., move |p, side, prev, next| orange(p, &stop, side, prev, next))),

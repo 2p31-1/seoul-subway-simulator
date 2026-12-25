@@ -1017,6 +1017,7 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
     };
     // The pillar of the glass dome stands outside, by its front steps.
     let (u, v) = if listed("dome", e) { (-4.5, front - 3.2) } else { (u, v) };
+    let [u, v] = super::k6_west::pole_spot(e).unwrap_or([u, v]);
     let black = !matches!(pole, Totem::Teal | Totem::Blue);
     let amber = pole == Totem::Amber;
     let (paint, cap, solid) = pole.colours();
@@ -1060,10 +1061,11 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
             let count = e.station.chars().count() as f64;
             let (top, room) = (if amber { 282. } else if black { 320. } else { 222. }, if black { 330. } else { 300. });
             let pitch = js::min(74., room / count);
-            for (i, t) in e.station.chars().enumerate() {
+            let both = super::k6_east::pole_names(c, e, w, top);
+            for (i, t) in e.station.chars().enumerate().filter(|_| both.is_none()) {
                 text(t.encode_utf8(&mut [0; 4]), top + pitch * (i as f64 + 0.5), js::min(64., pitch * 0.92), "#f5f4ee");
             }
-            text(e.en, top + pitch * count + 30., 20., "#f5f4ee");
+            text(e.en, both.unwrap_or(top + pitch * count) + 30., 20., "#f5f4ee");
         });
         b.kit.sign(name, &Arc::new(map), 0.92);
     }
