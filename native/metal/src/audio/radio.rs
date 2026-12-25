@@ -73,6 +73,9 @@ const FASTEST: f64 = 2.;
 const LONGER: f64 = 2.5;
 /// Without a voice for so many seconds the caption has to do.
 const PATIENCE: f64 = 8.;
+/// So many lines may wait: a call, its answer, the order, the driver who
+/// repeats it, and the last word of control.
+const BEHIND: usize = 5;
 
 pub(super) struct Desk {
     speech: Speech,
@@ -137,11 +140,15 @@ impl Desk {
             return self.clear().or(order);
         }
         for (driver, text) in log.skip(self.seen) {
-            // Who calls again need not finish the call before.
+            // Who asks again says the whole order, and need not say it twice.
             if !driver {
-                self.waiting.retain(|c| c.driver);
+                self.waiting.retain(|c| c.driver || !text.ends_with(&*c.text));
             }
             self.waiting.push_back(Call { driver, text: text.into() });
+            // Without a voice for long the oldest are forgotten.
+            if self.waiting.len() > BEHIND {
+                self.waiting.pop_front();
+            }
         }
         self.seen = count;
         if how.paused
@@ -567,11 +574,38 @@ mod tests {
         assert!(cab.desk.idle() && cab.desk.speech.system(false).is_none());
     }
 
+    /// Nothing of a call is lost when all its lines come at once, as at the end
+    /// of a trip.
+    #[test]
+    fn a_whole_call_is_said_in_its_order() {
+        let log = [
+            (false, "2031열차, 관제 이상."),
+            (true, "예, 2031열차입니다."),
+            (false, "입고 준비하십시오. 이상."),
+            (true, "입고 준비, 2031열차 이상."),
+            (false, "수신 양호, 관제 이상."),
+        ];
+        let mut cab = Cab::new("K2");
+        cab.desk.hear(log.iter().copied(), HOW);
+        let said: Vec<_> = cab.desk.waiting.iter().map(|c| (c.driver, &*c.text)).collect();
+        assert_eq!(said, log);
+        cab.run(14., &log, HOW);
+        assert_eq!(cab.began.iter().filter(|b| b.1).count(), 5);
+        assert!(cab.desk.idle());
+        // Far behind, the last ones are said.
+        let mut cab = Cab::new("K2");
+        let long: Vec<_> = log.iter().chain(&log).copied().collect();
+        cab.desk.hear(long.iter().copied(), HOW);
+        assert_eq!(cab.desk.waiting.len(), BEHIND);
+        assert_eq!(cab.desk.waiting[0].text, log[0].1);
+    }
+
     #[test]
     fn trains_are_called_digit_by_digit() {
         assert_eq!(spoken("K5012 열차, 관제입니다."), "K오공일이 열차, 관제입니다.");
         assert_eq!(spoken("앞 2231열차가 350 m부터 시속 25 km 이하"), "앞 이이삼일열차가 350미터부터 시속 25킬로미터 이하");
         assert_eq!(spoken("3호차, 120초, 10 열차"), "3호차, 120초, 10 열차");
+        assert_eq!(spoken("제5012열차 기관사, 15 km 이하"), "제오공일이열차 기관사, 15킬로미터 이하");
         assert_eq!(spoken(""), "");
     }
 
@@ -587,12 +621,12 @@ mod tests {
         assert!(cab.desk.idle());
 
         // Switched off, or on fast forward: read, but never said later.
-        let more = [log[0], (false, "다시 부릅니다"), (true, "네")];
+        let more = [log[0], (false, "나오십시오. 관제입니다"), (true, "네")];
         cab.run(0.5, &more, Reception { level: 0., ..HOW });
         cab.run(0.5, &more, Reception { rate: 4., ..HOW });
         cab.run(1., &more, HOW);
         assert_eq!(cab.began.iter().filter(|b| b.1).count(), 2);
-        // The trip went back. A call replaces the call before it.
+        // The trip went back. The order is not said before its repetition.
         cab.run(4., &[], HOW);
         cab.run(4., &more[..2], HOW);
         assert_eq!(cab.began.iter().filter(|b| b.1).count(), 3);
