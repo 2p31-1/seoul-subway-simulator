@@ -502,10 +502,11 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                     level(st.d + e * (st.half - 6.), x, st.d + e * (st.half - 1.), x, 1.8);
                 }
             }
-            // Through the wide end of the hall, between its two piers.
+            // Through the wide end of the hall, to the foot of the lobby stairs.
             ("K6", "648") => {
                 let back = face.x + face.s * st.width.unwrap_or(4.4);
-                level(st.d + dir * 73.5, back - face.s * 0.7, st.d + dir * 73.5, back + face.s * 4.4, 1.8);
+                let d = st.d - dir * (st.half - 14.6);
+                level(d, back - face.s * 0.7, d, back + face.s * 4.4, 1.8);
             }
             ("K9", "901") => {
                 // On either side of the columns under the hall (gaehwa.rs).

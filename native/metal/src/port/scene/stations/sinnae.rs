@@ -7,6 +7,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{OPEN_PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
+use super::sinnae_lobby::{FOOT, Lobby, WIDE};
 
 // Pale panels with bright seams over a light stone skirting (#30556).
 const PANEL: u32 = if WEB_LOOK { 0xa9aaab } else { 0xe4e3e2 };
@@ -41,10 +42,17 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         let points: Vec<_> = points.iter().map(|&[x, y]| P(s * x, y)).collect();
         b.sweep(key, lo, hi, &points, color, 2., 3.2);
     };
-    // The wide end without a wall lies at the terminal end of the train.
-    let lobby = st.d + b.course.dir * (st.half - 23.);
-    let (lo, hi) = if ahead { (a, lobby) } else { (lobby, z) };
-    let (u, v) = if ahead { (lobby, z) } else { (a, lobby) };
+    // The wide end lies towards Bonghwasan. Seen towards it the train stands on
+    // the right (#7060), and the platform is south of the track. It meets the
+    // lobby beside the Korail house, which the map puts at that end.
+    let way = -b.course.dir;
+    let end = st.d + way * st.half;
+    let lobby = end - way * WIDE;
+    let (lo, hi) = if ahead { (lobby, z) } else { (a, lobby) };
+    let (u, v) = if ahead { (a, lobby) } else { (lobby, z) };
+    // The stairs of the lobby take the outer part of it.
+    let foot = end - way * FOOT;
+    let flat = if WEB_LOOK { [u, v] } else { [js::min(lobby, foot), js::max(lobby, foot)] };
     let deep = back + 5.4;
     let (whole, walled, wide) = ([a, z], [lo, hi], [u, v]);
 
@@ -55,7 +63,7 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
     for y in [1.02, 2.34] {
         run(Mat::BASE, walled, &[[back - 0.004, f + y], [back - 0.004, f + y + 0.016]], JOINT);
     }
-    for d in js::upto(lo + 1.2, hi, 2.4) {
+    for d in js::upto(1.2, hi - lo, 2.4).map(|t| lobby - way * t) {
         b.box_(Mat::BASE, d, s * (back - 0.002), (f + sill) / 2. + 0.09, 0.008, sill - f - 0.18, 0.016, JOINT);
     }
     run(Mat::LIGHT, walled, &[[back + 0.09, sill], [back + 0.09, head]], 0xc3cbd0);
@@ -65,23 +73,25 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         b.box_(Mat::STEEL, d, s * (back + 0.06), (sill + head) / 2., 0.06, head - sill, 0.055, 0x57595a);
     }
     // Square piers carry the roof, one to every third panel joint.
-    let piers: Vec<f64> = js::upto(lo + 4.6, hi - 1., 9.6).collect();
+    let piers: Vec<f64> = js::upto(4.6, hi - lo - 1., 9.6).map(|t| lobby - way * t).collect();
     for &d in &piers {
         b.box_(Mat::BASE, d, s * (back - 0.44), (f + roof) / 2., 0.92, roof - f, 1.3, PANEL);
         b.box_(Mat::BASE, d, s * (back - 0.44), f + 0.085, 0.95, 0.17, 1.33, SKIRTING);
     }
     // The lobby is deeper. Two free piers and dark walls frame it.
     b.sweep(OPEN_PAVING, u, v, &[P(s * back, f), P(s * deep, f)], 0xa7a198, PAVING_PITCH, 3.2);
-    run(Mat::BASE, wide, &[[deep, f], [deep, f + 3.]], DARK);
-    run(Mat::GLASS, wide, &[[deep, f + 3.], [deep, roof]], 0x9fb0b4);
+    if WEB_LOOK {
+        run(Mat::BASE, wide, &[[deep, f], [deep, f + 3.]], DARK);
+        run(Mat::GLASS, wide, &[[deep, f + 3.], [deep, roof]], 0x9fb0b4);
+    }
     for t in [0.3, 0.76] {
-        b.box_(Mat::BASE, u + (v - u) * t, s * (back + 0.1), (f + roof) / 2., 1.1, roof - f, 1.1, PANEL);
+        b.box_(Mat::BASE, lobby + way * WIDE * t, s * (back + 0.1), (f + roof) / 2., 1.1, roof - f, 1.1, PANEL);
     }
     b.box_(Mat::BASE, lobby, s * (back + deep) / 2., (f + roof) / 2., deep - back, roof - f, 0.2, PANEL);
 
     // Dark slab and joists above the services.
     run(Mat::BASE, whole, &[[far, roof], [back + 0.1, roof]], DARK);
-    run(Mat::BASE, wide, &[[back, roof], [deep, roof]], DARK);
+    run(Mat::BASE, flat, &[[back, roof], [deep, roof]], DARK);
     for d in js::upto(a + 2.4, z, 4.8) {
         b.box_(Mat::BASE, d, s * (far + back) / 2., roof - 0.17, back - far, 0.34, 0.24, 0x242628);
     }
@@ -128,8 +138,8 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
 
     // Benches of reddish brown slats on grey frames, and framed name boards.
     let plaque = labels.plaque.as_ref().unwrap();
-    for (i, d) in piers.iter().map(|d| d + 4.8).enumerate() {
-        if d > hi - 2. {
+    for (i, d) in piers.iter().map(|d| d - way * 4.8).enumerate() {
+        if js::abs(d - lobby) > hi - lo - 2. {
             continue;
         }
         if i % 2 == 0 {
@@ -146,7 +156,7 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         }
     }
     // Dark hanging signs across the platform, one in three bays.
-    for d in piers.iter().skip(1).step_by(3).map(|d| d + 2.2) {
+    for d in piers.iter().skip(1).step_by(3).map(|d| d - way * 2.2) {
         let (x, w) = (s * (middle + 0.1), 2.6);
         b.box_(Mat::RUBBER, d, x, f + 3.06, w, 0.42, 0.14, 0x232527);
         for k in [-1., 1.] {
@@ -158,7 +168,7 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
 
     // Both ends close the platform with a dark wall and a glazed door.
     for d in [a, z] {
-        let wide = if d == if ahead { z } else { a } { deep } else { back };
+        let wide = if d == if ahead { a } else { z } { if WEB_LOOK { deep } else { back + 0.1 } } else { back };
         let door = e + 1.25;
         let slab = |x0: f64, x1: f64, y0: f64, y1: f64| {
             b.box_(Mat::BASE, d, s * (x0 + x1) / 2., (y0 + y1) / 2., x1 - x0, y1 - y0, 0.16, DARK);
@@ -181,16 +191,17 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         run(Mat::BASE, whole, &[[far - 0.2, ground], [far - 0.2, roof + 0.5]], SHELL);
     } else {
         open_side(b, whole, s, far, [ground, f, roof]);
-        // The wing of the lobby stands in front of the long wall.
         shell_trim(b, walled, s, back + 0.3, ground, [sill, head, roof + 0.5]);
-        shell_trim(b, wide, s, deep + 0.2, ground, [f + 3., roof, roof + 0.42]);
+        Lobby { b, end, way, side: s, back, deep, floor: f, ground, roof }.draw();
     }
     // Estimated plain shell: the outer faces.
     run(Mat::BASE, walled, &[[back + 0.3, ground], [back + 0.3, sill]], SHELL);
     run(Mat::BASE, walled, &[[back + 0.3, head], [back + 0.3, roof + 0.5]], SHELL);
-    run(Mat::BASE, [u, v], &[[deep + 0.2, ground], [deep + 0.2, f + 3.]], SHELL);
+    if WEB_LOOK {
+        run(Mat::BASE, wide, &[[deep + 0.2, ground], [deep + 0.2, f + 3.]], SHELL);
+        run(Mat::BASE, wide, &[[back + 0.5, roof + 0.36], [deep + 0.45, roof + 0.3]], 0x6e7274);
+    }
     run(Mat::BASE, whole, &[[far - 0.45, roof + 0.5], [back + 0.55, roof + 0.36]], 0x6e7274);
-    run(Mat::BASE, [u, v], &[[back + 0.5, roof + 0.36], [deep + 0.45, roof + 0.3]], 0x6e7274);
     for d in [a, z] {
         b.box_(Mat::BASE, d, s * (far + back) / 2., roof + 0.2, back - far + 0.6, 0.5, 0.2, SHELL);
     }

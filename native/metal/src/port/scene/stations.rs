@@ -236,6 +236,7 @@ pub mod viaduct_house;
 pub mod hannam;
 pub mod sinchon;
 pub mod sinnae;
+pub mod sinnae_lobby;
 pub mod ui;
 pub mod uline;
 pub mod uline_street;
