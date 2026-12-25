@@ -127,6 +127,9 @@ fn split_at(c: &Course, d: f64) -> f64 {
     if c.line.code == "K1" && s.stop.code == "142" {
         return 1.;
     }
+    if s.stop.code == "K119" && c.line.shared {
+        return crate::seoul::map::jungnang::share((d - s.d) * c.dir);
+    }
     if s.stop.code == "K119" {
         // The toe is on a shallow diagonal, easing to parallel at the heel.
         let side = if d < s.d { -1. } else { 1. };
@@ -222,7 +225,11 @@ fn own_siding(c: &Course, d: f64) -> f64 {
     }
     // The Jungnang platform tracks are about 14.5 m apart across the two
     // mains. Their separation contracts again on the Sangbong approach.
-    let width = if s.stop.code == "K119" { 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir) } else { 4.15 };
+    let width = match s.stop.code.as_str() {
+        "K119" if c.line.shared => crate::seoul::map::jungnang::WIDTH,
+        "K119" => 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir),
+        _ => 4.15,
+    };
     let base = width * split_at(c, d);
     if s.stop.code == "907" && c.line.code.starts_with("K9") {
         return gayang_siding(s, d, base);
@@ -1783,18 +1790,21 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 return;
             }
             bank_scrub(b, a, z, side, x0);
-            let q = side * 2.69;
-            b.sweep_with(
-                Mat::CEMENT,
-                a,
-                z,
-                &[P(q - 0.22, -0.42), P(q - 0.22, -0.19), P(q + 0.22, -0.19), P(q + 0.22, -0.42)],
-                0xb5afa1,
-                1.,
-                2.,
-                Sweep { shift: Some(x0), ..Sweep::default() },
-            );
-            interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
+            // The side with the cables has the modelled trough and its cases.
+            if !super::props::placing::shoulder(b, a, z, side, x0) {
+                let q = side * 2.69;
+                b.sweep_with(
+                    Mat::CEMENT,
+                    a,
+                    z,
+                    &[P(q - 0.22, -0.42), P(q - 0.22, -0.19), P(q + 0.22, -0.19), P(q + 0.22, -0.42)],
+                    0xb5afa1,
+                    1.,
+                    2.,
+                    Sweep { shift: Some(x0), ..Sweep::default() },
+                );
+                interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
+            }
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
             for (a1, z1) in fenced.into_iter().flat_map(clear) {
@@ -1991,6 +2001,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 let [lo, hi] = ends(0.);
                 support(b, d, &[0.], lo, hi);
                 let [lo, hi] = ends(gap);
+                // The footing of the upper mast reaches down to that of the lower one.
+                let up = c.beside(d);
+                let (low, high) = (js::min(0., up) - 0.39, js::max(0., up) - 0.39);
+                b.box_(Mat::CEMENT, d, gap / 2., (low + high) / 2., 0.72, high - low, 0.8, 0xb7b4a6);
                 return b.raised(grounded, || support(b, d, &[gap], lo, hi));
             }
             let (mut lo, mut hi) = (left(d) - 2.41, right(d) + 2.41);

@@ -18,6 +18,8 @@ const MOST: f64 = 2.4;
 const LEAST: f64 = 0.06;
 /// 비탈의 끝을 땅속으로 묻는 깊이.
 const SUNK: f64 = 0.05;
+/// 이보다 낮은 비탈은 둘레의 땅과 같은 색이다.
+const LEVEL: f64 = 0.8;
 const STEP: f64 = 4.;
 
 /// 보도 한 토막의 바깥 가장자리.
@@ -84,14 +86,18 @@ pub struct Banks {
     parts: BTreeMap<Cell, Geometry>,
 }
 impl Banks {
-    fn triangle(&mut self, points: [Vector3; 3]) {
+    /// 땅의 셰이더는 가파른 면을 풀로 칠한다. 낮은 비탈은 `level`로 평지처럼 칠해 둘레와 잇는다.
+    fn triangle(&mut self, points: [Vector3; 3], level: bool) {
+        let [a, b, c] = points;
+        let up = v3(0., 1., 0.);
+        let normal = if level { up } else { *Vector3::default().cross_vectors(*b.clone().sub(a), *c.clone().sub(a)).normalize() };
         let cell = ((points[0].x / SIZE).floor() as i32, (points[0].z / SIZE).floor() as i32);
         let (x, z) = ((f64::from(cell.0) + 0.5) * SIZE, (f64::from(cell.1) + 0.5) * SIZE);
         let part = self.parts.entry(cell).or_insert_with(|| Geometry { has: Has { normal: true, uv: true, color: false }, ..Geometry::default() });
         for p in points {
             let (u, v) = (p.x - x, p.z - z);
             part.indices.push(part.vertices.len() as u32);
-            part.vertices.push(Vertex::at([u, p.y, v], [u / SIZE + 0.5, 0.5 - v / SIZE]));
+            part.vertices.push(Vertex::at([u, p.y, v], [u / SIZE + 0.5, 0.5 - v / SIZE]).with_normal([normal.x, normal.y, normal.z]));
         }
     }
     /// `low`에서 `high`까지 비탈을 놓는다.
@@ -101,7 +107,7 @@ impl Banks {
         // 비탈이 끝나는 자리의 빈 옆구리. `ahead`면 길의 앞쪽 끝이다.
         let mut close = |[top, foot]: [Vector3; 2], ahead: bool| {
             let under = v3(top.x, foot.y, top.z);
-            self.triangle(if ahead == (side.sign > 0.) { [top, foot, under] } else { [top, under, foot] });
+            self.triangle(if ahead == (side.sign > 0.) { [top, foot, under] } else { [top, under, foot] }, top.y - foot.y < LEVEL);
         };
         for (i, point) in points.iter().enumerate() {
             let Some(point) = *point else { continue };
@@ -114,8 +120,9 @@ impl Banks {
         for pair in points.windows(2) {
             let [Some(near), Some(far)] = pair else { continue };
             let [a, b, c, d] = face(side.sign, *near, *far);
-            self.triangle([a, b, c]);
-            self.triangle([a, c, d]);
+            let level = near[0].y - near[1].y < LEVEL && far[0].y - far[1].y < LEVEL;
+            self.triangle([a, b, c], level);
+            self.triangle([a, c, d], level);
         }
     }
     pub fn place(self, b: &Batch) {
@@ -126,7 +133,7 @@ impl Banks {
             let mut out = Model::default();
             let at = v3((f64::from(i) + 0.5) * SIZE, 0., (f64::from(j) + 0.5) * SIZE);
             let node = out.node(0, *Matrix4::new().make_translation(at.x, at.y, at.z));
-            out.push(Draw { node, receive_shadow: true, ..Draw::new(part.compute_vertex_normals().bound(), key) });
+            out.push(Draw { node, receive_shadow: true, ..Draw::new(part.bound(), key) });
             b.own_sign(key);
             b.append(out);
         }

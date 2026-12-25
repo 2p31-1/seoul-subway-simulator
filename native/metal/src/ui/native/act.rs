@@ -178,6 +178,13 @@ pub enum Toggle {
     Trains,
     /// Orders of the control room.
     Radio,
+    /// The same as a voice and in writing.
+    RadioVoice,
+    RadioCaptions,
+    /// Failures and other events out of the ordinary.
+    Incidents,
+    /// When the train has to be where.
+    Times,
     /// Readings for developers and reports, apart from the frame counter.
     Debug,
 }
@@ -190,6 +197,8 @@ pub enum Bar {
     Fall,
     /// How loud the radio is.
     Radio,
+    /// How far subtitles move up from their usual place.
+    Captions,
 }
 
 /// What the click on a name leads to.

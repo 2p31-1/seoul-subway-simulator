@@ -1,5 +1,5 @@
 //! Same-direction platform pairs seen in src/scene/geumjeong.ts
-use super::board_sizes::hang_board;
+use super::track_boards::hang_track_boards;
 use super::catenary::{FLIGHT_ROOM, support, support_beside, supports};
 use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
 use super::open_station::{Apron, Bench};
@@ -639,9 +639,10 @@ fn platform_end(b: &Batch, at: f64, mid: f64, f: f64, t: f64, down: bool) {
     }
 }
 
-fn communication(b: &Batch, st: &Platform, d: f64, x: f64, s: f64, f: f64, labels: &Signs, active: bool) {
-    if active {
-        hang_board(b, st, labels.led, d + 1.12, x - s * 1.36, f, 5.405, 0.);
+fn communication(b: &Batch, st: &Platform, d: f64, x: f64, [s, half]: [f64; 2], f: f64, labels: &Signs, active: bool) {
+    if active || labels.both() {
+        // The other edge has the trains of the other line, whose board shows the same calls here.
+        hang_track_boards(b, st, labels, d + 1.12, [x - half, x + half, 0.], f, &|_| 5.405, 0.);
     }
     let side = x + s * 0.422;
     b.box_(Mat::PAINT, d, side, 3.845, 0.491, 0.491, 0.068, 0x862121);
@@ -1225,7 +1226,7 @@ pub fn geumjeong_station(
                 );
             }
             if i.abs() % 6 == 2 {
-                communication(b, st, d, mid, s, f, labels, active);
+                communication(b, st, d, mid, [s, wide / 2.], f, labels, active);
             }
             if i.abs() % 3 == 0 {
                 let at = d + 2.58;
