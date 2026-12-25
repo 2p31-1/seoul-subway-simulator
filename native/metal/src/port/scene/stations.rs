@@ -83,6 +83,7 @@ pub mod hoeryong_stair;
 pub mod hwaseo_stairs;
 pub mod wolgye_exit;
 pub mod yeoncheon_house;
+pub mod dangjeong_stairs;
 pub mod doksan_front;
 pub mod geumcheon_front;
 pub mod sky_dome;
