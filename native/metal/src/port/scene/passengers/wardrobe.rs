@@ -1215,15 +1215,23 @@ fn pack(parts: &mut Figure, at: Point, size: [f64; 3], round: f64, shade: f64, s
     leaning(parts, at, size, round, shade, slack, |_| 0.)
 }
 /// The same, moved forward by `lean` at each height.
-fn leaning(parts: &mut Figure, at: Point, [w, h, d]: [f64; 3], round: f64, shade: f64, slack: f64, lean: impl Fn(f64) -> f64) -> Part<'_> {
+fn leaning(parts: &mut Figure, at: Point, size: [f64; 3], round: f64, shade: f64, slack: f64, lean: impl Fn(f64) -> f64) -> Part<'_> {
     const ROWS: usize = 40;
     const ROUND: usize = 60;
-    // Sharp folds with soft valleys between them.
-    let ridge = |v: f64| pow(1. - sin(v).abs(), 2.5);
+    let of = swollen(at, size, round, slack, lean);
     parts.surface(WHITE, ROWS, ROUND, true, |r, n| {
         // Closer together where it rounds off at both ends.
         let t = 0.5 - 0.5 * cos(PI * r as f64 / (ROWS - 1) as f64);
-        let a = TAU * n as f64 / ROUND as f64;
+        let [x, y, z, k] = of(TAU * n as f64 / ROUND as f64, t);
+        [x, y, z, shade * k]
+    })
+}
+/// The outside of a full bag, `a` round from the front and from its foot 0 to
+/// its top 1, and how bright it is there.
+fn swollen(at: Point, [w, h, d]: [f64; 3], round: f64, slack: f64, lean: impl Fn(f64) -> f64) -> impl Fn(f64, f64) -> Sample {
+    move |a, t| {
+        // Sharp folds with soft valleys between them.
+        let ridge = |v: f64| pow(1. - sin(v).abs(), 2.5);
         let edge = |v: f64| v.signum() * pow(v.abs(), round);
         // Fuller below, drawn in at the top.
         let q = pow((1. - pow((2. * t - 1.).abs(), 5.)).max(0.), 0.36) * (1. - 0.12 * t);
@@ -1239,9 +1247,41 @@ fn leaning(parts: &mut Figure, at: Point, [w, h, d]: [f64; 3], round: f64, shade
             at[0] + q * out(w, sin(a)),
             at[1] + h * t - 0.35 * hollow,
             at[2] + q * out(d, cos(a)) + lean(at[1] + h * t),
-            shade * (0.72 + 0.34 * t) * (1. - 0.10 * sin(a) * sin(a)) * (1. + 14. * fold - 3. * hollow),
+            (0.72 + 0.34 * t) * (1. - 0.10 * sin(a) * sin(a)) * (1. + 14. * fold - 3. * hollow),
         ]
-    })
+    }
+}
+/// A strip sewn on a full bag along places on it, `w` wide. In its middle runs
+/// a cord as thick as `cord`, a zip or a piping.
+fn sewn(parts: &mut Figure, of: &impl Fn(f64, f64) -> Sample, line: &[[f64; 2]], w: f64, tape: u32, cord: f64, teeth: u32) {
+    let steps = (line.len() - 1) * 5;
+    let spot = |i: usize| -> (Point, Point, Point) {
+        let on = |t: f64| {
+            let [a, y] = along(line, t.clamp(0., (line.len() - 1) as f64));
+            let [x, y, z, _] = of(a, y);
+            [x, y, z]
+        };
+        let t = i as f64 / 5.;
+        let [a, y] = along(line, t);
+        let p = |a: f64, y: f64| {
+            let [x, y, z, _] = of(a, y);
+            [x, y, z]
+        };
+        let out = rig::unit(rig::cross(rig::sub(p(a + 0.03, y), p(a - 0.03, y)), rig::sub(p(a, y + 0.01), p(a, y - 0.01))));
+        (on(t), out, rig::unit(rig::cross(rig::sub(on(t + 0.1), on(t - 0.1)), out)))
+    };
+    let rows: Vec<_> = (0..=steps).map(spot).collect();
+    // One side of it is seen from outside, whichever way the line runs.
+    parts.surface(tape, steps + 1, 4, false, |r, n| {
+        let (p, out, side) = rows[r];
+        let (x, up) = [(-0.5, -0.004), (-0.42, 0.0022), (0.42, 0.0022), (0.5, -0.004)][n];
+        let q = rig::add(p, rig::add(rig::scale(side, x * w), rig::scale(out, up)));
+        [q[0], q[1], q[2], 1.]
+    });
+    for two in rows.windows(2) {
+        let [p, q] = [&two[0], &two[1]].map(|(p, out, _)| rig::add(*p, rig::scale(*out, 0.0026)));
+        parts.limb(teeth, p, q, cord, cord);
+    }
 }
 /// The outside of a top without its folds, `a` round from the front, and
 /// the way out of it.
@@ -1306,10 +1346,25 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
         let lean = |y: f64| if straps { (outside(room, PI, y.clamp(1.22, 1.40)).0[2] - outside(room, PI, 1.22).0[2]).max(0.) } else { 0. };
         let slack = if straps { 0.006 } else { 0.020 };
         leaning(parts, [0., 0.985, z], [w, h, d], round, 1., slack, lean);
-        // A front pocket, its zip and a loop to carry it by.
-        pack(parts, [0., 1.010, z - d * 0.86], [w * 0.80, h * 0.48, 0.030], round, 0.93, 0.004);
+        // A front pocket and one for a bottle on each side.
+        let pocket = ([0., 1.010, z - d * 0.86], [w * 0.80, h * 0.48, 0.030]);
+        pack(parts, pocket.0, pocket.1, round, 0.93, 0.004);
+        for s in [-1., 1.] {
+            pack(parts, [s * w * 0.93, 0.992, z - d * 0.05], [0.020, h * 0.36, d * 0.62], 0.45, 0.62, 0.);
+        }
+        // The zip of the bag from one side over the top to the other, and
+        // that of the pocket.
         parts.next(Zone::Fixed, Grip::Bone(rig::CHEST));
-        parts.limb(0x3a3a3e, [-w * 0.68, 1.010 + h * 0.40, z - d * 0.86 - 0.028], [w * 0.68, 1.010 + h * 0.40, z - d * 0.86 - 0.028], 0.003, 0.003);
+        let (outer, front) = (swollen([0., 0.985, z], [w, h, d], round, slack, lean), swollen(pocket.0, pocket.1, round, 0.004, |_| 0.));
+        let whole = [[0.50, 0.44], [0.53, 0.60], [0.56, 0.74], [0.60, 0.85], [0.68, 0.915], [0.82, 0.94], [1., 0.945], [1.18, 0.94], [1.32, 0.915], [1.40, 0.85], [1.44, 0.74], [1.47, 0.60], [1.50, 0.44]];
+        sewn(parts, &outer, &whole.map(|[a, t]| [a * PI, t]), 0.022, 0x232326, 0.0021, 0x55565b);
+        let small = [[0.62, 0.70], [0.68, 0.80], [0.80, 0.84], [1., 0.85], [1.20, 0.84], [1.32, 0.80], [1.38, 0.70]];
+        sewn(parts, &front, &small.map(|[a, t]| [a * PI, t]), 0.018, 0x232326, 0.0018, 0x55565b);
+        // Their pulls hang where they were let go.
+        for ([x, y, z, _], long) in [(outer(1.30 * PI, 0.918), 0.030), (front(0.72 * PI, 0.815), 0.024)] {
+            parts.limb(0x8b8d92, [x, y, z - 0.005], [x, y - 0.4 * long, z - 0.007], 0.0024, 0.0020);
+            parts.limb(0x2a2a2d, [x, y - 0.4 * long, z - 0.007], [x, y - long, z - 0.006], 0.0030, 0.0026);
+        }
         parts.next(Zone::Bag, if straps { Grip::Trunk } else { Grip::Bone(rig::CHEST) });
         let loop_ = [[-0.030, 1.405, 0.6], [-0.022, 1.445, 0.5], [0.022, 1.445, 0.5], [0.030, 1.405, 0.6]].map(|[x, y, k]| [x, y, z + d * k + lean(1.40)]);
         strap(parts, &loop_, 0.016, |_| [0., 0., 1.], 0.8);
