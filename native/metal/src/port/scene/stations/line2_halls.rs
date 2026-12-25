@@ -89,6 +89,75 @@ pub fn hall_walls(b: &Batch, id: &str, hall: &Hall, top: f64, facing: Wall, runs
     }
 }
 
+/// A flat arch of brick that stands `DEEP` off the wall, over a niche of the
+/// same brick. `at` turns metres along the wall, up it and off it into the
+/// world. The real ones open into passages or stairs.
+struct Arch {
+    /// Half the width of the opening and of the whole.
+    half: f64,
+    wide: f64,
+    /// Heights of the springing, the crown and the top.
+    spring: f64,
+    crown: f64,
+    top: f64,
+    color: u32,
+}
+const DEEP: f64 = 0.26;
+fn brick_arch(b: &Batch, arch: &Arch, at: &dyn Fn(f64, f64, f64) -> Vector3) {
+    let &Arch { half, wide, spring, crown, top, color } = arch;
+    let (key, pitch) = (Wall::Brick.material(), Wall::Brick.pitch());
+    // Courses run along the wall: the picture counts them across its first axis.
+    let quad = |p: [[f64; 3]; 4], uv: &dyn Fn([f64; 3]) -> [f64; 2], light: f64| {
+        let tone = *Color::of(color).multiply_scalar(light);
+        let corners = p.map(|q| (at(q[0], q[1], q[2]), uv(q).map(|v| v / pitch)));
+        let [q, r, s, t] = corners;
+        b.quad_uv(key, [q, r, s, t], tone);
+        b.quad_uv(key, [t, s, r, q], tone);
+    };
+    let flat = |[u, h, _]: [f64; 3]| [h, u];
+    let side = |[_, h, o]: [f64; 3]| [h, o];
+    let front = |[l, r]: [f64; 2], [low, high]: [f64; 2]| quad([[l, low, DEEP], [r, low, DEEP], [r, high, DEEP], [l, high, DEEP]], &flat, 1.);
+    // The back of the niche covers the bands of the wall behind.
+    quad([[-half, 0., 0.03], [half, 0., 0.03], [half, crown, 0.03], [-half, crown, 0.03]], &flat, 0.62);
+    for s in [-1., 1.] {
+        let (l, r) = if s < 0. { (-wide, -half) } else { (half, wide) };
+        front([l, r], [0., top]);
+        for (u, high, light) in [(s * wide, top, 0.9), (s * half, spring, 0.72)] {
+            quad([[u, 0., 0.], [u, 0., DEEP], [u, high, DEEP], [u, high, 0.]], &side, light);
+        }
+    }
+    // An ellipse of twelve pieces between the piers.
+    let bend = |k: f64| {
+        let t = PI * k / 12.;
+        [-half * js::cos(t), spring + (crown - spring) * js::sin(t)]
+    };
+    for k in js::range(0., 12.) {
+        let ([u, h], [v, i]) = (bend(k), bend(k + 1.));
+        quad([[u, h, DEEP], [v, i, DEEP], [v, top, DEEP], [u, top, DEEP]], &flat, 1.);
+        let round = |[p, _, o]: [f64; 3]| [p, o];
+        quad([[u, h, 0.], [v, i, 0.], [v, i, DEEP], [u, h, DEEP]], &round, 0.6);
+        // A course of bricks on end follows the bend.
+        let out = |[p, q]: [f64; 2], by: f64| {
+            let n = [p / (half * half), (q - spring) / js::pow(crown - spring, 2.)];
+            let l = n[0].hypot(n[1]);
+            [p + n[0] / l * by, q + n[1] / l * by, DEEP + 0.014]
+        };
+        let (p, q) = ([u, h], [v, i]);
+        let along = |[p, _, _]: [f64; 3]| [p, 0.1];
+        quad([out(p, 0.), out(q, 0.), out(q, 0.2), out(p, 0.2)], &along, 0.84);
+    }
+}
+/// Bays of 4.7 m from the middle of the platform with an arch at Sadang
+/// (746, 5606, 25998, 31219).
+pub fn arched_bay(b: &Batch, id: &str, bay: f64) -> bool {
+    ours(b) && id == "226" && [-5., 3., 6.].contains(&bay)
+}
+pub fn platform_arch(b: &Batch, d: f64, x: f64, sign: f64, floor: f64, ceiling: f64) {
+    let top = js::min(ceiling, 3.3);
+    let arch = Arch { half: 1.55, wide: 2.05, spring: 1.75, crown: 2.45, top, color: 0x9c7860 };
+    brick_arch(b, &arch, &|u, h, out| b.coord(d + u, x + sign * out, floor + h));
+}
+
 /// A flat picture: `at` turns metres along it and up it into the world.
 /// Both sides are drawn, as the reader may come from either.
 struct Picture<'a> {
@@ -280,6 +349,15 @@ pub fn hall_pictures(b: &Batch, id: &str, hall: &Hall, top: f64, bare: &dyn Fn(f
     let back = Picture { b, at: &|x, h| b.coord(a + 0.018, x, y + h) };
     let mid = (left + right) / 2.;
     match id {
+        // Brick arches in a row (24544, 32813, 2949).
+        "201" => {
+            let count = js::floor((right - left - 0.4) / 4.2);
+            for i in js::range(0., count) {
+                let x = mid + (i - (count - 1.) / 2.) * 4.2;
+                let arch = Arch { half: 1.55, wide: 2.1, spring: 1.6, crown: 2.3, top: high, color: 0xa0543e };
+                brick_arch(b, &arch, &|u, h, out| b.coord(a + out, x + u, y + h));
+            }
+        }
         "217" => {
             grove(&back, [left + 0.05, right - 0.05], high);
             // Between both ways out as well.

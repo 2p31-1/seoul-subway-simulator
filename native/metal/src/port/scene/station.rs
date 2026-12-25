@@ -95,7 +95,7 @@ use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, u
 use super::stations::canopies::vendors;
 use super::stations::uline::{u_line_hall, u_line_marks, u_line_seats};
 use super::stations::jongno_posts::jongno_posts;
-use super::stations::line2_halls::platform_athletes;
+use super::stations::line2_halls::{arched_bay, platform_arch, platform_athletes};
 use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern, WallFace, WallPattern};
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
@@ -2000,6 +2000,10 @@ impl Core {
                 }
                 let index = index as f64;
                 let slot = js::round((d - st.d) / 4.7) * self.c.dir;
+                if beside && index % 3. != 1. && arched_bay(b, &st.stop.code, js::round((d - st.d) / 4.7)) {
+                    platform_arch(b, d, x, sign, f, self.form.as_ref().map_or(high - f, |form| form.height));
+                    continue;
+                }
                 let is_label = if forest { slot % 4. == 0. } else { js::abs(d - st.d) < 1. || index % 3. == 1. };
                 if ginza {
                     // A continuous charcoal wall, silver street scenes and discreet
