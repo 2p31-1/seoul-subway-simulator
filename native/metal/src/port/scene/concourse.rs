@@ -2992,7 +2992,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
 /// A darker border and bands across the open area. `landing` is where the
 /// openings in the floor end.
 fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landing: f64) {
-    let &Hall { y, a, z, gate, left, right, well: [w0, w1], .. } = hall;
+    let &Hall { y, a, z, gate, left, right, .. } = hall;
     let color = paint.shades.inlay.unwrap_or(0x77756f);
     let band = |u: f64, v: f64, l: f64, r: f64| b.sweep(stone, u, v, &[P(l, y + 0.004), P(r, y + 0.004)], color, slabs, 3.2);
     let l0 = left + 0.42;
@@ -3002,13 +3002,27 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
         Pattern::Scatter | Pattern::Plain | Pattern::Net | Pattern::Blocks | Pattern::Motley | Pattern::Lattice | Pattern::Steps | Pattern::Streaks
     );
     if !borderless {
+        // It stops at the openings of the stairs, as the floor does.
+        let mut wells: Vec<[f64; 2]> = if hall.doors { vec![] } else { hall.wells().collect() };
+        js::sort_by(&mut wells, |p, q| p[0] - q[0]);
+        let holes = hall.holes();
         for [l, r] in [[left, l0], [r0, right]] {
-            if hall.open.is_some() {
-                band(a, w0, l, r);
-                band(w1, z, l, r);
-            } else {
-                band(a, z, l, r);
+            let mut from = a;
+            for &[u, v] in &wells {
+                band(from, u, l, r);
+                let mut x = l;
+                for &[p, q] in &holes {
+                    if js::min(p, r) > x + 0.01 {
+                        band(u, v, x, js::min(p, r));
+                    }
+                    x = js::max(x, q);
+                }
+                if r > x + 0.01 {
+                    band(u, v, x, r);
+                }
+                from = v;
             }
+            band(from, z, l, r);
         }
     }
     let bands = paint.spot.is_none() && matches!(paint.pattern, Pattern::Cross | Pattern::Grid);

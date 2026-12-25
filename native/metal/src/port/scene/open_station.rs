@@ -2385,22 +2385,22 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             if super::stations::kcw_seoul::bay(b, &st.stop.code, [i, bays], [d, mid, access], [center, f, h], tube) {
                 continue;
             }
+            // The same place on the ground from either direction.
+            let bay = if c.dir > 0. { i } else { bays - 2. - i };
             // Single lit drink machines stand between the columns of Yongsan.
-            if super::stations::k4_survey::machines(b, key, [i, bays], [mid, center, f], fence, w)
+            if super::stations::k4_survey::machines(b, key, [bay, bays], [mid, center, f], fence, w)
                 || super::stations::k4_ansan::machines(b, key, [i, bays], [mid, center, f], fence, w)
             {
                 continue;
             }
             if let Some(booth) = cover.and_then(|shed| shed.booth)
                 && fence != 0.
-                && i == bays - 5.
+                && bay == bays - 5.
             {
                 waiting_booth(b, mid, center + fence * (w * 0.5 - 0.12), fence, f, booth);
                 continue;
             }
             let (route, code) = key;
-            // The same place on the ground from either direction.
-            let bay = if c.dir > 0. { i } else { bays - 2. - i };
             if fence != 0. && bay == 4. && key == ("K4", "431") {
                 platform_lift(b, mid, center, f, h - 0.2, c.dir);
                 continue;

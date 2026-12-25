@@ -2790,6 +2790,8 @@ impl Core {
         let plastic = self.finish.and_then(|_| plastic_seats(&self.c.line.code, &st.stop.code));
         let ring = plastic.and_then(|p| p.ring.as_deref());
         let twin = plastic.and_then(|p| p.twin);
+        // Fixed seats of islands, from the middle.
+        const SEATS: [f64; 4] = [-34.1, -15.5, 15.5, 34.1];
         let island_seats = s > 0. && !self.single && ring.is_none() && twin.is_none() && self.details.iter().any(|p| p.bench.is_some() || p.bench_seat_count.is_some());
         if let Some(color) = twin.filter(|_| s > 0.) {
             for off in [-46.5, -27.9, 21.7, 40.3] {
@@ -2807,7 +2809,7 @@ impl Core {
                     continue;
                 }
                 let x = if i == 0 { column + 0.22 } else { 2. * self.platform_axis - column - 0.22 };
-                for off in [-34.1, -15.5, 15.5, 34.1] {
+                for off in SEATS {
                     if js::abs(off) + 2. < st.half {
                         self.bench(st.d + off, x, if i == 0 { 1. } else { -1. });
                     }
@@ -3466,13 +3468,16 @@ impl Core {
                     self.bench(d + 3.1, full - column - s * 0.22, -s);
                 }
             }
-            if !wall_bench && divider.is_none() && i % 5. == 0. && !(plastic.is_some_and(|p| p.octagon) && i % 4. == 1.) && i < count * 2. - 1. && clear(2.06, 0.6, if isle { center + 0.07 } else { self.wall + 0.44 }) {
+            // On a single row of columns everything stands on one line.
+            let apart = |ahead: f64| !row || !island_seats || SEATS.iter().all(|o| js::abs(d + ahead - st.d - o) > 1.6);
+            let alone = !row || i % 3. != 1. && i % 4. != 2. && apart(2.06);
+            if !wall_bench && alone && divider.is_none() && i % 5. == 0. && !(plastic.is_some_and(|p| p.octagon) && i % 4. == 1.) && i < count * 2. - 1. && clear(2.06, 0.6, if isle { center + 0.07 } else { self.wall + 0.44 }) {
                 let body = finish.and_then(|p| p.vending).filter(|_| isle).unwrap_or(vending_paint(&self.c.line.code));
                 self.vending(d + 2.06, if isle { center + 0.07 } else { self.wall + 0.44 }, s, body);
                 // The machine of the other side stands beside it on one island, where
                 // the bay has neither a seat nor a map.
                 if second && isle && !paired {
-                    if i % 3. != 1. && i % 4. != 2. && clear(3.3, 0.6, center - 0.07) {
+                    if i % 3. != 1. && i % 4. != 2. && apart(3.3) && clear(3.3, 0.6, center - 0.07) {
                         self.vending(d + 3.3, center - 0.07, -s, body);
                     }
                 } else if second {
@@ -3595,13 +3600,22 @@ impl Core {
                     self.cabinet(st.d + o, if s > 0. { self.far_wall - 0.27 } else { self.wall + 0.27 }, -s);
                 } else if isle && (self.c.line.code.starts_with("K5") || self.c.line.code.starts_with("K6")) {
                     // Island lockers on lines 5 and 6 stand against a column.
-                    locker(st.d + js::round(o / 6.2) * 6.2 + 1.05, column);
+                    // The fifth bay ahead has the route map.
+                    locker(st.d + js::sign(o) * 4. * 6.2 + 1.05, column);
                 } else if isle && self.c.line.code == "K7" && !row && finish.is_some_and(|p| p.posts == Posts::All) {
                     // On line 7 the case and its end panel follow the column.
-                    locker(st.d + js::round(o / 6.2) * 6.2 + 1.6, column);
+                    locker(st.d + js::sign(o) * 4. * 6.2 + 1.6, column);
                 } else if row && s > 0. {
                     // A single row of columns stands on the same line.
-                    locker(st.d + js::round(o / 6.2) * 6.2 + 3.1, center);
+                    // So do the seats, the maps and the machines.
+                    let free = |k: &f64| {
+                        let i = k + count;
+                        let clear = if island_seats { SEATS.iter().all(|x| js::abs(k * 6.2 + 3.1 - x) > 1.6) } else { i % 3. != 1. && i % 4. != 2. };
+                        i % 5. != 0. && clear
+                    };
+                    let k = js::round(o / 6.2);
+                    let k = [k, k - 1., k + 1.].into_iter().find(free).unwrap_or(k);
+                    locker(st.d + k * 6.2 + 3.1, center);
                 } else if s > 0. {
                     locker(st.d + o, center);
                 } else {
@@ -4816,6 +4830,11 @@ impl Core {
             let mut xs = if self.stacked { vec![marker] } else { vec![marker, gap - marker] };
             if self.mixed && !self.isle {
                 xs.push(gap_at(c, st.d) + edge + 0.36);
+            }
+            // The second of two islands has both edges as well.
+            if side > 0. && self.labels.both() && matches!(st.siding.as_deref(), Some("outer" | "middle")) {
+                let right = gap_at(c, st.d);
+                xs.extend([right - gap + marker, right - marker]);
             }
             for x in xs {
                 b.pole(Mat::PAINT, d + dir * 0.5, x, floor + 1.32, 0.054, 2.62, 0x777875);
