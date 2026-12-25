@@ -1369,6 +1369,7 @@ impl SeoulLand {
             b.add(&PAVING, key, Matrix4::new().compose(p, turn, size), color);
         };
         let roof = if self.course.track.han.is_some() && y > 25. { underpass_roof(cx, cz) } else { None };
+        let roof = roof.or_else(|| super::byeongjeom_dive::roof_under(&self.course, [x, z, u, v], js::min(y, h)));
         match roof {
             Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h),
             None => draw_sidetrack_bed(b, &PAVING, &self.surface, [x, z, u, v], y, h),

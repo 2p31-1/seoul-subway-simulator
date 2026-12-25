@@ -165,6 +165,29 @@ impl<'a> Hollow<'a> {
         Some((vertices.collect(), indices))
     }
 }
+/// `x`, `z`에서 `u`, `v`까지의 배경 선로가 굴 위를 지나면 굴 지붕의 높이. 그 받침은 파낸 땅의 바닥까지가
+/// 아니라 여기까지만 내려간다.
+pub fn roof_under(c: &Course, [x, z, u, v]: [f64; 4], y: f64) -> Option<f64> {
+    /// 받침의 반너비.
+    const HALF: f64 = 2.44;
+    let (k, stop) = branch(c)?;
+    let middle = k.frame(stop + (BORE[0] + BORE[1]) / 2. * k.dir);
+    if js::hypot(&[(x + u) / 2. - middle.x, (z + v) / 2. - middle.z]) > 100. {
+        return None;
+    }
+    let length = js::max(0.01, js::hypot(&[u - x, v - z]));
+    let (nx, nz) = ((v - z) / length, (x - u) / length);
+    let n = js::ceil(length);
+    let at = |i: f64, side: f64| [x + (u - x) * i / n + nx * side, z + (v - z) * i / n + nz * side];
+    let level = |[x, z]: [f64; 2]| {
+        let (t, side) = place(k, stop, x, z)?;
+        let d = stop + t * k.dir;
+        (t > BORE[0] && t < BORE[1] && js::abs(side) < OUTER).then(|| k.frame(d).y + k.beside(d) + ROOF)
+    };
+    let points = js::range_to(0., n).into_iter().flat_map(|i| [-HALF, 0., HALF].map(|side| at(i, side)));
+    // 굴로 내려가는 선로 자신은 아니다.
+    points.filter_map(level).filter(|roof| y > roof - 1.5).reduce(js::max)
+}
 /// 굴 위를 건너는 경부선의 레일 높이. 굴의 가까이가 아니면 없다.
 pub fn crossed(c: &Course, x: f64, z: f64) -> Option<f64> {
     // 신창행의 장면에서는 그 선로들이 이 열차의 선로다.
