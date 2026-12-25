@@ -1254,6 +1254,41 @@ impl SeoulLand {
         }
         top
     }
+    /// See `Land::pavement_edges`.
+    fn edges(&self, [x0, z0, x1, z1]: [f64; 4]) -> Vec<SideTrack> {
+        let cells = |a: f64, b: f64| ((a - 50.) / 250.).floor() as i32..=((b + 50.) / 250.).floor() as i32;
+        let mut out = vec![];
+        for id in cells(x0, x1).flat_map(|i| cells(z0, z1).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
+            let r = &self.roads[id];
+            let length = r.length();
+            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || length < 1. {
+                continue;
+            }
+            let reach = r.width * 0.5 + 3.;
+            let apart = |a: f64, b: f64, low: f64, high: f64| js::max(a, b) + reach < low || js::min(a, b) - reach > high;
+            if apart(r.x, r.u, x0, x1) || apart(r.z, r.v, z0, z1) {
+                continue;
+            }
+            let Range { from, to } = marking_range(&self.roads, r);
+            let grade = self.grade.profile(id);
+            let h = (grade.a + grade.b) * 0.5;
+            let most = if r.lift == [0., 0.] { 3.8 } else { 3.25 };
+            if to - from < 0.5 || grade.blocked() || h - self.ground((r.x + r.u) * 0.5, (r.z + r.v) * 0.5) > most {
+                continue;
+            }
+            let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+            let q = r.width * 0.5 + if r.width >= 10. { 2.66 } else { 1.74 };
+            for q in [q, -q] {
+                if r.divided && q < 0. {
+                    continue;
+                }
+                let at = |t: f64| [r.x + dx * t - dz * q, r.z + dz * t + dx * q, grade.a + (grade.b - grade.a) * t / length + 0.135];
+                let ([x, z, y], [u, v, h]) = (at(from), at(to));
+                out.push(SideTrack { x, z, u, v, y, h });
+            }
+        }
+        out
+    }
     /// Below or on a bridge of a road.
     pub fn overpass(&self, x: f64, z: f64) -> bool {
         let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
@@ -1561,6 +1596,9 @@ impl Land for SeoulLand {
     }
     fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
         self.dug.contains(&[e.x.to_bits(), e.z.to_bits()])
+    }
+    fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
+        self.edges(area)
     }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         let rows = self.data.yards.get(&cell).into_iter().flatten();
