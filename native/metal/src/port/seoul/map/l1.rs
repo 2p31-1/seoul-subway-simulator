@@ -337,9 +337,9 @@ fn seodongtan_levels(c: &Course, d: f64) -> Option<Pair> {
     Some([y, y + down])
 }
 /// 구로의 갈림을 지난 신창 하행이 고가에서 내려오는 동안 상행과 본선이 땅 위에 남는 구간. 끝에서는
-/// 높이차가 0.3 m다. 광명셔틀의 하행도 그 옆에서 함께 내려온다. 기준 선형의 거리다.
+/// 높이차가 0.3 m다. 서동탄행은 그 줄기를 달리고, 광명셔틀의 하행도 그 옆에서 함께 내려온다. 기준 선형의 거리다.
 pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
-    if !matches!(&*c.line.code, "K1S" | "K1G") || !reference(c) {
+    if !matches!(&*c.line.code, "K1S" | "K1D" | "K1G") || !reference(c) {
         return None;
     }
     Some([guro_station(c)? + FORK, gasan(c)? - GASAN - 35.])

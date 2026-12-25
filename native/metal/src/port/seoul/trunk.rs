@@ -226,7 +226,15 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
         // 돌아오는 열차가 줄기의 셋째 선로에 서면, 이 열차에게는 줄기의 상행 선로가 셋째다.
         (up - gap_at(trunk, at)) * on.turn(c, d)
     };
-    if w == 1. { siding } else { mix(own(), siding, w) }
+    // 몇 미터 만에 줄기를 떠나는 곳은 지도의 선로가 바로 이어받는 이음매다. 거기서 대피선을 옮기면 옆으로 미끄러진다.
+    const JOINT: f64 = 10.;
+    if w == 1. || on.row.taper < JOINT && w >= 0.5 {
+        siding
+    } else if on.row.taper < JOINT {
+        own()
+    } else {
+        mix(own(), siding, w)
+    }
 }
 /// 옆 선로를 달리는 열차에서 줄기의 반대 선로까지. 줄기의 선로를 달리면 None.
 /// `own`은 줄기가 없을 때 반대 방향의 대피선이고, 자기 대피선이 있는 역에서 쓴다.
