@@ -23,13 +23,15 @@ const MAPPED: [&str; 3] = ["U110", "U113", "U117"];
 /// hall (1 towards Tapseok), and how far to the right of the middle of the
 /// viaduct for a train to Tapseok. The side is that of the road and the stream
 /// in the photographs, the distance an estimate that clears the pillars.
-const SINGLE: [(&str, [f64; 2]); 4] = [
+const SINGLE: [(&str, [f64; 2]); 5] = [
     // Dong-o (46003, 46004, 46006). Exit 2 lies across the stream (46001, 46015).
     ("U118", [-1., -5.65]),
     // Saemal (44740, 44743, 44746).
     ("U119", [1., 3.2]),
     // Northern Office (23834, 24780, 31137).
     ("U120", [-1., 5.5]),
+    // Hyoja (31141), measured on OpenStreetMap way 1214350817.
+    ("U121", [-1., 5.9]),
     // Tapseok (43846, 43847, 43853). The turn halfway up is left out.
     ("U125", [-1., -4.]),
 ];

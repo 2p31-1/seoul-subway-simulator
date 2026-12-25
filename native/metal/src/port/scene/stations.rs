@@ -33,6 +33,7 @@ pub mod houses_mangu;
 pub mod houses_north;
 pub mod houses_unjeong;
 pub mod house_doors_metro;
+pub mod house_doors_rest;
 pub mod lean_wall;
 pub mod gate_room;
 pub mod landing;

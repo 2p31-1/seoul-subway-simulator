@@ -65,6 +65,7 @@ static ENTRANCES: LazyLock<Vec<Entry>> =
         super::stations::k5_hanam::cover(&mut all);
         super::stations::maglev_exit::settle(&mut all);
         super::stations::house_doors_metro::settle(&mut all);
+        super::stations::house_doors_rest::settle(&mut all);
         all
     });
 static TILES: LazyLock<HashMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {
@@ -197,7 +198,7 @@ pub fn threshold(land: &(impl Land + ?Sized), e: &Entry) -> Option<f64> {
 }
 /// Entrances that other modules build whole.
 fn elsewhere(e: &Entry) -> bool {
-    yongdap_doors(e.station) || super::stations::house_doors_korail::own(e) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) || super::stations::maglev_exit::porch(e)
+    yongdap_doors(e.station) || super::stations::house_doors_korail::own(e) || super::stations::house_doors_rest::own(e) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) || super::stations::maglev_exit::porch(e)
 }
 /// Whether an entrance is built here, and not as a part of a station.
 pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {
@@ -297,6 +298,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             continue;
         }
         if elsewhere(e) {
+            super::stations::house_doors_rest::porch(b, land, e);
             continue;
         }
         if e.station == "초월" {

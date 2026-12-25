@@ -1,6 +1,7 @@
 //! src/scene/stations/uline.ts
 use super::canopies::lift;
 use super::house_doors_metro::built;
+use super::house_doors_rest::beside;
 use super::uline_street::u_line_street;
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::course::Platform;
@@ -401,7 +402,7 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
         3.2,
     );
     // No canopy stands at a listed station, so its stairs do not hang on the height of the street.
-    if full || built(&c.line.code, &st.stop.name, "") {
+    if (full || built(&c.line.code, &st.stop.name, "")) && !beside(&st.stop.name) {
         u_line_street(b, st, lo, hi, a, z, base + 0.1);
     }
 }

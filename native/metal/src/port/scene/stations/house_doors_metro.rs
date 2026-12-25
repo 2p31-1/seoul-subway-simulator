@@ -11,7 +11,7 @@ use crate::scene::subway_entrances::Entrance;
 /// x, z and the way in. The front edge lies 2.3 m before a door in a wall or
 /// 1.7 m before the lowest step, worked out from the plans of the models. On
 /// other lines the canopy stays, because nothing else shows the way in there.
-const DOORS: [(&str, &[&str], [f64; 3]); 21] = [
+const DOORS: [(&str, &[&str], [f64; 3]); 23] = [
     // Steps of the glass house (23383, 23385, 28291).
     ("신답", &["K2S"], [6138.32, -424.91, -1.0097]),
     // Door in the shops under the platforms (28309, 28310, 28314). The bay is an estimate.
@@ -37,6 +37,8 @@ const DOORS: [(&str, &[&str], [f64; 3]); 21] = [
     ("경기도청북부청사", &["Kj"], [8255.05, -20490.75, 1.8531]),
     // 43846, 43847, 43853.
     ("탑석", &["Kj"], [9805.08, -18615.06, 0.2931]),
+    // The one flight of exit 1 (31141).
+    ("효자", &["Kj"], [8756.3, -20848.08, 1.9657]),
     // Covered stairs of the EverLine (everline_access.rs), one of each station.
     // 19053.
     ("지석", &["Kk"], [14045.95, 32908.42, -0.9401]),
@@ -50,6 +52,8 @@ const DOORS: [(&str, &[&str], [f64; 3]); 21] = [
     ("삼가", &["Kk"], [16799.75, 35976.01, -2.3178]),
     // 19057.
     ("시청·용인대", &["Kk"], [17734.35, 36267.2, 1.6589]),
+    // 8655, 19079, 55204.
+    ("용인중앙시장", &["Kk"], [20439.01, 36400.21, -1.5557]),
     // 19060, 47011.
     ("보평", &["Kk"], [21277.64, 34096.41, -2.9055]),
     // 25074, 47026.
