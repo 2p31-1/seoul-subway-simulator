@@ -1793,7 +1793,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
             bank_scrub(b, a, z, side, x0);
             // The side with the cables has the modelled trough and its cases.
-            if !super::props::placing::shoulder(b, a, z, side, x0) && super::props::placing::ducted(c) {
+            if !super::props::placing::shoulder(b, a, z, side, x0) {
                 let q = side * 2.69;
                 b.sweep_with(
                     Mat::CEMENT,
