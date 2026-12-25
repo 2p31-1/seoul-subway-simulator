@@ -659,6 +659,7 @@ mod tests {
                     calls: calls(&t["calls"]),
                     reverse: t["reverse"].bool(),
                     express: t["express"].bool(),
+                    limited: false,
                 };
                 l.list().iter().map(train).collect()
             });

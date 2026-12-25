@@ -79,11 +79,8 @@ pub fn light_rail_ends(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, reverse: bool
             // No wall behind the desk: the display hangs just inside the windscreen.
             // https://2427junction.com/61a-8gp20.jpg, 8ui13.jpg, 8i116.jpg.
             g.front + 0.75
-        } else if code == "Kj" {
-            // Not through the raked glass.
-            g.shoulder + 0.12
         } else {
-            g.cab_back + 0.085
+            super::partition::ceiling_start(f, g).max(g.cab_back) + 0.085
         };
         m.box_(LINING, rgb(0xd5d9d3), [0., y, z], [width + 0.206, 0.328, 0.105]);
         m.box_(RUBBER, rgb(0x202729), [0., y, z + s * 0.054], [width + 0.041, height + 0.035, 0.015]);
@@ -298,6 +295,10 @@ fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f
             // Towards the windscreen the row ends without a panel. A pole rises from
             // the corner of the seat and sweeps back to the rail overhead, and a bar
             // joins it to the side. https://2427junction.com/61a-8gp20.jpg
+            // The one on the side of the desk would cross its gauges, so it is left out.
+            if s > 0. {
+                continue;
+            }
             let foot = z + 0.06;
             let pole: Vec<_> = js::range(0., 13.)
                 .map(|i| {

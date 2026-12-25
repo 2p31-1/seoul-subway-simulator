@@ -162,7 +162,9 @@ impl Heights {
         // 어느 노선에서 보아도 땅이 같다.
         let dug = dug(c);
         let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
+        let before = out.cut.clone();
         out.cut_railway(c, [-128., c.length + 128.]);
+        out.keep_over_bores(c, &before);
         for (o, span) in &dug {
             let own = std::mem::replace(&mut out.cut, rivers.clone());
             out.cut_railway(o, *span);
@@ -176,6 +178,7 @@ impl Heights {
         out.cut_ramp(c);
         out.cover_tunnels(c, [0., c.length], &water);
         dug.iter().for_each(|(o, span)| out.cover_tunnels(o, *span, &water));
+        out.clear_mouths(c);
         if c.line.code == "K1G" {
             // Gwangmyeong lies in a cut, open to the sky at both ends of its hall.
             // The plaza around it is level. Every triangle that touches the edge of
@@ -406,6 +409,137 @@ impl Heights {
                         let old = self.cut.get(&k).copied().unwrap_or(f64::INFINITY);
                         self.cut.insert(k, js::min_of([raw, mix(target, raw, slope), old]));
                     }
+                }
+            }
+        }
+    }
+    /// 굴 앞의 선로를 드러내려고 판 자리가 굴 위까지 번지면 굴 지붕이 땅 위로 솟고 그 위의 길이
+    /// 꺼진다. 어귀에서 24 m 넘게 들어간 굴 위의 땅은 표고대로 되돌리되, 열린 선로 위로는
+    /// 올라오지 않을 만큼만 올린다. `before`는 선로를 파기 전의 땅(강바닥)이다.
+    fn keep_over_bores(&mut self, c: &Course, before: &KeyMap<(i32, i32), f64>) {
+        const REACH: f64 = 480.;
+        let portals = portals(c);
+        let from_mouth = |d: f64| js::min_of(portals.iter().map(|p| (p - d).abs()));
+        let node = |x: f64| js::round(x / 64.) as i32;
+        // 격자점마다 가장 가까운 선로 자리.
+        let mut foot: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
+        for d in upto(0., c.length, 8.).filter(|d| from_mouth(*d) < REACH) {
+            let p = c.frame(d);
+            let (i, j) = (node(p.x), node(p.z));
+            for u in i - 2..=i + 2 {
+                for v in j - 2..=j + 2 {
+                    let r = js::hypot(&[p.x - u as f64 * 64., p.z - v as f64 * 64.]);
+                    if r <= 130. && foot.get(&(u, v)).is_none_or(|n| r < n.0) {
+                        foot.insert((u, v), (r, d));
+                    }
+                }
+            }
+        }
+        let top = proportions(c).roof + 1.45;
+        let mut raised: HashMap<(i32, i32), [f64; 2]> = HashMap::new();
+        for (&k, &(_, d)) in &foot {
+            let Some(&low) = self.cut.get(&k) else { continue };
+            let level = js::min(self.raw(k.0, k.1), before.get(&k).copied().unwrap_or(f64::INFINITY));
+            if c.tunnel(d) && from_mouth(d) >= 24. && level > low && level > c.frame(d).y + top {
+                raised.insert(k, [low, level]);
+            }
+        }
+        if raised.is_empty() {
+            return;
+        }
+        // 열린 선로의 자리에서 땅은 침목 밑에 남아야 한다. 넘치는 만큼 둘레의 점을 도로 낮춘다.
+        let mut hold = |x: f64, z: f64, limit: f64| {
+            let (i, j) = ((x / 64.).floor(), (z / 64.).floor());
+            let (u, v) = (x / 64. - i, z / 64. - j);
+            let (i, j) = (i as i32, j as i32);
+            let corners = [
+                ((i, j), (1. - u) * (1. - v)),
+                ((i + 1, j), u * (1. - v)),
+                ((i, j + 1), (1. - u) * v),
+                ((i + 1, j + 1), u * v),
+            ];
+            let added: f64 = corners.iter().filter_map(|(k, w)| raised.get(k).map(|[low, level]| w * (level - low))).sum();
+            if added <= 0. {
+                return;
+            }
+            let level: f64 = corners.iter().map(|(k, w)| w * raised.get(k).map_or_else(|| self.level(k.0, k.1), |r| r[1])).sum();
+            if level > limit {
+                let rest = js::max(0., 1. - (level - limit) / added);
+                for (k, _) in corners {
+                    if let Some([low, level]) = raised.get_mut(&k) {
+                        *level = *low + (*level - *low) * rest;
+                    }
+                }
+            }
+        };
+        let open = |o: &Course, a: f64, z: f64, hold: &mut dyn FnMut(f64, f64, f64)| {
+            for d in upto(a, z, 4.).filter(|d| *d >= 0. && *d <= o.length && !o.tunnel(*d)) {
+                let p = o.frame(d);
+                let (left, right) = (outer_axis(o, d, -1.) - 5., outer_axis(o, d, 1.) + 5.);
+                for x in [left, (left + right) / 2., right] {
+                    let q = o.place(d, x * o.layout_sign(d), 0.);
+                    hold(q.x, q.z, p.y - 1.);
+                }
+            }
+        };
+        for p in &portals {
+            open(c, p - 160., p + 160., &mut hold);
+        }
+        for row in along(c) {
+            for &[_, [u, v]] in &row.spans {
+                open(&row.course, js::min(u, v), js::max(u, v), &mut hold);
+            }
+        }
+        self.cut.extend(raised.into_iter().map(|(k, [_, level])| (k, level)));
+    }
+    /// 굴 어귀 앞의 열린 선로 위로 흙이 올라온 자리를 레일 밑까지 낮춘다. 격자가 64 m라, 굴 위의
+    /// 언덕을 이은 비탈이 어귀 앞까지 내려와 레일을 덮는다(양원과 구리 사이의 망우터널은 3 m).
+    /// 옹벽 사이는 `cut_clearance`가 따로 비우므로 건드리지 않는다.
+    fn clear_mouths(&mut self, c: &Course) {
+        const FRONT: f64 = 160.;
+        const BELOW: f64 = 1.5;
+        if c.closed_circuit() {
+            return;
+        }
+        let walled = |x: f64, z: f64, nodes: &TerrainNodes| {
+            let (i, j) = ((x / 32.).floor() as i32, (z / 32.).floor() as i32);
+            [(0, 0), (1, 0), (0, 1), (1, 1)].iter().any(|(u, v)| nodes.get(&(i + u, j + v)).is_some_and(|n| n.inside > SKY))
+        };
+        let mut spots = vec![];
+        for p in portals(c) {
+            for d in upto(p - FRONT, p + FRONT, 4.).filter(|d| *d >= 0. && *d <= c.length && !c.tunnel(*d)) {
+                let y = c.frame(d).y - BELOW;
+                let (left, right) = (outer_axis(c, d, -1.) - 3., outer_axis(c, d, 1.) + 3.);
+                for k in 0..=4 {
+                    let q = c.place(d, mix(left, right, f64::from(k) / 4.) * c.layout_sign(d), 0.);
+                    if !walled(q.x, q.z, &self.nodes) {
+                        spots.push([q.x, q.z, y]);
+                    }
+                }
+            }
+        }
+        // 한 점을 낮추면 둘레의 다른 자리도 낮아진다. 남은 만큼만 거듭 낮춘다.
+        for _ in 0..12 {
+            for &[x, z, y] in &spots {
+                let over = self.road_base(x, z) - y;
+                if over <= 0.02 {
+                    continue;
+                }
+                let (i, j) = ((x / 64.).floor(), (z / 64.).floor());
+                let (u, v) = (x / 64. - i, z / 64. - j);
+                let (i, j) = (i as i32, j as i32);
+                let corners = [
+                    ((i, j), (1. - u) * (1. - v)),
+                    ((i + 1, j), u * (1. - v)),
+                    ((i, j + 1), (1. - u) * v),
+                    ((i + 1, j + 1), u * v),
+                ];
+                // 레일보다 높은 점만 낮춘다.
+                let high: Vec<_> = corners.into_iter().filter(|(k, _)| self.level(k.0, k.1) > y).collect();
+                let share: f64 = high.iter().map(|(_, w)| w * w).sum();
+                for (k, w) in high {
+                    let level = self.level(k.0, k.1);
+                    self.cut.insert(k, js::max(y, level - over * w / share));
                 }
             }
         }

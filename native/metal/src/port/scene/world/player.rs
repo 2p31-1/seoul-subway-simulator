@@ -48,7 +48,7 @@ pub fn body(spec: &TrainSpec, cab: Vector3, passenger: Vector3) -> Body {
         floor: spec.floor,
         cab,
         passenger,
-        last_door: *spec.doors.last().unwrap(),
+        last_doors: [0, spec.count as usize - 1].map(|car| spec.ways_in(car).pop().unwrap_or(0.)),
         reach: back,
     }
 }
@@ -64,7 +64,9 @@ pub fn passages(spec: &TrainSpec, role: Role) -> [bool; 2] {
     let joined = spec.count > 1. && spec.code != "Kj";
     [joined && role != Role::Lead, joined && role != Role::Rear]
 }
-fn plan(model: &Model, spec: &TrainSpec, role: Role, standing: Vector3) -> Plan {
+/// The floor of a car, as far as people get on it.
+pub fn plan(model: &Model, spec: &TrainSpec, role: Role, body: &Body) -> Plan {
+    let standing = body.standing(if role == Role::Rear { body.cars - 1 } else { 0 });
     Plan::new(model, [spec.width, spec.length], spec.floor, passages(spec, role), [standing.x, standing.z])
 }
 const ROLES: [Role; 3] = [Role::Lead, Role::Coach, Role::Rear];
@@ -104,9 +106,9 @@ impl Player {
             turns.push(turn);
         }
         let body = body(spec, own.train.cab, own.train.passenger);
-        let lead = own.train.interior(Role::Lead).map(|model| Arc::new(plan(model, spec, Role::Lead, body.passenger)));
+        let lead = own.train.interior(Role::Lead).map(|model| Arc::new(plan(model, spec, Role::Lead, &body)));
         own.show(kit, sink);
-        let standing = body.passenger;
+        let measures = body.clone();
         let mut ground = Model::default();
         let plane = Arc::new(PlaneGeometry(&[]).bound());
         for _ in 0..body.cars {
@@ -128,7 +130,7 @@ impl Player {
                 Passengers::prepare();
                 let role = ROLES[role as usize];
                 let model = saloon(&spec, role, &coatings);
-                let plan = plan(&model, &spec, role, standing);
+                let plan = plan(&model, &spec, role, &measures);
                 (model, plan)
             }),
             plans: [lead, None, None],

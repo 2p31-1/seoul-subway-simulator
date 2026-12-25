@@ -18,9 +18,9 @@ const BLACK: f64 = rgb(0x11151a);
 const SILVER: f64 = rgb(0xc4c8cc);
 const GOLD: f64 = rgb(0xba904d);
 
-const SATIN: Finish = Finish::new([0.29, 0.35, 0.064, 2.]);
+pub const SATIN: Finish = Finish::new([0.29, 0.35, 0.064, 2.]);
 
-const LACQUER: Finish = Finish::new([0.28, 0.27, 0.052, 1.]);
+pub const LACQUER: Finish = Finish::new([0.28, 0.27, 0.052, 1.]);
 
 const CARBON: Finish = Finish::new([0.24, 0.12, 0.032, 1.]);
 

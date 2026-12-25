@@ -317,7 +317,7 @@ fn end_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         return korail_apron(m, f, front, y);
     }
     m.box_(TRIM, DARK, [0., y + 0.013, front + 0.321], [if f.code == "Ka" || f.code == "Kb" { 0.59 } else { 1.574 }, 0.26, 0.521]);
-    if !"GME".contains(&*f.code) && f.code != "Ka" && f.code != "Kb" {
+    if !"GME".contains(&*f.code) && f.code != "Ka" && f.code != "Kb" && f.code != "Kl" && f.code != "Km" {
         m.box_(RUBBER, rgb(0x090e13), [0., y - 0.186, front + 0.528], [1.841, 0.59, 0.128]);
     }
     m.box_(TRIM, FRAME, [0., y, front + 0.066], [0.417, 0.302, 0.241]);
@@ -365,6 +365,15 @@ fn end_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
                 m.box_(TRIM, rgb(0x1b2221), [d * 0.781, base + 0.028, front + 0.127], [0.931, 0.019, 0.016]);
             }
             continue;
+        }
+        if f.code == "Km" {
+            // Open steps below each corner (61a-8gp01.jpg).
+            for q in SIDES {
+                m.box_(TRIM, DARK, [d * (0.86 + q * 0.17), base - 0.27, front + 0.5], [0.025, 0.54, 0.24]);
+            }
+            for k in [0.17, 0.35, 0.53] {
+                m.box_(TRIM, rgb(0x4a4d50), [d * 0.86, base - k, front + 0.5], [0.34, 0.02, 0.24]);
+            }
         }
         if f.code == "Kl" || f.code == "Km" {
             continue;

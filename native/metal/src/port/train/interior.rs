@@ -10,7 +10,7 @@ use crate::train::gangway::{glazed_end, open_gangway, walk_through};
 use crate::train::geometry::*;
 use crate::train::light_ceiling::{light_ceiling, rail_spans, strap_clearance};
 use crate::train::light_rail_interior::{light_rail_bench, wheel_seats};
-use crate::train::partition::{cab_wall, ceiling_start, driverless, open_front};
+use crate::train::partition::{cab_wall, ceiling_start, driverless, open_front, panels_start};
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{Trim, light_rail_profile, saloon_profile};
 use crate::train::seoul_saloon::seoul_saloon;
@@ -392,8 +392,7 @@ fn light_rails(m: &CoachMesh, f: &TrainSpec, rail_x: f64, rail_y: f64, ends: UV,
 }
 
 fn overhead(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
-    // Behind the raked glass of the U Line.
-    let front = if f.code == "Kj" { g.shoulder } else { g.front };
+    let front = panels_start(f, g);
     let back = g.back;
     let ceiling = g.ceiling;
     let len = back - front;

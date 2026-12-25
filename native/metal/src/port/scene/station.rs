@@ -89,6 +89,7 @@ use super::stations::gyeongin::{loop_rail, passing_rail};
 use super::stations::platform_backs::passing_rails;
 use super::stations::ceiling_props::exit_lamp;
 use super::stations::wall_safety::{Spot, wall_safety};
+use super::stations::lean_rail::{lean_rail, lean_rail_at};
 use super::stations::tower_cooler::{cooler_beside, tower_cooler};
 use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, ui_stairs};
 use super::stations::canopies::vendors;
@@ -387,7 +388,7 @@ fn gap_fillers(c: &Course, st: &Platform) -> Vec<GapFiller> {
     let mut out = vec![];
     for i in js::upto(0., t.count, 1.) {
         let centre = c.car(st.d, i);
-        for &dz in &t.doors {
+        for dz in t.doors_of(i as usize) {
             let d = c.shift(centre, -dz);
             let sill = c.body_edge(centre, dz, side, None);
             if edge - sill <= 0.112 {
@@ -1138,7 +1139,7 @@ impl Core {
         if stop == "139" && [st, at].iter().any(|st| st.platform.as_deref() == Some("8")) {
             return;
         }
-        fit_stop_guide(b, at, plate, display);
+        fit_stop_guide(b, at, plate, display, super::props::monitor_sites::Bank::lift(&b.course, at));
         super::props::platform_sites::fit(b, at);
     }
     /// Count texture repeats from the station. Joints laid out from the far
@@ -2193,7 +2194,7 @@ impl Core {
             let mut positions = vec![];
             for i in js::upto(0., t.count, 1.) {
                 let centre = c.car(st.d, i);
-                positions.extend(t.doors.iter().map(|dz| c.shift(centre, -dz)));
+                positions.extend(t.doors_of(i as usize).map(|dz| c.shift(centre, -dz)));
             }
             js::sort_by(&mut positions, |a, b| a - b);
             let leaves = Arc::ptr_eq(&self.slide_a.course, c).then_some([&self.slide_a, &self.slide_b]);
@@ -2282,13 +2283,13 @@ impl Core {
         if self.c.track.beside_run.is_some() {
             for i in js::range(0., t.count) {
                 let centre = self.c.car_beside(st.d, i);
-                beside.extend(t.doors.iter().map(|dz| self.c.shift_beside(centre, -dz)));
+                beside.extend(t.doors_of(i as usize).map(|dz| self.c.shift_beside(centre, -dz)));
             }
             beside.sort_by(f64::total_cmp);
         }
         for i in js::upto(0., t.count, 1.) {
             let centre = self.c.car(st.d, i);
-            positions.extend(t.doors.iter().map(|dz| self.c.shift(centre, -dz)));
+            positions.extend(t.doors_of(i as usize).map(|dz| self.c.shift(centre, -dz)));
         }
         let own = self.gap_steps();
         js::sort_by(&mut positions, |a, b| a - b);
@@ -3595,15 +3596,19 @@ impl Core {
     /// Drink machines against the platform wall of the Gyeongui Line below
     /// ground. The Gajwa pair is a red coffee machine and a yellow one.
     fn machines(&self) {
-        let paint = match &*self.st.stop.code {
-            _ if self.c.line.code != "Kc" => return,
-            "K311" => [0x9da3a7, 0x9da3a7],
-            "K313" => [0xa9adb1, 0xa9adb1],
-            "K314" => [0xe3e4e2, 0xe3e4e2],
-            "K315" => [0xa51f1f, 0xd9cf6a],
+        let (line, stop) = (&*self.c.line.code, &*self.st.stop.code);
+        let (paint, near) = match stop {
+            _ if line != "Kc" => match super::props::placing::platform::machines(line, stop) {
+                Some(found) => found,
+                None => return,
+            },
+            "K311" => ([0x9da3a7, 0x9da3a7], 38.),
+            "K313" => ([0xa9adb1, 0xa9adb1], 38.),
+            "K314" => ([0xe3e4e2, 0xe3e4e2], 38.),
+            "K315" => ([0xa51f1f, 0xd9cf6a], 38.),
             _ => return,
         };
-        let d = self.st.d + self.locker_bay(38.);
+        let d = self.st.d + self.locker_bay(near);
         for (x, q) in [(self.wall, 1.), (self.far_wall, -1.)] {
             vendors(&self.batch, d, x + q * 0.42, self.floor, q, &paint, false);
         }
@@ -3693,9 +3698,7 @@ impl Core {
     }
     /// Middle of every door of a train that stands at the platform.
     fn door_centres(&self) -> Vec<f64> {
-        let (t, half) = (&self.c.line.train, self.c.half_train);
-        let car = |i: f64| t.doors.iter().map(move |dz| self.st.d + half - (i + 0.5) * t.length - dz);
-        js::range(0., t.count as f64).flat_map(car).collect()
+        self.c.line.train.all_doors().map(|ahead| self.st.d + ahead).collect()
     }
     /// Broad flights on islands have a double rail down the middle.
     fn middle_rail(&self) -> bool {
@@ -3996,6 +3999,9 @@ impl Core {
         }
         if wall_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
             return;
+        }
+        if lean_rail_at(&self.c.line.code, &self.st.stop.code) {
+            return lean_rail(b, d, x, s, f);
         }
         if let Some(color) = slab_seat(&self.c.line.code, &self.st.stop.code) {
             return slab_bench(b, d, x, f, color);

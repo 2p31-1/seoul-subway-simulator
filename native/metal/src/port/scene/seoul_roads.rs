@@ -685,7 +685,13 @@ impl Builder<'_> {
                     barrier(lo, hi);
                 }
             } else {
+                // 굽은 길의 안쪽에서는 이웃 토막의 보도와 엇갈려 끝이 튀어나온다.
+                let inner = |angle: f64| js::min(length * 0.45, js::max(0., -sign * js::tan(angle / 2.)) * (width * 0.5 + side * 0.5));
                 for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side)) {
+                    let (lo, hi) = (js::max(lo, inner(entry)), js::min(hi, length - inner(exit)));
+                    if hi - lo < 0.03 {
+                        continue;
+                    }
                     strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, lo, hi);
                     if !raised && open {
                         let taken = |x: f64, z: f64| {
@@ -856,6 +862,7 @@ impl Builder<'_> {
                     blocked: &occupied,
                     clear: &clear,
                 };
+                super::props::placing::along(street, &walk);
                 if course.line.code.starts_with('K') {
                     street_walkers(walkers, land, [x, z, u], row.name.is_some(), &walk);
                 }

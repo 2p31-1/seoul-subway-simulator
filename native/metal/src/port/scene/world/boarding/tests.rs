@@ -66,9 +66,9 @@ fn visit(route: &str, station: &str, dir: f64) -> Vec<String> {
     draw(&mut world, &mut stage);
     let (cars, half) = (world.player.body.cars, world.player.body.width / 2.);
     let side = sim.course.door_side(sim.current_platform());
-    let doors = world.player.spec().doors.clone();
     let mut bad = vec![];
     for car in [0, cars / 2, cars - 1] {
+        let doors: Vec<f64> = world.player.spec().doors_of(car).collect();
         for z in doors.iter().step_by(2) {
             let name = format!("{route} {station} {dir} car {car} door {z:.1}");
             world.switch_to(&sim, Mode::Passenger, &mut stage);

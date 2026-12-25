@@ -78,10 +78,22 @@ pub struct Body {
     /// Lead-car eye positions, looking in the direction of travel.
     pub cab: Vector3,
     pub passenger: Vector3,
-    /// Centre of the rearmost door.
-    pub last_door: f64,
+    /// Centre of the rearmost door people use of a leading car, and of the last one, which
+    /// runs turned round.
+    pub last_doors: [f64; 2],
     /// How far the cab eye may move forwards and back.
     pub reach: [f64; 2],
+}
+
+impl Body {
+    fn last_door(&self, car: usize) -> f64 {
+        self.last_doors[usize::from(car > 0 && car + 1 == self.cars)]
+    }
+    /// Where a passenger stands in a car, beside its rearmost door.
+    pub fn standing(&self, car: usize) -> Vector3 {
+        let Vector3 { x, y, z } = self.passenger;
+        v3(x, y, z + (self.last_door(car) - self.last_doors[0]))
+    }
 }
 
 /// The moment of the run that is shown.
@@ -276,7 +288,7 @@ impl View {
     pub fn turn_head(&mut self, left: f64, up: f64) {
         let gain = js::min(1., self.eye.fov / 65.);
         match self.mode.flight() {
-            Some(mode) => self.flight.look(mode, -left * gain / 0.005, -up * gain / 0.004),
+            Some(mode) => self.flight.drag(mode, -left * gain / 0.005, -up * gain / 0.004),
             None => self.rotate(left * gain, up * gain),
         }
     }
@@ -310,11 +322,12 @@ impl View {
         if let Some(mode) = self.mode.flight() {
             return self.flight.drag(mode, dx, dy);
         }
-        self.rotate(-dx * 0.00435 * self.way, -dy * 0.0038);
+        self.rotate(-dx * 0.00435, -dy * 0.0038);
     }
-    fn rotate(&mut self, turn: f64, tilt: f64) {
-        self.turn.x += turn;
-        self.turn.y = clamp(self.turn.y + tilt, -1.18, 1.18);
+    /// Radians to the left and up, as the eye turns.
+    fn rotate(&mut self, left: f64, up: f64) {
+        self.turn.x += left * self.way;
+        self.turn.y = clamp(self.turn.y + up, -1.18, 1.18);
         match self.mode {
             Mode::Cab => self.turn.x = clamp(self.turn.x, -2.1, 2.1),
             Mode::Front => self.turn.x = clamp(self.turn.x, -1.46, 1.46),
@@ -369,7 +382,11 @@ impl View {
     }
     /// The eye of a passenger over the floor of the car, before it walks.
     fn standing(&self, body: &Body) -> [f64; 2] {
-        if self.mode == Mode::Window { [0.12 * self.aim_side, body.last_door - 0.08] } else { [body.passenger.x, body.passenger.z] }
+        if self.mode == Mode::Window {
+            return [0.12 * self.aim_side, body.last_door(self.car) - 0.08];
+        }
+        let Vector3 { x, z, .. } = body.standing(self.car);
+        [x, z]
     }
     /// The place in the car walked to, and the cushion sat on.
     pub fn whereabouts(&self) -> Option<[f64; 2]> {
@@ -595,12 +612,12 @@ impl View {
                 pitch = -0.012;
             }
             Mode::Passenger => {
-                point = body.passenger;
+                point = body.standing(self.car);
                 yaw = 0.;
                 pitch = -0.089;
             }
             _ => {
-                point = v3(0.12 * self.aim_side, body.floor + 1.4, body.last_door - 0.08);
+                point = v3(0.12 * self.aim_side, body.floor + 1.4, body.last_door(self.car) - 0.08);
                 yaw = -self.aim_side * 1.32;
                 pitch = -0.04;
             }

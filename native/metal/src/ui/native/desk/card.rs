@@ -1,7 +1,7 @@
 //! Where the trip goes: the card in the top left corner and what hangs
 //! below it.
 use super::*;
-use crate::touch::reading::Reading;
+use crate::touch::reading::{Reading, Times};
 
 impl Desk<'_, '_> {
     /// The sign of the line.
@@ -88,6 +88,10 @@ impl Desk<'_, '_> {
             }, 400., css("#c6d6e7")).line(1.35).tabular();
             self.ui.add(COLUMN, |ui| limits(ui, t, read, compact, upright));
         }
+        if let Some(times) = &read.times {
+            let t = Type::new(if compact { 11. } else if w.narrow() { 12. } else { 13. }, 400., css("#c6d6e7")).line(1.35).tabular();
+            self.ui.add(COLUMN, |ui| timetable(ui, t, times, compact));
+        }
         let bar = BLOCK.height(4.).fill(css("#ffffff19")).absolute_at([Auto, Px(0.), Px(0.), Px(0.)]);
         self.ui.add(bar, |ui| {
             let glow = Shadow::drop(0., 11., route);
@@ -96,7 +100,7 @@ impl Desk<'_, '_> {
         });
         self.ui.tree.leave(at);
         self.identity();
-        self.below_card(guided);
+        self.below_card(guided || read.times.is_some());
         self.ui.tree.leave(context);
     }
     fn card_style(&mut self, style: Style) -> Style {
@@ -167,6 +171,34 @@ impl Desk<'_, '_> {
 }
 
 /// The station to pass and the next speed limit.
+/// When the train has to be where, and how late it is.
+fn timetable(ui: &mut Ui<Act>, t: Type, times: &Times, compact: bool) {
+    let (gap, above) = if compact { (5., 3.) } else { (8., 6.) };
+    let row = Style { align: Align::Baseline, flex_wrap: true, gap: [gap, 1.], ..BLOCK.margin(above, 0., 0., 0.) };
+    let bold = t.weight(680.).color(WHITE);
+    let write = |ui: &mut Ui<Act>, list: &[(&str, String)]| {
+        for (name, value) in list {
+            ui.add(ROW.gaps(4.).fixed(), |ui| {
+                if !name.is_empty() {
+                    ui.text(BLOCK.text(t).nowrap(), name);
+                }
+                ui.text(BLOCK.text(if *value == "추정" { t } else { bold }).nowrap(), value);
+            });
+        }
+    };
+    if !times.first.is_empty() || times.late.is_some() {
+        ui.add(row, |ui| {
+            write(ui, &times.first);
+            if let Some((words, how)) = &times.late {
+                let last = Style { margin: [Px(0.), Px(0.), Px(0.), Auto], ..BLOCK };
+                ui.text(last.text(bold.color(how.color())).nowrap(), words);
+            }
+        });
+    }
+    if !times.second.is_empty() {
+        ui.add(row, |ui| write(ui, &times.second));
+    }
+}
 fn limits(ui: &mut Ui<Act>, t: Type, read: &Reading, compact: bool, upright: bool) {
     let (gap, above) = if compact { (5., 4.) } else { (8., 7.) };
     let row = Style { align: Align::Baseline, flex_wrap: upright, gap: [gap, if upright { 2. } else { gap }], ..BLOCK.margin(above, 0., 0., 0.) };

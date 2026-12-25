@@ -599,7 +599,9 @@ impl Batch {
             let mut draw = Draw::instanced(&c.shape, c.material, c.instances);
             draw.receive_shadow = material.lighting == crate::material::Lighting::Standard;
             draw.cast_shadow = draw.receive_shadow && !material.transparent;
-            out.push(draw);
+            super::props::road_cars::banded(draw).into_iter().for_each(|d| {
+                out.push(d);
+            });
         }
         for (key, g) in self.meshes.into_inner() {
             self.kit.vertex_material(key);

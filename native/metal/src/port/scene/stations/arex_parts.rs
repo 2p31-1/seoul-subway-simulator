@@ -67,7 +67,7 @@ pub fn doorways(c: &Course, st: &Platform) -> Vec<f64> {
     let train = &c.line.train;
     let mut out = vec![];
     for i in js::range(0., train.count) {
-        out.extend(train.doors.iter().map(|dz| c.shift(c.car(st.d, i), -dz)));
+        out.extend(train.doors_of(i as usize).map(|dz| c.shift(c.car(st.d, i), -dz)));
     }
     js::sort_by(&mut out, |a, b| a - b);
     out
