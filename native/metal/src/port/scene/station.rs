@@ -3585,14 +3585,15 @@ impl Core {
         if let Some(body) = finish.and_then(|p| p.vending).filter(|_| !isle) {
             for (w, q) in [(self.wall, 1.), (self.far_wall, -1.)] {
                 let runs = wall_runs(self.form.as_ref(), self.a, self.z, st.d, w, q, Some(self.c.dir));
-                let at = |near| {
-                    let d = st.d + self.locker_bay(near);
+                let at = |o: f64| {
+                    let d = st.d + o;
                     (d, runs.iter().find(|run| d >= run.a && d < run.z).unwrap().x)
                 };
-                let (d, x) = at(-35.4);
+                let machine = self.locker_bay(-35.4);
+                let (d, x) = at(machine);
                 self.vending(d, x + q * 0.42, -q, body);
-                // Bottle bank with a glazed door, as at the Moran end of Sanseong.
-                let (bank, wall) = at(-49.6);
+                // Bottle bank with a glazed door. At Sanseong a bench stands between the two.
+                let (bank, wall) = at(machine - 4.7);
                 let c = wall + q * 0.35;
                 b.box_(Mat::PAINT, bank, c, f + 0.98, 0.62, 1.96, 1.05, 0x6d7264);
                 b.box_(Mat::GLASS, bank, c + q * 0.316, f + 1.12, 0.012, 1.42, 0.86, 0x9fb0ad);

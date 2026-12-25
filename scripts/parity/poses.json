@@ -334,6 +334,7 @@
 {"id": "l78-k8-821-long-r", "route": "K8", "dir": -1, "station": "821", "view": "free", "spot": [-30, 3.4, 2.2], "yaw": 5, "tags": ["l78", "l78b"]},
 {"id": "l78-k7-755-sign-r", "route": "K7", "dir": -1, "station": "755", "view": "free", "spot": [-30, 2.4, 1.7], "yaw": 55, "tags": ["l78", "l78b"]},
 {"id": "l78-k7-733-slant-r", "route": "K7", "dir": -1, "station": "733", "view": "free", "spot": [-30, 3.4, 1.9], "yaw": 5, "tags": ["l78"]},
+{"id": "l78-vend-822", "route": "K8", "dir": 1, "station": "산성", "offset": 0, "view": "free", "spot": [-47, 2.6, 2.6], "yaw": 0, "pitch": -3, "time": "12:00", "tags": ["l78k"], "note": "산성 승강장의 자판기, 의자, 빈 병 수거함 (사진 24694)"},
 {"id":"ext-k7-tunnel","route":"K7","station":"청담","offset":350,"view":"exterior","speed":60,"tags":["exterior","tunnel","train"]},
 {"id":"ext-k9-night","route":"K9","station":"개화","offset":60,"view":"exterior","time":"22:00","tags":["exterior","night","gaehwa","train"]},
 {"id":"ext-kc-gapyeong-side","route":"Kf","station":"가평","offset":600,"view":"exterior","speed":80,"yaw":-35,"tags":["exterior","day","rural","train"]},
