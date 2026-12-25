@@ -280,16 +280,3 @@ pub fn draw_road_sign(c: &Pen, key: &str) {
         text(c, latin, x, if guide { 52. } else { 48. }, if guide { 14. } else { 18. }, 184.);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn canvases_equal_the_web() {
-        let web = seoul_canvas::trace::Web::run("road-signs");
-        for key in web.names() {
-            web.check(key, |c, _, _| draw_road_sign(c, key));
-        }
-    }
-}

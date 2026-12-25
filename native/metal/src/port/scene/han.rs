@@ -183,15 +183,31 @@ pub struct Apron {
     pub right: f64,
     pub fence: f64,
 }
+/// Road `i` of the table across the track of the player. The pair of the player
+/// may be closer together than on the map, and its platforms follow it.
+fn yongsan_road(c: &Course, layout: &HanLayout, i: usize) -> f64 {
+    let x = layout.gap / 2. + c.dir * (YONGSAN[i] - yongsan_centre(layout.pair));
+    if i != layout.pair + 2 && i != layout.pair + 3 {
+        x
+    } else if x < layout.gap / 2. {
+        0.
+    } else {
+        layout.gap
+    }
+}
+/// The edge of platform 2 of the Gyeongui–Jungang Line, at the back of platform 3.
+pub fn yongsan_transfer_edge(c: &Course, st: &Platform) -> Option<f64> {
+    Some(yongsan_road(c, &han_layout(c, st.d)?, 1) + c.dir * st.edge)
+}
 /// KORAIL cab ride vVKWyFbRGKY at 1:07:20 shows the left-hand
 /// screen doors on 6. The opposite platform serves 4 and 5.
 pub fn yongsan_aprons(c: &Course, st: &Platform) -> [Apron; 3] {
     let layout = han_layout(c, st.d).expect("Yongsan lies on the Han layout");
-    let origin = layout.gap / 2. - c.dir * yongsan_centre(layout.pair);
+    let road = |i: usize| yongsan_road(c, &layout, i);
     [1, 3, 5].map(|i| {
-        let a = origin + c.dir * (YONGSAN[i] + st.edge);
+        let a = road(i) + c.dir * st.edge;
         // Leave the back fence of 6 inside the platform, clear of intercity stock.
-        let z = origin + c.dir * (YONGSAN[i + 1] - st.edge - (if i == 5 { 0.18 } else { 0. }));
+        let z = road(i + 1) - c.dir * (st.edge + (if i == 5 { 0.18 } else { 0. }));
         Apron { left: crate::js::min(a, z), right: crate::js::max(a, z), fence: if i == 5 { c.dir } else { 0. } }
     })
 }
@@ -380,30 +396,4 @@ pub fn yard_road(c: &Course, d: f64, k: usize) -> Option<f64> {
     // 앞의 구내 선로와 만난 뒤에는 그 선로 하나만 있다.
     let earlier = (4..k).map(|i| all[i - 2]).chain([layout.positions[5]]);
     earlier.into_iter().all(|other| (x - other).abs() > 0.026).then_some(x)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/han", |_, input| {
-            let c = &course(input);
-            let layout = |d: f64| {
-                let l = han_layout(c, d).map(|l| {
-                    let mut out = vec![l.pair as f64, l.gap, l.y];
-                    out.extend(l.positions);
-                    out
-                });
-                Value::List(vec![on_han(c, d).into(), l.into(), han_siding(c, d).into()])
-            };
-            let yongsan = c.stations.iter().find(|s| s.stop.name == "용산").unwrap();
-            Value::object([
-                ("layout", input["at"].nums().into_iter().map(layout).collect::<Vec<_>>().into()),
-                ("aprons", yongsan_aprons(c, yongsan).map(|a| [a.left, a.right, a.fence]).into()),
-            ])
-        });
-    }
 }

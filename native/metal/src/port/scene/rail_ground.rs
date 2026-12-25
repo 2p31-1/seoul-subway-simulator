@@ -502,7 +502,10 @@ static BANK: LazyLock<Material> = LazyLock::new(|| {
 });
 pub fn bank_surface(b: &Batch) -> Mat {
     if !b.kit.has(RAIL_BANK) {
-        b.kit.set("rail-bank", BANK.clone());
+        b.kit.set("rail-bank", super::season::grass(BANK.clone()));
+        if !crate::material::WEB_LOOK {
+            b.kit.edit(RAIL_BANK, true, |m| *m = super::season::grass(m.clone()));
+        }
     }
     RAIL_BANK
 }
@@ -577,6 +580,9 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     // let the grassy slope spread out again as the path turns away.
     let wall = st.filter(|st| st.stop.code == "K113" && (mid - st.d) * c.dir > 0. && (mid - st.d) * c.dir < 440.);
     if wall.is_none() && verge(b, a, z, side, outer, false) {
+        return true;
+    }
+    if super::stations::jungang_rooms::bank_beside_hall(c, wall, [a, z], &|u, v| suburban_bank(b, u, v, side, outer)) {
         return true;
     }
     let squeeze = wall.map(|st| {

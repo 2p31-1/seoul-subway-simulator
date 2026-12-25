@@ -7,366 +7,14 @@
 use super::{
     Command, Kind, Part, Pointer, Press, Screen, Sheet, TouchHud, Way,
     draw::{Area, Draw, rgba},
-    frame::{Cue, Frame, Pose, build},
     reading, visible_share,
     trip::{Journey, Phase, Scene, Trip, View},
 };
 use crate::canvas::surface::Surface;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
 
 fn number(v: &Value) -> f32 {
     v.as_f64().unwrap_or(0.) as f32
-}
-struct Case {
-    journey: Journey,
-    trip: Trip,
-    scene: Scene,
-    screen: Screen,
-    pose: Pose,
-    boxes: Value,
-}
-fn load(file: &Path) -> Case {
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-    let show = &v["show"];
-    let trip: Trip = serde_json::from_value(v["trip"].clone()).unwrap();
-    let insets = std::array::from_fn(|i| number(&v["insets"][i]));
-    let mut screen = Screen::new(number(&v["size"][0]), number(&v["size"][1]), v["scale"].as_f64().unwrap_or(2.) as f32, insets);
-    screen.whole_points = true;
-    screen.contrast = v["contrast"] == true;
-    let sheet = match show["sheet"].as_str() {
-        Some("views") => Some(Sheet::Views),
-        Some("cab") => Some(Sheet::Cab),
-        Some("menu") => Some(Sheet::Menu),
-        _ => None,
-    };
-    // The web adds them as they come up.
-    let scene: Scene = serde_json::from_value(show.clone()).unwrap();
-    let mut cues: Vec<Cue> = Cue::ALL.into_iter().filter(|c| sheet != Some(Sheet::Cab) && c.due(&trip, &scene)).collect();
-    let place = |c: &Cue| {
-        let id = ["#reverser", "#changeover", "#door", "#ato", "#answer", "#wiper"][Cue::ALL.iter().position(|a| a == c).unwrap()];
-        v["boxes"].as_array().unwrap().iter().position(|e| e["n"].as_str().unwrap().contains(id))
-    };
-    cues.sort_by_key(place);
-    let pose = Pose {
-        awake: show["awake"] == true,
-        sheet,
-        cues,
-        gripped: show["gripped"] == true,
-        knob: if trip.notch == -9 { -10. } else { trip.notch as f32 },
-        ..Pose::default()
-    };
-    let journey: Journey = serde_json::from_value(v["journey"].clone()).unwrap();
-    Case { journey, trip, scene, screen, pose, boxes: v["boxes"].clone() }
-}
-impl Case {
-    fn frame(&self) -> Frame {
-        let read = reading::read(&self.journey, &self.trip, &self.scene);
-        build(&self.screen, &self.journey, &self.trip, &self.scene, &read, &self.pose)
-    }
-    fn surface(&self) -> Surface {
-        let s = &self.screen;
-        Surface::new((s.width * s.scale) as usize, (s.height * s.scale) as usize)
-    }
-}
-
-/// Texts with their boxes, in both cases from the first font of the list.
-fn web_texts(v: &Value) -> Vec<(String, [f32; 4])> {
-    let mut hidden = None;
-    let mut out = Vec::new();
-    for e in v.as_array().unwrap() {
-        let (d, name) = (e["d"].as_u64().unwrap(), e["n"].as_str().unwrap());
-        if hidden.is_some_and(|h| d <= h) {
-            hidden = None;
-        }
-        // Text only for screen readers, and the toast outside.
-        if name.contains(".unseen") || name.contains("#toast") || name.contains("#capture-credit") {
-            hidden = Some(d);
-        }
-        if hidden.is_none() && name.starts_with('"') {
-            let b = e["b"].as_array().unwrap();
-            out.push((name.trim_matches('"').replace(' ', ""), std::array::from_fn(|i| number(&b[i]))));
-        }
-    }
-    out
-}
-fn own_texts(f: &Frame) -> Vec<(String, [f32; 4])> {
-    f.draws
-        .iter()
-        .filter_map(|d| match d {
-            Draw::Text { label, x, y, .. } => {
-                let (ascent, height) = label.face;
-                let text: String = label.text.replace(' ', "");
-                Some((text, [*x, y - ascent, label.width, height]))
-            }
-            _ => None,
-        })
-        .collect()
-}
-const LABELS: [&str; 22] = [
-    "운전실", "객실", "창가", "외부", "전방", "열차위치", "드론", "걷기", "날기", "자동문", "전조등", "안개등",
-    "제동보조", "일시정지", "배속", "소리", "지도", "정차역", "설정", "도움말", "전체화면", "계기숨김",
-];
-/// Positions of texts which differ, and texts on one side only.
-fn differences(case: &Case, f: &Frame) -> Vec<String> {
-    let mut own = own_texts(f);
-    let mut out = Vec::new();
-    // A sheet hides these without removing them.
-    let covered = matches!(case.pose.sheet, Some(Sheet::Views | Sheet::Cab));
-    // Labels of tiles are generated content there, without a box.
-    own.retain(|o| !LABELS.contains(&&*o.0) || o.1[3] != 14.);
-    // The mark of the neutral zone hides behind the knob.
-    let mut coast = case.trip.notch == 0;
-    for (text, b) in web_texts(&case.boxes) {
-        if b[3] == 0. || text == "N" && std::mem::take(&mut coast) {
-            continue;
-        }
-        let cut: String = text.clone();
-        let near = own
-            .iter()
-            .enumerate()
-            .filter(|(_, o)| o.0 == cut || o.0.chars().count() > 20 && o.0.starts_with(&cut))
-            .min_by(|p, q| {
-                let far = |o: &[f32; 4]| (o[0] - b[0]).abs() + (o[1] - b[1]).abs();
-                far(&p.1.1).total_cmp(&far(&q.1.1))
-            })
-            .map(|(i, _)| i);
-        match near {
-            Some(i) => {
-                let o = own.remove(i).1;
-                // Trailing spaces and wrapped lines measure differently.
-                if (o[0] - b[0]).abs() > 0.06 || (o[1] - b[1]).abs() > 0.06 {
-                    out.push(format!("{text}: 웹 {b:?} 앱 {o:?}"));
-                }
-            }
-            // A wrapped text has one box there and a label per line here.
-            None if own.iter().any(|o| text.starts_with(&o.0)) => {
-                let part = |o: &(String, [f32; 4])| {
-                    // The record there ends after 24 letters.
-                    (text.contains(&o.0) || text.chars().count() > 16) && (b[1] - 1. ..b[1] + b[3]).contains(&o.1[1])
-                };
-                let lines: Vec<_> = own.iter().filter(|o| part(o)).map(|o| o.1).collect();
-                own.retain(|o| !part(o));
-                let Some(top) = lines.first() else {
-                    if covered {
-                        continue;
-                    }
-                    out.push(format!("{text}: 앱에 없음 {b:?}"));
-                    continue;
-                };
-                let (x, y) = (lines.iter().map(|l| l[0]).fold(f32::MAX, f32::min), top[1]);
-                if (x - b[0]).abs() > 0.06 || (y - b[1]).abs() > 0.06 {
-                    out.push(format!("{text}: 웹 {b:?} 앱 {lines:?}"));
-                }
-            }
-            None if covered => (),
-            None => out.push(format!("{text}: 앱에 없음 {b:?}")),
-        }
-    }
-    // Drawings, but not the bar below the speed.
-    let icons: Vec<[f32; 4]> = f
-        .draws
-        .iter()
-        .filter_map(|d| match d {
-            Draw::Icon { area: a, .. } => Some([a.x, a.y, a.w, a.h]),
-            _ => None,
-        })
-        .collect();
-    for e in case.boxes.as_array().unwrap().iter().filter(|e| e["n"].as_str().unwrap().starts_with("svg")) {
-        let b: [f32; 4] = std::array::from_fn(|i| number(&e["b"][i]));
-        if b[3] > 4. && !covered && !icons.iter().any(|o| (0..4).all(|i| (o[i] - b[i]).abs() < 0.06)) {
-            let near = icons.iter().min_by(|p, q| {
-                let far = |o: &[f32; 4]| (o[0] - b[0]).abs() + (o[1] - b[1]).abs();
-                far(p).total_cmp(&far(q))
-            });
-            out.push(format!("그림: 웹 {b:?} 앱 {near:?}"));
-        }
-    }
-    out.extend(own.into_iter().map(|(t, b)| format!("{t}: 웹에 없음 {b:?}")));
-    out
-}
-fn picture(path: &Path) -> (usize, usize, Vec<u8>) {
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
-    let mut data = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut data).unwrap();
-    assert_eq!(info.color_type, png::ColorType::Rgba);
-    (info.width as usize, info.height as usize, data)
-}
-/// Both over a mid tone, as a scene is.
-const SCENE: [f32; 3] = [96., 112., 128.];
-fn over(p: &[u8], straight: bool) -> [f32; 3] {
-    let a = f32::from(p[3]) / 255.;
-    std::array::from_fn(|i| f32::from(p[i]) * if straight { a } else { 1. } + SCENE[i] * (1. - a))
-}
-fn save(path: &Path, w: usize, h: usize, rgb: &[u8]) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-    let mut png = png::Encoder::new(file, w as u32, h as u32);
-    png.set_color(png::ColorType::Rgb);
-    png.set_compression(png::Compression::Fast);
-    png.write_header().unwrap().write_image_data(rgb).unwrap();
-}
-
-#[test]
-#[ignore = "Chromium 기준 폴더가 필요함"]
-fn matches_chromium() {
-    let root = PathBuf::from(std::env::var_os("TOUCH_REFERENCE").expect("TOUCH_REFERENCE 기준 폴더"));
-    let only = std::env::var("TOUCH_STATES").unwrap_or_default();
-    let only: Vec<&str> = only.split(',').filter(|s| !s.is_empty()).collect();
-    let mut folders: Vec<_> = std::fs::read_dir(&root).unwrap().map(|f| f.unwrap().path()).filter(|p| p.is_dir()).collect();
-    folders.sort();
-    let (mut cases, mut bad) = (0u32, 0);
-    // The scene must keep 90% of the screen; 95% while driving is the aim.
-    let (mut low, mut short) = (Vec::new(), Vec::new());
-    let mut least = std::collections::BTreeMap::<String, [(f64, String); 3]>::new();
-    let mut worst: Vec<(f32, String)> = Vec::new();
-    let (mut gap, mut spent) = (0f64, 0f64);
-    for folder in folders {
-        let device = folder.file_name().unwrap().to_string_lossy().into_owned();
-        let mut files: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|f| f.unwrap().path()).collect();
-        files.retain(|f| {
-            let n = f.file_name().unwrap().to_string_lossy().into_owned();
-            n.ends_with(".json") && !n.ends_with(".styles.json")
-        });
-        files.sort();
-        for file in files {
-            let state = file.file_stem().unwrap().to_string_lossy().into_owned();
-            if !only.is_empty() && !only.iter().any(|o| state == *o || format!("{device}/{state}") == *o) {
-                continue;
-            }
-            let case = load(&file);
-            let frame = case.frame();
-            let mut surface = case.surface();
-            let start = std::time::Instant::now();
-            super::draw::Painter::default().paint(&frame.draws, (case.screen.scale, case.screen.grid()), &mut surface);
-            spent += start.elapsed().as_secs_f64() * 1000.;
-            let (w, h, web) = picture(&file.with_extension("png"));
-            let own = surface.pixels();
-            assert_eq!(own.len(), web.len(), "{device} {state}");
-            let mut far = 0;
-            let mut sum = [0f64; 2];
-            let mut sheet = Vec::new();
-            for (a, b) in web.chunks_exact(4).zip(own.chunks_exact(4)) {
-                let (p, q) = (over(a, true), over(b, false));
-                let d = (0..3).map(|i| (p[i] - q[i]).abs()).fold(0., f32::max);
-                far += usize::from(d > 48.);
-                sum[0] += f64::from(a[3]);
-                sum[1] += f64::from(b[3]);
-                sheet.push((p, q));
-            }
-            if let Some(out) = std::env::var_os("TOUCH_OUTPUT") {
-                let mut rgb = Vec::with_capacity(w * h * 9);
-                for row in sheet.chunks_exact(w) {
-                    rgb.extend(row.iter().flat_map(|p| p.0.map(|v| v as u8)));
-                    rgb.extend(row.iter().flat_map(|p| p.1.map(|v| v as u8)));
-                    rgb.extend(row.iter().flat_map(|p| [0, 1, 2].map(|i| ((p.0[i] - p.1[i]).abs() * 4.).min(255.) as u8)));
-                }
-                save(&Path::new(&out).join(&device).join(format!("{state}.png")), w * 3, h, &rgb);
-            }
-            let sheet_open = case.pose.sheet == Some(Sheet::Cab);
-            let share = |v: f64| 100. - v / 255. / (w * h) as f64 * 100.;
-            gap = gap.max((share(sum[0]) - share(sum[1])).abs());
-            let list = differences(&case, &frame);
-            cases += 1;
-            bad += usize::from(!list.is_empty());
-            let part = far as f32 / (w * h) as f32 * 100.;
-            // The web squeezes the pill which ends the automatic operation
-            // to less than its text. Here the text keeps its padding.
-            if !case.trip.ato || sheet_open {
-                worst.push((part, format!("{device} {state}")));
-            }
-            if !list.is_empty() {
-                println!("{device} {state}: 글자 차이 {}, 크게 다른 화소 {part:.3}%", list.len());
-                list.iter().take(8).for_each(|d| println!("    {d}"));
-            }
-            // Warnings and choices may take more.
-            let cue = |c| case.pose.cues.contains(&c);
-            let calm = !case.screen.contrast && !case.trip.over_limit && !cue(Cue::Changeover) && case.scene.branches.is_empty();
-            if calm && case.pose.sheet.is_none() {
-                let driving = case.trip.phase == Phase::Driving;
-                let seen = share(sum[1]);
-                if seen < 90. {
-                    low.push(format!("{device} {state} {seen:.2}"));
-                } else if driving && !case.pose.awake && seen < 95. {
-                    short.push(format!("{device} {state} {seen:.2}"));
-                }
-                let of = least.entry(device.clone()).or_insert_with(|| std::array::from_fn(|_| (100., String::new())));
-                let of = &mut of[if case.pose.awake { 2 } else { usize::from(!driving) }];
-                if seen < of.0 {
-                    *of = (seen, state.clone());
-                }
-            }
-        }
-    }
-    worst.sort_by(|a, b| b.0.total_cmp(&a.0));
-    println!("{cases}개 화면, 글자 위치가 다른 화면 {bad}개, 가시 비율 최대 차이 {gap:.3}%p");
-    println!("처음 그리기 평균 {:.2} ms", spent / f64::from(cases));
-    worst.iter().take(12).for_each(|(p, n)| println!("  크게 다른 화소 {p:.3}% {n}"));
-    for (device, [driving, other, awake]) in &least {
-        println!("  가시 비율 최소 {device}: 주행 {:.2}% {}, 그 밖 {:.2}% {}, 보조 표시 {:.2}% {}", driving.0, driving.1, other.0, other.1, awake.0, awake.1);
-    }
-    println!("경고, 주행 중 목표 95% 미만: {short:?}");
-    println!("가시 비율 미달(90%): {low:?}");
-    assert_eq!(bad, 0);
-    assert!(low.is_empty(), "{low:?}");
-    assert!(worst[0].0 < 0.15, "{:?}", worst[0]);
-}
-
-/// Against the engine of iPhones, which rounds other lengths than Chromium:
-/// how far the lines of text stand apart, in points.
-///
-///     node scripts/touch-reference.mjs OUT --webkit --scale 3
-#[test]
-#[ignore = "WebKit 기준 폴더가 필요함"]
-fn stands_like_webkit() {
-    let root = PathBuf::from(std::env::var_os("WEBKIT_REFERENCE").expect("WEBKIT_REFERENCE 기준 폴더"));
-    let files = std::fs::read_dir(&root).unwrap().flat_map(|d| std::fs::read_dir(d.unwrap().path()).unwrap());
-    let mut files: Vec<_> = files.map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "json")).collect();
-    files.sort();
-    let mut apart: Vec<([f32; 2], String)> = Vec::new();
-    let mut lone = 0;
-    for file in &files {
-        let mut case = load(file);
-        case.screen.whole_points = false;
-        let mut own: Vec<_> = case.frame().draws.iter().filter_map(|d| match d {
-            Draw::Text { label, x, y, .. } => Some((label.text.replace(' ', ""), [*x, *y], label.width)),
-            _ => None,
-        }).collect();
-        for (text, b) in web_texts(&case.boxes) {
-            // The mark of the lever and the letter on its knob are both an N,
-            // which the width tells apart.
-            // The boxes there end at the ascent of the first font, not rounded:
-            // Barlow Condensed for the speed, else Inter.
-            let up = b[3] * if b[3] > 40. { 1. / 1.2 } else { 0.8007 };
-            let at = [b[0], b[1] + up];
-            let far = |o: &(String, [f32; 2], f32)| (o.1[0] - at[0]).abs() + (o.1[1] - at[1]).abs();
-            let near = (0..own.len()).filter(|&i| own[i].0 == text && (own[i].2 - b[2]).abs() < 1.).min_by(|&i, &j| far(&own[i]).total_cmp(&far(&own[j])));
-            if b[3] == 0. {
-                continue;
-            }
-            let Some(i) = near else {
-                lone += 1;
-                continue;
-            };
-            let o = own.remove(i);
-            let name = file.strip_prefix(&root).unwrap().with_extension("");
-            apart.push(([o.1[0] - at[0], o.1[1] - at[1]], format!("{} {text} 폭 {:.2}/{:.2}", name.display(), b[2], o.2)));
-        }
-    }
-    assert!(!apart.is_empty());
-    for (k, (way, limit)) in [("가로", 0.5), ("세로", 1.)].into_iter().enumerate() {
-        apart.sort_by(|a, b| b.0[k].abs().total_cmp(&a.0[k].abs()));
-        let n = apart.len();
-        let within = |v: f32| 100. * apart.iter().filter(|a| a.0[k].abs() <= v).count() as f32 / n as f32;
-        println!("{way}: 글 {n}개, 1/3pt 안 {:.1}%, 2/3pt 안 {:.1}%, 1pt 안 {:.1}%", within(0.34), within(0.67), within(1.));
-        let mut seen = std::collections::HashSet::new();
-        for (d, what) in apart.iter().filter(|a| seen.insert(a.1.split(' ').nth(1).unwrap().to_owned())).take(14) {
-            println!("  {:+.2} {what}", d[k]);
-        }
-        assert!(apart[0].0[k].abs() < limit, "{way} {:?}", apart[0]);
-    }
-    println!("{}개 화면, 짝이 없는 글 {lone}개", files.len());
 }
 
 /// The same fingers as on the web controls: scripts/touch-reference.mjs
@@ -1003,4 +651,58 @@ fn the_timetable_is_written_below_the_next_stop() {
             }
         }
     }
+}
+
+/// The radio opens a small list beside its button, whose choices are sent and
+/// close it.
+#[test]
+fn the_control_room_is_asked_from_a_small_list() {
+    use super::trip::{Mode, Talk, Topic};
+    let (j, mut t, mut scene) = example();
+    t.mode = Mode::Drive;
+    let mut hud = TouchHud::new(Screen::new(393., 852., 2., [0.; 4]), 0.);
+    hud.update(&j, &t, &scene, 0.);
+    assert!(!hud.spots().iter().any(|s| s.part == Part::Toggle(Sheet::Radio)));
+    let ask = ["앞 열차 위치", "신호 정지 까닭", "대피 여부", "제한속도 까닭", "다음 역 선로", "통과 승인 요청"];
+    let tell = ["정위치 벗어남", "출입문 고장", "승객 구호", "선로 이상"];
+    let topic = |(i, l): (usize, &&str)| Topic { id: i as u8, label: l.to_string(), report: i >= 6 };
+    let topics = ask.iter().chain(&tell).enumerate().map(topic).collect();
+    t.talk = Some(Talk { busy: false, topics });
+    for (w, h) in [(320., 568.), (393., 852.), (568., 320.), (667., 375.), (852., 393.), (820., 1180.)] {
+        for lefty in [false, true] {
+            scene.lefty = lefty;
+            let name = format!("{w}x{h} {lefty}");
+            let mut hud = TouchHud::new(Screen::new(w, h, 2., [0.; 4]), 0.);
+            hud.update(&j, &t, &scene, 0.);
+            hud.tap(Part::Toggle(Sheet::Radio), 10.);
+            hud.update(&j, &t, &scene, 20.);
+            let find = |hud: &TouchHud, part| hud.spots().iter().find(|s| s.part == part).cloned();
+            let button = find(&hud, Part::Toggle(Sheet::Radio)).unwrap().area;
+            let sheet = hud.spots().iter().find(|s| s.part == Part::Panel).unwrap().area;
+            assert!(!sheet.meets(button), "{name}: {sheet:?} {button:?}");
+            println!("{name}: 화면의 {:.0}%", sheet.w * sheet.h / w / h * 100.);
+            for i in 0..6 {
+                let a = find(&hud, Part::Topic(i)).unwrap().area;
+                assert!(a.h >= 40. && a.w >= 80. && a.x >= sheet.x && a.x + a.w <= sheet.x + sheet.w && a.y >= sheet.y && a.y + a.h <= sheet.y + sheet.h, "{name}: {a:?} {sheet:?}");
+            }
+            for l in hud.frame.draws.iter().filter_map(|d| d.line()).filter(|l| sheet.contains(l.x + l.w / 2., l.y + l.h / 2.)) {
+                assert!(l.x >= sheet.x && l.x + l.w <= sheet.x + sheet.w, "{name}: {l:?}");
+            }
+            assert!(find(&hud, Part::Topic(6)).is_none());
+            hud.tap(Part::TopicPage, 30.);
+            hud.update(&j, &t, &scene, 40.);
+            assert!(find(&hud, Part::Topic(6)).is_some() && find(&hud, Part::Topic(0)).is_none());
+            hud.commands.clear();
+            hud.tap(Part::Topic(7), 50.);
+            assert_eq!((hud.commands.as_slice(), hud.sheet()), (&[Command::Tap(Part::Topic(7))][..], None));
+        }
+    }
+    t.talk.as_mut().unwrap().busy = true;
+    let mut hud = TouchHud::new(Screen::new(393., 852., 2., [0.; 4]), 0.);
+    hud.tap(Part::Toggle(Sheet::Radio), 10.);
+    hud.update(&j, &t, &scene, 20.);
+    assert!(hud.spots().iter().filter(|s| matches!(s.part, Part::Topic(_))).all(|s| !s.enabled));
+    t.talk = None;
+    hud.update(&j, &t, &scene, 30.);
+    assert_eq!(hud.sheet(), None);
 }

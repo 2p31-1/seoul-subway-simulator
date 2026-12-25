@@ -194,7 +194,7 @@ pub fn fit_sections(line: &crate::lines::Line, f: &[Vec<Point>], r: &[Vec<Point>
     let turnback = match line {
         _ if !on => None,
         "Kf" => Some(273.),
-        "Kd" => Some(650.),
+        "Kd" => Some(645.),
         _ => None,
     };
     if let Some(parting) = turnback.filter(|_| stops.first().is_some_and(|s| s.name == "청량리")) {

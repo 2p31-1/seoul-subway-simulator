@@ -189,7 +189,9 @@ fn uncheon_gates(b: &Batch, at: f64, x: f64, s: f64, f: f64) {
     let w = 12.5;
     let deep = 3.3;
     block(Mat::BASE, mid, deep / 2., f - 0.08, w, deep, 0.16, 0x8f9192);
-    block(Mat::BASE, mid, deep, f + 1.3, w, 0.12, 2.6, 0xc9cac6);
+    if !super::gyeongui_rooms::uncheon(b, at, x, s, f) {
+        block(Mat::BASE, mid, deep, f + 1.3, w, 0.12, 2.6, 0xc9cac6);
+    }
     block(Mat::BASE, mid, deep / 2., f + 2.66, w, deep, 0.12, 0xb9bab8);
     block(Mat::STEEL, mid, -0.25, f + 2.95, w + 1.4, 0.9, 0.32, 0x8d9296);
     for u in [-5.7, -1.9, 2.3, 6.2] {

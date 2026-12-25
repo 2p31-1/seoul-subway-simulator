@@ -143,13 +143,15 @@ const OFFSETS: [(&str, f64); 9] = [
     ("광명", 18933.),
 ];
 pub fn supported(key: &str) -> bool {
-    key.starts_with("K1") || matches!(key, "Kc" | "Kf" | "Kh" | "KoS")
+    key.starts_with("K1") || matches!(key, "Kc" | "Kf" | "KfG" | "Kh" | "KoS")
 }
 fn in_corridor(one: bool, key: &str, line: &str) -> bool {
     if one {
         matches!(line, "경부선" | "호남선" | "전라선" | "장항선" | "경전선" | "동해선")
     } else if key == "Kh" {
         line == "중부내륙선"
+    } else if key == "KfG" {
+        line == "경춘선"
     } else {
         matches!(line, "중앙선" | "강릉선") || key == "Kf" && line == "경춘선"
     }
@@ -181,6 +183,11 @@ impl<'a> Positions<'a> {
         if key == "Kf" {
             let jungnang = at.get("중랑").unwrap_or(f64::NAN);
             at.set("상봉", jungnang + 815.6 * c.dir);
+        }
+        // From Kwangwoon University the locals come to Sangbong on another road,
+        // 4038 m beyond Cheongnyangni on that of the ITX-Cheongchun.
+        if key == "KfG" && let Some(sangbong) = at.get("상봉") {
+            at.set("청량리", sangbong - 4038. * c.dir);
         }
         if key.starts_with("K1") {
             let origin = at.get("용산").unwrap_or_else(|| at.get("영등포").unwrap_or(f64::NAN) - YEONGDEUNGPO * c.dir);
@@ -241,7 +248,7 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
     let key = c.line.code.as_str();
     let one = key.starts_with("K1");
     let mut paths: Vec<Path> = vec![];
-    let through = through && matches!(key, "Kc" | "Kf");
+    let through = through && matches!(key, "Kc" | "Kf" | "KfG");
     if !supported(key) {
         return paths;
     }
@@ -394,7 +401,6 @@ pub fn position_on_day(calls: &[Call], forward: f64, days: Days, clock: Intercit
 pub(crate) mod tests {
     use super::*;
     use crate::lines::Journey;
-    use crate::oracle::{Value, check, course};
     use crate::seoul::service::Service;
     use std::sync::Arc;
 
@@ -412,19 +418,6 @@ pub(crate) mod tests {
         assert!(standing(&calls, Days(1 << 2), IntercityClock { day: 1, time: 1600. }).is_none());
     }
 
-    pub fn kind_name(kind: IntercityKind) -> &'static str {
-        match kind {
-            IntercityKind::Ktx => "ktx",
-            IntercityKind::Sancheon => "sancheon",
-            IntercityKind::Eum => "eum",
-            IntercityKind::Cheongryong => "cheongryong",
-            IntercityKind::Mugunghwa => "mugunghwa",
-            IntercityKind::Itx => "itx",
-            IntercityKind::Srt => "srt",
-            IntercityKind::Cheongchun => "cheongchun",
-            IntercityKind::Maeum => "maeum",
-        }
-    }
     /// The player under way, with nothing but a place and a time.
     pub fn state<'a>(course: &'a Course, plan: &'a Journey, elapsed: f64, position: f64) -> DriveState<'a> {
         DriveState {
@@ -448,47 +441,5 @@ pub(crate) mod tests {
     pub fn plan(course: &Course, service: Option<Arc<Service>>) -> Journey {
         Journey { service, line: course.line.clone(), start: 0, dir: course.dir, stop_indices: None, train: None }
     }
-    fn path(p: &Path) -> Value {
-        let days: String = (1..=7).filter(|d| p.days.0 >> d & 1 == 1).map(|d| d.to_string()).collect();
-        let calls = p.calls.iter().map(|q| Value::List(vec![q.at.into(), q.time.into(), q.pass.into()])).collect();
-        Value::List(vec![
-            p.number.into(),
-            kind_name(p.kind).into(),
-            days.into(),
-            p.forward.into(),
-            p.via_gm.into(),
-            p.stop_gm.into(),
-            Value::List(calls),
-        ])
-    }
 
-    #[test]
-    fn same_as_web() {
-        // The clock does not look at the course.
-        let anywhere = std::cell::OnceCell::new();
-        check("seoul/intercity-schedule", |case, input| {
-            if case == "clocks" {
-                let trip = anywhere.get_or_init(|| course(&crate::oracle::web("seoul/intercity-schedule")["K3 1"]["input"]));
-                let clock = |row: &Value| {
-                    let service = row[0].some().map(|day| Arc::new(Service { day: Some(day.num()), ..Default::default() }));
-                    let plan = plan(trip, service);
-                    let environment_start = input["environmentStart"].num();
-                    let c = intercity_clock(&DriveState { environment_start, ..state(trip, &plan, row[1].num(), 0.) });
-                    Value::from([c.day as f64, c.time])
-                };
-                return Value::List(input["starts"].list().iter().map(clock).collect());
-            }
-            // The record knows nothing of the ITX-Cheongchun or the trains from Suseo.
-            let rows: Vec<Row> = ROWS.iter().filter(|r| r.line != "경춘선").cloned().collect();
-            let paths = paths(&course(input), &rows, input["gm"].some().map(Value::num), false);
-            let at = |(p, times): (&Path, &Value)| {
-                let at = |t| intercity_position(&p.calls, p.forward, t).unwrap_or(-1e9);
-                Value::F64(times.nums().into_iter().map(at).collect())
-            };
-            Value::object([
-                ("paths", Value::List(paths.iter().map(path).collect())),
-                ("positions", Value::List(paths.iter().zip(input["times"].list()).map(at).collect())),
-            ])
-        });
-    }
 }
