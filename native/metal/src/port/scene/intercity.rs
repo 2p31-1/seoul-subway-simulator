@@ -190,7 +190,7 @@ impl Roads {
         (away.abs() > 1.).then(|| js::sign(away) * c.layout_sign(at) * path.forward)
     }
     /// How far the mains lie above the player's rails, as beside the ramps of the local roads.
-    fn level(&self, c: &Course, d: f64) -> f64 {
+    pub fn level(&self, c: &Course, d: f64) -> f64 {
         let mains = open_roads(c, d).filter(|_| c.line.shared && c.line.code.starts_with("K1"));
         mains.map_or(0., |r| r[2][1])
     }
@@ -476,7 +476,7 @@ mod tests {
             let gapyeong = c.stations.iter().find(|s| s.stop.name == "가평").unwrap().d;
             let (mut seen, mut opened) = (std::collections::HashSet::new(), std::collections::HashSet::new());
             for t in (0..86400).step_by(5) {
-                traffic.update(&state(&c, &plan, t as f64, gapyeong), &[]);
+                traffic.update(&state(&c, &plan, t as f64, gapyeong), &[], None);
                 for train in traffic.trains().iter().filter(|t| t.kind == IntercityKind::Cheongchun) {
                     seen.insert(train.id);
                     assert_eq!(train.cars.len(), 8);
@@ -513,7 +513,7 @@ mod tests {
             let middle = c.stations.iter().map(|s| s.d).sum::<f64>() / c.stations.len() as f64;
             let mut seen = std::collections::HashSet::new();
             for t in (0..86400).step_by(5) {
-                traffic.update(&state(&c, &plan, t as f64, middle), &[]);
+                traffic.update(&state(&c, &plan, t as f64, middle), &[], None);
                 for train in traffic.trains() {
                     seen.insert(train.id);
                     assert_eq!(train.cars.len(), train.kind.lengths().len());

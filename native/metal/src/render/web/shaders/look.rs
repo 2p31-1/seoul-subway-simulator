@@ -61,6 +61,7 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
     let plain = super::program::LIBRARY.library.get(kind)?.clone();
     match name {
         "seoul-grass" => Some(Source { fragment: super::season::grass(&plain.fragment).into(), ..plain }),
+        "seoul-lawn" => Some(super::season::lawn(plain)),
         "seoul-yard-ballast" => Some(yard_ballast(plain)),
         _ => None,
     }
@@ -402,7 +403,7 @@ mod tests {
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
         }
         // 계절과 눈을 함께 받는 나무와 찻길.
-        for name in ["seoul-canopy", "seoul-yard-ballast", "seoul-grass", "depot grass", "Street paving", "Street markings"] {
+        for name in ["seoul-canopy", "seoul-yard-ballast", "seoul-grass", "seoul-lawn", "depot grass", "Street paving", "Street markings"] {
             let p = Params {
                 kind: "MeshStandardMaterial".into(),
                 instancing: true,

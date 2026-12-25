@@ -3979,6 +3979,9 @@ impl Core {
         let &Core {
             batch: ref b, floor: f, ..
         } = self;
+        if super::props::korail_sites::seated(b, &self.st.stop.code, d, x, f) {
+            return;
+        }
         let detail = self.details[(x > self.platform_axis) as usize];
         if js::abs(d - self.st.d) > 30. && outer_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
             return;

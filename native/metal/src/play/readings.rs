@@ -114,6 +114,7 @@ pub fn trip(sim: &Simulation, clock: f64) -> trip::Trip {
         slipping: sim.adhesion.as_ref().map_or([0.; 2], |r| r.slipping()),
         notch: sim.notch,
         reverser: sim.reverser as i32,
+        reverser_free: sim.reverser_free(),
         auto_doors: sim.auto_doors,
         buzzer: sim.buzzer,
         dwell: sim.dwell,
