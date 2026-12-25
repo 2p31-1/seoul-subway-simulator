@@ -525,6 +525,7 @@ impl Station {
         }
         let platforms: Vec<_> = core.aprons.borrow().iter().map(|p| [p.left, p.right]).collect();
         super::props::placing::platform::at_uprights(&core.batch, stop, platform_access(c, st), &platforms);
+        super::props::placing::platform::ends::dress(&core.batch, st, &core.screened.borrow(), &platforms, [core.a, core.z], core.floor);
         // What stands at the head of the train belongs to its own course.
         let head = shared.is_some().then(|| Batch::new(front, kit, "Station head"));
         let at_head = head.as_ref().unwrap_or(&core.batch);
@@ -1464,6 +1465,7 @@ impl Core {
                 if fence == s {
                     if self.gyeongin {
                         express_fence(b, a, z, x, s, f);
+                        super::props::placing::platform::ends::warnings(b, &st.stop.code, a, z, x, s, f);
                     } else if bar_edge(&self.c, st) {
                         bar_fence(b, a, z, x, s, f);
                     } else {
@@ -2278,6 +2280,13 @@ impl Core {
             } else {
                 end = split;
             }
+        }
+        // Some screens end in a service door before the platform does.
+        if extensions.is_empty()
+            && let Some([a, z]) = super::props::placing::platform::ends::span(&self.c, st)
+        {
+            start = a;
+            end = z;
         }
         let mut positions: Vec<f64> = vec![];
         // The doors of the opposite road, whose rails differ in length on a bend.
