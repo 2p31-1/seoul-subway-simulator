@@ -10,7 +10,7 @@ use crate::lines::{mix, smoothstep};
 use crate::scene::daebang_platforms::island_span;
 use crate::scene::guil::CENTRES;
 use crate::scene::guro_junction::run_level;
-use crate::scene::guro_yard::{guro_layout, guro_station};
+use crate::scene::guro_yard::{guro_layout, guro_player, guro_station};
 use crate::scene::gyeongin_station::get_gaebong;
 use crate::scene::han::han_layout;
 use crate::scene::turnout::platform_reach;
@@ -55,7 +55,7 @@ pub const SHARED: &[Shared] = &[
     Shared::new("K1", "K1", "용산", "인천").beside(guro_local).levels(fast_levels).only(&["구로 착발"]).reach(EXPRESS_THROAT, 160.),
     Shared::new("K1S", "K1", "연천", "구로").beside(south).levels(south_levels).only(&["일반"]).reach(160., YARD).taper(40.),
     Shared::new("K1S", "K1S", "연천", "신창").beside(rapid).only(&["급행", "경원 급행"]),
-    Shared::new("K1S", "K1", "남영", "구로").beside(main_line).levels(main_levels).only(&["서울 급행"]).reach(PORTAL, YARD),
+    Shared::new("K1S", "K1", "남영", "구로").beside(main_line).levels(main_levels).only(&["서울 급행"]).reach(PORTAL, 225.),
     Shared::new("K1S", "K1S", "가산디지털단지", "신창").beside(limited).levels(south_main_levels).only(&["서울 급행"]).reach(1466., 160.),
     // 병점의 남쪽에서 갈라진 뒤까지 표(SEODONGTAN)로 적고, 거기부터 자기 선형이다.
     Shared::new("K1D", "K1S", "의정부", "병점").beside(turnback).levels(seodongtan_levels).only(&["일반"]).reach(160., SPLIT).taper(40.),
@@ -394,8 +394,26 @@ pub fn guro_local(c: &Course, d: f64) -> Pair {
     let [down, up] = fast(c, d);
     [mix(down, 0., over), mix(up, gap_at(c, d), over)]
 }
+/// 구로 남쪽에서 K1의 하행부터 경부 본선의 하행과 상행까지(OSM 772081521, 589960561). 서울 급행의 자료는
+/// 구로에서 K1의 자리에서 시작하므로, 제자리에 돌아온 뒤까지 이 표를 따른다.
+const MAINS_SOUTH: [[Pair; 17]; 2] = [
+    [
+        [145., -51.1], [160., -51.35], [175., -51.9], [190., -52.8], [205., -54.2], [225., -56.5], [245., -59.3], [265., -62.2],
+        [285., -65.9], [305., -70.6], [325., -75.7], [345., -81.8], [365., -88.8], [385., -97.5], [405., -108.2],
+        [425., -121.6], [445., -139.8],
+    ],
+    [
+        [145., -46.3], [160., -46.85], [175., -47.5], [190., -48.45], [205., -49.7], [225., -51.5], [245., -54.2], [265., -57.6],
+        [285., -61.5], [305., -66.2], [325., -71.4], [345., -77.6], [365., -84.7], [385., -93.5], [405., -104.2],
+        [425., -117.3], [445., -135.5],
+    ],
+];
 /// 경부 본선. 서울 급행이 달린다.
 pub fn main_line(c: &Course, d: f64) -> Pair {
+    let past = past_guro(c, d);
+    if c.line.code == "K1" && past > YARD && c.nearest(d).stop.code == "141" {
+        return MAINS_SOUTH.map(|table| along_table(&table, past));
+    }
     beside(c, d, 1)
 }
 /// 구로부터 경부선으로 가는 완행. 구로역 북쪽의 분기기에서 경인선과 갈라진다.
@@ -713,6 +731,9 @@ fn south_levels(c: &Course, d: f64) -> Option<Pair> {
 const SEOUL_LEVEL: f64 = 36.19;
 /// 경부 본선은 대방의 북쪽에서 완행과 급행 밑을 지나 동쪽으로 옮긴다(daebang_profile.rs).
 fn main_levels(c: &Course, d: f64) -> Option<Pair> {
+    if let Some(y) = Some(past_guro(c, d)).filter(|past| *past > YARD).and_then(|past| run_level(9., past)) {
+        return Some([y; 2]);
+    }
     let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
     let (noryangjin, daebang, singil) = (at("136")?, at("137")?, at("138")?);
     // 서울역(지상)에서 남영까지 내려온다. 두 역 사이의 높이는 추정이다.
@@ -988,8 +1009,9 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
         let inside = end(table[0][1], t - from) * end(table[table.len() - 1][1], to - t);
         return mix(out, along_table(table, t), inside);
     }
+    // 본선의 두 선로는 4~6 m로 나란하다. 표는 완행의 것이다.
     let past = past_guro(c, d);
-    if c.line.code != "K1S" || past < GURO_UP[0][0] || past > GURO_UP[GURO_UP.len() - 1][0] {
+    if c.line.code != "K1S" || guro_player(c) != 2. || past < GURO_UP[0][0] || past > GURO_UP[GURO_UP.len() - 1][0] {
         return out;
     }
     mix(along_table(&GURO_UP, past), out, smoothstep(1122., 1182., past))

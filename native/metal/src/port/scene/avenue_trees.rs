@@ -7,7 +7,8 @@ use super::props::trees_kr::{Species, model};
 use crate::geom::*;
 use crate::js::{self, PI};
 use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
-use crate::model::{Draw, Instance, Range};
+use crate::model::{Draw, Instance, Model, Range};
+use std::collections::BTreeMap;
 
 /// 겨울에 지는 잎. 다 지면 그리지 않는다.
 pub const LEAVES: Mat = mat("Street tree leaves");
@@ -15,9 +16,12 @@ pub const LEAVES: Mat = mat("Street tree leaves");
 pub const NEEDLES: Mat = mat("Street tree needles");
 pub const WOOD: Mat = mat("Street tree wood");
 
-/// 가까운 모형을 쓰는 거리와 한 묶음의 길이(m).
-const NEAR: f64 = 62.;
-const CLUMP: f64 = 38.;
+/// 가까운 모형을 쓰는 거리와 함께 그리는 묶음의 한 변(m).
+const NEAR: f64 = 70.;
+const CLUMP: f64 = 48.;
+fn clump(p: Vector3) -> [i64; 2] {
+    [p.x, p.z].map(|v| js::floor(v / CLUMP) as i64)
+}
 
 pub fn load(kit: &Surfaces) {
     if WEB_LOOK {
@@ -43,49 +47,56 @@ pub fn usual(p: Vector3, school: bool) -> Species {
     }
 }
 
-struct Stand {
+pub struct Stand {
     species: Species,
-    /// 길을 따라 잰 자리로 나눈 묶음.
-    clump: i64,
     at: Vector3,
     instance: Instance,
 }
-/// 길 한쪽에 선 나무들.
-#[derive(Default)]
-pub struct Row(Vec<Stand>);
 
-impl Row {
-    /// `chance`는 0에서 1까지의 수 둘로, 방향과 밝기를 정한다.
-    pub fn stand(&mut self, species: Species, d: f64, p: Vector3, [width, height, depth]: [f64; 3], chance: [f64; 2]) {
-        let height = if species == Species::Cherry { height * 0.8 } else { height };
-        let mut m = Matrix4::new();
-        m.make_rotation_y(chance[0] * 2. * PI);
-        m.scale(v3(width, height, width * depth));
-        // 밑동을 흙에 조금 묻는다.
-        m.set_position(p.x, p.y - 0.03, p.z);
-        let light = 0.86 + 0.2 * chance[1];
-        self.0.push(Stand { species, clump: js::floor(d / CLUMP) as i64, at: p, instance: Instance::new(&m, [light; 3]) });
+/// 한 그루를 `Batch`에 적어 둔다. `Batch::finish`가 묶어 그린다.
+/// `chance`는 0에서 1까지의 수 둘로, 방향과 밝기를 정한다.
+pub fn stand(b: &Batch, species: Species, p: Vector3, [width, height, depth]: [f64; 3], chance: [f64; 2]) {
+    let height = if species == Species::Cherry { height * 0.8 } else { height };
+    let mut m = Matrix4::new();
+    m.make_rotation_y(chance[0] * 2. * PI);
+    m.scale(v3(width, height, width * depth));
+    // 밑동을 흙에 조금 묻는다.
+    m.set_position(p.x, p.y - 0.03, p.z);
+    let light = 0.86 + 0.2 * chance[1];
+    b.stands.borrow_mut().push(Stand { species, at: p, instance: Instance::new(&m, [light; 3]) });
+}
+/// 길가와 단지, 학교의 나무 한 그루(`seoul_facades::tree`). 수종은 추정이고, 그리는 횟수를 줄이려고
+/// 한 묶음에는 소나무 말고 한 수종만 세운다.
+pub fn mixed(p: Vector3, evergreen: bool) -> Species {
+    if evergreen {
+        return Species::Pine;
     }
+    let [x, z] = clump(p);
+    let common = [Species::Zelkova, Species::Cherry, Species::Ginkgo, Species::Zelkova, Species::Plane];
+    common[(x * 2 + z * 3).rem_euclid(5) as usize]
+}
 
-    pub fn plant(self, b: &Batch) {
-        let mut rest = self.0;
-        while let Some(first) = rest.first() {
-            let key = (first.species, first.clump);
-            let (here, others): (Vec<_>, Vec<_>) = rest.into_iter().partition(|s| (s.species, s.clump) == key);
-            rest = others;
-            let mut center = Vector3::default();
-            for s in &here {
-                center.add_scaled_vector(s.at, 1. / here.len() as f64);
-            }
-            for (distant, near, far) in [(false, 0., NEAR), (true, NEAR, 1e6)] {
-                let tree = model(key.0, true, distant);
-                let green = if key.0 == Species::Pine { NEEDLES } else { LEAVES };
-                for (shape, material) in std::iter::once((&tree.wood, WOOD)).chain(tree.leaves.as_ref().map(|g| (g, green))) {
-                    let mut draw = Draw::instanced(shape, material, here.iter().map(|s| s.instance.clone()).collect());
-                    draw.receive_shadow = true;
-                    draw.cast_shadow = true;
-                    b.push_within(draw, Range { center, near, far, hysteresis: 0. });
-                }
+/// 묶음마다 가까운 모형과 먼 모형을 하나씩 그린다.
+pub fn plant(stands: Vec<Stand>, out: &mut Model) {
+    let mut groups: BTreeMap<(u8, [i64; 2]), Vec<Stand>> = BTreeMap::new();
+    for s in stands {
+        groups.entry((s.species as u8, clump(s.at))).or_default().push(s);
+    }
+    for here in groups.into_values() {
+        let species = here[0].species;
+        let mut center = Vector3::default();
+        for s in &here {
+            center.add_scaled_vector(s.at, 1. / here.len() as f64);
+        }
+        for (distant, near, far) in [(false, 0., NEAR), (true, NEAR, 1e6)] {
+            let tree = model(species, true, distant);
+            let green = if species == Species::Pine { NEEDLES } else { LEAVES };
+            for (shape, material) in std::iter::once((&tree.wood, WOOD)).chain(tree.leaves.as_ref().map(|g| (g, green))) {
+                let mut draw = Draw::instanced(shape, material, here.iter().map(|s| s.instance.clone()).collect());
+                draw.receive_shadow = true;
+                draw.cast_shadow = true;
+                draw.range = Some(Range { center, near, far, hysteresis: 0. });
+                out.push(draw);
             }
         }
     }

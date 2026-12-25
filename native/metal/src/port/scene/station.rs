@@ -1,5 +1,6 @@
 //! src/scene/station.ts
 use super::board::{BoardInput, FarBoard, StationBoard};
+use super::board_sizes::hang_board;
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
 use super::lane_station::{calls, facing, guests, on_map, same_head};
 use super::other_lines::{apart, partners};
@@ -27,7 +28,6 @@ use super::platform_access::{below_concourse, pierce, register_exits, set_platfo
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, red_doorways, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
-use super::platform_screens::single_board;
 use super::stations;
 use super::nine_signs::SignKey;
 use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
@@ -89,6 +89,7 @@ use super::stations::gyeongin::{loop_rail, passing_rail};
 use super::stations::platform_backs::passing_rails;
 use super::stations::ceiling_props::exit_lamp;
 use super::stations::wall_safety::{Spot, wall_safety};
+use super::stations::lean_rail::{lean_rail, lean_rail_at};
 use super::stations::tower_cooler::{cooler_beside, tower_cooler};
 use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, ui_stairs};
 use super::stations::canopies::vendors;
@@ -1138,7 +1139,7 @@ impl Core {
         if stop == "139" && [st, at].iter().any(|st| st.platform.as_deref() == Some("8")) {
             return;
         }
-        fit_stop_guide(b, at, plate, display);
+        fit_stop_guide(b, at, plate, display, super::props::monitor_sites::Bank::lift(&b.course, at));
         super::props::platform_sites::fit(b, at);
     }
     /// Count texture repeats from the station. Joints laid out from the far
@@ -3595,15 +3596,19 @@ impl Core {
     /// Drink machines against the platform wall of the Gyeongui Line below
     /// ground. The Gajwa pair is a red coffee machine and a yellow one.
     fn machines(&self) {
-        let paint = match &*self.st.stop.code {
-            _ if self.c.line.code != "Kc" => return,
-            "K311" => [0x9da3a7, 0x9da3a7],
-            "K313" => [0xa9adb1, 0xa9adb1],
-            "K314" => [0xe3e4e2, 0xe3e4e2],
-            "K315" => [0xa51f1f, 0xd9cf6a],
+        let (line, stop) = (&*self.c.line.code, &*self.st.stop.code);
+        let (paint, near) = match stop {
+            _ if line != "Kc" => match super::props::placing::platform::machines(line, stop) {
+                Some(found) => found,
+                None => return,
+            },
+            "K311" => ([0x9da3a7, 0x9da3a7], 38.),
+            "K313" => ([0xa9adb1, 0xa9adb1], 38.),
+            "K314" => ([0xe3e4e2, 0xe3e4e2], 38.),
+            "K315" => ([0xa51f1f, 0xd9cf6a], 38.),
             _ => return,
         };
-        let d = self.st.d + self.locker_bay(38.);
+        let d = self.st.d + self.locker_bay(near);
         for (x, q) in [(self.wall, 1.), (self.far_wall, -1.)] {
             vendors(&self.batch, d, x + q * 0.42, self.floor, q, &paint, false);
         }
@@ -3979,6 +3984,9 @@ impl Core {
         let &Core {
             batch: ref b, floor: f, ..
         } = self;
+        if super::props::korail_sites::seated(b, &self.st.stop.code, d, x, f) {
+            return;
+        }
         let detail = self.details[(x > self.platform_axis) as usize];
         if js::abs(d - self.st.d) > 30. && outer_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
             return;
@@ -3993,6 +4001,9 @@ impl Core {
         }
         if wall_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
             return;
+        }
+        if lean_rail_at(&self.c.line.code, &self.st.stop.code) {
+            return lean_rail(b, d, x, s, f);
         }
         if let Some(color) = slab_seat(&self.c.line.code, &self.st.stop.code) {
             return slab_bench(b, d, x, f, color);
@@ -4607,25 +4618,7 @@ impl Core {
                     }
                 }
                 if guide.is_none() && j % 3. == 0. {
-                    let single = single_board(&self.c.line.code, &st.stop.code);
-                    let screen = if single { 1.19 } else { 2.38 };
-                    let hanger = if single { 0.36 } else { 0.72 };
-                    b.box_(
-                        Mat::RUBBER,
-                        d + 2.15,
-                        x,
-                        h,
-                        screen + 0.08,
-                        if korea { 0.75 } else { 0.657 },
-                        0.17,
-                        0x131719,
-                    );
-                    for yaw in [0., PI] {
-                        b.plate(self.labels.led_at(near), d + 2.15, x, h, screen, if korea { 0.67 } else { 0.593 }, yaw, 0.092, WHITE);
-                    }
-                    for off in [-hanger, hanger] {
-                        b.box_(Mat::STEEL, d + 2.15, x + off, (y + h) / 2., 0.038, y - h, 0.038, 0x8c9194);
-                    }
+                    hang_board(b, st, self.labels.led_at(near), d + 2.15, x, self.floor, y, 0.);
                 }
             }
             if self.historic {

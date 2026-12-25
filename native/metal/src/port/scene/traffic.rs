@@ -54,6 +54,9 @@ pub struct Beam {
     pub intensity: f64,
 }
 
+/// How far behind and ahead of the train the other one is drawn.
+const SIGHT: [f64; 2] = if crate::material::WEB_LOOK { [180., 355.] } else { [420., 480.] };
+
 // Snapshot the opposite-direction service spacing once at boarding. Traffic
 // proceeds on the same local simulation clock as the player, including pause
 // and fast-forward. Only the nearest visible consist gets a 3D model.
@@ -345,7 +348,7 @@ impl Traffic {
             let station = c.nearest(center);
             let apart = |s: &Platform| s.layout.as_deref() == Some("stacked") || (s.d - center).abs() > s.half + 3.;
             let separate = c.tunnel(center) && is_tube(c, center) && apart(station);
-            if separate || center >= d + 355. + c.half_train || center <= d - 180. {
+            if separate || center >= d + SIGHT[1] + c.half_train || center <= d - SIGHT[0] {
                 continue;
             }
             let (p, a, b) = (ortho(center), ortho(center - 6.), ortho(center + 6.));

@@ -1,5 +1,5 @@
 //! `src/scene/street-trees.ts`.
-use super::avenue_trees::{Row, WOOD, usual};
+use super::avenue_trees::{WOOD, stand, usual};
 use super::geometry::{Batch, Random};
 use super::props::trees_kr::Species;
 use super::seoul_facades::tree;
@@ -199,7 +199,16 @@ pub fn street_tree(x: f64, z: f64) -> Option<&'static Kind> {
     }
     kind
 }
-fn avenue(b: &Batch, row: &mut Row, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, kind: &Kind) {
+/// A pointed conifer with branches down to the ground, as in hedges. It keeps
+/// its dull dark green all winter (#6692). `chance` turns and shades it.
+pub fn conifer(b: &Batch, p: Vector3, [width, height]: [f64; 2], chance: [f64; 2]) {
+    let mut matrix = Matrix4::new();
+    matrix.make_rotation_y(chance[0] * PI);
+    matrix.scale(v3(width, height + 0.2, width));
+    matrix.set_position(p.x, p.y - 0.2, p.z);
+    b.add(&SPIRE, FOLIAGE, &matrix, if chance[1] < 0.5 { 0x86958a } else { 0x76877c });
+}
+fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, kind: &Kind) {
     let Verge { at, edge, yaw, seed, .. } = *o;
     if !b.kit.has(STREET_GRATE) {
         b.kit.set("Street grate", Material { vertex_colors: true, roughness: 0.78, ..Material::standard() });
@@ -214,7 +223,7 @@ fn avenue(b: &Batch, row: &mut Row, p: Vector3, o: &Verge, d: f64, width: f64, h
         // As many numbers as the cards below take, so the rest of the street stays.
         let chance: [f64; 6] = std::array::from_fn(|_| seed.next());
         let species = kind.species.unwrap_or_else(|| usual(p, *kind == CAMPUS));
-        row.stand(species, d, p, [width, height, js::max(kind.depth, 0.85)], [chance[4], chance[5]]);
+        stand(b, species, p, [width, height, js::max(kind.depth, 0.85)], [chance[4], chance[5]]);
         return;
     }
     let up = |p: Vector3, y: f64| *p.clone().add_scaled_vector(UP, y);
@@ -255,7 +264,6 @@ pub fn street_trees(b: &Batch, land: &dyn Land, floor: &Floor, o: &Verge) {
         11.2
     };
     let count = js::floor((to - from) / spacing);
-    let mut row = Row::default();
     let mut i = -1.;
     while i + 1. < count {
         i += 1.;
@@ -281,7 +289,7 @@ pub fn street_trees(b: &Batch, land: &dyn Land, floor: &Floor, o: &Verge) {
             if y > p.y - 0.01 {
                 continue;
             }
-            avenue(b, &mut row, p, o, d, width, height, kind);
+            avenue(b, p, o, d, width, height, kind);
         } else {
             tree(b, p.x, y, p.z, height, seed, height, false);
             if seed.next() > 0.53 {
@@ -295,5 +303,4 @@ pub fn street_trees(b: &Batch, land: &dyn Land, floor: &Floor, o: &Verge) {
             }
         }
     }
-    row.plant(b);
 }

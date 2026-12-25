@@ -1,7 +1,7 @@
 //! 병점 남쪽에서 서동탄 상행이 경부선 밑을 지나는 자리.
 //!
 //! OSM에서 상행은 병점의 서울 방면 승강장 바깥에서 갈라져(476268644) 역 중심의 남쪽
-//! 594~714 m를 굴로 지나고(476268643, layer -1), 경부선의 서쪽으로 나와 하행 옆에 붙는다
+//! 594~714 m를 굴로 지나고(476268643, layer -1), 경부선의 동쪽으로 나와 하행 옆에 붙는다
 //! (625380187). 레일의 깊이와 옹벽, 굴의 모양은 추정이다. 서동탄행과 신창행의 장면이 모두
 //! 이 파일로 짓는다.
 use super::ballast::ballast;
@@ -66,7 +66,8 @@ fn beside(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
 }
 /// 굴 위를 건너는 경부선의 레일 높이. 굴의 가까이가 아니면 없다.
 pub fn crossed(c: &Course, x: f64, z: f64) -> Option<f64> {
-    let (k, stop) = branch(c)?;
+    // 신창행의 장면에서는 그 선로들이 이 열차의 선로다.
+    let (k, stop) = branch(c).filter(|_| &*c.line.code == "K1D")?;
     let (t, off) = beside(k, stop, x, z)?;
     (off < 12. && t > BORE[0] - 3. && t < BORE[1] + 3.).then(|| k.frame(stop + t * k.dir).y)
 }
