@@ -217,7 +217,7 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
         east::suin_from_cheongnyangni(forward, back);
     }
     roads::over(rows, key, names, forward, back);
-    if key == "Kc" {
+    if key == "Kc" || key == "Ki" {
         through::over(names, forward, back);
     }
     if key == "K1S" || key == "K1D" {
