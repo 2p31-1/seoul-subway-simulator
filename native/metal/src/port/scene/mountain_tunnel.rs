@@ -51,7 +51,8 @@ pub fn hill_bore(c: &Course) -> Option<[f64; 2]> {
 
 const SPRING: f64 = 2.12;
 const RISE: f64 = 5.03;
-const EDGE: f64 = 3.45;
+/// 바깥 선로의 중심에서 벽까지.
+pub const EDGE: f64 = 3.45;
 const JOINTS: i32 = 28;
 pub fn vault_point(gap: f64, i: f64) -> Vector2 {
     let theta = f64::from(i) * PI / f64::from(JOINTS);
