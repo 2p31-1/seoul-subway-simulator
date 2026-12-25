@@ -62,6 +62,12 @@ pub fn vehicle_kind(lane: &TrafficLane, id: f64) -> (RoadVehicle, u32) {
     } else {
         RoadVehicle::Sedan
     };
+    // 낮은 굴에는 키 큰 차가 들어오지 않는다.
+    let kind = match kind {
+        RoadVehicle::Blue | RoadVehicle::Green | RoadVehicle::Truck if lane.height < 4. => RoadVehicle::Kia,
+        RoadVehicle::Van if lane.height < 2.6 => RoadVehicle::Sedan,
+        kind => kind,
+    };
     (kind, seed)
 }
 /// Bumper clearance from the model centre, shared by queue and collision tests.

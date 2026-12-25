@@ -499,6 +499,9 @@ impl Builder<'_> {
             inside.extend(walk);
         }
         for lane in &mut traffic[first_lane..] {
+            if underpass::buried(row) {
+                lane.height = underpass::headroom(row);
+            }
             if bus_lane == 2. {
                 lane.bus = lane.lane == forward - 1.;
             }

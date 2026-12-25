@@ -4,7 +4,8 @@
 //! scripts/seoul/road-underpasses.py가 OSM에서 뽑는다. 여기서는 그 토막을 도로망에 넣고, 내려가는 길의
 //! 땅을 도로 폭만큼만 파내 옹벽을 세우고, 철길 밑에는 벽과 천장과 등을 놓는다.
 //!
-//! 깊이, 벽의 두께, 난간의 높이는 실제로 잰 값이 아니다. 버스가 지나는 높이에 맞춘 어림이다.
+//! 벽의 두께와 난간의 높이는 실제로 잰 값이 아니다. 깊이는 버스가 지나는 높이에 맞춘 어림이고, OSM에 더 낮은
+//! 통과 높이가 적힌 굴(`LIMITS`)만 그 값을 따른다.
 use super::geometry::Batch;
 use super::road_grade::{Ground, RoadGrade};
 use super::road_network::{Road, RoadId, RoadKind, RoadNetwork};
@@ -17,6 +18,29 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 /// 도로면에서 천장까지.
 const ROOM: f64 = 4.55;
+/// OSM의 maxheight가 여느 굴보다 낮은 지하차도(m). 줄기의 번호와 이름이다.
+const LIMITS: &[(f64, &str, f64)] = &[
+    (900041., "백범로", 4.),
+    (900050., "행당지하보차도", 2.2),
+    (900057., "도봉로150길", 2.),
+    (900062., "대림로", 3.5),
+    (900070., "이촌로", 4.1),
+    (900071., "답십리굴다리지하차도", 2.8),
+    (900076., "흥선지하차도", 3.8),
+    (900090., "성정지하도", 2.1),
+    (900183., "삼성지하차도", 4.),
+    (900222., "답십리굴다리지하차도", 2.8),
+    (900223., "답십리굴다리지하차도", 2.8),
+    (900224., "답십리굴다리지하차도", 2.8),
+    (900241., "삼성지하차도", 4.),
+];
+/// 제한 높이보다 천장이 이만큼 높다. 어림이다.
+const SPARE: f64 = 0.15;
+/// 도로면에서 천장까지의 가장 낮은 값.
+pub fn headroom(r: &Road) -> f64 {
+    let limit = LIMITS.iter().find(|l| buried(r) && l.0 == r.salt);
+    limit.map_or(LOW, |l| js::min(LOW, l.2 + SPARE))
+}
 /// 천장 위의 바닥판.
 const SLAB: f64 = 0.5;
 /// 차도 가장자리에서 벽까지. 낮은 턱이 있는 좁은 점검 통로다.
@@ -31,7 +55,7 @@ const LEAST: f64 = 0.35;
 const REACH: f64 = 230.;
 const STEP: f64 = 4.;
 /// 굴 위의 땅이 얕으면 천장을 여기까지 낮추고 지붕을 얇게 한다. 그래도 땅이 더 낮으면 지붕이 드러난다.
-const LOW: f64 = 4.42;
+pub const LOW: f64 = 4.42;
 const LID: f64 = 0.1;
 
 /// 빠진 토막을 도로망에 넣는다.
@@ -106,7 +130,7 @@ pub fn trenches(grade: &RoadGrade, ids: &[RoadId]) -> HashMap<RoadId, Trench> {
     let mut found = HashSet::new();
     let mut open = VecDeque::new();
     for &id in ids.iter().filter(|id| matches!(roads[**id].kind, RoadKind::Under { .. })) {
-        if depth(id) > 2.5 && found.insert(id) {
+        if depth(id) > 2.5 - (LOW - headroom(&roads[id])) && found.insert(id) {
             open.push_back((id, 0.));
         }
     }
@@ -224,8 +248,10 @@ impl<'a> Run<'a> {
             ground(x, z) - self.level(t)
         });
         let soil = soil.into_iter().fold(f64::INFINITY, js::min) - 0.03;
-        let top = js::max(LOW + LID, js::min(ROOM + SLAB, soil));
-        [js::min(ROOM, js::max(LOW, top - SLAB)), top]
+        let low = headroom(self.row);
+        let room = low + ROOM - LOW;
+        let top = js::max(low + LID, js::min(room + SLAB, soil));
+        [js::min(room, js::max(low, top - SLAB)), top]
     }
     /// 이 칸의 땅을 비워야 하는가.
     fn cut(&self, [from, to]: [f64; 2], ground: &dyn Fn(f64, f64) -> f64) -> bool {
@@ -235,7 +261,7 @@ impl<'a> Run<'a> {
             let [x, z] = self.place(t, q);
             ground(x, z) - self.level(t)
         });
-        if self.trench.covered { rise.any(|h| h > -0.3 && h < LOW + LID + 0.03) } else { rise.any(|h| h > -0.3) }
+        if self.trench.covered { rise.any(|h| h > -0.3 && h < headroom(self.row) + LID + 0.03) } else { rise.any(|h| h > -0.3) }
     }
 }
 
@@ -494,6 +520,16 @@ mod tests {
     use super::*;
     use crate::scene::road_network::tests::MAP;
 
+    #[test]
+    fn low_underpasses_keep_their_posted_height() {
+        let rows: Vec<([f64; 16], String)> = serde_json::from_str(include_str!("../data/road-underpasses.json")).unwrap();
+        for (salt, name, limit) in LIMITS {
+            assert!(rows.iter().any(|(r, n)| r[11] == *salt && n == name), "{name}");
+            let road = Road { salt: *salt, kind: RoadKind::Under { mouths: [[0.; 2]; 2] }, ..Road::default() };
+            assert!((headroom(&road) - limit - SPARE).abs() < 1e-9);
+            assert_eq!(headroom(&Road { salt: *salt, ..Road::default() }), LOW);
+        }
+    }
     #[test]
     fn every_underpass_joins_a_street_at_both_mouths() {
         let mut roads = RoadNetwork::new(MAP.clone());

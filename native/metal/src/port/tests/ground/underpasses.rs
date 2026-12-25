@@ -84,13 +84,14 @@ fn streets_pass_under_the_railway() {
                 let (l, half) = (r.length(), r.width / 2. - 0.2);
                 let (dx, dz) = ((r.u - r.x) / l, (r.v - r.z) / l);
                 let mut hits = 0;
+                let clear = seoul_port::scene::underpass::headroom(r) - 0.02;
                 for i in 0..(l / 1.5) as usize {
                     let t = 0.75 + i as f64 * 1.5;
                     let y = g.a + (g.b - g.a) * t / l;
                     for q in [-half, -half / 2., 0., half / 2., half] {
                         let (x, z) = (r.x + dx * t - dz * q, r.z + dz * t + dx * q);
                         let near = bins.get(&(bin(x), bin(z))).into_iter().flatten();
-                        hits += near.filter_map(|t| height(t, x, z)).filter(|h| *h > y + 0.05 && *h < y + 4.4).count();
+                        hits += near.filter_map(|t| height(t, x, z)).filter(|h| *h > y + 0.05 && *h < y + clear).count();
                     }
                 }
                 if hits > 0 {
