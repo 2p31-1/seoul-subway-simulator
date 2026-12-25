@@ -8,6 +8,7 @@ use super::*;
 use crate::scene::street_walkers::Side;
 
 mod cheongnyangni;
+mod hoegi;
 mod ichon;
 mod jungnang;
 mod mangu;
@@ -36,6 +37,7 @@ struct Rule {
 }
 static RULES: &[Rule] = &[
     cheongnyangni::RULE,
+    hoegi::RULE,
     ichon::RULE,
     jungnang::RULE,
     mangu::RULE,
