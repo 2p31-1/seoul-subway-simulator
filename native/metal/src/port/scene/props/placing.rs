@@ -9,9 +9,11 @@ use std::sync::LazyLock;
 
 mod kerb;
 mod pole;
+mod shop;
 mod track;
 pub(crate) use kerb::along;
 pub(crate) use pole::dress;
+pub(crate) use shop::{Wall, front};
 pub(crate) use track::{curve_post, point_machine, shoulder, siding_stop, speed_post};
 
 /// Stations whose surroundings are dressed so far, and how far from an exit.

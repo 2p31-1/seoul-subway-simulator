@@ -1,5 +1,9 @@
 use super::*;
-use crate::scene::storefronts::testing::batch;
+use crate::scene::materials::LightMode;
+use crate::scene::seoul_landmarks::pavement;
+use crate::scene::shop_map::ShopKind;
+use crate::scene::shopfronts::Front;
+use crate::scene::storefronts::testing::{Ground, batch};
 use crate::scene::street_walkers::Side;
 
 fn exit(name: &str) -> Vector3 {
@@ -45,3 +49,79 @@ fn heaps_leave_the_tactile_strip_and_the_road_free() {
     assert!((5..60).contains(&heaps), "{heaps}");
 }
 const PAVING_FLOOR: f64 = 0.12;
+
+/// Every vertex as distances along the wall, up and out of it, with the
+/// lettering faces, for one shop.
+fn dressed(s: &Front, wall: &Wall<'_>, road: f64) -> Option<(Vec<[f64; 3]>, Vec<[f64; 5]>, bool)> {
+    let mut b = batch();
+    let (sin, cos) = js::sin_cos(s.angle);
+    let local = move |x: f64, z: f64| [cos * x + sin * z, cos * z - sin * x];
+    let (x0, z0) = (s.x, s.z);
+    b.streets = Some(std::sync::Arc::new(move |x, z, _| local(x - x0, z - z0)[1] > road));
+    let mut faces = vec![];
+    let done = front(&b, s, wall, &mut vec![], &mut |u, v, y, w, h, _, _| faces.push([u, v, y, w, h]))?;
+    let mut out = vec![];
+    for d in &b.finish().draws {
+        let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
+        for (i, v) in d.instances.iter().flat_map(|i| shape.vertices.iter().map(move |v| (i, v))) {
+            let axis = |k: usize| (0..3).map(|c| f64::from(i.columns[c][k]) * f64::from(v.position[c])).sum::<f64>() + f64::from(i.columns[3][k]);
+            let [u, q] = local(axis(0) - x0, axis(2) - z0);
+            out.push([u, axis(1), q]);
+        }
+    }
+    Some((out, faces, done.closed))
+}
+#[test]
+fn shop_frames_keep_the_rules_of_the_city() {
+    use ShopKind::*;
+    let place = exit("용산");
+    let land = Ground::new(true);
+    let (mut seen, mut closed_shops, mut blades) = (0, 0, 0);
+    for (n, kind) in [Restaurant, Bar, Market, Pharmacy, Clinic, Bank, Fashion, Estate, Laundry, Retail].into_iter().enumerate() {
+        for i in 0..36 {
+            let (width, floor) = ([4.72, 6., 7.72][i % 3], [1., 1., 2., 3.][i % 4]);
+            let s = Front {
+                x: place.x + i as f64, z: place.z, angle: i as f64 * 0.7, width, offset: 0., edge: 0., name: "느티상점", kind,
+                density: 2., floor, floors: 4., known: true, seed: (n * 1009 + i * 77) as f64,
+            };
+            let pitch = 3.3;
+            let walk = pavement(&land, s.x, s.z) + 0.105;
+            let ceiling = walk + floor * pitch;
+            let mode = [LightMode::Day, LightMode::Dusk, LightMode::Night][i / 3 % 3];
+            for wide in [true, false] {
+                let wall = Wall { high: walk, ceiling, raw: ceiling, pitch, wide, tones: [0x335577, 0xaa3322, 0x34373b], mode, land: &land };
+                let (points, faces, closed) = dressed(&s, &wall, 1.62).unwrap();
+                seen += 1;
+                closed_shops += usize::from(closed);
+                let limit = if wide { 1.53 } else { 0.6 };
+                for [u, y, v] in &points {
+                    assert!((-0.06..limit).contains(v), "{kind:?} {i}: {v:.3} m from the wall");
+                    assert!(u.abs() < width / 2. + 0.05, "{kind:?} {i}: past the shop");
+                    if !closed {
+                        assert!(*y > walk + 2., "{kind:?} {i}: {:.2} m over the walk", y - walk);
+                    }
+                }
+                for [u, v, y, w, h] in faces {
+                    if v < 0.35 && w > h * 1.5 {
+                        assert!(h <= 0.8 && w <= 0.8 * width + 1e-6 && v <= 0.31, "{kind:?} {i}: {w:.2} × {h:.2} at {v:.2}");
+                    } else {
+                        blades += 1;
+                        assert!(v + w / 2. <= 1. && y - h / 2. >= walk + 3., "{kind:?} {i}: {:.2} m high at {u:.2}", y - h / 2. - walk);
+                    }
+                }
+            }
+        }
+    }
+    assert!(blades > 100 && closed_shops > 0 && closed_shops * 4 < seen, "{seen} {closed_shops} {blades}");
+    // Elsewhere the shop stays as it was, and near a road nothing hangs over it.
+    let s = Front {
+        x: 0., z: 0., angle: 0., width: 6., offset: 0., edge: 0., name: "느티상점", kind: Retail, density: 2., floor: 2., floors: 4.,
+        known: true, seed: 5.,
+    };
+    let walk = pavement(&land, 0., 0.) + 0.105;
+    let wall = |high: f64| Wall { high, ceiling: high + 6.6, raw: high + 6.6, pitch: 3.3, wide: true, tones: [0; 3], mode: LightMode::Day, land: &land };
+    assert!(dressed(&s, &wall(walk), 9.).is_none());
+    let s = Front { x: place.x, z: place.z, ..s };
+    let near = dressed(&s, &wall(pavement(&land, s.x, s.z) + 0.105), 0.9).unwrap();
+    assert!(near.0.iter().all(|p| p[2] < 0.9));
+}
