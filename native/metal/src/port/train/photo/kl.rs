@@ -22,13 +22,14 @@ const SEAL: f64 = rgb(0x0c1118);
 
 /// The light ahead of the first door is as long as the bench of three seats
 /// below it. There is no crew room and no crew door. The length is read off a
-/// photograph; how far it begins behind the nose is an estimate.
+/// photograph, and how far it begins behind the corner of the nose off
+/// https://2427junction.com/61a-8ui03.jpg
 /// Whether the side of the front has one light as far as the first door.
 pub fn long_light(code: &str) -> bool {
     matches!(code, "Kl" | "Km")
 }
 pub const LIGHT: f64 = 1.6;
-pub const POST: f64 = 0.33;
+pub const POST: f64 = 0.58;
 
 pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let S = moulding(
@@ -163,5 +164,9 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
         m.patch(PAINT, MASK, &(|u: f64, v: f64| P(z0 + (z1 - z0) * u, b + lo + v * (0.074 - lo) * js::sqrt(js::min(1., u * 4.)))), 10., 1.);
     } else {
         m.sheet(PAINT, MASK, &P, z0, b + lo, z1, b + 0.074, None);
+    }
+    // The dark strip runs on below the doors.
+    if !door && f.doors.iter().any(|d| js::abs(z1 - d + f.door_width / 2.) < 0.01) {
+        m.sheet(PAINT, MASK, &P, z1, b + lo, z1 + f.door_width, b - 0.012, None);
     }
 }

@@ -327,7 +327,7 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
         if twin && !end {
             2. * glass + post
         } else if door { js::min(0.565, f.door_width / 2. - 0.142) } else { js::max(0., js::min(l - f.door_width - 0.106, if end { 1.19 } else { 2.34 })) };
-    let edge = if cab { 0.322 } else { js::max(0., (l - w) * 0.5 - 0.008) };
+    let edge = if cab && f.code == "Kl" { kl::POST - 0.008 } else if cab { 0.322 } else { js::max(0., (l - w) * 0.5 - 0.008) };
     let [low, high] = if low_lights(&f.code) {
         [1.277 - LOW_LIGHT / 2. - 0.014, 1.277 + LOW_LIGHT / 2. + 0.029]
     } else if door {
@@ -338,7 +338,7 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
     let start = z0 + (if cab { edge } else { 0. });
     if cab {
         // The lead corner rises from the waist into the dark window band.
-        // Keep the entire sweep in the painted 330 mm post ahead of the glass.
+        // Keep the entire sweep in the painted post ahead of the glass.
         m.patch(
             PAINT,
             color,
@@ -347,7 +347,7 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
                 let lead = if f.code == "Km" {
                     js::pow(clamp((y - 0.933) / (upper - 0.933), 0., 1.), 1.8)
                 } else if f.code == "Kl" {
-                    0.25 + 0.75 * js::pow(2. * v - 1., 8.)
+                    0.72 + 0.28 * js::pow(2. * v - 1., 8.)
                 } else {
                     js::pow(v, 2.)
                 };

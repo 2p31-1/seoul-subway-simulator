@@ -317,7 +317,7 @@ fn end_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         return korail_apron(m, f, front, y);
     }
     m.box_(TRIM, DARK, [0., y + 0.013, front + 0.321], [if f.code == "Ka" || f.code == "Kb" { 0.59 } else { 1.574 }, 0.26, 0.521]);
-    if !"GME".contains(&*f.code) && f.code != "Ka" && f.code != "Kb" && f.code != "Km" {
+    if !"GME".contains(&*f.code) && f.code != "Ka" && f.code != "Kb" && f.code != "Kl" && f.code != "Km" {
         m.box_(RUBBER, rgb(0x090e13), [0., y - 0.186, front + 0.528], [1.841, 0.59, 0.128]);
     }
     m.box_(TRIM, FRAME, [0., y, front + 0.066], [0.417, 0.302, 0.241]);

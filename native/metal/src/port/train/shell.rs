@@ -933,7 +933,7 @@ bay.wy = b + 1.2325;
 bay.dark_frame = Some(true);
 if end {
 bay.ww = 0.435;
-bay.window_z = if j == 0. { Some(if cab { a + 0.38 } else { a + 0.547 }) } else { Some(v - 0.472) };
+bay.window_z = if j == 0. { Some(if cab { a + 0.38 } else { a + 0.547 }) } else { None };
 }
 }
 if f.code == "Kk" {
@@ -951,7 +951,15 @@ bay.ww = 0.415;
 bay.window_z = if j == 0. { Some(a + 0.365) } else { Some(v - 0.365) };
 }
 }
+if f.code == "Kj" && j == f.doors.len() as f64 {
+// The black ends beside the door, and the rest up to the gangway is a plain
+// white panel. https://2427junction.com/61a-8u101.jpg
+let split = a + 0.9;
+panel(m, &Bay { z1: split, ww: 0.6, window_z: Some(a + 0.45), dark_frame: Some(true), ..bay });
+panel(m, &Bay { z0: split, ww: 0., window_z: None, ..bay });
+} else {
 panel(m, &Bay { dark_frame: Some(f.code == "Kb" || f.code == "Kj"), ..bay });
+}
 if f.code == "Kb" {
 m.sheet(PAINT, BLACK_FRAME, &side_at(o + side * 0.002), a, b + 1.735, v, b + g.door_height, None);
 }
