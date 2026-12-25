@@ -19,6 +19,7 @@ pub mod gurae_ring;
 pub mod gyeonggang_fronts;
 pub mod hall_crown;
 pub mod hall_front;
+pub mod hoegi_house;
 pub mod hoegi_stair;
 pub mod ground_houses;
 pub mod houses_gates;

@@ -87,6 +87,7 @@ use super::stations::panel_walls::{battens, panel_wall, panelled};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::ballast::ballast;
 use super::other_lines::{partners, yields_ground, yields_hall};
+use super::stations::hoegi_house::hoegi_house;
 use super::stations::over_halls::{HallLook, hall_gable, hall_look, hall_vault, hall_wings};
 use super::stations::sinnae::sinnae_station;
 use super::stations::undercroft::undercroft;
@@ -2618,6 +2619,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         neighbours(b, st, f);
         if !walled {
             hall_wings(b, st, over[0], over[1]);
+            hoegi_house(b, st, labels, bridge_span(c, st, over[0], over[1]));
         }
         if pungsan(c, st) {
             stone_walls(b, st, lo, hi);
