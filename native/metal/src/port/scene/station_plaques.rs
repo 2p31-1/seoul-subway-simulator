@@ -1834,7 +1834,7 @@ fn namwirye(p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
     text(p, "821", 200., 131., 58., 108., WHITE, 600, false);
     text(p, "남 위 례", 200., 274., 84., 282., INK, 600, false);
     text(p, "Namwirye", 200., 348., 40., 250., INK, 500, false);
-    text(p, "南慰礼   ナムイレ", 200., 396., 30., 250., INK, 500, false);
+    text(p, "南慰礼   ナムィレ", 200., 396., 30., 250., INK, 500, false);
     p.set_stroke_style(grey);
     p.set_line_width(4.);
     p.set_line_dash(&[4., 7.]);

@@ -12,6 +12,7 @@ use crate::course::Platform;
 use crate::identity::display_line;
 use crate::js;
 use crate::lines::{Line, Stop};
+use crate::material::WEB_LOOK;
 use crate::operators::{self, Operator, Slot};
 use crate::seoul::line1_boards::{Board, BoardLook, Ground, board_english};
 use std::sync::Arc;
@@ -21,7 +22,7 @@ const INK: Ink = hex(0x181f26);
 const WHITE: Ink = hex(0xfcfcf8);
 const YELLOW: Ink = hex(0xffd327);
 // As printed on the window board (Commons: Namwirye station 821.jpg).
-pub const NAMWIRYE_READING: &str = "南慰礼   ナムイレ";
+pub const NAMWIRYE_READING: &str = "南慰礼   ナムィレ";
 // The space and size available inside a transfer rondel differ from a map key.
 // Keep the pair of short names together, particularly at Oksu and Wangsimni.
 fn transfers(code: &str) -> Option<&'static str> {
@@ -80,6 +81,27 @@ fn english(s: &Stop) -> &str {
         "인천공항2터미널" => "Incheon Int'l Airport Terminal 2",
         _ => &s.en,
     }
+}
+/// Boards of last stations, where trains turn back. In the order of the board.
+fn way_back(code: &str) -> Option<&'static [(&'static str, &'static str)]> {
+    let names: &'static [(&'static str, &'static str)] = match code {
+        // 6176.
+        "558" => &[("하남시청", "Hanam City Hall"), ("마천", "Macheon"), ("김포공항", "Gimpo Int'l Airport"), ("방화", "Banghwa")],
+        // 4725, 5846.
+        "P555" => &[("강동", "Gangdong"), ("왕십리", "Wangsimni"), ("김포공항", "Gimpo Int'l Airport"), ("방화", "Banghwa")],
+        // 4765.
+        "211-4" => &[("성수", "Seongsu"), ("잠실", "Jamsil"), ("종합운동장", "Sports Complex"), ("왕십리", "Wangsimni")],
+        // 4707.
+        "234-4" => &[("양천구청", "Yangcheon-gu Office"), ("신도림", "Sindorim")],
+        // 383, 4351.
+        "K272" => &[("수원", "Suwon"), ("왕십리", "Wangsimni")],
+        // 4575.
+        "S401" => &[("관악산", "Gwanaksan"), ("대방", "Daebang")],
+        // 4463.
+        "G109" => &[("양촌", "Yangchon"), ("사우", "Sau"), ("고촌", "Gochon")],
+        _ => return None,
+    };
+    Some(names)
 }
 fn short_name(s: &Stop) -> String {
     if js::length(&s.name) == 2 {
@@ -1965,7 +1987,15 @@ impl KoreanSigns {
         p.restore();
     }
     pub fn platform(&self, p: &Pen, number: &str, next: Option<&Stop>, last: &Stop, dir: f64, mirror: bool) {
+        let back = way_back(&self.s.code).filter(|_| !WEB_LOOK && next.is_none());
         if self.line.code == "Kl" {
+            // Sinseol-dong names Bomun and Bukhansan Ui (30508).
+            let stop = |code: &str| self.line.stops.iter().find(|s| s.code == code);
+            if !WEB_LOOK && self.s.code == "S122" && next.is_none()
+                && let (Some(near), Some(end)) = (stop("S121"), stop("S110"))
+            {
+                return self.ui_platform(p, Some(near), end, mirror);
+            }
             return self.ui_platform(p, next, last, mirror);
         }
         // The next stop, then the terminus.
@@ -1975,7 +2005,12 @@ impl KoreanSigns {
             self.label(p, "타는 곳", 196., 128., 92., 300., WHITE, 600);
             self.label(p, "Tracks", 420., 96., 44., 130., WHITE, 500);
             self.label(p, "乘车  のりば", 420., 162., 26., 140., WHITE, 500);
-            for (i, stop) in coming.iter().enumerate() {
+            for (i, (ko, en)) in back.unwrap_or_default().iter().enumerate() {
+                let x = 580. + i as f64 * 150.;
+                self.label(p, ko, x, 98., 58., 136., WHITE, 700);
+                self.label(p, en, x, 166., 26., 136., WHITE, 500);
+            }
+            for (i, stop) in coming.iter().enumerate().filter(|_| back.is_none()) {
                 let x = if coming.len() > 1 { 640. + i as f64 * 230. } else { 760. };
                 self.label(p, &stop.name, x, 98., 58., 210., WHITE, 700);
                 self.label(p, english(stop), x, 166., 26., 210., WHITE, 500);
@@ -2170,6 +2205,15 @@ impl KoreanSigns {
         p.fill_rect(0., 0., 188., 256.);
         self.label(p, number, 94., 127., 170., 149., INK, 700);
         self.badge(p, 292., 120., 75., transfers(&self.line.code).unwrap_or(display_line(&self.line.code).short), self.color, WHITE);
+        if let Some(names) = back {
+            let ko: Vec<&str> = names.iter().map(|n| n.0).collect();
+            let en: Vec<&str> = names.iter().map(|n| n.1).collect();
+            self.label(p, &ko.join(" · "), 816., 84., 74., 826., WHITE, 700);
+            self.label(p, &format!("For {}", en.join(" · ")), 816., 176., 41., 827., WHITE, 500);
+            p.set_fill_style(if self.rail { YELLOW } else { self.color });
+            p.fill_rect(188., 243., 1092., 13.);
+            return;
+        }
         let via = next.filter(|n| n.name != last.name);
         self.label(
             p,
@@ -2206,6 +2250,9 @@ impl KoreanSigns {
         let hubs = if seven { SEVEN } else { EIGHT };
         let all = &self.line.stops;
         let Some(index) = all.iter().position(|stop| stop.code == self.s.code) else { return };
+        // Both ends of Line 8 name the way back: 4371 (Byeollae), 5698 (Moran).
+        let end = index == if dir > 0. { all.len() - 1 } else { 0 };
+        let dir = if !WEB_LOOK && !seven && end { -dir } else { dir };
         let ahead: Vec<&Stop> = if dir > 0. { all[index + 1..].iter().collect() } else { all[..index].iter().rev().collect() };
         let (end, between) = ahead.split_last().map_or((&all[index], &[][..]), |(&end, between)| (end, between));
         let main: Vec<&Stop> = between.iter().copied().filter(|stop| hubs.contains(&&*stop.name)).collect();
@@ -2254,7 +2301,9 @@ impl KoreanSigns {
                 return;
             }
             self.badge(p, 112., 128., 70., short, self.color, WHITE);
-            let names = if between.is_empty() { vec![end] } else { vec![ahead[0], end] };
+            // Byeollae has Guri, not the next stop (4371).
+            let guri = between.iter().copied().find(|stop| !WEB_LOOK && self.s.code == "804" && stop.name == "구리");
+            let names = if between.is_empty() { vec![end] } else { vec![guri.unwrap_or(ahead[0]), end] };
             let w = 560. / names.len() as f64;
             for (i, stop) in names.into_iter().enumerate() {
                 let x = 212. + w * (i as f64 + 0.5);
