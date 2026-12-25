@@ -357,7 +357,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
                     Mat::STEEL,
                     d,
                     st.side * (sill + 0.745),
-                    f - 0.014,
+                    f - 0.03,
                     t.door_width + 0.14,
                     0.035,
                     0.46,
