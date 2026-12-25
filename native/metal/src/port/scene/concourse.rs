@@ -3253,7 +3253,10 @@ fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall, lining: Option<Mat>, l
         b.sweep(PAVING, z, z + 0.6, &[P(l, y), P(r, y)], 0xc9c7c2, PAVING_PITCH, 3.2);
         for i in js::range(0., n) {
             let d = z + 0.75 + i * 0.3;
-            b.box_(Mat::GRANITE, d, x, y + (i + 0.5) * RISER, MOUTH_WIDTH, RISER, 0.3, 0xb9b6b0);
+            // Grey stone in the photographs of Lines 3 and 4 (46204, 32674, 24619). The
+            // scanned granite is dark brown.
+            let (stone, tone) = if lit { (Mat::CEMENT, if i % 2. == 0. { 0xaeaca6 } else { 0xa6a49e }) } else { (Mat::GRANITE, 0xb9b6b0) };
+            b.box_(stone, d, x, y + (i + 0.5) * RISER, MOUTH_WIDTH, RISER, 0.3, tone);
             b.box_(
                 Mat::STEEL,
                 d - 0.13,
@@ -3262,7 +3265,7 @@ fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall, lining: Option<Mat>, l
                 MOUTH_WIDTH - 0.06,
                 0.008,
                 0.04,
-                0xd9ad48,
+                if lit { 0x77756f } else { 0xd9ad48 },
             );
         }
         // Solid below the treads, so nobody sees through the flight.

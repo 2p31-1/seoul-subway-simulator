@@ -9,7 +9,7 @@ use crate::material::{Mat, mat};
 use crate::scene::geometry::{Batch, HALF, P, WHITE};
 use crate::scene::platform_finish::{GLOSS_PAVING, Wall};
 use crate::scene::stations::hall_crown::{Crown, crown_oval};
-use crate::scene::stations::line34_flights::flight_walls;
+use crate::scene::stations::line34_flights::{end_wall, flight_walls};
 use crate::scene::stations::nine_ceiling::Room;
 use crate::scene::stations::own_halls::Post;
 use crate::scene::stations::platform_form::louver_material;
@@ -733,4 +733,5 @@ pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], 
     for way in ways {
         flight_walls(b, station, room.y, way);
     }
+    end_wall(b, station, room, ways);
 }
