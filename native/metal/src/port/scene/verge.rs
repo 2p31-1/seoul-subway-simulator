@@ -9,6 +9,7 @@ use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
+use super::stations::bank_scrub::cut_at;
 use super::stations::neighbour::{beside_neighbours, neighbour_roads, on_neighbour};
 use super::turnout::Axis;
 use super::way::{gap_at, outer_axis};
@@ -880,6 +881,10 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
             let s = (i + 0.1 + rng.next() * 0.8) * 2.1;
             let d = origin + c.dir * s;
             if d < a || d >= z || runs.iter().filter(hides).any(|r| d > r.first - 3. && d < r.last + 3.) {
+                continue;
+            }
+            // The slope of a cutting has bushes of its own.
+            if cut_at(c, d, side) {
                 continue;
             }
             let f = north.map_or(0., |north| (d - north.d).abs() / (q.d - p.d));
