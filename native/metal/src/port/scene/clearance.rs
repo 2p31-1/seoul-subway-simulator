@@ -191,6 +191,22 @@ impl Clearance {
         }
         out
     }
+    /// 배경 선로 한 칸이 이 장면이 이미 그리는 선로와 같은 자리인가. 비스듬히 건너는 선로와 가리려고 두 끝에서
+    /// 12 m씩 더 나간 자리까지 본다. 지도와 다듬은 선형은 1 m쯤 어긋난다.
+    pub fn traces(&self, [x, z, u, v]: [f64; 4]) -> bool {
+        const BEYOND: f64 = 12.;
+        const NEAR: f64 = 1.6;
+        let length = js::hypot(&[u - x, v - z]);
+        let (dx, dz) = ((u - x) / length, (v - z) / length);
+        let on = |t: f64| {
+            let (px, pz) = (x + dx * t, z + dz * t);
+            let around = |a: f64| js::floor((a - 3.) / SIZE) as i64..=js::floor((a + 3.) / SIZE) as i64;
+            let samples = around(px).flat_map(|a| around(pz).map(move |b| cell(a as f64, b as f64))).filter_map(|k| self.bins.get(&k)).flatten();
+            // 표본은 3 m마다 있다. 옆으로 벗어난 거리만 잰다.
+            samples.into_iter().any(|p| js::abs((p.x - px) * dx + (p.z - pz) * dz) < 1.8 && js::abs((p.z - pz) * dx - (p.x - px) * dz) < NEAR)
+        };
+        [-BEYOND, 0., length / 2., length, length + BEYOND].into_iter().all(on)
+    }
     pub fn floor(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> f64 {
         #[cfg(test)]
         if let Some(floor) = &self.sampled {

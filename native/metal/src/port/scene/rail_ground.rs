@@ -286,7 +286,7 @@ fn anchors(line: &str) -> &'static [[f64; 4]] {
 
 // Project the abutments onto the chosen local or express road. Opposite
 // platform stopping points can differ by more than an entire train length.
-fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
+pub fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
     let path = &c.track.path;
     let mut best = 45. * 45.;
     let mut at = None;
