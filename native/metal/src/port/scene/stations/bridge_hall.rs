@@ -1,4 +1,5 @@
 //! `src/scene/stations/bridge-hall.ts`.
+use super::line1_roofs::clear_height;
 use super::metro_storey::metro_storey;
 use super::over_halls::{HallLook, hall_look};
 use super::undercroft::undercroft;
@@ -25,6 +26,7 @@ fn built(c: &Course, st: &Platform) -> bool {
     let id = &*st.stop.code;
     match &*c.line.code {
         "K1" | "K1S" | "K1D" => matches!(id, "P165" | "P169" | "P157-1"),
+        "KcS" if id == "K315" => true,
         "Kc" | "KcS" => matches!(
             id,
             "K335" | "K330" | "K329" | "K328" | "K327" | "K326" | "K325" | "K324" | "K323" | "K322" | "K321" | "K320" | "K319" | "K317" | "K316"
@@ -122,7 +124,7 @@ fn stairs_plan(o: f64, st: &Platform, stairs: &[f64], lo: f64, hi: f64, reach: f
 pub fn plan_end_hall(
     c: &Course, st: &Platform, at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>,
 ) -> Option<Arc<Hall>> {
-    end_hall(at, s, length, left, right, stairs, run, under, 2.3).map(|hall| keep_hall(c, st, hall))
+    end_hall(at, s, length, left, right, stairs, run, under, 2.3).map(|hall| keep_hall(c, st, Hall { high: clear_height(&c.line.code, &st.stop.code), ..hall }))
 }
 #[allow(clippy::too_many_arguments)]
 pub fn end_hall(at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>, door: f64) -> Option<Hall> {
@@ -207,6 +209,13 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     // Where the land lies between its floor and its ceiling.
     hall.cut = depth > -5.2 && depth < -1.7;
     Some(hall)
+}
+/// From end to end of the storey that such a hall takes on Line 1. The way is
+/// drawn before the hall is planned, and the columns of the bridge have to stay
+/// clear of the room.
+pub fn under_hall_reach(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    let open = !matches!(&*st.stop.code, "P139" | "K113") && below_concourse(st) && st.platform_depth? >= -8.;
+    (open && c.line.code.starts_with("K1")).then_some([st.d + 6.82, st.d + 33.82])
 }
 const FOOTING: u32 = 0xa9a7a0;
 /// Outside of the walls of the halls under the tracks.

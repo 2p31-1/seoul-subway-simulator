@@ -375,6 +375,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
         kit.edit(PANELS, false, |m| m.emissive_intensity = by(0.38, 0.26, 0.096));
     }
     cheongdam_lighting(kit);
+    super::stair_pit::stairwell_lighting(kit, by(2.6, 1.6, 1.));
 }
 /// Headlamp pools share the time-of-day fade and radial falloff of the
 /// street luminaires. The material belongs to the route's surface kit.
@@ -492,7 +493,7 @@ impl Streets {
         let cell = |v: f64| (v / 250.).floor() as i32;
         for i in cell(x - REACH)..=cell(x + REACH) {
             for j in cell(z - REACH)..=cell(z + REACH) {
-                if self.tiles.contains(&(i, j)) && self.roads.corrected((i, j)).any(|id| covers(&self.roads[id], x, z, gap)) {
+                if self.tiles.contains(&(i, j)) && self.roads.corrected((i, j)).any(|id| !super::underpass::buried(&self.roads[id]) && covers(&self.roads[id], x, z, gap)) {
                     return true;
                 }
             }

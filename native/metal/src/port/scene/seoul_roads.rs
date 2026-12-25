@@ -23,7 +23,9 @@ use super::street_signals::{fixtures, SignalSite};
 pub use super::street_trees::street_tree_base;
 use super::street_trees::{street_trees, Floor, Verge};
 use super::stations::hall_stands::plain_halls;
-use super::subway_entrances::at_entrance;
+use super::stair_pit;
+use super::underpass;
+use super::subway_entrances::{at_entrance, entrances_near};
 use super::street_walkers::{street_walkers, Side, Walker};
 use super::teal_overpass::{teal_girders, teal_span};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
@@ -171,14 +173,18 @@ impl RoadTile {
             corners: HashMap::new(),
             banks: Banks::default(),
         };
+        let mut walls = underpass::Walls::default();
         for id in roads.corrected(cell) {
+            walls.add(grade, id, &|x, z| land.ground(x, z));
             tile.segment(id, stops.get(&id).map_or(&[], Vec::as_slice));
         }
         std::mem::take(&mut tile.banks).place(&tile.street);
+        walls.place(&tile.street);
         oksu_ramps(&tile.pavement, &**land, cell.0, cell.1);
         let flat = |batch: Batch| {
             let mut model = batch.finish();
-            model.draws.iter_mut().for_each(|d| d.cast_shadow = false);
+            // 지하차도의 지붕은 그 밑의 길에 그늘을 드리운다.
+            model.draws.iter_mut().for_each(|d| d.cast_shadow &= d.material == stair_pit::STONE);
             model
         };
         Self {
@@ -317,8 +323,9 @@ impl Builder<'_> {
         // Trees, lamps and signals stand on a street with a subway under it as
         // long as the soil above the station box holds their footings.
         let planted = open || !raised && roof <= js::min(a, b) - 1.5;
-        let shoulder = narrow && !raised && open;
-        let boxed = in_gallery(row);
+        let trench = grade.trenches.contains_key(&id);
+        let boxed = in_gallery(row) || trench;
+        let shoulder = narrow && !raised && open && !trench;
         let base = if boxed {
             0.1
         } else if raised {
@@ -407,7 +414,7 @@ impl Builder<'_> {
             return;
         }
         let first_lane = traffic.len();
-        if row.chained && js::abs(a - b) < length * 0.19 && ground < h + 0.12 {
+        if row.chained && js::abs(a - b) < length * 0.19 && (trench || ground < h + 0.12) {
             traffic.extend(lanes(&RoadSpan {
                 x,
                 z,
@@ -492,6 +499,10 @@ impl Builder<'_> {
             .map(|s| {
                 let junction = s.junction.map(|n| meeting.junctions[n]);
                 let t = s.post();
+                // 건널목 앞의 횡단보도에는 신호등이 없다. 차는 차단기 앞에 선다(백마 건널목의 사진).
+                if railway.is_some() && s.junction.is_none() {
+                    return None;
+                }
                 if !on(t) || !planted || control == Some(Control::Uncontrolled) || junction.is_some_and(|j| !j.signal) || first_lane == traffic.len() {
                     return None;
                 }
@@ -545,7 +556,7 @@ impl Builder<'_> {
             }
             for (s, site) in meeting.stops.iter().zip(&sites).filter(|(s, _)| s.junction.is_none()) {
                 let (Some(walk), Some(line)) = (s.walk, if lane.sign > 0. { s.ahead } else { s.oncoming }) else { continue };
-                if control == Some(Control::Uncontrolled) {
+                if control == Some(Control::Uncontrolled) || railway.is_some() {
                     continue;
                 }
                 let axis = usize::from(js::abs(dx) < js::abs(dz));
@@ -647,6 +658,11 @@ impl Builder<'_> {
             let edge = sign * width * 0.5;
             let side = footway(width);
             // 다른 길이 붙는 곳과 둥근 모퉁이에서는 연석과 보도를 끊는다.
+            // 지하 출구의 계단 구멍. 보도와 점자 띠를 그 둘레로 돌린다.
+            let wells = stair_pit::gaps(entrances_near(cx, cz).filter(|e| land.dug(e)), |px, pz| {
+                let (t, q) = ((px - x) * dx + (pz - z) * dz, (pz - z) * dx - (px - x) * dz);
+                [t, sign * q - width * 0.5]
+            });
             let gone = |low: f64, high: f64| {
                 let mut cuts = way.map_or_else(Vec::new, |i| meets.openings(i, sign * low, sign * high));
                 cuts.extend(&rounded[usize::from(sign < 0.)]);
@@ -703,10 +719,12 @@ impl Builder<'_> {
                 for [lo, hi] in paved {
                     let (lo, hi) = (js::max(lo, inner(entry)), js::min(hi, length - inner(exit)));
                     // 양쪽이 끊긴 짧은 조각은 보도로 보이지 않는다.
-                    if hi - lo < 0.03 || hi - lo < 2.5 && lo > 0.1 && hi < length - 0.1 || hi - lo < 2.5 && hi - lo < length * 0.4 {
+                    if hi - lo < 0.03 || hi - lo < 4. && lo > 0.1 && hi < length - 0.1 || hi - lo < 2.5 && hi - lo < length * 0.4 {
                         continue;
                     }
-                    strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, lo, hi);
+                    for ([lo, hi], [near, far]) in stair_pit::around([lo, hi], [0.1, side + 0.1], &wells) {
+                        strip_in(street, SIDEWALK, edge + sign * (near + far) * 0.5, -0.19, far - near, 0.65, 0xffffff, lo, hi);
+                    }
                     if !raised && open {
                         let taken = |x: f64, z: f64| {
                             streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05)
@@ -737,7 +755,9 @@ impl Builder<'_> {
                     }
                 }
                 if side > 2. && to - from > 3. {
-                    for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 1.4, width * 0.5 + 1.8)) {
+                    let mut cuts = gone(width * 0.5 + 1.4, width * 0.5 + 1.8);
+                    cuts.extend(wells.iter().filter(|(_, q)| q[0] < 1.8 && q[1] > 1.4).map(|w| w.0));
+                    for [lo, hi] in rest(0., length, &mut cuts) {
                         strip(edge + sign * 1.61, 0.14, 0.27, 0.016, 0xd4a545, lo, hi);
                         super::props::placing::guide(street, edge + sign * 1.61, lo, hi, &at);
                     }

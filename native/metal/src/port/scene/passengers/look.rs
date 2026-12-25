@@ -150,7 +150,7 @@ pub fn look(who: u32, senior: bool) -> Look {
     };
     let mut pieces = vec![Piece::Face(face), Piece::Hair(hair), Piece::Top(top), Piece::Bottom(bottom)];
     if pick(100) < 13 {
-        pieces.push(Piece::Mask);
+        pieces.push(Piece::Mask(0));
     }
     if pick(100) < if senior { 45 } else { 33 } {
         pieces.push(Piece::Glasses(pick(2)));

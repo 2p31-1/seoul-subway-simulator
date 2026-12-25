@@ -13,7 +13,7 @@ use super::guil::guil_station;
 use super::guro_station::build_guro;
 use super::gwangmyeong::gwangmyeong_station;
 use super::gyeonggang::{gyeonggang_station, hall_height, samdong_arm, vault_length};
-use super::gyeongwon_station::{gyeongwon_access, gyeongwon_hall, gyeongwon_station};
+use super::gyeongwon_station::{between_piers, gyeongwon_access, gyeongwon_hall, gyeongwon_station};
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding, yongsan_transfer_edge};
 use super::hanyang_platform::hanyang_platform;
@@ -64,6 +64,7 @@ use super::stations::uline_hall::plan_uline_hall;
 use super::stations::dark_slabs::dark_slabs;
 use super::stations::rear_fences::rear_fence;
 use super::stations::well_screen::{screened, well_screen};
+use super::stations::well_parapet::well_parapet;
 use super::stations::yeoju_yard::yeoju_side;
 use super::stations::everline::{everline, everline_station};
 use super::stations::gyeonggang_canopy::{Open, gull_canopy, gull_roof, gull_room, gull_room_at};
@@ -84,7 +85,7 @@ use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
 use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campus_pane, campus_platforms, campus_poster};
 use super::stations::line2_elevated::line_two_elevated;
-use super::stations::neighbour::{bridge_span, hall_aprons, hall_sides, neighbour_roads, neighbours};
+use super::stations::neighbour::{bridge_span, clear_span, hall_aprons, hall_sides, neighbour_roads, neighbours};
 use super::stations::panel_walls::{battens, panel_wall, panelled};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::ballast::ballast;
@@ -108,6 +109,8 @@ use super::track_boards::{board_in_middle, boards_on_columns, hang_track_boards,
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_station;
+use super::stations::street_face::StreetFace;
+use super::stations::yongsan_front::yongsan_front;
 use super::yongsan_roof::yongsan_roof;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -2463,6 +2466,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     b.face(labels.name_for(fence != st.side), mid, x - fence * 0.054, f + 1.66, board.width, board.height, -fence * HALF, WHITE, 0.);
                 }
             } else if i % 3. == 0. && !uline && !uncheon && !sheets {
+                let mid = between_piers(c, st, mid, 2.5, 0.);
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
                 let hung = labels.plaque.as_ref().filter(|_| matches!(&*c.line.code, "K4" | "Kc" | "Kf"));
                 let (wide, high) = hung.map_or((3.38, 0.704), |p| (p.width, p.height));
@@ -2538,8 +2542,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 // the exit board. The next bay has no seat of its own.
                 let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && c.line.shared;
                 bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, side);
-            // On an island, clear of the foot of the stairs.
-            } else if i % 6. == 2. && timed && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.) {
+            // On an island, clear of the foot of the stairs. Wangsimni keeps the
+            // middle for its benches (20180).
+            } else if i % 6. == 2. && timed && key != ("Kc", "K116") && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.2) {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
                 b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
                 for o in [-1., 1.] {
@@ -2586,6 +2591,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     continue;
                 }
                 if screen && labels.korail {
+                    let at = between_piers(c, st, at, 1.2, 1.);
                     hang_track_boards(b, st, labels, at, [left, right, fence], f, &soffit, extra);
                     continue;
                 }
@@ -2810,6 +2816,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     } else if sindap {
         footbridge(b, st.d + 6.6, &well_centres(c, st, aprons), f, 7.62);
     } else if !walk_out && !below_concourse(st) && !level_gates(c, st) {
+        let (lo, hi) = clear_span(c, st, lo, hi);
         let upper = plan_deck_hall(c, st, aprons, lo, hi);
         if let Some(upper) = &upper {
             deck_shell(b, st, lo, hi, upper, fascia);
@@ -2988,6 +2995,7 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
         if screen {
             well_screen(b, d, x, f);
         }
+        let screen = screen || well_parapet(b, &b.course.line.code, &st.stop.code, d, x, f);
         for s in [-1., 1.] {
             if !screen {
                 let q = x + s * 1.09;
@@ -4016,24 +4024,32 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     }
     // East rotunda and west enclosed link bridge.
     let east = x - dir * 87.;
-    b.pole(Mat::STEEL, mid - 57. * dir, east, 18.85, 15.86, 38.4, 0x38556a);
-    for i in js::through(0., 9., 1.) {
-        b.pole(Mat::PAINT, mid - 57. * dir, east, i * 4.23, 16.09, 0.35, 0xbebfbc);
+    if !WEB_LOOK {
+        // Straight like the walls. The rotunda is 13 m before the middle of the platforms.
+        let level = |_: f64| 0.;
+        let face = StreetFace::new(b, mid - 13.3 * dir, x - dir * 83., -dir, &level).straight(mid);
+        yongsan_front(&face, 8.22 - face.level);
     }
-    b.pole(Mat::BASE, mid - 57. * dir, east, 38.68, 16.4, 1.64, 0xcdcece);
-    b.pole(Mat::PAINT, mid - 57. * dir, east, 32.78, 16.23, 8.03, 0xeaa42d);
-    if let Some(store) = labels.store {
-        b.face(
-            store,
-            mid - 73.4 * dir,
-            east,
-            32.78,
-            14.1,
-            5.62,
-            if dir > 0. { 0. } else { PI },
-            WHITE,
-            0.,
-        );
+    if WEB_LOOK {
+        b.pole(Mat::STEEL, mid - 57. * dir, east, 18.85, 15.86, 38.4, 0x38556a);
+        for i in js::through(0., 9., 1.) {
+            b.pole(Mat::PAINT, mid - 57. * dir, east, i * 4.23, 16.09, 0.35, 0xbebfbc);
+        }
+        b.pole(Mat::BASE, mid - 57. * dir, east, 38.68, 16.4, 1.64, 0xcdcece);
+        b.pole(Mat::PAINT, mid - 57. * dir, east, 32.78, 16.23, 8.03, 0xeaa42d);
+        if let Some(store) = labels.store {
+            b.face(
+                store,
+                mid - 73.4 * dir,
+                east,
+                32.78,
+                14.1,
+                5.62,
+                if dir > 0. { 0. } else { PI },
+                WHITE,
+                0.,
+            );
+        }
     }
     for k in [-1., 1.] {
         let off = x + k * 75.;
@@ -4573,7 +4589,9 @@ pub(super) fn catenary_beside(
             let dobong = c.line.code == "K7" && st.stop.code == "710";
             let inset = if stairwell { 4.3 } else if dobong { dobongsan_inset(top, min, max) } else if let Some(shed) = shed { shed_inset(shed, reach, top) + js::max(0., left - min) } else if skylight { ((max - min) * 0.085).min(2.26) } else if bosan { 5.1 } else if sindun(c, st) { 5. } else if konkuk(c, st) || c.line.code == "K2" && st.stop.code == "237" { 4. } else if elevated(c, st).is_some() { 4.3 } else if galmae { 2.4 } else if hannam_station(&c.line.code, &st.stop.code) { HANNAM_INSET } else { 0. };
             // Island canopies lie between the tracks under these halls.
-            if js::truthy(slab) || under_deck_hall(c, st, d) || super::stations::gyeongui_rooms::under_hall(c, st, d) {
+            // At Wangsimni the stairs to the concourse come up between the tracks.
+            let wang = st.stop.code == "K116" && js::abs(d - st.d) < 10.;
+            if js::truthy(slab) || under_deck_hall(c, st, d) || wang || super::stations::gyeongui_rooms::under_hall(c, st, d) {
                 for &x in &roads {
                     b.box_(Mat::STEEL, d, x, top, 3., 0.123, 0.32, 0x797f81);
                 }

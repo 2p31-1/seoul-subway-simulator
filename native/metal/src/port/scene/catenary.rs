@@ -12,9 +12,11 @@ use super::stations::hoegi_house::below_hoegi;
 use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
+use super::way::gap_at;
 use super::wide_yards::mast_between;
 use crate::course::Course;
 use crate::js;
+use crate::lines::{mix, smoothstep};
 use crate::seoul::track_spacing::shared_route;
 use crate::geom::{CylinderGeometry, Geometry, LatheGeometry, Vector3, v2};
 use crate::material::Mat;
@@ -192,6 +194,23 @@ pub fn overhead(c: &Course, d: f64, axis: f64) -> Overhead {
     }
 }
 
+/// Room for the deck of a road above: from its rails down to the wires.
+const DECK: f64 = 1.4;
+/// The height over the road at `axis`, `level` above the player's, that a flyover leaves for wires,
+/// and how much of it counts on the way in and out. South and north of Hanyang Univ. at Ansan
+/// Line 4 passes about 7 m above the Bundang roads at a flat angle.
+fn deck_over(c: &Course, d: f64, axis: f64, level: f64) -> Option<[f64; 2]> {
+    if !c.line.shared {
+        return None;
+    }
+    let own = [[0., 0.], [gap_at(c, d), c.beside(d)]];
+    let others = neighbour_roads(c, d - 0.1, d + 0.1);
+    let roads = own.into_iter().chain(others.iter().map(|r| [r.axis(c, d), r.rise(c, d)]));
+    let above = roads.map(|[x, up]| [js::abs(x - axis), up - level]).filter(|[x, up]| *x < 14. && (6. ..8.8).contains(up));
+    let [x, up] = above.reduce(|p, q| if q[0] < p[0] { q } else { p })?;
+    Some([up - DECK, 1. - smoothstep(4.8, 14., x)])
+}
+
 // Break at every dropper, even when streaming splits a span over multiple
 // batches. Never approximate the endpoints using a section's midpoint.
 pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
@@ -204,7 +223,13 @@ pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
     let c = b.course.clone();
     let step = 5.;
     let point = |b: &Batch, d: f64| {
-        let p = overhead(&c, d, axis(d));
+        let mut p = overhead(&c, d, axis(d));
+        let level = b.coord(d, axis(d), 0.).y - c.frame(d).y;
+        if let Some([low, w]) = deck_over(&c, d, axis(d), level) {
+            // Under a low deck the messenger and the feeder come down close above the running wire.
+            let under = |y: f64, room: f64| mix(y, js::min(y, js::max(p.y + room, low - 0.28 + room)), w);
+            (p.top, p.height) = (under(p.top, 0.2), under(p.height, 0.28));
+        }
         Point {
             p,
             shoe: b.coord(d, p.x, p.y + 0.013),
@@ -715,9 +740,12 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         left = west.map(|x| js::min(left, x)).or(mains[0]).map_or(left, |x| x - 2.41);
         right = east.map(|x| js::max(right, x)).or(mains[1]).map_or(right, |x| x + 2.41);
     }
-    // Under the flyover south of Gangmae the wires hang below its deck, and a mast would come up through it.
+    // Under the flyovers south of Gangmae and beyond Hanyang Univ. at Ansan the wires hang below the deck,
+    // and a mast would come up through it.
     let over = |r: &Neighbour| (4. ..9.).contains(&r.rise(&c, d)) && (left - 2.2..right + 2.2).contains(&r.axis(&c, d));
-    if shared && c.line.code == "KcS" && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
+    // So do those of Line 1 below the flyover of the Mangu Line north of Cheongnyangni.
+    let below = matches!(&*c.line.code, "KcS" | "Kd") || c.line.code.starts_with("K1") && matches!(&*c.nearest(d).stop.name, "회기" | "청량리");
+    if shared && below && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
         return;
     }
     if shared {
@@ -957,6 +985,7 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
             let Some(x) = mast_between(&b.course, d, live[i - 1], live[i]) else { continue };
             if columns.iter().all(|p| js::abs(x - p) > 11.)
                 && road_beside(&b.course, d, x).is_none()
+                && !(b.course.line.shared && mains_beside(&b.course, d, x).is_some())
             {
                 columns.push(x);
             }
