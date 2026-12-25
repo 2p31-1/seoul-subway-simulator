@@ -18,6 +18,7 @@ mod route;
 mod saved;
 mod signals;
 mod timetable;
+mod timing;
 mod walking;
 mod wet;
 mod wreck;
