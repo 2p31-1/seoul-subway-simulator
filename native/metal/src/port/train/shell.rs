@@ -686,8 +686,8 @@ let eave = g.eave;
 let half = g.half;
 let b = f.floor;
 let z0 = front;
-// The Ui-Sinseol car has one long light up to the first door.
-let long = f.code == "Kl";
+// One long light up to the first door.
+let long = kl::long_light(&f.code);
 let z1 = if long { f.doors[0] - f.door_width / 2. } else { cab_back };
 let o = side * half;
 let i = side * (half - 0.115);
@@ -695,7 +695,7 @@ let CrewWindow { size, dc, left, right, fixed_width, single, z, .. } = crew_wind
 if single {
 let [level, tall] = doorway::side_light(&f.code).unwrap_or([1.277, 0.916]);
 let dark_frame = f.code == "Kb";
-panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + level, ww: if long { kl::LIGHT } else { z1 - z0 - 0.66 }, wh: tall, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame), interior_finish: None, moulded_reveal: None, window_z: Some(z), frame: None });
+panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + level, ww: if f.code == "Km" { km::FRONT_LIGHT[1] } else if long { kl::LIGHT } else { z1 - z0 - 0.66 }, wh: tall, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame), interior_finish: None, moulded_reveal: None, window_z: Some(z), frame: None });
 if dark_frame {
 m.sheet(PAINT, BLACK_FRAME, &side_at(o + side * 0.002), z0, b + 1.735, z1, b + g.door_height, None);
 }
@@ -859,7 +859,14 @@ let blank = twin && j == f.doors.len() as f64;
 let width = if blank { 0. } else { js::max(0., js::min(len - D - 0.106, if end { 1.19 } else { bay_width(&*f.code).unwrap_or(2.34) })) };
 // The end window of the EverLine is next to the doors, whose leaves pass outside.
 let wide = f.code == "Kk" && end;
-let width = if wide { 1.24 } else { width };
+let width = if wide {
+1.24
+} else if twin && !end {
+let [light, post] = km::lights(&f.code);
+2. * light + post
+} else {
+width
+};
 let pane = if !wide { mid } else if j == 0. { v - 0.89 } else { a + 0.89 };
 let blue_window = f.code == "Kn";
 let [level, tall] = doorway::side_light(&f.code).unwrap_or([1.277, 0.916]);
@@ -880,7 +887,7 @@ bay.frame = Some(0.026);
 bay.radius = 0.115;
 }
 // The crew side already reaches the first door.
-let done = f.code == "Kl" && cab && j == 0.;
+let done = kl::long_light(&f.code) && cab && j == 0.;
 if done {
 } else if f.code == "Ko" {
 if end {
@@ -894,8 +901,9 @@ panel(m, &Bay { z0: if s < 0. { a } else { mid }, z1: if s < 0. { mid } else { v
 }
 } else if twin && !end {
 // Two lights with a post between them.
+let [light, post] = km::lights(&f.code);
 for s in SIDES {
-panel(m, &Bay { z0: if s < 0. { a } else { mid }, z1: if s < 0. { mid } else { v }, window_z: Some(mid + s * (km::LIGHT + km::POST) / 2.), ww: km::LIGHT, radius: 0.09, ..bay });
+panel(m, &Bay { z0: if s < 0. { a } else { mid }, z1: if s < 0. { mid } else { v }, window_z: Some(mid + s * (light + post) / 2.), ww: light, radius: 0.09, ..bay });
 }
 } else if f.code == "Kk" && !end {
 // Three fixed lights between the two doorway pockets on ART 105.

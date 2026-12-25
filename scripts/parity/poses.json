@@ -1954,7 +1954,7 @@
 {"id": "door-in-kl", "route": "Kl", "station": "솔샘", "view": "passenger", "pitch": -4, "tags": ["interior", "train", "doors"], "note": "우이신설 객실의 문과 아홉 자리"},
 {"id": "door-in-km", "route": "Km", "station": "걸포북변", "view": "passenger", "pitch": -4, "tags": ["interior", "train", "doors"], "note": "김포 객실의 문과 여덟 자리"},
 {"id": "door-open-kl", "route": "Kl", "station": "솔샘", "view": "free", "spot": [5.2, 3, 2.4], "yaw": -80, "fov": 70, "doors": true, "tags": ["free", "train", "doors"], "note": "승강장에서 열린 문"},
-{"id": "door-open-km", "route": "Km", "station": "걸포북변", "view": "free", "spot": [5.2, 3, 2.4], "yaw": -80, "fov": 70, "doors": true, "tags": ["free", "train", "doors"], "note": "승강장에서 열린 문"},
+{"id": "door-open-km", "route": "Km", "station": "걸포북변", "view": "free", "spot": [4.1, 3, 2.4], "yaw": -80, "fov": 70, "doors": true, "tags": ["free", "train", "doors"], "note": "승강장에서 열린 문"},
 {"id": "door-side-kl", "route": "Kl", "station": "솔샘", "offset": 250, "view": "free", "spot": [-3.3, 2.3, 2.2], "yaw": -90, "fov": 95, "tags": ["free", "train", "doors"], "note": "닫힌 문을 마주 봄"},
 {"id": "door-side-km", "route": "Km", "station": "걸포북변", "offset": 300, "view": "free", "spot": [-3.3, 2.3, 2.2], "yaw": -90, "fov": 95, "tags": ["free", "train", "doors"], "note": "닫힌 문을 마주 봄"},
 {"id": "roads-singil-cab", "route": "K1", "dir": 1, "station": "신길", "offset": 45, "view": "cab", "tags": ["roads"], "note": "신길 앞 넓은 다리 운전실"},

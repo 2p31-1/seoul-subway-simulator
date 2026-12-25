@@ -107,7 +107,7 @@ fn blocked(c: &Course, station: &Station, st: &Platform) -> Vec<String> {
     let (mut solids, mut out) = (Solids::default(), vec![]);
     for car in 0..t.count as usize {
         let centre = c.car(st.d, car as f64);
-        for (door, &dz) in t.doors.iter().enumerate() {
+        for (door, dz) in t.doors_of(car).enumerate() {
             let sill = c.body_edge(centre, dz, st.side, None);
             let middle = c.place(c.shift(centre, -dz), c.door_side(st) * st.edge, floor);
             solids.clear(middle.x, middle.y, middle.z, 0);

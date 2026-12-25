@@ -395,12 +395,12 @@ impl RailWorld {
     pub fn board(&mut self, sink: &mut dyn SceneSink) {
         let Some(side) = self.door.filter(|_| self.view.mode == Mode::Free) else { return };
         let (person, body) = (&self.view.flight.person, &self.player.body);
-        let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().doors };
         let found = self.view.coaches.iter().enumerate().find_map(|(car, coach)| {
             let back = *coach.rotation.clone().invert();
             let mut p = v3(person.eye.x, person.feet, person.eye.z);
             p.sub(coach.position).apply_quaternion(back);
             let way = *v3(person.wish.0, 0., person.wish.1).apply_quaternion(back);
+            let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().doors_of(car).collect::<Vec<_>>() };
             let level = (p.y - body.floor).abs() < 0.6;
             doors.enter([p.x, p.z], [way.x, way.z]).filter(|_| level).map(|z| (car, z))
         });
@@ -417,7 +417,7 @@ impl RailWorld {
     fn alight(&mut self, way: [f64; 2], sink: &mut dyn SceneSink) -> bool {
         let Some(side) = self.door.filter(|_| self.view.mode.riding() && !self.view.sitting) else { return false };
         let body = &self.player.body;
-        let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().doors };
+        let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().doors_of(self.view.listener_car()).collect::<Vec<_>>() };
         if self.view.whereabouts().and_then(|at| doors.leave(at, way)).is_none() {
             return false;
         }

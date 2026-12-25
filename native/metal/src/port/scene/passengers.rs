@@ -48,7 +48,7 @@ use crate::train::saloon_profile::{
 };
 use crate::train::shell::car_space;
 use crate::train::straps::straps;
-use crate::train::fleet::TrainSpec;
+use crate::train::fleet::{TrainSpec, door_of, is_turned};
 use crate::train::seated_load::{Person, Stock, priority_plan, seat_density, seat_plan};
 use crowd::Crowd;
 use gait::Route;
@@ -117,10 +117,17 @@ fn straps_of(spec: &TrainSpec, car: usize, rear: bool) -> Vec<V3> {
 #[derive(Clone, Copy)]
 pub struct Coaches<'a> {
     pub cars: &'a [Carriage],
+    /// Of a leading car.
     pub doors: &'a [f64],
     pub width: f64,
     pub floor: f64,
     pub length: f64,
+}
+impl Coaches<'_> {
+    /// The middle of a door in the space of its carriage.
+    fn door(&self, coach: usize, k: usize) -> f64 {
+        door_of(self.doors, is_turned(coach, self.cars.len()), k)
+    }
 }
 
 /// Seconds `Boarding` gives somebody to leave through a door.
@@ -401,7 +408,7 @@ impl Passengers {
             }
         } else {
             if !self.unloading.iter().any(|u| u.0 == car) {
-                self.unloading.push((car, terminal_queue(seated, t.doors)));
+                self.unloading.push((car, terminal_queue(seated, &(0..t.doors.len()).map(|k| t.door(car, k)).collect::<Vec<_>>())));
             }
             for (coach, queue) in &mut self.unloading {
                 let coach = *coach;
@@ -422,7 +429,7 @@ impl Passengers {
                         street.put(&l, &act::rising(&l, now, age / q.rise), at, facing, 0.48);
                         continue;
                     }
-                    let dz = t.doors[q.door];
+                    let dz = t.door(coach, q.door);
                     let d = chainage(coach, dz);
                     let x = sign * platform_lane(&access, st.edge, r.rider.id);
                     let lasts = q.at_door - q.start - q.rise + x.abs() / q.pace;
@@ -468,7 +475,8 @@ impl Passengers {
             }
         }
         for (i, d) in self.boarding.doors.iter().enumerate() {
-            let (coach, dz) = (i / t.doors.len(), t.doors[i % t.doors.len()]);
+            let coach = i / t.doors.len();
+            let dz = t.door(coach, i % t.doors.len());
             let (body, distance) = (&t.cars[coach], chainage(coach, dz));
             // Towards the end of the car, but the wall of a cab is close to
             // the first and the last door of the train.
@@ -567,8 +575,9 @@ impl Passengers {
             let l = known(&w.rider);
             let trip = street.trip(w.rider.who, || {
                 // Its beginning was not seen. Straight out of the door.
-                let dz = t.doors[w.door % t.doors.len()];
-                let d = c.shift(c.car(station.d + w.offset, (w.door / t.doors.len()) as f64), -dz);
+                let coach = w.door / t.doors.len();
+                let dz = t.door(coach, w.door % t.doors.len());
+                let d = c.shift(c.car(station.d + w.offset, coach as f64), -dz);
                 let x = c.door_side(station) * platform_lane(exits, station.edge, w.rider.id);
                 let way = Route::new(vec![place(d, x * 0.3), place(d, x)]);
                 let mut trip = Trip::outside(way, act::step(&l), exits, Outside { d, x, id: w.rider.id });

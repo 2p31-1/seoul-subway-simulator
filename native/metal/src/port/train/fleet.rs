@@ -19,6 +19,8 @@ pub struct TrainSpec {
     pub floor: f64,
     pub gauge: f64,
     pub wire: f64,
+    /// Middles of the doors of a leading car, front first. `doors_of` has those
+    /// of any car.
     pub doors: Vec<f64>,
     pub door_width: f64,
     /// Enamel, waist band, secondary stripe, seats, backrest, deck, grab handles.
@@ -30,6 +32,27 @@ pub struct TrainSpec {
     pub deck: f64,
     pub grip: f64,
     pub number: String,
+}
+
+impl TrainSpec {
+    /// Middles of the doors of a car as it runs in the train, front first. The
+    /// last car is a leading one turned round.
+    pub fn doors_of(&self, car: usize) -> impl Iterator<Item = f64> + '_ {
+        let turned = is_turned(car, self.count as usize);
+        (0..self.doors.len()).map(move |k| door_of(&self.doors, turned, k))
+    }
+    /// The doors of the whole train, as distances ahead of its middle.
+    pub fn all_doors(&self) -> impl Iterator<Item = f64> + '_ {
+        let ahead = move |car: usize| ((self.count - 1.) / 2. - car as f64) * self.length;
+        (0..self.count as usize).flat_map(move |car| self.doors_of(car).map(move |z| ahead(car) - z))
+    }
+}
+pub fn is_turned(car: usize, cars: usize) -> bool {
+    car > 0 && car + 1 == cars
+}
+/// One door out of `TrainSpec::doors_of`.
+pub fn door_of(doors: &[f64], turned: bool, k: usize) -> f64 {
+    if turned { -doors[doors.len() - 1 - k] } else { doors[k] }
 }
 
 const SILVER: u32 = 0xc8d0d4;
@@ -46,10 +69,6 @@ fn car(
         // Nine seats of 450 mm and two half doors fill the space between the doors.
         // The nose to the first door in 61a-8ui03.jpg gives the same.
         "Kl" => 5.9,
-        // Eight seats between the doors and five ahead of them. In 61a-8gp02.jpg the
-        // doors are about 6.5 m apart and lie towards the coupled end, which one table
-        // of doors for both cars cannot show.
-        "Km" => 5.5,
         "E" => 5.11,
         "S" => 4.82,
         _ if door_count == 4. => 4.72,
@@ -177,7 +196,15 @@ fn fleet(code: &str) -> Option<TrainSpec> {
         "Kk" => spec.door_width = 1.83,
         // https://2427junction.com/koreaseoului.html
         // https://2427junction.com/koreaseoulgp.html
-        "Kl" | "Km" => spec.door_width = 1.5,
+        "Kl" => spec.door_width = 1.5,
+        // The doors lie towards the coupled end. On 1209 and 1109 the distances from
+        // there to the first door, on to the second and to the nose corner are as
+        // 1.5, 3.3 and 2.3 widths of a door, put here on the 12.9 m of the side.
+        // https://2427junction.com/61a-8gp02.jpg
+        "Km" => {
+            spec.door_width = 1.5;
+            spec.doors = vec![-2.1, 3.9];
+        }
         _ => {}
     }
     Some(spec)
@@ -318,4 +345,28 @@ pub fn get_train_spec(code: &str, vehicle: Option<&str>) -> TrainSpec {
         })
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_car_has_its_doors_turned_round() {
+        let f = get_train_spec("Km", None);
+        assert_eq!(f.doors_of(0).collect::<Vec<_>>(), [-2.1, 3.9]);
+        assert_eq!(f.doors_of(1).collect::<Vec<_>>(), [-3.9, 2.1]);
+        // The train looks the same from both ends.
+        let all: Vec<f64> = f.all_doors().collect();
+        assert!(all.windows(2).all(|w| w[0] > w[1]), "{all:?}");
+        assert!(all.iter().zip(all.iter().rev()).all(|(a, b)| (a + b).abs() < 1e-9), "{all:?}");
+    }
+    /// Some platforms use one table for every car of the other lines.
+    #[test]
+    fn only_the_gimpo_cars_have_uneven_ends() {
+        for code in ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "Ka", "Kb", "Kc", "Kd", "Ke", "KeX", "Kf", "Kg", "Kh", "Ki", "Kj", "Kk", "Kl", "Kn", "Ko", "Kp"] {
+            let f = get_train_spec(code, None);
+            assert!(f.doors_of(f.count as usize - 1).eq(f.doors.iter().copied()), "{code}: {:?}", f.doors);
+        }
+    }
 }

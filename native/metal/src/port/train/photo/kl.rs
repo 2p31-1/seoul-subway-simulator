@@ -23,6 +23,10 @@ const SEAL: f64 = rgb(0x0c1118);
 /// The light ahead of the first door is as long as the bench of three seats
 /// below it. There is no crew room and no crew door. The length is read off a
 /// photograph; how far it begins behind the nose is an estimate.
+/// Whether the side of the front has one light as far as the first door.
+pub fn long_light(code: &str) -> bool {
+    matches!(code, "Kl" | "Km")
+}
 pub const LIGHT: f64 = 1.6;
 pub const POST: f64 = 0.33;
 

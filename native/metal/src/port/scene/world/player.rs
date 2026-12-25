@@ -20,7 +20,7 @@ use crate::simulation::Simulation;
 use crate::train::automated::open_end;
 use crate::train::coatings::{Canvases, Coatings};
 use crate::train::crew_window::crew_limits;
-use crate::train::fleet::TrainSpec;
+use crate::train::fleet::{TrainSpec, door_of};
 use crate::train::index::{Role, saloon};
 use crate::train::player::{FeedShots, PlayerTrain, Run};
 use crate::train::printing::{PrintState, RunLabels, StopLabel, printing};
@@ -48,7 +48,7 @@ pub fn body(spec: &TrainSpec, cab: Vector3, passenger: Vector3) -> Body {
         floor: spec.floor,
         cab,
         passenger,
-        last_door: *spec.doors.last().unwrap(),
+        last_doors: [0, 1].map(|end| door_of(&spec.doors, end == 1, spec.doors.len() - 1)),
         reach: back,
     }
 }

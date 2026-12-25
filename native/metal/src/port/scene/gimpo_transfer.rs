@@ -341,11 +341,11 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     // AREX non-stop trains have fewer passenger doors. They pass a fixed
     // set of gates laid out for the four-door commuter stock.
     let through = t.code == "KeX";
-    let doors: &[f64] = if through { &[-7.08, -2.36, 2.36, 7.08] } else { &t.doors };
-    for i in js::range(0., t.count) {
+        for i in js::range(0., t.count) {
         let centre = c.car(st.d, i);
         let body = Some(c.coach(centre));
-        for &dz in doors {
+        let doors = if through { vec![-7.08, -2.36, 2.36, 7.08] } else { t.doors_of(i as usize).collect() };
+        for dz in doors {
             let d = c.shift(centre, -dz);
             positions.push(d);
             if through {

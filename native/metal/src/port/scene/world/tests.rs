@@ -139,7 +139,7 @@ fn body(c: &Course, cab: Vector3) -> Body {
         floor: f.floor,
         cab,
         passenger: v3(-0.038, f.floor + 1.48, last + 0.055),
-        last_door: last,
+        last_doors: [last, -f.doors[0]],
         reach: [if f.code == "Ke" { -0.35 } else { -0.42 }, (back - cab.z - 0.07).clamp(0., 0.3)],
     }
 }

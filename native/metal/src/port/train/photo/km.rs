@@ -19,10 +19,15 @@ const GOLD: f64 = rgb(0xbb925d);
 const BRONZE: f64 = rgb(0x362827);
 const BLACK: f64 = rgb(0x11151b);
 
-/// Two windows and the post between them, from 1209.
+/// The two windows between the doors and the post between them. Those of the
+/// Gimpo cars are read from 1209, next to the width of a door.
 /// https://2427junction.com/61a-8gp02.jpg
-pub const LIGHT: f64 = 1.02;
-pub const POST: f64 = 0.16;
+pub fn lights(code: &str) -> UV {
+    if code == "Km" { [1.38, 0.24] } else { [1.02, 0.16] }
+}
+/// From the corner of the nose to the window ahead of the first door, and its
+/// width. From the same photo.
+pub const FRONT_LIGHT: UV = [0.97, 1.4];
 /// The band just encloses the windows (61a-8gp04.jpg).
 const BAND: UV = [0.8, 1.7];
 
@@ -317,9 +322,10 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
         m.sheet(PAINT, color, &P, z0, b + lower, z1, b + upper, None);
         return;
     }
+    let [glass, post] = lights(&f.code);
     let w =
         if twin && !end {
-            2. * LIGHT + POST
+            2. * glass + post
         } else if door { js::min(0.565, f.door_width / 2. - 0.142) } else { js::max(0., js::min(l - f.door_width - 0.106, if end { 1.19 } else { 2.34 })) };
     let edge = if cab { 0.322 } else { js::max(0., (l - w) * 0.5 - 0.008) };
     let [low, high] = if low_lights(&f.code) {
@@ -355,11 +361,19 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
     }
     m.sheet(PAINT, color, &P, start, b + lower, z1, b + low, None);
     m.sheet(PAINT, color, &P, start, b + high, z1, b + js::min(upper, if door { 1.857 } else { 2.244 }), None);
-    let tail = if cab && f.code == "Kl" { l - kl::POST - kl::LIGHT - 0.008 } else { edge };
+    let tail = if cab && f.code == "Kl" {
+        l - kl::POST - kl::LIGHT - 0.008
+    } else if cab && f.code == "Km" {
+        let [lead, wide] = FRONT_LIGHT;
+        m.sheet(PAINT, color, &P, z0 + edge, b + low, z0 + lead - 0.008, b + high, None);
+        l - lead - wide - 0.008
+    } else {
+        edge
+    };
     m.sheet(PAINT, color, &P, z1 - tail, b + low, z1, b + high, None);
     if twin && !end {
         let mid = (z0 + z1) / 2.;
-        m.sheet(PAINT, color, &P, mid - POST / 2. + 0.008, b + low, mid + POST / 2. - 0.008, b + high, None);
+        m.sheet(PAINT, color, &P, mid - post / 2. + 0.008, b + low, mid + post / 2. - 0.008, b + high, None);
     }
     if !door && f.doors.iter().copied().any(|d| js::abs(z1 - d + f.door_width / 2.) < 0.01) {
         m.sheet(PAINT, color, &P, z1, b + 1.872, z1 + f.door_width, b + upper, None);

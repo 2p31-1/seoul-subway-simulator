@@ -276,7 +276,13 @@ pub fn passenger_seat(f: &TrainSpec, car: f64, preferred: f64) -> PassengerSeat 
     let bench = saloon_profile(f)
         .map(|p| (p.count, p.pitch))
         .or_else(|| light_rail_profile(&f.code).map(|p| (p.count, p.pitch)));
-    let mut mid = if f.doors.len() == 3 { (f.doors[1] + f.doors[2]) / 2. } else { 0. };
+    let mut mid = match f.doors[..] {
+        [_, b, c] => (b + c) / 2.,
+        // The same bench in the car turned round.
+        [a, b] if reverse => -(a + b) / 2.,
+        [a, b] => (a + b) / 2.,
+        _ => 0.,
+    };
     let mut side = preferred;
     if !has_long_bench(&f.code, side, mid, reverse) {
         if mid != 0. && !mid.is_nan() {
