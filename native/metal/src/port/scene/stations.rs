@@ -5,6 +5,7 @@ pub mod bank_scrub;
 pub mod bridge_hall;
 pub mod bubal_arch;
 pub mod cheongnyangni;
+pub mod cheongnyangni_house;
 pub mod cheonmasan;
 pub mod chowol_hall;
 pub mod chowol_viaduct;

@@ -1418,7 +1418,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let lobby = cheongnyangni(&c.line.code, &st.stop.code);
     if lobby {
         if let Some([lo, hi]) = hall_span(c, st, lo, hi) {
-            cheongnyangni_hall(b, st, lo, hi);
+            cheongnyangni_hall(b, st, lo, hi, labels.exterior);
         }
         let centres: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).collect();
         cheongnyangni_floor(b, st, &centres, f);

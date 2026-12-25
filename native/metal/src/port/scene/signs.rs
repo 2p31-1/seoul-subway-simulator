@@ -12,6 +12,7 @@ use super::nine_signs::{GATE_BOX, GATE_NOTICE, IslandSigns, NineSigns, gate_box,
 use super::platform_finish::{door_finish, second_phase};
 use super::sign_readings::{reading, readings};
 use super::platform_access::below_concourse;
+use super::stations::cheongnyangni::cheongnyangni;
 use super::stations::houses::station_house;
 use super::stations::line34_boards::{hub_board, paint_hub_board};
 use super::stations::line34_props::blue_strips;
@@ -1140,7 +1141,7 @@ impl Maker<'_> {
             "warning" | "caution" | "disc-prev" | "disc-next" | "lift-name" | "arrival-sticker" | "verse" | "screen" | "farScreen" => true,
             "stop" => code == "P144-1",
             "roof-name" => matches!(code, "115" | "P171" | "P174"),
-            "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || art.line.code == "Kh" && ky_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code),
+            "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || cheongnyangni(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || art.line.code == "Kh" && ky_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code),
             "name" | "reverse" | "name-inner" | "reverse-inner" => window || art.line.code == "K2" && code == "237",
             _ => false,
         };
@@ -1465,6 +1466,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         || station_house(route, code)
         || arex_shed(route, code))
         && st.outside
+        || cheongnyangni(route, code)
     {
         m.make("exterior", (1280, 256), PLAIN, |a, p| a.ko.station_face(p))
     } else {
