@@ -174,15 +174,17 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         "K125" => RailHall { cladding: Some(Wall::Square), ..PLAIN },
         // 31794, 38015.
         "K127" => RailHall { cladding: STONE, ..PLAIN },
-        // 31051, 36215: gates and pale blue panels in the manner of Line 8.
-        "K123" => RailHall { ends: Ends::Steel, cladding: SHEET, wall: Some(0xacc3d1), post: Some(0xdfe1df), painted: true, ..PLAIN },
+        // 31051, 36215: gates and pale blue panels in the manner of Line 8, on the
+        // columns as well (29292, 36219).
+        "K123" => RailHall { ends: Ends::Steel, cladding: SHEET, wall: Some(0xacc3d1), post: Some(0xbccbd4), painted: true, ..PLAIN },
         // 31435, 29564, 31436: square columns of grey stone.
         "K126" => RailHall { cladding: SHEET, screen: true, post: Some(0xa3a4a3), square: true, ..PLAIN },
         // 31790, 28741 and 31784, 37981.
         "K128" => RailHall { cladding: STONE, screen: true, inlay: Some(0x3b3d42), pattern: Some(Pattern::Blocks), ..PLAIN },
         "K130" => RailHall { cladding: STONE, screen: true, ..PLAIN },
-        // 31787, 29796.
-        "K129" => RailHall { cladding: SHEET, ..PLAIN },
+        // Speckled stone on the walls, panels round the columns (37991, 37993, 37996;
+        // 31787, 31788).
+        "K129" => RailHall { cladding: STONE, ..PLAIN },
         // Small rooms without columns (31780, 29793; 31777, 20205; 31775, 29788).
         "K131" => RailHall { ends: Ends::Sky, cladding: STONE, clear: true, ..PLAIN },
         "K132" | "K133" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, ..PLAIN },
@@ -214,8 +216,9 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         "K327" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         // 40404, 32944, 30620.
         "K330" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, ..PLAIN },
-        // White panels and columns of pink-grey granite (30618, 32939).
-        "K331" => RailHall { ends: Ends::Rim, cladding: SHEET, boss: true, wall: Some(0xd2d3d0), post: Some(0xb3a59f), ..PLAIN },
+        // Pale speckled stone (40393, 40395, 40398) and columns of pink-grey granite
+        // (30618, 32939).
+        "K331" => RailHall { ends: Ends::Rim, cladding: STONE, boss: true, wall: Some(0xd2d3d0), post: Some(0xb3a59f), ..PLAIN },
         // Thick yellow columns with a dull coat of paint (25605).
         "K124" => RailHall { cladding: STONE, post: Some(0xd1ad1d), painted: true, over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         // 30615, 40386: grey veined marble and a red runner.

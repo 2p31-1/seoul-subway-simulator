@@ -6,7 +6,7 @@
 use super::exit_form::{Site, TINTED};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::exit_shape::Board;
 use crate::scene::geometry::Batch;
 use crate::scene::subway_entrances::Entrance;
@@ -54,6 +54,16 @@ pub fn mouth(id: &str) -> Option<&'static str> {
         "소새울/1" | "소새울/2" | "소새울/3" | "소새울/4" => Some("es"),
         _ => None,
     }
+}
+/// Whether the sign pillar stands to the right of whoever walks in (25817; 4449,
+/// 28729; 4445, 45646; 3290, 3291; 29460, 19328; 29455; 19343, 27269, 27270, 27271;
+/// 23835; 27268, 45665).
+pub fn pole_right(e: &Entrance) -> bool {
+    !WEB_LOOK
+        && matches!(
+            (e.station, e.exit),
+            ("부천종합운동장" | "신천" | "신현" | "선부" | "시우", "1") | ("신현" | "시흥시청" | "선부" | "원시", "2") | ("소새울" | "시흥시청" | "선부", "3") | ("시흥능곡", "4") | ("선부", "5")
+        )
 }
 /// Station number on the green disc of the sign pillar.
 pub fn number(e: &Entrance) -> Option<&'static str> {

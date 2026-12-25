@@ -1078,6 +1078,15 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.hoops = PANEL_JOINTS;
                 paint.bare = true;
             }
+            // Yangjeong: pale granite below the tiles, the green shafts reach the floor.
+            // 37827, 37828 and 31723.
+            ("Kc", "K125") => {
+                paint.shades.dado = Some(0xb5b3ae);
+                paint.dado_top = Some(1.15);
+                paint.clean = true;
+            }
+            // Dark stone round the feet of the columns. 45175, 6902 and 40519, 40521, 32999.
+            ("Kh", "K410" | "K417") => paint.pad = Some(Pad::Round),
             // Lamps lie across the hall. 24631, 47393 and 25880, 24585.
             ("Ke", "A02") => paint.lights = None,
             ("Ke", "A03") => paint.lights = Some(Lights::Strip),
