@@ -158,6 +158,8 @@ pub mod lean_exits;
 pub mod lean_rail;
 pub mod lot;
 pub mod line2_frame;
+pub mod line2_exits;
+pub mod line2_river_walk;
 pub mod line2_seongsu;
 pub mod line2_yongdap;
 pub mod line2_houses;

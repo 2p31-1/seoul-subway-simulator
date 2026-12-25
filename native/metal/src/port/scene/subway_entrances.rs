@@ -1,4 +1,6 @@
 //! src/scene/subway-entrances.ts
+use super::stations::line2_exits::{at_viaduct_stairs, more_entrances, viaduct_stairs};
+use super::stations::line2_houses::bridge_flights;
 use super::stations::line2_yongdap::yongdap_doors;
 use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood, portal, ramp, wedge};
 use super::geometry::Batch;
@@ -52,7 +54,11 @@ pub type Entry = Entrance<'static>;
 
 /// In the order of the file.
 static ENTRANCES: LazyLock<Vec<Entry>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../data/subway-entrances.json")).unwrap());
+    LazyLock::new(|| {
+        let mut all: Vec<Entry> = serde_json::from_str(include_str!("../data/subway-entrances.json")).unwrap();
+        all.extend(more_entrances());
+        all
+    });
 static TILES: LazyLock<HashMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {
     let mut tiles = HashMap::<Tile, Vec<&'static Entry>>::new();
     for e in ENTRANCES.iter() {
@@ -87,7 +93,7 @@ pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
         js::abs(u) < e.width / 2. + radius && v < e.length / 2. + radius && v > -e.length / 2. - ahead - radius
             || e.station == "진접" && exit_form(e).shell && under_shell(u, v, radius)
     });
-    inside || at_street_lift(x, z, radius)
+    inside || at_street_lift(x, z, radius) || at_viaduct_stairs(x, z, radius)
 }
 /// The lowest and the highest ground under an entrance. Nothing where none
 /// can be built: on a track, a cliff or beyond the map.
@@ -180,7 +186,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         if front_mouth(&b.course.line.code, e.station, e.exit) {
             continue;
         }
-        if yongdap_doors(e.station) {
+        if yongdap_doors(e.station) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) {
             continue;
         }
         if e.station == "초월" {
