@@ -98,7 +98,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // Seolleung: granite cut by an amber and a green line, green columns and
         // dark slabs along the floor. In July 2026 the ceiling was open for works;
         // the finished ceiling of 2025 is shown.
-        "K215" => Fit { pads: false, median: Some(SLAB),
+        "K215" => Fit { behind: true, pads: false, median: Some(SLAB),
             grain: true,
             dado: Some((0.78, 0x9f958e)),
             wall: 0xb0b0b2,
@@ -112,7 +112,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             ..BASE
         },
         // Hanti: rough granite, red square columns and a floor in three tones.
-        "K216" => Fit { pads: false, stems: true, median: Some(SLAB),
+        "K216" => Fit { behind: true, pads: false, stems: true, median: Some(SLAB),
             grain: true,
             wall: 0xa9a8a8,
             panel: [1.2, 0.5],
@@ -126,6 +126,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
         },
         // Dogok: one island with yellow columns, an orange ring on each.
         "K217" => Fit {
+            behind: true,
             pads: false,
             wall: 0xb9b5aa,
             floor: 0xc8c5bc,
@@ -149,7 +150,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             ..BASE
         },
         "K219" => Fit { median: Some(SLAB), pairs: Some(Pairs::Back), wall: 0xe4e2dd, panel: [1.2, 0.62], bands: &[SIGN], floor: 0xc3beb4, ..BASE },
-        "K220" => Fit { median: Some(SLAB),
+        "K220" => Fit { behind: true, median: Some(SLAB),
             pairs: Some(Pairs::Back),
             wall: 0xe4e4df,
             dado: Some((1.68, 0xcdc3a2)),
@@ -182,6 +183,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
         },
         // Bokjeong: one island with coral columns ringed by timber seats.
         "K222" => Fit {
+            red: true,
             pads: false,
             wall: 0xd8cfc2,
             floor: 0xc9bdb0,
@@ -201,7 +203,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             ..BASE
         },
         // Taepyeong: herringbone brick. Yatap: plain courses under an amber cornice.
-        "K224" => Fit { pads: false, guide: true, median: Some(SLAB),
+        "K224" => Fit { guide: true, median: Some(SLAB),
             tile: Some(Wall::Herringbone),
             wall: 0x7c4436,
             dado: Some((0.6, 0x9d988f)),
@@ -211,9 +213,9 @@ pub fn bundang(code: &str) -> Option<Fit> {
             ..BASE
         },
         "K225" => {
-            Fit { pads: false, median: Some(SLAB), wall: 0xe3e0db, panel: [1.5, 0.72], floor: 0xc7bbad, lights: &[(2.4, Lamp::Along, 1.5), (-1.2, Lamp::Along, 3.)], ..BASE }
+            Fit { red: true, pads: false, median: Some(SLAB), wall: 0xe3e0db, panel: [1.5, 0.72], floor: 0xc7bbad, lights: &[(2.4, Lamp::Along, 1.5), (-1.2, Lamp::Along, 3.)], ..BASE }
         }
-        "K226" => Fit { pads: false, guide: true, median: Some(SLAB),
+        "K226" => Fit { red: true, pads: false, guide: true, median: Some(SLAB),
             tile: Some(Wall::Brick),
             wall: 0x9c5f4b,
             arches: Some(0x8a4c3a),
@@ -224,7 +226,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             ..BASE
         },
         // Imae: narrow cream stripes with brown caps on grey tile, white columns.
-        "K227" => Fit { median: Some(SLAB),
+        "K227" => Fit { pads: false, behind: true, median: Some(SLAB),
             pairs: Some(Pairs::Back),
             wall: 0xb3b9c1,
             panel: [1.05, 0.8],
@@ -237,7 +239,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // Seohyeon: stepped brown tiles round the boards, one row of tiled columns and
         // two rows of tubes along a white ceiling (photographs 4755, 6020, 28704 and
         // 33977). Photograph 18822, without ceiling panels, was taken during works.
-        "K228" => Fit { pads: false, median: Some(SLAB),
+        "K228" => Fit { behind: true, pads: false, median: Some(SLAB),
             pairs: Some(Pairs::Back),
             steps: true,
             tile: Some(Wall::Square),
@@ -280,7 +282,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             columns: Some(Columns { square: true, r: 0.5, u: 3.6, color: 0xdcd6c0, base: 0x5c5b58, style: Shaft::Tiled, ..WHITE }),
             ..BASE
         },
-        "K231" => Fit { smoke: true, pads: false, guide: true, median: Some(SLAB),
+        "K231" => Fit { red: true, smoke: true, pads: false, guide: true, median: Some(SLAB),
             tile: Some(Wall::Square),
             wall: 0xe3dfcf,
             wave: true,
