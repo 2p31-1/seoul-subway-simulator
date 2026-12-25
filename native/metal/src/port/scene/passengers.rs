@@ -9,6 +9,7 @@ mod crowd;
 mod faces;
 mod figure;
 mod gait;
+mod hall;
 mod hand;
 mod laps;
 mod light;
@@ -30,10 +31,12 @@ pub use cast::Cast;
 #[cfg(test)]
 pub use commuter::commuter;
 pub use gait::{Marks, Spot, walk};
+pub use hall::gate_lines;
 pub use look::{Habit, Look, look};
 pub use wardrobe::Piece;
 
 use super::boarding::{Alighting, Boarding, Motion, Phase, Pose, Rider, SeatedRider, Walker, platform_lane, terminal_queue};
+use super::concourse::station_hall;
 use super::platform_access::platform_exits;
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::js::round;
@@ -209,6 +212,8 @@ pub struct Passengers {
     crowd: Crowd,
     /// Ways of those walking, by who they are, and whether they still are.
     trips: HashMap<u32, (Trip, bool)>,
+    /// In the ticket hall of the station.
+    gathering: hall::Gathering,
     boarding: Boarding,
     /// In the same cars.
     seats: Vec<(Seating, Vec<SeatedRider>)>,
@@ -230,6 +235,7 @@ impl Default for Passengers {
             afoot: Cast::new(true),
             crowd: Crowd::default(),
             trips: HashMap::new(),
+            gathering: hall::Gathering::default(),
             boarding: Boarding::default(),
             seats: Vec::new(),
             straps: Vec::new(),
@@ -337,6 +343,7 @@ impl Passengers {
             self.seats.clear();
             self.straps.clear();
             self.trips.clear();
+            self.gathering.clear();
             self.last = None;
         }
         let change = (s.elapsed - self.load_time).max(0.) * 0.068;
@@ -635,6 +642,17 @@ impl Passengers {
             street.stroll(&l, &walked, beats, all, 0.35);
             true
         });
+        // Nobody else is in the same place there.
+        match station_hall(c, st).filter(|_| near) {
+            Some(hall) => {
+                let mut passer = |nth: u32| crowd.borrow_mut().passer(nth);
+                let seed = crowd.borrow().seed();
+                self.gathering.update(c, st, &hall, &access, eye, now, load, seed, &mut passer, &mut |l, s| {
+                    street.put(l, &s.stance, s.at, s.yaw, 0.35);
+                });
+            }
+            None => self.gathering.clear(),
+        }
         self.trips.retain(|_, t| t.1);
     }
 }

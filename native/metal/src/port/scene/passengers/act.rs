@@ -321,6 +321,28 @@ pub fn holds_on(l: &Look) -> bool {
     !tote && l.habit != Habit::Typing && (l.phase * 17.3) % 1. < 0.8
 }
 
+/// Before a machine whose glass is half a metre away, pressing something on it
+/// now and then.
+pub fn pressing(l: &Look, t: f64) -> Stance {
+    let mut out = standing(&Look { habit: Habit::Idle, ..l.clone() }, t, 0.);
+    let h = l.build.height;
+    let q = ease(1.2 * sin(t * 1.1 + 40. * l.phase) + 0.8);
+    let aim = [(-0.06 + 0.10 * drift(t * 1.3, l.phase, 1.)) * h, 1.30 * h + 0.04 * drift(t, l.phase, 2.), 0.36 * h];
+    out.hands = [
+        Hold::Hang { swing: 0.04, out: 0.03, bend: 0.25 },
+        Hold::Reach { at: mix([-0.15 * h, 1.10 * h, 0.24 * h], aim, q), elbow: [-0.55, -1., -0.2], twist: 0.2, bend: 0. },
+    ];
+    out.trunk[0] += 0.03;
+    out.head = [0.20 + 0.05 * drift(t * 0.5, l.phase, 5.), 0.06 * drift(t * 0.6, l.phase, 3.), 0.03];
+    out
+}
+/// Before a map on a wall, looking from one place on it to another.
+pub fn looking_up(l: &Look, t: f64) -> Stance {
+    let mut out = standing(&Look { habit: Habit::Idle, ..l.clone() }, t, 0.);
+    out.head = [-0.04 + 0.10 * drift(t * 0.5, l.phase, 5.), 0.34 * drift(t * 0.45, l.phase, 3.), 0.02];
+    out
+}
+
 /// How far in front of the seat somebody stands who got up from it.
 pub const RISE: f64 = 0.36;
 /// Turned to a neighbour in talk, `to` 1 for the left and -1 for the right.
@@ -423,7 +445,7 @@ mod tests {
         for who in 0..3000 {
             let l = look(who, who % 9 == 0);
             for t in [0., 3.7, 41.2] {
-                for (sitting, s) in [(true, seated(&l, t, false)), (true, seated(&l, t, true)), (false, standing(&l, t, 1.)), (false, standing(&l, t, 0.))] {
+                for (sitting, s) in [(true, seated(&l, t, false)), (true, seated(&l, t, true)), (false, standing(&l, t, 1.)), (false, standing(&l, t, 0.)), (false, pressing(&l, t)), (false, looking_up(&l, t))] {
                     let k = Skeleton::new(&l.build, &s);
                     for side in 0..2 {
                         assert!(length(sub(k.at[leg(side, FOOT)], s.feet[side].at)) < 0.02, "{who} {sitting}: foot");

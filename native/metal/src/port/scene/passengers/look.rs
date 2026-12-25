@@ -201,7 +201,10 @@ pub fn look(who: u32, senior: bool) -> Look {
         },
     ];
     let speed = if senior { 0.95 } else { 1.28 } * (1. + 0.10 * wide());
-    let phase = next.next();
+    // Neighbouring numbers throw the same dice one after another. Only the
+    // first throw is never that of anybody else.
+    next.next();
+    let phase = Dice::new(who as u64 ^ 0x51ab_72e3 << 32).next();
     // Most winter clothes are plain.
     let top = match cloth[0] {
         Fabric::Knit if pick(100) < 24 => Pattern::Stripes,

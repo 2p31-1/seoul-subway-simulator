@@ -21,6 +21,7 @@ use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::hall_places::{facing, hall_places, spot};
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::passages::Arrival;
+use seoul_port::scene::passengers::gate_lines;
 use seoul_port::scene::person::Controls;
 use seoul_port::scene::platform_access::{PlatformExit, platform_exits};
 use seoul_port::scene::clearance::Clearance;
@@ -569,10 +570,12 @@ fn walk_halls(db: &Arc<Database>, net: &Arc<Network>, key: &str, dir: f64, wante
             draw(world, stage, &sim, &noon(), &mut now, 0.);
             draw(world, stage, &sim, &noon(), &mut now, 0.);
         };
-        for (i, way) in places.ways.iter().enumerate() {
-            println!("{name} 길 {i}: {}", way.line.iter().map(|&p| local(p)).collect::<Vec<_>>().join(" "));
-            let back: Vec<_> = way.line.iter().rev().copied().collect();
-            for (how, line) in [("나감", &way.line), ("들어옴", &back)] {
+        // 길마다, 그리고 승객이 지나는 개찰구 칸마다.
+        let lines: Vec<Vec<_>> = places.ways.iter().map(|way| way.line.clone()).chain(gate_lines(c, st, &hall).into_iter().map(Vec::from)).collect();
+        for (i, line) in lines.iter().enumerate() {
+            println!("{name} 길 {i}: {}", line.iter().map(|&p| local(p)).collect::<Vec<_>>().join(" "));
+            let back: Vec<_> = line.iter().rev().copied().collect();
+            for (how, line) in [("나감", line), ("들어옴", &back)] {
                 arrive(&mut world, &mut stage, line[0], line[1]);
                 for leg in line.windows(2) {
                     let q = spot(&hall, c, leg[1]);
