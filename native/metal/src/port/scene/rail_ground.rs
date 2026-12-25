@@ -15,6 +15,7 @@ use super::turnout::platform_access;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
 use crate::course::{Course, Platform};
 use crate::js;
+use super::way::gap_at;
 use crate::seoul::map::l1::open_roads;
 use crate::lines::smoothstep;
 use crate::material::{Mat, Material, mat};
@@ -533,6 +534,23 @@ fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>
             let reach = if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x };
             if room > 0. && reach > 0. {
                 f = js::min(f, js::max(0.02, (room - 2.6) / reach));
+            }
+        }
+        // The course's own road that dives under the bank (Byeongjeom) is not among those. The
+        // slope stops at the outside of its walls and starts again once the bore is under the bed.
+        let up = c.beside(d);
+        if c.line.shared && (-9.5..top).contains(&up) && crate::seoul::map::dives(c, d) {
+            const WALL: f64 = 3.1;
+            const AGAIN: f64 = 2.;
+            let room = (gap_at(c, d) - axis(d)) * side;
+            if room < -WALL {
+                f = js::min(f, js::max(0.02, smoothstep(0., AGAIN, -WALL - room)));
+            } else if let Some(i) = profile.windows(2).position(|p| p[1][1] <= up) {
+                let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
+                let reach = if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x };
+                if reach > 0. {
+                    f = js::min(f, js::max(0.02, (room - WALL) / reach));
+                }
             }
         }
         f
