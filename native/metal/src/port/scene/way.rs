@@ -82,7 +82,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{open_limits, open_roads, unused};
+use crate::seoul::map::l1::{on_loops, open_limits, open_roads, unused};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -1901,8 +1901,13 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             rails.extend(mapped_axes(c, d));
             if let Some(r) = open_roads(c, d) {
                 // Mains on the level between the player's two roads hang from the same portals.
-                let list = if level_mains(c, d) { &r[2..] } else { &r[..2] };
-                rails.extend(list.iter().map(|r| r[0]).filter(|x| js::abs(x - gap_at(c, d)) > 0.02 && js::abs(*x) > 0.02));
+                // So do the loops of Gunpo, outside of the pair.
+                let list = if on_loops(c, d) { &r[..] } else if level_mains(c, d) { &r[2..] } else { &r[..2] };
+                for x in list.iter().map(|r| r[0]) {
+                    if rails.iter().all(|y| js::abs(x - y) > 0.02) {
+                        rails.push(x);
+                    }
+                }
             }
             let around = |rails: &[f64], margin: f64| {
                 support(b, d, rails, js::min_of(rails.iter().copied()) - margin, js::max_of(rails.iter().copied()) + margin)
@@ -3122,7 +3127,11 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
     let island = z > platform_end(c, st, -1.) && a < platform_end(c, st, 1.);
     for pair in order.windows(2) {
         let [i, j] = [pair[0], pair[1]];
-        if island && js::min(i as f64, j as f64) < 2. && js::max(i as f64, j as f64) < 4. {
+        // Beside the loops of Gunpo the mains have the bed of a four-track station.
+        if on_loops(c, mid) && !(pair.iter().any(|k| *k < 2) && pair.iter().any(|k| matches!(k, 2 | 3))) {
+            continue;
+        }
+        if !on_loops(c, mid) && island && js::min(i as f64, j as f64) < 2. && js::max(i as f64, j as f64) < 4. {
             continue;
         }
         let at = |k: usize, d: f64| all(d).map_or(here[k][0], |r| r[k][0]);
@@ -3184,7 +3193,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let drop = |c: &Course, d: f64| open_roads(c, d).map_or(0., |r| r[2][1]);
     b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
         lay([2, 3]);
-        if level_mains(c, (a + z) / 2.) {
+        if level_mains(c, (a + z) / 2.) || on_loops(c, (a + z) / 2.) {
             return;
         }
         supports(a, z, |d, _| {
