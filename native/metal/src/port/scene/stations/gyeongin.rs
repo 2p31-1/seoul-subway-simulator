@@ -22,6 +22,7 @@ use super::platform_furniture::{
 use super::under_station::under_station;
 use crate::course::Platform;
 use crate::geom::Vector3;
+use crate::scene::props::placing::platform::{Column, Columns, Edges, cameras, end_gate, end_steps, machine_row};
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
@@ -1820,6 +1821,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         for end in [a, z] {
             b.box_(Mat::CEMENT, end, x, (f - 0.51) / 2., w, f + 0.51, 0.16, 0x777875);
             b.box_(Mat::GRANITE, end, x, f - 0.085, w, 0.161, 0.18, 0xc9ccc8);
+            end_steps(b, id, end, js::sign(end - (a + z) / 2.), [left, right], f);
+            if end_gate(b, id, end, js::sign(end - (a + z) / 2.), [left, right], f) {
+                continue;
+            }
             for j in [0., 1., 2., 3.] {
                 b.box_(Mat::STEEL, end, x, f + 0.19 + j * 0.31, w, 0.04, 0.04, 0x899197);
             }
@@ -1843,6 +1848,18 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             if bridge && !section.single() {
                 opening_trim(b, [st.d - 6., st.d + 11.], x, &section);
             }
+        }
+        for &[from, to] in &roofs {
+            let eaves = Edges { from, to, left, right, fence, access: st.d, floor: f };
+            cameras(b, id, &eaves, |u| {
+                if whole {
+                    shed::EAVE
+                } else if leaning {
+                    LEAN_WALL - 0.3
+                } else {
+                    section.height(u - x) - 0.1
+                }
+            });
         }
         for &(d, s) in &flights {
             hall_stairs(b, x, f, d, s, if long { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78));
@@ -1883,6 +1900,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }) || below && js::abs(d - st.d) < if bridge { 11. } else { 7.6 } + m
         };
         let beam = look.beam.unwrap_or(0xa9b1ac);
+        let mut posts = Columns::new(b, id, st.d);
         for &[p, q] in &roofs {
             let n = js::max(1., js::round((q - p) / 9.6));
             let pitch = (q - p) / n;
@@ -1906,14 +1924,24 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     let u = x + if x < gap_at(c, st.d) / 2. { -1. } else { 1. }
                         * wall_posts(id).map_or(if stair { w / 2. - 0.7 } else { 0. }, |inset| w / 2. - inset);
                     post(b, d, u, f, shed::EAVE + 0.5, &look, labels, flat, false);
+                    if !stair {
+                        posts.add(Column { d, x: u, r: 0.2, floor: f });
+                    }
                     continue;
                 }
                 if leaning {
                     if id == "137" {
                         let u = if stair { x + outer * (w / 2. - 0.35) } else { x - outer * (w / 2. - DAEBANG_POST) };
                         post(b, d, u, f, DAEBANG_WALL + 0.25, &look, labels, flat, false);
+                        if !stair {
+                            posts.add(Column { d, x: u, r: 0.2, floor: f });
+                        }
                     } else {
-                        post(b, d, x + outer * (w / 2. - 0.93), f, LEAN_WALL - 0.2, &look, labels, flat, false);
+                        let u = x + outer * (w / 2. - 0.93);
+                        post(b, d, u, f, LEAN_WALL - 0.2, &look, labels, flat, false);
+                        if !stair {
+                            posts.add(Column { d, x: u, r: 0.2, floor: f });
+                        }
                     }
                     continue;
                 }
@@ -1951,6 +1979,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 }
                 if i % 2. == 1. && !stair && id == "113" {
                     stone_seat(b, d + c.dir * 1.35, x + row, f);
+                }
+                if !stair {
+                    posts.add(Column { d, x: x + if lone { 0. } else { row }, r: 0.2, floor: f });
                 }
                 if i % 6. == 2. && !stair && phone_stop(id) {
                     post_phone(b, d, x + row, if fence != 0. { -fence } else { side }, f);
@@ -1992,6 +2023,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let screens = |i: f64| {
             due(i) || labels.korail && i % 2. == 1. && [-2., -1., 1., 2.].iter().any(|k| i + k >= 0. && i + k < count && due(i + k) && busy(place(i + k), 2.2))
         };
+        // The machines take the free bay nearest to the fourteenth.
+        let sold = js::upto(0., count, 1.)
+            .filter(|&i| !busy(first + i * step, 3.2) && stall != Some(i))
+            .min_by(|p, q| js::abs(p - 13.).total_cmp(&js::abs(q - 13.)));
+        // Along a wall they stand in front of it instead of in the middle.
+        let shelf = if fence != 0. { (x + fence * (w / 2. - 0.8), -fence) } else { (x, -side) };
         for i in js::upto(0., count, 1.) {
             let d = place(i);
             if busy(d, 2.2) {
@@ -2007,7 +2044,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 covered.iter().any(|[p, q]| d > *p && d < *q).then_some(SLAB - 0.2)
             };
             let kind = i % 4.;
-            if i == 13. && vending_stop(id) && fence == 0. {
+            if sold == Some(i) && machine_row(b, id, d, shelf.0, shelf.1, f) {
+                // They take the place of a seat.
+            } else if i == 13. && vending_stop(id) && fence == 0. {
                 vending_pair(b, d, x, -side, f, id == "160");
             } else if room && stall == Some(i) {
                 island_room(b, d, x, f);

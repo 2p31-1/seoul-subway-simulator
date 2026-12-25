@@ -186,3 +186,118 @@ fn heaps_at_poles_keep_off_the_street_and_differ_by_station() {
     let (many, few) = (count("회기", 1.2), count("신도림", 1.2));
     assert!(many > few * 3 && few > 0, "{many} {few}");
 }
+
+#[test]
+fn posts_leave_the_warning_blocks_free() {
+    let count = |name: &str| {
+        let place = exit(name);
+        let mut posts = 0;
+        for i in 0..200 {
+            let start = v3(place.x + (i % 20) as f64 * 7.3, 5., place.z + (i / 20) as f64 * 9.1);
+            let b = batch();
+            assert!(crossing(&b, &|t, q| v3(start.x + t, 5., start.z + q), &|t, _| t < 3.));
+            let m = b.finish();
+            let mut own = std::collections::BTreeSet::new();
+            for d in m.draws.iter().filter(|d| d.range.is_some_and(|r| r.near == 0.)) {
+                let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
+                for i in &d.instances {
+                    own.insert(((f64::from(i.columns[3][0]) - start.x) * 100.).round() as i64);
+                    for v in &shape.vertices {
+                        let along = f64::from(i.columns[3][0]) + f64::from(v.position[0]) * f64::from(i.columns[0][0]) - start.x;
+                        assert!(js::abs(along) > 1.78 && along < 3., "{along:.2}");
+                    }
+                }
+            }
+            posts += own.len();
+        }
+        posts
+    };
+    let (many, few) = (count("왕십리"), count("이촌"));
+    assert!(many > few * 2 && few > 0, "{many} {few}");
+    assert!(!crossing(&batch(), &|t, q| v3(t, 0., q), &|_, _| true));
+}
+
+/// 표에 적은 역마다 적은 것이 실제로 서고, 두 줄의 표가 놓는 코드와 어긋나지 않는다.
+#[test]
+fn korail_platforms_carry_what_the_table_says() {
+    use super::platform::{PLACED, fit, vending, walled};
+    use crate::course::Course;
+    use crate::material::Surfaces;
+    use crate::scene::station::Station;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    use std::sync::Arc;
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let kit = Surfaces::open();
+    let mut missing = vec![];
+    for line in ["Kc", "KcS", "Kf", "Kd", "K1", "K1S", "K1D", "K4"] {
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&db, line, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for st in &c.stations {
+                let code = st.stop.code.as_str();
+                let gate = matches!((line, code), ("Kc", "K114" | "K119" | "K124" | "K126") | ("K1" | "K1S", "114" | "120") | ("Kf", "P134"));
+                let fit = fit(line, code);
+                let walled = walled(line, code);
+                if fit.is_none() && !gate && !walled && vending(line, code).is_none() {
+                    continue;
+                }
+                PLACED.with_borrow_mut(Vec::clear);
+                drop(Station::new(&c, &kit, st, &net));
+                let got = PLACED.with_borrow(Vec::clone);
+                let count = |name: &str| got.iter().filter(|p| p.0 == name).count();
+                println!("{line} {dir:+} {code} {}: {:?}", st.stop.name, ["phone", "hydrant", "bottle", "basket", "camera", "gate", "vending", "shop", "stop", "steps"].map(|n| (n, count(n))));
+                let fit = fit.unwrap_or_default();
+                for (name, want) in [
+                    ("phone", fit.phones.len()),
+                    ("hydrant", fit.hydrants.len()),
+                    ("bottle", fit.bottles.len()),
+                    ("basket", fit.baskets.len() + usize::from(walled)),
+                    ("camera", usize::from(fit.cameras)),
+                    ("gate", usize::from(gate)),
+                    ("shop", usize::from(matches!(code, "K111" | "K118" | "140"))),
+                    ("stop", fit.stops.len()),
+                    ("steps", usize::from(code == "159")),
+                    ("vending", usize::from(vending(line, code).is_some())),
+                ] {
+                    if count(name) < want {
+                        missing.push(format!("{line} {dir:+} {code} {name}: {} of {want}", count(name)));
+                    }
+                }
+                // Nothing is placed twice in the same spot.
+                for (i, p) in got.iter().enumerate() {
+                    assert!(!got[..i].iter().any(|q| q.0 == p.0 && js::abs(q.1 - p.1) < 0.1 && js::abs(q.2 - p.2) < 0.1), "{code}: {p:?} twice");
+                }
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{missing:#?}");
+}
+
+#[test]
+fn local_things_fit_the_room_they_ask_for() {
+    let mut stations = std::collections::BTreeSet::new();
+    local::each(|station, half, draw| {
+        assert!(SITES.iter().any(|s| s.station == station) && stations.insert(station), "{station}");
+        for seed in 0..24 {
+            for lod in [Lod::Near, Lod::Mid] {
+                let b = batch();
+                draw(&b, seed * 7919, lod);
+                let m = b.finish();
+                assert!(!m.draws.is_empty(), "{station}");
+                for d in &m.draws {
+                    let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
+                    for (i, v) in d.instances.iter().flat_map(|i| shape.vertices.iter().map(move |v| (i, v))) {
+                        let axis = |k: usize| (0..3).map(|c| f64::from(i.columns[c][k]) * f64::from(v.position[c])).sum::<f64>() + f64::from(i.columns[3][k]);
+                        let [x, y, z] = [axis(0), axis(1), axis(2)];
+                        assert!(y > -0.01, "{station} {seed}: under the ground {y:.3}");
+                        // Arms of lamps may reach out over people.
+                        assert!(y > 2.5 || x.abs() < half[0] + 0.01 && z.abs() < half[1] + 0.01, "{station} {seed}: {x:.2} {y:.2} {z:.2}");
+                    }
+                }
+            }
+        }
+    });
+    assert!(!stations.is_empty());
+}

@@ -1293,6 +1293,66 @@ fn an_order_without_words_keeps_its_button() {
     assert!(p.sim().radio.is_none());
 }
 
+/// The driver asks from the list, by button and by key, and hears an answer.
+/// The list is shut meanwhile. Passengers have no radio to ask with.
+#[test]
+fn the_control_room_answers_the_driver() {
+    use seoul_port::drive::{
+        asking::Ask,
+        radio::{From, Kind},
+    };
+    for (width, height, touch) in [(1440., 900., false), (640., 400., false), (393., 852., true), (852., 393., true)] {
+        let name = format!("{width}x{height}");
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.session.ui.prefs.incidents = false;
+        p.frame();
+        p.click("직접 운전");
+        p.run(1.);
+        let button = if touch { "무전" } else { "관제에 물어보기" };
+        p.click(button);
+        assert_eq!(p.session.ui.talking(), Some(false), "{name}");
+        p.click(Ask::Leave.label());
+        assert_eq!((p.sim().asking(), p.session.ui.talking()), (Some(Ask::Leave), None), "{name}");
+        p.run(1.);
+        // The list may be looked at, but the call has to end first.
+        p.press("Quote");
+        assert_eq!(p.session.ui.talking(), Some(false), "{name}");
+        p.press("Digit1");
+        assert_eq!(p.sim().asking(), Some(Ask::Leave), "{name}");
+        p.press("Escape");
+        assert_eq!(p.session.ui.talking(), None, "{name}");
+        for _ in 0..180 {
+            let radio = p.sim().radio.as_ref().unwrap();
+            if radio.open().is_some() {
+                p.press("Enter");
+            }
+            if p.sim().asking().is_none() {
+                break;
+            }
+            p.run(1.);
+        }
+        assert_eq!(p.sim().asking(), None, "{name}");
+        let log = &p.sim().radio.as_ref().unwrap().log;
+        let said = |from| log.iter().filter(|l| l.kind == Kind::Asked(Ask::Leave) && l.from == from).count();
+        assert!(said(From::Driver) >= 2 && said(From::Control) >= 2, "{name}: {log:?}");
+        // By the keys, a report of the second page.
+        p.run(0.5);
+        let reports: Vec<_> = p.sim().asks().into_iter().filter(|a| a.report()).collect();
+        assert!(!reports.is_empty(), "{name}");
+        p.press("Quote");
+        p.press("Digit0");
+        assert_eq!(p.session.ui.talking(), Some(true), "{name}");
+        p.press("Digit1");
+        assert_eq!((p.sim().asking(), p.session.ui.talking()), (Some(reports[0]), None), "{name}");
+    }
+    let mut p = Player::new(1440., 900.);
+    p.click("탑승하기");
+    p.run(1.);
+    p.press("Quote");
+    assert_eq!((p.sim().mode, p.session.ui.talking()), (Mode::Ride, None));
+}
+
 /// The words of the control room are read wherever its voice is heard, and
 /// nowhere else. Without the voice they are read at the same places.
 #[test]

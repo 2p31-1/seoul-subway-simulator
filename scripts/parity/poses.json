@@ -2009,6 +2009,9 @@
 {"id": "look-sight-k2-cab", "route": "K2", "dir": 1, "station": "강남", "offset": 400, "view": "cab", "speed": 50, "note": "운전대에서 본 굴", "tags": ["look", "tunnel"]},
 {"id": "look-sight-k5-drone", "route": "K5", "dir": 1, "station": "광화문", "offset": 320, "view": "drone", "speed": 50, "note": "굴 안의 열차 뒤", "tags": ["look", "tunnel"]},
 {"id": "look-sight-kc-ext", "route": "Kc", "dir": 1, "station": "팔당", "offset": 2600, "view": "exterior", "speed": 50, "note": "산악 굴 안의 열차", "tags": ["look", "tunnel"]},
+{"id": "look-sight-k9-vault", "route": "K9", "dir": -1, "station": "삼성중앙", "offset": 420, "view": "front", "speed": 50, "note": "선정릉 쪽 넓은 둥근 굴", "tags": ["look", "tunnel"]},
+{"id": "look-sight-kh", "route": "Kh", "dir": 1, "station": "삼동", "offset": 1200, "view": "front", "speed": 50, "note": "경강선 산악 굴", "tags": ["look", "tunnel"]},
+{"id": "look-sight-kf", "route": "Kf", "dir": 1, "station": "가평", "offset": 2500, "view": "front", "speed": 50, "note": "경춘선 산악 굴", "tags": ["look", "tunnel"]},
 {"id": "look-hedge-singil-jan", "route": "K4", "dir": 1, "station": "신길온천", "view": "free", "spot": [-33, -2.7, 2.75], "yaw": -70, "pitch": 2, "fov": 64, "tags": ["look", "trees"], "note": "신길온천 승강장 밖 침엽수 산울타리", "date": "2026-01-20"},
 {"id": "look-thicket-apgujeong-jan", "route": "K3", "dir": 1, "station": "옥수", "view": "free", "size": [1440, 1080], "world": [3510.24, 15.01, 2673.57, 3501.9, 15.61, 2692.53], "fov": 64, "tags": ["look", "trees"], "note": "옥수 앞", "date": "2026-01-20"},
 {"id": "look-lawn-ichon-jun", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [-420.02, 20.3, 4780.85, -409.49, 19.2, 4789.07], "fov": 60, "tags": ["look", "trees"], "note": "이촌 1번 출구 옆 잔디", "date": "2026-06-10"},
@@ -3127,6 +3130,9 @@
 {"id": "rails-shade-yongsan-k1", "route": "K1", "dir": 1, "station": "용산", "offset": 0, "view": "free", "world": [-819.3, 26.1, 3696.1, -841.0, 23.0, 3719.9], "fov": 50, "time": "12:00", "tags": ["rails"], "note": "용산 구내 분기기: 레일 밑의 어두운 띠가 네 줄인가"},
 {"id": "rails-shade-yongsan-kc", "route": "Kc", "dir": 1, "station": "용산", "offset": 0, "view": "free", "world": [-912.0, 31.2, 3830.7, -884.0, 28.6, 3809.0], "fov": 50, "time": "12:00", "tags": ["rails"], "note": "용산 앞 경의중앙선 분기기: 레일 밑의 어두운 띠가 네 줄인가"},
 {"id": "placing-pole-hanyang", "route": "K2", "station": "한양대", "view": "free", "time": "14:00", "world": [5762, 21.8, 1068, 5755.4, 25, 1078.1], "fov": 50, "note": "전신주의 통신선 뭉치", "tags": ["placing"]},
+{"id": "guide-gimpo", "route": "K5", "dir": -1, "station": "김포공항", "view": "cab", "yaw": 30, "note": "김포공항 방화행의 정차 표시기 하나와 8 표지", "tags": ["guide"]},
+{"id": "placing-shelter-above", "route": "K2", "station": "한양대", "view": "free", "time": "14:00", "world": [5775, 44, 1050, 5757.8, 23, 1066.7], "fov": 60, "note": "한양대 승차대와 둘레의 길, 옹벽을 위에서", "tags": ["placing"]},
+{"id": "placing-shelter-level", "route": "K2", "station": "한양대", "view": "free", "time": "14:00", "world": [5775, 30, 1050, 5757.8, 26, 1066.7], "fov": 60, "note": "같은 승차대를 옆에서", "tags": ["placing"]},
 {"id": "placing-alley-hanyang", "route": "K2", "station": "한양대", "view": "free", "time": "14:00", "world": [5735, 24, 1052, 5700, 21, 1020], "fov": 60, "note": "한양대 서쪽 전신주 줄", "tags": ["placing"]},
 {"id": "placing-front-jungnang", "route": "Kc", "station": "중랑", "offset": 500, "view": "front", "note": "경의중앙선 케이블 트로프", "tags": ["placing"]},
 {"id": "placing-front-mangu", "route": "Kc", "station": "망우", "offset": -500, "view": "front", "note": "망우 앞 분기기와 트로프", "tags": ["placing"]},
@@ -3193,6 +3199,7 @@
 {"id": "pass-gunpo-clear", "route": "K1S", "dir": 1, "station": "군포", "train": "K619", "elapsed": 187, "view": "cab", "note": "군포: K1905이 앞질러 나갈 때", "tags": ["passing", "k1"], "time": "12:00", "trains": true},
 {"id": "pass-gunpo-wait-top", "route": "K1S", "dir": 1, "station": "군포", "train": "K619", "elapsed": 180, "view": "drone", "note": "군포: 위에서 본 두 열차", "tags": ["passing", "k1"], "time": "12:00", "trains": true},
 {"id": "pass-gunpo-by", "route": "K1S", "dir": 1, "station": "군포", "train": "K1905", "elapsed": 0, "offset": -190, "speed": 70, "view": "cab", "note": "군포: 급행에서 본 기다리는 완행 K619", "tags": ["passing", "k1"], "time": "12:00", "trains": true},
-{"id": "pass-gunpo-far", "route": "K1S", "dir": 1, "station": "군포", "train": "K1905", "elapsed": 0, "offset": -420, "speed": 60, "view": "cab", "note": "군포: 급행이 갈림을 지날 때", "tags": ["passing", "k1"], "time": "12:00", "trains": true}
+{"id": "pass-gunpo-far", "route": "K1S", "dir": 1, "station": "군포", "train": "K1905", "elapsed": 0, "offset": -420, "speed": 60, "view": "cab", "note": "군포: 급행이 갈림을 지날 때", "tags": ["passing", "k1"], "time": "12:00", "trains": true},
+{"id": "monitor-seonbu", "route": "Ki", "dir": 1, "station": "선부", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "표시기 아래 넓은 화면 하나"}
 ]
 }

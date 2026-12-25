@@ -294,6 +294,31 @@ impl Guests {
     pub fn governs(&self, at: f64) -> bool {
         at >= self.plan.from && at <= self.plan.to
     }
+    /// The next one ahead: its place in `intercity_paths`, middle, half its
+    /// length, speed and the time at which it leaves.
+    pub fn next(&self, train: Body) -> Option<(usize, Body, f64, Option<f64>)> {
+        let ahead = self.on.iter().filter(|g| g.at > train.at && self.meets(g, g.at - g.half, g.at + g.half).is_some());
+        let g = ahead.min_by(|a, b| a.at.total_cmp(&b.at))?;
+        Some((self.plan.paths[g.path].0, Body { at: g.at, half: g.half }, g.v, g.leave))
+    }
+    /// The one that passes a stop next and how many seconds from `now`, no
+    /// more than `most`. Those not yet on this road are taken to be in time.
+    pub fn due(&self, stop: f64, now: f64, most: f64) -> Option<(usize, f64)> {
+        let clock = self.clock(now);
+        let when = |(i, (index, path)): (usize, &(usize, Path))| {
+            let on = self.on.iter().find(|g| g.path == i);
+            if self.done.contains(&i) || on.is_some_and(|g| g.at > stop) {
+                return None;
+            }
+            let at = |t: f64| position_on_day(&path.calls, 1., path.days, IntercityClock { time: clock.time + t, ..clock });
+            let late = on.and_then(|g| Some((at(0.)? - g.at) / g.v.max(20.))).unwrap_or(0.).max(0.);
+            // It is beyond the stop at the first of these and was not before.
+            let steps = (0..=(most / 10.) as usize).map(|k| k as f64 * 10.);
+            let t = steps.into_iter().find(|t| at(*t).is_some_and(|d| d >= stop))?;
+            (t > 0. || on.is_some()).then_some((*index, t + late))
+        };
+        self.plan.paths.iter().enumerate().filter_map(when).min_by(|a, b| a.1.total_cmp(&b.1))
+    }
     /// Let one stand with its rear at `rear`. False outside the shared road.
     pub fn park(&mut self, rear: f64, until: f64) -> bool {
         let Some((i, (_, path))) = self.plan.paths.iter().enumerate().next() else { return false };

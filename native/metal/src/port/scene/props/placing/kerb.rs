@@ -1,5 +1,5 @@
 //! Refuse put out beside the street lamps, between the kerb and the tactile
-//! strip.
+//! strip, and the posts at the ends of the crossings.
 use super::super::street_kr::{Street, model};
 use super::*;
 use crate::scene::street_walkers::Side;
@@ -20,6 +20,7 @@ const MAIN: f64 = 12.;
 
 /// Called once for each side of a street, after its lamps and trees.
 pub(crate) fn along(b: &Batch, walk: &Side<'_>) {
+    local::by_kerb(b, walk, PAVING);
     // Narrow walks have no room beside the people.
     if walk.footpath || walk.side <= 2. || walk.width >= MAIN || !walk.lamp_at.is_finite() {
         return;
@@ -44,4 +45,39 @@ pub(crate) fn along(b: &Batch, walk: &Side<'_>) {
     add_detail(b, p, "Kerbside refuse", |b, lod: Lod| {
         model(b, p, yaw, seed, lod, Street::Bags);
     });
+}
+
+/// Posts beside the warning blocks of a crossing, which reach 1.78 m to each
+/// side of its middle. From there the photographs have two to five black
+/// posts, 0.5 m from the kerb and a little over 1 m apart.
+const POSTS: [f64; 2] = [1.9, 3.05];
+const POST: f64 = 0.5;
+/// `at` gives the paving at a distance along the kerb and one from it. False
+/// leaves the crossing to the host.
+pub(crate) fn crossing(b: &Batch, at: &dyn Fn(f64, f64) -> Vector3, free: &dyn Fn(f64, Vector3) -> bool) -> bool {
+    #[cfg(test)]
+    if super::super::BARE.get() {
+        return false;
+    }
+    let middle = at(0., POST);
+    let Some(site) = site(middle) else { return false };
+    let seed = seed(middle);
+    // The inner pair comes and goes as one.
+    let pair = chance(seed, 6, 0.9 * site.posts);
+    let row: Vec<Vector3> = [-1., 1.]
+        .into_iter()
+        .flat_map(|s| [(s * POSTS[0], pair), (s * POSTS[1], pair && chance(seed, if s > 0. { 7 } else { 8 }, 0.55 * site.posts))])
+        .filter(|(_, stands)| *stands)
+        .map(|(t, _)| (t, at(t, POST)))
+        .filter(|(t, p)| free(*t, *p))
+        .map(|(_, p)| p)
+        .collect();
+    if !row.is_empty() {
+        add_detail(b, middle, "Crossing posts", |b, lod: Lod| {
+            for p in &row {
+                model(b, *p, 0., seed, lod, Street::BollardRubber);
+            }
+        });
+    }
+    true
 }
