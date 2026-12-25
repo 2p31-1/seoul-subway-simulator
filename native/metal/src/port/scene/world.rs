@@ -828,7 +828,8 @@ impl RailWorld {
         for (&i, stop) in &mut self.stations {
             let s = &mut stop.station;
             let open = if i == sim.current { sim.doors } else { 0. };
-            let moved = s.update(open, sim.elapsed);
+            let screens = if i == sim.current { sim.screen_doors() } else { 0. };
+            let moved = s.update(screens, sim.elapsed);
             if moved.passing
                 && let (Some(passing), Some(ids)) = (&s.passing, stop.leaves)
             {
