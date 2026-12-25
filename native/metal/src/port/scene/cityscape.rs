@@ -16,6 +16,7 @@ use super::road_network::RoadNetwork;
 use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_roof_height};
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
+use super::stations::arex_hall_cheongna::cheongna_site;
 use super::stations::street_lifts::street_lifts;
 use super::stations::line78_town::{has_landmark, line78_landmarks};
 use super::stations::town::named_row;
@@ -56,7 +57,7 @@ impl Blocks {
         for mut b in rows {
             dangsan_infill(&mut b);
             named_row(&mut b);
-            if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) || terminal_site(b.x, b.z) {
+            if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) || terminal_site(b.x, b.z) || cheongna_site(b.x, b.z) {
                 continue;
             }
             if !plain_halls() {
