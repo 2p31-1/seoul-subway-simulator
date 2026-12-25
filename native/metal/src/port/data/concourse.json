@@ -473,7 +473,7 @@
   {"route": "Kc", "ids": ["K119"], "stripe": "#c3b9a5", "floor": "#c6c4be", "post": "#d8cbb0", "column": "round", "lights": "along", "pattern": "plain", "band": "none", "booth": "none"},
   {"route": "Kf", "ids": ["K117"], "pattern": "strips", "wall": "#aeaaa2", "floor": "#c9c5bc", "inlay": "#4a4c50", "post": "#b9bcbe", "column": "round", "shell": "steel", "polish": true, "band": "none", "booth": "none", "lights": "panel"},
   {"route": "Kf", "ids": ["K119"], "stripe": "#c3b9a5", "floor": "#c6c4be", "post": "#d8cbb0", "column": "round", "lights": "along", "pattern": "plain", "band": "none", "booth": "none"},
-  {"route": "Kc", "ids": ["K125"], "pattern": "cross", "floor": "#c9bfae", "inlay": "#45474b", "post": "#a9c25a", "column": "round", "band": "none", "booth": "none", "lights": "panel"},
+  {"route": "Kc", "ids": ["K125"], "pattern": "cross", "floor": "#bdbcba", "inlay": "#45474b", "dado": "#b9bcbe", "dadoTop": 1.05, "clean": true, "post": "#b4be92", "column": "round", "band": "none", "booth": "none", "lights": "panel"},
   {"route": "Kf", "ids": ["P123"], "pattern": "plain", "wall": "#c6c4bd", "floor": "#c4c1b8", "post": "#c9c7c0", "column": "round", "lights": "panel", "polish": true, "band": "none", "booth": "none"},
   {"route": "Kf", "ids": ["P124"], "pattern": "patch", "wall": "#dfe0dd", "floor": "#c9c6be", "inlay": "#2f3134", "lights": "panel", "polish": true, "band": "none", "booth": "#22409a"},
   {"route": "Kf", "ids": ["P125"], "pattern": "plain", "wall": "#e6e6e2", "floor": "#bdb7ab", "stripe": "#d9cf9a", "post": "#dedcd3", "column": "round", "lights": "panel", "polish": true, "band": "none", "booth": "none"},

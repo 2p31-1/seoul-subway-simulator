@@ -151,7 +151,8 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             "P140" => RailHall { cladding: SHEET, screen: true, machines: 4., clear: true, over: Some(Over::Beams), ..NEW },
             // Shared with the Gyeongui-Jungang Line, see below.
             "K117" => RailHall { cladding: SHEET, machines: 4., ..NEW },
-            "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..NEW },
+            // Blue ends (32677, 39921), unlike the steel ones beside it.
+            "K119" => RailHall { ends: Ends::Blue, cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..NEW },
             "K120" => RailHall { cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..NEW },
             _ => NEW,
         });
@@ -167,11 +168,13 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         // 30433, 26876: two rows of thick round columns in beige, white panels.
         "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..PLAIN },
         // Grey panels, steel columns, black strips in the floor (26872, 42005, 40120).
-        "K117" => RailHall { cladding: SHEET, machines: 4., ..PLAIN },
-        // Discs pressed into the ceiling, white panels (28017, 26877).
-        "K120" => RailHall { cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..PLAIN },
-        // Square white tiles (31723, 37828).
-        "K125" => RailHall { cladding: Some(Wall::Square), ..PLAIN },
+        // Steel ends under a blue top (26629, 40119).
+        "K117" => RailHall { ends: Ends::Steel, cladding: SHEET, machines: 4., ..PLAIN },
+        // Discs pressed into the ceiling, white panels (28017), steel gates (26877).
+        "K120" => RailHall { ends: Ends::Steel, cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..PLAIN },
+        // Square white tiles, pale green enamel round the columns and grey paving
+        // (31723, 37828).
+        "K125" => RailHall { cladding: Some(Wall::Square), painted: true, ..PLAIN },
         // 31794, 38015.
         "K127" => RailHall { cladding: STONE, ..PLAIN },
         // 31051, 36215: gates and pale blue panels in the manner of Line 8.
