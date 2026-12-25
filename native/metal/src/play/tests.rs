@@ -367,7 +367,8 @@ fn a_problem_is_told_with_the_place() {
     let told = |p: &mut Player| {
         p.click("문제 신고");
         let f = p.told.pop().unwrap();
-        assert!(p.told.is_empty() && p.says("환경 설정"));
+        // The title may have scrolled away above the button.
+        assert!(p.told.is_empty() && p.session.ui.all_elements().iter().any(|e| e.label.contains("환경 설정")));
         [f.line, f.bound, f.station, f.view, f.sound]
     };
     p.click("2호선");
