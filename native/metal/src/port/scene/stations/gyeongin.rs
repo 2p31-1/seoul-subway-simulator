@@ -24,11 +24,13 @@ use crate::course::Platform;
 use crate::geom::Vector3;
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::board_sizes::hang_board;
+use crate::scene::track_boards::hang_track_boards;
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, window_wall};
-use crate::scene::platform_access::{below_concourse, boarded};
+use crate::scene::platform_access::{below_concourse, boarded, served};
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{self, ROOF_DECK};
 use crate::scene::signs::Signs;
@@ -1791,7 +1793,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let w = right - left;
         let x = (left + right) / 2.;
         let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
-        let stops = boarded(b, st, left, right);
+        let stops = if labels.both() { served(c, st, left, right) } else { boarded(b, st, left, right) };
         let side = if left > 0. { 1. } else { -1. };
         let dir = if !split {
             0.
@@ -1974,8 +1976,24 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let bays = js::upto(0., count, 1.).filter(|&i| (shop.is_some() || room) && !busy(first + i * step, 3.4) && i != 13.);
         let stall = bays.min_by(|p, q| js::abs(p - 9.).total_cmp(&js::abs(q - 9.)));
         let seat_inset = wall_seats(id);
+        // The posts under a building stand closer than those of the sheets.
+        let mut posts: Vec<f64> = roofs.iter().flat_map(|&[p, q]| row_of([p, q], js::max(1., js::round((q - p) / 9.6)))).collect();
+        posts.extend(covered.iter().flat_map(|&[p, q]| row_of([p, q], js::max(2., js::round((q - p) / 8.4)))));
+        posts.sort_by(f64::total_cmp);
+        // Korail has an arrival board every 38 m, an estimate. One that would hang over the
+        // stairs goes to the free bays on either side of them.
+        let place = |i: f64| clear_of(&posts, first + i * step);
+        let (every, nth) = match (labels.boards.is_some(), labels.korail) {
+            (true, true) => (4., 1.),
+            (true, false) => (8., 5.),
+            _ => (8., 2.),
+        };
+        let due = |i: f64| i % every == nth;
+        let screens = |i: f64| {
+            due(i) || labels.korail && i % 2. == 1. && [-2., -1., 1., 2.].iter().any(|k| i + k >= 0. && i + k < count && due(i + k) && busy(place(i + k), 2.2))
+        };
         for i in js::upto(0., count, 1.) {
-            let d = first + i * step;
+            let d = place(i);
             if busy(d, 2.2) {
                 continue;
             }
@@ -2002,12 +2020,19 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
             let Some(soffit) = soffit else { continue };
             let y = f + 2.72;
+            if let Some(board) = labels.plaque.as_ref().filter(|_| kind == 0. && id == "P172") {
+                standing_name(b, st, labels, d, [x, w, fence], f, board.width, board.height);
+                continue;
+            }
             if kind == 0. {
                 b.box_(Mat::STEEL, d, x, y, 0.136, 0.78, 3.49, 0x4a5055);
+                let both = labels.korail && fence != 0.;
                 for o in [-1., 1.] {
                     b.box_(Mat::STEEL, d + o * 1.26, x, (y + soffit) / 2., 0.05, soffit - y, 0.05, 0x888d92);
-                    if o != fence {
-                        b.face(labels.name_for(o == st.side), d, x + o * (0.072 + flat), y, 3.38, 0.704, o * HALF, WHITE, 0.);
+                    if o != fence || both {
+                        // Both faces of a side platform serve one direction.
+                        let far = if both { -fence == st.side } else { o == st.side };
+                        b.face(labels.name_inside(far, both && o == fence), d, x + o * (0.072 + flat), y, 3.38, 0.704, o * HALF, WHITE, 0.);
                     }
                 }
                 continue;
@@ -2017,11 +2042,19 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
             if let Some(guide) = labels.boarding_guide(near).filter(|_| kind == 2.) {
                 hang_guide(b, guide, d, x, w, side, y, soffit, flat, (id == "112").then_some(labels.exit));
-            } else if if labels.boards.is_some() { i % 8. == 5. } else { kind == 2. } {
-                let screen = labels.boards.is_some() || i % 8. == 2.;
-                let sign = if screen { labels.led } else { labels.boarding(near) };
+            } else if screens(i) || labels.boards.is_none() && kind == 2. {
+                let screen = screens(i);
+                if screen && labels.korail {
+                    hang_track_boards(b, st, labels, d, [left, right, fence], f, &|_| soffit, flat);
+                    continue;
+                }
                 let q = x - side * 0.55;
-                b.box_(Mat::RUBBER, d, q, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);
+                if screen {
+                    hang_board(b, st, labels.led_at(near), d, q, f, soffit, flat);
+                    continue;
+                }
+                let sign = labels.boarding(near);
+                b.box_(Mat::RUBBER, d, q, y, 2.49, 0.576, 0.17, 0x22272b);
                 for o in [-1., 1.] {
                     b.face(
                         sign,
@@ -2029,7 +2062,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                         q,
                         y,
                         2.38,
-                        if screen { 0.67 } else { 0.484 },
+                        0.484,
                         if o > 0. { PI } else { 0. },
                         WHITE,
                         0.,
@@ -2125,4 +2158,52 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             stairs => support_beside(b, d, &roads, left, right, &stairs, FLIGHT_ROOM),
         }
     });
+}
+/// Places of `n` posts in the middle of equal bays.
+fn row_of([p, q]: Span, n: f64) -> impl Iterator<Item = f64> {
+    js::upto(0., n, 1.).map(move |i| p + (i + 0.5) * (q - p) / n)
+}
+/// Moves a board of 3.5 m along the platform until no post runs through it.
+fn clear_of(posts: &[f64], d: f64) -> f64 {
+    const ROOM: f64 = 2.15;
+    let next = posts.partition_point(|&p| p < d);
+    let low = next.checked_sub(1).map_or(f64::NEG_INFINITY, |i| posts[i] + ROOM);
+    let high = posts.get(next).map_or(f64::INFINITY, |p| p - ROOM);
+    if low > high { (low + high) / 2. } else { js::max(low, js::min(high, d)) }
+}
+
+/// The board of Asan on a dark foot between two short railings, by the edge
+/// without trains (55, 25520 and 33425), or in the middle of an island.
+#[allow(clippy::too_many_arguments)]
+fn standing_name(b: &Batch, st: &Platform, labels: &Signs, d: f64, [x, w, fence]: [f64; 3], f: f64, wide: f64, high: f64) {
+    let q = x + fence * (w / 2. - 0.34);
+    b.box_(Mat::CEMENT, d, q, f + 0.06, 0.34, 0.12, wide + 0.3, 0xb9b8b0);
+    b.box_(Mat::PAINT, d, q, f + 0.52, 0.09, 0.8, wide, 0x3b3c3e);
+    b.box_(Mat::PAINT, d, q, f + 0.92 + high / 2., 0.09, high, wide, 0x1260ad);
+    for o in [-1., 1.] {
+        b.pole(Mat::PAINT, d + o * (wide / 2. + 0.06), q, f + 1.42, 0.07, 2.6, 0x4a4b4d);
+        if o != fence {
+            b.face(labels.name_for(o == st.side), d, q + o * 0.053, f + 0.92 + high / 2., wide, high, o * HALF, WHITE, 0.);
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn boards_hang_between_the_posts() {
+        let posts = [0., 8.4, 16.8, 20.];
+        for d in [-3., 0.5, 4., 7., 8.4, 12., 16., 18., 30.] {
+            let at = clear_of(&posts, d);
+            let gap = posts.iter().map(|p| js::abs(p - at)).fold(f64::INFINITY, f64::min);
+            assert!(gap >= 1.6 - 1e-9, "{d}: {at}");
+            // It stays in its own bay.
+            assert_eq!(posts.iter().filter(|&&p| p < d).count(), posts.iter().filter(|&&p| p < at).count());
+        }
+        assert_eq!(clear_of(&posts, 4.), 4.);
+        assert_eq!(clear_of(&[], 4.), 4.);
+    }
 }

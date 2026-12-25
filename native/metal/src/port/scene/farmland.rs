@@ -266,7 +266,7 @@ pub fn plant_beds(
                 }
                 let mut matrix = Matrix4::new();
                 matrix.set([c, 0., s, tx, across, 1., along, y, -s, 0., c, tz, 0., 0., 0., 1.]);
-                b.add(&SHAPES.beds, Mat::RUBBER, &matrix, green);
+                b.add(&SHAPES.beds, super::season::turf(b, Mat::RUBBER), &matrix, green);
             }
         }
     }

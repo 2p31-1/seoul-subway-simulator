@@ -352,8 +352,10 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     if val {
         sticker(INK, PLACARD.operator, 0.285, 1.55, 0.443, 0.147);
         sticker(DARK_GLYPH, if trailing { PLACARD.service } else { PLACARD.number }, 0.6, 2.985, 0.415, 0.13);
-        m.rod(TRIM, dark, S(0.036)(-0.574, 1.392), S(0.049)(-0.249, 1.464), 0.013, 8., 0.013, true);
-        m.rod(RUBBER, dark, S(0.049)(-0.352, 1.459), S(0.049)(0.327, 1.459), 0.012, 8., 0.012, true);
+        m.wiper(S(0.036)(-0.574, 1.392), [S(0.049)(-0.352, 1.459), S(0.049)(0.327, 1.459)], || {
+            m.rod(TRIM, dark, S(0.036)(-0.574, 1.392), S(0.049)(-0.249, 1.464), 0.013, 8., 0.013, true);
+            m.rod(RUBBER, dark, S(0.049)(-0.352, 1.459), S(0.049)(0.327, 1.459), 0.012, 8., 0.012, true);
+        });
     } else if kn {
         sticker(INK, PLACARD.operator, 0., 1.665, 0.824, 0.211);
         sticker(INK, if trailing { PLACARD.tail_number } else { PLACARD.number }, 0., 1.438, 0.551, 0.149);
@@ -367,9 +369,11 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     } else {
         sticker(GLYPH, PLACARD.number, 0., 1.495, 0.593, 0.238);
         sticker(DARK_GLYPH, PLACARD.operator, 0., 1.011, 1.72, 0.254);
-        m.rod(TRIM, rgb(0x222931), S(0.004)(0.047, 1.714), S(0.067)(0.047, 1.714), 0.051, 12., 0.051, true);
-        m.rod(TRIM, dark, S(0.039)(0.047, 1.714), S(0.058)(-0.291, 2.158), 0.024, 9., 0.024, true);
-        m.rod(RUBBER, dark, S(0.058)(-0.272, 2.034), S(0.059)(-0.529, 2.648), 0.021, 7., 0.021, true);
+        m.wiper(S(0.039)(0.047, 1.714), [S(0.058)(-0.272, 2.034), S(0.059)(-0.529, 2.648)], || {
+            m.rod(TRIM, rgb(0x222931), S(0.004)(0.047, 1.714), S(0.067)(0.047, 1.714), 0.051, 12., 0.051, true);
+            m.rod(TRIM, dark, S(0.039)(0.047, 1.714), S(0.058)(-0.291, 2.158), 0.024, 9., 0.024, true);
+            m.rod(RUBBER, dark, S(0.058)(-0.272, 2.034), S(0.059)(-0.529, 2.648), 0.021, 7., 0.021, true);
+        });
     }
     for d in SIDES {
         if val {

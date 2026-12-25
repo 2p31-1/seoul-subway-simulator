@@ -44,6 +44,8 @@ pub const TOPS: usize = 10;
 pub const BOTTOMS: usize = 6;
 /// Those that were fitted from scanned patterns rather than built here.
 pub const KNIT: usize = 7;
+/// The one with a hood on its back.
+pub const HOOD: usize = 6;
 const SLACKS: usize = 0;
 pub const BAGS: usize = BARE + BACKPACKS + 1;
 pub const HANDS: usize = hand::SHAPES * hand::FINGERS.len();
@@ -403,8 +405,8 @@ fn mask(parts: &mut Figure) {
         for y in [-0.062, -0.032] {
             parts.limb(
                 0xf3eee8,
-                [s * 0.075, head + y, z + 0.03],
-                [s * 0.085, head - 0.009, z - 0.011],
+                [s * 0.072, head + y, z + 0.03],
+                [s * 0.078, head - 0.009, z - 0.011],
                 0.0015,
                 0.0015,
             );
@@ -597,7 +599,7 @@ fn cloth(c: &Cut, id: f64, y: f64, a: f64, out: f64) -> Sample {
     (w, d) = (w * room, d * room);
     // A skirt of cloth widens and falls in folds.
     let fall = (0.90 - y).max(0.);
-    w += fall * 0.055;
+    w -= fall * 0.015;
     d += fall * 0.075;
     // Folds: slack over the waist, pulls from the armpits, a lazy drape.
     let slack = exp(-pow((y - 1.02) / 0.075, 2.));
@@ -951,7 +953,8 @@ fn sleeve(parts: &mut Figure, c: &Cut, id: f64, side: usize) {
     joins.iter().enumerate().for_each(|(i, j)| j.sew(&mut tube, i));
 }
 
-/// Trousers over boots, whose shafts are drawn in to stay under the cloth.
+/// Trousers over boots, whose shafts are drawn in and cut short: they go with
+/// the foot and would come through the cloth on a bent ankle.
 fn slacks() -> Geometry {
     let mut g = tailored::garment(tailored::SLACKS).expect("the trousers come with the game");
     let ExtraData::F32(bones) = &g.extra[0].data else { unreachable!() };
@@ -960,6 +963,7 @@ fn slacks() -> Geometry {
         if b[3] == Zone::Shoes as usize as f32 {
             let [ax, _, az] = rig::REST[leg(usize::from(x < 0.), rig::FOOT)];
             let k = 1. - 0.34 * ease((y - 0.075) / 0.045);
+            let y = y.min(0.128 + 0.1 * (y - 0.128).max(0.));
             v.position = [ax + (x - ax) * k, y, az + (z - az) * k].map(|v| v as f32);
         }
     }
@@ -1087,7 +1091,11 @@ fn bottom(parts: &mut Figure, id: usize) {
 
 /// A box with rounded sides standing on `at`: half breadth, height, half depth.
 /// `slack` is how far the cloth hangs in where nothing fills it.
-fn pack(parts: &mut Figure, at: Point, [w, h, d]: [f64; 3], round: f64, shade: f64, slack: f64) {
+fn pack(parts: &mut Figure, at: Point, size: [f64; 3], round: f64, shade: f64, slack: f64) {
+    leaning(parts, at, size, round, shade, slack, |_| 0.);
+}
+/// The same, moved forward by `lean` at each height.
+fn leaning(parts: &mut Figure, at: Point, [w, h, d]: [f64; 3], round: f64, shade: f64, slack: f64, lean: impl Fn(f64) -> f64) {
     const ROWS: usize = 40;
     const ROUND: usize = 60;
     // Sharp folds with soft valleys between them.
@@ -1110,7 +1118,7 @@ fn pack(parts: &mut Figure, at: Point, [w, h, d]: [f64; 3], round: f64, shade: f
         [
             at[0] + q * out(w, sin(a)),
             at[1] + h * t - 0.35 * hollow,
-            at[2] + q * out(d, cos(a)),
+            at[2] + q * out(d, cos(a)) + lean(at[1] + h * t),
             shade * (0.72 + 0.34 * t) * (1. - 0.10 * sin(a) * sin(a)) * (1. + 14. * fold - 3. * hollow),
         ]
     });
@@ -1130,7 +1138,7 @@ fn outside(room: f64, a: f64, y: f64) -> (Point, Point) {
 }
 /// Webbing lying on the cloth along angles in degrees and heights. It has
 /// edges that go down into the cloth, so no light shows under it.
-fn webbing(parts: &mut Figure, line: &[[f64; 2]], w: f64, room: f64, k: f64) {
+fn webbing(parts: &mut Figure, line: &[[f64; 2]], w: f64, room: f64, lift: f64, k: f64) {
     let rows = (line.len() - 1) * 6 + 1;
     let at = |t: f64| {
         let [a, y] = along(line, t);
@@ -1150,7 +1158,7 @@ fn webbing(parts: &mut Figure, line: &[[f64; 2]], w: f64, room: f64, k: f64) {
         let side = rig::unit(rig::cross(rig::sub(ahead, behind), out));
         let (x, up) = [(-1., -0.020), (-1., 0.004), (-0.92, 0.0075), (0., 0.0085), (0.92, 0.0075), (1., 0.004), (1., -0.020)][n];
         // Padding gives way under a strap and stands up beside it.
-        let q = rig::add(p, rig::add(rig::scale(side, x * w * 0.5), rig::scale(out, up + 0.002 + 0.07 * (room - 1.02))));
+        let q = rig::add(p, rig::add(rig::scale(side, x * w * 0.5), rig::scale(out, up + lift + 0.07 * (room - 1.02))));
         [q[0], q[1], q[2], k * [0.4, 0.7, 0.95, 1.06, 0.95, 0.7, 0.4][n]]
     });
     for (i, join) in joins.iter().enumerate().filter(|(_, j)| j.share > 0.) {
@@ -1173,15 +1181,17 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
     parts.next(Zone::Bag, Grip::Bone(rig::CHEST));
     if id < BACKPACKS {
         let ([w, h, d], round) = [([0.150, 0.43, 0.085], 0.55), ([0.155, 0.45, 0.075], 0.32), ([0.135, 0.40, 0.060], 0.42)][id];
-        let z = outside(room, PI, 1.22).0[2] - 0.004 - d;
+        // Pressed into the cloth a little, and up along the back to the shoulders.
+        let z = outside(room, PI, 1.22).0[2] + 0.008 - d;
+        let lean = |y: f64| if straps { (outside(room, PI, y.clamp(1.22, 1.40)).0[2] - outside(room, PI, 1.22).0[2]).max(0.) } else { 0. };
         let slack = if straps { 0.006 } else { 0.020 };
-        pack(parts, [0., 0.985, z], [w, h, d], round, 1., slack);
+        leaning(parts, [0., 0.985, z], [w, h, d], round, 1., slack, lean);
         // A front pocket, its zip and a loop to carry it by.
         pack(parts, [0., 1.010, z - d * 0.86], [w * 0.80, h * 0.48, 0.030], round, 0.93, 0.004);
         parts.next(Zone::Fixed, Grip::Bone(rig::CHEST));
         parts.limb(0x3a3a3e, [-w * 0.68, 1.010 + h * 0.40, z - d * 0.86 - 0.028], [w * 0.68, 1.010 + h * 0.40, z - d * 0.86 - 0.028], 0.003, 0.003);
         parts.next(Zone::Bag, if straps { Grip::Trunk } else { Grip::Bone(rig::CHEST) });
-        let loop_ = [[-0.030, 1.405, z + d * 0.6], [-0.022, 1.445, z + d * 0.5], [0.022, 1.445, z + d * 0.5], [0.030, 1.405, z + d * 0.6]];
+        let loop_ = [[-0.030, 1.405, 0.6], [-0.022, 1.445, 0.5], [0.022, 1.445, 0.5], [0.030, 1.405, 0.6]].map(|[x, y, k]| [x, y, z + d * k + lean(1.40)]);
         strap(parts, &loop_, 0.016, |_| [0., 0., 1.], 0.8);
         for s in [-1., 1.].into_iter().filter(|_| !straps) {
             // Off the shoulders they lie under it and hang over the thighs.
@@ -1195,8 +1205,8 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
         }
         for s in [-1., 1.].into_iter().filter(|_| straps) {
             // Over the shoulder, down the front and back under the arm.
-            let line = [[148., 1.345], [122., 1.385], [90., 1.406], [58., 1.385], [41., 1.330], [38., 1.240], [47., 1.150], [70., 1.080], [100., 1.045], [140., 1.030]];
-            webbing(parts, &line.map(|[a, y]| [s * a, y]), 0.050, room, 0.9);
+            let line = [[168., 1.285], [152., 1.345], [122., 1.385], [90., 1.406], [58., 1.385], [41., 1.330], [38., 1.240], [47., 1.150], [70., 1.080], [100., 1.045], [140., 1.030]];
+            webbing(parts, &line.map(|[a, y]| [s * a, y]), 0.050, room, 0.009, 0.9);
         }
         return;
     }
@@ -1224,13 +1234,19 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
             [-34., 1.080],
             [-52., 1.010],
         ];
-        webbing(parts, &line, 0.028, room, 0.9);
+        webbing(parts, &line, 0.028, room, 0.002, 0.9);
     } else {
         parts.next(Zone::Bag, Grip::Bone(rig::PELVIS));
         pack(parts, [0.262, 0.800, -0.040], [0.052, 0.30, 0.165], 0.40, 1., 0.008);
         parts.next(Zone::Bag, Grip::Trunk);
-        for z in [-0.085, 0.040] {
-            let line = [[0.262, 1.075, z], [0.225, 1.250, z * 0.9], [0.166, 1.424, z * 0.55], [0.150, 1.416, z * 0.5]];
+        // Both handles lie on the shoulder together and part before and behind
+        // the arm.
+        let over = [[126., 1.325], [110., 1.380], [90., 1.406], [70., 1.380], [54., 1.325]];
+        webbing(parts, &over, 0.030, room, 0.002, 0.9);
+        for (end, z) in [(over[0], -0.085), (over[4], 0.040)] {
+            let (top, out) = outside(room, end[0].to_radians(), end[1]);
+            let top = rig::add(top, rig::scale(out, 0.006 + 0.07 * (room - 1.02)));
+            let line = [[0.262, 1.075, z], [0.246, 1.200, z + 0.45 * (top[2] - z)], top];
             strap(parts, &line, 0.024, |_| [0., 0., 1.], 0.85);
         }
     }

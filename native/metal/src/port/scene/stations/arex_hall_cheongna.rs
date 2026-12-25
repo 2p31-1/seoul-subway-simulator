@@ -1,21 +1,23 @@
 //! src/scene/stations/arex-hall-cheongna.ts
 use super::arex_hall_parts::{bar, front, ground, mass, panel, pillar, title};
-use super::arex_parts::{Shed, across, along};
+use super::arex_parts::{Seat, Shed, across, along, turn_of};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::open_station::Apron;
 
 // Cheongna International City. A long passage with moving walkways crosses
 // Gyeongmyeong-daero to a glass wedge on the far side. Its silver roof starts
-// at a raking prow and falls to a covered walk. The outline follows two
-// front photographs; it is set behind the footway OSM 932904664 and the
-// height is adapted to the raised track of the game.
+// at a raking prow and falls to a covered walk. Seen from the square the prow is
+// on the left, towards Yeongjong (photos 27322, 27508 and 42748), and the walk
+// leaves exit 1 at right angles to the line (26625, 27300). The place and length
+// follow the outline 289176177, exit 1 (node 3408263980) and the footways of
+// OpenStreetMap; the height is adapted to the raised track of the game.
 const SILVER: u32 = 0xc9cccb;
 const GLASS: u32 = 0x4f8580;
 const FRAME: u32 = 0x9fb1b0;
 const FLOOR: f64 = 7.62;
 const TOP: f64 = 11.2;
-const RIDGE: [[f64; 2]; 5] = [[-46., 13.6], [-22., 13.4], [8., 8.3], [27., 3.6], [46., -0.6]];
+const RIDGE: [[f64; 2]; 6] = [[-46., 13.6], [-22., 13.4], [8., 8.3], [27., 3.6], [46., -0.6], [76., -2.9]];
 fn roof(t: f64) -> f64 {
     let i = RIDGE.iter().position(|p| p[0] >= t).unwrap_or(1).max(1);
     let ([a, h], [b, k]) = (RIDGE[i - 1], RIDGE[i]);
@@ -25,9 +27,8 @@ pub fn cheongna_hall(s: &Shed, lo: f64) {
     let Apron { left, right, .. } = s.aprons[0];
     let m = across(s, (left + right) / 2.);
     let shed = js::min(across(s, lo), across(s, s.gap - lo));
-    let back = -83.;
-    let face = -97.;
-    let y0 = ground(s, 0., face);
+    let back = -131.;
+    let face = -163.;
     // Enclosed landing over the stairs, open towards the platform below.
     let a = -7.4;
     let knee = 2.4;
@@ -100,11 +101,15 @@ pub fn cheongna_hall(s: &Shed, lo: f64) {
             mass(s, Mat::BASE, t, m - w - span * i / n, FLOOR + 1.85, 0.7, 2.2, 0.16, 0xe5e2d6);
         }
     }
-    for q in [shed - 4.4, shed - 24., -46.5, back + 1.4] {
+    for q in [shed - 4.4, shed - 24., -46.5, -90., -112., back + 1.4] {
         for t in [9.4, z - 1.] {
             pillar(s, Mat::PAINT, t, q, ground(s, t, q) - 0.4, FLOOR - 0.5, 0.4, 0xb9bab5);
         }
     }
+    // The hall runs towards Seoul from its prow, 34 m past the platform centre.
+    let seat = Seat { d: along(s, -12.), run: -s.b.course.dir, x: across(s, 0.), turn: turn_of(s) };
+    let s = &Shed { seat: Some(seat), ..*s };
+    let y0 = ground(s, 0., face);
     // Folded roof with a deep silver edge towards the plaza.
     for i in js::range(1., RIDGE.len() as f64) {
         let [t, h] = RIDGE[(i - 1.) as usize];
@@ -172,7 +177,8 @@ pub fn cheongna_hall(s: &Shed, lo: f64) {
         }
     }
     panel(s, Mat::GLASS, [-20., face, low0], [-20., back, low0], [foot(13.4), back, 13.2], [foot(13.4), face, 13.2], GLASS);
-    mass(s, Mat::BASE, 0., (face + back) / 2., FLOOR - 0.3, back - face - 0.6, 0.5, 38., 0xb9bbb7);
+    // The upper floor ends where the roof comes down to it.
+    mass(s, Mat::BASE, -14., (face + back) / 2., FLOOR - 0.3, back - face - 0.6, 0.5, 38., 0xb9bbb7);
     // Tapered metal wall that carries the station name.
     let sign = face - 0.5;
     panel(s, Mat::BASE, [15.8, sign, y0], [20.4, sign, y0], [25., sign - 1.4, roof(25.) + 0.1], [11., sign - 1.4, roof(11.) + 0.1], SILVER);
@@ -184,27 +190,50 @@ pub fn cheongna_hall(s: &Shed, lo: f64) {
         bar(s, [15.8 + 4.6 * u, sign - 0.03, y0], [at, sign - 1.43, roof(at)], 0.03, 0x959c9d);
     }
     title(s, 17.7, sign - 1.15, y0 + (roof(18.) - y0) * 0.62, 7.4, -1.);
-    // Covered walk of dark steel, from the low end to the bus stop.
-    front(s, edge, 40., face + 1., y0, y0 + 3., 1.4, GLASS, FRAME);
-    for t in js::through(30., 70., 8.) {
-        let q = face - 6.;
-        let y = ground(s, t, q);
-        for o in [-1.7, 1.7] {
-            pillar(s, Mat::PAINT, t, q + o, y - 0.3, y + 3.2, 0.09, 0x4d5355);
-        }
-        mass(s, Mat::PAINT, t, q, y + 3.25, 4.4, 0.18, 0.14, 0x4d5355);
-        if t < 70. {
-            panel(
-                s,
-                Mat::BASE,
-                [t, q - 2.3, y + 3.4],
-                [t, q + 2.3, y + 3.4],
-                [t + 8., q + 2.3, ground(s, t + 8., q) + 3.4],
-                [t + 8., q - 2.3, ground(s, t + 8., q) + 3.4],
-                0x5b6062,
-            );
+    // The low end is glazed on both sides of the doors.
+    front(s, edge, 72., face + 1., y0, y0 + 3., 1.4, GLASS, FRAME);
+    front(s, edge, 72., back - 1., y0, y0 + 3., 1.4, GLASS, FRAME);
+    for q in [face + 1., back - 1.] {
+        for [t, u] in [[edge, 46.], [46., 72.]] {
+            panel(s, Mat::BASE, [t, q, y0 + 3.], [u, q, y0 + 3.], [u, q, roof(u)], [t, q, roof(t)], SILVER);
         }
     }
-    mass(s, Mat::GRANITE, 4., face - 1.4, y0 - 0.14, 3.6, 0.3, 50., 0xb6b2aa);
-    s.b.box_(Mat::CEMENT, along(s, 4.), across(s, (face + back) / 2.), y0 - 0.2, back - face, 0.5, 48., 0x9fa09c);
+    panel(s, Mat::BASE, [72., back - 1., y0], [72., face + 1., y0], [72., face + 1., roof(72.)], [72., back - 1., roof(72.)], SILVER);
+    // Covered walk of dark steel from the doors to the bus stops and the square.
+    // The two bus roads (300536452 and 556739664) stay open to the sky.
+    let door = 34.;
+    mass(s, Mat::BASE, door, face + 0.92, y0 + 1.4, 0.1, 2.8, 7.2, 0x2b3638);
+    for [from, to] in [[face - 2.4, -177.5], [-184.5, -194.5], [-202., -213.]] {
+        let y = |q: f64| ground(s, door, q);
+        let n = js::max(1., js::round((from - to) / 4.6));
+        let step = (to - from) / n;
+        for i in js::range_to(0., n) {
+            let q = from + step * i;
+            for o in [-3.6, 3.6] {
+                mass(s, Mat::PAINT, door + o, q, y(q) + 1.75, 0.34, 4.1, 0.34, 0x4d5355);
+                bar(s, [door + o, q, y(q) + 3.8], [door + o * 1.3, q, y(q) + 4.75], 0.1, 0x4d5355);
+            }
+            mass(s, Mat::PAINT, door, q, y(q) + 3.8, 0.3, 0.42, 7.5, 0x4d5355);
+            if i == n {
+                continue;
+            }
+            // Panes between dark ribs, dished towards the middle.
+            let g = q + step;
+            for k in [-1., 1.] {
+                let row = |o: f64, h: f64| ([door + k * o, q, y(q) + h], [door + k * o, g, y(g) + h]);
+                let ((a, b), (c, d)) = (row(0., 4.3), row(4.7, 4.85));
+                panel(s, Mat::GLASS, a, b, d, c, 0x6f8288);
+                for (o, h) in [(0., 4.3), (1.57, 4.48), (3.13, 4.67), (4.7, 4.85)] {
+                    let (a, b) = row(o, h);
+                    bar(s, a, b, 0.07, 0x4d5355);
+                }
+                for e in [0., 0.25, 0.5, 0.75] {
+                    let at = |o: f64, h: f64| [door + k * o, q + step * e, y(q + step * e) + h];
+                    bar(s, at(0., 4.3), at(4.7, 4.85), 0.05, 0x4d5355);
+                }
+            }
+        }
+    }
+    mass(s, Mat::GRANITE, 24., face - 1.4, y0 - 0.14, 3.6, 0.3, 98., 0xb6b2aa);
+    mass(s, Mat::CEMENT, 24., (face + back) / 2., y0 - 0.2, back - face, 0.5, 96., 0x9fa09c);
 }

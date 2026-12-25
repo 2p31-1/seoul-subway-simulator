@@ -22,6 +22,9 @@ pub type Point = [f64; 3];
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Line {
     pub code: String,
+    /// Built with the data of the shared map (seoul/map). The scene of a line on that map
+    /// builds every line beside it so, even one whose own trains still keep the old layout.
+    pub shared: bool,
     pub name: String,
     pub en: String,
     pub color: String,

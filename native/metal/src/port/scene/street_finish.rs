@@ -3,7 +3,8 @@ use super::bus_shelter::draw_stop;
 use super::cheongdam::cheongdam_lighting;
 use super::geometry::{random, Batch, OnStreet};
 use super::road_grade::{Cell, Road, RoadNetwork};
-use super::road_signs::{draw_road_sign, road_destination};
+use super::road_signs::draw_road_sign;
+use super::sign_sizes::{OVERHEAD, SPEED, name_plate};
 use crate::canvas::{canvas_map, css, guarded, Align, Font, Gradient, Pen, Stack};
 use crate::geom::*;
 use crate::js::{self, PI};
@@ -179,6 +180,13 @@ impl StreetSigns {
     pub fn surface(&self, b: &Batch, key: &str, mat: &Matrix4) {
         b.add(&MARKING, PANELS, mat, self.color(key));
     }
+    /// 판 없이 글과 그림만 한 면.
+    pub fn face(&self, b: &Batch, key: &str, p: Vector3, yaw: f64, w: f64, h: f64) {
+        let mut mat = *Matrix4::new().make_rotation_y(yaw);
+        mat.scale(v3(w, h, 1.));
+        mat.set_position(p.x, p.y, p.z);
+        b.add(&DECAL, PANELS, &mat, self.color(key));
+    }
     pub fn post(&self, b: &Batch, key: &str, p: Vector3, yaw: f64, w: f64, h: f64) {
         let color = self.color(key);
         let mut mat = *Matrix4::new().make_rotation_y(yaw);
@@ -341,8 +349,8 @@ pub fn street_materials(kit: &Surfaces) {
         Ready
     });
 }
-pub fn street_lighting(kit: &Surfaces, mode: LightMode, weather: Weather) {
-    let rain = weather == Weather::Rain;
+/// `rain` is 1 at the usual strength and 2 at the most.
+pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
     let by = |night: f64, dusk: f64, day: f64| match mode {
         LightMode::Night => night,
         LightMode::Dusk => dusk,
@@ -350,7 +358,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, weather: Weather) {
     };
     for key in [ASPHALT, PAINTED].into_iter().chain(super::town::SURFACES) {
         if kit.has(key) {
-            kit.edit(key, false, |m| m.set_param("roadRain", v2(rain as u32 as f64, by(0.109, 0.38, 1.))));
+            kit.edit(key, false, |m| m.set_param("roadRain", v2(rain, by(0.109, 0.38, 1.))));
         }
     }
     if kit.has(LED) {
@@ -360,7 +368,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, weather: Weather) {
     if kit.has(POOLS) {
         kit.edit(POOLS, false, |m| {
             m.visible = mode != LightMode::Day;
-            m.opacity = by(0.106, 0.047, 0.047) * if rain { 1.32 } else { 1. };
+            m.opacity = by(0.106, 0.047, 0.047) * (1. + 0.32 * rain.min(1.));
         });
     }
     if kit.has(PANELS) {
@@ -392,12 +400,14 @@ pub struct LampSite<'a> {
     pub at_crossing: bool,
     pub speed: f64,
     pub express: bool,
+    /// 앞 교차로에 거는 도로명표지의 내용. `road_signs::junction_sign`이 짓는다.
+    pub overhead: Option<&'a str>,
 }
 /// Integrated triangular street-light arm and separate pedestrian-side tray.
 /// https://news.seoul.go.kr/gov/archives/539324
 /// Seoul public design certification 945. Dimensions and siting are estimates.
 pub fn street_lamp(b: &Batch, signs: &StreetSigns, site: &LampSite) {
-    let &LampSite { at, rot, t, edge, outside, width, yaw, road_name, english, at_crossing, speed, express } = site;
+    let &LampSite { at, rot, t, edge, outside, width, yaw, road_name, english, at_crossing, speed, express, overhead } = site;
     super::props::street_sites::at_lamp(b, site);
     let main = express || width >= 12.;
     let top = at_crossing && width >= 10.;
@@ -434,23 +444,28 @@ pub fn street_lamp(b: &Batch, signs: &StreetSigns, site: &LampSite) {
         tray(-1.22, 5.07, 0.63);
     }
     lamp_pool(b, point(reach, 0.079), rot, 10., 14.);
-    if !road_name.is_empty() {
-        let size = if top { 3.36 } else { 2.36 };
-        let height = if top { 1.09 } else { 0.668 };
-        let y = if top { 5.84 } else { 5.0 };
-        let offset = if top { outside - edge + 2.08 } else { size * 0.5 + 0.29 };
-        let panel = point(offset, y);
-        let guide = if top { road_destination(road_name, panel.x, panel.z, yaw) } else { String::new() };
-        let bar = y + height / 2. + 0.128;
-        arm(0., bar, offset + size * 0.45, bar, 0.066);
-        for s in [-1., 1.] {
-            block(offset + s * size * 0.31, bar - 0.089, 0.084, 0.15, 0.088, steel, Mat::BASE);
+    // 도로명판은 앞뒤 양쪽에서 읽는다. 매다는 팔은 판의 위에 둔다.
+    let hang = |key: &str, near: f64, y: f64, w: f64, h: f64, thick: f64, both: bool| {
+        let bar = y + h / 2. + 0.05;
+        arm(0., bar, near + w, bar, if thick > 0.05 { 0.06 } else { 0.022 });
+        let p = point(near + w / 2., y);
+        b.block(Mat::BASE, p.x, p.y, p.z, w - 0.03, h - 0.03, thick, 0x8b9092, yaw);
+        for turn in if both { &[PI, 0.][..] } else { &[PI] } {
+            let turn = yaw + turn;
+            let face = v3(p.x + thick * 0.52 * js::sin(turn), p.y, p.z + thick * 0.52 * js::cos(turn));
+            signs.face(b, key, face, turn, w, h);
         }
-        let key = format!("{}|{road_name}|{english}|{guide}", if top { "overhead" } else { "street" });
-        signs.post(b, &key, panel, yaw + PI, size, height);
+    };
+    if !road_name.is_empty() {
+        let plate = name_plate(road_name, english, width);
+        let key = format!("plate|{road_name}|{english}|{}", js::round(plate.width / plate.height * 100.));
+        hang(&key, 0.16, plate.middle(), plate.width, plate.height, 0.03, true);
+    }
+    if let Some(key) = overhead {
+        hang(key, js::max(outside - edge, 0.) + 0.3, OVERHEAD.middle(), OVERHEAD.width, OVERHEAD.height, 0.09, false);
     }
     if speed != 0. {
-        signs.post(b, &format!("speed|{}", js::string(speed)), at(t - 0.12, outside, 2.91), yaw + PI, 0.68, 0.68);
+        signs.post(b, &format!("speed|{}", js::string(speed)), at(t - 0.12, outside, SPEED.middle()), yaw + PI, SPEED.width, SPEED.height);
     }
 }
 
@@ -503,6 +518,7 @@ fn covers(road: &Road, x: f64, z: f64, gap: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::road_signs::road_destination;
     use crate::oracle::{check, course, model, Value};
     use crate::scene::road_network::tests::network;
     use crate::scene::street_trees::{street_trees, Verge};
@@ -569,7 +585,7 @@ mod tests {
                     (LightMode::Night, Weather::Snow),
                     (LightMode::Night, Weather::Rain),
                 ] {
-                    street_lighting(&kit, mode, weather);
+                    street_lighting(&kit, mode, f64::from(u8::from(weather == Weather::Rain)));
                     out.push(list());
                 }
                 Value::List(out)
@@ -594,6 +610,7 @@ mod tests {
                             t: 9. + i as f64 * 0.3,
                             edge,
                             outside: edge + if express { -0.12 } else { 0.87 },
+                            overhead: None,
                             width,
                             yaw,
                             road_name: ["강남대로", "세종대로", "통일로", "", "종로", "테헤란로"][i % 6],

@@ -3,7 +3,7 @@
 //! JavaScript default explicitly.
 use crate::geom::{Sphere, Vector3};
 use crate::js;
-use crate::model::{CoachGeometry, CoachVertex};
+use crate::model::{CoachGeometry, CoachVertex, Leaf, Wiper};
 use std::cell::{Cell, RefCell};
 use std::sync::LazyLock;
 
@@ -133,7 +133,7 @@ static LINEAR: LazyLock<[f64; 256]> = LazyLock::new(|| {
         if c < 0.04045 { c * 0.0773993808 } else { js::pow(c * 0.9478672986 + 0.0521327014, 2.4) }
     })
 });
-fn linear(c: f64) -> V {
+pub(crate) fn linear(c: f64) -> V {
     let c = js::to_int32(c);
     [c >> 16, c >> 8, c].map(|n| LINEAR[(n & 255) as usize])
 }
@@ -243,6 +243,29 @@ impl CoachMesh {
         draw();
         self.front.set(false);
     }
+    /// A parked windscreen wiper which turns with its arm. `blade` is both
+    /// ends of the rubber. What `draw` adds can be swept over the glass.
+    pub fn wiper(&self, pivot: V, blade: [V; 2], draw: impl FnOnce()) {
+        self.upright_wiper(&[[pivot, along(blade[0], blade[1], 0.5)]], blade, draw)
+    }
+    /// The same with two parallel links, each from its spindle to the blade,
+    /// which then does not turn.
+    pub fn upright_wiper(&self, links: &[[V; 2]], blade: [V; 2], draw: impl FnOnce()) {
+        let from = self.data[0].borrow().vertices.len();
+        draw();
+        let mut body = self.data[0].borrow_mut();
+        let vertices = from..body.vertices.len();
+        body.wipers.push(Wiper { links: links.to_vec(), blade, vertices });
+    }
+    /// A door to the next car. What `draw` adds slides aside as a whole.
+    pub fn leaf(&self, end: f64, slide: f64, draw: impl FnOnce()) {
+        let count = || [0, 1].map(|k| self.data[k].borrow().vertices.len());
+        let from = count();
+        draw();
+        for (k, (from, to)) in from.into_iter().zip(count()).enumerate().filter(|(_, (a, b))| a < b) {
+            self.data[k].borrow_mut().leaves.push(Leaf { end, slide, vertices: from..to });
+        }
+    }
     /// The finished buffers. The mesh is empty afterwards.
     pub fn take(&self) -> CoachBuffers {
         let [body, glass, atlas, screen] = [0, 1, 2, 3].map(|k| {
@@ -274,6 +297,15 @@ impl CoachMesh {
             let [a, b, c] = [row[0] as u32, row[1] as u32, row[2] as u32];
             pack.indices.extend([offset + a, offset + if side > 0. { c } else { b }, offset + if side > 0. { b } else { c }]);
         }
+    }
+    /// A smooth mesh with a linear colour of its own at every corner.
+    pub fn moulded(&self, f: Finish, corners: impl Iterator<Item = [V; 3]>, indices: &[u32]) {
+        let f = self.surface.get().map_or(f, |surface| surface(f));
+        let pack = &mut *self.data[0].borrow_mut();
+        let first = pack.vertices.len() as u32;
+        let base = Skin::new(0., f, self.slide.get(), false);
+        pack.vertices.extend(corners.map(|[at, normal, light]| Skin { light, ..base }.vertex(at, normal, BLANK_UV, 1.)));
+        pack.indices.extend(indices.iter().map(|i| first + i));
     }
     fn pack(
         &self, mut f: Finish, c: f64, [a, b, d, e]: [V; 4], triangle: bool,
