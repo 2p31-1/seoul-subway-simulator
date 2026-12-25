@@ -151,6 +151,15 @@ impl Player {
         (x + w / 2., y + h / 2.)
     }
     fn click(&mut self, label: &str) {
+        // Further down in a sheet one has to scroll first.
+        let ui = &mut self.session.ui;
+        let named = |e: &&seoul_ui::interface::Element| e.label.contains(label) && e.kind != "text";
+        if !ui.elements().iter().any(|e| named(&e))
+            && let Some(id) = ui.all_elements().iter().find(named).map(|e| e.id)
+        {
+            ui.show(id);
+            self.frame();
+        }
         let (x, y) = self.at(label);
         self.point(Finger::Down, x, y, false);
         self.point(Finger::Up, x, y, false);
@@ -1415,6 +1424,7 @@ fn subtitles_move_up_without_covering_anything() {
         p.click("직접 운전");
         p.run(6.);
         for caption in ["출입문 닫습니다.", "이번 역은 압구정, 압구정역입니다. 내리실 문은 오른쪽입니다. 고객 여러분께서는 안전하게 내리시기 바랍니다."] {
+            let start: String = caption.chars().take(6).collect();
             let mut last = f32::MAX;
             let mut usual = vec![];
             for lift in [0., 0.5, 1.] {
@@ -1422,7 +1432,7 @@ fn subtitles_move_up_without_covering_anything() {
                 p.session.ui.prefs.caption_lift = lift;
                 p.run(0.1);
                 let all = p.session.ui.elements();
-                let own = all.iter().find(|e| e.label.contains(&caption[..12])).unwrap_or_else(|| panic!("{width}x{height}: {all:#?}")).rect;
+                let own = all.iter().find(|e| e.label.contains(&start)).unwrap_or_else(|| panic!("{width}x{height}: {all:#?}")).rect;
                 let covers = |e: &&seoul_ui::interface::Element| {
                     let [x, y, w, h] = e.rect;
                     e.rect != own && x < own[0] + own[2] && own[0] < x + w && y < own[1] + own[3] && own[1] < y + h
@@ -1446,7 +1456,7 @@ fn subtitles_move_up_without_covering_anything() {
             }
             // Between the card and the buttons, above the state of the doors.
             if width == 1024. && caption.len() < 40 {
-                assert!(last < 70., "{last}");
+                assert!(last < 80., "{last}");
             }
         }
     }

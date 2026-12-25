@@ -414,13 +414,12 @@ pub fn ballast(kit: &Surfaces) -> Mat {
     BALLAST
 }
 
-/// The bed of a side track: a unit box laid along its rails. The stone of the
-/// main track, in metres of the map so that it neither stretches with the box
-/// nor breaks where two of them meet.
+/// 옆 선로의 노반. 선로를 따라 늘인 상자다. 본선과 같은 자갈 사진을 지도의 미터로 깔아, 돌의
+/// 크기가 본선과 같고 상자가 맞닿는 곳에서 무늬가 끊기지 않는다.
 pub fn yard_stone(kit: &Surfaces) -> Mat {
     const YARD: Mat = mat("yard-ballast");
     if !kit.has(YARD) {
-        kit.set("yard-ballast", CRUSHED_STONE.clone().with_program(Program("seoul-yard-ballast"), vec![]));
+        kit.set("yard-ballast", gravel().with_program(Program("seoul-yard-ballast"), vec![]));
     }
     YARD
 }
@@ -441,20 +440,23 @@ const BED_PROFILE: [ProfilePoint; 19] = [
 const WEATHER_PERIOD: f64 = 166. * TIE_PITCH;
 const TILE: f64 = WEATHER_PERIOD / 25.;
 const TRACK_BALLAST: Mat = mat("track-ballast");
+/// 본선의 자갈 사진. 한 장이 `TILE`만 한 땅이다.
+fn gravel() -> Material {
+    let texture = |label: &str, anisotropy: f64, srgb: bool| {
+        let file = Texture::file(&format!("materials/gravel_floor_02_{label}.jpg")).repeating();
+        Some(Arc::new(Texture { anisotropy, srgb, ..file }))
+    };
+    Material {
+        map: texture("Diffuse", 8., true),
+        normal_map: texture("nor_gl", 4., false),
+        normal_scale: v2(0.96, 0.96),
+        roughness: 0.94,
+        ..Material::standard()
+    }
+}
 fn track_stone(kit: &Surfaces) -> Mat {
     if !kit.has(TRACK_BALLAST) {
-        let texture = |label: &str, anisotropy: f64, srgb: bool| {
-            let file = Texture::file(&format!("materials/gravel_floor_02_{label}.jpg")).repeating();
-            Some(Arc::new(Texture { anisotropy, srgb, ..file }))
-        };
-        let material = Material {
-            map: texture("Diffuse", 8., true),
-            normal_map: texture("nor_gl", 4., false),
-            normal_scale: v2(0.96, 0.96),
-            roughness: 0.94,
-            ..Material::standard()
-        };
-        kit.set("track-ballast", material);
+        kit.set("track-ballast", gravel());
         // The bed, its stains and the shadows of the sleepers are worked
         // out in the shader of the copy with vertex colours.
         kit.edit(TRACK_BALLAST, true, |m| m.program = Some(Program("seoul-ballast")));
@@ -602,13 +604,15 @@ impl Road {
         layer.model
     }
 }
+/// 본선 노반의 색. 자갈 사진에 곱한다.
+pub const BED_TONE: u32 = 0xa99f92;
 /// The swept bed under one road. Returns how pale its stone is.
 fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64) -> f64 {
     let origin = (a / WEATHER_PERIOD).floor() * WEATHER_PERIOD;
     let pale = pale_stone(&b.course, (a + z) / 2.);
     // The Gyeongin four-track section (vVKWyFbRGKY, 2155–2405 s) has a
     // common dusty grey-brown fill. Reserve lighter stone for the north.
-    let tone = *Color::of(0xa99f92).lerp(Color::of(0xc3bfb8), pale);
+    let tone = *Color::of(BED_TONE).lerp(Color::of(0xc3bfb8), pale);
     let profile = if js::truthy(pale) {
         BED_PROFILE.map(|[x, y, k]| [x, y, k * (1. + pale * (0.08 + 0.30 * smoothstep(x.abs(), 0.87, 1.31)))])
     } else {
