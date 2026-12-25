@@ -771,6 +771,7 @@ fn every_exit_can_be_entered() {
                     from.sort_by(|a, b| ahead(a).total_cmp(&ahead(b)));
                     from.truncate(12);
                     let mut left = f64::INFINITY;
+                    let mut tried = vec![];
                     for (x, z) in &from {
                         let feet = v3(*x, land.paving(*x, *z).max(land.ground(*x, *z)) + 0.2, *z);
                         world.arrive(Arrival { feet, yaw: 0., d: way[0].d, way: None });
@@ -778,16 +779,26 @@ fn every_exit_can_be_entered() {
                         let near = toward(&mut world, door.0, door.1, 7);
                         let v = 2.6 - e.length / 2.;
                         let inside = at(0., v);
-                        left = left.min(if near == 0. { 0. } else { toward(&mut world, inside.0, inside.1, 4) });
+                        // 출구에서 본 자리(옆, 안쪽)와 높이.
+                        let own = |x: f64, z: f64| format!("({:.1}, {:.1})", (x - e.x) * k - (z - e.z) * s, (x - e.x) * s + (z - e.z) * k);
+                        let stood = |world: &RailWorld| {
+                            let person = &world.view.flight.person;
+                            format!("{} 높이 {:.2} [{}]", own(person.eye.x, person.eye.z), person.feet, blockers(world, &stage))
+                        };
+                        let first = stood(&world);
+                        let rest = if near == 0. { 0. } else { toward(&mut world, inside.0, inside.1, 4) };
+                        left = left.min(rest);
                         if left == 0. {
                             break;
                         }
+                        tried.push(format!("  {}에서 떠나 문 앞까지 {near:.1} m: {first}, 안까지 {rest:.1} m: {}", own(*x, *z), stood(&world)));
                     }
                     if from.is_empty() {
                         println!("{key} {dir} {} 출구 {name} 거리에서: 둘레에 보도 없음", st.stop.name);
                     } else {
                         if !say("거리에서", left) {
                             println!("  막은 것: {}", blockers(&world, &stage));
+                            tried.iter().for_each(|line| println!("{line}"));
                         }
                     }
                 }
