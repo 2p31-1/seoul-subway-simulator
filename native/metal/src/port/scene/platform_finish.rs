@@ -43,6 +43,10 @@ pub enum Wall {
     Herringbone,
     /// Rough blocks of grey stone in courses.
     Ashlar,
+    /// Brown and cream bricks in zigzags.
+    Lozenge,
+    /// Low tiles between upright brown strips.
+    Pilaster,
 }
 impl Wall {
     pub fn material(self) -> Mat {
@@ -66,6 +70,8 @@ impl Wall {
             Wall::Clay => mat("wall-clay"),
             Wall::Herringbone => mat("wall-herringbone"),
             Wall::Ashlar => mat("wall-ashlar"),
+            Wall::Lozenge => mat("wall-lozenge"),
+            Wall::Pilaster => mat("wall-pilaster"),
         }
     }
     /// Length of one texture repeat in metres.
@@ -88,6 +94,8 @@ impl Wall {
             Wall::Clay => 1.2,
             Wall::Herringbone => 0.374,
             Wall::Ashlar => 1.6,
+            Wall::Lozenge => 2.4,
+            Wall::Pilaster => 1.92,
         }
     }
 }
@@ -1129,6 +1137,48 @@ fn ashlar(c: &Pen, w: f64, h: f64) {
         }
     }
 }
+/// Bricks of 0.12 by 0.24 m at Gupabal, cream zigzags on brown (photographs
+/// 25533, 36961 and 36963).
+fn lozenge(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#51473f"));
+    c.fill_rect(0., 0., w, h);
+    let rng = random(320.);
+    let brown = ["#9c6a4e", "#a87558", "#915f45"].map(css);
+    let cream = ["#e6dac0", "#ddd0b4", "#ece2cc"].map(css);
+    let (tall, long) = (w / 20., h / 10.);
+    for i in 0..20 {
+        for j in 0..10 {
+            let off = j as f64 + 0.5 * (i % 2) as f64;
+            let slope = js::abs(off / 5. - 1.);
+            let place = i as f64 / 10. + slope;
+            let tones = if place - js::floor(place) < 0.45 { cream } else { brown };
+            c.set_fill_style(tones[(rng.next() * 3.) as usize]);
+            // The last brick of every other course crosses the edge.
+            for y in [off * long, off * long - h] {
+                c.fill_rect(i as f64 * tall + 1.4, y + 1.4, tall - 2.8, long - 2.8);
+            }
+        }
+    }
+}
+/// Tiles of 0.064 by 0.3 m without a bond at Maebong, a brown strip after
+/// every sixth (photographs 28983, 32503 and 39522).
+fn pilaster(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#5d5650"));
+    c.fill_rect(0., 0., w, h);
+    let rng = random(343.);
+    let pale = ["#f2eee9", "#ece7e1", "#f6f3ef"].map(css);
+    let brown = ["#b79372", "#b08c6c"].map(css);
+    let (tall, metre) = (w / 30., h / 1.92);
+    for i in 0..30 {
+        let x = i as f64 * tall + 1.1;
+        for j in 0..6 {
+            c.set_fill_style(pale[(rng.next() * 3.) as usize]);
+            c.fill_rect(x, (0.12 + j as f64 * 0.3) * metre + 1., tall - 2.2, 0.3 * metre - 2.);
+        }
+        c.set_fill_style(brown[(rng.next() * 2.) as usize]);
+        c.fill_rect(x - 0.5, 1., tall - 1.2, 0.12 * metre - 2.);
+    }
+}
 /// Clay strips of Sunae, 0.1 × 0.3 m, on the stair walls and round the
 /// columns. A strip keeps its colour from row to row (photographs 365, 3478).
 fn clay(c: &Pen, w: f64, h: f64, upright: bool) {
@@ -1423,6 +1473,10 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("wall-stave"),
     #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("wall-ashlar"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("wall-lozenge"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("wall-pilaster"),
     mat("wall-clay"),
     mat("post-clay"),
     mat("wall-herringbone"),
@@ -1600,6 +1654,8 @@ pub fn finish_materials(kit: &Surfaces) {
         if !WEB_LOOK {
             let blocks = Some(Arc::new(canvas_map(512., 512., ashlar).repeating()));
             kit.set("wall-ashlar", Material { map: blocks.clone(), bump_map: blocks, bump_scale: 1.6, roughness: 0.9, ..Material::standard() });
+            set("wall-lozenge", canvas_map(1024., 1024., lozenge).repeating(), 0.4, 0.02);
+            set("wall-pilaster", canvas_map(1024., 1024., pilaster).repeating(), 0.36, 0.02);
         }
         // On the wall and round the columns.
         set("wall-clay", canvas_map(384., 256., |c, w, h| clay(c, w, h, true)).repeating(), 0.34, 0.02);

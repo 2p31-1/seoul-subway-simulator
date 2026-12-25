@@ -232,6 +232,8 @@ fn unit(wall: Wall) -> (f64, f64) {
         Wall::Marble | Wall::Folded => (0.6, 0.6),
         Wall::Granite => (0.4, 0.8),
         Wall::Ashlar => (0.2, 0.32),
+        Wall::Lozenge => (0.12, 0.24),
+        Wall::Pilaster => (0.064, 0.3),
         Wall::Speckle => (0.6, 1.2),
         Wall::Board => (2.7, 0.45),
         // Laid in the tunnel halls only, which have no patterns.
