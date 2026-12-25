@@ -1058,6 +1058,9 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
         forms.entry(("K6", "636")).or_default().vents = Some(Vents::Square);
         forms.entry(("K5", "P555")).or_default().crossed = true;
         forms.entry(("K5", "544")).or_default().duct = true;
+        // Pale guiding slabs beside the columns of Sangil-dong (#28495).
+        let sangil = forms.entry(("K5", "553")).or_default();
+        (sangil.trail, sangil.trail_tone) = (&[-1.05], Some(0xcfc9bf));
         forms.entry(("K5", "528")).or_default().bright = Some(1.9);
         // Lit beige boards between the lamps of Gangdong (#4202, #7963, #18781).
         let gangdong = forms.entry(("K5", "548")).or_default();
@@ -1084,7 +1087,7 @@ impl Floor {
     fn name(self) -> &'static str {
         match self {
             Floor::Checker => "floor-checker",
-            Floor::Fan => "floor-fan",
+            Floor::Fan => "floor-rings",
             Floor::Octagon => "floor-octagon",
             Floor::Patch => "floor-patch",
             Floor::Rosette => "floor-rosette",
@@ -1106,8 +1109,8 @@ impl Floor {
     pub fn material(self) -> Mat {
         mat(self.name())
     }
-    /// Repeat in metres: 0.4 m black and white stones, fans of small setts
-    /// 0.6 m across, 0.3 m clay tiles with odd patches, plain yellow-brown
+    /// Repeat in metres: 0.4 m black and white stones, rings of small setts
+    /// round the columns, 0.3 m clay tiles with odd patches, plain yellow-brown
     /// clay, pale 0.4 m stones with a few black ones, dark 0.3 × 0.6 m slabs
     /// laid aslant in running bond, 0.2 m pink tiles in fours between single
     /// rows of grey stone, rings of setts 1.4 m across, and 0.4 m stones in
@@ -1117,7 +1120,7 @@ impl Floor {
         match self {
             Floor::Checker | Floor::Octagon | Floor::Squares | Floor::Quarry => 1.6,
             Floor::Weave => 1.6 * js::sqrt(2.),
-            Floor::Fan => 1.2,
+            Floor::Fan => 3.1,
             Floor::Clay => 2.4,
             Floor::Patch | Floor::Spot => 4.8,
             Floor::Slate => 1.2 * js::sqrt(2.),
@@ -1262,35 +1265,6 @@ fn rosettes(c: &Pen) {
                     c.arc(x, y, radius, t, t + 2. * PI / n as f64);
                     c.close_path();
                     c.fill();
-                    c.stroke();
-                }
-            }
-        }
-    }
-}
-fn fans(c: &Pen) {
-    const R: f64 = 128.;
-    let tones = ["#bbaea9", "#c4b6b1", "#b2a5a0", "#bfb0ab"].map(css);
-    c.set_line_width(2.);
-    c.set_stroke_style(css("#94827d"));
-    // Rows overlap downwards, so every fan hides the foot of the last row.
-    for row in -2..10_i32 {
-        for col in -1..3_i32 {
-            let x = col as f64 * 2. * R + if row & 1 == 1 { R } else { 0. };
-            let y = row as f64 * R / 2.;
-            for ring in 0..4 {
-                let radius = R * (4 - ring) as f64 / 4.;
-                c.set_fill_style(tones[((ring * 3 + (row & 7) + (col & 1)) % 4) as usize]);
-                c.begin_path();
-                c.arc(x, y, radius, 0., 2. * PI);
-                c.fill();
-                c.stroke();
-                let n = [20., 15., 10., 5.][ring as usize];
-                for k in js::range_to(0., n) {
-                    let t = PI * k / n;
-                    c.begin_path();
-                    c.move_to(x + radius * js::cos(t), y - radius * js::sin(t));
-                    c.line_to(x + (radius - R / 4.) * js::cos(t), y - (radius - R / 4.) * js::sin(t));
                     c.stroke();
                 }
             }
@@ -1517,7 +1491,6 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
             sheet(kit, floor.name(), floor.roughness(), |c, rng| {
                 match floor {
                     Floor::Checker => checker(c),
-                    Floor::Fan => fans(c),
                     Floor::Octagon => octagons(c, rng),
                     Floor::Patch => patches(c, rng),
                     Floor::Rosette => rosettes(c),
@@ -1530,7 +1503,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
                     Floor::Tilted => tilted(c, rng),
                     Floor::Quarry => quarry(c, rng),
                     Floor::Weave => weave(c),
-                    Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid => unreachable!("maps of the platform finish"),
+                    Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid | Floor::Fan => unreachable!("maps of their own"),
                 }
             });
             Installed::<KIND>
@@ -1538,7 +1511,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
     }
     match floor {
         Floor::Checker => install::<0>(kit, floor),
-        Floor::Fan => install::<1>(kit, floor),
+        Floor::Fan => super::ring_floor::material(kit),
         Floor::Patch => install::<2>(kit, floor),
         Floor::Clay => install::<3>(kit, floor),
         Floor::Spot => install::<4>(kit, floor),
@@ -3581,6 +3554,7 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
                 b.sweep(PAVING, d - w, d + w, &[P(lo, f + 0.007), P(hi, f + 0.007)], dark, PAVING_PITCH, 1.55);
             }
         }
+        Some(Floor::Fan) => super::ring_floor::lay(b, [a, z], [lo, hi], (left + right) / 2., f, centre),
         Some(kind) => {
             let floor = [P(lo, f + 0.006), P3((left + right) / 2., f + 0.006, 1.1), P(hi, f + 0.006)];
             let polished = match kind {

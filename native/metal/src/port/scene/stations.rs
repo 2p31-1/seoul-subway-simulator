@@ -259,6 +259,7 @@ pub mod panel_walls;
 pub mod pungsan;
 pub mod platform_charts;
 pub mod platform_form;
+mod ring_floor;
 pub mod plaza;
 pub mod ribbed_wall;
 pub mod seohae;
