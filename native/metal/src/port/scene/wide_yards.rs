@@ -4,8 +4,8 @@ use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::open_station::Apron;
 use super::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use super::seoul_facades::{FOLIAGE, tree};
-use super::way::{gap_at, siding_at};
-use crate::seoul::map::l1::open_roads;
+use super::way::{far_siding_at, gap_at, siding_at};
+use crate::seoul::map::l1::{open_roads, suwon_yard};
 use crate::course::{Course, Frame, Platform};
 use crate::js;
 use crate::lines::{clamp, smoothstep};
@@ -199,6 +199,9 @@ fn mapped(plan: &Plan, t: f64, n: usize) -> f64 {
 /// One of the roads in between, from 1 in the east, in the player's frame. All
 /// of them keep clear of the inner roads of the two islands.
 fn wide_road(c: &Course, st: &Platform, plan: &Plan, d: f64, n: usize) -> f64 {
+    if let Some(x) = on_the_map(c, st, d) {
+        return x[n - 1];
+    }
     let t = (d - st.d) * c.dir;
     let gap = gap_at(c, d);
     let inner = siding_at(c, d) + 4.3;
@@ -218,6 +221,11 @@ fn wide_road(c: &Course, st: &Platform, plan: &Plan, d: f64, n: usize) -> f64 {
     if c.dir == 1. { x } else { gap - x }
 }
 
+/// The four roads of the low islands at Suwon as mapped, where the lines share one map.
+fn on_the_map(c: &Course, st: &Platform, d: f64) -> Option<[f64; 4]> {
+    (c.line.shared && st.stop.code == "P155").then(|| suwon_yard(c, d)).flatten()
+}
+
 fn in_throat(c: &Course, t: f64, far: usize) -> f64 {
     let row = &THROAT[if c.dir > 0. { 0 } else { 1 }][far];
     between(|k| row[k], row.len(), clamp((t - LAST) / 25., 0., row.len() as f64 - 1.))
@@ -231,9 +239,16 @@ pub fn suwon_main(c: &Course, st: &Platform, d: f64, down: bool) -> Option<f64> 
     if t < FIRST {
         return None;
     }
-    let join = if near { inner } else { gap_at(c, d) - inner };
+    let join = if near { inner } else { far_siding_at(c, d) };
     if t >= JOINED {
         return Some(join);
+    }
+    if let Some(x) = on_the_map(c, st, d) {
+        let x = x[if down { 1 } else { 2 }];
+        // South of the station the main road runs into the express one, which
+        // carries the rails from where the two are about 1.5 m apart.
+        let apart = if t > LAST { smoothstep(0.9, 1.9, js::abs(x - join)) } else { 1. };
+        return Some(join + (x - join) * apart);
     }
     let road = || wide_road(c, st, plan, d, if down { 2 } else { 3 });
     if t <= LAST - 30. {
@@ -313,12 +328,16 @@ pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
     let plan = at.plan?;
     if at.st.stop.code == "P155" && at.t > LAST && at.t < JOINED {
         let inner = siding_at(c, at.d);
-        let (near, far) = (at.x - inner, gap_at(c, at.d) - inner - at.x);
+        let (near, far) = (at.x - inner, far_siding_at(c, at.d) - at.x);
         // Roads 4 and 7 run on beside the express ones until they join them.
         return Some((row, js::min(near, far) > 1.5));
     }
     if at.t < plan.roads[0][0] || at.t > plan.roads[plan.roads.len() - 1][0] {
         return Some((row, false));
+    }
+    if let Some(roads) = on_the_map(c, at.st, at.d) {
+        // Mapped rows already lie where the roads are.
+        return roads.iter().any(|x| js::abs(x - at.x) < 1.3).then_some((row, true)).or((at.x < 2.6 || at.x > gap_at(c, at.d) - 2.6).then_some((row, false)));
     }
     let gap = gap_at(c, at.d);
     let q = if c.dir == 1. { at.x } else { gap - at.x };

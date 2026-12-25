@@ -940,6 +940,15 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
     struct Six(Vec<Row<5>>);
     read(&c.memo.peek(|| Six(project(c, "6"))).0, d)
 }
+/// 수원의 두 저상 승강장에 붙은 선로 4~7번. 이 열차에서 본 좌우 거리다. 가운데 둘이 본선의 하행과 상행이고,
+/// 남쪽 목에서 급행 선로에 이어질 때까지 적혀 있다. 줄기에 놓이지 않은 열차는 None.
+pub fn suwon_yard(c: &Course, d: f64) -> Option<[f64; 4]> {
+    struct Yard(Vec<Row<4>>);
+    if c.line.code == "K1S" && reference(c) {
+        return read(&c.memo.peek(|| Yard(project(c, "S"))).0, d);
+    }
+    seen(c, d, &suwon_yard)
+}
 /// 남영 앞뒤의 경부 본선 하행과 상행.
 fn namyeong(c: &Course, d: f64) -> Option<Pair> {
     struct North(Vec<Row<2>>);
