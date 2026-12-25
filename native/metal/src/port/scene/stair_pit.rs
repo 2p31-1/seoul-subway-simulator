@@ -20,9 +20,6 @@ use crate::material::{Mat, Material, Surfaces, mat};
 use crate::model::{Draw, Instance, Range};
 use std::sync::Arc;
 
-/// 계단을 켠 노선. 그림을 확인한 노선만 넣는다.
-pub const LINES: &[&str] = &["K3"];
-
 /// 문턱에서 첫 디딤판까지.
 const START: f64 = 0.76;
 const TREAD: f64 = 0.3;
@@ -122,6 +119,13 @@ fn materials(kit: &Surfaces) {
     kit.set("Stairwell lamps", Material { color: rgb(1.5, 1.52, 1.46), ..Material::basic() });
 }
 
+/// 밤에는 계단 안의 등이 벽과 바닥을 밝힌다(오금 출구의 밤 사진). 세기는 어림이다.
+pub fn stairwell_lighting(kit: &Surfaces, night: f64) {
+    for key in [TILES, STONE, METAL].into_iter().filter(|k| kit.has(*k)) {
+        kit.edit(key, false, |m| m.emissive_intensity = night);
+    }
+}
+
 /// 정점마다 색이 다른 면을 모은다.
 struct Sheet(Geometry);
 impl Sheet {
@@ -216,7 +220,7 @@ pub fn stair_pit(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
     let well = Well { point: s.point, front: -e.length / 2., back };
     let end = START + END;
     let (mut tiles, mut stone, mut metal, mut lamps) = (Sheet::new(), Sheet::new(), Sheet::new(), Sheet::new());
-    let [granite, nosing, dark, skirting] = [0xa9a7a1, 0xd2cfc6, 0x4d4c49, 0x5b5a57].map(Color::of);
+    let [granite, nosing, dark, skirting] = [0x9f9d97, 0xe4e1d8, 0x4d4c49, 0x5b5a57].map(Color::of);
     let roof = |v: f64| ceiling(list, back, v);
     let top = |v: f64| if v < back - 0.01 { 0. } else { roof(v) };
     // 칸은 +u에서 -u로 놓여 있다. 벽 쪽 칸은 벽까지 채운다.
@@ -243,6 +247,13 @@ pub fn stair_pit(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
             well.bar(&mut metal, &[[u, h, v], [u + side * 0.075, h - 0.05, v]], 0.01, Color::of(0xb4b8b8));
         }
     }
+    // 문턱보다 높은 안벽도 같은 타일이다. 낮은 유리 난간 밑은 갓돌까지만 오른다.
+    let height = if e.wall == "glass" { 0.3 } else { 0.98 };
+    for side in [-1., 1.] {
+        well.along(&mut tiles, side * (e.width / 2. - 0.254), [0.7, e.length - 0.225], &|_| 0., &|_| height, lining);
+    }
+    let behind = e.length - 0.225;
+    well.across(&mut tiles, [-half, half], [0.95, behind], [0., behind], lining, 1.);
     for (lane, [l, r]) in &lanes {
         let wide = [*l, *r];
         if lane.lift {

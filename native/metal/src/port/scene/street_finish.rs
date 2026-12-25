@@ -375,6 +375,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
         kit.edit(PANELS, false, |m| m.emissive_intensity = by(0.38, 0.26, 0.096));
     }
     cheongdam_lighting(kit);
+    super::stair_pit::stairwell_lighting(kit, by(2.6, 1.6, 1.));
 }
 /// Headlamp pools share the time-of-day fade and radial falloff of the
 /// street luminaires. The material belongs to the route's surface kit.

@@ -1121,9 +1121,6 @@ impl SeoulLand {
     /// Open the ground at the entrances that can have real stairs.
     fn dig(&mut self) {
         use super::{stair_pit, subway_entrances};
-        if !stair_pit::LINES.contains(&&*self.course.line.code) {
-            return;
-        }
         for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
             let corners = stair_pit::outline(e);
             if !self.on_street(&corners) && subway_entrances::opens(self, &self.course.line.code, e) {
