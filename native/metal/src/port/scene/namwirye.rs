@@ -289,18 +289,7 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
 
 // 2024 trackside photo (Commons 54220767709), EFLHdRhwE2o 00:30–00:53
 // and pJ2bq173mHo 01:16–02:07 show lattice portals and open views.
-// Short screens on the residential edges are illustrative. Their limits
-// are estimated from the neighbouring blocks, not a wall survey.
-struct Screen {
-    start: f64,
-    end: f64,
-    side: f64,
-}
-const SCREENS: [Screen; 3] = [
-    Screen { start: -372., end: -237., side: 1. },
-    Screen { start: 132., end: 339., side: -1. },
-    Screen { start: 264., end: 432., side: 1. },
-];
+// No screen stands beside the line either way (#43440, #43442, #43472).
 
 // The Sanseong hillside climbs more steeply in the final cutting.
 fn wall_height(t: f64) -> f64 {
@@ -316,31 +305,6 @@ fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
     let at = |t: f64| st.d + dir * t;
     let lo = js::min((a - st.d) * dir, (z - st.d) * dir);
     let hi = lo + z - a;
-    for run in &SCREENS {
-        if run.side != side * dir || lo >= run.end || hi <= run.start {
-            continue;
-        }
-        let start = js::min(at(run.start), at(run.end));
-        let end = js::max(at(run.start), at(run.end));
-        let u = js::max(start, a);
-        let v = js::min(end, z);
-        let x = edge + side * 0.19;
-        b.sweep(Mat::GLASS, u, v, &[P(x, 1.49), P(x, 3.29)], 0x94c4c8, 1., 3.2);
-        for y in [0.29, 0.69, 1.09] {
-            b.sweep(Mat::PAINT, u, v, &[P(x, y), P(x - side * 0.03, y + 0.036), P(x - side * 0.03, y + 0.396)], 0x9aafb1, 1., 3.2);
-        }
-        for h in [1.49, 2.39, 3.29] {
-            b.sweep(
-                Mat::BASE,
-                u,
-                v,
-                &[P(x - 0.044, h - 0.033), P(x - 0.044, h + 0.035), P(x + 0.044, h + 0.035), P(x + 0.044, h - 0.033)],
-                SLATE,
-                1.,
-                3.2,
-            );
-        }
-    }
     let mut i = (lo / 3.).ceil();
     while i * 3. <= hi {
         'next: {
@@ -348,10 +312,6 @@ fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
             let d = at(t);
             if d < a || d >= z {
                 break 'next;
-            }
-            if SCREENS.iter().any(|r| side * dir == r.side && t >= r.start && t <= r.end) {
-                b.box_(Mat::BASE, d, edge + side * 0.19, 1.82, 0.15, 3.02, 0.121, SLATE);
-                b.box_(Mat::STEEL, d, edge + side * 0.11, 1.82, 0.035, 3.02, 0.144, ALUMINIUM);
             }
             let height = wall_height(t);
             if height < 0.1 {
