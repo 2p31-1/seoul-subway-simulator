@@ -3900,6 +3900,11 @@ impl Core {
                     b.sweep(self.wall_finish(), mid - l, mid + l, &[P(face, f), P(face, y)], tile, finish.wall.pitch(), 3.2);
                 }
                 b.sweep(Mat::BASE, mid - l, mid + l, &[P(face + o * 0.006, f), P(face + o * 0.006, f + 0.12)], 0x2a2829, 1., 3.2);
+                if stone.is_some() {
+                    // The same tiles go on beside the treads (#4685, #32474, #24619).
+                    let q = xx - o * 0.055;
+                    b.sweep(self.wall_finish(), mid - l, mid + l, &[P(q, f), P(q, y)], tile, finish.wall.pitch(), 3.2);
+                }
             } else {
                 b.box_(Mat::PAINT, d + count * 0.146, xx, (f + y) / 2., 0.106, y - f, count * 0.305, 0x8c8e8d);
             }
@@ -3907,13 +3912,13 @@ impl Core {
                 Mat::STEEL,
                 b.coord(d, xx - inset, f + 0.82),
                 b.coord(d + count * 0.292, xx - inset, head + 0.82),
-                0.038,
-                0xddd5c8,
+                if stone.is_some() { 0.022 } else { 0.038 },
+                if stone.is_some() { 0xc9cbca } else { 0xddd5c8 },
                 0.,
             );
             if open {
                 b.rod(Mat::STEEL, b.coord(d, xx, f + 0.5), b.coord(d + count * 0.292, xx, head + 0.5), 0.02, 0xc4c6c4, 0.);
-            } else {
+            } else if stone.is_none() {
                 let q = xx - o * 0.059;
                 b.rod(Mat::STRIP, b.coord(d, q, f + 0.39), b.coord(d + count * 0.292, q, head + 0.39), 0.018, 0xffe7ad, 0.);
             }

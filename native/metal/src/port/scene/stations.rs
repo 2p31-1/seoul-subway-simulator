@@ -99,6 +99,7 @@ pub mod seohae_maps;
 pub mod slat_tile;
 pub mod viaduct_fronts;
 pub mod well_screen;
+pub mod well_parapet;
 pub mod wide_hall;
 pub mod ansan_line;
 pub mod arex;
