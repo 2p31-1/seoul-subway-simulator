@@ -1734,7 +1734,8 @@ const SLATE: DoorFinish = DoorFinish { head: 0x8d9397, frame: 0x9fb0ae, rim: Som
 /// Sinnae opened in 2019 with dark frames and a dark head.
 pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
     if route == "Kn" {
-        return Some(WHITE);
+        // The panes that open in an emergency carry a red bar (5466, 5636, 6909, 6940).
+        return Some(DoorFinish { bar: if WEB_LOOK { None } else { Some(0xb5262c) }, ..WHITE });
     }
     if route == "Kl" {
         return Some(LIME);

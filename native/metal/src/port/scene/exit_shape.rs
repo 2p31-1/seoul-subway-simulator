@@ -112,7 +112,12 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
     } else {
         Shape::Plain
     };
-    let pole = form.pole.or_else(|| find(&TOTEMS, e)).or_else(|| super::stations::k9_centre::totem(e));
+    let pole = form
+        .pole
+        .or_else(|| find(&TOTEMS, e))
+        .or_else(|| super::stations::k9_centre::totem(e))
+        .or_else(|| super::stations::kx_sillim::totem(e))
+        .or_else(|| super::stations::kw_ui::totem(e));
     let shape = if seohae_exits::kit(e).is_some() { Shape::Gate } else { shape };
     // Exits with a roof of their own, see line2_mouths.rs.
     let shape = if own_hood(e).is_some() { Shape::Plain } else { shape };

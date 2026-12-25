@@ -4,7 +4,7 @@
 //! Gwanaksan, and the white portals over the exits. Colours and kinds of things
 //! are read off the photographs named at each piece. Where a piece stands and
 //! how large it is are estimates. The words and pictures are our own.
-use super::exit_form::Site;
+use super::exit_form::{Site, Totem};
 use super::hall_fittings::print;
 use super::k1n_survey::Face::{self, *};
 use super::k1n_survey::{Room, Spot};
@@ -125,9 +125,10 @@ pub fn platform(b: &Batch, id: &str, side: &Side) {
         cases(&spot(d));
     }
 }
-/// Pictures were found at these stations. The hydrant of the common hall stays at the others.
+/// Pictures were found at these stations (2169, 38477 for S403 and S407). The
+/// hydrant of the common hall stays at the others.
 fn has_cases(id: &str) -> bool {
-    matches!(id, "S401" | "S402" | "S404" | "S405" | "S406" | "S408")
+    matches!(id, "S401" | "S402" | "S403" | "S404" | "S405" | "S406" | "S407" | "S408")
 }
 fn receiver(p: &Pen, x: f64, y: f64, k: f64) {
     p.set_stroke_style(css("#fff"));
@@ -350,8 +351,8 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     }
     // 41907, 45354, 45241, 25465, 45294, 45290, 45347.
     put(Left, 9.85, BOARD, &info_board);
-    // 32026, 41276, 32017, 45296, 38449, 32001.
-    if matches!(id, "S401" | "S403" | "S407" | "S409" | "S410" | "S411") {
+    // 32026, 41276, 41908, 29966, 45346, 32017, 45296, 38449, 32001.
+    if !matches!(id, "S402" | "S405" | "S408") {
         put(Left, 12.6, 0.62, &banner);
     }
     if has_cases(id) {
@@ -745,6 +746,11 @@ const GRANITE: u32 = 0xb9b7b2;
 pub fn own(e: &Entrance) -> bool {
     !WEB_LOOK && matches!(e.station, "서울지방병무청" | "보라매공원" | "보라매병원" | "당곡" | "서원" | "서울대벤처타운" | "관악산")
 }
+/// A dark pillar with an amber head stands by every exit (45325, 45327, 45342,
+/// 29963, 45284, 45303, 45232, 45271, 23713, 24795).
+pub fn totem(e: &Entrance) -> Option<Totem> {
+    own(e).then_some(Totem::Black)
+}
 /// White panels line the stairs (32022, 45301, 45343, 45258).
 pub fn lining(e: &Entrance) -> Option<u32> {
     own(e).then_some(0xe2e2de)
@@ -802,6 +808,23 @@ pub fn hood(b: &Batch, e: &Entrance, s: &Site) {
             write(p, "출입구", 80., 146., 26., 120., "#f0ab22", 600);
         }
     });
+    // A white pier on granite carries the number at the back and rises above the
+    // roof, with slats under the eaves on both sides of it (45311, 45234, 45236).
+    if matches!(e.station, "서원" | "서울대벤처타운") {
+        let v = v1 + 0.24;
+        let low = js::min(0., (s.ground)(0., v)) - 0.1;
+        let tall = under(v1) + deep(v1) + 0.26;
+        block(Mat::BASE, 0., (low + 0.5) / 2., v, 0.7, 0.5 - low, 0.56, GRANITE);
+        block(Mat::PAINT, 0., (0.5 + tall) / 2., v, 0.46, tall - 0.5, 0.44, PANEL);
+        block(Mat::RUBBER, 0., 2.2, v, 0.5, 0.52, 0.48, 0x24262a);
+        block(sign, 0., 2.2, v + 0.244, 0.46, 0.506, 0.006, 0xffffff);
+        let long = e.width / 2. - 0.45;
+        for side in [-1., 1.] {
+            for i in 0..4 {
+                block(Mat::STEEL, side * (0.27 + long / 2.), under(back) - 0.07 - f64::from(i) * 0.1, back - 0.07, long, 0.05, 0.05, 0xc4c7c6);
+            }
+        }
+    }
     let v = front - 0.08;
     let top = under(v);
     block(Mat::RUBBER, 0., 2.38, v, 0.5, 0.54, 0.3, 0x24262a);

@@ -882,6 +882,9 @@ pub fn station_doors(
                             0x9c4543
                         } else if uline {
                             0xa93a34
+                        } else if !WEB_LOOK && c.line.code == "Kn" {
+                            // Only the fixed panes are barred in red (5467, 5636, 6909, 6940).
+                            0x2f3236
                         } else {
                             maker.and_then(|m| m.bar).unwrap_or(0xbfe1c8)
                         },

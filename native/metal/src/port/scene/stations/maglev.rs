@@ -238,7 +238,7 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64)) {
                     b.box_(Mat::BASE, d, (u + v) / 2., f - 0.001, js::abs(v - u), 0.012, 0.95, 0x4b4d50);
                 }
             }
-        } else if !WEB_LOOK && st.stop.code == "105" {
+        } else if !WEB_LOOK && matches!(&*st.stop.code, "105" | "106") {
             super::ka_maglev::strips(b, st, a, z, [track, wall, m], k, f);
         } else {
             for (i, d) in js::upto(a + 1.1, z - 0.6, 1.5).enumerate() {

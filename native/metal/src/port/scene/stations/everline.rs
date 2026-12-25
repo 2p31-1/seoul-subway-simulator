@@ -42,7 +42,7 @@ pub fn everline(c: &Course, st: &Platform) -> bool {
 /// 2013 of every stop between Jiseok and Jeondae·Everland. It is on the
 /// window side, except at Samga. Offsets run from the middle of the platform
 /// towards the windows. City Hall, Myongji Univ., Jungang Market and Dunjeon
-/// show the stairwell alone.
+/// have it too (31023, 217, 31015, 18844).
 #[derive(Clone, Copy)]
 pub struct SideBelt {
     stairs: f64,
@@ -54,6 +54,7 @@ pub fn side_belt(c: &Course, st: &Platform) -> Option<SideBelt> {
     }
     match &*st.stop.code {
         "Y112" | "Y113" | "Y114" | "Y115" | "Y119" | "Y121" | "Y122" => Some(SideBelt { stairs: 0., moving: 1.72 }),
+        "Y117" | "Y118" | "Y120" | "Y123" if !WEB_LOOK => Some(SideBelt { stairs: 0., moving: 1.72 }),
         "Y116" => Some(SideBelt { stairs: 0.9, moving: -0.82 }),
         _ => None,
     }

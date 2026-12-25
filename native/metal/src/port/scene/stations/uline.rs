@@ -4,7 +4,7 @@ use super::uline_street::u_line_street;
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::course::Platform;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
@@ -319,7 +319,11 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
         let (top, foot, from, to, rim, out) = (-2.05, -5.55, a + 3.2, z - 3.2, 0.34, q + s * 0.17);
         let panel =
             |u: f64, v: f64, y: f64, h: f64, depth: f64| b.box_(Mat::PAINT, (u + v) / 2., q + s * depth / 2., y + h / 2., depth, h, v - u, OCHRE);
-        if st.stop.code == "U114" {
+        // City Hall and the Northern Office fill the frame with ochre panels
+        // (25063, 24780) and have the name on them, below the V.
+        let solid = st.stop.code == "U114" || !WEB_LOOK && st.stop.code == "U120";
+        let inset = solid && !WEB_LOOK;
+        if solid {
             panel(from, to, foot, top - foot, 0.12);
         }
         panel(from, to, top - rim, rim, 0.34);
@@ -368,9 +372,9 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
         }
         b.face(
             nameplate(b, st),
-            if onward(s) { from + 9.5 } else { to - 9.5 },
-            q + s * 0.02,
-            -1.64,
+            if inset { v } else if onward(s) { from + 9.5 } else { to - 9.5 },
+            q + s * if inset { 0.13 } else { 0.02 },
+            if inset { -3.5 } else { -1.64 },
             2.9,
             0.72,
             s * HALF,
@@ -405,7 +409,8 @@ fn nameplate(b: &Batch, st: &Platform) -> Mat {
     let key = mat(&name_of_key);
     if !b.kit.has(key) {
         let map = canvas_map(464., 116., |g, w, h| {
-            g.set_fill_style(css("#d3d7db"));
+            let ochre = !WEB_LOOK && matches!(&*st.stop.code, "U114" | "U120");
+            g.set_fill_style(css(if ochre { "#e0a02d" } else { "#d3d7db" }));
             g.fill_rect(0., 0., w, h);
             g.set_fill_style(css("#3a4046"));
             g.set_text_align(Align::Center);

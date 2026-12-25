@@ -2,7 +2,7 @@
 //! and the street exits between Bukhansan Ui and Jeongneung. Colours and kinds
 //! of things are read off the photographs named at each piece. Where a piece
 //! stands and how large it is are estimates. The words and pictures are our own.
-use super::exit_form::{Site, exit_form, steps_reach};
+use super::exit_form::{Site, Totem, exit_form, steps_reach};
 use super::hall_fittings::print;
 use super::k1n_survey::Face::{self, *};
 use super::k1n_survey::{Room, Spot};
@@ -91,7 +91,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
         stand(room, Right, 3., 1.04, rescue);
     }
     // 30626, 26646, 45932, 45944, 20564, 25760.
-    if !matches!(id, "S118" | "S121" | "S122") {
+    if !matches!(id, "S121" | "S122") {
         stand(room, End, 0., 2.2, maps);
     }
     match id {
@@ -285,7 +285,8 @@ fn light_wall(s: &Spot) {
 /// A white case with two screens on the column nearest to the gates (32968,
 /// 45891, 35459, 35461, 34004).
 fn monitors(b: &Batch, id: &str, upper: &Upper) {
-    if !matches!(id, "S115" | "S118" | "S119" | "S122") {
+    // 26647, 40453, 45935; 26648, 32974.
+    if !matches!(id, "S115" | "S116" | "S117" | "S118" | "S119" | "S122") {
         return;
     }
     let gate = upper.hall.gate;
@@ -309,6 +310,10 @@ fn monitors(b: &Batch, id: &str, upper: &Upper) {
     b.face(key, at + 0.116, x, y, 1.3, 0.406, PI, WHITE, 0.);
     b.box_(Mat::STEEL, at - 0.12, x, y, 0.3, 0.2, 0.12, 0xb4b9bb);
     // The way to the trains on a dark sheet lower on the shaft (32968, 45891).
+    // The shaft is bare at the other stations (26647, 26648, 45935).
+    if id != "S115" {
+        return;
+    }
     let way = print(b, "Ui column way", 384., 220., 1., |p| {
         rect(p, "#34383b", 0., 0., 384., 220.);
         write(p, "타는 곳", 192., 66., 54., 340., "#f4f4f0", 700);
@@ -327,6 +332,11 @@ fn canopy<'a>(e: &Entrance<'a>) -> Option<&'a str> {
         ("솔샘", "") => "1",
         _ => return None,
     })
+}
+/// The pillar of Solsaem (26665, 45967, 45968). Those of the other exits are in
+/// exit-form.json.
+pub fn totem(e: &Entrance) -> Option<Totem> {
+    (!WEB_LOOK && e.station == "솔샘").then_some(Totem::Black)
 }
 /// Stations whose stairs lie within a tall building.
 fn housed(e: &Entrance) -> bool {

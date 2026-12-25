@@ -311,9 +311,9 @@ pub fn lining(e: &Entrance) -> Option<u32> {
     kit(e).then_some(0xe3e4e0)
 }
 /// Whether the dark pillar stands to the right of whoever walks in (45557,
-/// 4776, 30564, 30568, 44557, 43671).
+/// 4776, 30564, 30568, 44557, 43671, 43677, 43679).
 pub fn pole_right(e: &Entrance) -> bool {
-    !WEB_LOOK && matches!((e.station, e.exit), ("양촌", "2") | ("마산" | "장기" | "운양" | "풍무" | "고촌", "1"))
+    !WEB_LOOK && matches!((e.station, e.exit), ("양촌" | "고촌", "2") | ("마산" | "장기" | "운양" | "풍무" | "고촌", "1"))
 }
 /// Dark ribs close the sides next to the mouth and carry the number in amber
 /// (6373, 45560, 43616, 44560). Round lamps in the soffit (32859, 43604, 44555),

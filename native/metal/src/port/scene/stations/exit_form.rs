@@ -3,7 +3,7 @@ use super::seohae_exits::{number, pillar};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::exit_shape::listed;
 use crate::scene::stations::lean_exits::lean;
 use crate::scene::geometry::Batch;
@@ -1012,7 +1012,7 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
         -e.width / 2. - 0.55
     } else if ahead >= 1.6 {
         v = front - js::min(ahead - 0.4, 2.8);
-        e.width / 2. - 0.24
+        (e.width / 2. - 0.24) * if super::kw_gimpo::pole_right(e) { -1. } else { 1. }
     } else {
         return false;
     };
@@ -1063,7 +1063,8 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
             if amber {
                 text(e.exit, 196., 84., "#f3efe6");
             } else if black {
-                text(e.exit, 188., 84., "#f0b51e");
+                // The map has the exit of Solsaem without its number (45968).
+                text(if !WEB_LOOK && e.station == "솔샘" { "1" } else { e.exit }, 188., 84., "#f0b51e");
                 text("EXIT", 252., 25., "#f0eee8");
             } else {
                 text(e.exit, 146., 72., "#26272a");

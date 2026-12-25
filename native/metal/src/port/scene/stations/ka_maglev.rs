@@ -285,8 +285,8 @@ fn terrace(s: &Shed, q: &dyn Fn(f64, f64) -> f64, w: f64, end: f64, way: f64, lo
     }
 }
 
-/// Long dark strips lie across the floor of Water Park, every second row moved
-/// over: photos 43214, 43223, 43224, 43229 and 43231.
+/// Long dark strips lie across the floor of Water Park and Yongyu, every second
+/// row moved over: photos 43214, 43223, 43224, 43229 and 43231, 6505, 6508 and 6513.
 #[allow(clippy::too_many_arguments)]
 pub fn strips(b: &Batch, st: &Platform, a: f64, z: f64, [track, wall, m]: [f64; 3], k: f64, f: f64) {
     let long = 1.25;
