@@ -6,7 +6,7 @@ use super::geometry::Batch;
 use super::props::trees_kr::{Species, model};
 use crate::geom::*;
 use crate::js::{self, PI};
-use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
+use crate::material::{Mat, Material, Program, Side, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Instance, Model, Range};
 use std::collections::BTreeMap;
 
@@ -15,6 +15,8 @@ pub const LEAVES: Mat = mat("Street tree leaves");
 /// 겨울에도 남는 솔잎.
 pub const NEEDLES: Mat = mat("Street tree needles");
 pub const WOOD: Mat = mat("Street tree wood");
+/// 잎이 진 자리에 남는 잔가지. 잎과 같은 모양에 그리고 그림자는 없다.
+pub const TWIGS: Mat = mat("Street tree twigs");
 
 /// 가까운 모형을 쓰는 거리와 함께 그리는 묶음의 한 변(m).
 const NEAR: f64 = 70.;
@@ -28,11 +30,13 @@ pub fn load(kit: &Surfaces) {
         return;
     }
     let plain = Material { vertex_colors: true, roughness: 1., ..Material::standard() };
+    let cards = Material { map: Some(super::leafy::map()), alpha_test: 0.5, side: Side::Double, ..plain.clone() };
     for name in ["Street tree leaves", "Street tree needles"] {
         let season = vec![("season", vec![0.; 4].into())];
-        kit.set(name, plain.clone().with_program(Program("seoul-canopy"), season));
+        kit.set(name, cards.clone().with_program(Program("seoul-leaves"), season));
     }
-    kit.set("Street tree wood", plain);
+    kit.set("Street tree wood", plain.clone().with_program(Program("seoul-bark"), vec![]));
+    kit.set("Street tree twigs", Material { visible: false, ..cards }.with_program(Program("seoul-twigs"), vec![]));
 }
 
 /// 수종을 모르는 길. 가까운 길은 같은 나무가 줄지어 서도록 700 m 칸마다 하나를 고른다.
@@ -47,7 +51,14 @@ pub fn usual(p: Vector3, school: bool) -> Species {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Plant {
+    Tree(u8),
+    /// 늘푸른 덤불인가.
+    Bush(bool),
+}
 pub struct Stand {
+    plant: Plant,
     species: Species,
     at: Vector3,
     instance: Instance,
@@ -63,7 +74,16 @@ pub fn stand(b: &Batch, species: Species, p: Vector3, [width, height, depth]: [f
     // 밑동을 흙에 조금 묻는다.
     m.set_position(p.x, p.y - 0.03, p.z);
     let light = 0.86 + 0.2 * chance[1];
-    b.stands.borrow_mut().push(Stand { species, at: p, instance: Instance::new(&m, [light; 3]) });
+    b.stands.borrow_mut().push(Stand { plant: Plant::Tree(species as u8), species, at: p, instance: Instance::new(&m, [light; 3]) });
+}
+/// 줄기 없이 땅에서 갈라지는 덤불 하나.
+pub fn bush(b: &Batch, evergreen: bool, p: Vector3, [width, height]: [f64; 2], chance: [f64; 2]) {
+    let mut m = Matrix4::new();
+    m.make_rotation_y(chance[0] * 2. * PI);
+    m.scale(v3(width, height, width));
+    m.set_position(p.x, p.y - 0.05, p.z);
+    let light = 0.78 + 0.34 * chance[1];
+    b.stands.borrow_mut().push(Stand { plant: Plant::Bush(evergreen), species: Species::Zelkova, at: p, instance: Instance::new(&m, [light; 3]) });
 }
 /// 길가와 단지, 학교의 나무 한 그루(`seoul_facades::tree`). 수종은 추정이고, 그리는 횟수를 줄이려고
 /// 한 묶음에는 소나무 말고 한 수종만 세운다.
@@ -78,23 +98,27 @@ pub fn mixed(p: Vector3, evergreen: bool) -> Species {
 
 /// 묶음마다 가까운 모형과 먼 모형을 하나씩 그린다.
 pub fn plant(stands: Vec<Stand>, out: &mut Model) {
-    let mut groups: BTreeMap<(u8, [i64; 2]), Vec<Stand>> = BTreeMap::new();
+    let mut groups: BTreeMap<(Plant, [i64; 2]), Vec<Stand>> = BTreeMap::new();
     for s in stands {
-        groups.entry((s.species as u8, clump(s.at))).or_default().push(s);
+        groups.entry((s.plant, clump(s.at))).or_default().push(s);
     }
     for here in groups.into_values() {
-        let species = here[0].species;
+        let (plant, species) = (here[0].plant, here[0].species);
         let mut center = Vector3::default();
         for s in &here {
             center.add_scaled_vector(s.at, 1. / here.len() as f64);
         }
         for (distant, near, far) in [(false, 0., NEAR), (true, NEAR, 1e6)] {
-            let tree = model(species, true, distant);
-            let green = if species == Species::Pine { NEEDLES } else { LEAVES };
-            for (shape, material) in std::iter::once((&tree.wood, WOOD)).chain(tree.leaves.as_ref().map(|g| (g, green))) {
+            let (wood, crown, evergreen) = match plant {
+                Plant::Tree(_) => (Some(&model(species, false, distant).wood), super::leafy::crown(species, distant), species == Species::Pine),
+                Plant::Bush(evergreen) => (None, super::leafy::bush(evergreen, distant), evergreen),
+            };
+            let green = if evergreen { NEEDLES } else { LEAVES };
+            let twigs = (!evergreen).then_some((&crown.twigs, TWIGS));
+            for (shape, material) in wood.map(|w| (w, WOOD)).into_iter().chain([(&crown.leaves, green)]).chain(twigs) {
                 let mut draw = Draw::instanced(shape, material, here.iter().map(|s| s.instance.clone()).collect());
                 draw.receive_shadow = true;
-                draw.cast_shadow = true;
+                draw.cast_shadow = material != TWIGS;
                 draw.range = Some(Range { center, near, far, hysteresis: 0. });
                 out.push(draw);
             }

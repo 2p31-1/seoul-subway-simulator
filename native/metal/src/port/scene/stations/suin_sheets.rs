@@ -1,7 +1,7 @@
 //! Name sheets of Eocheon, Yamok and Sari. These stations of 2020 have no blue
 //! boards over the platform: a white upright sheet in an orange frame stands in
 //! the windows of Eocheon (#2239) and hangs on the grey panels that close the
-//! sides of the stairs at Yamok and Sari (#2240, #2241, #42896, #42897).
+//! sides of the stairs at Yamok and Sari (#2240 and #42897, #2241 and #42896).
 //!
 //! The next station is on the right of every sheet, whichever way the trains
 //! go. 0.86 × 1.2 m and the places along the platform are estimates.
@@ -57,8 +57,8 @@ pub fn panel(stop: &Stop) -> Panel {
                 text(p, "449", x + 36., 667., 27., 56., if ahead { INK } else { WHITE }, 600, false);
             }
             text(p, &stop.name, x, 752., 60., 220., ink, 700, true);
-            text(p, &stop.en, x, 814., 28., 230., ink, 600, true);
-            text(p, &first(stop), x, 854., 25., 160., ink, 500, true);
+            text(p, &stop.en.replace("University", "Univ."), x, 814., 28., 230., ink, 600, true);
+            text(p, &if both { "漢大앞".to_string() } else { first(stop) }, x, 854., 25., 160., ink, 500, true);
         }
         if next.is_some() {
             arrow(p, 344., 752., 1., 96., INK);
@@ -107,7 +107,7 @@ pub fn beside_stairs(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, t
             let c = [b.coord(u, near, h), b.coord(v, near, k), b.coord(v, far, k), b.coord(u, far, h)];
             b.quad(Mat::STEEL, c[0], c[1], c[2], c[3], 0xc3c6c7, 1.);
             b.quad(Mat::STEEL, c[3], c[2], c[1], c[0], 0xc3c6c7, 1.);
-            b.box_(Mat::STEEL, u, far, (f + h) / 2., 0.008, h - f, 0.014, joint);
+            b.box_(Mat::BASE, u, far, (f + h) / 2., 0.008, h - f, 0.014, joint);
         }
         // The ends of the wall, and the courses of its panels.
         for q in [0., 1.] {
@@ -116,7 +116,7 @@ pub fn beside_stairs(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, t
         for h in js::upto(f + 0.95, UNDER - 0.2, 0.95) {
             let q = js::max(0., (h - f - 1.04) / (top - f));
             if q < 0.98 {
-                b.box_(Mat::STEEL, base + RUN * (1. + q) / 2., far, h, 0.008, 0.014, RUN * (1. - q), joint);
+                b.box_(Mat::BASE, base + RUN * (1. + q) / 2., far, h, 0.008, 0.014, RUN * (1. - q), joint);
             }
         }
         b.box_(Mat::STEEL, base + RUN / 2., far, f + 0.07, 0.012, 0.14, RUN, 0x6f7375);

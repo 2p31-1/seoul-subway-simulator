@@ -235,8 +235,14 @@ pub(super) fn seat_frame(m: &CoachMesh, [x, y, z]: V, f: f64, wide: f64) {
 }
 /// 의자에 앉은 승객. 역과 전동차의 승객과 같은 몸이고 자리마다 다른 사람이다.
 /// 원점은 엉덩이 밑의 바닥, `f`는 보는 쪽(z)이며 겉옷과 머리 색만 받는다.
+/// 밖을 보는 사람은 창이 있는 쪽에 앉힌다. 몸의 왼쪽이 차의 `f`쪽이다.
 pub fn passenger(m: &CoachMesh, at: V, f: f64, coat: f64, hair: f64) {
-    let who = ((at[0] * 37.3 + at[1] * 5.1 + at[2] * 91.7).abs() * 10.) as usize;
+    let first = ((at[0] * 37.3 + at[1] * 5.1 + at[2] * 91.7).abs() * 10.) as usize;
+    let fits = |who: &usize| match settled::gaze(who % settled::KINDS) {
+        settled::Gaze::Out(side) => f64::from(side) * f * at[0] > 0.,
+        _ => true,
+    };
+    let who = (first..first + settled::KINDS).find(fits).unwrap_or(first);
     settle(m, settled::settled(who), at, f, coat, hair);
 }
 /// 운전실에 앉아 앞을 보는 기관사. `hands`는 운전대에 얹은 왼손과 오른손 손목의 자리(차의 좌표)다.
@@ -249,11 +255,31 @@ fn settle(m: &CoachMesh, who: &settled::Settled, [x, y, z]: V, f: f64, coat: f64
     let mut paint = who.paint;
     paint[settled::COAT] = linear(coat);
     paint[settled::HAIR] = linear(hair);
-    let corners = who.points.iter().map(|p| {
+    let corner = |p: &settled::Point| {
         let ([u, v, w], [a, b, c]) = (p.at, p.normal);
         [[x + f * u, y + v, z + f * w], [f * a, b, f * c], std::array::from_fn(|k| p.shade[k] * paint[p.zone][k])]
-    });
-    m.moulded(indoor(0.42), corners, &who.indices);
+    };
+    // 옷과 머리카락은 빛을 흩고 살갗만 조금 번들거린다.
+    let bare = |t: &[u32]| t.iter().all(|i| who.points[*i as usize].zone == settled::SKIN);
+    let (skin, cloth): (Vec<&[u32]>, Vec<&[u32]>) = who.indices.chunks_exact(3).partition(|t| bare(t));
+    for (rough, faces) in [(0.55, skin), (0.88, cloth)] {
+        // 쓰는 점만 옮긴다.
+        let mut place = vec![u32::MAX; who.points.len()];
+        let mut used = vec![];
+        let indices: Vec<u32> = faces
+            .concat()
+            .into_iter()
+            .map(|i| {
+                let to = &mut place[i as usize];
+                if *to == u32::MAX {
+                    *to = used.len() as u32;
+                    used.push(corner(&who.points[i as usize]));
+                }
+                *to
+            })
+            .collect();
+        m.moulded(finish(rough, 0., 0.42, 1.), used.into_iter(), &indices);
+    }
 }
 /// 외팔 집전장치. 바탕틀은 `base`, 전차선은 4.6 m다(scene/catenary.rs와 같은 값).
 pub fn pantograph(m: &CoachMesh, z: f64, dir: f64, base: f64) {

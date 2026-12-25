@@ -97,7 +97,7 @@ sheet!(Placard A PLACARD (2048., ATLAS_HEIGHT) {
     korail 2. = [1382., 3724., 544., 130.];
     metro_strip 2. = [792., 3854., 1256., 242.];
     destination 7. = [0., 0., 768., 192.];
-    service 2. = [768., 0., 256., 192.];
+    service 7. = [768., 0., 256., 192.];
     number 16. = [1024., 0., 480., 192.];
     emblem 2. = [1504., 0., 192., 192.];
     line 2. = [1696., 0., 352., 192.];
@@ -312,7 +312,7 @@ fn exterior_identity(c: &Pen, spec: &TrainSpec, destination: &str, service: &str
         });
     }
     draw(c, A.destination, css("#080d14"), |w, h| {
-        if (code == "K3" || code == "K4") && !train.is_empty() {
+        if matches!(code, "K3" | "K4" | "KeX") && !train.is_empty() {
             text(c, destination, 242., 98., 131., colors[0], 680., 455.);
             text(c, &train, 622., 98., 110., colors[1], 590., 249.);
         } else {
@@ -561,7 +561,7 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
             operators::symbol(c, Operator::City, Slot::SymbolOnDark, [13., 13., 166., 166.]);
         });
         draw(c, A.operator, css("#f5f5f2"), |_, _| {
-            operators::names(c, Operator::City, Slot::Symbol, [8., 10., 368., 108.], [css("#283a53"), css("#364754")], false);
+            operators::names(c, Operator::City, Slot::Symbol, [8., 10., 368., 108.], [css("#283a53"); 2], false);
         });
     }
     if spec.code == "Kj" {
@@ -580,7 +580,11 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
         }
     }
     if spec.code == "Kk" {
-        draw(c, A.operator, css("#fff"), |w, h| operators::word(c, Operator::Yongin, Slot::Word, [w * 0.05, h * 0.08, w * 0.9, h * 0.84], css("#5baf36")));
+        // The slot is three times as wide as high, and that on the train 6.6 times.
+        draw(c, A.operator, css("#fff"), |w, h| {
+            c.scale(w / 860., h / 130.);
+            operators::word(c, Operator::Yongin, Slot::Word, [43., 10., 774., 110.], css("#5baf36"));
+        });
         draw(c, A.number, css("#030404"), |w, h| text(c, &spec.number, w / 2., h / 2., 177., css("#fff"), 730., 423.));
         draw(c, A.service, css("#fff"), |w, h| text(c, &spec.number, w / 2., h / 2., 163., css("#131619"), 730., 233.));
     }
