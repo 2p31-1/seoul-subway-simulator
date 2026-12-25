@@ -672,6 +672,8 @@ pub fn fit_station(
         } else {
             b.sweep(Mat::CEMENT, a, z, &[P3(x, -0.41, 0.3), P3(x, f, 0.7), P3(x, y, 0.4)], 0x9a9d9d, 1.8, 3.2);
         }
+        let (w, h) = labels.plaque.as_ref().map_or((1.6, 0.8), |p| (p.width, p.height));
+        super::bundang_sites::beyond(b, &st.stop.code, [a, z], [x, s], [f, y], mid, (labels.name_for(s < 0.), w, h));
         for h in [0.42, 0.71, 3.84] {
             b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.015, h), P(x + s * 0.015, h + 0.11)], 0x494f53, 1., 3.2);
         }
@@ -692,7 +694,10 @@ pub fn fit_station(
         let edge = if fence > 0. { left } else { right };
         room.door_side(edge, fence);
         room.aisle(edge, fence, right - left);
+        super::shinbundang_sites::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
     }
+    let deck = super::arex_city_sites::Deck { flights: &room.flights, ends: [a, z], floor: f, roof: room.roof };
+    super::arex_city_sites::platform(b, st, &deck, aprons);
 }
 /// Whether the flight in direction `e` leads on to the ticket hall.
 fn rises(upper: Option<&Hall>, e: f64) -> bool {

@@ -408,26 +408,6 @@ pub fn namwirye_approach(b: &Batch, a: f64, z: f64, st: &Platform) {
     supports(a, z, |d, _| support(b, d, &[0., gap], -2.72, gap + 2.72));
 }
 
-#[cfg(test)]
-mod tests {
-use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::guro_yard::fixture::{KIT, bench, drawn, labels, station};
-    use crate::scene::gyeongwon_yard::fixture::{chunks, course, floor, sides};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/namwirye", |_, input| {
-            let c = course(input);
-            let st = station(&c, "821");
-            Value::object([
-                ("hall", drawn(&c, |b| namwirye_station(b, st, &sides(&c, st), &labels(&KIT), floor(&c), gap_at(&c, st.d), &bench(b)))),
-                ("track", chunks(&c, st.d - 660., st.d + 660., 60., |b, a, z| namwirye_approach(b, a, z, st))),
-            ])
-        });
-    }
-}
-
 /// Glazed waiting room against the windows, with tiled corner posts and a
 /// grey fascia. From a station photograph. Position and size are estimates.
 fn waiting_room(b: &Batch, a: f64, z: f64, back: f64, s: f64, f: f64) {

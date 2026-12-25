@@ -59,7 +59,9 @@ impl Passages {
             }
             let Some([low, high]) = entrance_levels(land, e) else { continue };
             // The pavement in front can lie higher than the exit.
-            if who.feet < low - 0.5 || who.feet > high + 2.6 {
+            // Real stairs go down behind the threshold.
+            let below = if land.dug(e) { 3. } else { 0.5 };
+            if who.feet < low - below || who.feet > high + 2.6 {
                 continue;
             }
             let Some(st) = c.stations.iter().find(|st| st.stop.name == e.station && built(st.index) && Self::near(c, st, e)) else { continue };

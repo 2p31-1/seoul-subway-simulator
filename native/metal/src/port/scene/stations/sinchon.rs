@@ -57,31 +57,21 @@ pub fn sinchon_station(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f6
             Sweep { shift: Some(&centre), ..Sweep::default() },
         );
     }
-    b.sweep_with(
-        Mat::BASE,
-        a,
-        z,
-        &[P3(-half, ROOF, 0.35), P3(half, ROOF, 0.35)],
-        0x3d4042,
-        2.,
-        3.2,
-        Sweep { shift: Some(&centre), ..Sweep::default() },
-    );
-    b.sweep_with(
-        Mat::CEMENT,
-        a,
-        z,
-        &[P(-half - 0.35, ROOF + 0.35), P(half + 0.35, ROOF + 0.35)],
-        0xa9a9a4,
-        2.,
-        3.2,
-        Sweep { shift: Some(&centre), ..Sweep::default() },
-    );
+    // The hall of the app stands through this roof (gyeongui_rooms.rs).
+    let roofs = super::gyeongui_rooms::low_roof(c, st, a, z);
+    for &[a, z] in &roofs {
+        b.sweep_with(Mat::BASE, a, z, &[P3(-half, ROOF, 0.35), P3(half, ROOF, 0.35)], 0x3d4042, 2., 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
+    }
+    for &[a, z] in &roofs {
+        b.sweep_with(Mat::CEMENT, a, z, &[P(-half - 0.35, ROOF + 0.35), P(half + 0.35, ROOF + 0.35)], 0xa9a9a4, 2., 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
+    }
     let n = js::ceil((z - a) / 8.);
     let step = (z - a) / n;
     for i in js::range_to(0., n) {
         let d = js::min(z - 0.2, js::max(a + 0.2, a + i * step));
-        b.box_(Mat::BASE, d, centre(d), ROOF - 0.35, 2. * half, 0.7, 0.4, 0x35383a);
+        if !super::gyeongui_rooms::under_hall(c, st, d) {
+            b.box_(Mat::BASE, d, centre(d), ROOF - 0.35, 2. * half, 0.7, 0.4, 0x35383a);
+        }
     }
     for end in [a, z] {
         b.box_(Mat::CEMENT, end, centre(end), ROOF - 0.1, 2. * half + 0.7, 0.95, 0.3, 0xb2b2ad);

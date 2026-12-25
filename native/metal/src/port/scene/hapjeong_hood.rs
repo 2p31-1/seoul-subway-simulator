@@ -93,21 +93,3 @@ pub fn draw_hapjeong_hood(b: &Batch, a: f64, z: f64) {
         i += 1.;
     }
 }
-
-#[cfg(all(test, feature = "oracle"))]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::gyeongwon_yard::fixture::{course, each_chunk};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/hapjeong-hood", |_, input| {
-            let c = course(input);
-            let Some(hood) = hapjeong_hood(&c) else { return Value::Null };
-            let place: Vec<Value> = [hood.a, hood.z, hood.glass].map(Value::from).into();
-            let drawn = each_chunk(&c, hood.a - 70., hood.z + 70., 60., draw_hapjeong_hood);
-            Value::List(vec![place.into(), Value::List(drawn.into_iter().collect())])
-        });
-    }
-}

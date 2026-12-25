@@ -211,7 +211,9 @@
 
 의자 색은 사진에서 읽었다. 어느 기둥에 의자가 있는지, 한 단에 몇 개인지, 단의 지름은 사진 추정이다. 독립문 기둥의 파랑·남색·빨강 띠와 홍제 기둥의 갈색 띠도 함께 넣었다.
 
-남은 차이가 있다. 고속터미널 벽의 큰 글자, 대화 천장의 연두·주황 판, 신사의 45도로 놓인 타일 줄눈, 삼각지 일부 구간의 흰 타일은 아직 없다. 남태령 선로 쪽 벽과 선바위 벽은 사진에서 안쪽으로 기울거나 휘지만 여기서는 곧은 벽이다.
+신사의 45도로 놓인 타일(905, 27404, 27845, 26161, 41708)과 남태령 선로 건너의 휜 벽(24707, 2068)은 [`line34_rest.rs`](../native/metal/src/port/scene/stations/line34_rest.rs)가 그린다. 타일 크기, 색 타일의 자리와 휜 깊이는 추정이다. 대화 천장의 연두·주황 판은 안전문이 없던 때의 사진에만 있어 넣지 않았다(24600, 25781 / 지금은 30278, 4685).
+
+남은 차이가 있다. 삼각지 일부 구간의 흰 타일은 아직 없다. 삼각지의 흰 타일은 사진(2840, 26476, 30960)에서 자리를 알 수 없었다. 삼각지 바닥의 비스듬한 갈색 줄은 [`survey_rest.rs`](../native/metal/src/port/scene/stations/survey_rest.rs)가 그린다(28590, 29230, 26055, 30959, 30960). 돌의 크기와 무늬가 시작하는 자리는 추정이다. 남태령 승강장 쪽 벽은 사진에서 안쪽으로 휘지만(18921, 23429, 28418) 여기서는 곧은 벽이다. 선바위 벽이 기울었는지는 사진(38701, 33701, 38700)에서 확인하지 못했다.
 
 정발산, 화정, 원당, 원흥, 미아, 대공원, 과천, 평촌, 초지, 오이도의 긴 의자는 등받이 없는 나무 평상이다. 색은 사진에서 읽었고 자리는 공용 배치를 따른다.
 
@@ -513,7 +515,9 @@
 | --- | --- | --- |
 | 경복궁 327 | 가운데 둥근 천장 전체가 이어진 빛으로 밝음 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-327-Gyeongbokgung-station-platform-20181126-084528.jpg) |
 | 대치 345 | 문 옆 이어진 등과 기둥 쪽 천장 모서리의 비스듬한 등갓 한 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Daechista02.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q100860_Daechi_A02.JPG) |
-| 쌍문 413, 미아사거리 416 | 통로의 짧은 등을 둥근 매입등으로 바꿈 | [사진 1](https://commons.wikimedia.org/wiki/File:20220319_%EC%8C%8D%EB%AC%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Seoul_subway_line4_Miasamgeori_station_platform.jpg) |
+| 쌍문 413 | 통로의 짧은 등을 둥근 매입등으로 바꿈 | [사진 1](https://commons.wikimedia.org/wiki/File:20220319_%EC%8C%8D%EB%AC%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 미아사거리 416 | 통로의 등은 승강장을 가로지르는 짧은 형광등이다. 둥근 매입등으로 잘못 적었던 것을 앱에서 고침. 사진 원장 24771, 25541, 21423 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul_subway_line4_Miasamgeori_station_platform.jpg) |
+| 무악재 325, 을지로3가 330 | 통로의 짧은 등이 승강장을 가로지름. 사진 원장 24961, 20108, 4689 / 25574, 25698, 31647, 33484 | |
 | 남태령 434 | 통로에는 등이 없고 문 옆에만 이어진 등 한 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:20260725_%EB%82%A8%ED%83%9C%EB%A0%B9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5%28%EB%B6%88%EC%95%94%EC%82%B0_%EB%B0%A9%EB%A9%B4%29.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:%EC%84%9C%EC%9A%B8%EC%A7%80%ED%95%98%EC%B2%A0_4%ED%98%B8%EC%84%A0_%EB%82%A8%ED%83%9C%EB%A0%B9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 무악재 325 | 벽 의자의 파란 받침 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-325-Muakjae-station-platform-20191022-142500.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Muakjae_Station_2.JPG) |
 | 혜화 420 | 벽을 따라 낮게 놓인 검은 돌 단과 그 위의 판 세 장 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-420-Hyehwa-station-platform-20181126-094530.jpg) |

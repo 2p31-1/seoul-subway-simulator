@@ -63,6 +63,13 @@ impl Pit {
         let low = c.frame(mid).y + low;
         Self { corners, low, high: low + room, lid: None, turned }
     }
+    /// A hole of any depth.
+    pub fn over(mut corners: [[f64; 2]; 4]) -> Self {
+        if side(corners[0], corners[1], corners[2]) < 0. {
+            corners.reverse();
+        }
+        Self { corners, low: f64::NEG_INFINITY, high: f64::INFINITY, lid: None, turned: false }
+    }
     fn edges(&self) -> impl Iterator<Item = ([f64; 2], [f64; 2])> + '_ {
         (0..4).map(|i| (self.corners[i], self.corners[(i + 1) % 4]))
     }

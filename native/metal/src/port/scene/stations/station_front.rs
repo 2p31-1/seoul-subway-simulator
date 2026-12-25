@@ -319,6 +319,8 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             stripes: &[(12.1, 0.6, 0xc9694a), (8.3, 0.42, 0xc9694a)],
             // Stairs of exits 1 and 6 along the wall. Only the first is photographed (#23874).
             tubes: &[Tube { from: (55., 0.), to: (65., 5.6), out: 2.2, open: true }],
+            // Pavement around the foot of the stairs up to the wide road (#18948).
+            square: Some(Square { span: (40., 68.), out: 6.5, ..SQUARE }),
             name: Name { style: Style::Board, color: 0x2f7fa6, width: 7., ..NAME },
             ..FRONT
         },

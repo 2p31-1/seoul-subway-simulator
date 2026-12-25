@@ -274,22 +274,7 @@ impl Emergency {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::derailment::tests::Country;
 
-    impl Site for Country {
-        fn on_track(&self, x: f64, z: f64, _: f64, _: f64, _: f64) -> bool {
-            (x / 17.).floor() % 6. == 0. && (z / 13.).floor() % 5. == 0.
-        }
-        fn water(&self, x: f64, _: f64) -> bool {
-            (x / 90.).floor() % 8. == 0.
-        }
-        fn overpass(&self, x: f64, z: f64) -> bool {
-            ((x - z) / 22.).floor() % 7. == 0.
-        }
-        fn street(&self, x: f64, z: f64) -> Option<Street> {
-            ((z / 30.).floor() % 6. == 0.).then_some(Street { yaw: 0.4, y: 40.6 + 0.004 * x })
-        }
-    }
     /// Every kind brings its body, its words and its lamps, and the beam of
     /// the blue lamp comes from the side where that lamp is.
     #[test]

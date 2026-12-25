@@ -71,8 +71,9 @@ fn starting_signal_of_the_gyeongchun_line() {
     changes_with_open_doors("Kf");
 }
 /// A train stands close ahead when the doors are open, and then goes on.
-fn follows_the_train_ahead(key: &str) {
-    let from = stop(key, "회기");
+/// The trip begins at `name`, after many trains of the timetable have left.
+fn follows_the_train_ahead(key: &str, name: &str) {
+    let from = stop(key, name);
     let runs = runs(key, 0.);
     let trips = departures(&runs, key, from, 1., 0.);
     let mut s = board(key, from, 1., trips.get(trips.len() / 2), Mode::Drive);
@@ -80,25 +81,32 @@ fn follows_the_train_ahead(key: &str) {
     s.set_signals(true);
     let plan = WaysidePlan::new(&s.course);
     s.step(0.25);
+    // Nobody passes it here.
+    assert!(!s.signals.as_ref().unwrap().waits(), "{key} {name}");
     let front = s.position + s.course.half_train;
     assert!(s.signals.as_mut().unwrap().park_guest(front + 150., 60.));
     let (mut red, mut green) = (None, None);
     for _ in 0..4 * 400 {
         s.step(0.25);
         assert_eq!(s.phase, Phase::Open);
+        let gap = s.signals.as_ref().unwrap().cab.gap;
         let (aspect, free) = (starting_signal(&s, &plan), s.signals.as_ref().unwrap().cab.free);
+        assert!(aspect == Aspect::R || gap > 160., "{key} {name}: {aspect:?} with a train {gap:.0} m ahead");
         if aspect == Aspect::R {
             red = red.or(Some(s.stage));
         } else if red.is_some() && green.is_none() {
-            println!("{key}: stop at {:.0} s, {aspect:?} at {:.0} s with the doors open, free {free:.0} m", red.unwrap(), s.stage);
+            println!("{key} {name}: stop at {:.0} s, {aspect:?} at {:.0} s with the doors open, free {free:.0} m", red.unwrap(), s.stage);
             assert!(free > 25.);
             green = Some(s.stage);
         }
     }
-    assert!(red.is_some() && green.is_some(), "{key}: {red:?} {green:?}");
+    assert!(red.is_some() && green.is_some(), "{key} {name}: {red:?} {green:?}");
 }
 #[test]
 fn starting_signal_follows_the_train_ahead() {
-    follows_the_train_ahead("Kc");
-    follows_the_train_ahead("Kf");
+    for key in ["Kc", "Kf"] {
+        for name in ["회기", "중랑"] {
+            follows_the_train_ahead(key, name);
+        }
+    }
 }

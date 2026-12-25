@@ -275,6 +275,37 @@ pub struct Trip {
     /// The timetable at the next station, or at this one while standing.
     #[serde(default)]
     pub timing: Option<Timing>,
+    /// What the driver can ask the control room now. None without a radio.
+    #[serde(default)]
+    pub talk: Option<Talk>,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Talk {
+    /// The radio is in use, so that nothing can be asked for the moment.
+    pub busy: bool,
+    pub topics: Vec<Topic>,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Topic {
+    /// The same for a topic as long as the application runs.
+    pub id: u8,
+    pub label: String,
+    /// The driver tells of a problem instead of asking.
+    pub report: bool,
+}
+impl Talk {
+    /// Questions or reports, in their order.
+    pub fn page(&self, reports: bool) -> impl Iterator<Item = &Topic> {
+        self.topics.iter().filter(move |t| t.report == reports)
+    }
+    /// There is something on the other page.
+    pub fn turns(&self, reports: bool) -> bool {
+        self.page(!reports).next().is_some()
+    }
+    /// The button which leads to the other page.
+    pub fn turn(reports: bool) -> &'static str {
+        if reports { "묻기" } else { "보고하기" }
+    }
 }
 /// Times are seconds of the day, beyond 86400 after midnight.
 #[derive(Clone, Debug, PartialEq, Deserialize)]

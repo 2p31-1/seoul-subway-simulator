@@ -4,9 +4,13 @@
 //! 문 폭이 다른 경전철과 신분당선은 문마다 길이 비어 있는지도 본다.
 use seoul_port::course::{Course, Platform};
 use seoul_port::material::{Material, Surfaces};
+use seoul_port::scene::korean_signs::is_korail;
+use seoul_port::scene::lane_station::calls;
 use seoul_port::scene::solids::{Solids, shells};
 use seoul_port::scene::station::{Sliding, Station};
 use seoul_port::seoul::network::{Database, departure, seoul_network};
+use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -158,4 +162,74 @@ fn open_doors_of_the_train_and_the_platform_leave_a_way() {
     }
     println!("승강장 {places}곳");
     assert!(wrong.is_empty(), "{}곳\n{}", wrong.len(), wrong.iter().take(60).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+/// 코레일 지상역에서 열차가 서는 면에 움직이는 문짝이 있는가. 역마다 승강장을 따로 짓는 곳은 그 가장자리가 타는
+/// 선로에서 `side * edge`에 있어야 문짝이 움직인다(`Core::platform_doors`). 급행은 다른 면에 서므로 종별마다
+/// 가장 많이 서는 열차로도 본다. 안전문이 없는 역은 적기만 한다.
+#[test]
+fn every_korail_platform_opens_where_the_train_stops() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
+    seoul_port::seoul::city::set_source_dir(root);
+    let read = |name: &str| std::fs::read(format!("{root}/data/{name}")).unwrap();
+    let db = Database::read(&read("seoul.json")).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut jobs = vec![];
+    for line in net.iter().filter(|l| l.code != "K9X") {
+        let key = &*line.code;
+        if !line.stops.iter().any(|s| is_korail(line, &s.code, true)) {
+            continue;
+        }
+        for (dir, from) in [(1., 0), (-1., line.stops.len() - 1)] {
+            let mut trains: BTreeMap<String, Booking> = BTreeMap::new();
+            for day in [0., 1.].into_iter().filter(|_| available(key)) {
+                let runs = read_runs(&read(&runs_file(key, day)), key).unwrap();
+                for run in runs.iter().filter(|r| r.dir == dir && r.key == corridor(key) && r.type_ != "일반") {
+                    if trains.get(&run.type_).is_none_or(|old| run.calls.len() > old.run.calls.len()) {
+                        trains.insert(run.type_.clone(), Booking { run: run.clone(), day, at: 0, runs: runs.clone() });
+                    }
+                }
+            }
+            let fast = trains.iter().map(|(kind, b)| (kind.as_str(), b.run.calls[0].station as usize, Some(b)));
+            for (kind, from, booking) in std::iter::once(("각역", from, None)).chain(fast) {
+                let (plan, tracks) = departure(&db, key, from, dir, booking, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                for (i, st) in c.stations.iter().enumerate() {
+                    let stops = !st.absent && st.siding.as_deref() != Some("bypass") && calls(&c, st);
+                    if st.outside && stops && is_korail(&c.line, &st.stop.code, true) {
+                        jobs.push((format!("{key} {dir:+} {kind} {} {}", st.stop.code, st.stop.name), c.clone(), i));
+                    }
+                }
+            }
+        }
+    }
+    let (next, seen, wrong, bare) = (AtomicUsize::new(0), AtomicUsize::new(0), std::sync::Mutex::new(vec![]), std::sync::Mutex::new(vec![]));
+    let work = || {
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", Material::standard());
+        while let Some((name, c, i)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let st = &c.stations[*i];
+            let station = Station::new(c, &kit, st, &net);
+            // 타는 면이 먼저 온다.
+            let Some(face) = station.screens.faces().first() else {
+                bare.lock().unwrap().push(name.clone());
+                continue;
+            };
+            seen.fetch_add(1, Ordering::Relaxed);
+            let off = face - st.side * st.edge;
+            let moving = !places(&station.slide_a).is_empty() && !places(&station.slide_b).is_empty();
+            // 한 지도에서는 옆 노선의 역을 함께 써서 몇 cm 다를 수 있다.
+            if !moving || off.abs() > if c.line.shared { 0.3 } else { 0.01 } {
+                wrong.lock().unwrap().push(format!("{name}: 가장자리 {off:+.3} m, 움직이는 문짝 {}", if moving { "있음" } else { "없음" }));
+            }
+        }
+    };
+    std::thread::scope(|s| (0..4).for_each(|_| drop(s.spawn(work))));
+    let (mut wrong, mut bare) = (wrong.into_inner().unwrap(), bare.into_inner().unwrap());
+    wrong.sort();
+    bare.sort();
+    println!("승강장 {}곳, 안전문이 없는 곳 {}: {}", seen.load(Ordering::Relaxed), bare.len(), bare.join(", "));
+    // 용산이 빠지면 이 시험은 뜻이 없다.
+    assert!(jobs.iter().any(|j| j.0.contains(" 135 ")) && !bare.iter().any(|n| n.contains(" 135 ")), "용산을 보지 않음");
+    assert!(wrong.is_empty(), "{}곳\n{}", wrong.len(), wrong.join("\n"));
 }

@@ -104,6 +104,7 @@ pub fn sindun_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs
     }
     cutting(b, st, a, z);
     building(b, st, aprons, labels, f);
+    super::gyeongchun_rooms::sindun_plan(b, st, aprons, [NEAR, FAR], FLOOR);
 }
 
 /// The wall is cast in large irregular blocks. Ribs mark the joints.

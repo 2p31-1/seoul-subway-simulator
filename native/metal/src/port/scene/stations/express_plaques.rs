@@ -310,6 +310,15 @@ fn art(code: &str) -> Option<Art> {
     }
 }
 
+/// The picture of a name panel alone, for the walls of the halls. `inks`
+/// replaces the ground and both colours of the pattern.
+pub(super) fn wall_art(p: &Pen, code: &str, w: f64, h: f64, inks: Option<[u32; 3]>) {
+    let Some(Art { ground, tone, light, draw, .. }) = art(code) else { return };
+    let [ground, tone, light] = inks.map_or([ground, tone, light], |inks| inks.map(hex));
+    p.set_fill_style(ground);
+    p.fill_rect(0., 0., w, h);
+    draw(p, w, h, tone, light);
+}
 /// 2011: a glass panel two sheets wide with the name on a dark strip and the
 /// neighbours printed on the enamel beside it.
 fn wide(stop: Stop, Art { ground, tone, light, board, draw }: Art) -> Panel {

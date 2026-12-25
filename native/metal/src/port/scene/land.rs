@@ -91,6 +91,10 @@ pub trait Land: Surface {
     fn pavement_edges(&self, _box: [f64; 4]) -> Vec<SideTrack> {
         vec![]
     }
+    /// Whether the ground is open under an entrance, down to real stairs.
+    fn dug(&self, _e: &super::subway_entrances::Entry) -> bool {
+        false
+    }
     /// The side tracks of one cell that no detailed yard draws.
     fn background_tracks(&self, _cell: Cell) -> Vec<SideTrack> {
         unimplemented!("background_tracks")

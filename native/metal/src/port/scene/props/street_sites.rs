@@ -4,6 +4,7 @@ use super::street::{Litter, Paving, litter, paving};
 use super::{Batch, Frame, Lod, Matrix4, add_detail, v3};
 
 use crate::model::Model;
+use crate::scene::road_network::Road;
 use crate::scene::street_finish::LampSite;
 
 mod crosswalk;
@@ -13,6 +14,18 @@ mod vending;
 pub(crate) use crosswalk::{at_crossing, at_signal};
 pub(crate) use roadside::{at_grate, at_tree};
 pub(crate) use vending::at_vending;
+
+/// Whether `at_grate` and `at_crossing` dress this side of the street.
+pub(super) fn has_grate(road: &Road, sign: f64) -> bool {
+    sign > 0. && road.width == 17. && !road.bridge && !road.freeway && (survey(road.x, road.z).is_some() || roadside::crossing(road).is_some())
+}
+pub(super) fn has_studs(road: &Road, sign: f64) -> bool {
+    sign > 0. && roadside::crossing(road).is_some()
+}
+/// The plates of a crossing on their own, +X toward the kerb.
+pub(super) fn studs(f: &Frame<'_>) {
+    crosswalk::tactile(f, 1., Lod::Near);
+}
 
 /// Standalone round post with amber bands. The foot rests on the pavement.
 pub(crate) fn striped_bollard(b: &Batch, p: super::Vector3, yaw: f64, lod: Lod) -> super::Vector3 {

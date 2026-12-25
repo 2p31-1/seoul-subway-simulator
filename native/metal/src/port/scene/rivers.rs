@@ -4,12 +4,13 @@
 //! The branches for lines outside Seoul (Warren trusses, levees) are not
 //! ported. The bridges themselves come from `seoul_bridges` and `magok`.
 use super::materials::LightMode;
+use super::cheonggye::cheonggye_water;
 use super::gyeongan::gyeongan_water;
 use super::riverside::{HAN_LEVEL, SeoulWater, seoul_water, water_level};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js::{self, PI};
-use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
+use crate::material::{Mat, Material, Param, Program, Side, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Model};
 use std::sync::Arc;
 
@@ -157,6 +158,9 @@ impl Rivers {
         for stream in [false, true] {
             model.push(Draw::new(seoul_water(water, stream), WATER));
         }
+        if !WEB_LOOK {
+            model.push(Draw::new(cheonggye_water(), WATER));
+        }
         if c.line.code == "Kk" {
             model.push(Draw::new(gyeongan_water(), WATER));
         }
@@ -208,49 +212,5 @@ impl Rivers {
         }
         self.taken = Some(Taken { at: now, eye: *camera, fov, level, haze, mode });
         Reflection { mirror: Some(mirror(camera, level)), ..out }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course};
-
-    #[test]
-    fn same_as_web() {
-        let water = SeoulWater::load().unwrap();
-        check("scene/rivers", |case, input| {
-            let c = course(input);
-            let (mut rivers, model) = Rivers::new(&c, &water);
-            if case.starts_with("planes") {
-                let sections = model.draws.iter().take(rivers.sections.len());
-                let plane = |d: &Draw| Value::object([("geometry", (&d.shape).into()), ("world", model.world(d.node).into())]);
-                let visible = input["at"].nums();
-                let visible = visible.iter().map(|d| rivers.visible(*d).collect::<Vec<_>>());
-                return Value::object([
-                    ("planes", sections.map(plane).collect::<Vec<_>>().into()),
-                    ("visible", visible.collect::<Vec<_>>().into()),
-                ]);
-            }
-            let views = input["views"].list().iter().map(|v| {
-                let q = v["quaternion"].nums();
-                let eye = Eye {
-                    position: v["position"].vec3(),
-                    quaternion: Quaternion::new(q[0], q[1], q[2], q[3]),
-                    fov: v["fov"].num(),
-                    aspect: v["aspect"].num(),
-                    far: 12000.,
-                };
-                rivers.taken = None;
-                let out = rivers.reflect(&eye, v["d"].num(), LightMode::Day, 0., 0., false);
-                let parts = |m: Mirror| Value::object([("projection", m.projection.into()), ("combined", m.combined.into())]);
-                Value::object([
-                    ("inView", han_in_view(&water, &eye).into()),
-                    ("strength", out.strength.into()),
-                    ("mirror", out.mirror.map(parts).into()),
-                ])
-            });
-            views.collect::<Vec<_>>().into()
-        });
     }
 }

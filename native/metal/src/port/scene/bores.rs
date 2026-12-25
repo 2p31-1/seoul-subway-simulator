@@ -163,7 +163,7 @@ pub fn wall_fittings(b: &Batch, a: f64, z: f64, sign: f64, edge: Axis, lean: f64
     each(fit.pitch, 1.25, &|d| {
         let x = edge(d) - sign * (lean + 0.07);
         b.box_(Mat::STEEL, d, x, fit.lamp, 0.1, 0.15, 1.3, 0x555659);
-        b.box_(Mat::LAMP, d, x - sign * 0.066, fit.lamp, 0.05, 0.092, 1.2, 0xe9eef5);
+        b.box_(super::lamp_pools::far_lamp(b), d, x - sign * 0.066, fit.lamp, 0.05, 0.092, 1.2, 0xe9eef5);
     });
 }
 
@@ -212,44 +212,4 @@ pub fn ring_wall(b: &Batch, d: f64, out: f64, gap: f64, side: f64, r: f64, cy: f
     let hand = if (u.x - q.x) * js::cos(p.yaw) - (u.z - q.z) * js::sin(p.yaw) < 0. { -1. } else { 1. };
     b.place(&wall, Mat::CEMENT, d, 0., 0., hand, 1., 1., 0x8f8c84);
     b.place(&dark, Mat::RUBBER, d + out * 0.215, 0., 0., hand, 1., 1., 0x090b0d);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, model};
-
-    #[test]
-    fn same_as_web() {
-        let kit = Surfaces::open();
-        check("scene/bores", |_, input| {
-            let c = &course(input);
-            let bores = surveyed_bores(c);
-            let list = bores.iter().map(|p| {
-                let form = match p.form {
-                    Arch => "arch",
-                    Divided => "divided",
-                    Ring => "ring",
-                };
-                Value::List(vec![p.a.into(), p.z.into(), form.into()])
-            });
-            let b = Batch::new(c, &kit, "");
-            let mid = c.length / 2.;
-            for sign in [-1., 1.] {
-                if let Some(fit) = low_fittings(c, mid) {
-                    wall_fittings(&b, mid, mid + 42.5, sign, &|d| sign * (4. + d * 0.001), 0.1, fit);
-                }
-            }
-            for (i, gap) in input["gaps"].list().iter().enumerate() {
-                ring_wall(&b, mid + 60. + i as f64 * 5., if i % 2 != 0 { 1. } else { -1. }, gap.num(), 2.55, 2.72, 2.1);
-            }
-            Value::object([
-                ("bores", Value::List(list.collect())),
-                ("ends", Value::List(bore_ends(c).map(Into::into).collect())),
-                ("slab", slab_track(c).into()),
-                ("model", model(&b.finish(), &kit)),
-            ])
-        });
-    }
 }

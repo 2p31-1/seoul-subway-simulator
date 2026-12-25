@@ -4,6 +4,7 @@
 use super::data::{Cover, Plot, Thing};
 use crate::js;
 use crate::scene::land::{Cell, Land, SideTrack, Surface};
+use crate::scene::subway_entrances::Entry;
 
 /// Rise over run. Ramps for wheelchairs may be this steep in Korea.
 const SLOPE: f64 = 1. / 12.;
@@ -81,6 +82,9 @@ impl Land for Raised<'_> {
     }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.land.pavement_edges(area)
+    }
+    fn dug(&self, e: &Entry) -> bool {
+        self.land.dug(e)
     }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         self.land.background_tracks(cell)

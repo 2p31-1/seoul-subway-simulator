@@ -38,6 +38,11 @@ pub enum Act {
     Branch(u8),
     /// Repeat the order of the control room.
     Answer,
+    /// The list of what the control room can be asked, one of them, and its
+    /// other page.
+    Talk,
+    Topic(u8),
+    TopicPage,
     Resume,
     Restart,
     /// Back before a derailment, and on to its report.

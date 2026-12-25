@@ -515,8 +515,23 @@ fn roads_stay_out_of_the_way_of_trains() {
         let (open, cells) = around(&c);
         let (ways, rails) = trains(&c, &land, &open, &cells);
         let old = RoadGrade::new(c.clone(), land.grade.ground.clone(), land.grade.clearance.clone(), mapped(&land));
+        // 측선을 같은 높이로 건너는 길. 그 포장이 끝나는 갈림목에서 시작하는 다른 길의 어귀도 건널목 안이다.
+        let decks: Vec<_> = cells
+            .iter()
+            .flat_map(|cell| land.grade.roads.corrected(*cell))
+            .map(|id| land.grade.roads[id].clone())
+            .filter(|r| !r.bridge && land.grade.tracks.crossed(r) != f64::NEG_INFINITY)
+            .collect();
+        let on_deck = |x: f64, z: f64| {
+            decks.iter().any(|r| {
+                let (l, half) = (r.length().max(0.1), r.width / 2.);
+                let (dx, dz) = ((r.u - r.x) / l, (r.v - r.z) / l);
+                let (t, q) = ((x - r.x) * dx + (z - r.z) * dz, (z - r.z) * dx - (x - r.x) * dz);
+                q.abs() < half && t > -half && t < l + half
+            })
+        };
         let count = |grade: &RoadGrade| {
-            let (mut length, mut level, mut worst, mut cut) = ([0.; 2], 0., vec![], vec![]);
+            let (mut length, mut level, mut worst, mut cut, mut uneven) = ([0.; 2], 0., vec![], vec![], vec![]);
             for id in cells.iter().flat_map(|cell| grade.roads.corrected(*cell)) {
                 let r = &grade.roads[id];
                 let g = grade.profile(id);
@@ -533,7 +548,7 @@ fn roads_stay_out_of_the_way_of_trains() {
                 }
                 let crossing = !r.bridge && land.grade.tracks.crossed(r) != f64::NEG_INFINITY;
                 let (dx, dz, n) = ((r.u - r.x) / r.length(), (r.v - r.z) / r.length(), (r.length() / STEP).ceil());
-                let mut sum = 0.;
+                let (mut sum, mut high) = (0., 0f64);
                 for i in 0..n as usize {
                     let t = (i as f64 + 0.5) / n;
                     let (x, z, y) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t, g.a + (g.b - g.a) * t);
@@ -544,27 +559,39 @@ fn roads_stay_out_of_the_way_of_trains() {
                         continue;
                     }
                     let level_with = |w: &u32| flush(&ways.list[*w as usize], &rails[ways.list[*w as usize].owner], &car, y);
-                    if crossing || on_crossing(&c, x, z) && !r.bridge || met.iter().all(level_with) {
+                    let offs = || met.iter().map(|w| &rails[ways.list[*w as usize].owner]).map(|rail| if rail.d.is_some() { f64::INFINITY } else { (y - rail.y).abs() });
+                    let off = offs().fold(0., f64::max);
+                    let mouth = !r.bridge && off < 0.5 && on_deck(x, z);
+                    if crossing && off.is_finite() && off > 0.9 {
+                        uneven.push((off, r.name.clone(), [r.x, r.z, r.u, r.v]));
+                    }
+                    if crossing || mouth || on_crossing(&c, x, z) && !r.bridge || met.iter().all(level_with) {
                         level += half[1] * 2.;
                         continue;
                     }
                     let own = met.iter().any(|w| rails[ways.list[*w as usize].owner].d.is_some());
                     length[usize::from(own)] += half[1] * 2.;
                     sum += half[1] * 2.;
+                    high = high.max(off);
                 }
                 if sum > 0. {
-                    worst.push((sum, r.name.clone(), r.bridge, [r.x, r.z, r.u, r.v]));
+                    worst.push((sum, r.name.clone(), r.bridge, [r.x, r.z, r.u, r.v], high));
                 }
             }
             worst.sort_by(|a, b| b.0.total_cmp(&a.0));
             cut.sort_by(|a, b| b.0.total_cmp(&a.0));
-            (length, level, worst, cut)
+            uneven.sort_by(|a: &(f64, _, _), b| b.0.total_cmp(&a.0));
+            uneven.dedup_by(|a, b| a.2 == b.2);
+            (length, level, worst, cut, uneven)
         };
         let (before, after) = (count(&old), count(&land.grade));
         println!("{key}: 겹친 길 [측선, 본선] {:.0?} → {:.0?} m, 건널목 {:.0} → {:.0} m", before.0, after.0, before.1, after.1);
         let total = |cut: &[Cut]| cut.iter().map(|c| c.0).sum::<f64>();
         println!("  끊긴 길 {}토막 {:.0} m → {}토막 {:.0} m", before.3.len(), total(&before.3), after.3.len(), total(&after.3));
         after.3.iter().take(12).for_each(|c| println!("  끊김 {c:?}"));
+        // 높이가 레일과 0.9 m 넘게 다른 건널목. 통과를 가르지는 않고 남은 일로 적는다.
+        println!("  높이가 어긋난 건널목 {}곳", after.4.len());
+        after.4.iter().take(12).for_each(|c| println!("  어긋남 {c:?}"));
         if after.0.iter().sum::<f64>() > 0. {
             for w in after.2.iter().take(12) {
                 println!("  {w:?}");

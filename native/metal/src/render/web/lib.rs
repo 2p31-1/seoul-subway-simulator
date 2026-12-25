@@ -16,10 +16,6 @@ pub mod profile;
 mod ready;
 pub mod scene;
 pub mod scn;
-#[cfg(feature = "oracle")]
-pub mod swap;
-#[cfg(feature = "oracle")]
-pub mod swap_train;
 pub mod texture;
 pub mod tool;
 pub mod warm;

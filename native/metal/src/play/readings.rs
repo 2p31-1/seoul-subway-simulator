@@ -125,6 +125,11 @@ pub fn trip(sim: &Simulation, clock: f64) -> trip::Trip {
             late: t.late,
             estimated: t.estimated,
         }),
+        // Passengers do not call the control room.
+        talk: (sim.radio.is_some() && sim.mode == Mode::Drive).then(|| {
+            let topics = sim.asks().into_iter().map(|a| trip::Topic { id: a as u8, label: a.label().into(), report: a.report() });
+            trip::Talk { busy: sim.asking().is_some(), topics: topics.collect() }
+        }).filter(|t| !t.topics.is_empty()),
         auto_doors: sim.auto_doors,
         buzzer: sim.buzzer,
         dwell: sim.dwell,

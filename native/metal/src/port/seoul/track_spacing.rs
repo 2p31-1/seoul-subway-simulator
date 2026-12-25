@@ -194,7 +194,7 @@ pub fn fit_sections(line: &crate::lines::Line, f: &[Vec<Point>], r: &[Vec<Point>
     let turnback = match line {
         _ if !on => None,
         "Kf" => Some(273.),
-        "Kd" => Some(650.),
+        "Kd" => Some(645.),
         _ => None,
     };
     if let Some(parting) = turnback.filter(|_| stops.first().is_some_and(|s| s.name == "청량리")) {
@@ -209,6 +209,14 @@ pub fn fit_sections(line: &crate::lines::Line, f: &[Vec<Point>], r: &[Vec<Point>
         let d = tracks[1].stops.last().unwrap().d;
         layout[0][0].single = Some([-700., PARTING]);
         layout[1].last_mut().unwrap().single = Some([d - PARTING, d + 700.]);
+    }
+    if on && line == "KfG" && stops.first().is_some_and(|s| s.name == "광운대") {
+        // 망우선은 단선이다. 상봉 앞의 분기기까지 두 방향이 한 선로를 쓴다.
+        let road = |t: &Track, i: usize| (t.stops[i + 1].d - t.stops[i].d).abs() - super::map::east::MANGU_FORK;
+        let last = f.len() - 1;
+        let d = tracks[1].stops.last().unwrap().d;
+        layout[0][0].single = Some([-700., road(&tracks[0], 0)]);
+        layout[1][last].single = Some([d - road(&tracks[1], last), d + 700.]);
     }
     let [a, b] = layout;
     tracks[0].sections = Some(a);

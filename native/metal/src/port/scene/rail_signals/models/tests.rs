@@ -1,0 +1,201 @@
+use super::super::{Bulb, Kind, Lens, Mount, Plate, Site, Watch};
+use super::{Stand, draw, half, head, layout, summit};
+use crate::js;
+use crate::model::{Model, Shape};
+use crate::scene::storefronts::testing::batch;
+
+type P = [f64; 3];
+const D: f64 = 500.;
+const MOUNTS: [Mount; 4] = [Mount::Post, Mount::Shared, Mount::Hung, Mount::Ground];
+
+fn kinds() -> Vec<Kind> {
+    let mut out = vec![Kind::Main { lamps: 3 }, Kind::Main { lamps: 4 }];
+    out.extend([Kind::Repeater, Kind::RouteRows, Kind::RouteText, Kind::Calling]);
+    for low in [false, true] {
+        out.extend([false, true].map(|route| Kind::Shunt { low, route }));
+    }
+    out
+}
+fn site(kind: Kind, mount: Mount, dir: f64, text: &str) -> Site {
+    // A star marks white on black.
+    let plate = (!text.is_empty()).then(|| Plate { text: text.trim_start_matches('*').into(), dark: text.starts_with('*') });
+    let low = if mount == Mount::Ground { 0.725 } else { 4.2 };
+    Site { d: D, x: -2.6 * dir, dir, kind, mount, base: -0.27, low, top: 7., plate, control: Watch::Rest }
+}
+/// Everything that is worth a look: each head in each mount, both ways.
+fn sites() -> Vec<Site> {
+    let mut out = vec![];
+    for kind in kinds() {
+        for mount in MOUNTS {
+            for dir in [1., -1.] {
+                out.extend(["", "3", "2장내", "*1", "*경부"].map(|text| site(kind, mount, dir, text)));
+            }
+        }
+    }
+    out
+}
+struct Drawn {
+    /// Triangles seen from the post, +X right and +Z towards the driver.
+    faces: Vec<[P; 3]>,
+    lenses: Vec<Lens>,
+    /// The middles of the lenses and their directions in the same axes.
+    seen: Vec<[P; 2]>,
+}
+fn faces(model: &Model) -> Vec<[P; 3]> {
+    let mut out = vec![];
+    for draw in &model.draws {
+        let Shape::Standard(g) = &draw.shape else { panic!("a coach") };
+        for i in &draw.instances {
+            let m = i.matrix();
+            let at = |k: usize| {
+                let mut p = g.vertices[k].p();
+                p.apply_matrix4(m);
+                [p.x, p.y, p.z]
+            };
+            if g.indices.is_empty() {
+                out.extend((0..g.vertices.len() / 3).map(|t| [0, 1, 2].map(|k| at(t * 3 + k))));
+            } else {
+                out.extend(g.indices.chunks_exact(3).map(|t| [0, 1, 2].map(|k| at(t[k] as usize))));
+            }
+        }
+    }
+    out
+}
+fn drawn(site: &Site) -> Drawn {
+    let b = batch();
+    let mut lenses = vec![];
+    draw(&b, site, &mut |l| lenses.push(l));
+    let s = Stand::new(&b, site);
+    let (o, (sin, cos)) = (s.at([0.; 3]), js::sin_cos(s.yaw));
+    let local = |[x, y, z]: P| [cos * (x - o.x) - sin * (z - o.z), y - o.y, sin * (x - o.x) + cos * (z - o.z)];
+    let seen = lenses
+        .iter()
+        .map(|l| {
+            let p = b.coord(l.d, l.x, l.y);
+            let (s, c) = js::sin_cos(b.frame(l.d).yaw + l.yaw * b.layout_sign(l.d));
+            [local([p.x, p.y, p.z]), [cos * s - sin * c, 0., sin * s + cos * c]]
+        })
+        .collect();
+    let faces = faces(&b.finish()).into_iter().map(|t| t.map(local)).collect();
+    Drawn { faces, lenses, seen }
+}
+/// Depths at which a line along Z through (x, y) meets the triangles.
+fn hits(faces: &[[P; 3]], x: f64, y: f64) -> Vec<f64> {
+    let mut out = vec![];
+    for [a, b, c] in faces {
+        let area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+        if area.abs() < 1e-9 {
+            continue;
+        }
+        let v = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / area;
+        let w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area;
+        if v >= 0. && w >= 0. && v + w <= 1. {
+            out.push(a[2] + v * (b[2] - a[2]) + w * (c[2] - a[2]));
+        }
+    }
+    out
+}
+
+#[test]
+fn every_head_is_light_and_keeps_to_its_room() {
+    for site in sites() {
+        let shown = drawn(&site);
+        let n = shown.faces.len();
+        assert!((200..=2500).contains(&n), "{n} triangles: {site:?}");
+        let (room, top) = (half(&site) + 0.002, summit(&site) + 0.002);
+        for [x, y, z] in shown.faces.iter().flatten() {
+            assert!(x.abs() <= room, "{x} beside {room}: {site:?}");
+            assert!((site.base - 0.4..=top).contains(y), "{y} over {top}: {site:?}");
+            assert!((-0.45..=0.45).contains(z), "{z} along: {site:?}");
+        }
+    }
+}
+#[test]
+fn heads_are_no_wider_than_a_site_allows() {
+    let wide = |kind, mount, text| half(&site(kind, mount, 1., text));
+    assert!(wide(Kind::Main { lamps: 4 }, Mount::Post, "3") < 0.24);
+    assert!(wide(Kind::RouteRows, Mount::Shared, "") <= 0.301);
+    assert!(wide(Kind::RouteText, Mount::Shared, "") <= 0.251);
+    // The lit sign of 철도건설공사 전문시방서 is 0.50 m across, that of a shunting road 0.20 m.
+    assert!((wide(Kind::Main { lamps: 3 }, Mount::Post, "*1") - 0.25).abs() < 1e-9);
+    assert!(wide(Kind::Main { lamps: 3 }, Mount::Ground, "*1") < 0.17);
+    assert!(wide(Kind::Shunt { low: true, route: true }, Mount::Ground, "3") < 0.17);
+}
+#[test]
+fn each_lamp_comes_once_and_in_order() {
+    let bulbs = |kind| -> Vec<Bulb> {
+        drawn(&site(kind, Mount::Post, 1., "")).lenses.iter().map(|l| l.bulb).collect()
+    };
+    use Bulb::*;
+    assert_eq!(bulbs(Kind::Main { lamps: 4 }), [Yellow, Red, Green, Second]);
+    assert_eq!(bulbs(Kind::Main { lamps: 3 }), [Yellow, Red, Green]);
+    assert_eq!(bulbs(Kind::Repeater), [Upright, Slant, Level, Centre, Level, Slant, Upright]);
+    assert_eq!(bulbs(Kind::RouteRows), [Row(1), Row(0), Centre, Row(2), Row(1)]);
+    assert_eq!(bulbs(Kind::RouteText), [Letter]);
+    assert_eq!(bulbs(Kind::Calling), [Calling, Calling]);
+    for low in [false, true] {
+        assert_eq!(bulbs(Kind::Shunt { low, route: false }), [ShuntStop, ShuntGo]);
+        assert_eq!(bulbs(Kind::Shunt { low, route: true }), [ShuntStop, ShuntGo, ShuntRoute]);
+    }
+}
+#[test]
+fn glass_lies_before_the_body_and_faces_the_train() {
+    for site in sites() {
+        let shown = drawn(&site);
+        let shape = layout::layout(site.kind, site.mount);
+        assert_eq!(shown.lenses.len(), shape.lamps.len());
+        let lowest = shown.lenses.iter().map(|l| l.y).fold(f64::MAX, f64::min);
+        assert!((lowest - site.low).abs() < 1e-3, "{lowest}: {site:?}");
+        for (lens, [at, way]) in shown.lenses.iter().zip(&shown.seen) {
+            assert!(way[2] > 0.999_999, "{way:?}: {site:?}");
+            assert!((site.d - lens.d) * site.dir > head::BACK, "{lens:?}: {site:?}");
+            // Nothing covers the glass, and there is a body close behind it.
+            for i in 0..9 {
+                let (s, c) = js::sin_cos(i as f64 * js::PI / 4.);
+                let r = if i == 8 { 0. } else { lens.radius * 0.93 };
+                // Off the seams of the meshes.
+                let depths = hits(&shown.faces, at[0] + c * r + 1.3e-4, at[1] + s * r + 0.7e-4);
+                assert!(depths.iter().all(|z| *z < at[2]), "covered at {i}: {lens:?} {site:?}");
+                assert!(depths.iter().any(|z| (0.002..0.012).contains(&(at[2] - z))), "no back at {i}: {lens:?} {site:?}");
+            }
+        }
+    }
+}
+#[test]
+fn ways_and_rows_lie_on_the_side_of_the_driver() {
+    for dir in [1., -1.] {
+        let find = |kind, bulb| -> Vec<P> {
+            let shown = drawn(&site(kind, Mount::Post, dir, ""));
+            shown.lenses.iter().zip(&shown.seen).filter(|(l, _)| l.bulb == bulb).map(|(_, s)| s[0]).collect()
+        };
+        assert!(find(Kind::RouteRows, Bulb::Row(0))[0][0] < -0.15);
+        assert!(find(Kind::RouteRows, Bulb::Row(2))[0][0] > 0.15);
+        // Slanting rows run from the lower left to the upper right.
+        for (kind, bulb) in [(Kind::Repeater, Bulb::Slant), (Kind::Calling, Bulb::Calling)] {
+            let ends = find(kind, bulb);
+            assert!(ends[0][0] > 0. && ends[1][0] < 0., "{ends:?}");
+            assert!((ends[0][0] - ends[1][0] - (ends[0][1] - ends[1][1])).abs() < 1e-3, "{ends:?}");
+        }
+    }
+}
+#[test]
+fn shunting_lamps_hang_over_their_box() {
+    let two = layout::layout(Kind::Shunt { low: true, route: false }, Mount::Ground);
+    assert!(two.lamps[0].at[0] == 0. && two.lamps[1].at == [0., 0.]);
+    assert!(two.lamps[0].at[1] > 2. * layout::DRUM);
+    let shape = layout::layout(Kind::Shunt { low: false, route: true }, Mount::Post);
+    let [red, blue, white] = [0, 1, 2].map(|i| shape.lamps[i].at);
+    assert!(red[0] == blue[0] && white[0] < blue[0]);
+    assert!(blue[1] - white[1] > red[1] - blue[1]);
+    // The drums stay clear of each other, and the box of the lowest one.
+    assert!(blue[1] - white[1] > 2. * layout::DRUM);
+    assert!(layout::UNDER + layout::BOX[1] / 2. < -layout::DRUM);
+    // The box is no wider than the foot of the post, so no site needs more room.
+    assert!(shape.body.edges()[0] < 0.16 && two.body.edges()[0] < 0.16);
+}
+#[test]
+fn equal_heads_share_their_meshes() {
+    for kind in kinds() {
+        assert!(std::sync::Arc::ptr_eq(&head::mesh(kind, Mount::Post), &head::mesh(kind, Mount::Hung)));
+    }
+}

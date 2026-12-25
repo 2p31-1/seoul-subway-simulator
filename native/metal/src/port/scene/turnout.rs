@@ -3,7 +3,7 @@ use super::geometry::{Batch, P, Sweep};
 use super::other_lines::one_hall;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::seoul::map::uneven;
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
@@ -190,8 +190,7 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
     let half = rail_centre(b.course.line.train.gauge);
     let Switch { sign: s, toe, crossing, dir } = switch_geometry(start, end, &|d| branch(d) - main(d), half * 2. - HEAD_WIDTH);
     let h = |d: f64, x: f64| js::sin(b.frame(d).roll) * b.course.layout_sign(d) * x;
-    // The tongue gradually thickens towards the heel. The switch machine
-    // and throw rods sit outside/below the two running surfaces.
+    // The switch machine and throw rods sit outside/below the two running surfaces.
     let own = super::props::placing::point_machine(b, toe, main(toe), -s);
     let outside = main(toe) - s * (half + 0.84);
     if !own {
@@ -211,12 +210,17 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
             b.box_(Mat::GRIME, d, x + k * half, -0.131, 0.21, 0.045, 0.128, 0x52483e);
         }
     }
-    for i in 0..13 {
-        let i = i as f64;
-        let d = toe + dir * (i + 0.5) * 0.56;
-        let x = main(d) + s * (half - 0.136 - i * 0.008);
-        b.box_(Mat::GRIME, d, x, h(d, x - main(d)) - 0.072, 0.013 + i * 0.0043, 0.14, 0.568, 0x745944);
-        b.box_(Mat::STEEL, d, x, h(d, x - main(d)) - 0.008, 0.012 + i * 0.004, 0.016, 0.568, 0xababa6);
+    // The blades are the inner rails of the two roads themselves, drawn along
+    // their own curves. The web laid one more beside them in short straight
+    // blocks, a third rail 136 mm inside the gauge.
+    if WEB_LOOK {
+        for i in 0..13 {
+            let i = i as f64;
+            let d = toe + dir * (i + 0.5) * 0.56;
+            let x = main(d) + s * (half - 0.136 - i * 0.008);
+            b.box_(Mat::GRIME, d, x, h(d, x - main(d)) - 0.072, 0.013 + i * 0.0043, 0.14, 0.568, 0x745944);
+            b.box_(Mat::STEEL, d, x, h(d, x - main(d)) - 0.008, 0.012 + i * 0.004, 0.016, 0.568, 0xababa6);
+        }
     }
     let centre = main(crossing) + s * half;
     // One tie plate on each sleeper, not a single sheet across the ballast.

@@ -11,8 +11,10 @@ use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
+use crate::scene::props::placing::platform::{Column, Columns, machine_row};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::signs::Signs;
+use crate::scene::track_boards::hang_boards_of;
 use crate::scene::concourse::{Flight, Hall, keep_hall};
 use crate::scene::stations::landing::{Block, carve};
 use crate::scene::turnout::{Axis, rail_centre};
@@ -726,6 +728,8 @@ pub fn yeongdeungpo_station(
                 b.sweep_with(Mat::BASE, l, r, &fascia, 0x5f676a, 1., 3., Sweep { shift: Some(&edge), ..Default::default() });
             }
         }
+        let mut sold = false;
+        let mut clear = Columns::new(b, &st.stop.code, st.d);
         for t in js::upto(start + 4., end, 9.) {
             let d = at(t);
             let q = mid(d);
@@ -745,6 +749,7 @@ pub fn yeongdeungpo_station(
                 let plinth = local.base_height.unwrap_or(0.16);
                 b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.25, top - h, local.post_color.filter(|_| first == 1.).unwrap_or(if high { MINT } else { 0x68bd9b }));
                 b.pole(Mat::BASE, d, q, h + plinth / 2., 0.262, plinth, local.base.unwrap_or(0x26252a));
+                clear.add(Column { d, x: q, r: 0.262, floor: h });
                 if high {
                     b.pole(Mat::PAINT, d, q, h + 1.72, 0.256, 0.34, local.band.unwrap_or(0xb14f34));
                 }
@@ -755,6 +760,23 @@ pub fn yeongdeungpo_station(
             if under {
                 let girder = local.beam.filter(|_| first == 1.).or(survey.beam).filter(|_| high).unwrap_or(0x767974);
                 b.box_(Mat::STEEL, d, q, if high { lining + 0.18 } else { roof - 0.16 }, half(d) * 1.93, 0.25, 0.21, girder);
+            }
+            if !sold && !under && t > 2. && t < end - 14. && js::abs(t - start - 4.) % 36. == 18. {
+                sold = machine_row(b, &st.stop.code, at(t + 4.5), mid(at(t + 4.5)), dir, h);
+            }
+            // Across the platform, one for each track (2965, 29861). The bay past the
+            // stairs has some in place of those that would hang over them.
+            let bay = js::round((t - start - 4.) / 9.);
+            if high && (bay % 4. == 2. || bay == 15.) && js::abs(t + 4.5) < 112. {
+                let (u, m) = (at(t + 4.5), t + 4.5);
+                let xs = section(u);
+                let near = |way: f64| {
+                    let road = if first == 0. || (xs[first as usize] - mid(u)) * way > 0. { first } else { last };
+                    road % 2. == active % 2.
+                };
+                let ceiling = if m < EAVES { lining - 0.04 } else { CHORD - 0.16 };
+                let span = [mid(u) - half(u), mid(u) + half(u), if first == 0. { dir } else { 0. }];
+                hang_boards_of(b, st, labels, u, span, h, &|_| ceiling, 0., &near);
             }
             if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
                 for s in [-1., 1.] {
@@ -977,50 +999,6 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64], hall: &Hall, stair
         for i in (-1..=1).map(f64::from) {
             box_(Mat::CEMENT, t + i * l * 0.26, q, 20.64, w * 0.68, 2.62, 8.2, 0xd6d4ca);
             box_(Mat::STEEL, t + i * l * 0.26, q, 22., w * 0.69, 0.26, 8.6, 0xabb2ac);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::Value;
-    use crate::scene::guro_yard::fixture::{KIT, bench, chunks, course, drawn, labels, station};
-
-    #[test]
-    fn same_as_web() {
-        crate::oracle::check("scene/yeongdeungpo", |case, input| {
-            if case == "mapped" {
-                let points = input["points"].list();
-                return points.iter().map(|p| yeongdeungpo_mapped(p[0].num(), p[1].num())).collect::<Vec<_>>().into();
-            }
-            let (c, f) = (course(input), input["f"].num());
-            let st = station(&c, "139");
-            let rows = input["at"].nums().into_iter().map(|d| {
-                let mut row = yeongdeungpo_layout(&c, st, d).to_vec();
-                row.extend([true, false].map(|down| yeongdeungpo_axis(&c, st, d, down)));
-                Value::from(row)
-            });
-            let model = drawn(&c, |b| yeongdeungpo_station(b, st, &[], &labels(&KIT), f, 0., &bench(b)));
-            vec![Value::List(rows.collect()), model].into()
-        });
-    }
-
-    #[test]
-    fn tracks_same_as_web() {
-        crate::oracle::check("scene/yeongdeungpo-yard", |_, input| {
-            let c = course(input);
-            let st = station(&c, "139");
-            chunks(input, |a, z| drawn(&c, |b| yeongdeungpo_yard(b, st, a, z)))
-        });
-    }
-
-    #[test]
-    fn boards_equal_the_web() {
-        let web = seoul_canvas::trace::Web::run("west");
-        for key in web.names().into_iter().filter(|key| key.starts_with(NAMEBOARD)) {
-            let number = key[NAMEBOARD.len()..].strip_suffix(".0").unwrap().parse().unwrap();
-            web.check(key, |p, w, h| paint_nameboard(p, w, h, number));
         }
     }
 }

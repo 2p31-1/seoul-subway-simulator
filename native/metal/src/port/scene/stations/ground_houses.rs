@@ -657,6 +657,7 @@ pub fn terminal_room(b: &Batch, end: f64, out: f64, left: f64, right: f64, f: f6
             0x2a5ba6,
         );
     }
+    super::gyeongui_sites::terminal(b, end, out, x, half, f);
     // Doors to the hall of the building, lit from behind.
     box_(Mat::LIGHT, [run - 0.05, run], 0., wide, [f, head], 0xd6dfdf);
     for i in js::range_to(0., 6.) {

@@ -123,7 +123,8 @@ pub fn part(part: Part) -> Option<Act> {
         Part::HideInstruments | Part::ShowInstruments => Act::Hide,
         Part::Branch(i) => Act::Branch(i as u8),
         Part::Answer => Act::Answer,
-        Part::ResetCamera | Part::Toggle(_) | Part::Lever | Part::Handle(_) | Part::Fly(_) | Part::Panel => return None,
+        Part::Topic(id) => Act::Topic(id),
+        Part::ResetCamera | Part::Toggle(_) | Part::TopicPage | Part::Lever | Part::Handle(_) | Part::Fly(_) | Part::Panel => return None,
     })
 }
 pub fn flight(f: Fly) -> FlightKey {

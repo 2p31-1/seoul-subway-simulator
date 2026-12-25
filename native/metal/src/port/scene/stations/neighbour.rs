@@ -224,6 +224,17 @@ pub fn island_slabs(c: &Course, st: &Platform) -> Vec<other_lines::Slab> {
     let slab = |row: &Island| beyond(c, &st.stop.name, row.of.as_ref()?, row.right - row.left);
     islands(&c.line, &st.stop.code).iter().filter_map(slab).collect()
 }
+/// The middle of another line's island, where a mast at `x` would stand on it or in its doors.
+/// There it clears both faces. Which masts really stand on these islands is not surveyed: an estimate.
+pub fn island_middle(c: &Course, d: f64, x: f64) -> Option<f64> {
+    // Half a footing and the room in front of the doors.
+    const ROOM: f64 = 0.5;
+    let on = |slab: other_lines::Slab| {
+        let ([a, z], [l, r]) = (slab.ends(), slab.at(d));
+        (d >= a - 1. && d <= z + 1. && x > l - ROOM && x < r + ROOM).then_some((l + r) / 2.)
+    };
+    island_slabs(c, c.nearest(d)).into_iter().find_map(on)
+}
 /// Centre line of a neighbouring track between `a` and `z`.
 pub struct Neighbour {
     pub a: f64,
@@ -379,7 +390,19 @@ pub fn on_neighbour(c: &Course, d: f64, x: f64, y: f64) -> bool {
 /// Axis of a neighbouring track whose trains would brush a mast at `x`.
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     let roads = neighbour_roads(c, d - 0.1, d + 0.1);
-    roads.iter().map(|r| r.axis(c, d)).chain(joins_beside(c, d)).find(|r| js::abs(r - x) < BRUSH)
+    let merging = if c.line.shared { merging_roads(c, d) } else { vec![] };
+    roads.iter().map(|r| r.axis(c, d)).chain(joins_beside(c, d)).chain(merging).find(|r| js::abs(r - x) < BRUSH)
+}
+/// The roads of other lines that run into the player's own just before or after `d`. Their
+/// drawing stops where the rails would lie on each other, but their trains go on.
+fn merging_roads(c: &Course, d: f64) -> Vec<f64> {
+    const POINTS: f64 = 25.;
+    let own = |d: f64, x: f64| js::min(js::abs(x), js::abs(x - gap_at(c, d))) < 1.7;
+    let end = |r: Neighbour| {
+        let near = [r.a, r.z].into_iter().filter(|at| js::abs(at - d) < POINTS - 0.1 && (*at - d) * (r.a + r.z - 2. * at) >= 0.);
+        near.map(|at| r.axis(c, at) + if js::abs(r.axis(c, at)) < 1.7 { 0. } else { gap_at(c, d) - gap_at(c, at) }).find(|x| own(d, *x))
+    };
+    neighbour_roads(c, d - POINTS, d + POINTS).into_iter().filter(|r| js::abs(r.rise(c, (r.a + r.z) / 2.)) < LEVEL).filter_map(end).collect()
 }
 /// Half a train and half a mast with the room between them.
 const BRUSH: f64 = 1.98;
@@ -500,6 +523,29 @@ pub fn hall_aprons(c: &Course, st: &Platform, aprons: &[Apron]) -> Vec<Apron> {
         js::sort_by(&mut out, |p, q| p.left - q.left);
     }
     out
+}
+/// Both sides of that building. It also crosses the road beyond the outermost island
+/// of the other line, as it crosses the player's own refuge tracks.
+pub fn hall_sides(c: &Course, st: &Platform, under: &[Apron], [lo, hi]: [f64; 2]) -> [f64; 2] {
+    let mut sides = [js::min_of(under.iter().map(|p| p.left).chain([lo])), js::max_of(under.iter().map(|p| p.right).chain([hi]))];
+    if one_hall(c, &st.stop.name) {
+        let between = |row: &&Island| row.of.as_ref().is_some_and(|of| of.left.is_some() && of.right.is_some());
+        for row in islands(&c.line, &st.stop.code).iter().filter(between) {
+            let Some(slab) = row.of.as_ref().and_then(|of| beyond(c, &st.stop.name, of, row.right - row.left)) else { continue };
+            let [left, right] = slab.at(st.d);
+            sides = [js::min(sides[0], left - 2. * st.edge), js::max(sides[1], right + 2. * st.edge)];
+        }
+    }
+    // At Cheongnyangni the piers, 0.7 m outside, would stand in the way of the Bundang trains.
+    if c.line.shared && matches!(&*c.line.code, "Kc" | "KcS" | "Kf" | "KfG") {
+        let roads: Vec<f64> = neighbour_roads(c, st.d - 0.1, st.d + 0.1).iter().map(|r| r.axis(c, st.d)).collect();
+        for (x, side) in sides.iter_mut().zip([-1., 1.]) {
+            while let Some(road) = roads.iter().find(|r| js::abs(*r - (*x + side * 0.7)) < 2.6) {
+                *x = road + side * 2.;
+            }
+        }
+    }
+    sides
 }
 /// The overbridge at Hoegi also crosses the nearer Line 1 track. Its outer pier
 /// stands on the platform between the two.
