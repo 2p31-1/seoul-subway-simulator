@@ -1759,7 +1759,13 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
         // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and
         // the stations beyond it grey ones.
         7 if route == "K7" => Some(if before(732) { TINTED } else { SLATE }),
-        6 if route == "K6" && id == "648" => Some(DoorFinish { head: 0x747a75, frame: 0x45484a, glass: 0x8b9698, ..PALE }),
+        6 if route == "K6" && id == "648" => Some(DoorFinish {
+            // Brushed metal over dark frames (#30556).
+            head: if WEB_LOOK { 0x747a75 } else { 0xc6c9ca },
+            frame: 0x45484a,
+            glass: 0x8b9698,
+            ..PALE
+        }),
         // Bare metal encloses the slate strip of Line 6 and eastern Line 5.
         5 | 6 => door_panes(route, id).map(|panes| DoorFinish {
             head: if door_head(route, id).is_some_and(|head| head.band.is_some()) { 0xc3c7ca } else { PALE.head },

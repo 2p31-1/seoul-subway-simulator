@@ -8,9 +8,10 @@ use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{OPEN_PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
 
-const PANEL: u32 = 0xa9aaab;
-const JOINT: u32 = 0x8f9193;
-const SKIRTING: u32 = 0x7d7a75;
+// Pale panels with bright seams over a light stone skirting (#30556).
+const PANEL: u32 = if WEB_LOOK { 0xa9aaab } else { 0xe4e3e2 };
+const JOINT: u32 = if WEB_LOOK { 0x8f9193 } else { 0xf4f4f3 };
+const SKIRTING: u32 = if WEB_LOOK { 0x7d7a75 } else { 0xa8a49e };
 const DARK: u32 = 0x2d2f31;
 const DUCT: u32 = 0x8b8e8f;
 const TRAY: u32 = 0x6d6f70;
