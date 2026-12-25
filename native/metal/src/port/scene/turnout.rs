@@ -383,4 +383,34 @@ mod tests {
             }
         }
     }
+
+    /// 역의 분기기와 다른 노선의 분기기가 한자리에 두 번 놓이지 않는다.
+    #[test]
+    fn no_turnout_is_laid_twice() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut twice = vec![];
+        for key in ["K1", "K1S", "K4", "Kd", "K9", "K9X", "Ke", "Kc", "KcS", "KcD", "KcN", "Kf", "KfG", "Ki"] {
+            let (plan, tracks) = departure_of(&db, key);
+            let c = Course::new(&plan.line, 1., &tracks);
+            let list = turnouts(&c);
+            println!("{key} {}곳", list.len());
+            for (i, t) in list.iter().enumerate() {
+                for u in &list[i + 1..] {
+                    let way = js::sign(t.end - t.start);
+                    if (t.start - u.start).abs() >= 3. || way != js::sign(u.end - u.start) {
+                        continue;
+                    }
+                    let d = if way > 0. { js::min(t.end, u.end) } else { js::max(t.end, u.end) };
+                    let ways = |t: &Turnout| [t.main, t.branch].map(|r| r.at(&c, d));
+                    let ([a, b], [p, q]) = (ways(t), ways(u));
+                    let near = |x: f64, y: f64| (x - y).abs() < 0.3;
+                    if near(a, p) && near(b, q) || near(a, q) && near(b, p) {
+                        let s = c.nearest(t.start);
+                        twice.push(format!("{key} {} {:+.0} m {t:?} {u:?}", s.stop.name, t.start - s.d));
+                    }
+                }
+            }
+        }
+        assert!(twice.is_empty(), "{twice:#?}");
+    }
 }
