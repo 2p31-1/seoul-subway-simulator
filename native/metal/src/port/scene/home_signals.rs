@@ -2,7 +2,8 @@
 //!
 //! 철도건설공사 시방서(신호편): 장내신호기는 처음 만나는 대향 분기기의 첨단에서
 //! 100 m 이상, 배향이면 접촉한계에서 60 m 이상 바깥에 세운다.
-use super::turnout::{Road, Turnout, platform_end, rail_centre, switch_geometry, turnouts};
+use super::points::blades;
+use super::turnout::{Road, Turnout, platform_end, turnouts};
 use crate::course::{Course, Platform};
 use crate::js;
 
@@ -27,8 +28,7 @@ impl Points {
         if apart(t.end) == 0. {
             return None;
         }
-        let gauge = 2. * rail_centre(c.line.train.gauge) - super::turnout::HEAD_WIDTH;
-        let toe = switch_geometry(t.start, t.end, &apart, gauge).toe;
+        let toe = blades(c, t).map_or(t.start, |b| b[0].tip);
         let foul = js::through(0., 400., 2.).map(|u| t.start + way * u).find(|d| apart(*d).abs() >= FOUL).unwrap_or(t.end);
         Some(Self { facing: way == dir, toe, foul })
     }

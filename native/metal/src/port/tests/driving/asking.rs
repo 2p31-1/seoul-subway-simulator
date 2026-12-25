@@ -170,7 +170,7 @@ fn a_stop_signal_is_passed_only_into_an_empty_section() {
     println!("signals {posts:.0?} m ahead");
     // The tail just beyond a signal, so that the one before it is at stop and
     // the section between is empty, or in the middle of a section.
-    let near = posts.iter().skip(1).map(|d| d + 60.);
+    let near = posts.iter().skip(1).map(|d| d + 45.);
     let middle = posts.windows(2).map(|w| (w[0] + w[1]) / 2.).filter(|d| *d > posts[0] + 110.);
     for ahead in near.chain(middle).collect::<Vec<_>>() {
         let Some(mut s) = behind(ahead) else { continue };
