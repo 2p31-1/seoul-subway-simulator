@@ -1,4 +1,5 @@
 //! src/scene/subway-entrances.ts
+use super::stations::line2_yongdap::yongdap_doors;
 use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood, portal, ramp, wedge};
 use super::geometry::Batch;
 use super::land::Land;
@@ -177,6 +178,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
         if front_mouth(&b.course.line.code, e.station, e.exit) {
+            continue;
+        }
+        if yongdap_doors(e.station) {
             continue;
         }
         if e.station == "초월" {

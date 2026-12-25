@@ -2,6 +2,7 @@
 //!
 //! Every line of the Seoul network has a code starting with `K`, so the
 //! drawings the web keeps for the Tokyo lines are not here.
+use super::stations::line2_yongdap::yongdap_name;
 use super::campaigns::{DESIGNS, campaigns, design};
 use super::geometry::Batch;
 use super::korean_signs::{
@@ -1141,7 +1142,7 @@ impl Maker<'_> {
             "warning" | "caution" | "disc-prev" | "disc-next" | "lift-name" | "arrival-sticker" | "verse" | "screen" | "farScreen" => true,
             "stop" => code == "P144-1",
             "roof-name" => matches!(code, "115" | "P171" | "P174"),
-            "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || art.line.code == "Kh" && ky_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code),
+            "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || art.line.code == "Kh" && ky_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code) || yongdap_name(&art.line.code, code),
             "name" | "reverse" | "name-inner" | "reverse-inner" => window || art.line.code == "K2" && code == "237",
             _ => false,
         };
@@ -1469,6 +1470,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         || route == "Kd" && (plain_face(code) || code == "K265")
         || jayang
         || station_house(route, code)
+        || yongdap_name(route, code)
         || arex_shed(route, code))
         && st.outside
     {
