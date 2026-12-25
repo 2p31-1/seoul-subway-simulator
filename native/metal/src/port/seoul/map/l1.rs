@@ -779,6 +779,24 @@ fn open_axes(c: &Course, d: f64) -> Option<[f64; 4]> {
     let [[a, b], [e, f]] = pairs.or_else(|| Some([[0., gap_at(c, d)], south_mains(c, d).or_else(|| passing_mains(c, d)).or_else(|| links(c, d)).or_else(|| north_mains(c, d))?]))?;
     Some([a, b, e, f])
 }
+/// 줄기의 두 선로(완행 하행·상행)를 이 열차에서 본 좌우 거리와 높이. 줄기를 타는 열차에게는 제 두 선로다.
+pub fn trunk_pair(c: &Course, d: f64) -> [[f64; 2]; 2] {
+    fn axes(c: &Course, d: f64) -> Option<Pair> {
+        seen(c, d, &axes).or_else(|| Some([0., gap_at(c, d)]))
+    }
+    fn levels(c: &Course, d: f64) -> Pair {
+        if let Some(lane) = &c.track.lane {
+            return levels(&lane.course, lane.reference(d));
+        }
+        if let Some((trunk, at, _)) = beside_view(c, d) {
+            return levels(trunk, at);
+        }
+        let y = c.frame(d).y;
+        [y, y + c.beside(d)]
+    }
+    let (x, y, own) = (axes(c, d).unwrap_or_default(), levels(c, d), c.frame(d).y);
+    [[x[0], y[0] - own], [x[1], y[1] - own]]
+}
 fn open_levels(c: &Course, d: f64) -> Option<[f64; 4]> {
     if let Some(lane) = &c.track.lane {
         return open_levels(&lane.course, lane.reference(d));

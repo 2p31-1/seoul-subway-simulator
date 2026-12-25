@@ -82,7 +82,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{locals, on_loops, open_limits, open_roads, unused};
+use crate::seoul::map::l1::{locals, on_loops, open_limits, open_roads, trunk_pair, unused};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -3333,7 +3333,8 @@ fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walle
             let edge = |d: f64| pair(d)[k];
             // The next road on this side leaves no room, or shares the bed.
             let own = [[0., 0.], [gap_at(c, d), c.beside(d)]];
-            let others = own.into_iter().chain(open_roads(c, d).into_iter().flat_map(|r| [r[0], r[1]]));
+            // 급행이 짓는 장면에서는 완행의 두 선로가 제 선로가 아니다.
+            let others = own.into_iter().chain(trunk_pair(c, d)).chain(open_roads(c, d).into_iter().flat_map(|r| [r[0], r[1]]));
             let room = others
                 .filter(|[_, up]| js::abs(up - level) < 4.)
                 .map(|[x, _]| (x - edge(d)) * side)
