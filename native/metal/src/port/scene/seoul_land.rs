@@ -1067,8 +1067,8 @@ pub struct SeoulLand {
     junction: HashMap<Cell, Vec<YongsanPoint>>,
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
-    /// Entrances with real stairs below the street, by node.
-    dug: HashSet<&'static str>,
+    /// Entrances with real stairs below the street, by place.
+    dug: HashSet<[u64; 2]>,
 }
 /// Middles of two short pieces that touch no other track in OpenStreetMap and
 /// lie more than 20 m from the nearest one: ways 1162787856 and 990706383.
@@ -1128,7 +1128,7 @@ impl SeoulLand {
         for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
             let corners = stair_pit::outline(e);
             if !self.on_street(&corners) && subway_entrances::opens(self, &self.course.line.code, e) {
-                self.dug.insert(e.node);
+                self.dug.insert([e.x.to_bits(), e.z.to_bits()]);
                 self.surface.add_well(corners);
             }
         }
@@ -1549,7 +1549,7 @@ impl Land for SeoulLand {
         self.pavement(x, z)
     }
     fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
-        self.dug.contains(e.node)
+        self.dug.contains(&[e.x.to_bits(), e.z.to_bits()])
     }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         let rows = self.data.yards.get(&cell).into_iter().flatten();
