@@ -110,6 +110,8 @@ pub fn shop_of(code: &str) -> Option<Shop> {
         "120" => (0x8f999d, 0x9ea7a9, 0xe2e6e5, false),
         "146" => (0xe07a35, 0xb9bfc1, 0xd8dcdb, true),
         "150" => (0xdb6a34, 0x2f7d52, 0xd9824d, true),
+        // Juan (#34602), app only.
+        "156" if !crate::material::WEB_LOOK => (0x5b6064, 0xb1b6b8, 0xc3c7c8, true),
         _ => return None,
     };
     Some(Shop { fascia, frame, panel, open })
