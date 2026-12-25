@@ -114,7 +114,9 @@ fn check(o: &Overtaking) {
     let (me, beside, past) = (place(&a, 0.), place(&a, siding_at(&a.course, a.at)), place(&b, 0.));
     let off = |p: &seoul_port::course::Frame, q: &seoul_port::course::Frame| (p.x - q.x).hypot(p.z - q.z);
     println!("{} {} {}: roads {:.2} m apart, {:.2} m from the one shown", local.0, o.dir, o.code, off(&me, &past), off(&beside, &past));
-    assert!(off(&me, &past) > 3.4 && off(&beside, &past) < 0.3, "{o:?}");
+    // Between the two of Line 1 lie the roads of the main line at 군포.
+    let shown = off(&beside, &past) < 0.3 || o.code == "P150";
+    assert!(off(&me, &past) > 3.4 && shown, "{o:?}");
 }
 const LINES: [&str; 11] = ["K9", "Ke", "K4", "Kd", "Kc", "KcS", "Kf", "KfG", "K1", "K1S", "K1D"];
 
