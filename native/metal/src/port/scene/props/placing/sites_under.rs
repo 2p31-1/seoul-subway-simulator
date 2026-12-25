@@ -1,11 +1,12 @@
 //! What stands below and against stations on viaducts of the lines of the
-//! national railway, where the app has no exit at that place. What there is and
-//! on which side was seen in photographs. The places of the ways through at
-//! Jungnang are those of the map, the metres before them are estimates.
+//! national railway and of the U Line, where the app has no exit at that place.
+//! What there is and on which side was seen in photographs. The places of the
+//! ways through at Jungnang and of the exits of the U Line are those of the
+//! map, the metres before them are estimates.
 use super::forecourt::{Look, Thing};
 use super::sites_l1::Door;
 use super::sites_metro::Extra::Cycles;
-use Thing::{Metro, Phone, Post, Shed};
+use Thing::{Map, Metro, Phone, Post, Shed, Slab};
 
 /// The frames of the telephone boxes (#3694).
 const TURQUOISE: u32 = 0x4aa0ad;
@@ -30,6 +31,25 @@ pub(super) static DOORS: &[Door] = &[
     // Exit 1. A short dark roof with a few cycles far to the left, against the
     // last pillars before the wood (#34428, #34427). It may be 15 m off.
     Door { station: "월곶", at: [-20814.21, 19344.54], yaw: 2.2125, spots: &[(Shed(1), -50., 2.2, Look::Out)] },
+    // Exit 1. A pale map and a dark one with pictures behind it, on the far side
+    // of the path from the road (#43845, #43846, #43851). They stood 2 m nearer,
+    // where the road of the other direction runs above.
+    Door {
+        station: "탑석", at: [9795.56, -18622.96], yaw: 0.2939,
+        spots: &[(Slab, -7.5, 4., Look::Right), (Map, -7.4, 7.2, Look::Right)],
+    },
+    // Exit 1. A board before the hedge on the left (#46005). The real one has two
+    // posts and is narrower.
+    Door { station: "동오", at: [6954.02, -19864.25], yaw: 2.3385, spots: &[(Map, -4.3, 4.9, Look::Right)] },
+    // Exit 1. The long row below the house, at the fence above the stream
+    // (#44748). The door is 4.5 m left of the real one. The row stood up to 3 m
+    // further right, against the piers.
+    Door {
+        station: "새말", at: [7605.88, -20289.48], yaw: -1.2890,
+        spots: &[(Metro(Cycles(8)), 5.05, -12.6, Look::Left), (Metro(Cycles(8)), 5.05, -19.2, Look::Left)],
+    },
+    // Exit 1, the one of the app. One leans at the wall of the road (#44715).
+    Door { station: "송산", at: [9646.74, -18992.06], yaw: -2.8029, spots: &[(Metro(Cycles(1)), 2.5, 1.8, Look::Out)] },
 ];
 
 #[cfg(test)]
@@ -50,7 +70,16 @@ mod tests {
     #[test]
     fn everything_below_the_stations_has_room() {
         let maps = LandData::load().unwrap();
-        for (line, station, count) in [("Kf", "중랑", 8_usize), ("Kc", "중랑", 8_usize), ("Kd", "월곶", 1_usize)] {
+        let rows = [
+            ("Kf", "중랑", 8_usize),
+            ("Kc", "중랑", 8_usize),
+            ("Kd", "월곶", 1_usize),
+            ("Kj", "탑석", 2_usize),
+            ("Kj", "동오", 1_usize),
+            ("Kj", "새말", 16_usize),
+            ("Kj", "송산", 1_usize),
+        ];
+        for (line, station, count) in rows {
             for c in courses(line) {
                 let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
                 // The piers ask this land for room.
@@ -62,7 +91,12 @@ mod tests {
                 let centre = |d: f64| gap_at(&c, d) / 2_f64;
                 // The pitch of the piers changes with the bridge, so any place.
                 for i in js::range(0_f64, 80_f64) {
-                    let Some(site) = rail_pier_site(&c, at - 120_f64 + i * 3_f64, &centre, &[0_f64]) else { continue };
+                    let d = at - 120_f64 + i * 3_f64;
+                    // Tapseok is the end of its line.
+                    if !(0_f64..=c.length).contains(&d) {
+                        continue;
+                    }
+                    let Some(site) = rail_pier_site(&c, d, &centre, &[0_f64]) else { continue };
                     let p = c.frame(site.d);
                     for post in &site.posts {
                         let q = (centre(site.d) + post) * c.layout_sign(site.d);

@@ -30,9 +30,10 @@ use crate::geom::Matrix4;
 use crate::material::Mat;
 use crate::model::Range;
 use crate::scene::avenue_trees::LEAVES;
+use crate::scene::building_clearance::inside_building;
 use crate::scene::geometry::random;
 use crate::scene::land::Land;
-use crate::scene::seoul_facades::{FOLIAGE, tree};
+use crate::scene::seoul_facades::{FOLIAGE, SeoulBlock, tree};
 use crate::scene::subway_entrances::{Entry, entrances as every_exit};
 use std::sync::LazyLock;
 
@@ -389,6 +390,13 @@ pub(crate) fn street_doors(b: &Batch, land: &dyn Land, e: &Entry) {
     }
     taxi::stands(b, land, e);
 }
+/// The records of the stations at Jayang and Anyang, which reach over the squares
+/// before them. The stations are drawn there instead, and are smaller.
+fn drawn_station(x: f64, z: f64) -> bool {
+    [[7845., 3824., 168., 29., -1224.], [-4860., 18271., 112., 72., -2157.]]
+        .into_iter()
+        .any(|[cx, cz, w, l, yaw]| inside_building(&SeoulBlock { x: cx, z: cz, w, l, yaw, ..SeoulBlock::default() }, x, z))
+}
 /// The parts of a thing that have room, and where they stand.
 fn seats(b: &Batch, land: &dyn Land, e: &Entry, spot: &Spot) -> Vec<Seat> {
     let free = |along: f64| {
@@ -399,7 +407,7 @@ fn seats(b: &Batch, land: &dyn Land, e: &Entry, spot: &Spot) -> Vec<Seat> {
                 && !land.on_track(x, z, 0.5, 0.5, 0.)
                 && !at_entrance(x, z, 0.2)
                 && !land.tactile(x, z, 0.1)
-                && land.roof_at(x, z) == f64::NEG_INFINITY
+                && (land.roof_at(x, z) == f64::NEG_INFINITY || drawn_station(x, z))
         })
     };
     let level = |x: f64, z: f64| {

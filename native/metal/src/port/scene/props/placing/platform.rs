@@ -11,6 +11,7 @@ pub(crate) mod ends_more;
 mod more;
 mod more_b;
 mod speakers;
+pub(crate) mod under;
 #[cfg(test)]
 mod both_things;
 #[cfg(test)]
@@ -468,7 +469,7 @@ pub(crate) fn island_vendors(b: &Batch, stop: &str, d: f64, x: f64, f: f64, s: f
 /// model of its own. Elsewhere both see the one drawn for the first course.
 pub(crate) fn along(c: &Course, st: &Platform, [left, right]: [f64; 2], fence: f64, alone: bool) -> f64 {
     let one = alone && matches!(&*st.stop.code, "K117" | "K138" | "K209");
-    if bare() || fence != 0. && !one && crate::seoul::map::moved(&c.line.code) {
+    if bare() || fence != 0. && !one && c.line.shared {
         return 1.;
     }
     #[cfg(test)]

@@ -15,6 +15,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::mix;
 use crate::seoul::changeover::{CHANGEOVER_WARNING, Power, Signal as SignalSystem, changeover_sections};
+use crate::seoul::trunk::beside_view;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
@@ -302,13 +303,30 @@ fn distances(s: &Platform, t: &Platform, c: &Course, out: &mut Vec<WaysideSite>)
     }
 }
 
+/// The course that has the masts at `d`, the distance there, and -1 where it runs against
+/// this one. The same as in `rail_signals::places::mast`.
+fn masts_of(c: &Course, d: f64) -> (&Course, f64, f64) {
+    if let Some(lane) = &c.track.lane {
+        let (line, at, way) = masts_of(&lane.course, lane.reference(d));
+        return (line, at, -way);
+    }
+    match beside_view(c, d) {
+        Some((trunk, at, _)) => masts_of(trunk, at),
+        None => (c, d, 1.),
+    }
+}
 /// Keep a clear metre around each mounting point, including cabinets on
 /// the tunnel walkway and the concrete bases of the overhead line masts.
+///
+/// On the shared map the masts are those of the course that lays the track, so that
+/// the trains of every line and of both directions have their signals at one place.
 fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f64 {
+    let (line, there, way) = if c.line.shared { masts_of(c, d) } else { (c, d, 1.) };
     for offset in [0., 1.4, -1.4, 2.8, -2.8, 4.2, -4.2] {
-        let at = d + offset;
-        let tunnel = c.tunnel(at);
-        let grid = if tunnel { at / 24. } else { (at - ORIGIN) / MAST_SPAN };
+        let at = d + way * offset;
+        let mounted = there + offset;
+        let tunnel = line.tunnel(mounted);
+        let grid = if tunnel { mounted / 24. } else { (mounted - ORIGIN) / MAST_SPAN };
         if (grid - js::round(grid)).abs() * (if tunnel { 24. } else { MAST_SPAN }) < 1.2 {
             continue;
         }
@@ -644,5 +662,47 @@ mod tests {
             );
             Value::List(plan.sites.iter().map(site).collect())
         });
+    }
+
+    /// On the shared map a signal is at one place for the trains of both lines over the same
+    /// rails and for both directions, and it keeps off the masts of the course that has them.
+    #[test]
+    fn signals_have_one_place_on_the_shared_map() {
+        use crate::scene::rail_signals::places::mast;
+        use crate::seoul::network::{Database, make_departure};
+        use crate::seoul::trunk::Home;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (mut wrong, mut count): (Vec<String>, usize) = (vec![], 0);
+        for (line, from, to) in [("K1S", "연천", "구로"), ("K1D", "의정부", "병점"), ("Kd", "한대앞", "오이도")] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0.0_f64 { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = make_departure(&db, line, start, dir, None, None, true);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let place = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+                let (a, z): (f64, f64) = (place(from).min(place(to)), place(from).max(place(to)));
+                for site in WaysidePlan::of(&c).sites_in(a, z) {
+                    let WaysideSite::Signal(h) = site else { continue };
+                    let home = Home::of(&c, h.d, h.d, |_, _, _| true);
+                    if h.role == SignalRole::Circuit || Arc::ptr_eq(&home.course, &c) {
+                        continue;
+                    }
+                    count += 1;
+                    let at: f64 = home.reference(h.d);
+                    let near = |s: &WaysideSite| match s {
+                        WaysideSite::Signal(o) if o.reverse == (h.reverse != home.mirrored()) => Some((o.d - at).abs()),
+                        _ => None,
+                    };
+                    let off: f64 = WaysidePlan::of(&home.course).sites.iter().filter_map(near).fold(f64::INFINITY, f64::min);
+                    if off > 1.0_f64 {
+                        wrong.push(format!("{line} {dir:+} {:.1} {:?}: {off:.1} m from that of {}", h.d, h.role, home.course.line.code));
+                    }
+                    if !c.tunnel(h.d) && mast(&c, h.d) {
+                        wrong.push(format!("{line} {dir:+} {:.1}: in a mast", h.d));
+                    }
+                }
+            }
+        }
+        println!("{count} signals");
+        assert!(count > 100 && wrong.is_empty(), "{count} {wrong:#?}");
     }
 }

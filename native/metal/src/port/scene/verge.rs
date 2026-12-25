@@ -7,6 +7,7 @@ use super::hapjeong_hood::hapjeong_hood;
 use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::gyeongwon_yard::gyeongwon_extra;
+use super::props::placing::{POSTS, THIN, thinned};
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
 use super::stations::bank_scrub::cut_at;
@@ -699,7 +700,9 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     }
     let frame = if style == "parapetRib" { Mat::PAINT } else { Mat::STEEL };
     let picket = if style == "picketFence" { 0.045 } else { 0.028 };
-    if !ribs.is_empty() {
+    // Railings without panes or sheets. Their tubes stay, the bars and the posts are for near by.
+    let railing = matches!(style, "bars" | "picketFence" | "pipeRail" | "twinRail" | "whiteRail");
+    let bars = |b: &Batch| {
         joints(if picket > 0.03 { 0.14 } else { 0.2 }, &|d| {
             let rise = lift(d);
             for [y, h, u, v] in ribs {
@@ -716,33 +719,39 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
                 );
             }
         });
+    };
+    if !ribs.is_empty() {
+        if railing { thinned(b, [a, z], &x, THIN, bars) } else { bars(b) }
     }
-    joints(pitch, &|d| {
-        if *cast {
-            return b.box_(Mat::BASE, d, x(d), 1.18, 0.316, 1.87, 0.029, 0x767778);
-        }
-        let rise = lift(d);
-        let mid = (knee + foot) / 2. + rise;
-        // Wire fences on the EverLine hang between thin posts.
-        let slim = match parapet {
-            Some(_) if style.contains("Mesh") || style.contains("Fence") => 0.3,
-            Some(_) => 0.55,
-            None if style == "lattice" => 1.8,
-            None if matches!(style, "barbFence" | "armMesh") => 0.4,
-            None => 1.,
-        };
-        b.box_(Mat::BASE, d, x(d), mid, 0.16 * slim, knee - foot, 0.103 * slim, post);
-        for s in [-1., 1.] {
-            b.box_(frame, d, x(d) + s * 0.087 * slim, mid, 0.025, knee - foot, 0.153 * slim, post);
-        }
-        b.box_(Mat::STEEL, d, x(d), foot + 0.04 + rise, 0.255 * slim, 0.09, 0.26 * slim, 0x605e57);
-        if js::truthy(bend) {
-            let lean = side * js::atan2(bend, top - knee);
-            let (wide, deep) = if slim < 0.5 { (0.06, 0.05) } else { (0.185, 0.14) };
-            let height = js::hypot(&[bend, top - knee]);
-            b.box_r(Mat::STEEL, d, x(d) - side * bend / 2., (knee + top) / 2. + rise, wide, height, deep, post, 0., 0., lean);
-        }
-    });
+    let posts = |b: &Batch| {
+        joints(pitch, &|d| {
+            if *cast {
+                return b.box_(Mat::BASE, d, x(d), 1.18, 0.316, 1.87, 0.029, 0x767778);
+            }
+            let rise = lift(d);
+            let mid = (knee + foot) / 2. + rise;
+            // Wire fences on the EverLine hang between thin posts.
+            let slim = match parapet {
+                Some(_) if style.contains("Mesh") || style.contains("Fence") => 0.3,
+                Some(_) => 0.55,
+                None if style == "lattice" => 1.8,
+                None if matches!(style, "barbFence" | "armMesh") => 0.4,
+                None => 1.,
+            };
+            b.box_(Mat::BASE, d, x(d), mid, 0.16 * slim, knee - foot, 0.103 * slim, post);
+            for s in [-1., 1.] {
+                b.box_(frame, d, x(d) + s * 0.087 * slim, mid, 0.025, knee - foot, 0.153 * slim, post);
+            }
+            b.box_(Mat::STEEL, d, x(d), foot + 0.04 + rise, 0.255 * slim, 0.09, 0.26 * slim, 0x605e57);
+            if js::truthy(bend) {
+                let lean = side * js::atan2(bend, top - knee);
+                let (wide, deep) = if slim < 0.5 { (0.06, 0.05) } else { (0.185, 0.14) };
+                let height = js::hypot(&[bend, top - knee]);
+                b.box_r(Mat::STEEL, d, x(d) - side * bend / 2., (knee + top) / 2. + rise, wide, height, deep, post, 0., 0., lean);
+            }
+        })
+    };
+    if railing { thinned(b, [a, z], &x, POSTS, posts) } else { posts(b) }
 }
 
 fn blades() -> Geometry {

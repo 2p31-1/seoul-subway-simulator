@@ -39,6 +39,9 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
         // Upright ribs on a high retaining wall, on the left of a train to Seoul on either
         // side of the road bridge and beyond a siding: 3151-3163 and 3167-3178 s.
         ("청량리", "회기") => out.extend([(0.325, 0.455, 1., "cutRib"), (0.49, 0.635, 1., "cutRib")]),
+        // The trains from Gwangun University come onto the road of the others some 300 m before
+        // Sangbong, beside the wall that the tables give to those from Jungnang only.
+        ("광운대", "상봉") if line == "KfG" => out.push((0.929, 0.977, -1., "rainbow")),
         // The wall south of the Jungang Line, seen across its tracks at 2751-2790 s. A train
         // hides what lies farther east.
         ("망우", "양원") if line == "Kc" => out.push((0.32, 0.67, 1., "ribWall")),
@@ -55,6 +58,7 @@ mod tests {
     use crate::scene::verge::Barrier;
     use crate::scene::verge::nearest_face;
     use crate::scene::way::outer_axis;
+    use crate::scene::wayside::cross_section;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
 
@@ -133,5 +137,43 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The coloured wall before Sangbong stands at one place on the map for the trains from
+    /// Jungnang and for those from Gwangun University.
+    #[test]
+    fn one_wall_before_sangbong() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let [main, branch] = ["Kf", "KfG"].map(|line| {
+                let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                Course::new(&plan.line, dir, &tracks)
+            });
+            // Its run on the side of Seoul from Sangbong, and that station.
+            let wall = |c: &Course| {
+                let at = c.stations.iter().find(|s| s.stop.name == "상봉").unwrap().d;
+                let run = find(c, &|_, _| &[], true).into_iter().find(|r| r.style == "rainbow" && (r.last - at) * dir < 0.0_f64);
+                run.map(|r| (Barrier { first: r.first, last: r.last, side: r.side, style: r.style, a: r.first, z: r.last }, at))
+            };
+            let (Some((of, at)), Some((run, own))) = (wall(&main), wall(&branch)) else {
+                wrong.push(format!("{dir}: no wall"));
+                continue;
+            };
+            for i in 0_i32..=10_i32 {
+                let d: f64 = run.first + (run.last - run.first) * f64::from(i) / 10.0_f64;
+                let (f, x) = (branch.frame(d), nearest_face(&branch, &run, run.side, d) * branch.layout_sign(d));
+                let (e, y) = cross_section(&main, f.x - x * f.dz, f.z + x * f.dx, at + d - own);
+                let off: f64 = (y - nearest_face(&main, &of, of.side, e)).abs();
+                if off > 0.5_f64 || e < of.first - 10.0_f64 || e > of.last + 10.0_f64 {
+                    wrong.push(format!("{dir} {d:.0}: {off:.2} m aside, {e:.0} of {:.0}..{:.0}", of.first, of.last));
+                }
+                if rails(&branch, d).into_iter().any(|axis| (axis - x * branch.layout_sign(d)).abs() < 2.35_f64) {
+                    wrong.push(format!("{dir} {d:.0}: too near a track"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

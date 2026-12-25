@@ -149,7 +149,7 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
         let x = outer(d) + side * LINE;
         if d >= a && free(b, d, side, outer, LINE, GROUND) {
             // A case takes the place of one length of the trough.
-            let at = case_at(c, d);
+            let at = case_at(b, d);
             let kind = if at { Trackside::RelayCase } else { Trackside::Trough };
             let turned = if at && side * c.layout_sign(d) > 0. { js::PI } else { 0. };
             let cased = at && super::lineside::cases(b, d, |d| along_track(b, d, x, GROUND, turned));
@@ -157,7 +157,7 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
                 mesh(kind, Lod::Mid).set(b, &along_track(b, d, x, GROUND, turned));
             }
             // The coil between the rails is wired to a box behind the trough.
-            if coil_in(c, d - TROUGH / 2., d + TROUGH / 2.) && carried(c, d, side, outer, LINE + BEHIND, SLOPE) {
+            if coil_beside(b, d - TROUGH / 2., d + TROUGH / 2.) && carried(c, d, side, outer, LINE + BEHIND, SLOPE) {
                 let out = if side * c.layout_sign(d) > 0. { js::PI } else { 0. };
                 mesh(Trackside::JunctionBox, Lod::Mid).set(b, &along_track(b, d, x + side * BEHIND, SLOPE, out));
             }
@@ -209,23 +209,38 @@ fn lettered(b: &Batch, d: f64, x: f64, foot: f64, kind: Trackside) -> bool {
 pub(super) fn coil_in(c: &Course, a: f64, z: f64) -> bool {
     WaysidePlan::of(c).sites_in(a, z).iter().any(|s| matches!(s, WaysideSite::Beacon(b) if b.kind == BeaconKind::Ats && !b.reverse))
 }
+/// The same beside the track of `b`, where the coils can be those of a train of another line.
+fn coil_beside(b: &Batch, a: f64, z: f64) -> bool {
+    let coil = |s: &WaysideSite, turned: bool| matches!(s, WaysideSite::Beacon(b) if b.kind == BeaconKind::Ats && b.reverse == turned);
+    any_site(b, a, z, coil)
+}
+/// Whether `wayside` has such a site between `a` and `z` of the track of `b`. `ask` is also
+/// told whether the train runs against the distances of that track.
+fn any_site(b: &Batch, a: f64, z: f64, ask: impl Fn(&WaysideSite, bool) -> bool) -> bool {
+    let Some((train, home)) = &b.train else {
+        return WaysidePlan::of(&b.course).sites_in(a, z).iter().any(|s| ask(s, false));
+    };
+    let [a, z] = home.back(a, z);
+    WaysidePlan::of(train).sites_in(a, z).iter().any(|s| ask(s, home.mirrored()))
+}
 /// Whether the case of a signal takes the place of the length at `d`: the one the
 /// signal is in or, where a mast has its concrete there, the next one on that side.
-fn case_at(c: &Course, d: f64) -> bool {
+fn case_at(b: &Batch, d: f64) -> bool {
     /// The pair of `lineside` reaches this far past what `mast` asks.
     const PAIR: f64 = 0.3;
+    let c = &*b.course;
     let held = |d: f64| mast(c, d - PAIR) || mast(c, d + PAIR);
     let half = TROUGH / 2.;
     if held(d) {
         return false;
     }
     let (before, after) = (d - TROUGH, d + TROUGH);
-    signal_in(c, d - half, d + half)
-        || held(before) && signal_in(c, before, before + half)
-        || held(after) && signal_in(c, after - half, after)
+    signal_in(b, d - half, d + half)
+        || held(before) && signal_in(b, before, before + half)
+        || held(after) && signal_in(b, after - half, after)
 }
-fn signal_in(c: &Course, a: f64, z: f64) -> bool {
-    WaysidePlan::of(c).sites_in(a, z).iter().any(|s| matches!(s, WaysideSite::Signal(h) if h.role != SignalRole::Circuit))
+fn signal_in(b: &Batch, a: f64, z: f64) -> bool {
+    any_site(b, a, z, |s, _| matches!(s, WaysideSite::Signal(h) if h.role != SignalRole::Circuit))
 }
 
 /// +X runs along the track and climbs with it, +Z points to its right.
@@ -283,7 +298,8 @@ mod tests {
     use crate::model::Shape;
     use crate::scene::way::track_section;
     use crate::seoul::city;
-    use crate::seoul::network::{Database, departure};
+    use crate::seoul::network::{Database, departure, make_departure};
+    use crate::seoul::trunk::Home;
     use std::sync::Arc;
 
     /// The sections of a stretch have the trough beside the Gyeongchun Line and
@@ -324,6 +340,7 @@ mod tests {
     fn the_shoulder_is_clear_beside_the_platforms_that_are_drawn() {
         use super::super::super::form::Made;
         use super::super::super::lineside_kr::{self, Lineside};
+        use super::super::shared_ground::courses;
         use crate::scene::lane_station::on_map;
         use crate::scene::turnout::{platform_end, platform_reach};
         use crate::scene::wayside::cross_section;
@@ -341,10 +358,8 @@ mod tests {
             ("Ki", &["일산", "풍산", "백마", "곡산", "대곡", "능곡"][..]),
             ("Kd", &["한대앞", "중앙", "고잔", "초지", "안산", "신길온천", "정왕", "오이도"][..]),
         ] {
-            for dir in [1., -1.] {
-                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
-                let (plan, tracks) = departure(&db, line, start, dir, None, None);
-                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for c in [1., -1.].into_iter().flat_map(|dir| courses(&db, line, dir)) {
+                let (dir, shared) = (c.dir, c.line.shared);
                 let kit = Surfaces::open();
                 let mut longer = 0;
                 for name in names {
@@ -370,15 +385,18 @@ mod tests {
                                 found += 1;
                                 // Half a length of the trough is 1.5 m.
                                 if d > a - 2. && d < z + 2. {
-                                    wrong.push(format!("{line} {dir:+} {name}: {kind} at {:+.1} m, platform {:+.1} to {:+.1} m", d - there.d, a - there.d, z - there.d));
+                                    wrong.push(format!("{line} {dir:+} shared {shared} {name}: {kind} at {:+.1} m, platform {:+.1} to {:+.1} m", d - there.d, a - there.d, z - there.d));
                                 }
                             }
                         }
                     }
                 }
-                println!("{line} {dir:+}: {longer} platforms longer than those of the line itself");
-                // Without these the test would say nothing.
-                assert!(longer > 0, "{line} {dir:+}");
+                println!("{line} {dir:+} shared {shared}: {longer} platforms longer than those of the line itself");
+                // Without these the test would say nothing. Only on the shared map does the
+                // line call at the platforms of another.
+                if shared && longer == 0 {
+                    wrong.push(format!("{line} {dir:+}: no platform is longer than those of the line itself"));
+                }
             }
         }
         println!("{found} things on the shoulders");
@@ -389,25 +407,92 @@ mod tests {
     #[test]
     fn cases_keep_off_the_masts() {
         let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
         for line in ["K1", "Kc", "Kf"] {
             for dir in [1., -1.] {
                 let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
                 let (plan, tracks) = departure(&db, line, start, dir, None, None);
                 let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let b = Batch::new(&c, &kit, "");
                 let (mut cases, mut moved) = (0, 0);
                 for n in 2..(c.length / TROUGH) as usize - 2 {
                     let d = (n as f64 + 0.5) * TROUGH;
-                    if case_at(&c, d) {
+                    if case_at(&b, d) {
                         cases += 1;
                         assert!(!mast(&c, d), "{line} {dir:+} {d}");
-                    } else if signal_in(&c, d - TROUGH / 2., d + TROUGH / 2.) {
+                    } else if signal_in(&b, d - TROUGH / 2., d + TROUGH / 2.) {
                         moved += 1;
-                        assert!(case_at(&c, d - TROUGH) || case_at(&c, d + TROUGH), "{line} {dir:+} {d} has no case");
+                        assert!(case_at(&b, d - TROUGH) || case_at(&b, d + TROUGH), "{line} {dir:+} {d} has no case");
                     }
                 }
                 println!("{line} {dir:+}: {cases} cases, {moved} beside a mast");
                 assert!(cases > 10 && moved < cases, "{line} {dir:+} {cases} {moved}");
             }
         }
+    }
+
+    /// On the shared map the track is laid by the trunk and the signals are those of the
+    /// train. Each signal over the rails of another course has a case, and each case that a
+    /// section draws has a signal of the train.
+    #[test]
+    fn cases_stand_at_the_signals_of_the_train() {
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let made = mesh(Trackside::RelayCase, Lod::Mid);
+        let (mut wrong, mut signals, mut drawn): (Vec<String>, usize, usize) = (vec![], 0, 0);
+        // The stretch whose sections are built, in metres from the station.
+        for (line, name) in [("K1S", "의정부"), ("K1D", "의정부"), ("K1G", ""), ("Kd", "중앙")] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0.0_f64 { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = make_departure(&db, line, start, dir, None, None, true);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let plan = WaysidePlan::of(&c);
+                let all: Vec<f64> = plan
+                    .sites
+                    .iter()
+                    .filter_map(|s| if let WaysideSite::Signal(h) = s { (h.role != SignalRole::Circuit).then_some(h.d) } else { None })
+                    .collect();
+                for &d in &all {
+                    let home = Home::of(&c, d, d, |_, _, _| true);
+                    if Arc::ptr_eq(&home.course, &c) {
+                        continue;
+                    }
+                    signals += 1;
+                    let mut b = Batch::new(&home.course, &kit, "");
+                    b.train = Some((c.clone(), home.clone()));
+                    let at: f64 = home.reference(d);
+                    let from: f64 = home.course.before(at).d;
+                    let piece: f64 = from + (((at - from) / TROUGH).floor() + 0.5_f64) * TROUGH;
+                    if ![-1.0_f64, 0.0_f64, 1.0_f64].iter().any(|n| case_at(&b, piece + n * TROUGH)) {
+                        wrong.push(format!("{line} {dir:+} {d:.1}: a signal without a case"));
+                    }
+                }
+                let Some(st) = c.stations.iter().find(|s| s.stop.name == name) else { continue };
+                for i in -20..20 {
+                    let [a, z] = [i, i + 1].map(|i| st.d + f64::from(i) * 60.0_f64);
+                    if a < 0.0_f64 || z > c.length {
+                        continue;
+                    }
+                    let model = track_section(&c, &kit, a, z).model;
+                    for draw in &model.draws {
+                        let Shape::Standard(shape) = &draw.shape else { continue };
+                        if !made.first(shape) {
+                            continue;
+                        }
+                        for at in &draw.instances {
+                            let [x, y] = [0, 2].map(|k| f64::from(at.columns[3][k]));
+                            let d: f64 = crate::scene::wayside::cross_section(&c, x, y, (a + z) / 2.0_f64).0;
+                            drawn += 1;
+                            // One length to the side of a mast, and half of one for the grid.
+                            if !all.iter().any(|h| js::abs(h - d) < 1.5_f64 * TROUGH + 0.2_f64) {
+                                wrong.push(format!("{line} {dir:+} {:+.1} m from {name}: a case without a signal", d - st.d));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!("{signals} signals, {drawn} cases drawn");
+        assert!(signals > 100 && drawn > 0 && wrong.is_empty(), "{signals} {drawn} {wrong:#?}");
     }
 }

@@ -93,6 +93,7 @@ pub(crate) use paving::{Paving, paving};
 pub(crate) use pole::{board, dress, jacket};
 pub(crate) use railing::bowed_railing;
 pub(crate) use shop::{Wall, front, open_front};
+pub(crate) use railing_parts::{POSTS, THIN, thinned};
 pub(crate) use surface::{drain, guide, lids, on_strip, warn};
 pub(crate) use track::{curve_post, ducted, point_machine, shoulder, siding_stop, speed_post};
 pub(crate) use track_end::{incheon_stop, track_ends};

@@ -465,6 +465,9 @@ fn build() -> Vec<(&'static str, Section)> {
         // The same ribs on a retaining wall beyond the siding between Cheongnyangni and
         // Hoegi (xd6NO3G6Lh8 3156, 3174 s). Height and distance are judged by eye.
         ("cutRib", Section { setback: 7.6, ..section(&[(3.9, 0xa8a194, Slab), (5.9, 0x9b958a, Vertical)], 0x86817a, 2., 0., 0.28) }),
+        // Grey sheets on pale concrete at the edge of the yard west of Mangu (xd6NO3G6Lh8
+        // 2862-2871 s). The height follows from its distance on the map.
+        ("yardFence", section(&[(1.2, 0xcbbfa8, Slab), (2.6, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
         ("ribBeige", section(&[(2.8, 0xcabba3, Vertical), (3.3, 0xcabba3, Vertical)], 0x8d857a, 2., 0.28, 0.28)),
         // Sindorim towards Daebang, left side (vVKWyFbRGKY 3300-3610 s): blue
         // sheets under pale ones, a coped concrete wall, a low green fence with a

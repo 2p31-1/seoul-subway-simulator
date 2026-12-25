@@ -29,13 +29,15 @@ pub(super) static DOORS: &[Door] = &[
     // Along the beds of the office block, up to exit 4 (#14311 to #14317).
     Door { station: "대림", at: [-7416.84, 7961.06], yaw: 1.8597, spots: &[(Metro(Cycles(24)), 10.8, 0., Look::Out)] },
     // From the right pillar of exit 2 along the brick wall (#52243, #52245,
-    // #34312). The door is that of `sites_rest`.
+    // #34312). The door is the one that the app draws, as in `sites_rest`, and
+    // the row stands outside the guide path along the wall.
     Door {
-        station: "잠실나루", at: [11146.69, 5051.48], yaw: -1.193,
-        spots: &[(Metro(Cycles(24)), 13.3, 0.9, Look::Out), (Metro(Cycles(24)), 30.7, 0.1, Look::Out)]
+        station: "잠실나루", at: [11152.42, 5071.15], yaw: -1.149,
+        spots: &[(Metro(Cycles(24)), 14.1, 4.4, Look::Out), (Metro(Cycles(24)), 31.5, 4.4, Look::Out)]
     },
-    // Along the road before exit 2 (#27616), here beside the door.
-    Door { station: "상계", at: [8415.02, -10501.52], yaw: 0.9236, spots: &[(Metro(Cycles(13)), 6.9, 0., Look::Out)] },
+    // Along the road before exit 2 (#27616). The pavement of the app is too
+    // narrow there, so the row stands 18 m on, where the road turns away.
+    Door { station: "상계", at: [8416.29, -10506.77], yaw: 0.9236, spots: &[(Metro(Cycles(10)), 22.3, 1.5, Look::Out)] },
 ];
 
 #[cfg(test)]
@@ -53,6 +55,7 @@ mod tests {
     use crate::scene::seoul_land::{LandData, SeoulLand};
     use crate::scene::storefronts::testing::batch;
     use crate::scene::way::gap_at;
+    use crate::scene::wayside::cross_section;
     use std::sync::Arc;
 
     fn number(d: &Door) -> usize {
@@ -107,7 +110,8 @@ mod tests {
                     korean_stalls(&b, &*land, js::floor(x / 250.), js::floor(z / 250.));
                     let draws = b.finish().draws;
                     let glow = draws.iter().filter(|d| d.material == mat("Market counter glow"));
-                    assert_eq!(glow.map(|d| d.instances.len()).sum::<usize>(), 3);
+                    // Every stall has a pool of light on the ground and one at either lamp.
+                    assert_eq!(glow.map(|d| d.instances.len()).sum::<usize>(), 3_usize * below().len());
                     let at = c.stations.iter().find(|s| s.stop.name == "구로디지털단지").unwrap().d;
                     for [u, v] in piers(at) {
                         for [x, z] in below() {
@@ -120,6 +124,29 @@ mod tests {
                 all
             });
             assert!(!seen[0].is_empty() && seen[0] == seen[1], "{line}");
+        }
+    }
+    /// Below these two platforms the app draws a wall on the street. A cycle has
+    /// half a length and what hangs on the wall between them, at Jamsillaru the
+    /// guide path as well.
+    #[test]
+    fn rows_stand_outside_the_walls_of_the_stations() {
+        let maps = LandData::load().unwrap();
+        for (line, station, room) in [("K2", "잠실나루", 4.12_f64), ("K4", "상계", 1.25_f64)] {
+            for c in courses(line) {
+                let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+                let st = c.stations.iter().find(|s| s.stop.name == station).unwrap();
+                let wall = st.edge + st.width.unwrap();
+                for d in DOORS.iter().filter(|d| d.station == station) {
+                    let row = feet(&batch(), &*land, d);
+                    assert!(!row.is_empty(), "{station} {}", c.dir);
+                    for [x, z] in row {
+                        let (at, q) = cross_section(&c, x, z, st.d);
+                        let off = js::max(-q, q - gap_at(&c, at)) - wall;
+                        assert!(off > room, "{station} {} at {x:.1} {z:.1}: {off:.2} m from the wall", c.dir);
+                    }
+                }
+            }
         }
     }
     /// The long rows keep clear of what the other tables have at their stations.

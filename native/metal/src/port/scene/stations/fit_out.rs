@@ -415,6 +415,7 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
                 wire_bin(b, at(t + if t > 0. { 1.7 } else { -1.7 }), x(width - 0.36), f);
             }
         }
+        crate::scene::props::placing::platform::under::seohae_wall(b, st, face, s, f);
         for &t in style.vend {
             b.box_(Mat::PAINT, at(t), x(width - 0.42), f + 0.92, 0.72, 1.84, 0.8, if plaque.tall { 0x3b6da8 } else { 0xeef0ee });
             b.box_(Mat::LIGHT, at(t), x(width - 0.79), f + 1.3, 0.02, 0.84, 0.62, 0xb9cbd6);

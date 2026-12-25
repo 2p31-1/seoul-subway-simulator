@@ -29,8 +29,8 @@ const PLATED: [(&[&str], &str, f64); 5] = [
     (&["Kc"], "팔당", -0.6),
     // Another coil lies 1.9 m further on, left of the middle.
     (&["Kc"], "수색", -2.3),
-    (&["K1", "K1S"], "노량진", -4.),
-    (&["K1", "K1S"], "신도림", 1.5),
+    (&["K1", "K1S", "K1D"], "노량진", -4.),
+    (&["K1", "K1S", "K1D"], "신도림", 1.5),
     (&["K1"], "온수", 4.),
 ];
 /// From the nose of a stopped train to that plate, as in `stop_sign_kr`.
@@ -313,7 +313,7 @@ mod tests {
     /// The coil and the plate with the number of cars never touch.
     #[test]
     fn coils_keep_clear_of_the_stop_plates() {
-        for key in ["K1", "K1S", "Kc", "Kf", "Kh"] {
+        for key in ["K1", "K1S", "K1D", "Kc", "Kf", "Kh"] {
             let c = course(key);
             let kept = beacons(&c).into_iter().filter(|s| s.kind == BeaconKind::Ats && !replaced(&c, s));
             for site in kept.chain(starting_coils(&c, -200., c.length + 200.)).filter(|s| national(&c, s.d)) {

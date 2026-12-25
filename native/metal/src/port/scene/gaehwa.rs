@@ -39,6 +39,13 @@ fn point(t: f64, q: f64, y: f64) -> Vector3 {
     let [dx, dz] = *DIRECTION;
     v3(-16016. + dx * t - dz * q, level(t) + y, -1380.1 + dz * t + dx * q)
 }
+/// The top of the yard before the lobby, up to the first turnout.
+pub fn gaehwa_yard(x: f64, z: f64) -> Option<f64> {
+    let [dx, dz] = *DIRECTION;
+    let (u, v) = (x + 16016., z + 1380.1);
+    let (t, q) = (u * dx + v * dz, v * dx - u * dz);
+    ((-156. ..65.).contains(&t) && (-72. ..-19.).contains(&q)).then(|| level(t) - 0.664)
+}
 
 type Point = [f64; 2];
 const UP: Vector3 = v3(0., 1., 0.);

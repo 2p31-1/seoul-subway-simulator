@@ -15,6 +15,8 @@ use crate::scene::rail_signals::plan_head::other_operator;
 use crate::scene::verge::{barriers, scrub};
 use crate::scene::way::outer_axis;
 use crate::scene::wayside::drawn_beside;
+use crate::seoul::trunk::Home;
+use std::sync::Arc;
 
 /// Middle of the plate above the rail, 0.6 to 0.75 m by the frames of the film.
 pub(crate) const LOW_PLATE: f64 = 0.65;
@@ -58,12 +60,22 @@ fn banked(b: &Batch, d: f64, side: f64) -> bool {
     let outer = |d: f64| outer_axis(c, d, side);
     free(b, d, side, &outer, OUT, SLOPE)
         && !rail_decks(c).iter().any(|s| d > s.a - BRIDGE && d < s.z + BRIDGE)
-        && !barriers(c, d - 3., d + 3.).iter().any(|r| r.side == 0. || r.side == side)
+        && !walled(&b.course, d, side)
         && !line_beside(c, d, outer(d) + side * LINE)
         && !scrub(c, d, side)
         && !coil_in(c, d - 3., d + 3.)
         // The fork south of Guro lays roads of its own beside this one.
         && !rails(c, d).into_iter().chain(drawn_beside(c, d)).any(|axis| js::abs(axis - outer(d) - side * OUT) < ROOM)
+}
+
+/// Whether a wall of the tables stands on this side. Over the rails of another line the
+/// walls are those of that line, and its table can have some that this one has not.
+fn walled(c: &Arc<Course>, d: f64, side: f64) -> bool {
+    let wall = |c: &Course, d: f64, side: f64| barriers(c, d - 3., d + 3.).iter().any(|r| r.side == 0. || r.side == side);
+    let home = Home::of(c, d, d, |_, _, _| true);
+    let (line, at) = (&home.course, home.reference(d));
+    let turn = if home.mirrored() { -1. } else { 1. };
+    wall(c, d, side) || wall(line, at, side * turn * c.layout_sign(d) * line.layout_sign(at))
 }
 
 /// A plate of `size` with the picture `sign` on its post at `x`.
@@ -83,8 +95,7 @@ mod tests {
     use crate::scene::wayside_boards::kilopost;
     use crate::scene::wayside_plan::{MarkerKind, WaysidePlan, WaysideSite};
     use crate::seoul::city;
-    use crate::seoul::network::{Database, departure};
-    use std::sync::Arc;
+    use crate::seoul::network::{Database, departure, make_departure};
 
     /// On the banks the posts keep clear of every train, and their low
     /// plates are on posts that reach the ground. Other railways have none.
@@ -190,5 +201,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// On the shared map the shuttle passes the walls of Line 1 between Yeongdeungpo and
+    /// Sindorim, which its own table does not have. No post stands in them.
+    #[test]
+    fn posts_keep_off_the_walls_of_the_line_below() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("K1G").stops.len() - 1 };
+            let (plan, tracks) = make_departure(&data, "K1G", start, dir, None, None, true);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let from: f64 = c.stations.iter().find(|s| s.stop.code == "139").unwrap().d;
+            for metres in [600.0_f64, 700.0_f64, 800.0_f64] {
+                let d: f64 = from + dir * metres;
+                let sides: Vec<f64> = [-1.0_f64, 1.0_f64].into_iter().filter(|side| walled(&c, d, *side)).collect();
+                // The wall lies on the left of a train to Yeongdeungpo.
+                let far: f64 = dir * c.layout_sign(d);
+                if !sides.contains(&far) {
+                    wrong.push(format!("{dir} {metres}: walls on {sides:?}, not on {far}"));
+                }
+                let b = Batch::new(&c, &kit, "");
+                if places(&b, d).iter().any(|x| (x - outer_axis(&c, d, far) - far * OUT).abs() < 0.01_f64) {
+                    wrong.push(format!("{dir} {metres}: a post in the wall"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

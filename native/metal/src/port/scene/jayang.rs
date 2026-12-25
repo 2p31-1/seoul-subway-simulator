@@ -11,8 +11,9 @@ use super::signs::Signs;
 use super::stations::jayang_mouths::{Stair, broad_mouth, hood_board};
 use super::ttukseom::{jayang_ramp_rows, ttukseom_road_level};
 use super::verge::verge_land;
+use super::way::gap_at;
 use crate::canvas::{Align, Baseline, Font, Ink, Pen, canvas_map, css};
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, Side, mat};
@@ -104,6 +105,15 @@ pub(super) fn totem(p: &Pen, n: usize, w: f64, h: f64) {
     }
     label("Jayang", 610., 30., PALE);
     label("뚝섬한강공원", 662., 21., PALE);
+}
+
+/// The brick paving before exit 1: from and to along the line, then across it.
+const BRICK: [f64; 4] = [-69., -44., 5., 25.];
+/// The same in metres of the course.
+pub fn jayang_brick(c: &Course, st: &Platform) -> [f64; 4] {
+    let [a, z, u, v] = BRICK;
+    let mid = gap_at(c, st.d) / 2.;
+    [st.d + c.dir * a, st.d + c.dir * z, mid + c.dir * u, mid + c.dir * v]
 }
 
 // OSM 946455007, 946455008/9. Along the line, positive t points toward
@@ -708,7 +718,8 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             b.quad(Mat::GRANITE, corners(t, u), corners(end, u), corners(end, v), corners(t, v), tint(color, 2.15), 1.49);
         }
     };
-    forecourt(-69., -44., 5., 25., 0xe1a88d);
+    let [a, z, u, v] = BRICK;
+    forecourt(a, z, u, v, 0xe1a88d);
     forecourt(68., 90., -18., 20., 0xd4d2cd);
     forecourt(-21.9, -15.45, -44., -38., 0xcbc9bd);
     for [t, u] in [[-53., 13.27], [68., 16.89]] {

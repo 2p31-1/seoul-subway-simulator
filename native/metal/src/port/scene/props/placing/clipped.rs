@@ -227,6 +227,10 @@ fn plan(c: &Course) -> Plan {
         "K1" => sindorim(c, &mut out),
         _ => {}
     }
+    // On the shared map the course of Line 1 has these for all its trains.
+    if !c.line.shared && matches!(&*c.line.code, "K1S" | "K1D" | "K1G") {
+        sindorim(c, &mut out);
+    }
     out
 }
 
@@ -271,12 +275,13 @@ fn build(b: &Batch, a: f64, z: f64) {
 #[cfg(test)]
 mod tests {
     use super::super::super::form::volume;
+    use super::super::shared_ground::courses;
     use super::*;
     use crate::material::Surfaces;
     use crate::model::{Model, Shape};
     use crate::scene::way::track_section;
     use crate::seoul::city;
-    use crate::seoul::network::{Database, departure};
+    use crate::seoul::network::Database;
 
     /// Highest surface along the track that is drawn at a place, up to `top`.
     fn ground(models: &[Model], [x, z]: [f64; 2], top: f64) -> f64 {
@@ -300,8 +305,8 @@ mod tests {
         y
     }
 
-    /// The shrubs stand on ground that is drawn, clear of every train, and a train
-    /// the other way finds them at the same places.
+    /// The shrubs stand on ground that is drawn, clear of every train. Where both
+    /// directions have one map, a train the other way finds them at the same places.
     #[test]
     fn shrubs_stand_on_the_ground_between_the_tracks() {
         for (tones, tone) in models().iter().zip([GREEN, RED]) {
@@ -314,35 +319,43 @@ mod tests {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let kit = Surfaces::open();
         let mut wrong = vec![];
-        for (line, least) in [("K4", 9), ("K1", 3), ("K1G", 2)] {
-            let rows = [1., -1.].map(|dir| {
-                let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
-                let (track, tracks) = departure(&data, line, start, dir, None, None);
-                let c = Arc::new(Course::new(&track.line, dir, &tracks));
-                let mut all = vec![];
-                for bush in &plan(&c).bushes {
-                    let r = SIZES[bush.size][0];
-                    let near = rails(&c, bush.d).into_iter().map(|x| (x - bush.x).abs() - r).fold(f64::INFINITY, f64::min);
-                    let p = b_at(&c, bush);
-                    // The section as the world builds it, and what is laid here.
-                    let mut drawn = vec![track_section(&c, &kit, bush.d - 5., bush.d + 5.).model];
-                    let b = Batch::new(&c, &kit, "");
-                    build(&b, bush.d - 5., bush.d + 5.);
-                    drawn.push(b.finish());
-                    let [_, y, _] = p;
-                    let air = y - ground(&drawn, [p[0], p[2]], y + 0.3);
-                    println!("{line} {dir} {bush:?}: {near:.2} m from a track, {air:.2} m of air");
-                    if near < 2.35 || !(-0.15..0.08).contains(&air) {
-                        wrong.push(format!("{line} {dir} {bush:?}: {near:.2} {air:.2}"));
+        // At least so many as the line runs now, and on the shared map.
+        for (line, least) in [("K4", [9_usize, 9]), ("K1", [3, 3]), ("K1G", [5, 2]), ("K1S", [3, 2]), ("K1D", [3, 0])] {
+            let [there, back] = [1., -1.].map(|dir| courses(&data, line, dir));
+            for pair in there.iter().zip(&back) {
+                let shared = pair.0.line.shared;
+                let rows = [pair.0, pair.1].map(|c| {
+                    let mut all = vec![];
+                    for bush in &plan(c).bushes {
+                        let r = SIZES[bush.size][0];
+                        let near = rails(c, bush.d).into_iter().map(|x| (x - bush.x).abs() - r).fold(f64::INFINITY, f64::min);
+                        let p = b_at(c, bush);
+                        // The section as the world builds it, and what is laid here.
+                        let mut drawn = vec![track_section(c, &kit, bush.d - 5., bush.d + 5.).model];
+                        let b = Batch::new(c, &kit, "");
+                        build(&b, bush.d - 5., bush.d + 5.);
+                        drawn.push(b.finish());
+                        let [_, y, _] = p;
+                        let air = y - ground(&drawn, [p[0], p[2]], y + 0.3);
+                        println!("{line} {} shared {shared} {bush:?}: {near:.2} m from a track, {air:.2} m of air", c.dir);
+                        if near < 2.35 || !(-0.15..0.08).contains(&air) {
+                            wrong.push(format!("{line} {} shared {shared} {bush:?}: {near:.2} {air:.2}", c.dir));
+                        }
+                        all.push([p[0], p[2]]);
                     }
-                    all.push([p[0], p[2]]);
+                    all
+                });
+                if rows[0].len() < least[usize::from(shared)] || rows[0].len() != rows[1].len() {
+                    wrong.push(format!("{line} shared {shared}: {} and {} shrubs", rows[0].len(), rows[1].len()));
                 }
-                all
-            });
-            assert!(rows[0].len() >= least && rows[0].len() == rows[1].len(), "{line}: {} {}", rows[0].len(), rows[1].len());
-            for p in &rows[0] {
-                let far = rows[1].iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, f64::min);
-                assert!(far < 1.5, "{line} {p:?}: {far}");
+                for p in &rows[0] {
+                    let far = rows[1].iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, f64::min);
+                    println!("{line} shared {shared} {p:.1?}: {far:.2} m from the one of the other direction");
+                    // Without the shared map the rails themselves differ between the directions.
+                    if shared && far >= 1.5 {
+                        wrong.push(format!("{line} {p:.1?}: {far:.2} m from the one of the other direction"));
+                    }
+                }
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

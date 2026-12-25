@@ -243,7 +243,7 @@ pub(super) static METRO: &[Square] = &[
         station: "송파나루",
         exit: "3",
         // The cycles stand between the lamp and the glass of the lift (#3282).
-        spots: &[(Metro(Arm), -2.15, -1.4, Look::Right), (Metro(Cycles(2)), -3.3, -0.9, Look::Left)],
+        spots: &[(Metro(Arm), -2.15, -1.4, Look::Right), (Metro(Cycles(2)), -3.45, -0.9, Look::Left)],
     },
     // Round the pillar on the right (#30392).
     Square { station: "올림픽공원", exit: "1", spots: &[(Metro(Cycles(5)), 4.7, 5.2, Look::Left)] },
@@ -254,7 +254,7 @@ pub(super) static METRO: &[Square] = &[
     Square {
         station: "석촌고분",
         exit: "3",
-        spots: &[(Metro(Bed(2)), -4.3, -1.05, Look::Out), (Metro(Cone), -2.32, -1.1, Look::Out), (Metro(Cone), -6.3, -1.1, Look::Out)],
+        spots: &[(Metro(Bed(2)), -4.3, -1.05, Look::Out), (Metro(Cone), -2.32, -1.24, Look::Out), (Metro(Cone), -6.3, -1.1, Look::Out)],
     },
     // Along the right side, the heads over the steps (#136, #24616).
     Square {
@@ -740,9 +740,11 @@ fn stub(f: &mut Form, near: bool) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::forecourt::square;
+    use super::super::forecourt::{square, taken};
     use super::*;
+    use crate::scene::exit_shape::exit_shape;
     use crate::scene::land::{Land, Surface};
+    use crate::scene::stations::exit_form::pole_place;
     use crate::scene::storefronts::testing::batch;
     use crate::scene::subway_entrances::entrances;
 
@@ -784,6 +786,25 @@ mod tests {
                 }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The sign pillar of an exit stands beside it, where `at_entrance` leaves
+    /// room. No thing of the tables stands in one or against it.
+    #[test]
+    fn things_stand_off_the_pillars_of_the_exits() {
+        let mut wrong = std::collections::BTreeSet::new();
+        let mut pillars = 0_usize;
+        for e in entrances().filter(|e| exit_shape(e).pole.is_some()) {
+            let Some([u, v]) = pole_place(e) else { continue };
+            pillars += 1;
+            let (s, c) = js::sin_cos(e.yaw);
+            // Half a pillar is 0.235 m.
+            if taken(e.x + c * u + s * v, e.z - s * u + c * v, 0.3_f64) {
+                wrong.insert(format!("{} {}", e.station, e.exit));
+            }
+        }
+        assert!(pillars > 1000_usize, "{pillars}");
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 

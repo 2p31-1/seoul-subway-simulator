@@ -56,6 +56,7 @@ fn build(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::shared_ground::courses;
     use super::*;
     use crate::material::Surfaces;
     use crate::scene::rail_ground::rail_decks;
@@ -63,50 +64,61 @@ mod tests {
     use crate::scene::verge::bare_edges;
     use crate::scene::way::outer_axis;
     use crate::seoul::city;
-    use crate::seoul::network::{Database, departure};
-    use std::sync::Arc;
+    use crate::seoul::network::Database;
 
-    /// One side of one viaduct has it, the same posts for both directions and clear
-    /// of every train.
+    /// One side of one viaduct has it, clear of every train. Where both directions
+    /// have one map, they pass the same posts.
     #[test]
     fn posts_follow_one_side_of_one_viaduct() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let kit = Surfaces::open();
-        let rows = [1., -1.].map(|dir| {
-            let start = if dir > 0. { 0 } else { data.route("K4").stops.len() - 1 };
-            let (plan, tracks) = departure(&data, "K4", start, dir, None, None);
-            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-            // Trains back see the scenery of the reference course.
-            let c = c.track.lane.as_ref().map_or(c.clone(), |lane| lane.course.clone());
-            let (mut all, mut decks) = (vec![], 0);
-            for deck in rail_decks(&c).iter() {
-                let mut sides = 0;
-                for side in [-1., 1.].into_iter().filter(|side| seen(&c, (deck.a + deck.z) / 2., *side)) {
-                    sides += 1;
-                    let outer = |d: f64| outer_axis(&c, d, side);
-                    for [a, z] in bare_edges(&c, deck.a, deck.z, side) {
-                        let b = Batch::new(&c, &kit, "");
-                        build(&b, a, z, side, &outer);
-                        let draws = b.finish().draws;
-                        let posts: Vec<_> = draws.iter().filter(|r| r.material == Mat::BASE).flat_map(|r| &r.instances).collect();
-                        assert!((posts.len() as f64 - (z - a) / PITCH).abs() <= 1., "{a} {z}: {}", posts.len());
-                        all.extend(posts.iter().map(|i| [0, 2].map(|k| f64::from(i.columns[3][k]))));
-                        for d in js::upto(a, z, 10.) {
-                            let x = outer(d) + side * (LINE - 0.03);
-                            let near = rails(&c, d).into_iter().map(|axis| (axis - x).abs()).fold(f64::INFINITY, f64::min);
-                            assert!(near > 2.35, "{dir} {side} {d}: {near}");
+        let mut wrong = vec![];
+        let [there, back] = [1., -1.].map(|dir| courses(&data, "K4", dir));
+        for pair in there.iter().zip(&back) {
+            let shared = pair.0.line.shared;
+            let rows = [pair.0, pair.1].map(|c| {
+                let (mut all, mut decks) = (vec![], 0_i32);
+                for deck in rail_decks(c).iter() {
+                    let mut sides = 0_i32;
+                    for side in [-1., 1.].into_iter().filter(|side| seen(c, (deck.a + deck.z) / 2., *side)) {
+                        sides += 1;
+                        let outer = |d: f64| outer_axis(c, d, side);
+                        for [a, z] in bare_edges(c, deck.a, deck.z, side) {
+                            let b = Batch::new(c, &kit, "");
+                            build(&b, a, z, side, &outer);
+                            let draws = b.finish().draws;
+                            let posts: Vec<_> = draws.iter().filter(|r| r.material == Mat::BASE).flat_map(|r| &r.instances).collect();
+                            if (posts.len() as f64 - (z - a) / PITCH).abs() > 1. {
+                                wrong.push(format!("{} shared {shared} {a:.1} to {z:.1}: {} posts", c.dir, posts.len()));
+                            }
+                            all.extend(posts.iter().map(|i| [0, 2].map(|k| f64::from(i.columns[3][k]))));
+                            for d in js::upto(a, z, 10.) {
+                                let x = outer(d) + side * (LINE - 0.03);
+                                let near = rails(c, d).into_iter().map(|axis| (axis - x).abs()).fold(f64::INFINITY, f64::min);
+                                if near <= 2.35 {
+                                    wrong.push(format!("{} shared {shared} {side} {d:.1}: {near:.2} m from a track", c.dir));
+                                }
+                            }
                         }
                     }
+                    decks += sides;
+                    if sides > 1 {
+                        wrong.push(format!("{} shared {shared}: both sides at {:.1}", c.dir, deck.a));
+                    }
                 }
-                assert!(sides < 2);
-                decks += sides;
+                if decks != 1 {
+                    wrong.push(format!("{} shared {shared}: {decks} viaducts", c.dir));
+                }
+                all
+            });
+            let far = |p: &[f64; 2]| rows[1].iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, f64::min);
+            let alone = rows[0].iter().filter(|p| far(p) > 0.5).count();
+            println!("shared {shared}: {} and {} posts, {alone} without a partner", rows[0].len(), rows[1].len());
+            // Without the shared map the rails themselves differ between the directions.
+            if rows[0].len() <= 200 || shared && alone >= 6 {
+                wrong.push(format!("shared {shared}: {alone} of {} without a partner", rows[0].len()));
             }
-            assert_eq!(decks, 1, "{dir}");
-            all
-        });
-        let far = |p: &[f64; 2]| rows[1].iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, f64::min);
-        let alone = rows[0].iter().filter(|p| far(p) > 0.5).count();
-        println!("{} and {} posts, {alone} without a partner", rows[0].len(), rows[1].len());
-        assert!(rows[0].len() > 200 && alone < 6, "{alone} of {}", rows[0].len());
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

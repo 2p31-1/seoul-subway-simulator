@@ -51,6 +51,7 @@ pub mod exterior;
 pub mod far_bridges;
 pub mod far_corridor;
 pub mod far_land;
+pub mod far_walls;
 pub mod farmland;
 pub mod fields;
 pub mod flight;

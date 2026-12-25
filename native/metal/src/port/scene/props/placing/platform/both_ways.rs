@@ -12,7 +12,7 @@ use crate::scene::platform_access::below_concourse;
 use crate::scene::station::Station;
 use crate::scene::stations::gyeongin_halls::form_of;
 use crate::scene::way::gap_at;
-use crate::seoul::network::{Database, departure, seoul_network};
+use crate::seoul::network::{Database, departure, make_departure, seoul_network};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -183,4 +183,26 @@ fn nothing_is_sold_before_the_stairs() {
         assert!(nearest.keys().any(|k| k.split(' ').nth(1) == Some(code)), "nothing seen at {code}");
     }
     assert!(close.is_empty(), "{} too close: {close:#?}", close.len());
+}
+
+/// Both directions see one platform with a wall on the shared map, so its bays are counted one
+/// way there, whether or not the trains of the line run on that map yet.
+#[test]
+fn bays_beside_a_wall_are_counted_one_way_on_the_shared_map() {
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let mut wrong: Vec<String> = vec![];
+    for line in ["K1", "K1S", "K4", "Kd"] {
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { db.route(line).stops.len() - 1 };
+            let (plan, tracks) = make_departure(&db, line, start, dir, None, None, true);
+            let c = Course::new(&plan.line, dir, &tracks);
+            for st in c.stations.iter().filter(|st| !st.absent) {
+                let way: f64 = super::along(&c, st, [-30.0_f64, 30.0_f64], 1.0_f64, false);
+                if way != 1.0_f64 {
+                    wrong.push(format!("{line} {dir} {}: {way}", st.stop.name));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

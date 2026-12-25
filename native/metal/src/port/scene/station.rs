@@ -3554,6 +3554,15 @@ impl Core {
             }
         }
         self.machines();
+        let sides = super::props::placing::platform::under::Sides {
+            form: self.form.as_ref(),
+            walls: [self.wall, self.far_wall],
+            ends: [self.a, self.z],
+            floor: f,
+            board: self.labels.plaque.as_ref().map_or(3.96, |p| p.width),
+            lockers: [-25.85, 30.55].map(|near| self.locker_bay(near)),
+        };
+        super::props::placing::platform::under::fit(b, st, &sides);
         if let Some(row) = pier_row(station_key(&self.c.line.code, &st.stop.code)) {
             let sense = row.toward * self.c.dir;
             let top = self.form.as_ref().filter(|form| form.ceiling.is_some()).map_or(y, |form| js::min(y, f + form.height + 0.03));

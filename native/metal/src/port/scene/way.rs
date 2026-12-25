@@ -27,6 +27,7 @@ use super::mapped_roads::{draw_mapped, in_trough, mapped_axes, mapped_bearer, ma
 use super::mountain_tunnel::{hill_bore, mountain_lining, mountain_portal, mountain_section};
 use super::namwirye::namwirye_approach;
 use super::daebang::daebang_underpass;
+use super::far_walls::far_walls;
 use super::line1_lineside::line1_lineside;
 use super::nine_loop::loop_width;
 use super::noryangjin_market::noryangjin_market;
@@ -1863,7 +1864,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                     let tube = [P(line - 0.022, y - 0.02), P(line, y + 0.024), P(line + 0.022, y - 0.02)];
                     b.sweep_with(Mat::STEEL, u, v, &tube, 0xb4bcbd, 1., 3., along());
                 }
-                interval(u, v, 2., &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + line, 0.63, 0.06, 1.08, 0.06, 0x9ba4a5), 0.);
+                super::props::placing::thinned(b, [u, v], &|d| x0(d) + line, super::props::placing::POSTS, |b| {
+                    interval(u, v, 2., &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + line, 0.63, 0.06, 1.08, 0.06, 0x9ba4a5), 0.);
+                });
                 continue;
             }
             let wall = [P3(edge, -0.4, 0.7), P(edge, 0.83), P(edge + side * 0.23, 0.83), P(edge + side * 0.23, -0.4)];
@@ -1871,7 +1874,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             for y in [1.02, 1.23] {
                 b.sweep_with(Mat::STEEL, u, v, &[P(edge, y - 0.03), P(edge, y + 0.03), P(edge + 0.04, y + 0.03)], 0xbec6c6, 1., 2., along());
             }
-            interval(u, v, 2.4, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + edge, 1.02, 0.05, 0.5, 0.05, 0x6b7073), 0.);
+            super::props::placing::thinned(b, [u, v], &|d| x0(d) + edge, super::props::placing::POSTS, |b| {
+                interval(u, v, 2.4, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + edge, 1.02, 0.05, 0.5, 0.05, 0x6b7073), 0.);
+            });
         }
     };
     if climbs {
@@ -2266,7 +2271,7 @@ pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, street
     };
     let home = Home::of(c, a, z, common);
     if Arc::ptr_eq(&home.course, c) {
-        return track_along(c, kit, a, z, streets, own);
+        return track_along(c, kit, a, z, streets, None, own);
     }
     // The signals stand for the train's own direction. Everything else comes
     // from the reference course, or from the trunk it runs over.
@@ -2277,7 +2282,8 @@ pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, street
         own(&b, a, z)
     };
     let [from, to] = home.span(a, z);
-    let mut out = track_along(&home.course, kit, from, to, streets, of);
+    let train = c.line.shared.then(|| (c.clone(), home.clone()));
+    let mut out = track_along(&home.course, kit, from, to, streets, train, of);
     out.model.append(0, b.finish());
     if let Some(lamps) = &mut out.lamps {
         lamps.attach(&out.model);
@@ -2285,11 +2291,12 @@ pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, street
     out
 }
 fn track_along(
-    c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64, streets: Option<OnStreet>,
+    c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64, streets: Option<OnStreet>, train: Option<(Arc<Course>, Home)>,
     trackside: impl Fn(&Batch, f64, f64) -> Option<Lamps>,
 ) -> TrackSection {
     let mut b = Batch::new(c, kit, "Track");
     b.streets = streets.clone();
+    b.train = train;
     let mut lamps = None;
     // Like the web, keep only the lamps of the last span that has any.
     let mut span = |a: f64, z: f64| {
@@ -2626,6 +2633,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             continue;
         }
         if guro_yard(b, start, end, in_platform) {
+            super::props::placing::clipped_shrubs(b, start, end);
             continue;
         }
         if let Some(ydp) = ydp.filter(|s| js::abs(mid - s.d) < 475.) {
@@ -2785,6 +2793,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         wide_yards(b, a, z);
     }
     line1_lineside(b, a, z);
+    far_walls(b, a, z);
     yeoju_yard(b, a, z);
     gwanggyo_hoops(b, a, z);
     stay_towers(b, a, z);

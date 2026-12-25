@@ -11,7 +11,9 @@ use super::sites_metro::Extra;
 use super::{Site, site_of};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::scene::gaehwa::gaehwa_yard;
 use crate::scene::gyeonggang::{UNDER, street_paving};
+use crate::scene::jayang::jayang_brick;
 use crate::scene::stations::arex_unseo_plaza::SQUARE;
 use crate::scene::stations::exit_court::{COURT, court_ground};
 use crate::scene::stations::forecourt::PAVED;
@@ -155,7 +157,7 @@ pub(super) static FRONTS: &[Door] = &[
 /// Stations that lay a floor before their doors.
 fn lays(st: &&Platform) -> bool {
     let kh = matches!(&*st.stop.name, "경기광주" | "곤지암" | "신둔도예촌" | "이천" | "부발" | "세종대왕릉" | "여주");
-    kh || matches!(&*st.stop.name, "운서" | "인천논현" | "소래포구" | "남동인더스파크" | "고잔" | "영등포")
+    kh || matches!(&*st.stop.name, "운서" | "인천논현" | "소래포구" | "남동인더스파크" | "고잔" | "영등포" | "자양")
 }
 /// The level at a place where a station has laid a floor of its own over the
 /// land. Elsewhere, and on other lines, it stays at `land`. The extents are
@@ -163,6 +165,10 @@ fn lays(st: &&Platform) -> bool {
 pub(super) fn floor(c: &Course, x: f64, z: f64, land: f64) -> f64 {
     if court_ground(x, z, 0.) {
         return land + COURT;
+    }
+    // Line 9 lays the yard at Gaehwa well above the land that the map has there.
+    if let Some(top) = gaehwa_yard(x, z).filter(|_| c.line.code == "K9") {
+        return js::max(land, top);
     }
     let near = |st: &&Platform| {
         let p = c.frame(st.d);
@@ -187,6 +193,7 @@ pub(super) fn floor(c: &Course, x: f64, z: f64, land: f64) -> f64 {
             "소래포구" => Some(sorae_paving(c, st, s)),
             "남동인더스파크" => Some(namdong_paving(c, st, s)),
             "고잔" => front_paving(c, st, s),
+            "자양" => Some(jayang_brick(c, st)),
             _ => street_paving(c, st),
         };
         return if paving.is_some_and(|[a, z, u, v]| on(d, a, z) && on(q, u, v)) { land + PAVED } else { land };
@@ -276,7 +283,7 @@ mod tests {
     #[test]
     fn things_stand_on_the_floor_of_the_station() {
         let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        for (line, station) in [("Ke", "운서"), ("Kh", "경기광주"), ("Kh", "초월")] {
+        for (line, station) in [("Ke", "운서"), ("Kh", "경기광주"), ("Kh", "초월"), ("K9", "개화"), ("K7", "자양")] {
             for dir in [1., -1.] {
                 let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
                 let (plan, tracks) = departure(&db, line, start, dir, None, None);
@@ -285,6 +292,8 @@ mod tests {
                 let lift = match station {
                     "운서" => 0.07,
                     "경기광주" => c.frame(st.d).y - 6.31 - 5.,
+                    "개화" => 13.836 - 5.,
+                    "자양" => PAVED,
                     _ => 0.,
                 };
                 let here = heights(Batch::new(&c, &Surfaces::open(), ""), station);

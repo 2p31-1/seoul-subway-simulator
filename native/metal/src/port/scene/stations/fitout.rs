@@ -2409,6 +2409,7 @@ impl Room<'_> {
         let &Self { b, fit, labels, f, dir, .. } = self;
         let (w, h) = labels.plaque.as_ref().map_or((1.6, 0.8), |p| (p.width, p.height));
         let framed = labels.plaque.as_ref().is_none_or(|p| p.edge.is_some());
+        crate::scene::props::placing::platform::under::back_wall(b, self.st, x, s, f);
         // Full-height glass panels fill the wall from the skirting to the ceiling.
         let level = if h > 2. {
             f + (fit.skirt + fit.roof) / 2.
@@ -2715,6 +2716,7 @@ impl Room<'_> {
                 continue;
             }
             self.column(columns, d, centre, i, 0., self.in_well(d, columns.pitch + 1.2));
+            crate::scene::props::placing::platform::under::pier(b, self.st, d, centre, columns.r, f);
             if columns.other.is_some() {
                 let o = d + columns.pitch / 2.;
                 if o < z - 2. && !self.in_well(o, 1.3) {

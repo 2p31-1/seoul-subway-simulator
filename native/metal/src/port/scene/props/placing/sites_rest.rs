@@ -1,5 +1,6 @@
 //! Stations on the surface away from lines 1 and 4 whose squares were still
-//! empty: lines 2, 6 and 9, the Gimpo Goldline, the EverLine and the U Line.
+//! empty: lines 2, 7 and 9, line 1 of Incheon, the Gimpo Goldline, the EverLine
+//! and the U Line.
 //! The number of every exit is read in a photograph. What stands there and on
 //! which side was seen. The metres are estimates from the photographs, measured
 //! against the door.
@@ -20,26 +21,21 @@ pub(super) static SQUARES: &[Square] = &[
     // One leans at the foot of the stairs on the left (#44699). Those at the
     // pillar on the right (#44701) have no room, the pavement is too narrow.
     Square { station: "의정부중앙", exit: "2", spots: &[(Metro(Extra::Cycles(1)), -3., -0.6, Look::Out)] },
+    // The only exit. A yellow bin of grit at the foot of its wall, on the right
+    // (#41918).
+    Square { station: "귤현", exit: "", spots: &[(Metro(Extra::Grit), 2.9, -1.5, Look::Out)] },
 ];
 
 /// Doors of the map, where the app has no exit of that number.
 pub(super) static DOORS: &[Door] = &[
-    // Exit 1. A long row under the fence on the right, from the door to the
-    // street, and a single one across from it (#20095, #24295).
-    Door {
-        station: "개화",
-        at: [-15881.41, -1399.53],
-        yaw: -1.2368,
-        spots: &[(Metro(Extra::Cycles(9)), 5.3, 5., Look::Left), (Metro(Extra::Cycles(1)), -4.2, 9., Look::Right)],
-    },
+    // Exit 1. A long row on the right, from the door to the street (#20095,
+    // #24295). Past the canopy of the app and off its slab.
+    Door { station: "개화", at: [-15881.41, -1399.53], yaw: -1.2368, spots: &[(Metro(Extra::Cycles(9)), 3.3, 11.2, Look::Left)] },
     // Exit 1, at the north end of the house. Behind the pillar on the side of
     // the road (#45550, #45547).
     Door { station: "양촌", at: [-32127.2, -8405.8], yaw: 0.504, spots: &[(Metro(Extra::Cycles(5)), 3.9, 9.5, Look::Left)] },
-    // Exit 1, in the west wall. The roof on the left runs out from the wall
-    // (#45516, #45518, #27065).
-    Door { station: "신내", at: [11046.96, -5177.25], yaw: 1.21, spots: &[(Shed(2), -6.5, 7.5, Look::Right)] },
     // Exit 1. At the wall left of the way in (#20283, #27098).
-    Door { station: "용답", at: [6486.75, 388.95], yaw: -1.245, spots: &[(Metro(Extra::Cycles(1)), -4., 0.6, Look::Right)] },
+    Door { station: "용답", at: [6486.75, 388.95], yaw: -1.245, spots: &[(Metro(Extra::Cycles(1)), -3.8, 0.6, Look::Right)] },
     // Exit 1. On the right, before the pillar (#18467). They stand in a line, as
     // there is only a metre between the tactile strip and the kerb.
     Door {
@@ -54,11 +50,15 @@ pub(super) static DOORS: &[Door] = &[
     },
     // Exits 1 and 2 on the side of the town: at the right pillar of exit 1 and
     // the left one of exit 2 (#28309, #28310). The two at the right pillar of
-    // exit 2 are the first of the long row in `sites_viaduct`.
-    Door { station: "잠실나루", at: [11116.27, 4987.56], yaw: -1.193, spots: &[(Metro(Extra::Cycles(1)), 5.4, 1.2, Look::Out)] },
-    Door { station: "잠실나루", at: [11146.69, 5051.48], yaw: -1.193, spots: &[(Metro(Extra::Cycles(1)), -5.4, 1.2, Look::Out)] },
+    // exit 2 are the first of the long row in `sites_viaduct`. At the doors that
+    // the app draws, 22 m from those of the map, between the columns and the
+    // guide path.
+    Door { station: "잠실나루", at: [11106.11, 4967.3], yaw: -1.153, spots: &[(Metro(Extra::Cycles(1)), 5.4, 1.7, Look::Out)] },
+    Door { station: "잠실나루", at: [11152.42, 5071.15], yaw: -1.149, spots: &[(Metro(Extra::Cycles(1)), -5.4, 1.7, Look::Out)] },
     // Exit 4, across the hall. The bin of grit before the left pane (#28315).
-    Door { station: "잠실나루", at: [11095.95, 4997.41], yaw: 1.949, spots: &[(Metro(Extra::Grit), -3.7, 0.9, Look::Out)] },
+    Door { station: "잠실나루", at: [11088.53, 4975.11], yaw: 1.988, spots: &[(Metro(Extra::Grit), -3.7, 0.8, Look::Out)] },
+    // Exit 1. Between the mouth and the pillar, beside the viaduct (#23805).
+    Door { station: "자양", at: [7877.77, 3781.], yaw: -0.33, spots: &[(Metro(Extra::Cycles(8)), 4.9, 6.5, Look::Left)] },
     // Exit 1. The end of the roof is seen right of the stairs (#45144), and the
     // map has it there.
     Door { station: "강남대", at: [13073.86, 32797.97], yaw: 0.836, spots: &[(Shed(2), 5.8, 1.4, Look::Left)] },
@@ -115,6 +115,37 @@ mod tests {
                 let count = seen_at_once(&draws, band);
                 assert!(count <= 39_000 && (count > 0) == WITH_STREETS, "{station} from {band} m: {count}");
             }
+        }
+    }
+
+    /// Free ground with a house over all of it.
+    struct Housed;
+    impl Surface for Housed {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            Ground(true).ground(x, z)
+        }
+    }
+    impl Land for Housed {
+        fn water(&self, x: f64, z: f64) -> bool {
+            Ground(true).water(x, z)
+        }
+        fn on_track(&self, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bool {
+            Ground(true).on_track(x, z, w, l, angle)
+        }
+        fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
+            Ground(true).rail_pier_clear(x, z, radius, ignore_paths)
+        }
+        fn roof_at(&self, _: f64, _: f64) -> f64 {
+            20.
+        }
+    }
+    /// The records of these two stations are no houses. Any other keeps things out.
+    #[test]
+    fn only_the_record_of_a_drawn_station_is_no_roof() {
+        for (station, open) in [("자양", true), ("안양", true), ("성수", false), ("평택지제", false)] {
+            let b = batch();
+            entrances().filter(|e| e.station == station).for_each(|e| street_doors(&b, &Housed, e));
+            assert_eq!(!b.finish().draws.is_empty(), open && WITH_STREETS, "{station}");
         }
     }
 }

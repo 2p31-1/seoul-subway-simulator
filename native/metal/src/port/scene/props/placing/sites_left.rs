@@ -48,25 +48,18 @@ pub(super) static DOORS: &[Door] = &[
             (Metro(Extra::Bed(4)), -5.2, 9., Look::Right),
         ],
     },
-    // Exit 1. The long row along the wall, left of the door (#24647, #31571).
-    Door { station: "평택지제", at: [8205.25, 60718.94], yaw: -1.4857, spots: &[(Metro(Extra::Cycles(14)), -11., 2.2, Look::Out)] },
+    // Exit 1. The long row along the wall, left of the door (#24647, #31571). The
+    // app draws the door 9 m further left than the map has it.
+    Door { station: "평택지제", at: [8205.25, 60718.94], yaw: -1.4857, spots: &[(Metro(Extra::Cycles(14)), -16.8, 2.2, Look::Out)] },
     // Exit 2. A few cycles right of the steps (#19267). The door looks north by
     // estimate: the platform roofs are on the left in the photograph.
     Door { station: "독산", at: [-7869.56, 11048.39], yaw: 0.325, spots: &[(Metro(Extra::Cycles(3)), 5.5, 4., Look::Left)] },
-    // Exit 3, at the end of its roof on the map. Cycles between the mouth and
-    // the platforms (#25510).
-    Door { station: "백운", at: [-23897.32, 9115.03], yaw: -0.781, spots: &[(Metro(Extra::Cycles(4)), -6.2, 0.2, Look::Out)] },
     // Exit 5, at the end of its roof away from the tracks. Cycles at the right
-    // post, a dark booth out on the left (#42050).
-    Door {
-        station: "석계",
-        at: [7759.1, -5303.2],
-        yaw: 1.902,
-        spots: &[(Metro(Extra::Cycles(4)), 4.6, 0., Look::Out), (Kiosk, -4.5, 4., Look::Out)],
-    },
+    // post, by the road (#42050). The booth out on the left would stand alone.
+    Door { station: "석계", at: [7759.1, -5303.2], yaw: 1.902, spots: &[(Metro(Extra::Cycles(4)), 4.6, 0., Look::Out)] },
     // The way in from the square, exit 1 by estimate: the map has no other on
     // that side of the hall. Cycles at the dark wall on the right (#47142).
-    Door { station: "안양", at: [-4899.84, 18277.16], yaw: 2.149, spots: &[(Metro(Extra::Cycles(6)), 9., 1.8, Look::Out)] },
+    Door { station: "안양", at: [-4899.84, 18277.16], yaw: 2.149, spots: &[(Metro(Extra::Cycles(6)), 9., -0.9, Look::Out)] },
     // Exit 7. It looks away from exit 8 by estimate: the department store is on
     // the right in the photographs. A stall on the side of the shops, a closed
     // booth on the side of the road (#42506, #42507).

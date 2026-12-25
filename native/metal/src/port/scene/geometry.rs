@@ -5,6 +5,7 @@ use crate::geom::*;
 use crate::js;
 use crate::material::{KeyMap, Mat, Surfaces};
 use crate::model::{Draw, Instance, Model, Range, Shape};
+use crate::seoul::trunk::Home;
 use std::cell::{Cell, RefCell};
 use std::sync::{Arc, LazyLock};
 
@@ -176,6 +177,9 @@ pub struct Batch {
     /// The station of another line, drawn beside the one the player's train calls at
     /// (`other_lines::partners`). What both lines share is left to that one.
     pub part: bool,
+    /// The train whose signals stand beside this track, and where its course has the track.
+    /// `None` where they are those of `course`.
+    pub train: Option<(Arc<Course>, Home)>,
     _building: crate::material::Building,
 }
 /// The arguments of one `box` call.
@@ -216,6 +220,7 @@ impl Batch {
             beds: RefCell::default(),
             streets: None,
             part: false,
+            train: None,
             displays: vec![],
             _building: kit.build(),
         }
@@ -293,6 +298,10 @@ impl Batch {
     /// Whether the draw calls now belong to a road over the player's tunnel.
     pub fn above(&self) -> bool {
         self.lift.get().is_some_and(|lift| lift.0 != BESIDE)
+    }
+    /// Whether the draw calls now lie at a height of their own, which a batch made for a part does not know.
+    pub fn lifted(&self) -> bool {
+        self.lift.get().is_some()
     }
     pub fn coord(&self, d: f64, x: f64, y: f64) -> Vector3 {
         coord(&self.frame(d), x * self.layout_sign(d), y)
