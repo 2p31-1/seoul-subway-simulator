@@ -353,8 +353,11 @@ impl Plan {
         }
         let was = &self.lists[s - 1];
         let mine = was.iter().position(|&o| o == r);
+        // Those that left before the player came here pass nobody. A train
+        // that begins here has no time of arrival.
+        let after = |o: usize| self.rows[o].times[s].zip(self.rows[r].times[s]).is_some_and(|(o, me)| o.arr > me.arr.min(me.dep - 30.));
         self.before(r, s).any(|o| match was.iter().position(|&x| x == o) {
-            Some(o) => mine.is_none_or(|m| o > m),
+            Some(at) => mine.map_or_else(|| r != ME || after(o), |m| at > m),
             // The player begins the trip here on a train that came after `r`.
             None => {
                 let (me, other) = (self.rows[ME].times[s], self.rows[r].times[s]);
@@ -571,7 +574,7 @@ impl Signals {
         // One that went ahead against the signals.
         let gap = self.gap(r);
         if gap < f64::INFINITY {
-            let guest = self.guests.as_ref().is_some_and(|g| g.rear(Body { at: t.at, half: plan.half }).is_some_and(|d| d - t.at - plan.half <= gap));
+            let guest = self.guest_rear(r).is_some_and(|d| d - t.at - plan.half <= gap);
             end = nearer(end, plan.block(t.at + plan.half + gap), if guest { Cause::Guest } else { Cause::Train }, None);
         }
         end
@@ -587,8 +590,14 @@ impl Signals {
                 gap = gap.min(other.at - plan.half - front);
             }
         }
-        let guest = self.guests.as_ref().filter(|_| !self.aside(r) && !self.refuged(r)).and_then(|g| g.rear(Body { at: t.at, half: plan.half }));
-        guest.map_or(gap, |rear| gap.min(rear - front))
+        self.guest_rear(r).map_or(gap, |rear| gap.min(rear - front))
+    }
+    /// The rear of the intercity train ahead. For a train on a side road only
+    /// one that is past it altogether is ahead.
+    fn guest_rear(&self, r: usize) -> Option<f64> {
+        let body = Body { at: self.others[r].at, half: self.plan.half };
+        let rear = self.guests.as_ref()?.rear(body)?;
+        (rear > body.at + body.half || !self.aside(r) && !self.refuged(r)).then_some(rear)
     }
     /// Speed of the train ahead when the front of this one touches it.
     pub fn touched(&self) -> Option<f64> {
