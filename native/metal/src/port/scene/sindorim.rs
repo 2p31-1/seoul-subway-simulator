@@ -7,7 +7,7 @@ use crate::scene::board_sizes::hang_board;
 use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
 use crate::scene::guro_yard::guro_layout;
 use crate::scene::open_station::Apron;
-use crate::scene::props::placing::platform::{Column, column, machine_row};
+use crate::scene::props::placing::platform::{Column, column, machine_row, shop_at, tiled_end};
 use crate::scene::signs::Signs;
 use crate::scene::stations::platform_backs::passing_rails;
 
@@ -44,6 +44,9 @@ fn ends(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
     for end in [-1., 1.] {
         let d = st.d + end * s * HALF_LENGTH;
         b.box_(Mat::CEMENT, d, mid, (f - 0.41) / 2., w, f + 0.41, 0.16, 0x797b78);
+        if tiled_end(b, d, [p.left, p.right], f) {
+            continue;
+        }
         for h in [0.19, 0.71, 1.21] {
             b.box_(Mat::STEEL, d, mid, f + h, w, 0.055, 0.063, METAL);
         }
@@ -391,6 +394,9 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
         let m = at(t + 3.);
         if t == 30. {
             machine_row(b, &st.stop.code, m, x, s, f);
+        }
+        if t == 48. && !first {
+            shop_at(b, &st.stop.code, m, x, f);
         }
         if t % 18. == 0. {
             b.box_(Mat::BASE, m, x, f + 2.58, 0.12, 0.79, 3.54, STEEL);
