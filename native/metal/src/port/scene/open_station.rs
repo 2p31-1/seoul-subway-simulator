@@ -2182,6 +2182,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     if round {
                         let polished = own.as_ref().is_some_and(|own| own.polished);
                         b.pole(if polished { Mat::CHROME } else { Mat::PAINT }, d, x, (top + f) / 2., r, top - f, color);
+                        // Buramsan: joints in pairs between the panels (#2983, #28493).
+                        if !WEB_LOOK && &*c.line.code == "K4" && &*st.stop.code == "409" {
+                            for k in [0.3, 0.335, 0.64, 0.675, 0.95] {
+                                b.hoop(Mat::BASE, d, x, f + (top - f) * k, r + 0.004, 0.022, 0x5d564b);
+                            }
+                        }
                     } else {
                         b.box_(Mat::PAINT, d, x, (top + f) / 2., r * 2., top - f, r * 2., color);
                     }
@@ -2307,6 +2313,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                                 b.pole(Mat::PAINT, d, x, f + y, wide + 0.012, h, color);
                             }
                         }
+                        continue;
+                    }
+                    // The upright sheets of Dongjak hang on the wall, its drums are bare (#18).
+                    if drum {
                         continue;
                     }
                     let q = x + o * (r + 0.024);
@@ -2528,7 +2538,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             {
                 // Two rows of names in place of the common board.
             } else if active && (screen || i % 2. == 0. && !gyeonggang) {
-                let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
+                let x = center - side * if gull.is_some() { 1.5 } else if key == ("K4", "431") { js::min(1.3, w / 2. - 1.3) } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
                 let soffit = |x: f64| if cover.is_none() { h } else if under_deck_hall(c, st, at) { 6.46 } else { above(x) - 0.1 };

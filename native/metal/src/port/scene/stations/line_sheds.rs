@@ -217,11 +217,11 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         sill: 2.06,
                         head: 3.42,
                         every: 1.,
-                        low: Some(0xddd0bf),
-                        masonry: Some(Finish::Upright),
+                        low: Some(0xe4dccf),
+                        masonry: Some(Finish::Stave),
                         studs: 0.,
                         full: false,
-                        marks: Marks::Lines(0.8, 0xc98a5e),
+                        marks: Marks::Lines(1.2, 0xb9825c),
                     }),
                     ..PLAIN
                 }
@@ -367,7 +367,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     ],
                     bay: 3.1,
                     steel: 0x4f86b0,
-                    deck: 0xc1b9aa,
+                    deck: 0xe2d9c6,
                     purlin: 0.,
                     hang: 4.9,
                     posts: Posts::Edge,
@@ -790,6 +790,14 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             for q in js::upto(u + boards, r - 0.1, boards) {
                 b.sweep(Mat::BASE, a, z, &[P(x(q), y - COVER - 0.012), P(x(q + 0.022), y - COVER - 0.012)], 0x6e6a61, 1., 3.2);
             }
+            // Square lamps let into the boards behind the columns (#2983, #27849).
+            if shed.lattice {
+                for i in js::upto(2., n - 1., 3.) {
+                    let (d, q) = (a + i * pitch, x((u + r) / 2. + 0.35));
+                    b.box_(Mat::STEEL, d, q, y - COVER - 0.018, 0.98, 0.02, 0.5, 0x9b9a94);
+                    b.box_(Mat::LAMP, d, q, y - COVER - 0.026, 0.88, 0.02, 0.4, 0xdfe6e4);
+                }
+            }
         }
         let eave = points[points.len() - 1].1;
         b.sweep(
@@ -991,7 +999,7 @@ fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r:
         let near = face + (face - out) * 0.03;
         let tile = tiles.pitch();
         let lines = matches!(w.marks, Marks::Lines(..));
-        let (rise, run) = if lines { (0.2, 0.1) } else { (0.1, 0.2) };
+        let (rise, run) = if lines { (0.2, 0.4 / 6.) } else { (0.1, 0.2) };
         let foot = w.sill + 1.42 + js::abs(face - out);
         let first = foot % rise;
         let top = w.sill + first - rise;
