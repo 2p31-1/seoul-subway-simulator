@@ -13,6 +13,7 @@ use crate::lines::{mix, smoothstep};
 use crate::scene::way::{gap_at, island_width, siding_at};
 use crate::scene::turnout::platform_reach;
 use crate::seoul::network::Legs;
+use crate::seoul::trunk::REFUGE;
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[
@@ -137,6 +138,8 @@ pub const SHARED: &[Shared] = &[
     // 중랑을 지나는 급행만 본선을 달리고, 나머지는 승강장이 있는 옆 선로에 선다.
     Shared::new("Kc", "Kc", "문산", "지평").beside(jungnang_mains).only(PASSING),
     Shared::new("Kf", "Kf", "청량리", "춘천").beside(jungnang_mains).only(PASSING),
+    Shared::new("Kc", "Kc", "문산", "지평").only(&[REFUGE]),
+    Shared::new("Kf", "Kf", "청량리", "춘천").only(&[REFUGE]),
 ];
 const PASSING: &[&str] = &["중랑 통과"];
 

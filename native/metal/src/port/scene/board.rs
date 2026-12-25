@@ -345,6 +345,9 @@ impl StationBoard {
         let eta = sim.service.and_then(|s| s.times.get(&st.i)).map_or(0., |c| c.arr);
         let minutes = if eta != 0. { js::ceil((eta - sim.service_time) / 60.) } else { 0. };
         let departed = !here && !entering && delta <= if pass { -course.half_train } else { 0. };
+        // An express that comes past while this train waits on the side road.
+        let overtaken = sim.service.and_then(|s| s.times.get(&st.i)).filter(|_| here).and_then(|c| c.pass_at.zip(c.leave));
+        let overtaken = overtaken.filter(|(at, leave)| *at > 0. && sim.service_time > at - 60. && sim.service_time < leave + 8.);
         let tr = |ko: &'static str, english: &'static str| if en { english } else { ko };
         let status = if here {
             if sim.current == sim.last {
@@ -355,7 +358,12 @@ impl StationBoard {
                     BoardPhase::Closed => tr("출입문 닫힘", "Doors closed"),
                     BoardPhase::Stopped => tr("열차가 도착했습니다", "Train arrived"),
                     BoardPhase::Opening => tr("출입문 열립니다", "Doors opening"),
-                    _ => tr("열차 정차 중", "Now boarding"),
+                    _ => match overtaken {
+                        // It has the same time for both when it does not call here.
+                        Some((at, leave)) if leave - at < 1. => tr("급행열차가 통과합니다", "Express passing"),
+                        Some(_) => tr("급행열차 대피 중", "Waiting for express"),
+                        None => tr("열차 정차 중", "Now boarding"),
+                    },
                 }
             }
             .to_string()
