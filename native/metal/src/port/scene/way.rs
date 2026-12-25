@@ -1769,6 +1769,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 let q = side * 2.69;
                 // It ends where a lower road beside the bank leaves no shoulder for it.
                 for (u, v) in carried(c, a, z, side, x0, 2.69 + 0.22, -0.42) {
+                    if super::props::placing::pale_kerb(b, u, v, side, x0) {
+                        continue;
+                    }
                     b.sweep_with(
                         Mat::CEMENT,
                         u,
@@ -1842,13 +1845,19 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         // 다른 노선의 선로가 상판의 가장자리를 넘어 갈라지는 곳(능곡의 남쪽)에는 난간이 없다.
         let open = |[u, v]: [f64; 2]| if c.line.shared { beside_neighbours(c, u, v, |d| x0(d) + side * 2.6) } else { vec![(u, v)] };
         let bare = bare.into_iter().flat_map(open).map(|(u, v)| [u, v]);
-        for [u, v] in bare {
+        for [u, v] in bare.flat_map(|edge| super::props::placing::barred_parts(c, edge, side)) {
+            if super::props::placing::brown_railing(b, u, v, side, x0) {
+                continue;
+            }
             let along = || Sweep { shift: Some(x0), ..Sweep::default() };
             if gyeongchun {
                 // Low kerb and steel tubes on every bare deck of the Gyeongchun
                 // Line (xd6NO3G6Lh8 906, 1365, 1428, 2145 s).
                 let kerb = [P3(edge, -0.4, 0.7), P(edge, 0.1), P(edge + side * 0.3, 0.1), P(edge + side * 0.3, -0.4)];
                 b.sweep_with(Mat::CEMENT, u, v, &kerb, 0xc9c7bd, 2., 2.5, along());
+                if super::props::placing::barred_railing(b, u, v, side, x0) {
+                    continue;
+                }
                 let line = edge + side * 0.16;
                 for y in [0.43, 0.8, 1.17] {
                     let tube = [P(line - 0.022, y - 0.02), P(line, y + 0.024), P(line + 0.022, y - 0.02)];
@@ -2309,7 +2318,10 @@ fn track_along(
         let mut b = Batch::new(&o, kit, "Track beside");
         b.part = true;
         b.streets = streets.clone();
-        track_span(&b, from, to, |_, _, _| None);
+        track_span(&b, from, to, |b, a, z| {
+            super::props::placing::gear_beside(b, a, z);
+            None
+        });
         model.append(0, b.finish());
     }
     trim_grass(&mut model);
@@ -2636,6 +2648,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         }
         beside_pairs(b, start, end);
         draw_mapped(b, start, end);
+        super::props::placing::clipped_shrubs(b, start, end);
         let shared_bed = !underground && !in_platform && !crate::seoul::map::climbs(c, mid) && (c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf"));
         if shared_bed && st.layout.as_deref() == Some("island") && st.siding.is_none() {
             loop_fill(b, start, end);

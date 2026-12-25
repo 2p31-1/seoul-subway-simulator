@@ -724,7 +724,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             Some(_) if style.contains("Mesh") || style.contains("Fence") => 0.3,
             Some(_) => 0.55,
             None if style == "lattice" => 1.8,
-            None if style == "barbFence" => 0.4,
+            None if matches!(style, "barbFence" | "armMesh") => 0.4,
             None => 1.,
         };
         b.box_(Mat::BASE, d, x(d), mid, 0.16 * slim, knee - foot, 0.103 * slim, post);

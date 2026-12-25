@@ -430,6 +430,9 @@ fn build() -> Vec<(&'static str, Section)> {
         ("greenPanel", section(&[(1.05, 0xb7b9b1, Flat), (3.62, 0x2f8a67, Vertical)], 0xdfe2dc, 2.5, 0., 0.28)),
         ("blockWall", section(&[(2.08, 0xa9a69c, Flat)], 0x8f8c83, 4., 0., 0.1)),
         ("greenMesh", section(&[(2.3, 0x588369, Mesh)], 0x466750, 2.5, 0., 0.28)),
+        // Bright green fence towards Seodongtan, t-geiZME6lo 162-201 s. The arms of its
+        // posts lean away from the track with the net on them. Sizes are estimates.
+        ("armMesh", section(&[(1.9, 0x68a673, Mesh), (2.3, 0x68a673, Mesh)], 0x86cf62, 2.5, -0.3, 0.28)),
         // Gyeongchun Line east of Sinnae, xd6NO3G6Lh8. Heights are scaled from
         // the horizon in the front window, taking the eye 2.8 m above the rail.
         ("pipeRail", section(&[(1.18, 0xb4bcbd, Rails)], 0x9ba4a5, 2., 0., 0.06)),

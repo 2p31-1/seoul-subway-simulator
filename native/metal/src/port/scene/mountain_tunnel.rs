@@ -58,6 +58,12 @@ pub fn vault_point(gap: f64, i: f64) -> Vector2 {
     v2(gap / 2. - (EDGE + gap / 2.) * js::cos(theta), SPRING + RISE * js::sin(theta))
 }
 
+/// How far the lining is outside of either running road at the height `y`.
+pub fn vault_reach(gap: f64, y: f64) -> f64 {
+    let up = js::max(0., y - SPRING) / RISE;
+    (EDGE + gap / 2.) * js::sqrt(js::max(0., 1. - up * up)) - gap / 2.
+}
+
 /// The shifted springlines follow the two running roads even where their
 /// spacing changes. A single shared crown avoids seams between mesh batches.
 pub fn mountain_lining(b: &Batch, a: f64, z: f64, gap: &dyn Fn(f64) -> f64) {
