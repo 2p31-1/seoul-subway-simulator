@@ -379,6 +379,8 @@ pub enum Pattern {
     Dash,
     /// Longer dark strips that lie both ways.
     Strips,
+    /// Slim dark slabs across the hall, far apart.
+    Splints,
     /// Loose dark stones.
     Scatter,
     /// Broad bands that wind across each other.
@@ -2665,7 +2667,7 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
     let r0 = right - 0.42;
     let borderless = matches!(
         paint.pattern,
-        Pattern::Scatter | Pattern::Plain | Pattern::Net | Pattern::Blocks | Pattern::Motley | Pattern::Lattice | Pattern::Studs | Pattern::Knots | Pattern::Steps | Pattern::Streaks
+        Pattern::Scatter | Pattern::Plain | Pattern::Net | Pattern::Blocks | Pattern::Motley | Pattern::Lattice | Pattern::Studs | Pattern::Knots | Pattern::Steps | Pattern::Streaks | Pattern::Splints
     );
     if !borderless {
         for [l, r] in [[left, l0], [r0, right]] {
@@ -2934,6 +2936,17 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
                         for x in fill(first, 6.6, wide, r0) {
                             band(d, d + 0.6, x, x + wide);
                         }
+                    }
+                }
+            }
+        }
+        // Sinnae (25397, 32847, 40241): all lie across the hall, each row a slab
+        // further than the last.
+        Pattern::Splints => {
+            for [u, v] in fields {
+                for (i, d) in fill(u + 0.4, 1.8, 0.16, v).enumerate() {
+                    for x in fill(l0 + 0.4 + (i % 4) as f64 * 1.2, 4.8, 1.2, r0) {
+                        band(d, d + 0.16, x, x + 1.2);
                     }
                 }
             }
