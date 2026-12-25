@@ -2933,10 +2933,11 @@ fn loop_fill(b: &Batch, a: f64, z: f64) {
             b.sweep_with(ballast(&b.kit), a, z, &[P(-w * share, y), P(w * share, y)], color, 1.48, 3., o);
         };
         lay(1., -0.42, 0xc2bbb0, &|_| 1.);
-        // The weeds between the roads thin out towards the platforms.
+        // The weeds between the roads thin out towards the platforms, and where
+        // the inner pair passes to the line beside, whose strip lies elsewhere.
         let weeds = |d: f64| {
             let st = c.nearest(d);
-            let out = js::abs(d - st.d) - platform_reach(c, st, d - st.d);
+            let out = js::min(js::abs(d - st.d) - platform_reach(c, st, d - st.d), crate::seoul::map::from_handover(c, d));
             if c.line.shared { 0.01 + 0.99 * smoothstep(0., 40., out) } else { 1. }
         };
         // At Yongsan the through road runs up the middle.

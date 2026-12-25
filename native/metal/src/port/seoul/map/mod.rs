@@ -184,6 +184,10 @@ pub fn dive_ends(c: &Course) -> Option<[f64; 4]> {
 pub fn inner_roads(c: &Course, d: f64) -> bool {
     c.line.shared && east::inner_roads(c, d)
 }
+/// 바닥의 모형이 바뀌는 자리까지의 거리. 없으면 무한대다.
+pub fn from_handover(c: &Course, d: f64) -> f64 {
+    if c.line.shared { east::from_handover(c, d) } else { f64::INFINITY }
+}
 pub fn inner_ends(c: &Course) -> Vec<f64> {
     if c.line.shared { east::inner_ends(c) } else { vec![] }
 }

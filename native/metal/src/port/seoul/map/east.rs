@@ -320,6 +320,11 @@ fn inner_pair(c: &Course, d: f64) -> Option<[usize; 2]> {
 pub fn inner_roads(c: &Course, d: f64) -> bool {
     c.line.code == "Kc" && c.track.lane.is_none() && inner_pair(c, d).is_some_and(|k| k.iter().any(|&k| column(c, d, k).is_some_and(|x| x > 0.02)))
 }
+/// 강매 남쪽에서 안쪽 두 선로가 옆 노선의 장면으로 넘어가는 자리까지의 거리. 바닥의 모형이 거기서 바뀐다.
+pub fn from_handover(c: &Course, d: f64) -> f64 {
+    let there = matches!(&*c.line.code, "Kc" | "KcS").then(|| c.stations.iter().find(|s| s.stop.name == "강매")).flatten();
+    there.map_or(f64::INFINITY, |s| js::abs(d - s.d - GANGMAE_END * c.dir))
+}
 /// 그 구간이 시작하고 끝날 수 있는 자리. 가까운 역이 바뀌는 곳과 강매의 남쪽이다.
 pub fn inner_ends(c: &Course) -> Vec<f64> {
     if c.line.code != "Kc" || c.track.lane.is_some() {
