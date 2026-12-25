@@ -830,7 +830,6 @@ fn caution_plate(c: &Pen, w: f64, h: f64) {
 }
 /// White plate on the railing at the end of a platform (Oksu #655). Only the
 /// red title can be read there. The two lines below it are made up.
-#[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
 fn no_entry(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#f4f4f1"));
     c.fill_rect(0., 0., w, h);
@@ -939,7 +938,6 @@ fn vein(c: &Pen, seed: &Random) {
 /// Folded marble of Express Bus Terminal (platform photographs of 2009 to
 /// 2023), on the grid of `marble`. White, grey and brown slabs lie mixed. The
 /// layers of a slab bend together and many of them end inside it.
-#[cfg_attr(any(test, feature = "oracle"), allow(dead_code))]
 fn folded_marble(c: &Pen, w: f64, h: f64) {
     const STONE: [(&str, [&str; 6]); 3] = [
         ("#cfccc8", ["#75726f", "#f2f0ed", "#9b9896", "#4d4b4a", "#e4e1dd", "#b5aca4"]),
@@ -1183,7 +1181,6 @@ fn locker(c: &Pen, w: f64, h: f64) {
     }
 }
 /// Green emergency exit sign: a man who runs through a white doorway.
-#[cfg_attr(any(test, feature = "oracle"), allow(dead_code))]
 fn exit_lamp(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#0f8a4b"));
     c.fill_rect(0., 0., w, h);
@@ -1218,7 +1215,6 @@ fn exit_lamp(c: &Pen, w: f64, h: f64) {
     c.fill();
 }
 /// White plate with green arrows both ways and the running man between them.
-#[cfg_attr(any(test, feature = "oracle"), allow(dead_code))]
 fn guide_lamp(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#eef4ee"));
     c.fill_rect(0., 0., w, h);
@@ -1248,7 +1244,6 @@ fn guide_lamp(c: &Pen, w: f64, h: f64) {
     }
 }
 /// The pale strip on the door of a fire hydrant box.
-#[cfg_attr(any(test, feature = "oracle"), allow(dead_code))]
 fn hydrant_name(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#dfe0cf"));
     c.fill_rect(0., 0., w, h);
@@ -1366,9 +1361,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("paving"),
     mat("paving-gloss"),
     mat("paving-open"),
-    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("paving-grain"),
-    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("paving-plank"),
     mat("wall-square"),
     mat("wall-mosaic"),
@@ -1383,7 +1376,6 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("wall-panel"),
     mat("wall-ribbed"),
     mat("wall-marble"),
-    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("wall-folded"),
     mat("wall-granite"),
     mat("wall-speckle"),
@@ -1399,13 +1391,9 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("post-stone"),
     mat("post-reed"),
     mat("locker"),
-    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("hydrant-name"),
-    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("no-entry"),
-    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("exit-lamp"),
-    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("guide-lamp"),
     mat("ui-exit"),
     mat("ui-way"),
@@ -1572,7 +1560,6 @@ pub fn finish_materials(kit: &Surfaces) {
         let marble = canvas_map(1024., 1024., marble).repeating();
         // Square post 0.85 m wide. Each face of the unit box carries the whole map.
         let mut slab = marble.copy();
-        #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
         {
             let folded = canvas_map(1024., 1024., folded_marble).repeating();
             slab = folded.copy();
@@ -1649,13 +1636,9 @@ pub fn finish_materials(kit: &Surfaces) {
         reed.repeat = v2(3., 1.);
         set("post-reed", reed, 0.36, 0.02);
         kit.sign("locker", &Arc::new(canvas_map(128., 416., locker)), 0.74);
-        #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
         kit.sign("hydrant-name", &Arc::new(canvas_map(64., 208., hydrant_name)), 0.74);
-        #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
         kit.sign("no-entry", &Arc::new(canvas_map(360., 280., no_entry)), 0.74);
-        #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
         kit.sign("exit-lamp", &Arc::new(canvas_map(160., 88., exit_lamp)), 1.5);
-        #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
         kit.sign("guide-lamp", &Arc::new(canvas_map(180., 64., guide_lamp)), 1.2);
         kit.sign("ui-exit", &Arc::new(canvas_map(96., 464., exit_post)), 0.8);
         kit.sign("ui-way", &Arc::new(canvas_map(168., 512., exit_panel)), 0.8);

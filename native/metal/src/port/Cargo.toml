@@ -11,11 +11,11 @@ description = "Scene of the web edition, translated to native Rust with bit-iden
 path = "lib.rs"
 
 [features]
-# Comparison with the web, for tests and the tools in examples/.
+# What the tests in tests/ and the tools in examples/ read of a scene.
 oracle = []
 # What the capture tools read of a scene that otherwise looks as in the game.
 captures = []
-# The look of the app instead of the web's, for every_place.
+# The tests always have the look of the app. Kept for the commands that ask for it.
 app-look = ["oracle"]
 
 [[example]]
