@@ -712,7 +712,7 @@ impl Ride<'_> {
             let tiles = Arc::new(near.iter().copied().collect::<HashSet<_>>());
             for cell in near {
                 let (tracks, streets) = models.entry(cell).or_insert_with(|| {
-                    let b = Batch::new(c, &self.kit, "");
+                    let b = Batch::new(&land.course, &self.kit, "");
                     land.sidetracks(&b, cell);
                     (b.finish(), grounds.build(Plot::Street(cell), Order::Street(tiles.clone())))
                 });
