@@ -15,6 +15,7 @@ use crate::geom::Vector3;
 use crate::js;
 use crate::material::{Mat, Material, mat};
 use crate::scene::geometry::*;
+use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse};
 use crate::scene::platform_finish::{ROOF_DECK, Wall};
 use crate::scene::verge::verge_land;
 use std::f64::consts::PI;
@@ -1585,7 +1586,16 @@ fn front(b: &Batch, st: &Platform, f: &Front, lo: f64, hi: f64) {
             }
         }
         if let Some(square) = &f.square {
-            front_yard(&yard, square, &halls, recess, street, if f.gap.is_some() { f.depth - 0.3 } else { 7. }, *wanted);
+            // Behind the wall lies the hall under the tracks. Where its floor cuts the
+            // height of a way in, the lit room ends inside the front.
+            let ticket = c.line.train.floor - 0.026 - UNDERPASS_DROP - street;
+            let meets = below_concourse(st) && halls.iter().any(|hall| ticket < hall[3] + 0.1 && ticket + 3.2 > hall[2]);
+            let deep = match f.gap {
+                Some(_) => f.depth - 0.3,
+                None if meets => js::min(7., js::max(0.8, f.depth - 0.1)),
+                None => 7.,
+            };
+            front_yard(&yard, square, &halls, recess, street, deep, *wanted);
             if let Some(Arcade { at, .. }) = f.arcade {
                 yard.guide((at, 12.), (at, 1.3));
             }
