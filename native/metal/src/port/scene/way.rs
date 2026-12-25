@@ -207,7 +207,7 @@ fn lopsided(c: &Course, d: f64) -> f64 {
     }
     let siding = siding_at(c, d);
     // The two refuge roads of the southern lines may end at different places.
-    if siding == 0. && c.line.code.starts_with("K1") || lone_road(c.nearest(d)).is_some() {
+    if siding == 0. && c.line.code.starts_with("K1") && !crate::seoul::map::l1::measured_loops(c, d) || lone_road(c.nearest(d)).is_some() {
         return 0.;
     }
     let even = gap_at(c, d) - siding;

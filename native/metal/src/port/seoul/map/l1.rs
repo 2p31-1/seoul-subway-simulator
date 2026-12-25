@@ -698,10 +698,12 @@ pub fn north_end(c: &Course) -> Option<([f64; 2], [f64; 2], f64)> {
     if !c.line.shared || !matches!(c.line.code.as_str(), "K1" | "K1S" | "K1D") {
         return None;
     }
-    let d = c.stations.iter().find(|s| s.stop.code == "134")?.d - (PORTAL - 1.) * c.dir;
+    // 줄기에서 구한다. 상행의 길이로 재면 역에서 이만큼 떨어진 자리가 그 구간의 밖으로 1 m 넘게 벗어난다.
+    let c = trunk_of(c)?;
+    let d = north_ends(c)?[0] + 1.;
     let [.., [a, y], [b, _]] = open_roads(c, d)?;
     let (p, f) = (c.place(d, (a + b) / 2. * c.layout_sign(d), y), c.frame(d));
-    Some(([p.x, p.z], [-f.dx * c.dir, -f.dz * c.dir], p.y))
+    Some(([p.x, p.z], [-f.dx, -f.dz], p.y))
 }
 /// 구로의 갈림을 지나 하행 완행이 고가에서 내려오는 동안 그 옆 아래를 달리는 경부 본선.
 /// 가산디지털단지부터는 네 선로가 같은 높이라 대피선으로 그린다.
@@ -775,6 +777,10 @@ fn refuge(c: &Course, d: f64, up: bool) -> Option<f64> {
     let loops = LOOPS.get(st.stop.code.as_str()).filter(|_| st.siding.as_deref() == Some("inner"))?;
     let away = js::abs(d - st.d) - platform_reach(c, st, d - st.d);
     Some(mix(loops.hall(st.half), loops.read((d - st.d) * c.dir, usize::from(up)), smoothstep(5., 65., away)))
+}
+/// 상행과 하행의 대피선을 따로 잰 역인가. 한쪽이 본선에 닿은 뒤에도 다른 쪽은 더 이어진다.
+pub fn measured_loops(c: &Course, d: f64) -> bool {
+    reference(c) && refuge(c, d, true).is_some()
 }
 /// 대피선이 분기기 없이 본선에 이어지는 끝점인가. 역의 식은 거기서 이미 0이라, 그대로 두면 첫 단면만 완행
 /// 선로에 놓여 레일이 선로를 가로지른다.
@@ -1392,6 +1398,37 @@ mod tests {
         // 본선은 대피선 모형이 시작하는 점에서도 제자리에 있다.
         let [from, on] = [0., 0.01].map(|t| [siding_at(&c, at - MAINS + t), far_siding_at(&c, at - MAINS + t)]);
         assert!((0..2).all(|i| js::abs(from[i] - on[i]) < 0.01), "{from:?} {on:?}");
+    }
+    /// 따로 잰 대피선은 상행과 하행 어느 쪽도 분기기에서 옆으로 뛰지 않는다.
+    #[test]
+    fn the_loops_leave_the_mains_without_a_step() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut bad = vec![];
+        for key in ["K1", "K1S"] {
+            for c in db.trunk(key) {
+                for st in c.stations.iter().filter(|s| LOOPS.contains_key(s.stop.code.as_str()) && s.siding.as_deref() == Some("inner")) {
+                    let roads = |d: f64| [siding_at(&c, d), far_siding_at(&c, d) - gap_at(&c, d)];
+                    for t in js::through(-540., 540., 1.).map(|t| st.d + t).filter(|d| c.nearest(*d).index == st.index && c.nearest(*d + 1.).index == st.index) {
+                        for (i, (p, q)) in roads(t).into_iter().zip(roads(t + 1.)).enumerate() {
+                            if js::abs(p - q) > 0.35 {
+                                bad.push(format!("{key} {} {} {:+.0} m 선로 {i}: {p:.2} → {q:.2}", c.dir, st.stop.name, t - st.d));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+    }
+    /// 경부 본선이 남영 북쪽에서 끝나는 자리는 어느 열차에서 보든 같다.
+    #[test]
+    fn the_mains_end_at_one_place_north_of_namyeong() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let ends = ["K1", "K1S", "K1D"].map(|key| db.trunk(key).map(|c| north_end(&c).unwrap_or_else(|| panic!("{key} {}", c.dir))));
+        let [([x, z], [dx, dz], y), _] = ends[0];
+        for ([a, b], [da, db], h) in ends.concat() {
+            assert!(js::hypot(&[a - x, b - z, h - y]) < 0.01 && da * dx + db * dz > 0.999, "{ends:?}");
+        }
     }
     /// 노량진~신도림의 옆 선로는 구내 모형의 배치와 끊김 없이 이어지고 서로 닿지 않는다.
     #[test]
