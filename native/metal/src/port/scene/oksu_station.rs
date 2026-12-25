@@ -7,6 +7,7 @@ use super::geometry::*;
 use super::open_station::{Apron, Bench};
 use super::platform_access::{apron_holes, underpass_end, underpass_steps};
 use super::props::korail_sites;
+use super::props::placing::platform::end_gate;
 use super::stations::line_sheds::waiting_booth;
 use super::stations::line34_props::{wall_locker, wall_locker_color};
 use super::stations::oksu_rooms::{oksu_rooms, oksu_taken};
@@ -516,6 +517,10 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             let x = (left + right) / 2.;
             let w = right - left;
             b.box_(Mat::CEMENT, d, x, (f - 0.44) / 2., w, f + 0.44, 0.15, 0x8d8f8a);
+            // The platforms of the Jungang Line end in a railing (#655, #47553).
+            if !metro && end_gate(b, &st.stop.code, d, js::sign(d - (a + z) / 2.), [left, right], f) {
+                continue;
+            }
             b.box_(Mat::GLASS, d, x, (f + shoulder) * 0.5, w, shoulder - f, 0.083, 0x86acb5);
             b.box_(Mat::PAINT, d, x, shoulder - 0.14, w, 0.27, 0.21, paint);
             for i in js::range_to(0., 4.) {

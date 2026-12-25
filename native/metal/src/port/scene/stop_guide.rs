@@ -137,6 +137,12 @@ pub fn stop_display(p: &Pen, w: f64, h: f64, state: Option<&StopGuideState>, bar
     }
 }
 
+/// The middle of the indicator over the platform. Its upper edge reaches the
+/// lintel of the screen doors, so nothing may push it higher.
+const HUNG: f64 = 1.822;
+/// The lower edge of its case.
+pub const INDICATOR_FOOT: f64 = HUNG - 0.231;
+
 pub fn indicator_distance(c: &Course, st: &Platform) -> f64 {
     // Use the fixed bay between the first two unused gates on a longer
     // platform. At Gimpo the first short bay is behind the AREX A-pillar.
@@ -198,9 +204,8 @@ pub fn stop_guide_position(c: &Course, st: &Platform) -> StopGuidePosition {
     StopGuidePosition { at, y, d, disc }
 }
 
-/// `display`: the material and colour of the lit panel. It hangs `lift` higher
-/// where screens stand under it.
-pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: Mat, display: Option<(Mat, Color)>, lift: f64) {
+/// `display`: the material and colour of the lit panel.
+pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: Mat, display: Option<(Mat, Color)>) {
     let c = &b.course;
     let s = st.side;
     let e = st.edge;
@@ -223,8 +228,8 @@ pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: Mat, display: Option<(Mat
     // the fixed pane, and the near corner stays outside the swept car body.
     let angle = -s * 0.71;
     let x = s * (e + 0.222);
-    let h = f + 1.822 + lift;
-    b.box_(Mat::STEEL, d + 0.13, s * (e + 0.29), f + 1.137 + lift / 2., 0.075, 2.274 + lift, 0.078, 0x585d60);
+    let h = f + HUNG;
+    b.box_(Mat::STEEL, d + 0.13, s * (e + 0.29), f + 1.137, 0.075, 2.274, 0.078, 0x585d60);
     b.box_r(Mat::BASE, d + 0.07, s * (e + 0.25), h, 0.25, 0.22, 0.18, 0x202428, angle, 0., 0.);
     b.box_r(Mat::RUBBER, d, x, h, 0.582, 0.462, 0.102, 0x171a1d, angle, 0., 0.);
     b.face(
@@ -293,7 +298,7 @@ mod tests {
             let c = course(input);
             let b = Batch::new(&c, &kit, "");
             let at = c.stations.iter().map(|st| {
-                fit_stop_guide(&b, st, Mat::PAINT, (st.index % 3 != 0).then_some((Mat::LIGHT, WHITE)), 0.);
+                fit_stop_guide(&b, st, Mat::PAINT, (st.index % 3 != 0).then_some((Mat::LIGHT, WHITE)));
                 let p = stop_guide_position(&c, st);
                 Value::object([
                     ("indicator", indicator_distance(&c, st).into()),

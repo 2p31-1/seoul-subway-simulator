@@ -13,6 +13,7 @@ use crate::lines::{mix, smoothstep};
 use crate::scene::way::{gap_at, island_width, siding_at};
 use crate::scene::turnout::platform_reach;
 use crate::seoul::network::Legs;
+use crate::seoul::trunk::REFUGE;
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[
@@ -133,10 +134,12 @@ pub const SHARED: &[Shared] = &[
     Shared::new("KcD", "KcN", "임진강", "임진강").taper(125.),
     Shared::new("Ki", "Kc", "일산", "능곡").beside(seohae_roads).reach(160., 300.).loops(&["능곡"]),
     Shared::new("Kf", "Kc", "회기", "중랑").reach(743., 371.),
-    Shared::new("KfG", "Kf", "상봉", "춘천").reach(110., 160.),
+    Shared::new("KfG", "Kf", "상봉", "춘천").reach(177., 160.).taper(20.),
     // 중랑을 지나는 급행만 본선을 달리고, 나머지는 승강장이 있는 옆 선로에 선다.
     Shared::new("Kc", "Kc", "문산", "지평").beside(jungnang_mains).only(PASSING),
     Shared::new("Kf", "Kf", "청량리", "춘천").beside(jungnang_mains).only(PASSING),
+    Shared::new("Kc", "Kc", "문산", "지평").only(&[REFUGE]),
+    Shared::new("Kf", "Kf", "청량리", "춘천").only(&[REFUGE]),
 ];
 const PASSING: &[&str] = &["중랑 통과"];
 
@@ -226,8 +229,26 @@ const NARROWEST: f64 = 4.;
 fn trust(c: &Course, d: f64) -> f64 {
     spread(c).at(d, BACK).map_or(0., |(_, left)| smoothstep(0., EASE, js::min(left, open(c, d))))
 }
+/// 망우선은 광운대부터 상봉 앞 이만큼까지 단선이다(OSM 404546111 등). 거기 분기기(404546098,
+/// 404546114)에서 두 선로로 갈라진다.
+pub const MANGU_FORK: f64 = 304.;
+/// 그 분기기를 지난 두 선로의 간격. OSM에서 10 m마다 잰 값(20 m에 0.8, 56 m에 3.4, 96 m에
+/// 6.8)을 잇는다. 127 m에서 경춘선 상행에 닿고, 거기부터는 경춘선을 따른다.
+fn mangu_fork(c: &Course, d: f64) -> Option<f64> {
+    const LEAD: f64 = 18.;
+    const SLOPE: f64 = 0.078;
+    let s = c.stations.iter().find(|s| s.stop.name == "상봉").filter(|_| c.line.code == "KfG")?;
+    let u = (d - s.d) * c.dir + MANGU_FORK;
+    let gap = if u < LEAD { SLOPE / 2. / LEAD * js::max(0., u).powi(2) } else { SLOPE * (u - LEAD / 2.) };
+    // 경춘선 상행이 승강장 앞에서 OSM보다 0.7 m 바깥에 있다. 거기 닿을 만큼만 끝에서 더 벌린다.
+    let gap = gap + 0.7 * smoothstep(80., 116., u);
+    (u < 170.).then_some(gap)
+}
 /// 반대 선로까지의 거리. OSM에서 4 m보다 좁은 곳은 그린 선의 오차로 본다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
+    if let Some(gap) = mangu_fork(c, d) {
+        return gap;
+    }
     let s = c.nearest(d);
     // 경춘선은 청량리에서 두 방향이 한 선로를 쓰고 첫 분기기에서 갈라진다(OSM 1010188326).
     let own = if c.line.code == "Kf" && s.stop.code == "K117" {

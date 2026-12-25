@@ -2,7 +2,7 @@
 use super::*;
 use crate::course::Platform;
 use crate::material::Surfaces;
-use crate::scene::stop_guide::indicator_distance;
+use crate::scene::stop_guide::{INDICATOR_FOOT, indicator_distance};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Style {
@@ -27,6 +27,8 @@ enum Style {
     Board,
     /// The same in the open, on a wide white foot and under a black hood.
     Hood,
+    /// Seohae Line: one wide camera screen right under the indicator.
+    Wide,
 }
 impl Style {
     /// From the top down, except on `status`.
@@ -42,6 +44,7 @@ impl Style {
             Self::Row => &[Split::Single, Split::Single, Split::Cars],
             Self::Hung => &[Split::Single, Split::Single, Split::Single],
             Self::Board | Self::Hood => &[Split::Quad, Split::Cars],
+            Self::Wide => &[Split::Single],
         }
     }
 }
@@ -54,9 +57,10 @@ pub(crate) struct Bank {
 }
 /// How far nearer, est.
 const APART: f64 = 1.1;
-/// The indicator hangs above the screens under it, est. from Hanyang Univ.
-/// (267 s), where a cabinet of 2.05 m ends just below it.
-const LIFT: f64 = 0.49;
+/// Top of what stands right under the indicator. At Hanyang Univ. (267 s) a
+/// cabinet of 2.05 m ends just below it, but here the lintel of the screen
+/// doors keeps the indicator lower, so these are cut short instead.
+const UNDER: f64 = INDICATOR_FOOT - 0.011;
 
 impl Bank {
     fn select(line: &str, dir: f64, stop: &str) -> Option<Self> {
@@ -95,6 +99,11 @@ impl Bank {
             // The other cabinets of this line hide their screens.
             ("Kh","K414") if dir>0. => (Style::Board, true), // 1062 s
             ("Kh","K413") if dir>0. => (Style::Hood, true), // 774 s
+            // https://www.youtube.com/watch?v=Ym81vVETkzY&t=12s
+            // Sosa to Wonsi before the opening in 2018, 12, 45, 60, 78, 87,
+            // 96, 108, 117, 126 and 135 s. Sosaeul and Siheung Daeya were
+            // not seen. The screen of Sinhyeon may be split in two.
+            ("Ki","S16"|"S19"|"S20"|"S22"|"S23"|"S24"|"S25"|"S26"|"S27"|"S28") if dir>0. => (Style::Wide, false),
             _ => return None,
         };
         // Up to five screens each.
@@ -111,14 +120,9 @@ impl Bank {
         }
     }
 
-    /// How much higher than elsewhere the indicator hangs over the screens.
-    pub(crate) fn lift(c: &crate::course::Course, st: &Platform) -> f64 {
-        #[cfg(test)]
-        if super::BARE.get() {
-            return 0.;
-        }
-        let under = |b: Self| !b.apart && !matches!(b.style, Style::Status | Style::Grid | Style::Row);
-        if Self::select(&c.line.code, c.dir, &st.stop.code).is_some_and(under) { LIFT } else { 0. }
+    /// Whether the screens stand right under the indicator.
+    fn under(self) -> bool {
+        !self.apart && !matches!(self.style, Style::Status | Style::Grid | Style::Row)
     }
 
     /// Keep the stop indicator itself live. Mount the camera pair against
@@ -148,25 +152,28 @@ impl Bank {
 
     fn draw(self, b: &Batch, p: Vector3, yaw: f64, lod: Lod) {
         let f = Frame::new(b, p, yaw);
+        let low = self.under();
         match self.style {
-            Style::Cabinet | Style::Blue => cabinet(b, &f, self.base, lod, matches!(self.style, Style::Blue)),
+            Style::Cabinet | Style::Blue => cabinet(b, &f, self.base, lod, matches!(self.style, Style::Blue), low),
             Style::Status => status(b, &f, self.base, lod),
-            Style::Pair(_) | Style::Stack => post(b, &f, self.base, lod, self.style.screens()),
+            Style::Pair(_) | Style::Stack => post(b, &f, self.base, lod, self.style.screens(), low),
             Style::Grid => ceiling(b, &f, self.base, lod, 2),
             Style::Row => ceiling(b, &f, self.base, lod, 1),
             Style::Hung => hung(b, &f, self.base, lod),
             Style::Board => board(b, &f, self.base, lod, false),
             Style::Hood => board(b, &f, self.base, lod, true),
+            Style::Wide => wide(b, &f, self.base, lod),
         };
     }
 }
 
 // Euljiro 1-ga, 781 s, and Sindorim, 1750 s: screens in thin cases, one over
 // the other on a post at the end of the platform. Sizes are estimates.
-pub(super) fn post(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, screens: &[Split]) -> Vector3 {
-    let top = 1.86;
-    let low = top - 0.36 * (screens.len() - 1) as f64;
-    f.block(0., 1.02, -0.13, 0.07, 2.04, 0.07, 0x62696a);
+pub(super) fn post(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, screens: &[Split], low: bool) -> Vector3 {
+    let high = if low { UNDER } else { 2.04 };
+    let top = high - 0.18;
+    let last = top - 0.36 * (screens.len() - 1) as f64;
+    f.block(0., high / 2., -0.13, 0.07, high, 0.07, 0x62696a);
     f.block(0., 0.012, -0.13, 0.24, 0.024, 0.24, 0x545451);
     for (i, split) in screens.iter().enumerate() {
         let y = top - 0.36 * i as f64;
@@ -183,10 +190,10 @@ pub(super) fn post(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, screens: &[Spl
     }
     if lod == Lod::Near {
         // Terminal box and the cable down the post.
-        f.block(0., low - 0.42, -0.09, 0.16, 0.22, 0.08, 0x9a9b92);
-        f.block(0.045, (low - 0.5) / 2., -0.13, 0.018, low - 0.5, 0.018, 0x272929);
+        f.block(0., last - 0.42, -0.09, 0.16, 0.22, 0.08, 0x9a9b92);
+        f.block(0.045, (last - 0.5) / 2., -0.13, 0.018, last - 0.5, 0.018, 0x272929);
     }
-    v3(0.50, 2.05, 0.25)
+    v3(0.50, high + 0.01, 0.36)
 }
 
 /// One screen of w × h with its rim, the glass at z.
@@ -199,30 +206,40 @@ fn screen(b: &Batch, f: &Frame<'_>, seed: u32, split: Split, at: [f64; 3], size:
 // Gimpo Airport, 150 s, Gaehwasan, 279 s, and Banghwa, 420 s. Sizes are
 // estimates from the screens beside the 582 mm wide indicator.
 pub(super) fn ceiling(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, rows: u32) -> Vector3 {
+    let near = lod == Lod::Near;
+    if !near {
+        // One case for all the screens.
+        let high = rows as f64 * 0.34;
+        f.block(0., 2.09 + high / 2., -0.06, 0.87, high - 0.01, 0.09, 0x2b3032);
+    }
     for i in 0..rows * 2 {
         let (x, y) = ((i % 2) as f64 * 0.44 - 0.22, 2.26 + (rows - 1 - i / 2) as f64 * 0.34);
-        f.block(x, y, -0.06, 0.43, 0.33, 0.09, 0x2b3032);
+        if near {
+            f.block(x, y, -0.06, 0.43, 0.33, 0.09, 0x2b3032);
+        }
         screen(b, f, seed + i, Split::Single, [x, y, 0.], [0.39, 0.29]);
     }
     let top = 2.26 + (rows as f64 - 0.5) * 0.34;
-    for x in [-0.22, 0.22] {
-        f.block(x, (2.05 + top) / 2., -0.13, 0.04, top - 2.05, 0.04, 0x62696a);
-    }
-    f.block(0., 2.08, -0.13, 0.62, 0.05, 0.05, 0x62696a);
     f.block(0., 1.04, -0.17, 0.08, 2.08, 0.06, 0x62696a);
     // The table on a pale blue cabinet.
     f.block(0., 0.68, -0.08, 0.56, 1.36, 0.26, 0xa9c4c6);
-    f.block(0., 0.02, -0.08, 0.58, 0.04, 0.28, 0x545451);
     screen(b, f, seed + rows * 2, Split::Cars, [0., 1.16, 0.066], [0.44, 0.27]);
-    if lod == Lod::Near {
+    if near {
+        for x in [-0.22, 0.22] {
+            f.block(x, (2.05 + top) / 2., -0.13, 0.04, top - 2.05, 0.04, 0x62696a);
+        }
+        f.block(0., 2.08, -0.13, 0.62, 0.05, 0.05, 0x62696a);
+        f.block(0., 0.02, -0.08, 0.58, 0.04, 0.28, 0x545451);
         f.block(0., 1.366, -0.08, 0.58, 0.014, 0.28, 0x7f9698);
         f.face(0., 0.52, 0.051, 0.48, 0.80, 0x9ab6b8);
         f.block(0.19, 0.55, 0.055, 0.03, 0.09, 0.012, 0x55554e);
     }
     // The mirror for the driver on its orange post, away from the edge.
     f.block(0.44, 0.52, -0.17, 0.05, 1.04, 0.05, 0xd0622a);
-    f.block(0.44, 1.16, -0.16, 0.24, 0.30, 0.03, 0x3a3d3e);
-    f.panel(Mat::STEEL, 0.44, 1.16, -0.143, 0.21, 0.27, 0xc9d2d4);
+    if near {
+        f.block(0.44, 1.16, -0.16, 0.24, 0.30, 0.03, 0x3a3d3e);
+        f.panel(Mat::STEEL, 0.44, 1.16, -0.143, 0.21, 0.27, 0xc9d2d4);
+    }
     v3(1.12, top + 0.02, 0.33)
 }
 
@@ -241,7 +258,22 @@ pub(super) fn hung(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod) -> Vector3 {
         }
         f.block(0.045, 0.6, -0.11, 0.018, 1.1, 0.018, 0x1d1f20);
     }
-    v3(0.50, 2.28, 0.25)
+    v3(0.50, 2.28, 0.27)
+}
+
+// Seonbu, 108 s, and Choji, 117 s, seen in small frames. The screen is as
+// wide as the indicator right above it. Its height and the post are assumed.
+pub(super) fn wide(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod) -> Vector3 {
+    let y = UNDER - 0.2;
+    f.block(0., y, -0.04, 0.60, 0.40, 0.09, 0x33383a);
+    f.block(0., UNDER / 2., -0.12, 0.07, UNDER, 0.07, 0x7b8183);
+    f.block(0., 0.012, -0.12, 0.24, 0.024, 0.24, 0x545451);
+    screen(b, f, seed, Split::Single, [0., y, 0.02], [0.56, 0.35]);
+    if lod == Lod::Near {
+        f.block(0., UNDER + 0.005, -0.03, 0.62, 0.01, 0.12, 0x4a4f51);
+        f.block(0.045, 0.6, -0.12, 0.018, 1.1, 0.018, 0x1d1f20);
+    }
+    v3(0.62, UNDER + 0.01, 0.30)
 }
 
 // Chowol, 1062 s, and Gyeonggi Gwangju, 774 s. The upper screen is about
@@ -256,7 +288,9 @@ pub(super) fn board(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, hood: bool) -
         f.block(0., 2.00, 0.13, 0.66, 0.03, 0.32, 0x1a1c1e);
         for side in [-1., 1.] {
             f.block(side * 0.318, 1.75, 0.13, 0.024, 0.50, 0.32, 0x1a1c1e);
-            f.block(side * 0.318, 1.36, 0.05, 0.024, 0.30, 0.16, 0x1a1c1e);
+            if lod == Lod::Near {
+                f.block(side * 0.318, 1.36, 0.05, 0.024, 0.30, 0.16, 0x1a1c1e);
+            }
         }
         // The foot widens in steps.
         for (y, w, d) in [(0.11, 0.86, 0.46), (0.33, 0.78, 0.36), (0.55, 0.70, 0.26)] {
@@ -268,7 +302,7 @@ pub(super) fn board(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, hood: bool) -
             f.face(0., y, -0.018, 0.60, 0.008, 0x8d918f);
         }
     }
-    v3(if hood { 0.86 } else { 0.62 }, 2.10, 0.46)
+    v3(if hood { 0.86 } else { 0.62 }, 2.10, if hood { 0.62 } else { 0.21 })
 }
 
 // Hanyang Univ., 267 s, and Sungshin Women's University, 489 s. Three screens
@@ -277,36 +311,41 @@ pub(super) fn board(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, hood: bool) -
 // surveyed equipment size.
 // Local origin is on the platform under the guide centre, +Z faces the cab.
 const ROWS: [f64; 3] = [1.86, 1.46, 1.06];
-pub(super) fn cabinet(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, blue: bool) -> Vector3 {
+/// Right under the indicator, one close to the other to stay above the desk.
+const LOW_ROWS: [f64; 3] = [UNDER - 0.165, UNDER - 0.473, UNDER - 0.781];
+pub(super) fn cabinet(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, blue: bool, low: bool) -> Vector3 {
     let enamel = if blue { 0xd7d3bd } else { 0xb3b6b4 };
-    f.block(0., 1.049, -0.119, 0.590, 2.052, 0.320, enamel);
+    let (rows, high) = if low { (LOW_ROWS, UNDER) } else { (ROWS, 2.075) };
+    // The door fills what the screens leave.
+    let (door, tall) = if low { (0.355, 0.49) } else { (0.465, 0.710) };
+    f.block(0., (high + 0.023) / 2., -0.119, 0.590, high - 0.023, 0.320, enamel);
     f.block(0., 0.017, -0.12, 0.57, 0.034, 0.299, 0x545451);
     let screens = if blue { Style::Blue } else { Style::Cabinet }.screens();
-    for (y, (i, split)) in ROWS.into_iter().zip(screens.iter().enumerate()) {
+    for (y, (i, split)) in rows.into_iter().zip(screens.iter().enumerate()) {
         let screen = super::monitor::feed(b, seed + i as u32, *split, 0.);
         f.block(0., y, 0.043, 0.485, 0.304, 0.012, 0x393b37);
         f.panel(screen, 0., y, 0.050, 0.456, 0.265, 0xffffff);
     }
-    f.face(0., 0.465, 0.043, 0.552, 0.710, 0x565750);
-    f.face(0., 0.465, 0.044, 0.545, 0.702, enamel);
+    f.face(0., door, 0.043, 0.552, tall, 0x565750);
+    f.face(0., door, 0.044, 0.545, tall - 0.008, enamel);
     if lod == Lod::Near {
         // Quarter-turn latch, hinge leaves, louvred skirt and rain lip.
         f.block(-0.164, 0.326, 0.049, 0.039, 0.097, 0.011, 0x55554e);
         f.block(-0.164, 0.344, 0.056, 0.015, 0.050, 0.006, 0x999b95);
-        for y in [0.207, 0.713] {
+        for y in [0.207, door + tall / 2. - 0.107] {
             f.block(0.273, y, 0.044, 0.017, 0.057, 0.013, 0xa5a99f);
         }
         for j in -7..=7 {
             f.face(j as f64 * 0.025, 0.071, 0.043, 0.009, 0.042, 0x69685d);
         }
-        f.block(0., 2.078, -0.114, 0.60, 0.012, 0.337, 0xb7b5a8);
-        for y in ROWS {
+        f.block(0., high + 0.003, -0.114, 0.60, 0.012, 0.337, 0xb7b5a8);
+        for y in rows {
             for side in [-1., 1.] {
                 f.face(side * 0.235, y, 0.051, 0.007, 0.007, 0xa1a09b);
             }
         }
     }
-    v3(0.60, 2.085, 0.344)
+    v3(0.60, high + 0.01, 0.344)
 }
 
 // Samseong, 3240 s. Three stacked bezels and an outboard green lamp.
@@ -352,7 +391,7 @@ fn monitored_platforms_are_direction_specific() {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let kit = Surfaces::open();
     let mut left = None;
-    for (line, dir, want) in [("K2", -1., 37), ("K4", 1., 5), ("K1", -1., 1), ("K5", -1., 3), ("K8", 1., 4), ("Kh", 1., 2)] {
+    for (line, dir, want) in [("K2", -1., 37), ("K4", 1., 5), ("K1", -1., 1), ("K5", -1., 3), ("K8", 1., 4), ("Kh", 1., 2), ("Ki", 1., 10)] {
         let start = if dir > 0. || line == "K2" { 0 } else { db.route(line).stops.len() - 1 };
         let (plan, tracks) = departure(&db, line, start, dir, None, None);
         let c = Arc::new(Course::new(&plan.line, dir, &tracks));
@@ -366,7 +405,7 @@ fn monitored_platforms_are_direction_specific() {
             assert!(Bank::select(line, -dir, &st.stop.code).is_none());
             let b = Batch::new(&c, &kit, "platform");
             assert!(Bank::fit(&b, st, None).is_none());
-            crate::scene::stop_guide::fit_stop_guide(&b, st, Mat::PAINT, Some((Mat::LIGHT, crate::scene::geometry::WHITE)), Bank::lift(&c, st));
+            crate::scene::stop_guide::fit_stop_guide(&b, st, Mat::PAINT, Some((Mat::LIGHT, crate::scene::geometry::WHITE)));
             let mounted = Bank::fit(&b, st, Some(Mat::LIGHT)).unwrap();
             let model = b.finish();
             assert_eq!(mounted.base, bank.base);
@@ -454,10 +493,90 @@ fn monitored_platforms_are_direction_specific() {
             let expected = match &*code {
                 "415" | "416" => continue, // not recorded
                 "201" | "219" | "228" | "229" | "230" | "234" | "239" | "241" | "243" => true,
-                "419" | "510" | "K413" | "K414" => true,
+                // 354 s and 600 s of the recording of line 4.
+                "417" | "419" | "510" | "K413" | "K414" => true,
+                code if code.starts_with('S') => true,
                 _ => false,
             };
             assert_eq!(side == left, expected, "{code}");
         }
     }
+}
+
+/// The indicator and the screens of every station look at the cab, both while
+/// the train comes in and where it stops, in both directions of every line.
+/// Neither the indicator nor what stands under it may reach up into the lintel
+/// of the screen doors.
+#[test]
+fn indicators_and_screens_face_the_cab_everywhere() {
+    use crate::course::Course;
+    use crate::scene::geometry::WHITE;
+    use crate::scene::stop_guide::fit_stop_guide;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    // The indicator hung this high before any screens stood under it.
+    const LINTEL: f64 = 2.06;
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let kit = Surfaces::open();
+    let (mut count, mut screens, mut worst, mut wrong) = (0, 0, f64::INFINITY, vec![]);
+    for line in seoul_network(&db).iter() {
+        let key = &*line.code;
+        for dir in [1., -1.] {
+            let start = if dir > 0. || key == "K2" { 0 } else { line.stops.len() - 1 };
+            let (plan, tracks) = departure(&db, key, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let train = &c.line.train;
+            let eye = crate::train::crew_window::korean_eye(train);
+            for st in c.stations.iter().filter(|st| !st.absent) {
+                let b = Batch::new(&c, &kit, "platform");
+                fit_stop_guide(&b, st, Mat::PAINT, Some((Mat::LIGHT, WHITE)));
+                let bank = Bank::fit(&b, st, Some(Mat::LIGHT));
+                // Others stand clear of it: on their own posts, or behind the last screen door.
+                let apart = bank.is_some_and(|bank| !bank.under());
+                let model = b.finish();
+                let name = format!("{key} {dir:+} {} {}", st.stop.code, st.stop.name);
+                let floor = c.frame(indicator_distance(&c, st)).y + train.floor - 0.026;
+                // Stopped, and while the first numbers show.
+                let eyes = [0., 10., 20.].map(|back| {
+                    let at = c.frame(st.d - back + c.half_train - train.length / 2. - eye.z);
+                    let side = c.layout_sign(st.d) * eye.x;
+                    v3(at.x - at.dz * side, at.y + eye.y, at.z + at.dx * side)
+                });
+                for draw in &model.draws {
+                    let screen = model.signs.contains(&draw.material);
+                    // The lit panel is the one plane of its material.
+                    let crate::model::Shape::Standard(shape) = &draw.shape else { continue };
+                    let panel = draw.material == Mat::LIGHT && draw.range.is_none();
+                    for instance in &draw.instances {
+                        let m = instance.matrix();
+                        if !screen && !panel {
+                            continue;
+                        }
+                        let top = shape.vertices.iter().map(|v| v.p().apply_matrix4(m).y).fold(f64::NEG_INFINITY, f64::max) - floor;
+                        if (panel || !apart) && top > LINTEL {
+                            wrong.push(format!("{name}: {top:.2} m high"));
+                        }
+                        count += usize::from(panel);
+                        screens += usize::from(screen);
+                        let centre = *v3(0., 0., 0.).apply_matrix4(m);
+                        let out = *v3(0., 0., 1.).apply_matrix4(m).sub(centre);
+                        for (eye, back) in eyes.iter().zip([0, 10, 20]) {
+                            let ray = *eye.clone().sub(centre);
+                            let facing = out.dot(ray) / (out.length() * ray.length());
+                            worst = worst.min(facing);
+                            // 60 degrees off its normal.
+                            if facing < 0.5 {
+                                wrong.push(format!("{name}: {} at {back} m, {:.0} degrees", if panel { "indicator" } else { "screen" }, facing.acos().to_degrees()));
+                            }
+                        }
+                    }
+                }
+                for k in model.signs {
+                    kit.drop_sign(k);
+                }
+            }
+        }
+    }
+    println!("{count} indicators, {screens} screens, at worst {:.0} degrees", worst.acos().to_degrees());
+    assert!(count > 1000 && screens > 100, "{count} {screens}");
+    assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
 }
