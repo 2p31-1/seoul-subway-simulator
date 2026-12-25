@@ -151,7 +151,7 @@ pub fn draw_dongincheon(b: &Batch, st: &Platform, name: Option<Mat>) {
     let m = 12.;
     let span = 23.6;
     let at0 = 135.;
-    let edge = |i: f64, h: f64| LOW + 12.2 + h * (1. - js::pow((i / m * 2. - 1.), 2.));
+    let edge = |i: f64, h: f64| LOW + 12.2 + h * (1. - js::pow(i / m * 2. - 1., 2.));
     for i in js::range(0., m) {
         let a = at0 - span / 2. + span * i / m;
         let z = a + span / m;
@@ -179,16 +179,16 @@ pub fn dongincheon_north(f: &StreetFace) {
     let b = f.b;
     let (half, tall, back) = (4., 13.4, -6.2);
     let concrete = 0xb4b5b3;
-    f.slab(Mat::CEMENT, [-half, half], [back, 0.], [3.6, tall], concrete);
+    f.slab(Mat::BASE, [-half, half], [back, 0.], [3.6, tall], concrete);
     f.slab(Mat::BASE, [-half - 0.1, half + 0.1], [back, 0.12], [tall, tall + 0.35], 0xc3c4c1);
     for x in [-half + 0.25, half - 0.25] {
-        f.slab(Mat::CEMENT, [x - 0.25, x + 0.25], [back, 0.], [-1.2, 3.7], 0xa6a7a5);
+        f.slab(Mat::BASE, [x - 0.25, x + 0.25], [back, 0.], [-1.2, 3.7], 0xa6a7a5);
         f.slab(Mat::BASE, [x - 0.12, x + 0.12], [-0.4, 0.1], [tall, tall + 1.1], concrete);
     }
-    f.slab(Mat::CEMENT, [-half, half], [-0.4, 0.], [2.9, 3.7], 0x8f918f);
+    f.slab(Mat::BASE, [-half, half], [-0.4, 0.], [2.9, 3.7], 0x8f918f);
     f.slab(Mat::STEEL, [-half + 0.5, half - 0.5], [-3.4, -3.3], [-0.6, 2.9], 0x2a3033);
     f.slab(Mat::GRANITE, [-half, half], [-3.3, 1.8], [-0.5, 0.04], 0x9a9891);
-    f.slab(Mat::CEMENT, [-0.4, 0.4], [-0.7, -0.05], [-0.6, 2.9], 0xb9bab6);
+    f.slab(Mat::BASE, [-0.4, 0.4], [-0.7, -0.05], [-0.6, 2.9], 0xb9bab6);
     for x in [-2.3, 2.3] {
         f.glazing([x - 1.2, x + 1.2], -0.3, [0.05, 2.75], [1.2, 2.7], 0x6e8f8c, 0x5f6d6c);
     }
@@ -198,7 +198,7 @@ pub fn dongincheon_north(f: &StreetFace) {
     for x in [-half - 0.2, half - 0.15] {
         f.pole(Mat::PAINT, x, 1.4, [0., 3.75], 0.13, 0xe9ebeb);
     }
-    let name = cut_letters(b, "dongincheon-north", [2048., 256.], &[("동인천역  Dongincheon Stn. 東仁川   4 출입구", 0.5, 0.62, 0., 0x20242a)]);
+    let name = cut_letters(b, "dongincheon-north", [2048., 256.], &[("동인천역 Dongincheon Stn.  4 출입구", 0.5, 0.5, 0., 0x20242a)]);
     f.sign(name, -0.15, 1.72, 4.25, 7.9, 0.98);
     for x in [-2.6, 0., 2.6] {
         f.box_(Mat::LAMP, x, 0.9, 3.72, 0.3, 0.04, 0.3, 0xfff4da);
@@ -257,10 +257,10 @@ pub fn dongincheon_north(f: &StreetFace) {
     for o in [-1., 1.] {
         let x = o * half;
         for y in [5.4, 8.3, 11.2] {
-            f.slab(Mat::CEMENT, if o > 0. { [x, x + 0.75] } else { [x - 0.75, x] }, [back + 0.3, -0.6], [y - 0.3, y + 0.3], 0xc0c1be);
+            f.slab(Mat::BASE, if o > 0. { [x, x + 0.75] } else { [x - 0.75, x] }, [back + 0.3, -0.6], [y - 0.3, y + 0.3], 0xc0c1be);
         }
         for v in [back + 0.4, -3.3, -0.8] {
-            f.slab(Mat::CEMENT, if o > 0. { [x, x + 0.42] } else { [x - 0.42, x] }, [v - 0.2, v + 0.2], [3.4, 12.6], 0xaaaba8);
+            f.slab(Mat::BASE, if o > 0. { [x, x + 0.42] } else { [x - 0.42, x] }, [v - 0.2, v + 0.2], [3.4, 12.6], 0xaaaba8);
         }
     }
     // Hedge and fence along the foot of the bank.

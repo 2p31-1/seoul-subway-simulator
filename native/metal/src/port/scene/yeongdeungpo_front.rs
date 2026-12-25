@@ -100,7 +100,7 @@ pub fn front(b: &Batch, at: &dyn Fn(f64) -> f64, x: &dyn Fn(f64) -> f64, dir: f6
         }
     };
     // Tall slits between the bands, one storey high.
-    let slit = |t: f64, low: f64| block(Mat::BASE, [t - 0.42, t + 0.42], [WALL, WALL + 0.03], [low, low + 2.9], 0x4c6268);
+    let slit = |t: f64, low: f64| block(Mat::BASE, [t - 0.42, t + 0.42], [WALL, WALL + 0.14], [low, low + 2.9], 0x4c6268);
     for i in js::range(0., 5.) {
         let low = FIRST + i * STEP;
         if i < 4. {
@@ -144,7 +144,7 @@ pub fn front(b: &Batch, at: &dyn Fn(f64) -> f64, x: &dyn Fn(f64) -> f64, dir: f6
 
     // Blue letters over the topmost band.
     let name = cut_letters(b, "yeongdeungpo-front-name", [900., 220.], &[("영등포역", 0.36, 0.52, 0.18, 0x24468f), ("Yeongdeungpo Station", 0.82, 0.2, 0.02, 0x24468f)]);
-    b.face(name, at(SLOT[1] + 16.), x(WALL + 0.06), TOPS[1] - 1.9, 11.5, 2.8, dir * HALF, WHITE, 0.);
+    b.face(name, at(SLOT[1] + 16.), x(WALL + 0.06), TOPS[1] - 2.05, 15., 3.6, dir * HALF, WHITE, 0.);
 }
 
 #[cfg(test)]
@@ -154,8 +154,8 @@ mod tests {
     #[test]
     fn windows_end_under_the_roofs() {
         assert!(FIRST + 3. * STEP + BAND < TOPS[0]);
-        // The letters are 2.8 m high around 1.9 m under the edge.
-        assert!(FIRST + 4. * STEP + BAND < TOPS[1] - 1.9 - 1.4);
+        // The letters are 3.6 m high around 2.05 m under the edge.
+        assert!(FIRST + 4. * STEP + BAND < TOPS[1] - 2.05 - 1.8);
         assert!(LEFT + 27. < SLOT[0] - 16.);
         assert!(SLOT[1] + 19. < RIGHT - ROUND);
     }
