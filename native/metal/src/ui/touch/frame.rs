@@ -3,7 +3,7 @@
 use super::{
     draw::{Area, Draw, Edge, Label, Type, label, rgb, rgba, up, wrapped},
     reading::{Control, Reading},
-    trip::{Journey, Mode, Phase, Scene, Trip, View},
+    trip::{Journey, Mode, Phase, Scene, Talk, Trip, View},
 };
 use crate::{canvas::color::Color, core::pan::{self, Room}};
 
@@ -62,6 +62,8 @@ pub enum Sheet {
     Views,
     Cab,
     Menu,
+    /// What the control room can be asked.
+    Radio,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Press {
@@ -121,6 +123,9 @@ pub enum Part {
     Branch(usize),
     /// Repeat the order of the control room.
     Answer,
+    /// Ask or tell the control room this, or turn to the other page.
+    Topic(u8),
+    TopicPage,
     /// The background of a sheet or of a group of buttons.
     Panel,
 }
@@ -185,6 +190,8 @@ impl Cue {
 pub struct Pose {
     pub awake: bool,
     pub sheet: Option<Sheet>,
+    /// The list for the control room shows the reports.
+    pub reports: bool,
     /// In order of appearance.
     pub cues: Vec<Cue>,
     pub gripped: bool,
@@ -319,6 +326,7 @@ pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, rea
             Some(Sheet::Views) => b.views(),
             Some(Sheet::Cab) => b.cab(),
             Some(Sheet::Menu) => b.menu(),
+            Some(Sheet::Radio) => b.radio(),
             None => (),
         }
     }
@@ -564,6 +572,44 @@ impl Build<'_> {
             x += w + 7.;
         }
         self.free = y + tall + 6.;
+        self.timetable(x + 3., y, tall);
+    }
+    /// When the train has to be where, behind the clock at `x` and below it.
+    fn timetable(&mut self, x: f32, y: f32, tall: f32) {
+        let Some(times) = &self.read.times else { return };
+        let t = Type::new(12., 600.).line(tall.max(14.4)).tabular();
+        let (plain, strong) = (rgb(0xc9d8e6), rgb(0xeef4fb));
+        let part = |(name, value): &(&'static str, String)| {
+            let mut list = vec![];
+            if !name.is_empty() {
+                list.push((label(name, Type { weight: 400., ..t }), plain));
+            }
+            list.push((label(value, t), strong));
+            list
+        };
+        let mut lines: Vec<Vec<Vec<(Label, Color)>>> = vec![times.first.iter().map(part).collect(), times.second.iter().map(part).collect()];
+        lines[0].extend(times.late.iter().map(|(words, how)| vec![(label(words, t), how.color())]));
+        let (left, most) = self.upper();
+        let (mut x, mut y, high) = (x, y, tall.max(14.4) + 2.);
+        let mut fresh = false;
+        for (i, line) in lines.into_iter().filter(|l| !l.is_empty()).enumerate() {
+            if i > 0 && !fresh {
+                (x, y, fresh) = (left, y + high, true);
+            }
+            for part in line {
+                let wide = part.iter().map(|p| p.0.width + 4.).sum::<f32>() - 4.;
+                if !fresh && x + wide > left + most.min(340.) {
+                    (x, y, fresh) = (left, y + high, true);
+                }
+                for (l, color) in part {
+                    let w = l.width;
+                    self.text(l, x, y, color, true);
+                    x += w + 4.;
+                }
+                (x, fresh) = (x + 5., false);
+            }
+        }
+        self.free = y + high + 4.;
     }
     /// Clock, notice and frame counter below the next stop: each with its
     /// colour and the room before it.
@@ -589,6 +635,7 @@ impl Build<'_> {
             Sheet::Views => ("Camera", "시점"),
             Sheet::Cab => ("Gamepad2", "운전대"),
             Sheet::Menu => ("Ellipsis", "메뉴"),
+            Sheet::Radio => ("Radio", "무전"),
         };
         let at = Area::new(x, y, 44., 44.);
         let open = self.pose.sheet == Some(sheet);
@@ -614,6 +661,29 @@ impl Build<'_> {
         self.spot(Part::Toggle(sheet), at, true, name).on = Some(open);
     }
 
+    /// Room of the button for the radio.
+    fn third(&self) -> f32 {
+        if self.trip.talk.is_some() { 50. } else { 0. }
+    }
+    /// What the control room can be asked: few and low rows, for one thumb.
+    fn radio(&mut self) {
+        let Some(talk) = &self.trip.talk else { return };
+        let reports = self.pose.reports;
+        let mut list: Vec<_> = talk.page(reports).map(|t| (Part::Topic(t.id), t.label.clone(), !talk.busy)).collect();
+        if talk.turns(reports) {
+            list.push((Part::TopicPage, Talk::turn(reports).to_owned(), true));
+        }
+        let columns = if self.screen.short() { 3 } else { 2 };
+        let area = self.sheet(Sheet::Radio, list.len().div_ceil(columns) as f32 * 44. - 4.);
+        let w = (area.w - 4. * (columns - 1) as f32) / columns as f32;
+        for (i, (part, name, enabled)) in list.into_iter().enumerate() {
+            let (c, r) = ((i % columns) as f32, (i / columns) as f32);
+            let color = if part == Part::TopicPage { rgb(0x8fd0ff) } else { KEY_TEXT };
+            let b = Button { enabled, alpha: if enabled { 1. } else { 0.44 }, ..self.slab(part, &name, if part == Part::TopicPage { FAINT } else { KEY }, color) };
+            self.plate(&b, Area::new(area.x + c * (w + 4.), area.y + r * 44., w, 40.), None);
+        }
+        self.close();
+    }
     /// Messages, camera pad, speed and the sheet buttons, from below.
     fn left_column(&mut self) {
         let (s, lefty) = (self.screen, self.scene.lefty);
@@ -626,12 +696,15 @@ impl Build<'_> {
         let base = s.height - self.low;
         let mut y = base - 44.;
         // The row reaches 8 to the left of its content.
-        let x = if lefty { x1 - 94. } else { x0 - 8. };
+        let x = if lefty { x1 - 94. - self.third() } else { x0 - 8. };
         self.toggle(Sheet::Views, x, y);
         self.toggle(Sheet::Cab, x + 50., y);
+        if self.trip.talk.is_some() {
+            self.toggle(Sheet::Radio, x + 100., y);
+        }
         y -= 6.;
         y = self.speed(x0, x1, y);
-        let covered = matches!(self.pose.sheet, Some(Sheet::Views | Sheet::Cab));
+        let covered = matches!(self.pose.sheet, Some(Sheet::Views | Sheet::Cab | Sheet::Radio));
         if self.scene.view.flying() || self.scene.view.riding() {
             y = self.flight(x0, x1, y - 6., covered);
         }
@@ -1319,7 +1392,10 @@ impl Build<'_> {
         if names.is_empty() {
             return;
         }
-        let y0 = self.top + if s.tablet() { 128. } else { 112. };
+        let mut y0 = self.top + if s.tablet() { 128. } else { 112. };
+        if self.read.times.is_some() {
+            y0 = y0.max(self.free);
+        }
         let (left, most) = self.upper();
         let text = Type::new(13., 600.).line(16.9);
         let (mut x, mut y, mut line) = (left, y0, 0f32);
@@ -1419,20 +1495,22 @@ impl Build<'_> {
             Area::new(s.width - beside - w, y, w, tall)
         } else if s.short() {
             let (x0, x1) = if lefty {
-                (self.left + 64., s.width - self.right - 96.)
+                (self.left + 64., s.width - self.right - 96. - self.third())
             } else {
-                (self.left + 96., s.width - beside)
+                (self.left + 96. + self.third(), s.width - beside)
             };
-            let w = (x1 - x0).min(420.);
+            let w = (x1 - x0).min(if kind == Sheet::Radio { 340. } else { 420. });
             let tall = tall.min(s.height - self.top - self.low);
-            Area::new(if lefty { x0 } else { x1 - w }, s.height - self.low - tall, w, tall)
+            // The radio opens beside its button.
+            let left = lefty != (kind == Sheet::Radio);
+            Area::new(if left { x0 } else { x1 - w }, s.height - self.low - tall, w, tall)
         } else {
             let (x0, x1) = if lefty {
                 (self.left + 64., s.width - self.right)
             } else {
                 (self.left, s.width - beside)
             };
-            let w = (x1 - x0).min(if s.tablet() { 400. } else { 340. });
+            let w = (x1 - x0).min(if kind == Sheet::Radio { 256. } else if s.tablet() { 400. } else { 340. });
             let tall = tall.min(s.height - self.top - self.low - 180.);
             // The web keeps the room of its old button row below this one.
             let under = match (kind, self.trip.mode) {

@@ -247,7 +247,8 @@ impl Flight {
         self.yaw -= dx * 0.005;
         self.height = clamp(self.height + dy * 0.32, 3., 320.);
     }
-    /// `look` by a drag, which turns the eye the same way everywhere.
+    /// `look` by a drag or the arrow keys, which turn the eye the same way
+    /// everywhere.
     pub fn drag(&mut self, mode: FlightMode, dx: f64, dy: f64) {
         if mode == FlightMode::Drone && !self.sky {
             // On the tether in a tunnel the eye swings from side to side in

@@ -164,14 +164,12 @@ fn marks(lot: &Lot, path: &Path, [start, end]: Point) {
         let t = CROSSING + s * 2.9;
         lot.paint(path.at(t, 0.), path.yaw(t), 2. * HALF - 0.1, 1.5, 0xa8483c);
         for q in [-1.9, 0., 1.9] {
-            for i in 0..4 {
-                let along = t + s * (0.62 - 0.34 * i as f64);
-                let p = path.at(along, q);
-                let mut top = lot.on(p, 0.);
-                top.y += ROAD + 0.03;
-                let w = 0.2 + 0.36 * i as f64;
-                lot.b.block(Mat::BASE, top.x, top.y, top.z, w, 0.008, 0.34, LINE, path.yaw(along));
-            }
+            let at = |along: f64, q: f64| {
+                let mut top = lot.on(path.at(t + s * along, q), 0.);
+                top.y += ROAD + 0.034;
+                top
+            };
+            paved(lot.b, Mat::BASE, [at(-0.57, q - 0.64), at(-0.57, q + 0.64), at(0.7, q)], LINE);
         }
     }
 }

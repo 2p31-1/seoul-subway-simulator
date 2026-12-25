@@ -20,7 +20,7 @@ const YELLOW: f64 = rgb(0xffdb20);
 const SEAL: f64 = rgb(0x14181b);
 const STEEL: f64 = rgb(0xb9bec0);
 
-const BRUSHED: Finish = Finish::new([0.37, 0.49, 0.11, 2.]);
+pub const BRUSHED: Finish = Finish::new([0.37, 0.49, 0.11, 2.]);
 
 // type Mould=(depth?:number)=>Surface
 

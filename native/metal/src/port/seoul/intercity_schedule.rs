@@ -143,13 +143,15 @@ const OFFSETS: [(&str, f64); 9] = [
     ("광명", 18933.),
 ];
 pub fn supported(key: &str) -> bool {
-    key.starts_with("K1") || matches!(key, "Kc" | "Kf" | "Kh" | "KoS")
+    key.starts_with("K1") || matches!(key, "Kc" | "Kf" | "KfG" | "Kh" | "KoS")
 }
 fn in_corridor(one: bool, key: &str, line: &str) -> bool {
     if one {
         matches!(line, "경부선" | "호남선" | "전라선" | "장항선" | "경전선" | "동해선")
     } else if key == "Kh" {
         line == "중부내륙선"
+    } else if key == "KfG" {
+        line == "경춘선"
     } else {
         matches!(line, "중앙선" | "강릉선") || key == "Kf" && line == "경춘선"
     }
@@ -182,6 +184,11 @@ impl<'a> Positions<'a> {
             let jungnang = at.get("중랑").unwrap_or(f64::NAN);
             at.set("상봉", jungnang + 815.6 * c.dir);
         }
+        // From Kwangwoon University the locals come to Sangbong on another road,
+        // 4038 m beyond Cheongnyangni on that of the ITX-Cheongchun.
+        if key == "KfG" && let Some(sangbong) = at.get("상봉") {
+            at.set("청량리", sangbong - 4038. * c.dir);
+        }
         if key.starts_with("K1") {
             let origin = at.get("용산").unwrap_or_else(|| at.get("영등포").unwrap_or(f64::NAN) - YEONGDEUNGPO * c.dir);
             for (station, offset) in OFFSETS {
@@ -197,11 +204,51 @@ impl<'a> Positions<'a> {
     }
 }
 
+/// When a train runs through the stations it does not call at, on the lines
+/// where it shares the road with the locals. The published times have none of
+/// these. They come from trains that do call there, and were set so that trains
+/// pass where the timetable of the subway has a local stand for five minutes
+/// (docs/driving-signals.md).
+fn add_passes(key: &str, row: &Row, positions: &Positions, calls: &mut Vec<Call>) {
+    let time = |name: &str| row.stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    let Some(city) = time("청량리") else { return };
+    let down = matches!(row.stops[0].0, "행신" | "서울역" | "용산" | "청량리");
+    let way = if down { 1. } else { -1. };
+    let mut add = |name: &str, t: f64| {
+        if let Some(at) = positions.get(name).filter(|_| time(name).is_none()) {
+            calls.push(Call { at, time: t, pass: true });
+        }
+    };
+    if row.line == "경춘선" {
+        add("퇴계원", city + way * 930.);
+    } else {
+        add("상봉", city + if down { 330. } else { -430. });
+        // Beyond Jipyeong they call at one of these, so many seconds from Seowonju.
+        let far = [("서원주", 0.), ("만종", 150.), ("원주", 130.), ("횡성", 530.)];
+        let far = far.into_iter().find_map(|(name, more)| Some(time(name)? - way * more));
+        let share = if down { 0.58 } else { 0.6 };
+        let passed = far.map(|t| city + (t - city) * share);
+        if let Some(t) = passed {
+            add("양평", t);
+        }
+        let jipyeong = time("용문").map(|t| t + way * 160.).or(time("양평").map(|t| t + way * 455.)).or(passed.map(|t| t + way * 412.));
+        if let Some(t) = jipyeong.filter(|_| key == "Kc") {
+            add("지평", t);
+        }
+    }
+    calls.sort_by(|a, b| a.time.total_cmp(&b.time));
+}
+
 /// `gwangmyeong` is the centre of the KTX platforms there, on the K1G only.
 pub fn intercity_paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>) -> Vec<Path> {
+    paths(c, rows, gwangmyeong, true)
+}
+/// `through` adds the times at which trains pass stations on a shared road.
+fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> Vec<Path> {
     let key = c.line.code.as_str();
     let one = key.starts_with("K1");
-    let mut paths = vec![];
+    let mut paths: Vec<Path> = vec![];
+    let through = through && matches!(key, "Kc" | "Kf" | "KfG");
     if !supported(key) {
         return paths;
     }
@@ -262,6 +309,9 @@ pub fn intercity_paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>) -> Ve
                 calls.insert(0, pass);
             }
         }
+        if through {
+            add_passes(key, row, &positions, &mut calls);
+        }
         if calls.len() < 2 {
             continue;
         }
@@ -269,7 +319,16 @@ pub fn intercity_paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>) -> Ve
         if forward.abs() != 1. || calls.windows(2).any(|q| (q[1].at - q[0].at) * forward <= 0. || q[1].time <= q[0].time) {
             continue;
         }
-        paths.push(Path { number: row.number, kind, days: row.days, calls, forward, via_gm, stop_gm });
+        let mut days = row.days;
+        if through {
+            // Two trains coupled as far as Seowonju have a number each.
+            let same = |p: &&Path| p.forward == forward && p.calls.iter().any(|a| !a.pass && calls.contains(a));
+            paths.iter().filter(same).for_each(|p| days.0 &= !p.days.0);
+            if days.0 == 0 {
+                continue;
+            }
+        }
+        paths.push(Path { number: row.number, kind, days, calls, forward, via_gm, stop_gm });
     }
     paths
 }
@@ -428,7 +487,7 @@ pub(crate) mod tests {
             }
             // The record knows nothing of the ITX-Cheongchun or the trains from Suseo.
             let rows: Vec<Row> = ROWS.iter().filter(|r| r.line != "경춘선").cloned().collect();
-            let paths = intercity_paths(&course(input), &rows, input["gm"].some().map(Value::num));
+            let paths = paths(&course(input), &rows, input["gm"].some().map(Value::num), false);
             let at = |(p, times): (&Path, &Value)| {
                 let at = |t| intercity_position(&p.calls, p.forward, t).unwrap_or(-1e9);
                 Value::F64(times.nums().into_iter().map(at).collect())

@@ -34,14 +34,27 @@ struct Corridor {
     east: f64,
 }
 fn jungang(c: &Course) -> Option<Corridor> {
-    let gyeongchun = c.line.code == "Kf";
-    if !gyeongchun && c.line.code != "Kc" {
-        return None;
-    }
     let at = |code: &str| Some(c.stations.iter().find(|s| s.stop.code == code)?.d * c.dir);
     // Trains share the mains from Cheongnyangni. They come and go halfway,
     // out of sight of both platforms, not beside the one at Hoegi.
-    Some(Corridor { west: (at("K117")? + at("K118")?) / 2., east: if gyeongchun { at("K119")? + JUNGNANG_FORK } else { at("K121")? } })
+    let half = |a: &str, b: &str| Some((at(a)? + at(b)?) / 2.);
+    match c.line.code.as_str() {
+        // Before Jipyeong, where the locals turn back on a road of their own.
+        "Kc" => Some(Corridor { west: half("K117", "K118")?, east: half("K137", "K138")? }),
+        "Kf" => Some(Corridor { west: half("K117", "K118")?, east: at("K119")? + JUNGNANG_FORK }),
+        // The ITX-Cheongchun only, from where the roads have joined, out of
+        // sight of the platforms.
+        "KfG" => half("K121", "P122").map(|west| Corridor { west, east: west }),
+        // Those to Mungyeong leave at Bubal.
+        "Kh" => Some(Corridor { west: half("K409", "K410")?, east: half("K417", "K418")? }),
+        _ => None,
+    }
+}
+/// How far east the ITX-Cheongchun is on the way of the player: not as far as
+/// the platforms of Chuncheon, where the locals stand before they go back.
+fn chuncheon(c: &Course) -> Option<f64> {
+    let at = |code: &str| Some(c.stations.iter().find(|s| s.stop.code == code)?.d * c.dir);
+    matches!(c.line.code.as_str(), "Kf" | "KfG").then(|| Some((at("P139")? + at("P140")?) / 2.)).flatten()
 }
 
 /// The tunnel the GTX-A shares with the high speed trains from Suseo. Both
@@ -57,16 +70,18 @@ fn suseo(c: &Course) -> Option<Corridor> {
 #[derive(Clone, Copy, Debug)]
 pub struct Roads {
     jungang: Option<Corridor>,
+    chuncheon: Option<f64>,
     suseo: Option<Corridor>,
 }
 impl Roads {
     pub fn new(c: &Course) -> Self {
-        Self { jungang: jungang(c), suseo: suseo(c) }
+        Self { jungang: jungang(c), chuncheon: chuncheon(c), suseo: suseo(c) }
     }
-    /// From where to where along the player's way they share the mains.
-    pub fn corridor(&self, c: &Course) -> Option<(f64, f64)> {
+    /// From where to where along the player's way trains of a kind share the mains.
+    pub fn corridor(&self, c: &Course, kind: IntercityKind) -> Option<(f64, f64)> {
         let road = self.jungang?;
-        let (a, b) = (road.west * c.dir, road.east * c.dir);
+        let east = if kind == IntercityKind::Cheongchun { self.chuncheon? } else { road.east };
+        let (a, b) = (road.west * c.dir, east * c.dir);
         Some((js::max(0., js::min(a, b)), js::min(c.length, js::max(a, b))))
     }
     /// `intercityAxis`: `None` where no separate road is modelled.
@@ -75,15 +90,16 @@ impl Roads {
         let one = c.line.code.starts_with("K1");
         let clear = |x: f64, distance: f64| (distance >= 3.6).then_some(x);
         if path.kind == IntercityKind::Cheongchun {
-            // The Gyeongchun line has two tracks for all trains. One ahead of the
-            // player on the same track is never in sight; one going the other way
-            // takes the platform road where it calls and the through road elsewhere.
+            // The Gyeongchun line has two tracks for all trains. They take the
+            // platform road where they call and the through road elsewhere.
             let station = c.nearest(d);
             let calls = path.calls.iter().any(|q| !q.pass && (q.at - station.d).abs() < 1.);
             let aside = !calls && matches!(station.siding.as_deref(), Some("through" | "outer"));
             let x = if aside { siding_at(c, d) } else { 0. };
-            let within = self.jungang.is_some_and(|road| d * c.dir >= road.west);
-            return if path.forward < 0. { Some(gap_at(c, d) - x) } else { (x.abs() >= 3.6).then_some(x) }.filter(|_| within);
+            let at = d * c.dir;
+            let back = path.forward < 0.;
+            let within = self.jungang.is_some_and(|road| at >= road.west) && (back || self.chuncheon.is_some_and(|east| at <= east));
+            return within.then(|| if back { gap_at(c, d) - x } else { x });
         }
         if let Some(road) = self.suseo {
             // Two tracks for all trains: one ahead of the player on the same
@@ -122,13 +138,10 @@ impl Roads {
             // far as the shuttle takes over the rails.
             return gwangmyeong_yard::offset(c, road, d).filter(|x| js::min(x.abs(), (x - gap_at(c, d)).abs()) > 3.6);
         }
-        if c.tunnel(d) {
-            return None;
-        }
         let siding = station.siding.as_deref();
         if let Some(road) = self.jungang {
             let at = d * c.dir;
-            if at > road.east && c.line.code == "Kf" {
+            if at > road.east && c.line.code.starts_with("Kf") {
                 return None;
             }
             if at >= road.west && at <= road.east {
@@ -142,6 +155,9 @@ impl Roads {
                     (false, false) => gap_at(c, d),
                 });
             }
+        }
+        if c.tunnel(d) {
+            return None;
         }
         if code == "P155" && one {
             return suwon_main(c, station, d, down);
@@ -325,6 +341,9 @@ impl IntercityTraffic {
             let path = &self.paths[index];
             let planned = position_on_day(&path.calls, path.forward, path.days, clock);
             let held = signals.filter(|_| path.forward > 0.).and_then(|s| s.guest(index, sim.service_time()));
+            // It passes the player's own train at a stand.
+            let beside = held.and_then(|g| g.1);
+            let held = held.map(|g| g.0);
             // On the shared road only those that keep to the signals.
             let planned = planned.filter(|at| path.forward < 0. || !signals.is_some_and(|s| s.shares(*at)));
             let Some(at) = held.or(planned) else { continue };
@@ -365,12 +384,16 @@ impl IntercityTraffic {
                     }
                 }
                 let span = length * 0.35 * forward;
-                let Some(a) = self.roads.axis(c, path, center - span) else { continue };
-                let Some(b) = self.roads.axis(c, path, center + span) else { continue };
+                let axis = |d: f64| match beside {
+                    Some([from, to]) if d > from && d < to => Some(siding_at(c, d)),
+                    _ => self.roads.axis(c, path, d),
+                };
+                let Some(a) = axis(center - span) else { continue };
+                let Some(b) = axis(center + span) else { continue };
                 if (a - b).abs() > 3.5 {
                     continue;
                 }
-                if forward > 0. {
+                if forward > 0. && held.is_none() {
                     // Leave the road free for an express overtaking the player here.
                     let pass = c.track.service.as_ref().and_then(|s| s.times.get(&c.nearest(center).i));
                     let overtake = pass.and_then(|p| p.pass_at.filter(|t| *t != 0.).zip(p.leave.filter(|t| *t != 0.)));

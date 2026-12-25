@@ -6,7 +6,8 @@ use crate::js::{self, PI};
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
-use crate::scene::road_models::{RoadVehicle, road_body};
+use crate::scene::props::road_cars::standing;
+use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::{BARK, CROWNS, FOLIAGE};
 use crate::scene::street_finish::{ASPHALT, LED, MARKING, PAINTED, SIDEWALK, street_materials};
 use crate::scene::verge::{VergeLand, verge_land};
@@ -38,10 +39,6 @@ static TRIANGLE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     Arc::new(triangle.compute_vertex_normals().bound())
 });
 const CARS: Mat = mat("Seoul road vehicles");
-static BODIES: LazyLock<[Arc<Geometry>; 4]> = LazyLock::new(|| {
-    [(RoadVehicle::Sedan, true), (RoadVehicle::Suv, true), (RoadVehicle::Truck, false), (RoadVehicle::Van, false)]
-        .map(|(kind, car)| Arc::new(road_body(kind, car, None).bound()))
-});
 
 /// A smooth line on the map, measured from its first knot.
 pub struct Path {
@@ -318,10 +315,11 @@ impl<'a> Lot<'a> {
         }
         const PAINTS: [u32; 8] = [0xf0f1ef, 0xe4e6e6, 0x9ca1a4, 0x5b6165, 0x1f2326, 0x15181a, 0x34435a, 0x7c2b2a];
         let pick = rng.next();
-        let kind = if pick < 0.5 { 0 } else if pick < 0.86 { 1 } else if pick < 0.93 { 2 } else { 3 };
-        let color = if kind > 1 { 0xeceeee } else { PAINTS[(rng.next() * 8.) as usize] };
+        use RoadVehicle::*;
+        let kind = if pick < 0.5 { Sedan } else if pick < 0.86 { Suv } else if pick < 0.93 { Truck } else { Van };
+        let color = if matches!(kind, Truck | Van) { 0xeceeee } else { PAINTS[(rng.next() * 8.) as usize] };
         let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), yaw + (rng.next() - 0.5) * 0.03);
-        self.b.add(&BODIES[kind], CARS, Matrix4::new().compose(self.on(p, ROAD), turn, v3(1., 1., 1.)), color);
+        self.b.add(standing(kind), CARS, Matrix4::new().compose(self.on(p, ROAD), turn, v3(1., 1., 1.)), color);
     }
     /// Red pine of a street planting: a bare trunk below flat tufts.
     pub fn red_pine(&self, p: Point, h: f64, rng: &Random) {

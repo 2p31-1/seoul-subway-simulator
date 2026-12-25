@@ -1,11 +1,17 @@
 //! The streaming half of `RailWorld::advance`: which 60 m sections of track
 //! and which stations exist around the viewer.
 use crate::course::{Course, Platform};
+use crate::material::WEB_LOOK;
 use crate::scene::gwangmyeong_yard;
 use std::ops::RangeInclusive;
 
 /// Metres of track in one section.
 pub const SECTION: f64 = 60.;
+
+/// How far the track of a tunnel is built behind and ahead of the train, and
+/// the stations behind it. The air of the tunnels (`TUNNEL_AIR`) hides the rest.
+const TUNNEL: [f64; 2] = if WEB_LOOK { [105., 330.] } else { [420., 450.] };
+const PASSED: f64 = if WEB_LOOK { 290. } else { 560. };
 
 /// What to build and what to drop after the viewer has moved.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -70,8 +76,8 @@ impl Stream {
         }
         self.core = Some(core);
         let open = flying || c.line.code.starts_with('K') && !c.tunnel(d);
-        let back = ((c.half_train + if flying { 570. } else { 105. }) / SECTION).ceil();
-        let front = ((c.half_train + if open { 620. } else { 330. }) / SECTION).ceil();
+        let back = ((c.half_train + if flying { 570. } else if c.tunnel(d) { TUNNEL[0] } else { 105. }) / SECTION).ceil();
+        let front = ((c.half_train + if open { 620. } else { TUNNEL[1] }) / SECTION).ceil();
         let mut next = (core - back) as i64..=(core + front) as i64;
         // Whoever stands in the open station of Gwangmyeong looks deep into the
         // tunnels at both of its ends. Keep them as far as the eye can see, or the
@@ -92,7 +98,7 @@ impl Stream {
             let gone = if depot(c, st) {
                 (st.d - d).abs() > 1260.
             } else {
-                st.d < d - if flying { 740. } else { 340. } || st.d > d + 740.
+                st.d < d - if flying { 740. } else { PASSED + 50. } || st.d > d + 740.
             };
             if gone {
                 change.drop_stations.push(i);
@@ -103,7 +109,7 @@ impl Stream {
             let near = if depot(c, s) {
                 (s.d - d).abs() <= 1200.
             } else {
-                s.d >= d - if flying { 680. } else { 290. } && s.d < d + 680.
+                s.d >= d - if flying { 680. } else { PASSED } && s.d < d + 680.
             };
             if near && !self.stations.contains(&i) {
                 self.stations.push(i);

@@ -8,6 +8,44 @@ use crate::lines::{mix, smoothstep};
 type Shape = Vec<[f64; 2]>;
 /// 역마다 [하행, 상행]의 [앞, 뒤], 그리고 승강장 앞에서 본선과 대피선 사이의 거리.
 pub struct Loops(Vec<[[Shape; 2]; 2]>, Vec<Option<f64>>);
+/// 텅레일 끝에서 대피선이 휘어 나가는 곡선의 반지름. 12번에서 15번 분기기의 어림값이다. 추정.
+const LEAD: f64 = 400.;
+/// 표는 지도에 곧게 그린 선이라 본선과 비스듬히 만난 채 끝난다. 그대로 그리면 분기기에서
+/// 레일이 꺾인다. 끝을 본선까지 곧게 잇고, 앞뒤 `r` 안의 평균으로 바꾸면 직선과 본선에 모두
+/// 접하는 곡선이 된다. 그래서 텅레일 끝은 지도의 만나는 점보다 `r`만큼 바깥이다.
+fn eased(shape: &[[f64; 2]], apart: f64) -> Shape {
+    const FINE: f64 = 2.;
+    let n = shape.len();
+    let ([from, high], [near, low]) = (shape[n - 4], shape[n - 2]);
+    let slope = (high - low) / (near - from);
+    if slope <= 0. {
+        return shape.to_vec();
+    }
+    // 표는 거리가 작아지면 바로 0을 적어 마지막 칸이 짧거나 길다.
+    let meet = near + js::min(low / slope, 30.);
+    let line = |d: f64| {
+        let i = shape[..n - 1].partition_point(|r| r[0] <= d);
+        if i == 0 {
+            1.
+        } else if i == n - 1 {
+            js::max(0., low * (1. - (d - near) / (meet - near)))
+        } else {
+            let ([a, p], [b, q]) = (shape[i - 1], shape[i]);
+            mix(p, q, (d - a) / (b - a))
+        }
+    };
+    let r = js::max(5., js::min(20., LEAD * slope * apart / 2.));
+    let start = js::max(shape[0][0], meet - 4. * r);
+    let mut out: Shape = shape[..n - 1].iter().copied().filter(|p| p[0] < start).collect();
+    let steps = ((meet + r - start) / FINE).ceil() as i32;
+    for k in 0..=steps {
+        let d = mix(start, meet + r, f64::from(k) / f64::from(steps));
+        let wide = r * smoothstep(start, js::max(start + r, meet - 2. * r), d);
+        let mean = (0..20).map(|j| line(d + wide * ((f64::from(j) + 0.5) / 10. - 1.))).sum::<f64>() / 20.;
+        out.push([d, if k == steps { 0. } else { mean }]);
+    }
+    out
+}
 impl Loops {
     pub fn read(c: &Course, text: &str) -> Self {
         let mut out: Vec<[[Shape; 2]; 2]> = c.stations.iter().map(|_| Default::default()).collect();
@@ -28,6 +66,11 @@ impl Loops {
             } else if let Some((i, road, side)) = place {
                 let pair = |p: &str| p.split_once(':').and_then(|(u, v)| Some([u.parse().ok()?, v.parse().ok()?]));
                 out[i][road][side] = line.split(' ').map(|p| pair(p).expect("a distance and a share")).collect();
+            }
+        }
+        for (roads, apart) in out.iter_mut().zip(&apart) {
+            for shape in roads.iter_mut().flatten().filter(|s| s.len() > 4) {
+                *shape = eased(shape, apart.unwrap_or(12.));
             }
         }
         Self(out, apart)
@@ -81,6 +124,20 @@ mod tests {
     use crate::scene::turnout::{far_turnout_end, turnout_end};
     use crate::scene::way::{far_siding_at, gap_at, siding_at};
     use crate::seoul::network::{Database, departure_of};
+    /// 표의 끝이 비스듬해도 대피선은 텅레일에서 꺾이지 않고, 곧은 부분의 자리는 그대로다.
+    #[test]
+    fn a_loop_leaves_the_main_line_in_a_bend() {
+        let table: Vec<[f64; 2]> = (0..=20).map(|i| [90. + 10. * f64::from(i), (1. - f64::from(i) / 20.).max(0.)]).collect();
+        let out = super::eased(&table, 12.);
+        // 200 m에 12 m, 곧 3.4도로 만난다. 반지름 400 m의 접선 길이는 12 m다.
+        assert!((out.last().unwrap()[0] - 302.).abs() < 0.1);
+        let angle = |w: &[[f64; 2]]| 12. * (w[0][1] - w[1][1]) / (w[1][0] - w[0][0]);
+        let turns: Vec<f64> = out.windows(3).filter(|w| w[2][0] - w[1][0] < 2.1).map(|w| (angle(&w[..2]) - angle(&w[1..])).abs()).collect();
+        assert!(turns.iter().all(|t| *t < 0.0075), "{turns:?}");
+        assert!(angle(&out[out.len() - 2..]) < 0.005);
+        let middle = out.iter().find(|p| (p[0] - 255.).abs() < 1.5).unwrap();
+        assert!((12. * middle[1] - 12. * (290. - middle[0]) / 200.).abs() < 0.03);
+    }
     /// 대피선은 승강장에서 멀어질수록 본선에 다가가고, 자기 분기기에서 꼭 본선에 닿는다.
     #[test]
     fn every_loop_closes_at_its_own_toe() {

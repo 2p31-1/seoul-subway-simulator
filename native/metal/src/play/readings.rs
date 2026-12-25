@@ -115,6 +115,21 @@ pub fn trip(sim: &Simulation, clock: f64) -> trip::Trip {
         notch: sim.notch,
         reverser: sim.reverser as i32,
         reverser_free: sim.reverser_free(),
+        timing: sim.timing().map(|t| trip::Timing {
+            station: t.station,
+            stops: t.stops,
+            arrive: t.arrive,
+            dwell: t.dwell,
+            close: t.close,
+            depart: t.depart,
+            late: t.late,
+            estimated: t.estimated,
+        }),
+        // Passengers do not call the control room.
+        talk: (sim.radio.is_some() && sim.mode == Mode::Drive).then(|| {
+            let topics = sim.asks().into_iter().map(|a| trip::Topic { id: a as u8, label: a.label().into(), report: a.report() });
+            trip::Talk { busy: sim.asking().is_some(), topics: topics.collect() }
+        }).filter(|t| !t.topics.is_empty()),
         auto_doors: sim.auto_doors,
         buzzer: sim.buzzer,
         dwell: sim.dwell,

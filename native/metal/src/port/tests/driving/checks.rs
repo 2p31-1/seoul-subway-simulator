@@ -102,6 +102,8 @@ fn drive(s: &mut Simulation, haste: Haste, seconds: f64, tell: bool) -> Tally {
                     .entry(format!("{:?}", s.phase))
                     .and_modify(|n| *n += 1)
                     .or_insert(1);
+                let st = s.course.before(s.position);
+                println!("    {:?} at {} {:+.0} m: {:.0} km/h, line {:.0}, {:?}", s.phase, st.stop.name, s.position - st.d, s.velocity(), s.line_speed(), s.derailment);
                 break;
             }
             _ => {}

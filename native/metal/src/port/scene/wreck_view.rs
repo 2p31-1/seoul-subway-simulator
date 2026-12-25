@@ -116,6 +116,8 @@ pub fn wreck_eye(mode: WreckMode, c: &Course, wreck: &Wreck, site: Site, t: f64,
     }
     if wreck.closed {
         // Between the walls: from the roof of the tunnel, or beside the track.
+        // No farther round than to the side, where the way would turn back.
+        let turn = clamp(turn, -js::PI / 2., js::PI / 2.);
         // The front of the train, now or where it will stop.
         let front = |moment: f64| wreck.pose(0, moment, width).point(0., height * 0.5, -c.length_of_car / 2.);
         let now = front(t);

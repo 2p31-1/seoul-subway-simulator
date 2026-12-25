@@ -20,7 +20,16 @@ pub mod km;
 pub mod ko;
 pub mod kp;
 mod pilot;
-use super::{fleet::TrainSpec, geometry::CoachMesh, shell::CarSpace};
+use super::{
+    fleet::TrainSpec,
+    geometry::{ALLOY, CoachMesh, Finish, PAINT},
+    shell::CarSpace,
+};
+
+/// Everything the outside of a cab is painted or made of. `CoachMesh::line_inside`
+/// puts a lining behind these, so a coat of its own has to be added here.
+pub const COATS: [Finish; 9] =
+    [PAINT, ALLOY, k3::FASCIA, k3::STAINLESS, k7::FINISH, k9::SATIN, k9::LACQUER, kc::SILVER, kd::BRUSHED];
 
 macro_rules! models {
     ($($code:literal $name:ident),+ $(,)?) => {

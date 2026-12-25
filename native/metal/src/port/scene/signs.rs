@@ -163,7 +163,8 @@ pub struct Signs {
     pub name: SignKey,
     opposite: SignKey,
     /// Both names again on the face towards the middle of a paired island. So do
-    /// the two edges of an island between a main and a refuge track (353).
+    /// the two edges of an island between a main and a refuge track (353), and
+    /// the backs of boards over the middle of a side platform.
     inward: Option<[SignKey; 2]>,
     pub plaque: Option<Arc<Panel>>,
     pub column: Option<Arc<Panel>>,
@@ -1281,7 +1282,10 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
     let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && code == "K120");
     let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge;
-    let inward = paired.then(|| {
+    // Korail hangs the board of a side platform between the columns, so it is
+    // read from the railing as well (218 and 640 Oksu, 33405 Sangcheon).
+    let hung = korail && st.outside && st.layout.as_deref() != Some("island") && ["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l));
+    let inward = (paired || hung).then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
             m.make("reverse-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.next.as_ref(), a.prev.as_ref())),
@@ -1381,7 +1385,9 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let yongsan_transfer = m.make_if(oksu_rail, "transfer-notice", (480, 736), PLAIN, Art::yongsan_transfer);
     let map = m.make("map", (2048, 512), 0.79, Art::map);
     let led = m.boxed("led", 1280, 360, 1.05, led);
-    let far_led = across.then(|| {
+    // Stations without a lane still have a board over the track of the trains back.
+    let alone = korail && st.outside && !crate::seoul::map::has_far(line);
+    let far_led = (across || alone).then(|| {
         let board = FarBoard::new(c, st, korail);
         m.boxed("led-back", 1280, 360, 1.05, Box::new(move |p| board.paint(p)))
     });

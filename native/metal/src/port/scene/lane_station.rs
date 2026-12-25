@@ -3,6 +3,7 @@
 use crate::course::{Course, Platform};
 use crate::scene::other_lines::{Others, apart};
 use crate::scene::platform_access::Face;
+use crate::scene::stop_guide::indicator_distance;
 use crate::scene::turnout::lone_road;
 use crate::js;
 use crate::seoul::eungam::approach;
@@ -169,9 +170,16 @@ pub fn calls(c: &Course, st: &Platform) -> bool {
     c.track.service.as_ref().is_none_or(|t| t.times.contains_key(&st.i))
 }
 /// Whether two trains stop with their heads at the same spot, so that one sign serves both.
+/// The courses of two trains on one road differ by up to a metre or two in a bend or beside
+/// a loop. Signs that close would stand in front of each other.
 pub fn same_head(a: (&Course, &Platform), b: (&Course, &Platform)) -> bool {
+    const CLOSE: f64 = 2.5;
     let [p, q] = [a, b].map(|(c, st)| c.frame(st.d + c.half_train));
-    (p.x - q.x).hypot(p.z - q.z) < 0.5
+    let [m, n] = [a, b].map(|(c, st)| {
+        let d = indicator_distance(c, st);
+        c.place(d, st.side * st.edge * c.layout_sign(d), 0.)
+    });
+    (p.x - q.x).hypot(p.z - q.z) < 0.5 || p.dx * q.dx + p.dz * q.dz > 0. && (m.x - n.x).hypot(m.z - n.z) < CLOSE
 }
 /// The trains on the opposite road and their platform, where both directions
 /// share the station. Their stop signs stand there for either train.
@@ -180,4 +188,50 @@ pub fn facing(c: &Arc<Course>, st: &Platform) -> Option<(Arc<Course>, Platform)>
     stand.on_lane()?;
     let Stand { home, st, .. } = if stand.home.mirrored() { stand } else { stand.turned()? };
     Some((home.course, st))
+}
+
+/// Trains of one length that run the same way along one platform edge stop
+/// with their heads at one spot. A sign for each, a little apart, would hide
+/// the lit indicator behind one that is out.
+#[test]
+fn trains_of_one_platform_share_a_stop_sign() {
+    use crate::seoul::network::{Database, departure, seoul_network};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let (mut pairs, mut wrong) = (0, vec![]);
+    for line in seoul_network(&db).iter() {
+        let key = &*line.code;
+        for dir in [1., -1.] {
+            let start = if dir > 0. || key == "K2" { 0 } else { line.stops.len() - 1 };
+            let (plan, tracks) = departure(&db, key, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for st in c.stations.iter().filter(|st| !st.absent) {
+                let place = |c: &Course, st: &Platform| {
+                    let d = indicator_distance(c, st);
+                    let f = c.frame(d);
+                    (c.place(d, st.side * st.edge * c.layout_sign(d), 0.), [f.dx, f.dz])
+                };
+                let (own, way) = place(&c, st);
+                for (guest, at) in guests(&c, st) {
+                    let (its, its_way) = place(&guest, &at);
+                    if way[0] * its_way[0] + way[1] * its_way[1] < 0. || guest.half_train != c.half_train {
+                        continue;
+                    }
+                    let (x, z) = (its.x - own.x, its.z - own.z);
+                    let (along, across) = (x * way[0] + z * way[1], x * way[1] - z * way[0]);
+                    if js::abs(across) > 1. || js::abs(along) > 6. {
+                        continue;
+                    }
+                    pairs += 1;
+                    if js::abs(along) > 0.5 {
+                        println!("{key} {dir:+} {} {}: {} {along:+.2} m along, {across:+.2} m across", st.stop.code, st.stop.name, guest.line.code);
+                    }
+                    if !same_head((&c, st), (&guest, &at)) {
+                        wrong.push(format!("{key} {dir:+} {} {}: {} {along:+.2} m", st.stop.code, st.stop.name, guest.line.code));
+                    }
+                }
+            }
+        }
+    }
+    println!("{pairs} pairs");
+    assert!(wrong.is_empty(), "{} of {pairs}: {wrong:#?}", wrong.len());
 }

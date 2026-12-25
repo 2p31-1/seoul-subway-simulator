@@ -77,6 +77,7 @@ fn main() -> Result<(), String> {
                 eye: &world.view.eye,
                 lighting: &world.lighting,
                 weather: &world.weather,
+                glass: None,
                 seconds: game.sim.elapsed,
                 mirror: world.reflection.mirror.as_ref(),
                 feed: world.feed.as_ref(),
