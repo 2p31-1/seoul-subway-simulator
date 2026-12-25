@@ -854,8 +854,9 @@ type Side<'a> = &'a dyn Fn(f64) -> Option<[f64; 3]>;
 /// `o`의 옆을 `side`만큼 떨어져 달리는 선로를 `c`의 거리로 옮긴다.
 fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], side: Side, keep: &dyn Fn(&Point) -> bool) -> Vec<Road> {
     let far = reach(c, o);
-    // 약 48도까지.
-    let (least, jump) = if crossing(c, o) || parting(c, &c.line.code, &o.line.code) { (0.67, 5.) } else { (ALONG, 2.) };
+    // 약 48도까지. 망우를 지나 굴로 드는 경춘선에서 경의중앙선은 어귀 앞에서 20도 넘게 벌어진다.
+    let mangu = c.line.shared && matches!((&*c.line.code, &*o.line.code), ("Kf" | "KfG", "Kc"));
+    let (least, jump) = if mangu || crossing(c, o) || parting(c, &c.line.code, &o.line.code) { (0.67, 5.) } else { (ALONG, 2.) };
     let heading = |u: f64| {
         let at = |u: f64| side(u).filter(|_| crossing(c, o)).map(|[x, ..]| o.place(u, x, 0.));
         let (p, q) = (at(u - 1.)?, at(u + 1.)?);
