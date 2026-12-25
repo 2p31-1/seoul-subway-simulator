@@ -31,7 +31,7 @@ use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
 use super::other_lines::{along, dug, on_other_rails, parted_mapped, under_flyover};
-use super::pits::{Pit, cut, pits};
+use super::pits::{Pit, cut, mouth_pits, pits};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
@@ -782,7 +782,9 @@ impl Ground {
         let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
         let blocks = heights.raster.keys().flat_map(around).map(|k| (k, OnceLock::new())).collect();
         let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![] };
-        out.pits = pits(course, |x, z| out.ground(x, z));
+        let mut holes = pits(course, |x, z| out.ground(x, z));
+        holes.extend(mouth_pits(course, &portals(course), |x, z| out.ground(x, z)));
+        out.pits = holes;
         out
     }
     fn node(&self, i: i32, j: i32) -> f64 {
