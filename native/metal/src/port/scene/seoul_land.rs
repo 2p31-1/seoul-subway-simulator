@@ -53,6 +53,7 @@ use super::stations::sindun::walled_cut;
 use super::byeongjeom_dive::{crossed, trench};
 use super::sunk_beside::in_ramp;
 use super::byeongjeom_yard::{under_portals, yard_portals};
+use super::underpass::{buried, underpasses};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
@@ -918,7 +919,7 @@ pub fn rail_pier_clear(roads: &RoadNetwork, yards: &Yards, x: f64, z: f64, radiu
     };
     cells(x, z, radius + 50.).all(|cell| {
         roads.cell(cell).map(|id| &roads[id]).all(|r| {
-            ignore_paths && r.forward == 0. && r.is_campus() || clear([r.x, r.z, r.u, r.v], r.width)
+            buried(r) || ignore_paths && r.forward == 0. && r.is_campus() || clear([r.x, r.z, r.u, r.v], r.width)
         }) && yards.get(&cell).is_none_or(|rows| rows.iter().all(|row| clear(*row, 4.)))
     })
 }
@@ -965,6 +966,7 @@ impl LandData {
                 let ways = read_ways(&read("data/seoul-campus.json")?).map_err(|e| e.to_string())?;
                 let mut streets = RoadNetwork::new(Arc::new(RoadMap::open()));
                 campus_network(&mut streets, &ways);
+                underpasses(&mut streets);
                 Ok::<_, String>(streets)
             });
             let grids = s.spawn(|| (pack::raster(), pack::yards(), pack::towers()));
@@ -1125,6 +1127,11 @@ impl SeoulLand {
     /// Open the ground at the entrances that can have real stairs.
     fn dig(&mut self) {
         use super::{stair_pit, subway_entrances};
+        // 지하차도로 내려가는 길.
+        let ramps = super::underpass::wells(&self.grade, &|x, z| self.surface.ground(x, z));
+        for corners in ramps {
+            self.surface.add_well(corners);
+        }
         for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
             let corners = stair_pit::outline(e);
             if !self.on_street(&corners) && subway_entrances::opens(self, &self.course.line.code, e) {
@@ -1140,7 +1147,7 @@ impl SeoulLand {
         let point = |s: f64, t: f64| [0, 1].map(|k| (a[k] + (b[k] - a[k]) * s) * (1. - t) + (d[k] + (c[k] - d[k]) * s) * t);
         let points: Vec<_> = steps().flat_map(|s| steps().map(move |t| (s, t))).map(|(s, t)| point(s, t)).collect();
         let around = cells(a[0], a[1], 60.).flat_map(|cell| self.roads.corrected(cell));
-        around.map(|id| &self.roads[id]).filter(|r| !r.bridge && r.length() > 0.5).any(|r| {
+        around.map(|id| &self.roads[id]).filter(|r| !r.bridge && !buried(r) && r.length() > 0.5).any(|r| {
             let (length, dx, dz) = (r.length(), r.u - r.x, r.v - r.z);
             points.iter().any(|[x, z]| {
                 let t = js::max(0., js::min(1., ((x - r.x) * dx + (z - r.z) * dz) / (length * length)));
@@ -1193,7 +1200,7 @@ impl SeoulLand {
         let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
         for id in cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
             let r = &self.roads[id];
-            if r.width < 6. || r.bridge || r.is_campus() {
+            if r.width < 6. || r.bridge || r.is_campus() || self.grade.trenches.contains_key(&id) {
                 continue;
             }
             let (dx, dz) = (r.u - r.x, r.v - r.z);
@@ -1221,7 +1228,7 @@ impl SeoulLand {
         for id in cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
             let r = &self.roads[id];
             let length = r.length();
-            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || length < 1. {
+            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || length < 1. || self.grade.trenches.contains_key(&id) {
                 continue;
             }
             let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);

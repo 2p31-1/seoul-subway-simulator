@@ -7,12 +7,13 @@ use super::magok::banghwa_deck;
 use super::oksu_bank::oksu_road_level;
 pub use super::road_network::*;
 use super::road_layers::{STOREY, beneath, storeys, unjoined};
-use super::road_over::{FLUSH, OVER, ROOF_END, ROOF_ROOM, SideTracks, under};
+use super::road_over::{DOWN, FLUSH, OVER, ROOF_END, ROOF_ROOM, SideTracks, under};
 use super::road_rail::{at_crossing, level_node};
 use super::seoul_bridges::metro_deck_level;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
+use super::underpass::{Trench, buried, mouth_level, trenches};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
@@ -177,6 +178,8 @@ pub struct RoadGrade {
     heights: HashMap<Node, f64>,
     solved: HashMap<RoadId, Grade>,
     cuts: HashMap<Cell, OnceLock<Cuts>>,
+    /// 지하차도와 그리로 내려가는 토막. 땅을 넓게 깎는 대신 옹벽 사이만 판다.
+    pub trenches: HashMap<RoadId, Trench>,
 }
 impl RoadGrade {
     pub fn new(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, roads: Arc<RoadNetwork>) -> Self {
@@ -184,8 +187,9 @@ impl RoadGrade {
     }
     /// The same with the side tracks of the map, which the bridges span too.
     pub fn over(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, tracks: SideTracks, roads: Arc<RoadNetwork>) -> Self {
-        let mut grade = Self { course, clearance, tracks, roads, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new() };
+        let mut grade = Self { course, clearance, tracks, roads, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new(), trenches: HashMap::new() };
         grade.solve();
+        grade.trenches = trenches(&grade, &grade.nearby());
         grade
     }
     /// Whether the middle of the road runs across the line, not along it.
@@ -214,6 +218,9 @@ impl RoadGrade {
         let c = &*self.course;
         let length = r.length();
         let mut roof = (self.clearance)((x + u) / 2., (z + v) / 2., w, length, -js::atan2(u - x, v - z));
+        if buried(r) {
+            return self.beneath_rails(r, roof);
+        }
         // Streets that really cross the line at grade.
         let level = if bridge { [None; 2] } else { [level_node(c, x, z), level_node(c, u, v)] };
         if level.iter().any(Option::is_some) {
@@ -377,6 +384,24 @@ impl RoadGrade {
             0.115
         };
         Edge { initial: Grade { a, b, upper, overpass, roof }, ends, drop: length * rate }
+    }
+    /// 철길 밑의 지하차도. 레일과 옆 선로에서 버스와 천장이 들어갈 만큼 내려간다.
+    fn beneath_rails(&self, r: &Road, roof: f64) -> Edge {
+        // 천장과 그 위의 흙에 더 내줄 깊이. 어림이다.
+        const MORE: f64 = 0.55;
+        let length = r.length();
+        let bed = self.tracks.below((r.x + r.u) / 2., (r.z + r.v) / 2., r.width, length, -js::atan2(r.u - r.x, r.v - r.z));
+        let mut cap = f64::INFINITY;
+        if roof != f64::NEG_INFINITY {
+            cap = roof - under(&self.course) - MORE;
+        }
+        if bed != f64::NEG_INFINITY {
+            cap = js::min(cap, bed - DOWN - MORE);
+        }
+        let level = |x: f64, z: f64| mouth_level(&*self.ground, r, x, z).unwrap_or(0.);
+        let (a, b) = (level(r.x, r.z), level(r.u, r.v));
+        let ends = [a, b].map(|y| Point { local: false, base: y, cap, ..Point::default() });
+        Edge { initial: Grade { a: js::min(a, cap), b: js::min(b, cap), upper: false, overpass: false, roof }, ends, drop: length * 0.03 }
     }
     /// The roads near the line, each once, in a fixed order: bridges far
     /// from the track first, then the cells along it.
@@ -617,7 +642,7 @@ impl RoadGrade {
         };
         for id in cells(u).flat_map(|i| cells(v).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
             let Some(grade) = self.solved.get(&id) else { continue };
-            if grade.blocked() {
+            if grade.blocked() || self.trenches.contains_key(&id) {
                 continue;
             }
             let r = &self.roads[id];

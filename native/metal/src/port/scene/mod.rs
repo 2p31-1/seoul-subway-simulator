@@ -153,6 +153,7 @@ pub mod road_flow;
 pub mod road_grade;
 pub mod road_junction;
 pub mod road_layers;
+pub mod underpass;
 pub mod road_meet;
 pub mod road_models;
 pub mod road_network;

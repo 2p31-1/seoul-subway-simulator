@@ -496,7 +496,7 @@ impl FarCorridor {
         };
         // The large bridges remain owned by the dedicated Han models
         // or the medium-distance deck pass. Never draw a duplicate slab.
-        if level != own || bridge && w >= 7. || far_bridge_deck(road, &self.course) {
+        if level != own || super::underpass::buried(road) || bridge && w >= 7. || far_bridge_deck(road, &self.course) {
             return;
         }
         let length = road.length();
