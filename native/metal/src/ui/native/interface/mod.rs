@@ -330,6 +330,9 @@ struct Finger {
     from: [f32; 2],
     /// It no longer presses anything.
     far: bool,
+    /// Moves the knob of a bar. A finger has to go across first, else it may
+    /// be about to pull the sheet along.
+    slides: bool,
     /// Has the list which moves, and whether it already pulls that along.
     holds: bool,
     pulls: bool,
@@ -1497,11 +1500,11 @@ impl Interface {
                 if let Some(list) = self.pan.as_ref().map(|m| m.list).filter(|_| stops) {
                     self.take(list);
                 }
-                self.held.push(Finger { id, act, x, y, way, touch, from: [x, y], far: stops, holds: stops, pulls: false, trace: Trace::new(time, y) });
+                self.held.push(Finger { id, act, x, y, way, touch, from: [x, y], far: stops, slides: !touch, holds: stops, pulls: false, trace: Trace::new(time, y) });
                 self.hands.held = act.filter(|_| !stops);
                 match act {
                     // The knob follows the pointer once that moves.
-                    Some(Act::Slide(b)) if self.on_knob(b, x, y) => (),
+                    Some(Act::Slide(b)) if touch || self.on_knob(b, x, y) => (),
                     Some(Act::Slide(b)) => self.slide(b, x),
                     Some(Act::Query | Act::Word(_)) => self.focus_on(any, [x, y], false),
                     Some(time @ (Act::StartTime | Act::TrainTime | Act::SceneTime)) => {
@@ -1538,7 +1541,7 @@ impl Interface {
                 f.way += dx.hypot(dy);
                 f.trace.add(time, y);
                 match f.act {
-                    Some(Act::Slide(b)) => self.slide(b, x),
+                    Some(Act::Slide(b)) if f.slides => self.slide(b, x),
                     Some(line @ (Act::Query | Act::Word(_))) if !f.touch && self.clicks.1 < 2 => self.focus_on(line, [x, y], true),
                     Some(Act::Plan) => self.drag_map(i, dx, dy),
                     _ if f.touch && f.pulls => self.pan(|pan, room| {
@@ -1547,6 +1550,11 @@ impl Interface {
                     }),
                     _ if f.touch => {
                         let (across, along) = (x - f.from[0], y - f.from[1]);
+                        if let Some(Act::Slide(b)) = f.act.filter(|_| !f.far && across.abs() >= 6. && across.abs() > along.abs()) {
+                            f.slides = true;
+                            self.slide(b, x);
+                            return true;
+                        }
                         f.far |= across.hypot(along) >= WANDER;
                         if let Some(by) = pulls(across, along)
                             && let Some(list) = self.pannable(x, y, -along)
@@ -1588,6 +1596,12 @@ impl Interface {
                     self.ring = None;
                 }
                 if phase == Phase::Up && !f.far {
+                    // A tap beside the knob brings it there.
+                    if let Some(Act::Slide(b)) = f.act.filter(|_| !f.slides && (x - f.from[0]).hypot(y - f.from[1]) < 10.)
+                        && !self.on_knob(b, f.from[0], f.from[1])
+                    {
+                        self.slide(b, x);
+                    }
                     if f.act == Some(Act::Plan) {
                         self.press_map(&f, x, y);
                     } else if let Some(a) = f.act.filter(|_| f.act == act) {

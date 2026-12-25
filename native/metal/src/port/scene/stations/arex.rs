@@ -10,7 +10,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::open_station::lay_deck;
-use crate::scene::catenary::{support, supports, suspension};
+use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::geometry::*;
 use crate::scene::way::{gap_at, siding_at};
 
@@ -68,6 +68,13 @@ pub fn arex_station(site: &Shed, mut stairs: impl FnMut(f64, f64)) {
     };
     supports(a, z, |d, _| {
         let Some(roof) = roof else {
+            // The beam would cross the flight at the height of a head. There the
+            // roads on either side of an island get a portal of their own.
+            if !WEB_LOOK && d > hole[0] && d < hole[1] {
+                let mids: Vec<_> = aprons.iter().map(|p| (p.left + p.right) / 2.).collect();
+                let free = js::min_of(aprons.iter().map(|p| js::max(FLIGHT_ROOM, js::min(2.7, (p.right - p.left) / 2. - 1.5))));
+                return support_beside(b, d, &roads, lo - 2.61, hi + 2.61, &mids, free);
+            }
             return support(b, d, &roads, lo - 2.61, hi + 2.61);
         };
         // Drop tubes hang from a channel fixed to the ribs of the roof.

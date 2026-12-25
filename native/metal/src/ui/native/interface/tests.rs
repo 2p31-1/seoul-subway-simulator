@@ -931,12 +931,12 @@ fn the_pointer_is_one_point_wide() {
     let mut ui = interface();
     click(&mut ui, Act::Settings);
     let area = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
-    let (fps, look, assist) = (area(Act::Toggle(Toggle::Fps)), area(Act::Toggle(Toggle::MouseLook)), area(Act::Toggle(Toggle::Assist)));
+    let (fps, times, look) = (area(Act::Toggle(Toggle::Fps)), area(Act::Toggle(Toggle::Times)), area(Act::Toggle(Toggle::MouseLook)));
     // The switches stand in one table, without a gap in it.
-    assert!(fps[1] == look[1] && look[0] > fps[0] + fps[2] && assist[1] == fps[1] + fps[3] + 10.);
-    let at = |y| ui.at(assist[0] + 9., y).map(|u| u.0);
-    assert_ne!(at(assist[1] - 1.), Some(Act::Toggle(Toggle::Assist)));
-    assert_eq!(at(assist[1] - 0.75), Some(Act::Toggle(Toggle::Assist)));
+    assert!(fps[1] == times[1] && times[0] > fps[0] + fps[2] && look[1] == fps[1] + fps[3] + 10.);
+    let at = |y| ui.at(look[0] + 9., y).map(|u| u.0);
+    assert_ne!(at(look[1] - 1.), Some(Act::Toggle(Toggle::MouseLook)));
+    assert_eq!(at(look[1] - 0.75), Some(Act::Toggle(Toggle::MouseLook)));
     // Round corners do not belong to it: 0.29 of their radius on the diagonal.
     let [l, t, w, h] = area(Act::Weather(0));
     let sunny = |d: f32, e: f32| ui.at(if d < 0. { l + w + d } else { l + d }, if e < 0. { t + h + e } else { t + e }).map(|u| u.0) == Some(Act::Weather(0));
@@ -1113,6 +1113,73 @@ fn the_knob_of_the_volume_stays_under_a_click() {
     assert!(ui.prefs.volume > 0.3);
 }
 
+/// A bar is as wide as the sheet, so that a finger often comes down on one
+/// when it only wants to go on in the list.
+#[test]
+fn a_finger_on_a_bar_still_pulls_the_sheet() {
+    let mut ui = interface();
+    ui.resize(Window { width: 667., height: 375., scale: 1. }, true, [0.; 4]);
+    click(&mut ui, Act::Settings);
+    let area = |ui: &Interface| ui.tree.nodes.iter().find(|n| n.action == Some(Act::Slide(Bar::Volume))).unwrap().area();
+    let send = |ui: &mut Interface, phase, x: f32, y: f32| {
+        ui.event(Event::Point { phase, id: 1, x, y, touch: true });
+        frame(ui);
+    };
+    // Its middle comes to the middle of the window.
+    for _ in 0..20 {
+        let [l, t, _, h] = area(&ui);
+        let by = (187. - t - h / 2.).clamp(-100., 100.);
+        if by.abs() < 40. {
+            break;
+        }
+        send(&mut ui, Phase::Down, 20. + l, 187.);
+        for i in 1..=10 {
+            send(&mut ui, Phase::Move, 20. + l, 187. + by * i as f32 / 10.);
+        }
+        for _ in 0..20 {
+            send(&mut ui, Phase::Move, 20. + l, 187. + by);
+        }
+        send(&mut ui, Phase::Up, 20. + l, 187. + by);
+        for _ in 0..80 {
+            frame(&mut ui);
+        }
+    }
+    let [l, t, w, h] = area(&ui);
+    let (y, place) = (t + h / 2., |v: f32| l + 8. + (w - 16.) * v);
+    assert!((60. ..315.).contains(&y), "{y}");
+    let before = ui.prefs.volume;
+    let beside = if before > 0.5 { 0.2 } else { 0.8 };
+    // Along: the sheet moves, and the volume does not.
+    send(&mut ui, Phase::Down, place(beside), y);
+    for i in 1..=6 {
+        send(&mut ui, Phase::Move, place(beside) + i as f32, y - 10. * i as f32);
+    }
+    for _ in 0..20 {
+        send(&mut ui, Phase::Move, place(beside) + 6., y - 60.);
+    }
+    send(&mut ui, Phase::Up, place(beside) + 6., y - 60.);
+    assert_eq!(ui.prefs.volume, before);
+    assert!(area(&ui)[1] < t - 30., "{} {t}", area(&ui)[1]);
+    for _ in 0..80 {
+        frame(&mut ui);
+    }
+    // A tap brings the knob there, and across it follows, also when the
+    // finger then leaves the bar.
+    let [_, t, _, h] = area(&ui);
+    let y = t + h / 2.;
+    send(&mut ui, Phase::Down, place(beside), y);
+    assert_eq!(ui.prefs.volume, before);
+    send(&mut ui, Phase::Up, place(beside), y);
+    assert!((ui.prefs.volume - beside).abs() < 0.02, "{}", ui.prefs.volume);
+    send(&mut ui, Phase::Down, place(beside), y);
+    for i in 1..=10 {
+        send(&mut ui, Phase::Move, place(beside + (0.5 - beside) * i as f32 / 10.), y - 5. * i as f32);
+    }
+    send(&mut ui, Phase::Up, place(0.5), y - 50.);
+    assert!((ui.prefs.volume - 0.5).abs() < 0.02, "{}", ui.prefs.volume);
+    assert_eq!(area(&ui)[1], t);
+}
+
 #[test]
 fn lists_follow_the_keyboard_as_in_a_browser() {
     let mut ui = sized(1000., 500.);
@@ -1222,7 +1289,7 @@ fn the_settings_can_be_closed_without_scrolling() {
             ui.scrolls.remove(&Act::Sheet);
             frame(&mut ui);
             let mut seen = Vec::new();
-            for _ in 0..30 {
+            for _ in 0..40 {
                 key(&mut ui, Key::Tab);
                 frame(&mut ui);
                 // Behind the last one it leaves the window for a moment.

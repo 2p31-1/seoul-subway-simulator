@@ -772,7 +772,7 @@ pub fn blocks(c: &Course, d: f64, x: f64, level: f64) -> bool {
     own.into_iter().chain(others).any(|(road, up)| up < level - 3. && js::abs(road - x) < CLEAR)
 }
 /// 선로 중심에서 기둥 중심까지의 가장 짧은 거리. 차량 한계 1.9 m에 기둥의 반 폭과 여유를 더했다.
-const CLEAR: f64 = 3.4;
+pub const CLEAR: f64 = 3.4;
 /// 옆 선로의 서쪽 끝이 다른 노선의 상행에 붙는 분기기. 두 선로는 거의 곧게 엇갈리므로, 엇갈리는
 /// 자리 앞뒤를 상행에 접하는 호로 바꾸고 텅레일에서 끝낸다.
 struct Blade {
