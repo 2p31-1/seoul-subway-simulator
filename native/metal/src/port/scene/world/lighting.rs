@@ -36,6 +36,14 @@ struct Palette {
     /// Seoul's platform tubes are all daylight white.
     daylight: Color,
 }
+/// How thick the air of the tunnels is, and how much of that goes in a station.
+/// Cab footage of lines 2, 4, 9, the Sillim Line and GTX-A shows the row of
+/// wall lamps running on to the vanishing point (gPu-4oOsXZc 756 s, te6Zs1Dt26g
+/// 516 s, SkpbnbSmwIE 108 s), with the walls between them fading slowly. The old
+/// value left 5 % of anything 100 m ahead, this one 82 %, and 4 % at 400 m.
+/// Estimates. `stream.rs` builds the track as far as this lets one see.
+const TUNNEL_AIR: [f64; 2] = if WEB_LOOK { [0.0175, 0.0057] } else { [0.0045, 0.0012] };
+
 static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
     let hex = |c: u32| *Color::default().set_hex(c.into());
     Palette {
@@ -370,7 +378,8 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         intensity: if headlight { mix(132. - 74. * station, if night { 124. } else { 8. }, outside) } else { 0. },
         position,
         target,
-        distance: 147.,
+        // The cone is cut off where little of it is left.
+        distance: if WEB_LOOK { 147. } else { 260. },
         angle: 0.38,
         penumbra: 0.64,
         decay: 1.23,
@@ -452,7 +461,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         (false, true) => 0.0045,
         (false, false) => 0.00116,
     };
-    let mut density = mix(0.0175 - 0.0057 * station, haze, outside);
+    let mut density = mix(TUNNEL_AIR[0] - TUNNEL_AIR[1] * station, haze, outside);
     if atrium != 0. {
         // Haze in the open strips would light up the depth of the tunnels.
         density = mix(density, mix(0.0034, 0.00008, open), atrium);
@@ -499,7 +508,7 @@ impl Lighting {
             intensity: beam.map_or(0., |b| b.intensity),
             position: beam.map_or(Vector3::default(), |b| at(b.position)),
             target: beam.map_or(Vector3::default(), |b| at(b.target)),
-            distance: 96.,
+            distance: if WEB_LOOK { 96. } else { 200. },
             angle: 0.42,
             penumbra: 0.8,
             decay: 1.42,
