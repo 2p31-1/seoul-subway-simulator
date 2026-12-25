@@ -184,10 +184,8 @@ let accent = f.accent;
 let S = side_at(x + js::sign(x) * 0.003);
 let b = |lo: f64, hi: f64, color: f64| { m.sheet(PAINT, color, &S, z0, eave - lo, z1, eave - hi, None); };
 if code == "Ke" {
-let outside = side_at(x + js::sign(x) * 0.009);
-m.sheet(PAINT, accent, &outside, z0, eave - 0.122, z1, eave - 0.017, None);
 if cab_back.is_some() {
-m.sheet(PAINT, band, &side_at(x + js::sign(x) * 0.012), z0, eave - 0.112, -4.72, eave - 0.017, None);
+super::arex::airport_crown(m, x, z0, eave, f.height);
 }
 } else if code == "M" {
 b(0.199, 0.027, rgb(0xe9e7e1));
@@ -501,7 +499,7 @@ doorway::pulls(m, f, outer, z, d);
 if f.code == "Kn" {
 sillim_door(m, f, outer, z, d);
 } else if airport {
-airport_stripe(m, f, outer, lo + 0.003, hi - 0.003, cab, true);
+airport_stripe(m, f, outer, lo + 0.003, hi - 0.003, cab, true, [(lo + hi) / 2., wy, ww, wh, radius]);
 } else if f.code == "Kj" {
 // Both lines stop at the tall panes.
 let mid = (lo + hi) / 2.;
@@ -756,8 +754,7 @@ let face = side_at(o + side * 0.005);
 m.sheet(ALLOY, f.body, &face, z0, 3.158, z1, eave, None);
 m.sheet(PAINT, rgb(0x171e26), &face, dc - size / 2., b + 1.85, z1, 3.158, None);
 m.sheet(ALLOY, f.body, &face, z0, b - 0.225, z1, 1.818, None);
-m.fill(PAINT, rgb(0xdde3ea), &side_at(o + side * 0.009), &[[z0, 1.751], [z1, 1.147], [z1, 0.939], [z0, 1.59]]);
-m.fill(PAINT, f.band, &side_at(o + side * 0.013), &[[z0, 1.741], [z1, 1.146], [z1, 1.863], [z0, 1.883]]);
+super::arex::airport_ribbon(m, o + side * 0.013, z0, z1, [(left + right) / 2., b + 1.238, right - left, 0.915, 0.048]);
 m.ring(TRIM, rgb(0x272f37), &side_at(o + side * 0.015), dc, b + 0.904, size + 0.022, 1.904, 0.019, 0.018);
 } else if !"IAE".contains(&*f.code) {
 stripe(m, f, o, front, cab_back, true);
@@ -957,7 +954,7 @@ automated_bay(m, f, o, a, v, j, reverse);
 if f.code == "K5" {
 woojin_side(m, f, side, a, v, j, width);
 } else if airport {
-airport_side(m, f, g, side, a, v, j, cab);
+airport_side(m, f, g, side, a, v, j, cab, [mid, wy, width, tall, 0.112]);
 } else if f.code == "Kj" {
 let [low, high] = super::automated::VAL_BLUE;
 m.sheet(PAINT, rgb(0x17489f), &side_at(o + side * 0.006), a, low, v, high, None);
