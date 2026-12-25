@@ -60,7 +60,7 @@ fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool)
     } else {
         equipment(m, f, g, cab)
     }
-    rooftop(m, f, g);
+    rooftop(m, f, g, rear);
     if cab {
         let from = m.mark();
         let draw = || if open_end(&f.code) { automated_end(m, f, g, rear, false) } else { nose(m, f, g, rear) };
@@ -795,7 +795,7 @@ mod tests {
                     add("roof", &|m| roof(m, f, g));
                     add("equipment", &|m| if f.code == "Kp" { levitation(m, f, g, cab) } else { equipment(m, f, g, cab) });
                     if matches!(&*f.code, "Km" | "Kp") {
-                        add("rooftop", &|m| rooftop(m, f, g));
+                        add("rooftop", &|m| rooftop(m, f, g, rear));
                     }
                     if cab {
                         add("face", &|m| {

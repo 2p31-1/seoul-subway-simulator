@@ -44,18 +44,21 @@ pub fn cowl(m: &CoachMesh, color: f64, width: f64, foot: f64, height: f64, [a, z
 }
 
 /// Dark openings with slats on both shoulders of a cover.
-fn louvres(m: &CoachMesh, x: f64, y: f64, height: f64, [a, z]: UV, count: f64) {
+fn louvres(m: &CoachMesh, x: f64, y: f64, height: f64, range: UV, count: f64) {
+    for d in SIDES {
+        louvres_on(m, d, x, y, height, range, count);
+    }
+}
+fn louvres_on(m: &CoachMesh, d: f64, x: f64, y: f64, height: f64, [a, z]: UV, count: f64) {
     if m.distant {
         return;
     }
     let step = (z - a) / count;
-    for d in SIDES {
-        for i in js::range(0., count) {
-            let mid = a + step * (i + 0.5);
-            m.box_(RUBBER, rgb(0x1b1f22), [d * x, y, mid], [0.03, height, step * 0.84]);
-            for k in js::range(0., 4.) {
-                m.box_(TRIM, rgb(0x555b5e), [d * (x + 0.016), y + height * ((k + 0.5) / 4. - 0.5), mid], [0.012, 0.009, step * 0.82]);
-            }
+    for i in js::range(0., count) {
+        let mid = a + step * (i + 0.5);
+        m.box_(RUBBER, rgb(0x1b1f22), [d * x, y, mid], [0.03, height, step * 0.84]);
+        for k in js::range(0., 4.) {
+            m.box_(TRIM, rgb(0x555b5e), [d * (x + 0.016), y + height * ((k + 0.5) / 4. - 0.5), mid], [0.012, 0.009, step * 0.82]);
         }
     }
 }
@@ -108,34 +111,58 @@ pub fn air_conditioner(m: &CoachMesh, unit: &Unit, y: f64, [a, z]: UV, turn: boo
     m.tube(TRIM, rgb(0x5a5e60), &line, 0.008, 5., false);
 }
 
-fn post(m: &CoachMesh, color: f64, x: f64, y: f64, z: f64, r: f64, h: f64) {
-    m.rod(TRIM, tint(color, 0.8), [x, y - 0.05, z], [x, y + h * 0.45, z], r * 1.25, 10., r * 1.1, true);
-    m.rod(PAINT, color, [x, y + h * 0.45, z], [x, y + h, z], r, 12., r * 0.72, true);
-}
-
 /// 1204, 1209 and 1109: a rounded air conditioner over the first half of each
-/// car, the braking resistors behind it, aerials at the nose, and cables that
-/// drop into the gap between the cars. Sizes are estimates.
+/// car, lamps and aerials at the nose, and cables that drop into the gap between
+/// the cars. Behind the air conditioner the car with the higher number has two
+/// long resistors and a dark blower, the other a flat round fan and one short
+/// box on legs. Sizes are estimates.
 /// https://2427junction.com/61a-8gp02.jpg https://2427junction.com/61a-8gp04.jpg
-fn gimpo(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
+fn gimpo(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let nose = -f.length / 2.;
     let y = f.height - 0.05;
     let silver = rgb(0x9c9a9a);
-    let unit = [nose + 1.05, nose + 5.];
-    cowl(m, silver, 1.98, y, 0.36, unit, [0.75, 0.3]);
-    louvres(m, 0.965, y + 0.17, 0.16, [unit[1] - 1.5, unit[1] - 0.35], 2.);
-    for z in [nose + 6.6, nose + 8.45] {
-        m.box_(ALLOY, rgb(0x8a8378), [0., y + 0.15, z], [1.5, 0.2, 1.7]);
-        m.box_(TRIM, rgb(0x3a3b3b), [0., y + 0.05, z], [1.4, 0.06, 1.62]);
-        louvres(m, 0.745, y + 0.16, 0.12, [z - 0.8, z + 0.8], 4.);
+    let unit = [nose + 2.2, nose + 5.75];
+    cowl(m, silver, 1.98, y, 0.36, unit, [0.5, 0.6]);
+    // The openings are not in the same place on the two sides.
+    for (d, from, to, count) in [(1., 0.3, 1.15, 2.), (1., 2.1, 2.4, 1.), (-1., 1.6, 2.4, 2.), (-1., 2.7, 2.95, 1.)] {
+        louvres_on(m, d, 0.965, y + 0.17, 0.16, [unit[0] + from, unit[0] + to], count);
+    }
+    let beige = rgb(0xa89a8b);
+    let resistor = |z: f64, long: f64| {
+        m.box_(PAINT, beige, [0., y + 0.21, z], [1.5, 0.2, long]);
+        for q in SIDES {
+            m.box_(TRIM, rgb(0x5d544d), [0., y + 0.07, z + q * long * 0.4], [1.42, 0.12, 0.09]);
+        }
+        louvres(m, 0.745, y + 0.22, 0.12, [z - long / 2. + 0.07, z + long / 2. - 0.07], 3.);
+    };
+    if rear {
+        resistor(nose + 7.05, 1.75);
+        resistor(nose + 8.85, 1.75);
+        m.box_(TRIM, rgb(0x2a2c2f), [0., y + 0.09, nose + 10.7], [1.3, 0.14, 1.5]);
+        m.rod(TRIM, rgb(0x33363a), [-0.62, y + 0.25, nose + 11.05], [0.62, y + 0.25, nose + 11.05], 0.2, 14., 0.2, true);
+        m.box_(PAINT, beige, [0., y + 0.2, nose + 10.1], [1.2, 0.24, 0.34]);
+    } else {
+        m.rod(TRIM, rgb(0x3a3534), [0., y - 0.02, nose + 7.35], [0., y + 0.09, nose + 7.35], 0.56, 24., 0.56, true);
+        m.rod(PAINT, rgb(0xa79f95), [0., y + 0.09, nose + 7.35], [0., y + 0.31, nose + 7.35], 0.62, 24., 0.62, true);
+        m.rod(PAINT, rgb(0xb3aba1), [0., y + 0.31, nose + 7.35], [0., y + 0.34, nose + 7.35], 0.62, 24., 0.56, true);
+        resistor(nose + 9.3, 1.55);
     }
     if m.distant {
         return;
     }
     for d in SIDES {
-        post(m, rgb(0xb7a789), d * 0.83, y - 0.06, nose + 1., 0.055, 0.25);
-        post(m, rgb(0x8f8877), d * 0.55, y, nose + 0.85, 0.075, 0.16);
+        // A round lamp on a foot, and a white dome on a brown base behind it.
+        let [x, z] = [d * 0.8, nose + 0.68];
+        m.box_(TRIM, rgb(0x8a7d72), [x, y + 0.02, z], [0.2, 0.09, 0.16]);
+        m.rod(TRIM, rgb(0xb5a696), [x, y + 0.19, z - 0.07], [x, y + 0.19, z + 0.07], 0.085, 14., 0.085, true);
+        m.rod(GEL, rgb(0xdca878), [x, y + 0.19, z - 0.085], [x, y + 0.19, z - 0.07], 0.062, 14., 0.07, true);
+        let z = nose + 1.45;
+        m.rod(TRIM, rgb(0x6b5648), [x, y - 0.06, z], [x, y + 0.1, z], 0.085, 14., 0.08, true);
+        m.rod(PAINT, rgb(0xd5d0c8), [x, y + 0.1, z], [x, y + 0.24, z], 0.066, 14., 0.05, true);
     }
+    // The horn over the middle of the front.
+    m.rod(TRIM, rgb(0x8d8078), [0., y + 0.12, nose + 0.66], [0., y + 0.12, nose + 0.86], 0.085, 16., 0.06, true);
+    m.rod(RUBBER, rgb(0x4b3f39), [0., y + 0.12, nose + 0.656], [0., y + 0.12, nose + 0.66], 0.065, 16., 0.065, true);
     // High-voltage boxes at the inner end.
     let near = g.back - 0.62;
     m.housing(TRIM, rgb(0x2d3236), [0.42, y + 0.12, near], [0.34, 0.2, 0.62], 0.05, 'z', 3.);
@@ -180,9 +207,9 @@ fn maglev(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     }
 }
 
-pub fn rooftop(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
+pub fn rooftop(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     match &*f.code {
-        "Km" => gimpo(m, f, g),
+        "Km" => gimpo(m, f, g, rear),
         "Kp" => maglev(m, f, g),
         _ => {}
     }

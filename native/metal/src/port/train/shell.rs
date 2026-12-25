@@ -646,7 +646,7 @@ if !doorway::plain_head(&f.code) {
 m.box_(RAIL, rgb(0xc2c7c5), [o + side * 0.014, top + 0.091, z], [0.034, 0.029, D + 0.108]);
 m.box_(TRIM, rgb(0x444d52), [o + side * 0.016, top + 0.073, z], [0.027, 0.01, D + 0.106]);
 }
-if f.code != "K5" && !airport && !express && !open_end(&*f.code) && index == 0. {
+if f.code != "K5" && !airport && !express && f.code != "Km" && !open_end(&*f.code) && index == 0. {
 m.sticker(INK, PLACARD.line, &exterior, z + D / 2. + 0.234, b + 1.459, -side * 0.176, 0.099);
 }
 }
@@ -670,10 +670,10 @@ m.rod(TRIM, rgb(0x686866), [i - side * 0.032, b + 1.435 + v * 0.05, call + u * 0
 }
 }
 }
-if f.code != "K5" && !airport && !express && !open_end(&*f.code) {
+if f.code != "K5" && !airport && !express && f.code != "Km" && !open_end(&*f.code) {
 m.sticker(MONITOR, SCREEN.car, &side_at(o + side * 0.006), z - D / 2. - 0.216, b + 1.706, -side * 0.127, 0.127);
 }
-if index == 0. && f.code != "Ko" && !express && !open_end(&*f.code) {
+if index == 0. && !matches!(&*f.code, "Ko" | "Km") && !express && !open_end(&*f.code) {
 m.sticker(INK, PLACARD.access, &side_at(o + side * 0.006), z + D / 2. + 0.236, b + 1.662, -side * 0.212, 0.114);
 }
 }
@@ -695,7 +695,7 @@ let CrewWindow { size, dc, left, right, fixed_width, single, z, .. } = crew_wind
 if single {
 let [level, tall] = doorway::side_light(&f.code).unwrap_or([1.277, 0.916]);
 let dark_frame = f.code == "Kb";
-panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + level, ww: if f.code == "Km" { km::FRONT_LIGHT[1] } else if long { kl::LIGHT } else { z1 - z0 - 0.66 }, wh: tall, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame), interior_finish: None, moulded_reveal: None, window_z: Some(z), frame: None });
+panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + level, ww: if f.code == "Km" { km::FRONT_LIGHT[1] } else if long { kl::LIGHT } else { z1 - z0 - 0.66 }, wh: tall, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame || matches!(&*f.code, "Kl" | "Km" | "Kp")), interior_finish: None, moulded_reveal: None, window_z: Some(z), frame: None });
 if dark_frame {
 m.sheet(PAINT, BLACK_FRAME, &side_at(o + side * 0.002), z0, b + 1.735, z1, b + g.door_height, None);
 }
@@ -804,7 +804,7 @@ let half = g.half;
 let airport = f.code == "Ke";
 let express = f.code == "KeX";
 let single_pane = f.code.starts_with("K") && !["K6", "Ka", "Kd", "Ko"].contains(&&*f.code);
-let generic_signs = !airport && !express && !matches!(f.code.as_bytes(), [b'K', b'4' | b'5' | b'i' | b'o']) && !open_end(&*f.code) && !(f.code == "K1" && f.number.starts_with("312"));
+let generic_signs = !airport && !express && !matches!(f.code.as_bytes(), [b'K', b'4' | b'5' | b'i' | b'o']) && !open_end(&*f.code) && f.code != "Km" && !(f.code == "K1" && f.number.starts_with("312"));
 let D = f.door_width;
 let b = f.floor;
 let finish = painted(f);
@@ -903,7 +903,7 @@ panel(m, &Bay { z0: if s < 0. { a } else { mid }, z1: if s < 0. { mid } else { v
 // Two lights with a post between them.
 let [light, post] = km::lights(&f.code);
 for s in SIDES {
-panel(m, &Bay { z0: if s < 0. { a } else { mid }, z1: if s < 0. { mid } else { v }, window_z: Some(mid + s * (light + post) / 2.), ww: light, radius: 0.09, ..bay });
+panel(m, &Bay { z0: if s < 0. { a } else { mid }, z1: if s < 0. { mid } else { v }, window_z: Some(mid + s * (light + post) / 2.), ww: light, radius: 0.09, dark_frame: Some(true), ..bay });
 }
 } else if f.code == "Kk" && !end {
 // Three fixed lights between the two doorway pockets on ART 105.
@@ -1054,6 +1054,10 @@ let full = g.shoulder;
 if f.code == "Kk" {
 // Blue below the floor, along the whole car.
 m.sheet(PAINT, rgb(0x195ca6), &side_at(o + side * 0.005), full, b - 0.223, back, b - 0.004, None);
+}
+if f.code == "Km" {
+km::side_marks(m, f, o, reverse);
+continue;
 }
 m.box_(TRIM, rgb(0x737c82), [o - side * 0.008, if f.code == "Kj" { b - 0.012 } else { b - 0.222 }, (full + back) / 2.], [0.024, 0.023, back - full]);
 m.box_(CHROME, rgb(0xcad2d4), [o + side * 0.005, eave - 0.013, (full + back) / 2.], [0.013, 0.024, back - full]);
