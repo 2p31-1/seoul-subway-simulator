@@ -326,6 +326,7 @@ mod tests {
             planting_clear: Box::new(|_, _, _| true),
             ground: Some(Box::new(|_, _| 3.125)),
             rail_pier_clear: None,
+            under: None,
             water: None,
             roof_at: Some(Box::new(|_, _| f64::NEG_INFINITY)),
             street: None,

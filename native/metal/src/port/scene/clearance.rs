@@ -3,7 +3,7 @@ use super::arex_west::susaek_rails;
 use super::gwangmyeong_yard;
 use super::han::{han_layout, han_siding};
 use super::mapped_roads::mapped_axes;
-use super::other_lines::{along, dug};
+use super::other_lines::{CLEAR, along, dug};
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
 use crate::seoul::map::l1::open_roads;
 use crate::course::Course;
@@ -28,6 +28,17 @@ pub struct Adjacent {
     pub distance: f64,
     pub height: f64,
 }
+
+/// 배경 선로 밑을 지나는 선로의 한 자리.
+#[derive(Clone, Copy, Debug)]
+pub struct Beneath {
+    pub along: f64,
+    pub x: f64,
+    pub z: f64,
+    pub rail: f64,
+}
+/// 두 레일의 높이가 이만큼 다르면 한 선로가 다른 선로의 위를 건넌다.
+const HEADROOM: f64 = 5.;
 
 /// The scenery footprint files contain plan rectangles only. Limit the
 /// vertical extent of those approximations using the two running clearances.
@@ -160,6 +171,47 @@ impl Clearance {
             }
         }
         out
+    }
+    /// `level`에 놓인 상판의 기둥이 `x`, `z`에 설 때 그 밑을 달리는 열차에 닿는가. `other_lines::blocks`와 같은 잣대다.
+    pub fn road_below(&self, x: f64, z: f64, level: f64) -> bool {
+        let bin = |a: f64| js::floor(a / SIZE) as i64;
+        let cells = (bin(x - CLEAR)..=bin(x + CLEAR)).flat_map(|a| (bin(z - CLEAR)..=bin(z + CLEAR)).map(move |b| cell(a as f64, b as f64)));
+        cells.filter_map(|at| self.bins.get(&at)).flatten().any(|p| p.rail < level - 3. && js::hypot(&[p.x - x, p.z - z]) < CLEAR)
+    }
+    /// 배경 선로 한 칸의 밑을 지나는 선로들: 칸의 시작에서 잰 거리와 레일의 높이. `level`은 칸의 레일 높이,
+    /// `reach`는 칸의 가운데에서 옆으로 살필 거리다. 열차가 지날 만큼 낮은 선로만 센다.
+    pub fn under(&self, [x, z, u, v]: [f64; 4], level: f64, reach: f64) -> Vec<Beneath> {
+        let length = js::hypot(&[u - x, v - z]);
+        let (dx, dz) = ((u - x) / length, (v - z) / length);
+        let bin = |a: f64| js::floor(a / SIZE) as i64;
+        let mut out = vec![];
+        for a in bin(js::min(x, u) - reach)..=bin(js::max(x, u) + reach) {
+            for b in bin(js::min(z, v) - reach)..=bin(js::max(z, v) + reach) {
+                for p in self.bins.get(&cell(a as f64, b as f64)).into_iter().flatten() {
+                    let (t, q) = ((p.x - x) * dx + (p.z - z) * dz, (p.z - z) * dx - (p.x - x) * dz);
+                    if level - p.rail > HEADROOM && q.abs() < reach && t > -reach && t < length + reach {
+                        out.push(Beneath { along: t, x: p.x, z: p.z, rail: p.rail });
+                    }
+                }
+            }
+        }
+        out
+    }
+    /// 배경 선로 한 칸이 이 장면이 이미 그리는 선로와 같은 자리인가. 비스듬히 건너는 선로와 가리려고 두 끝에서
+    /// 12 m씩 더 나간 자리까지 본다. 지도와 다듬은 선형은 1 m쯤 어긋난다.
+    pub fn traces(&self, [x, z, u, v]: [f64; 4]) -> bool {
+        const BEYOND: f64 = 12.;
+        const NEAR: f64 = 1.6;
+        let length = js::hypot(&[u - x, v - z]);
+        let (dx, dz) = ((u - x) / length, (v - z) / length);
+        let on = |t: f64| {
+            let (px, pz) = (x + dx * t, z + dz * t);
+            let around = |a: f64| js::floor((a - 3.) / SIZE) as i64..=js::floor((a + 3.) / SIZE) as i64;
+            let samples = around(px).flat_map(|a| around(pz).map(move |b| cell(a as f64, b as f64))).filter_map(|k| self.bins.get(&k)).flatten();
+            // 표본은 3 m마다 있다. 옆으로 벗어난 거리만 잰다.
+            samples.into_iter().any(|p| js::abs((p.x - px) * dx + (p.z - pz) * dz) < 1.8 && js::abs((p.z - pz) * dx - (p.x - px) * dz) < NEAR)
+        };
+        [-BEYOND, 0., length / 2., length, length + BEYOND].into_iter().all(on)
     }
     pub fn floor(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> f64 {
         #[cfg(test)]

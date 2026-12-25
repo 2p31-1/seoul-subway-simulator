@@ -100,7 +100,9 @@ pub fn trenches(grade: &RoadGrade, ids: &[RoadId]) -> HashMap<RoadId, Trench> {
     let mut meets: HashMap<(u64, u64), Vec<RoadId>> = HashMap::new();
     for &id in ids {
         let r = &roads[id];
-        if !r.bridge && !r.is_campus() && r.length() >= 1. {
+        // 지하차도는 1 m보다 짧은 토막(양평의 시민로)도 앞뒤를 잇는다.
+        let long = r.length() >= 1. || matches!(r.kind, RoadKind::Under { .. });
+        if !r.bridge && !r.is_campus() && long {
             ends(r).into_iter().for_each(|p| meets.entry(key(p)).or_default().push(id));
         }
     }

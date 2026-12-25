@@ -24,6 +24,9 @@ pub const FOOT: f64 = 13.;
 const TOP: f64 = -3.4;
 const FAR: f64 = 16.;
 const RISE: f64 = 5.3;
+/// 위층의 선로 쪽 벽에 난 네모 창(45513). 자리와 크기는 추정이다.
+const NORTH_WINDOW: [f64; 2] = [8., 14.];
+const NORTH_SILL: [f64; 2] = [6.3, 8.3];
 /// 띄운 위층의 밑면.
 const BELLY: f64 = 2.;
 
@@ -178,6 +181,15 @@ impl Lobby<'_> {
         self.korail_rear(ground);
     }
 
+    /// 위층의 선로 쪽 벽. 창 자리를 비운다.
+    fn north_wall(&self, x: f64, low: f64, high: f64, color: u32) {
+        let ([t0, t1], [y0, y1]) = (NORTH_WINDOW, NORTH_SILL);
+        self.pane(Mat::BASE, x, [0., t0], [low; 2], [high; 2], color);
+        self.pane(Mat::BASE, x, [t1, FAR], [low; 2], [high; 2], color);
+        self.pane(Mat::BASE, x, [t0, t1], [low; 2], [y0; 2], color);
+        self.pane(Mat::BASE, x, [t0, t1], [y1; 2], [high; 2], color);
+    }
+
     /// 지붕과 처마, 뒷벽, 위층의 밑면과 기둥, 홈통.
     fn shell(&self, posts: &[Post], face: f64, ground: f64) {
         let out = face + 0.32;
@@ -191,10 +203,21 @@ impl Lobby<'_> {
             self.pane(Mat::BASE, out, [t0, t1], [r0 - 0.46, r1 - 0.46], [r0, r1], EAVES);
             self.quad(Mat::BASE, [[t0, face, r0 - 0.46], [t1, face, r1 - 0.46], [t1, out, r1 - 0.46], [t0, out, r0 - 0.46]], EAVES);
             // 뒤쪽 벽. 낮은 쪽은 승강장 지붕 위로 나온 만큼만 보인다.
-            let base = if t0 >= 0. { BELLY } else { low };
-            if r0 > low + 0.5 || r1 > low + 0.5 {
+            if t0 < TOP && (r0 > low + 0.5 || r1 > low + 0.5) {
+                let base = low;
                 self.pane(Mat::BASE, x, [t0, t1], [base, base], [r0, r1], SHELL);
             }
+        }
+        self.pane(Mat::BASE, rear, [TOP, 0.], [low; 2], [9.6; 2], SHELL);
+        self.north_wall(rear, BELLY, 9.6, SHELL);
+        let [t0, t1] = NORTH_WINDOW;
+        let [y0, y1] = NORTH_SILL;
+        self.pane(Mat::GLASS, rear + 0.02, [t0, t1], [y0; 2], [y1; 2], 0x59676d);
+        for t in js::through(t0, t1, 1.) {
+            self.rod([t, rear, y0], [t, rear, y1], 0.03, FRAME);
+        }
+        for y in [y0, (y0 + y1) / 2., y1] {
+            self.rod([t0, rear, y], [t1, rear, y], 0.03, FRAME);
         }
         // 지붕의 골.
         for t in js::upto(-WIDE + 0.6, FAR, 0.6) {
@@ -269,7 +292,8 @@ impl Lobby<'_> {
         self.quad(Mat::BASE, [[TOP, north, RISE], [FAR, north, RISE], [FAR, face, RISE], [TOP, face, RISE]], 0xb9b5ad);
         let top = RISE + 3.4;
         self.quad(Mat::BASE, [[TOP, north, top], [FAR, north, top], [FAR, face, top], [TOP, face, top]], 0xeeeeea);
-        self.pane(Mat::BASE, north + 0.05, [TOP, FAR], [RISE, RISE], [top, top], PANEL);
+        self.pane(Mat::BASE, north + 0.05, [TOP, 0.], [RISE; 2], [top; 2], PANEL);
+        self.north_wall(north + 0.05, RISE, top, PANEL);
         self.quad(Mat::BASE, [[FAR - 0.1, north, RISE], [FAR - 0.1, face, RISE], [FAR - 0.1, face, top], [FAR - 0.1, north, top]], PANEL);
         for t in [0., 4.5, 9., 13.5] {
             for x in [north + 1.4, face - 1.4] {
