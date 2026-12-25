@@ -28,6 +28,8 @@ SUWON_REACH = 560
 SUWON_MAINS = ((770793172,), (770793171, 770793173), (477092659,), (481143133,))
 # 금천구청 남쪽에서는 시흥연결선이 가운데 두 선로 사이에서 갈라져 네 선로만으로 고를 수 없다. 경부 본선의 하행과 상행.
 SEOKSU = ((772081521, 625513368, 625513371), (589960561, 625513367, 625513372))
+# 영등포의 신도림 쪽. 자료의 서울 급행 상행은 본선이 아니라 5번 승강장의 선로를 거쳐 온다. 경부 본선의 상행은 이것이다.
+YEONGDEUNGPO = (772081519,)
 PARTS = [('K1', '141', '160', 0), ('K1S', '141', 'P168', 150)]
 
 rails, network, target = sys.argv[1:]
@@ -49,7 +51,7 @@ for way, tags, refs in data['ways']:
     if 'service' in tags or tags.get('tunnel'):
         continue
     line = [nodes.get(str(n)) for n in refs]
-    if any(way in ids for ids in (*SUWON, *SUWON_MAINS, *SEOKSU)):
+    if any(way in ids for ids in (*SUWON, *SUWON_MAINS, *SEOKSU, YEONGDEUNGPO)):
         named[way] = [tuple(p) for p in line if p]
     for a, b in zip(line, line[1:]):
         if not a or not b or a == b:
@@ -179,7 +181,12 @@ for key, first, last, skip in PARTS:
 route = routes['K1']
 codes = [s['code'] if isinstance(s, dict) else s[0] for s in route['stops']]
 six = [points(legs) for _, legs in route['fast']] + [points(legs) for _, legs in routes['K1S']['limited']] + [points(route['back'])]
-rows = [(code, o, [nearest(p, o, t) for p in six]) for code, o, t in walk(route, codes, '135', '141', 0)]
+rows = []
+for code, o, t in walk(route, codes, '135', '141', 0):
+    row = [nearest(p, o, t) for p in six]
+    main = [x for w in YEONGDEUNGPO if code == '139' and (x := nearest(named[w], o, t)) is not None]
+    row[3] = main[0] if main else row[3]
+    rows.append((code, o, row))
 write(text, '6', rows, [smooth(filled([r[2][c] for r in rows])) for c in range(5)], list)
 # 서울역~용산. 경부 본선은 서울 급행의 선로다. 지하 구간의 입구부터 나란하다.
 rows = [(code, o, [nearest(p, o, t) for p in six[2:4]]) for code, o, t in walk(route, codes, '133', '135', 500)]

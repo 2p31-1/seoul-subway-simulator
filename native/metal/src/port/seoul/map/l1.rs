@@ -88,7 +88,7 @@ pub const BESIDE: &[(&str, &[&str])] =
     ("K1S", &["K1D", "Kc", "Kf", "KfG", "K7", "K4", "K1G"]), ("K1D", &["K1S", "Kc", "Kf", "KfG", "K7", "K4", "K1G"]), ("K1G", &["K1S"])];
 /// 영등포 5번을 떠난 한 선로가 급행 하행에 닿고, 거기서 상행으로 갈라지는 자리. 영등포에서 하행으로 잰
 /// 거리이고 OSM의 선로에서 읽었다.
-const SHUTTLE_CROSS: [Pair; 2] = [[505., 690.], [690., 850.]];
+const SHUTTLE_CROSS: [Pair; 2] = [[505., 690.], [688., 772.]];
 /// 광명셔틀. 영등포 5번에서 급행 선로로 나와 구로에서 9번과 5번 승강장 앞으로 갈라진다.
 pub fn shuttle(c: &Course, d: f64) -> Pair {
     if let Some(g) = guro_layout(c, d).filter(|_| past_guro(c, d) > -700.) {
