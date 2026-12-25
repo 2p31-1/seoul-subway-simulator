@@ -3066,6 +3066,8 @@
 {"id": "rails-jn-cab-kc-d", "route": "Kc", "dir": 1, "station": "중랑", "offset": -225, "view": "front", "pitch": -7, "time": "12:00", "tags": ["rails", "jungnang"], "note": "분기 앞 운전실"},
 {"id": "rails-jn-cab-kc-u", "route": "Kc", "dir": -1, "station": "중랑", "offset": -280, "view": "front", "pitch": -7, "time": "12:00", "tags": ["rails", "jungnang"], "note": "분기 앞 운전실"},
 {"id": "rails-jn-cab-kf-u", "route": "Kf", "dir": -1, "station": "중랑", "offset": -280, "view": "front", "pitch": -7, "time": "12:00", "tags": ["rails", "jungnang"], "note": "분기 앞 운전실"},
-{"id": "rails-jn-mangu-top", "route": "Kc", "dir": 1, "station": "중랑", "offset": 300, "view": "free", "world": [9040.0, 46.0, -3318.0, 9110.0, 29.9, -3334.0], "fov": 55, "time": "12:00", "tags": ["rails", "jungnang"], "note": "망우선이 옆에 붙는 곳"}
+{"id": "rails-jn-mangu-top", "route": "Kc", "dir": 1, "station": "중랑", "offset": 300, "view": "free", "world": [9040.0, 46.0, -3318.0, 9110.0, 29.9, -3334.0], "fov": 55, "time": "12:00", "tags": ["rails", "jungnang"], "note": "망우선이 옆에 붙는 곳"},
+{"id": "rails-shade-yongsan-k1", "route": "K1", "dir": 1, "station": "용산", "offset": 0, "view": "free", "world": [-819.3, 26.1, 3696.1, -841.0, 23.0, 3719.9], "fov": 50, "time": "12:00", "tags": ["rails"], "note": "용산 구내 분기기: 레일 밑의 어두운 띠가 네 줄인가"},
+{"id": "rails-shade-yongsan-kc", "route": "Kc", "dir": 1, "station": "용산", "offset": 0, "view": "free", "world": [-912.0, 31.2, 3830.7, -884.0, 28.6, 3809.0], "fov": 50, "time": "12:00", "tags": ["rails"], "note": "용산 앞 경의중앙선 분기기: 레일 밑의 어두운 띠가 네 줄인가"}
 ]
 }
