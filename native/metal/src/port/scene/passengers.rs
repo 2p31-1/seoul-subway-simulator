@@ -13,6 +13,7 @@ mod hall;
 mod hand;
 mod laps;
 mod light;
+mod load;
 mod look;
 mod portrait;
 mod rig;

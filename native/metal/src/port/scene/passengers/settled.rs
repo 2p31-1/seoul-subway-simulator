@@ -78,7 +78,7 @@ pub fn settled(who: usize) -> &'static Settled {
 pub fn at_controls(hands: [V3; 2]) -> Settled {
     let fit = |l: &Look| !l.woman && !l.senior && l.cloth[0] == Fabric::Cotton && !l.pieces.iter().any(|p| matches!(p, Piece::Mask(_)));
     let mut l = (0..).map(|who| look(who, false)).find(fit).unwrap();
-    (l.habit, l.bag) = (Habit::Idle, None);
+    (l.habit, l.bag, l.load) = (Habit::Idle, None, None);
     let mut s = seated(&l, 0., false);
     (s.pelvis, s.trunk, s.head) = ([-0.04, 0., 0.], [0.14, 0., 0.], [-0.06, 0., 0.]);
     s.fingers = Fingers::Resting;
@@ -93,7 +93,7 @@ pub fn at_controls(hands: [V3; 2]) -> Settled {
 static ALL: LazyLock<Vec<Settled>> = LazyLock::new(|| {
     let mut people: Vec<Look> = (0..KINDS as u32).map(|who| look(who, false)).collect();
     // Their bags are on the racks above them.
-    people.iter_mut().for_each(|l| l.bag = None);
+    people.iter_mut().for_each(|l| (l.bag, l.load) = (None, None));
     let stances: Vec<Stance> = people.iter_mut().enumerate().map(|(who, l)| at_rest(l, gaze(who))).collect();
     // Each mesh is made once, and kept until everybody has theirs.
     let mut wanted: Vec<Piece> = people.iter().zip(&stances).flat_map(|(l, s)| worn(l, s.fingers)).collect();

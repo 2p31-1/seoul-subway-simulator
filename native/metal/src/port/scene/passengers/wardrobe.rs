@@ -5,6 +5,7 @@
 //! The shapes are estimates of ordinary clothes, without brands or uniforms.
 use super::figure::{Figure, Grip, Part, Point, Sample, share_of};
 use super::hand;
+use super::load::{self, LOADS};
 use super::portrait::{self, Fit};
 use super::tailored;
 use super::rig::{self, Zone, arm, ease, leg};
@@ -31,6 +32,8 @@ pub enum Piece {
     Top(usize),
     Bottom(usize),
     Bag(usize),
+    /// Beside somebody or in a hand: see `load`.
+    Load(usize),
     /// Held in the right hand, dark or pale.
     Phone(usize),
     /// Both hands: see `hands`.
@@ -69,7 +72,7 @@ pub fn is_pack(bag: usize) -> bool {
 /// How many pieces there are, and the place of each in a list.
 pub const PIECES: usize = CLOTHES + HANDS;
 /// Those before the hands, which are more than coloured.
-pub const CLOTHES: usize = FACES + HAIR + MASKS + GLASSES + TOPS + BOTTOMS + BAGS + 2;
+pub const CLOTHES: usize = FACES + HAIR + MASKS + GLASSES + TOPS + BOTTOMS + BAGS + LOADS + 2;
 /// From as near as can be to as far as people are seen: see `Cast`.
 pub const LODS: usize = 9;
 
@@ -84,6 +87,7 @@ impl Piece {
             (TOPS, if let Self::Top(i) = self { Some(i) } else { None }),
             (BOTTOMS, if let Self::Bottom(i) = self { Some(i) } else { None }),
             (BAGS, if let Self::Bag(i) = self { Some(i) } else { None }),
+            (LOADS, if let Self::Load(i) = self { Some(i) } else { None }),
             (2, if let Self::Phone(i) = self { Some(i) } else { None }),
             (HANDS, if let Self::Hands(i) = self { Some(i) } else { None }),
         ] {
@@ -104,6 +108,7 @@ impl Piece {
             .chain((0..TOPS).map(Self::Top))
             .chain((0..BOTTOMS).map(Self::Bottom))
             .chain((0..BAGS).map(Self::Bag))
+            .chain((0..LOADS).map(Self::Load))
             .chain((0..2).map(Self::Phone))
             .chain((0..HANDS).map(Self::Hands))
     }
@@ -126,6 +131,7 @@ impl Piece {
                     Self::Top(i) => top(&mut parts, i),
                     Self::Bottom(i) => bottom(&mut parts, i),
                     Self::Bag(i) => bag(&mut parts, i % PADDED, if i / PADDED == 1 { 1.17 } else { 1.02 }, i < BARE),
+                    Self::Load(i) => load::build(&mut parts, i),
                     Self::Phone(i) => phone(&mut parts, i),
                     Self::Hands(_) => unreachable!(),
                 }

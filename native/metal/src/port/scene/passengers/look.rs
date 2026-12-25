@@ -67,6 +67,8 @@ pub struct Look {
     /// A head of its own for when it is near: see `portrait`.
     pub portrait: Option<usize>,
     pub bag: Option<usize>,
+    /// What they carry besides, its colour and roughness: see `load`.
+    pub load: Option<(usize, [f32; 4])>,
     /// Height of the hem of the top on the resting figure.
     pub hem: f64,
     /// Of the top and the trousers.
@@ -221,7 +223,8 @@ pub fn look(who: u32, senior: bool) -> Look {
             _ => Pattern::Plain,
         },
     ];
-    Look { build, woman, pieces, portrait, bag, hem, cloth, woven, habit, senior, paint, phase, speed }
+    let load = super::load::choose(who, pupil, bag, habit, hem, bottom == 4);
+    Look { build, woman, pieces, portrait, bag, load, hem, cloth, woven, habit, senior, paint, phase, speed }
 }
 
 #[cfg(test)]

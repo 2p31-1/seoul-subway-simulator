@@ -3,7 +3,7 @@
 //! of bones and colours for each time somebody wears one.
 use super::look::Look;
 use super::portrait::{self, Coat, LAYERS};
-use super::rig::{BONES, ROW, Skeleton, Stance, V3};
+use super::rig::{BONES, ROW, Skeleton, Stance, V3, Zone};
 use super::hand::Fingers;
 use super::laps::{self, Lying};
 use super::thin::Rack;
@@ -95,7 +95,7 @@ impl Slot {
 pub struct Cast {
     slots: Vec<Slot>,
     /// Where everybody is, with the bones and colours of each in turn. Who has
-    /// a bag on the lap is here twice, for it goes its own way.
+    /// a bag on the lap or luggage is here again, for these go their own way.
     places: Vec<Instance>,
     rows: Vec<[f32; 4]>,
     people: usize,
@@ -217,6 +217,16 @@ impl Cast {
             }
             Some(bag) => put(Piece::Bag(bag), me),
             None => {}
+        }
+        if let (Some(on), Some((_, paint))) = (s.load, l.load) {
+            let nth = self.places.len() as u32;
+            let rigid: Vec<[f32; 4]> = (0..BONES).flat_map(|_| [0, 1, 2].map(|i| [on.turn.0[i][0] as f32, on.turn.0[i][1] as f32, on.turn.0[i][2] as f32, on.at[i] as f32])).collect();
+            put(Piece::Load(on.piece), nth);
+            self.places.push(instance);
+            self.rows.extend(rigid);
+            let own = self.rows.len();
+            self.rows.extend_from_within(row + BONES * 3..row + ROW);
+            [Zone::Bag, Zone::Shoes].iter().for_each(|z| self.rows[own + *z as usize] = paint);
         }
     }
     /// Hand everything to the renderer.

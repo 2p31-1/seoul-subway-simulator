@@ -28,8 +28,11 @@ pub enum Fingers {
     Strap,
     /// The same with a phone in the right one.
     StrapWatching,
+    /// The right hand holds what somebody carries, and the left a strap too.
+    Carrying,
+    StrapCarrying,
 }
-pub const FINGERS: [Fingers; 6] = [Fingers::Loose, Fingers::Watching, Fingers::Typing, Fingers::Resting, Fingers::Strap, Fingers::StrapWatching];
+pub const FINGERS: [Fingers; 8] = [Fingers::Loose, Fingers::Watching, Fingers::Typing, Fingers::Resting, Fingers::Strap, Fingers::StrapWatching, Fingers::Carrying, Fingers::StrapCarrying];
 /// Of a slight and of a strong hand.
 pub const SHAPES: usize = 2;
 
@@ -82,7 +85,7 @@ fn pose(what: Fingers, side: usize) -> Pose {
             }
         }
         // Closed around the bar, the thumb over the fingers.
-        (Fingers::Strap | Fingers::StrapWatching, 0) => {
+        (Fingers::Strap | Fingers::StrapWatching, 0) | (Fingers::Carrying, 1) | (Fingers::StrapCarrying, _) => {
             Pose { fingers: [[0.80, 1.30, 0.75, -0.10], [0.86, 1.32, 0.75, -0.01], [0.88, 1.30, 0.75, 0.07], [0.90, 1.22, 0.70, 0.14]], thumb: Some([0.0720, 0.0230, -0.0520]) }
         }
         // One hand watches, the other lies on the thigh.
@@ -121,11 +124,15 @@ pub fn holding(side: usize, height: f64, at: V3, up: V3, face: V3) -> (V3, Turn)
 
 /// The middle of what a closed hand is around.
 const BAR: V3 = [0.0860, -0.0040, -0.0265];
+/// The same from the wrist of the resting hand.
+pub fn bar(side: usize, height: f64) -> V3 {
+    scale(out_of(&axes(side), BAR), height)
+}
 /// The wrist and the turn of a hand closed around a bar at `at`, its fingers
 /// up along `up` and its back towards `out`.
 pub fn gripping(side: usize, height: f64, at: V3, up: V3, out: V3) -> (V3, Turn) {
     let turn = laid(side, up, out);
-    (sub(at, turn.apply(scale(out_of(&axes(side), BAR), height))), turn)
+    (sub(at, turn.apply(bar(side, height))), turn)
 }
 
 /// The turn of a hand whose fingers point along `to`, its back towards `up`.
