@@ -262,7 +262,8 @@ impl Builder<'_> {
         let rounded = way.map_or_else(Default::default, |i| self.rounded(i));
         if let Some(way) = way {
             for c in self.own_corners(way).iter() {
-                road_corner::place(&self.pavement, &self.street, c);
+                let wells: Vec<_> = entrances_near(c.at[0], c.at[1]).filter(|e| self.land.dug(e)).map(stair_pit::outline).collect();
+                road_corner::place(&self.pavement, &self.street, c, &wells);
             }
         }
         let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed, meets, banks, .. } = self;

@@ -44,6 +44,11 @@ static FILES: LazyLock<Files> = LazyLock::new(|| {
     Files { net: seoul_network(&db), db, land: LandData::load().unwrap() }
 });
 
+/// 도로의 이름과 차로. 시험 하나만 돌 때도 자료의 자리를 먼저 정한다.
+fn road_features() {
+    std::sync::LazyLock::force(&FILES);
+    seoul_port::scene::road_features::load_road_features(&city::unzip("data/seoul-road-features.bin").unwrap()).unwrap();
+}
 /// The lines asked for, or the usual ones.
 fn lines(usual: &[&str]) -> Vec<String> {
     let wanted = std::env::var("PLACES").ok();

@@ -6,7 +6,6 @@ use seoul_port::model::Shape;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Cell, Land};
 use seoul_port::scene::props::{Lod, street_kr::{Street, mesh}};
-use seoul_port::scene::road_features::load_road_features;
 use seoul_port::scene::road_grade::Clear;
 use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
@@ -21,7 +20,7 @@ const NAMES: [&str; 8] = ["가로등 봉투", "전주 봉투", "음식물 통", 
 
 fn heaps_around(key: &str, stations: &[&str]) {
     let (c, land) = land(key, 1.);
-    load_road_features(&city::unzip("data/seoul-road-features.bin").unwrap()).unwrap();
+    super::road_features();
     let kit = Surfaces::open();
     load_seoul_trees(&kit);
     let envelope = land.envelope.clone();

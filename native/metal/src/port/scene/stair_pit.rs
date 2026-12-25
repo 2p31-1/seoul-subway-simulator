@@ -24,7 +24,7 @@ use std::sync::Arc;
 /// 문턱에서 첫 디딤판까지.
 const START: f64 = 0.76;
 const TREAD: f64 = 0.3;
-const RISER: f64 = 0.155;
+const RISER: f64 = 0.166;
 /// 계단참의 위와 아래에 있는 단.
 const FLIGHTS: [f64; 2] = [18., 12.];
 /// 계단참의 깊이. 마지막 디딤판을 빼고 잰다.
@@ -35,7 +35,7 @@ const END: f64 = 13.2;
 const BRINK: f64 = 2.15;
 const STEEP: f64 = 0.5774;
 /// 디딤판 끝을 이은 선에서 천장까지.
-const HEADROOM: f64 = 2.35;
+const HEADROOM: f64 = 2.1;
 /// 이보다 멀면 판이 구멍을 덮는다.
 const NEAR: f64 = 45.;
 
@@ -51,7 +51,13 @@ fn half(e: &Entrance) -> f64 {
 /// 이 모양의 출구에 구멍을 낼 수 있는가. 자리는 `SeoulLand`가 따로 본다.
 pub fn digs(e: &Entrance) -> bool {
     let lean = matches!(exit_shape(e).shape, Shape::Lean(_));
-    !(plain_halls() || e.above || e.roof == "wall" || lean || exit_form(e).round) && e.length > 3.5
+    !(plain_halls() || e.above || e.roof == "wall" || lean || exit_form(e).round) && deep_enough(e)
+}
+/// 짧은 출구에서는 정면 보에 닿기 전에 계단이 사람 키만큼 내려가지 못한다. 거기에는 판을 그대로 둔다(한티 3).
+fn deep_enough(e: &Entrance) -> bool {
+    let list = lanes(e.width, exit_form(e).mouth.unwrap_or("s"));
+    let back = e.length - 0.21;
+    e.length > 3.5 && list.iter().all(|l| ceiling(&list, back, back) - line(l, back) > 1.7)
 }
 /// 땅과 보도에서 비우는 자리.
 pub fn outline(e: &Entrance) -> [[f64; 2]; 4] {

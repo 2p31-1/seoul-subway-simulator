@@ -158,7 +158,59 @@ fn shapes(size: f64, side: [f64; 2]) -> Arc<Shapes> {
     });
     CACHE.write().unwrap().entry(key).or_insert(made).clone()
 }
-pub fn place(pavement: &Batch, street: &Batch, c: &Corner) {
+/// 세모에서 볼록한 네모(위에서 봄)를 뺀 조각들. 높이는 모서리를 따라 잇는다.
+fn outside(face: [[f64; 3]; 3], hole: &[[f64; 2]; 4]) -> Vec<[[f64; 3]; 3]> {
+    let turn: f64 = (0..4).map(|i| (hole[i], hole[(i + 1) % 4])).map(|([a, b], [c, d])| a * d - c * b).sum();
+    let mut left = face.to_vec();
+    let mut out = vec![];
+    for i in 0..4 {
+        let ([a, b], [c, d]) = (hole[i], hole[(i + 1) % 4]);
+        // 네모의 안쪽이 양수.
+        let side = |p: &[f64; 3]| ((c - a) * (p[2] - b) - (d - b) * (p[0] - a)) * turn.signum();
+        let half = |sign: f64| {
+            let mut kept = vec![];
+            for (k, p) in left.iter().enumerate() {
+                let q = &left[(k + 1) % left.len()];
+                let (u, v) = (side(p) * sign, side(q) * sign);
+                if u >= 0. {
+                    kept.push(*p);
+                }
+                if u * v < 0. {
+                    kept.push(std::array::from_fn(|n| p[n] + (q[n] - p[n]) * u / (u - v)));
+                }
+            }
+            kept
+        };
+        let (cut, rest) = (half(-1.), half(1.));
+        out.extend((2..cut.len()).map(|k| [cut[0], cut[k - 1], cut[k]]));
+        left = rest;
+        if left.len() < 3 {
+            break;
+        }
+    }
+    out
+}
+/// 지하 출구의 계단 구멍을 비운 보도. 구멍이 닿지 않으면 없다.
+fn walk_around(walk: &Geometry, c: &Corner, wells: &[[[f64; 2]; 4]]) -> Option<Arc<Geometry>> {
+    let ([p, q], size) = (c.arms, c.size);
+    let area = p[0] * q[1] - p[1] * q[0];
+    let holes = wells.iter().map(|well| {
+        well.map(|[x, z]| {
+            let (x, z) = ((x - c.at[0]) / size, (z - c.at[1]) / size);
+            [(x * q[1] - z * q[0]) / area, (z * p[0] - x * p[1]) / area]
+        })
+    });
+    let near = |hole: &[[f64; 2]; 4]| (0..2).all(|k| hole.iter().any(|p| p[k] < 1.3) && hole.iter().any(|p| p[k] > -0.3));
+    let holes: Vec<_> = holes.filter(near).collect();
+    if holes.is_empty() {
+        return None;
+    }
+    let faces = walk.vertices.as_chunks::<3>().0.iter().map(|t| [0, 1, 2].map(|i| t[i].position.map(f64::from)));
+    let cut = |faces: Vec<[[f64; 3]; 3]>, hole| faces.into_iter().flat_map(|f| outside(f, hole)).collect();
+    Some(flat(&holes.iter().fold(faces.collect(), cut)))
+}
+/// `wells`: 둘레에 있는 지하 출구의 계단 구멍.
+pub fn place(pavement: &Batch, street: &Batch, c: &Corner, wells: &[[[f64; 2]; 4]]) {
     let [p, q] = c.arms;
     let arm = |d: [f64; 2], y: f64| v3(d[0] * c.size, y - c.level[0], d[1] * c.size);
     let basis = *Matrix4::new().make_basis(arm(p, c.level[1]), v3(0., 1., 0.), arm(q, c.level[2]));
@@ -166,7 +218,7 @@ pub fn place(pavement: &Batch, street: &Batch, c: &Corner) {
     let shapes = shapes(c.size, c.side);
     pavement.add(&shapes.paving, ASPHALT, &at(0.), 0xe6e6e5);
     street.add(&shapes.kerb, Mat::BASE, &at(0.), 0xc6c4bd);
-    street.add(&shapes.walk, SIDEWALK, &at(0.), 0xffffff);
+    street.add(walk_around(&shapes.walk, c, wells).as_ref().unwrap_or(&shapes.walk), SIDEWALK, &at(0.), 0xffffff);
 }
 
 #[cfg(test)]
@@ -184,6 +236,20 @@ mod tests {
             assert!((c.at[0].abs() - 11.175).abs() < 0.01 && (c.at[1].abs() - 7.5).abs() < 0.01, "{c:?}");
             assert!(c.arms.iter().all(|a| a[0] * c.at[0] + a[1] * c.at[1] > 0.), "{c:?}");
         }
+    }
+    #[test]
+    fn the_walk_leaves_the_hole_open() {
+        let area = |t: &[[f64; 3]; 3]| ((t[1][0] - t[0][0]) * (t[2][2] - t[0][2]) - (t[1][2] - t[0][2]) * (t[2][0] - t[0][0])) / 2.;
+        let face = [[0., 1., 0.], [0., 1., 4.], [4., 5., 0.]];
+        for hole in [[[0.5, 0.5], [1.5, 0.5], [1.5, 1.5], [0.5, 1.5]], [[0.5, 1.5], [1.5, 1.5], [1.5, 0.5], [0.5, 0.5]]] {
+            let left = outside(face, &hole);
+            let sum: f64 = left.iter().map(area).sum();
+            assert!((sum - area(&face).signum() * 7.).abs() < 1e-9, "{sum}");
+            // 뒤집힌 조각이 없고, 높이는 처음 면 위에 있다.
+            assert!(left.iter().all(|t| area(t) * area(&face) >= 0. && t.iter().all(|p| (p[1] - 1. - p[0]).abs() < 1e-9)));
+        }
+        let far = [[9., 9.], [10., 9.], [10., 10.], [9., 10.]];
+        assert!((outside(face, &far).iter().map(area).sum::<f64>().abs() - 8.).abs() < 1e-9);
     }
     #[test]
     fn the_pieces_face_up() {
