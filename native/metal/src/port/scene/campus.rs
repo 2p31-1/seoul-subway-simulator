@@ -182,7 +182,7 @@ fn cover(roads: &mut RoadNetwork, row: &mut Vec<RoadId>, cell: Cell, kind: WayKi
 // at Hanyang. Sample both edges instead of constructing a raised deck.
 // Negative U selects map-space paving in street-finish. Clipped triangles
 // have arbitrary side lengths, so their axes cannot represent lane width.
-static TRIANGLE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+pub static TRIANGLE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     let uv = [-1., 0., -1., 0., -1., 0.];
     let triangle = Geometry::from_lists(&[], &[0., 0., 0., 0., 0., 1., 1., 0., 0.], None, Some(&uv), None);
     Arc::new(triangle.compute_vertex_normals().bound())

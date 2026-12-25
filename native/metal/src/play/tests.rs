@@ -1263,6 +1263,123 @@ fn an_order_is_repeated_by_the_button() {
     assert_eq!((p.session.ui.falling)("rain", 50.), "강한 비 15 mm/h");
 }
 
+/// Without the words of the control room the button is left. Without voice and
+/// words there are no orders.
+#[test]
+fn an_order_without_words_keeps_its_button() {
+    for (width, height, touch) in [(1440., 900., false), (393., 852., true)] {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.session.ui.prefs.radio_captions = false;
+        p.frame();
+        p.click("직접 운전");
+        let open = |p: &Player| p.sim().radio.as_ref().is_some_and(|r| r.open().is_some());
+        for _ in 0..60 {
+            if open(&p) {
+                break;
+            }
+            p.run(1.);
+        }
+        p.run(0.5);
+        let words = p.sim().radio.as_ref().unwrap().log.last().unwrap().text.clone();
+        assert!(open(&p) && !p.says(&words) && p.says("복창"), "{width}x{height}");
+        p.session.ui.prefs.radio_captions = true;
+        p.frame();
+        assert!(p.says(&words), "{width}x{height}");
+    }
+    let mut p = Player::new(1440., 900.);
+    (p.session.ui.prefs.radio_captions, p.session.ui.prefs.radio_voice) = (false, false);
+    p.click("직접 운전");
+    assert!(p.sim().radio.is_none());
+}
+
+/// The words of the control room are read wherever its voice is heard, and
+/// nowhere else. Without the voice they are read at the same places.
+#[test]
+fn the_control_room_is_read_where_it_is_heard() {
+    use seoul_port::{
+        audio::{Listener, radio_reach},
+        drive::radio::{From, Kind, Line},
+    };
+    use Camera::*;
+    let mut p = Player::new(1440., 900.);
+    p.click("직접 운전");
+    p.run(1.);
+    let mut n = 0;
+    for voice in [true, false] {
+        p.session.ui.prefs.radio_voice = voice;
+        for mode in [Mode::Drive, Mode::Ride] {
+            for view in [Cab, Passenger, Window, Exterior, Front, Drone, Free, Glide, Side, Top, Scene] {
+                n += 1;
+                let text = format!("여기는 관제, 시험 {n}번.");
+                let scene = p.scene.as_mut().unwrap();
+                p.session.set_up(scene, |game, scene| {
+                    (game.sim.mode, scene.mode) = (mode, view);
+                    let at = game.sim.elapsed;
+                    game.sim.radio.as_mut().unwrap().log.push(Line { from: From::Control, kind: Kind::Check, text: text.clone(), at });
+                });
+                p.session.ride.as_mut().unwrap().show.view = convert::shown(view);
+                p.frame();
+                assert_eq!(p.says(&text), radio_reach(mode, Listener::at(view)) > 0., "{mode:?} {view:?} {voice}");
+            }
+        }
+    }
+}
+
+/// Subtitles move up as far as there is room, and never over anything which
+/// they do not cover at their usual place.
+#[test]
+fn subtitles_move_up_without_covering_anything() {
+    let sizes = [
+        (1440., 900., false),
+        (1024., 700., false),
+        (800., 600., false),
+        (640., 400., false),
+        (700., 1000., false),
+        (393., 852., true),
+        (320., 568., true),
+        (667., 375., true),
+        (852., 393., true),
+        (820., 1180., true),
+    ];
+    for (width, height, touch) in sizes {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.session.ui.prefs.radio = false;
+        p.frame();
+        p.click("직접 운전");
+        p.run(6.);
+        for caption in ["출입문 닫습니다.", "이번 역은 압구정, 압구정역입니다. 내리실 문은 오른쪽입니다. 고객 여러분께서는 안전하게 내리시기 바랍니다."] {
+            let mut last = f32::MAX;
+            let mut usual = vec![];
+            for lift in [0., 0.5, 1.] {
+                p.session.caption(caption);
+                p.session.ui.prefs.caption_lift = lift;
+                p.run(0.1);
+                let all = p.session.ui.elements();
+                let own = all.iter().find(|e| e.label.contains(&caption[..12])).unwrap_or_else(|| panic!("{width}x{height}: {all:#?}")).rect;
+                let covers = |e: &&seoul_ui::interface::Element| {
+                    let [x, y, w, h] = e.rect;
+                    e.rect != own && x < own[0] + own[2] && own[0] < x + w && y < own[1] + own[3] && own[1] < y + h
+                };
+                let covered: Vec<String> = all.iter().filter(covers).map(|e| e.label.clone()).collect();
+                let name = format!("{width}x{height} {lift} {caption}");
+                assert!(own[1] >= 0. && own[1] <= last, "{name}: {own:?}");
+                if lift == 0. {
+                    usual = covered;
+                } else {
+                    assert!(covered.iter().all(|c| usual.contains(c)), "{name}: {covered:?}");
+                }
+                println!("{name}: {}", own[1]);
+                last = own[1];
+            }
+            if width == 1440. {
+                assert!(last < 30., "{last}");
+            }
+        }
+    }
+}
+
 static NAMES: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// A window in which names can be changed, and which leaves those of the app.
 struct Names(Player);

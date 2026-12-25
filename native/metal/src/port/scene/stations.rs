@@ -159,6 +159,7 @@ pub mod line2_campus;
 pub mod line2_elevated;
 pub mod line2_finish;
 pub mod lean_exits;
+pub mod lean_rail;
 pub mod lot;
 pub mod line2_frame;
 pub mod line2_houses;

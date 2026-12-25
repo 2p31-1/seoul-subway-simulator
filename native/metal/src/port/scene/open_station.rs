@@ -101,6 +101,7 @@ use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_ro
 use super::stations::metro_doors::{PUSH_BAR, Pane, later_doors, map_board, metro_doors, older_doors, pane as pane_kind};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
+use super::track_boards::{board_in_middle, hang_track_boards, near_edge};
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_station;
@@ -2394,49 +2395,61 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let hung = labels.plaque.as_ref().filter(|_| matches!(&*c.line.code, "K4" | "Kc" | "Kf"));
                 let (wide, high) = hung.map_or((3.38, 0.704), |p| (p.width, p.height));
                 let canopy = matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..]) && st.stop.code != "P313";
-                let suspended = gyeonggang || hung.is_some() && st.stop.code != "P313" || labels.korail && (fence == 0. || canopy);
+                // Over the middle of a side platform too, in the row of its columns
+                // (4218 Oksu, 25316 Ichon, 4221 Seobinggo, 535 Banghak, 33405 Sangcheon).
+                let middle = labels.korail && fence != 0. && !cut && board_in_middle(&c.line.code, &st.stop.code);
+                // The Suin section has them on the mullions above the windows (2691 Darwol,
+                // 3582 Soraepogu, 3584 Hogupo, 3475 Woninjae), or hung near the outer side
+                // (3585 Wolgot, 3583 Incheon Nonhyeon).
+                let framed = fence != 0. && c.line.code == "Kd" && matches!(&*st.stop.code, "K259" | "K261" | "K263" | "K265");
+                let hanging = c.line.code == "Kd" && matches!(&*st.stop.code, "K260" | "K262");
+                let suspended = middle || hanging || gyeonggang || hung.is_some() && st.stop.code != "P313" || labels.korail && (fence == 0. || canopy);
                 // Sindundoyechon has them on the stone wall (photographs 675 and 6087).
-                let mounted = cut && fence != 0.;
-                // Refuge islands carry one board above either edge, read from the middle
-                // (#3032, #391, #2880, #3175).
+                let mounted = (cut || framed) && fence != 0.;
+                // Both faces on a refuge island point the same way (#3032, #391, #2947, #4107).
                 let refuge = labels.refuge_headers.is_some();
-                let edges: &[f64] = if refuge && fence == 0. { &[-1., 1.] } else { &[0.] };
-                for &e in edges {
-                    let x = if mounted {
-                        center + fence * (w * 0.5 - 0.12)
-                    } else if e != 0. {
-                        center + e * (w * 0.5 - 0.91)
-                    } else if suspended && fence != 0. {
-                        center + fence * (w * 0.5 - 0.91)
-                    } else if fence != 0. {
-                        center + fence * (w * 0.5 - 0.26)
-                    } else {
-                        center
-                    };
-                    let y = if mounted {
-                        f + 2.1
-                    } else if suspended {
-                        js::min(h - 0.85, f + 2.68)
-                    } else {
-                        f + 1.64
-                    };
-                    let bar = if suspended { h } else { f };
-                    if let Some(board) = labels.plaque.as_ref().filter(|_| fence != 0. && hung.is_none()) {
-                        let q = x - fence * 0.02;
-                        b.box_(Mat::PAINT, mid, q, y, 0.05, 0.2, board.width + 0.04, 0x1d6f46);
-                        let name = labels.name_for(fence != st.side);
-                        b.face(name, mid, q - fence * 0.035, y, board.width, board.height, -fence * HALF, WHITE, 0.);
-                        continue;
-                    }
+                let x = if mounted {
+                    center + fence * (w * 0.5 - 0.12)
+                } else if middle {
+                    if let &[x] = xs { x } else { center }
+                } else if suspended && fence != 0. {
+                    center + fence * (w * 0.5 - 0.91)
+                } else if fence != 0. {
+                    center + fence * (w * 0.5 - 0.26)
+                } else {
+                    center
+                };
+                let y = if framed {
+                    f + 2.7
+                } else if mounted {
+                    f + 2.1
+                } else if suspended {
+                    js::min(h - 0.85, f + 2.68)
+                } else {
+                    f + 1.64
+                };
+                let bar = if suspended { h } else { f };
+                if let Some(board) = labels.plaque.as_ref().filter(|_| fence != 0. && !middle && hung.is_none()) {
+                    let q = x - fence * 0.02;
+                    b.box_(Mat::PAINT, mid, q, y, 0.05, 0.2, board.width + 0.04, 0x1d6f46);
+                    let name = labels.name_for(fence != st.side);
+                    b.face(name, mid, q - fence * 0.035, y, board.width, board.height, -fence * HALF, WHITE, 0.);
+                } else {
                     b.box_(Mat::STEEL, mid, x, y, 0.136, high + 0.076, wide + 0.11, 0x4a5055);
                     for o in [-1., 1.] {
                         if !mounted {
                             b.box_(Mat::STEEL, mid + o * wide * 0.373, x, (y + bar) / 2., 0.063, js::abs(bar - y), 0.063, 0x888d92);
                         }
                         let near = o == st.side;
-                        let far = if refuge { (x > gap_outer / 2.) != (st.side > 0.) } else { near };
-                        if o != js::or(e, fence) {
-                            let name = labels.name_inside(far, refuge && near != far);
+                        let far = if refuge {
+                            (x > gap_outer / 2.) != (st.side > 0.)
+                        } else if middle {
+                            -fence == st.side
+                        } else {
+                            near
+                        };
+                        if o != fence || middle {
+                            let name = labels.name_inside(far, near != far);
                             b.face(name, mid, x + o * (0.072 + extra), y, wide, high, o * HALF, WHITE, 0.);
                         }
                     }
@@ -2474,7 +2487,14 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     }
                 }
             }
-            let boards = labels.boarding_guide(near).filter(|_| active && !hub && i % 2. == 0. && i % 6. != 0.);
+            // A bay with stairs loses its arrival boards, so they hang at the foot instead.
+            let screens = |i: f64| i % 6. == 0. || labels.korail && {
+                let nearest = js::round(i / 6.) * 6.;
+                let free = |i: f64| i >= 0. && i < bays - 1. && (noryangjin || !taken(a + (i + 0.5) * pitch));
+                !noryangjin && (taken(d - pitch) || taken(d + pitch)) && !(js::abs(nearest - i) < 3. && free(nearest))
+            };
+            let screen = screens(i);
+            let boards = labels.boarding_guide(near).filter(|_| active && !hub && i % 2. == 0. && !screen);
             if let Some(boards) = boards {
                 hang_guide(b, boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra, None);
             } else if active
@@ -2484,33 +2504,50 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 && overhead(b, &st.stop.code, near == (c.dir > 0.), center, side, w, fence == 0., d + 0.86, h, js::min(h - 0.84, f + 2.67))
             {
                 // Two rows of names in place of the common board.
-            } else if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
-                let screen = i % 6. == 0.;
+            } else if active && (screen || i % 2. == 0. && !gyeonggang) {
                 let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
+                let soffit = |x: f64| if cover.is_none() { h } else if under_deck_hall(c, st, at) { 6.46 } else { above(x) - 0.1 };
+                if screen && labels.korail {
+                    hang_track_boards(b, st, labels, at, [left, right, fence], f, &soffit, extra);
+                    continue;
+                }
                 if screen {
                     hang_board(b, st, labels.led_at(near), at, x, f, h, extra);
                     continue;
                 }
-                let sign = labels.boarding(near);
-                b.box_(Mat::RUBBER, at, x, y, 2.49, 0.576, 0.17, 0x22272b);
-                for o in [-1., 1.] {
-                    let left = side * c.layout_sign(at) * o < 0.;
-                    let hubs = if near || !labels.both() { labels.hubs.map(|hubs| hubs.near) } else { labels.hubs_at(false) };
-                    let arrow = hubs.map(|hubs| hubs[if left { 0 } else { 1 }]);
-                    b.face(
-                        arrow.unwrap_or(sign),
-                        at + o * (0.091 + extra),
-                        x,
-                        y,
-                        2.38,
-                        0.484,
-                        if o > 0. { PI } else { 0. },
-                        WHITE,
-                        0.,
-                    );
-                    b.box_(Mat::STEEL, at, x + o * 0.83, (h + y) / 2., 0.035, h - y, 0.035, 0x74787b);
+                let sign = |x: f64, side: f64, near: bool| {
+                    let sign = labels.boarding(near);
+                    b.box_(Mat::RUBBER, at, x, y, 2.49, 0.576, 0.17, 0x22272b);
+                    for o in [-1., 1.] {
+                        let left = side * c.layout_sign(at) * o < 0.;
+                        let hubs = if near || !labels.both() { labels.hubs.map(|hubs| hubs.near) } else { labels.hubs_at(false) };
+                        let arrow = hubs.map(|hubs| hubs[if left { 0 } else { 1 }]);
+                        b.face(
+                            arrow.unwrap_or(sign),
+                            at + o * (0.091 + extra),
+                            x,
+                            y,
+                            2.38,
+                            0.484,
+                            if o > 0. { PI } else { 0. },
+                            WHITE,
+                            0.,
+                        );
+                        b.box_(Mat::STEEL, at, x + o * 0.83, (h + y) / 2., 0.035, h - y, 0.035, 0x74787b);
+                    }
+                };
+                // One over each track where two of them fit (20180 Wangsimni,
+                // 2100 Geumjeong, 6000 Neunggok, 31438 Deokso).
+                let ways = [left, right].map(|edge| near_edge(c, st, edge));
+                if labels.korail && fence == 0. && w > 5.84 && (labels.both() || ways[0] == ways[1]) {
+                    let off = js::min(2., w / 2. - 1.62);
+                    for (way, near) in [-1., 1.].into_iter().zip(ways) {
+                        sign(center + way * off, -way, near);
+                    }
+                } else {
+                    sign(x, side, near);
                 }
             }
         }

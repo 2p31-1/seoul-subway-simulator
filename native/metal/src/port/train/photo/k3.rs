@@ -17,9 +17,9 @@ const BLACK: f64 = rgb(0x10151a);
 const GRAPHITE: f64 = rgb(0x2d3239);
 const STEEL: f64 = rgb(0xa5acaf);
 
-const FASCIA: Finish = Finish::new([0.165, 0.24, 0.075, 1.]);
+pub const FASCIA: Finish = Finish::new([0.165, 0.24, 0.075, 1.]);
 
-const STAINLESS: Finish = Finish::new([0.26, 0.43, 0.16, 2.]);
+pub const STAINLESS: Finish = Finish::new([0.26, 0.43, 0.16, 2.]);
 
 // type Project=(depth?:number)=>Surface
 

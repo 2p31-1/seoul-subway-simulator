@@ -144,10 +144,10 @@ fn fascia(k: &RoadKit, p: &Profile, van: bool, distant: bool) {
     for s in [-1., 1.] {
         end!(front + 0.006, s * (0.5 * width - 0.008), 0.541, 0.016, tall, CHROME);
         end!(rear - 0.007, s * 0.652, 0.431, 0.192, 0.027, 0x9c2527);
-        // A pair of bonnet folds runs aft into the scuttle.
+        // The shut lines of the bonnet run aft into the scuttle.
         for rows in p.body[5..].windows(2) {
             let edge = |r: [f64; 6], dx: f64| [s * (0.57 + 0.23 * (r[0] - 0.83) + dx), r[0] + 0.002, r[3] + 0.002];
-            quad(k, 0x636d79, [edge(rows[0], 0.), edge(rows[0], 0.006), edge(rows[1], 0.006), edge(rows[1], 0.)], [0., 1., 1.]);
+            quad(k, 0x15191c, [edge(rows[0], 0.), edge(rows[0], 0.005), edge(rows[1], 0.005), edge(rows[1], 0.)], [0., 1., 1.]);
         }
     }
     end!(front + 0.007, 0., 0.541, width, 0.012, CHROME);
