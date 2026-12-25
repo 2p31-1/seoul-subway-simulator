@@ -29,10 +29,15 @@ const LEVEL: &[(&str, &[[f64; 2]])] = &[
 /// 레일 머리에서 도로면까지.
 const HEAD: f64 = -0.02;
 
+/// 비스듬한 건널목은 길을 따라 길다. 건널목에서 이만큼 안의 도로 끝이 선로 자리에 들면 레일 높이에 맞춘다.
+const SPREAD: f64 = 60.;
+
 struct Level {
     nodes: &'static [[f64; 2]],
     d: f64,
     y: f64,
+    /// 건널목 둘레 선로 한가운데의 자리와 도로면의 높이, 2차로 길의 포장이 레일에 닿는 반폭. 1 m마다.
+    bed: Vec<[f64; 4]>,
 }
 struct Levels(Vec<Level>);
 /// 이 노선이 땅 위에서 지나는 건널목.
@@ -53,12 +58,25 @@ fn levels(c: &Course) -> Arc<Levels> {
             d += 1.;
         }
         let near = LEVEL.iter().zip(found).filter(|(_, (r, d))| *r < 9. && !c.tunnel(*d));
-        Levels(near.map(|((_, nodes), (_, d))| Level { nodes, d, y: c.frame(d).y + HEAD }).collect())
+        let bed = |d: f64| {
+            let p = c.frame(d);
+            let gap = gap_at(c, d) * 0.5;
+            let q = gap * c.layout_sign(d);
+            [p.x - p.dz * q, p.z + p.dx * q, p.y + HEAD, js::abs(gap) + 4.4]
+        };
+        let around = |d: f64| js::upto(js::max(0., d - SPREAD), js::min(c.length, d + SPREAD), 1.).map(bed).collect();
+        Levels(near.map(|((_, nodes), (_, d))| Level { nodes, d, y: c.frame(d).y + HEAD, bed: around(d) }).collect())
     })
 }
 /// 건널목 위에 놓인 도로의 끝이면 그 도로면의 높이.
 pub fn level_node(c: &Course, x: f64, z: f64) -> Option<f64> {
-    levels(c).0.iter().find(|l| l.nodes.iter().any(|n| js::hypot(&[n[0] - x, n[1] - z]) < 1.)).map(|l| l.y)
+    let levels = levels(c);
+    let at = levels.0.iter().find(|l| l.nodes.iter().any(|n| js::hypot(&[n[0] - x, n[1] - z]) < 1.));
+    at.map(|l| l.y).or_else(|| {
+        let far = |p: &[f64; 4]| js::hypot(&[p[0] - x, p[1] - z]);
+        let points = levels.0.iter().flat_map(|l| &l.bed);
+        points.min_by(|a, b| far(a).total_cmp(&far(b))).filter(|p| far(p) < p[3]).map(|p| p[2])
+    })
 }
 
 /// 도로 한 토막이 건너는 건널목.

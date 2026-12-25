@@ -634,6 +634,15 @@ impl Builder<'_> {
             let roof = floor(p.x, p.z, size, size, 0.);
             p.y < roof && p.y > roof - RAIL_ROOM
         };
+        let span = length + width + 8.;
+        let by_rails = floor(cx, cz, span, span, 0.) > f64::NEG_INFINITY;
+        // 옆자리 `q`가 선로 위에 놓이는 구간. 건널목에서는 연석과 분리대를 끊는다.
+        let tracks = |q: f64| -> Vec<[f64; 2]> {
+            match by_rails && !bridge {
+                true => gaps(0., length, |t| !on_rails(at(t, q, 0.13), 0.4)).into_iter().map(|(lo, hi)| [lo - 0.3, hi + 0.3]).collect(),
+                false => vec![],
+            }
+        };
         // 보도 옆 비탈의 끝이 닿는 땅에 열차가 다니는지.
         let rails_below = |x: f64, z: f64| on_rails(v3(x, land.ground(x, z), z), 0.);
         let clear = |p: Vector3, gap: f64| {
@@ -682,6 +691,7 @@ impl Builder<'_> {
             if divided && sign < 0. && !bridge && !freeway {
                 let mut cuts = gone(width * 0.5 - 0.1, width * 0.5 + 0.1);
                 cuts.extend(&inside);
+                cuts.extend(tracks(edge));
                 for [lo, hi] in rest(0., length, &mut cuts) {
                     strip(edge, 0.136, 0.365, 0.34, 0x98988e, lo, hi);
                     if width >= 11. {
@@ -693,7 +703,9 @@ impl Builder<'_> {
             if boxed {
                 continue;
             }
-            let kerbs = rest(0., length, &mut gone(width * 0.5, width * 0.5 + 0.2));
+            let mut cuts = gone(width * 0.5, width * 0.5 + 0.2);
+            cuts.extend(tracks(edge + sign * 0.1));
+            let kerbs = rest(0., length, &mut cuts);
             let broken = |d: f64, r: f64| kerbs.iter().all(|[lo, hi]| d < lo + if *lo > 0. { r } else { 0. } || d > hi - if *hi < length { r } else { 0. });
             if bridge || freeway {
                 let joint = |angle: f64| 0.02 + js::min(1.5, js::max(0., sign * js::tan(angle / 2.) * width * 0.5));
@@ -715,8 +727,6 @@ impl Builder<'_> {
                 let paved = rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side));
                 // 선로와 맞닿은 길에서는 보도를 열차의 자리 밖까지만 깐다. 구간과 남는 폭.
                 let whole = side + 0.1;
-                let span = length + width + 2. * whole;
-                let by_rails = floor(cx, cz, span, span, 0.) > f64::NEG_INFINITY;
                 let fits = |t: f64, reach: f64| !by_rails || !on_rails(at(t, edge + sign * reach, 0.13), 0.3);
                 let mut tight: Vec<([f64; 2], f64)> = vec![];
                 // 보도가 끊긴 자리에서는 차도의 옆면이 드러난다. 다른 길이 덮지 않는 곳만 묻는다.
@@ -970,7 +980,11 @@ impl Builder<'_> {
         }
         for i in 0..forward as u32 {
             let q = (width - 0.62) * 0.5 - (i as f64 + 0.5) * pitch;
-            let symbol = |shape: &Arc<Geometry>, t: f64, side: f64| mark(shape, at(t, q, 0.052), rot, v3(side, 1., 1.), WHITE);
+            let symbol = |shape: &Arc<Geometry>, t: f64, side: f64| {
+                if !on_rails(at(t, q, 0.052), 3.) {
+                    mark(shape, at(t, q, 0.052), rot, v3(side, 1., 1.), WHITE);
+                }
+            };
             let routes = js::to_uint32(turns).wrapping_shr(i * 3) & 7;
             if limit - from > 9. {
                 if routes == 0 || routes & 2 != 0 {
