@@ -7,7 +7,12 @@
 //! under a round white canopy. The plan is the southern arm of OSM 311725629.
 //! The shares of the parts are read from 21435; the stair is as high as the
 //! hall of the app, about 1.5 m more than the photograph shows. The boards of
-//! the shops are left blank. The gallery in the north is not built.
+//! the shops are left blank.
+//!
+//! In the north the same stair falls to the west only, to way in 3, and a long
+//! white corridor on trestles runs east to the deck of the park (1067, 1085,
+//! 19535). It is seen from the air only: its windows are a guess, and the glass
+//! lift beside it is not built.
 use super::street_face::{StreetFace, chord, entrance_board};
 use crate::course::Frame;
 use crate::js;
@@ -33,6 +38,10 @@ const DROP: f64 = 1.6;
 fn axis(t: f64) -> Frame {
     chord([-11829.4, 8007.7], [-11768., 7990.3], t)
 }
+/// The northern gallery, its middle where the passage from the hall arrives.
+fn north(t: f64) -> Frame {
+    chord([-11793., 7904.3], [-11850.8, 7920.3], t)
+}
 /// `floor` is the level of the hall over the tracks.
 pub fn oryudong_front(b: &Batch, floor: f64) {
     b.on_axis(axis, || {
@@ -48,6 +57,48 @@ pub fn oryudong_front(b: &Batch, floor: f64) {
         let worn = f.worn();
         f.pave(worn, [-HALF - 5., HALF + 5.], [DEEP, 8.], 0xb1a89d, 2.4, 0.01);
     });
+    b.on_axis(north, || {
+        let Some(f) = StreetFace::on_map(b) else { return };
+        let high = floor - f.level;
+        // Longer than those in the south.
+        wing(&f, 1.18, high);
+        end(&f, 1.18, "3");
+        middle(&f, high);
+        corridor(&f, high, high + 1.43);
+    });
+}
+/// Closed bridge from the landing to the park, `far` its floor at the end.
+fn corridor(f: &StreetFace, high: f64, far: f64) {
+    let (from, to, n) = (-HEAD, -66., 12.);
+    let x = |i: f64| from + (to - from) * i / n;
+    let y = |i: f64| high + (far - high) * i / n;
+    for i in js::range(0., n) {
+        let (a, z, p, q) = (x(i), x(i + 1.), y(i), y(i + 1.));
+        for w in [0., DEEP] {
+            for (low, up, key, color) in [(-0.8, 1.1, PANEL, SHEET), (1.1, 2.2, f.glass(), PANE), (2.2, 3.1, PANEL, SHEET)] {
+                f.quad(key, [[a, w, p + low], [z, w, q + low], [z, w, q + up], [a, w, p + up]], color, 2.4);
+            }
+            for o in [0., 0.5] {
+                let (u, h) = (a + (z - a) * o, p + (q - p) * o);
+                f.rod([u, w, h + 1.1], [u, w, h + 2.2], 0.07, SHEET);
+            }
+        }
+        for (o, color) in [(-0.8, 0xb5b7b4), (0., 0xa8a6a0), (2.9, 0xd8d9d5)] {
+            f.quad(PANEL, [[a, 0., p + o], [z, 0., q + o], [z, DEEP, q + o], [a, DEEP, p + o]], color, 2.4);
+        }
+        f.quad(PANEL, [[a, 0.3, p + 3.1], [z, 0.3, q + 3.1], [z, DEEP / 2., q + 3.7], [a, DEEP / 2., p + 3.7]], 0x9c2f3a, 2.4);
+        f.quad(PANEL, [[a, DEEP - 0.3, p + 3.1], [z, DEEP - 0.3, q + 3.1], [z, DEEP / 2., q + 3.7], [a, DEEP / 2., p + 3.7]], 0x9c2f3a, 2.4);
+        // Trestles where the ground lies well below.
+        if i > 0. && i % 2. == 0. {
+            for w in [-0.4, DEEP + 0.4] {
+                let foot = f.ground(a, w);
+                if p - foot > 2.5 && f.free(a, w, 0.6) {
+                    f.box_(PANEL, a, w, (foot + p - 1.3) / 2., 0.35, p - 0.3 - foot, 0.35, SHEET);
+                }
+            }
+        }
+    }
+    f.quad(PANEL, [[to, 0., far + 2.3], [to, DEEP, far + 2.3], [to, DEEP, far + 3.4], [to, 0., far + 3.4]], SHEET, 2.4);
 }
 fn span(p: f64, q: f64) -> [f64; 2] {
     [js::min(p, q), js::max(p, q)]
