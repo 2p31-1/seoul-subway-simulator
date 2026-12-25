@@ -719,6 +719,11 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shades.floor = Some(0xaba095);
                 paint.shades.ceiling = Some(0xd6bd9f);
             }
+            // Lamps lie across the hall. 24631, 47393 and 25880, 24585.
+            ("Ke", "A02") => paint.lights = None,
+            ("Ke", "A03") => paint.lights = Some(Lights::Strip),
+            // Its panels beside the stairs are in shinbundang_sites.rs.
+            ("Kg", _) => paint.shades.guide = None,
             _ => {}
         }
     }
@@ -2576,7 +2581,11 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     let up = y + hall.climb() * RISER;
     let ways = mouths.map(|x| Way { l: x - MOUTH_WIDTH / 2., r: x + MOUTH_WIDTH / 2., z, end: z + hall.mouth_run(), top: up + 2.48 });
-    line2_halls::upper_hall(b, id, &line2_halls::Upper { hall, top, bare: &bare, posts: &posts });
+    let above = line2_halls::Upper { hall, top, bare: &bare, posts: &posts };
+    line2_halls::upper_hall(b, id, &above);
+    super::stations::shinbundang_sites::hall(b, id, &above);
+    super::stations::bundang_sites::hall(b, id, &above);
+    super::stations::arex_city_sites::hall(b, id, &above);
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
     if !crate::material::WEB_LOOK {
         line56_hall(b, (code.get(..2).unwrap_or(code), id), &room, tall);

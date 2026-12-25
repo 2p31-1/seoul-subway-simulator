@@ -294,5 +294,13 @@
   {"route": "Kf", "ids": ["P137"], "photos": [31625, 52858], "lanes": 5},
   {"route": "Kf", "ids": ["P138"], "photos": [31620, 23673], "lanes": 4},
   {"route": "Kf", "ids": ["P136"], "photos": [31629], "lanes": 4},
-  {"route": "Kf", "ids": ["P140"], "photos": [32916], "lanes": 6}
+  {"route": "Kf", "ids": ["P140"], "photos": [32916], "lanes": 6},
+  {"route": "Kg", "ids": ["D07"], "photos": [24582, 24584, 26700, 31954], "near": ["totem", "totem"], "lanes": 7},
+  {"route": "Kg", "ids": ["D09"], "photos": [26834, 30745, 33100], "near": ["totem"]},
+  {"route": "Kg", "ids": ["D10"], "photos": [33094], "lanes": 4},
+  {"route": "Kg", "ids": ["D11"], "photos": [25944, 19686, 29311, 36300], "left": ["lockers"], "near": ["totem", "totem"], "lanes": 7},
+  {"route": "Kg", "ids": ["D12"], "photos": [18896, 26015, 28185], "left": ["lockers"], "near": ["totem"], "lanes": 7},
+  {"route": "Kg", "ids": ["D13"], "photos": [20524, 43735], "lanes": 5},
+  {"route": "Kg", "ids": ["D15"], "photos": [44760, 44761], "near": ["relief"], "lanes": 6},
+  {"route": "Kg", "ids": ["D16"], "photos": [44802, 44803], "around": "guide", "lanes": 5}
 ]
