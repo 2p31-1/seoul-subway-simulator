@@ -2576,6 +2576,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     let up = y + hall.climb() * RISER;
     let ways = mouths.map(|x| Way { l: x - MOUTH_WIDTH / 2., r: x + MOUTH_WIDTH / 2., z, end: z + hall.mouth_run(), top: up + 2.48 });
+    line2_halls::upper_hall(b, id, &line2_halls::Upper { hall, top, bare: &bare, posts: &posts });
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
     if !crate::material::WEB_LOOK {
         line56_hall(b, (code.get(..2).unwrap_or(code), id), &room, tall);

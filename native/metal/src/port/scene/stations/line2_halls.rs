@@ -14,6 +14,46 @@ use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
 use std::sync::Arc;
 
+/// One side platform with its wall. `x` is the face of the wall and `sign`
+/// points from it to the tracks.
+pub struct Side<'a> {
+    pub a: f64,
+    pub z: f64,
+    pub x: f64,
+    pub sign: f64,
+    pub floor: f64,
+    pub ceiling: f64,
+    /// The stopping place and half the length of the platform.
+    pub centre: f64,
+    pub half: f64,
+    /// Middles of the name boards on the wall.
+    pub boards: &'a [f64],
+}
+/// A finished hall. `bare` tells whether half a width round `d` is free on the
+/// left (0) or right (1) wall, `posts` are `[d, x, radius, height]`.
+pub struct Upper<'a> {
+    pub hall: &'a Hall,
+    pub top: f64,
+    pub bare: &'a dyn Fn(f64, f64, usize) -> bool,
+    pub posts: &'a [[f64; 4]],
+}
+pub fn side_platform(b: &Batch, id: &str, side: &Side) {
+    if ours(b) {
+        super::line2_euljiro::platform(b, id, side);
+        super::line2_teheran::platform(b, id, side);
+        super::line2_gwanak::platform(b, id, side);
+        super::line2_sinchon::platform(b, id, side);
+    }
+}
+pub fn upper_hall(b: &Batch, id: &str, upper: &Upper) {
+    if ours(b) {
+        super::line2_euljiro::hall(b, id, upper);
+        super::line2_teheran::hall(b, id, upper);
+        super::line2_gwanak::hall(b, id, upper);
+        super::line2_sinchon::hall(b, id, upper);
+    }
+}
+
 /// Rows of the walls of halls in `wall-patterns.json`.
 const ROWS: &str = "K2 hall";
 const FANS: &str = "City Hall fans";
@@ -92,18 +132,18 @@ pub fn hall_walls(b: &Batch, id: &str, hall: &Hall, top: f64, facing: Wall, runs
 /// A flat arch of brick that stands `DEEP` off the wall, over a niche of the
 /// same brick. `at` turns metres along the wall, up it and off it into the
 /// world. The real ones open into passages or stairs.
-struct Arch {
+pub(super) struct Arch {
     /// Half the width of the opening and of the whole.
-    half: f64,
-    wide: f64,
+    pub(super) half: f64,
+    pub(super) wide: f64,
     /// Heights of the springing, the crown and the top.
-    spring: f64,
-    crown: f64,
-    top: f64,
-    color: u32,
+    pub(super) spring: f64,
+    pub(super) crown: f64,
+    pub(super) top: f64,
+    pub(super) color: u32,
 }
-const DEEP: f64 = 0.26;
-fn brick_arch(b: &Batch, arch: &Arch, at: &dyn Fn(f64, f64, f64) -> Vector3) {
+pub(super) const DEEP: f64 = 0.26;
+pub(super) fn brick_arch(b: &Batch, arch: &Arch, at: &dyn Fn(f64, f64, f64) -> Vector3) {
     let &Arch { half, wide, spring, crown, top, color } = arch;
     let (key, pitch) = (Wall::Brick.material(), Wall::Brick.pitch());
     // Courses run along the wall: the picture counts them across its first axis.
@@ -160,22 +200,22 @@ pub fn platform_arch(b: &Batch, d: f64, x: f64, sign: f64, floor: f64, ceiling: 
 
 /// A flat picture: `at` turns metres along it and up it into the world.
 /// Both sides are drawn, as the reader may come from either.
-struct Picture<'a> {
-    b: &'a Batch,
-    at: &'a dyn Fn(f64, f64) -> Vector3,
+pub(super) struct Picture<'a> {
+    pub(super) b: &'a Batch,
+    pub(super) at: &'a dyn Fn(f64, f64) -> Vector3,
 }
 impl Picture<'_> {
-    fn quad(&self, p: [[f64; 2]; 4], color: u32, light: f64) {
+    pub(super) fn quad(&self, p: [[f64; 2]; 4], color: u32, light: f64) {
         let [q, r, s, t] = p.map(|[u, h]| (self.at)(u, h));
         let tone = *Color::of(color).multiply_scalar(light);
         self.b.quad(Mat::PAINT, q, r, s, t, tone, 1.);
         self.b.quad(Mat::PAINT, t, s, r, q, tone, 1.);
     }
-    fn rect(&self, [l, r]: [f64; 2], [low, high]: [f64; 2], color: u32) {
+    pub(super) fn rect(&self, [l, r]: [f64; 2], [low, high]: [f64; 2], color: u32) {
         self.quad([[l, low], [r, low], [r, high], [l, high]], color, 1.);
     }
     /// A bar that tapers from the width `w0` to `w1`.
-    fn limb(&self, p: [f64; 2], q: [f64; 2], w0: f64, w1: f64, color: u32) {
+    pub(super) fn limb(&self, p: [f64; 2], q: [f64; 2], w0: f64, w1: f64, color: u32) {
         let (u, h) = (q[0] - p[0], q[1] - p[1]);
         let l = u.hypot(h);
         let n = [-h / l, u / l];
@@ -185,7 +225,7 @@ impl Picture<'_> {
 }
 
 /// Ends and radius of a part of a body, in metres from the feet.
-type Bone = ([f64; 2], [f64; 2], f64);
+pub(super) type Bone = ([f64; 2], [f64; 2], f64);
 /// Poses of our own, not those of the pictures.
 const RUNNER: [Bone; 9] = [
     ([0.14, 1.62], [0.15, 1.66], 0.12),
@@ -221,7 +261,7 @@ const DANCER: [Bone; 9] = [
     ([0.34, 0.62], [0.24, 0.24], 0.065),
 ];
 /// Where a body covers the height `h`, as spans from left to right.
-fn spans(body: &[Bone], h: f64) -> Vec<[f64; 2]> {
+pub(super) fn spans(body: &[Bone], h: f64) -> Vec<[f64; 2]> {
     let inside = |u: f64| {
         body.iter().any(|&([a, b], [c, d], r)| {
             let (p, q) = (c - a, d - b);
@@ -244,7 +284,7 @@ fn spans(body: &[Bone], h: f64) -> Vec<[f64; 2]> {
     list.into_iter().map(|[l, r]| [l - STEP / 2., r + STEP / 2.]).collect()
 }
 /// A body in rows of `rise`, of which `tall` is filled.
-fn figure(p: &Picture, body: &[Bone], [u, foot]: [f64; 2], flip: f64, [rise, tall]: [f64; 2], color: u32) {
+pub(super) fn figure(p: &Picture, body: &[Bone], [u, foot]: [f64; 2], flip: f64, [rise, tall]: [f64; 2], color: u32) {
     for k in js::range(0., js::ceil(2.1 / rise)) {
         let h = k * rise;
         for [l, r] in spans(body, h + tall / 2.) {
@@ -404,7 +444,7 @@ pub fn hall_pictures(b: &Batch, id: &str, hall: &Hall, top: f64, bare: &dyn Fn(f
 }
 
 /// Upright stripes round a column, `at` from the floor up to `to`.
-fn striped(b: &Batch, [d, x, y]: [f64; 3], r: f64, [at, to]: [f64; 2], count: f64, color: &dyn Fn(usize) -> u32) {
+pub(super) fn striped(b: &Batch, [d, x, y]: [f64; 3], r: f64, [at, to]: [f64; 2], count: f64, color: &dyn Fn(usize) -> u32) {
     let half = PI / count;
     let o = (r + 0.006) / js::cos(half);
     let p = |k: f64, h: f64| b.coord(d + js::cos(half * 2. * k) * o, x + js::sin(half * 2. * k) * o, y + h);
