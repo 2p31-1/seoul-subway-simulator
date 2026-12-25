@@ -18,9 +18,8 @@ pub struct Route {
 }
 /// 분기기를 옮기는 시간(초). 그동안 신호는 정지다. 추정.
 pub const SECONDS: f64 = 5.;
-/// 이만큼 앞에서 열차의 진로를 잡는다.
-const AHEAD: f64 = 900.;
-/// 플레이어에게서 이보다 먼 분기기는 세지 않는다.
+/// 플레이어나 열차에서 이보다 먼 분기기는 세지 않는다. 신호가 열린 만큼은 멀리서도 진로를
+/// 잡아야 보이는 신호가 진행에서 정지로 돌아가지 않는다.
 const SEEN: f64 = 4000.;
 
 /// `turnouts(c)`의 차례대로 지금 쪽과 그쪽으로 옮기기 시작한 때.
@@ -66,7 +65,7 @@ impl Signals {
         let station = c.nearest(t.start).index;
         let rows = (0..self.others.len()).filter(|&r| {
             let o = &self.others[r];
-            (r == ME || matches!(o.state, State::Running | State::Standing)) && (o.at - a).abs() < AHEAD + 2. * self.plan.half
+            (r == ME || matches!(o.state, State::Running | State::Standing)) && (o.at - a).abs() < SEEN
         });
         let rows = rows.map(|r| {
             let at = self.others[r].at;
@@ -76,7 +75,7 @@ impl Signals {
         let guests = self.guests.iter().flat_map(|g| g.takers(a, z)).map(|(front, rear, to, side)| Taker { front, rear, to, side });
         let all: Vec<Taker> = rows.chain(guests).filter(|x| x.rear < z).collect();
         let on = all.iter().find(|x| x.front > a);
-        let next = || all.iter().filter(|x| x.front <= a && a - x.front < AHEAD && x.to > a).max_by(|x, y| x.front.total_cmp(&y.front));
+        let next = || all.iter().filter(|x| x.front <= a && x.to > a).max_by(|x, y| x.front.total_cmp(&y.front));
         Some(if on.or_else(next)?.side { Way::Side } else { Way::Main })
     }
     /// 이 역에서 열차 `r`이 대피선을 쓰는가. 플레이어의 열차는 늘 제 선로로 간다.
@@ -97,10 +96,12 @@ impl Signals {
         let i = turnouts(c).iter().position(|x| x == t)?;
         self.points.0.get(i).copied().flatten().map(|p| p.0)
     }
-    /// 두 자리 사이의 분기기가 다른 쪽을 가리키거나 아직 옮기는 중인가. 플레이어의 열차가 묻는다.
-    pub(super) fn turning(&self, c: &Course, from: f64, to: f64) -> bool {
-        let list = turnouts(c).iter().zip(&self.points.0).filter(|(t, _)| own(t) && t.start > from && t.start < to);
-        list.filter_map(|(_, p)| *p).any(|(way, since)| way == Way::Side || self.clock - since < SECONDS)
+    /// 두 자리 사이에서 다른 쪽을 가리키거나 아직 옮기는 중인 첫 분기기. 플레이어의 열차가 묻는다.
+    pub(super) fn turning(&self, c: &Course, from: f64, to: f64) -> Option<f64> {
+        let list = turnouts(c).iter().zip(&self.points.0).map(|(t, p)| (t, span(t)[0], p));
+        let list = list.filter(|(t, a, _)| own(t) && *a > from && *a < to.min(from + SEEN));
+        let moving = list.filter(|(.., p)| p.is_some_and(|(way, since)| way == Way::Side || self.clock - since < SECONDS));
+        moving.map(|x| x.1).min_by(f64::total_cmp)
     }
     /// 플레이어가 갈 진로. `post`는 주신호기의 자리다. 신호가 정지이거나 제 열차의 신호기가 아니면 없음.
     pub fn route(&self, c: &Course, post: f64) -> Option<Route> {

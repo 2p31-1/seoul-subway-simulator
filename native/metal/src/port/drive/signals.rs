@@ -392,7 +392,9 @@ impl Plan {
             Control::Cbtc => rear - 60.,
             // Two signals at stop behind a train.
             Control::MetroAts | Control::Mixed => self.heads[i.saturating_sub(1)].d - 8.,
-            // The way a train may slide past the signal is an estimate.
+            // The way a train may slide past the signal is an estimate. A train
+            // that stands at a platform is some 60 m past the home signal.
+            Control::Ats | Control::Atp => self.head(rear - 50.).map_or(rear - 50., |i| self.heads[i].d - 8.),
             _ => self.head(rear - 100.).map_or(rear - 100., |i| self.heads[i].d - 8.),
         }
     }
@@ -661,12 +663,10 @@ impl Signals {
         }
         let front = at + self.plan.half;
         let (mut end, mut cause, mut who) = self.way(ME);
-        // At a stand in a station the starting signal waits for the points.
-        if let Some(s) = self.near(at).filter(|s| v < 0.3 && at <= self.plan.d[*s] + 2.) {
-            let here = self.plan.d[s] + self.plan.half + 25.;
-            if end > here && self.turning(c, front, front + 700.) {
-                (end, cause, who) = (here, Cause::Points, None);
-            }
+        // The signal before points that are being moved waits for them.
+        let post = self.turning(c, front, end).and_then(|d| self.plan.head(d)).map(|i| self.plan.heads[i].d);
+        if let Some(post) = post.filter(|p| *p > front + 8. && *p - 8. < end) {
+            (end, cause, who) = (post - 8., Cause::Points, None);
         }
         (self.cab.free, self.cab.cause, self.cab.who) = (end - front, cause, who);
         self.cab.gap = self.gap(ME);
@@ -767,7 +767,16 @@ impl Signals {
     }
     /// Speed at a signal ahead of this train, in km/h.
     fn speed_at(&self, i: usize) -> f64 {
-        let most = if self.plan.heads[i].end && self.plan.heads[i].control != Control::Atp { Y } else { f64::INFINITY };
+        // The home signal of the last station is at caution and the one before it prepares for that.
+        let ends = |i: usize| self.plan.heads.get(i).is_some_and(|h| h.end && h.control != Control::Atp);
+        let metro = matches!(self.plan.heads[i].control, Control::MetroAts | Control::Mixed);
+        let most = if ends(i) {
+            Y
+        } else if !metro && ends(i + 1) {
+            YG
+        } else {
+            f64::INFINITY
+        };
         js::min(most, self.aspect(i))
     }
     fn aspect(&self, i: usize) -> f64 {
@@ -790,7 +799,13 @@ impl Signals {
     /// nothing to do with trains of this road.
     pub fn shown_at(&self, d: f64) -> Option<f64> {
         let i = self.plan.heads.iter().position(|h| (h.post - d).abs() < 0.01)?;
-        let ahead = self.plan.heads[i].d >= self.others[ME].at + self.plan.half;
+        let front = self.others[ME].at + self.plan.half;
+        let ahead = self.plan.heads[i].d >= front;
+        // Beyond the first signal at stop the lamps are those of the trains there.
+        let stop = self.plan.heads.partition_point(|h| h.d < front + self.cab.free - 1.);
+        if i > stop && self.fault.is_none_or(|f| f.0 != i) {
+            return None;
+        }
         ahead.then(|| if self.fault.is_some_and(|f| f.0 == i) { 0. } else { self.speed_at(i) })
     }
     /// Emergency braking has ended and the driver has confirmed it.

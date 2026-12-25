@@ -59,6 +59,8 @@ pub struct Signal {
     /// End of this block and end of its next block, in travel coordinates.
     pub end: f64,
     pub following: f64,
+    /// End of the block after that.
+    pub beyond: f64,
     pub single: Option<[f64; 2]>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -426,6 +428,7 @@ fn station_pair(
             single: if i == 0. { single } else { None },
             end: d,
             following: d,
+            beyond: d,
         });
         let mut beacon = |kind, d| out.push(WaysideSite::Beacon(Beacon { d, kind, reverse }));
         if control == Control::Atp || both_systems(&c.line.code) {
@@ -538,6 +541,7 @@ fn build(c: &Course) -> Vec<WaysideSite> {
                 station: terminal.index,
                 end: d,
                 following: d,
+                beyond: d,
                 single: None,
             });
         }
@@ -546,6 +550,7 @@ fn build(c: &Course) -> Vec<WaysideSite> {
             let beyond = if heads[i].reverse { -180. } else { c.length + 180. };
             heads[i].end = heads.get(i + 1).map_or(beyond, |h| h.d);
             heads[i].following = heads.get(i + 2).map_or(beyond, |h| h.d);
+            heads[i].beyond = heads.get(i + 3).map_or(beyond, |h| h.d);
             out.push(WaysideSite::Signal(heads[i]));
         }
     }
