@@ -843,6 +843,7 @@ impl Builder<'_> {
                         speed: if speed != 0. && speed <= 90. && chain < 100. { speed } else { 0. },
                         express: bridge || freeway,
                         overhead: overhead.as_deref(),
+                        by_rails: [-6., -3., 0., 3., 6.].iter().any(|u| on_rails(at(t + u, outside + 1.7, 0.079), 3.)),
                     },
                 );
             }

@@ -402,12 +402,14 @@ pub struct LampSite<'a> {
     pub express: bool,
     /// 앞 교차로에 거는 도로명표지의 내용. `road_signs::junction_sign`이 짓는다.
     pub overhead: Option<&'a str>,
+    /// 길 바깥이 바로 선로라, 바닥의 불빛이 길을 벗어나면 레일 위에 뜬다.
+    pub by_rails: bool,
 }
 /// Integrated triangular street-light arm and separate pedestrian-side tray.
 /// https://news.seoul.go.kr/gov/archives/539324
 /// Seoul public design certification 945. Dimensions and siting are estimates.
 pub fn street_lamp(b: &Batch, signs: &StreetSigns, site: &LampSite) {
-    let &LampSite { at, rot, t, edge, outside, width, yaw, road_name, english, at_crossing, speed, express, overhead } = site;
+    let &LampSite { at, rot, t, edge, outside, width, yaw, road_name, english, at_crossing, speed, express, overhead, by_rails } = site;
     super::props::street_sites::at_lamp(b, site);
     let main = express || width >= 12.;
     let top = at_crossing && width >= 10.;
@@ -443,7 +445,8 @@ pub fn street_lamp(b: &Batch, signs: &StreetSigns, site: &LampSite) {
         arm(0., 4.84, -1.15, 5.07, 0.05);
         tray(-1.22, 5.07, 0.63);
     }
-    lamp_pool(b, point(reach, 0.079), rot, 10., 14.);
+    let (near, far) = (if by_rails { 0. } else { reach - 5. }, reach + 5.);
+    lamp_pool(b, point((near + far) / 2., 0.079), rot, far - near, 14.);
     // 도로명판은 앞뒤 양쪽에서 읽는다. 매다는 팔은 판의 위에 둔다.
     let hang = |key: &str, near: f64, y: f64, w: f64, h: f64, thick: f64, both: bool| {
         let bar = y + h / 2. + 0.05;
@@ -611,6 +614,7 @@ mod tests {
                             edge,
                             outside: edge + if express { -0.12 } else { 0.87 },
                             overhead: None,
+                            by_rails: false,
                             width,
                             yaw,
                             road_name: ["강남대로", "세종대로", "통일로", "", "종로", "테헤란로"][i % 6],

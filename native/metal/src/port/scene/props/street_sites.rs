@@ -150,6 +150,7 @@ mod tests {
                         speed: 0.,
                         express,
                         overhead: None,
+                        by_rails: false,
                     },
                 );
                 b.finish()
