@@ -24,19 +24,27 @@ for rows in streets.values():
             ends[round(r[2]), round(r[3])].append((r, 1))
 
 
-def joined(p, toward):
-    """이 끝에서 곧게 이어지는 도로와 그 끝."""
+def joined(p, toward, flow=0):
+    """이 끝에서 곧게 이어지는 도로와 그 끝.
+
+    roads.py는 상하행이 갈라진 길을 옆으로 벌려 놓으므로, 갈라진 길은 같은 쪽으로 달리는 것을 10 m까지 찾는다.
+    `flow`는 한쪽으로만 달리는 길에서 차가 굴로 들어가면 1, 나오면 -1이다.
+    """
     best = None
-    for i in (-2, -1, 0, 1, 2):
-        for j in (-2, -1, 0, 1, 2):
+    for i in range(-11, 12):
+        for j in range(-11, 12):
             for r, end in ends.get((round(p[0]) + i, round(p[1]) + j), ()):
                 x, z = r[end*2:end*2 + 2]
                 a, b = r[2 - end*2:4 - end*2]
                 far, length = math.dist(p, (x, z)), math.dist((x, z), (a, b))
-                if far > 1.6 or length < .5:
+                if length < .5:
                     continue
                 run = math.dist(p, toward) or 1
                 cos = ((x - a)*(toward[0] - p[0]) + (z - b)*(toward[1] - p[1]))/length/run
+                runs = (r[6] if (flow > 0) == (end == 1) else r[7]) > 0
+                apart = flow and len(r) > 24 and r[24] and runs and cos > .9
+                if far > (10 if apart else 1.6):
+                    continue
                 score = cos - far*.05
                 if cos > .5 and (best is None or score > best[0]):
                     best = (score, r, end)
@@ -49,12 +57,19 @@ for number, (way, tags, line) in enumerate(ways):
     line = [list(p) for i, p in enumerate(line) if i == 0 or math.dist(p, line[i - 1]) > .5]
     if len(line) < 2:
         continue
-    first, last = joined(line[0], line[1]), joined(line[-1], line[-2])
+    one = tags.get('oneway') == 'yes'
+    first, last = joined(line[0], line[1], one), joined(line[-1], line[-2], -one)
     if not first or not last:
         count['끝이 이어지지 않음'] += 1
         continue
-    line = [[round(x, 1), round(z, 1)] for x, z in line]
-    line[0], line[-1] = first[0][first[1]*2:first[1]*2 + 2], last[0][last[1]*2:last[1]*2 + 2]
+    start, stop = first[0][first[1]*2:first[1]*2 + 2], last[0][last[1]*2:last[1]*2 + 2]
+    # 벌려 놓은 만큼 굴도 함께 옮긴다.
+    run = [0]
+    for a, b in zip(line, line[1:]):
+        run.append(run[-1] + math.dist(a, b))
+    move = [[e[k] - p[k] for k in (0, 1)] for e, p in ((start, line[0]), (stop, line[-1]))]
+    line = [[round(p[k] + move[0][k] + (move[1][k] - move[0][k])*t/run[-1], 1) for k in (0, 1)] for p, t in zip(line, run)]
+    line[0], line[-1] = start, stop
     row, end = min((first, last), key=lambda e: e[0][4])
     # `forward`는 이 터널의 차례를 따라 가는 차로다.
     along = (row is first[0]) == (end == 1)
