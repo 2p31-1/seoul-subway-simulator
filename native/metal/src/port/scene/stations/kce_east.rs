@@ -3,7 +3,6 @@
 //! and sizes that no photograph fixes are marked as estimates.
 use super::canopies::vendors;
 use super::kcw_goyang::{Face, hang};
-use super::platform_furniture::{Shop, litter_basket, platform_shop};
 use crate::canvas::hex;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
@@ -178,31 +177,8 @@ pub fn way_boards(b: &Batch, code: &str, down: bool, center: f64, side: f64, roo
     one(down, center - side * out, -side, 2.) && one(!down, center + side * out, side, 2.)
 }
 
-/// Hoegi: a shop without its name between the columns (32665) and clear litter
-/// baskets beside them (3172, 20181). Their places are estimates. True where the
-/// shop takes the place of the common parts of the bay.
-pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3], [x, f]: [f64; 2]) -> bool {
-    if code != "K118" || !here(&b.course.line.code, code) {
-        return false;
-    }
-    let dir = b.course.dir;
-    // The same place on the ground from either direction.
-    let i = if dir > 0. { i } else { bays - 2. - i };
-    if i % 5. == 3. && js::abs(d - access) > 13. {
-        // Beside one of the two rows of columns.
-        litter_basket(b, d + 0.7, x + 1.96, f, true);
-    }
-    let away = |k: f64| js::abs(mid + (k - i) * 2. * (mid - d) * dir - access);
-    let place = if away(8.) > 13. { 8. } else { 14. };
-    if i != place {
-        return false;
-    }
-    platform_shop(b, mid, x, f, &Shop { fascia: 0x626b6f, frame: 0xb4babb, panel: 0xc6ddd6, open: true });
-    true
-}
-
-/// Machines beside their stock cabinets: Mangu (37045), Yangwon with a basket
-/// (37850), Guri (36221), Donong (37841) and Yangjeong (37831). False elsewhere.
+/// Machines beside their stock cabinets: Mangu (37045), Yangwon (37850), Guri
+/// (36221) and Donong (37841). False elsewhere.
 pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64) -> bool {
     if !here(&b.course.line.code, code) {
         return false;
@@ -214,10 +190,7 @@ pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64) -> bool {
             vendors(b, d - 1.24, x, f, s, &[CABINET], true);
             vendors(b, d + 0.62, x, f, s, &[CABINET, DRINKS, 0x9fa3a7], true);
         }
-        "K122" => {
-            vendors(b, d, x, f, s, &[0xe0dcae, 0x9a9da0], true);
-            litter_basket(b, d + 1.6, x, f, true);
-        }
+        "K122" => vendors(b, d, x, f, s, &[0xe0dcae, 0x9a9da0], true),
         "K123" => {
             vendors(b, d - 0.62, x, f, s, &[CABINET, DRINKS, 0x9fa3a7], true);
             vendors(b, d + 2.48, x, f, s, &[0xc9cccd], false);
@@ -226,7 +199,7 @@ pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64) -> bool {
             b.box_(Mat::PAINT, u - 0.12, q, f + 1.26, 0.05, 1.04, 0.8, 0xd9742f);
             b.box_(Mat::RUBBER, u - 0.12, q + s * 0.027, f + 1.44, 0.008, 0.6, 0.6, 0x33383b);
         }
-        "K124" | "K125" => vendors(b, d, x, f, s, &[CABINET, DRINKS], true),
+        "K124" => vendors(b, d, x, f, s, &[CABINET, DRINKS], true),
         _ => return super::kce_far::machines(b, code, d, x, f, s),
     }
     true

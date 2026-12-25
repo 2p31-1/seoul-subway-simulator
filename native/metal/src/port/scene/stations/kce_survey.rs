@@ -2,7 +2,6 @@
 //! with their photographs. Numbers are photographs in the ledger. Places and
 //! sizes that no photograph fixes are marked as estimates.
 use super::kcw_survey::here;
-use super::platform_furniture::litter_basket;
 use crate::canvas::{Pen, hex};
 use crate::js;
 use crate::material::Mat;
@@ -109,20 +108,6 @@ pub fn exit(p: &Pen, line: &str, code: &str) -> bool {
         text(p, "문산 · 왕십리 · 옥수 방면은 5번 승강장 이용", 512., 235., 960., 28., 600);
     }
     true
-}
-
-/// Clear litter baskets with a green bag: at the foot of the columns of
-/// Seobinggo (652, 4221), by the outer wall of Hannam (6018, 35340, 39948). Their
-/// pitch is an estimate. `x` is the row of columns, `w` the width.
-pub fn baskets(b: &Batch, code: &str, i: f64, d: f64, [x, w, fence, f]: [f64; 4]) {
-    if &*b.course.line.code != "Kc" || !here(&b.course.line.code) || i % 5. != 3. {
-        return;
-    }
-    match code {
-        "K112" => litter_basket(b, d + 0.62, x, f, true),
-        "K113" if fence != 0. => litter_basket(b, d + 1.2, x + fence * (w / 2. - 0.5), f, true),
-        _ => super::kce_end::baskets(b, code, d, x, f),
-    }
 }
 
 /// Eungbong: a round roof of tinted glass over the street stairs (18481, 19745,

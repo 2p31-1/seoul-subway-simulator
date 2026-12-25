@@ -1,14 +1,14 @@
 //! Line 1 south of the river, from Anyang to Hwaseo: the foot of the walls, the
-//! ceilings and what stands along the walls in the ticket halls, the hall over the
-//! tracks of Geumjeong and the drink machines on the platforms. The walls of
-//! k1n_survey.rs say where there is room in a common hall. Colours and kinds of
-//! things are read off the photographs named at each piece. Where a piece stands
-//! and how large it is are estimates. The words and pictures are our own.
-use super::canopies::vendors;
+//! ceilings and what stands along the walls in the ticket halls, and the hall over
+//! the tracks of Geumjeong. The walls of k1n_survey.rs say where there is room in a
+//! common hall. Colours and kinds of things are read off the photographs named at
+//! each piece. Where a piece stands and how large it is are estimates. The words
+//! and pictures are our own.
 use super::k1n_far::{case, desk};
 use super::k1n_survey::Face::*;
 use super::k1n_survey::{Room, Spot};
 use super::landing::HEAD;
+use super::line1_halls::{beside_windows, end_windows};
 use super::line2_halls::Upper;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
@@ -22,11 +22,6 @@ fn ours(b: &Batch) -> bool {
 
 // ---- Ticket halls ----
 
-/// Clear height of the hall of Anyang, which stands under one high roof (19085,
-/// 29738, 31692, 31693, 47138). It is held under the roof of the building.
-pub fn high(line: &str, id: &str) -> Option<f64> {
-    (!WEB_LOOK && line.starts_with("K1") && id == "P147").then_some(5.6)
-}
 /// Called when the common hall stands.
 pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     if !ours(b) || upper.hall.windows.is_some() {
@@ -45,11 +40,9 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     finish_materials(&b.kit);
     let hall = upper.hall;
     match id {
-        "P147" => space_frame(b, hall, upper.top),
         "P148" => edges(b, hall, upper.top),
         "P152" => stripes(b, hall, upper.top),
         "P153" => discs(b, hall, upper.top),
-        "P154" => ribs(b, hall, upper.top),
         _ => {}
     }
     build(&mut Room::new(b, upper));
@@ -57,9 +50,6 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
 
 /// Anyang.
 fn anyang(room: &mut Room) {
-    // High glass in a dark grid (31692, 31693, 47138), here above the boards.
-    room.windows([3., 3.7], 0x4a5053);
-    room.windows([3.76, 4.46], 0x4a5053);
     // 37778.
     room.adjuster(Left, -1.65);
     // Navy board by the panelled wall (37775).
@@ -215,41 +205,6 @@ fn hwaseo(room: &mut Room) {
 
 // ---- Ceilings ----
 
-/// Anyang: white tubes in two layers with slanting webs between them (19085,
-/// 29738, 31692, 33507, 47138). The lamps hang between the tubes of the upper one.
-fn space_frame(b: &Batch, hall: &Hall, top: f64) {
-    const PITCH: f64 = 3.;
-    const WHITE_TUBE: u32 = 0xdfe2e2;
-    let &Hall { a, z, gate, left, right, .. } = hall;
-    let (up, low) = (top - 0.16, top - 0.96);
-    // Rows of lamps are 3 m apart from the gates.
-    let first = gate - js::floor((gate - a - 1.7) / PITCH) * PITCH - PITCH / 2.;
-    let rows: Vec<f64> = js::upto(first, z - 0.3, PITCH).collect();
-    let n = js::max(3., js::round((right - left) / PITCH));
-    let step = (right - left) / n;
-    let across: Vec<f64> = js::range(0., n).map(|i| left + (i + 0.5) * step).collect();
-    let rod = |p: [f64; 3], q: [f64; 3], r: f64| {
-        let [p, q] = [p, q].map(|[d, x, y]| b.coord(d, x, y));
-        b.rod(Mat::PAINT, p, q, r, WHITE_TUBE, 2. * r);
-    };
-    for &d in &rows {
-        rod([d, left + 0.05, low], [d, right - 0.05, low], 0.05);
-        for &x in &across {
-            for o in [-1., 1.] {
-                rod([d, x, low], [d, x + o * step / 2., up], 0.03);
-                let end = d + o * PITCH / 2.;
-                if end > a + 0.1 && end < z - 0.1 {
-                    rod([d, x, low], [end, x, up], 0.03);
-                }
-            }
-        }
-    }
-    if let (Some(&d0), Some(&d1)) = (rows.first(), rows.last()) {
-        for &x in &across {
-            rod([d0, x, low], [d1, x, low], 0.05);
-        }
-    }
-}
 /// A flat stripe just under the ceiling.
 fn stripe(b: &Batch, top: f64, [u, v]: [f64; 2], [l, r]: [f64; 2], color: u32) {
     b.sweep(Mat::PAINT, u, v, &[P(l, top - 0.006), P(r, top - 0.006)], color, 1., 3.2);
@@ -282,14 +237,6 @@ fn discs(b: &Batch, hall: &Hall, top: f64) {
         }
     }
 }
-/// Hwaseo: dark ribs across the ceiling (18588, 46461). The barrel of the real
-/// passage does not fit under the roof here, so they are flat.
-fn ribs(b: &Batch, hall: &Hall, top: f64) {
-    let &Hall { a, z, left, right, .. } = hall;
-    for d in js::upto(a + 0.8, z - 0.4, 1.5) {
-        b.box_(Mat::PAINT, d, (left + right) / 2., top - 0.02, right - left, 0.04, 0.12, 0x2c3436);
-    }
-}
 
 // ---- Walls ----
 
@@ -306,7 +253,7 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, runs: &[Vec<[f64; 2]>; 2]) {
         let tiles = (Wall::Square.material(), Wall::Square.pitch());
         sides(b, hall, runs, tiles, [0.13, 1.24], 0.008, 0xa9bcae);
         far_end(b, hall, tiles, [0.13, 1.24], z - 0.008, 0xa9bcae);
-        near_end(b, hall, tiles, [0.13, 1.24], 0xa9bcae);
+        near_end(b, id, hall, tiles, [0.13, 1.24], 0xa9bcae);
     } else {
         // White inside the gates, brown boards outside them (31882, 38198, 38199;
         // 29870, 35032, 38197).
@@ -314,7 +261,7 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, runs: &[Vec<[f64; 2]>; 2]) {
         let inner = [0, 1].map(|i| runs[i].iter().map(|&[u, v]| [u, js::min(v, gate - 0.8)]).collect::<Vec<_>>());
         let high = hall.high.unwrap_or(crate::scene::concourse::ROOM);
         sides(b, hall, &inner, plain, [0.13, high], 0.006, 0xe2e2dd);
-        near_end(b, hall, plain, [0.13, high], 0xe2e2dd);
+        near_end(b, id, hall, plain, [0.13, high], 0xe2e2dd);
     }
 }
 /// A course along both sides between two heights, `out` before the walls.
@@ -335,17 +282,20 @@ fn far_end(b: &Batch, hall: &Hall, tiles: (Mat, f64), heights: [f64; 2], d: f64,
         sheet(b, hall.y, d, across, heights, tiles, color);
     }
 }
-/// The same round the doors to the platforms.
-fn near_end(b: &Batch, hall: &Hall, tiles: (Mat, f64), [low, high]: [f64; 2], color: u32) {
+/// The same round the doors to the platforms and the windows between them.
+fn near_end(b: &Batch, id: &str, hall: &Hall, tiles: (Mat, f64), [low, high]: [f64; 2], color: u32) {
     if !hall.doors {
         return;
     }
     let mut doors: Vec<[f64; 2]> = hall.flights.iter().map(door_span).collect();
     js::sort_by(&mut doors, |p, q| p[0] - q[0]);
+    let panes = end_windows(&b.course.line.code, id, hall);
     let d = hall.a + 0.008;
     let mut from = hall.left;
     for [l, r] in doors.into_iter().chain([[hall.right; 2]]) {
-        sheet(b, hall.y, d, [from, l], [low, high], tiles, color);
+        for [across, heights] in beside_windows(&panes, [from, l], [low, high]) {
+            sheet(b, hall.y, d, across, heights, tiles, color);
+        }
         if high > DOOR_HEAD {
             sheet(b, hall.y, d, [l, r], [DOOR_HEAD, high], tiles, color);
         }
@@ -399,33 +349,4 @@ pub fn geumjeong(b: &Batch, [d, x, y]: [f64; 3], r: f64, wide: f64) {
     right(-4.).shop(3.6, "#4a3a32", "커피 · 빵", 0x3a3e42);
     right(4.6).doorway(0xb4babc, "화장실");
     right(7.4).cabinet(0xe6e8e8, "#24509a", "충전 보관함");
-}
-
-// ---- Platforms ----
-
-/// Two machines in one case on a platform, `[d, x, f]` at the middle of its foot,
-/// facing side `s`. Anyang in white with an orange stripe (37780), Myeonghak in grey
-/// (37772), Dangjeong with a yellow one (38222, 33596), Uiwang in a red case (29874,
-/// 38211).
-pub fn drinks(b: &Batch, id: &str, [d, x, f]: [f64; 3], s: f64) -> bool {
-    if !ours(b) {
-        return false;
-    }
-    let (frame, end, wide, paint) = match id {
-        "P147" => (0xc9cdce, 0xdb7434, 0.14, [0xdfe2e2, 0xc3c8ca]),
-        "P148" => (0x9aa0a4, 0x9aa0a4, 0., [0xb4b9bc, 0xa6acaf]),
-        "P151" => (0x9aa0a4, 0x9aa0a4, 0., [0xb4b9bc, 0xdcb93c]),
-        "P152" => (0xb23a30, 0xb23a30, 0., [0xc3c8ca, 0xb23a30]),
-        _ => return false,
-    };
-    vendors(b, d, x, f, s, &paint, false);
-    b.box_(Mat::PAINT, d, x, f + 1.95, 0.86, 0.16, 2.72, frame);
-    b.box_(Mat::PAINT, d, x - s * 0.41, f + 0.95, 0.04, 1.84, 2.48, frame);
-    for k in [-1., 1.] {
-        b.box_(Mat::PAINT, d + k * 1.3, x, f + 0.935, 0.86, 1.87, 0.12, frame);
-        if wide > 0. {
-            b.box_(Mat::PAINT, d + k * 1.364, x, f + 0.95, wide, 1.8, 0.012, end);
-        }
-    }
-    true
 }

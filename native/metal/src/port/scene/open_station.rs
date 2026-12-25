@@ -54,7 +54,7 @@ use super::stations::deck_hall::{deck_hall, deck_soffit, deck_station};
 use super::stations::idle_edge::{idle_fill, middle_pair};
 use super::stations::incheon_screens::{glass_marks, screen_look};
 use super::stations::station_front::station_front;
-use super::stations::canopies::{VENDORS, canopies, canopy_wires, lift, name_strip, station_roof, tube_post, vendors, waiting_room};
+use super::stations::canopies::{VENDORS, canopies, canopy_wires, lift, machine_bay, name_strip, station_roof, tube_post, vendors, waiting_room};
 use super::stations::cheongnyangni::{DECK_REACH, DECK_UNDER, cheongnyangni, cheongnyangni_floor, cheongnyangni_hall, hall_span};
 use super::stations::cheonmasan::{cheonmasan_brace, cheonmasan_ceiling, cheonmasan_wall, window_bays};
 use super::stations::line34_props::{platform_lift, post_stripes, wall_locker, wall_locker_color};
@@ -2029,7 +2029,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let bays = js::ceil((z - a) / 7.3);
         let pitch = (z - a) / bays;
         let mut posts_clear = fittings::Columns::new(b, &st.stop.code, access);
-        let mut vended = false;
+        // Some stand under the roof (canopies.rs) or beside the room of Cheonmasan.
+        let mut vended = own.as_ref().is_some_and(|own| machine_bay(c, st, own, [a, z], access))
+            || super::stations::kf_chuncheon::vends(&c.line.code, &st.stop.code, fence);
         let mut shopped = false;
         let mut roomed = false;
         let key = station_key(&c.line.code, &st.stop.code);
@@ -2432,14 +2434,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 vended = true;
                 vendors(b, mid, center, f, side, &[0xaab0b3, 0x7f8589], false);
             }
-            super::stations::kce_survey::baskets(b, &st.stop.code, i, d, [center, w, fence, f]);
             if super::stations::kf_chuncheon::bay(b, &st.stop.code, [i, bays], [d, mid, access], [center, w, fence], f) {
                 continue;
             }
             if super::stations::kf_survey::bay(b, &st.stop.code, [i, bays], [d, mid, access], [center, w, fence], [f, h], tube) {
-                continue;
-            }
-            if super::stations::kce_east::bay(b, &st.stop.code, [i, bays], [d, mid, access], [center, f]) {
                 continue;
             }
             if super::stations::kcw_seoul::bay(b, &st.stop.code, [i, bays], [d, mid, access], [center, f, h], tube) {
@@ -2448,9 +2446,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             // The same place on the ground from either direction.
             let bay = if c.dir > 0. { i } else { bays - 2. - i };
             // Single lit drink machines stand between the columns of Yongsan.
-            if super::stations::k4_survey::machines(b, key, [bay, bays], [mid, center, f], fence, w)
-                || super::stations::k4_ansan::machines(b, key, [i, bays], [mid, center, f], fence, w)
-            {
+            if super::stations::k4_survey::machines(b, key, [bay, bays], [mid, center, f], fence, w) {
                 continue;
             }
             if let Some(booth) = cover.and_then(|shed| shed.booth)

@@ -4,8 +4,7 @@
 use super::canopies::vendors;
 use super::house_parts::{Site, Spot};
 use super::houses_plaza::drum;
-use super::metro_kit::extinguisher;
-use super::platform_furniture::{litter_basket, post_phone};
+use super::platform_furniture::litter_basket;
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
@@ -32,13 +31,13 @@ pub fn plain_lintel(line: &str, code: &str) -> bool {
     here(line) && matches!(code, "K324" | "K327" | "K329" | "K330" | "K331" | "K335")
 }
 
-/// The drink machines of a canopy. A cream stock cabinet stands beside them,
-/// with two litter baskets (Geumneung 40409, 40417, Tanhyeon 40425, 1053, Yadang
-/// 40801, Geumchon 40401, Munsan 36942).
+/// The drink machines of a canopy that the common table does not have. A cream
+/// stock cabinet stands beside those of Geumneung, with two litter baskets (40409,
+/// 40417).
 #[allow(clippy::too_many_arguments)]
 pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64, paint: &[u32]) {
     let &[first, second] = paint else { return vendors(b, d, x, f, s, paint, false) };
-    if !here(&b.course.line.code) || !matches!(code, "K327" | "K328" | "K330" | "K331" | "K335") {
+    if !here(&b.course.line.code) || code != "K330" {
         return vendors(b, d, x, f, s, paint, false);
     }
     vendors(b, d, x, f, s, &[0xe3dfcd, first, second], true);
@@ -47,21 +46,19 @@ pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64, paint: &[
         litter_basket(b, d + o, x, f, clear);
     }
 }
-/// Extinguishers at the feet of the columns (Yadang 18935, 19367, Munsan 4473)
-/// and emergency telephones on them (Wollong 32937, 40392, Yadang 19367, Munsan
-/// 4478). Which columns carry them is an estimate. `x` is the axis of column
-/// `i`, `s` the side of the platform away from the middle tracks.
-#[allow(clippy::too_many_arguments)]
-pub fn post_things(b: &Batch, code: &str, d: f64, x: f64, s: f64, f: f64, i: f64, clad: bool) {
+/// Litter baskets beside the machines of Geumchon (40401) and Munsan (36942). `mid`
+/// is the middle of the row, whose back is on side `s`. Their places are estimates.
+pub fn baskets(b: &Batch, code: &str, mid: f64, x: f64, s: f64, f: f64) {
     if !here(&b.course.line.code) {
         return;
     }
-    if matches!(code, "K328" | "K335") && i % 5. == 2. {
-        extinguisher(b, d + if clad { 0.56 } else { 0.4 }, x, f);
-    }
-    if matches!(code, "K328" | "K333" | "K335") && i % 9. == 4. {
-        // The casing is 0.37 m in radius, the bare shaft about half as much.
-        post_phone(b, d, x - s * if clad { 0.16 } else { 0. }, -s, f);
+    match code {
+        "K331" => litter_basket(b, mid + s * 2.85, x, f, true),
+        "K335" => {
+            litter_basket(b, mid - 1.75, x, f, true);
+            litter_basket(b, mid - 2.3, x, f, false);
+        }
+        _ => {}
     }
 }
 

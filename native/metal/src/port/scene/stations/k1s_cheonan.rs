@@ -8,6 +8,7 @@ use super::canopies::vendors;
 use super::k1n_far::{case, desk, library};
 use super::k1n_survey::Face::*;
 use super::k1n_survey::{Face, Room, Spot};
+use super::line1_halls::{beside_windows, end_windows};
 use super::line2_halls::Upper;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
@@ -64,7 +65,6 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
         "P163" => patches(b, site, top, [0xc98a5c, 0xb9a68e]),
         // 29642, 31560, 31561.
         "P167" => patches(b, site, top, [0x7fa6cc, 0xd8b66a]),
-        "P166" => red_ribs(b, site, top),
         "P173" => {
             slats(b, site, top);
             for &[d, x, r, high] in upper.posts {
@@ -527,26 +527,6 @@ fn patches(b: &Batch, hall: &Hall, top: f64, colors: [u32; 2]) {
         }
     }
 }
-/// Seonghwan: red ribs under the barrel over the open floor (29643, 31563). The
-/// barrel is that of concourse.rs for `ARCH` and `GIRTH` of its row.
-fn red_ribs(b: &Batch, hall: &Hall, top: f64) {
-    const ARCH: f64 = 1.9;
-    const GIRTH: f64 = 0.42;
-    const FOOT: f64 = 0.26;
-    const PARTS: f64 = 14.;
-    let &Hall { z, gate, left, right, .. } = hall;
-    let aisle = (right - left) * if hall.flights.len() == 1 { 0.27 } else { 0.34 };
-    let (mid, half) = ((left + right) / 2., (right - left) / 2. - aisle - GIRTH - 0.35);
-    let at = |d: f64, i: f64| {
-        let t = PI * i / PARTS;
-        b.coord(d, mid - js::cos(t) * (half - 0.12), top + FOOT + js::pow(js::sin(t), 0.8) * (ARCH - FOOT) - 0.1)
-    };
-    for d in js::upto(gate + 4., z - 2.6, 2.4) {
-        for i in js::range(0., PARTS) {
-            b.rod(Mat::PAINT, at(d, i), at(d, i + 1.), 0.07, 0xa23c4a, 0.14);
-        }
-    }
-}
 /// Tangjeong: white slats along the hall under a dark ceiling (31543, 42586, 45436,
 /// 45438, 45448).
 fn slats(b: &Batch, hall: &Hall, top: f64) {
@@ -606,7 +586,7 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, runs: &[Vec<[f64; 2]>; 2]) {
     if !inside {
         far_end(b, hall, course);
     }
-    near_end(b, hall, course);
+    near_end(b, id, hall, course);
 }
 /// Dujeong: broad dark stripes up the white walls (29241, 34661, 36044, 36045,
 /// 36046, 36049, 36050).
@@ -641,17 +621,20 @@ fn far_end(b: &Batch, hall: &Hall, course: Course) {
         sheet(b, hall.y, hall.z - course.2, across, course.1, course);
     }
 }
-/// The same round the doors to the platforms.
-fn near_end(b: &Batch, hall: &Hall, course: Course) {
+/// The same round the doors to the platforms and the windows between them.
+fn near_end(b: &Batch, id: &str, hall: &Hall, course: Course) {
     if !hall.doors {
         return;
     }
     let mut doors: Vec<[f64; 2]> = hall.flights.iter().map(door_span).collect();
     js::sort_by(&mut doors, |p, q| p[0] - q[0]);
+    let panes = end_windows(&b.course.line.code, id, hall);
     let (d, [low, high]) = (hall.a + course.2, course.1);
     let mut from = hall.left;
     for [l, r] in doors.into_iter().chain([[hall.right; 2]]) {
-        sheet(b, hall.y, d, [from, l], [low, high], course);
+        for [across, heights] in beside_windows(&panes, [from, l], [low, high]) {
+            sheet(b, hall.y, d, across, heights, course);
+        }
         if high > DOOR_HEAD {
             sheet(b, hall.y, d, [l, r], [DOOR_HEAD, high], course);
         }
@@ -668,22 +651,17 @@ fn sheet(b: &Batch, y: f64, d: f64, [l, r]: [f64; 2], [low, high]: [f64; 2], ((k
 // ---- Platforms ----
 
 /// Two machines in one case on a platform, `[d, x, f]` at the middle of its foot,
-/// facing side `s`: Byeongjeom (35917), Sema (37524), Osan College (37514), Jinwi
-/// (37493), Songtan (37483), Pyeongtaek Jije (37460), Pyeongtaek (37440), Ssangyong
-/// (37388), Asan (37370), Onyang Oncheon in red (37334) and Sinchang (37317).
+/// facing side `s`: Byeongjeom (35917), Jinwi (37493), Pyeongtaek Jije (37460) and
+/// Sinchang (37317). The other stations have the common table.
 pub fn drinks(b: &Batch, id: &str, [d, x, f]: [f64; 3], s: f64) -> bool {
-    const ORANGE: u32 = 0xd98a2e;
     if !ours(b) {
         return false;
     }
-    let (frame, stripe, paint) = match id {
-        "P157" => (0xc9cdce, None, [0xb4b9bc, 0xdfe2e2]),
-        "P158" | "P159" | "P161" => (0x8f979c, None, [0x9aa3a9, 0xb4b9bc]),
-        "P162" | "P165" | "P172" => (0x4f5458, Some(ORANGE), [0x5f6468, 0xb4b9bc]),
-        "P164" => (0xb4b9bc, None, [0xb4b9bc, 0xc3c8ca]),
-        "P171" => (0xb4b9bc, None, [0xc3c8ca, 0xc2352b]),
-        "P177" => (0x5f666a, None, [0xb4b9bc, 0xe2e5e6]),
-        "P176" => (0xa82a30, None, [0x9aa0a4, 0xb4b9bc]),
+    let (frame, paint) = match id {
+        "P157" => (0xc9cdce, [0xb4b9bc, 0xdfe2e2]),
+        "P161" => (0x8f979c, [0x9aa3a9, 0xb4b9bc]),
+        "P164" => (0xb4b9bc, [0xb4b9bc, 0xc3c8ca]),
+        "P177" => (0x5f666a, [0xb4b9bc, 0xe2e5e6]),
         _ => return false,
     };
     vendors(b, d, x, f, s, &paint, false);
@@ -691,9 +669,6 @@ pub fn drinks(b: &Batch, id: &str, [d, x, f]: [f64; 3], s: f64) -> bool {
     b.box_(Mat::PAINT, d, x - s * 0.41, f + 0.95, 0.04, 1.84, 2.48, frame);
     for k in [-1., 1.] {
         b.box_(Mat::PAINT, d + k * 1.3, x, f + 0.935, 0.86, 1.87, 0.12, frame);
-        if let Some(color) = stripe {
-            b.box_(Mat::PAINT, d + k * 1.364, x, f + 0.95, 0.5, 1.8, 0.012, color);
-        }
     }
     true
 }

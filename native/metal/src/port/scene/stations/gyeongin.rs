@@ -2246,7 +2246,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             let kind = i % 4.;
             let to = if fence != 0. { -fence } else { -side };
             let served = |b: &Batch| {
-                super::k1s_survey::drinks(b, id, [d, x, f], to) || super::k1s_anyang::drinks(b, id, [d, x, f], to) || super::k1s_cheonan::drinks(b, id, [d, x, f], to)
+                super::k1s_survey::drinks(b, id, [d, x, f], to) || super::k1s_cheonan::drinks(b, id, [d, x, f], to)
             };
             if sold == Some(i) && machine_row(b, id, d, shelf.0, shelf.1, f) {
                 // They take the place of a seat.
@@ -2257,8 +2257,6 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             } else if i == 13. && !rowed && super::k1i_survey::drinks(b, id, [d, x, f], -side, fence, w) {
                 // No seat stands here. The boards above hang as usual.
             } else if i == 13. && !rowed && super::k1i_bupyeong::drinks(b, id, [d, x, f], -side, fence, w) {
-                // No seat stands here. The boards above hang as usual.
-            } else if i == 13. && !rowed && super::k1i_incheon::drinks(b, id, [d, x, f], -side, fence, w) {
                 // No seat stands here. The boards above hang as usual.
             } else if room && stall == Some(i) {
                 island_room(b, d, x, f);

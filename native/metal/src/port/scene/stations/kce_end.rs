@@ -1,11 +1,7 @@
 //! Gyeongui–Jungang Line from Asin to Jipyeong: parts found by comparing the
 //! stations with their photographs. Numbers are photographs in the ledger. Places
 //! that no photograph fixes are marked as estimates.
-use super::canopies::vendors;
 use super::kce_east::here;
-use super::metro_kit::extinguisher;
-use super::platform_furniture::litter_basket;
-use crate::scene::geometry::Batch;
 
 /// Number and names of the boards over one edge of a platform, from the name
 /// beside the number. The boards for Yongmun at Yangpyeong are not photographed.
@@ -61,26 +57,4 @@ pub fn no_ads(line: &str, code: &str) -> bool {
 /// Obin: the benches stand along the wall (34978, 34979).
 pub fn wall_bench(line: &str, code: &str) -> bool {
     here(line, code) && code == "K134"
-}
-
-/// Yangpyeong: a grey-blue machine beside a cream cabinet (31768, 37942). False
-/// elsewhere.
-pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64) -> bool {
-    if code != "K135" {
-        return false;
-    }
-    vendors(b, d, x, f, s, &[0xe3dfa9, 0x9a9fa9], true);
-    true
-}
-/// Clear litter baskets in the row of columns at Yongmun (30605) and Jipyeong
-/// (6006, 37920), there with an extinguisher at the foot of the column (6006).
-/// Their pitch is an estimate.
-pub fn baskets(b: &Batch, code: &str, d: f64, x: f64, f: f64) {
-    if !matches!(code, "K137" | "K138") {
-        return;
-    }
-    litter_basket(b, d + 0.95, x, f, true);
-    if code == "K138" {
-        extinguisher(b, d + 0.5, x, f);
-    }
 }

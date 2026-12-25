@@ -3,7 +3,6 @@
 //! and sizes that no photograph fixes are marked as estimates.
 use super::canopies::vendors;
 use super::kce_east::here;
-use super::platform_furniture::litter_basket;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF};
@@ -63,20 +62,12 @@ pub fn bare_posts(line: &str, code: &str) -> bool {
     here(line, code) && code == "K128"
 }
 
-/// Machines: a grey-blue one and its cabinet at Deokso (37022), beside a basket at
-/// Dosim (38017), two pale ones at Yangsu (37986), a cream cabinet at Guksu (29791,
-/// 37965). False elsewhere.
+/// Machines: a grey-blue one and its cabinet at Deokso (37022). False elsewhere.
 pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64) -> bool {
-    match code {
-        "K126" => vendors(b, d, x, f, s, &[0x93a3ad, 0xa3b1ba], true),
-        "K127" => {
-            vendors(b, d, x, f, s, &[0xaeb1bb, 0xaeb1bb], true);
-            litter_basket(b, d + 1.6, x, f, true);
-        }
-        "K130" => vendors(b, d, x, f, s, &[0xd6d9de, 0xd6d9de], false),
-        "K132" => vendors(b, d, x, f, s, &[0xe8e0a8, 0xb9bdc0], true),
-        _ => return super::kce_end::machines(b, code, d, x, f, s),
+    if code != "K126" {
+        return false;
     }
+    vendors(b, d, x, f, s, &[0x93a3ad, 0xa3b1ba], true);
     true
 }
 

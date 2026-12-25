@@ -1,13 +1,10 @@
 //! Gyeongui Line from Ilsan to Gangmae: parts found by comparing the stations
 //! with their photographs. Numbers are photographs in the ledger. Places and
 //! sizes that no photograph fixes are marked as estimates.
-use super::canopies::vendors;
 use super::hall_fittings::print;
 use super::house_parts::{Site, Spot};
 use super::houses_plaza::drum;
 use super::kcw_survey::{self, here};
-use super::metro_kit::extinguisher;
-use super::platform_furniture::{litter_basket, post_phone};
 use crate::canvas::{Pen, hex};
 use crate::course::Course;
 use crate::js::{self, PI};
@@ -223,46 +220,11 @@ pub fn way_boards(b: &Batch, code: &str, down: bool, center: f64, side: f64, roo
     true
 }
 
-/// Machines: a single one beside a grey stock cabinet at Baengma (4453, 36810),
-/// two and a cabinet at Gangmae (39449), a drink and a coffee machine beside a
-/// cream cabinet at Digital Media City (28971), litter baskets at Daegok (4236,
-/// 36922).
+/// Machines of the canopies that the common table does not have.
 #[allow(clippy::too_many_arguments)]
 pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64, paint: &[u32]) {
-    if super::kce_east::machines(b, code, d, x, f, s) || super::kf_survey::machines(b, code, d, x, f, s) {
-        return;
-    }
-    match code {
-        "K324" if here(&b.course.line.code) => vendors(b, d, x, f, s, &[0x9fa3ab, 0xd3d6d5], true),
-        "K319" if here(&b.course.line.code) => vendors(b, d, x, f, s, &[0x8d9396, 0x4b5054, 0x4b5054], true),
-        "K316" if here(&b.course.line.code) => vendors(b, d, x, f, s, &[0xe3dcae, 0x9fa3ab, 0xd9a02a], true),
-        _ => kcw_survey::machines(b, code, d, x, f, s, paint),
-    }
-    if code == "K322" && here(&b.course.line.code) {
-        for (o, clear) in [(1.55, true), (2.12, false)] {
-            litter_basket(b, d + o, x, f, clear);
-        }
-    }
-}
-/// Emergency telephones on the columns of Neunggok (46560), Goksan (33317),
-/// Baengma (36809) and Pungsan (352, 5998), an orange rescue box under the one
-/// of Goksan and an extinguisher beside a column of Gangmae (39450). Which
-/// columns carry them is an estimate. `s` points away from the middle tracks.
-#[allow(clippy::too_many_arguments)]
-pub fn post_things(b: &Batch, code: &str, d: f64, x: f64, s: f64, f: f64, i: f64, clad: bool) {
-    if !here(&b.course.line.code) {
-        return;
-    }
-    if matches!(code, "K321" | "K323" | "K324" | "K325") && i % 9. == 4. {
-        post_phone(b, d, x - s * if clad { 0.16 } else { 0.06 }, -s, f);
-        if code == "K323" {
-            b.box_(Mat::PAINT, d, x - s * 0.33, f + 0.9, 0.2, 0.52, 0.32, 0xd8562b);
-            b.box_(Mat::BASE, d, x - s * 0.434, f + 1.06, 0.008, 0.06, 0.18, 0xe9ebe6);
-        }
-    }
-    if code == "K319" && i % 5. == 2. {
-        b.box_(Mat::STEEL, d + 0.5, x, f + 0.11, 0.3, 0.22, 0.3, 0x74797b);
-        extinguisher(b, d + 0.5, x, f + 0.22);
+    if !super::kce_east::machines(b, code, d, x, f, s) {
+        kcw_survey::machines(b, code, d, x, f, s, paint);
     }
 }
 

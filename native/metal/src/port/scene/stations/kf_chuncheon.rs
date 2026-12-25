@@ -1,14 +1,14 @@
 //! Gyeongchun Line from Cheonmasan to Chuncheon: parts found by comparing the
 //! stations with their photographs. Numbers are photographs in the ledger.
 //! Places and sizes that no photograph fixes are marked as estimates.
-use super::canopies::{vendors, waiting_room};
+use super::canopies::waiting_room;
 use super::kcw_goyang::{Face, hang};
-use super::metro_kit::extinguisher;
 use super::platform_furniture::litter_basket;
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::Batch;
 use crate::scene::platform_finish::CANOPY_LAMP;
+use crate::scene::props::placing::platform::machine_row;
 use crate::scene::props::korail_sites::text;
 
 const BLUE: u32 = 0x1c50a6;
@@ -198,9 +198,8 @@ pub fn booth_head(line: &str, code: &str) -> Option<[u32; 2]> {
     Some([head; 2])
 }
 
-/// Lamps, clear litter baskets (Maseok 39904, Gimyujeong 2155, Chuncheon 40359) and
-/// extinguishers (Baegyang-ri 20484, 33474, Namchuncheon 37594) at the columns. Their
-/// pitch and the height of the lamps are estimates. `x` is the axis of column `i`.
+/// Lamps at the columns and the clear litter baskets of Chuncheon (40359). Their pitch
+/// and the height of the lamps are estimates. `x` is the axis of column `i`.
 pub fn post_things(b: &Batch, code: &str, d: f64, x: f64, f: f64, i: f64) {
     let line = &*b.course.line.code;
     if !here(line, code) {
@@ -214,19 +213,20 @@ pub fn post_things(b: &Batch, code: &str, d: f64, x: f64, f: f64, i: f64) {
             b.pole(CANOPY_LAMP, d, x + o, y - 0.002, 0.17, 0.014, 0xdce8f9);
         }
     }
-    if matches!(code, "P130" | "P138" | "P140") && i % 5. == 3. {
+    if code == "P140" && i % 5. == 3. {
         litter_basket(b, d + 0.7, x, f, true);
     }
-    if matches!(code, "P136" | "P139") && i % 5. == 2. {
-        extinguisher(b, d + 0.58, x, f);
-    }
+}
+/// Whether `bay` stands the machines of the platform.
+pub fn vends(line: &str, code: &str, fence: f64) -> bool {
+    here(line, code) && code == "P129" && fence != 0.
 }
 /// Cheonmasan: a glass waiting room with a dark ribbed head by the wall (38873), and
-/// next to it a grey and a yellow machine, a cream one and a clear basket (38872).
+/// next to it the machines of the common table (38872).
 /// The place along the platform is an estimate. True where the room takes the place of
 /// the common parts of the bay.
 pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3], [x, w, fence]: [f64; 3], f: f64) -> bool {
-    if code != "P129" || fence == 0. || !here(&b.course.line.code, code) {
+    if !vends(&b.course.line.code, code, fence) {
         return false;
     }
     let dir = b.course.dir;
@@ -239,9 +239,7 @@ pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3
         return true;
     }
     if i == place + 1. {
-        let wall = x + fence * (w / 2. - 0.5);
-        vendors(b, mid, wall, f, -fence, &[0xb9bec1, 0xd8b23a, 0xe0dcae], false);
-        litter_basket(b, mid + 2.2, wall, f, true);
+        machine_row(b, code, mid, x + fence * (w / 2. - 0.5), -fence, f);
     }
     false
 }

@@ -1,7 +1,7 @@
 //! Gyeongchun Line from Sangbong to Pyeongnae-Hopyeong: parts found by comparing
 //! the stations with their photographs. Numbers are photographs in the ledger.
 //! Places and sizes that no photograph fixes are marked as estimates.
-use super::canopies::{vendors, waiting_room};
+use super::canopies::waiting_room;
 use super::hall_fittings::print;
 use super::kcw_goyang::{Face, hang};
 use super::platform_furniture::litter_basket;
@@ -195,10 +195,9 @@ pub fn pale_head(line: &str, code: &str) -> bool {
 }
 
 /// Things in one bay of the platforms without a roof of their own shape: the
-/// lamps and clear litter baskets of Sinnae (7053, 45535), the baskets beside the
-/// lamp posts (6027) and the waiting room by the wall (38415) of Galmae. The
-/// pitch of the baskets and the place of the room are estimates. True where the
-/// room takes the place of the common parts.
+/// lamps and clear litter baskets of Sinnae (7053, 45535) and the waiting room by
+/// the wall (38415) of Galmae. The pitch of the baskets and the place of the room
+/// are estimates. True where the room takes the place of the common parts.
 #[allow(clippy::too_many_arguments)]
 pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3], [x, w, fence]: [f64; 3], [f, h]: [f64; 2], tube: Mat) -> bool {
     if !line_here(&b.course.line.code) || !matches!(code, "P122" | "P123") {
@@ -207,20 +206,16 @@ pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3
     let dir = b.course.dir;
     // The same place on the ground from either direction.
     let i = if dir > 0. { i } else { bays - 2. - i };
-    let clear = js::abs(d - access) > 11.;
     if code == "P122" {
         for o in [-0.95, 0.95] {
             b.box_(Mat::STEEL, d, x + o, h - 0.13, 0.05, 0.26, 0.05, 0x6d7276);
             b.pole(Mat::PAINT, d, x + o, h - 0.3, 0.31, 0.08, 0x4a4f50);
             b.pole(tube, d, x + o, h - 0.347, 0.24, 0.014, 0xdce8f9);
         }
-        if clear && i % 5. == 3. {
+        if js::abs(d - access) > 11. && i % 5. == 3. {
             litter_basket(b, d + 0.82, x, f, true);
         }
         return false;
-    }
-    if clear && i % 5. == 3. {
-        litter_basket(b, d + 0.62, x, f, true);
     }
     let away = |k: f64| js::abs(mid + (k - i) * 2. * (mid - d) * dir - access);
     let place = if away(5.) > 13. { 5. } else { 11. };
@@ -228,28 +223,6 @@ pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3
         return false;
     }
     waiting_room(b, mid, x + fence * (w / 2. - 1.3), f, 0xa9c0c6);
-    true
-}
-/// Clear litter baskets with a green bag beside the columns of Toegyewon (37536),
-/// Sareung (2104, 37142) and Pyeongnae-Hopyeong (34067, 40332). Their pitch is an
-/// estimate. `x` is the axis of column `i`.
-pub fn post_things(b: &Batch, code: &str, d: f64, x: f64, f: f64, i: f64) {
-    if line_here(&b.course.line.code) && matches!(code, "P125" | "P126" | "P128") && i % 5. == 3. {
-        litter_basket(b, d + 0.66, x, f, true);
-    }
-}
-/// Machines beside their stock cabinets: a grey pair at Sareung (37141), one at
-/// Toegyewon (37535). False elsewhere.
-pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64) -> bool {
-    if !line_here(&b.course.line.code) {
-        return false;
-    }
-    let paint: &[u32] = match code {
-        "P125" => &[0xb9bec1, 0xd3d6d5],
-        "P126" => &[0xe0dcae, 0xb9bec1, 0xb9bec1],
-        _ => return false,
-    };
-    vendors(b, d, x, f, s, paint, true);
     true
 }
 

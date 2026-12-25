@@ -248,7 +248,6 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     forecourt(&site, n / 2. * step, front - 1.5, deep, &land);
     super::kcw_survey::square(&site, st, front, &land);
     super::kcw_goyang::square(&site, front, &land);
-    super::kcw_seoul::square(&site, front, &land);
     if !row.pole {
         return;
     }

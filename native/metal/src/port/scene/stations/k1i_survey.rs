@@ -368,38 +368,14 @@ fn sheets(s: &Spot, frame: u32) {
     s.face(key, [0., 1.5, 0.066], [1.94, 0.848]);
 }
 
-/// Machines on the platforms, side by side in a grey case with a stripe. `side`
-/// is where they look where there is no fence, before a fence they turn their
-/// backs to it. Returns whether they stand here, so that no seat does. Which bay
-/// is an estimate.
+/// Songnae: two machines side by side on the platforms (35846). `side` is where
+/// they look where there is no fence, before a fence they turn their backs to it.
+/// Returns whether they stand here, so that no seat does. Which bay is an estimate.
 pub fn drinks(b: &Batch, id: &str, [d, x, f]: [f64; 3], side: f64, fence: f64, wide: f64) -> bool {
-    if !ours(b) {
+    if !ours(b) || id != "149" {
         return false;
     }
-    let (paint, cabinet, stripe): (&[u32], bool, Option<u32>) = match id {
-        // 35892; 35882.
-        "143" | "144" => (&[0x9fa3a6, 0xd9dcdb], true, Some(0xd9762c)),
-        // 4171, 24532.
-        "145" => (&[0xe0b23a, 0xd9762c], false, None),
-        // 35870.
-        "146" => (&[0x3a3f44, 0xd9dcdb], false, None),
-        // Four of them (4413, 31189, 31190), three find room here.
-        "147" => (&[0x9fa3a6, 0xd9dcdb, 0x3a3f44], false, Some(0xe09a34)),
-        // 35860.
-        "148" => (&[0xe2e5e6, 0xe2e5e6], true, None),
-        // 35846.
-        "149" => (&[0xd9762c, 0x9fa3a6], false, None),
-        _ => return false,
-    };
     let (q, s) = if fence == 0. { (x, side) } else { (x + fence * (wide / 2. - 0.6), -fence) };
-    vendors(b, d, q, f, s, paint, cabinet);
-    if let Some(stripe) = stripe {
-        let long = 1.24 * paint.len() as f64;
-        b.box_(Mat::PAINT, d, q, f + 2.02, 0.86, 0.3, long + 0.12, 0x9a9ea1);
-        b.box_(Mat::PAINT, d, q + s * 0.436, f + 2.02, 0.012, 0.1, long + 0.12, stripe);
-        for k in [-1., 1.] {
-            b.box_(Mat::PAINT, d + k * (long / 2. + 0.03), q, f + 0.935, 0.86, 1.87, 0.06, 0x9a9ea1);
-        }
-    }
+    vendors(b, d, q, f, s, &[0xd9762c, 0x9fa3a6], false);
     true
 }

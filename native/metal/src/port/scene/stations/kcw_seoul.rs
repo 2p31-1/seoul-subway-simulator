@@ -3,20 +3,14 @@
 //! with their photographs. Numbers are photographs in the ledger. Places and
 //! sizes that no photograph fixes are marked as estimates.
 use super::canopies::vendors;
-use super::gyeongui_rooms::UNCHEON;
-use super::hall_fittings::print;
-use super::house_parts::{Site, Spot};
 use super::kcw_goyang::{Face, hang};
 use super::kcw_survey::here;
 use super::platform_furniture::litter_basket;
 use crate::canvas::{Pen, hex};
-use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
-use crate::scene::geometry::{Batch, HALF, random};
+use crate::scene::geometry::{Batch, HALF};
 use crate::scene::props::korail_sites::{english, text};
-use crate::scene::seoul_facades::{FOLIAGE, tree};
-use crate::scene::wayside::cross_section;
 
 const WHITE: u32 = 0xffffff;
 const INK: u32 = 0x181f26;
@@ -296,81 +290,4 @@ fn column(b: &Batch, d: f64, x: f64, f: f64, h: f64) {
         }
     }
     b.face(Mat::SHADOW, d, x, f + 0.03, 1.5, 1.5, 0., WHITE, -HALF);
-}
-/// Uncheon: the name of the station stands on dark blue pylons by the glass fence
-/// (19318, 33353). They are as far apart as the common boards, and none stands
-/// before the gates. `wall` is the edge of the platform there. False elsewhere.
-pub fn pylon(b: &Batch, st: &Platform, d: f64, wall: f64, fence: f64, f: f64) -> bool {
-    let c = &*b.course;
-    if st.stop.code != "K336" || !here(&c.line.code) || fence == 0. {
-        return false;
-    }
-    let gates = cross_section(c, UNCHEON[0], UNCHEON[1], d).0;
-    if js::abs(d - gates) < 10.5 {
-        return true;
-    }
-    let x = wall - fence * 0.36;
-    b.box_(Mat::STEEL, d, x, f + 0.02, 0.34, 0.04, 1.16, 0x5d6266);
-    b.box_(Mat::PAINT, d, x, f + 1.17, 0.22, 2.3, 1.06, 0x2b303b);
-    // The names stay on the side of their stations, whichever way the train goes.
-    let ahead = c.stations.iter().any(|o| o.stop.code == "K337" && o.d > st.d);
-    let left = ahead == (fence * b.layout_sign(d) > 0.);
-    let key = print(b, &format!("Uncheon pylon {left}"), 480., 640., 0.9, |p| {
-        p.set_fill_style(hex(NAVY));
-        p.fill_rect(0., 0., 480., 640.);
-        p.set_fill_style(hex(WHITE));
-        text(p, "운 천", 240., 150., 400., 140., 600);
-        text(p, "Uncheon", 240., 262., 400., 58., 500);
-        text(p, "雲泉", 240., 326., 400., 40., 500);
-        let ends = if left { ["임진강", "문산"] } else { ["문산", "임진강"] };
-        for (name, x) in ends.into_iter().zip([125., 365.]) {
-            text(p, name, x, 424., 200., 60., 600);
-            text(p, english(name), x, 474., 200., 30., 500);
-        }
-        p.set_stroke_style(hex(AMBER));
-        p.set_line_width(20.);
-        p.begin_path();
-        p.move_to(130., 520.);
-        p.line_to(60., 556.);
-        p.line_to(420., 556.);
-        p.line_to(350., 592.);
-        p.stroke();
-    });
-    b.face(key, d, x - fence * 0.115, f + 1.62, 1., 1.333, -fence * HALF, WHITE, 0.);
-    true
-}
-
-/// Susaek: trees in tapered wooden tubs with a planted bench beside them, on the
-/// paving before the house (1360, 34394). Their places on it are estimates.
-pub fn square(s: &Site, front: f64, land: &dyn Fn(f64, f64) -> f64) {
-    if s.stop.code != "K317" || !here(&s.b.course.line.code) {
-        return;
-    }
-    let b = s.b;
-    let rng = random(js::abs(s.x) + js::abs(s.z));
-    for (u, out) in [(-14., 8.), (-2., 13.), (11., 8.)] {
-        let v = front + out;
-        let p = s.at([u, v, 0.]);
-        if b.on_street(p.x, p.z, 1.6) {
-            continue;
-        }
-        let y = land(u, v);
-        let ring = |r: f64, h: f64| -> [Spot; 4] { [[u - r, v - r, y + h], [u + r, v - r, y + h], [u + r, v + r, y + h], [u - r, v + r, y + h]] };
-        let (low, high) = (ring(0.58, 0.12), ring(0.82, 1.05));
-        s.box_(Mat::BASE, u, v, y + 0.06, 1., 1., 0.12, 0x4a3027);
-        for i in 0..4 {
-            let j = (i + 1) % 4;
-            for q in [[low[i], low[j], high[j], high[i]], [high[i], high[j], low[j], low[i]]] {
-                s.quad(0x74402f, &q);
-            }
-            s.rod(low[i], high[i], 0.05, 0x5b3125);
-            s.rod(high[i], high[j], 0.06, 0x5b3125);
-        }
-        s.box_(Mat::BASE, u, v, y + 0.96, 1.52, 1.52, 0.06, 0x54452f);
-        s.box_(Mat::BASE, u + 2.6, v, y + 0.28, 2.4, 0.62, 0.56, 0x5e3a2d);
-        s.box_(Mat::BASE, u + 2.6, v, y + 0.57, 2.2, 0.44, 0.03, 0x5d6b3c);
-        if b.kit.has(FOLIAGE) {
-            tree(b, p.x, s.at([u, v, y + 0.95]).y, p.z, 4.6, &rng, 3.2, false);
-        }
-    }
 }

@@ -661,20 +661,6 @@ fn blossom(b: &Batch, room: &Room) {
         }
     }
 }
-/// Banwol: three round openings side by side in a dark ceiling before the gates,
-/// each with a deep pale rim and rough bright stone above (#41534). The hall
-/// has no room for the rims, so they hang a little below its ceiling.
-fn openings(b: &Batch, room: &Room) {
-    let &Room { left, right, gate, top, .. } = room;
-    let r = js::min(1.3, (right - left) / 7.5);
-    b.box_(Mat::BASE, gate + 3.4, (left + right) / 2., top - 0.02, right - left, 0.03, 2. * r + 1., 0x8f7f76);
-    for i in js::range(0., 3.) {
-        let x = left + (right - left) * (2. * i + 1.) / 6.;
-        b.pole(Mat::BASE, gate + 3.4, x, top - 0.075, r + 0.14, 0.09, 0xc9b8aa);
-        b.pole(Mat::BASE, gate + 3.4, x, top - 0.115, r, 0.02, 0x9c8a7d);
-        b.pole(Mat::LAMP, gate + 3.4, x, top - 0.12, r * 0.86, 0.02, 0xb9a08c);
-    }
-}
 /// `posts` are the columns of the hall and `ways` its flights to the street.
 pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], ways: &[Way]) {
     match station {
@@ -728,7 +714,6 @@ pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], 
         ("K4", "429") => cascade(b, room),
         ("K4", "440") => askew(b, room),
         ("K4", "441") => waffle(b, room, 0xb9ab86),
-        ("K4", "447") => openings(b, room),
         ("K4", "442") => {
             if crate::material::WEB_LOOK {
                 green(b, room);

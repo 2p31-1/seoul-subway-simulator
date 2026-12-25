@@ -3,13 +3,14 @@ use super::bridge_hall::deck_reach;
 use super::sangbong::kiosk;
 use super::susaek_roof;
 use super::undercroft::{croft_bay, croft_hall, undercroft};
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::machine_row;
 use crate::scene::station_survey::station_survey;
 use crate::scene::turnout::platform_end;
 use crate::scene::way::{gap_at, siding_at};
@@ -397,6 +398,14 @@ pub fn tube_post(b: &Batch, d: f64, x: f64, f: f64, top: f64, lamps: bool) {
     }
 }
 
+/// Whether drink machines stand in the seventh bay from the end of this roof.
+pub fn machine_bay(c: &Course, st: &Platform, row: &Roof, [a, z]: [f64; 2], access: f64) -> bool {
+    let bays = js::ceil((z - a) / 7.3);
+    let pitch = (z - a) / bays;
+    let d = a + (bays - 6.5) * pitch;
+    row.machines.is_some() && js::abs(d + pitch / 2. - access) > 11. && js::abs(d - access) > js::or(undercroft(c, st), 6.) + 0.1
+}
+
 // `cut` is the bay left open where a stair climbs to a concourse overhead.
 #[allow(clippy::too_many_arguments)]
 pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f64, access: f64, cut: bool, name: Option<Mat>) {
@@ -628,10 +637,15 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             if let Some(machines) = row.machines.filter(|_| i == bays - 7. && js::abs(mid - access) > 11.) {
                 let stand = |amber: bool| kiosk(b, mid, centre(mid) + s * post, f, amber);
-                match machines {
-                    Machines::Red => stand(false),
-                    Machines::Amber => stand(true),
-                    Machines::Row(paint) => super::kcw_goyang::machines(b, &st.stop.code, mid, back(0.62), f, -s, paint),
+                // The row of the common table comes first. `machine_bay` keeps a second one away.
+                if machine_row(b, &st.stop.code, mid, back(0.62), -s, f) {
+                    super::kcw_survey::baskets(b, &st.stop.code, mid, back(0.62), s, f);
+                } else {
+                    match machines {
+                        Machines::Red => stand(false),
+                        Machines::Amber => stand(true),
+                        Machines::Row(paint) => super::kcw_goyang::machines(b, &st.stop.code, mid, back(0.62), f, -s, paint),
+                    }
                 }
             }
             if row.wall_posts {
@@ -721,9 +735,6 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             if !stair {
                 if let Some(&o) = columns.first() {
-                    super::kcw_survey::post_things(b, &st.stop.code, d, x + s * o, s, f, i, row.cladding);
-                    super::kcw_goyang::post_things(b, &st.stop.code, d, x + s * o, s, f, i, row.cladding);
-                    super::kf_survey::post_things(b, &st.stop.code, d, x + s * o, f, i);
                     super::kf_chuncheon::post_things(b, &st.stop.code, d, x + s * o, f, i);
                 }
             }

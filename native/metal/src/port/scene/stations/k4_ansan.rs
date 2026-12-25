@@ -75,27 +75,6 @@ pub fn hood(b: &Batch, e: &Entrance, s: &Site) {
     blue_board(b, e, s, [LOW + 0.3, front - 0.05], js::min(2.6, half * 2. - 0.1));
 }
 
-/// Machines on the platforms. A dark case with orange strips stands at Hanyang
-/// University at Ansan (42795, 43020), Ansan (6183, 42993, 54102) and Jeongwang
-/// (6181, 42914, 42979), a white drink machine at Choji (24868, 42999, 46503). `i`
-/// counts the bays, `at` is the middle of this one, of the platform and its floor.
-/// Whether they stand here.
-pub fn machines(b: &Batch, (route, id): (&str, &str), [i, bays]: [f64; 2], at: [f64; 3], fence: f64, wide: f64) -> bool {
-    // A bay with no board or seat of its own, once near the far end.
-    let here = i % 6. == 5. && bays - i > 2. && bays - i <= 8.;
-    let Some(id) = station(route, id).filter(|id| here && matches!(*id, "449" | "452" | "453" | "455")) else {
-        return false;
-    };
-    let [d, center, floor] = at;
-    let (x, s) = if fence == 0. { (center, 1.) } else { (center + fence * (wide * 0.5 - 0.6), -fence) };
-    if id == "452" {
-        // One alone stands half a step before the place it is given.
-        vendors(b, d + 0.62, x, floor, s, &[0xe6e9ea], false);
-    } else {
-        kiosk(b, d - 0.32, x, floor, s);
-    }
-    true
-}
 /// Two machines in a dark case and a door with an orange strip beside them. The
 /// case takes 1.3 m before `d` and 1.95 m behind it.
 fn kiosk(b: &Batch, d: f64, x: f64, f: f64, s: f64) {

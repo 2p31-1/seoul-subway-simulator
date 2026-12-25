@@ -396,30 +396,18 @@ pub fn sindorim(b: &Batch, [d, dir]: [f64; 2], x: f64, s: f64, f: f64, reach: f6
     }
 }
 
-/// Two machines in one case on a platform, `[d, x, f]` at the middle of its foot,
-/// facing side `s`. Yeongdeungpo in grey with orange ends (2965, 38185, 38194,
-/// 51347, 51348), Doksan in black (37812), Geumcheon-gu Office (37808) and Gwanak
-/// (33509, 37790) in grey, Seoksu with an orange stripe (37800).
+/// Doksan: two machines in one black case on a platform (37812), `[d, x, f]` at the
+/// middle of its foot, facing side `s`. The other stations have the common table.
 pub fn drinks(b: &Batch, id: &str, [d, x, f]: [f64; 3], s: f64) -> bool {
-    if !ours(b) {
+    const CASE: u32 = 0x2f3336;
+    if !ours(b) || id != "P143" {
         return false;
     }
-    let (frame, end, wide, paint) = match id {
-        "139" => (0x55595d, 0xdc8a30, 0.62, [0x8d9396, 0xc3c8ca]),
-        "P143" => (0x2f3336, 0x2f3336, 0., [0xb4b9bc, 0xb4b9bc]),
-        "P144" => (0x9aa0a4, 0x9aa0a4, 0., [0xb4b9bc, 0xa6acaf]),
-        "P145" => (0x8f9396, 0xdb7434, 0.14, [0x7d8386, 0xc3c8ca]),
-        "P146" => (0x9aa0a4, 0x9aa0a4, 0., [0x9fa9ac, 0xb4b9bc]),
-        _ => return false,
-    };
-    vendors(b, d, x, f, s, &paint, false);
-    b.box_(Mat::PAINT, d, x, f + 1.95, 0.86, 0.16, 2.72, frame);
-    b.box_(Mat::PAINT, d, x - s * 0.41, f + 0.95, 0.04, 1.84, 2.48, frame);
+    vendors(b, d, x, f, s, &[0xb4b9bc, 0xb4b9bc], false);
+    b.box_(Mat::PAINT, d, x, f + 1.95, 0.86, 0.16, 2.72, CASE);
+    b.box_(Mat::PAINT, d, x - s * 0.41, f + 0.95, 0.04, 1.84, 2.48, CASE);
     for k in [-1., 1.] {
-        b.box_(Mat::PAINT, d + k * 1.3, x, f + 0.935, 0.86, 1.87, 0.12, frame);
-        if wide > 0. {
-            b.box_(Mat::PAINT, d + k * 1.364, x, f + 0.95, wide, 1.8, 0.012, end);
-        }
+        b.box_(Mat::PAINT, d + k * 1.3, x, f + 0.935, 0.86, 1.87, 0.12, CASE);
     }
     true
 }
