@@ -6,7 +6,8 @@
 //! in 2 in the west. The plan is OSM 315262460 in map coordinates without the
 //! three arms to the platforms, which are not built. Heights are scaled by the
 //! doors. The square of the photographs lies about 1 m below the floor. The
-//! terrain here is as low as the rails, so more steps lead down to it.
+//! terrain here is two storeys lower, so the wall goes on down to it before the
+//! outer road, with a second pair of doors. That part is made up.
 use super::street_face::{StreetFace, chord, cut_letters, entrance_board, panels};
 use crate::course::Frame;
 use crate::geom::*;
@@ -26,8 +27,8 @@ const FRAME: u32 = 0x59686a;
 const FLOOR: f64 = 7.15;
 const THICK: f64 = 0.6;
 const TOP: f64 = 8.4;
-/// Where the steps to the square end, from the south wall.
-const FOOT: f64 = 17.5;
+/// Front of the storeys below, from the south wall.
+const OUT: f64 = 10.;
 /// Middle of way in 1 along the south wall.
 const DOOR: f64 = -7.;
 
@@ -159,60 +160,75 @@ fn south(f: &StreetFace, half: f64) {
         let y = 0.02 + j as f64 * 0.11;
         f.slab(Mat::BASE, tiles, [0., 0.02], [y, y + 0.1], color);
     }
-    // Barrel of glass on four posts.
+    canopy(f, 0.);
+    podium(f, half);
+}
+/// Barrel of glass on four posts before the doors in the wall at `at`.
+fn canopy(f: &StreetFace, at: f64) {
     let (wide, out, rise) = (4.3, 4., 1.1);
     let arc = |t: f64| (DOOR + wide * t, 3.35 + rise * (1. - t * t));
     let n = 10.;
     for i in js::range(0., n) {
         let [s, t] = [i, i + 1.].map(|k| arc(-1. + 2. * k / n));
-        f.quad(f.glass(), [[s.0, 0.1, s.1], [t.0, 0.1, t.1], [t.0, out, t.1], [s.0, out, s.1]], 0x8fc4ac, 1.);
-        for v in [0.15, out / 2., out] {
+        f.quad(f.glass(), [[s.0, at + 0.1, s.1], [t.0, at + 0.1, t.1], [t.0, at + out, t.1], [s.0, at + out, s.1]], 0x8fc4ac, 1.);
+        for v in [at + 0.15, at + out / 2., at + out] {
             f.rod([s.0, v, s.1], [t.0, v, t.1], 0.06, 0x8b9a96);
         }
-        f.rod([s.0, 0.1, s.1], [s.0, out, s.1], 0.035, 0x8b9a96);
+        f.rod([s.0, at + 0.1, s.1], [s.0, at + out, s.1], 0.035, 0x8b9a96);
     }
     for a in [DOOR - wide, DOOR + wide] {
-        f.rod([a, 0.1, 3.35], [a, out, 3.35], 0.07, 0x8b9a96);
-        f.pole(Mat::STEEL, a, out - 0.2, [0., 3.35], 0.09, 0xb9c0bf);
+        f.rod([a, at + 0.1, 3.35], [a, at + out, 3.35], 0.07, 0x8b9a96);
+        f.pole(Mat::STEEL, a, at + out - 0.2, [0., 3.35], 0.09, 0xb9c0bf);
     }
-    steps(f, half);
 }
-/// Landing before the south wall and broad steps to the square. The outer
-/// roads pass right below the wall, so nothing stands on the ground before 3 m.
-fn steps(f: &StreetFace, half: f64) {
-    const RISE: f64 = 0.16;
-    const TREAD: f64 = 0.3;
-    let drop = js::max(RISE, -f.ground(DOOR, FOOT + 0.6));
-    let n = js::max(1., js::round(drop / RISE));
-    let from = js::max(4.4, FOOT - TREAD * (n - 1.));
-    let (p, q) = (DOOR - 5., DOOR + 5.);
-    f.slab(PANEL, [-half, half], [0., 4.4], [-THICK, 0.], 0xb9b4ab);
-    if from > 4.4 {
-        f.slab(PANEL, [p, q], [4.4, from], [-drop - 0.5, 0.], 0xb9b4ab);
+/// Storeys below the south wall, clear of the outer road, with a terrace before
+/// way in 1 on top and doors at the level of the street.
+fn podium(f: &StreetFace, half: f64) {
+    let foot = f.ground(DOOR, OUT + 1.);
+    let low = foot - 1.2;
+    f.slab(PANEL, [-half, half], [0., 1.4], [-THICK, 0.], 0xb9b4ab);
+    f.slab(PANEL, [-half, half], [1.2, 1.6], [low, 0.], STONE);
+    f.slab(PANEL, [-half, half], [1.4, OUT - 0.4], [-0.3, 0.], 0xb9b4ab);
+    for a in [-half, half - 0.4] {
+        f.slab(PANEL, [a, a + 0.4], [1.6, OUT - 0.4], [low, 0.], STONE);
     }
-    f.slab(PANEL, [-half, half], [3.6, 4.4], [-drop - 0.5, -THICK], 0xb2b0a8);
-    for i in js::range(1., n) {
-        let v = from + TREAD * (i - 0.5);
-        f.box_(PANEL, DOOR, v, (-drop - 0.5 - i * drop / n) / 2., q - p, drop + 0.5 - i * drop / n, TREAD, 0xc4bfb5);
-        f.box_(Mat::BASE, DOOR, v + TREAD / 2. - 0.03, 0.004 - i * drop / n, q - p, 0.012, 0.05, 0x6f6b64);
+    if foot > -3.4 {
+        rail(f, [-half, OUT - 0.2], [half, OUT - 0.2]);
+        return;
     }
-    let end = from + TREAD * (n - 1.);
-    for a in [p + 0.1, DOOR - 1.6, DOOR + 1.6, q - 0.1] {
-        f.rod([a, from, 0.95], [a, end, 0.95 - drop], 0.035, 0xc3c8c8);
-        let m = js::max(1., js::round((end - from) / 2.));
-        for i in js::range_to(0., m) {
-            let y = -drop * i / m;
-            f.pole(Mat::STEEL, a, from + (end - from) * i / m, [y - 0.1, y + 0.95], 0.03, 0xc3c8c8);
-        }
-    }
+    let (p, q) = (DOOR - 3.2, DOOR + 3.2);
+    let head = foot + 3.3;
     for span in [[-half, p], [q, half]] {
-        rail(f, [span[0], 4.3], [span[1], 4.3]);
+        panels(f, span, OUT, [low, head], [2.4, 1.05], STONE, JOINT);
     }
-    rail(f, [half, 0.1], [half, 4.3]);
-    for a in [p, q] {
-        if from > 4.5 {
-            rail(f, [a, 4.3], [a, from]);
+    panels(f, [-half, half], OUT, [head, 0.], [2.4, 1.05], STONE, JOINT);
+    for y in [head + 0.3, -0.5] {
+        f.slab(PANEL, [-half, half], [OUT - 0.1, OUT + 0.03], [y, y + 0.34], BAND);
+    }
+    if foot < -6. {
+        // One row of the upper windows between the bands.
+        let n = 6.;
+        for i in js::range(0., n) {
+            let mid = -half + 2.4 + (2. * half - 4.8) * i / (n - 1.);
+            let y = (head - 0.5 + 0.64) / 2.;
+            f.slab(f.glass(), [mid - 0.95, mid + 0.95], [OUT, OUT + 0.03], [y - 0.8, y + 0.8], PANE);
+            f.slab(Mat::PAINT, [mid - 0.03, mid + 0.03], [OUT + 0.03, OUT + 0.06], [y - 0.8, y + 0.8], FRAME);
+            f.slab(Mat::PAINT, [mid - 1.05, mid + 1.05], [OUT, OUT + 0.08], [y - 0.9, y - 0.8], FRAME);
         }
+    }
+    // The helpers for doors stand on the paving.
+    let Some(mut street) = StreetFace::on_map(f.b) else { return };
+    street.level = f.level + foot;
+    street.doorway([DOOR - 1.7, DOOR + 1.7], OUT - 0.2, 2.45, 0xc3c8c8);
+    for span in [[p, DOOR - 1.7], [DOOR + 1.7, q]] {
+        street.glazing(span, OUT - 0.2, [0., 2.5], [1.5, 1.25], PANE, 0xc3c8c8);
+    }
+    street.glazing([p, q], OUT - 0.2, [2.5, 3.3], [1.6, 0.8], PANE, 0xc3c8c8);
+    board(&street, DOOR, OUT + 0.04, 4.1, 5.6, "1");
+    canopy(&street, OUT);
+    rail(f, [-half, OUT - 0.2], [half, OUT - 0.2]);
+    for a in [-half + 0.1, half - 0.1] {
+        rail(f, [a, 0.2], [a, OUT - 0.2]);
     }
 }
 /// The side to the bridge: a taller middle with the recess of way in 2, open

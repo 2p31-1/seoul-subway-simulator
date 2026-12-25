@@ -13,6 +13,7 @@ use super::osandae_front::osandae_front;
 use super::uiwang_front::uiwang_front;
 use super::seodongtan_front::seodongtan_front;
 use super::singil_front::singil_front;
+use super::{asan_front::asan_front, cheongsan_front::cheongsan_front};
 use super::daebang_hall::daebang_hall;
 use super::gwangundae_front::gwangundae_front;
 use super::seryu_front::seryu_front;
@@ -2338,6 +2339,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     if id == "138" && !WEB_LOOK {
         singil_front(b, b.coord(st.d, 0., 0.).y);
+    }
+    if id == "P172" && !WEB_LOOK {
+        asan_front(b, b.coord(st.d, 0., 0.).y);
+    }
+    if id == "100-1" && !WEB_LOOK {
+        cheongsan_front(b, b.coord(st.d, 0., 0.).y);
     }
     if id == "119" && !WEB_LOOK {
         gwangundae_front(b);
