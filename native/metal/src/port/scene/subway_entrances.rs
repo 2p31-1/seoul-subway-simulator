@@ -99,6 +99,16 @@ pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
     });
     inside || at_street_lift(x, z, radius) || at_viaduct_stairs(x, z, radius)
 }
+/// 출구에서 곧장 걸어 나오는 길. 보도를 가로막는 지붕 달린 정류장은 여기에 세우지 않는다.
+pub fn before_entrance(x: f64, z: f64, radius: f64) -> bool {
+    const FAR: f64 = 14.;
+    entrances_near(x, z).any(|e| {
+        let (dx, dz) = (x - e.x, z - e.z);
+        let (s, c) = js::sin_cos(e.yaw);
+        let (u, v) = (dx * c - dz * s, dx * s + dz * c);
+        !e.above && js::abs(u) < e.width / 2. + radius && v < 0. && v > -e.length / 2. - FAR
+    })
+}
 /// Move a building that the records put on an entrance, or in front of it, to
 /// the side by the shortest way. Outlines are off by a metre or two. One that
 /// lies further over an entrance is left alone.

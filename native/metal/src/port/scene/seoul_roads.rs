@@ -26,7 +26,7 @@ use super::street_trees::{street_trees, Floor, Verge};
 use super::stations::hall_stands::plain_halls;
 use super::stair_pit;
 use super::underpass;
-use super::subway_entrances::{at_entrance, entrances_near};
+use super::subway_entrances::{at_entrance, before_entrance, entrances_near};
 use super::street_walkers::{street_walkers, Side, Walker};
 use super::teal_overpass::{teal_girders, teal_span};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
@@ -944,6 +944,12 @@ impl Builder<'_> {
                 if stop.sign != sign || js::abs(a - b) > length * 0.065 {
                     continue;
                 }
+                let mut stop = stop.clone();
+                // 출구 앞을 지붕이 가로막으면 표지판만 세운다(합정 2번). 지붕이 있는지는 자료에 없다.
+                let faces = |d: f64| [0.78, 1.53, 2.28].iter().any(|q| before_entrance(at(stop.t + d, edge + sign * q, 0.).x, at(stop.t + d, edge + sign * q, 0.).z, 0.3));
+                if stop.span != 0. && js::upto(-stop.span / 2., stop.span / 2. + 0.01, stop.span / 6.).any(faces) {
+                    stop.span = 0.;
+                }
                 let half = js::max(0.77, stop.span * 0.5);
                 let offsets: &[f64] = if stop.span != 0. { &[0.78, 2.28] } else { &[0.77] };
                 let free = |d: f64, offset: f64| {
@@ -963,7 +969,6 @@ impl Builder<'_> {
                         })
                     })
                 };
-                let mut stop = stop.clone();
                 if barred(stop.t) {
                     let apart = |t: f64| here.iter().all(|o| js::abs(o.t - t) > js::max(0.77, o.span * 0.5) + half + 1.);
                     let slid = js::range_to(1., 12.).flat_map(|i| [stop.t + i, stop.t - i]).find(|&t| {
