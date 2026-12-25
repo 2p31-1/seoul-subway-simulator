@@ -1808,7 +1808,18 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
             for (a1, z1) in fenced.into_iter().flat_map(clear) {
-                interval(a1, z1, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + side * FENCE, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
+                interval(
+                    a1,
+                    z1,
+                    3.2,
+                    &mut |d, _| {
+                        // Over the bore at Byeongjeom the posts stand on its roof.
+                        let p = b.coord(d, x0(d) + side * FENCE, 0.);
+                        let foot = if super::byeongjeom_dive::on_roof(c, p.x, p.z, 0.3) { -0.55 } else { -1.575 };
+                        b.box_(Mat::STEEL, d, x0(d) + side * FENCE, (0.535 + foot) / 2., 0.07, 0.535 - foot, 0.07, 0x767971);
+                    },
+                    0.,
+                );
                 for y in [-0.44, 0.03, 0.48] {
                     let x = side * FENCE;
                     b.sweep_with(

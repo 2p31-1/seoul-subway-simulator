@@ -243,6 +243,9 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
         return;
     }
     let shade = tint(shade, 0.39 + light * 0.47);
+    if super::byeongjeom_dive::on_roof(&b.course, x, z, width * 0.61) {
+        return;
+    }
     let mut matrix = Matrix4::new();
     matrix.make_rotation_y(turn * PI);
     matrix.scale(v3(width * (0.86 + girth * 0.36), height, width));

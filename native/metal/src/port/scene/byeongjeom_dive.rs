@@ -188,6 +188,13 @@ pub fn roof_under(c: &Course, [x, z, u, v]: [f64; 4], y: f64) -> Option<f64> {
     // 굴로 내려가는 선로 자신은 아니다.
     points.filter_map(level).filter(|roof| y > roof - 1.5).reduce(js::max)
 }
+/// 굴의 바로 위나 안에서 `room`만큼 안인가. 땅의 풀과 덤불은 지붕을 뚫거나 굴 바닥에 나므로 심지 않는다.
+pub fn on_roof(c: &Course, x: f64, z: f64, room: f64) -> bool {
+    let Some((k, stop)) = branch(c) else { return false };
+    let middle = k.frame(stop + (BORE[0] + BORE[1]) / 2. * k.dir);
+    js::hypot(&[x - middle.x, z - middle.z]) < 80.
+        && place(k, stop, x, z).is_some_and(|(t, side)| t > BORE[0] - room && t < BORE[1] + room && js::abs(side) < INNER + room)
+}
 /// 굴 위를 건너는 경부선의 레일 높이. 굴의 가까이가 아니면 없다.
 pub fn crossed(c: &Course, x: f64, z: f64) -> Option<f64> {
     // 신창행의 장면에서는 그 선로들이 이 열차의 선로다.
