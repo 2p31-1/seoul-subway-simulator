@@ -7,7 +7,7 @@ use super::stations::express_plaques::{express_plaque, island_plate, post_strip}
 use super::stations::metro_pillar::metro_pillar;
 use super::stations::line2_signs::elevated_plaque;
 use super::stations::line_plaques::line_plaque;
-use super::sign_readings::{reading, readings};
+use super::sign_readings::{plate_reading, reading, readings};
 use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, Outline, Pen};
 use crate::course::Platform;
 use crate::js;
@@ -1198,7 +1198,7 @@ fn line_board(stop: &Stop, tall: bool, sillim: bool) -> Panel {
         } else {
             (612., [(142., 120., 560.), (232., 48., w - 160.), (288., 34., w - 160.)])
         };
-        for ((name, weight), (y, size, width)) in [(&*stop.name, 600), (&*stop.en, 600), (readings(&stop.name).unwrap_or_default(), 500)].into_iter().zip(rows) {
+        for ((name, weight), (y, size, width)) in [(&*stop.name, 600), (&*stop.en, 600), (plate_reading(&stop.code, &stop.name).unwrap_or_default(), 500)].into_iter().zip(rows) {
             text(p, name, x, y, size, width, INK, weight, false);
         }
         let (y, reach) = if tall { (700., 200.) } else { (400., 270.) };
@@ -1452,7 +1452,7 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
             text(p, &station.code, x - 132., mid, 26., 48., tone, 600, false);
             text(p, &station.name, x - 34., mid, 45., 113., WHITE, 600, false);
             text(p, &station.en, x + 97., mid - 17., 26., 123., WHITE, 600, false);
-            text(p, reading(&station.name), x + 97., mid + 19., 18., 126., WHITE, 600, false);
+            text(p, plate_reading(&stop.code, &station.name).unwrap_or("undefined"), x + 97., mid + 19., 18., 126., WHITE, 600, false);
         }
         if next.is_some() {
             arrow(p, 1024. + side * 567., mid, side, 51., WHITE);
@@ -1466,7 +1466,7 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
         let name = if js::length(&stop.name) < 4 { spread(&stop.name, "  ") } else { stop.name.to_string() };
         text(p, &name, 580., 92., 96., 600., INK, 600, false);
         text(p, &stop.en, 580., 164., 42., 600., INK, 600, false);
-        text(p, reading(&stop.name), 580., 207., 29., 560., INK, 500, false);
+        text(p, plate_reading(&stop.code, &stop.name).unwrap_or("undefined"), 580., 207., 29., 560., INK, 500, false);
         p.restore();
     };
     Some(Panel { bands, enamel: true, ..Panel::new(4.16, 0.52, 2048., 256., paint) })

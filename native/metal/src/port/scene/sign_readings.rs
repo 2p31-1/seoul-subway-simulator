@@ -668,6 +668,50 @@ pub fn readings(name: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+/// Characters on the plates of one station, where a photograph shows others than
+/// `readings`: the framed boards and sheets since 2018 have simplified ones and
+/// write the number out, the capsules before them have neither. `plate` is the
+/// station that carries the plate, `name` the one written on it.
+pub(super) fn plate_reading(plate: &str, name: &str) -> Option<&'static str> {
+    let own = match (plate, name) {
+        // 2630, 3629, 7351, 33483.
+        ("203", "을지로3가") => "乙支路三街   ウルチロサムガ",
+        // 2340, 3551.
+        ("329", "종로3가") => "钟路三街   チョンノサンガ",
+        ("329", "을지로3가") => "乙支路三街   ウルチロサンガ",
+        ("329", "안국") => "安国   アングク",
+        // 2261, 2339.
+        ("330", "을지로3가") => "乙支路三街   ウルチロサムガ",
+        ("330", "종로3가") => "钟路三街   チョンノサムガ",
+        // 4145.
+        ("534", "종로3가") => "钟路三街   チョンノサムガ",
+        ("534", "을지로4가") => "乙支路四街   ウルチロサガ",
+        ("534", "광화문") => "光化门   クァンファムン",
+        // Old capsule, 26246.
+        ("130", "종로3가") => "鍾路3街",
+        ("130", "종로5가") => "鍾路5街",
+        _ => return readings(name),
+    };
+    if crate::material::WEB_LOOK { readings(name) } else { Some(own) }
+}
+/// Characters on the strip over the platform doors, by station number.
+pub(super) fn strip_reading(code: &str) -> Option<&'static str> {
+    if crate::material::WEB_LOOK {
+        return None;
+    }
+    Some(match code {
+        // 4134.
+        "130" => "钟路三街   チョンノサムガ",
+        // 4050; 204 is read there as the next stop.
+        "203" => "乙支路三街   ウルチロサムガ",
+        "204" => "乙支路四街   ウルチロサガ",
+        // 4150, 4886. The Gyeongui Line and the airport line write 弘大入口.
+        "239" => "弘益大学   ホンデイック",
+        // 4079.
+        "330" => "乙支路三街   ウルチロサムガ",
+        _ => return None,
+    })
+}
 /// `readings[name]` as an argument of `fillText`, which prints a missing one.
 pub(super) fn reading(name: &str) -> &'static str {
     readings(name).unwrap_or("undefined")

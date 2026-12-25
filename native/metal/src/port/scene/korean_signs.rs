@@ -1,6 +1,6 @@
 //! Platform signs of the Seoul network (src/scene/koreanSigns.ts).
 use super::platform_finish::{Lintel, door_finish, lintel};
-use super::sign_readings::readings;
+use super::sign_readings::{readings, strip_reading};
 use super::station_plaques::spread;
 use super::stations::door_heads::door_head;
 use super::stations::houses::station_house;
@@ -59,6 +59,9 @@ pub(super) fn address(code: &str) -> f64 {
     }
 }
 pub(super) fn station_reading(s: &Stop) -> &'static str {
+    if let Some(strip) = strip_reading(&s.code) {
+        return strip;
+    }
     // Some AREX stops share the same characters across the two columns.
     let value = readings(&s.name).unwrap_or_default();
     let mut parts = value.split_whitespace();
@@ -82,6 +85,189 @@ fn english(s: &Stop) -> &str {
         _ => &s.en,
     }
 }
+/// Names on the platform boards that could be read on photographs, for one
+/// direction of a line: `up` follows the order of its stops. The nearest name
+/// comes first, also where the board has its arrow at the right and runs the
+/// other way. Danggogae on two boards of the Ansan section is Buramsan now.
+fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&'static str]> {
+    let line = if line.starts_with("K5") { "K5" } else { line };
+    let names: &'static [&'static str] = match (line, code, up) {
+        // 4508.
+        ("K2", "202", false) => &["시청", "홍대입구", "당산", "신도림"],
+        // 4506.
+        ("K2", "207", false) => &["신당", "동대문역사문화공원", "충정로", "신도림"],
+        // 4760.
+        ("K2", "208", false) => &["을지로3가", "시청", "신촌"],
+        // 4715.
+        ("K2", "211", false) => &["왕십리", "동대문역사문화공원", "을지로3가", "시청"],
+        // 4718, 4524, 4525, 5321.
+        ("K2", "212" | "213" | "214" | "215", false) => &["성수", "왕십리", "을지로3가", "시청"],
+        // 29777.
+        ("K2", "217", false) => &["잠실", "건대입구", "성수", "왕십리", "신당", "동대문역사문화공원"],
+        // 4647, 4607, 4606.
+        ("K2", "218" | "219" | "221", false) => &["잠실", "성수", "왕십리", "을지로3가"],
+        // 4604, 4603.
+        ("K2", "224" | "225", false) => &["교대", "잠실", "성수", "왕십리"],
+        // 4571.
+        ("K2", "228", false) => &["사당", "교대", "잠실", "성수"],
+        // 4516, 29732.
+        ("K2", "231", false) => &["신림", "사당", "교대", "강남", "선릉", "잠실"],
+        // 37131.
+        ("K2", "235", false) => &["신도림", "대림", "사당", "교대", "강남", "선릉", "잠실"],
+        // 4686.
+        ("K2", "240", false) => &["신도림", "사당", "교대", "선릉"],
+        // 4559, 4708.
+        ("K2", "241" | "242", false) => &["영등포구청", "신도림", "사당", "교대"],
+        // 29701.
+        ("K2", "243", false) => &["이대", "신촌", "합정", "영등포구청", "신도림", "대림", "사당", "교대"],
+        // 4714.
+        ("K2S", "211", true) => &["용답", "신답", "용두", "신설동"],
+        // 4712.
+        ("K2S", "211-2", true) => &["신설동", "청량리", "소요산", "서울역"],
+        // 4711.
+        ("K2S", "211-3", true) => &["신설동"],
+        // 4702.
+        ("K2D", "234", true) => &["도림천", "양천구청", "신정네거리", "까치산"],
+        // 4703.
+        ("K2D", "234-1", true) => &["양천구청", "신정네거리", "까치산"],
+        // 4704.
+        ("K2D", "234-2", true) => &["신정네거리", "까치산"],
+        // 4705.
+        ("K2D", "234-3", true) => &["까치산"],
+        // 30496.
+        ("Kd", "K210", true) => &["선릉", "기흥", "수원", "인천"],
+        // 5320.
+        ("Kd", "K211", true) => &["강남구청", "수원", "인천"],
+        // 4410.
+        ("Kd", "K214", true) => &["선릉", "수원", "인천"],
+        // 4953.
+        ("Kd", "K215", true) => &["모란", "기흥", "수원", "인천"],
+        // 4632, 6054.
+        ("Kd", "K227", true) => &["서현", "기흥", "수원", "인천"],
+        // 4754.
+        ("Kd", "K229", true) => &["정자", "기흥", "수원", "인천"],
+        // 4631, 4629, 4628.
+        ("Kd", "K230" | "K235" | "K236", true) => &["기흥", "수원", "인천"],
+        // 4752.
+        ("Kd", "K233", true) => &["기흥", "망포", "수원", "인천"],
+        // 4630.
+        ("Kd", "K234", true) => &["구성", "기흥", "수원", "인천"],
+        // 4458.
+        ("Kd", "K237", true) => &["상갈", "망포", "수원", "인천"],
+        // 4626, 6057.
+        ("Kd", "K238", true) => &["망포", "수원", "인천"],
+        // 4625, 6058.
+        ("Kd", "K239", true) => &["영통", "망포", "수원", "인천"],
+        // 4624.
+        ("Kd", "K240", true) => &["망포", "수원", "오이도", "인천"],
+        // 4623.
+        ("Kd", "K241", true) => &["매탄권선", "수원", "오이도", "인천"],
+        // 4554.
+        ("Kd", "K242", true) => &["수원시청", "오이도", "인천"],
+        // 4553, 6061.
+        ("Kd", "K243", true) => &["매교", "수원", "오이도", "인천"],
+        // 4551.
+        ("Kd", "K244", true) => &["수원", "오이도", "인천"],
+        // 6185.
+        ("Kd", "K254", true) => &["안산", "인천"],
+        // 6183.
+        ("Kd", "K255", true) => &["신길온천", "오이도", "인천"],
+        // 6182.
+        ("Kd", "K256", true) => &["정왕", "오이도", "인천"],
+        // 6181.
+        ("Kd", "K257", true) => &["오이도", "원인재", "인천"],
+        // 4436.
+        ("Kg", "D13", true) => &["광교"],
+        // 4574, 4457, 38495, 38487, 6140, 38480.
+        ("Kn", "S402" | "S404" | "S405" | "S406" | "S407", true) => &["신림", "관악산(서울대)"],
+        // 4573.
+        ("Kn", "S403", true) => &["보라매", "관악산(서울대)"],
+        // 4572, 2277.
+        ("Kn", "S408", true) => &["서원", "관악산(서울대)"],
+        // 4546.
+        ("K5", "514", true) => &["까치산", "왕십리", "천호", "하남검단산", "마천"],
+        // 4540.
+        ("K5", "524", true) => &["신길", "여의도", "하남검단산", "마천"],
+        // 4431.
+        ("K5", "534", true) => &["왕십리", "하남검단산", "마천"],
+        // 4510.
+        ("K5", "538", true) => &["왕십리", "군자", "하남검단산", "마천"],
+        // 30419.
+        ("K5", "543", true) => &["하남검단산", "마천"],
+        // 29938.
+        ("Kd", "K245", false) => &["매교", "선릉", "왕십리(청량리)"],
+        // 6191.
+        ("Kd", "K246", false) => &["수원", "수서", "왕십리"],
+        // 6190.
+        ("Kd", "K247", false) => &["고색", "수원", "왕십리"],
+        // 6189.
+        ("Kd", "K248", false) => &["오목천", "수원", "왕십리"],
+        // 6188.
+        ("Kd", "K249", false) => &["어천", "수원", "왕십리"],
+        // 6187.
+        ("Kd", "K250", false) => &["야목", "수원", "왕십리"],
+        // 6209.
+        ("Kd", "K251", false) => &["사리", "수원", "왕십리"],
+        // 6186.
+        ("Kd", "K253", false) => &["중앙", "불암산", "왕십리"],
+        // 4622.
+        ("Kd", "K258", false) => &["정왕", "왕십리", "불암산"],
+        // 4620.
+        ("Kd", "K259", false) => &["오이도", "수원", "왕십리"],
+        // 30136.
+        ("Kd", "K260", false) => &["달월", "왕십리"],
+        // 4619.
+        ("Kd", "K261", false) => &["월곶", "수원", "왕십리"],
+        // 30131.
+        ("Kd", "K262", false) => &["소래포구", "수원", "왕십리"],
+        // 4618.
+        ("Kd", "K263", false) => &["인천논현", "수원", "왕십리"],
+        // 30128.
+        ("Kd", "K264", false) => &["호구포", "수원", "왕십리"],
+        // 4298.
+        ("Kd", "K265", false) => &["남동인더스파크", "수원", "왕십리"],
+        // 4617.
+        ("Kd", "K266", false) => &["원인재", "수원", "왕십리"],
+        // 30123.
+        ("Kd", "K267", false) => &["연수", "수원", "왕십리"],
+        // 4616.
+        ("Kd", "K269", false) => &["송도", "오이도", "수원", "왕십리"],
+        // 4614.
+        ("Kd", "K270", false) => &["인하대", "수원", "왕십리"],
+        // 4613.
+        ("Kd", "K271", false) => &["숭의", "오이도", "수원", "왕십리"],
+        // 38459, 38452, 38446.
+        ("Kn", "S409" | "S410" | "S411", false) => &["신림", "샛강"],
+        // 4432.
+        ("K5", "534", false) => &["광화문", "김포공항", "방화"],
+        // 30419.
+        ("K5", "543", false) => &["김포공항", "방화"],
+        // 6180.
+        ("K5", "554", false) => &["상일동", "강동", "천호", "김포공항", "방화", "마천"],
+        // 6179.
+        ("K5", "555", false) => &["강일", "천호", "방화"],
+        // 6178.
+        ("K5", "556", false) => &["미사", "천호", "김포공항", "마천", "방화"],
+        // 6177.
+        ("K5", "557", false) => &["하남풍산", "천호", "김포공항", "방화", "마천"],
+        _ => return None,
+    };
+    Some(names)
+}
+/// English of the names on `read_board` that are not stops of the line itself.
+fn far_name(name: &str) -> &'static str {
+    match name {
+        "왕십리(청량리)" => "Wangsimni (Cheongnyangni)",
+        "관악산(서울대)" => "Gwanaksan(Seoul National Univ.)",
+        "불암산" => "Buramsan",
+        "청량리" => "Cheongnyangni",
+        "소요산" => "Soyosan",
+        "서울역" => "Seoul Station",
+        "마천" => "Macheon",
+        "하남검단산" => "Hanam Geomdansan",
+        _ => "",
+    }
+}
 /// Boards of last stations, where trains turn back. In the order of the board.
 fn way_back(code: &str) -> Option<&'static [(&'static str, &'static str)]> {
     let names: &'static [(&'static str, &'static str)] = match code {
@@ -96,7 +282,7 @@ fn way_back(code: &str) -> Option<&'static [(&'static str, &'static str)]> {
         // 383, 4351.
         "K272" => &[("수원", "Suwon"), ("왕십리", "Wangsimni")],
         // 4575.
-        "S401" => &[("관악산", "Gwanaksan"), ("대방", "Daebang")],
+        "S401" => &[("대방", "Daebang"), ("관악산(서울대)", "Gwanaksan(Seoul National Univ.)")],
         // 4463.
         "G109" => &[("양촌", "Yangchon"), ("사우", "Sau"), ("고촌", "Gochon")],
         _ => return None,
@@ -944,6 +1130,8 @@ impl KoreanSigns {
     /// four times as tall as it is wide.
     fn uline_pillar(&self, p: &Pen) {
         let amber = hex(0xe39a21);
+        // Traditional characters under the English, 33260.
+        let hoeryong = !WEB_LOOK && self.s.code == "U111";
         p.save();
         p.scale(384. / 280., 512. / 1024.);
         p.set_fill_style(amber);
@@ -956,7 +1144,10 @@ impl KoreanSigns {
         for (i, c) in chars.iter().enumerate() {
             self.label(p, c, 140., 325. + (i as f64 - half) * size * 1.12, size, 190., INK, 700);
         }
-        self.label(p, english(&self.s), 140., 715., 40., 250., hex(0xc9cbcc), 500);
+        self.label(p, english(&self.s), 140., if hoeryong { 698. } else { 715. }, 40., 250., hex(0xc9cbcc), 500);
+        if hoeryong {
+            self.label(p, "回龍", 140., 743., 36., 160., hex(0xc9cbcc), 500);
+        }
         p.set_fill_style(amber);
         p.begin_path();
         p.arc(140., 870., 98., 0., js::PI * 2.);
@@ -1986,8 +2177,33 @@ impl KoreanSigns {
         self.label(p, "乘车 のりば", tracks, 174., 42., 200., WHITE, 500);
         p.restore();
     }
+    /// Names side by side, each over its English, from `left` to `right`.
+    fn name_row(&self, p: &Pen, names: &[(&str, &str)], [left, right]: [f64; 2], ink: Ink, dots: bool) {
+        // Longer names take a wider share of the board.
+        let share: Vec<f64> = names.iter().map(|(ko, _)| js::max(2.4, js::length(ko) as f64) + 0.9).collect();
+        let unit = js::min(92., (right - left) / share.iter().sum::<f64>());
+        let size = js::min(68., unit * 1.2);
+        let mut at = left;
+        for (i, (ko, en)) in names.iter().enumerate() {
+            let w = share[i] * unit;
+            let x = at + w / 2.;
+            if dots && i != 0 {
+                self.label(p, "·", at, 98., size * 0.9, unit * 0.3, ink, 700);
+            }
+            at += w;
+            self.label(p, ko, x, 98., size, w - unit * 0.35, ink, 700);
+            self.label(p, en, x, 170., js::max(24., size * 0.5), w - unit * 0.25, ink, 500);
+        }
+    }
     pub fn platform(&self, p: &Pen, number: &str, next: Option<&Stop>, last: &Stop, dir: f64, mirror: bool) {
-        let back = way_back(&self.s.code).filter(|_| !WEB_LOOK && next.is_none());
+        let back = way_back(&self.s.code).filter(|_| !WEB_LOOK);
+        let read: Option<Vec<(&str, &str)>> = back.map(|names| names.to_vec()).or_else(|| {
+            let names = read_board(&self.line.code, &self.s.code, dir > 0.).filter(|_| !WEB_LOOK)?;
+            let own = |name: &str| self.line.stops.iter().find(|stop| stop.name == name);
+            Some(names.iter().map(|&name| (name, own(name).map_or(far_name(name), english))).collect())
+        });
+        // Dots stand between the names on Line 2 and on some boards of Line 5.
+        let dots = self.line.code.starts_with("K2") || matches!(&*self.s.code, "524" | "534" | "538");
         if self.line.code == "Kl" {
             // Sinseol-dong names Bomun and Bukhansan Ui (30508).
             let stop = |code: &str| self.line.stops.iter().find(|s| s.code == code);
@@ -2136,6 +2352,16 @@ impl KoreanSigns {
             self.horizontal(p, 1171., 128., 1., 127., WHITE);
             return;
         }
+        if let Some(names) = read.as_deref().filter(|_| self.line.code.starts_with("K2")) {
+            // The badge and the names alone, dark on white (4603, 4686, 4702,
+            // 4715). Two stations have dark boards (4508, 29777).
+            let night = matches!(&*self.s.code, "202" | "217");
+            let (ground, ink) = if night { (hex(0x27282d), WHITE) } else { (hex(0xecedea), hex(0x232528)) };
+            p.set_fill_style(ground);
+            p.fill_rect(0., 0., 1280., 256.);
+            self.badge(p, 121., 126., 87., "2", self.color, WHITE);
+            return self.name_row(p, names, [232., 1264.], ink, dots);
+        }
         if self.line.code == "K2" {
             // Jamsil, Seoul Institute 2016-CR-06-02, p. 29. Show the upcoming
             // interchange hubs on the circular line, even for a short working.
@@ -2205,11 +2431,8 @@ impl KoreanSigns {
         p.fill_rect(0., 0., 188., 256.);
         self.label(p, number, 94., 127., 170., 149., INK, 700);
         self.badge(p, 292., 120., 75., transfers(&self.line.code).unwrap_or(display_line(&self.line.code).short), self.color, WHITE);
-        if let Some(names) = back {
-            let ko: Vec<&str> = names.iter().map(|n| n.0).collect();
-            let en: Vec<&str> = names.iter().map(|n| n.1).collect();
-            self.label(p, &ko.join(" · "), 816., 84., 74., 826., WHITE, 700);
-            self.label(p, &format!("For {}", en.join(" · ")), 816., 176., 41., 827., WHITE, 500);
+        if let Some(names) = read.as_deref() {
+            self.name_row(p, names, [392., 1260.], WHITE, dots);
             p.set_fill_style(if self.rail { YELLOW } else { self.color });
             p.fill_rect(188., 243., 1092., 13.);
             return;

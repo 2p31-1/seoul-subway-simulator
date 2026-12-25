@@ -4,7 +4,7 @@ use crate::course::Platform;
 use crate::js;
 use crate::lines::{Line, Stop};
 use crate::scene::korean_signs::same;
-use crate::scene::sign_readings::readings;
+use crate::scene::sign_readings::{plate_reading, readings};
 use crate::scene::station_plaques::{INK, Panel, WHITE, arrow, pill, spread, text};
 
 // Name sheets on the columns of Lines 5 and 6. Commons and trip photographs
@@ -30,7 +30,8 @@ fn violet(p: &Pen, stop: &Stop, side: f64, prev: Option<&Stop>, next: Option<&St
     text(p, &stop.code, 97., 136., if js::length(&stop.code) > 3 { 30. } else { 40. }, 72., WHITE, 600, false);
     text(p, &spaced(&stop.name), x, 134., 86., if long { 410. } else { 330. }, INK, 600, false);
     text(p, &stop.en, x, 212., 40., 410., INK, 600, false);
-    text(p, kana(&stop.name), x, 262., 31., 410., INK, 500, false);
+    let written = |name: &str| plate_reading(&stop.code, name).unwrap_or_default();
+    text(p, written(&stop.name), x, 262., 31., 410., INK, 500, false);
     p.set_fill_style(hue);
     p.fill_rect(13., 326., 588., 3.);
     for (stop, o) in [(prev, -side), (next, side)] {
@@ -39,7 +40,7 @@ fn violet(p: &Pen, stop: &Stop, side: f64, prev: Option<&Stop>, next: Option<&St
         let at = 307. + o * 182.;
         text(p, &stop.name, at, 376., 50., 212., c, 600, false);
         text(p, &stop.en, at, 422., 28., 206., c, 600, false);
-        text(p, kana(&stop.name), at, 458., 20., 200., c, 500, false);
+        text(p, written(&stop.name), at, 458., 20., 200., c, 500, false);
     }
     if next.is_some() {
         arrow(p, 307., 396., side, 74., INK);
