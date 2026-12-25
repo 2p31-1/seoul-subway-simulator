@@ -231,6 +231,9 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     let brow = if val { 0.3 } else { 1. };
     let cap = |x: f64| g.eave + brow * (f.height - g.eave) * js::pow(js::max(0., 1. - js::pow(x / half, 2.)), 0.29);
     let last = |x: f64| top[0] + (if kn { 0.033 * js::max(0., 1. - js::pow(x / (half * top[1]), 2.)) } else { 0. });
+    // The nose bends sharply where it meets the brow. Coarse strips of white and red
+    // would cut through each other there.
+    let fine = if val && !m.distant { 16. } else { 3. };
     let across = |lo: &dyn Fn(f64) -> f64, hi: &dyn Fn(f64) -> f64, c: f64, depth: f64| {
         let face = S(depth);
         m.patch(
@@ -241,7 +244,7 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
                 face(x, mix(lo(x), hi(x), v))
             }),
             32.,
-            3.,
+            fine,
         );
     };
     if kn {
