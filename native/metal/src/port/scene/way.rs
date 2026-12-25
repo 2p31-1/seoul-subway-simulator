@@ -15,6 +15,7 @@ use super::guro_yard::{guro_layout, guro_limits, guro_yard};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
+use super::gyeongui::cutting_end;
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
 use super::gyeongwon_yard::{gyeongwon_extra, spur_beside};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
@@ -37,6 +38,7 @@ use super::rail_ground::{
     carried,
 };
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
+use super::road_rail::beside_levels;
 use super::seongsu::junction_tracks;
 use super::seoul_tunnel::{
     bore_at, bore_portal, bore_spacing, city_vaults, early_bores, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel, shared_arch,
@@ -1760,7 +1762,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             bank_scrub(b, a, z, side, x0);
             super::props::placing::toe_drain(b, a, z, side, x0);
             // The side with the cables has the modelled trough and its cases.
-            if !super::props::placing::shoulder(b, a, z, side, x0) {
+            if !super::props::placing::shoulder(b, a, z, side, x0) && super::props::placing::ducted(c) {
                 let q = side * 2.69;
                 // It ends where a lower road beside the bank leaves no shoulder for it.
                 for (u, v) in carried(c, a, z, side, x0, 2.69 + 0.22, -0.42) {
@@ -1788,7 +1790,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             };
             // Its posts go down to 1.575 m below the rail.
             let founded = |(u, v)| carried(c, u, v, side, x0, FENCE + 0.035, -1.575);
-            for (a1, z1) in fenced.into_iter().flat_map(beside).filter(|(u, v)| v > u).flat_map(clear).flat_map(founded) {
+            for (a1, z1) in fenced.into_iter().flat_map(beside).filter(|(u, v)| v > u).flat_map(|(u, v)| beside_levels(c, u, v)).flat_map(clear).flat_map(founded) {
                 interval(a1, z1, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + side * FENCE, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
                 for y in [-0.44, 0.03, 0.48] {
                     let x = side * FENCE;
@@ -1834,6 +1836,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             return viaduct_rail(b, a, z, side, x0);
         }
         let bare = if c.line.code.starts_with("K") && (!river_span || gyeongchun) { bare_edges(c, a, z, side) } else { vec![[a, z]] };
+        // 다른 노선의 선로가 상판의 가장자리를 넘어 갈라지는 곳(능곡의 남쪽)에는 난간이 없다.
+        let open = |[u, v]: [f64; 2]| if c.line.shared { beside_neighbours(c, u, v, |d| x0(d) + side * 2.6) } else { vec![(u, v)] };
+        let bare = bare.into_iter().flat_map(open).map(|(u, v)| [u, v]);
         for [u, v] in bare {
             let along = || Sweep { shift: Some(x0), ..Sweep::default() };
             if gyeongchun {
@@ -2458,6 +2463,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         split.extend(spans(c).iter().map(|s| cheongdam_roof_end(c, s.a, s.b)));
     }
     split.extend(c.track.sections.iter().flatten().filter_map(|s| s.single).flatten());
+    split.extend(cutting_end(c));
     if c.line.code == "Kc" {
         split.extend(gyeongwon_cuts(c));
         gyeongwon_river(b, a, z);
