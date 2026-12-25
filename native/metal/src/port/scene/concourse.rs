@@ -701,6 +701,10 @@ const PANEL_JOINTS: &[(f64, f64, u32)] = &[(0.75, 0.014, 0x77787a), (1.48, 0.014
 /// Lines that share a prefix share a row, as `K5` and `K5M`.
 fn paint(route: &str, id: &str) -> Option<Paints> {
     let line = route.get(..2).unwrap_or(route);
+    // No row of the file holds the EverLine, as only the app has its halls.
+    if line == "Kk" && !WEB_LOOK {
+        return Some(everline_paint(id));
+    }
     let mut paint = PAINTS.get(&(line, id)).copied()?;
     // Only the app has these. The rows of the file are compared with the web.
     if !crate::material::WEB_LOOK {
@@ -1097,6 +1101,40 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
         }
     }
     Some(paint)
+}
+/// Every hall of the EverLine has the same finish: grey glazed panels 0.6 m wide on the walls
+/// and the square columns, a cream ceiling with square lamps, pale granite with pinkish
+/// bands, steel gates with teal glass and boards in the colour of the station
+/// (18903 to 18911, 25069, 25072, 25073, 25107, 25301, 25727). Four lanes, more at
+/// Giheung. The shades are read off photographs in different light.
+fn everline_paint(id: &str) -> Paints {
+    Paints {
+        pattern: Pattern::Grid,
+        lights: Some(Lights::Panel),
+        column: Some(Column::Square),
+        shell: Some(Clad::Panel),
+        girth: Some(0.35),
+        clean: true,
+        gates: Some(Gates::Steel),
+        cladding: Some(Wall::Panel),
+        lanes: Some(if id == "Y110" { 5. } else { 3. }),
+        open: true,
+        bare: true,
+        shades: Shades {
+            wall: Some(0xaaa39d),
+            post: Some(0xaaa39d),
+            floor: Some(0xc2bfb8),
+            inlay: Some(0xa58f84),
+            ceiling: Some(0xddd3bd),
+            board: Some(super::korean_signs::everline_hue(id)),
+            counter: Some(0x34373b),
+            frame: Some(0xa9a69c),
+            rail: Some(0x5fa79b),
+            machine: Some(0x9a9fa0),
+            ..Shades::default()
+        },
+        ..Paints::default()
+    }
 }
 /// Extra height of a hall outside its gates.
 pub fn hall_rise(route: &str, id: &str) -> Option<f64> {
@@ -3040,7 +3078,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     } else {
         0x24406f
     };
-    let count = rail.map_or(if super::stations::kw_ui::ours(code) || super::stations::kw_gimpo::ours(code) || small_hall(code, id, exits_known) { 2. } else { 4. }, |r| r.machines);
+    let count = rail.map_or(if code == "Kk" || super::stations::kw_ui::ours(code) || super::stations::kw_gimpo::ours(code) || small_hall(code, id, exits_known) { 2. } else { 4. }, |r| r.machines);
     if let Some(own) = &rail_print
         && fits(gate + 3. + (count - 1.) * 0.47, 1.2)
     {

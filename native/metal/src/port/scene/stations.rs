@@ -174,6 +174,7 @@ pub mod dobongsan_transfer;
 pub mod door_heads;
 pub mod escalators;
 pub mod everline;
+pub mod everline_hall;
 pub mod exit_court;
 pub mod tower_cooler;
 pub mod exit_form;

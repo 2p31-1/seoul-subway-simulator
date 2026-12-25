@@ -226,7 +226,7 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     let c = &b.course;
     let code = &*c.line.code;
     // The boxes of the airport maglev hang clear of the ground.
-    if !hall.under || code == "K2" || code == "Kp" || metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some()) {
+    if !hall.under || code == "K2" || code == "Kk" || code == "Kp" || metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some()) {
         return;
     }
     // The walls are single sheets. A skin outside hides the backs of the posters
@@ -297,6 +297,8 @@ fn brick_front(b: &Batch, hall: &Hall) {
 fn line_color(line: &str, code: &str) -> u32 {
     match line {
         "K2" => 0x2f9a5c,
+        // Each station of the EverLine has a colour of its own.
+        "Kk" => crate::scene::korean_signs::everline_hue(code),
         "K4" | "K4S" if code.parse().is_ok_and(|n: f64| n < 435.) => 0x3c9fd2,
         _ => 0x2b5da8,
     }
