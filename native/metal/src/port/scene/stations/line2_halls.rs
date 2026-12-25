@@ -338,6 +338,25 @@ fn blossoms(p: &Picture, [left, right]: [f64; 2], top: f64) {
         disc(u, h, size * 0.5, 0xd5e4e8);
     }
 }
+/// A spinning wheel on a low wooden stage beside the blossoms (37125).
+fn spinning_wheel(b: &Batch, d: f64, x: f64, y: f64) {
+    const WOOD: u32 = 0x5a4334;
+    b.box_(Mat::PAINT, d, x, y + 0.11, 2., 0.22, 1.3, 0x8d6b4e);
+    for o in [-0.16, 0.16] {
+        b.box_(Mat::PAINT, d + o, x, y + 0.55, 0.09, 0.68, 0.06, WOOD);
+    }
+    b.box_(Mat::PAINT, d, x, y + 0.27, 1.3, 0.09, 0.4, WOOD);
+    let hub = y + 0.92;
+    b.rod(Mat::PAINT, b.coord(d - 0.22, x, hub), b.coord(d + 0.22, x, hub), 0.035, WOOD, 0.);
+    for i in js::range(0., 6.) {
+        let t = i * PI / 6.;
+        let (u, h) = (js::cos(t) * 0.62, js::sin(t) * 0.62);
+        // Two sets of spokes, a hand apart.
+        for o in [-0.07, 0.07] {
+            b.rod(Mat::PAINT, b.coord(d + o, x - u, hub - h), b.coord(d + o, x + u, hub + h), 0.022, WOOD, 0.);
+        }
+    }
+}
 /// Pictures on the walls. `bare` tells whether half a width round `d` is free
 /// on the left or right wall.
 pub fn hall_pictures(b: &Batch, id: &str, hall: &Hall, top: f64, bare: &dyn Fn(f64, f64, usize) -> bool) {
@@ -376,7 +395,10 @@ pub fn hall_pictures(b: &Batch, id: &str, hall: &Hall, top: f64, bare: &dyn Fn(f
             }
         }
         "229" => crowd(&back, [left + 0.05, right - 0.05], high),
-        "235" => blossoms(&back, [mid - 1.3, mid + 1.3], high),
+        "235" => {
+            blossoms(&back, [mid - 1.3, mid + 1.3], high);
+            spinning_wheel(b, a + 1.3, mid + 2.6, y);
+        }
         _ => {}
     }
 }
@@ -490,7 +512,7 @@ mod tests {
     }
     #[test]
     fn every_hall_row_can_be_read() {
-        for id in ["202", "203", "204", "205", "217", "218", "222", "224", "225", "227", "228", "235", "236", "243"] {
+        for id in ["202", "203", "204", "205", "217", "218", "222", "224", "225", "227", "228", "235", "236", "241", "243"] {
             assert!(wall_pattern(ROWS, id, 0.).is_some(), "{id}");
         }
     }
