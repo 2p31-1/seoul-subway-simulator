@@ -115,8 +115,16 @@ pub fn trip(sim: &Simulation, clock: f64) -> trip::Trip {
         notch: sim.notch,
         reverser: sim.reverser as i32,
         reverser_free: sim.reverser_free(),
-        // The simulation has no such readings yet.
-        timing: None,
+        timing: sim.timing().map(|t| trip::Timing {
+            station: t.station,
+            stops: t.stops,
+            arrive: t.arrive,
+            dwell: t.dwell,
+            close: t.close,
+            depart: t.depart,
+            late: t.late,
+            estimated: t.estimated,
+        }),
         auto_doors: sim.auto_doors,
         buzzer: sim.buzzer,
         dwell: sim.dwell,

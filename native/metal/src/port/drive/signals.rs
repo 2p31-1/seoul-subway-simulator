@@ -751,6 +751,25 @@ impl Signals {
             }
         }
     }
+    /// The train ahead does not wait any longer than it has to.
+    pub fn hurry_ahead(&mut self) {
+        let Some((id, _)) = self.ahead() else { return };
+        let (at, now) = (self.others[ME].at, self.clock);
+        for (r, t) in self.others.iter_mut().enumerate().skip(1) {
+            if self.plan.rows[r].id == id && t.at > at {
+                t.extra = 0.;
+                if t.state == State::Standing {
+                    t.leave = t.leave.min(now + 15.);
+                }
+            }
+        }
+    }
+    /// The signal out of order works again.
+    pub fn mend(&mut self) {
+        if self.fault.take().is_some() {
+            self.cab.special = false;
+        }
+    }
     /// The equipment in the cab, for a train in the hands of the driver.
     /// `brake` is the emergency braking to count on.
     pub(crate) fn guard(&mut self, dt: f64, notch: i32, brake: f64, auto: bool) -> Hold {
