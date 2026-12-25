@@ -3024,7 +3024,8 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     let gwanggyo = b.course.line.code == "Kg" && st.stop.code == "D19";
     // The passages of the airport railway stand still for both directions.
     let climb = if gwanggyo || arex_surface(&b.course, st) && b.course.dir < 0. { -1. } else { 1. };
-    let base = (if gwanggyo { d } else { st.d }) - climb * 7.8;
+    // They rise to the hall, which stands off the middle at Susaek and Digital Media City.
+    let base = (if gwanggyo { d } else { platform_access(&b.course, st) }) - climb * 7.8;
     let top = if hub { 8.2 } else { 7.62 };
     // Goksan, Unjeong and Cheongnyangni have a pair of escalators instead
     // (5774, 20626, 42003).

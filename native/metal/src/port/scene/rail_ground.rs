@@ -1071,7 +1071,15 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         let hi = js::min(room, js::max(half, posts[posts.len() - 1] + 1.7));
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
         let ceiling = if under_hall { if suspended && !shed { HALL_BASE } else { -4.90 } } else { -1.53 };
-        let soffit = rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2);
+        // South of Gangmae the two roads of the Seoul Station trains pass under the crosshead. It lies within
+        // the depth of the deck there, above their roofs and wires. An estimate.
+        let soffit = if platform.is_none() && crate::seoul::map::climbs(c, d) {
+            let (high, deep) = (-0.65, 0.92);
+            b.box_(Mat::CEMENT, d, x + (lo + hi) * 0.5, high - deep / 2., hi - lo, deep, 2.2, 0xbdb9b2);
+            high - deep
+        } else {
+            rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2)
+        };
         let top = soffit + 0.05;
         for at in posts {
             let bottom = js::min(top - 0.52, rail_foot(c, d, x + at, -16., 2.32, 1.92));

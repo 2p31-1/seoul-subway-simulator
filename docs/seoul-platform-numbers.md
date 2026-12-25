@@ -112,7 +112,7 @@
 | Kf, KfG | 강촌 (P137) | 2 | 3 | 청량리·광운대 방면 3번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222879431227) |
 | Kf, KfG | 김유정 (P138) | 2 | 3 | 남춘천·춘천 방면 1번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4120) |
 | Kf, KfG | 남춘천 (P139) | 2 | 3 | 상봉 방면 3번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/ferrovia/70108691765) |
-| Kf, KfG | 춘천 (P140) | 1 | 2 | 청량리·광운대 방면 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221266955420) |
+| Kf, KfG | 춘천 (P140) | 4 | 2 | 섬 둘에 선로 넷. 청량리·광운대 방면 2번, 3번은 ITX-청춘, 도착 열차는 4·5번 가운데 지도의 도착 선로인 4번. 1번은 없다 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221266955420) [역 안내](https://itwiki.kr/w/춘천역) [지도](https://www.openstreetmap.org/way/942194594) |
 | Kd | 청량리 (K209) | 1 | 1 | 두 방향이 한 선로를 쓴다. 왕십리·선릉·수원 방면 1번 | [사진1](https://m.blog.naver.com/jeon704/221451149698) [지도](https://www.openstreetmap.org/way/623814227) |
 | Kd | 왕십리 (K210) | 4 | 3 | 선릉·기흥·수원·인천 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624363301) [승강장](https://ko.wikipedia.org/wiki/왕십리역) |
 | Kd | 선정릉 (K214) | 1 | 2 | 선릉·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223344961033) [승강장](https://ko.wikipedia.org/wiki/선정릉역) |

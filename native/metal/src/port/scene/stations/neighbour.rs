@@ -7,6 +7,7 @@ use crate::scene::byeongjeom_dive::way;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
+use crate::scene::split_side::CHUNCHEON_ROADS;
 use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, one_hall, partners};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::rail_ground::{PierSite, rail_crosshead, rail_foot, rail_pier_site};
@@ -159,6 +160,12 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
         // road for Yongmun and returns to it. OSM has it 4.0 m from that road and 3.0 m
         // from the other, too close for two trains. The middle is an estimate.
         "K110" if c.line.code == "Kc" => &[(false, &[[-315., 0.], [-262., 3.2], [-150., 3.5], [165., 3.5], [210., 3.3], [258., 0.]])],
+        // Chuncheon: the roads of platforms 5 and 3 (OSM 478408638, 942194598 and 203125338). The
+        // first really comes from the up main and crosses the down road at a slip; that crossing is left out.
+        "P140" if c.line.shared => &[
+            (false, &[[-272., 0.], [-150., CHUNCHEON_ROADS[0]], [160., CHUNCHEON_ROADS[0]]]),
+            (false, &[[-314., 4.2], [-270., CHUNCHEON_ROADS[1]], [100., CHUNCHEON_ROADS[1]], [160., 5.2]]),
+        ],
         "K118" if c.line.shared => &[],
         "K118" => &[(false, &[[-640., -4.6], [110., -4.6], [175., -9.2]])],
         // On the shared map the Seohae Line brings its own refuge tracks.
