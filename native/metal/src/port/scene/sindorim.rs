@@ -7,6 +7,7 @@ use crate::scene::board_sizes::hang_board;
 use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
 use crate::scene::guro_yard::guro_layout;
 use crate::scene::open_station::Apron;
+use crate::scene::props::placing::platform::{Column, column};
 use crate::scene::signs::Signs;
 use crate::scene::stations::platform_backs::passing_rails;
 
@@ -363,6 +364,9 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
             let q = x + o * (w / 2. - 2.4);
             b.pole(Mat::PAINT, d, q, (f + CHORD) / 2., 0.19, CHORD - f, 0x63aeb0);
             b.pole(Mat::PAINT, d, q, f + 1.5, 0.197, 0.3, 0xc9682f);
+            if o == 1. {
+                column(b, &st.stop.code, &Column { d, x: q, r: 0.2, floor: f, access: st.d, pitch: 12. });
+            }
             b.pole(Mat::PAINT, d, q, f + 1.2, 0.197, 0.3, 0x2f5f8f);
             b.box_(Mat::CEMENT, d, q, f + 0.1, 0.56, 0.2, 0.56, 0x7d7c78);
             for k in [-1., 1.] {

@@ -22,6 +22,8 @@ use super::platform_furniture::{
 use super::under_station::under_station;
 use crate::course::Platform;
 use crate::geom::Vector3;
+use crate::scene::props::placing::platform::{Column, column, vending};
+use crate::scene::stations::canopies::vendors;
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
@@ -1911,6 +1913,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     if id == "137" {
                         let u = if stair { x + outer * (w / 2. - 0.35) } else { x - outer * (w / 2. - DAEBANG_POST) };
                         post(b, d, u, f, DAEBANG_WALL + 0.25, &look, labels, flat, false);
+                        if !stair {
+                            column(b, id, &Column { d, x: u, r: 0.2, floor: f, access: st.d, pitch });
+                        }
                     } else {
                         post(b, d, x + outer * (w / 2. - 0.93), f, LEAN_WALL - 0.2, &look, labels, flat, false);
                     }
@@ -1951,6 +1956,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 if i % 2. == 1. && !stair && id == "113" {
                     stone_seat(b, d + c.dir * 1.35, x + row, f);
                 }
+                if !stair {
+                    column(b, id, &Column { d, x: x + if lone { 0. } else { row }, r: 0.2, floor: f, access: st.d, pitch });
+                }
                 if i % 6. == 2. && !stair && phone_stop(id) {
                     post_phone(b, d, x + row, if fence != 0. { -fence } else { side }, f);
                 }
@@ -1990,7 +1998,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 covered.iter().any(|[p, q]| d > *p && d < *q).then_some(SLAB - 0.2)
             };
             let kind = i % 4.;
-            if i == 13. && vending_stop(id) && fence == 0. {
+            if let Some(paint) = vending(&c.line.code, id).filter(|_| i == 13. && fence == 0.) {
+                vendors(b, d, x, f, -side, &paint, false);
+            } else if i == 13. && vending_stop(id) && fence == 0. {
                 vending_pair(b, d, x, -side, f, id == "160");
             } else if room && stall == Some(i) {
                 island_room(b, d, x, f);

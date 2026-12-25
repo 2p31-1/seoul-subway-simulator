@@ -217,6 +217,59 @@ fn posts_leave_the_warning_blocks_free() {
     assert!(!crossing(&batch(), &|t, q| v3(t, 0., q), &|_, _| true));
 }
 
+/// 표에 적은 역마다 적은 것이 실제로 서고, 두 줄의 표가 놓는 코드와 어긋나지 않는다.
+#[test]
+fn korail_platforms_carry_what_the_table_says() {
+    use super::platform::{PLACED, fit};
+    use crate::course::Course;
+    use crate::material::Surfaces;
+    use crate::scene::station::Station;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    use std::sync::Arc;
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let kit = Surfaces::open();
+    let mut missing = vec![];
+    for line in ["Kc", "Kf", "Kd", "K1", "K1S"] {
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&db, line, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for st in &c.stations {
+                let code = st.stop.code.as_str();
+                let gate = line == "Kc" && matches!(code, "K114" | "K119" | "K124" | "K126");
+                let fit = fit(line, code);
+                if fit.is_none() && !gate {
+                    continue;
+                }
+                PLACED.with_borrow_mut(Vec::clear);
+                drop(Station::new(&c, &kit, st, &net));
+                let got = PLACED.with_borrow(Vec::clone);
+                let count = |name: &str| got.iter().filter(|p| p.0 == name).count();
+                println!("{line} {dir:+} {code} {}: {:?}", st.stop.name, ["phone", "hydrant", "bottle", "basket", "camera", "gate"].map(|n| (n, count(n))));
+                let fit = fit.unwrap_or_default();
+                for (name, want) in [
+                    ("phone", fit.phones.len()),
+                    ("hydrant", fit.hydrants.len()),
+                    ("bottle", fit.bottles.len()),
+                    ("basket", fit.baskets.len()),
+                    ("camera", usize::from(fit.cameras)),
+                    ("gate", usize::from(gate)),
+                ] {
+                    if count(name) < want {
+                        missing.push(format!("{line} {dir:+} {code} {name}: {} of {want}", count(name)));
+                    }
+                }
+                // Nothing is placed twice in the same spot.
+                for (i, p) in got.iter().enumerate() {
+                    assert!(!got[..i].iter().any(|q| q.0 == p.0 && js::abs(q.1 - p.1) < 0.1 && js::abs(q.2 - p.2) < 0.1), "{code}: {p:?} twice");
+                }
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{missing:#?}");
+}
+
 #[test]
 fn local_things_fit_the_room_they_ask_for() {
     let mut stations = std::collections::BTreeSet::new();
