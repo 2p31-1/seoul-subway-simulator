@@ -9,6 +9,7 @@ use super::oksu_park::{oksu_pier, oksu_ramps};
 use super::road_features::{road_features, Control};
 pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
+use super::rail_ground::project;
 use super::road_bank::{self, Banks, Brink};
 use super::road_corner::{self, corners, footway, Corner};
 use super::road_signs::{junction_sign, road_destination};
@@ -28,6 +29,7 @@ use super::subway_entrances::{at_entrance, entrances_near};
 use super::street_walkers::{street_walkers, Side, Walker};
 use super::teal_overpass::{teal_girders, teal_span};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
+use super::way::gap_at;
 use crate::course::Course;
 use crate::geom::*;
 use crate::js::{self, PI};
@@ -38,6 +40,18 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, LazyLock};
 
+/// 선로 중심에서 길의 난간까지 비워 둘 거리(m). 차체의 반 너비 1.6 m에 흔들림과 곡선의 몫을 더한 추정이다.
+const TRAIN_ROOM: f64 = 1.95;
+/// 같은 높이로 옆을 지나는 자기 노선의 선로 중심까지 옆으로 잰 거리.
+fn rail_room(c: &Course, p: &Vector3) -> Option<f64> {
+    let d = project(c, p.x, p.z)?;
+    let f = c.frame(d);
+    if js::abs(p.y - f.y) > 2.5 {
+        return None;
+    }
+    let q = ((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * c.layout_sign(d);
+    Some(js::min(js::abs(q), js::abs(q - gap_at(c, d))))
+}
 /// Kept apart from the box of `Batch`, so draws fall into the same groups as
 /// on the web.
 static UNIT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
@@ -628,17 +642,18 @@ impl Builder<'_> {
         }
         let seed = random(x * 15471. + z * 671.);
         // 길가의 기둥, 난간, 가로등은 열차의 자리에 서지 않는다. 레일보다 한참 낮은 고가 밑의 길과, 지붕보다
-        // 높은 길은 여기에 들지 않는다. `RAIL_ROOM`은 `Clearance`의 지붕에서 레일 아래까지다.
-        let on_rails = |p: Vector3, size: f64| {
-            const RAIL_ROOM: f64 = 8.;
+        // 높은 길은 여기에 들지 않는다. `ROOF`는 `Clearance`의 지붕에서 레일까지이고, `height`는 세우는 것의 높이다.
+        let on_rails = |p: Vector3, size: f64, height: f64| {
+            const ROOF: f64 = 6.7;
             let roof = floor(p.x, p.z, size, size, 0.);
-            p.y < roof && p.y > roof - RAIL_ROOM
+            p.y < roof && p.y + height > roof - ROOF
         };
         // 보도 옆 비탈의 끝이 닿는 땅에 열차가 다니는지.
-        let rails_below = |x: f64, z: f64| on_rails(v3(x, land.ground(x, z), z), 0.);
+        let rails_below = |x: f64, z: f64| on_rails(v3(x, land.ground(x, z), z), 0., 1.3);
         let clear = |p: Vector3, gap: f64| {
+            const POST: f64 = 5.;
             let size = gap * 2. + 1.;
-            !on_rails(p, gap * 2.) && !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
+            !on_rails(p, gap * 2., POST) && !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
         };
         let road_name = row.name.as_deref().unwrap_or("");
         // Several OSM ways have the Korean name duplicated in name:en.
@@ -697,10 +712,18 @@ impl Builder<'_> {
             let broken = |d: f64, r: f64| kerbs.iter().all(|[lo, hi]| d < lo + if *lo > 0. { r } else { 0. } || d > hi - if *hi < length { r } else { 0. });
             if bridge || freeway {
                 let joint = |angle: f64| 0.02 + js::min(1.5, js::max(0., sign * js::tan(angle / 2.) * width * 0.5));
+                // 선로와 같은 상판을 달리는 길의 난간은 열차의 자리 밖으로 물린다(동작대교 남단). 지도에서 그런
+                // 길의 너비는 차로 수로 어림한 값이라 선로 쪽으로 넘칠 수 있다.
+                let clear_of_rail = |t: f64| {
+                    let p = at(t, edge, 0.);
+                    rail_room(course, &p).map_or(0., |room| js::max(0., TRAIN_ROOM - room))
+                };
+                let inside = if bridge { js::min(1.5, [0., 0.25, 0.5, 0.75, 1.].map(|t| clear_of_rail(length * t)).into_iter().fold(0., js::max)) } else { 0. };
+                let line = edge - sign * (0.12 + inside);
                 let barrier = |lo: f64, hi: f64| {
                     for [lo, hi] in rest(lo, hi, &mut gone(width * 0.5 - 0.26, width * 0.5 + 0.02)) {
-                        strip(edge - sign * 0.12, 0.38, 0.28, 0.86, 0x93948f, lo, hi);
-                        strip(edge - sign * 0.12, 0.87, 0.13, 0.14, 0xb8bcb8, lo, hi);
+                        strip(line, 0.38, 0.28, 0.86, 0x93948f, lo, hi);
+                        strip(line, 0.87, 0.13, 0.14, 0xb8bcb8, lo, hi);
                     }
                 };
                 let (lo, hi) = (-joint(entry), length + joint(exit));
@@ -759,7 +782,7 @@ impl Builder<'_> {
                     let rail = edge + sign * side;
                     let barred = |t: f64| {
                         let p = at(t, rail, 0.);
-                        broken(t, 0.) || on_rails(p, 0.2) || !plain_halls() && at_entrance(p.x, p.z, 0.2)
+                        broken(t, 0.) || on_rails(p, 0.2, 1.3) || !plain_halls() && at_entrance(p.x, p.z, 0.2)
                     };
                     for (lo, hi) in gaps(from, to, barred) {
                         strip(rail, 0.29, 0.21, 0.38, 0xa4a7a5, lo, hi);
@@ -872,9 +895,11 @@ impl Builder<'_> {
             }
             let outside = edge + sign * if bridge || freeway { -0.12 } else { 0.87 };
             let p = at(t, outside, 0.065);
+            // 가장 높은 가로등(street_finish.rs)의 꼭대기까지.
+            const LAMP: f64 = 9.5;
             let lamp = (to - from > 18. || !road_name.is_empty()) && sign > 0.;
             let overhead = (lamp && width >= 10. && forward >= 2. && !freeway && !bridge).then(|| overhead(t)).flatten();
-            if lamp && !blocked(t) && if bridge || freeway { !on_rails(p, 0.66) } else { clear(p, 0.33) } {
+            if lamp && !blocked(t) && !on_rails(p, 0.66, LAMP) && (bridge || freeway || clear(p, 0.33)) {
                 street_lamp(
                     street,
                     signs,
@@ -892,6 +917,7 @@ impl Builder<'_> {
                         speed: if speed != 0. && speed <= 90. && chain < 100. { speed } else { 0. },
                         express: bridge || freeway,
                         overhead: overhead.as_deref(),
+                        by_rails: [-6., -3., 0., 3., 6.].iter().any(|u| on_rails(at(t + u, outside + 1.7, 0.079), 3., 1.3)),
                     },
                 );
             }

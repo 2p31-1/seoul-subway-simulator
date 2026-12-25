@@ -2,7 +2,7 @@
 use super::arex_hall_parts::{bar, front, ground, mass, panel, pillar, title};
 use super::arex_parts::{Seat, Shed, across, along, turn_of};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::open_station::Apron;
 
 // Cheongna International City. A long passage with moving walkways crosses
@@ -17,6 +17,13 @@ const GLASS: u32 = 0x4f8580;
 const FRAME: u32 = 0x9fb1b0;
 const FLOOR: f64 = 7.62;
 const TOP: f64 = 11.2;
+/// Middle of the same outline among the records of the city, which has no height
+/// there and would put up a block of flats around the hall.
+const RECORD: [f64; 2] = [-31169., 1205.];
+/// Whether the record of a building is that of the hall.
+pub fn cheongna_site(x: f64, z: f64) -> bool {
+    !WEB_LOOK && [x, z] == RECORD
+}
 const RIDGE: [[f64; 2]; 6] = [[-46., 13.6], [-22., 13.4], [8., 8.3], [27., 3.6], [46., -0.6], [76., -2.9]];
 fn roof(t: f64) -> f64 {
     let i = RIDGE.iter().position(|p| p[0] >= t).unwrap_or(1).max(1);
