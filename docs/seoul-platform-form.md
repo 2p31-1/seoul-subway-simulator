@@ -18,7 +18,7 @@
 | width, row | 상대식 승강장 끝에서 뒷벽까지의 폭과 기둥 줄까지의 거리. 적지 않으면 공용 모형의 5.8 m와 2.35 m |
 | panel, inner | 천장 판과 가운데 부분의 색. 적지 않으면 [역별 자료](seoul-station-survey.md)의 천장색 |
 | floor | checker 0.4 m 흑백 돌, fan 지름 0.6 m 부채꼴로 놓은 작은 돌, patch 0.3 m 점토 타일에 다른 색 조각, marble 결이 있는 석재, grid 밝은 바닥 위의 검은 돌 격자, clay 0.3 m 황갈색 점토 타일, spot 밝은 0.4 m 돌 사이에 드문드문 놓인 검은 돌, slate 45° 돌려 놓은 0.3×0.6 m 짙은 석판, lattice 분홍 타일을 회색 돌 줄로 나눈 격자 |
-| cross, crossWidth, crossPitch, crossGap | 승강장을 가로지르는 어두운 돌 띠의 색과 너비, 간격. 적지 않으면 0.3 m와 8.4 m이고, 모두 추정이다. crossGap을 적으면 그만큼 떨어진 띠를 하나씩 더 놓는다. |
+| cross, crossWidth, crossPitch, crossGap | 승강장을 가로지르는 어두운 돌 띠의 색과 너비, 간격. 적지 않으면 0.3 m와 8.4 m이고, 모두 추정이다. crossGap을 적으면 그만큼 떨어진 띠를 하나씩 더 놓는다. crossPitch를 6.2로 적으면 띠가 기둥 자리를 지난다. |
 | girder, girderPitch | 평천장 아래 격자로 걸린 보의 색과 가로보의 간격. 적지 않으면 5.6 m |
 | stud, studRows | 바닥에 놓인 어두운 돌판의 색. studRows면 승강장을 따라 두 줄로 엇갈려 놓는다(삼산체육관, 굴포천). 간격은 추정이다. |
 | lane | 승강장을 따라 놓인 점자길의 색. 막대 네 줄로 그린다. 하계, 태릉입구, 군자, 건대입구, 복정, 산성, 모란은 희고 이수는 누렇다. |
@@ -113,7 +113,7 @@
 | K6 | 646 | 화랑대 | 벽 앞의 번갈아 놓은 회색 돌 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-646-Hwarangdae-station-platform-20181125-134024.jpg) |
 | K6 | 647 | 봉화산 | 통로의 한 장짜리 어두운 돌 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-647-Bonghwasan-station-platform-20181125-140246.jpg) |
 | K6 | 632 | 버티고개 | 역명판 위부터 휘어 선로와 양쪽 승강장을 한 번에 덮는 아치, 벽의 세로 줄눈, 선로 사이의 굽은 전차선 기둥. 안전문 설치 전 사진이다. | [1](https://commons.wikimedia.org/wiki/File:Beoti06.jpg) [2](https://commons.wikimedia.org/wiki/File:Beoti07.jpg) |
-| K5 | 529 | 공덕 | 어두운 바닥 띠. 가로 띠는 문마다 하나(4.72 m), 폭 0.22 m는 추정. 사진에서는 띠가 기둥 자리를 지나지만 여기서는 맞지 않음 | [1](https://commons.wikimedia.org/wiki/File:529gongdeok.jpg), 원장 3759, 28019, 25683, 4198 |
+| K5 | 529 | 공덕 | 어두운 바닥 띠. 가로 띠가 기둥마다 하나씩 지남. 폭 0.22 m는 추정. 기둥 간격이 앱에서 6.2 m라 띠 간격도 실제(문 간격과 거의 같음)보다 넓음 | [1](https://commons.wikimedia.org/wiki/File:529gongdeok.jpg), 원장 3759, 28019, 25683, 4198 |
 | K6 | 627 | 효창공원앞 | 짙은 바닥 띠 | [1](https://m.blog.naver.com/qkrtmdwns0x/222609636490) |
 | K6 | 639 | 안암 | 붉은 바닥 띠 | [1](https://commons.wikimedia.org/wiki/File:Anam-S6-S.JPG) [2](https://commons.wikimedia.org/wiki/File:Anam-pf.jpg) |
 | K6 | 621 | 망원 | 노선색 띠를 경계로 아래는 노란 타일, 위는 흰 타일 | [1](https://commons.wikimedia.org/wiki/File:Q490301_Mangwon_A02.jpg) |
@@ -221,7 +221,7 @@
 
 7·8호선 천장의 색은 조명이 켜진 사진에서 읽었다. 장면의 조명은 아래를 비추므로 같은 색을 넣어도 화면에서는 약 1/5 밝기가 된다. 그래서 이 두 노선의 천장은 자료 색에 2.4를 곱해 그린다.
 
-석재 한 장 0.6 m, 격자 간격 2.4 m는 사진 추정이다. 띠의 간격 8.4 m와 강동구청 보의 간격 5.6 m도 추정이며 실제 시작 자리는 맞추지 못했다. 나머지 지하역은 평천장으로 두었으며 역마다 높이를 읽지는 않았다. 동구릉은 격자나 루버 천장이라 이 평천장을 쓰지 않는다.
+석재 한 장 0.6 m, 격자 간격 2.4 m는 사진 추정이다. 띠의 간격 8.4 m와 강동구청 보의 간격 5.6 m도 추정이며 실제 시작 자리는 맞추지 못했다. 공덕(529)의 띠만 기둥 자리에 맞춘다. 잠실(814)의 두 줄씩 놓인 띠는 사진 세 장(26292, 27550, 28646)에서 문 간격을 자로 쟀고, 문 앞 자리에는 맞추지 못했다. 나머지 지하역은 평천장으로 두었으며 역마다 높이를 읽지는 않았다. 동구릉은 격자나 루버 천장이라 이 평천장을 쓰지 않는다.
 
 ## 7·8호선 승강장 폭과 기둥 줄
 

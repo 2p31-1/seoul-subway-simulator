@@ -3518,8 +3518,15 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
     // At Misa they come in pairs.
     if let Some(cross) = form.cross {
         let half = form.cross_width / 2.;
-        for d in js::upto(a + form.cross_pitch / 2., z - 1., form.cross_pitch) {
-            for d in [Some(0.), form.cross_gap].into_iter().flatten().map(|o| d + o) {
+        // At the 6.2 m of the columns they run through the feet, as at Gongdeok
+        // (#3759, #28019, #4198).
+        let first = if form.cross_pitch == 6.2 {
+            centre - js::floor((centre - a - 1.) / 6.2) * 6.2
+        } else {
+            a + form.cross_pitch / 2.
+        };
+        for d in js::upto(first, z - 1., form.cross_pitch) {
+            for d in [Some(0.), form.cross_gap].into_iter().flatten().map(|o| d + o).filter(|d| d + half < z) {
                 b.sweep(PAVING, d - half, d + half, &[P(lo, f + 0.007), P(hi, f + 0.007)], cross, PAVING_PITCH, 1.55);
             }
         }
