@@ -2216,6 +2216,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             paint.shades.booth = Some(color);
         }
     }
+    // The tubes of Deungchon lie across the hall: 32396, 32397, 39311.
+    if !WEB_LOOK && code.starts_with("K9") && id == "909" {
+        paint.lights = None;
+    }
     let paint = paint;
     let shades = &paint.shades;
     let dado_top = paint.dado_top.unwrap_or(1.2);
@@ -2842,6 +2846,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::line1_jongno_sites::hall(b, id, &above);
     super::stations::line1_rest::hall(b, id, &above);
     super::stations::k6_survey::hall(b, id, &above);
+    super::stations::k9_survey::hall(b, id, &above);
+    super::stations::k9_west::hall(b, id, &above);
+    super::stations::k9_centre::hall(b, id, &above);
     super::stations::k8_survey::hall(b, id, &above);
     super::stations::k8_end::hall(b, id, &above);
     super::stations::k8_south::hall(b, id, &above);

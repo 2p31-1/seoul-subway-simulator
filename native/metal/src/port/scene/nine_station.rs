@@ -75,12 +75,12 @@ fn nine_box(b: &Batch, code: f64, d: f64, x: f64, f: f64) {
         b.box_(Mat::PAINT, d + o * 0.875, x, f + 0.2, 0.44, 0.4, 0.012, shade);
         b.box_(Mat::RUBBER, d, x + o * 0.17, f + 0.016, 0.02, 0.03, 1.7, 0x2b2d2f);
     }
-    if code == 922. {
+    if code == 922. || code == 904. && !WEB_LOOK {
         hi_seoul(b, d, x, f + 0.22, 0.188);
     }
 }
 /// The letters on both flanks of a bench, `out` from its middle.
-fn hi_seoul(b: &Batch, d: f64, x: f64, y: f64, out: f64) {
+pub(in crate::scene) fn hi_seoul(b: &Batch, d: f64, x: f64, y: f64, out: f64) {
     let letters = print(b, "nine-hi-seoul", 512., 96., |p, _, _| {
         p.set_fill_style(css("#2c2a29"));
         p.set_text_align(Align::Center);
@@ -853,7 +853,12 @@ pub fn nine_station(
         let centre = (left + right) / 2.;
         let observed = detail(if index == 0 { 1. } else { -1. });
         let round = [909., 912., 915., 917., 927., 934.].contains(&code) || observed.round.or(survey.round).unwrap_or(third);
-        let cross = observed.lights.or(survey.lights) == Some(Lights::Cross);
+        // Trains to VHS Medical Center leave Yeomchang under a light box (4666,
+        // 32394), those to Gaehwa under transverse pairs (228).
+        let vhs = (index == 0) == (b.course.dir > 0.);
+        // Nodeul has it on both sides (4660, 32368; 20098).
+        let boxed = !WEB_LOOK && (code == 918. || code == 910. && vhs);
+        let cross = !boxed && observed.lights.or(survey.lights) == Some(Lights::Cross);
         let enamel = if code == 915. { 0xeae9e5 } else if first { 0xe5ecf7 } else { 0xf5f8fa };
         let post_color = observed.post_color.or(survey.post_color).unwrap_or(if round { enamel } else { finish });
         let post = tint(post_color, shaft);
@@ -996,7 +1001,8 @@ pub fn nine_station(
         } else if first {
             // The light box stops at the flights of Sinbanpo and the aisle beside
             // them has transverse pairs instead: photos 4654 and 30203.
-            if code == 922. {
+            // So do those of Nodeul (492, 30218) and Heukseok (30216).
+            if code == 922. || !WEB_LOOK && (code == 918. || code == 919.) {
                 for d in pitches(3., 1.5) {
                     if cuts.iter().any(|&[p, q]| d > p && d < q) && !cut_at(d, at(2.44), 0.72) {
                         transverse(d, at(2.44));
@@ -1030,6 +1036,7 @@ pub fn nine_station(
                     b.sweep(Mat::STRIP, from, to, &[P(x - r * 0.295, roof - 0.13), P(x - r * 0.222, roof - 0.13)], 0xfafaff, 1., 3.2);
                 }
             }
+            super::stations::k9_survey::blades(b, code, &boxes, light_x, r, roof);
             for d in pitches(1.5, 0.).into_iter().filter(|&d| !in_hall(d, 0.) && !cut_at(d, light_x, 0.)) {
                 b.box_(Mat::LIGHT, d, light_x, roof - 0.14, 2. * r, 0.017, 0.017, 0x75797c);
             }
@@ -1347,6 +1354,14 @@ pub fn nine_station(
                     for o in if code == 927. { [-0.95, 0.95] } else { [-1.25, 1.25] } {
                         seat_of(d + o, at(width - 0.49), if code == 924. && o > 0. { 0xc99a62 } else { timber });
                     }
+                } else if code == 906. && !WEB_LOOK {
+                    // One bench of grey sheet, ribbed along the seat: photo 232.
+                    let x = at(width - 0.36);
+                    b.box_(Mat::PAINT, d, x, f + 0.225, 0.56, 0.45, 1.72, 0x8f9193);
+                    for i in (-4..=4).map(f64::from) {
+                        b.box_(Mat::PAINT, d, x + i * 0.058, f + 0.456, 0.036, 0.014, 1.7, 0xa3a5a6);
+                    }
+                    hi_seoul(b, d, x, f + 0.24, 0.284);
                 } else if code == 910. || code == 911. {
                     let x = at(width - 0.36);
                     if WEB_LOOK {

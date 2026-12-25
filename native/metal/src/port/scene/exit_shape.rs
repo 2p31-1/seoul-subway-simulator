@@ -112,7 +112,7 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
     } else {
         Shape::Plain
     };
-    let pole = form.pole.or_else(|| find(&TOTEMS, e));
+    let pole = form.pole.or_else(|| find(&TOTEMS, e)).or_else(|| super::stations::k9_centre::totem(e));
     let shape = if seohae_exits::kit(e).is_some() { Shape::Gate } else { shape };
     // Exits with a roof of their own, see line2_mouths.rs.
     let shape = if own_hood(e).is_some() { Shape::Plain } else { shape };
@@ -392,13 +392,14 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
     // take it over, green ones do not occur.
     let color = e.tint;
     for side in [-1., 1.] {
+        let foot = super::stations::k9_survey::foot(e, side);
         let a = side * (u + 0.1);
         let z = side * (u - 0.32);
         prism(
             b,
             s,
             Mat::PAINT,
-            plate(js::min(a, z), js::max(a, z), front + 0.35, front + 1.05, 0.02),
+            plate(js::min(a, z) + foot, js::max(a, z) + foot, front + 0.35, front + 1.05, 0.02),
             plate(js::min(a, z), js::max(a, z), front + 0.35 - lean, front + 1.2 - lean, 2.62),
             color,
         );
@@ -426,13 +427,15 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
         front + 0.7,
         0xdfe2e1,
     );
+    super::stations::k9_survey::leaning_posts(b, e, s);
     if pole != Some(Totem::Grey) {
         return;
     }
     // Line 9: round granite stubs at the feet and a train indicator under the
     // first roof beams.
     for side in [-1., 1.] {
-        b.rod(Mat::BASE, point(side * (u - 0.14), -0.45, front + 0.12), point(side * (u - 0.14), 0.5, front + 0.12), 0.27, 0x8f8d89, 0.);
+        let x = side * (u - 0.14) + super::stations::k9_survey::foot(e, side);
+        b.rod(Mat::BASE, point(x, -0.45, front + 0.12), point(x, 0.5, front + 0.12), 0.27, 0x8f8d89, 0.);
     }
     block(Mat::RUBBER, 0., 2.52, front + 1.5, js::min(1.5, w * 0.4), 0.24, 0.1, 0x232527);
     block(Mat::LAMP, -0.12, 2.55, front + 1.443, js::min(1., w * 0.27), 0.07, 0.008, 0x9fc43a);

@@ -487,6 +487,7 @@ pub fn gayang_station(
                 b.box_(Mat::GLASS, end - dir * 0.117, q, f + 1.51, 0.584, 0.49, 0.043, GLASS);
             }
         }
+        super::stations::k9_survey::gayang(b, st.d, x, f);
         // Pairs of plain steel boxes between the columns.
         for u in [-22., 38.] {
             let d = st.d + u * b.course.dir;

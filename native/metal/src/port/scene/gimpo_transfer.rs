@@ -486,6 +486,9 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             let tall = if local { 0.875 } else { 0.9625 };
             b.box_(Mat::BASE, d, q, f + 1.81, 0.045, tall + 0.005, 0.71, 0x282b2f);
             b.face(pillar, d, q - s * 0.025, f + 1.81, 0.7, tall, -s * HALF, 0xffffff, 0.);
+            if upper && local {
+                super::stations::k9_survey::gimpo_column(b, i, d, x(u), s, f);
+            }
             let rows: &[f64] = if upper { &[1.62, 3.63, 5.86] } else { &[5.86] };
             for &offset in rows {
                 b.box_(Mat::LIGHT, d, edge + s * offset, ceiling - 0.061, 0.37, 0.115, 4.92, GREY);

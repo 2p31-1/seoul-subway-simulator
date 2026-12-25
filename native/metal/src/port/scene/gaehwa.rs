@@ -1113,6 +1113,7 @@ pub fn gaehwa(b: &Batch, st: &Platform, gap: f64, f: f64, labels: &Signs, bench:
     stabled(b, SIDINGS[0]);
     stabled(b, SIDINGS[5]);
     shelter(b, st, gap / 2., f, labels, bench);
+    super::stations::k9_survey::gaehwa(b, st.d, gap / 2., js::abs(gap) / 2. - st.edge, f);
     concourse(b, st, gap / 2., f, labels);
     lobby(b, st, gap / 2.);
 }

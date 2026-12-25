@@ -565,8 +565,10 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 stone_bench(b, d + js::cos(t) * 2.35, x + js::sin(t) * 2.35, y, 1.25, 2, t + PI / 2.);
             }
         }
-        "904" => {
+        "904" | "914" | "921" | "922" if id == "904" || !WEB_LOOK => {
             // Sinbanghwa: long benches between the columns. Photo 39348.
+            // National Assembly has them too: 26830, 30226 and 35211. So do Gubanpo
+            // (35205) and Sinbanpo (35203).
             let x = left + js::min(4.1, (right - left) * 0.24);
             for [u, v] in [[6.2, -1.7], [8.6, -1.7], [7.4, 0.], [7.4, 1.7]] {
                 if x + v < lane - 0.9 {

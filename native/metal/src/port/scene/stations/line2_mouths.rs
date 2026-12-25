@@ -21,6 +21,8 @@ const CLEAR: u32 = 0xc3d0d0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Hood {
+    /// Exits of Line 9, see k9_centre.rs.
+    Nine,
     Vault,
     Lattice,
     Hoops,
@@ -48,6 +50,9 @@ pub enum Hood {
 }
 /// Roofs that replace the kit of the exit.
 pub fn own_hood(e: &Entrance) -> Option<Hood> {
+    if super::k9_centre::own(e) {
+        return Some(Hood::Nine);
+    }
     if super::k4_south::own(e) {
         return Some(Hood::Gwacheon);
     }
@@ -305,6 +310,7 @@ fn walls(e: &Entrance, s: &Site, stone: u32) {
 
 pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
     match kind {
+        Hood::Nine => super::k9_centre::hood(b, e, s),
         Hood::Vault => vault(b, e, s),
         Hood::Survey => super::k7_survey::roof(b, e, s),
         Hood::East => super::k7_east::roof(b, e, s),
