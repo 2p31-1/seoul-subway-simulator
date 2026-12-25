@@ -105,7 +105,7 @@ fn bands(f: &mut Form, near: bool) {
 
 fn end(f: &mut Form, near: bool) {
     f.rod(METAL, DARK, [0., 0.05, 0.], [0., END, 0.], 0.025, if near { 8 } else { 4 });
-    f.block(METAL, DARK, [0., END, 0.045], [0.42, 0.42, 0.03], 0.);
+    f.block(MATTE, DARK, [0., END, 0.045], [0.42, 0.42, 0.03], 0.);
 }
 
 /// `build` nearby and its plain form from there to `reach`, seen from `center`.

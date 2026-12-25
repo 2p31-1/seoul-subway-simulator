@@ -81,7 +81,8 @@ fn stretch(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
     let posts = |across: f64, long: f64, top: f64, color: u32| {
         within(b, [a, z], &|d| x0(d) + x, POSTS, |b| {
             for d in steps(c, a, z, PITCH) {
-                b.box_(Mat::STEEL, d, x0(d) + x, (KERB + top) / 2., across, top - KERB, long, color);
+                // Not smooth steel, which throws the headlamps back at the driver.
+                b.box_(Mat::BASE, d, x0(d) + x, (KERB + top) / 2., across, top - KERB, long, color);
             }
         });
     };
@@ -143,7 +144,7 @@ mod tests {
                         build(&b, a, z, side, &outer);
                         let draws = b.finish().draws;
                         for draw in &draws {
-                            if draw.material == Mat::STEEL {
+                            if draw.material == Mat::BASE {
                                 posts.extend(draw.instances.iter().map(|i| [0, 2].map(|k| f64::from(i.columns[3][k]))));
                             } else if matches!(&draw.shape, crate::model::Shape::Standard(s) if brace().has(s)) {
                                 braces += draw.instances.len();

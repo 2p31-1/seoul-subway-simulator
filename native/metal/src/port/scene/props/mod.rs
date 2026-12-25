@@ -114,6 +114,8 @@ impl<'a> Frame<'a> {
 }
 
 #[cfg(test)]
+pub(crate) mod shine;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]

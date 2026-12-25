@@ -55,7 +55,7 @@ pub(crate) fn incheon_stop(b: &Batch, d: f64, x: f64, dir: f64) {
     let at = |a: f64| d + dir * a;
     // The foot stands in the stones, whose crest is 0.35 m above the rail.
     b.pole(Mat::STEEL, at(BOARD), x, HIGH / 2. + 0.05, 0.025, HIGH - 0.1, 0x3a3e3d);
-    b.box_(Mat::STEEL, at(BOARD - 0.045), x, HIGH, 0.42, 0.42, 0.03, 0x3a3e3d);
+    b.box_(Mat::BASE, at(BOARD - 0.045), x, HIGH, 0.42, 0.42, 0.03, 0x3a3e3d);
     b.face(finish(b, false), at(BOARD - 0.065), x, HIGH, 0.4, 0.4, turn, WHITE, 0.);
 }
 
@@ -165,6 +165,9 @@ mod tests {
         let b = Batch::new(&c, &crate::material::Surfaces::open(), "Track ends");
         let want = b.coord(face, 0., 0.);
         incheon_stop(&b, face, 0., 1.);
+        let (again, f) = (Batch::new(&c, &b.kit, "Track ends"), c.frame(face));
+        incheon_stop(&again, face, 0., 1.);
+        crate::scene::props::shine::dull("buffer board", &again.finish().draws, &b.kit, Some([f.dx, f.dz]));
         let [p] = places(b)[..] else { panic!("one heap") };
         assert!(js::hypot(&[p.x - want.x, p.y - want.y, p.z - want.z]) < 1e-6);
     }

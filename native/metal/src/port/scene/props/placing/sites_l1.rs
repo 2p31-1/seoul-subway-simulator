@@ -209,14 +209,15 @@ pub(super) static DOORS: &[Door] = &[
     // Exit 1. A green roof on the square, right of the door (#47129).
     Door { station: "세류", at: [3203.62, 35704.51], yaw: -1.1698, spots: &[(Rack(2), 9.2, 10., Look::Out)] },
     // Exit 1. One of the long boxes of wood on the square (#41158), as two. The
-    // app has a street where the others stand.
+    // app has a street where the others stand. They keep to the right of the
+    // broad steps, 5 m to either side of the middle of the door.
     Door {
         station: "신길",
         at: [-5383.75, 5456.41],
         yaw: 2.9289,
         spots: &[
-            (Trough, 3.4, 8.5, Look::Out),
-            (Trough, 5.1, 8.5, Look::Out),
+            (Trough, 5.6, 8.5, Look::Out),
+            (Trough, 7.3, 8.5, Look::Out),
         ],
     },
     // Exit 7. A brown roof before a hedge, right of the arch (#4325, #53676).

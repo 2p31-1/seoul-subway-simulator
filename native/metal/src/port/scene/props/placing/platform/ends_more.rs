@@ -138,7 +138,8 @@ pub(super) fn bars(b: &Batch, d: f64, [p, q]: [f64; 2], floor: f64) {
     }
     let [p, q] = [p + 0.03, q - 0.03];
     for y in [1.15, 1.03, 0.12] {
-        b.box_(Mat::STEEL, d, (p + q) / 2., floor + y, q - p, 0.05, 0.05, BAR);
+        // Flat towards the train. Smooth steel would throw the headlamps back.
+        b.box_(Mat::BASE, d, (p + q) / 2., floor + y, q - p, 0.05, 0.05, BAR);
     }
     for x in [p, q] {
         b.pole(Mat::STEEL, d, x, floor + 0.575, 0.025, 1.15, BAR);
@@ -222,9 +223,22 @@ pub(crate) fn danger(b: &Batch, d: f64, way: f64, wall: f64, edge: f64, floor: f
 mod tests {
     use super::*;
     use crate::material::Surfaces;
+    use crate::scene::props::shine::dull;
     use crate::scene::station::Station;
+    use crate::scene::storefronts::testing::batch;
     use crate::seoul::network::{Database, departure, seoul_network};
     use std::sync::Arc;
+
+    /// The three flat bars face the headlamps, so they are not of the steel of the round ones.
+    #[test]
+    fn flat_bars_are_no_mirrors() {
+        let b = batch();
+        bars(&b, 100_f64, [-2_f64, 2_f64], 1_f64);
+        let draws = b.finish().draws;
+        let count = |key: Mat| draws.iter().filter(|d| d.material == key).map(|d| d.instances.len()).sum::<usize>();
+        assert_eq!(count(Mat::BASE), 3_usize);
+        assert!(count(Mat::STEEL) > 20_usize);
+    }
 
     /// The real stations have these things, trains of both directions see them
     /// in the same place, and nothing comes near a track.
@@ -238,6 +252,8 @@ mod tests {
         let sites = sites.into_iter().chain([("Ki", "S12", "leaves")]);
         let flights = ["K412", "K415", "K417", "K419", "K420"].map(|code| ("Kh", code, "steps"));
         let plates = [("K1", "102", "danger"), ("K2", "232", "danger"), ("K2", "233", "danger")];
+        // Everything that is wrong, told at the end.
+        let mut wrong: Vec<String> = vec![];
         for (line, code, name) in sites.chain(flights).chain(plates) {
             let mut seen: Vec<Vec<[f64; 2]>> = vec![];
             for dir in [1., -1.] {
@@ -248,20 +264,40 @@ mod tests {
                 PLACED.with_borrow_mut(Vec::clear);
                 drop(clear::drawn());
                 drop(Station::new(&c, &kit, st, &net));
-                let model = clear::drawn().unwrap();
+                let Some(model) = clear::drawn() else {
+                    wrong.push(format!("{line} {dir:+} {code} has no platform ends"));
+                    seen.push(vec![]);
+                    continue;
+                };
                 let (c, st) = (&model.c, &model.st);
                 let ground = |d: f64, x: f64| {
                     let p = c.place(d, x * c.layout_sign(d), 0.);
                     [p.x, p.z]
                 };
                 let list: Vec<_> = model.things.iter().filter(|p| p.0 == name).collect();
-                assert!(!list.is_empty(), "{line} {dir:+} {code} has no {name}");
-                if name == "danger" && !matches!(code, "P149" | "443") {
-                    assert_eq!(list.len(), if line == "K2" { 1 } else { 2 }, "{line} {dir:+} {code}");
+                if list.is_empty() {
+                    wrong.push(format!("{line} {dir:+} {code} has no {name}"));
+                }
+                let want: usize = if line == "K2" { 1 } else { 2 };
+                if name == "danger" && !matches!(code, "P149" | "443") && list.len() != want {
+                    wrong.push(format!("{line} {dir:+} {code}: {} of {name}, not {want}", list.len()));
                 }
                 seen.push(list.iter().map(|p| ground(p.1, p.2)).collect());
                 // Again by themselves, each measured from both tracks.
                 let floor = c.line.train.floor - 0.026;
+                // The gates of other stations and the case of the hydrant, at this one.
+                for &[left, right] in &model.floors {
+                    let (b, d) = (Batch::new(c, &kit, "platform end"), st.d + st.half);
+                    let drawn = end_gate(&b, "K114", d, 1_f64, [left, right], floor) && tiled_end(&b, d, [left, right], floor);
+                    assert!(drawn, "{line} {dir:+} {code}");
+                    let axis = c.frame(d);
+                    dull("platform end", &b.finish().draws, &kit, Some([axis.dx, axis.dz]));
+                    let b = Batch::new(c, &kit, "hydrant");
+                    hydrant(&Frame::new(&b, b.coord(d, left, floor), axis.yaw + js::PI / 2_f64));
+                    dull("hydrant", &b.finish().draws, &kit, Some([axis.dx, axis.dz]));
+                }
+                // The least room of all the points, and where.
+                let mut least: (f64, f64) = (f64::INFINITY, 0.0_f64);
                 for &[left, right] in &model.floors {
                     let b = Batch::new(c, &kit, "platform end");
                     for way in [1., -1.] {
@@ -279,7 +315,9 @@ mod tests {
                     }
                     // The stripes are paint on the wall, which ends at the edge as the leaves do.
                     let free = if matches!(name, "stripes" | "leaves") { c.line.train.width / 2. + 0.02 } else { 2.35 };
-                    for draw in &b.finish().draws {
+                    let (draws, axis) = (b.finish().draws, c.frame(st.d));
+                    dull("platform end", &draws, &kit, Some([axis.dx, axis.dz]));
+                    for draw in &draws {
                         let crate::model::Shape::Standard(g) = &draw.shape else { continue };
                         for (m, v) in draw.instances.iter().flat_map(|i| g.vertices.iter().map(move |v| (i.matrix(), v))) {
                             let q = *v.p().apply_matrix4(m);
@@ -294,19 +332,29 @@ mod tests {
                             let axis = c.frame(along);
                             let x = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(along);
                             let spare = js::min(js::abs(x), js::abs(x - gap_at(c, along))) - free;
-                            assert!(spare > 0., "{line} {dir:+} {code}: {name} is {spare:.3} m inside at {:.1}", along - st.d);
+                            if spare.is_nan() || spare < least.0 {
+                                least = (spare, along - st.d);
+                            }
                         }
                     }
+                }
+                let roomy = least.0 > 0.0_f64;
+                if !roomy {
+                    wrong.push(format!("{line} {dir:+} {code}: {name} is {:.3} m inside at {:.1}", least.0, least.1));
                 }
             }
             // The two tracks beside a wide island are surveyed apart (`clear::SLACK`).
             let slack = if name == "leaves" || line == "K2" || code == "102" { 3.5 } else { 0.6 };
             for (one, two) in [(0, 1), (1, 0)] {
-                for p in &seen[one] {
-                    let off = seen[two].iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, js::min);
-                    assert!(off < slack, "{line} {code}: {name} is {off:.1} m from the one of the other direction");
+                let near = |p: &[f64; 2]| seen[two].iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, js::min);
+                let off: f64 = seen[one].iter().map(near).fold(0.0_f64, js::max);
+                println!("{line} {code}: {name} {off:.2} m from the other direction, at most {slack}");
+                let same = off < slack;
+                if !same {
+                    wrong.push(format!("{line} {code}: {name} is {off:.1} m from the one of the other direction"));
                 }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

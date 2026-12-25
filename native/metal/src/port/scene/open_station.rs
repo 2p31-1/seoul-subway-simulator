@@ -2162,6 +2162,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         0.37
                     } else if st.stop.code == "P134" {
                         0.27
+                    } else if hub && !grid && survey.round == Some(false) {
+                        // Half of the square casing of Yongsan.
+                        0.46
                     } else {
                         r
                     };
@@ -2361,6 +2364,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
             if fence != 0. && i == 3. {
                 fittings::wall_basket(b, &st.stop.code, mid + count * 1.7, if fence < 0. { left } else { right }, fence, f);
+            }
+            if fence != 0. && i == 4. {
+                fittings::by_walls::against(b, &st.stop.code, mid, if fence < 0. { left } else { right }, fence, f, count);
             }
             // One bay for the shop, the next free one for the machines.
             if !shopped && i % 6. == 5. && js::abs(mid - access) > 13. && w > 5. {
@@ -2953,7 +2959,7 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     let gwanggyo = b.course.line.code == "Kg" && st.stop.code == "D19";
     // The passages of the airport railway stand still for both directions.
     let climb = if gwanggyo || arex_surface(&b.course, st) && b.course.dir < 0. { -1. } else { 1. };
-    let base = (if gwanggyo { d } else { st.d }) - climb * 7.8;
+    let base = d - climb * 7.8;
     let top = if hub { 8.2 } else { 7.62 };
     // Goksan, Unjeong and Cheongnyangni have a pair of escalators instead
     // (5774, 20626, 42003).

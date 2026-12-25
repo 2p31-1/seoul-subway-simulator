@@ -143,6 +143,8 @@ mod tests {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let net = seoul_network(&db);
         let kit = Surfaces::open();
+        // The app has the trees before any station (`Grounds::new`).
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
         for (code, name) in [("A072", "glass end"), ("A08", "exit end")] {
             for dir in [1., -1.] {
                 let start = if dir > 0. { 0 } else { db.route("Ke").stops.len() - 1 };
@@ -165,7 +167,9 @@ mod tests {
                         let fence = js::sign((left + right) / 2. - gap / 2.);
                         assert!(close(&b, code, d, way, [left, right], fence, floor, &|_| floor + 3.));
                         let axis = c.frame(d);
-                        for draw in &b.finish().draws {
+                        let draws = b.finish().draws;
+                        crate::scene::props::shine::dull("platform end", &draws, &kit, Some([c.frame(d).dx, c.frame(d).dz]));
+                        for draw in &draws {
                             let crate::model::Shape::Standard(g) = &draw.shape else { continue };
                             for (m, v) in draw.instances.iter().flat_map(|i| g.vertices.iter().map(move |v| (i.matrix(), v))) {
                                 let q = *v.p().apply_matrix4(m);

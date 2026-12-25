@@ -148,8 +148,11 @@ fn nothing_is_sold_before_the_stairs() {
                 PLACED.with_borrow_mut(Vec::clear);
                 drop(drawn());
                 drop(Station::new(&c, &kit, st, &net));
-                let Some(Drawn { st, boxes, .. }) = drawn() else { continue };
-                for b in &boxes {
+                let Some(Drawn { st, boxes, floors, .. }) = drawn() else { continue };
+                // The machines on the square before the station (`station_front`)
+                // are no part of a platform.
+                let on = |x: f64| floors.is_empty() || floors.iter().any(|p| x > p[0] - 0.01 && x < p[1] + 0.01);
+                for b in boxes.iter().filter(|b| on(b.x)) {
                     let near = |a: f64, b: f64| js::abs(a - b) < 0.001;
                     let sized = |w: f64, h: f64, l: f64| near(b.w, w) && near(b.h, h) && (l == 0. || near(b.l, l));
                     let what = if sized(0.78, 1.84, 1.14) || sized(0.8, 1.84, 1.12) {

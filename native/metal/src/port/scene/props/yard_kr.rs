@@ -72,7 +72,7 @@ const RING: f64 = 23.6;
 
 fn ring_mast(f: &mut Form, near: bool) {
     f.block(MATTE, CONCRETE, [0., -0.20, 0.], [2. * FOOT, 1.20, 2. * FOOT], if near { 0.03 } else { 0. });
-    f.turned(METAL, ZINC, [0., 0.4, 0.], &[(0.26, 0.), (0.11, RING - 0.1)], if near { 16 } else { 6 });
+    f.turned(METAL, ZINC, [0., 0.4, 0.], &[(0.26, 0.), (0.11, RING - 0.1)], if near { 16 } else { 8 });
     if near {
         f.turned(METAL, 0x92989a, [0., 0.4, 0.], &[(0.40, 0.), (0.40, 0.03)], 16);
         f.turned(METAL, 0x92989a, [0., RING - 0.25, 0.], &[(0.20, 0.), (0.24, 0.10), (0.24, 0.42), (0.12, 0.50)], 14);
@@ -137,7 +137,7 @@ fn ballast_stop(f: &mut Form, near: bool) {
     const BAR: P = [0., 1.0, -2.];
     const HALF: f64 = 1.35;
     for s in [-1., 1.] {
-        f.rod(METAL, ZINC, [s * 0.9, 0., BAR[2] - 0.055], [s * 0.9, 1.12, BAR[2] - 0.055], 0.03, if near { 10 } else { 4 });
+        f.rod(METAL, ZINC, [s * 0.9, 0., BAR[2] - 0.055], [s * 0.9, 1.12, BAR[2] - 0.055], 0.03, if near { 10 } else { 5 });
     }
     f.block(GLOSSY, 0xe9a21f, BAR, [2. * HALF, 0.30, 0.05], 0.);
     // Black fields lean to the right, as read by the driver.

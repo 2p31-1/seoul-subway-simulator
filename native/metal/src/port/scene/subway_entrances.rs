@@ -143,6 +143,10 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     for &e in entries {
         super::props::placing::street_doors(b, land, e);
         if front_mouth(&b.course.line.code, e.station, e.exit) {
+            // The things before it stand there all the same.
+            if ground_levels(land, e).is_some() {
+                super::props::placing::square(b, land, e);
+            }
             continue;
         }
         if e.station == "초월" {
@@ -538,9 +542,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::course::Course;
     use crate::material::Surfaces;
     use crate::oracle::{Value, check, course, model};
     use crate::scene::land::Surface;
+    use crate::seoul::network::{Database, departure};
 
     struct Ground {
         level: bool,
@@ -576,5 +582,44 @@ mod tests {
             };
             Value::List(input["tiles"].list().iter().map(tile).collect())
         });
+    }
+
+    /// The things before an exit stand there whoever builds its mouth.
+    #[test]
+    fn a_mouth_in_the_front_keeps_the_things_before_it() {
+        struct Level;
+        impl Surface for Level {
+            fn ground(&self, _: f64, _: f64) -> f64 {
+                5.
+            }
+        }
+        impl Land for Level {
+            fn water(&self, _: f64, _: f64) -> bool {
+                false
+            }
+            fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+                false
+            }
+            fn rail_pier_clear(&self, _: f64, _: f64, _: f64, _: bool) -> bool {
+                true
+            }
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let e = entrances().find(|e| e.station == "오이도" && e.exit == "2").unwrap();
+        for line in ["K4", "Kd"] {
+            let (plan, tracks) = departure(&db, line, 0, 1., None, None);
+            let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+            let places = |draw: &dyn Fn(&Batch)| -> Vec<[f64; 3]> {
+                let b = Batch::new(&c, &Surfaces::open(), "");
+                draw(&b);
+                b.finish().draws.iter().flat_map(|d| d.instances.iter().map(|i| [12, 13, 14].map(|k| i.matrix().elements[k]))).collect()
+            };
+            let things = places(&|b: &Batch| crate::scene::props::placing::square(b, &Level, e));
+            let all = places(&|b: &Batch| subway_entrances(b, &Level, tile(e.x, e.z)));
+            assert!(!things.is_empty(), "{line}");
+            for p in things {
+                assert!(all.iter().any(|q| (0..3).all(|k| js::abs(q[k] - p[k]) < 1e-3)), "{line}: {p:?}");
+            }
+        }
     }
 }

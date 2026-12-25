@@ -90,6 +90,8 @@ fn look(lines: &[&str]) {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let net = seoul_network(&db);
     let kit = Surfaces::open();
+    // The app has the trees before any station (`Grounds::new`).
+    crate::scene::seoul_facades::load_seoul_trees(&kit);
     let (mut stations, mut seen) = (0, 0);
     // Station, thing and what it meets: how often, how deep and where.
     let mut found: BTreeMap<String, (usize, f64, [f64; 3])> = BTreeMap::new();

@@ -242,17 +242,19 @@ pub(super) static METRO: &[Square] = &[
     Square {
         station: "송파나루",
         exit: "3",
-        spots: &[(Metro(Arm), -2.15, -1.4, Look::Right), (Metro(Cycles(2)), -2.78, -2.6, Look::Left)],
+        // The cycles stand between the lamp and the glass of the lift (#3282).
+        spots: &[(Metro(Arm), -2.15, -1.4, Look::Right), (Metro(Cycles(2)), -3.3, -0.9, Look::Left)],
     },
     // Round the pillar on the right (#30392).
     Square { station: "올림픽공원", exit: "1", spots: &[(Metro(Cycles(5)), 4.7, 5.2, Look::Left)] },
     // Behind the wall on the right (#487).
     Square { station: "석촌고분", exit: "2", spots: &[(Metro(Bed(2)), 2.6, -2.2, Look::Right)] },
-    // One bed with two conifers on the left (#3280).
+    // One bed with a conifer at either end, before the lift on the left (#3280).
+    // `street_lifts` puts that lift 4.3 m behind the first step.
     Square {
         station: "석촌고분",
         exit: "3",
-        spots: &[(Metro(Bed(2)), -4.3, -1.3, Look::Out), (Metro(Cone), -3.4, -2.5, Look::Out), (Metro(Cone), -5., -2.6, Look::Out)],
+        spots: &[(Metro(Bed(2)), -4.3, -1.05, Look::Out), (Metro(Cone), -2.32, -1.1, Look::Out), (Metro(Cone), -6.3, -1.1, Look::Out)],
     },
     // Along the right side, the heads over the steps (#136, #24616).
     Square {
@@ -770,15 +772,19 @@ mod tests {
     /// and none of them on a tactile strip.
     #[test]
     fn exits_get_their_things_off_the_strip() {
+        let mut wrong = vec![];
         for s in METRO {
             let e = entrances().find(|e| e.station == s.station && e.exit == s.exit).unwrap();
             assert!(!e.above, "{} {}", s.station, s.exit);
             for strip in [false, true] {
                 let b = batch();
                 square(&b, &Street(strip), e);
-                assert_eq!(b.finish().draws.is_empty(), strip, "{} {}", s.station, s.exit);
+                if b.finish().draws.is_empty() != strip {
+                    wrong.push(format!("{} {}, strip {strip}", s.station, s.exit));
+                }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// The table has the finishes that the weather leaves alone, the parasol has not.

@@ -24,7 +24,9 @@ use std::sync::Arc;
 const PAVED_LIDS: [&str; 3] = ["신당", "석계", "마장"];
 const NAMES: [&str; 8] = ["가로등 봉투", "전주 봉투", "음식물 통", "의류 수거함", "자전거", "하수 맨홀", "통신 맨홀", "밸브"];
 
-fn heaps_around(key: &str, stations: &[&str]) {
+/// 어긋난 것을 모두 모아 돌려준다. 같은 것이 여러 모형에 있으면 한 번만 적는다.
+fn heaps_around(key: &str, stations: &[&str]) -> BTreeSet<String> {
+    let mut wrong: BTreeSet<String> = BTreeSet::new();
     let (c, land) = land(key, 1.);
     load_road_features(&city::unzip("data/seoul-road-features.bin").unwrap()).unwrap();
     let kit = Surfaces::open();
@@ -65,13 +67,21 @@ fn heaps_around(key: &str, stations: &[&str]) {
                             if paved && !streets.contains(x, z, 0.38) && streets.contains(x, z, 2.3) {
                                 continue;
                             }
-                            assert!(streets.contains(x, z, 0.), "{station}: 차도 밖의 맨홀 {x:.1},{z:.1}");
+                            if !streets.contains(x, z, 0.) {
+                                wrong.insert(format!("{station}: 차도 밖의 맨홀 {x:.1},{z:.1}"));
+                            }
                             found[1 + k].insert([x, y, z].map(|v| (v * 10.).round() as i64));
                             continue;
                         }
-                        assert!(!land.on_track(x, z, 2., 2., 0.), "{station}: 선로 위의 더미 {x:.1},{z:.1}");
-                        assert!(!at_entrance(x, z, 0.5), "{station}: 출구 앞의 더미 {x:.1},{z:.1}");
-                        assert!(!streets.contains(x, z, 0.), "{station}: 차도의 더미 {x:.1},{z:.1}");
+                        if land.on_track(x, z, 2., 2., 0.) {
+                            wrong.insert(format!("{station}: 선로 위의 더미 {x:.1},{z:.1}"));
+                        }
+                        if at_entrance(x, z, 0.5) {
+                            wrong.insert(format!("{station}: 출구 앞의 더미 {x:.1},{z:.1}"));
+                        }
+                        if streets.contains(x, z, 0.) {
+                            wrong.insert(format!("{station}: 차도의 더미 {x:.1},{z:.1}"));
+                        }
                         found[if back || k > 1 { 1 + k } else { 0 }].insert([x, y, z].map(|v| (v * 10.).round() as i64));
                     }
                 }
@@ -84,42 +94,51 @@ fn heaps_around(key: &str, stations: &[&str]) {
             }
         }
         // 제물포 앞은 전주가 드물어 자전거만 남을 수 있다.
-        assert!(found[..5].iter().any(|f| !f.is_empty()), "{station}: 놓인 것이 없음");
-        assert!(!found[5].is_empty() && !found[6].is_empty(), "{station}: 맨홀이 없음");
-        assert!(found[3].len() < 6, "{station}: 의류 수거함이 너무 많음");
+        if found[..5].iter().all(BTreeSet::is_empty) {
+            wrong.insert(format!("{station}: 놓인 것이 없음"));
+        }
+        if found[5].is_empty() || found[6].is_empty() {
+            wrong.insert(format!("{station}: 맨홀이 없음"));
+        }
+        if found[3].len() >= 6 {
+            wrong.insert(format!("{station}: 의류 수거함이 너무 많음"));
+        }
     }
+    wrong
+}
+/// 노선마다 모두 본 다음 어긋난 것을 한 번에 보인다.
+fn heaps_are_right(places: &[(&str, &[&str])]) {
+    let wrong: BTreeSet<String> = places.iter().flat_map(|(key, stations)| heaps_around(key, stations)).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
 fn street_props_at_hanyang() {
-    heaps_around("K2", &["한양대", "왕십리", "신도림"]);
+    heaps_are_right(&[("K2", &["한양대", "왕십리", "신도림"])]);
 }
 #[test]
 fn street_props_at_yongsan() {
-    heaps_around("K1", &["용산", "청량리", "회기"]);
+    heaps_are_right(&[("K1", &["용산", "청량리", "회기"])]);
 }
 #[test]
 fn street_props_at_ichon() {
-    heaps_around("Kc", &["이촌", "상봉", "망우", "중랑"]);
+    heaps_are_right(&[("Kc", &["이촌", "상봉", "망우", "중랑"])]);
 }
 #[test]
 fn heaps_stay_off_the_roads_on_line_one() {
-    heaps_around("K1", &["신길", "외대앞", "제물포", "월계"]);
+    heaps_are_right(&[("K1", &["신길", "외대앞", "제물포", "월계"])]);
 }
 #[test]
 fn heaps_stay_off_the_roads_south_of_guro() {
-    heaps_around("K1S", &["독산", "의왕"]);
+    heaps_are_right(&[("K1S", &["독산", "의왕"])]);
 }
 #[test]
 fn heaps_stay_off_the_roads_on_lines_three_and_four() {
-    heaps_around("K3", &["옥수", "원당"]);
-    heaps_around("K4", &["불암산", "상계", "상록수"]);
+    heaps_are_right(&[("K3", &["옥수", "원당"]), ("K4", &["불암산", "상계", "상록수"])]);
 }
 #[test]
 fn heaps_stay_off_the_roads_on_line_two() {
-    heaps_around("K2", &["뚝섬", "대림", "당산", "신당"]);
-    heaps_around("K2S", &["용답"]);
-    heaps_around("Kc", &["응봉"]);
+    heaps_are_right(&[("K2", &["뚝섬", "대림", "당산", "신당"]), ("K2S", &["용답"]), ("Kc", &["응봉"])]);
 }
 
 /// 바닥에서 본 네 귀. 변환마다 하나.

@@ -138,7 +138,7 @@ pub fn stop_marker(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, cars: u
             b.solid(&POST, Mat::STEEL, p.x, p.y + 0.535, p.z, 0.052, 1.07, 0.052, metal, yaw);
             let back = if near { &*BACK } else { &*BACK_MID };
             let front = if near { &*FACE } else { &*FACE_MID };
-            b.solid(back, Mat::STEEL, body.x, body.y, body.z, 0.366, 0.366, 0.018, metal, yaw);
+            b.solid(back, Mat::BASE, body.x, body.y, body.z, 0.366, 0.366, 0.018, metal, yaw);
             b.solid(front, key, face.x, face.y, face.z, 0.36, 0.36, 1., 0xffffff, yaw);
             if near {
                 f.block(0., 0.012, 0., 0.168, 0.024, 0.168, 0x606566);

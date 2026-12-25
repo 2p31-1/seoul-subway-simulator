@@ -122,6 +122,7 @@ mod tests {
     /// directions, on one side only and clear of every train.
     #[test]
     fn pairs_stand_beside_the_track_to_chuncheon() {
+        models().iter().for_each(|made| crate::scene::props::shine::dull_model("deck case", made));
         for made in models() {
             let [low, high] = made.bounds();
             assert!(volume(made) > 0. && low[1].abs() < 1e-3, "{low:?} {high:?}");

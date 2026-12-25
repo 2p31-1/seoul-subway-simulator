@@ -49,7 +49,7 @@ fn build(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
     within(b, [a, z], &|d| x0(d) + x, POSTS, |b| {
         for i in js::range(js::ceil((a - from) / PITCH), js::ceil((z - from) / PITCH)) {
             let d = from + i * PITCH;
-            b.box_(Mat::STEEL, d, x0(d) + x, (FOOT + TUBE) / 2., 0.06, TUBE - FOOT, 0.06, 0x57463c);
+            b.box_(Mat::BASE, d, x0(d) + x, (FOOT + TUBE) / 2., 0.06, TUBE - FOOT, 0.06, 0x57463c);
         }
     });
 }
@@ -88,7 +88,7 @@ mod tests {
                         let b = Batch::new(&c, &kit, "");
                         build(&b, a, z, side, &outer);
                         let draws = b.finish().draws;
-                        let posts: Vec<_> = draws.iter().filter(|r| r.material == Mat::STEEL).flat_map(|r| &r.instances).collect();
+                        let posts: Vec<_> = draws.iter().filter(|r| r.material == Mat::BASE).flat_map(|r| &r.instances).collect();
                         assert!((posts.len() as f64 - (z - a) / PITCH).abs() <= 1., "{a} {z}: {}", posts.len());
                         all.extend(posts.iter().map(|i| [0, 2].map(|k| f64::from(i.columns[3][k]))));
                         for d in js::upto(a, z, 10.) {

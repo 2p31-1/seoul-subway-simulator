@@ -63,9 +63,9 @@ impl End<'_> {
         let d = self.at - self.way * (out + deep / 2.);
         self.b.box_(mat, d, self.x((u + v) / 2.), self.floor + (y + z) / 2., v - u, z - y, deep, color);
     }
-    /// A pane in a black frame over a steel plate.
+    /// A pane in a black frame over a steel plate, which is too dull to mirror the headlamps.
     fn pane(&self, [u, v]: [f64; 2], top: f64) {
-        self.slab(Mat::STEEL, [u, v], [0., 0.18], 0.02, 0.06, 0xa9a69c);
+        self.slab(Mat::BASE, [u, v], [0., 0.18], 0.02, 0.06, 0xa9a69c);
         self.slab(Mat::GLASS, [u + 0.05, v - 0.05], [0.23, top - 0.05], 0.045, 0.012, 0xc9d8da);
         for part in [[u, u + 0.05], [v - 0.05, v]] {
             self.slab(Mat::BASE, part, [0.18, top], 0.02, 0.06, BLACK);
@@ -220,7 +220,9 @@ mod tests {
                         let d = st.d + way * st.half;
                         let gap = gap_at(c, d);
                         close(&b, code, d, way, [left, right], js::sign((left + right) / 2. - gap / 2.), floor);
-                        for draw in &b.finish().draws {
+                        let draws = b.finish().draws;
+                        crate::scene::props::shine::dull("platform end", &draws, &kit, Some([c.frame(d).dx, c.frame(d).dz]));
+                        for draw in &draws {
                             let crate::model::Shape::Standard(g) = &draw.shape else { continue };
                             for (m, v) in draw.instances.iter().flat_map(|i| g.vertices.iter().map(move |v| (i.matrix(), v))) {
                                 let q = *v.p().apply_matrix4(m);

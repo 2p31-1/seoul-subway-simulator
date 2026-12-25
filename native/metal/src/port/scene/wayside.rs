@@ -30,7 +30,7 @@ use crate::course::Course;
 use crate::geom::{color, rgb, v3, CircleGeometry, Color, CylinderGeometry, Geometry, Vector3};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink, Shape};
 use crate::seoul::track_spacing::shared_route;
 
@@ -313,8 +313,6 @@ pub(super) fn laid_road(c: &Course, d: f64, reverse: bool, second: bool) -> Opti
             1. => 3.,
             2. => 0.,
             3. => 1.,
-            // The model ends with road 0 beside the shuttle to Yeongdeungpo.
-            4. if (d - fork.start) * c.dir > 1000. => 0.,
             4. => 8.,
             5. => 7.,
             7. => 5.,
@@ -445,6 +443,9 @@ pub fn lens_count(h: &Signal, tunnel: bool) -> usize {
         4
     }
 }
+/// Door of the relay case and its size. It looks along the track 3 m beside it, where
+/// smooth steel goes white in the headlamps.
+const CASE_DOOR: (Mat, [f64; 3]) = (if WEB_LOOK { Mat::STEEL } else { Mat::BASE }, [0.259, 0.596, 0.021]);
 fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road>, adjacent: bool) {
     let d = h.d;
     let dir = if h.reverse { -1. } else { 1. };
@@ -608,7 +609,8 @@ fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road
         let bx = d + dir * 0.61;
         b.box_(Mat::BASE, bx, pole_x, base + 0.413, 0.317, 0.71, 0.286, 0x8e9592);
         b.box_(Mat::STEEL, bx, pole_x, base + 0.78, 0.355, 0.037, 0.323, 0xb0b6b4);
-        b.box_(Mat::STEEL, bx + dir * 0.15, pole_x, base + 0.395, 0.259, 0.596, 0.021, 0xbfc2bc);
+        let (door, [w, tall, l]) = CASE_DOOR;
+        b.box_(door, bx + dir * 0.15, pole_x, base + 0.395, w, tall, l, 0xbfc2bc);
         b.box_(
             Mat::RUBBER,
             bx + dir * 0.171,
@@ -1147,6 +1149,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Line 2 keeps the older heads. The doors of their cases are smooth steel only where
+    /// they are compared with the web.
+    #[test]
+    fn case_doors_are_no_mirrors() {
+        let (kit, c) = (Surfaces::open(), open_course("K2"));
+        let mut doors: Vec<Mat> = vec![];
+        for site in WaysidePlan::of(&c).sites_in(0_f64, c.length) {
+            let WaysideSite::Signal(h) = site else { continue };
+            let b = Batch::new(&c, &kit, "");
+            drop(wayside(&b, h.d - 0.5_f64, h.d + 0.5_f64));
+            for draw in b.finish().draws {
+                let size = |i: &Instance| {
+                    let e = i.matrix().elements;
+                    [0_usize, 4, 8].map(|k| (e[k].powi(2) + e[k + 1].powi(2) + e[k + 2].powi(2)).sqrt())
+                };
+                let door = |i: &&Instance| size(i).iter().zip(CASE_DOOR.1).all(|(a, b)| (a - b).abs() < 1e-4_f64);
+                doors.extend(draw.instances.iter().filter(door).map(|_| draw.material));
+            }
+        }
+        println!("{} doors", doors.len());
+        assert!(!doors.is_empty());
+        assert!(doors.iter().all(|key| WEB_LOOK || *key != Mat::STEEL));
     }
 
     /// A booked train runs, and every lamp of the line changes when and as it

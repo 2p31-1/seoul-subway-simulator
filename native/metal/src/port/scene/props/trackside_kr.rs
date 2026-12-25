@@ -152,7 +152,9 @@ fn relay_case(f: &mut Form, near: bool) {
     }
 }
 fn junction_box(f: &mut Form, near: bool) {
-    f.turned(METAL, ZINC, [0., 0., 0.], &[(0.045, 0.), (0.045, 0.62)], if near { 14 } else { 6 });
+    // Six sides are flat enough to throw the headlamps back, so those far off are dull.
+    let (finish, sides) = if near { (METAL, 14_usize) } else { (MATTE, 6_usize) };
+    f.turned(finish, ZINC, [0., 0., 0.], &[(0.045, 0.), (0.045, 0.62)], sides);
     f.block(MATTE, CONCRETE, [0., 0.03, 0.], [0.34, 0.06, 0.34], 0.01);
     f.block(GLOSSY, CASE, [0., 0.82, 0.], [0.42, 0.42, 0.24], 0.02);
     f.block(GLOSSY, CASE + 0x060606, [0., 0.82, 0.122], [0.38, 0.38, 0.016], 0.007);
@@ -203,7 +205,7 @@ fn railing(f: &mut Form, near: bool) {
         f.rod(METAL, ZINC, [-RAILING / 2., y, 0.], [RAILING / 2., y, 0.], if y > 1. { 0.0213 } else { 0.017 }, n);
     }
     f.block(METAL, 0x92989a, [x, 0.006, 0.], [0.13, 0.012, 0.13], 0.002);
-    f.block(METAL, ZINC, [0., 0.06, 0.012], [RAILING, 0.10, 0.004], 0.);
+    f.block(MATTE, ZINC, [0., 0.06, 0.012], [RAILING, 0.10, 0.004], 0.);
     if near {
         for (dx, dz) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
             bolt(f, [x + dx * 0.048, 0.012, dz * 0.048], 0.011);
@@ -222,7 +224,7 @@ fn speed_post(f: &mut Form, near: bool) {
     f.turned(METAL, ZINC, [0., 0., 0.], &[(0.030, 0.), (0.030, 2.36), (0., 2.37)], n);
     // p is 0.12 m over the slab under the ballast, so the footing goes deeper.
     f.block(MATTE, CONCRETE, [0., -0.07, 0.], [0.32, 0.28, 0.32], 0.012);
-    f.block(METAL, 0xc9cccb, [0., 2.05, 0.040], [0.60, 0.60, 0.004], 0.);
+    f.block(MATTE, 0xc9cccb, [0., 2.05, 0.040], [0.60, 0.60, 0.004], 0.);
     if near {
         for y in [1.86, 2.24] {
             f.block(METAL, 0x92989a, [0., y, 0.033], [0.50, 0.035, 0.010], 0.);
@@ -262,17 +264,17 @@ fn point_machine(f: &mut Form, near: bool) {
             bolt(f, [x + dx * 0.31, y(0.) - 0.004, dz * 0.48], 0.020);
         }
         for z in [-0.44, -0.32, 0.08] {
-            f.block(METAL, 0x5b5f5f, [x + 0.21, y(0.17), z], [0.08, 0.05, 0.04], 0.004);
+            f.block(MATTE, 0x5b5f5f, [x + 0.21, y(0.17), z], [0.08, 0.05, 0.04], 0.004);
         }
         // Crank cover, cable gland and hose.
         f.turned(METAL, 0x5b5f5f, [x + 0.08, y(0.289), -0.02], &[(0.045, 0.), (0.045, 0.008), (0., 0.010)], 14);
         f.tube(MATTE, BLACK, &[[x + 0.1, y(0.08), -0.5], [x + 0.1, y(0.07), -0.62], [x + 0.2, y(-0.05), -0.75], [x + 0.42, y(-0.12), -0.82]], [0.028; 2], 10);
         // Jaws between the rods and the blades, turnbuckles.
         for s in [-1., 1.] {
-            f.block(METAL, 0x5b5f5f, [s * 0.60, -0.185, 0.05], [0.06, 0.09, 0.07], 0.008);
-            f.block(METAL, 0x5b5f5f, [s * 0.60, -0.185, if s > 0. { -0.12 } else { -0.18 }], [0.045, 0.08, 0.05], 0.008);
+            f.block(MATTE, 0x5b5f5f, [s * 0.60, -0.185, 0.05], [0.06, 0.09, 0.07], 0.008);
+            f.block(MATTE, 0x5b5f5f, [s * 0.60, -0.185, if s > 0. { -0.12 } else { -0.18 }], [0.045, 0.08, 0.05], 0.008);
         }
-        f.rod(METAL, 0x777b7b, [0.20, -0.225, 0.05], [0.38, -0.225, 0.05], 0.032, 6);
+        f.rod(MATTE, 0x777b7b, [0.20, -0.225, 0.05], [0.38, -0.225, 0.05], 0.032, 6);
         for (z, x0) in [(-0.12, 1.02), (-0.18, 0.98)] {
             f.rod(METAL, 0x777b7b, [x0, -0.225, z], [x0 + 0.09, -0.225, z], 0.020, 6);
         }
@@ -306,7 +308,7 @@ fn stripes(f: &mut Form, near: bool, [x, y, z]: P, [w, h]: [f64; 2]) {
 }
 /// The board of black wedges is the caller's texture on this blank.
 fn board(f: &mut Form, near: bool, y: f64, z: f64, foot: f64) {
-    f.block(METAL, 0xd9dbd8, [0., y, z], [0.42, 0.42, 0.008], 0.);
+    f.block(MATTE, 0xd9dbd8, [0., y, z], [0.42, 0.42, 0.008], 0.);
     f.rod(METAL, ZINC, [0., foot, z - 0.03], [0., y + 0.17, z - 0.03], 0.024, if near { 10 } else { 5 });
 }
 fn buffer_concrete(f: &mut Form, near: bool) {
@@ -320,10 +322,10 @@ fn buffer_concrete(f: &mut Form, near: bool) {
     f.block(MATTE, 0x8e8a81, [0., -0.14, -0.75], [2.80, 0.24, 1.50], 0.02);
     for s in [-1., 1.] {
         pads(f, near, s * 0.88, 0.62);
-        f.block(METAL, 0x565b5c, [s * 0.88, 0.62, -0.20], [0.46, 0.46, 0.13], 0.);
+        f.block(MATTE, 0x565b5c, [s * 0.88, 0.62, -0.20], [0.46, 0.46, 0.13], 0.);
     }
     stripes(f, near, [0., 0.22, -0.166], [2.44, 0.26]);
-    f.block(METAL, 0xd9dbd8, [0., 0.62, -0.152], [0.48, 0.48, 0.006], 0.);
+    f.block(MATTE, 0xd9dbd8, [0., 0.62, -0.152], [0.48, 0.48, 0.006], 0.);
     if near {
         // Rain streaks and form tie holes.
         for (x, w, h) in [(-1.05, 0.05, 0.30), (-0.48, 0.035, 0.22), (0.41, 0.06, 0.26), (1.12, 0.04, 0.34)] {
@@ -353,13 +355,14 @@ fn rail(f: &mut Form, x: f64, path: &[[f64; 2]], tint: u32) {
             section.iter().map(|[u, v]| [x + u, path[i][0] + uy * v, path[i][1] + uz * v]).collect()
         })
         .collect();
-    f.loft(METAL, tint, &rings, [false; 2]);
+    // Rust does not shine.
+    f.loft(MATTE, tint, &rings, [false; 2]);
     // The section is not convex, so its ends are fans from the web.
     for (ring, flip) in [(&rings[0], true), (&rings[n - 1], false)] {
         let c = std::array::from_fn(|k| ring.iter().map(|p| p[k]).sum::<f64>() / ring.len() as f64);
         for i in 0..ring.len() {
             let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
-            f.triangle(METAL, tint, if flip { [c, q, p] } else { [c, p, q] });
+            f.triangle(MATTE, tint, if flip { [c, q, p] } else { [c, p, q] });
         }
     }
 }
@@ -379,7 +382,7 @@ fn buffer_rail(f: &mut Form, near: bool) {
         rail(f, s * (RAIL - 0.17), &[[0.01, 0.30], [0.01, -1.95]], 0x5f4433);
         pads(f, near, s * 0.88, 0.92);
         if near {
-            f.block(METAL, 0x55453a, [s * RAIL, 0.05, -1.80], [0.20, 0.16, 0.22], 0.01);
+            f.block(MATTE, 0x55453a, [s * RAIL, 0.05, -1.80], [0.20, 0.16, 0.22], 0.01);
             for dy in [-0.09, 0.09] {
                 f.rod(METAL, 0x7b7f7e, [s * RAIL - 0.05, 0.92 + dy, -0.42], [s * RAIL - 0.05, 0.92 + dy, -0.10], 0.014, 6);
             }
@@ -417,9 +420,9 @@ fn buffer_hydraulic(f: &mut Form, near: bool) {
         if near {
             along(f, GLOSSY, 0x2f373b, 0.140, -0.56, -0.48);
             along(f, GLOSSY, 0x2f373b, 0.140, -1.32, -1.24);
-            along(f, METAL, 0x8d9294, 0.180, -0.155, -0.125);
+            along(f, MATTE, 0x8d9294, 0.180, -0.155, -0.125);
             for z in [-0.35, -1.2, -2.3] {
-                f.block(METAL, 0x6d7273, [x, -0.03, z], [0.26, 0.07, 0.15], 0.01);
+                f.block(MATTE, 0x6d7273, [x, -0.03, z], [0.26, 0.07, 0.15], 0.01);
                 for dx in [-0.10, 0.10] {
                     bolt(f, [x + dx, 0.005, z], 0.018);
                 }

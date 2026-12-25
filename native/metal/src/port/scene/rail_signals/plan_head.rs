@@ -27,7 +27,7 @@ pub const SLIM: f64 = 0.231;
 /// The same for a route indicator, which can hang under a home or starting signal.
 const DISC: f64 = ROUND + 0.005;
 /// A signal is higher than the coaches, but only they lean towards it.
-const COACH: f64 = 3.8;
+pub(super) const COACH: f64 = 3.8;
 /// Between heads on the same post.
 const GAP: f64 = 0.10;
 /// From the lowest lamp down to the end of the cable box under the plate.
@@ -242,11 +242,12 @@ fn cased(stages: &Stages, own: &Site) {
 /// afar the case and its lid.
 fn relay_case(s: &Stand, base: f64, near: bool) {
     s.block(Mat::BASE, [0., base + 0.413, -0.61], [0.317, 0.71, 0.286], 0x8e9592);
-    s.block(Mat::STEEL, [0., base + 0.78, -0.61], [0.355, 0.037, 0.323], 0xb0b6b4);
+    // Painted sheet, which is no mirror for the headlamps.
+    s.block(Mat::BASE, [0., base + 0.78, -0.61], [0.355, 0.037, 0.323], 0xb0b6b4);
     if !near {
         return;
     }
-    s.block(Mat::STEEL, [0., base + 0.395, -0.76], [0.259, 0.596, 0.021], 0xbfc2bc);
+    s.block(Mat::BASE, [0., base + 0.395, -0.76], [0.259, 0.596, 0.021], 0xbfc2bc);
     s.block(Mat::RUBBER, [0.08, base + 0.41, -0.781], [0.026, 0.11, 0.028], 0x40454c);
     s.block(Mat::RUBBER, [0., base + 0.095, -0.28], [0.081, 0.093, 0.544], 0x303539);
 }
@@ -412,9 +413,11 @@ mod tests {
                 let stages = Stages::new(&b, 500., 500.);
                 draw(&stages, &signal(role, false), at, 4, MAIN, under, &mut |_| ());
                 stages.finish();
-                let f = b.frame(500.);
+                let (f, kit) = (b.frame(500.), b.kit.clone());
                 let (mut triangles, mut top) = (0, 0.);
-                for draw in &b.finish().draws {
+                let draws = b.finish().draws;
+                crate::scene::props::shine::dull("signal", &draws, &kit, Some([f.dx, f.dz]));
+                for draw in &draws {
                     let Shape::Standard(g) = &draw.shape else { panic!("a coach") };
                     triangles += g.triangles() * draw.instances.len();
                     for i in &draw.instances {

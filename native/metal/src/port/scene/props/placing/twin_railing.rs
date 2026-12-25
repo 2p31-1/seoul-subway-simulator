@@ -65,7 +65,8 @@ fn build(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
     }
     within(b, [a, z], &|d| x0(d) + x, POSTS, |b| {
         for d in steps(c, a, z, PITCH) {
-            b.box_(Mat::STEEL, d, x0(d) + x, (KERB + 1.29) / 2., 0.05, 1.29 - KERB, 0.06, color);
+            // Not smooth steel, which throws the headlamps back at the driver.
+            b.box_(Mat::BASE, d, x0(d) + x, (KERB + 1.29) / 2., 0.05, 1.29 - KERB, 0.06, color);
         }
     });
     let cut = net_end(c, mid, side).filter(|at| a < *at && *at < z);
@@ -121,7 +122,7 @@ mod tests {
                         let b = Batch::new(&c, &kit, "");
                         build(&b, a, z, side, &outer);
                         let draws = b.finish().draws;
-                        let posts: usize = draws.iter().filter(|r| r.material == Mat::STEEL).map(|r| r.instances.len()).sum();
+                        let posts: usize = draws.iter().filter(|r| r.material == Mat::BASE).map(|r| r.instances.len()).sum();
                         assert!((posts as f64 - (z - a) / PITCH).abs() <= 1., "{a} {z}: {posts}");
                         let long = js::range(a.ceil(), z).filter(|d| netted(&c, *d, side)).count() as f64;
                         assert_eq!(draws.iter().any(|r| r.material == NET), long > 0., "{side} {a} {z}");

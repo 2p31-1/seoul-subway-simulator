@@ -23,6 +23,8 @@ use super::sites_left;
 use super::sites_outer::{self, FRONTS, MOUTHS};
 use super::sites_rest;
 use super::sites_suin;
+use super::sites_under;
+use super::sites_viaduct;
 use super::*;
 use crate::geom::Matrix4;
 use crate::material::Mat;
@@ -246,7 +248,7 @@ fn at_door(d: &Door) -> Option<Entry> {
 }
 /// None when the streets of the lines on the surface are left bare.
 fn doors() -> impl Iterator<Item = &'static Door> {
-    DOORS.iter().chain(FRONTS).chain(sites_suin::DOORS).chain(sites_gyeongui::DOORS).chain(sites_left::DOORS).chain(sites_rest::DOORS).filter(|_| WITH_STREETS)
+    DOORS.iter().chain(FRONTS).chain(sites_suin::DOORS).chain(sites_gyeongui::DOORS).chain(sites_left::DOORS).chain(sites_rest::DOORS).chain(sites_viaduct::DOORS).chain(sites_under::DOORS).filter(|_| WITH_STREETS)
 }
 /// Corners, edges and middle of the ground one part takes.
 fn footprint(thing: Thing) -> impl Iterator<Item = [f64; 2]> {
@@ -406,6 +408,31 @@ fn seats(b: &Batch, land: &dyn Land, e: &Entry, spot: &Spot) -> Vec<Seat> {
     };
     parts(spot.0).filter(|u| free(*u)).map(|u| Seat::of(e, spot, u, level)).collect()
 }
+/// The middles of the parts before a door that have room, on the map.
+#[cfg(test)]
+pub(super) fn feet(b: &Batch, land: &dyn Land, d: &Door) -> Vec<[f64; 2]> {
+    let door = at_door(d).unwrap_or_else(|| panic!("{} has no exit", d.station));
+    d.spots.iter().flat_map(|spot| seats(b, land, &door, spot)).map(|s| [s.at.x, s.at.z]).collect()
+}
+/// The triangles that a station shows from `near` metres on: from close by those
+/// of the things that somebody can stand within 25 m of at once, from further
+/// away those of all.
+#[cfg(test)]
+pub(super) fn seen_at_once(draws: &[crate::model::Draw], near: f64) -> usize {
+    let band: Vec<_> = draws
+        .iter()
+        .filter_map(|d| {
+            let at = d.range.filter(|r| r.near == near)?.center;
+            let crate::model::Shape::Standard(g) = &d.shape else { panic!("a mesh of its own") };
+            Some((at, g.triangles() * d.instances.len()))
+        })
+        .collect();
+    let around = |at: Vector3| -> usize {
+        let close = |p: Vector3| near > 0. || js::hypot(&[p.x - at.x, p.z - at.z]) < 50.;
+        band.iter().filter(|(p, _)| close(*p)).map(|(_, n)| n).sum()
+    };
+    band.iter().map(|(p, _)| around(*p)).max().unwrap_or(0)
+}
 /// How many cycles one part has room for.
 fn room_for(thing: Thing) -> usize {
     match thing {
@@ -496,6 +523,7 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, cycles): (Lod, Option
         }
         Phone(frame) => {
             mesh_of(&format!("telephone box {frame:x}"), lod, |f, near| phone(f, near, frame)).put(b, p, yaw);
+            mesh_of("telephone", lod, telephone).sheltered(b, p, yaw, 0xffffff);
             for (x, z, w, d) in [(0., -0.42, 0.72, 0.012), (-0.42, 0., 0.012, 0.72), (0.42, 0., 0.012, 0.72)] {
                 let q = f.at(x, 1.28, z);
                 b.block(Mat::GLASS, q.x, q.y, q.z, w, 1.44, d, 0xb8d1cf, yaw);
@@ -584,7 +612,12 @@ fn phone(f: &mut Form, near: bool, frame: u32) {
         f.block(GLOSSY, 0x17191c, [0., 1.36, 0.43], [0.74, 1.36, 0.03], 0.);
         f.block(GLOSSY, frame, [0., 0.33, 0.42], [0.76, 0.42, 0.04], 0.);
     }
-    // The set on its shelf, with the handset on the left.
+}
+/// What the box keeps dry: its floor and the set on a shelf, with the handset on
+/// the left.
+fn telephone(f: &mut Form, near: bool) {
+    let edge = if near { 0.01 } else { 0. };
+    f.block(MATTE, 0x8f8d88, [0., 0.104, 0.], [0.8, 0.016, 0.8], 0.);
     f.block(METAL, 0x9da2a4, [0., 0.95, -0.3], [0.6, 0.03, 0.2], 0.);
     f.block(GLOSSY, 0xaeb3b5, [0.06, 1.24, -0.31], [0.32, 0.52, 0.17], edge);
     f.block(MATTE, 0x26282a, [-0.16, 1.27, -0.27], [0.06, 0.24, 0.07], edge);
@@ -759,15 +792,20 @@ mod tests {
 
     #[test]
     fn things_keep_off_the_doors_and_each_other() {
+        let mut wrong = std::collections::BTreeSet::new();
         for s in squares() {
             let e = entry(s);
             let mut taken: Vec<(usize, [f64; 2])> = vec![];
             for (i, spot) in s.spots.iter().enumerate() {
-                assert!(js::hypot(&[spot.1, spot.2]) < 30.);
+                if js::hypot(&[spot.1, spot.2]) >= 30. {
+                    wrong.insert(format!("{} {} {spot:?} is far off", s.station, s.exit));
+                }
                 for along in parts(spot.0) {
                     for [u, v] in footprint(spot.0) {
                         let p = of_spot(e, spot, along + u, v);
-                        assert!(!at_entrance(p[0], p[1], 0.2), "{} {spot:?}", s.station);
+                        if at_entrance(p[0], p[1], 0.2) {
+                            wrong.insert(format!("{} {} {spot:?} is in an entrance or a lift", s.station, s.exit));
+                        }
                         taken.push((i, p));
                     }
                 }
@@ -780,13 +818,16 @@ mod tests {
                     [p[0] - x, p[1] - z]
                 };
                 let (right, front) = (axis(1., 0.), axis(0., 1.));
-                for (_, p) in taken.iter().filter(|(j, _)| *j != i) {
+                for (j, p) in taken.iter().filter(|(j, _)| *j != i) {
                     let d = [p[0] - x, p[1] - z];
                     let (u, v) = (d[0] * right[0] + d[1] * right[1], d[0] * front[0] + d[1] * front[1]);
-                    assert!(js::abs(u) > half || js::abs(v) > deep, "{} {spot:?}", s.station);
+                    if js::abs(u) <= half && js::abs(v) <= deep {
+                        wrong.insert(format!("{} {} {spot:?} stands in {:?}", s.station, s.exit, s.spots[*j]));
+                    }
                 }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// Both wheels of every cycle and the ends of its rack touch a square that slopes.
@@ -863,17 +904,14 @@ mod tests {
     /// further away. The tree in a bench is not counted.
     #[test]
     fn every_place_stays_below_forty_thousand_triangles() {
-        let count = |b: Batch, name: &str| {
+        let mut wrong = vec![];
+        let mut count = |b: Batch, name: &str| {
             let draws = b.finish().draws;
             for band in [0., 25.] {
-                let near = draws.iter().filter(|d| d.range.as_ref().is_some_and(|r| r.near == band));
-                let sum: usize = near
-                    .map(|d| {
-                        let crate::model::Shape::Standard(g) = &d.shape else { panic!("a mesh of its own") };
-                        g.triangles() * d.instances.len()
-                    })
-                    .sum();
-                assert!(sum > 0 && sum <= 40_000, "{name} from {band} m: {sum}");
+                let sum = seen_at_once(&draws, band);
+                if sum == 0 || sum > 40_000 {
+                    wrong.push(format!("{name} from {band} m: {sum}"));
+                }
             }
         };
         for s in squares() {
@@ -886,6 +924,7 @@ mod tests {
             street_doors(&b, &Plain(true), every_exit().find(|e| e.station == d.station).unwrap());
             count(b, d.station);
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// The box and the tree in it end at the same distance.
@@ -957,6 +996,28 @@ mod tests {
         assert!(1.5 + high[0].max(-low[0]) < BAY / 2. && 0.08 + high[2].max(-low[2]) <= 1.);
     }
 
+    /// Neither rain nor snow gets into a telephone box, but both lie on its top.
+    #[test]
+    fn the_telephone_stays_dry_in_its_box() {
+        let s = squares().find(|s| s.spots.iter().any(|spot| matches!(spot.0, Phone(_)))).unwrap();
+        let b = batch();
+        square(&b, &Plain(true), entry(s));
+        let draws = b.finish().draws;
+        for lod in [Lod::Near, Lod::Mid] {
+            let set = mesh_of("telephone", lod, telephone);
+            let [low, high] = set.bounds();
+            assert!(low[1] > 0.09_f64 && high[1] < 2.06_f64, "{low:?} {high:?}");
+            assert!([0, 2].iter().all(|i| low[*i] > -0.42_f64 && high[*i] < 0.42_f64), "{low:?} {high:?}");
+            let inside: Vec<_> = draws.iter().filter(|d| matches!(&d.shape, crate::model::Shape::Standard(shape) if set.has(shape))).collect();
+            assert!(!inside.is_empty());
+            for d in inside {
+                let wet = [MATTE, GLOSSY, METAL].contains(&d.material);
+                assert_eq!(wet, crate::material::WEB_LOOK, "{lod:?} {:?}", d.material);
+            }
+        }
+        assert!(draws.iter().any(|d| d.material == GLOSSY));
+    }
+
     /// From December to March the bowls stand with bare earth.
     #[test]
     fn flowers_leave_with_the_leaves_and_the_bowls_stay() {
@@ -994,13 +1055,17 @@ mod tests {
 
     #[test]
     fn only_listed_exits_get_things_and_roads_stay_free() {
+        let mut wrong = vec![];
         for s in squares() {
             for free in [true, false] {
                 let b = batch();
                 square(&b, &Plain(free), entry(s));
-                assert_eq!(b.finish().draws.is_empty(), !free, "{}", s.station);
+                if b.finish().draws.is_empty() == free {
+                    wrong.push(format!("{} {}, free {free}", s.station, s.exit));
+                }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
         let other = entrances().find(|e| squares().all(|s| s.station != e.station)).unwrap();
         let b = batch();
         square(&b, &Plain(true), other);

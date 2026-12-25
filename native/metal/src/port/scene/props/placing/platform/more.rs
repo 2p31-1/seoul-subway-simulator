@@ -25,8 +25,11 @@ pub fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("Kd", "K264") => Fit { hydrants: &[33.], ..none },
         ("Kd", "K267") => Fit { phones: &[33.], cameras: true, ..none },
         ("KcS", "K315") => Fit { phones: &[33.], baskets: &[-33.], ..none },
-        // Clear of the middle between two columns as seen from the hall.
-        ("Kc", "K316") => Fit { baskets: &[36.], ..none },
+        // Past the machines, which take the bay before the nearer column.
+        ("Kc", "K316") => Fit { baskets: &[43.], ..none },
+        // Both were seen before the brown fence (#53823, #937). The platform is
+        // drawn as an island without one, so they stand at columns.
+        ("Kc", "P313") => Fit { bottles: &[-18.], baskets: &[18.], ..none },
         ("Kc", "K318") => Fit { cameras: true, ..none },
         ("Kc", "K319") => Fit { stops: &[33.], bottles: &[43.], baskets: &[-33.], cameras: true, ..none },
         ("Kc", "K320") => Fit { bottles: &[-39.], ..none },

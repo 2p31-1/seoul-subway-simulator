@@ -13,8 +13,9 @@ use crate::scene::way::gap_at;
 use crate::seoul::network::{Database, departure, seoul_network};
 use std::sync::Arc;
 
-/// Line, station, thing, and metres from the stairs. None against a wall.
-const ADDED: [(&str, &str, &str, Option<f64>); 19] = [
+/// Line, station, thing, and metres from the stairs. None against a wall or
+/// beside the machines.
+const ADDED: [(&str, &str, &str, Option<f64>); 26] = [
     ("K4", "448", "bottle", Some(-33.)),
     ("K4", "450", "basket", None),
     ("Kd", "K252", "basket", None),
@@ -30,10 +31,17 @@ const ADDED: [(&str, &str, &str, Option<f64>); 19] = [
     ("Kf", "P139", "phone", Some(24.)),
     ("Kc", "K124", "stop", Some(33.)),
     ("Kc", "K135", "bottle", Some(24.)),
-    ("Kc", "K316", "basket", Some(36.)),
+    ("Kc", "K316", "basket", Some(43.)),
     ("Kc", "K321", "basket", Some(24.)),
     ("Kc", "K330", "basket", Some(-33.)),
-    ("KcS", "P313", "basket", None),
+    ("KcS", "P313", "basket", Some(18.)),
+    ("KcS", "P313", "bottle", Some(-18.)),
+    ("Kc", "K115", "wall bottle", None),
+    ("Kc", "K115", "basket", None),
+    ("Kc", "K134", "wall bottle", None),
+    ("Kd", "K261", "wall hydrant", None),
+    ("KcS", "P314", "side bottle", None),
+    ("KcS", "P314", "side basket", None),
 ];
 
 #[test]

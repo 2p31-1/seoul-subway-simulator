@@ -365,7 +365,8 @@ fn repeaters_hang_on_the_walls_of_tunnels() {
 
 /// Around the fork south of Guro and Guil every head stands beside a road that is drawn
 /// there, at the height of its rails. So do those of the second road each way. Where the
-/// models lay the road by itself it is left of that one, and not only beside any.
+/// models lay the road by itself it is left of that one, and not only beside any. It is
+/// right of it only where another road leaves no room for the narrowest head on the left.
 #[test]
 fn heads_stand_at_the_rails_of_their_road_around_guil() {
     use crate::scene::wayside::{drawn_roads, laid_road};
@@ -389,6 +390,13 @@ fn heads_stand_at_the_rails_of_their_road_around_guil() {
                 if let Some([x, y]) = laid_road(c, h.d, h.reverse, adjacent) {
                     laid[i % 2] += 1;
                     let left = (at.x - x) * if h.reverse { 1. } else { -1. };
+                    let all = plan_head::roads(c, h.d, y);
+                    let way = if h.reverse { -1. } else { 1. };
+                    let full = fit(c, h.d, x, way, plan_head::SLIM, plan_head::COACH, &all).is_none();
+                    if full {
+                        println!("  no room on the left of {x:.2}: {all:.2?}");
+                    }
+                    let left = if full { -left } else { left };
                     if !(1.7..2.6).contains(&left) || (up - y).abs() > 0.05 {
                         wrong.push(format!("{name}: its own road is at {x:.2} up {y:.2}"));
                     }

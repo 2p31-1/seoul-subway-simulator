@@ -76,9 +76,10 @@ fn post(f: &mut Form, near: bool, plate: bool) {
             [DISC / 2. * c, HIGH + DISC / 2. * s]
         })
         .collect();
-    f.slab(METAL, 0xb9bcba, &round, FRONT - 0.002, 0.004);
+    // Dull sheets: a smooth back would throw the headlamps of the other road back.
+    f.slab(MATTE, 0xb9bcba, &round, FRONT - 0.002, 0.004);
     if plate {
-        f.block(METAL, 0xb9bcba, [0., LOW, FRONT - 0.004], [CARS[0], CARS[1], 0.004], 0.);
+        f.block(MATTE, 0xb9bcba, [0., LOW, FRONT - 0.004], [CARS[0], CARS[1], 0.004], 0.);
     }
     if near {
         // Two clamps on the back of each plate.
@@ -99,7 +100,7 @@ fn track(f: &mut Form, near: bool) {
     f.moved(tipped, |f| f.block(MATTE, 0x777a76, [0., 0., -0.004], [w + 0.012, h + 0.006, 0.008], 0.));
     if near {
         for x in [-0.37, 0.37] {
-            f.block(METAL, 0x595d5d, [x, SUNK - 0.07, -0.02], [0.05, 0.10, 0.05], 0.);
+            f.block(MATTE, 0x595d5d, [x, SUNK - 0.07, -0.02], [0.05, 0.10, 0.05], 0.);
         }
     }
 }

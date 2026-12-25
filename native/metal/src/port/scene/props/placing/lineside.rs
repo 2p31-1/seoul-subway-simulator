@@ -487,7 +487,7 @@ mod tests {
     /// The plain drain, on the side without the cables, and the fence.
     #[test]
     fn drain_and_fence_end_where_the_shoulder_does() {
-        let mut left_out = 0.;
+        let (mut left_out, mut wrong): (f64, Vec<String>) = (0.0_f64, vec![]);
         for (line, name, [from, to]) in [("Kc", "응봉", LOW)] {
             let c = course(line);
             let st = at(&c, name);
@@ -499,14 +499,23 @@ mod tests {
                     println!("{line} {name} {side:+}, {x}: {kept:.0} of {:.0} m", to - from);
                     left_out += to - from - kept;
                     for (u, v) in parts {
+                        // The place with the most air under it.
+                        let mut worst: Option<(f64, f64)> = None;
                         for d in js::through(u, v, 0.5) {
                             let level = shoulder_level(&c, d, d + 0.2, side, &outer, x);
-                            assert!(foot - level < AIR + 0.05, "{line} {name} {:+.1}: {level}", d - st);
+                            let lies = foot - level < AIR + 0.05;
+                            if !lies && worst.is_none_or(|(_, least)| level < least) {
+                                worst = Some((d - st, level));
+                            }
+                        }
+                        if let Some((d, level)) = worst {
+                            wrong.push(format!("{line} {name} {side:+}, {x}, {d:+.1}: {level:.2} under {foot}"));
                         }
                     }
                 }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
         assert!(left_out > 0.);
     }
     #[test]

@@ -170,18 +170,37 @@ mod tests {
     #[test]
     fn cars_stand_in_their_bays_away_from_the_track() {
         let list = cars(0, true);
-        assert!(list.len() > 60, "{}", list.len());
+        // Everything that is wrong, told at the end.
+        let mut wrong: Vec<String> = vec![];
+        if list.len() <= 60 {
+            wrong.push(format!("only {} cars", list.len()));
+        }
         // The same ones on the way back.
-        assert_eq!(list, cars(1, true));
-        assert!(cars(0, false).is_empty());
+        let back = cars(1, true);
+        if list != back {
+            wrong.push(format!("{} cars, {} on the way back, not at the same places", list.len(), back.len()));
+        }
+        if !cars(0, false).is_empty() {
+            wrong.push("cars without the road".into());
+        }
         let c = &courses("K2")[0];
         let track: Vec<_> = js::range(0., c.length / 5.).map(|i| c.frame(i * 5.)).collect();
         for (i, &[x, z]) in list.iter().enumerate() {
             let [u, v] = local(x, z);
-            assert!(covered(x, z) && u > FIRST && u < LONG && ROWS.iter().any(|r| js::abs(v - r) < 0.1), "{u} {v}");
-            assert!(list[..i].iter().all(|q| js::hypot(&[q[0] - x, q[1] - z]) > 2.4));
-            assert!(track.iter().all(|p| js::hypot(&[p.x - x, p.z - z]) > 30.), "{x} {z}");
+            let bay = covered(x, z) && u > FIRST && u < LONG && ROWS.iter().any(|r| js::abs(v - r) < 0.1);
+            if !bay {
+                wrong.push(format!("out of its bay: {u:.2} {v:.2}"));
+            }
+            let apart = list[..i].iter().all(|q| js::hypot(&[q[0] - x, q[1] - z]) > 2.4);
+            if !apart {
+                wrong.push(format!("too close to another car: {u:.2} {v:.2}"));
+            }
+            let far = track.iter().all(|p| js::hypot(&[p.x - x, p.z - z]) > 30.);
+            if !far {
+                wrong.push(format!("too close to the track: {x:.1} {z:.1}"));
+            }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
     #[test]
     fn the_map_and_the_lot_agree() {

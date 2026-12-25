@@ -1,0 +1,80 @@
+//! What stands below and against stations on viaducts of the lines of the
+//! national railway, where the app has no exit at that place. What there is and
+//! on which side was seen in photographs. The places of the ways through at
+//! Jungnang are those of the map, the metres before them are estimates.
+use super::forecourt::{Look, Thing};
+use super::sites_l1::Door;
+use super::sites_metro::Extra::Cycles;
+use Thing::{Metro, Phone, Post, Shed};
+
+/// The frames of the telephone boxes (#3694).
+const TURQUOISE: u32 = 0x4aa0ad;
+
+#[rustfmt::skip]
+pub(super) static DOORS: &[Door] = &[
+    // Exit 1, a way below the tracks. Two boxes before the pillar in its middle
+    // and three bollards at the kerb (#3694). The door is 5 m left of the way.
+    Door {
+        station: "중랑", at: [8604.04, -3205.87], yaw: 0.2712,
+        spots: &[
+            (Phone(TURQUOISE), 3.8, 1.2, Look::Out), (Phone(TURQUOISE), 4.8, 1.2, Look::Out),
+            (Post, 2.7, 2.3, Look::Out), (Post, 6.2, 2.3, Look::Out), (Post, 7.7, 2.3, Look::Out),
+        ],
+    },
+    // Exit 4, its other end. One cycle at the fence on the left and bollards on
+    // both sides of the pillar (#3695).
+    Door {
+        station: "중랑", at: [8609.55, -3178.65], yaw: -2.8704,
+        spots: &[(Metro(Cycles(1)), -5.8, 0.9, Look::Out), (Post, -3.5, 1.8, Look::Out), (Post, 2.7, 1.8, Look::Out)],
+    },
+    // Exit 1. A short dark roof with a few cycles far to the left, against the
+    // last pillars before the wood (#34428, #34427). It may be 15 m off.
+    Door { station: "월곶", at: [-20814.21, 19344.54], yaw: 2.2125, spots: &[(Shed(1), -50., 2.2, Look::Out)] },
+];
+
+#[cfg(test)]
+mod tests {
+    use super::super::forecourt::feet;
+    use super::super::viaduct::tests::courses;
+    use super::*;
+    use crate::js;
+    use crate::scene::clearance::Clearance;
+    use crate::scene::rail_ground::rail_pier_site;
+    use crate::scene::seoul_land::{LandData, SeoulLand};
+    use crate::scene::storefronts::testing::batch;
+    use crate::scene::way::gap_at;
+    use std::sync::Arc;
+
+    /// On the real streets everything has room, from both directions and on
+    /// every line that passes, and no pier can come to stand there.
+    #[test]
+    fn everything_below_the_stations_has_room() {
+        let maps = LandData::load().unwrap();
+        for (line, station, count) in [("Kf", "중랑", 8_usize), ("Kc", "중랑", 8_usize), ("Kd", "월곶", 1_usize)] {
+            for c in courses(line) {
+                let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+                // The piers ask this land for room.
+                land.attach_verges();
+                let own = DOORS.iter().filter(|d| d.station == station);
+                let all: Vec<[f64; 2]> = own.flat_map(|d| feet(&batch(), &*land, d)).collect();
+                assert_eq!(all.len(), count, "{line} {} {station}", c.dir);
+                let at = c.stations.iter().find(|s| s.stop.name == station).unwrap().d;
+                let centre = |d: f64| gap_at(&c, d) / 2_f64;
+                // The pitch of the piers changes with the bridge, so any place.
+                for i in js::range(0_f64, 80_f64) {
+                    let Some(site) = rail_pier_site(&c, at - 120_f64 + i * 3_f64, &centre, &[0_f64]) else { continue };
+                    let p = c.frame(site.d);
+                    for post in &site.posts {
+                        let q = (centre(site.d) + post) * c.layout_sign(site.d);
+                        let [u, v] = [p.x - p.dz * q, p.z + p.dx * q];
+                        for [x, z] in &all {
+                            // Half the diagonals of a roof and of a pier.
+                            let off = js::hypot(&[u - x, v - z]);
+                            assert!(off > 2.11_f64 + 1.51_f64, "{line} {} at {x:.1} {z:.1}: pier {off:.1} m off", c.dir);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

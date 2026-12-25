@@ -52,15 +52,11 @@ pub(super) static DOORS: &[Door] = &[
             (Metro(Extra::Cycles(1)), 3.1, 8.4, Look::Out),
         ],
     },
-    // Exits 1 and 2 on the side of the town: at the right pillar of either
-    // porch and at the left one of exit 2 (#28309, #28310).
+    // Exits 1 and 2 on the side of the town: at the right pillar of exit 1 and
+    // the left one of exit 2 (#28309, #28310). The two at the right pillar of
+    // exit 2 are the first of the long row in `sites_viaduct`.
     Door { station: "잠실나루", at: [11116.27, 4987.56], yaw: -1.193, spots: &[(Metro(Extra::Cycles(1)), 5.4, 1.2, Look::Out)] },
-    Door {
-        station: "잠실나루",
-        at: [11146.69, 5051.48],
-        yaw: -1.193,
-        spots: &[(Metro(Extra::Cycles(2)), 5.6, 1.2, Look::Out), (Metro(Extra::Cycles(1)), -5.4, 1.2, Look::Out)],
-    },
+    Door { station: "잠실나루", at: [11146.69, 5051.48], yaw: -1.193, spots: &[(Metro(Extra::Cycles(1)), -5.4, 1.2, Look::Out)] },
     // Exit 4, across the hall. The bin of grit before the left pane (#28315).
     Door { station: "잠실나루", at: [11095.95, 4997.41], yaw: 1.949, spots: &[(Metro(Extra::Grit), -3.7, 0.9, Look::Out)] },
     // Exit 1. The end of the roof is seen right of the stairs (#45144), and the
@@ -74,10 +70,9 @@ pub(super) static DOORS: &[Door] = &[
 #[cfg(test)]
 mod tests {
     use super::super::Batch;
-    use super::super::forecourt::{square, street_doors};
+    use super::super::forecourt::{seen_at_once, square, street_doors};
     use super::super::sites::WITH_STREETS;
     use super::*;
-    use crate::model::Shape;
     use crate::scene::land::{Land, Surface};
     use crate::scene::storefronts::testing::batch;
     use crate::scene::subway_entrances::entrances;
@@ -117,14 +112,7 @@ mod tests {
             assert!(drawn(false).is_empty(), "{station} on a road");
             let draws = drawn(true);
             for band in [0., 25.] {
-                let count: usize = draws
-                    .iter()
-                    .filter(|d| d.range.as_ref().unwrap().near == band)
-                    .map(|d| {
-                        let Shape::Standard(g) = &d.shape else { panic!("a mesh of its own") };
-                        g.triangles() * d.instances.len()
-                    })
-                    .sum();
+                let count = seen_at_once(&draws, band);
                 assert!(count <= 39_000 && (count > 0) == WITH_STREETS, "{station} from {band} m: {count}");
             }
         }

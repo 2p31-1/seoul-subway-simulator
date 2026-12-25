@@ -2,7 +2,7 @@
 use crate::canvas::{Align, Baseline, Font, Gradient, Ink, Pen, Stack, canvas_map, css, rgba};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Blending, Mat, Material, mat};
+use crate::material::{Blending, Mat, Material, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
 use crate::scene::seoul_landmarks::pavement;
@@ -64,6 +64,12 @@ const ROWS: [Row; 6] = [
   // Leave the utility pole between the parasol and the other two counters.
   Row { kind: Kind::Fruit, x: -30421.6, z: 9906.81, angle: -0.032, width: 3.1, depth: 1.76, count: 2. },
 ];
+
+// Only the app has these. Goods and clothes under awnings below the viaduct of
+// Guro Digital Complex, at the crossing towards Sindaebang (#15037 to #15041).
+// They stand on both sides of an aisle there. Between the two roads of the map
+// is room for one, clear of the piers. Number and widths are estimates.
+const BELOW: [Row; 1] = [Row { kind: Kind::Cloth, x: -6660.01, z: 8992.58, angle: -3.1071, width: 5.4, depth: 4.2, count: 3. }];
 
 static ROOF: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 static ROUND: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(SphereGeometry(&[0.5, 8., 5.]).bound()));
@@ -346,13 +352,28 @@ pub fn korean_stalls(b: &Batch, land: &dyn Land, i: f64, j: f64) {
     for (surface, west) in draw_rows(b, land, i, j) {
         super::props::street_sites::at_market(b, surface, west);
     }
+    if !WEB_LOOK {
+        draw_list(b, land, i, j, &BELOW);
+    }
 }
 
 // Keep the shared rows separate from their camera-range-dependent details.
 // Only rows that passed the land and clearance checks return a surface.
 fn draw_rows(b: &Batch, land: &dyn Land, i: f64, j: f64) -> Vec<(Matrix4, bool)> {
+    draw_list(b, land, i, j, &ROWS)
+}
+/// The middles of the stalls that only the app has.
+#[cfg(test)]
+pub(super) fn below() -> Vec<[f64; 2]> {
+    let at = |row: &Row, k: i32| {
+        let along = -f64::from(k) * (row.width + 0.12);
+        [row.x + js::cos(row.angle) * along, row.z + js::sin(row.angle) * along]
+    };
+    BELOW.iter().flat_map(|row| (0..row.count as i32).map(move |k| at(row, k))).collect()
+}
+fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row]) -> Vec<(Matrix4, bool)> {
     let mut markets = Vec::new();
-    for row in &ROWS {
+    for row in rows {
         let Row { angle, count, width: w, depth: l, kind, .. } = *row;
         let dx = js::cos(angle);
         let dz = js::sin(angle);

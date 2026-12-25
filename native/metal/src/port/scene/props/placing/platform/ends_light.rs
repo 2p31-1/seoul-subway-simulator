@@ -251,7 +251,9 @@ mod tests {
                         let (edge, s) = if near(left) < near(right) { (left, 1.) } else { (right, -1.) };
                         let b = Batch::new(c, &kit, "platform end");
                         corner(&b, st, look, [edge, s], right - left, way, d, floor);
-                        for draw in &b.finish().draws {
+                        let draws = b.finish().draws;
+                        crate::scene::props::shine::dull("platform end", &draws, &kit, Some([c.frame(d).dx, c.frame(d).dz]));
+                        for draw in &draws {
                             let crate::model::Shape::Standard(g) = &draw.shape else { continue };
                             for (m, v) in draw.instances.iter().flat_map(|i| g.vertices.iter().map(move |v| (i.matrix(), v))) {
                                 let q = *v.p().apply_matrix4(m);

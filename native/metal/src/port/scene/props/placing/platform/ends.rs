@@ -4,6 +4,7 @@
 //! the doors, places along the platform are estimates unless noted.
 use super::*;
 use crate::course::{Course, Platform};
+use crate::scene::turnout::platform_reach;
 
 const HALF: f64 = js::PI / 2.;
 const STEEL: u32 = 0xb4b9bb;
@@ -71,7 +72,9 @@ fn closing(c: &Course, st: &Platform) -> Option<Shut> {
         _ => 0.,
     };
     if long > 0. {
-        let panes = st.half - c.half_train - PIER - long;
+        // `half` follows the train of four cars, the platforms go on (`platform_reach`).
+        let reach = js::min(platform_reach(c, st, -1.), platform_reach(c, st, 1.));
+        let panes = reach - c.half_train - PIER - long;
         return (panes >= PANES).then_some(Shut { rail: Rail::Bars, panes, door: 0. });
     }
     let (rail, door) = match (&*c.line.code, &*st.stop.code) {
@@ -427,6 +430,7 @@ mod tests {
     use super::*;
     use crate::material::Surfaces;
     use crate::scene::lane_station::on_map;
+    use crate::scene::turnout::platform_end;
     use crate::seoul::network::{Database, departure};
     use std::sync::Arc;
 
@@ -447,6 +451,8 @@ mod tests {
         let ansan = [("K4", "447"), ("Kd", "K251")];
         let gyeonggang = ["K412", "K413", "K416", "K417"].map(|code| ("Kh", code));
         let plain = [("K1", "114"), ("K1", "115"), ("K1", "141"), ("Kc", "K115")];
+        // Everything that is wrong, told at the end.
+        let mut wrong: Vec<String> = vec![];
         for (line, code) in others.into_iter().chain(gyeongchun).chain(gyeonggang).chain(ansan).chain(plain) {
             for dir in [1., -1.] {
                 let c = course(&db, line, dir);
@@ -456,7 +462,7 @@ mod tests {
                 let (c, st) = stand.as_ref().map_or((&c, st), |s| (&s.home.course, &s.st));
                 let edge = st.side * st.edge;
                 let platform = if st.side > 0. { [edge, edge + 6.] } else { [edge - 6., edge] };
-                let ends = [st.d - st.half, st.d + st.half];
+                let ends = [platform_end(c, st, -1.), platform_end(c, st, 1.)];
                 let floor = c.line.train.floor - 0.026;
                 let b = Batch::new(c, &kit, "platform");
                 PLACED.with_borrow_mut(Vec::clear);
@@ -465,15 +471,27 @@ mod tests {
                 let screened = if code == "P165" { vec![far, edge] } else { vec![edge, edge] };
                 dress(&b, st, &screened, &[platform], ends, floor);
                 if code == "P165" {
-                    PLACED.with_borrow(|p| assert!((p[0].2 - edge).abs() < 0.01, "{dir}: {p:?}"));
+                    let there = PLACED.with_borrow(|p| p.first().is_some_and(|p| (p.2 - edge).abs() < 0.01));
+                    if !there {
+                        wrong.push(format!("{line} {dir} {code}: {:?}, the edge at {edge:.2}", PLACED.with_borrow(Vec::clone)));
+                    }
                 }
-                let want = if code == "P165" { 1 } else { 2 };
-                assert_eq!(PLACED.with_borrow(Vec::len), want, "{line} {dir} {code}");
+                let want: usize = if code == "P165" { 1 } else { 2 };
+                let count: usize = PLACED.with_borrow(Vec::len);
+                if count != want {
+                    wrong.push(format!("{line} {dir} {code}: {count} buttons, not {want}"));
+                }
                 if let Some([from, to]) = span(c, st) {
                     let last = (0..c.line.train.count as usize).map(|i| c.car(st.d, i as f64));
                     let reach = c.length_of_car / 2.;
-                    assert!(last.clone().all(|d| d - reach > from && d + reach < to), "{line} {dir} {code}");
-                    assert!(from > ends[0] + 1. && to < ends[1] - 1., "{line} {dir} {code}");
+                    let beyond = last.clone().all(|d| d - reach > from && d + reach < to);
+                    if !beyond {
+                        wrong.push(format!("{line} {dir} {code}: the train reaches past {from:.1} to {to:.1}"));
+                    }
+                    let within = from > ends[0] + 1. && to < ends[1] - 1.;
+                    if !within {
+                        wrong.push(format!("{line} {dir} {code}: {from:.1} to {to:.1} on a platform of {ends:.1?}"));
+                    }
                 }
                 let model = b.finish();
                 let mut bodies = std::collections::BTreeMap::new();
@@ -505,9 +523,13 @@ mod tests {
                     }
                 }
                 println!("{line} {dir:+} {code}: {spare:.3} m to the train");
-                assert!(spare > 0. && spare.is_finite(), "{line} {dir} {code}: {spare:.3}");
+                let roomy = spare > 0. && spare.is_finite();
+                if !roomy {
+                    wrong.push(format!("{line} {dir} {code}: {spare:.3} m to the train"));
+                }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     #[test]

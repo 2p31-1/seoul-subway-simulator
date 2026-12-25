@@ -2,6 +2,7 @@
 //! did not have. The stations ask here whether to place them.
 
 pub(crate) mod arex;
+pub(crate) mod by_walls;
 pub(crate) mod ends;
 pub(crate) mod ends_arex;
 pub(crate) mod ends_metro;
@@ -34,9 +35,11 @@ pub(crate) fn phones(stop: &str) -> bool {
 }
 /// Drink machines against the platform walls, and how far from the middle.
 /// Ichon, Line 4: a green and a yellow one side by side. The distance is
-/// chosen to keep clear of the seats and the hydrant, not measured.
+/// chosen to keep clear of the seats and the hydrant, not measured. The posters
+/// leave no joint at the same distance on both sides of the middle: from 70 m
+/// the two directions find the nearest pair, 68.2 and 72.9 m.
 pub(crate) fn machines(line: &str, stop: &str) -> Option<([u32; 2], f64)> {
-    (!bare() && line == "K4" && stop == "430").then_some(([0x1f6a3e, 0xd9cf6a], 60.))
+    (!bare() && line == "K4" && stop == "430").then_some(([0x1f6a3e, 0xd9cf6a], 70.))
 }
 fn bare() -> bool {
     #[cfg(test)]
@@ -156,6 +159,7 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
 fn foot(stop: &str) -> f64 {
     match stop {
         "K111" | "K112" => 0.5,
+        "K110" => 0.48,
         "P157-1" => 0.43,
         "K138" => 0.39,
         "P125" | "P130" => 0.31,
@@ -529,6 +533,7 @@ pub(crate) fn machine_row_along(b: &Batch, stop: &str, d: f64, x: f64, s: f64, f
         draw_booth(b, [mid - along * half, mid + along * half], x, floor, s, &booth);
     }
     ends::pay_unit(b, stop, d, x, s, floor, paint.len(), along);
+    by_walls::beside(b, stop, d, x, s, floor, paint.len(), along);
     true
 }
 
@@ -709,10 +714,10 @@ impl Drop for Columns<'_> {
     }
 }
 /// Baskets that stand against the outer wall or fence instead of a column:
-/// Hannam (#39948), Cheongnyangni (#35378), Yangwon (#37850), Jungang on both
-/// of its lines (#42925) and the Gyeongui platform of Seoul Station (#53823).
+/// Hannam (#39948), Eungbong (#19673), Cheongnyangni (#35378), Yangwon (#37850)
+/// and Jungang on both of its lines (#42925).
 pub(super) fn walled(line: &str, stop: &str) -> bool {
-    let here = matches!((line, stop), ("Kc", "K113" | "K117" | "K122") | ("Kf" | "KfG", "K117") | ("K4", "450") | ("Kd", "K252") | ("KcS", "P313"));
+    let here = matches!((line, stop), ("Kc", "K113" | "K115" | "K117" | "K122") | ("Kf" | "KfG", "K117") | ("K4", "450") | ("Kd", "K252"));
     !bare() && (here || more_b::walled(line, stop))
 }
 /// `wall` is the inner face of the wall and `s` the side it is on.
@@ -720,8 +725,8 @@ pub(crate) fn wall_basket(b: &Batch, stop: &str, d: f64, wall: f64, s: f64, floo
     if !walled(&b.course.line.code, stop) {
         return;
     }
-    placed("basket", d, wall);
     let x = wall - s * 0.42;
+    placed("basket", d, x);
     add_detail(b, b.coord(d, x, floor), "Platform basket", |b, _| litter_basket(b, d, x, floor, false));
 }
 /// A pale case at the height of a hand and, above people, red plates that
@@ -943,7 +948,8 @@ pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [
     for [p, q] in &spans {
         let [p, q] = [p + 0.03, q - 0.03];
         for y in [1.15, 1.03, 0.12] {
-            b.box_(Mat::STEEL, d, (p + q) / 2., floor + y, q - p, 0.05, 0.05, 0xb4b9bb);
+            // Flat towards the train. Smooth steel would throw the headlamps back.
+            b.box_(Mat::BASE, d, (p + q) / 2., floor + y, q - p, 0.05, 0.05, 0xb4b9bb);
         }
         for x in [p, q] {
             b.pole(Mat::STEEL, d, x, floor + 0.575, 0.025, 1.15, 0xb4b9bb);
@@ -955,7 +961,7 @@ pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [
     }
     if door {
         let x = at(wide + doorway - 0.1);
-        b.box_(Mat::STEEL, d - way * 0.04, x, floor + 0.9, 0.12, 0.16, 0.05, 0x7d8386);
+        b.box_(Mat::BASE, d - way * 0.04, x, floor + 0.9, 0.12, 0.16, 0.05, 0x7d8386);
         for y in [0.3, 0.9] {
             b.pole(Mat::STEEL, d, at(wide), floor + y, 0.034, 0.12, 0x8a8f92);
         }
@@ -1013,7 +1019,7 @@ pub(crate) fn tiled_end(b: &Batch, d: f64, [left, right]: [f64; 2], floor: f64) 
         }
     }
     let top = floor + high + 0.62;
-    b.box_(Mat::STEEL, d, x, top, w, 0.045, 0.045, 0xb4b9bb);
+    b.box_(Mat::BASE, d, x, top, w, 0.045, 0.045, 0xb4b9bb);
     let n = js::ceil(w / 1.6);
     for i in js::through(0., n, 1.) {
         b.pole(Mat::STEEL, d, left + 0.075 + (w - 0.05) * i / n, floor + high + 0.31, 0.024, 0.62, 0xb4b9bb);
@@ -1040,13 +1046,13 @@ pub(crate) fn end_steps(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: 
     let count = js::ceil((floor - GROUND) / 0.2);
     let rise = (floor - GROUND) / count;
     for i in js::upto(1., count, 1.) {
-        b.box_(Mat::STEEL, d + way * (0.02 + 0.22 * i), x, floor - rise * i, 0.8, 0.03, 0.22, 0xa3a9ab);
+        b.box_(Mat::BASE, d + way * (0.02 + 0.22 * i), x, floor - rise * i, 0.8, 0.03, 0.22, 0xa3a9ab);
     }
     let run = 0.22 * count;
     for s in [-1., 1.] {
         let u = x + s * 0.42;
         let at = |t: f64, up: f64| b.coord(d + way * (0.1 + run * t), u, floor + (GROUND - floor) * t + up);
-        b.rod(Mat::STEEL, at(0., -0.06), at(1., 0.), 0.05, 0x9aa0a2, 0.1);
+        b.rod(Mat::BASE, at(0., -0.06), at(1., 0.), 0.05, 0x9aa0a2, 0.1);
         b.rod(Mat::STEEL, at(0., 0.9), at(1., 0.9), 0.022, 0xb4b9bb, 0.);
         b.rod(Mat::STEEL, at(0., 0.48), at(1., 0.48), 0.016, 0xb4b9bb, 0.);
         for t in [0., 0.5, 1.] {

@@ -79,7 +79,7 @@ fn crossing_signs(f: &mut Form, near: bool) {
     f.rod(METAL, ZINC, [0., -0.6, 0.], [0., 2.86, 0.], 0.030, if near { 12 } else { 6 });
     for (print, y) in [(Print::Stop, STOP), (Print::Train, TRAIN)] {
         let edge: Vec<_> = print.outline().iter().map(|[u, v]| [*u, y + v]).collect();
-        f.slab(METAL, 0x9a9e9e, &edge, PLATE, 0.006);
+        f.slab(MATTE, 0x9a9e9e, &edge, PLATE, 0.006);
     }
 }
 
@@ -88,7 +88,7 @@ const LETTERS: f64 = 1.98;
 fn crossing_head(f: &mut Form, near: bool) {
     let n = if near { 14 } else { 6 };
     // The notice hangs in front of the striped foot of the post.
-    f.block(METAL, 0x1f4f9c, [0., 1.44, 0.095], [0.36, 0.50, 0.012], 0.);
+    f.block(MATTE, 0x1f4f9c, [0., 1.44, 0.095], [0.36, 0.50, 0.012], 0.);
     f.block(MATTE, 0xe8b72a, [0., 1.63, 0.1015], [0.34, 0.10, 0.003], 0.);
     f.block(MATTE, 0xe8b72a, [0., 1.22, 0.1015], [0.34, 0.05, 0.003], 0.);
     if near {

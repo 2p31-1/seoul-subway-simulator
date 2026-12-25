@@ -140,7 +140,7 @@ fn warning_post(f: &mut Form) {
         f.block(MATTE, 0x5a1a1a, [x, LETTERS, 0.172], [0.17, 0.14, 0.004], 0.);
         f.block(MATTE, 0x5a1a1a, [x, ARROWS, 0.152], [0.17, 0.09, 0.004], 0.);
     }
-    f.block(METAL, 0xc8352c, [0., NOTICE, 0.070], [0.36, 0.58, 0.010], 0.);
+    f.block(MATTE, 0xc8352c, [0., NOTICE, 0.070], [0.36, 0.58, 0.010], 0.);
     f.block(MATTE, YELLOW, [0., NOTICE, 0.077], [0.335, 0.555, 0.004], 0.);
     f.block(MATTE, 0x2545b8, [0., NOTICE, 0.081], [0.335, 0.31, 0.004], 0.);
     // Red beacon over a pale foot.
@@ -251,6 +251,7 @@ pub(super) mod tests {
             println!("{:.3?} {}", made.bounds(), made.triangles());
             assert!(made.triangles() <= most, "{}", made.triangles());
             assert!(form::volume(made) > 0.);
+            crate::scene::props::shine::dull_model("level crossing", made);
             assert!((made.bounds()[1][1] - height).abs() < 0.01);
         }
     }

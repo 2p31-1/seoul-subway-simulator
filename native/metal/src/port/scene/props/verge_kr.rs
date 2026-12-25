@@ -129,7 +129,7 @@ fn wall_door(f: &mut Form, near: bool) {
             f.rod(METAL, 0x787d7e, [-w / 2., y - 0.06, 0.07], [-w / 2., y + 0.06, 0.07], 0.012, 8);
         }
         f.tube(METAL, ZINC, &[[0.38, 0.92, 0.055], [0.38, 0.92, 0.095], [0.38, 1.12, 0.095], [0.38, 1.12, 0.055]], [0.009; 2], 6);
-        f.block(METAL, 0x787d7e, [0.40, 1.24, 0.065], [0.14, 0.05, 0.02], 0.004);
+        f.block(MATTE, 0x787d7e, [0.40, 1.24, 0.065], [0.14, 0.05, 0.02], 0.004);
     }
 }
 
@@ -137,10 +137,10 @@ fn wall_door(f: &mut Form, near: bool) {
 fn door_step(f: &mut Form, near: bool) {
     let (w, edge) = (DOOR[0], if near { 0.006 } else { 0. });
     for (y, reach) in [(-0.03, STEP), (0.02 - RUNG, STEP - 0.06)] {
-        f.block(METAL, ZINC, [0., y, (reach + 0.17) / 2.], [w, 0.04, reach - 0.17], edge);
+        f.block(MATTE, ZINC, [0., y, (reach + 0.17) / 2.], [w, 0.04, reach - 0.17], edge);
     }
     for s in [-1., 1.] {
-        f.block(METAL, ZINC, [s * (w / 2. - 0.03), -0.19, 0.20], [0.04, 0.29, 0.06], 0.);
+        f.block(MATTE, ZINC, [s * (w / 2. - 0.03), -0.19, 0.20], [0.04, 0.29, 0.06], 0.);
     }
 }
 
@@ -156,7 +156,7 @@ fn cap_posts(f: &mut Form, near: bool) {
 }
 
 fn radio_mast(f: &mut Form, near: bool) {
-    let (n, edge) = if near { (12, 0.012) } else { (6, 0.) };
+    let (n, edge) = if near { (12, 0.012) } else { (8, 0.) };
     let grey = 0xc3c7c8;
     f.rod(METAL, 0xb4b9ba, [0., 0., 0.], [0., 4.12, 0.], 0.05, n);
     // One aerial looks each way along the line, a little apart in height.
@@ -173,13 +173,13 @@ fn radio_mast(f: &mut Form, near: bool) {
             f.rod(MATTE, 0x2b2c2d, [x, 0., 0.02], [x, 0.44, 0.02], 0.014, 6);
         }
         for y in [0.62, 1.42] {
-            f.block(METAL, ZINC, [-0.05, y, 0.], [0.14, 0.04, 0.10], 0.);
+            f.block(MATTE, ZINC, [-0.05, y, 0.], [0.14, 0.04, 0.10], 0.);
         }
     }
 }
 
 fn arm_mast(f: &mut Form, near: bool) {
-    let (n, thin, edge) = if near { (12, 8, 0.012) } else { (6, 6, 0.) };
+    let (n, thin, edge) = if near { (12, 8, 0.012) } else { (8, 6, 0.) };
     let white = 0xdfe1dd;
     f.block(MATTE, CONCRETE, [0., 0.14, 0.], [0.45, 0.28, 0.45], edge);
     f.rod(METAL, white, [0., 0.28, 0.], [0., 5.40, 0.], 0.055, n);

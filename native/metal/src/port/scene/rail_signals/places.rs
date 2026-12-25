@@ -249,7 +249,10 @@ fn indicator(map: &Arc<Course>, h: &Signal) -> Option<(Fan, Kind, f64)> {
     }
     let (fan, kind) = if let Some(post) = known(map, h) {
         // As it was seen, however many ways the points of the map give.
-        (fan(map, h)?, post.route?)
+        let kind = post.route?;
+        // Without the course of the trains the other way nobody knows its points.
+        let alone = || Fan { at: h.d, reverse: h.reverse, station: h.station, own: 0, ways: vec![vec![]] };
+        (fan(map, h).unwrap_or_else(alone), kind)
     } else {
         let fan = parting(map, h)?;
         let kind = if fan.ways.len() > 3 { Kind::RouteText } else { Kind::RouteRows };

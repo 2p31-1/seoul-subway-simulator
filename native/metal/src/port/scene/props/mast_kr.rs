@@ -91,7 +91,7 @@ fn foot(f: &mut Form, kind: Mast, near: bool) {
     let rib = [[r - 0.01, 0.], [out - 0.008, 0.], [out - 0.008, 0.03], [r - 0.01, RIB]];
     for i in 0..RIBS {
         let turn = i as f64 / RIBS as f64 * 2. * js::PI;
-        f.at([0., top, 0.], turn, |f| f.slab(METAL, STEEL, &rib, 0.006, 0.012));
+        f.at([0., top, 0.], turn, |f| f.slab(MATTE, STEEL, &rib, 0.006, 0.012));
         // An anchor bolt between two ribs, down into the concrete. A rib
         // turned by `turn` runs along +X, so the bolts share its angles.
         let (s, c) = js::sin_cos(turn + js::PI / RIBS as f64);
