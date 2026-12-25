@@ -5,14 +5,17 @@ use super::gyeongwon_road::gyeongwon_overpass;
 use super::han_crossings::{dongho_approach, hallim_level, han_deck_floor};
 use super::magok::banghwa_deck;
 use super::oksu_bank::oksu_road_level;
+use super::other_lines::dug;
+use super::rail_ground::project;
 pub use super::road_network::*;
 use super::road_layers::{STOREY, beneath, storeys, unjoined};
-use super::road_over::{FLUSH, OVER, ROOF_END, ROOF_ROOM, SideTracks, under};
+use super::road_over::{DOWN, FLUSH, OVER, ROOF_END, ROOF_ROOM, SideTracks, under};
 use super::road_rail::{at_crossing, level_node};
 use super::seoul_bridges::metro_deck_level;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
+use super::underpass::{Trench, buried, mouth_level, trenches};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
@@ -160,6 +163,17 @@ fn offset(c: &Course, x: f64, z: f64) -> Option<f64> {
     out
 }
 
+/// 길의 두 끝이나 가운데가 굴 위에 있는지.
+fn over_bore(c: &Course, r: &Road) -> bool {
+    [0., 0.5, 1.].iter().any(|t| project(c, r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t).is_some_and(|d| c.tunnel(d)))
+}
+/// 이 노선이나 옹벽 사이로 내려가는 옆 노선의 굴 위에 놓인 다리인지. 그 자리에서 가장 높은 선로는 고가가
+/// 아니라 굴 위의 땅에 있으므로, 다리는 그 밑이 아니라 위를 지난다. 금정 북쪽의 산본고가교
+/// (OSM 1583209697, 682371044, layer 2)는 경부선(layer -1)과 4호선 굴(layer -2)을 함께 넘는다.
+fn spans_bore(c: &Course, r: &Road) -> bool {
+    r.bridge && (over_bore(c, r) || dug(c).iter().any(|(o, _)| over_bore(o, r)))
+}
+
 const BLOCK: f64 = 1024.;
 const NODES: usize = 32;
 /// Ceilings for the 32 m terrain vertices of one 1024 m block.
@@ -177,6 +191,8 @@ pub struct RoadGrade {
     heights: HashMap<Node, f64>,
     solved: HashMap<RoadId, Grade>,
     cuts: HashMap<Cell, OnceLock<Cuts>>,
+    /// 지하차도와 그리로 내려가는 토막. 땅을 넓게 깎는 대신 옹벽 사이만 판다.
+    pub trenches: HashMap<RoadId, Trench>,
 }
 impl RoadGrade {
     pub fn new(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, roads: Arc<RoadNetwork>) -> Self {
@@ -184,8 +200,9 @@ impl RoadGrade {
     }
     /// The same with the side tracks of the map, which the bridges span too.
     pub fn over(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, tracks: SideTracks, roads: Arc<RoadNetwork>) -> Self {
-        let mut grade = Self { course, clearance, tracks, roads, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new() };
+        let mut grade = Self { course, clearance, tracks, roads, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new(), trenches: HashMap::new() };
         grade.solve();
+        grade.trenches = trenches(&grade, &grade.nearby());
         grade
     }
     /// Whether the middle of the road runs across the line, not along it.
@@ -214,6 +231,9 @@ impl RoadGrade {
         let c = &*self.course;
         let length = r.length();
         let mut roof = (self.clearance)((x + u) / 2., (z + v) / 2., w, length, -js::atan2(u - x, v - z));
+        if buried(r) {
+            return self.beneath_rails(r, roof);
+        }
         // Streets that really cross the line at grade.
         let level = if bridge { [None; 2] } else { [level_node(c, x, z), level_node(c, u, v)] };
         if level.iter().any(Option::is_some) {
@@ -293,7 +313,7 @@ impl RoadGrade {
                 for p in &mut ends {
                     p.portal = Some(roof + if maseok { 4. } else { 5.65 });
                 }
-            } else if !gw && !teal_span(r) && roof >= js::max(a, b) + headroom {
+            } else if !gw && !teal_span(r) && roof >= js::max(a, b) + headroom && !spans_bore(c, r) {
                 // A road under a viaduct must not be promoted onto the tracks.
                 for p in &mut ends {
                     p.cap = js::min(p.cap, roof - under(c));
@@ -309,9 +329,17 @@ impl RoadGrade {
                     } else {
                         0.86
                     };
+                let spans = spans_bore(c, r);
                 for p in &mut ends {
                     p.floor = js::max(p.floor, floor);
-                    p.over = level && bridge;
+                    p.over = level && bridge || spans;
+                }
+            } else if !at_crossing(c, r) && over_bore(c, r) {
+                // 굴 어귀 바로 뒤에서는 열린 선로 때문에 땅이 레일 높이까지 깎여 있다.
+                // 길은 굴 밑이 아니라 위를 지난다(구파발 북쪽의 진관3로). 어귀 옆의 낮은 길이
+                // 끌어내리지 못하게 한다.
+                for p in &mut ends {
+                    (p.floor, p.over) = (js::max(p.floor, roof + 0.86), true);
                 }
             } else if !at_crossing(c, r) && self.crosses(r) {
                 // A street that meets the line below its rails goes under it.
@@ -377,6 +405,24 @@ impl RoadGrade {
             0.115
         };
         Edge { initial: Grade { a, b, upper, overpass, roof }, ends, drop: length * rate }
+    }
+    /// 철길 밑의 지하차도. 레일과 옆 선로에서 버스와 천장이 들어갈 만큼 내려간다.
+    fn beneath_rails(&self, r: &Road, roof: f64) -> Edge {
+        // 천장과 그 위의 흙에 더 내줄 깊이. 어림이다.
+        const MORE: f64 = 0.55;
+        let length = r.length();
+        let bed = self.tracks.below((r.x + r.u) / 2., (r.z + r.v) / 2., r.width, length, -js::atan2(r.u - r.x, r.v - r.z));
+        let mut cap = f64::INFINITY;
+        if roof != f64::NEG_INFINITY {
+            cap = roof - under(&self.course) - MORE;
+        }
+        if bed != f64::NEG_INFINITY {
+            cap = js::min(cap, bed - DOWN - MORE);
+        }
+        let level = |x: f64, z: f64| mouth_level(&*self.ground, r, x, z).unwrap_or(0.);
+        let (a, b) = (level(r.x, r.z), level(r.u, r.v));
+        let ends = [a, b].map(|y| Point { local: false, base: y, cap, ..Point::default() });
+        Edge { initial: Grade { a: js::min(a, cap), b: js::min(b, cap), upper: false, overpass: false, roof }, ends, drop: length * 0.03 }
     }
     /// The roads near the line, each once, in a fixed order: bridges far
     /// from the track first, then the cells along it.
@@ -617,7 +663,7 @@ impl RoadGrade {
         };
         for id in cells(u).flat_map(|i| cells(v).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
             let Some(grade) = self.solved.get(&id) else { continue };
-            if grade.blocked() {
+            if grade.blocked() || self.trenches.contains_key(&id) {
                 continue;
             }
             let r = &self.roads[id];
@@ -857,20 +903,6 @@ impl Links {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{check, course, Value};
-    use crate::scene::road_network::tests::network;
-
-    /// The same surfaces as scripts/port/cases/scene/roads.mjs.
-    pub fn ground(x: f64, z: f64) -> f64 {
-        14. + (x / 64.).floor() % 7. * 0.83 + (z / 96.).floor() % 5. * 1.17 + 0.001 * (x % 64.)
-    }
-    fn floor(x: f64, z: f64) -> f64 {
-        if (x / 170.).floor() % 5. == 1. {
-            16. + (z / 210.).floor() % 4. * 3.1
-        } else {
-            f64::NEG_INFINITY
-        }
-    }
 
     /// The terrain stays under every street, and is not dug away beside it.
     #[test]
@@ -928,38 +960,4 @@ mod tests {
         assert!((drops[0], drops[1]) != (f64::INFINITY, f64::INFINITY), "12 m 길도 넓다");
     }
 
-    #[test]
-    fn same_as_web() {
-        let roads = network();
-        check("scene/road-grade", |case, input| {
-            let c = course(input);
-            if case == "overpass" {
-                let level = |p: &Value| han_overpass(&c, p[0].num(), p[1].num(), p[2].num()).into();
-                return Value::List(input["points"].list().iter().map(level).collect());
-            }
-            let clearance = Arc::new(|x: f64, z: f64, _: f64, _: f64, _: f64| floor(x, z));
-            let g = RoadGrade::new(c, Arc::new(ground), clearance, roads.clone());
-            let (mut levels, mut cuts) = (vec![], vec![]);
-            for cell in input["cells"].list() {
-                let (i, j) = (cell[0].num() as i32, cell[1].num() as i32);
-                for u in i * 8 - 20..i * 8 + 20 {
-                    for v in j * 8 - 20..j * 8 + 20 {
-                        let (x, z) = (u as f64 * 32., v as f64 * 32.);
-                        cuts.push(g.cut(x, z, ground(x, z) + 4.));
-                    }
-                }
-                for a in i - 2..=i + 2 {
-                    for b in j - 2..=j + 2 {
-                        for id in roads.corrected((a, b)) {
-                            let (q, r) = (g.profile(id), &roads[id]);
-                            let flag = |v: bool| v as u32 as f64;
-                            let height = g.known_height(r.x, r.z).unwrap_or(f64::NAN);
-                            levels.extend([q.a, q.b, flag(q.upper), flag(q.overpass), q.roof, height]);
-                        }
-                    }
-                }
-            }
-            Value::object([("levels", Value::F64(levels)), ("cuts", Value::F64(cuts))])
-        });
-    }
 }

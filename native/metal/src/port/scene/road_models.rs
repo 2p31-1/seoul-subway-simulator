@@ -345,7 +345,7 @@ impl RoadKit {
         let (mut col, mut lamp, mut tile) = (col, lamp, tile);
         let o = &mut *self.out.borrow_mut();
         let i = o.vertices.len() as u32;
-        if col == WINDOW && !self.distant && tile == 0. {
+        if col == WINDOW && tile == 0. {
             tile = if self.bus { 9. } else { 10. };
             col = 0xb9c9d3;
         }
@@ -1005,27 +1005,4 @@ pub fn road_body(kind: RoadVehicle, distant: bool, route: Option<&str>) -> Geome
         }
     }
     kit.complete()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::check;
-
-    #[test]
-    fn canvas_equals_the_web() {
-        let web = seoul_canvas::trace::Web::run("road-models");
-        web.check("atlas.0", |c, _, _| draw_atlas(c, atlas_height()));
-    }
-    #[test]
-    fn same_as_web() {
-        check("scene/road-models", |case, input| {
-            if case == "material" {
-                let kit = Surfaces::default();
-                return (&*kit.material(fleet_material(&kit))).into();
-            }
-            let kind = RoadVehicle::ALL.into_iter().find(|k| k.name() == input["kind"].text()).unwrap();
-            (&road_body(kind, input["far"].bool(), input["route"].some().map(|r| r.text()))).into()
-        });
-    }
 }

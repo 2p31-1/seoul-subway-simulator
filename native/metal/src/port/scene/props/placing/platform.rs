@@ -1,6 +1,7 @@
 //! Small things of the platforms that photographs show and the station files
 //! did not have. The stations ask here whether to place them.
 
+pub(crate) mod ends;
 mod more;
 use super::super::platform_korail::{self as kit, Kind};
 use super::super::{Frame, Mat};
@@ -349,6 +350,7 @@ pub(crate) fn machine_row(b: &Batch, stop: &str, d: f64, x: f64, s: f64, floor: 
         let (half, mid) = (paint.len() as f64 * 0.62, if paint.len() == 1 { d - 0.62 } else { d });
         draw_booth(b, [mid - half, mid + half], x, floor, s, &booth);
     }
+    ends::pay_unit(b, stop, d, x, s, floor, paint.len());
     true
 }
 
@@ -403,8 +405,20 @@ impl<'a> Columns<'a> {
         found
     }
 }
+/// For the roofs that bring columns of their own: puts the things at those that
+/// were noted while the station was drawn, platform by platform.
+pub(crate) fn at_uprights(b: &Batch, stop: &str, access: f64, platforms: &[[f64; 2]]) {
+    let mut noted = b.uprights.take();
+    for [left, right] in platforms.iter().copied().chain([[f64::NEG_INFINITY, f64::INFINITY]]) {
+        let mut columns = Columns::new(b, stop, access);
+        for [d, x, r, floor] in noted.extract_if(.., |u| u[1] > left && u[1] < right) {
+            columns.add(Column { d, x, r, floor });
+        }
+    }
+}
 impl Drop for Columns<'_> {
     fn drop(&mut self) {
+        ends::louvres(self);
         let (b, stop) = (self.b, self.stop);
         let c = &b.course;
         let Some(fit) = fit(&c.line.code, stop) else { return };
@@ -483,7 +497,9 @@ fn telephone(f: &Frame<'_>, r: f64, double: bool, stop: &str) {
         "110" | "K250" | "K260" | "K315" | "K325" | "K335" => Some(0xb8302c),
         _ => None,
     };
-    if matches!(stop, "P123" | "P134" | "P129" | "100") {
+    if stop == "P138" {
+        ends::emergency_post(f);
+    } else if matches!(stop, "P123" | "P134" | "P129" | "100") {
         // Galmae (#38415), Gapyeong (#511): three red cells on a steel stand
         // against the column. Those of Cheonmasan and Soyosan stand on their own.
         f.block(0., 1.02, 0.1, 0.44, 2.04, 0.18, 0xa3a8aa);
@@ -633,6 +649,10 @@ fn camera(b: &Batch, d: f64, x: f64, y: f64, top: f64, way: f64) {
 pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) -> bool {
     let (door, plate) = match stop {
         _ if bare() => return false,
+        "K130" => {
+            low_wall(b, d, way, [left, right], floor);
+            return true;
+        }
         "K114" | "K119" | "120" => (true, true),
         "K126" => (true, false),
         "K124" | "114" => (false, true),
@@ -671,15 +691,31 @@ pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [
     }
     if plate {
         let [p, q] = spans[spans.len() - 1];
-        let (x, wide) = ((p + q) / 2., js::min(0.9, q - p - 0.2));
-        let high = wide * 0.7 / 0.9;
-        b.box_(Mat::PAINT, d - way * 0.04, x, floor + 0.68, wide, high, 0.012, 0xf1f1ee);
-        if !WEB_LOOK {
-            let yaw = if way > 0. { 0. } else { js::PI };
-            b.face(mat("no-entry"), d - way * 0.049, x, floor + 0.68, wide, high, yaw, 0xffffff, 0.);
+        no_entry(b, d - way * 0.04, way, (p + q) / 2., floor + 0.68, js::min(0.9, q - p - 0.2));
+        if stop == "K119" {
+            ends::yellow_plate(b, d - way * 0.04, way, (p + q) / 2., floor + 0.68, js::min(0.9, q - p - 0.2), q - p);
         }
     }
     true
+}
+/// The white plate, `wide` across, read from the platform.
+fn no_entry(b: &Batch, d: f64, way: f64, x: f64, y: f64, wide: f64) {
+    let high = wide * 0.7 / 0.9;
+    b.box_(Mat::PAINT, d, x, y, wide, high, 0.012, 0xf1f1ee);
+    if !WEB_LOOK {
+        let yaw = if way > 0. { 0. } else { js::PI };
+        b.face(mat("no-entry"), d - way * 0.009, x, y, wide, high, yaw, 0xffffff, 0.);
+    }
+}
+/// Yangsu (#427) has a low wall of concrete across the end, with the white
+/// plate on it and no railing. Its height and depth are estimates.
+fn low_wall(b: &Batch, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) {
+    const HIGH: f64 = 0.8;
+    let (x, w) = ((left + right) / 2., right - left - 0.1);
+    placed("gate", d, x);
+    b.box_(Mat::CEMENT, d, x, floor + HIGH / 2., w, HIGH, 0.2, 0xa9a69c);
+    b.box_(Mat::CEMENT, d, x, floor + HIGH + 0.02, w, 0.04, 0.26, 0xb6b2a7);
+    no_entry(b, d - way * 0.108, way, x, floor + 0.45, 0.66);
 }
 /// Sindorim closes its platforms with a tiled wall as high as a railing and
 /// a low steel frame with hoops on it (#23770, #51284). Heights are

@@ -45,13 +45,13 @@ pub struct Shared {
     /// 정차 위치가 줄기의 역 가운데와 다르다. 거리를 역이 아니라 가까운 점에서 맞춘다.
     pub own_stops: bool,
     /// 줄기를 떠난 뒤 자기 선형으로 옮겨 가는 길이. 두 점열이 거기서 같으면 짧아도 된다.
-    pub taper: f64,
+    pub taper: [f64; 2],
     /// 줄기 옆을 달리면서 자기 대피선이 따로 있는 역의 이름.
     pub loops: &'static [&'static str],
 }
 impl Shared {
     pub const fn new(key: &'static str, on: &'static str, from: &'static str, to: &'static str) -> Self {
-        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false, taper: TAPER, loops: &[] }
+        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false, taper: [TAPER; 2], loops: &[] }
     }
     pub const fn beside(self, roads: Roads) -> Self {
         Self { roads, ..self }
@@ -69,6 +69,10 @@ impl Shared {
         Self { own_stops: true, ..self }
     }
     pub const fn taper(self, taper: f64) -> Self {
+        Self { taper: [taper; 2], ..self }
+    }
+    /// 처음과 끝에서 옮겨 가는 길이가 다를 때. 분기기마다 번수가 다르다.
+    pub const fn tapers(self, taper: [f64; 2]) -> Self {
         Self { taper, ..self }
     }
     /// 역은 따로 있고 사이의 선로만 함께 쓰는가.
@@ -121,7 +125,8 @@ impl On {
         if at < -MARGIN || at > self.course.length + MARGIN {
             return 0.;
         }
-        1. - smoothstep(0., self.row.taper, js::max(self.from - d, d - self.to))
+        let [first, last] = self.row.taper;
+        js::min(1. - smoothstep(0., first, self.from - d), 1. - smoothstep(0., last, d - self.to))
     }
     /// 달리는 선로와 반대 선로. 줄기의 배치 좌표.
     fn roads(&self, d: f64) -> [f64; 2] {
@@ -213,7 +218,7 @@ pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     // 수인분당선의 하행은 청량리를 나와 경의중앙선 하행을 건너 상행으로 옮겨 간다. 상행은 그 건너는
     // 자리에서 단선이 될 때까지 경의중앙선의 하행을 그대로 달리므로, 옮겨 가는 하행에서 그 선로까지 잰다.
     if c.line.shared && c.line.code == "Kd" && c.nearest(d).stop.name == "청량리" {
-        return js::max(0., on.across(c, d, |at| (on.row.roads)(&on.course, at)[1]));
+        return js::max(0., on.across(c, d, |at| on.roads_at(at)[1]));
     }
     mix(own(), gap, w)
 }
@@ -221,11 +226,21 @@ pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
 pub fn keeps_loop(c: &Course, name: &str) -> bool {
     c.track.trunks.iter().any(|on| on.row.loops.contains(&name))
 }
+/// 가까운 역의 두 대피선이 모두 분기기로 끝난 뒤인가.
+fn past_toes(c: &Course, d: f64) -> bool {
+    let s = c.nearest(d);
+    let side = if d < s.d { -1. } else { 1. };
+    s.siding.is_some() && [turnout_end, far_turnout_end].iter().all(|end| side * (d - end(c, s, side)) > 0.)
+}
 /// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
 pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     let [x, up] = on.roads(d);
     let (trunk, at) = (&on.course, on.at(d));
+    // 줄기를 떠나 자기 분기기까지 지나면, 줄기의 본선은 이 노선의 대피선이 아니라 옆 노선의 선로다.
+    if x != 0. && w < 1. && on.row.loops.is_empty() && crate::seoul::map::uneven(&c.line) && past_toes(c, d) {
+        return own();
+    }
     let siding = if x != 0. {
         on.looped(c, d, on.across(c, d, |_| 0.), &own)
     } else if on.row.between() || lone_road(trunk.nearest(at)) != Some(2) || js::abs(up - gap_at(trunk, at)) < 1e-6 {
@@ -234,7 +249,16 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
         // 돌아오는 열차가 줄기의 셋째 선로에 서면, 이 열차에게는 줄기의 상행 선로가 셋째다.
         (up - gap_at(trunk, at)) * on.turn(c, d)
     };
-    if w == 1. { siding } else { mix(own(), siding, w) }
+    // 몇 미터 만에 줄기를 떠나는 곳은 지도의 선로가 바로 이어받는 이음매다. 거기서 대피선을 옮기면 옆으로 미끄러진다.
+    const JOINT: f64 = 10.;
+    let short = on.row.taper[usize::from(d > on.to)] < JOINT;
+    if w == 1. || short && w >= 0.5 {
+        siding
+    } else if short {
+        own()
+    } else {
+        mix(own(), siding, w)
+    }
 }
 /// 옆 선로를 달리는 열차에서 줄기의 반대 선로까지. 줄기의 선로를 달리면 None.
 /// `own`은 줄기가 없을 때 반대 방향의 대피선이고, 자기 대피선이 있는 역에서 쓴다.
@@ -512,6 +536,25 @@ pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
                 own.platform_depth = there.platform_depth;
                 own.elevation_source = there.elevation_source.clone();
             }
+        }
+        // 굴 입구의 비율은 정차 노드 사이에서 잰 것이라, 역의 가운데에서 자른 구간에는 맞지 않는다.
+        if !row.between() && first < last {
+            // 줄기와 다른 높이로 달리는 곳(서울 급행의 대방 지하차도)의 입구는 제 것이다.
+            let split = |d: f64| {
+                let [at, lay] = [d + shift, course.place(d + shift, 0., 0.).y];
+                (row.levels)(&course, at).is_some_and(|y| js::abs(y[0] - lay) > 1.5)
+            };
+            let limit = |inside: f64, own: f64| track.zones.iter().find(|q| q[1] == inside).map_or(own, |q| q[2]);
+            let mouths: Vec<[f64; 3]> = course
+                .track
+                .zones
+                .iter()
+                .map(|q| [q[0] - shift, q[1], limit(q[1], q[2])])
+                .filter(|q| q[0] > a && q[0] < z && !split(q[0]))
+                .collect();
+            track.zones.retain(|q| q[0] <= a || q[0] >= z || split(q[0]));
+            track.zones.extend(mouths);
+            track.zones.sort_by(|p, q| p[0].total_cmp(&q[0]));
         }
         let far = |edge: bool, reach: f64| if edge && !row.between() { f64::INFINITY } else { reach };
         track.trunks.push(On {

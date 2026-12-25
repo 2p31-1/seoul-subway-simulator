@@ -224,6 +224,17 @@ pub fn island_slabs(c: &Course, st: &Platform) -> Vec<other_lines::Slab> {
     let slab = |row: &Island| beyond(c, &st.stop.name, row.of.as_ref()?, row.right - row.left);
     islands(&c.line, &st.stop.code).iter().filter_map(slab).collect()
 }
+/// The middle of another line's island, where a mast at `x` would stand on it or in its doors.
+/// There it clears both faces. Which masts really stand on these islands is not surveyed: an estimate.
+pub fn island_middle(c: &Course, d: f64, x: f64) -> Option<f64> {
+    // Half a footing and the room in front of the doors.
+    const ROOM: f64 = 0.5;
+    let on = |slab: other_lines::Slab| {
+        let ([a, z], [l, r]) = (slab.ends(), slab.at(d));
+        (d >= a - 1. && d <= z + 1. && x > l - ROOM && x < r + ROOM).then_some((l + r) / 2.)
+    };
+    island_slabs(c, c.nearest(d)).into_iter().find_map(on)
+}
 /// Centre line of a neighbouring track between `a` and `z`.
 pub struct Neighbour {
     pub a: f64,
@@ -379,7 +390,19 @@ pub fn on_neighbour(c: &Course, d: f64, x: f64, y: f64) -> bool {
 /// Axis of a neighbouring track whose trains would brush a mast at `x`.
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     let roads = neighbour_roads(c, d - 0.1, d + 0.1);
-    roads.iter().map(|r| r.axis(c, d)).chain(joins_beside(c, d)).find(|r| js::abs(r - x) < BRUSH)
+    let merging = if c.line.shared { merging_roads(c, d) } else { vec![] };
+    roads.iter().map(|r| r.axis(c, d)).chain(joins_beside(c, d)).chain(merging).find(|r| js::abs(r - x) < BRUSH)
+}
+/// The roads of other lines that run into the player's own just before or after `d`. Their
+/// drawing stops where the rails would lie on each other, but their trains go on.
+fn merging_roads(c: &Course, d: f64) -> Vec<f64> {
+    const POINTS: f64 = 25.;
+    let own = |d: f64, x: f64| js::min(js::abs(x), js::abs(x - gap_at(c, d))) < 1.7;
+    let end = |r: Neighbour| {
+        let near = [r.a, r.z].into_iter().filter(|at| js::abs(at - d) < POINTS - 0.1 && (*at - d) * (r.a + r.z - 2. * at) >= 0.);
+        near.map(|at| r.axis(c, at) + if js::abs(r.axis(c, at)) < 1.7 { 0. } else { gap_at(c, d) - gap_at(c, at) }).find(|x| own(d, *x))
+    };
+    neighbour_roads(c, d - POINTS, d + POINTS).into_iter().filter(|r| js::abs(r.rise(c, (r.a + r.z) / 2.)) < LEVEL).filter_map(end).collect()
 }
 /// Half a train and half a mast with the room between them.
 const BRUSH: f64 = 1.98;
@@ -393,12 +416,12 @@ pub fn mast_beside(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> Opti
     if !c.line.code.starts_with("K1") {
         return None;
     }
+    let base = portal_level(c, d, rails);
     let mut level = rails.to_vec();
-    level.extend([0., gap_at(c, d)]);
     level.extend(joins_beside(c, d));
     let mut away = vec![];
     for r in neighbour_roads(c, d - 0.1, d + 0.1) {
-        let up = r.rise(c, d);
+        let up = r.rise(c, d) - base;
         if js::abs(up) < LEVEL {
             level.push(r.axis(c, d));
         } else if (-6. ..8.).contains(&up) {
@@ -406,8 +429,9 @@ pub fn mast_beside(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> Opti
             away.push(r.axis(c, d));
         }
     }
-    for [axis, up] in open_roads(c, d).into_iter().flatten() {
-        if js::abs(up) < LEVEL { level.push(axis) } else { away.push(axis) }
+    let own = [[0., 0.], [gap_at(c, d), c.beside(d)]];
+    for [axis, up] in open_roads(c, d).into_iter().flatten().chain(own) {
+        if js::abs(up - base) < LEVEL { level.push(axis) } else { away.push(axis) }
     }
     let brushes = |roads: &[f64], x: f64| roads.iter().copied().find(|r| js::abs(r - x) < BRUSH);
     let mut x = x;
@@ -429,17 +453,30 @@ pub fn mast_beside(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> Opti
 /// between that road and the one before it.
 pub fn beam_end(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> Option<f64> {
     let last = rails.iter().copied().reduce(if side > 0. { js::max } else { js::min })?;
-    let mut roads: Vec<[f64; 2]> = rails.iter().map(|x| [*x, 0.]).collect();
+    let base = portal_level(c, d, rails);
+    let mut roads: Vec<[f64; 2]> = rails.iter().map(|x| [*x, base]).collect();
     roads.extend([[0., 0.], [gap_at(c, d), c.beside(d)]]);
     roads.extend(joins_beside(c, d).into_iter().map(|x| [x, 0.]));
     roads.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| [r.axis(c, d), r.rise(c, d)]));
     roads.extend(open_roads(c, d).into_iter().flatten());
     let within = |r: f64| (r - last) * side > 0.02 && (x + side * BRUSH - r) * side > 0.;
     // The beam hangs 6.4 m over its own rails and the arms under it at 5 m. The train takes up the first 4 m.
-    let high = roads.iter().filter(|[r, up]| within(*r) && (0.7..8.).contains(up)).map(|r| r[0]);
+    let high = roads.iter().filter(|[r, up]| within(*r) && (0.7..8.).contains(&(up - base))).map(|r| r[0]);
     let road = high.reduce(|p, q| if (q - p) * side < 0. { q } else { p })?;
     let inner = roads.iter().map(|[r, _]| (road - r) * side).filter(|t| *t > 0.02).reduce(js::min)?;
     (inner >= 3.4).then_some(road - side * inner / 2.)
+}
+/// The rails under a portal, measured from the player's: Line 1 also puts up portals over the mains
+/// that lie lower beside the ramp of its own down road.
+fn portal_level(c: &Course, d: f64, rails: &[f64]) -> f64 {
+    let on = |x: f64| rails.iter().any(|r| js::abs(r - x) < 0.02);
+    if on(0.) {
+        return 0.;
+    }
+    if on(gap_at(c, d)) {
+        return c.beside(d);
+    }
+    open_roads(c, d).into_iter().flatten().find(|[x, _]| on(*x)).map_or(0., |[_, up]| up)
 }
 /// Where a portal over `rails` has to open for higher roads that run between them, as the
 /// Gyeongui Line does through the yard north of Yongsan: the ends of the beams on both sides.
@@ -448,7 +485,8 @@ pub fn beam_gaps(c: &Course, d: f64, rails: &[f64]) -> Vec<[f64; 2]> {
     js::sort_by(&mut rails, |p, q| p - q);
     let others = neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| [r.axis(c, d), r.rise(c, d)]).collect::<Vec<_>>();
     let mains = open_roads(c, d).into_iter().flatten();
-    let high: Vec<f64> = others.into_iter().chain(mains).filter(|[_, up]| (0.7..8.).contains(up)).map(|r| r[0]).collect();
+    let base = portal_level(c, d, &rails);
+    let high: Vec<f64> = others.into_iter().chain(mains).filter(|[_, up]| (0.7..8.).contains(&(up - base))).map(|r| r[0]).collect();
     let gap = |pair: &[f64]| {
         let within = || high.iter().copied().filter(|x| *x > pair[0] + 0.02 && *x < pair[1] - 0.02);
         let (first, last) = (within().reduce(js::min)?, within().reduce(js::max)?);
@@ -459,6 +497,17 @@ pub fn beam_gaps(c: &Course, d: f64, rails: &[f64]) -> Vec<[f64; 2]> {
 /// The same for the express pair and the mains that Line 1 lays beside its own pair.
 pub fn mains_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     open_roads(c, d)?.into_iter().find(|[axis, up]| js::abs(axis - x) < 1.7 && js::abs(*up) < 1.5).map(|[axis, _]| axis)
+}
+/// The width of a bush at `x` of which no twig reaches the trains, up to `width`. The cards of a bush
+/// reach 0.77 of its drawn width from the root, and that is up to 1.22 times `width` (`seoul_facades::tree`). None where hardly anything would be left.
+pub fn bush_beside(c: &Course, d: f64, x: f64, width: f64) -> Option<f64> {
+    let level = |r: &Neighbour| js::abs(r.rise(c, d)) < 4.;
+    let others = neighbour_roads(c, d - 0.1, d + 0.1).into_iter().filter(level).map(|r| r.axis(c, d));
+    let open = open_roads(c, d).into_iter().flatten().filter(|[_, up]| js::abs(*up) < 4.).map(|[x, _]| x);
+    let own = [0., gap_at(c, d), siding_at(c, d), far_siding_at(c, d)];
+    let near = others.chain(open).chain(own).chain(joins_around(c, d)).fold(f64::INFINITY, |near, r| js::min(near, js::abs(r - x)));
+    let fit = js::min(width, (near - 1.65) / 0.95);
+    (fit > 0.6).then_some(fit)
 }
 /// Stretches of a trackside fence that stay clear of the neighbouring tracks.
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
@@ -500,6 +549,49 @@ pub fn hall_aprons(c: &Course, st: &Platform, aprons: &[Apron]) -> Vec<Apron> {
         js::sort_by(&mut out, |p, q| p.left - q.left);
     }
     out
+}
+/// Both sides of that building. It also crosses the road beyond the outermost island
+/// of the other line, as it crosses the player's own refuge tracks.
+pub fn hall_sides(c: &Course, st: &Platform, under: &[Apron], [lo, hi]: [f64; 2]) -> [f64; 2] {
+    let mut sides = [js::min_of(under.iter().map(|p| p.left).chain([lo])), js::max_of(under.iter().map(|p| p.right).chain([hi]))];
+    if one_hall(c, &st.stop.name) {
+        let between = |row: &&Island| row.of.as_ref().is_some_and(|of| of.left.is_some() && of.right.is_some());
+        for row in islands(&c.line, &st.stop.code).iter().filter(between) {
+            let Some(slab) = row.of.as_ref().and_then(|of| beyond(c, &st.stop.name, of, row.right - row.left)) else { continue };
+            let [left, right] = slab.at(st.d);
+            sides = [js::min(sides[0], left - 2. * st.edge), js::max(sides[1], right + 2. * st.edge)];
+        }
+    }
+    // At Cheongnyangni the piers, 0.7 m outside, would stand in the way of the Bundang trains.
+    if c.line.shared && matches!(&*c.line.code, "Kc" | "KcS" | "Kf" | "KfG") {
+        let roads: Vec<f64> = neighbour_roads(c, st.d - 0.1, st.d + 0.1).iter().map(|r| r.axis(c, st.d)).collect();
+        for (x, side) in sides.iter_mut().zip([-1., 1.]) {
+            while let Some(road) = roads.iter().find(|r| js::abs(*r - (*x + side * 0.7)) < 2.6) {
+                *x = road + side * 2.;
+            }
+        }
+    }
+    sides
+}
+/// The sides of a building over the tracks whose outer columns, 1.39 m beyond the span, clear the
+/// trains there: the refuge track runs along the back of the Gyeongchun platform at Cheongnyangni.
+pub fn clear_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> (f64, f64) {
+    const OUT: f64 = 1.39 + BRUSH;
+    let (mut left, mut right) = (lo, hi);
+    if st.stop.code != "K117" || !c.line.shared {
+        return (left, right);
+    }
+    for d in [-8., 0., 8.].map(|t| st.d + t) {
+        let own = [0., gap_at(c, d), siding_at(c, d), far_siding_at(c, d)];
+        for x in neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)).chain(own) {
+            if x < lo && lo - x < OUT {
+                left = js::max(left, x + OUT);
+            } else if x > hi && x - hi < OUT {
+                right = js::min(right, x - OUT);
+            }
+        }
+    }
+    (left, right)
 }
 /// The overbridge at Hoegi also crosses the nearer Line 1 track. Its outer pier
 /// stands on the platform between the two.

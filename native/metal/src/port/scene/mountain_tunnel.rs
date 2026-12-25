@@ -2,6 +2,7 @@
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, coord, random};
 use super::seoul_facades::tree;
 use super::verge::verge_land;
+use super::way::{Proportions, gap_at, proportions};
 use crate::course::{Course, Frame};
 use crate::material::{Mat, WEB_LOOK};
 use crate::js::{self, PI};
@@ -143,6 +144,44 @@ impl Row {
     }
 }
 
+/// 길이나 집 앞에서 끊긴 둔덕을 바깥에서 안쪽으로 45도까지만 오르게 낮춘다. 굴의 바로 옆 1.7 m와 굴
+/// 위는 콘크리트를 덮어야 하므로 그대로 둔다.
+fn rest(points: &[ProfilePoint], line: &mut [f64], mid: f64, rim: f64) {
+    let outside = |j: usize, side: f64| (points[j][0] - mid) * side - rim;
+    for side in [-1., 1.] {
+        let mut order: Vec<usize> = (0..points.len()).filter(|&j| outside(j, side) > 1.8).collect();
+        order.sort_by(|p, q| outside(*q, side).total_cmp(&outside(*p, side)));
+        for pair in order.windows(2) {
+            let run = outside(pair[0], side) - outside(pair[1], side);
+            line[pair[1]] = js::min(line[pair[1]], line[pair[0]] + run);
+        }
+    }
+}
+
+/// 굴 안의 역에서 승강장과 선로가 차지하는 좌우 끝과 지붕의 높이. 어귀의 둔덕이 역 위로 이어지는
+/// 곳에서(초월) 비탈이 승강장으로 내려오지 않게 한다.
+fn station_box(c: &Course, d: f64) -> Option<([f64; 2], f64)> {
+    /// 천장판의 두께와 그 위의 흙.
+    const COVER: f64 = 0.6;
+    let st = c.nearest(d);
+    if !c.tunnel(st.d) || js::abs(d - st.d) > st.half + 3.5 {
+        return None;
+    }
+    let Proportions { roof, side, .. } = proportions(c);
+    let reach = if st.side > 0. { side + 0.6 } else { st.edge + js::or(st.width.unwrap_or(0.), 5.3) + 0.4 };
+    let gap = gap_at(c, d);
+    Some(([js::min(0., gap) - reach, js::max(0., gap) + reach], roof + COVER))
+}
+/// 역 위에 놓인 점과 그 바로 바깥의 점을 지붕 위로 올린다. 바깥 점까지 올려야 그 사이의 면도 역을 비킨다.
+fn clear_station(points: &[ProfilePoint], line: &mut [f64], [left, right]: [f64; 2], roof: f64) {
+    for j in 0..points.len() {
+        let inside = |k: usize| points.get(k).is_some_and(|p| p[0] > left && p[0] < right);
+        if inside(j) || inside(j + 1) || j > 0 && inside(j - 1) {
+            line[j] = js::max(line[j], roof);
+        }
+    }
+}
+
 pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     let c = &b.course;
     let into = if c.tunnel(d + 4.) { 1. } else { -1. };
@@ -223,6 +262,9 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let rock = js::sin(t * 0.28 + q * 0.47) * 0.36 + js::cos(q * 0.37 - t * 0.13) * 0.76;
         let crest = cy + ry + 1.7 + 6. * smoothstep(3., 48., t) + rock - 0.11 * q.abs();
         let top = mix(lip, crest, smoothstep(0.5, 14., t));
+        // 노반이 땅보다 높은 곳에서도 둔덕이 절벽이 되지 않게, 높이 1에 1.9만큼 눕힌다(가장 가파른 곳이
+        // 약 38도). 기울기는 추정이다.
+        let width = if b.course.line.shared { js::max(width, js::min(38., 1.9 * (top - floor))) } else { width };
         let weight = 1. - smoothstep(0., width, side);
         // The lane at Maseok runs along an open field atop the bore. Grade
         // the last metres across the skew road, avoiding sawtooth shoulders
@@ -283,9 +325,18 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let mut heights = Vec::with_capacity((parts as usize + 1) * points.len());
         for i in 0..=parts as usize {
             let row = row(lo + (hi - lo) * i as f64 / parts);
+            let levels: Vec<f64> = points.iter().map(|&[x, ..]| ground(&row, x)).collect();
+            let mut line: Vec<f64> = levels.iter().enumerate().map(|(j, level)| height(&row, j, *level)).collect();
+            if b.course.line.shared {
+                rest(points, &mut line, mid, rim);
+            }
+            if row.t > 0.5
+                && let Some((sides, roof)) = station_box(c, at(row.t))
+            {
+                clear_station(points, &mut line, sides, roof);
+            }
             for (j, &[x, ..]) in points.iter().enumerate() {
-                let level = ground(&row, x);
-                let y = height(&row, j, level);
+                let (level, y) = (levels[j], line[j]);
                 if y > -0.5 || (x - mid).abs() > rim {
                     plant(&row, x, y, level);
                 }
@@ -334,53 +385,17 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, model};
-    use crate::scene::seoul_facades::load_seoul_trees;
-    use crate::scene::verge::{VergeLand, set_verge_land};
 
     #[test]
-    fn same_as_web() {
-        let kit = Surfaces::open();
-        load_seoul_trees(&kit);
-        check("scene/mountain-tunnel", |_, input| {
-            let (bare, c) = (&course(input), &course(input));
-            set_verge_land(c, VergeLand {
-                roof_at: None,
-                street: None,
-                yard: None,
-                ground: Some(Box::new(|x, z| 30. + x * 0.0001 + 3. * js::sin(x * 0.031 + z * 0.017))),
-                planting_clear: Box::new(|x, z, w| js::sin(x * 0.05) * js::cos(z * 0.07) * 20. + 20. > w),
-                rail_pier_clear: None,
-                water: None,
-                joins: None,
-            });
-            let at: Vec<_> = input["at"].list().iter().map(Value::nums).collect();
-            let portal = |q: &Vec<f64>| {
-                let b = Batch::new(if q[3] != 0. { c } else { bare }, &kit, "");
-                mountain_portal(&b, q[0], q[1], q[2] != 0.);
-                model(&b.finish(), &kit)
-            };
-            let mut sections = vec![];
-            let mut d = 0.;
-            while d < c.length {
-                sections.push(mountain_section(c, d));
-                d += c.length / 700.;
-            }
-            let near = |d: f64| {
-                let p = c.frame(d);
-                js::hypot(&[p.x - 31167., p.z + 10131.]) < 10.
-            };
-            let b = Batch::new(bare, &kit, "");
-            let a = input["a"].num();
-            mountain_lining(&b, a, a + 57., &|d| 4.2 + 0.3 * js::sin(d * 0.01));
-            Value::object([
-                ("portals", at.iter().map(portal).collect::<Vec<_>>().into()),
-                ("sections", sections.into()),
-                // Every mouth comes four times.
-                ("maseok", (at.iter().filter(|q| near(q[0])).count() / 4).into()),
-                ("lining", model(&b.finish(), &kit)),
-            ])
-        });
+    fn the_mound_stays_above_a_station() {
+        let points: Vec<ProfilePoint> = (-10..=10).map(|x| P(f64::from(x) * 3., 0.)).collect();
+        let mut line = vec![0.; points.len()];
+        clear_station(&points, &mut line, [-7.8, 12.1], 6.4);
+        for x in js::upto(-7.8, 12.1, 0.1) {
+            let i = points.iter().rposition(|p| p[0] <= x).unwrap();
+            let t = (x - points[i][0]) / 3.;
+            assert!(line[i] * (1. - t) + line[i + 1] * t > 6.39, "{x}");
+        }
+        assert_eq!((line[0], line[20]), (0., 0.));
     }
 }

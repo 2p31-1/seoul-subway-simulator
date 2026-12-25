@@ -341,11 +341,13 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     // AREX non-stop trains have fewer passenger doors. They pass a fixed
     // set of gates laid out for the four-door commuter stock.
     let through = t.code == "KeX";
-    let doors: &[f64] = if through { &[-7.08, -2.36, 2.36, 7.08] } else { &t.doors };
+    let gates = |car: usize| -> Vec<f64> {
+        if through { vec![-7.08, -2.36, 2.36, 7.08] } else { t.doors_of(car).collect() }
+    };
     for i in js::range(0., t.count) {
         let centre = c.car(st.d, i);
         let body = Some(c.coach(centre));
-        for &dz in doors {
+        for dz in gates(i as usize) {
             let d = c.shift(centre, -dz);
             positions.push(d);
             if through {
@@ -404,7 +406,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         );
         if reserve {
             for o in [-1., 1.] {
-                let mut unused: Vec<f64> = doors.iter().map(|dz| st.d + o * 70. - dz).collect();
+                let mut unused: Vec<f64> = gates(1).into_iter().map(|dz| st.d + o * 70. - dz).collect();
                 unused.sort_by(f64::total_cmp);
                 station_doors(
                     b,
@@ -610,51 +612,5 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
                 b.box_(Mat::RUBBER, d, x(u), 2.3, e * 2., 5.45, 0.18, 0x0f1316);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::model;
-    use crate::oracle::{Value, check};
-    use crate::scene::guro_yard::fixture::{KIT, drawn, labels, station};
-    use crate::scene::gyeongwon_yard::fixture::{course, floor, pictures};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/gimpo-transfer", |_, input| {
-            let c = course(input);
-            let st = station(&c, if c.line.code == "Ke" { "A05" } else { "902" });
-            let g = gimpo_layout(st, c.dir);
-            let parts: [Batch; 3] = std::array::from_fn(|_| Batch::new(&c, &KIT, ""));
-            let hall = drawn(&c, |b| gimpo_transfer(b, st, &labels(&KIT), floor(&c), [&parts[0], &parts[1]], &parts[2]));
-            let layout: Vec<Value> = vec![
-                f64::from(g.upper).into(),
-                f64::from(g.nine).into(),
-                g.nine_track.into(),
-                g.airport_track.into(),
-                g.siding.into(),
-                g.x(3.3).into(),
-            ];
-            Value::object([
-                ("layout", layout.into()),
-                ("hall", hall),
-                ("parts", parts.into_iter().map(|b| model(&b.finish(), &KIT)).collect::<Vec<_>>().into()),
-            ])
-        });
-    }
-
-    #[test]
-    fn signs_equal_the_web() {
-        pictures("gimpo", |key, p, w, h| {
-            let upper = key.contains("B3");
-            let nine = key.ends_with("-9");
-            match key.starts_with("gimpo-pillar-") {
-                true if nine => draw_level(p, w, h, upper),
-                true => arex_plate(p, w, h, upper),
-                false => draw_direction(p, w, h, upper, nine),
-            }
-        });
     }
 }

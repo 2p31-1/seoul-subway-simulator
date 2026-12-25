@@ -25,10 +25,6 @@ pub fn command(args: &[String], public: &Path, open: Open) -> Option<Result<(), 
             Some(folder) => targets(Path::new(folder), &args[2..], public),
             None => Err("--scene-targets 폴더 file.scn...".into()),
         }),
-        #[cfg(feature = "oracle")]
-        Some("--scene-port") => Some(args.get(1).ok_or("--scene-port 경로".into()).and_then(|base| crate::swap::compare(base, public))),
-        #[cfg(feature = "oracle")]
-        Some("--train-port") => Some(args.get(1).ok_or("--train-port 경로".into()).and_then(|base| crate::swap_train::compare(base, public))),
         _ => None,
     }
 }

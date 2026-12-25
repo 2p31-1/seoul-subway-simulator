@@ -193,7 +193,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         lamp(m, &S, s, b + 0.308, rear);
     }
     number(m, &S(0.013), b - 0.036, rear);
-    super::pilot::pilot(m, f, &S(0.012));
+    super::pilot::pilot(m, f, &S(0.015));
 }
 
 fn lamp<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, s: f64, y: f64, rear: bool) {

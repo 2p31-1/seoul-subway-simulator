@@ -63,6 +63,13 @@ impl Pit {
         let low = c.frame(mid).y + low;
         Self { corners, low, high: low + room, lid: None, turned }
     }
+    /// A hole of any depth.
+    pub fn over(mut corners: [[f64; 2]; 4]) -> Self {
+        if side(corners[0], corners[1], corners[2]) < 0. {
+            corners.reverse();
+        }
+        Self { corners, low: f64::NEG_INFINITY, high: f64::INFINITY, lid: None, turned: false }
+    }
     fn edges(&self) -> impl Iterator<Item = ([f64; 2], [f64; 2])> + '_ {
         (0..4).map(|i| (self.corners[i], self.corners[(i + 1) % 4]))
     }
@@ -147,6 +154,42 @@ pub fn pits(c: &Course, ground: impl Fn(f64, f64) -> f64) -> Vec<Pit> {
         }
     }
     out.retain(|pit| pit.lid.is_some() || pit.crossed(&ground));
+    out
+}
+
+/// How far from a portal the land may lie in the way of the trains: as far as an open cut
+/// climbs out of the ground at the steepest grade.
+const MOUTH: f64 = 320.;
+/// Length of one hole.
+const PIECE: f64 = 2.;
+/// Half the width of a train with its overhang on a curve and some room.
+const TRAIN_HALF: f64 = 2.05;
+/// Between the rails and the ceiling. Land above it lies on the tunnel.
+const TRAIN_ROOM: [f64; 2] = [-0.05, 4.7];
+/// Holes on both roads where the land lies in the way of the trains at the mouths of the
+/// tunnels. The vertices of the land are 32 m apart, so between one on the tunnel and one in
+/// the cut in front of it the land slopes down through the mouth.
+pub fn mouth_pits(c: &Course, portals: &[f64], ground: impl Fn(f64, f64) -> f64) -> Vec<Pit> {
+    let mut pieces: Vec<i64> = portals.iter().flat_map(|p| (js::floor((p - MOUTH) / PIECE) as i64)..=(js::floor((p + MOUTH) / PIECE) as i64)).collect();
+    pieces.sort_unstable();
+    pieces.dedup();
+    let mut out = vec![];
+    for a in pieces.into_iter().map(|i| i as f64 * PIECE) {
+        let mid = a + PIECE / 2.;
+        for (x, up) in [(0., 0.), (gap_at(c, mid), c.beside(mid))] {
+            let level = c.frame(mid).y + up;
+            // A little longer than the piece, or strips of land stay between them.
+            let blocked = (0..15).any(|i| {
+                let (along, across) = ((i / 5) as f64 / 2., (i % 5) as f64 / 2. - 1.);
+                let p = c.place(a + along * PIECE, (x + across * TRAIN_HALF) * c.layout_sign(mid), 0.);
+                (TRAIN_ROOM[0]..TRAIN_ROOM[1]).contains(&(ground(p.x, p.z) - level))
+            });
+            if blocked {
+                let sides = [x - TRAIN_HALF, x + TRAIN_HALF];
+                out.push(Pit::new(c, [a - 0.02, a + PIECE + 0.02], sides, up + TRAIN_ROOM[0], TRAIN_ROOM[1] - TRAIN_ROOM[0]));
+            }
+        }
+    }
     out
 }
 

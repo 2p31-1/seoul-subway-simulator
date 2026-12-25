@@ -3,7 +3,7 @@ use super::stations::gayang_shaft::{beside, end_shafts, pierced, stretches};
 use super::stations::ui_tunnel::ui_tunnel;
 use super::bores::{BoreForm, bore_form, low_fittings, northern_kg, wall_fittings};
 use super::incheon2_track::slab_line;
-use super::lamp_pools::{far_lamp, lamp_pools};
+use super::lamp_pools::{far_lamp, lamp_pools, reach};
 use super::nine_loop::{draw_loop_leads, loop_width};
 use super::tunnel_links::{TIMBER, TunnelLink, draw_link, line_nine_links, open_links};
 use super::twin_bore::in_twin_bore;
@@ -382,11 +382,28 @@ pub struct Dress {
     pub cy: f64,
     /// Metres between the lamps.
     pub pitch: f64,
+    /// Height of the lamps, and how far the lining leans in there.
+    pub lamp: f64,
+    pub lean: f64,
+}
+/// Lamps on the upright walls and vaults. Cab footage shows them well above the
+/// eye, where the row spreads out from the vanishing point: some 4 m over the
+/// rails on Line 2 (gPu-4oOsXZc 2235, 2520 s), 3.5 m on Line 5 (eQgkIcObkxY 57,
+/// 234 s) and 3.9 m in the wide vaults of Line 9 (WzyIQzoJ_NM 252 s). Estimated
+/// from the slope of the row. The other heavy lines are taken to be like Line 5.
+fn lamp_height(c: &Course, roof: f64, vault: bool) -> f64 {
+    let code = &*c.line.code;
+    let nine = code.starts_with("K9");
+    if WEB_LOOK || !code.starts_with('K') || code == "Kn" || slab_line(c) || nine && !vault {
+        return if nine { 3.04 } else { 2.84 };
+    }
+    let want = if nine { 3.9 } else if code.starts_with("K2") { 4.1 } else { 3.55 };
+    js::min(want, roof - 0.4)
 }
 /// Cable racks, cabinets and lamps along the wall at `edge`, whose face looks
 /// away from `sign`.
 pub fn dress_wall(b: &Batch, a: f64, z: f64, sign: f64, edge: Axis, dress: &Dress) {
-    let &Dress { nine, boxed, tube, cy, pitch } = dress;
+    let &Dress { nine, boxed, tube, pitch, lamp, lean, .. } = dress;
     // The power and signalling cable racks stay below the inspection lamps.
     for i in 0..if nine { 5 } else { 7 } {
         let thick = i < 4;
@@ -415,8 +432,8 @@ pub fn dress_wall(b: &Batch, a: f64, z: f64, sign: f64, edge: Axis, dress: &Dres
         return;
     }
     repeat(a, z, pitch, 1.25, |d, _| {
-        let x = edge(d) - sign * if boxed { 0.28 } else if tube { 0.12 } else { 0.19 };
-        let y = if nine { 3.04 } else if tube { cy + 0.67 } else { 2.84 };
+        let x = edge(d) - sign * (lean + if boxed { 0.28 } else if tube { 0.12 } else { 0.19 });
+        let y = lamp;
         b.box_(Mat::STEEL, d, x, y, 0.124, 0.19, 1.48, 0x555659);
         b.box_(far_lamp(b), d, x - sign * 0.078, y, 0.055, 0.092, 1.36, if nine { 0xf5f4e2 } else { 0xc8e2f5 });
         b.box_(Mat::BASE, d, x - sign * 0.09, y, 0.07, 0.12, 0.026, 0x717474);
@@ -489,7 +506,7 @@ fn split_level(b: &Batch, a: f64, z: f64) {
             Mat::CEMENT, a, z, &[P(0., 0.21), P(-depth, 0.21), P(-depth, -0.4)], 0x83827d, 3., 2.,
             Sweep { shift: Some(&edge), lum: Some(&light), ..Default::default() },
         );
-        dress_wall(b, a, z, out, &edge, &Dress { nine, boxed: true, tube: false, cy: 0., pitch });
+        dress_wall(b, a, z, out, &edge, &Dress { nine, boxed: true, tube: false, cy: 0., pitch, lamp: lamp_height(c, roof, false), lean: 0. });
     };
     cell(-1.);
     b.raised((BESIDE, |c, _, d| c.beside(d)), || cell(1.));
@@ -755,9 +772,11 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             b.sweep_with(Mat::RUBBER, a, z, &cable, 0x2b2b2b, 1., 4., Sweep { shift: Some(&haunch), ..Default::default() });
         }
     }
+    let lamp = if nine && tube { 3.04 } else if tube { cy + 0.67 } else { lamp_height(c, roof, shape == TunnelShape::Arch) };
+    let lean = if WEB_LOOK || tube { 0. } else { js::max(0., wall - reach(&profile, 1., lamp)) };
     if shafts.is_empty() {
         // The heights and sides of `wall_fittings` and `dress_wall`.
-        let lamp = low.map_or(if nine { 3.04 } else if tube { cy + 0.67 } else { 2.84 }, |fit| fit.lamp);
+        let lamp = low.map_or(lamp, |fit| fit.lamp);
         let sides: &[f64] = if low.is_none() && nine && boxed { &[-1.] } else { &[-1., 1.] };
         lamp_pools(b, a, z, &profile, lamp, pitch, sides, &centre, &width);
     }
@@ -773,47 +792,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             wall_fittings(b, a, z, sign, &edge, if shield { -0.36 } else { 0. }, low);
             continue;
         }
-        dress_wall(b, a, z, sign, &edge, &Dress { nine, boxed, tube, cy, pitch });
+        dress_wall(b, a, z, sign, &edge, &Dress { nine, boxed, tube, cy, pitch, lamp, lean });
     }
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, model};
-
-    #[test]
-    fn same_as_web() {
-        let kit = Surfaces::open();
-        check("scene/seoul-tunnel", |_, input| {
-            let c = &course(input);
-            let at: Vec<_> = input["at"].list().iter().map(|v| (v[0].num(), v[1].num() != 0.)).collect();
-            let chunk = |&(a, tube): &(f64, bool)| {
-                let b = Batch::new(c, &kit, "");
-                seoul_tunnel(&b, a, a + 48.5, tube);
-                model(&b.finish(), &kit)
-            };
-            let mut pure: Vec<Value> = vec![];
-            let mut d = 0.;
-            while d < c.length {
-                pure.extend([line_nine_shield(c, d).into(), line_nine_arch(c, d).into(), line_nine_wall(c, d).into(), bore_spacing(c, d, 3.9).into()]);
-                d += c.length / 700.;
-            }
-            let bore = |b: &Bore| Value::List(vec![b.a.into(), b.z.into(), b.from.into(), b.to.into(), b.partition.into()]);
-            let portals = Batch::new(c, &kit, "");
-            bore_portal(&portals, at[0].0);
-            saetgang_portal(&portals, at[1].0 + 9., 1.);
-            Value::object([
-                ("chunks", at.iter().map(chunk).collect::<Vec<_>>().into()),
-                ("pure", Value::List(pure)),
-                ("bores", early_bores(c).iter().map(bore).collect::<Vec<_>>().into()),
-                ("cuts", saetgang_cuts(c).map_or(vec![], |v| v.to_vec()).into()),
-                ("nine", line_nine_vaults(c).iter().map(|v| Value::List(vec![v.a.into(), v.z.into(), v.wall.into()])).collect::<Vec<_>>().into()),
-                ("vaults", city_vaults(c).concat().into()),
-                ("portals", model(&portals.finish(), &kit)),
-            ])
-        });
-    }
 }

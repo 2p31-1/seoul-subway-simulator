@@ -47,9 +47,11 @@ impl Desk<'_, '_> {
         let Window { width, height, .. } = self.w;
         let size = (0.012 * width).clamp(12., 16.);
         let t = Type::new(size, 400., PAPER).line(1.5);
+        // In a low window the panel to drive with reaches up beside them.
+        let beside = if self.w.flat() && !small { 2. * (self.w.console().0 + self.w.pad() + 6.) } else { 0. };
         let style = Style {
             size: [Length::MaxContent, Auto],
-            max: [Px((0.78 * width).min(40. * size)), Auto],
+            max: [Px((0.78 * width).min(40. * size).min(width - beside)), Auto],
             text_align: Align::Center,
             wrap: Wrap::WordsAnywhere,
             ..PANEL.pad(sides(8., 14.)).text(t)

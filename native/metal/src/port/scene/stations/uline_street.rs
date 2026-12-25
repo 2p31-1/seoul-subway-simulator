@@ -21,7 +21,7 @@ const MAPPED: [&str; 3] = ["U110", "U113", "U117"];
 
 fn plate(b: &Batch, st: &Platform, exit: u8, pole: bool) -> Mat {
     const EXIT: &str = "출입구";
-    let name_of_key = format!("U Line {}{exit} {}", if pole { "pole " } else { "exit " }, st.stop.code);
+    let name_of_key = format!("uline {}{exit} {}", if pole { "pole " } else { "exit " }, st.stop.code);
     let key = mat(&name_of_key);
     if !b.kit.has(key) {
         let name = st.stop.name.replacen("경전철", "", 1);
