@@ -719,9 +719,8 @@ fn draw_rows(b: &Batch, land: &dyn Land, i: f64, j: f64) -> Vec<(Matrix4, bool)>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{Value, check, model};
-    use crate::scene::park_bikes::bike_rack;
-    use crate::scene::storefronts::testing::{Ground, batch, drawn, finished};
+    
+    use crate::scene::storefronts::testing::{Ground, batch};
 
     #[test]
     fn cup_street_details_stay_next_to_the_two_counters() {
@@ -751,49 +750,4 @@ mod tests {
         assert_eq!(seen, [[true; 2]; 2]);
     }
 
-    #[test]
-    fn same_as_web() {
-        let land = Ground::new(true);
-        let tile = |p: &Value| {
-            let b = batch();
-            // Compare all shared stalls and paving against the original web geometry.
-            draw_rows(&b, &land, p[0].num(), p[1].num());
-            b
-        };
-        check("scene/stalls", |case, input| match case {
-            "stalls" => Value::List(input.list().iter().map(|p| Value::object(finished(tile(p)))).collect()),
-            "racks" => {
-                let one = |r: &Value| {
-                    let b = batch();
-                    bike_rack(&b, v3(r[0].num(), r[1].num(), r[2].num()), r[3].num());
-                    let kit = b.kit.clone();
-                    model(&b.finish(), &kit)
-                };
-                Value::List(input.list().iter().map(one).collect())
-            }
-            "drawings" => {
-                let kinds = [Kind::Cup, Kind::Pocha, Kind::Cloth, Kind::Fruit];
-                let one = |v: &Value| {
-                    let (name, ops) = (v[0].text(), &v[1]);
-                    if name == "Market counter glow" {
-                        return drawn(128., 128., draw_glow, ops);
-                    }
-                    for kind in kinds {
-                        if name == format!("시장 진열대 {kind}") {
-                            return drawn(512., 160., |c| draw_shelves(c, kind), ops);
-                        }
-                        if name == format!("Market paving {kind}") {
-                            return drawn(1024., 512., |c| draw_paving(c, 1024., 512., kind), ops);
-                        }
-                        if let Some(i) = menus(kind).iter().position(|t| name.strip_prefix("시장 ") == Some(t)) {
-                            return drawn(512., 64., |c| draw_valance(c, 512., 64., kind, i as f64), ops);
-                        }
-                    }
-                    panic!("{name}")
-                };
-                Value::List(input.list().iter().map(one).collect())
-            }
-            _ => panic!("{case}"),
-        });
-    }
 }

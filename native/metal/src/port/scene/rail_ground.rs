@@ -1,9 +1,10 @@
 //! `src/scene/rail-ground.ts`.
 use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::stations::bridge_hall::under_hall_reach;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
-use super::stations::neighbour::neighbour_roads;
+use super::stations::neighbour::{Neighbour, neighbour_roads};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
@@ -501,7 +502,10 @@ static BANK: LazyLock<Material> = LazyLock::new(|| {
 });
 pub fn bank_surface(b: &Batch) -> Mat {
     if !b.kit.has(RAIL_BANK) {
-        b.kit.set("rail-bank", BANK.clone());
+        b.kit.set("rail-bank", super::season::grass(BANK.clone()));
+        if !crate::material::WEB_LOOK {
+            b.kit.edit(RAIL_BANK, true, |m| *m = super::season::grass(m.clone()));
+        }
     }
     RAIL_BANK
 }
@@ -513,10 +517,14 @@ fn light(d: f64, x: f64, _y: f64) -> f64 {
 /// down over a neighbouring road below it. A retained foot stands there instead. Roads less
 /// than `top` below are left to the shoulder.
 fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>, profile: &'a [ProfilePoint], top: f64) -> impl Fn(f64) -> f64 + 'a {
-    let roads = if c.line.shared { neighbour_roads(c, a, z) } else { vec![] };
+    const PAST: f64 = 5.;
+    let roads = if c.line.shared { neighbour_roads(c, a - PAST, z + PAST) } else { vec![] };
     move |d| {
         let mut f = 1.;
-        let others = roads.iter().filter(|r| d >= r.a && d <= r.z).map(|r| [r.axis(c, d), r.rise(c, d)]);
+        // One more step of the sweep past the mouth of a bore, or the slope spreads out before it.
+        let here = |r: &&Neighbour| d >= r.a - PAST && d <= r.z + PAST;
+        let others = roads.iter().filter(here).map(|r| js::max(r.a, js::min(r.z, d))).zip(roads.iter().filter(here));
+        let others = others.map(|(at, r)| [r.axis(c, at), r.rise(c, at)]);
         let mains = c.line.shared.then(|| open_roads(c, d)).flatten().into_iter().flatten();
         for [road, up] in others.chain(mains) {
             // Roads in a bore lie under the slope.
@@ -555,6 +563,9 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     // let the grassy slope spread out again as the path turns away.
     let wall = st.filter(|st| st.stop.code == "K113" && (mid - st.d) * c.dir > 0. && (mid - st.d) * c.dir < 440.);
     if wall.is_none() && verge(b, a, z, side, outer, false) {
+        return true;
+    }
+    if super::stations::jungang_rooms::bank_beside_hall(c, wall, [a, z], &|u, v| suburban_bank(b, u, v, side, outer)) {
         return true;
     }
     let squeeze = wall.map(|st| {
@@ -951,6 +962,8 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         None => east_girders(b, a, z, left, right),
         _ => {}
     }
+    // The walls of a ticket hall below carry the deck over it.
+    let room = platform.and_then(|p| under_hall_reach(c, p));
     let mid = (a + z) * 0.5;
     let deck = rail_decks(c).iter().find(|p| mid >= p.a && mid < p.z).copied();
     for d in [a, z] {
@@ -979,6 +992,9 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         }
         let Some(PierSite { d, posts }) = rail_pier_site(c, at, &centre, &[0.]) else { continue };
         if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) || under_truss(c, d) {
+            continue;
+        }
+        if room.is_some_and(|[u, v]| d > u - 1.2 && d < v + 1.2) {
             continue;
         }
         let x = centre(d);

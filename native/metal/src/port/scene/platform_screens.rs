@@ -206,6 +206,22 @@ fn matrix(p: &Pen) {
         p.fill_rect(0., j, 1280., 1.6);
     }
 }
+/// Hour and minute, on every other pair of pages while no train is near.
+/// Korail lamps show only the time then (386 Maseok, 280 Gwanak, 282 Myeonghak,
+/// 3029 Neunggok, 32689 Oksu). How often it alternates is an estimate.
+fn idle_clock(d: &BoardDisplay) -> Option<(&str, &str)> {
+    let idle = !d.here && !d.arriving && (d.marker.is_none() || d.minutes > 3.);
+    if !idle || js::floor(d.page / 2.) % 2. == 0. {
+        return None;
+    }
+    let (hour, minute) = d.now.split_once(':')?;
+    // 32689 has "7", without a zero in front.
+    Some((hour.strip_prefix('0').unwrap_or(hour), minute.get(..2)?))
+}
+/// "17" as "1 7".
+fn wide(digits: &str) -> String {
+    digits.chars().map(String::from).collect::<Vec<_>>().join(" ")
+}
 pub struct PlatformScreen {
     pub style: &'static str,
     /// One panel, without a second for advertising.
@@ -343,6 +359,16 @@ impl PlatformScreen {
             String::new()
         };
         rect(p, 0., 0., 1280., 360., hex(0x1d1b19), 0.);
+        if let Some((hour, minute)) = idle_clock(d) {
+            rail_text(p, "현재시간", 320., 105., 100., LIME, 410.);
+            // The digits stand wide apart, as on 386 and 32689.
+            let (hour, minute) = (wide(hour), wide(minute));
+            for (words, x, size, color) in [(&*hour, 378., 176., ORANGE), ("시", 589., 96., RED), (&*minute, 797., 176., ORANGE), ("분", 1005., 96., RED)] {
+                rail_text(p, words, x, if size < 100. { 258. } else { 242. }, size, color, 250.);
+            }
+            matrix(p);
+            return;
+        }
         let y = if two { 97. } else { 67. };
         rail_text(p, tr("This train", "이번열차"), 271., y, if two { 98. } else { 91. }, LIME, 455.);
         rail_text(p, ":", 524., y, 94., LIME, 56.);
@@ -1086,5 +1112,22 @@ impl PlatformScreen {
             rect(p, if swapped { 631. } else { -9. }, 0., 18., 360., hex(0x14171b), 0.);
         }
         p.restore();
+    }
+}
+
+#[cfg(test)]
+mod clock_tests {
+    use super::*;
+
+    #[test]
+    fn korail_lamps_show_the_time_between_trains() {
+        let far = |page: f64| BoardDisplay { page, now: "07:39".into(), minutes: 9., marker: Some(2.), ..BoardDisplay::default() };
+        assert_eq!(idle_clock(&far(0.)), None);
+        assert_eq!(idle_clock(&far(2.)), Some(("7", "39")));
+        assert_eq!(idle_clock(&BoardDisplay { minutes: 2., ..far(2.) }), None);
+        assert_eq!(idle_clock(&BoardDisplay { arriving: true, ..far(2.) }), None);
+        assert_eq!(idle_clock(&BoardDisplay { here: true, ..far(2.) }), None);
+        assert_eq!(idle_clock(&BoardDisplay { now: String::new(), ..far(2.) }), None);
+        assert_eq!(idle_clock(&BoardDisplay { marker: None, minutes: 0., now: "17:46".into(), ..far(3.) }), Some(("17", "46")));
     }
 }

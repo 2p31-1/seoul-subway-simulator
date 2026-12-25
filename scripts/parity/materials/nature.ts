@@ -1,5 +1,5 @@
 // Trees, distant hills, open water, clouds and precipitation. The textured
-// ground tile needs its real 4 km cell and is covered by draws.mjs instead.
+// ground tile needs its real 4 km cell.
 import * as T from 'three'
 import {Course} from '../../../src/course.ts'
 import {departure} from '../../../src/seoul/network.ts'

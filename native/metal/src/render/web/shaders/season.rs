@@ -3,6 +3,7 @@
 //!
 //! 색은 날짜가 적힌 역 사진과 눈으로 견준 어림이다.
 use super::look::swap;
+use crate::Source;
 
 /// 풀밭, 논밭, 숲. 초록인 것만 바꾸고 흙과 포장, 물은 둔다.
 pub fn ground(text: &str) -> String {
@@ -82,7 +83,7 @@ float lawnNoise(vec2 p){
 /// 나무 한 그루의 색에서 붉은빛보다 푸른빛이 세면 늘푸른나무다(`street_trees.rs`, `pine.rs`).
 pub fn canopy(text: &str) -> String {
     // 잎 진 가지에는 눈이 조금만 앉는다. 카드를 통째로 덮으면 회색 잎으로 보인다.
-    let text = format!("#define SEOUL_GROUND_WEATHER\nfloat groundDust=0.;float snowRetention=1.;\nuniform vec4 season;\nvarying vec3 vLeafSpot;\n{text}");
+    let text = format!("#define SEOUL_GROUND_WEATHER\nfloat groundDust=0.;float snowRetention=1.;\nuniform vec4 season;\n{text}");
     let text = swap(&text, "void main() {", &format!("{CROWN}void main() {{"));
     swap(
         &text,
@@ -99,7 +100,9 @@ pub fn canopy(text: &str) -> String {
     vec3 turned=light*mix(vec3(1.95,1.25,.30),vec3(2.15,.82,.38),smoothstep(.45,.9,kind));
     now=mix(now,turned,season.z*falls);
     now*=mix(vec3(1.),vec3(1.42,1.34,.86),season.w*falls);
-    now=mix(now,(.045+.25*light)*vec3(1.08,.99,.90),season.y*falls);
+    now=mix(now,(.040+.22*light)*vec3(1.20,.97,.82),season.y*falls);
+    // 소나무는 겨울에 어둡고 누런 풀빛이다(#19570).
+    now*=mix(vec3(1.),vec3(.86,.72,.70),season.y*ever);
     diffuseColor.rgb=now;
     // 잎이 지면 가지만 남는다. 그림마다 갈래진 자리에서 부챗살로 뻗는 가지를 그린다. 끝으로 갈수록
     // 가늘고 촘촘하다.
@@ -111,35 +114,21 @@ pub fn canopy(text: &str) -> String {
     limbs=max(limbs,limb((turn+.5*reach)*11.,11.,reach,.0007,.15,pixel));
     limbs=max(limbs,limb((turn-.9*reach)*17.,17.,reach,.0005,.19,pixel));
     limbs=max(limbs,limb((turn+1.3*reach)*23.,23.,reach,.0004,.24,pixel));
-    // 멀어서 잔가지가 한 화소보다 가늘면 성긴 점으로 남긴다.
-    float cell=exp2(ceil(log2(max(pixel,.00001)*1.4)));
-    limbs=mix(limbs,step(limbSpeck(floor(vMapUv/cell)),.30),smoothstep(.0015,.0035,pixel));
+    // 잔가지가 한 화소보다 촘촘해지는 먼 나무에서는 위로 선 고운 결을 굵은 가지 사이에 채운다.
+    float cell=exp2(ceil(log2(max(pixel,.00001)*.7)));
+    float haze=step(limbSpeck(floor(vMapUv/vec2(cell,2.*cell))),.30*smoothstep(.03,.12,reach)*smoothstep(.0015,.0035,pixel));
+    limbs=max(limbs,haze);
     // 갈래 아래는 그림의 줄기 그대로다.
-    if(fork.y<0.&&abs(fork.x)<.035) limbs=1.;
+    // 아래로 처진 조각은 줄기에서 떨어져 떠 보이므로 그리지 않는다.
+    if(fork.y<0.) limbs=abs(fork.x)<.035?1.:limbs*step(-.35*abs(fork.x),fork.y);
     diffuseColor.a*=mix(1.,limbs,season.y*falls);
     snowRetention=1.-.78*season.y*falls;
   }
-  #elif defined( USE_COLOR )
-  float ever=smoothstep(.86,.90,vColor.b/max(vColor.r,.0001));
-  float falls=1.-ever;
-  vec3 leafAt=vLeafSpot/.085;
-  vec3 leafStep=fwidth(leafAt);
-  float fine=1.-smoothstep(.35,1.2,max(leafStep.x,max(leafStep.y,leafStep.z)));
-  float speck=leafSpeck(floor(leafAt));
-  float rim=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));
-  if(leafSpeck(floor(leafAt)+17.)<fine*(.05+.8*rim*rim)) discard;
-  if(leafSpeck(floor(vLeafSpot/.24)+31.)<season.y*falls) discard;
-  vec3 now=diffuseColor.rgb*mix(1.,.62+.76*speck,fine);
-  float light=dot(now,vec3(.30,.59,.11));
-  vec3 turned=light*mix(vec3(1.95,1.25,.30),vec3(2.15,.82,.38),smoothstep(.13,.24,vColor.b/max(vColor.g,.0001)));
-  now=mix(now,turned,season.z*falls);
-  now*=mix(vec3(1.),vec3(1.42,1.34,.86),season.w*falls);
-  diffuseColor.rgb=now;
   #endif",
     )
 }
 
-/// 그림 없는 입체 가로수(`avenue_trees.rs`). 매끈한 잎 덩어리의 가장자리를 잎 크기로 뜯고 얼룩을 준다.
+/// 숲 그림판의 잎 진 가지.
 const CROWN: &str = "#if defined( USE_COLOR ) && defined( USE_MAP )
 float limbSpeck(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float limbNoise(vec2 p){
@@ -150,11 +139,10 @@ float limbNoise(vec2 p){
 // 갈래에서 뻗는 가지 한 벌. 각도를 count로 나눈 칸마다 하나이고 from보다 안쪽에는 없다.
 float limb(float turn,float count,float reach,float width,float from,float pixel){
   float off=(.5-abs(fract(turn)-.5))/count*reach;
-  return step(from,reach)*(1.-smoothstep(width-.5*pixel,width+.6*pixel,off));
+  // 가늘어도 한 화소는 지키고, 잔가지 사이가 세 화소보다 좁으면 그리지 않는다.
+  float wide=max(width,.4*pixel);
+  return step(from,reach)*step(from>0.?3.*pixel:0.,reach/count)*(1.-smoothstep(wide-.5*pixel,wide+.6*pixel,off));
 }
-#endif
-#if defined( USE_COLOR ) && !defined( USE_MAP )
-float leafSpeck(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,39.425)))*43758.5453);}
 #endif
 ";
 
@@ -170,3 +158,81 @@ pub fn canopy_vertex(text: &str) -> String {
   #endif",
     )
 }
+
+/// 입체 가로수의 껍질. 모형의 누런 갈색을 겨울 사진의 회갈색(#684, #709)으로 낮추고 골과 얼룩을 준다.
+pub fn bark(plain: Source) -> Source {
+    let fragment = swap(&format!("varying vec3 vLeafSpot;\n{SPECKS}{}", plain.fragment), "#include <color_fragment>", "#include <color_fragment>
+  {
+    float across=max(length(dFdx(vLeafSpot)),length(dFdy(vLeafSpot)));
+    float near=1.-smoothstep(.006,.03,across);
+    float grain=barkNoise(vLeafSpot*vec3(46.,7.,46.));
+    float patches=barkNoise(vLeafSpot*vec3(9.,6.,9.)+7.);
+    vec3 now=diffuseColor.rgb;
+    now=mix(now,dot(now,vec3(.30,.59,.11))*vec3(1.05,1.,.93),.72);
+    diffuseColor.rgb=now*(.80+.30*smoothstep(.3,.7,patches))*mix(.92,.66+.52*grain,near);
+  }");
+    Source { vertex: canopy_vertex(&plain.vertex).into(), fragment: fragment.into(), ..plain }
+}
+
+/// 가로수의 잎가지 판(`leafy.rs`).
+pub fn leaves(plain: Source) -> Source {
+    let head = format!("uniform vec4 season;\nvarying vec3 vLeafSpot;\n{SPECKS}{CARD}");
+    let fragment = card(&format!("{head}{}", plain.fragment), "
+  {
+    float ever=smoothstep(.66,.74,vColor.b/max(vColor.r,.0001));
+    float falls=1.-ever;
+    if(barkSpeck(floor(vLeafSpot/.11)+31.)<season.y*falls) discard;
+    diffuseColor.a*=cardGain(.20);
+    vec3 now=diffuseColor.rgb;
+    float light=dot(now,vec3(.30,.59,.11));
+    vec3 turned=light*mix(vec3(1.95,1.25,.30),vec3(2.15,.82,.38),smoothstep(.13,.24,vColor.b/max(vColor.g,.0001)));
+    now=mix(now,turned,season.z*falls);
+    now*=mix(vec3(1.),vec3(1.42,1.34,.86),season.w*falls);
+    diffuseColor.rgb=now*mix(vec3(1.),vec3(.86,.76,.74),season.y*ever);
+  }");
+    Source { vertex: canopy_vertex(&plain.vertex).into(), fragment: fragment.into(), ..plain }
+}
+
+/// 잎이 진 가로수의 잔가지 판. 멀어지면 가는 가지가 그림의 밉맵에서 흐려지므로 더 크게 살린다.
+pub fn twigs(plain: Source) -> Source {
+    let fragment = card(&format!("{CARD}{}", plain.fragment), "
+  diffuseColor.a*=cardGain(.55);
+  diffuseColor.rgb*=vec3(.42,.37,.33);");
+    Source { fragment: fragment.into(), ..plain }
+}
+
+/// 판의 앞뒤가 같은 빛을 받는다. 법선은 판이 아니라 수관의 둥근 모양을 따른다.
+fn card(text: &str, colour: &str) -> String {
+    let text = swap(text, "#include <color_fragment>", &format!("#include <color_fragment>{colour}"));
+    swap(
+        &text,
+        "#include <normal_fragment_begin>",
+        "#include <normal_fragment_begin>
+  #ifdef DOUBLE_SIDED
+  normal*=faceDirection;
+  nonPerturbedNormal=normal;
+  #endif",
+    )
+}
+const CARD: &str = "
+#ifdef USE_MAP
+float cardGain(float each){
+  vec2 texel=vMapUv*vec2(2048.,1024.);
+  return 1.+each*max(0.,log2(max(length(dFdx(texel)),length(dFdy(texel)))));
+}
+#else
+float cardGain(float each){return 1.;}
+#endif
+";
+
+const SPECKS: &str = "
+float barkSpeck(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,39.425)))*43758.5453);}
+float barkNoise(vec3 p){
+  vec3 i=floor(p),f=fract(p);
+  f=f*f*(3.-2.*f);
+  vec2 e=vec2(0.,1.);
+  return mix(
+    mix(mix(barkSpeck(i),barkSpeck(i+e.yxx),f.x),mix(barkSpeck(i+e.xyx),barkSpeck(i+e.yyx),f.x),f.y),
+    mix(mix(barkSpeck(i+e.xxy),barkSpeck(i+e.yxy),f.x),mix(barkSpeck(i+e.xyy),barkSpeck(i+e.yyy),f.x),f.y),f.z);
+}
+";

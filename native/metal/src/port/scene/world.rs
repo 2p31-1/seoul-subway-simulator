@@ -803,7 +803,7 @@ impl RailWorld {
                 sink.set_draw_visible(self.water, i, now);
             }
         }
-        self.rivers.light(&self.kit, sim.elapsed, self.day);
+        self.rivers.light(&self.kit, sim.elapsed, self.day, prefs.weather);
 
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));

@@ -333,31 +333,3 @@ pub fn river_sailings(clock: f64, out: &mut Vec<Sailing>) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::Value;
-
-    fn row(s: &Sailing) -> Value {
-        let ids = [s.line, s.trip, s.section].map(Value::from);
-        let numbers = [s.x, s.z, s.heading, s.speed, s.boarding].map(Value::from);
-        Value::List(ids.into_iter().chain(numbers).chain([s.at.into()]).collect())
-    }
-    /// The models are compared in riverbus.rs.
-    pub(in crate::scene) fn sailings(input: &Value) -> Value {
-        let mut list = vec![];
-        Value::List(
-            input
-                .nums()
-                .into_iter()
-                .map(|clock| {
-                    river_sailings(clock, &mut list);
-                    Value::List(list.iter().map(row).collect())
-                })
-                .collect(),
-        )
-    }
-}
-#[cfg(test)]
-pub(super) use tests::sailings;

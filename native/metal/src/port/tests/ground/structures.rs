@@ -19,6 +19,8 @@ const BESIDE: f64 = 0.06;
 /// Lines along the bridge every 10 cm, this many on each side of a road.
 const LINES: usize = 24;
 const APART: f64 = 0.1;
+/// A part this far from the end of the one before does not continue it.
+const ANOTHER: f64 = 1.2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Part {
@@ -78,8 +80,9 @@ fn offset(before: &[(Part, Outline)], after: &[(Part, Outline)]) -> f64 {
     before.iter().fold(0., |worst: f64, (part, o)| {
         let same = after.iter().filter(|(p, q)| p == part && (q.left < 0.) == (o.left < 0.) && (q.top - o.top).abs() < 0.001);
         let least = same.map(|(_, q)| (o.left - q.right).max(q.left - o.right)).fold(f64::INFINITY, f64::min);
-        // Without a match the shape changes on purpose, as at a portal.
-        if least.is_finite() {
+        // Without a match the shape changes on purpose, as at a portal. One farther away is
+        // another part: the fence of a yard that begins here, or one over the next road.
+        if least < ANOTHER {
             worst.max(least)
         } else {
             worst
@@ -286,4 +289,6 @@ fn a_slit_and_a_shifted_wall_are_found() {
     assert_eq!(offset(&part(2.), &part(2.1)), 0.);
     assert!((offset(&part(2.), &part(2.3)) - 0.1).abs() < 1e-9);
     assert_eq!(offset(&part(2.), &part(-2.)), 0.);
+    assert!((offset(&part(2.), &part(3.3)) - 1.1).abs() < 1e-9);
+    assert_eq!(offset(&part(2.), &part(3.5)), 0.);
 }

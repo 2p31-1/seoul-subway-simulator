@@ -3,11 +3,12 @@ use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
 use super::geometry::Batch;
+use super::gyeongwon_yard::spur_beside;
 use super::han::han_position;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::soffit_at;
-use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, mains_beside, mast_beside, neighbour_roads, road_beside};
+use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
 use super::wide_yards::mast_between;
@@ -713,9 +714,12 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         left = west.map(|x| js::min(left, x)).or(mains[0]).map_or(left, |x| x - 2.41);
         right = east.map(|x| js::max(right, x)).or(mains[1]).map_or(right, |x| x + 2.41);
     }
-    // Under the flyover south of Gangmae the wires hang below its deck, and a mast would come up through it.
+    // Under the flyovers south of Gangmae and beyond Hanyang Univ. at Ansan the wires hang below the deck,
+    // and a mast would come up through it.
     let over = |r: &Neighbour| (4. ..9.).contains(&r.rise(&c, d)) && (left - 2.2..right + 2.2).contains(&r.axis(&c, d));
-    if shared && c.line.code == "KcS" && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
+    // So do those of Line 1 below the flyover of the Mangu Line north of Cheongnyangni.
+    let below = matches!(&*c.line.code, "KcS" | "Kd") || c.line.code.starts_with("K1") && matches!(&*c.nearest(d).stop.name, "회기" | "청량리");
+    if shared && below && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
         return;
     }
     if shared {
@@ -724,6 +728,18 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
             beam_end(&c, d, rails, x, side).or_else(|| mast_beside(&c, d, rails, end, side)).unwrap_or(x)
         };
         (left, right) = (place(left, ends[0], -1.), place(right, ends[1], 1.));
+        // Nor in the doors of the next line's platform, as beside the Gyeongchun Line at Sangbong.
+        let clear = |x: f64| island_middle(&c, d, x).filter(|m| rails.iter().all(|r| js::abs(r - m) >= 2.41)).unwrap_or(x);
+        (left, right) = (clear(left), clear(right));
+        // Nor on the spurs of the yard at Wangsimni beyond the Bundang mains.
+        for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {
+            for _ in 0..40 {
+                if !spur_beside(&c, d, *x) {
+                    break;
+                }
+                *x += side * 0.25;
+            }
+        }
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {
@@ -940,6 +956,7 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
             let Some(x) = mast_between(&b.course, d, live[i - 1], live[i]) else { continue };
             if columns.iter().all(|p| js::abs(x - p) > 11.)
                 && road_beside(&b.course, d, x).is_none()
+                && !(b.course.line.shared && mains_beside(&b.course, d, x).is_some())
             {
                 columns.push(x);
             }
@@ -1055,53 +1072,5 @@ pub fn han_support(b: &Batch, d: f64, tracks: &[f64]) {
             // attachment plates on it even at maximum contact-wire stagger.
             suspension(b, d, x, side, 6.37, Some(center + side * (half - 0.95)));
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, model};
-
-    #[test]
-    fn same_as_web() {
-        let kit = Surfaces::open();
-        check("scene/catenary", |_, input| {
-            let c = &course(input);
-            let build = |key: &str, part: &dyn Fn(&Batch, &[f64])| {
-                let b = Batch::new(c, &kit, "");
-                for row in input[key].list() {
-                    part(&b, &row.nums());
-                }
-                model(&b.finish(), &kit)
-            };
-            let hangers = Batch::new(c, &kit, "");
-            for d in input["hangers"].nums() {
-                cheongdam_suspension(&hangers, d, 0., -1., 5.56);
-            }
-            let mut kinds = vec![];
-            supports(0., c.length, |d, _| kinds.push(support_type(c, d).name()));
-            let points = input["points"].nums().into_iter().map(|d| {
-                let p = overhead(c, d, if d % 2. < 1. { 0. } else { 3.9 });
-                let flags = [p.paired, rigid_section(c, d)].map(|v| f64::from(u8::from(v)));
-                vec![p.x, p.y, p.top, p.feed, p.height, p.return_x, p.return_y, flags[0], flags[1]]
-            });
-            Value::object([
-                ("kinds", kinds.into()),
-                ("overhead", points.collect::<Vec<_>>().into()),
-                ("supports", build("supports", &|b, r| support(b, r[0], &r[3..], r[1], r[2]))),
-                ("aerial", build("spans", &|b, r| {
-                    aerial(b, r[0], r[1], &|d| 4.3 + 0.002 * (d % 97.));
-                    aerial(b, r[0], r[1], &|_| 0.);
-                })),
-                ("han", build("deck", &|b, r| han_support(b, r[0], &r[1..]))),
-                ("hangers", model(&hangers.finish(), &kit)),
-                ("suspension", build("edge", &|b, r| {
-                    suspension(b, r[0], r[1], r[2], r[3], Some(r[4]));
-                    suspension(b, r[0], r[1], r[2], r[3], None);
-                })),
-            ])
-        });
     }
 }

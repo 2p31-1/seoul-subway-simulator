@@ -9,6 +9,7 @@
  {"route":"K3","ids":["332"],"ring":["#1f63c0","#c5222c","#c5222c","#2f8a4c","#2f8a4c","#1f63c0"],"plinth":"#6b5240","top":"#c9c2b2","fret":[[0.64,0.26,"#d6bd94"]]},
  {"route":"K3","ids":["333"],"ring":[],"plinth":"#b07a55","top":"#a3a29d","bands":[[2.72,0.25,"#9a5f42"]],"bandTile":true},
  {"route":"K3","ids":["340"],"stripe":[[0.15,"#f6f4ee"]]},
+ {"route":"K3","ids":["330"],"stripe":[[0.2,"#b5602f"]]},
  {"route":"K3","ids":["334"],"ring":["#2463b8","#2f8a4c","#2f8a4c","#c0322c"],"plinth":"#d8cfbb","top":"#cfc8ba","bands":[[0.52,0.25,"#8a5236"]],"bandTile":true},
  {"route":"K4","ids":["424"],"ring":["#3f86c9"],"plinth":"#b5531f","top":"#d9d6cc"},
  {"route":"K4","ids":["426"],"ring":["#2463b8"],"plinth":"#8f9194","top":"#8f9194","steel":[[3.2,0.18,0.006]]},

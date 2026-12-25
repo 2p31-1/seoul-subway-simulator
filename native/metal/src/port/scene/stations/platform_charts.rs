@@ -2,7 +2,7 @@
 use super::platform_form::Leaning;
 use crate::canvas::{Align, Baseline, Cap, Font, Join, Pen, hex};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF, PI, WHITE};
 use crate::scene::korean_signs::station_font;
 use crate::scene::signs::SignKey;
@@ -239,20 +239,27 @@ pub fn wall_cabinet(b: &Batch, d: f64, x: f64, s: f64, f: f64, lean: Option<Lean
 }
 /// Pairs of displays that hang from the ceiling over every second door, turned
 /// both ways along the platform and tilted down. `signs` is the phase of the
-/// hanging signs, one every 12.4 m, which the displays keep clear of.
+/// hanging signs, one every 12.4 m, which the displays keep clear of. The two
+/// meet at the wall side like a V, with the pole between them.
 #[allow(clippy::too_many_arguments)]
 pub fn hanging_displays(b: &Batch, charts: &Charts, doors: &[f64], edge: f64, s: f64, f: f64, ceiling: f64, signs: f64) {
     let (x, y, tilt) = (edge + s * 0.62, f + 2.76, 0.22);
     for &door in doors.iter().skip(1).step_by(2) {
         let near = ((door - signs) % 12.4 + 18.6) % 12.4 - 6.2;
         let d = if js::abs(near) < 0.9 { door + if near < 0. { -1.1 } else { 1.1 } } else { door };
-        b.pole(Mat::STEEL, d, x, (y + ceiling) / 2., 0.022, ceiling - y, 0x4a4d50);
+        // Any closer and the boards, 1.06 m wide, run through each other.
+        let reach = if WEB_LOOK { 0.17 } else { 0.47 };
+        let stem = if WEB_LOOK { x } else { x + s * js::sin(HALF * 0.42) * reach };
+        b.pole(Mat::STEEL, d, stem, (y + ceiling) / 2., 0.022, ceiling - y, 0x4a4d50);
+        if !WEB_LOOK {
+            b.box_(Mat::STEEL, d, stem, y, 0.04, 0.05, 2. * js::cos(HALF * 0.42) * reach, 0x4a4d50);
+        }
         for o in [-1., 1.] {
             let yaw = if o < 0. { s * HALF * 0.42 } else { PI - s * HALF * 0.42 };
             let at = |out: f64| (d - js::cos(yaw) * out, x + js::sin(yaw) * out, y - js::sin(tilt) * out);
-            let (u, v, h) = at(0.17);
+            let (u, v, h) = at(reach);
             b.box_r(Mat::RUBBER, u, v, h, 1.06, 0.5, 0.1, 0x1c1e21, yaw, tilt, 0.);
-            let (u, v, h) = at(0.224);
+            let (u, v, h) = at(reach + 0.054);
             b.box_r(charts.screen, u, v, h, 1., 0.45, 0.006, 0xffffff, yaw, tilt, 0.);
         }
     }

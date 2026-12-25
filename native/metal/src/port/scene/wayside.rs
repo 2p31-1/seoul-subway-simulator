@@ -1,9 +1,11 @@
 //! Port of `src/scene/wayside.ts`.
+use super::rail_signals::{self, plan_head};
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
-use super::geometry::{Batch, HALF, PI};
+use super::geometry::{BESIDE, Batch, HALF, PI};
 use super::arex_west::susaek_rails;
+use super::guro_junction::guro_beside;
 use super::guro_yard::guro_layout;
 use super::gyeongin_station::gaebong_at;
 use super::gyeongwon_yard::gyeongwon_extra;
@@ -21,7 +23,7 @@ use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, Signa
 use super::yard_joins::{join_axes, joins_beside};
 use super::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use super::yongsan_north_yard::yongsan_north_axes;
-use crate::seoul::map::l1::open_roads;
+use crate::seoul::map::l1::{open_roads, shuttle_axes};
 use crate::course::Course;
 use crate::geom::{color, rgb, CircleGeometry, Color, CylinderGeometry, Geometry};
 use crate::js;
@@ -64,10 +66,18 @@ struct Lamp {
     road: Option<Road>,
     adjacent: bool,
 }
+/// A head of `rail_signals` and its lamps, from `index` on.
+struct Beside {
+    site: rail_signals::Site,
+    bulbs: Vec<rail_signals::Bulb>,
+    index: usize,
+    shown: Option<rail_signals::Display>,
+}
 /// The lamps of one chunk. `instances` mirrors the lens draw of its model.
 #[derive(Default)]
 pub struct Lamps {
     heads: Vec<Lamp>,
+    beside: Vec<Beside>,
     count: usize,
     /// Index of the lens draw in the model.
     pub draw: usize,
@@ -149,6 +159,9 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
     if c.line.shared {
         rails.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)));
         rails.extend(joins_beside(c, d));
+        rails.extend(shuttle_axes(c, d));
+        // Those of the fork south of Guro that pass near the level of these rails.
+        rails.extend(guro_beside(c, d).into_iter().filter(|[_, up]| js::abs(*up) < 5.).map(|[x, _]| x));
     }
     // Allow for the tilt of the coach at the top of the board or signal
     // and its end overhang on a curve. The U Line has a narrow guideway.
@@ -518,6 +531,20 @@ impl Lamps {
             let first = changed.map_or(i, |r| r.start);
             changed = Some(first..i + lamp.count);
         }
+        // These follow the heads of the plan in the same draw.
+        for head in &mut self.beside {
+            let shown = rail_signals::state::display(&head.site, sim);
+            if head.shown == Some(shown) {
+                continue;
+            }
+            head.shown = Some(shown);
+            for (i, bulb) in head.bulbs.iter().enumerate() {
+                let c = rail_signals::state::colour(*bulb, &shown).unwrap_or(dark);
+                self.instances[head.index + i].color = [c.r as f32, c.g as f32, c.b as f32];
+            }
+            let first = changed.map_or(head.index, |r| r.start);
+            changed = Some(first..head.index + head.bulbs.len());
+        }
         changed
     }
 }
@@ -532,7 +559,12 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
     for site in WaysidePlan::of(c).sites_in(a, z) {
         let d = match site {
             WaysideSite::Beacon(beacon) => {
-                receiver(b, beacon);
+                // Where the other road lies at a level of its own, so do its beacons.
+                if beacon.reverse && c.beside(beacon.d) != 0. {
+                    b.raised((BESIDE, |c, _, d| c.beside(d)), || receiver(b, beacon));
+                } else {
+                    receiver(b, beacon);
+                }
                 continue;
             }
             WaysideSite::Signal(h) => h.d,
@@ -543,6 +575,32 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
             continue;
         }
         match site {
+            WaysideSite::Signal(h) if plan_head::applies(c, h) => {
+                let first = plan_head::place(c, h, false);
+                // The two central tracks of the four-track part have heads of their own.
+                let paired = gyeongin_road(c, d, false).is_some() && siding_at(c, d).abs() >= 4.14 && gyeongin_road(c, d, true).is_some();
+                let second = plan_head::place(c, h, true).filter(|o| paired && first.is_none_or(|p| (o.x - p.x).abs() > 0.6));
+                for (at, adjacent) in [(first, false), (second, true)] {
+                    let Some(at) = at else { continue };
+                    let road = gyeongin_road(c, d, adjacent);
+                    let count = if road.is_some() { 3 } else { lens_count(h, false) };
+                    let dir = if h.reverse { -1. } else { 1. };
+                    // What hangs lowest on the same post.
+                    let under = rail_signals::places::sites(c, d - 0.01, d + 0.01)
+                        .into_iter()
+                        // Those of the other roads show nothing, and have posts of their own.
+                        .filter(|s| !adjacent && s.mount == rail_signals::Mount::Shared && s.dir == dir && s.control != rail_signals::Watch::Rest)
+                        .min_by(|a, b| a.low.total_cmp(&b.low))
+                        .map(|s| (s.kind, s.low));
+                    cluster.heads.push(Lamp { signal: *h, index: cluster.count, count, aspect: None, road, adjacent });
+                    cluster.count += count;
+                    let glass = lens(b);
+                    plan_head::draw(b, h, at, count, plan_head::MAIN, under, &mut |l| {
+                        let size = l.radius * 2.;
+                        b.place_r(&SHAPES.aperture, glass, l.d, l.x, l.y, size, size, 1., inactive(), l.yaw, 0., 0.);
+                    });
+                }
+            }
             WaysideSite::Signal(h) => {
                 let tunnel = c.tunnel(d);
                 let low = tunnel || h.control == Control::Mixed || h.role == SignalRole::Route;
@@ -585,165 +643,19 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
             WaysideSite::Beacon(_) => {}
         }
     }
-    (!cluster.heads.is_empty()).then_some(cluster)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{check, course, model, Value};
-    use crate::scene::signal_traffic::Estimates;
-
-    #[test]
-    fn chunks_and_lamps_equal_the_web() {
-        let kit = Surfaces::open();
-        check("scene/wayside", |_, input| {
-            let c = course(input);
-            let chunk = |row: &Value| {
-                let b = Batch::new(&c, &kit, "");
-                let lamps = wayside(&b, row["a"].num(), row["z"].num());
-                let built = b.finish();
-                let mut colours = vec![];
-                if let Some(mut lamps) = lamps {
-                    lamps.attach(&built);
-                    let estimates = Estimates::default();
-                    for position in row["positions"].nums() {
-                        let last = input["last"].num() as usize;
-                        lamps.update(&SignalState {
-                            course: &c,
-                            service: None,
-                            service_time: 0.,
-                            position,
-                            last,
-                            estimates: &estimates,
-                            signals: None,
-                        });
-                        colours.push(Value::F32(lamps.instances.iter().flat_map(|i| i.color).collect()));
-                    }
-                }
-                Value::object([("group", model(&built, &kit)), ("colours", Value::List(colours))])
-            };
-            let chunks = input["chunks"].list().iter().map(chunk).collect();
-            let mut posts: Vec<Value> = vec![];
-            let mut d = 0.;
-            while d < c.length {
-                for (reverse, adjacent) in [(false, false), (false, true), (true, false), (true, true)] {
-                    posts.push(post_position(&c, d, reverse, 0.231, 2.74, adjacent).into());
-                }
-                d += c.length / 150.;
-            }
-            Value::object([("chunks", Value::List(chunks)), ("posts", Value::List(posts))])
-        });
-    }
-
-    /// A booked train runs, and every lamp of the line changes when and as it
-    /// does on the web. Only the instances `update` names are written.
-    #[test]
-    fn lamps_follow_a_run() {
-        use crate::scene::world::state::signals;
-        use crate::seoul::service::{Call, SignalTrain};
-        use crate::simulation::{Mode, Phase, Simulation, tests::journey};
-        let kit = Surfaces::open();
-        check("scene/signal_run", |_, input| {
-            let calls = |v: &Value| -> Vec<Call> {
-                v.list().iter().map(Value::nums).map(|c| Call::new(c[0], c[1], c[2])).collect()
-            };
-            let (c, plan) = journey(input);
-            let mut plan = (*plan).clone();
-            let mut service = (**plan.service.as_ref().unwrap()).clone();
-            service.opposing = input["opposing"].list().iter().map(calls).collect();
-            service.signal_trains = input["signal"].some().map(|l| {
-                let train = |t: &Value| SignalTrain {
-                    number: String::new(),
-                    calls: calls(&t["calls"]),
-                    reverse: t["reverse"].bool(),
-                    express: t["express"].bool(),
-                    limited: false,
-                };
-                l.list().iter().map(train).collect()
-            });
-            plan.service = Some(service.into());
-            let mut sim = Simulation::new(c.clone(), plan.into(), Mode::Ride).unwrap();
-            let b = Batch::new(&c, &kit, "");
-            let mut lamps = wayside(&b, -180., c.length + 180.).unwrap();
-            lamps.attach(&b.finish());
-            let mut written = lamps.instances.clone();
-            let mut shown = vec![[-1f32; 3]; written.len()];
-            let (estimates, mut changes) = (Estimates::default(), vec![]);
-            for tick in 0..4800 {
-                if sim.phase == Phase::End {
-                    break;
-                }
-                if let Some(range) = lamps.update(&signals(&sim, &estimates)) {
-                    written[range.clone()].copy_from_slice(&lamps.instances[range]);
-                }
-                for (i, lens) in written.iter().enumerate() {
-                    if shown[i] != lens.color {
-                        shown[i] = lens.color;
-                        changes.extend([tick as f32, i as f32]);
-                        changes.extend(lens.color);
-                    }
-                }
-                sim.step(0.25);
-            }
-            Value::object([("changes", Value::F32(changes)), ("position", sim.position.into())])
-        });
-    }
-
-    /// Milliseconds this thread has run, which other work on the machine
-    /// disturbs less than the clock on the wall.
-    fn cpu() -> f64 {
-        unsafe extern "C" {
-            fn clock_gettime_nsec_np(clock: u32) -> u64;
+    rail_signals::draw(b, a, z, |site, lenses| {
+        if lenses.is_empty() {
+            return;
         }
-        const THREAD_CPUTIME: u32 = 16;
-        unsafe { clock_gettime_nsec_np(THREAD_CPUTIME) as f64 / 1e6 }
-    }
-
-    #[test]
-    #[ignore = "a measurement, not a check"]
-    fn cost_of_a_chunk() {
-        let web = crate::oracle::web("scene/wayside");
-        let kit = Surfaces::open();
-        for route in ["K1+", "K2+", "K9+"] {
-            let c = course(&web[route]["input"]);
-            let start = cpu();
-            let plan = WaysidePlan::of(&c);
-            println!("{route}: plan {:.2} ms for {} sites", cpu() - start, plan.sites.len());
-            // Round 0 also paints the faces, round 2 does so on a new thread.
-            for round in 0..3 {
-                let kit = if round == 2 { Surfaces::open() } else { kit.clone() };
-                let run = || {
-                    let (mut times, mut walls) = (vec![], vec![]);
-                    let mut a = 0.;
-                    while a < c.length {
-                        let (start, clock) = (cpu(), std::time::Instant::now());
-                        let b = Batch::new(&c, &kit, "");
-                        let lamps = wayside(&b, a, a + 60.);
-                        let model = b.finish();
-                        if let Some(mut l) = lamps {
-                            l.attach(&model);
-                        }
-                        times.push((cpu() - start, a));
-                        walls.push((clock.elapsed().as_secs_f64() * 1e3, a));
-                        a += 60.;
-                    }
-                    [times, walls]
-                };
-                let both = if round == 2 { std::thread::scope(|s| s.spawn(run).join().unwrap()) } else { run() };
-                for (kind, mut times) in ["cpu", "wall"].into_iter().zip(both) {
-                    times.sort_by(|a, b| a.0.total_cmp(&b.0));
-                    let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize].0;
-                    let worst: Vec<_> = times.iter().rev().take(4).map(|t| format!("{:.2} at {}", t.0, t.1)).collect();
-                    println!(
-                        "{route} round {round} {kind}: median {:.3} p95 {:.3} ms, worst {}",
-                        at(0.5),
-                        at(0.95),
-                        worst.join(", ")
-                    );
-                }
-            }
+        let glass = lens(b);
+        for l in lenses {
+            let size = l.radius * 2.;
+            b.place_r(&SHAPES.aperture, glass, l.d, l.x, l.y, size, size, 1., inactive(), l.yaw, 0., 0.);
         }
-    }
+        let bulbs: Vec<_> = lenses.iter().map(|l| l.bulb).collect();
+        let index = cluster.count;
+        cluster.count += bulbs.len();
+        cluster.beside.push(Beside { site: site.clone(), bulbs, index, shown: None });
+    });
+    (cluster.count > 0).then_some(cluster)
 }

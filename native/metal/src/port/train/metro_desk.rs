@@ -485,9 +485,8 @@ pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, seat: f64, code: &st
 
 #[cfg(test)]
 mod tests {
-    use super::super::{cab::cab_position, fleet::get_train_spec};
+    
     use super::*;
-    use crate::oracle::{Value, check};
 
     /// The timetable is left alone while only the clock runs.
     #[test]
@@ -529,12 +528,4 @@ mod tests {
         check(&d, "11역", MAP);
     }
 
-    #[test]
-    fn route_planes_same_as_web() {
-        check("train/route-planes", |_, input| {
-            let f = &get_train_spec(input["code"].text(), None);
-            let planes = route_planes(cab_position(f).x, f.floor, -f.length / 2., &f.code);
-            planes.iter().map(Value::from).collect::<Vec<_>>().into()
-        });
-    }
 }

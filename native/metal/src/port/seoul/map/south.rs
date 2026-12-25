@@ -11,7 +11,7 @@ use crate::scene::gayang::PAIR;
 use crate::scene::turnout::{platform_reach, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::lanes::mapped_spread;
-use crate::seoul::trunk::{beside_view, main_road, siding};
+use crate::seoul::trunk::{REFUGE, beside_view, main_road, siding};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -24,15 +24,15 @@ pub const MOVED: &[&str] = &[
 pub const ROADS: &[super::roads::Road] = &[];
 /// 줄기 위를 달리는 구간. 한 줄에 하나.
 pub const SHARED: &[Shared] = &[
-    Shared::new("K4", "K4", "진접", "오이도").only(&["급행"]),
-    Shared::new("Kd", "Kd", "청량리", "인천").only(&["급행"]),
+    Shared::new("K4", "K4", "진접", "오이도").only(&["급행", REFUGE]),
+    Shared::new("Kd", "Kd", "청량리", "인천").only(&["급행", REFUGE]),
     // 한대앞 뒤 370 m의 분기기부터 오이도 앞 300 m까지 두 노선은 같은 OSM 선로를 쓴다.
     // 역 자리도 4호선의 것이다. 오이도의 OSM 승강장(625745866, 625745863)은 4호선 역
     // 자리에서 -103~96 m, 수인분당선 역 자리에서 -77~127 m라 4호선 쪽이 가운데다.
     Shared::new("Kd", "K4", "한대앞", "오이도").beside(suin_road).only(&["일반"]).reach(HANYANG_END, 130.),
     // 청량리에서 740~2060 m는 경의중앙선과 같은 OSM 선로다. 두 역의 승강장은 서로 다르다.
-    // 청량리의 한 선로는 650 m의 분기기(track_spacing.rs)까지 이어지므로 그 뒤에서만 옮겨 간다.
-    Shared::new("Kd", "Kc", "청량리", "왕십리").only(&["일반"]).reach(-740., -423.).taper(90.),
+    // 청량리의 한 선로는 645 m에서 경의중앙선 하행과 만나므로 그 뒤에서만 옮겨 간다. 상행은 거기까지 그 하행 위다.
+    Shared::new("Kd", "Kc", "청량리", "왕십리").only(&["일반"]).reach(-740., -423.).taper(95.),
     Shared::new("K9", "K9", "개화", "중앙보훈병원").beside(siding).only(&["급행"]),
     Shared::new("K9X", "K9", "김포공항", "중앙보훈병원").beside(siding),
     // 직통열차는 디지털미디어시티와 영종에서 바깥 두 선로로 지난다(OSM 627050936, 627050937,
@@ -173,7 +173,35 @@ struct Apart {
     code: &'static str,
     points: &'static [[f64; 2]],
 }
-const APART: [Apart; 6] = [
+const APART: [Apart; 7] = [
+    // 왕십리의 서울숲 쪽. 상행은 승강장을 지나 OSM 1025048903과 405479643을 따라 경의중앙선 상행에서
+    // 5 m 떨어져 곧게 가고 하행이 다가온다. 승강장 옆 65 m는 역의 너비대로고, 거기서 115 m까지는
+    // 매끄럽게 이은 값이라 지도보다 최대 1.1 m 안쪽이다.
+    Apart {
+        line: "Kd",
+        code: "K210",
+        points: &[
+            [5., 13.],
+            [65., 13.],
+            [75., 12.77],
+            [85., 12.26],
+            [95., 11.47],
+            [105., 10.45],
+            [115., 9.3],
+            [125., 8.21],
+            [135., 7.3],
+            [145., 6.6],
+            [155., 6.09],
+            [165., 5.67],
+            [175., 5.29],
+            [185., 4.89],
+            [195., 4.5],
+            [205., 4.15],
+            [215., 3.88],
+            [225., 3.74],
+            [285., 3.72],
+        ],
+    },
     // 개화의 김포공항 쪽. 승강장을 지난 두 선로가 건넘선을 지나 400 m에 걸쳐 모인다(OSM
     // 226245411과 226245430). 승강장 옆은 OSM에서 15.3 m지만 사진에서 어림한 폭(안전문
     // 사이 9~10 m)과 맞지 않아 역 모형의 너비를 쓰고, 거기서 160 m까지는 이은 값이다.
@@ -381,6 +409,8 @@ pub fn bores_part(c: &Course) -> Option<f64> {
 /// 반대 선로까지의 거리. `own`은 역과 구간의 식이 낸 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     let own = mapped_spread(c, d, own);
+    // 동작대교의 거더와 아치는 두 선로가 나란한 것으로 지었다. OSM은 4.3~5.3 m로 흔들린다.
+    let own = if c.line.code == "K4" { mix(4.8, own, super::solo::off_bridge(c, d)) } else { own };
     // 좌우 부호가 바뀌는 점에서 0을 지나야 상행 선로가 옆으로 뛰지 않는다.
     let own = own * smoothstep(0., 60., from_change(c, d));
     let s = c.nearest(d);
