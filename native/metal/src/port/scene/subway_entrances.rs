@@ -117,9 +117,13 @@ fn sill(e: &Entry) -> f64 {
 pub fn threshold(land: &(impl Land + ?Sized), e: &Entry) -> Option<f64> {
     entrance_levels(land, e).map(|[_, high]| high + sill(e))
 }
+/// Entrances that other modules build whole.
+fn elsewhere(e: &Entry) -> bool {
+    yongdap_doors(e.station) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit)
+}
 /// Whether an entrance is built here, and not as a part of a station.
 pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {
-    !front_mouth(line, e.station, e.exit) && ground_levels(land, e).is_some()
+    !front_mouth(line, e.station, e.exit) && !elsewhere(e) && ground_levels(land, e).is_some()
 }
 fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
     let (x, z, w, l) = (e.x, e.z, e.width, e.length);
@@ -206,7 +210,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         if front_mouth(&b.course.line.code, e.station, e.exit) {
             continue;
         }
-        if yongdap_doors(e.station) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) {
+        if elsewhere(e) {
             continue;
         }
         if e.station == "초월" {
@@ -378,8 +382,15 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     let u = flat + side * TREAD * (i + 0.5);
                     block(Mat::BASE, u, (h - skirt) / 2., middle, TREAD, h + skirt, LANDING, if i % 2. != 0. { 0xb1aea7 } else { 0xb8b5ae });
                 }
-                if flat * side > 0.6 {
-                    strip([side * 0.15, 0.026, middle], [flat - side * 0.3, 0.026, middle], [0., 1.]);
+                // Warning blocks across the whole flight at its foot and its head.
+                let warning = |u: f64, h: f64| {
+                    let at = |k: f64, v: f64| point(u + side * k, h, v);
+                    b.quad(Mat::PAINT, at(0., front - 0.06), at(0., brink + 0.06), at(0.3, brink + 0.06), at(0.3, front - 0.06), 0xf1c046, 1.);
+                };
+                warning(flat - side * 0.45, 0.026);
+                warning(out + side * 0.08, rise + 0.018);
+                if flat * side > 0.75 {
+                    strip([side * 0.15, 0.026, middle], [flat - side * 0.45, 0.026, middle], [0., 1.]);
                 }
             } else {
                 let [near, far] = [front, brink].map(|v| [point(start, 0.008, v), point(out, level(v), v)]);
