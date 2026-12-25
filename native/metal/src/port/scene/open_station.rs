@@ -586,6 +586,10 @@ pub fn station_doors(
                 }
                 continue;
             }
+            if kk && !WEB_LOOK {
+                super::stations::ku_yongin::pane(b, &st.stop.code, d, l, pane, s, f, positions, width);
+                continue;
+            }
             if split {
                 divide(b, d, pane, l - 0.08);
                 // Emergency panes carry a red push bar under the rail.
@@ -844,6 +848,8 @@ pub fn station_doors(
                 divide(leaf, mid, px, span - 0.09);
                 leaf.box_(Mat::RUBBER, mid, px, f + 1.16, 0.034, 0.1, span - 0.106, 0x24272b);
                 leaf.box_(Mat::PAINT, mid, px, f + 0.27, 0.036, 0.13, span - 0.13, 0xe9b51f);
+            } else if kk && !WEB_LOOK {
+                super::stations::ku_yongin::leaf(leaf, [mid, px, s, f, span], i, positions.len(), o, s == st.side);
             } else if uline && !WEB_LOOK {
                 super::stations::ku_survey::leaf(leaf, mid, px, f, span);
             } else if nine {
@@ -936,7 +942,7 @@ pub fn station_doors(
         if let Some(map) = labels.head_map.filter(|_| uline && i % 4 == 1) {
             b.face(map, d, x + s * 0.132, top + 0.35, 3.4, 0.5, s * HALF, WHITE, 0.);
         }
-        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || i % 2 == 0)) {
+        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || i % 2 == 0 || kk && !WEB_LOOK)) {
             b.face(header, d, x + s * if flush.is_some() { 0.134 } else { 0.132 }, top + 0.33, 2.22, 0.37, s * HALF, WHITE, 0.);
         }
         // A pair of screens set into the head of the later phases, one door in
@@ -950,6 +956,9 @@ pub fn station_doors(
         }
     }
     fixed(cursor, z);
+    if kk && !WEB_LOOK {
+        super::stations::ku_yongin::row(b, st, positions, edge, x, s, f, width, top, [a, z]);
+    }
     if uline && !WEB_LOOK {
         super::stations::ku_survey::tubes(b, a, z, x, s, f);
     }

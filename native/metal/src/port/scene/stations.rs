@@ -168,6 +168,7 @@ pub mod ki_survey;
 pub mod kf_chuncheon;
 pub mod kf_survey;
 pub mod ku_survey;
+pub mod ku_yongin;
 pub mod kn_survey;
 pub mod kn_suji;
 pub mod incheon1;

@@ -9,7 +9,7 @@ use super::forecourt::{BLOCK, Pavement, SLAB, pave, street};
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::everline_hue;
 use crate::scene::open_station::{Apron, lay_deck, stairs};
@@ -261,6 +261,7 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         furniture(b, st, labels, wall, s, f, |d| top(d, wall), a, z, mid, belt.is_some());
     }
     body(b, st, a, z, lo, hi, mid, labels);
+    super::ku_yongin::masts(b, [a, z], mid, half, |d, x| top(d, x) + 0.31);
 }
 
 // Giheung. A broad island lies between the two tracks. Trains also face a
@@ -438,6 +439,8 @@ fn terminus(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64) {
             }
         }
     }
+    super::ku_yongin::masts(b, [a, z], mid, half, |_, x| skin(x));
+    super::ku_yongin::island(b, st, labels, mid, f);
     let seat = st.d + dir * 17.6;
     for k in [-1., 1.] {
         b.box_(Mat::CEMENT, seat + k * 0.75, mid, f + 0.2, 0.5, 0.4, 0.24, 0xaaa69d);
@@ -757,15 +760,19 @@ fn furniture(
     }
     // Fire cabinet with the station plan, extinguisher and drinks machine.
     let c = st.d - away * dir;
-    b.box_(Mat::STEEL, c, x, f + 0.98, 0.36, 1.96, 1.05, 0xa8abaa);
-    b.box_(Mat::RUBBER, c - 0.26, x - s * 0.186, f + 1.45, 0.014, 0.5, 0.4, 0x25282b);
-    b.box_(Mat::PAINT, c - 0.26, x - s * 0.197, f + 1.36, 0.01, 0.2, 0.2, 0xc42c31);
-    b.box_(Mat::PAINT, c + 0.3, x - s * 0.19, f + 1.1, 0.03, 0.13, 0.13, 0xb42a29);
-    b.box_(Mat::PAINT, c + 0.78, x, f + 0.27, 0.16, 0.5, 0.16, 0xb42a29);
     let v = st.d + away * dir;
-    b.box_(Mat::PAINT, v, x, f + 0.93, 0.72, 1.84, 1.02, 0x2a7f4a);
-    b.box_(Mat::LAMP, v, x - s * 0.366, f + 1.32, 0.012, 0.86, 0.82, 0x6f8693);
-    b.box_(Mat::RUBBER, v, x - s * 0.37, f + 0.45, 0.014, 0.2, 0.7, 0x1b2422);
+    if WEB_LOOK {
+        b.box_(Mat::STEEL, c, x, f + 0.98, 0.36, 1.96, 1.05, 0xa8abaa);
+        b.box_(Mat::RUBBER, c - 0.26, x - s * 0.186, f + 1.45, 0.014, 0.5, 0.4, 0x25282b);
+        b.box_(Mat::PAINT, c - 0.26, x - s * 0.197, f + 1.36, 0.01, 0.2, 0.2, 0xc42c31);
+        b.box_(Mat::PAINT, c + 0.3, x - s * 0.19, f + 1.1, 0.03, 0.13, 0.13, 0xb42a29);
+        b.box_(Mat::PAINT, c + 0.78, x, f + 0.27, 0.16, 0.5, 0.16, 0xb42a29);
+        b.box_(Mat::PAINT, v, x, f + 0.93, 0.72, 1.84, 1.02, 0x2a7f4a);
+        b.box_(Mat::LAMP, v, x - s * 0.366, f + 1.32, 0.012, 0.86, 0.82, 0x6f8693);
+        b.box_(Mat::RUBBER, v, x - s * 0.37, f + 0.45, 0.014, 0.2, 0.7, 0x1b2422);
+    } else {
+        super::ku_yongin::fittings(b, st, [c, v], x, wall, s, f, [a, z]);
+    }
     // Double sided indicator above the edge of the platform.
     let near = mid + s * (mid + st.edge + 1.15);
     let d = st.d - 9.2 * dir;
@@ -1019,7 +1026,7 @@ fn lower_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
     let mid = (lo + hi) / 2.;
     let dir = b.course.dir;
     let y = f + 3.62;
-    let ceiling = tint(tone.ceiling.unwrap_or(0xa38e76), 1.9);
+    let ceiling = if WEB_LOOK { tint(tone.ceiling.unwrap_or(0xa38e76), 1.9) } else { super::ku_yongin::soffit() };
     let access = st.d;
     let panel = |u: f64, v: f64, l: f64, r: f64| {
         b.sweep(Mat::PAINT, u, v, &[P(l, y), P(r, y)], ceiling, 1.2, 20.);
@@ -1085,6 +1092,9 @@ fn lower_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         for off in [-15.6, 10.2] {
             let d = st.d + off * dir;
             let x = cx(p);
+            if super::ku_yongin::column(b, d, x, f, y) {
+                continue;
+            }
             b.pole(Mat::TILE, d, x, (f + y - 0.72) / 2., 0.52, y - 0.72 - f, tone.post.unwrap_or(0xdcdcd8));
             b.pole(Mat::STEEL, d, x, f + 0.07, 0.54, 0.14, 0xb7b4ac);
             b.pole(Mat::STEEL, d, x, y - 0.76, 0.535, 0.09, 0xb7b4ac);
@@ -1160,6 +1170,7 @@ fn lower_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         exitway(b, st.d, if o.side * dir < 0. { l } else { r }, y + 0.55, o, dir, labels.pylon, everline_hue(&st.stop.code));
     }
     strip(&[P(l + 0.8, peak), P(mid, peak + 0.12), P(r - 0.8, peak)], 0xa5a49e);
+    super::ku_yongin::masts(b, [u, v], mid, (r - l) / 2., |d, _| peak + bow(d));
     let (giheung, everland) = if dir > 0. { (u, v) } else { (v, u) };
     if !kangnam {
         hood(b, giheung, -dir, -dir, l, r, y, peak + bow(giheung));
