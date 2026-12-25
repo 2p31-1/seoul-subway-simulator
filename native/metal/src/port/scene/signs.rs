@@ -1302,7 +1302,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let two_faced = jayang || city_hall || art.column.is_some();
     let far_pole =
         m.make_if(two_faced, "column-back", col_size, 0.71, |a, p| a.pillar(p, a.next.as_ref(), a.prev.as_ref())).unwrap_or(pole);
-    let upright = m.make_if(north && code != "K114" || blue_strips(route, code), "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
+    let upright = m.make_if((north && code != "K114" || blue_strips(route, code)) && !super::stations::kce_survey::bare_posts(route, code), "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
     let boards = art.boards.as_ref().map(|boards| {
         let mut pair = |ids: [&'static str; 2], pick: fn(&Line1Boards) -> Option<&Board>| {
             pick(boards).map(|_| {

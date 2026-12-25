@@ -1369,6 +1369,9 @@ impl KoreanSigns {
         }
         // Kwangwoon (Commons: Seongbuk station exit sign.JPG) has an
         // arrow on yellow. Gangnam has a separate transfer sign before the stairs.
+        if super::stations::kce_survey::exit(p, &self.line.code, &self.s.code) {
+            return;
+        }
         let combined = !self.gangnam && !self.links.is_empty() && !plain_exit(&self.line.code, &self.s.code);
         if self.uline {
             return self.uline_exit(p);

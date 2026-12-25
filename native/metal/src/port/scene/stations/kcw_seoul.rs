@@ -48,7 +48,7 @@ fn way(line: &str, code: &str, down: bool) -> Option<Way> {
         ("Kc", "K314", true) => ("2", &["용산", "청량리", "양평", "용문"]),
         // 30552.
         ("Kc", "K311", true) => ("2", &["용산", "용문"]),
-        _ => return None,
+        _ => return super::kce_survey::way(line, code, down),
     };
     Some(way)
 }
@@ -182,6 +182,11 @@ pub fn way_boards(b: &Batch, code: &str, down: bool, center: f64, side: f64, roo
     let out = if island { js::max(1.2, js::min(1.9, room / 2. - 1.6)) } else { 0.55 };
     let wide = FIRST + STEP * way.1.len() as f64 - 100.;
     hang(b, &format!("{line} {code} {}", way.0), d, center - side * out, -side, [wide * 0.00157, 0.502, wide], soffit, y, &|face| boxed(face, way));
+    if let Some(number) = super::kce_east::far(line, code, way.0).filter(|_| island) {
+        hang(b, &format!("{line} {code} {number}"), d, center + side * out, side, [wide * 0.00157, 0.502, wide], soffit, y, &|face| {
+            boxed(face, (number, way.1));
+        });
+    }
     true
 }
 /// Boards with a disc of the line. Imjingang has a pair at every other column,
@@ -234,7 +239,7 @@ pub fn boarding(b: &Batch, code: &str, down: bool, [d, x, h]: [f64; 3], ceiling:
 /// Imjingang (2101, 29546, 34834), Gajwa on the surface (935, 26730, 30595,
 /// 35426), Sinchon (936, 26681, 29900) and Seoul Station (937, 19679, 24969).
 pub fn no_ads(line: &str, code: &str) -> bool {
-    here(line) && (matches!(code, "K336" | "K337" | "P313" | "P314") || line == "KcS" && code == "K315")
+    here(line) && (super::kce_survey::no_ads(code) || matches!(code, "K336" | "K337" | "P313" | "P314") || line == "KcS" && code == "K315")
 }
 /// Imjingang has round pendant lamps and no lines of tubes (4936, 7506, 33354,
 /// 46838).

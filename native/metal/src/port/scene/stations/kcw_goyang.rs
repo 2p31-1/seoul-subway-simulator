@@ -25,7 +25,7 @@ const GREEN: u32 = 0x7ab648;
 /// The exit boards from Goksan to Ilsan have no part for a transfer, although
 /// two lines call there (29491, 31323, 33317, 36817).
 pub fn plain_exit(line: &str, code: &str) -> bool {
-    here(line) && ("K323"..="K326").contains(&code)
+    here(line) && ("K323"..="K326").contains(&code) || super::kce_east::plain_exit(line, code)
 }
 
 /// Boards over a platform, named from the track they point to outwards.
@@ -229,6 +229,9 @@ pub fn way_boards(b: &Batch, code: &str, down: bool, center: f64, side: f64, roo
 /// 36922).
 #[allow(clippy::too_many_arguments)]
 pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64, paint: &[u32]) {
+    if super::kce_east::machines(b, code, d, x, f, s) {
+        return;
+    }
     match code {
         "K324" if here(&b.course.line.code) => vendors(b, d, x, f, s, &[0x9fa3ab, 0xd3d6d5], true),
         "K319" if here(&b.course.line.code) => vendors(b, d, x, f, s, &[0x8d9396, 0x4b5054, 0x4b5054], true),
@@ -267,7 +270,7 @@ pub fn post_things(b: &Batch, code: &str, d: f64, x: f64, s: f64, f: f64, i: f64
 /// (352, 36817), Baengma (36809) and Gangmae (357, 39450), darker at Haengsin (38563).
 pub fn booth_head(c: &Course, d: f64) -> [u32; 2] {
     match &*c.nearest(d).stop.code {
-        "K319" | "K324" | "K325" if here(&c.line.code) => [0x9a9ea0, 0xc0c4c5],
+        "K319" | "K324" | "K325" | "K135" if here(&c.line.code) => [0x9a9ea0, 0xc0c4c5],
         "K320" if here(&c.line.code) => [0x73787c, 0x9a9fa3],
         _ => [0x343b43, 0x5a626a],
     }
@@ -276,7 +279,7 @@ pub fn booth_head(c: &Course, d: f64) -> [u32; 2] {
 /// stone wall (352, 36817). `room` is the width of the platform.
 #[allow(clippy::too_many_arguments)]
 pub fn plant_cabin(b: &Batch, code: &str, d: f64, x: f64, s: f64, f: f64, room: f64) {
-    if code != "K325" || !here(&b.course.line.code) || room < 6.4 {
+    if !matches!(code, "K325" | "K136") || !here(&b.course.line.code) || room < 6.4 {
         return;
     }
     let (wide, long) = (0.9, 5.2);

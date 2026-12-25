@@ -621,6 +621,10 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     let foot = far - 1.5;
                     let head = far - 2.4;
                     let top = level(&line, head) - 0.05;
+                    let own = post_color.unwrap_or(paint);
+                    if super::kce_far::column(b, d + o, centre(d + o), s, [foot, head], [f, top], own, name) {
+                        continue;
+                    }
                     let p = |t: f64| at(d + o, foot + (head - foot) * t, f + (top - f) * t);
                     b.rod(Mat::PAINT, p(0.), p(1.), 0.35, post_color.unwrap_or(paint), 0.);
                     for t in [0.36, 0.68] {

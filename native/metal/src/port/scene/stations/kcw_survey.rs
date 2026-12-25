@@ -20,10 +20,10 @@ pub(super) fn here(line: &str) -> bool {
 /// Exit boards are amber from Goksan to Munsan (4473, 19292, 19381, 20626,
 /// 23133, 28784, 29491, 30624, 31323, 33317, 34298, 36817), at Korea Aerospace
 /// University (27187, 29247), Digital Media City (28971), Uncheon (19318) and
-/// Imjingang (31415). Those of Daegok
+/// Imjingang (31415), and at Eungbong (19673). Those of Daegok
 /// (4236) and Neunggok (29530) are lemon yellow.
 pub fn amber_exit(line: &str, code: &str) -> bool {
-    here(line) && (("K323"..="K337").contains(&code) || matches!(code, "K316" | "K318"))
+    here(line) && (("K323"..="K337").contains(&code) || matches!(code, "K115" | "K316" | "K318")) || super::kce_east::amber_exit(line, code)
 }
 /// No red pilot lamp under the name on the door heads of Munsan (4930, 4932,
 /// 7503), Geumchon (5273), Geumneung (5274), Unjeong (5275), Tanhyeon (5276)

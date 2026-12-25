@@ -230,7 +230,12 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
             if j % 3. != 0. {
                 continue;
             }
-            b.box_r(Mat::STEEL, d, x(-11.), h + 3.04, 4.53, 0.19, 1.18, 0x93a596, 0., -s * 0.476, 0.);
+            if WEB_LOOK {
+                b.box_r(Mat::STEEL, d, x(-11.), h + 3.04, 4.53, 0.19, 1.18, 0x93a596, 0., -s * 0.476, 0.);
+            } else {
+                let next = at(106. + 0.334 * (j + 3.));
+                super::stations::kce_survey::vault(b, [d, next], x(-11.), [h + 3.15, h + 3.15 - 3. * 0.172]);
+            }
             for sign in [-1., 1.] {
                 b.box_(Mat::GLASS, d, x(-11. + sign * 2.09), h + 1.48, 0.091, 3.42, 1.08, 0x8ba6ad);
                 b.box_(Mat::STEEL, d, x(-11. + sign * 2.12), h + 1.47, 0.132, 3.44, 0.105, 0x737d7e);

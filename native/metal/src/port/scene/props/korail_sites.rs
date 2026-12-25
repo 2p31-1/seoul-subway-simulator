@@ -58,17 +58,24 @@ pub(crate) fn english(name: &str) -> &'static str {
         "가좌" => "Gajwa",
         "가평" => "Gapyeong",
         "공덕" => "Gongdeok",
+        "구리" => "Guri",
+        "국수" => "Guksu",
         "금촌" => "Geumchon",
         "김포공항" => "Gimpo Int'l Airport",
         "대곡" => "Daegok",
         "덕소" => "Deokso",
+        "도농" => "Donong",
         "디지털미디어시티" => "Digital Media City",
+        "망우" => "Mangu",
         "문산" => "Munsan",
+        "상봉" => "Sangbong",
         "서울" => "Seoul",
         "서울역" => "Seoul Station",
         "소사" => "Sosa",
         "수색" => "Susaek",
         "신촌" => "Sinchon",
+        "아신" => "Asin",
+        "양원" => "Yangwon",
         "양평" => "Yangpyeong",
         "옥수" => "Oksu",
         "왕십리" => "Wangsimni",
@@ -77,10 +84,12 @@ pub(crate) fn english(name: &str) -> &'static str {
         "운정" => "Unjeong",
         "원시" => "Wonsi",
         "응봉" => "Eungbong",
+        "이촌" => "Ichon",
         "일산" => "Ilsan",
         "임진강" => "Imjingang",
         "청량리" => "Cheongnyangni",
         "춘천" => "Chuncheon",
+        "퇴계원" => "Toegyewon",
         "평내호평" => "Pyeongnaehopyeong",
         "행신" => "Haengsin",
         "화전" => "Hwajeon",
@@ -223,6 +232,9 @@ pub(crate) fn direction(b: &Batch, code: &str, down: bool, way: f64, d: f64, x: 
 pub(crate) fn overhead(b: &Batch, code: &str, down: bool, center: f64, side: f64, room: f64, island: bool, d: f64, soffit: f64, y: f64) -> bool {
     // Wangsimni hangs its own between its piers.
     if code == "K116" {
+        return true;
+    }
+    if crate::scene::stations::kce_east::way_boards(b, code, down, center, side, room, island, d, soffit, y) {
         return true;
     }
     if crate::scene::stations::kcw_goyang::way_boards(b, code, down, center, side, room, island, d, soffit, y) {
