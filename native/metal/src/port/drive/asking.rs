@@ -165,6 +165,7 @@ impl Facts<'_> {
         Some(match s.cab.cause {
             Cause::Clear => return None,
             Cause::Fault => "전방 신호기 고장입니다. 폐색 구간에 열차 없습니다.".into(),
+            Cause::Points => "진로 구성 중입니다. 분기기 전환 끝나면 개통됩니다.".into(),
             Cause::Train | Cause::Guest => match who.and_then(|n| n.leaves) {
                 Some(t) if t > 0. => format!("{name}, {place} 정차 중입니다. 약 {} 뒤 출발하면 개통됩니다.", span(t)),
                 _ => format!("{name}, {place}에 있습니다. 전방 구간 비는 대로 개통됩니다."),

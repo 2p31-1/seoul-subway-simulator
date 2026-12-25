@@ -9,10 +9,12 @@ use std::sync::Arc;
 
 use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use super::gwangmyeong::gwangmyeong_layout;
+use super::home_signals;
 use super::turnout::{platform_end, platform_reach, rail_centre};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::mix;
+use crate::seoul::trunk::beside_view;
 use crate::seoul::changeover::{CHANGEOVER_WARNING, Power, Signal as SignalSystem, changeover_sections};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -314,8 +316,8 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
     for offset in [0., 1.4, -1.4, 2.8, -2.8, 4.2, -4.2] {
         let at = d + offset;
         let tunnel = c.tunnel(at);
-        let grid = if tunnel { at / 24. } else { (at - ORIGIN) / MAST_SPAN };
-        if (grid - js::round(grid)).abs() * (if tunnel { 24. } else { MAST_SPAN }) < 1.2 {
+        let grid = at / 24.;
+        if if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { mast(c, at) } {
             continue;
         }
         let key = js::round(at) as i64;
@@ -328,6 +330,17 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
         return at;
     }
     d
+}
+/// Whether a row of masts is close, on the grid of the course that draws them.
+pub(crate) fn mast(c: &Course, d: f64) -> bool {
+    if let Some(lane) = &c.track.lane {
+        return mast(&lane.course, lane.reference(d));
+    }
+    if let Some((trunk, at, _)) = beside_view(c, d) {
+        return mast(trunk, at);
+    }
+    let grid = (d - ORIGIN) / MAST_SPAN;
+    (grid - js::round(grid)).abs() * MAST_SPAN < 1.2
 }
 fn signal_boundary(c: &Course, s: &Platform, side: f64) -> f64 {
     if c.line.code == "K1G" && s.stop.name == "광명" {
@@ -352,12 +365,17 @@ fn station_pair(
         .as_ref()
         .and_then(|all| all.get(s.index.min(t.index)))
         .and_then(|r| r.single);
+    // Beside the track the signals keep to the turnouts of the railway.
+    let guards = matches!(control, Control::Ats | Control::Atp);
     let start = signal_boundary(c, s, dir) + dir * 26.;
+    let start = if guards { home_signals::starting(c, s, reverse, start) } else { start };
     let end = signal_boundary(c, t, -dir) - dir * 58.;
     // The single roads of Lines 6 and 7 run through to the buffer stop, the
     // one between Munsan and Imjingang through Uncheon.
     let last = single.filter(|_| !matches!(&*c.line.code, "K6" | "K7")).map(|pair| pair[if reverse { 0 } else { 1 }]);
-    let approach = last.filter(|last| (last - end) * dir < 0.).map_or(end, |last| last - dir * 54.);
+    // A single road that ends just beyond the station behind is not one of this station.
+    let approach = last.filter(|last| (last - end) * dir < 0. && js::abs(last - end) < js::abs(last - start)).map_or(end, |last| last - dir * 54.);
+    let approach = if guards { home_signals::home(c, s, t, reverse, approach) } else { approach };
     let span = (approach - start) * dir;
     if span < 32. {
         return;

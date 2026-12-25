@@ -15,6 +15,7 @@ mod keys;
 mod lamps;
 mod overtaking;
 mod passing;
+mod points;
 mod radio;
 mod reverser;
 mod route;

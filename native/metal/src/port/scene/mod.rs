@@ -70,6 +70,7 @@ pub mod guro_links;
 pub mod guro_station;
 pub mod guro_yard;
 pub mod gwangmyeong;
+pub mod home_signals;
 pub mod gwangmyeong_yard;
 pub mod gyeonggang;
 pub mod gyeongin_station;

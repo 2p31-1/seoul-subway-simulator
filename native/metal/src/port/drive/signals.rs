@@ -6,6 +6,8 @@
 //! it must. The order of the trains is that of the timetable, station by
 //! station, so nobody waits for a train that waits for them.
 use super::guests::{Body, Guests};
+#[path = "points.rs"]
+pub mod points;
 #[path = "report.rs"]
 mod report;
 pub use report::Neighbour;
@@ -124,6 +126,8 @@ pub enum Cause {
     Passes,
     GuestPasses,
     Fault,
+    /// The points beyond the station are still being moved.
+    Points,
 }
 /// The signals of this train.
 #[derive(Clone, Debug)]
@@ -165,6 +169,7 @@ pub struct Signals {
     fault: Option<(usize, bool)>,
     /// Intercity trains on the same road.
     guests: Option<Guests>,
+    points: points::Points,
 }
 
 /// km/h. 코레일 운전취급규정 제44~47조, KIEE 67-1 (2018) table 1.
@@ -455,7 +460,7 @@ impl Signals {
             head: None,
             special_to: 0.,
         };
-        let mut out = Self { plan: Arc::new(plan), others, clock: (time / TICK).floor() * TICK, cab, fault: None, guests };
+        let mut out = Self { plan: Arc::new(plan), others, clock: (time / TICK).floor() * TICK, cab, fault: None, guests, points: Default::default() };
         out.part();
         out.cab.head = out.plan.head(at + out.plan.half);
         Some(out)
@@ -652,9 +657,17 @@ impl Signals {
                     guests.step(c, self.clock, TICK, &bodies, waits, |rear| self.plan.block(rear));
                 }
             }
+            self.turn_points(c);
         }
         let front = at + self.plan.half;
-        let (end, cause, who) = self.way(ME);
+        let (mut end, mut cause, mut who) = self.way(ME);
+        // At a stand in a station the starting signal waits for the points.
+        if let Some(s) = self.near(at).filter(|s| v < 0.3 && at <= self.plan.d[*s] + 2.) {
+            let here = self.plan.d[s] + self.plan.half + 25.;
+            if end > here && self.turning(c, front, front + 700.) {
+                (end, cause, who) = (here, Cause::Points, None);
+            }
+        }
         (self.cab.free, self.cab.cause, self.cab.who) = (end - front, cause, who);
         self.cab.gap = self.gap(ME);
     }
