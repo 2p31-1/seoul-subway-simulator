@@ -437,6 +437,7 @@ fn columns(
                 if i % 2. != 0. {
                     continue;
                 }
+                b.upright(d, x, 0.2, f);
                 b.box_(Mat::STEEL, d, x, f + 0.46, 0.4, 0.92, 0.4, 0xa3a19d);
                 for u in [-1., 1.] {
                     for v in [-1., 1.] {
@@ -449,6 +450,7 @@ fn columns(
             let h = roof.at(x) - 0.3;
             if plan.kind == Hall {
                 // White columns stand on a waist-high olive base.
+                b.upright(d, x, 0.375, f);
                 b.pole(Mat::PAINT, d, x, (h + f) / 2., 0.36, h - f, post);
                 b.pole(Mat::BASE, d, x, f + 0.7, 0.375, 1.4, base.unwrap_or(0xaba58f));
                 b.pole(Mat::STEEL, d, x, f + 0.06, 0.4, 0.12, 0x4a4642);
@@ -458,6 +460,7 @@ fn columns(
             if plan.kind == Shell && i % 2. != 0. {
                 continue;
             }
+            b.upright(d, x, if square { r * 0.85 } else { r }, f);
             if square {
                 b.box_(Mat::PAINT, d, x, (h + f) / 2., r * 1.7, h - f, r * 1.7, post);
                 b.box_(Mat::STEEL, d, x, f + 0.08, r * 1.7 + 0.05, 0.16, r * 1.7 + 0.05, base.unwrap_or(0x55524f));

@@ -123,7 +123,8 @@ pub fn part(part: Part) -> Option<Act> {
         Part::HideInstruments | Part::ShowInstruments => Act::Hide,
         Part::Branch(i) => Act::Branch(i as u8),
         Part::Answer => Act::Answer,
-        Part::ResetCamera | Part::Toggle(_) | Part::Lever | Part::Handle(_) | Part::Fly(_) | Part::Panel => return None,
+        Part::Topic(id) => Act::Topic(id),
+        Part::ResetCamera | Part::Toggle(_) | Part::TopicPage | Part::Lever | Part::Handle(_) | Part::Fly(_) | Part::Panel => return None,
     })
 }
 pub fn flight(f: Fly) -> FlightKey {
@@ -156,8 +157,9 @@ pub fn preferences(p: &Prefs) -> Preferences {
         weather: Weather::parse(&p.weather).unwrap_or_default(),
         fall: f64::from(p.fall),
         trains: p.trains,
-        radio: p.radio,
-        radio_volume: f64::from(p.radio_volume),
+        radio: p.ordered(),
+        radio_volume: f64::from(p.loud().unwrap_or(0.)),
+        incidents: p.incidents,
         terrain: p.terrain,
         roads: p.roads,
         cars: p.cars,

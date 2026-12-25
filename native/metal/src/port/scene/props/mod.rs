@@ -23,6 +23,7 @@ pub mod forecourt_transit;
 pub mod platform;
 pub(crate) mod korail_sites;
 pub mod platform_korail;
+pub(crate) mod placing;
 pub(crate) mod platform_sites;
 pub mod shelter_kr;
 pub mod shop_frames_kr;
@@ -34,6 +35,7 @@ pub mod studio;
 pub mod trackside_kr;
 pub mod yard_detail;
 pub mod trees_kr;
+pub mod yard_kr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lod {

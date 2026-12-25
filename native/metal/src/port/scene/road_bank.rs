@@ -18,6 +18,8 @@ const MOST: f64 = 2.4;
 const LEAST: f64 = 0.06;
 /// 비탈의 끝을 땅속으로 묻는 깊이.
 const SUNK: f64 = 0.05;
+/// 이보다 낮은 비탈은 둘레의 땅과 같은 색이다.
+const LEVEL: f64 = 1.2;
 const STEP: f64 = 4.;
 
 /// 보도 한 토막의 바깥 가장자리.
@@ -27,19 +29,21 @@ pub struct Brink<'a> {
     /// 보도 바깥 가장자리의 `q`.
     pub edge: f64,
     pub sign: f64,
+    /// 가장자리의 윗면. 도로면에서 잰다.
+    pub top: f64,
     pub ground: &'a dyn Fn(f64, f64) -> f64,
     /// 비탈을 놓을 수 없는 자리: 다른 도로, 선로, 물, 출구.
     pub taken: &'a dyn Fn(f64, f64) -> bool,
 }
 /// 보도 윗면.
-const TOP: f64 = 0.135;
+pub const TOP: f64 = 0.135;
 
 /// 위와 아래 가장자리의 점. 놓을 수 없거나 필요 없으면 없다.
 fn slope(side: &Brink, t: f64) -> Option<[Vector3; 2]> {
     RUNS.into_iter().find_map(|run| slope_of(side, t, run))
 }
 fn slope_of(side: &Brink, t: f64, run: f64) -> Option<[Vector3; 2]> {
-    let top = (side.at)(t, side.edge, TOP);
+    let top = (side.at)(t, side.edge, side.top);
     let mut drop = top.y - (side.ground)(top.x, top.z);
     if drop.is_nan() || drop < LEAST {
         return None;
@@ -50,7 +54,7 @@ fn slope_of(side: &Brink, t: f64, run: f64) -> Option<[Vector3; 2]> {
         if !(LEAST..=MOST).contains(&drop) {
             return None;
         }
-        foot = (side.at)(t, side.edge + side.sign * drop * run, TOP);
+        foot = (side.at)(t, side.edge + side.sign * drop * run, side.top);
         foot.y = (side.ground)(foot.x, foot.z) - SUNK;
         drop = top.y - foot.y;
     }
@@ -84,14 +88,18 @@ pub struct Banks {
     parts: BTreeMap<Cell, Geometry>,
 }
 impl Banks {
-    fn triangle(&mut self, points: [Vector3; 3]) {
+    /// 땅의 셰이더는 가파른 면을 풀로 칠한다. 낮은 비탈은 `level`로 평지처럼 칠해 둘레와 잇는다.
+    fn triangle(&mut self, points: [Vector3; 3], level: bool) {
+        let [a, b, c] = points;
+        let up = v3(0., 1., 0.);
+        let normal = if level { up } else { *Vector3::default().cross_vectors(*b.clone().sub(a), *c.clone().sub(a)).normalize() };
         let cell = ((points[0].x / SIZE).floor() as i32, (points[0].z / SIZE).floor() as i32);
         let (x, z) = ((f64::from(cell.0) + 0.5) * SIZE, (f64::from(cell.1) + 0.5) * SIZE);
         let part = self.parts.entry(cell).or_insert_with(|| Geometry { has: Has { normal: true, uv: true, color: false }, ..Geometry::default() });
         for p in points {
             let (u, v) = (p.x - x, p.z - z);
             part.indices.push(part.vertices.len() as u32);
-            part.vertices.push(Vertex::at([u, p.y, v], [u / SIZE + 0.5, 0.5 - v / SIZE]));
+            part.vertices.push(Vertex::at([u, p.y, v], [u / SIZE + 0.5, 0.5 - v / SIZE]).with_normal([normal.x, normal.y, normal.z]));
         }
     }
     /// `low`에서 `high`까지 비탈을 놓는다.
@@ -101,7 +109,7 @@ impl Banks {
         // 비탈이 끝나는 자리의 빈 옆구리. `ahead`면 길의 앞쪽 끝이다.
         let mut close = |[top, foot]: [Vector3; 2], ahead: bool| {
             let under = v3(top.x, foot.y, top.z);
-            self.triangle(if ahead == (side.sign > 0.) { [top, foot, under] } else { [top, under, foot] });
+            self.triangle(if ahead == (side.sign > 0.) { [top, foot, under] } else { [top, under, foot] }, top.y - foot.y < LEVEL);
         };
         for (i, point) in points.iter().enumerate() {
             let Some(point) = *point else { continue };
@@ -114,8 +122,9 @@ impl Banks {
         for pair in points.windows(2) {
             let [Some(near), Some(far)] = pair else { continue };
             let [a, b, c, d] = face(side.sign, *near, *far);
-            self.triangle([a, b, c]);
-            self.triangle([a, c, d]);
+            let level = near[0].y - near[1].y < LEVEL && far[0].y - far[1].y < LEVEL;
+            self.triangle([a, b, c], level);
+            self.triangle([a, c, d], level);
         }
     }
     pub fn place(self, b: &Batch) {
@@ -126,7 +135,7 @@ impl Banks {
             let mut out = Model::default();
             let at = v3((f64::from(i) + 0.5) * SIZE, 0., (f64::from(j) + 0.5) * SIZE);
             let node = out.node(0, *Matrix4::new().make_translation(at.x, at.y, at.z));
-            out.push(Draw { node, receive_shadow: true, ..Draw::new(part.compute_vertex_normals().bound(), key) });
+            out.push(Draw { node, receive_shadow: true, ..Draw::new(part.bound(), key) });
             b.own_sign(key);
             b.append(out);
         }
@@ -138,7 +147,7 @@ mod tests {
     use super::*;
 
     fn side<'a>(sign: f64, at: &'a dyn Fn(f64, f64, f64) -> Vector3, ground: &'a dyn Fn(f64, f64) -> f64, taken: &'a dyn Fn(f64, f64) -> bool) -> Brink<'a> {
-        Brink { at, edge: sign * 6., sign, ground, taken }
+        Brink { at, edge: sign * 6., sign, top: TOP, ground, taken }
     }
 
     #[test]

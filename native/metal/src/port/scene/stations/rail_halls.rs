@@ -125,10 +125,17 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             "P136" => RailHall { cladding: STONE, screen: true, ..NEW },
             // Two fields of pressed panels lie in its ceiling (52858); 29676.
             "P137" => RailHall { cladding: STONE, screen: true, boss: true, clear: true, floor: Some(0xb4afa6), inlay: Some(0x3c3d40), pattern: Some(Pattern::Motley), ..NEW },
-            // 31620, 29675.
-            "P138" => RailHall { cladding: STONE, machines: 1., ..NEW },
+            // 31620, 29675. Two machines (23672), pressed panels overhead (25452) and
+            // a red carpet (31621, 37600).
+            "P138" => RailHall { cladding: STONE, boss: true, runner: Some(0x9c2f31), ..NEW },
+            // 26908, 29674, 31616.
+            "P139" => RailHall { cladding: STONE, boss: true, ..NEW },
             // 26909, 32916.
             "P140" => RailHall { cladding: SHEET, screen: true, machines: 4., clear: true, over: Some(Over::Beams), ..NEW },
+            // Shared with the Gyeongui-Jungang Line, see below.
+            "K117" => RailHall { cladding: SHEET, machines: 4., ..NEW },
+            "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..NEW },
+            "K120" => RailHall { cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..NEW },
             _ => NEW,
         });
     }
@@ -138,8 +145,18 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
     Some(match id {
         // Bricks of baked clay along the passage (29909, 19656).
         "K111" => RailHall { cladding: STONE, wall: Some(0xb0673f), floor: Some(0xc9bda8), ..PLAIN },
+        // Pinkish granite, dark speckled paving and no columns (19664, 30444).
+        "K113" => RailHall { cladding: STONE, machines: 3., runner: Some(0x7d1f2c), clear: true, ..PLAIN },
         // 30433, 26876: two rows of thick round columns in beige, white panels.
-        "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), ..PLAIN },
+        "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..PLAIN },
+        // Grey panels, steel columns, black strips in the floor (26872, 42005, 40120).
+        "K117" => RailHall { cladding: SHEET, machines: 4., ..PLAIN },
+        // Discs pressed into the ceiling, white panels (28017, 26877).
+        "K120" => RailHall { cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..PLAIN },
+        // Square white tiles (31723, 37828).
+        "K125" => RailHall { cladding: Some(Wall::Square), ..PLAIN },
+        // 31794, 38015.
+        "K127" => RailHall { cladding: STONE, ..PLAIN },
         // 31051, 36215: gates and pale blue panels in the manner of Line 8.
         "K123" => RailHall { ends: Ends::Steel, cladding: SHEET, wall: Some(0xacc3d1), post: Some(0xdfe1df), painted: true, ..PLAIN },
         // 31435, 29564, 31436: square columns of grey stone.
@@ -154,7 +171,9 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         "K132" | "K133" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, ..PLAIN },
         // 31770, 20206; 31766; 31761, 29781; 32909, 30604.
         "K134" | "K136" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, ..PLAIN },
-        "K135" | "K137" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, ..PLAIN },
+        "K135" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, ..PLAIN },
+        // Its black bands are in jungang_sites.rs (32909, 40336).
+        "K137" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, pattern: Some(Pattern::Plain), ..PLAIN },
         // 30987, 29246.
         "K318" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, ..PLAIN },
         // 32470, 30282 and 32054.
@@ -164,14 +183,14 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         // 29529, 41489: grey bands that hardly show in the paving.
         "K321" => RailHall { pattern: Some(Pattern::Cross), inlay: Some(0x92908b), ..PLAIN },
         // 29778: small black stones at the corners of the slabs.
-        "K138" => RailHall { pattern: Some(Pattern::Plain), spot: Some(0.13), ..PLAIN },
+        "K138" => RailHall { cladding: STONE, wall: Some(0xc9c7c2), clear: true, pattern: Some(Pattern::Plain), spot: Some(0.13), ..PLAIN },
         // 24595, 28884.
         "K322" => RailHall { cladding: SHEET, boss: true, ..PLAIN },
         // Cream stone and a yellowish floor (42280, 42276).
         "K323" => RailHall { ends: Ends::Rim, cladding: STONE, floor: Some(0xb8ad93), clear: true, ..PLAIN },
         // 31321, 52863 and 31326, 29490.
         "K324" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, ..PLAIN },
-        "K325" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, clear: true, ..PLAIN },
+        "K325" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, wall: Some(0xdfe1df), clear: true, ..PLAIN },
         // 31329, 23899.
         "K326" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, clear: true, ..PLAIN },
         // A light well before the gates (32952, 30623).
@@ -181,7 +200,7 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         // White panels and columns of pink-grey granite (30618, 32939).
         "K331" => RailHall { ends: Ends::Rim, cladding: SHEET, boss: true, wall: Some(0xd2d3d0), post: Some(0xb3a59f), ..PLAIN },
         // Thick yellow columns with a dull coat of paint (25605).
-        "K124" => RailHall { post: Some(0xd1ad1d), painted: true, over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
+        "K124" => RailHall { cladding: STONE, post: Some(0xd1ad1d), painted: true, over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         // 30615, 40386: grey veined marble and a red runner.
         "K333" => RailHall { cladding: Some(Wall::Marble), screen: true, runner: Some(0x7d1f2c), ..PLAIN },
         // 32931, 30613.
@@ -189,7 +208,7 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         // 31402, 29540, 36939.
         "K335" => RailHall { ends: Ends::Rim, cladding: STONE, ..PLAIN },
         // Cream panels and a plain grey floor (37844, 37846).
-        "K122" => RailHall { cladding: SHEET, wall: Some(0xd8cbb2), floor: Some(0x92949a), pattern: Some(Pattern::Plain), ..PLAIN },
+        "K122" => RailHall { cladding: SHEET, wall: Some(0xe3dfd0), floor: Some(0x92949a), pattern: Some(Pattern::Plain), ..PLAIN },
         // 33096, 40790 and 32948, 30621.
         "K328" => RailHall { cladding: SHEET, screen: true, post: Some(0xd9dad6), square: true, inlay: Some(0x6d7371), pattern: Some(Pattern::Steps), ..PLAIN },
         "K329" => RailHall {
@@ -205,6 +224,27 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         "K317" => RailHall { cladding: STONE, clear: true, over: Some(Over::Trusses), ..PLAIN },
         // 39885.
         "K118" => RailHall { cladding: STONE, machines: 4., ..PLAIN },
+        // Grey stone of several shades (26762, 27886).
+        "K311" => RailHall { cladding: STONE, ..PLAIN },
+        // The upright boards are in gyeongui_sites.rs (28010).
+        "K312" => RailHall { cladding: SHEET, wall: Some(0xb9bbba), ..PLAIN },
+        // Stone and a glass screen (18894, 35396; 32899, 34062).
+        "K313" | "K315" => RailHall { cladding: STONE, screen: true, ..PLAIN },
+        // Sinchon to Seoul Station: grey stone, dark slabs scattered over a pale
+        // polished floor, dotted ceiling and a wide light well (26839, 33610, 38276).
+        "P314" => RailHall {
+            cladding: STONE,
+            screen: true,
+            boss: true,
+            machines: 4.,
+            wall: Some(0xb4b3af),
+            floor: Some(0xc3beb4),
+            inlay: Some(0x3f3d3e),
+            pattern: Some(Pattern::Scatter),
+            clear: true,
+            over: Some(Over::Sky(0xe4e6e4)),
+            ..PLAIN
+        },
         // 26879: a light well, and four machines let into a wall.
         "K316" => RailHall { machines: 4., floor: Some(0xcfccc3), inlay: Some(0x9b9d9c), pattern: Some(Pattern::Lattice), over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         _ => PLAIN,
