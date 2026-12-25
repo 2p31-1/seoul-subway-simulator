@@ -236,6 +236,95 @@ const TREAD: f64 = 0.3;
 /// that it would bury the entrance: exit 5 of City Hall. `high` is the highest
 /// ground under the entrance.
 fn landing(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
+    lifted(land, e, high).map(|(top, _)| top)
+}
+/// 보도의 높이로 올린 출구의 바닥 높이와, 그 보도까지 닿는 앞바닥.
+fn lifted(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<(f64, [f64; 4])> {
+    covered(land, e, high).map(|top| (top, e.apron)).or_else(|| beside_high_street(land, e, high))
+}
+/// 발자국 밖의 가까운 보도가 땅보다 이만큼까지 높으면 출구를 그 높이에 세운다.
+const HIGH_STREET: f64 = 2.6;
+/// 그런 보도를 입구에서 찾는 거리.
+const NEAR_STREET: f64 = 4.;
+/// 보도가 입구 가까이에 있으나 걸어서 오르지 못할 만큼 높은 곳. 땅 자료의 비탈 밑에 선 출구들이다(노량진 5, 사당 7).
+fn beside_high_street(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<(f64, [f64; 4])> {
+    if plain_halls() || matches!(exit_shape(e).shape, Shape::Lean(_)) {
+        return None;
+    }
+    let (to_street, beside) = joined(land, e, high, high + sill(e, false));
+    if to_street.is_some() || beside.is_some() {
+        return None;
+    }
+    let paving = paving_of(land, e);
+    let (front, edge) = (-e.length / 2., e.width / 2.);
+    let middle = front - LANDING / 2.;
+    let ways = [([0., front], [0., -1.]), ([-edge, front], [0., -1.]), ([edge, front], [0., -1.]), ([-edge, middle], [-1., 0.]), ([edge, middle], [1., 0.])];
+    let found = ways.into_iter().filter_map(|(from, out)| meet(&paving, from, out, NEAR_STREET).map(|[d, top]| (d, top, out)));
+    let (d, top, out) = found.min_by(|a, b| a.0.total_cmp(&b.0))?;
+    if !(COVER..HIGH_STREET).contains(&(top - high)) {
+        return None;
+    }
+    // 보도 위로 조금 들어가 틈이 없게 한다.
+    let [left, right, ahead, rear] = e.apron;
+    let reach = d + 0.3;
+    let apron = match out {
+        [_, -1.] => [left, right, js::max(ahead, reach), rear],
+        [-1., _] => [js::max(left, reach), right, js::max(ahead, LANDING), rear],
+        _ => [left, js::max(right, reach), js::max(ahead, LANDING), rear],
+    };
+    // 넓힌 앞바닥 밑의 보도가 바닥을 뚫고 나오지 않게 가장 높은 곳에 맞춘다.
+    let (from, to, near) = (-edge - apron[0], edge + apron[1], front - apron[2]);
+    let mut level = top;
+    for i in 0..=4 {
+        for j in 0..=4 {
+            let y = paving(from + (to - from) * f64::from(i) / 4., near + (front - near) * f64::from(j) / 4.);
+            if y - high < HIGH_STREET {
+                level = js::max(level, y);
+            }
+        }
+    }
+    Some((level, apron))
+}
+/// 출구의 자리에서 본 보도의 높이.
+fn paving_of<'a>(land: &'a (impl Land + ?Sized), e: &'a Entry) -> impl Fn(f64, f64) -> f64 + 'a {
+    let (s, c) = js::sin_cos(e.yaw);
+    move |u, v| land.paving(e.x + c * u + s * v, e.z - s * u + c * v)
+}
+/// How far along `out` the pavement of the street begins, and its level.
+fn meet(paving: &dyn Fn(f64, f64) -> f64, from: [f64; 2], out: [f64; 2], reach: f64) -> Option<[f64; 2]> {
+    let at = |d: f64| paving(from[0] + out[0] * d, from[1] + out[1] * d);
+    let d = js::upto(0., reach, 0.15).find(|d| at(*d).is_finite())?;
+    Some([d, at(d)])
+}
+/// How an entrance on the ground, its threshold at `y`, is joined to the pavement: straight
+/// ahead (distance, level) or over a level landing to one side (side, distance, level).
+#[allow(clippy::type_complexity)]
+fn joined(land: &(impl Land + ?Sized), e: &Entry, high: f64, y: f64) -> (Option<[f64; 2]>, Option<[f64; 3]>) {
+    let paving = paving_of(land, e);
+    let form = exit_form(e);
+    let stepped = form.steps > 0.;
+    let (w, front, ahead) = (e.width, -e.length / 2., e.apron[2]);
+    // Straight ahead the paving runs on to the pavement and rises to it.
+    let step = if stepped { steps_reach(e, form.steps) + 0.4 } else { 0.3 };
+    let to_street = (ahead > 0.)
+        .then(|| meet(&paving, [0., front], [0., -1.], ahead + 6.))
+        .flatten()
+        .filter(|[d, top]| *d >= step && js::abs(top - if stepped { high } else { y }) <= d * 0.3 + 0.1);
+    // Beside a street people step out onto a level landing before the mouth
+    // and turn to the pavement. What is left of the drop lies beyond it.
+    let middle = front - LANDING / 2.;
+    let beside = (to_street.is_none() && paving(0., middle) == f64::NEG_INFINITY)
+        .then(|| {
+            let sides = [1., -1.].map(|side| meet(&paving, [side * w / 2., middle], [side, 0.], SIDEWAYS).map(|[d, top]| [side, d, top]));
+            // A ramp or steps take up the difference, from the middle of the landing on.
+            let sides = sides.into_iter().flatten().filter(|[_, d, top]| js::abs(top - y) <= (d + w / 2.) * 0.45);
+            sides.min_by(|a, b| a[1].total_cmp(&b[1]))
+        })
+        .flatten();
+    (to_street, beside)
+}
+/// 발자국 안의 보도가 출구를 덮는 높이.
+fn covered(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
     if plain_halls() {
         return None;
     }
@@ -296,12 +385,13 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         let (x, z, w, l, yaw, roof, wall, tint) = (e.x, e.z, e.width, e.length, e.yaw, e.roof, e.wall, e.tint);
         let Some([low, highest]) = ground_levels(land, e) else { continue };
-        let raised = self::landing(land, e, highest);
+        let lifted = lifted(land, e, highest);
+        let raised = lifted.map(|(top, _)| top);
         let high = raised.unwrap_or(highest);
         let (s, c) = js::sin_cos(yaw);
         let (front, back, edge) = (-l / 2., l / 2., w / 2. - 0.13);
         let earth = |u: f64, v: f64| land.ground(x + c * u + s * v, z - s * u + c * v);
-        let [left, right, ahead, rear] = e.apron;
+        let [left, right, ahead, rear] = lifted.map_or(e.apron, |(_, apron)| apron);
         // What somebody walks on beside an entrance that was lifted.
         let around = |u: f64, v: f64| js::max(earth(u, v), land.paving(x + c * u + s * v, z - s * u + c * v));
         let steep = |h: f64| {
@@ -387,7 +477,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                         let paved = [0.5, 0.5 + treads * 0.3]
                             .map(|d| (u + out[0] * d, v + out[1] * d))
                             .map(|(u, v)| land.paving(x + c * u + s * v, z - s * u + c * v).is_finite());
-                        if drop > 0.3 && drop < STEPS && paved[0] == paved[1] {
+                        if drop > 0.22 && drop < STEPS && paved[0] == paved[1] {
                             for k in js::range_to(0., treads) {
                                 let (far, fall) = (0.27 + k * 0.3, drop * (k + 1.) / (treads + 1.));
                                 let tall = drop - fall + 0.3;
@@ -412,30 +502,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         // The newest exits stand on a paved forecourt.
         let court = matches!(shape, Shape::Lean(_)) && raised.is_none() && !plain_halls();
         let paving = |u: f64, v: f64| land.paving(x + c * u + s * v, z - s * u + c * v);
-        // How far along `out` the pavement of the street begins, and its level.
         let joins = !(court || raised.is_some() || plain_halls());
-        let meet = |from: [f64; 2], out: [f64; 2], reach: f64| -> Option<[f64; 2]> {
-            let at = |d: f64| paving(from[0] + out[0] * d, from[1] + out[1] * d);
-            let d = js::upto(0., reach, 0.15).find(|d| at(*d).is_finite())?;
-            Some([d, at(d)])
-        };
-        // Straight ahead the paving runs on to the pavement and rises to it.
-        let step = if stepped { steps_reach(e, form.steps) + 0.4 } else { 0.3 };
-        let to_street = (joins && ahead > 0.)
-            .then(|| meet([0., front], [0., -1.], ahead + 6.))
-            .flatten()
-            .filter(|[d, top]| *d >= step && js::abs(top - if stepped { high } else { y }) <= d * 0.3 + 0.1);
-        // Beside a street people step out onto a level landing before the mouth
-        // and turn to the pavement. What is left of the drop lies beyond it.
+        let (to_street, beside) = if joins { joined(land, e, high, y) } else { (None, None) };
         let middle = front - LANDING / 2.;
-        let beside = (joins && to_street.is_none() && paving(0., middle) == f64::NEG_INFINITY)
-            .then(|| {
-                let sides = [1., -1.].map(|side| meet([side * w / 2., middle], [side, 0.], SIDEWAYS).map(|[d, top]| [side, d, top]));
-                // A ramp or steps take up the difference, from the middle of the landing on.
-                let sides = sides.into_iter().flatten().filter(|[_, d, top]| js::abs(top - y) <= (d + w / 2.) * 0.45);
-                sides.min_by(|a, b| a[1].total_cmp(&b[1]))
-            })
-            .flatten();
         let ahead = to_street.map_or(ahead, |m| m[0]);
         // The edge of the landing, or of the entrance itself.
         let brink = if beside.is_some() { front - LANDING } else { front };
