@@ -1979,6 +1979,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         fittings::cameras(b, &st.stop.code, &eaves, |x| if cover.is_some() { above(x) - 0.2 } else { h });
         let bays = js::ceil((z - a) / 7.3);
         let pitch = (z - a) / bays;
+        let mut posts_clear = fittings::Columns::new(b, &st.stop.code, access);
         let mut vended = false;
         let mut shopped = false;
         let mut roomed = false;
@@ -2139,7 +2140,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     0.192
                 };
                 if !stair_bay {
-                    fittings::column(b, &st.stop.code, &fittings::Column { d, x, r, floor: f, access, pitch });
+                    posts_clear.add(fittings::Column { d, x, r, floor: f });
                 }
                 if seongsu {
                     // Polished sleeves to just above the signs, green steel beyond.

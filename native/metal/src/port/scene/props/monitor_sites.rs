@@ -208,30 +208,40 @@ fn screen(b: &Batch, f: &Frame<'_>, seed: u32, split: Split, at: [f64; 3], size:
 // Gimpo Airport, 150 s, Gaehwasan, 279 s, and Banghwa, 420 s. Sizes are
 // estimates from the screens beside the 582 mm wide indicator.
 pub(super) fn ceiling(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, rows: u32) -> Vector3 {
+    let near = lod == Lod::Near;
+    if !near {
+        // One case for all the screens.
+        let high = rows as f64 * 0.34;
+        f.block(0., 2.09 + high / 2., -0.06, 0.87, high - 0.01, 0.09, 0x2b3032);
+    }
     for i in 0..rows * 2 {
         let (x, y) = ((i % 2) as f64 * 0.44 - 0.22, 2.26 + (rows - 1 - i / 2) as f64 * 0.34);
-        f.block(x, y, -0.06, 0.43, 0.33, 0.09, 0x2b3032);
+        if near {
+            f.block(x, y, -0.06, 0.43, 0.33, 0.09, 0x2b3032);
+        }
         screen(b, f, seed + i, Split::Single, [x, y, 0.], [0.39, 0.29]);
     }
     let top = 2.26 + (rows as f64 - 0.5) * 0.34;
-    for x in [-0.22, 0.22] {
-        f.block(x, (2.05 + top) / 2., -0.13, 0.04, top - 2.05, 0.04, 0x62696a);
-    }
-    f.block(0., 2.08, -0.13, 0.62, 0.05, 0.05, 0x62696a);
     f.block(0., 1.04, -0.17, 0.08, 2.08, 0.06, 0x62696a);
     // The table on a pale blue cabinet.
     f.block(0., 0.68, -0.08, 0.56, 1.36, 0.26, 0xa9c4c6);
-    f.block(0., 0.02, -0.08, 0.58, 0.04, 0.28, 0x545451);
     screen(b, f, seed + rows * 2, Split::Cars, [0., 1.16, 0.066], [0.44, 0.27]);
-    if lod == Lod::Near {
+    if near {
+        for x in [-0.22, 0.22] {
+            f.block(x, (2.05 + top) / 2., -0.13, 0.04, top - 2.05, 0.04, 0x62696a);
+        }
+        f.block(0., 2.08, -0.13, 0.62, 0.05, 0.05, 0x62696a);
+        f.block(0., 0.02, -0.08, 0.58, 0.04, 0.28, 0x545451);
         f.block(0., 1.366, -0.08, 0.58, 0.014, 0.28, 0x7f9698);
         f.face(0., 0.52, 0.051, 0.48, 0.80, 0x9ab6b8);
         f.block(0.19, 0.55, 0.055, 0.03, 0.09, 0.012, 0x55554e);
     }
     // The mirror for the driver on its orange post, away from the edge.
     f.block(0.44, 0.52, -0.17, 0.05, 1.04, 0.05, 0xd0622a);
-    f.block(0.44, 1.16, -0.16, 0.24, 0.30, 0.03, 0x3a3d3e);
-    f.panel(Mat::STEEL, 0.44, 1.16, -0.143, 0.21, 0.27, 0xc9d2d4);
+    if near {
+        f.block(0.44, 1.16, -0.16, 0.24, 0.30, 0.03, 0x3a3d3e);
+        f.panel(Mat::STEEL, 0.44, 1.16, -0.143, 0.21, 0.27, 0xc9d2d4);
+    }
     v3(1.12, top + 0.02, 0.33)
 }
 

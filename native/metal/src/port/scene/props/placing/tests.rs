@@ -230,14 +230,14 @@ fn korail_platforms_carry_what_the_table_says() {
     let net = seoul_network(&db);
     let kit = Surfaces::open();
     let mut missing = vec![];
-    for line in ["Kc", "Kf", "Kd", "K1", "K1S", "K4"] {
+    for line in ["Kc", "KcS", "Kf", "Kd", "K1", "K1S", "K1D", "K4"] {
         for dir in [1., -1.] {
             let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
             let (plan, tracks) = departure(&db, line, start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             for st in &c.stations {
                 let code = st.stop.code.as_str();
-                let gate = matches!((line, code), ("Kc", "K114" | "K119" | "K124" | "K126") | ("K1" | "K1S", "114" | "120"));
+                let gate = matches!((line, code), ("Kc", "K114" | "K119" | "K124" | "K126") | ("K1" | "K1S", "114" | "120") | ("Kf", "P134"));
                 let fit = fit(line, code);
                 let walled = walled(line, code);
                 if fit.is_none() && !gate && !walled && vending(line, code).is_none() {
