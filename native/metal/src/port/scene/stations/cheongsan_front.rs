@@ -23,7 +23,7 @@ const PANE: u32 = 0x8db0bb;
 const HALF: f64 = 43.8;
 
 fn axis(t: f64) -> Frame {
-    chord([8545.9, -47651.3], [8497.6, -47578.2], t)
+    chord([8497.6, -47578.2], [8545.9, -47651.3], t)
 }
 /// `rail` is the level of the rails at the platforms.
 pub fn cheongsan_front(b: &Batch, rail: f64) {
@@ -39,7 +39,7 @@ fn front(f: &StreetFace, top: f64) {
     let low = -1.5;
     let end = HALF - 11.;
     // The joint climbs from the doors to the upper edge.
-    let (foot, head) = (-3., 19.);
+    let (foot, head) = (-11., 11.);
     let slant = |y: f64| foot + (head - foot) * js::max(0., y) / top;
     let rows = js::ceil((top - low) / 0.6);
     let h = (top - low) / rows;
@@ -64,26 +64,26 @@ fn front(f: &StreetFace, top: f64) {
     f.slab(PANEL, [end - 0.3, end], [-9., 0.], [low, top], STONE);
     f.slab(PANEL, [-HALF, -HALF + 0.3], [-9., 0.], [low, top], PLATE);
     f.slab(PANEL, [-HALF, end], [-9., 0.1], [top - 0.1, top], 0x9b9e9e);
-    for [a, y] in [[-39., 3.2], [-34.5, 1.7], [-12., 4.6], [-7.5, 5.], [-9.6, 3.3], [3.4, 5.4], [9., 5.8]] {
+    for [a, y] in [[-40.5, 3.2], [-36., 1.7], [-20., 4.6], [-15.5, 5.], [-17.6, 3.3], [-4.6, 5.4], [1., 5.8]] {
         if y < top - 0.8 {
             f.slab(f.glass(), [a - 0.42, a + 0.42], [0.12, 0.15], [y - 0.42, y + 0.42], 0x46606c);
             f.slab(Mat::PAINT, [a - 0.48, a + 0.48], [0.12, 0.17], [y - 0.5, y - 0.42], 0xe0ddd2);
         }
     }
-    tower(f, -23.5, top);
+    tower(f, -30., top);
     platform_storey(f, end, top);
     // Name on the plates left of the joint, and the doors under the shelter.
     let name = cut_letters(b, "cheongsan-letters", [1024., 320.], &[("청산역", 0.36, 0.6, 0.14, 0x27427f), ("Cheongsan Station 靑山驛", 0.86, 0.17, 0., 0x27427f)]);
-    f.letters(name, 3.2, 0.32, top - 1.45, 5.8, 1.8125, 0.14);
-    let (p, q) = (-3.6, 6.);
+    f.letters(name, -4.8, 0.32, top - 1.45, 5.8, 1.8125, 0.14);
+    let (p, q) = (-11.6, -2.);
     f.slab(PANEL, [p, q], [0.1, 0.2], [low, 0.], 0x9a9a96);
     f.glazing([p, q], 0.2, [0., 3.], [1.2, 1.5], PANE, 0xc3c8c8);
-    for span in [[-2.4, 0.6], [1.6, 4.6]] {
+    for span in [[-10.4, -7.4], [-6.4, -3.4]] {
         f.doorway(span, 0.26, 2.45, 0xc3c8c8);
     }
     let sign = entrance_board(b, "cheongsan-way-in", &[("100-1", "#2a62b8")], ["청산", "Cheongsan", "靑山"], "2");
-    f.box_(Mat::PAINT, 1.2, 0.36, 3.3, 5.4, 0.66, 0.12, 0x1d4f9e);
-    f.sign(sign, 1.2, 0.43, 3.3, 5.2, 0.596);
+    f.box_(Mat::PAINT, -6.8, 0.36, 3.3, 5.4, 0.66, 0.12, 0x1d4f9e);
+    f.sign(sign, -6.8, 0.43, 3.3, 5.2, 0.596);
     shelter(f);
 }
 /// Glass lift in a frame of steel, a little higher than the platforms' roof.
@@ -119,7 +119,7 @@ fn platform_storey(f: &StreetFace, end: f64, top: f64) {
 }
 /// Dark steel shelter with benches along the kerb.
 fn shelter(f: &StreetFace) {
-    let (p, q, u, v) = (-14., 26., 3.4, 5.9);
+    let (p, q, u, v) = (-22., 18., 3.4, 5.9);
     let dark = 0x33302f;
     let n = 10.;
     for i in js::range_to(0., n) {
