@@ -195,7 +195,7 @@ pub(super) fn post(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, screens: &[Spl
         f.block(0., low - 0.42, -0.09, 0.16, 0.22, 0.08, 0x9a9b92);
         f.block(0.045, (low - 0.5) / 2., -0.13, 0.018, low - 0.5, 0.018, 0x272929);
     }
-    v3(0.50, 2.05, 0.25)
+    v3(0.50, 2.05, 0.36)
 }
 
 /// One screen of w × h with its rim, the glass at z.
@@ -250,7 +250,7 @@ pub(super) fn hung(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod) -> Vector3 {
         }
         f.block(0.045, 0.6, -0.11, 0.018, 1.1, 0.018, 0x1d1f20);
     }
-    v3(0.50, 2.28, 0.25)
+    v3(0.50, 2.28, 0.27)
 }
 
 // Seonbu, 108 s, and Choji, 117 s, seen in small frames. The screen is as
@@ -291,7 +291,7 @@ pub(super) fn board(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, hood: bool) -
             f.face(0., y, -0.018, 0.60, 0.008, 0x8d918f);
         }
     }
-    v3(if hood { 0.86 } else { 0.62 }, 2.10, 0.46)
+    v3(if hood { 0.86 } else { 0.62 }, 2.10, if hood { 0.62 } else { 0.21 })
 }
 
 // Hanyang Univ., 267 s, and Sungshin Women's University, 489 s. Three screens
@@ -477,7 +477,8 @@ fn monitored_platforms_are_direction_specific() {
             let expected = match &*code {
                 "415" | "416" => continue, // not recorded
                 "201" | "219" | "228" | "229" | "230" | "234" | "239" | "241" | "243" => true,
-                "419" | "510" | "K413" | "K414" => true,
+                // 354 s and 600 s of the recording of line 4.
+                "417" | "419" | "510" | "K413" | "K414" => true,
                 code if code.starts_with('S') => true,
                 _ => false,
             };
