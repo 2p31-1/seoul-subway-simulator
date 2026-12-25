@@ -244,10 +244,9 @@ pub fn switches(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     for t in turnouts(c).iter().filter(|t| t.start >= a && t.start < z) {
         junction(b, t.start, t.end, &|d| t.main.at(c, d), &|d| t.branch.at(c, d));
-        if t.moves {
-            lay_blades(b, t);
-        }
     }
+    // 텅레일은 레일을 비운 토막마다 제 몫을 놓는다. 시작점과 다른 토막에 걸치기도 한다.
+    lay_blades(b, a, z);
 }
 
 /// A road of another line that leaves one of this line's.
