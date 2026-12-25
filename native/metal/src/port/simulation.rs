@@ -581,18 +581,21 @@ impl Simulation {
     pub fn move_reverser(&mut self, forward: bool) -> bool {
         self.reverser.next(forward).is_some_and(|next| self.select_reverser(next))
     }
-    pub fn select_reverser(&mut self, next: Reverser) -> bool {
-        if self.brakes.is_none()
-            || self.mode != Mode::Drive
-            || self.ato
-            || self.derailment.is_some()
-            || self.phase == Phase::End
-            || self.speed != 0.
+    /// The reverser can be moved now. Its buttons ask this as well.
+    pub fn reverser_free(&self) -> bool {
+        self.brakes.is_some()
+            && self.mode == Mode::Drive
+            && !self.ato
+            && self.derailment.is_none()
+            && self.phase != Phase::End
+            && self.speed == 0.
             // A held brake keeps a stopped train in place while the direction
             // changes. Only a power notch locks the reverser.
-            || self.notch > 0
-            || self.towing
-        {
+            && self.notch <= 0
+            && !self.towing
+    }
+    pub fn select_reverser(&mut self, next: Reverser) -> bool {
+        if !self.reverser_free() {
             return false;
         }
         self.reverser = next;

@@ -4,6 +4,7 @@ use super::station_survey::{station_survey, Survey};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
+use crate::scene::board_sizes::hang_board;
 use crate::scene::geometry::{Batch, HALF, P, PI, Sweep, WHITE};
 use crate::scene::guro_yard::{guro_layout, guro_station};
 use crate::scene::open_station::Apron;
@@ -70,6 +71,7 @@ fn flight(b: &Batch, at: &dyn Fn(f64) -> f64, q: f64, start: f64, end: f64, w: f
 
 fn canopy(
     b: &Batch,
+    st: &Platform,
     at: &dyn Fn(f64) -> f64,
     apron: &Apron,
     q: f64,
@@ -161,11 +163,13 @@ fn canopy(
             }
         } else if i % 3. == 1. {
             bench(pos, q, if q > 0. { 1. } else { -1. });
+        } else if active && i % 2. == 0. {
+            hang_board(b, st, labels.led, pos, q, f, h, 0.);
         } else if active {
             b.box_(Mat::RUBBER, pos, q, h - 0.94, 2.46, 0.71, 0.16, 0x1a2528);
             for k in [-1., 1.] {
                 b.face(
-                    if i % 2. != 0. { labels.platform } else { labels.led },
+                    labels.platform,
                     pos + k * 0.09,
                     q,
                     h - 0.94,
@@ -396,7 +400,7 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
             }
         }
         let active = player < 9. && js::abs(q) < width / 2. + st.edge + 0.01;
-        canopy(b, &at, apron, q, front, end - 16.7, f, active, labels, bench, survey, detail);
+        canopy(b, st, &at, apron, q, front, end - 16.7, f, active, labels, bench, survey, detail);
     }
 }
 

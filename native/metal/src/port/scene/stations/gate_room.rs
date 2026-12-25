@@ -1,7 +1,7 @@
 //! The ticket halls of Guro, Noryangjin and Yeonsu, in the rooms of landing.rs. What
 //! stands in them is read off photographs of them. Its place on the plan
 //! and all sizes are estimates.
-use super::landing::Landing;
+use super::landing::{Landing, paving};
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
@@ -43,21 +43,21 @@ impl GateRoom {
 /// metres, and one across it at `d`.
 pub fn bands(b: &Batch, room: &Landing, along: f64, d: f64) {
     const ROSE: u32 = 0xb8a08f;
-    let ([a, z], [left, right], y) = (room.d, room.x, room.floor + 0.002);
+    let ([a, z], [left, right], y) = (room.d, room.x, room.floor + 0.004);
     for x in js::upto(left + along / 2., right - 0.4, along) {
-        b.box_(Mat::GRANITE, (a + z) / 2., x, y, 0.6, 0.004, z - a, ROSE);
+        paving(b, [a, z], [x - 0.3, x + 0.3], y, ROSE);
     }
-    b.box_(Mat::GRANITE, d, (left + right) / 2., y + 0.001, right - left, 0.004, 0.6, ROSE);
+    paving(b, [d - 0.3, d + 0.3], [left, right], y + 0.002, ROSE);
 }
 /// Dark slabs strewn over the pale floor, as at Yeonsu (photographs 30124 and
 /// 32234). Their places are made up.
 pub fn dark_slabs(b: &Batch, room: &Landing) {
-    let ([a, z], [left, right], y) = (room.d, room.x, room.floor + 0.002);
+    let ([a, z], [left, right], y) = (room.d, room.x, room.floor + 0.004);
     for (i, d) in js::upto(a + 1.5, z - 1., 2.4).into_iter().enumerate() {
         for (j, x) in js::upto(left + 1.2, right - 1., 1.8).into_iter().enumerate() {
             let over = d > room.open[0] - 1. && d < room.open[1] + 1.;
             if (i * 7 + j * 5) % 11 < 3 && !over {
-                b.box_(Mat::GRANITE, d, x, y, 1.2, 0.004, 0.6, 0x5a5a5c);
+                paving(b, [d - 0.3, d + 0.3], [x - 0.6, x + 0.6], y, 0x5a5a5c);
             }
         }
     }

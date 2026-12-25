@@ -392,7 +392,7 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
         door_icon: if t.phase == Phase::Open { "DoorClosed" } else { "DoorOpen" },
         door_enabled: matches!(t.phase, Phase::Open | Phase::Closed | Phase::Stopped),
         ato_enabled: t.ato || t.can_dispatch && !buzzing,
-        direction_locked: t.ato || t.speed != 0. || t.notch != 0,
+        direction_locked: !t.reverser_free,
         power_enabled: available && !inhibited,
         lever_enabled: available,
         ride_info: if t.phase == Phase::Open {
