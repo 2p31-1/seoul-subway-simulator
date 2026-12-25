@@ -175,7 +175,7 @@ fn quad(c: &Course, i: usize) -> Pair {
         let s = &*c.stations[i].stop.code;
         match s.strip_prefix('P') {
             Some(p) if (142. ..=155.).contains(&number(p)) => Pair::Limited,
-            None if (135. ..=160.).contains(&number(s)) => Pair::Rapid,
+            None if (133. ..=160.).contains(&number(s)) => Pair::Rapid,
             _ => Pair::Nobody,
         }
     };
@@ -323,7 +323,8 @@ impl Plan {
         let (a, b) = (&self.rows[a], &self.rows[b]);
         match self.quad[section] {
             Pair::Nobody => true,
-            Pair::Rapid => a.express == b.express,
+            // 서울 급행 comes from the main line, beside both.
+            Pair::Rapid => a.express == b.express && a.limited == b.limited,
             Pair::Limited => a.limited == b.limited,
         }
     }

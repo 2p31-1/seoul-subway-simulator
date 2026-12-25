@@ -4,7 +4,7 @@ use crate::js;
 use crate::lines::{Journey, Vehicle};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 /// Seconds since midnight of the service day. Zero arrival means a pass
@@ -106,19 +106,14 @@ pub fn available(key: &str) -> bool {
 /// The stations that routes in one file have in common: the route that is
 /// boarded, the other one, its first and last common station, and what makes
 /// its indices those of the first.
-const COMMON: [(&str, &str, i64, i64, i64); 16] = [
+/// The shuttle to Gwangmyeong is not among them: it has a road of its own to Guro.
+const COMMON: [(&str, &str, i64, i64, i64); 10] = [
     ("K1", "K1S", 0, 44, 0),
     ("K1", "K1D", 0, 31, 13),
-    ("K1", "K1G", 0, 2, 42),
     ("K1S", "K1", 0, 44, 0),
     ("K1S", "K1D", 0, 47, 13),
-    ("K1S", "K1G", 0, 5, 42),
     ("K1D", "K1", 13, 44, -13),
     ("K1D", "K1S", 13, 60, -13),
-    ("K1D", "K1G", 0, 5, 29),
-    ("K1G", "K1", 42, 44, -42),
-    ("K1G", "K1S", 42, 47, -42),
-    ("K1G", "K1D", 29, 34, -29),
     ("Kc", "KcS", 0, 19, 0),
     ("KcS", "Kc", 0, 19, 0),
     ("Kf", "KfG", 1, 21, 2),
@@ -128,11 +123,26 @@ const COMMON: [(&str, &str, i64, i64, i64); 16] = [
 /// its station indices. A train that is listed under several routes counts once.
 fn common_runs(data: &[Arc<Run>], own: &[Arc<Run>], key: &str) -> Vec<Arc<Run>> {
     let listed: HashSet<&str> = own.iter().map(|r| &*r.number).collect();
+    // Two trains that leave a station within a minute are on roads of their own,
+    // as some are at 가좌 where the line parts.
+    let leaves = |c: &Call| js::or(c.dep, c.arr);
+    let beside = |r: &Run| r.key.starts_with("K1") && rapid(&r.key, &r.type_);
+    let mut taken: HashMap<(i64, bool, bool), Vec<f64>> = HashMap::new();
+    for r in own {
+        for c in &r.calls {
+            taken.entry((c.station as i64, r.dir > 0., beside(r))).or_default().push(leaves(c));
+        }
+    }
     let mut best: BTreeMap<&str, Run> = BTreeMap::new();
     for &(_, other, from, to, shift) in COMMON.iter().filter(|c| c.0 == key) {
         for r in data.iter().filter(|r| r.key == other && !listed.contains(&*r.number)) {
             let on = |c: &&Call| (from..=to).contains(&(c.station as i64));
             let calls: Vec<Call> = r.calls.iter().filter(on).map(|c| Call { station: c.station + shift as f64, ..c.clone() }).collect();
+            let free = |c: &Call| {
+                let there = taken.get(&(c.station as i64, r.dir > 0., beside(r)));
+                !there.is_some_and(|all| all.iter().any(|t| (t - leaves(c)).abs() < 60.))
+            };
+            let calls = calls.split(|c| !free(c)).max_by_key(|part| part.len()).unwrap_or_default().to_vec();
             if calls.len() > 1 && best.get(&*r.number).is_none_or(|b| b.calls.len() < calls.len()) {
                 best.insert(&r.number, Run { calls, ..(**r).clone() });
             }
