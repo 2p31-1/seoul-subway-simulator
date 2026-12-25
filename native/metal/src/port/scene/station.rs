@@ -81,6 +81,7 @@ use super::stations::platform_form::{
 };
 use super::stations::gyeongin::{loop_rail, passing_rail};
 use super::stations::platform_backs::passing_rails;
+use super::stations::lean_rail::{lean_rail, lean_rail_at};
 use super::stations::tower_cooler::{cooler_beside, tower_cooler};
 use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, ui_stairs};
 use super::stations::canopies::vendors;
@@ -3697,6 +3698,9 @@ impl Core {
         }
         if wall_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
             return;
+        }
+        if lean_rail_at(&self.c.line.code, &self.st.stop.code) {
+            return lean_rail(b, d, x, s, f);
         }
         if let Some(color) = slab_seat(&self.c.line.code, &self.st.stop.code) {
             return slab_bench(b, d, x, f, color);

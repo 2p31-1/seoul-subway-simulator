@@ -473,8 +473,8 @@ mod tests {
         for plan in [&PLAZA[..], &FORECOURT[..]] {
             let mut sum = 0.;
             for ear in ears(plan) {
-                for i in 0..60 {
-                    for j in 0..50 {
+                for i in 0..70 {
+                    for j in 0..60 {
                         let (x, z) = (plan[0][0] - 24. + i as f64 * 3., plan[0][1] - 60. + j as f64 * 3.);
                         sum += area(&cut([[x, z], [x + 3., z], [x + 3., z + 3.], [x, z + 3.]], &ear));
                     }
