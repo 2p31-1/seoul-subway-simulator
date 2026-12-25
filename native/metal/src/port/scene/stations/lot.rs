@@ -109,6 +109,32 @@ fn moved(p: Vector3, x: f64, y: f64, z: f64) -> Vector3 {
     v3(p.x + x, p.y + y, p.z + z)
 }
 
+/// The same at a given foot, for a batch without a lot.
+pub fn red_pine(b: &Batch, foot: Vector3, h: f64, rng: &Random) {
+    if !b.kit.has(FOLIAGE) || !b.kit.has(BARK) {
+        return;
+    }
+    let lean = [(rng.next() - 0.5) * h * 0.08, (rng.next() - 0.5) * h * 0.08];
+    let on = |r: f64| moved(foot, lean[0] * r, h * r, lean[1] * r);
+    b.rod(BARK, moved(foot, 0., -0.4, 0.), on(0.55), h * 0.017, 0x6d4f3f, 0.);
+    b.rod(BARK, on(0.55), on(0.93), h * 0.01, 0x7b5544, 0.);
+    for [r, wide] in [[0.5, 0.3], [0.62, 0.4], [0.74, 0.34], [0.84, 0.24]] {
+        let spread = h * wide * (0.85 + rng.next() * 0.3);
+        let at = on(r);
+        let off = (rng.next() - 0.5) * h * 0.1;
+        let mut m = Matrix4::new();
+        m.make_rotation_y(rng.next() * PI);
+        m.scale(v3(spread, h * 0.2, spread));
+        m.set_position(at.x + off, at.y - h * 0.03, at.z - off);
+        b.add(&CROWNS[2], FOLIAGE, &m, tint(0x6f8a68, 0.55 + rng.next() * 0.3));
+    }
+    // Three props hold a new tree.
+    for k in 0..3 {
+        let a = k as f64 * PI * 2. / 3.;
+        b.rod(BARK, moved(foot, js::sin(a) * 1.1, 0., js::cos(a) * 1.1), on(0.2), 0.035, 0x8a7258, 0.);
+    }
+}
+
 /// One flat triangle of paving, right side up, its pattern laid in map space.
 pub fn paved(b: &Batch, key: Mat, [a, q, r]: [Vector3; 3], color: u32) {
     let (mut x, mut z) = (*q.clone().sub(a), *r.clone().sub(a));
@@ -323,29 +349,7 @@ impl<'a> Lot<'a> {
     }
     /// Red pine of a street planting: a bare trunk below flat tufts.
     pub fn red_pine(&self, p: Point, h: f64, rng: &Random) {
-        if !self.b.kit.has(FOLIAGE) || !self.b.kit.has(BARK) {
-            return;
-        }
-        let lean = [(rng.next() - 0.5) * h * 0.08, (rng.next() - 0.5) * h * 0.08];
-        let foot = self.on(p, 0.);
-        let on = |r: f64| moved(foot, lean[0] * r, h * r, lean[1] * r);
-        self.b.rod(BARK, moved(foot, 0., -0.4, 0.), on(0.55), h * 0.017, 0x6d4f3f, 0.);
-        self.b.rod(BARK, on(0.55), on(0.93), h * 0.01, 0x7b5544, 0.);
-        for [r, wide] in [[0.5, 0.3], [0.62, 0.4], [0.74, 0.34], [0.84, 0.24]] {
-            let spread = h * wide * (0.85 + rng.next() * 0.3);
-            let at = on(r);
-            let off = (rng.next() - 0.5) * h * 0.1;
-            let mut m = Matrix4::new();
-            m.make_rotation_y(rng.next() * PI);
-            m.scale(v3(spread, h * 0.2, spread));
-            m.set_position(at.x + off, at.y - h * 0.03, at.z - off);
-            self.b.add(&CROWNS[2], FOLIAGE, &m, tint(0x6f8a68, 0.55 + rng.next() * 0.3));
-        }
-        // Three props hold a new tree.
-        for k in 0..3 {
-            let a = k as f64 * PI * 2. / 3.;
-            self.b.rod(BARK, moved(foot, js::sin(a) * 1.1, 0., js::cos(a) * 1.1), on(0.2), 0.035, 0x8a7258, 0.);
-        }
+        red_pine(self.b, self.on(p, 0.), h, rng);
     }
     /// Low bushes scattered over a convex bed.
     pub fn shrubs(&self, corners: &[Point], pitch: f64, h: f64, color: u32, rng: &Random) {

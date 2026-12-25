@@ -159,6 +159,26 @@ impl Player {
         }
         self.own.open_car(kit, sink, car as f64);
     }
+    /// Furnish the car seen through an end of the one of the passenger, as soon
+    /// as its interior is made. `whole` waits for that.
+    pub fn set_beside(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: Option<usize>, whole: bool) {
+        while let Some(car) = car
+            && self.ask(car)
+        {
+            let made = if whole { self.saloons.wait() } else { self.saloons.poll() };
+            let Some((role, (model, plan))) = made else { break };
+            self.plans[role as usize] = Some(Arc::new(plan));
+            self.own.train.set_saloon(ROLES[role as usize], model);
+        }
+        self.own.train.choose_beside(kit, sink, car);
+    }
+    /// Whether one can walk from a car to the one in front and the one behind,
+    /// and whether doors are in the way. The car is the open one.
+    pub fn ends(&self, car: usize) -> [(bool, bool); 2] {
+        let ways = passages(self.spec(), self.role(car));
+        let doors = self.own.train.has_ends();
+        [0, 1].map(|end| (ways[end], doors[end]))
+    }
     /// Take over the poses `View::locate` has worked out, and run the doors,
     /// the controller and the displays. `finish` hands over the displays.
     pub fn place(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, sim: &Simulation, view: &View, power: [f64; 2]) {
@@ -201,12 +221,14 @@ impl Player {
     }
     /// The floor of a car whose interior has been shown.
     pub fn plan(&self, car: usize) -> Option<Arc<Plan>> {
-        let role = match car {
+        self.plans[self.role(car) as usize].clone()
+    }
+    fn role(&self, car: usize) -> Role {
+        match car {
             0 => Role::Lead,
             _ if car + 1 == self.body.cars => Role::Rear,
             _ => Role::Coach,
-        };
-        self.plans[role as usize].clone()
+        }
     }
     /// Where the others are in the car of the viewer, sitting or standing.
     pub fn company(&self) -> Vec<[f64; 2]> {

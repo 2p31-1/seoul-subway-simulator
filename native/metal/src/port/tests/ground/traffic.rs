@@ -8,6 +8,7 @@ use seoul_port::course::Course;
 use seoul_port::geom::{Matrix4, Vector3, v3};
 use seoul_port::material::{Mat, Surfaces};
 use seoul_port::model::{Model, Shape, Topology};
+use seoul_port::scene::underpass::buried;
 use seoul_port::scene::bridges::spans;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Cell, Land, Surface};
@@ -520,7 +521,7 @@ fn roads_stay_out_of_the_way_of_trains() {
             .iter()
             .flat_map(|cell| land.grade.roads.corrected(*cell))
             .map(|id| land.grade.roads[id].clone())
-            .filter(|r| !r.bridge && land.grade.tracks.crossed(r) != f64::NEG_INFINITY)
+            .filter(|r| !r.bridge && !buried(r) && land.grade.tracks.crossed(r) != f64::NEG_INFINITY)
             .collect();
         let on_deck = |x: f64, z: f64| {
             decks.iter().any(|r| {
@@ -546,7 +547,7 @@ fn roads_stay_out_of_the_way_of_trains() {
                     }
                     continue;
                 }
-                let crossing = !r.bridge && land.grade.tracks.crossed(r) != f64::NEG_INFINITY;
+                let crossing = !r.bridge && !buried(r) && land.grade.tracks.crossed(r) != f64::NEG_INFINITY;
                 let (dx, dz, n) = ((r.u - r.x) / r.length(), (r.v - r.z) / r.length(), (r.length() / STEP).ceil());
                 let (mut sum, mut high) = (0., 0f64);
                 for i in 0..n as usize {

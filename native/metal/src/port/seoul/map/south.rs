@@ -29,7 +29,7 @@ pub const SHARED: &[Shared] = &[
     // 한대앞 뒤 370 m의 분기기부터 오이도 앞 300 m까지 두 노선은 같은 OSM 선로를 쓴다.
     // 역 자리도 4호선의 것이다. 오이도의 OSM 승강장(625745866, 625745863)은 4호선 역
     // 자리에서 -103~96 m, 수인분당선 역 자리에서 -77~127 m라 4호선 쪽이 가운데다.
-    Shared::new("Kd", "K4", "한대앞", "오이도").beside(suin_road).only(&["일반"]).reach(HANYANG_END, 130.),
+    Shared::new("Kd", "K4", "한대앞", "오이도").beside(suin_road).only(&["일반"]).reach(HANYANG_END, OIDO_END),
     // 청량리에서 740~2060 m는 경의중앙선과 같은 OSM 선로다. 두 역의 승강장은 서로 다르다.
     // 청량리의 한 선로는 645 m에서 경의중앙선 하행과 만나므로 그 뒤에서만 옮겨 간다. 상행은 거기까지 그 하행 위다.
     Shared::new("Kd", "Kc", "청량리", "왕십리").only(&["일반"]).reach(-740., -423.).taper(95.),
@@ -65,10 +65,19 @@ fn suin_road(c: &Course, d: f64) -> [f64; 2] {
 /// 한대앞의 중심에서 상록수 쪽으로 바깥 선로가 4호선과 나란한 거리. 수인분당선은 여기서부터
 /// 200 m에 걸쳐 자기 선로로 옮겨 간다.
 const HANYANG_END: f64 = 269.;
+/// 오이도의 중심에서 달월 쪽으로 두 노선의 네 선로가 승강장 옆 그대로 나란한 거리. 수인분당선은 여기서부터
+/// 자기 선로로 옮겨 간다. OSM의 바깥 두 가닥은 180 m까지 나란하다.
+const OIDO_END: f64 = 130.;
 /// 한대앞의 상록수 쪽과 오이도의 달월 쪽. 두 노선의 선로 사이에 분기기가 없다.
 fn apart(c: &Course, s: &Platform, d: f64) -> bool {
     let down = (d - s.d) * c.dir;
     if s.stop.name == "한대앞" { down < 0. } else { down > 0. }
+}
+
+/// 그쪽에서 역이 그리는 옆 선로가 곧게 끝나는 거리.
+fn parallel(c: &Course, s: &Platform, d: f64) -> Option<f64> {
+    let end = if s.stop.name == "한대앞" { HANYANG_END } else { OIDO_END };
+    (matches!(s.stop.code.as_str(), "449" | "456" | "K251") && apart(c, s, d)).then_some(end)
 }
 
 /// 섬식 승강장 바깥의 대피선이 본선에서 벌어진 거리. 역의 가운데에서 하행 쪽으로 10 m마다
@@ -415,6 +424,10 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     let own = own * smoothstep(0., 60., from_change(c, d));
     let s = c.nearest(d);
     if c.line.code == "K4" && s.stop.code == "456" {
+        // 달월 쪽에서 간격이 줄면 여기서 재는 수인분당선의 상행이 하행을 가로지른다.
+        if apart(c, s, d) {
+            return gap_at(c, s.d);
+        }
         // 4호선은 바깥 두 가닥이다. 상행 쪽의 폭은 따로 잰 값이다.
         let down = siding_at(c, d);
         let up = if d == s.d { down } else { loop_width(c, s, d, c.dir > 0.).unwrap_or(down) };
@@ -502,12 +515,11 @@ pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
         return own + side * (loop_ends(s)[1] - 164.);
     }
     // 옆 선로가 끝나는 곳에서 장면의 토막도 나뉘어야 난간이 선로를 가로지르지 않는다.
-    if s.stop.name == "한대앞" && apart(c, s, s.d + side) {
-        return s.d + side * HANYANG_END;
+    if let Some(end) = parallel(c, s, s.d + side) {
+        return s.d + side * end;
     }
     if let Some((loops, shift)) = loops_at(c, s) {
-        let beside = s.stop.code == "456" && apart(c, s, s.d + side);
-        return if beside { own } else { s.d + side * (loops.end(side * c.dir) - side * c.dir * shift) };
+        return s.d + side * (loops.end(side * c.dir) - side * c.dir * shift);
     }
     let [from, to] = [GEOMAM_MAIN[0][0], GEOMAM_MAIN[GEOMAM_MAIN.len() - 1][0]];
     if s.stop.code == "A07" { s.d + side * if side * c.dir < 0. { -from } else { to } } else { own }
@@ -523,9 +535,9 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
         }
     }
     // 한대앞의 상록수 쪽은 네 선로가 약 570 m 나란하다. 역이 그리는 옆 선로는 HANYANG_END까지
-    // 곧고, 그 뒤는 구내(hanyang_yard.rs)와 옆 계통의 선로가 잇는다.
-    if s.stop.name == "한대앞" && d != s.d && apart(c, s, d) {
-        return if js::abs(d - s.d) < HANYANG_END { siding_at(c, s.d) } else { 0. };
+    // 곧고, 그 뒤는 구내(hanyang_yard.rs)와 옆 계통의 선로가 잇는다. 오이도의 달월 쪽도 같다.
+    if let Some(end) = parallel(c, s, d).filter(|_| d != s.d) {
+        return if js::abs(d - s.d) < end { siding_at(c, s.d) } else { 0. };
     }
     // 검암의 바깥 선로는 곧고, 일반열차의 선로가 거기로 다가간다.
     if s.stop.code == "A07" && d != s.d {
@@ -541,10 +553,6 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     }
     if let Some(x) = loop_width(c, s, d, c.dir < 0.) {
         return x * side;
-    }
-    if c.line.code == "K4" && s.stop.code == "456" {
-        // 달월 쪽은 자료 없이 승강장의 폭에서 줄어든다.
-        return own * siding_at(c, s.d) / (4.15 + island(s.width));
     }
     own
 }

@@ -9,7 +9,6 @@
 use super::street_face::{StreetFace, cut_letters, entrance_board};
 use crate::js;
 use crate::material::{Mat, mat};
-use crate::scene::geometry::*;
 use crate::scene::platform_finish::ROOF_DECK;
 
 const PANEL: Mat = mat("front-panel");

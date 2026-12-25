@@ -2386,7 +2386,7 @@ impl Core {
                     Some(if self.padded { Doors::Single } else if own == Some(Doors::Line) { Doors::Line } else { Doors::Studs })
                 } else {
                     let doors = own.filter(|_| self.fit.is_none() && (!self.outdoor || self.door_pads) && !forest);
-                    doors.map(|_| if matches!(&*self.c.line.code, "Kc" | "Kl") { Doors::Single } else if self.door_pads { Doors::Pads } else { Doors::Studs })
+                    doors.map(|_| if matches!(&*self.c.line.code, "Kc" | "Kl" | "Ki") { Doors::Single } else if self.door_pads { Doors::Pads } else { Doors::Studs })
                 };
                 if let Some(marks) = marks {
                     let mut doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(positions).copied().collect();
@@ -3503,7 +3503,9 @@ impl Core {
             let climb = |x: f64, turn: f64| {
                 self.stairs(stairs, x, turn);
                 if self.form.is_none_or(|form| form.flight_kind.is_none()) {
-                    stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, self.stair_width());
+                    let [own, span] = self.stair_well();
+                    let x = if self.lifts() == [0., 0.] { x } else if turn > 0. { own } else { self.wall + self.far_wall - own };
+                    stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, span);
                 }
             };
             let near = self.stair_axis();
@@ -3778,7 +3780,7 @@ impl Core {
                 self.gap / 2. - if one { LIFT_WIDTH / 2. } else { 0. }
             }
             false if self.isle && !self.flank.get() => siding_at(&self.c, self.st.d) / 2.,
-            false => self.wall + self.form.and_then(|form| form.flight_gap).unwrap_or(0.44) + self.stair_width() / 2.,
+            false => self.wall + self.form.and_then(|form| form.flight_gap).unwrap_or(0.44) + self.lifts()[0] * LIFT_WIDTH + self.stair_width() / 2.,
         }
     }
     fn stair_width(&self) -> f64 {
@@ -3878,10 +3880,13 @@ impl Core {
         let [own, span] = self.stair_well();
         let axis = if turn > 0. { own } else { self.wall + self.far_wall - own };
         let lifts = self.lifts();
-        if open {
+        // Lines 3 and 4 have walls around the stairs and the escalator together
+        // (#23465, #20123, #31441).
+        let beside = !open && kind.is_none() && !self.moving_only() && lifts != [0., 0.];
+        if open || beside {
             for (lifts, o) in lifts.into_iter().zip([-1., 1.]) {
                 for k in js::range(0., lifts) {
-                    escalator(b, d, x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH), f, count as usize, GREEN_SIDE);
+                    escalator(b, d, x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH), f, count as usize, if beside { 0xb3bab9 } else { GREEN_SIDE });
                 }
             }
         }
@@ -3900,6 +3905,8 @@ impl Core {
         }
         for o in [-1., 1.] {
             let xx = x + o * (width / 2. + if open { -0.05 } else { 0.057 });
+            let lanes = if beside { lifts[(o * turn > 0.) as usize] } else { 0. };
+            let cheek = xx + o * lanes * LIFT_WIDTH;
             let inset = if open { 0. } else { o * 0.11 };
             if let Some(kind) = kind {
                 // Only the edge of the ceiling above the flight is closed.
@@ -3929,9 +3936,9 @@ impl Core {
                 // Short lengths stay behind the tiles where the platform is curved.
                 let part = count * 0.305 / 4.;
                 for i in [0., 1., 2., 3.] {
-                    b.box_(Mat::PAINT, d + count * 0.146 + (i - 1.5) * part, xx, (f + y) / 2., 0.106, y - f, part, tile);
+                    b.box_(Mat::PAINT, d + count * 0.146 + (i - 1.5) * part, cheek, (f + y) / 2., 0.106, y - f, part, tile);
                 }
-                let face = xx + o * 0.064;
+                let face = cheek + o * 0.064;
                 let l = count * 0.1525;
                 let mid = d + count * 0.146;
                 if self.form.is_some_and(|form| form.stripes) {
@@ -3940,20 +3947,30 @@ impl Core {
                     b.sweep(self.wall_finish(), mid - l, mid + l, &[P(face, f), P(face, y)], tile, finish.wall.pitch(), 3.2);
                 }
                 b.sweep(Mat::BASE, mid - l, mid + l, &[P(face + o * 0.006, f), P(face + o * 0.006, f + 0.12)], 0x2a2829, 1., 3.2);
+                if stone.is_some() {
+                    // The same tiles go on beside the treads (#4685, #32474, #24619).
+                    let q = cheek - o * 0.055;
+                    b.sweep(self.wall_finish(), mid - l, mid + l, &[P(q, f), P(q, y)], tile, finish.wall.pitch(), 3.2);
+                }
             } else {
                 b.box_(Mat::PAINT, d + count * 0.146, xx, (f + y) / 2., 0.106, y - f, count * 0.305, 0x8c8e8d);
+            }
+            if lanes > 0. {
+                for j in js::upto(0., count, 5.) {
+                    b.pole(Mat::STEEL, d + j * 0.292, xx - inset, f + (j + 1.) * 0.157 + 0.4, 0.02, 0.8, 0xc4c6c4);
+                }
             }
             b.rod(
                 Mat::STEEL,
                 b.coord(d, xx - inset, f + 0.82),
                 b.coord(d + count * 0.292, xx - inset, head + 0.82),
-                0.038,
-                0xddd5c8,
+                if stone.is_some() { 0.022 } else { 0.038 },
+                if stone.is_some() { 0xc9cbca } else { 0xddd5c8 },
                 0.,
             );
             if open {
                 b.rod(Mat::STEEL, b.coord(d, xx, f + 0.5), b.coord(d + count * 0.292, xx, head + 0.5), 0.02, 0xc4c6c4, 0.);
-            } else {
+            } else if stone.is_none() {
                 let q = xx - o * 0.059;
                 b.rod(Mat::STRIP, b.coord(d, q, f + 0.39), b.coord(d + count * 0.292, q, head + 0.39), 0.018, 0xffe7ad, 0.);
             }
