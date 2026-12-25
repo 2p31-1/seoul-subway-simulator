@@ -73,7 +73,7 @@
 {"route":"K2","ids":["206","209","215","216","219","220","221","223","228","230","234","238","239"],"floor":"terrazzo"},
 {"route":"K2","ids":["201","202","242"],"floor":"quarry"},
 {"route":"K2","ids":["222"],"floor":"pavers"},
-{"route":"K2","ids":["230"],"clad":"reed"},
+{"route":"K2","ids":["230"],"clad":"panel"},
 {"route":"K2","ids":["203"],"slab":"#5f4636"},
 {"route":"K2","ids":["219"],"slab":"#b07f45"},
 {"route":"K2","ids":["223"],"slab":"#b9b3a6"},

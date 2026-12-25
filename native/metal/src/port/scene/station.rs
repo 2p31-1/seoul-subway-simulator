@@ -95,6 +95,7 @@ use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, u
 use super::stations::canopies::vendors;
 use super::stations::uline::{u_line_hall, u_line_marks, u_line_seats};
 use super::stations::jongno_posts::jongno_posts;
+use super::stations::line2_gwanak;
 use super::stations::line2_halls::{Side, side_platform, arched_bay, platform_arch, platform_athletes};
 use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern, WallFace, WallPattern};
 use super::stop_guide::fit_stop_guide;
@@ -3408,6 +3409,9 @@ impl Core {
             }
             if near_stair || block.is_some_and(|[from, to]| d > from - 5.8 && d < to) {
                 continue;
+            }
+            if isle && row && !WEB_LOOK {
+                line2_gwanak::island(b, &st.stop.code, [i, count], [d, center, f]);
             }
             // Nothing stands in the way to the foot of the stairs.
             let clear = |ahead: f64, half: f64, x: f64| {
