@@ -507,7 +507,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     }
     // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
     // section. Keep the same rolling stock cap and curve advisory as outside.
-    let tunnel_limit = if matches!(key.as_bytes()[1], b'o' | b'e' | b'f' | b'h') { line.max } else { line.max.min(80.) };
+    // The Shinbundang Line is a tunnel but for 700 m, so its 90 km/h is that of the tunnel.
+    let tunnel_limit = if matches!(key.as_bytes()[1], b'o' | b'e' | b'f' | b'g' | b'h') { line.max } else { line.max.min(80.) };
     let mut zones: Vec<[f64; 3]> = vec![];
     let mut profile: Vec<[f64; 3]> = vec![];
     let mut water: Vec<[f64; 2]> = vec![];
@@ -1568,9 +1569,10 @@ fn build_line(key: &str, route: &Prepared, shared: bool) -> Line {
             b'o' => 180.,
             b'p' => 40.,
             b'e' | b'f' | b'h' => 110.,
+            b'4' | b'g' => 90.,
             b'1' | b'c'..=b'i' => 100.,
-            b'4' => 90.,
-            b'j' => 70.,
+            b'j' | b'l' => 70.,
+            b'n' => 60.,
             _ => 80.,
         },
         accel: 3.,
