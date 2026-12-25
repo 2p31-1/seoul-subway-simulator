@@ -71,7 +71,7 @@ use super::stations::sindun::{open_fields, walled_cut};
 use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_points, ui_spacing};
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
-use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
+use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end, line_switches};
 use super::twin_bore::{in_twin_bore, twin_bores};
 use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge};
 use super::wayside::{Lamps, road_axes, wayside};
@@ -2741,6 +2741,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     draw_sindorim_hood(b, a, z);
     draw_sindap_bank(b, a, z);
     switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d), &|d| far_siding_at(c, d));
+    line_switches(b, a, z);
     mapped_points(b, a, z);
     draw_open_links(b, a, z);
     let lamps = trackside(b, a, z);

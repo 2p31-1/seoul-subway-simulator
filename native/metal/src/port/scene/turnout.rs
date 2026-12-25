@@ -1,9 +1,10 @@
 //! `src/scene/turnout.ts`.
 use super::geometry::{Batch, P, Sweep};
-use super::other_lines::one_hall;
+use super::other_lines::{axis, one_hall, other_roads, rise};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
+use crate::scene::way::gap_at;
 use crate::seoul::map::uneven;
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
@@ -186,6 +187,55 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
     }
 }
 
+/// A road of another line that leaves one of this line's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fork {
+    /// By its number in `other_roads`.
+    pub road: usize,
+    /// Leaves the opposite road, not the own one.
+    pub far: bool,
+    pub start: f64,
+    /// Where the two are a loading gauge apart.
+    pub end: f64,
+}
+/// The turnouts between two lines. The other road is drawn from the place on where
+/// it has left the common rails, so its ends tell where the blades are. One that takes
+/// longer than any turnout to part is no turnout but two tables that differ.
+pub fn line_forks(c: &Course) -> Vec<Fork> {
+    const LONGEST: f64 = 130.;
+    const APART: f64 = 2.2;
+    let mut out: Vec<Fork> = vec![];
+    for (road, [from, to]) in other_roads(c) {
+        for (start, way) in [(from, 1.), (to, -1.)] {
+            let main = |far: bool, d: f64| if far { gap_at(c, d) } else { 0. };
+            let level = |far: bool| if far { c.beside(start) } else { 0. };
+            let meets = |far: &bool| {
+                js::abs(axis(c, road, start) - main(*far, start)) < 0.15 && js::abs(rise(c, road, start) - level(*far)) < 0.2
+            };
+            let Some(far) = [false, true].into_iter().find(meets) else { continue };
+            let within = |u: &f64| *u <= to - from;
+            let mut ends = js::through(10., LONGEST, 1.).filter(within).map(|u| start + way * u);
+            let Some(end) = ends.find(|d| js::abs(axis(c, road, *d) - main(far, *d)) > APART) else { continue };
+            // Two lines beside this one can share the road that leaves it.
+            if !out.iter().any(|f| f.far == far && js::abs(f.start - start) < 3. && (f.end - f.start) * way > 0.) {
+                out.push(Fork { road, far, start, end });
+            }
+        }
+    }
+    out
+}
+struct Forks(Vec<Fork>);
+pub fn line_switches(b: &Batch, a: f64, z: f64) {
+    let c = &*b.course;
+    if !c.line.shared {
+        return;
+    }
+    for f in c.memo.peek(|| Forks(line_forks(c))).0.iter().filter(|f| f.start >= a && f.start < z) {
+        let main = |d: f64| if f.far { gap_at(c, d) } else { 0. };
+        junction(b, f.start, f.end, &main, &|d| axis(c, f.road, d));
+    }
+}
+
 pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
     let half = rail_centre(b.course.line.train.gauge);
     let Switch { sign: s, toe, crossing, dir } = switch_geometry(start, end, &|d| branch(d) - main(d), half * 2. - HEAD_WIDTH);
@@ -253,6 +303,31 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
         for j in -3..=3 {
             let d = crossing + j as f64 * 0.625;
             b.box_(Mat::STEEL, d, shift(d), -0.131, 0.247, 0.025, 0.189, 0x634c39);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::network::{Database, departure_of};
+
+    /// OSM의 분기 자리: 망우선은 상봉 앞, 서울역 계통과 서해선은 대곡의 양쪽에서 갈라진다.
+    #[test]
+    fn lines_part_at_their_turnouts() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.), ("대곡", -274.), ("대곡", -286.)])] {
+            let (plan, tracks) = departure_of(&db, key);
+            let c = Course::new(&plan.line, 1., &tracks);
+            let forks = line_forks(&c);
+            for f in &forks {
+                let s = c.nearest(f.start);
+                println!("{key} {} {:+.0} m, {:.0} m {}", s.stop.name, f.start - s.d, f.end - f.start, if f.far { "상행" } else { "하행" });
+            }
+            for (name, at) in places {
+                let d = c.stations.iter().find(|s| s.stop.name == *name).unwrap().d + at;
+                assert!(forks.iter().any(|f| (f.start - d).abs() < 12.), "{key} {name} {at}: {forks:?}");
+            }
         }
     }
 }
