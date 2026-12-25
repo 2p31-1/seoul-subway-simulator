@@ -25,7 +25,7 @@ use super::jungang::jungang_viaduct;
 use super::mapped_roads::{draw_mapped, in_trough, mapped_axes, mapped_bearer, mapped_cuts, mapped_edges, mapped_gap, mapped_points, on_map};
 use super::mountain_tunnel::{hill_bore, mountain_lining, mountain_portal, mountain_section};
 use super::namwirye::namwirye_approach;
-use super::daebang::daebang_underpass;
+use super::daebang::{RAMP, beside_the_hall, daebang_underpass, in_the_box};
 use super::line1_lineside::line1_lineside;
 use super::nine_loop::loop_width;
 use super::noryangjin_market::noryangjin_market;
@@ -33,7 +33,7 @@ use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass
 use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
-    PierSite, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, bank_foot, rail_pier_site, rail_viaduct, suburban_bank,
+    PierSite, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, bank_foot, rail_pier_site, rail_viaduct, sided, suburban_bank,
 };
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
 use super::seongsu::junction_tracks;
@@ -3270,16 +3270,23 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         b.raised(SECOND, || lay(&[1]));
     }
     between_roads(b, a, z);
-    let drop = |c: &Course, d: f64| open_roads(c, d).map_or(0., |r| r[2][1]);
+    // Where the mains run on the level of the player's rails the box at Daebang is not near.
+    let at = |d: f64| c.place(d, roads(d)[2] * c.layout_sign(d), 0.);
+    let boxed = |d: f64, reach: f64| {
+        let p = at(d);
+        open_roads(c, js::max(from, js::min(to, d))).is_some_and(|r| r[2][1] < -1.5) && in_the_box(p.x, p.z, reach)
+    };
     b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
         lay(&[2, 3]);
         if level_mains(c, (a + z) / 2.) || on_loops(c, (a + z) / 2.) {
             return;
         }
+        if !crate::seoul::map::climbs(c, (a + z) / 2.) {
+            mains_edges(b, a, z, &roads, &|d| boxed(d, RAMP), &|d| beside_the_hall(at(d).x));
+        }
         supports(a, z, |d, _| {
-            // Inside the box and its ramps the wire hangs from the walls. Beside the ramp of the
-            // down road south of Guro the mains lie in the open.
-            if drop(c, d) > -1.5 || crate::seoul::map::climbs(c, d) {
+            // Inside the box the wire hangs from its roof, and at the mouths from the headwalls.
+            if !boxed(d, 6.) {
                 let [_, _, down, up] = roads(d);
                 let (mut lo, mut hi) = (js::min(down, up) - 2.41, js::max(down, up) + 2.41);
                 if let Some([near, _, leg]) = outer_mains(c, d) {
@@ -3289,6 +3296,59 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             }
         });
     });
+}
+/// Ballast between the two mains, and the shoulders, cable troughs and fences outside of them,
+/// where they have left the level of the local roads and run on a bed of their own.
+/// `walled`: between the walls of a ramp. `narrow`: with no room for a trough and a fence.
+fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walled: &dyn Fn(f64) -> bool, narrow: &dyn Fn(f64) -> bool) {
+    let c = &*b.course;
+    let n = js::max(1., js::ceil((z - a) / 8.));
+    for i in js::range(0., n) {
+        let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
+        let d = (u + v) / 2.;
+        let pair = |d: f64| {
+            let [_, _, p, q] = roads(d);
+            [js::min(p, q), js::max(p, q)]
+        };
+        let axis = |d: f64| (pair(d)[0] + pair(d)[1]) / 2.;
+        let half = |d: f64| (pair(d)[1] - pair(d)[0]) / 2.;
+        let fill = Sweep { shift: Some(&axis), stretch: Some(&half), ..Sweep::default() };
+        b.sweep_with(ballast(&b.kit), u, v, &[P(-1., -0.46), P(1., -0.46)], 0xb9b2a4, 1.48, 2., fill);
+        if walled(d) {
+            continue;
+        }
+        let level = open_roads(c, d).map_or(0., |r| r[2][1]);
+        for (side, k) in [(-1., 0), (1., 1)] {
+            let edge = |d: f64| pair(d)[k];
+            // The next road on this side leaves no room, or shares the bed.
+            let own = [[0., 0.], [gap_at(c, d), c.beside(d)]];
+            let others = own.into_iter().chain(open_roads(c, d).into_iter().flat_map(|r| [r[0], r[1]]));
+            let room = others
+                .filter(|[_, up]| js::abs(up - level) < 4.)
+                .map(|[x, _]| (x - edge(d)) * side)
+                .filter(|x| *x > 0.5)
+                .fold(f64::INFINITY, js::min);
+            if room < 6. {
+                continue;
+            }
+            let along = || Sweep { shift: Some(&edge), ..Sweep::default() };
+            let gravel = [P3(1.72, -0.31, 0.55), P(2.53, -0.44), P(3.06, -0.48), P3(4.8, -1.64, 0.56)];
+            let gravel = if narrow(d) || room < 11. { &gravel[..2] } else { &gravel[..] };
+            b.sweep_with(Mat::STONE, u, v, &sided(side, gravel), 0x988b75, 2.15, 2.5, along());
+            if gravel.len() < 4 {
+                continue;
+            }
+            let q = side * 2.69;
+            let trough = [P(q - 0.22, -0.42), P(q - 0.22, -0.19), P(q + 0.22, -0.19), P(q + 0.22, -0.42)];
+            b.sweep_with(Mat::CEMENT, u, v, &trough, 0xb5afa1, 1., 2., along());
+            interval(u, v, 1.54, &mut |d, _| b.box_(Mat::BASE, d, edge(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
+            let x = side * FENCE;
+            interval(u, v, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, edge(d) + x, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
+            for y in [-0.44, 0.03, 0.48] {
+                b.sweep_with(Mat::STEEL, u, v, &[P(x, y - 0.019), P(x, y + 0.019), P(x + 0.032, y + 0.019)], 0x888782, 1., 2., along());
+            }
+        }
+    }
 }
 fn han_banks(b: &Batch, a: f64, z: f64, least: Axis, most: Axis) {
     let c = &*b.course;
