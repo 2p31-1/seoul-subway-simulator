@@ -1980,8 +1980,20 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let mut posts: Vec<f64> = roofs.iter().flat_map(|&[p, q]| row_of([p, q], js::max(1., js::round((q - p) / 9.6)))).collect();
         posts.extend(covered.iter().flat_map(|&[p, q]| row_of([p, q], js::max(2., js::round((q - p) / 8.4)))));
         posts.sort_by(f64::total_cmp);
+        // Korail has an arrival board every 38 m, an estimate. One that would hang over the
+        // stairs goes to the free bays on either side of them.
+        let place = |i: f64| clear_of(&posts, first + i * step);
+        let (every, nth) = match (labels.boards.is_some(), labels.korail) {
+            (true, true) => (4., 1.),
+            (true, false) => (8., 5.),
+            _ => (8., 2.),
+        };
+        let due = |i: f64| i % every == nth;
+        let screens = |i: f64| {
+            due(i) || labels.korail && i % 2. == 1. && [-2., -1., 1., 2.].iter().any(|k| i + k >= 0. && i + k < count && due(i + k) && busy(place(i + k), 2.2))
+        };
         for i in js::upto(0., count, 1.) {
-            let d = clear_of(&posts, first + i * step);
+            let d = place(i);
             if busy(d, 2.2) {
                 continue;
             }
@@ -2030,8 +2042,8 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
             if let Some(guide) = labels.boarding_guide(near).filter(|_| kind == 2.) {
                 hang_guide(b, guide, d, x, w, side, y, soffit, flat, (id == "112").then_some(labels.exit));
-            } else if if labels.boards.is_some() { i % 8. == 5. } else { kind == 2. } {
-                let screen = labels.boards.is_some() || i % 8. == 2.;
+            } else if screens(i) || labels.boards.is_none() && kind == 2. {
+                let screen = screens(i);
                 if screen && labels.korail {
                     hang_track_boards(b, st, labels, d, [left, right, fence], f, &|_| soffit, flat);
                     continue;

@@ -466,6 +466,46 @@ fn rear_stairs_do_not_lose_the_hall() {
     assert!(seen > 0 || crate::material::WEB_LOOK, "no hall reaches back");
 }
 
+/// Korail hangs an arrival board over every track. Prints where they are.
+#[test]
+fn every_korail_platform_has_arrival_boards() {
+    use crate::material::Surfaces;
+    use crate::scene::board_sizes::HUNG;
+    use crate::scene::korean_signs::is_korail;
+    use crate::scene::station::Station;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
+    crate::seoul::city::set_source_dir(root);
+    let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let (mut seen, mut bad) = (std::collections::HashSet::new(), vec![]);
+    for line in net.iter() {
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| departure(&db, &line.code, 0, 1., None, None)));
+        let Ok((plan, tracks)) = made else { continue };
+        let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        let kit = Surfaces::open();
+        for st in c.stations.iter().filter(|st| st.outside && is_korail(&c.line, &st.stop.code, true)) {
+            if !seen.insert((line.code.clone(), st.stop.code.clone())) {
+                continue;
+            }
+            HUNG.lock().unwrap().clear();
+            drop(Station::new(&c, &kit, st, &net));
+            let mut hung: Vec<_> = HUNG.lock().unwrap().iter().filter(|h| h.0 == st.stop.code).map(|h| (h.1, h.2)).collect();
+            hung.sort_by(|p, q| p.0.total_cmp(&q.0).then(p.1.total_cmp(&q.1)));
+            let layout = st.layout.as_deref().unwrap_or("-");
+            let list: Vec<_> = hung.iter().map(|(d, x)| format!("{d:.0}/{x:.1}")).collect();
+            println!("{} {} {} {layout}: {} [{}]", line.code, st.stop.code, st.stop.name, hung.len(), list.join(" "));
+            // Two of them side by side on an island.
+            let pairs = hung.windows(2).filter(|w| (w[0].0 - w[1].0).abs() < 0.1).count();
+            if hung.is_empty() || layout == "island" && pairs == 0 {
+                bad.push(format!("{} {} {}: {} boards, {pairs} pairs", line.code, st.stop.code, st.stop.name, hung.len()));
+            }
+        }
+    }
+    assert!(seen.len() > 100, "{} stations", seen.len());
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// Shops make some ticket halls longer. The street must still lie over them,
 /// or the whole hall is left out. `PLACES=K5,K7` picks lines.
 #[test]
