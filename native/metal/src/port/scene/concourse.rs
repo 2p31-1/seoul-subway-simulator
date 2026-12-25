@@ -2135,7 +2135,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         lid: shades.lid,
         pane: shades.rail.unwrap_or(0xa9d3cd),
         turn: paint.turn,
-        bars: korail && matches!(code.get(..2), Some("K1" | "Kc" | "Kf")),
+        // Guri has panes of glass (31051).
+        bars: korail && matches!(code.get(..2), Some("K1" | "Kc" | "Kf")) && id != "K123",
     });
     let lane = x1 - 0.68;
     if let Some(Open { reach, middle, .. }) = open {

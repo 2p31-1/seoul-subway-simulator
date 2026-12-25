@@ -1,5 +1,6 @@
 //! What closes the rest of a row of fare gates at Korail stations on Line 1,
-//! the Gyeongui-Jungang and the Gyeongchun Line (31375, 32188, 26629, 30987, 19385):
+//! the Gyeongui-Jungang and the Gyeongchun Line (31790, 31787, 31780, 32939,
+//! 31329, 30987, 32188, 26629, 19385):
 //! railings of thin upright bars under two round rails, and a steel emergency
 //! gate with hoops above and below its frame and a lamp on its posts
 //! (31245, 31358, 31881, 31239, 31249, 31613, 32196, 32922, 31230). Sizes are
