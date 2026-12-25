@@ -96,9 +96,9 @@ fn seat(m: &CoachMesh, x: f64, floor: f64, z: f64, dir: f64) {
     };
     m.sheet(LINING, rgb(0x161d33), &rear, -0.15, -0.16, 0.15, 0.12, None);
     m.ring(RAIL, STEEL, &rear, 0., -0.02, 0.31, 0.29, 0.03, 0.007);
-    for k in js::range_to(-3., 3.) {
+    for k in js::range_to(-2., 2.) {
         for q in SIDES {
-            let a = k * 0.05;
+            let a = k * 0.045;
             m.sheet(RUBBER, rgb(0x55607c), &|u: f64, v: f64| rear(u + q * (v + 0.02) * 0.36, v), a - 0.0015, -0.15, a + 0.0015, 0.11, None);
         }
     }
@@ -220,11 +220,13 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         }
         // Racks of frosted glass behind a thick round edge.
         let (x, y) = (s * 1.01, b + 1.775);
-        m.rod(TRIM, rgb(0xaab0b4), [x, y, -SCREENS], [x, y, SCREENS], 0.032, 12., 0.032, true);
-        m.box_(FROST, rgb(0xb5dccd), [s * 1.23, y - 0.004, 0.], [0.4, 0.012, SCREENS * 2.]);
+        // They stop just short of the cases of the screens.
+        let reach = SCREENS - 0.075;
+        m.rod(TRIM, rgb(0xaab0b4), [x, y, -reach], [x, y, reach], 0.032, 12., 0.032, true);
+        m.box_(FROST, rgb(0xb5dccd), [s * 1.23, y - 0.004, 0.], [0.4, 0.012, reach * 2.]);
         if m.detailed {
             for k in js::range_to(0., 12.) {
-                let z = mix(-SCREENS, SCREENS, k / 12.);
+                let z = mix(-reach + 0.015, reach - 0.015, k / 12.);
                 m.box_(TRIM, rgb(0xaab0b4), [s * 1.225, y - 0.012, z], [0.44, 0.022, 0.03]);
             }
         }
