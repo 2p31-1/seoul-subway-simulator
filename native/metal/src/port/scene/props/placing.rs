@@ -2,6 +2,7 @@
 //! hosts (roads, poles) only call in here with the site they have built.
 //! Positions are estimates from the habits seen in street photographs, not
 //! surveyed objects.
+use super::alley::{self, Alley};
 use super::{Batch, Lod, Vector3, add_detail, v3};
 use crate::js;
 use crate::scene::subway_entrances::{at_entrance, entrances};
@@ -13,11 +14,13 @@ mod local;
 pub(crate) mod platform;
 mod pole;
 mod shop;
+mod surface;
 mod track;
 pub(crate) use foot::foot;
 pub(crate) use kerb::{along, crossing};
-pub(crate) use pole::{dress, jacket};
+pub(crate) use pole::{board, dress, jacket};
 pub(crate) use shop::{Wall, front};
+pub(crate) use surface::{drain, guide, lids, warn};
 pub(crate) use track::{curve_post, point_machine, shoulder, siding_stop, speed_post};
 
 /// A station whose surroundings are dressed. The numbers are estimates from
@@ -66,6 +69,23 @@ fn site(p: Vector3) -> Option<&'static Site> {
 }
 fn covered(p: Vector3) -> bool {
     site(p).is_some()
+}
+
+/// Meters, condensers, pots and bags of one house, about `center`. A tile of
+/// the town does not know how far away it is seen and takes the plain forms.
+/// Around the stations of the list they are drawn closely instead.
+pub(crate) fn at_house(b: &Batch, center: Vector3, things: &[(Vector3, f64, u32, Alley)]) {
+    let draw = |b: &Batch, lod: Lod| {
+        for &(p, yaw, seed, kind) in things {
+            alley::model(b, p, yaw, seed, lod, kind);
+        }
+    };
+    if things.is_empty() {
+    } else if covered(center) {
+        add_detail(b, center, "House fittings", draw);
+    } else {
+        draw(b, Lod::Mid);
+    }
 }
 
 /// The same number for the same place, whatever is built around it.

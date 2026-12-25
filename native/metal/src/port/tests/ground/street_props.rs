@@ -17,6 +17,8 @@ use seoul_port::seoul::{city, pack::Power};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+const NAMES: [&str; 8] = ["가로등 봉투", "전주 봉투", "음식물 통", "의류 수거함", "자전거", "하수 맨홀", "통신 맨홀", "밸브"];
+
 fn heaps_around(key: &str, stations: &[&str]) {
     let (c, land) = land(key, 1.);
     load_road_features(&city::unzip("data/seoul-road-features.bin").unwrap()).unwrap();
@@ -27,7 +29,9 @@ fn heaps_around(key: &str, stations: &[&str]) {
     let source = StreetSource { course: c.clone(), kit: kit.clone(), land: land.clone(), clearance, grade: land.grade.clone() };
     let power = Power::open();
     let poles = Site { course: &c, kit: &kit, land: &*land, clearance: &land.envelope };
-    let models = [Street::Bags, Street::FoodBins].map(|k| mesh(k, Lod::Near));
+    // 앞의 둘은 더미, 그다음 둘은 뒷길 전주 밑의 것, 나머지는 바닥의 뚜껑이다.
+    let models = [Street::Bags, Street::FoodBins, Street::ClothesBin, Street::Cycle, Street::LidSewer, Street::LidTelecom, Street::LidValve]
+        .map(|k| mesh(k, Lod::Near));
     for station in stations {
         let cells: BTreeSet<Cell> = entrances()
             .filter(|e| e.station == *station)
@@ -37,8 +41,7 @@ fn heaps_around(key: &str, stations: &[&str]) {
             })
             .collect();
         let streets = Streets { roads: land.roads.clone(), tiles: Arc::new(cells.iter().copied().collect()) };
-        // 가로등 옆의 봉투, 전주 밑의 봉투, 전주 밑의 음식물 통.
-        let mut found: [BTreeSet<[i64; 3]>; 3] = Default::default();
+        let mut found: [BTreeSet<[i64; 3]>; NAMES.len()] = Default::default();
         for cell in cells {
             let mut grove = Batch::new(&c, &kit, "");
             grove.streets = Some(streets.check());
@@ -50,21 +53,28 @@ fn heaps_around(key: &str, stations: &[&str]) {
                     let Some(k) = models.iter().position(|m| m.has(shape)) else { continue };
                     for i in &d.instances {
                         let [x, y, z] = i.columns[3].map(f64::from);
+                        if k == 4 {
+                            assert!(streets.contains(x, z, 0.), "{station}: 차도 밖의 맨홀 {x:.1},{z:.1}");
+                            found[1 + k].insert([x, y, z].map(|v| (v * 10.).round() as i64));
+                            continue;
+                        }
                         assert!(!land.on_track(x, z, 2., 2., 0.), "{station}: 선로 위의 더미 {x:.1},{z:.1}");
                         assert!(!at_entrance(x, z, 0.5), "{station}: 출구 앞의 더미 {x:.1},{z:.1}");
                         assert!(!streets.contains(x, z, 0.), "{station}: 차도의 더미 {x:.1},{z:.1}");
-                        found[if back { 1 + k } else { 0 }].insert([x, y, z].map(|v| (v * 10.).round() as i64));
+                        found[if back || k > 1 { 1 + k } else { 0 }].insert([x, y, z].map(|v| (v * 10.).round() as i64));
                     }
                 }
             }
         }
-        println!("{station}: 가로등 옆 {}, 전주 밑 봉투 {}, 음식물 통 {}", found[0].len(), found[1].len(), found[2].len());
-        for (name, list) in ["가로등", "봉투", "통"].iter().zip(&found) {
+        println!("{station}: {:?}", NAMES.iter().zip(&found).map(|(n, f)| (*n, f.len())).collect::<Vec<_>>());
+        for (name, list) in NAMES.iter().zip(&found) {
             for p in list.iter().take(12) {
                 println!("  {name} {:.1?}", p.map(|v| v as f64 / 10.));
             }
         }
-        assert!(found.iter().any(|f| !f.is_empty()), "{station}: 놓인 것이 없음");
+        assert!(found[..3].iter().any(|f| !f.is_empty()), "{station}: 놓인 것이 없음");
+        assert!(!found[5].is_empty() && !found[6].is_empty(), "{station}: 맨홀이 없음");
+        assert!(found[3].len() < 6, "{station}: 의류 수거함이 너무 많음");
     }
 }
 
