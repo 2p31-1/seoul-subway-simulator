@@ -18,6 +18,9 @@ const GAP: f64 = 0.06;
 /// How much lower a sign hangs. From the head to the sign photographs show 0.6 to 1.4
 /// of the width of the plate, 0.8 to 0.9 at Geumjeong, Daegok and Cheonan.
 const LOWER: f64 = 0.17;
+/// The same for the plate of a changeover: its middle is 2.6 m under the lowest lamp at
+/// Geumjeong, with an indicator between the two.
+const FAR_DOWN: f64 = 1.07;
 
 /// Sizes from 철도건설공사 전문시방서 (신호편, 2017.7), EG010108, except where est.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,6 +37,9 @@ enum Style {
     Sign,
     /// The small plate of a shunting road, white on black.
     Road,
+    /// Where the trains change over to other equipment, black on pale grey within a black
+    /// rim. Seen at Geumjeong, 1.1 of the plate of the signal across.
+    Change,
 }
 impl Style {
     fn of(site: &Site, plate: &Plate) -> Self {
@@ -44,6 +50,7 @@ impl Style {
             (true, _) if small => Self::Road,
             (true, _) => Self::Sign,
             (_, true) => Self::Disc,
+            _ if matches!(&*plate.text, "ATS" | "ATC") => Self::Change,
             _ => Self::Board,
         }
     }
@@ -54,6 +61,7 @@ impl Style {
             Self::Board => [0.25, 0.15, 0.014],
             Self::Sign => [0.40, 0.40, 0.13],
             Self::Road => [0.20, 0.20, 0.014],
+            Self::Change => [0.46, 0.46, 0.014],
         }
     }
 }
@@ -71,7 +79,11 @@ fn middle(site: &Site, shape: &Layout, plate: &Plate) -> [f64; 3] {
         _ if style == Style::Disc => [-(radius + 0.01 + half), low - GAP - half, 0.03],
         _ => {
             let joint = if joint(site) { JOINT } else { 0. };
-            let lower = if style == Style::Sign { LOWER } else { 0. };
+            let lower = match style {
+                Style::Sign => LOWER,
+                Style::Change => FAR_DOWN,
+                _ => 0.,
+            };
             [0., low - GAP - joint - lower - half, radius + 0.016 + deep]
         }
     }
@@ -132,6 +144,13 @@ fn face(b: &Batch, style: Style, plate: &Plate) -> Mat {
                 p.stroke_rect(5., 5., w - 10., h - 10.);
                 title(p, &plate.text, middle, h * 0.72, w * 0.88, 700, ink);
             }
+            Style::Change => {
+                p.set_fill_style(css("#c4c8c8"));
+                p.fill_rect(0., 0., w, h);
+                p.set_line_width(12.);
+                p.stroke_rect(6., 6., w - 12., h - 12.);
+                title(p, &plate.text, middle, h * 0.42, w * 0.8, 700, ink);
+            }
             // Characters 0.7 of the sign high, bold in the photographs.
             Style::Sign => {
                 p.fill_rect(0., 0., w, h);
@@ -184,11 +203,11 @@ fn hold(s: &Stand, site: &Site, shape: &Layout, [x, y, behind]: [f64; 3]) {
         Mount::Hung => {
             let top = site.low + shape.body.edges()[1];
             for o in [-0.06, 0.06] {
-                s.block(Mat::STEEL, [x + o, (top + 0.04 + y) / 2., behind - 0.004], [0.025, top + 0.04 - y, 0.008], 0x74797b);
+                s.block(Mat::BASE, [x + o, (top + 0.04 + y) / 2., behind - 0.004], [0.025, top + 0.04 - y, 0.008], 0x74797b);
             }
         }
         // An arm across the post, or a stub behind the plate.
-        _ if x != 0. => s.block(Mat::STEEL, [x / 2., y, behind - 0.01], [x.abs(), 0.035, 0.02], 0xc9ccc8),
-        _ => s.block(Mat::STEEL, [x, y, behind / 2.], [0.05, 0.05, behind], 0x74797b),
+        _ if x != 0. => s.block(Mat::BASE, [x / 2., y, behind - 0.01], [x.abs(), 0.035, 0.02], 0xc9ccc8),
+        _ => s.block(Mat::BASE, [x, y, behind / 2.], [0.05, 0.05, behind], 0x74797b),
     }
 }

@@ -323,7 +323,7 @@ pub fn identifier(b: &Batch, sig: &Signal, x: f64, y: f64) {
 fn image(b: &Batch, m: &Marker) -> Mat {
     let board = match m.kind {
         MarkerKind::Grade { gradient, length } => Board::Grade { gradient, length },
-        MarkerKind::Metres { hundreds } if low_plates(&b.course) => Board::Kilopost(hundreds),
+        MarkerKind::Metres { hundreds } if low_plates(&b.course, m.post.unwrap_or(m.d)) => Board::Kilopost(hundreds),
         MarkerKind::Metres { hundreds } => Board::Metres(hundreds),
         MarkerKind::Speed { limit } => Board::Speed(limit),
         // SR 도시철도 시스템 일반, figure 8-22. The radius alone occupies
@@ -368,7 +368,7 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
     } else {
         match m.kind {
             MarkerKind::Speed { .. } | MarkerKind::Power { .. } => 1.82,
-            MarkerKind::Metres { .. } if low_plates(&b.course) => LOW_PLATE,
+            MarkerKind::Metres { .. } if low_plates(&b.course, d) => LOW_PLATE,
             MarkerKind::Metres { .. } => 1.56,
             _ => 1.31,
         }

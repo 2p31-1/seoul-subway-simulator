@@ -62,7 +62,7 @@ pub enum Body {
     Arrows { middle: f64 },
     /// Round cases on a stem over a wide box, the uppermost lamp at `top`. With `route`
     /// the upper two of three lamps share a case, otherwise each of two has its own.
-    Shunt { top: f64, route: bool },
+    Shunt { top: f64, route: bool, boxed: bool },
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
@@ -84,7 +84,8 @@ impl Body {
             Body::Round { middle } => [ROUND, middle - ROUND, middle + ROUND],
             Body::Letter => [CASE, -CASE, CASE],
             Body::Arrows { middle } => [PANEL[0], middle - PANEL[1] / 2., middle + PANEL[1] / 2.],
-            Body::Shunt { top, .. } => [(BOX[0] / 2.).max(ASIDE + DRUM), UNDER - BOX[1] / 2., top + DRUM],
+            Body::Shunt { top, boxed: true, .. } => [(BOX[0] / 2.).max(ASIDE + DRUM), UNDER - BOX[1] / 2., top + DRUM],
+            Body::Shunt { top, .. } => [ASIDE + DRUM, -DRUM, top + DRUM],
         }
     }
 }
@@ -151,7 +152,8 @@ pub fn layout(kind: Kind, mount: Mount) -> Layout {
         }
         // Three lamps as at Sangbong, two as at Incheon and Cheongnyangni. Red is on top
         // there. Est.: the colours of the others, and that only the first has a white one.
-        Kind::Shunt { route, .. } => {
+        // The one beside the post at Geumjeong has three and no box, as at Jukjeon.
+        Kind::Shunt { route, low } => {
             let lamp = |bulb, at| Lamp { bulb, at, radius: 0.065 };
             let lamps = if route {
                 vec![
@@ -162,7 +164,7 @@ pub fn layout(kind: Kind, mount: Mount) -> Layout {
             } else {
                 vec![lamp(Bulb::ShuntStop, [0., APART]), lamp(Bulb::ShuntGo, [0., 0.])]
             };
-            Layout { body: Body::Shunt { top: lamps[0].at[1], route }, lamps }
+            Layout { body: Body::Shunt { top: lamps[0].at[1], route, boxed: !(route && low) }, lamps }
         }
         // Two lamps at 45 degrees are seen on an indoor exhibit. The sizes are est.: the
         // glass of the other white lamps, and what fits between a signal and its indicator.

@@ -31,6 +31,7 @@ mod measure;
 mod more;
 mod sight;
 pub mod table;
+pub(crate) mod wall;
 #[cfg(test)]
 mod tests;
 mod yard;
@@ -226,10 +227,15 @@ fn hung(c: &Course, h: &Signal, kind: Kind, low: f64) -> Option<f64> {
     ((room - own.x).abs() < 0.12).then_some(room)
 }
 /// What photographs show on the post of the signal.
-fn known(map: &Course, h: &Signal) -> Option<&'static table::Post> {
+pub(super) fn known(map: &Course, h: &Signal) -> Option<&'static table::Post> {
     let way = if h.reverse { -map.dir } else { map.dir };
-    let post = table::post(&map.line.code, &map.stations[h.station].stop.name, way, true)?;
+    let post = table::post(&map.line.code, &map.stations.get(h.station)?.stop.name, way, true)?;
     (h.role == SignalRole::Departure && plan_head::applies(map, h)).then_some(post)
+}
+/// The lamps of a signal of the plan in the open: as many as were seen on it, or else those
+/// of its equipment.
+pub fn lamps(map: &Course, h: &Signal) -> usize {
+    known(map, h).map_or_else(|| lens_count(h, false), |p| p.lamps as usize)
 }
 /// Whether a shunting signal hangs on it, with everything else that was seen.
 fn laden(map: &Course, h: &Signal) -> bool {
@@ -279,7 +285,7 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
             let (axis, tunnel) = (road(d), map.tunnel(d));
             let up = level(map, d, axis);
             let base = up + if tunnel { 0.253 } else { -0.27 };
-            Placed { site: Site { d, x, dir, kind, mount, base, low: up + low, top: 0., plate: None, control }, road: axis, straight: None }
+            Placed { site: Site { d, x, dir, kind, mount, base, low: up + low, top: 0., ladder: -1., plate: None, control }, road: axis, straight: None }
         };
         let row = table::row(&map.line.code, &map.stations[h.station].stop.name);
         let calling = h.role == SignalRole::Home && row.is_some_and(|r| r.calling) && !map.tunnel(h.d);
@@ -310,6 +316,16 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
         {
             out.push(site(h.d, x, below, Mount::Shared, plan_head::shunt(plan_head::MAIN), Watch::With { at: h.d }));
         }
+        // Three lamps by themselves left of the post at Geumjeong, a little before it. Est.:
+        // how far, and that the lowest lamp is 0.25 m up. They stay at danger.
+        if known(map, h).is_some_and(|p| p.aside) {
+            let (kind, mount, low) = (Kind::Shunt { low: true, route: true }, Mount::Ground, 0.25);
+            out.extend((1..=6).find_map(|i| {
+                let d = h.d - dir * 2. * i as f64;
+                let x = fit(map, d, road(d), dir, width(kind, mount), top(kind, mount, low), &rails(map, d))?;
+                free(map, d, x, posts).then(|| site(d, x, kind, mount, low, Watch::Rest))
+            }));
+        }
         // A repeater where the signal comes into view too late. It stands about where
         // that is, and not before the signal behind.
         let far = sight::seen(map, h.d, *x, dir, SIGHT);
@@ -332,7 +348,12 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
             }
             let view = sight::seen(map, d, x, dir, SIGHT);
             if best.as_ref().is_none_or(|b| view > b.0) {
-                best = Some((view, site(d, x, Kind::Repeater, Mount::Post, low, Watch::With { at: h.d })));
+                let mut p = site(d, x, Kind::Repeater, Mount::Post, low, Watch::With { at: h.d });
+                if let Some(wall) = wall::wall(map, d, h.reverse, low) {
+                    p.site.mount = Mount::Wall;
+                    p.site.top = (wall - x).abs();
+                }
+                best = Some((view, p));
             }
             if view >= SIGHT {
                 break;
@@ -356,7 +377,7 @@ fn lent(map: &Arc<Course>) -> Vec<(String, Placed)> {
     let mut out = vec![];
     for h in &hosts {
         let Some(at) = plan_head::place(map, h, false).filter(|at| at.tall) else { continue };
-        let own = plan_head::site(map, h, at, lens_count(h, false), plan_head::MAIN);
+        let own = plan_head::site(map, h, at, lamps(map, h), plan_head::MAIN);
         let dir = own.dir;
         let main = Placed { site: own, road: if h.reverse { gap_at(map, h.d) } else { 0. }, straight: None };
         let below = hung.iter().filter(|p| p.site.mount == Mount::Shared && p.site.d == h.d && p.site.dir == dir).cloned();
@@ -397,7 +418,9 @@ fn carry(from: &Course, to: &Course, p: &Placed, hint: f64) -> Option<Placed> {
     let (f, t) = (from.frame(p.site.d), to.frame(d));
     let way = js::sign(f.dx * t.dx + f.dz * t.dz);
     let up = f.y - t.y;
-    let mut site = Site { d, x, dir: p.site.dir * way, base: p.site.base + up, low: p.site.low + up, top: p.site.top + up, ..p.site.clone() };
+    // On a wall `top` is no height.
+    let top = p.site.top + if p.site.mount == Mount::Wall { 0. } else { up };
+    let mut site = Site { d, x, dir: p.site.dir * way, base: p.site.base + up, low: p.site.low + up, top, ..p.site.clone() };
     // The plan of the other course may have moved its signal a few metres for a mast.
     let same = |at: f64| -> Option<f64> {
         let near = locate(from, to, at, p.road, hint + (at - p.site.d) * way)?.0;

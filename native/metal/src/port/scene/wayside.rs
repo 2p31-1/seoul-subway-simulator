@@ -425,18 +425,22 @@ fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road
     let r = if short { 0.178 } else { 0.205 };
     let metal = 0x858b8b;
     let pole_x = x + dir * if tunnel { -0.091 } else { 0.053 };
-    b.box_(Mat::CEMENT, d, pole_x, (base - 0.39) / 2., 0.33, base + 0.39, 0.385, 0x858581);
-    b.box_(Mat::STEEL, d, pole_x, base + 0.039, 0.262, 0.078, 0.29, 0x585d60);
-    b.pole(
-        Mat::STEEL,
-        d,
-        pole_x,
-        (y + base) / 2.,
-        if short { 0.063 } else { 0.08 },
-        y - base,
-        metal,
-    );
-    if h.role != SignalRole::Circuit {
+    // The railway hangs its signals on the wall of a tunnel.
+    let wall = if adjacent { None } else { rail_signals::places::wall::holds(&b.course, h, y) };
+    if wall.is_none() {
+        b.box_(Mat::CEMENT, d, pole_x, (base - 0.39) / 2., 0.33, base + 0.39, 0.385, 0x858581);
+        b.box_(Mat::STEEL, d, pole_x, base + 0.039, 0.262, 0.078, 0.29, 0x585d60);
+        b.pole(
+            Mat::STEEL,
+            d,
+            pole_x,
+            (y + base) / 2.,
+            if short { 0.063 } else { 0.08 },
+            y - base,
+            metal,
+        );
+    }
+    if h.role != SignalRole::Circuit && wall.is_none() {
         for i in 0..4 {
             let col = if i % 2 != 0 { 0x232729 } else { 0xd3a739 };
             b.pole(
@@ -496,6 +500,15 @@ fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road
     for v in [-1., 1.] {
         disc(Mat::RUBBER, y + v * span / 2., 0.073, 0.228, r, 0x191d20);
         b.box_(Mat::STEEL, d, pole_x, y + v * span * 0.38, 0.15, 0.063, 0.271, 0x74797b);
+    }
+    if let Some(wall) = wall {
+        // Two arms, the plate they end on, and a flat down to the name. Est.
+        let (top, low) = (y + span * 0.38, y - span * 0.5 - r - 0.249);
+        for v in [-1., 1.] {
+            b.box_(Mat::STEEL, d, (pole_x + wall) / 2., y + v * span * 0.38, (wall - pole_x).abs() + 0.05, 0.05, 0.04, metal);
+        }
+        b.box_(Mat::STEEL, d, pole_x, (top + low) / 2., 0.06, top - low + 0.05, 0.05, metal);
+        b.box_(Mat::STEEL, d, wall, y, 0.03, span * 0.76 + 0.16, 0.16, metal);
     }
     cluster.heads.push(Lamp {
         signal: *h,
@@ -561,7 +574,12 @@ fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road
             0.028,
             0x40454c,
         );
-        b.box_(Mat::RUBBER, d + dir * 0.28, pole_x, base + 0.095, 0.081, 0.093, 0.544, 0x303539);
+        if wall.is_some() {
+            // Without the post the case has a foot of its own.
+            b.box_(Mat::CEMENT, bx, pole_x, (base - 0.33) / 2., 0.33, base + 0.45, 0.30, 0x858581);
+        } else {
+            b.box_(Mat::RUBBER, d + dir * 0.28, pole_x, base + 0.095, 0.081, 0.093, 0.544, 0x303539);
+        }
     }
 }
 
@@ -897,7 +915,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
                 for (at, adjacent) in [(first, false), (second, true)] {
                     let Some(at) = at else { continue };
                     let road = gyeongin_road(c, d, adjacent);
-                    let count = if road.is_some() { 3 } else { lens_count(h, false) };
+                    let count = if road.is_some() { 3 } else { rail_signals::places::lamps(c, h) };
                     let dir = if h.reverse { -1. } else { 1. };
                     // What hangs lowest on the same post.
                     let under = rail_signals::places::sites(c, d - 0.01, d + 0.01)

@@ -29,7 +29,8 @@ pub enum Kind {
     /// Two arrows, the upper one to the right and the lower one to the left.
     RouteArrows,
     /// Lamps for moves in the yard over a dark box, on a post or low on the
-    /// ground: two, or three with `route`, the third white.
+    /// ground: two, or three with `route`, the third white. Three low ones beside the
+    /// post of a signal have no box.
     Shunt { low: bool, route: bool },
     /// A slanting row of white lamps under a home signal.
     Calling,
@@ -43,6 +44,8 @@ pub enum Mount {
     Shared,
     /// Hung from a gantry or a beam, whose underside is `Site::top`.
     Hung,
+    /// On arms from the wall of a tunnel, which is `Site::top` to the left of the driver.
+    Wall,
     /// On a low concrete foot.
     Ground,
 }
@@ -65,8 +68,10 @@ pub struct Site {
     /// The foot of the post, and the middle of the lowest lamp, over the rails.
     pub base: f64,
     pub low: f64,
-    /// Underside of the gantry for `Mount::Hung`.
+    /// Underside of the gantry for `Mount::Hung`, and how far off the wall is for `Mount::Wall`.
     pub top: f64,
+    /// The side of the post with the ladder: -1 left of the driver, 1 right.
+    pub ladder: f64,
     pub plate: Option<Plate>,
     pub control: Watch,
 }

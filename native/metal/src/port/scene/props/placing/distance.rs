@@ -7,9 +7,11 @@ use super::track::{BEHIND, LINE, SLOPE, coil_in, free};
 use super::*;
 use crate::course::Course;
 use crate::material::Mat;
+use crate::scene::korean_signs::is_korail;
 use crate::scene::other_lines::line_beside;
 use crate::scene::rail_ground::{ground_beside, rail_decks};
 use crate::scene::rail_signals::places::{korail, rails};
+use crate::scene::rail_signals::plan_head::other_operator;
 use crate::scene::verge::{barriers, scrub};
 use crate::scene::way::outer_axis;
 
@@ -21,19 +23,27 @@ const OUT: f64 = LINE + BEHIND;
 /// The post goes this far into the ground, which some banks have lower.
 const DEEP: f64 = 0.5;
 
-/// Whether the distance posts of a line have the low plate.
-pub(crate) fn low_plates(c: &Course) -> bool {
+/// Whether the road at `d` is the national railway's own, in tunnels too. Lines 1
+/// and 4 are Seoul Metro's between Seoul Station and Cheongnyangni and north of
+/// Namtaeryeong, and Sosa to Wonsi has another operator. The border is
+/// taken to be halfway between two stations, as for the current.
+fn own_road(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    korail(c) && is_korail(&c.line, &st.stop.code, st.outside) && !other_operator(c, d)
+}
+/// Whether the distance posts at `d` have the low plate.
+pub(crate) fn low_plates(c: &Course, d: f64) -> bool {
     #[cfg(test)]
     if super::super::BARE.get() {
         return false;
     }
-    !crate::material::WEB_LOOK && korail(c)
+    !crate::material::WEB_LOOK && own_road(c, d)
 }
 
 /// Places of the posts at `d` on the banks to the left and to the right. A side
 /// without a free bank has none, and on the left the caller finds another place.
 pub(crate) fn distance_places(b: &Batch, d: f64) -> Vec<f64> {
-    if low_plates(&b.course) { places(b, d) } else { vec![] }
+    if low_plates(&b.course, d) { places(b, d) } else { vec![] }
 }
 fn places(b: &Batch, d: f64) -> Vec<f64> {
     [-1., 1.].into_iter().filter(|side| banked(b, d, *side)).map(|side| outer_axis(&b.course, d, side) + side * OUT).collect()
@@ -85,7 +95,6 @@ mod tests {
             let c = Arc::new(Course::new(&plan.line, 1., &tracks));
             let kit = Surfaces::open();
             assert_eq!(korail(&c), there, "{line}");
-            assert_eq!(low_plates(&c), there && !crate::material::WEB_LOOK, "{line}");
             if !there {
                 continue;
             }
@@ -123,6 +132,34 @@ mod tests {
             }
             println!("{line}: {posts} posts, {both} pairs");
             assert!(posts > 0 && both > 0, "{line}");
+        }
+    }
+
+    /// Plates of the national railway end where its road does, in both directions.
+    #[test]
+    fn other_operators_have_no_low_plates() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let cases: [(&str, &[&str], &[&str]); 5] = [
+            ("K1", &["서울역", "종각", "동대문", "청량리"], &["남영", "회기", "부천"]),
+            ("K4", &["노원", "동작", "사당", "남태령"], &["선바위", "금정", "안산"]),
+            ("Ki", &["소새울", "시흥시청", "원시"], &["일산", "대곡"]),
+            ("Kh", &[], &["판교", "부발"]),
+            ("K3", &["지축", "대화"], &[]),
+        ];
+        for (line, others, own) in cases {
+            for dir in [1., -1.] {
+                let (plan, tracks) = departure(&data, line, 0, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                for (names, there) in [(others, false), (own, true)] {
+                    for name in names {
+                        let st = c.stations.iter().find(|st| st.stop.name == *name).unwrap_or_else(|| panic!("{line} {name}"));
+                        // The terminals have stations on one side only.
+                        let d = js::min(js::max(st.d, 1.), c.length - 1.);
+                        assert_eq!(own_road(&c, d), there, "{line} {name} {dir}");
+                        assert_eq!(low_plates(&c, d), there && !crate::material::WEB_LOOK, "{line} {name} {dir}");
+                    }
+                }
+            }
         }
     }
 }

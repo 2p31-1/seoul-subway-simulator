@@ -3,7 +3,7 @@
 //! draws the glass and sets the colours, and keeps its own heads for everybody else.
 use super::models::layout::{Body, DROP, PILL, ROUND, layout};
 use super::models::{Stages, Stand};
-use super::places::{fit, level, rails};
+use super::places::{fit, known, level, rails};
 use super::{Kind, Lens, Mount, Plate, Site, Watch};
 use crate::course::Course;
 use crate::js;
@@ -51,7 +51,7 @@ pub fn national(c: &Course, d: f64) -> bool {
 }
 /// Whether the road there belongs to another operator: between two stations from
 /// Sosa (S16) on.
-pub(super) fn other_operator(c: &Course, d: f64) -> bool {
+pub(crate) fn other_operator(c: &Course, d: f64) -> bool {
     let i = c.before(d).index;
     let south = |i: usize| {
         let number = c.stations.get(i).and_then(|s| s.stop.code.strip_prefix('S')).and_then(|n| n.parse::<u32>().ok());
@@ -152,7 +152,10 @@ pub fn shunt(low: f64) -> f64 {
 /// That of the way back is known to the course of the trains that run there. Beside four
 /// tracks, and where the two ways have maps of their own, there is no plate.
 pub fn site(c: &Course, h: &Signal, at: Place, count: usize, low: f64) -> Site {
+    let seen = known(c, h);
+    let sign = seen.and_then(|p| p.sign);
     let plate = match h.role {
+        SignalRole::Departure if sign.is_some() => sign.map(|text| Plate { text: text.into(), dark: false }),
         // Seen at Sangbong as "2장내", black on white.
         SignalRole::Home => Some(Plate { text: "장내".into(), dark: false }),
         SignalRole::Departure => {
@@ -176,6 +179,7 @@ pub fn site(c: &Course, h: &Signal, at: Place, count: usize, low: f64) -> Site {
         base: up - 0.27,
         low: up + if at.tall { low } else { GROUND },
         top: 0.,
+        ladder: seen.map_or(-1., |p| p.ladder),
         plate,
         control: Watch::Plan { at: h.d },
     }

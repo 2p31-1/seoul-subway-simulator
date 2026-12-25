@@ -4,7 +4,7 @@ use super::seoul_facades::tree;
 use super::verge::{Barrier, FOLIAGE, Place, VergeLand, barrier, verge_land};
 use crate::course::Course;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::seoul::line1_lineside::{GROVES, House, LINESIDE, LowHall, SHEDS};
 use std::sync::{Arc, Mutex};
 
@@ -24,6 +24,11 @@ fn style(finish: &str) -> &'static str {
         "greenMesh" => "greenMesh",
         _ => unreachable!("lineside finish {finish}"),
     }
+}
+/// The fences between Byeongjeom and Seodongtan are bright green, on posts with
+/// arms (t-geiZME6lo 162-201 s). The one at Gasan keeps its straight posts.
+fn seen_again(finish: &str, xz: &[f64]) -> Option<&'static str> {
+    (finish == "greenMesh" && xz[0] > 5000. && xz[1] > 40000.).then_some("armMesh")
 }
 /// Chainage, distance to the right and level above the rail.
 pub type Pin = [f64; 3];
@@ -77,7 +82,7 @@ pub fn lineside_walls(c: &Course) -> Arc<Vec<Wall>> {
             return walls.clone();
         }
     }
-    let walls = Arc::new(find(c, land.as_deref()));
+    let walls = Arc::new(find(c, land.as_deref(), !WEB_LOOK));
     *saved = Some((land, walls.clone()));
     walls
 }
@@ -93,13 +98,14 @@ fn coarse_line(c: &Course) -> Vec<[f64; 3]> {
     };
     js::through(0., c.length, 40.).map(at).collect()
 }
-fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
+fn find(c: &Course, land: Option<&VergeLand>, again: bool) -> Vec<Wall> {
     let mut walls = vec![];
     let coarse = coarse_line(c);
     let blocked = |x: f64, z: f64| {
         land.is_some_and(|l| l.water.as_ref().is_some_and(|f| f(x, z)) || l.rail_pier_clear.as_ref().is_some_and(|f| !f(x, z, 0.25)))
     };
     for (seed, &(_, finish, shrubs, xz, bank)) in LINESIDE.iter().enumerate() {
+        let look = seen_again(finish, xz).filter(|_| again).unwrap_or_else(|| style(finish));
         let mut flush = |pins: &mut Vec<Pin>| {
             let mut pins = std::mem::take(pins);
             if pins.len() < 2 {
@@ -116,7 +122,7 @@ fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
                 ahead
             });
             if pins.len() > 1 && pins[pins.len() - 1][0] - pins[0][0] > 12. {
-                walls.push(Wall { style: style(finish), shrubs, bank, seed: seed as f64, pins });
+                walls.push(Wall { style: look, shrubs, bank, seed: seed as f64, pins });
             }
         };
         let mut pins: Vec<Pin> = vec![];
@@ -362,6 +368,46 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
                 continue;
             }
             tree(b, p.x, p.y, p.z, if hedge { 2. } else if dense { 1.7 } else { 1.1 } + rng.next() * 1.1, &rng, width, true);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+    use crate::seoul::noise::SECTIONS;
+
+    /// The fences towards Seodongtan have arms that lean away from the track, for trains
+    /// of both directions. Every other wall stays as it was.
+    #[test]
+    fn arms_of_the_seodongtan_fence_lean_away() {
+        // `barrier` counts across from the line of the posts, away from the track.
+        let head = |name: &str| {
+            let section = &SECTIONS.iter().find(|s| s.0 == name).unwrap().1;
+            let high = section.strips.iter().flat_map(|s| &s.points).filter(|p| p[1] > section.top - 0.15);
+            high.map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max)
+        };
+        assert!(head("armMesh") > head("greenMesh") + 0.25);
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { data.route("K1D").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K1D", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let (old, new) = (find(&c, None, false), find(&c, None, true));
+            assert_eq!(old.len(), new.len());
+            let mut fences = 0;
+            for (p, q) in old.iter().zip(&new) {
+                assert_eq!((&p.pins, p.shrubs, p.bank), (&q.pins, q.shrubs, q.bank));
+                if q.style != "armMesh" {
+                    assert_eq!(p.style, q.style);
+                    continue;
+                }
+                assert_eq!(p.style, "greenMesh");
+                fences += 1;
+            }
+            assert!((2..=4).contains(&fences), "{dir}: {fences}");
         }
     }
 }

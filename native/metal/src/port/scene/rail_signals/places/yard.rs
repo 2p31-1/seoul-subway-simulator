@@ -103,6 +103,8 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             // The number of a road with a low shunting signal beside its starting signal.
             let low_one = super::table::beside(&c.line.code, &st.stop.name, side * c.dir, road.used == Use::Run(side)).filter(|_| road.main && starts);
             let number = road.number.or(low_one);
+            // Nor is there an indicator where the photographs show the post without one.
+            let bare = low_one.is_some() || seen(road.main).is_some_and(|p| p.route.is_none());
             let running = |[d, x]: [f64; 2]| super::table::roads(c, st, d).iter().any(|r| r.used != Use::Yard && (r.x - x).abs() < SAME);
             let n = trace.x.len();
             // The first of these that finds room, the last word for a route indicator.
@@ -110,9 +112,9 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
                 let order = (USUAL..n.min(LAST)).chain((0..n.min(USUAL)).rev()).collect();
                 // The post at Daegok comes from the other line. This one is for maps without it.
                 let known = shunts(road.main);
-                let main = Kind::Main { lamps: if known { 4 } else { LAMPS } };
+                let main = Kind::Main { lamps: seen(road.main).map_or(LAMPS, |p| p.lamps) };
                 let tall = |ways: bool| (main, Mount::Post, if road.main || known { plan_head::MAIN } else { plan_head::LOOP }, ways);
-                let forms = trace.parts.then(|| tall(true)).into_iter().chain([tall(false), (main, Mount::Ground, LOW, false)]);
+                let forms = (trace.parts && !bare).then(|| tall(true)).into_iter().chain([tall(false), (main, Mount::Ground, LOW, false)]);
                 (forms.collect(), order)
             } else if let (Use::Yard, Some(other)) = (road.used, trace.meets)
                 && !shunts(false)
@@ -140,7 +142,8 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             let (d, axis) = (sections[i].d, trace.x[i]);
             let up = level(c, d, axis);
             let plate = number.filter(|_| starts).map(|n| Plate { text: n.to_string(), dark: true });
-            let mut site = Site { d, x, dir: side, kind, mount, base: up - 0.27, low: up + low, top: 0., plate, control: Watch::Rest };
+            let ladder = seen(road.main).map_or(-1., |p| p.ladder);
+            let mut site = Site { d, x, dir: side, kind, mount, base: up - 0.27, low: up + low, top: 0., ladder, plate, control: Watch::Rest };
             // The number of the road goes below it. `build` looks for it right after its signal.
             let under = ways.then(|| {
                 let low = up + plan_head::hang(low, &[shown])[0];

@@ -1,6 +1,7 @@
 use super::super::{Bulb, Kind, Lens, Mount, Plate, Site, Watch};
 use super::{NEAR, Stages, Stand, draw, half, head, layout, summit};
 use crate::js;
+use crate::material::Mat;
 use crate::model::{Model, Shape};
 use crate::scene::storefronts::testing::batch;
 
@@ -20,7 +21,7 @@ fn site(kind: Kind, mount: Mount, dir: f64, text: &str) -> Site {
     // A star marks white on black.
     let plate = (!text.is_empty()).then(|| Plate { text: text.trim_start_matches('*').into(), dark: text.starts_with('*') });
     let low = if mount == Mount::Ground { 0.725 } else { 4.2 };
-    Site { d: D, x: -2.6 * dir, dir, kind, mount, base: -0.27, low, top: 7., plate, control: Watch::Rest }
+    Site { d: D, x: -2.6 * dir, dir, kind, mount, base: -0.27, low, top: 7., ladder: -1., plate, control: Watch::Rest }
 }
 /// Everything that is worth a look: each head in each mount, both ways.
 fn sites() -> Vec<Site> {
@@ -256,6 +257,45 @@ fn shunting_lamps_hang_over_their_box() {
     assert!(layout::UNDER + layout::BOX[1] / 2. < -layout::DRUM);
     // The box is no wider than the foot of the post, so no site needs more room.
     assert!(shape.body.edges()[0] < 0.16 && two.body.edges()[0] < 0.16);
+    // Three by themselves on the ground have none.
+    let alone = layout::layout(Kind::Shunt { low: true, route: true }, Mount::Ground);
+    assert!(alone.body.edges()[1] > layout::UNDER + layout::BOX[1] / 2.);
+}
+/// The ladder has two stiles on the side that the site asks for, within the room of the plate.
+#[test]
+fn the_ladder_stands_on_its_side_of_the_post() {
+    for ladder in [-1., 1.] {
+        let shown = drawn(&Site { ladder, ..site(Kind::Main { lamps: 3 }, Mount::Post, 1., "*1") });
+        for faces in &shown.faces {
+            // Between the foot and the deck there is nothing else beside the post.
+            let beside = |s: f64| faces.iter().flatten().filter(|p| (0.6..2.2).contains(&p[1]) && p[0] * s > 0.12).count();
+            assert!(hits(faces, ladder * 0.208 + 1.3e-4, 1.031).len() >= 2 && hits(faces, ladder * 0.078 + 1.3e-4, 1.031).len() >= 2);
+            assert!(hits(faces, -ladder * 0.208 + 1.3e-4, 1.031).is_empty() && beside(-ladder) == 0);
+        }
+    }
+}
+/// Smooth steel throws the headlamps back at the driver, white, from 12 m to 60 m off.
+#[test]
+fn nothing_that_carries_a_head_is_a_mirror() {
+    let wall = Site { low: 2., base: 0.253, top: 0.58, ..site(Kind::Repeater, Mount::Wall, 1., "") };
+    for one in sites().into_iter().chain([wall]) {
+        let b = batch();
+        draw(&b, &one, &mut |_| {});
+        assert!(b.finish().draws.iter().all(|d| d.material != Mat::STEEL), "{:?} {:?}", one.kind, one.mount);
+    }
+}
+/// On the wall of a tunnel the arms end on the wall, and nothing reaches the floor.
+#[test]
+fn arms_reach_the_wall_of_a_tunnel() {
+    for dir in [1., -1.] {
+        let one = Site { low: 2., base: 0.253, top: 0.58, ..site(Kind::Repeater, Mount::Wall, dir, "") };
+        for faces in &drawn(&one).faces {
+            let points = || faces.iter().flatten();
+            let left = points().map(|p| p[0]).fold(f64::MAX, f64::min);
+            assert!((-0.63..=-0.58).contains(&left), "{left}");
+            assert!(points().all(|p| p[0] <= half(&one) + 0.002 && p[1] > 1.5), "{dir}");
+        }
+    }
 }
 #[test]
 fn equal_heads_share_their_meshes() {

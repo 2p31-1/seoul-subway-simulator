@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 const LINES: [&str; 9] = ["K1", "K1S", "K4", "Kc", "KcS", "Kd", "Kf", "KfG", "Kh"];
 /// Each line there and back.
 static COURSES: LazyLock<Vec<[Arc<Course>; 2]>> = LazyLock::new(|| courses(&LINES));
-fn courses(keys: &[&str]) -> Vec<[Arc<Course>; 2]> {
+pub(super) fn courses(keys: &[&str]) -> Vec<[Arc<Course>; 2]> {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let network = seoul_network(&db);
     let course = |key: &str, dir: f64| {
@@ -153,7 +153,7 @@ fn both_lines_see_one_post_at_daegok() {
     });
     let h = own.expect("no signal at Daegok");
     let at = plan_head::place(ki, &h, false).unwrap();
-    let main = plan_head::site(ki, &h, at, lens_count(&h, false), plan_head::MAIN);
+    let main = plan_head::site(ki, &h, at, lamps(ki, &h), plan_head::MAIN);
     assert_eq!(main.kind, Kind::Main { lamps: 4 });
     let hung = sites(ki, h.d - 0.01, h.d + 0.01).into_iter().filter(|s| s.mount == Mount::Shared && s.dir == main.dir);
     let expected: Seen = std::iter::once(main.clone()).chain(hung).map(|s| world(ki, &s)).collect();
@@ -277,7 +277,8 @@ fn shunting_signals_hang_at_bubal_and_ansan() {
             let st = map.stations.iter().find(|s| s.stop.name == name).unwrap();
             let h = planned(&map).into_iter().find(|h| laden(&map, h) && h.station == st.index).unwrap();
             let at = plan_head::place(&map, &h, false).unwrap();
-            let main = plan_head::site(&map, &h, at, lens_count(&h, false), plan_head::MAIN);
+            let main = plan_head::site(&map, &h, at, lamps(&map, &h), plan_head::MAIN);
+            assert_eq!(main.kind, Kind::Main { lamps: if route { 4 } else { 3 } }, "{name}");
             assert_eq!(main.plate.map(|p| p.text).as_deref(), Some(number), "{name}");
             // The same way whichever way this course runs.
             let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
@@ -311,6 +312,55 @@ fn arrows_hang_at_sangbong() {
             }
         }
     }
+}
+
+/// Line 4 leaves Geumjeong for Sanbon at a signal of three lamps with the sign of the
+/// changeover, an indicator and three low lamps next to it, whichever way the course runs.
+#[test]
+fn line_four_changes_over_at_geumjeong() {
+    for c in COURSES.iter().flatten().filter(|c| c.line.code == "K4") {
+        let st = c.stations.iter().find(|s| s.stop.name == "금정").unwrap();
+        let starts = |h: &Signal| h.role == SignalRole::Departure && h.station == st.index && h.reverse == (c.dir < 0.);
+        let h = planned(c).into_iter().find(|h| starts(h) && plan_head::applies(c, h)).unwrap();
+        let at = plan_head::place(c, &h, false).unwrap();
+        let main = plan_head::site(c, &h, at, lamps(c, &h), plan_head::MAIN);
+        assert_eq!(main.kind, Kind::Main { lamps: 3 });
+        assert_eq!(main.plate, Some(Plate { text: "ATS".into(), dark: false }));
+        let near: Vec<Site> = sites(c, h.d - 20., h.d + 20.).into_iter().filter(|s| s.dir == main.dir).collect();
+        assert!(near.iter().any(|s| s.kind == Kind::RouteText && s.mount == Mount::Shared), "{near:?}");
+        let low: Vec<&Site> = near.iter().filter(|s| s.kind == Kind::Shunt { low: true, route: true }).collect();
+        assert_eq!(low.len(), 1, "{near:?}");
+        assert!((0.1..17.).contains(&((h.d - low[0].d) * main.dir)) && low[0].control == Watch::Rest, "{low:?}");
+    }
+}
+/// Three lamps and no indicator, as in the photographs of these roads.
+#[test]
+fn no_indicator_where_none_was_seen() {
+    for (key, name, way) in [("K4", "오이도", -1.), ("Kc", "회기", 1.), ("Kd", "한대앞", 1.)] {
+        for c in COURSES.iter().flatten().filter(|c| c.line.code == key) {
+            let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
+            let dir = way * c.dir;
+            let starts = |h: &Signal| h.role == SignalRole::Departure && h.station == st.index && h.reverse == (dir < 0.);
+            let h = planned(c).into_iter().find(|h| starts(h) && plan_head::applies(c, h)).unwrap();
+            assert_eq!(lamps(c, &h), 3, "{name} {:+}", c.dir);
+            let hung = sites(c, h.d - 0.01, h.d + 0.01).into_iter().filter(|s| s.dir == dir && s.mount == Mount::Shared);
+            assert!(hung.into_iter().all(|s| matches!(s.kind, Kind::Shunt { .. })), "{name} {:+}", c.dir);
+        }
+    }
+}
+/// A repeater in a tunnel hangs on the wall where that is known, within reach of it.
+#[test]
+fn repeaters_hang_on_the_walls_of_tunnels() {
+    let mut count = [0, 0];
+    for c in all() {
+        for site in sites(c, 0., c.length).iter().filter(|s| s.kind == Kind::Repeater) {
+            count[(site.mount == Mount::Wall) as usize] += 1;
+            if site.mount == Mount::Wall {
+                assert!(c.tunnel(site.d) && (0.2..1.4).contains(&site.top), "{} {:+} {site:?}", c.line.code, c.dir);
+            }
+        }
+    }
+    println!("{count:?} repeaters on posts and on walls");
 }
 
 /// Around the fork south of Guro and Guil every head stands beside a road that is drawn

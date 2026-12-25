@@ -6,10 +6,13 @@ use super::super::track_gear_kr::{Gear, mesh};
 use super::*;
 use crate::course::{Course, Platform};
 use crate::geom::Matrix4;
+use crate::material::WEB_LOOK;
 use crate::scene::lane_station::facing;
 use crate::scene::rail_signals::plan_head::{applies, national};
-use crate::scene::wayside::cross_section;
+use crate::scene::way::gap_at;
+use crate::scene::wayside::{cross_section, receiver};
 use crate::scene::wayside_plan::{Beacon, BeaconKind, Signal, SignalRole, WaysidePlan, WaysideSite};
+use crate::seoul::trunk::Home;
 use std::sync::Arc;
 
 /// From a starting signal back to the coil on the Gyeongui-Jungang Line. At
@@ -88,6 +91,37 @@ fn plate(c: &Arc<Course>, st: &Platform, reverse: bool) -> f64 {
     cross_section(c, p.x, p.z, near).0
 }
 
+/// The other line whose rails the road at `d` is, the place on its reference
+/// course, and whether that is the opposite road there.
+fn owner(c: &Arc<Course>, d: f64, reverse: bool) -> Option<(Arc<Course>, f64, bool)> {
+    const SAME: f64 = 0.3;
+    let home = Home::of(c, d, d, |_, _, _| true);
+    let line = &home.course;
+    if line.line.code == c.line.code {
+        return None;
+    }
+    let road = if reverse { gap_at(c, d) } else { 0. };
+    let p = c.place(d, road * c.layout_sign(d), 0.);
+    let (at, x) = cross_section(line, p.x, p.z, home.reference(d));
+    let up = js::abs(x) >= SAME;
+    (!up || js::abs(x - gap_at(line, at)) < SAME).then(|| (line.clone(), at, up))
+}
+/// The coil that the line which owns the rails has before the same signal. All
+/// lines over one track pass one coil.
+fn owned(c: &Arc<Course>, h: &Signal) -> Option<f64> {
+    const SAME: f64 = 5.;
+    let (line, at, up) = owner(c, h.d, h.reverse)?;
+    let sites = WaysidePlan::of(&line);
+    let theirs = |s: &WaysideSite| match s {
+        WaysideSite::Signal(o) if o.reverse == up && o.role == SignalRole::Departure => coil(&line, o),
+        _ => None,
+    };
+    let there = sites.sites_in(at - SAME, at + SAME).iter().find_map(theirs)?;
+    let road = if up { gap_at(&line, there) } else { 0. };
+    let p = line.place(there, road * line.layout_sign(there), 0.);
+    Some(cross_section(c, p.x, p.z, h.d).0)
+}
+
 /// Where the coil of a starting signal lies, if not where the plan has it.
 fn coil(c: &Arc<Course>, h: &Signal) -> Option<f64> {
     if h.role != SignalRole::Departure || !applies(c, h) {
@@ -100,6 +134,9 @@ fn coil(c: &Arc<Course>, h: &Signal) -> Option<f64> {
     let calls = !st.absent && st.siding.as_deref() != Some("bypass");
     let usual = h.d - way * if jungang { STARTING } else { PLANNED };
     let beside = PLATED.iter().find(|(lines, name, _)| calls && lines.contains(&line) && *name == st.stop.name);
+    if let Some(d) = owned(c, h).filter(|_| beside.is_none()) {
+        return national(c, d).then_some(d);
+    }
     let d = if let Some((_, _, ahead)) = beside {
         plate(c, st, h.reverse) + way * ahead
     } else if calls && js::abs(usual - st.d - way * (c.half_train + NOSE)) < 5. {
@@ -128,6 +165,26 @@ pub(crate) fn starting_coils(c: &Arc<Course>, a: f64, z: f64) -> Vec<Beacon> {
     WaysidePlan::of(c).sites_in(a - REACH, z + REACH).iter().filter_map(own).collect()
 }
 
+/// The coils and balises on the rails of a line that is built beside another.
+/// `wayside` lays them only for the line of the train.
+pub(crate) fn gear_beside(b: &Batch, a: f64, z: f64) {
+    if WEB_LOOK {
+        return;
+    }
+    let c = &b.course;
+    for beacon in starting_coils(c, a, z) {
+        receiver(b, &beacon);
+    }
+    for site in WaysidePlan::of(c).sites_in(a, z) {
+        if let WaysideSite::Beacon(beacon) = site
+            && matches!(beacon.kind, BeaconKind::Ats | BeaconKind::Balise)
+            && national(c, beacon.d)
+            && !replaced(c, beacon)
+        {
+            receiver(b, beacon);
+        }
+    }
+}
 /// Whether `starting_coils` has this coil of the plan at another place.
 pub(crate) fn replaced(c: &Arc<Course>, site: &Beacon) -> bool {
     #[cfg(test)]

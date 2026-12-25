@@ -77,9 +77,20 @@ pub struct Post {
     pub way: f64,
     /// Whether the road is the one the trains of the line run on.
     pub own: bool,
+    pub lamps: u8,
     pub route: Option<Kind>,
     /// A shunting signal lower on it.
     pub shunt: bool,
+    /// A white plate in the place of the number of the road.
+    pub sign: Option<&'static str>,
+    /// Three low shunting lamps without a box by themselves next to it.
+    pub aside: bool,
+    /// The side of the ladder as in `Site`.
+    pub ladder: f64,
+}
+/// A post with nothing on it but the signal and the number.
+const fn seen(line: &'static str, name: &'static str, way: f64, lamps: u8) -> Post {
+    Post { line, name, way, own: true, lamps, route: None, shunt: false, sign: None, aside: false, ladder: -1. }
 }
 /// Seen in two photographs of the second road of Daegok towards Neunggok (Commons
 /// Seohae_line_39111.jpg and Korail_391000, 2024-04-08). The trains of the Seohae line
@@ -96,12 +107,27 @@ pub struct Post {
 /// an indicator, and with the figure 4 at Hanyang Univ. at Ansan (Commons, Seoul Metro
 /// 4000, 2024-04-06), without. Est.: the way, from the number of the platform. One at
 /// Gwangundae has the figure 4, and nobody knows which way its trains go.
+///
+/// Geumjeong has two. The one with "ATS" (Commons, Q54303 Geumjeong Station F01) stands by
+/// the outermost road, whose platform is on the right. Line 4 changes over from ATC there
+/// on the way to Sanbon. The one with the figure 3 (Commons, Seoul Metro Line 1 train
+/// leaving Geumjeong) is that of the third platform, where the local trains go south.
+///
+/// Oido has the figure 3 (see `BESIDE`), and Hoegi neither an indicator nor a sign
+/// (`STATIONS`). Three lamps can show every indication of a starting signal here, for the
+/// second yellow one is only lit at the home signal of the last station.
 const POSTS: &[Post] = &[
-    Post { line: "Ki", name: "대곡", way: 1., own: true, route: Some(Kind::RouteText), shunt: true },
-    Post { line: "Kc", name: "대곡", way: 1., own: false, route: Some(Kind::RouteText), shunt: true },
-    Post { line: "Kh", name: "부발", way: 1., own: true, route: Some(Kind::RouteText), shunt: true },
-    Post { line: "Kd", name: "한대앞", way: 1., own: true, route: None, shunt: true },
-    Post { line: "Kf", name: "상봉", way: -1., own: true, route: Some(Kind::RouteArrows), shunt: false },
+    Post { route: Some(Kind::RouteText), shunt: true, ..seen("Ki", "대곡", 1., 4) },
+    Post { own: false, route: Some(Kind::RouteText), shunt: true, ..seen("Kc", "대곡", 1., 4) },
+    Post { route: Some(Kind::RouteText), shunt: true, ..seen("Kh", "부발", 1., 4) },
+    Post { shunt: true, ..seen("Kd", "한대앞", 1., 3) },
+    Post { route: Some(Kind::RouteArrows), ladder: 1., ..seen("Kf", "상봉", -1., 3) },
+    Post { route: Some(Kind::RouteText), sign: Some("ATS"), aside: true, ..seen("K4", "금정", 1., 3) },
+    seen("K1S", "금정", 1., 3),
+    seen("K1D", "금정", 1., 3),
+    seen("K4", "오이도", -1., 3),
+    seen("Kc", "회기", 1., 3),
+    seen("Kf", "회기", 1., 3),
 ];
 pub fn post(line: &str, name: &str, way: f64, own: bool) -> Option<&'static Post> {
     POSTS.iter().find(|p| line.starts_with(p.line) && p.name == name && p.way == way && p.own == own)

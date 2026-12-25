@@ -19,6 +19,7 @@ use crate::scene::stations::sindun::{open_fields, walled_cut};
 use crate::scene::wayside::road_axes;
 use crate::scene::way::beds;
 use crate::scene::yard_joins::join_openings;
+use crate::seoul::trunk::on_trunk;
 use crate::scene::wayside_plan::{BeaconKind, SignalRole, WaysidePlan, WaysideSite};
 
 /// From the outermost track centre to the middle of the trough. The masts
@@ -32,14 +33,26 @@ const DEPTH: f64 = 0.33;
 /// national railway is 2.1 m on straight track; curves need a little more.
 const GAUGE: f64 = 2.35;
 
-/// Which side of a stretch has the cables, the same for both directions.
+/// Which side of a stretch has the cables, the same for both directions and for
+/// every line over the same ground: the line that owns the rails tells it, also
+/// where another one is just leaving them.
 pub(super) fn cable_side(c: &Course, d: f64) -> f64 {
-    let p = c.before(d);
-    let q = c.stations.get(p.index + 1).unwrap_or(p);
+    let (mut line, mut at, turned) = match &c.track.lane {
+        Some(lane) => (&*lane.course, lane.reference(d), -1.),
+        None => (c, d, 1.),
+    };
+    while let Some((on, _)) = on_trunk(&line.track.trunks, at) {
+        at = on.at(at);
+        line = &*on.course;
+    }
+    let p = line.before(at);
+    let q = line.stations.get(p.index + 1).unwrap_or(p);
+    // Past Geumcheon-gu Office the shuttle keeps between the tracks of Line 1.
+    let next = if line.line.code == "K1G" && p.stop.code == "P144" { "석수" } else { &*q.stop.name };
     let sum = |s: &str| s.bytes().fold(7u32, |n, b| n.wrapping_mul(31).wrapping_add(b.into()));
-    let odd = (sum(&p.stop.name) ^ sum(&q.stop.name)).count_ones() % 2;
+    let odd = (sum(&p.stop.name) ^ sum(next)).count_ones() % 2;
     let side = if odd == 1 { 1. } else { -1. };
-    side * c.dir * c.layout_sign(d)
+    side * line.dir * turned * c.layout_sign(d)
 }
 
 /// Middle and half width of the wall that `way.rs` puts beside a cutting, from

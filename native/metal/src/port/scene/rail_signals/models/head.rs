@@ -138,8 +138,9 @@ fn draw(f: &mut Form, kind: Kind, mount: Mount) {
             rows(f, kind, middle);
         }
         Body::Pill { a, b, radius } => f.slab(MATTE, BLACK, &pill(a, b, radius, 10), z, z - BACK),
-        Body::Shunt { top, route } => {
-            f.block(MATTE, BLACK, [0., (UNDER + top) / 2., BACK + 0.03], [0.05, top - UNDER, 0.05], 0.);
+        Body::Shunt { top, route, boxed } => {
+            let foot = if boxed { UNDER } else { 0. };
+            f.block(MATTE, BLACK, [0., (foot + top) / 2., BACK + 0.03], [0.05, top - foot, 0.05], 0.);
             if route {
                 f.slab(MATTE, BLACK, &pill([0., top - PAIR], [0., top], DRUM, 10), z, z - BACK);
             }
@@ -148,12 +149,14 @@ fn draw(f: &mut Form, kind: Kind, mount: Mount) {
                 f.rod(MATTE, BLACK, [x, y, BACK], [x, y, z], DRUM, 16);
             }
             // A pane between a visor and two cheeks. It is dark in every photograph.
-            let [w, h] = BOX;
-            f.block(MATTE, BLACK, [0., UNDER, (BACK + z) / 2.], [w, h, z - BACK], 0.);
-            f.block(GLOSSY, PANE, [0., UNDER, z + 0.002], [w * 0.74, h * 0.66, 0.008], 0.);
-            f.block(MATTE, BLACK, [0., UNDER + h / 2. - 0.006, z + 0.03], [w, 0.012, 0.064], 0.);
-            for s in [-1., 1.] {
-                f.block(MATTE, BLACK, [s * (w / 2. - 0.006), UNDER, z + 0.02], [0.012, h - 0.002, 0.044], 0.);
+            if boxed {
+                let [w, h] = BOX;
+                f.block(MATTE, BLACK, [0., UNDER, (BACK + z) / 2.], [w, h, z - BACK], 0.);
+                f.block(GLOSSY, PANE, [0., UNDER, z + 0.002], [w * 0.74, h * 0.66, 0.008], 0.);
+                f.block(MATTE, BLACK, [0., UNDER + h / 2. - 0.006, z + 0.03], [w, 0.012, 0.064], 0.);
+                for s in [-1., 1.] {
+                    f.block(MATTE, BLACK, [s * (w / 2. - 0.006), UNDER, z + 0.02], [0.012, h - 0.002, 0.044], 0.);
+                }
             }
         }
         Body::Letter => {
@@ -219,8 +222,9 @@ fn draw_plain(f: &mut Form, kind: Kind, mount: Mount, cap: Option<[f64; 2]>) {
             rows(f, kind, middle);
         }
         Body::Pill { a, b, radius } => f.slab(MATTE, BLACK, &pill(a, b, radius, 3), z, z - BACK),
-        Body::Shunt { top, route } => {
-            f.block(MATTE, BLACK, [0., (UNDER + top) / 2., BACK + 0.03], [0.05, top - UNDER, 0.05], 0.);
+        Body::Shunt { top, route, boxed } => {
+            let foot = if boxed { UNDER } else { 0. };
+            f.block(MATTE, BLACK, [0., (foot + top) / 2., BACK + 0.03], [0.05, top - foot, 0.05], 0.);
             if route {
                 f.slab(MATTE, BLACK, &pill([0., top - PAIR], [0., top], DRUM, 4), z, z - BACK);
             }
@@ -228,13 +232,15 @@ fn draw_plain(f: &mut Form, kind: Kind, mount: Mount, cap: Option<[f64; 2]>) {
                 let [x, y] = l.at;
                 f.rod(MATTE, BLACK, [x, y, BACK], [x, y, z], DRUM, 8);
             }
-            let [w, h] = BOX;
-            f.block(MATTE, BLACK, [0., UNDER, (BACK + z) / 2.], [w, h, z - BACK], 0.);
-            pane(f, GLOSSY, PANE, [0., UNDER], [w * 0.74, h * 0.66], z + 0.006);
-            // The visor, seen from above and from below.
-            let (a, y, far) = (w / 2., UNDER + h / 2., z + 0.062);
-            f.quad(MATTE, BLACK, [[-a, y, far], [a, y, far], [a, y, z], [-a, y, z]]);
-            f.quad(MATTE, BLACK, [[-a, y, z], [a, y, z], [a, y, far], [-a, y, far]]);
+            if boxed {
+                let [w, h] = BOX;
+                f.block(MATTE, BLACK, [0., UNDER, (BACK + z) / 2.], [w, h, z - BACK], 0.);
+                pane(f, GLOSSY, PANE, [0., UNDER], [w * 0.74, h * 0.66], z + 0.006);
+                // The visor, seen from above and from below.
+                let (a, y, far) = (w / 2., UNDER + h / 2., z + 0.062);
+                f.quad(MATTE, BLACK, [[-a, y, far], [a, y, far], [a, y, z], [-a, y, z]]);
+                f.quad(MATTE, BLACK, [[-a, y, z], [a, y, z], [a, y, far], [-a, y, far]]);
+            }
         }
         Body::Letter => {
             // Its front lies further back than in `draw`, or the lit figure would flicker.
@@ -289,7 +295,7 @@ fn hood(f: &mut Form, l: &Lamp, z: f64) {
 pub fn plain(kind: Kind, mount: Mount, cap: Option<[f64; 2]>) -> Arc<Made> {
     type Key = (Kind, bool, Option<[u64; 2]>);
     static CACHE: LazyLock<Mutex<HashMap<Key, Arc<Made>>>> = LazyLock::new(Default::default);
-    let kind = if let Kind::Shunt { route, .. } = kind { Kind::Shunt { low: false, route } } else { kind };
+    let kind = if let Kind::Shunt { route, low } = kind { Kind::Shunt { low: low && route, route } } else { kind };
     let ground = mount == Mount::Ground;
     // To the millimetre, as the height comes from a difference.
     let cap = cap.map(|c| c.map(|v| js::round(v * 1000.) / 1000.));
@@ -305,8 +311,8 @@ pub fn plain(kind: Kind, mount: Mount, cap: Option<[f64; 2]>) -> Arc<Made> {
 /// Its origin is the axis of the post at the height of the lowest lamp.
 pub fn mesh(kind: Kind, mount: Mount) -> Arc<Made> {
     static CACHE: LazyLock<Mutex<HashMap<(Kind, bool), Arc<Made>>>> = LazyLock::new(Default::default);
-    // `low` changes the mount and not the head.
-    let kind = if let Kind::Shunt { route, .. } = kind { Kind::Shunt { low: false, route } } else { kind };
+    // `low` changes the mount, and the head only of three lamps.
+    let kind = if let Kind::Shunt { route, low } = kind { Kind::Shunt { low: low && route, route } } else { kind };
     let ground = mount == Mount::Ground;
     let mut list = CACHE.lock().unwrap();
     list.entry((kind, ground))

@@ -1,5 +1,6 @@
-//! What carries a head: a concrete post with a ladder, a low steel post, or a
-//! hanger under a gantry. The gantry itself belongs to the overhead line.
+//! What carries a head: a concrete post with a ladder, a low steel post, a hanger
+//! under a gantry or arms from the wall of a tunnel. The gantry itself belongs to the
+//! overhead line.
 use super::super::{Kind, Mount, Site};
 use super::Stand;
 use super::head::BACK;
@@ -13,7 +14,8 @@ use crate::scene::rail_ground::{AIR, ground_beside};
 use crate::scene::wayside::drawn_beside;
 use std::sync::{Arc, LazyLock};
 
-/// Pale concrete, white paint, galvanised steel.
+/// Pale concrete, white paint, galvanised steel. The last is drawn with `BASE`, as
+/// `STEEL` throws the headlamps back like a mirror.
 const CONCRETE: u32 = 0xc6c1b3;
 const PALE: u32 = 0xd3d5d0;
 const CREAM: u32 = 0xcfc7ae;
@@ -33,7 +35,7 @@ pub struct Post {
 pub fn post(kind: Kind, mount: Mount) -> Option<Post> {
     let slim = Post { radius: 0.057, tall: false };
     match (mount, kind) {
-        (Mount::Shared | Mount::Hung, _) => None,
+        (Mount::Shared | Mount::Hung | Mount::Wall, _) => None,
         (Mount::Ground, _) | (_, Kind::Shunt { .. } | Kind::Calling) => Some(slim),
         _ => Some(Post { radius: TALL, tall: true }),
     }
@@ -48,8 +50,11 @@ static CAP: LazyLock<Made> = LazyLock::new(|| {
 pub const TIP: u32 = 0x3a322e;
 /// The same cap from afar.
 pub const CONE: [(f64, f64); 3] = [(1.14, 0.), (0.95, 1.4), (0., POINT)];
-/// Offset of the stile of the ladder.
-const STILE: f64 = 0.205;
+/// Offsets of the two stiles of the ladder. It stands beside the post in photographs of
+/// Daegok, Hanyang Univ. at Ansan, Cheonan, Oido and Sangbong, a third of the plate of the
+/// signal wide, and arms hold it. Here it keeps within the width of the plate, so it is
+/// closer to the post than there.
+const STILES: [f64; 2] = [0.078, 0.208];
 /// The middle of the ladder from the axis of the post.
 const BEHIND: f64 = -0.03;
 /// Height of the cap.
@@ -87,16 +92,19 @@ pub fn draw(s: &Stand, site: &Site, shape: &Layout) {
     }
     let (wide, bars) = bars(site, shape);
     for y in bars {
-        s.block(Mat::STEEL, [0., y, BACK - 0.018], [wide, 0.05, 0.036], PALE);
+        s.block(Mat::BASE, [0., y, BACK - 0.018], [wide, 0.05, 0.036], PALE);
     }
     if site.mount == Mount::Hung {
         hanger(s, site, wide / 2. - 0.03, bars[0] - 0.05, true);
         return;
     }
+    if site.mount == Mount::Wall {
+        return arms(s, site, bars);
+    }
     // A post of another head may be thinner, so the clamps reach well into it.
     let start = post(site.kind, site.mount).map_or(0.04, |p| p.radius - 0.02);
     for y in bars {
-        s.block(Mat::STEEL, [0., y, (start + BACK - 0.03) / 2.], [0.09, 0.05, BACK - 0.03 - start], 0x74797b);
+        s.block(Mat::BASE, [0., y, (start + BACK - 0.03) / 2.], [0.09, 0.05, BACK - 0.03 - start], 0x74797b);
     }
 }
 /// Two bars behind the body, held by the post or by the hanger: their width, and
@@ -111,7 +119,7 @@ fn bars(site: &Site, shape: &Layout) -> (f64, [f64; 2]) {
     };
     (wide, [0.22, 0.78].map(|share| site.low + low + (high - low) * share))
 }
-/// The mount from afar: post, foot, cable box, deck and the stile of the ladder without
+/// The mount from afar: post, foot, cable box, deck and the stiles of the ladder without
 /// its rungs, the cap being part of `head::plain`.
 pub fn plain(s: &Stand, site: &Site, shape: &Layout) {
     let (wide, bars) = bars(site, shape);
@@ -121,7 +129,10 @@ pub fn plain(s: &Stand, site: &Site, shape: &Layout) {
         return;
     }
     for y in bars {
-        s.block(Mat::STEEL, [0., y, BACK - 0.018], [wide, 0.05, 0.036], PALE);
+        s.block(Mat::BASE, [0., y, BACK - 0.018], [wide, 0.05, 0.036], PALE);
+    }
+    if site.mount == Mount::Wall {
+        return arms(s, site, bars);
     }
     let Some(p) = post(site.kind, site.mount) else {
         if joint(site) {
@@ -136,9 +147,11 @@ pub fn plain(s: &Stand, site: &Site, shape: &Layout) {
         cable_box(s, site, shape, r);
     }
     if let Some(y) = deck(site, shape, p) {
-        s.block(Mat::STEEL, [0., y, -r - 0.15], [0.40, 0.03, 0.30], TREAD);
+        s.block(Mat::BASE, [0., y, -r - 0.15], [0.40, 0.03, 0.30], TREAD);
         let [foot, up] = stile(site, shape);
-        s.block(Mat::STEEL, [STILE, (foot + up) / 2., BEHIND], [0.024, up - foot, 0.024], ZINC);
+        for x in STILES {
+            s.block(Mat::BASE, [site.ladder * x, (foot + up) / 2., BEHIND], [0.024, up - foot, 0.024], ZINC);
+        }
     }
 }
 /// The lower and the upper end of the ladder.
@@ -183,24 +196,41 @@ fn stand(s: &Stand, site: &Site, shape: &Layout, p: Post) {
         cable_box(s, site, shape, r);
     }
     let Some(deck) = deck(site, shape, p) else { return };
-    // Rungs from the post to a single stile on its right, up beside the head. Est.
+    // Up beside the head.
     let [foot, up] = stile(site, shape);
-    let z = BEHIND;
-    s.shape(&UNITS.tube, Mat::STEEL, [STILE, (foot + up) / 2., z], [0.024, up - foot, 0.024], ZINC);
+    let (side, z) = (site.ladder, BEHIND);
+    for x in STILES {
+        s.shape(&UNITS.tube, Mat::BASE, [side * x, (foot + up) / 2., z], [0.024, up - foot, 0.024], ZINC);
+    }
+    let [inner, outer] = STILES;
     let rungs = js::floor((up - foot - 0.05) / 0.305) as usize + 1;
     for i in 0..rungs {
-        s.block(Mat::STEEL, [(r + STILE) / 2. - 0.01, foot + 0.05 + i as f64 * 0.305, z], [STILE - r + 0.02, 0.02, 0.02], ZINC);
+        s.block(Mat::BASE, [side * (inner + outer) / 2., foot + 0.05 + i as f64 * 0.305, z], [outer - inner, 0.02, 0.02], ZINC);
     }
     // A small deck behind the post on two brackets.
-    s.block(Mat::STEEL, [0., deck, -r - 0.15], [0.40, 0.03, 0.30], TREAD);
+    s.block(Mat::BASE, [0., deck, -r - 0.15], [0.40, 0.03, 0.30], TREAD);
     for o in [-0.15, 0.15] {
-        s.block(Mat::STEEL, [o, deck - 0.035, -r - 0.10], [0.03, 0.04, 0.36], ZINC);
+        s.block(Mat::BASE, [o, deck - 0.035, -r - 0.10], [0.03, 0.04, 0.36], ZINC);
     }
-    s.block(Mat::STEEL, [0., deck - 0.035, -r - 0.012], [0.33, 0.04, 0.03], ZINC);
+    s.block(Mat::BASE, [0., deck - 0.035, -r - 0.012], [0.33, 0.04, 0.03], ZINC);
     for share in [0.12, 0.5, 0.88] {
         let y = site.base + (up - site.base) * share;
-        s.shape(&UNITS.tube, Mat::STEEL, [0., y, 0.], [2. * r + 0.02, 0.05, 2. * r + 0.02], 0xa4a7a3);
+        s.shape(&UNITS.tube, Mat::BASE, [0., y, 0.], [2. * r + 0.02, 0.05, 2. * r + 0.02], 0xa4a7a3);
+        // The arm from the band to the ladder.
+        s.block(Mat::BASE, [side * outer / 2., y, z], [outer, 0.03, 0.03], ZINC);
     }
+}
+/// Two arms from the wall of a tunnel behind the head, and the plate that they end on.
+/// 철도건설공사 전문시방서 (신호편, 2017.7) has brackets on the wall there and no posts.
+/// Their shape is est.
+fn arms(s: &Stand, site: &Site, bars: [f64; 2]) {
+    let (wall, z) = (-site.top, BACK - 0.055);
+    for y in bars {
+        s.block(Mat::BASE, [(wall - 0.04) / 2. + 0.03, y, z], [0.10 - wall, 0.05, 0.04], ZINC);
+    }
+    let (y, high) = ((bars[0] + bars[1]) / 2., bars[1] - bars[0]);
+    s.block(Mat::BASE, [0., y, z], [0.05, high, 0.036], ZINC);
+    s.block(Mat::BASE, [wall + 0.008, y, z], [0.016, high + 0.16, 0.16], ZINC);
 }
 /// Two flats from the underside of the gantry to the lower bar, joined at the top.
 fn hanger(s: &Stand, site: &Site, side: f64, low: f64, near: bool) {
@@ -209,10 +239,10 @@ fn hanger(s: &Stand, site: &Site, side: f64, low: f64, near: bool) {
     let top = js::max(site.top, low + 0.2);
     let z = BACK - 0.05;
     for o in [-side, side] {
-        s.block(Mat::STEEL, [o, (low + top) / 2., z], [0.05, top - low, 0.03], PALE);
+        s.block(Mat::BASE, [o, (low + top) / 2., z], [0.05, top - low, 0.03], PALE);
     }
-    s.block(Mat::STEEL, [0., top - 0.01, z], [side * 2. + 0.05, 0.02, 0.2], ZINC);
+    s.block(Mat::BASE, [0., top - 0.01, z], [side * 2. + 0.05, 0.02, 0.2], ZINC);
     if near {
-        s.block(Mat::STEEL, [0., top - 0.05, z], [side * 2., 0.05, 0.02], ZINC);
+        s.block(Mat::BASE, [0., top - 0.05, z], [side * 2., 0.05, 0.02], ZINC);
     }
 }
