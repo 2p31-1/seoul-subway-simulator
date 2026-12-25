@@ -44,7 +44,7 @@ pub const SHARED: &[Shared] = &[
     Shared::new("Kj", "KjD", "발곡", "탑석"),
     // 까치산행은 두 방향 모두 3번 승강장의 선로 하나에 선다. 2호선의 바깥 선로다.
     // 150 m를 지나면 두 점열이 같은 자리다.
-    Shared::new("K2D", "K2", "신도림", "신도림").beside(sinjeong).levels(sinjeong_level).reach(700., 150.).taper(35.),
+    Shared::new("K2D", "K2", "신도림", "신도림").beside(sinjeong).levels(sinjeong_level).reach(700., SINDORIM_END).taper(35.),
     // 지선의 정차점은 역의 서쪽 끝이다(OSM). 역 가운데에서 서쪽으로 150 m까지 본선과 나란하다.
     // 지선은 130 m쯤부터 내려가므로 본선의 높이에서 그 앞에서 거의 떠난다. 겹치면 비탈이 3.5 %를 넘는다.
     Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).levels(seongsu_level).own_stops().reach(700., 48.).taper(100.),
@@ -113,6 +113,40 @@ pub fn from_sindorim(forward: &mut Legs, back: &mut Legs) {
 /// 승강장과 그 앞에서는 2호선의 바깥 선로다.
 fn sinjeong(_: &Course, _: f64) -> [f64; 2] {
     [-OUTER_ROAD; 2]
+}
+/// 신도림의 문래 쪽에서 두 바깥 선로는 본선에 붙지 않고 지선으로 간다(OSM 1212976942, 1212976943). 지선이
+/// 승강장의 높이에서 5 cm 내려가는 자리라, 2호선이 평평하게 그리는 선로를 여기서 끝낸다(추정).
+const SINDORIM_END: f64 = 78.;
+fn sindorim_side(c: &Course, st: &Platform, side: f64) -> bool {
+    c.line.code == "K2" && c.line.shared && st.stop.code == "234" && side * c.dir > 0.
+}
+/// 두 바깥 선로가 끝나는 거리. 2호선의 신도림에만 있다.
+pub fn outer_end(c: &Course, st: &Platform) -> Option<f64> {
+    sindorim_side(c, st, c.dir).then(|| st.d + c.dir * SINDORIM_END)
+}
+/// 지선의 굴은 2호선의 굴과 벽 하나를 사이에 두고 나란히 내려간다. 선로에서 그 벽까지의 거리와, 벽이
+/// 있는 쪽의 부호와 몫을 낸다. 두 선로의 간격이 4.15 m라 저마다의 벽을 세울 자리가 없다. 너비는 추정이다.
+pub const PARTY_WALL: f64 = 1.95;
+/// 2호선이 이만큼 가면 지선은 5 m쯤 아래에 있다. 벽은 그 앞 25 m에서 제자리로 돌아간다.
+const PARTY_END: f64 = 240.;
+pub fn party(c: &Course, d: f64) -> Option<(f64, f64)> {
+    if !c.line.shared || c.track.lane.is_some() || !matches!(&*c.line.code, "K2" | "K2D") {
+        return None;
+    }
+    let branch = c.line.code == "K2D";
+    let st = c.stations.iter().find(|s| s.stop.name == "신도림").filter(|s| js::abs(d - s.d) < PARTY_END)?;
+    let run = (d - st.d) * c.dir;
+    if run < SINDORIM_END - 0.01 {
+        return None;
+    }
+    // 지선에서는 2호선의 하행이 옆 선로다.
+    let side = if branch { js::sign(siding_at(c, st.d)) } else { -1. };
+    Some((side, 1. - smoothstep(PARTY_END - 25., PARTY_END, run)))
+}
+/// 지선의 굴이 2호선의 역에서 시작하는 거리와, 좁은 상자가 둥근 굴로 바뀌는 거리.
+pub fn party_ends(c: &Course) -> Option<[f64; 2]> {
+    let st = c.stations.iter().find(|s| s.stop.name == "신도림").filter(|_| c.line.code == "K2D" && c.line.shared && c.track.lane.is_none())?;
+    Some([SINDORIM_END, PARTY_END].map(|run| st.d + c.dir * run))
 }
 /// 바깥 선로의 중심까지. scene/way.rs의 측선과 같다.
 const OUTER_ROAD: f64 = 4.15;
@@ -204,6 +238,9 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
         let far = js::abs(d - s.d);
         return if far <= s.half { own } else { siding_at(c, s.d) * (1. - smoothstep(MACHEON[0], MACHEON[1], far)) };
     }
+    if sindorim_side(c, s, d - s.d) {
+        return if js::abs(d - s.d) <= SINDORIM_END + 1e-6 { -OUTER_ROAD } else { 0. };
+    }
     let Some((row, ahead)) = refuge(c, s, d - s.d) else { return own };
     let ([from, to], far) = (row.ends[usize::from(ahead)], js::abs(d - s.d));
     let drift = if ahead { 0. } else { row.drift * smoothstep(s.half, 261., far) };
@@ -211,6 +248,9 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
 }
 /// 대피선 분기기의 끝.
 pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
+    if sindorim_side(c, st, side) {
+        return st.d + side * SINDORIM_END;
+    }
     if macheon_side(c, st, side) {
         return st.d + side * MACHEON[1];
     }

@@ -99,6 +99,7 @@ use super::stations::wall_patterns::{paint_wall, wall_pattern, WallFace, WallPat
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
+use crate::seoul::map::{PARTY_WALL, outer_end};
 use crate::around::Screens;
 use crate::texture::Texture;
 use crate::canvas::canvas_map;
@@ -1650,9 +1651,11 @@ impl Core {
         } else if &*st.stop.name != "능곡" || !self.c.line.shared {
             let wells = if self.outdoor { stair_wells(&self.c, st) } else { self.pit_wells() };
             let mids = well_centres(&self.c, st, &self.aprons.borrow());
-            pierce(a, z, wall, far_wall, &wells, &mids, |u, v, l, r| {
-                b.sweep(Mat::BED, u, v, &[P(l, -0.41), P(r, -0.41)], 0x4f4e4c, 2.8, 3.2);
-            });
+            for [a, z, wall, far_wall] in self.halls() {
+                pierce(a, z, wall, far_wall, &wells, &mids, |u, v, l, r| {
+                    b.sweep(Mat::BED, u, v, &[P(l, -0.41), P(r, -0.41)], 0x4f4e4c, 2.8, 3.2);
+                });
+            }
         }
         if self.outdoor || self.gayang {
             return;
@@ -1702,6 +1705,10 @@ impl Core {
         // The wall across the third road has no platform and keeps its line.
         let mut runs = if self.isle { vec![WallRun { x: wall, s: 1., a, z }] } else { sides(wall, 1.) };
         runs.extend(sides(far_wall, -1.));
+        if let halls @ [_, _] = &self.halls()[..] {
+            // Past the end of the outer roads the walls stand beside the running ones.
+            runs = halls.iter().flat_map(|&[a, z, l, r]| [WallRun { x: l, s: 1., a, z }, WallRun { x: r, s: -1., a, z }]).collect();
+        }
         for s in [1., -1.] {
             let open = ui_opening(&self.c, st, s);
             if self.finish.is_some() {
@@ -4646,7 +4653,31 @@ impl Core {
             }
         }
     }
+    /// The room of the station as [from, to, wall, far wall]. At Sindorim it is
+    /// narrower where the two outer roads have left it.
+    fn halls(&self) -> Vec<[f64; 4]> {
+        let &Core { a, z, wall, far_wall, gap, .. } = self;
+        let Some(end) = outer_end(&self.c, &self.st) else { return vec![[a, z, wall, far_wall]] };
+        let (wide, narrow) = ([wall, far_wall], [-PARTY_WALL, gap + 2.48]);
+        let ([l, r], [m, n]) = if self.c.dir > 0. { (wide, narrow) } else { (narrow, wide) };
+        vec![[a, end, l, r], [end, z, m, n]]
+    }
+    /// The wall across the outer roads, with a mouth for each. An estimate: no
+    /// photograph shows it.
+    fn outer_mouths(&self) {
+        let Some(end) = outer_end(&self.c, &self.st) else { return };
+        let (b, top, low) = (&self.batch, self.y + 0.2, 4.95);
+        for (outer, inner, s) in [(self.wall, -PARTY_WALL, 1.), (self.far_wall, self.gap + 2.48, -1.)] {
+            let d = end + self.c.dir * 0.15;
+            b.box_(Mat::CEMENT, d, (outer + inner) / 2., (top + low) / 2., js::abs(outer - inner), top - low, 0.3, 0x8f8c84);
+            for x in [outer + s * 0.175, inner - s * 0.125] {
+                let width = if x == outer + s * 0.175 { 0.35 } else { 0.25 };
+                b.box_(Mat::CEMENT, d, x, (low - 0.42) / 2., width, low + 0.42, 0.3, 0x8f8c84);
+            }
+        }
+    }
     fn ends(&self) {
+        self.outer_mouths();
         let &Core {
             batch: ref b,
             a,

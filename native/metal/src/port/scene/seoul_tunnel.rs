@@ -545,6 +545,11 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         if tube {
             return [0., 0.];
         }
+        // One wall between the loop and the branch, close to either road.
+        if let Some((side, share)) = crate::seoul::map::party(c, d) {
+            let less = (crate::seoul::map::PARTY_WALL - wall) * share;
+            return if side < 0. { [less, 0.] } else { [0., less] };
+        }
         let near = js::max(0., -siding_at(c, d));
         [near, if crate::seoul::map::has_far(&c.line) { js::max(0., far_siding_at(c, d) - gap_at(c, d)) } else { near }]
     };
@@ -771,6 +776,10 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         if let Some(low) = low {
             // A ring closes in above the walkway; the box and the vault stand upright.
             wall_fittings(b, a, z, sign, &edge, if shield { -0.36 } else { 0. }, low);
+            continue;
+        }
+        // No room for a walkway or cables on the wall between two bores.
+        if crate::seoul::map::party(c, mid).is_some_and(|(side, _)| side == sign) {
             continue;
         }
         dress_wall(b, a, z, sign, &edge, &Dress { nine, boxed, tube, cy, pitch });

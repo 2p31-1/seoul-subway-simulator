@@ -136,6 +136,10 @@ fn split_at(c: &Course, d: f64) -> f64 {
         let t = clamp(side * (turnout_end(c, s, side) - d) / (if side * c.dir < 0. { 80. } else { 62. }), 0., 1.);
         return t * (1. + t - t * t);
     }
+    // The outer roads of Sindorim go on to the branch at one end.
+    if let Some(end) = crate::seoul::map::outer_end(c, s).filter(|end| (d - s.d) * (end - s.d) > 0.) {
+        return if js::abs(d - s.d) <= js::abs(end - s.d) + 1e-6 { 1. } else { 0. };
+    }
     let next = if d > s.d { c.stations.get(s.index + 1) } else { s.index.checked_sub(1).map(|i| &c.stations[i]) };
     if s.parallel && next.is_some_and(|n| n.parallel && n.siding.is_some()) {
         let side = if d > s.d { 1. } else { -1. };
@@ -413,6 +417,10 @@ pub fn is_tube(c: &Course, d: f64) -> bool {
         }
     }
     if c.line.code.starts_with("K") {
+        // The branch leaves Sindorim in a box against that of the loop.
+        if crate::seoul::map::party(c, d).is_some() {
+            return false;
+        }
         if shared_route(c, d, 0.) {
             return true;
         }
@@ -2520,6 +2528,19 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             transitions.push((d, if js::truthy(pair[1][1]) { -1. } else { 1. }));
         }
     }
+    let branch = crate::seoul::map::party_ends(c);
+    if let Some([from, d]) = branch {
+        split.extend([from, d]);
+        if d >= a && d < z {
+            portal(b, d, true, 0., f64::INFINITY, false);
+        }
+    }
+    if let Some(end) = c.stations.iter().find_map(|st| crate::seoul::map::outer_end(c, st)).filter(|d| (a..z).contains(d)) {
+        // No daylight in the two mouths. The bore of the branch is built by its own line.
+        for x in [siding_at(c, end) - 0.1, far_siding_at(c, end) + 0.1] {
+            b.box_(Mat::RUBBER, end + c.dir * 0.4, x, 2.8, 4.3, 6.6, 0.1, 0x090b0d);
+        }
+    }
     if let Some(d) = crate::seoul::map::bores_part(c) {
         split.push(d);
         if d >= a && d < z {
@@ -2702,7 +2723,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             && rail_decks(c).iter().any(|span| mid >= span.a && mid < span.z)
         {
             rail_viaduct(b, start, end, &|d| left_edge(c, d), &|d| right_edge(c, d), false, Some(st));
-        } else if !in_platform {
+        } else if !in_platform && !branch.is_some_and(|[from, _]| (mid - from) * c.dir < 0. && js::abs(mid - st.d) < js::abs(from - st.d)) {
             if underground {
                 tunnel(b, start, end, tube);
                 if !tube && slab_line(c) && in_twin_bore(c, mid) {

@@ -15,6 +15,7 @@ pub mod l1;
 mod loops;
 pub mod roads;
 mod solo;
+pub use solo::{PARTY_WALL, outer_end, party, party_ends};
 mod south;
 mod spread;
 
@@ -234,7 +235,7 @@ pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
         _ if !c.line.shared => own,
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
         "K1" | "K1S" | "K1D" => l1::fit_turnout(c, st, side, own),
-        "K3" | "K5" | "Kh" => solo::fit_turnout(c, st, side, own),
+        "K2" | "K3" | "K5" | "Kh" => solo::fit_turnout(c, st, side, own),
         _ if uneven(&c.line) => east::fit_turnout(c, st, side, own, false),
         _ => own,
     }
