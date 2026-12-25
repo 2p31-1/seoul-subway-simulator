@@ -287,6 +287,7 @@ pub mod namwirye_cladding;
 pub mod namwirye_hall;
 pub mod namwirye_platform;
 pub mod namwirye_yard;
+pub mod oksu_hall;
 pub mod oksu_rooms;
 pub mod oryudong;
 pub mod over_halls;
