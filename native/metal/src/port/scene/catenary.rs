@@ -716,7 +716,9 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     // Under the flyovers south of Gangmae and beyond Hanyang Univ. at Ansan the wires hang below the deck,
     // and a mast would come up through it.
     let over = |r: &Neighbour| (4. ..9.).contains(&r.rise(&c, d)) && (left - 2.2..right + 2.2).contains(&r.axis(&c, d));
-    if shared && matches!(&*c.line.code, "KcS" | "Kd") && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
+    // So do those of Line 1 below the flyover of the Mangu Line north of Cheongnyangni.
+    let below = matches!(&*c.line.code, "KcS" | "Kd") || c.line.code.starts_with("K1") && matches!(&*c.nearest(d).stop.name, "회기" | "청량리");
+    if shared && below && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
         return;
     }
     if shared {

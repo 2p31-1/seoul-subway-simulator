@@ -29,6 +29,7 @@ use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
+use super::mountain_tunnel::{self, mountain_section};
 use super::other_lines::{along, dug, on_other_rails, under_flyover};
 use super::pits::{Pit, cut, pits};
 use super::namwirye::namwirye_wall;
@@ -494,7 +495,8 @@ impl Heights {
     }
     /// 굴 어귀 앞의 열린 선로 위로 흙이 올라온 자리를 레일 밑까지 낮춘다. 격자가 64 m라, 굴 위의
     /// 언덕을 이은 비탈이 어귀 앞까지 내려와 레일을 덮는다(양원과 구리 사이의 망우터널은 3 m).
-    /// 옹벽 사이는 `cut_clearance`가 따로 비우므로 건드리지 않는다.
+    /// 네 귀가 모두 옹벽 사이인 칸은 `cut_clearance`가 따로 비우므로 건드리지 않는다. 한 귀라도 밖이면
+    /// 구멍이 덜 뚫려 흙이 남는다(초월, 금정).
     fn clear_mouths(&mut self, c: &Course) {
         const FRONT: f64 = 160.;
         const BELOW: f64 = 1.5;
@@ -503,7 +505,7 @@ impl Heights {
         }
         let walled = |x: f64, z: f64, nodes: &TerrainNodes| {
             let (i, j) = ((x / 32.).floor() as i32, (z / 32.).floor() as i32);
-            [(0, 0), (1, 0), (0, 1), (1, 1)].iter().any(|(u, v)| nodes.get(&(i + u, j + v)).is_some_and(|n| n.inside > SKY))
+            [(0, 0), (1, 0), (0, 1), (1, 1)].iter().all(|(u, v)| nodes.get(&(i + u, j + v)).is_some_and(|n| n.inside > SKY))
         };
         let mut spots = vec![];
         for p in portals(c) {
@@ -684,6 +686,8 @@ impl Heights {
         let chowol = c.line.code == "Kh" && js::abs(d - st.d) <= st.half + 3.;
         let platforms = if chowol { st.edge + js::or(st.width.unwrap_or(0.), 5.3) + 0.4 } else { 0. };
         let scale = 6.4 / if tube { tube_r * 0.8 } else { centre + js::max(platforms, side + 0.2 - js::min(0., siding_at(c, d))) };
+        // 산을 뚫은 말굽 굴은 벽이 더 멀다. 좁게 뚫으면 벽 안쪽으로 땅이 비스듬히 비친다.
+        let scale = if !tube && mountain_section(c, d) { js::min(scale, 6.4 / (centre + mountain_tunnel::EDGE + 0.25)) } else { scale };
         let drop = if tube { 7.22 - tube_r - cy } else { 0. };
         for u in i - 2..=i + 2 {
             for v in j - 2..=j + 2 {

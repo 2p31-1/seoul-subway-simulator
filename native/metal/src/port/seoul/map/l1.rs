@@ -136,6 +136,22 @@ pub fn shuttle_south(c: &Course, d: f64) -> Pair {
     let joining = smoothstep(1182., 1217., past);
     [ends(&SHUTTLE_DOWN).unwrap_or(0.), ends(&SHUTTLE_UP).map_or(up, |x| mix(x, up, joining))]
 }
+/// 구로 남쪽의 갈림에서 그 두 선로를 `c`의 배치 좌표로. 모형(guro_junction.rs)이 그려 `neighbour_roads`에는 없다.
+pub fn shuttle_axes(c: &Course, d: f64) -> Vec<f64> {
+    if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
+        return vec![];
+    }
+    let (trunk, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    if !(YARD..1217.).contains(&past_guro(trunk, at)) {
+        return vec![];
+    }
+    let (p, sign) = (c.frame(d), c.layout_sign(d));
+    let from_here = |x: f64| {
+        let q = trunk.place(at, x * trunk.layout_sign(at), 0.);
+        ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * sign
+    };
+    shuttle_south(trunk, at).map(from_here).to_vec()
+}
 /// 그 높이. 하행은 옆 고가와 함께 경인선을 넘고, 상행은 그 고가 밑으로 내려간다. 추정.
 pub fn shuttle_levels(c: &Course, d: f64) -> Option<Pair> {
     const DOWN: [[f64; 3]; 3] = [[YARD, 21.9, 0.], [510., 20.5, 0.], [808., 26.3, 0.]];
@@ -321,9 +337,9 @@ fn seodongtan_levels(c: &Course, d: f64) -> Option<Pair> {
     Some([y, y + down])
 }
 /// 구로의 갈림을 지난 신창 하행이 고가에서 내려오는 동안 상행과 본선이 땅 위에 남는 구간. 끝에서는
-/// 높이차가 0.3 m다. 기준 선형의 거리다.
+/// 높이차가 0.3 m다. 광명셔틀의 하행도 그 옆에서 함께 내려온다. 기준 선형의 거리다.
 pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
-    if c.line.code != "K1S" || !reference(c) {
+    if !matches!(&*c.line.code, "K1S" | "K1G") || !reference(c) {
         return None;
     }
     Some([guro_station(c)? + FORK, gasan(c)? - GASAN - 35.])
@@ -337,7 +353,8 @@ pub fn climbs(c: &Course, d: f64) -> bool {
 pub fn past_the_fork(c: &Course, d: f64) -> bool {
     let Some(lane) = c.track.lane.as_ref().filter(|_| c.line.code == "K1G" && c.line.shared) else { return false };
     let (c, d) = (&*lane.course, lane.reference(d));
-    past_guro(c, d) >= FORK && gasan(c).is_some_and(|at| d < at)
+    // 구내 모형이 끝나는 곳을 품은 조각부터.
+    past_guro(c, d) >= FORK - 60. && gasan(c).is_some_and(|at| d < at)
 }
 /// 상행이 저만의 길로 내려가 있는 곳인가.
 pub fn dives(c: &Course, d: f64) -> bool {

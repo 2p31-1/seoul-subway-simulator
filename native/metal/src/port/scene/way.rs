@@ -56,7 +56,7 @@ use super::sindap_bank::{banked, draw_sindap_bank};
 use super::sindorim_hood::draw_sindorim_hood;
 use super::stations::bank_scrub::bank_scrub;
 use super::stations::bubal_arch::{dark_cut, flat_headwall, hill_lift, open_shoulder, orange_arch};
-use super::stations::chowol_viaduct::{stay_towers, viaduct_rail};
+use super::stations::chowol_viaduct::{RAILING, stay_towers, viaduct_rail};
 use super::stations::gonjiam_works::gonjiam_works;
 use super::stations::gwanggyo::gwanggyo_hoops;
 use super::stations::road_boxes::road_box;
@@ -1338,16 +1338,17 @@ const PALE_CUT: Color = rgb(1.12, 1.12, 1.06);
 /// The cement print is dark. This brings it up to clean, dry concrete.
 static PALE_CEMENT: LazyLock<Color> = LazyLock::new(|| tint(0xe3dccd, 2.2));
 /// Weathered light grey concrete, above what a hex colour reaches on the brown texture.
+/// From the axis `x` of a road on a ramp of its own to the wall on `side`. The mains run as close as
+/// 4.2 m, and the wall on that side stands clear of their trains.
+fn ramp_half(c: &Course, d: f64, x: f64, side: f64) -> f64 {
+    let near = open_roads(c, d).into_iter().flatten().map(|[r, _]| (r - x) * side).filter(|r| *r > 1.);
+    js::max(2.1, js::min(3., near.fold(f64::INFINITY, js::min) - 1.95))
+}
 /// The approach of one road to its own bridge, between upright walls because
 /// other roads run close beside it. The walls are an estimate.
 fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
     const DEEP: f64 = 30.;
-    // The mains run as close as 4.2 m: the wall on that side stands clear of their trains.
-    let c = &*b.course;
-    let wide = |d: f64, side: f64| {
-        let near = open_roads(c, d).into_iter().flatten().map(|[x, _]| (x - axis(d)) * side).filter(|x| *x > 1.);
-        js::max(2.1, js::min(3., near.fold(f64::INFINITY, js::min) - 1.95))
-    };
+    let wide = |d: f64, side: f64| ramp_half(&b.course, d, axis(d), side);
     let middle = |d: f64| axis(d) + (wide(d, 1.) - wide(d, -1.)) / 2.;
     let stretch = |d: f64| (wide(d, 1.) + wide(d, -1.)) / 6.;
     let foot = bank_foot(b, axis, None, DEEP);
@@ -1713,6 +1714,20 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let north_axes = yongsan_north_axes(c, mid);
     if climbs {
         if deck { rail_viaduct(b, a, z, &left, &left, suburban, None) } else { walled_ramp(b, a, z, &left) }
+        // The shuttle comes down beside the down road of Line 1, which has a ramp of its own.
+        let first = |d: f64| open_roads(c, inside(d)).map_or(0., |r| r[0][0]);
+        if c.line.code == "K1G" && [a, mid, z].into_iter().all(|d| first(d) > 0.02) {
+            b.raised(FIRST, || {
+                let slab = [P(-2.52, -1.33), P(-2.52, -0.35), P(2.52, -0.35), P(2.52, -1.33)];
+                b.sweep_with(Mat::CEMENT, a, z, &slab, 0xacaaa2, 2., 3.2, Sweep { shift: Some(&first), ..Sweep::default() });
+                if deck { rail_viaduct(b, a, z, &first, &first, suburban, None) } else { walled_ramp(b, a, z, &first) }
+                let rail = |d: f64| first(d) + js::min(0., ramp_half(c, d, first(d), 1.) - RAILING);
+                viaduct_rail(b, a, z, 1., &rail);
+                if first(mid) > RAILING + 2.4 {
+                    viaduct_rail(b, a, z, -1., &first);
+                }
+            });
+        }
     } else if dives {
         for pack in &packs {
             rail_bank(b, a, z, &|d| pack.edge(c, d, -1.), &|d| pack.edge(c, d, 1.));
@@ -1854,7 +1869,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     if climbs {
         for side in [-1., 1.] {
             verge(b, a, z, side, &left, true);
-            viaduct_rail(b, a, z, side, &left);
+            // The outer face of the railing stands on that of the wall, and not on a road at the same height.
+            let along = |d: f64| left(d) + side * js::min(0., ramp_half(c, d, left(d), side) - RAILING);
+            for (u, v) in beside_neighbours(c, a, z, |d| along(d) + side * RAILING) {
+                viaduct_rail(b, u, v, side, &along);
+            }
         }
         b.raised(grounded, || flank(1., &right, a, z, true));
     } else if dives {
@@ -1953,7 +1972,14 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if own_decks {
                 for x in rails {
                     let stand = || support(b, d, &[x], x - 2.41, x + 2.41);
-                    if climbs && x != 0. { b.raised(grounded, stand) } else { stand() }
+                    let open = open_roads(c, d).map_or([f64::NAN; 2], |r| [r[0][0], r[1][0]]);
+                    let on = |i: usize| js::abs(x - open[i]) < 0.02 && js::abs(x - gap_at(c, d)) > 0.02;
+                    match () {
+                        _ if !climbs || x == 0. => stand(),
+                        _ if on(0) => b.raised(FIRST, stand),
+                        _ if on(1) => b.raised(SECOND, stand),
+                        _ => b.raised(grounded, stand),
+                    }
                 }
                 return;
             }
@@ -3146,12 +3172,12 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
         }
         let at = |k: usize, d: f64| all(d).map_or(here[k][0], |r| r[k][0]);
         let up = |k: usize, d: f64| all(d).map_or(here[k][1], |r| r[k][1]);
-        // The wall of the ramp, from the axis of the road on it.
-        const WALL: f64 = 3.;
         let apart = js::abs(here[i][1] - here[j][1]) > 0.1;
         let half = |d: f64| {
             let between = js::abs(at(j, d) - at(i, d));
-            if apart { between - WALL } else { between / 2. }
+            // The wall of the ramp, from the axis of the road on it.
+            let (high, side) = if up(i, d) > up(j, d) { (i, 1.) } else { (j, -1.) };
+            if apart { between - ramp_half(c, d, at(high, d), side) } else { between / 2. }
         };
         if half(mid) < if apart { 1.5 } else { LEAST } {
             continue;
@@ -3170,6 +3196,9 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
         }
     }
 }
+/// The levels of the first two of `open_roads`.
+const FIRST: Lift = (BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[0][1]));
+const SECOND: Lift = (BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[1][1]));
 /// The express pair and the Gyeongbu mains where no yard model draws them.
 fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
@@ -3179,9 +3208,9 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     // Both ends of the stretch lie just outside of it.
     let (from, to) = (a + 1e-6, z - 1e-6);
     let roads = |d: f64| open_roads(c, js::max(from, js::min(to, d))).map_or([0.; 4], |r| r.map(|[x, _]| x));
-    let lay = |list: [usize; 2]| {
+    let lay = |list: &[usize]| {
         let beds = TrackBeds::new(b, a, z, 1., &roads);
-        for i in list {
+        for &i in list {
             // Not those the course draws as its own pair or its refuge tracks.
             let mid = (a + z) / 2.;
             let drawn = [[0., 0.], [gap_at(c, mid), c.beside(mid)], [siding_at(c, mid), 0.], [far_siding_at(c, mid), 0.]];
@@ -3198,11 +3227,18 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             aerial(b, a, z, &axis);
         }
     };
-    lay([0, 1]);
+    // Beside the shuttle south of Guro the roads of Line 1 lie at levels of their own.
+    let [first, second] = open_roads(c, (a + z) / 2.).map_or([0.; 2], |r| [r[0][1], r[1][1]]);
+    if js::max(js::abs(first), js::abs(second)) < 0.001 {
+        lay(&[0, 1]);
+    } else {
+        b.raised(FIRST, || lay(&[0]));
+        b.raised(SECOND, || lay(&[1]));
+    }
     between_roads(b, a, z);
     let drop = |c: &Course, d: f64| open_roads(c, d).map_or(0., |r| r[2][1]);
     b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
-        lay([2, 3]);
+        lay(&[2, 3]);
         if level_mains(c, (a + z) / 2.) {
             return;
         }

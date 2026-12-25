@@ -1,5 +1,6 @@
 //! `src/scene/line1-lineside.ts`.
 use super::geometry::{Batch, P, ProfilePoint, Sweep, random};
+use super::guro_yard::guro_layout;
 use super::seoul_facades::tree;
 use super::verge::{Barrier, FOLIAGE, Place, VergeLand, barrier, verge_land};
 use super::way::gap_at;
@@ -95,12 +96,18 @@ fn coarse_line(c: &Course) -> Vec<[f64; 3]> {
     };
     js::through(0., c.length, 40.).map(at).collect()
 }
+/// Half a train and the room to a wall.
+const CLEAR: f64 = 1.95;
+/// Axes of the roads of the line near its own level.
+fn roads_at(c: &Course, d: f64) -> Vec<f64> {
+    let roads = open_roads(c, d).into_iter().flatten().filter(|[_, up]| js::abs(*up) < 4.).map(|[r, _]| r);
+    let yard = guro_layout(c, d).into_iter().flat_map(|yard| yard.positions);
+    roads.chain([0., gap_at(c, d)]).chain(yard).collect()
+}
 /// Where a wall mapped at `x` stands clear of the trains on every road of the line: a little
 /// further out if its mapped line brushes one, and nowhere if it runs onto the rails.
 fn off_the_roads(c: &Course, d: f64, x: f64) -> Option<f64> {
-    const CLEAR: f64 = 1.95;
-    let roads = open_roads(c, d).into_iter().flatten().filter(|[_, up]| js::abs(*up) < 4.).map(|[r, _]| r);
-    let roads: Vec<f64> = roads.chain([0., gap_at(c, d)]).collect();
+    let roads = roads_at(c, d);
     let close = |x: f64| roads.iter().copied().filter(|r| js::abs(x - r) < CLEAR - 1e-6).reduce(|p, q| if js::abs(x - q) < js::abs(x - p) { q } else { p });
     let Some(road) = close(x) else { return Some(x) };
     let out = road + if x < road { -CLEAR } else { CLEAR };
@@ -113,7 +120,7 @@ fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
         land.is_some_and(|l| l.water.as_ref().is_some_and(|f| f(x, z)) || l.rail_pier_clear.as_ref().is_some_and(|f| !f(x, z, 0.25)))
     };
     for (seed, &(_, finish, shrubs, xz, bank)) in LINESIDE.iter().enumerate() {
-        let mut flush = |pins: &mut Vec<Pin>| {
+        let mut flush = |pins: &mut Vec<Pin>, bank: f64| {
             let mut pins = std::mem::take(pins);
             if pins.len() < 2 {
                 return;
@@ -133,6 +140,7 @@ fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
             }
         };
         let mut pins: Vec<Pin> = vec![];
+        let mut earth = bank;
         for (i, leg) in xz.windows(4).step_by(2).enumerate() {
             let [a, b, u, v] = [leg[0], leg[1], leg[2], leg[3]];
             let n = js::max(1., js::ceil(js::hypot(&[u - a, v - b]) / 9.));
@@ -140,20 +148,34 @@ fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
                 let (x, z) = (a + (u - a) * j / n, b + (v - b) * j / n);
                 // Streets pass through the line of the wall.
                 let Some([d, right, y]) = locate(c, &coarse, x, z).filter(|p| !c.tunnel(p[0]) && !blocked(x, z)) else {
-                    flush(&mut pins);
+                    flush(&mut pins, earth);
                     continue;
                 };
                 let Some(right) = off_the_roads(c, d, right) else {
-                    flush(&mut pins);
+                    flush(&mut pins, earth);
                     continue;
                 };
+                // Nor does it run across a road between two of its points.
+                if pins.last().is_some_and(|p| roads_at(c, d).iter().any(|r| (p[1] - r) * (right - r) < 0.)) {
+                    flush(&mut pins, earth);
+                }
+                // Beside a road without room for the earth at its foot the wall goes down on its own.
+                let room = roads_at(c, d).iter().map(|r| js::abs(r - right)).fold(f64::INFINITY, js::min) - CLEAR;
+                let filled = if bank != 0. && room > foot(bank)[2][0] { bank } else { 0. };
+                if filled != earth {
+                    let last = pins.last().copied();
+                    flush(&mut pins, earth);
+                    // Both parts meet in the same point.
+                    pins.extend(last);
+                    earth = filled;
+                }
                 // They stand on the formation, or higher where the ground does. The
                 // footing reaches down the bank.
                 let rise = land.and_then(|l| l.ground.as_ref()).map_or(-0.6, |ground| ground(x, z) - y);
                 pins.push([d, right, js::or(bank, js::max(-0.6, js::min(2.4, rise)))]);
             }
         }
-        flush(&mut pins);
+        flush(&mut pins, earth);
     }
     walls
 }
