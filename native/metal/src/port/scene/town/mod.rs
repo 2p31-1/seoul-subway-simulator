@@ -1,6 +1,7 @@
 //! Quarters the building records leave empty: villas, houses, workshops and
 //! what lies between them. `scripts/seoul/town/` makes the files. This has no
 //! counterpart on the web.
+mod apron;
 mod data;
 mod ground;
 mod homes;
@@ -15,7 +16,7 @@ use super::materials::LightMode;
 use super::seoul_facades::{SeoulBlock, SeoulBlocks};
 use crate::seoul::city::unzip;
 pub use data::{Block, Kind, Plot, Source};
-pub use ground::SURFACES;
+pub use ground::{SURFACES, split};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -102,7 +103,8 @@ impl std::ops::Deref for Tile {
 
 /// Everything added to a detailed tile.
 pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mode: LightMode, park: Parking) {
-    ground::draw(&b.batch, plot, land, floor);
+    let raised = apron::Raised::new(land, plot);
+    ground::draw(&b.batch, plot, &raised, floor);
     let lanes = low_rise::Lanes::of(plot);
     for home in &plot.homes {
         let row = &home.row;
@@ -121,7 +123,7 @@ pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mod
     homes::fences(&b.batch, plot, land, &clear);
     homes::yards(&b.batch, plot, land, &clear, park);
     wires::draw(&b.batch, plot, land, &clear);
-    square::draw(&b.batch, plot, land, &clear, park);
+    square::draw(&b.batch, plot, &raised, &clear, park);
 }
 
 #[cfg(test)]

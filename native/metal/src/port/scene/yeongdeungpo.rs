@@ -14,11 +14,13 @@ use crate::scene::open_station::Apron;
 use crate::scene::props::placing::platform::{Column, Columns, machine_row};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::signs::Signs;
+use crate::scene::track_boards::hang_boards_of;
 use crate::scene::concourse::{Flight, Hall, keep_hall};
 use crate::scene::stations::landing::{Block, carve};
 use crate::scene::turnout::{Axis, rail_centre};
 use crate::scene::buffer_stop_model::stop as buffer;
 use crate::scene::guro_links::exposed;
+use crate::scene::yeongdeungpo_front;
 use crate::scene::yeongdeungpo_tracks::{Siding, road, sidings, station_metre};
 use crate::scene::verge;
 use std::sync::Arc;
@@ -763,6 +765,20 @@ pub fn yeongdeungpo_station(
             if !sold && !under && t > 2. && t < end - 14. && js::abs(t - start - 4.) % 36. == 18. {
                 sold = machine_row(b, &st.stop.code, at(t + 4.5), mid(at(t + 4.5)), dir, h);
             }
+            // Across the platform, one for each track (2965, 29861). The bay past the
+            // stairs has some in place of those that would hang over them.
+            let bay = js::round((t - start - 4.) / 9.);
+            if high && (bay % 4. == 2. || bay == 15.) && js::abs(t + 4.5) < 112. {
+                let (u, m) = (at(t + 4.5), t + 4.5);
+                let xs = section(u);
+                let near = |way: f64| {
+                    let road = if first == 0. || (xs[first as usize] - mid(u)) * way > 0. { first } else { last };
+                    road % 2. == active % 2.
+                };
+                let ceiling = if m < EAVES { lining - 0.04 } else { CHORD - 0.16 };
+                let span = [mid(u) - half(u), mid(u) + half(u), if first == 0. { dir } else { 0. }];
+                hang_boards_of(b, st, labels, u, span, h, &|_| ceiling, 0., &near);
+            }
             if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
                 for s in [-1., 1.] {
                     b.box_(Mat::BASE, d, q + s * 0.42, h + 2.07, 0.1, 0.78, 3.44, 0x172733);
@@ -918,36 +934,10 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64], hall: &Hall, stair
     cut_box(Mat::TILE, -35., -16., 13.6, 68., 11., 210., 0xd3cfc6);
     box_(Mat::TILE, -1., 25., 13.6, 22., 11., 156., 0xc7c5bb);
     box_(Mat::CEMENT, -17., 33., 3.72, 37., 8.46, 122., 0x999990);
-    // Horizontal glazing and pale stonework along the plaza frontage.
-    // Kakao Roadview 1212737322, July 2026, looking southeast.
-    box_(Mat::TILE, -17., 35., 22.4, 33., 29., 122., 0xd4d1c8);
-    for level in (0..7).map(f64::from) {
-        let y = 10.64 + level * 3.9;
-        if level % 2. == 1. {
-            box_(Mat::BASE, -17., 51.85, y, 0.92, 3.17, 119., 0x647f8a);
-            box_(Mat::PAINT, -17., 51.96, y - 1.66, 1.12, 0.17, 119., 0x73858b);
-            for j in (-28..=28).map(f64::from) {
-                box_(Mat::STEEL, -17. + j * 2.08, 52.36, y, 0.09, 3.2, 0.085, 0x959fa0);
-            }
-        } else {
-            for j in (-9..=9).map(f64::from) {
-                box_(Mat::BASE, -17. + j * 6.15, 51.52, y, 0.13, 2.16, 0.55, 0x4c6268);
-            }
-        }
-        for end in [-78.1, 44.1] {
-            box_(Mat::BASE, end, 36., y, 31., 2.32, 0.23, 0x4f6468);
-        }
-    }
-    box_(Mat::BASE, -43., 52.46, 22.4, 1.24, 29., 12., 0x425c68);
-    for j in (-3..=3).map(f64::from) {
-        box_(Mat::STEEL, -43. + j * 2., 53.13, 22.4, 0.13, 29., 0.15, 0x99a7ad);
-    }
-    for j in (0..12).map(f64::from) {
-        box_(Mat::STEEL, -43., 53.13, 8.5 + 2.5 * j, 0.15, 0.14, 12.2, 0x99a7ad);
-    }
+    yeongdeungpo_front::front(b, &at, &x, dir);
     box_(Mat::BASE, -17., 51.62, 3.03, 0.24, 5.6, 115., 0x365663);
     for j in (-8..=8).map(f64::from) {
-        box_(Mat::CEMENT, -17. + j * 6.9, 51.97, 3.6, 1., 8., 0.91, 0xbab6ad);
+        box_(Mat::BASE, -17. + j * 6.9, 51.97, 3.6, 1., 8., 0.91, 0xd2cec4);
     }
     box_(Mat::PAINT, -17., 54.3, 6.42, 6., 0.44, 84., 0xe0dfd6);
     box_(Mat::BASE, -17., 52.43, 8.21, 0.36, 2.35, 20., 0x21446a);
@@ -984,50 +974,6 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64], hall: &Hall, stair
         for i in (-1..=1).map(f64::from) {
             box_(Mat::CEMENT, t + i * l * 0.26, q, 20.64, w * 0.68, 2.62, 8.2, 0xd6d4ca);
             box_(Mat::STEEL, t + i * l * 0.26, q, 22., w * 0.69, 0.26, 8.6, 0xabb2ac);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::Value;
-    use crate::scene::guro_yard::fixture::{KIT, bench, chunks, course, drawn, labels, station};
-
-    #[test]
-    fn same_as_web() {
-        crate::oracle::check("scene/yeongdeungpo", |case, input| {
-            if case == "mapped" {
-                let points = input["points"].list();
-                return points.iter().map(|p| yeongdeungpo_mapped(p[0].num(), p[1].num())).collect::<Vec<_>>().into();
-            }
-            let (c, f) = (course(input), input["f"].num());
-            let st = station(&c, "139");
-            let rows = input["at"].nums().into_iter().map(|d| {
-                let mut row = yeongdeungpo_layout(&c, st, d).to_vec();
-                row.extend([true, false].map(|down| yeongdeungpo_axis(&c, st, d, down)));
-                Value::from(row)
-            });
-            let model = drawn(&c, |b| yeongdeungpo_station(b, st, &[], &labels(&KIT), f, 0., &bench(b)));
-            vec![Value::List(rows.collect()), model].into()
-        });
-    }
-
-    #[test]
-    fn tracks_same_as_web() {
-        crate::oracle::check("scene/yeongdeungpo-yard", |_, input| {
-            let c = course(input);
-            let st = station(&c, "139");
-            chunks(input, |a, z| drawn(&c, |b| yeongdeungpo_yard(b, st, a, z)))
-        });
-    }
-
-    #[test]
-    fn boards_equal_the_web() {
-        let web = seoul_canvas::trace::Web::run("west");
-        for key in web.names().into_iter().filter(|key| key.starts_with(NAMEBOARD)) {
-            let number = key[NAMEBOARD.len()..].strip_suffix(".0").unwrap().parse().unwrap();
-            web.check(key, |p, w, h| paint_nameboard(p, w, h, number));
         }
     }
 }

@@ -80,7 +80,7 @@ pub fn light_rail_ends(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, reverse: bool
             // https://2427junction.com/61a-8gp20.jpg, 8ui13.jpg, 8i116.jpg.
             g.front + 0.75
         } else {
-            g.cab_back + 0.085
+            super::partition::ceiling_start(f, g).max(g.cab_back) + 0.085
         };
         m.box_(LINING, rgb(0xd5d9d3), [0., y, z], [width + 0.206, 0.328, 0.105]);
         m.box_(RUBBER, rgb(0x202729), [0., y, z + s * 0.054], [width + 0.041, height + 0.035, 0.015]);

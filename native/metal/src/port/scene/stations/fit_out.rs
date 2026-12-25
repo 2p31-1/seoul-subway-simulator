@@ -1305,6 +1305,5 @@ pub fn cowl(b: &Batch, d: f64, x: f64, roof: f64) {
 
 /// Whether a doorway of the stopped train lies within reach of t metres.
 fn beside_door(c: &Course, t: f64, reach: f64) -> bool {
-    let train = &c.line.train;
-    js::range(0., train.count).map(|i| (i - (train.count - 1.) / 2.) * train.length).any(|o| train.doors.iter().any(|d| js::abs(t - o - d) < reach))
+    c.line.train.all_doors().any(|ahead| js::abs(t - ahead) < reach)
 }

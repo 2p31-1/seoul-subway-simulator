@@ -10,7 +10,7 @@ use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
 use crate::scene::seoul_landmarks::pavement;
 use crate::scene::shop_map::ShopKind;
-use crate::scene::shopfronts::Front;
+use crate::scene::shopfronts::{Front, palette};
 use std::cell::RefCell;
 
 /// What the host knows about the wall. `high` counts on the ground floor only.
@@ -156,7 +156,16 @@ pub(crate) fn front(b: &Batch, s: &Front, wall: &Wall<'_>, blades: &mut Vec<(Vec
     let faces = RefCell::new(vec![]);
     add_detail(b, foot, "Shop frames", |b, lod| {
         // Both levels have the same faces.
-        *faces.borrow_mut() = parts.iter().map(|(kind, p, size, paint)| (*kind, model(b, *p, yaw, lod, *kind, *size, *paint))).collect();
+        *faces.borrow_mut() = parts
+            .iter()
+            .map(|(kind, p, size, paint)| {
+                let list = model(b, *p, yaw, lod, *kind, *size, *paint);
+                if lod == Lod::Near && *kind == Frontage::Plate {
+                    list.iter().for_each(|face| channel::raise(b, s, face, palette(s)[1], wall.mode));
+                }
+                (*kind, list)
+            })
+            .collect();
     });
     for (kind, list) in faces.into_inner() {
         let Some(cell) = cell(s, kind) else { continue };
