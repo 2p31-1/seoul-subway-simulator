@@ -14,6 +14,7 @@ use crate::train::crew_window::korean_eye;
 use crate::train::dx_front::{HEADER, dx_cover, dx_front};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
+use crate::train::gtx_interior::gtx_end_led;
 use crate::train::light_fronts::{LAMPS, has_front, light_cover, light_front};
 use crate::train::light_rail_interior::front_seats;
 use crate::train::printing::{PLACARD, SCREEN};
@@ -25,6 +26,8 @@ const BACK: f64 = rgb(0xc9c8bf);
 const STEEL: f64 = rgb(0xb9bec0);
 const SEAM: f64 = rgb(0x8f9494);
 const RED: f64 = rgb(0xbd2028);
+/// The end walls of GTX-A.
+const PALE_BLUE: f64 = rgb(0x96b0c1);
 
 /// Trains without a driver. The passengers look out of the front.
 /// The three in `automated::open_end` have their own front as well.
@@ -52,13 +55,14 @@ pub struct Wall {
     pub window: [f64; 3],
     pub pane: Pane,
     pub steel: bool,
+    pub paint: f64,
     pub vents: &'static [Field],
     pub hatches: &'static [Field],
     pub frames: &'static [Field],
     /// A grab rail across the wall, by its ends and height.
     pub rail: Option<[f64; 3]>,
-    /// Recess of the extinguisher and the intercom, by centre.
-    pub extinguisher: [f64; 2],
+    /// Recess of the extinguisher, if it is on this wall, and the intercom, by centre.
+    pub extinguisher: Option<[f64; 2]>,
     pub call: [f64; 2],
     /// The white box of the intercom, where it stands apart from its red sign.
     pub intercom: Option<[f64; 2]>,
@@ -69,11 +73,11 @@ pub struct Wall {
 /// is older than 2018, when Line 9 got blinds like those of the other
 /// operators (Namuwiki, Seoul Subway Line 9); until then the track could be seen.
 const NINE: Wall = Wall {
-    door: 1.06, width: 0.58, window: [1.42, 0.37, 0.71], pane: Pane::Blind, steel: true,
+    door: 1.06, width: 0.58, window: [1.42, 0.37, 0.71], pane: Pane::Blind, steel: true, paint: WALL,
     vents: &[[1.06, 0.18, 0.4, 0.16]],
     hatches: &[[0.14, 0.67, 1.03, 1.2], [-0.87, 1.51, 0.65, 1.05]],
     frames: &[],
-    rail: None, extinguisher: [-0.67, 0.41], call: [0.5, 1.5], intercom: None, bicycle: None,
+    rail: None, extinguisher: Some([-0.67, 0.41]), call: [0.5, 1.5], intercom: None, bicycle: None,
 };
 /// Seen on a new train of Line 2 in July 2023, the kind that runs the Sinjeong
 /// branch here (2045 and 2545). Its door stood open, so its window is an
@@ -81,62 +85,77 @@ const NINE: Wall = Wall {
 /// estimate.
 /// https://mediahub.seoul.go.kr/uploads/mediahub/2023/07/JGRQSvQGPsTQZtcwvsmiXyLaYKyzGqUa.png
 const SEOUL: Wall = Wall {
-    door: 1.02, width: 0.6, window: [1.43, 0.32, 0.7], pane: Pane::Blind, steel: true,
+    door: 1.02, width: 0.6, window: [1.43, 0.32, 0.7], pane: Pane::Blind, steel: true, paint: WALL,
     vents: &[],
     hatches: &[[-0.04, 0.45, 0.6, 0.62]],
     frames: &[],
-    rail: Some([-0.6, 0.26, 1.1]), extinguisher: [0.47, 0.47], call: [0.47, 1.5], intercom: None, bicycle: None,
+    rail: Some([-0.6, 0.26, 1.1]), extinguisher: Some([0.47, 0.47]), call: [0.47, 1.5], intercom: None, bicycle: None,
 };
 /// Seen on 371006.
 const KORAIL: Wall = Wall {
-    door: 0.98, width: 0.56, window: [1.43, 0.32, 0.68], pane: Pane::Blind, steel: true,
+    door: 0.98, width: 0.56, window: [1.43, 0.32, 0.68], pane: Pane::Blind, steel: true, paint: WALL,
     vents: &[],
     hatches: &[[-0.91, 0.7, 0.6, 1.14], [0.15, 1.21, 0.97, 0.7], [-0.05, 0.46, 0.58, 0.64]],
     frames: &[[-0.93, 1.82, 0.53, 0.37], [0.14, 1.82, 0.53, 0.37]],
-    rail: None, extinguisher: [0.45, 0.48], call: [-0.49, 1.19], intercom: None, bicycle: None,
+    rail: None, extinguisher: Some([0.45, 0.48]), call: [-0.49, 1.19], intercom: None, bicycle: None,
 };
 /// Seen on the first batch of the 2000 series.
 const AIRPORT: Wall = Wall {
-    door: 0.9, width: 0.56, window: [1.44, 0.29, 0.68], pane: Pane::Dark, steel: false,
+    door: 0.9, width: 0.56, window: [1.44, 0.29, 0.68], pane: Pane::Dark, steel: false, paint: WALL,
     vents: &[[-0.4, 2.06, 0.65, 0.09], [-0.4, 0.05, 0.62, 0.07]],
     hatches: &[[-0.82, 1.56, 0.39, 0.75], [-0.18, 1.56, 0.85, 0.75], [-0.82, 0.6, 0.39, 1.], [-0.18, 0.6, 0.85, 1.]],
     frames: &[],
-    rail: None, extinguisher: [-1.24, 0.44], call: [-1.24, 1.55], intercom: None, bicycle: None,
+    rail: None, extinguisher: Some([-1.24, 0.44]), call: [-1.24, 1.55], intercom: None, bicycle: None,
 };
 /// Seen on the mock-up of the 150 km/h trains, of which 223 is one, in May 2023.
 /// Its door stood open, so the height of the window is an estimate.
 /// https://cdn.redaily.co.kr/news/photo/202305/5872_9228_1130.png
 const NEW_AIRPORT: Wall = Wall {
-    door: 0.96, width: 0.55, window: [1.42, 0.22, 0.66], pane: Pane::Dark, steel: false,
+    door: 0.96, width: 0.55, window: [1.42, 0.22, 0.66], pane: Pane::Dark, steel: false, paint: WALL,
     vents: &[],
     hatches: &[[-0.68, 1.59, 0.82, 0.68], [0., 1.59, 0.52, 0.68], [-0.8, 0.57, 0.68, 1.08], [-0.1, 0.57, 0.69, 1.08]],
     frames: &[],
-    rail: Some([-1.14, 0.25, 1.18]), extinguisher: [0.46, 0.42], call: [0.42, 1.37], intercom: None, bicycle: None,
+    rail: Some([-1.14, 0.25, 1.18]), extinguisher: Some([0.46, 0.42]), call: [0.42, 1.37], intercom: None, bicycle: None,
+};
+/// GTX-A. The doorway, just off the centre, and its blue frame are seen through
+/// the windscreen of A001, and the blue wall with the display, the red sign and
+/// the white box at the other end of that car (press day, 6 November 2023). Its
+/// extinguishers are in the pillars of the doors. The leaf was open, so its
+/// colour and window are an estimate, and the place of the sign is taken from
+/// the other end.
+/// https://img1.newsis.com/2023/11/06/NISI20231106_0020118425_web.jpg
+/// https://img1.newsis.com/2023/11/06/NISI20231106_0020118427_web.jpg
+const GTX: Wall = Wall {
+    door: 0.42, width: 0.68, window: [1.42, 0.3, 0.68], pane: Pane::Dark, steel: false, paint: PALE_BLUE,
+    vents: &[],
+    hatches: &[],
+    frames: &[],
+    rail: None, extinguisher: None, call: [1.02, 1.5], intercom: Some([1.02, 1.15]), bicycle: None,
 };
 /// Seen on set 736 of line 7, mirrored here like NINE. People hide the lower
 /// half of its door, so the height of the window is an estimate. Lines 6 and 8,
 /// whose cars are related, take it by estimate.
 /// https://transphoto.org/photo/1871209/
 const SEVEN: Wall = Wall {
-    door: 1.01, width: 0.62, window: [1.42, 0.31, 0.7], pane: Pane::Brown, steel: true,
+    door: 1.01, width: 0.62, window: [1.42, 0.31, 0.7], pane: Pane::Brown, steel: true, paint: WALL,
     vents: &[],
     hatches: &[[0.08, 0.46, 0.76, 0.49]],
     frames: &[[-0.42, 1.46, 0.23, 0.33]],
-    rail: None, extinguisher: [-0.81, 0.47], call: [0.48, 1.3], intercom: Some([0.48, 1.72]), bicycle: Some([-0.02, 1.05]),
+    rail: None, extinguisher: Some([-0.81, 0.47]), call: [0.48, 1.3], intercom: Some([0.48, 1.72]), bicycle: Some([-0.02, 1.05]),
 };
 /// An older car of line 5, whose driver walks to a steel door in the middle with
 /// the shut cab behind its pane. The rest is taken from the walls between its cars.
 /// https://mediahub.seoul.go.kr/uploads/mediahub/2021/04/fwqeVBYiMOnXtJHuCpXRGoTzNyBsUkod.png
 const MIDDLE: Wall = Wall {
-    door: 0., width: 0.72, window: [1.32, 0.34, 0.82], pane: Pane::Blind, steel: true,
+    door: 0., width: 0.72, window: [1.32, 0.34, 0.82], pane: Pane::Blind, steel: true, paint: WALL,
     vents: &[],
     hatches: &[[-0.86, 0.5, 0.72, 0.76], [0.98, 0.46, 0.5, 0.6]],
     frames: &[[-0.86, 1.36, 0.53, 0.37], [0.98, 1.36, 0.53, 0.37]],
-    rail: None, extinguisher: [0.56, 0.44], call: [0.56, 1.42], intercom: None, bicycle: None,
+    rail: None, extinguisher: Some([0.56, 0.44]), call: [0.56, 1.42], intercom: None, bicycle: None,
 };
 
-/// None on the driverless trains. Only the new K2, K7, K9, Kh and Ke have been seen. The
-/// others take the wall of a related train, which is a guess.
+/// None on the driverless trains. Only the new K2, K7, K9, Kh, Ke and in part Ko have
+/// been seen. The others take the wall of a related train, which is a guess.
 pub fn wall(f: &TrainSpec) -> Option<Wall> {
     if driverless(&f.code) {
         return None;
@@ -146,7 +165,8 @@ pub fn wall(f: &TrainSpec) -> Option<Wall> {
         "Ka" => MIDDLE,
         "K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki" => KORAIL,
         "Ke" => NEW_AIRPORT,
-        "KeX" | "Ko" => AIRPORT,
+        "KeX" => AIRPORT,
+        "Ko" => GTX,
         "K9" => NINE,
         _ => SEOUL,
     })
@@ -179,7 +199,7 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let sill = b + height - pane_height / 2.;
     let head = b + height + pane_height / 2.;
     let edge = pane_width / 2.;
-    for (d, c) in [(0., WALL), (inside, BACK)] {
+    for (d, c) in [(0., wall.paint), (inside, BACK)] {
         around(m, c, &at(d), [-w, w], [left, right], [b, lintel], g.ceiling);
     }
     // The leaf, with one small window.
@@ -234,9 +254,11 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         m.sticker(STICKER, PLACARD.label, &at(0.005), k * x, b + y, width, height);
     }
     // A recess with the extinguisher, its red sign above it.
-    let [x, y] = [k * wall.extinguisher[0], b + wall.extinguisher[1]];
-    extinguisher(m, x, y, z);
-    m.box_(GEL, RED, [x, y + 0.45, z + 0.004], [0.14, 0.14, 0.004]);
+    if let Some([x, y]) = wall.extinguisher {
+        let [x, y] = [k * x, b + y];
+        extinguisher(m, x, y, z);
+        m.sticker(STICKER, PLACARD.extinguisher, &at(0.004), x, y + 0.45, 0.15, 0.15);
+    }
     let [x, y] = [k * wall.call[0], b + wall.call[1]];
     m.sticker(STICKER, PLACARD.call, &at(0.004), x, y, 0.17, 0.243);
     if let Some([x, y]) = wall.intercom {
@@ -250,15 +272,22 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         let [from, to, y, out] = [k * from, k * to, b + y, z + 0.055];
         m.tube(RAIL, STEEL, &[[from, y, z], [from, y, out], [to, y, out], [to, y, z]], 0.014, 8., false);
     }
-    let label = if f.code == "Ke" {
-        // The number is at the left of the display of the destination.
-        m.box_(RUBBER, rgb(0x171c22), [0., b + 2.09, z + 0.004], [0.68, 0.09, 0.006]);
-        m.sticker(MONITOR, GANGWAY, &at(0.009), 0., b + 2.09, 0.66, 0.062);
-        -0.66 * k
-    } else {
-        0.
+    // Centre and size of the number of the car.
+    let [x, y, width, height] = match &*f.code {
+        "Ke" => {
+            // The number is at the left of the display of the destination.
+            m.box_(RUBBER, rgb(0x171c22), [0., b + 2.09, z + 0.004], [0.68, 0.09, 0.006]);
+            m.sticker(MONITOR, GANGWAY, &at(0.009), 0., b + 2.09, 0.66, 0.062);
+            [-0.66 * k, 2.09, 0.32, 0.09]
+        }
+        "Ko" => {
+            // On the housing of the display, above its lamps.
+            gtx_end_led(m, f, 1., z);
+            [0., 2.214, 0.2, 0.062]
+        }
+        _ => [0., 2.16, 0.32, 0.09],
     };
-    m.sticker(MONITOR, SCREEN.car_label, &at(0.004), label, b + if f.code == "Ke" { 2.09 } else { 2.16 }, 0.32, 0.09);
+    m.sticker(MONITOR, SCREEN.car_label, &at(if f.code == "Ko" { 0.077 } else { 0.004 }), x, b + y, width, height);
     m.sticker(STICKER, PLACARD.staff, &at(-0.006), door, b + 1.84, 0.2, 0.08);
 }
 
@@ -377,9 +406,9 @@ mod tests {
             let [_, w, h] = v.window;
             assert!(w * h < 0.3 && w < v.width - 0.1, "{code}");
             let door = [v.door, 0.95, v.width + 0.05, 1.9];
-            let red = [v.extinguisher[0], v.extinguisher[1], 0.31, 0.7];
             let call = [v.call[0], v.call[1], 0.17, 0.243];
-            let mut parts: Vec<Field> = [&[door, red, call], v.hatches].concat();
+            let mut parts: Vec<Field> = [&[door, call], v.hatches].concat();
+            parts.extend(v.extinguisher.map(|p| [p[0], p[1], 0.31, 0.7]));
             for p in &parts {
                 assert!(p[0].abs() + p[2] / 2. <= half, "{code}: {p:?} leaves the wall of {half}");
                 assert!(f.floor + p[1] + p[3] / 2. <= g.ceiling, "{code}: {p:?}");
@@ -394,6 +423,14 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn the_extinguisher_is_missing_only_where_the_pillars_hold_it() {
+        let missing: Vec<_> = FLEETS
+            .into_iter()
+            .filter(|c| wall(&get_train_spec(c, None)).is_some_and(|w| w.extinguisher.is_none()))
+            .collect();
+        assert_eq!(missing, ["Ko"]);
     }
     #[test]
     fn the_crew_door_is_across_from_the_driver() {
