@@ -3,7 +3,7 @@ use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::{mat, Mat, Material, Program};
+use crate::material::{mat, Mat, Material, Program, WEB_LOOK};
 use crate::scene::ballast::ballast;
 use crate::scene::geometry::{random, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Bench;
@@ -52,7 +52,7 @@ fn yard_materials(b: &Batch) {
     let turf = Material { roughness: 1., map: Some(Arc::new(map)), ..Material::standard() };
     let crushed = b.kit.material(ballast(&b.kit)).plain_copy();
     // The shaders hold the metres per repeat: 0.16 and 0.58.
-    b.kit.set("depot grass", turf.with_program(Program("depot grass"), vec![]));
+    b.kit.set("depot grass", turf.with_program(Program("depot grass"), if WEB_LOOK { vec![] } else { vec![("season", vec![0.; 4].into())] }));
     // Clear corrugated sheet. The sky and the sun come through it.
     let sheet = Material { roughness: 0.37, transparent: true, opacity: 0.24, depth_write: false, ..Material::standard() };
     b.kit.set("gaehwa canopy", sheet);

@@ -453,6 +453,12 @@ pub fn pair_beyond(c: &Course, d: f64, side: f64) -> bool {
         matches!(line, Some("Kc" | "KcS")) && (from..=to).contains(&d) && (3. ..FAR).contains(&(side * (axis(c, i, d) - edge)))
     })
 }
+/// `line`의 선로가 `d`에서 이 열차의 레일보다 얼마나 높은가. 옆에 없으면 None이다.
+pub fn rise_of(c: &Course, line: &str, d: f64) -> Option<f64> {
+    let h = home(c);
+    let theirs = |i: usize| of(h)[i].1.as_ref().is_some_and(|o| *o.code == *line);
+    other_roads(c).find(|(i, [from, to])| theirs(*i) && (from..=to).contains(&&d)).map(|(i, _)| rise(c, i, d))
+}
 /// 이 선로를 `d`에서 그 노선이 스스로 그리는가.
 pub fn self_drawn(c: &Course, i: usize, d: f64) -> bool {
     let Some(line) = &of(home(c))[i].1 else { return false };
@@ -653,7 +659,7 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     };
     // 두 노선의 거리는 곡선에서 1 m 남짓 어긋난다. 겹치게 찾아 두면 `own`이 `c`의 선로가
     // 끝나는 자리에서 자른다.
-    let laid = |u: f64, k: usize| laid(u, k) && (c.line.code != "Kc" || laid(u - 3., k) && laid(u + 3., k));
+    let laid = |u: f64, k: usize| laid(u, k) && (!matches!(&*c.line.code, "Kc" | "K4") || laid(u - 3., k) && laid(u + 3., k));
     let down = |u: f64| (ground(u) && !laid(u, 0)).then_some([0., 0., 0.]);
     let up = |u: f64| (ground(u) && !laid(u, 1)).then(|| [gap_at(o, u) * o.layout_sign(u), o.beside(u), 0.]);
     // 대피선은 분기기 사이에만 있다.

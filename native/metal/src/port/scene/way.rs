@@ -16,7 +16,7 @@ use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
-use super::gyeongwon_yard::gyeongwon_extra;
+use super::gyeongwon_yard::{gyeongwon_extra, spur_beside};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
 use super::hanyang_yard::hanyang_side;
 use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
@@ -127,6 +127,9 @@ fn split_at(c: &Course, d: f64) -> f64 {
     if c.line.code == "K1" && s.stop.code == "142" {
         return 1.;
     }
+    if s.stop.code == "K119" && c.line.shared {
+        return crate::seoul::map::jungnang::share((d - s.d) * c.dir);
+    }
     if s.stop.code == "K119" {
         // The toe is on a shallow diagonal, easing to parallel at the heel.
         let side = if d < s.d { -1. } else { 1. };
@@ -222,7 +225,11 @@ fn own_siding(c: &Course, d: f64) -> f64 {
     }
     // The Jungnang platform tracks are about 14.5 m apart across the two
     // mains. Their separation contracts again on the Sangbong approach.
-    let width = if s.stop.code == "K119" { 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir) } else { 4.15 };
+    let width = match s.stop.code.as_str() {
+        "K119" if c.line.shared => crate::seoul::map::jungnang::WIDTH,
+        "K119" => 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir),
+        _ => 4.15,
+    };
     let base = width * split_at(c, d);
     if s.stop.code == "907" && c.line.code.starts_with("K9") {
         return gayang_siding(s, d, base);
@@ -1552,8 +1559,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let beside = open_roads(c, mid).is_some();
     // Keep the sloped shoulders, parapets and catenary portals outside the
     // additional Hanyang loops while the running slabs stay on their own axes.
-    // Where the mains begin or end the edges step aside. Both ends of the stretch lie just inside of it.
-    let inside = |d: f64| if beside { js::max(a + 1e-6, js::min(z - 1e-6, d)) } else { d };
+    // Where the mains or the loops of another line begin or end the edges step aside. Both ends of the
+    // stretch lie just inside of it.
+    let inside = |d: f64| if beside || c.line.shared { js::max(a + 1e-6, js::min(z - 1e-6, d)) } else { d };
     let left = |d: f64| outer_axis(c, inside(d), -1.);
     let right = |d: f64| outer_axis(c, inside(d), 1.);
     if open_bank && yard.stop.name == "용산" && js::abs(mid - yard.d) < 490. {
@@ -1716,7 +1724,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     }
     let flank = |side: f64, x0: Axis, a: f64, z: f64, open_bank: bool| {
         let edge = side * 2.48;
-        if line_beside(c, mid, x0(mid) + side * 2.83) {
+        if line_beside(c, mid, x0(mid) + side * 2.83) || spur_beside(c, mid, x0(mid) + side * 2.83) {
             return;
         }
         if c.line.code == "K9" && yard.stop.code == "901" && js::abs(mid - yard.d) < 390. {
@@ -3275,7 +3283,7 @@ fn han_banks(b: &Batch, a: f64, z: f64, least: Axis, most: Axis) {
                 for _ in 0..6 {
                     let y = 0.07 + seed.next() * 0.42;
                     b.box_r(
-                        Mat::BASE,
+                        super::season::turf(b, Mat::BASE),
                         d + seed.next(),
                         q + s * seed.next(),
                         y / 2. - 0.61,

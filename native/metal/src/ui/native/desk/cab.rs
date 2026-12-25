@@ -308,6 +308,14 @@ impl Desk<'_, '_> {
             ui.text(BLOCK.text(t), &read.ride_info);
             ui.icon(icons::CHEVRON_RIGHT, 14., t.color);
         });
+        let wiper = self.s.wiper;
+        if wiper.wet && self.s.view == View::Cab {
+            let (ink, back) = wiper_colours(wiper);
+            let style = MIDDLE.height(if compact { 25. } else { 29. }).margin(if compact { 5. } else { 8. }, 0., 0., 0.).round(8.).line(1., css("#ffffff1b")).fill(back);
+            self.ui.on(wiper.on()).control(Act::Wiper, true, style, |ui| {
+                ui.text(BLOCK.text(t.weight(650.).color(ink)).nowrap(), wiper.name());
+            });
+        }
     }
 
     fn driving(&mut self, read: &Reading) {
@@ -357,14 +365,18 @@ impl Desk<'_, '_> {
         }
         self.ui.tree.leave(lever);
         let last = self.ui.tree.enter(row);
-        let assist = t.driver_assist;
+        let (assist, wiper) = (t.driver_assist, self.s.wiper);
+        // Narrow panels only have room for one word.
+        let stage = if compact { wiper.short() } else { wiper.name() };
+        let (ink, back) = wiper_colours(wiper);
         for (act, name, share, ink, back, on) in [
             (Act::Emergency, "비상", 0.61, css("#ff8e86"), css("#9e3a3d39"), read.lever_enabled),
             (Act::Assist, "제동 보조", 1., css(if assist { "#7df7c5" } else { "#a8b7c8" }), css(if assist { "#1c5649" } else { "#ffffff0f" }), true),
+            (Act::Wiper, stage, 1., ink, back, true),
         ] {
             let back = if on { self.ui.fade(act, back, BUTTON_OVER) } else { back };
             let style = Style { opacity: alpha(on, 0.44), ..MIDDLE.flexible(share).height(if compact { 25. } else { 29. }).round(8.).line(1., edge).fill(back) };
-            self.ui.on(act == Act::Assist && assist).control(act, on, style, |ui| {
+            self.ui.on(act == Act::Assist && assist || act == Act::Wiper && wiper.on()).control(act, on, style, |ui| {
                 ui.text(BLOCK.text(Type::new(if compact { 10. } else { 11. }, 650., ink)).nowrap(), name);
             });
         }
@@ -464,4 +476,13 @@ fn gauge(route: Color, read: &Reading) -> Picture {
         shapes.extend(d.ticks.iter().map(|(path, c)| Shape { path: path.clone(), fill: None, stroke: line(*c, 1.5, Vec::new(), true) }));
         Picture::Drawing { shapes: shapes.into(), size: [164., 110.] }
     })
+}
+
+/// The switch of the wipers stands out while it rains or snows.
+fn wiper_colours(w: crate::touch::trip::Wiper) -> (Color, Color) {
+    match (w.on(), w.wet) {
+        (true, _) => (css("#a9dcff"), css("#1d4666")),
+        (_, true) => (css("#a9dcff"), css("#1d466680")),
+        _ => (css("#a8b7c8"), css("#ffffff0f")),
+    }
 }

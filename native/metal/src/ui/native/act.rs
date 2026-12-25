@@ -25,6 +25,7 @@ pub enum Act {
     DoorAuto,
     Headlight,
     Foglight,
+    Wiper,
     Door,
     Ato,
     Brake,
@@ -35,6 +36,8 @@ pub enum Act {
     SwitchPower,
     SwitchSignal,
     Branch(u8),
+    /// Repeat the order of the control room.
+    Answer,
     Resume,
     Restart,
     /// Back before a derailment, and on to its report.
@@ -111,7 +114,7 @@ pub enum Act {
     SceneTime,
     Weather(u8),
     Toggle(Toggle),
-    Volume,
+    Slide(Bar),
     Done,
     Sources,
     /// Tell of a problem, in the browser.
@@ -167,10 +170,35 @@ pub enum Toggle {
     Assist,
     Lefty,
     OldChime,
+    /// The wipers follow the rain.
+    Wipers,
     Captions,
     QuietDerail,
+    /// Trains ahead and behind with their signals.
+    Trains,
+    /// Orders of the control room.
+    Radio,
+    /// The same as a voice and in writing.
+    RadioVoice,
+    RadioCaptions,
+    /// Failures and other events out of the ordinary.
+    Incidents,
+    /// When the train has to be where.
+    Times,
     /// Readings for developers and reports, apart from the frame counter.
     Debug,
+}
+
+/// What a slider sets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Bar {
+    Volume,
+    /// How hard it rains or snows.
+    Fall,
+    /// How loud the radio is.
+    Radio,
+    /// How far subtitles move up from their usual place.
+    Captions,
 }
 
 /// What the click on a name leads to.

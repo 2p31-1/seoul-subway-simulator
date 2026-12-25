@@ -315,7 +315,7 @@ fn namyangju(id: &str) -> Option<Roof> {
         "K121" => Roof { machines: STEEL, ..roof(4.98, Barrel(5.04, 0.95, 0.6), Rib::Beam) },
         "K122" => Roof { machines: STEEL, polished: true, booth: Some(0xb9c6c6), ..roof(5.05, Bent(5.62, 5.22, 5.62, 0.6), Rib::Beam) },
         "K123" => Roof { machines: row(&[0xc9cccd, 0xdad9d4]), booth: Some(0x5c8f7c), hung: true, clear: &[2, 3, 4], wall: Some(5.4), wall_posts: true, ..roof(5.3, Vaulted(0., 8.45, 5.42, 0.1, 1.8), Rib::Beam) },
-        "K124" => Roof { machines: STEEL, ..roof(5.05, Barrel(5.08, 1.15, 0.6), Rib::Beam) },
+        "K124" => Roof { shaft: Some(0.3), machines: STEEL, ..roof(5.05, Barrel(5.08, 1.15, 0.6), Rib::Beam) },
         "K125" => Roof { machines: STEEL, hung: true, open: 4, wall: Some(5.3), wall_posts: true, booth: Some(0x2b4f86), ..roof(5.2, Vaulted(0., 8.2, 5.32, 0.1, 1.8), Rib::Beam) },
         "K126" => Roof { machines: STEEL, clear: &[1, 2, 4, 5], tint: Some(0x0a704f), cladding: true, ..roof(5.1, Points(|e| vec![P(e.near - 0.6, 5.98), P((e.near + e.post) / 2. - 0.2, 5.8), P(e.post - 0.65, 5.32), P(e.post + 0.65, 5.32), P((e.far + e.post) / 2. + 0.2, 5.8), P(e.far + 0.6, 5.98)]), Rib::Beam) },
         _ => return None,
@@ -389,7 +389,6 @@ pub fn tube_post(b: &Batch, d: f64, x: f64, f: f64, top: f64, lamps: bool) {
         }
     }
     b.box_(Mat::STEEL, d, x, f + 0.78, 0.42, 1.56, 0.42, 0xb4b7b5);
-    b.box_(Mat::RUBBER, d, x, f + 0.05, 0.44, 0.1, 0.44, 0x2c2f31);
     if lamps {
         for t in [-1., 1.] {
             b.box_(Mat::STEEL, d + t * 0.3, x, top + 0.06, 0.44, 0.1, 0.3, 0xdadddb);
@@ -650,9 +649,9 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             if stair {
                 b.box_(Mat::PAINT, d, x, row.h, 3.2, 0.2, 0.22, paint);
-                // At Yadang and Mangu square panels box in the columns beside the
-                // stairs (27756, 33098, 6001, 19369).
-                if matches!(&*st.stop.code, "K328" | "K121") {
+                // At Yadang, Mangu and Yongmun square panels box in the columns
+                // beside the stairs (27756, 33098, 6001, 19369, 30605, 34070).
+                if matches!(&*st.stop.code, "K328" | "K121" | "K137") {
                     for o in [-1.41, 1.41] {
                         b.box_(Mat::BASE, d, x + s * o, (f + row.h) / 2., 0.56, row.h - f, 0.8, 0xdfe3df);
                         for y in [1.2, 2.4, 3.6] {
@@ -664,7 +663,14 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 // The clad columns also flank the stairs (Daegok 355, Munsan 24713).
                 if row.cladding {
                     for o in [-1.41, 1.41] {
-                        b.pole(Mat::BASE, d, x + s * o, f + 1.45, 0.3, 2.9, row.casing.or(post_color).unwrap_or(0xded6c9));
+                        // Glossy white under the station of Deokso, with a blue band
+                        // over the name strip (18586).
+                        let banded = st.stop.code == "K126";
+                        let casing = if banded { Some(0xe6e7e4) } else { row.casing.or(post_color) };
+                        b.pole(Mat::BASE, d, x + s * o, f + 1.45, 0.3, 2.9, casing.unwrap_or(0xded6c9));
+                        if banded {
+                            b.pole(Mat::PAINT, d, x + s * o, f + 2.72, 0.306, 0.24, 0x2c4d70);
+                        }
                         b.pole(Mat::STEEL, d, x + s * o, f + 1.46, 0.304, 0.018, 0x8a8781);
                         if let Some(bare) = if row.cap { Some(paint) } else { row.pipes } {
                             b.box_(Mat::PAINT, d, x + s * o, (f + 2.9 + row.h) / 2., 0.42, row.h - f - 2.9, 0.42, bare);
@@ -703,6 +709,14 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     // (#4236 Daegok, #1053 Tanhyeon).
                     b.pole(Mat::STEEL, d, x + s * o, f + 1.46, 0.374, 0.018, 0x8a8781);
                     b.pole(Mat::BASE, d, x + s * o, f + 0.05, 0.395, 0.1, 0x8f8c86);
+                    // Deokso ties a red band with yellow edges below every other
+                    // name strip (24723, 33363).
+                    if st.stop.code == "K126" && i % 2. == 1. {
+                        b.pole(Mat::PAINT, d, x + s * o, f + 1.27, 0.376, 0.26, 0xb5422e);
+                        for y in [1.12, 1.42] {
+                            b.pole(Mat::PAINT, d, x + s * o, f + y, 0.377, 0.045, 0xd9a24a);
+                        }
+                    }
                 }
             }
             if let Some(skirt) = row.skirt {
@@ -762,9 +776,12 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     b.quad(Mat::PAINT, foot[0], foot[1], ring(i + 1., 0.2, 0.36), ring(i, 0.2, 0.36), cone, 1.);
                 }
             }
-            if st.stop.code == "P134" && !stair {
-                b.pole(Mat::PAINT, d, x, f + 2.74, 0.36, 0.34, 0x4f9fa8);
-                b.pole(Mat::PAINT, d, x, f + 1.22, 0.27, 2.44, 0xd5d8d6);
+            if st.stop.code == "P134" {
+                // White to head height under a turquoise collar (511, 26758).
+                for &o in if stair { &[-1.41, 1.41][..] } else { &columns } {
+                    b.pole(Mat::PAINT, d, x + s * o, f + 2.74, 0.36, 0.34, 0x4f9fa8);
+                    b.pole(Mat::PAINT, d, x + s * o, f + 1.22, 0.27, 2.44, 0xd5d8d6);
+                }
             }
             if let Some(rim) = row.rim.filter(|_| s > 0.) {
                 b.box_(Mat::PAINT, d, centre(d), line[0][1] - 0.2, 2. * line[0][0], 0.14, 0.12, rim);

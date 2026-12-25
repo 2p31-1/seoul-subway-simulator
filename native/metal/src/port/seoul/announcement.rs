@@ -47,6 +47,10 @@ impl Voice {
         self.locale().split('-').next().is_some_and(|l| l.eq_ignore_ascii_case(&lang.tag()[..2]))
     }
 }
+/// The one who also reads the announcements.
+pub fn korean_voice(voices: &[Voice]) -> Option<&Voice> {
+    local_voice(voices, Language::Korean, None).map(|i| &voices[i])
+}
 /// The narrator for a language, never a voice of another language.
 fn local_voice(voices: &[Voice], lang: Language, previous: Option<&str>) -> Option<usize> {
     // macOS also advertises novelty voices as en-US. Prefer a narrator
@@ -65,7 +69,7 @@ fn local_voice(voices: &[Voice], lang: Language, previous: Option<&str>) -> Opti
 /// Spell acronyms and numbers explicitly for Korean voices that switch
 /// languages mid-sentence or read e.g. 4.19 as a decimal.
 fn pronounce(text: &str) -> String {
-    let text = text.replace("GTX-A", "지티엑스 에이").replace("SRT", "에스알티").replace("KTX", "케이티엑스");
+    let text = text.replace("GTX-A", "지티엑스 에이").replace("KTX", "케이티엑스");
     let text = text.replace("4.19", "사일구");
     let mut out = String::with_capacity(text.len() + 8);
     for (i, c) in text.char_indices() {
