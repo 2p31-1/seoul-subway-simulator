@@ -3214,6 +3214,22 @@
 {"id": "sdr-end-k2d-60", "route": "K2D", "dir": 1, "station": "신도림", "offset": 60, "view": "cab", "yaw": 0, "tags": ["map", "k2d-end"], "note": "지선, 굴 입구 앞"},
 {"id": "sdr-end-k2d-130", "route": "K2D", "dir": 1, "station": "신도림", "offset": 130, "view": "cab", "yaw": 0, "tags": ["map", "k2d-end"], "note": "벽을 나눈 굴"},
 {"id": "sdr-end-k2d-230", "route": "K2D", "dir": 1, "station": "신도림", "offset": 230, "view": "cab", "yaw": 0, "tags": ["map", "k2d-end"], "note": "둥근 굴로 바뀌는 곳"},
-{"id": "sdr-end-k2d-u130", "route": "K2D", "dir": -1, "station": "신도림", "offset": -130, "view": "cab", "yaw": 0, "tags": ["map", "k2d-end"], "note": "지선, 신도림으로 올라올 때"}
+{"id": "sdr-end-k2d-u130", "route": "K2D", "dir": -1, "station": "신도림", "offset": -130, "view": "cab", "yaw": 0, "tags": ["map", "k2d-end"], "note": "지선, 신도림으로 올라올 때"},
+{"id": "sdr-p3-k2-piers", "route": "K2", "dir": 1, "station": "신도림", "offset": 300, "view": "free", "world": [-7656.8, 1.8, 6356.5, -7665.1, 1.5, 6327.2], "fov": 62, "tags": ["map", "sdr-p3"], "note": "2호선 하행, 2호선 선로에서 본 기둥 줄과 3번 승강장"},
+{"id": "sdr-p3-k2d-piers", "route": "K2D", "dir": 1, "station": "신도림", "offset": 300, "view": "free", "world": [-7656.8, 1.8, 6356.5, -7665.1, 1.5, 6327.2], "fov": 62, "tags": ["map", "sdr-p3"], "note": "지선 하행, 2호선 선로에서 본 기둥 줄과 3번 승강장"},
+{"id": "sdr-p3-k2-road", "route": "K2", "dir": 1, "station": "신도림", "offset": 300, "view": "free", "world": [-7653.1, 1.8, 6354.7, -7676.8, 1.5, 6310.6], "fov": 62, "tags": ["map", "sdr-p3"], "note": "2호선 하행, 3번 승강장 선로에서 본 기둥 줄"},
+{"id": "sdr-p3-k2d-road", "route": "K2D", "dir": 1, "station": "신도림", "offset": 300, "view": "free", "world": [-7653.1, 1.8, 6354.7, -7676.8, 1.5, 6310.6], "fov": 62, "tags": ["map", "sdr-p3"], "note": "지선 하행, 3번 승강장 선로에서 본 기둥 줄"},
+{"id": "sdr-p3-k2-hall", "route": "K2", "dir": 1, "station": "신도림", "offset": 300, "view": "free", "world": [-7643.1, 2.05, 6366.5, -7668.6, 1.6, 6317.7], "fov": 62, "tags": ["map", "sdr-p3"], "note": "2호선 하행, 3번 승강장"},
+{"id": "sdr-p3-k2d-hall", "route": "K2D", "dir": 1, "station": "신도림", "offset": 300, "view": "free", "world": [-7643.1, 2.05, 6366.5, -7668.6, 1.6, 6317.7], "fov": 62, "tags": ["map", "sdr-p3"], "note": "지선 하행, 3번 승강장"},
+{"id": "sdr-p3-k2-end", "route": "K2", "dir": 1, "station": "신도림", "offset": 300, "view": "free", "world": [-7689.7, 1.9, 6283.6, -7699.1, 1.5, 6254.7], "fov": 62, "tags": ["map", "sdr-p3"], "note": "2호선 하행, 3번 승강장의 문래 쪽 끝"},
+{"id": "sdr-p3-k2d-end", "route": "K2D", "dir": 1, "station": "신도림", "offset": 300, "view": "free", "world": [-7689.7, 1.9, 6283.6, -7699.1, 1.5, 6254.7], "fov": 62, "tags": ["map", "sdr-p3"], "note": "지선 하행, 3번 승강장의 문래 쪽 끝"},
+{"id": "sdr-p3-k2-endd", "route": "K2", "dir": 1, "station": "신도림", "offset": 300, "view": "free", "world": [-7645.0, 1.9, 6373.0, -7627.6, 1.5, 6397.8], "fov": 62, "tags": ["map", "sdr-p3"], "note": "2호선 하행, 3번 승강장의 대림 쪽 끝"},
+{"id": "sdr-p3-k2d-endd", "route": "K2D", "dir": 1, "station": "신도림", "offset": 300, "view": "free", "world": [-7645.0, 1.9, 6373.0, -7627.6, 1.5, 6397.8], "fov": 62, "tags": ["map", "sdr-p3"], "note": "지선 하행, 3번 승강장의 대림 쪽 끝"},
+{"id": "sdr-p3-k2-piers-u", "route": "K2", "dir": -1, "station": "신도림", "offset": -300, "view": "free", "world": [-7656.8, 1.8, 6356.5, -7665.1, 1.5, 6327.2], "fov": 62, "tags": ["map", "sdr-p3"], "note": "2호선 상행, 2호선 선로에서 본 기둥 줄과 3번 승강장"},
+{"id": "sdr-p3-k2d-piers-u", "route": "K2D", "dir": -1, "station": "신도림", "offset": -300, "view": "free", "world": [-7656.8, 1.8, 6356.5, -7665.1, 1.5, 6327.2], "fov": 62, "tags": ["map", "sdr-p3"], "note": "지선 상행, 2호선 선로에서 본 기둥 줄과 3번 승강장"},
+{"id": "sdr-p3-k2-hall-u", "route": "K2", "dir": -1, "station": "신도림", "offset": -300, "view": "free", "world": [-7643.1, 2.05, 6366.5, -7668.6, 1.6, 6317.7], "fov": 62, "tags": ["map", "sdr-p3"], "note": "2호선 상행, 3번 승강장"},
+{"id": "sdr-p3-k2d-hall-u", "route": "K2D", "dir": -1, "station": "신도림", "offset": -300, "view": "free", "world": [-7643.1, 2.05, 6366.5, -7668.6, 1.6, 6317.7], "fov": 62, "tags": ["map", "sdr-p3"], "note": "지선 상행, 3번 승강장"},
+{"id": "sdr-p3-k2d-stop", "route": "K2D", "dir": 1, "station": "신도림", "offset": 0, "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -8, "tags": ["map", "sdr-p3"], "note": "열차가 선 3번 승강장"},
+{"id": "sdr-p3-k2-stop", "route": "K2", "dir": 1, "station": "신도림", "offset": 0, "view": "cab", "yaw": 40, "tags": ["map", "sdr-p3"], "note": "2호선 운전실에서 본 3번 승강장"}
 ]
 }

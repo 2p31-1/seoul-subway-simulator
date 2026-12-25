@@ -34,6 +34,8 @@ pub const MOVED: &[&str] = &[
     "KjD", //
     "Ka", //
 ];
+/// 신도림에서 2호선과 신정지선은 저마다의 승강장을 한 장면에 짓는다(scene/other_lines.rs의 `PARTNERS`).
+pub const BESIDE: &[(&str, &[&str])] = &[("K2", &["K2D"]), ("K2D", &["K2"])];
 /// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
 pub const ROADS: &[super::roads::Road] = &[];
 /// 줄기 위를 달리는 구간. 한 줄에 하나.
