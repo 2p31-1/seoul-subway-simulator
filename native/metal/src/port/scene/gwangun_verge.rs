@@ -150,6 +150,12 @@ pub fn gwangun_verge(b: &Batch, a: f64, z: f64) {
     let plant = |u: f64, offset: f64, height: f64, width: f64, rng: &Random, low: bool| {
         let (d, x) = place(u, offset);
         let p = b.coord(d, x, if low { -0.5 } else { -0.9 });
+        // The twigs of a shrub reach about 0.67 of its width. A train is 1.65 m wide from the middle of its road.
+        let room = js::min(js::abs(x), js::abs(x - gap_at(c, d))) - 1.65;
+        let width = if low { js::min(width, js::max(0., room) * 1.5) } else { width };
+        if width < 0.5 {
+            return;
+        }
         // Tracks beside the line keep their clearance (window at 454 m).
         if land.and_then(|l| l.yard.as_ref()).is_some_and(|at| at(p.x, p.z)) {
             return;
