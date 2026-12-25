@@ -377,6 +377,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             // The same tiles go on above the ground, up to the coping or the glass.
             block(Mat::BASE, 0., 0.49, back - 0.214, w - 0.5, 0.92, 0.014, lining);
             shelter_plate(b, e, &site);
+            super::stations::line1_jongno_sites::exit(b, e, &site);
             if !form.round {
                 let h = if wall == "glass" { 0.27 } else { 0.95 };
                 for side in [-1., 1.] {
