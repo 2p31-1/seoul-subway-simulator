@@ -91,7 +91,7 @@ fn bands(width: f64, length: f64, height: f64, flat: f64, colour: i64) -> Geomet
 }
 
 fn row(road: &Road) -> [i64; 4] {
-    [road.x, road.z, road.u, road.v].map(|n| js::round(n * 10.) as i64)
+    road.map_ends().map(|n| js::round(n * 10.) as i64)
 }
 /// 지도에 적힌 신호.
 pub fn control(road: &Road) -> Option<Control> {

@@ -104,8 +104,20 @@ const SHEET: Option<Wall> = Some(Wall::Sheet);
 pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
     if line.starts_with("Kf") {
         return Some(match id {
-            // White enamel with two belts (25397, 30555; 29661, 31602; 37135).
-            "P122" => RailHall { cladding: SHEET, belts: &[0.62, 2.1], boss: true, ..NEW },
+            // White enamel with two belts, a pale grey floor with slim dark slabs and
+            // no columns (25397, 26903, 32847, 40241; 29661, 31602; 37135).
+            "P122" => RailHall {
+                cladding: SHEET,
+                belts: &[0.62, 2.1],
+                boss: true,
+                // Bluer than the paint, as `warm` turns them yellow here (n3-sn-f).
+                wall: Some(0xdde9f8),
+                floor: Some(0xb8bccc),
+                inlay: Some(0x3b3b3d),
+                pattern: Some(Pattern::Splints),
+                clear: true,
+                ..NEW
+            },
             "P125" => RailHall { cladding: SHEET, belts: &[0.85, 2.3], screen: true, ..NEW },
             "P126" => RailHall { cladding: SHEET, belts: &[0.7, 2.3], ..NEW },
             // One belt at the height of the hand (31521, 37272; 37236, 6038).

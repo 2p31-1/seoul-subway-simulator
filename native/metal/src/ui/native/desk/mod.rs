@@ -195,8 +195,9 @@ pub fn raise(tree: &mut Tree<Act>, words: &Words, share: f32, others: &[[f32; 4]
 /// How far subtitles at `area` move down, or up if negative.
 fn shift(area: [f32; 4], all: &[[f32; 4]], share: f32, least: f32) -> f32 {
     const GAP: f32 = 6.;
-    /// They do not go further down, as below a sheet.
-    const MOST: f32 = 90.;
+    /// They do not go further down, as below a sheet. In the lowest window it
+    /// is 93 to below the branches.
+    const MOST: f32 = 100.;
     let [x, top, w, h] = area;
     let near: Vec<_> = all.iter().filter(|a| a[2] * a[3] > 0. && a[0] < x + w + GAP && a[0] + a[2] > x - GAP).collect();
     // Below one line there may be the next.

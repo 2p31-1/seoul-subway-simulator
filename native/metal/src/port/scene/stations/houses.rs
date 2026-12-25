@@ -11,6 +11,8 @@ use super::houses_north::{dorasan, imjingang, sangcheon, susaek, uncheon};
 use super::houses_plaza::{aerospace, byeollae, cheongpyeong, media_city, pyeongnae, toegyewon, wondeok, yangjeong};
 use super::houses_unjeong::{geumchon, geumneung, haengsin, tanhyeon, unjeong, yadang};
 use super::pole_sign::pole_sign;
+use super::roof_tops::house_tops;
+use super::sangbong_house::sangbong_house;
 use super::viaduct_house::viaduct_house;
 use crate::course::Platform;
 use crate::js::{self, PI};
@@ -22,7 +24,7 @@ use crate::scene::turnout::bridge_house;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, siding_at};
 use crate::scene::wayside::cross_section;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 const PAVING_OPEN: Mat = mat("paving-open");
 
@@ -54,9 +56,13 @@ struct House {
 const fn house(code: &'static str, x: f64, z: f64, court: f64, draw: fn(&Site, &Signs)) -> House {
     House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, flank: None, pole: true, draw }
 }
-static GYEONGCHUN: [House; 15] = [
+/// Beside Mangu-ro, south of both lines, which share it.
+const SANGBONG: House = House { back: 8.4, pole: false, ..house("K120", 9525., -3409., 0., sangbong_house) };
+static GYEONGCHUN: [House; 16] = [
+    SANGBONG,
     House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
-    house("P122", 11089., -5175., 9., sinnae),
+    // 지도 윤곽(11077, -5175)의 서쪽 끝. 6호선 대합실이 동쪽에 붙는다.
+    House { tone: 0xa5705f, ..house("P122", 11056., -5183., 15., sinnae) },
     House { back: 8.4, ..house("P124", 13217., -8489., 21., byeollae) },
     House { back: 9., front: 12., tone: 0x98928b, ..house("P125", 14640., -9110., 33., toegyewon) },
     House { back: 8.4, front: 7.8, tone: 0xc2ab95, weave: Some(0xa3685a), ..house("P128", 23557., -9700., 34., pyeongnae) },
@@ -72,7 +78,8 @@ static GYEONGCHUN: [House; 15] = [
     // The round front stands east of the sidings, clear of the footprint's centre.
     house("P140", 65351., -35366., 12., chuncheon),
 ];
-static JUNGANG: [House; 30] = [
+static JUNGANG: [House; 31] = [
+    SANGBONG,
     House { back: 12., front: 17., ..house("K121", 10205., -3722., 30., mangu) },
     House { back: 8., front: 8.5, tone: 0x9d9a93, ..house("K125", 19123., -4220., 27., yangjeong) },
     House { front: 7., tone: 0xa9685e, ..house("K126", 20392., -2283., 12., deokso) },
@@ -195,8 +202,11 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
         rail: p.y,
         half: Cell::new(0.),
         front: Cell::new(0.),
+        blocks: RefCell::default(),
+        slopes: RefCell::default(),
     };
     (row.draw)(&site, labels);
+    house_tops(&site);
     // Paved forecourt draped over the ground. Its outline is an estimate.
     let deep = row.court;
     let Some(ground) = ground.filter(|_| deep != 0.) else { return };

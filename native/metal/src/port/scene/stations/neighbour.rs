@@ -498,6 +498,17 @@ pub fn beam_gaps(c: &Course, d: f64, rails: &[f64]) -> Vec<[f64; 2]> {
 pub fn mains_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     open_roads(c, d)?.into_iter().find(|[axis, up]| js::abs(axis - x) < 1.7 && js::abs(*up) < 1.5).map(|[axis, _]| axis)
 }
+/// The width of a bush at `x` of which no twig reaches the trains, up to `width`. The cards of a bush
+/// reach 0.77 of its drawn width from the root, and that is up to 1.22 times `width` (`seoul_facades::tree`). None where hardly anything would be left.
+pub fn bush_beside(c: &Course, d: f64, x: f64, width: f64) -> Option<f64> {
+    let level = |r: &Neighbour| js::abs(r.rise(c, d)) < 4.;
+    let others = neighbour_roads(c, d - 0.1, d + 0.1).into_iter().filter(level).map(|r| r.axis(c, d));
+    let open = open_roads(c, d).into_iter().flatten().filter(|[_, up]| js::abs(*up) < 4.).map(|[x, _]| x);
+    let own = [0., gap_at(c, d), siding_at(c, d), far_siding_at(c, d)];
+    let near = others.chain(open).chain(own).chain(joins_around(c, d)).fold(f64::INFINITY, |near, r| js::min(near, js::abs(r - x)));
+    let fit = js::min(width, (near - 1.65) / 0.95);
+    (fit > 0.6).then_some(fit)
+}
 /// Stretches of a trackside fence that stay clear of the neighbouring tracks.
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     let mut roads = neighbour_roads(c, a, z);
@@ -775,7 +786,7 @@ fn roof(b: &Batch, a: f64, z: f64, mid: f64, half: f64, f: f64, row: &Island, sh
     let centre = |d: f64| mid + shift(d);
     let along = || Sweep { shift: Some(&centre), ..Sweep::default() };
     let skin: Vec<ProfilePoint> = top.iter().map(|p| P(p[0], p[1] + 0.08)).collect();
-    b.sweep_with(Mat::BASE, a, z, &skin, 0x9aa19f, 2., 3.2, along());
+    b.sweep_with(ROOF_DECK, a, z, &skin, 0xc8cdcc, 1.6, 3.2, along());
     let under: Vec<ProfilePoint> = top.iter().rev().copied().collect();
     b.sweep_with(ROOF_DECK, a, z, &under, row.deck, 0.8, 3.2, Sweep { lum: Some(&|_, _, _| 1.5), ..along() });
     for s in [-1., 1.] {
