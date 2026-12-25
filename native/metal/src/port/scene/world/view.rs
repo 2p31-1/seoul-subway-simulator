@@ -161,6 +161,9 @@ pub struct View {
     aim_side: f64,
     /// Turn and tilt by dragging.
     turn: Vector2,
+    /// Which way `turn` turns the eye: 1 to the left, -1 to the right, as
+    /// the cameras that go round the train or the wreck do.
+    way: f64,
     desk: bool,
     fov: f64,
     offset: f64,
@@ -196,6 +199,7 @@ impl View {
             gaze_target: Vector2::default(),
             aim_side: 1.,
             turn: Vector2::default(),
+            way: 1.,
             desk: false,
             fov: 0.,
             offset: 0.,
@@ -273,7 +277,7 @@ impl View {
         let gain = js::min(1., self.eye.fov / 65.);
         match self.mode.flight() {
             Some(mode) => self.flight.look(mode, -left * gain / 0.005, -up * gain / 0.004),
-            None => self.look(left * gain / 0.00435, up * gain / 0.0038),
+            None => self.rotate(left * gain, up * gain),
         }
     }
     /// A drag of the pointer in CSS pixels.
@@ -300,12 +304,17 @@ impl View {
     pub fn set_fov(&mut self, course: &Course, fov: f64) {
         self.fov = fov - self.base_fov(course);
     }
+    /// The eye turns the way of the drag in every view: to the right and down
+    /// for positive numbers, as `Person::look` does.
     pub fn look(&mut self, dx: f64, dy: f64) {
         if let Some(mode) = self.mode.flight() {
-            return self.flight.look(mode, dx, dy);
+            return self.flight.drag(mode, dx, dy);
         }
-        self.turn.x += dx * 0.00435;
-        self.turn.y = clamp(self.turn.y + dy * 0.0038, -1.18, 1.18);
+        self.rotate(-dx * 0.00435 * self.way, -dy * 0.0038);
+    }
+    fn rotate(&mut self, turn: f64, tilt: f64) {
+        self.turn.x += turn;
+        self.turn.y = clamp(self.turn.y + tilt, -1.18, 1.18);
         match self.mode {
             Mode::Cab => self.turn.x = clamp(self.turn.x, -2.1, 2.1),
             Mode::Front => self.turn.x = clamp(self.turn.x, -1.46, 1.46),
@@ -529,7 +538,9 @@ impl View {
             self.eye.rotation = self.flight.rotation(mode);
             return;
         }
+        self.way = 1.;
         if let Some(o) = &self.outlook {
+            self.way = -1.;
             self.eye_distance = o.distance;
             self.eye.fov = clamp(o.fov + self.fov, 20., 112.);
             self.eye.position = o.eye;
@@ -543,6 +554,8 @@ impl View {
             };
             let out = exterior(c, front, face, turn, tilt, small);
             let (delta, pd) = (out.x, out.d);
+            // It looks back at the train.
+            self.way = -c.layout_sign(pd);
             self.eye_distance = pd;
             let mut point = frame(pd, delta * c.layout_sign(pd), out.height);
             let focus = frame(front - 1.62, delta * c.layout_sign(pd) * 0.24, body.height * 0.5 + tilt * 0.9);
