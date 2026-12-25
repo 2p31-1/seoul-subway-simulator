@@ -16,6 +16,7 @@ use super::turnout::platform_access;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
 use crate::course::{Course, Platform};
 use crate::js;
+use super::way::gap_at;
 use crate::seoul::map::l1::open_roads;
 use crate::lines::smoothstep;
 use crate::material::{Mat, Material, mat};
@@ -513,6 +514,28 @@ pub fn bank_surface(b: &Batch) -> Mat {
 fn light(d: f64, x: f64, _y: f64) -> f64 {
     0.88 + 0.09 * js::sin(d * 0.073 + x * 0.24) + 0.06 * js::cos(d * 0.31 - x)
 }
+/// How far a slope may spread (0..1) beside a road that dives under its bank. `room` is the distance
+/// from the top of the slope to that road and `up` the level of its rails. The slope stops at the
+/// outside of its walls and starts again once the bore is under the bed.
+fn over_bore(room: f64, up: f64, profile: &[ProfilePoint]) -> f64 {
+    const WALL: f64 = 3.1;
+    const AGAIN: f64 = 2.;
+    const ROOF: f64 = 6.;
+    if room < -WALL {
+        return js::max(0.02, smoothstep(0., AGAIN, -WALL - room));
+    }
+    let [foot, low, _] = profile[profile.len() - 1];
+    let reach = match profile.windows(2).position(|p| p[1][1] <= up) {
+        Some(i) => {
+            let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
+            if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x }
+        }
+        // A slope that ends above the rails still ends inside of the bore.
+        None if low < up + ROOF => foot,
+        None => 0.,
+    };
+    if reach > 0. { js::min(1., js::max(0.02, (room - WALL) / reach)) } else { 1. }
+}
 /// How far a slope that starts at `axis` may spread at each distance (0..1) without running
 /// down over a neighbouring road below it. A retained foot stands there instead. Roads less
 /// than `top` below are left to the shoulder.
@@ -532,12 +555,22 @@ fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>
                 continue;
             }
             let room = (road - axis(d)) * side;
+            // From the Gyeongbu line that road is a neighbour.
+            if super::byeongjeom_dive::sunk(c, d, road) {
+                f = js::min(f, over_bore(room, up, profile));
+                continue;
+            }
             let Some(i) = profile.windows(2).position(|p| p[1][1] <= up) else { continue };
             let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
             let reach = if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x };
             if room > 0. && reach > 0. {
                 f = js::min(f, js::max(0.02, (room - 2.6) / reach));
             }
+        }
+        // The course's own road that dives under the bank (Byeongjeom) is not among those.
+        let up = c.beside(d);
+        if c.line.shared && (-9.5..top).contains(&up) && crate::seoul::map::dives(c, d) {
+            f = js::min(f, over_bore((gap_at(c, d) - axis(d)) * side, up, profile));
         }
         f
     }

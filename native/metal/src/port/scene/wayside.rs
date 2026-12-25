@@ -8,7 +8,7 @@ use super::arex_west::susaek_rails;
 use super::guro_junction::guro_beside;
 use super::guro_yard::guro_layout;
 use super::gyeongin_station::gaebong_at;
-use super::gyeongwon_yard::gyeongwon_extra;
+use super::gyeongwon_yard::{gyeongwon_extra, spur_axes};
 use super::han::{han_layout, han_siding, on_han};
 use super::incheon_terminal::incheon_spur;
 use super::nine_loop::loop_roads;
@@ -125,6 +125,7 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
     out.extend(yeoju_roads(c, d));
     if joins {
         out.extend(join_axes(c, d));
+        out.extend(spur_axes(c, d));
     }
     out
 }

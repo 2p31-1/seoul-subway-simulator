@@ -539,6 +539,9 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let mapped = joined(c) && joined(e) || settled(c, e);
             // 가장 가까운 면도 다른 승강장이면 상대는 이 면을 그리지 않는다.
             let state = |off: f64| if off < 2.5 { state(off) } else { State::Missing };
+            // 중랑의 승강장은 열차보다 20 m 길고, 회기 쪽 끝의 4 m에서는 대피선이 이미 본선 쪽으로 3 cm 휘기
+            // 시작한다. 상행의 끝을 제 선로에서 재면 곧은 가장자리와 6 cm까지 어긋난다. 열차는 거기 닿지 않는다.
+            let state = |off: f64| if s.stop.code == "K119" && off <= 0.065 { State::Same } else { state(off) };
             // 두 열차가 그 역에서 서로 다른 선로에 서면, 상대가 건너편에 그린 다른 노선의 승강장과 견준다.
             if off >= 2.5 {
                 let across = opposite(e, t).into_iter().map(|face| if differ { aside(face) } else { far(face) }).fold(f64::INFINITY, f64::min);
@@ -645,7 +648,9 @@ fn squeezed(ride: &Ride) -> Option<String> {
         (b.x - a.x).hypot(b.z - a.z) - long
     };
     let steps = ((c.length - 2. * long) / 5.) as usize;
-    let tight: Vec<_> = (0..steps).map(|i| long + i as f64 * 5.).map(|d| (d, gap(d))).filter(|g| g.1 < -0.5).collect();
+    // 용산~구로 셔틀(일반·급행선)은 구로에서 끝난다. 그 너머의 선형은 다른 노선으로 이어 놓은 것이고 열차가 가지 않는다.
+    let there = |d: &f64| ride.runs(*d, OVERRUN);
+    let tight: Vec<_> = (0..steps).map(|i| long + i as f64 * 5.).filter(there).map(|d| (d, gap(d))).filter(|g| g.1 < -0.5).collect();
     let (d, least) = tight.iter().min_by(|a, b| a.1.total_cmp(&b.1))?;
     Some(format!("{}: {} {least:.2} m, 모두 {} m", ride.name, place(c, *d), tight.len() * 5))
 }

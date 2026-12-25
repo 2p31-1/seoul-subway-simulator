@@ -11,9 +11,11 @@ use super::stations::gyeongin_halls::soffit_at;
 use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
+use super::way::gap_at;
 use super::wide_yards::mast_between;
 use crate::course::Course;
 use crate::js;
+use crate::lines::{mix, smoothstep};
 use crate::seoul::track_spacing::shared_route;
 use crate::geom::{CylinderGeometry, Geometry, LatheGeometry, Vector3, v2};
 use crate::material::Mat;
@@ -191,6 +193,23 @@ pub fn overhead(c: &Course, d: f64, axis: f64) -> Overhead {
     }
 }
 
+/// Room for the deck of a road above: from its rails down to the wires.
+const DECK: f64 = 1.4;
+/// The height over the road at `axis`, `level` above the player's, that a flyover leaves for wires,
+/// and how much of it counts on the way in and out. South and north of Hanyang Univ. at Ansan
+/// Line 4 passes about 7 m above the Bundang roads at a flat angle.
+fn deck_over(c: &Course, d: f64, axis: f64, level: f64) -> Option<[f64; 2]> {
+    if !c.line.shared {
+        return None;
+    }
+    let own = [[0., 0.], [gap_at(c, d), c.beside(d)]];
+    let others = neighbour_roads(c, d - 0.1, d + 0.1);
+    let roads = own.into_iter().chain(others.iter().map(|r| [r.axis(c, d), r.rise(c, d)]));
+    let above = roads.map(|[x, up]| [js::abs(x - axis), up - level]).filter(|[x, up]| *x < 14. && (6. ..8.8).contains(up));
+    let [x, up] = above.reduce(|p, q| if q[0] < p[0] { q } else { p })?;
+    Some([up - DECK, 1. - smoothstep(4.8, 14., x)])
+}
+
 // Break at every dropper, even when streaming splits a span over multiple
 // batches. Never approximate the endpoints using a section's midpoint.
 pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
@@ -203,7 +222,13 @@ pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
     let c = b.course.clone();
     let step = 5.;
     let point = |b: &Batch, d: f64| {
-        let p = overhead(&c, d, axis(d));
+        let mut p = overhead(&c, d, axis(d));
+        let level = b.coord(d, axis(d), 0.).y - c.frame(d).y;
+        if let Some([low, w]) = deck_over(&c, d, axis(d), level) {
+            // Under a low deck the messenger and the feeder come down close above the running wire.
+            let under = |y: f64, room: f64| mix(y, js::min(y, js::max(p.y + room, low - 0.28 + room)), w);
+            (p.top, p.height) = (under(p.top, 0.2), under(p.height, 0.28));
+        }
         Point {
             p,
             shoe: b.coord(d, p.x, p.y + 0.013),
