@@ -46,6 +46,7 @@ pub mod speaker_kr;
 pub mod stop_sign_kr;
 pub mod track_gear_kr;
 pub mod verge_kr;
+pub mod weathered;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lod {
@@ -125,6 +126,10 @@ thread_local! {
 /// Keep a cluster in one distance band. Both batches own their sign keys,
 /// while all instances of a given geometry and material share a draw per band.
 fn add_detail(b: &Batch, center: Vector3, name: &'static str, build: impl Fn(&Batch, Lod)) {
+    add_changed(b, center, name, |key| key, build);
+}
+/// `add_detail` with another material for some of the draws.
+fn add_changed(b: &Batch, center: Vector3, name: &'static str, change: impl Fn(Mat) -> Mat, build: impl Fn(&Batch, Lod)) {
     #[cfg(test)]
     if BARE.get() {
         return;
@@ -134,6 +139,7 @@ fn add_detail(b: &Batch, center: Vector3, name: &'static str, build: impl Fn(&Ba
         build(&detail, lod);
         let mut model = detail.finish();
         for draw in &mut model.draws {
+            draw.material = change(draw.material);
             draw.range = Some(crate::model::Range {
                 center,
                 near,

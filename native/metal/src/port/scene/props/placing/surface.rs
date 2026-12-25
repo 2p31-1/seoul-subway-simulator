@@ -1,7 +1,8 @@
 //! What is let into the ground of the streets: grates over the gullies, lids
 //! of manholes and the relief of the tactile paving. The road builder draws
 //! the plain bands below. Spacing is an estimate from the photographs, where
-//! lids were counted at the crossroads only.
+//! lids were counted at the crossroads only. Snow does not lie on the iron,
+//! which is warm from below, est.
 use super::super::form::Form;
 use super::super::form::{MATTE, METAL};
 use super::super::street_kr::{Street, mesh, mesh_of};
@@ -81,11 +82,11 @@ pub(crate) fn drain(b: &Batch, row: &Road, sign: f64, d: f64, at: At<'_>) {
     }
     if chance(seed(at(d, q, 0.)), 25, WIDE) {
         let pose = flat(at, d, sign * (row.width * 0.5 - 0.225), 0.036);
-        add_detail(b, at(d, q, 0.), "Gully grate", |b, lod| mesh_of("wide gully grate", lod, wide_grate).set(b, &pose));
+        add_dry(b, at(d, q, 0.), "Gully grate", |b, lod| mesh_of("wide gully grate", lod, wide_grate).set(b, &pose));
         return;
     }
     let pose = flat(at, d, q, 0.036);
-    add_detail(b, at(d, q, 0.), "Gully grate", |b, lod| mesh_of("gully grate", lod, grate).set(b, &pose));
+    add_dry(b, at(d, q, 0.), "Gully grate", |b, lod| mesh_of("gully grate", lod, grate).set(b, &pose));
 }
 
 /// Rusty ones among the lids of cast iron. Of 38 round lids that are clear in
@@ -124,7 +125,7 @@ pub(crate) fn lids(b: &Batch, row: &Road, length: f64, at: At<'_>, free: &dyn Fn
         }
         let pose = turned(flat(at, t, q, 0.012), n);
         let tint = iron(at(t, q, 0.));
-        add_detail(b, at(t, q, 0.), "Sewer lid", |b, lod| mesh(Street::LidSewer, lod).stained(b, &pose, tint));
+        add_dry(b, at(t, q, 0.), "Sewer lid", |b, lod| mesh(Street::LidSewer, lod).stained(b, &pose, tint));
     }
 }
 
@@ -154,7 +155,7 @@ pub(super) fn walk_lid(b: &Batch, walk: &Side<'_>, paving: f64) {
     let put = |t: f64, kind: Street| {
         let pose = turned(flat(walk.at, t, q, paving + 0.004), js::PI / 2.);
         let tint = if kind == Street::LidValve { 0xffffff } else { iron((walk.at)(t, q, 0.)) };
-        add_detail(b, (walk.at)(t, q, paving), "Pavement lid", |b, lod| mesh(kind, lod).stained(b, &pose, tint));
+        add_dry(b, (walk.at)(t, q, paving), "Pavement lid", |b, lod| mesh(kind, lod).stained(b, &pose, tint));
     };
     let t = along(seed);
     let first = chance(seed, 11, long / APART) && free(t);

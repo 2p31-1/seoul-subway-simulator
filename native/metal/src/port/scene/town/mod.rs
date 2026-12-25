@@ -5,11 +5,11 @@ mod data;
 mod ground;
 mod homes;
 mod low_rise;
+mod room;
 mod square;
 mod wires;
 
 use super::campus::Floor;
-use super::cityscape::Parking;
 use super::land::Land;
 use super::materials::LightMode;
 use super::seoul_facades::{SeoulBlock, SeoulBlocks};
@@ -101,7 +101,7 @@ impl std::ops::Deref for Tile {
 }
 
 /// Everything added to a detailed tile.
-pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mode: LightMode, park: Parking) {
+pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mode: LightMode) {
     ground::draw(&b.batch, plot, land, floor);
     let lanes = low_rise::Lanes::of(plot);
     for home in &plot.homes {
@@ -119,9 +119,9 @@ pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mod
     }
     let clear = |x: f64, z: f64, r: f64| floor(x, z, r, r, 0.) <= land.ground(x, z);
     homes::fences(&b.batch, plot, land, &clear);
-    homes::yards(&b.batch, plot, land, &clear, park);
+    homes::yards(&b.batch, plot, land, &clear);
     wires::draw(&b.batch, plot, land, &clear);
-    square::draw(&b.batch, plot, land, &clear, park);
+    square::draw(&b.batch, plot, land, &clear);
 }
 
 #[cfg(test)]

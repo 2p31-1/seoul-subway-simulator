@@ -144,7 +144,7 @@ pub fn lettering(b: &Batch) -> Mat {
                 p.fill_text(&digit.to_string(), (digit as f64 + 0.5) * CELL, h * 0.53, CELL * 0.9);
             }
         });
-        b.kit.set(NAME, Material { map: Some(Arc::new(map)), alpha_test: 0.48, ..Material::basic() });
+        b.kit.set(NAME, Material { map: Some(Arc::new(map)), alpha_test: 0.48, roughness: 0.86, ..Material::standard() });
     }
     b.own_sign(key);
     key

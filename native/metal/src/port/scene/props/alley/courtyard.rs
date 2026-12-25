@@ -1,6 +1,7 @@
 //! Frontage and roof variants. The masonry and window units use the same
 //! metric scale as the houses viewed through the Sangbong sound screen.
 use super::*;
+use crate::scene::season::turf;
 
 const STEEL: u32 = 0x989995;
 const DARK: u32 = 0x4a4b48;
@@ -185,14 +186,10 @@ pub(super) fn planter(f: &Frame<'_>, seed: u32, lod: Lod) {
     if near {
         drum(f, [0., 0.302, 0.], 0.296, 0.024, 0x554239);
     }
-    let top = Frame::new(f.batch, f.p, f.yaw + f64::from(seed % 19) * 0.51);
-    shape(
-        &top,
-        if near { &*CLOSE } else { &*FAR },
-        [0.; 3],
-        [1.; 3],
-        if seed & 1 == 0 { 0x60793e } else { 0x425e35 },
-    );
+    // The leaves dry up in winter.
+    let green = if seed & 1 == 0 { 0x60793e } else { 0x425e35 };
+    let (crown, turn) = (if near { &*CLOSE } else { &*FAR }, f.yaw + f64::from(seed % 19) * 0.51);
+    f.batch.solid(crown, turf(f.batch, Mat::BASE), f.p.x, f.p.y, f.p.z, 1., 1., 1., green, turn);
 }
 
 // Folded towel over the rail, with shallow fluting along the selvedge.

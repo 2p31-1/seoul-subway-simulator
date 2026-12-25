@@ -267,7 +267,15 @@ fn korail_platforms_carry_what_the_table_says() {
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             for st in &c.stations {
                 let code = st.stop.code.as_str();
-                let gate = matches!((line, code), ("Kc", "K114" | "K119" | "K124" | "K126" | "K130") | ("K1" | "K1S", "114" | "120") | ("Kf", "P134"));
+                let gate = matches!(
+                    (line, code),
+                    ("Kc", "K114" | "K119" | "K124" | "K126" | "K130" | "K316")
+                        | ("KcS", "K316")
+                        | ("K1" | "K1S", "114" | "120")
+                        | ("Kf", "P129" | "P131" | "P134" | "P136")
+                        | ("Kd", "K259")
+                        | ("Kh", "K412" | "K413" | "K417")
+                );
                 let fit = fit(line, code);
                 let walled = walled(line, code);
                 if fit.is_none() && !gate && !walled && vending(line, code).is_none() {
@@ -285,7 +293,7 @@ fn korail_platforms_carry_what_the_table_says() {
                 for (name, want) in [
                     ("gate", usize::from(gate)),
                     ("shop", usize::from(matches!(code, "K111" | "K118" | "140"))),
-                    ("steps", usize::from(code == "159")),
+                    ("steps", usize::from(matches!(code, "159" | "P129" | "K412" | "K415" | "K417" | "K419" | "K420"))),
                 ] {
                     if count(name) < want {
                         missing.push(format!("{line} {dir:+} {code} {name}: {} of {want}", count(name)));

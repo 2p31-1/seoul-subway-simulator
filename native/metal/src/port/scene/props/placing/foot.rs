@@ -15,6 +15,8 @@ const REFUSE: f64 = 0.3;
 const BESIDE: f64 = 1.35;
 /// Half the length of a heap with the late bag, and half its depth.
 const HALF: [f64; 2] = [0.95, 0.5];
+/// The most the ground may fall under one thing.
+const STEEP: f64 = 0.3;
 
 /// `pole` is the ground at the pole and `along` the direction of its street.
 pub(crate) fn foot(b: &Batch, pole: Vector3, along: [f64; 2], land: &dyn Land) {
@@ -39,12 +41,22 @@ pub(crate) fn foot(b: &Batch, pole: Vector3, along: [f64; 2], land: &dyn Land) {
                 && !land.tactile(x, z, deep + 0.2)
         })
     };
+    // The things have level feet. Too steep a place is left to the other side.
+    let steep = |s: f64, [half, deep]: [f64; 2]| {
+        let corner = |[i, j]: [f64; 2]| {
+            let [x, z] = at(s + i * half, j * deep);
+            land.ground(x, z)
+        };
+        let ends = [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]].map(corner);
+        js::max_of(ends) - js::min_of(ends) > STEEP
+    };
     // Looking for a house goes through the outlines around, so it comes last:
     // nine points for a place that is free of the rest. A pole tries six
     // places at most, two for each of the heap, the local thing and the other.
     let free = |s: f64, room: [f64; 2]| {
         let [half, deep] = room;
         open(s, room)
+            && !steep(s, room)
             && [-1., 0., 1.].iter().all(|i| {
                 [-1., 0., 1.].iter().all(|j| {
                     let [x, z] = at(s + i * half, j * deep);
@@ -56,13 +68,21 @@ pub(crate) fn foot(b: &Batch, pole: Vector3, along: [f64; 2], land: &dyn Land) {
     // lorry stops.
     let put = |s: f64| {
         let [x, z] = at(s, 0.);
-        let paved = land.paving(x, z);
+        // On the lowest ground below it, of the pavement or beside it, so that
+        // nothing hangs over a slope.
+        let walk = land.paving(x, z);
+        let level = |[i, j]: [f64; 2]| {
+            let [x, z] = at(s + i * 0.6, j * 0.3);
+            let y = if walk.is_finite() { land.paving(x, z) } else { land.ground(x, z) };
+            if y.is_finite() { y } else { walk }
+        };
+        let low = js::min_of([[0., 0.], [-1., -1.], [1., -1.], [1., 1.], [-1., 1.]].map(level));
         let road = |q: f64| {
             let [x, z] = at(s, q);
             !land.rail_pier_clear(x, z, 0., false)
         };
         let out = if road(-2.2) && !road(2.2) { -1. } else { 1. };
-        (v3(x, if paved.is_finite() { paved } else { land.ground(x, z) }, z), js::atan2(-dz * out, dx * out))
+        (v3(x, low, z), js::atan2(-dz * out, dx * out))
     };
     let first = if seed & 2 == 0 { BESIDE } else { -BESIDE };
     let refuse = chance(seed, 1, REFUSE * site.refuse);
@@ -164,7 +184,7 @@ fn left(b: &Batch, seed: u32, site: &Site, heap: Option<f64>, free: Free<'_>, pu
     let f = Frame::new(b, p, yaw);
     let [near, far] = [-0.36, 0.36].map(|x| f.at(x, 0., 0.));
     let along = yaw + if seed & 16 == 0 { js::PI / 2. } else { -js::PI / 2. };
-    add_detail(b, p, "Back street things", |b, lod: Lod| {
+    add_open(b, p, "Back street things", |b, lod: Lod| {
         match kind {
             Left::Clothes => model(b, p, yaw, seed, lod, Street::ClothesBin),
             Left::Bicycle => model(b, p, along, seed, lod, Street::Cycle),

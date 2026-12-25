@@ -1,0 +1,472 @@
+//! Shapes under the viaduct of Line 2 from Ttukseom to Guui: heads that
+//! taper from the column, portal beams over Achasan-ro west of Seongsu, and the
+//! yellow and black feet beside the carriageway. The hosts keep the places of
+//! the piers and only call in here. Seen from the shuttle (#10656, #10658,
+//! #10660), from the street (#13290, #13310, #13338, #13350, #12125, #13910)
+//! and at Konkuk (#1488, #21306). The same heads and feet stand south of
+//! Dangsan (#10475, #41174), and arches carry the lower deck of the Cheongdam
+//! bridge beside Jayang (#18603, #18429). Line 4 stands on grey round columns
+//! on both sides of Sanggye (#1384, #1385, #1428, #1430, #53496). Sizes are
+//! estimates.
+use super::sites::WITH_STREETS;
+use super::verge::ranged;
+use super::*;
+use crate::course::{Course, Platform};
+use crate::material::{Mat, WEB_LOOK};
+use crate::scene::geometry::{UNITS, WHITE};
+use crate::scene::stations::line2_finish::{Tile, finish};
+use crate::scene::verge::{VergeLand, verge_land};
+use crate::seoul::seongsu::{Junction, Row};
+
+/// The stretches whose photographs show the heads and the feet.
+const SEEN: [[u32; 2]; 4] = [[210, 211], [211, 212], [212, 213], [236, 237]];
+const SEEN_4: [[u32; 2]; 2] = [[409, 410], [410, 411]];
+/// Pale blue of the round columns east of Ttukseom (#13306, #13310).
+const BLUE: u32 = 0xa3b9c4;
+/// Bare concrete of those at Sanggye.
+const GREY: u32 = 0xaaa79e;
+/// Radius of a round column, and half the front of a square one.
+pub(crate) const ROUND: f64 = 1.;
+const SQUARE: [f64; 2] = [1.16, 0.96];
+/// Half the side of a column west of Seongsu.
+const PORTAL: f64 = 0.85;
+/// How far from its column a head tapers, and an arch.
+const RUN: f64 = 3.;
+const CHAMFER: f64 = 1.;
+/// From the middle of an arch to its legs, and half the front and side of one.
+const LEG: [f64; 3] = [3., 0.73, 0.95];
+/// Room for the traffic below, as for `rail_crosshead`.
+const HEADROOM: f64 = 4.8;
+/// A foot is painted where a carriageway comes this near to its middle.
+const NEAR: f64 = 3.5;
+/// Bottom and top of the paint above the ground, and how far off it is drawn.
+const PAINT: [f64; 2] = [0.4, 2.3];
+const FAR: f64 = 160.;
+/// From the first row of the junction on, the portals reach over the street
+/// up to this row. Further west the roads part.
+const PORTALS: usize = 54;
+
+/// The stretch of `SEEN` or `SEEN_4` around `d`.
+fn seen(c: &Course, d: f64) -> Option<[u32; 2]> {
+    let list = match &*c.line.code {
+        "K2" => &SEEN[..],
+        "K4" => &SEEN_4[..],
+        _ => return None,
+    };
+    let p = c.before(d);
+    let q = c.stations.get(p.index + 1)?;
+    let (p, q) = (p.stop.code.parse::<u32>().ok()?, q.stop.code.parse::<u32>().ok()?);
+    list.iter().copied().find(|s| *s == [p, q] || *s == [q, p])
+}
+fn round(c: &Course, d: f64) -> bool {
+    seen(c, d).is_some_and(|s| s == [210, 211] || SEEN_4.contains(&s))
+}
+/// Whether the column at `d` is round.
+pub(crate) fn round_pier(c: &Course, d: f64) -> bool {
+    !WEB_LOOK && round(c, d)
+}
+pub(crate) fn round_color(c: &Course) -> u32 {
+    if c.line.code == "K4" { GREY } else { BLUE }
+}
+
+/// A beam on one or two columns whose underside falls towards each of them.
+#[derive(Clone, Debug)]
+struct Head {
+    /// Middle of its top over the first column.
+    at: Vector3,
+    /// The way it runs, in the plan.
+    across: [f64; 2],
+    /// Columns and ends, along `across`, and half the width of a column.
+    posts: Vec<f64>,
+    ends: [f64; 2],
+    wide: f64,
+    /// Height at the tip and what is added at a column.
+    depth: f64,
+    drop: f64,
+    /// Half its width along the track.
+    half: f64,
+    /// How far from its columns it tapers.
+    run: f64,
+}
+impl Head {
+    fn point(&self, r: f64, y: f64, t: f64) -> Vector3 {
+        let [x, z] = self.across;
+        v3(self.at.x + x * r - z * t, self.at.y + y, self.at.z + z * r + x * t)
+    }
+    fn low(&self) -> f64 {
+        self.at.y - self.depth - self.drop
+    }
+    /// Places along the beam and its height there.
+    fn profile(&self) -> Vec<[f64; 2]> {
+        let [lo, hi] = self.ends;
+        let height = |u: f64| self.depth + self.drop * js::max(0., 1. - u / self.run);
+        let mut out = vec![];
+        for (i, &post) in self.posts.iter().enumerate() {
+            let [left, right] = [js::max(lo, post - self.wide), js::min(hi, post + self.wide)];
+            // Two tapers meet half way between the columns.
+            let from = if i == 0 { lo } else { (self.posts[i - 1] + post) / 2. };
+            let to = self.posts.get(i + 1).map_or(hi, |next| (post + next) / 2.);
+            let before = js::max(0., left - from);
+            let after = js::max(0., to - right);
+            if before > self.run {
+                out.push([from, self.depth]);
+            }
+            let (u, v) = (js::min(before, self.run), js::min(after, self.run));
+            out.extend([[left - u, height(u)], [left, height(0.)], [right, height(0.)], [right + v, height(v)]]);
+            if after > self.run {
+                out.push([to, self.depth]);
+            }
+        }
+        out
+    }
+    /// Whether lorries pass below it.
+    fn roomy(&self, land: Option<&VergeLand>) -> bool {
+        let Some(ground) = land.and_then(|l| l.ground.as_ref()) else { return true };
+        let [lo, hi] = self.ends;
+        [lo, (lo + hi) / 2., hi].iter().all(|r| {
+            let p = self.point(*r, 0., 0.);
+            self.low() - ground(p.x, p.z) >= HEADROOM
+        })
+    }
+    /// Whether a lower road of the junction passes too close below it.
+    fn blocked(&self, row: &Row) -> bool {
+        let [lo, hi] = self.ends;
+        // The top lies 1.5 m below the rail of its own road.
+        row.iter().filter(|q| q[1] < self.at.y + 1.).any(|q| {
+            let r = (q[0] - self.at.x) * self.across[0] + (q[2] - self.at.z) * self.across[1];
+            r > lo - 1.9 && r < hi + 1.9 && self.low() < q[1] + 6.8
+        })
+    }
+    fn draw(&self, b: &Batch, color: u32) {
+        let line = self.profile();
+        let [x, z] = self.across;
+        let h = self.half;
+        for w in line.windows(2) {
+            let [[r, p], [s, q]] = [w[0], w[1]];
+            if s - r < 0.01 {
+                continue;
+            }
+            for way in [-1., 1.] {
+                let t = way * h;
+                face(b, [self.point(r, 0., t), self.point(s, 0., t), self.point(s, -q, t), self.point(r, -p, t)], v3(-z * way, 0., x * way), color);
+            }
+            face(b, [self.point(r, -p, -h), self.point(s, -q, -h), self.point(s, -q, h), self.point(r, -p, h)], v3(0., -1., 0.), color);
+        }
+        let [lo, hi] = [line[0], line[line.len() - 1]];
+        for ([r, y], way) in [(lo, -1.), (hi, 1.)] {
+            face(b, [self.point(r, 0., -h), self.point(r, 0., h), self.point(r, -y, h), self.point(r, -y, -h)], v3(x * way, 0., z * way), color);
+        }
+        face(b, [self.point(lo[0], 0., -h), self.point(hi[0], 0., -h), self.point(hi[0], 0., h), self.point(lo[0], 0., h)], v3(0., 1., 0.), color);
+    }
+}
+/// A quad that is seen from the side of `out`.
+fn face(b: &Batch, [p, q, r, s]: [Vector3; 4], out: Vector3, color: u32) {
+    let (u, v) = ([r.x - p.x, r.y - p.y, r.z - p.z], [s.x - q.x, s.y - q.y, s.z - q.z]);
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if n[0] * out.x + n[1] * out.y + n[2] * out.z < 0. {
+        b.quad(Mat::CEMENT, p, s, r, q, color, 2.);
+    } else {
+        b.quad(Mat::CEMENT, p, q, r, s, color, 2.);
+    }
+}
+
+/// Paint around the foot of a column at `x`, `z`, if traffic passes beside it.
+/// `half` is half its size across and along the track, `None` a round one, and
+/// `top` the height where it ends.
+fn paint(b: &Batch, x: f64, z: f64, top: f64, across: [f64; 2], half: Option<[f64; 2]>) {
+    if !WITH_STREETS {
+        return;
+    }
+    let Some(land) = verge_land(&b.course) else { return };
+    let (Some(ground), Some(clear)) = (&land.ground, &land.rail_pier_clear) else { return };
+    if clear(x, z, NEAR) || land.water.as_ref().is_some_and(|wet| wet(x, z)) {
+        return;
+    }
+    let y = ground(x, z);
+    let [low, high] = PAINT;
+    if top < y + high + 0.3 {
+        return;
+    }
+    ranged(b, v3(x, y, z), "Pier paint", [0., FAR], |b| {
+        let key = finish(&b.kit, Tile::Hazard);
+        let Some([wide, deep]) = half else {
+            let size = 2. * ROUND + 0.05;
+            b.solid(&UNITS.pillar, key, x, y + (low + high) / 2., z, size, high - low, size, WHITE, 0.);
+            return;
+        };
+        let [ax, az] = across;
+        for (n, out, side) in [([ax, az], wide, deep), ([-ax, -az], wide, deep), ([-az, ax], deep, wide), ([az, -ax], deep, wide)] {
+            // To the right along the face, as seen from outside.
+            let u = [n[1], -n[0]];
+            let corner = |s: f64, h: f64| {
+                let p = v3(x + n[0] * (out + 0.02) + u[0] * s, y + h, z + n[1] * (out + 0.02) + u[1] * s);
+                // Four stripes to a picture, which rise by one in its height.
+                (p, [s / 3.2, h / 0.8])
+            };
+            b.quad_uv(key, [corner(-side, low), corner(side, low), corner(side, high), corner(-side, high)], WHITE);
+        }
+    });
+}
+
+/// Under the crosshead that `rail_viaduct` has laid at `d` from `ends[0]` to
+/// `ends[1]` of the line `x`. `platform` is the station above.
+pub(crate) fn pier(b: &Batch, d: f64, x: f64, posts: &[f64], ends: [f64; 2], soffit: f64, platform: Option<&Platform>) {
+    if !WEB_LOOK {
+        under(b, d, x, posts, ends, soffit, platform);
+    }
+}
+fn under(b: &Batch, d: f64, x: f64, posts: &[f64], ends: [f64; 2], soffit: f64, platform: Option<&Platform>) {
+    let c = &*b.course;
+    // The paint goes on below the platforms of Dangsan (#41174) and Nowon (#21392).
+    if seen(c, d).is_none() && platform.is_none_or(|p| !matches!(&*p.stop.code, "237" | "411")) {
+        return;
+    }
+    let (p, q) = (b.coord(d, x, soffit), b.coord(d, x + 1., soffit));
+    let across = [q.x - p.x, q.z - p.z];
+    // Below a platform the columns stay square.
+    let round = platform.is_none() && round(c, d);
+    if platform.is_none() {
+        let wide = if round { ROUND } else { SQUARE[0] };
+        let at = v3(p.x, p.y + 0.02, p.z);
+        let head = Head { at, across, posts: posts.to_vec(), ends, wide, depth: 0.05, drop: 0.92, half: 1.06, run: RUN };
+        if head.roomy(verge_land(c).as_deref()) {
+            head.draw(b, 0xbdb9b2);
+        }
+    }
+    // Seongsu has paint of its own, and none was seen below Buramsan.
+    if platform.is_none_or(|p| !matches!(&*p.stop.code, "211" | "409")) {
+        for r in posts {
+            paint(b, p.x + across[0] * r, p.z + across[1] * r, p.y, across, (!round).then_some(SQUARE));
+        }
+    }
+}
+
+/// Column, head and portal of road `k` at row `i` west of Seongsu, in place of
+/// the plain ones. `stands` tells which roads have a column in this row. False
+/// where the plain ones stay.
+pub(crate) fn junction_bent(b: &Batch, junction: &Junction, k: usize, i: usize, stands: &dyn Fn(usize) -> bool) -> bool {
+    if WEB_LOOK || junction.yard.is_some() {
+        return false;
+    }
+    bent(b, junction, k, i, stands);
+    true
+}
+fn bent(b: &Batch, junction: &Junction, k: usize, i: usize, stands: &dyn Fn(usize) -> bool) {
+    let land = verge_land(&b.course);
+    let [x, y, z, _] = junction.rows[i][k];
+    let across = right(&junction.rows, k, i);
+    let ground = land.as_ref().and_then(|l| l.ground.as_ref());
+    let foot = ground.map_or_else(|| b.course.surface_level(junction.start + junction.sign * i as f64 * 5.), |g| g(x, z)) - 1.;
+    let top = y - 1.6;
+    b.block(Mat::SEOUL_PIER, x, (top + foot) / 2., z, 2. * PORTAL, top - foot, 2. * PORTAL, 0xa6a399, js::atan2(-across[1], across[0]));
+    paint(b, x, z, top, across, Some([PORTAL; 2]));
+    for mut head in heads(&junction.rows, k, i, stands) {
+        if !head.roomy(land.as_deref()) {
+            if head.posts.len() > 1 && k % 3 == 0 {
+                continue;
+            }
+            head.drop = 0.;
+        }
+        head.draw(b, 0xada99f);
+    }
+}
+/// Unit vector across road `k` at row `i`.
+fn right(rows: &[Row], k: usize, i: usize) -> [f64; 2] {
+    let (p, q) = (rows[i.saturating_sub(1)][k], rows[(i + 1).min(rows.len() - 1)][k]);
+    unit([p[2] - q[2], q[0] - p[0]])
+}
+fn unit([x, z]: [f64; 2]) -> [f64; 2] {
+    let n = js::hypot(&[x, z]);
+    [x / n, z / n]
+}
+/// What rests on the column of road `k`: its head, which the two main roads
+/// share, and the beam from a branch to the column of the main road beside it.
+fn heads(rows: &[Row], k: usize, i: usize, stands: &dyn Fn(usize) -> bool) -> Vec<Head> {
+    let row = &rows[i];
+    let at = |down: f64| v3(row[k][0], row[k][1] - down, row[k][2]);
+    let to = |j: usize| [row[j][0] - row[k][0], row[j][2] - row[k][2]];
+    let gap = |j: usize| js::hypot(&to(j));
+    let mut out = vec![];
+    let single = Head { at: at(1.5), across: right(rows, k, i), posts: vec![0.], ends: [-2.32, 2.32], wide: PORTAL, depth: 0.9, drop: 0.7, half: 1., run: RUN };
+    let twin = if k == 1 { 2 } else { 1 };
+    let shared = (k == 1 || k == 2) && js::abs(row[1][1] - row[2][1]) < 0.3 && gap(twin) > 2. && gap(twin) < 6.;
+    if !shared {
+        out.push(single);
+    } else if k == 1 {
+        out.push(Head { across: unit(to(2)), posts: vec![0., gap(2)], ends: [-2.32, gap(2) + 2.32], ..single });
+    }
+    if k == 0 || k == 3 {
+        let main = if k == 0 { 1 } else { 2 };
+        let (rise, long) = (row[main][1] - row[k][1], gap(main));
+        // Where the main road is already higher, its column goes on up from
+        // the beam (#13338).
+        if i < PORTALS && stands(main) && rise > -0.3 && rise < 3. && long > 4. && long < 13. {
+            let ends = [-PORTAL - 0.1, long + PORTAL + 0.1];
+            out.push(Head { at: at(1.52), across: unit(to(main)), posts: vec![0., long], ends, wide: PORTAL, depth: 1., drop: 0.8, half: 0.92, run: RUN });
+        }
+    }
+    for head in &mut out {
+        if head.blocked(row) {
+            head.drop = 0.;
+        }
+    }
+    out
+}
+
+/// Two square legs and the beam with cut corners between them, in place of the
+/// round columns under the lower deck north of the river. `base` is the foot
+/// below the rail. False where the round ones stay.
+pub(crate) fn arch(b: &Batch, d: f64, middle: f64, base: f64) -> bool {
+    !WEB_LOOK && arched(b, d, middle, base)
+}
+fn arched(b: &Batch, d: f64, middle: f64, base: f64) -> bool {
+    let [reach, wide, deep] = LEG;
+    // The crosshead above ends at -3.22 m.
+    let (at, q) = (b.coord(d, middle, -3.2), b.coord(d, middle + 1., -3.2));
+    let across = [q.x - at.x, q.z - at.z];
+    let head = Head { at, across, posts: vec![-reach, reach], ends: [-reach - wide, reach + wide], wide, depth: 0.45, drop: 0.85, half: deep, run: CHAMFER };
+    if !head.roomy(verge_land(&b.course).as_deref()) {
+        return false;
+    }
+    for x in [-reach, reach] {
+        b.box_(Mat::COLUMN, d, middle + x, (base - 3.) / 2., 2. * wide, -base - 3., 2. * deep, 0xa5a196);
+    }
+    head.draw(b, 0xa5a196);
+    true
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::scene::seongsu::{junction_piers, stands};
+    use crate::scene::verge::set_verge_land;
+    use crate::seoul::network::{Database, departure};
+    use crate::seoul::seongsu::seongsu_cell;
+    use std::sync::{Arc, LazyLock};
+
+    /// The lines ask it again for the roads of others, so it stays.
+    static DATA: LazyLock<Arc<Database>> = LazyLock::new(|| Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap());
+
+    pub(in super::super) fn courses(line: &str) -> [Arc<Course>; 2] {
+        let db = &*DATA;
+        [1., -1.].map(|dir| {
+            let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(db, line, start, dir, None, None);
+            Arc::new(Course::new(&plan.line, dir, &tracks))
+        })
+    }
+    /// Level ground with a carriageway `gap` metres off.
+    pub(in super::super) fn flat(level: f64, gap: f64) -> VergeLand {
+        VergeLand {
+            planting_clear: Box::new(|_, _, _| true),
+            ground: Some(Box::new(move |_, _| level)),
+            rail_pier_clear: Some(Box::new(move |_, _, r| r < gap)),
+            water: None,
+            roof_at: None,
+            street: None,
+            yard: None,
+            joins: None,
+        }
+    }
+    /// The middle of the stretch between two stations.
+    fn between(c: &Course, codes: [&str; 2]) -> f64 {
+        let pair = c.stations.windows(2).find(|w| codes.iter().all(|k| w.iter().any(|s| s.stop.code == *k)));
+        pair.map(|w| (w[0].d + w[1].d) / 2.).unwrap()
+    }
+
+    /// Every head rests on piers that were there before, a portal spans the
+    /// street, and nothing that hangs lower than before reaches a train.
+    #[test]
+    fn heads_rest_on_the_piers_and_clear_the_trains() {
+        for c in ["K2", "K2S"].into_iter().flat_map(courses) {
+            let junction = seongsu_cell(&c, 0., c.length).unwrap();
+            let feet = junction_piers(&c, 0., c.length);
+            let mut portals = 0;
+            for (i, row) in junction.rows.iter().enumerate().take(junction.rows.len() - 1) {
+                for k in (0..4).filter(|k| stands(&junction, *k, i)) {
+                    for head in heads(&junction.rows, k, i, &|k| stands(&junction, k, i)) {
+                        for r in &head.posts {
+                            let p = head.point(*r, 0., 0.);
+                            assert!(feet.iter().any(|f| js::hypot(&[f[0] - p.x, f[1] - p.z]) < 0.01), "{} {i} {k}", c.line.code);
+                        }
+                        portals += usize::from(k % 3 == 0 && head.posts.len() == 2);
+                        for [r, y] in head.profile().into_iter().filter(|_| head.drop > 0.) {
+                            let p = head.point(r, -y, 0.);
+                            let near = row.iter().filter(|q| js::hypot(&[q[0] - p.x, q[2] - p.z]) < 1.9);
+                            assert!(near.into_iter().all(|q| p.y < q[1] - 0.3 || p.y > q[1] + 6.), "{} {i} {k}", c.line.code);
+                        }
+                    }
+                }
+            }
+            assert!(portals >= 2, "{} {} {portals}", c.line.code, c.dir);
+        }
+    }
+    #[test]
+    fn a_head_is_deepest_at_its_columns() {
+        let head = Head { at: v3(0., 20., 0.), across: [1., 0.], posts: vec![0., 9.], ends: [-1.7, 13.], wide: 1., depth: 0.9, drop: 0.7, half: 1., run: RUN };
+        let line = head.profile();
+        assert!(line.windows(2).all(|w| w[1][0] >= w[0][0] - 1e-9), "{line:?}");
+        assert!(js::abs(line[0][0] - head.ends[0]) < 1e-9 && js::abs(line[line.len() - 1][0] - head.ends[1]) < 1e-9);
+        let deepest = line.iter().map(|p| p[1]).fold(0., js::max);
+        for [r, y] in line {
+            assert!((js::abs(y - deepest) < 1e-9) == head.posts.iter().any(|p| js::abs(js::abs(r - p) - 1.) < 1e-9), "{r} {y}");
+        }
+    }
+    #[test]
+    fn only_the_stretches_that_were_seen_change() {
+        for c in courses("K2") {
+            assert!(round(&c, between(&c, ["210", "211"])));
+            for codes in [["211", "212"], ["212", "213"], ["236", "237"]] {
+                let d = between(&c, codes);
+                assert!(seen(&c, d).is_some() && !round(&c, d));
+            }
+            assert!(seen(&c, between(&c, ["237", "238"])).is_none() && seen(&c, between(&c, ["213", "214"])).is_none());
+        }
+        for c in courses("K4") {
+            for codes in [["409", "410"], ["410", "411"]] {
+                let d = between(&c, codes);
+                assert!(seen(&c, d).is_some() && round(&c, d) && round_color(&c) != BLUE);
+            }
+            assert!(seen(&c, between(&c, ["411", "412"])).is_none());
+        }
+        for c in ["K2S", "K7"].into_iter().flat_map(courses) {
+            assert!(js::range(0., c.length / 500.).all(|i| seen(&c, i * 500.).is_none()));
+        }
+    }
+    /// A foot is painted beside a carriageway alone, in one draw that ends.
+    #[test]
+    fn paint_needs_a_road_beside_it() {
+        for (gap, painted) in [(2., usize::from(WITH_STREETS)), (9., 0)] {
+            let [c, _] = courses("K2");
+            let d = between(&c, ["212", "213"]);
+            let level = c.frame(d).y - 12.;
+            set_verge_land(&c, flat(level, gap));
+            let b = Batch::new(&c, &Surfaces::open(), "viaduct");
+            under(&b, d, 0., &[0.], [-4.5, 4.5], -2.45, None);
+            let draws = b.finish().draws;
+            assert_eq!(draws.iter().filter(|d| d.range.is_none()).count(), 1);
+            assert_eq!(draws.iter().filter(|d| d.range.as_ref().is_some_and(|r| r.far <= FAR)).count(), painted);
+        }
+    }
+    /// The legs of an arch stand where the round columns did, and its beam
+    /// stays between them, below the crosshead. A low deck keeps the columns.
+    #[test]
+    fn an_arch_keeps_the_places_of_the_columns() {
+        let [c, _] = courses("K7");
+        let d = between(&c, ["728", "729"]);
+        let b = Batch::new(&c, &Surfaces::open(), "arch");
+        assert!(arched(&b, d, 1.93, -12.));
+        let places = [1.93 - 3., 1.93 + 3.].map(|x| b.coord(d, x, 0.));
+        let draws = b.finish().draws;
+        let legs: Vec<_> = draws.iter().filter(|d| d.material == Mat::SEOUL_PIER).flat_map(|d| &d.instances).collect();
+        assert_eq!(legs.len(), 2);
+        for (leg, p) in legs.into_iter().zip(places) {
+            assert!(js::hypot(&[f64::from(leg.columns[3][0]) - p.x, f64::from(leg.columns[3][2]) - p.z]) < 0.05);
+        }
+        for (height, stands) in [(20., true), (6., false)] {
+            set_verge_land(&c, flat(c.frame(d).y - height, 9.));
+            assert_eq!(arched(&Batch::new(&c, &Surfaces::open(), "arch"), d, 1.93, -12.), stands);
+        }
+    }
+}

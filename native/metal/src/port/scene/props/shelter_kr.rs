@@ -16,7 +16,8 @@ pub(super) fn made(full: bool, near: bool) -> &'static Made {
 }
 
 pub fn dress(b: &Batch, p: Vector3, yaw: f64, full: bool) {
-    add_detail(b, p, "bus shelter", |b, lod| made(full, lod == Lod::Near).put(b, p, yaw));
+    // All of it is under the roof.
+    weathered::add_dry(b, p, "bus shelter", |b, lod| made(full, lod == Lod::Near).put(b, p, yaw));
 }
 
 fn build(full: bool, near: bool) -> Made {

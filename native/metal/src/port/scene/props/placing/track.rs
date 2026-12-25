@@ -10,6 +10,7 @@ use crate::model::Range;
 use crate::scene::gwangun_verge::gwangun_cover;
 use crate::scene::other_lines::line_beside;
 use crate::scene::rail_ground::{Axis, rail_decks, shoulder_level};
+use crate::scene::rail_signals::places::mast;
 use crate::scene::sindap_bank::banked;
 use crate::scene::stations::neighbour::{neighbour_roads, road_beside};
 use crate::scene::stations::pungsan::stone_cut;
@@ -22,7 +23,7 @@ use crate::scene::wayside_plan::{BeaconKind, SignalRole, WaysidePlan, WaysideSit
 
 /// From the outermost track centre to the middle of the trough. The masts
 /// stand inside of it and the shoulder ends at 3.06 m.
-const LINE: f64 = 2.84;
+pub(super) const LINE: f64 = 2.84;
 /// Level of the shoulder there, below the rail.
 pub(super) const GROUND: f64 = -0.46;
 /// Half the depth of the deepest thing there, the relay case.
@@ -85,7 +86,7 @@ fn carried(c: &Course, d: f64, side: f64, outer: Axis, off: f64, foot: f64) -> b
 
 /// Whether nothing on rails, no platform, bridge, street or wall needs the place
 /// `off` from the outermost track, and the shoulder reaches under it.
-fn free(b: &Batch, d: f64, side: f64, outer: Axis, off: f64, foot: f64) -> bool {
+pub(super) fn free(b: &Batch, d: f64, side: f64, outer: Axis, off: f64, foot: f64) -> bool {
     let c = &*b.course;
     let x = outer(d) + side * off;
     let st = c.nearest(d);
@@ -106,6 +107,17 @@ fn free(b: &Batch, d: f64, side: f64, outer: Axis, off: f64, foot: f64) -> bool 
     }) && carried(c, d, side, outer, off, foot)
 }
 
+/// Whether a line has concrete troughs along its banks. On the Gyeonggang Line
+/// the stones end in the grass on both sides (y1SC3C0GhiI 1119, 2205-2217 and
+/// 2460 s), so its cases and boxes stand there alone.
+pub(crate) fn ducted(c: &Course) -> bool {
+    #[cfg(test)]
+    if super::super::BARE.get() {
+        return true;
+    }
+    c.line.code != "Kh"
+}
+
 /// The shoulder on one `side` between `a` and `z`, beside the outermost track
 /// there. False on the side without the cables, which keeps its plain drain.
 pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool {
@@ -124,10 +136,11 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
         let x = outer(d) + side * LINE;
         if d >= a && free(b, d, side, outer, LINE, GROUND) {
             // A case takes the place of one length of the trough.
-            let at = signal_in(c, d - TROUGH / 2., d + TROUGH / 2.);
+            let at = case_at(c, d);
             let kind = if at { Trackside::RelayCase } else { Trackside::Trough };
             let turned = if at && side * c.layout_sign(d) > 0. { js::PI } else { 0. };
-            if !(at && super::lineside::cases(b, d, |d| along_track(b, d, x, GROUND, turned))) {
+            let cased = at && super::lineside::cases(b, d, |d| along_track(b, d, x, GROUND, turned));
+            if !cased && (at || ducted(c)) {
                 mesh(kind, Lod::Mid).set(b, &along_track(b, d, x, GROUND, turned));
             }
             // The coil between the rails is wired to a box behind the trough.
@@ -142,8 +155,8 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
     true
 }
 /// From the trough to the box, on the slope that begins there.
-const BEHIND: f64 = 0.5;
-const SLOPE: f64 = -0.74;
+pub(super) const BEHIND: f64 = 0.5;
+pub(super) const SLOPE: f64 = -0.74;
 
 /// A pipe rail where the path beside the trough comes up to a bridge, over
 /// the last `RUN` metres of the bank. The length is an estimate.
@@ -180,15 +193,30 @@ fn lettered(b: &Batch, d: f64, x: f64, foot: f64, kind: Trackside) -> bool {
     mesh(kind, Lod::Mid).set(b, along_track(b, d, x, foot, 0.).multiply(*Matrix4::new().make_rotation_y(-js::PI / 2.)));
     true
 }
-fn coil_in(c: &Course, a: f64, z: f64) -> bool {
+pub(super) fn coil_in(c: &Course, a: f64, z: f64) -> bool {
     WaysidePlan::of(c).sites_in(a, z).iter().any(|s| matches!(s, WaysideSite::Beacon(b) if b.kind == BeaconKind::Ats && !b.reverse))
+}
+/// Whether the case of a signal takes the place of the length at `d`: the one the
+/// signal is in or, where a mast has its concrete there, the next one on that side.
+fn case_at(c: &Course, d: f64) -> bool {
+    /// The pair of `lineside` reaches this far past what `mast` asks.
+    const PAIR: f64 = 0.3;
+    let held = |d: f64| mast(c, d - PAIR) || mast(c, d + PAIR);
+    let half = TROUGH / 2.;
+    if held(d) {
+        return false;
+    }
+    let (before, after) = (d - TROUGH, d + TROUGH);
+    signal_in(c, d - half, d + half)
+        || held(before) && signal_in(c, before, before + half)
+        || held(after) && signal_in(c, after - half, after)
 }
 fn signal_in(c: &Course, a: f64, z: f64) -> bool {
     WaysidePlan::of(c).sites_in(a, z).iter().any(|s| matches!(s, WaysideSite::Signal(h) if h.role != SignalRole::Circuit))
 }
 
 /// +X runs along the track and climbs with it, +Z points to its right.
-fn along_track(b: &Batch, d: f64, x: f64, y: f64, turned: f64) -> Matrix4 {
+pub(super) fn along_track(b: &Batch, d: f64, x: f64, y: f64, turned: f64) -> Matrix4 {
     let [p, q] = [-0.5, 0.5].map(|s| b.coord(d + s, x, y));
     let run = *q.clone().sub(p).normalize();
     let right = *Vector3::default().cross_vectors(run, v3(0., 1., 0.)).normalize();
@@ -232,5 +260,73 @@ fn banded(b: &Batch, center: Vector3, kind: Trackside, pose: &Matrix4) {
             draw.range = Some(Range { center, near, far, hysteresis: 0. });
         }
         b.append(model);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::model::Shape;
+    use crate::scene::way::track_section;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+    use std::sync::Arc;
+
+    /// The sections of a stretch have the trough beside the Gyeongchun Line and
+    /// none beside the Gyeonggang Line. Each stretch lies on a bank.
+    #[test]
+    fn the_gyeonggang_line_has_no_trough() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let trough = mesh(Trackside::Trough, Lod::Mid);
+        for (line, there) in [("Kh", false), ("Kf", true)] {
+            let (plan, tracks) = departure(&data, line, 0, 1., None, None);
+            let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+            let kit = Surfaces::open();
+            let mut banks = 0;
+            let mut found = 0;
+            for i in 0..(c.length / 60.) as usize {
+                let [a, z] = [i, i + 1].map(|i| i as f64 * 60.);
+                let b = Batch::new(&c, &kit, "");
+                let side = cable_side(&c, (a + z) / 2.);
+                let outer = |d: f64| crate::scene::way::outer_axis(&c, d, side);
+                let clear = [a, (a + z) / 2., z].iter().all(|d| free(&b, *d, side, &outer, LINE, GROUND));
+                if !clear || banks == 20 {
+                    continue;
+                }
+                banks += 1;
+                let model = track_section(&c, &kit, a, z).model;
+                let units = model.draws.iter().filter(|d| matches!(&d.shape, Shape::Standard(shape) if trough.first(shape)));
+                found += units.map(|d| d.instances.len()).sum::<usize>();
+            }
+            println!("{line}: {found} lengths in {banks} sections");
+            assert!(banks > 0 && (found > 0) == there, "{line}");
+        }
+    }
+
+    /// No case stands in the concrete of a mast, and no signal goes without one.
+    #[test]
+    fn cases_keep_off_the_masts() {
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for line in ["K1", "Kc", "Kf"] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let (mut cases, mut moved) = (0, 0);
+                for n in 2..(c.length / TROUGH) as usize - 2 {
+                    let d = (n as f64 + 0.5) * TROUGH;
+                    if case_at(&c, d) {
+                        cases += 1;
+                        assert!(!mast(&c, d), "{line} {dir:+} {d}");
+                    } else if signal_in(&c, d - TROUGH / 2., d + TROUGH / 2.) {
+                        moved += 1;
+                        assert!(case_at(&c, d - TROUGH) || case_at(&c, d + TROUGH), "{line} {dir:+} {d} has no case");
+                    }
+                }
+                println!("{line} {dir:+}: {cases} cases, {moved} beside a mast");
+                assert!(cases > 10 && moved < cases, "{line} {dir:+} {cases} {moved}");
+            }
+        }
     }
 }

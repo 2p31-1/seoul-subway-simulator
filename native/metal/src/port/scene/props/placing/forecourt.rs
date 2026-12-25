@@ -13,9 +13,14 @@ use super::super::Frame;
 use super::super::form::{Form, GLOSSY, MATTE, METAL};
 use super::super::square_kr::{self, Stand};
 use super::super::street_kr::{Street, mesh, mesh_of};
+use super::sites::WITH_STREETS;
+use super::sites_l1::{DOORS, Door, bin};
+use super::sites_metro::{self, Extra, METRO};
 use super::*;
+use crate::geom::Matrix4;
 use crate::material::Mat;
 use crate::model::Range;
+use crate::scene::avenue_trees::LEAVES;
 use crate::scene::geometry::random;
 use crate::scene::land::Land;
 use crate::scene::seoul_facades::{FOLIAGE, tree};
@@ -23,7 +28,7 @@ use crate::scene::subway_entrances::{Entry, entrances as every_exit};
 use std::sync::LazyLock;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Thing {
+pub(super) enum Thing {
     /// This many bays of a roof over bicycles, side by side.
     Rack(u32),
     /// The same number under a dark flat roof.
@@ -51,8 +56,16 @@ enum Thing {
     Trough,
     /// A round bench with a back, about a tree.
     Ring,
-    /// A wide bowl on a foot and its colour. Only the pale ones are planted.
+    /// A wide bowl on a foot and its colour. The copper ones are not planted.
     Bowl(u32),
+    /// A block of granite and its colour, turned by an eighth.
+    Cube(u32),
+    /// A steel post.
+    Post,
+    /// A street bin and the colour of its round top.
+    Bin(u32),
+    /// What stands around the exits of underground stations.
+    Metro(Extra),
 }
 use Thing::*;
 
@@ -73,12 +86,16 @@ impl Thing {
             Trough => Stand::Trough.half(),
             Ring => [1.12, 1.12],
             Bowl(_) => [0.58, 0.58],
+            Cube(_) => [0.72, 0.72],
+            Post => [0.12, 0.12],
+            Bin(_) => [0.3, 0.25],
+            Metro(extra) => extra.half(),
         }
     }
 }
 /// Where the front of a thing looks.
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Look {
+pub(super) enum Look {
     /// The way people leave the exit.
     Out,
     /// To the right of somebody who looks at the door.
@@ -95,11 +112,11 @@ impl Look {
 /// A thing, the metres from the middle of the door to its middle, to the
 /// right of somebody who looks at the door and out from it, and its front.
 /// Beside the house the way out is negative.
-type Spot = (Thing, f64, f64, Look);
-struct Square {
-    station: &'static str,
-    exit: &'static str,
-    spots: &'static [Spot],
+pub(super) type Spot = (Thing, f64, f64, Look);
+pub(super) struct Square {
+    pub(super) station: &'static str,
+    pub(super) exit: &'static str,
+    pub(super) spots: &'static [Spot],
 }
 const DARK: u32 = 0x45403c;
 const CREAM: u32 = 0xd8c9ae;
@@ -189,6 +206,12 @@ static SQUARES: &[Square] = &[
     Square { station: "영종", exit: "1", spots: &[(Gallery, -7., 3., Look::Out)] },
 ];
 
+/// The squares of both tables. The switch of the street stations takes away
+/// those of the underground ones too.
+fn squares() -> impl Iterator<Item = &'static Square> {
+    SQUARES.iter().chain(METRO.iter().filter(|_| WITH_STREETS))
+}
+
 /// On the ground before an entrance: the place `right` and `out` of its door.
 fn before(e: &Entry, right: f64, out: f64) -> [f64; 2] {
     let (s, c) = js::sin_cos(e.yaw);
@@ -202,12 +225,29 @@ fn of_spot(e: &Entry, &(_, right, out, look): &Spot, u: f64, v: f64) -> [f64; 2]
 }
 /// The middles of the parts of a thing, each on ground of its own.
 fn parts(thing: Thing) -> impl Iterator<Item = f64> {
-    let n = if let Rack(n) | Shed(n) | Hood(n) | Banded(n) = thing { n } else { 1 };
-    (0..n).map(move |i| (f64::from(i) - f64::from(n - 1) / 2.) * BAY)
+    let (n, bay) = match thing {
+        Rack(n) | Shed(n) | Hood(n) | Banded(n) => (n, BAY),
+        Metro(extra) => extra.row(),
+        _ => (1, 0.),
+    };
+    (0..n).map(move |i| (f64::from(i) - f64::from(n - 1) / 2.) * bay)
+}
+/// The door of the map, as an exit without any steps.
+fn at_door(d: &Door) -> Option<Entry> {
+    let first = every_exit().find(|e| e.station == d.station)?;
+    Some(Entry { x: d.at[0], z: d.at[1], yaw: d.yaw, length: 0., ..*first })
+}
+/// None when the streets of `sites_l1` are left bare.
+fn doors() -> impl Iterator<Item = &'static Door> {
+    DOORS.iter().filter(|_| WITH_STREETS)
 }
 /// Corners, edges and middle of the ground one part takes.
 fn footprint(thing: Thing) -> impl Iterator<Item = [f64; 2]> {
-    let [half, deep] = if let Rack(_) | Shed(_) | Hood(_) | Banded(_) = thing { Rack(1).half() } else { thing.half() };
+    let [half, deep] = match thing {
+        Rack(_) | Shed(_) | Hood(_) | Banded(_) => Rack(1).half(),
+        Metro(extra) => extra.one().half(),
+        _ => thing.half(),
+    };
     [-1., -0.5, 0., 0.5, 1.].into_iter().flat_map(move |i| [-1., 0., 1.].map(|j| [i * half, j * deep]))
 }
 
@@ -229,7 +269,9 @@ static ROOMS: LazyLock<Vec<Room>> = LazyLock::new(|| {
         };
         Room { at, right: way(1., 0.), front: way(0., 1.), half: spot.0.half() }
     };
-    SQUARES.iter().filter_map(|s| exit(s).map(|e| (s, e))).flat_map(|(s, e)| s.spots.iter().map(move |spot| room(e, spot))).collect()
+    let surveyed = squares().filter_map(|s| exit(s).map(|e| (s, e))).flat_map(|(s, e)| s.spots.iter().map(move |spot| room(e, spot)));
+    let more = doors().filter_map(|d| Some((d, at_door(d)?))).flat_map(|(d, e)| d.spots.iter().map(move |spot| room(&e, spot)));
+    surveyed.chain(more).collect()
 });
 /// Whether something of this radius would stand in or against a thing on a
 /// square. For trees, lamps and refuse, which come after the squares.
@@ -248,18 +290,81 @@ pub(crate) fn taken(x: f64, z: f64, radius: f64) -> bool {
     })
 }
 
+/// The steepest square a row of cycles follows.
+const STEEP: f64 = 0.25;
+/// Where one part stands: the ground at its middle, and how that rises to its
+/// right and to its front. Only a row of cycles asks for the slope.
+#[derive(Clone, Copy)]
+struct Seat {
+    at: Vector3,
+    rise: [f64; 2],
+}
+impl Seat {
+    fn of(e: &Entry, spot: &Spot, along: f64, level: impl Fn(f64, f64) -> f64) -> Self {
+        let y = |u: f64, v: f64| {
+            let [x, z] = of_spot(e, spot, along + u, v);
+            level(x, z)
+        };
+        let [x, z] = of_spot(e, spot, along, 0.);
+        let slope = |low: f64, high: f64, run: f64| js::max(-STEEP, js::min(STEEP, (high - low) / run));
+        let rise = match spot.0 {
+            Rack(_) | Shed(_) | Hood(_) | Banded(_) | Metro(Extra::Cycles(_)) => {
+                [slope(y(-1.5, 0.), y(1.5, 0.), 3.), slope(y(0., -0.9), y(0., 0.9), 1.8)]
+            }
+            _ => [0.; 2],
+        };
+        Self { at: v3(x, y(0., 0.), z), rise }
+    }
+    /// A thing `u` to the right and `v` to the front, upright but with its foot along the
+    /// slope. `turned` looks to the back.
+    fn pose(&self, yaw: f64, u: f64, v: f64, turned: bool) -> Matrix4 {
+        let (s, c) = js::sin_cos(yaw);
+        let ([right, front], way) = (self.rise, if turned { -1. } else { 1. });
+        let mut m = *Matrix4::new().make_basis(
+            v3(way * c, way * right, -way * s),
+            v3(0., 1., 0.),
+            v3(way * s, way * front, way * c),
+        );
+        m.set_position(self.at.x + c * u + s * v, self.at.y + right * u + front * v, self.at.z - s * u + c * v);
+        m
+    }
+}
+
+/// The most cycles of one row before an underground exit that are drawn in
+/// full, the ones nearest to the door. A full one costs three times the other.
+const CLOSE: usize = 5;
 /// How far off a planter still shows. Its tree would hang in the air alone.
 const FAR: f64 = 300.;
 
 /// What stands on the square of this exit. Anything on a road, a track, water,
-/// under a roof or in the way of an entrance is left out.
+/// a tactile strip, under a roof or in the way of an entrance is left out.
 pub(crate) fn square(b: &Batch, land: &dyn Land, e: &Entry) {
     #[cfg(test)]
     if super::super::BARE.get() {
         return;
     }
-    let Some(square) = SQUARES.iter().find(|s| s.station == e.station && s.exit == e.exit) else { return };
-    for spot in square.spots {
+    if let Some(square) = squares().find(|s| s.station == e.station && s.exit == e.exit) {
+        stand(b, land, e, square.spots);
+    }
+}
+/// The same before the doors of `sites_l1`. The exits of those stations are
+/// estimates and lie elsewhere, so their squares come with the first of them.
+pub(crate) fn street_doors(b: &Batch, land: &dyn Land, e: &Entry) {
+    #[cfg(test)]
+    if super::super::BARE.get() {
+        return;
+    }
+    for d in doors().filter(|d| d.station == e.station) {
+        if every_exit().find(|o| o.station == e.station).is_some_and(|o| std::ptr::eq(o, e))
+            && let Some(door) = at_door(d)
+        {
+            stand(b, land, &door, d.spots);
+        }
+    }
+}
+fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
+    let sparing = METRO.iter().any(|s| std::ptr::eq(s.spots, spots));
+    for spot in spots {
         let thing = spot.0;
         let free = |along: f64| {
             footprint(thing).all(|[u, v]| {
@@ -268,25 +373,23 @@ pub(crate) fn square(b: &Batch, land: &dyn Land, e: &Entry) {
                     && !land.water(x, z)
                     && !land.on_track(x, z, 0.5, 0.5, 0.)
                     && !at_entrance(x, z, 0.2)
+                    && !land.tactile(x, z, 0.1)
                     && land.roof_at(x, z) == f64::NEG_INFINITY
             })
         };
         let yaw = e.yaw + js::PI + spot.3.turn();
-        let places: Vec<Vector3> = parts(thing)
-            .filter(|u| free(*u))
-            .map(|u| {
-                let [x, z] = of_spot(e, spot, u, 0.);
-                let paved = land.paving(x, z);
-                v3(x, if paved.is_finite() { paved } else { land.ground(x, z) }, z)
-            })
-            .collect();
-        let Some(&middle) = places.get(places.len() / 2) else { continue };
+        let level = |x: f64, z: f64| {
+            let paved = land.paving(x, z);
+            if paved.is_finite() { paved } else { land.ground(x, z) }
+        };
+        let mut places: Vec<Seat> = parts(thing).filter(|u| free(*u)).map(|u| Seat::of(e, spot, u, level)).collect();
+        let Some(&Seat { at: middle, .. }) = places.get(places.len() / 2) else { continue };
         if thing == Planter {
             for (lod, near, far) in [(Lod::Near, 0., 25.), (Lod::Mid, 25., FAR)] {
                 let part = Batch::new(&b.course, &b.kit, "Station planter");
                 for p in &places {
-                    draw(&part, *p, yaw, seed(*p), lod, thing);
-                    grown(&part, *p, thing);
+                    draw(&part, p, yaw, seed(p.at), [lod; 2], thing);
+                    grown(&part, p.at, thing);
                 }
                 let mut model = part.finish();
                 for draw in &mut model.draws {
@@ -297,11 +400,18 @@ pub(crate) fn square(b: &Batch, land: &dyn Land, e: &Entry) {
             continue;
         }
         for p in &places {
-            grown(b, *p, thing);
+            grown(b, p.at, thing);
         }
+        if sparing {
+            let [x, z] = before(e, 0., 2.);
+            let off = |p: &Seat| js::hypot(&[p.at.x - x, p.at.z - z]);
+            places.sort_by(|p, q| off(p).total_cmp(&off(q)));
+        }
+        let each = if let Metro(_) = thing { 1 } else { 5 };
         add_detail(b, middle, "Station square", |b, lod: Lod| {
-            for p in &places {
-                draw(b, *p, yaw, seed(*p), lod, thing);
+            for (i, p) in places.iter().enumerate() {
+                let cycles = if sparing && i * each >= CLOSE { Lod::Mid } else { lod };
+                draw(b, p, yaw, seed(p.at), [lod, cycles], thing);
             }
         });
     }
@@ -318,7 +428,9 @@ fn grown(b: &Batch, p: Vector3, thing: Thing) {
     }
 }
 
-fn draw(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, thing: Thing) {
+/// `cycles` is the detail of those of the part, `lod` that of the rest.
+fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, [lod, cycles]: [Lod; 2], thing: Thing) {
+    let p = seat.at;
     let f = Frame::new(b, p, yaw);
     match thing {
         Rack(_) | Shed(_) | Hood(_) | Banded(_) => {
@@ -331,14 +443,14 @@ fn draw(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, thing: Thing) {
             if let Banded(_) = thing {
                 square_kr::mesh(Stand::Band, lod).put(b, p, yaw);
             }
-            mesh(Street::CycleRack, lod).put(b, f.at(0., 0., -0.45), yaw);
+            // The rack and the cycles are under it. The roof is level, they lie on the slope.
+            mesh(Street::CycleRack, lod).sheltered_at(b, &seat.pose(yaw, 0., -0.45, false), 0xffffff);
             // One place in five is free. The tints make the cycles of the
             // city into those of other people.
             for i in 0..5 {
                 if chance(seed, 30 + i, 0.8) {
                     let tint = [0xffffff, 0x8f9db8, 0xb87f78, 0x84898c][(seed >> (2 * i) & 3) as usize];
-                    let at = f.at((f64::from(i) - 2.) * 0.75, 0., 0.08);
-                    mesh(Street::Cycle, lod).scaled(b, at, yaw + js::PI, v3(1., 1., 1.), tint);
+                    mesh(Street::Cycle, cycles).sheltered_at(b, &seat.pose(yaw, (f64::from(i) - 2.) * 0.75, 0.08, true), tint);
                 }
             }
         }
@@ -365,12 +477,25 @@ fn draw(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, thing: Thing) {
         Planter => mesh_of("wooden planter", lod, planter).put(b, p, yaw),
         Trough => square_kr::mesh(Stand::Trough, lod).put(b, p, yaw),
         Ring => mesh_of("round bench", lod, ring).put(b, p, yaw),
-        Bowl(shell) => mesh_of(&format!("flower bowl {shell:x}"), lod, |f, near| bowl(f, near, shell)).put(b, p, yaw),
+        Bowl(shell) => {
+            mesh_of(&format!("flower bowl {shell:x}"), lod, |f, near| bowl(f, near, shell)).put(b, p, yaw);
+            if shell != COPPER {
+                // They come and go with the leaves of the street trees, and
+                // no two bowls turn the same side of the bed to the front.
+                let turn = yaw + f64::from(seed % 16) * js::PI / 8.;
+                mesh_of("flower bed", lod, flowers).clad(b, p, turn, if b.kit.has(LEAVES) { LEAVES } else { MATTE });
+            }
+        }
+        Cube(tint) => mesh_of(&format!("granite cube {tint:x}"), lod, |f, near| cube(f, near, tint)).put(b, p, yaw),
+        Post => mesh(Street::BollardSteel, lod).put(b, p, yaw),
+        Bin(dome) => mesh_of(&format!("street bin {dome:x}"), lod, |f, near| bin(f, near, dome)).put(b, p, yaw),
+        Metro(Extra::Cycles(n)) => sites_metro::cycle(b, &seat.pose(yaw, 0., 0., true), seed, cycles, n),
+        Metro(extra) => extra.draw(b, p, yaw, lod),
     }
 }
 
 /// How far the feet go on below the ground, for squares that slope.
-const FOOT: f64 = 0.3;
+pub(super) const FOOT: f64 = 0.3;
 
 /// One bay: two bent tubes behind the wheels and green panes over them.
 /// 2.3 m high, est.
@@ -467,6 +592,15 @@ fn map(f: &mut Form, near: bool) {
 fn stone(f: &mut Form, near: bool) {
     f.block(MATTE, 0xa39d92, [0., 0.225 - FOOT / 2., 0.], [0.88, 0.45 + FOOT, 0.42], if near { 0.025 } else { 0. });
 }
+/// 1 m square and 0.62 m high with a groove below the top, est. (#37572).
+fn cube(f: &mut Form, near: bool, tint: u32) {
+    let edge = if near { 0.012 } else { 0. };
+    f.at([0.; 3], js::PI / 4., |f| {
+        f.block(MATTE, tint, [0., 0.2 - FOOT / 2., 0.], [1., 0.4 + FOOT, 1.], edge);
+        f.block(MATTE, 0x3c3b39, [0., 0.415, 0.], [0.95, 0.03, 0.95], 0.);
+        f.block(MATTE, tint, [0., 0.525, 0.], [1., 0.19, 1.], edge);
+    });
+}
 /// 1.5 m square and 0.85 m high, est.
 fn planter(f: &mut Form, near: bool) {
     let (wood, dark) = (0x5f382c, 0x4b2b22);
@@ -512,10 +646,13 @@ fn bowl(f: &mut Form, near: bool, shell: u32) {
     f.turned(MATTE, foot, [0.; 3], &[(0.33, -FOOT), (0.33, 0.03), (0.18, 0.14), (0.2, 0.26)], sides);
     let side = [(0.18, 0.24), (0.38, 0.34), (0.5, 0.5), (0.55, 0.68), (0.55, 0.72), (0.49, 0.72), (0.49, 0.64)];
     f.turned(MATTE, shell, [0.; 3], &side, sides);
+    // Bare earth, which is all that is left in winter.
     f.turned(MATTE, 0x4d4034, [0.; 3], &[(0.485, 0.62), (0.485, 0.66)], sides);
-    if shell == COPPER {
-        return;
-    }
+}
+/// The plants of a bowl. Their red is stronger than their blue throughout, by
+/// which the shader of the leaves tells what falls.
+fn flowers(f: &mut Form, near: bool) {
+    let sides = if near { 20 } else { 10 };
     f.turned(MATTE, 0x587a3b, [0.; 3], &[(0.46, 0.64), (0.42, 0.76), (0.24, 0.86), (0., 0.89)], sides);
     if near {
         for i in 0..26 {
@@ -580,7 +717,7 @@ mod tests {
 
     #[test]
     fn things_keep_off_the_doors_and_each_other() {
-        for s in SQUARES {
+        for s in squares() {
             let e = entry(s);
             let mut taken: Vec<(usize, [f64; 2])> = vec![];
             for (i, spot) in s.spots.iter().enumerate() {
@@ -610,9 +747,58 @@ mod tests {
         }
     }
 
+    /// Both wheels of every cycle and the ends of its rack touch a square that slopes.
+    #[test]
+    fn cycles_stand_on_a_slope() {
+        struct Hill;
+        let height = |x: f64, z: f64| 5. + 0.09 * x - 0.07 * z;
+        impl Surface for Hill {
+            fn ground(&self, x: f64, z: f64) -> f64 {
+                5. + 0.09 * x - 0.07 * z
+            }
+        }
+        impl Land for Hill {
+            fn water(&self, _: f64, _: f64) -> bool {
+                false
+            }
+            fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+                false
+            }
+            fn rail_pier_clear(&self, _: f64, _: f64, _: f64, _: bool) -> bool {
+                true
+            }
+        }
+        for (station, least) in [("이촌", 30), ("인천논현", 12), ("주엽", 30)] {
+            let s = squares().find(|s| s.station == station).unwrap();
+            let b = batch();
+            square(&b, &Hill, entry(s));
+            let mut feet = 0;
+            for draw in &b.finish().draws {
+                let crate::model::Shape::Standard(shape) = &draw.shape else { continue };
+                let on = |kind: Street| [Lod::Near, Lod::Mid].iter().any(|lod| mesh(kind, *lod).first(shape));
+                let ends = if on(Street::Cycle) {
+                    [[0., -0.55], [0., 0.55]]
+                } else if on(Street::CycleRack) {
+                    [[-1.5, 0.], [1.5, 0.]]
+                } else {
+                    continue;
+                };
+                for m in draw.instances.iter().map(|i| i.matrix()) {
+                    for [x, z] in ends {
+                        let q = *v3(x, 0., z).apply_matrix4(m);
+                        // The matrices are of single precision.
+                        assert!(js::abs(q.y - height(q.x, q.z)) < 0.01, "{station}: {:.3} m", q.y - height(q.x, q.z));
+                        feet += 1;
+                    }
+                }
+            }
+            assert!(feet > least, "{station} {feet}");
+        }
+    }
+
     #[test]
     fn a_square_is_taken_where_its_things_stand() {
-        for s in SQUARES {
+        for s in squares() {
             let e = entry(s);
             for spot in s.spots {
                 let [half, deep] = spot.0.half();
@@ -661,6 +847,8 @@ mod tests {
             Ring,
             Bowl(CREAM),
             Bowl(COPPER),
+            Cube(CREAM),
+            Bin(CREAM),
         ];
         for thing in things {
             let [half, deep] = thing.half();
@@ -680,6 +868,10 @@ mod tests {
                     Trough => square_kr::mesh(Stand::Trough, lod),
                     Ring => mesh_of("round bench", lod, ring),
                     Bowl(shell) => mesh_of(&format!("flower bowl {shell:x}"), lod, |f, near| bowl(f, near, shell)),
+                    Cube(tint) => mesh_of(&format!("granite cube {tint:x}"), lod, |f, near| cube(f, near, tint)),
+                    Post => mesh(Street::BollardSteel, lod),
+                    Bin(dome) => mesh_of(&format!("street bin {dome:x}"), lod, |f, near| bin(f, near, dome)),
+                    Metro(_) => unreachable!("tested beside its table"),
                 };
                 let [low, high] = made.bounds();
                 assert!(low[0] >= -half && high[0] <= half && low[2] >= -deep && high[2] <= deep, "{thing:?} {low:?} {high:?}");
@@ -692,18 +884,93 @@ mod tests {
         assert!(1.5 + high[0].max(-low[0]) < BAY / 2. && 0.08 + high[2].max(-low[2]) <= 1.);
     }
 
+    /// From December to March the bowls stand with bare earth.
+    #[test]
+    fn flowers_leave_with_the_leaves_and_the_bowls_stay() {
+        use crate::material::WEB_LOOK;
+        use crate::scene::season::{dress, season};
+        use crate::scene::seoul_facades::load_seoul_trees;
+        for name in ["부발", "이천", "세종대왕릉"] {
+            let s = SQUARES.iter().find(|s| s.station == name).unwrap();
+            let b = batch();
+            load_seoul_trees(&b.kit);
+            square(&b, &Plain(true), entry(s));
+            let kit = b.kit.clone();
+            let draws = b.finish().draws;
+            for lod in [Lod::Near, Lod::Mid] {
+                let bed = mesh_of("flower bed", lod, flowers);
+                let beds: Vec<_> = draws
+                    .iter()
+                    .filter(|d| matches!(&d.shape, crate::model::Shape::Standard(shape) if bed.has(shape)))
+                    .collect();
+                let planted = s.spots.iter().filter(|spot| spot.0 == Bowl(CREAM)).count();
+                assert_eq!(beds.iter().map(|d| d.instances.len()).sum::<usize>(), planted, "{name}");
+                assert!(beds.iter().all(|d| d.material == if WEB_LOOK { MATTE } else { LEAVES }));
+                let [low, high] = bed.bounds();
+                assert!([0, 2].into_iter().all(|i| js::max(-low[i], high[i]) < Bowl(CREAM).half()[0]) && low[1] > 0.6 && high[1] < 1.);
+                if !WEB_LOOK {
+                    for (day, shown) in [((1, 15), false), ((3, 1), false), ((5, 20), true), ((7, 15), true), ((10, 20), true)] {
+                        dress(&kit, std::iter::empty(), season(day));
+                        assert!(beds.iter().all(|d| kit.material(d.material).visible == shown), "{day:?}");
+                        assert!(kit.material(MATTE).visible);
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn only_listed_exits_get_things_and_roads_stay_free() {
-        for s in SQUARES {
+        for s in squares() {
             for free in [true, false] {
                 let b = batch();
                 square(&b, &Plain(free), entry(s));
                 assert_eq!(b.finish().draws.is_empty(), !free, "{}", s.station);
             }
         }
-        let other = entrances().find(|e| SQUARES.iter().all(|s| s.station != e.station)).unwrap();
+        let other = entrances().find(|e| squares().all(|s| s.station != e.station)).unwrap();
         let b = batch();
         square(&b, &Plain(true), other);
         assert!(b.finish().draws.is_empty());
+    }
+
+    /// The doors of `sites_l1` lie off the exits of their stations.
+    #[test]
+    fn things_before_the_doors_of_the_map_stand_apart_and_are_drawn_once() {
+        for d in doors() {
+            let door = at_door(d).unwrap_or_else(|| panic!("{} has no exit", d.station));
+            let points = |spot: &Spot| -> Vec<[f64; 2]> {
+                parts(spot.0).flat_map(|along| footprint(spot.0).map(move |[u, v]| [along + u, v])).map(|[u, v]| of_spot(&door, spot, u, v)).collect()
+            };
+            for (i, spot) in d.spots.iter().enumerate() {
+                let own = points(spot);
+                assert!(own.iter().all(|[x, z]| taken(*x, *z, 0.01)), "{} {spot:?}", d.station);
+                // Nobody who leaves the door walks into it.
+                let [half, deep] = spot.0.half();
+                let room = js::max(half, deep);
+                assert!(js::abs(spot.1) > 2. + room || spot.2 > 8. + room, "{} {spot:?}", d.station);
+                for other in &d.spots[i + 1..] {
+                    let [wide, deep] = other.0.half();
+                    let [x, z] = of_spot(&door, other, 0., 0.);
+                    let axis = |u: f64, v: f64| {
+                        let p = of_spot(&door, other, u, v);
+                        [p[0] - x, p[1] - z]
+                    };
+                    let (right, front) = (axis(1., 0.), axis(0., 1.));
+                    for p in &own {
+                        let q = [p[0] - x, p[1] - z];
+                        let (u, v) = (q[0] * right[0] + q[1] * right[1], q[0] * front[0] + q[1] * front[1]);
+                        assert!(js::abs(u) > wide || js::abs(v) > deep, "{} {spot:?} {other:?}", d.station);
+                    }
+                }
+            }
+            let drawn = every_exit().filter(|e| e.station == d.station).filter(|e| {
+                let b = batch();
+                street_doors(&b, &Plain(true), e);
+                !b.finish().draws.is_empty()
+            });
+            assert_eq!(drawn.count(), 1, "{}", d.station);
+        }
+        assert_eq!(doors().count() > 0, WITH_STREETS);
     }
 }

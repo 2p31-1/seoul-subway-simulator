@@ -558,7 +558,7 @@ pub fn cheongdam_bridge(b: Batch, start: f64, end: f64) -> Model {
             }
             b.box_(Mat::CEMENT, d, MIDDLE, base - 0.2, 12.5, 2.6, 4.86, 0x737069);
             b.box_(Mat::CEMENT, d, MIDDLE, base, 12.6, 0.68, 4.94, 0x534f45);
-        } else {
+        } else if m > first || !super::props::placing::arch(&b, d, MIDDLE, base) {
             for s in [-1., 1.] {
                 b.pole(Mat::COLUMN, d, MIDDLE + s * 3., (base - 3.) / 2., 1.14, -base - 3., 0xa5a196);
             }

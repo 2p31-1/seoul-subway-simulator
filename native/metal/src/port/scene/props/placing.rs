@@ -3,6 +3,7 @@
 //! Positions are estimates from the habits seen in street photographs, not
 //! surveyed objects.
 use super::alley::{self, Alley};
+use super::weathered::{add_dry, add_open};
 use super::{Batch, Lod, Vector3, add_detail, v3};
 use crate::js;
 use crate::scene::subway_entrances::at_entrance;
@@ -12,9 +13,11 @@ use crate::scene::subway_entrances::entrances;
 mod channel;
 mod crossing;
 mod crossing_motion;
+mod distance;
 mod foot;
 mod forecourt;
 mod guideway;
+mod jungnang;
 mod kerb;
 mod lineside;
 mod local;
@@ -22,36 +25,46 @@ mod mast;
 mod paving;
 pub(crate) mod platform;
 mod pole;
+mod railing;
 mod shop;
 mod sites;
 mod sites_b;
+mod sites_l1;
+mod sites_metro;
 mod sites_more;
 mod surface;
 mod track;
 mod track_end;
 mod track_gear;
 mod verge;
+mod viaduct;
+mod yanghwa;
 mod yard;
 #[cfg(test)]
 use sites::listed;
 use sites::nearest as site;
 pub(crate) use crossing::level_crossing;
 pub(crate) use crossing_motion::CrossingBarriers;
+pub(crate) use distance::{LOW_PLATE, distance_places, distance_post, low_plates};
 pub(crate) use foot::foot;
-pub(crate) use forecourt::{square, taken};
+pub(crate) use forecourt::{square, street_doors, taken};
 pub(crate) use guideway::guideway_things;
+pub(crate) use jungnang::{jungnang_ground, jungnang_paths};
 pub(crate) use kerb::{along, crossing, on_crossing};
 pub(crate) use lineside::{crossing_head, crossing_signs, scrub_cases};
 pub(crate) use local::kerb_room;
 pub(crate) use mast::mast_fittings;
 pub(crate) use paving::{Paving, paving};
 pub(crate) use pole::{board, dress, jacket};
+pub(crate) use railing::bowed_railing;
 pub(crate) use shop::{Wall, front, open_front};
 pub(crate) use surface::{drain, guide, lids, on_strip, warn};
-pub(crate) use track::{curve_post, point_machine, shoulder, siding_stop, speed_post};
+pub(crate) use track::{curve_post, ducted, point_machine, shoulder, siding_stop, speed_post};
 pub(crate) use track_end::{incheon_stop, track_ends};
 pub(crate) use track_gear::{gear, replaced, starting_coils};
 pub(crate) use verge::{toe_drain, wall_door, wall_trough};
+pub(crate) use viaduct::{ROUND, arch, junction_bent, pier, round_color, round_pier};
+pub(crate) use yanghwa::{yanghwa_ground, yanghwa_parking};
 // Called from the turnouts of the other lane once both are together.
 #[allow(unused_imports)]
 pub(crate) use yard::clearance;
@@ -90,7 +103,7 @@ pub(crate) fn at_house(b: &Batch, center: Vector3, things: &[(Vector3, f64, u32,
     };
     if things.is_empty() {
     } else if covered(center) {
-        add_detail(b, center, "House fittings", draw);
+        add_open(b, center, "House fittings", draw);
     } else {
         draw(b, Lod::Mid);
     }

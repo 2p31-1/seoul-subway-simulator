@@ -6,6 +6,7 @@ use crate::course::Course;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, P3, Sweep};
+use crate::scene::props::placing::bowed_railing;
 use crate::scene::verge::{Barrier, barriers};
 use crate::scene::way::gap_at;
 
@@ -42,6 +43,9 @@ fn railing(b: &Batch, a: f64, z: f64, side: f64, x0: &dyn Fn(f64) -> f64) {
         2.5,
         Sweep { shift: Some(x0), ..Default::default() },
     );
+    if bowed_railing(b, a, z, side, x0) {
+        return;
+    }
     let x = q + side * 0.15;
     for y in RAILS {
         b.sweep_with(

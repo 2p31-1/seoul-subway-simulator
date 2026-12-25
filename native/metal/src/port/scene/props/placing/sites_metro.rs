@@ -1,0 +1,538 @@
+//! What stands around the ways down to underground stations: cycles against
+//! the wall of the exit, beds and hedges, lamps, a grit bin and a stall. Only
+//! exits whose number can be read in a photograph, or is given with it, have
+//! a row. What stands there and on which side was seen. The metres are
+//! estimates against the door, cycles and rails in the picture.
+//!
+//! The rows follow the rules of `forecourt`, which also draws them, and go
+//! with the switch of the street stations (`sites::WITH_STREETS`). The roofs
+//! and pillars of the exits themselves are those of `subway_entrances`.
+use super::super::form::{Form, GLOSSY, LENS, MATTE, METAL, Made};
+use super::super::street_kr::{Street, mesh, mesh_of};
+use super::forecourt::{
+    FOOT, Look, Square,
+    Thing::{Banded, Metro},
+};
+use super::{Batch, Lod, Vector3, chance};
+use crate::geom::Matrix4;
+use crate::js;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Extra {
+    /// This many cycles side by side on their stands, without a rail. Their
+    /// front wheels point to the back of the row.
+    Cycles(u32),
+    /// Lengths of a clipped hedge that stands on the pavement.
+    Hedge(u32),
+    /// Lengths of a bed of shrubs between granite kerbs.
+    Bed(u32),
+    /// A low lamp in this colour with one head to the front.
+    Lamp(u32),
+    /// The same with a flat head to either side.
+    Twin(u32),
+    /// A yellow bin for the grit of the winter.
+    Grit,
+    /// A ball of stone that keeps cars out.
+    Ball,
+    /// A folding table with crates under a parasol.
+    Stall,
+    /// A stall on small wheels, closed for the day.
+    Cart,
+    /// Two round bins for refuse and glass.
+    Bins,
+    /// A dark post with yellow bands.
+    Bollard,
+    /// A tall lamp with one broad flat head to the front.
+    Leaf,
+}
+use Extra::*;
+
+const WHITE: u32 = 0xc9cdcc;
+const BLACK: u32 = 0x2b2d2f;
+const STEEL: u32 = 0x9aa0a3;
+/// Lit glass of the lamps.
+const GLASS: u32 = 0xf1ecd9;
+
+/// The exits, in the order of the number of photographs that show one.
+pub(super) static METRO: &[Square] = &[
+    // Along the wall right of the door, and the long bed on the other side of
+    // the path (#19512).
+    Square {
+        station: "종합운동장",
+        exit: "2",
+        spots: &[(Metro(Cycles(8)), 3.5, -3.4, Look::Right), (Metro(Bed(6)), 8.8, -3., Look::Left)],
+    },
+    // Left of the front, a cycle behind the bin (#4646).
+    Square {
+        station: "종합운동장", exit: "8", spots: &[(Metro(Grit), -3.6, -0.5, Look::Out), (Metro(Cycles(1)), -3.3, -2.6, Look::Out)]
+    },
+    // Left of the door on the day of a match (#26951). The crowd hides the
+    // table, which is that of the stalls on the same square (#28220).
+    Square { station: "종합운동장", exit: "6", spots: &[(Metro(Stall), -6.5, 2.5, Look::Out)] },
+    // One at each corner and three balls by the drive on the left (#2563,
+    // #3720).
+    Square {
+        station: "월드컵경기장",
+        exit: "1",
+        spots: &[
+            (Metro(Twin(WHITE)), -2.6, -1.3, Look::Out),
+            (Metro(Twin(WHITE)), 2.6, -1.3, Look::Out),
+            (Metro(Ball), -4.6, 6.5, Look::Out),
+            (Metro(Ball), -3.95, 7., Look::Out),
+            (Metro(Ball), -4.75, 7.2, Look::Out),
+        ],
+    },
+    // The heads look at the steps. Shrubs behind a kerb on the right (#2565).
+    Square {
+        station: "월드컵경기장",
+        exit: "2",
+        spots: &[
+            (Metro(Lamp(WHITE)), -2.6, -1.3, Look::Right),
+            (Metro(Lamp(WHITE)), 2.6, -1.3, Look::Left),
+            (Metro(Bed(4)), 4.2, 4., Look::Left),
+        ],
+    },
+    // The same lamps, the hedge on the left (#2567).
+    Square {
+        station: "월드컵경기장",
+        exit: "3",
+        spots: &[
+            (Metro(Lamp(WHITE)), -2.6, -1.3, Look::Right),
+            (Metro(Lamp(WHITE)), 2.6, -1.3, Look::Left),
+            (Metro(Hedge(5)), -4.4, 3., Look::Right),
+        ],
+    },
+    // About twenty in one row along the wall and a black lamp before them
+    // (#29333).
+    Square {
+        station: "주엽",
+        exit: "6",
+        spots: &[(Metro(Cycles(16)), -2.78, -6.9, Look::Left), (Metro(Twin(BLACK)), -4.1, -7.5, Look::Out)],
+    },
+    // On both sides (#23339). The house on the right leaves no room here.
+    Square { station: "주엽", exit: "2", spots: &[(Metro(Cycles(5)), -2.78, -2.95, Look::Left)] },
+    // Bed against the wall, lamp on the square beyond (#3753).
+    Square {
+        station: "홍대입구",
+        exit: "6",
+        spots: &[(Metro(Bed(3)), -2.5, -3.4, Look::Left), (Metro(Lamp(BLACK)), -5.6, -1.5, Look::Left)],
+    },
+    // Two hedges along the kerb with a gap between them (#3693).
+    Square {
+        station: "서대문",
+        exit: "4",
+        spots: &[(Metro(Hedge(2)), -4.15, 5.7, Look::Right), (Metro(Hedge(2)), -4.48, 9.3, Look::Right)],
+    },
+    // Two at the kerb (#2194, #1179), turned along it since the pavement is
+    // narrower here. The bed runs along the house on the right (#2194).
+    Square {
+        station: "보라매",
+        exit: "8",
+        spots: &[
+            (Metro(Cycles(1)), -1.2, 4.6, Look::Out),
+            (Metro(Cycles(1)), -1.2, 6.8, Look::Out),
+            (Metro(Bed(3)), 3.6, -3.9, Look::Left),
+        ],
+    },
+    // One behind the other against the wall on the left (#28486).
+    Square {
+        station: "봉천",
+        exit: "4",
+        spots: &[
+            (Metro(Cycles(1)), -2.3, -2.2, Look::Out),
+            (Metro(Cycles(1)), -2.3, -4.4, Look::Out),
+            (Metro(Cycles(1)), -2.3, -6.6, Look::Out),
+        ],
+    },
+    // One alone in the same place (#28513).
+    Square { station: "봉천", exit: "5", spots: &[(Metro(Cycles(1)), -2.3, -2.2, Look::Out)] },
+    // Against the rail of the road (#24254, #29593).
+    Square {
+        station: "문래",
+        exit: "2",
+        spots: &[(Metro(Cycles(1)), 1.6, 4.4, Look::Out), (Metro(Cycles(1)), 1.6, 6.5, Look::Out), (Metro(Cycles(1)), 1.6, 8.6, Look::Out)],
+    },
+    // Beside the house, seen behind the pillar (#46422).
+    Square { station: "정부과천청사", exit: "11", spots: &[(Metro(Lamp(STEEL)), -2.6, -3.5, Look::Out)] },
+    // A bed before the door and cycles far on the right (#30198).
+    Square { station: "사평", exit: "1", spots: &[(Metro(Bed(2)), -3.9, 6.5, Look::Out), (Metro(Cycles(3)), 7., -3., Look::Out)] },
+    // On the right (#23472), here at the kerb, for the strip runs beside the
+    // house.
+    Square { station: "사평", exit: "2", spots: &[(Metro(Hedge(4)), 3.33, -3.6, Look::Right)] },
+    // On the right before the house (#434), whose wall leaves room further out.
+    Square { station: "디지털미디어시티", exit: "2", spots: &[(Metro(Bed(2)), 4.6, 6.8, Look::Out)] },
+    // One before the door and one on its right (#2382).
+    Square { station: "교대", exit: "4", spots: &[(Metro(Bollard), 0.5, 3.4, Look::Out), (Metro(Bollard), 2.1, 3.4, Look::Out)] },
+    // Behind the pillar on the left (#3731).
+    Square { station: "교대", exit: "12", spots: &[(Metro(Cycles(2)), -2.78, -2.2, Look::Left)] },
+    // The lamp behind the hedge on the right (#4637).
+    Square { station: "한성백제", exit: "1", spots: &[(Metro(Leaf), 3.4, -2.4, Look::Left), (Metro(Hedge(3)), 5.3, -1., Look::Out)] },
+    // Round the pillar on the left (#27230), here beside it.
+    Square { station: "한성백제", exit: "2", spots: &[(Metro(Bed(2)), -3.4, 0.6, Look::Left)] },
+    // Left of the door, the head over the way in (#27231, #3283).
+    Square { station: "한성백제", exit: "3", spots: &[(Metro(Leaf), -3.5, -1.3, Look::Right)] },
+    Square { station: "한성백제", exit: "4", spots: &[(Metro(Leaf), -2.1, -1.8, Look::Right)] },
+    // Against the rail of the road (#27261).
+    Square {
+        station: "서울대입구",
+        exit: "1",
+        spots: &[
+            (Metro(Cycles(1)), 3.4, 0.8, Look::Out),
+            (Metro(Cycles(1)), 3.4, 2.9, Look::Out),
+            (Metro(Cycles(1)), 3.4, 5., Look::Out),
+            (Metro(Cycles(1)), 3.4, 7.1, Look::Out),
+        ],
+    },
+    // Against the steps on the left (#24757).
+    Square { station: "서울대입구", exit: "3", spots: &[(Metro(Cart), -2.75, -1.6, Look::Out)] },
+    // A long row among the trees on the left (#2543).
+    Square { station: "흑석", exit: "1", spots: &[(Metro(Cycles(6)), -7.4, -3., Look::Out)] },
+    // The lamp at the kerb, the hedge behind the house (#2544).
+    Square {
+        station: "흑석", exit: "4", spots: &[(Metro(Lamp(STEEL)), -4.1, 1.6, Look::Right), (Metro(Hedge(3)), 5.1, -1.4, Look::Out)]
+    },
+    // Two bays along the right side (#442).
+    Square { station: "공덕", exit: "3", spots: &[(Banded(2), 3., -4.2, Look::Right)] },
+    // Against the rail of the road (#29316), turned along it.
+    Square {
+        station: "춘의",
+        exit: "3",
+        spots: &[
+            (Metro(Cycles(1)), 4.1, 0.6, Look::Out),
+            (Metro(Cycles(1)), 4.1, 2.7, Look::Out),
+            (Metro(Cycles(1)), 4.1, 4.8, Look::Out),
+            (Metro(Cycles(1)), 4.1, 6.9, Look::Out),
+        ],
+    },
+    // Before the door on the right (#5705).
+    Square { station: "춘의", exit: "5", spots: &[(Metro(Bins), 1.6, 5.2, Look::Left)] },
+    // From the corner of the house to the right (#29917).
+    Square { station: "양재", exit: "5", spots: &[(Metro(Hedge(3)), 4.2, -0.9, Look::Out)] },
+];
+
+impl Extra {
+    /// The number of its parts and the metres from one to the next.
+    pub(super) fn row(self) -> (u32, f64) {
+        match self {
+            Cycles(n) => (n, 0.7),
+            Hedge(n) | Bed(n) => (n, 1.5),
+            _ => (1, 0.),
+        }
+    }
+    /// One part of it.
+    pub(super) fn one(self) -> Self {
+        match self {
+            Cycles(_) => Cycles(1),
+            Hedge(_) => Hedge(1),
+            Bed(_) => Bed(1),
+            other => other,
+        }
+    }
+    /// Half the width and half the depth on the ground. A lamp takes the
+    /// room of its foot, as its head is above the people.
+    pub(super) fn half(self) -> [f64; 2] {
+        let long = |n: u32, bay: f64| f64::from(n) * bay / 2.;
+        let (n, bay) = self.row();
+        match self {
+            Cycles(_) => [long(n, bay), 0.95],
+            Hedge(_) => [long(n, bay), 0.4],
+            Bed(_) => [long(n, bay), 0.55],
+            Lamp(_) | Twin(_) | Leaf => [0.15, 0.15],
+            Grit => [0.5, 0.35],
+            Ball => [0.26, 0.26],
+            Stall => [1.25, 1.25],
+            Cart => [0.75, 0.5],
+            Bins => [0.5, 0.25],
+            Bollard => [0.11, 0.11],
+        }
+    }
+    fn mesh(self, lod: Lod) -> Arc<Made> {
+        match self {
+            Cycles(_) => mesh(Street::Cycle, lod),
+            Hedge(_) => mesh_of("clipped hedge", lod, |f, near| shrubs(f, near, 0., 0.36, 0.72)),
+            Bed(_) => mesh_of("kerbed bed", lod, bed),
+            Lamp(tint) => mesh_of(&format!("exit lamp {tint:x}"), lod, |f, near| lamp(f, near, tint)),
+            Twin(tint) => mesh_of(&format!("exit twin lamp {tint:x}"), lod, |f, near| twin(f, near, tint)),
+            Grit => mesh_of("grit bin", lod, grit),
+            Ball => mesh_of("stone ball", lod, ball),
+            Stall => mesh_of("parasol stall", lod, stall),
+            Cart => mesh_of("closed cart", lod, cart),
+            Bins => mesh_of("pair of round bins", lod, bins),
+            Bollard => mesh(Street::BollardRubber, lod),
+            Leaf => mesh_of("exit lamp with a broad head", lod, leaf),
+        }
+    }
+    /// Draws one part. The cycles have a function of their own.
+    pub(super) fn draw(self, b: &Batch, p: Vector3, yaw: f64, lod: Lod) {
+        let made = self.mesh(lod);
+        match self {
+            Lamp(_) | Twin(_) | Leaf => made.lit(b, p, yaw, GLASS),
+            _ => made.put(b, p, yaw),
+        }
+    }
+}
+/// One place of a row of `n` cycles. `pose` turns it to the back of the row.
+pub(super) fn cycle(b: &Batch, pose: &Matrix4, seed: u32, lod: Lod, n: u32) {
+    // One place in eight of a row is free.
+    if n > 1 && chance(seed, 30, 0.125) {
+        return;
+    }
+    let tint = [0xffffff, 0x8f9db8, 0xb87f78, 0x84898c][(seed >> 3 & 3) as usize];
+    mesh(Street::Cycle, lod).stained(b, pose, tint);
+}
+
+/// One length of 1.5 m that joins the next, `deep` to each side and `high`
+/// over the ground at `y`.
+fn shrubs(f: &mut Form, near: bool, y: f64, deep: f64, high: f64) {
+    let core = high * 0.86;
+    let foot = if y > 0. { 0. } else { FOOT };
+    f.tapered(MATTE, 0x3c552c, [0., y + (core - foot) / 2., 0.], [1.5, core + foot, deep * 1.7], [1.5, deep * 1.4], 0.);
+    let sides = if near { 10 } else { 6 };
+    for (k, x) in [-0.44, 0.02, 0.46].into_iter().enumerate() {
+        let (r, h) = ([0.3, 0.33, 0.28][k], high * [0.95, 1., 0.92][k]);
+        let leaf = [0x4a6632, 0x3f5b2e, 0x527038][k];
+        let side = [(0.8, 0.), (1., 0.35), (0.96, 0.7), (0.6, 0.93), (0., 1.)].map(|(a, b)| (a * r, b * h));
+        f.oval(MATTE, leaf, [x, y, 0.], &side, sides, deep / r);
+        for i in 0..if near { 20 } else { 0 } {
+            // Tufts break the outline. A spiral spreads them evenly.
+            let t = (f64::from(i) + 0.5) / 20.;
+            let (s, c) = js::sin_cos(f64::from(i) * 2.4 + k as f64);
+            let out = 0.84 * js::sqrt(1. - t * t);
+            let tint = [0x5f7c3e, 0x486331, 0x6b8746][i as usize % 3];
+            let tuft = [(0.05, 0.), (0.035, 0.04), (0., 0.08)];
+            f.turned(MATTE, tint, [x + s * out * r, y + 0.08 + (h - 0.12) * t, c * out * deep], &tuft, 4);
+        }
+    }
+}
+/// Kerbs of 0.35 m, est. (#2565, #3753, #19512).
+fn bed(f: &mut Form, near: bool) {
+    let edge = if near { 0.012 } else { 0. };
+    for s in [-1., 1.] {
+        f.block(MATTE, 0xa7a39b, [0., 0.175 - FOOT / 2., s * 0.47], [1.5, 0.35 + FOOT, 0.15], edge);
+    }
+    f.block(MATTE, 0x4d4034, [0., 0.14 - FOOT / 2., 0.], [1.5, 0.28 + FOOT, 0.8], 0.);
+    shrubs(f, near, 0.28, 0.36, 0.5);
+}
+fn post(f: &mut Form, near: bool, tint: u32, top: f64) {
+    let side = [(0.075, -FOOT), (0.075, 0.9), (0.048, 0.96), (0.042, top)];
+    f.turned(GLOSSY, tint, [0.; 3], &side, if near { 12 } else { 5 });
+    if near {
+        f.block(GLOSSY, tint, [0., 0.01, 0.], [0.24, 0.02, 0.24], 0.);
+    }
+}
+/// The white one is 3.8 m high with a round head, scaled from the rails
+/// beside it (#2565). The black one is 4.1 m high with a flat arm (#3753).
+fn lamp(f: &mut Form, near: bool, tint: u32) {
+    if tint != WHITE {
+        post(f, near, tint, 4.1);
+        head(f, tint, 4.06, 0.04, 0.6);
+        return;
+    }
+    post(f, near, tint, 3.7);
+    let arm = [[0., 3.66, 0.], [0., 3.8, 0.08], [0., 3.84, 0.24], [0., 3.8, 0.4]];
+    f.tube(GLOSSY, tint, &arm, [0.03, 0.026], if near { 8 } else { 4 });
+    let sides = if near { 18 } else { 8 };
+    f.turned(GLOSSY, tint, [0., 0., 0.42], &[(0.2, 3.7), (0.2, 3.73), (0.13, 3.82), (0.03, 3.85)], sides);
+    f.turned(LENS, GLASS, [0., 0., 0.42], &[(0.05, 3.62), (0.14, 3.65), (0.18, 3.7)], sides);
+}
+/// A flat arm from `from` to `to` with a pale lens below.
+fn head(f: &mut Form, tint: u32, y: f64, from: f64, to: f64) {
+    let (mid, long) = ((from + to) / 2., js::abs(to - from));
+    f.block(GLOSSY, tint, [0., y, mid], [0.18, 0.07, long], 0.);
+    f.block(LENS, GLASS, [0., y - 0.04, mid], [0.13, 0.012, long * 0.7], 0.);
+}
+/// 4.3 m high in white (#3720) and 3.2 m with short arms in black (#29333).
+fn twin(f: &mut Form, near: bool, tint: u32) {
+    let (top, reach) = if tint == WHITE { (4.3, 0.62) } else { (3.2, 0.24) };
+    post(f, near, tint, top);
+    for turn in [-1., 1.] {
+        f.at([0.; 3], turn * js::PI / 2., |f| head(f, tint, top - 0.03, 0.04, reach));
+    }
+}
+/// 0.95 m wide and 0.85 m high, est. (#4646).
+fn grit(f: &mut Form, near: bool) {
+    let (yellow, lid) = (0xe0a21c, 0xd2951a);
+    let edge = if near { 0.02 } else { 0. };
+    f.tapered(GLOSSY, yellow, [0., 0.33 - FOOT / 2., 0.], [0.82, 0.66 + FOOT, 0.54], [0.92, 0.62], edge);
+    f.tapered(GLOSSY, lid, [0., 0.755, 0.], [0.98, 0.19, 0.68], [0.9, 0.5], edge);
+    f.block(METAL, 0x3a3c3e, [0., 0.65, 0.33], [0.07, 0.14, 0.03], 0.);
+}
+/// 0.5 m across, est. (#2563).
+fn ball(f: &mut Form, near: bool) {
+    let (n, sides) = if near { (10, 18) } else { (5, 8) };
+    let mut side = vec![(0.14, -FOOT), (0.14, 0.02)];
+    side.extend((1..=n).map(|i| {
+        let (s, c) = js::sin_cos(js::PI * (0.18 + 0.82 * f64::from(i) / f64::from(n)));
+        (js::max(0., 0.25 * s), 0.23 - 0.25 * c)
+    }));
+    f.turned(MATTE, 0x8f8c86, [0.; 3], &side, sides);
+}
+/// A blue parasol 2.3 m across over a table with crates, est. (#26951,
+/// #28220). Nothing is printed on it.
+fn stall(f: &mut Form, near: bool) {
+    let (blue, pale) = (0x3a5fb4, 0xc9d3e6);
+    let sides = if near { 16 } else { 8 };
+    f.turned(GLOSSY, 0xd9dcdb, [0., 0., -0.1], &[(0.02, 0.04), (0.02, 2.5)], if near { 8 } else { 4 });
+    f.turned(MATTE, 0x55585a, [0., 0., -0.1], &[(0.24, -FOOT), (0.24, 0.05), (0.05, 0.12)], sides);
+    // The canopy leans forward over the table.
+    f.moved(
+        |[x, y, z]| [x, y - 0.1 * z, z],
+        |f| {
+            f.turned(MATTE, pale, [0., 0., -0.1], &[(1.15, 2.06), (1.15, 2.14)], sides);
+            f.turned(MATTE, blue, [0., 0., -0.1], &[(1.15, 2.14), (0.7, 2.36), (0.05, 2.52), (0., 2.56)], sides);
+        },
+    );
+    f.block(MATTE, 0x2f57a0, [0., 0.71, 0.54], [1.8, 0.04, 0.72], 0.);
+    for (x, z) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
+        f.block(METAL, 0x8b9092, [x * 0.84, 0.345 - FOOT / 2., 0.54 + z * 0.3], [0.03, 0.69 + FOOT, 0.03], 0.);
+    }
+    let crates = [
+        (-0.6, 0.86, 0.54, 0.46, 0.26, 0.4, 0xb8392f),
+        (-0.06, 0.84, 0.56, 0.48, 0.22, 0.42, 0x2f7a4c),
+        (0.56, 0.89, 0.52, 0.5, 0.32, 0.4, 0xdfe4e6),
+        (-0.4, 0.17, 0.54, 0.6, 0.34, 0.5, 0x2f7a4c),
+        (0.44, 0.17, 0.54, 0.56, 0.34, 0.46, 0xb8392f),
+    ];
+    for (x, y, z, w, h, d, tint) in crates {
+        f.block(MATTE, tint, [x, y, z], [w, h, d], if near { 0.012 } else { 0. });
+    }
+}
+/// 1.4 m wide and 1.55 m high, est. (#24757). Three rows of pale sheets on a
+/// rusty frame.
+fn cart(f: &mut Form, near: bool) {
+    let edge = if near { 0.01 } else { 0. };
+    f.block(MATTE, 0x3a3836, [0., 0.83, 0.], [1.34, 1.24, 0.84], 0.);
+    for (y, h, tint) in [(0.42, 0.44, 0xb9b098), (0.83, 0.36, 0xc2c4c0), (1.24, 0.44, 0xa9a496)] {
+        f.block(MATTE, tint, [0., y, 0.], [1.4, h, 0.9], edge);
+    }
+    f.block(MATTE, 0x77736b, [0., 1.5, 0.], [1.5, 0.1, 1.], edge);
+    f.block(MATTE, 0x7a3f2e, [0., 0.17, 0.], [1.46, 0.06, 0.96], 0.);
+    f.block(METAL, 0x5c6062, [0., 0.98, 0.455], [0.05, 0.1, 0.02], 0.);
+    for (x, z) in [(-0.45, -0.36), (-0.45, 0.36), (0.45, -0.36), (0.45, 0.36)] {
+        f.rod(MATTE, 0x29292a, [x, 0.08, z - 0.025], [x, 0.08, z + 0.025], 0.08, if near { 16 } else { 6 });
+    }
+}
+/// 1.1 m high with a blank board behind each lid, est. (#5705).
+fn bins(f: &mut Form, near: bool) {
+    let sides = if near { 20 } else { 8 };
+    for (x, tint) in [(-0.25, 0x4a5c9a), (0.25, 0x2f8450)] {
+        f.turned(GLOSSY, 0xb9b4a5, [x, 0., 0.], &[(0.19, -FOOT), (0.2, 0.), (0.23, 0.45), (0.21, 0.8)], sides);
+        f.turned(GLOSSY, tint, [x, 0., 0.], &[(0.235, 0.8), (0.235, 0.86), (0.1, 0.93), (0., 0.94)], sides);
+        f.block(GLOSSY, tint, [x, 0.99, -0.14], [0.34, 0.24, 0.02], 0.);
+    }
+}
+/// 4.2 m high, scaled from the pillar beside it (#3283, #27231).
+fn leaf(f: &mut Form, near: bool) {
+    post(f, near, 0xb4b9bb, 4.1);
+    let sides = if near { 18 } else { 8 };
+    // The head rises to its tip.
+    f.moved(
+        |[x, y, z]| [x, y + 0.25 * z, z],
+        |f| {
+            f.oval(GLOSSY, 0x3b3f42, [0., 3.98, 0.35], &[(0.13, 0.), (0.13, 0.04), (0.08, 0.07)], sides, 2.4);
+            f.oval(LENS, GLASS, [0., 3.968, 0.35], &[(0.1, 0.), (0.1, 0.012)], sides, 2.4);
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::forecourt::square;
+    use super::*;
+    use crate::model::Shape;
+    use crate::scene::land::{Land, Surface};
+    use crate::scene::storefronts::testing::batch;
+    use crate::scene::subway_entrances::entrances;
+
+    /// Level ground, free but for the tactile strip if there is one.
+    struct Street(bool);
+    impl Surface for Street {
+        fn ground(&self, _: f64, _: f64) -> f64 {
+            5.
+        }
+    }
+    impl Land for Street {
+        fn water(&self, _: f64, _: f64) -> bool {
+            false
+        }
+        fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+            false
+        }
+        fn rail_pier_clear(&self, _: f64, _: f64, _: f64, _: bool) -> bool {
+            true
+        }
+        fn tactile(&self, _: f64, _: f64, _: f64) -> bool {
+            self.0
+        }
+    }
+
+    /// Every exit of the table is a way down, gets its things on free ground
+    /// and none of them on a tactile strip.
+    #[test]
+    fn exits_get_their_things_off_the_strip() {
+        for s in METRO {
+            let e = entrances().find(|e| e.station == s.station && e.exit == s.exit).unwrap();
+            assert!(!e.above, "{} {}", s.station, s.exit);
+            for strip in [false, true] {
+                let b = batch();
+                square(&b, &Street(strip), e);
+                assert_eq!(b.finish().draws.is_empty(), strip, "{} {}", s.station, s.exit);
+            }
+        }
+    }
+
+    /// What one exit shows to somebody who stands before it.
+    #[test]
+    fn exits_stay_below_forty_thousand_triangles() {
+        for s in METRO {
+            let b = batch();
+            square(&b, &Street(false), entrances().find(|e| e.station == s.station && e.exit == s.exit).unwrap());
+            let draws = b.finish().draws;
+            for band in [0., 25.] {
+                let count: usize = draws
+                    .iter()
+                    .filter(|d| d.range.as_ref().unwrap().near == band)
+                    .map(|d| {
+                        let Shape::Standard(g) = &d.shape else { panic!("a mesh of its own") };
+                        g.triangles() * d.instances.len()
+                    })
+                    .sum();
+                assert!(count > 0 && count <= 40_000, "{} {} from {band} m: {count}", s.station, s.exit);
+            }
+        }
+    }
+
+    #[test]
+    fn models_fit_their_room() {
+        let things = [
+            Cycles(1),
+            Hedge(1),
+            Bed(1),
+            Lamp(WHITE),
+            Lamp(BLACK),
+            Lamp(STEEL),
+            Twin(WHITE),
+            Twin(BLACK),
+            Grit,
+            Ball,
+            Stall,
+            Cart,
+            Bins,
+            Bollard,
+            Leaf,
+        ];
+        for thing in things {
+            // Heads of lamps reach out over the people.
+            let [half, deep] = if let Lamp(_) | Twin(_) | Leaf = thing { [0.7; 2] } else { thing.half() };
+            for (lod, most) in [(Lod::Near, 1500), (Lod::Mid, 400)] {
+                let made = thing.mesh(lod);
+                let [low, high] = made.bounds();
+                assert!(low[0] >= -half && high[0] <= half && low[2] >= -deep && high[2] <= deep, "{thing:?} {low:?} {high:?}");
+                assert!(low[1] >= -FOOT - 1e-6 && low[1] <= 0.03 && high[1] < 4.4, "{thing:?} {low:?} {high:?}");
+                // The cost of a cycle is watched where it is drawn.
+                assert!(matches!(thing, Cycles(_)) || made.triangles() <= most, "{thing:?} {lod:?} {}", made.triangles());
+            }
+        }
+    }
+}

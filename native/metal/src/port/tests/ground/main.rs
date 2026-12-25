@@ -8,6 +8,7 @@ mod bores;
 mod clearance;
 mod cuts;
 mod grades;
+mod floating;
 mod gallery;
 mod junctions;
 mod pits;

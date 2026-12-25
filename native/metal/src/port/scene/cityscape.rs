@@ -177,13 +177,20 @@ impl City {
             }
         }
         if let Some(plot) = self.town.plot(k) {
-            town::draw(&mut b, &plot, land, floor, mode, self.park);
+            town::draw(&mut b, &plot, land, floor, mode);
         }
         subway_entrances(&b.batch, land, k);
         street_lifts(&b.batch, land, k);
         line78_landmarks(&b.batch, land, k, mode);
         if k == (-39, 20) {
             b.dangsan_street(land);
+        }
+        // The nearest tile with a building, so that it is asked for.
+        if k == (-38, 18) {
+            super::props::placing::yanghwa_parking(&b.batch);
+        }
+        if k == (47, -21) {
+            super::props::placing::jungnang_paths(&b.batch);
         }
         b.finish()
     }

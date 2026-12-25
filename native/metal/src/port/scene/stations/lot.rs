@@ -464,6 +464,8 @@ pub fn lot_ground(line: &str, x: f64, z: f64) -> bool {
     match line {
         "K7" => within(&super::jangam_yard::GROUND, x, z),
         "K8" => within(&super::namwirye_yard::GROUND, x, z),
+        "K2" => crate::scene::props::placing::yanghwa_ground(x, z),
+        "Kc" | "Kf" | "KfG" => crate::scene::props::placing::jungnang_ground(x, z),
         _ => false,
     }
 }

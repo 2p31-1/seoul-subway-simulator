@@ -118,7 +118,7 @@ fn junction_screens(b: &Batch, junction: &Junction, a: f64, z: f64) {
 }
 
 /// Whether a pier stands under track `k` at row `i`.
-fn stands(junction: &Junction, k: usize, i: usize) -> bool {
+pub(super) fn stands(junction: &Junction, k: usize, i: usize) -> bool {
     if i % 6 != 0 {
         return false;
     }
@@ -258,6 +258,9 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
             }
             b.rod(Mat::STEEL, p(0., 6.5), p(0., 6.26), 0.058, 0x454341, 0.);
             if !stands(junction, k as usize, i as usize) {
+                continue;
+            }
+            if super::props::placing::junction_bent(b, junction, k as usize, i as usize, &|k| stands(junction, k, i as usize)) {
                 continue;
             }
             let cap = p(0., -1.85);

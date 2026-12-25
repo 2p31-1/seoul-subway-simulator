@@ -141,6 +141,7 @@ pub fn has_entrance(tile: Tile) -> bool {
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
+        super::props::placing::street_doors(b, land, e);
         if front_mouth(&b.course.line.code, e.station, e.exit) {
             continue;
         }

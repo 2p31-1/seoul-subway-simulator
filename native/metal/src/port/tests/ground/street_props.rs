@@ -20,6 +20,8 @@ use seoul_port::seoul::{city, pack::Power};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+/// 사진 두 장 이상에서 보도에 둥근 맨홀이 있는 역. 놓는 쪽의 `ROUND`와 같다.
+const PAVED_LIDS: [&str; 3] = ["신당", "석계", "마장"];
 const NAMES: [&str; 8] = ["가로등 봉투", "전주 봉투", "음식물 통", "의류 수거함", "자전거", "하수 맨홀", "통신 맨홀", "밸브"];
 
 fn heaps_around(key: &str, stations: &[&str]) {
@@ -57,6 +59,11 @@ fn heaps_around(key: &str, stations: &[&str]) {
                     for i in &d.instances {
                         let [x, y, z] = i.columns[3].map(f64::from);
                         if k == 4 {
+                            // 보도의 것은 차도 끝에서 2.21 m에 놓인다. 차도의 수에는 넣지 않는다.
+                            let paved = entrances().any(|e| PAVED_LIDS.contains(&e.station) && (e.x - x).hypot(e.z - z) < 350.);
+                            if paved && !streets.contains(x, z, 0.38) && streets.contains(x, z, 2.3) {
+                                continue;
+                            }
                             assert!(streets.contains(x, z, 0.), "{station}: 차도 밖의 맨홀 {x:.1},{z:.1}");
                             found[1 + k].insert([x, y, z].map(|v| (v * 10.).round() as i64));
                             continue;
@@ -144,14 +151,37 @@ fn origins(model: &Model, d: &Draw) -> Vec<[f64; 2]> {
 fn middle(g: &Ground) -> [f64; 2] {
     [0, 1].map(|k| g.iter().map(|p| p[k]).sum::<f64>() / 4.)
 }
-/// 네모를 `gap`만큼 넓힌 안에 점이 드는지.
+/// 네모를 `gap`만큼 넓힌 안에 점이 드는지. 두께가 없는 판은 한 변의 길이가 0이라 방향이 없다.
+/// 그 변은 다른 변에 직각으로 본다. 그러지 않으면 판의 앞뒤로 끝없이 넓어진다.
 fn within(g: &Ground, p: [f64; 2], gap: f64) -> bool {
     let m = middle(g);
-    [1, 3].iter().all(|n| {
-        let way = [g[*n][0] - g[0][0], g[*n][1] - g[0][1]];
-        let long = way[0].hypot(way[1]).max(1e-9);
-        (((p[0] - m[0]) * way[0] + (p[1] - m[1]) * way[1]) / long).abs() < long / 2. + gap
+    let edge = |n: usize| [g[n][0] - g[0][0], g[n][1] - g[0][1]];
+    let long = |e: [f64; 2]| e[0].hypot(e[1]);
+    let (a, b) = (edge(1), edge(3));
+    let way = |e: [f64; 2], other: [f64; 2]| match (long(e), long(other)) {
+        (l, _) if l > 1e-6 => [e[0] / l, e[1] / l],
+        (_, l) if l > 1e-6 => [-other[1] / l, other[0] / l],
+        _ => [0., 0.],
+    };
+    let d = [p[0] - m[0], p[1] - m[1]];
+    // 두 변이 모두 0이면 점이다.
+    if long(a).max(long(b)) <= 1e-6 {
+        return long(d) < gap;
+    }
+    [(a, b), (b, a)].into_iter().all(|(e, other)| {
+        let w = way(e, other);
+        (d[0] * w[0] + d[1] * w[1]).abs() < long(e) / 2. + gap
     })
+}
+#[test]
+fn a_flat_plate_reaches_no_further_than_its_edges() {
+    let plate = [[-0.3, 0.], [0.3, 0.], [0.3, 0.], [-0.3, 0.]];
+    assert!(within(&plate, [0.35, 0.05], 0.09) && !within(&plate, [0., 160.], 0.09) && !within(&plate, [0.4, 0.], 0.09));
+    let turned = plate.map(|[x, z]| [z, x]);
+    assert!(within(&turned, [0.05, 0.35], 0.09) && !within(&turned, [160., 0.], 0.09));
+    let solid = [[-0.3, -0.2], [0.3, -0.2], [0.3, 0.2], [-0.3, 0.2]];
+    assert!(within(&solid, [0.38, 0.28], 0.09) && !within(&solid, [0., 0.3], 0.09));
+    assert!(within(&[[0.; 2]; 4], [0.05, 0.], 0.09) && !within(&[[0.; 2]; 4], [1., 0.], 0.09));
 }
 
 /// 실제 집을 얹은 지도에서, 전신주 옆 물건의 몸 상자가 집과 점자 띠에 걸리지 않고

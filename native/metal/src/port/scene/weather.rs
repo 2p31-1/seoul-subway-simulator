@@ -2,6 +2,7 @@
 use super::bridges::{cheongdam_roof_end, spans};
 use super::derailment::Pose;
 use super::materials::LightMode;
+use super::props;
 use super::way::gap_at;
 use super::world::lighting::Lighting;
 use super::world::view::{Body, Mode, View};
@@ -86,7 +87,7 @@ pub const GROUND_COVER: [(Mat, bool, f64); 5] = [
 /// Beyond what the web covers: paved ground, platforms under the sky, roofs
 /// and trees. The last pair scales the rain and the snow. Roads have puddles of
 /// their own, and traffic keeps most of the snow off them.
-const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 23] = [
+const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 27] = [
     (mat("Sidewalk pavers"), false, 0.62, [1., 0.9]),
     (mat("Sidewalk pavers"), true, 0.62, [1., 0.9]),
     (mat("paving-open"), false, 0.6, [1., 0.8]),
@@ -111,6 +112,11 @@ const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 23] = [
     (mat("yard-ballast"), false, 0.8, [1., 1.]),
     (mat("blade"), false, 0.55, [0.6, 0.7]),
     (mat("depot grass"), false, 0.7, [1., 1.]),
+    // Props. Above 0.75 no puddles stand on them.
+    (props::form::MATTE, false, 0.76, [1., 1.]),
+    (props::form::GLOSSY, false, 0.76, [1., 1.]),
+    (props::form::METAL, false, 0.76, [1., 1.]),
+    (props::weathered::OPEN, false, 0.76, [1., 1.]),
 ];
 pub const TERRAIN_COVER: f64 = 0.68;
 

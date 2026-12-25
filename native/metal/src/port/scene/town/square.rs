@@ -3,14 +3,15 @@
 //! The places follow a rule and the sizes are estimates after photographs of
 //! Pyeongtaek, Bupyeong, Songnae and Yongsan. No single object is surveyed.
 use super::data::{Plot, Thing};
-use super::homes::{Clear, DETAIL};
+use super::homes::{Clear, DETAIL, slope};
+use super::room;
 use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
-use crate::scene::cityscape::Parking;
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
 use crate::scene::props::{forecourt_cycles::kickboard, forecourt_transit::{TaxiRank, taxi_rank}, street_sites::striped_bollard};
+use crate::scene::road_traffic::park_on;
 use crate::scene::seoul_facades::tree;
 use std::sync::{Arc, LazyLock};
 
@@ -21,7 +22,7 @@ const STEEL: u32 = 0x5d6466;
 const WOOD: u32 = 0x9a6f48;
 const GRANITE: u32 = 0xaeaaa1;
 
-pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear, park: Parking) {
+pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
     let mut ranks: Vec<[f64; 2]> = vec![];
     for &([x, z, angle], thing) in &plot.things {
         let size = match thing {
@@ -30,6 +31,9 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear, park: Parking
             _ => 1.5,
         };
         if !clear(x, z, size) || land.on_track(x, z, size, size, 0.) || b.on_street(x, z, 0.2) {
+            continue;
+        }
+        if matches!(thing, Thing::Tree | Thing::Lamp) && room::in_kiosk(plot, x, z) {
             continue;
         }
         let y = land.ground(x, z) + 0.12;
@@ -41,7 +45,8 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear, park: Parking
         };
         match thing {
             Thing::Tree => {
-                part(Mat::CEMENT, 0., 0., 0.03, [1.5, 0.12, 1.5], GRANITE);
+                // Deep enough for a square that slopes.
+                part(Mat::CEMENT, 0., 0., -0.07, [1.5, 0.32, 1.5], GRANITE);
                 part(Mat::BASE, 0., 0., 0.05, [1.24, 0.12, 1.24], 0x4a4038);
                 let height = 5.2 + rng.next() * 2.8;
                 tree(b, x, y, z, height, &rng, height * 0.62, true);
@@ -85,6 +90,8 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear, park: Parking
                 striped_bollard(b, v3(x, y, z), -angle, DETAIL);
             }
             Thing::Kiosk => {
+                // A footing for the lower side of a slope.
+                part(Mat::CEMENT, 0., 0., -0.13, [2.6, 0.3, 1.8], 0x858581);
                 part(Mat::BASE, 0., 0., 1.2, [2.7, 2.4, 1.9], 0xc9ccc6);
                 part(Mat::BASE, 0., 0., 2.46, [3., 0.14, 2.3], 0x4d5a5e);
                 part(Mat::GLASS, 0., 0.97, 1.55, [2.2, 1., 0.05], 0x9fb6ba);
@@ -97,7 +104,7 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear, park: Parking
                 let seoul = x > -16500. && x < 18500. && z > -14500. && z < 15000.;
                 let tone = if seoul && rng.next() < 0.55 { 0xd46a22 } else { [0xc4c8ca, 0xe6e7e5][(rng.next() * 2.) as usize] };
                 let yaw = js::atan2(c, s);
-                park(b, x, y - 0.02, z, yaw, tone, false);
+                park_on(b, v3(x, y - 0.02, z), yaw, slope(land, x, z), tone, false);
                 part(Mat::BASE, 0., 0., 1.56, [0.2, 0.13, 0.42], 0xe9d47a);
                 // One shelter to a rank, on the square behind the first cab.
                 // The street lies to the right of the direction or to its left.

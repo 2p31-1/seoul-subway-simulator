@@ -2,6 +2,8 @@
 //! railway catenary or high-voltage spans. hbgXvh5uUIY at 267, 468–483,
 //! 1581–1605 s, O2w-twbAeRQ at 600–615 s. Heights and sag are estimates.
 use super::*;
+use crate::material::WEB_LOOK;
+use crate::scene::street_finish::LED;
 
 /// Offset from the pole foot to the centre of the wire attachment row.
 pub const LINE_HEIGHT: f64 = 6.74;
@@ -167,8 +169,8 @@ fn bundle(b: &Batch, (a, na): (Vector3, [f64; 2]), (z, nz): (Vector3, [f64; 2]),
 }
 
 // hbgXvh5uUIY 483 and 1605 s. Galvanised triangular brace and a shallow
-// hood with a recessed emitting underside. Existing LAMP material controls
-// the light response. This fitting does not allocate a new point light.
+// hood with a recessed emitting underside. It burns with the street lamps, or by
+// day as well where there are none. This fitting does not allocate a new point light.
 pub(super) fn lamp(f: &Frame<'_>, seed: u32, lod: Lod) {
     let cast = if seed & 1 == 0 { 0x636d69 } else { 0x81847b };
     f.block(0., 0., 0.027, 0.157, 0.382, 0.054, STEEL);
@@ -177,7 +179,8 @@ pub(super) fn lamp(f: &Frame<'_>, seed: u32, lod: Lod) {
     f.block(0., 0.191, 0.797, 0.244, 0.073, 0.491, cast);
     f.block(0., 0.154, 0.831, 0.212, 0.034, 0.369, 0x4f5854);
     let p = f.at(0., 0.138, 0.834);
-    f.batch.block(Mat::LAMP, p.x, p.y, p.z, 0.179, 0.015, 0.317, 0xffedbb, f.yaw);
+    let key = if !WEB_LOOK && f.batch.kit.has(LED) { LED } else { Mat::LAMP };
+    f.batch.block(key, p.x, p.y, p.z, 0.179, 0.015, 0.317, 0xffedbb, f.yaw);
     if lod == Lod::Near {
         for y in [-0.135, 0.133] {
             for x in [-0.055, 0.055] {

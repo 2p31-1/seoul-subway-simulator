@@ -2,6 +2,7 @@
 //! houses. Heights and sizes are estimates after street views of old quarters.
 use super::data::{Kind, Plot};
 use super::homes::{Clear, DETAIL};
+use super::room::{self, Outline};
 use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
@@ -29,6 +30,7 @@ const WIRES: [(f64, f64, f64, f64); 6] = [
 
 pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
     let stands = |x: f64, z: f64| clear(x, z, 1.5) && !land.on_track(x, z, 1.5, 1.5, 0.) && !b.on_street(x, z, 0.2);
+    let cars: Vec<Outline> = room::cars(plot).into_iter().map(|c| Outline::car(c.0)).collect();
     for &[x, z, angle] in plot.poles.iter().filter(|p| stands(p[0], p[1])) {
         let y = land.ground(x, z);
         let rng = random(x * 173. + z * 911.);
@@ -62,8 +64,11 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
             alley::model(b, at, turn + js::PI, (role * 997.) as u32, DETAIL, Alley::Lamp);
         }
         // Deliveries stop at the foot of the pole.
-        if role < 0.12 {
-            alley::model(b, v3(x + c * 1.5, y + 0.1, z + s * 1.5), js::atan2(c, s), (role * 9970.) as u32, DETAIL, Alley::Delivery);
+        let scooter = Outline { at: [x + c * 1.5, z + s * 1.5], angle, half: [1.05, 0.36] };
+        if role < 0.12 && cars.iter().all(|o| !o.meets(&scooter)) {
+            // On the lower of its two wheels.
+            let low = js::min_of([0.85, 2.15].map(|u| land.ground(x + c * u, z + s * u)));
+            alley::model(b, v3(x + c * 1.5, low + 0.1, z + s * 1.5), js::atan2(c, s), (role * 9970.) as u32, DETAIL, Alley::Delivery);
         }
         // Drops to the nearest houses.
         let mut near: Vec<_> = plot.homes.iter().filter(|h| !matches!(h.kind, Kind::Shed | Kind::Greenhouse)).map(|h| {

@@ -239,7 +239,8 @@ mod tests {
             let own = starting_coils(&c, -200., c.length + 200.);
             for site in &plan.sites {
                 let WaysideSite::Signal(h) = site else { continue };
-                if h.role != SignalRole::Departure || !applies(&c, h) {
+                // Nothing is laid beyond the ends of the course.
+                if h.role != SignalRole::Departure || !applies(&c, h) || h.d < 0. || h.d > c.length {
                     continue;
                 }
                 let way = if h.reverse { -1. } else { 1. };

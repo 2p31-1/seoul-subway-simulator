@@ -73,7 +73,7 @@ pub(super) fn by_pole(b: &Batch, pole: Vector3, taken: Option<f64>, free: &dyn F
     let sides = [first, -first].into_iter().filter(|s| taken.is_none_or(|t| t * s < 0.));
     let Some(s) = sides.into_iter().find(|s| free(*s, r.half)) else { return false };
     let (p, yaw) = put(s);
-    add_detail(b, p, "Local street things", |b, lod: Lod| (r.draw)(b, p, yaw, seed, lod));
+    add_open(b, p, "Local street things", |b, lod: Lod| (r.draw)(b, p, yaw, seed, lod));
     true
 }
 /// The rule for the lamp of a pavement, with its seed, and where the object
@@ -119,7 +119,7 @@ pub(super) fn by_kerb(b: &Batch, walk: &Side<'_>, height: f64) {
     let p = (walk.at)(t, walk.edge + walk.sign * q, height);
     let road = (walk.at)(t, walk.edge, height);
     let yaw = js::atan2(road.x - p.x, road.z - p.z);
-    add_detail(b, p, "Local street things", |b, lod: Lod| (r.draw)(b, p, yaw, seed, lod));
+    add_open(b, p, "Local street things", |b, lod: Lod| (r.draw)(b, p, yaw, seed, lod));
 }
 
 /// The object must fit the room its rule asks for.

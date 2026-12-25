@@ -1055,12 +1055,17 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         let ceiling = if under_hall { if suspended && !shed { HALL_BASE } else { -4.90 } } else { -1.53 };
         let soffit = rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2);
         let top = soffit + 0.05;
+        if !shed {
+            super::props::placing::pier(b, d, x, &posts, [lo, hi], soffit, platform);
+        }
         for at in posts {
             let bottom = js::min(top - 0.52, rail_foot(c, d, x + at, -16., 2.32, 1.92));
             b.box_(Mat::CEMENT, d, x + at, soffit - 0.09, if at == 0. { 5.4 } else { 3.4 }, 0.38, 2.05, 0xb5b3a8);
             if shed {
                 b.pole(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 1.06, top - bottom, 0xb7b3a9);
                 hazard_band(b, d, x + at);
+            } else if platform.is_none() && super::props::placing::round_pier(c, d) {
+                b.pole(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, super::props::placing::ROUND, top - bottom, super::props::placing::round_color(c));
             } else {
                 b.box_(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 2.32, top - bottom, 1.92, 0xa6a399);
             }

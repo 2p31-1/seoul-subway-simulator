@@ -28,6 +28,8 @@ pub fn finishes(kit: &Surfaces) {
     kit.set("props-matte", base(0.86, 0.));
     kit.set("props-glossy", Material { polish: 0.10, ..base(0.36, 0.04) });
     kit.set("props-metal", Material { polish: 0.14, ..base(0.36, 0.72) });
+    super::weathered::copies(kit);
+    // Last, since it tells that all are there.
     kit.set("props-lens", base(0.18, 0.));
 }
 
@@ -266,6 +268,28 @@ impl Made {
         for (finish, shape) in &self.0 {
             let (key, tint) = if *finish == LENS && b.kit.has(LED) { (LED, glass) } else { (*finish, 0xffffff) };
             b.solid(shape, key, p.x, p.y, p.z, 1., 1., 1., tint, yaw);
+        }
+    }
+    /// Upright, all of it in one other material that takes the colours of the
+    /// mesh.
+    pub fn clad(&self, b: &Batch, p: Vector3, yaw: f64, key: Mat) {
+        finishes(&b.kit);
+        for (_, shape) in &self.0 {
+            b.solid(shape, key, p.x, p.y, p.z, 1., 1., 1., 0xffffff, yaw);
+        }
+    }
+    /// Upright under a roof, where the weather does not reach.
+    pub fn sheltered(&self, b: &Batch, p: Vector3, yaw: f64, tint: u32) {
+        finishes(&b.kit);
+        for (finish, shape) in &self.0 {
+            b.solid(shape, super::weathered::dry(*finish), p.x, p.y, p.z, 1., 1., 1., tint, yaw);
+        }
+    }
+    /// `sheltered` in any pose.
+    pub fn sheltered_at(&self, b: &Batch, pose: &Matrix4, tint: u32) {
+        finishes(&b.kit);
+        for (finish, shape) in &self.0 {
+            b.add(shape, super::weathered::dry(*finish), pose, tint);
         }
     }
     /// The same in any pose.

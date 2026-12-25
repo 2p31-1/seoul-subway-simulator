@@ -7,7 +7,7 @@
 //! enforcement rule on pedestrian safety facilities, table 1.
 //! No operator emblem, brand or telephone number is printed.
 use super::form::{Form, GLOSSY, LENS, MATTE, METAL, Made, P};
-use super::platform::print;
+use super::platform::matte;
 use super::*;
 use crate::canvas::{Align, Baseline, Font, Pen, hex};
 use std::collections::HashMap;
@@ -767,11 +767,11 @@ fn paper(p: &Pen, w: f64, h: f64, tint: u32) {
     p.set_fill_style(hex(tint));
     p.fill_rect(0., 0., w, h);
 }
-/// Generic words, drawn just in front of their panels.
+/// Generic words, drawn just in front of their panels. None is lit from within.
 fn lettering(f: &Frame<'_>, kind: Street) {
     match kind {
         NoParking => {
-            let key = print(f.batch, "props-kr-no-parking", 320., 560., 0.9, |p, w, h| {
+            let key = matte(f.batch, "props-kr-no-parking", 320., 560., 0.9, 1., |p, w, h| {
                 paper(p, w, h, 0xf2c12e);
                 p.begin_path();
                 p.arc(w / 2., 128., 92., 0., 2. * js::PI);
@@ -799,7 +799,7 @@ fn lettering(f: &Frame<'_>, kind: Street) {
             }
         }
         Barrier => {
-            let key = print(f.batch, "props-kr-barrier", 640., 124., 0.92, |p, w, h| {
+            let key = matte(f.batch, "props-kr-barrier", 640., 124., 0.92, 1., |p, w, h| {
                 paper(p, w, h, 0xe9ac18);
                 words(p, "안 전 제 일", [w / 2., 66.], 560., 86., 0x1f1f20);
             });
@@ -808,7 +808,7 @@ fn lettering(f: &Frame<'_>, kind: Street) {
             }
         }
         ClothesBin => {
-            let key = print(f.batch, "props-kr-clothes", 640., 260., 0.88, |p, w, h| {
+            let key = matte(f.batch, "props-kr-clothes", 640., 260., 0.88, 1., |p, w, h| {
                 paper(p, w, h, 0xe9ebe2);
                 words(p, "의류 수거함", [w / 2., 84.], 580., 112., 0x23593f);
                 words(p, "옷 · 신발 · 가방 · 담요", [w / 2., 176.], 580., 46., 0x33383a);
@@ -817,13 +817,13 @@ fn lettering(f: &Frame<'_>, kind: Street) {
             f.panel(key, 0., 0.62, 0.3775, 0.62, 0.252, 0xffffff);
         }
         PostBox => {
-            let key = print(f.batch, "props-kr-post", 360., 85., 0.92, |p, w, h| {
+            let key = matte(f.batch, "props-kr-post", 360., 85., 0.92, 1., |p, w, h| {
                 paper(p, w, h, 0xf1efe8);
                 words(p, "우 편", [w / 2. - 66., 45.], 150., 56., 0xb8242a);
                 words(p, "POST", [w / 2. + 78., 45.], 150., 44., 0xb8242a);
             });
             f.panel(key, 0., 0.93, 0.2142, 0.345, 0.0815, 0xffffff);
-            let key = print(f.batch, "props-kr-post-times", 300., 195., 0.92, |p, w, h| {
+            let key = matte(f.batch, "props-kr-post-times", 300., 195., 0.92, 1., |p, w, h| {
                 paper(p, w, h, 0xf1efe8);
                 words(p, "수집 시각", [w / 2., 32.], 260., 34., 0x2d3133);
                 for (i, row) in ["평일  14:00", "토 · 공휴일 쉼"].into_iter().enumerate() {
@@ -862,7 +862,7 @@ mod tests {
         (NoParking, [0.46, 0.93, 0.46], 700, 420),
         (TyrePost, [0.66, 1.02, 0.66], 1700, 420),
         (CycleRack, [3.61, 0.51, 0.25], 2200, 1100),
-        (Cycle, [0.64, 1.10, 1.75], 11000, 2400),
+        (Cycle, [0.64, 1.10, 1.78], 11000, 2400),
         (PostBox, [0.47, 1.29, 0.53], 900, 260),
         (Barrier, [1.18, 0.91, 0.54], 1100, 420),
         (LampHood, [0.71, 4.60, 1.56], 1700, 420),
