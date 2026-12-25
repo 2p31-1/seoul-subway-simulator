@@ -183,7 +183,7 @@ impl City {
         subway_entrances(&b.batch, land, k);
         street_lifts(&b.batch, land, k);
         line78_landmarks(&b.batch, land, k, mode);
-        line34_landmarks(&b.batch, land, k, mode);
+        line34_landmarks(&b.batch, land, floor, k, mode);
         if k == (-39, 20) {
             b.dangsan_street(land);
         }

@@ -5,6 +5,7 @@
 use super::design_plaza::{CENTRE, design_plaza};
 use super::line34_gates::{gate_block, has_lost, lost_buildings};
 use super::line34_giants::giant_block;
+use super::line34_greens::{greens, has_greens};
 use super::line34_squares::{has_square, squares};
 use super::line78_town::tile_of;
 use super::town_parts::{Block, Form, Grid, Pen, Spot, round, sides, turn};
@@ -309,11 +310,13 @@ const SOUTH_GATE: Spot = [2826.3, 182.];
 pub fn has_line34_landmark(tile: (i32, i32)) -> bool {
     has_lost(tile)
         || has_square(tile)
+        || has_greens(tile)
         || [CENTRE, SOUTH_GATE].iter().any(|p| tile == tile_of(p[0], p[1]))
 }
-pub fn line34_landmarks(b: &Batch, land: &dyn Land, tile: (i32, i32), mode: LightMode) {
+pub fn line34_landmarks(b: &Batch, land: &dyn Land, floor: &dyn Fn(f64, f64, f64, f64, f64) -> f64, tile: (i32, i32), mode: LightMode) {
     lost_buildings(b, land, tile, mode);
     squares(b, land, tile, mode);
+    greens(b, land, floor, tile, mode);
     if tile == tile_of(CENTRE[0], CENTRE[1]) {
         design_plaza(b, land);
     }
