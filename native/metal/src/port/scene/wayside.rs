@@ -2,7 +2,7 @@
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
-use super::geometry::{Batch, HALF, PI};
+use super::geometry::{BESIDE, Batch, HALF, PI};
 use super::arex_west::susaek_rails;
 use super::guro_yard::guro_layout;
 use super::gyeongin_station::gaebong_at;
@@ -532,7 +532,12 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
     for site in WaysidePlan::of(c).sites_in(a, z) {
         let d = match site {
             WaysideSite::Beacon(beacon) => {
-                receiver(b, beacon);
+                // Where the other road lies at a level of its own, so do its beacons.
+                if beacon.reverse && c.beside(beacon.d) != 0. {
+                    b.raised((BESIDE, |c, _, d| c.beside(d)), || receiver(b, beacon));
+                } else {
+                    receiver(b, beacon);
+                }
                 continue;
             }
             WaysideSite::Signal(h) => h.d,

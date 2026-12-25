@@ -332,6 +332,13 @@ pub fn climbs(c: &Course, d: f64) -> bool {
     let (c, d) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
     climb_ends(c).is_some_and(|[a, z]| (a..z).contains(&d))
 }
+/// 구로 남쪽의 갈림을 지난 뒤의 광명셔틀 상행인가. 하행이 신창행 고가 옆과 비탈을 달리는 동안에도 두 방향은
+/// 하행에서 지은 같은 장면을 본다.
+pub fn past_the_fork(c: &Course, d: f64) -> bool {
+    let Some(lane) = c.track.lane.as_ref().filter(|_| c.line.code == "K1G" && c.line.shared) else { return false };
+    let (c, d) = (&*lane.course, lane.reference(d));
+    past_guro(c, d) >= FORK && gasan(c).is_some_and(|at| d < at)
+}
 /// 상행이 저만의 길로 내려가 있는 곳인가.
 pub fn dives(c: &Course, d: f64) -> bool {
     let at = c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
