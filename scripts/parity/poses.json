@@ -3976,6 +3976,24 @@
 {"id": "led-sari", "route": "Kd", "dir": 1, "station": "사리", "view": "free", "spot": [-2, -2.2, 2.75], "yaw": -60, "fov": 62, "tags": ["free", "day", "station", "platform", "board"], "note": "계단 옆판의 역명판: 사진 2241, 42896"},
 {"id": "door-yongsan-k1", "route": "K1", "dir": 1, "station": "용산", "view": "free", "spot": [-20, -3.2, 2.75], "doors": true, "tags": ["free", "day", "station", "platform", "board"], "note": "완행이 서는 면의 안전문이 열리는지 봄"},
 {"id": "ledclock-gojan", "route": "K4", "dir": 1, "station": "고잔", "view": "free", "spot": [18, 7.6, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "열차가 없을 때의 현재시간 화면: 사진 386, 3029", "elapsed": 14, "fov": 40},
-{"id": "ledclock-soraepogu", "route": "Kd", "dir": 1, "station": "소래포구", "view": "free", "spot": [14, 7.8, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "열차가 없을 때의 현재시간 화면: 사진 386, 3029", "elapsed": 14, "fov": 40}
+{"id": "ledclock-soraepogu", "route": "Kd", "dir": 1, "station": "소래포구", "view": "free", "spot": [14, 7.8, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "열차가 없을 때의 현재시간 화면: 사진 386, 3029", "elapsed": 14, "fov": 40},
+{"id": "gtx-lead-seongnam-in-d", "route": "KoS", "dir": 1, "station": "성남", "offset": -300, "speed": 60, "view": "cab", "note": "성남: 곧은 두 본선에서 GTX가 갈라지는 분기기", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-seongnam-out-d", "route": "KoS", "dir": 1, "station": "성남", "offset": 95, "speed": 40, "view": "cab", "note": "성남: 승강장을 나와 본선에 합치는 자리", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-seongnam-in-u", "route": "KoS", "dir": -1, "station": "성남", "offset": -300, "speed": 60, "view": "cab", "note": "성남: 곧은 두 본선에서 GTX가 갈라지는 분기기", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-seongnam-out-u", "route": "KoS", "dir": -1, "station": "성남", "offset": 95, "speed": 40, "view": "cab", "note": "성남: 승강장을 나와 본선에 합치는 자리", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-guseong-in-d", "route": "KoS", "dir": 1, "station": "구성", "offset": -300, "speed": 60, "view": "cab", "note": "구성: 곧은 두 본선에서 GTX가 갈라지는 분기기", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-guseong-out-d", "route": "KoS", "dir": 1, "station": "구성", "offset": 95, "speed": 40, "view": "cab", "note": "구성: 승강장을 나와 본선에 합치는 자리", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-guseong-in-u", "route": "KoS", "dir": -1, "station": "구성", "offset": -300, "speed": 60, "view": "cab", "note": "구성: 곧은 두 본선에서 GTX가 갈라지는 분기기", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-guseong-out-u", "route": "KoS", "dir": -1, "station": "구성", "offset": 95, "speed": 40, "view": "cab", "note": "구성: 승강장을 나와 본선에 합치는 자리", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-dongtan-in-d", "route": "KoS", "dir": 1, "station": "동탄", "offset": -300, "speed": 60, "view": "cab", "note": "동탄: 곧은 두 본선에서 GTX가 갈라지는 분기기", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-dongtan-out-u", "route": "KoS", "dir": -1, "station": "동탄", "offset": 95, "speed": 40, "view": "cab", "note": "동탄: 승강장을 나와 본선에 합치는 자리", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "map-k1d-parted-d", "route": "K1D", "dir": 1, "station": "병점", "offset": 830, "view": "free", "world": [5250, 45, 40440, 5190, 24, 40760], "fov": 60, "time": "12:00", "tags": ["map"], "note": "서동탄 가지에서 본, 갈라져 남쪽으로 가는 경부선"},
+{"id": "map-k1s-gunpo-fast-d", "route": "K1S", "dir": 1, "station": "금정", "offset": 1770, "view": "front", "service": "10:20", "time": "12:00", "tags": ["map"], "note": "급행에서 본 군포 북쪽, 바깥 대피선으로 들어가는 곳"},
+{"id": "map-k1s-gunpo-fast-mid-d", "route": "K1S", "dir": 1, "station": "금정", "offset": 1990, "view": "front", "service": "10:20", "time": "12:00", "tags": ["map"], "note": "완행 옆을 지나는 급행"},
+{"id": "map-k1s-gunpo-fast-u", "route": "K1S", "dir": -1, "station": "성균관대", "offset": 6860, "view": "front", "service": "10:59", "time": "12:00", "tags": ["map"], "note": "상행 급행에서 본 군포 남쪽"},
+{"id": "map-k1s-gunpo-north", "route": "K1S", "dir": 1, "station": "군포", "offset": -200, "view": "free", "world": [-2600, 75, 23110, -2606, 48, 23260], "fov": 50, "tags": ["map"], "note": "군포 북쪽의 두 대피선이 갈라지는 곳"},
+{"id": "yeoju-end-d", "route": "Kh", "dir": 1, "station": "여주", "offset": 0, "view": "cab", "note": "여주: 역 뒤로 이어지는 옆 선로가 평평한지", "tags": ["land", "kh"], "time": "12:00", "trains": false},
+{"id": "yeoju-end-top", "route": "Kh", "dir": 1, "station": "여주", "offset": 0, "view": "drone", "note": "여주: 위에서 본 역 뒤의 선로와 땅", "tags": ["land", "kh"], "time": "12:00", "trains": false},
+{"id": "yeoju-end-top-u", "route": "Kh", "dir": -1, "station": "여주", "offset": 0, "view": "drone", "yaw": 180, "note": "여주: 상행 장면에서 본 역 뒤", "tags": ["land", "kh"], "time": "12:00", "trains": false}
 ]
 }

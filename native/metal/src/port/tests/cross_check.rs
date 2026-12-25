@@ -392,8 +392,12 @@ struct Note {
     state: State,
     off: f64,
     at: String,
-    /// 두 운행 모두 지도에서 온 자리.
+    /// 두 운행 모두 지도에서 온 자리. 여기서 어긋나면 시험이 실패한다.
     mapped: bool,
+}
+/// 두 계통이 모두 한 지도를 쓰는가. 그러면 어디서 만나든 같은 선로와 승강장이어야 한다.
+fn settled(a: &Course, b: &Course) -> bool {
+    a.line.shared && b.line.shared
 }
 fn place(c: &Course, d: f64) -> String {
     let s = c.before(d);
@@ -489,7 +493,7 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let macheon = matches!((&*list[n].key, &*list[m].key), ("K5", "K5M") | ("K5M", "K5"));
             let crossing = macheon && at_gangdong(c, d);
             let mut note = |what, state, off| {
-                let mapped = mapped || macheon && !(crossing && off <= GANGDONG_OFF);
+                let mapped = mapped || settled(c, e) && !(crossing && off <= GANGDONG_OFF);
                 out.push(Note { pair: (n, m), what, state, off, at: place(c, d), mapped });
             };
             note("선로", if off < 2.5 { state(off) } else { State::Missing }, off);
@@ -532,7 +536,7 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let differ = (s.half - built).abs() > 10.;
             let whole = || seen_faces(e, t).into_iter().map(|face| if differ { aside(face) } else { far(face) }).fold(f64::INFINITY, f64::min);
             let off = beside_longer(e, t, s.half, [p, q]).unwrap_or_else(whole);
-            let mapped = joined(c) && joined(e);
+            let mapped = joined(c) && joined(e) || settled(c, e);
             // 가장 가까운 면도 다른 승강장이면 상대는 이 면을 그리지 않는다.
             let state = |off: f64| if off < 2.5 { state(off) } else { State::Missing };
             // 두 열차가 그 역에서 서로 다른 선로에 서면, 상대가 건너편에 그린 다른 노선의 승강장과 견준다.

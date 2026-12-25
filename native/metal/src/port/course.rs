@@ -409,7 +409,8 @@ impl Course {
                 // All four Seongsu roads leave one level slab. Only branch stop
                 // nodes are at the leading cab.
                 if (line.code == "K2" || line.code == "K2S") && line.stops[s.i].code == "211" {
-                    let centre = s.d - if line.code == "K2S" { 99. } else { 0. };
+                    let ahead = if data.lane.is_some() { -99. } else { 99. };
+                    let centre = s.d - if line.code == "K2S" { ahead } else { 0. };
                     bank[ix(centre - 155.)..=ix(centre + 155.)].fill(0.);
                 }
             }

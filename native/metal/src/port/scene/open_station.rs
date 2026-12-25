@@ -82,7 +82,7 @@ use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
 use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campus_pane, campus_platforms, campus_poster};
 use super::stations::line2_elevated::line_two_elevated;
-use super::stations::neighbour::{bridge_span, hall_aprons, hall_sides, neighbour_roads, neighbours};
+use super::stations::neighbour::{bridge_span, clear_span, hall_aprons, hall_sides, neighbour_roads, neighbours};
 use super::stations::panel_walls::{battens, panel_wall, panelled};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::ballast::ballast;
@@ -2807,6 +2807,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     } else if sindap {
         footbridge(b, st.d + 6.6, &well_centres(c, st, aprons), f, 7.62);
     } else if !walk_out && !below_concourse(st) && !level_gates(c, st) {
+        let (lo, hi) = clear_span(c, st, lo, hi);
         let upper = plan_deck_hall(c, st, aprons, lo, hi);
         if let Some(upper) = &upper {
             deck_shell(b, st, lo, hi, upper, fascia);
