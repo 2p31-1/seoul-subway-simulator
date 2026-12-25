@@ -3979,7 +3979,7 @@ impl Core {
         let &Core {
             batch: ref b, floor: f, ..
         } = self;
-        if super::props::rail_sites::seated(b, &self.st.stop.code, d, x, f) {
+        if super::props::korail_sites::seated(b, &self.st.stop.code, d, x, f) {
             return;
         }
         let detail = self.details[(x > self.platform_axis) as usize];

@@ -2,7 +2,7 @@
 //! Cheongnyangni. Everything keeps the distance of the bay it stands in, so it
 //! moves with the platform. Numbers are photographs in the ledger.
 use super::platform::print;
-use super::platform_rail::{self as kit, Kind, Layout, Seat};
+use super::platform_korail::{self as kit, Kind, Layout, Seat};
 use super::{Batch, Frame, Lod, js};
 use crate::canvas::{Align, Baseline, Font, Pen, hex};
 use crate::geom::Vector3;
