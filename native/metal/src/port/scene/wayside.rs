@@ -616,10 +616,6 @@ mod tests {
                             service_time: 0.,
                             position,
                             last,
-                            current: 0,
-                            stopped: false,
-                            closed: false,
-                            departure_time: None,
                             estimates: &estimates,
                             signals: None,
                         });

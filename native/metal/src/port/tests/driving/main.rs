@@ -11,6 +11,7 @@ mod flying;
 mod guide;
 mod junctions;
 mod keys;
+mod lamps;
 mod radio;
 mod reverser;
 mod route;
