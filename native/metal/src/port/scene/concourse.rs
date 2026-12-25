@@ -459,6 +459,8 @@ enum Column {
 enum Pad {
     Square,
     Round,
+    /// A frame round the foot, clear of it: Hwajeong (31095).
+    Frame,
 }
 /// Depth of the upper floor behind its railing.
 const LEDGE: f64 = 3.4;
@@ -537,6 +539,9 @@ struct Paints {
     /// Hoops round every column: height above the floor, depth and colour.
     #[serde(skip)]
     hoops: &'static [(f64, f64, u32)],
+    /// Coloured fields of the ceiling, from and to as shares of the width.
+    #[serde(skip)]
+    fields: &'static [(f64, f64, u32)],
     /// No booth stands beside the gates.
     #[serde(skip)]
     open: bool,
@@ -594,6 +599,8 @@ struct Shades {
     wave: Option<u32>,
     /// Stone columns with eight sides by the exits.
     far: Option<u32>,
+    /// Every other upright tile of a belt round the walls and columns.
+    staves: Option<u32>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -631,6 +638,9 @@ struct Row<'a> {
     garden: Option<&'a str>,
     #[serde(default)]
     hoops: Vec<(f64, f64, &'a str)>,
+    #[serde(default)]
+    fields: Vec<(f64, f64, &'a str)>,
+    staves: Option<&'a str>,
     lattice: Option<&'a str>,
     crown_color: Option<&'a str>,
 }
@@ -667,16 +677,22 @@ static PAINTS: LazyLock<HashMap<(&str, &str), Paints>> = LazyLock::new(|| {
             machine: color(row.machine),
             wave: color(row.wave),
             far: color(row.far),
+            staves: color(row.staves),
         };
-        let hoops = row.hoops.iter().map(|&(at, deep, c)| (at, deep, color(Some(c)).unwrap())).collect::<Vec<_>>().leak();
+        let triples = |list: &[(f64, f64, &str)]| -> &'static [(f64, f64, u32)] {
+            list.iter().map(|&(at, deep, c)| (at, deep, color(Some(c)).unwrap())).collect::<Vec<_>>().leak()
+        };
+        let (hoops, fields) = (triples(&row.hoops), triples(&row.fields));
         let garden = row.garden.map(|kind| if kind == "basin" { Garden::Basin } else { Garden::Curb });
-        let paint = Paints { shades, hoops, garden, open: row.booth == Some("none"), bare: row.band == Some("none"), ..row.paint };
+        let paint = Paints { shades, hoops, fields, garden, open: row.booth == Some("none"), bare: row.band == Some("none"), ..row.paint };
         for id in row.ids {
             paints.insert((row.route, id), paint);
         }
     }
     paints
 });
+/// Foot and head of the belt of upright tiles over the floor, by photograph 25811.
+const STAVES: [f64; 2] = [1.15, 2.05];
 /// Open joints of columns clad in large panels.
 const PANEL_JOINTS: &[(f64, f64, u32)] = &[(0.75, 0.014, 0x77787a), (1.48, 0.014, 0x77787a), (2.21, 0.014, 0x77787a)];
 /// Lines that share a prefix share a row, as `K5` and `K5M`.
@@ -2185,6 +2201,17 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             b.sweep(Mat::PAINT, a, z, &stripe, dress.line, 1., 3.2);
         }
     }
+    if let Some(color) = shades.staves {
+        // Groups of five, as on the walls of Euljiro 3-ga (25811).
+        let [low, high] = STAVES;
+        for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {
+            for d in js::range(0., js::floor((z - a - 1.) / 2.4)).flat_map(|k| js::range(0., 5.).map(move |j| a + 0.6 + k * 2.4 + j * 0.2)) {
+                if whole_wall(&bays[i], a, z).into_iter().any(|[p, q]| d > p && d + 0.1 < q) {
+                    b.sweep(Mat::PAINT, d, d + 0.1, &[P(x + s * 0.008, y + low), P(x + s * 0.008, y + high)], color, 1., 3.2);
+                }
+            }
+        }
+    }
     if let (Some(rail), Some(stripe)) = (rail, shades.stripe) {
         rail_halls::rail_belts(b, hall, rail.belts, stripe, hall.windows.unwrap_or([[z, z]; 2]));
     }
@@ -2299,11 +2326,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let rim = shades.ceiling.unwrap_or_else(|| hall_ceiling(code, dress.ceiling));
     let lid = pale(rim);
     let bright = |d: f64, _: f64, _: f64| roof_light * (2.2 + 0.12 * js::cos((d - gate) * PI / 1.5));
-    let panels = |u: f64, v: f64, l: f64, r: f64, h: f64| {
+    let sheet = |u: f64, v: f64, l: f64, r: f64, h: f64, lid: Color| {
         let glow = Sweep { lum: Some(&bright), ..Sweep::default() };
         let (deck, pitch) = if paint.boss || rail.is_some_and(|r| r.boss) { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
         b.sweep_with(deck, u, v, &[P(l, h), P(r, h)], lid, pitch, 1.5, glow);
     };
+    let panels = |u: f64, v: f64, l: f64, r: f64, h: f64| sheet(u, v, l, r, h, lid);
     // The disc of Onam has no column under it (#23530).
     let onam = matches!((code, id), ("K4", "406"));
     let crown = paint.crown.map(|kind| if onam { Crown::Bloom } else { kind }).map(|kind| (kind, crown_oval(kind, if tall > 0. { loft } else { gate }, z, left, right)));
@@ -2348,6 +2376,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             panels(u, v, left, l, top);
             panels(u, v, r, right, top);
             barrel(b, [u, v], [l, r], top, vaulted, lid);
+        }
+        _ if !paint.fields.is_empty() && tall == 0. && rise == 0. => {
+            for &(from, to, tone) in paint.fields {
+                let at = |share: f64| left + (right - left) * share;
+                sheet(a, js::min(z, sky), at(from), at(to), top, pale(tone));
+            }
         }
         _ => {
             panels(edge, js::min(loft, sky), left, right, top);
@@ -3081,6 +3115,8 @@ fn columns(
         Clad::Brick if paint.shell.is_some() || !matches!(b.course.line.code.get(..2), Some("K3" | "K4")) => {
             mat(if round { "post-brick" } else { "post-brick-flat" })
         }
+        // Narrow tiles on end: Bulgwang (41556) and Nambu Bus Terminal (25356).
+        Clad::Bond if paint.shell.is_some() && round => mat("post-bond"),
         _ => Mat::BASE,
     };
     // A column carries the disc or stands under the oval.
@@ -3172,7 +3208,7 @@ fn columns(
                         part(Mat::BASE, y + at, 0.012, 0.003, 0x6f6963);
                     }
                 }
-                let faced = matches!(shell, Clad::Tile | Clad::Slat);
+                let faced = matches!(shell, Clad::Tile | Clad::Slat | Clad::Bond);
                 // The curved panels of Line 9 stand on a slim metal foot.
                 if let Some(foot) = shades.foot.filter(|_| far.is_none()) {
                     // Large panels over a metal foot, with open joints between them.
@@ -3238,6 +3274,17 @@ fn columns(
                 for &(at, deep, c) in paint.hoops.iter().filter(|hoop| hoop.0 + hoop.1 / 2. < h - 0.1) {
                     part(Mat::PAINT, y + at, deep, 0.007, c);
                 }
+                if let Some(color) = shades.staves {
+                    let [low, high] = STAVES;
+                    if round {
+                        let n = js::max(6., js::round(PI * r / 0.1));
+                        let o = (r + 0.008) / js::cos(PI / n / 2.);
+                        let p = |j: f64, k: f64| b.coord(d + js::cos(PI * j / n) * o, x + js::sin(PI * j / n) * o, y + k);
+                        for i in js::range(0., n) {
+                            b.quad(Mat::PAINT, p(i * 2., low), p(i * 2. + 1., low), p(i * 2. + 1., high), p(i * 2., high), color, 1.);
+                        }
+                    }
+                }
                 if let Some(dado) = shades.dado.filter(|_| !paint.clean) {
                     let top = paint.dado_top.unwrap_or(1.2);
                     part(if paint.marbled { mat("post-marble") } else { Mat::BASE }, y + (0.14 + top) / 2., top - 0.14, 0.004, dado);
@@ -3250,6 +3297,14 @@ fn columns(
                     Some(Pad::Square) => {
                         let e = r + 0.4;
                         b.sweep(GLOSS_PAVING, d - e, d + e, &[P(x - e, y + 0.01), P(x + e, y + 0.01)], 0x34353a, PAVING_PITCH, 3.2);
+                    }
+                    Some(Pad::Frame) => {
+                        let (e, w) = (r + 0.9, 0.42);
+                        let strip = |u: f64, v: f64, l: f64, r: f64| b.sweep(GLOSS_PAVING, u, v, &[P(l, y + 0.01), P(r, y + 0.01)], 0x34353a, PAVING_PITCH, 3.2);
+                        strip(d - e, d - e + w, x - e, x + e);
+                        strip(d + e - w, d + e, x - e, x + e);
+                        strip(d - e + w, d + e - w, x - e, x - e + w);
+                        strip(d - e + w, d + e - w, x + e - w, x + e);
                     }
                     None => {}
                 }
@@ -3298,7 +3353,10 @@ fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall, lining: Option<Mat>, l
         b.sweep(PAVING, z, z + 0.6, &[P(l, y), P(r, y)], 0xc9c7c2, PAVING_PITCH, 3.2);
         for i in js::range(0., n) {
             let d = z + 0.75 + i * 0.3;
-            b.box_(Mat::GRANITE, d, x, y + (i + 0.5) * RISER, MOUTH_WIDTH, RISER, 0.3, 0xb9b6b0);
+            // Grey stone in the photographs of Lines 3 and 4 (46204, 32674, 24619). The
+            // scanned granite is dark brown.
+            let (stone, tone) = if lit { (Mat::CEMENT, if i % 2. == 0. { 0xaeaca6 } else { 0xa6a49e }) } else { (Mat::GRANITE, 0xb9b6b0) };
+            b.box_(stone, d, x, y + (i + 0.5) * RISER, MOUTH_WIDTH, RISER, 0.3, tone);
             b.box_(
                 Mat::STEEL,
                 d - 0.13,
@@ -3307,7 +3365,7 @@ fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall, lining: Option<Mat>, l
                 MOUTH_WIDTH - 0.06,
                 0.008,
                 0.04,
-                0xd9ad48,
+                if lit { 0x77756f } else { 0xd9ad48 },
             );
         }
         // Solid below the treads, so nobody sees through the flight.

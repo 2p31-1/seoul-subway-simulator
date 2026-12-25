@@ -164,7 +164,8 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         panel(RUBBER, SEAL, z, r, &|_: f64| sill, &upper, 0., 3.);
         panel(RUBBER, SEAL, a, z, &|_: f64| sill, &|_: f64| sill + 0.032, 0., n);
         let head = |x: f64| upper(x) - 0.03;
-        panel(RUBBER, SEAL, a, z, &head, &upper, 0., n);
+        // In front of the rolled edge, whose columns are spaced differently.
+        panel(RUBBER, SEAL, a, z, &head, &(|x: f64| upper(x) + 0.004), 0.004, n);
         panel(PANE, rgb(0x263747), a, z, &|_: f64| sill + 0.032, &head, 0., n);
     }
     panel(RUBBER, rgb(0x181c22), split + 0.029, h - 0.138, &(|x: f64| upper(x) - 0.322), &(|x: f64| upper(x) - 0.038), -0.021, 30.);

@@ -200,7 +200,7 @@ fn atlas() -> Arc<Texture> {
                     let along = f64::atan2(t.to[0] - t.from[0], t.to[1] - t.from[1]);
                     let mix = rng.next();
                     let at = [t.from[0] + (t.to[0] - t.from[0]) * mix, t.from[1] + (t.to[1] - t.from[1]) * mix];
-                    let shade = [0.36, 0.60, 0.88][layer] * (0.80 + 0.30 * rng.next());
+                    let shade = [0.50, 0.70, 0.90][layer] * (0.80 + 0.30 * rng.next());
                     let warm = 0.92 + 0.08 * rng.next();
                     let tone = [shade * warm, shade, shade * (0.82 + 0.08 * rng.next())];
                     let long = kind.long() * (0.72 + 0.5 * rng.next());
@@ -240,7 +240,31 @@ struct Cards {
     colors: Vec<f64>,
     faces: Vec<usize>,
 }
+/// 판 하나. `side`와 `up`은 판의 두 변이고 그림의 `foot` 높이가 `at`에 온다.
+struct Card {
+    at: [f64; 3],
+    side: [f64; 3],
+    up: [f64; 3],
+    foot: f64,
+    normal: [f64; 3],
+    cell: [usize; 2],
+    flip: bool,
+    tone: [f64; 3],
+}
 impl Cards {
+    /// `aspect`는 심을 때의 높이와 너비의 비다.
+    fn push(&mut self, c: &Card, aspect: f64) {
+        let start = self.positions.len() / 3;
+        for (u, v) in [(0., 0.), (1., 0.), (1., 1.), (0., 1.)] {
+            let p: [f64; 3] = std::array::from_fn(|k| c.side[k] * (u - 0.5) + c.up[k] * (v - c.foot));
+            self.positions.extend([c.at[0] + p[0], c.at[1] + p[1] / aspect, c.at[2] + p[2]]);
+            self.normals.extend(c.normal);
+            let u = if c.flip { 1. - u } else { u };
+            self.uvs.extend([(c.cell[0] as f64 + u) / COLUMNS as f64, (c.cell[1] as f64 + v) / ROWS as f64]);
+            self.colors.extend(c.tone);
+        }
+        self.faces.extend([start, start + 1, start + 2, start, start + 2, start + 3]);
+    }
     fn finish(self) -> Arc<Geometry> {
         Arc::new(Geometry::from_lists(&self.faces, &self.positions, Some(&self.normals), Some(&self.uvs), Some(&self.colors)).bound())
     }
@@ -269,7 +293,7 @@ fn build(species: Species, distant: bool) -> Crown {
     let middle: [f64; 3] = std::array::from_fn(|k| heads.iter().map(|h| h.0[k]).sum::<f64>() / heads.len() as f64);
     let (low, high) = heads.iter().fold((1., 0.), |(l, t): (f64, f64), h| (l.min(h.0[1] - h.2), t.max(h.0[1] + h.2)));
     let base = color(green(species));
-    let column = Leaf::ALL.iter().position(|k| *k == Leaf::of(species)).unwrap() as f64;
+    let column = Leaf::ALL.iter().position(|k| *k == Leaf::of(species)).unwrap();
     let mut sets = [Cards::default(), Cards::default()];
     // 소나무는 가지마다 납작한 층으로 갈라져 있고, 나머지는 가운데가 비지 않는다.
     let core = (species != Species::Pine).then_some(Head(middle, 0.23, 0.17));
@@ -292,28 +316,21 @@ fn build(species: Species, distant: bool) -> Crown {
             let side: [f64; 3] = std::array::from_fn(|k| any[k] * c + other[k] * s);
             let size = if distant { 0.33 } else { 0.185 } * (0.70 + 0.6 * rng.next()) * (0.55 + 2.25 * r);
             // 빛은 판이 아니라 수관의 둥근 모양을 따라 받는다.
-            let round = unit([at[0] - middle[0], (at[1] - middle[1]) * aspect + 0.12, at[2] - middle[2]]);
+            let round = unit([at[0] - middle[0], (at[1] - middle[1]) * aspect + 0.30, at[2] - middle[2]]);
             let face = unit(std::array::from_fn(|k| round[k] * 0.75 + out[k] * 0.35));
             let normal = unit([face[0], face[1] * aspect, face[2]]);
             let height = (at[1] - low) / (high - low);
-            let light = (0.36 + 0.40 * height + 0.46 * (deep - 0.36) / 0.54) * (0.76 + 0.48 * rng.next());
+            // 잎은 빛을 통과시키므로 안쪽과 아래쪽도 검지 않다.
+            let light = (0.58 + 0.34 * height + 0.34 * (deep - 0.36) / 0.54) * (0.80 + 0.40 * rng.next());
             let flip = rng.next() < 0.5;
             for (row, cards) in sets.iter_mut().enumerate() {
                 // 잔가지는 잎보다 성기다.
                 if row == 1 && i % 5 > 2 {
                     continue;
                 }
-                let start = cards.positions.len() / 3;
-                for (u, v) in [(0., 0.), (1., 0.), (1., 1.), (0., 1.)] {
-                    let p: [f64; 3] = std::array::from_fn(|k| (side[k] * (u - 0.5) + up[k] * (v - 0.42)) * size);
-                    cards.positions.extend([at[0] + p[0], at[1] + p[1] / aspect, at[2] + p[2]]);
-                    cards.normals.extend(normal);
-                    let u = if flip { 1. - u } else { u };
-                    cards.uvs.extend([(column + u) / COLUMNS as f64, (row as f64 + v) / ROWS as f64]);
-                    let l = if row == 0 { [base.r, base.g, base.b].map(|c| c * light) } else { [0.62 + 0.3 * light; 3] };
-                    cards.colors.extend(l);
-                }
-                cards.faces.extend([start, start + 1, start + 2, start, start + 2, start + 3]);
+                let tone = if row == 0 { [base.r, base.g, base.b].map(|c| c * light) } else { [0.62 + 0.3 * light; 3] };
+                let [side, up] = [side, up].map(|v| v.map(|v| v * size));
+                cards.push(&Card { at, side, up, foot: 0.42, normal, cell: [column, row], flip, tone }, aspect);
             }
         }
     }
@@ -324,6 +341,57 @@ fn build(species: Species, distant: bool) -> Crown {
 pub fn crown(species: Species, distant: bool) -> &'static Crown {
     static CACHE: [[OnceLock<Crown>; 2]; 5] = [const { [const { OnceLock::new() }; 2] }; 5];
     CACHE[species as usize][usize::from(distant)].get_or_init(|| build(species, distant))
+}
+
+/// 땅에서 여러 갈래로 뻗는 덤불. 너비와 높이가 1이고, 심을 때의 비는 0.5쯤으로 본다.
+/// 모양은 사진으로 잰 것이 아니라 선로가의 흔한 떨기나무를 본뜬 어림이다.
+fn build_bush(evergreen: bool, distant: bool) -> Crown {
+    const ASPECT: f64 = 0.5;
+    let rng = random(1307. + 2. * f64::from(u8::from(evergreen)) + f64::from(u8::from(distant)));
+    let base = color(if evergreen { 0x506a49 } else { 0x66803f });
+    let column = Leaf::ALL.iter().position(|k| *k == Leaf::Oval).unwrap();
+    let mut sets = [Cards::default(), Cards::default()];
+    let (stems, tufts) = if distant { (9, 7) } else { (26, 34) };
+    for i in 0..stems + tufts {
+        let stem = i < stems;
+        let (k, n) = if stem { (i, stems) } else { (i - stems, tufts) };
+        let far = ((k as f64 + 0.5) / n as f64).sqrt();
+        let (s, c) = (i as f64 * 2.39996 + rng.next() * 0.8).sin_cos();
+        let dome = ASPECT * (1. - 0.75 * far * far).sqrt();
+        // 줄기는 땅에서 바깥으로 기울어 뻗고, 나머지 잎가지는 둥근 겉을 메운다.
+        let (at, up, size) = if stem {
+            let foot = [c * far * 0.16, 0., s * far * 0.16];
+            let reach = [c * far * 0.44 - foot[0], dome * (0.85 + 0.25 * rng.next()), s * far * 0.44 - foot[2]];
+            (foot, unit(reach), reach.map(|v| v * v).iter().sum::<f64>().sqrt() * 1.12)
+        } else {
+            let lift = dome * (0.25 + 0.5 * rng.next()) / ASPECT;
+            let up = unit([c * far + (rng.next() - 0.5) * 0.7, 0.55, s * far + (rng.next() - 0.5) * 0.7]);
+            ([c * far * 0.34, lift, s * far * 0.34], up, if distant { 0.42 } else { 0.27 } * (0.75 + 0.5 * rng.next()))
+        };
+        let any = unit(cross(up, if up[1].abs() < 0.9 { [0., 1., 0.] } else { [1., 0., 0.] }));
+        let other = cross(up, any);
+        let (q, p) = (rng.next() * TAU).sin_cos();
+        let side: [f64; 3] = std::array::from_fn(|k| (any[k] * p + other[k] * q) * size);
+        let face = unit([c * far, 0.75, s * far]);
+        let normal = unit([face[0], face[1] * ASPECT, face[2]]);
+        let light = (if stem { 0.62 } else { 0.86 }) * (0.8 + 0.4 * rng.next());
+        let flip = rng.next() < 0.5;
+        for (row, cards) in sets.iter_mut().enumerate() {
+            // 잎이 지면 땅에서 뻗은 줄기만 남는다.
+            if row == 1 && !stem {
+                continue;
+            }
+            let tone = if row == 0 { [base.r, base.g, base.b].map(|c| c * light) } else { [0.62 + 0.4 * light; 3] };
+            let foot = if stem { 0.02 } else { 0.35 };
+            cards.push(&Card { at, side, up: up.map(|v| v * size), foot, normal, cell: [column, row], flip, tone }, ASPECT);
+        }
+    }
+    let [leaves, twigs] = sets.map(Cards::finish);
+    Crown { leaves, twigs }
+}
+pub fn bush(evergreen: bool, distant: bool) -> &'static Crown {
+    static CACHE: [[OnceLock<Crown>; 2]; 2] = [const { [const { OnceLock::new() }; 2] }; 2];
+    CACHE[usize::from(evergreen)][usize::from(distant)].get_or_init(|| build_bush(evergreen, distant))
 }
 
 fn unit([x, y, z]: [f64; 3]) -> [f64; 3] {
@@ -350,6 +418,17 @@ mod tests {
                     // 그림이 비어 있는 판의 귀퉁이까지 잰 값이다. 보이는 잎은 0.5쯤에서 끝난다.
                     assert!(x.hypot(z) < 0.78 && (0.2..1.15).contains(&y), "{species:?} {:?}", v.position);
                 }
+            }
+        }
+    }
+    #[test]
+    fn bushes_grow_from_the_ground() {
+        for (evergreen, distant) in [(false, false), (false, true), (true, false), (true, true)] {
+            let Crown { leaves, twigs } = bush(evergreen, distant);
+            assert!(leaves.indices.len() / 3 <= if distant { 32 } else { 120 });
+            for v in leaves.vertices.iter().chain(&twigs.vertices) {
+                let [x, y, z] = v.position;
+                assert!(x.hypot(z) < 0.95 && (-0.6..1.6).contains(&y), "{evergreen} {distant} {:?}", v.position);
             }
         }
     }

@@ -163,6 +163,10 @@ impl Roads {
         if code == "P155" && one {
             return suwon_main(c, station, d, down);
         }
+        // The Seodongtan spur has left the mains, and its own refuge tracks are none of them.
+        if one && crate::seoul::map::l1::on_spur(c, d) {
+            return None;
+        }
         // Beside the local roads the trunk draws the mains themselves.
         if let Some(mains) = open_roads(c, d).filter(|_| one && c.line.shared) {
             let south = code.strip_prefix('P').and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 144);

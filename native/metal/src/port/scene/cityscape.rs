@@ -18,6 +18,7 @@ use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
 use super::stations::arex_hall_cheongna::cheongna_site;
 use super::stations::street_lifts::street_lifts;
+use super::stations::line34_town::{has_line34_landmark, line34_landmarks};
 use super::stations::line78_town::{has_landmark, line78_landmarks};
 use super::stations::town::named_row;
 use super::street_finish::Streets;
@@ -86,9 +87,25 @@ impl Blocks {
         *kept = Arc::downgrade(&blocks);
         Ok(blocks)
     }
+    /// Whether a mapped building stands within `gap` metres of a point.
+    fn near(&self, x: f64, z: f64, gap: f64) -> bool {
+        let (u, v) = key(x, z);
+        let spots = [[0., 0.], [gap, 0.], [-gap, 0.], [0., gap], [0., -gap]];
+        (u - 1..=u + 1).flat_map(|i| (v - 1..=v + 1).map(move |j| (i, j))).flat_map(|k| self.tile(k)).any(|row| {
+            (row.x - x).abs().max((row.z - z).abs()) < (row.w + row.l) * 0.5 + gap + 2.
+                && spots.iter().any(|s| inside_building(row, x + s[0], z + s[1]))
+        })
+    }
     fn tile(&self, k: Key) -> &[SeoulBlock] {
         self.tiles.get(&k).map_or(&[], Vec::as_slice)
     }
+}
+
+/// Whether a tree at a point would grow through the wall of a mapped building.
+/// Buildings are cut back to 0.65 m from the carriageway, closer than the trees.
+pub fn beside_building(x: f64, z: f64, gap: f64) -> bool {
+    static BLOCKS: OnceLock<Option<Arc<Blocks>>> = OnceLock::new();
+    BLOCKS.get_or_init(|| Blocks::load().ok()).as_ref().is_some_and(|b| b.near(x, z, gap))
 }
 
 /// `land.skyline`: the bridges and the towers the records do not have.
@@ -188,6 +205,7 @@ impl City {
         subway_entrances(&b.batch, land, k);
         street_lifts(&b.batch, land, k);
         line78_landmarks(&b.batch, land, k, mode);
+        line34_landmarks(&b.batch, land, k, mode);
         if k == (-39, 20) {
             b.dangsan_street(land);
         }
@@ -421,7 +439,7 @@ impl Skyline {
         let mut missing: Vec<Key> = need
             .into_iter()
             .filter(|k| self.built.get(k).is_none_or(|b| b.0 != mode) && self.asked.get(k) != Some(&mode))
-            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || has_landmark(*k) || city.town.has(*k))
+            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || has_landmark(*k) || has_line34_landmark(*k) || city.town.has(*k))
             .collect();
         missing.sort_by_key(|k| ((k.0 - here.0).abs().max((k.1 - here.1).abs()), *k));
         for k in missing {

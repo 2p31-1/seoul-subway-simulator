@@ -15,6 +15,8 @@ pub fn ground(text: &str) -> String {
   if(season.x+season.w>0.){
     vec3 now=diffuseColor.rgb;
     float plant=smoothstep(.36,.60,(now.g-now.b)/max(now.g,.001))*(1.-smoothstep(1.08,1.35,now.r/max(now.g,.001)));
+    // 위성 영상과 섞여 옅어진 풀빛도 마른다. 포장과 흙은 푸른빛이 붉은빛보다 세지 않다.
+    plant=max(plant,smoothstep(.03,.12,(now.g-max(now.r,now.b))/max(now.g,.001)));
     plant*=1.-smoothstep(.26,.68,classes.r);
     // 숲에는 소나무가 무리를 지어 남는다.
     float pines=classes.g*smoothstep(-.05,.30,patches);
@@ -185,7 +187,8 @@ pub fn leaves(plain: Source) -> Source {
     diffuseColor.a*=cardGain(.20);
     vec3 now=diffuseColor.rgb;
     float light=dot(now,vec3(.30,.59,.11));
-    vec3 turned=light*mix(vec3(1.95,1.25,.30),vec3(2.15,.82,.38),smoothstep(.13,.24,vColor.b/max(vColor.g,.0001)));
+    // 물든 은행잎은 푸른 잎보다 훨씬 밝은 노랑이다. 벚나무와 느티나무는 붉은 갈색이다.
+    vec3 turned=light*mix(vec3(3.35,2.30,.22),vec3(2.55,1.02,.40),smoothstep(.13,.24,vColor.b/max(vColor.g,.0001)));
     now=mix(now,turned,season.z*falls);
     now*=mix(vec3(1.),vec3(1.42,1.34,.86),season.w*falls);
     diffuseColor.rgb=now*mix(vec3(1.),vec3(.86,.76,.74),season.y*ever);

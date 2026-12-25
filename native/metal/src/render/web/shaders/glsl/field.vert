@@ -31,19 +31,28 @@ void main(){
   if(along<opening.x||along>opening.y)density=0.;
   if(belowRoad(along,lateral,p.y))density=0.;
   if(along>platform.x&&along<platform.y&&abs(lateral)<platform.z&&p.y<roofY+2.82)density=0.;
-  if(p.y<roofY+.3){
-    for(int i=0;i<12;i++){
-      if(i>=carCount)break;
-      vec4 car=coaches[i];
-      vec2 offset=p.xz-car.xy;
-      if(abs(dot(offset,car.zw))<halfCoach.x&&abs(dot(offset,vec2(-car.w,car.z)))<halfCoach.y)density=0.;
-    }
-  }
-  if(density<=.001){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 trail=fall-vec3(forward.x,0.,forward.y)*speed;
   vec3 point=(viewMatrix*vec4(p,1.)).xyz;
   vec3 shift=mat3(viewMatrix)*trail*mix(.021,.007,snow)*(.58+seed.w*.61);
   vec2 segment=shift.xy-shift.z*point.xy/min(point.z,-.12);
+  // What passes close to the eye makes a trail across the whole picture. It
+  // must not be drawn inside the car either.
+  float reach=length(segment);
+  if(reach>1.5)segment*=1.5/reach;
+  float close=step(distance,8.);
+  vec3 tail=vec3(segment*.25,0.)*mat3(viewMatrix);
+  if(p.y<roofY+.3+close*2.*abs(tail.y)){
+    for(int i=0;i<12;i++){
+      if(i>=carCount)break;
+      vec4 car=coaches[i];
+      for(int k=-2;k<3;k++){
+        vec3 q=p+tail*float(k)*close;
+        vec2 offset=q.xz-car.xy;
+        if(q.y<roofY+.3&&abs(dot(offset,car.zw))<halfCoach.x&&abs(dot(offset,vec2(-car.w,car.z)))<halfCoach.y)density=0.;
+      }
+    }
+  }
+  if(density<=.001){gl_Position=vec4(2.,2.,2.,1.);return;}
   float size=mix(.005+.00054*distance,.011+.012*seed.w+.00063*distance,snow)*max(1.,amount);
   vec2 axis=normalize(segment+vec2(.000001));
   point.xy+=position.y*(segment*.5+axis*size)+position.x*vec2(-axis.y,axis.x)*size;

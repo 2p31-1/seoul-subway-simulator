@@ -98,7 +98,7 @@ fn near(list: &[[[f32; 3]; 3]], e: &Entry) -> Vec<[[f64; 3]; 3]> {
     list.iter().map(|t| t.map(|p| p.map(f64::from))).filter(|t| !apart(t, 0, e.x) && !apart(t, 2, e.z)).collect()
 }
 /// 위에서 본 점이 세모 안이면 거기의 높이.
-fn height([a, b, c]: &[[f64; 3]; 3], x: f64, z: f64) -> Option<f64> {
+pub fn height([a, b, c]: &[[f64; 3]; 3], x: f64, z: f64) -> Option<f64> {
     let area = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
     if area.abs() < 1e-6 {
         return None;
