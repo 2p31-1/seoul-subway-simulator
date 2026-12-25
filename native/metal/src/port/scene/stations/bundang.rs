@@ -207,7 +207,8 @@ pub fn bundang(code: &str) -> Option<Fit> {
             dado: Some((0.6, 0x9d988f)),
             floor: 0xccc3b7,
             inlay: Some((Inlay::Staves, 0x8f8c86)),
-            lights: &[(2.3, Lamp::Cross, 1.8), (-1.2, Lamp::Cross, 1.8)],
+            // 561, 4233, 30460, 32722, 40018.
+            lights: &[(2.3, Lamp::Along, 1.8), (-1.2, Lamp::Along, 1.8)],
             ..BASE
         },
         "K225" => {

@@ -145,12 +145,12 @@
 | K1·K1S·K1D | 124 | 청량리 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:Seoul-metro-124-Cheongnyangni-station-platform-20191023-110350.jpg) | — |
 | K1·K1S·K1D | 125 | 제기동 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:Q490277_Jegi-dong_A02.jpg) | — |
 | K1·K1S·K1D | 126 | 신설동 | [천장·바닥·조명·격자](https://commons.wikimedia.org/wiki/File:20210420_신설동역_1호선_승강장.jpg) | — |
-| K1·K1S·K1D | 127 | 동묘앞 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:127_Dongmyo_Turnstile_and_Platform_for_Guro.JPG) | — |
+| K1·K1S·K1D | 127 | 동묘앞 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:127_Dongmyo_Turnstile_and_Platform_for_Guro.JPG) | 통로의 가로 등과 문 위의 이어진 등(26769, 26574, 28530, 40157) |
 | K1·K1S·K1D | 128 | 동대문 | [천장·바닥·조명·루버·벽](https://commons.wikimedia.org/wiki/File:20210606_1호선_동대문역_승강장.jpg) | — |
 | K1·K1S·K1D | 129 | 종로5가 | [기둥 하단·천장·바닥·조명·루버·단면·기둥색](https://commons.wikimedia.org/wiki/File:20211016_종로5가역_승강장.jpg) | — |
 | K1·K1S·K1D | 130 | 종로3가 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:20240719_1호선_종로3가역_승강장.jpg) | — |
 | K1·K1S·K1D | 131 | 종각 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:20240413_종각역_승강장.jpg) | — |
-| K1·K1S·K1D | 132 | 시청 | [바닥·조명·벽](https://commons.wikimedia.org/wiki/File:132cityhall.jpg) | — |
+| K1·K1S·K1D | 132 | 시청 | [바닥·조명·벽](https://commons.wikimedia.org/wiki/File:132cityhall.jpg) | 흰 천장 쪽 통로의 가로 등과 문 위의 이어진 등(26688, 24527, 28633, 27983) |
 | K1·K1S·K1D | 133 | 서울역 | [천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20260718_1호선_서울역_섬식_승강장.jpg) | — |
 | K1·K1S·K1D | 134 | 남영 | [띠·골조·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:Q137143_Namyeong_A01.JPG) | — |
 | K1·K1S·K1D | 135 | 용산 | [기둥 하단·천장·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20250815_1호선_용산역_승강장.jpg) | — |
@@ -817,7 +817,7 @@
 | Kd | K221 | 수서 | [띠·기둥 하단·천장·바닥·조명·단면·기둥색·벽](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K221-Suseo-station-platform-20181123-161126.jpg) | — |
 | Kd | K222 | 복정 | [천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20250713_수인분당선_복정역_승강장.jpg) | — |
 | Kd | K223 | 가천대 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K223-Gachon-university-station-platform-20181124-152922.jpg) | — |
-| Kd | K224 | 태평 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:Q46180_Taepyeong_B04.jpg) | — |
+| Kd | K224 | 태평 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:Q46180_Taepyeong_B04.jpg) | 선로와 나란한 짧은 등(561, 4233, 30460, 32722, 40018) |
 | Kd | K225 | 모란 | [천장·바닥·조명](https://commons.wikimedia.org/wiki/File:20240902_수인분당선_모란역_승강장.jpg) | — |
 | Kd | K226 | 야탑 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:Q46186_Yatap_A02.JPG) | [단면](photo-audit/south.md#L40) |
 | Kd | K227 | 이매 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20240429_수인분당선_이매역_승강장.jpg) | — |
