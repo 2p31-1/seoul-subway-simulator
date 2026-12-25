@@ -289,7 +289,8 @@ fn the_signal_is_heard_in_the_cab() {
     let peaks: Vec<f32> = added.chunks(HZ / 2).map(|c| c.iter().fold(0_f32, |a, x| a.max(x.abs()))).collect();
     println!("chime by half seconds {peaks:.4?}");
     let rings: Vec<usize> = (0..peaks.len()).filter(|i| peaks[*i] > 0.01).collect();
-    assert_eq!(rings, [0, 10], "{peaks:?}");
+    // `wet` leaves out its first two seconds: these are 4.1 s and 9.1 s.
+    assert_eq!(rings, [4, 14], "{peaks:?}");
     assert!(peaks.iter().all(|p| *p < 0.03));
 }
 

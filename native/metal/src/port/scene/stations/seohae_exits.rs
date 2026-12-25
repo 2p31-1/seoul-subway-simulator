@@ -32,7 +32,8 @@ pub fn kit(e: &Entrance) -> Option<Kit> {
         ("시흥능곡", _) => Kit::Granite,
         ("선부", "1" | "3" | "5") | ("시우" | "원시" | "초지", _) | ("시흥시청", "2") => Kit::Dark,
         ("원종", _) => Kit::Pale,
-        ("소새울", "3") | ("선부", "4") => Kit::Pipes,
+        // Only exit 3 of Sosaeul is photographed; the others follow it.
+        ("소새울", _) | ("선부", "4") => Kit::Pipes,
         _ => return None,
     })
 }
@@ -50,7 +51,7 @@ pub fn steps(id: &str) -> f64 {
 pub fn mouth(id: &str) -> Option<&'static str> {
     match id {
         "신천/1" | "신천/2" | "신천/3" | "신천/4" | "시흥능곡/4" | "초지/2" | "초지/3" | "초지/5" => Some("ee"),
-        "소새울/3" => Some("es"),
+        "소새울/1" | "소새울/2" | "소새울/3" | "소새울/4" => Some("es"),
         _ => None,
     }
 }

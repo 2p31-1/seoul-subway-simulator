@@ -3,11 +3,12 @@ use super::rail_signals::{self, plan_head};
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
-use super::geometry::{Batch, HALF, PI};
+use super::geometry::{BESIDE, Batch, HALF, PI};
 use super::arex_west::susaek_rails;
+use super::guro_junction::guro_beside;
 use super::guro_yard::guro_layout;
 use super::gyeongin_station::gaebong_at;
-use super::gyeongwon_yard::gyeongwon_extra;
+use super::gyeongwon_yard::{gyeongwon_extra, spur_axes};
 use super::han::{han_layout, han_siding, on_han};
 use super::incheon_terminal::incheon_spur;
 use super::nine_loop::loop_roads;
@@ -22,7 +23,7 @@ use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, Signa
 use super::yard_joins::{join_axes, joins_beside};
 use super::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use super::yongsan_north_yard::yongsan_north_axes;
-use crate::seoul::map::l1::open_roads;
+use crate::seoul::map::l1::{open_roads, shuttle_axes};
 use crate::course::Course;
 use crate::geom::{color, rgb, CircleGeometry, Color, CylinderGeometry, Geometry};
 use crate::js;
@@ -124,6 +125,7 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
     out.extend(yeoju_roads(c, d));
     if joins {
         out.extend(join_axes(c, d));
+        out.extend(spur_axes(c, d));
     }
     out
 }
@@ -158,6 +160,9 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
     if c.line.shared {
         rails.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)));
         rails.extend(joins_beside(c, d));
+        rails.extend(shuttle_axes(c, d));
+        // Those of the fork south of Guro that pass near the level of these rails.
+        rails.extend(guro_beside(c, d).into_iter().filter(|[_, up]| js::abs(*up) < 5.).map(|[x, _]| x));
     }
     // Allow for the tilt of the coach at the top of the board or signal
     // and its end overhang on a curve. The U Line has a narrow guideway.
@@ -555,7 +560,12 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
     for site in WaysidePlan::of(c).sites_in(a, z) {
         let d = match site {
             WaysideSite::Beacon(beacon) => {
-                receiver(b, beacon);
+                // Where the other road lies at a level of its own, so do its beacons.
+                if beacon.reverse && c.beside(beacon.d) != 0. {
+                    b.raised((BESIDE, |c, _, d| c.beside(d)), || receiver(b, beacon));
+                } else {
+                    receiver(b, beacon);
+                }
                 continue;
             }
             WaysideSite::Signal(h) => h.d,

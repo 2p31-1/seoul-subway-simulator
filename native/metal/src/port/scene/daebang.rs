@@ -132,6 +132,17 @@ pub fn underpass_roof(x: f64, z: f64) -> Option<f64> {
     let s = past(x, z, length);
     (s >= 0. && s <= length && beside(&MAIN, x, z).distance <= HALF + 4.).then_some(ROOF)
 }
+/// Where the mains are inside the box, or within `reach` metres of one of its mouths.
+pub fn in_the_box(x: f64, z: f64, reach: f64) -> bool {
+    let length = length();
+    (-reach..=length + reach).contains(&past(x, z, length))
+}
+/// Length of the ramps between retaining walls outside the mouths.
+pub const RAMP: f64 = 46.;
+/// Along the station the hall and its wing stand close on both sides of the mains.
+pub fn beside_the_hall(x: f64) -> bool {
+    (-4680. ..=-4535.).contains(&x)
+}
 /// Keep the ground below the ballast of the descending main pair.
 pub fn daebang_cut(c: &Course, x: f64, z: f64, ground: f64) -> f64 {
     if c.track.han.is_none() || x > -3600. || x < -5200. || !(5380. ..=6000.).contains(&z) {

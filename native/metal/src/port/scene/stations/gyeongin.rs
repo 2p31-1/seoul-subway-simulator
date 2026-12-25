@@ -1,8 +1,25 @@
 //! src/scene/stations/gyeongin.ts
+use super::anyang_front::{anyang_front, anyang_store};
 use super::baegun_cutting::baegun_cutting;
 use super::bridge_hall::{deck_shell, plan_deck_hall, plan_end_hall, plan_under_hall};
 use super::direction_boards::hang_guide;
-use super::dongincheon::draw_dongincheon;
+use super::bucheon_front::{bucheon_north, bucheon_south};
+use super::bupyeong_front::{bupyeong_north, bupyeong_south};
+use super::dobongsan_shed::line7_shed;
+use super::dobongsan_transfer::station_over;
+use super::dongincheon::{dongincheon_north, draw_dongincheon};
+use super::jije_front::jije_front;
+use super::osandae_front::osandae_front;
+use super::uiwang_front::uiwang_front;
+use super::seodongtan_front::seodongtan_front;
+use super::{namyeong_bridge::namyeong_bridge, onyang_front::onyang_front, singil_front::singil_front, sosa_front::sosa_front};
+use super::{asan_front::asan_front, cheongsan_front::cheongsan_front};
+use super::daebang_hall::daebang_hall;
+use super::gwangundae_front::gwangundae_front;
+use super::seryu_front::seryu_front;
+use super::sinchang_front::sinchang_front;
+use super::songnae_front::{songnae_deck, songnae_south};
+use super::street_face::StreetFace;
 use super::forecourt::pylon;
 use super::gasan_hall::{gasan_posts, gasan_street};
 use super::gyeongin_halls::{Form, Hall, Roof, SLAB, Wall, beside_yard, form_of, middle, shed};
@@ -11,6 +28,7 @@ use super::hall_front::{
     front_block, front_mouth, hall_front, hall_roof, jiksan_front, juan_bulge, juan_front, lift_tower, oriel, rising_end, swept_roof,
 };
 use super::hoegi_stair::{hoegi_piers, hoegi_stair};
+use super::line1_halls::{SILL, end_windows};
 use super::onyang::{ONYANG_WIDTH, onyang_sides};
 use super::oryudong::oryu_dong;
 use super::osan_centre::{draw_osan_centre, osan_front};
@@ -19,12 +37,14 @@ use super::platform_furniture::{
     basket_stop, island_room, litter_basket, phone_stop, platform_shop, post_phone, room_stop, shop_of, vending_pair, vending_stop,
     wall_seats,
 };
+use super::pyeongtaek_front::pyeongtaek_front;
+use super::suwon_front::{suwon_east, suwon_west};
 use super::under_station::under_station;
 use crate::course::Platform;
 use crate::geom::Vector3;
 use crate::scene::props::placing::platform::{Column, Columns, Edges, cameras, end_gate, end_steps, machine_row};
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::track_boards::{hang_track_boards, has_boards};
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
@@ -243,6 +263,9 @@ fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, start: f64, labels: &
             b.rod(Mat::PAINT, point(t, q, 0.62), point(t, q, lift), 0.045, paint, 0.09);
         }
     }
+    if !WEB_LOOK {
+        stair_cladding(b, [foot, x, f], s, w / 2. + 0.09, top);
+    }
     let e = w / 2. + 0.24;
     let cover = lift + 0.1;
     b.quad(Mat::BASE, point(start, -e, cover), point(1., -e, cover), point(1., e, cover), point(start, e, cover), 0x7f8c90, 1.);
@@ -254,6 +277,50 @@ fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, start: f64, labels: &
     b.box_(Mat::BUMPS, foot - s * 0.55, x, f + 0.011, w, 0.024, 0.33, WHITE);
 }
 
+/// Boards below the parapets of a flight and a panelled wall with the door of a
+/// store room behind its head, where the solid steps would show bare cement.
+/// The common model of these stations; the door is an estimate.
+fn stair_cladding(b: &Batch, [foot, x, f]: [f64; 3], s: f64, half: f64, top: f64) {
+    const BOARD: u32 = 0xd3cdbf;
+    const SEAM: u32 = 0xa7a296;
+    for k in [-1., 1.] {
+        let at = |t: f64, y: f64| b.coord(foot + s * FLIGHT * t, x + k * half, y);
+        // Two triangles over the wedge, facing both ways.
+        for [t, u] in [[0., 1.], [1., 0.]] {
+            b.quad(Mat::BASE, at(1., top), at(t, f), at(0.5, f), at(u, f), BOARD, 1.2);
+        }
+    }
+    let back = foot + s * (FLIGHT + 0.03);
+    let face = back + s * 0.036;
+    b.box_(Mat::BASE, back, x, (f + SLAB) / 2., 2. * half + 0.04, SLAB - f, 0.06, BOARD);
+    for y in js::upto(f + 1.1, SLAB, 1.1) {
+        b.box_(Mat::BASE, face, x, y, 2. * half, 0.014, 0.012, SEAM);
+    }
+    b.box_(Mat::BASE, face, x, f + 0.07, 2. * half + 0.04, 0.14, 0.02, 0x55585a);
+    b.box_(Mat::PAINT, face, x, f + 1.05, 1., 2.1, 0.03, 0x8d9496);
+    b.box_(Mat::PAINT, face + s * 0.012, x, f + 1.03, 0.88, 2., 0.03, 0xb4babb);
+    b.box_(Mat::STEEL, face + s * 0.05, x + 0.34, f + 1., 0.12, 0.03, 0.04, 0xc7c9c5);
+}
+
+/// Top of the sheets over a platform, blue at most stations. Pale grey at
+/// Dobongsan since the renewal (#19486, #19455; still blue in #1500 of 2014).
+/// Geumcheon-gu Office keeps blue sheets on both sides of the hall and rusty
+/// brown ones further out (#19471, #20582). The 70 m are an estimate.
+fn roof_paint(b: &Batch, [p, q]: Span) -> Vec<(Span, u32)> {
+    const BLUE: u32 = 0x6f9fbd;
+    let at = b.course.nearest((p + q) / 2.);
+    match &*at.stop.code {
+        "113" if !WEB_LOOK => vec![([p, q], 0xc3c8ca)],
+        "P144" if !WEB_LOOK => {
+            let (u, v) = (at.d - 70., at.d + 70.);
+            [([p, js::min(q, u)], 0xa67a64), ([js::max(p, u), js::min(q, v)], BLUE), ([js::max(p, v), q], 0xa67a64)]
+                .into_iter()
+                .filter(|([p, q], _)| q - p > 0.01)
+                .collect()
+        }
+        _ => vec![([p, q], BLUE)],
+    }
+}
 /// Light boards around the opening of the sheets over the stairs, where the cut
 /// members and tubes would show their ends.
 fn opening_trim(b: &Batch, [p, q]: Span, x: f64, section: &Section) {
@@ -301,7 +368,9 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
         let line = |h: f64, k: f64| us.iter().map(|&u| P3(x + u, y(u) + h, k)).collect::<Vec<_>>();
         // Ribs of the folded sheets run down the slope, as in every photograph.
         b.sweep(ROOF_DECK, p, q, &line(0.05, glow), under, 0.8, 6.);
-        sweep(Mat::BASE, p, q, &line(0.13, 1.), 0x6f9fbd);
+        for ([p, q], paint) in roof_paint(b, [p, q]) {
+            sweep(Mat::BASE, p, q, &line(0.13, 1.), paint);
+        }
     };
     // Member below the sheets at `u`, `w` wide and `h` deep.
     let purlin = |p: f64, q: f64, u: f64, top: f64, w: f64, depth: f64| {
@@ -531,8 +600,10 @@ fn hangar(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, form: &Form, look: &Look)
             }
         } else {
             b.sweep(ROOF_DECK, a, z, &line(0.05, 1.9), under, 0.8, 8.);
-            sweep(Mat::BASE, &line(0.14, 1.), 0x8fa7a4);
-            sweep(Mat::GLASS, &[P(x + s * open, y(open) + 0.1), P(x + s * open * 0.5, y(open * 0.5) + 0.1), P(x, y(0.) + 0.1)], 0xcfe3dc);
+            // Dobong: blue sheets and yellowed rooflights (#19503, #19546).
+            let (sheet, light) = if !WEB_LOOK && code == "114" { (0x3f92c4, 0xc9cc96) } else { (0x8fa7a4, 0xcfe3dc) };
+            sweep(Mat::BASE, &line(0.14, 1.), sheet);
+            sweep(Mat::GLASS, &[P(x + s * open, y(open) + 0.1), P(x + s * open * 0.5, y(open * 0.5) + 0.1), P(x, y(0.) + 0.1)], light);
         }
         for u in [open, half * 0.68] {
             let q = x + s * u;
@@ -1124,6 +1195,9 @@ struct Over<'a> {
 }
 fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, over: Over) {
     let Over { name, band, blade, upper } = over;
+    // The building beside the hall comes without boards. The name on the roof
+    // does not tell them apart: Suwon and Anyang have none on the hall either.
+    let beside = name.is_none() && band.is_none();
     let c = &*b.course;
     let [first, last] = span(st.d + c.dir * hall.from, st.d + c.dir * hall.to);
     let axis = |d: f64| middle(c, d);
@@ -1140,7 +1214,19 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     let (s0, g0) = (siding_at(c, st.d), gap_at(c, st.d));
     let roads = [0., g0, s0, g0 - s0].map(|x| js::abs(x - m) + 3.3);
     let inside = js::max_of(roads.into_iter().chain(aprons.iter().flat_map(|p| [p.left, p.right]).map(|x| js::abs(x - m) + 0.5)));
-    let free = |s: f64| js::max(inside, beside_yard(c, st, s));
+    // The roads may move apart below a long hall. Its outer wall stays behind.
+    let spread = if WEB_LOOK {
+        0.
+    } else {
+        js::max_of(js::through(first, last, 4.).chain([last]).flat_map(|d| {
+            let (m, s, g) = (middle(c, d), siding_at(c, d), gap_at(c, d));
+            [0., g, s, g - s].map(|x| js::abs(x - m) + 3.3)
+        }))
+    };
+    let free = |s: f64| {
+        let room = if s < 0. { -l } else { r } - 1.;
+        js::max(js::max(inside, js::min(spread, room)), beside_yard(c, st, s))
+    };
     // The ticket hall lays its own floor over the slab.
     let top = SLAB + if upper.is_some() { 1.11 } else { 1.16 };
     // Under the curved end the slab keeps to the platforms and their stairs.
@@ -1156,16 +1242,21 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     // The stairs of the platforms end at doors in one of the end walls.
     let door = upper.map(|h| if h.track_d(h.a) < (first + last) / 2. { first + 0.15 } else { last - 0.15 });
     let mut doors: Vec<[f64; 2]> = vec![];
+    // Windows between and beside them.
+    let mut panes: Vec<[f64; 2]> = vec![];
     if let Some(h) = upper {
         let side = |[u, v]: [f64; 2]| if h.turn.is_none() { [u, v] } else { [h.left + h.right - v, h.left + h.right - u] };
         doors = h.flights.iter().map(|flight| side(door_span(flight))).collect();
         js::sort_by(&mut doors, |u, v| u[0] - v[0]);
+        panes = end_windows(&c.line.code, &st.stop.code, h).into_iter().map(side).collect();
     }
+    let mut gaps = [&*doors, &*panes].concat();
+    js::sort_by(&mut gaps, |u, v| u[0] - v[0]);
     let pieces = |d: f64, left: f64, right: f64, low: f64| {
         let mut out = vec![];
         let mut from = left;
         if door.is_some_and(|door| js::abs(d - door) < 0.01) && low < SLAB + 1.16 + DOOR_HEAD {
-            for [u, v] in &doors {
+            for [u, v] in &gaps {
                 out.push([from, *u]);
                 from = *v;
             }
@@ -1204,6 +1295,9 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         wall(x + l + 0.15, x + r - 0.15, head, hall.top);
         for [u, v] in pieces(door, x + l + 0.15, x + r - 0.15, y) {
             wall(u, v, top, head);
+        }
+        for &[u, v] in &panes {
+            wall(u, v, top, y + SILL);
         }
     }
     let eave = hall.eave.unwrap_or(0.12);
@@ -1244,13 +1338,22 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
                 for [u, v] in pieces(d, m - w / 2., m + w / 2., y - h / 2.) {
                     b.box_(key, d + s * 0.03, (u + v) / 2., y, v - u, h, 0.1, color);
                 }
+                // Over and under the windows it goes on.
+                let floor = SLAB + 1.16;
+                for &[u, v] in panes.iter().filter(|_| i == 0. && door == Some(d)) {
+                    for (low, high) in [(y - h / 2., js::min(y + h / 2., floor + SILL)), (js::max(y - h / 2., floor + DOOR_HEAD), y + h / 2.)] {
+                        if high - low > 0.02 {
+                            b.box_(key, d + s * 0.03, (u + v) / 2., (low + high) / 2., v - u, high - low, 0.1, color);
+                        }
+                    }
+                }
             };
             across(Mat::STEEL, mid, r - l - 2.6, h, hall.glass);
             across(Mat::BASE, low + 0.17, r - l - 0.2, 0.34, hall.stripe);
             let n = js::floor((r - l - 2.6) / 3.1);
             for j in js::through(0., n, 1.) {
                 let x = axis(d) + (l + r) / 2. + (j - n / 2.) * 3.1;
-                if i == 0. && door == Some(d) && doors.iter().any(|[u, v]| x > u - 0.2 && x < v + 0.2) {
+                if i == 0. && door == Some(d) && gaps.iter().any(|[u, v]| x > u - 0.2 && x < v + 0.2) {
                     continue;
                 }
                 b.box_(Mat::BASE, d + s * 0.07, x, mid, 0.34, h + 0.05, 0.12, hall.wall);
@@ -1341,7 +1444,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             let lift = if out > 0. { 1.8 } else { 0.7 };
             disc_sign(b, d, axis(d) + if s < 0. { l } else { r } + s * out, hall.top + lift, name, color, 0x3e7f93);
         }
-    } else if let Some(name) = name.filter(|_| st.stop.code != "P160" && !facade_name(&st.stop.code)) {
+    } else if let Some(name) = name.filter(|_| st.stop.code != "P160" && !facade_name(&st.stop.code) && (WEB_LOOK || st.stop.code != "152")) {
         // Uijeongbu (#18963) and Jiksan (#19099): over one front.
         // Jemulpo (#23351): beside the drum. Hoegi (#25645): on the block by the stairs.
         let hoegi = st.stop.code == "123";
@@ -1385,7 +1488,8 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     // Shops and stairwells occupy the ground floor on both sides of the cut.
     // Uiwang (#19094, #25961): an orange drum beside the entrance. The one of
     // Dowon (#25511, #25138) is tiled like the walls.
-    if let Some(corner) = hall.corner {
+    // In the app Uiwang has its drum only in the east, see `uiwang_front`.
+    if let Some(corner) = hall.corner.filter(|_| WEB_LOOK || st.stop.code != "P152") {
         for (s, edge) in [(-1., l), (1., r)] {
             let d = (a + z) / 2. + c.dir * s * ((z - a) / 2. - 6.);
             let x = axis(d) + (edge - s * 5.4);
@@ -1402,6 +1506,93 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     let centre = (a + z) / 2.;
     for (s, edge) in [(-1., l), (1., r)] {
         let near = free(s);
+        if !WEB_LOOK && st.stop.code == "152" {
+            let [q, v] = if s < 0. { [l + 0.5, -near] } else { [near, r - 0.5] };
+            shell(b, a + 0.8, z - 0.8, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            let front = StreetFace::new(b, centre, edge, s, &axis);
+            if s == c.dir {
+                bupyeong_north(&front, (z - a) / 2., 62.);
+            } else {
+                bupyeong_south(&front, hall.top - front.level);
+            }
+            continue;
+        }
+        if !WEB_LOOK && st.stop.code == "P147" && s == c.dir && beside {
+            // The last yard road under its south end lies 19 m from the middle
+            // (seoul-yards.bin), further out than below the hall.
+            let near = js::max(near, 21.8);
+            shell(b, a + 0.8, z - 0.8, js::min(s * near, edge), js::max(s * near, edge), -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            let front = StreetFace::new(b, centre, edge, s, &axis);
+            anyang_store(&front, (z - a) / 2., edge * s - near, hall.top - front.level);
+            continue;
+        }
+        if !WEB_LOOK && st.stop.code == "P147" && s == c.dir {
+            let front = StreetFace::new(b, centre, edge, s, &axis);
+            if edge * s > near {
+                let [q, v] = if s < 0. { [l + 0.5, -near] } else { [near, r - 0.5] };
+                shell(b, a + 0.8, z - 0.8, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            }
+            anyang_front(&front, (z - a) / 2., hall.top - front.level);
+            continue;
+        }
+        if !WEB_LOOK && st.stop.code == "P155" && (beside || s != c.dir) {
+            let front = StreetFace::new(b, centre, edge, s, &axis);
+            if beside && s == c.dir {
+                shell(b, a + 0.8, z - 0.8, js::min(s * near, edge), js::max(s * near, edge), -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+                suwon_west(&front, (z - a) / 2., SLAB - front.level, hall.top - front.level);
+                continue;
+            }
+            let [q, v] = if s < 0. { [l + 0.5, -near] } else { [near, r - 0.5] };
+            shell(b, a + 0.8, z - 0.8, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            if !beside {
+                suwon_east(&front, (z - a) / 2., hall.top - front.level);
+            }
+            continue;
+        }
+        if !WEB_LOOK && st.stop.code == "148" && s == c.dir {
+            let [q, v] = if s < 0. { [l + 0.5, -near] } else { [near, r - 0.5] };
+            shell(b, a + 0.8, z - 0.8, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            bucheon_tiles(b, a + 0.8, z - 0.8, s * near, s, f, &axis);
+            let front = StreetFace::new(b, centre, edge, s, &axis);
+            bucheon_north(&front, (z - a) / 2., hall.top - front.level);
+            continue;
+        }
+        if !WEB_LOOK && st.stop.code == "148" {
+            // The rest of the south wall stays as it is, see below.
+            bucheon_south(&StreetFace::new(b, centre, edge, s, &axis), -23.);
+        }
+        if !WEB_LOOK && st.stop.code == "P164" && s == -c.dir {
+            let [q, v] = if s < 0. { [l + 0.5, -near] } else { [near, r - 0.5] };
+            shell(b, a + 0.8, z - 0.8, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            let front = StreetFace::new(b, centre, edge, s, &axis);
+            jije_front(&front, (z - a) / 2., hall.top - front.level);
+            continue;
+        }
+        if !WEB_LOOK && st.stop.code == "P152" && s == -c.dir {
+            let [q, v] = if s < 0. { [l + 0.5, -near] } else { [near, r - 0.5] };
+            shell(b, a + 0.8, z - 0.8, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            let front = StreetFace::new(b, centre, edge, s, &axis);
+            uiwang_front(&front, (z - a) / 2., hall.top - front.level);
+            continue;
+        }
+        if !WEB_LOOK && st.stop.code == "P159" && s == -c.dir {
+            // Only 24 m of the hall come forward to the square in the east.
+            let front = StreetFace::new(b, st.d + c.dir * 1.3, edge, s, &axis);
+            sweep(FRONT_PANEL, a, z, &[P(edge + s * 0.1, SLAB - 0.6), P(edge + s * 0.1, hall.top)], hall.wall, 2.4);
+            osandae_front(&front, 13.5, SLAB + 0.05 - front.level);
+            continue;
+        }
+        if !WEB_LOOK && st.stop.code == "150" {
+            shell(b, a + 0.8, z - 0.8, js::min(s * near, edge - s * 0.5), js::max(s * near, edge - s * 0.5), -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            if s == c.dir {
+                // The deck for buses, OSM 1113337742, on the frame of the hall.
+                songnae_deck(&StreetFace::new(b, st.d - c.dir * 77.5, s * 20.6, s, &axis), 80.5, 29.);
+            } else {
+                let front = StreetFace::new(b, centre, edge, s, &axis);
+                songnae_south(&front, (z - a) / 2., hall.top - front.level);
+            }
+            continue;
+        }
         // Gasan stands on posts in the west; the rooms and stairs are in the east.
         if st.stop.code == "P142" && s == -c.dir {
             gasan_street(b, st.d, c.dir, s, hall, &axis, band);
@@ -2134,6 +2325,48 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     if let Some(second) = &shape.second {
         hall_over(b, st, second, aprons, f, Over::default());
     }
+    if id == "113" && !WEB_LOOK {
+        // Line 7 and the building over the tracks are part of the view here too.
+        let rail = b.coord(st.d, 0., 0.).y;
+        station_over(b, rail, None);
+        line7_shed(b, rail + 1.2);
+    }
+    if id == "P157-1" && !WEB_LOOK {
+        seodongtan_front(b, b.coord(st.d, 0., 0.).y);
+    }
+    if id == "137" && !WEB_LOOK {
+        daebang_hall(b);
+    }
+    if id == "138" && !WEB_LOOK {
+        singil_front(b, b.coord(st.d, 0., 0.).y);
+    }
+    if id == "134" && !WEB_LOOK {
+        namyeong_bridge(b, b.coord(st.d, 0., 0.).y);
+    }
+    if id == "P176" && !WEB_LOOK {
+        onyang_front(b, b.coord(st.d, 0., 0.).y);
+    }
+    if id == "147" && !WEB_LOOK {
+        sosa_front(b);
+    }
+    if id == "P172" && !WEB_LOOK {
+        asan_front(b, b.coord(st.d, 0., 0.).y);
+    }
+    if id == "100-1" && !WEB_LOOK {
+        cheongsan_front(b, b.coord(st.d, 0., 0.).y);
+    }
+    if id == "119" && !WEB_LOOK {
+        gwangundae_front(b);
+    }
+    if id == "P156" && !WEB_LOOK {
+        seryu_front(b);
+    }
+    if id == "P177" && !WEB_LOOK {
+        sinchang_front(b);
+    }
+    if id == "P165" && !WEB_LOOK {
+        pyeongtaek_front(b);
+    }
     if st.stop.code == "153" {
         let m = middle(c, st.d);
         let (s0, g0) = (siding_at(c, st.d), gap_at(c, st.d));
@@ -2144,6 +2377,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     if st.stop.code == "160" {
         draw_dongincheon(b, st, labels.roof_name);
+        if !WEB_LOOK {
+            let axis = |d: f64| middle(c, d);
+            dongincheon_north(&StreetFace::new(b, st.d - c.dir * 28., c.dir * 21., c.dir, &axis));
+        }
     }
     if st.stop.code == "P174" {
         baebang_hall(b, st, st.platform_depth.unwrap_or(-1.6), labels.line1_entrance, labels.roof_name);
@@ -2161,7 +2398,14 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let far = if id == "P176" { ONYANG_WIDTH + 1.72 } else { 2.36 };
         let left = js::min(lo, out - far);
         let right = js::max(hi, gap_at(c, st.d) - out + far);
-        let wide = if tall { 0.5 } else { 0. };
+        // The rear walls of the platforms reach down past the deck, 3 cm in front of it.
+        let wide = if tall {
+            0.5
+        } else if WEB_LOOK {
+            0.
+        } else {
+            -0.03
+        };
         lay_deck(b, st, aprons, a, z, left - wide, right + wide, 0x767771);
         // The frames take the survey of the station, without either side's.
         let plain = Look { beam: common.beam, ceiling: common.ceiling, ..look(route, id, 0., None) };

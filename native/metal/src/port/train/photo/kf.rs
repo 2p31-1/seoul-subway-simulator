@@ -75,6 +75,17 @@ fn cluster<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, d: f64, r
     }
 }
 
+/// The well of the coupler goes on into the panel above the plough: half its width
+/// there and the radius of its upper corners. Read from the photograph.
+/// https://2427junction.com/61a-1gc05.jpg
+const WELL: f64 = 0.525;
+const ROUND: f64 = 0.045;
+/// The upper edge of the well.
+fn well(x: f64) -> f64 {
+    let t = clamp((js::abs(x) - WELL + ROUND) / ROUND, 0., 1.);
+    1.055 - ROUND * (1. - js::sqrt(1. - t * t))
+}
+
 fn plough<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, S: &impl Fn(f64) -> R, metal: bool) {
     let base = f.floor - 0.225;
     let z = -f.length / 2.;
@@ -121,10 +132,15 @@ fn plough<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, S: &
         m.rod(TRIM, rgb(0x40474a), S(0.02)(d * 0.561, 0.715), S(0.109)(d * 0.561, 0.715), 0.07, 10., 0.07, true);
     }
     m.patch(coat, color, &(|u: f64, v: f64| profile((u * 2. - 1.) * edge(0.74), mix(0.74, 1., v))), 10., 3.);
-    m.box_(RUBBER, rgb(0x11161c), [0., 0.691, z + 0.38], [1.04, 0.676, 0.15]);
-    // The well goes on into the panel above, in front of the head.
-    // https://2427junction.com/61a-1gc05.jpg
-    m.round(RUBBER, rgb(0x11161c), &S(0.012), 0., 0.98, 1.05, 0.15, 0.045, 5.);
+    m.box_(RUBBER, rgb(0x11161c), [0., 0.717, z + 0.38], [1.08, 0.73, 0.15]);
+    // The sides and the ceiling of the part of the well that is cut into the panel above.
+    let mut rim = vec![[-WELL, base]];
+    rim.extend(js::range(0., 7.).map(|i| -WELL + ROUND * i / 6.).map(|x| [x, well(x)]));
+    rim.extend(js::range(1., 13.).map(|i| (WELL - ROUND) * (i / 6. - 1.)).map(|x| [x, well(x)]));
+    rim.extend(js::range(1., 7.).map(|i| WELL - ROUND + ROUND * i / 6.).map(|x| [x, well(x)]));
+    rim.push([WELL, base]);
+    let lip: Vec<V> = rim.iter().map(|[x, y]| S(0.)(*x, *y)).collect();
+    m.loft(RUBBER, rgb(0x11161c), &lip, &lip.iter().map(|[x, y, _]| [*x, *y, z + 0.31]).collect::<Vec<_>>(), false);
     let nose = z;
     let z = z + 0.2;
     m.box_(TRIM, rgb(0x292f32), [0., 0.82, z + 0.172], [0.52, 0.216, 0.461]);
@@ -208,7 +224,11 @@ pub fn rotem_face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool, metal:
     let rim = |x: f64| 1.192 + 0.095 * js::pow(q(x), 2.) + 0.369 * js::pow(q(x), 5.);
     let white = |x: f64| rim(x) + 0.215 + 0.175 * js::pow(q(x), 2.);
     // Build the opening from its edges. There is no opaque shell under glass.
-    panel(skin, f.body, -w, w, &|_: f64| base, &rim, 0.);
+    for d in SIDES {
+        panel(skin, f.body, d * WELL, d * w, &|_: f64| base, &rim, 0.);
+        panel(skin, f.body, d * (WELL - ROUND), d * WELL, &well, &rim, 0.);
+    }
+    panel(skin, f.body, ROUND - WELL, WELL - ROUND, &well, &rim, 0.);
     panel(PAINT, livery, -w, w, &rim, if metal { &chin } else { &white }, 0.);
     if !metal {
         panel(PAINT, rgb(0xf1f3f2), -w, w, &white, &chin, 0.);

@@ -623,7 +623,7 @@ fn the_timetable_is_written_below_the_next_stop() {
     t.timing = Some(Timing { station: "가온".to_string(), stops: false, late: Some(-8.), estimated: true, ..stop.clone() });
     let w = words(&t);
     assert_eq!(w.first, [("", "추정".to_string()), ("통과", "가온".to_string()), ("", "12:03:20".to_string())]);
-    assert_eq!((w.second.len(), w.late), (0, Some(("8초 이름".to_string(), Punctual::Early))));
+    assert_eq!((w.second.len(), w.late), (0, Some(("8초 빠름".to_string(), Punctual::Early))));
     scene.times = false;
     assert!(super::reading::read(&j, &t, &scene).times.is_none());
     scene.times = true;

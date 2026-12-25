@@ -21,7 +21,10 @@ pub mod forecourt_cycles;
 pub mod forecourt_street;
 pub mod forecourt_transit;
 pub mod platform;
+// 실행 파일에 회사 이름이 남지 않게 파일 이름만 다르다.
+#[path = "rail_sites.rs"]
 pub(crate) mod korail_sites;
+#[path = "platform_rail.rs"]
 pub mod platform_korail;
 pub(crate) mod placing;
 pub(crate) mod platform_sites;

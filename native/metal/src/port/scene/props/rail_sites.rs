@@ -1,5 +1,5 @@
 //! Seats and boarding signs on the Gyeongui–Jungang platforms from Yongsan to
-//! Cheongnyangni. Everything keeps the distance of the bay it stands in, so it
+//! Cheongnyangni, and seats at a few stations further east. Everything keeps the distance of the bay it stands in, so it
 //! moves with the platform. Numbers are photographs in the ledger.
 use super::platform::print;
 use super::platform_korail::{self as kit, Kind, Layout, Seat};
@@ -141,7 +141,7 @@ fn paint(p: &Pen, side: &Side, left: bool) {
 }
 fn print_side(b: &Batch, code: &str, down: bool, left: bool) -> Option<Mat> {
     let side = side(code, down)?;
-    let name = format!("props-korail-way-{code}-{}-{left}", side.number);
+    let name = format!("props-rail-way-{code}-{}-{left}", side.number);
     Some(print(b, &name, FIELD.0, FIELD.1, 1.12, |p, _, _| paint(p, &side, left)))
 }
 
@@ -184,7 +184,7 @@ pub(crate) fn direction(b: &Batch, code: &str, down: bool, way: f64, d: f64, x: 
     }
     let p = b.coord(d, x, soffit);
     let yaw = b.frame(d).yaw;
-    fitted(b, p, "Korail boarding signs", |b, lod| {
+    fitted(b, p, "Rail boarding signs", |b, lod| {
         let drop = (soffit - top).clamp(0.08, 3.);
         let Some(Layout { front, back, .. }) = kit::hang_at(b, p, yaw, lod, Kind::Direction, drop) else { return };
         let Some(prints) = faces(b, code, down, way, d) else { return };
@@ -213,14 +213,27 @@ pub(crate) fn overhead(b: &Batch, code: &str, down: bool, center: f64, side: f64
 
 fn seat(line: &str, code: &str) -> Option<Seat> {
     match (line, code) {
-        // Thick boards with a rail either side of the middle (4220).
-        ("Kc", "K111") => Some(Seat::Divided),
+        // Thick boards with a rail either side of the middle: Ichon (4220),
+        // Seobinggo (35341, 652), Hannam (35340) and Eungbong (35339, 19673).
+        ("Kc", "K111" | "K112" | "K113" | "K115") => Some(Seat::Divided),
         // Thin boards on pale legs (640).
         ("Kc", "K114") => Some(Seat::Plain),
         // About 0.75 m deep, with people on both sides (20180, 27995).
         ("Kc", "K116") => Some(Seat::Split),
         // One board over two metal plates (35377, 35378).
         ("Kc", "K117") => Some(Seat::Plain),
+        // Patterned boards on two steel legs, without rails (34963). The slots
+        // cut into the top are left out.
+        ("Kc", "K122") => Some(Seat::Plain),
+        // Gyeongchun Line, two rails on thick boards: Sinnae (26755), Byeollae
+        // (3646, 6011), Toegyewon (90), Sareung (34857), Geumgok (34875) and
+        // Pyeongnae-Hopyeong (40332), then Maseok (35336), Daeseong-ri (34874),
+        // Cheongpyeong (34873), Sangcheon (34871) and Gulbongsan (34925).
+        ("Kf" | "KfG", "P122" | "P124" | "P125" | "P126" | "P127" | "P128" | "P130" | "P131" | "P132" | "P133" | "P135") => Some(Seat::Divided),
+        // The same without rails: Gapyeong (34870), Baegyang-ri (34924),
+        // Gangchon (34923), Gimyujeong (34920), Namchuncheon (34918) and
+        // Chuncheon (30607, 35432).
+        ("Kf" | "KfG", "P134" | "P136" | "P137" | "P138" | "P139" | "P140") => Some(Seat::Plain),
         _ => None,
     }
 }
@@ -229,7 +242,7 @@ pub(crate) fn bench(b: &Batch, code: &str, d: f64, x: f64, f: f64) {
     let Some(seat) = seat(&b.course.line.code, code) else { return };
     let p = b.coord(d, x, f);
     let yaw = b.frame(d).yaw + js::PI / 2.;
-    fitted(b, p, "Korail benches", |b, lod| {
+    fitted(b, p, "Rail benches", |b, lod| {
         kit::model(b, p, yaw, 1, lod, Kind::Bench(seat));
     });
     b.face(Mat::SHADOW, d, x, f + 0.03, 1.3, 3., 0., WHITE, -js::PI / 2.);

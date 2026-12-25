@@ -10,8 +10,6 @@
   {"route": "K1", "ids": ["124"], "photos": [40103, 40106], "left": ["lockers"], "near": ["atm"], "lanes": 6},
   {"route": "K1", "ids": ["125"], "photos": [30505, 32781, 40125, 40128, 40129], "left": ["lockers"], "right": ["shut", "posters"], "near": ["atm", "relief"], "lanes": 6},
   {"route": "K1", "ids": ["126"], "photos": [23558], "lanes": 7},
-  {"route": "K1", "ids": ["127"], "photos": [18740, 32796], "lanes": 6},
-  {"route": "K1", "ids": ["128"], "photos": [21086], "lanes": 8},
   {"route": "K1", "ids": ["130"], "photos": [29416], "around": "guide", "lanes": 5},
   {"route": "K1", "ids": ["100"], "photos": [29243], "lanes": 6},
   {"route": "K1", "ids": ["100-3"], "photos": [31239], "lanes": 4},

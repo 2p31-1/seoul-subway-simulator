@@ -264,6 +264,33 @@ fn crossing(from: &str, to: &str) -> Option<[f64; 2]> {
 fn last<T: Copy>(list: &[T]) -> T {
     *list.last().expect("empty path")
 }
+/// 정차 노드가 승강장 끝에 있는 종점과, 거기서 승강장의 가운데까지의 거리.
+/// 두 방향의 노드 사이의 절반이다. 신창, 신설동, 오이도는 OSM 승강장의 가운데와 7 m 안에서 맞는다.
+const TERMINAL_CENTRES: [(&str, &str, f64); 4] =
+    [("K1S", "신창", 104.9), ("K2S", "신설동", 97.6), ("K4", "진접", 129.7), ("K4", "오이도", 95.9)];
+fn terminal_centre(key: &str, name: &str) -> Option<f64> {
+    TERMINAL_CENTRES.iter().find(|t| t.0 == key && t.1 == name).map(|t| t.2)
+}
+/// 들어오는 열차의 선로를 끝에서 `m`만큼 자른다.
+fn stop_short(leg: &mut Vec<XY>, mut m: f64) {
+    loop {
+        let n = leg.len();
+        let ([x, z], [u, v]) = (leg[n - 1], leg[n - 2]);
+        let run = hypot(&[u - x, v - z]);
+        if run > m || n == 2 {
+            leg[n - 1] = [x + (u - x) * m / run, z + (v - z) * m / run];
+            return;
+        }
+        m -= run;
+        leg.pop();
+    }
+}
+/// 나가는 열차의 선로를 앞으로 `m`만큼 곧게 늘인다.
+fn start_back(leg: &mut Vec<XY>, m: f64) {
+    let ([x, z], [u, v]) = (leg[0], leg[1]);
+    let run = hypot(&[x - u, z - v]);
+    leg.insert(0, [x + (x - u) * m / run, z + (z - v) * m / run]);
+}
 fn trace(legs: &Legs) -> (Vec<Point>, Vec<f64>) {
     let mut path: Vec<Point> = Vec::with_capacity(legs.iter().map(Vec::len).sum());
     let mut distances = vec![0.];
@@ -404,6 +431,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             *markers.last_mut().expect("no stops") += 40.9;
         } else {
             markers[0] = 37.1;
+        }
+    }
+    if on {
+        if let Some(m) = terminal_centre(key, &labels[0].name) {
+            markers[0] += m;
+        }
+        if let Some(m) = terminal_centre(key, &labels[labels.len() - 1].name) {
+            *markers.last_mut().expect("no stops") += m;
         }
     }
     // A stop_position at the leading end of a train is not the centre of
@@ -1475,6 +1510,14 @@ fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Bo
     }
     if shared {
         let names: Vec<&str> = stops.iter().map(|s| s.name.as_str()).collect();
+        if let Some(m) = terminal_centre(key, names[0]) {
+            start_back(&mut forward[0], m);
+            stop_short(back.last_mut().expect("no legs"), m);
+        }
+        if let Some(m) = terminal_centre(key, names[names.len() - 1]) {
+            stop_short(forward.last_mut().expect("no legs"), m);
+            start_back(&mut back[0], m);
+        }
         super::map::fit_legs(key, &names, &mut forward, &mut back);
     }
     over_roads(key, &mut forward, &mut back);

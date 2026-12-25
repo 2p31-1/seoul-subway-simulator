@@ -64,7 +64,7 @@ pub fn road_body(kind: RoadVehicle, distant: bool, route: Option<&str>) -> Geome
 
 fn finished(kit: RoadKit, kind: RoadVehicle, distant: bool) -> Geometry {
     let g = kit.complete();
-    if distant { g } else { shape::pressed(g, kind) }
+    if distant { shape::far(g, kind) } else { shape::pressed(g, kind) }
 }
 
 static SHARED: LazyLock<[Vec<Arc<Geometry>>; 2]> =

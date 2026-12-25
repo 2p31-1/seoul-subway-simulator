@@ -3,7 +3,7 @@ use super::doorway::side_light;
 use super::dx_front::DESK_X;
 use super::fleet::TrainSpec;
 use super::light_fronts::desk;
-use super::photo::{has_photo_model, kl};
+use super::photo::{has_photo_model, kl, km};
 use crate::js;
 use crate::geom::Vector3;
 
@@ -78,6 +78,8 @@ pub fn crew_window(f: &TrainSpec, limits: CrewLimits) -> CrewWindow {
     let fixed = fixed_width > right - left;
     let z = if code == "Kl" {
         front + kl::POST + kl::LIGHT / 2.
+    } else if code == "Km" {
+        front + km::FRONT_LIGHT[0] + km::FRONT_LIGHT[1] / 2.
     } else if single {
         (front + cab_back) / 2.
     } else if code == "K5" {

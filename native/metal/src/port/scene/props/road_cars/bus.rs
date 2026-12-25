@@ -161,20 +161,35 @@ pub(super) fn build(kit: &RoadKit, kind: Bus, distant: bool, route: Option<&str>
 }
 
 // 유리와 전광판은 기존 단일 도로 재질의 UV 칸을 쓴다. 차종에 붙는 고정 노선은 없다.
-fn blind(kit: &RoadKit, c: &Coach, number: Option<&str>, face: f64, z: f64, y: f64, width: f64, h: f64) {
+#[allow(clippy::too_many_arguments)]
+fn blind(kit: &RoadKit, c: &Coach, distant: bool, number: Option<&str>, face: f64, z: f64, y: f64, width: f64, h: f64) {
     kit_macros!(kit);
     let front = face > 5.;
-    let draw = |x: f64, w: f64, tile: f64, light: f64| {
+    // Across, from and to in height, colour, light and tile.
+    let cell = |x: f64, w: f64, y: f64, h: f64, col: i32, light: f64, tile: f64| {
         if front {
-            let p = |x, y| [x, y, c.nose(y) + 0.021];
+            let p = |x, y| [x, y, c.nose(y) + if distant { 0.05 } else { 0.021 }];
             let (l, r) = (x - w * 0.5, x + w * 0.5);
-            panel!(p(l, y), p(r, y), p(r, y + h), p(l, y + h), 0xffffff, light, tile);
+            panel!(p(l, y), p(r, y), p(r, y + h), p(l, y + h), col, light, tile);
         } else if face < -5. {
-            end!(face, -x, y, w, h, 0xffffff, light, tile);
+            end!(face, -x, y, w, h, col, light, tile);
         } else {
-            side!(face, z - face.signum() * x, y, w, h, 0xffffff, light, tile);
+            side!(face, z - face.signum() * x, y, w, h, col, light, tile);
         }
     };
+    if distant {
+        // The letters run together: a bright number and dimmer stops, for any route.
+        if c.kind != Bus::Red {
+            let long = if width > 1.2 { 0.62 } else { 0. };
+            let digits = 0.62 * h * 2.2;
+            cell(-0.5 * long * width, digits, y + 0.2 * h, 0.6 * h, 0x8a9a55, 0.55, 0.);
+            if long > 0. {
+                cell(0.19 * width, 0.44 * width, y + 0.27 * h, 0.46 * h, 0x6f683c, 0.4, 0.);
+            }
+        }
+        return;
+    }
+    let draw = |x: f64, w: f64, tile: f64, light: f64| cell(x, w, y, h, 0xffffff, light, tile);
     let Some(digits) = number else {
         if c.kind != Bus::Red {
             draw(0., width, 2., 0.61);
@@ -324,8 +339,24 @@ fn flank(kit: &RoadKit, c: &Coach, distant: bool, s: f64, number: Option<&str>) 
     let windows = if s < 0. { c.curb } else { c.street };
     // 창 아래 허리선. 후방 차축 뒤 환기구까지 도색을 이어 준다.
     side!(x(0.003), -0.03, 1.111, 10.32, c.sill - 1.157, c.paint);
+    let glass = if red {
+        0xaec1c6
+    } else if blue {
+        0xb5cdd4
+    } else {
+        0xb3cec1
+    };
+    let board = if red { 3.197 } else { 3.01 };
     if distant {
-        side!(x(0.004), -0.036, c.sill, 10.19, upper - c.sill, WINDOW);
+        // The same panes as nearby, so that a lit bus stays lit at night.
+        for (i, &[a, b]) in windows.iter().enumerate() {
+            let driver = s > 0. && i + 1 == windows.len();
+            side!(x(0.012), (a + b) * 0.5, c.sill, b - a, upper - c.sill, glass, 0., if red || driver { 10. } else { 9. });
+        }
+        if !red {
+            side!(x(0.03), board, upper - 0.438, 1.117, 0.417, 0x101817);
+            blind(kit, c, true, number, x(0.05), board, upper - 0.405, 1.046, 0.337);
+        }
     } else {
         for (i, &[a, b]) in windows.iter().enumerate() {
             let z = (a + b) * 0.5;
@@ -333,13 +364,6 @@ fn flank(kit: &RoadKit, c: &Coach, distant: bool, s: f64, number: Option<&str>) 
             let driver = s > 0. && i + 1 == windows.len();
             let sill = if driver { 1.227 } else { c.sill };
             let h = upper - sill;
-            let glass = if red {
-                0xaec1c6
-            } else if blue {
-                0xb5cdd4
-            } else {
-                0xb3cec1
-            };
             // 9번은 손잡이·봉·좌석이 비치는 입석창, 10번은 좌석 등받이가 보이는 광역창.
             // 운전석 유리에서는 봉과 출입용 그림을 제외한다.
             side!(x(0.007), z, sill, span, h, glass, 0., if red || driver { 10. } else { 9. });
@@ -372,10 +396,9 @@ fn flank(kit: &RoadKit, c: &Coach, distant: bool, s: f64, number: Option<&str>) 
             }
         }
         // 문짝과 겹치지 않는 전축 위 행선 표시.
-        let board = if red { 3.197 } else { 3.01 };
         let y = upper - 0.438;
         side!(x(0.016), board, y, 1.117, 0.417, 0x101817);
-        blind(kit, c, number, x(0.02), board, y + 0.033, 1.046, 0.337);
+        blind(kit, c, false, number, x(0.02), board, y + 0.033, 1.046, 0.337);
         if red {
             // 높은 바닥 아래 개별 수하물 도어와 작은 손잡이.
             for [a, b] in [[-1.92, -0.51], [-0.46, 0.96], [1.01, 2.40]] {
@@ -434,9 +457,9 @@ fn door(kit: &RoadKit, c: &Coach, distant: bool, a: f64, b: f64) {
             base + 0.038,
             width - 0.327,
             h - 0.076,
-            if distant { WINDOW } else { 0x9cb6bc },
+            0x9cb6bc,
             0.,
-            if distant { 0. } else { 10. }
+            10.
         );
         if !distant && red {
             for j in 0..3 {
@@ -517,14 +540,14 @@ fn ends(kit: &RoadKit, c: &Coach, distant: bool, number: Option<&str>) {
         rear,
         2.079,
         c.eave - rear - 0.115,
-        if red && !distant { 0xaec1c6 } else { WINDOW },
+        if red { 0xaec1c6 } else { WINDOW },
         0.,
-        if red && !distant { 10. } else { 0. }
+        if red { 10. } else { 0. }
     );
     end!(-5.443, 0., deck - 0.084, 1.607, 0.349, EDGE);
+    blind(kit, c, distant, number, END, 0., deck + 0.018, 2.003, 0.303);
+    blind(kit, c, distant, number, if distant { -5.47 } else { -5.448 }, 0., deck - 0.066, 1.565, 0.311);
     if !distant {
-        blind(kit, c, number, END, 0., deck + 0.018, 2.003, 0.303);
-        blind(kit, c, number, -5.448, 0., deck - 0.066, 1.565, 0.311);
         end!(-5.438, 0., 0.753, 1.791, 0.373, 0x141c22, 0., 18.);
         for j in 0..5 {
             end!(-5.443, 0., 0.779 + j as f64 * 0.071, 1.79, 0.026, c.lower());
@@ -630,7 +653,9 @@ mod tests {
                 let mut ring = Vec::new();
                 let mut caps = [0; 3];
                 let mut doors = 0;
-                for q in mesh.vertices.chunks_exact(4) {
+                // Panels share vertices, two triangles for each.
+                for t in mesh.indices.chunks_exact(6) {
+                    let q = [t[0], t[1], t[2], t[5]].map(|i| mesh.vertices[i as usize]);
                     let (low, high) = (BASE - 0.006, c.eave);
                     if q[..2].iter().all(|v| at(v.p().y, low)) && q[2..].iter().all(|v| at(v.p().y, high)) {
                         assert!(q.iter().all(|v| v.n().x * v.p().x + v.n().z * v.p().z > 0.9));

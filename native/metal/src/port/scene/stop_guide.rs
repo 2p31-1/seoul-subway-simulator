@@ -179,6 +179,11 @@ pub fn stop_guide_position(c: &Course, st: &Platform) -> StopGuidePosition {
             disc,
         };
     }
+    // Beside the front seats of the Gimpo cars the side is closed. Show the plate
+    // through the windscreen, just ahead of the train.
+    if t.code == "Km" {
+        return StopGuidePosition { at: tip + 0.6, y: t.floor + 1.31, d, disc };
+    }
     // On the EverLine keep the numeral clear of the priority-seat decal.
     let (glass_z, glass_y) = match &*t.code {
         "Kj" => (-t.length / 2. + 0.53 + 0.547, t.floor + 1.214),

@@ -220,6 +220,10 @@ fn crown(n: usize) -> Geometry {
 }
 const FOLIAGE_COLORS: [u32; 5] = [0xe4ead5, 0xdee5bb, 0xb5d5bd, 0xe1d99b, 0xadd0ac];
 
+/// Thickets below this height are bushes of leafy twigs. The cards are drawn for
+/// trees, and their bare branches look like loose sticks on a bush.
+const BUSH: f64 = 3.4;
+
 /// The web defaults are `width = height` and `thicket = false`.
 pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width: f64, thicket: bool) {
     // Weeping willows are rare in the upland forest. Keep them more
@@ -242,7 +246,17 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
         }
         return;
     }
+    if thicket && height < BUSH && b.kit.has(avenue_trees::WOOD) {
+        if !b.on_street(x, z, js::min(2.2, width * 0.18)) && !in_ramp(&b.course, x, z, 0.3) {
+            let evergreen = matches!(shade, 0xb5d5bd | 0xadd0ac);
+            avenue_trees::bush(b, evergreen, v3(x, y, z), [width * (0.86 + girth * 0.36), height * 0.78], [turn, light]);
+        }
+        return;
+    }
     let shade = tint(shade, 0.39 + light * 0.47);
+    if super::byeongjeom_dive::on_roof(&b.course, x, z, width * 0.61) {
+        return;
+    }
     let mut matrix = Matrix4::new();
     matrix.make_rotation_y(turn * PI);
     matrix.scale(v3(width * (0.86 + girth * 0.36), height, width));
@@ -657,6 +671,42 @@ const JANGAM: [(f64, f64); 4] = [(6680., -14887.), (6563., -14892.), (6583., -15
 
 /// The platform scene builds the iris garden's visitor centre and the
 /// Line 1 concourse at Dobongsan.
+/// The hall of Daebang and the station buildings of Incheon, Gwangundae,
+/// Seodongtan, Seryu and Sinchang beside the tracks, the bus deck of Songnae,
+/// the store beside Anyang, and the hall and the Line 7 shed at Dobongsan.
+/// Three filled-in houses, on no map, stood on the open square north of
+/// Dongincheon (#28230, #28231).
+const K1_FRONTS: [(f64, f64); 15] = [
+    (11149., 85902.),
+    (-5361., 5433.),
+    (-4606., 5882.),
+    (-31914., 10005.),
+    (7375., -6394.),
+    (6553., 41075.),
+    (3192., 35712.),
+    (-2454., 88391.),
+    (-19839., 8664.),
+    (-4930., 18145.),
+    (6057., -13707.),
+    (6032., -13634.),
+    (-30447., 10057.),
+    (-30420., 10055.),
+    (-30432., 10081.),
+];
+/// Rotunda, canopy and both blocks of the mall in front of Yongsan, and six
+/// filled-in houses that are on no map and stood on its open square.
+const YONGSAN: [(f64, f64); 10] = [
+    (-1112., 4077.),
+    (-1124., 4106.),
+    (-1071., 4033.),
+    (-1179., 4124.),
+    (-1070., 4072.),
+    (-1097., 4105.),
+    (-1108., 4117.),
+    (-1052., 4066.),
+    (-1084., 4090.),
+    (-1168., 4153.),
+];
 const DOBONGSAN: [(f64, f64); 2] = [(6117., -13712.), (6032., -13634.)];
 
 /// One quad of a facade: bottom edge, heights, sheet and its texture window.
@@ -912,6 +962,10 @@ impl SeoulBlocks {
             return;
         }
         if code.starts_with("K1") && gyeongin_hall_row(x, z) {
+            return;
+        }
+        // Fronts that only the app draws.
+        if !WEB_LOOK && (code.starts_with("K1") && at(&K1_FRONTS) || (code.starts_with("K1") || code.starts_with("Kc")) && at(&YONGSAN)) {
             return;
         }
         if code == "Kh" && at(&GYEONGGANG_HALLS) || code == "K7" && (at(&JABEOLLE) || at(&JANGAM) || at(&DOBONGSAN)) || code == "K8" && at(&[NAMWIRYE]) {

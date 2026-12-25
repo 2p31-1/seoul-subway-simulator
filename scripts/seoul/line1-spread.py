@@ -8,6 +8,7 @@ rails.json은 rails.py가 만든다. 완행 하행 선로를 따라 약 50 m마�
 구로~구일은 급행이 완행 밑을 비껴 지나므로 가운데 두 값이 음수가 된다.
 용산~신도림은 여섯 선로다. 한 줄은 `x z 급행하행 급행상행 본선하행 본선상행 완행상행`이고 계통은 `6`으로 적는다.
 서울역~용산은 `N`이다. 한 줄은 `x z 본선하행 본선상행`이다.
+수원 구내는 `S`다. 한 줄은 `x z 4번 5번 6번 7번`이고 5번과 6번이 본선이다. 12.5 m마다 적고 다듬지 않는다.
 """
 import json
 import math
@@ -23,6 +24,10 @@ LEAST = 4.0
 # 하행 3번과 상행 8번. 번호가 있는 구간 밖에서 이 거리까지는 이웃한 값을 잇는다.
 SUWON = ((477092658,), (625376933,))
 SUWON_REACH = 560
+# 두 저상 승강장의 선로 4~7번. 본선 하행은 남쪽 목에서 다른 번호로 이어진다.
+SUWON_MAINS = ((770793172,), (770793171, 770793173), (477092659,), (481143133,))
+# 금천구청 남쪽에서는 시흥연결선이 가운데 두 선로 사이에서 갈라져 네 선로만으로 고를 수 없다. 경부 본선의 하행과 상행.
+SEOKSU = ((772081521, 625513368, 625513371), (589960561, 625513367, 625513372))
 PARTS = [('K1', '141', '160', 0), ('K1S', '141', 'P168', 150)]
 
 rails, network, target = sys.argv[1:]
@@ -44,7 +49,7 @@ for way, tags, refs in data['ways']:
     if 'service' in tags or tags.get('tunnel'):
         continue
     line = [nodes.get(str(n)) for n in refs]
-    if any(way in ids for ids in SUWON):
+    if any(way in ids for ids in (*SUWON, *SUWON_MAINS, *SEOKSU)):
         named[way] = [tuple(p) for p in line if p]
     for a, b in zip(line, line[1:]):
         if not a or not b or a == b:
@@ -99,9 +104,11 @@ def smooth(row, width=30 / FINE):
 
 
 def apart(row):
-    """가운데 두 선로의 중심을 두고 간격만 넓힌다."""
+    """바깥 선로에 붙은 쪽은 그 선로만 옮기고, 가운데 두 선로는 중심을 두고 간격만 넓힌다."""
     a, b, up = row
     up = max(up, 3 * LEAST)
+    if b - a > 2 * LEAST:
+        a, b = max(a, LEAST), min(b, up - LEAST)
     middle, half = (a + b) / 2, min(max(b - a, LEAST), up - 2 * LEAST) / 2
     middle = min(max(middle, LEAST + half), up - LEAST - half)
     return middle - half, middle + half, up
@@ -160,6 +167,8 @@ for key, first, last, skip in PARTS:
             # 병점의 셋 가운데 첫째는 급행이 서는 대피선이다.
             if len(found) == 3 and code in ('P156', 'P157'):
                 found = found[1:]
+            if code == 'P144':
+                found = [x for ids in SEOKSU if (x := next((x for w in ids if (x := nearest(named[w], o, t)) is not None), None))]
             inner = found if len(found) == 2 else inner
         rows.append((code, o, [*inner, up]))
     # 구로~구일의 급행은 아래층으로 지난다. 구일에서 200 m 앞부터 네 선로가 나란하다.
@@ -175,7 +184,7 @@ write(text, '6', rows, [smooth(filled([r[2][c] for r in rows])) for c in range(5
 # 서울역~용산. 경부 본선은 서울 급행의 선로다. 지하 구간의 입구부터 나란하다.
 rows = [(code, o, [nearest(p, o, t) for p in six[2:4]]) for code, o, t in walk(route, codes, '133', '135', 500)]
 # 남영의 승강장은 곧게 지어 상행 완행이 북쪽 끝에서 OSM보다 0.6 m 가깝다. 본선 하행을 최대 0.45 m 밀어 4 m를 둔다.
-NAMYEONG = [(2584, 0), (2634, 14.5), (2684, 14.9), (2734, 14.95), (2784, 0)]
+NAMYEONG = [(2584, 0), (2633.8, 14.5), (2684, 14.9), (2734, 14.95), (2784, 0)]
 
 
 def clear(column):
@@ -189,4 +198,14 @@ def clear(column):
 
 mains = [smooth(filled([r[2][c] for r in rows])) for c in range(2)]
 write(text, 'N', rows, [clear(mains[0]), mains[1]], list)
+
+# 수원 구내의 가운데 네 선로. 정차점의 북쪽 325 m부터 남쪽 목이 끝나는 700 m까지.
+route = routes['K1S']
+codes = [s['code'] if isinstance(s, dict) else s[0] for s in route['stops']]
+stop = route['forward'][codes.index('P155')][0]
+rows = [(code, o, [next((x for w in ids if (x := nearest(named[w], o, t)) is not None), None) for ids in SUWON_MAINS])
+        for code, o, t in walk(route, codes, 'P154', 'P156', 0) if -325 < (o[1] - stop[1]) / 0.906 < 700]
+text.append('@ S P155')
+for (_, o, _), *row in zip(rows, *(filled([r[2][c] for r in rows]) for c in range(4))):
+    text.append(' '.join(f'{v:.2f}' for v in (*o, *row)))
 open(target, 'w').write('\n'.join(text) + '\n')

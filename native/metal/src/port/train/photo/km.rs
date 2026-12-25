@@ -16,13 +16,18 @@ use crate::train::util::*;
 // https://cdn.redaily.co.kr/news/photo/202407/8393_13596_271.jpg
 // https://img.seoul.co.kr/img/upload/2019/08/09/SSI_20190809135421.jpg
 const GOLD: f64 = rgb(0xbb925d);
-const BRONZE: f64 = rgb(0x362827);
+const BRONZE: f64 = rgb(0x38302e);
 const BLACK: f64 = rgb(0x11151b);
 
-/// Two windows and the post between them, from 1209.
+/// The two windows between the doors and the post between them. Those of the
+/// Gimpo cars are read from 1209, next to the width of a door.
 /// https://2427junction.com/61a-8gp02.jpg
-pub const LIGHT: f64 = 1.02;
-pub const POST: f64 = 0.16;
+pub fn lights(code: &str) -> UV {
+    if code == "Km" { [1.38, 0.24] } else { [1.02, 0.16] }
+}
+/// From the corner of the nose to the window ahead of the first door, and its
+/// width. The mean of the same photo and of 61a-8gp03.jpg.
+pub const FRONT_LIGHT: UV = [1.1, 1.35];
 /// The band just encloses the windows (61a-8gp04.jpg).
 const BAND: UV = [0.8, 1.7];
 
@@ -317,22 +322,27 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
         m.sheet(PAINT, color, &P, z0, b + lower, z1, b + upper, None);
         return;
     }
+    let [glass, post] = lights(&f.code);
     let w =
         if twin && !end {
-            2. * LIGHT + POST
+            2. * glass + post
         } else if door { js::min(0.565, f.door_width / 2. - 0.142) } else { js::max(0., js::min(l - f.door_width - 0.106, if end { 1.19 } else { 2.34 })) };
-    let edge = if cab { 0.322 } else { js::max(0., (l - w) * 0.5 - 0.008) };
+    let edge = if cab && f.code == "Kl" { kl::POST - 0.008 } else if cab { 0.322 } else { js::max(0., (l - w) * 0.5 - 0.008) };
+    if !cab && !door && w <= 0.15 {
+        m.sheet(PAINT, color, &P, z0, b + lower, z1, b + upper, None);
+        return;
+    }
     let [low, high] = if low_lights(&f.code) {
-        [1.277 - LOW_LIGHT / 2. - 0.014, 1.277 + LOW_LIGHT / 2. + 0.029]
+        [1.277 - LOW_LIGHT / 2., 1.277 + LOW_LIGHT / 2.]
     } else if door {
         [0.771, 1.73]
     } else {
-        [0.805, 1.764]
+        [0.819, 1.735]
     };
     let start = z0 + (if cab { edge } else { 0. });
     if cab {
         // The lead corner rises from the waist into the dark window band.
-        // Keep the entire sweep in the painted 330 mm post ahead of the glass.
+        // Keep the entire sweep in the painted post ahead of the glass.
         m.patch(
             PAINT,
             color,
@@ -341,7 +351,7 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
                 let lead = if f.code == "Km" {
                     js::pow(clamp((y - 0.933) / (upper - 0.933), 0., 1.), 1.8)
                 } else if f.code == "Kl" {
-                    0.25 + 0.75 * js::pow(2. * v - 1., 8.)
+                    0.72 + 0.28 * js::pow(js::max(0., 1. - 2. * v), 6.)
                 } else {
                     js::pow(v, 2.)
                 };
@@ -355,11 +365,19 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
     }
     m.sheet(PAINT, color, &P, start, b + lower, z1, b + low, None);
     m.sheet(PAINT, color, &P, start, b + high, z1, b + js::min(upper, if door { 1.857 } else { 2.244 }), None);
-    let tail = if cab && f.code == "Kl" { l - kl::POST - kl::LIGHT - 0.008 } else { edge };
+    let tail = if cab && f.code == "Kl" {
+        l - kl::POST - kl::LIGHT - 0.008
+    } else if cab && f.code == "Km" {
+        let [lead, wide] = FRONT_LIGHT;
+        m.sheet(PAINT, color, &P, z0 + edge, b + low, z0 + lead - 0.008, b + high, None);
+        l - lead - wide - 0.008
+    } else {
+        edge
+    };
     m.sheet(PAINT, color, &P, z1 - tail, b + low, z1, b + high, None);
     if twin && !end {
         let mid = (z0 + z1) / 2.;
-        m.sheet(PAINT, color, &P, mid - POST / 2. + 0.008, b + low, mid + POST / 2. - 0.008, b + high, None);
+        m.sheet(PAINT, color, &P, mid - post / 2. + 0.008, b + low, mid + post / 2. - 0.008, b + high, None);
     }
     if !door && f.doors.iter().copied().any(|d| js::abs(z1 - d + f.door_width / 2.) < 0.01) {
         m.sheet(PAINT, color, &P, z1, b + 1.872, z1 + f.door_width, b + upper, None);
@@ -376,6 +394,43 @@ pub fn door_frame(m: &CoachMesh, f: &TrainSpec, o: f64, z: f64, height: f64) {
     let b = f.floor;
     m.ring(RUBBER, rgb(0x15181a), &face, z, b + height / 2., f.door_width + 0.05, height + 0.05, 0.05, 0.028);
     m.box_(TRIM, rgb(0x4c4f50), [o + side * 0.014, b - 0.035, z], [0.028, 0.034, f.door_width + 0.09]);
+    // A narrow gutter over the door, longer than it.
+    m.box_(PAINT, rgb(0x7d6140), [o + side * 0.012, b + height + 0.065, z], [0.024, 0.02, f.door_width + 0.4]);
+}
+
+/// What the side has besides doors and windows: three lamps in the corner of the
+/// band, the grille of a loudspeaker, the tag of the emergency cock and the number.
+/// Read from 61a-8gp03.jpg and 1209 in 61a-8gp02.jpg, against the width and height
+/// of the doors.
+pub fn side_marks(m: &CoachMesh, f: &TrainSpec, o: f64, rear: bool) {
+    let side = js::sign(o);
+    let b = f.floor;
+    let door = f.doors[0];
+    let at = side_at(o + side * 0.006);
+    if m.distant {
+        return;
+    }
+    m.sticker(GLYPH, if rear { PLACARD.tail_number } else { PLACARD.number }, &at, door + 2.6, b + 0.28, -side * 0.44, 0.115);
+    let z = -f.length / 2. + 0.48 + FRONT_LIGHT[0] - 0.27;
+    let y = b + 1.62;
+    m.box_(RUBBER, rgb(0x1b1a1b), [o + side * 0.01, y, z], [0.02, 0.24, 0.1]);
+    for (k, c) in [(1., rgb(0x8e2a26)), (0., rgb(0xa06f2c)), (-1., rgb(0x3c5250))] {
+        let y = y + k * 0.074;
+        m.rod(GEL, c, [o + side * 0.02, y, z], [o + side * 0.036, y, z], 0.03, 12., 0.024, true);
+    }
+    let [z, y] = [door + 2.16, b + 1.89];
+    m.sheet(PAINT, rgb(0x9a7b50), &at, z - 0.195, y - 0.073, z + 0.195, y + 0.073, None);
+    let slot = side_at(o + side * 0.008);
+    for i in js::range(0., 3.) {
+        for j in js::range(0., 5.) {
+            m.round(RUBBER, rgb(0x3c3025), &slot, z + (j - 2.) * 0.072, y + (i - 1.) * 0.042, 0.054, 0.017, 0.008, 2.);
+        }
+    }
+    let [z, y] = [door + 1.98, b + 0.32];
+    for (from, to, c) in [(-0.125, 0.125, rgb(0xe6e4dc)), (0.07, 0.125, rgb(0xb5392f)), (-0.125, -0.09, rgb(0x5a8f63))] {
+        let face = side_at(o + side * if c == rgb(0xe6e4dc) { 0.006 } else { 0.0075 });
+        m.sheet(PAINT, c, &face, z - 0.072, y + from, z + 0.072, y + to, None);
+    }
 }
 
 /// Green and white sign beside the gangway.

@@ -20,6 +20,7 @@ use crate::scene::stations::landing::{Block, carve};
 use crate::scene::turnout::{Axis, rail_centre};
 use crate::scene::buffer_stop_model::stop as buffer;
 use crate::scene::guro_links::exposed;
+use crate::scene::yeongdeungpo_front;
 use crate::scene::yeongdeungpo_tracks::{Siding, road, sidings, station_metre};
 use crate::scene::verge;
 use std::sync::Arc;
@@ -933,36 +934,10 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64], hall: &Hall, stair
     cut_box(Mat::TILE, -35., -16., 13.6, 68., 11., 210., 0xd3cfc6);
     box_(Mat::TILE, -1., 25., 13.6, 22., 11., 156., 0xc7c5bb);
     box_(Mat::CEMENT, -17., 33., 3.72, 37., 8.46, 122., 0x999990);
-    // Horizontal glazing and pale stonework along the plaza frontage.
-    // Kakao Roadview 1212737322, July 2026, looking southeast.
-    box_(Mat::TILE, -17., 35., 22.4, 33., 29., 122., 0xd4d1c8);
-    for level in (0..7).map(f64::from) {
-        let y = 10.64 + level * 3.9;
-        if level % 2. == 1. {
-            box_(Mat::BASE, -17., 51.85, y, 0.92, 3.17, 119., 0x647f8a);
-            box_(Mat::PAINT, -17., 51.96, y - 1.66, 1.12, 0.17, 119., 0x73858b);
-            for j in (-28..=28).map(f64::from) {
-                box_(Mat::STEEL, -17. + j * 2.08, 52.36, y, 0.09, 3.2, 0.085, 0x959fa0);
-            }
-        } else {
-            for j in (-9..=9).map(f64::from) {
-                box_(Mat::BASE, -17. + j * 6.15, 51.52, y, 0.13, 2.16, 0.55, 0x4c6268);
-            }
-        }
-        for end in [-78.1, 44.1] {
-            box_(Mat::BASE, end, 36., y, 31., 2.32, 0.23, 0x4f6468);
-        }
-    }
-    box_(Mat::BASE, -43., 52.46, 22.4, 1.24, 29., 12., 0x425c68);
-    for j in (-3..=3).map(f64::from) {
-        box_(Mat::STEEL, -43. + j * 2., 53.13, 22.4, 0.13, 29., 0.15, 0x99a7ad);
-    }
-    for j in (0..12).map(f64::from) {
-        box_(Mat::STEEL, -43., 53.13, 8.5 + 2.5 * j, 0.15, 0.14, 12.2, 0x99a7ad);
-    }
+    yeongdeungpo_front::front(b, &at, &x, dir);
     box_(Mat::BASE, -17., 51.62, 3.03, 0.24, 5.6, 115., 0x365663);
     for j in (-8..=8).map(f64::from) {
-        box_(Mat::CEMENT, -17. + j * 6.9, 51.97, 3.6, 1., 8., 0.91, 0xbab6ad);
+        box_(Mat::BASE, -17. + j * 6.9, 51.97, 3.6, 1., 8., 0.91, 0xd2cec4);
     }
     box_(Mat::PAINT, -17., 54.3, 6.42, 6., 0.44, 84., 0xe0dfd6);
     box_(Mat::BASE, -17., 52.43, 8.21, 0.36, 2.35, 20., 0x21446a);

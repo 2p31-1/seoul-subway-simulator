@@ -17,6 +17,7 @@ pub mod roads;
 mod solo;
 mod south;
 mod spread;
+pub mod through;
 
 /// 광명셔틀과 8호선.
 const MOVED: &[&str] = &[
@@ -110,7 +111,12 @@ pub fn set_back(line: &Line, i: usize) -> f64 {
 /// 열차가 통과선에서 벗어나 승강장 쪽 대피선으로 옮겨 가는 거리. 진행 방향의 오른쪽이 +다.
 /// 거리 `d`와 점열은 곧게 나가는 통과선의 것이다.
 pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
-    if line.code == "K9" && line.shared { south::aside(line, track, half, d) } else { 0. }
+    match line.code.as_str() {
+        _ if !line.shared => 0.,
+        "K9" | "Ke" => south::aside(line, track, half, d),
+        "KoS" => solo::aside(track, half, d),
+        _ => 0.,
+    }
 }
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     match c.line.code.as_str() {
@@ -215,7 +221,13 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     if key == "Kd" && names.first() == Some(&"청량리") {
         east::suin_from_cheongnyangni(forward, back);
     }
+    if key == "KoS" {
+        solo::to_dongtan(forward.last_mut().expect("no legs"));
+    }
     roads::over(rows, key, names, forward, back);
+    if key == "Kc" || key == "Ki" {
+        through::over(names, forward, back);
+    }
     if key == "K1S" || key == "K1D" {
         l1::to_seoksu(names, forward);
     }
@@ -230,7 +242,7 @@ pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
         _ if !c.line.shared => own,
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
         "K1" | "K1S" | "K1D" => l1::fit_turnout(c, st, side, own),
-        "K3" | "K5" | "Kh" => solo::fit_turnout(c, st, side, own),
+        "K3" | "K5" | "Kh" | "KoS" => solo::fit_turnout(c, st, side, own),
         _ if uneven(&c.line) => east::fit_turnout(c, st, side, own, false),
         _ => own,
     }

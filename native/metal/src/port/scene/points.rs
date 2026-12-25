@@ -1,0 +1,372 @@
+//! 분기기의 텅레일. 두 선로 가운데 한쪽으로만 붙고, 열차가 갈 쪽으로 옮겨 간다.
+//! 자리는 `turnout::turnouts`가 정하고, 텅레일이 차지하는 레일은 `way::running_rail`이 비워 둔다.
+use super::geometry::{Batch, coord};
+use super::road_rail::Cars;
+use super::turnout::{Road, Turnout, rail_centre, turnouts, HEAD_WIDTH, TIP};
+use crate::course::Course;
+use crate::drive::signals::Signals;
+use crate::geom::*;
+use crate::js;
+use crate::lines::clamp;
+use crate::material::Mat;
+use crate::model::{Instance, Model, ModelId, SceneSink, Shape};
+use std::sync::{Arc, LazyLock};
+
+/// 텅레일 끝에서 열린 틈. 국내 선로전환기의 동정에 가까운 어림값. 추정.
+const THROW: f64 = 0.16;
+/// 한쪽에서 다른 쪽으로 옮겨 가는 시간(초). 신호가 진행을 내기 전에 끝나야 한다. 추정.
+pub const SECONDS: f64 = 5.;
+/// 이만큼 앞에서 열차의 진로를 잡는다.
+const AHEAD: f64 = 900.;
+const STEP: f64 = 1.;
+
+static HEAD: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
+static WEB: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
+
+/// 한 텅레일: 어느 선로의 어느 쪽 레일이고 어디까지인가.
+#[derive(Clone, Copy, Debug)]
+pub struct Blade {
+    pub road: Road,
+    /// 그 선로에서 레일이 놓인 쪽.
+    pub side: f64,
+    pub tip: f64,
+    /// 돌아가는 뿌리.
+    pub heel: f64,
+}
+impl Blade {
+    fn span(&self) -> [f64; 2] {
+        [js::min(self.tip, self.heel), js::max(self.tip, self.heel)]
+    }
+    /// 이 레일이 `x0`에서 `x`만큼 떨어진 레일과 같은 것인가.
+    fn is(&self, c: &Course, x: f64, x0: &dyn Fn(f64) -> f64) -> bool {
+        let half = rail_centre(c.line.train.gauge);
+        [self.heel, self.heel * 0.6 + self.tip * 0.4].into_iter().all(|d| (self.road.at(c, d) + self.side * half - x0(d) - x).abs() < 0.02)
+    }
+}
+/// 곧은 쪽(0)과 갈라지는 쪽(1) 선로의 텅레일. 첫째가 `main`의 것이다.
+pub fn blades(c: &Course, t: &Turnout) -> Option<[Blade; 2]> {
+    let apart = |d: f64| t.branch.at(c, d) - t.main.at(c, d);
+    let (dir, sign) = (js::sign(t.end - t.start), js::sign(apart(t.end)));
+    let reach = |x: f64| js::through(0., (t.end - t.start).abs(), 0.25).map(|u| t.start + dir * u).find(|d| apart(*d) * sign > x);
+    let tip = reach(TIP)?;
+    let heel = reach(0.2)?;
+    let length = clamp((heel - tip).abs(), 5., 18.);
+    let blade = |road, side| Blade { road, side, tip, heel: tip + dir * length };
+    Some([blade(t.main, sign), blade(t.branch, -sign)])
+}
+struct Blades(Vec<Blade>);
+/// `a`에서 `z`까지의 레일에서 텅레일이 차지하는 곳을 뺀 나머지.
+pub fn between_blades(c: &Course, a: f64, z: f64, x: f64, x0: &dyn Fn(f64) -> f64) -> Vec<[f64; 2]> {
+    let list = c.memo.peek(|| Blades(turnouts(c).iter().filter(|t| t.moves).filter_map(|t| blades(c, t)).flatten().collect()));
+    let mut out = vec![[a, z]];
+    for b in &list.0 {
+        let [p, q] = b.span();
+        if p < z && q > a && b.is(c, x, x0) {
+            out = out.into_iter().flat_map(|[u, v]| [[u, js::min(v, p)], [js::max(u, q), v]]).filter(|[u, v]| v - u > 0.001).collect();
+        }
+    }
+    out
+}
+
+/// 두 텅레일을 모두 기본 레일에 붙인 채로 놓는다. `TongueMotion`이 한쪽을 뗀다.
+pub fn lay_blades(b: &Batch, t: &Turnout) {
+    let c = &*b.course;
+    let Some(pair) = blades(c, t) else { return };
+    let half = rail_centre(c.line.train.gauge);
+    for blade in pair {
+        let Blade { road, side, tip, heel } = blade;
+        let steps = ((heel - tip).abs() / STEP).ceil();
+        let at = |i: f64| tip + (heel - tip) * i / steps;
+        for i in js::range(0., steps) {
+            let (p, q) = (at(i), at(i + 1.));
+            let mid = (p + q) / 2.;
+            // 기본 레일에 닿는 쪽을 깎아 끝이 얇다.
+            let wide = clamp((t.branch.at(c, mid) - t.main.at(c, mid)).abs(), TIP, HEAD_WIDTH);
+            let edge = side * (half - HEAD_WIDTH / 2. + wide / 2.);
+            let part = |shape: &Arc<Geometry>, key: Mat, y: f64, w: f64, h: f64, color: u32| {
+                let point = |d: f64| {
+                    let lean = js::sin(b.frame(d).roll) * b.layout_sign(d) * edge;
+                    b.coord(d, road.at(c, d) + edge, y + lean)
+                };
+                let (u, v) = (point(p), point(q));
+                let along = *v.clone().sub(u);
+                let across = *Vector3::new(along.z, 0., -along.x).normalize();
+                let up = *Vector3::new(along.y * across.z - along.z * across.y, along.z * across.x - along.x * across.z, along.x * across.y - along.y * across.x).normalize();
+                let centre = *u.clone().lerp(v, 0.5);
+                let mut m = Matrix4::new();
+                for (k, (axis, size)) in [(across, w), (up, h), (along, 1.)].into_iter().enumerate() {
+                    m.elements[k * 4] = axis.x * size;
+                    m.elements[k * 4 + 1] = axis.y * size;
+                    m.elements[k * 4 + 2] = axis.z * size;
+                }
+                m.elements[12] = centre.x;
+                m.elements[13] = centre.y;
+                m.elements[14] = centre.z;
+                b.add(shape, key, &m, color);
+            };
+            part(&HEAD, Mat::CHROME, -0.007, wide, 0.014, 0xd7c9b5);
+            part(&WEB, Mat::RAIL_WEB, -0.082, js::min(wide, 0.05), 0.136, 0x724c36);
+        }
+    }
+}
+
+struct Tongue {
+    /// 텅레일 끝의 거리와 자리, 끝에서 갈라지는 쪽으로 가는 방향.
+    toe: f64,
+    place: [f64; 2],
+    dir: f64,
+    /// 두 선로가 떨어진 곳의 점들.
+    ways: [Vec<[f64; 2]>; 2],
+    /// 이 열차의 선로와 같은 방향의 옆 선로.
+    own: Option<usize>,
+    aside: Option<usize>,
+    /// 열차가 없을 때 붙어 있는 쪽: 덜 꺾이는 선로.
+    normal: usize,
+    /// 0이면 `main`, 1이면 `branch`로 열려 있다.
+    now: f64,
+    /// 텅레일마다 처음 조각과 수, 뿌리, 끝까지 떼는 각.
+    parts: [(usize, usize, Vector3, f64); 2],
+}
+pub struct TongueMotion {
+    tongues: Vec<Tongue>,
+    draws: [usize; 2],
+    base: [Vec<Instance>; 2],
+    moved: [Vec<Instance>; 2],
+    time: f64,
+}
+/// 텅레일이 볼 열차들.
+pub struct Trains<'a> {
+    /// 이 열차의 자리와 길이의 반.
+    pub position: f64,
+    pub half: f64,
+    pub signals: Option<&'a Signals>,
+    pub time: f64,
+    /// 다른 열차들의 칸.
+    pub cars: &'a [Cars],
+}
+
+/// 텅레일에서 꺾이는 각. 본선은 곡선이어도 앞뒤가 이어져 작다.
+fn turn(c: &Course, road: Road, toe: f64, dir: f64) -> f64 {
+    let at = |u: f64| c.place(toe + dir * u, road.at(c, toe + dir * u) * c.layout_sign(toe), 0.);
+    let heading = |a: f64, z: f64| {
+        let (p, q) = (at(a), at(z));
+        js::atan2(q.z - p.z, q.x - p.x)
+    };
+    let d = heading(6., 30.) - heading(-30., -6.);
+    js::atan2(js::sin(d), js::cos(d)).abs()
+}
+
+impl TongueMotion {
+    pub fn new(c: &Course, a: f64, z: f64, model: &Model) -> Option<Self> {
+        let find = |shape: &Arc<Geometry>| model.draws.iter().position(|d| matches!(&d.shape, Shape::Standard(g) if Arc::ptr_eq(g, shape)));
+        let draws = [find(&HEAD)?, find(&WEB)?];
+        let mut first = 0;
+        let mut tongues = vec![];
+        for t in turnouts(c).iter().filter(|t| t.moves && t.start >= a && t.start < z) {
+            let Some(pair) = blades(c, t) else { continue };
+            let roads = [t.main, t.branch];
+            let dir = js::sign(t.end - t.start);
+            let point = |road: Road, d: f64| coord(&c.frame(d), road.at(c, d) * c.layout_sign(d), 0.);
+            let parts = pair.map(|blade| {
+                let n = ((blade.heel - blade.tip).abs() / STEP).ceil() as usize;
+                let half = rail_centre(c.line.train.gauge);
+                let rail = |d: f64, out: f64| coord(&c.frame(d), (blade.road.at(c, d) + blade.side * (half - out)) * c.layout_sign(d), 0.);
+                let (heel, tip, open) = (rail(blade.heel, 0.), rail(blade.tip, 0.), rail(blade.tip, THROW));
+                let (tx, tz, ex, ez) = (tip.x - heel.x, tip.z - heel.z, open.x - tip.x, open.z - tip.z);
+                let angle = (ex * tz - ez * tx) / (tx * tx + tz * tz);
+                first += n;
+                (first - n, n, heel, angle)
+            });
+            let find = |kind: Road| roads.iter().position(|r| *r == kind);
+            let near = point(t.main, t.start);
+            tongues.push(Tongue {
+                toe: t.start,
+                place: [near.x, near.z],
+                dir,
+                ways: roads.map(|road| {
+                    let on = |u: f64| point(road, t.end + dir * u);
+                    js::through(0., 240., 8.).map(on).map(|p| [p.x, p.z]).collect()
+                }),
+                own: find(Road::Own),
+                aside: find(Road::Siding),
+                normal: usize::from(turn(c, t.branch, t.start, dir) < turn(c, t.main, t.start, dir)),
+                now: f64::NAN,
+                parts,
+            });
+        }
+        let base = draws.map(|d| model.draws[d].instances.clone());
+        (!tongues.is_empty() && base.iter().all(|list| list.len() == first)).then(|| Self { tongues, draws, moved: base.clone(), base, time: f64::NAN })
+    }
+
+    pub fn update(&mut self, trains: &Trains, id: ModelId, sink: &mut dyn SceneSink) {
+        let dt = if self.time.is_nan() { 0. } else { js::max(trains.time - self.time, 0.) };
+        self.time = trains.time;
+        let mut changed = false;
+        for t in &mut self.tongues {
+            let to = t.route(trains) as f64;
+            let now = if t.now.is_nan() { to } else { t.now + clamp(to - t.now, -dt / SECONDS, dt / SECONDS) };
+            if now == t.now {
+                continue;
+            }
+            t.now = now;
+            changed = true;
+            for (road, (first, n, heel, angle)) in t.parts.into_iter().enumerate() {
+                // 다른 쪽으로 열려 있을 때 떨어진다.
+                let open = if road == 0 { now } else { 1. - now };
+                let rot = *Matrix4::new().make_rotation_axis(Vector3::new(0., 1., 0.), angle * open);
+                let shift = *Matrix4::new().make_translation(-heel.x, -heel.y, -heel.z);
+                let turn = *Matrix4::new().make_translation(heel.x, heel.y, heel.z).multiply(rot).multiply(shift);
+                for (moved, base) in self.moved.iter_mut().zip(&self.base) {
+                    for (to, from) in moved[first..first + n].iter_mut().zip(&base[first..]) {
+                        let m = *Matrix4::new().multiply_matrices(turn, from.matrix());
+                        to.columns = Instance::new(&m, [0.; 3]).columns;
+                    }
+                }
+            }
+        }
+        if changed {
+            for (draw, list) in self.draws.into_iter().zip(&self.moved) {
+                sink.write_instances(id, draw, 0, list);
+            }
+        }
+    }
+}
+impl Tongue {
+    /// 열려 있어야 할 쪽. 열차가 위에 있는 동안에는 바뀌지 않고, 먼저 올 열차가 정한다.
+    fn route(&self, trains: &Trains) -> usize {
+        // 가까운 열차일수록 먼저다.
+        let mut best = (f64::INFINITY, self.normal);
+        let mut ask = |far: f64, road: usize| {
+            if far < best.0 {
+                best = (far, road);
+            }
+        };
+        let away = |at: f64, half: f64| js::max(self.toe - at - half, at - half - self.toe - 60.);
+        // 지나간 열차는 꼬리가 벗어난 뒤로 자리를 잡지 않는다.
+        let comes = |at: f64, half: f64| self.toe - at > -half - 60. && self.toe - at - half < AHEAD;
+        if let Some(own) = self.own {
+            if comes(trains.position, trains.half) {
+                ask(js::max(away(trains.position, trains.half), 0.) - 1., own);
+            }
+            if let Some(signals) = trains.signals {
+                for t in signals.trains(trains.time).filter(|t| comes(t.at, trains.half)) {
+                    let beside = t.aside || signals.waits() && (t.at - trains.position).abs() < 420.;
+                    let road = if beside { self.aside } else { Some(own) };
+                    if let Some(road) = road {
+                        ask(js::max(away(t.at, trains.half), 0.), road);
+                    }
+                }
+            }
+        }
+        // 갈라진 두 선로 가운데 하나에 있는 칸은 그 진로를 알려 준다.
+        for cars in trains.cars {
+            for &[x, z, dx, dz] in cars {
+                let from = js::hypot(&[x - self.place[0], z - self.place[1]]);
+                if from > 260. {
+                    continue;
+                }
+                // 이 열차와 같은 방향은 위에서 이미 물었다. 지나가 멀어지는 칸은 빼고 본다.
+                let leaves = (x - self.place[0]) * dx + (z - self.place[1]) * dz > 0.;
+                if leaves && from > 60. {
+                    continue;
+                }
+                let near = |way: &[[f64; 2]]| way.iter().map(|p| js::hypot(&[p[0] - x, p[1] - z])).fold(f64::INFINITY, f64::min);
+                let along = self.ways.each_ref().map(|way| across(way, [x, z]).unwrap_or_else(|| near(way)));
+                let road = usize::from(along[1] < along[0]);
+                if along[road] < 1. && along[1 - road] > 1.5 {
+                    ask(from, road);
+                }
+            }
+        }
+        best.1
+    }
+}
+/// 점에서 꺾은선까지. 옆에 있지 않으면 None.
+fn across(way: &[[f64; 2]], [x, z]: [f64; 2]) -> Option<f64> {
+    way.windows(2).filter_map(|w| {
+        let (ux, uz) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+        let long = js::hypot(&[ux, uz]);
+        let t = ((x - w[0][0]) * ux + (z - w[0][1]) * uz) / (long * long);
+        (-0.01..=1.01).contains(&t).then(|| (((x - w[0][0]) * uz - (z - w[0][1]) * ux) / long).abs())
+    }).min_by(f64::total_cmp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::scene::way::{gap_at, siding_at, track_beside};
+    use crate::seoul::network::{Database, departure_of};
+
+    struct Writer<'a>(&'a mut Model);
+    impl SceneSink for Writer<'_> {
+        fn insert(&mut self, _: Model) -> ModelId {
+            unreachable!()
+        }
+        fn remove(&mut self, _: ModelId) {}
+        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
+        fn set_node_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+        fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+        fn write_instances(&mut self, _: ModelId, draw: usize, first: usize, instances: &[Instance]) {
+            self.0.draws[draw].instances[first..first + instances.len()].copy_from_slice(instances);
+        }
+        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
+        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
+        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
+    }
+
+    /// 중랑의 네 분기기: 통과선이 정위이고, 내 열차가 대피선으로 오면 그쪽으로 옮겨 간다.
+    #[test]
+    fn tongues_lie_for_the_train_that_comes() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure_of(&db, "Kc");
+        let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+        let st = c.stations.iter().find(|s| s.stop.name == "중랑").unwrap();
+        let near: Vec<Turnout> = turnouts(&c).iter().filter(|t| t.moves && (t.start - st.d).abs() < 320.).copied().collect();
+        println!("{near:?}");
+        assert_eq!(near.len(), 4);
+        let kit = Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
+        for t in &near {
+            // 텅레일의 자리는 네 레일 가운데 둘에서만 비운다.
+            let half = rail_centre(c.line.train.gauge);
+            let [p, q] = [t.start, t.end].map(|d| d + (t.start - t.end).signum() * 5.);
+            let (a, z) = (js::min(p, q), js::max(p, q));
+            let cut = [t.main, t.branch].map(|road| [-1., 1.].map(|s| between_blades(&c, a, z, s * half, &|d| road.at(&c, d)).len()));
+            assert_eq!(cut.as_flattened().iter().sum::<usize>(), 6, "{t:?} {cut:?}");
+
+            let (a, z) = (t.start - 30., t.start + 30.);
+            let mut model = track_beside(&c, &kit, a, z, None).model;
+            let mut motion = TongueMotion::new(&c, a, z, &model).unwrap();
+            // 두 방향의 분기기가 한자리에 있으면 둘이다.
+            let here: Vec<_> = near.iter().filter(|u| u.start >= a && u.start < z).collect();
+            assert_eq!(motion.tongues.len(), here.len());
+            let this = here.iter().position(|u| *u == t).unwrap();
+            let mut open = |position: f64, time: f64| {
+                let trains = Trains { position, half: c.half_train, signals: None, time, cars: &[] };
+                motion.update(&trains, ModelId(0), &mut Writer(&mut model));
+                let (base, moved) = (&motion.base[0], &motion.moved[0]);
+                motion.tongues[this].parts.map(|(first, ..)| {
+                    let [p, q] = [base, moved].map(|list| list[first].columns[3]);
+                    js::hypot(&[(p[0] - q[0]) as f64, (p[2] - q[2]) as f64])
+                })
+            };
+            let own = [t.main, t.branch].iter().position(|r| *r == Road::Own);
+            let normal = open(t.start - 5000., 0.);
+            println!("{t:?} 평소 {normal:?}");
+            // 갈라지는 쪽의 텅레일이 떨어져 있다. 통과선은 `siding_at`이다.
+            let side = usize::from(normal[1] < normal[0]);
+            let passes = [t.main, t.branch].map(|r| matches!(r, Road::Siding | Road::Far));
+            assert!(passes[side], "{t:?} {normal:?} {} {}", siding_at(&c, t.end), gap_at(&c, t.end));
+            assert!(normal[side] < 0.001 && (0.13..0.17).contains(&normal[1 - side]), "{normal:?}");
+            let half_way = open(t.start - 300., SECONDS / 2.);
+            let come = open(t.start - 300., SECONDS);
+            if let Some(own) = own {
+                assert!(half_way.iter().all(|x| (0.06..0.1).contains(x)), "{half_way:?}");
+                assert!(come[own] < 0.001 && come[1 - own] > 0.13, "{come:?}");
+            } else {
+                assert_eq!(come, normal);
+            }
+        }
+    }
+}

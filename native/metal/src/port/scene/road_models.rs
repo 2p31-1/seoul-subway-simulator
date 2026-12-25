@@ -345,7 +345,7 @@ impl RoadKit {
         let (mut col, mut lamp, mut tile) = (col, lamp, tile);
         let o = &mut *self.out.borrow_mut();
         let i = o.vertices.len() as u32;
-        if col == WINDOW && !self.distant && tile == 0. {
+        if col == WINDOW && tile == 0. {
             tile = if self.bus { 9. } else { 10. };
             col = 0xb9c9d3;
         }

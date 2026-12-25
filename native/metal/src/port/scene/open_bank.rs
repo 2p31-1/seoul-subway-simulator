@@ -28,8 +28,11 @@ const OPEN: [(f64, f64, f64, f64); 4] = [(313., 314., 0., 1.), (314., 315., 0., 
 /// to the hill beyond it. Cab view yHWBW80aEOk 96–111 s, 207 s, 234 s,
 /// 483–501 s and 600–615 s.
 pub fn unfenced_at(c: &Course, d: f64) -> bool {
-    if c.line.code != "K3" {
-        return false;
+    match &*c.line.code {
+        // w82nya1_t0c 12-15 s, 87-93 s, 108 s and 141-144 s: grass and creepers only.
+        "K4" => return open_bank_at(c, d),
+        "K3" => {}
+        _ => return false,
     }
     let at = c.before(d);
     let next = c.stations.get(at.index + 1).unwrap_or(at);

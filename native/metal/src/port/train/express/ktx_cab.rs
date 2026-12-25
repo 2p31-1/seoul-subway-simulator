@@ -118,7 +118,7 @@ pub fn cab(m: &CoachMesh) {
     m.box_(dim, rgb(0x6c6a62), [0.66, 2.80, z(5.605)], [0.70, 1.52, 0.02]);
     m.box_(dim, rgb(0x9a978b), [0.66, 2.79, z(5.592)], [0.60, 1.44, 0.02]);
     m.rod(STEEL, rgb(0xb9bab8), [0.42, 2.74, z(5.555)], [0.42, 2.92, z(5.555)], 0.012, 8., 0.012, true);
-    m.rod(finish(0.35, 0.05, 0.2, 1.), rgb(0xa81f1a), [0.10, 2.16, z(5.52)], [0.10, 2.52, z(5.52)], 0.062, 14., 0.055, true);
+    m.rod(finish(0.35, 0.05, 0.2, 24.), rgb(0xa81f1a), [0.10, 2.16, z(5.52)], [0.10, 2.52, z(5.52)], 0.062, 14., 0.055, true);
     m.rod(STEEL, black, [0.10, 2.52, z(5.52)], [0.10, 2.58, z(5.52)], 0.022, 8., 0.018, true);
 
     // 운전대: 무릎 자리를 비운 두 다리와 말굽 모양의 윗면
@@ -167,10 +167,10 @@ pub fn cab(m: &CoachMesh) {
     // 서류 받침: 넓고 기울었으며 양옆이 올라온 판
     let rack = |x: f64, v: f64, up: f64| [SEAT + x, 2.775 + 0.055 * v + up, z(4.085 - 0.175 * v)];
     m.quad(dim, rgb(0x5a6066), rack(-0.19, 0., 0.), rack(0.19, 0., 0.), rack(0.19, 1., 0.), rack(-0.19, 1., 0.), None, None, None);
-    m.quad(indoor(0.30), rgb(0xd9d6ca), rack(-0.10, 0.10, 0.003), rack(0.11, 0.10, 0.003), rack(0.11, 0.94, 0.003), rack(-0.10, 0.94, 0.003), None, None, None);
+    m.quad(finish(0.8, 0., 0.30, 24.), rgb(0xd9d6ca), rack(-0.10, 0.10, 0.003), rack(0.11, 0.10, 0.003), rack(0.11, 0.94, 0.003), rack(-0.10, 0.94, 0.003), None, None, None);
     for k in 0..9 {
         let v = 0.18 + 0.08 * k as f64;
-        m.quad(indoor(0.16), rgb(0x55585c), rack(-0.08, v, 0.0045), rack(0.03 + 0.05 * (k % 2) as f64, v, 0.0045), rack(0.03 + 0.05 * (k % 2) as f64, v + 0.018, 0.0045), rack(-0.08, v + 0.018, 0.0045), None, None, None);
+        m.quad(finish(0.8, 0., 0.16, 24.), rgb(0x55585c), rack(-0.08, v, 0.0045), rack(0.03 + 0.05 * (k % 2) as f64, v, 0.0045), rack(0.03 + 0.05 * (k % 2) as f64, v + 0.018, 0.0045), rack(-0.08, v + 0.018, 0.0045), None, None, None);
     }
     for (a, b) in [((-0.19, 0.), (-0.19, 1.)), ((0.19, 0.), (0.19, 1.)), ((-0.19, 0.), (0.19, 0.))] {
         m.rod(dim, black, rack(a.0, a.1, 0.006), rack(b.0, b.1, 0.006), 0.009, 8., 0.009, true);
@@ -254,6 +254,8 @@ pub fn crew() -> Shapes {
     let empty = || CoachMesh::new(false, false, false);
     let m = empty();
     let hands = [[-0.62, 2.80, TIP + 4.38], [0.22, 2.80, TIP + 4.38]];
+    // 계기처럼 늘 빛나지 않게 운전실 재질로 바꾼다.
+    m.surface.set(Some(|f| Finish::new([f.v[0], 0., 0.17, 24.])));
     driver(&m, [SEAT, DECK + 0.02, TIP + 4.82], -1., rgb(0x27324b), rgb(0x1c1917), hands);
     Shapes::pack(m, empty(), empty())
 }

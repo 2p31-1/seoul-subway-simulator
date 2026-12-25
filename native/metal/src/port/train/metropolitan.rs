@@ -28,6 +28,9 @@ const SEAL: f64 = rgb(0x11161b);
 const BLUE: f64 = rgb(0x123b91);
 const BLACK: f64 = rgb(0x1b2029);
 
+/// Upper edge of the open coupler bay on 312014 and 312025, metres above the rail.
+const BAY: f64 = 1.094;
+
 const REFLECTOR: Finish = Finish::new([0.19, 0.34, 0.114, 2.]);
 
 const LIGHT_METAL: Finish = Finish::new([0.32, 0.32, 0.103, 2.]);
@@ -232,10 +235,24 @@ let corner = |x: f64| js::pow(edge(x), 28.) * (if classic { 0.096 } else { 0.039
 let bottom = |x: f64| (if flat { 1.878 } else if round { 1.882 } else if white { 1.918 } else { 1.964 }) + arc(x) + corner(x);
 let top = |x: f64| (if flat { 2.925 } else if round { 2.886 } else if white { 3.018 } else { 2.992 }) - 0.012 * js::pow(edge(x), 6.) - corner(x);
 let brow = |x: f64| cap(x) - (if round { 0.249 } else if white { 0.092 } else if blunt { 0.018 } else { 0.087 }) - (if round { 0.084 } else if classic { 0.148 } else { 0.016 }) * js::pow(x / outer, 12.);
-let lip = |x: f64| { if white { 1.299 + 0.314 * js::pow(x / outer, 16.) } else if round { 1.092 + 0.013 * js::pow(edge(x), 2.) } else if flat { 1.055 } else { base } };
+let lip = |x: f64| { if white { 1.299 + 0.314 * js::pow(x / outer, 16.) } else if round { 1.092 + 0.013 * js::pow(edge(x), 2.) } else if flat { 1.055 } else { BAY } };
 // Use the same horizontal divisions for all three pieces at the opening.
 // A full-width strip skips the corner vertices and leaks sky beside the seal.
+let opening = if white { 1.267 } else { 1.092 };
+if classic {
 strip(skin, f.body, -w, w, &|_: f64| base, &bottom, 0.);
+} else {
+// The coupler bay is open to the front below this line. The narrow overlap
+// is behind the skin, so different horizontal divisions leave no slit.
+strip(skin, f.body, -w, w, &|_: f64| BAY, &bottom, 0.);
+for d in SIDES {
+strip(skin, f.body, d * opening, d * w, &|_: f64| base, &|_: f64| BAY + 0.015, -0.002);
+m.patch(RUBBER, SEAL, &(|u: f64, v: f64| {
+let y = mix(base, BAY, v);
+[d * opening, y, mix(S(0.)(opening, y)[2], g.front, u)]
+}), 2., 2.);
+}
+}
 strip(skin, f.body, -w, w, &top, &cap, 0.);
 strip(PANE, rgb(0x0e2434), -w, w, &bottom, &top, 0.);
 for d in SIDES {
@@ -257,7 +274,8 @@ let y = cap(x);
 }), 48., 1.);
 m.patch(TRIM, BLACK, &(|u: f64, v: f64| {
 let x = mix(-h, h, u);
-[x, base, mix(S(0.)(x, base)[2], g.front, v)]
+let y = if !classic && js::abs(x) < opening { BAY } else { base };
+[x, y, mix(S(0.)(x, y)[2], g.front, v)]
 }), 40., 1.);
 // Inside the cab the deep reveal and flexible inner gasket follow the
 // actual opening. No interior overlay is placed across the driver's view.
@@ -307,8 +325,10 @@ if classic {
 let band = |x: f64| bottom(x) - corner(x) - 0.156;
 strip(PAINT, BLUE, -outer, outer, &band, &bottom, 0.017);
 strip(TRIM, SEAL, -outer, outer, &(|x: f64| bottom(x) - 0.037), &bottom, 0.025);
-strip(RUBBER, SEAL, 0.652, 0.76, &bottom, if flat { &brow } else { &top }, 0.035);
-strip(if round { LIGHT_METAL } else { TRIM }, if round { rgb(0xe6e6e2) } else { rgb(0x33363a) }, 0.682, 0.725, &bottom, &top, 0.041);
+// The pillar of 311047 is a wide dark frame around one bright strip.
+let frame = if round { [0.633, 0.777] } else { [0.652, 0.76] };
+strip(RUBBER, SEAL, frame[0], frame[1], &bottom, if flat { &brow } else { &top }, 0.035);
+strip(if round { LIGHT_METAL } else { TRIM }, if round { rgb(0xe6e6e2) } else { rgb(0x33363a) }, if round { 0.674 } else { 0.682 }, if round { 0.734 } else { 0.725 }, &bottom, &top, 0.041);
 for d in SIDES {
 m.round(TRIM, SEAL, &S(0.034), d * 0.432, bottom(0.432) - 0.077, 0.191, 0.031, 0.009, 5.);
 }
@@ -347,8 +367,16 @@ m.sticker(GLYPH, [u + du * 0.033, v + dv * 0.085, du * 0.934, dv * 0.83], &side_
 let lower_edge = |x: f64| lip(x) + (if white { 0.073 } else { 0. }) + 0.045 * js::pow(x / inner, 12.);
 strip(PAINT, BLACK, -inner, inner, &lower_edge, &bottom, 0.027);
 strip(RUBBER, SEAL, -inner, inner, &lower_edge, &(|x: f64| lower_edge(x) + 0.018), 0.028);
-let opening = if white { 1.267 } else { 1.092 };
-strip(RUBBER, rgb(0x10151c), -opening, opening, &|_: f64| base, &(|x: f64| 1.108 - 0.08 * js::pow(x / opening, 20.)), 0.034);
+// A dark return follows the edge of the bay and rounds its upper corners.
+strip(RUBBER, rgb(0x10151c), -opening, opening, &|_: f64| BAY - 0.004, &|_: f64| BAY + 0.014, 0.034);
+for d in SIDES {
+let corner = |x: f64| BAY - 0.09 * js::pow(js::max(0., (js::abs(x) / opening - 0.9) / 0.1), 2.);
+strip(if white { skin } else { PAINT }, if white { f.body } else { BLACK }, d * opening * 0.9, d * opening, &corner, &|_: f64| BAY + 0.01, if white { 0. } else { 0.026 });
+if blunt {
+// The black face runs down between the bay and the blue cheek.
+strip(PAINT, BLACK, d * opening, d * inner, &|_: f64| base, &|_: f64| BAY + 0.06, 0.026);
+}
+}
 let accent = |x: f64| bottom(x) - corner(x) - 0.139 + 0.054 * js::pow(x / inner, 4.);
 let width = if white { 0.083 } else { 0.113 };
 strip(PAINT, red, if white { -0.776 } else { -inner }, inner, &accent, &(|x: f64| accent(x) + width), 0.037);
@@ -409,6 +437,8 @@ wiper(m, &S, &*f.number, bottom(0.), d);
 // The 2008 photo shows the uncapped 5000-series head and stepped support.
 // All three 2023 sets were photographed with the dust cover in place.
 fn coupling(m: &CoachMesh, front: f64, y: f64, flat: bool) {
+// All four heads sit back in their wells, under the edge of the face.
+let front = front + 0.2;
 let body = if flat { rgb(0x514842) } else { rgb(0x292d31) };
 m.box_(TRIM, body, [0., y, front + 0.136], [0.321, 0.247, 0.503]);
 if flat {
@@ -453,7 +483,7 @@ let white = f.number == "312025";
 let half = f.width / 2.;
 let steel = rgb(0x3d4042);
 // Recessed equipment and a narrower lower guard behind the two buffers.
-m.housing(RUBBER, SEAL, [0., 0.738, front + 0.286], [if white { 2.584 } else { 2.202 }, 0.562, 0.244], 0.077, 'z', 4.);
+m.box_(RUBBER, SEAL, [0., 0.778, front + 0.5], [if white { 2.53 } else { 2.18 }, 0.632, 0.05]);
 m.box_(TRIM, steel, [0., 0.342, front + 0.473], [2.024, 0.346, 0.117]);
 m.box_(TRIM, rgb(0x252729), [0., 0.169, front + 0.422], [2.027, 0.027, 0.055]);
 for d in SIDES {
@@ -478,23 +508,26 @@ m.box_(TRIM, rgb(0x343639), [d * 1.487, 0.735, front + 0.644], [0.059, 0.392, 0.
 }
 // The two ribbed blocks sit inside the opening, behind the front.
 let x = d * (if white { 0.852 } else { 0.805 });
-let deep = front + if white { 0.11 } else { 0.07 };
-m.housing(TRIM, rgb(0x1f2123), [x, 0.853, deep + 0.103], [if white { 0.339 } else { 0.423 }, 0.337, 0.261], 0.055, 'z', 4.);
+// Read from the 2023 photographs. Those of 312014 are higher and wider.
+let deep = front + if white { 0.31 } else { 0.28 };
+let middle = if white { 0.8 } else { 0.93 };
+m.housing(TRIM, rgb(0x1f2123), [x, middle, deep + 0.103], [if white { 0.339 } else { 0.423 }, 0.337, 0.261], 0.055, 'z', 4.);
 for k in js::range(0., 5.) {
-let y = 0.724 + k * 0.058;
-m.box_(TRIM, rgb(0x4d4f4e), [x, y, deep - 0.038], [if white { 0.286 } else { 0.371 }, 0.029, 0.066]);
+let y = middle + (k - 2.) * 0.058;
+m.box_(TRIM, rgb(0x3b3e40), [x, y, deep - 0.038], [if white { 0.286 } else { 0.371 }, 0.029, 0.066]);
 if m.detailed {
-m.box_(TRIM, rgb(0x6d6f6c), [x, y + 0.013, deep - 0.058], [if white { 0.28 } else { 0.365 }, 0.008, 0.027]);
+m.box_(TRIM, rgb(0x55585a), [x, y + 0.013, deep - 0.058], [if white { 0.28 } else { 0.365 }, 0.008, 0.027]);
 }
 }
 let socket = d * (if white { 1.182 } else { 1.288 });
-m.housing(RUBBER, SEAL, [socket, 0.778, front + 0.171], [0.134, 0.229, 0.163], 0.031, 'z', 4.);
-m.rod(ALLOY, rgb(0x767977), [socket, 0.798, front + 0.091], [socket, 0.798, front + 0.059], 0.034, 8., 0.034, true);
-m.rod(TRIM, rgb(0x525659), [d * 0.425, 0.687, front + 0.126], [d * 0.452, 0.586, front - 0.024], 0.047, 8., 0.047, true);
-m.rod(ALLOY, rgb(0x949493), [d * 0.452, 0.586, front - 0.024], [d * 0.46, 0.556, front - 0.044], 0.051, 8., 0.051, true);
+let hold = front + if white { 0.16 } else { 0.07 };
+m.housing(RUBBER, SEAL, [socket, 0.778, hold + 0.171], [0.134, 0.229, 0.163], 0.031, 'z', 4.);
+m.rod(ALLOY, rgb(0x767977), [socket, 0.798, hold + 0.091], [socket, 0.798, hold + 0.059], 0.034, 8., 0.034, true);
+m.rod(TRIM, rgb(0x525659), [d * 0.425, 0.687, front + 0.276], [d * 0.452, 0.586, front + 0.126], 0.047, 8., 0.047, true);
+m.rod(ALLOY, rgb(0x949493), [d * 0.452, 0.586, front + 0.126], [d * 0.46, 0.556, front + 0.106], 0.051, 8., 0.051, true);
 }
-m.tube(RUBBER, rgb(0x202224), &[[-0.46, 0.556, front - 0.044], [-0.321, 0.404, front - 0.093], [-0.152, 0.329, front - 0.118], [0., 0.31, front - 0.121], [0.166, 0.338, front - 0.105], [0.345, 0.442, front - 0.069], [0.46, 0.556, front - 0.044]], 0.026, 8., false);
-m.tube(RUBBER, rgb(0x252725), &[[0.452, 0.586, front - 0.024], [0.557, 0.388, front - 0.018], [0.911, 0.375, front + 0.021], [1.149, 0.452, front + 0.034], [if white { 1.182 } else { 1.288 }, 0.798, front + 0.059]], 0.016, 6., false);
+m.tube(RUBBER, rgb(0x202224), &[[-0.46, 0.556, front + 0.106], [-0.321, 0.404, front + 0.057], [-0.152, 0.329, front + 0.032], [0., 0.31, front + 0.029], [0.166, 0.338, front + 0.045], [0.345, 0.442, front + 0.081], [0.46, 0.556, front + 0.106]], 0.026, 8., false);
+m.tube(RUBBER, rgb(0x252725), &[[0.452, 0.586, front + 0.126], [0.557, 0.388, front + 0.132], [0.911, 0.375, front + 0.171], [1.149, 0.452, front + 0.184], [if white { 1.182 } else { 1.288 }, 0.798, front + if white { 0.219 } else { 0.129 }]], 0.016, 6., false);
 }
 
 fn classic_apron(m: &CoachMesh, front: f64, round: bool) {
@@ -539,12 +572,12 @@ if round {
 m.rod(ALLOY, rgb(0x878985), [0.713, 0.883, front + 0.136], [0.726, 0.742, front + 0.034], 0.049, 8., 0.049, true);
 m.rod(TRIM, rgb(0x56585a), [-0.569, 0.871, front + 0.187], [-0.592, 0.789, front + 0.162], 0.064, 8., 0.064, true);
 m.tube(RUBBER, SEAL, &[[0.726, 0.742, front + 0.034], [0.716, 0.532, front - 0.041], [0.769, 0.469, front - 0.063], [0.963, 0.478, front - 0.031], [1.003, 0.538, front + 0.012], [0.949, 0.797, front + 0.051]], 0.017, 7., false);
-m.tube(RUBBER, rgb(0x232426), &[[-0.592, 0.789, front + 0.162], [-0.474, 0.551, front + 0.01], [-0.288, 0.431, front - 0.095], [-0.079, 0.408, front - 0.122], [0.124, 0.504, front - 0.137], [0.174, 0.611, front - 0.101]], 0.031, 8., false);
+m.tube(RUBBER, rgb(0x232426), &[[-0.592, 0.789, front + 0.162], [-0.474, 0.551, front + 0.110], [-0.288, 0.431, front + 0.005], [-0.079, 0.408, front - 0.022], [0.124, 0.504, front - 0.037], [0.174, 0.611, front - 0.001]], 0.031, 8., false);
 } else {
-m.rod(ALLOY, rgb(0x858375), [-0.623, 0.831, front + 0.141], [-0.562, 0.686, front - 0.088], 0.051, 12., 0.051, true);
-m.tube(RUBBER, rgb(0x202022), &[[-0.562, 0.686, front - 0.088], [-0.489, 0.53, front - 0.124], [-0.358, 0.406, front - 0.147], [-0.244, 0.367, front - 0.151], [-0.093, 0.346, front - 0.15], [0.103, 0.367, front - 0.128]], 0.031, 9., false);
-m.rod(ALLOY, rgb(0x8a8178), [0.078, 0.367, front - 0.128], [0.231, 0.403, front - 0.105], 0.043, 10., 0.043, true);
-m.rod(TRIM, rgb(0x535350), [0.184, 0.403, front - 0.105], [0.195, 0.56, front + 0.139], 0.011, 6., 0.011, true);
+m.rod(ALLOY, rgb(0x858375), [-0.623, 0.831, front + 0.141], [-0.562, 0.686, front + 0.012], 0.051, 12., 0.051, true);
+m.tube(RUBBER, rgb(0x202022), &[[-0.562, 0.686, front + 0.012], [-0.489, 0.53, front - 0.024], [-0.358, 0.406, front - 0.047], [-0.244, 0.367, front - 0.051], [-0.093, 0.346, front - 0.050], [0.103, 0.367, front - 0.028]], 0.031, 9., false);
+m.rod(ALLOY, rgb(0x8a8178), [0.078, 0.367, front - 0.028], [0.231, 0.403, front - 0.005], 0.043, 10., 0.043, true);
+m.rod(TRIM, rgb(0x535350), [0.184, 0.403, front - 0.005], [0.195, 0.56, front + 0.139], 0.011, 6., 0.011, true);
 }
 }
 

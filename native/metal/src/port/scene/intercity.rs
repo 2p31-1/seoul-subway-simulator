@@ -104,8 +104,9 @@ impl Roads {
         if let Some(road) = self.suseo {
             // Two tracks for all trains: one ahead of the player on the same
             // track is never in sight, so only the other direction is shown.
+            // At the stations they keep to the straight road in the middle.
             let at = d * c.dir;
-            return (path.forward < 0. && at >= road.west && at <= road.east).then(|| gap_at(c, d));
+            return (path.forward < 0. && at >= road.west && at <= road.east).then(|| far_siding_at(c, d));
         }
         if let Some(han) = han_layout(c, d) {
             // A Gyeongbu express player may already be on the main pair.
@@ -161,6 +162,10 @@ impl Roads {
         }
         if code == "P155" && one {
             return suwon_main(c, station, d, down);
+        }
+        // The Seodongtan spur has left the mains, and its own refuge tracks are none of them.
+        if one && crate::seoul::map::l1::on_spur(c, d) {
+            return None;
         }
         // Beside the local roads the trunk draws the mains themselves.
         if let Some(mains) = open_roads(c, d).filter(|_| one && c.line.shared) {

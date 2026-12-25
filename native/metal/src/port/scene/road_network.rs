@@ -56,6 +56,8 @@ pub enum RoadKind {
     Mapped,
     /// Longitudinal shift per metre across the way at each end, if joined.
     Campus { steps: bool, start: Option<f64>, end: Option<f64> },
+    /// 철길 밑의 지하차도. 그 굴의 두 어귀.
+    Under { mouths: [[f64; 2]; 2] },
     /// Ends at a metro bridge deck.
     DeckEnd { x: f64, z: f64, y: f64 },
     /// A ramp with surveyed levels at both ends.

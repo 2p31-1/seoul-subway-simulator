@@ -8,7 +8,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 
-const SHELL: u32 = 0xaca093;
+const SHELL: u32 = 0xc8bcae;
 const EAVES: u32 = 0xc0b3a7;
 const SEAM: u32 = 0x8f857a;
 const PANEL: u32 = 0xe4e3e2;
@@ -24,6 +24,9 @@ pub const FOOT: f64 = 13.;
 const TOP: f64 = -3.4;
 const FAR: f64 = 16.;
 const RISE: f64 = 5.3;
+/// 위층의 선로 쪽 벽에 난 네모 창(45513). 자리와 크기는 추정이다.
+const NORTH_WINDOW: [f64; 2] = [8., 14.];
+const NORTH_SILL: [f64; 2] = [6.3, 8.3];
 /// 띄운 위층의 밑면.
 const BELLY: f64 = 2.;
 
@@ -117,7 +120,7 @@ impl Lobby<'_> {
     fn windows(&self, posts: &[Post], x: f64) {
         for w in posts.windows(2) {
             let ([t0, l0, h0, _], [t1, l1, h1, _]) = (w[0], w[1]);
-            self.pane(Mat::GLASS, x, [t0, t1], [l0, l1], [h0, h1], 0x8fa0a6);
+            self.pane(Mat::GLASS, x, [t0, t1], [l0, l1], [h0, h1], 0x59676d);
             if h0 - l0 > 0.001 || h1 - l1 > 0.001 {
                 for (e, f) in [(l0, l1), (h0, h1)] {
                     self.rod([t0, x, e], [t1, x, f], 0.045, FRAME);
@@ -167,12 +170,24 @@ impl Lobby<'_> {
         // 안쪽 벽은 바닥에서 시작한다.
         let step = |t: f64| if t < TOP { 0. } else { RISE };
         self.wall(&posts, inner, &step, 0.9, PANEL);
+        // 넓은 끝의 천장은 처마보다 낮아 그 사이를 막는다.
+        let slab = self.roof - self.floor;
+        self.pane(Mat::BASE, inner, [-WIDE, -FOOT], [slab - 0.5; 2], [slab; 2], PANEL);
         self.shell(&posts, face, ground);
         self.stairs();
         self.hall();
         self.waiting_room();
         self.side_door(ground);
         self.korail_rear(ground);
+    }
+
+    /// 위층의 선로 쪽 벽. 창 자리를 비운다.
+    fn north_wall(&self, x: f64, low: f64, high: f64, color: u32) {
+        let ([t0, t1], [y0, y1]) = (NORTH_WINDOW, NORTH_SILL);
+        self.pane(Mat::BASE, x, [0., t0], [low; 2], [high; 2], color);
+        self.pane(Mat::BASE, x, [t1, FAR], [low; 2], [high; 2], color);
+        self.pane(Mat::BASE, x, [t0, t1], [low; 2], [y0; 2], color);
+        self.pane(Mat::BASE, x, [t0, t1], [y1; 2], [high; 2], color);
     }
 
     /// 지붕과 처마, 뒷벽, 위층의 밑면과 기둥, 홈통.
@@ -188,10 +203,21 @@ impl Lobby<'_> {
             self.pane(Mat::BASE, out, [t0, t1], [r0 - 0.46, r1 - 0.46], [r0, r1], EAVES);
             self.quad(Mat::BASE, [[t0, face, r0 - 0.46], [t1, face, r1 - 0.46], [t1, out, r1 - 0.46], [t0, out, r0 - 0.46]], EAVES);
             // 뒤쪽 벽. 낮은 쪽은 승강장 지붕 위로 나온 만큼만 보인다.
-            let base = if t0 >= 0. { BELLY } else { low };
-            if r0 > low + 0.5 || r1 > low + 0.5 {
+            if t0 < TOP && (r0 > low + 0.5 || r1 > low + 0.5) {
+                let base = low;
                 self.pane(Mat::BASE, x, [t0, t1], [base, base], [r0, r1], SHELL);
             }
+        }
+        self.pane(Mat::BASE, rear, [TOP, 0.], [low; 2], [9.6; 2], SHELL);
+        self.north_wall(rear, BELLY, 9.6, SHELL);
+        let [t0, t1] = NORTH_WINDOW;
+        let [y0, y1] = NORTH_SILL;
+        self.pane(Mat::GLASS, rear + 0.02, [t0, t1], [y0; 2], [y1; 2], 0x59676d);
+        for t in js::through(t0, t1, 1.) {
+            self.rod([t, rear, y0], [t, rear, y1], 0.03, FRAME);
+        }
+        for y in [y0, (y0 + y1) / 2., y1] {
+            self.rod([t0, rear, y], [t1, rear, y], 0.03, FRAME);
         }
         // 지붕의 골.
         for t in js::upto(-WIDE + 0.6, FAR, 0.6) {
@@ -266,7 +292,8 @@ impl Lobby<'_> {
         self.quad(Mat::BASE, [[TOP, north, RISE], [FAR, north, RISE], [FAR, face, RISE], [TOP, face, RISE]], 0xb9b5ad);
         let top = RISE + 3.4;
         self.quad(Mat::BASE, [[TOP, north, top], [FAR, north, top], [FAR, face, top], [TOP, face, top]], 0xeeeeea);
-        self.pane(Mat::BASE, north + 0.05, [TOP, FAR], [RISE, RISE], [top, top], PANEL);
+        self.pane(Mat::BASE, north + 0.05, [TOP, 0.], [RISE; 2], [top; 2], PANEL);
+        self.north_wall(north + 0.05, RISE, top, PANEL);
         self.quad(Mat::BASE, [[FAR - 0.1, north, RISE], [FAR - 0.1, face, RISE], [FAR - 0.1, face, top], [FAR - 0.1, north, top]], PANEL);
         for t in [0., 4.5, 9., 13.5] {
             for x in [north + 1.4, face - 1.4] {
@@ -298,6 +325,7 @@ impl Lobby<'_> {
             self.box_(Mat::BASE, e, [x0 - 0.012, x0 - 0.004], [1.0, 1.06], 0x2c55b0);
         }
         self.box_(Mat::BASE, [t0 + 0.5, t1 - 0.5], [x1 - 0.7, x1 - 0.2], [0.38, 0.45], 0x4b4d50);
+        self.box_(Mat::BASE, [t0 + 0.6, t1 - 0.6], [x1 - 0.62, x1 - 0.2], [0., 0.38], 0x2f3133);
         self.box_(Mat::LAMP, [mid - 1.2, mid + 1.2], [x0 + 1.1, x0 + 1.4], [high - 0.05, high - 0.02], 0xf4f8ff);
     }
 

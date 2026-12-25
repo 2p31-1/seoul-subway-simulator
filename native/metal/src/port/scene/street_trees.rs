@@ -7,7 +7,7 @@ use super::seoul_land::Land;
 use super::subway_entrances::entrances_near;
 use crate::geom::*;
 use crate::js::{self, PI};
-use crate::material::{mat, Mat, Material};
+use crate::material::{mat, Mat, Material, WEB_LOOK};
 use std::sync::{Arc, LazyLock};
 
 /// `Clearance::floor`: the highest train roof under a footprint at
@@ -278,6 +278,9 @@ pub fn street_trees(b: &Batch, land: &dyn Land, floor: &Floor, o: &Verge) {
             continue;
         }
         if o.taken.is_some_and(|taken| taken(p.x, p.z, if urban { 0.9 } else { 1.3 })) {
+            continue;
+        }
+        if !WEB_LOOK && super::cityscape::beside_building(p.x, p.z, if urban { 0.9 } else { 1.6 }) {
             continue;
         }
         let kind = if urban { street_tree(p.x, p.z) } else { None }.unwrap_or(if school { &CAMPUS } else { &PLAIN });

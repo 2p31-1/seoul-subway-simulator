@@ -111,7 +111,7 @@ fn chop(polygon: Vec<Point>, step: f64) -> Vec<Vec<Point>> {
     pieces
 }
 /// The faces of a polygon with holes, cut along the terrain.
-fn split(rings: &[Vec<Point>]) -> Vec<Vec<Point>> {
+pub fn split(rings: &[Vec<Point>]) -> Vec<Vec<Point>> {
     let mut rings: Vec<Vec<Vector2>> = rings.iter().map(|r| r.iter().map(|p| Vector2::new(p[0], p[1])).collect()).collect();
     let Some((outer, holes)) = rings.split_first_mut() else { return vec![] };
     let faces = triangulate_shape(outer, holes);

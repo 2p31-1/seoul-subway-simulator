@@ -11,6 +11,7 @@ use crate::scene::cityscape::{self, City};
 use crate::scene::concourse::Upstairs;
 use crate::scene::geometry::{Batch, OnStreet};
 use crate::scene::gyeongwon_river::CrossingMotion;
+use crate::scene::points::TongueMotion;
 use crate::scene::land::Surface;
 use crate::scene::magok::magok_bridge;
 use crate::scene::seoul_bridges::seoul_bridge;
@@ -70,6 +71,7 @@ pub struct Section {
     pub model: Model,
     pub lamps: Option<Lamps>,
     pub crossing: Option<CrossingMotion>,
+    pub tongues: Option<TongueMotion>,
 }
 impl Piece {
     /// What a person can stand on or bump into.
@@ -118,7 +120,8 @@ impl Workshop {
                 let (a, z) = (i as f64 * super::stream::SECTION, (i + 1) as f64 * super::stream::SECTION);
                 let mut s = track_beside(c, kit, a, z, job.streets());
                 let crossing = (c.line.code == "Kc").then(|| CrossingMotion::new(c, a, z, &mut s.model)).flatten();
-                Piece::Section(Section { model: s.model, lamps: s.lamps, crossing })
+                let tongues = TongueMotion::new(c, a, z, &s.model);
+                Piece::Section(Section { model: s.model, lamps: s.lamps, crossing, tongues })
             }
             (Key::Station(i), job) => Piece::Station(Box::new(Station::beside(c, kit, &c.stations[i], &self.net, job.streets()))),
             (Key::Hall(_), Job::Hall(upstairs)) => {

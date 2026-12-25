@@ -189,15 +189,15 @@ const SPURS: [f64; 2] = [778783885., 672855094.];
 fn sunk(c: &Course, d: f64) -> f64 {
     js::min(0., rise_of(c, "Kd", d).unwrap_or(0.))
 }
-/// Whether the wall of `c` at `x` would stand on a spur of the yard at Wangsimni.
-pub fn spur_beside(c: &Course, d: f64, x: f64) -> bool {
+/// The Jungang course and its distance beside the Bundang one at `x`, near the yard at Wangsimni.
+fn across_yard(c: &Course, d: f64, x: f64) -> Option<(&Course, f64, f64, f64)> {
     if c.line.code != "Kd" || !shared(c) {
-        return false;
+        return None;
     }
-    let Some((o, st)) = partners(c, "왕십리").into_iter().find(|(o, _)| o.line.code == "Kc") else { return false };
+    let (o, st) = partners(c, "왕십리").into_iter().find(|(o, _)| o.line.code == "Kc")?;
     let at = c.place(d, x * c.layout_sign(d), 0.);
     if js::hypot(&[at.x - o.frame(st.d).x, at.z - o.frame(st.d).z]) > 400. {
-        return false;
+        return None;
     }
     let mut u = st.d;
     for _ in 0..4 {
@@ -206,8 +206,43 @@ pub fn spur_beside(c: &Course, d: f64, x: f64) -> bool {
     }
     let p = o.frame(u);
     let q = local(o, u, ((at.z - p.z) * p.dx - (at.x - p.x) * p.dz) * o.layout_sign(u));
-    let t = (u - st.d) * o.dir;
+    Some((o, u, (u - st.d) * o.dir, q))
+}
+/// Whether the wall of `c` at `x` would stand on a spur of the yard at Wangsimni.
+pub fn spur_beside(c: &Course, d: f64, x: f64) -> bool {
+    let Some((o, _, t, q)) = across_yard(c, d, x) else { return false };
     wang(o).iter().any(|r| SPURS.contains(&r.id) && active(r, t) && js::abs(offset(r, t) - q) < 2.4)
+}
+/// Those spurs in the cross section of the Bundang course.
+pub fn spur_axes(c: &Course, d: f64) -> Vec<f64> {
+    let Some((o, u, t, _)) = across_yard(c, d, 0.) else { return vec![] };
+    let here = c.frame(d);
+    let across = |r: &Branch| {
+        let p = o.place(u, local(o, u, offset(r, t)) * o.layout_sign(u), 0.);
+        ((p.z - here.z) * here.dx - (p.x - here.x) * here.dz) * c.layout_sign(d)
+    };
+    wang(o).iter().filter(|r| SPURS.contains(&r.id) && active(r, t)).map(across).collect()
+}
+/// Where the wall beside the track at `x` leaves room for those spurs.
+pub fn spur_openings(c: &Course, a: f64, z: f64, side: f64, x: &dyn Fn(f64) -> f64) -> Vec<[f64; 2]> {
+    const PITCH: f64 = 2.;
+    let mut out: Vec<[f64; 2]> = vec![];
+    if c.line.code != "Kd" || !shared(c) {
+        return out;
+    }
+    let on = |d: f64| spur_beside(c, d, x(d) + side * 2.83);
+    let steps = js::ceil((z - a) / PITCH);
+    for i in js::range(0., steps) {
+        let [u, v] = [i, i + 1.].map(|i| a + (z - a) * i / steps);
+        if !on(js::max(a + 1e-6, u)) && !on(js::min(z - 1e-6, v)) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if u - last[1] < 0.01 => last[1] = v,
+            _ => out.push([u, v]),
+        }
+    }
+    out
 }
 /// Whether the Bundang line draws its own way and platforms beside the Jungang ones.
 fn shared(c: &Course) -> bool {

@@ -375,6 +375,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
         kit.edit(PANELS, false, |m| m.emissive_intensity = by(0.38, 0.26, 0.096));
     }
     cheongdam_lighting(kit);
+    super::stair_pit::stairwell_lighting(kit, by(2.6, 1.6, 1.));
 }
 /// Headlamp pools share the time-of-day fade and radial falloff of the
 /// street luminaires. The material belongs to the route's surface kit.
@@ -402,12 +403,14 @@ pub struct LampSite<'a> {
     pub express: bool,
     /// 앞 교차로에 거는 도로명표지의 내용. `road_signs::junction_sign`이 짓는다.
     pub overhead: Option<&'a str>,
+    /// 길 바깥이 바로 선로라, 바닥의 불빛이 길을 벗어나면 레일 위에 뜬다.
+    pub by_rails: bool,
 }
 /// Integrated triangular street-light arm and separate pedestrian-side tray.
 /// https://news.seoul.go.kr/gov/archives/539324
 /// Seoul public design certification 945. Dimensions and siting are estimates.
 pub fn street_lamp(b: &Batch, signs: &StreetSigns, site: &LampSite) {
-    let &LampSite { at, rot, t, edge, outside, width, yaw, road_name, english, at_crossing, speed, express, overhead } = site;
+    let &LampSite { at, rot, t, edge, outside, width, yaw, road_name, english, at_crossing, speed, express, overhead, by_rails } = site;
     super::props::street_sites::at_lamp(b, site);
     let main = express || width >= 12.;
     let top = at_crossing && width >= 10.;
@@ -443,7 +446,8 @@ pub fn street_lamp(b: &Batch, signs: &StreetSigns, site: &LampSite) {
         arm(0., 4.84, -1.15, 5.07, 0.05);
         tray(-1.22, 5.07, 0.63);
     }
-    lamp_pool(b, point(reach, 0.079), rot, 10., 14.);
+    let (near, far) = (if by_rails { 0. } else { reach - 5. }, reach + 5.);
+    lamp_pool(b, point((near + far) / 2., 0.079), rot, far - near, 14.);
     // 도로명판은 앞뒤 양쪽에서 읽는다. 매다는 팔은 판의 위에 둔다.
     let hang = |key: &str, near: f64, y: f64, w: f64, h: f64, thick: f64, both: bool| {
         let bar = y + h / 2. + 0.05;
@@ -492,7 +496,7 @@ impl Streets {
         let cell = |v: f64| (v / 250.).floor() as i32;
         for i in cell(x - REACH)..=cell(x + REACH) {
             for j in cell(z - REACH)..=cell(z + REACH) {
-                if self.tiles.contains(&(i, j)) && self.roads.corrected((i, j)).any(|id| covers(&self.roads[id], x, z, gap)) {
+                if self.tiles.contains(&(i, j)) && self.roads.corrected((i, j)).any(|id| !super::underpass::buried(&self.roads[id]) && covers(&self.roads[id], x, z, gap)) {
                     return true;
                 }
             }

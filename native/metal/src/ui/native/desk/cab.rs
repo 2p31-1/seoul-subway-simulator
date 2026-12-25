@@ -226,7 +226,7 @@ impl Desk<'_, '_> {
     }
 
     pub(super) fn console(&mut self, read: &Reading) {
-        let (wide, pad) = self.w.pick([(232., 14.), (203., 12.), (174., 10.), (0.48 * (self.w.width - 20.), 10.), (157., 8.)]);
+        let (wide, pad) = self.w.console();
         let at = self.ui.tree.enter(Style { align: Align::Auto, column: true, ..PANEL.width(wide).pad(all(pad)).fixed() });
         self.swap();
         self.brakes(read);
