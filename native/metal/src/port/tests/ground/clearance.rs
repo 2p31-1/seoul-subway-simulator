@@ -749,7 +749,9 @@ impl Ride<'_> {
                     let hall = own.upstairs.clone().map(|up| shop.make(Key::Hall(i), Job::Hall(up)));
                     [station].into_iter().chain(hall).collect()
                 });
-                out.halls = out.halls.max(self.block(made.iter().flat_map(Made::models), a, z, "station"));
+                for (piece, what) in made.iter().zip(["station", "hall"]) {
+                    out.halls = out.halls.max(self.block(piece.models(), a, z, what));
+                }
             }
             let viewer = c.frame((a + z) / 2.);
             let cell = ((viewer.x / 250.).floor() as i32, (viewer.z / 250.).floor() as i32);
