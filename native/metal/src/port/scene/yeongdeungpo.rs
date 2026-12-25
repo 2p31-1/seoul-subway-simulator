@@ -937,7 +937,7 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64], hall: &Hall, stair
     yeongdeungpo_front::front(b, &at, &x, dir);
     box_(Mat::BASE, -17., 51.62, 3.03, 0.24, 5.6, 115., 0x365663);
     for j in (-8..=8).map(f64::from) {
-        box_(Mat::CEMENT, -17. + j * 6.9, 51.97, 3.6, 1., 8., 0.91, 0xbab6ad);
+        box_(Mat::BASE, -17. + j * 6.9, 51.97, 3.6, 1., 8., 0.91, 0xd2cec4);
     }
     box_(Mat::PAINT, -17., 54.3, 6.42, 6., 0.44, 84., 0xe0dfd6);
     box_(Mat::BASE, -17., 52.43, 8.21, 0.36, 2.35, 20., 0x21446a);

@@ -83,7 +83,8 @@ fn offset(before: &[(Part, Outline)], after: &[(Part, Outline)]) -> f64 {
         // Without a match the shape changes on purpose, as at a portal. One farther away is
         // another part: the fence of a yard that begins here, or one over the next road.
         if least < ANOTHER {
-            worst.max(least)
+            // A wall that crosses at a slant moves over between the two cuts. It is far away.
+            worst.max(least - 0.002 * o.left.abs())
         } else {
             worst
         }

@@ -3,9 +3,10 @@
 //!
 //! Glass from floor to ceiling stands under a deep fascia of silver plates.
 //! The plan is OSM 1491725843 and way in 6 its node 9776619422, in map
-//! coordinates. Heights are scaled by the doors. Way in 7 is on no map: its
-//! place is the only corner that agrees with the wing to the right of it in the
-//! photograph, on the side of the street.
+//! coordinates. Heights are scaled by the doors. On the map a passage joins the
+//! wing in the north to the rest. The main tracks of the Gyeongbu Line lie on
+//! the ground there in the scenes of the local trains, so it is left open and
+//! the wing keeps 3.4 m from them. Way in 7 is on no map and is not built.
 use super::street_face::{StreetFace, board, chord, write};
 use crate::canvas::css;
 use crate::course::Frame;
@@ -29,12 +30,6 @@ const TOP: f64 = 5.4;
 /// right of somebody who faces it from outside.
 const PLAN: [[f64; 2]; 22] = [
     [-4584.2, 5882.4],
-    [-4583.7, 5866.9],
-    [-4550.5, 5864.8],
-    [-4549.4, 5863.3],
-    [-4542.5, 5862.9],
-    [-4542.3, 5859.3],
-    [-4591.9, 5860.6],
     [-4592.8, 5882.2],
     [-4647.3, 5880.2],
     [-4654.4, 5877.],
@@ -50,13 +45,28 @@ const PLAN: [[f64; 2]; 22] = [
     [-4634.5, 5893.5],
     [-4634.4, 5892.1],
     [-4584.3, 5892.5],
+    // The northern wing.
+    [-4583.7, 5864.9],
+    [-4550.5, 5863.6],
+    [-4542.5, 5862.9],
+    [-4542.3, 5859.3],
+    [-4591.9, 5860.6],
+    [-4591.9, 5865.2],
 ];
-/// Sides with the ways in 6 and 7.
-const SIX: usize = 13;
-const SEVEN: usize = 0;
+/// First corner of the wing.
+const WING: usize = 16;
+/// Side with way in 6.
+const SIX: usize = 7;
+const fn next(i: usize) -> usize {
+    match i + 1 {
+        WING => 0,
+        22 => WING,
+        n => n,
+    }
+}
 
 fn side<const I: usize>(t: f64) -> Frame {
-    chord(PLAN[I], PLAN[(I + 1) % PLAN.len()], t)
+    chord(PLAN[I], PLAN[next(I)], t)
 }
 const SIDES: [fn(f64) -> Frame; 22] = [
     side::<0>,
@@ -89,25 +99,25 @@ pub fn daebang_hall(b: &Batch) {
     // Four risers above the pavement in front of way in 6.
     let floor = ground(-4644.5, 5908.5) + 0.1 + 0.6;
     for (i, axis) in SIDES.into_iter().enumerate() {
-        let ([px, pz], [qx, qz]) = (PLAN[i], PLAN[(i + 1) % PLAN.len()]);
+        let ([px, pz], [qx, qz]) = (PLAN[i], PLAN[next(i)]);
         let half = js::hypot(&[qx - px, qz - pz]) / 2.;
         b.on_axis(axis, || {
             if let Some(mut f) = StreetFace::on_map(b) {
                 f.level = floor;
-                wall(&f, half, [SIX, SEVEN].contains(&i));
+                wall(&f, half, i == SIX);
                 if i == SIX {
                     way_in(&f, half, [-0.4, 2.9], "6");
-                } else if i == SEVEN {
-                    way_in(&f, half, [2., 3.6], "7");
                 }
             }
         });
     }
     // Flat roof a little below its edge.
-    let mut plan = PLAN.map(|[x, z]| v2(x, z)).to_vec();
-    for corners in triangulate_shape(&mut plan, &mut []) {
-        let [p, q, r] = corners.map(|i| v3(plan[i].x, floor + TOP - 0.35, plan[i].y));
-        b.quad(ROOF_DECK, p, q, r, r, 0x9aa0a2, 2.4);
+    for part in [&PLAN[..WING], &PLAN[WING..]] {
+        let mut plan: Vec<_> = part.iter().map(|&[x, z]| v2(x, z)).collect();
+        for corners in triangulate_shape(&mut plan, &mut []) {
+            let [p, q, r] = corners.map(|i| v3(plan[i].x, floor + TOP - 0.35, plan[i].y));
+            b.quad(ROOF_DECK, p, q, r, r, 0x9aa0a2, 2.4);
+        }
     }
 }
 fn wall(f: &StreetFace, half: f64, open: bool) {
@@ -144,7 +154,7 @@ fn way_in(f: &StreetFace, end: f64, [mid, half]: [f64; 2], number: &str) {
             f.glazing(bay, 0., [0.1, HEAD], [1.5, 1.5], PANE, STEEL);
         }
     }
-    let name = board(b, if number == "6" { "daebang-way-in-6" } else { "daebang-way-in-7" }, [1280., 112.], 0.8, |pen, w, h| {
+    let name = board(b, "daebang-way-in-6", [1280., 112.], 0.8, |pen, w, h| {
         pen.set_fill_style(css("#33383b"));
         pen.fill_rect(0., 0., w, h);
         for (x, color, text) in [(26., "#2a62b8", "137"), (112., "#5b7fc0", "S402")] {

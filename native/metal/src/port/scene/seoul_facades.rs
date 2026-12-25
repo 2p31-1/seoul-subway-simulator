@@ -220,6 +220,10 @@ fn crown(n: usize) -> Geometry {
 }
 const FOLIAGE_COLORS: [u32; 5] = [0xe4ead5, 0xdee5bb, 0xb5d5bd, 0xe1d99b, 0xadd0ac];
 
+/// Thickets below this height are bushes of leafy twigs. The cards are drawn for
+/// trees, and their bare branches look like loose sticks on a bush.
+const BUSH: f64 = 3.4;
+
 /// The web defaults are `width = height` and `thicket = false`.
 pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width: f64, thicket: bool) {
     // Weeping willows are rare in the upland forest. Keep them more
@@ -242,7 +246,17 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
         }
         return;
     }
+    if thicket && height < BUSH && b.kit.has(avenue_trees::WOOD) {
+        if !b.on_street(x, z, js::min(2.2, width * 0.18)) && !in_ramp(&b.course, x, z, 0.3) {
+            let evergreen = matches!(shade, 0xb5d5bd | 0xadd0ac);
+            avenue_trees::bush(b, evergreen, v3(x, y, z), [width * (0.86 + girth * 0.36), height * 0.78], [turn, light]);
+        }
+        return;
+    }
     let shade = tint(shade, 0.39 + light * 0.47);
+    if super::byeongjeom_dive::on_roof(&b.course, x, z, width * 0.61) {
+        return;
+    }
     let mut matrix = Matrix4::new();
     matrix.make_rotation_y(turn * PI);
     matrix.scale(v3(width * (0.86 + girth * 0.36), height, width));
@@ -662,7 +676,9 @@ const JANGAM: [(f64, f64); 4] = [(6680., -14887.), (6563., -14892.), (6583., -15
 /// the store beside Anyang, and the hall and the Line 7 shed at Dobongsan.
 /// Three filled-in houses, on no map, stood on the open square north of
 /// Dongincheon (#28230, #28231).
-const K1_FRONTS: [(f64, f64); 13] = [
+const K1_FRONTS: [(f64, f64); 15] = [
+    (11149., 85902.),
+    (-5361., 5433.),
     (-4606., 5882.),
     (-31914., 10005.),
     (7375., -6394.),

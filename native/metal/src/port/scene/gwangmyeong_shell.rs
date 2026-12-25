@@ -53,6 +53,26 @@ fn paint_panels(g: &Pen, w: f64, h: f64) {
     }
 }
 
+/// Pale polished slabs of 60 cm, the floor of the platforms. The scanned granite is brown.
+fn paint_slabs(g: &Pen, w: f64, h: f64) {
+    let n = 4.;
+    for i in js::range(0., n) {
+        for j in js::range(0., n) {
+            let tone = ["#d6d5d0", "#d0cfca", "#dbdad5", "#d3d1cb"][((i * 3. + j * 5. + i * j) % 4.) as usize];
+            g.set_fill_style(css("#a5a39d"));
+            g.fill_rect(i * w / n, j * h / n, w / n, h / n);
+            g.set_fill_style(css(tone));
+            g.fill_rect(i * w / n + 1., j * h / n + 1., w / n - 2., h / n - 2.);
+        }
+    }
+}
+/// Side of the picture of `floor`, metres.
+pub const SLABS: f64 = 2.4;
+pub fn floor(b: &Batch, polished: bool) -> Mat {
+    let (name, roughness) = if polished { ("gwangmyeong-floor", 0.3) } else { ("gwangmyeong-pavement", 0.92) };
+    double(b, name, || Material { map: Some(Arc::new(canvas_map(512., 512., paint_slabs).repeating())), roughness, ..Material::standard() })
+}
+
 /// The wall behind a platform of the shuttle: `x` its face, `side` towards the
 /// tracks, from the platform at `foot` up to `top`.
 pub fn wall(b: &Batch, [start, end]: [f64; 2], x: f64, side: f64, foot: f64, top: f64) {
@@ -62,7 +82,7 @@ pub fn wall(b: &Batch, [start, end]: [f64; 2], x: f64, side: f64, foot: f64, top
         ..Material::standard()
     });
     let low = foot + 0.42;
-    b.sweep(Mat::CEMENT, start, end, &[P(x, foot), P(x, low)], 0xc4c2bb, 2.2, 3.2);
+    b.sweep(Mat::PAINT, start, end, &[P(x, foot), P(x, low)], 0xc4c2bb, 2.2, 3.2);
     let rows = (top - low) / PANEL;
     // Batches of whole bays keep the counts of the picture small.
     let step = BAY * 8.;
@@ -176,7 +196,7 @@ pub fn eaves(b: &Batch, [a, z]: [f64; 2]) {
             }
         }
         // Pavement of the plaza up to the road, 5 cm proud of the ground.
-        b.sweep(Mat::GRANITE, a, z, &[P(x(47.9), PLAZA + 0.05), P(x(70.), PLAZA + 0.05), P(x(70.), PLAZA - 0.9)], 0xb9b5ac, 2., 6.);
+        b.sweep(floor(b, false), a, z, &[P(x(47.9), PLAZA + 0.05), P(x(70.), PLAZA + 0.05), P(x(70.), PLAZA - 0.9)], 0xd2cfc8, SLABS, 6.);
         // Glass between white posts, on a low kerb.
         let top = soffit(FRONT) - 0.05;
         b.sweep(pane, a, z, &[P(x(FRONT), PLAZA + 0.05), P(x(FRONT), top)], 0x5f7b88, 4., 8.);

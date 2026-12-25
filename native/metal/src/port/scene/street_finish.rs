@@ -493,7 +493,7 @@ impl Streets {
         let cell = |v: f64| (v / 250.).floor() as i32;
         for i in cell(x - REACH)..=cell(x + REACH) {
             for j in cell(z - REACH)..=cell(z + REACH) {
-                if self.tiles.contains(&(i, j)) && self.roads.corrected((i, j)).any(|id| covers(&self.roads[id], x, z, gap)) {
+                if self.tiles.contains(&(i, j)) && self.roads.corrected((i, j)).any(|id| !super::underpass::buried(&self.roads[id]) && covers(&self.roads[id], x, z, gap)) {
                     return true;
                 }
             }

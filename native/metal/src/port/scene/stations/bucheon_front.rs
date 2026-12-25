@@ -49,7 +49,10 @@ pub fn bucheon_north(f: &StreetFace, half: f64, top: f64) {
         f.quad(PANEL, [[p, -3., top - 2.], [q, -3., top - 2.], [q, -3., crown(q)], [p, -3., crown(p)]], TILE, 2.4);
     }
     let name = cut_letters(b, "bucheon-mall", [1024., 160.], &[("부천역사쇼핑몰", 0.52, 0.8, 0.02, 0xf3f5f5)]);
-    f.letters(name, mid + 1., out + 0.45, top - 0.4, 17., 2.65, 0.25);
+    f.letters(name, mid + 1., out + 0.65, top - 0.4, 17., 2.65, 0.1);
+    // Dark trunking behind the white letters keeps them legible by day.
+    let edge = cut_letters(b, "bucheon-mall-edge", [1024., 160.], &[("부천역사쇼핑몰", 0.52, 0.8, 0.02, 0x3f4a50)]);
+    f.letters(edge, mid + 1.09, out + 0.53, top - 0.49, 17., 2.65, 0.1);
     // Small round heads in a row, windows below them, two columns of bays.
     for i in js::range(0., 5.) {
         let a = mid + (i - 2.) * 4.;

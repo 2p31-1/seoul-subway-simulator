@@ -40,9 +40,9 @@ const HEADROOM: f64 = 2.35;
 const NEAR: f64 = 45.;
 
 const TILES: Mat = mat("Stairwell tiles");
-const STONE: Mat = mat("Stairwell stone");
+pub(super) const STONE: Mat = mat("Stairwell stone");
 const METAL: Mat = mat("Stairwell steel");
-const LAMPS: Mat = mat("Stairwell lamps");
+pub(super) const LAMPS: Mat = mat("Stairwell lamps");
 
 /// 벽 안쪽까지의 반 폭.
 fn half(e: &Entrance) -> f64 {
@@ -107,7 +107,7 @@ fn draw_tiles(c: &Pen, _: f64, _: f64) {
     }
 }
 /// 등이 켜진 지하라서 밤에도 벽이 아주 어두워지지 않는다. 그 몫은 어림이다.
-fn materials(kit: &Surfaces) {
+pub(super) fn materials(kit: &Surfaces) {
     stairwell_materials(kit);
     if kit.has(LAMPS) {
         return;
@@ -130,12 +130,12 @@ pub fn stairwell_lighting(kit: &Surfaces, night: f64) {
 }
 
 /// 정점마다 색이 다른 면을 모은다.
-struct Sheet(Geometry);
+pub(super) struct Sheet(pub(super) Geometry);
 impl Sheet {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self(Geometry { has: Has { normal: true, uv: true, color: true }, ..Geometry::default() })
     }
-    fn quad(&mut self, corners: [(Vector3, [f64; 2], f64); 4], tint: Color) {
+    pub(super) fn quad(&mut self, corners: [(Vector3, [f64; 2], f64); 4], tint: Color) {
         let i = self.0.vertices.len() as u32;
         for (p, uv, k) in corners {
             self.0.vertices.push(Vertex::at([p.x, p.y, p.z], uv).with_color([tint.r * k, tint.g * k, tint.b * k]));
