@@ -3096,6 +3096,9 @@
 {"id": "inc-wr-vendors", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "spot": [52.5, 3.4, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "자판기 세 대와 양끝 보관함: 사진 40098"},
 {"id": "inc-door-s18", "route": "Ki", "station": "S18", "dir": 1, "view": "free", "offset": 0, "spot": [-11, -3.4, 2.75], "tags": ["inc"], "note": "문 앞 점자판이 한 줄인지: 조사 목록 36779행"},
 {"id": "inc-door-s23", "route": "Ki", "station": "S23", "dir": 1, "view": "free", "offset": 0, "spot": [-11, -3.4, 2.75], "tags": ["inc"], "note": "문 앞 점자판이 한 줄인지: 조사 목록 36750행"},
-{"id": "inc-door-s28", "route": "Ki", "station": "S28", "dir": 1, "view": "free", "offset": 0, "spot": [-11, -3.4, 2.75], "tags": ["inc"], "note": "문 앞 점자판이 한 줄인지: 조사 목록 36720행"}
+{"id": "inc-door-s28", "route": "Ki", "station": "S28", "dir": 1, "view": "free", "offset": 0, "spot": [-11, -3.4, 2.75], "tags": ["inc"], "note": "문 앞 점자판이 한 줄인지: 조사 목록 36720행"},
+{"id": "inc-gb-1", "route": "Kb", "dir": 1, "station": "검바위", "view": "free", "offset": 0, "spot": [-36.5, -17.5, -5.7], "yaw": 0, "pitch": 6, "fov": 65, "tags": ["inc"], "note": "1번 출구 계단: 사진 46162, 19443"},
+{"id": "inc-gb-2", "route": "Kb", "dir": 1, "station": "검바위", "view": "free", "offset": 0, "spot": [2.5, -17.5, -5.7], "yaw": 180, "pitch": 6, "fov": 65, "tags": ["inc"], "note": "2번 출구 계단: 사진 27247, 46158"},
+{"id": "inc-gb-3", "route": "Kb", "dir": 1, "station": "검바위", "view": "free", "offset": 0, "spot": [2.5, 13.0, -5.7], "yaw": 180, "pitch": 6, "fov": 65, "tags": ["inc"], "note": "3번 출구 계단: 사진 27253, 30708"}
 ]
 }
