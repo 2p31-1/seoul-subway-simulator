@@ -3983,6 +3983,7 @@
 {"id": "well-jamwon1-far", "route": "K3", "dir": 1, "station": "잠원", "view": "free", "world": [3016.71, 23.61, 5877.49, 2972.18, 21.81, 5900.44], "fov": 62, "tags": ["roads", "well"], "note": "구멍 대신 판이 보이는 거리"},
 {"id": "well-bulgwang9", "route": "K3", "dir": 1, "station": "불광", "view": "free", "world": [-4255.36, 34.99, -4988.45, -4259.86, 31.84, -4985.84], "fov": 62, "tags": ["roads", "well"], "note": "불광 9번 지붕 없는 계단"},
 {"id": "well-jamwon1", "route": "K3", "dir": 1, "station": "잠원", "view": "free", "world": [2974.01, 23.06, 5899.59, 2969.43, 19.91, 5902.07], "fov": 62, "tags": ["roads", "well"], "note": "잠원 1번 출구 앞"},
+{"id": "well-sinsa8-front", "route": "K3", "dir": 1, "station": "신사", "view": "free", "world": [3776.6, 41.3, 5460.8, 3771.9, 38.0, 5463.0], "fov": 58, "tags": ["roads", "well"], "note": "신사 8번을 입구 쪽에서. 높이는 어림"},
 {"id": "well-sinsa8", "route": "K3", "dir": 1, "station": "신사", "view": "free", "world": [3782.5, 39.6, 5466.0, 3772.3, 35.6, 5462.8], "fov": 58, "tags": ["roads", "well"], "note": "신사 8번"},
 {"id": "well-sinsa8-out", "route": "K3", "dir": 1, "station": "신사", "view": "free", "world": [3786.0, 44.0, 5476.0, 3771.3, 35.4, 5463.3], "fov": 58, "tags": ["roads", "well"], "note": "신사 8번을 차도 쪽 위에서"},
 {"id": "well-wonsi1", "route": "Ki", "dir": 1, "station": "S28", "view": "free", "world": [-16914.03, 11.89, 29307.28, -16912.01, 8.74, 29302.48], "fov": 62, "tags": ["roads", "well"], "note": "원시 1번 에스컬레이터"},
