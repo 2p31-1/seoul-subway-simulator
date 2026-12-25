@@ -11,7 +11,7 @@ use crate::scene::gayang::PAIR;
 use crate::scene::turnout::{platform_reach, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::lanes::mapped_spread;
-use crate::seoul::trunk::{beside_view, main_road, siding};
+use crate::seoul::trunk::{REFUGE, beside_view, main_road, siding};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -24,8 +24,8 @@ pub const MOVED: &[&str] = &[
 pub const ROADS: &[super::roads::Road] = &[];
 /// 줄기 위를 달리는 구간. 한 줄에 하나.
 pub const SHARED: &[Shared] = &[
-    Shared::new("K4", "K4", "진접", "오이도").only(&["급행"]),
-    Shared::new("Kd", "Kd", "청량리", "인천").only(&["급행"]),
+    Shared::new("K4", "K4", "진접", "오이도").only(&["급행", REFUGE]),
+    Shared::new("Kd", "Kd", "청량리", "인천").only(&["급행", REFUGE]),
     // 한대앞 뒤 370 m의 분기기부터 오이도 앞 300 m까지 두 노선은 같은 OSM 선로를 쓴다.
     // 역 자리도 4호선의 것이다. 오이도의 OSM 승강장(625745866, 625745863)은 4호선 역
     // 자리에서 -103~96 m, 수인분당선 역 자리에서 -77~127 m라 4호선 쪽이 가운데다.

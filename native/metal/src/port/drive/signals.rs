@@ -10,7 +10,7 @@ use crate::course::Course;
 use crate::js;
 use crate::lines::{Journey, clamp};
 use crate::scene::wayside_plan::{Control, SignalRole, WaysidePlan, WaysideSite, number};
-use crate::seoul::service::{Call, Service, counterpart};
+use crate::seoul::service::{Call, Service, counterpart, rapid};
 use std::sync::Arc;
 
 const TICK: f64 = 0.25;
@@ -69,6 +69,8 @@ struct Plan {
     /// Which trains have a pair of tracks of their own from here on.
     quad: Vec<Pair>,
     heads: Vec<Head>,
+    /// The platforms are on the mains and those who wait go into a loop.
+    refuge: Vec<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,7 +175,7 @@ fn quad(c: &Course, i: usize) -> Pair {
         let s = &*c.stations[i].stop.code;
         match s.strip_prefix('P') {
             Some(p) if (142. ..=155.).contains(&number(p)) => Pair::Limited,
-            None if (135. ..=160.).contains(&number(s)) => Pair::Rapid,
+            None if (133. ..=160.).contains(&number(s)) => Pair::Rapid,
             _ => Pair::Nobody,
         }
     };
@@ -242,7 +244,7 @@ impl Plan {
             }
             out
         };
-        let express = journey.train.as_ref().is_some_and(|t| t.type_ != "일반" && t.type_ != "경원 급행");
+        let express = journey.train.as_ref().is_some_and(|t| rapid(&journey.line.code, &t.type_));
         let limited = journey.train.as_ref().is_some_and(|t| t.type_ == "서울 급행");
         let mut rows = vec![row(&d, usize::MAX, [express, limited], &mine)?];
         for (id, t) in service.signal_trains.iter().flatten().enumerate().filter(|t| !t.1.reverse) {
@@ -305,7 +307,8 @@ impl Plan {
             }
         }
         heads.sort_by(|a, b| a.d.total_cmp(&b.d));
-        let mut plan = Self { d, half: c.half_train, rows, lists, passing, quad, heads };
+        let refuge = c.stations.iter().map(|s| s.siding.as_deref() == Some("inner")).collect();
+        let mut plan = Self { d, half: c.half_train, rows, lists, passing, quad, heads, refuge };
         // A train that is passed calls there, whatever its timetable says.
         for r in 1..plan.rows.len() {
             for s in plan.rows[r].first + 1..plan.rows[r].last {
@@ -320,7 +323,8 @@ impl Plan {
         let (a, b) = (&self.rows[a], &self.rows[b]);
         match self.quad[section] {
             Pair::Nobody => true,
-            Pair::Rapid => a.express == b.express,
+            // 서울 급행 comes from the main line, beside both.
+            Pair::Rapid => a.express == b.express && a.limited == b.limited,
             Pair::Limited => a.limited == b.limited,
         }
     }
@@ -351,6 +355,12 @@ impl Plan {
                 o == ME && mine.is_some() && self.rows[ME].first == s && me.zip(other).is_some_and(|(me, r)| r.arr < me.dep)
             }
         })
+    }
+    /// Whether the timetable has a train stand here for long, as it does only
+    /// where others are to pass.
+    fn waits(&self, r: usize, s: usize) -> bool {
+        let row = &self.rows[r];
+        s < row.last && row.times[s].is_some_and(|t| t.stop && t.dep - t.arr >= 120.)
     }
     /// The last station behind a train.
     fn section(&self, at: f64) -> usize {
@@ -479,6 +489,16 @@ impl Signals {
         }
         self.near(t.at).is_some_and(|s| t.v < 0.3 && (t.state == State::Standing || r == ME) && plan.passed(r, s))
     }
+    /// In the loop, out of the way of the intercity trains only.
+    fn refuged(&self, r: usize) -> bool {
+        self.refuge_of(r).is_some()
+    }
+    fn refuge_of(&self, r: usize) -> Option<f64> {
+        let t = &self.others[r];
+        self.guests.as_ref()?;
+        let s = self.near(t.at).filter(|s| self.plan.refuge[*s] && self.plan.waits(r, *s))?;
+        (t.v < 0.3 && (t.state == State::Standing || r == ME)).then_some(self.plan.d[s])
+    }
     /// Whether a train that ran past its hold stands where the siding joins.
     fn shut(&self, r: usize) -> bool {
         let (plan, t) = (&*self.plan, &self.others[r]);
@@ -536,7 +556,7 @@ impl Signals {
             end = nearer(end, plan.heads[i].d - 8., Cause::Fault);
         }
         let here = self.near(t.at).filter(|s| t.at <= plan.d[*s] + 2.);
-        if let Some(s) = here.filter(|s| self.guests.as_ref().is_some_and(|g| g.passes(plan.d[*s]))) {
+        if let Some(s) = here.filter(|s| self.guests.as_ref().is_some_and(|g| g.passes(plan.d[*s], plan.waits(r, *s)))) {
             end = nearer(end, plan.d[s] + plan.half + 25., Cause::GuestPasses);
         }
         // One that went ahead against the signals.
@@ -558,7 +578,7 @@ impl Signals {
                 gap = gap.min(other.at - plan.half - front);
             }
         }
-        let guest = self.guests.as_ref().filter(|_| !self.aside(r)).and_then(|g| g.rear(Body { at: t.at, half: plan.half }));
+        let guest = self.guests.as_ref().filter(|_| !self.aside(r) && !self.refuged(r)).and_then(|g| g.rear(Body { at: t.at, half: plan.half }));
         guest.map_or(gap, |rear| gap.min(rear - front))
     }
     /// Speed of the train ahead when the front of this one touches it.
@@ -584,10 +604,11 @@ impl Signals {
     pub fn shares(&self, at: f64) -> bool {
         self.guests.as_ref().is_some_and(|g| g.governs(at))
     }
-    /// Where an intercity train is, by its place in `intercity_paths`.
-    pub fn guest(&self, path: usize, time: f64) -> Option<f64> {
+    /// Where an intercity train is, by its place in `intercity_paths`, and
+    /// from where to where it takes the side road past the player's train.
+    pub fn guest(&self, path: usize, time: f64) -> Option<(f64, Option<[f64; 2]>)> {
         let f = clamp((time - self.clock) / TICK, 0., 1.);
-        self.guests.as_ref()?.trains(f).find(|g| g.0 == path).map(|g| g.1)
+        self.guests.as_ref()?.trains(f).find(|g| g.0 == path).map(|g| (g.1, g.2))
     }
     /// The intercity trains on the player's road.
     pub fn guests(&self, time: f64) -> impl Iterator<Item = Shown> + '_ {
@@ -603,12 +624,14 @@ impl Signals {
             for r in 1..self.others.len() {
                 self.drive(c, r);
             }
-            if let Some(mut guests) = self.guests.take() {
-                let on = |r: &usize| matches!(self.others[*r].state, State::Running | State::Standing) && (*r == ME || !self.aside(*r));
+            if self.guests.is_some() {
+                let on = |r: &usize| matches!(self.others[*r].state, State::Running | State::Standing) && (*r == ME || !self.aside(*r)) && !self.refuged(*r);
                 let bodies: Vec<Body> =
                     (0..self.others.len()).filter(on).map(|r| Body { at: self.others[r].at, half: self.plan.half }).collect();
-                guests.step(c, self.clock, TICK, &bodies, |rear| self.plan.block(rear));
-                self.guests = Some(guests);
+                let waits = self.refuge_of(ME);
+                if let Some(guests) = &mut self.guests {
+                    guests.step(c, self.clock, TICK, &bodies, waits, |rear| self.plan.block(rear));
+                }
             }
         }
         let front = at + self.plan.half;
@@ -918,7 +941,7 @@ impl Signals {
             v: t.v,
             station: t.station,
             standing: (t.state == State::Standing).then_some([time - t.since, t.leave - time]),
-            aside: self.aside(r),
+            aside: self.aside(r) || self.refuged(r),
         })
     }
     /// Where the train ahead is late, in seconds, and its speed and place.
@@ -973,6 +996,9 @@ impl Signals {
             .collect();
         if let Some(guests) = &self.guests {
             for &r in &on {
+                if self.refuged(r) {
+                    continue;
+                }
                 if let Some(g) = guests.overlap_of(Body { at: at(r), half: self.plan.half }) {
                     return Some(format!("an intercity train at {g:.0} and {r} {:?}", self.others[r]));
                 }
