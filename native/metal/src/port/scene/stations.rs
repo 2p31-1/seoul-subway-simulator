@@ -80,6 +80,7 @@ pub mod singil_front;
 pub mod songtan_front;
 pub mod gaebong_front;
 pub mod hoeryong_stair;
+pub mod jeongok_front;
 pub mod seokgye_exit;
 pub mod sosa_front;
 pub mod asan_front;

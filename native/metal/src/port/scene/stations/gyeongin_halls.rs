@@ -211,7 +211,7 @@ const PYEONGTAEK_DECKS: Option<Hall> =
 static FORMS: [(&str, Form); 82] = [
     ("100", form(Roof::Lean, 1)),
     ("100-1", form(Roof::Lean, 1)),
-    ("100-2", Form { hall: Some(Hall { head: Some(Head { rise: 3.4, kind: End::Facet, panels: &[0xd3cabb, 0xa39b8e] }), ..hall([-28., 0., -16.2, 55.9], 13.4, [0xe3e1da, 0x8b8f90, 0xc9ccca, 0x5f8493, 0xdfe0dc]) }), ..form(Roof::Wing, 1) }),
+    ("100-2", Form { hall: Some(Hall { head: if WEB_LOOK { Some(Head { rise: 3.4, kind: End::Facet, panels: &[0xd3cabb, 0xa39b8e] }) } else { None }, ..hall([-28., 0., -16.2, if WEB_LOOK { 55.9 } else { 41.9 }], 13.4, [0xe3e1da, 0x8b8f90, 0xc9ccca, 0x5f8493, 0xdfe0dc]) }), ..form(Roof::Wing, 1) }),
     ("100-3", Form { skylight: Some(0xe2e6e4), hall: Some(Hall { head: Some(Head { rise: 4.2, kind: End::Frame, panels: &[0xb9bcbe, 0xd0d2d2, 0x3f4245] }), ..hall([-49., -19., -32.2, 61.9], 14.6, [0x7d8083, 0x55595d, 0x6e7274, 0x51626d, 0xe4e4df]) }), ..form(Roof::Dish, 2) }),
     ("101", Form { hall: Some(Hall { swept: Some(-1.), ..hall([-44.6, 0.1, -57.2, 59.1], 16.4, [0xd9dcdb, 0x9fb0b4, 0xc9cdcc, 0x6f9aa0, 0xdcdbd5]) }), ..form(Roof::Gull, 1) }),
     ("103", form(Roof::Vault, 1)),
