@@ -4,6 +4,7 @@
 pub(crate) mod ends;
 mod more;
 mod more_b;
+mod speakers;
 #[cfg(test)]
 pub(crate) mod clear;
 use super::super::platform_korail::{self as kit, Kind};
@@ -93,7 +94,8 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("K1", "137") => Fit { phones: &[33.], baskets: &[-33.], ..none },
         ("K1", "138") => Fit { phones: &[33.], bottles: &[33.], baskets: &[-33.], ..none },
         ("K1", "139") => Fit { bottles: &[33.], baskets: &[33.], ..none },
-        ("K1", "140") => Fit { baskets: &[-33., 33.], ..none },
+        // The rooms and the shop on the wall of platform 1 leave no room from 24 to 47 m.
+        ("K1", "140") => Fit { baskets: &[-33., 19.], ..none },
         ("K1", "P144") => Fit { bottles: &[53.], ..none },
         ("K1", "P147") => Fit { phones: &[-33.], bottles: &[-33.], ..none },
         ("K1", "119") => Fit { bottles: &[33.], baskets: &[-33.], ..none },
@@ -117,7 +119,8 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("K1", "116") => Fit { phones: &[43.], baskets: &[-33.], ..none },
         ("K1", "115") => Fit { bottles: &[-24.], baskets: &[33.], ..none },
         ("K1", "113") => Fit { bottles: &[43.], baskets: &[-33.], ..none },
-        ("K1", "112") => Fit { phones: &[-33.], baskets: &[43.], ..none },
+        // A post of the shed stands before the column at 43 m.
+        ("K1", "112") => Fit { phones: &[-33.], baskets: &[33.], ..none },
         ("K1", "111") => Fit { baskets: &[33.], ..none },
         ("K1", "110") => Fit { phones: &[33.], ..none },
         ("K1", "P146") => Fit { stops: &[33.], phones: &[-33.], bottles: &[33.], ..none },
@@ -338,7 +341,8 @@ fn red_booth(f: &Frame<'_>) {
 /// One machine `at` metres to the right for somebody before it.
 fn machine_front(f: &Frame<'_>, at: f64, color: u32) {
     f.block(at, 0.95, -0.42, 1.02, 1.82, 0.76, color);
-    f.block(at - 0.08, 1.36, -0.034, 0.78, 0.86, 0.012, 0xdfe6e4);
+    // The lit window, as in `vendors` in canopies.rs.
+    f.panel(Mat::LIGHT, at - 0.08, 1.36, -0.028, 0.78, 0.86, 0xdfe6e4);
     for j in 0..3 {
         let y = 1. + 0.28 * f64::from(j);
         f.block(at - 0.08, y, -0.02, 0.76, 0.035, 0.02, 0xc9ced0);
@@ -559,6 +563,7 @@ pub(crate) fn at_uprights(b: &Batch, stop: &str, access: f64, platforms: &[[f64;
 impl Drop for Columns<'_> {
     fn drop(&mut self) {
         ends::louvres(self);
+        speakers::speakers(self);
         let (b, stop) = (self.b, self.stop);
         let c = &b.course;
         let Some(fit) = fit(&c.line.code, stop) else { return };

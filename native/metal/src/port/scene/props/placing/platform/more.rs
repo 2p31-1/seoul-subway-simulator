@@ -16,7 +16,8 @@ pub fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("K4", "455") => Fit { cameras: true, ..none },
         ("K4", "456") => Fit { phones: &[-33.], bottles: &[33.], cameras: true, ..none },
         ("Kd", "K259") => Fit { phones: &[33.], stops: &[-33.], cameras: true, ..none },
-        ("Kd", "K260") => Fit { phones: &[-43.], stops: &[33.], ..none },
+        // Between the seats and the picture boards, which other columns look at.
+        ("Kd", "K260") => Fit { phones: &[-20.], stops: &[20.], ..none },
         ("Kd", "K261") => Fit { phones: &[-33.], ..none },
         ("Kd", "K262") => Fit { stops: &[33.], baskets: &[-33.], ..none },
         ("Kd", "K263") => Fit { stops: &[43.], hydrants: &[-43.], ..none },
@@ -37,7 +38,8 @@ pub fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("Kc", "K333") => Fit { phones: &[-43.], bottles: &[43.], cameras: true, ..none },
         ("Kc", "K335") => Fit { phones: &[43.], bottles: &[-33.], cameras: true, ..none },
         ("Kc", "K336") => Fit { phones: &[33.], ..none },
-        ("Kc", "K125") => Fit { hydrants: &[-33.], bottles: &[33.], cameras: true, ..none },
+        // A pier of the wall follows the column at 33 m.
+        ("Kc", "K125") => Fit { hydrants: &[-33.], bottles: &[24.], cameras: true, ..none },
         ("Kc", "K127") => Fit { hydrants: &[-43.], baskets: &[43.], ..none },
         ("Kc", "K128") => Fit { stops: &[-33.], bottles: &[-39.], cameras: true, ..none },
         ("Kc", "K129") => Fit { bottles: &[-33.], cameras: true, ..none },
@@ -54,7 +56,8 @@ pub fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("Kf", "P126") => Fit { phones: &[-33.], double: true, stops: &[39.], baskets: &[24.], ..none },
         ("Kf", "P127") => Fit { stops: &[33.], hydrants: &[-33.], bottles: &[-33.], ..none },
         ("Kf", "P128") => Fit { phones: &[-39.], hydrants: &[67.], baskets: &[39.], ..none },
-        ("Kf", "P129") => Fit { phones: &[33.], baskets: &[-33.], ..none },
+        // Clear of the window bays, whose bars stand out beside the columns.
+        ("Kf", "P129") => Fit { phones: &[33.], baskets: &[-24.], ..none },
         ("Kf", "P130") => Fit { phones: &[-33.], double: true, bottles: &[33.], baskets: &[39.], cameras: true, ..none },
         ("Kf", "P131") => Fit { phones: &[-39.], cameras: true, ..none },
         ("Kf", "P132") => Fit { bottles: &[33.], ..none },

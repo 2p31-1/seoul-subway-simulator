@@ -4,7 +4,7 @@
 //! their own. Round columns, bent sheets and turned boxes are not in the list
 //! or are left out, and neither are the small props in the tables themselves.
 use super::{PLACED, ahead, along, behind, fit, vending, walled};
-use crate::course::Course;
+use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Surfaces;
 use crate::scene::geometry::BoxCall;
@@ -16,11 +16,21 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// Name, metres along and across the line.
-type Thing = (&'static str, f64, f64);
+pub(crate) type Thing = (&'static str, f64, f64);
 /// The left and right edge of an island.
 type Span = [f64; 2];
+/// A model and the course it was drawn on. The trains of the other direction,
+/// and of a second line, are often shown the model of the first course. What
+/// was noted is in the distances of that one, not in those of the train.
+pub(crate) struct Drawn {
+    pub(crate) c: Arc<Course>,
+    pub(crate) st: Platform,
+    pub(crate) boxes: Vec<BoxCall>,
+    pub(crate) things: Vec<Thing>,
+    spans: Vec<Span>,
+}
 thread_local! {
-    static DRAWN: RefCell<Option<(Vec<BoxCall>, Vec<Thing>, Vec<Span>)>> = const { RefCell::new(None) };
+    static DRAWN: RefCell<Option<Drawn>> = const { RefCell::new(None) };
     static ISLANDS: RefCell<Vec<Span>> = const { RefCell::new(vec![]) };
 }
 /// Called where the bays of an island are counted, by its roof and by its floor.
@@ -32,9 +42,15 @@ pub(crate) fn island(span: Span) {
     });
 }
 /// Called by the station once it is drawn, before the platforms of the lines
-/// beside it, whose distances run along courses of their own.
-pub(crate) fn note(boxes: &[BoxCall]) {
-    DRAWN.set(Some((boxes.to_vec(), PLACED.with_borrow(Vec::clone), ISLANDS.take())));
+/// beside it, whose distances run along courses of their own. `c` and `st` are
+/// those it was drawn on.
+pub(crate) fn note(c: &Arc<Course>, st: &Platform, boxes: &[BoxCall]) {
+    let (things, spans) = (PLACED.with_borrow(Vec::clone), ISLANDS.take());
+    DRAWN.set(Some(Drawn { c: c.clone(), st: st.clone(), boxes: boxes.to_vec(), things, spans }));
+}
+/// The model drawn last, once.
+pub(crate) fn drawn() -> Option<Drawn> {
+    DRAWN.take()
 }
 
 /// What has to stay free in front of a thing.
@@ -72,9 +88,11 @@ fn named(b: &BoxCall) -> Option<&'static str> {
         sized(0.84, 1.88, 0.9).then_some("cupboard")
     }
 }
-/// The middle of an island on the ground and what stands on it, measured from there.
-/// The last number is how far it may differ, seen from the other track.
-type Island = ([f64; 2], Vec<(&'static str, [f64; 2], f64)>);
+/// The middle of an island on the ground, and what stands on it: metres along the
+/// platform and across it from the middle, both in the sense of the first course.
+/// Not on the ground, since the two tracks of a station are surveyed apart and are
+/// not parallel: by 100 m from the middle they part by up to 3.4 m (Seokgye).
+type Island = ([f64; 2], Vec<(&'static str, [f64; 2])>);
 fn grounded(c: &Course, at: f64, spans: &[Span], boxes: &[BoxCall], things: &[Thing]) -> Vec<Island> {
     let ground = |d: f64, x: f64| {
         let p = c.place(d, x * c.layout_sign(d), 0.);
@@ -83,17 +101,10 @@ fn grounded(c: &Course, at: f64, spans: &[Span], boxes: &[BoxCall], things: &[Th
     let placed = things.iter().filter(|p| !matches!(p.0, "camera" | "gate" | "steps" | "warning")).copied();
     let all: Vec<Thing> = boxes.iter().filter_map(|b| Some((named(b)?, b.d, b.x))).chain(placed).collect();
     let island = |&[left, right]: &Span| {
-        let mid = ground(at, (left + right) / 2.);
+        let middle = (left + right) / 2.;
         let on = all.iter().filter(|p| p.2 > left && p.2 < right);
-        let list = on.map(|&(name, d, x)| {
-            let p = ground(d, x);
-            // Around a bend the outer track is longer than the inner one by the
-            // turn times the distance between them.
-            let (here, there) = (c.place(at, 0., 0.), c.place(d, 0., 0.));
-            let turn = js::abs(here.dx * there.dz - here.dz * there.dx);
-            (name, [p[0] - mid[0], p[1] - mid[1]], SLACK + turn * js::abs(gap_at(c, at)))
-        });
-        (mid, list.collect::<Vec<_>>())
+        let list = on.map(|&(name, d, x)| (name, [(d - at) * c.dir, (x - middle) * c.layout_sign(d) * c.dir]));
+        (ground(at, middle), list.collect::<Vec<_>>())
     };
     spans.iter().map(island).collect()
 }
@@ -102,7 +113,7 @@ fn apart(p: [f64; 2], q: [f64; 2]) -> f64 {
 }
 /// Islands this near are one, drawn from trains of either direction.
 const SAME: f64 = 3.;
-/// The two courses may bend a little differently beside it.
+/// The two courses may differ a little in the length and the width of an island.
 const SLACK: f64 = 0.4;
 
 /// Every station is drawn from trains of both directions, once for each. It
@@ -123,7 +134,6 @@ fn the_things_of_the_platforms_have_room() {
             let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
             let (plan, tracks) = departure(&db, line, start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-            let floor = c.line.train.floor - 0.026;
             for st in &c.stations {
                 let code = st.stop.code.as_str();
                 let sold = vending(line, code);
@@ -134,7 +144,9 @@ fn the_things_of_the_platforms_have_room() {
                 DRAWN.set(None);
                 ISLANDS.take();
                 drop(Station::new(&c, &kit, st, &net));
-                let (boxes, things, spans) = DRAWN.take().unwrap_or_else(|| panic!("{line} {code} gave no boxes"));
+                // From here on `c` and `st` are those of the model.
+                let Drawn { c, st, boxes, things, spans } = DRAWN.take().unwrap_or_else(|| panic!("{line} {code} gave no boxes"));
+                let floor = c.line.train.floor - 0.026;
                 let here = grounded(&c, st.d, &spans, &boxes, &things);
                 for (mid, list) in &here {
                     let Some((_, other)) = before.get(code).and_then(|all| all.iter().find(|p| apart(p.0, *mid) < SAME)) else {
@@ -142,9 +154,9 @@ fn the_things_of_the_platforms_have_room() {
                     };
                     compared += 1;
                     for (one, two, seen) in [(list, other, dir), (other, list, -dir)] {
-                        for (name, p, slack) in one {
+                        for (name, p) in one {
                             let off = two.iter().filter(|q| q.0 == *name).map(|q| apart(q.1, *p)).fold(f64::INFINITY, js::min);
-                            if off > *slack {
+                            if off > SLACK {
                                 moved.insert(format!("{line} {code} {}: {name} seen from {seen:+} is {off:.1} m from the other", st.stop.name));
                             }
                         }
@@ -154,13 +166,23 @@ fn the_things_of_the_platforms_have_room() {
                 let gap = gap_at(&c, st.d);
                 let mut bad = |what: String| wrong.insert(format!("{line} {dir:+} {code} {}: {what}", st.stop.name));
                 for &(name, d, x) in &things {
+                    if name == "wall stop" {
+                        // On the screens at the edge, facing the platform.
+                        let s = js::sign(if js::abs(x) <= js::abs(x - gap) { x } else { x - gap });
+                        let (from, to) = (x + s * 0.45, x + s * (0.45 + FRONT));
+                        let across = [js::min(from, to), js::max(from, to)];
+                        if let Some(b) = boxes.iter().find(|b| bars(b, [d - WAY, d + WAY], across, floor)) {
+                            bad(format!("{name} at {:.1} looks at {:.2}×{:.2}×{:.2} at {:.1}", d - st.d, b.w, b.h, b.l, b.d - st.d));
+                        }
+                        continue;
+                    }
                     // The side of the column it is on, and how far it stands out.
                     let hydrant = things.iter().any(|q| q.0 == "hydrant" && near(q.1, d) && near(q.2, x));
                     let (way, out) = match name {
-                        "phone" => (dir, 0.45),
-                        "bottle" => (if hydrant || behind(code) { -dir } else { dir }, 0.45),
-                        "stop" | "hydrant" => (-dir, 0.45),
-                        "basket" if !walled(line, code) => (-dir, 0.8),
+                        "phone" => (c.dir, 0.45),
+                        "bottle" => (if hydrant || behind(code) { -c.dir } else { c.dir }, 0.45),
+                        "stop" | "hydrant" => (-c.dir, 0.45),
+                        "basket" if !walled(line, code) => (-c.dir, 0.8),
                         _ => continue,
                     };
                     let (from, to) = (d + way * out, d + way * (out + FRONT));
@@ -184,8 +206,8 @@ fn the_things_of_the_platforms_have_room() {
                     let island = spans.iter().find(|p| x > p[0] && x < p[1]);
                     // A row across the island looks along it, and so does the red
                     // booth of Uiwang, the way the trains of the down line go.
-                    let across = ahead(line, code).map(|way| way * island.map_or(1., |&span| along(&c, st, span, 0., false)));
-                    let across = if code == "P152" { Some(dir) } else { across };
+                    let across = ahead(line, code).map(|way| way * island.map_or(1., |&span| along(&c, &st, span, 0., false)));
+                    let across = if code == "P152" { Some(c.dir) } else { across };
                     if let Some(s) = across {
                         let (from, to) = (d + s * 0.46, d + s * (0.46 + FRONT));
                         let reach = [js::min(from, to), js::max(from, to)];

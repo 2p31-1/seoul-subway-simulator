@@ -126,6 +126,7 @@ pub mod dobongsan;
 pub mod dobongsan_board;
 pub mod dobongsan_transfer;
 pub mod door_heads;
+pub mod door_stickers;
 pub mod escalators;
 pub mod everline;
 pub mod exit_court;

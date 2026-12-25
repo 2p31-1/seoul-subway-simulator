@@ -1823,13 +1823,15 @@ pub fn slab_row(line: &Line, id: &str) -> f64 {
 /// Middle of the outer triangles from the axis of the door, on the surface
 /// platforms of Korail. Read off the slabs of 0.3 m: two of them at 60 stations,
 /// two and a half at Soyosan, Cheongsan, Dongducheon, Sinimun, Tangjeong and
-/// Sangnoksu. Those not measured follow the 60, est. Line 3 is left as it was,
+/// Sangnoksu. On the Seohae line under the ground two and a half from Sosa to
+/// Siheung City Hall, else two (Choji est.). Those not measured follow the 60, est. Line 3 is left as it was,
 /// without a photograph.
 pub fn outer_triangles(line: &Line, id: &str) -> Option<f64> {
     if line.code.starts_with("K3") || !is_korail(line, id, true) {
         return None;
     }
-    let wide = line.code.starts_with("K1") && matches!(id, "100" | "100-1" | "101" | "121" | "P173") || line.code == "K4" && id == "448";
+    let wide = line.code.starts_with("K1") && matches!(id, "100" | "100-1" | "101" | "121" | "P173") || line.code == "K4" && id == "448"
+        || line.code == "Ki" && matches!(id, "S16" | "S17" | "S18" | "S19" | "S20" | "S22");
     Some(if wide { 0.75 } else { 0.6 })
 }
 /// Second-phase platforms lay red studs across each doorway. Dark arrows at
@@ -1840,6 +1842,9 @@ pub fn outer_triangles(line: &Line, id: &str) -> Option<f64> {
 /// Sources in docs/seoul-underground-platforms.md. Sizes are read off the
 /// doors. `tone` tints the pads and, with `patch`, a row of slabs behind them.
 /// `outer` holds `outer_triangles` and `slab_row`.
+/// That row is five slabs of 0.3 m at Yongsan (38167), Cheongnyangni (40115),
+/// Jungnang (39923) and Pyeongnae-Hopyeong (40332); the other stations follow
+/// them, est. Eungbong (39928) and Haengsin (38563) have about six.
 #[allow(clippy::too_many_arguments)]
 pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool, tone: Color, patch: bool, studs: Option<u32>, outer: Option<[f64; 2]>) {
     let pads = matches!(doors, Doors::Pads | Doors::Single);
@@ -1863,7 +1868,7 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
     };
     for (i, &d) in positions.iter().enumerate() {
         if patch {
-            b.sweep(Mat::BUMPS, d - 0.62, d + 0.62, &[P(far + s * 0.004, h), P(far + s * 0.304, h)], tone, 0.3, 3.2);
+            b.sweep(Mat::BUMPS, d - 0.75, d + 0.75, &[P(far + s * 0.004, h), P(far + s * 0.304, h)], tone, 0.3, 3.2);
         }
         if !matches!(doors, Doors::Line | Doors::Arrows) {
             b.sweep(key, d - half, d + half, &[P(near, h), P(far, h)], color, tile, 2.);
@@ -1998,6 +2003,9 @@ mod tests {
             ("K1S", "P173", Some(0.75)),
             ("K4", "448", Some(0.75)),
             ("K4", "447", Some(0.6)),
+            ("Ki", "S16", Some(0.75)),
+            ("Ki", "S22", Some(0.75)),
+            ("Ki", "S23", Some(0.6)),
             ("Kg", "D19", None),
             ("K3", "318", None),
             ("K4", "411", None),

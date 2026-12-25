@@ -194,7 +194,8 @@ fn wall_stop(b: &Batch, st: &Platform, edge: f64, s: f64, f: f64) {
     // Past the post of the door, clear of the opening.
     let d = door + c.dir * (js::max(1.96, t.door_width + 0.44) / 2. + 0.17);
     let x = edge + s * (WALL + 0.12);
-    placed("stop", d, edge);
+    // Not one of the table: it is on the screens and faces the platform.
+    placed("wall stop", d, edge);
     add_detail(b, b.coord(d, x, f), "Platform stop button", |b, _| {
         // A yellow case on the floor, a striped strip and the plate over it.
         let slab = |out: f64, deep: f64, y: f64, high: f64, wide: f64, color: u32| {

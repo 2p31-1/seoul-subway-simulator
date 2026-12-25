@@ -23,6 +23,7 @@ use super::nine_station::{NINE_CEILING, NINE_FINISH, nine_concourse, nine_statio
 use super::open_station::{noryangjin_aprons, open_station, stair_wells, station_doors, well_centre, well_centres, Apron};
 use super::stations::everline::side_belt;
 use super::stations::floor_hue::{self, hued};
+use super::stations::door_stickers::door_stickers;
 use super::stations::sinnae::wheelchair_mark;
 use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
@@ -576,7 +577,7 @@ impl Station {
         let boxes = core.batch.boxes.take().unwrap_or_default();
         #[cfg(test)]
         if !part {
-            super::props::placing::platform::clear::note(&boxes);
+            super::props::placing::platform::clear::note(c, st, &boxes);
         }
         // The two escalators of Namwirye leave no way up between them.
         let twin_belts = c.line.code == "K8" && st.stop.code == "821";
@@ -2177,9 +2178,12 @@ impl Core {
     fn outer(&self) -> Option<f64> {
         outer_triangles(&self.c.line, &self.st.stop.code).filter(|_| self.outdoor)
     }
-    /// As `outer`, with half the row of slabs.
+    /// As `outer`, with half the row of slabs. The Seohae line was measured
+    /// under the ground as well.
     fn slabs(&self) -> Option<[f64; 2]> {
-        self.outer().map(|at| [at, platform_finish::slab_row(&self.c.line, &self.st.stop.code)])
+        let (line, id) = (&self.c.line, &*self.st.stop.code);
+        let at = outer_triangles(line, id).filter(|_| self.outdoor || line.code == "Ki")?;
+        Some([at, platform_finish::slab_row(line, id)])
     }
     /// The gap fillers at every platform, and the course of the player's train.
     fn gap_steps(&self) -> &Arc<Course> {
@@ -2405,7 +2409,7 @@ impl Core {
                     Some(if self.padded { Doors::Single } else if own == Some(Doors::Line) { Doors::Line } else { Doors::Studs })
                 } else {
                     let doors = own.filter(|_| self.fit.is_none() && (!self.outdoor || self.door_pads) && !forest);
-                    doors.map(|_| if matches!(&*self.c.line.code, "Kc" | "Kl") { Doors::Single } else if self.door_pads { Doors::Pads } else { Doors::Studs })
+                    doors.map(|_| if matches!(&*self.c.line.code, "Kc" | "Kl" | "Ki") { Doors::Single } else if self.door_pads { Doors::Pads } else { Doors::Studs })
                 };
                 if let Some(marks) = marks {
                     let mut doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(positions).copied().collect();
@@ -2437,6 +2441,11 @@ impl Core {
                 }
                 if self.c.line.code.starts_with("Kf") && st.stop.code == "P122" {
                     wheelchair_mark(b, positions[3], edge_x, s, f);
+                }
+                // Only the outer faces of its own trains and of those the other way.
+                let faces = [(edge * side, 1.), (gap_at(&self.c, st.d) - edge * side, -1.)];
+                if let Some(&(_, way)) = faces.iter().find(|p| js::abs(p.0 - edge_x) < 0.01) {
+                    door_stickers(b, &st.stop.code, positions, edge_x, s, f, width, way);
                 }
                 if let Some(finish) = self.finish.filter(|p| open && p.lead) {
                     let row = if self.padded { 0.754 } else { 0.792 } + if finish.patch { 0.304 } else { 0. };

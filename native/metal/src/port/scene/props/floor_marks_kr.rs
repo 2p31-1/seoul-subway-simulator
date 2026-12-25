@@ -13,6 +13,9 @@ use crate::course::{Course, Platform};
 use crate::geom::{Geometry, Has, Matrix4, Vector3, Vertex, v3};
 use crate::material::{Mat, Material, mat};
 use crate::model::Range;
+use crate::scene::guro_yard::{guro_layout, guro_station};
+use crate::scene::gyeongin_station::EXPRESS_STOPS;
+use crate::scene::han::{han_layout, yongsan_aprons};
 use crate::scene::korean_signs::is_korail;
 use crate::scene::lane_station::on_map;
 use crate::scene::way::{gap_at, siding_at};
@@ -122,8 +125,10 @@ fn picture(b: &Batch) -> Mat {
                 mark.paint(p);
             }
         });
-        let color = crate::geom::rgb(0.82, 0.82, 0.82);
-        b.kit.set(NAME, Material { map: Some(Arc::new(map)), color, ..Material::basic() });
+        // Lit like the triangles below, or the marks glow at night. By day the gold
+        // comes out near #c9bf9d in the sun and #a79f7f in the shade, computed.
+        let color = crate::geom::rgb(0.9, 0.9, 0.9);
+        b.kit.set(NAME, Material { map: Some(Arc::new(map)), color, roughness: 0.64, ..Material::standard() });
     }
     b.own_sign(key);
     key
@@ -259,7 +264,72 @@ struct Doorways<'a> {
     /// lie elsewhere than its doors.
     at: Vec<Vec<Option<f64>>>,
 }
+/// An edge of the model where the expresses of the Gyeongin Line stop.
+#[derive(Clone, Copy, Debug)]
+struct Side {
+    /// `x`, `s` and `way` as in `Doorways`.
+    x: f64,
+    s: f64,
+    way: f64,
+}
+/// Both edges of the expresses, for a course that knows no other trains. On the
+/// shared map they come with courses of their own (`lane_station::expresses`).
+/// The screen doors there are those of the model, so its stop is the place of
+/// the triangles. Sindorim has other numbers (`numbered`), and the pads of
+/// Yeongdeungpo are left out by the station.
+fn express_sides(c: &Course, st: &Platform) -> Vec<Side> {
+    if c.line.shared || !matches!(&*c.line.code, "K1" | "K1S" | "K1D") {
+        return vec![];
+    }
+    let (dir, e) = (c.dir, st.edge);
+    // The edge of the train out of Seoul, then that of the train in.
+    let pair = |[out, back]: [[f64; 2]; 2]| {
+        let side = |[x, s]: [f64; 2], way: f64| Side { x, s, way };
+        vec![side(out, dir), side(back, -dir)]
+    };
+    match &*st.stop.code {
+        "135" => {
+            // Platforms 3 and 4, on two islands.
+            if han_layout(c, st.d).is_none() {
+                return vec![];
+            }
+            let [first, second, _] = yongsan_aprons(c, st);
+            let [out, back] = if dir > 0. { [first.right, second.left] } else { [first.left, second.right] };
+            pair([[out, -dir], [back, dir]])
+        }
+        "136" => {
+            let Some(han) = han_layout(c, st.d) else { return vec![] };
+            pair([0, 1].map(|i| [han.positions[i] - dir * e, -dir]))
+        }
+        "141" => {
+            // Platforms 8 and 6.
+            let Some(guro) = guro_station(c).and_then(|d| guro_layout(c, d)) else { return vec![] };
+            pair([7, 5].map(|i| [guro.positions[i] - dir * e, -dir]))
+        }
+        code if EXPRESS_STOPS.contains(&code) && st.layout.as_deref() == Some("twin") => {
+            // The inner road of the player's own direction, then that of the other.
+            let road = if st.siding.as_deref() == Some("inner") { 0. } else { siding_at(c, st.d) };
+            let far = gap_at(c, st.d) - road;
+            vec![Side { x: road - e, s: -1., way: 1. }, Side { x: far + e, s: 1., way: -1. }]
+        }
+        _ => vec![],
+    }
+}
 impl<'a> Doorways<'a> {
+    /// The doors of the model at another of its edges.
+    fn beside(model: &'a Course, stop: &Platform, Side { x, s, way }: Side) -> Self {
+        let train = &model.line.train;
+        let car = |i: usize| -> Vec<Option<f64>> {
+            let centre = model.car(stop.d, i as f64);
+            train.doors.iter().map(|dz| Some(model.shift(centre, -dz))).collect()
+        };
+        let mut at: Vec<_> = (0..train.count as usize).map(car).collect();
+        if way < 0. {
+            at.reverse();
+            at.iter_mut().for_each(|car| car.reverse());
+        }
+        Self { model, x, s, way, at }
+    }
     /// `stop` is the platform of `model` here. `None` for a road at a level of
     /// its own.
     fn of(model: &'a Course, stop: &Platform, c: &Course, st: &Platform) -> Option<Self> {
@@ -357,8 +427,12 @@ pub(crate) fn fit(heads: &[(&Batch, &Platform)], home: &TrainSpec, strip: Strip)
         let known = numbered_for(b, q).cmp(&numbered_for(a, p));
         known.then_with(|| a.line.code.cmp(&b.line.code)).then(b.dir.total_cmp(&a.dir))
     });
+    let sides = if first.part { vec![] } else { express_sides(model, stop) };
+    let heads = heads.into_iter().map(|(b, st)| (b, st, None));
+    // The other edges come last, so that a train keeps the doors of its own.
+    let heads = heads.chain(sides.into_iter().map(|side| (first, stop, Some(side))));
     let mut taken: Vec<Vector3> = vec![];
-    for (b, st) in heads {
+    for (b, st, side) in heads {
         let c = &*b.course;
         let train = &c.line.train;
         let code = &*st.stop.code;
@@ -367,7 +441,11 @@ pub(crate) fn fit(heads: &[(&Batch, &Platform)], home: &TrainSpec, strip: Strip)
         if !same || passes || train.doors.len() != 4 || !is_korail(&c.line, code, st.outside) {
             continue;
         }
-        let Some(row) = Doorways::of(model, stop, c, st) else { continue };
+        let row = match side {
+            Some(side) => Some(Doorways::beside(model, stop, side)),
+            None => Doorways::of(model, stop, c, st),
+        };
+        let Some(row) = row else { continue };
         let floor = train.floor - 0.026;
         let [number, seat, beside] = strip.places();
         let numbers = !numbered_for(c, st);
@@ -517,6 +595,83 @@ mod tests {
         }
         println!("{trains} trains, {own} of them on the course of the model, {marked} doors");
         assert!(own > 0 && marked > 0);
+    }
+    /// Both ways the numbers of the expresses lie at an edge with screen doors,
+    /// clear of those of the player's train and of each other, and car 1 is at
+    /// the same end from either direction.
+    #[test]
+    fn expresses_are_numbered_beside_the_local_trains() {
+        use crate::scene::guro_station::guro_aprons;
+        use crate::scene::gyeongin_station::gyeongin_aprons;
+        use crate::scene::open_station::noryangjin_aprons;
+        use crate::seoul::network::{Database, departure, seoul_network};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        // The edges with doors, as `Core::platform_doors` takes them.
+        let edges = |c: &Course, st: &Platform| -> Vec<[f64; 2]> {
+            let gyeongin = || gyeongin_aprons(st, gap_at(c, st.d), siding_at(c, st.d)).map(|p| [p.left, p.right, p.fence]).to_vec();
+            let aprons = match &*st.stop.code {
+                "135" => yongsan_aprons(c, st).map(|p| [p.left, p.right, p.fence]).to_vec(),
+                "136" => noryangjin_aprons(c, st).iter().map(|p| [p.left, p.right, p.fence]).collect(),
+                "141" => guro_aprons(c, st).iter().map(|p| [p.left, p.right, p.fence]).collect(),
+                _ => gyeongin(),
+            };
+            let faces = |[left, right, fence]: [f64; 3]| [(fence != -1.).then_some([left, 1.]), (fence != 1.).then_some([right, -1.])];
+            aprons.into_iter().flat_map(faces).flatten().collect()
+        };
+        for line in seoul_network(&db).iter().filter(|l| ["K1", "K1S"].contains(&&*l.code)) {
+            // By station: the first and the last car out, then those in.
+            let mut ends: Vec<(String, [[Vector3; 2]; 2])> = vec![];
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { line.stops.len() - 1 };
+                let (plan, tracks) = departure(&db, &line.code, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                if c.line.shared {
+                    assert!(c.stations.iter().all(|st| express_sides(&c, st).is_empty()));
+                    continue;
+                }
+                let mut found = 0;
+                for st in c.stations.iter().filter(|st| !st.absent) {
+                    let code = &*st.stop.code;
+                    let name = format!("{} {dir:+} {code} {}", line.code, st.stop.name);
+                    let sides = express_sides(&c, st);
+                    let stops = matches!(code, "135" | "136" | "141") || EXPRESS_STOPS.contains(&code);
+                    assert_eq!(sides.len(), if stops { 2 } else { 0 }, "{name}");
+                    if !stops {
+                        continue;
+                    }
+                    found += 1;
+                    let edges = edges(&c, st);
+                    for side in &sides {
+                        assert!(edges.iter().any(|[x, s]| js::abs(x - side.x) < 0.01 && *s == side.s), "{name} {side:?} {edges:?}");
+                    }
+                    assert_eq!(sides[0].way, -sides[1].way, "{name}");
+                    let [number, ..] = Strip::surface(false, 0.6).places();
+                    let own = Doorways::of(&c, st, &c, st).unwrap();
+                    let rows = std::iter::once(own).chain(sides.iter().map(|side| Doorways::beside(&c, st, *side)));
+                    let rows: Vec<Vec<Vector3>> =
+                        rows.map(|row| row.at.iter().flatten().map(|d| row.spot(d.unwrap(), number, 0.).0).collect()).collect();
+                    let all: Vec<Vector3> = rows.iter().flatten().copied().collect();
+                    assert_eq!(all.len(), 3 * CARS * DOORS, "{name}");
+                    for (i, p) in all.iter().enumerate() {
+                        assert!(all[..i].iter().all(|q| q.distance_to(*p) > 1.5), "{name} {i}");
+                    }
+                    let end = |way: f64| {
+                        let row = &rows[1 + sides.iter().position(|side| side.way == way * dir).unwrap()];
+                        [row[0], row[row.len() - 1]]
+                    };
+                    let here = [end(1.), end(-1.)];
+                    match ends.iter().find(|(at, _)| at == code) {
+                        None => ends.push((code.into(), here)),
+                        Some((_, there)) => {
+                            for (p, q) in here.iter().zip(there) {
+                                assert!(p[0].distance_to(q[0]) < p[0].distance_to(q[1]), "{name} runs the other way");
+                            }
+                        }
+                    }
+                }
+                assert_eq!(found, if line.code == "K1" { 12 } else { 3 }, "{} {dir:+}", line.code);
+            }
+        }
     }
     #[test]
     fn the_picture_is_painted_once() {
