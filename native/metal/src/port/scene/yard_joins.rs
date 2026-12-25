@@ -238,15 +238,21 @@ fn closest(c: &Course, i: i32, j: i32, reach: i32) -> f64 {
     }
     at
 }
-type Tile = (i32, i32, i32);
+/// The course by its length, and the tile.
+type Tile = (u64, i32, i32, i32);
 #[derive(Default)]
 struct Tiles(Mutex<HashMap<Tile, Arc<Vec<Join>>>>);
 
 /// Joins that touch the stretch from a to z. None before the land is loaded.
 pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
-    let Some(land) = verge_land(c) else { return vec![] };
+    joins_on(c, c, a, z)
+}
+/// The joins of `c` on the land of `home`. The courses of the lines beside are shared by every
+/// ride, and the land last attached to them may be that of another one, or gone.
+fn joins_on(home: &Course, c: &Course, a: f64, z: f64) -> Vec<Join> {
+    let Some(land) = verge_land(home) else { return vec![] };
     let Some(find) = &land.joins else { return vec![] };
-    let tiles = c.memo.peek(Tiles::default);
+    let tiles = home.memo.peek(Tiles::default);
     let mut out: Vec<Join> = vec![];
     let mut seen: Vec<Tile> = vec![];
     let mut n = ((a - 330.) / 60.).floor();
@@ -261,14 +267,14 @@ pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
         for i in u - 1..=u + 1 {
             for j in v - 1..=v + 1 {
                 // A line can come back to the same tile. Distances tell them apart.
-                let id = (i, j, (d / 2000.).floor() as i32);
+                let id = (c.length.to_bits(), i, j, (d / 2000.).floor() as i32);
                 if seen.contains(&id) {
                     continue;
                 }
                 seen.push(id);
                 let known = tiles.0.lock().unwrap().get(&id).cloned();
                 let list = known.unwrap_or_else(|| {
-                    let list = Arc::new(find(c, i, j, closest(c, i, j, id.2)));
+                    let list = Arc::new(find(c, i, j, closest(c, i, j, id.3)));
                     tiles.0.lock().unwrap().insert(id, list.clone());
                     list
                 });
@@ -288,7 +294,10 @@ pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
 }
 /// Offsets of the joins at d, as far as the blades of the points.
 pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
-    let joins = joins_between(c, d, d + 0.01);
+    axes_on(c, c, d)
+}
+fn axes_on(home: &Course, c: &Course, d: f64) -> Vec<f64> {
+    let joins = joins_on(home, c, d, d + 0.01);
     joins.iter().map(|j| (join_offset(j, d), edge_road(c, d, j.side))).filter(|(x, road)| (x - road).abs() > 0.05).map(|(x, _)| x).collect()
 }
 /// The same with the joins of the lines that run beside this one on the shared map.
@@ -299,7 +308,7 @@ pub fn joins_beside(c: &Course, d: f64) -> Vec<f64> {
     let mut out = join_axes(c, d);
     let p = c.frame(d);
     for (o, [u, _]) in along_within(c, d, d + 0.02) {
-        out.extend(join_axes(&o, u).into_iter().map(|x| {
+        out.extend(axes_on(c, &o, u).into_iter().map(|x| {
             let q = o.place(u, x * o.layout_sign(u), 0.);
             ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
         }));
