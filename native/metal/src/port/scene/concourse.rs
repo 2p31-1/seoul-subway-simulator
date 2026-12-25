@@ -1293,8 +1293,6 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, ra
     // some stations of Line 1 have silver ones with arms ("gates" in
     // concourse.json).
     let blue = rail_halls::gate_blue(ends);
-    // Navy ones and those without the blue rail keep the common housing.
-    let closed_body = rail && ends != Ends::Navy;
     const BRONZE: u32 = 0x7a6236;
     let &Hall { y, gate: g, left, right, .. } = hall;
     let pitch = GATE_PITCH;
@@ -1325,6 +1323,8 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, ra
             continue;
         }
         let rail = rail || wide && i + 2 >= posts.len();
+        // Navy ones and those without the blue rail keep the common housing.
+        let closed_body = rail && ends != Ends::Navy;
         if nine {
             nine_gate(b, g, x, y, kind, open);
         }
