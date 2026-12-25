@@ -52,7 +52,7 @@ pub fn arex_mapped_siding(c: &Course, x: f64, z: f64) -> bool {
         }
         let q = c.frame(s.d + t);
         let side = (q.dx * (z - q.z) - q.dz * (x - q.x)) * c.layout_sign(s.d + t);
-        if !crate::seoul::map::on("Ke") {
+        if !c.line.shared {
             return s.siding.as_deref() == Some("outer") && side < -2.6 && side > -16.;
         }
         let beyond = js::max(-side, side - gap_at(c, s.d + t));

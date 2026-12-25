@@ -2,7 +2,8 @@
 use super::geometry::Batch;
 use super::road_crossing::RoadCrossings;
 use super::road_flow::{vehicle_half, Crossing, Lane, RoadFlow, Visit};
-use super::road_models::{fleet_material, road_body, RoadVehicle, FLEET};
+use super::props::road_cars::road_body;
+use super::road_models::{fleet_material, RoadVehicle, FLEET};
 use super::street_finish::{road_light_material, MARKING};
 use crate::geom::*;
 use crate::js;
@@ -27,6 +28,27 @@ pub struct RoadSpan {
     pub offset: f64,
     pub entry: f64,
     pub exit: f64,
+}
+/// 정지선 앞에서 지킬 것.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+    Signal,
+    /// 신호 없는 교차로의 좁은 길. 넓은 길이 비어야 들어간다.
+    Yield,
+    /// 신호 없는 교차로의 넓은 길.
+    Major,
+}
+/// 차로가 지나는 교차로나 횡단보도. 거리는 토막의 시작에서 재며 토막 밖일 수도 있다.
+#[derive(Clone, Debug)]
+pub struct LaneGate {
+    pub stop: f64,
+    /// 여기까지 빠져나가야 뒤의 길을 막지 않는다.
+    pub clear: f64,
+    pub rule: Rule,
+    pub axis: usize,
+    pub junction: Option<u64>,
+    /// 이 토막에 선 신호등.
+    pub site: Option<Crossing>,
 }
 /// One lane of a road segment, with the parts of its `RoadSpan` that
 /// traffic needs.
@@ -57,6 +79,13 @@ pub struct TrafficLane {
     pub crossing: Option<Crossing>,
     /// Chainage of the stop line.
     pub stop: Option<f64>,
+    /// The level crossing behind the stop line, which stands for no signal,
+    /// and the way to its far side.
+    pub rail: Option<(usize, f64)>,
+    /// From one stop line of a level crossing to the other, as signed
+    /// chainage in the direction of travel. Also set on lanes between them.
+    pub track: Option<[f64; 2]>,
+    pub gates: Vec<LaneGate>,
 }
 
 /// The map is east (+X), south (+Z). Turn clockwise to get the driver's
@@ -102,6 +131,9 @@ pub fn lanes(span: &RoadSpan) -> Vec<TrafficLane> {
                 bus: i == 0. && !freeway && width >= 7.,
                 crossing: None,
                 stop: None,
+                rail: None,
+                track: None,
+                gates: vec![],
             }
         })
     };
@@ -272,6 +304,8 @@ struct Blind {
 pub struct RoadTraffic {
     pub pools: Vec<Pool>,
     pub crossings: RoadCrossings,
+    /// Level crossings closed for a train.
+    pub shut: Vec<bool>,
     flow: RoadFlow,
     lanes: Vec<Lane>,
     ready: bool,
@@ -295,6 +329,7 @@ impl RoadTraffic {
         Self {
             pools: limits.map(Pool::new).collect(),
             crossings: RoadCrossings::new(),
+            shut: vec![],
             flow: RoadFlow::default(),
             lanes: vec![],
             ready: false,
@@ -353,7 +388,7 @@ impl RoadTraffic {
             return false;
         }
         self.lamps_on = lamps_on;
-        self.flow.update(&self.lanes, time, changed || force);
+        self.flow.update(&self.lanes, time, changed || force, &self.shut);
         self.last_time = time;
         self.occupied.clear();
         for (p, yaw) in &self.standing {
@@ -362,8 +397,9 @@ impl RoadTraffic {
         self.pools.iter_mut().for_each(Pool::clear);
         self.routes.values_mut().for_each(|b| b.pool.clear());
         let Self { flow, occupied, pools, routes, .. } = self;
-        for Visit { lane, t, kind, seed, braking, route } in flow.vehicles() {
+        for Visit { lane, t, aside, kind, seed, braking, route } in flow.vehicles() {
             let mut point = lane_position(lane, t);
+            (point.x, point.z) = (point.x - lane.dz * aside, point.z + lane.dx * aside);
             let distance = (point.x - x) * (point.x - x) + (point.z - z) * (point.z - z);
             if distance > 535. * 535. {
                 continue;

@@ -14,6 +14,10 @@ use serde::Deserialize;
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Crown {
+    /// Citizens' Park on Incheon Line 2, a white oval strewn with small lamps (#30688).
+    Dots,
+    /// Incheon City Hall on Line 2, ovals one above the other (#27396, #27826).
+    Steps,
     /// Byeollae, blue slats and short tubes in a broad oval.
     Louver,
     /// Dasan and Jangja Lake Park, an oval recess with a lit rim.
@@ -22,11 +26,17 @@ pub enum Crown {
     Drop,
     /// Amsa History Park, hoops of light under an open black ceiling.
     Rings,
+    /// Onam, a deep cream drum of downlights that hangs free. Its ribs are drawn
+    /// with the hall in line34_halls. Not in the data of the web.
+    #[serde(skip)]
+    Bloom,
     /// Hanam City Hall on Line 5, a plain blue-grey round recess with panel lights.
     Well,
     /// Noksapyeong on Line 6, a glass dome in the middle of a wide cone.
     Eye,
 }
+/// Height of the topmost oval of `Crown::Steps`.
+pub const STEPS_RISE: f64 = 0.36;
 #[derive(Clone, Copy, Debug)]
 pub struct Oval {
     pub d: f64,
@@ -112,6 +122,37 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
                 }
             }
         }
+        Crown::Dots => {
+            ring(Mat::BASE, [1., -0.003], [1.13, -0.003], panel, false);
+            ring(Mat::PAINT, [1., 0.], [1., 0.4], color, true);
+            disc(CEILING, 1., 0.4, color, 4.8);
+            // Curved rows, closer together than the panels.
+            for [k, n] in [[0.86, 22.], [0.64, 16.], [0.42, 11.], [0.18, 5.]] {
+                for i in js::range(0., n) {
+                    let t = PI * 2. * (i + k * 3.) / n;
+                    b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * k, o.x + js::sin(t) * o.rx * k, h + 0.39, 0.075, 0.02, GLOW);
+                }
+            }
+        }
+        Crown::Steps => {
+            ring(Mat::BASE, [1., -0.003], [1.13, -0.003], panel, false);
+            let step = STEPS_RISE / 3.;
+            for (i, [k, l]) in [[1., 0.78], [0.78, 0.55], [0.55, 0.]].into_iter().enumerate() {
+                let up = i as f64 * step;
+                ring(Mat::PAINT, [k, up], [k, up + step], color, true);
+                if l > 0. {
+                    ring(CEILING, [k, up + step], [l, up + step], color, true);
+                } else {
+                    disc(CEILING, k, up + step, color, 4.8);
+                }
+                let n = [20., 13., 6.][i];
+                let m = if l > 0. { (k + l) / 2. } else { k * 0.55 };
+                for j in js::range(0., n) {
+                    let t = PI * 2. * (j + 0.5) / n;
+                    b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * m, o.x + js::sin(t) * o.rx * m, h + up + step - 0.008, 0.08, 0.02, GLOW);
+                }
+            }
+        }
         Crown::Halo => {
             ring(Mat::LAMP, [1., 0.], [1., 0.2], GLOW, true);
             ring(CEILING, [1., 0.2], [0.9, 0.2], 0xe9e9e6, true);
@@ -184,6 +225,18 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
             // Stepped head of the column.
             for [r, s] in [[0.72, -0.62], [0.84, -0.52], [0.96, -0.42], [1.1, -0.32]] {
                 b.pole(Mat::PAINT, o.d, o.x, h + s, r, 0.07, 0xe6e6e4);
+            }
+        }
+        Crown::Bloom => {
+            let low = -0.72;
+            ring(Mat::PAINT, [1., low], [1., 0.], 0xe9e4cf, false);
+            ring(Mat::PAINT, [1., low], [0.95, low], 0xf1eee0, true);
+            ring(Mat::PAINT, [0.95, low], [0.95, -0.4], 0xe9e4cf, true);
+            disc(Mat::BASE, 0.95, -0.4, 0x6f6a35, 1.);
+            disc(Mat::PAINT, 0.76, -0.46, 0xdfded6, 1.);
+            for i in js::range(0., 12.) {
+                let t = PI * 2. * (i + 0.5) / 12.;
+                b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * 0.86, o.x + js::sin(t) * o.rx * 0.86, h - 0.415, 0.09, 0.02, GLOW);
             }
         }
         Crown::Rings => {

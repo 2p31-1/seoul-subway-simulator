@@ -1,13 +1,13 @@
 //! src/scene/gyeongin-station.ts
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::smoothstep;
+use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::ballast::ballast;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::turnout::{Axis, junction, rail_centre};
-use crate::scene::way::running_rail;
+use crate::scene::way::{far_siding_at, gap_at, running_rail, siding_at};
 use crate::seoul::track_spacing::spacing;
 
 // The two running lines on each side bracket one island. From the local
@@ -87,9 +87,12 @@ pub struct Gaebong {
     pub end: f64,
     inner: bool,
     cross: bool,
+    /// Whether the line lies on the shared map.
+    shared: bool,
 }
 impl Gaebong {
-    fn turn(&self, d: f64) -> f64 {
+    /// How far a train on the crossover has moved over, from 0 on the inner road to 1 on the outer.
+    pub fn turn(&self, d: f64) -> f64 {
         smoothstep(0., 1., (d - self.start) / (self.end - self.start))
     }
     fn offset(&self, d: f64) -> f64 {
@@ -102,11 +105,27 @@ impl Gaebong {
     pub fn left(&self, d: f64) -> f64 {
         -self.offset(d)
     }
-    pub fn right(&self, c: &Course, d: f64) -> f64 {
+    /// The own spacing of the plan, before the survey is laid over it.
+    fn far(&self, c: &Course, d: f64) -> f64 {
         spacing(c, d) + 8.3 - self.offset(d)
+    }
+    /// The surveyed roads of the shared map. A train that crosses over there sees those of its trunk.
+    fn mapped(&self) -> bool {
+        !self.inner && self.shared
+    }
+    pub fn right(&self, c: &Course, d: f64) -> f64 {
+        if self.mapped() { gap_at(c, d) } else { self.far(c, d) }
     }
     /// The four through roads from left to right.
     pub fn road(&self, c: &Course, i: usize, d: f64) -> f64 {
+        if self.mapped() {
+            return match i {
+                0 => 0.,
+                1 => siding_at(c, d),
+                2 => far_siding_at(c, d),
+                _ => gap_at(c, d),
+            };
+        }
         match i {
             0 => self.left(d),
             1 => self.left(d) + 4.15,
@@ -115,10 +134,14 @@ impl Gaebong {
         }
     }
     pub fn link(&self, c: &Course, i: usize, d: f64) -> f64 {
+        if self.mapped() {
+            let [outer, inner] = if i == 0 { [0, 1] } else { [3, 2] };
+            return mix(self.road(c, inner, d), self.road(c, outer, d), self.turn(d));
+        }
         if i == 0 { self.left(d) + 4.15 * (1. - self.turn(d)) } else { self.right(c, d) - 4.15 * (1. - self.turn(d)) }
     }
     pub fn gap(&self, c: &Course, d: f64) -> f64 {
-        self.right(c, d) + self.left(d)
+        self.far(c, d) + self.left(d)
     }
     pub fn siding(&self, d: f64) -> f64 {
         4.15 - 2. * self.offset(d)
@@ -136,6 +159,12 @@ pub fn get_gaebong(c: &Course) -> Option<Gaebong> {
     c.memo.peek(|| Junction(plan(c))).0
 }
 fn plan(c: &Course) -> Option<Gaebong> {
+    // Both directions see the crossover of the reference course.
+    if let Some(lane) = &c.track.lane {
+        let g = get_gaebong(&lane.course)?;
+        let [a, z, start, end] = [g.z, g.a, g.start, g.end].map(|d| lane.course.length - d);
+        return Some(Gaebong { a, z, start, end, ..g });
+    }
     let st = c.stations.iter().find(|p| p.stop.code == "143")?;
     let next = c.stations.get((st.index as f64 + c.dir) as usize)?;
     if st.layout.as_deref() != Some("twin") || next.stop.code != "144" {
@@ -156,7 +185,7 @@ fn plan(c: &Course) -> Option<Gaebong> {
         (false, true) => 934.49,
         (false, false) => 936.47,
     });
-    Some(Gaebong { a: js::min(from(540.), from(990.)), z: js::max(from(540.), from(990.)), start, end, inner, cross })
+    Some(Gaebong { a: js::min(from(540.), from(990.)), z: js::max(from(540.), from(990.)), start, end, inner, cross, shared: c.line.shared })
 }
 
 pub fn gaebong_at(c: &Course, d: f64) -> Option<Gaebong> {

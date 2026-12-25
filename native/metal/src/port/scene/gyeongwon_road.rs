@@ -164,6 +164,14 @@ const LINKS: &[Link] = &[
 // over 921806374 and their flare into Ttukseom-ro 1491915091 / 1395426736.
 // Correct the default 17 m width and align both decks with the west bank
 // of the simulated Kc pair. Neighbouring chains share their shifted nodes.
+/// How far west the upper road moves at each easting so that its axis falls
+/// within a metre of that of the lower one. The map draws them side by side.
+/// Both have two lanes in a box 9.9 m wide (Dumugae Bridge, Seoul's 2017
+/// inspection, opengov.seoul.go.kr/public/14410138).
+const UPPER: [[f64; 2]; 12] = [
+    [2979., 0.], [3000., 3.], [3021., 4.65], [3051., 4.05], [3089., 3.6], [3127., 3.75],
+    [3166., 3.], [3204., 2.45], [3242., 2.7], [3281., 2.65], [3320., 2.7], [3363., 2.8],
+];
 fn oksu_approach(row: &Road) -> Option<Road> {
     let &Road { x, z, u, v, salt: id, .. } = row;
     let upper = id == 5232. || id == 1077.;
@@ -172,8 +180,18 @@ fn oksu_approach(row: &Road) -> Option<Road> {
     }
     let shift = |x: f64, z: f64| {
         if upper {
-            let a = 5.4 * smoothstep(2979., 3034., x) + 6.248 * smoothstep(3260., 3363., x);
-            let dx = (a + 2.31 * smoothstep(3363., 3385., x)) * (1. - smoothstep(3385., 3449., x));
+            // Directly above the lower road as far as the east end of the box,
+            // where the two part before their levels meet.
+            let n = UPPER.windows(2).position(|k| x <= k[1][0]);
+            let a = match n {
+                _ if x <= UPPER[0][0] => 0.,
+                Some(n) => {
+                    let ([p, q], [r, s]) = (UPPER[n], UPPER[n + 1]);
+                    q + (s - q) * (x - p) / (r - p)
+                }
+                None => UPPER[UPPER.len() - 1][1],
+            };
+            let dx = (a + 11.158 * smoothstep(3363., 3385., x)) * (1. - smoothstep(3385., 3449., x));
             return [x - dx, z - dx * 0.5];
         }
         // Keep the two one-way roads apart in front of Hannam station.

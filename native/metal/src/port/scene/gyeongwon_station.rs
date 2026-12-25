@@ -7,7 +7,9 @@ use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
+use crate::scene::other_lines::apart;
 use crate::scene::platform_finish::ROOF_DECK;
+use crate::scene::props::korail_sites;
 use crate::scene::road_models::{RoadVehicle, road_body};
 use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
@@ -19,7 +21,6 @@ const SANS: Stack = &["sans-serif"];
 const GREEN: u32 = 0x247064;
 const STEEL: u32 = 0x8b9698;
 const PALE: u32 = 0xd9dad6;
-const BLUE: u32 = 0x17648a;
 
 const ROAD_VEHICLES: Mat = mat("Seoul road vehicles");
 /// Parked vehicles, shared by every lot so that they end up in one draw.
@@ -28,16 +29,25 @@ static SUV: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVe
 static TRUCK: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Truck, false, None).bound()));
 static VAN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Van, false, None).bound()));
 
-pub fn gwe_parked(b: &Batch, d: f64, x: f64, y: f64, yaw: f64, kind: RoadVehicle, paint: u32) {
-    if !b.kit.has(ROAD_VEHICLES) {
-        return;
-    }
-    let body = match kind {
+fn parked_body(kind: RoadVehicle) -> &'static Arc<Geometry> {
+    match kind {
         RoadVehicle::Sedan => &SEDAN,
         RoadVehicle::Suv => &SUV,
         RoadVehicle::Truck => &TRUCK,
         _ => &VAN,
-    };
+    }
+}
+/// A parked vehicle at a place of the world.
+pub fn park_car(b: &Batch, p: Vector3, yaw: f64, kind: RoadVehicle, paint: u32) {
+    if b.kit.has(ROAD_VEHICLES) {
+        b.add(parked_body(kind), ROAD_VEHICLES, Matrix4::new().make_rotation_y(yaw).set_position(p.x, p.y, p.z), paint);
+    }
+}
+pub fn gwe_parked(b: &Batch, d: f64, x: f64, y: f64, yaw: f64, kind: RoadVehicle, paint: u32) {
+    if !b.kit.has(ROAD_VEHICLES) {
+        return;
+    }
+    let body = parked_body(kind);
     b.place_r(body, ROAD_VEHICLES, d, x, y, 1., 1., 1., paint, yaw, 0., 0.);
 }
 
@@ -324,8 +334,24 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
     let last = st.d + dir * 92.;
     let a = js::min(first, last);
     let z = js::max(first, last);
+    // Deep rafters and purlins of a clear blue (932, 19673); the shade under
+    // the deck takes about a third of it.
+    let blue = tint(0x1f62b0, 1.5);
     for s in [-1., 1.] {
         let q = |d: f64| centre(d) + s * 9.86;
+        for x in [2., 4.7, 7.4] {
+            let y = 8.7 - (x - 1.84) * 0.2764;
+            b.sweep_with(
+                Mat::PAINT,
+                a,
+                z,
+                &[P(s * (x - 0.05), y), P(s * (x - 0.05), y - 0.2), P(s * (x + 0.05), y - 0.2), P(s * (x + 0.05), y)],
+                blue,
+                1.,
+                2.,
+                Sweep { shift: Some(&centre), ..Sweep::default() },
+            );
+        }
         b.sweep_with(
             Mat::PAINT,
             a,
@@ -370,7 +396,13 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             for [v, w] in [[high, low], [low, end], [end, ridge], [ridge, high]] {
                 b.quad(Mat::BASE, v, w, point, point, if i % 4. == 1. { 0xc2c6c5 } else { 0xe1e3df }, 2.4);
             }
-            b.rod(Mat::PAINT, p(d, 0., 8.98), p(d, 10.55, 6.25), 0.108, BLUE, 0.194);
+            // From (x, h) to (x, h), `deep` in height.
+            let rafter = |u: f64, [x, h]: [f64; 2], [q, k]: [f64; 2], deep: f64, wide: f64| {
+                let (dx, dy) = (s * (q - x), k - h);
+                let turn = js::atan2(dy, js::abs(dx)) * js::sign(dx);
+                b.box_r(Mat::PAINT, u, centre(u) + s * (x + q) / 2., (h + k) / 2., js::hypot(&[dx, dy]), deep, wide, blue, 0., 0., turn);
+            };
+            rafter(d, [0., 8.92], [10.55, 6.19], 0.36, 0.16);
             eungbong_wall(b, &p, d, pitch / 2.);
             eungbong_wall(b, &p, d + pitch / 2., pitch / 2.);
             if i % 2. != 0. {
@@ -393,11 +425,11 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 )
             };
             under(0., 0.3, ROOF_DECK, 0x7b8083, 1.1);
-            under(0.3, 0.46, Mat::BASE, 0xe6edf0, 2.1);
+            under(0.3, 0.46, Mat::BASE, 0xeef3f5, 3.6);
             under(0.46, 0.8, ROOF_DECK, 0x7b8083, 1.1);
-            under(0.8, 1., Mat::BASE, 0xe6edf0, 2.1);
+            under(0.8, 1., Mat::BASE, 0xeef3f5, 3.6);
             for k in [0.3, 0.46, 0.8] {
-                b.rod(Mat::PAINT, p(d + k * pitch, 1.84, 8.68), p(d + k * pitch, 9.86, 6.42), 0.07, BLUE, 0.16);
+                rafter(d + k * pitch, [1.84, 8.62], [9.86, 6.36], 0.16, 0.09);
             }
             b.rod(Mat::STEEL, p(d, 5.41, 7.43), p(d, 9.86, 5.43), 0.089, STEEL, 0.145);
         }
@@ -450,86 +482,90 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
     let left = 19.97;
     let right = 28.69;
     let mid = (left + right) / 2.;
-    let p = js::min(at(-88.), at(127.));
-    let q = js::max(at(-88.), at(127.));
-    let axis = |d: f64| x(mid, d);
-    let w = (right - left) / 2.;
-    b.sweep_with(
-        Mat::CEMENT,
-        p,
-        q,
-        &[P(-w, -2.53), P(-w, f - 0.081), P(w, f - 0.081), P(w, -2.53)],
-        0xa3a3a1,
-        2.,
-        1.5,
-        Sweep { shift: Some(&axis), ..Sweep::default() },
-    );
-    b.sweep_with(Mat::GRANITE, p, q, &[P(-w, f), P(w, f)], 0xe5e6e3, 2.41, 1.5, Sweep { shift: Some(&axis), ..Sweep::default() });
-    for sign in [-1., 1.] {
-        let rim = |d: f64| axis(d) + sign * s * (w - 0.19);
-        let bar = |d: f64| axis(d) + sign * s * (w - 0.66);
+    // Beside the shared Bundang line that platform comes from its own model.
+    let apart = apart(c, &c.line.code, "Kd", &st.stop.name);
+    if !apart {
+        let p = js::min(at(-88.), at(127.));
+        let q = js::max(at(-88.), at(127.));
+        let axis = |d: f64| x(mid, d);
+        let w = (right - left) / 2.;
         b.sweep_with(
-            Mat::BUMPS,
+            Mat::CEMENT,
             p,
             q,
-            &[P(-0.15, f + 0.012), P(0.15, f + 0.012)],
-            0xeec546,
-            0.6,
+            &[P(-w, -2.53), P(-w, f - 0.081), P(w, f - 0.081), P(w, -2.53)],
+            0xa3a3a1,
             2.,
-            Sweep { shift: Some(&bar), ..Sweep::default() },
+            1.5,
+            Sweep { shift: Some(&axis), ..Sweep::default() },
         );
-        b.sweep_with(
-            Mat::BASE,
-            p,
-            q,
-            &[P(-0.125, f + 2.29), P(-0.125, f + 2.93), P(0.125, f + 2.93), P(0.125, f + 2.29)],
-            0xc9cbcb,
-            1.,
-            2.,
-            Sweep { shift: Some(&rim), ..Sweep::default() },
-        );
-        b.sweep_with(
-            Mat::PAINT,
-            p,
-            q,
-            &[P(-0.135, f + 2.38), P(-0.135, f + 2.46), P(0.135, f + 2.46), P(0.135, f + 2.38)],
-            0xe4b332,
-            1.,
-            2.,
-            Sweep { shift: Some(&rim), ..Sweep::default() },
-        );
-        b.sweep_with(
-            Mat::GLASS,
-            p,
-            q,
-            &[P(0., f + 0.13), P(0., f + 2.32)],
-            0x91a9ac,
-            1.,
-            2.,
-            Sweep { shift: Some(&rim), ..Sweep::default() },
-        );
-        for i in js::range(0., 86.) {
-            let d = at(-86.8 + 2.486 * i);
-            b.box_(Mat::STEEL, d, rim(d), f + 1.19, 0.178, 2.41, 0.16, 0xc8c9c8);
-            b.box_(Mat::RUBBER, d + 1.21, rim(d), f + 1.19, 0.061, 2.32, 0.037, 0x273231);
-            b.box_(Mat::STEEL, d, rim(d), f + 0.11, 0.15, 0.21, 2.5, 0xacb1b4);
-        }
-        let key = board(
-            b,
-            if sign < 0. { "청량리     ③  →" } else { "←  ④    선릉  기흥  수원  인천" },
-            if sign < 0. { "Cheongnyangni" } else { "Seolleung    Giheung    Suwon    Incheon" },
-        );
-        for u in js::through(-78., 107., 22.) {
-            let d = at(u);
-            let r = axis(d) + s * sign * 2.14;
-            b.box_(Mat::BASE, d, r, 4.11, 3.46, 0.68, 0.128, 0x203a55);
-            for k in [-1., 1.] {
-                b.face(key, d + k * 0.071, r, 4.11, 3.41, 0.659, if k > 0. { PI } else { 0. }, 0xffffff, 0.);
-                b.box_(Mat::STEEL, d, r + k * 1.23, 4.99, 0.036, 1.11, 0.046, 0xa09e95);
+        b.sweep_with(Mat::GRANITE, p, q, &[P(-w, f), P(w, f)], 0xe5e6e3, 2.41, 1.5, Sweep { shift: Some(&axis), ..Sweep::default() });
+        for sign in [-1., 1.] {
+            let rim = |d: f64| axis(d) + sign * s * (w - 0.19);
+            let bar = |d: f64| axis(d) + sign * s * (w - 0.66);
+            b.sweep_with(
+                Mat::BUMPS,
+                p,
+                q,
+                &[P(-0.15, f + 0.012), P(0.15, f + 0.012)],
+                0xeec546,
+                0.6,
+                2.,
+                Sweep { shift: Some(&bar), ..Sweep::default() },
+            );
+            b.sweep_with(
+                Mat::BASE,
+                p,
+                q,
+                &[P(-0.125, f + 2.29), P(-0.125, f + 2.93), P(0.125, f + 2.93), P(0.125, f + 2.29)],
+                0xc9cbcb,
+                1.,
+                2.,
+                Sweep { shift: Some(&rim), ..Sweep::default() },
+            );
+            b.sweep_with(
+                Mat::PAINT,
+                p,
+                q,
+                &[P(-0.135, f + 2.38), P(-0.135, f + 2.46), P(0.135, f + 2.46), P(0.135, f + 2.38)],
+                0xe4b332,
+                1.,
+                2.,
+                Sweep { shift: Some(&rim), ..Sweep::default() },
+            );
+            b.sweep_with(
+                Mat::GLASS,
+                p,
+                q,
+                &[P(0., f + 0.13), P(0., f + 2.32)],
+                0x91a9ac,
+                1.,
+                2.,
+                Sweep { shift: Some(&rim), ..Sweep::default() },
+            );
+            for i in js::range(0., 86.) {
+                let d = at(-86.8 + 2.486 * i);
+                b.box_(Mat::STEEL, d, rim(d), f + 1.19, 0.178, 2.41, 0.16, 0xc8c9c8);
+                b.box_(Mat::RUBBER, d + 1.21, rim(d), f + 1.19, 0.061, 2.32, 0.037, 0x273231);
+                b.box_(Mat::STEEL, d, rim(d), f + 0.11, 0.15, 0.21, 2.5, 0xacb1b4);
+            }
+            let key = board(
+                b,
+                if sign < 0. { "청량리     ③  →" } else { "←  ④    선릉  기흥  수원  인천" },
+                if sign < 0. { "Cheongnyangni" } else { "Seolleung    Giheung    Suwon    Incheon" },
+            );
+            for u in js::through(-78., 107., 22.) {
+                let d = at(u);
+                let r = axis(d) + s * sign * 2.14;
+                b.box_(Mat::BASE, d, r, 4.11, 3.46, 0.68, 0.128, 0x203a55);
+                for k in [-1., 1.] {
+                    b.face(key, d + k * 0.071, r, 4.11, 3.41, 0.659, if k > 0. { PI } else { 0. }, 0xffffff, 0.);
+                    b.box_(Mat::STEEL, d, r + k * 1.23, 4.99, 0.036, 1.11, 0.046, 0xa09e95);
+                }
             }
         }
     }
-    for q in [6.19, mid] {
+    for q in [6.19, mid].into_iter().filter(|q| *q != mid || !apart) {
         let width = if q == mid { 8.31 } else { 8.17 };
         let center = |d: f64| x(q, d);
         // Pale coffers with grey panels hang over the platforms only. Broad ribs
@@ -615,6 +651,24 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         // Drinks, coffee and snacks in a row between two piers (40098).
         if q != mid {
             vendors(b, at(59.5), center(at(59.5)), f, -s, &[0xc3c6c7, 0x9da2a5, 0xe0a81e], false);
+            // Between the piers: broad benches with people on both sides, and
+            // signs for either track side by side (20180). Their bays are
+            // estimates.
+            for (k, u) in js::through(-80., 114., 9.).enumerate() {
+                if js::abs(u) < 18. {
+                    continue;
+                }
+                if k % 2 == 0 {
+                    let d = at(u + 4.5);
+                    korail_sites::bench(b, &st.stop.code, d, center(d), f);
+                }
+                if k % 3 == 0 {
+                    let d = at(u + 2.25);
+                    for o in [-1., 1.] {
+                        korail_sites::direction(b, &st.stop.code, o < 0., o * s, d, center(d) + o * s * 1.9, 5.53, f + 2.95);
+                    }
+                }
+            }
         }
         stair(b, st, x(q, st.d), f, s, labels);
     }

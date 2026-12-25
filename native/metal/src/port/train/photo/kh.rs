@@ -6,6 +6,7 @@ use crate::train::util::*;
 // panels, pressed horizontal beads and a solid blue panel below the mask.
 // https://commons.wikimedia.org/wiki/File:Korail_emu371012_outside_(cropped).jpg
 // https://commons.wikimedia.org/wiki/File:Korail_Class_371000_train_371x09.jpg
+use crate::train::doorway::{strip_on_leaf, strip_on_side};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::photo::kf::rotem_face;
@@ -16,12 +17,18 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     rotem_face(m, f, g, rear, true);
 }
 
+const BLUE: f64 = rgb(0x224ca0);
+
 pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool) {
     let d = js::sign(x);
     let b = f.floor;
     let S = side_at(x + d * 0.003);
     if js::abs(x) < f.width / 2. - 0.015 {
+        strip_on_leaf(m, f, x, z0, z1, [BLUE, BLUE]);
         return;
+    }
+    if let Some(door) = f.doors.iter().copied().find(|z| js::abs(z - f.door_width / 2. - z1) < 0.001) {
+        strip_on_side(m, f, x, door, [BLUE, BLUE], f.height - 0.251);
     }
     if js::abs(z0 + f.length / 2. - 0.48) < 0.001 {
         return;

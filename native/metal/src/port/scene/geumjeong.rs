@@ -1,21 +1,44 @@
 //! Same-direction platform pairs seen in src/scene/geumjeong.ts
-use super::catenary::{support, supports};
+use super::board_sizes::hang_board;
+use super::catenary::{FLIGHT_ROOM, support, support_beside, supports};
 use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
 use super::open_station::{Apron, Bench};
 use super::signs::Signs;
 use super::station_survey::station_survey;
+use super::stations::landing::{Block, STONE, carve, ceiling, keep_room, paving};
+use super::other_lines::{dug, mate_pair, mate_roads};
+use super::turnout::platform_end as reach_end;
 use super::way::gap_at;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::smoothstep;
+use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
+use crate::seoul::map::l1::open_roads;
 const WIDTH: f64 = 7.5;
+/// Width of the two islands. Where both lines are on the shared map their roads give it, the
+/// same from either line. The lines close up by some 0.3 m along the platforms, whose edges
+/// are straight, so the narrowest place counts.
+fn width(c: &Course, st: &Platform) -> f64 {
+    let room = |d: f64| {
+        let ([mut a, mut b], own) = (mate_pair(c, d)?, gap_at(c, d));
+        if a > b {
+            (a, b) = (b, a);
+        }
+        Some(js::min(js::abs(a - js::min(0., own)), js::abs(b - js::max(0., own))) - 2. * st.edge)
+    };
+    let rooms = js::through(st.d - st.half, st.d + st.half, 10.).into_iter().filter_map(room);
+    rooms.reduce(js::min).unwrap_or(WIDTH)
+}
+/// Whether either line lays its own roads through the station.
+fn shared(c: &Course) -> bool {
+    mate_pair(c, c.stations.iter().find(|s| s.stop.name == "금정").map_or(-1., |s| s.d)).is_some()
+}
 const RUN: f64 = 134.;
 
 pub fn geumjeong_aprons(c: &Course, st: &Platform, gap: f64) -> Vec<Apron> {
     let s = if c.line.code == "K4" { 1. } else { -1. };
-    let left = if s > 0. { st.edge } else { -st.edge - WIDTH };
-    let right = left + WIDTH;
+    let left = if s > 0. { st.edge } else { -st.edge - width(c, st) };
+    let right = left + width(c, st);
     vec![
         Apron {
             left,
@@ -46,7 +69,7 @@ pub fn geumjeong_mapped(c: &Course, x: f64, z: f64) -> bool {
     let offset = if st.side > 0. {
         3.2
     } else {
-        WIDTH + 2. * st.edge + 3.65
+        width(c, st) + 2. * st.edge + 3.65
     };
     (dx * p.dx + dz * p.dz).abs() < RUN && side > -offset && side < gap_at(c, st.d) + offset
 }
@@ -94,13 +117,53 @@ pub fn geumjeong_level(c: &Course, x: f64, z: f64, y: f64) -> f64 {
     let offset = if st.side > 0. {
         0.
     } else {
-        WIDTH + 2. * st.edge
+        width(c, st) + 2. * st.edge
     };
     if q < -offset - 3.5 || q > gap_at(c, st.d) + offset + 3.5 {
         return y;
     }
     let t = 1. - smoothstep(145., 204., (d - st.d).abs());
+    // The tracks between the two pairs keep to the level of the main line.
+    let h = gyeongbu_rail(c, x, z).filter(|_| !dug(c).is_empty()).map_or(h, |(rail, _)| rail);
     y + (h - 0.593 - y) * t
+}
+
+/// 경부선이 4호선 옆을 지나는 구간의 [z, 레일 높이]. 1호선 열차가 달리는 선형(`K1S`)의
+/// 높이를 옮긴 것이라, 4호선에서 보아도 1호선을 탈 때와 같은 높이에 있다. 그 높이 자체는 추정이다.
+const GYEONGBU: [[f64; 2]; 21] = [
+    [20303., 38.83],
+    [20341., 38.62],
+    [20490., 37.57],
+    [20621., 36.51],
+    [20683., 36.11],
+    [20745., 36.49],
+    [20807., 37.42],
+    [20936., 39.28],
+    [21007., 40.06],
+    [21080., 40.26],
+    [21229., 41.07],
+    [21303., 41.47],
+    [21378., 41.79],
+    [21603., 41.8],
+    [21715., 41.99],
+    [22126., 42.91],
+    [22314., 43.32],
+    [22426., 43.5],
+    [22538., 44.02],
+    [22651., 44.76],
+    [22729., 45.26],
+];
+/// 4호선에서 보는 경부선의 레일 높이와, 그 높이를 따르는 몫(구간의 두 끝에서 0). 4호선은 북쪽에서
+/// 그 밑으로, 남쪽에서 고가로 그 위를 지나므로 4호선의 높이를 따르면 안 된다.
+pub fn gyeongbu_rail(c: &Course, x: f64, z: f64) -> Option<(f64, f64)> {
+    let last = GYEONGBU.len() - 1;
+    if !(-3800. ..-2560.).contains(&x) || z <= GYEONGBU[0][0] || z >= GYEONGBU[last][0] || c.line.code != "K4" && dug(c).is_empty() {
+        return None;
+    }
+    let i = GYEONGBU[1..last].iter().filter(|p| p[0] <= z).count();
+    let ([a, p], [b, q]) = (GYEONGBU[i], GYEONGBU[i + 1]);
+    let end = js::min(z - GYEONGBU[0][0], GYEONGBU[last][0] - z);
+    Some((mix(p, q, (z - a) / (b - a)), smoothstep(0., 60., end)))
 }
 
 // Line 1 has the two through tracks between its own. They run into its
@@ -110,7 +173,8 @@ fn merged(c: &Course, d: f64, r: f64) -> f64 {
 }
 /// Offsets of the through tracks where they join Line 1.
 pub fn geumjeong_through(c: &Course, d: f64) -> Option<[f64; 2]> {
-    if c.line.code == "K4" {
+    // On the shared map the mains run on between the pair (map/l1.rs).
+    if c.line.code == "K4" || open_roads(c, d).is_some() {
         return None;
     }
     let st = c.nearest(d);
@@ -432,15 +496,16 @@ fn transfer_doors(b: &Batch, st: &Platform, labels: &Signs, number: usize, x: f6
         }
     }
     fixed(cursor, z);
+    let wide = width(&b.course, st);
     for t in [-1., 1.] {
         let end = st.d + 105. * t;
         for j in 0..5 {
             b.box_(
                 Mat::STEEL,
                 end,
-                x - s * WIDTH / 2.,
+                x - s * wide / 2.,
                 f + 0.14 + j as f64 * 0.28,
-                WIDTH,
+                wide,
                 0.045,
                 0.063,
                 0x8d8d85,
@@ -450,7 +515,7 @@ fn transfer_doors(b: &Batch, st: &Platform, labels: &Signs, number: usize, x: f6
             b.box_(
                 Mat::STEEL,
                 end,
-                x - s * WIDTH * j as f64 / 10.,
+                x - s * wide * j as f64 / 10.,
                 f + 0.665,
                 0.055,
                 1.33,
@@ -574,33 +639,9 @@ fn platform_end(b: &Batch, at: f64, mid: f64, f: f64, t: f64, down: bool) {
     }
 }
 
-fn communication(b: &Batch, d: f64, x: f64, s: f64, f: f64, labels: &Signs, active: bool) {
+fn communication(b: &Batch, st: &Platform, d: f64, x: f64, s: f64, f: f64, labels: &Signs, active: bool) {
     if active {
-        let (mid, at) = (x - s * 1.36, d + 1.12);
-        b.box_(Mat::RUBBER, at, mid, 3.91, 2.49, 0.756, 0.17, 0x22272b);
-        for k in [-1., 1.] {
-            b.face(
-                labels.led,
-                at + k * 0.091,
-                mid,
-                3.91,
-                2.38,
-                0.67,
-                if k > 0. { PI } else { 0. },
-                WHITE,
-                0.,
-            );
-            b.box_(
-                Mat::STEEL,
-                at,
-                mid + k * 0.83,
-                4.835,
-                0.035,
-                1.14,
-                0.035,
-                0x74787b,
-            );
-        }
+        hang_board(b, st, labels.led, d + 1.12, x - s * 1.36, f, 5.405, 0.);
     }
     let side = x + s * 0.422;
     b.box_(Mat::PAINT, d, side, 3.845, 0.491, 0.491, 0.068, 0x862121);
@@ -641,13 +682,31 @@ fn communication(b: &Batch, d: f64, x: f64, s: f64, f: f64, labels: &Signs, acti
     }
 }
 
-fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
+fn concourse(b: &Batch, stairs: &[f64], foot: f64, d: f64, x: f64, span: f64, north: bool) {
     let r = if north { 2.56 } else { 12. };
+    let doors: Vec<Block> = stairs.iter().map(|q| [[foot - 0.9, foot + 0.9], [q - 1.42, q + 1.42], [7.57, 10.05]]).collect();
+    let open = |key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, color: u32| {
+        for [[a, z], [p, q], [low, high]] in carve([[d - l / 2., d + l / 2.], [x - w / 2., x + w / 2.], [y - h / 2., y + h / 2.]], &doors) {
+            b.box_(key, (a + z) / 2., (p + q) / 2., (low + high) / 2., q - p, high - low, z - a, color);
+        }
+    };
+    let wide = span - 1.6;
+    keep_room(b, [d - r, d + r], [x - wide / 2., x + wide / 2.], 7.64);
+    paving(b, [d - r + 0.05, d + r - 0.05], [x - wide / 2., x + wide / 2.], 7.64, STONE);
+    for t in if north { &[0.][..] } else { &[-0.6, -0.2, 0.2, 0.6][..] } {
+        for u in js::upto(x - wide / 2. + 1.6, x + wide / 2. - 0.8, 3.) {
+            b.box_(Mat::LAMP, d + t * r, u, 10.36, 1.3, 0.05, 0.22, 0xf4f8ff);
+        }
+    }
+    if !north {
+        b.box_(Mat::BASE, d, x, 10.42, wide, 0.06, 2. * r - 0.3, 0xe2e1dc);
+        ceiling(b, [d - r + 0.15, d + r - 0.15], [x - wide / 2., x + wide / 2.], 10.39);
+    }
     b.box_(Mat::CEMENT, d, x, 7.15, span, 0.94, r * 2., 0x929190);
     for k in [-1., 1.] {
         let q = d + k * r;
         b.box_(Mat::STEEL, q, x, 6.73, span, 0.24, 0.23, 0x6e7477);
-        b.box_(
+        open(
             Mat::GLASS,
             q,
             x,
@@ -657,7 +716,7 @@ fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
             0.081,
             0x69969b,
         );
-        b.box_(
+        open(
             Mat::PAINT,
             q,
             x,
@@ -681,8 +740,8 @@ fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
             );
         }
         if !north {
-            b.box_(Mat::BASE, q, x, 10.07, span, 1.26, 0.25, 0x914f40);
-            b.box_(Mat::BASE, q, x, 8.03, span, 0.84, 0.25, 0xa4614c);
+            open(Mat::BASE, q, x, 10.07, span, 1.26, 0.25, 0x914f40);
+            open(Mat::BASE, q, x, 8.03, span, 0.84, 0.25, 0xa4614c);
             b.box_(Mat::BASE, d, end, 9.02, 0.62, 3.12, r * 2., 0x915848);
             for j in -2i32..=2 {
                 let (at, h, u) = (
@@ -726,7 +785,7 @@ fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
             }
         }
         for j in -10..=10 {
-            b.box_(
+            open(
                 Mat::STEEL,
                 q,
                 x + j as f64 * span / 20.,
@@ -742,20 +801,19 @@ fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
         for j in -6..6 {
             let angle = (j as f64 + 0.5) * PI / 12.;
             let (at, y) = (d + r * js::sin(angle), 9. + r * js::cos(angle));
-            b.box_r(
-                Mat::PAINT,
-                at,
-                x,
-                y,
-                span,
-                0.129,
-                0.704,
-                0x388c83,
-                0.,
-                -angle,
-                0.,
-            );
+            // The lowest sheet is open above the doors.
+            let gaps = if js::abs(js::sin(angle)) > 0.98 && (at - d) * (foot - d) > 0. { stairs } else { &[] };
+            let mut from = x - span / 2.;
+            let mut gaps: Vec<f64> = gaps.to_vec();
+            js::sort_by(&mut gaps, |p, q| p - q);
+            for [l, z] in gaps.iter().map(|q| [q - 1.42, q + 1.42]).chain([[x + span / 2.; 2]]) {
+                b.box_r(Mat::PAINT, at, (from + l) / 2., y, l - from, 0.129, 0.704, 0x388c83, 0., -angle, 0.);
+                from = z;
+            }
             for i in -10..=10 {
+                if gaps.iter().any(|q| js::abs(x + i as f64 * span / 20. - q) < 1.5) {
+                    continue;
+                }
                 b.box_r(
                     Mat::STEEL,
                     at,
@@ -942,7 +1000,8 @@ pub fn geumjeong_station(
     let c = &*b.course;
     let (a, z, roof) = (st.d - 105., st.d + 105., 5.07);
     let survey = station_survey(&c.line.code, &st.stop.code);
-    let pitch = st.edge + WIDTH + st.edge;
+    let wide = width(c, st);
+    let pitch = st.edge + wide + st.edge;
     let reach = if st.side > 0. { 0. } else { pitch };
     let local = pitch - reach;
     let through = (gap - 2. * local) / 3.;
@@ -959,9 +1018,33 @@ pub fn geumjeong_station(
     } else {
         [0, 2, 3, 5]
     } {
+        if shared(c) || matches!(index, 2 | 3) && c.line.code != "K4" && open_roads(c, st.d).is_some() {
+            continue;
+        }
         transfer_road(b, st.d, &roads, index);
     }
-    if st.side < 0. {
+    if shared(c) {
+        // Both lines lay their own ways up to the platforms from either scene. Between
+        // the platforms the ground under the four middle tracks belongs to Line 1.
+        let own = [[0.; 2], [gap_at(c, st.d), 0.]];
+        let pair = |at: f64| if st.side < 0. { [own[0], [gap_at(c, at), 0.]] } else { mate_roads(c, at).unwrap_or(own) };
+        let centre = |at: f64| (pair(at)[0][0] + pair(at)[1][0]) / 2.;
+        b.sweep_with(
+            Mat::STONE,
+            reach_end(c, st, -1.),
+            reach_end(c, st, 1.),
+            &[P(-0.5, -0.58), P(0.5, -0.58)],
+            0x796c5e,
+            0.5,
+            2.,
+            Sweep {
+                shift: Some(&centre),
+                stretch: Some(&|at| pair(at)[1][0] - pair(at)[0][0]),
+                height: Some(&|at, _, y| y + pair(at)[0][1]),
+                ..Sweep::default()
+            },
+        );
+    } else if st.side < 0. {
         b.sweep_with(
             Mat::STONE,
             st.d - 259.,
@@ -998,7 +1081,7 @@ pub fn geumjeong_station(
     } in aprons
     {
         let start = if s < 0. { right } else { left };
-        let edge = start + s * WIDTH;
+        let edge = start + s * wide;
         let mid = (start + edge) / 2.;
         let active = s == st.side;
         let toward = if active { 1. } else { -1. };
@@ -1018,7 +1101,7 @@ pub fn geumjeong_station(
                 end - t * 0.058,
                 mid,
                 (f - 0.54) / 2.,
-                WIDTH,
+                wide,
                 f + 0.53,
                 0.114,
                 0x93938e,
@@ -1142,7 +1225,7 @@ pub fn geumjeong_station(
                 );
             }
             if i.abs() % 6 == 2 {
-                communication(b, d, mid, s, f, labels, active);
+                communication(b, st, d, mid, s, f, labels, active);
             }
             if i.abs() % 3 == 0 {
                 let at = d + 2.58;
@@ -1223,9 +1306,14 @@ pub fn geumjeong_station(
             }
         }
     }
+    let mids: Vec<f64> = aprons.iter().map(|p| if p.fence < 0. { p.right - WIDTH / 2. } else { p.left + WIDTH / 2. }).collect();
     for t in [-1., 1.] {
+        // The stairs end inside the first wall.
+        let foot = st.d + t * 58.52;
         concourse(
             b,
+            &mids,
+            foot,
             st.d + t * (if t * c.dir < 0. { 61. } else { 70. }),
             gap / 2.,
             gap + 2. * reach + 6.4,
@@ -1235,7 +1323,12 @@ pub fn geumjeong_station(
     supports(a, z, |d, _| {
         let u = (d - st.d) * c.dir;
         if (u + 61.).abs() > 5. && (u - 70.).abs() > 13. {
-            support(b, d, &roads, -reach - 2.38, gap + reach + 2.38);
+            let (left, right) = (-reach - 2.38, gap + reach + 2.38);
+            if js::abs(js::abs(u) - 51.) < 9.5 {
+                support_beside(b, d, &roads, left, right, &mids, FLIGHT_ROOM);
+            } else {
+                support(b, d, &roads, left, right);
+            }
         }
     });
 }

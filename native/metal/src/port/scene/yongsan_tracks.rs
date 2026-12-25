@@ -101,6 +101,24 @@ impl YongsanTrack {
             }
         }
     }
+    /// 지도의 점열 대신 노선이 실제로 달리는 차선에 놓는다. `lane`은 이 선로의 점에서 진행 방향의 오른쪽으로
+    /// 차선까지 잰 거리다. 거리와 높이는 그대로다.
+    pub fn on_lane(&self, lane: impl Fn(&YongsanPoint) -> f64) -> Self {
+        let old = &self.survey.points;
+        let moved: Vec<[f64; 2]> = old.iter().map(|p| (p, lane(p))).map(|(p, x)| [p.x - p.dz * x, p.z + p.dx * x]).collect();
+        let points = old.iter().enumerate().map(|(i, p)| {
+            let (a, b) = (moved[i.saturating_sub(1)], moved[(i + 1).min(old.len() - 1)]);
+            let len = js::hypot(&[b[0] - a[0], b[1] - a[1]]);
+            let (dx, dz) = ((b[0] - a[0]) / len, (b[1] - a[1]) / len);
+            YongsanPoint { x: moved[i][0], z: moved[i][1], dx, dz, yaw: js::atan2(-dx, -dz), ..*p }
+        });
+        let survey = Survey { start: self.survey.start, end: self.survey.end, points: points.collect() };
+        Self { survey: Arc::new(survey), ..self.clone() }
+    }
+    /// `end`에서 끝나는 같은 선로.
+    pub fn until(&self, end: f64) -> Self {
+        Self { end, ..self.clone() }
+    }
     /// Ease over the last 130 m so that `end` moves by the offset.
     pub fn approach(&self, end: f64, ox: f64, oy: f64, oz: f64) -> Self {
         Self { end, bend: Bend::Approach { ox, oy, oz }, ..self.clone() }

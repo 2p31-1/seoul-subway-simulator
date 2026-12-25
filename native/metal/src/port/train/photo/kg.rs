@@ -23,7 +23,9 @@ const SEAL: f64 = rgb(0x0d1016);
 pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool) {
     let s = js::sign(x);
     let b = f.floor;
-    let wall = js::abs(x) > f.width / 2. - 0.01;
+    // The leaves close flush, so tell them by their place.
+    let mid = (z0 + z1) / 2.;
+    let wall = !f.doors.iter().any(|z| js::abs(z - mid) < f.door_width / 2.);
     let S = side_at(x + s * 0.004);
     m.sheet(PAINT, CRIMSON, &S, z0, b + 0.271, z1, b + 0.633, None);
     m.sheet(PAINT, CRIMSON, &S, z0, b + 0.172, z1, b + 0.222, None);
@@ -266,14 +268,17 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         );
         // Paired parallel arms and parked blades leave the centre pane clear.
         let pivot = shell(0.033)(d * 0.861, 1.973);
-        m.rod(TRIM, rgb(0x212327), F(d * 0.861, 1.973), pivot, 0.036, 8., 0.036, true);
-        for k in [0., 0.041] {
-            m.rod(RUBBER, SEAL, shell(0.035)(d * (0.861 + k), 1.973), shell(0.042)(d * (1.174 + k), 2.602), 0.009, 5., 0.009, true);
-        }
-        let mut blade: Vec<V> = vec![];
-        for j in js::range_to(0., 6.) {
-            blade.push(shell(0.041)(d * (1.123 + 0.122 * j / 6.), 2.171 + j * 0.118));
-        }
-        m.tube(RUBBER, SEAL, &blade, 0.013, 5., false);
+        let links = [0., 0.041].map(|k| [shell(0.035)(d * (0.861 + k), 1.973), shell(0.042)(d * (1.174 + k), 2.602)]);
+        m.upright_wiper(&links, [shell(0.041)(d * 1.123, 2.171), shell(0.041)(d * 1.245, 2.879)], || {
+            m.rod(TRIM, rgb(0x212327), F(d * 0.861, 1.973), pivot, 0.036, 8., 0.036, true);
+            for k in [0., 0.041] {
+                m.rod(RUBBER, SEAL, shell(0.035)(d * (0.861 + k), 1.973), shell(0.042)(d * (1.174 + k), 2.602), 0.009, 5., 0.009, true);
+            }
+            let mut blade: Vec<V> = vec![];
+            for j in js::range_to(0., 6.) {
+                blade.push(shell(0.041)(d * (1.123 + 0.122 * j / 6.), 2.171 + j * 0.118));
+            }
+            m.tube(RUBBER, SEAL, &blade, 0.013, 5., false);
+        });
     }
 }

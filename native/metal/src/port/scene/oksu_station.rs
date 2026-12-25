@@ -1,10 +1,12 @@
 //! src/scene/oksu-station.ts
+use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
 use super::station_survey::station_survey;
 use super::catenary::{supports, suspension};
 use super::geometry::*;
 use super::open_station::{Apron, Bench};
 use super::platform_access::{apron_holes, underpass_end, underpass_steps};
+use super::props::korail_sites;
 use super::stations::line_sheds::waiting_booth;
 use super::stations::line34_props::{wall_locker, wall_locker_color};
 use super::stations::oksu_rooms::{oksu_rooms, oksu_taken};
@@ -478,21 +480,25 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
             if j % 7. == 1. {
                 let x = (wall + edge) * 0.5;
-                let led = j % 2. == 0. && (s == st.side || labels.both());
-                let key = if led {
-                    labels.led_at(s == st.side)
-                } else if s == st.side {
+                let near = s == st.side;
+                if j % 2. == 0. && (near || labels.both()) {
+                    hang_board(b, st, labels.led_at(near), m, x, f, side_roof - 0.1, 0.);
+                    continue;
+                }
+                let key = if near {
                     labels.platform
                 } else {
                     labels.far_platform.unwrap_or(labels.platform)
                 };
                 // The board marks the side of the train, so its faces are a pair.
-                let faces = match labels.hubs_at(s == st.side).filter(|_| !led) {
+                let faces = match labels.hubs_at(near) {
                     Some([left, right]) if s * b.course.layout_sign(m) > 0. => [left, right],
                     Some([left, right]) => [right, left],
                     None => [key; 2],
                 };
-                panel(b, m, x, f + 2.77, side_roof - 0.1, 2.25, if led { 2.25 * 360. / 1280. } else { 0.45 }, faces);
+                let down = near == (b.course.dir > 0.);
+                let faces = if metro { faces } else { korail_sites::faces(b, &st.stop.code, down, -s, m).unwrap_or(faces) };
+                panel(b, m, x, f + 2.77, side_roof - 0.1, 2.25, 0.45, faces);
             }
         }
         for d in [a, z] {
