@@ -765,7 +765,7 @@ pub fn blocks(c: &Course, d: f64, x: f64, level: f64) -> bool {
     own.into_iter().chain(others).any(|(road, up)| up < level - 3. && js::abs(road - x) < CLEAR)
 }
 /// 선로 중심에서 기둥 중심까지의 가장 짧은 거리. 차량 한계 1.9 m에 기둥의 반 폭과 여유를 더했다.
-const CLEAR: f64 = 3.4;
+pub const CLEAR: f64 = 3.4;
 /// `o`의 표에 적힌 옆 선로 가운데 `c`의 장면에 보이는 구간.
 fn spurs(c: &Course, o: &Course) -> Vec<Road> {
     let rows = SPURS.iter().filter(|spur| spur.line == o.line.code);

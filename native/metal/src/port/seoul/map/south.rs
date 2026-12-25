@@ -83,31 +83,33 @@ fn parallel(c: &Course, s: &Platform, d: f64) -> Option<f64> {
 
 /// 섬식 승강장 바깥의 대피선이 본선에서 벌어진 거리. 역의 가운데에서 하행 쪽으로 10 m마다
 /// [하행 대피선, 상행 대피선]이고, 양 끝은 0이다.
-struct Loops {
+pub(super) struct Loops {
     from: f64,
     at: Vec<[f64; 2]>,
 }
-static LOOPS: LazyLock<HashMap<&'static str, Loops>> = LazyLock::new(|| {
-    let mut out: HashMap<&str, Loops> = HashMap::new();
-    let mut code = "";
-    for line in include_str!("../../data/south-loops.txt").lines().filter(|l| !l.starts_with('#')) {
-        if let Some(next) = line.strip_prefix("@ ") {
-            code = next;
-            continue;
-        }
-        let row: Vec<f64> = line.split(' ').map(|v| v.parse().expect("a number")).collect();
-        let [t, down, up] = row[..] else { panic!("{code}: {line}") };
-        out.entry(code).or_insert(Loops { from: t, at: vec![] }).at.push([down, up]);
-    }
-    out
-});
+static LOOPS: LazyLock<HashMap<&'static str, Loops>> = LazyLock::new(|| Loops::table(include_str!("../../data/south-loops.txt")));
 impl Loops {
     const STEP: f64 = 10.;
+    /// scripts/seoul/south-loops.py가 만든 표를 역 번호마다 읽는다.
+    pub(super) fn table(text: &'static str) -> HashMap<&'static str, Self> {
+        let mut out: HashMap<&str, Loops> = HashMap::new();
+        let mut code = "";
+        for line in text.lines().filter(|l| !l.starts_with('#')) {
+            if let Some(next) = line.strip_prefix("@ ") {
+                code = next;
+                continue;
+            }
+            let row: Vec<f64> = line.split(' ').map(|v| v.parse().expect("a number")).collect();
+            let [t, down, up] = row[..] else { panic!("{code}: {line}") };
+            out.entry(code).or_insert(Loops { from: t, at: vec![] }).at.push([down, up]);
+        }
+        out
+    }
     fn to(&self) -> f64 {
         self.from + (self.at.len() - 1) as f64 * Self::STEP
     }
     /// 이웃한 네 점을 지나는 매끄러운 값.
-    fn read(&self, t: f64, side: usize) -> f64 {
+    pub(super) fn read(&self, t: f64, side: usize) -> f64 {
         if t <= self.from || t >= self.to() {
             return 0.;
         }
@@ -121,13 +123,13 @@ impl Loops {
     }
     /// 승강장 옆(가운데에서 `half`까지)에서 대피선까지의 거리. 역 모형은 두 섬의 너비가 같으므로
     /// 두 쪽의 평균이다.
-    fn hall(&self, half: f64) -> f64 {
+    pub(super) fn hall(&self, half: f64) -> f64 {
         let near = js::through(-half, half, 10.).flat_map(|t| [self.read(t, 0), self.read(t, 1)]);
         let (sum, n) = near.fold((0., 0.), |(s, n), x| (s + x, n + 1.));
         sum / n
     }
     /// `side` 쪽(하행 쪽이 +)에서 두 대피선이 모두 본선에 닿은 자리까지.
-    fn end(&self, side: f64) -> f64 {
+    pub(super) fn end(&self, side: f64) -> f64 {
         if side < 0. { -self.from } else { self.to() }
     }
 }
