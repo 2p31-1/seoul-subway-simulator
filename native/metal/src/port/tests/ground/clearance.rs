@@ -399,6 +399,10 @@ impl<'a> Ride<'a> {
             // Up to 6 cm is within the accuracy of the swept width on a bend.
             if depth > 0.06 {
                 found.push((piece.material, depth, shape[0]));
+                // FACES=1이면 걸린 면의 세 꼭짓점(선로 거리, 옆, 레일 위)을 적는다.
+                if std::env::var_os("FACES").is_some() {
+                    let _ = writeln!(std::io::stderr(), "    face {:?} {:.2?}", piece.material, piece.at);
+                }
             }
         }
         found
