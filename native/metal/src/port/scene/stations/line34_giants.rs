@@ -3,11 +3,13 @@
 //! the pink stone store at Apgujeong (20445, 47187), the bus terminal with its
 //! steps and the hotel tower above a store at the Express Bus Terminal (21122,
 //! 22016), the brown round front and the glass store at Nowon (19915, 19916) and
-//! the hospital at the National Police Hospital (18983, 27627). Outlines follow
+//! the hospital at the National Police Hospital (18983, 27627), and offices,
+//! stores and arcade houses at Anguk, Jeongbalsan, Baekseok, Suseo and
+//! Chungmuro (22943, 22946, 42397, 41500, 19865, 1656, 1663). Outlines follow
 //! OpenStreetMap (ODbL; ways 196076051, 136986976, 159117108, 309352819,
-//! 381674544 and 1338355163). Heights the map does not give, colours and the
-//! division of the fronts are read from the photographs and are estimates. The
-//! boards carry no names.
+//! 381674544, 1338355163, 170199474, 780976646, 1222872598 and 597046051).
+//! Heights the map does not give, colours and the division of the fronts are
+//! read from the photographs and are estimates. The boards carry no names.
 use super::line34_town::{Site, axes};
 use super::town_parts::{Bands, Block, Form, Grid, Pen, Spot, length, sides, turn};
 use crate::geom::Vector3;
@@ -80,6 +82,64 @@ const HOSPITAL: [Spot; 20] = [
     [12797.2, 7708.],
 ];
 
+const GLASS_HOUSE: [Spot; 8] = [
+    [922.3, -1299.6],
+    [923.5, -1290.5],
+    [929.9, -1291.3],
+    [929.5, -1294.4],
+    [926.3, -1294.],
+    [925.9, -1297.2],
+    [928.1, -1297.4],
+    [927.7, -1300.2],
+];
+const BRICK_HOUSE: [Spot; 13] = [
+    [920.6, -1320.6],
+    [920.2, -1321.7],
+    [916.7, -1320.7],
+    [919., -1311.],
+    [922.4, -1311.8],
+    [925.4, -1301.7],
+    [927.3, -1302.1],
+    [930.9, -1290.9],
+    [935.9, -1292.4],
+    [929.3, -1313.9],
+    [928.9, -1315.3],
+    [934.7, -1316.9],
+    [933., -1323.5],
+];
+const HEAD_OFFICE: [Spot; 12] = [
+    [791.4, -1311.9],
+    [797.5, -1311.9],
+    [829.8, -1311.9],
+    [831.1, -1311.7],
+    [853.8, -1312.],
+    [855., -1311.9],
+    [886.6, -1311.9],
+    [893.6, -1311.9],
+    [893.6, -1351.7],
+    [885.8, -1351.7],
+    [798.4, -1351.7],
+    [791.4, -1351.7],
+];
+const TWIN_BLOCK: [Spot; 16] = [
+    [11101.4, 8702.7],
+    [11109.4, 8723.6],
+    [11098.5, 8727.9],
+    [11101.7, 8735.9],
+    [11024.1, 8764.2],
+    [11020.9, 8754.9],
+    [11013.7, 8751.7],
+    [11011., 8743.5],
+    [11011.9, 8737.6],
+    [11014.3, 8733.1],
+    [11016.9, 8728.6],
+    [11053.2, 8714.8],
+    [11092.3, 8699.8],
+    [11095.2, 8699.5],
+    [11098., 8700.2],
+    [11099.9, 8701.2],
+];
+
 /// By the centre in the common data.
 pub(super) fn giant_block(x: f64, z: f64) -> Option<Block> {
     let own = |height, plan: &'static [Spot], form| Block { height, plan: Some(plan), form, draw: None };
@@ -135,8 +195,83 @@ pub(super) fn giant_block(x: f64, z: f64) -> Option<Block> {
             let front = Bands { h: 25., floors: 6., base: 4.2, wall: 0xd8d2c2, pane: 0x3d566a, share: 0.44 };
             own(25., &HOSPITAL, Some(Form::Bands(front)))
         }
+        // The builders' head office and its neighbour, white with arched tops
+        // (22943), and the glass and the dark brick house before them (22946).
+        (843., -1332.) => Block { draw: Some(arcade), ..own(63., &HEAD_OFFICE, Some(Form::Grid(office(63., 14., 0xd3d2cc)))) },
+        (868., -1420.) => Block { height: 35., form: Some(Form::Grid(office(35., 8., 0xb4b3ad))), ..Block::default() },
+        (929., -1307.) => Block { height: 18., draw: Some(glass_house), ..Block::default() },
+        // Store of pale stone at Jeongbalsan (42397).
+        (-18200., -10487.) => {
+            let front = Grid {
+                h: 50.,
+                floors: 8.,
+                bay: 9.,
+                base: 7.,
+                open: [0.34, 0.22],
+                wall: 0xc7c5be,
+                pane: 0x55706c,
+                foot: Some(0x4c5659),
+            };
+            Block { height: 50., form: Some(Form::Grid(front)), ..Block::default() }
+        }
+        // Orange store and terminal at Baekseok with large blank panels (41500).
+        // Which side the photograph shows is not known.
+        (-16637., -8551.) => {
+            let front = Grid {
+                h: 38.,
+                floors: 2.,
+                bay: 13.,
+                base: 13.,
+                open: [0.66, 0.66],
+                wall: 0xbf7650,
+                pane: 0xcf9a74,
+                foot: Some(0x5d7480),
+            };
+            Block { height: 38., form: Some(Form::Grid(front)), draw: Some(shop_band), ..Block::default() }
+        }
+        // Round white tower house at Suseo, brown on the lower floors (19865).
+        (11059., 8732.) => {
+            let front = Grid {
+                h: 83.,
+                floors: 20.,
+                bay: 3.6,
+                base: 5.,
+                open: [0.62, 0.52],
+                wall: 0xdcdcd7,
+                pane: 0x557487,
+                foot: Some(0x46525a),
+            };
+            Block { draw: Some(brown_floors), ..own(83., &TWIN_BLOCK, Some(Form::Grid(front))) }
+        }
+        // The long arcade houses at Chungmuro (1656, 1663): slabs with a pale
+        // balcony along every floor, and the taller white one at the south end.
+        (1584., 372.) => {
+            let front = Bands { h: 48., floors: 13., base: 9., wall: 0xb8b4a9, pane: 0x4d565a, share: 0.5 };
+            Block { height: 48., form: Some(Form::Bands(front)), ..Block::default() }
+        }
+        (1574., 249.) => {
+            let front = Bands { h: 35., floors: 9., base: 8., wall: 0xb1ada3, pane: 0x4d565a, share: 0.5 };
+            Block { height: 35., form: Some(Form::Bands(front)), ..Block::default() }
+        }
+        (1589., 428.) => {
+            let front = Grid {
+                h: 63.,
+                floors: 17.,
+                bay: 3.3,
+                base: 8.,
+                open: [0.6, 0.46],
+                wall: 0xcac7be,
+                pane: 0x4a5459,
+                foot: Some(0x4d565a),
+            };
+            Block { height: 63., form: Some(Form::Grid(front)), ..Block::default() }
+        }
         _ => return None,
     })
+}
+/// White piers close together with tall windows between them.
+fn office(h: f64, floors: f64, wall: u32) -> Grid {
+    Grid { h, floors, bay: 3.4, base: 4.5, open: [0.62, 0.74], wall, pane: 0x39454e, foot: Some(0x39434a) }
 }
 /// Width and length that the far view uses where one block of the common data
 /// covers a tower and a low building.
@@ -144,6 +279,63 @@ pub(super) fn giant_size(x: f64, z: f64) -> Option<[f64; 2]> {
     ((x, z) == (2356., 6866.)).then_some([44., 34.])
 }
 
+/// Round heads over the windows of the top floor.
+fn arcade(d: &Pen, plan: &[Spot]) {
+    let y = 61.4;
+    for (_, a, z) in sides(plan) {
+        let n = js::floor(length(a, z) / 3.4);
+        let on = |u: f64| [a[0] + (z[0] - a[0]) * u, a[1] + (z[1] - a[1]) * u];
+        for j in js::range(0., n) {
+            for (step, high) in [(0.31, 0.35), (0.25, 0.75), (0.14, 1.05)] {
+                let c = (j + 0.5) / n;
+                d.sheet(Mat::PAINT, [on(c - step / n), on(c + step / n)], [y - 1.2, y - 0.1 + high], 0x39454e, 0.1);
+            }
+        }
+    }
+}
+/// A glass box on a pale foot beside towers of dark brick.
+fn glass_house(d: &Pen, _: &[Spot]) {
+    let box_ = turn(GLASS_HOUSE.to_vec());
+    d.prism(&box_, -3., 3.6, 0xb7b3a8, 0x8d908f);
+    d.prism(&box_, 3.6, 17.4, 0x6f979d, 0x6b655c);
+    for (i, a, z) in sides(&box_) {
+        let l = length(a, z);
+        let n = js::max(1., js::round(l / 1.7));
+        for f in js::range(0., 5.) {
+            let y = 3.6 + 2.76 * f;
+            d.wall(a, z, y - 0.06, y + 0.1, 0x4f6a70, 0.06);
+            for j in js::range(0., n) {
+                d.pane([a, z], [(j + 0.03) / n, (j + 0.97) / n], [y + 0.12, y + 2.68], 0x84aeb3, i * 31. + j + f * 7.);
+            }
+        }
+    }
+    let brick = turn(BRICK_HOUSE.to_vec());
+    d.prism(&brick, -3., 18., 0x57524c, 0x77756f);
+    for (i, a, z) in sides(&brick) {
+        if length(a, z) > 4. {
+            for f in js::range(0., 5.) {
+                d.pane([a, z], [0.42, 0.58], [2.6 + 3.1 * f, 4.2 + 3.1 * f], 0x2b3338, i + f);
+            }
+        }
+    }
+}
+/// A pale canopy over the shop windows.
+fn shop_band(d: &Pen, plan: &[Spot]) {
+    for (_, a, z) in sides(plan) {
+        d.wall(a, z, 11.6, 12.8, 0xdccbb0, 0.5);
+        d.wall(a, z, 6., 7., 0xdccbb0, 0.35);
+    }
+}
+/// Brown stone between the windows of the lower storeys.
+fn brown_floors(d: &Pen, plan: &[Spot]) {
+    let storey = (83. - 5. - 1.2) / 20.;
+    for (_, a, z) in sides(plan) {
+        for f in js::range(0., 9.) {
+            let y = 5. + storey * f;
+            d.wall(a, z, y - 0.7, y + 0.75, 0xb27a5a, 0.09);
+        }
+    }
+}
 /// Pale fins over the whole height before dark glass, on a low building.
 fn offices(d: &Pen, foot: &[Spot]) {
     d.prism(foot, -3., 8.5, 0xb9b6ac, 0x8d908f);
@@ -287,7 +479,7 @@ mod tests {
     /// Each plan turns once and never crosses itself.
     #[test]
     fn plans_are_simple() {
-        for plan in [&OFFICES[..], &OFFICE_FOOT, &ROUND_FRONT, &HOTEL, &STORE, &HOSPITAL] {
+        for plan in [&OFFICES[..], &OFFICE_FOOT, &ROUND_FRONT, &HOTEL, &STORE, &HOSPITAL, &GLASS_HOUSE, &BRICK_HOUSE, &HEAD_OFFICE, &TWIN_BLOCK] {
             let side = |a: Spot, b: Spot, p: Spot| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
             let all: Vec<_> = sides(plan).collect();
             for (i, a, b) in &all {

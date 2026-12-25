@@ -11,6 +11,7 @@ use super::line56_town::line56_block;
 use super::line78_town::line78_block;
 use super::maglev_town::maglev_block;
 use super::town_parts::{Block, Pen, turn};
+use crate::js;
 
 fn lookup(row: &SeoulBlock) -> Option<Block> {
     // Only the app has those of Lines 5 and 6.
@@ -41,6 +42,14 @@ pub fn named_building(b: &Batch, row: &SeoulBlock, ground: f64, mode: LightMode)
     let plan = turn(match (block.plan, &row.outline) {
         (Some(plan), _) => plan.to_vec(),
         (None, Some(ring)) => ring.as_chunks::<2>().0.iter().map(|[x, z]| [row.x + x, row.z + z]).collect(),
+        // A form needs walls: the plain rectangle of the record.
+        (None, None) if block.form.is_some() => {
+            let (c, s) = (js::cos(row.yaw * 0.001), js::sin(row.yaw * 0.001));
+            [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
+                .map(|[u, v]| (u * row.w, v * row.l))
+                .map(|(u, v)| [row.x + c * u - s * v, row.z + s * u + c * v])
+                .to_vec()
+        }
         (None, None) => vec![],
     });
     if let Some(form) = block.form.filter(|_| !plan.is_empty()) {
