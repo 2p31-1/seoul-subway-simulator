@@ -64,6 +64,9 @@ const THINK: f64 = 13.;
 const LOOK_UP: f64 = 12.;
 /// Seconds after an answer when the driver acknowledges it.
 const HEARD: f64 = 6.;
+/// Whether the driver may ask to be let past a stop signal. Off until its
+/// tests (tests/driving/asking.rs) have passed.
+pub(super) const PAST_SIGNALS: bool = false;
 /// Seconds at a stop signal before the driver may ask to pass it.
 const PATIENCE: f64 = 20.;
 
@@ -436,7 +439,7 @@ impl Simulation {
         let own = self.mode == Mode::Drive && !self.ato;
         let left = self.remaining();
         let list = [
-            (Ask::PassRed, own && driving && radio.still() > PATIENCE && signals.is_some_and(Signals::at_red)),
+            (Ask::PassRed, radio.past_signals && own && driving && radio.still() > PATIENCE && signals.is_some_and(Signals::at_red)),
             (Ask::Signal, shut),
             (Ask::Leave, matches!(self.phase, Phase::Open | Phase::Closing | Phase::Closed) && self.current != self.last),
             (Ask::LetPass, timetable && to_pass),
@@ -464,6 +467,12 @@ impl Simulation {
             radio.talk = Some(Talk { ask: what, due: None, looked: false });
         }
         fits
+    }
+    /// Let the driver ask to be let past a stop signal, or not.
+    pub fn set_past_signals(&mut self, on: bool) {
+        if let Some(radio) = &mut self.radio {
+            radio.past_signals = on;
+        }
     }
     /// What waits for its turn or is being talked about.
     pub fn asking(&self) -> Option<Ask> {

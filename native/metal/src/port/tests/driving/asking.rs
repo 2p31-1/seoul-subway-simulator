@@ -16,6 +16,7 @@ fn calm(s: &mut Simulation) {
     s.set_signals(true);
     s.set_radio(true, Fall { weather: Weather::Clear, amount: 0. });
     s.set_incidents(false);
+    s.set_past_signals(true);
 }
 /// Let control say what it has to say, and repeat it.
 fn quiet(s: &mut Simulation, seconds: f64) {

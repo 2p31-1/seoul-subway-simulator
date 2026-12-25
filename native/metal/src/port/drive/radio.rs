@@ -122,6 +122,8 @@ pub struct Radio {
     next: VecDeque<Line>,
     /// A talk that the driver began.
     pub(super) talk: Option<Talk>,
+    /// The driver may ask to be let past a stop signal.
+    pub(super) past_signals: bool,
     /// The driver has just repeated that the train may pass a stop signal.
     past: bool,
     /// Things out of the ordinary may happen.
@@ -171,6 +173,7 @@ impl Radio {
             waiting: None,
             next: VecDeque::new(),
             talk: None,
+            past_signals: super::asking::PAST_SIGNALS,
             past: false,
             incidents: true,
             korail: matches!(sim.plan.line.code.get(..2), Some("K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki")),
