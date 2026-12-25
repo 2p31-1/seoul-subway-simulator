@@ -133,6 +133,7 @@
  {"route":"K2","ids":["242","243"],"boards":true},
  {"route":"K2S","ids":["211-4"],"ceiling":"flat","bright":1.25},
  {"route":"K2D","ids":["234","234-3"],"ceiling":"flat","bright":1.25},
+ {"route":"K2D","ids":["234-1"],"ceiling":"flat","boards":true,"bright":1.25},
  {"route":"K2D","ids":["234-4"],"ceiling":"cove"},
  {"route":"K2","ids":["205","216","218","221","239"],"coping":"#8a4a48"},
  {"route":"K2S","ids":["211-4"],"coping":"#8a4a48"},
