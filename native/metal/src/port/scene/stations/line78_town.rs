@@ -8,7 +8,7 @@
 //! their colours and the boards carry no letters.
 use super::lot::{Point, RED_BLOCK, paved, within};
 use super::line34_town::{Site, axes};
-use super::town_parts::{Block, Pen, Spot, hash, sides, turn};
+use super::town_parts::{Block, Pen, Spot, sides, turn};
 use crate::geom::{triangulate_shape, v2, v3};
 use crate::js;
 use crate::material::Mat;
@@ -102,7 +102,7 @@ pub fn line78_landmarks(b: &Batch, land: &dyn Land, tile: (i32, i32), mode: Ligh
         campus_gate(&pen(CAMPUS.0, CAMPUS.1));
     }
     if here(PARK.0, PARK.1) {
-        ground(b, land, &FORECOURT, [0xbda2ae, 0x958f96]);
+        ground(b, land, &FORECOURT, [0xcb9d8f, 0x938f90]);
     }
 }
 
@@ -194,11 +194,11 @@ fn peace_gate(d: &Pen) {
         // Service recess and the door on the inner side.
         s.block([k * u0, -2.6, 0.12, 1.1], 0., 2.3, 0x4a4643);
         // Rim of the wing, and the painted faces below it.
-        s.capped([k * (u0 + tip) / 2., 0., tip - u0, 37.], top - 0.7, top, 0xe7e6e1, 0xc9c8c3);
+        s.capped([k * (u1 + tip) / 2., 0., tip - u1, 37.], top - 0.7, top, 0xe7e6e1, 0xc9c8c3);
         let edge = top - 0.7;
         let rim = |u: f64, v: f64| d.at(at(k * u, v), edge);
         let foot = |u: f64, v: f64| d.at(at(k * u, v), low);
-        let (inner, end, deep, half) = (u0, 19., 7.8, 18.5);
+        let (inner, end, deep, half) = (u1 - 0.1, 19., 7.2, 18.5);
         painted(d, [foot(inner, deep), foot(end, deep), rim(tip, half), rim(inner, half)], 1. + k);
         painted(d, [foot(inner, -deep), foot(end, -deep), rim(tip, -half), rim(inner, -half)], 4. + k);
         painted(d, [foot(end, -deep), foot(end, deep), rim(tip, half), rim(tip, -half)], 7. + k);
@@ -209,18 +209,17 @@ fn peace_gate(d: &Pen) {
     s.block([0., 0., 7.4, 1.4], 16., 16.8, 0xcac8c2);
     for (i, tone) in [0x9c4036, 0x8f8c4a, 0x3c5f8c].into_iter().enumerate() {
         let u = (i as f64 - 1.) * 2.3;
-        for (w, y) in [(1.1, 0.), (1.8, 0.35), (2., 0.8), (1.8, 2.), (1.1, 2.4)] {
-            s.block([u, 0., w, 0.5], 17.1 + y, 17.1 + y + if w == 2. { 1.2 } else { 0.4 }, tone);
-        }
+        d.b.rod(Mat::PAINT, d.at(at(u, -0.25), 18.1), d.at(at(u, 0.25), 18.1), 1.1, tone, 0.);
+        d.b.rod(Mat::PAINT, d.at(at(u, -0.3), 18.1), d.at(at(u, 0.3), 18.1), 0.45, 0xe3dcc8, 0.);
     }
     // The flame below the gate on its stone base.
     s.block([0., 0., 4., 4.], -1., 0.35, 0xb4b1aa);
     s.block([0., 0., 1.3, 1.3], 0.35, 1.5, 0x8d8a84);
 }
-/// A sloping face in patches of the colours of the mural: a blue figure in the
-/// middle of a red ground, with pale clouds and touches of green and ochre.
+/// A sloping face with the colours of the mural: a blue figure trailing curved
+/// feathers over a red ground, with cream clouds and lines of green and ochre.
 fn painted(d: &Pen, [a, b, c, e]: [crate::geom::Vector3; 4], seed: f64) {
-    let (n, m) = (18., 9.);
+    let (n, m) = (44., 22.);
     let point = |i: f64, j: f64| {
         let (s, t) = (i / n, j / m);
         let mix = |a: f64, b: f64, c: f64, e: f64| (a * (1. - s) + b * s) * (1. - t) + (e * (1. - s) + c * s) * t;
@@ -228,17 +227,30 @@ fn painted(d: &Pen, [a, b, c, e]: [crate::geom::Vector3; 4], seed: f64) {
     };
     for i in js::range(0., n) {
         for j in js::range(0., m) {
-            let (s, t) = ((i + 0.5) / n - 0.46, (j + 0.5) / m - 0.52);
-            // The outline of the figure wavers.
-            let far = js::hypot(&[s * 1.5, t * 0.9]) + 0.07 * js::sin(i * 1.7 + seed) + 0.05 * js::cos(j * 2.3 - seed);
-            let pick = hash([i, j, seed]);
-            let tone = match pick {
-                p if p < 0.1 => 0xc3b795,
-                p if p < 0.17 => 0x3f7463,
-                p if p < 0.22 => 0xb98b3c,
-                _ if far < 0.24 => [0x2d4678, 0x365288][(pick > 0.6) as usize],
-                _ if far < 0.31 => 0x24385f,
-                _ => [0x9c372b, 0xa9402f, 0x8c3027][(pick * 97.) as usize % 3],
+            // The plane is bent before it is divided, so that every edge curves.
+            let (u, v) = ((i + 0.5) / n * 2. - 1., (j + 0.5) / m * 2. - 1.);
+            let s = u + 0.24 * js::sin(v * 2.6 + seed);
+            let t = v + 0.3 * js::sin(u * 3.1 - seed * 0.7);
+            let far = js::hypot(&[s * 1.5, t]);
+            let turn = js::atan2(t, s * 1.5);
+            let plume = js::sin(turn * 5. + far * 6. + seed);
+            let cloud = js::sin(s * 5.2 + 1.8 * js::sin(t * 3.4 + seed));
+            let tone = if far < 0.2 {
+                0xc3b795
+            } else if far < 0.44 + 0.2 * plume {
+                if plume > 0.55 { 0x3c5c93 } else { 0x2b4376 }
+            } else if far < 0.52 + 0.22 * plume {
+                0xc9bd9b
+            } else if far < 0.6 + 0.24 * plume {
+                0x3f7463
+            } else if cloud > 0.9 {
+                0xc6b88f
+            } else if cloud < -0.93 {
+                0xb0803a
+            } else if cloud > 0.3 {
+                0xa03a2c
+            } else {
+                0x8f3127
             };
             d.b.quad(Mat::PAINT, point(i, j), point(i + 1., j), point(i + 1., j + 1.), point(i, j + 1.), tone, 1.);
         }
@@ -247,24 +259,27 @@ fn painted(d: &Pen, [a, b, c, e]: [crate::geom::Vector3; 4], seed: f64) {
 /// Rows of concrete columns with a mask at the head of each, facing inwards.
 fn columns(b: &Batch, land: &dyn Land) {
     let round = |x: f64, y: f64, z: f64, r: f64, h: f64, tone: u32| {
-        b.rod(Mat::STONE, v3(x, y, z), v3(x, y + h, z), r, tone, 0.);
+        b.rod(Mat::CEMENT, v3(x, y, z), v3(x, y + h, z), r, tone, 0.);
     };
     for (row, [x, z]) in ROWS.into_iter().enumerate() {
         let side = if row == 0 { 1. } else { -1. };
         for i in 0..COLUMNS {
             let (x, z) = (x + PITCH[0] * i as f64, z + PITCH[1] * i as f64);
             let y = pavement(land, x, z);
-            round(x, y - 0.4, z, 0.72, 0.7, 0x8b8780);
-            round(x, y + 0.3, z, 0.46, 3.9, 0xaaa59c);
+            round(x, y - 0.4, z, 0.72, 0.7, 0xb1aea6);
+            round(x, y + 0.3, z, 0.46, 3.9, 0xcbc7be);
             for h in [1.6, 2.9] {
-                round(x, y + h, z, 0.52, 0.18, 0x95908a);
+                round(x, y + h, z, 0.5, 0.1, 0xb4b0a8);
             }
-            round(x, y + 4.2, z, 0.6, 0.22, 0x95908a);
+            round(x, y + 4.2, z, 0.56, 0.22, 0xb4b0a8);
             // Mask on its block, turned to the axis of the space.
             let (u, v) = (0.342 * side, 0.94 * side);
             let yaw = js::atan2(u, v);
             let tone = [0xb98f63, 0xa96c4c, 0xc7b08a, 0x8f6a4a][(i * 3 + row) % 4];
-            b.block(Mat::STONE, x, y + 4.95, z, 0.7, 1.05, 0.6, 0xa39d94, yaw);
+            b.block(Mat::CEMENT, x, y + 4.95, z, 0.7, 1.05, 0.6, 0xb9b5ac, yaw);
+            // Short beams that cross below the mask.
+            b.block(Mat::PAINT, x, y + 3.95, z, 1.9, 0.12, 0.16, 0x4a4540, yaw);
+            b.block(Mat::PAINT, x, y + 3.85, z, 1.9, 0.1, 0.15, 0xd6cfbe, yaw);
             for (w, h, out) in [(0.92, 0.7, 0.34), (0.74, 1.08, 0.38), (0.4, 0.34, 0.46)] {
                 b.block(Mat::PAINT, x + u * out, y + 4.95, z + v * out, w, h, 0.14, tone, yaw);
             }
