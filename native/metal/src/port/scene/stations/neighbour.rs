@@ -536,6 +536,15 @@ pub fn hall_sides(c: &Course, st: &Platform, under: &[Apron], [lo, hi]: [f64; 2]
             sides = [js::min(sides[0], left - 2. * st.edge), js::max(sides[1], right + 2. * st.edge)];
         }
     }
+    // At Cheongnyangni the piers, 0.7 m outside, would stand in the way of the Bundang trains.
+    if c.line.shared && matches!(&*c.line.code, "Kc" | "KcS" | "Kf" | "KfG") {
+        let roads: Vec<f64> = neighbour_roads(c, st.d - 0.1, st.d + 0.1).iter().map(|r| r.axis(c, st.d)).collect();
+        for (x, side) in sides.iter_mut().zip([-1., 1.]) {
+            while let Some(road) = roads.iter().find(|r| js::abs(*r - (*x + side * 0.7)) < 2.6) {
+                *x = road + side * 2.;
+            }
+        }
+    }
     sides
 }
 /// The overbridge at Hoegi also crosses the nearer Line 1 track. Its outer pier

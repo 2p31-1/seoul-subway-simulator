@@ -3,6 +3,7 @@ use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
 use super::geometry::Batch;
+use super::gyeongwon_yard::spur_beside;
 use super::han::han_position;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
@@ -727,6 +728,15 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         // Nor in the doors of the next line's platform, as beside the Gyeongchun Line at Sangbong.
         let clear = |x: f64| island_middle(&c, d, x).filter(|m| rails.iter().all(|r| js::abs(r - m) >= 2.41)).unwrap_or(x);
         (left, right) = (clear(left), clear(right));
+        // Nor on the spurs of the yard at Wangsimni beyond the Bundang mains.
+        for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {
+            for _ in 0..40 {
+                if !spur_beside(&c, d, *x) {
+                    break;
+                }
+                *x += side * 0.25;
+            }
+        }
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {
