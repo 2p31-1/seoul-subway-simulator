@@ -73,6 +73,7 @@ pub mod mangwolsa_front;
 pub mod daebang_hall;
 pub mod gwangundae_front;
 pub mod seodongtan_front;
+pub mod bongmyeong_front;
 pub mod namyeong_bridge;
 pub mod onyang_front;
 pub mod singil_front;
