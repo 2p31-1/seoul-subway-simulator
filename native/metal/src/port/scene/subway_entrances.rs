@@ -365,6 +365,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             block(Mat::PAINT, 0., 0.014, front + 0.34, w - 0.43, 0.028, 0.29, 0xf1c046);
         }
         super::stations::k1n_survey::exit(b, e, &site);
+        super::stations::k1n_far::exit(b, e, &site);
         super::stations::k3_north::exit(b, e, &site);
         if attached || e.above {
             block(Mat::GLASS, 0., 1.32, back - 0.12, w - 0.32, 2.64, 0.12, 0x738e94);
@@ -517,7 +518,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 continue;
             }
         }
-        if hooded.is_some() || super::stations::k6_survey::arched(e) {
+        if super::stations::k1n_far::named(e) || hooded.is_some() || super::stations::k6_survey::arched(e) {
             continue;
         }
         if form.pier {

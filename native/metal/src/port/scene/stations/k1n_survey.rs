@@ -193,7 +193,7 @@ fn kwangwoon(room: &mut Room) {
     }
     // Yellow lockers and a machine for hot drinks (21433).
     if let Some(s) = room.slot(Right, 1.8, 1.8) {
-        s.lockers();
+        s.lockers(0xe5bd35);
     }
     room.vending(Right, 3.6, &[0x4a4d50]);
     // A wide picture map in yellow and green (50431, 36928).
@@ -400,7 +400,7 @@ impl Spot<'_> {
         let (w, l) = if self.face == End { (wide, deep) } else { (deep, wide) };
         self.b.box_(key, d, x, self.y + h, w, high, l, color);
     }
-    fn face(&self, key: Mat, [u, h, out]: [f64; 3], [wide, high]: [f64; 2]) {
+    pub(super) fn face(&self, key: Mat, [u, h, out]: [f64; 3], [wide, high]: [f64; 2]) {
         let [d, x] = self.place(u, out);
         let yaw = match self.face {
             Left => HALF,
@@ -528,12 +528,12 @@ impl Spot<'_> {
         self.block(Mat::PAINT, [0., 2.24, 0.], [wide, 0.24, DEEP], 0xe9ebea);
         self.face(title, [0., 2.24, DEEP + 0.006], [1.68, 0.21]);
     }
-    /// Six yellow doors in two rows.
-    fn lockers(&self) {
+    /// Six doors in two rows.
+    pub(super) fn lockers(&self, color: u32) {
         self.block(Mat::PAINT, [0., 0.95, 0.], [1.76, 1.9, 0.5], 0x4a4d50);
         for i in 0..6 {
             let (u, h) = ((f64::from(i % 3) - 1.) * 0.57, 0.5 + f64::from(i / 3) * 0.9);
-            self.block(Mat::PAINT, [u, h, 0.5], [0.53, 0.84, 0.02], 0xe5bd35);
+            self.block(Mat::PAINT, [u, h, 0.5], [0.53, 0.84, 0.02], color);
             self.block(Mat::STEEL, [u + 0.18, h, 0.52], [0.06, 0.12, 0.01], 0xb4b9bb);
         }
     }
@@ -554,7 +554,7 @@ impl Spot<'_> {
         self.face(key, [0., 1.08, 0.166], [0.84, 1.96]);
     }
     /// White boards under a blue head on two feet.
-    fn plan(&self, wide: f64) {
+    pub(super) fn plan(&self, wide: f64) {
         let key = print(self.b, "Line 1 station plan", 800., 900., 1., |p| {
             rect(p, "#f3f5f4", 0., 0., 800., 900.);
             rect(p, "#2456a6", 0., 0., 800., 130.);
@@ -651,6 +651,20 @@ fn both(b: &Batch, key: Mat, [p, q, r, s]: [Vector3; 4], color: u32, tile: f64) 
     b.quad(key, s, r, q, p, color, tile);
 }
 
+/// How thick the brick walls beside the exits are.
+const THICK: f64 = 0.24;
+/// Red brick across an entrance from `l` to `r`, under a stone coping.
+pub(super) fn brick(b: &Batch, s: &Site, [l, r]: [f64; 2], [foot, high]: [f64; 2], front: f64) {
+    finish_materials(&b.kit);
+    let (key, pitch) = (Wall::Brick.material(), Wall::Brick.pitch());
+    for v in [front, front + THICK] {
+        both(b, key, [(l, foot), (r, foot), (r, high), (l, high)].map(|(u, h)| (s.point)(u, h, v)), 0xa1493a, pitch);
+    }
+    for u in [l, r] {
+        both(b, key, [(front, foot), (front + THICK, foot), (front + THICK, high), (front, high)].map(|(v, h)| (s.point)(u, h, v)), 0xa1493a, pitch);
+    }
+    (s.block)(Mat::BASE, (l + r) / 2., high + 0.03, front + THICK / 2., r - l + 0.04, 0.06, THICK + 0.06, 0xb9b5ac);
+}
 /// Exits 1 and 2 of Nokcheon open between walls of red brick over a white foot,
 /// with a tall blue plate on one of them (2527, 2528, 12612). The walls reach
 /// only as far as the paving of the entrance.
@@ -659,11 +673,8 @@ pub fn exit(b: &Batch, e: &Entrance, s: &Site) {
         return;
     }
     const HIGH: f64 = 2.1;
-    const THICK: f64 = 0.24;
-    finish_materials(&b.kit);
     let wide = js::min(js::min(e.apron[0], e.apron[1]), 0.8);
     let front = -e.length / 2. + 0.1;
-    let (key, pitch) = (Wall::Brick.material(), Wall::Brick.pitch());
     for side in [-1., 1.] {
         let (near, far) = (side * (e.width / 2. + 0.02), side * (e.width / 2. + 0.02 + wide));
         let mid = (near + far) / 2.;
@@ -673,12 +684,7 @@ pub fn exit(b: &Batch, e: &Entrance, s: &Site) {
         }
         let foot = low + 0.4;
         (s.block)(Mat::BASE, mid, low + 0.1, front + THICK / 2., wide, 0.7, THICK + 0.04, 0xd8d6d0);
-        let (l, r) = (js::min(near, far), js::max(near, far));
-        for v in [front, front + THICK] {
-            both(b, key, [(l, foot), (r, foot), (r, HIGH), (l, HIGH)].map(|(u, h)| (s.point)(u, h, v)), 0xa1493a, pitch);
-        }
-        both(b, key, [(front, foot), (front + THICK, foot), (front + THICK, HIGH), (front, HIGH)].map(|(v, h)| (s.point)(far, h, v)), 0xa1493a, pitch);
-        (s.block)(Mat::BASE, mid, HIGH + 0.03, front + THICK / 2., wide + 0.04, 0.06, THICK + 0.06, 0xb9b5ac);
+        brick(b, s, [js::min(near, far), js::max(near, far)], [foot, HIGH], front);
     }
     if wide > 0.5 {
         (s.block)(Mat::PAINT, e.width / 2. + 0.02 + wide / 2., 1.3, front - 0.02, 0.26, 1., 0.03, 0x2b5ea8);

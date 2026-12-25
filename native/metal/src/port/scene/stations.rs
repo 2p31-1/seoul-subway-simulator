@@ -254,6 +254,7 @@ pub mod k3_survey;
 pub mod line1_rest;
 pub mod k1n_survey;
 pub mod k1n_north;
+pub mod k1n_far;
 pub mod yangchon;
 pub mod forecourts;
 pub mod house_parts;
