@@ -3203,7 +3203,8 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
             let (high, side) = if up(i, d) > up(j, d) { (i, 1.) } else { (j, -1.) };
             if apart { between - ramp_half(c, d, at(high, d), side) } else { between / 2. }
         };
-        if half(mid) < if apart { 1.5 } else { LEAST } {
+        // Along the platforms the beds leave a bare strip between a loop and the local.
+        if half(mid) < if apart || on_loops(c, mid) && island { 1.5 } else { LEAST } {
             continue;
         }
         for (k, side) in [(i, 1.), (j, -1.)] {
