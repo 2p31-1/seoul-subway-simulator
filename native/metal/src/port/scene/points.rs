@@ -294,7 +294,7 @@ fn across(way: &[[f64; 2]], [x, z]: [f64; 2]) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::guro_yard::fixture::KIT;
+    use crate::material::Surfaces;
     use crate::scene::way::{gap_at, siding_at, track_beside};
     use crate::seoul::network::{Database, departure_of};
 
@@ -325,6 +325,8 @@ mod tests {
         let near: Vec<Turnout> = turnouts(&c).iter().filter(|t| t.moves && (t.start - st.d).abs() < 320.).copied().collect();
         println!("{near:?}");
         assert_eq!(near.len(), 4);
+        let kit = Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
         for t in &near {
             // 텅레일의 자리는 네 레일 가운데 둘에서만 비운다.
             let half = rail_centre(c.line.train.gauge);
@@ -334,7 +336,7 @@ mod tests {
             assert_eq!(cut.as_flattened().iter().sum::<usize>(), 6, "{t:?} {cut:?}");
 
             let (a, z) = (t.start - 30., t.start + 30.);
-            let mut model = track_beside(&c, &KIT, a, z, None).model;
+            let mut model = track_beside(&c, &kit, a, z, None).model;
             let mut motion = TongueMotion::new(&c, a, z, &model).unwrap();
             assert_eq!(motion.tongues.len(), 1);
             let mut open = |position: f64, time: f64| {
