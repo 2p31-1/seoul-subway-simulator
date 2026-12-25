@@ -9,7 +9,7 @@
 //! 19802 of Yeoju; 19767 and 19768 of Gyeonggi Gwangju; 19790 and 23696 of
 //! Bubal; for the Suin line 19043 and 34427 of Wolgot, 18703 of Soraepogu, 34424
 //! of Incheonnonhyeon, 34420 and 38967 of Yeonsu, 32227 of Songdo, 26497 of
-//! Darwol and 42903 of Sari). Everything lies in map metres, whichever train one came with.
+//! Darwol 42903 of Sari, and 25256 and 34421 of Namdong Induspark). Everything lies in map metres, whichever train one came with.
 use crate::canvas::{Ink, Pen, canvas_map, css, hex};
 use crate::geom::*;
 use crate::js;
@@ -51,6 +51,9 @@ enum Kind {
     Rose,
     /// Dark slabs crossed by pale bands: Sejongdaewangneung.
     Slate,
+    /// Terracotta blocks between crossing bands of grey-brown ones: Namdong
+    /// Induspark (25256, 25257 and 34421).
+    Brick,
 }
 impl Kind {
     /// Height over the terrain. Carriageways of the streets lie at 19 cm.
@@ -74,6 +77,7 @@ impl Kind {
             Kind::Pale => "Plaza pale blocks",
             Kind::Rose => "Plaza rose blocks",
             Kind::Slate => "Plaza slate slabs",
+            Kind::Brick => "Plaza brick blocks",
         }
     }
     fn material(self) -> Mat {
@@ -87,6 +91,7 @@ impl Kind {
             Kind::Pale => mat("Plaza pale blocks"),
             Kind::Rose => mat("Plaza rose blocks"),
             Kind::Slate => mat("Plaza slate slabs"),
+            Kind::Brick => mat("Plaza brick blocks"),
         }
     }
     /// Metres on one picture.
@@ -161,6 +166,10 @@ impl Kind {
             Kind::Rose => blocks(p, m, [0.2, 0.1], 0x8d807b, |u, _| {
                 // A grey band half a metre wide in every four.
                 if u > 3.4 { pick(&[0x8f8d8a, 0x989591, 0x868482]) } else { pick(&[0xb39a91, 0xbaa39b, 0xab928a, 0xb8a29a]) }
+            }),
+            // Along the map, so that the bands cross askew before the station.
+            Kind::Brick => blocks(p, m, [0.2, 0.1], 0x86695a, |u, v| {
+                if u % 2. > 1.6 || v % 2. > 1.6 { pick(&[0x857971, 0x7d726b, 0x8c8078]) } else { pick(&[0xb9876c, 0xc18f74, 0xb07e64, 0xbd8a68]) }
             }),
             Kind::Ochre => blocks(p, m, [0.2, 0.1], 0x857769, |u, v| {
                 let far = js::abs(v - 2.) + js::abs(u - 2.) * 0.35;
