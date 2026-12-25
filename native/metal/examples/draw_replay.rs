@@ -14,6 +14,9 @@ mod cars;
 #[allow(dead_code)]
 #[path = "../src/render/web/shaders/skins.rs"]
 mod skins;
+#[allow(dead_code)]
+#[path = "../src/render/web/shaders/trains.rs"]
+mod trains;
 
 use serde::Deserialize;
 use std::{collections::HashMap, path::Path};

@@ -312,7 +312,7 @@ fn exterior_identity(c: &Pen, spec: &TrainSpec, destination: &str, service: &str
         });
     }
     draw(c, A.destination, css("#080d14"), |w, h| {
-        if (code == "K3" || code == "K4") && !train.is_empty() {
+        if matches!(code, "K3" | "K4" | "KeX") && !train.is_empty() {
             text(c, destination, 242., 98., 131., colors[0], 680., 455.);
             text(c, &train, 622., 98., 110., colors[1], 590., 249.);
         } else {
