@@ -37,7 +37,7 @@ const RIM: f64 = 54.;
 const MOUTH: f64 = 0.5;
 const TOP: f64 = 62.;
 
-/// The tiles that hold the dome and the lattice are the same.
+/// The dome and the lattice are drawn together, with the tile of the dome.
 pub fn dome_tile(tile: (i32, i32)) -> bool {
     tile == ((CENTRE[0] / 176.).floor() as i32, (CENTRE[1] / 176.).floor() as i32)
 }
