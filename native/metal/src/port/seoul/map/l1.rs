@@ -1140,8 +1140,9 @@ pub fn to_seoksu(names: &[&str], forward: &mut Legs) {
 }
 /// 하행 완행과 본선 하행, 본선의 두 선로가 4 m보다 가까운 곳을 벌린다. OSM은 금천구청 남쪽에서 3 m로 적지만
 /// 나란히 달리는 차의 폭이 3.1 m라 실제로는 그럴 수 없다. 꺾이지 않게 둥글게 넘어간다.
+/// 광명셔틀은 간격이 4.14 m인 자리에서 본선 하행을 달리므로, 거기는 2 cm 안에서 지도의 자리에 둔다.
 fn apart([a, b, up]: [f64; 3]) -> [f64; 3] {
-    let least = |x: f64| (x + LEAST + js::hypot(&[x - LEAST, 0.5])) / 2.;
+    let least = |x: f64| (x + LEAST + js::hypot(&[x - LEAST, 0.15])) / 2.;
     let (middle, half) = ((a + b) / 2., least(b - a) / 2.);
     [least(middle - half), middle + half, up]
 }
