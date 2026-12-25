@@ -171,6 +171,7 @@ impl Lobby<'_> {
         self.hall();
         self.waiting_room();
         self.side_door(ground);
+        self.korail_rear(ground);
     }
 
     /// 지붕과 처마, 뒷벽, 위층의 밑면과 기둥, 홈통.
@@ -296,6 +297,33 @@ impl Lobby<'_> {
         }
         self.box_(Mat::BASE, [t0 + 0.5, t1 - 0.5], [x1 - 0.7, x1 - 0.2], [0.38, 0.45], 0x4b4d50);
         self.box_(Mat::LAMP, [mid - 1.2, mid + 1.2], [x0 + 1.1, x0 + 1.4], [high - 0.05, high - 0.02], 0xf4f8ff);
+    }
+
+    /// 경춘선 역사의 뒤쪽 몸채. 정면 쪽 몸채(houses.rs)와는 고가 밑에서 떨어져 있다.
+    /// 흰 판과 위쪽의 파란 띠창, 짙은 지붕은 45526, 자리는 지도의 역사 윤곽을 따랐다.
+    fn korail_rear(&self, ground: f64) {
+        let (t0, t1) = (FAR + 0.05, FAR + 20.);
+        let (x0, x1) = (8., 30.);
+        let (top, low) = (ground + 15.2, ground + 12.4);
+        self.box_(Mat::BASE, [t0, t1], [x0, x1], [ground, top], 0xe3e5e8);
+        for y in js::upto(ground + 1.2, low - 0.4, 1.2) {
+            self.box_(Mat::BASE, [t0 - 0.01, t1 + 0.01], [x0 - 0.01, x1 + 0.01], [y, y + 0.025], 0xb9bdc1);
+        }
+        // 띠창은 기둥 사이마다 끊긴다. 아래층에는 창 하나가 보인다.
+        for k in [0., 1., 2.] {
+            let x = x0 + 1. + 7. * k;
+            self.box_(Mat::GLASS, [t0 - 0.05, t0], [x, x + 6.], [low, top - 0.5], 0x44688f);
+            for i in js::through(0., 4., 1.) {
+                self.rod([t0 - 0.06, x + 1.5 * i, low], [t0 - 0.06, x + 1.5 * i, top - 0.5], 0.035, 0xc3c7cb);
+            }
+        }
+        for k in [0., 1., 2.] {
+            let t = t0 + 0.9 + 6.3 * k;
+            self.box_(Mat::GLASS, [t, t + 5.4], [x1, x1 + 0.05], [low, top - 0.5], 0x44688f);
+        }
+        self.box_(Mat::GLASS, [t0 - 0.05, t0], [16., 20.4], [ground + 5.8, ground + 8.2], 0x44688f);
+        // 처마가 넓은 지붕.
+        self.box_(Mat::BASE, [t0 - 1.6, t1 + 0.6], [x0 - 1.2, x1 + 1.6], [top, top + 0.8], 0x55504e);
     }
 
     /// 승강장 건물과 만나는 모서리의 옆면, 옆문과 바깥 계단.
