@@ -4742,6 +4742,10 @@
 {"id": "under-changdong-air", "route": "K1", "dir": 1, "station": "창동", "view": "free", "world": [6116.4, 74.2, -9440.6, 6177.7, 27.7, -9500.7], "fov": 55, "tags": ["roads", "under"], "note": "창동지하차도의 위"},
 {"id": "under-galwol", "route": "K1", "dir": 1, "station": "남영", "view": "free", "world": [-672.5, 27.3, 2342.1, -627.1, 22.1, 2335.1], "fov": 55, "tags": ["roads", "under"], "note": "갈월동지하차도 어귀"},
 {"id": "under-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [384.0, 29.0, 5346.0, 430.0, 21.6, 5346.0], "fov": 55, "tags": ["roads", "under"], "note": "이촌로 지하차도 어귀"},
-{"id": "under-jeungsan", "route": "Kc", "dir": 1, "station": "디지털미디어시티", "view": "free", "world": [-6700.3, 19.2, -1216.6, -6732.8, 13.4, -1177.4], "fov": 55, "tags": ["roads", "under"], "note": "증산지하차도 어귀"}
+{"id": "under-jeungsan", "route": "Kc", "dir": 1, "station": "디지털미디어시티", "view": "free", "world": [-6700.3, 19.2, -1216.6, -6732.8, 13.4, -1177.4], "fov": 55, "tags": ["roads", "under"], "note": "증산지하차도 어귀"},
+  {"id": "inc-st-seobinggo-up", "route": "Kc", "dir": 1, "station": "서빙고", "view": "free", "spot": [77, -4.5, 2.74], "yaw": 0, "pitch": 14, "fov": 70, "tags": ["inc", "korail"], "note": "서빙고 육교 계단: 층계참 바닥이 계단을 덮지 않는지"},
+  {"id": "inc-st-seobinggo-top", "route": "Kc", "dir": 1, "station": "서빙고", "view": "free", "spot": [101, -4.5, 8.8], "yaw": 180, "pitch": -12, "fov": 70, "tags": ["inc", "korail"], "note": "서빙고 층계참에서 내려다봄"},
+  {"id": "inc-st-eungbong-up", "route": "Kc", "dir": 1, "station": "응봉", "view": "free", "spot": [67, -4.5, 2.74], "yaw": 0, "pitch": 14, "fov": 70, "tags": ["inc", "korail"], "note": "응봉 에스컬레이터와 층계참"},
+  {"id": "inc-st-oksu-up", "route": "Kc", "dir": 1, "station": "옥수", "view": "free", "spot": [-24, -5.6, 2.74], "yaw": 0, "pitch": 14, "fov": 70, "tags": ["inc", "korail"], "note": "옥수 계단: 환승 통로 바닥이 계단을 덮지 않는지"}
 ]
 }
