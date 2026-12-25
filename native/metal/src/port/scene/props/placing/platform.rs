@@ -1,13 +1,17 @@
 //! Small things of the platforms that photographs show and the station files
 //! did not have. The stations ask here whether to place them.
 
+pub(crate) mod arex;
 pub(crate) mod ends;
 pub(crate) mod ends_arex;
 pub(crate) mod ends_metro;
+pub(crate) mod ends_light;
 pub(crate) mod ends_more;
 mod more;
 mod more_b;
 mod speakers;
+#[cfg(test)]
+mod both_ways;
 #[cfg(test)]
 pub(crate) mod clear;
 #[cfg(test)]
@@ -454,13 +458,17 @@ pub(crate) fn island_vendors(b: &Batch, stop: &str, d: f64, x: f64, f: f64, s: f
 /// machines are ahead of the stairs or before the waiting room that way. One
 /// between the tracks is counted from the start of the line, an estimate.
 /// `alone` if the station has no other platform.
+/// A platform with a wall is counted the same way where each direction has a
+/// model of its own. Elsewhere both see the one drawn for the first course.
 pub(crate) fn along(c: &Course, st: &Platform, [left, right]: [f64; 2], fence: f64, alone: bool) -> f64 {
     let one = alone && matches!(&*st.stop.code, "K117" | "K138" | "K209");
-    if bare() || fence != 0. && !one {
+    if bare() || fence != 0. && !one && crate::seoul::map::moved(&c.line.code) {
         return 1.;
     }
     #[cfg(test)]
-    clear::island([left, right]);
+    if fence == 0. || one {
+        clear::island([left, right]);
+    }
     let middle = gap_at(c, st.d) / 2.;
     let way = if one || left < middle && right > middle {
         c.dir

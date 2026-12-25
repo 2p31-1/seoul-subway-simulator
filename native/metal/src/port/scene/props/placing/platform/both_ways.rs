@@ -1,0 +1,183 @@
+//! Lines whose two directions have a model of their own at each station: the
+//! same things have to stand on the same ground in both.
+use super::clear::{Drawn, drawn};
+use super::{PLACED, fit, shop, vending};
+use crate::course::{Course, Platform};
+use crate::js;
+use crate::lines::Network;
+use crate::material::Surfaces;
+use crate::scene::lane_station::on_map;
+use crate::scene::other_lines::partners;
+use crate::scene::platform_access::below_concourse;
+use crate::scene::station::Station;
+use crate::scene::stations::gyeongin_halls::form_of;
+use crate::scene::way::gap_at;
+use crate::seoul::network::{Database, departure, seoul_network};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+fn courses(db: &Arc<Database>, line: &str) -> [Arc<Course>; 2] {
+    [1., -1.].map(|dir| {
+        let start = if dir > 0. || line == "K2" { 0 } else { db.route(line).stops.len() - 1 };
+        let (plan, tracks) = departure(db, line, start, dir, None, None);
+        Arc::new(Course::new(&plan.line, dir, &tracks))
+    })
+}
+/// The course a station is drawn on. The lane of a pair counts as its own.
+fn home(c: &Arc<Course>, st: &Platform) -> String {
+    let stand = on_map(c, st);
+    let c = stand.as_ref().map_or(c, |s| &s.home.course);
+    let lane = if c.track.lane.is_some() { " lane" } else { "" };
+    format!("{} {:+}{lane}", c.line.code, c.dir)
+}
+
+/// A list to read: `cargo test … where_each_station_is_drawn -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn where_each_station_is_drawn() {
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    // The models of one station, over all the lines that call there.
+    let mut models: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for line in seoul_network(&db).iter() {
+        let [down, up] = courses(&db, &line.code);
+        for st in &down.stations {
+            let key = format!("{} {}", st.stop.code, st.stop.name);
+            // The stations of the Eungam loop are on the way once or twice.
+            let back = up.stations.iter().filter(|s| s.stop.code == st.stop.code && s.stop.name == st.stop.name);
+            let one = home(&down, st);
+            let two: BTreeSet<String> = back.map(|s| home(&up, s)).collect();
+            let both = two.contains(&one);
+            let two: Vec<_> = two.into_iter().collect();
+            let beside: BTreeSet<_> = partners(&down, &st.stop.name).iter().map(|(o, _)| o.line.code.clone()).collect();
+            let absent = if st.absent { ", no platform" } else { "" };
+            println!("{}\t{key}\t{}\t{one} | {}\tbeside {beside:?}{absent}", line.code, if both { "shared" } else { "apart" }, two.join(", "));
+            models.entry(key).or_default().extend(two.into_iter().chain([one]));
+        }
+    }
+    println!("\nstations with more than one model:");
+    for (key, list) in models.iter().filter(|(_, list)| list.len() > 1) {
+        println!("{key}\t{}", list.iter().cloned().collect::<Vec<_>>().join(", "));
+    }
+}
+
+type Seen = (&'static str, f64, f64);
+/// Metres from the middle of the station towards the end of the line, and across.
+fn ground(c: &Course, st: &Platform, d: f64, x: f64) -> [f64; 2] {
+    [(d - st.d) * c.dir, (x - gap_at(c, st.d) / 2.) * c.layout_sign(d) * c.dir]
+}
+/// The things of the tables, and the machines drawn as boxes of `vendors`.
+fn things(c: &Arc<Course>, st: &Platform, kit: &Arc<Surfaces>, net: &Network) -> Vec<Seen> {
+    PLACED.with_borrow_mut(Vec::clear);
+    drop(drawn());
+    drop(Station::new(c, kit, st, net));
+    let Some(Drawn { c, st, boxes, things, .. }) = drawn() else { return vec![] };
+    let kinds = ["vending", "shop", "basket", "phone", "stop", "hydrant", "bottle"];
+    let near = |a: f64, b: f64| js::abs(a - b) < 0.001;
+    let machines = boxes.iter().filter(|b| near(b.w, 0.78) && near(b.h, 1.84) && near(b.l, 1.14)).map(|b| ("machine", b.d, b.x));
+    let listed = things.iter().filter(|t| kinds.contains(&t.0)).copied();
+    let on_ground = |(name, d, x): Seen| {
+        let [u, v] = ground(&c, &st, d, x);
+        (name, u, v)
+    };
+    listed.chain(machines).map(on_ground).collect()
+}
+/// Side platforms, and Ichon, whose machines stand by the walls below ground.
+#[test]
+fn the_things_by_the_walls_stand_still() {
+    // The two tracks are surveyed apart, and a machine keeps clear of the posters.
+    const ALONG: f64 = 5.;
+    const ACROSS: f64 = 1.5;
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let kit = Surfaces::open();
+    let (mut compared, mut moved, mut ichon) = (0, vec![], 0);
+    for line in ["K1", "K1S", "K4", "Kd"] {
+        let [down, up] = courses(&db, line);
+        for st in &down.stations {
+            let code = &*st.stop.code;
+            let side = |s: &Platform| s.outside && s.layout.as_deref() == Some("side");
+            let Some(back) = up.stations.iter().find(|s| s.stop.code == st.stop.code) else { continue };
+            let known = fit(line, code).is_some() || vending(line, code).is_some() || shop(code).is_some();
+            if code != "430" && !(known && side(st) && side(back)) {
+                continue;
+            }
+            let [one, two] = [(&down, st), (&up, back)].map(|(c, st)| things(c, st, &kit, &net));
+            compared += one.len();
+            if code == "430" {
+                ichon += one.len().min(two.len());
+            }
+            for (here, there, way) in [(&one, &two, 1), (&two, &one, -1)] {
+                for t in here {
+                    let same = |o: &&Seen| o.0 == t.0 && js::abs(o.1 - t.1) < ALONG && js::abs(o.2 - t.2) < ACROSS;
+                    if !there.iter().any(|o| same(&o)) {
+                        moved.push(format!("{line} {code} {}: {} at {:.1}, {:.1} is seen from {way:+} only", st.stop.name, t.0, t.1, t.2));
+                    }
+                }
+            }
+        }
+    }
+    println!("{compared} things");
+    assert!(compared > 0 && ichon > 0, "{compared} things, {ichon} at Ichon");
+    assert!(moved.is_empty(), "{} moved: {moved:#?}", moved.len());
+}
+
+/// The stairs of `open_station::stairs` take 7.8 m on either side of the middle
+/// of the platform, and the strip before their foot ends at 9.07 m. They rise or
+/// fall the way the train goes, so their foot may be at either end. Nothing
+/// that is sold or stored stands within two metres of that strip, at whichever
+/// end it is.
+#[test]
+fn nothing_is_sold_before_the_stairs() {
+    const ROOM: f64 = 11.07;
+    // Stairs and rows of their own, which count along the line already.
+    const OWN: [&str; 7] = ["136", "139", "140", "141", "142", "161", "P149"];
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let kit = Surfaces::open();
+    let mut nearest: BTreeMap<String, f64> = BTreeMap::new();
+    let mut close = vec![];
+    for line in ["K1", "K1S", "K1D", "K4", "Kd"] {
+        for c in courses(&db, line) {
+            for st in &c.stations {
+                let code = &*st.stop.code;
+                // The flights of a hall over the tracks stand still already.
+                let hall = line.starts_with("K1") && !below_concourse(st) && form_of(code).is_some_and(|form| form.hall.is_some());
+                if st.absent || hall || OWN.contains(&code) || &*st.stop.name == "금정" || !st.outside && code != "430" {
+                    continue;
+                }
+                PLACED.with_borrow_mut(Vec::clear);
+                drop(drawn());
+                drop(Station::new(&c, &kit, st, &net));
+                let Some(Drawn { st, boxes, .. }) = drawn() else { continue };
+                for b in &boxes {
+                    let near = |a: f64, b: f64| js::abs(a - b) < 0.001;
+                    let sized = |w: f64, h: f64, l: f64| near(b.w, w) && near(b.h, h) && (l == 0. || near(b.l, l));
+                    let what = if sized(0.78, 1.84, 1.14) || sized(0.8, 1.84, 1.12) {
+                        "machine"
+                    } else if sized(0.04, 2.14, 0.) {
+                        "booth"
+                    } else if sized(2., 0.14, 3.4) {
+                        "shop"
+                    } else if sized(0.56, 1.95, 0.92) {
+                        "locker"
+                    } else {
+                        continue;
+                    };
+                    let free = js::abs(b.d - st.d) - b.l / 2.;
+                    let least = nearest.entry(format!("{line} {} {} {what}", st.stop.code, st.stop.name)).or_insert(f64::INFINITY);
+                    *least = js::min(*least, free);
+                    if free < ROOM {
+                        close.push(format!("{line} {:+} {} {}: {what} at {:.1}", c.dir, st.stop.code, st.stop.name, b.d - st.d));
+                    }
+                }
+            }
+        }
+    }
+    for (thing, free) in &nearest {
+        println!("{thing}: {free:.1} m from the middle of the stairs");
+    }
+    for code in ["100", "412", "430", "450", "455"] {
+        assert!(nearest.keys().any(|k| k.split(' ').nth(1) == Some(code)), "nothing seen at {code}");
+    }
+    assert!(close.is_empty(), "{} too close: {close:#?}", close.len());
+}

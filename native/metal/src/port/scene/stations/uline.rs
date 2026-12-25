@@ -8,7 +8,7 @@ use crate::material::{Mat, mat};
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
-use crate::scene::platform_finish::toned_way;
+use super::uline_ways::way_to_stairs;
 use crate::scene::verge::verge_land;
 use std::sync::Arc;
 
@@ -427,9 +427,10 @@ pub fn reversed(p: &[ProfilePoint]) -> Vec<ProfilePoint> {
     p.iter().rev().copied().collect()
 }
 /// Tactile pads and dark stones behind the warning strip at each door. `width`
-/// is the depth of the platform and `well` the middle of its stairs.
+/// is the depth of the platform and `well` the middle of its stairs, which go
+/// down the way `foot`.
 #[allow(clippy::too_many_arguments)]
-pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: f64, well: Option<f64>) {
+pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: f64, well: Option<f64>, foot: f64) {
     let h = f + 0.018;
     let near = edge + s * 0.95;
     let far = edge + s * 1.25;
@@ -481,7 +482,7 @@ pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: 
     // The second row of studs lies at one door only, where the ribbed slabs to
     // the stairs begin (36423, 36441). The other doors have the stones alone
     // (29351, 29339).
-    if let Some(door) = well.and_then(|well| toned_way(b, doors, far, edge + s * (width - 1.62), well - 7.52, f, 0xffffff)) {
+    if let Some(door) = well.and_then(|well| way_to_stairs(b, doors, [far, edge + s * (width - 1.62)], well, foot, f)) {
         b.sweep(Mat::BUMPS, door - 0.75, door + 0.75, &[P(near, h), P(far, h)], 0xffffff, 0.3, 2.);
     }
     for &d in doors {
@@ -503,15 +504,16 @@ pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: 
 
 /// Panelled lift shaft past the head of the stairs, with its glass door on the
 /// stair side (photographs 29353, 44713 and 6774). Its depth is an estimate.
-pub fn u_line_lift(b: &Batch, d: f64, x: f64, out: f64, f: f64) {
+pub fn u_line_lift(b: &Batch, d: f64, x: f64, out: f64, f: f64, way: f64) {
     let (wide, deep, top) = (2.2, 2.4, 5.2);
     let q = x - out;
-    let near = d - deep / 2.;
+    // The doors look at the foot of the stairs.
+    let near = d - way * deep / 2.;
     b.box_(Mat::BASE, d, q, (f + top) / 2., wide, top - f, deep, 0xcfd5db);
     b.box_(Mat::STEEL, d, q, f + 0.07, wide + 0.03, 0.14, deep + 0.03, 0x868b91);
     // Panel joints on the three faces seen from the platform.
     for y in js::upto(f + 0.9, top - 0.2, 0.86) {
-        b.box_(Mat::PAINT, near - 0.004, q, y, wide, 0.016, 0.012, 0x8a939b);
+        b.box_(Mat::PAINT, near - way * 0.004, q, y, wide, 0.016, 0.012, 0x8a939b);
         b.box_(Mat::PAINT, d, q - out * (wide / 2. + 0.004), y, 0.012, 0.016, deep, 0x8a939b);
     }
     b.box_(
@@ -525,10 +527,10 @@ pub fn u_line_lift(b: &Batch, d: f64, x: f64, out: f64, f: f64) {
         0x8a939b,
     );
     let door = q + out * 0.4;
-    b.box_(Mat::STEEL, near - 0.03, door, f + 1.1, 1.24, 2.2, 0.08, 0xc4c9cc);
-    b.box_(Mat::GLASS, near - 0.075, door, f + 1.05, 0.98, 2.02, 0.02, 0x39454c);
-    b.box_(Mat::STEEL, near - 0.09, door, f + 1.05, 0.03, 2.02, 0.02, 0xb5bbbe);
-    b.box_(Mat::STEEL, near - 0.02, door - out * 0.86, f + 1.08, 0.15, 0.34, 0.04, 0xb5bbbe);
+    b.box_(Mat::STEEL, near - way * 0.03, door, f + 1.1, 1.24, 2.2, 0.08, 0xc4c9cc);
+    b.box_(Mat::GLASS, near - way * 0.075, door, f + 1.05, 0.98, 2.02, 0.02, 0x39454c);
+    b.box_(Mat::STEEL, near - way * 0.09, door, f + 1.05, 0.03, 2.02, 0.02, 0xb5bbbe);
+    b.box_(Mat::STEEL, near - way * 0.02, door - out * 0.86, f + 1.08, 0.15, 0.34, 0.04, 0xb5bbbe);
 }
 
 /// Train display on two black rods over the passage by the doors.

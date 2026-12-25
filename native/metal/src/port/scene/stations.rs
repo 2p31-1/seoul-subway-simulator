@@ -240,6 +240,7 @@ pub mod sinnae;
 pub mod ui;
 pub mod uline;
 pub mod uline_street;
+pub mod uline_ways;
 pub mod ui_tunnel;
 pub mod canopies;
 pub mod platform_backs;

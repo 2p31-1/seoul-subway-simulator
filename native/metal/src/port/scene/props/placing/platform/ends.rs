@@ -88,7 +88,8 @@ pub(crate) fn span(c: &Course, st: &Platform) -> Option<[f64; 2]> {
 pub(crate) fn dress(b: &Batch, st: &Platform, screened: &[f64], platforms: &[[f64; 2]], ends: [f64; 2], floor: f64) {
     let shut = closing(&b.course, st);
     let stop = stop_on_screens(&b.course, st);
-    if shut.is_none() && !stop {
+    let light = ends_light::look(&b.course.line.code, &st.stop.code);
+    if shut.is_none() && !stop && light.is_none() {
         return;
     }
     // Each edge once, with the way from it onto its platform.
@@ -104,6 +105,15 @@ pub(crate) fn dress(b: &Batch, st: &Platform, screened: &[f64], platforms: &[[f6
         };
         if !faces.iter().any(|f| js::abs(f[0] - edge) < 0.05) {
             faces.push([edge, s]);
+        }
+    }
+    if let Some(look) = light {
+        for &[edge, s] in &faces {
+            let wide = platforms.iter().filter(|p| js::abs(p[0] - edge) < 0.05 || js::abs(p[1] - edge) < 0.05).map(|p| p[1] - p[0]);
+            let wide = js::max_of(wide);
+            for (way, end) in [(-1., ends[0]), (1., ends[1])] {
+                ends_light::corner(b, st, look, [edge, s], wide, way, end, floor);
+            }
         }
     }
     if let Some(shut) = shut {

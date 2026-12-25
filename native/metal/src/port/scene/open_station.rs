@@ -23,7 +23,7 @@ use super::jayang::jayang_station;
 use super::konkuk::{konkuk, konkuk_access, konkuk_doors, konkuk_hall, konkuk_roof, konkuk_side};
 use super::namwirye::namwirye_station;
 use super::oksu_station::oksu_station;
-use super::platform_access::{below_concourse, boarded, level_gates, pierce, served, stairwell, underpass_end, underpass_steps, Well};
+use super::platform_access::{below_concourse, boarded, level_gates, pierce, served, stairwell, underpass_end, underpass_steps, underpass_steps_facing, STAIR_HALF, Well};
 use super::rail_ground::rail_foot;
 use super::signs::{SignKey, Signs};
 use super::sindorim::sindorim_station;
@@ -59,6 +59,7 @@ use super::stations::line34_props::{platform_lift, post_stripes, wall_locker, wa
 use super::props::placing::platform as fittings;
 use super::stations::refuge_walls::refuge_wall;
 use super::stations::uline_hall::plan_uline_hall;
+use super::stations::uline_ways;
 use super::stations::dark_slabs::dark_slabs;
 use super::stations::rear_fences::rear_fence;
 use super::stations::well_screen::{screened, well_screen};
@@ -1468,6 +1469,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             if fittings::end_gate(b, &st.stop.code, end, js::sign(end - (a + z) / 2.), [left, right], f) {
                 continue;
             }
+            if fittings::ends_light::walled(b, &st.stop.code, end, js::sign(end - (a + z) / 2.), [left, right], f) {
+                continue;
+            }
             for j in js::upto(0., 4., 1.) {
                 b.box_(Mat::STEEL, end, center, f + 0.19 + j * 0.31, w, 0.04, 0.04, 0x899197);
             }
@@ -2384,7 +2388,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
             let (route, code) = key;
             // The same place on the ground from either direction.
-            let bay = if c.dir > 0. { i } else { bays - 2. - i };
+            let bay = if count * c.dir > 0. { i } else { bays - 2. - i };
             if fence != 0. && bay == 4. && key == ("K4", "431") {
                 platform_lift(b, mid, center, f, h - 0.2, c.dir);
                 continue;
@@ -2400,7 +2404,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 fittings::vendors_along(b, mid, center, f, front, &[0xe0dcae], false, count);
             }
             if uline && !vended {
-                vendors(b, mid + 0.62, (if fence < 0. { left } else { right }) - fence * 0.55, f, -fence, &VENDORS[..1], false);
+                // The lift stands beyond the foot of the stairs, the machine before it.
+                let way = uline_ways::foot(c, st);
+                let sold = uline_ways::machine(c, st, mid);
+                vendors(b, sold + 0.62, (if fence < 0. { left } else { right }) - fence * 0.55, f, -fence, &VENDORS[..1], false);
                 vended = true;
                 let wall = if fence < 0. { left } else { right };
                 // Seats against the wall beyond each end of the stairs.
@@ -2408,9 +2415,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     bench(at, wall - fence * 0.95, fence);
                 }
                 if !level {
-                    u_line_lift(b, st.d + 10.9, well_centre(c, st, left, right), fence, f);
+                    u_line_lift(b, st.d + way * uline_ways::LIFT, well_centre(c, st, left, right), fence, f, way);
                 }
-                u_line_board(b, st.d + 3.4, wall - fence * 3.6, f);
+                u_line_board(b, st.d + way * uline_ways::BOARD, wall - fence * 3.6, f);
             }
             // U Line stations are named on the columns and door heads only.
             let ribbon = window_strip(route, code).filter(|_| fence != 0.);
@@ -2837,54 +2844,61 @@ pub(super) fn lay_deck(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f6
 }
 
 // Clear panes between flat steel posts under one thick polished rail.
-fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out: f64) {
+// The flight goes down the way `s`.
+#[allow(clippy::too_many_arguments)]
+fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out: f64, s: f64) {
     let inner = x - out * 1.09;
     let wall = x + out * 1.09;
-    underpass_steps(b, d, x, f);
-    b.box_(Mat::BUMPS, d - 7.32, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
+    underpass_steps_facing(b, d, x, f, s, STAIR_HALF);
+    b.box_(Mat::BUMPS, d - s * 7.32, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
     for q in [inner, wall] {
         b.box_(Mat::GRANITE, d, q, f + 0.05, 0.16, 0.1, 14.1, 0xb6b7b6);
     }
     b.box_(Mat::GLASS, d, inner, f + 0.56, 0.02, 0.78, 13.9, 0xb9cfca);
-    b.box_(Mat::GLASS, d + 7., x, f + 0.56, 2.18, 0.78, 0.02, 0xb9cfca);
+    b.box_(Mat::GLASS, d + s * 7., x, f + 0.56, 2.18, 0.78, 0.02, 0xb9cfca);
     // Brownish posts, clear panes and a frosted green one in every third bay
     // (29345, 29349, 29353).
     for i in js::range_to(0., 10.) {
-        let u = d + (i / 5. - 1.) * 7.;
+        let u = d + s * (i / 5. - 1.) * 7.;
         b.box_(Mat::STEEL, u, inner, f + 0.56, 0.09, 0.94, 0.03, 0x9a7d66);
         if i < 10. && i % 3. == 0. {
-            b.box_(Mat::BASE, u + 0.7, inner, f + 0.56, 0.026, 0.78, 0.92, 0xb9d2c1);
+            b.box_(Mat::BASE, u + s * 0.7, inner, f + 0.56, 0.026, 0.78, 0.92, 0xb9d2c1);
         }
     }
     for o in [0., 1.09, 2.18] {
-        b.box_(Mat::STEEL, d + 7., inner + out * o, f + 0.56, 0.03, 0.94, 0.09, 0x9a7d66);
+        b.box_(Mat::STEEL, d + s * 7., inner + out * o, f + 0.56, 0.03, 0.94, 0.09, 0x9a7d66);
     }
-    b.pipe(Mat::CHROME, d - 7.25, d + 7., inner, f + 1.05, 0.045, 0xdfe2e3);
-    b.rod(Mat::CHROME, b.coord(d + 7., inner, f + 1.05), b.coord(d + 7., wall, f + 1.05), 0.045, 0xdfe2e3, 0.);
+    b.pipe(Mat::CHROME, d - if s > 0. { 7.25 } else { 7. }, d + if s > 0. { 7. } else { 7.25 }, inner, f + 1.05, 0.045, 0xdfe2e3);
+    b.rod(Mat::CHROME, b.coord(d + s * 7., inner, f + 1.05), b.coord(d + s * 7., wall, f + 1.05), 0.045, 0xdfe2e3, 0.);
     // The thick rail turns back at the head of the flight and runs down it
     // (29349, 29355); the wall has a thin one.
     let bend = [(-7.25, 0., 1.05), (-7.36, 0.05, 1.05), (-7.4, 0.14, 1.04), (-7.34, 0.23, 1.02), (-7.2, 0.27, 0.96), (-1.25, 0.27, -1.95)];
     for w in bend.windows(2) {
-        let [p, q] = [w[0], w[1]].map(|(u, o, h)| b.coord(d + u, inner + out * o, f + h));
+        let [p, q] = [w[0], w[1]].map(|(u, o, h)| b.coord(d + s * u, inner + out * o, f + h));
         b.rod(Mat::CHROME, p, q, 0.045, 0xdfe2e3, 0.);
     }
-    b.box_(Mat::STEEL, d - 7.2, inner + out * 0.27, f + 0.47, 0.09, 0.94, 0.03, 0x9a7d66);
+    b.box_(Mat::STEEL, d - s * 7.2, inner + out * 0.27, f + 0.47, 0.09, 0.94, 0.03, 0x9a7d66);
     let thin = wall - out * 0.1;
-    b.rod(Mat::CHROME, b.coord(d - 7., thin, f + 0.86), b.coord(d - 1.25, thin, f - 1.95), 0.022, 0xd3d7d8, 0.);
+    b.rod(Mat::CHROME, b.coord(d - s * 7., thin, f + 0.86), b.coord(d - s * 1.25, thin, f - 1.95), 0.022, 0xd3d7d8, 0.);
     for o in [-0.8, 0.8] {
-        b.box_(Mat::STEEL, d - 7.15, x + o, (roof + f + 2.39) / 2., 0.047, roof - f - 2.39, 0.044, 0x34383c);
+        b.box_(Mat::STEEL, d - s * 7.15, x + o, (roof + f + 2.39) / 2., 0.047, roof - f - 2.39, 0.044, 0x34383c);
     }
-    b.box_(Mat::RUBBER, d - 7.15, x, f + 2.39, 2.35, 0.57, 0.19, 0x141e26);
-    b.face(labels.exit, d - 7.25, x, f + 2.39, 2.28, 0.535, 0., WHITE, 0.);
+    b.box_(Mat::RUBBER, d - s * 7.15, x, f + 2.39, 2.35, 0.57, 0.19, 0x141e26);
+    b.face(labels.exit, d - s * 7.25, x, f + 2.39, 2.28, 0.535, if s > 0. { 0. } else { PI }, WHITE, 0.);
 }
 
 pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, hub: bool, roof: f64, d: f64) {
     if u_line_hall(&b.course.line.code, &st.stop.code) && below_concourse(st) {
+        let way = uline_ways::foot(&b.course, st);
         if let Some(hall) = station_hall(&b.course, st) {
-            underpass_end(b, d, x, f, true);
-            b.box_(Mat::GRANITE, d + 7.08, x, hall.y - 0.066, 2.2, 0.132, 0.24, 0xb7b7b2);
+            if way > 0. {
+                underpass_end(b, d, x, f, true);
+            } else {
+                uline_ways::turned_end(b, d, x, f);
+            }
+            b.box_(Mat::GRANITE, d + way * 7.08, x, hall.y - 0.066, 2.2, 0.132, 0.24, 0xb7b7b2);
         }
-        return glass_well(b, d, x, f, labels, roof, if x > gap_at(&b.course, st.d) / 2. { 1. } else { -1. });
+        return glass_well(b, d, x, f, labels, roof, if x > gap_at(&b.course, st.d) / 2. { 1. } else { -1. }, way);
     }
     if below_concourse(st) {
         let maglev = maglev_stop(&b.course, st);

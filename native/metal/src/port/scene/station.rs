@@ -94,6 +94,7 @@ use super::stations::tower_cooler::{cooler_beside, tower_cooler};
 use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, ui_stairs};
 use super::stations::canopies::vendors;
 use super::stations::uline::{u_line_hall, u_line_marks, u_line_seats};
+use super::stations::uline_ways;
 use super::stations::jongno_posts::jongno_posts;
 use super::stations::wall_patterns::{paint_wall, wall_pattern, WallFace, WallPattern};
 use super::stop_guide::fit_stop_guide;
@@ -2458,7 +2459,7 @@ impl Core {
                 if u_line_hall(&self.c.line.code, &st.stop.code) {
                     let depth = js::max_of(self.aprons.borrow().iter().map(|p| if s > 0. { p.right - edge_x } else { edge_x - p.left }));
                     let well = below_concourse(st).then(|| platform_access(&self.c, st));
-                    u_line_marks(b, positions, edge_x, s, f, depth, well);
+                    u_line_marks(b, positions, edge_x, s, f, depth, well, uline_ways::foot(&self.c, st));
                 }
                 if self.fit.is_none() && forest {
                     for &d in positions {
@@ -3661,7 +3662,8 @@ impl Core {
         let (line, stop) = (&*self.c.line.code, &*self.st.stop.code);
         let (paint, near) = match stop {
             _ if line != "Kc" => match super::props::placing::platform::machines(line, stop) {
-                Some(found) => found,
+                // The same place on the ground from either direction.
+                Some((paint, near)) => (paint, near * self.c.dir),
                 None => return,
             },
             "K311" => ([0x9da3a7, 0x9da3a7], 38.),
