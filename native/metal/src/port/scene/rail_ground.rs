@@ -4,7 +4,7 @@ use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::stations::bridge_hall::under_hall_reach;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
-use super::stations::neighbour::{Neighbour, neighbour_roads};
+use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
@@ -856,6 +856,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
                 // Arguments are evaluated before the call, so the width is
                 // drawn before the tree uses the generator.
                 let width = 1.54 + rng.next();
+                let Some(width) = bush_beside(c, d, x, width) else { continue };
                 tree(b, p.x, p.y, p.z, height, &rng, width, true);
             } else {
                 let height = 0.18 + rng.next() * 0.35;
