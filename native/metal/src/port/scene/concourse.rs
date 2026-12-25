@@ -488,6 +488,8 @@ struct Paints {
     dado_top: Option<f64>,
     /// Deep pyramids in a concrete ceiling.
     coffer: bool,
+    /// The staff room has glass doors in steel frames.
+    pane: bool,
     /// Ceiling panels pressed with rings.
     boss: bool,
     /// Height of a barrel over the open area between the columns.
@@ -2518,6 +2520,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let door = z - 2.6;
     b.box_(Mat::STEEL, door, right - 0.03, y + 1.12, 0.06, 2.24, 1.86, 0x8a9296);
     for o in [-0.45, 0.45] {
+        if paint.pane {
+            // Frosted panes with pull bars (#36335, #37054, #38608, #38679).
+            b.box_(Mat::PAINT, door + o, right - 0.065, y + 1.09, 0.03, 1.96, 0.74, 0xb7c9c8);
+            for [u, h, tall, long] in [[-0.4, 1.05, 2.08, 0.06], [0.4, 1.05, 2.08, 0.06], [0., 0.07, 0.12, 0.74], [0., 2.05, 0.08, 0.74]] {
+                b.box_(Mat::STEEL, door + o + u, right - 0.07, y + h, 0.05, tall, long, 0xc2c6c8);
+            }
+            b.box_(Mat::CHROME, door + o * 0.27, right - 0.12, y + 1.1, 0.03, 0.62, 0.03, 0xd7dadb);
+            continue;
+        }
         b.box_(Mat::PAINT, door + o, right - 0.065, y + 1.05, 0.05, 2.08, 0.86, shades.door.unwrap_or(0x6d777c));
     }
     // The office beside the gates carries the name there.
