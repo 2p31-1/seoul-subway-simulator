@@ -644,6 +644,10 @@ fn camera(b: &Batch, d: f64, x: f64, y: f64, top: f64, way: f64) {
 pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) -> bool {
     let (door, plate) = match stop {
         _ if bare() => return false,
+        "K130" => {
+            low_wall(b, d, way, [left, right], floor);
+            return true;
+        }
         "K114" | "K119" | "120" => (true, true),
         "K126" => (true, false),
         "K124" | "114" => (false, true),
@@ -682,15 +686,28 @@ pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [
     }
     if plate {
         let [p, q] = spans[spans.len() - 1];
-        let (x, wide) = ((p + q) / 2., js::min(0.9, q - p - 0.2));
-        let high = wide * 0.7 / 0.9;
-        b.box_(Mat::PAINT, d - way * 0.04, x, floor + 0.68, wide, high, 0.012, 0xf1f1ee);
-        if !WEB_LOOK {
-            let yaw = if way > 0. { 0. } else { js::PI };
-            b.face(mat("no-entry"), d - way * 0.049, x, floor + 0.68, wide, high, yaw, 0xffffff, 0.);
-        }
+        no_entry(b, d - way * 0.04, way, (p + q) / 2., floor + 0.68, js::min(0.9, q - p - 0.2));
     }
     true
+}
+/// The white plate, `wide` across, read from the platform.
+fn no_entry(b: &Batch, d: f64, way: f64, x: f64, y: f64, wide: f64) {
+    let high = wide * 0.7 / 0.9;
+    b.box_(Mat::PAINT, d, x, y, wide, high, 0.012, 0xf1f1ee);
+    if !WEB_LOOK {
+        let yaw = if way > 0. { 0. } else { js::PI };
+        b.face(mat("no-entry"), d - way * 0.009, x, y, wide, high, yaw, 0xffffff, 0.);
+    }
+}
+/// Yangsu (#427) has a low wall of concrete across the end, with the white
+/// plate on it and no railing. Its height and depth are estimates.
+fn low_wall(b: &Batch, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) {
+    const HIGH: f64 = 0.8;
+    let (x, w) = ((left + right) / 2., right - left - 0.1);
+    placed("gate", d, x);
+    b.box_(Mat::CEMENT, d, x, floor + HIGH / 2., w, HIGH, 0.2, 0xa9a69c);
+    b.box_(Mat::CEMENT, d, x, floor + HIGH + 0.02, w, 0.04, 0.26, 0xb6b2a7);
+    no_entry(b, d - way * 0.108, way, x, floor + 0.45, 0.66);
 }
 /// Sindorim closes its platforms with a tiled wall as high as a railing and
 /// a low steel frame with hoops on it (#23770, #51284). Heights are
