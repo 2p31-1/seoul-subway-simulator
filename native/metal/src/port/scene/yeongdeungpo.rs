@@ -14,6 +14,7 @@ use crate::scene::open_station::Apron;
 use crate::scene::props::placing::platform::{Column, Columns, machine_row};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::signs::Signs;
+use crate::scene::track_boards::hang_boards_of;
 use crate::scene::concourse::{Flight, Hall, keep_hall};
 use crate::scene::stations::landing::{Block, carve};
 use crate::scene::turnout::{Axis, rail_centre};
@@ -762,6 +763,20 @@ pub fn yeongdeungpo_station(
             }
             if !sold && !under && t > 2. && t < end - 14. && js::abs(t - start - 4.) % 36. == 18. {
                 sold = machine_row(b, &st.stop.code, at(t + 4.5), mid(at(t + 4.5)), dir, h);
+            }
+            // Across the platform, one for each track (2965, 29861). The bay past the
+            // stairs has some in place of those that would hang over them.
+            let bay = js::round((t - start - 4.) / 9.);
+            if high && (bay % 4. == 2. || bay == 15.) && js::abs(t + 4.5) < 112. {
+                let (u, m) = (at(t + 4.5), t + 4.5);
+                let xs = section(u);
+                let near = |way: f64| {
+                    let road = if first == 0. || (xs[first as usize] - mid(u)) * way > 0. { first } else { last };
+                    road % 2. == active % 2.
+                };
+                let ceiling = if m < EAVES { lining - 0.04 } else { CHORD - 0.16 };
+                let span = [mid(u) - half(u), mid(u) + half(u), if first == 0. { dir } else { 0. }];
+                hang_boards_of(b, st, labels, u, span, h, &|_| ceiling, 0., &near);
             }
             if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
                 for s in [-1., 1.] {

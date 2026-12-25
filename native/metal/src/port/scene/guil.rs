@@ -10,6 +10,7 @@ use crate::material::{mat, Mat};
 use crate::scene::geometry::{random, Batch, HALF, P, PI, WHITE};
 use crate::scene::open_station::station_doors;
 use crate::scene::signs::Signs;
+use crate::scene::track_boards::hang_boards_of;
 use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::map::l1::{fast, reference};
 use crate::seoul::trunk::beside_view;
@@ -643,6 +644,13 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                         b.face(board, d + k * 0.075, at, y + 2.98, 2.52, 0.54, if k < 0. { 0. } else { PI }, WHITE, 0.);
                     }
                 }
+            }
+            // Across the platform between the columns, near the edge (30912). Every 43 m is an estimate.
+            if j % 7. == 5. && j < 33. {
+                let road = |way: f64| if way == s { i + 1. } else { i };
+                let near = |way: f64| (road(way) < 2.) == (g.active < 2.);
+                let fence = if island { 0. } else { s };
+                hang_boards_of(b, st, labels, d + (z - a) / 68., [l, r, fence], y, &|_| roof - 0.42, 0., &near);
             }
             let bay = if c.dir > 0. { j } else { 33. - j };
             if bay % 5. == 3. && bay < 33. {

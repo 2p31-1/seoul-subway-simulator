@@ -26,7 +26,7 @@ use crate::scene::props::placing::platform::{Column, Columns, Edges, cameras, en
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
-use crate::scene::track_boards::hang_track_boards;
+use crate::scene::track_boards::{hang_track_boards, has_boards};
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::geometry::*;
@@ -1795,6 +1795,8 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let x = (left + right) / 2.;
         let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
         let stops = if labels.both() { served(c, st, left, right) } else { boarded(b, st, left, right) };
+        // The platform of the trains back has boards too, although none of its own trains is here.
+        let timed = stops || has_boards(b, st, labels, left, right);
         let side = if left > 0. { 1. } else { -1. };
         let dir = if !split {
             0.
@@ -2079,11 +2081,11 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 }
                 continue;
             }
-            if !stops {
+            if !timed {
                 continue;
             }
-            if let Some(guide) = labels.boarding_guide(near).filter(|_| kind == 2.) {
-                hang_guide(b, guide, d, x, w, side, y, soffit, flat, (id == "112").then_some(labels.exit));
+            if let Some(guide) = labels.guide_over(near || stops).filter(|_| kind == 2.) {
+                hang_guide(b, &guide, d, x, w, side, y, soffit, flat, (id == "112").then_some(labels.exit));
             } else if screens(i) || labels.boards.is_none() && kind == 2. {
                 let screen = screens(i);
                 if screen && labels.korail {
@@ -2095,7 +2097,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     hang_board(b, st, labels.led_at(near), d, q, f, soffit, flat);
                     continue;
                 }
-                let sign = labels.boarding(near);
+                let sign = labels.board_over(near || stops);
                 b.box_(Mat::RUBBER, d, q, y, 2.49, 0.576, 0.17, 0x22272b);
                 for o in [-1., 1.] {
                     b.face(
