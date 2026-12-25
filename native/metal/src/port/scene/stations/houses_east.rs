@@ -267,46 +267,77 @@ pub fn cheonmasan(site: &Site, labels: &Signs) {
     }
     site.sign(labels.exterior, -3.4, front + 0.3, 8.9, 8.4, 1.68);
 }
-/// Sinnae: a tall panelled block with a blue clerestory and a dark roof.
+/// 신내: 고가 서쪽 광장을 보는 흰 판 건물. 정면에서 보아 오른쪽 아래가 1번 출구, 왼쪽 위에 역명과
+/// 큰 창이 있고, 맨 위에 파란 띠창과 앞으로 들린 검은 지붕이 있다(45518~45524). 뒷벽에도 띠창이
+/// 있다(45526). 높이와 칸은 문으로 어림했다.
 pub fn sinnae(s: &Site, labels: &Signs) {
     let front = 6.6;
-    let a = 11.;
+    let a = 12.6;
+    // `u` counts to the right of somebody who faces the building.
+    let k = if s.along[0] * s.out[1] - s.along[1] * s.out[0] > 0. { 1. } else { -1. };
     s.box_(Mat::BASE, 0., 0., 6.2, 2. * a, 2. * front, 13.8, 0xe3e5e8);
     s.box_(Mat::BASE, 0., -0.3, 14.6, 2. * a - 1., 2. * front - 0.8, 3.2, 0xd8dbdf);
+    // Lower rooms reach back to the piers of the viaduct.
+    s.box_(Mat::BASE, 0., -front - 2.6, 2.4, 2. * a - 2., 5.4, 6.2, 0xd8dbdf);
     for v in [front + 0.02, -front - 0.02] {
         joints(s, 0., v, 2. * a, 0.4, 13., 1.2);
     }
-    for v in [front - 0.6, -front - 0.0] {
-        for u in [-7., 0., 7.] {
-            glazed(s, u, v, 5.8, 13.3, 15.9, 1.45, 0x44688f);
+    for v in [front - 0.6, -front] {
+        for u in [-8.1, 0., 8.1] {
+            glazed(s, u, v, 6.9, 13.4, 15.9, 1.4, 0x3f7f9c);
         }
     }
     s.box_(Mat::BASE, 0., front + 0.2, 13.1, 2. * a + 0.4, 0.6, 0.35, 0xa9adb1);
+    // The storey of the way in stands out a little below a grey ledge.
+    s.box_(Mat::BASE, 0., front + 0.15, 2.1, 2. * a + 0.3, 0.5, 4.6, 0xe6e8ea);
+    s.box_(Mat::BASE, 0., front + 0.22, 4.6, 2. * a + 0.5, 0.75, 0.55, 0xa3a7ac);
     // The roof tips up towards the forecourt.
     let y = |v: f64| 17. + 0.09 * v;
     let p = |u: f64, v: f64, o: f64| [u, v, y(v) + o];
     let w = a + 1.6;
     let f = front + 2.2;
-    s.quad(0x55504e, &[p(-w, -f, 0.5), p(w, -f, 0.5), p(w, f, 0.5), p(-w, f, 0.5)]);
-    s.quad(0x6b6563, &[p(-w, -f, -0.3), p(w, -f, -0.3), p(w, f, -0.3), p(-w, f, -0.3)]);
+    // The side of the line decides which way round a face looks out.
+    let sheet = |color: u32, p: [Spot; 4]| {
+        s.quad(color, &p);
+        s.quad(color, &[p[3], p[2], p[1], p[0]]);
+    };
+    sheet(0x55504e, [p(-w, -f, 0.5), p(w, -f, 0.5), p(w, f, 0.5), p(-w, f, 0.5)]);
+    sheet(0x6b6563, [p(-w, -f, -0.3), p(w, -f, -0.3), p(w, f, -0.3), p(-w, f, -0.3)]);
     for v in [-f, f] {
-        s.quad(0x4a4644, &[p(-w, v, -0.3), p(w, v, -0.3), p(w, v, 0.5), p(-w, v, 0.5)]);
+        sheet(0x4a4644, [p(-w, v, -0.3), p(w, v, -0.3), p(w, v, 0.5), p(-w, v, 0.5)]);
     }
     for u in [-w, w] {
-        s.quad(0x4a4644, &[p(u, -f, -0.3), p(u, f, -0.3), p(u, f, 0.5), p(u, -f, 0.5)]);
+        sheet(0x4a4644, [p(u, -f, -0.3), p(u, f, -0.3), p(u, f, 0.5), p(u, -f, 0.5)]);
     }
-    glazed(s, -1.6, front + 0.05, 5.8, 5.6, 8.2, 1.45, 0x44688f);
-    for u in [-9., -6.2] {
-        glazed(s, u, front + 0.05, 1.4, 5.8, 7.8, 1.4, 0x44688f);
+    glazed(s, k * -0.6, front + 0.05, 6.2, 5.9, 8.9, 1.5, 0x3f7f9c);
+    for u in [-10.4, -7.4] {
+        glazed(s, k * u, front + 0.05, 1.4, 6., 8.4, 1.4, 0x3f6f8c);
     }
-    for i in js::range(0., 9.) {
-        s.box_(Mat::BASE, 8.2, front + 0.06, 6.6 + 0.55 * i, 4., 0.1, 0.16, 0xc3c7cb);
+    // Dark lines run behind the name over most of the front.
+    for i in js::range(0., 5.) {
+        s.box_(Mat::BASE, k * -3.2, front + 0.05, 9.9 + 0.36 * i, 2. * a - 6.6, 0.08, 0.07, 0x7d848c);
     }
-    s.box_(Mat::BASE, 7., front + 1.2, 4.3, 6.4, 2.8, 0.3, 0x4a4644);
-    s.box_(Mat::RUBBER, 7., front + 0.06, 1.6, 4.6, 0.1, 3.2, 0x22272b);
-    s.band(7., front + 0.2, 3.3, 4.8, 0.3, 0.5, 0x2357a5);
-    for u in [-9., -6., -3.] {
-        s.rod([u, front + 7., -0.6], [u, front + 7., 12.5], 0.06, 0xc3c7c9);
+    // Louvres over the way in, its silver hood on two posts, and the band.
+    let door = k * 8.2;
+    for i in js::range(0., 6.) {
+        s.box_(Mat::BASE, door, front + 0.06, 6.7 + 0.32 * i, 5., 0.1, 0.1, 0xb4b8bc);
     }
-    s.sign(labels.exterior, 1.4, front + 0.3, 10.6, 6., 1.2);
+    s.box_(Mat::BASE, door, front + 1.7, 5.9, 7.4, 3., 0.55, 0x9aa1a8);
+    s.box_(Mat::BASE, door, front + 1.7, 5.58, 6.8, 2.6, 0.12, 0x767c82);
+    for u in [-3.1, 3.1] {
+        s.box_(Mat::STEEL, door + u, front + 2.6, 2.6, 0.16, 0.16, 6.1, 0xb9bfc3);
+        s.rod([door + u, front + 2.6, 6.1], [door + u, front + 0.1, 8.1], 0.05, 0x9fb5a6);
+    }
+    s.box_(Mat::RUBBER, door, front + 0.42, 1.6, 5.2, 0.1, 3.4, 0x22272b);
+    s.band(door, front + 3.1, 5.15, 4.6, 0.12, 0.62, 0x2f86c8);
+    // Barred window and shutter on the left of the way in.
+    glazed(s, k * 3.4, front + 0.42, 1.5, 1.5, 3.1, 0.75, 0x55636b);
+    for i in js::range(0., 7.) {
+        s.box_(Mat::BASE, k * 0.4, front + 0.42, 0.9 + 0.33 * i, 1.7, 0.06, 0.08, 0x9ea4a8);
+    }
+    // Three flagpoles stand on the left of the square.
+    for u in [-10.5, -7.6, -5.] {
+        s.rod([k * u, front + 9., -0.6], [k * u, front + 9., 12.8], 0.06, 0xc3c7c9);
+    }
+    s.sign(labels.exterior, k * -0.8, front + 0.3, 10.9, 6., 1.2);
 }

@@ -61,7 +61,8 @@ const SANGBONG: House = House { back: 8.4, pole: false, ..house("K120", 9525., -
 static GYEONGCHUN: [House; 16] = [
     SANGBONG,
     House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
-    house("P122", 11089., -5175., 9., sinnae),
+    // 지도 윤곽(11077, -5175)의 서쪽 끝. 6호선 대합실이 동쪽에 붙는다.
+    House { tone: 0xa5705f, ..house("P122", 11056., -5183., 15., sinnae) },
     House { back: 8.4, ..house("P124", 13217., -8489., 21., byeollae) },
     House { back: 9., front: 12., tone: 0x98928b, ..house("P125", 14640., -9110., 33., toegyewon) },
     House { back: 8.4, front: 7.8, tone: 0xc2ab95, weave: Some(0xa3685a), ..house("P128", 23557., -9700., 34., pyeongnae) },
