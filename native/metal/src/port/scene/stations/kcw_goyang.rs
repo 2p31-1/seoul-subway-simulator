@@ -229,7 +229,7 @@ pub fn way_boards(b: &Batch, code: &str, down: bool, center: f64, side: f64, roo
 /// 36922).
 #[allow(clippy::too_many_arguments)]
 pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64, paint: &[u32]) {
-    if super::kce_east::machines(b, code, d, x, f, s) {
+    if super::kce_east::machines(b, code, d, x, f, s) || super::kf_survey::machines(b, code, d, x, f, s) {
         return;
     }
     match code {
@@ -272,6 +272,7 @@ pub fn booth_head(c: &Course, d: f64) -> [u32; 2] {
     match &*c.nearest(d).stop.code {
         "K319" | "K324" | "K325" | "K135" if here(&c.line.code) => [0x9a9ea0, 0xc0c4c5],
         "K320" if here(&c.line.code) => [0x73787c, 0x9a9fa3],
+        code if super::kf_survey::pale_head(&c.line.code, code) => [0xc3c8ca, 0xe2e5e5],
         _ => [0x343b43, 0x5a626a],
     }
 }

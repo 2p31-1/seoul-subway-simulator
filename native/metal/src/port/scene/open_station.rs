@@ -2351,6 +2351,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 vendors(b, mid, center, f, side, &[0xaab0b3, 0x7f8589], false);
             }
             super::stations::kce_survey::baskets(b, &st.stop.code, i, d, [center, w, fence, f]);
+            if super::stations::kf_survey::bay(b, &st.stop.code, [i, bays], [d, mid, access], [center, w, fence], [f, h], tube) {
+                continue;
+            }
             if super::stations::kce_east::bay(b, &st.stop.code, [i, bays], [d, mid, access], [center, f]) {
                 continue;
             }
@@ -2418,6 +2421,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     b.box_(Mat::PAINT, mid, x - fence * 0.035, f + 1.66, 0.03, board.height + 0.02, board.width + 0.02, 0x2c7fbd);
                     b.face(labels.name_for(fence != st.side), mid, x - fence * 0.054, f + 1.66, board.width, board.height, -fence * HALF, WHITE, 0.);
                 }
+            } else if i % 3. == 0. && super::stations::kf_survey::pylon(b, st, mid, center, f, near == (c.dir > 0.)) {
+                // So do those of Pyeongnae-Hopyeong.
             } else if i % 3. == 0. && super::stations::kcw_seoul::pylon(b, st, mid, if fence < 0. { left } else { right }, fence, f) {
                 // The boards of Uncheon stand on the platform.
             } else if i % 3. == 0. && !uline {
@@ -2492,6 +2497,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.)
                 && !super::stations::kcw_seoul::no_ads(&c.line.code, &st.stop.code)
                 && !super::stations::kce_east::no_ads(&c.line.code, &st.stop.code)
+                && !super::stations::kf_survey::no_ads(&c.line.code, &st.stop.code)
             {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
                 b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
@@ -2518,7 +2524,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             } else if active
                 && i % 2. == 0.
                 && i % 6. != 0.
-                && (c.line.code == "Kc" || !WEB_LOOK && c.line.code.starts_with("Kc") || super::stations::kce_east::here(&c.line.code, &st.stop.code))
+                && (c.line.code == "Kc" || !WEB_LOOK && c.line.code.starts_with("Kc") || super::stations::kce_east::here(&c.line.code, &st.stop.code)
+                    || super::stations::kf_survey::here(&c.line.code, &st.stop.code))
                 && overhead(b, &st.stop.code, near == (c.dir > 0.), center, side, w, fence == 0., d + 0.86, h, js::min(h - 0.84, f + 2.67))
             {
                 // Two rows of names in place of the common board.

@@ -23,7 +23,7 @@ pub(super) fn here(line: &str) -> bool {
 /// Imjingang (31415), and at Eungbong (19673). Those of Daegok
 /// (4236) and Neunggok (29530) are lemon yellow.
 pub fn amber_exit(line: &str, code: &str) -> bool {
-    here(line) && (("K323"..="K337").contains(&code) || matches!(code, "K115" | "K316" | "K318")) || super::kce_east::amber_exit(line, code)
+    here(line) && (("K323"..="K337").contains(&code) || matches!(code, "K115" | "K316" | "K318")) || super::kce_east::amber_exit(line, code) || super::kf_survey::amber_exit(line, code)
 }
 /// No red pilot lamp under the name on the door heads of Munsan (4930, 4932,
 /// 7503), Geumchon (5273), Geumneung (5274), Unjeong (5275), Tanhyeon (5276)

@@ -159,6 +159,7 @@ pub mod kce_survey;
 pub mod kcw_goyang;
 pub mod kcw_seoul;
 pub mod kcw_survey;
+pub mod kf_survey;
 pub mod incheon1;
 pub mod incheon1_islands;
 pub mod incheon2;
