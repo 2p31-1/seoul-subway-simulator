@@ -20,6 +20,7 @@ use crate::scene::cityscape::Parking;
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
 use crate::scene::seoul_facades::tree;
+use crate::scene::stations::plaza_walk::{covered, walks};
 use crate::scene::town::{halve, split};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -326,19 +327,20 @@ pub fn plaza(b: &Batch, land: &dyn Land, floor: Floor, tile: Tile, park: Parking
             park(b, x, land.ground(x, z) + 0.15, z, yaw, TONES[(car as usize - 1) % 8], car as u32 % 2 == 0);
         }
     }
-    let spots = |list: &'static [[f64; 3]], r: f64| list.iter().filter(move |p| clear(p[0], p[1], r));
+    let spots = |list: &'static [[f64; 3]], r: f64| list.iter().filter(move |p| clear(p[0], p[1], r) && !covered(p[0], p[1], r));
     for &[x, z, angle] in spots(&plaza.lamps, 1.) {
         lamp(b, v3(x, land.ground(x, z) + PAVING, z), angle);
     }
     for &[x, z, _] in spots(&plaza.bowls, 1.) {
         bowl(b, v3(x, land.ground(x, z) + PAVING, z));
     }
-    for &[x, z, angle, bench] in plaza.trees.iter().filter(|p| clear(p[0], p[1], 2.)) {
+    for &[x, z, angle, bench] in plaza.trees.iter().filter(|p| clear(p[0], p[1], 2.) && !covered(p[0], p[1], 1.)) {
         planted(b, v3(x, land.ground(x, z) + PAVING, z), angle, bench > 0.);
     }
     for &[x, z, angle, long, wide, high] in &plaza.shelters {
         shelter(b, land, [x, z, angle], [long, wide, high]);
     }
+    walks(b, |x, z| tile == ((x / TILE).floor() as i32, (z / TILE).floor() as i32), |x, z| land.ground(x, z) + PAVING);
 }
 
 /// A strip between two feet, `half` to each side, with its sides from `low` up.
@@ -490,6 +492,22 @@ fn shelter(b: &Batch, land: &Ground, [x, z, angle]: [f64; 3], [long, wide, high]
         if i > 0. {
             let u = u - (long - 0.3) / bays / 2.;
             part(Mat::LAMP, u, 0., high + 0.04, [1.2, 0.04, 0.12], 0xf4f3e8);
+            // Glass at the back in a dark frame, one bay in four left open and
+            // a lit poster in the next (19767, 19691, 19316 and 23695).
+            let pane = (long - 0.3) / bays - 0.2;
+            if i % 4. != 3. {
+                for h in [0.35, 2.35] {
+                    part(Mat::PAINT, u, -wide / 2., h, [pane + 0.1, 0.07, 0.05], dark);
+                }
+                if i % 4. == 0. {
+                    part(Mat::PAINT, u, -wide / 2., 1.35, [1.36, 1.94, 0.12], dark);
+                    for o in [-0.066, 0.066] {
+                        part(Mat::LIGHT, u, -wide / 2. + o, 1.35, [1.2, 1.76, 0.01], 0xc9d3d6);
+                    }
+                } else {
+                    part(Mat::GLASS, u, -wide / 2., 1.35, [pane, 1.94, 0.02], 0xb9cdd0);
+                }
+            }
             // Benches in every other bay, back to the poster side.
             if i % 2. == 1. {
                 part(Mat::BASE, u, -wide / 2. + 0.55, 0.45, [1.9, 0.06, 0.42], 0x8f6a4b);

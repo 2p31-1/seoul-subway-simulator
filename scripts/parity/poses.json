@@ -3137,6 +3137,8 @@
 {"id": "plaza-gonjiam-top", "route": "Kh", "station": "곤지암", "dir": 1, "view": "free", "world": [32490, 90, 23945, 32570, 77, 23970], "fov": 66, "tags": ["station", "south", "plaza"], "note": "곤지암역 앞마당"},
 {"id": "plaza-samdong-eye", "route": "Kh", "station": "삼동", "dir": 1, "view": "free", "world": [19985, 95.2, 17500, 19935, 95, 17484], "fov": 66, "tags": ["station", "south", "plaza"], "note": "삼동역 앞마당"},
 {"id": "plaza-samdong-top", "route": "Kh", "station": "삼동", "dir": 1, "view": "free", "world": [19995, 107, 17515, 19935, 94, 17484], "fov": 66, "tags": ["station", "south", "plaza"], "note": "삼동역 앞마당"},
+{"id": "plaza-gwangju-walk", "route": "Kh", "station": "경기광주", "dir": 1, "view": "free", "world": [24306, 45, 18590, 24316, 46.4, 18556], "fov": 66, "tags": ["station", "south", "plaza"], "note": "경기광주역 보행 지붕 (19309, 25276)"},
+{"id": "plaza-sejong-walk", "route": "Kh", "station": "세종대왕릉", "dir": 1, "view": "free", "world": [52376, 50.4, 30185, 52393, 51.8, 30179], "fov": 66, "tags": ["station", "south", "plaza"], "note": "세종대왕릉역 유리 보행 지붕 (19794)"},
 {"id": "plaza-gwangju-eye", "route": "Kh", "station": "경기광주", "dir": 1, "view": "free", "world": [24250, 45, 18560, 24305, 45, 18590], "fov": 66, "tags": ["station", "south", "plaza"], "note": "경기광주역 앞마당"},
 {"id": "plaza-gwangju-top", "route": "Kh", "station": "경기광주", "dir": 1, "view": "free", "world": [24235, 58, 18575, 24310, 44, 18585], "fov": 66, "tags": ["station", "south", "plaza"], "note": "경기광주역 앞마당"},
 {"id": "plaza-wolgot-eye", "route": "Kd", "station": "월곶", "dir": 1, "view": "free", "world": [-20852, 11.9, 19400, -20820, 10.7, 19350], "fov": 66, "tags": ["station", "south", "plaza"], "note": "월곶역 앞마당"},
