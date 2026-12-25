@@ -338,7 +338,7 @@ fn byeollae(room: &mut Room) {
         s.shop(2.3, "#4c3f7a", "편의점", 0xc3c7c8);
     }
     // 36189, 44304, 44305.
-    stand(room, Left, 16.2, 1.92, seat);
+    stand(room, Left, 16.2, 1.76, seat);
     // 36189.
     stand(room, End, 0., 2.06, toilets);
     // 36185, 53863, 53862.
@@ -393,12 +393,12 @@ fn amsa_park(room: &mut Room) {
     // 36241.
     room.adjuster(Left, -1.65);
     // 18691, 18694, 29301, 36239.
-    stand(room, Left, 14.5, 5., lattice);
+    stand(room, End, 0., 5., lattice);
     // 18691, 18694, 29301.
     stand(room, Right, 3.5, 2.3, discs);
     // 18694, 36239 and 53868.
-    stand(room, End, -0.6, 0.8, |s| s.plant());
-    stand(room, End, 0.6, 0.8, finger_plan);
+    stand(room, Left, 12.4, 0.8, |s| s.plant());
+    stand(room, Left, 13.6, 0.8, finger_plan);
 }
 fn amsa(room: &mut Room) {
     // 36244, 36249, 36250, 36252.

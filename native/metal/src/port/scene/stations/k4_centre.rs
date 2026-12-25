@@ -12,7 +12,7 @@ use super::k4_survey::{board, photo_booth};
 use super::line2_halls::Upper;
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::concourse::{Hall, rect, write};
+use crate::scene::concourse::{Hall, MOUTH_WIDTH, rect, write};
 use crate::scene::geometry::*;
 use crate::scene::subway_entrances::Entrance;
 
@@ -268,7 +268,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             if let Some(s) = walls.slot(Face::Left, -9., 3.3) {
                 notices(b, &s);
             }
-            if let Some(s) = free(upper, &mut walls, 14.4, 4.2) {
+            if let Some(s) = free(upper, &mut walls, 14.4, 4.) {
                 bed(b, &s);
                 seat(b, &s, 1.2);
             }
@@ -292,7 +292,9 @@ fn free<'a>(upper: &Upper, walls: &mut Walls<'a>, near: f64, wide: f64) -> Optio
     let hall = upper.hall;
     let s = walls.slot(Face::Left, near, wide)?;
     let blocked = |p: &[f64; 4]| js::abs(p[0] - s.at) < wide / 2. + p[2] + 0.1 && p[1] - p[2] < hall.left + DEEP;
-    (s.at > hall.gate + 11.9 && s.at + wide / 2. < hall.z - 2.2 && !upper.posts.iter().any(blocked)).then_some(s)
+    // The way out only matters where it lies close to this wall.
+    let way = hall.mouths[0] - MOUTH_WIDTH / 2. > hall.left + DEEP + 0.1 || s.at + wide / 2. < hall.z - 2.2;
+    (s.at > hall.gate + 11.9 && way && !upper.posts.iter().any(blocked)).then_some(s)
 }
 
 /// Chungmuro: posters of films between two strips of film (35927, 46901,

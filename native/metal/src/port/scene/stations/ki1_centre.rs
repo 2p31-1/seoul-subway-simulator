@@ -158,15 +158,16 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
 fn ganseok(room: &mut Room) {
     // 35592.
     room.adjuster(Left, 1.6);
-    // The two stand side by side (35590).
-    stand(room, Left, 12.6, 0.84, atm);
-    stand(room, Left, 13.9, 1.5, photo_booth);
+    // The two stand side by side (35590). The shop takes the left wall.
+    stand(room, End, -3., 0.84, atm);
+    stand(room, End, -0.6, 1.5, photo_booth);
     // 35586.
-    stand(room, Left, 15.8, 1.8, lockers);
-    // 35593.
-    room.vending(Right, 13.5, &[PALE, 0xcdb8a2]);
+    stand(room, Right, 14., 1.8, lockers);
+    // 35593. No wall has room for both.
+    room.vending(Left, 19., &[PALE]);
+    room.vending(Left, -1.6, &[0xcdb8a2]);
     // 35584.
-    stand(room, End, -0.7, 1.1, grit);
+    stand(room, End, 3., 1.1, grit);
 }
 fn city_hall(room: &mut Room) {
     // 30781.
@@ -185,8 +186,8 @@ fn arts(room: &mut Room) {
     room.adjuster(Left, 1.6);
     // 30788.
     stand(room, Left, 12.6, 0.84, atm);
-    // 35612.
-    stand(room, Left, 14.4, 1.8, lockers);
+    // 35612. The shops leave no room on the long walls.
+    stand(room, End, 1.2, 1.8, lockers);
     // 35608.
     stand(room, Right, 14., 1.9, parcels);
     // 35604.
@@ -210,10 +211,10 @@ fn stadium_hall(room: &mut Room) {
     room.adjuster(Left, 1.6);
     // 35626.
     stand(room, Left, 12.8, 1.8, lockers);
-    // 35627.
-    stand(room, Right, 14., 2.3, counter);
+    // 35627. The ticket office leaves no room on the right wall.
+    stand(room, End, 3., 2.3, counter);
     // 35625.
-    stand(room, End, -0.7, 1.1, grit);
+    stand(room, End, -3., 1.1, grit);
 }
 fn seonhak(room: &mut Room) {
     // 30800.

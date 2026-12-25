@@ -133,7 +133,8 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
                 end_parcels(&s);
             }
             stand(&mut room, End, 0.7, 0.84, |s| s.cabinet(0x2f5fa8, "#24509a", "현금 인출기"));
-            stand(&mut room, End, 2., 1.5, photo_booth);
+            // The end wall is too short for all three.
+            stand(&mut room, Left, 1.6, 1.5, photo_booth);
         }
         "D11" => {
             // The lockers stand in a bay of the wall. 36292, 36291, 36299.

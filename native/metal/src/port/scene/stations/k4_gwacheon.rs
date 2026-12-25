@@ -440,17 +440,17 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             if let Some(s) = walls.slot(Face::Right, 2.7, 3.4) {
                 s.shop(3.4, "#23262a", "편의점", 0x2b2e32);
             }
-            // 38626, 38627.
-            if let Some(s) = walls.slot(Face::Left, 12.9, 1.8) {
+            // 38626, 38627. The hall under the tracks is short, so they stand at its end.
+            if let Some(s) = walls.slot(Face::End, -2., 1.8) {
                 grey_lockers(&s);
             }
             // 38622: the blue one takes back books of the library.
-            walls.vending(Face::Left, 14.8, &[0xc9cdd0, 0xe3d98f]);
-            if let Some(s) = walls.slot(Face::Left, 16.6, 0.84) {
+            walls.vending(Face::Left, 13., &[0xc9cdd0, 0xe3d98f]);
+            if let Some(s) = walls.slot(Face::Left, 15., 0.84) {
                 s.cabinet(0x2456a8, "#2456a8", "도서 반납함");
             }
             // 38628.
-            if let Some(s) = walls.slot(Face::End, 0., 0.5) {
+            if let Some(s) = walls.slot(Face::End, 1., 0.5) {
                 s.phone(0., 0xa9afb1);
             }
         }

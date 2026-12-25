@@ -267,7 +267,8 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper, room: &Room) {
     if WEB_LOOK || !b.course.line.code.starts_with("K4") || !matches!(id, "405" | "406" | "408" | "409" | "410") {
         return;
     }
-    if upper.hall.windows.is_some() || upper.hall.doors {
+    // Those of Buramsan and Sanggye lie under the platforms, between windows.
+    if (upper.hall.windows.is_some() || upper.hall.doors) && !matches!(id, "409" | "410") {
         return;
     }
     let mut walls = Walls::new(b, upper);
@@ -296,8 +297,8 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper, room: &Room) {
             if let Some(s) = walls.slot(Face::Right, 2.7, 2.8) {
                 service_desk(b, &s);
             }
-            // 36034.
-            if let Some(s) = walls.slot(Face::Left, 14.3, 2.8) {
+            // 36034. On the end wall, clear of the windows.
+            if let Some(s) = walls.slot(Face::End, 0., 2.8) {
                 s.shop(2.8, "#3a3532", "빵집", 0x3a3532);
             }
         }
@@ -309,10 +310,11 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper, room: &Room) {
             if let Some(s) = walls.slot(Face::Left, 12.4, 0.84) {
                 s.cabinet(0x1a78b8, "#1d4f94", "현금 인출기");
             }
-            if let Some(s) = walls.slot(Face::Left, 13.7, 1.6) {
+            // Both on the end wall, clear of the windows.
+            if let Some(s) = walls.slot(Face::End, -3., 1.6) {
                 photo_booth(b, &s);
             }
-            if let Some(s) = walls.slot(Face::Left, 15.8, 1.8) {
+            if let Some(s) = walls.slot(Face::End, 3., 1.8) {
                 grey_lockers(&s);
             }
             // 36020.

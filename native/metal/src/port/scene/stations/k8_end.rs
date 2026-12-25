@@ -51,18 +51,18 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     if let Some(s) = room.slot(Left, -1.65, 0.8) {
         s.cabinet(0x34459a, "#1f7a55", "보증금 환급");
     }
-    // 38025.
-    if let Some(s) = room.slot(End, 0., 2.2) {
+    // 38025. Between the extinguisher and the staff room.
+    if let Some(s) = room.slot(Right, 14., 2.2) {
         umbrella_corner(&s);
     }
-    // 38026.
-    if let Some(s) = room.slot(Right, 3.4, 2.3) {
-        for u in [-0.95, -0.55, 0.2, 0.9] {
+    // 38026. A little closer together, or the flower shop would leave no room.
+    if let Some(s) = room.slot(Right, 3.4, 1.95) {
+        for u in [-0.8, -0.44, 0.18, 0.8] {
             s.phone(u, 0xaeb3b5);
         }
     }
-    // 38034.
-    if let Some(s) = room.slot(Left, 14.5, 3.2) {
+    // 38034. The shop takes the left wall.
+    if let Some(s) = room.slot(End, 0., 3.2) {
         notices(&s);
     }
 }

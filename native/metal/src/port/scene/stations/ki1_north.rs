@@ -203,8 +203,10 @@ fn samgeori(room: &mut Room) {
     stand(room, Left, 14.8, 0.84, atm);
     // 35583.
     room.vending(Right, 13.5, &[PALE, 0xe5c7b6]);
-    // 34547.
-    pew(room, 16.);
+    // 34547. The machines take the right wall.
+    if let Some(s) = room.slot(End, 0., 1.9) {
+        s.bench(1.8);
+    }
 }
 pub(super) fn pew(room: &mut Room, near: f64) {
     if let Some(s) = room.slot(Right, near, 1.9) {

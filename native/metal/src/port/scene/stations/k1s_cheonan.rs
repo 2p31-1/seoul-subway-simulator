@@ -214,8 +214,9 @@ fn osan_college(room: &mut Room) {
     }
     // Grey leaves between blue posts (37510).
     door(room, Right, 4.2, 0x2f62ae, "역무실");
-    // 37509.
-    room.vending(Left, -8., &[0x7f868a, 0xb4b9bc]);
+    // 37509. The wall inside the gates has room for one, the other stands before them.
+    room.vending(Left, -8., &[0x7f868a]);
+    room.vending(Left, 1.6, &[0xb4b9bc]);
     // 34904.
     bench(room, -1.1);
     // The plan for the fingers (37508) and the lit sheet (37511).
@@ -263,8 +264,10 @@ fn songtan(room: &mut Room) {
     office(room, "역무실");
     // Cream leaves (37476).
     door(room, Right, 4., 0xe0d8c0, "고객지원실");
-    // Two machines in a dark case (37474).
-    room.vending(Left, -8., &[0x4a4e52, 0x4a4e52]);
+    // Two dark machines (37474). The wall inside the gates has room for one,
+    // the other stands before them.
+    room.vending(Left, -8., &[0x4a4e52]);
+    room.vending(Left, 1.6, &[0x4a4e52]);
     // The blue desk for the fingers (37475), the lit sheet (37477).
     touch(room, -0.9);
     lit(room, 0.6, "#2f3fb0");
@@ -418,7 +421,7 @@ fn asan(room: &mut Room) {
     // The blue one beside the gates (31546, 37364).
     cabinet(room, 0x24428c, "#1c2f6c", "보증금 환급기");
     // 29636, 34886.
-    shop(room, 3.6, "#24282b", 0x8d9294);
+    shop(room, 3.4, "#24282b", 0x8d9294);
     // 37359.
     office(room, "승차권 변경 · 반환");
     door(room, Right, 4., 0xaab4b8, "역무실");
@@ -454,7 +457,7 @@ fn onyang(room: &mut Room) {
     // 37325.
     room.adjuster(Left, -1.65);
     // 34882.
-    shop(room, 3.6, "#1f2426", 0x3a3e42);
+    shop(room, 3.4, "#1f2426", 0x3a3e42);
     // White machines for tickets beside the window (37328, 37329).
     office(room, "표 사는 곳");
     door(room, Right, 4., 0xc4cbcb, "역무실");

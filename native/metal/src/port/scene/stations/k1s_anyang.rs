@@ -189,8 +189,8 @@ fn uiwang(room: &mut Room) {
 fn sungkyunkwan(room: &mut Room) {
     // 38200.
     room.adjuster(Left, -1.65);
-    // 35032.
-    if let Some(s) = room.slot(Left, 14.2, 3.6) {
+    // 35032. The short hall has no wall this long but the one at its end.
+    if let Some(s) = room.slot(End, -2., 3.6) {
         s.shop(3.6, "#3a3e42", "편의점", 0x33373a);
     }
     // A pale machine and a grey one (38197), the steel door of the office (38198).
@@ -199,7 +199,7 @@ fn sungkyunkwan(room: &mut Room) {
         s.doorway(0xb4babc, "역무실");
     }
     // The plan on a steel stand (35032, 38196).
-    if let Some(s) = room.slot(End, 0., 0.7) {
+    if let Some(s) = room.slot(End, 2., 0.7) {
         s.touch_plan();
     }
 }

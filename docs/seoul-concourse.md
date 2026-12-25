@@ -528,11 +528,18 @@
 | 경춘선 | [`kf_chuncheon.rs`](../native/metal/src/port/scene/stations/kf_chuncheon.rs), [`kf_survey.rs`](../native/metal/src/port/scene/stations/kf_survey.rs) | 승강장 시설과 대합실 |
 | 경강선 | [`kh_survey.rs`](../native/metal/src/port/scene/stations/kh_survey.rs) | 승강장 시설과 역사 앞면 |
 | 서해선 | [`ki_south.rs`](../native/metal/src/port/scene/stations/ki_south.rs), [`ki_survey.rs`](../native/metal/src/port/scene/stations/ki_survey.rs) | 승강장 시설과 문 위 인쇄, 대합실 |
-| 수인분당선 서울숲~상갈 | [`ksb_bundang.rs`](../native/metal/src/port/scene/stations/ksb_bundang.rs), [`ksb_survey.rs`](../native/metal/src/port/scene/stations/ksb_survey.rs), [`ksb_yongin.rs`](../native/metal/src/port/scene/stations/ksb_yongin.rs) | 대합실의 시설과 벽 그림, 출구 지붕 |
+| 수인분당선 | [`ksb_bundang.rs`](../native/metal/src/port/scene/stations/ksb_bundang.rs), [`ksb_incheon.rs`](../native/metal/src/port/scene/stations/ksb_incheon.rs), [`ksb_suwon.rs`](../native/metal/src/port/scene/stations/ksb_suwon.rs), [`ksb_survey.rs`](../native/metal/src/port/scene/stations/ksb_survey.rs), [`ksb_yongin.rs`](../native/metal/src/port/scene/stations/ksb_yongin.rs) | 대합실의 시설과 벽 그림, 출구 지붕 |
 | 신분당선 | [`kn_suji.rs`](../native/metal/src/port/scene/stations/kn_suji.rs), [`kn_survey.rs`](../native/metal/src/port/scene/stations/kn_survey.rs) | 발매기와 안내센터, 의자, 출구 지붕 |
-| 인천1호선 검단호수공원~부평삼거리 | [`ki1_north.rs`](../native/metal/src/port/scene/stations/ki1_north.rs), [`ki1_survey.rs`](../native/metal/src/port/scene/stations/ki1_survey.rs) | 대합실의 시설과 고리 천장, 출구 지붕 |
-| 인천2호선 검단오류~주안 | [`ki2_centre.rs`](../native/metal/src/port/scene/stations/ki2_centre.rs), [`ki2_survey.rs`](../native/metal/src/port/scene/stations/ki2_survey.rs) | 대합실의 시설과 색 벽판 |
+| 인천1호선 | [`ki1_centre.rs`](../native/metal/src/port/scene/stations/ki1_centre.rs), [`ki1_north.rs`](../native/metal/src/port/scene/stations/ki1_north.rs), [`ki1_songdo.rs`](../native/metal/src/port/scene/stations/ki1_songdo.rs), [`ki1_survey.rs`](../native/metal/src/port/scene/stations/ki1_survey.rs) | 대합실의 시설과 고리 천장, 출구 지붕 |
+| 인천2호선 | [`ki2_centre.rs`](../native/metal/src/port/scene/stations/ki2_centre.rs), [`ki2_south.rs`](../native/metal/src/port/scene/stations/ki2_south.rs), [`ki2_survey.rs`](../native/metal/src/port/scene/stations/ki2_survey.rs) | 대합실의 시설과 색 벽판 |
 | 공항철도 | [`ka_airport.rs`](../native/metal/src/port/scene/stations/ka_airport.rs), [`ka_survey.rs`](../native/metal/src/port/scene/stations/ka_survey.rs) | 대합실의 시설, 기둥 이름판, 출구 지붕 |
+| 우이신설선 | [`kw_ui.rs`](../native/metal/src/port/scene/stations/kw_ui.rs) | 대합실의 시설과 출구 지붕 |
+| 김포골드라인 | [`kw_gimpo.rs`](../native/metal/src/port/scene/stations/kw_gimpo.rs) | 대합실의 시설과 출구 지붕 |
+| 자기부상철도 | [`ka_maglev.rs`](../native/metal/src/port/scene/stations/ka_maglev.rs) | 역사 바깥과 승강장 바닥 |
+| 의정부경전철 | [`ku_survey.rs`](../native/metal/src/port/scene/stations/ku_survey.rs) | 안전문과 대합실 |
+| 용인에버라인 | [`ku_yongin.rs`](../native/metal/src/port/scene/stations/ku_yongin.rs) | 안전문과 승강장 |
+| 신림선 | [`kx_sillim.rs`](../native/metal/src/port/scene/stations/kx_sillim.rs) | 승강장과 대합실, 출구 지붕 |
+| GTX-A | [`kx_gtx.rs`](../native/metal/src/port/scene/stations/kx_gtx.rs) | 승강장 안내판과 대합실, 출구 지붕 |
 
 사진이 모자라 짐작한 것: 5호선 방화 쪽 방면판의 글은 까치산과 신길만 읽었고 다른 역은 같다고 보았다. 진접 5·6번 출구는 3·4번과 같다고 보았다. 태릉입구의 조형물은 실제로 대합실 한가운데 있으나 점자 길을 피해 옆에 작게 세웠다.
 
