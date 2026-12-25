@@ -378,8 +378,10 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 let base = high - y + 0.05;
                 for i in js::range_to(0., n) {
                     let (u, v) = at(i + 0.5);
-                    if [0.1, 0.5, 0.9].into_iter().any(|k| open(at(i + k).0, at(i + k).1, out)) {
-                        let drop = high - around(u + out[0] * 0.5, v + out[1] * 0.5);
+                    let drop = high - around(u + out[0] * 0.5, v + out[1] * 0.5);
+                    // Never across the way to the mouth itself (exit 3 of Singeumho, exit 4 of Seokchongobun).
+                    let mouth = out[1] < 0. && at(i).0 < w / 2. && at(i + 1.).0 > -w / 2. && drop < STEPS;
+                    if mouth || [0.1, 0.5, 0.9].into_iter().any(|k| open(at(i + k).0, at(i + k).1, out)) {
                         let treads = js::ceil(drop / 0.18) - 1.;
                         // Not where they would end on the roadway beside a narrow pavement.
                         let paved = [0.5, 0.5 + treads * 0.3]
