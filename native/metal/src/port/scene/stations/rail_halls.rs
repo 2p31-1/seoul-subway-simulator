@@ -310,7 +310,7 @@ const YELLOW: &str = "#f3b61f";
 const INK: &str = "#1c2024";
 const STEEL: u32 = 0xc3c8c9;
 
-fn sign(b: &Batch, name: &str, w: f64, h: f64, draw: &dyn Fn(&Pen)) -> Mat {
+pub(super) fn sign(b: &Batch, name: &str, w: f64, h: f64, draw: &dyn Fn(&Pen)) -> Mat {
     let key = mat(name);
     if !b.kit.has(key) {
         b.kit.sign(name, &Arc::new(canvas_map(w, h, |p, _, _| draw(p))), 1.05);

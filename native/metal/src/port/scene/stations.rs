@@ -214,6 +214,7 @@ pub mod suin_sheets;
 pub mod uncheon_board;
 pub mod column_sheet;
 pub mod transfer_piers;
+pub mod turnstile;
 pub mod platform_hedge;
 pub mod wall_gears;
 pub mod wall_calls;

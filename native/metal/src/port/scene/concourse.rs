@@ -25,6 +25,7 @@ use super::stations::floor_hue;
 use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::nine_late;
 use super::stations::rail_halls::{self, Ends, rail_hall};
+use super::stations::turnstile::{self, Front};
 use super::stations::slat_tile::{slat_shaft, slats};
 use super::stations::plastic_seats::{STONE_RADIUS, stone_shaft};
 use super::stations::own_halls::{Post, own_ceiling, own_hall};
@@ -1230,6 +1231,8 @@ struct Lane {
     /// Three arms instead of flaps.
     arms: bool,
     line: u32,
+    /// Fronts of the turnstiles.
+    front: Front,
     /// Lit flaps between slim housings.
     flap: bool,
     /// Only the wide gate has the blue rail.
@@ -1272,7 +1275,7 @@ pub(super) fn gate_span(c: &Course, st: &Platform, hall: &Hall) -> [f64; 2] {
 /// Fare gates, 1.25 m long. Old lines turn three arms, newer ones have
 /// flaps that stand open. Nobody has to pay, so arms do not block the way.
 /// Returns the ends of the row across the hall.
-fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, rail, ends, most, lid, pane, turn }: Lane) -> [f64; 2] {
+fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, kind, rail, ends, most, lid, pane, turn }: Lane) -> [f64; 2] {
     const STEEL: u32 = 0xb4b9ba;
     // Line 6 has orange end panels with a grab rail that rises from them
     // (photographs 27386, 24850), lines 5 and 7 red panels on plain steel (23435, 25212).
@@ -1337,7 +1340,12 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, ra
                 arrow(g + s * 0.804, 0.72, s);
             }
         }
-        for s in [-1., 1.].into_iter().filter(|_| !nine && !closed_body) {
+        // Rows with arms on Lines 1 to 4.
+        let old = arms && !turn && !closed_body && matches!(code, "K1" | "K2" | "K3" | "K4");
+        if old {
+            turnstile::turnstile(b, g, x, y, front, i, open);
+        }
+        for s in [-1., 1.].into_iter().filter(|_| !nine && !closed_body && !old) {
             b.box_(Mat::STEEL, g + s * 0.46, x, y + 0.49, 0.27, 0.98, 0.32, STEEL);
             b.box_(Mat::RUBBER, g + s * 0.622, x, y + 0.8, 0.15, 0.25, 0.012, 0x15191b);
             signal(g + s * 0.631, 0.81, s);
@@ -1446,7 +1454,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, ra
         if orange {
             b.box_(Mat::PAINT, g, x - 0.1, y + 1.33, 0.05, 0.035, 1.02, SHELL);
         }
-        if !nine && !closed_body {
+        if !nine && !closed_body && !old {
             b.box_(Mat::STEEL, g, x, y + 0.72, 0.25, 0.42, 0.68, STEEL);
             let (key, color) = lid.map_or((Mat::STEEL, 0xd4d7d6), |lid| (Mat::PAINT, lid));
             b.box_(key, g, x, y + 1., 0.29, 0.055, 1.27, color);
@@ -1475,7 +1483,8 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, ra
             // Low flaps folded back against the housings.
             // They stay inside the housing on Line 9.
             for o in [0.17, gap - 0.17].into_iter().filter(|_| !nine) {
-                let blue = last && !gold && !suin && !matches!(ends, Ends::Steel | Ends::Wide) && (rail || code != "K4");
+                // Black paddles on Line 1, at the wide gate too (31245, 31185, 30753).
+                let blue = last && !gold && !suin && code != "K1" && !matches!(ends, Ends::Steel | Ends::Wide) && (rail || code != "K4");
                 let color = if ends == Ends::Navy { 0x8f3030 } else if blue { 0x3a4f96 } else { 0x31383c };
                 b.box_(GATE_ARM, g, x + o, y + 0.74, 0.022, 0.44, 0.3, color);
             }
@@ -1558,6 +1567,7 @@ pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2]
     let [x0, x1] = gates(b, &hall, Lane {
         arms: !blue,
         line: 0xc3c8c9,
+        front: Front::Label,
         flap: false,
         wide: false,
         closed: true,
@@ -2088,10 +2098,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         line: match paint.gates {
             _ if paint.turn => 0xa8322c,
             Some(Gates::Bars) => 0xc3c8c9,
+            _ if code.starts_with("K1") => turnstile::ARMS,
             _ => dress.line,
         },
+        front: turnstile::front_of(id, korail),
         flap: paint.gates == Some(Gates::Flap),
-        wide: korail && paint.gates == Some(Gates::Bars),
+        wide: korail && matches!(paint.gates, Some(Gates::Bars | Gates::Arms)),
         closed: paint.open && shades.counter.is_none(),
         kind: NineGate::of(id),
         rail: paint.gates.map_or(korail, |g| g == Gates::Blue),
