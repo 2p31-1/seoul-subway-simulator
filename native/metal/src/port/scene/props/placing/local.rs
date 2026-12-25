@@ -8,6 +8,7 @@ use super::*;
 use crate::scene::street_walkers::Side;
 
 mod ichon;
+mod wangsimni;
 
 /// Where an object is put.
 #[derive(Clone, Copy, PartialEq)]
@@ -30,6 +31,7 @@ struct Rule {
 }
 static RULES: &[Rule] = &[
     ichon::RULE,
+    wangsimni::RULE,
 ];
 /// Middle of the space in front of the tactile strip, 1.475 m from the edge.
 const KERB: f64 = 0.7;
