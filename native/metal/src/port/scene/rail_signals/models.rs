@@ -6,7 +6,7 @@
 //! hang. Bodies, hoods and caps are meshes shared by every signal, posts
 //! and ladders are the shared unit shapes, as in `wayside.rs`. Beyond `NEAR` the
 //! `plain` shapes of each part take over, with the same outline and colours.
-use super::{Lens, Mount, Site};
+use super::{Lens, Mount, Plate, Site};
 use crate::course::Course;
 use crate::geom::{Geometry, Shade, Vector3, v3};
 use crate::js;
@@ -119,6 +119,12 @@ impl<'a> Stages<'a> {
             let yaw = (near.yaw - b.frame(d).yaw) * b.layout_sign(d);
             lamp(Lens { d, x, y, yaw, radius: l.radius, bulb: l.bulb });
         }
+    }
+    /// The plate of a post below its lowest head, `last`.
+    pub fn name(&self, last: &Site, plate: &Plate) {
+        let (shape, [near, far]) = (layout::layout(last.kind, last.mount), self.stands(last));
+        plate::draw(&near, last, &shape, plate);
+        plate::plain(&far, last, &shape, plate);
     }
     /// Adds both shapes to the section.
     pub fn finish(self) {

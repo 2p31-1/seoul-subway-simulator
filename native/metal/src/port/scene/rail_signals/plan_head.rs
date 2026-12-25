@@ -2,7 +2,7 @@
 //! same bodies, posts and plates as the other signals of `models`. `wayside.rs`
 //! draws the glass and sets the colours, and keeps its own heads for everybody else.
 use super::models::layout::{Body, DROP, PILL, ROUND, layout};
-use super::models::{Stages, Stand, plate};
+use super::models::{Stages, Stand};
 use super::places::level;
 use super::{Kind, Lens, Mount, Plate, Site, Watch};
 use crate::course::Course;
@@ -99,6 +99,13 @@ pub fn hang(low: f64, kinds: &[Kind]) -> Vec<f64> {
     };
     kinds.iter().map(place).collect()
 }
+/// The lower lamp of a shunting signal on the post of a starting signal, whose lowest
+/// lamp is at `low`. It hangs below the number: 2.8 m under the signal in both
+/// photographs of Daegok, by the width of the plate. Est.: no lower than 0.95 m, which
+/// keeps its box off the ballast on loops.
+pub fn shunt(low: f64) -> f64 {
+    js::max(low - 2.8, 0.95)
+}
 /// The head of the plan as a site of `models`. `low` is for the wide head only and
 /// counts from the rails of its own road.
 ///
@@ -140,16 +147,24 @@ pub fn draw(stages: &Stages, h: &Signal, at: Place, count: usize, low: f64, unde
     let name = if h.role == SignalRole::Block { None } else { under.and_then(|u| own.plate.take().map(|p| (u, p))) };
     stages.draw(&own, lamp);
     if let Some(((kind, low), name)) = name {
-        let last = Site { kind, mount: Mount::Shared, low, ..own.clone() };
-        let (shape, [near, far]) = (layout(kind, Mount::Shared), stages.stands(&last));
-        plate::draw(&near, &last, &shape, &name);
-        plate::plain(&far, &last, &shape, &name);
+        stages.name(&Site { kind, mount: Mount::Shared, low, ..own.clone() }, &name);
     }
     if h.role != SignalRole::Block {
-        let [near, far] = stages.stands(&own);
-        relay_case(&near, own.base, true);
-        relay_case(&far, own.base, false);
+        cased(stages, &own);
     }
+}
+/// What `draw` adds to a starting signal of the plan, for one that another line lends
+/// (`places::lent`). `under` is the indicator on its post.
+pub(super) fn dress(stages: &Stages, own: &Site, under: &Site, name: Option<Plate>) {
+    if let Some(name) = name {
+        stages.name(&Site { kind: under.kind, mount: Mount::Shared, low: under.low, plate: None, ..own.clone() }, &name);
+    }
+    cased(stages, own);
+}
+fn cased(stages: &Stages, own: &Site) {
+    let [near, far] = stages.stands(own);
+    relay_case(&near, own.base, true);
+    relay_case(&far, own.base, false);
 }
 /// The case behind the post, as at the older heads: folded lid, door and latch. From
 /// afar the case and its lid.
@@ -316,6 +331,15 @@ mod tests {
                     assert!(at + over < edge - 0.005 && at + under > 1., "{kind:?} at {at}");
                     edge = at + under;
                 }
+            }
+        }
+        // The sign with the number ends 0.78 m below the head over it, cable box included.
+        for low in [MAIN, LOOP] {
+            let [_, under, over] = layout(Kind::Shunt { low: false, route: false }, Mount::Shared).body.edges();
+            assert!(shunt(low) + under > 0.5);
+            for kind in [None, Some(Kind::RouteRows), Some(Kind::RouteText)] {
+                let edge = kind.map_or(low - PILL, |k| hang(low, &[k])[0] + layout(k, Mount::Shared).body.edges()[1]);
+                assert!(shunt(low) + over < edge - 0.78 - 0.1, "{kind:?} at {low}");
             }
         }
         let near = |a: Vec<f64>, b: &[f64]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01);

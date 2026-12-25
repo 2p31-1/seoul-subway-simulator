@@ -66,6 +66,27 @@ pub fn row(line: &str, name: &str) -> Option<&'static Row> {
     STATIONS.iter().chain(super::more::MORE).find(|r| line.starts_with(r.line) && r.name == name)
 }
 
+/// Starting signals with a shunting signal lower on the same post: the start of the
+/// code of the line, the station, the way along the line from its first station, and
+/// whether the road is the one its own trains run on.
+///
+/// Seen in two photographs of the second road of Daegok towards Neunggok (Commons
+/// Seohae_line_39111.jpg and Korail_391000, 2024-04-08). The trains of the Seohae line
+/// run on it, and it is a loop to those of `Kc`. One photograph each shows the same at
+/// Gwangundae, Bubal and Hanyang Univ. at Ansan, too few to place them.
+///
+/// Both photographs show four lamps and an indicator with letters on that post, too. The
+/// line whose own trains run there places the post, and the other one gets it from there.
+const SHUNTS: [(&str, &str, f64, bool); 2] = [("Ki", "대곡", 1., true), ("Kc", "대곡", 1., false)];
+pub fn shunts(line: &str, name: &str, way: f64, own: bool) -> bool {
+    SHUNTS.iter().any(|s| line.starts_with(s.0) && s.1 == name && s.2 == way && s.3 == own)
+}
+
+/// Whether another line that runs beside such a post gets it from this one.
+pub fn lends(line: &str) -> bool {
+    SHUNTS.iter().any(|s| s.3 && line.starts_with(s.0))
+}
+
 /// What a road is used for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Use {

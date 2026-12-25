@@ -19,7 +19,7 @@ use crate::scene::stations::neighbour::neighbour_roads;
 use crate::scene::turnout::platform_reach;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, outer_axis, siding_at};
-use crate::scene::wayside::{cross_section, post_position, road_axes};
+use crate::scene::wayside::{cross_section, lens_count, post_position, road_axes};
 use crate::scene::wayside_plan::{Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::scene::yard_joins::joins_beside;
 use crate::seoul::trunk::{Home, beside_view};
@@ -217,17 +217,34 @@ fn parting(map: &Arc<Course>, h: &Signal) -> Option<Fan> {
 /// may stand a little farther out. The narrow head on the ground has nothing under it.
 fn hung(c: &Course, h: &Signal, kind: Kind, low: f64) -> Option<f64> {
     let own = plan_head::place(c, h, false).filter(|p| p.tall)?;
+    // Narrower and lower than the head that the post has room for.
+    if matches!(kind, Kind::Shunt { .. }) {
+        return Some(own.x);
+    }
     let (axis, dir) = if h.reverse { (gap_at(c, h.d), -1.) } else { (0., 1.) };
     let room = fit(c, h.d, axis, dir, width(kind, Mount::Shared), top(kind, Mount::Shared, low), &rails(c, h.d))?;
     ((room - own.x).abs() < 0.12).then_some(room)
+}
+/// Whether the signal has the post of `table::shunts`, with everything that is on it.
+fn laden(map: &Course, h: &Signal) -> bool {
+    let way = if h.reverse { -map.dir } else { map.dir };
+    h.role == SignalRole::Departure
+        && table::shunts(&map.line.code, &map.stations[h.station].stop.name, way, true)
+        && plan_head::applies(map, h)
 }
 /// The route indicator of a signal: the ways, its kind and its place.
 fn indicator(map: &Arc<Course>, h: &Signal) -> Option<(Fan, Kind, f64)> {
     if !plan_head::applies(map, h) {
         return None;
     }
-    let fan = parting(map, h)?;
-    let kind = if fan.ways.len() > 3 { Kind::RouteText } else { Kind::RouteRows };
+    let (fan, kind) = if laden(map, h) {
+        // Seen with letters, however many ways the points of the map give.
+        (fan(map, h)?, Kind::RouteText)
+    } else {
+        let fan = parting(map, h)?;
+        let kind = if fan.ways.len() > 3 { Kind::RouteText } else { Kind::RouteRows };
+        (fan, kind)
+    };
     let low = plan_head::hang(plan_head::MAIN, &[kind])[0];
     Some((fan, kind, hung(map, h, kind, low)?))
 }
@@ -284,6 +301,12 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
         {
             out.push(site(h.d, x, Kind::Calling, Mount::Shared, low, Watch::With { at: h.d }));
         }
+        let below = Kind::Shunt { low: false, route: false };
+        if laden(map, h)
+            && let Some(x) = hung(map, h, below, 0.)
+        {
+            out.push(site(h.d, x, below, Mount::Shared, plan_head::shunt(plan_head::MAIN), Watch::With { at: h.d }));
+        }
         // A repeater where the signal comes into view too late. It stands about where
         // that is, and not before the signal behind.
         let far = sight::seen(map, h.d, *x, dir, SIGHT);
@@ -316,6 +339,42 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
         out.extend(best.filter(|b| b.0 >= 100.).map(|b| b.1));
     }
     out
+}
+
+/// The posts of `table::shunts` on the roads of this line, as the lines beside it see
+/// them: the signal of the plan and then what hangs on its post. Nobody there knows the
+/// trains, so all of it is at danger.
+fn lent(map: &Arc<Course>) -> Vec<(String, Placed)> {
+    let hosts: Vec<Signal> = planned(map).into_iter().filter(|h| laden(map, h)).collect();
+    if hosts.is_empty() {
+        return vec![];
+    }
+    let hung = accompany(map, &all_posts(map));
+    let mut out = vec![];
+    for h in &hosts {
+        let Some(at) = plan_head::place(map, h, false).filter(|at| at.tall) else { continue };
+        let own = plan_head::site(map, h, at, lens_count(h, false), plan_head::MAIN);
+        let dir = own.dir;
+        let main = Placed { site: own, road: if h.reverse { gap_at(map, h.d) } else { 0. }, straight: None };
+        let below = hung.iter().filter(|p| p.site.mount == Mount::Shared && p.site.d == h.d && p.site.dir == dir).cloned();
+        let name = &map.stations[h.station].stop.name;
+        out.extend(std::iter::once(main).chain(below).map(|mut p| {
+            p.site.control = Watch::Rest;
+            p.straight = None;
+            (name.to_string(), p)
+        }));
+    }
+    out
+}
+/// Whether `under` is the indicator on the post of `host`, both from `lent`. No other
+/// indicator with letters is at rest.
+pub(super) fn lends(host: &Site, under: &Site) -> bool {
+    host.mount == Mount::Post
+        && matches!(host.kind, Kind::Main { .. })
+        && (under.kind, under.mount) == (Kind::RouteText, Mount::Shared)
+        && [host.control, under.control] == [Watch::Rest; 2]
+        && (host.d - under.d).abs() < 0.01
+        && host.dir == under.dir
 }
 
 /// Finds a point of `from` on `to`, near the distance `hint`.
@@ -371,6 +430,19 @@ fn carry(from: &Course, to: &Course, p: &Placed, hint: f64) -> Option<Placed> {
         site.low = p.site.low - was + now;
     }
     Some(Placed { site, road, straight: p.straight })
+}
+
+/// The same for a head beside a station that both lines call at.
+fn bring(line: &Course, c: &Course, name: &str, p: &Placed) -> Option<Placed> {
+    let own = |c: &Course| c.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
+    let (there, here) = (own(line)?, own(c)?);
+    let (f, t) = (line.frame(there), c.frame(here));
+    // The stations of two lines can lie apart.
+    if js::hypot(&[f.x - t.x, f.z - t.z]) > 400. {
+        return None;
+    }
+    let way = js::sign(f.dx * t.dx + f.dz * t.dz);
+    carry(line, c, p, here + (p.site.d - there) * way)
 }
 
 type Kept<T> = Mutex<Option<(u8, Arc<T>)>>;
@@ -473,7 +545,28 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     }
     // Whether the head before stands here, for what hangs on its post.
     let mut host = false;
-    for line in lines(&map) {
+    let lines = lines(&map);
+    // First the posts that a line beside this one knows better. The rules for the
+    // stations then leave their roads alone. `free` is not asked: the masts and boards
+    // of this course must not move a signal that the other one shows.
+    for line in lines.iter().filter(|l| l.line.code != map.line.code && table::lends(&l.line.code)) {
+        let mut post: Option<f64> = None;
+        for (name, p) in lent(line) {
+            let hangs = p.site.mount == Mount::Shared;
+            let found = bring(line, c, &name, &p).filter(|p| {
+                clear(p) && rails(c, p.site.d).iter().any(|x| (x - p.road).abs() < 0.5) && !own_road(c, p.site.d, p.road, p.site.dir)
+            });
+            if !hangs {
+                post = found.as_ref().map(|p| p.site.d);
+            }
+            // At the very distance of the post, so that they stay behind it in the list.
+            if let (Some(d), Some(mut p)) = (post, found) {
+                p.site.d = d;
+                out.push(p);
+            }
+        }
+    }
+    for line in lines {
         let same = Arc::ptr_eq(&line, c);
         for (name, p) in yards(&line).iter() {
             let hangs = p.site.mount == Mount::Shared;
@@ -481,19 +574,7 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
                 continue;
             }
             host = false;
-            let own = |c: &Course| c.stations.iter().find(|s| s.stop.name == *name).map(|s| s.d);
-            let found = if same {
-                Some(p.clone())
-            } else {
-                let (Some(there), Some(here)) = (own(&line), own(c)) else { continue };
-                let (f, t) = (line.frame(there), c.frame(here));
-                // The stations of two lines can lie apart.
-                if js::hypot(&[f.x - t.x, f.z - t.z]) > 400. {
-                    continue;
-                }
-                let way = js::sign(f.dx * t.dx + f.dz * t.dz);
-                carry(&line, c, p, here + (p.site.d - there) * way)
-            };
+            let found = if same { Some(p.clone()) } else { bring(&line, c, name, p) };
             let Some(p) = found.filter(|p| p.site.x.abs() < 100.) else { continue };
             if hangs {
                 if clear(&p) {

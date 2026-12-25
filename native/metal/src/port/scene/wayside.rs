@@ -65,6 +65,10 @@ struct Lamp {
     aspect: Option<Aspect>,
     road: Option<Road>,
     adjacent: bool,
+    /// Of two lamps, red is the lower one.
+    low_red: bool,
+    /// Always at danger: for a road or a way whose trains are not known.
+    rest: bool,
 }
 /// A head of `rail_signals` and its lamps, from `index` on.
 struct Beside {
@@ -339,7 +343,7 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
 }
 // SR 도시철도 시스템 일반, §6 (p. 6-17). Model urban ATS as four
 // aspects, with YG outdoors and YY in tunnels. Mainline heads use five.
-fn lens_count(h: &Signal, tunnel: bool) -> usize {
+pub fn lens_count(h: &Signal, tunnel: bool) -> usize {
     let urban = matches!(h.control, Control::Mixed | Control::MetroAts);
     if h.role == SignalRole::Route {
         2
@@ -453,6 +457,8 @@ fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road
         aspect: None,
         road,
         adjacent,
+        low_red: false,
+        rest: false,
     });
     cluster.count += count;
     let glass = lens(b);
@@ -509,6 +515,48 @@ fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road
             0x40454c,
         );
         b.box_(Mat::RUBBER, d + dir * 0.28, pole_x, base + 0.095, 0.081, 0.093, 0.544, 0x303539);
+    }
+}
+
+/// The two lamps of `rail_signals::gyeyang` on a thin post, with the wide dark box under
+/// them and a round case below that. What the box and the case are for is not known.
+fn two_lamps(b: &Batch, head: &rail_signals::gyeyang::Head, cluster: &mut Lamps) {
+    use rail_signals::gyeyang::{BOX, LOW, PITCH};
+    let (h, x) = (&head.signal, head.x);
+    let dir = if h.reverse { -1. } else { 1. };
+    let yaw = if dir < 0. { PI } else { 0. };
+    let at = |dist: f64| h.d - dir * dist;
+    let (base, y) = (head.up - 0.27, head.up + LOW);
+    let (black, steel) = (0x191d20, 0x74797b);
+    let Shapes { aperture, barrel, visor } = &*SHAPES;
+    let disc = |key: Mat, yy: f64, a: f64, z: f64, radius: f64, col: u32| {
+        b.place_r(barrel, key, at((a + z) / 2.), x, yy, radius * 2., z - a, radius * 2., col, yaw, HALF, 0.);
+    };
+    b.box_(Mat::CEMENT, h.d, x, base - 0.05, 0.42, 0.44, 0.40, 0x858581);
+    b.box_(Mat::STEEL, h.d, x, base + 0.25, 0.20, 0.16, 0.16, steel);
+    b.pole(Mat::STEEL, h.d, x, (base + y) / 2., 0.045, y - base, steel);
+    b.box_(Mat::STEEL, h.d, x, y - 1.50, 0.34, 0.04, 0.10, steel);
+    disc(Mat::RUBBER, y - 1.18, -0.06, 0.09, 0.10, black);
+    b.box_(Mat::RUBBER, h.d, x, y - 0.95, 0.15, 0.16, 0.14, black);
+    b.box_(Mat::RUBBER, at(0.04), x, y - 0.65, BOX, 0.33, 0.22, black);
+    b.box_(Mat::RUBBER, h.d, x, y - 0.35, 0.15, 0.28, 0.14, black);
+    b.box_(Mat::RUBBER, at(0.10), x, y + PITCH / 2., 0.23, PITCH + 0.28, 0.16, black);
+    let glass = lens(b);
+    cluster.heads.push(Lamp {
+        signal: head.start,
+        index: cluster.count,
+        count: 2,
+        aspect: None,
+        road: None,
+        adjacent: false,
+        low_red: true,
+        rest: head.rest,
+    });
+    cluster.count += 2;
+    for yy in [y + PITCH, y] {
+        disc(Mat::RUBBER, yy, 0.17, 0.194, 0.078, 0x0c1012);
+        b.place_r(visor, Mat::RUBBER, at(0.30), x, yy, 0.17, 0.25, 0.17, 0x121719, yaw, -HALF, 0.);
+        b.place_r(aperture, glass, at(0.20), x, yy, 0.13, 0.13, 1., inactive(), yaw, 0., 0.);
     }
 }
 
@@ -716,7 +764,7 @@ impl Lamps {
         }
         let dark = inactive();
         for lamp in &mut self.heads {
-            let aspect = aspect_on(&lamp.signal, sim, lamp.adjacent, lamp.road);
+            let aspect = if lamp.rest { Aspect::R } else { aspect_on(&lamp.signal, sim, lamp.adjacent, lamp.road) };
             if lamp.aspect == Some(aspect) {
                 continue;
             }
@@ -728,8 +776,9 @@ impl Lamps {
             };
             let stop = aspect == Aspect::R;
             if lamp.count == 2 {
-                set(i, stop, RED);
-                set(i + 1, !stop, WHITE);
+                let [red, white] = if lamp.low_red { [i + 1, i] } else { [i, i + 1] };
+                set(red, stop, RED);
+                set(white, !stop, WHITE);
             } else {
                 // From top to bottom Y R G, plus a second amber for YY.
                 set(i, matches!(aspect, Aspect::Y | Aspect::YY | Aspect::YG), AMBER);
@@ -808,9 +857,11 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
                         .into_iter()
                         // Those of the other roads show nothing, and have posts of their own.
                         .filter(|s| !adjacent && s.mount == rail_signals::Mount::Shared && s.dir == dir && s.control != rail_signals::Watch::Rest)
+                        // The number stays over a shunting signal.
+                        .filter(|s| !matches!(s.kind, rail_signals::Kind::Shunt { .. }))
                         .min_by(|a, b| a.low.total_cmp(&b.low))
                         .map(|s| (s.kind, s.low));
-                    cluster.heads.push(Lamp { signal: *h, index: cluster.count, count, aspect: None, road, adjacent });
+                    cluster.heads.push(Lamp { signal: *h, index: cluster.count, count, aspect: None, road, adjacent, low_red: false, rest: false });
                     cluster.count += count;
                     let glass = lens(b);
                     plan_head::draw(&stages, h, at, count, plan_head::MAIN, under, &mut |l| {
@@ -860,6 +911,9 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
             }
             WaysideSite::Beacon(_) => {}
         }
+    }
+    for head in rail_signals::gyeyang::heads(c).iter().filter(|h| (a..z).contains(&h.signal.d)) {
+        two_lamps(b, head, &mut cluster);
     }
     rail_signals::draw(&stages, &b.course, a, z, |site, lenses| {
         if lenses.is_empty() {
@@ -930,6 +984,51 @@ mod tests {
             }
             Value::object([("chunks", Value::List(chunks)), ("posts", Value::List(posts))])
         });
+    }
+
+    /// Red is the lower lamp of both heads at Gyeyang, and one of them never clears.
+    #[test]
+    fn red_is_below_at_gyeyang() {
+        let kit = Surfaces::open();
+        for c in rail_signals::gyeyang::courses() {
+            let heads = rail_signals::gyeyang::heads(&c);
+            let d = heads[0].signal.d;
+            let b = Batch::new(&c, &kit, "");
+            let mut lamps = wayside(&b, d - 0.5, d + 0.5).unwrap();
+            lamps.attach(&b.finish());
+            let estimates = Estimates::default();
+            let dark = inactive().r as f32;
+            // A train across the signal, then one far beyond it.
+            for (position, held) in [(d, true), (if d > c.length / 2. { 200. } else { c.length - 200. }, false)] {
+                lamps.update(&SignalState {
+                    course: &c,
+                    service: None,
+                    service_time: 0.,
+                    position,
+                    last: c.stations.len() - 1,
+                    current: 0,
+                    stopped: false,
+                    closed: false,
+                    departure_time: None,
+                    estimates: &estimates,
+                    signals: None,
+                });
+                let two: Vec<&Lamp> = lamps.heads.iter().filter(|l| l.low_red).collect();
+                assert_eq!(two.len(), 2, "{:+}", c.dir);
+                for lamp in two {
+                    let [up, low] = [0, 1].map(|k| &lamps.instances[lamp.index + k]);
+                    assert!(place(up).y > place(low).y + 0.1);
+                    let lit = [up, low].map(|i| i.color[0] != dark);
+                    // The train the other way is not told of here.
+                    if lamp.rest || held && !lamp.signal.reverse {
+                        assert_eq!(lit, [false, true], "{:+} at {position}", c.dir);
+                        assert!(low.color[0] > 10. * low.color[1]);
+                    } else {
+                        assert!(lit[0] != lit[1]);
+                    }
+                }
+            }
+        }
     }
 
     /// A booked train runs, and every lamp of the line changes when and as it

@@ -9,6 +9,7 @@ use super::signal_traffic::{Aspect, SignalState};
 use crate::course::Course;
 use std::sync::Arc;
 
+pub mod gyeyang;
 pub mod models;
 pub mod places;
 pub mod plan_head;
@@ -128,7 +129,13 @@ pub struct Display {
 /// Draws the heads between `a` and `z`. `lamp` puts the glass of a lamp of the
 /// head that was pushed last.
 pub fn draw(stages: &models::Stages, c: &Arc<Course>, a: f64, z: f64, mut head: impl FnMut(&Site, &[Lens])) {
-    for mut site in places::sites(c, a, z) {
+    let mut all = places::sites(c, a, z).into_iter().peekable();
+    while let Some(mut site) = all.next() {
+        // The number of the road goes below the indicator, as on the line that lends them.
+        if let Some(under) = all.peek().filter(|under| places::lends(&site, under)).cloned() {
+            let name = site.plate.take();
+            plan_head::dress(stages, &site, &under, name);
+        }
         // What a letter indicator says is lit up in its face, not on a plate.
         let says = if site.kind == Kind::RouteText { site.plate.take() } else { None };
         let mut lenses = vec![];

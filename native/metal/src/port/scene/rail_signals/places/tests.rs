@@ -6,7 +6,8 @@ use std::sync::LazyLock;
 
 const LINES: [&str; 9] = ["K1", "K1S", "K4", "Kc", "KcS", "Kd", "Kf", "KfG", "Kh"];
 /// Each line there and back.
-static COURSES: LazyLock<Vec<[Arc<Course>; 2]>> = LazyLock::new(|| {
+static COURSES: LazyLock<Vec<[Arc<Course>; 2]>> = LazyLock::new(|| courses(&LINES));
+fn courses(keys: &[&str]) -> Vec<[Arc<Course>; 2]> {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let network = seoul_network(&db);
     let course = |key: &str, dir: f64| {
@@ -15,8 +16,8 @@ static COURSES: LazyLock<Vec<[Arc<Course>; 2]>> = LazyLock::new(|| {
         let (plan, tracks) = departure(&db, key, start, dir, None, None);
         Arc::new(Course::new(&plan.line, dir, &tracks))
     };
-    LINES.iter().map(|key| [course(key, 1.), course(key, -1.)]).collect()
-});
+    keys.iter().map(|key| [course(key, 1.), course(key, -1.)]).collect()
+}
 fn all() -> impl Iterator<Item = &'static Arc<Course>> {
     COURSES.iter().flatten()
 }
@@ -103,6 +104,85 @@ fn heads_stand_clear_of_every_road() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The second road of Daegok has one post towards Neunggok for both signals, and no
+/// shunting signal stands there by itself.
+#[test]
+fn shunting_signals_share_the_post_at_daegok() {
+    for [down, up] in courses(&["Ki", "Kc"]) {
+        for c in [&down, &up] {
+            let st = c.stations.iter().find(|s| s.stop.name == "대곡").unwrap();
+            // South of the platforms, whichever way this course runs.
+            let near = |s: &Site| c.nearest(s.d).index == st.index && (s.d - st.d) * c.dir > 0. && s.dir == c.dir;
+            let all: Vec<Site> = sites(c, st.d - 800., st.d + 800.).into_iter().filter(|s| near(s)).collect();
+            let shunts: Vec<&Site> = all.iter().filter(|s| matches!(s.kind, Kind::Shunt { .. })).collect();
+            let name = format!("{} {:+}", c.line.code, c.dir);
+            println!("{name}: {shunts:?}");
+            assert!(shunts.iter().all(|s| s.mount == Mount::Shared), "{name}: {shunts:?}");
+            if c.line.code == "Kc" {
+                // Its own trains pass on the first road.
+                let posts = all.iter().filter(|s| matches!(s.kind, Kind::Main { .. }) && s.mount == Mount::Post).count();
+                assert_eq!(shunts.len(), posts, "{name}");
+            } else {
+                assert_eq!(shunts.len(), 1, "{name}");
+            }
+            for site in shunts {
+                let room = c.line.train.width / 2. + half(site) + 0.02;
+                assert!(rails(c, site.d).iter().all(|x| (x - site.x).abs() >= room), "{name}: {site:?}");
+            }
+        }
+    }
+}
+
+/// That post is the same from both lines: as many lamps, at one place and height, with
+/// the same things on it, and no second signal for the road.
+#[test]
+fn both_lines_see_one_post_at_daegok() {
+    let lines = courses(&["Ki", "Kc", "KcS"]);
+    // What is on the post, and where that is in the world.
+    type Seen = Vec<(Kind, [f64; 3])>;
+    let world = |c: &Course, s: &Site| {
+        let p = c.place(s.d, s.x * c.layout_sign(s.d), 0.);
+        (s.kind, [p.x, c.frame(s.d).y + s.low, p.z])
+    };
+    let ki = &lines[0][0];
+    let plan = WaysidePlan::of(ki);
+    let own = plan.sites.iter().find_map(|s| match s {
+        WaysideSite::Signal(h) if laden(ki, h) => Some(*h),
+        _ => None,
+    });
+    let h = own.expect("no signal at Daegok");
+    let at = plan_head::place(ki, &h, false).unwrap();
+    let main = plan_head::site(ki, &h, at, lens_count(&h, false), plan_head::MAIN);
+    assert_eq!(main.kind, Kind::Main { lamps: 4 });
+    let hung = sites(ki, h.d - 0.01, h.d + 0.01).into_iter().filter(|s| s.mount == Mount::Shared && s.dir == main.dir);
+    let expected: Seen = std::iter::once(main.clone()).chain(hung).map(|s| world(ki, &s)).collect();
+    let kinds: Vec<Kind> = expected.iter().map(|s| s.0).collect();
+    assert_eq!(kinds, [Kind::Main { lamps: 4 }, Kind::RouteText, Kind::Shunt { low: false, route: false }]);
+    for c in lines[1..].iter().flatten() {
+        let name = format!("{} {:+}", c.line.code, c.dir);
+        let Some(st) = c.stations.iter().find(|s| s.stop.name == "대곡") else { continue };
+        let near: Vec<Placed> = placed(c).iter().filter(|p| (p.site.d - st.d).abs() < 400.).cloned().collect();
+        let host = near.iter().find(|p| {
+            let (kind, q) = world(c, &p.site);
+            kind == expected[0].0 && p.site.control == Watch::Rest && js::hypot(&[q[0] - expected[0].1[0], q[2] - expected[0].1[2]]) < 0.3
+        });
+        let host = host.unwrap_or_else(|| panic!("{name}: no post where the Seohae line has it: {near:#?}"));
+        assert_eq!(host.site.plate, main.plate, "{name}");
+        let post: Vec<&Placed> = near.iter().filter(|p| (p.site.d - host.site.d).abs() < 0.3 && (p.site.x - host.site.x).abs() < 0.2).collect();
+        assert_eq!(post.len(), expected.len(), "{name}: {post:#?}");
+        for (p, (kind, q)) in post.iter().zip(&expected) {
+            let (found, r) = world(c, &p.site);
+            assert_eq!(found, *kind, "{name}");
+            let off = js::hypot(&[r[0] - q[0], r[1] - q[1], r[2] - q[2]]);
+            assert!(off < 0.3, "{name}: {kind:?} is {off} m away");
+        }
+        let same = |p: &&Placed| {
+            matches!(p.site.kind, Kind::Main { .. }) && p.site.dir == host.site.dir && (p.road - host.road).abs() < 1.5 && (p.site.d - host.site.d).abs() < 100.
+        };
+        assert_eq!(near.iter().filter(same).count(), 1, "{name}: two signals for one road");
+    }
+}
+
 /// Whatever repeats or accompanies a signal has that signal ahead of it.
 #[test]
 fn every_repeater_has_its_signal() {
@@ -172,6 +252,76 @@ fn both_directions_see_the_same_signals() {
         }
     }
     assert!(wrong.is_empty(), "{} seen one way only: {wrong:#?}", wrong.len());
+}
+
+/// The shunting signals of two directions by station, and what one of them does not have
+/// at the same place as the other. `only` leaves out the other stations.
+fn shunting(down: &Arc<Course>, up: &Arc<Course>, only: Option<&str>) -> (std::collections::BTreeMap<String, [usize; 2]>, Vec<String>) {
+    let list = |c: &Arc<Course>| -> Vec<([f64; 3], Site, String)> {
+        let all = sites(c, -200., c.length + 200.).into_iter().filter(|s| matches!(s.kind, Kind::Shunt { .. }));
+        let world = all.map(|s| {
+            let p = c.place(s.d, s.x * c.layout_sign(s.d), 0.);
+            let name = c.nearest(s.d).stop.name.clone();
+            ([p.x, c.frame(s.d).y + s.low, p.z], s, name)
+        });
+        world.filter(|s| only.is_none_or(|name| s.2 == name)).collect()
+    };
+    let both = [list(down), list(up)];
+    let mut count: std::collections::BTreeMap<String, [usize; 2]> = Default::default();
+    let mut wrong = vec![];
+    for (i, way) in ["down", "up"].into_iter().enumerate() {
+        for (p, site, name) in &both[i] {
+            count.entry(name.clone()).or_default()[i] += 1;
+            // Under a signal of the plan it moves with that, 4.2 m at most each way.
+            let near = if site.mount == Mount::Shared && site.control != Watch::Rest { 8.6 } else { 0.3 };
+            let mut off = f64::INFINITY;
+            for (q, o, _) in &both[1 - i] {
+                if o.kind == site.kind && o.mount == site.mount && o.dir == -site.dir && (q[1] - p[1]).abs() < 0.5 {
+                    off = js::min(off, js::hypot(&[q[0] - p[0], q[2] - p[2]]));
+                }
+            }
+            if off >= near {
+                wrong.push(format!("{} {name}, on the way {way}: the nearest is {off:.2} m off, {site:?}", down.line.code));
+            }
+        }
+    }
+    (count, wrong)
+}
+/// The same by station and for shunting signals alone, the Seohae line and Oryu-dong
+/// included. The test above passes over the lines whose directions have tracks of their
+/// own, and K1 is one of them (`l1::MOVED`). Oryu-dong is compared on the shared course
+/// that the scene of the other lines has. What the two trains of K1 itself see lies on
+/// two alignments, and is only printed.
+#[test]
+fn shunting_signals_are_the_same_both_ways() {
+    let more = courses(&["Ki"]);
+    let mut wrong = vec![];
+    let mut compared = vec![];
+    for [down, up] in COURSES.iter().chain(&more) {
+        if up.track.lane.is_none() {
+            continue;
+        }
+        let (count, off) = shunting(down, up, None);
+        println!("{}: {count:?}", down.line.code);
+        compared.push(down.line.code.as_str());
+        wrong.extend(off);
+    }
+    assert!(compared.contains(&"Kc") && compared.contains(&"Ki"), "{compared:?}");
+    let [down, up] = &COURSES[0];
+    let (count, off) = shunting(down, up, Some("오류동"));
+    println!("K1 as it runs: {count:?}, {} not within 0.3 m: {off:#?}", off.len());
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let [down, up] = [1., -1.].map(|dir| {
+        let start = if dir > 0. { 0 } else { down.stations.len() - 1 };
+        let (plan, tracks) = crate::seoul::network::make_departure(&db, "K1", start, dir, None, None, true);
+        Arc::new(Course::new(&plan.line, dir, &tracks))
+    });
+    assert!(up.track.lane.is_some());
+    let (count, off) = shunting(&down, &up, Some("오류동"));
+    println!("K1 on the shared course: {count:?}");
+    assert!(count.get("오류동").is_some_and(|n| n[0] > 0 && n[0] == n[1]), "Oryu-dong: {count:?}");
+    wrong.extend(off);
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Prints the ways with the points they pass, to compare their numbers with those

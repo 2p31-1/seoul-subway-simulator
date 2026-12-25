@@ -88,6 +88,8 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             .map(|d| Section { d, own: [road_axes(c, d, true), oryu_axes(c, d)].concat(), all: rails(c, d) })
             .collect();
         let roads = roads(c, st, start);
+        // Whether a shunting signal hangs under the starting signal of a road here.
+        let shunts = |main: bool| super::table::shunts(&c.line.code, &st.stop.name, side * c.dir, main);
         for road in roads.iter().filter(|r| r.used != Use::Other) {
             let trace = follow(road, &sections);
             let starts = match road.used {
@@ -100,11 +102,15 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             // The first of these that finds room, the last word for a route indicator.
             let (forms, order): (Vec<(Kind, Mount, f64, bool)>, Vec<usize>) = if starts {
                 let order = (USUAL..n.min(LAST)).chain((0..n.min(USUAL)).rev()).collect();
-                let main = Kind::Main { lamps: LAMPS };
-                let tall = |ways: bool| (main, Mount::Post, if road.main { plan_head::MAIN } else { plan_head::LOOP }, ways);
+                // The post at Daegok comes from the other line. This one is for maps without it.
+                let known = shunts(road.main);
+                let main = Kind::Main { lamps: if known { 4 } else { LAMPS } };
+                let tall = |ways: bool| (main, Mount::Post, if road.main || known { plan_head::MAIN } else { plan_head::LOOP }, ways);
                 let forms = trace.parts.then(|| tall(true)).into_iter().chain([tall(false), (main, Mount::Ground, LOW, false)]);
                 (forms.collect(), order)
-            } else if let (Use::Yard, Some(other)) = (road.used, trace.meets) {
+            } else if let (Use::Yard, Some(other)) = (road.used, trace.meets)
+                && !shunts(false)
+            {
                 // Towards a road with trains a signal, within the yard only a marker.
                 let route = running(other);
                 let mount = if route { Mount::Post } else { Mount::Ground };
@@ -133,7 +139,11 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
                 let low = up + plan_head::hang(low, &[Kind::RouteRows])[0];
                 Site { kind: Kind::RouteRows, mount: Mount::Shared, low, plate: site.plate.take(), ..site.clone() }
             });
-            out.extend([Some(site), under].into_iter().flatten().map(|site| Placed { site, road: axis, straight: None }));
+            let below = (starts && mount == Mount::Post && shunts(road.main)).then(|| {
+                let kind = Kind::Shunt { low: false, route: false };
+                Site { kind, mount: Mount::Shared, low: up + plan_head::shunt(low), plate: None, ..site.clone() }
+            });
+            out.extend([Some(site), under, below].into_iter().flatten().map(|site| Placed { site, road: axis, straight: None }));
         }
     }
     out
