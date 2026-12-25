@@ -4,7 +4,6 @@
 //! stone, and the ticket hall crosses the tracks one floor above the street.
 //! Sources are in docs/seoul-gyeonggang-platforms.md. Levels are estimated
 //! from the ground around the station, stairs and catenary, in metres.
-use super::cross_beam::cross_beam;
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
@@ -105,6 +104,7 @@ pub fn sindun_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs
     }
     cutting(b, st, a, z);
     building(b, st, aprons, labels, f);
+    super::gyeongchun_rooms::sindun_plan(b, st, aprons, [NEAR, FAR], FLOOR);
 }
 
 /// The wall is cast in large irregular blocks. Ribs mark the joints.
@@ -258,9 +258,11 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
     let dir = b.course.dir;
     let d = |u: f64| st.d + dir * u;
     let um = (FROM + TO) / 2.;
-    let x = |q: f64| dir * q;
-    let rng = random(416.);
     let gap = gap_at(&b.course, st.d);
+    // Offsets are from the track to Yeoju, whichever way the train goes. The
+    // door on the map is 24.4 m from it.
+    let x = |q: f64| if dir > 0. { q } else { gap - q };
+    let rng = random(416.);
     let street = cut_top(um);
     let slab = |u: f64, v: f64, l: f64, r: f64| b.box_(Mat::CEMENT, d((u + v) / 2.), (l + r) / 2., 7.04, r - l, 1.04, v - u, 0x9d9b94);
     let lo = js::min(x(NEAR), x(FAR));
@@ -349,23 +351,25 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
         }
     }
     // The street floor stands clear of the wall beside the platform.
-    let wall = js::max_of(aprons.iter().map(|o| if dir > 0. { o.right } else { -o.left })) + 0.9;
+    let wall = js::max_of(aprons.iter().map(|o| if dir > 0. { o.right } else { gap - o.left })) + 0.9;
     let depth = FAR - wall;
     b.box_(Mat::BASE, d(um), x(wall + depth / 2.), (street + 6.5) / 2. - 0.5, depth - 0.9, 7.5 - street, 29.4, CREAM);
 
     // Glazed lift, entrance at the end of the hall and the potter's jar.
-    let lift = x(FAR + 2.);
+    // Both fronts have one, at the end towards Icheon (19313 and 19781).
     let top = 13.2;
-    b.box_(Mat::GLASS, d(um + 12.6), lift, (street + top) / 2., 3.5, top - street, 3.3, 0x9fc8c0);
-    for k in [-1., 1.] {
-        for o in [-1., 1.] {
-            b.box_(Mat::STEEL, d(um + 12.6 + k * 1.65), lift + o * 1.75, (street + top) / 2., 0.16, top - street, 0.16, 0xd5d9d7);
+    for lift in [x(FAR + 2.), x(NEAR - 2.)] {
+        b.box_(Mat::GLASS, d(um + 12.6), lift, (street + top) / 2., 3.5, top - street, 3.3, 0x9fc8c0);
+        for k in [-1., 1.] {
+            for o in [-1., 1.] {
+                b.box_(Mat::STEEL, d(um + 12.6 + k * 1.65), lift + o * 1.75, (street + top) / 2., 0.16, top - street, 0.16, 0xd5d9d7);
+            }
         }
+        for y in js::upto(street + 2.4, top, 2.4) {
+            b.box_(Mat::STEEL, d(um + 12.6), lift, y, 3.6, 0.12, 3.4, 0xd5d9d7);
+        }
+        b.box_(Mat::STEEL, d(um + 12.6), lift, top + 0.1, 3.9, 0.2, 3.7, SILVER);
     }
-    for y in js::upto(street + 2.4, top, 2.4) {
-        b.box_(Mat::STEEL, d(um + 12.6), lift, y, 3.6, 0.12, 3.4, 0xd5d9d7);
-    }
-    b.box_(Mat::STEEL, d(um + 12.6), lift, top + 0.1, 3.9, 0.2, 3.7, SILVER);
     for o in [-1., 1.] {
         let door = d(um + o * 15.3);
         let q = x(FAR - 6.);
@@ -377,10 +381,15 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
             b.pole(Mat::STEEL, door + dir * o * 3.8, q + k * 3., street + 1.95, 0.13, 3.9, 0x596066);
         }
     }
+    // The jar stands before the lift, with an arm reaching up to its rim from
+    // the left (19313, 19710 and 40525).
     let jar = x(FAR + 9.5);
-    b.pole(Mat::GRANITE, d(um - 4.), jar, street + 0.1, 3.9, 0.5, 0xb7b4ac);
-    b.pole(Mat::BASE, d(um - 4.), jar, street + 0.16, 3.5, 0.5, 0x607548);
-    b.place(&POT, Mat::BASE, d(um - 4.), jar, street + 0.36, 1., 1., 1., 0x74503a);
-    cross_beam(b, Mat::BASE, d(um - 4.) + dir * 2., jar, street + 3.7, jar - dir * 3.4, street + 1.2, 0.8, 0.7, 0x8d6340);
+    let at = um + 8.;
+    b.pole(Mat::GRANITE, d(at), jar, street + 0.1, 3.9, 0.5, 0xb7b4ac);
+    b.pole(Mat::BASE, d(at), jar, street + 0.16, 3.5, 0.5, 0x607548);
+    b.place(&POT, Mat::BASE, d(at), jar, street + 0.36, 1., 1., 1., 0x8c6a3a);
+    let arm = |u: f64, h: f64| b.coord(d(at + u), jar, street + h);
+    b.rod(Mat::BASE, arm(-4.6, 0.9), arm(-1.9, 2.9), 0.5, 0xa07a40, 0.);
+    b.rod(Mat::BASE, arm(-1.9, 2.9), arm(-0.5, 3.7), 0.36, 0xa07a40, 0.);
     b.box_(Mat::GRANITE, d(um), x(FAR + 8.4), street - 0.82, 16., 1.6, 36., 0xc4bdb1);
 }

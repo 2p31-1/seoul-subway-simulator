@@ -1,6 +1,7 @@
 //! src/train/photo/Kc.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::train::doorway::{strip_on_leaf, strip_on_side};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::printing::PLACARD;
@@ -19,7 +20,7 @@ const RED: f64 = rgb(0xd54450);
 const SEAL: f64 = rgb(0x11161c);
 const MASK: f64 = rgb(0x1b222e);
 
-const SILVER: Finish = Finish::new([0.39, 0.29, 0.052, 1.]);
+pub const SILVER: Finish = Finish::new([0.39, 0.29, 0.052, 1.]);
 
 // type Skin=(depth?:number)=>Surface
 
@@ -27,26 +28,20 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     let s = js::sign(x);
     let b = f.floor;
     let D = f.door_width;
-    let skin = side_at(x + s * 0.003);
     let mid = (z0 + z1) / 2.;
     if js::abs(x) < f.width / 2. - 0.02 {
-        // These strips inherit the displacement of the individual sliding
-        // leaf. Leave the clear opening and its rubber reveal untouched.
-        m.sheet(PAINT, BLUE, &skin, z0, b + 0.017, z1, b + 0.628, None);
-        m.sheet(PAINT, RED, &skin, z0, b + 0.628, z1, b + 0.773, None);
-        m.sheet(PAINT, RED, &skin, z0, b + 1.728, z1, b + 1.861, None);
-        let jamb = (z1 - z0 - js::min(0.565, D / 2. - 0.15)) / 2. - 0.005;
-        for [a, z] in [[z0, z0 + jamb], [z1 - jamb, z1]] {
-            m.sheet(PAINT, RED, &skin, a, b + 0.773, z, b + 1.728, None);
-        }
+        strip_on_leaf(m, f, x, z0, z1, [RED, BLUE]);
         return;
     }
     // The red rectangle above a door belongs to the fixed lintel. Emit
     // each lintel only from the passenger bay immediately to its left.
     let eave = f.height - 0.251;
     if f.doors.iter().copied().any(|d| js::abs(d - D / 2. - z1) < 0.001) {
-        m.sheet(PAINT, RED, &skin, z1, b + 1.87, z1 + D, eave - 0.043, None);
-        m.sheet(PAINT, BLUE, &skin, z1, b - 0.163, z1 + D, b - 0.093, None);
+        strip_on_side(m, f, x, z1 + D / 2., [RED, BLUE], eave);
+        if m.detailed {
+            // The hatch over the door gear.
+            m.ring(TRIM, rgb(0x5b1f25), &side_at(x + s * 0.005), z1 + D / 2., eave - 0.166, 0.7, 0.19, 0.01, 0.007);
+        }
         for y in [eave - 0.241, eave - 0.091] {
             m.box_(ALLOY, rgb(0xd2d2cd), [x + s * 0.007, y, z1 + D * 0.5], [0.013, 0.018, D]);
         }
@@ -140,13 +135,15 @@ fn wiper<R: Fn(f64, f64) -> V>(m: &CoachMesh, skin: &impl Fn(f64) -> R) {
     // smaller emergency-door light. The driver's eye is behind negative X.
     let anchor = skin(0.078);
     let glass = skin(0.049);
-    m.rod(RUBBER, SEAL, skin(0.008)(-0.153, 1.882), anchor(-0.153, 1.882), 0.043, 12., 0.043, true);
-    m.rod(CHROME, rgb(0x787877), anchor(-0.153, 1.882), skin(0.086)(-0.153, 1.882), 0.018, 9., 0.018, true);
-    m.tube(TRIM, rgb(0x1b1c22), &[anchor(-0.153, 1.882), anchor(-0.09, 1.946), anchor(0.19, 2.207)], 0.014, 7., false);
-    m.rod(TRIM, rgb(0x394041), anchor(-0.093, 1.871), anchor(0.194, 2.187), 0.006, 6., 0.006, true);
-    m.rod(TRIM, SEAL, anchor(0.19, 2.207), glass(0.19, 2.207), 0.021, 7., 0.021, true);
-    m.tube(RUBBER, rgb(0x10141a), &[glass(-0.048, 1.977), glass(0.19, 2.207), glass(0.487, 2.512)], 0.011, 7., false);
-    m.rod(TRIM, rgb(0x393b3d), skin(0.064)(0.004, 2.045), skin(0.064)(0.384, 2.422), 0.007, 5., 0.007, true);
+    m.wiper(anchor(-0.153, 1.882), [glass(-0.048, 1.977), glass(0.487, 2.512)], || {
+        m.rod(RUBBER, SEAL, skin(0.008)(-0.153, 1.882), anchor(-0.153, 1.882), 0.043, 12., 0.043, true);
+        m.rod(CHROME, rgb(0x787877), anchor(-0.153, 1.882), skin(0.086)(-0.153, 1.882), 0.018, 9., 0.018, true);
+        m.tube(TRIM, rgb(0x1b1c22), &[anchor(-0.153, 1.882), anchor(-0.09, 1.946), anchor(0.19, 2.207)], 0.014, 7., false);
+        m.rod(TRIM, rgb(0x394041), anchor(-0.093, 1.871), anchor(0.194, 2.187), 0.006, 6., 0.006, true);
+        m.rod(TRIM, SEAL, anchor(0.19, 2.207), glass(0.19, 2.207), 0.021, 7., 0.021, true);
+        m.tube(RUBBER, rgb(0x10141a), &[glass(-0.048, 1.977), glass(0.19, 2.207), glass(0.487, 2.512)], 0.011, 7., false);
+        m.rod(TRIM, rgb(0x393b3d), skin(0.064)(0.004, 2.045), skin(0.064)(0.384, 2.422), 0.007, 5., 0.007, true);
+    });
 }
 
 fn apron<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, skin: &impl Fn(f64) -> R) {
@@ -224,9 +221,11 @@ fn apron<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, skin:
     let q = rim(-1., 0.453);
     m.quad(TRIM, rgb(0x363a3e), p, q, cavity(q), cavity(p), None, None, None);
     m.box_(RUBBER, rgb(0x0a0c0f), [0., 0.738, end + 0.419], [0.94, 0.606, 0.037]);
+    // The head stays behind the lip: File:Korail_EMU321000_17th.JPG.
+    let end = end + 0.2;
     m.box_(TRIM, rgb(0x343433), [0., 0.69, end + 0.196], [0.526, 0.238, 0.42]);
-    m.housing(TRIM, rgb(0x787977), [0., 0.84, end + 0.071], [0.425, 0.312, 0.244], 0.035, 'z', 4.);
-    m.ring(CHROME, rgb(0xbcbcb8), &flat_at(end - 0.066), 0., 0.84, 0.406, 0.304, 0.03, 0.032);
+    m.housing(TRIM, rgb(0x5c5e5d), [0., 0.84, end + 0.071], [0.425, 0.312, 0.244], 0.035, 'z', 4.);
+    m.ring(TRIM, rgb(0x7f817e), &flat_at(end - 0.066), 0., 0.84, 0.406, 0.304, 0.03, 0.032);
     m.round(RUBBER, rgb(0x1a1b1b), &flat_at(end - 0.06), 0., 0.84, 0.348, 0.253, 0.02, 5.);
     m.rod(TRIM, rgb(0x737270), [0.086, 0.84, end - 0.06], [0.042, 0.84, end - 0.18], 0.079, 8., 0.044, true);
     m.box_(TRIM, rgb(0x8b8a81), [-0.085, 0.85, end - 0.086], [0.064, 0.118, 0.055]);
@@ -272,7 +271,7 @@ fn apron<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, skin:
             lead(-0.401, 0.34),
             lead(-0.243, 0.355),
             lead(-0.118, 0.414),
-            [0., 0.567, end + 0.032],
+            [0., 0.567, end - 0.168],
         ],
         0.032,
         9.,

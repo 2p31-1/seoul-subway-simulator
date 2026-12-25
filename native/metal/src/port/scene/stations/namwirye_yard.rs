@@ -101,7 +101,7 @@ pub fn namwirye_yard(b: &Batch, st: &Platform) {
     for t in [77., 90.] {
         lot.bus_roof(path.at(t, bay(t) + 2.5), path.yaw(t), 4.2);
     }
-    for t in [48., 71., 92., 113., 136.] {
+    for t in [48., 71., 92., 116., 136.] {
         lot.lamp(path.at(t, -HALF - 0.75), path.yaw(t) + js::PI / 2., 6.8, 0x8c9296);
     }
     for t in js::through(30., 56., 2.6) {
@@ -164,14 +164,12 @@ fn marks(lot: &Lot, path: &Path, [start, end]: Point) {
         let t = CROSSING + s * 2.9;
         lot.paint(path.at(t, 0.), path.yaw(t), 2. * HALF - 0.1, 1.5, 0xa8483c);
         for q in [-1.9, 0., 1.9] {
-            for i in 0..4 {
-                let along = t + s * (0.62 - 0.34 * i as f64);
-                let p = path.at(along, q);
-                let mut top = lot.on(p, 0.);
-                top.y += ROAD + 0.03;
-                let w = 0.2 + 0.36 * i as f64;
-                lot.b.block(Mat::BASE, top.x, top.y, top.z, w, 0.008, 0.34, LINE, path.yaw(along));
-            }
+            let at = |along: f64, q: f64| {
+                let mut top = lot.on(path.at(t + s * along, q), 0.);
+                top.y += ROAD + 0.034;
+                top
+            };
+            paved(lot.b, Mat::BASE, [at(-0.57, q - 0.64), at(-0.57, q + 0.64), at(0.7, q)], LINE);
         }
     }
 }

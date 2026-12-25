@@ -9,6 +9,8 @@ struct Row {
 }
 /// 한 계통의 간격. 표가 끊긴 곳마다 나뉜다.
 pub struct Spread(Vec<Vec<Row>>);
+/// 묶음의 첫 줄을 그 역의 앞뒤로 50 m마다 이만큼(9 km) 찾는다.
+const REACH: i32 = 180;
 impl Spread {
     /// `text`에서 이 계통의 묶음을 읽어 선형 위의 거리로 옮긴다.
     pub fn read(c: &Course, text: &str) -> Self {
@@ -25,6 +27,17 @@ impl Spread {
             }
             let Some(d) = &mut d else { continue };
             let row: Vec<f64> = line.split(' ').map(|v| v.parse().expect("a number")).collect();
+            if out.last().is_some_and(|part| part.is_empty()) {
+                // 첫 줄은 역에서 몇 킬로미터 떨어져 있기도 하다. 굽은 선로를 따라 한 걸음씩 가면
+                // 엉뚱한 자리에서 멈추므로 가장 가까운 자리에서 찾기 시작한다.
+                let from = *d;
+                let near = |d: &f64| {
+                    let p = c.frame(*d);
+                    js::hypot(&[row[0] - p.x, row[1] - p.z])
+                };
+                let sites = (-REACH..=REACH).map(|i| from + f64::from(i) * 50.).filter(|d| (0. ..=c.length).contains(d));
+                *d = sites.min_by(|a, b| near(a).total_cmp(&near(b))).unwrap_or(from);
+            }
             for _ in 0..40 {
                 let p = c.frame(*d);
                 let along = (row[0] - p.x) * p.dx + (row[1] - p.z) * p.dz;

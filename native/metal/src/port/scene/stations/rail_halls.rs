@@ -12,9 +12,10 @@ use crate::canvas::{Pen, canvas_map};
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
-use crate::scene::concourse::{Hall, arrow, rect, write};
+use crate::scene::concourse::{Hall, Pattern, arrow, rect, write};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
+use super::arex_parts::skylight;
 use std::sync::Arc;
 
 /// Ends of the housings of the gates.
@@ -27,6 +28,11 @@ pub enum Ends {
     Steel,
     /// A blue rim all round the steel (32931, 32939, 31402).
     Rim,
+    /// Pale blue ends and rims (31780, 42280).
+    Sky,
+    /// Navy round the steel, red flaps in the sides and one navy bow over the
+    /// entry, on Line 1 (31596, 31583, 35742, 30845).
+    Navy,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct RailHall {
@@ -48,6 +54,28 @@ pub struct RailHall {
     pub post: Option<u32>,
     /// The columns are painted, not sheathed in metal.
     pub painted: bool,
+    /// Paving, where nearer photographs correct concourse.json.
+    pub floor: Option<u32>,
+    pub inlay: Option<u32>,
+    pub pattern: Option<Pattern>,
+    /// Side of small dark stones at the corners of the slabs.
+    pub spot: Option<f64>,
+    pub square: bool,
+    /// The room is spanned from wall to wall.
+    pub clear: bool,
+    /// What the high part outside the gates has overhead.
+    pub over: Option<Over>,
+}
+/// Roofs of the high rooms. The common bridge leaves them 4.05 m, so they are
+/// flatter and lower than photographed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Over {
+    /// Glass behind a grid of this colour.
+    Sky(u32),
+    /// White lattice girders.
+    Trusses,
+    /// Deep white beams with a row of round holes.
+    Beams,
 }
 const PLAIN: RailHall = RailHall {
     ends: Ends::Blue,
@@ -61,6 +89,13 @@ const PLAIN: RailHall = RailHall {
     wall: None,
     post: None,
     painted: false,
+    floor: None,
+    inlay: None,
+    pattern: None,
+    spot: None,
+    square: false,
+    clear: false,
+    over: None,
 };
 const NEW: RailHall = RailHall { ends: Ends::Steel, ..PLAIN };
 const STONE: Option<Wall> = Some(Wall::Speckle);
@@ -80,23 +115,32 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             "P123" => RailHall { cladding: STONE, ..NEW },
             "P124" => RailHall { cladding: STONE, screen: true, machines: 4., ..NEW },
             // 26904, 30602, 32905.
-            "P128" => RailHall { cladding: STONE, screen: true, boss: true, machines: 4., ..NEW },
+            "P128" => RailHall { cladding: STONE, screen: true, boss: true, machines: 4., post: Some(0x918f8a), ..NEW },
             // 32669, 30429.
             "P130" => RailHall { cladding: STONE, screen: true, ..NEW },
             // 19385, 29621.
-            "P131" => RailHall { cladding: STONE, screen: true, machines: 1., ..NEW },
+            "P131" => RailHall { cladding: STONE, screen: true, machines: 1., clear: true, pattern: Some(Pattern::Net), ..NEW },
             // 31516, 37251.
-            "P132" => RailHall { cladding: SHEET, screen: true, ribs: Some(0x6a6d70), ..NEW },
+            "P132" => RailHall { cladding: SHEET, screen: true, ribs: Some(0x6a6d70), post: Some(0xcfd5d8), floor: Some(0xc4bcae), ..NEW },
             // 31512, 29616, 26907.
             "P134" => RailHall { cladding: STONE, screen: true, machines: 4., ..NEW },
             // 31632, 29679.
             "P135" => RailHall { cladding: STONE, ..NEW },
             // 31629, 29677 and 31625, 37608.
-            "P136" | "P137" => RailHall { cladding: STONE, screen: true, ..NEW },
-            // 31620, 29675.
-            "P138" => RailHall { cladding: STONE, machines: 1., ..NEW },
+            "P136" => RailHall { cladding: STONE, screen: true, ..NEW },
+            // Two fields of pressed panels lie in its ceiling (52858); 29676.
+            "P137" => RailHall { cladding: STONE, screen: true, boss: true, clear: true, floor: Some(0xb4afa6), inlay: Some(0x3c3d40), pattern: Some(Pattern::Motley), ..NEW },
+            // 31620, 29675. Two machines (23672), pressed panels overhead (25452) and
+            // a red carpet (31621, 37600).
+            "P138" => RailHall { cladding: STONE, boss: true, runner: Some(0x9c2f31), ..NEW },
+            // 26908, 29674, 31616.
+            "P139" => RailHall { cladding: STONE, boss: true, ..NEW },
             // 26909, 32916.
-            "P140" => RailHall { cladding: SHEET, screen: true, machines: 4., ..NEW },
+            "P140" => RailHall { cladding: SHEET, screen: true, machines: 4., clear: true, over: Some(Over::Beams), ..NEW },
+            // Shared with the Gyeongui-Jungang Line, see below.
+            "K117" => RailHall { cladding: SHEET, machines: 4., ..NEW },
+            "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..NEW },
+            "K120" => RailHall { cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..NEW },
             _ => NEW,
         });
     }
@@ -104,29 +148,159 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         return None;
     }
     Some(match id {
-        // 23901, 30433.
-        "K119" => RailHall { cladding: SHEET, ..PLAIN },
-        // 40404, 32944.
-        "K330" => RailHall { cladding: SHEET, screen: true, ..PLAIN },
+        // Bricks of baked clay along the passage (29909, 19656).
+        "K111" => RailHall { cladding: STONE, wall: Some(0xb0673f), floor: Some(0xc9bda8), ..PLAIN },
+        // Pinkish granite, dark speckled paving and no columns (19664, 30444).
+        "K113" => RailHall { cladding: STONE, machines: 3., runner: Some(0x7d1f2c), clear: true, ..PLAIN },
+        // 30433, 26876: two rows of thick round columns in beige, white panels.
+        "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..PLAIN },
+        // Grey panels, steel columns, black strips in the floor (26872, 42005, 40120).
+        "K117" => RailHall { cladding: SHEET, machines: 4., ..PLAIN },
+        // Discs pressed into the ceiling, white panels (28017, 26877).
+        "K120" => RailHall { cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..PLAIN },
+        // Square white tiles (31723, 37828).
+        "K125" => RailHall { cladding: Some(Wall::Square), ..PLAIN },
+        // 31794, 38015.
+        "K127" => RailHall { cladding: STONE, ..PLAIN },
+        // 31051, 36215: gates and pale blue panels in the manner of Line 8.
+        "K123" => RailHall { ends: Ends::Steel, cladding: SHEET, wall: Some(0xacc3d1), post: Some(0xdfe1df), painted: true, ..PLAIN },
+        // 31435, 29564, 31436: square columns of grey stone.
+        "K126" => RailHall { cladding: SHEET, screen: true, post: Some(0xa3a4a3), square: true, ..PLAIN },
+        // 31790, 28741 and 31784, 37981.
+        "K128" => RailHall { cladding: STONE, screen: true, inlay: Some(0x3b3d42), pattern: Some(Pattern::Blocks), ..PLAIN },
+        "K130" => RailHall { cladding: STONE, screen: true, ..PLAIN },
+        // 31787, 29796.
+        "K129" => RailHall { cladding: SHEET, ..PLAIN },
+        // Small rooms without columns (31780, 29793; 31777, 20205; 31775, 29788).
+        "K131" => RailHall { ends: Ends::Sky, cladding: STONE, clear: true, ..PLAIN },
+        "K132" | "K133" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, ..PLAIN },
+        // 31770, 20206; 31766; 31761, 29781; 32909, 30604.
+        "K134" | "K136" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, ..PLAIN },
+        "K135" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, ..PLAIN },
+        // Its black bands are in jungang_sites.rs (32909, 40336).
+        "K137" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, pattern: Some(Pattern::Plain), ..PLAIN },
+        // 30987, 29246.
+        "K318" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, ..PLAIN },
+        // 32470, 30282 and 32054.
+        "K319" => RailHall { cladding: STONE, screen: true, floor: Some(0xb8ad9d), inlay: Some(0x7f7c77), pattern: Some(Pattern::Streaks), ..PLAIN },
+        // White square columns; 38559, 35072.
+        "K320" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, post: Some(0xd6d4d1), square: true, pattern: Some(Pattern::Plain), spot: Some(0.3), ..PLAIN },
+        // 29529, 41489: grey bands that hardly show in the paving.
+        "K321" => RailHall { pattern: Some(Pattern::Cross), inlay: Some(0x92908b), ..PLAIN },
+        // 29778: small black stones at the corners of the slabs.
+        "K138" => RailHall { cladding: STONE, wall: Some(0xc9c7c2), clear: true, pattern: Some(Pattern::Plain), spot: Some(0.13), ..PLAIN },
+        // 24595, 28884.
+        "K322" => RailHall { cladding: SHEET, boss: true, ..PLAIN },
+        // Cream stone and a yellowish floor (42280, 42276).
+        "K323" => RailHall { ends: Ends::Sky, cladding: STONE, floor: Some(0xb8ad93), clear: true, ..PLAIN },
+        // 31321, 52863 and 31326, 29490.
+        "K324" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, ..PLAIN },
+        "K325" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, wall: Some(0xdfe1df), clear: true, ..PLAIN },
+        // 31329, 23899.
+        "K326" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, clear: true, ..PLAIN },
+        // A light well before the gates (32952, 30623).
+        "K327" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
+        // 40404, 32944, 30620.
+        "K330" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, ..PLAIN },
         // White panels and columns of pink-grey granite (30618, 32939).
         "K331" => RailHall { ends: Ends::Rim, cladding: SHEET, boss: true, wall: Some(0xd2d3d0), post: Some(0xb3a59f), ..PLAIN },
         // Thick yellow columns with a dull coat of paint (25605).
-        "K124" => RailHall { post: Some(0xd1ad1d), painted: true, ..PLAIN },
+        "K124" => RailHall { cladding: STONE, post: Some(0xd1ad1d), painted: true, over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         // 30615, 40386: grey veined marble and a red runner.
         "K333" => RailHall { cladding: Some(Wall::Marble), screen: true, runner: Some(0x7d1f2c), ..PLAIN },
         // 32931, 30613.
         "K334" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, runner: Some(0x35573a), ..PLAIN },
         // 31402, 29540, 36939.
         "K335" => RailHall { ends: Ends::Rim, cladding: STONE, ..PLAIN },
+        // Cream panels and a plain grey floor (37844, 37846).
+        "K122" => RailHall { cladding: SHEET, wall: Some(0xe3dfd0), floor: Some(0x92949a), pattern: Some(Pattern::Plain), ..PLAIN },
         // 33096, 40790 and 32948, 30621.
-        "K328" => RailHall { cladding: SHEET, screen: true, ..PLAIN },
-        "K329" => RailHall { cladding: SHEET, screen: true, runner: Some(0x35573a), ..PLAIN },
+        "K328" => RailHall { cladding: SHEET, screen: true, post: Some(0xd9dad6), square: true, inlay: Some(0x6d7371), pattern: Some(Pattern::Steps), ..PLAIN },
+        "K329" => RailHall {
+            cladding: SHEET,
+            screen: true,
+            runner: Some(0x35573a),
+            floor: Some(0x7d7771),
+            clear: true,
+            over: Some(Over::Sky(0x3a3f42)),
+            ..PLAIN
+        },
+        // 26880, 29997, 38571.
+        "K317" => RailHall { cladding: STONE, clear: true, over: Some(Over::Trusses), ..PLAIN },
         // 39885.
         "K118" => RailHall { cladding: STONE, machines: 4., ..PLAIN },
-        // 26879: four machines let into a wall.
-        "K316" => RailHall { machines: 4., ..PLAIN },
+        // Grey stone of several shades (26762, 27886).
+        "K311" => RailHall { cladding: STONE, ..PLAIN },
+        // The upright boards are in gyeongui_sites.rs (28010).
+        "K312" => RailHall { cladding: SHEET, wall: Some(0xb9bbba), ..PLAIN },
+        // Stone and a glass screen (18894, 35396; 32899, 34062).
+        "K313" | "K315" => RailHall { cladding: STONE, screen: true, ..PLAIN },
+        // Sinchon to Seoul Station: grey stone, dark slabs scattered over a pale
+        // polished floor, dotted ceiling and a wide light well (26839, 33610, 38276).
+        "P314" => RailHall {
+            cladding: STONE,
+            screen: true,
+            boss: true,
+            machines: 4.,
+            wall: Some(0xb4b3af),
+            floor: Some(0xc3beb4),
+            inlay: Some(0x3f3d3e),
+            pattern: Some(Pattern::Scatter),
+            clear: true,
+            over: Some(Over::Sky(0xe4e6e4)),
+            ..PLAIN
+        },
+        // 26879: a light well, and four machines let into a wall.
+        "K316" => RailHall { machines: 4., floor: Some(0xcfccc3), inlay: Some(0x9b9d9c), pattern: Some(Pattern::Lattice), over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         _ => PLAIN,
     })
+}
+
+/// Blue of the gates, estimated from 31429, 31358, 31583, 35742 and 42280.
+pub fn gate_blue(ends: Ends) -> u32 {
+    match ends {
+        Ends::Navy => 0x2f3b7c,
+        Ends::Sky => 0x6a9fd6,
+        _ => 0x4c5c98,
+    }
+}
+/// One housing of the gates, without its arrows: a closed steel body down to
+/// the floor between broad ends, a black window for the flaps in both sides
+/// and one flat bow over the entry (31435, 32054, 31780, 42280, 20205). The
+/// sizes are estimates, taking a metre for the height.
+pub fn gate_housing(b: &Batch, d: f64, x: f64, y: f64, ends: Ends) {
+    let blue = gate_blue(ends);
+    b.box_(Mat::RUBBER, d, x, y + 0.025, 0.22, 0.05, 1.5, 0x24282b);
+    b.box_(Mat::STEEL, d, x, y + 0.5, 0.25, 0.92, 1.26, 0xb6babb);
+    b.box_(Mat::PAINT, d, x, y + 0.975, 0.27, 0.045, 1.58, blue);
+    if matches!(ends, Ends::Rim | Ends::Sky) {
+        b.box_(Mat::PAINT, d, x, y + 0.925, 0.262, 0.06, 1.26, blue);
+    }
+    if ends == Ends::Rim {
+        b.box_(Mat::PAINT, d, x, y + 0.09, 0.262, 0.08, 1.26, blue);
+    }
+    for s in [-1., 1.] {
+        let (key, color) = if ends == Ends::Steel { (Mat::STEEL, 0xc4c8c9) } else { (Mat::PAINT, blue) };
+        b.box_(key, d + s * 0.71, x, y + 0.5, 0.268, 0.94, 0.17, color);
+        b.box_(Mat::RUBBER, d + s * 0.71, x, y + 0.36, 0.27, 0.006, 0.172, 0x2b3140);
+        // Frame and flap, and the card reader on top.
+        b.box_(Mat::STEEL, d + s * 0.27, x, y + 0.67, 0.256, 0.4, 0.36, 0xd0d3d2);
+        b.box_(Mat::RUBBER, d + s * 0.27, x, y + 0.67, 0.262, 0.34, 0.3, 0x1c1f22);
+        b.box_(Mat::RUBBER, d + s * 0.6, x, y + 1.006, 0.19, 0.02, 0.28, 0x20262a);
+    }
+    let bow = [(-0.3, 1.), (-0.24, 1.27), (0.38, 1.27), (0.46, 1.)];
+    for p in bow.windows(2) {
+        let at = |(u, h): (f64, f64)| b.coord(d + u, x, y + h);
+        b.rod(Mat::PAINT, at(p[0]), at(p[1]), 0.018, blue, 0.07);
+    }
+}
+
+/// The stone comes out yellower than the walls on screen. In the photographs of
+/// 129 halls of the national railway blue is 0.97 of red on the floor, on screen
+/// it was 0.87, while walls and ceilings agreed.
+pub fn cool_stone(floor: u32) -> u32 {
+    let part = |shift: u32, k: f64| js::min(255., js::round(f64::from(floor >> shift & 0xff) * k)) as u32;
+    part(16, 0.95) << 16 | part(8, 1.) << 8 | part(0, 1.06)
 }
 
 const BLUE: &str = "#2857a8";
@@ -308,6 +482,69 @@ pub fn rail_ribs(b: &Batch, hall: &Hall, top: f64, color: u32) {
         b.sweep(Mat::BASE, a, z, &[P(x - 0.14, top - 0.008), P(x + 0.14, top - 0.008)], color, 1., 3.2);
     }
 }
+/// The lamps of the halls turn stone and enamel about a tenth bluer than the
+/// photographs show them.
+pub fn warm(color: u32) -> u32 {
+    let part = |shift: u32, k: f64| (js::min(255., js::round((color >> shift & 255) as f64 * k)) as u32) << shift;
+    part(16, 1.05) | part(8, 1.) | part(0, 0.945)
+}
+/// The roof of a high room, over the way out.
+pub fn rail_over(b: &Batch, hall: &Hall, top: f64, over: Over) {
+    let &Hall { gate, z, left, right, .. } = hall;
+    let (from, to) = (gate + 3.4, z - 1.2);
+    let (mid, wide) = ((left + right) / 2., right - left);
+    if to - from < 4. {
+        return;
+    }
+    const WHITE: u32 = 0xe9eae7;
+    match over {
+        Over::Sky(grid) => {
+            let (l, r) = (mid - wide * 0.24, mid + wide * 0.24);
+            skylight(b, from, to, [l, top - 0.07], [r, top - 0.07], js::round((to - from) / 1.1));
+            // A white rim holds the glass, and bars cross under it.
+            for x in [l, r] {
+                b.box_(Mat::PAINT, (from + to) / 2., x, top - 0.12, 0.14, 0.24, to - from, WHITE);
+            }
+            for d in [from, to] {
+                b.box_(Mat::PAINT, d, mid, top - 0.12, r - l, 0.24, 0.14, WHITE);
+            }
+            let n = js::round((r - l) / 1.1);
+            for i in js::range(1., n) {
+                b.box_(Mat::PAINT, (from + to) / 2., l + (r - l) * i / n, top - 0.11, 0.05, 0.08, to - from, grid);
+            }
+            let n = js::round((to - from) / 1.1);
+            for i in js::range(1., n) {
+                b.box_(Mat::PAINT, from + (to - from) * i / n, mid, top - 0.11, r - l, 0.08, 0.05, grid);
+            }
+        }
+        Over::Trusses => {
+            let (low, high) = (top - 0.62, top - 0.07);
+            let bays = js::max(4., 2. * js::round(wide / 2.4));
+            let n = js::max(1., js::round((to - from) / 3.2));
+            for i in js::range(0., n) {
+                let d = from + (to - from) * (i + 0.5) / n;
+                for y in [low, high] {
+                    b.box_(Mat::PAINT, d, mid, y, wide - 0.04, 0.09, 0.09, WHITE);
+                }
+                for j in js::range(0., bays) {
+                    let at = |k: f64| left + 0.05 + (wide - 0.1) * k / bays;
+                    let (p, q) = if j % 2. == 0. { (low, high) } else { (high, low) };
+                    b.rod(Mat::PAINT, b.coord(d, at(j), p), b.coord(d, at(j + 1.), q), 0.032, WHITE, 0.);
+                }
+            }
+        }
+        Over::Beams => {
+            let n = js::max(2., js::round(wide / 3.4));
+            for i in js::range(0., n) {
+                let x = left + wide * (i + 0.5) / n;
+                b.box_(Mat::PAINT, (from + to) / 2., x, top - 0.3, 0.2, 0.6, to - from, WHITE);
+                for d in js::upto(from + 0.9, to - 0.5, 1.3) {
+                    b.rod(Mat::RUBBER, b.coord(d, x - 0.106, top - 0.31), b.coord(d, x + 0.106, top - 0.31), 0.14, 0x4b5052, 0.);
+                }
+            }
+        }
+    }
+}
 /// Glass from wall to wall between the stairs and the gates. The leaves of two
 /// doorways stand open. `lane` is the tactile path.
 pub fn rail_screen(b: &Batch, hall: &Hall, d: f64, x0: f64, lane: f64, top: f64) {
@@ -356,7 +593,7 @@ pub fn rail_screen(b: &Batch, hall: &Hall, d: f64, x0: f64, lane: f64, top: f64)
 /// The two departure boards before the gates, and the blue one between the
 /// gates and the stairs. `led` shows the trains of this direction.
 #[allow(clippy::too_many_arguments)]
-pub fn rail_boards(b: &Batch, hall: &Hall, [x0, x1]: [f64; 2], prints: &RailPrints, led: Mat, top: f64, screen: bool, swap: bool) {
+pub fn rail_boards(b: &Batch, hall: &Hall, [x0, x1]: [f64; 2], prints: &RailPrints, led: Mat, share: f64, top: f64, screen: bool, swap: bool) {
     let &Hall { y, gate, .. } = hall;
     let centre = (x0 + x1) / 2.;
     let wide = js::min(1.9, (x1 - x0) * 0.34);
@@ -373,8 +610,10 @@ pub fn rail_boards(b: &Batch, hall: &Hall, [x0, x1]: [f64; 2], prints: &RailPrin
     // Seen from outside the gates +x lies on the left.
     for (s, key) in [(-1., if swap { led } else { prints.idle }), (1., if swap { prints.idle } else { led })] {
         let (d, x) = (gate + 0.75, centre + s * at);
+        // `share` of the face is lit: a single panel is half as wide as a pair.
+        let wide = if key == led { wide * share } else { wide };
         b.box_(Mat::RUBBER, d, x, low + h / 2., wide + 0.1, h + 0.1, 0.16, 0x17191b);
-        b.face(key, d + 0.1, x, low + h / 2., wide, if key == led { wide * 360. / 1280. } else { h }, PI, WHITE, 0.);
+        b.face(key, d + 0.1, x, low + h / 2., wide, if key == led { wide / share * 360. / 1280. } else { h }, PI, WHITE, 0.);
         hang(d, x, low + h, wide);
     }
     let d = if screen { gate - 2.14 } else { gate - 0.9 };
@@ -396,8 +635,8 @@ pub fn rail_boards(b: &Batch, hall: &Hall, [x0, x1]: [f64; 2], prints: &RailPrin
 pub fn rail_wide_gate(b: &Batch, hall: &Hall, x1: f64, prints: &RailPrints) {
     let &Hall { y, gate, .. } = hall;
     for (s, yaw) in [(1., PI), (-1., 0.)] {
-        b.box_(Mat::PAINT, gate + s * 0.61, x1 - 1.36 + 0.21, y + 0.5, 0.15, 0.94, 0.05, 0x2857a8);
-        b.face(prints.plate, gate + s * 0.638, x1 - 1.36 + 0.21, y + 0.62, 0.14, 0.56, yaw, WHITE, 0.);
+        b.box_(Mat::PAINT, gate + s * 0.77, x1 - 1.36 + 0.21, y + 0.5, 0.15, 0.94, 0.05, 0x2857a8);
+        b.face(prints.plate, gate + s * 0.798, x1 - 1.36 + 0.21, y + 0.62, 0.14, 0.56, yaw, WHITE, 0.);
     }
 }
 /// The case of notices with a bench under it, on the right wall.

@@ -3,12 +3,14 @@
 //! Suin–Bundang platforms below the station buildings at Cheongnyangni and
 //! Wangsimni. Sources are in docs/seoul-suin-platforms.md. The slab height,
 //! girders and bays are estimated from the doors and signs, in metres.
+use super::bridge_hall::building_hall;
 use crate::course::{Course, Platform};
 use crate::geom::Shade;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
+use crate::scene::other_lines::apart;
 use crate::scene::station_survey::station_survey;
 use crate::scene::turnout::platform_access;
 
@@ -16,10 +18,25 @@ pub fn deck_hall(c: &Course, st: &Platform) -> bool {
     c.line.code == "Kd" && matches!(&*st.stop.code, "K209" | "K210")
 }
 /// Underside of the slab, clear of the overhead line and its hangers.
-pub const DECK_SOFFIT: f64 = 7.3;
+const DECK_SOFFIT: f64 = 7.3;
+/// The same, or the beams of the Jungang line's deck where that covers these platforms.
+pub fn deck_soffit(c: &Course, st: &Platform) -> f64 {
+    if under_jungang(c, st) { 6.89 } else { DECK_SOFFIT }
+}
+/// Wangsimni on the shared map: one deck over both islands, built by
+/// gyeongwon_station.rs whichever train the player is in.
+fn under_jungang(c: &Course, st: &Platform) -> bool {
+    st.stop.code == "K210" && apart(c, &c.line.code, "Kc", &st.stop.name)
+}
 const ROOF: f64 = 4.62;
 
 pub fn deck_station(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, lo: f64, hi: f64) {
+    if under_jungang(&b.course, st) {
+        for p in aprons {
+            ceiling(b, st, p, a, z);
+        }
+        return;
+    }
     // The deck at Wangsimni also covers the island of the Gyeongui-Jungang line.
     let (wide, near) = (st.stop.code == "K210", b.course.dir);
     let u = a - 5.;
@@ -28,12 +45,48 @@ pub fn deck_station(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, 
     let r = hi + if wide && near > 0. { 22. } else { 6. };
     let mid = (l + r) / 2.;
     let soffit = DECK_SOFFIT;
-    b.sweep(Mat::CEMENT, u, v, &[P(l, soffit + 0.9), P(l, soffit), P(r, soffit), P(r, soffit + 0.9), P(l, soffit + 0.9)], 0x57585a, 3., 8.);
+    // Somebody on foot goes up into the hall of the building. Its floor is
+    // thinner than the deck around it and open above the stairs.
+    let hall = building_hall(&b.course, st, aprons, lo, hi, f64::INFINITY);
+    let slab = |u: f64, v: f64, l: f64, r: f64, top: f64| {
+        if v - u > 0.01 && r - l > 0.01 {
+            b.sweep(Mat::CEMENT, u, v, &[P(l, top), P(l, soffit), P(r, soffit), P(r, top), P(l, top)], 0x57585a, 3., 8.);
+            for d in [u + 0.01, v - 0.01] {
+                b.box_(Mat::CEMENT, d, (l + r) / 2., (soffit + top) / 2., r - l, top - soffit, 0.02, 0x57585a);
+            }
+        }
+    };
+    let (from, to) = (hall.a - 0.4, hall.z + 2.1);
+    let (west, east) = (hall.left - 0.25, hall.right + 0.25);
+    let (deck, floor) = (soffit + 0.9, hall.y - 0.02);
+    slab(u, from, l, r, deck);
+    slab(to, v, l, r, deck);
+    slab(from, to, l, west, deck);
+    slab(from, to, east, r, deck);
+    slab(from, hall.well[0], west, east, floor);
+    slab(hall.well[1], to, west, east, floor);
+    let strips = |l: f64, r: f64| {
+        let mut from = l;
+        let mut list = vec![];
+        for [p, q] in hall.holes() {
+            list.push([from, p]);
+            from = q;
+        }
+        list.push([from, r]);
+        list
+    };
+    for [p, q] in strips(west, east) {
+        slab(hall.well[0], hall.well[1], p, q, floor);
+    }
     let n = js::round((v - u) / 8.4);
     let pitch = (v - u) / n;
     for i in js::range_to(0., n) {
         let d = u + i * pitch;
-        b.box_(Mat::CEMENT, d, mid, soffit - 0.24, r - l, 0.48, 0.7, 0x646567);
+        // The girders stop at the openings, and where heads come up to them.
+        let open = d > hall.well[0] - 1.2 && d < hall.well[1] + 0.4;
+        for [p, q] in if open { strips(l, r) } else { vec![[l, r]] } {
+            b.box_(Mat::CEMENT, d, (p + q) / 2., soffit - 0.24, q - p, 0.48, 0.7, 0x646567);
+        }
         // The outer row stands between this platform's roads and the yard.
         let outer = wide.then(|| if near > 0. { hi + 18.2 } else { lo - 18.2 });
         for x in [lo - 0.12, hi + 0.12].into_iter().chain(outer) {
@@ -42,13 +95,13 @@ pub fn deck_station(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, 
     }
     for s in [-1., 1.] {
         let x = if s < 0. { l } else { r };
-        let skirt = [P(x, soffit - 0.7), P(x, soffit + 3.4), P(x - s * 0.3, soffit + 3.4), P(x - s * 0.3, soffit - 0.7)];
+        let skirt = [P(x, soffit - 0.7), P(x, soffit + 4.5), P(x - s * 0.3, soffit + 4.5), P(x - s * 0.3, soffit - 0.7)];
         b.sweep(Mat::BASE, u, v, &skirt, 0x9a9c9d, 2.2, 8.);
     }
     for d in [u, v] {
-        b.box_(Mat::BASE, d, mid, soffit + 1.35, r - l, 4.1, 0.3, 0x9a9c9d);
+        b.box_(Mat::BASE, d, mid, soffit + 1.9, r - l, 5.2, 0.3, 0x9a9c9d);
     }
-    b.sweep(Mat::BASE, u, v, &[P(l, soffit + 3.3), P(r, soffit + 3.3)], 0x858789, 3., 8.);
+    b.sweep(Mat::BASE, u, v, &[P(l, soffit + 4.4), P(r, soffit + 4.4)], 0x858789, 3., 8.);
     for p in aprons {
         ceiling(b, st, p, a, z);
     }

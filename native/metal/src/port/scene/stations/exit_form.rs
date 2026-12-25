@@ -1,4 +1,5 @@
 //! src/scene/stations/exit-form.ts
+use super::seohae_exits::{number, pillar};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
@@ -6,7 +7,8 @@ use crate::material::{Mat, Material, mat};
 use crate::scene::exit_shape::listed;
 use crate::scene::stations::lean_exits::lean;
 use crate::scene::geometry::Batch;
-use crate::scene::stairwell::{ESCALATOR_WELL, well_tint};
+use crate::scene::stairwell::ESCALATOR_WELL;
+use crate::scene::stations::line2_mouths::lining;
 use crate::scene::subway_entrances::Entrance;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -148,7 +150,7 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
     let lists = &*LISTS;
     let paint = |c: &&str| u32::from_str_radix(&c[1..], 16).unwrap();
     ExitForm {
-        steps: lists.steps.get(id).copied().unwrap_or(0.),
+        steps: lists.steps.get(id).copied().unwrap_or_else(|| super::seohae_exits::steps(id)),
         pole: if lists.teal.contains(id) {
             Some(Totem::Teal)
         } else if lists.black.contains(id) {
@@ -173,7 +175,7 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
         barrel: lists.barrel.contains(id),
         shell: lists.shell.contains(id),
         head: lists.head.get(id).copied(),
-        mouth: lists.mouth.get(id).copied(),
+        mouth: lists.mouth.get(id).copied().or_else(|| super::seohae_exits::mouth(id)),
         glaze: lists.glaze.get(id).map(|c| Glaze { roof: paint(&c[0]), side: c.get(1).map(paint) }),
     }
 }
@@ -200,13 +202,28 @@ pub const PANE: u32 = 0x87bfc7;
 pub const RISER: f64 = 0.155;
 /// Granite landing in front of the mouth and the steps up to it. The number of
 /// risers is counted on photographs, their size and the landing are estimates.
+/// Where the pavement falls away in front, more of them lead down to it.
 pub fn front_steps(e: &Entrance, s: &Site, steps: f64, skirt: f64) {
     let front = -e.length / 2.;
     let [left, right, ahead, _] = e.apron;
     let room = ahead - 0.15;
     let side = js::min(js::min(left, right), 0.45);
-    let tread = js::min(0.32, js::max(0.12, (room - 0.35) / js::max(1., steps - 1.)));
-    let landing = js::max(0.35, js::min(1.1, room - tread * (steps - 1.)));
+    let flight = |steps: f64| {
+        let tread = js::min(0.32, js::max(0.12, (room - 0.35) / js::max(1., steps - 1.)));
+        (tread, js::max(0.35, js::min(1.1, room - tread * (steps - 1.))))
+    };
+    // The pavement at the foot of the steps, from the landing.
+    let foot = |steps: f64| {
+        let (tread, landing) = flight(steps);
+        (s.ground)(0., front - landing - tread * (steps - 1.) - 0.1)
+    };
+    let mut steps = steps;
+    // Nobody climbs a first step higher than two risers.
+    while steps < 24. && -RISER * (steps - 1.) - foot(steps) > 2. * RISER {
+        steps += 1.;
+    }
+    let (tread, landing) = flight(steps);
+    let skirt = js::max(skirt, 0.25 - foot(steps));
     for i in js::range(0., steps) {
         // Each lower step reaches further out and a little to both sides.
         let reach = landing + tread * i;
@@ -247,7 +264,8 @@ pub fn lanes(width: f64, mouth: &str) -> Vec<Lane> {
 /// Heads of the escalators in the mouth, from the plates in the floor to the
 /// handrails that go down out of sight, and rails between flights of stairs.
 /// The slope is that of any escalator, the other sizes are estimates.
-pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
+/// `panel` paints the steps below, where no hole is dug for real ones.
+pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane], panel: bool) {
     let (point, block) = (s.point, s.block);
     let front = -e.length / 2.;
     let (nose, brink) = (front + 0.95, front + 2.15);
@@ -255,7 +273,9 @@ pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
     for &Lane { u, width, .. } in list.iter().filter(|l| l.lift) {
         block(Mat::STEEL, u, 0.024, (front + 0.62 + brink) / 2., width - 0.06, 0.03, brink - front - 0.62, 0x8d908f);
         let back = e.length / 2. - 0.2;
-        block(ESCALATOR_WELL, u, 0.036, (brink + back) / 2., width - 0.06, 0.016, back - brink, well_tint(e.station, e.wall));
+        if panel {
+            block(ESCALATOR_WELL, u, 0.036, (brink + back) / 2., width - 0.06, 0.016, back - brink, lining(e));
+        }
         for side in [-1., 1.] {
             let x = u + side * (width / 2. - 0.16);
             let at = |h: f64, v: f64| point(x, h, v);
@@ -1004,8 +1024,12 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
     let amber = pole == Totem::Amber;
     let (paint, cap, solid) = pole.colours();
     let key = mat(name);
+    let seohae = number(e).filter(|_| pole == Totem::Blue);
     if !b.kit.has(key) {
-        let map = canvas_map(128., if amber { 704. } else if black { 1024. } else { 640. }, |c, w, h| {
+        let map = canvas_map(128., if amber { 704. } else if black { 1024. } else if seohae.is_some() { 740. } else { 640. }, |c, w, h| {
+            if let Some(number) = seohae {
+                return pillar(c, e, number, w, h);
+            }
             if matches!(pole, Totem::Sky | Totem::Aqua | Totem::Plum | Totem::Slate) {
                 return incheon_pillar(c, e, pole);
             }
@@ -1061,6 +1085,13 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
         block(Mat::RUBBER, u, y + 1.86, v, 0.44, 3.72, 0.44, solid);
         block(key, u, y + 1.9, v, 0.455, 3.6, 0.455, 0xffffff);
         block(Mat::RUBBER, u, y + 3.73, v, 0.47, 0.06, 0.47, solid);
+    } else if seohae.is_some() {
+        // Taller than Korail's, on a dark tube (3290, 19341, 45646).
+        b.rod(Mat::STEEL, (s.point)(u, y - 0.1, v), (s.point)(u, y + 2.2, v), 0.085, 0x4b4e52, 0.);
+        block(key, u, y + 3.4, v, 0.43, 2.48, 0.43, 0xffffff);
+        for h in [2.14, 4.66] {
+            block(Mat::RUBBER, u, y + h, v, 0.46, 0.04, 0.46, 0x26334a);
+        }
     } else {
         b.rod(Mat::STEEL, (s.point)(u, y - 0.1, v), (s.point)(u, y + 2., v), 0.075, 0x8f9794, 0.);
         block(key, u, y + 2.98, v, 0.42, 2.1, 0.42, 0xffffff);

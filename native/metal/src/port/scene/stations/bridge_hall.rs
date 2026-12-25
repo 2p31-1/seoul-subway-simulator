@@ -1,16 +1,18 @@
 //! `src/scene/stations/bridge-hall.ts`.
+use super::line1_roofs::clear_height;
 use super::metro_storey::metro_storey;
 use super::over_halls::{HallLook, hall_look};
 use super::undercroft::undercroft;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
-use crate::scene::concourse::{Dress, Flight, Hall, keep_hall};
-use crate::scene::geometry::Batch;
+use crate::material::{Mat, WEB_LOOK};
+use crate::scene::concourse::{Dress, Flight, Hall, ROOM, keep_hall};
+use crate::scene::geometry::{Batch, P};
 use crate::scene::nine_station::NINE_FINISH;
 use crate::scene::open_station::{Apron, well_centre};
 use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse};
-use crate::scene::platform_finish::Finish;
+use crate::scene::platform_finish::{Finish, Wall};
+use crate::scene::turnout::platform_access;
 use std::sync::Arc;
 
 /// The ticket hall in the building over the tracks of the Gyeongui, Jungang and
@@ -24,13 +26,15 @@ fn built(c: &Course, st: &Platform) -> bool {
     let id = &*st.stop.code;
     match &*c.line.code {
         "K1" | "K1S" | "K1D" => matches!(id, "P165" | "P169" | "P157-1"),
+        "KcS" if id == "K315" => true,
         "Kc" | "KcS" => matches!(
             id,
             "K335" | "K330" | "K329" | "K328" | "K327" | "K326" | "K325" | "K324" | "K323" | "K322" | "K321" | "K320" | "K319" | "K317" | "K316"
                 | "K117" | "K118" | "K122" | "K124" | "K126" | "K130" | "K133" | "K135" | "K136" | "K137" | "K138"
         ),
-        // The Seohae line shares the four buildings from Ilsan to Goksan.
-        "Ki" => matches!(id, "S07" | "S08" | "S09" | "S10"),
+        // The Seohae line shares the four buildings from Ilsan to Goksan and has
+        // its own at Daegok and Neunggok.
+        "Ki" => matches!(id, "S07" | "S08" | "S09" | "S10" | "S11" | "S12"),
         "K4" | "K4S" => matches!(id, "445" | "453" | "456"),
         line if line.starts_with("Kf") => matches!(id, "P126" | "P122" | "P140" | "K117" | "K118"),
         line if line.starts_with("Kd") => matches!(id, "K255" | "K258"),
@@ -61,7 +65,8 @@ pub fn deck_reach(c: &Course, st: &Platform) -> Option<[f64; 2]> {
 }
 /// Whether the wires hang below the deck here.
 pub fn under_deck_hall(c: &Course, st: &Platform, d: f64) -> bool {
-    deck_reach(c, st).is_some_and(|[from, to]| d > st.d + from - 0.4 && d < st.d + to + 0.4)
+    let o = platform_access(c, st);
+    deck_reach(c, st).is_some_and(|[from, to]| d > o + from - 0.4 && d < o + to + 0.4)
 }
 /// High rooms with glass from floor to ceiling: Susaek under white trusses,
 /// Ilsan, Unjeong under a skylight, Donong and Chuncheon. Their height is held
@@ -78,32 +83,39 @@ pub fn plan_deck_hall(c: &Course, st: &Platform, aprons: &[Apron], lo: f64, hi: 
 /// The same hall in a building of its own shape, cut short at `reach` past the
 /// middle of the platforms.
 pub fn building_hall(c: &Course, st: &Platform, aprons: &[Apron], lo: f64, hi: f64, reach: f64) -> Arc<Hall> {
+    let stairs: Vec<_> = aprons.iter().map(|p| well_centre(c, st, p.left, p.right)).collect();
+    keep_hall(c, st, stairs_plan(platform_access(c, st), st, &stairs, lo, hi, reach, lofty(c, st)).above())
+}
+/// The same hall over stairs that lie at `stairs` across the line.
+pub fn stairs_hall(c: &Course, st: &Platform, stairs: &[f64], lo: f64, hi: f64, reach: f64) -> Arc<Hall> {
+    keep_hall(c, st, stairs_plan(platform_access(c, st), st, stairs, lo, hi, reach, false).above())
+}
+fn stairs_plan(o: f64, st: &Platform, stairs: &[f64], lo: f64, hi: f64, reach: f64, lofty: bool) -> Hall {
     let z = js::min(END, reach - 2.1);
     let at = if z < GATE + 9. { WELL[1] + 3.6 } else { GATE };
-    let flight = |p: &Apron| Flight { d: st.d + FOOT, x: well_centre(c, st, p.left, p.right), width: 2.24, low: 0., count: 0. };
+    let flight = |&x: &f64| Flight { d: o + FOOT, x, width: 2.24, low: 0., count: 0. };
     let left = lo + 0.14;
     let right = hi - 0.14;
     let off = js::min(4.1, (right - left) * 0.24);
     let mid = (left + right) / 2.;
     let seodongtan = st.stop.code == "P157-1";
-    let far = if seodongtan { [st.d + GATE - 1.5, st.d + END - 1.] } else { [st.d + GATE + 3., st.d + GATE + 8.2] };
-    let hall = Hall {
+    let far = if seodongtan { [o + GATE - 1.5, o + END - 1.] } else { [o + GATE + 3., o + GATE + 8.2] };
+    Hall {
         y: FLOOR,
-        a: st.d + WELL[0] - BACK,
-        gate: st.d + at,
-        z: st.d + z,
+        a: o + WELL[0] - BACK,
+        gate: o + at,
+        z: o + z,
         left,
         right,
-        flights: aprons.iter().map(flight).collect(),
-        well: WELL.map(|w| st.d + w),
+        flights: stairs.iter().map(flight).collect(),
+        well: WELL.map(|w| o + w),
         mouths: [mid - off, mid + off],
         // Seodongtan has a high room with tall windows from floor to
         // ceiling (#30608, #32922).
-        high: (seodongtan || lofty(c, st)).then_some(4.05),
-        windows: (z >= END).then_some([[st.d + GATE + 6.4, st.d + END - 0.6], far]),
+        high: (seodongtan || lofty).then_some(4.05),
+        windows: (z >= END).then_some([[o + GATE + 6.4, o + END - 0.6], far]),
         ..Hall::default()
-    };
-    keep_hall(c, st, hall.above())
+    }
 }
 /// A hall behind the end wall of a larger building over the tracks. The stairs
 /// of the platforms climb outside and end at doors in that wall, at `at`, in
@@ -112,7 +124,7 @@ pub fn building_hall(c: &Course, st: &Platform, aprons: &[Apron], lo: f64, hi: f
 pub fn plan_end_hall(
     c: &Course, st: &Platform, at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>,
 ) -> Option<Arc<Hall>> {
-    end_hall(at, s, length, left, right, stairs, run, under, 2.3).map(|hall| keep_hall(c, st, hall))
+    end_hall(at, s, length, left, right, stairs, run, under, 2.3).map(|hall| keep_hall(c, st, Hall { high: clear_height(&c.line.code, &st.stop.code), ..hall }))
 }
 #[allow(clippy::too_many_arguments)]
 pub fn end_hall(at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>, door: f64) -> Option<Hall> {
@@ -168,7 +180,9 @@ pub fn plan_under_hall(c: &Course, st: &Platform, aprons: &[Apron], f: f64, acce
 pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, access: f64, wells: Option<&[f64]>) -> Option<Hall> {
     let id = &*st.stop.code;
     // These have cross walls or piers of their own under the platforms.
-    let walled = matches!(id, "P139" | "K113");
+    // The app leaves room for the hall of Namchuncheon (viaduct_house.rs).
+    let arcade = id == "P139" && !WEB_LOOK;
+    let walled = WEB_LOOK && matches!(id, "P139" | "K113");
     let code = &*c.line.code;
     // The storey below the platforms of Line 2 is part of line2_elevated.rs.
     let two = code == "K2" && matches!(id, "210" | "211" | "212" | "213" | "214" | "215" | "231" | "232" | "233");
@@ -183,8 +197,10 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let stairs = wells.map_or_else(|| platforms.iter().map(|&[left, right]| well_centre(c, st, left, right)).collect(), <[f64]>::to_vec);
     // The deck carries on over the tracks outside an island.
     let more = if platforms.len() == 1 { 4. } else { 0. };
-    let left = js::min_of(platforms.iter().map(|p| p[0])) - more + 0.3;
-    let right = js::max_of(platforms.iter().map(|p| p[1])) + more - 0.3;
+    // Clear of the piers along the open storey there.
+    let inset = if arcade { 0.75 } else { 0.3 };
+    let left = js::min_of(platforms.iter().map(|p| p[0])) - more + inset;
+    let right = js::max_of(platforms.iter().map(|p| p[1])) + more - inset;
     let mut hall = end_hall(access + 6.82, 1., 27., left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), if wells.is_some() { 2.1 } else { 2.3 })?;
     // The storey around it has a row of windows along the street.
     if (closed || two && id != "212") && hall.right - hall.left > 17. {
@@ -194,7 +210,16 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     hall.cut = depth > -5.2 && depth < -1.7;
     Some(hall)
 }
-const FOOTING: u32 = 0x96938b;
+/// From end to end of the storey that such a hall takes on Line 1. The way is
+/// drawn before the hall is planned, and the columns of the bridge have to stay
+/// clear of the room.
+pub fn under_hall_reach(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    let open = !matches!(&*st.stop.code, "P139" | "K113") && below_concourse(st) && st.platform_depth? >= -8.;
+    (open && c.line.code.starts_with("K1")).then_some([st.d + 6.82, st.d + 33.82])
+}
+const FOOTING: u32 = 0xa9a7a0;
+/// Outside of the walls of the halls under the tracks.
+const SKIN: u32 = 0xdcddda;
 /// Closes the gap between a hall under the platforms and the street, which
 /// lies up to two metres lower in the terrain data.
 pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, f64) -> f64) {
@@ -203,6 +228,19 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     if !hall.under || code == "K2" || metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some()) {
         return;
     }
+    // The walls are single sheets. A skin outside hides the backs of the posters
+    // and signs that hang on them.
+    if hall.windows.is_none() {
+        let high = hall.high.unwrap_or(ROOM);
+        for x in [hall.left - 0.08, hall.right + 0.08] {
+            b.box_(Mat::BASE, (hall.a + hall.z) / 2., x, hall.y + high / 2., 0.08, high, hall.z - hall.a, SKIN);
+        }
+    }
+    let brick = code.starts_with("K4") && st.stop.code == "446";
+    if brick && hall.windows.is_none() {
+        brick_front(b, hall);
+    }
+    let footing = if brick { FRONT_BRICK } else { FOOTING };
     // From the outer face of the walls to that of the doors at the exits.
     let (from, to) = (hall.a - 0.2, hall.z + 1.7);
     let (l, r, top) = (hall.left - 0.12, hall.right + 0.12, hall.y - 0.02);
@@ -221,10 +259,36 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     let h = deepest + 0.35;
     let y = top - h / 2.;
     for x in [l + 0.1, r - 0.1] {
-        b.box_(Mat::CEMENT, (from + to) / 2., x, y, 0.2, h, to - from, FOOTING);
+        b.box_(Mat::PAINT, (from + to) / 2., x, y, 0.2, h, to - from, footing);
     }
     for d in [from + 0.1, to - 0.1] {
-        b.box_(Mat::CEMENT, d, (l + r) / 2., y, r - l - 0.4, h, 0.2, FOOTING);
+        b.box_(Mat::PAINT, d, (l + r) / 2., y, r - l - 0.4, h, 0.2, footing);
+    }
+}
+const FRONT_BRICK: u32 = 0x7a4034;
+/// Daeyami (#28697): dark red brick between the posts of the viaduct, a bay of
+/// green sheeted glass and long dark windows. Widths and places are estimates.
+fn brick_front(b: &Batch, hall: &Hall) {
+    const GREEN: u32 = 0x6f9a34;
+    const FRAME: u32 = 0x2b3130;
+    let high = hall.high.unwrap_or(ROOM);
+    for (x, s) in [(hall.left - 0.125, -1.), (hall.right + 0.125, 1.)] {
+        let skin = [P(x, hall.y - 0.02), P(x, hall.y + high)];
+        b.sweep(Wall::Brick.material(), hall.a, hall.z, &skin, FRONT_BRICK, Wall::Brick.pitch(), 3.2);
+        let bays = js::floor((hall.z - hall.a) / 4.8);
+        let step = (hall.z - hall.a) / bays;
+        for i in js::range(0., bays) {
+            let d = hall.a + (i + 0.5) * step;
+            let doors = i == 1.;
+            let (low, top, wide) = if doors { (0.05, 2.5, 3.) } else { (1.35, 2.3, 3.2) };
+            let (y, h) = (hall.y + (low + top) / 2., top - low);
+            b.box_(Mat::PAINT, d, x + s * 0.02, y, 0.05, h + 0.1, wide + 0.1, FRAME);
+            let panes = if doors { 4. } else { 3. };
+            for k in js::range(0., panes) {
+                let at = d + ((k + 0.5) / panes - 0.5) * wide;
+                b.box_(Mat::GLASS, at, x + s * 0.05, y, 0.02, h - 0.06, wide / panes - 0.07, if doors { GREEN } else { 0x4d5c5e });
+            }
+        }
     }
 }
 /// Seoul Metro halls use the colour of their line, the others the blue of the
@@ -250,9 +314,10 @@ pub fn deck_dress(line: &str, st: &Platform) -> Dress {
 
 /// Floor of a building over the tracks, open above the stairs.
 pub fn deck_slab(b: &Batch, st: &Platform, hall: &Hall, [from, to]: [f64; 2], [l, r]: [f64; 2], color: u32) {
+    let o = platform_access(&b.course, st);
     let slab = |u: f64, v: f64, p: f64, q: f64| {
         if v - u > 0.01 && q - p > 0.01 {
-            b.box_(Mat::CEMENT, st.d + (u + v) / 2., (p + q) / 2., 7.03, q - p, 1.14, v - u, color);
+            b.box_(Mat::CEMENT, o + (u + v) / 2., (p + q) / 2., 7.03, q - p, 1.14, v - u, color);
         }
     };
     slab(from, WELL[0], l, r);
@@ -268,9 +333,16 @@ pub fn deck_slab(b: &Batch, st: &Platform, hall: &Hall, [from, to]: [f64; 2], [l
 }
 /// The hollow building: a slab open over the stairs, walls and a flat roof.
 pub fn deck_shell(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: &Hall, fascia: u32) {
-    let look = hall_look(&b.course, st);
-    let HallLook { wall, glass, trim, frame, .. } =
-        look.unwrap_or(HallLook { wall: 0xc9c8c1, glass: 0x9fb8bd, trim: fascia, frame: None, vault: None, gable: None });
+    let plain = HallLook { wall: 0xc9c8c1, glass: 0x9fb8bd, trim: fascia, frame: None, vault: None, gable: None };
+    walls_and_roof(b, st, lo, hi, hall, hall_look(&b.course, st).unwrap_or(plain), PLAIN);
+}
+/// The same with its own cladding all the way.
+pub fn clad_shell(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: &Hall, look: HallLook) {
+    walls_and_roof(b, st, lo, hi, hall, look, [5.; 2]);
+}
+fn walls_and_roof(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: &Hall, look: HallLook, plain: [f64; 2]) {
+    let HallLook { wall, glass, trim, frame, .. } = look;
+    let o = platform_access(&b.course, st);
     let frame = frame.unwrap_or(0xd5d8d6);
     let Some([from, to]) = deck_reach(&b.course, st) else { return };
     let x = (lo + hi) / 2.;
@@ -278,9 +350,9 @@ pub fn deck_shell(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: &Hall, fasci
     let l = x - span / 2.;
     let r = x + span / 2.;
     deck_slab(b, st, hall, [from, to], [l, r], 0x8b8984);
-    b.box_(Mat::BASE, st.d + (from + to) / 2., x, 11.86, span + 0.4, 0.22, to - from + 0.3, trim);
-    for [u, v] in [[from, PLAIN[0]], [PLAIN[1], to]] {
-        let at = st.d + (u + v) / 2.;
+    b.box_(Mat::BASE, o + (from + to) / 2., x, 11.86, span + 0.4, 0.22, to - from + 0.3, trim);
+    for [u, v] in [[from, plain[0]], [plain[1], to]] {
+        let at = o + (u + v) / 2.;
         let length = v - u;
         let n = js::max(1., js::round(length / 2.3));
         for k in [-1., 1.] {
@@ -293,16 +365,16 @@ pub fn deck_shell(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: &Hall, fasci
         }
     }
     for d in [from, to] {
-        b.box_(Mat::BASE, st.d + d, x, 8.1, span - 0.4, 0.96, 0.24, wall);
-        b.box_(Mat::GLASS, st.d + d, x, 10.1, span - 0.5, 3.1, 0.06, glass);
+        b.box_(Mat::BASE, o + d, x, 8.1, span - 0.4, 0.96, 0.24, wall);
+        b.box_(Mat::GLASS, o + d, x, 10.1, span - 0.5, 3.1, 0.06, glass);
         let n = js::round(span / 2.3);
         for i in js::range_to(0., n) {
-            b.box_(Mat::PAINT, st.d + d, x + (i / n - 0.5) * (span - 0.5), 10.1, 0.14, 3.3, 0.16, frame);
+            b.box_(Mat::PAINT, o + d, x + (i / n - 0.5) * (span - 0.5), 10.1, 0.14, 3.3, 0.16, frame);
         }
     }
     // Shallow beams, clear of the ridges of the canopies below.
-    for d in js::upto(PLAIN[1] + 2.2, to - 1., 4.4) {
-        b.box_(Mat::BASE, st.d + d, x, 6.4, span, 0.13, 0.184, 0x5f6662);
-        b.box_(Mat::STEEL, st.d + d, x, 6.32, span, 0.05, 0.33, 0x848e90);
+    for d in js::upto(js::max(plain[1], WELL[1]) + 2.2, to - 1., 4.4) {
+        b.box_(Mat::BASE, o + d, x, 6.4, span, 0.13, 0.184, 0x5f6662);
+        b.box_(Mat::STEEL, o + d, x, 6.32, span, 0.05, 0.33, 0x848e90);
     }
 }

@@ -1,10 +1,11 @@
 //! src/scene/stations/line2-campus.ts
-use super::line2_elevated::{guide, machine, screen, tidy};
+use super::line2_elevated::{guide, machine, tidy};
 use super::line2_finish::{Tile, finish};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::Platform;
 use crate::js;
 use crate::material::{Mat, Material, Side, mat};
+use crate::scene::board_sizes::hang_board;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
 use crate::scene::open_station::Apron;
@@ -13,7 +14,7 @@ use std::sync::Arc;
 
 const PALE: u32 = 0xe9e8e3;
 const DARK: u32 = 0x2a2826;
-const BRICK: u32 = 0xfff0cb;
+const BRICK: u32 = if crate::material::WEB_LOOK { 0xfff0cb } else { 0xffffff };
 
 /// Daylight behind the windows of the road side. A camera set for the lamps
 /// sees them burnt out, with the street faint behind. Only its inner face
@@ -28,7 +29,7 @@ pub fn campus_platforms(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let z = st.d + st.half;
     let c = f + 3.02;
     let pitch = 5.;
-    let tile = finish(&b.kit, Tile::Glazed);
+    let tile = if crate::material::WEB_LOOK { finish(&b.kit, Tile::Glazed) } else { super::survey_rest::campus_bricks(b) };
     let panel = finish(&b.kit, Tile::Panels);
     if !b.kit.has(WINDOW_GLARE) {
         let light = b.kit.material(Mat::LIGHT).plain_copy();
@@ -148,7 +149,7 @@ pub fn campus_platforms(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             if i % 4. == 1. {
                 name_wall(b, labels, m, &x, s, f, s != st.side);
             } else if i % 8. == 2. {
-                screen(b, labels, m, &x, &|_| c, f - 0.12, s);
+                hang_board(b, st, labels.led, m, x(3.6), f - 0.12, c - 0.1, 0.);
             } else if i % 8. == 6. {
                 guide(b, labels, m, &x, &|_| c, f - 0.12);
             } else if i % 8. == 7. {

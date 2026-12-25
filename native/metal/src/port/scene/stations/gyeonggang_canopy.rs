@@ -174,6 +174,9 @@ pub fn gull_canopy(
         let two = [center - reach, center + reach];
         for &x in if pair { &two[..] } else { std::slice::from_ref(&lone) } {
             let top = if pair || open.is_some() { at(x) - 0.16 } else { valley - 0.28 };
+            if !stairs {
+                b.upright(d, x, if tone.round == Some(false) { 0.22 } else { 0.165 }, f);
+            }
             if tone.round == Some(false) {
                 b.box_(Mat::PAINT, d, x, (f + top) / 2., 0.44, top - f, 0.44, post);
                 b.box_(Mat::STEEL, d, x, f + plinth / 2., 0.48, plinth, 0.48, 0x8f8d8a);

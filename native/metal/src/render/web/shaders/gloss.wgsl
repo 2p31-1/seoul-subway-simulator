@@ -67,6 +67,13 @@ fn facing(at: vec2i, p: vec3f) -> vec3f {
 fn tiled(gloss: f32) -> bool {
     return gloss > .475 && gloss < .735;
 }
+// 한 화소 안에서 깊이가 바뀌는 폭. 비스듬한 면에서는 크다. 물체의 가장자리에서는 이어진 쪽만 본다.
+fn slope(at: vec2i) -> f32 {
+    let z = away(at);
+    let l = abs(away(at - vec2i(1, 0)) - z); let r = abs(away(at + vec2i(1, 0)) - z);
+    let d = abs(away(at - vec2i(0, 1)) - z); let u = abs(away(at + vec2i(0, 1)) - z);
+    return min(1.5 * (min(l, r) + min(d, u)), .1 * z);
+}
 // 비친 화소 하나는 화면의 네 화소를 맡는다. 한 점만 읽으면 잔무늬가 알갱이로 튄다.
 fn around(s: vec2f) -> vec3f {
     let uv = s / c.size; let d = 1. / c.size;
@@ -121,15 +128,17 @@ fn world(p: vec3f) -> vec3f {
             let h = start + ray * b;
             let s = project(h);
             let gap = -h.z - away(vec2i(s));
-            // 앞에 있는 얇은 물체의 뒤로 지나간 것이면 계속 간다.
-            if gap < .12 + .05 * b {
+            // 닿은 면이면 틈이 한 화소의 깊이 차를 넘지 않는다. 더 벌어지면 앞에 있는 물체의 뒤로
+            // 지나간 것이라 흐려지고, 광선은 계속 간다. 그대로 받으면 사람의 윤곽이 옆으로 늘어난다.
+            let past = (gap - slope(vec2i(s))) / (.05 + .015 * b);
+            if past < 1. {
                 let uv = s / c.size;
                 let edge = min(min(uv.x, 1. - uv.x), min(uv.y, 1. - uv.y));
                 // 비스듬히 보이는 면은 화소가 모자라 늘어나고, 등진 면은 비친 것과 다른 쪽이다.
                 // 법선은 그 화소의 자리에서 구한다. 광선 위의 점과는 몇 cm 어긋나 이웃과의 차가 무너진다.
                 let seen = facing(vec2i(s), place(floor(s) + .5, away(vec2i(s))));
                 let broad = smoothstep(.06, .30, dot(seen, -normalize(h))) * smoothstep(.0, .2, -dot(seen, ray));
-                let sure = broad * smoothstep(0., .15, edge) * (1. - smoothstep(45., 70., b));
+                let sure = (1. - smoothstep(.3, 1., past)) * broad * smoothstep(0., .15, edge) * (1. - smoothstep(45., 70., b));
                 let light = min(around(s), vec3f(5.));
                 // 등은 그림에 담은 밝기보다 훨씬 밝다. 비친 자리에서 그 차이가 드러난다.
                 let lamp = 1. + mix(1.3, 3.2, smoothstep(.5, .9, level)) * smoothstep(1.8, 3.4, max(light.r, max(light.g, light.b)));

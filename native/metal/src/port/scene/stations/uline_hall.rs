@@ -141,3 +141,27 @@ pub fn u_line_office(b: &Batch, hall: &Hall) {
         }
     }
 }
+
+/// Fare adjustment machine on the side wall before the gates: a white body
+/// with blue flanks, a sloping head with a screen and a row of slots at hand
+/// height (40501, 53879, 36431, 36454, 36459). Sizes are estimates.
+pub fn u_line_adjuster(b: &Batch, hall: &Hall) {
+    const WHITE: u32 = 0xe2e0d8;
+    const BLUE: u32 = 0x2b50b4;
+    let (d, wall, y) = (hall.gate - 1.15, hall.left, hall.y);
+    let block = |key: Mat, o: f64, x: f64, h: f64, deep: f64, tall: f64, wide: f64, color: u32| b.box_(key, d + o, wall + x, y + h, deep, tall, wide, color);
+    block(Mat::PAINT, 0., 0.3, 0.52, 0.56, 1.04, 0.66, WHITE);
+    for o in [-0.335, 0.335] {
+        block(Mat::PAINT, o, 0.27, 0.8, 0.5, 1.6, 0.02, BLUE);
+    }
+    block(Mat::PAINT, 0., 0.32, 1.02, 0.6, 0.06, 0.7, BLUE);
+    block(Mat::PAINT, 0., 0.24, 1.34, 0.42, 0.62, 0.66, WHITE);
+    block(Mat::RUBBER, -0.07, 0.455, 1.36, 0.02, 0.36, 0.42, 0x23282d);
+    block(Mat::LIGHT, -0.07, 0.468, 1.37, 0.01, 0.27, 0.33, 0xb9cbd6);
+    block(Mat::RUBBER, 0.23, 0.455, 1.38, 0.02, 0.24, 0.12, 0x2d3236);
+    block(Mat::PAINT, 0., 0.26, 1.7, 0.38, 0.1, 0.62, 0x20305c);
+    for o in [-0.16, 0.04, 0.2] {
+        block(Mat::RUBBER, o, 0.585, 0.86, 0.02, 0.13, 0.14, 0x2a2e31);
+    }
+    block(Mat::RUBBER, -0.27, 0.585, 0.84, 0.02, 0.22, 0.05, 0x2a2e31);
+}

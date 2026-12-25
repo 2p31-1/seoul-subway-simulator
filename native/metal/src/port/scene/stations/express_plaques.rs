@@ -310,31 +310,40 @@ fn art(code: &str) -> Option<Art> {
     }
 }
 
+/// The picture of a name panel alone, for the walls of the halls. `inks`
+/// replaces the ground and both colours of the pattern.
+pub(super) fn wall_art(p: &Pen, code: &str, w: f64, h: f64, inks: Option<[u32; 3]>) {
+    let Some(Art { ground, tone, light, draw, .. }) = art(code) else { return };
+    let [ground, tone, light] = inks.map_or([ground, tone, light], |inks| inks.map(hex));
+    p.set_fill_style(ground);
+    p.fill_rect(0., 0., w, h);
+    draw(p, w, h, tone, light);
+}
 /// 2011: a glass panel two sheets wide with the name on a dark strip and the
 /// neighbours printed on the enamel beside it.
 fn wide(stop: Stop, Art { ground, tone, light, board, draw }: Art) -> Panel {
-    Panel::new(4.1, 3.04, 1500., 1112., move |p, side, prev, next| {
+    Panel::new(4.4, 3.04, 1610., 1112., move |p, side, prev, next| {
         p.set_fill_style(hex(PLAIN));
-        p.fill_rect(0., 0., 1500., 1112.);
+        p.fill_rect(0., 0., 1610., 1112.);
         p.set_fill_style(hex(0x8d8e90));
         for i in 1..5 {
-            p.fill_rect(0., 1112. - i as f64 * 227., 1500., 3.);
+            p.fill_rect(0., 1112. - i as f64 * 227., 1610., 3.);
         }
         p.save();
         p.translate(375., 0.);
         p.begin_path();
-        p.rect(0., 0., 750., 1112.);
+        p.rect(0., 0., 860., 1112.);
         p.clip();
         p.set_fill_style(ground);
-        p.fill_rect(0., 0., 750., 1112.);
-        draw(p, 750., 1112., tone, light);
+        p.fill_rect(0., 0., 860., 1112.);
+        draw(p, 860., 1112., tone, light);
         p.restore();
         p.set_fill_style(board);
-        p.fill_rect(375., 468., 750., 172.);
+        p.fill_rect(375., 468., 860., 172.);
         p.set_fill_style(hex(0xc42332));
-        p.fill_rect(375., 640., 750., 19.);
+        p.fill_rect(375., 640., 860., 19.);
         p.set_fill_style(hex(0xc9cbcc));
-        for x in [396., 750., 1104.] {
+        for x in [396., 805., 1214.] {
             for y in [21., 446., 680., 1090.] {
                 dot(p, x, y, 5.);
             }
@@ -342,12 +351,12 @@ fn wide(stop: Stop, Art { ground, tone, light, board, draw }: Art) -> Panel {
         let note = |code: &str| aside(code).map_or(String::new(), |(korean, _)| format!(" ({korean})"));
         text(p, &stop.code, 424., 520., 30., 60., WHITE, 500);
         let size = if aside(&stop.code).is_some() { 54. } else { 66. };
-        write(p, &(spaced(&stop.name) + &note(&stop.code)), 470., 538., size, 630., WHITE, 600, Align::Left);
+        write(p, &(spaced(&stop.name) + &note(&stop.code)), 470., 538., size, 740., WHITE, 600, Align::Left);
         write(p, &latin(&stop), 470., 598., 26., 400., WHITE, 500, Align::Left);
-        write(p, hanja(&stop.name), 1100., 598., 24., 200., WHITE, 500, Align::Right);
+        write(p, hanja(&stop.name), 1210., 598., 24., 200., WHITE, 500, Align::Right);
         for (station, o) in neighbours(side, prev, next) {
             let ahead = same(station, next);
-            let x = 750. + o * 556.;
+            let x = 805. + o * 611.;
             let c = if ahead { INK } else { hex(0x83868a) };
             text(p, &station.code, x - 112., 524., 18., 40., c, 500);
             write(p, &(station.name.to_string() + &note(&station.code)), x - 84., 530., 34., 190., c, 600, Align::Left);

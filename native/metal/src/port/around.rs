@@ -1,14 +1,18 @@
 //! What is heard besides the train: the weather, the place the viewer walks
 //! or flies through, and the bridge under the track.
 use crate::course::Course;
+use crate::drive::fall::Fall;
 use crate::scene::bridges::{covered_cheongdam, spans};
 use crate::scene::flight::FlightMode;
+use crate::scene::wayside_plan::Control;
 use crate::scene::world::view::{Mode, View};
 use crate::seoul::environment::Weather;
 use crate::simulation::Simulation;
 
+mod handling;
 mod passers;
 mod screens;
+pub use handling::{Bump, Grip, Signal, Wiper};
 pub use passers::{Neighbours, Passer};
 pub use screens::Screens;
 
@@ -19,10 +23,11 @@ pub struct Around {
     pub volume: f64,
     /// Not in the train.
     pub away: bool,
-    /// Rain at this place, and how much of it falls on a roof overhead.
+    /// Rain at this place, 1 at the usual strength and more when it pours, and how much of it falls on a roof overhead.
     pub rain: f64,
     pub roof: f64,
-    pub snow: bool,
+    /// Snow lying about: 1 at the usual strength, more when it falls thickly.
+    pub snow: f64,
     /// The track runs over a large bridge.
     pub bridge: f64,
     /// Under the open sky, away from the train.
@@ -30,12 +35,21 @@ pub struct Around {
     /// Among the people of a station, and between its walls.
     pub hall: f64,
     pub walls: f64,
-    /// Walking on the ground, in metres a second.
+    /// Walking on the ground or through the train, in metres a second.
     pub pace: f64,
+    /// On a seat of the saloon or on one's feet, `None` elsewhere.
+    pub seated: Option<bool>,
+    /// How far the doors to the next cars are open.
+    pub ends: [f64; 2],
     /// Air past the ears, in metres a second.
     pub wind: f64,
     /// How much of the own train comes through the glass of screen doors.
     pub wall: f64,
+    pub grip: Grip,
+    pub signal: Signal,
+    pub wiper: Wiper,
+    /// The last one of this trip.
+    pub bump: Option<Bump>,
     /// Other trains. Filled in from `Neighbours`.
     pub passers: [Option<Passer>; 3],
 }
@@ -95,10 +109,41 @@ fn own_wall(sim: &Simulation, view: &View, screens: &Screens) -> f64 {
     screens.wall(0., x, if here { sim.doors } else { 0. })
 }
 
-pub fn around(sim: &Simulation, view: &View, weather: Weather, volume: f64, screens: Option<&Screens>) -> Around {
+/// Of the wheels heard in this car.
+fn grip(sim: &Simulation, car: usize) -> Grip {
+    let Some(rails) = &sim.adhesion else { return Grip { flat: sim.flats, ..Grip::default() } };
+    let cars = &rails.cars;
+    let motor = (0..cars.len()).filter(|i| cars[*i].motor).min_by_key(|i| i.abs_diff(car));
+    Grip {
+        motor: motor.map_or(0., |i| cars[i].creep),
+        wheels: cars.get(car).map_or(0., |w| w.creep),
+        flat: sim.flats,
+    }
+}
+fn signal(sim: &Simulation) -> Signal {
+    let Some(cab) = sim.signals.as_ref().map(|s| &s.cab) else { return Signal::default() };
+    // Free road is a speed like any other to the chime.
+    Signal { alarm: cab.alarm.is_some(), limit: cab.limit.min(999.), shown: coded(cab.control) }
+}
+/// Whether the speed comes in steps, one for a block. By ATS it is that of the
+/// signal beside the track, and by ATP and CBTC it follows the train ahead
+/// kilometre by kilometre.
+fn coded(control: Control) -> bool {
+    matches!(control, Control::Atc | Control::Ato)
+}
+
+pub fn around(sim: &Simulation, view: &View, fall: Fall, volume: f64, screens: Option<&Screens>) -> Around {
     let c = &*sim.course;
-    let rain = f64::from(weather == Weather::Rain);
-    let base = Around { volume, snow: weather == Weather::Snow, ..Around::default() };
+    let on = |weather| if fall.weather == weather { fall.strength() } else { 0. };
+    let rain = on(Weather::Rain);
+    let base = Around {
+        volume,
+        snow: on(Weather::Snow),
+        grip: grip(sim, view.listener_car()),
+        signal: signal(sim),
+        bump: sim.bumped.map(|(at, speed)| Bump { at, speed, cars: view.listener_car() }),
+        ..Around::default()
+    };
     let Some(mode) = view.mode.flight() else {
         let d = view.eye_distance;
         let away = view.mode.outside() || view.mode == Mode::Front;
@@ -109,6 +154,7 @@ pub fn around(sim: &Simulation, view: &View, weather: Weather, volume: f64, scre
             roof: f64::from(covered(c, d, 0.)),
             bridge: bridge(c, d),
             sky: f64::from(away && open),
+            seated: (view.mode == Mode::Passenger).then_some(view.sitting),
             ..base
         };
     };
@@ -146,10 +192,13 @@ pub fn around(sim: &Simulation, view: &View, weather: Weather, volume: f64, scre
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::drive::fall::USUAL;
     use crate::lines::Journey;
     use crate::seoul::network::{Database, departure};
     use crate::simulation;
     use std::sync::Arc;
+
+    const RAIN: Fall = Fall { weather: Weather::Rain, amount: USUAL };
 
     fn ride(key: &str) -> (Simulation, View) {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
@@ -157,6 +206,14 @@ mod tests {
         let course = Arc::new(Course::new(&plan.line, 1., &tracks));
         let view = View::new(&course, Mode::Cab, 1.6);
         (Simulation::new(course, Arc::new(plan), simulation::Mode::Ride).unwrap(), view)
+    }
+
+    #[test]
+    fn only_speed_codes_are_told_by_a_chime() {
+        use crate::scene::wayside_plan::control_at;
+        let told = |line, a, b| coded(control_at(line, a, b));
+        assert!(told("K3", "320", "321") && told("K7", "720", "721"));
+        assert!(!told("Kc", "K120", "K121") && !told("K1", "140", "141") && !told("K2", "220", "221") && !told("Kn", "1", "2"));
     }
 
     #[test]
@@ -177,19 +234,47 @@ mod tests {
     }
 
     #[test]
+    fn the_slider_and_the_wheels_are_heard() {
+        let (mut sim, mut view) = ride("K4");
+        let c = sim.course.clone();
+        view.eye_distance = (0..c.length as usize).map(|d| d as f64).find(|d| !c.tunnel(*d)).unwrap();
+        let of = |weather, amount| Fall { weather, amount };
+        let rain = |sim: &Simulation, amount| around(sim, &view, of(Weather::Rain, amount), 0.7, None).rain;
+        assert!(rain(&sim, 0.) == 0. && (rain(&sim, USUAL) - 1.).abs() < 1e-9 && rain(&sim, 100.) > 1.8);
+        let snow = |amount| around(&sim, &view, of(Weather::Snow, amount), 0.7, None).snow;
+        assert!(snow(0.) == 0. && snow(10.) < 0.9 && (snow(USUAL) - 1.).abs() < 1e-9 && snow(100.) > 1.1);
+        assert_eq!(around(&sim, &view, Fall::default(), 0.7, None).grip, Grip::default());
+        assert!(around(&sim, &view, Fall::default(), 0.7, None).bump.is_none());
+        sim.bumped = Some((12., 4.));
+        let bump = around(&sim, &view, Fall::default(), 0.7, None).bump;
+        assert_eq!(bump, Some(Bump { at: 12., speed: 4., cars: view.listener_car() }));
+
+        sim.set_fall(of(Weather::Rain, 100.));
+        sim.flats = 12.;
+        let rails = sim.adhesion.as_mut().unwrap();
+        let car = view.listener_car();
+        let near = (0..rails.cars.len()).filter(|i| rails.cars[*i].motor).min_by_key(|i| i.abs_diff(car)).unwrap();
+        rails.cars[near].creep = 2.;
+        rails.cars[car].creep = if near == car { 2. } else { -1. };
+        let grip = around(&sim, &view, RAIN, 0.7, None).grip;
+        assert_eq!((grip.motor, grip.flat), (2., 12.));
+        assert_eq!(grip.wheels, if near == car { 2. } else { -1. });
+    }
+
+    #[test]
     fn rain_stays_out_of_tunnels_and_halls() {
         let (sim, mut view) = ride("K4");
         let c = sim.course.clone();
         let mut seen = [0; 2];
         for i in 0..(c.length / 50.) as usize {
             view.eye_distance = i as f64 * 50.;
-            let heard = around(&sim, &view, Weather::Rain, 0.7, None);
+            let heard = around(&sim, &view, RAIN, 0.7, None);
             assert_eq!(heard.rain > 0., !c.tunnel(view.eye_distance));
             assert_eq!((heard.pace, heard.sky, heard.hall, heard.away), (0., 0., 0., false));
             seen[usize::from(heard.rain > 0.)] += 1;
         }
         assert!(seen.iter().all(|n| *n > 20), "{seen:?}");
-        assert_eq!(around(&sim, &view, Weather::Clear, 0.7, None).rain, 0.);
+        assert_eq!(around(&sim, &view, Fall::default(), 0.7, None).rain, 0.);
 
         // On foot in the hall of an underground station, then in its street.
         let st = c.stations.iter().find(|s| s.stop.name.starts_with("명동")).unwrap();
@@ -198,11 +283,11 @@ mod tests {
         view.flight.distance = st.d;
         view.flight.position.set(p.x, p.y + 7., p.z);
         view.flight.person.grounded = true;
-        let hall = around(&sim, &view, Weather::Rain, 0.7, None);
+        let hall = around(&sim, &view, RAIN, 0.7, None);
         assert_eq!((hall.rain, hall.hall, hall.walls, hall.sky), (0., 1., 1., 0.));
         view.flight.sky = true;
         view.flight.position.y = p.y + 20.;
-        let street = around(&sim, &view, Weather::Rain, 0.7, None);
+        let street = around(&sim, &view, RAIN, 0.7, None);
         assert_eq!((street.rain, street.roof, street.hall, street.sky), (1., 0., 0., 1.));
 
         // The train below is loud on its platform, less so upstairs and

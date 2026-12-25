@@ -220,7 +220,8 @@ fn signalling(s: &CabState) -> &'static str {
         Some(c) => c.signal.name(),
         None => match s.train.code.as_str() {
             "K2" => "ATP",
-            "K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki" => "ATS",
+            "K1" | "Kc" | "Kd" | "Kf" | "Kh" => "ATS",
+            "Ki" => "ATP",
             _ => "ATC",
         },
     }

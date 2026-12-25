@@ -142,6 +142,26 @@ fn korail_seats(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bool) 
             let pad = |d: f64| move |u: f64, v: f64| point(d - 0.195 * v + 0.018 * js::pow(2. * u / pitch, 4.), 0.675 + v, z + u);
             m.round(RAIL, rgb(0xaaaead), &pad(0.192), 0., 0., pitch - 0.055, 0.187, 0.029, 5.);
             m.round(GEL, tint_at(j), &pad(0.195), 0., 0., pitch - 0.066, 0.176, 0.024, 5.);
+        } else if f.code == "Kd" {
+            // Blue cloth pads let into white shells that show between the places.
+            // Their edges draw in towards the top of the back.
+            // https://commons.wikimedia.org/wiki/File:Korail_Class_351000_EMU_1st_Batch_Interior.jpg
+            let row = |z: f64| shell.iter().map(|[d, h]| point(*d, *h, z)).collect::<Vec<_>>();
+            m.loft(LINING, WHITE, &row(z - pitch / 2.), &row(z + pitch / 2.), true);
+            const WIDE: [f64; 13] = [0.38, 0.425, 0.447, 0.455, 0.455, 0.455, 0.455, 0.45, 0.447, 0.45, 0.44, 0.37, 0.26];
+            let pad = |u: f64, v: f64| {
+                let u = 2. * u - 1.;
+                let at = v * 12.;
+                let i = js::min(js::floor(at), 11.);
+                let k = i as usize;
+                let [a, b] = [shell[k + 4], shell[k + 5]];
+                let t = [b[0] - a[0], b[1] - a[1]];
+                let long = js::hypot(&t);
+                let puff = 0.004 + 0.02 * (1. - js::pow(u, 4.)) * js::min(1., js::min(at, 12. - at));
+                let [d, h] = [mix(a[0], b[0], at - i) + puff * t[1] / long, mix(a[1], b[1], at - i) - puff * t[0] / long];
+                point(d, h, z + s * u * pitch * mix(WIDE[k], WIDE[k + 1], at - i))
+            };
+            m.patch(UPHOLSTERY, tint_at(j), &pad, 6., 24.);
         } else {
             for mesh in [PAN, CUSHION_BACK] {
                 m.upholstered_pad(mesh, tint_at(j), s, f.width / 2., f.floor, z - pitch / 2., z + pitch / 2.);
@@ -248,6 +268,10 @@ fn korail_seats(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bool) 
         }
         if f.number == "5111" {
             m.box_(GEL, rgb(0xd96738), point(0.492, 1.77, mid), [0.019, 0.021, width + 0.12]);
+        }
+        if f.code == "Kd" {
+            // A brown line along the foot of the cove, between the doors.
+            m.rod(LINING, rgb(0x9a4a22), point(0.166, 1.803, a - 0.06), point(0.166, 1.803, b + 0.06), 0.017, 8., 0.017, true);
         }
     }
     let panel = |z: f64, h: f64, offset: f64| point(0.141 + 0.487 * (h - 1.79) + offset, h, z);
@@ -851,33 +875,44 @@ fn vestibule(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, side: f64) {
         }
     } else if steel_door {
         // A sliding end door has a single high window and sheet metal kick panel.
-        m.ring(RAIL, STEEL, &at(-0.024), 0., y + 1., 0.829, 1.978, 0.044, 0.047);
-        m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), -0.37, y + 0.036, 0.37, y + 0.86, None);
-        m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), -0.37, y + 1.7, 0.37, y + 1.953, None);
-        for s in SIDES {
-            m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), s * 0.24, y + 0.86, s * 0.37, y + 1.7, None);
-        }
-        m.ring(RUBBER, rgb(0x30343a), &at(-0.017), 0., y + 1.28, 0.535, 0.891, 0.078, 0.037);
-        m.round(WINDOW, rgb(0x436366), &at(-0.015), 0., y + 1.28, 0.472, 0.826, 0.05, 5.);
-        let handle = |d: f64, h: f64| at(d)(0.315 * side, y + h);
-        m.tube(
-            RAIL,
-            STEEL,
-            &[handle(-0.02, 0.75), handle(0.034, 0.75), handle(0.045, 0.765), handle(0.045, 1.108), handle(0.034, 1.125), handle(-0.02, 1.125)],
-            0.013,
-            8.,
-            false,
-        );
+        m.leaf(-side, -side * 0.7, || {
+            m.ring(RAIL, STEEL, &at(-0.024), 0., y + 1., 0.829, 1.978, 0.044, 0.047);
+            m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), -0.37, y + 0.036, 0.37, y + 0.86, None);
+            m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), -0.37, y + 1.7, 0.37, y + 1.953, None);
+            for s in SIDES {
+                m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), s * 0.24, y + 0.86, s * 0.37, y + 1.7, None);
+            }
+            m.ring(RUBBER, rgb(0x30343a), &at(-0.017), 0., y + 1.28, 0.535, 0.891, 0.078, 0.037);
+            m.round(WINDOW, rgb(0x436366), &at(-0.015), 0., y + 1.28, 0.472, 0.826, 0.05, 5.);
+            let handle = |d: f64, h: f64| at(d)(0.315 * side, y + h);
+            m.tube(
+                RAIL,
+                STEEL,
+                &[handle(-0.02, 0.75), handle(0.034, 0.75), handle(0.045, 0.765), handle(0.045, 1.108), handle(0.034, 1.125), handle(-0.02, 1.125)],
+                0.013,
+                8.,
+                false,
+            );
+        });
     } else {
         // Tinted automatic gangway door, with a low warning band. Keep the
         // aperture transparent so the adjoining coach is visible through it.
-        m.ring(RAIL, STEEL, &at(-0.024), 0., y + 1., 0.886, 1.978, 0.026, 0.058);
-        m.round(WINDOW, rgb(0x7aa3a1), &at(-0.018), 0., y + 1., 0.779, 1.869, 0.021, 5.);
-        for [h, w] in [[0.689, 0.094], [1.182, 0.028]] {
-            m.sheet(GEL, rgb(0x9fafa9), &at(-0.014), -0.385, y + h - w / 2., 0.385, y + h + w / 2., None);
-        }
-        m.box_(RAIL, STEEL, [side * 0.407, y + 0.993, z + side * 0.017], [0.085, 0.16, 0.061]);
-        m.rod(GEL, rgb(0x459d77), at(0.049)(side * 0.407, y + 0.993), at(0.053)(side * 0.407, y + 0.993), 0.024, 9., 0.024, true);
+        m.leaf(-side, -side * 0.72, || {
+            m.ring(RAIL, STEEL, &at(-0.024), 0., y + 1., 0.886, 1.978, 0.026, 0.058);
+            m.round(WINDOW, rgb(0x7aa3a1), &at(-0.018), 0., y + 1., 0.779, 1.869, 0.021, 5.);
+            for [h, w] in [[0.689, 0.094], [1.182, 0.028]] {
+                m.sheet(GEL, rgb(0x9fafa9), &at(-0.014), -0.385, y + h - w / 2., 0.385, y + h + w / 2., None);
+            }
+            if f.code == "Kd" {
+                // Green film on the foot of the door, fading out upwards.
+                for (k, color) in [rgb(0x8fae2c), rgb(0x9cb83f), rgb(0xa9c066)].into_iter().enumerate() {
+                    let from = y + 0.09 + 0.09 * k as f64;
+                    m.sheet(GEL, color, &at(-0.014), -0.385, from, 0.385, from + 0.09, None);
+                }
+            }
+            m.box_(RAIL, STEEL, [side * 0.407, y + 0.993, z + side * 0.017], [0.085, 0.16, 0.061]);
+            m.rod(GEL, rgb(0x459d77), at(0.049)(side * 0.407, y + 0.993), at(0.053)(side * 0.407, y + 0.993), 0.024, 9., 0.024, true);
+        });
     }
     if m.detailed {
         let x = side * (radius + (if modern { 0.108 } else { 0.133 }));

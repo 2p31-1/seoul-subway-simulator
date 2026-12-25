@@ -425,22 +425,23 @@ pub(super) enum Aloud {
     Over,
     Failed,
 }
-/// The last such line with the time of its last change.
-static ALOUD: Mutex<Option<(u64, Aloud, Instant)>> = Mutex::new(None);
+/// Such lines with the time of their last change: one of the PA, one of the
+/// radio.
+static ALOUD: Mutex<Vec<(u64, Aloud, Instant)>> = Mutex::new(Vec::new());
 
 thread_local! {
-    /// The synthesizer of these lines. Only on the main thread.
-    static SPEAKER: RefCell<ManuallyDrop<Option<Synth>>> =
-        const { RefCell::new(ManuallyDrop::new(None)) };
+    /// The synthesizers of these lines. Only on the main thread.
+    static SPEAKERS: RefCell<ManuallyDrop<Vec<(u64, Synth)>>> =
+        const { RefCell::new(ManuallyDrop::new(Vec::new())) };
 }
 
 /// Where nothing can be made in memory: past the mixer, out of the
-/// loudspeaker. Replaces an earlier one.
+/// loudspeaker. Until `hush`.
 pub(super) fn aloud(script: &Script, volume: f32) -> u64 {
     static SERIAL: AtomicU64 = AtomicU64::new(1);
     let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
     if let Ok(mut now) = ALOUD.lock() {
-        *now = Some((serial, Aloud::Waiting, Instant::now()));
+        now.push((serial, Aloud::Waiting, Instant::now()));
     }
     let script = script.clone();
     on_main(move || {
@@ -448,14 +449,14 @@ pub(super) fn aloud(script: &Script, volume: f32) -> u64 {
         if how(serial) != Aloud::Waiting {
             return;
         }
-        SPEAKER.with_borrow_mut(|speaker| {
-            **speaker = Synth::new();
-            if let Some(synth) = &**speaker {
+        SPEAKERS.with_borrow_mut(|speakers| {
+            if let Some(synth) = Synth::new() {
                 // SAFETY: a live synthesizer, which retains the utterance.
                 utter(&script, |line| unsafe {
                     msg!(line, "setVolume:", volume => f32; ());
                     msg!(synth.0, "speakUtterance:", line => Id; ());
                 });
+                speakers.push((serial, synth));
             }
         });
     });
@@ -463,31 +464,39 @@ pub(super) fn aloud(script: &Script, volume: f32) -> u64 {
 }
 
 pub(super) fn how(serial: u64) -> Aloud {
-    let now = ALOUD.lock().ok().and_then(|now| *now);
-    now.filter(|now| now.0 == serial).map_or(Aloud::Failed, |now| now.1)
+    let now = ALOUD.lock().ok();
+    now.and_then(|now| now.iter().find(|n| n.0 == serial).map(|n| n.1)).unwrap_or(Aloud::Failed)
 }
 
-/// Stop the line of `aloud`.
-pub(super) fn hush() {
-    if ALOUD.lock().is_ok_and(|mut now| now.take().is_some()) {
-        on_main(|| SPEAKER.with_borrow_mut(|speaker| **speaker = None));
+/// As if the system did this with a line. For tests, where it is silent.
+#[cfg(test)]
+pub(super) fn act(serial: u64, how: Aloud) -> bool {
+    let mut now = ALOUD.lock().unwrap();
+    let line = now.iter_mut().find(|n| n.0 == serial);
+    line.map(|line| line.1 = how).is_some()
+}
+
+/// Stop a line of `aloud`. Every one must end with this.
+pub(super) fn hush(serial: u64) {
+    if let Ok(mut now) = ALOUD.lock() {
+        now.retain(|n| n.0 != serial);
     }
+    on_main(move || SPEAKERS.with_borrow_mut(|speakers| speakers.retain(|s| s.0 != serial)));
 }
 
-/// Look after the line of `aloud`.
+/// Look after the lines of `aloud`.
 fn listen() {
-    if !ALOUD.lock().is_ok_and(|now| now.is_some_and(|n| matches!(n.1, Aloud::Waiting | Aloud::Speaking))) {
+    if !ALOUD.lock().is_ok_and(|now| now.iter().any(|n| matches!(n.1, Aloud::Waiting | Aloud::Speaking))) {
         return;
     }
     on_main(|| {
-        let speaking = SPEAKER.with_borrow(|speaker| {
-            // SAFETY: a live synthesizer.
-            speaker.as_ref().is_some_and(|synth| unsafe { msg!(synth.0, "isSpeaking"; i8) != 0 })
+        let speaking: Vec<u64> = SPEAKERS.with_borrow(|speakers| {
+            // SAFETY: live synthesizers.
+            speakers.iter().filter(|(_, synth)| unsafe { msg!(synth.0, "isSpeaking"; i8) != 0 }).map(|s| s.0).collect()
         });
-        if let Ok(mut now) = ALOUD.lock()
-            && let Some((_, how, since)) = &mut *now
-        {
-            let next = heard(*how, speaking, since.elapsed());
+        let Ok(mut now) = ALOUD.lock() else { return };
+        for (serial, how, since) in now.iter_mut() {
+            let next = heard(*how, speaking.contains(serial), since.elapsed());
             if next != *how {
                 (*how, *since) = (next, Instant::now());
             }

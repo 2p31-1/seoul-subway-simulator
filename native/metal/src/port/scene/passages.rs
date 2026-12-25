@@ -59,7 +59,9 @@ impl Passages {
             }
             let Some([low, high]) = entrance_levels(land, e) else { continue };
             // The pavement in front can lie higher than the exit.
-            if who.feet < low - 0.5 || who.feet > high + 2.6 {
+            // Real stairs go down behind the threshold.
+            let below = if land.dug(e) { 3. } else { 0.5 };
+            if who.feet < low - below || who.feet > high + 2.6 {
                 continue;
             }
             let Some(st) = c.stations.iter().find(|st| st.stop.name == e.station && built(st.index) && Self::near(c, st, e)) else { continue };
@@ -138,7 +140,7 @@ impl Passages {
             }
             for r in Self::stairs(c, st).iter() {
                 // These stairs of the platform lead into the hall.
-                if upper.as_ref().is_some_and(|hall| hall.flights.iter().any(|f| (hall.track_d(f.d) - r.d).abs() < 1.)) {
+                if upper.as_ref().is_some_and(|hall| hall.feet().any(|d| (hall.track_d(d) - r.d).abs() < 1.)) {
                     continue;
                 }
                 let p = place(c, r.end_d, r.end_x, r.end_y);

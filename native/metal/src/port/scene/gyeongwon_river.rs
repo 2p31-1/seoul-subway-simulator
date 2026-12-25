@@ -124,8 +124,8 @@ struct Arm {
 /// The barriers and lamps of a chunk. `new` finds them in the finished model
 /// and `update` writes the instances that changed.
 pub struct CrossingMotion {
-    d: f64,
-    half_train: f64,
+    /// Place among the crossings of the line.
+    pub site: usize,
     arms: [Arm; 2],
     /// Draws of the model with the booms and the lamps.
     booms: usize,
@@ -158,15 +158,16 @@ pub fn crossing_pose(distance: f64, half_train: f64, time: f64) -> Pose {
 impl CrossingMotion {
     /// None when no crossing lies between `a` and `z`.
     pub fn new(c: &Course, a: f64, z: f64, model: &mut Model) -> Option<Self> {
-        let site = *gyeongwon_crossings(c).0.iter().rfind(|p| p.d >= a && p.d < z)?;
+        let list = gyeongwon_crossings(c);
+        let index = list.0.iter().rposition(|p| p.d >= a && p.d < z)?;
+        let site = list.0[index];
         let find = |shape: &Arc<Geometry>| model.draws.iter().position(|d| matches!(&d.shape, Shape::Standard(g) if Arc::ptr_eq(g, shape)));
         let (booms, lamps) = (find(&STRIPE)?, find(&WARNING)?);
         if let Some(sphere) = &mut model.draws[booms].sphere {
             sphere.radius += 9.;
         }
         Some(Self {
-            d: site.d,
-            half_train: c.half_train,
+            site: index,
             arms: crossing_arms(c, &site),
             booms,
             lamps,
@@ -176,8 +177,7 @@ impl CrossingMotion {
             pose: Pose { angle: f64::NAN, blink: f64::NAN },
         })
     }
-    pub fn update(&mut self, position: f64, elapsed: f64, id: ModelId, sink: &mut dyn SceneSink) {
-        let pose = crossing_pose(self.d - position, self.half_train, elapsed);
+    pub fn update(&mut self, pose: Pose, id: ModelId, sink: &mut dyn SceneSink) {
         if pose.angle != self.pose.angle {
             for Arm { root, axis, side, first, n } in self.arms {
                 let shift = *Matrix4::new().make_translation(-root.x, -root.y, -root.z);
@@ -431,7 +431,8 @@ fn grade_crossing(b: &Batch, site: &Crossing) {
             part(Mat::BASE, u + q, v + 1.612 * sign, 1.61, 0.063, 1.24, 0.066, 0xe0d7c4, 0.);
         }
     }
-    let back = -side * 17.1;
+    // The eaves clear the train on the nearer track.
+    let back = -side * if b.course.line.shared { 18.2 } else { 17.1 };
     let corner = -side * 7.95;
     part(Mat::BASE, back, corner, 0.45, 8.59, 3.57, 6.86, 0xb09065, 0.);
     for i in js::range(0., 14.) {
@@ -458,133 +459,5 @@ pub fn gyeongwon_river(b: &Batch, a: f64, z: f64) {
         if p.d >= a && p.d < z {
             grade_crossing(b, p);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::guro_yard::fixture::{KIT, station};
-    use crate::scene::gyeongwon_yard::fixture::{chunks, course, pictures};
-
-    /// Keeps what the crossing writes into its model.
-    struct Writer<'a>(&'a mut Model);
-    impl SceneSink for Writer<'_> {
-        fn insert(&mut self, _: Model) -> ModelId {
-            unreachable!()
-        }
-        fn remove(&mut self, _: ModelId) {}
-        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
-        fn set_node_visible(&mut self, _: ModelId, _: usize, _: bool) {}
-        fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
-        fn write_instances(&mut self, _: ModelId, draw: usize, first: usize, instances: &[Instance]) {
-            self.0.draws[draw].instances[first..first + instances.len()].copy_from_slice(instances);
-        }
-        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
-        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
-        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
-    }
-    fn motion(c: &Arc<Course>, site: &Crossing) -> Value {
-        let b = Batch::new(c, &KIT, "");
-        gyeongwon_river(&b, site.d - 30., site.d + 30.);
-        let mut model = b.finish();
-        let mut moving = CrossingMotion::new(c, site.d - 30., site.d + 30., &mut model).unwrap();
-        let draws = [moving.booms, moving.lamps];
-        let steps = [-400., -250., -210., -190., 0., 140., 400.].into_iter().enumerate().map(|(i, t)| {
-            moving.update(site.d + t, i as f64 * 0.37, ModelId(0), &mut Writer(&mut model));
-            let mut draws = draws.to_vec();
-            draws.sort();
-            let part = |d: &usize| -> Value {
-                let list = &model.draws[*d].instances;
-                let matrix: Vec<f64> = list.iter().flat_map(|i| i.matrix().elements).collect();
-                let color: Vec<f64> = list.iter().flat_map(|i| i.color.map(f64::from)).collect();
-                vec![matrix, color].into()
-            };
-            Value::from(draws.iter().map(part).collect::<Vec<_>>())
-        });
-        steps.collect::<Vec<_>>().into()
-    }
-
-    #[test]
-    fn same_as_web() {
-        check("scene/gyeongwon-river", |case, input| {
-            let c = course(input);
-            match case {
-                "other" => return gyeongwon_cuts(&c).into(),
-                "bare" => {
-                    let d = station(&c, "K112").d;
-                    return chunks(&c, d - 640., d + 480., 160., gyeongwon_river);
-                }
-                _ => {}
-            }
-            let ends = [station(&c, "K110").d, station(&c, "K116").d];
-            let sites = gyeongwon_crossings(&c);
-            // The web file passes a-60 and z+60 whichever way the line runs.
-            let river = chunks(&c, ends[0] - 60., ends[1] + 60., 240., gyeongwon_river);
-            let shoulder = |p: &Crossing| {
-                let side = |s: f64| {
-                    chunks(&c, p.d - 30., p.d + 30., 60., |b, a, z| {
-                        gyeongwon_shoulder(b, a, z, s, &|d| s * 2. + d * 1e-5);
-                    })
-                };
-                Value::from(vec![side(-1.), side(1.)])
-            };
-            let mut pose: Vec<Value> = vec![];
-            for d in [-400., -120., -70., 0., 60., 150., 240., 300., 400.] {
-                for t in [0., 0.3, 1.1] {
-                    let p = crossing_pose(d, 100., t);
-                    pose.push(vec![p.angle, p.blink].into());
-                }
-            }
-            Value::object([
-                ("cuts", gyeongwon_cuts(&c).into()),
-                ("river", river),
-                ("shoulder", sites.0.iter().map(shoulder).collect::<Vec<_>>().into()),
-                ("pose", pose.into()),
-                ("motion", sites.0.iter().map(|p| motion(&c, p)).collect::<Vec<_>>().into()),
-            ])
-        });
-    }
-
-    #[test]
-    fn signs_equal_the_web() {
-        pictures("crossing", |key, p, w, h| draw_crossing(p, w, h, key.strip_prefix("Gyeongwon-crossing-").unwrap()));
-    }
-
-    /// Time to build 60 m sections of the modules of this group, on one thread.
-    #[test]
-    #[ignore = "a measurement, not a check"]
-    fn cost_of_a_section() {
-        use crate::oracle::web;
-        use crate::scene::arex_west::arex_west;
-        use crate::scene::jungang::jungang_viaduct;
-        use crate::scene::yeongjong::{yeongjong_bridge, yeongjong_span};
-        let time = |name: &str, c: &Arc<Course>, from: f64, to: f64, draw: &dyn Fn(&Batch, f64, f64)| {
-            let build = |a: f64| {
-                let start = std::time::Instant::now();
-                let b = Batch::new(c, &KIT, "");
-                draw(&b, a, js::min(a + 60., to));
-                std::hint::black_box(b.finish());
-                start.elapsed().as_secs_f64() * 1e3
-            };
-            // The best of several, as other programs interrupt the thread.
-            let mut all: Vec<[f64; 2]> =
-                js::upto(from, to, 60.).map(|a| [(0..6).map(|_| build(a)).fold(f64::INFINITY, f64::min), a]).collect();
-            all.sort_by(|a, b| b[0].total_cmp(&a[0]));
-            let mean = all.iter().map(|v| v[0]).sum::<f64>() / all.len() as f64;
-            println!("{name}: {} sections, mean {mean:.3} ms, slowest {:.3?}", all.len(), &all[..4]);
-        };
-        let kc = course(&web("scene/gyeongwon-river")["down"]["input"]);
-        time("gyeongwon_river", &kc, 0., kc.length, &gyeongwon_river);
-        time("jungang_viaduct", &kc, 0., kc.length, &|b, a, z| {
-            jungang_viaduct(b, a, z);
-        });
-        let ke = course(&web("scene/arex-west")["down"]["input"]);
-        time("arex_west", &ke, 0., ke.length, &|b, a, z| {
-            arex_west(b, a, z);
-        });
-        let sea = yeongjong_span(&ke).unwrap();
-        time("yeongjong_bridge", &ke, sea.a, sea.b, &|b, a, z| yeongjong_bridge(b, a, z, &sea));
     }
 }

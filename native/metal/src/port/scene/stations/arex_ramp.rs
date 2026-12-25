@@ -4,6 +4,7 @@ use super::arex_parts::{Shed, across, along};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
+use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::geom::Shade;
 
 // Ramp from the airport expressway over Yeongjong station. The plan follows
@@ -34,6 +35,21 @@ const LINE: [Spot; 22] = [
     [278., 225., -1.],
     [296., 300., -5.4],
 ];
+/// `x`, or the nearest place clear of the outer track on the side of the pier.
+fn beside_tracks(s: &Shed, d: f64, x: f64) -> f64 {
+    // Half of the pier and the room of a passing train.
+    const ROOM: f64 = 1.05 + 2.1;
+    let c = &s.b.course;
+    for road in [siding_at(c, d), far_siding_at(c, d)] {
+        let off = x - road;
+        if js::abs(off) < ROOM {
+            // The outer side, unless the pier already stands well inside.
+            let out = if road < gap_at(c, d) / 2. { -1. } else { 1. };
+            return road + ROOM * if off * out > -1.5 { out } else { -out };
+        }
+    }
+    x
+}
 const GREEN: u32 = 0x73a06b;
 pub fn yeongjong_ramp(s: &Shed) {
     // The cement texture is brown. Cool it to the grey of the photographs.
@@ -85,8 +101,12 @@ pub fn yeongjong_ramp(s: &Shed) {
             if x > -4.6 && x < s.gap + 4.6 || deck - floor < 2. {
                 continue;
             }
-            s.b.box_(Mat::CEMENT, along(s, t), x, deck - 0.75, 6.4, 1.4, 1.9, concrete);
-            s.b.box_(Mat::CEMENT, along(s, t), x, (deck - 1.4 + floor - 0.6) / 2., 2.1, deck - 0.8 - floor, 1.7, concrete);
+            // The islands are wider here than in reality, so an outer track may run
+            // where the pier belongs. It then steps aside under a longer head.
+            let foot = beside_tracks(s, along(s, t), x);
+            let (l, r) = (js::min(x - 3.2, foot - 1.3), js::max(x + 3.2, foot + 1.3));
+            s.b.box_(Mat::CEMENT, along(s, t), (l + r) / 2., deck - 0.75, r - l, 1.4, 1.9, concrete);
+            s.b.box_(Mat::CEMENT, along(s, t), foot, (deck - 1.4 + floor - 0.6) / 2., 2.1, deck - 0.8 - floor, 1.7, concrete);
         }
         run += l;
     }

@@ -2,7 +2,7 @@
 use crate::canvas::{Join, canvas_map, css};
 use crate::geom::{Geometry, v2};
 use crate::js;
-use crate::material::{Mat, Material, Surfaces, mat};
+use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, PI, random};
 use crate::scene::stations::ansan_line::station_key;
 use serde::Deserialize;
@@ -239,10 +239,7 @@ struct Installed<const KIND: u8>;
 /// Install the surfaces that the columns of one station need.
 pub fn seat_materials(kit: &Surfaces, seats: &Seats) {
     if seats.octagon {
-        kit.memo.peek(|| {
-            stone_material(kit);
-            Installed::<0>
-        });
+        carved_stone(kit);
     }
     if seats.fan > 0. {
         kit.memo.peek(|| {
@@ -384,10 +381,21 @@ fn stone_material(kit: &Surfaces) {
 pub const STONE_RADIUS: f64 = 0.51;
 /// Gyeongbokgung: eight-sided stone column below a wide cream board.
 pub fn stone_column(b: &Batch, d: f64, x: f64, f: f64, top: f64, color: u32) {
+    stone_shaft(b, d, x, f, top, color);
+    b.box_(Mat::PAINT, d, x, top - 0.07, 1.5, 0.1, 1.5, 0xcdc9ae);
+}
+/// The column alone, as it stands in the ticket hall (#18880, #26317).
+pub fn stone_shaft(b: &Batch, d: f64, x: f64, f: f64, top: f64, color: u32) {
+    carved_stone(&b.kit);
     let r = STONE_RADIUS / js::cos(PI / 8.);
     b.place(&EIGHT, STONE, d, x, (f + top) / 2., r, top - f, r, color);
     b.place(&EIGHT, Mat::STEEL, d, x, f + 0.045, r + 0.012, 0.09, r + 0.012, 0xa9a79f);
-    b.box_(Mat::PAINT, d, x, top - 0.07, 1.5, 0.1, 1.5, 0xcdc9ae);
+}
+fn carved_stone(kit: &Surfaces) {
+    kit.memo.peek(|| {
+        stone_material(kit);
+        Installed::<0>
+    });
 }
 /// Gyeongbokgung: eight-sided stone seat with a timber rim and backrest.
 pub fn octagon_bench(b: &Batch, d: f64, x: f64, f: f64) {
@@ -453,9 +461,16 @@ enum Frame {
     Box,
     /// Granite slabs on a low settle that runs along the wall.
     Steps,
+    /// Church pew: varnished seat and back between solid ends.
+    Pew,
+    /// One thick plank on two short steel feet.
+    Plank,
 }
 /// The seat and its frame, by colour.
 fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
+    if station.0.starts_with("K2") {
+        return line_two(station).filter(|_| !WEB_LOOK);
+    }
     Some(match station {
         ("K4", "405") => (Frame::Loop(2., 0.09), 0xa06a42, 0x9da1a3),
         ("K4", "406") => (Frame::Loop(2., 0.09), 0xb0885a, 0x9da1a3),
@@ -466,18 +481,55 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
         ("K3", "343") => (Frame::Stone, 0x9c7448, 0xa9a8a0),
         ("K3", "344") => (Frame::Stone, 0x9a6e42, 0xc3c0b6),
         ("K4", "409") => (Frame::Stone, 0x7d4430, 0x8b857a),
-        ("K3", "341") => (Frame::Iron, 0x33241f, 0x26211f),
+        ("K3", "341") => (Frame::Iron, 0x8e3b32, 0x2a2422),
         ("K3", "346") => (Frame::Iron, 0x33363a, 0x4d4335),
         ("K4", "410") => (Frame::Logs, 0xc0853f, 0xa8632c),
         ("K4", "450") => (Frame::Box, 0x8a6248, 0xc7a988),
         ("K4", "422") => (Frame::Fold, 0xb0622f, 0xb0622f),
-        ("K3", "347") => (Frame::Slats, 0x8f6240, 0x8f9395),
+        ("K3", "347") => (Frame::Slats, 0xb9bcbf, 0x8f9395),
         ("K4", "420") => (Frame::Steps, 0x3a3a3d, 0x232326),
         ("K4", "436") => (Frame::Ledge, 0xb3b3b0, 0x3a3b3d),
         ("K3", "352") => (Frame::Cubes, 0xb4b6b3, 0x7d807e),
+        ("K3", "351") => (Frame::Cubes, 0xb7b2a8, 0x837e76),
         ("K3", "350") => (Frame::Cubes, 0xc4bfb4, 0x8b867c),
         _ => return None,
     })
+}
+/// Line 2 below the ground, by photograph.
+fn line_two(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
+    Some(match station {
+        // 35373
+        ("K2", "208") => (Frame::Loop(2., 0.22), 0x8d959b, 0x555b61),
+        // 18749
+        ("K2", "225") => (Frame::Loop(3., 0.2), 0x5d6063, 0x8a8f92),
+        // 34767, 5604
+        ("K2", "226") => (Frame::Plank, 0xa5602c, 0x6d7173),
+        // 35051
+        ("K2", "228") => (Frame::Loop(2., 0.03), 0x595b5f, 0xa7abad),
+        // 35052
+        ("K2", "229") => (Frame::Loop(2., 0.2), 0xcfd1d0, 0x8d9296),
+        // 35275
+        ("K2", "242") => (Frame::Plank, 0xc9c7ba, 0x2d2c2b),
+        // 35269
+        ("K2D", "234-1") => (Frame::Pew, 0x9c5529, 0x8c4a24),
+        _ => return None,
+    })
+}
+/// Walls with moulded seats also carry a bench of another make. Which bay it
+/// stands in is an estimate: here the outer ones (#35245, #35258, #35276,
+/// #35046, #30959). Suyu has slatted timber seats besides the black stone (#3443, #5892).
+pub fn outer_seat(b: &Batch, station: (&str, &str), d: f64, x: f64, s: f64, f: f64) -> bool {
+    let look = match station {
+        ("K3", "325") => (Frame::Pew, 0xa8642c, 0x9a5826),
+        ("K3", "336") => (Frame::Loop(3., 0.18), 0x9a9896, 0xbfc3c7),
+        ("K4", "414") => (Frame::Slats, 0x9a5a34, 0x3a3d3f),
+        ("K4", "420") => (Frame::Plank, 0xb9783a, 0x9b9c9a),
+        ("K4", "428") => (Frame::Loop(2., 0.18), 0x9a9694, 0xbfc3c7),
+        ("K4", "429") => (Frame::Loop(4., 0.24), 0xe4e3de, 0x5c5f62),
+        _ => return false,
+    };
+    framed_seat(b, look, d, x, s, f);
+    true
 }
 fn framed_seat(b: &Batch, (kind, seat, frame): (Frame, u32, u32), d: f64, x: f64, s: f64, f: f64) {
     let mut long = 1.9;
@@ -565,6 +617,21 @@ fn framed_seat(b: &Batch, (kind, seat, frame): (Frame, u32, u32), d: f64, x: f64
             b.box_(Mat::PAINT, d, x + s * 0.18, f + 0.23, 0.36, 0.24, long - 0.06, seat);
             b.box_(Mat::RUBBER, d, x + s * 0.2, f + 0.055, 0.32, 0.11, long - 0.06, frame);
         }
+        Frame::Pew => {
+            b.box_(Mat::PAINT, d, x - s * 0.03, f + 0.43, 0.46, 0.04, long - 0.08, seat);
+            b.box_(Mat::PAINT, d, x + s * 0.21, f + 0.7, 0.04, 0.5, long - 0.08, seat);
+            b.box_(Mat::PAINT, d, x + s * 0.2, f + 0.97, 0.08, 0.05, long - 0.08, frame);
+            for q in [-0.93, 0.93] {
+                b.box_(Mat::PAINT, d + q, x - s * 0.02, f + 0.32, 0.52, 0.64, 0.055, frame);
+                b.box_(Mat::PAINT, d + q, x + s * 0.18, f + 0.81, 0.14, 0.38, 0.055, frame);
+            }
+        }
+        Frame::Plank => {
+            b.box_(Mat::PAINT, d, x, f + 0.42, 0.48, 0.09, long + 0.2, seat);
+            for q in [-0.78, 0.78] {
+                b.box_(Mat::STEEL, d + q, x, f + 0.19, 0.3, 0.38, 0.1, frame);
+            }
+        }
         Frame::Cubes => {
             for q in [-0.48, 0.48] {
                 b.box_(Mat::PAINT, d + q, x, f + 0.21, 0.42, 0.42, 0.9, seat);
@@ -624,8 +691,10 @@ pub fn wall_seat(b: &Batch, station: (&str, &str), d: f64, x: f64, s: f64, f: f6
             return true;
         }
         WallSeat::Granite => {
-            b.box_(Mat::STEEL, d, x, f + 0.21, 0.5, 0.42, 2.9, 0x2b2e30);
-            b.box_(Mat::STEEL, d, x + s * 0.23, f + 0.66, 0.05, 0.5, 2.9, 0x232628);
+            b.box_(Mat::STEEL, d, x, f + 0.2, 0.48, 0.4, 2.88, 0x33373a);
+            // The polished top catches the light of the ceiling.
+            b.box_(Mat::BASE, d, x, f + 0.41, 0.52, 0.03, 2.92, 0x5a5e61);
+            b.box_(Mat::STEEL, d, x + s * 0.23, f + 0.66, 0.05, 0.5, 2.9, 0x3d4144);
             for o in [-1.42, -0.71, 0., 0.71, 1.42] {
                 b.box_(Mat::STEEL, d + o, x - s * 0.02, f + 0.45, 0.44, 0.06, 0.05, 0x1b1d1f);
             }

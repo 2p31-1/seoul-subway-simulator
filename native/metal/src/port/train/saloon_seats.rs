@@ -367,7 +367,13 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
                 10.,
                 false,
             );
-            if rotem || nine || dx || trim == Trim::Incheon || trim == Trim::Ic2 {
+            if trim == Trim::Incheon {
+                // An arm rest bends down from the wall to the front of the panel.
+                // https://2427junction.com/61a-40105.jpg
+                let arm = [upright(0.122, 0.79), upright(0.43, 0.786), upright(0.52, 0.764), upright(0.572, 0.712), upright(0.594, 0.63), upright(0.593, start)];
+                m.tube(RAIL, STAINLESS, &arm, 0.014, 8., false);
+            }
+            if rotem || nine || dx || trim == Trim::Ic2 {
                 m.rod(RAIL, STAINLESS, upright(0.122, 0.786), upright(bend - 0.02, 0.719), 0.014, 8., 0.014, true);
             }
             if dx {
@@ -432,7 +438,8 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
         m.rod(RAIL, STAINLESS, point(0.484, 1.76, a - 0.06), point(0.484, 1.76, b + 0.06), 0.02, 9., 0.02, true);
         if seohae {
             m.box_(LINING, rgb(0xe6e5df), point(0.306, 1.762, mid), [0.364, 0.023, width + 0.12]);
-        } else {
+        } else if trim != Trim::Incheon {
+            // The refit of Incheon 1 took the rack away and left its front bar.
             for k in js::range(0., if central { 9. } else { 6. }) {
                 let d = 0.14 + k * (if central { 0.038 } else { 0.056 });
                 m.rod(RAIL, STAINLESS, point(d, 1.76, a - 0.06), point(d, 1.76, b + 0.06), 0.009, 6., 0.009, true);

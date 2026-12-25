@@ -290,6 +290,24 @@ pub fn ttukseom_link_level(c: &Course, x: f64) -> f64 {
     }
 }
 
+/// Seobinggo-ro between Hannam and Oksu: chains 1250 and 3779 run towards
+/// Oksu inside the box (OSM 921806374), 5232 and 1077 back on top of it (OSM
+/// 175357600 and 1491915091, layers 1 and 2).
+/// https://www.hankookilbo.com/News/Read/200305290089902908
+const GALLERY: [f64; 4] = [1250., 3779., 5232., 1077.];
+/// A piece of either road inside or on top of the box. The box brings its own
+/// slabs, walls, parapets and lamps, so the street lays only its pavement.
+pub fn in_gallery(road: &Road) -> bool {
+    let x = (road.x + road.u) / 2.;
+    GALLERY.contains(&road.salt) && (2980. ..=3363.).contains(&x) && road.z > 3040. && road.z < 3880.
+}
+/// The lower and the upper roadway at this easting. The decks lie 6.05 m apart
+/// where they are stacked. All levels are estimates: the article gives none.
+pub fn gallery(x: f64) -> [f64; 2] {
+    let lower = 17.95 - 2.1 * smoothstep(2700., 2980., x) - 2.5 * smoothstep(3270., 3360., x) - 1.12 * smoothstep(3400., 3480., x);
+    [lower, lower + (1.4 + 4.65 * smoothstep(2905., 2992., x)) * (1. - smoothstep(3369., 3480., x))]
+}
+
 // On Line 3 the hillside streets were sampled before the background
 // railway cut. Keep them near the terrace instead of elevating the
 // roads to apartment-roof height. Chain numbers come from seoul-streets.
@@ -298,12 +316,9 @@ pub fn oksu_street_grade(c: &Course, road: &Road, x: f64, z: f64) -> Option<f64>
         return None;
     }
     let chain = road.salt;
-    if ((chain == 1250. || chain == 3779.) && !road.bridge) || chain == 5232. || chain == 1077. {
-        let lower = 17.95 - 2.1 * smoothstep(2700., 2980., x) - 2.5 * smoothstep(3270., 3360., x) - 1.12 * smoothstep(3400., 3480., x);
-        if chain == 1250. || chain == 3779. {
-            return Some(lower);
-        }
-        return Some(lower + (1.4 + 4.65 * smoothstep(2905., 2992., x)) * (1. - smoothstep(3369., 3480., x)));
+    if GALLERY.contains(&chain) && (chain == 5232. || chain == 1077. || !road.bridge) {
+        let [lower, upper] = gallery(x);
+        return Some(if chain == 1250. || chain == 3779. { lower } else { upper });
     }
     if !road.bridge && (chain == 2058. || chain == 401.) {
         return Some(12.23 + 4.57 * smoothstep(3672., 3810., x));
@@ -318,18 +333,11 @@ pub fn oksu_road_level(c: &Course, road: &Road, x: f64, z: f64) -> Option<f64> {
     if !in_course(c) {
         return None;
     }
-    // The upper Seobinggo-ro deck (OSM 175357600) overlaps the lower
-    // carriageway. Approximate its clearance from the local road profile
-    // instead of sampling the steep hillside behind the railway.
-    if c.line.code == "Kc" && road.salt == 5232. && x >= 2880. && x < 3365. && z > 3080. && z < 3960. {
-        return Some(
-            17.2 + 3.7 * smoothstep(2880., 2979., x) + 0.75 * smoothstep(2979., 3041., x)
-                - 3.5 * smoothstep(3014., 3335., x)
-                - 3.25 * smoothstep(3288., 3351., x),
-        );
-    }
-    if c.line.code == "Kc" && road.salt == 1077. && x > 3340. && x < 3450. && z > 2900. && z < 3110. {
-        return Some(14.9 + 0.19 * smoothstep(0., 75., 3100. - z) - 2.29 * smoothstep(0., 115., 3025. - z));
+    // Both decks of the stacked street keep one level on every line, so
+    // that a bus fits between them. It starts east of Hannam station.
+    if c.line.code == "Kc" && GALLERY.contains(&road.salt) && x >= 2905. && x <= 3480. && z > 2850. && z < 3960. {
+        let [lower, upper] = gallery(x);
+        return Some(if road.salt == 1250. || road.salt == 3779. { lower } else { upper });
     }
     // Ttukseom-ro splits here. Grade the two carriageways to the same
     // junction, including the narrow OSM 83339292 connecting lane.
@@ -349,58 +357,4 @@ pub fn oksu_road_level(c: &Course, road: &Road, x: f64, z: f64) -> Option<f64> {
         return None;
     }
     return Some(16.75 + 1.55 * smoothstep(40., 1100., z - x) + 2.2 * smoothstep(3720., 4270., x));
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::geom::PlaneGeometry;
-    use crate::oracle::{check, course, Value};
-    use crate::scene::hanyang_seoul::*;
-    use crate::scene::oksu_station::oksu_mapped;
-    use crate::scene::ttukseom::*;
-
-    #[test]
-    fn east_terrain_is_the_same_as_the_web() {
-        let flag = |v: bool| if v { 1. } else { 0. };
-        let each = |input: &Value, f: &dyn Fn(f64, f64, f64) -> Vec<f64>| {
-            let points = input["points"].nums();
-            Value::F64(points.chunks_exact(2).enumerate().flat_map(|(i, p)| f(p[0], p[1], i as f64)).collect())
-        };
-        check("scene/east", |case, input| match case {
-            "axis" => {
-                let t = input["t"].nums();
-                let all = |f: &dyn Fn(f64) -> f64| Value::F64(t.iter().map(|v| f(*v)).collect());
-                Value::object([
-                    ("knots", Value::F64(OKSU_KNOTS.clone())),
-                    ("axis", all(&oksu_axis)),
-                    ("width", all(&oksu_width)),
-                    ("offset", all(&|v| oksu_offset(3000. + v, 2900. - v * 0.37))),
-                ])
-            }
-            "hanyang" => each(input, &|x, z, i| vec![flag(on_hanyang_hill(x, z)), campus_offset(x, z), hill_level(x, z, 9. + i % 31.)]),
-            "refine" => {
-                let g = refine_hanyang(PlaneGeometry(&[8192., 8192., 256., 256.]).rotate_x(-js::PI / 2.));
-                (&g).into()
-            }
-            "ttukseom" => each(input, &|x, z, i| {
-                let shore = if i % 11. == 0. { f64::INFINITY } else { i * 0.71 % 320. };
-                vec![ttukseom_ground(x, z, 5. + i % 29., shore), flag(ttukseom_park(x, z)), flag(ttukseom_paved(x, z))]
-            }),
-            _ => {
-                let c = course(input);
-                each(input, &|x, z, i| {
-                    let y = 7. + i % 37.;
-                    vec![
-                        oksu_ground(&c, x, z, y),
-                        oksu_rail_level(&c, x, z, y - 6.),
-                        flag(oksu_path(x, z)),
-                        ttukseom_link_level(&c, x),
-                        oksu_cut(&c, x, z, y),
-                        flag(oksu_mapped(&c, x, z)),
-                    ]
-                })
-            }
-        });
-    }
 }

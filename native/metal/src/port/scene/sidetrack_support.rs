@@ -1,6 +1,8 @@
 //! `src/scene/sidetrack-support.ts`.
+use super::ballast::yard_stone;
 use super::clearance::Adjacent;
 use super::geometry::Batch;
+use super::geumjeong::gyeongbu_rail;
 use super::land::{Surface, Yards};
 use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
@@ -9,7 +11,7 @@ use crate::course::Course;
 use crate::geom::{BoxGeometry, Geometry, Matrix4};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -141,18 +143,23 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
     let mut known: HashMap<Key, usize> = HashMap::new();
     let follow = ["K1", "Kc", "Kd", "Ke", "Kf", "Kh", "Ki"].iter().any(|k| c.line.code.starts_with(k))
         // Line 4 shares the Ansan line's embankments south of Geumjeong.
-        || c.line.code == "K4" && z > 21000.;
+        || c.line.code == "K4" && z > 21000.
+        // The leads of the depot at Jangam meet Line 7 on its own bank, 2 m above the field.
+        || c.line.code == "K7" && c.line.shared;
     let mut point = |nodes: &mut Vec<Node>, x: f64, z: f64| -> usize {
         *known.entry(key(x, z)).or_insert_with(|| {
             let level = ground.ground(x, z);
             let mut y = level;
-            if follow {
+            let main = gyeongbu_rail(c, x, z);
+            if follow && (main.is_none() || c.line.code != "K4") {
                 let Adjacent { height, distance } = adjacent(x, z);
                 // A deep road cutting below the railway must not make one endpoint
                 // fall to the street. Conversely, never pull a surface yard underground.
-                // The Gyeongbu line stays up where Line 4 goes under it.
-                let rail = if c.line.code == "K4" && z < 21200. { js::max(height, 45.5) } else { height };
-                y = mix(js::max(level, rail - 0.58), level, smoothstep(23., 58., distance));
+                y = mix(js::max(level, height - 0.58), level, smoothstep(23., 58., distance));
+            }
+            if let Some((rail, part)) = main {
+                // The Gyeongbu line keeps its own level where Line 4 goes under and over it.
+                y = mix(y, js::max(level, rail - 0.58), part);
             }
             nodes.push(Node { x, z, y, edges: vec![] });
             nodes.len() - 1
@@ -270,39 +277,9 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
         bed.elements[13] -= 0.275;
         b.add(&WALL, Mat::SEOUL_PIER, &bed, 0x99968c);
     }
-    b.add(paving, Mat::STONE, &top, 0x80776d);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, model};
-    use crate::seoul::cover::tile_key;
-
-    #[test]
-    fn levels_and_beds_equal_the_web() {
-        let kit = Surfaces::open();
-        let ground = |x: f64, z: f64| 12. + 9. * js::sin(x * 0.013) * js::cos(z * 0.017) + 3. * js::sin(z * 0.19);
-        let adjacent = |x: f64, z: f64| Adjacent { distance: (x * 0.31 + z * 0.17).abs() % 60., height: 15. + 4. * js::sin(x * 0.01) };
-        check("scene/sidetrack-support", |_, input| {
-            let c = course(input);
-            let row = |r: &Value| <[f64; 4]>::try_from(r.nums()).unwrap();
-            let tiles = input["yards"].entries().iter();
-            let tiles: Vec<_> = tiles.map(|(k, v)| (tile_key(k).unwrap(), v.list().iter().map(row).collect::<Box<_>>())).collect();
-            let yards: Yards = tiles.iter().cloned().collect();
-            let levels = SidetrackLevels::default();
-            let (mut heights, mut clear) = (vec![], vec![]);
-            let b = Batch::new(&c, &kit, "");
-            let paving = Arc::new(BoxGeometry(&[]).bound());
-            for &row in tiles.iter().flat_map(|(_, rows)| rows.iter()) {
-                let [y, h] = [0, 2].map(|k| levels.at(&yards, &ground, &adjacent, &c, row[k], row[k + 1]));
-                heights.extend([y, h]);
-                draw_sidetrack_bed(&b, &paving, &ground, row, y, h);
-                clear.extend([0., 1.7, 1.9, 11.].map(|d| sidetrack_mast_clear(&yards, row[0] + d, row[1] - d)));
-            }
-            let floor: Vec<bool> = input["points"].list().iter().map(|p| on_platform(&c, p[0].num(), p[1].num())).collect();
-            Value::object([("heights", heights.into()), ("clear", clear.into()), ("floor", floor.into()), ("group", model(&b.finish(), &kit))])
-        });
+    if WEB_LOOK {
+        b.add(paving, Mat::STONE, &top, 0x80776d);
+    } else {
+        b.add(paving, yard_stone(&b.kit), &top, 0xf0f0f0);
     }
 }

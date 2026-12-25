@@ -227,7 +227,9 @@ fn only_the_seoul_express_passes_geumjeong_outside_the_islands() {
                 assert_eq!(plan.train.as_ref().unwrap().stop_indices.contains(&i), !pass);
                 if pass {
                     assert_ne!(st.layout.as_deref(), Some("twin"));
-                    assert_eq!(gap_at(&c, st.d), spacing(&c, st.d));
+                    // 한 지도에서는 완행 사이의 본선 두 선로를 달린다.
+                    let gap = if seoul_port::seoul::map::on(&run.key) { 13.9 / 3. } else { spacing(&c, st.d) };
+                    assert!((gap_at(&c, st.d) - gap).abs() < 1e-6, "{}", gap_at(&c, st.d));
                 } else {
                     assert_eq!(st.layout.as_deref(), Some("twin"));
                     assert_eq!(c.door_side(st), if run.key == "K4" { 1. } else { -1. });

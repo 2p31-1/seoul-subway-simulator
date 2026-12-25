@@ -1,8 +1,10 @@
 //! src/train/photo/Km.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::train::doorway::{LOW_LIGHT, coat, light, low_lights};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
+use crate::train::photo::kl;
 use crate::train::printing::PLACARD;
 use crate::train::shell::CarSpace;
 use crate::operators::{Operator, Slot, book, paint};
@@ -14,8 +16,20 @@ use crate::train::util::*;
 // https://cdn.redaily.co.kr/news/photo/202407/8393_13596_271.jpg
 // https://img.seoul.co.kr/img/upload/2019/08/09/SSI_20190809135421.jpg
 const GOLD: f64 = rgb(0xbb925d);
-const BRONZE: f64 = rgb(0x362827);
+const BRONZE: f64 = rgb(0x38302e);
 const BLACK: f64 = rgb(0x11151b);
+
+/// The two windows between the doors and the post between them. Those of the
+/// Gimpo cars are read from 1209, next to the width of a door.
+/// https://2427junction.com/61a-8gp02.jpg
+pub fn lights(code: &str) -> UV {
+    if code == "Km" { [1.38, 0.24] } else { [1.02, 0.16] }
+}
+/// From the corner of the nose to the window ahead of the first door, and its
+/// width. The mean of the same photo and of 61a-8gp03.jpg.
+pub const FRONT_LIGHT: UV = [1.1, 1.35];
+/// The band just encloses the windows (61a-8gp04.jpg).
+const BAND: UV = [0.8, 1.7];
 
 // Surface coordinates are metres above the floor and observer's right.
 // Each section gives the outer mask and the clear aperture in half-widths.
@@ -127,15 +141,17 @@ pub fn wiper<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, pivot: 
     if m.distant {
         return;
     }
-    m.rod(TRIM, rgb(0x353a3d), S(0.)(pivot[0], pivot[1]), S(0.055)(pivot[0], pivot[1]), 0.039, 10., 0.027, true);
-    m.rod(RUBBER, rgb(0x15181a), S(0.048)(pivot[0], pivot[1]), S(0.071)(joint[0], joint[1]), 0.011, 6., 0.011, true);
-    m.rod(TRIM, rgb(0x41464a), S(0.072)(joint[0], joint[1]), S(0.052)(tip[0], tip[1]), 0.009, 6., 0.009, true);
-    let mut points: Vec<V> = vec![];
-    for i in js::range_to(0., 7.) {
-        let t = mix(-0.86, 1., i / 7.);
-        points.push(S(0.034)(mix(joint[0], tip[0], t), mix(joint[1], tip[1], t)));
-    }
-    m.tube(RUBBER, rgb(0x15171b), &points, 0.012, 5., false);
+    m.wiper(S(0.055)(pivot[0], pivot[1]), [-0.86, 1.].map(|t| S(0.034)(mix(joint[0], tip[0], t), mix(joint[1], tip[1], t))), || {
+        m.rod(TRIM, rgb(0x353a3d), S(0.)(pivot[0], pivot[1]), S(0.055)(pivot[0], pivot[1]), 0.039, 10., 0.027, true);
+        m.rod(RUBBER, rgb(0x15181a), S(0.048)(pivot[0], pivot[1]), S(0.071)(joint[0], joint[1]), 0.011, 6., 0.011, true);
+        m.rod(TRIM, rgb(0x41464a), S(0.072)(joint[0], joint[1]), S(0.052)(tip[0], tip[1]), 0.009, 6., 0.009, true);
+        let mut points: Vec<V> = vec![];
+        for i in js::range_to(0., 7.) {
+            let t = mix(-0.86, 1., i / 7.);
+            points.push(S(0.034)(mix(joint[0], tip[0], t), mix(joint[1], tip[1], t)));
+        }
+        m.tube(RUBBER, rgb(0x15171b), &points, 0.012, 5., false);
+    });
 }
 
 pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
@@ -293,15 +309,40 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
     let door = js::abs(x) < f.width / 2. - 0.02;
     let cab = js::abs(z0 + f.length / 2. - 0.48) < 0.001;
     let end = z0 < f.doors[0] || z1 > f.doors[(f.doors.len() as f64 - 1.) as usize];
+    let twin = matches!(&*f.code, "Kl" | "Km" | "Kp") && !door && !cab;
+    let last = z1 > f.doors[f.doors.len() - 1];
+    if door && let Some(light) = light(&f.code) {
+        let mid = (z0 + z1) / 2.;
+        let near = f.doors.iter().copied().find(|z| js::abs(z - mid) < f.door_width / 2.).unwrap_or(mid);
+        let hole = near + js::sign(mid - near) * f.door_width / 4.;
+        coat(m, color, &P, [z0, z1], [b + lower, b + js::min(upper, 1.857)], hole, b, &light);
+        return;
+    }
+    if twin && last {
+        m.sheet(PAINT, color, &P, z0, b + lower, z1, b + upper, None);
+        return;
+    }
+    let [glass, post] = lights(&f.code);
     let w =
-        if door { js::min(0.565, f.door_width / 2. - 0.142) } else { js::max(0., js::min(l - f.door_width - 0.106, if end { 1.19 } else { 2.34 })) };
-    let edge = if cab { 0.322 } else { js::max(0., (l - w) * 0.5 - 0.008) };
-    let low = if door { 0.771 } else { 0.805 };
-    let high = if door { 1.73 } else { 1.764 };
+        if twin && !end {
+            2. * glass + post
+        } else if door { js::min(0.565, f.door_width / 2. - 0.142) } else { js::max(0., js::min(l - f.door_width - 0.106, if end { 1.19 } else { 2.34 })) };
+    let edge = if cab && f.code == "Kl" { kl::POST - 0.008 } else if cab { 0.322 } else { js::max(0., (l - w) * 0.5 - 0.008) };
+    if !cab && !door && w <= 0.15 {
+        m.sheet(PAINT, color, &P, z0, b + lower, z1, b + upper, None);
+        return;
+    }
+    let [low, high] = if low_lights(&f.code) {
+        [1.277 - LOW_LIGHT / 2., 1.277 + LOW_LIGHT / 2.]
+    } else if door {
+        [0.771, 1.73]
+    } else {
+        [0.819, 1.735]
+    };
     let start = z0 + (if cab { edge } else { 0. });
     if cab {
         // The lead corner rises from the waist into the dark window band.
-        // Keep the entire sweep in the painted 330 mm post ahead of the glass.
+        // Keep the entire sweep in the painted post ahead of the glass.
         m.patch(
             PAINT,
             color,
@@ -310,7 +351,7 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
                 let lead = if f.code == "Km" {
                     js::pow(clamp((y - 0.933) / (upper - 0.933), 0., 1.), 1.8)
                 } else if f.code == "Kl" {
-                    0.25 + 0.75 * js::pow(2. * v - 1., 8.)
+                    0.72 + 0.28 * js::pow(js::max(0., 1. - 2. * v), 6.)
                 } else {
                     js::pow(v, 2.)
                 };
@@ -324,14 +365,103 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
     }
     m.sheet(PAINT, color, &P, start, b + lower, z1, b + low, None);
     m.sheet(PAINT, color, &P, start, b + high, z1, b + js::min(upper, if door { 1.857 } else { 2.244 }), None);
-    m.sheet(PAINT, color, &P, z1 - edge, b + low, z1, b + high, None);
+    let tail = if cab && f.code == "Kl" {
+        l - kl::POST - kl::LIGHT - 0.008
+    } else if cab && f.code == "Km" {
+        let [lead, wide] = FRONT_LIGHT;
+        m.sheet(PAINT, color, &P, z0 + edge, b + low, z0 + lead - 0.008, b + high, None);
+        l - lead - wide - 0.008
+    } else {
+        edge
+    };
+    m.sheet(PAINT, color, &P, z1 - tail, b + low, z1, b + high, None);
+    if twin && !end {
+        let mid = (z0 + z1) / 2.;
+        m.sheet(PAINT, color, &P, mid - post / 2. + 0.008, b + low, mid + post / 2. - 0.008, b + high, None);
+    }
     if !door && f.doors.iter().copied().any(|d| js::abs(z1 - d + f.door_width / 2.) < 0.01) {
         m.sheet(PAINT, color, &P, z1, b + 1.872, z1 + f.door_width, b + upper, None);
     }
 }
 
+/// Black joint and tread around the outside doors (61a-8gp04.jpg).
+pub fn door_frame(m: &CoachMesh, f: &TrainSpec, o: f64, z: f64, height: f64) {
+    if m.distant {
+        return;
+    }
+    let side = js::sign(o);
+    let face = side_at(o + side * 0.005);
+    let b = f.floor;
+    m.ring(RUBBER, rgb(0x15181a), &face, z, b + height / 2., f.door_width + 0.05, height + 0.05, 0.05, 0.028);
+    m.box_(TRIM, rgb(0x4c4f50), [o + side * 0.014, b - 0.035, z], [0.028, 0.034, f.door_width + 0.09]);
+    // A narrow gutter over the door, longer than it.
+    m.box_(PAINT, rgb(0x7d6140), [o + side * 0.012, b + height + 0.065, z], [0.024, 0.02, f.door_width + 0.4]);
+}
+
+/// What the side has besides doors and windows: three lamps in the corner of the
+/// band, the grille of a loudspeaker, the tag of the emergency cock and the number.
+/// Read from 61a-8gp03.jpg and 1209 in 61a-8gp02.jpg, against the width and height
+/// of the doors.
+pub fn side_marks(m: &CoachMesh, f: &TrainSpec, o: f64, rear: bool) {
+    let side = js::sign(o);
+    let b = f.floor;
+    let door = f.doors[0];
+    let at = side_at(o + side * 0.006);
+    if m.distant {
+        return;
+    }
+    m.sticker(GLYPH, if rear { PLACARD.tail_number } else { PLACARD.number }, &at, door + 2.6, b + 0.28, -side * 0.44, 0.115);
+    let z = -f.length / 2. + 0.48 + FRONT_LIGHT[0] - 0.27;
+    let y = b + 1.62;
+    m.box_(RUBBER, rgb(0x1b1a1b), [o + side * 0.01, y, z], [0.02, 0.24, 0.1]);
+    for (k, c) in [(1., rgb(0x8e2a26)), (0., rgb(0xa06f2c)), (-1., rgb(0x3c5250))] {
+        let y = y + k * 0.074;
+        m.rod(GEL, c, [o + side * 0.02, y, z], [o + side * 0.036, y, z], 0.03, 12., 0.024, true);
+    }
+    let [z, y] = [door + 2.16, b + 1.89];
+    m.sheet(PAINT, rgb(0x9a7b50), &at, z - 0.195, y - 0.073, z + 0.195, y + 0.073, None);
+    let slot = side_at(o + side * 0.008);
+    for i in js::range(0., 3.) {
+        for j in js::range(0., 5.) {
+            m.round(RUBBER, rgb(0x3c3025), &slot, z + (j - 2.) * 0.072, y + (i - 1.) * 0.042, 0.054, 0.017, 0.008, 2.);
+        }
+    }
+    let [z, y] = [door + 1.98, b + 0.32];
+    for (from, to, c) in [(-0.125, 0.125, rgb(0xe6e4dc)), (0.07, 0.125, rgb(0xb5392f)), (-0.125, -0.09, rgb(0x5a8f63))] {
+        let face = side_at(o + side * if c == rgb(0xe6e4dc) { 0.006 } else { 0.0075 });
+        m.sheet(PAINT, c, &face, z - 0.072, y + from, z + 0.072, y + to, None);
+    }
+}
+
+/// Green and white sign beside the gangway.
+fn wheelchair(m: &CoachMesh, x: f64, y: f64, z: f64) {
+    if m.distant {
+        return;
+    }
+    let side = js::sign(x);
+    let (white, green) = (rgb(0xeef3ee), rgb(0x1f9460));
+    m.round(PAINT, white, &side_at(x + side * 0.002), z, y, 0.235, 0.235, 0.022, 4.);
+    m.ring(PAINT, green, &side_at(x + side * 0.004), z, y, 0.227, 0.227, 0.02, 0.008);
+    // The figure faces the front of the picture on both sides.
+    let P = side_at(x + side * 0.006);
+    let at = |u: f64, v: f64| P(z - side * u, y + v);
+    m.round(PAINT, green, &(|u: f64, v: f64| at(u, v)), -0.012, 0.074, 0.03, 0.03, 0.015, 4.);
+    let r = 0.004;
+    m.tube(PAINT, green, &[at(-0.012, 0.052), at(-0.006, 0.), at(0.036, -0.002), at(0.056, -0.054), at(0.076, -0.048)], r * 2., 5., false);
+    m.tube(PAINT, green, &[at(-0.01, 0.03), at(0.034, 0.026)], r * 1.4, 5., false);
+    let wheel: Vec<V> = js::range_to(0., 14.).map(|i| {
+        let t = mix(1.9, 5.9, i / 14.);
+        at(-0.004 + 0.052 * js::cos(t), -0.034 + 0.052 * js::sin(t))
+    }).collect();
+    m.tube(PAINT, green, &wheel, r * 1.4, 5., false);
+}
+
 pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool) {
-    window_band(m, f, x, z0, z1, BRONZE, 0.642, 1.923);
+    let [low, high] = BAND;
+    window_band(m, f, x, z0, z1, BRONZE, low, high);
+    if z1 > f.length / 2. - 0.3 {
+        wheelchair(m, x + js::sign(x) * 0.003, f.floor + 1.39, z1 - 0.57);
+    }
     if js::abs(z0 + f.length / 2. - 0.48) > 0.001 {
         return;
     }
@@ -341,8 +471,8 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
         BRONZE,
         &(|u: f64, v: f64| {
             let z = mix(z0, z0 + 0.97, u);
-            let y = 0.642 - 0.296 * js::pow(1. - u, 2.);
-            P(z, f.floor + mix(y, 0.642, v))
+            let y = low - (low - 0.346) * js::pow(1. - u, 2.);
+            P(z, f.floor + mix(y, low, v))
         }),
         14.,
         1.,

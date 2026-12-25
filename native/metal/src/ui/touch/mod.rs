@@ -11,6 +11,7 @@ mod draw;
 mod frame;
 pub(crate) mod guide;
 mod icons;
+pub(crate) mod orders;
 pub(crate) mod reading;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
@@ -231,6 +232,10 @@ impl TouchHud {
     pub fn texts(&self) -> Vec<(String, draw::Area)> {
         self.frame.texts()
     }
+    /// Where buttons and words are, for what is drawn around them.
+    pub fn taken(&self) -> impl Iterator<Item = draw::Area> {
+        self.frame.spots.iter().map(|s| s.area).chain(self.frame.draws.iter().filter_map(|d| d.line()))
+    }
     /// The topmost of them at a point.
     pub fn at(&self, x: f32, y: f32) -> Option<&Spot> {
         self.frame.at(x, y)
@@ -428,6 +433,10 @@ impl TouchHud {
                 self.open((!open).then_some(sheet), now, SHEET_IDLE);
                 return;
             }
+            Part::TopicPage => {
+                self.turn(now);
+                return;
+            }
             Part::Panel | Part::Lever => return,
             Part::Handle(press) => {
                 // Without a finger on the lever each activation is one step.
@@ -441,14 +450,26 @@ impl TouchHud {
             }
             Part::View(_) | Part::Dispatch => self.open(Some(Sheet::Views), now, 3200.),
             Part::Sound | Part::Rate => (),
-            _ if inside && self.pose.sheet == Some(Sheet::Menu) => self.open(None, now, SHEET_IDLE),
+            _ if inside && matches!(self.pose.sheet, Some(Sheet::Menu | Sheet::Radio)) => self.open(None, now, SHEET_IDLE),
             _ => (),
         }
         self.commands.push(Command::Tap(part));
     }
+    /// Which page of the list for the control room is open: that of the
+    /// reports, or not.
+    pub fn talking(&self) -> Option<bool> {
+        (self.pose.sheet == Some(Sheet::Radio)).then_some(self.pose.reports)
+    }
+    /// To the other page of that list.
+    pub fn turn(&mut self, now: f64) {
+        let reports = !self.pose.reports;
+        self.open(Some(Sheet::Radio), now, SHEET_IDLE);
+        (self.pose.reports, self.pose.scroll, self.pan) = (reports, 0., None);
+    }
     fn open(&mut self, sheet: Option<Sheet>, now: f64, ms: f64) {
         if self.pose.sheet != sheet {
             (self.pose.scroll, self.pan, self.moved) = (0., None, None);
+            self.pose.reports = false;
         }
         self.pose.sheet = sheet;
         self.closing = sheet.map(|_| now + ms);
@@ -591,11 +612,14 @@ impl TouchHud {
     /// Read the trip, run the timers and lay everything out again.
     pub fn update(&mut self, j: &Journey, t: &Trip, scene: &Scene, now: f64) {
         self.run_timers(now);
+        if self.pose.sheet == Some(Sheet::Radio) && t.talk.is_none() {
+            self.open(None, now, SHEET_IDLE);
+        }
         // An open cab sheet holds every switch, so nothing is left beneath.
         let cab = self.pose.sheet == Some(Sheet::Cab);
         for cue in Cue::ALL {
             let here = self.pose.cues.contains(&cue);
-            let due = !cab && cue.due(t);
+            let due = !cab && cue.due(t, scene);
             if due && !here {
                 self.pose.cues.push(cue);
             } else if here && !due {

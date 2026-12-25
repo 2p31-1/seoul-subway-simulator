@@ -41,7 +41,8 @@ pub fn seohae_underground(c: &Course, st: &Platform) -> Option<Interior> {
     let enamel = |color, base| Some(Post { base: Some(base), ..Post::new(Kind::Enamel, color) });
     Some(Interior::Usual(match code {
         "S13" => Plan { posts: enamel(0x989a99, 0xaaadad), ..GREY },
-        "S15" => Plan { posts: Some(Post::new(Kind::Panel, 0xdcd7d2)), ..GREY },
+        // Only the lowest row of panels is white (#2894, #5778).
+        "S15" => Plan { color: Some(0xa9a9a6), stripes: &[(0.13, 0.75, 0xdad8d3)], posts: Some(Post::new(Kind::Panel, 0xdcd7d2)), ..GREY },
         "S16" => Plan { dado: Some((0.78, 0x5a5b5e)), ..USUAL },
         "S20" => Plan { posts: Some(Post::new(Kind::Panel, 0xdfdcd9)), ..USUAL },
         "S22" => Plan { posts: enamel(0xe4e3e1, 0xb4b7b6), ..USUAL },

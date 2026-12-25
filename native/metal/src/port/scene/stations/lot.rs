@@ -6,7 +6,8 @@ use crate::js::{self, PI};
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
-use crate::scene::road_models::{RoadVehicle, road_body};
+use crate::scene::props::road_cars::standing;
+use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::{BARK, CROWNS, FOLIAGE};
 use crate::scene::street_finish::{ASPHALT, LED, MARKING, PAINTED, SIDEWALK, street_materials};
 use crate::scene::verge::{VergeLand, verge_land};
@@ -38,10 +39,6 @@ static TRIANGLE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     Arc::new(triangle.compute_vertex_normals().bound())
 });
 const CARS: Mat = mat("Seoul road vehicles");
-static BODIES: LazyLock<[Arc<Geometry>; 4]> = LazyLock::new(|| {
-    [(RoadVehicle::Sedan, true), (RoadVehicle::Suv, true), (RoadVehicle::Truck, false), (RoadVehicle::Van, false)]
-        .map(|(kind, car)| Arc::new(road_body(kind, car, None).bound()))
-});
 
 /// A smooth line on the map, measured from its first knot.
 pub struct Path {
@@ -110,6 +107,32 @@ pub fn within(polygon: &[Point], x: f64, z: f64) -> bool {
 
 fn moved(p: Vector3, x: f64, y: f64, z: f64) -> Vector3 {
     v3(p.x + x, p.y + y, p.z + z)
+}
+
+/// The same at a given foot, for a batch without a lot.
+pub fn red_pine(b: &Batch, foot: Vector3, h: f64, rng: &Random) {
+    if !b.kit.has(FOLIAGE) || !b.kit.has(BARK) {
+        return;
+    }
+    let lean = [(rng.next() - 0.5) * h * 0.08, (rng.next() - 0.5) * h * 0.08];
+    let on = |r: f64| moved(foot, lean[0] * r, h * r, lean[1] * r);
+    b.rod(BARK, moved(foot, 0., -0.4, 0.), on(0.55), h * 0.017, 0x6d4f3f, 0.);
+    b.rod(BARK, on(0.55), on(0.93), h * 0.01, 0x7b5544, 0.);
+    for [r, wide] in [[0.5, 0.3], [0.62, 0.4], [0.74, 0.34], [0.84, 0.24]] {
+        let spread = h * wide * (0.85 + rng.next() * 0.3);
+        let at = on(r);
+        let off = (rng.next() - 0.5) * h * 0.1;
+        let mut m = Matrix4::new();
+        m.make_rotation_y(rng.next() * PI);
+        m.scale(v3(spread, h * 0.2, spread));
+        m.set_position(at.x + off, at.y - h * 0.03, at.z - off);
+        b.add(&CROWNS[2], FOLIAGE, &m, tint(0x6f8a68, 0.55 + rng.next() * 0.3));
+    }
+    // Three props hold a new tree.
+    for k in 0..3 {
+        let a = k as f64 * PI * 2. / 3.;
+        b.rod(BARK, moved(foot, js::sin(a) * 1.1, 0., js::cos(a) * 1.1), on(0.2), 0.035, 0x8a7258, 0.);
+    }
 }
 
 /// One flat triangle of paving, right side up, its pattern laid in map space.
@@ -318,36 +341,15 @@ impl<'a> Lot<'a> {
         }
         const PAINTS: [u32; 8] = [0xf0f1ef, 0xe4e6e6, 0x9ca1a4, 0x5b6165, 0x1f2326, 0x15181a, 0x34435a, 0x7c2b2a];
         let pick = rng.next();
-        let kind = if pick < 0.5 { 0 } else if pick < 0.86 { 1 } else if pick < 0.93 { 2 } else { 3 };
-        let color = if kind > 1 { 0xeceeee } else { PAINTS[(rng.next() * 8.) as usize] };
+        use RoadVehicle::*;
+        let kind = if pick < 0.5 { Sedan } else if pick < 0.86 { Suv } else if pick < 0.93 { Truck } else { Van };
+        let color = if matches!(kind, Truck | Van) { 0xeceeee } else { PAINTS[(rng.next() * 8.) as usize] };
         let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), yaw + (rng.next() - 0.5) * 0.03);
-        self.b.add(&BODIES[kind], CARS, Matrix4::new().compose(self.on(p, ROAD), turn, v3(1., 1., 1.)), color);
+        self.b.add(standing(kind), CARS, Matrix4::new().compose(self.on(p, ROAD), turn, v3(1., 1., 1.)), color);
     }
     /// Red pine of a street planting: a bare trunk below flat tufts.
     pub fn red_pine(&self, p: Point, h: f64, rng: &Random) {
-        if !self.b.kit.has(FOLIAGE) || !self.b.kit.has(BARK) {
-            return;
-        }
-        let lean = [(rng.next() - 0.5) * h * 0.08, (rng.next() - 0.5) * h * 0.08];
-        let foot = self.on(p, 0.);
-        let on = |r: f64| moved(foot, lean[0] * r, h * r, lean[1] * r);
-        self.b.rod(BARK, moved(foot, 0., -0.4, 0.), on(0.55), h * 0.017, 0x6d4f3f, 0.);
-        self.b.rod(BARK, on(0.55), on(0.93), h * 0.01, 0x7b5544, 0.);
-        for [r, wide] in [[0.5, 0.3], [0.62, 0.4], [0.74, 0.34], [0.84, 0.24]] {
-            let spread = h * wide * (0.85 + rng.next() * 0.3);
-            let at = on(r);
-            let off = (rng.next() - 0.5) * h * 0.1;
-            let mut m = Matrix4::new();
-            m.make_rotation_y(rng.next() * PI);
-            m.scale(v3(spread, h * 0.2, spread));
-            m.set_position(at.x + off, at.y - h * 0.03, at.z - off);
-            self.b.add(&CROWNS[2], FOLIAGE, &m, tint(0x6f8a68, 0.55 + rng.next() * 0.3));
-        }
-        // Three props hold a new tree.
-        for k in 0..3 {
-            let a = k as f64 * PI * 2. / 3.;
-            self.b.rod(BARK, moved(foot, js::sin(a) * 1.1, 0., js::cos(a) * 1.1), on(0.2), 0.035, 0x8a7258, 0.);
-        }
+        red_pine(self.b, self.on(p, 0.), h, rng);
     }
     /// Low bushes scattered over a convex bed.
     pub fn shrubs(&self, corners: &[Point], pitch: f64, h: f64, color: u32, rng: &Random) {

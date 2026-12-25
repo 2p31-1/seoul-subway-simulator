@@ -9,9 +9,10 @@ export const views=['cab','front','passenger','window','exterior','drone','free'
 export const screens=['select','help','settings','pause','stops','schedule','search','chart']
 const weathers=['clear','cloudy','rain','snow','fog']
 const keys=new Set(['id','tags','note','route','dir','station','offset','view','yaw','pitch','fov','spot','world','orbit',
-  'time','date','weather','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','then','derail'])
+  'time','date','weather','fall','trains','intercity','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','train','then','derail'])
 const settings={quality:['high','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
 const root=new URL('../../',import.meta.url)
+settings.wipers=[true,false]
 
 /** Fill the defaults and find the web departure station. The web trip
  * begins at a platform, so a negative offset needs an earlier station. */

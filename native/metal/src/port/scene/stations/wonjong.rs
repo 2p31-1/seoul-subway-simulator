@@ -85,11 +85,14 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 b.box_(Mat::PAINT, at(t), x((0.9 + deep - lip(t, s)) / 2.), roof - 0.005, deep - lip(t, s) - 0.9, 0.008, 0.012, 0x77797a);
             }
             // The lowered field, its upturned edge and the lamp behind it.
+            // Cut at the openings, which start clear of heads on the treads.
             let count = js::ceil(2. * end / 1.5);
+            let mut cuts: Vec<_> = js::range_to(0., count).map(|i| -end + i * 2. * end / count).collect();
+            cuts.extend([-1., 1.].into_iter().flat_map(|k| [k * BANK - MOUTH, k * BANK + MOUTH]));
+            js::sort_by(&mut cuts, |p, q| p - q);
             let q = |t: f64, u: f64, h: f64| b.coord(at(t), mid + s * u, h);
-            for i in js::range(0., count) {
-                let t = -end + i * 2. * end / count;
-                let n = -end + (i + 1.) * 2. * end / count;
+            for pair in cuts.windows(2) {
+                let (t, n) = (pair[0], pair[1]);
                 let (u, v) = (lip(t, s), lip(n, s));
                 let open = if beside((t + n) / 2., MOUTH) { 1.42 } else { 0. };
                 let lamp = roof - 0.014;

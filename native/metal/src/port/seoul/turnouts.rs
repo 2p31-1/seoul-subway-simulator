@@ -202,21 +202,3 @@ pub fn turnouts_between(c: &Course, a: f64, z: f64) -> Vec<Turnout> {
     }
     out
 }
-
-#[cfg(test)]
-pub(crate) fn rows(list: &[Turnout]) -> Vec<f64> {
-    list.iter().flat_map(|t| [t.toe, t.frog, t.side, t.turn, t.number]).collect()
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course, joined};
-
-    #[test]
-    fn same_as_web() {
-        check("seoul/turnouts", |_, input| {
-            let c = if input["roads"].some().is_some() { joined(input) } else { course(input) };
-            Value::F64(rows(&turnouts_between(&c, 0., c.length)))
-        });
-    }
-}

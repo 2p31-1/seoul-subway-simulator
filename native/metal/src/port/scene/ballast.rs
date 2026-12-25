@@ -390,7 +390,7 @@ pub fn ballast_texels() -> [Vec<u8>; 2] {
     });
     [pixels, normals]
 }
-const BALLAST: Mat = mat("ballast");
+pub(super) const BALLAST: Mat = mat("ballast");
 /// Worked out once, whichever thread or scene asks first.
 static CRUSHED_STONE: LazyLock<Material> = LazyLock::new(|| {
     let [map, normal_map] = ballast_texels().map(|bytes| Texture {
@@ -412,6 +412,17 @@ pub fn ballast(kit: &Surfaces) -> Mat {
         kit.set("ballast", CRUSHED_STONE.clone());
     }
     BALLAST
+}
+
+/// The bed of a side track: a unit box laid along its rails. The stone of the
+/// main track, in metres of the map so that it neither stretches with the box
+/// nor breaks where two of them meet.
+pub fn yard_stone(kit: &Surfaces) -> Mat {
+    const YARD: Mat = mat("yard-ballast");
+    if !kit.has(YARD) {
+        kit.set("yard-ballast", CRUSHED_STONE.clone().with_program(Program("seoul-yard-ballast"), vec![]));
+    }
+    YARD
 }
 
 // Main track, in metres. The grain size is independent of the rail batch
@@ -727,23 +738,5 @@ mod tests {
         let far = Bed::new(0., 120., &|_| 4., Color::of(0xffffff), 0.);
         assert!([-1., 1.].iter().all(|s| main.hidden(&far, *s).is_empty() && far.hidden(&main, *s).is_empty()));
     }
-    use crate::oracle::{Value, check, course};
-    use crate::scene::{rail_ground::bank_surface, verge::barriers, way::track_section};
 
-    #[test]
-    fn own_materials_equal_the_web() {
-        check("scene/ballast", |_, input| {
-            let (c, kit) = (course(input), Surfaces::open());
-            ballast(&kit);
-            bank_surface(&Batch::new(&c, &kit, ""));
-            for k in input["cells"].nums() {
-                track_section(&c, &kit, k * 60., (k + 1.) * 60.);
-            }
-            let keys = input["keys"].list().iter().map(|k| mat(k.text()));
-            let materials: Vec<Value> =
-                keys.flat_map(|k| [(&*kit.material(k)).into(), (&*kit.vertex_material(k)).into()]).collect();
-            let walls: Vec<_> = barriers(&c, 0., c.length).iter().map(|w| [w.a, w.z, w.first, w.last]).collect();
-            Value::object([("walls", walls.into()), ("materials", materials.into())])
-        });
-    }
 }

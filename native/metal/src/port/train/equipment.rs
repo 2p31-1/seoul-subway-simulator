@@ -6,6 +6,7 @@ use crate::train::fleet::TrainSpec;
 use crate::train::gangway::{bare_end, walk_through};
 use crate::train::geometry::*;
 use crate::train::metropolitan::korail_apron;
+use crate::train::rooftop::{Unit, air_conditioner};
 use crate::train::saloon_profile::saloon_profile;
 use crate::train::shell::CarSpace;
 use crate::train::util::*;
@@ -301,7 +302,7 @@ fn oedo_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
 
 fn end_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     // These cab ends include their own exposed or recessed coupling equipment.
-    if matches!(&*f.code, "K2" | "K3" | "K4" | "K6" | "K7" | "K9" | "Kc" | "Kd" | "Kf" | "Kg" | "Kh" | "Ke" | "KeX") {
+    if matches!(&*f.code, "K2" | "K3" | "K4" | "K6" | "K7" | "K8" | "K9" | "Kc" | "Kd" | "Kf" | "Kg" | "Kh" | "Ki" | "Ke" | "KeX") {
         return;
     }
     if f.code == "E" {
@@ -310,12 +311,13 @@ fn end_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     }
     let base = f.floor - 0.225;
     let front = -f.length / 2.;
-    let y = base - 0.107;
+    // The head of Incheon Line 1 is inside its well.
+    let (front, y) = if f.code == "Ka" { (front + 0.26, base - 0.02) } else { (front, base - 0.107) };
     if f.code == "K1" {
         return korail_apron(m, f, front, y);
     }
     m.box_(TRIM, DARK, [0., y + 0.013, front + 0.321], [if f.code == "Ka" || f.code == "Kb" { 0.59 } else { 1.574 }, 0.26, 0.521]);
-    if !"GME".contains(&*f.code) && f.code != "Ka" && f.code != "Kb" {
+    if !"GME".contains(&*f.code) && f.code != "Ka" && f.code != "Kb" && f.code != "Kl" && f.code != "Km" {
         m.box_(RUBBER, rgb(0x090e13), [0., y - 0.186, front + 0.528], [1.841, 0.59, 0.128]);
     }
     m.box_(TRIM, FRAME, [0., y, front + 0.066], [0.417, 0.302, 0.241]);
@@ -332,7 +334,7 @@ fn end_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     if f.code == "K5" {
         return woojin_gear(m, f, front, y);
     }
-    if f.code == "K8" || f.code == "Ka" || f.code == "Kb" {
+    if f.code == "Ka" || f.code == "Kb" {
         return;
     }
     let width = g.half - 0.044;
@@ -363,6 +365,15 @@ fn end_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
                 m.box_(TRIM, rgb(0x1b2221), [d * 0.781, base + 0.028, front + 0.127], [0.931, 0.019, 0.016]);
             }
             continue;
+        }
+        if f.code == "Km" {
+            // Open steps below each corner (61a-8gp01.jpg).
+            for q in SIDES {
+                m.box_(TRIM, DARK, [d * (0.86 + q * 0.17), base - 0.27, front + 0.5], [0.025, 0.54, 0.24]);
+            }
+            for k in [0.17, 0.35, 0.53] {
+                m.box_(TRIM, rgb(0x4a4d50), [d * 0.86, base - k, front + 0.5], [0.34, 0.02, 0.24]);
+            }
         }
         if f.code == "Kl" || f.code == "Km" {
             continue;
@@ -444,7 +455,9 @@ fn connector(m: &CoachMesh, f: &TrainSpec, z: f64, sign: f64) {
 pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     let b = f.floor;
     let L = f.length;
-    m.box_(TRIM, FRAME, [0., b - 0.198, (g.front + g.back) / 2.], [f.width - 0.106, 0.182, g.back - g.front]);
+    // The tall tyres of the U Line pass beside its frame.
+    let wide = if f.code == "Kj" { 1.3 } else { f.width - 0.106 };
+    m.box_(TRIM, FRAME, [0., b - 0.198, (g.shoulder + g.back) / 2.], [wide, 0.182, g.back - g.shoulder]);
     if f.code == "Kj" || f.code == "Kn" {
         rubber_equipment(m, f);
         connector(m, f, g.back, 1.);
@@ -460,7 +473,6 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
             bogie(m, f, z);
             m.box_(TRIM, rgb(0x373d41), [0., 0.191, z], [0.692, 0.342, 1.634]);
             m.box_(ALLOY, rgb(0x686963), [0., 0.003, z], [0.591, 0.038, 1.518]);
-            m.box_(PAINT, rgb(0x184ca4), [d * (g.half - 0.067), 0.682, 0.], [0.127, 0.139, L - 0.796]);
             m.housing(ALLOY, rgb(0xc9cdcd), [0., f.height + 0.063, d * 4.12], [1.85, 0.21, 3.844], 0.103, 'z', 4.);
             m.box_(TRIM, rgb(0x626767), [d * 0.979, f.height + 0.03, d * 4.12], [0.124, 0.098, 3.205]);
         }
@@ -496,7 +508,9 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     }
     for d in SIDES {
         bogie(m, f, (L / 2. - (if L < 18. { 2.627 } else { 3.036 })) * d);
-        m.box_(TRIM, DARK, [(g.half - 0.16) * d, b - 0.221, 0.], [0.19, 0.143, L - (if f.number == "311047" { 1.04 } else { 0.671 })]);
+        let end = L / 2. - if f.number == "311047" { 0.52 } else { 0.3355 };
+        let start = if g.shoulder > g.front { g.shoulder } else { -end };
+        m.box_(TRIM, DARK, [(g.half - 0.16) * d, b - 0.221, (start + end) / 2.], [0.19, 0.143, end - start]);
     }
     let packs = if L < 18. { 4. } else { 5. };
     for j in js::range(0., packs) {
@@ -535,26 +549,31 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
             let first = if legacy { -6.83 } else { -7.78 };
             for z in (if cab { vec![first, -1.01, 5.96] } else { vec![-4.67, 4.67] }).iter().copied() {
                 let height = if legacy { 0.382 } else { 0.515 };
-                let unit = if legacy { rgb(0x9e9d99) } else { rgb(0xc9cace) };
-                m.housing(ALLOY, unit, [0., f.height + height / 2. - 0.074, z], [1.638, height, 2.747], 0.176, 'z', 4.);
-                if !legacy {
-                    m.housing(ALLOY, rgb(0x979b9f), [0., f.height + height / 2. - 0.071, z - 0.823], [1.65, height + 0.006, 0.257], 0.17, 'z', 4.);
-                }
+                let unit = if legacy { rgb(0x9e9d99) } else { rgb(0xe3e4e2) };
+                // The one behind the cab is lower than the others.
+                let (height, half) = if z == first { (height - 0.07, 1.12) } else { (height, 1.3735) };
+                let kit = Unit { cover: unit, ribs: if legacy { rgb(0x8f8f8b) } else { rgb(0xa3a6a8) }, width: if f.number == "5111" { 1.645 } else if legacy { 1.9 } else { 2. }, height };
+                air_conditioner(m, &kit, f.height - 0.074, [z - half, z + half], false);
                 if z == first {
                     m.rod(TRIM, rgb(0xa99d85), [0., f.height - 0.065, z - 1.591], [0., f.height + 0.102, z - 1.591], 0.085, 16., 0.085, true);
                     m.rod(ALLOY, rgb(0x9c9994), [0., f.height + 0.102, z - 1.591], [0., f.height + 0.124, z - 1.591], 0.067, 10., 0.067, true);
-                }
-                for d in SIDES {
-                    m.box_(TRIM, rgb(0x45484a), [d * 0.823, f.height + 0.142, z], [0.014, 0.196, 1.769]);
-                    for j in js::range_to(0., 5.) {
-                        m.box_(ALLOY, unit, [d * 0.842, f.height + 0.142, z - 0.88 + 0.352 * j], [0.018, 0.202, 0.023]);
-                    }
-                    for j in js::range(0., 6.) {
-                        m.box_(ALLOY, STEEL, [d * 0.835, f.height + 0.059 + j * 0.034, z], [0.021, 0.012, 1.768]);
+                    if f.number == "312025" && !m.distant {
+                        // White aerials at the front corners of the roof.
+                        for d in SIDES {
+                            for (x, at) in [(0.72, -L / 2. + 0.62), (1.12, -L / 2. + 1.55)] {
+                                let foot = f.height - if x > 1. { 0.1 } else { 0.05 };
+                                m.box_(PAINT, rgb(0xd9dbd8), [d * x, foot + 0.035, at], [0.2, 0.07, 0.24]);
+                                m.rod(PAINT, rgb(0xe3e4e1), [d * x, foot + 0.07, at], [d * x, foot + 0.22, at], 0.055, 12., 0.02, true);
+                            }
+                        }
                     }
                 }
             }
             return;
+        }
+        // The six-car sets of the Sinjeong branch are of another make.
+        if f.code == "K2" && f.count != 6. {
+            return super::rooftop::line_two_roof(m, f, cab);
         }
         if f.code == "K5" {
             for s in SIDES {
@@ -585,8 +604,19 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
         let low = f.code == "E";
         let y = f.height;
         for d in SIDES {
-            let z = d * 2.412;
             let h = if low { 0.091 } else { 0.324 };
+            if f.code == "K4" && cab {
+                // Wider and nearer the cab than on the other cars, behind the small unit of the cab.
+                let kit = Unit { cover: rgb(0xb9bfc2), ribs: rgb(0x8d827a), width: 2., height: 0.4 };
+                air_conditioner(m, &kit, y - 0.05, [d * 3.65 - 1.85, d * 3.65 + 1.85], d > 0.);
+                continue;
+            }
+            let z = d * 2.412;
+            if f.code.starts_with('K') {
+                let kit = Unit { cover: rgb(0xb9bcbc), ribs: rgb(0x8d9293), width: 1.6, height: h + 0.02 };
+                air_conditioner(m, &kit, y - 0.05, [z - 1.63, z + 1.63], d > 0.);
+                continue;
+            }
             m.box_(TRIM, rgb(0x828687), [0., y + h / 2. - 0.031, z], [1.561, h, 3.261]);
             for s in SIDES {
                 m.box_(TRIM, FRAME, [s * 0.781, y + h / 2. - 0.027, z], [0.021, h * 0.611, 2.813]);
@@ -601,7 +631,16 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
                 }
             }
         }
-        if cab {
+        if f.code == "K4" && cab {
+            // Read from 4058 and from above on 4954.
+            let kit = Unit { cover: rgb(0xa9afb2), ribs: rgb(0x8d827a), width: 1.23, height: 0.42 };
+            air_conditioner(m, &kit, y - 0.04, [g.shoulder + 0.45, g.shoulder + 2.2], false);
+            for d in SIDES {
+                let at = [d * 0.64, g.shoulder + 0.2];
+                m.box_(TRIM, rgb(0x8f9294), [at[0], y - 0.01, at[1]], [0.27, 0.05, 0.2]);
+                m.rod(RUBBER, DARK, [at[0], y + 0.01, at[1]], [at[0], y + 0.11, at[1]], 0.075, 12., 0.05, true);
+            }
+        } else if cab {
             m.rod(ALLOY, rgb(0x909493), [0., y - 0.036, g.front + 0.735], [0., y + 0.16, g.front + 0.735], 0.05, 9., 0.05, true);
             m.box_(TRIM, rgb(0x737b7c), [0., y + 0.173, g.front + 0.735], [0.099, 0.06, 0.198]);
         }

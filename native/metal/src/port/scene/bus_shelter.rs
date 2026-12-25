@@ -142,7 +142,7 @@ pub fn shelter(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) 
     let case_panel = |d: f64, q: f64, y: f64, w: f64, h: f64| {
         block(d, q, y, w + 0.08, 0.13, h + 0.18, GRAPHITE, Mat::BASE);
         block(d, q - 0.081, y, w, 0.036, h, 0xe1e6df, Mat::BASE);
-        post(key, point(d, q - 0.142, y + h * 0.397), front, w * 0.92, h * 0.175);
+        post(key, point(d, q - 0.142, y + h * 0.397), front, w * 0.92, js::min(h * 0.175, w * 0.23));
         for i in 0..blue.len() + green.len() {
             let line = y + (0.22 - i as f64 * 0.178) * h;
             block(
@@ -161,9 +161,12 @@ pub fn shelter(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) 
         }
     };
     if !js::truthy(span) {
-        column(0., 0.77, 2.68, 0.105);
-        post(key, point(0., 0.69, 2.34), front, 1.42, 0.45);
-        case_panel(0., 0.68, 1.43, 0.47, 0.89);
+        // One upright board on a post. Estimated from a street video by Guui
+        // station (youtu.be/kbu-lwLtStE, 28:57) with the eye at 1.6 m and the
+        // bus beside it: 2.2-2.5 m high, 0.47-0.54 m wide, 1.4-1.6 m long.
+        column(0., 0.77, 2.3, 0.105);
+        case_panel(0., 0.68, 1.79, 0.43, 0.93);
+        block(0., 0.68, 1.06, 0.51, 0.13, 0.42, GRAPHITE, Mat::BASE);
         return;
     }
     let full = span > 2.;
@@ -200,6 +203,8 @@ pub fn shelter(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) 
     }
     block(0., 0.621, 2.478, seat, 0.09, 0.037, 0xfff6cd, Mat::STRIP);
     post(key, point(0., back - 0.05, 2.13), front, seat, 0.424);
+    // Props look toward the street, with +X against d.
+    crate::scene::props::shelter_kr::dress(b, point(0., 0., 0.), front, full);
     if !full {
         return;
     }
@@ -214,82 +219,5 @@ pub fn shelter(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) 
             block(2.6 + s * 0.097, q, 0.75 + h / 2., 0.018, w, h, 0xaddfd3, Mat::LIGHT);
         }
         block(2.6 + s * 0.097, 1.625, 0.57, 0.018, 0.96, 0.09, 0x74cbd8, Mat::LIGHT);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{check, model, Value};
-    use crate::scene::bus_routes::{self, nearby_bus_stops};
-    use crate::scene::storefronts::testing::{batch, drawn};
-
-    fn road(row: &Value) -> Road {
-        let n = row.nums();
-        let on = |i: usize| n[i] != 0.;
-        Road {
-            x: n[0],
-            z: n[1],
-            u: n[2],
-            v: n[3],
-            width: n[4],
-            bridge: on(5),
-            forward: n[6],
-            back: n[7],
-            freeway: on(8),
-            crossing: n[11],
-            start: n[16],
-            stop: n[17],
-            centre: n[18],
-            divided: on(24),
-            ..Road::default()
-        }
-    }
-    fn berth(b: &Value) -> Option<(Berth, Road)> {
-        let at = b["at"].nums();
-        let stop = nearby_bus_stops(at[0], at[1], 0.5).into_iter().find(|s| s.id == b["id"].text()).unwrap();
-        let roads: Vec<Road> = b["rows"].list().iter().map(road).collect();
-        let berth = bus_berth(stop, (0..).zip(&roads))?;
-        let road = roads[berth.road as usize].clone();
-        Some((berth, road))
-    }
-
-    #[test]
-    fn same_as_web() {
-        check("scene/bus", |case, input| match case {
-            "stops" => bus_routes::tests::stops(input),
-            "terminals" => bus_routes::tests::terminals(),
-            "berths" => {
-                let one = |b: &Value| match berth(b) {
-                    Some((b, _)) => {
-                        Value::List(vec![b.stop.id.as_str().into(), b.road.into(), b.sign.into(), b.t.into(), b.span.into()])
-                    }
-                    None => Value::Null,
-                };
-                Value::List(input.list().iter().map(one).collect())
-            }
-            "shelters" => {
-                let one = |b: &Value| {
-                    let (berth, road) = berth(b).unwrap();
-                    let (yaw, street, signs) = (b["yaw"].num(), batch(), std::cell::RefCell::new(vec![]));
-                    let (sin, cos) = (js::sin(yaw), js::cos(yaw));
-                    let at = |t: f64, q: f64, y: f64| {
-                        v3(road.x + t * sin + q * cos, 30. + 0.02 * t + y, road.z + t * cos - q * sin)
-                    };
-                    let post = |key: &str, p: Vector3, yaw: f64, w: f64, h: f64| {
-                        signs.borrow_mut().push(Value::List(vec![key.into(), p.into(), yaw.into(), w.into(), h.into()]));
-                    };
-                    shelter(&street, &post, &berth, &at, yaw);
-                    let kit = street.kit.clone();
-                    Value::object([("signs", Value::List(signs.take())), ("draws", model(&street.finish(), &kit))])
-                };
-                Value::List(input.list().iter().map(one).collect())
-            }
-            "signs" => {
-                let one = |v: &Value| drawn(256., 64., |c| draw_stop(c, v[0].text()), &v[1]);
-                Value::List(input.list().iter().map(one).collect())
-            }
-            _ => panic!("{case}"),
-        });
     }
 }

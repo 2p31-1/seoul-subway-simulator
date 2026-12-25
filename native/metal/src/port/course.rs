@@ -105,6 +105,10 @@ pub struct Track {
     pub trunks: Vec<crate::seoul::trunk::On>,
     /// Lines that run beside this one on tracks of their own (scene/other_lines.rs).
     pub others: Option<Arc<crate::scene::other_lines::Others>>,
+    /// K1에만 있다. 구로에서 갈라져 나가는 경부선 완행과 서울 급행의 기준 선형(scene/guro_junction.rs).
+    pub fork: Option<Arc<crate::scene::other_lines::Others>>,
+    /// Lines that call at the stations of this reference course (scene/lane_station.rs).
+    pub guests: Vec<crate::scene::lane_station::Guests>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }
@@ -405,7 +409,8 @@ impl Course {
                 // All four Seongsu roads leave one level slab. Only branch stop
                 // nodes are at the leading cab.
                 if (line.code == "K2" || line.code == "K2S") && line.stops[s.i].code == "211" {
-                    let centre = s.d - if line.code == "K2S" { 99. } else { 0. };
+                    let ahead = if data.lane.is_some() { -99. } else { 99. };
+                    let centre = s.d - if line.code == "K2S" { ahead } else { 0. };
                     bank[ix(centre - 155.)..=ix(centre + 155.)].fill(0.);
                 }
             }
@@ -585,6 +590,10 @@ impl Course {
         let i = (t as usize).min(rise.len() - 2);
         mix(rise[i], rise[i + 1], t - i as f64)
     }
+    /// Whether the opposite road has levels of its own anywhere.
+    pub fn uneven(&self) -> bool {
+        self.track.lane.as_ref().map_or(self, |lane| &lane.course).track.rise.is_some()
+    }
     /// Whether distances are not lengths along the rails.
     pub fn has_run(&self) -> bool {
         !self.run.is_empty()
@@ -668,42 +677,5 @@ impl Course {
         p.z += p.dx * lateral;
         p.y += height;
         p
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::js;
-    use crate::oracle::{Value, check, course};
-    use crate::seoul::track_spacing::{shared_route, spacing};
-
-    #[test]
-    fn same_as_web() {
-        check("course", |_, input| {
-            let c = course(input);
-            let (mut frames, mut values, mut along) = (vec![], vec![], vec![]);
-            for d in js::upto(-480.3, c.length + 480., c.length / 1500.) {
-                let p = c.frame(d);
-                frames.extend([p.x, p.y, p.z, p.dx, p.dz, p.yaw, p.pitch, p.roll]);
-                let tunnel = if c.tunnel(d) { 1. } else { 0. };
-                values.extend([c.limit(d), tunnel, c.suggested(d), c.curvature(d), c.grade(d), c.layout_sign(d)]);
-            }
-            for d in js::upto(1., c.length, c.length / 400.) {
-                let k = c.coach(d);
-                let shared = if shared_route(&c, d, 3.) { 1. } else { 0. };
-                along.extend([c.surface_level(d), c.chainage(d), spacing(&c, d), shared, c.nearest(d).index as f64]);
-                along.extend([k.x, k.yaw, k.pitch, k.roll, c.body_edge(d, 4., 1., None)]);
-            }
-            let stations = c.stations.iter().map(|s| {
-                Value::List(vec![s.d.into(), s.half.into(), s.index.into(), s.outside.into(), s.edge.into(), (&s.stop.name).into()])
-            });
-            Value::object([
-                ("length", c.length.into()),
-                ("frames", Value::F64(frames)),
-                ("values", Value::F64(values)),
-                ("along", Value::F64(along)),
-                ("stations", Value::List(stations.collect())),
-            ])
-        });
     }
 }

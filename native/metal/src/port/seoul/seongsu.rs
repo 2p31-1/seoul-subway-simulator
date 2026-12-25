@@ -9,9 +9,14 @@ use std::sync::{Arc, OnceLock};
 const MARKER: f64 = 99.;
 pub const ISLAND_PITCH: f64 = 8.4;
 const BASE: f64 = 3.86;
+/// 지선의 정차점이 역 가운데에서 서쪽으로 얼마나 떨어져 있는가. 한 지도에서는 상행이 하행의
+/// 차선이라 정차점도 하행과 같은 서쪽 끝이고, 따로 지은 상행만 동쪽 끝에 선다.
+fn marker(c: &Course) -> f64 {
+    if c.dir < 0. && c.track.lane.is_none() { -MARKER } else { MARKER }
+}
 pub fn west(c: &Course, station: f64, d: f64) -> f64 {
     if c.line.code == "K2S" {
-        return (d - station + MARKER) * c.dir;
+        return (d - station) * c.dir + marker(c);
     }
     (station - d) * c.dir
 }
@@ -135,7 +140,7 @@ pub fn seongsu_rows(c: &Course) -> Option<Junction> {
     let roads = [south, east, westbound, north];
     let own = own_road(branch, c.dir);
     let axes = [-ISLAND_PITCH, 0., BASE, BASE + ISLAND_PITCH];
-    let origins = roads.map(|r| origin(r) - if r.line.code == "K2S" { MARKER } else { 0. });
+    let origins = roads.map(|r| origin(r) - if r.line.code == "K2S" { r.dir * marker(r) } else { 0. });
     let rows = (0..107)
         .map(|i| {
             let i = i as f64;
@@ -283,59 +288,4 @@ pub fn yard_cell(c: &Course, a: f64, z: f64) -> Option<Arc<Junction>> {
         z > js::min(yard.start, yard.end) && a < js::max(yard.start, yard.end)
     };
     inside.then_some(yard)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{check, course, Value};
-
-    fn junction(j: Option<Junction>, centre: Option<f64>) -> Value {
-        let Some(j) = j else { return Value::Null };
-        let mut out = vec![
-            ("start".into(), j.start.into()),
-            ("end".into(), j.end.into()),
-            ("sign".into(), j.sign.into()),
-            ("branch".into(), j.branch.into()),
-            ("rows".into(), j.rows.into()),
-        ];
-        if let Some(centre) = centre {
-            out.push(("centre".into(), centre.into()));
-        }
-        if let Some(yard) = j.yard {
-            let link = |l: Link| Value::object([("i", l.i.into()), ("path", l.path.into())]);
-            out.push(("links".into(), yard.links.into_iter().map(link).collect::<Vec<_>>().into()));
-            out.push(("buffers".into(), yard.buffers.into()));
-        }
-        Value::Object(out)
-    }
-
-    #[test]
-    fn same_as_web() {
-        check("seoul/seongsu", |case, input| {
-            if case == "profile" {
-                let one = |v: &Value| {
-                    let labels: Vec<_> = v[0].list().iter().map(|c| Stop { code: c.text().into(), ..Stop::default() }).collect();
-                    let mut profile: Vec<_> = v[2].list().iter().map(|p| [p[0].num(), p[1].num(), p[2].num()]).collect();
-                    seongsu_profile(&mut profile, &v[1].nums(), &labels, v[3].num(), v[4].bool());
-                    profile
-                };
-                return input.list().iter().map(one).collect::<Vec<_>>().into();
-            }
-            let [east, westbound, north, south] = [0, 1, 2, 3].map(|i| course(&input["roads"][i]));
-            let mut c = Arc::into_inner(course(input)).unwrap();
-            let track = Arc::make_mut(&mut c.track);
-            track.seongsu = Some(Roads::new(move || [&east, &westbound, &north, &south].map(Arc::clone)));
-            let mut spans = vec![];
-            for a in js::upto(-480., c.length + 400., 60.) {
-                let flag = |v: Option<Arc<Junction>>| if v.is_some() { 1. } else { 0. };
-                spans.extend([flag(seongsu_cell(&c, a, a + 60.)), flag(yard_cell(&c, a, a + 60.)), west(&c, c.stations[1].d, a)]);
-            }
-            Value::object([
-                ("west", junction(seongsu_rows(&c), seongsu_bounds(&c).map(|b| b.centre))),
-                ("yard", junction(east_yard(&c), None)),
-                ("spans", Value::F64(spans)),
-            ])
-        });
-    }
 }

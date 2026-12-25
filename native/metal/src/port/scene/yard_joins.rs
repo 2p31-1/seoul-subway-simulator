@@ -15,6 +15,10 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use super::land::Yards;
+use super::other_lines::along_within;
+use crate::seoul::map::l1::open_roads;
+use crate::seoul::trunk::beside_view;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -266,7 +270,7 @@ pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
                 seen.push(id);
                 let known = tiles.0.lock().unwrap().get(&id).cloned();
                 let list = known.unwrap_or_else(|| {
-                    let list = Arc::new(find(i, j, closest(c, i, j, id.2)));
+                    let list = Arc::new(find(c, i, j, closest(c, i, j, id.2)));
                     tiles.0.lock().unwrap().insert(id, list.clone());
                     list
                 });
@@ -289,16 +293,72 @@ pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
     let joins = joins_between(c, d, d + 0.01);
     joins.iter().map(|j| (join_offset(j, d), edge_road(c, d, j.side))).filter(|(x, road)| (x - road).abs() > 0.05).map(|(x, _)| x).collect()
 }
-fn rise_at(j: &Join, d: f64) -> f64 {
-    let [first, last] = span(j);
+/// The same with the joins of the lines that run beside this one on the shared map.
+pub fn joins_beside(c: &Course, d: f64) -> Vec<f64> {
+    if !c.line.shared || c.tunnel(d) {
+        return vec![];
+    }
+    let p = c.frame(d);
+    let from_here = |o: &Course, u: f64, x: f64| {
+        let q = o.place(u, x * o.layout_sign(u), 0.);
+        ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
+    };
+    let mut out = join_axes(c, d);
+    for (o, [u, _]) in along_within(c, d, d + 0.02) {
+        out.extend(join_axes(&o, u).into_iter().map(|x| from_here(&o, u, x)));
+    }
+    // The scene may be that of the reference course or of the trunk, with the joins of their own roads.
+    let mut home = c.track.lane.as_ref().map(|lane| (&lane.course, lane.reference(d)));
+    if home.is_none() {
+        home = beside_view(c, d).map(|(trunk, at, _)| (trunk, at));
+    }
+    while let Some((o, u)) = home {
+        out.extend(join_axes(o, u).into_iter().map(|x| from_here(o, u, x)));
+        home = beside_view(o, u).map(|(trunk, at, _)| (trunk, at));
+    }
+    out
+}
+/// `joins_beside` in steps of 2 m, for things that stand close together.
+pub fn joins_around(c: &Course, d: f64) -> Vec<f64> {
+    type Seen = ((usize, u64, i64), Vec<f64>);
+    thread_local!(static LAST: RefCell<Option<Seen>> = const { RefCell::new(None) });
+    let cell = (d / 2.).floor();
+    let id = (std::ptr::from_ref(c) as usize, c.length.to_bits(), cell as i64);
+    if let Some(known) = LAST.with_borrow(|last| last.as_ref().filter(|l| l.0 == id).map(|l| l.1.clone())) {
+        return known;
+    }
+    let found = joins_beside(c, cell * 2. + 1.);
+    if verge_land(c).is_some() {
+        LAST.set(Some((id, found.clone())));
+    }
+    found
+}
+fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
+    let [mut first, mut last] = span(j);
+    // A siding is level with the running road before a train there could touch it.
+    if j.merges && c.line.shared {
+        const ROOM: f64 = 3.6;
+        let clear = |d: f64| js::abs(join_offset(j, d) - edge_road(c, d, j.side)) > ROOM;
+        let long = last - first;
+        let steps = js::ceil(long / 4.);
+        let far = |k: f64| if j.rise[1] == 0. { first + long * k / steps } else { last - long * k / steps };
+        let near = js::through(0., steps, 1.).find(|k| !clear(far(*k))).map_or(steps, |k| js::max(k, 1.));
+        if j.rise[1] == 0. { last = far(near) } else { first = far(near) }
+    }
     mix(j.rise[0], j.rise[1], smoothstep(first, last, d))
 }
 /// Widen a row of masts to take in the joins, with their own wires where
 /// they are clear of the running road.
 pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, right: &mut f64) {
+    // Line 1 has portals of their own over its mains. A siding of the mains hangs from those only.
+    let parted = c.line.shared && open_roads(c, d).is_some();
+    let under = rails.clone();
     for j in joins_between(c, d, d + 0.01) {
+        if parted && !under.iter().any(|x| js::abs(x - edge_road(c, d, j.side)) < 0.1) {
+            continue;
+        }
         // A siding that climbs away has wires at its own height.
-        if rise_at(&j, d).abs() > 0.4 {
+        if rise_at(c, &j, d).abs() > 0.4 {
             continue;
         }
         let x = join_offset(&j, d);
@@ -328,24 +388,35 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         }
         let g = rail_centre(c.line.train.gauge);
         let x = |d: f64| join_offset(&join, d);
-        let rise = |d: f64| rise_at(&join, d);
+        let rise = |d: f64| rise_at(&c, &join, d);
         let height = |d: f64, _x: f64, y: f64| y + rise(d);
         // One bed as far as the running road, on a bank or wall down to the ground.
         let edge = |d: f64| x(d) + join.side * 2.44;
         let road = |d: f64| edge_road(&c, d, join.side);
-        let inner = |d: f64| road(d) + join.side * 1.6;
-        let centre = |d: f64| (edge(d) + inner(d)) / 2.;
-        let half = |d: f64| js::max(0.02, (edge(d) - inner(d)).abs() / 2.);
-        b.sweep_with(
-            Mat::STONE,
-            from,
-            to,
-            &[P(-1., -3.32), P(-1., -0.53), P(1., -0.53), P(1., -3.32)],
-            0x8b8069,
-            1.54,
-            1.6,
-            Sweep { shift: Some(&centre), stretch: Some(&half), height: Some(&bank_foot(b, &centre, Some(&half), 3.32)), ..Sweep::default() },
-        );
+        let near = |d: f64| road(d) + join.side * 1.6;
+        // The bed goes up and down with the siding. A slope fills the room beside the running road.
+        let falls = c.line.shared;
+        let inner = |d: f64| if falls && (x(d) - near(d)) * join.side > 2.44 { x(d) - join.side * 2.44 } else { near(d) };
+        let bed = |inner: &dyn Fn(f64) -> f64, outer: &dyn Fn(f64) -> f64, drop: &dyn Fn(f64, f64) -> f64| {
+            let centre = |d: f64| (outer(d) + inner(d)) / 2.;
+            let half = |d: f64| js::max(0.02, (outer(d) - inner(d)).abs() / 2.);
+            let foot = bank_foot(b, &centre, Some(&half), 3.32);
+            let level = |d: f64, x: f64, y: f64| if y == -3.32 { foot(d, x, y) } else { y + drop(d, x) };
+            b.sweep_with(
+                Mat::STONE,
+                from,
+                to,
+                &[P(-1., -3.32), P(-1., -0.53), P(1., -0.53), P(1., -3.32)],
+                0x8b8069,
+                1.54,
+                1.6,
+                Sweep { shift: Some(&centre), stretch: Some(&half), height: Some(&level), ..Sweep::default() },
+            );
+        };
+        bed(&inner, &edge, &|d, _| if falls { rise(d) } else { 0. });
+        if falls && js::max_of(join.rise.iter().map(|r| r.abs())) > 0.05 {
+            bed(&near, &inner, &|d, x| if x * join.side > 0. { rise(d) } else { 0. });
+        }
         let along = || Sweep { shift: Some(&x), height: Some(&height), ..Sweep::default() };
         b.sweep_with(ballast(&b.kit), from, to, &[P(-2.13, -0.56), P(-1.41, -0.258), P(1.41, -0.258), P(2.13, -0.56)], 0xaba08f, 1.8, 1.28, along());
         for q in [-g, g] {

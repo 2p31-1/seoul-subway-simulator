@@ -2,6 +2,7 @@
 use crate::course::{Course, Platform};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
+use crate::scene::acoustic_wall::{Reach, SANGBONG, acoustic_wall};
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
@@ -200,31 +201,10 @@ fn landing(b: &Batch, at: f64, dir: f64, x: f64, half: f64, f: f64, hall: bool) 
     }
 }
 
-// Acoustic screen behind the platform 5 track, green over blue.
+// Acoustic screen behind the platform 5 track.
 fn screen(b: &Batch, a: f64, z: f64, s: f64, gap: f64) {
     let x = if s < 0. { -3.16 } else { gap + 3.16 };
-    b.sweep(Mat::CEMENT, a, z, &[P(x - 0.16, -1.36), P(x - 0.16, 0.3), P(x + 0.16, 0.3), P(x + 0.16, -1.36)], 0xa9a59b, 2., 3.2);
-    for (u, v, color) in [(0.3, 1.9, 0x5fa9cf), (1.9, 3.25, 0x7dbb55)] {
-        let n = js::round((v - u) / 0.45);
-        let mut line = Vec::with_capacity(3 * n as usize);
-        for i in js::range(0., n) {
-            line.extend([
-                P3(x - s * 0.03, u + (v - u) * i / n, 0.5),
-                P3(x - s * 0.06, u + (v - u) * i / n + 0.03, 1.),
-                P3(x - s * 0.06, u + (v - u) * (i + 1.) / n, 0.86),
-            ]);
-        }
-        if s >= 0. {
-            line.reverse();
-        }
-        b.sweep(Mat::PAINT, a, z, &line, color, 2., 3.2);
-        b.sweep(Mat::PAINT, a, z, &[P(x + s * 0.04, u), P(x + s * 0.04, v)], color, 2., 3.2);
-    }
-    b.sweep(Mat::PAINT, a, z, &[P(x - 0.08, 3.2), P(x - 0.08, 3.32), P(x + 0.08, 3.32), P(x + 0.08, 3.2)], 0x4f8f5c, 2., 3.2);
-    let n = js::round((z - a) / 2.5);
-    for i in js::range_to(0., n) {
-        b.box_(Mat::STEEL, a + (z - a) * i / n, x, 1.8, 0.14, 3., 0.12, 0x74867a);
-    }
+    acoustic_wall(b, &SANGBONG, Reach { first: a, last: z, step: [false; 2] }, [a, z + 1.], s, &|_| x, &|_| 0.);
 }
 // Convenience store: glazed on both sides under an orange fascia, no brand.
 fn shop(b: &Batch, d: f64, x: f64, f: f64, side: f64) {

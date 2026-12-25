@@ -194,7 +194,7 @@ impl RoadCrossings {
         let (mut sites, mut seen) = (HashSet::new(), HashSet::new());
         // Every lane of a street shares the crossing of the last one.
         let mut before = std::ptr::null();
-        for c in lanes.iter().filter_map(|lane| lane.crossing.as_ref()) {
+        for c in lanes.iter().flat_map(|lane| lane.gates.iter().filter_map(|g| g.site.as_ref()).chain(&lane.crossing)) {
             if Arc::as_ptr(c) == before || sites.contains(&Arc::as_ptr(c)) {
                 continue;
             }

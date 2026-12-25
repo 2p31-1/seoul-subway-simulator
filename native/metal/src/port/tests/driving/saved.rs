@@ -13,14 +13,16 @@ static RAILWAY: LazyLock<Railway> = LazyLock::new(|| {
     seoul_port::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets").to_string());
     Railway::open().unwrap()
 });
-const LOOK: Look = Look { view: View::Cab, car: 0, sitting: false };
+const LOOK: Look = Look { view: View::Cab, car: 0, sitting: false, at: None };
 const NOW: f64 = 1.76e12;
 
 fn pick(key: &str, station: &str, dir: f64) -> Pick {
     Pick { key: key.into(), index: stop(key, station), dir, booking: None, vehicle: "312025".into() }
 }
 fn begin(pick: &Pick, mode: Mode) -> Game {
-    RAILWAY.depart(pick, mode, Preferences::default(), 1.7e12, None).ok().unwrap()
+    // The orders of the control room are not saved with a trip.
+    let preferences = Preferences { radio: false, ..Preferences::default() };
+    RAILWAY.depart(pick, mode, preferences, 1.7e12, None).ok().unwrap()
 }
 fn write(s: &Simulation, pick: &Pick) -> String {
     Saved::new(s, pick, LOOK, "real", NOW).unwrap().write()

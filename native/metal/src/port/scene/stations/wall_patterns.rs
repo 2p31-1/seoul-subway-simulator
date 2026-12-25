@@ -1,10 +1,13 @@
 //! src/scene/stations/wall-patterns.ts
 use crate::geom::*;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
+use crate::scene::stations::wall_dashes::{dashes, Bend};
+use crate::scene::stations::wall_gears::wall_gear;
 use crate::scene::stations::wall_letters::wall_letters;
+use crate::scene::stations::wall_piers::{pilaster, Ribs, Stand};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -17,12 +20,13 @@ enum Shape {
     /// Courses along the whole wall.
     Band(u32),
     /// Upright strips. `names` centres them on the station name boards.
-    Pier { width: f64, every: f64, at: Vec<f64>, names: bool, color: u32 },
+    Pier { width: f64, every: f64, at: Vec<f64>, names: bool, color: u32, ribs: Option<Ribs> },
     /// Panels of a fixed width in a repeating order of colours. Above `cove`
     /// they bend over to the ceiling in a quarter circle of that radius.
     Run { width: f64, colors: Vec<u32>, cove: f64 },
     /// Tile pictures, top course first. A dot leaves the wall as it is.
-    Tiles { rows: Vec<&'static str>, colors: HashMap<char, u32>, every: Option<f64> },
+    /// With `cut` only the lower right half of every tile has the colour.
+    Tiles { rows: Vec<&'static str>, colors: HashMap<char, u32>, every: Option<f64>, gears: bool, cut: bool },
     /// Diagonal stripes. `lean` is their run per rise.
     Slant { width: f64, every: f64, color: u32, lean: f64, at: Vec<f64> },
     /// The station name on the joint `base` between a pale and a brown stripe of
@@ -36,6 +40,8 @@ enum Shape {
     /// Glazed panels of long tiles, `at` from the middle of each bay. Every
     /// column repeats its own two colours upwards.
     Glazed { every: f64, at: f64, cell: [f64; 2], columns: Vec<[u32; 2]> },
+    /// Short strips scattered over the bend of a `Run` with the same `cove`.
+    Dashes { width: f64, every: f64, cove: f64, color: u32 },
     /// Half discs standing on the skirting inside a stone rim.
     Arch { radius: f64, rim: f64, every: f64, rim_color: u32, colors: Vec<u32> },
 }
@@ -73,6 +79,8 @@ struct Observed<'a> {
     from: Option<f64>,
     to: Option<f64>,
     plain: Option<bool>,
+    /// Drawn in comparisons with the web only. The app shows it another way.
+    web: Option<bool>,
     wall: Option<Wall>,
     base: Option<f64>,
     stripe: Option<f64>,
@@ -86,6 +94,10 @@ struct Observed<'a> {
     turn: Option<f64>,
     at: Option<Places>,
     names: Option<bool>,
+    /// A pier with `ribs` stands `depth` off the wall.
+    depth: Option<f64>,
+    ribs: Option<f64>,
+    fret: Option<&'a str>,
     radius: Option<f64>,
     rim: Option<f64>,
     color: Option<&'a str>,
@@ -93,6 +105,10 @@ struct Observed<'a> {
     #[serde(borrow)]
     colors: Option<Colors<'a>>,
     rows: Option<Vec<&'a str>>,
+    /// Every two by two tiles of one colour carry a toothed ring.
+    gears: Option<bool>,
+    /// The colour covers half of each tile, below the diagonal.
+    cut: Option<bool>,
     cell: Option<[f64; 2]>,
     columns: Option<Vec<[&'a str; 2]>>,
 }
@@ -130,6 +146,7 @@ impl Layer {
                 at: many(o.at),
                 names: o.names.unwrap_or_default(),
                 color: color(o.color),
+                ribs: o.ribs.map(|count| Ribs { depth: o.depth.unwrap(), count, fret: o.fret.map(paint) }),
             },
             "run" => Shape::Run { width: o.width.unwrap(), colors: list(o.colors), cove: o.cove.unwrap_or(0.) },
             "tiles" => Shape::Tiles {
@@ -139,6 +156,8 @@ impl Layer {
                     _ => panic!("tiles need named colours"),
                 },
                 every: o.every,
+                gears: o.gears.unwrap_or_default(),
+                cut: o.cut.unwrap_or_default(),
             },
             "slant" => Shape::Slant { width: o.width.unwrap(), every: o.every.unwrap(), color: color(o.color), lean: o.lean.unwrap_or(1.), at: many(o.at) },
             "letters" => Shape::Letters {
@@ -166,6 +185,7 @@ impl Layer {
                 cell: o.cell.unwrap(),
                 columns: o.columns.unwrap().into_iter().map(|pair| pair.map(paint)).collect(),
             },
+            "dashes" => Shape::Dashes { width: o.width.unwrap(), every: o.every.unwrap(), cove: o.cove.unwrap(), color: color(o.color) },
             "arch" => Shape::Arch {
                 radius: o.radius.unwrap(),
                 rim: o.rim.unwrap(),
@@ -181,9 +201,12 @@ impl Layer {
 
 static ROWS: LazyLock<Vec<((&str, &str, i8), WallPattern)>> = LazyLock::new(|| {
     let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../data/wall-patterns.json")).unwrap();
+    // The walls of ticket halls, with "hall" after the route.
+    let halls: Vec<Row<'static>> = serde_json::from_str(include_str!("../../data/hall-patterns.json")).unwrap();
     rows.into_iter()
+        .chain(halls)
         .map(|r| {
-            let layers = r.layers.into_iter().map(Layer::new).collect();
+            let layers = r.layers.into_iter().filter(|o| if WEB_LOOK { o.kind != "dashes" } else { o.web != Some(true) }).map(Layer::new).collect();
             ((r.route, r.id, r.dir), WallPattern { wall: r.wall, tile: r.tile.map(paint), layers })
         })
         .collect()
@@ -204,12 +227,16 @@ fn unit(wall: Wall) -> (f64, f64) {
         Wall::Brick => (0.1, 0.2),
         Wall::Course => (0.1, 0.2),
         Wall::Upright => (0.2, 0.1),
+        Wall::Stave => (0.2, 0.4 / 6.),
         Wall::Wide => (0.2, 0.3),
         Wall::Panel => (0.6, 1.2),
         Wall::Sheet => (0.72, 1.6),
         Wall::Ribbed => (0.48, 0.48),
         Wall::Marble | Wall::Folded => (0.6, 0.6),
         Wall::Granite => (0.4, 0.8),
+        Wall::Ashlar => (0.2, 0.32),
+        Wall::Lozenge => (0.12, 0.24),
+        Wall::Pilaster => (0.064, 0.3),
         Wall::Speckle => (0.6, 1.2),
         Wall::Board => (2.7, 0.45),
         // Laid in the tunnel halls only, which have no patterns.
@@ -222,6 +249,8 @@ pub struct WallFace<'a> {
     pub x: f64,
     pub sign: f64,
     pub floor: f64,
+    /// Where the lowest course of the wall behind begins.
+    pub foot: f64,
     pub top: f64,
     pub centre: f64,
     pub half: f64,
@@ -231,26 +260,31 @@ pub struct WallFace<'a> {
     /// Falloff of the wall behind, see `wall_light`.
     pub shade: &'a [(f64, f64)],
 }
-const FOOT: f64 = -0.36;
+pub const FOOT: f64 = -0.36;
 fn falloff(at: &[(f64, f64)], h: f64) -> f64 {
     let i = (1..at.len()).find(|&i| h <= at[i].0).unwrap_or(1);
     let ((p, k), (q, l)) = (at[i - 1], at[i]);
     k + (l - k) * js::min(1., js::max(0., (h - p) / js::or(q - p, 1.)))
 }
-pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
-    let WallFace { a, z, x, sign, floor, top, centre, half, dir, wall, light, shade } = w;
-    let shade = |h: f64| falloff(shade, h);
-    // Name boards repeat at every third bay counted from the first one.
+/// Middles of the name boards on a platform wall that ends at `z`.
+pub fn name_boards(centre: f64, half: f64, z: f64) -> Vec<f64> {
     let mut boards = vec![centre];
     let first = centre - js::floor((half - 3.) / 4.7) * 4.7 + 4.7;
     boards.extend(js::upto(first, z - 2.06, 14.1).filter(|d| js::abs(d - centre) >= 1.));
+    boards
+}
+pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
+    let WallFace { a, z, x, sign, floor, foot, top, centre, half, dir, wall, light, shade } = w;
+    let shade = |h: f64| falloff(shade, h);
+    // Name boards repeat at every third bay counted from the first one.
+    let boards = name_boards(centre, half, z);
     // Repeats counted from the middle of the platform.
     let repeats = |every: f64| js::through(-js::ceil(half / every), half / every, 1.);
     for (order, layer) in pattern.layers.iter().enumerate() {
         let wall = layer.wall.unwrap_or(wall);
         let (rise, run) = unit(wall);
         let origin = js::round(centre / wall.pitch()) * wall.pitch();
-        let course = |h: f64| FOOT + js::round(((if h < 0. { top + h } else { floor + h }) - FOOT) / rise) * rise;
+        let course = |h: f64| foot + js::round(((if h < 0. { top + h } else { floor + h }) - foot) / rise) * rise;
         let joint = |d: f64| js::round(d / run) * run;
         let plain = layer.plain;
         let face = x + sign * (0.007 + 0.003 * order as f64);
@@ -270,11 +304,19 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
             let points: Vec<_> = std::iter::once(low).chain(inner).chain([high]).map(|h| P3(face, h, shade(h))).collect();
             b.sweep_with(mat, d, e, &points, color, tile, 3.2, Sweep { lum: Some(&lum), uv_origin: if plain { 0. } else { origin }, ..Default::default() });
         };
-        let low = level(layer.from, FOOT);
+        let low = level(layer.from, foot);
         let high = level(layer.to, top);
         match &layer.shape {
             &Shape::Band(color) => strip(a, z, low, high, color),
-            &Shape::Pier { width, every, ref at, names, color } => {
+            &Shape::Pier { width, every, ref at, names, color, ribs: Some(ref ribs) } if !names => {
+                let stand = Stand { a, z, x: face, sign, low, high, material: mat, tile, light, shade: &shade };
+                for i in repeats(every) {
+                    for o in at {
+                        pilaster(b, ribs, &stand, centre + (i * every + o) * dir, width, color, ribs.fret.is_some() && i % 2. == 0.);
+                    }
+                }
+            }
+            &Shape::Pier { width, every, ref at, names, color, .. } => {
                 let put = |d: f64| {
                     let from = if plain { d - width / 2. } else { joint(d - width / 2.) };
                     strip(from, from + if plain { width } else { js::max(run, joint(width)) }, low, high, color);
@@ -319,7 +361,15 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                     b.sweep_with(mat, d, e, &bend, color, tile, 3.2, bent);
                 }
             }
-            Shape::Tiles { rows, colors, every } => {
+            &Shape::Dashes { width, every, cove, color } => {
+                let bend = Bend { a, z, centre, dir, face, sign, top, light, shade: &shade };
+                dashes(b, &bend, cove, every, width, color);
+            }
+            Shape::Tiles { rows, colors, every, gears, cut } => {
+                // Whether the reader's right hand points along the line.
+                let onward = b.coord(centre, x, 0.);
+                let (east, front) = (b.coord(centre + 1., x, 0.) - onward, b.coord(centre, x + sign, 0.) - onward);
+                let onward = v3(0., 1., 0.).cross(front).dot(east) > 0.;
                 let length = rows[0].len();
                 let every = every.unwrap_or(length as f64 * run);
                 let base = course(layer.from.unwrap());
@@ -333,7 +383,30 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                             let u = i * every + (j as f64 - length as f64 / 2.) * run;
                             if let Some(&color) = colors.get(&same[0]) {
                                 let d = joint(centre + if dir > 0. { u } else { -u - n * run });
+                                if *cut {
+                                    for g in js::range(0., n) {
+                                        let e = d + g * run;
+                                        if e < a || e + run > z || y + rise > top {
+                                            continue;
+                                        }
+                                        let (l, r) = if onward { (e, e + run) } else { (e + run, e) };
+                                        let tone = *Color::of(color).multiply_scalar(shade(y + rise / 2.) * light(e));
+                                        let tip = b.coord(r, face, y + rise);
+                                        b.quad(Mat::PAINT, b.coord(l, face, y), b.coord(r, face, y), tip, tip, tone, 1.);
+                                    }
+                                    j += same.len();
+                                    continue;
+                                }
                                 strip(d, d + n * run, y, js::min(top, y + rise), color);
+                                // Counted on the lower course of each pair.
+                                for g in js::range(0., if *gears && k % 2 == 1 { js::floor(n / 2.) } else { 0. }) {
+                                    let e = d + g * 2. * run;
+                                    if e > a && e + 2. * run < z && y + 2. * rise < top {
+                                        let mut tone = Color::default();
+                                        tone.set_scalar(shade(y + rise) * light(e));
+                                        wall_gear(b, e, face, y, sign, tone);
+                                    }
+                                }
                             }
                             j += same.len();
                         }
@@ -391,7 +464,7 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                 let l = stripe * 4.2;
                 for i in repeats(every) {
                     // The pale stripe is above the brown one, before it on a rising joint.
-                    let d = centre + (i * every + first) * dir + (floor + base - FOOT) * rise + if rise < 0. { width } else { 0. };
+                    let d = centre + (i * every + first) * dir + (floor + base - foot) * rise + if rise < 0. { width } else { 0. };
                     if d - l > a && d + l < z {
                         let mut tone = Color::default();
                         tone.set_scalar(shade(floor + base) * light(d));

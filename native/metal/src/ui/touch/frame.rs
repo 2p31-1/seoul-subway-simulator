@@ -3,7 +3,7 @@
 use super::{
     draw::{Area, Draw, Edge, Label, Type, label, rgb, rgba, up, wrapped},
     reading::{Control, Reading},
-    trip::{Journey, Mode, Phase, Scene, Trip, View},
+    trip::{Journey, Mode, Phase, Scene, Talk, Trip, View},
 };
 use crate::{canvas::color::Color, core::pan::{self, Room}};
 
@@ -62,6 +62,8 @@ pub enum Sheet {
     Views,
     Cab,
     Menu,
+    /// What the control room can be asked.
+    Radio,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Press {
@@ -106,6 +108,7 @@ pub enum Part {
     AutoDoors,
     Headlight,
     Foglight,
+    Wiper,
     Assist,
     Regen,
     Pause,
@@ -118,6 +121,11 @@ pub enum Part {
     HideInstruments,
     ShowInstruments,
     Branch(usize),
+    /// Repeat the order of the control room.
+    Answer,
+    /// Ask or tell the control room this, or turn to the other page.
+    Topic(u8),
+    TopicPage,
     /// The background of a sheet or of a group of buttons.
     Panel,
 }
@@ -153,10 +161,17 @@ pub enum Cue {
     Changeover,
     Door,
     Ato,
+    /// The control room waits for an answer.
+    Answer,
+    /// In the cab, while it rains or snows.
+    Wiper,
 }
 impl Cue {
-    pub const ALL: [Self; 4] = [Self::Reverser, Self::Changeover, Self::Door, Self::Ato];
-    pub fn due(self, t: &Trip) -> bool {
+    pub const ALL: [Self; 6] = [Self::Reverser, Self::Changeover, Self::Door, Self::Ato, Self::Answer, Self::Wiper];
+    pub fn due(self, t: &Trip, s: &Scene) -> bool {
+        if self == Self::Wiper {
+            return s.wiper.wet && s.view == View::Cab && !s.dispatch;
+        }
         t.mode == Mode::Drive
             && match self {
                 Self::Reverser => {
@@ -165,6 +180,8 @@ impl Cue {
                 Self::Changeover => t.changeover.as_ref().is_some_and(|c| !c.notice.is_empty()),
                 Self::Door => matches!(t.phase, Phase::Open | Phase::Stopped),
                 Self::Ato => t.ato || t.ato_available && t.phase == Phase::Closed && t.buzzer <= 0.,
+                Self::Wiper => false,
+                Self::Answer => super::orders::asks(t),
             }
     }
 }
@@ -173,6 +190,8 @@ impl Cue {
 pub struct Pose {
     pub awake: bool,
     pub sheet: Option<Sheet>,
+    /// The list for the control room shows the reports.
+    pub reports: bool,
     /// In order of appearance.
     pub cues: Vec<Cue>,
     pub gripped: bool,
@@ -307,6 +326,7 @@ pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, rea
             Some(Sheet::Views) => b.views(),
             Some(Sheet::Cab) => b.cab(),
             Some(Sheet::Menu) => b.menu(),
+            Some(Sheet::Radio) => b.radio(),
             None => (),
         }
     }
@@ -552,6 +572,44 @@ impl Build<'_> {
             x += w + 7.;
         }
         self.free = y + tall + 6.;
+        self.timetable(x + 3., y, tall);
+    }
+    /// When the train has to be where, behind the clock at `x` and below it.
+    fn timetable(&mut self, x: f32, y: f32, tall: f32) {
+        let Some(times) = &self.read.times else { return };
+        let t = Type::new(12., 600.).line(tall.max(14.4)).tabular();
+        let (plain, strong) = (rgb(0xc9d8e6), rgb(0xeef4fb));
+        let part = |(name, value): &(&'static str, String)| {
+            let mut list = vec![];
+            if !name.is_empty() {
+                list.push((label(name, Type { weight: 400., ..t }), plain));
+            }
+            list.push((label(value, t), strong));
+            list
+        };
+        let mut lines: Vec<Vec<Vec<(Label, Color)>>> = vec![times.first.iter().map(part).collect(), times.second.iter().map(part).collect()];
+        lines[0].extend(times.late.iter().map(|(words, how)| vec![(label(words, t), how.color())]));
+        let (left, most) = self.upper();
+        let (mut x, mut y, high) = (x, y, tall.max(14.4) + 2.);
+        let mut fresh = false;
+        for (i, line) in lines.into_iter().filter(|l| !l.is_empty()).enumerate() {
+            if i > 0 && !fresh {
+                (x, y, fresh) = (left, y + high, true);
+            }
+            for part in line {
+                let wide = part.iter().map(|p| p.0.width + 4.).sum::<f32>() - 4.;
+                if !fresh && x + wide > left + most.min(340.) {
+                    (x, y, fresh) = (left, y + high, true);
+                }
+                for (l, color) in part {
+                    let w = l.width;
+                    self.text(l, x, y, color, true);
+                    x += w + 4.;
+                }
+                (x, fresh) = (x + 5., false);
+            }
+        }
+        self.free = y + high + 4.;
     }
     /// Clock, notice and frame counter below the next stop: each with its
     /// colour and the room before it.
@@ -577,6 +635,7 @@ impl Build<'_> {
             Sheet::Views => ("Camera", "시점"),
             Sheet::Cab => ("Gamepad2", "운전대"),
             Sheet::Menu => ("Ellipsis", "메뉴"),
+            Sheet::Radio => ("Radio", "무전"),
         };
         let at = Area::new(x, y, 44., 44.);
         let open = self.pose.sheet == Some(sheet);
@@ -602,6 +661,29 @@ impl Build<'_> {
         self.spot(Part::Toggle(sheet), at, true, name).on = Some(open);
     }
 
+    /// Room of the button for the radio.
+    fn third(&self) -> f32 {
+        if self.trip.talk.is_some() { 50. } else { 0. }
+    }
+    /// What the control room can be asked: few and low rows, for one thumb.
+    fn radio(&mut self) {
+        let Some(talk) = &self.trip.talk else { return };
+        let reports = self.pose.reports;
+        let mut list: Vec<_> = talk.page(reports).map(|t| (Part::Topic(t.id), t.label.clone(), !talk.busy)).collect();
+        if talk.turns(reports) {
+            list.push((Part::TopicPage, Talk::turn(reports).to_owned(), true));
+        }
+        let columns = if self.screen.short() { 3 } else { 2 };
+        let area = self.sheet(Sheet::Radio, list.len().div_ceil(columns) as f32 * 44. - 4.);
+        let w = (area.w - 4. * (columns - 1) as f32) / columns as f32;
+        for (i, (part, name, enabled)) in list.into_iter().enumerate() {
+            let (c, r) = ((i % columns) as f32, (i / columns) as f32);
+            let color = if part == Part::TopicPage { rgb(0x8fd0ff) } else { KEY_TEXT };
+            let b = Button { enabled, alpha: if enabled { 1. } else { 0.44 }, ..self.slab(part, &name, if part == Part::TopicPage { FAINT } else { KEY }, color) };
+            self.plate(&b, Area::new(area.x + c * (w + 4.), area.y + r * 44., w, 40.), None);
+        }
+        self.close();
+    }
     /// Messages, camera pad, speed and the sheet buttons, from below.
     fn left_column(&mut self) {
         let (s, lefty) = (self.screen, self.scene.lefty);
@@ -614,13 +696,16 @@ impl Build<'_> {
         let base = s.height - self.low;
         let mut y = base - 44.;
         // The row reaches 8 to the left of its content.
-        let x = if lefty { x1 - 94. } else { x0 - 8. };
+        let x = if lefty { x1 - 94. - self.third() } else { x0 - 8. };
         self.toggle(Sheet::Views, x, y);
         self.toggle(Sheet::Cab, x + 50., y);
+        if self.trip.talk.is_some() {
+            self.toggle(Sheet::Radio, x + 100., y);
+        }
         y -= 6.;
         y = self.speed(x0, x1, y);
-        let covered = matches!(self.pose.sheet, Some(Sheet::Views | Sheet::Cab));
-        if self.scene.view.flying() {
+        let covered = matches!(self.pose.sheet, Some(Sheet::Views | Sheet::Cab | Sheet::Radio));
+        if self.scene.view.flying() || self.scene.view.riding() {
             y = self.flight(x0, x1, y - 6., covered);
         }
         if covered {
@@ -726,7 +811,8 @@ impl Build<'_> {
         use Fly::*;
         let view = self.scene.view;
         let low = self.screen.height <= 380.;
-        let (glide, person) = (view == View::Glide, view.person());
+        let (glide, riding) = (view == View::Glide, view.riding());
+        let person = view.person() || riding;
         let move_ = |m: Fly| {
             let (icon, name) = match (m, person) {
                 (Forward, false) => ("Plus", "가까이"),
@@ -747,13 +833,15 @@ impl Build<'_> {
         // On foot the directions lie under the left thumb, and jumping beside
         // the controller.
         let cells = match (person, low) {
+            // A passenger needs four buttons, which hide less in two rows.
+            _ if riding => vec![None, move_(Forward), None, move_(Left), move_(Back), move_(Right)],
             (false, false) => vec![move_(Up), move_(Forward), move_(Down), move_(Left), reset, move_(Right), None, move_(Back)],
             (false, true) => vec![move_(Up), move_(Forward), move_(Down), reset, move_(Left), move_(Back), move_(Right)],
             (true, false) => vec![None, move_(Forward), None, move_(Left), move_(Crouch), move_(Right), None, move_(Back), reset],
             (true, true) => vec![reset, move_(Forward), move_(Crouch), move_(Left), move_(Back), move_(Right)],
         };
         let columns = if low && !person { 4 } else { 3 };
-        let rows = if low { 2 } else { 3 };
+        let rows = if low || riding { 2 } else { 3 };
         let mut stats = Vec::new();
         if glide {
             let g = self.scene.glide;
@@ -785,6 +873,7 @@ impl Build<'_> {
             self.fly(part, icon, name, at, false);
         }
         let jumps = match view {
+            _ if riding => vec![],
             View::Drone => vec![],
             View::Glide => vec![move_(Down), move_(Up)],
             _ => vec![move_(Up)],
@@ -830,7 +919,7 @@ impl Build<'_> {
         } else {
             wrapped(&r.hint, hint, room, false)
         };
-        let pill = self.pose.awake || r.alarm || r.buzzing || r.risk > 0.;
+        let pill = self.pose.awake || r.alarm || r.notable || r.buzzing || r.risk > 0.;
         let seats = matches!(self.scene.view, View::Passenger | View::Window);
         let score = if self.scene.score { self.trip.results.last() } else { None };
         let mut keys = self.context();
@@ -912,14 +1001,14 @@ impl Build<'_> {
             let at = Area::new(middle - wide / 2., y, wide, pill_text.height + 4. + pill_low);
             let (back, text) = if r.risk > 0. {
                 (rgba(0x51181af5), rgb(0xfff2db))
-            } else if r.buzzing {
+            } else if r.buzzing || r.slip {
                 (PILL, rgb(0xffda8e))
             } else if r.alarm {
                 (PILL, rgb(0xff976d))
             } else {
                 (PILL, WHITE)
             };
-            let (dot, blur, glow) = if r.buzzing {
+            let (dot, blur, glow) = if r.buzzing || r.slip {
                 (rgb(0xffbc44), 8., rgb(0xffbc44))
             } else if r.alarm {
                 (rgb(0xff7749), 9., rgb(0xff825f))
@@ -1103,6 +1192,24 @@ impl Build<'_> {
                     on: Some(true),
                     ..button(Part::Ato, vec![(label("ATO 해제", Type::new(12., 720.)), rgb(0x8ff3d5))], "ATO 해제")
                 }),
+                Cue::Wiper => {
+                    let w = self.scene.wiper;
+                    let (back, color) = if w.on() { (rgba(0x16344fcc), rgb(0x9fd6ff)) } else { (rgba(0x263241cc), KEY_TEXT) };
+                    list.push(Button {
+                        icon: Some("Wiper"),
+                        side: 11.,
+                        least: 0.,
+                        tall: 30.,
+                        margin: 7.,
+                        back,
+                        on: Some(w.on()),
+                        ..button(Part::Wiper, vec![(label(w.name(), Type::new(12., 720.)), color)], w.name())
+                    });
+                }
+                Cue::Answer => list.push(Button {
+                    back: rgb(0x8fd0ff),
+                    ..button(Part::Answer, vec![(label("복창", text), rgb(0x0b1f30))], "무전 복창")
+                }),
                 Cue::Ato => {
                     let (back, color) = if r.ato_enabled {
                         (rgb(0x15362e), rgb(0x7be9c9))
@@ -1285,7 +1392,10 @@ impl Build<'_> {
         if names.is_empty() {
             return;
         }
-        let y0 = self.top + if s.tablet() { 128. } else { 112. };
+        let mut y0 = self.top + if s.tablet() { 128. } else { 112. };
+        if self.read.times.is_some() {
+            y0 = y0.max(self.free);
+        }
         let (left, most) = self.upper();
         let text = Type::new(13., 600.).line(16.9);
         let (mut x, mut y, mut line) = (left, y0, 0f32);
@@ -1320,7 +1430,7 @@ impl Build<'_> {
     fn upper(&self) -> (f32, f32) {
         let s = self.screen;
         let short = s.landscape() && s.height <= 500.;
-        let pad = short && self.scene.view.flying();
+        let pad = short && (self.scene.view.flying() || self.scene.view.riding());
         let most = if pad { s.width - self.left - self.right - 256. } else { s.width - 90. };
         let lead = match (short && self.scene.lefty, pad) {
             (true, _) => 72.,
@@ -1385,20 +1495,22 @@ impl Build<'_> {
             Area::new(s.width - beside - w, y, w, tall)
         } else if s.short() {
             let (x0, x1) = if lefty {
-                (self.left + 64., s.width - self.right - 96.)
+                (self.left + 64., s.width - self.right - 96. - self.third())
             } else {
-                (self.left + 96., s.width - beside)
+                (self.left + 96. + self.third(), s.width - beside)
             };
-            let w = (x1 - x0).min(420.);
+            let w = (x1 - x0).min(if kind == Sheet::Radio { 340. } else { 420. });
             let tall = tall.min(s.height - self.top - self.low);
-            Area::new(if lefty { x0 } else { x1 - w }, s.height - self.low - tall, w, tall)
+            // The radio opens beside its button.
+            let left = lefty != (kind == Sheet::Radio);
+            Area::new(if left { x0 } else { x1 - w }, s.height - self.low - tall, w, tall)
         } else {
             let (x0, x1) = if lefty {
                 (self.left + 64., s.width - self.right)
             } else {
                 (self.left, s.width - beside)
             };
-            let w = (x1 - x0).min(if s.tablet() { 400. } else { 340. });
+            let w = (x1 - x0).min(if kind == Sheet::Radio { 256. } else if s.tablet() { 400. } else { 340. });
             let tall = tall.min(s.height - self.top - self.low - 180.);
             // The web keeps the room of its old button row below this one.
             let under = match (kind, self.trip.mode) {
@@ -1616,14 +1728,16 @@ impl Build<'_> {
                     }
                 }
                 Block::Switches => {
+                    let wiper = self.scene.wiper;
                     let tile = |part, icon, name, on| Tile { part, icon, name, on: Some(on), size: (20., 20.) };
                     let list = vec![
                         tile(Part::AutoDoors, "DoorOpen", "자동문", t.auto_doors),
                         tile(Part::Headlight, "Sun", "전조등", t.headlight),
                         tile(Part::Foglight, "CloudFog", "안개등", t.foglight),
+                        tile(Part::Wiper, "Wiper", if at.w < 290. { wiper.short() } else { wiper.name() }, wiper.on()),
                         tile(Part::Assist, "CircleCheck", "제동 보조", t.driver_assist),
                     ];
-                    self.tiles(list, 4, 5., at);
+                    self.tiles(list, 5, 4., at);
                 }
                 Block::Brakes => self.brakes(Area { y: at.y + lift, h: at.h - lift, ..at }, ride),
                 Block::Changeover => {

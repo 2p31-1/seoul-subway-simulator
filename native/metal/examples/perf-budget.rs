@@ -83,6 +83,7 @@ fn draw(posed: &Posed, renderer: &mut Renderer, screen: &Screen, quality: Qualit
         eye: &world.view.eye,
         lighting: &world.lighting,
         weather: &world.weather,
+        glass: world.drops(),
         seconds: posed.sim.elapsed,
         mirror: world.reflection.mirror.as_ref(),
         feed: world.feed.as_ref(),

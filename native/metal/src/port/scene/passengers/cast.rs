@@ -156,7 +156,7 @@ impl Cast {
         let row = self.rows.len();
         bones.write(&l.build, &mut self.rows);
         self.rows.extend(l.paint);
-        self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32, l.cloth[1] as u8 as f32, 0.]);
+        self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32, l.cloth[1] as u8 as f32, f32::from(l.woven[0] as u8 + 8 * l.woven[1] as u8)]);
         let (y, c) = (sin(yaw), cos(yaw));
         let columns = [[c, 0., -y], [0., 1., 0.], [y, 0., c], at];
         let instance = Instance { columns: columns.map(|c| c.map(|v| v as f32)), color: [1.; 3] };
@@ -191,7 +191,7 @@ impl Cast {
             let replaced = portrait.is_some() && matches!(p, Piece::Face(_) | Piece::Hair(_));
             // Nobody sees the glasses of people far away.
             if !replaced && (lod < FAR - 2 || !matches!(p, Piece::Glasses(_))) {
-                put(if let (Piece::Glasses(i), Some(head)) = (*p, portrait) { Piece::Glasses(FITTED + head * 2 + i) } else { *p }, me);
+                put(if let (Piece::Glasses(i), Some(head)) = (*p, portrait) { Piece::Glasses(FITTED + head * 2 + i) } else if let (Piece::Mask(_), Some(head)) = (*p, portrait) { Piece::Mask(1 + head) } else { *p }, me);
             }
         }
         if s.fingers != Fingers::Pockets {

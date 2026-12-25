@@ -30,9 +30,10 @@ pub struct Pit {
 pub fn transfer_opening(form: Option<&Form>, d: f64, dir: f64, x: f64) -> Option<Pit> {
     Some(opening_at(d + dir * form?.down?, dir, 2.2, x))
 }
-/// Stairs down beside the wall at x of a side platform.
-pub fn pit_at(form: Option<&Form>, d: f64, x: f64, sign: f64, dir: f64) -> Option<Pit> {
-    let [platform, top, sense] = form?.pit?;
+/// Stairs down beside the wall at x of a side platform. `place` tells the
+/// direction of that platform, the first step and the sense of the descent.
+pub fn pit_at(place: Option<[f64; 3]>, d: f64, x: f64, sign: f64, dir: f64) -> Option<Pit> {
+    let [platform, top, sense] = place?;
     if (if platform == dir { 1. } else { -1. }) != sign {
         return None;
     }

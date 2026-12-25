@@ -4,6 +4,7 @@ use super::geometry::{Batch, PI, Random, WHITE, random, tint};
 #[path = "dangsan_walk.rs"]
 mod dangsan_walk;
 use dangsan_walk::dangsan_walk;
+use super::avenue_trees;
 use super::land::Land;
 use super::materials::LightMode;
 use super::seoul_landmarks::{
@@ -16,12 +17,14 @@ use super::stations::gyeongin_halls::gyeongin_hall_row;
 use super::stations::hall_stands::plain_halls;
 use super::stations::town::named_building;
 use super::storefronts::{Storefronts, storefront_site};
+use super::sunk_beside::in_ramp;
+use super::subway_entrances::at_entrance;
 use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css, guarded};
 use crate::course::Course;
 use crate::geom::*;
 use crate::operators;
 use crate::js;
-use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Model};
 use crate::texture::Texture;
 use std::sync::{Arc, LazyLock};
@@ -217,18 +220,48 @@ fn crown(n: usize) -> Geometry {
 }
 const FOLIAGE_COLORS: [u32; 5] = [0xe4ead5, 0xdee5bb, 0xb5d5bd, 0xe1d99b, 0xadd0ac];
 
+/// Thickets below this height are bushes of leafy twigs. The cards are drawn for
+/// trees, and their bare branches look like loose sticks on a bush.
+const BUSH: f64 = 3.4;
+
 /// The web defaults are `width = height` and `thicket = false`.
 pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width: f64, thicket: bool) {
     // Weeping willows are rare in the upland forest. Keep them more
     // frequent in low riverside thickets.
     let shape = (rng.next() * if y > 38. && thicket { 3.16 } else { 4. }).floor() as usize;
-    let shade = FOLIAGE_COLORS[(rng.next() * 5.).floor() as usize];
-    let shade = tint(shade, 0.39 + rng.next() * 0.47);
+    // The bluish tones stay green all winter. Most trees do not, and no willow.
+    let shade = match (rng.next() * 5.).floor() as usize {
+        2 if !WEB_LOOK => 0xbcd5a6,
+        4 if !WEB_LOOK && shape == 3 => 0xb4d09c,
+        n => FOLIAGE_COLORS[n],
+    };
+    let [light, turn, girth] = std::array::from_fn(|_| rng.next());
+    // The cards only stand for woods and bushes. Seen from a footway in
+    // winter they are not a tree.
+    if !thicket && height >= 2.5 && b.kit.has(avenue_trees::WOOD) {
+        if !b.on_street(x, z, js::min(2.2, width * 0.18)) && !in_ramp(&b.course, x, z, 0.3) {
+            let kind = avenue_trees::mixed(v3(x, y, z), matches!(shade, 0xb5d5bd | 0xadd0ac));
+            let width = js::min(width, height * 0.95) * (0.86 + girth * 0.2);
+            avenue_trees::stand(b, kind, v3(x, y, z), [width, height * 0.93, 0.92], [turn, light]);
+        }
+        return;
+    }
+    if thicket && height < BUSH && b.kit.has(avenue_trees::WOOD) {
+        if !b.on_street(x, z, js::min(2.2, width * 0.18)) && !in_ramp(&b.course, x, z, 0.3) {
+            let evergreen = matches!(shade, 0xb5d5bd | 0xadd0ac);
+            avenue_trees::bush(b, evergreen, v3(x, y, z), [width * (0.86 + girth * 0.36), height * 0.78], [turn, light]);
+        }
+        return;
+    }
+    let shade = tint(shade, 0.39 + light * 0.47);
+    if super::byeongjeom_dive::on_roof(&b.course, x, z, width * 0.61) {
+        return;
+    }
     let mut matrix = Matrix4::new();
-    matrix.make_rotation_y(rng.next() * PI);
-    matrix.scale(v3(width * (0.86 + rng.next() * 0.36), height, width));
+    matrix.make_rotation_y(turn * PI);
+    matrix.scale(v3(width * (0.86 + girth * 0.36), height, width));
     matrix.set_position(x, y - height * if thicket && height < 6. { 0.27 } else { 0.078 }, z);
-    if b.on_street(x, z, js::min(2.2, width * 0.18)) {
+    if b.on_street(x, z, js::min(2.2, width * 0.18)) || in_ramp(&b.course, x, z, 0.3) {
         return;
     }
     b.add(&CROWNS[shape], FOLIAGE, &matrix, shade);
@@ -249,7 +282,11 @@ pub fn potted(b: &Batch, at: Vector3, height: f64, rng: &Random, width: f64) {
         return;
     }
     let shape = (rng.next() * 3.).floor() as usize;
-    let shade = FOLIAGE_COLORS[(rng.next() * 5.).floor() as usize];
+    // Indoors the leaves stay on all year: only the evergreen tones.
+    let shade = match (rng.next() * 5.).floor() as usize {
+        n if WEB_LOOK => FOLIAGE_COLORS[n],
+        n => FOLIAGE_COLORS[if n % 2 == 0 { 2 } else { 4 }],
+    };
     let shade = tint(shade, 1.5 + rng.next() * 0.7);
     let mut matrix = Matrix4::new();
     matrix.make_rotation_y(rng.next() * PI);
@@ -265,8 +302,10 @@ pub fn load_seoul_trees(kit: &Surfaces) {
     texture.anisotropy = 4.;
     let canopy =
         Material { map: Some(Arc::new(texture)), vertex_colors: true, alpha_test: 0.31, roughness: 1., ..Material::standard() };
-    kit.set("Seoul foliage", canopy.with_program(Program("seoul-canopy"), vec![]));
+    kit.set("Seoul foliage", canopy.with_program(Program("seoul-canopy"), vec![("season", vec![0.; 4].into())]));
     kit.set("Seoul bark", Material::standard());
+    super::avenue_trees::load(kit);
+    super::season::load(kit);
 }
 
 const SEOUL: Stack = &["Seoul", "sans-serif"];
@@ -632,6 +671,42 @@ const JANGAM: [(f64, f64); 4] = [(6680., -14887.), (6563., -14892.), (6583., -15
 
 /// The platform scene builds the iris garden's visitor centre and the
 /// Line 1 concourse at Dobongsan.
+/// The hall of Daebang and the station buildings of Incheon, Gwangundae,
+/// Seodongtan, Seryu and Sinchang beside the tracks, the bus deck of Songnae,
+/// the store beside Anyang, and the hall and the Line 7 shed at Dobongsan.
+/// Three filled-in houses, on no map, stood on the open square north of
+/// Dongincheon (#28230, #28231).
+const K1_FRONTS: [(f64, f64); 15] = [
+    (11149., 85902.),
+    (-5361., 5433.),
+    (-4606., 5882.),
+    (-31914., 10005.),
+    (7375., -6394.),
+    (6553., 41075.),
+    (3192., 35712.),
+    (-2454., 88391.),
+    (-19839., 8664.),
+    (-4930., 18145.),
+    (6057., -13707.),
+    (6032., -13634.),
+    (-30447., 10057.),
+    (-30420., 10055.),
+    (-30432., 10081.),
+];
+/// Rotunda, canopy and both blocks of the mall in front of Yongsan, and six
+/// filled-in houses that are on no map and stood on its open square.
+const YONGSAN: [(f64, f64); 10] = [
+    (-1112., 4077.),
+    (-1124., 4106.),
+    (-1071., 4033.),
+    (-1179., 4124.),
+    (-1070., 4072.),
+    (-1097., 4105.),
+    (-1108., 4117.),
+    (-1052., 4066.),
+    (-1084., 4090.),
+    (-1168., 4153.),
+];
 const DOBONGSAN: [(f64, f64); 2] = [(6117., -13712.), (6032., -13634.)];
 
 /// One quad of a facade: bottom edge, heights, sheet and its texture window.
@@ -871,6 +946,10 @@ impl SeoulBlocks {
             }
         }
     }
+    /// Whether the platform model stands where a record does.
+    pub fn on_station(&self, row: &SeoulBlock) -> bool {
+        self.station.as_ref().is_some_and(|s| s.covers(row.x, row.z, row.w, row.l, row.yaw * 0.001))
+    }
     /// The web defaults are no land and `clear = -Infinity`.
     pub fn building(&mut self, row: &SeoulBlock, ground: f64, mode: LightMode, land: Option<&dyn Land>, clear: f64) {
         let near = land.is_some();
@@ -883,6 +962,10 @@ impl SeoulBlocks {
             return;
         }
         if code.starts_with("K1") && gyeongin_hall_row(x, z) {
+            return;
+        }
+        // Fronts that only the app draws.
+        if !WEB_LOOK && (code.starts_with("K1") && at(&K1_FRONTS) || (code.starts_with("K1") || code.starts_with("Kc")) && at(&YONGSAN)) {
             return;
         }
         if code == "Kh" && at(&GYEONGGANG_HALLS) || code == "K7" && (at(&JABEOLLE) || at(&JANGAM) || at(&DOBONGSAN)) || code == "K8" && at(&[NAMWIRYE]) {
@@ -983,6 +1066,16 @@ impl SeoulBlocks {
             [0x73777d, 0x7e8187, 0x858781][style_seed % 3]
         } else {
             [0x507c70, 0x767e7a, 0x847c76, 0x648d83][style_seed % 4]
+        };
+        // Neighbours paint their roofs years apart: a third in green, most of it
+        // bleached, the rest bare or grey. The shares are estimates.
+        let roof = if office || apt || h > 32. {
+            roof
+        } else {
+            const ROOFS: [u32; 12] = [
+                0x5f7a6c, 0x74897b, 0x85948a, 0x6b8073, 0x7c7e7a, 0x8d8a83, 0x9b978e, 0x6f7170, 0x85807a, 0xa19b90, 0x7a6d64, 0x908c86,
+            ];
+            ROOFS[(mix(x, 3571, z, 911) >> 5) as usize % ROOFS.len()]
         };
         let district = if !apt && rural.is_none() && h <= 20. && js::max(w, l) <= 32. { roof_district(x, z) } else { None };
         // Surveyed towers, hotels and station fronts keep their own cladding.
@@ -1779,14 +1872,20 @@ impl SeoulBlocks {
                 let tx = x + c * (i - width * 0.5) - s * offset;
                 let tz = z + s * (i - width * 0.5) + c * offset;
                 let y = land.ground(tx, tz);
-                if !(clearance(tx, tz, 8., 8., a) > y || land.on_track(tx, tz, 8., 8., a) || self.batch.on_street(tx, tz, 2.)) {
+                if !(clearance(tx, tz, 8., 8., a) > y
+                    || land.on_track(tx, tz, 8., 8., a)
+                    || self.batch.on_street(tx, tz, 2.)
+                    || at_entrance(tx, tz, 1.5))
+                {
                     let height = 5. + rng.next() * 5.;
                     tree(&self.batch, tx, y, tz, height, &rng, height, false);
                     // Underplanting is lower and set back towards the plinth.
                     for d in [-1.7, 1.7] {
                         let u = tx + d * c + side * 1.75 * s;
                         let v = tz + d * s - side * 1.75 * c;
-                        tree(&self.batch, u, land.ground(u, v), v, 1.55 + rng.next() * 1.6, &rng, 3.6, true);
+                        if !at_entrance(u, v, 1.5) {
+                            tree(&self.batch, u, land.ground(u, v), v, 1.55 + rng.next() * 1.6, &rng, 3.6, true);
+                        }
                     }
                 }
                 i += 7. + rng.next() * 6.;
@@ -1903,222 +2002,5 @@ impl SeoulBlocks {
             draw.layers |= MIRROR_LAYER;
         }
         out
-    }
-}
-
-#[cfg(test)]
-pub(super) mod tests {
-    use super::*;
-    use crate::model::{Instance, Shape as Form};
-    use crate::oracle::{Value, check, course};
-    use crate::scene::building_clearance::{fit_building, inside_building};
-    use crate::scene::infill::parse_block;
-    use crate::scene::land::Surface;
-    use crate::scene::road_network::tests::network;
-    use crate::scene::shop_map::load_shop_map;
-    use crate::scene::stations::town::named_row;
-    use crate::scene::seoul_icons::{seoul_icon, tests::whole};
-    use crate::scene::seoul_landmarks::{noryangjin_market, on_horizon};
-
-    pub fn rolling(x: f64, z: f64) -> f64 {
-        20. + 8. * js::sin(x * 0.011) + 6. * js::cos(z * 0.017)
-    }
-    fn odd(x: f64, z: f64) -> i32 {
-        (x.floor() as i32 ^ z.floor() as i32) & 15
-    }
-    pub struct Ground;
-    impl Surface for Ground {
-        fn ground(&self, x: f64, z: f64) -> f64 {
-            rolling(x, z)
-        }
-    }
-    impl Land for Ground {
-        fn road_base(&self, x: f64, z: f64) -> f64 {
-            rolling(x, z) - 1.
-        }
-        fn on_track(&self, x: f64, z: f64, _: f64, _: f64, _: f64) -> bool {
-            odd(x, z) == 3
-        }
-        fn water(&self, x: f64, z: f64) -> bool {
-            odd(x, z) == 7
-        }
-        fn planting_clear(&self, x: f64, z: f64, w: f64) -> bool {
-            js::abs(x * 7.3 + z * 3.1) % 5. > w * 0.4
-        }
-    }
-    pub fn covered(x: f64, z: f64, _: f64, _: f64, _: f64) -> f64 {
-        if odd(x, z) & 7 == 5 { 60. } else { f64::NEG_INFINITY }
-    }
-    pub fn park(b: &Batch, x: f64, y: f64, z: f64, yaw: f64, color: u32, suv: bool) {
-        b.block(Mat::PAINT, x, y, z, if suv { 2. } else { 1. }, 1., 4., color, yaw);
-    }
-    fn rows(list: &Value) -> Vec<SeoulBlock> {
-        list.list()
-            .iter()
-            .map(|r| match r {
-                Value::List(v) => {
-                    let outline = v.get(9).map(Value::nums);
-                    SeoulBlock { outline, ..parse_block(&v[..v.len().min(9)].iter().map(Value::num).collect::<Vec<_>>()) }
-                }
-                r => parse_block(&r.nums()),
-            })
-            .collect()
-    }
-    /// Draws of one shape and material joined, with sorted instances. The
-    /// port shares unit shapes the web keeps apart.
-    pub fn merged(m: &Model, kit: &Surfaces) -> Value {
-        let mut list: Vec<(String, &Draw, Vec<[f32; 15]>)> = vec![];
-        for d in &m.draws {
-            let Form::Standard(g) = &d.shape else { panic!() };
-            let key = format!("{} {} {}", kit.material(d.material).name, g.vertices.len() * 3, g.indices.len());
-            let at = list.iter().position(|e| e.0 == key).unwrap_or_else(|| {
-                list.push((key, d, vec![]));
-                list.len() - 1
-            });
-            let rows: &[[f32; 15]] = bytemuck::cast_slice::<Instance, _>(&d.instances);
-            list[at].2.extend(rows);
-        }
-        list.sort_by(|a, b| a.0.cmp(&b.0));
-        let order = |a: &[f32; 15], b: &[f32; 15]| a.partial_cmp(b).unwrap();
-        Value::List(
-            list.into_iter()
-                .map(|(_, d, mut rows)| {
-                    rows.sort_by(order);
-                    Value::object([
-                        ("geometry", (&d.shape).into()),
-                        ("material", kit.material(d.material).name.as_str().into()),
-                        ("cast", d.cast_shadow.into()),
-                        ("receive", d.receive_shadow.into()),
-                        ("layers", d.layers.into()),
-                        ("rows", Value::F32(rows.into_iter().flatten().collect())),
-                    ])
-                })
-                .collect(),
-        )
-    }
-    pub fn mode(input: &Value) -> LightMode {
-        match input["mode"].text() {
-            "day" => LightMode::Day,
-            "dusk" => LightMode::Dusk,
-            _ => LightMode::Night,
-        }
-    }
-    fn near(streets: &[Vec<f64>], x: f64, z: f64, gap: f64) -> bool {
-        // As `onStreet`, including the 40 m bins it looks into.
-        let bin = |v: f64| (v / 40.).floor();
-        streets.iter().any(|s| {
-            let (a, b, c, d, w) = (s[0], s[1], s[2], s[3], s[4]);
-            let r = w * 0.5 + 5.;
-            let inside = |p: f64, a: f64, b: f64| bin(a.min(b) - r) <= bin(p) && bin(p) <= bin(a.max(b) + r);
-            let (dx, dz) = (c - a, d - b);
-            let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
-            let (px, pz) = (x - a - t * dx, z - b - t * dz);
-            inside(x, a, c) && inside(z, b, d) && px * px + pz * pz < (w * 0.5 + gap) * (w * 0.5 + gap)
-        })
-    }
-    fn blocks(input: &Value, course: &Arc<Course>, kit: &Arc<Surfaces>) -> SeoulBlocks {
-        let mut b = SeoulBlocks::new(course, kit, "시험");
-        let streets: Vec<Vec<f64>> = input["streets"].list().iter().map(Value::nums).collect();
-        b.batch.streets = Some(Arc::new(move |x, z, gap| near(&streets, x, z, gap)));
-        b
-    }
-
-    #[test]
-    fn same_as_web() {
-        const NO: f64 = f64::NEG_INFINITY;
-        check("scene/buildings", |case, input| match case {
-            "heights" => Value::F64(rows(input).iter().map(seoul_building_height).collect()),
-            "rules" => Value::List(
-                rows(input).iter().map(|r| [seoul_icon(r.x, r.z, false), seoul_icon(r.x, r.z, true), on_horizon(r.x, r.z, r.h)].into()).collect(),
-            ),
-            "fitted" => {
-                let roads = network();
-                let fitted = |r: SeoulBlock| {
-                    let outline = fit_building(&r, &roads);
-                    let f = SeoulBlock { outline: outline.clone().or(r.outline.clone()), ..r };
-                    let inside = inside_building(&f, r.x + r.w * 0.4, r.z - r.l * 0.3);
-                    Value::List(vec![outline.into(), inside.into()])
-                };
-                Value::List(rows(input).into_iter().map(fitted).collect())
-            }
-            "icons" => whole(&rolling),
-            "townHeights" => {
-                let height = |mut r: SeoulBlock| {
-                    named_row(&mut r);
-                    r.h
-                };
-                Value::F64(rows(input).into_iter().map(height).collect())
-            }
-            "roofs" => Value::F64(
-                rows(input)
-                    .iter()
-                    .flat_map(|r| {
-                        let at = |i: i32| seoul_roof_height(r, r.x + (i % 15 - 7) as f64 * 9.1, r.z + (i / 15 - 7) as f64 * 9.1);
-                        (0..225).map(at).collect::<Vec<_>>()
-                    })
-                    .collect(),
-            ),
-            "street" | "streetBack" | "streetNine" => {
-                let (course, kit) = (course(input), Surfaces::open());
-                load_seoul_trees(&kit);
-                let b = blocks(input, &course, &kit);
-                b.dangsan_street(&Ground);
-                merged(&b.finish(), &kit)
-            }
-            "stationDay" | "stationNight" | "townDay" | "townNight" => {
-                let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
-                load_seoul_trees(&kit);
-                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-shops.bin")).unwrap()).unwrap();
-                let mut b = blocks(input, &course, &kit);
-                for (i, r) in rows(&input["rows"]).iter().enumerate() {
-                    let y = rolling(r.x, r.z);
-                    if i % 5 == 4 {
-                        b.building(r, y, mode, None, NO);
-                    } else {
-                        b.building(r, y, mode, Some(&Ground), NO);
-                        b.courtyard(r, &Ground, &covered);
-                    }
-                }
-                merged(&b.finish(), &kit)
-            }
-            "facades" => {
-                let kit = Surfaces::open();
-                let modes = [LightMode::Day, LightMode::Dusk, LightMode::Night];
-                Value::List(modes.map(|m| (&*kit.material(seoul_facade(&kit, m))).into()).to_vec())
-            }
-            _ => {
-                let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
-                load_seoul_trees(&kit);
-                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-shops.bin")).unwrap()).unwrap();
-                let mut b = blocks(input, &course, &kit);
-                if case.starts_with("marks") {
-                    let (roads, parked) = (blocks(input, &course, &kit), blocks(input, &course, &kit));
-                    for r in rows(&input["rows"]) {
-                        b.building(&r, 12., mode, Some(&Ground), NO);
-                    }
-                    b.tower63(11.5, mode);
-                    noryangjin_market(&b.batch, 9.5, mode);
-                    b.ichon(&Ground, &covered, &roads.batch, &parked.batch, &park);
-                    return Value::List([b, roads, parked].map(|x| merged(&x.finish(), &kit)).to_vec());
-                }
-                for (i, r) in rows(&input["rows"]).iter().enumerate() {
-                    let y = rolling(r.x, r.z);
-                    if i % 4 == 3 {
-                        b.building(r, y, mode, None, NO);
-                    } else {
-                        b.building(r, y, mode, Some(&Ground), if i % 7 == 0 { y - 3. } else { NO });
-                        b.courtyard(r, &Ground, &covered);
-                    }
-                }
-                merged(&b.finish(), &kit)
-            }
-        });
-    }
-    #[test]
-    fn sheets_equal_the_web() {
-        let web = seoul_canvas::trace::Web::run("buildings");
-        web.check("facades.0", |p, w, h| paint(p, &Pen::new(w, h)));
-        web.check("facades.2", |p, w, h| paint(&Pen::new(w, h), p));
-        web.check("market.0", crate::scene::seoul_landmarks::draw_market_sign);
     }
 }

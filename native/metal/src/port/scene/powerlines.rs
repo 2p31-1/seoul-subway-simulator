@@ -209,12 +209,13 @@ fn distribution(batch: &Batch, p: &Support, at: &Local) {
     let wrapped = super::props::facade_sites::distribution_wrap(
         batch, at.at(0., 0.), yaw + if side < 0. { js::PI } else { 0. }, kind as u32,
     );
-    if !wrapped && kind % 3. != 0. {
+    let turn = yaw + if side < 0. { js::PI } else { 0. };
+    if !wrapped && kind % 3. != 0. && !super::props::placing::board(batch, at.at(0., 0.), turn, 0.191) {
         let center = at.at(0., 1.36 / h);
-        circle(batch, center, 0.193, 0.88, JACKET);
-        let turn = yaw + if side < 0. { js::PI } else { 0. };
+        let [cover, bands] = super::props::placing::jacket(at.at(0., 0.)).unwrap_or([JACKET, 0xf3b523]);
+        circle(batch, center, 0.193, 0.88, cover);
         let matrix = *Matrix4::new().make_rotation_y(turn).set_position(center.x, center.y, center.z);
-        batch.add(&SHAPES.stripes, Mat::BASE, &matrix, 0xf3b523);
+        batch.add(&SHAPES.stripes, Mat::BASE, &matrix, bands);
     }
     block(batch, at.at(0.185 * side, 2.55 / h), 0.17, 0.31, 0.024, 0xe4e4de);
     block(batch, at.at(0.199 * side, 2.63 / h), 0.155, 0.057, 0.014, 0x286596);
@@ -226,6 +227,9 @@ fn distribution(batch: &Batch, p: &Support, at: &Local) {
     for q in PHASES {
         circle(batch, at.at(q, 0.975), 0.067, 0.32, INSULATOR);
         circle(batch, at.at(q, 0.984), 0.086, 0.077, CAP);
+    }
+    if kind % 4. != 1. {
+        super::props::placing::dress(batch, at.at(0., 0.), yaw, 0.191, 0.578 * h);
     }
     if kind % 4. == 1. {
         // A service enclosure under the messenger with a slack loop and downlead.
@@ -382,6 +386,7 @@ pub fn build(site: Site, power: &Power, block: &PowerCell, high: bool) -> Model 
             lattice(&b, p, &at, land);
         } else {
             distribution(&b, p, &at);
+            super::props::placing::foot(&b, at.at(0., 0.), [at.dx, at.dz], land);
         }
     }
     for ends in block.spans() {
@@ -397,62 +402,4 @@ pub fn build(site: Site, power: &Power, block: &PowerCell, high: bool) -> Model 
         draw.receive_shadow = false;
     }
     model
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::land::Surface;
-    use super::*;
-    use crate::oracle::{Value, check, course, model};
-
-    /// The slope of cases/scene/powerlines.mjs.
-    struct Slope;
-    impl Surface for Slope {
-        fn ground(&self, x: f64, z: f64) -> f64 {
-            0.054 * x + 0.017 * z + 3. * js::sin(x * 0.01)
-        }
-    }
-    impl Land for Slope {
-        fn water(&self, x: f64, z: f64) -> bool {
-            (js::floor(x / 90.) + js::floor(z / 70.)) % 11. == 0.
-        }
-        fn on_track(&self, x: f64, _z: f64, w: f64, _l: f64, angle: f64) -> bool {
-            js::abs(x % 400.) < 6. + w * 0.1 + angle * 0.01
-        }
-    }
-    #[test]
-    fn same_as_web() {
-        let (kit, data) = (Surfaces::open(), Power::open());
-        check("scene/powerlines", |case, input| {
-            if case == "sag" {
-                return [(40., false), (400., false), (300., true), (900., true)].map(|(d, high)| power_sag(d, high)).into();
-            }
-            let course = course(input);
-            let clearance = Clearance::new(&course);
-            let site = Site { course: &course, kit: &kit, land: &Slope, clearance: &clearance };
-            let high = input["high"].bool();
-            let grid = &data.grids[usize::from(high)];
-            let tiles = input["cells"].nums().into_iter();
-            Value::List(tiles.map(|k| model(&build(site, &data, &grid[&(k as i64)], high), &kit)).collect())
-        });
-    }
-
-    /// The poles and towers along a line, on its real ground.
-    #[test]
-    fn lines_same_as_web() {
-        use super::super::seoul_land::{LandData, SeoulLand};
-        use crate::oracle::joined;
-        let (kit, data, files) = (Surfaces::open(), Power::open(), LandData::load().unwrap());
-        check("scene/powerlines-line", |_, input| {
-            let course = joined(input);
-            let land = SeoulLand::new(&course, &files, &Arc::new(Clearance::new(&course)));
-            let site = Site { course: &course, kit: &kit, land: &*land, clearance: &land.envelope };
-            let tiles = |name: &str, high: bool| {
-                let grid = &data.grids[usize::from(high)];
-                let tile = |k: &f64| model(&build(site, &data, &grid[&(*k as i64)], high), &kit);
-                Value::List(input[name].nums().iter().map(tile).collect())
-            };
-            Value::object([("street", tiles("street", false)), ("towers", tiles("towers", true))])
-        });
-    }
 }

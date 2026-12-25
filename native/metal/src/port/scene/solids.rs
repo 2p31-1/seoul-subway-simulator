@@ -8,12 +8,15 @@ use crate::model::{Instance, Model, Shape, Topology};
 use std::sync::Arc;
 
 /// Painted light and leaves. Nobody stands on them.
-const AIRY: [Mat; 9] = [
+const AIRY: [Mat; 12] = [
     mat("reflection"),
     mat("shadow"),
     mat("Grove shade"),
     mat("Seoul contact"),
     mat("Seoul foliage"),
+    super::avenue_trees::LEAVES,
+    super::avenue_trees::TWIGS,
+    super::avenue_trees::NEEDLES,
     mat("gate-arm"),
     mat("glint"),
     mat("Floor mirror"),

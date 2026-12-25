@@ -11,67 +11,19 @@ description = "Scene of the web edition, translated to native Rust with bit-iden
 path = "lib.rs"
 
 [features]
-# Comparison with the web, for tests and the tools in examples/.
+# What the tests in tests/ and the tools in examples/ read of a scene.
 oracle = []
 # What the capture tools read of a scene that otherwise looks as in the game.
 captures = []
-# The look of the app instead of the web's, for every_place.
+# The tests always have the look of the app. Kept for the commands that ask for it.
 app-look = ["oracle"]
-
-[[example]]
-name = "bridge-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "cab-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "city-swap"
-required-features = ["oracle"]
 
 [[example]]
 name = "play"
 required-features = ["oracle"]
 
 [[example]]
-name = "power-swap"
-required-features = ["oracle"]
-
-[[example]]
 name = "repeat"
-required-features = ["oracle"]
-
-[[example]]
-name = "river-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "ruler"
-required-features = ["oracle"]
-
-[[example]]
-name = "scn-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "sign-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "station-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "train-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "walk"
-required-features = ["oracle"]
-
-[[example]]
-name = "world-scene"
 required-features = ["oracle"]
 
 [dependencies]
@@ -92,4 +44,3 @@ flate2 = "1"
 [dev-dependencies]
 # The table the renderer looks programs up in.
 seoul-shaders = { path = "../render/web/shaders" }
-seoul-canvas = { path = "../canvas", features = ["trace"] }

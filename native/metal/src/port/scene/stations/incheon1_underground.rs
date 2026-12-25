@@ -30,7 +30,7 @@ fn plan(code: &str) -> Option<Plan> {
         "I115" => Plan { wall: Wall::Tile, color: Some(0xdcd3a8), motif: Some(Motif::Steps), lamps: &[(Lamp::Long, 5., 2.4)], floor: Some(Floor::Shards), ..PLAN },
         "I116" => Plan { wall: Wall::Tile, color: Some(0xdcdfdd), posts: Some(Post { halo: Some(0x9a7f74), crown: true, ..Post::new(Kind::Tile, 0xe2e5e3) }), lamps: &[(Lamp::Cross, 2.6, 5.6)], ceiling: Ceiling::Slats, floor: Some(Floor::Studs), ..PLAN },
         "I117" => Plan { wall: Wall::Tile, color: Some(0xdcdcda), motif: Some(Motif::Plaid), lamps: &[(Lamp::Long, 5.1, 2.4)], ceiling: Ceiling::Slats, floor: Some(Floor::Diamonds), ..PLAN },
-        "I118" => Plan { wall: Wall::Tile, color: Some(0xd5ddd8), motif: Some(Motif::Tees), posts: Some(Post::new(Kind::Tile, 0xc6d5cf)), lamps: &[(Lamp::Long, 5., 2.4)], ceiling: Ceiling::Slats, ..PLAN },
+        "I118" => Plan { wall: Wall::Tile, color: Some(0xd5ddd8), motif: Some(Motif::Tees), posts: Some(Post::new(Kind::Tile, 0xc6d5cf)), lamps: &[(Lamp::Long, 5., 2.4)], ceiling: Ceiling::Slats, cowls: true, field: Some(0xd9a03c), ..PLAN },
         "I119" => Plan { wall: Wall::Tile, slats: true, color: Some(0xd2c194), lamps: &[(Lamp::Cross, 2.8, 2.8)], ceiling: Ceiling::Domes, ..PLAN },
         "I120" => Plan { wall: Wall::Granite, color: Some(0xc3bbb1), stripes: &[(1.9, 0.164, NAVY)], motif: Some(Motif::Deltas), lamps: &[(Lamp::Cross, 2.4, 4.2), (Lamp::Long, 5., 2.4)], ceiling: Ceiling::Domes, floor: Some(Floor::Gems), ads: true, ..PLAN },
         "I121" => Plan { wall: Wall::Panel, color: Some(0x3d8fc2), curved: true, motif: Some(Motif::Arcs), tones: &[0x83bfd6, 0x90c9db, 0xd9e2dd, 0xd5dcd6], ledge: true, lamps: &[(Lamp::Cross, 2.7, 3.4)], ceiling: Ceiling::Coffers, ..PLAN },

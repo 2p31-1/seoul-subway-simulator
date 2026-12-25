@@ -101,6 +101,24 @@ impl YongsanTrack {
             }
         }
     }
+    /// 지도의 점열 대신 노선이 실제로 달리는 차선에 놓는다. `lane`은 이 선로의 점에서 진행 방향의 오른쪽으로
+    /// 차선까지 잰 거리다. 거리와 높이는 그대로다.
+    pub fn on_lane(&self, lane: impl Fn(&YongsanPoint) -> f64) -> Self {
+        let old = &self.survey.points;
+        let moved: Vec<[f64; 2]> = old.iter().map(|p| (p, lane(p))).map(|(p, x)| [p.x - p.dz * x, p.z + p.dx * x]).collect();
+        let points = old.iter().enumerate().map(|(i, p)| {
+            let (a, b) = (moved[i.saturating_sub(1)], moved[(i + 1).min(old.len() - 1)]);
+            let len = js::hypot(&[b[0] - a[0], b[1] - a[1]]);
+            let (dx, dz) = ((b[0] - a[0]) / len, (b[1] - a[1]) / len);
+            YongsanPoint { x: moved[i][0], z: moved[i][1], dx, dz, yaw: js::atan2(-dx, -dz), ..*p }
+        });
+        let survey = Survey { start: self.survey.start, end: self.survey.end, points: points.collect() };
+        Self { survey: Arc::new(survey), ..self.clone() }
+    }
+    /// `end`에서 끝나는 같은 선로.
+    pub fn until(&self, end: f64) -> Self {
+        Self { end, ..self.clone() }
+    }
     /// Ease over the last 130 m so that `end` moves by the offset.
     pub fn approach(&self, end: f64, ox: f64, oy: f64, oz: f64) -> Self {
         Self { end, bend: Bend::Approach { ox, oy, oz }, ..self.clone() }
@@ -298,32 +316,4 @@ pub struct TrainPath {
 pub fn yongsan_train_path(c: &Course) -> Option<TrainPath> {
     let Junction { ktx, yongsan, from, to, .. } = yongsan_tracks(c)?;
     Some(TrainPath { track: ktx, yongsan, from, to })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course};
-
-    #[test]
-    fn same_as_web() {
-        let values = |t: &YongsanTrack| {
-            let mut out = vec![];
-            let mut s = -2000.;
-            while s < 0. {
-                let p = t.point(s);
-                out.extend([p.s, p.x, p.y, p.z, p.dx, p.dz, p.yaw, p.pitch]);
-                s += 3.1;
-            }
-            let ends = [t.start, t.end, t.bridge_start, t.bridge_end, t.points().len() as f64].map(Value::Num);
-            Value::List(ends.into_iter().chain([Value::F64(out)]).collect())
-        };
-        check("scene/yongsan-tracks", |_, input| {
-            let Some(j) = yongsan_tracks(&course(input)) else { return Value::Null };
-            Value::object([
-                ("hub", [j.yongsan, j.from, j.to].into()),
-                ("tracks", [&j.ktx, &j.spur, &j.down, &j.up, &j.one_down, &j.one_up].map(values).into()),
-            ])
-        });
-    }
 }

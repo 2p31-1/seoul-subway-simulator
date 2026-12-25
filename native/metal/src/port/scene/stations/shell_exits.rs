@@ -7,9 +7,10 @@
 //! where a glazed lift stands. One holds the steps, the other two escalators.
 //! The places are scaled from the side views; the mapped nodes of exit 1 lie
 //! several metres off. All sizes are estimates.
-use super::grand_park::{exit_boards, forecourt};
+use super::grand_park::{PAVERS, exit_boards, forecourt, green_pavers};
 use super::incheon2::stone;
 use crate::course::Platform;
+use crate::geom::Vector3;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
@@ -47,6 +48,23 @@ const PANE: u32 = 0x8fa9ab;
 const FRAME: u32 = 0x8d9294;
 const DARK: u32 = 0x55524f;
 
+/// The green pavers go on under the building from one exit to the other,
+/// except where a road or a pier foot lies (#27239, #27241, #27335).
+fn plaza(b: &Batch, p: &dyn Fn(f64, f64, f64) -> Vector3, ground: &dyn Fn(f64, f64) -> f64, mid: f64) {
+    const CELL: f64 = 2. * PAVERS;
+    let key = green_pavers(b);
+    for i in js::range(-8., 8.) {
+        for j in js::range(-3., 5.) {
+            let (t, u) = (mid + i * CELL, AXIS + 2.9 - (5. - j) * CELL);
+            let spots = [[t, u], [t + CELL, u], [t + CELL, u + CELL], [t, u + CELL]].map(|[t, u]| p(t, u, ground(t, u) + 0.06));
+            if spots.iter().any(|q| b.on_street(q.x, q.z, 0.6)) {
+                continue;
+            }
+            b.quad(key, spots[0], spots[1], spots[2], spots[3], 0xffffff, PAVERS);
+        }
+    }
+}
+
 pub fn shell_exits(b: &Batch, st: &Platform, hall: f64, wall_at: f64) {
     let Some(wing) = wing(&st.stop.code) else { return };
     let dir = b.course.dir;
@@ -57,6 +75,7 @@ pub fn shell_exits(b: &Batch, st: &Platform, hall: f64, wall_at: f64) {
     let block = |key: Mat, t: f64, u: f64, h: f64, w: f64, k: f64, l: f64, color: u32| b.box_(key, at(t), x(t, u), h, w, k, l, color);
     let ground = |t: f64, u: f64| rail_street(&b.course, at(t), x(t, u), -11.4);
     let mid = wing.centre;
+    plaza(b, &p, &ground, mid);
 
     for Exit { no, way, moving } in wing.exits {
         let run = |v: f64| mid + way * v;

@@ -56,6 +56,10 @@ impl Stream {
         self.closed.store(true, Ordering::Release);
     }
 
+    pub(super) fn closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
+    }
+
     pub(super) fn len(&self) -> usize {
         self.written.load(Ordering::Acquire)
     }
@@ -110,7 +114,7 @@ impl Player {
             Source::Cue(channels) => (channels[0].len().min(channels[1].len()), false),
             // Closed first: nothing is added after that.
             Source::Voice(stream) => {
-                let closed = stream.closed.load(Ordering::Acquire);
+                let closed = stream.closed();
                 (stream.len(), !closed)
             }
         };

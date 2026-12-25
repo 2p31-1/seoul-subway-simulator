@@ -160,16 +160,24 @@ pub struct Batch {
     model: RefCell<Model>,
     /// Upright boxes placed by `box_`, when a station asks for them.
     pub boxes: RefCell<Option<Vec<BoxCall>>>,
+    /// Columns of a roof that things can hang on: distance, lateral place, half
+    /// the depth and the floor. See `props::placing::platform`.
+    pub uprights: RefCell<Vec<[f64; 4]>>,
     /// Lights placed so far, where a floor is going to mirror them.
     pub lamps: RefCell<Option<Vec<Lamp>>>,
     /// Ballast laid so far, to find where two roads share it.
     pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
+    /// Trees of solid models, drawn together at the end.
+    pub(super) stands: RefCell<Vec<super::avenue_trees::Stand>>,
     /// Where the stop displays of the trains on the other roads stand: distance,
     /// offset, and 1 for a train running with the distances or -1. The screens
     /// leave an opening around them.
     pub displays: Vec<[f64; 3]>,
     /// `onStreet` for this chunk, set by the tile that builds it.
     pub streets: Option<OnStreet>,
+    /// The station of another line, drawn beside the one the player's train calls at
+    /// (`other_lines::partners`). What both lines share is left to that one.
+    pub part: bool,
     _building: crate::material::Building,
 }
 /// The arguments of one `box` call.
@@ -205,9 +213,12 @@ impl Batch {
             signs: RefCell::default(),
             model: RefCell::default(),
             boxes: RefCell::default(),
+            uprights: RefCell::default(),
             lamps: RefCell::default(),
             beds: RefCell::default(),
+            stands: RefCell::default(),
             streets: None,
+            part: false,
             displays: vec![],
             _building: kit.build(),
         }
@@ -341,6 +352,10 @@ impl Batch {
         });
         list[at].instances.push(instance);
     }
+    /// Notes a column that stands clear of the stairs.
+    pub fn upright(&self, d: f64, x: f64, r: f64, floor: f64) {
+        self.uprights.borrow_mut().push([d, x, r, floor]);
+    }
     /// `box(key, d, x, y, w, h, l, c)`. Pass `WHITE` for the default colour.
     pub fn box_<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>) {
         // One picture of studs would be stretched over a wide pad. Lay whole
@@ -461,6 +476,18 @@ impl Batch {
             g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
         });
     }
+    /// `quad` with its own place on the picture for every corner, so that a
+    /// pattern runs on across neighbouring quads.
+    pub fn quad_uv<'a>(&self, key: Mat, corners: [(Vector3, [f64; 2]); 4], color: impl Into<Shade<'a>>) {
+        let rgb = Color::of(color);
+        self.mesh(key, |g| {
+            let i = g.vertices.len() as u32;
+            for (p, uv) in corners {
+                g.vertices.push(Vertex::at([p.x, p.y, p.z], uv).with_color(rgb.to_array()));
+            }
+            g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+        });
+    }
     /// The mesh of a material, in the order of the first use.
     fn mesh(&self, key: Mat, change: impl FnOnce(&mut Geometry)) {
         let mut meshes = self.meshes.borrow_mut();
@@ -515,6 +542,11 @@ impl Batch {
         for j in 1..span {
             diffs[j] = diffs[j - 1] + js::hypot(&[points[j][0] - points[j - 1][0], points[j][1] - points[j - 1][1]]);
         }
+        // Stones and concrete keep their size however wide the sheet grows. Its texture
+        // is counted in metres to the side, so that sheets beside each other agree.
+        let level = points.iter().all(|p| js::abs(p[1] - points[0][1]) < 0.8);
+        let spread = !crate::material::WEB_LOOK && o.stretch.is_some() && level && (key == super::ballast::BALLAST || key == Mat::STONE || key == Mat::CEMENT);
+        let run: Vec<f64> = if spread { points.iter().map(|p| p[0] - points[0][0]).collect() } else { vec![] };
         let rings = parts as usize + 1;
         let mut out = Vec::with_capacity(rings * span);
         for i in 0..rings {
@@ -529,8 +561,39 @@ impl Batch {
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
                 let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
-                let uv = [(diffs[j] + o.u_start) / tile, (d - origin) / tile];
+                let u = if spread { points[0][0] * width + offset + run[j] * width.abs() } else { diffs[j] + o.u_start };
+                let uv = [u / tile, (d - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
+            }
+        }
+        let mut kept = vec![];
+        if let Some(bore) = super::byeongjeom_dive::Hollow::near(self, key, [a, b]) {
+            let mut whole = vec![true; rings * span];
+            for i in 1..rings {
+                for j in 1..span {
+                    let index = i * span + j;
+                    let corners = [index - span - 1, index - span, index - 1, index].map(|v| out[v]);
+                    if let Some(rest) = bore.cut(&corners) {
+                        whole[index] = false;
+                        kept.push(rest);
+                    }
+                }
+            }
+            if !kept.is_empty() {
+                self.mesh(key, |g| {
+                    let first = g.vertices.len() as u32;
+                    g.vertices.append(&mut out);
+                    for index in (span..rings * span).filter(|v| v % span > 0 && whole[*v]) {
+                        let quad = [index - span - 1, index - span, index, index - span - 1, index, index - 1];
+                        g.indices.extend(quad.map(|v| first + v as u32));
+                    }
+                    for (mut vertices, indices) in kept {
+                        let first = g.vertices.len() as u32;
+                        g.vertices.append(&mut vertices);
+                        g.indices.extend(indices.into_iter().map(|v| first + v));
+                    }
+                });
+                return;
             }
         }
         self.mesh(key, |g| {
@@ -574,7 +637,9 @@ impl Batch {
             let mut draw = Draw::instanced(&c.shape, c.material, c.instances);
             draw.receive_shadow = material.lighting == crate::material::Lighting::Standard;
             draw.cast_shadow = draw.receive_shadow && !material.transparent;
-            out.push(draw);
+            super::props::road_cars::banded(draw).into_iter().for_each(|d| {
+                out.push(d);
+            });
         }
         for (key, g) in self.meshes.into_inner() {
             self.kit.vertex_material(key);
@@ -583,6 +648,7 @@ impl Batch {
             draw.receive_shadow = true;
             out.push(draw);
         }
+        super::avenue_trees::plant(self.stands.into_inner(), &mut out);
         out.signs.extend(self.signs.into_inner());
         out
     }
@@ -633,95 +699,4 @@ pub fn slide_along(instances: &mut [Instance], ways: &[[f64; 2]], moved: &mut f6
         }
     }
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{check, course, model};
-
-    #[test]
-    fn same_as_web() {
-        let kit = Surfaces::open();
-        let octahedron = Arc::new(OctahedronGeometry(0.4, 0));
-        check("scene/geometry", |_, input| {
-            let at = input["at"].num();
-            let b = Batch::new(&course(input), &kit, "");
-            let r = random(91.);
-            for i in 0..60 {
-                let i = i as f64;
-                let d = at + i * 1.7;
-                let x = (r.next() - 0.5) * 12.;
-                let y = r.next() * 5.;
-                let w = 0.2 + r.next();
-                let (ry, rx, rz) = (r.next(), r.next() * 0.3, -r.next() * 0.2);
-                b.box_r(Mat::STEEL, d, x, y, w, 0.3, 1.1, 0x8899aa, ry, rx, rz);
-                b.pole(Mat::PAINT, d, x, y, 0.05 + r.next() * 0.3, 2.2, "#c84");
-                b.face(Mat::LIGHT, d, x, y, 1., 2., 0.7, WHITE, 0.2);
-                let w = 0.1 + r.next();
-                let c = tint(0xffffff, r.next());
-                b.block(Mat::COLUMN, i, y, -i, w, 3., 0.2, c, r.next());
-                b.rod(Mat::CHROME, b.coord(d, x, y), b.coord(d + 2., -x, y + 1.), 0.04, 0x112233, 0.);
-                b.rod(Mat::BASE, b.coord(d, x, 0.), b.coord(d, x, 3.), 0.05, 0xffffff, 0.3);
-                b.pipe(Mat::RUBBER, d, d + 3., x, y, 0.02, WHITE);
-                b.place(&octahedron, Mat::GRANITE, d, x, y, 1., 2., 3., rgb(0.1, 0.2, 0.3));
-                let q = |d, y| b.coord(d, 0., y);
-                b.quad(Mat::TILE, q(d, 0.), q(d + 1., 0.), q(d + 1., 1.), q(d, 1.), 0xddeeff, 1.27);
-            }
-            let profile = [P(-2., 0.), P3(-1., 0.4, 0.6), P3(1., 0.4, 0.8), P3(2., 0., 1.1)];
-            b.sweep(Mat::CEMENT, at, at + 97., &profile, WHITE, 1., 3.2);
-            b.sweep(Mat::CEMENT, at + 97., at + 97.00001, &profile, WHITE, 1., 3.2);
-            let options = Sweep {
-                shift: Some(&|d| js::sin(d * 0.02)),
-                lum: Some(&|_, x, y| 1. - 0.01 * x.abs() - 0.02 * y),
-                banked: true,
-                stretch: Some(&|d| 1. + 0.001 * d),
-                uv_origin: at,
-                height: Some(&|d, x, y| y + 0.1 * js::cos(x + d)),
-                ..Sweep::default()
-            };
-            b.sweep_with(Mat::RAIL_WEB, at, at + 60., &profile, 0x8a7766, 2.6, 1.5, options);
-            model(&b.finish(), &kit)
-        });
-    }
-
-    /// `cargo test -p seoul-port --release -- --ignored --nocapture cost`
-    #[test]
-    #[ignore = "a measurement, not a check"]
-    fn cost_of_a_chunk() {
-        let web = crate::oracle::web("scene/geometry");
-        let course = course(&web["straight"]["input"]);
-        let kit = Surfaces::open();
-        let profile: Vec<_> = (0..12).map(|i| P(i as f64 * 0.3, (i % 3) as f64 * 0.1)).collect();
-        let mut times = vec![];
-        let (mut instances, mut vertices) = (0, 0);
-        for round in 0..60 {
-            let at = 900. + round as f64 * 60.;
-            let start = std::time::Instant::now();
-            let b = Batch::new(&course, &kit, "");
-            // About what a chunk of open track holds: sleepers, fastenings,
-            // posts and a dozen swept surfaces.
-            for i in 0..5000 {
-                let d = at + (i / 50) as f64 * 0.6;
-                let key = [Mat::STEEL, Mat::BASE, Mat::RUBBER, Mat::SLEEPER][i % 4];
-                b.box_(key, d, (i % 50) as f64 * 0.1, 0.1, 0.1, 0.2, 0.3, 0x8899aa);
-            }
-            for key in [Mat::CEMENT, Mat::STONE, Mat::BED, Mat::TILE] {
-                for _ in 0..3 {
-                    b.sweep(key, at, at + 60., &profile, WHITE, 1., 3.2);
-                }
-            }
-            let model = b.finish();
-            times.push(start.elapsed().as_secs_f64() * 1000.);
-            instances = model.draws.iter().map(|d| d.instances.len()).sum();
-            vertices = model
-                .draws
-                .iter()
-                .filter(|d| d.instances.is_empty())
-                .map(|d| if let crate::model::Shape::Standard(g) = &d.shape { g.vertices.len() } else { 0 })
-                .sum();
-        }
-        times.sort_by(f64::total_cmp);
-        println!("{instances} instances, {vertices} vertices: median {:.2} ms, worst {:.2} ms", times[30], times[59]);
-    }
 }

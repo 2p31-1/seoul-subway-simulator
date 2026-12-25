@@ -66,6 +66,8 @@ pub fn draw_jayang_hood(b: &Batch, a: f64, z: f64) {
     }
     let w = gap_at(c, (from + to) / 2.) / 2. + WALL;
     let mid = |d: f64| gap_at(c, d) / 2.;
+    // The two roads draw apart within a section, and the walls with them.
+    let wide = |d: f64| if c.line.shared { (mid(d) + WALL) / w } else { 1. };
     let arc = |s: f64, i: f64, inset: f64| {
         let t = i * js::PI / 10.;
         [s * (w - inset - BEND * (1. - js::cos(t))), SPRING - inset + BEND * js::sin(t)]
@@ -75,7 +77,7 @@ pub fn draw_jayang_hood(b: &Batch, a: f64, z: f64) {
         P(x, y)
     };
     let strip = |key: Mat, points: &[ProfilePoint], color: u32, tile: f64| {
-        b.sweep_with(key, from, to, points, color, tile, 4., Sweep { shift: Some(&mid), ..Sweep::default() });
+        b.sweep_with(key, from, to, points, color, tile, 4., Sweep { shift: Some(&mid), stretch: Some(&wide), ..Sweep::default() });
     };
     for s in [-1., 1.] {
         strip(Mat::CEMENT, &[P3(s * w, -0.4, 0.6), P3(s * w, 0.8, 0.85), P(s * w, SILL)], PANEL, 2.6);
@@ -91,9 +93,9 @@ pub fn draw_jayang_hood(b: &Batch, a: f64, z: f64) {
     let roof = [edge(-1., 3.), edge(-1., 4.), P(-w + BEND, CROWN), P(w - BEND, CROWN), edge(1., 4.), edge(1., 3.)];
     strip(Mat::CEMENT, &roof, 0x7d7b76, 2.6);
     // Flat bars seen edge on: a face towards the track and a web behind it.
-    let bar = |d: f64, x: f64, p: [f64; 2], q: [f64; 2], wide: f64, deep: f64| {
-        let at = |e: f64, [u, y]: [f64; 2]| b.coord(d + e, x + u, y);
-        b.quad(Mat::STEEL, at(-wide, p), at(wide, p), at(wide, q), at(-wide, q), STEEL, 1.);
+    let bar = |d: f64, x: f64, p: [f64; 2], q: [f64; 2], half: f64, deep: f64| {
+        let at = |e: f64, [u, y]: [f64; 2]| b.coord(d + e, x + u * wide(d), y);
+        b.quad(Mat::STEEL, at(-half, p), at(half, p), at(half, q), at(-half, q), STEEL, 1.);
         if deep == 0. {
             return;
         }
@@ -119,26 +121,5 @@ pub fn draw_jayang_hood(b: &Batch, a: f64, z: f64) {
                 bar(d, x, pair[0], pair[1], if rib { 0.06 } else { 0.025 }, if rib { 0.12 } else { 0. });
             }
         }
-    }
-}
-
-#[cfg(all(test, feature = "oracle"))]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::gyeongwon_yard::fixture::{course, each_chunk};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/jayang-hood", |_, input| {
-            let c = course(input);
-            let Some(hood) = jayang_hood(&c) else { return Value::Null };
-            let place: Vec<Value> = [hood.a, hood.z].map(Value::from).into();
-            let drawn = each_chunk(&c, hood.a - 70., hood.z + 70., 60., |b, a, z| {
-                draw_jayang_hood(b, a, z);
-                hood_support(b, a + 30.);
-            });
-            Value::List(vec![place.into(), Value::List(drawn.into_iter().collect())])
-        });
     }
 }

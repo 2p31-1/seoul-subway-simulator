@@ -1,12 +1,12 @@
 //! src/scene/guro-yard.ts
 use crate::course::Course;
 use crate::js;
-use crate::lines::mix;
+use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::ballast::{ballast, track_bed};
 use crate::scene::catenary::{aerial, support, supports};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
-use crate::seoul::map::l1::{reference, seen, six};
+use crate::seoul::map::l1::{Pair, along_table, reference, seen, six, trunk_of};
 use crate::seoul::track_spacing::spacing;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -40,6 +40,11 @@ pub fn guro_player(c: &Course) -> f64 {
             2.
         }
     }
+}
+
+/// Whether the trains of a road run towards Seoul.
+pub fn guro_up(road: usize) -> bool {
+    matches!(road, 0 | 1 | 4 | 5 | 6 | 9)
 }
 
 struct Origin(Option<f64>);
@@ -127,9 +132,79 @@ const NORTH: f64 = -1740.;
 // Divergence chainage, straight road, diverging road. The compact point
 // machines and check rails are schematic, not a signalling survey.
 const POINTS: [[f64; 3]; 5] = [[-374., 4., 6.], [-327., 4., 5.], [-274., 1., 0.], [-274., 3., 2.], [-250., 7., 8.]];
+/// 한 지도의 신도림~구로. 정차점에서 하행으로 잰 거리와 경인 하행 완행까지의 거리이고, OSM에서 30~60 m마다
+/// 쟀다. 신도림(-1105~-895 m)과 구로(-105 m부터)의 승강장 옆은 곧은 모형에 맞췄다. 실제 섬은 두 역의
+/// 서로 마주 보는 끝에서 좁아지므로, 그 끝에서 60~100 m 안은 지도와 최대 5 m 다르다.
+const UP: [Pair; 26] = [
+    [-1740., 4.6], [-1620., 4.6], [-1560., 5.4], [-1500., 6.6], [-1440., 8.6], [-1380., 10.7], [-1320., 12.7], [-1260., 13.9], [-1200., 14.],
+    [-895., 14.], [-800., 8.8], [-720., 6.9], [-660., 5.4], [-600., 5.3], [-550., 5.5], [-490., 5.8], [-460., 6.4], [-430., 7.2], [-400., 7.9],
+    [-340., 8.6], [-280., 9.2], [-220., 9.3], [-190., 10.1], [-160., 12.2], [-130., 14.3], [-105., 15.1],
+];
+/// 급행 상행. 4번(광명셔틀)으로 이어진다.
+const INNER_UP: [Pair; 23] = [
+    [-1560., -4.6], [-1500., -4.7], [-1440., -4.6], [-1320., -4.1], [-1200., -4.1], [-895., -4.1], [-840., -4.8], [-660., -5.], [-600., -5.4],
+    [-550., -5.6], [-490., -5.2], [-460., -5.3], [-430., -6.], [-400., -7.2], [-370., -8.1], [-340., -7.9], [-310., -7.], [-250., -5.7],
+    [-220., -5.8], [-190., -6.9], [-160., -8.7], [-130., -10.5], [-105., -11.2],
+];
+/// 급행 하행. 8번으로 이어진다.
+const INNER_DOWN: [Pair; 22] = [
+    [-1560., -10.1], [-1500., -11.3], [-1440., -12.9], [-1380., -14.5], [-1320., -16.2], [-1260., -17.8], [-1200., -18.1], [-895., -18.1],
+    [-790., -10.3], [-720., -9.8], [-460., -9.8], [-430., -10.2], [-400., -11.2], [-340., -14.8], [-310., -16.6], [-280., -18.2], [-250., -19.5],
+    [-220., -20.7], [-190., -22.7], [-160., -25.9], [-130., -29.], [-105., -30.],
+];
+const MAIN_UP: [Pair; 22] = [
+    [-1560., -14.5], [-1500., -15.6], [-1440., -16.9], [-1380., -18.3], [-1320., -19.9], [-1260., -21.4], [-1200., -21.7], [-895., -21.7],
+    [-790., -15.2], [-720., -14.7], [-460., -14.7], [-430., -14.8], [-400., -15.7], [-370., -17.5], [-310., -21.4], [-280., -23.3], [-250., -25.9],
+    [-220., -29.7], [-190., -34.9], [-160., -40.4], [-130., -44.8], [-105., -46.3],
+];
+const MAIN_DOWN: [Pair; 22] = [
+    [-1560., -18.9], [-1500., -19.8], [-1440., -21.], [-1380., -22.3], [-1320., -23.6], [-1260., -24.9], [-1200., -25.2], [-895., -25.2],
+    [-790., -20.1], [-720., -19.6], [-460., -19.4], [-430., -19.4], [-400., -20.], [-370., -21.5], [-310., -24.9], [-280., -26.8], [-250., -29.4],
+    [-220., -33.4], [-190., -39.], [-160., -44.9], [-130., -49.5], [-105., -51.1],
+];
+/// 갈라져 나가는 선로: 갈라지는 선로에서 잰 거리. 첫 점이 분기기의 끝이다.
+const TO_1: [Pair; 7] = [
+    [-280., 0.], [-250., 0.9], [-220., 2.4], [-190., 3.7], [-160., 4.1], [-130., 4.3], [-105., 4.2],
+];
+const TO_3: [Pair; 7] = [
+    [-280., 0.], [-250., 1.3], [-220., 3.], [-190., 3.7], [-160., 4.1], [-130., 4.4], [-105., 4.4],
+];
+const TO_6: [Pair; 7] = [
+    [-335., 0.], [-310., -0.6], [-280., -2.6], [-250., -3.6], [-220., -3.8], [-160., -4.5], [-105., -4.3],
+];
+const TO_7: [Pair; 11] = [
+    [-395., 0.], [-370., -0.7], [-340., -2.3], [-310., -4.2], [-280., -6.1], [-250., -7.9], [-220., -9.3], [-190., -10.5], [-160., -12.6],
+    [-130., -14.4], [-105., -15.],
+];
+const TO_9: [Pair; 7] = [
+    [-258., 0.], [-240., -0.4], [-220., -1.9], [-190., -5.7], [-160., -9.2], [-130., -11.2], [-105., -11.6],
+];
+const MAPPED_POINTS: [[f64; 3]; 5] = [[-395., 4., 6.], [-335., 4., 5.], [-280., 1., 0.], [-280., 3., 2.], [-258., 7., 8.]];
+fn points(c: &Course) -> &'static [[f64; 3]; 5] {
+    if trunk_of(c).is_some() { &MAPPED_POINTS } else { &POINTS }
+}
+/// 그 표로 본 열한 선로. 갈라지기 전의 선로는 값이 똑같아서 한 번만 그린다.
+fn mapped_section(c: &Course, d: f64, t: f64) -> Row {
+    if t >= -105. {
+        return *STATION;
+    }
+    let off = |table: &[Pair]| if t <= table[0][0] { 0. } else { along_table(table, t) };
+    let mut up = along_table(&UP, t);
+    // 표는 영등포 쪽의 배치에서 시작한다.
+    if t < -1640. {
+        up = mix(spacing(c, d), up, smoothstep(NORTH, -1640., t));
+    }
+    let mut inner: [f64; 4] = [&INNER_UP[..], &INNER_DOWN, &MAIN_UP, &MAIN_DOWN].map(|table| along_table(table, t));
+    if let Some([down, back, main, back_main, _]) = six(c, d).filter(|_| t < -1480.) {
+        let f = smoothstep(-1560., -1480., t);
+        inner = std::array::from_fn(|i| mix([back, down, back_main, main][i], inner[i], f));
+    }
+    let [b, a, e, f] = inner;
+    [up + off(&TO_1), up, off(&TO_3), 0., b, b + off(&TO_6), b + off(&TO_7), a, a + off(&TO_9), e, f]
+}
 pub fn guro_limits(c: &Course) -> Vec<f64> {
     let Some(centre) = guro_station(c) else { return vec![] };
-    let mut toes: Vec<f64> = POINTS.iter().map(|p| p[0]).collect();
+    let mut toes: Vec<f64> = points(c).iter().map(|p| p[0]).collect();
     toes.dedup();
     [NORTH, -1480.].into_iter().chain(toes).chain([-105., 105., 145.]).map(|t| centre + t * c.dir).collect()
 }
@@ -179,17 +254,8 @@ pub fn guro_layout(c: &Course, d: f64) -> Option<GuroLayout> {
     let player = guro_player(c);
     // Every train of the shared map sees the roads of the trunk.
     let positions = seen(c, d, &|trunk, at| guro_layout(trunk, at).map(|l| l.positions)).unwrap_or_else(|| {
-        let raw = cross_section(c, d, t, player);
-        let mut out = raw.map(|x| if x == raw[player as usize] { 0. } else { (x - raw[player as usize]) * c.dir });
-        // On the shared map the other pairs come in from Sindorim as they lie
-        // in OSM, instead of parting from the player's own.
-        if let Some([down, up, main, back, _]) = six(c, d).filter(|_| t < SECTIONS[0][0] && reference(c)) {
-            let ratio = js::max(0., (t - NORTH) / (SECTIONS[0][0] - NORTH));
-            for (i, x) in [(4, up), (5, up), (6, up), (7, down), (8, down), (9, back), (10, main)] {
-                out[i] = mix(x, (SECTIONS[0][i + 1] - SECTIONS[0][4]) * c.dir, ratio);
-            }
-        }
-        out
+        let raw = if reference(c) && player == 3. { mapped_section(c, d, t) } else { cross_section(c, d, t, player) };
+        raw.map(|x| if x == raw[player as usize] { 0. } else { (x - raw[player as usize]) * c.dir })
     });
     let mate = [2., 3., 0., 1., 8., 7., 7., 5., 4., 10., 9.][player as usize];
     Some(GuroLayout { positions, player, t, gap: positions[mate as usize] })
@@ -200,10 +266,11 @@ fn fittings(b: &Batch, a: f64, z: f64, origin: f64, roads: &dyn Fn(f64) -> Row) 
     let at = |t: f64| origin + t * dir;
     let first = js::min(a * dir, z * dir) - origin * dir;
     let last = js::max(a * dir, z * dir) - origin * dir;
-    if first > -175. || last < -374. {
+    let points = points(&b.course);
+    if first > -175. || last < points[0][0] {
         return;
     }
-    for [toe, main, branch] in POINTS {
+    for &[toe, main, branch] in points {
         if first > toe + 60. || last < toe {
             continue;
         }
@@ -219,14 +286,16 @@ fn fittings(b: &Batch, a: f64, z: f64, origin: f64, roads: &dyn Fn(f64) -> Row) 
             }
         }
         // Check rails flank the crossing where the two inner rails intersect.
-        let mut k = 1.;
-        let spread = |r: [f64; 12]| js::abs(r[(main + 1.) as usize] - r[(branch + 1.) as usize]);
-        while k < SECTIONS.len() as f64 - 1. && spread(SECTIONS[k as usize]) < 1.502 {
-            k += 1.;
+        let spread = |t: f64| {
+            let r = roads(at(t));
+            js::abs(r[main as usize] - r[branch as usize])
+        };
+        let mut t = toe;
+        while t < -105. && spread(t + 0.5) < 1.502 {
+            t += 0.5;
         }
-        let p = SECTIONS[(k - 1.) as usize];
-        let q = SECTIONS[k as usize];
-        let centre = at(p[0] + (q[0] - p[0]) * (1.502 - spread(p)) / (spread(q) - spread(p)));
+        let (p, q) = (spread(t), spread(t + 0.5));
+        let centre = at(t + 0.5 * (1.502 - p) / (q - p));
         let start = js::max(a, centre - 2.46);
         let end = js::min(z, centre + 2.46);
         if start >= end {
@@ -407,6 +476,12 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
         yard_office(b, office, roads(office)[0]);
     }
     supports(a, z, |d, _| {
+        // No portal crosses the glazed stairs of the station (guro_station.rs).
+        // The fixings under its two buildings carry the wires there.
+        let t = (d - origin) * c.dir;
+        if t > -38.5 && t < -4.8 && js::abs(t + 21.6) > 3.8 || t > 106.5 && t < 123.4 {
+            return;
+        }
         let p = roads(d);
         support(b, d, &p, js::min_of(p) - 2.63, js::max_of(p) + 2.63);
     });
@@ -417,181 +492,4 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
         }
     }
     true
-}
-
-/// Inputs shared by the comparisons of the western stations
-/// (scripts/port/cases/scene/west.mjs).
-#[cfg(test)]
-pub(crate) mod fixture {
-    use crate::course::{Course, Platform};
-    use crate::material::{Mat, Material, Surfaces};
-    use crate::oracle::{self, model, Value};
-    use crate::scene::geometry::Batch;
-    use crate::scene::open_station::Apron;
-    use crate::scene::signs::Signs;
-    use crate::seoul::service::Service;
-    use std::collections::HashMap;
-    use std::sync::{Arc, LazyLock};
-
-    pub static KIT: LazyLock<Arc<Surfaces>> = LazyLock::new(|| {
-        let kit = Surfaces::open();
-        labels(&kit);
-        crate::scene::platform_finish::finish_materials(&kit);
-        // From the start: the tests share this kit and run in any order.
-        for name in ["Seoul foliage", "Seoul road vehicles"] {
-            kit.set(name, Material::basic());
-        }
-        kit
-    });
-    /// Signs whose pictures are left out: only their names matter here.
-    pub fn labels(kit: &Arc<Surfaces>) -> Signs {
-        Signs::stand_in(kit, true)
-    }
-    /// Marks the place of a bench with a box.
-    pub fn bench(b: &Batch) -> impl Fn(f64, f64, f64) {
-        |d, x, s| b.box_(Mat::BASE, d, x, s, 1., 2., 3., 0x123456)
-    }
-    pub fn platforms(aprons: &[Apron]) -> Value {
-        aprons.iter().map(|a| [a.left, a.right, a.fence]).collect::<Vec<_>>().into()
-    }
-
-    /// The course of a case, with the timetable of the trip if it has one.
-    pub fn course(v: &Value) -> Arc<Course> {
-        let line = Arc::new(oracle::line(&v["line"]));
-        let mut track = oracle::track(&v["track"]);
-        track.service = v["track"]["service"].some().map(|s| {
-            let call = |v: &Value| serde_json::from_value(v.json()).unwrap();
-            let times = s["times"].entries().iter().map(|(k, v)| (k.parse().unwrap(), call(v))).collect();
-            Arc::new(Service { start: s["start"].num(), times, ..Service::default() })
-        });
-        let pair = [Arc::new(track.clone()), Arc::new(track)];
-        let tracks = HashMap::from([(line.code.clone(), pair)]);
-        Arc::new(Course::new(&line, v["dir"].num(), &tracks))
-    }
-    pub fn station<'a>(c: &'a Course, code: &str) -> &'a Platform {
-        c.stations.iter().find(|s| s.stop.code == code).unwrap()
-    }
-    /// The chunks of a case, drawn one by one.
-    pub fn chunks(input: &Value, mut draw: impl FnMut(f64, f64) -> Value) -> Value {
-        Value::List(input["spans"].list().iter().map(|s| draw(s[0].num(), s[1].num())).collect())
-    }
-    pub fn points(input: &Value, test: impl Fn(f64, f64) -> bool) -> Value {
-        input["points"].list().iter().map(|p| test(p[0].num(), p[1].num())).collect::<Vec<_>>().into()
-    }
-    /// The draws of one batch.
-    pub fn drawn(c: &Arc<Course>, draw: impl FnOnce(&Batch)) -> Value {
-        let b = Batch::new(c, &KIT, "");
-        draw(&b);
-        model(&b.finish(), &KIT)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::fixture::{chunks, course, drawn, points};
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::Value;
-
-    #[test]
-    fn same_as_web() {
-        crate::oracle::check("scene/guro-yard", |_, input| {
-            let c = course(input);
-            let layouts = input["ds"].nums().into_iter().map(|d| {
-                let l = guro_layout(&c, d)?;
-                let mut row = l.positions.to_vec();
-                row.extend([l.t, l.gap]);
-                Some(row)
-            });
-            vec![
-                guro_player(&c).into(),
-                guro_station(&c).into(),
-                guro_limits(&c).into(),
-                layouts.collect::<Vec<_>>().into(),
-                points(input, |x, z| guro_mapped_yard(&c, x, z)),
-                chunks(input, |a, z| {
-                    let mut on = false;
-                    let model = drawn(&c, |b| on = guro_yard(b, a, z, false));
-                    Value::List(vec![on.into(), model])
-                }),
-            ]
-            .into()
-        });
-    }
-
-    /// `cargo test -p seoul-port --release -- --ignored --nocapture cost_of_the_west`
-    #[test]
-    #[ignore = "a measurement, not a check"]
-    fn cost_of_the_west() {
-        use super::fixture::KIT;
-        // Processor time of this thread, which other work on the machine
-        // disturbs far less than the clock on the wall.
-        unsafe extern "C" {
-            fn clock_gettime_nsec_np(clock: u32) -> u64;
-        }
-        const THREAD: u32 = 16;
-        let now = || unsafe { clock_gettime_nsec_np(THREAD) } as f64 / 1e6;
-        use crate::scene::{guil, guro_junction, noryangjin_market, oryu_yard, yongsan_north_yard};
-        let cost = |name: &str, case: &str, draw: &dyn Fn(&Batch, f64, f64)| {
-            let web = crate::oracle::web(name);
-            let input = &web[case]["input"];
-            let c = course(input);
-            let mut times = vec![];
-            for _ in 0..5 {
-                for s in input["spans"].list() {
-                    // Chunks of 60 m, as the world builds them.
-                    let (a, z) = (s[0].num(), js::min(s[0].num() + 60., s[1].num()));
-                    let start = now();
-                    let b = Batch::new(&c, &KIT, "");
-                    draw(&b, a, z);
-                    std::hint::black_box(b.finish());
-                    times.push(now() - start);
-                }
-            }
-            times.sort_by(f64::total_cmp);
-            println!("{name}: {} chunks, median {:.2} ms, worst {:.2} ms", times.len(), times[times.len() / 2], times[times.len() - 1]);
-        };
-        cost("scene/guro-yard", "K1일반1", &|b, a, z| {
-            guro_yard(b, a, z, false);
-        });
-        cost("scene/guro-junction", "K1일반1", &|b, a, z| {
-            let j = guro_junction::guro_bounds(&b.course).unwrap();
-            guro_junction::guro_junction(b, a, z, &j)
-        });
-        cost("scene/guil", "일반1", &|b, a, z| guil::guil_track(b, a, z, &guil::guil_limits(&b.course).unwrap()));
-        cost("scene/oryu-yard", "일반1", &|b, a, z| oryu_yard::oryu_yard(b, a, z));
-        cost("scene/yongsan-north-yard", "K1일반1", &|b, a, z| yongsan_north_yard::yongsan_north_yard(b, a, z));
-        cost("scene/noryangjin-market", "일반1", &|b, a, z| noryangjin_market::noryangjin_market(b, a, z));
-
-        // Whole stations. Signs also paint on other threads.
-        let railway = crate::session::Railway::open().unwrap();
-        for (key, names) in [
-            ("K1", &["용산", "노량진", "영등포", "신도림", "구로", "구일", "오류동"][..]),
-            ("K9", &["개화", "가양"]),
-            ("K1G", &["광명"]),
-        ] {
-            for name in names {
-                let line = railway.line(key).unwrap();
-                let index = line.stops.iter().position(|s| s.name == *name).unwrap();
-                // From the far end of the line: no trip starts at its last stop.
-                let dir = if index == line.stops.len() - 1 { -1. } else { 1. };
-                let pick = crate::session::Pick { key: key.into(), index, dir, booking: None, vehicle: "312025".into() };
-                let prefs = crate::seoul::environment::Preferences::default();
-                let game = railway.depart(&pick, crate::simulation::Mode::Drive, prefs, 1_797_562_800_000., None);
-                let game = game.unwrap_or_else(|_| panic!("{name}"));
-                let c = &game.sim.course;
-                let st = c.stations.iter().find(|s| s.stop.name == *name).unwrap();
-                let kit = Surfaces::open();
-                crate::scene::seoul_facades::load_seoul_trees(&kit);
-                let build = || {
-                    let start = now();
-                    drop(crate::scene::station::Station::new(c, &kit, st, &railway.network));
-                    now() - start
-                };
-                let first = build();
-                let again = (0..6).map(|_| build()).fold(f64::INFINITY, f64::min);
-                println!("{key} {name}: first {first:.1} ms, again {again:.1} ms");
-            }
-        }
-    }
 }

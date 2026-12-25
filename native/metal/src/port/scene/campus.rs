@@ -182,7 +182,7 @@ fn cover(roads: &mut RoadNetwork, row: &mut Vec<RoadId>, cell: Cell, kind: WayKi
 // at Hanyang. Sample both edges instead of constructing a raised deck.
 // Negative U selects map-space paving in street-finish. Clipped triangles
 // have arbitrary side lengths, so their axes cannot represent lane width.
-static TRIANGLE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+pub static TRIANGLE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     let uv = [-1., 0., -1., 0., -1., 0.];
     let triangle = Geometry::from_lists(&[], &[0., 0., 0., 0., 0., 1., 1., 0., 0.], None, Some(&uv), None);
     Arc::new(triangle.compute_vertex_normals().bound())
@@ -405,94 +405,5 @@ pub fn campus_verge(
                 }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{check, course, model, Value};
-    use crate::scene::land::Surface;
-    use crate::scene::road_network::tests::{columns, MAP};
-
-    /// `ground` and `clearance` of roads.mjs.
-    struct Ground;
-    impl Surface for Ground {
-        fn ground(&self, x: f64, z: f64) -> f64 {
-            14. + js::floor(x / 64.) % 7. * 0.83 + js::floor(z / 96.) % 5. * 1.17 + 0.001 * (x % 64.)
-        }
-    }
-    /// `land` of roads.mjs, with the sites of the `verge` case.
-    impl Land for Ground {
-        fn water(&self, x: f64, z: f64) -> bool {
-            js::floor(x / 32.) % 11. == 0. && js::floor(z / 32.) % 7. == 0.
-        }
-        fn on_track(&self, x: f64, _: f64, w: f64, _: f64, _: f64) -> bool {
-            js::floor((x + w) / 90.) % 13. == 3.
-        }
-        fn planting_clear(&self, x: f64, _: f64, w: f64) -> bool {
-            js::floor((x - w) / 45.) % 4. != 1.
-        }
-        fn rail_pier_clear(&self, x: f64, _: f64, _: f64, paths: bool) -> bool {
-            js::floor((x + if paths { 9. } else { 0. }) / 60.) % 6. != 2.
-        }
-    }
-    fn floor(x: f64, z: f64, _: f64, _: f64, _: f64) -> f64 {
-        if js::floor(x / 170.) % 5. == 1. {
-            16. + js::floor(z / 210.) % 4. * 3.1
-        } else {
-            f64::NEG_INFINITY
-        }
-    }
-
-    #[test]
-    fn same_as_web() {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-campus.json");
-        let ways = read_ways(&std::fs::read(file).unwrap()).unwrap();
-        let mut roads = RoadNetwork::new(MAP.clone());
-        campus_network(&mut roads, &ways);
-        let original = RoadNetwork::new(MAP.clone());
-        let mut changed: Vec<Cell> = roads.cells().filter(|c| !roads.cell(*c).eq(original.cell(*c))).collect();
-        changed.sort();
-        check("scene/campus", |case, input| {
-            if case == "network" {
-                let row = |id: RoadId| {
-                    let r = &roads[id];
-                    let steps = matches!(r.kind, RoadKind::Campus { steps: true, .. });
-                    let numbers = columns(r).into_iter().take(8).map(Value::from);
-                    Value::List(numbers.chain([r.is_campus().into(), steps.into()]).collect())
-                };
-                let cell = |&(i, j): &Cell| {
-                    let rows = roads.cell((i, j)).map(row).collect();
-                    Value::List(vec![[i as f64, j as f64].into(), Value::List(rows)])
-                };
-                return Value::List(changed.iter().map(cell).collect());
-            }
-            let kit = Surfaces::open();
-            if case == "verge" {
-                for name in ["Seoul foliage", "Street LEDs", "Street lighting"] {
-                    kit.set(name, kit.material(Mat::BASE).plain_copy());
-                }
-                let c = course(input);
-                let (grove, street) = (Batch::new(&c, &kit, ""), Batch::new(&c, &kit, ""));
-                let links = changed.iter().flat_map(|c| roads.cell(*c)).filter(|id| roads[*id].is_campus());
-                for id in links.step_by(5) {
-                    campus_verge(&grove, &street, &mut vec![], &roads[id], &Ground, &floor);
-                }
-                let draws = [("grove", grove), ("street", street)].map(|(name, b)| (name, model(&b.finish(), &kit)));
-                return Value::object(draws);
-            }
-            for name in ["Street paving", "Sidewalk pavers"] {
-                kit.set(name, kit.material(Mat::BASE).plain_copy());
-            }
-            let b = Batch::new(&course(input), &kit, "");
-            let links = changed.iter().flat_map(|c| roads.cell(*c)).filter(|id| roads[*id].is_campus());
-            let list: Vec<_> = links.step_by(input["step"].num() as usize).collect();
-            for id in &list {
-                campus_surface(&b, &roads[*id], &Ground, &floor);
-            }
-            Value::object([("count", list.len().into()), ("draws", model(&b.finish(), &kit))])
-        });
     }
 }

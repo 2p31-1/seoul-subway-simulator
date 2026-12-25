@@ -184,7 +184,7 @@ fn times_settings_and_volume() {
     click(&mut ui, Act::Weather(3));
     click(&mut ui, Act::Toggle(Toggle::Roads));
     assert!(ui.prefs.weather == "snow" && !ui.prefs.roads);
-    let n = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)).unwrap();
+    let n = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Slide(Bar::Volume))).unwrap();
     let [x, y, w, h] = n.area();
     for (phase, x) in [(Phase::Down, x + w / 2.), (Phase::Move, x + w + 50.), (Phase::Up, x + w + 50.)] {
         ui.event(Event::Point { phase, id: 1, x, y: y + h / 2., touch: false });
@@ -194,7 +194,7 @@ fn times_settings_and_volume() {
     assert!(ui.open.is_none());
     assert!(ui.requests.iter().all(|r| matches!(r, Request::Prefs | Request::StartTime)));
 }
-use crate::act::Toggle;
+use crate::act::{Bar, Toggle};
 
 #[test]
 fn a_train_is_booked() {
@@ -545,53 +545,6 @@ fn repairs_give_the_same_picture_as_a_new_one() {
     same(&mut ui, "toast gone");
 }
 
-/// What the start screen costs while the map is dragged and zoomed.
-///
-///     START_REFERENCE=<folder> cargo test --release -p seoul-ui -- --ignored --nocapture whole_map_cost
-#[test]
-#[ignore = "Chromium 기준 폴더가 필요함"]
-fn whole_map_cost() {
-    let read = |path: PathBuf| std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let root = PathBuf::from(std::env::var_os("START_REFERENCE").expect("START_REFERENCE 기준 폴더"));
-    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../assets");
-    let catalog = Catalog::new(serde_json::from_slice(&read(root.join("catalog.json"))).unwrap());
-    let ground: Vec<Vec<Vec<[f64; 2]>>> = serde_json::from_slice(&read(public.join("data/seoul-map.json"))).unwrap();
-    let window = Window { width: 1440., height: 900., scale: 2. };
-    let mut ui = Interface::new(catalog, &ground, public.join("art/seoul"), Prefs::default(), window);
-    for i in 0..30 {
-        ui.frame(f64::from(i) * 16., 43200., None);
-    }
-    let point = |phase, x, y| Event::Point { phase, id: 1, x, y, touch: false };
-    let mut now = 1000.;
-    for what in ["끌기", "확대", "축소"] {
-        ui.event(point(Phase::Move, 900., 450.));
-        if what == "끌기" {
-            ui.event(point(Phase::Down, 900., 450.));
-        }
-        let (mut cpu, mut wall, mut sent) = (Vec::new(), Vec::new(), 0);
-        for i in 0..90u8 {
-            std::thread::sleep(std::time::Duration::from_millis(8));
-            now += 16.;
-            let (start, clock) = (crate::core::check::spent(), std::time::Instant::now());
-            match what {
-                "끌기" => ui.event(point(Phase::Move, 900. - 5. * f32::from(i), 450. + 2. * f32::from(i))),
-                "확대" => ui.event(Event::Wheel { x: 900., y: 450., dx: 0., dy: -12. }),
-                _ => ui.event(Event::Wheel { x: 900., y: 450., dx: 0., dy: 12. }),
-            };
-            sent += ui.frame(now, 43200., None).iter().map(|p| p.pixels.len()).sum::<usize>();
-            cpu.push(crate::core::check::spent() - start);
-            wall.push(clock.elapsed().as_secs_f64() * 1e3);
-        }
-        ui.event(point(Phase::Up, 450., 630.));
-        now += 1000.;
-        ui.frame(now, 43200., None);
-        for t in [&mut cpu, &mut wall] {
-            t.sort_by(f64::total_cmp);
-        }
-        println!("{what}: CPU 중앙 {:.1} 95% {:.1} 최대 {:.1} ms · 걸린 시간 중앙 {:.1} ms · 한 장면 {:.1} MB", cpu[45], cpu[85], cpu[89], wall[45], sent as f64 / 90e6);
-    }
-}
-
 /// A button takes the colours of a new state within 0.16 s, like
 /// `transition` in the style sheet, and again from where it is.
 #[test]
@@ -667,7 +620,7 @@ fn every_kind_of_control_has_its_keys() {
     assert!(ui.focus == Some(Focus::Query));
     key(&mut ui, Key::Escape);
     click(&mut ui, Act::Settings);
-    while has(&ui).is_none_or(|r| r.0 != Act::Volume) {
+    while has(&ui).is_none_or(|r| r.0 != Act::Slide(Bar::Volume)) {
         key(&mut ui, Key::Tab);
     }
     let volume = |ui: &mut Interface, k| {
@@ -990,11 +943,11 @@ fn the_pointer_is_one_point_wide() {
     for (d, e, on) in [(2.25, 2.25, false), (2.625, 2.625, true), (-3., 3., false), (-3.75, 3.75, true), (-3.25, -3.25, false), (-3.75, -3.75, true), (-0.5, 30., true)] {
         assert_eq!(sunny(d, e), on, "{d} {e}");
     }
-    let [x, y, w, h] = area(Act::Volume);
+    let [x, y, w, h] = area(Act::Slide(Bar::Volume));
     let middle = y + h / 2.;
     let knob = x + 1. + (w - 18.) * ui.prefs.volume;
     for (x, y, on) in [(knob - 1., 0., false), (knob - 0.75, 0., true), (knob + 15.75, 0., true), (knob + 16., 0., false), (knob + 5., -9., false), (knob + 5., -8.75, true), (knob + 5., 8., false)] {
-        assert_eq!(ui.on_knob(x, middle + y), on, "{x} {y}");
+        assert_eq!(ui.on_knob(Bar::Volume, x, middle + y), on, "{x} {y}");
     }
 }
 
@@ -1148,7 +1101,7 @@ fn clicks_around_the_controls_do_what_they_do_in_a_browser() {
 fn the_knob_of_the_volume_stays_under_a_click() {
     let mut ui = interface();
     click(&mut ui, Act::Settings);
-    let [l, t, w, h] = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)).unwrap().area();
+    let [l, t, w, h] = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Slide(Bar::Volume))).unwrap().area();
     let place = |v: f32| l + 8. + (w - 16.) * v;
     let (before, y) = (ui.prefs.volume, t + h / 2.);
     click_at(&mut ui, place(before) + 6., y);
@@ -1374,4 +1327,55 @@ fn two_fingers_on_the_map_pick_no_station() {
     ui.event(at(Phase::Down, 1, x, y));
     ui.event(at(Phase::Up, 1, x, y));
     assert_ne!((ui.pick.route, ui.pick.stop), before);
+}
+
+#[test]
+fn rain_and_snow_have_an_amount() {
+    let mut ui = interface();
+    ui.falling = |weather, percent| format!("{weather} {percent}");
+    click(&mut ui, Act::Settings);
+    let bar = |ui: &Interface| ui.tree.nodes.iter().find(|n| n.action == Some(Act::Slide(Bar::Fall))).map(|n| n.area());
+    for (weather, falls) in [(0, false), (2, true), (1, false), (3, true), (4, false)] {
+        click(&mut ui, Act::Weather(weather));
+        assert_eq!(bar(&ui).is_some(), falls, "{weather}");
+    }
+    click(&mut ui, Act::Weather(3));
+    let [x, y, w, h] = bar(&ui).unwrap();
+    click_at(&mut ui, x + w - 9., y + h / 2.);
+    assert_eq!((ui.prefs.fall, ui.prefs.volume), (100., Prefs::default().volume));
+    let told = ui.elements().into_iter().find(|e| e.label == "비와 눈의 양").unwrap();
+    assert_eq!((told.kind, &*told.value), ("range", "snow 100"));
+    // Kept while another weather hides it.
+    click(&mut ui, Act::Weather(0));
+    click(&mut ui, Act::Weather(2));
+    assert_eq!(ui.prefs.fall, 100.);
+}
+
+#[test]
+fn a_radio_that_is_off_has_no_volume() {
+    let mut ui = interface();
+    click(&mut ui, Act::Settings);
+    let bar = |ui: &Interface| ui.tree.nodes.iter().any(|n| n.action == Some(Act::Slide(Bar::Radio)));
+    assert!(bar(&ui) && ui.prefs.trains);
+    let radio = ui.all_elements().into_iter().find(|e| e.label == "열차 무전").unwrap().id;
+    ui.show(radio);
+    frame(&mut ui);
+    click(&mut ui, Act::Toggle(Toggle::Radio));
+    assert!(!bar(&ui) && !ui.prefs.radio && ui.prefs.trains);
+    ui.show(radio);
+    frame(&mut ui);
+    click(&mut ui, Act::Toggle(Toggle::Radio));
+    assert!(bar(&ui) && ui.prefs.ordered());
+    // The voice has the slider. Without both nothing is ordered.
+    let mut press = |label: &str| {
+        let id = ui.all_elements().into_iter().find(|e| e.label == label).unwrap().id;
+        ui.show(id);
+        frame(&mut ui);
+        let act = if label == "관제 음성" { Toggle::RadioVoice } else { Toggle::RadioCaptions };
+        click(&mut ui, Act::Toggle(act));
+        (bar(&ui), ui.prefs.ordered())
+    };
+    assert_eq!(press("관제 음성"), (false, true));
+    assert_eq!(press("관제 자막"), (false, false));
+    assert_eq!(press("관제 음성"), (true, true));
 }

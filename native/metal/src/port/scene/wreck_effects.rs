@@ -346,33 +346,4 @@ impl WreckEffects {
             sink.set_instance_count(id, i, list.len());
         }
     }
-    #[cfg(test)]
-    fn numbers(&self) -> Vec<Vec<f32>> {
-        self.lists.iter().map(|l| l.iter().flat_map(|i| i.columns.into_iter().flatten().chain(i.color)).collect()).collect()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course};
-    use crate::scene::derailment::tests::{Country, incident};
-
-    #[test]
-    fn sparks_and_dust_fly_like_on_the_web() {
-        check("scene/wreck-effects", |_, input| {
-            let c = course(input);
-            let mut out = vec![];
-            for r in input["runs"].list() {
-                let wreck = Wreck::new(&c, &incident(r), &Country(true));
-                let mut effects = WreckEffects::new(&wreck, c.line.train.length, c.line.train.width);
-                let eye = r["eye"].vec3();
-                for t in input["times"].nums() {
-                    effects.arrange(t, eye, 0.42);
-                    out.extend(effects.numbers().into_iter().map(Value::F32));
-                }
-            }
-            Value::List(out)
-        });
-    }
 }

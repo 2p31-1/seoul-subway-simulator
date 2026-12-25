@@ -942,7 +942,7 @@ fn pavement(b: &Batch, plan: &Plan, x: Lateral, width: f64, f: f64, line: &Along
     if !plan.single {
         let u = if plan.posts.is_none() { 2.4 } else { 1.9 };
         let (lo, hi) = line.run(-end + 1.2, end - 1.2);
-        b.sweep(Mat::RIBS, lo, hi, &[P(x(u - 0.15), f + 0.013), P(x(u + 0.15), f + 0.013)], 0xfbd484, 0.3, 3.2);
+        b.sweep(Mat::RIBS, lo, hi, &[P(x(u - 0.15), f + 0.013), P(x(u + 0.15), f + 0.013)], 0xf6ecdc, 0.3, 3.2);
         for k in [-1., 1.] {
             b.box_(Mat::BUMPS, at(k * (FOOT + 1.3)), x((0.8 + u + 0.3) / 2.), f + 0.013, u - 0.5, 0.027, 0.3, WHITE);
         }

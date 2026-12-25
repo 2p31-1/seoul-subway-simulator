@@ -28,6 +28,8 @@ pub struct Passer {
     pub alike: bool,
     /// How much of it comes through the glass of screen doors.
     pub wall: f64,
+    /// How far its doors are open, from 0 to 1.
+    pub doors: f64,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -100,8 +102,10 @@ impl Neighbours {
             let seen = follow(self.seen[i].filter(|s| s.who == *who), *who, cars, dt);
             self.seen[i] = seen;
             let passer = listen(&seen?, cars, *length, [eye, view.eye.direction()], self.velocity);
+            // Only the side of the platform opens.
+            let doors = guest.filter(|_| i == 2).map_or(0., |t| t.doors[0].max(t.doors[1]));
             let wall = ear.map_or(0., |(s, x)| s.wall(track(c, *who, cars, view, s), x, 0.));
-            Some(Passer { level: passer.level * through, wall, ..passer })
+            Some(Passer { level: passer.level * through, wall, doors, ..passer })
         })
     }
 }
@@ -174,6 +178,7 @@ fn listen(seen: &Seen, cars: &[Car], length: f64, [eye, facing]: [Vector3; 2], o
         length,
         alike: !matches!(seen.who, Who::Intercity(_)),
         wall: 0.,
+        doors: 0.,
     }
 }
 
@@ -238,9 +243,9 @@ mod tests {
             for _ in 0..4000 * 20 {
                 sim.step(0.05);
                 sim.events.clear();
-                traffic.update(&c, sim.position, sim.elapsed, None);
+                traffic.update(&c, sim.position, sim.elapsed, None, None);
                 if let Some(list) = &mut intercity {
-                    list.update(&sim.state(), &[]);
+                    list.update(&sim.state(), &[], None);
                 }
                 let p = c.frame(sim.position + c.half_train - 2.);
                 view.eye.position = v3(p.x, p.y + 2.5, p.z);
@@ -257,6 +262,12 @@ mod tests {
             println!("{key}: {:.1} s heard, largest step {jump:.2}, {best:?}", heard as f64 / 20.);
             assert!(best.level > 0.5 && heard > 100, "{key}");
             assert!(speeds.contains(&best.speed), "{key} {}", best.speed);
+            // One stands beside the listener and opens its doors.
+            let at = view.eye.position;
+            let pose = intercity::CarPose { car: 0, position: [at.x + 4., at.y, at.z], rotation: [0.; 3] };
+            let guest = intercity::Train { id: intercity::TrainId::Road(0), kind: crate::seoul::intercity_schedule::IntercityKind::Ktx, cars: vec![pose], doors: [0., 0.4] };
+            let all = neighbours.hear(&c, &view, &traffic, &[guest], sim.elapsed + 0.05, None);
+            assert!(all[2].is_some_and(|p| p.doors == 0.4) && all[..2].iter().flatten().all(|p| p.doors == 0.));
         }
     }
 }

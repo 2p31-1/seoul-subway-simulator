@@ -3,6 +3,7 @@
 use super::{
     RATE, local,
     music::{Player, Source, Tune},
+    radio::{Message, Set},
     rail::{Around, BLOCK, Event, Frame, Mixer},
 };
 
@@ -24,6 +25,10 @@ pub(super) enum Command {
     /// A spoken line, replacing the previous one.
     Speech(Tune),
     Silence(u64),
+    /// A message of the train radio, its end, and how loud the set is.
+    Radio(Message),
+    RadioStop(u64),
+    RadioLevel(f64),
     /// Stand still, silently, until released.
     Hold(bool),
 }
@@ -34,7 +39,7 @@ impl Command {
     pub(super) fn lasts(&self) -> bool {
         matches!(
             self,
-            Self::Ride(_) | Self::Layer(_) | Self::Hold(_) | Self::MusicStop(..) | Self::Silence(_)
+            Self::Ride(_) | Self::Layer(_) | Self::Hold(_) | Self::MusicStop(..) | Self::Silence(_) | Self::RadioStop(_)
         )
     }
 }
@@ -64,6 +69,9 @@ impl std::fmt::Display for Command {
             Self::MusicStop(_, seconds) => write!(f, "music-stop {seconds}"),
             Self::Speech(t) => write!(f, "speech {}", tune(t)),
             Self::Silence(_) => write!(f, "silence"),
+            Self::Radio(m) => write!(f, "radio {}", m.id),
+            Self::RadioStop(id) => write!(f, "radio-stop {id}"),
+            Self::RadioLevel(level) => write!(f, "radio-level {level}"),
             Self::Hold(on) => write!(f, "hold {on}"),
         }
     }
@@ -74,6 +82,7 @@ impl std::fmt::Display for Command {
 pub(super) enum Retired {
     Mixer(Box<Mixer>),
     Player(Player),
+    Message(Message),
 }
 
 #[derive(Default)]
@@ -83,6 +92,7 @@ pub(super) struct Engine {
     music: [Option<Player>; 2],
     /// The current line and the previous one while it fades.
     speech: [Option<Player>; 2],
+    radio: Set,
     /// Lines which began (true) or ended.
     pub spoken: Vec<(u64, bool)>,
     held: bool,
@@ -170,6 +180,12 @@ impl Engine {
                     p.stop(0.005);
                 }
             }
+            Command::Radio(message) => {
+                self.spoken.push((message.id, true));
+                self.retired.extend(self.radio.say(message).map(Retired::Message));
+            }
+            Command::RadioStop(id) => self.radio.stop(id),
+            Command::RadioLevel(level) => self.radio.set_level(level),
             Command::Hold(held) => self.held = held,
         }
     }
@@ -190,18 +206,20 @@ impl Engine {
                 mixer.render(left, right);
             }
             self.motor_layer(left, right, bank);
-            for slot in &mut self.music {
-                if slot.as_mut().is_some_and(|p| !p.mix(left, right)) {
-                    self.retired.extend(slot.take().map(Retired::Player));
+            if self.radio.duck == 0. {
+                self.address(left, right);
+            } else {
+                // In the cab the PA makes room for the control room.
+                let (mut l, mut r) = ([0.; BLOCK], [0.; BLOCK]);
+                self.address(&mut l[..n], &mut r[..n]);
+                let level = 1. - self.radio.duck as f32;
+                for (out, x) in left.iter_mut().zip(&l).chain(right.iter_mut().zip(&r)) {
+                    *out += level * x;
                 }
             }
-            for slot in &mut self.speech {
-                if slot.as_mut().is_some_and(|p| !p.mix(left, right))
-                    && let Some(line) = slot.take()
-                {
-                    self.spoken.push((line.id(), false));
-                    self.retired.push(Retired::Player(line));
-                }
+            if let Some(message) = self.radio.mix(left, right) {
+                self.spoken.push((message.id, false));
+                self.retired.push(Retired::Message(message));
             }
             // The web game cuts the peaks off, and has no boom under them.
             let peak: fn(f32) -> f32 =
@@ -212,6 +230,23 @@ impl Engine {
                 self.hush += (target - self.hush).clamp(-STEP, STEP);
                 pair[0] = peak(l * (1. - self.hush));
                 pair[1] = peak(r * (1. - self.hush));
+            }
+        }
+    }
+
+    /// The PA of the train.
+    fn address(&mut self, left: &mut [f32], right: &mut [f32]) {
+        for slot in &mut self.music {
+            if slot.as_mut().is_some_and(|p| !p.mix(left, right)) {
+                self.retired.extend(slot.take().map(Retired::Player));
+            }
+        }
+        for slot in &mut self.speech {
+            if slot.as_mut().is_some_and(|p| !p.mix(left, right))
+                && let Some(line) = slot.take()
+            {
+                self.spoken.push((line.id(), false));
+                self.retired.push(Retired::Player(line));
             }
         }
     }

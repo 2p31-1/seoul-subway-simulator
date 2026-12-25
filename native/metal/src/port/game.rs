@@ -4,6 +4,7 @@
 //!
 //! The Tokyo edition's live trains and re-spotting are not ported.
 use crate::course::Course;
+use crate::drive::wiper::Speed;
 use crate::js;
 use crate::lines::Journey;
 use crate::scene::flight::{FlightKey, FlightMode};
@@ -42,6 +43,29 @@ pub trait Scene {
     fn turn_head(&mut self, left: f64, up: f64);
     fn zoom(&mut self, amount: f64);
     fn walk(&mut self, forward: f64, across: f64);
+    /// The viewer is in a saloon with a floor to walk on.
+    fn walkable(&self) -> bool {
+        false
+    }
+    /// Walk through the car for `dt` seconds, `forward` and `right` from -1
+    /// to 1.
+    fn stroll(&mut self, dt: f64, forward: f64, right: f64) {
+        self.walk((0. - forward) * dt * 1.57, right * dt);
+    }
+    /// Sit down on a seat nearby or stand up from it. `None` leaves that to
+    /// `passenger_choice`, false means there is no empty one.
+    fn settle(&mut self) -> Option<bool> {
+        None
+    }
+    /// Where in the car the passenger has walked to, to go on from later.
+    fn whereabouts(&self) -> Option<[f64; 2]> {
+        None
+    }
+    fn put(&mut self, _at: [f64; 2]) {}
+    /// The wiper switch, after turning it one position on if `turn`.
+    fn wiper(&mut self, _turn: bool) -> Speed {
+        Speed::Off
+    }
     /// `now` is in ms, `unloading` the seconds since the end of the trip.
     fn render(&mut self, sim: &Simulation, preferences: &Preferences, now: f64, unloading: f64);
     /// Derail the train if it touches another.
@@ -74,6 +98,8 @@ pub enum Key {
     Comma,
     Period,
     Slash,
+    Semicolon,
+    Quote,
     BracketLeft,
     BracketRight,
     Backslash,
@@ -103,6 +129,8 @@ impl Key {
             "Comma" => Self::Comma,
             "Period" => Self::Period,
             "Slash" => Self::Slash,
+            "Semicolon" => Self::Semicolon,
+            "Quote" => Self::Quote,
             "BracketLeft" => Self::BracketLeft,
             "BracketRight" => Self::BracketRight,
             "Backslash" => Self::Backslash,
@@ -161,6 +189,7 @@ impl Key {
             Self::Letter(b'T') => Action::Speed,
             Self::Letter(b'L') => Action::Line,
             Self::Letter(b'G') => Action::Chart,
+            Self::Semicolon => Action::Wiper,
             _ => return None,
         })
     }
@@ -208,12 +237,15 @@ pub enum Action {
     DoorAuto,
     Headlight,
     Foglight,
+    Wiper,
     Coast,
     Emergency,
     Door,
     /// Back to some seconds before the derailment, or on to its end.
     Rewind,
     Skip,
+    /// Repeat the order of the control room.
+    Answer,
 }
 impl Action {
     /// From the `data-act` of a button.
@@ -242,6 +274,7 @@ impl Action {
             "ato" => Self::Ato,
             "switch-power" => Self::SwitchPower,
             "switch-signal" => Self::SwitchSignal,
+            "answer" => Self::Answer,
             "regen" => Self::Regen,
             "forward" => Self::Forward,
             "direction-neutral" => Self::DirectionNeutral,
@@ -249,6 +282,7 @@ impl Action {
             "door-auto" => Self::DoorAuto,
             "headlight" => Self::Headlight,
             "foglight" => Self::Foglight,
+            "wiper" => Self::Wiper,
             "neutral" => Self::Coast,
             "emergency" => Self::Emergency,
             "door" => Self::Door,
@@ -386,6 +420,10 @@ impl Game {
         let booked = sim.plan.service.as_ref().map(|s| s.start);
         sim.environment_start = environmental_start(&preferences, 0., wall, booked);
         sim.driver_assist = preferences.assist;
+        sim.set_fall(preferences.falling());
+        sim.set_signals(preferences.trains);
+        sim.set_radio(preferences.radio, preferences.falling());
+        sim.set_incidents(preferences.incidents);
         Ok(Self {
             settings_key: environment_key(&preferences),
             time_key: time_key(&preferences),
@@ -417,6 +455,12 @@ impl Game {
     /// which time of day is set, as in the saved trip.
     pub fn resume_from(&mut self, saved: &Saved, clock: &str, wall: f64) -> Result<(), Unfit> {
         self.sim.resume(saved, clock, &self.preferences, wall)?;
+        self.sim.adhesion = None;
+        self.sim.set_fall(self.preferences.falling());
+        (self.sim.signals, self.sim.radio) = (None, None);
+        self.sim.set_signals(self.preferences.trains);
+        self.sim.set_radio(self.preferences.radio, self.preferences.falling());
+        self.sim.set_incidents(self.preferences.incidents);
         self.look = Some(saved.look);
         Ok(())
     }
@@ -431,6 +475,7 @@ impl Game {
         self.sim.environment_start = previous.environment_start;
         self.sim.elapsed = previous.elapsed;
         self.sim.continue_at_station(previous);
+        (self.sim.adhesion, self.sim.flats) = (previous.adhesion.clone(), previous.flats);
     }
     pub fn begin(&mut self, scene: &mut impl Scene, now: f64) {
         self.stage = Stage::On;
@@ -441,6 +486,9 @@ impl Game {
         self.view(scene, look.view);
         if matches!(look.view, View::Passenger | View::Window) {
             scene.passenger_choice(&self.sim, look.car, look.sitting);
+            if let Some(at) = look.at {
+                scene.put(at);
+            }
             self.show_view(scene);
         }
         self.pause(scene, false);
@@ -452,7 +500,7 @@ impl Game {
             return;
         }
         self.kept = self.last;
-        self.effects.push(Effect::Keep(Look { view: scene.mode(), car: scene.car(), sitting: scene.sitting() }, None));
+        self.effects.push(Effect::Keep(Look { view: scene.mode(), car: scene.car(), sitting: scene.sitting(), at: scene.whereabouts() }, None));
     }
     /// What to do since the last call.
     pub fn effects(&mut self) -> std::vec::Drain<'_, Effect> {
@@ -515,9 +563,9 @@ impl Game {
         scene.track_mouse(js::min(0.1, dt), looking);
         if scene.mode().flight().is_some() {
             self.step_flight(scene, dt);
-        } else if !self.keys.is_empty() {
-            let n = |letter| self.held(Key::Letter(letter));
-            scene.walk((n(b'S') - n(b'W')) * dt * 1.57, (n(b'D') - n(b'A')) * dt);
+        } else if !self.keys.is_empty() || scene.walkable() && !self.flight_touches.is_empty() {
+            let [forward, right] = self.steps(scene);
+            self.stroll(scene, dt, forward, right);
         }
         let phase = self.sim.phase;
         self.remember();
@@ -557,7 +605,7 @@ impl Game {
                     if let Some(to) = self.before(self.sim.elapsed) {
                         let mut to = self.past[to].clone();
                         to.notch = 0;
-                        let look = Look { view: View::Cab, car: 0, sitting: false };
+                        let look = Look { view: View::Cab, car: 0, sitting: false, at: None };
                         self.effects.push(Effect::Keep(look, Some(to.into())));
                     }
                 }
@@ -601,6 +649,10 @@ impl Game {
             return self.effects.push(Effect::Restart(self.sim.mode, self.sim.plan.clone()));
         };
         self.sim = to;
+        self.sim.set_fall(self.preferences.falling());
+        self.sim.set_signals(self.preferences.trains);
+        self.sim.set_radio(self.preferences.radio, self.preferences.falling());
+        self.sim.set_incidents(self.preferences.incidents);
         self.sim.notch = 0;
         (self.after, self.rate) = (0., 1.);
         scene.restore();
@@ -633,6 +685,37 @@ impl Game {
     }
     fn held(&self, key: Key) -> f64 {
         if self.keys.contains(&key) { 1. } else { 0. }
+    }
+    fn stroll(&mut self, scene: &mut impl Scene, dt: f64, forward: f64, right: f64) {
+        let before = (scene.mode(), scene.car());
+        scene.stroll(dt, forward, right);
+        // Through to the next car, or out onto a platform.
+        if (scene.mode(), scene.car()) != before {
+            if !scene.walkable() {
+                // Outside the arrows turn the head. Whoever still holds one
+                // walked by it.
+                self.keys.retain(|k| !matches!(k, Key::Up | Key::Down));
+            }
+            self.show_view(scene);
+        }
+    }
+    /// Which way the passenger walks: forward and to the right.
+    fn steps(&self, scene: &impl Scene) -> [f64; 2] {
+        let n = |letter| self.held(Key::Letter(letter));
+        let (mut forward, mut right) = (n(b'W') - n(b'S'), n(b'D') - n(b'A'));
+        if self.strolls_by_arrows(scene) {
+            forward += self.held(Key::Up) - self.held(Key::Down);
+        }
+        let held = self.flight_touches.iter().fold(Controls::default(), |a, t| a.and(t.1));
+        let axis = |a: bool, b: bool| f64::from(u8::from(a)) - f64::from(u8::from(b));
+        forward += axis(held.forward, held.back);
+        right += axis(held.right, held.left);
+        [forward.clamp(-1., 1.), right.clamp(-1., 1.)]
+    }
+    /// The letters drive the train, so somebody in the saloon walks with the
+    /// arrows then.
+    fn strolls_by_arrows(&self, scene: &impl Scene) -> bool {
+        self.sim.mode == Mode::Drive && scene.walkable()
     }
     fn flight_controls(&self, scene: &impl Scene) -> Controls {
         let held = self.keys.iter().filter_map(|k| flight_key(scene, *k)).map(Controls::from);
@@ -685,7 +768,7 @@ impl Game {
     fn adjust_view(&self, scene: &mut impl Scene, dt: f64, only: Option<Key>) {
         let held = |k: Key| only.map_or_else(|| self.held(k), |only| if only == k { 1. } else { 0. });
         let x = held(Key::Left) - held(Key::Right);
-        let y = held(Key::Up) - held(Key::Down);
+        let y = if self.strolls_by_arrows(scene) { 0. } else { held(Key::Up) - held(Key::Down) };
         if x != 0. || y != 0. {
             scene.turn_head(x * 0.91 * dt, y * 0.68 * dt);
         }
@@ -869,6 +952,15 @@ impl Game {
                     Action::NextCar => scene.car() + 1,
                     _ => scene.car(),
                 };
+                if action == Action::Seat
+                    && let Some(done) = scene.settle()
+                {
+                    if !done {
+                        self.toast("가까운 빈자리가 없습니다.", 1200.);
+                    }
+                    self.show_view(scene);
+                    return self.effects.push(Effect::Refresh);
+                }
                 let sitting = scene.sitting() != (action == Action::Seat);
                 scene.passenger_choice(s, car, sitting);
                 self.show_view(scene);
@@ -897,6 +989,11 @@ impl Game {
             Action::SwitchPower => s.switch_power(),
             Action::SwitchSignal => s.switch_signal(),
             Action::Regen => s.toggle_regen(),
+            Action::Answer => {
+                if !s.answer_radio() {
+                    return;
+                }
+            }
             Action::Forward => return self.select_direction(Reverser::Forward),
             Action::DirectionNeutral => return self.select_direction(Reverser::Neutral),
             Action::Reverse => return self.select_direction(Reverser::Reverse),
@@ -910,6 +1007,10 @@ impl Game {
                 s.foglight = !s.foglight;
                 let text = if s.foglight { "안개등 켜짐" } else { "안개등 꺼짐" };
                 self.toast(text, 1200.);
+            }
+            Action::Wiper => {
+                let speed = scene.wiper(true);
+                self.toast(format!("와이퍼 {}", speed.name()), 1200.);
             }
             Action::Coast => s.set_notch(0),
             Action::Emergency => s.set_notch(-9),
@@ -996,10 +1097,12 @@ impl Game {
                 }
                 return;
             }
+            Key::Enter if !repeat => return self.act(scene, Action::Answer),
             Key::Letter(b'U') if !repeat => return self.act(scene, Action::Headlight),
             Key::Letter(b'O') if !repeat => return self.act(scene, Action::Foglight),
             Key::Up | Key::Down if repeat => return,
-            Key::Up | Key::Down if !shift && drive => return self.move_direction(key == Key::Up),
+            Key::Up | Key::Down if !shift && drive && !scene.walkable() => return self.move_direction(key == Key::Up),
+            Key::Letter(b'E') if scene.walkable() && !repeat => return self.act(scene, Action::Seat),
             Key::Up
             | Key::Down
             | Key::Left
@@ -1095,7 +1198,7 @@ impl Game {
     }
     /// Hold a button of the flight controls until `pointer_up`.
     pub fn press_flight(&mut self, scene: &impl Scene, pointer: u64, key: FlightKey) {
-        if self.stage == Stage::On && scene.mode().flight().is_some() {
+        if self.stage == Stage::On && (scene.mode().flight().is_some() || scene.walkable()) {
             self.flight_touches.retain(|t| t.0 != pointer);
             self.flight_touches.push((pointer, key.into()));
             self.press_flight_key(key);
@@ -1133,6 +1236,11 @@ impl Game {
     }
     /// The same button used without a pointer.
     pub fn click_flight(&mut self, scene: &mut impl Scene, key: FlightKey) {
+        if self.stage == Stage::On && scene.walkable() {
+            let held = Controls::from(key);
+            let axis = |a: bool, b: bool| f64::from(u8::from(a)) - f64::from(u8::from(b));
+            return self.stroll(scene, 0.16, axis(held.forward, held.back), axis(held.right, held.left));
+        }
         if self.stage == Stage::On && scene.mode().flight().is_some() {
             self.move_flight(scene, 0.16, key.into());
         }
@@ -1214,6 +1322,10 @@ impl Game {
         }
         self.effects.push(Effect::ResetFps);
         self.sim.driver_assist = self.preferences.assist;
+        self.sim.set_fall(self.preferences.falling());
+        self.sim.set_signals(self.preferences.trains);
+        self.sim.set_radio(self.preferences.radio, self.preferences.falling());
+        self.sim.set_incidents(self.preferences.incidents);
         if matches!(self.stage, Stage::Pause | Stage::Finish) {
             self.effects.push(Effect::Pause { end: self.stage == Stage::Finish });
         }
@@ -1249,12 +1361,6 @@ fn sprinting(scene: &impl Scene, flight: Option<FlightKey>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::derailment::Cause;
-    use crate::seoul::environment::{Quality, Weather};
-    use crate::seoul::tests::truth;
-    use crate::simulation::tests::{journey, mode, name};
-    use crate::train::handle_layout::HandleLayout;
 
     #[test]
     fn the_drone_keeps_its_own_keys_and_a_person_has_jump_crouch_and_run() {
@@ -1268,298 +1374,4 @@ mod tests {
         }
     }
 
-    const NAMES: [&str; 11] = ["cab", "passenger", "window", "exterior", "front", "drone", "free", "glide", "side", "top", "scene"];
-    fn all_views() -> impl Iterator<Item = View> {
-        VIEWS.into_iter().chain([View::Side, View::Top, View::Scene])
-    }
-    fn view(v: &Value) -> View {
-        all_views().collect::<Vec<_>>()[NAMES.iter().position(|n| *n == v.text()).unwrap()]
-    }
-    fn view_name(v: View) -> Value {
-        NAMES[all_views().position(|w| w == v).unwrap()].into()
-    }
-    fn notch(v: &Value) -> NotchAction {
-        match v.text() {
-            "power" => NotchAction::Power,
-            "brake" => NotchAction::Brake,
-            "masterUp" => NotchAction::MasterUp,
-            "masterDown" => NotchAction::MasterDown,
-            "center" => NotchAction::Center,
-            "releaseBrake" => NotchAction::ReleaseBrake,
-            "applyBrake" => NotchAction::ApplyBrake,
-            other => panic!("{other}"),
-        }
-    }
-    fn flight(v: &Value) -> Option<FlightKey> {
-        Some(match v.text() {
-            "forward" => FlightKey::Forward,
-            "back" => FlightKey::Back,
-            "left" => FlightKey::Left,
-            "right" => FlightKey::Right,
-            "up" => FlightKey::Up,
-            "down" => FlightKey::Down,
-            "fast" => FlightKey::Fast,
-            "crouch" => FlightKey::Crouch,
-            _ => return None,
-        })
-    }
-
-    /// Writes down the calls, like the double in the case file.
-    struct Recorder {
-        tick: usize,
-        mode: View,
-        car: usize,
-        sitting: bool,
-        contact: bool,
-        calls: Vec<Value>,
-    }
-    impl Recorder {
-        fn call<const N: usize>(&mut self, name: &str, args: [Value; N]) {
-            self.calls.push(Value::List([vec![self.tick.into(), name.into()], args.to_vec()].concat()));
-        }
-    }
-    impl Scene for Recorder {
-        fn mode(&self) -> View {
-            self.mode
-        }
-        fn car(&self) -> usize {
-            self.car
-        }
-        fn sitting(&self) -> bool {
-            self.sitting
-        }
-        fn switch_to(&mut self, _: &Simulation, mode: View) {
-            self.call("switchTo", [view_name(mode)]);
-            (self.mode, self.sitting) = (mode, false);
-        }
-        fn reset(&mut self, _: &Simulation) {
-            self.call("reset", []);
-        }
-        fn passenger_choice(&mut self, _: &Simulation, car: usize, sitting: bool) {
-            (self.car, self.sitting) = (car.min(9), sitting);
-            self.call("passengerChoice", [self.car.into(), sitting.into()]);
-            if self.mode == View::Window && sitting {
-                self.mode = View::Passenger;
-            }
-        }
-        fn focus_dispatch(&mut self, _: &Simulation) {
-            self.call("focusDispatch", []);
-        }
-        fn follow_mouse(&mut self, x: f64, y: f64) {
-            self.call("followMouse", [x.into(), y.into()]);
-        }
-        fn release_mouse(&mut self) {
-            self.call("releaseMouse", []);
-        }
-        fn track_mouse(&mut self, dt: f64, enabled: bool) {
-            self.call("trackMouse", [dt.into(), enabled.into()]);
-        }
-        fn move_flight(&mut self, dt: f64, held: Controls) {
-            let [a, b, c, d, e, f, g, h] = held.list().map(Value::from);
-            self.call("moveFlight", [dt.into(), a, b, c, d, e, f, g, h]);
-            // Stands for a double jump, which changes the view.
-            if self.mode != View::Drone && held.up && held.left {
-                self.mode = if self.mode == View::Free { View::Glide } else { View::Free };
-            }
-        }
-        fn move_cab(&mut self, metres: f64) {
-            self.call("moveCab", [metres.into()]);
-        }
-        fn turn_head(&mut self, left: f64, up: f64) {
-            self.call("turnHead", [left.into(), up.into()]);
-        }
-        fn zoom(&mut self, amount: f64) {
-            self.call("zoom", [amount.into()]);
-        }
-        fn walk(&mut self, forward: f64, across: f64) {
-            self.call("walk", [forward.into(), across.into()]);
-        }
-        fn render(&mut self, _: &Simulation, _: &Preferences, now: f64, unloading: f64) {
-            self.call("render", [now.into(), unloading.into()]);
-        }
-        fn check_contact(&mut self, sim: &mut Simulation) {
-            self.call("checkContact", []);
-            if std::mem::take(&mut self.contact) {
-                sim.derail(Cause::Collision, 1, -1.);
-            }
-        }
-        fn crash(&mut self, sim: &mut Simulation) {
-            self.call("crash", []);
-            if let Some(d) = &mut sim.derailment {
-                d.duration = 6.4;
-            }
-        }
-        fn restore(&mut self) {
-            self.call("restore", []);
-        }
-        fn update_settings(&mut self) {
-            self.call("updateSettings", []);
-        }
-    }
-
-    fn change(mut p: Preferences, v: &Value) -> Preferences {
-        for (key, v) in v.entries() {
-            match key.as_str() {
-                "assist" => p.assist = v.bool(),
-                "passengers" => p.passengers = v.bool(),
-                "mouseLook" => p.mouse_look = v.bool(),
-                "time" => p.time = v.text().into(),
-                "weather" => p.weather = Weather::parse(v.text()).unwrap(),
-                "quality" => p.quality = [Quality::Auto, Quality::High, Quality::Low].into_iter().find(|q| q.key() == v.text()).unwrap(),
-                "light" => {
-                    p.light = match v.text() {
-                        "day" => Some(LightMode::Day),
-                        "dusk" => Some(LightMode::Dusk),
-                        "night" => Some(LightMode::Night),
-                        _ => None,
-                    }
-                }
-                other => panic!("{other}"),
-            }
-        }
-        p
-    }
-    fn perform(game: &mut Game, scene: &mut Recorder, input: &Value, wall: f64) {
-        let pointer = || input[1].num() as u64;
-        match input[0].text() {
-            "key" => {
-                let [repeat, shift, control] = [2, 3, 4].map(|i| input[i].bool());
-                if let Some(key) = Key::parse(input[1].text()) {
-                    // The web has no debug mode. Its F3 is the same with Shift.
-                    let shift = shift && key != Key::F3;
-                    game.key(scene, KeyPress { key, repeat, shift, control, command: false });
-                }
-            }
-            "up" => {
-                if let Some(key) = Key::parse(input[1].text()) {
-                    game.key_up(key);
-                }
-            }
-            "act" => game.act(scene, Action::parse(input[1].text()).unwrap()),
-            "view" => game.choose_view(scene, view(&input[1])),
-            "press" => game.press_notch(scene, pointer(), notch(&input[2])),
-            "tap" => game.step_handle(scene, notch(&input[1])),
-            "flight" => game.press_flight(scene, pointer(), flight(&input[2]).unwrap()),
-            "steer" => game.steer_flight(pointer(), input[2].num(), input[3].num(), [0., 50., 50., 100.], [50., 100., 100., 150.]),
-            "click flight" => match flight(&input[1]) {
-                Some(key) => game.click_flight(scene, key),
-                None => game.reset_flight(scene),
-            },
-            "pointer up" => game.pointer_up(pointer()),
-            "mouse" => {
-                // Where the page puts the pointer, in its units.
-                let at = |v: f64, half: f64| (v * half + half) * 2. / (half * 2.) - 1.;
-                game.follow_mouse(scene, at(input[1].num(), 100.), at(input[2].num(), 50.));
-            }
-            "blur" => game.blur(scene),
-            "lever" => game.set_handle(scene, input[1].num() as i32),
-            "lever press" => game.press_lever(scene, notch(&input[1])),
-            "lever release" => game.release_lever(),
-            "away" => game.auto_pause(scene),
-            "from map" => game.from_map(),
-            "settings" => game.apply_settings(scene, change(game.preferences.clone(), &input[1]), wall),
-            "contact" => scene.contact = true,
-            other => panic!("{other}"),
-        }
-    }
-    fn effect(e: Effect) -> Option<Vec<Value>> {
-        Some(match e {
-            Effect::Event(e, at) => vec!["event".into(), name(e).into(), at.into()],
-            Effect::Refresh => vec!["refresh".into()],
-            Effect::Mix => vec!["mix".into()],
-            Effect::View { mode, car, sitting } => vec!["view".into(), view_name(mode), car.into(), sitting.into()],
-            Effect::Mode => vec!["mode".into()],
-            Effect::Hidden(on) => vec!["hidden".into(), on.into()],
-            Effect::ResetFps => vec!["resetFps".into()],
-            Effect::Fps => vec!["fps".into()],
-            Effect::ReleaseTouch => vec!["releaseTouch".into()],
-            Effect::Haptic(n) => vec!["haptic".into(), n.into()],
-            Effect::Toast(text, ms) => vec!["toast".into(), (&*text).into(), ms.into()],
-            Effect::Save => vec!["save".into()],
-            Effect::Branch => vec!["branch".into()],
-            Effect::Pause { end } => vec!["pause".into(), end.into()],
-            Effect::Route => vec!["route".into()],
-            Effect::Incident { end } => vec!["incident".into(), end.into()],
-            Effect::Rewind(at) => vec!["rewind".into(), at.into()],
-            Effect::Chart(d) => vec!["chart".into(), d.into()],
-            Effect::Restart(mode, plan) => {
-                let mode = if mode == Mode::Ride { "ride" } else { "drive" };
-                vec!["restart".into(), mode.into(), plan.start.into(), plan.dir.into(), plan.service.is_some().into()]
-            }
-            Effect::Keep(look, sim) => {
-                let at = sim.map_or(-1., |s| s.elapsed);
-                vec!["keep".into(), at.into(), view_name(look.view), look.car.into(), look.sitting.into()]
-            }
-            Effect::Forget => vec!["forget".into()],
-            Effect::Back => vec!["back".into()],
-            Effect::Help => vec!["help".into()],
-            Effect::Settings => vec!["settings".into()],
-            Effect::Full => vec!["full".into()],
-            Effect::Sound => vec!["sound".into()],
-            // The web changes these elements of the page itself.
-            Effect::Dispatch | Effect::Resume => return None,
-        })
-    }
-
-    fn play(input: &Value) -> Value {
-        let (course, plan) = journey(input);
-        let (mode, wall, begin) = (mode(&input["mode"]), input["wall"].num(), input["begin"].num());
-        let mut game = Game::new(course, plan, mode, Preferences::default(), wall + begin).unwrap();
-        let view = Game::first_view(mode);
-        let mut scene = Recorder { tick: 0, mode: view, car: 0, sitting: false, contact: false, calls: vec![] };
-        let (mut asked, mut rows) = (vec![], vec![]);
-        game.begin(&mut scene, begin);
-        let mut take = |game: &mut Game, tick: usize| {
-            let rows = game.effects().filter_map(effect);
-            asked.extend(rows.map(|row| Value::List([vec![tick.into()], row].concat())));
-        };
-        take(&mut game, 0);
-        for (i, step) in input["steps"].list().iter().enumerate() {
-            let tick = i + 1;
-            scene.tick = tick;
-            let when = step[0].num();
-            game.tick(&mut scene, when);
-            for input in step[2].list() {
-                perform(&mut game, &mut scene, input, wall + when);
-            }
-            game.frame(&mut scene, step[1].num());
-            take(&mut game, tick);
-            if tick % 6 == 0 {
-                let (s, p) = (&game.sim, &game.preferences);
-                rows.extend([
-                    s.position,
-                    s.speed,
-                    s.notch as f64,
-                    s.phase as u8 as f64,
-                    truth(s.mode == Mode::Drive),
-                    s.elapsed,
-                    s.reverser as i32 as f64,
-                    s.environment_start,
-                    truth(s.driver_assist),
-                    truth(s.headlight),
-                    truth(s.foglight),
-                    game.stage as u8 as f64,
-                    game.rate,
-                    truth(game.hidden),
-                    truth(p.fps),
-                    truth(p.mouse_look),
-                ]);
-            }
-        }
-        Value::object([("calls", Value::List(scene.calls)), ("asked", Value::List(asked)), ("rows", Value::F64(rows))])
-    }
-
-    #[test]
-    fn same_as_web() {
-        check("game", |case, input| {
-            if case != "notches" {
-                return play(input);
-            }
-            let next = |q: &Value| {
-                let layout = if q[2].text() == "twin" { HandleLayout::Twin } else { HandleLayout::Single };
-                next_notch(q[0].num() as i32, notch(&q[1]), layout)
-            };
-            Value::List(input.list().iter().map(|q| next(q).into()).collect())
-        });
-    }
 }

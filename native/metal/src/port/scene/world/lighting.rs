@@ -1,5 +1,6 @@
 //! The lighting half of `RailWorld`: lamps, sky, fog and grading.
 use super::view::{Motion, View};
+use crate::scene::mountain_tunnel::without_lamps;
 use crate::material::WEB_LOOK;
 use crate::course::{Course, Platform};
 use crate::js::{self, PI};
@@ -36,6 +37,14 @@ struct Palette {
     /// Seoul's platform tubes are all daylight white.
     daylight: Color,
 }
+/// How thick the air of the tunnels is, and how much of that goes in a station.
+/// Cab footage of lines 2, 4, 9, the Sillim Line and GTX-A shows the row of
+/// wall lamps running on to the vanishing point (gPu-4oOsXZc 756 s, te6Zs1Dt26g
+/// 516 s, SkpbnbSmwIE 108 s), with the walls between them fading slowly. The old
+/// value left 5 % of anything 100 m ahead, this one 82 %, and 4 % at 400 m.
+/// Estimates. `stream.rs` builds the track as far as this lets one see.
+const TUNNEL_AIR: [f64; 2] = if WEB_LOOK { [0.0175, 0.0057] } else { [0.0045, 0.0012] };
+
 static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
     let hex = |c: u32| *Color::default().set_hex(c.into());
     Palette {
@@ -324,9 +333,13 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     // walls and the white ceilings as bright as the floor or brighter. Tubes
     // light in all directions, so most of their light is counted as scattered.
     let (scattered, overhead) = if WEB_LOOK { (0.95, 0.86) } else { (1.45, 0.3) };
+    // In 40 photographs of ticket halls the ceiling is a little darker than the
+    // floor (medians 0.49 and 0.53). The hall is wide and its fittings shine down,
+    // so less light comes back up than on a platform.
+    let returned = if WEB_LOOK || !korea { 0. } else { 0.38 * inside };
     let ambient = Ambient {
         sky: palette.sky_light,
-        ground: *palette.ground_light.clone().lerp(palette.pale_floor, js::max(fittings, room)),
+        ground: *palette.ground_light.clone().lerp(palette.pale_floor, js::max(fittings, room)).multiply_scalar(1. - returned),
         intensity: mix(
             0.091 + mix(0.58, scattered, fittings) * interior + if surface { 1.15 } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
             1.25,
@@ -365,15 +378,20 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     };
     let Lamps { headlight, foglight } = lamps;
     let (position, target) = aimed(head + 0.33, head + 29., 2.6, 1.35);
+    // The beam of the real trains still shows the walls far ahead. It is as strong
+    // as before 8 m from the lamp and twice as strong at 100 m.
+    let decay = if WEB_LOOK { 1.23 } else { 0.95 };
+    let reach = js::pow(8., decay - 1.23);
     let lamp = Spot {
         color: palette.lamp,
-        intensity: if headlight { mix(132. - 74. * station, if night { 124. } else { 8. }, outside) } else { 0. },
+        intensity: if headlight { reach * mix(132. - 74. * station, if night { 124. } else { 8. }, outside) } else { 0. },
         position,
         target,
-        distance: 147.,
+        // The cone is cut off where little of it is left.
+        distance: if WEB_LOOK { 147. } else { 260. },
         angle: 0.38,
         penumbra: 0.64,
-        decay: 1.23,
+        decay,
     };
     // Reuse the lower, wider cone for warm, short-range fog illumination.
     // Keeping the number of lights constant avoids a shader rebuild.
@@ -413,7 +431,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         };
         let pos = c.place(dist, x * c.layout_sign(dist), height);
         let fixture = if c.tunnel(dist) {
-            1.
+            if !in_station && without_lamps(c, dist) { 0. } else { 1. }
         } else if roof > 0.2 {
             0.8 * roof
         } else if !seoul {
@@ -452,7 +470,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         (false, true) => 0.0045,
         (false, false) => 0.00116,
     };
-    let mut density = mix(0.0175 - 0.0057 * station, haze, outside);
+    let mut density = mix(TUNNEL_AIR[0] - TUNNEL_AIR[1] * station, haze, outside);
     if atrium != 0. {
         // Haze in the open strips would light up the depth of the tunnels.
         density = mix(density, mix(0.0034, 0.00008, open), atrium);
@@ -499,7 +517,7 @@ impl Lighting {
             intensity: beam.map_or(0., |b| b.intensity),
             position: beam.map_or(Vector3::default(), |b| at(b.position)),
             target: beam.map_or(Vector3::default(), |b| at(b.target)),
-            distance: 96.,
+            distance: if WEB_LOOK { 96. } else { 200. },
             angle: 0.42,
             penumbra: 0.8,
             decay: 1.42,

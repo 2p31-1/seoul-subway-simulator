@@ -164,6 +164,14 @@ const LINKS: &[Link] = &[
 // over 921806374 and their flare into Ttukseom-ro 1491915091 / 1395426736.
 // Correct the default 17 m width and align both decks with the west bank
 // of the simulated Kc pair. Neighbouring chains share their shifted nodes.
+/// How far west the upper road moves at each easting so that its axis falls
+/// within a metre of that of the lower one. The map draws them side by side.
+/// Both have two lanes in a box 9.9 m wide (Dumugae Bridge, Seoul's 2017
+/// inspection, opengov.seoul.go.kr/public/14410138).
+const UPPER: [[f64; 2]; 12] = [
+    [2979., 0.], [3000., 3.], [3021., 4.65], [3051., 4.05], [3089., 3.6], [3127., 3.75],
+    [3166., 3.], [3204., 2.45], [3242., 2.7], [3281., 2.65], [3320., 2.7], [3363., 2.8],
+];
 fn oksu_approach(row: &Road) -> Option<Road> {
     let &Road { x, z, u, v, salt: id, .. } = row;
     let upper = id == 5232. || id == 1077.;
@@ -172,8 +180,18 @@ fn oksu_approach(row: &Road) -> Option<Road> {
     }
     let shift = |x: f64, z: f64| {
         if upper {
-            let a = 5.4 * smoothstep(2979., 3034., x) + 6.248 * smoothstep(3260., 3363., x);
-            let dx = (a + 2.31 * smoothstep(3363., 3385., x)) * (1. - smoothstep(3385., 3449., x));
+            // Directly above the lower road as far as the east end of the box,
+            // where the two part before their levels meet.
+            let n = UPPER.windows(2).position(|k| x <= k[1][0]);
+            let a = match n {
+                _ if x <= UPPER[0][0] => 0.,
+                Some(n) => {
+                    let ([p, q], [r, s]) = (UPPER[n], UPPER[n + 1]);
+                    q + (s - q) * (x - p) / (r - p)
+                }
+                None => UPPER[UPPER.len() - 1][1],
+            };
+            let dx = (a + 11.158 * smoothstep(3363., 3385., x)) * (1. - smoothstep(3385., 3449., x));
             return [x - dx, z - dx * 0.5];
         }
         // Keep the two one-way roads apart in front of Hannam station.
@@ -203,6 +221,15 @@ pub fn oksu_approach_roads(roads: &mut RoadNetwork) {
         for j in 11..=16 {
             roads.edit((i, j), |r| oksu_approach(r).map_or(Edit::Keep, |r| Edit::Replace(Box::new(r))));
         }
+    }
+    // Dongho-ro climbs beside Line 3 to the north of Oksu, its middle some 9 m
+    // from that of the tracks. The 17 m of five lanes reached over the rails.
+    // Three lanes are an estimate: what fits between the two.
+    for cell in [(13, 9), (13, 10)] {
+        roads.edit(cell, |r| match r.salt == 1884. && r.width == 17. && r.z + r.v < 5210. {
+            true => Edit::Replace(Box::new(Road { width: 10., forward: 3., ..r.clone() })),
+            false => Edit::Keep,
+        });
     }
 }
 
@@ -523,58 +550,5 @@ pub fn seobinggo_underpass(b: &Batch, a: f64, z: f64) {
                 block(Mat::LAMP, length + d, s * 3.37, 18.63, 0.12, 0.11, 2.17, 0xe4dcc2);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::gyeongwon_yard::fixture::{course, cuts};
-    use crate::scene::road_network::tests::MAP;
-
-    #[test]
-    fn same_as_web() {
-        check("scene/gyeongwon-road", |case, input| {
-            let c = course(input);
-            let mut roads = RoadNetwork::new(MAP.clone());
-            match case {
-                "roads" => gyeongwon_roads(&mut roads),
-                _ => oksu_approach_roads(&mut roads),
-            }
-            let flag = |v: bool| f64::from(v);
-            let columns = |r: &Road| {
-                [
-                    r.x,
-                    r.z,
-                    r.u,
-                    r.v,
-                    r.width,
-                    flag(r.bridge),
-                    r.forward,
-                    r.back,
-                    flag(r.freeway),
-                    r.salt,
-                    r.chain,
-                    r.crossing,
-                    r.begin,
-                    r.end,
-                    r.lift[0],
-                    r.lift[1],
-                ]
-            };
-            let cells = || (-7..=22).flat_map(|i| (0..=22).map(move |j| (i, j)));
-            let rows: Vec<Value> = cells().map(|q| roads.cell(q).map(|id| columns(&roads[id])).collect::<Vec<_>>().into()).collect();
-            let over: Vec<Value> = cells()
-                .map(|q| roads.cell(q).map(|id| Value::from(gyeongwon_overpass(&c, &roads[id]))).collect::<Vec<_>>().into())
-                .collect();
-            let mut out = vec![("rows".to_string(), Value::from(rows)), ("overpass".into(), over.into())];
-            if case == "roads" {
-                let mut nodes = TerrainNodes::default();
-                seobinggo_road_cut(&mut nodes);
-                out.push(("nodes".into(), cuts(&nodes)));
-            }
-            Value::Object(out)
-        });
     }
 }

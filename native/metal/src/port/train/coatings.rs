@@ -77,7 +77,13 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
     // keep the marks and numbers of the body among them, which stay put.
     let card = if code.starts_with('K') { 0. } else { 1. };
     let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., card], power: [1., 0.] };
-    let plug = if code == "Ko" { spec.door_width + 0.039 } else { 0. };
+    let plug = if code == "Ko" {
+        spec.door_width + 0.039
+    } else if super::doorway::plug(code) {
+        spec.door_width / 2. - 0.008
+    } else {
+        0.
+    };
     let size = vec![spec.width / 2., spec.floor, spec.length / 2., spec.height];
     let bays = [spec.doors[0], spec.doors[1] - spec.doors[0], spec.door_width / 2.];
     let plan = saloon_profile(spec);
@@ -224,8 +230,6 @@ impl Coatings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{Value, check};
-    use crate::texture::Image;
 
     /// A train on the other track is never entered, and showed an advert in
     /// the place of the name on its sides.
@@ -239,40 +243,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn same_as_web() {
-        check("train/coatings", |_, input| {
-            let spec = super::super::fleet::get_train_spec(input["code"].text(), input["vehicle"].some().map(Value::text));
-            let (kit, blank) = (Surfaces::default(), Arc::new(Texture::pixels(vec![0; 4], 1, 1, Format::Rgba8)));
-            let c = make_coatings(&kit, "x", &spec, &Canvases { atlas: blank.clone(), display: blank, route: None });
-            let list = c.keys.map(|key| {
-                let m = kit.material(key);
-                let params = m.params.iter().map(|(name, p)| {
-                    let v = match p {
-                        Param::Number(v) => Value::List(vec![(*v).into()]),
-                        Param::Numbers(v) => Value::List(v.iter().map(|x| (*x).into()).collect()),
-                        Param::Texture(t) => match &t.image {
-                            Image::Pixels { data, .. } => (crc(data) as f64).into(),
-                            _ => panic!(),
-                        },
-                    };
-                    (name.to_string(), v)
-                });
-                let mut params: Vec<_> = params.collect();
-                params.sort_by(|a, b| a.0.cmp(&b.0));
-                Value::object([
-                    ("program", m.program.unwrap().0.into()),
-                    ("transparent", m.transparent.into()),
-                    ("depthWrite", m.depth_write.into()),
-                    ("params", Value::Object(params)),
-                ])
-            });
-            list.into()
-        });
-    }
-    fn crc(data: &[u8]) -> u32 {
-        let mut crc = flate2::Crc::new();
-        crc.update(data);
-        crc.sum()
-    }
 }

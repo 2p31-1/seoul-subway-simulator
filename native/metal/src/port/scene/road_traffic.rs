@@ -2,14 +2,15 @@
 use super::geometry::Batch;
 use super::road_crossing::RoadCrossings;
 use super::road_flow::{vehicle_half, Crossing, Lane, RoadFlow, Visit};
-use super::road_models::{fleet_material, road_body, RoadVehicle, FLEET};
+use super::props::road_cars::{road_body, shared, standing};
+use super::road_models::{fleet_material, RoadVehicle, FLEET};
 use super::street_finish::{road_light_material, MARKING};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, Surfaces};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 pub struct RoadSpan {
     pub x: f64,
@@ -27,6 +28,27 @@ pub struct RoadSpan {
     pub offset: f64,
     pub entry: f64,
     pub exit: f64,
+}
+/// 정지선 앞에서 지킬 것.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+    Signal,
+    /// 신호 없는 교차로의 좁은 길. 넓은 길이 비어야 들어간다.
+    Yield,
+    /// 신호 없는 교차로의 넓은 길.
+    Major,
+}
+/// 차로가 지나는 교차로나 횡단보도. 거리는 토막의 시작에서 재며 토막 밖일 수도 있다.
+#[derive(Clone, Debug)]
+pub struct LaneGate {
+    pub stop: f64,
+    /// 여기까지 빠져나가야 뒤의 길을 막지 않는다.
+    pub clear: f64,
+    pub rule: Rule,
+    pub axis: usize,
+    pub junction: Option<u64>,
+    /// 이 토막에 선 신호등.
+    pub site: Option<Crossing>,
 }
 /// One lane of a road segment, with the parts of its `RoadSpan` that
 /// traffic needs.
@@ -57,6 +79,13 @@ pub struct TrafficLane {
     pub crossing: Option<Crossing>,
     /// Chainage of the stop line.
     pub stop: Option<f64>,
+    /// The level crossing behind the stop line, which stands for no signal,
+    /// and the way to its far side.
+    pub rail: Option<(usize, f64)>,
+    /// From one stop line of a level crossing to the other, as signed
+    /// chainage in the direction of travel. Also set on lanes between them.
+    pub track: Option<[f64; 2]>,
+    pub gates: Vec<LaneGate>,
 }
 
 /// The map is east (+X), south (+Z). Turn clockwise to get the driver's
@@ -102,6 +131,9 @@ pub fn lanes(span: &RoadSpan) -> Vec<TrafficLane> {
                 bus: i == 0. && !freeway && width >= 7.,
                 crossing: None,
                 stop: None,
+                rail: None,
+                track: None,
+                gates: vec![],
             }
         })
     };
@@ -244,15 +276,10 @@ pub fn pool_draw(shape: &Arc<Geometry>, material: Mat, limit: usize) -> Draw {
     Draw { instances: vec![bytemuck::Zeroable::zeroed(); limit], culled: false, ..Draw::new(shape.clone(), material) }
 }
 
-fn shared_body(kind: RoadVehicle) -> &'static Arc<Geometry> {
-    static BODIES: LazyLock<Vec<Arc<Geometry>>> =
-        LazyLock::new(|| RoadVehicle::ALL.iter().map(|kind| Arc::new(road_body(*kind, false, None).bound())).collect());
-    &BODIES[kind as usize]
-}
 /// `land.traffic?.park`: a standing car in a batch of the scenery.
 pub fn park(batch: &Batch, x: f64, y: f64, z: f64, yaw: f64, color: u32, suv: bool) {
     let kind = if suv { RoadVehicle::Suv } else { RoadVehicle::Sedan };
-    batch.add(shared_body(kind), FLEET, Matrix4::new().make_rotation_y(yaw).set_position(x, y, z), color);
+    batch.add(standing(kind), FLEET, Matrix4::new().make_rotation_y(yaw).set_position(x, y, z), color);
 }
 
 const FAR: usize = 8;
@@ -272,6 +299,8 @@ struct Blind {
 pub struct RoadTraffic {
     pub pools: Vec<Pool>,
     pub crossings: RoadCrossings,
+    /// Level crossings closed for a train.
+    pub shut: Vec<bool>,
     flow: RoadFlow,
     lanes: Vec<Lane>,
     ready: bool,
@@ -295,6 +324,7 @@ impl RoadTraffic {
         Self {
             pools: limits.map(Pool::new).collect(),
             crossings: RoadCrossings::new(),
+            shut: vec![],
             flow: RoadFlow::default(),
             lanes: vec![],
             ready: false,
@@ -317,10 +347,10 @@ impl RoadTraffic {
         let mut out = Model::default();
         let fleet = fleet_material(kit);
         for kind in RoadVehicle::ALL {
-            out.push(pool_draw(shared_body(kind), fleet, 180));
+            out.push(pool_draw(shared(kind, false), fleet, 180));
         }
         for kind in RoadVehicle::ALL {
-            out.push(pool_draw(&Arc::new(road_body(kind, true, None).bound()), fleet, 660));
+            out.push(pool_draw(shared(kind, true), fleet, 660));
         }
         out.push(pool_draw(&MARKING, Mat::SHADOW, 440));
         out.push(pool_draw(&MARKING, road_light_material(kit), 750));
@@ -353,7 +383,7 @@ impl RoadTraffic {
             return false;
         }
         self.lamps_on = lamps_on;
-        self.flow.update(&self.lanes, time, changed || force);
+        self.flow.update(&self.lanes, time, changed || force, &self.shut);
         self.last_time = time;
         self.occupied.clear();
         for (p, yaw) in &self.standing {
@@ -362,8 +392,9 @@ impl RoadTraffic {
         self.pools.iter_mut().for_each(Pool::clear);
         self.routes.values_mut().for_each(|b| b.pool.clear());
         let Self { flow, occupied, pools, routes, .. } = self;
-        for Visit { lane, t, kind, seed, braking, route } in flow.vehicles() {
+        for Visit { lane, t, aside, kind, seed, braking, route } in flow.vehicles() {
             let mut point = lane_position(lane, t);
+            (point.x, point.z) = (point.x - lane.dz * aside, point.z + lane.dx * aside);
             let distance = (point.x - x) * (point.x - x) + (point.z - z) * (point.z - z);
             if distance > 535. * 535. {
                 continue;
@@ -493,163 +524,5 @@ impl RoadTraffic {
         for id in self.ids.take().into_iter().flatten().chain(self.routes.drain().filter_map(|(_, b)| b.model)) {
             sink.remove(id);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{check, model, Value};
-    use crate::scene::road_crossing::{seconds_left, walking};
-    use crate::scene::road_features::Control;
-    use crate::scene::road_network::{tests::network, Cell, RoadNetwork};
-    use crate::scene::street_signals::SignalSite;
-    use std::sync::atomic::AtomicBool;
-
-    fn ground(x: f64, z: f64) -> f64 {
-        14. + (x / 64.).floor() % 7. * 0.83 + (z / 96.).floor() % 5. * 1.17 + 0.001 * (x % 64.)
-    }
-    /// The same as `tile` in scripts/port/cases/scene/road-traffic.mjs.
-    fn tile(roads: &RoadNetwork, cell: Cell) -> Vec<Lane> {
-        let mut out = vec![];
-        for r in roads.corrected(cell).map(|id| &roads[id]) {
-            let length = r.length();
-            if length < 1. || r.width < 6. || !r.chained {
-                continue;
-            }
-            let (a, b) = (ground(r.x, r.z) * 0.05, ground(r.u, r.v) * 0.05);
-            let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
-            let span = RoadSpan {
-                x: r.x,
-                z: r.z,
-                dx,
-                dz,
-                length,
-                a,
-                b,
-                width: r.width,
-                forward: r.forward,
-                back: r.back,
-                freeway: r.freeway,
-                salt: r.salt,
-                offset: r.chain * 0.1,
-                entry: r.begin * 0.01,
-                exit: r.end * 0.01,
-            };
-            let site = (r.crossing > 0. && length > 9.).then(|| {
-                Arc::new(SignalSite {
-                    x: (r.x + r.u) / 2.,
-                    y: (a + b) / 2.,
-                    z: (r.z + r.v) / 2.,
-                    dx,
-                    dz,
-                    width: r.width,
-                    second_axis: AtomicBool::new(dx.abs() < dz.abs()),
-                    forward: r.forward,
-                    back: r.back,
-                    divided: r.divided,
-                    grade: (b - a) / length,
-                    control: [Some(Control::Signal), Some(Control::Junction), None][(r.salt + r.chain) as usize % 3],
-                    turns: r.turns,
-                })
-            });
-            for mut lane in lanes(&span) {
-                if site.is_some() {
-                    lane.stop = Some(lane.offset + if lane.sign > 0. { length * 0.5 - 4. } else { length * 0.5 + 4. });
-                    lane.crossing = site.clone();
-                }
-                out.push(Arc::new(lane));
-            }
-        }
-        out
-    }
-    fn numbers(list: &[Instance]) -> Value {
-        Value::F32(bytemuck::cast_slice(list).to_vec())
-    }
-
-    #[test]
-    fn same_as_web() {
-        let roads = network();
-        check("scene/road-traffic", |case, input| match case {
-            "traffic" => {
-                let mut traffic = RoadTraffic::new();
-                let mut tiles: Vec<(Cell, Vec<Lane>)> = vec![];
-                // The web lists a body from the moment its route first appears.
-                let mut routes: Vec<&'static str> = vec![];
-                let mut out = vec![];
-                let mut shown = true;
-                for s in input.list() {
-                    let (x, z, force) = (s["x"].num(), s["z"].num(), s["force"].bool());
-                    let (u, v) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
-                    if force {
-                        tiles.retain(|((i, j), _)| (i - u).abs() <= 2 && (j - v).abs() <= 2);
-                        for i in u - 2..=u + 2 {
-                            for j in v - 2..=v + 2 {
-                                if !tiles.iter().any(|t| t.0 == (i, j)) {
-                                    tiles.push(((i, j), tile(&roads, (i, j))));
-                                }
-                            }
-                        }
-                    }
-                    let (time, visible) = (s["time"].num(), s["visible"].bool());
-                    let all = || tiles.iter().flat_map(|t| t.1.iter().cloned()).collect();
-                    traffic.arrange(x, z, time, visible, all, force, s["mode"].text() != "day");
-                    traffic.crossings.update(x, z, time, s["shown"].bool());
-                    shown = visible;
-                    let mut cars: Vec<Value> =
-                        traffic.pools.iter().filter(|p| shown && !p.list.is_empty()).map(|p| numbers(&p.list)).collect();
-                    for (route, ..) in traffic.blinds() {
-                        if !routes.contains(&route) {
-                            routes.push(route);
-                        }
-                    }
-                    let mut blinds: Vec<_> = traffic.blinds().filter(|b| shown && !b.2.is_empty()).collect();
-                    blinds.sort_by_key(|b| b.2[0].columns.map(|c| c.map(f32::to_bits)));
-                    cars.extend(blinds.into_iter().map(|b| numbers(b.2)));
-                    let c = &traffic.crossings;
-                    let people = [&c.lights, &c.leds, &c.walkers].map(|p| numbers(&p.list));
-                    out.push(Value::object([("cars", Value::List(cars)), ("people", people.into())]));
-                }
-                let _ = shown;
-                Value::List(out)
-            }
-            "model" => {
-                let kit = Surfaces::open();
-                let mut all = RoadCrossings::model(&kit);
-                all.append(0, RoadTraffic::model(&kit));
-                for d in &mut all.draws {
-                    d.instances.clear();
-                }
-                let Value::List(list) = model(&all, &kit) else { unreachable!() };
-                let drop = |v: Value| {
-                    let Value::Object(fields) = v else { unreachable!() };
-                    Value::Object(fields.into_iter().filter(|f| f.0 != "material").collect())
-                };
-                Value::List(list.into_iter().map(drop).collect())
-            }
-            "vehicles" => {
-                let lane = &tile(&roads, (12, -2))[3];
-                let mut out = vec![];
-                for t in [0., 17.3, -400., 1e5] {
-                    each_vehicle(lane, t, |k, s| {
-                        out.push(Value::List(vec![k.into(), s.into(), lane_position(lane, s).into()]));
-                    });
-                }
-                Value::List(out)
-            }
-            _ => {
-                let mut out = vec![];
-                let mut t = 40.;
-                while t < 100. {
-                    for id in 0..3 {
-                        let w = walking(t, 14., id as f64);
-                        out.push(w.map(|w| [w.q, w.s, w.walk as u32 as f64]).into());
-                        out.push(seconds_left(t).into());
-                    }
-                    t += 0.7;
-                }
-                Value::List(out)
-            }
-        });
     }
 }

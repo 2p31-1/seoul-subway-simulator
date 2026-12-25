@@ -269,11 +269,15 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let pivot = coat(0.027)(0.071, low - 0.134);
     m.rod(TRIM, rgb(0x252d31), coat(0.)(0.071, low - 0.134), pivot, 0.049, 14., 0.049, true);
     let blade = |t: f64| coat(0.028)(0.049 - 1.097 * t, low - 0.118 + t * 1.075);
-    m.rod(RUBBER, SEAL, pivot, blade(0.658), 0.018, 7., 0.013, true);
-    m.tube(RUBBER, SEAL, &js::range(0., 10.).map(|i| blade(0.37 + i * 0.068)).collect::<Vec<_>>(), 0.012, 6., false);
+    m.wiper(pivot, [blade(0.37), blade(0.982)], || {
+        m.rod(RUBBER, SEAL, pivot, blade(0.658), 0.018, 7., 0.013, true);
+        m.tube(RUBBER, SEAL, &js::range(0., 10.).map(|i| blade(0.37 + i * 0.068)).collect::<Vec<_>>(), 0.012, 6., false);
+        if m.detailed {
+            m.rod(TRIM, rgb(0x394149), pivot, blade(0.48), 0.01, 6., 0.01, true);
+            m.rod(RUBBER, SEAL, blade(0.59), blade(0.74), 0.021, 6., 0.021, true);
+        }
+    });
     if m.detailed {
-        m.rod(TRIM, rgb(0x394149), pivot, blade(0.48), 0.01, 6., 0.01, true);
-        m.rod(RUBBER, SEAL, blade(0.59), blade(0.74), 0.021, 6., 0.021, true);
         m.housing(RUBBER, rgb(0x1a222a), coat(0.006)(0., high - 0.012), [0.172, 0.126, 0.059], 0.027, 'z', 4.);
     }
 }

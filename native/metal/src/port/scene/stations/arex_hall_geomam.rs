@@ -1,6 +1,6 @@
 //! src/scene/stations/arex-hall-geomam.ts
 use super::arex_hall_parts::{bar, front, ground, mass, panel, pillar, sheet, title};
-use super::arex_parts::{Point, Shed, across, along, barrel};
+use super::arex_parts::{Point, Shed, across, along, barrel, half_yard};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
@@ -15,7 +15,8 @@ const GLASS: u32 = 0x31564f;
 pub fn geomam_hall(s: &Shed) {
     let &Shed { gap, .. } = s;
     let c = gap / 2.;
-    let r = c + 3.2;
+    // Out to the walls of the barrel roof, which spans all four tracks.
+    let r = half_yard(s) + 3.2;
     let lift = 1.5;
     let points = barrel(c, r + 0.55, 0.15, 9.35 + lift, 2.8, 26.);
     let deck = 2.6;

@@ -160,7 +160,7 @@ fn section(c: &Course, d: f64) -> Section {
     // The Guro local changes roads on the Gaebong crossover. Keep the
     // yard tied to the outer pair while the player's frame moves across it.
     if let Some(plan) = gaebong_at(c, d) {
-        return Section { live: std::array::from_fn(|i| plan.road(c, i, d)), centre: plan.gap(c, d) * 0.5 };
+        return Section { live: std::array::from_fn(|i| plan.road(c, i, d)), centre: (plan.right(c, d) + plan.left(d)) * 0.5 };
     }
     let gap = gap_at(c, d);
     let sid = siding_at(c, d);
@@ -466,24 +466,4 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
         let all: Vec<f64> = live.into_iter().chain(tracks).collect();
         support(b, d, &live, js::min_of(all.iter().copied()) - 2.56, js::max_of(all) + 2.56);
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scene::guro_yard::fixture::{chunks, course, drawn, points};
-
-    #[test]
-    fn same_as_web() {
-        crate::oracle::check("scene/oryu-yard", |_, input| {
-            let c = course(input);
-            vec![
-                oryu_limits(&c).into(),
-                chunks(input, |a, _| oryu_section(&c, a).into()),
-                points(input, |x, z| oryu_mapped_yard(&c, x, z)),
-                chunks(input, |a, z| drawn(&c, |b| oryu_yard(b, a, z))),
-            ]
-            .into()
-        });
-    }
 }

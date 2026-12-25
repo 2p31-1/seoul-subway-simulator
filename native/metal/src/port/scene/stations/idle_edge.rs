@@ -20,10 +20,13 @@ pub fn idle_outer(route: &str, st: &Platform) -> bool {
 
 #[allow(clippy::too_many_arguments)]
 pub fn idle_edge(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: f64, a: f64, z: f64) {
-    let x = edge + s * 0.92;
-    let pipe = 0xa9afb2;
     b.sweep(Mat::BUMPS, a, z, &[P(edge + s * 0.4, f + 0.014), P(edge + s * 0.7, f + 0.014)], 0xffffff, 0.304, 2.);
     b.sweep(Mat::PAINT, a, z, &[P(edge + s * 0.27, f + 0.012), P(edge + s * 0.31, f + 0.012)], 0xb9babc, 1., 3.2);
+    door_rails(b, doors, edge + s * 0.92, f, width, a, z);
+}
+/// Bent tube frames along an edge without screen doors, open at every door.
+pub fn door_rails(b: &Batch, doors: &[f64], x: f64, f: f64, width: f64, a: f64, z: f64) {
+    let pipe = 0xa9afb2;
     let mut from = a + 0.4;
     for &d in doors.iter().chain([&(z + width)]) {
         let to = js::min(z - 0.4, d - width / 2. - 0.12);

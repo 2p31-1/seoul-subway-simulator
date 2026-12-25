@@ -1,5 +1,10 @@
 //! src/simulation.ts
 use crate::course::{Course, Platform};
+use crate::drive::adhesion::Adhesion;
+use crate::drive::fall::Fall;
+use crate::drive::radio::Radio;
+use crate::drive::signals::{Hold, Signals};
+use crate::drive::timing::CLOSING;
 use crate::js;
 use crate::lines::{Dir, Journey, Vehicle, clamp, dest_index, mix, progress_at};
 use crate::scene::buffer_stop::buffer_stop;
@@ -49,6 +54,9 @@ pub enum EventName {
     Change,
     Derail,
 }
+/// km/h up to which the couplers take the blow of a train that is run into.
+/// An estimate.
+const COUPLING: f64 = 8.;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reverser {
     Reverse = -1,
@@ -197,6 +205,17 @@ pub struct Simulation {
     towing: bool,
     reverse_boundary: f64,
     terminal_brake: bool,
+    /// Only while rain or snow falls.
+    pub adhesion: Option<Adhesion>,
+    /// Metres which locked wheels were dragged on this trip.
+    pub flats: f64,
+    /// The trains ahead and behind, in timetable operation.
+    pub signals: Option<Signals>,
+    /// Orders from the control room.
+    pub radio: Option<Radio>,
+    /// When the couplers last met those of the train ahead, and at how many
+    /// km/h.
+    pub bumped: Option<(f64, f64)>,
 }
 
 /// Seconds lost to curves and lower line speeds, plus re-acceleration, by
@@ -292,11 +311,16 @@ impl Simulation {
             towing: false,
             reverse_boundary: position,
             terminal_brake: false,
+            adhesion: None,
+            flats: 0.,
+            signals: None,
+            radio: None,
+            bumped: None,
             course: course.clone(),
             plan: plan.clone(),
         };
         if plan.service.is_some() {
-            sim.dwell = js::max(5., sim.departure_time().unwrap_or(0.) - sim.service_time() - 4.5);
+            sim.dwell = js::max(5., sim.departure_time().unwrap_or(0.) - sim.service_time() - CLOSING);
         }
         if let Some((train, to)) = train.and_then(|t| Some((t, t.to?)))
             && let Some(next) = stations.get(course.travel_index(to))
@@ -323,6 +347,49 @@ impl Simulation {
             sim.update_brakes(0.);
         }
         Ok(sim)
+    }
+
+    /// The owner tells of the weather, at the start and when it changes. In
+    /// dry weather nothing here touches the movement of the train.
+    pub fn set_fall(&mut self, fall: Fall) {
+        if let Some(rails) = self.adhesion.as_mut().filter(|r| r.fall().weather == fall.weather && fall.rate() > 0.) {
+            rails.set_amount(fall.amount);
+            return;
+        }
+        // Leaves fall on the lines of Seoul from late October into December.
+        let day = crate::seoul::environment::month_day(self.environment_start + self.elapsed * 1000.);
+        let leaves = ((10, 25)..=(12, 5)).contains(&day);
+        let mut rails = Adhesion::new(&self.course, fall, self.position, self.elapsed > 0., leaves);
+        if let Some(rails) = &mut rails {
+            rails.asked = self.accel;
+        }
+        self.adhesion = rails;
+    }
+    /// Trains ahead and behind with their signals. Only with a timetable.
+    pub fn set_signals(&mut self, on: bool) {
+        if !on {
+            self.signals = None;
+        } else if self.signals.is_none() {
+            self.signals = Signals::new(&self.course, &self.plan, self.last, self.position, self.service_time(), self.environment_start / 1000. + 32400.);
+        }
+    }
+    /// Braking to count on from here to a place ahead.
+    fn grip_to(&self, ahead: f64) -> f64 {
+        self.adhesion.as_ref().map_or(f64::INFINITY, |r| r.braking(&self.course, self.position, ahead, self.speed))
+    }
+    /// m/s. The speedometer counts the turns of the wheels.
+    pub fn rim_speed(&self) -> f64 {
+        self.adhesion.as_ref().map_or(self.speed, |r| r.rim_speed(self.speed))
+    }
+    /// What the rail gives of the acceleration that was asked for.
+    fn on_rail(&mut self, rolling: f64, dt: f64) {
+        let Some(rails) = &mut self.adhesion else { return };
+        rails.asked = self.accel;
+        let effort = self.accel - rolling;
+        let service = self.course.line.brake / 3.6;
+        let [held, dragged] = rails.hold(&self.course, self.position, self.speed, effort, service, self.notch == -9, dt);
+        self.accel = held + rolling;
+        self.flats += dragged;
     }
 
     pub fn state(&self) -> DriveState<'_> {
@@ -371,7 +438,8 @@ impl Simulation {
         self.speed * 3.6
     }
     pub fn line_speed(&self) -> f64 {
-        self.course.limit(self.position)
+        let limit = self.course.limit(self.position);
+        self.radio.as_ref().map_or(limit, |r| js::min(limit, r.limit(self.position)))
     }
     pub fn terminal_signal(&self) -> Option<TerminalSignal> {
         let system = self.terminal.filter(|_| self.target == self.last)?;
@@ -382,7 +450,8 @@ impl Simulation {
         let limit = if remaining <= ARRIVAL_WINDOW {
             0.
         } else {
-            js::min(self.derail_limit(), ((1.6 * remaining).sqrt() * 3.6).ceil())
+            let grip = js::min(1.6, 2. * self.grip_to(self.target_platform().d));
+            js::min(self.derail_limit(), ((grip * remaining).sqrt() * 3.6).ceil())
         };
         Some(TerminalSignal { system, limit, braking: self.terminal_brake })
     }
@@ -407,13 +476,14 @@ impl Simulation {
         clamp((self.position - from) / js::or(self.target_platform().d - from, 1.), 0., 1.)
     }
     pub fn braking_distance(&self) -> f64 {
-        self.speed * self.speed / (2. * self.course.line.brake / 3.6) + self.speed * 0.45
+        let brake = js::min(self.course.line.brake / 3.6, self.grip_to(self.target_platform().d));
+        self.speed * self.speed / (2. * brake) + self.speed * 0.45
     }
     /// km/h
     pub fn reference(&self) -> f64 {
         js::min(
             self.course.suggested(self.position),
-            (1.32 * js::max(0., self.remaining())).sqrt() * 3.6,
+            (js::min(1.32, 2. * self.grip_to(self.target_platform().d)) * js::max(0., self.remaining())).sqrt() * 3.6,
         )
     }
     /// How far the doors are open on each side.
@@ -512,18 +582,21 @@ impl Simulation {
     pub fn move_reverser(&mut self, forward: bool) -> bool {
         self.reverser.next(forward).is_some_and(|next| self.select_reverser(next))
     }
-    pub fn select_reverser(&mut self, next: Reverser) -> bool {
-        if self.brakes.is_none()
-            || self.mode != Mode::Drive
-            || self.ato
-            || self.derailment.is_some()
-            || self.phase == Phase::End
-            || self.speed != 0.
+    /// The reverser can be moved now. Its buttons ask this as well.
+    pub fn reverser_free(&self) -> bool {
+        self.brakes.is_some()
+            && self.mode == Mode::Drive
+            && !self.ato
+            && self.derailment.is_none()
+            && self.phase != Phase::End
+            && self.speed == 0.
             // A held brake keeps a stopped train in place while the direction
             // changes. Only a power notch locks the reverser.
-            || self.notch > 0
-            || self.towing
-        {
+            && self.notch <= 0
+            && !self.towing
+    }
+    pub fn select_reverser(&mut self, next: Reverser) -> bool {
+        if !self.reverser_free() {
             return false;
         }
         self.reverser = next;
@@ -628,7 +701,7 @@ impl Simulation {
         if drive {
             self.manual = false;
             if self.phase == Phase::Open {
-                self.dwell = js::max(2.7, self.departure_time().unwrap_or(0.) - self.service_time() - 4.5);
+                self.dwell = js::max(2.7, self.departure_time().unwrap_or(0.) - self.service_time() - CLOSING);
             }
         }
         self.update_brakes(0.);
@@ -838,6 +911,24 @@ impl Simulation {
         self.towing = false;
         self.emit(EventName::Derail);
     }
+    /// The front meets the rear of a train that goes at `ahead` m/s.
+    fn run_into(&mut self, ahead: f64) {
+        let closing = (self.speed - ahead) * 3.6;
+        if closing <= 0. {
+            return;
+        }
+        if closing >= COUPLING {
+            self.derail(Cause::Collision, 0, 1.);
+        }
+        if self.derailment.is_none() {
+            // The couplers take the blow.
+            if closing > 0.5 {
+                self.bumped = Some((self.elapsed, closing));
+            }
+            (self.speed, self.accel) = (ahead, 0.);
+            self.notch = self.notch.min(0);
+        }
+    }
     /// Integrate the ease-out analytically. Impact stops the front at the
     /// contact point. The remaining movement is a local deformation of cars.
     fn slide(&mut self, dt: f64, incident: Derailment) {
@@ -860,11 +951,12 @@ impl Simulation {
     }
     /// Keep speed, brake blending and odometry unsigned. Only the direction
     /// of motion and the gradient change when backing up on the same track.
-    fn reverse_step(&mut self, dt: f64, a: f64) {
+    fn reverse_step(&mut self, dt: f64, a: f64, rolling: f64) {
         let v = self.speed;
         let room = js::max(0., self.position - self.reverse_boundary);
         let jerk = if self.notch == -9 { 6. } else { 2.9 };
         self.accel = dynamics::slew(self.accel, a, dt, jerk);
+        self.on_rail(rolling, dt);
         let limit = js::min(REVERSE_SPEED, (1.6 * room).sqrt());
         self.speed = dynamics::velocity(v, self.accel, dt, limit);
         if v < 0.005 && self.notch <= 0 {
@@ -926,6 +1018,21 @@ impl Simulation {
         }
         self.elapsed += dt;
         self.stage += dt;
+        if let Some(rails) = &mut self.adhesion {
+            rails.pass(dt);
+            if self.phase != Phase::Driving {
+                rails.rest();
+            }
+        }
+        let time = self.service_time();
+        if let Some(signals) = &mut self.signals {
+            signals.step(&self.course, time, self.position, self.speed);
+        }
+        if let Some(ahead) = self.signals.as_ref().and_then(Signals::touched) {
+            self.run_into(ahead);
+        }
+        self.step_radio(dt);
+        let stay = self.radio.as_ref().is_some_and(|r| r.stay(self.elapsed));
         let auto = self.mode == Mode::Ride || self.ato;
         let t = self.stage;
         match self.phase {
@@ -933,7 +1040,7 @@ impl Simulation {
             Phase::Open => {
                 if auto || self.auto_doors {
                     self.dwell -= dt;
-                    if self.dwell <= 0. && (!self.reference_hold || t >= 41.) {
+                    if self.dwell <= 0. && !stay && (!self.reference_hold || t >= 41.) {
                         self.move_doors(true);
                     }
                 }
@@ -957,6 +1064,8 @@ impl Simulation {
                     && self.buzzer == 0.
                     && t > 0.9
                     && self.service_time() >= self.departure_time().unwrap_or(0.)
+                    && !stay
+                    && !self.signals.as_ref().is_some_and(Signals::held)
                 {
                     self.depart();
                 }
@@ -965,11 +1074,14 @@ impl Simulation {
                 self.doors = smooth((t - 0.15) / 1.82);
                 if t >= 2.1 {
                     self.dwell = match self.departure_time() {
-                        Some(at) if at != 0. => js::max(3., at - self.service_time() - 4.5),
+                        Some(at) if at != 0. => js::max(3., at - self.service_time() - CLOSING),
                         _ => 8.5,
                     };
                     self.set_stage(if self.current == self.last { Phase::End } else { Phase::Open });
                     self.emit(EventName::Opened);
+                    if self.phase == Phase::End {
+                        self.step_radio(0.);
+                    }
                 }
             }
             Phase::Stopped => {
@@ -994,16 +1106,34 @@ impl Simulation {
         let reversing = self.reverser == Reverser::Reverse;
         let signed_grade = if reversing { -grade } else { grade };
         let mut a = dynamics::acceleration(v, signed_grade, line.accel, line.brake, self.notch);
+        if let Some(rails) = &self.adhesion {
+            // The controls go on from what they asked for, not from what came of it.
+            self.accel = rails.asked;
+        }
         if reversing {
-            return self.reverse_step(dt, a);
+            return self.reverse_step(dt, a, dynamics::rolling(v, signed_grade));
         }
         let power = dynamics::traction(v, line.accel);
         let service = line.brake / 3.6;
         let drag = dynamics::resistance(v);
         let rolling = dynamics::rolling(v, signed_grade);
         let target_stop = &course.stations[self.target];
-        let maximum = self.reference() / 3.6;
+        let mut maximum = self.reference() / 3.6;
         let dist = target_stop.d - self.position;
+        let grip = self.grip_to(target_stop.d);
+        if auto && grip < 0.59 {
+            // The advisory speeds count on this braking. Follow them earlier.
+            let early = v * v / 2. * (1. / grip - 1. / 0.59);
+            for i in 1..=4 {
+                maximum = js::min(maximum, course.suggested(self.position + early * f64::from(i) / 4.) / 3.6);
+            }
+        }
+        if let Some(signals) = self.signals.as_ref().filter(|_| auto || self.driver_assist) {
+            maximum = js::min(maximum, signals.advice(v, grip));
+        }
+        if let Some(radio) = &self.radio {
+            maximum = js::min(maximum, radio.advice(self.position, grip) / 3.6);
+        }
         // Reserve time for the final service brake, without exceeding the
         // curve or speed limit when the train is late.
         let seconds = if auto {
@@ -1022,7 +1152,7 @@ impl Simulation {
         } else {
             maximum
         };
-        let approach = dist < js::max(1.3, (v * v) / (2. * 0.665) + v * 0.14);
+        let approach = dist < js::max(1.3, (v * v) / (2. * js::min(0.665, grip)) + v * 0.14);
         self.auto_braking = false;
         self.over_limit = v * 3.6 > self.line_speed() + 1.;
         if auto || self.driver_assist {
@@ -1038,8 +1168,15 @@ impl Simulation {
             } else {
                 clamp((target - v) * 1.28, -service, power - drag)
             };
+            if maximum <= 0. && v < 0.3 && self.signals.is_some() {
+                // Come to a stand before the signal.
+                command = if v > 0. { -0.4 } else { 0. };
+            }
             if !brake && v < target - 0.35 {
                 command = js::max(0.09, command);
+            }
+            if let Some(rails) = self.adhesion.as_ref().filter(|_| auto && command > 0.) {
+                command = js::min(command, rails.power(v) - drag);
             }
             if auto || a > command && (brake || v >= target - 0.12) {
                 a = clamp(command, -1.29, power);
@@ -1058,7 +1195,7 @@ impl Simulation {
         // Game protection for the three inbound terminal platforms. Use a
         // separate stop envelope, independent of optional driver assistance.
         // Continue to respect a stronger brake command and never add power.
-        let stopping = v * v >= 1.6 * dist || dist <= ARRIVAL_WINDOW;
+        let stopping = v * v >= js::min(1.6, 2. * grip) * dist || dist <= ARRIVAL_WINDOW;
         let terminal = if auto { None } else { self.terminal_signal() };
         let held = self.terminal_brake;
         if terminal.is_some_and(|s| {
@@ -1073,6 +1210,22 @@ impl Simulation {
             self.auto_braking = true;
         } else {
             self.terminal_brake = false;
+        }
+        if self.radio.as_ref().is_some_and(|r| r.no_power(self.elapsed)) {
+            a = js::min(a, rolling);
+        }
+        let ice = js::min(1.36, grip);
+        let hold = self.signals.as_mut().map_or(Hold::None, |s| s.guard(dt, self.notch, ice, auto));
+        match hold {
+            Hold::None => (),
+            Hold::Service => {
+                a = js::min(a, -0.9 * service);
+                self.auto_braking = true;
+            }
+            Hold::Emergency => {
+                a = js::min(a, -1.36);
+                self.auto_braking = true;
+            }
         }
         // Emergency braking for a missed stop, followed by an explicit re-spot.
         if dist < -ARRIVAL_WINDOW {
@@ -1117,7 +1270,7 @@ impl Simulation {
         }
         let jerk = if auto {
             2.3
-        } else if self.notch == -9 {
+        } else if self.notch == -9 || hold == Hold::Emergency {
             6.
         } else {
             2.9
@@ -1127,6 +1280,7 @@ impl Simulation {
         } else {
             dynamics::slew(self.accel, a, dt, jerk)
         };
+        self.on_rail(rolling, dt);
         let coasting = !auto && self.notch <= 0 && v < 0.005;
         if coasting && self.accel < 0. {
             self.accel = 0.;
@@ -1181,207 +1335,5 @@ impl Simulation {
         } else if (if seoul && !auto { self.speed == 0. } else { self.speed < 0.04 }) && remaining <= ARRIVAL_WINDOW {
             self.arrive();
         }
-    }
-}
-
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course};
-    use crate::seoul::changeover::Power;
-    use crate::seoul::tests::{service, truth};
-
-    fn vehicle(v: &Value) -> Vehicle {
-        Vehicle {
-            id: v["id"].text().into(),
-            line: v["line"].text().into(),
-            from: v["from"].num() as usize,
-            to: v["to"].some().map(|t| t.num() as usize),
-            dir: v["dir"].num(),
-            destination_index: v["destinationIndex"].num() as usize,
-            updated_at: v["updatedAt"].num(),
-            progress: v["progress"].num(),
-            segment_seconds: v["segmentSeconds"].num(),
-            basis: v["basis"].text().into(),
-            stop_indices: v["stopIndices"].nums().into_iter().map(|i| i as usize).collect(),
-            ..Default::default()
-        }
-    }
-    /// What `written` in the case file put down.
-    pub fn journey(input: &Value) -> (Arc<Course>, Arc<Journey>) {
-        let course = course(input);
-        let plan = &input["plan"];
-        let plan = Journey {
-            service: plan["service"].some().map(|s| service(s).into()),
-            line: course.line.clone(),
-            start: plan["start"].num() as usize,
-            dir: plan["dir"].num(),
-            stop_indices: plan["stopIndices"].some().map(|v| v.nums().into_iter().map(|i| i as usize).collect()),
-            train: plan["train"].some().map(vehicle),
-        };
-        (course, plan.into())
-    }
-    pub fn mode(v: &Value) -> Mode {
-        if v.text() == "ride" { Mode::Ride } else { Mode::Drive }
-    }
-    fn reverser(v: &Value) -> Reverser {
-        [Reverser::Reverse, Reverser::Neutral, Reverser::Forward][(v.num() + 1.) as usize]
-    }
-    /// The name of an event, as the web spells it.
-    pub fn name(e: EventName) -> String {
-        format!("{e:?}").to_lowercase()
-    }
-    pub fn row(s: &Simulation) -> [f64; 64] {
-        let (c, t, b, d) = (s.changeover.as_ref(), s.terminal_signal(), s.brakes.as_ref(), s.derailment);
-        let state = |pick: fn(&ChangeoverState) -> bool| c.map_or(-1., |c| truth(pick(c)));
-        [
-            s.position,
-            s.speed,
-            s.accel,
-            s.notch as f64,
-            s.phase as u8 as f64,
-            truth(s.mode == Mode::Drive),
-            s.stage,
-            s.elapsed,
-            s.doors,
-            s.dwell,
-            s.buzzer,
-            s.reverser as i32 as f64,
-            s.current as f64,
-            s.target as f64,
-            truth(s.ato),
-            truth(s.auto_doors),
-            truth(s.auto_braking),
-            truth(s.over_limit),
-            s.distance_travelled,
-            s.last_error,
-            truth(s.following),
-            s.reference_age,
-            s.derail_risk,
-            s.velocity(),
-            s.line_speed(),
-            s.derail_limit(),
-            s.remaining(),
-            truth(s.stopped()),
-            s.score(),
-            s.progress(),
-            s.braking_distance(),
-            s.reference(),
-            s.left(),
-            s.right(),
-            s.service_time(),
-            s.departure_time().unwrap_or(-1.),
-            s.arrival_time().unwrap_or(-1.),
-            truth(s.ato_available()),
-            truth(s.traction_ready()),
-            truth(s.can_dispatch()),
-            truth(s.at_reverse_boundary()),
-            s.maximum,
-            s.sped,
-            truth(s.corrected),
-            truth(s.manual),
-            s.leg_time,
-            s.follow_error,
-            truth(s.reference_hold),
-            truth(s.towing),
-            s.reverse_boundary,
-            truth(s.announcer),
-            t.map_or(-1., |t| t.limit),
-            truth(t.is_some_and(|t| t.braking)),
-            truth(t.is_some_and(|t| t.system == Signal::Ats)),
-            state(|c| c.power == Power::Dc),
-            state(|c| c.signal == Signal::Atc),
-            state(|c| c.neutral),
-            state(|c| c.traction_blocked),
-            c.map_or(-1., |c| c.distance),
-            b.map_or(-1., |b| b.regen),
-            b.map_or(-1., |b| b.air),
-            b.map_or(-1., |b| b.cars[0].mr),
-            d.map_or(-1., |d| d.elapsed),
-            d.map_or(-1., |d| d.position),
-        ]
-    }
-    pub fn control(sim: &mut Simulation, name: &str, args: &[Value]) {
-        match name {
-            "setNotch" => sim.set_notch(args[0].num() as i32),
-            "useDoor" => sim.use_door(),
-            "toggleAutoDoors" => sim.toggle_auto_doors(),
-            "operateATO" => sim.operate_ato(),
-            "switchMode" => sim.switch_mode(),
-            "moveReverser" => _ = sim.move_reverser(args[0].num() > 0.),
-            "selectReverser" => _ = sim.select_reverser(reverser(&args[0])),
-            "switchPower" => sim.switch_power(),
-            "switchSignal" => sim.switch_signal(),
-            "toggleRegen" => sim.toggle_regen(),
-            "recover" => sim.recover(),
-            "driverAssist" => sim.driver_assist = args[0].bool(),
-            "followEnabled" => sim.follow_enabled = args[0].bool(),
-            "derail" => sim.derail(Cause::Collision, args[1].num() as usize, args[2].num()),
-            "observe" => {
-                let seen = args[0].some().map(vehicle);
-                sim.observe(seen.as_ref(), args[1].num(), args[2].num(), args[3].num());
-            }
-            "continue" => {
-                if sim.current < sim.last {
-                    let plan = Journey { start: sim.current_platform().i, train: None, ..(*sim.plan).clone() };
-                    let mut next = Simulation::new(sim.course.clone(), plan.into(), mode(&args[0])).unwrap();
-                    next.results = std::mem::take(&mut sim.results);
-                    next.distance_travelled = sim.distance_travelled;
-                    next.elapsed = sim.elapsed;
-                    // The web has told its listener already.
-                    next.events = std::mem::take(&mut sim.events);
-                    next.continue_at_station(sim);
-                    *sim = next;
-                }
-            }
-            _ => panic!("{name}"),
-        }
-    }
-
-    #[test]
-    fn same_as_web() {
-        check("simulation", |_, input| {
-            let (course, plan) = journey(input);
-            let mut sim = Simulation::new(course, plan, mode(&input["mode"])).unwrap();
-            let (mut rows, mut events, mut notices) = (vec![], vec![], vec![]);
-            let mut said = String::new();
-            let mut controls = input["controls"].list().iter().peekable();
-            let mut act = |sim: &mut Simulation, tick: f64| {
-                while let Some(c) = controls.next_if(|c| c[0].num() <= tick) {
-                    control(sim, c[1].text(), &c.list()[2..]);
-                }
-            };
-            act(&mut sim, -1.);
-            for (tick, dt) in input["dts"].nums().into_iter().enumerate() {
-                act(&mut sim, tick as f64);
-                sim.step(dt);
-                rows.extend(row(&sim));
-                events.extend(sim.events.drain(..).map(|(e, at)| Value::List(vec![tick.into(), name(e).into(), at.into()])));
-                let now = sim.changeover.as_ref().map_or(String::new(), |c| c.notice.to_string());
-                if now != said || tick == 0 {
-                    notices.push(Value::List(vec![tick.into(), (&now).into()]));
-                    said = now;
-                }
-            }
-            let result = |r: &Arrival| {
-                let numbers = [r.time, r.max_speed, r.score].map(Value::from);
-                let head = vec![(&r.name).into(), r.error.into(), r.corrected.into()];
-                Value::List([head, numbers.to_vec(), vec![r.automatic.into()]].concat())
-            };
-            let incident = |d: Derailment| {
-                let cause = format!("{:?}", d.cause).to_lowercase();
-                Value::List(vec![cause.into(), d.speed.into(), d.limit.into(), d.side.into(), d.car.into()])
-            };
-            Value::object([
-                ("calls", sim.calls.clone().into()),
-                ("destination", sim.destination().into()),
-                ("rows", Value::F64(rows)),
-                ("events", Value::List(events)),
-                ("results", Value::List(sim.results.iter().map(result).collect())),
-                ("notices", Value::List(notices)),
-                ("label", notch_label(sim.notch).into()),
-                ("derailment", sim.derailment.map(incident).into()),
-            ])
-        });
     }
 }

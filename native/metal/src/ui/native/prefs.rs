@@ -1,5 +1,5 @@
 //! Settings of the player, stored in the form of the web edition.
-use crate::act::Toggle;
+use crate::act::{Bar, Toggle};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7,6 +7,22 @@ use serde::{Deserialize, Serialize};
 pub struct Prefs {
     pub muted: bool,
     pub volume: f32,
+    /// How hard it rains or snows, 0 to 100.
+    pub fall: f32,
+    /// Trains ahead and behind with their signals.
+    pub trains: bool,
+    /// Orders by radio, and how loud.
+    pub radio: bool,
+    pub radio_volume: f32,
+    /// The orders as a voice and in writing.
+    pub radio_voice: bool,
+    pub radio_captions: bool,
+    /// Failures and other events out of the ordinary.
+    pub incidents: bool,
+    /// How far subtitles move up, 0 to 1 for as high as there is room.
+    pub caption_lift: f32,
+    /// It was told once that wet rails are slippery.
+    pub wet_told: bool,
     /// auto, high or low
     pub quality: String,
     /// real, day, dusk or night
@@ -22,6 +38,8 @@ pub struct Prefs {
     pub cars: bool,
     pub passengers: bool,
     pub fps: bool,
+    /// When the train has to be where.
+    pub times: bool,
     pub mouse_look: bool,
     pub lefty: bool,
     /// Earlier classical transfer cues instead of the original ones.
@@ -32,12 +50,23 @@ pub struct Prefs {
     /// Announcements in writing. Until it is chosen: where a voice is missing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub captions: Option<bool>,
+    /// The wipers follow the rain until the switch is touched.
+    pub wipers: bool,
 }
 impl Default for Prefs {
     fn default() -> Self {
         Self {
             muted: false,
             volume: 0.74,
+            fall: 40.,
+            trains: true,
+            radio: true,
+            radio_volume: 0.7,
+            radio_voice: true,
+            radio_captions: true,
+            incidents: true,
+            caption_lift: 0.,
+            wet_told: false,
             quality: "auto".into(),
             light: "real".into(),
             assist: false,
@@ -49,12 +78,14 @@ impl Default for Prefs {
             cars: true,
             passengers: true,
             fps: false,
+            times: true,
             mouse_look: false,
             lefty: false,
             old_chime: false,
             quiet_derail: false,
             debug: false,
             captions: None,
+            wipers: true,
         }
     }
 }
@@ -78,6 +109,8 @@ impl Prefs {
         if !valid_time(&p.time) {
             p.time.clear();
         }
+        p.fall = if p.fall.is_finite() { p.fall.clamp(0., 100.) } else { 40. };
+        p.caption_lift = if p.caption_lift.is_finite() { p.caption_lift.clamp(0., 1.) } else { 0. };
         if !WEATHERS.contains(&&*p.weather) {
             p.weather = "clear".into();
         }
@@ -96,6 +129,38 @@ impl Prefs {
             _ => None,
         }
     }
+    /// Where the knob of a slider is, 0 to 1.
+    pub fn bar(&self, bar: Bar) -> f32 {
+        match bar {
+            Bar::Volume => self.volume,
+            Bar::Fall => self.fall / 100.,
+            Bar::Radio => self.radio_volume,
+            Bar::Captions => self.caption_lift,
+        }
+    }
+    /// In whole percent. Tells whether that is new.
+    pub fn slide(&mut self, bar: Bar, percent: f32) -> bool {
+        let percent = percent.round().clamp(0., 100.);
+        let (v, to) = match bar {
+            Bar::Volume => (&mut self.volume, percent / 100.),
+            Bar::Fall => (&mut self.fall, percent),
+            Bar::Radio => (&mut self.radio_volume, percent / 100.),
+            Bar::Captions => (&mut self.caption_lift, percent / 100.),
+        };
+        std::mem::replace(v, to) != to
+    }
+    /// It rains or snows, so that [`Self::fall`] matters.
+    pub fn falls(&self) -> bool {
+        matches!(&*self.weather, "rain" | "snow")
+    }
+    /// Orders come. Nobody has to answer what can neither be heard nor read.
+    pub fn ordered(&self) -> bool {
+        self.radio && (self.radio_voice || self.radio_captions)
+    }
+    /// How loud the radio is. None while it says nothing.
+    pub fn loud(&self) -> Option<f32> {
+        (self.radio && self.radio_voice).then_some(self.radio_volume)
+    }
     /// `voiced` tells whether announcements can be heard.
     pub fn toggle(&mut self, t: Toggle, voiced: bool) {
         let v = match t {
@@ -105,11 +170,18 @@ impl Prefs {
             Toggle::Cars => &mut self.cars,
             Toggle::Passengers => &mut self.passengers,
             Toggle::Fps => &mut self.fps,
+            Toggle::Times => &mut self.times,
             Toggle::MouseLook => &mut self.mouse_look,
             Toggle::Assist => &mut self.assist,
             Toggle::Lefty => &mut self.lefty,
             Toggle::OldChime => &mut self.old_chime,
+            Toggle::Wipers => &mut self.wipers,
             Toggle::QuietDerail => &mut self.quiet_derail,
+            Toggle::Trains => &mut self.trains,
+            Toggle::Radio => &mut self.radio,
+            Toggle::RadioVoice => &mut self.radio_voice,
+            Toggle::RadioCaptions => &mut self.radio_captions,
+            Toggle::Incidents => &mut self.incidents,
             Toggle::Debug => &mut self.debug,
         };
         *v = !*v;
@@ -121,12 +193,19 @@ impl Prefs {
             (Toggle::Cars, self.cars),
             (Toggle::Passengers, self.passengers),
             (Toggle::Fps, self.fps),
+            (Toggle::Times, self.times),
             (Toggle::MouseLook, self.mouse_look),
             (Toggle::Assist, self.assist),
             (Toggle::Lefty, self.lefty),
             (Toggle::OldChime, self.old_chime),
+            (Toggle::Wipers, self.wipers),
             (Toggle::Captions, self.captions.unwrap_or(!voiced)),
             (Toggle::QuietDerail, self.quiet_derail),
+            (Toggle::Trains, self.trains),
+            (Toggle::Radio, self.radio),
+            (Toggle::RadioVoice, self.radio_voice),
+            (Toggle::RadioCaptions, self.radio_captions),
+            (Toggle::Incidents, self.incidents),
             (Toggle::Debug, self.debug),
         ];
         all.into_iter().filter(|t| t.1).map(|t| t.0).collect()

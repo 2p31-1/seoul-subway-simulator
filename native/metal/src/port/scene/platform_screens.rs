@@ -1,4 +1,5 @@
 //! src/scene/platform-screens.ts
+use super::board_sizes::{board_size, korail_board, Kind};
 use super::korean_signs::station_font;
 use crate::canvas::{css, hex, rgba, Align, Baseline, Font, Gradient, Ink, Pen};
 use crate::course::{Course, Platform};
@@ -109,10 +110,10 @@ pub struct BoardDisplay {
 
 // Platform equipment belongs to the station, independent of the train's
 // operator. A site-specific exception wins over a corridor-level reference.
-pub fn board_style(line: &str, station: &str, korail: bool) -> &'static str {
-    if korail {
-        if line == "Kd" && station == "K222" {
-            return "bokjeong";
+pub fn board_style(line: &str, station: &str, korail: bool, outside: bool) -> &'static str {
+    if korail_board(line, korail, outside) {
+        if board_size(line, station, korail, outside).kind == Kind::Single {
+            return "panel";
         }
         if line.starts_with("Kc") {
             return "gyeongui";
@@ -138,12 +139,6 @@ pub fn board_style(line: &str, station: &str, korail: bool) -> &'static str {
         return "incheon";
     }
     return "regional";
-}
-// A single 16:9 monitor, without a second panel for advertising.
-// Hanam Pungsan (8TEJ7PzVwC8), Samsan Gymnasium (mg9111g59R4) and
-// the Bundang platform of Bokjeong (8qo5o6WC-P8).
-pub fn single_board(line: &str, station: &str) -> bool {
-    return (line == "K5" && station == "556") || (line == "K7" && station == "757") || (line == "Kd" && station == "K222");
 }
 /// `text` with the rail fonts.
 fn rail_text(p: &Pen, s: &str, x: f64, y: f64, size: f64, color: Ink, width: f64) {
@@ -211,8 +206,26 @@ fn matrix(p: &Pen) {
         p.fill_rect(0., j, 1280., 1.6);
     }
 }
+/// Hour and minute, on every other pair of pages while no train is near.
+/// Korail lamps show only the time then (386 Maseok, 280 Gwanak, 282 Myeonghak,
+/// 3029 Neunggok, 32689 Oksu). How often it alternates is an estimate.
+fn idle_clock(d: &BoardDisplay) -> Option<(&str, &str)> {
+    let idle = !d.here && !d.arriving && (d.marker.is_none() || d.minutes > 3.);
+    if !idle || js::floor(d.page / 2.) % 2. == 0. {
+        return None;
+    }
+    let (hour, minute) = d.now.split_once(':')?;
+    // 32689 has "7", without a zero in front.
+    Some((hour.strip_prefix('0').unwrap_or(hour), minute.get(..2)?))
+}
+/// "17" as "1 7".
+fn wide(digits: &str) -> String {
+    digits.chars().map(String::from).collect::<Vec<_>>().join(" ")
+}
 pub struct PlatformScreen {
     pub style: &'static str,
+    /// One panel, without a second for advertising.
+    single: bool,
     /// Colour of the line.
     ink: Ink,
     line: Arc<Line>,
@@ -223,7 +236,8 @@ pub struct PlatformScreen {
 impl PlatformScreen {
     pub fn new(course: &Arc<Course>, st: &Platform, korail: bool) -> Self {
         Self {
-            style: board_style(&course.line.code, &st.stop.code, korail),
+            style: board_style(&course.line.code, &st.stop.code, korail, st.outside),
+            single: board_size(&course.line.code, &st.stop.code, korail, st.outside).kind == Kind::Single,
             ink: css(&course.line.color),
             line: course.line.clone(),
             dir: course.dir,
@@ -264,7 +278,7 @@ impl PlatformScreen {
         let step = if count == 1. { 0. } else { 484. / (count - 1.) };
         let start = index - count + 1.;
         let at = |i: f64| 562. - (index - i) * step;
-        let rail = *style == "bokjeong";
+        let rail = *style == "panel";
         let bar = self.ink;
         rect(p, 8., 291., 624., 14., bar, 0.);
         for i in js::through(start, index, 1.) {
@@ -345,6 +359,16 @@ impl PlatformScreen {
             String::new()
         };
         rect(p, 0., 0., 1280., 360., hex(0x1d1b19), 0.);
+        if let Some((hour, minute)) = idle_clock(d) {
+            rail_text(p, "현재시간", 320., 105., 100., LIME, 410.);
+            // The digits stand wide apart, as on 386 and 32689.
+            let (hour, minute) = (wide(hour), wide(minute));
+            for (words, x, size, color) in [(&*hour, 378., 176., ORANGE), ("시", 589., 96., RED), (&*minute, 797., 176., ORANGE), ("분", 1005., 96., RED)] {
+                rail_text(p, words, x, if size < 100. { 258. } else { 242. }, size, color, 250.);
+            }
+            matrix(p);
+            return;
+        }
         let y = if two { 97. } else { 67. };
         rail_text(p, tr("This train", "이번열차"), 271., y, if two { 98. } else { 91. }, LIME, 455.);
         rail_text(p, ":", 524., y, 94., LIME, 56.);
@@ -880,7 +904,7 @@ impl PlatformScreen {
     }
     // Bokjeong (8qo5o6WC-P8) uses a separate destination, subject
     // and departure line above the WHITE station labels.
-    fn bokjeong(&self, p: &Pen, d: &BoardDisplay) {
+    fn panel(&self, p: &Pen, d: &BoardDisplay) {
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
         let green = hex(0x93fdaf);
@@ -1048,14 +1072,14 @@ impl PlatformScreen {
             self.korail(p, d);
         } else if kind == "nine" {
             self.nine(p, d);
-        } else if single_board(&self.line.code, &self.st.stop.code) {
+        } else if self.single {
             // The texture atlas uses the same 1280 pixels as the twin sets.
             // The housing and visible screen are half as wide in the world.
             p.scale(2., 1.);
-            if kind == "bokjeong" {
-                self.bokjeong(p, d);
-            } else {
-                self.smrt(p, d);
+            match kind {
+                "panel" => self.panel(p, d),
+                "metro" => self.metro(p, d),
+                _ => self.smrt(p, d),
             }
             self.location(p, d);
         } else {
@@ -1088,5 +1112,22 @@ impl PlatformScreen {
             rect(p, if swapped { 631. } else { -9. }, 0., 18., 360., hex(0x14171b), 0.);
         }
         p.restore();
+    }
+}
+
+#[cfg(test)]
+mod clock_tests {
+    use super::*;
+
+    #[test]
+    fn korail_lamps_show_the_time_between_trains() {
+        let far = |page: f64| BoardDisplay { page, now: "07:39".into(), minutes: 9., marker: Some(2.), ..BoardDisplay::default() };
+        assert_eq!(idle_clock(&far(0.)), None);
+        assert_eq!(idle_clock(&far(2.)), Some(("7", "39")));
+        assert_eq!(idle_clock(&BoardDisplay { minutes: 2., ..far(2.) }), None);
+        assert_eq!(idle_clock(&BoardDisplay { arriving: true, ..far(2.) }), None);
+        assert_eq!(idle_clock(&BoardDisplay { here: true, ..far(2.) }), None);
+        assert_eq!(idle_clock(&BoardDisplay { now: String::new(), ..far(2.) }), None);
+        assert_eq!(idle_clock(&BoardDisplay { marker: None, minutes: 0., now: "17:46".into(), ..far(3.) }), Some(("17", "46")));
     }
 }

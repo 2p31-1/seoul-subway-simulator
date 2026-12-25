@@ -55,7 +55,7 @@ pub(super) fn address(code: &str) -> f64 {
         f64::NAN
     }
 }
-fn station_reading(s: &Stop) -> &'static str {
+pub(super) fn station_reading(s: &Stop) -> &'static str {
     // Some AREX stops share the same characters across the two columns.
     let value = readings(&s.name).unwrap_or_default();
     let mut parts = value.split_whitespace();
@@ -303,7 +303,7 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
     let gold = line.code == "Km";
     let airport = arex && (s.code == "A10" || s.code == "A11");
     let hongik = arex && s.code == "A03";
-    let hongik_rail = line.code == "Kc" && matches!(&*s.code, "K311" | "K312" | "K313" | "K314" | "K315");
+    let hongik_rail = line.code.starts_with("Kc") && matches!(&*s.code, "K311" | "K312" | "K313" | "K314" | "K315");
     let unseo = arex && s.code == "A08";
     let geumjeong = line.code == "K4" && s.code == "443";
     let guro_station = rail && s.code == "141";
@@ -1956,7 +1956,10 @@ impl KoreanSigns {
                 self.label(p, &stop.name, x, 98., 58., 210., WHITE, 700);
                 self.label(p, english(stop), x, 166., 26., 210., WHITE, 500);
             }
-            self.badge(p, 1040., 128., 72., "골드", WHITE, INK);
+            let name = operators::ko(Operator::Gimpo);
+            // The badge has the part of the name by which the line is called.
+            let short: String = if name.contains("골드") { "골드".into() } else { name.chars().take(2).collect() };
+            self.badge(p, 1040., 128., 72., &short, WHITE, INK);
             self.horizontal(p, 1190., 128., 1., 110., WHITE);
             return;
         }

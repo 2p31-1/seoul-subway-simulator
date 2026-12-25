@@ -2,6 +2,7 @@
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::board_sizes::hang_board;
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, Bench};
@@ -175,13 +176,15 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             let near = s == st.side;
             if (near || labels.both()) && i % 3. == 0. {
                 let q = edge + s * 2.09;
-                let screen = i % 2. == 1.;
-                let w = if screen { 2.16 } else { 2.56 };
-                let h = if screen { 0.61 } else { 0.51 };
+                if i % 2. == 1. {
+                    hang_board(b, st, labels.led_at(near), m, q, f, roof - 0.1, 0.);
+                    continue;
+                }
+                let (w, h) = (2.56, 0.51);
                 for k in [-1., 1.] {
                     b.box_(Mat::STEEL, m, q + k * 0.77, roof - 1.49, 0.043, 2.79, 0.043, SLATE);
                     b.face(
-                        if screen { labels.led_at(near) } else { labels.boarding(near) },
+                        labels.boarding(near),
                         m + k * 0.085,
                         q,
                         f + 2.75,
@@ -403,26 +406,6 @@ pub fn namwirye_approach(b: &Batch, a: f64, z: f64, st: &Platform) {
         }
     }
     supports(a, z, |d, _| support(b, d, &[0., gap], -2.72, gap + 2.72));
-}
-
-#[cfg(test)]
-mod tests {
-use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::guro_yard::fixture::{KIT, bench, drawn, labels, station};
-    use crate::scene::gyeongwon_yard::fixture::{chunks, course, floor, sides};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/namwirye", |_, input| {
-            let c = course(input);
-            let st = station(&c, "821");
-            Value::object([
-                ("hall", drawn(&c, |b| namwirye_station(b, st, &sides(&c, st), &labels(&KIT), floor(&c), gap_at(&c, st.d), &bench(b)))),
-                ("track", chunks(&c, st.d - 660., st.d + 660., 60., |b, a, z| namwirye_approach(b, a, z, st))),
-            ])
-        });
-    }
 }
 
 /// Glazed waiting room against the windows, with tiled corner posts and a

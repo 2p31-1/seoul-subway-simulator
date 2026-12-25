@@ -6,15 +6,16 @@
 //! Everything runs on the caller's thread, except for the opening of a
 //! scene. It takes seconds, and the renderer is lent to it for that time.
 use super::about;
-use crate::audio::Sound;
+use crate::audio::{Reception, Sound};
 use crate::host::pose::{Pose, place};
 use crate::sim::pace::{Cost, Pace};
 use crate::ui::{paint::Glass, view::Patch};
 use seoul_play::{Held, Order, Session};
 use seoul_port::{
-    around::{Neighbours, around, through},
-    audio::{Hearing, Listener},
+    around::{Neighbours, Wiper, around, through},
+    audio::{Hearing, Listener, radio_reach},
     course::Course,
+    drive::radio::From,
     game::{Effect, Game, KeyPress, Scene, Stage},
     lines::{Journey, Network},
     scene::world::{
@@ -184,6 +185,7 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         eye: &world.view.eye,
         lighting: &world.lighting,
         weather: &world.weather,
+        glass: world.drops(),
         seconds: sim.elapsed,
         mirror: world.reflection.mirror.as_ref(),
         feed: world.feed.as_ref(),
@@ -317,6 +319,8 @@ impl Native {
         self.with(|session, scene| {
             let set = |game: &mut Game, scene: &mut Stagehand| {
                 game.choose_view(scene, pose.camera()?);
+                game.preferences.fall = pose.fall();
+                game.sim.set_fall(game.preferences.falling());
                 place(pose, &station, &mut game.sim, scene.world, scene.sink)?;
                 if let Some(d) = &pose.derail {
                     game.after = d.after;
@@ -646,13 +650,7 @@ impl Native {
         let (game, world) = (self.session.game()?, self.world.as_ref()?);
         let p = &game.preferences;
         Some(Hearing {
-            listener: match world.audio_mode() {
-                Camera::Cab => Listener::Cab,
-                Camera::Passenger => Listener::Passenger,
-                Camera::Window => Listener::Window,
-                Camera::Front => Listener::Front,
-                _ => Listener::Exterior,
-            },
+            listener: Listener::at(world.audio_mode()),
             paused: game.stage != Stage::On && !(game.stage == Stage::Finish && game.sim.derailment.is_some()),
             volume: if p.muted { 0. } else { p.volume * world.view.audibility() * through(&game.sim.course, &world.view) },
             rate: game.rate,
@@ -669,13 +667,25 @@ impl Native {
             sound.set_captions(game.preferences.captions, self.now / 1000.);
             if let Some(world) = &self.world {
                 let p = &game.preferences;
-                let mut place = around(&game.sim, &world.view, p.weather, if p.muted { 0. } else { p.volume }, world.screens());
+                let mut place = around(&game.sim, &world.view, p.falling(), if p.muted { 0. } else { p.volume }, world.screens());
+                if !place.away {
+                    let [at, dry] = world.wiping();
+                    place.wiper = Wiper { at, dry };
+                    place.pace = world.pace();
+                    place.ends = world.end_doors();
+                }
                 if game.sim.derailment.is_none() {
                     let others = &world.others;
                     place.passers = self.neighbours.hear(&game.sim.course, &world.view, &others.traffic, others.guests(), game.sim.elapsed, world.screens());
                 }
                 sound.around(place);
             }
+            // Not less with the distance to the train: see `radio_reach`.
+            let p = &game.preferences;
+            let loud = if p.muted || game.sim.derailment.is_some() { 0. } else { radio_reach(game.sim.mode, hearing.listener) * p.volume * p.radio_volume };
+            let log = game.sim.radio.as_ref().map_or(&[][..], |r| &r.log);
+            let how = Reception { level: loud, paused: hearing.paused, rate: hearing.rate };
+            sound.radio(log.iter().map(|l| (l.from == From::Driver, &*l.text)), how);
             sound.mix(&game.sim, &hearing, self.now / 1000.);
         }
     }

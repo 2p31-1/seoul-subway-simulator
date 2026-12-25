@@ -39,6 +39,8 @@ pub struct Speech {
     /// The system may play a line which cannot be made in memory, this loud.
     /// Not without a device: it would be heard.
     aloud: Option<f32>,
+    /// How much longer than `SLOW` it waits before that.
+    patience: f64,
     /// Lines in a row which could not be made in time.
     misses: u32,
     /// How the lines went which the system played.
@@ -101,6 +103,11 @@ impl Speech {
         }
     }
 
+    /// Wait so many seconds more for a line made in memory.
+    pub fn wait_longer(&mut self, seconds: f64) {
+        self.patience = seconds;
+    }
+
     fn with(speaker: Option<Speaker>) -> Self {
         Self {
             speaker,
@@ -155,8 +162,8 @@ impl Speech {
 
     fn end(&mut self, how: &'static str) -> Option<Spoken> {
         let line = self.line.take()?;
-        if line.aloud.is_some() {
-            synthesizer::hush();
+        if let Some((serial, _)) = line.aloud {
+            synthesizer::hush(serial);
         }
         if let Some(speaker) = &self.speaker {
             speaker.done(line.job, self.ahead);
@@ -216,7 +223,9 @@ impl Speech {
     #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub fn rest(&self) {
         if let Some(speaker) = &self.speaker {
-            synthesizer::hush();
+            if let Some((serial, _)) = self.line.as_ref().and_then(|line| line.aloud) {
+                synthesizer::hush(serial);
+            }
             speaker.rest();
         }
     }
@@ -234,6 +243,11 @@ impl Speech {
         if !self.play_aloud() {
             self.fail(how);
         }
+    }
+
+    /// Nothing was made of the last line in memory.
+    pub fn missed(&self) -> bool {
+        self.misses > 0
     }
 
     /// A line which nothing would play.
@@ -306,7 +320,7 @@ impl Speech {
         let voiced = part.samples.iter().position(|x| x.abs() >= 1e-4);
         let head = voiced.map_or(0., |at| (part.samples.len() - at) as f64 / part.hz);
         if !part.complete && (whole || head < HEAD) {
-            if voiced.is_none() && self.aloud.is_some() && line.since.elapsed().as_secs_f64() > SLOW {
+            if voiced.is_none() && self.aloud.is_some() && line.since.elapsed().as_secs_f64() > SLOW + self.patience {
                 self.miss("합성이 늦음");
             }
             return None;
@@ -373,6 +387,29 @@ impl Speech {
         let (ready, making) = synthesizer::stock();
         let [asked, over, failed] = self.count;
         format!("음성 {voices} · 준비 {ready}+{making} · 방송 {asked}줄 끝 {over} 실패 {failed} · {}", self.last)
+    }
+
+    /// How many lines were asked for, reached their end and failed, and how
+    /// the last one went.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub fn tally(&self) -> String {
+        let [asked, over, failed] = self.count;
+        format!("{asked}줄 끝 {over} 실패 {failed} · {}", self.last)
+    }
+
+    /// A voice which never makes anything in memory. The system may play its
+    /// lines, without a sound.
+    #[cfg(test)]
+    pub fn stuck() -> Self {
+        Self { canned: Some(-1.), aloud: Some(0.), ..Self::default() }
+    }
+
+    /// The system begins the line which it plays, or has come to its end.
+    /// Whether there was one.
+    #[cfg(test)]
+    pub fn system(&self, over: bool) -> Option<bool> {
+        let (serial, _) = self.line.as_ref()?.aloud?;
+        Some(synthesizer::act(serial, if over { Aloud::Over } else { Aloud::Speaking }))
     }
 
     #[cfg(test)]

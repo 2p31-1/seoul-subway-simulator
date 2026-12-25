@@ -1,5 +1,5 @@
 //! `src/scene/stations/incheon1.ts`.
-use super::bridge_hall::plan_under_hall;
+use super::bridge_hall::{deck_slab, plan_under_hall, stairs_hall};
 use super::gyeyang_access::gyeyang_access;
 use super::gyeyang_front::gyeyang_front;
 use super::incheon1_guide::seoul;
@@ -9,6 +9,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::Stop;
 use crate::material::{Mat, mat};
+use crate::scene::concourse::{Hall, station_hall};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{stair_holes, under_deck};
@@ -65,7 +66,13 @@ pub fn incheon1_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], 
             shed(s);
             gyeyang_front(b, st, aprons, labels, f, gap, a, z);
         }
-        Kind::Yard => yard(s),
+        Kind::Yard => {
+            // The stairs along the outer walls come up through the floor of the house.
+            if b.course.dir > 0. {
+                stairs_hall(&b.course, st, &[c - r + YARD_STAIR, c + r - YARD_STAIR], c - r, c + r, HOUSE_HALF);
+            }
+            yard(s);
+        }
     }
 }
 
@@ -276,6 +283,8 @@ fn lift(b: &Batch, d: f64, x: f64, f: f64) {
 // and the two views of the street front. The house spans both platforms.
 const HOUSE_HALF: f64 = 17.6;
 const CANOPY_HALF: f64 = 57.;
+/// Middle of the stairs from the outer edge of the platform.
+const YARD_STAIR: f64 = 1.42;
 const CANOPY: f64 = 4.72;
 fn yard(section: &Section) {
     let &Section { b, st, f, a, z, c, r, .. } = section;
@@ -283,6 +292,7 @@ fn yard(section: &Section) {
     let from = js::max(a + 0.5, st.d - CANOPY_HALF);
     let to = js::min(z - 0.5, st.d + CANOPY_HALF);
     let wall = r + 0.1;
+    let hall = station_hall(&b.course, st);
     for s in [-1., 1.] {
         for [u, v] in [[from, lo], [hi, to]] {
             canopy(section, s, u, v);
@@ -292,7 +302,7 @@ fn yard(section: &Section) {
                 open_end(section, s, u, v);
             }
         }
-        yard_side(section, s);
+        yard_side(section, s, hall.is_some());
     }
     // Bare concrete columns between the tracks, some with an upright board.
     for i in js::range_to(-2., 2.) {
@@ -307,7 +317,7 @@ fn yard(section: &Section) {
             b.face(key, d, c + s * 0.31, f + 1.62, 0.5, 1., s * HALF, WHITE, 0.);
         }
     }
-    house(b, st, lo, hi, c, wall, f);
+    house(b, st, lo, hi, c, wall, f, hall.as_deref());
     roof_name(b, st, lo, hi, c, wall);
 }
 
@@ -443,14 +453,14 @@ fn open_end(&Section { b, f, c, r, .. }: &Section, s: f64, u: f64, v: f64) {
     b.pole(Mat::STEEL, post, q, f + 2.1, 0.06, 4.2, 0xb9bbb9);
     globes(b, post, q, f + 4.3, 0.12);
 }
-fn yard_side(&Section { b, st, labels, f, c, r, .. }: &Section, s: f64) {
+fn yard_side(&Section { b, st, labels, f, c, r, .. }: &Section, s: f64, hall: bool) {
     let dir = b.course.dir;
     let e = st.edge + c;
     let wall = r + 0.1;
     let x = |u: f64| c + s * u;
     let own = (s == -1.) == (st.side == -1.);
-    let q = x(r - 1.42);
-    climb(b, st.d - 7.4 * dir, q, f, dir);
+    let q = x(r - YARD_STAIR);
+    climb(b, st.d - if hall { 7.8 } else { 7.4 } * dir, q, f, dir);
     b.face(labels.exit, st.d - 8.35 * dir, q, f + 2.55, 2.2, 0.5, if dir > 0. { 0. } else { PI }, WHITE, 0.);
     b.box_(Mat::RUBBER, st.d - 8.25 * dir, q, f + 2.55, 2.3, 0.58, 0.16, 0x24262a);
     for k in [-0.8, 0.8] {
@@ -576,12 +586,29 @@ pub fn climb(b: &Batch, base: f64, x: f64, f: f64, dir: f64) {
 const FRAME: u32 = 0xe4e3dc;
 const SKIN: u32 = 0xd9d6cc;
 /// Street front: an arcade beside the platforms, with round windows above.
-fn house(b: &Batch, st: &Platform, lo: f64, hi: f64, c: f64, wall: f64, f: f64) {
+#[allow(clippy::too_many_arguments)]
+fn house(b: &Batch, st: &Platform, lo: f64, hi: f64, c: f64, wall: f64, f: f64, hall: Option<&Hall>) {
     let (under, floor, top) = (6.36, 7.12, 11.3);
-    b.box_(Mat::CEMENT, st.d, c, (under + floor) / 2., 2. * wall + 0.3, floor - under, hi - lo, 0xa19f98);
-    frames(lo + 0.6, hi - 0.6, 5.6, |d, _, _| b.box_(Mat::BASE, d, c, under - 0.12, 2. * wall, 0.28, 0.42, 0x96958f));
+    match hall {
+        Some(hall) => deck_slab(b, st, hall, [lo - st.d, hi - st.d], [c - wall - 0.1, c + wall + 0.1], 0xa19f98),
+        None => b.box_(Mat::CEMENT, st.d, c, (under + floor) / 2., 2. * wall + 0.3, floor - under, hi - lo, 0xa19f98),
+    }
+    // The beams and the lamps stop at the openings of the stairs.
+    let cut = |d: f64, reach: f64| hall.filter(|hall| d > hall.well[0] - reach && d < hall.well[1] + reach);
+    frames(lo + 0.6, hi - 0.6, 5.6, |d, _, _| {
+        let mut from = c - wall;
+        for [p, q] in cut(d, 0.3).map_or(vec![], |hall| hall.holes()).into_iter().chain([[c + wall; 2]]) {
+            if p - from > 0.01 {
+                b.box_(Mat::BASE, d, (from + p) / 2., under - 0.12, p - from, 0.28, 0.42, 0x96958f);
+            }
+            from = q;
+        }
+    });
     for x in [-0.5, 0.5] {
         for d in js::upto(lo + 1.6, hi - 1., 2.4) {
+            if cut(d, 0.8).is_some() {
+                continue;
+            }
             b.box_(Mat::LAMP, d, c + x * (wall + st.edge + c), under - 0.07, 0.12, 0.05, 1.35, 0xf4f8ff);
         }
     }
