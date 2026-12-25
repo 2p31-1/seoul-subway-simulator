@@ -538,25 +538,29 @@ pub fn hall_sides(c: &Course, st: &Platform, under: &[Apron], [lo, hi]: [f64; 2]
     }
     sides
 }
+/// The sides of a building over the tracks whose outer columns, 1.39 m beyond the span, clear the
+/// trains there: the refuge track runs along the back of the Gyeongchun platform at Cheongnyangni.
+pub fn clear_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> (f64, f64) {
+    const OUT: f64 = 1.39 + BRUSH;
+    let (mut left, mut right) = (lo, hi);
+    if st.stop.code != "K117" || !c.line.shared {
+        return (left, right);
+    }
+    for d in [-8., 0., 8.].map(|t| st.d + t) {
+        let own = [0., gap_at(c, d), siding_at(c, d), far_siding_at(c, d)];
+        for x in neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)).chain(own) {
+            if x < lo && lo - x < OUT {
+                left = js::max(left, x + OUT);
+            } else if x > hi && x - hi < OUT {
+                right = js::min(right, x - OUT);
+            }
+        }
+    }
+    (left, right)
+}
 /// The overbridge at Hoegi also crosses the nearer Line 1 track. Its outer pier
 /// stands on the platform between the two.
 pub fn bridge_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> (f64, f64) {
-    // The Suin Line runs along the back of the Gyeongchun platforms at Cheongnyangni. The outer
-    // columns stand 1.39 m beyond the span, so it ends where they clear those trains.
-    if st.stop.code == "K117" && c.line.shared {
-        const OUT: f64 = 1.39 + BRUSH;
-        let (mut left, mut right) = (lo, hi);
-        for d in [-8., 0., 8.].map(|t| st.d + t) {
-            for x in neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)) {
-                if x < lo && lo - x < OUT {
-                    left = js::max(left, x + OUT);
-                } else if x > hi && x - hi < OUT {
-                    right = js::min(right, x - OUT);
-                }
-            }
-        }
-        return (left, right);
-    }
     if st.stop.code != "K118" || !korail(c) {
         return (lo, hi);
     }

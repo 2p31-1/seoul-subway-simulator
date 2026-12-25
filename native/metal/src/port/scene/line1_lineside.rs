@@ -1,5 +1,6 @@
 //! `src/scene/line1-lineside.ts`.
 use super::geometry::{Batch, P, ProfilePoint, Sweep, random};
+use super::guro_yard::guro_layout;
 use super::seoul_facades::tree;
 use super::verge::{Barrier, FOLIAGE, Place, VergeLand, barrier, verge_land};
 use super::way::gap_at;
@@ -100,7 +101,8 @@ fn coarse_line(c: &Course) -> Vec<[f64; 3]> {
 fn off_the_roads(c: &Course, d: f64, x: f64) -> Option<f64> {
     const CLEAR: f64 = 1.95;
     let roads = open_roads(c, d).into_iter().flatten().filter(|[_, up]| js::abs(*up) < 4.).map(|[r, _]| r);
-    let roads: Vec<f64> = roads.chain([0., gap_at(c, d)]).collect();
+    let yard = guro_layout(c, d).into_iter().flat_map(|yard| yard.positions);
+    let roads: Vec<f64> = roads.chain([0., gap_at(c, d)]).chain(yard).collect();
     let close = |x: f64| roads.iter().copied().filter(|r| js::abs(x - r) < CLEAR - 1e-6).reduce(|p, q| if js::abs(x - q) < js::abs(x - p) { q } else { p });
     let Some(road) = close(x) else { return Some(x) };
     let out = road + if x < road { -CLEAR } else { CLEAR };

@@ -321,9 +321,9 @@ fn seodongtan_levels(c: &Course, d: f64) -> Option<Pair> {
     Some([y, y + down])
 }
 /// 구로의 갈림을 지난 신창 하행이 고가에서 내려오는 동안 상행과 본선이 땅 위에 남는 구간. 끝에서는
-/// 높이차가 0.3 m다. 기준 선형의 거리다.
+/// 높이차가 0.3 m다. 광명셔틀의 하행도 그 옆에서 함께 내려온다. 기준 선형의 거리다.
 pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
-    if c.line.code != "K1S" || !reference(c) {
+    if !matches!(&*c.line.code, "K1S" | "K1G") || !reference(c) {
         return None;
     }
     Some([guro_station(c)? + FORK, gasan(c)? - GASAN - 35.])
@@ -337,7 +337,8 @@ pub fn climbs(c: &Course, d: f64) -> bool {
 pub fn past_the_fork(c: &Course, d: f64) -> bool {
     let Some(lane) = c.track.lane.as_ref().filter(|_| c.line.code == "K1G" && c.line.shared) else { return false };
     let (c, d) = (&*lane.course, lane.reference(d));
-    past_guro(c, d) >= FORK && gasan(c).is_some_and(|at| d < at)
+    // 구내 모형이 끝나는 곳을 품은 조각부터.
+    past_guro(c, d) >= FORK - 60. && gasan(c).is_some_and(|at| d < at)
 }
 /// 상행이 저만의 길로 내려가 있는 곳인가.
 pub fn dives(c: &Course, d: f64) -> bool {

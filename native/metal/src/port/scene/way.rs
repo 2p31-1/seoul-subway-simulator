@@ -56,7 +56,7 @@ use super::sindap_bank::{banked, draw_sindap_bank};
 use super::sindorim_hood::draw_sindorim_hood;
 use super::stations::bank_scrub::bank_scrub;
 use super::stations::bubal_arch::{dark_cut, flat_headwall, hill_lift, open_shoulder, orange_arch};
-use super::stations::chowol_viaduct::{stay_towers, viaduct_rail};
+use super::stations::chowol_viaduct::{RAILING, stay_towers, viaduct_rail};
 use super::stations::gonjiam_works::gonjiam_works;
 use super::stations::gwanggyo::gwanggyo_hoops;
 use super::stations::road_boxes::road_box;
@@ -1338,16 +1338,17 @@ const PALE_CUT: Color = rgb(1.12, 1.12, 1.06);
 /// The cement print is dark. This brings it up to clean, dry concrete.
 static PALE_CEMENT: LazyLock<Color> = LazyLock::new(|| tint(0xe3dccd, 2.2));
 /// Weathered light grey concrete, above what a hex colour reaches on the brown texture.
+/// From the axis `x` of a road on a ramp of its own to the wall on `side`. The mains run as close as
+/// 4.2 m, and the wall on that side stands clear of their trains.
+fn ramp_half(c: &Course, d: f64, x: f64, side: f64) -> f64 {
+    let near = open_roads(c, d).into_iter().flatten().map(|[r, _]| (r - x) * side).filter(|r| *r > 1.);
+    js::max(2.1, js::min(3., near.fold(f64::INFINITY, js::min) - 1.95))
+}
 /// The approach of one road to its own bridge, between upright walls because
 /// other roads run close beside it. The walls are an estimate.
 fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
     const DEEP: f64 = 30.;
-    // The mains run as close as 4.2 m: the wall on that side stands clear of their trains.
-    let c = &*b.course;
-    let wide = |d: f64, side: f64| {
-        let near = open_roads(c, d).into_iter().flatten().map(|[x, _]| (x - axis(d)) * side).filter(|x| *x > 1.);
-        js::max(2.1, js::min(3., near.fold(f64::INFINITY, js::min) - 1.95))
-    };
+    let wide = |d: f64, side: f64| ramp_half(&b.course, d, axis(d), side);
     let middle = |d: f64| axis(d) + (wide(d, 1.) - wide(d, -1.)) / 2.;
     let stretch = |d: f64| (wide(d, 1.) + wide(d, -1.)) / 6.;
     let foot = bank_foot(b, axis, None, DEEP);
@@ -1854,7 +1855,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     if climbs {
         for side in [-1., 1.] {
             verge(b, a, z, side, &left, true);
-            viaduct_rail(b, a, z, side, &left);
+            // The outer face of the railing stands on that of the wall, and not on a road at the same height.
+            let along = |d: f64| left(d) + side * js::min(0., ramp_half(c, d, left(d), side) - RAILING);
+            for (u, v) in beside_neighbours(c, a, z, |d| along(d) + side * RAILING) {
+                viaduct_rail(b, u, v, side, &along);
+            }
         }
         b.raised(grounded, || flank(1., &right, a, z, true));
     } else if dives {
@@ -3146,12 +3151,12 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
         }
         let at = |k: usize, d: f64| all(d).map_or(here[k][0], |r| r[k][0]);
         let up = |k: usize, d: f64| all(d).map_or(here[k][1], |r| r[k][1]);
-        // The wall of the ramp, from the axis of the road on it.
-        const WALL: f64 = 3.;
         let apart = js::abs(here[i][1] - here[j][1]) > 0.1;
         let half = |d: f64| {
             let between = js::abs(at(j, d) - at(i, d));
-            if apart { between - WALL } else { between / 2. }
+            // The wall of the ramp, from the axis of the road on it.
+            let (high, side) = if up(i, d) > up(j, d) { (i, 1.) } else { (j, -1.) };
+            if apart { between - ramp_half(c, d, at(high, d), side) } else { between / 2. }
         };
         if half(mid) < if apart { 1.5 } else { LEAST } {
             continue;
