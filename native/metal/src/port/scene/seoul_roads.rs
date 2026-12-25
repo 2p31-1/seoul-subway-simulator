@@ -495,6 +495,10 @@ impl Builder<'_> {
             .map(|s| {
                 let junction = s.junction.map(|n| meeting.junctions[n]);
                 let t = s.post();
+                // 건널목 앞의 횡단보도에는 신호등이 없다. 차는 차단기 앞에 선다(백마 건널목의 사진).
+                if railway.is_some() && s.junction.is_none() {
+                    return None;
+                }
                 if !on(t) || !planted || control == Some(Control::Uncontrolled) || junction.is_some_and(|j| !j.signal) || first_lane == traffic.len() {
                     return None;
                 }
@@ -548,7 +552,7 @@ impl Builder<'_> {
             }
             for (s, site) in meeting.stops.iter().zip(&sites).filter(|(s, _)| s.junction.is_none()) {
                 let (Some(walk), Some(line)) = (s.walk, if lane.sign > 0. { s.ahead } else { s.oncoming }) else { continue };
-                if control == Some(Control::Uncontrolled) {
+                if control == Some(Control::Uncontrolled) || railway.is_some() {
                     continue;
                 }
                 let axis = usize::from(js::abs(dx) < js::abs(dz));
