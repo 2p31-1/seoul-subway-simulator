@@ -1,0 +1,174 @@
+//! 지하철 출구의 문턱에서 보도까지 걸어 나갈 수 있는지 본다. 출구를 실제로 만든 삼각형과 땅,
+//! 보도의 높이를 0.25 m 칸에 담고, 한 걸음에 0.25 m까지만 오르내리며 길을 찾는다. 보도가
+//! 가까이 없으면 출구에서 6 m 떨어진 땅까지 간다. 나무, 가로등, 건물은 보지 않는다.
+//! `PLACES=all cargo test --release -p seoul-port --test ground -- exits --nocapture`
+use super::{Built, land, lines};
+use seoul_port::material::Surfaces;
+use seoul_port::scene::geometry::Batch;
+use seoul_port::scene::land::{Land, Surface};
+use seoul_port::scene::seoul_land::SeoulLand;
+use seoul_port::scene::stations::station_front::front_mouth;
+use seoul_port::scene::subway_entrances::{Entry, entrances, subway_entrances};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+const CELL: f64 = 0.25;
+/// 문 앞을 중심으로 살피는 칸의 수(한쪽).
+const REACH: i32 = 44;
+/// 한 걸음에 오르내릴 수 있는 높이.
+const STEP: f64 = 0.25;
+/// 보도를 찾는 거리.
+const NEAR: f64 = 8.;
+/// 사람의 키와, 발목 높이의 것을 넘어서는 높이.
+const BODY: [f64; 2] = [0.45, 1.7];
+
+/// 문턱에서 걸어 나온 결과.
+#[derive(Debug, PartialEq)]
+enum Walk {
+    Free,
+    /// 문턱에 설 자리가 없다.
+    Buried,
+    /// 보도까지 길이 끊겼다. 닿은 가장 가까운 거리와 거기서 남은 높이.
+    Stopped(f64, f64),
+}
+
+struct Site<'a> {
+    levels: HashMap<(i32, i32), Vec<f64>>,
+    land: &'a SeoulLand,
+    middle: [f64; 2],
+}
+impl<'a> Site<'a> {
+    fn new(land: &'a SeoulLand, built: &Built, middle: [f64; 2]) -> Self {
+        let mut levels: HashMap<(i32, i32), Vec<f64>> = HashMap::new();
+        let cell = |p: f64, m: f64| ((p - m) / CELL).round() as i32;
+        let wide = f64::from(REACH) * CELL;
+        for t in &built.0 {
+            let p = t.map(|p| p.map(f64::from));
+            let apart = |k: usize, m: f64| p.iter().all(|p| p[k] < m - wide) || p.iter().all(|p| p[k] > m + wide);
+            if apart(0, middle[0]) || apart(2, middle[1]) {
+                continue;
+            }
+            let far = |a: usize, b: usize| (0..3).map(|k| (p[a][k] - p[b][k]).powi(2)).sum::<f64>().sqrt();
+            let n = (far(0, 1).max(far(1, 2)).max(far(2, 0)) / 0.12).ceil().clamp(1., 400.) as i32;
+            for i in 0..=n {
+                for j in 0..=n - i {
+                    let (u, v) = (f64::from(i) / f64::from(n), f64::from(j) / f64::from(n));
+                    let q: [f64; 3] = std::array::from_fn(|k| p[0][k] + (p[1][k] - p[0][k]) * u + (p[2][k] - p[0][k]) * v);
+                    let at = (cell(q[0], middle[0]), cell(q[2], middle[1]));
+                    if at.0.abs() <= REACH && at.1.abs() <= REACH {
+                        levels.entry(at).or_default().push(q[1]);
+                    }
+                }
+            }
+        }
+        for i in -REACH..=REACH {
+            for j in -REACH..=REACH {
+                let [x, z] = [middle[0] + f64::from(i) * CELL, middle[1] + f64::from(j) * CELL];
+                let list = levels.entry((i, j)).or_default();
+                list.extend([land.ground(x, z), land.paving(x, z)].into_iter().filter(|y| y.is_finite()));
+                list.sort_by(f64::total_cmp);
+                list.dedup_by(|a, b| (*a - *b).abs() < 0.02);
+            }
+        }
+        Self { levels, land, middle }
+    }
+    fn place(&self, (i, j): (i32, i32)) -> [f64; 2] {
+        [self.middle[0] + f64::from(i) * CELL, self.middle[1] + f64::from(j) * CELL]
+    }
+    fn at(&self, at: (i32, i32)) -> &[f64] {
+        self.levels.get(&at).map_or(&[], Vec::as_slice)
+    }
+    /// 여기 서면 둘레 한 칸에 몸에 걸리는 것이 없는가.
+    fn stands(&self, (i, j): (i32, i32), y: f64) -> bool {
+        let clear = |list: &[f64]| !list.iter().any(|q| *q > y + BODY[0] && *q < y + BODY[1]);
+        (i - 1..=i + 1).all(|i| (j - 1..=j + 1).all(|j| clear(self.at((i, j))))) && !self.at((i, j)).iter().any(|q| *q > y + 0.03 && *q <= y + BODY[0])
+    }
+    fn walk(&self, start: (i32, i32), top: f64) -> Walk {
+        let first = self.at(start).iter().copied().filter(|y| *y < top).rev().find(|y| self.stands(start, *y));
+        let Some(first) = first else { return Walk::Buried };
+        let away = |(i, j): (i32, i32)| f64::from(i - start.0).hypot(f64::from(j - start.1)) * CELL;
+        let paved: Vec<((i32, i32), f64)> = self
+            .levels
+            .keys()
+            .filter(|k| away(**k) < NEAR)
+            .filter_map(|k| {
+                let [x, z] = self.place(*k);
+                Some((*k, self.land.paving(x, z))).filter(|p| p.1.is_finite())
+            })
+            .collect();
+        let pavement: HashMap<_, _> = paved.iter().copied().collect();
+        let mut seen: HashSet<((i32, i32), i64)> = HashSet::new();
+        let mut open = vec![(start, first)];
+        let mut nearest = (f64::INFINITY, 0.);
+        while let Some((at, y)) = open.pop() {
+            if !seen.insert((at, (y * 50.).round() as i64)) {
+                continue;
+            }
+            let [x, z] = self.place(at);
+            let done = match paved.is_empty() {
+                true => away(at) > 6. && (y - self.land.ground(x, z)).abs() < 0.3,
+                false => pavement.get(&at).is_some_and(|top| (top - y).abs() < 0.1),
+            };
+            if done {
+                return Walk::Free;
+            }
+            for (k, top) in &paved {
+                let far = f64::from(k.0 - at.0).hypot(f64::from(k.1 - at.1)) * CELL;
+                if far < nearest.0 {
+                    nearest = (far, top - y);
+                }
+            }
+            for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let next = (at.0 + di, at.1 + dj);
+                for q in self.at(next) {
+                    if (q - y).abs() <= STEP && self.stands(next, *q) {
+                        open.push((next, *q));
+                    }
+                }
+            }
+        }
+        Walk::Stopped(nearest.0, nearest.1)
+    }
+}
+
+#[test]
+fn people_walk_from_every_exit_to_the_pavement() {
+    let mut seen = HashSet::new();
+    let mut failed = vec![];
+    let mut count = 0;
+    for key in lines(&["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "Kc", "Ki"]) {
+        let (c, land) = land(&key, 1.);
+        let kit = Arc::new(Surfaces::open());
+        let mut tiles: HashMap<(i32, i32), Vec<&Entry>> = HashMap::new();
+        for e in entrances() {
+            let near = c.stations.iter().any(|s| {
+                let p = c.frame(s.d);
+                (p.x - e.x).hypot(p.z - e.z) < 260.
+            });
+            if near && !front_mouth(&c.line.code, e.station, e.exit) && seen.insert((e.x.to_bits(), e.z.to_bits())) {
+                tiles.entry(((e.x / 176.).floor() as i32, (e.z / 176.).floor() as i32)).or_default().push(e);
+            }
+        }
+        for (tile, list) in tiles {
+            let b = Batch::new(&c, &kit, "Entrances");
+            subway_entrances(&b, &*land, tile);
+            let built = Built::new(&b.finish());
+            for e in list {
+                // 선로 위나 벼랑에는 출구를 만들지 않는다.
+                let Some([_, high]) = seoul_port::scene::subway_entrances::entrance_levels(&*land, e) else { continue };
+                count += 1;
+                let (s, co) = e.yaw.sin_cos();
+                let v = -e.length / 2. - 0.3;
+                let site = Site::new(&land, &built, [e.x + s * v, e.z + co * v]);
+                let found = site.walk((0, 0), high + 1.5);
+                if found != Walk::Free {
+                    failed.push(format!("{key} {} {} {found:.2?}", e.station, e.exit));
+                }
+            }
+        }
+    }
+    failed.sort();
+    println!("출구 {count}곳, 길이 끊긴 곳 {}", failed.len());
+    failed.iter().for_each(|f| println!("  {f}"));
+    assert!(failed.is_empty(), "보도까지 걸어 나갈 수 없는 출구 {}곳", failed.len());
+}

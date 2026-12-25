@@ -222,6 +222,15 @@ pub fn oksu_approach_roads(roads: &mut RoadNetwork) {
             roads.edit((i, j), |r| oksu_approach(r).map_or(Edit::Keep, |r| Edit::Replace(Box::new(r))));
         }
     }
+    // Dongho-ro climbs beside Line 3 to the north of Oksu, its middle some 9 m
+    // from that of the tracks. The 17 m of five lanes reached over the rails.
+    // Three lanes are an estimate: what fits between the two.
+    for cell in [(13, 9), (13, 10)] {
+        roads.edit(cell, |r| match r.salt == 1884. && r.width == 17. && r.z + r.v < 5210. {
+            true => Edit::Replace(Box::new(Road { width: 10., forward: 3., ..r.clone() })),
+            false => Edit::Keep,
+        });
+    }
 }
 
 pub fn gyeongwon_roads(roads: &mut RoadNetwork) {

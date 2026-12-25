@@ -229,12 +229,14 @@ mod tests {
                             calls: up.clone(),
                             reverse: true,
                             express: express[0].bool(),
+                            limited: false,
                         },
                         SignalTrain {
                             number: String::new(),
                             calls: down,
                             reverse: false,
                             express: express[1].bool(),
+                            limited: false,
                         },
                     ]
                 });

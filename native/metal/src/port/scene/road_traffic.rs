@@ -2,7 +2,7 @@
 use super::geometry::Batch;
 use super::road_crossing::RoadCrossings;
 use super::road_flow::{vehicle_half, Crossing, Lane, RoadFlow, Visit};
-use super::props::road_cars::road_body;
+use super::props::road_cars::{road_body, shared, standing};
 use super::road_models::{fleet_material, RoadVehicle, FLEET};
 use super::street_finish::{road_light_material, MARKING};
 use crate::geom::*;
@@ -10,7 +10,7 @@ use crate::js;
 use crate::material::{Mat, Material, Surfaces};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 pub struct RoadSpan {
     pub x: f64,
@@ -276,15 +276,10 @@ pub fn pool_draw(shape: &Arc<Geometry>, material: Mat, limit: usize) -> Draw {
     Draw { instances: vec![bytemuck::Zeroable::zeroed(); limit], culled: false, ..Draw::new(shape.clone(), material) }
 }
 
-fn shared_body(kind: RoadVehicle) -> &'static Arc<Geometry> {
-    static BODIES: LazyLock<Vec<Arc<Geometry>>> =
-        LazyLock::new(|| RoadVehicle::ALL.iter().map(|kind| Arc::new(road_body(*kind, false, None).bound())).collect());
-    &BODIES[kind as usize]
-}
 /// `land.traffic?.park`: a standing car in a batch of the scenery.
 pub fn park(batch: &Batch, x: f64, y: f64, z: f64, yaw: f64, color: u32, suv: bool) {
     let kind = if suv { RoadVehicle::Suv } else { RoadVehicle::Sedan };
-    batch.add(shared_body(kind), FLEET, Matrix4::new().make_rotation_y(yaw).set_position(x, y, z), color);
+    batch.add(standing(kind), FLEET, Matrix4::new().make_rotation_y(yaw).set_position(x, y, z), color);
 }
 
 const FAR: usize = 8;
@@ -352,10 +347,10 @@ impl RoadTraffic {
         let mut out = Model::default();
         let fleet = fleet_material(kit);
         for kind in RoadVehicle::ALL {
-            out.push(pool_draw(shared_body(kind), fleet, 180));
+            out.push(pool_draw(shared(kind, false), fleet, 180));
         }
         for kind in RoadVehicle::ALL {
-            out.push(pool_draw(&Arc::new(road_body(kind, true, None).bound()), fleet, 660));
+            out.push(pool_draw(shared(kind, true), fleet, 660));
         }
         out.push(pool_draw(&MARKING, Mat::SHADOW, 440));
         out.push(pool_draw(&MARKING, road_light_material(kit), 750));
