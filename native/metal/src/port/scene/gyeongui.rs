@@ -11,10 +11,14 @@ use crate::scene::turnout::Axis;
 
 /// The photographs of the crossing north of Baengma (24271, 27186, 41253-41255, 42716,
 /// 46462, 2505) show an open track with mesh fences there and under the road bridge 36-47 m
-/// before it, and no wall. The cutting ends this far before the crossing, est.
-const CLEAR: f64 = 150.;
-/// Over this length its walls come down to a tenth of their height, est.
-const TAPER: f64 = 30.;
+/// before it, and no wall. No picture shows the end of the cutting. On the map two roads
+/// pass over the line 911 and 688 m before the crossing, and in the height data the ground
+/// comes down to the rails some 600 m before it. The walls end there, est.
+const CLEAR: f64 = 600.;
+/// Over this length they come down to a tenth of their height, with the ground, est.
+const TAPER: f64 = 150.;
+/// The footbridge, before the crossing: its place on the leg towards Seoul.
+const FOOTBRIDGE: f64 = 455.;
 const TOP: f64 = 5.91;
 
 // Bearings and legs are from Munsan towards Seoul. Fractions are estimates
@@ -262,6 +266,33 @@ pub fn cutting_end(c: &Course) -> Option<f64> {
     })
 }
 
+/// Where the footbridge stands past the end of the walls. None where the cutting draws it.
+pub fn footbridge_at(c: &Course) -> Option<f64> {
+    cutting_end(c).map(|end| end + c.dir * (CLEAR - FOOTBRIDGE))
+}
+/// The footbridge on legs of its own, since no wall carries it there.
+pub fn gyeongui_footbridge(b: &Batch, a: f64, z: f64) {
+    let Some(d) = footbridge_at(&b.course).filter(|d| *d >= a && *d < z) else { return };
+    footbridge(b, d);
+    for s in [-1., 1.] {
+        // Down past the ground, which lies lower than the rails.
+        b.box_(Mat::CEMENT, d, MIDDLE + s * 8.4, -0.6, 1.1, 1.3, 11., 0x989489);
+    }
+}
+/// Between the tracks.
+const MIDDLE: f64 = 2.2;
+fn footbridge(b: &Batch, d: f64) {
+    b.box_(Mat::CEMENT, d, MIDDLE, 7.57, 19., 0.58, 3.72, 0xa6a59c);
+    for s in [-1., 1.] {
+        b.box_(Mat::STEEL, d + s * 1.81, MIDDLE, 7.67, 19., 0.45, 0.17, 0x53786d);
+        b.box_(Mat::STEEL, d + s * 1.81, MIDDLE, 8.99, 19., 0.08, 0.08, 0x4e655d);
+        for i in js::range_to(-9., 9.) {
+            b.box_(Mat::STEEL, d + s * 1.81, MIDDLE + i, 8.41, 0.05, 1.16, 0.05, 0x54625e);
+        }
+        b.box_(Mat::CEMENT, d, MIDDLE + s * 8.4, 6.56, 1.3, 1.5, 3.56, 0x989489);
+    }
+}
+
 fn cutting(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, margin: &Margin) {
     let x = |d: f64| axis(d) + side * 5.65;
     let (end, dir) = (cutting_end(&b.course), b.course.dir);
@@ -346,17 +377,8 @@ fn cutting(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, margin: &Margin) {
     }
     // OSM footbridge 1424788311. Only one bank owns the cross span.
     let d = margin.start + margin.length * 0.503;
-    if side > 0. && d >= a && d < z {
-        let centre = 2.2;
-        b.box_(Mat::CEMENT, d, centre, 7.57, 19., 0.58, 3.72, 0xa6a59c);
-        for s in [-1., 1.] {
-            b.box_(Mat::STEEL, d + s * 1.81, centre, 7.67, 19., 0.45, 0.17, 0x53786d);
-            b.box_(Mat::STEEL, d + s * 1.81, centre, 8.99, 19., 0.08, 0.08, 0x4e655d);
-            for i in js::range_to(-9., 9.) {
-                b.box_(Mat::STEEL, d + s * 1.81, centre + i, 8.41, 0.05, 1.16, 0.05, 0x54625e);
-            }
-            b.box_(Mat::CEMENT, d, centre + s * 8.4, 6.56, 1.3, 1.5, 3.56, 0x989489);
-        }
+    if end.is_none() && side > 0. && d >= a && d < z {
+        footbridge(b, d);
     }
 }
 

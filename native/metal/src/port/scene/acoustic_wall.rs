@@ -471,18 +471,19 @@ fn post(b: &Batch, look: &Look, d: f64, s: f64, x: f64, rise: f64, sill: f64, hi
     let top = look.bands[look.bands.len() - 1].0;
     let straight = look.lean.map_or(high, |p| js::min(p.0, high));
     let (mid, tall) = ((sill + straight) / 2. + rise, straight - sill);
-    b.box_(Mat::STEEL, d, x, mid, deep, tall, 0.012, tint(look.post, 0.8));
+    // Painted, est. Bare steel throws the headlamps back like a mirror at night.
+    b.box_(Mat::BASE, d, x, mid, deep, tall, 0.012, tint(look.post, 0.8));
     for o in [-1., 1.] {
-        b.box_(Mat::STEEL, d, x + o * (deep - thick) / 2., mid, thick, tall, wide, look.post);
+        b.box_(Mat::BASE, d, x + o * (deep - thick) / 2., mid, thick, tall, wide, look.post);
     }
     if let Some((from, by)) = look.lean.filter(|p| high > p.0 + 0.12) {
         let (up, turn) = (high + 0.05 - from, s * js::atan2(by, top - from));
         let long = up / js::cos(turn) + 0.02;
         let (cx, cy) = (x - s * by * up / (top - from) / 2., from + up / 2. + rise);
-        b.box_r(Mat::STEEL, d, cx, cy, deep * 0.8, long, 0.012, tint(look.post, 0.8), 0., 0., turn);
+        b.box_r(Mat::BASE, d, cx, cy, deep * 0.8, long, 0.012, tint(look.post, 0.8), 0., 0., turn);
         for o in [-1., 1.] {
             let off = o * (deep * 0.8 - thick) / 2.;
-            b.box_r(Mat::STEEL, d, cx + off * js::cos(turn), cy + off * js::sin(turn), thick, long, wide, look.post, 0., 0., turn);
+            b.box_r(Mat::BASE, d, cx + off * js::cos(turn), cy + off * js::sin(turn), thick, long, wide, look.post, 0., 0., turn);
         }
     }
     // Base plate and its anchor bolts.
