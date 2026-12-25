@@ -9,7 +9,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::other_lines::apart;
 use crate::scene::platform_finish::ROOF_DECK;
-use crate::scene::props::korail_sites;
+use crate::scene::props::rail_sites;
 use crate::scene::road_models::{RoadVehicle, road_body};
 use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
@@ -660,12 +660,12 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
                 }
                 if k % 2 == 0 {
                     let d = at(u + 4.5);
-                    korail_sites::bench(b, &st.stop.code, d, center(d), f);
+                    rail_sites::bench(b, &st.stop.code, d, center(d), f);
                 }
                 if k % 3 == 0 {
                     let d = at(u + 2.25);
                     for o in [-1., 1.] {
-                        korail_sites::direction(b, &st.stop.code, o < 0., o * s, d, center(d) + o * s * 1.9, 5.53, f + 2.95);
+                        rail_sites::direction(b, &st.stop.code, o < 0., o * s, d, center(d) + o * s * 1.9, 5.53, f + 2.95);
                     }
                 }
             }

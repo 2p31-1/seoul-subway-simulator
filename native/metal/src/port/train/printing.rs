@@ -580,7 +580,11 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
         }
     }
     if spec.code == "Kk" {
-        draw(c, A.operator, css("#fff"), |w, h| operators::word(c, Operator::Yongin, Slot::Word, [w * 0.05, h * 0.08, w * 0.9, h * 0.84], css("#5baf36")));
+        // The slot is three times as wide as high, and that on the train 6.6 times.
+        draw(c, A.operator, css("#fff"), |w, h| {
+            c.scale(w / 860., h / 130.);
+            operators::word(c, Operator::Yongin, Slot::Word, [43., 10., 774., 110.], css("#5baf36"));
+        });
         draw(c, A.number, css("#030404"), |w, h| text(c, &spec.number, w / 2., h / 2., 177., css("#fff"), 730., 423.));
         draw(c, A.service, css("#fff"), |w, h| text(c, &spec.number, w / 2., h / 2., 163., css("#131619"), 730., 233.));
     }

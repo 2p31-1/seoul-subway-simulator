@@ -2,7 +2,7 @@
 //! Cheongnyangni. Everything keeps the distance of the bay it stands in, so it
 //! moves with the platform. Numbers are photographs in the ledger.
 use super::platform::print;
-use super::platform_korail::{self as kit, Kind, Layout, Seat};
+use super::platform_rail::{self as kit, Kind, Layout, Seat};
 use super::{Batch, Frame, Lod, js};
 use crate::canvas::{Align, Baseline, Font, Pen, hex};
 use crate::geom::Vector3;
@@ -141,7 +141,7 @@ fn paint(p: &Pen, side: &Side, left: bool) {
 }
 fn print_side(b: &Batch, code: &str, down: bool, left: bool) -> Option<Mat> {
     let side = side(code, down)?;
-    let name = format!("props-korail-way-{code}-{}-{left}", side.number);
+    let name = format!("props-rail-way-{code}-{}-{left}", side.number);
     Some(print(b, &name, FIELD.0, FIELD.1, 1.12, |p, _, _| paint(p, &side, left)))
 }
 
@@ -184,7 +184,7 @@ pub(crate) fn direction(b: &Batch, code: &str, down: bool, way: f64, d: f64, x: 
     }
     let p = b.coord(d, x, soffit);
     let yaw = b.frame(d).yaw;
-    fitted(b, p, "Korail boarding signs", |b, lod| {
+    fitted(b, p, "Rail boarding signs", |b, lod| {
         let drop = (soffit - top).clamp(0.08, 3.);
         let Some(Layout { front, back, .. }) = kit::hang_at(b, p, yaw, lod, Kind::Direction, drop) else { return };
         let Some(prints) = faces(b, code, down, way, d) else { return };
@@ -229,7 +229,7 @@ pub(crate) fn bench(b: &Batch, code: &str, d: f64, x: f64, f: f64) {
     let Some(seat) = seat(&b.course.line.code, code) else { return };
     let p = b.coord(d, x, f);
     let yaw = b.frame(d).yaw + js::PI / 2.;
-    fitted(b, p, "Korail benches", |b, lod| {
+    fitted(b, p, "Rail benches", |b, lod| {
         kit::model(b, p, yaw, 1, lod, Kind::Bench(seat));
     });
     b.face(Mat::SHADOW, d, x, f + 0.03, 1.3, 3., 0., WHITE, -js::PI / 2.);

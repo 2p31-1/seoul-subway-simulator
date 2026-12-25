@@ -10,7 +10,7 @@
 //! 3.5 m high, lower edge 3 m over a pavement (4 m without one).
 //! https://www.easylaw.go.kr/CSA/template/hwp/ordin/1152/1-2-1-2/parsed/content.view.html
 use super::form::{Form, GLOSSY, LENS, MATTE, METAL, Made, P};
-use super::platform_korail::TextFace;
+use super::platform_rail::TextFace;
 use super::*;
 use std::collections::HashMap;
 use std::sync::Mutex;

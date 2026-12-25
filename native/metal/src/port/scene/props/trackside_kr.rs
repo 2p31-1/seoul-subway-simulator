@@ -7,7 +7,7 @@
 //! train short of `BUFFER_FACE`.
 //! Buffer stops, placed by scene/buffer_stop*.rs: this file only has shapes.
 use super::form::{Form, GLOSSY, MATTE, METAL, Made, P};
-use super::platform_korail::TextFace;
+use super::platform_rail::TextFace;
 use super::*;
 use std::collections::HashMap;
 use std::sync::Mutex;

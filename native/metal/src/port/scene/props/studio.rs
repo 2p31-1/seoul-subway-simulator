@@ -1,7 +1,7 @@
 //! Arrangements of single models for the development capture `prop-studio`,
 //! far quicker to look at than a place in the city. Not part of the app.
 //! Local metres: y = 0 is the ground, +X the right of a viewer at +Z.
-use super::platform_korail as korail;
+use super::platform_rail as korail;
 use super::*;
 use crate::geom::color;
 use crate::model::{Draw, Instance, Model};
