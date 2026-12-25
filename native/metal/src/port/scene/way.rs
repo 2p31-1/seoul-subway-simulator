@@ -16,7 +16,7 @@ use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
-use super::gyeongwon_yard::gyeongwon_extra;
+use super::gyeongwon_yard::{gyeongwon_extra, spur_beside};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
 use super::hanyang_yard::hanyang_side;
 use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
@@ -127,6 +127,9 @@ fn split_at(c: &Course, d: f64) -> f64 {
     if c.line.code == "K1" && s.stop.code == "142" {
         return 1.;
     }
+    if s.stop.code == "K119" && c.line.shared {
+        return crate::seoul::map::jungnang::share((d - s.d) * c.dir);
+    }
     if s.stop.code == "K119" {
         // The toe is on a shallow diagonal, easing to parallel at the heel.
         let side = if d < s.d { -1. } else { 1. };
@@ -222,7 +225,11 @@ fn own_siding(c: &Course, d: f64) -> f64 {
     }
     // The Jungnang platform tracks are about 14.5 m apart across the two
     // mains. Their separation contracts again on the Sangbong approach.
-    let width = if s.stop.code == "K119" { 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir) } else { 4.15 };
+    let width = match s.stop.code.as_str() {
+        "K119" if c.line.shared => crate::seoul::map::jungnang::WIDTH,
+        "K119" => 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir),
+        _ => 4.15,
+    };
     let base = width * split_at(c, d);
     if s.stop.code == "907" && c.line.code.starts_with("K9") {
         return gayang_siding(s, d, base);
@@ -1717,7 +1724,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     }
     let flank = |side: f64, x0: Axis, a: f64, z: f64, open_bank: bool| {
         let edge = side * 2.48;
-        if line_beside(c, mid, x0(mid) + side * 2.83) {
+        if line_beside(c, mid, x0(mid) + side * 2.83) || spur_beside(c, mid, x0(mid) + side * 2.83) {
             return;
         }
         if c.line.code == "K9" && yard.stop.code == "901" && js::abs(mid - yard.d) < 390. {
@@ -1753,18 +1760,21 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 return;
             }
             bank_scrub(b, a, z, side, x0);
-            let q = side * 2.69;
-            b.sweep_with(
-                Mat::CEMENT,
-                a,
-                z,
-                &[P(q - 0.22, -0.42), P(q - 0.22, -0.19), P(q + 0.22, -0.19), P(q + 0.22, -0.42)],
-                0xb5afa1,
-                1.,
-                2.,
-                Sweep { shift: Some(x0), ..Sweep::default() },
-            );
-            interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
+            // The side with the cables has the modelled trough and its cases.
+            if !super::props::placing::shoulder(b, a, z, side, x0) {
+                let q = side * 2.69;
+                b.sweep_with(
+                    Mat::CEMENT,
+                    a,
+                    z,
+                    &[P(q - 0.22, -0.42), P(q - 0.22, -0.19), P(q + 0.22, -0.19), P(q + 0.22, -0.42)],
+                    0xb5afa1,
+                    1.,
+                    2.,
+                    Sweep { shift: Some(x0), ..Sweep::default() },
+                );
+                interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
+            }
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
             for (a1, z1) in fenced.into_iter().flat_map(clear) {
@@ -1942,7 +1952,22 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 }
                 return;
             }
+            if c.line.shared && rails.len() == 2 && js::abs(c.beside(d)) > 0.7 {
+                // The roads of the pair climb apart: the wires of each hang at their own height,
+                // and the masts between them stand in one place.
+                let gap = gap_at(c, d);
+                let ends = |x: f64| [-1., 1.].map(|s| if (gap - 2. * x) * s > 0. { gap / 2. } else { x + s * 2.41 });
+                let [lo, hi] = ends(0.);
+                support(b, d, &[0.], lo, hi);
+                let [lo, hi] = ends(gap);
+                return b.raised(grounded, || support(b, d, &[gap], lo, hi));
+            }
             let (mut lo, mut hi) = (left(d) - 2.41, right(d) + 2.41);
+            if c.line.shared {
+                // The roads of the pair may change sides, as on the Gyeongchun Line past Cheongnyangni.
+                let gap = gap_at(c, d);
+                (lo, hi) = (js::min(lo, js::min(0., gap) - 2.41), js::max(hi, js::max(0., gap) + 2.41));
+            }
             if let Some([near, far, leg]) = outer_mains(c, d) {
                 // One portal spans the mains too, or its leg stands clear of them.
                 let level = level_mains(c, d);
@@ -3027,7 +3052,9 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
         if north_yard_portal(b, d) {
             return;
         }
-        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| lower(*i)).map(|(_, x)| *x).collect();
+        // The Gyeongui–Jungang Line climbs on its own portals; a beam of the yard would hang in front of its trains.
+        let held = |i: usize| lower(i) && !(jungang && matches!(i, 6 | 7));
+        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| held(*i)).map(|(_, x)| *x).collect();
         if deck {
             han_support(b, d, &p);
         } else {

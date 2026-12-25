@@ -17,7 +17,7 @@ use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
 use super::stations::street_lifts::street_lifts;
-use super::stations::line78_town::line78_landmarks;
+use super::stations::line78_town::{has_landmark, line78_landmarks};
 use super::stations::town::named_row;
 use super::street_finish::Streets;
 use super::stations::hall_stands::plain_halls;
@@ -419,7 +419,7 @@ impl Skyline {
         let mut missing: Vec<Key> = need
             .into_iter()
             .filter(|k| self.built.get(k).is_none_or(|b| b.0 != mode) && self.asked.get(k) != Some(&mode))
-            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || city.town.has(*k))
+            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || has_landmark(*k) || city.town.has(*k))
             .collect();
         missing.sort_by_key(|k| ((k.0 - here.0).abs().max((k.1 - here.1).abs()), *k));
         for k in missing {

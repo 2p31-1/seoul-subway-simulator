@@ -49,7 +49,7 @@ fn matches_chromium() {
     let root = PathBuf::from(std::env::var_os("DESK_REFERENCE").expect("DESK_REFERENCE 기준 폴더"));
     let report = check::run(&root, "DESK", |file| {
         let case = load(file);
-        let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: case.layer, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0. };
+        let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: case.layer, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0., mute_radio: false, sample: false };
         let mut hands = hands(&case);
         let start = std::time::Instant::now();
         let tree = frame(case.window, &show, &mut hands);
@@ -79,7 +79,7 @@ fn frame_cost() {
             case.trip.speed += 0.004;
             case.trip.elapsed += 1. / 60.;
             let start = check::spent();
-            let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: None, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0. };
+            let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: None, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0., mute_radio: false, sample: false };
             let tree = frame(w, &show, &mut hands);
             let built = check::spent() - start;
             painter.paint(&tree, f64::from(w.scale), &mut surface);
@@ -113,7 +113,7 @@ fn the_icon_of_a_camera_does_not_lag_behind() {
     let mut look = |view: View, act: Act| {
         hands.step(1. / 60.);
         let scene = Scene { view, ..scene.clone() };
-        let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0. };
+        let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0., mute_radio: false, sample: false };
         let mut tree = frame(window, &show, &mut hands);
         hands.tint(&mut tree);
         let n = tree.nodes.iter().find(|n| n.action == Some(act)).unwrap();
@@ -157,7 +157,7 @@ fn an_announcement_stays_on_its_panel() {
     for letters in 1..80 {
         let caption = "This train is bound for Ogeum, Ogeum. Thank you. The doors are on your right. Mind".chars().take(letters).collect();
         let scene = Scene { caption, ..scene.clone() };
-        let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None, board: 0., touch: true, insets: [59., 0., 34., 0.], message: 0. };
+        let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None, board: 0., touch: true, insets: [59., 0., 34., 0.], message: 0., mute_radio: false, sample: false };
         let tree = frame(window, &show, &mut Hands::default());
         let said = |n: &&crate::core::layout::Node<Act>| matches!(&n.content, Content::Text(items) if items.iter().flat_map(|i| &i.chars).collect::<String>() == scene.caption);
         let n = tree.nodes.iter().filter(said).last().unwrap();
@@ -186,7 +186,7 @@ fn report_cost() {
             let (mut hands, mut painter) = (Hands::default(), Painter::default());
             let mut surface = check::surface(width, height, scale);
             for (times, layer) in all.iter_mut().zip([None, Some(Layer::Incident), Some(Layer::Incident)]) {
-                let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: touch, layer, scroll: None, board: 0., touch, insets: [0.; 4], message: 0. };
+                let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: touch, layer, scroll: None, board: 0., touch, insets: [0.; 4], message: 0., mute_radio: false, sample: false };
                 hands.focus = layer.map(|_| Act::Rewind);
                 if layer.is_none() {
                     let show = Show { layer: Some(Layer::Incident), ..show };
@@ -221,7 +221,7 @@ fn a_report_prepared_ahead_looks_the_same() {
         let draw = |ahead: bool| {
             let (mut painter, mut surface) = (Painter::default(), check::surface(width, height, scale));
             for layer in [None, Some(Layer::Incident)] {
-                let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: touch, layer, scroll: None, board: 0., touch, insets: [0.; 4], message: 0. };
+                let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: touch, layer, scroll: None, board: 0., touch, insets: [0.; 4], message: 0., mute_radio: false, sample: false };
                 if ahead && layer.is_none() {
                     let show = Show { layer: Some(Layer::Incident), ..show };
                     painter.prepare(&frame(window, &show, &mut Hands::default()), f64::from(scale), [surface.width as i32, surface.height as i32]);
@@ -252,7 +252,7 @@ fn an_order_has_its_panel_and_its_button() {
                 scene.caption = caption.into();
                 scene.branches = vec!["구로 분기 · 신창행".into(); branches];
                 let window = Window { width, height, scale: 2. };
-                let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: small, layer: None, scroll: None, board: 0., touch: small, insets: [0.; 4], message };
+                let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: small, layer: None, scroll: None, board: 0., touch: small, insets: [0.; 4], message, mute_radio: false, sample: false };
                 let tree = frame(window, &show, &mut Hands::default());
                 let find = |words: &str| {
                     let said = |n: &&crate::core::layout::Node<Act>| matches!(&n.content, Content::Text(items) if items.iter().flat_map(|i| &i.chars).collect::<String>().contains(words));
@@ -273,5 +273,58 @@ fn an_order_has_its_panel_and_its_button() {
                 assert!(button.is_none_or(|b| b.area()[1] >= y + h), "{name}");
             }
         }
+    }
+}
+
+/// The card with the times stays inside its corner in every window.
+#[test]
+fn the_card_has_room_for_the_timetable() {
+    use crate::{core::layout::Content, touch::trip::Timing};
+    let all: Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    scene.times = true;
+    let stop = Timing { station: "디지털미디어시티".into(), stops: true, arrive: Some(43400.), dwell: Some(30.), close: Some(43425.), depart: Some(43430.), late: Some(72.), estimated: true };
+    for mode in [Mode::Drive, Mode::Ride] {
+        trip.mode = mode;
+        for timing in [stop.clone(), Timing { stops: false, ..stop.clone() }] {
+            trip.timing = Some(timing);
+            for (width, height) in [(1440., 900.), (1024., 700.), (800., 600.), (640., 400.), (640., 1000.)] {
+                let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0., mute_radio: false, sample: false };
+                let tree = frame(Window { width, height, scale: 1. }, &show, &mut Hands::default());
+                let card = tree.nodes.iter().find(|n| n.action == Some(Act::Line)).unwrap().area();
+                let written = |n: &crate::core::layout::Node<Act>| match &n.content {
+                    Content::Text(items) => items.iter().flat_map(|i| &i.chars).collect::<String>(),
+                    _ => String::new(),
+                };
+                let name = format!("{width}x{height} {mode:?}");
+                let late = tree.nodes.iter().find(|n| written(n) == "1분 12초 늦음").unwrap_or_else(|| panic!("{name}")).area();
+                println!("{name}: {card:?} {late:?}");
+                assert!(late[0] >= card[0] && late[0] + late[2] <= card[0] + card[2] && late[1] + late[3] <= card[1] + card[3], "{name}: {card:?} {late:?}");
+                assert!(card[1] + card[3] <= 0.5 * height, "{name}: {card:?}");
+                if height > 500. {
+                    assert!(card[1] + card[3] < 0.3 * height, "{name}: {card:?}");
+                }
+            }
+        }
+    }
+}
+
+/// Passengers read the control room only where they would hear it.
+#[test]
+fn passengers_follow_the_radio_in_the_cab() {
+    use crate::{core::layout::Content, touch::trip::Radio};
+    let all: Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    trip.radio = Some(Radio { text: "여기는 관제".into(), driver: false, since: 1., open: false, count: 1, score: None });
+    for (mode, view, shown) in [(Mode::Ride, View::Cab, true), (Mode::Ride, View::Passenger, false), (Mode::Drive, View::Exterior, true)] {
+        (trip.mode, scene.view) = (mode, view);
+        let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0., mute_radio: false, sample: false };
+        let tree = frame(Window { width: 1440., height: 900., scale: 1. }, &show, &mut Hands::default());
+        let said = |n: &crate::core::layout::Node<Act>| matches!(&n.content, Content::Text(items) if items.iter().flat_map(|i| &i.chars).collect::<String>().contains("여기는 관제"));
+        assert_eq!(tree.nodes.iter().any(said), shown, "{mode:?} {view:?}");
     }
 }

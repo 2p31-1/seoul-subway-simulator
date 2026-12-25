@@ -38,6 +38,7 @@ fn curtain_of(route: &str, id: &str) -> Option<bool> {
     }
     STRIPED.iter().any(|(k, ids)| *k == line && ids.contains(&id)).then_some(false)
 }
+/// `glow` is the brightness of the whole print. At zero it is black.
 pub(super) fn print(b: &Batch, name: &str, w: f64, h: f64, glow: f64, draw: impl FnOnce(&Pen)) -> Mat {
     let key = mat(name);
     if !b.kit.has(key) {

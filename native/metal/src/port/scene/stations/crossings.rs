@@ -102,7 +102,8 @@ pub fn station_crossing(b: &Batch, st: &Platform, sides: [f64; 2], ends: [f64; 2
             open: [st.d - 1.25, st.d + 6.62],
         };
         room.build(b, 0x57564f, [0.45, 0.2]);
-        walls(b, Mat::BASE, hall, mid, 10.75, span + 2., 6.2, 13.7, 0xe3e4e0);
+        let band = [[lo + 0.3, hi - 0.3], [8.93, 9.97]];
+        walls(b, Mat::BASE, hall, mid, 10.75, span + 2., 6.2, 13.7, [0xe3e4e0; 2], &[band]);
         b.box_(Mat::BASE, hall, mid, 14.05, span + 3., 0.34, 15., 0xeceeea);
         for s in [-1., 1.] {
             let d = hall + s * 6.87;
@@ -138,15 +139,19 @@ pub fn station_crossing(b: &Batch, st: &Platform, sides: [f64; 2], ends: [f64; 2
             open: [st.d - 1.25, st.d + 6.62],
         };
         room.build(b, 0x8e8f8c, [0.6, 0.2]);
-        walls(b, Mat::BASE, hall, mid, 8.95, span + 3., 3.2, 8.6, 0x3f9698);
-        b.box_(Mat::BASE, hall, mid, 10.72, span + 3.4, 0.34, 11.4, 0xe9ebe8);
-        walls(b, Mat::BASE, hall, mid, 7.5, span + 3.2, 0.3, 9.8, 0xe9ebe8);
         let n = js::round(span / 3.2);
+        let middles: Vec<_> = js::range(0., n).map(|i| lo + span * (i + 0.5) / n).collect();
+        let windows: Vec<_> = middles.iter().map(|x| [[x - 0.54, x + 0.54], [8.71, 9.79]]).collect();
+        walls(b, Mat::BASE, hall, mid, 8.95, span + 3., 3.2, 8.6, [0x3f9698; 2], &windows);
+        b.box_(Mat::BASE, hall, mid, 10.72, span + 3.4, 0.34, 11.4, 0xe9ebe8);
+        walls(b, Mat::BASE, hall, mid, 7.5, span + 3.2, 0.3, 9.8, [0xe9ebe8; 2], &[]);
         for s in [-1., 1.] {
             let d = hall + s * 4.33;
-            for i in js::range(0., n) {
-                let x = lo + span * (i + 0.5) / n;
-                b.box_(Mat::PAINT, d, x, 9.25, 1.3, 1.3, 0.06, 0xf0f2f0);
+            for &x in &middles {
+                for o in [-0.595, 0.595] {
+                    b.box_(Mat::PAINT, d, x + o, 9.25, 0.11, 1.3, 0.06, 0xf0f2f0);
+                    b.box_(Mat::PAINT, d, x, 9.25 + o, 1.08, 0.11, 0.06, 0xf0f2f0);
+                }
                 b.box_(Mat::GLASS, d + s * 0.03, x, 9.25, 1.08, 1.08, 0.06, 0x7fb4ba);
                 b.box_(Mat::PAINT, d + s * 0.06, x, 9.25, 0.08, 1.1, 0.04, 0xf0f2f0);
             }

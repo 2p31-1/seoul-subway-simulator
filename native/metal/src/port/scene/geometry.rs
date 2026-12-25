@@ -164,6 +164,8 @@ pub struct Batch {
     pub lamps: RefCell<Option<Vec<Lamp>>>,
     /// Ballast laid so far, to find where two roads share it.
     pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
+    /// Trees of solid models, drawn together at the end.
+    pub(super) stands: RefCell<Vec<super::avenue_trees::Stand>>,
     /// Where the stop displays of the trains on the other roads stand: distance,
     /// offset, and 1 for a train running with the distances or -1. The screens
     /// leave an opening around them.
@@ -210,6 +212,7 @@ impl Batch {
             boxes: RefCell::default(),
             lamps: RefCell::default(),
             beds: RefCell::default(),
+            stands: RefCell::default(),
             streets: None,
             part: false,
             displays: vec![],
@@ -596,7 +599,9 @@ impl Batch {
             let mut draw = Draw::instanced(&c.shape, c.material, c.instances);
             draw.receive_shadow = material.lighting == crate::material::Lighting::Standard;
             draw.cast_shadow = draw.receive_shadow && !material.transparent;
-            out.push(draw);
+            super::props::road_cars::banded(draw).into_iter().for_each(|d| {
+                out.push(d);
+            });
         }
         for (key, g) in self.meshes.into_inner() {
             self.kit.vertex_material(key);
@@ -605,6 +610,7 @@ impl Batch {
             draw.receive_shadow = true;
             out.push(draw);
         }
+        super::avenue_trees::plant(self.stands.into_inner(), &mut out);
         out.signs.extend(self.signs.into_inner());
         out
     }
