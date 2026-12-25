@@ -60,7 +60,7 @@ impl Ask {
 
 /// Seconds after the call when control answers, and how long it takes to find
 /// out what it does not know at once.
-const THINK: f64 = 13.;
+const THINK: f64 = 14.5;
 const LOOK_UP: f64 = 12.;
 /// Seconds after an answer when the driver acknowledges it.
 const HEARD: f64 = 6.;
@@ -389,7 +389,7 @@ impl Radio {
                 let question = Facts { sim, radio: self }.question(talk.ask);
                 self.say(From::Driver, kind, format!("관제, {name} 이상."), now);
                 self.later(From::Control, kind, format!("예, {name}, 관제입니다. 이상."), now + 4.);
-                self.later(From::Driver, kind, format!("{question} 이상."), now + 7.5);
+                self.later(From::Driver, kind, format!("{question} 이상."), now + 8.8);
                 talk.due = Some(now + THINK);
             }
             Some(due) if now >= due => {
