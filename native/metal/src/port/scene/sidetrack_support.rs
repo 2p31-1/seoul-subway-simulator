@@ -12,6 +12,7 @@ use crate::geom::{BoxGeometry, Geometry, Matrix4};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
+use crate::seoul::map::l1::north_end;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -48,6 +49,31 @@ pub fn sidetrack_clear(yards: &Yards, x: f64, z: f64, room: f64) -> bool {
         let (p, q) = (x - a - dx * t, z - b - dz * t);
         p * p + q * q < room * room
     })
+}
+
+/// How the side tracks of a yard are fed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Feed {
+    Wire,
+    /// A conductor rail beside the track, without wires or masts.
+    Rail,
+    /// Guide bars of a rubber-tyred line. Neither is drawn.
+    Guide,
+}
+/// Yards of the lines with a conductor rail: x and z from, x and z to. The boxes
+/// hold every side track with electrified=rail in OpenStreetMap and no other.
+const RAIL_FED: [([f64; 4], Feed); 7] = [
+    ([15904., 35793., 16578., 35910.], Feed::Rail),     // 용인경전철 삼가
+    ([-31507., -3546., -31391., -3356.], Feed::Rail),   // 인천2호선 검단오류
+    ([-29255., -3490., -29195., -3448.], Feed::Rail),   // 인천2호선 왕길
+    ([-19338., 13628., -19259., 13928.], Feed::Rail),   // 인천2호선 운연 앞
+    ([-19465., 14177., -19242., 14762.], Feed::Rail),   // 인천2호선 운연
+    ([-32141., -8517., -31872., -8035.], Feed::Rail),   // 김포골드라인 김포한강
+    ([10043., -18260., 10431., -18038.], Feed::Guide),  // 의정부경전철
+];
+pub fn yard_feed(x: f64, z: f64) -> Feed {
+    let inside = |&&([a, b, u, v], _): &&([f64; 4], Feed)| x > a && x < u && z > b && z < v;
+    RAIL_FED.iter().find(inside).map_or(Feed::Wire, |yard| yard.1)
 }
 
 // The mapped sidings run past the platforms, whose floors reach beyond the
@@ -194,7 +220,21 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
         }
         n += 1;
     }
+    meet_mains(ground, c, &mut nodes);
     nodes
+}
+/// 줄기가 그리는 경부 본선은 남영 북쪽에서 끝나고 배경 선로가 이어받는다. 그 끝에서 두 선로의 높이를 맞추고,
+/// 서울역 쪽으로 200 m, 옆으로 45 m에 걸쳐 배경 선로의 높이로 돌아간다.
+fn meet_mains(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
+    let Some(([x, z], [dx, dz], rail)) = north_end(c) else { return };
+    for p in nodes {
+        let (u, v) = (p.x - x, p.z - z);
+        let (t, q) = (u * dx + v * dz, js::abs(v * dx - u * dz));
+        let away = js::max(smoothstep(12., 45., q), js::max(smoothstep(20., 200., t), smoothstep(20., 80., -t)));
+        if away < 1. {
+            p.y = js::max(ground.ground(p.x, p.z), mix(rail - 0.58, p.y, away));
+        }
+    }
 }
 
 const WIDTH: f64 = 4.88;
@@ -264,7 +304,8 @@ pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f6
 
 // One gravel bed on level ground. For deep cuts let a tapered retaining
 // wall take the load under the ballast, including the outside of bends.
-pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64) {
+/// `over`: the bed passes over another road, whose trains see it from below.
+pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, over: bool) {
     let mut bed = sidetrack_bed(ground, row, y, h);
     let mut top = bed;
     let e = &mut top.elements;
@@ -276,10 +317,30 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
         bed.elements[5] -= 0.55;
         bed.elements[13] -= 0.275;
         b.add(&WALL, Mat::SEOUL_PIER, &bed, 0x99968c);
+    } else if over {
+        // A concrete slab closes the gravel from below. Its thickness is an estimate.
+        const SLAB: f64 = 0.3;
+        let e = &mut bed.elements;
+        e[13] += (SLAB - e[5]) / 2. - 0.02;
+        e[5] = SLAB;
+        b.add(paving, Mat::CEMENT, &bed, 0x99968c);
     }
     if WEB_LOOK {
         b.add(paving, Mat::STONE, &top, 0x80776d);
     } else {
         b.add(paving, yard_stone(&b.kit), &top, BED_TONE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rail_fed_yards_hold_their_side_tracks() {
+        let yards = crate::seoul::pack::yards();
+        let middles: Vec<_> = yards.values().flat_map(|rows| rows.iter()).map(|&[a, b, u, v]| ((a + u) / 2., (b + v) / 2.)).collect();
+        let count = |feed: Feed| middles.iter().filter(|p| yard_feed(p.0, p.1) == feed).count();
+        assert_eq!((count(Feed::Rail), count(Feed::Guide)), (1022, 175));
     }
 }

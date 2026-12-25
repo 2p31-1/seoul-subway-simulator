@@ -2811,6 +2811,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     } else if sindap {
         footbridge(b, st.d + 6.6, &well_centres(c, st, aprons), f, 7.62);
     } else if !walk_out && !below_concourse(st) && !level_gates(c, st) {
+        let [lo, hi] = hall_sides(c, st, aprons, [lo, hi]);
         let (lo, hi) = clear_span(c, st, lo, hi);
         let upper = plan_deck_hall(c, st, aprons, lo, hi);
         if let Some(upper) = &upper {

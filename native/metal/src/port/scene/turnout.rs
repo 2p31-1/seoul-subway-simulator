@@ -172,6 +172,7 @@ struct Turnouts(Vec<Turnout>);
 pub fn turnouts(c: &Course) -> &[Turnout] {
     &c.memo.peek(|| {
         let mut list = station_turnouts(c);
+        list.extend(inner_turnouts(c, &list));
         if c.line.shared {
             list.extend(line_forks(c).iter().map(|f| {
                 let main = if f.far { Road::Gap } else { Road::Own };
@@ -185,6 +186,40 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
         }
         Turnouts(list)
     }).0
+}
+/// 내 선로나 반대 선로(`opposite`)에서 텅레일 끝부터 크로싱까지의 구간. 앞의 값이 늘 작다.
+/// 레일 사이에 놓는 물건이 비켜야 할 자리다. 가드레일의 몫은 들어 있지 않다.
+pub fn turnout_spans(c: &Course, opposite: bool) -> Vec<[f64; 2]> {
+    let half = rail_centre(c.line.train.gauge);
+    let road = |d: f64| if opposite { gap_at(c, d) } else { 0. };
+    let here = |t: &&Turnout| [t.main, t.branch].iter().any(|r| (r.at(c, t.start) - road(t.start)).abs() < 0.15);
+    let span = |t: &Turnout| {
+        let s = switch_geometry(t.start, t.end, &|d| t.branch.at(c, d) - t.main.at(c, d), half * 2. - HEAD_WIDTH);
+        [js::min(s.tip, s.crossing), js::max(s.tip, s.crossing)]
+    };
+    turnouts(c).iter().filter(here).map(span).collect()
+}
+/// 줄기의 장면이 직접 그리는 안쪽 두 선로의 분기기. 대곡 서쪽에서 서해선이 갈라지는 곳이다.
+fn inner_turnouts(c: &Course, known: &[Turnout]) -> Vec<Turnout> {
+    const LONGEST: f64 = 130.;
+    let mut out: Vec<Turnout> = vec![];
+    for toe in crate::seoul::map::inner_toes(c) {
+        for (main, branch) in [(Road::Own, Road::Siding), (Road::Gap, Road::Far)] {
+            let apart = |d: f64| (branch.at(c, d) - main.at(c, d)).abs();
+            for way in [-1., 1.] {
+                // 텅레일 쪽으로는 붙어 있고, 다른 쪽으로는 차량 한 대만큼 벌어져야 분기기다.
+                if apart(toe) > 0.1 || apart(toe - way * 4.) > 0.05 {
+                    continue;
+                }
+                let Some(end) = js::through(10., LONGEST, 1.).map(|u| toe + way * u).find(|d| apart(*d) > 2.2) else { continue };
+                let twice = |t: &Turnout| t.main == main && (t.start - toe).abs() < 20. && (t.end - t.start) * way > 0.;
+                if !known.iter().chain(&out).any(twice) {
+                    out.push(Turnout { start: toe, end, main, branch, moves: true });
+                }
+            }
+        }
+    }
+    out
 }
 fn station_turnouts(c: &Course) -> Vec<Turnout> {
     let mut list = vec![];
@@ -208,7 +243,10 @@ fn station_turnouts(c: &Course) -> Vec<Turnout> {
             let heel = |d: f64| if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * swap_length(c, st, side).unwrap_or(140.) };
             let joins = |d: f64, main: Road, branch: Road| {
                 let out = |d: f64| branch.at(c, d) - main.at(c, d);
-                out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2.
+                // South of Gangmae the inner pair passes to the line beside with 10 m still between the
+                // roads. That is no turnout: its blades would lie straight across the ballast.
+                let glides = || js::through(0., (heel(d) - d).abs(), 1.).map(|x| out(d - side * x)).is_sorted_by(|p, q| (p - q).abs() < 1.);
+                out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2. && (!c.line.shared || glides())
             };
             // The road beside or behind an island joins one running road only.
             let lone = lone_road(st);
@@ -244,10 +282,9 @@ pub fn switches(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     for t in turnouts(c).iter().filter(|t| t.start >= a && t.start < z) {
         junction(b, t.start, t.end, &|d| t.main.at(c, d), &|d| t.branch.at(c, d));
-        if t.moves {
-            lay_blades(b, t);
-        }
     }
+    // 텅레일은 레일을 비운 토막마다 제 몫을 놓는다. 시작점과 다른 토막에 걸치기도 한다.
+    lay_blades(b, a, z);
 }
 
 /// A road of another line that leaves one of this line's.
@@ -366,11 +403,12 @@ mod tests {
     use crate::seoul::network::{Database, departure_of};
 
     /// OSM의 분기 자리: 망우선은 상봉 앞, 상봉 3번 승강장의 대피선은 그 승강장 옆(앱의 상행이 지도와 2 m
-    /// 달라 20 m 동쪽이다), 서울역 계통과 서해선은 대곡의 양쪽에서 갈라진다.
+    /// 달라 20 m 동쪽이다), 서울역 계통은 능곡 앞에서 갈라진다. 대곡 서쪽의
+    /// 서해선은 줄기가 제 안쪽 선로로 그려, 다른 노선의 분기기로 나오지 않는다.
     #[test]
     fn lines_part_at_their_turnouts() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.), ("상봉", -120.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.), ("대곡", -274.), ("대곡", -286.)])] {
+        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.), ("상봉", -120.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.)])] {
             let (plan, tracks) = departure_of(&db, key);
             let c = Course::new(&plan.line, 1., &tracks);
             let forks = line_forks(&c);
@@ -395,6 +433,8 @@ mod tests {
             let c = Course::new(&plan.line, 1., &tracks);
             let list = turnouts(&c);
             println!("{key} {}곳", list.len());
+            let spans = [false, true].map(|opposite| turnout_spans(&c, opposite));
+            assert!(spans.iter().flatten().all(|[a, z]| z - a > 2. && z - a < 130.), "{key} {spans:?}");
             for (i, t) in list.iter().enumerate() {
                 for u in &list[i + 1..] {
                     let way = js::sign(t.end - t.start);

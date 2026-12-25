@@ -31,7 +31,7 @@ use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
 use super::other_lines::{along, dug, on_other_rails, parted_mapped, under_flyover};
-use super::pits::{Pit, cut, pits};
+use super::pits::{Pit, cut, mouth_pits, pits};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
@@ -42,7 +42,7 @@ use super::road_junction::{Range, marking_range};
 use super::road_network::{Road, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
-use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear};
+use super::sidetrack_support::{Feed, SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear, yard_feed};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
@@ -788,7 +788,9 @@ impl Ground {
         let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
         let blocks = heights.raster.keys().flat_map(around).map(|k| (k, OnceLock::new())).collect();
         let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![], wells: HashMap::new() };
-        out.pits = pits(course, |x, z| out.ground(x, z));
+        let mut holes = pits(course, |x, z| out.ground(x, z));
+        holes.extend(mouth_pits(course, &portals(course), |x, z| out.ground(x, z)));
+        out.pits = holes;
         out
     }
     fn add_well(&mut self, corners: [[f64; 2]; 4]) {
@@ -1178,11 +1180,12 @@ impl SeoulLand {
         self.attach_one(course);
     }
     fn attach_one(self: &Arc<Self>, course: &Course) {
-        let [planting, ground, pier, water, joins, roof, street, yard] = [(); 8].map(|_| Arc::downgrade(self));
+        let [planting, ground, pier, under, water, joins, roof, street, yard] = [(); 9].map(|_| Arc::downgrade(self));
         set_verge_land(course, VergeLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
             ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
             rail_pier_clear: Some(Box::new(move |x, z, r| pier.upgrade().is_none_or(|l| l.rail_pier_clear(x, z, r, false)))),
+            under: Some(Box::new(move |x, z, level| under.upgrade().is_some_and(|l| l.envelope.road_below(x, z, level)))),
             water: Some(Box::new(move |x, z| water.upgrade().is_some_and(|l| l.water(x, z)))),
             roof_at: Some(Box::new(move |x, z| {
                 let land = roof.upgrade();
@@ -1385,7 +1388,8 @@ impl SeoulLand {
         // The other tracks pass over or under the player's at Daebang and on
         // both sides of Geumjeong.
         let other = daebang_rail(c, cx, cz).or_else(|| super::geumjeong::gyeongbu_rail(c, cx, cz).map(|(rail, _)| rail));
-        let apart = other.is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5);
+        // 이 장면의 선로 자신도 지도에 있다. 그것을 위로 지나는 선로로 보면 제 머리 위에 한 번 더 그려진다.
+        let apart = other.is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5) && !self.envelope.traces(row);
         // The Gyeongbu Line runs on over the bore of the Seodongtan branch.
         let over = crossed(c, cx, cz);
         if length < 0.4
@@ -1507,26 +1511,41 @@ impl SeoulLand {
         let roof = roof.or_else(|| super::byeongjeom_dive::roof_under(&self.course, [x, z, u, v], js::min(y, h)));
         let part = |t: f64| (mix(x, u, t), mix(z, v, t), mix(y, h, t));
         match roof {
-            Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h),
+            Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h, true),
             // 다른 선로의 위를 건너는 토막만 받침을 그 선로의 지붕까지 내린다.
             None => {
                 for ([s, t], roof) in self.bed_parts([x, z, u, v], y, h) {
                     let ((x, z, y), (u, v, h)) = (part(s), part(t));
                     let ground = |a: f64, b: f64| roof.map_or_else(|| self.surface.ground(a, b), |roof| js::max(roof, self.surface.ground(a, b)));
-                    draw_sidetrack_bed(b, &PAVING, &ground, [x, z, u, v], y, h);
+                    draw_sidetrack_bed(b, &PAVING, &ground, [x, z, u, v], y, h, roof.is_some());
                 }
             }
         }
-        // Contact wire and headspan. The two ends of every span share
-        // the adjacent track elevation, even on sloped or curved sections.
-        block(Mat::STEEL, 0., 0., 5.19, v3(0.044, 0.044, span + 0.05), 0x443d34);
-        block(Mat::STEEL, 0., 0., 5.98, v3(0.039, 0.042, span + 0.05), 0x3a3734);
-        let droppers = (span / 5.).ceil();
-        for n in 0..droppers as i32 {
-            let t = ((n as f64 + 0.5) / droppers - 0.5) * span;
-            block(Mat::STEEL, t, 0., 5.58, v3(0.028, 0.79, 0.028), 0x46443f);
+        let feed = yard_feed(cx, cz);
+        let wired = feed == Feed::Wire;
+        if wired {
+            // Contact wire and headspan. The two ends of every span share
+            // the adjacent track elevation, even on sloped or curved sections.
+            block(Mat::STEEL, 0., 0., 5.19, v3(0.044, 0.044, span + 0.05), 0x443d34);
+            block(Mat::STEEL, 0., 0., 5.98, v3(0.039, 0.042, span + 0.05), 0x3a3734);
+            let droppers = (span / 5.).ceil();
+            for n in 0..droppers as i32 {
+                let t = ((n as f64 + 0.5) / droppers - 0.5) * span;
+                block(Mat::STEEL, t, 0., 5.58, v3(0.028, 0.79, 0.028), 0x46443f);
+            }
         }
-        if span > 6. && !under_portals(cx, cz) {
+        // Conductor rail under a pale cover on short stands. It ends where
+        // another road crosses. Side, height and sizes are estimates.
+        let open = |t: f64| sidetrack_clear(&self.data.yards, cx + dir.x * t + normal.x * 1.4, cz + dir.z * t + normal.z * 1.4, 1.3);
+        if feed == Feed::Rail && [-span / 2., 0., span / 2.].into_iter().all(open) {
+            block(Mat::STEEL, 0., 1.4, 0.62, v3(0.08, 0.09, span + 0.04), 0x7d7468);
+            block(Mat::BASE, 0., 1.4, 0.71, v3(0.19, 0.09, span + 0.04), 0xd9d9d4);
+            let stands = (span / 4.).ceil();
+            for n in 0..stands as i32 {
+                block(Mat::BASE, ((n as f64 + 0.5) / stands - 0.5) * span, 1.4, 0.44, v3(0.12, 0.3, 0.12), 0x8f8a80);
+            }
+        }
+        if wired && span > 6. && !under_portals(cx, cz) {
             // Try either shoulder, then the narrower gap in a parallel yard.
             let free = |q: &f64| {
                 let (px, pz) = (x + normal.x * q, z + normal.z * q);
@@ -1552,13 +1571,15 @@ impl SeoulLand {
             }
         }
         for s in [-1., 1.] {
-            block(Mat::STEEL, 0., s * 0.751, 0.513, v3(0.088, 0.141, span + 0.04), 0x714b39);
-            block(Mat::STEEL, 0., s * 0.751, 0.584, v3(0.069, 0.018, span + 0.04), 0xb5aa98);
+            // 본선의 레일과 같은 재질과 색이다.
+            block(Mat::RAIL_WEB, 0., s * 0.751, 0.513, v3(0.088, 0.141, span + 0.04), 0x724c36);
+            block(Mat::CHROME, 0., s * 0.751, 0.584, v3(0.069, 0.018, span + 0.04), 0xd7c9b5);
         }
         let count = (span / 0.71).ceil();
         for n in 0..count as i32 {
             let t = ((n as f64 + 0.5) / count - 0.5) * span;
-            block(Mat::SLEEPER, t, 0., 0.39, v3(2.34, 0.13, 0.22), 0x817669);
+            // 0.17 m보다 높아야 셰이더가 콘크리트 침목으로 보고 레일 옆의 녹과 때를 입힌다. 윗면은 0.455 m다.
+            block(Mat::SLEEPER, t, 0., 0.365, v3(2.47, 0.18, 0.26), 0x8c857a);
         }
     }
     // Decks and approach streets must change detail on the same 250 m
