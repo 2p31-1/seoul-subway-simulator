@@ -151,7 +151,7 @@ pub fn draw_dongincheon(b: &Batch, st: &Platform, name: Option<Mat>) {
     let m = 12.;
     let span = 23.6;
     let at0 = 135.;
-    let edge = |i: f64, h: f64| LOW + 12.2 + h * (1. - js::pow((i / m * 2. - 1.), 2.));
+    let edge = |i: f64, h: f64| LOW + 12.2 + h * (1. - js::pow(i / m * 2. - 1., 2.));
     for i in js::range(0., m) {
         let a = at0 - span / 2. + span * i / m;
         let z = a + span / m;
