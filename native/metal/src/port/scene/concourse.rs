@@ -1113,6 +1113,30 @@ fn bare_hall() -> Paints {
         ..Paints::default()
     }
 }
+/// Beige tiles, square tiled columns, blue boards and steel gates with violet
+/// tops at the airport maglev: 44093, 44096, 44105, 43791, 43221, 44035, 44039.
+fn maglev_look(paint: &mut Paints, id: &str) {
+    paint.cladding = Some(Wall::Panel);
+    paint.column = Some(Column::Square);
+    paint.shell = Some(Clad::Tile);
+    paint.girth = Some(0.42);
+    paint.lanes = Some(if id == "104" { 4. } else { 3. });
+    // Broad dark bands across at 102, lines both ways at 103 and 106.
+    paint.pattern = match id {
+        "102" => Pattern::Cross,
+        "103" | "106" => Pattern::Grid,
+        _ => Pattern::Plain,
+    };
+    paint.shades = Shades {
+        wall: Some(if id == "105" { 0xdcdcd0 } else { 0xe6e0d2 }),
+        floor: Some(if id == "102" { 0xa3a19d } else { 0xb9b6b0 }),
+        inlay: Some(0x424143),
+        post: Some(0xd2cab8),
+        board: Some(0x2a4fc4),
+        lid: Some(0x5a5fa6),
+        ..Shades::default()
+    };
+}
 /// Ceilings are lit by the floor, which turns them brown. Photographs show
 /// them nearly as pale as the walls.
 fn pale(ceiling: u32) -> Color {
@@ -2338,6 +2362,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let line = &b.course.line;
     let (code, id) = (&*line.code, &*st.stop.code);
     let mut paint = paint(code, id).unwrap_or_else(|| if hall.doors || hall.windows.is_some() || super::stations::gyeongui_rooms::over_tracks(code, id) { bare_hall() } else { Paints::default() });
+    if super::stations::maglev_hall::here(code) {
+        maglev_look(&mut paint, id);
+    }
     let rail = rail_hall(code, id);
     if let Some(rail) = rail {
         paint.shades.wall = rail.wall.or(paint.shades.wall);
@@ -3033,7 +3060,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             nine_late::adjuster(b, gate - 1.9, left, y);
         }
     }
-    for i in js::range(0., if metro || shin || super::stations::ku_survey::here(code) { 0. } else { count }) {
+    for i in js::range(0., if metro || shin || super::stations::maglev_hall::here(code) || super::stations::ku_survey::here(code) { 0. } else { count }) {
         let d = gate + 3. + i * 0.94;
         if !fits(d, 0.45) {
             continue;
@@ -3151,6 +3178,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k3_survey::hall(b, id, &above, &room);
     super::stations::k5_survey::hall(b, id, &above);
     super::stations::ku_survey::hall(b, st, &above);
+    super::stations::maglev_hall::hall(b, id, &above);
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
     if !crate::material::WEB_LOOK {
         line56_hall(b, (code.get(..2).unwrap_or(code), id), &room, tall);

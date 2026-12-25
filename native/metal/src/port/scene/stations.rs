@@ -56,6 +56,7 @@ pub mod loop_rail;
 pub mod maglev_airport;
 pub mod maglev_exit;
 pub mod maglev_ground;
+pub mod maglev_hall;
 pub mod maglev_lantern;
 pub mod maglev_ramp;
 pub mod maglev_ring;

@@ -1284,6 +1284,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     if !island && !university && (access == st.d || c.line.code == "Kh") && plan_uline_hall(c, st, aprons, f).is_none() {
         plan_under_hall(c, st, aprons, f, access, None);
     }
+    super::stations::maglev_hall::plan(c, st, aprons, f, access);
     // Konkuk University has stairs near both ends; the hall follows the last.
     if university {
         plan_under_hall(c, st, aprons, f, konkuk_access(st)[1], None);

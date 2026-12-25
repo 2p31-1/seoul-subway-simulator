@@ -29,7 +29,7 @@ pub struct Form {
     /// Depth of the rim.
     pub rim: f64,
 }
-fn form(code: &str) -> Option<Form> {
+pub(super) fn form(code: &str) -> Option<Form> {
     Some(match code {
         "102" => Form {
             from: -25.,

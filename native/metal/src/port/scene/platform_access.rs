@@ -478,6 +478,12 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 let back = if dir > 0. { aprons[0].right } else { aprons[0].left };
                 level(hall, back - dir * 0.7, hall, dir * 28.95, 3.2);
             }
+            // The gates of Terminal 1 stand on the island, at the end of the line
+            // (20090, 43822, 52908). The way leads between two of them.
+            ("Kp", "101") if !WEB_LOOK => {
+                let x = (aprons[0].left + aprons[0].right) / 2. + 0.6;
+                level(st.d - dir * (st.half - 6.), x, st.d - dir * (st.half - 0.8), x, 0.9);
+            }
             // The fare gates stand on the island itself, at both ends.
             ("Km", "G101") => {
                 let x = gap / 2. + 0.72;

@@ -4,6 +4,7 @@ use super::arex_parts::{Shed, across, along};
 use super::maglev::Form;
 use super::maglev_exit::{Head, Way, maglev_exit};
 use super::maglev_ground::maglev_ground;
+use super::maglev_hall::SHELL_FLOOR;
 use super::maglev_lantern::{Hole, oval_lantern};
 use super::maglev_ramp::maglev_ramp;
 use super::maglev_ring::{BRIDGE, BRIDGE_END, RING_DECK, crossing, gallery, parking_ring};
@@ -36,6 +37,8 @@ pub fn maglev_body(s: &Shed, form: &Form) {
     // The concourse floor lies just below the foot of the platform stairs. At
     // Long Term Parking it is level with the gallery round the end.
     let under = if code == "102" { RING_DECK } else { -5.25 };
+    // The hall inside needs its floor as low at Long Term Parking as elsewhere.
+    let floor = if code == "102" && !WEB_LOOK { SHELL_FLOOR } else { under };
     if code == "102" {
         disc(s, form);
         parking_ring(s, from, to, w);
@@ -99,7 +102,7 @@ pub fn maglev_body(s: &Shed, form: &Form) {
     for k in [-1., 1.] {
         let x = |o: f64| q(k, w + 0.03 + o);
         // White cladding with its joints, and the glazed flight behind it.
-        panel(s, Mat::BASE, [from, x(0.04), under], [to, x(0.04), under], [to, x(0.04), -0.4], [from, x(0.04), -0.4], PANEL_PALE);
+        panel(s, Mat::BASE, [from, x(0.04), floor], [to, x(0.04), floor], [to, x(0.04), -0.4], [from, x(0.04), -0.4], PANEL_PALE);
         if code == "105" {
             diamonds(s, x(0.07), from, to, under);
         } else {
@@ -246,11 +249,16 @@ pub fn maglev_body(s: &Shed, form: &Form) {
             mass(s, Mat::CEMENT, (t + end) / 2., (o + i) / 2., f - 0.2, js::abs(o - i), 0.36, js::abs(t - end), 0xa7a9a7);
         }
     }
-    panel(s, Mat::CEMENT, [from, q(-1., w), under], [from, q(1., w), under], [to, q(1., w), under], [to, q(-1., w), under], 0x9b9d9a);
+    panel(s, Mat::CEMENT, [from, q(-1., w), floor], [from, q(1., w), floor], [to, q(1., w), floor], [to, q(-1., w), floor], 0x9b9d9a);
+    if floor < under {
+        for t in [from, to] {
+            panel(s, Mat::BASE, [t, q(-1., w), floor], [t, q(1., w), floor], [t, q(1., w), under], [t, q(-1., w), under], PANEL_PALE);
+        }
+    }
     for t in js::upto(from + 5., to - 2., (length - 10.) / 3.) {
         for k in [-1., 1.] {
             let low = ground(s, t, q(k, w - 2.4)) - 1.;
-            b.pole(Mat::BASE, along(s, t), c + k * (w - 2.4), (low + under) / 2., 0.62, under - low, 0xb3b4b0);
+            b.pole(Mat::BASE, along(s, t), c + k * (w - 2.4), (low + floor) / 2., 0.62, floor - low, 0xb3b4b0);
         }
     }
 }

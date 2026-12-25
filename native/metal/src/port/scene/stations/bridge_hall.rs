@@ -225,7 +225,8 @@ const SKIN: u32 = 0xdcddda;
 pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, f64) -> f64) {
     let c = &b.course;
     let code = &*c.line.code;
-    if !hall.under || code == "K2" || metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some()) {
+    // The boxes of the airport maglev hang clear of the ground.
+    if !hall.under || code == "K2" || code == "Kp" || metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some()) {
         return;
     }
     // The walls are single sheets. A skin outside hides the backs of the posters
