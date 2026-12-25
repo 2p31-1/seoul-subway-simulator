@@ -14,6 +14,7 @@ use crate::seoul::calendar::service_clock;
 use crate::lines::{Journey, Network};
 use crate::seoul::service::{Call, Service, available, counterpart, opposing_calls, read_runs, runs_file};
 use crate::seoul::track_spacing::shared_route;
+use crate::seoul::trunk::refuge;
 use crate::train::fleet::get_train_spec;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,6 +117,9 @@ pub struct Traffic {
     trains: Vec<PathRun>,
     /// Whether each opposing train of the timetable takes the inner pair at Guil.
     inner: Vec<bool>,
+    /// Whether each of them has the other pair of roads at the stations where an
+    /// express passes the local trains.
+    swapped: Vec<bool>,
     cars: usize,
     car_length: f64,
     /// Time of the trip up to which the trains have moved.
@@ -160,6 +164,7 @@ impl Traffic {
         Self {
             trains,
             inner: guil_limits(c).zip(service).map_or(vec![], |(g, s)| inner_pair(c, &g, s)),
+            swapped: service.map_or(vec![], |s| swapped(c, s)),
             cars: spec.count as usize,
             car_length: spec.length,
             previous: elapsed,
@@ -298,7 +303,7 @@ impl Traffic {
         }
         self.trajectory = near.map(|t| t.id);
         let mut run = near.map(|t| (t.at, t.v, t.dwell));
-        let mut inner = false;
+        let (mut inner, mut swapped) = (false, false);
         let guil = guil_limits(c);
         if let Some(service) = c.track.service.as_deref() {
             match signals {
@@ -316,6 +321,7 @@ impl Traffic {
                 if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
                     run = Some((other.at, other.v, other.dwell));
                     inner = self.inner.get(i).copied().unwrap_or(false);
+                    swapped = self.swapped.get(i).copied().unwrap_or(false);
                 }
             }
         } else if let Some((timetable, clock)) = self.timetable.as_ref().zip(clock) {
@@ -339,7 +345,7 @@ impl Traffic {
         let Some((at, v, dwell)) = run.filter(|r| (r.0 - d).abs() <= 480. && !shared_route(c, r.0, c.half_train + 96.)) else {
             return;
         };
-        let ortho = |p: f64| opposite(c, guil.as_ref(), p, inner);
+        let ortho = |p: f64| opposite(c, guil.as_ref(), p, inner, swapped);
         for car in 0..self.cars {
             let center = at - c.half_train + self.car_length * (car as f64 + 0.5);
             let station = c.nearest(center);
@@ -390,8 +396,17 @@ fn inner_pair(c: &Course, guil: &Guil, service: &Service) -> Vec<bool> {
     let opposing = service.signal_trains.iter().flatten().filter(|t| t.reverse);
     opposing.map(|t| t.express || turns(&t.calls)).collect()
 }
+/// The same on the lines whose expresses have the middle roads of the stations.
+fn swapped(c: &Course, service: &Service) -> Vec<bool> {
+    let line = &c.line;
+    if !line.shared || !matches!(&*line.code, "K9" | "K9X" | "Ke") {
+        return vec![];
+    }
+    let express = line.code == "K9X" || line.train.code == "KeX";
+    service.signal_trains.iter().flatten().filter(|t| t.reverse).map(|t| t.express != express).collect()
+}
 /// A point of the opposing road at rail height.
-fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool) -> [f64; 3] {
+fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool, swapped: bool) -> [f64; 3] {
     let at = |f: Frame| [f.x, f.y, f.z];
     let pick = |a: usize, b: usize, x: usize, y: usize| match (c.dir > 0., inner) {
         (true, true) => a,
@@ -422,7 +437,10 @@ fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool) -> [f64; 3] {
             }
         }
     }
-    at(c.place(p, gap_at(c, p) * c.layout_sign(p), 0.))
+    // A player who waits on the loop has the other loop across, not the main.
+    let other = refuge(c, p).is_some() || swapped && c.nearest(p).siding.is_some();
+    let x = if other { far_siding_at(c, p) } else { gap_at(c, p) };
+    at(c.place(p, x * c.layout_sign(p), 0.))
 }
 
 #[cfg(test)]

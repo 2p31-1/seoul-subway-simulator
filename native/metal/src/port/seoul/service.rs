@@ -96,6 +96,44 @@ pub fn available(key: &str) -> bool {
         && key != "KcD"
 }
 
+/// The stations that routes in one file have in common: the route that is
+/// boarded, the other one, its first and last common station, and what makes
+/// its indices those of the first.
+const COMMON: [(&str, &str, i64, i64, i64); 16] = [
+    ("K1", "K1S", 0, 44, 0),
+    ("K1", "K1D", 0, 31, 13),
+    ("K1", "K1G", 0, 2, 42),
+    ("K1S", "K1", 0, 44, 0),
+    ("K1S", "K1D", 0, 47, 13),
+    ("K1S", "K1G", 0, 5, 42),
+    ("K1D", "K1", 13, 44, -13),
+    ("K1D", "K1S", 13, 60, -13),
+    ("K1D", "K1G", 0, 5, 29),
+    ("K1G", "K1", 42, 44, -42),
+    ("K1G", "K1S", 42, 47, -42),
+    ("K1G", "K1D", 29, 34, -29),
+    ("Kc", "KcS", 0, 19, 0),
+    ("KcS", "Kc", 0, 19, 0),
+    ("Kf", "KfG", 1, 21, 2),
+    ("KfG", "Kf", 3, 23, -2),
+];
+/// The part of the runs of other routes that is on the rails of this one, by
+/// its station indices. A train that is listed under several routes counts once.
+fn common_runs(data: &[Arc<Run>], own: &[Arc<Run>], key: &str) -> Vec<Arc<Run>> {
+    let listed: HashSet<&str> = own.iter().map(|r| &*r.number).collect();
+    let mut best: BTreeMap<&str, Run> = BTreeMap::new();
+    for &(_, other, from, to, shift) in COMMON.iter().filter(|c| c.0 == key) {
+        for r in data.iter().filter(|r| r.key == other && !listed.contains(&*r.number)) {
+            let on = |c: &&Call| (from..=to).contains(&(c.station as i64));
+            let calls: Vec<Call> = r.calls.iter().filter(on).map(|c| Call { station: c.station + shift as f64, ..c.clone() }).collect();
+            if calls.len() > 1 && best.get(&*r.number).is_none_or(|b| b.calls.len() < calls.len()) {
+                best.insert(&r.number, Run { calls, ..(**r).clone() });
+            }
+        }
+    }
+    best.into_values().map(Arc::new).collect()
+}
+
 /// The two Line 5 files share indices up to Gangdong and diverge after it.
 /// Keep the other branch visible on the shared trunk, but never offer a
 /// truncated run for boarding or interpolate it onto the wrong platform.
@@ -103,6 +141,8 @@ pub fn corridor_runs(data: Vec<Run>, key: &str) -> Runs {
     let data: Vec<Arc<Run>> = data.into_iter().map(Arc::new).collect();
     let mut base: Vec<Arc<Run>> = data.iter().filter(|r| r.key == corridor(key)).cloned().collect();
     if key != "K5" && key != "K5M" {
+        let guests = common_runs(&data, &base, key);
+        base.extend(guests);
         return Arc::new(base);
     }
     let numbers: HashSet<String> = base.iter().map(|r| r.number.clone()).collect();
@@ -174,7 +214,7 @@ fn place_calls(other: &Run, key: &str, dir: f64, index: usize, track: &Track) ->
 /// without a booking.
 pub fn opposing_calls(runs: &[Arc<Run>], key: &str, dir: f64, index: usize, track: &Track) -> Vec<Vec<Call>> {
     runs.iter()
-        .filter(|other| other.dir != dir && (other.key == corridor(key) || key.starts_with("K5")))
+        .filter(|other| other.dir != dir)
         .map(|other| place_calls(other, key, dir, index, track))
         .filter(|calls| calls.len() > 1)
         .collect()
@@ -239,9 +279,6 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
         let calls = &other.calls;
         let reverse = other.dir != dir;
         if other.number == *number || calls.last().unwrap().arr < t || calls[0].dep > raw.last().unwrap().arr + 900. {
-            continue;
-        }
-        if other.key != corridor(&key) && !key.starts_with("K5") {
             continue;
         }
         let result = place_calls(other, &key, dir, index, track);

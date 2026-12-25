@@ -10,7 +10,7 @@ use super::rail_map::{fit_roads, grade_roads, over_roads};
 use super::seongsu::{Roads, seongsu_profile};
 use super::service::{Booking, Call, Run, apply_booking};
 use super::stock::{seoul_label, stock};
-use super::trunk::{join_trunks, over_trunks, trunk_pair};
+use super::trunk::{REFUGE, join_trunks, over_trunks, trunk_pair};
 use super::track_spacing::{JUNGNANG_FORK, fit_sections, loop_station};
 use super::yongsan_profile::{align_ramp, yongsan_profile};
 use crate::scene::lane_station::Guests;
@@ -347,9 +347,11 @@ struct Working<'a> {
     pass_jungnang: bool,
     /// Stops whose place comes from the trunk, on the way down.
     fixed: Vec<bool>,
+    /// Stations where this train lets an express pass, on the loop outside the mains.
+    waits: Vec<String>,
 }
 fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, working: &Working) -> Track {
-    let &Working { fast, kind, pass_jungnang, ref fixed } = working;
+    let &Working { fast, kind, pass_jungnang, ref fixed, ref waits } = working;
     let key = line.code.as_str();
     // Lines not on the shared map yet keep the layout they had.
     let on = line.shared;
@@ -736,6 +738,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         }
         if jangam || sinnae || kkachisan || uncheon || jipyeong || turnback || dobongsan || terminal || gimpo {
             siding = None;
+        }
+        if siding == Some("inner") && waits.iter().any(|w| w == name) {
+            siding = Some("outer");
         }
         // Yongsan 3/4 and 5/6 face outwards from their respective track
         // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
@@ -1580,6 +1585,13 @@ pub fn departure(
 pub fn departure_of(db: &Arc<Database>, key: &str) -> (Journey, Tracks) {
     make_departure(db, key, 0, 1., None, None, true)
 }
+/// Where a local train that calls on the inner mains takes the loop instead, to let
+/// another train pass. Line 9 and the airport line have roads of their own for that.
+fn refuges(key: &str, stops: &[Label], booking: Option<&Booking>) -> Vec<String> {
+    let Some(b) = booking.filter(|b| matches!(key, "K4" | "Kc" | "Kd" | "Kf" | "KfG") && super::service::local(&b.run)) else { return vec![] };
+    let waits = b.run.calls.iter().filter(|c| c.pass_at.is_some_and(crate::js::truthy));
+    waits.filter_map(|c| Some(stops.get(c.station as usize)?.name.clone())).collect()
+}
 /// Without `shared`, each direction keeps the path of its own OSM ways.
 pub(crate) fn make_departure(
     db: &Arc<Database>,
@@ -1599,7 +1611,9 @@ pub(crate) fn make_departure(
     let passes = |c: &super::service::Call| c.arr == 0. && route.stops.get(c.station as usize).is_some_and(|s| s.code == "K119");
     let pass_jungnang = booking.is_some_and(|b| b.run.calls.iter().skip(1).any(passes));
     let road_kind = if pass_jungnang { Some("중랑 통과") } else { kind };
-    let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &mut route.forward) } else { vec![] };
+    let waits = if shared { refuges(key, &route.stops, booking) } else { vec![] };
+    let road_kind = if waits.is_empty() { road_kind } else { Some(REFUGE) };
+    let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &waits, &mut route.forward) } else { vec![] };
     let mut line = build_line(key, &route, shared);
     connect(db, &mut line);
     if key.starts_with("K1") {
@@ -1622,7 +1636,7 @@ pub(crate) fn make_departure(
     let sections: HashMap<&str, &str> = base.stops.iter().enumerate().map(|(i, s)| (s.code.as_str(), signature(i))).collect();
     // Expresses of the Gyeongui-Jungang and Gyeongchun lines run on the local roads.
     let fixed = (0..route.stops.len()).map(|i| plans.iter().any(|p| p.holds(i))).collect();
-    let working = Working { fast: fast && !(shared && (key.starts_with("Kc") || key.starts_with("Kf"))) || key == "K9X", kind, pass_jungnang, fixed };
+    let working = Working { fast: fast && !(shared && (key.starts_with("Kc") || key.starts_with("Kf"))) || key == "K9X", kind, pass_jungnang, fixed, waits };
     let mut pair =
         [track(&line, 1., &route.forward, &sections, &working), track(&line, -1., &route.back, &sections, &working)];
     fit_sections(&line, &route.forward, &route.back, &mut pair);
