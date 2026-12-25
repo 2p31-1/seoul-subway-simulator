@@ -515,7 +515,7 @@
 | K8 | 804 | 별내 | [천장·바닥·조명](https://commons.wikimedia.org/wiki/File:20240810_8호선_별내역_승강장.jpg) | — |
 | K8 | 805 | 다산 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:Dasan_station_platform.jpg) | — |
 | K8 | 806 | 동구릉 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:Donggureung_station_platform.jpg) | [격자](photo-audit/k58.md#L235) |
-| K8 | 807 | 구리 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:20240810_8호선_구리역_승강장.jpg) | — |
+| K8 | 807 | 구리 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:20240810_8호선_구리역_승강장.jpg) | 통로의 가로 등(18527, 4376, 29296, 18682) |
 | K8 | 808 | 장자호수공원 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:Jangja_Lake_Park_station_platform.jpg) | — |
 | K8 | 809 | 암사역사공원 | [천장·바닥·루버·벽](https://commons.wikimedia.org/wiki/File:20240810_암사역사공원역_승강장.jpg) | — |
 | K8 | 810 | 암사 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:20240810_암사역_승강장.jpg) | — |

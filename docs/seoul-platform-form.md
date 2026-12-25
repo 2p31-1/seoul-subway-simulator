@@ -113,7 +113,7 @@
 | K6 | 646 | 화랑대 | 벽 앞의 번갈아 놓은 회색 돌 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-646-Hwarangdae-station-platform-20181125-134024.jpg) |
 | K6 | 647 | 봉화산 | 통로의 한 장짜리 어두운 돌 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-647-Bonghwasan-station-platform-20181125-140246.jpg) |
 | K6 | 632 | 버티고개 | 역명판 위부터 휘어 선로와 양쪽 승강장을 한 번에 덮는 아치, 벽의 세로 줄눈, 선로 사이의 굽은 전차선 기둥. 안전문 설치 전 사진이다. | [1](https://commons.wikimedia.org/wiki/File:Beoti06.jpg) [2](https://commons.wikimedia.org/wiki/File:Beoti07.jpg) |
-| K5 | 529 | 공덕 | 어두운 바닥 띠 | [1](https://commons.wikimedia.org/wiki/File:529gongdeok.jpg) |
+| K5 | 529 | 공덕 | 어두운 바닥 띠. 가로 띠는 문마다 하나(4.72 m), 폭 0.22 m는 추정. 사진에서는 띠가 기둥 자리를 지나지만 여기서는 맞지 않음 | [1](https://commons.wikimedia.org/wiki/File:529gongdeok.jpg), 원장 3759, 28019, 25683, 4198 |
 | K6 | 627 | 효창공원앞 | 짙은 바닥 띠 | [1](https://m.blog.naver.com/qkrtmdwns0x/222609636490) |
 | K6 | 639 | 안암 | 붉은 바닥 띠 | [1](https://commons.wikimedia.org/wiki/File:Anam-S6-S.JPG) [2](https://commons.wikimedia.org/wiki/File:Anam-pf.jpg) |
 | K6 | 621 | 망원 | 노선색 띠를 경계로 아래는 노란 타일, 위는 흰 타일 | [1](https://commons.wikimedia.org/wiki/File:Q490301_Mangwon_A02.jpg) |

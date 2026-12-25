@@ -16,6 +16,7 @@ use super::stations::hall_garden::{Garden, hall_garden};
 use super::stations::hall_fittings::{Overhead, hall_fittings};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
+use super::stations::hall_rest::{long_strips, spotted_row};
 use super::stations::landing::within_room;
 use super::stations::line34_halls::{above_coves, jinjeop, line_hall, tree_dome};
 use super::stations::line56_halls::{leaning_shaft, line56_hall};
@@ -524,6 +525,8 @@ struct Paints {
     eight: bool,
     /// Side of dark stones let into the floor, in metres.
     spot: Option<f64>,
+    /// Length of long strips in the floor, for `Pattern::Strew`.
+    strew: Option<f64>,
     /// Round lamps on the columns.
     globe: bool,
     #[serde(skip)]
@@ -2371,6 +2374,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             }
             for i in js::range(0., tubes) {
                 let x = left + (right - left) * (i + 0.5) / tubes;
+                if spotted_row(b, id, [u + 0.4, v - 0.4], x, w, h) {
+                    continue;
+                }
                 tray(u + 0.4, v - 0.4, x, h);
                 b.sweep(Mat::LAMP, u + 0.45, v - 0.45, &[P(x - w + 0.05, h - 0.06), P(x + w - 0.05, h - 0.06)], 0xe8f0ff, 1., 3.2);
             }
@@ -2843,6 +2849,10 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
         // Longer dashes far apart (19322, 30697).
         Pattern::Strew => {
             for [u, v] in fields {
+                if let Some(long) = paint.strew {
+                    long_strips(b, long, [u, v], [l0, r0], y, color);
+                    continue;
+                }
                 for (i, d) in fill(u + 0.3, 1.2, 0.1, v).enumerate() {
                     for x in js::upto(l0 + 0.5 + odd(i) * 1.2, f64::INFINITY, 2.4).take_while(|x| x + 0.8 < r0) {
                         b.face(Mat::BASE, d, x + 0.4, y + 0.005, 0.8, 0.15, 0., color, -HALF);
