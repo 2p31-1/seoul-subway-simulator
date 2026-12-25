@@ -175,13 +175,17 @@ fn cell(p: Vector3) -> [i64; 3] {
 }
 /// `a` 가운데 `b`에 짝이 없는 것을 재질마다 센다.
 fn alone(a: &[Point], b: &[Point]) -> BTreeMap<String, (usize, Vector3)> {
+    farther(a, b, NEAR)
+}
+/// `near`는 격자의 칸(0.25 m)을 넘지 않아야 한다.
+fn farther(a: &[Point], b: &[Point], near: f64) -> BTreeMap<String, (usize, Vector3)> {
     let mut grid: HashMap<[i64; 3], Vec<Vector3>> = HashMap::new();
     b.iter().for_each(|(_, p)| grid.entry(cell(*p)).or_default().push(*p));
     let mut out: BTreeMap<String, (usize, Vector3)> = BTreeMap::new();
     for (name, p) in a {
         let [i, j, k] = cell(*p);
         let mut around = (0..27).map(|n| [i + n % 3 - 1, j + n / 3 % 3 - 1, k + n / 9 - 1]);
-        if !around.any(|c| grid.get(&c).is_some_and(|l| l.iter().any(|q| q.distance_to(*p) < NEAR))) {
+        if !around.any(|c| grid.get(&c).is_some_and(|l| l.iter().any(|q| q.distance_to(*p) < near))) {
             out.entry(name.clone()).or_insert((0, *p)).0 += 1;
         }
     }
@@ -259,6 +263,14 @@ fn both_lines_see_the_same_station() {
             let share = (count(&p) + count(&q)) as f64 / (a.len() + b.len()) as f64 * 100.;
             let text = format!("{}·{} {name}: 점 {}과 {}, 다른 점 {share:.2}%", pair[0], pair[1], a.len(), b.len());
             println!("{text}");
+            if share >= SAME {
+                // 몇 cm 어긋난 것인지, 아예 다른 것인지.
+                let left = [0.1, 0.15, 0.25].map(|near| {
+                    let n = count(&farther(&a, &b, near)) + count(&farther(&b, &a, near));
+                    format!("{near} m 넘게 {:.2}%", n as f64 / (a.len() + b.len()) as f64 * 100.)
+                });
+                println!("  {}", left.join(", "));
+            }
             for (key, m) in pair.iter().zip([p, q]) {
                 let mut m: Vec<_> = m.into_iter().collect();
                 m.sort_by_key(|v| std::cmp::Reverse(v.1.0));
