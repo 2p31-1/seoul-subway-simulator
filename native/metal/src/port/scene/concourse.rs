@@ -2895,7 +2895,12 @@ fn columns(
     let round = paint.column.map_or(dress.round, |c| c == Column::Round);
     let shell = paint.shell.unwrap_or(dress.finish.clad);
     let r = paint.stout.unwrap_or(paint.girth.unwrap_or(dress.finish.radius) * 0.95);
-    let skin = if shell == Clad::Steel { Mat::STEEL } else { Mat::BASE };
+    // Brick only where a row names it: the other halls have not been compared.
+    let skin = match shell {
+        Clad::Steel => Mat::STEEL,
+        Clad::Brick if paint.shell.is_some() => mat(if round { "post-brick" } else { "post-brick-flat" }),
+        _ => Mat::BASE,
+    };
     // A column carries the disc or stands under the oval.
     let middle = crown.as_ref().filter(|(kind, _)| matches!(kind, Crown::Halo | Crown::Drop)).map(|c| &c.1);
     let mut posts = vec![];

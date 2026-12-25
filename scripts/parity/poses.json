@@ -2591,6 +2591,7 @@
 {"id": "l34-k4-446-h", "route": "K4", "dir": 1, "station": "대야미", "view": "free", "spot": [29, 2.0, -3.15], "yaw": 180, "pitch": -3, "fov": 74, "tags": ["station", "l34"], "note": "대야미 대합실"},
 {"id": "l34-k4-447-h", "route": "K4", "dir": 1, "station": "반월", "view": "free", "spot": [29, 2.0, -3.15], "yaw": 180, "pitch": -3, "fov": 74, "tags": ["station", "l34"], "note": "반월 대합실"},
 {"id": "l34-k4-448-h", "route": "K4", "dir": 1, "station": "상록수", "view": "free", "spot": [29, 2.0, -3.15], "yaw": 180, "pitch": -3, "fov": 74, "tags": ["station", "l34"], "note": "상록수 대합실"},
+{"id": "l34-k4-449-h", "route": "K4", "dir": 1, "station": "한대앞", "view": "free", "spot": [29, 2.0, -3.15], "yaw": 180, "pitch": -3, "fov": 74, "tags": ["station", "l34"], "note": "한대앞 대합실"},
 {"id": "l34-k4-450-h", "route": "K4", "dir": 1, "station": "중앙", "view": "free", "spot": [29, 2.0, -3.15], "yaw": 180, "pitch": -3, "fov": 74, "tags": ["station", "l34"], "note": "중앙 대합실"},
 {"id": "l34-k4-451-h", "route": "K4", "dir": 1, "station": "고잔", "view": "free", "spot": [29, 2.0, -3.15], "yaw": 180, "pitch": -3, "fov": 74, "tags": ["station", "l34"], "note": "고잔 대합실"},
 {"id": "l34-k4-452-h", "route": "K4", "dir": 1, "station": "초지", "view": "free", "spot": [29, 2.0, -3.15], "yaw": 180, "pitch": -3, "fov": 74, "tags": ["station", "l34"], "note": "초지 대합실"},
