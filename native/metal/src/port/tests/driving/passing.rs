@@ -98,7 +98,7 @@ fn locals(key: &str, dir: f64, from: &str, most: usize) -> (BTreeMap<String, usi
 }
 #[test]
 fn intercity_trains_pass_the_locals_that_wait_for_them() {
-    for (key, dir, from) in [("Kc", 1., "청량리"), ("Kc", -1., "용문"), ("Kf", 1., "상봉"), ("Kf", -1., "춘천")] {
+    for (key, dir, from) in [("Kc", 1., "청량리"), ("Kc", -1., "용문"), ("Kf", 1., "상봉"), ("Kf", -1., "춘천"), ("KfG", -1., "춘천")] {
         let (passed, idle) = locals(key, dir, from, 6);
         assert!(passed.values().sum::<usize>() > idle, "{key} {dir}");
     }

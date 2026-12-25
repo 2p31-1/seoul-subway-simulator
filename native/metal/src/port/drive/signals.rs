@@ -6,6 +6,9 @@
 //! it must. The order of the trains is that of the timetable, station by
 //! station, so nobody waits for a train that waits for them.
 use super::guests::{Body, Guests};
+#[path = "report.rs"]
+mod report;
+pub use report::Neighbour;
 use crate::course::Course;
 use crate::js;
 use crate::lines::{Journey, clamp};
@@ -141,6 +144,10 @@ pub struct Cab {
     pub gap: f64,
     /// What ends `free`.
     pub cause: Cause,
+    /// The train of the timetable that ends it, by row.
+    who: Option<usize>,
+    /// Control let it past a stop signal, up to the next one and no further.
+    granted: bool,
     head: Option<usize>,
     /// Up to where the special running goes.
     special_to: f64,
@@ -439,6 +446,8 @@ impl Signals {
             free: f64::INFINITY,
             gap: f64::INFINITY,
             cause: Cause::Clear,
+            who: None,
+            granted: false,
             head: None,
             special_to: 0.,
         };
@@ -520,11 +529,12 @@ impl Signals {
     fn free_to(&self, r: usize) -> f64 {
         self.way(r).0
     }
-    fn way(&self, r: usize) -> (f64, Cause) {
+    fn way(&self, r: usize) -> (f64, Cause, Option<usize>) {
         let (plan, t) = (&*self.plan, &self.others[r]);
         let k = plan.section(t.at);
-        let mut end = (f64::INFINITY, Cause::Clear);
-        let nearer = |end: (f64, Cause), at: f64, why: Cause| if at < end.0 { (at, why) } else { end };
+        type End = (f64, Cause, Option<usize>);
+        let mut end = (f64::INFINITY, Cause::Clear, None);
+        let nearer = |end: End, at: f64, why: Cause, who: Option<usize>| if at < end.0 { (at, why, who) } else { end };
         for s in k..plan.lists.len().min(plan.rows[r].last) {
             // 25 m past the stop stands the starting signal.
             let here = plan.d[s] + plan.half + 25.;
@@ -540,29 +550,29 @@ impl Signals {
                         (other.at <= plan.d[s] + 2. * plan.half + 2. && other.at >= plan.d[s] - 40.).then_some(Cause::Leaves)
                     }
                     _ if other.at > t.at => {
-                        end = nearer(end, plan.block(other.at - plan.half), Cause::Train);
+                        end = nearer(end, plan.block(other.at - plan.half), Cause::Train, Some(o));
                         break;
                     }
                     // Behind, but to pass this train here.
                     _ => plan.passed(r, s).then_some(Cause::Passes),
                 };
                 if let Some(why) = hold.filter(|_| t.at <= plan.d[s] + 2.) {
-                    end = nearer(end, here, why);
+                    end = nearer(end, here, why, Some(o));
                 }
             }
         }
         if let Some((i, false)) = self.fault.filter(|_| r == ME) {
-            end = nearer(end, plan.heads[i].d - 8., Cause::Fault);
+            end = nearer(end, plan.heads[i].d - 8., Cause::Fault, None);
         }
         let here = self.near(t.at).filter(|s| t.at <= plan.d[*s] + 2.);
         if let Some(s) = here.filter(|s| self.guests.as_ref().is_some_and(|g| g.passes(plan.d[*s], plan.waits(r, *s)))) {
-            end = nearer(end, plan.d[s] + plan.half + 25., Cause::GuestPasses);
+            end = nearer(end, plan.d[s] + plan.half + 25., Cause::GuestPasses, None);
         }
         // One that went ahead against the signals.
         let gap = self.gap(r);
         if gap < f64::INFINITY {
             let guest = self.guests.as_ref().is_some_and(|g| g.rear(Body { at: t.at, half: plan.half }).is_some_and(|d| d - t.at - plan.half <= gap));
-            end = nearer(end, plan.block(t.at + plan.half + gap), if guest { Cause::Guest } else { Cause::Train });
+            end = nearer(end, plan.block(t.at + plan.half + gap), if guest { Cause::Guest } else { Cause::Train }, None);
         }
         end
     }
@@ -634,8 +644,8 @@ impl Signals {
             }
         }
         let front = at + self.plan.half;
-        let (end, cause) = self.way(ME);
-        (self.cab.free, self.cab.cause) = (end - front, cause);
+        let (end, cause, who) = self.way(ME);
+        (self.cab.free, self.cab.cause, self.cab.who) = (end - front, cause, who);
         self.cab.gap = self.gap(ME);
     }
     /// Show what a train put here would see. Nothing brakes it.
@@ -785,7 +795,7 @@ impl Signals {
     fn slowly(&mut self, signals: usize) {
         let front = self.others[ME].at + self.plan.half;
         let next = self.plan.head(front).map_or(0, |i| i + 1) + signals - 1;
-        self.cab.special = true;
+        (self.cab.special, self.cab.granted) = (true, false);
         self.cab.special_to = self.plan.heads.get(next).map_or(front, |h| h.d);
     }
     /// Let the first signal more than `metres` ahead stay at stop, if there
@@ -849,8 +859,8 @@ impl Signals {
             self.fault = None;
         }
         // The special running ends at a signal behind which the way is free.
-        if self.cab.special && self.cab.free > 0. && front >= self.cab.special_to {
-            self.cab.special = false;
+        if self.cab.special && (self.cab.free > 0. || self.cab.granted) && front >= self.cab.special_to {
+            (self.cab.special, self.cab.granted) = (false, false);
         }
         let mut red = false;
         if self.wayside() {

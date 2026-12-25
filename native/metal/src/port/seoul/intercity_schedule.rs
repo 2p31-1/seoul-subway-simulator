@@ -143,13 +143,15 @@ const OFFSETS: [(&str, f64); 9] = [
     ("광명", 18933.),
 ];
 pub fn supported(key: &str) -> bool {
-    key.starts_with("K1") || matches!(key, "Kc" | "Kf" | "Kh" | "KoS")
+    key.starts_with("K1") || matches!(key, "Kc" | "Kf" | "KfG" | "Kh" | "KoS")
 }
 fn in_corridor(one: bool, key: &str, line: &str) -> bool {
     if one {
         matches!(line, "경부선" | "호남선" | "전라선" | "장항선" | "경전선" | "동해선")
     } else if key == "Kh" {
         line == "중부내륙선"
+    } else if key == "KfG" {
+        line == "경춘선"
     } else {
         matches!(line, "중앙선" | "강릉선") || key == "Kf" && line == "경춘선"
     }
@@ -181,6 +183,11 @@ impl<'a> Positions<'a> {
         if key == "Kf" {
             let jungnang = at.get("중랑").unwrap_or(f64::NAN);
             at.set("상봉", jungnang + 815.6 * c.dir);
+        }
+        // From Kwangwoon University the locals come to Sangbong on another road,
+        // 4038 m beyond Cheongnyangni on that of the ITX-Cheongchun.
+        if key == "KfG" && let Some(sangbong) = at.get("상봉") {
+            at.set("청량리", sangbong - 4038. * c.dir);
         }
         if key.starts_with("K1") {
             let origin = at.get("용산").unwrap_or_else(|| at.get("영등포").unwrap_or(f64::NAN) - YEONGDEUNGPO * c.dir);
@@ -241,7 +248,7 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
     let key = c.line.code.as_str();
     let one = key.starts_with("K1");
     let mut paths: Vec<Path> = vec![];
-    let through = through && matches!(key, "Kc" | "Kf");
+    let through = through && matches!(key, "Kc" | "Kf" | "KfG");
     if !supported(key) {
         return paths;
     }
