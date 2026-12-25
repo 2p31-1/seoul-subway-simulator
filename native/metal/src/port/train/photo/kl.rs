@@ -20,14 +20,14 @@ const TEAL: f64 = rgb(0x065e9c);
 const MASK: f64 = rgb(0x171c24);
 const SEAL: f64 = rgb(0x0c1118);
 
-/// The light ahead of the first door is as long as the bench of three seats
-/// below it. There is no crew room and no crew door. The length is read off a
-/// photograph, and how far it begins behind the corner of the nose off
-/// https://2427junction.com/61a-8ui03.jpg
 /// Whether the side of the front has one light as far as the first door.
 pub fn long_light(code: &str) -> bool {
     matches!(code, "Kl" | "Km")
 }
+/// The light ahead of the first door is as long as the bench of three seats
+/// below it. There is no crew room and no crew door. The length is read off a
+/// photograph, and how far it begins behind the corner of the nose off
+/// https://2427junction.com/61a-8ui03.jpg
 pub const LIGHT: f64 = 1.6;
 pub const POST: f64 = 0.58;
 
