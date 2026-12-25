@@ -6,6 +6,7 @@
 //! and benches keep to that row, and screen doors line both edges.
 //! Photographs are listed in docs/seoul-underground-platforms.md. Dimensions
 //! and the plan of the stairs are estimates.
+use super::canopies::vendors;
 use super::fit_out::{Hood, SILVER, Plan, Post, ROOF, Side, Style, Wall, bays};
 use super::incheon2::stone;
 use super::incheon1_guide::incheon1_guide;
@@ -17,6 +18,7 @@ use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::ends::bottle;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 
@@ -107,7 +109,7 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         if let Some(posts) = &plan.posts {
             row.posts(posts, 0.);
         }
-        furniture(b, &line, mid, f, end, old);
+        furniture(b, &line, mid, f, end, old, st.stop.code == "I132");
     }
 }
 
@@ -135,7 +137,7 @@ fn outer_wall(b: &Batch, plan: &Plan, x: f64, skin: f64, a: f64, z: f64, f: f64,
 }
 
 /// Map frames, benches, machines and fire cabinets along the row of posts.
-fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool) {
+fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool, dongmak: bool) {
     let at = |t: f64| line.at(t);
     for t in [-12.6, 12.6] {
         for o in [-1.32, 1.32] {
@@ -158,15 +160,19 @@ fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool) {
         }
     }
     for t in [-18.25, 65.75] {
-        if js::abs(t) >= end - 2. {
+        // No machine is on the photographs of Dongmak (590, 28445, 29128).
+        if js::abs(t) >= end - 2. || dongmak {
             continue;
         }
-        b.box_(Mat::PAINT, at(t), mid, f + 0.92, 0.8, 1.84, 0.72, if old { 0x2f6f45 } else { 0x2f5fa8 });
-        for s in [-1., 1.] {
-            b.box_(Mat::LIGHT, at(t), mid + s * 0.405, f + 1.3, 0.01, 0.84, 0.5, 0xb9cbd6);
-        }
+        // A single machine stands .62 m before the place it is given.
+        vendors(b, at(t) + 0.62, mid, f, line.at(1.) - line.at(0.), &[if old { 0x2f6f45 } else { 0x2f5fa8 }], false);
     }
     for t in [-0.67, 17.47] {
+        if dongmak {
+            // Red extinguishers on the floor beside the posts (28445).
+            bottle(b, at(t + js::sign(t) * 0.14), mid, f);
+            continue;
+        }
         b.box_(Mat::STEEL, at(t), mid, f + 1.05, 0.5, 0.72, 0.12, 0xb9bbb9);
         // On the face away from the post behind it.
         b.box_(Mat::RED, at(t + if t < 0. { -0.066 } else { 0.066 }), mid, f + 1.22, 0.18, 0.18, 0.014, tint(0xb02020, 0.8));

@@ -6,7 +6,7 @@
 //! behind the mapped positions of exits 2 and 3. The closed way to exit 4
 //! leaves the same box. All sizes beyond those positions are estimates.
 use super::geombawi_exit4::geombawi_exit4;
-use super::grand_park::{exit_boards, forecourt};
+use super::grand_park::{exit_boards, forecourt, paved};
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
@@ -170,7 +170,13 @@ pub fn geombawi_passages(b: &Batch, st: &Platform, c: f64) {
         for (y, w) in [(4.32, 0.24), (4.46, 0.34), (4.6, 0.24)] {
             block(Mat::BASE, lamp - s * 0.75, q, base + y, w, 0.14, w, 0xe9ece8);
         }
-        forecourt(b, &p, &ground, [to, to + s * 4.5], [u - 2.6, u + 2.6]);
+        let (along, across) = ([to, to + s * 4.5], [u - 2.6, u + 2.6]);
+        if exit == "3" {
+            forecourt(b, &p, &ground, along, across);
+        } else {
+            // Grey stone at the hillside (19443, 27247). The green pavers are at exit 3 (27253, 30708).
+            paved(b, &p, &ground, along, across, (Mat::TILE, 0xb3ada2, 1.2));
+        }
         // The numbered pillar at the foot of the flight.
         let [_, post] = exit_boards(b, "검바위", "Geombawi", exit);
         let t = to + s * 1.4;
