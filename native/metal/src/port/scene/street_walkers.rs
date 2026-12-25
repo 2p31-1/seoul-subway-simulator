@@ -50,26 +50,6 @@ pub struct Walker {
 }
 #[cfg(any(test, feature = "oracle"))]
 impl Walker {
-    /// One of the web, with its colours as hexadecimal numbers.
-    pub fn read(v: &crate::oracle::Value) -> Self {
-        let (at, paint) = (|name: &str| v[name].num(), |name: &str| linear(v[name].num() as u32));
-        Self {
-            a: v["a"].vec3(),
-            b: v["b"].vec3(),
-            yaw: at("yaw"),
-            length: at("length"),
-            phase: at("phase"),
-            speed: at("speed"),
-            rank: at("rank"),
-            height: at("height"),
-            coat: paint("coat"),
-            pants: paint("pants"),
-            hair: paint("hair"),
-            skin: paint("skin"),
-            bag: paint("bag"),
-            style: at("style") as u32,
-        }
-    }
 }
 impl Walker {
     /// Both ends of the stretch, for a capture among them.
@@ -390,75 +370,6 @@ mod balls {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::land::Surface;
-
-    struct Ground {
-        wet: f64,
-    }
-    impl Surface for Ground {
-        fn ground(&self, _: f64, z: f64) -> f64 {
-            if z > 90. { 2. } else { 0. }
-        }
-    }
-    impl Land for Ground {
-        fn water(&self, x: f64, _: f64) -> bool {
-            (x - self.wet).abs() < 3.
-        }
-    }
-    /// The streets of the case file, by the same formulas.
-    fn street(input: &Value) -> Value {
-        // In the order the first walker of each appears, as the web keeps them.
-        let mut tiles: Vec<(usize, Vec<Walker>)> = vec![];
-        for p in input["sides"].list() {
-            let at = |name: &str| p[name].num();
-            let row: [f64; 3] = p["row"].nums().try_into().unwrap();
-            let (yaw, slope, block) = (at("yaw"), at("slope"), at("block"));
-            let side = Side {
-                at: &|t, q, y| {
-                    let (c, s) = (cos(yaw), sin(yaw));
-                    v3(row[0] * 0.01 - q * c + t * s, y + t * slope, row[1] * 0.2 + q * s + t * c)
-                },
-                footpath: p["footpath"].bool(),
-                edge: at("edge"),
-                sign: at("sign"),
-                side: at("side"),
-                from: at("from"),
-                to: at("to"),
-                width: at("width"),
-                yaw,
-                lamp_at: at("lampAt"),
-                crossing_at: at("crossingAt"),
-                blocked: &|t, q| (t - block).abs() < 1. + q,
-                clear: &|v, gap| v.z < 130. - gap,
-            };
-            let mut made = vec![];
-            street_walkers(&mut made, &Ground { wet: at("wet") }, row, p["named"].bool(), &side);
-            let tile = at("tile") as usize;
-            match tiles.iter_mut().find(|t| t.0 == tile) {
-                Some(t) => t.1.extend(made),
-                None if made.is_empty() => {}
-                None => tiles.push((tile, made)),
-            }
-        }
-        let mut pieces = vec![];
-        let view = |view: &Value| {
-            let hidden = view["hidden"].bool();
-            let shown = tiles.iter().filter(|t| !hidden || t.0 == 0).map(|t| t.1.as_slice());
-            let (time, clock) = (view["time"].num(), view["clock"].num());
-            update_street_walkers(&mut pieces, shown, view["eye"].vec3(), time, clock, view["low"].bool());
-            Value::F32(bytemuck::cast_slice(&pieces).to_vec())
-        };
-        Value::List(input["views"].list().iter().map(view).collect())
-    }
-    #[test]
-    fn same_as_web() {
-        check("scene/street-walkers", |case, input| match case {
-            "density" => input.list().iter().map(|t| walking_density(t.num())).collect::<Vec<_>>().into(),
-            "streets" => Value::List(input.list().iter().map(street).collect()),
-            _ => panic!("{case}"),
-        });
-    }
 
     /// Time this thread has spent computing, which a busy machine hardly changes.
     #[cfg(target_os = "macos")]

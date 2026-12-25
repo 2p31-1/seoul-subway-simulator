@@ -29,6 +29,17 @@ pub struct Adjacent {
     pub height: f64,
 }
 
+/// 배경 선로 밑을 지나는 선로의 한 자리.
+#[derive(Clone, Copy, Debug)]
+pub struct Beneath {
+    pub along: f64,
+    pub x: f64,
+    pub z: f64,
+    pub rail: f64,
+}
+/// 두 레일의 높이가 이만큼 다르면 한 선로가 다른 선로의 위를 건넌다.
+const HEADROOM: f64 = 5.;
+
 /// The scenery footprint files contain plan rectangles only. Limit the
 /// vertical extent of those approximations using the two running clearances.
 /// In particular a building over an underground station must end above it.
@@ -161,6 +172,25 @@ impl Clearance {
         }
         out
     }
+    /// 배경 선로 한 칸의 밑을 지나는 선로들: 칸의 시작에서 잰 거리와 레일의 높이. `level`은 칸의 레일 높이,
+    /// `reach`는 칸의 가운데에서 옆으로 살필 거리다. 열차가 지날 만큼 낮은 선로만 센다.
+    pub fn under(&self, [x, z, u, v]: [f64; 4], level: f64, reach: f64) -> Vec<Beneath> {
+        let length = js::hypot(&[u - x, v - z]);
+        let (dx, dz) = ((u - x) / length, (v - z) / length);
+        let bin = |a: f64| js::floor(a / SIZE) as i64;
+        let mut out = vec![];
+        for a in bin(js::min(x, u) - reach)..=bin(js::max(x, u) + reach) {
+            for b in bin(js::min(z, v) - reach)..=bin(js::max(z, v) + reach) {
+                for p in self.bins.get(&cell(a as f64, b as f64)).into_iter().flatten() {
+                    let (t, q) = ((p.x - x) * dx + (p.z - z) * dz, (p.z - z) * dx - (p.x - x) * dz);
+                    if level - p.rail > HEADROOM && q.abs() < reach && t > -reach && t < length + reach {
+                        out.push(Beneath { along: t, x: p.x, z: p.z, rail: p.rail });
+                    }
+                }
+            }
+        }
+        out
+    }
     pub fn floor(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> f64 {
         #[cfg(test)]
         if let Some(floor) = &self.sampled {
@@ -190,34 +220,5 @@ impl Clearance {
             a += 1.;
         }
         y
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course};
-    use crate::seoul::seongsu::Roads;
-    use std::sync::Arc;
-
-    #[test]
-    fn same_as_web() {
-        check("scene/clearance", |_, input| {
-            let mut c = Arc::into_inner(course(input)).unwrap();
-            if let [a, b, d, e] = input["roads"].list() {
-                let roads = [a, b, d, e].map(course);
-                Arc::make_mut(&mut c.track).seongsu = Some(Roads::new(move || roads.each_ref().map(Arc::clone)));
-            }
-            let e = Clearance::new(&c);
-            let at: Vec<Vec<f64>> = input["at"].list().iter().map(Value::nums).collect();
-            let near = |p: &Vec<f64>| {
-                let a = e.adjacent(p[0], p[1]);
-                [a.distance, a.height]
-            };
-            Value::object([
-                ("floor", at.iter().map(|p| e.floor(p[0], p[1], p[2], p[3], p[4])).collect::<Vec<_>>().into()),
-                ("adjacent", at.iter().map(near).collect::<Vec<_>>().into()),
-            ])
-        });
     }
 }

@@ -98,7 +98,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // Seolleung: granite cut by an amber and a green line, green columns and
         // dark slabs along the floor. In July 2026 the ceiling was open for works;
         // the finished ceiling of 2025 is shown.
-        "K215" => Fit { pads: false, median: Some(SLAB),
+        "K215" => Fit { pads: false, median: Some(SLAB), pairs: Some(Pairs::Back),
             grain: true,
             dado: Some((0.78, 0x9f958e)),
             wall: 0xb0b0b2,
@@ -137,7 +137,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             ..BASE
         },
         // Guryong: grey granite cut by black uprights, an amber strip at the signs.
-        "K218" => Fit { median: Some(SLAB),
+        "K218" => Fit { median: Some(SLAB), pairs: Some(Pairs::Back),
             escape: true,
             grain: true,
             wall: 0xb2b4b7,
@@ -148,7 +148,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             floor: 0xc3beb3,
             ..BASE
         },
-        "K219" => Fit { median: Some(SLAB), pairs: Some(Pairs::Back), wall: 0xe4e2dd, panel: [1.2, 0.62], bands: &[SIGN], floor: 0xc3beb4, ..BASE },
+        "K219" => Fit { median: Some(SLAB), pairs: Some(Pairs::Back), dado: Some((0.42, 0xa9a7a2)), wall: 0xe4e2dd, panel: [1.2, 0.62], bands: &[SIGN], floor: 0xc3beb4, ..BASE },
         "K220" => Fit { median: Some(SLAB),
             pairs: Some(Pairs::Back),
             wall: 0xe4e4df,
@@ -207,7 +207,8 @@ pub fn bundang(code: &str) -> Option<Fit> {
             dado: Some((0.6, 0x9d988f)),
             floor: 0xccc3b7,
             inlay: Some((Inlay::Staves, 0x8f8c86)),
-            lights: &[(2.3, Lamp::Cross, 1.8), (-1.2, Lamp::Cross, 1.8)],
+            // 561, 4233, 30460, 32722, 40018.
+            lights: &[(2.3, Lamp::Along, 1.8), (-1.2, Lamp::Along, 1.8)],
             ..BASE
         },
         "K225" => {

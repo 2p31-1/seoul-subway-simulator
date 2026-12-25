@@ -25,7 +25,7 @@ use crate::seoul::daebang_profile::{NORTH, SOUTH, UNDERPASS_LEVEL};
 use std::sync::LazyLock;
 
 /// 켠 계통. 한 줄에 하나.
-pub const MOVED: &[&str] = &[];
+pub const MOVED: &[&str] = &["K1", "K1S", "K1D"];
 /// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
 pub const ROADS: &[super::roads::Road] = &[
     // 배방의 완행은 가운데 본선의 2번과 3번에 선다. 자료의 점열은 바깥 대피선을 지난다. OSM 118173327,
@@ -250,6 +250,7 @@ fn up_table(code: &str) -> Option<&'static [Pair]> {
         "119" => Some(&GWANGUN_UP),
         "120" => Some(&SEOKGYE_UP),
         "P157" => Some(&BYEONGJEOM_UP),
+        "P168" => Some(&DUJEONG_UP),
         _ => None,
     }
 }
@@ -300,6 +301,13 @@ const GUNPO: [Pair; 4] = [[-353., 0.], [-280., -4.1], [190., -4.1], [251., 0.]];
 const GUNPO_UP: [Pair; 9] = [
     [-357., 0.], [-280., 0.8], [-200., 1.8], [-150., 3.4], [-110., 4.1], [0., 4.8], [55., 6.], [130., 3.6], [250., 0.],
 ];
+/// 두정 남쪽에서 상행이 하행 옆으로 돌아오는 자리(OSM 624255521). OSM의 상행은 1040 m까지 16 m 넘게 떨어진
+/// 고가에 있지만 앱은 역의 간격 12.6 m로 나란히 두므로, 1080 m에서 지도의 자리에 닿게 잇는다. 1140 m부터는
+/// OSM이 3.4 m로 좁아 3.8 m로 벌린다. 잰 값을 13 m에서 자르면 선로가 거기서 꺾인다.
+const DUJEONG_UP: [Pair; 13] = [
+    [900., 12.6], [980., 12.6], [1010., 12.6], [1030., 12.4], [1045., 11.9], [1060., 10.9], [1080., 8.9], [1100., 6.7], [1120., 5.2],
+    [1140., 4.3], [1160., 3.9], [1190., 3.8], [1270., 3.8],
+];
 /// 병점 상행. 승강장은 곧게 짓는데 OSM은 북쪽 끝이 1.7 m 가깝다.
 const BYEONGJEOM_UP: [Pair; 19] = [
     [-520., 16.3], [-480., 17.6], [-440., 20.2], [-400., 19.9], [-360., 19.5], [-320., 19.4], [-280., 20.1], [-240., 20.9], [-200., 22.2],
@@ -321,17 +329,31 @@ const SEODONGTAN_UP: [Pair; 17] = [
 ];
 /// 서동탄 상행이 경부선 밑으로 내려갔다 올라오는 구간과, 그 가운데의 굴(OSM 476268643의 양 끝).
 /// 병점에서 잰 거리.
-pub const DIVE: [f64; 2] = [350., 970.];
+pub const DIVE: [f64; 2] = [320., 990.];
 pub const BORE: [f64; 2] = [594., 714.];
 /// 서동탄 하행의 레일에서 상행의 레일까지. 상행은 병점에서 628~690 m에 경부선 네 선로 밑을 지난다.
-/// 깊이는 굴의 높이 5.6 m에 경부선 노반의 두께를 더한 추정이고, 기울기는 30‰ 아래다.
+/// 깊이는 굴의 높이 5.6 m에 경부선 노반의 두께를 더한 추정이다. 620~650 m에서 평평하고, 거기서부터
+/// 하행과 5 m까지 가까워지는 990 m까지 28‰로 오른다. 하행이 오르는 동안 상행도 오르므로 690 m에서도
+/// 6.7 m 아래다. 비탈의 길이는 기울기가 30‰를 넘지 않게 정한 추정이다.
 pub fn dive(t: f64) -> f64 {
-    const DEEP: f64 = -6.9;
-    let points = [[DIVE[0], 0., 0.], [628., DEEP, 0.], [700., DEEP, 0.], [DIVE[1], 0., 0.]];
-    if t > DIVE[0] && t < DIVE[1] { elevation(&points, t) } else { 0. }
+    const FLOOR: f64 = 18.15;
+    let [near, .., far] = BESIDE_GYEONGBU;
+    let points = [[near.0, near.1, 0.], [BESIDE_GYEONGBU[1].0, BESIDE_GYEONGBU[1].1, 0.], [far.0, far.1, 0.], [SEODONGTAN_STOP.0, SEODONGTAN_STOP.1, 0.]];
+    let down = |t: f64| elevation(&points, js::max(near.0, t));
+    let up = [[DIVE[0], near.1, 0.], [620., FLOOR, 0.], [650., FLOOR, 0.], [DIVE[1], down(DIVE[1]), 0.]];
+    if t > DIVE[0] && t < DIVE[1] { elevation(&up, t) - down(t) } else { 0. }
 }
+/// 서동탄역까지의 거리와 하행 레일의 높이(line1_profile.rs).
+const SEODONGTAN_STOP: (f64, f64) = (2203., 27.5);
 fn from_byeongjeom(c: &Course, d: f64) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == "P157").map(|s| (d - s.d) * c.dir)
+}
+/// 서동탄 가지가 경부선의 줄기를 떠난 뒤인가. 줄기의 본선을 달리는 장거리 열차는 여기로 들어오지 않는다.
+pub fn on_spur(c: &Course, d: f64) -> bool {
+    // 열차의 앞뒤를 재는 간격만큼 먼저 끝낸다.
+    const LEAD: f64 = 6.;
+    let (home, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    c.line.shared && home.line.code == "K1D" && from_byeongjeom(home, at).is_some_and(|t| t > SPLIT - LEAD)
 }
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
@@ -473,12 +495,25 @@ fn gunpo(c: &Course, d: f64) -> Option<f64> {
 /// 군포에서 나란히 선 다른 열차의 좌우 거리. 완행에서는 바깥 대피선의 급행이고, 급행에서는 승강장의 완행이다.
 /// 대피선이 끝난 곳에서는 두 열차가 한 선로를 달린다.
 pub fn passed_at(c: &Course, d: f64) -> Option<f64> {
-    fn roads(c: &Course, d: f64) -> Option<[f64; 4]> {
-        seen(c, d, &roads).or_else(|| gunpo(c, d).map(|t| [along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t), 0., gap_at(c, d)]))
-    }
-    let [down, up, local_down, local_up] = roads(c, d)?;
-    let (outer, local) = if c.dir > 0. { (down, local_down) } else { (up, local_up) };
+    let [outer, local] = outer_and_local(c, d)?;
     Some(if js::abs(outer) > js::abs(local) { outer } else { local })
+}
+/// 군포의 하행·상행 대피선과 완행 하행·상행.
+fn loops_and_locals(c: &Course, d: f64) -> Option<[f64; 4]> {
+    seen(c, d, &loops_and_locals).or_else(|| gunpo(c, d).map(|t| [along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t), 0., gap_at(c, d)]))
+}
+/// 이 방향의 대피선과 완행 선로.
+fn outer_and_local(c: &Course, d: f64) -> Option<Pair> {
+    let [down, up, local_down, local_up] = loops_and_locals(c, d)?;
+    Some(if c.dir > 0. { [down, local_down] } else { [up, local_up] })
+}
+/// 대피선이 있는 곳에서 완행의 하행과 상행.
+pub fn locals(c: &Course, d: f64) -> Option<Pair> {
+    loops_and_locals(c, d).filter(|_| on_loops(c, d)).map(|[_, _, down, up]| [down, up])
+}
+/// 달리는 선로에서 승강장이 붙은 선로까지. 바깥 대피선을 달릴 때만 0이 아니다.
+pub fn platform_road(c: &Course, d: f64) -> f64 {
+    outer_and_local(c, d).filter(|[outer, local]| js::abs(*outer) < js::abs(*local)).map_or(0., |[_, local]| local)
 }
 /// 이 자리의 `open_roads` 앞의 둘이 대피선이고 뒤의 둘은 줄기가 옆 선로로 그리는 본선인가.
 pub fn on_loops(c: &Course, d: f64) -> bool {
@@ -713,6 +748,13 @@ fn siding_ends(code: &str) -> [Option<f64>; 2] {
         _ => [None; 2],
     }
 }
+/// 대피선이 분기기 없이 본선에 이어지는 끝점인가. 역의 식은 거기서 이미 0이라, 그대로 두면 첫 단면만 완행
+/// 선로에 놓여 레일이 선로를 가로지른다.
+fn meets_mains(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    let end = siding_ends(&st.stop.code)[usize::from((d - st.d) * c.dir > 0.)];
+    end.is_some_and(|end| js::abs(js::abs(d - st.d) - end) < 1e-3) && joined(c, d)
+}
 pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
     let shared = c.track.lane.is_some() || c.track.rise.is_some();
     let end = siding_ends(&st.stop.code)[usize::from(side * c.dir > 0.)].filter(|_| shared);
@@ -736,6 +778,29 @@ fn open_axes(c: &Course, d: f64) -> Option<[f64; 4]> {
     let pairs = pairs.or_else(|| loops(c, d).map(|out| [out, mains()]));
     let [[a, b], [e, f]] = pairs.or_else(|| Some([[0., gap_at(c, d)], south_mains(c, d).or_else(|| passing_mains(c, d)).or_else(|| links(c, d)).or_else(|| north_mains(c, d))?]))?;
     Some([a, b, e, f])
+}
+/// `open_roads`의 `i`번째 선로의 높이. 그 구간의 끝점에서는 바로 안쪽의 높이다. 끝점을 0으로 보면 레일과
+/// 전차선의 마지막 토막이 열차의 레일 높이로 꺾인다.
+pub fn open_level(c: &Course, d: f64, i: usize) -> f64 {
+    [0., -0.01, 0.01].into_iter().find_map(|off| open_roads(c, d + off)).map_or(0., |r| r[i][1])
+}
+/// 줄기의 두 선로(완행 하행·상행)를 이 열차에서 본 좌우 거리와 높이. 줄기를 타는 열차에게는 제 두 선로다.
+pub fn trunk_pair(c: &Course, d: f64) -> [[f64; 2]; 2] {
+    fn axes(c: &Course, d: f64) -> Option<Pair> {
+        seen(c, d, &axes).or_else(|| Some([0., gap_at(c, d)]))
+    }
+    fn levels(c: &Course, d: f64) -> Pair {
+        if let Some(lane) = &c.track.lane {
+            return levels(&lane.course, lane.reference(d));
+        }
+        if let Some((trunk, at, _)) = beside_view(c, d) {
+            return levels(trunk, at);
+        }
+        let y = c.frame(d).y;
+        [y, y + c.beside(d)]
+    }
+    let (x, y, own) = (axes(c, d).unwrap_or_default(), levels(c, d), c.frame(d).y);
+    [[x[0], y[0] - own], [x[1], y[1] - own]]
 }
 fn open_levels(c: &Course, d: f64) -> Option<[f64; 4]> {
     if let Some(lane) = &c.track.lane {
@@ -905,12 +970,24 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
     struct Six(Vec<Row<5>>);
     read(&c.memo.peek(|| Six(project(c, "6"))).0, d)
 }
+/// 수원의 두 저상 승강장에 붙은 선로 4~7번. 이 열차에서 본 좌우 거리다. 가운데 둘이 본선의 하행과 상행이고,
+/// 남쪽 목에서 급행 선로에 이어질 때까지 적혀 있다. 줄기에 놓이지 않은 열차는 None.
+pub fn suwon_yard(c: &Course, d: f64) -> Option<[f64; 4]> {
+    struct Yard(Vec<Row<4>>);
+    if c.line.code == "K1S" && reference(c) {
+        return read(&c.memo.peek(|| Yard(project(c, "S"))).0, d);
+    }
+    seen(c, d, &suwon_yard)
+}
 /// 남영 앞뒤의 경부 본선 하행과 상행.
 fn namyeong(c: &Course, d: f64) -> Option<Pair> {
     struct North(Vec<Row<2>>);
     let rows = &c.memo.peek(|| North(project(c, "N"))).0;
     // 서울 급행은 자료가 시작하기 57 m 앞에서 줄기 옆으로 온다. 거기까지는 첫 값이다.
-    read(rows, js::max(d, rows.first()?.d))
+    let [down, up] = read(rows, js::max(d, rows.first()?.d))?;
+    // 서울역 남쪽 끝에서 자료의 상행은 하행과 같은 승강장 선로로 들어간다. 상행은 그 4 m 옆의
+    // 선로(OSM 1029993774, 1029993775)로 나란히 들어가게 둔다.
+    Some([down, js::max(up, down + 4.)])
 }
 /// 네 선로 구간의 가운데 하행, 가운데 상행, 완행 상행.
 fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
@@ -1114,7 +1191,7 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     if reference(c) { on_the_map(c, d, 0, spread) } else { spread }
 }
 fn siding_of_table(c: &Course, d: f64, own: f64) -> f64 {
-    if own == 0. || !reference(c) {
+    if own == 0. && !meets_mains(c, d) || !reference(c) {
         return own;
     }
     let st = c.nearest(d);
@@ -1290,6 +1367,9 @@ mod tests {
             last = off;
         }
         assert!(last == [0.; 2]);
+        // 본선은 대피선 모형이 시작하는 점에서도 제자리에 있다.
+        let [from, on] = [0., 0.01].map(|t| [siding_at(&c, at - MAINS + t), far_siding_at(&c, at - MAINS + t)]);
+        assert!((0..2).all(|i| js::abs(from[i] - on[i]) < 0.01), "{from:?} {on:?}");
     }
     /// 노량진~신도림의 옆 선로는 구내 모형의 배치와 끊김 없이 이어지고 서로 닿지 않는다.
     #[test]

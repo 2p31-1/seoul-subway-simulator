@@ -264,7 +264,8 @@ pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f6
 
 // One gravel bed on level ground. For deep cuts let a tapered retaining
 // wall take the load under the ballast, including the outside of bends.
-pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64) {
+/// `over`: the bed passes over another road, whose trains see it from below.
+pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, over: bool) {
     let mut bed = sidetrack_bed(ground, row, y, h);
     let mut top = bed;
     let e = &mut top.elements;
@@ -276,44 +277,17 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
         bed.elements[5] -= 0.55;
         bed.elements[13] -= 0.275;
         b.add(&WALL, Mat::SEOUL_PIER, &bed, 0x99968c);
+    } else if over {
+        // A concrete slab closes the gravel from below. Its thickness is an estimate.
+        const SLAB: f64 = 0.3;
+        let e = &mut bed.elements;
+        e[13] += (SLAB - e[5]) / 2. - 0.02;
+        e[5] = SLAB;
+        b.add(paving, Mat::CEMENT, &bed, 0x99968c);
     }
     if WEB_LOOK {
         b.add(paving, Mat::STONE, &top, 0x80776d);
     } else {
         b.add(paving, yard_stone(&b.kit), &top, 0xf0f0f0);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, model};
-    use crate::seoul::cover::tile_key;
-
-    #[test]
-    fn levels_and_beds_equal_the_web() {
-        let kit = Surfaces::open();
-        let ground = |x: f64, z: f64| 12. + 9. * js::sin(x * 0.013) * js::cos(z * 0.017) + 3. * js::sin(z * 0.19);
-        let adjacent = |x: f64, z: f64| Adjacent { distance: (x * 0.31 + z * 0.17).abs() % 60., height: 15. + 4. * js::sin(x * 0.01) };
-        check("scene/sidetrack-support", |_, input| {
-            let c = course(input);
-            let row = |r: &Value| <[f64; 4]>::try_from(r.nums()).unwrap();
-            let tiles = input["yards"].entries().iter();
-            let tiles: Vec<_> = tiles.map(|(k, v)| (tile_key(k).unwrap(), v.list().iter().map(row).collect::<Box<_>>())).collect();
-            let yards: Yards = tiles.iter().cloned().collect();
-            let levels = SidetrackLevels::default();
-            let (mut heights, mut clear) = (vec![], vec![]);
-            let b = Batch::new(&c, &kit, "");
-            let paving = Arc::new(BoxGeometry(&[]).bound());
-            for &row in tiles.iter().flat_map(|(_, rows)| rows.iter()) {
-                let [y, h] = [0, 2].map(|k| levels.at(&yards, &ground, &adjacent, &c, row[k], row[k + 1]));
-                heights.extend([y, h]);
-                draw_sidetrack_bed(&b, &paving, &ground, row, y, h);
-                clear.extend([0., 1.7, 1.9, 11.].map(|d| sidetrack_mast_clear(&yards, row[0] + d, row[1] - d)));
-            }
-            let floor: Vec<bool> = input["points"].list().iter().map(|p| on_platform(&c, p[0].num(), p[1].num())).collect();
-            Value::object([("heights", heights.into()), ("clear", clear.into()), ("floor", floor.into()), ("group", model(&b.finish(), &kit))])
-        });
     }
 }

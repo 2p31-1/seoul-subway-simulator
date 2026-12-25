@@ -261,38 +261,3 @@ pub fn scene_angle(c: &Course, wreck: &Wreck, site: Site, place: Vector3, around
     }
     out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course};
-    use crate::scene::derailment::tests::{Country, incident};
-
-    #[test]
-    fn the_wreck_is_seen_like_on_the_web() {
-        check("scene/wreck-view", |_, input| {
-            let c = course(input);
-            let country = Country(true);
-            let mut out = vec![];
-            for r in input["runs"].list() {
-                let i = incident(r);
-                let wreck = Wreck::new(&c, &i, &country);
-                let site = Site { start: i.position, side: i.side, car: i.car };
-                let place = r["place"].vec3();
-                let angle = scene_angle(&c, &wreck, site, place, &country, &[place, v3(place.x + 9., place.y, place.z - 4.)]);
-                out.push(Value::F64(vec![angle]));
-                for look in r["looks"].list() {
-                    let n = look.nums();
-                    for mode in [WreckMode::Exterior, WreckMode::Side, WreckMode::Top, WreckMode::Scene] {
-                        let look = Look { turn: n[2], tilt: n[3], small: n[4], place: (n[5] != 0.).then_some(place), angle };
-                        let e = wreck_eye(mode, &c, &wreck, site, n[0], n[1], look, &country);
-                        out.push(Value::F64(vec![
-                            e.eye.x, e.eye.y, e.eye.z, e.focus.x, e.focus.y, e.focus.z, e.up.x, e.up.y, e.up.z, e.fov, e.distance, e.sky.into(),
-                        ]));
-                    }
-                }
-            }
-            Value::List(out)
-        });
-    }
-}

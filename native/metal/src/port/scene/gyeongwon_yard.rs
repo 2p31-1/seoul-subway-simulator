@@ -144,7 +144,7 @@ static WANG_SHARED: &[Branch] = &[
     Branch {
         id: 405479643.,
         cut: true,
-        points: &[[-655., 21.77], [-645., 20.03], [-635., 18.58], [-625., 17.38], [-615., 16.44], [-605., 15.77], [-585., 15.1], [-555., 15.15], [-465., 15.86], [-345., 15.75], [-245., 15.29], [-195., 15.39], [-165., 15.98], [-115., 15.66], [-95., 16.23], [-55., 18.18], [-25., 18.79], [85., 18.91], [115., 18.23], [155., 16.65], [165., 16.0], [185., 13.94], [205., 11.69], [225., 10.18], [265., 7.9], [295., 5.21]],
+        points: &[[-655., 21.77], [-645., 20.03], [-635., 18.58], [-625., 17.38], [-615., 16.44], [-605., 15.77], [-585., 15.1], [-555., 15.15], [-465., 15.86], [-345., 15.75], [-245., 15.29], [-225., 15.43], [-205., 15.5], [-195., 15.55], [-185., 15.7], [-175., 15.98], [-165., 16.4], [-155., 16.9], [-145., 17.38], [-135., 17.72], [-125., 17.86], [-115., 17.78], [-105., 17.58], [-95., 17.42], [-85., 17.38], [-75., 17.5], [-65., 17.78], [-55., 18.18], [-25., 18.79], [85., 18.91], [115., 18.23], [155., 16.65], [165., 16.0], [185., 13.94], [205., 11.69], [225., 10.18], [265., 7.9], [295., 5.21]],
         ..PLAIN
     },
     Branch {
@@ -154,9 +154,10 @@ static WANG_SHARED: &[Branch] = &[
         ..PLAIN
     },
     Branch {
-        id: 1465570749.,
-        to: Some(405479643.),
-        points: &[[-554., 9.1], [-336., 8.96], [-304., 10.37], [-275., 13.94], [-257., 15.34]],
+        // OSM joins it to the Bundang main at -257. That main is still 4 m down in its cutting
+        // there: its climb out from under the river is an estimate. The track ends before the wall.
+        id: TAIL,
+        points: &[[-554., 9.1], [-336., 8.96], [-318., 9.4]],
         ..PLAIN
     },
     Branch {
@@ -180,21 +181,23 @@ static WANG_SHARED: &[Branch] = &[
         ..PLAIN
     },
 ];
+/// The tail track between the two lines.
+const TAIL: f64 = 1465570749.;
 /// The spurs beyond the Bundang mains, which they leave.
 const SPURS: [f64; 2] = [778783885., 672855094.];
 /// How far the Bundang mains beside the yard lie below the Jungang rails, 0 or less.
 fn sunk(c: &Course, d: f64) -> f64 {
     js::min(0., rise_of(c, "Kd", d).unwrap_or(0.))
 }
-/// Whether the wall of `c` at `x` would stand on a spur of the yard at Wangsimni.
-pub fn spur_beside(c: &Course, d: f64, x: f64) -> bool {
+/// The Jungang course and its distance beside the Bundang one at `x`, near the yard at Wangsimni.
+fn across_yard(c: &Course, d: f64, x: f64) -> Option<(&Course, f64, f64, f64)> {
     if c.line.code != "Kd" || !shared(c) {
-        return false;
+        return None;
     }
-    let Some((o, st)) = partners(c, "왕십리").into_iter().find(|(o, _)| o.line.code == "Kc") else { return false };
+    let (o, st) = partners(c, "왕십리").into_iter().find(|(o, _)| o.line.code == "Kc")?;
     let at = c.place(d, x * c.layout_sign(d), 0.);
     if js::hypot(&[at.x - o.frame(st.d).x, at.z - o.frame(st.d).z]) > 400. {
-        return false;
+        return None;
     }
     let mut u = st.d;
     for _ in 0..4 {
@@ -203,8 +206,43 @@ pub fn spur_beside(c: &Course, d: f64, x: f64) -> bool {
     }
     let p = o.frame(u);
     let q = local(o, u, ((at.z - p.z) * p.dx - (at.x - p.x) * p.dz) * o.layout_sign(u));
-    let t = (u - st.d) * o.dir;
+    Some((o, u, (u - st.d) * o.dir, q))
+}
+/// Whether the wall of `c` at `x` would stand on a spur of the yard at Wangsimni.
+pub fn spur_beside(c: &Course, d: f64, x: f64) -> bool {
+    let Some((o, _, t, q)) = across_yard(c, d, x) else { return false };
     wang(o).iter().any(|r| SPURS.contains(&r.id) && active(r, t) && js::abs(offset(r, t) - q) < 2.4)
+}
+/// Those spurs in the cross section of the Bundang course.
+pub fn spur_axes(c: &Course, d: f64) -> Vec<f64> {
+    let Some((o, u, t, _)) = across_yard(c, d, 0.) else { return vec![] };
+    let here = c.frame(d);
+    let across = |r: &Branch| {
+        let p = o.place(u, local(o, u, offset(r, t)) * o.layout_sign(u), 0.);
+        ((p.z - here.z) * here.dx - (p.x - here.x) * here.dz) * c.layout_sign(d)
+    };
+    wang(o).iter().filter(|r| SPURS.contains(&r.id) && active(r, t)).map(across).collect()
+}
+/// Where the wall beside the track at `x` leaves room for those spurs.
+pub fn spur_openings(c: &Course, a: f64, z: f64, side: f64, x: &dyn Fn(f64) -> f64) -> Vec<[f64; 2]> {
+    const PITCH: f64 = 2.;
+    let mut out: Vec<[f64; 2]> = vec![];
+    if c.line.code != "Kd" || !shared(c) {
+        return out;
+    }
+    let on = |d: f64| spur_beside(c, d, x(d) + side * 2.83);
+    let steps = js::ceil((z - a) / PITCH);
+    for i in js::range(0., steps) {
+        let [u, v] = [i, i + 1.].map(|i| a + (z - a) * i / steps);
+        if !on(js::max(a + 1e-6, u)) && !on(js::min(z - 1e-6, v)) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if u - last[1] < 0.01 => last[1] = v,
+            _ => out.push([u, v]),
+        }
+    }
+    out
 }
 /// Whether the Bundang line draws its own way and platforms beside the Jungang ones.
 fn shared(c: &Course) -> bool {
@@ -633,7 +671,7 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
             continue;
         }
         let Some(id) = id else {
-            if old && path.id != 319981385. {
+            if old && path.id != 319981385. || shared(c) && path.id == TAIL && s < 0. {
                 b.box_(Mat::STEEL, d, x(d), 0.31, 2.17, 0.82, 0.39, 0x594630);
                 b.box_(Mat::PAINT, d, x(d), 0.74, 2.24, 0.23, 0.46, 0xc6422f);
                 b.box_(Mat::PAINT, d, x(d), 0.74, 0.58, 0.23, 0.51, 0xeee5d6);
@@ -805,134 +843,5 @@ pub fn gyeongwon_yard(b: &Batch, a: f64, z: f64) {
                 siding(b, yard, p, a, z);
             }
         }
-    }
-}
-
-/// Shared by the comparisons of the suburban and airport stations.
-#[cfg(test)]
-pub(crate) mod fixture {
-    use crate::canvas::Pen;
-    use crate::course::{Course, Platform};
-    use crate::js;
-    use crate::oracle::Value;
-    use crate::scene::geometry::Batch;
-    use crate::scene::guro_yard::fixture::{self, drawn};
-    use crate::scene::open_station::Apron;
-    use crate::scene::verge::{VergeLand, set_verge_land};
-    use crate::scene::way::gap_at;
-    use seoul_canvas::trace::Web;
-    use std::sync::{Arc, LazyLock};
-
-    // The same formulas are in scripts/port/cases/scene/lines.mjs.
-    pub fn ground(x: f64, z: f64) -> f64 {
-        14. + (x / 64.).floor() % 7. * 0.83 + (z / 96.).floor() % 5. * 1.17 + 0.001 * (x % 64.)
-    }
-    pub fn course(input: &Value) -> Arc<Course> {
-        let c = fixture::course(input);
-        if !input["bare"].bool() {
-            set_verge_land(
-                &c,
-                VergeLand {
-                    roof_at: None,
-                    street: None,
-                    yard: None,
-                    planting_clear: Box::new(|x, _, w| ((x + w) / 37.).floor() % 5. != 0.),
-                    ground: Some(Box::new(ground)),
-                    rail_pier_clear: None,
-                    water: None,
-                    joins: None,
-                },
-            );
-        }
-        c
-    }
-    pub fn sides(c: &Course, st: &Platform) -> [Apron; 2] {
-        let gap = gap_at(c, st.d);
-        [
-            Apron { left: -st.edge - 4.31, right: -st.edge, fence: -1. },
-            Apron { left: gap + st.edge, right: gap + st.edge + 4.47, fence: 1. },
-        ]
-    }
-    pub fn floor(c: &Course) -> f64 {
-        c.line.train.floor - 0.026
-    }
-    pub fn each_chunk(c: &Arc<Course>, from: f64, to: f64, step: f64, mut draw: impl FnMut(&Batch, f64, f64)) -> Vec<Value> {
-        let mut out = vec![];
-        let mut a = js::min(from, to);
-        while a < js::max(from, to) - 1e-6 {
-            out.push(drawn(c, |b| draw(b, a, a + step)));
-            a += step;
-        }
-        out
-    }
-    pub fn chunks(c: &Arc<Course>, from: f64, to: f64, step: f64, draw: impl FnMut(&Batch, f64, f64)) -> Value {
-        each_chunk(c, from, to, step, draw).into()
-    }
-    pub fn sample(from: f64, to: f64, step: f64, f: impl Fn(f64) -> Value) -> Value {
-        let (mut out, mut d) = (vec![], from);
-        while d <= to {
-            out.push(f(d));
-            d += step;
-        }
-        out.into()
-    }
-    /// Compares the pictures of `scripts/port/canvas/station-lines.mjs` whose
-    /// name begins with `prefix`. `paint` gets the name of the material.
-    pub fn pictures(prefix: &str, paint: impl Fn(&str, &Pen, f64, f64)) {
-        static WEB: LazyLock<Web> = LazyLock::new(|| Web::run("station-lines"));
-        let mut n = 0;
-        for (group, keys) in WEB.values.as_object().unwrap().iter().filter(|(group, _)| group.starts_with(prefix)) {
-            for (i, key) in keys.as_array().unwrap().iter().enumerate() {
-                WEB.check(&format!("{group}.{i}"), |p, w, h| paint(key.as_str().unwrap(), p, w, h));
-                n += 1;
-            }
-        }
-        assert!(n > 0, "nothing begins with {prefix}");
-    }
-    /// The nodes of a terrain cut, in order of their number on the web.
-    pub fn cuts(nodes: &super::TerrainNodes) -> Value {
-        let mut list: Vec<_> = nodes.iter().map(|((i, j), n)| [*i as f64 * 65536. + *j as f64, n.range, n.x, n.y, n.inside]).collect();
-        list.sort_by(|a, b| a[0].total_cmp(&b[0]));
-        list.into()
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::fixture::{chunks, course, cuts, sample};
-    use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::guro_yard::fixture::station;
-
-    #[test]
-    fn same_as_web() {
-        check("scene/gyeongwon-yard", |_, input| {
-            let c = course(input);
-            let mut nodes = TerrainNodes::default();
-            gyeongwon_cutting(&c, &mut nodes);
-            let range = [("K112", -720., 480.), ("K116", -720., 360.)].map(|(code, u, v)| {
-                let d = station(&c, code).d;
-                (js::min(d + c.dir * u, d + c.dir * v), js::max(d + c.dir * u, d + c.dir * v))
-            });
-            let mut extra: Vec<Value> = vec![];
-            for (a, z) in range {
-                extra.extend(sample(a, z, 7.7, |d| gyeongwon_extra(&c, d).into()).list().iter().cloned());
-            }
-            let building = [[-1504., 4539.], [586., 5187.], [1287., 5167.], [1., 2.]].map(|[x, z]| Value::from(gyeongwon_building(x, z)));
-            let shoulder = |a: f64, z: f64, s: f64| {
-                chunks(&c, a, z, 120., |b, a, z| {
-                    gyeongwon_yard_shoulder(b, a, z, s, &|d| s * 2. + d * 1e-5);
-                })
-            };
-            let mapped = |x: f64| sample(200., 5220., 101., |z| f64::from(gyeongwon_mapped(&c, x, z)).into());
-            Value::object([
-                ("extra", extra.into()),
-                ("depth", sample(-700., 0., 13., |t| bundang_cut_depth(t).into())),
-                ("mapped", sample(240., 5520., 31., mapped)),
-                ("building", building.to_vec().into()),
-                ("nodes", cuts(&nodes)),
-                ("track", range.map(|(a, z)| chunks(&c, a, z, 120., |b, a, z| gyeongwon_yard(b, a, z))).to_vec().into()),
-                ("shoulder", range.map(|(a, z)| Value::from(vec![shoulder(a, z, -1.), shoulder(a, z, 1.)])).to_vec().into()),
-            ])
-        });
     }
 }

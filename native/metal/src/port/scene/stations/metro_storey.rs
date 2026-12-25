@@ -219,11 +219,15 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
     let step = (z - a) / n;
     let wide = hi - lo;
     let edge = wide / 2. - 0.95;
-    let single = row.posts == Posts::Single;
+    // At Changdong the white portals stand under both ends of the deck. The posts
+    // there keep to the sides of the opening (#3728).
+    let portals = std::ptr::eq(row, &CHANGDONG);
     let square = row.posts == Posts::Square;
-    let offsets = if single { vec![0.] } else { vec![-edge, edge] };
     for i in js::range(0., n) {
         let at = a + (i + 0.5) * step;
+        let single = row.posts == Posts::Single && !(portals && js::abs(at - st.d) > 58.);
+        let aside = if portals { js::min(6.5, edge) } else { edge };
+        let offsets = if single { vec![0.] } else { vec![-aside, aside] };
         let within = |d: f64| d > from + 0.6 && d < to - 0.6;
         let inside = within(at);
         let top = if inside { SOFFIT } else { DECK };
@@ -257,7 +261,7 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
             } else if row.posts == Posts::Round {
                 b.pole(Mat::BASE, d, x, foot + h / 2., 0.82, h, row.post);
             } else {
-                b.pole(Mat::COLUMN, d, x, foot + h / 2., 1.05, h, row.post);
+                b.pole(Mat::COLUMN, d, x, foot + h / 2., if single { 1.05 } else { 0.65 }, h, row.post);
             }
             // Yellow bands on black around the foot.
             if row.hazard {
