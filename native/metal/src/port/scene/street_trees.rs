@@ -198,6 +198,15 @@ pub fn street_tree(x: f64, z: f64) -> Option<&'static Kind> {
     }
     kind
 }
+/// A pointed conifer with branches down to the ground, as in hedges. It keeps
+/// its dull dark green all winter (#6692). `chance` turns and shades it.
+pub fn conifer(b: &Batch, p: Vector3, [width, height]: [f64; 2], chance: [f64; 2]) {
+    let mut matrix = Matrix4::new();
+    matrix.make_rotation_y(chance[0] * PI);
+    matrix.scale(v3(width, height + 0.2, width));
+    matrix.set_position(p.x, p.y - 0.2, p.z);
+    b.add(&SPIRE, FOLIAGE, &matrix, if chance[1] < 0.5 { 0x86958a } else { 0x76877c });
+}
 fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, kind: &Kind) {
     let Verge { at, edge, yaw, seed, .. } = *o;
     if !b.kit.has(STREET_GRATE) {
