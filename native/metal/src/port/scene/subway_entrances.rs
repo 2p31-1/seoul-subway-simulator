@@ -16,7 +16,9 @@ use super::stations::exit_form::{
     pier_roof, pier_signs, roof_head, round_walls, sloped_roof, stone_posts, truss_roof, lean_side, steps_reach,
 };
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
-use crate::geom::{Vector3, v3};
+use super::campus::TRIANGLE;
+use super::street_finish::{SIDEWALK, street_materials};
+use crate::geom::{Matrix4, Vector3, v3};
 use crate::js;
 use crate::material::{Mat, mat};
 use serde::Deserialize;
@@ -147,6 +149,26 @@ pub fn doorstep(land: &(impl Land + ?Sized), e: &Entry, x: f64, z: f64) -> f64 {
 
 pub fn has_entrance(tile: Tile) -> bool {
     TILES.contains_key(&tile)
+}
+
+/// Paving stones like those of the street, dull unless it rains.
+fn pave(b: &Batch, [p, q, r, s]: [Vector3; 4]) {
+    if plain_halls() {
+        return b.quad(Mat::TILE, p, q, r, s, 0xbfbcb6, 1.2);
+    }
+    street_materials(&b.kit);
+    for [a, u, v] in [[p, q, r], [p, r, s]] {
+        let (mut x, mut z) = (*u.clone().sub(a), *v.clone().sub(a));
+        let area = z.z * x.x - z.x * x.z;
+        if js::abs(area) < 0.001 {
+            continue;
+        }
+        if area < 0. {
+            std::mem::swap(&mut x, &mut z);
+        }
+        let m = *Matrix4::new().make_basis(x, v3(0., 1., 0.), z).set_position(a.x, a.y, a.z);
+        b.add(&TRIANGLE, SIDEWALK, &m, 0xffffff);
+    }
 }
 
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
@@ -286,8 +308,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let level = |v: f64| Some(paving(out, v)).filter(|y| y.is_finite()).unwrap_or(top) + 0.01 - y;
             let [near, far] = [front, brink].map(|v| [point(edge, 0.008, v), point(out, level(v), v)]);
             block(Mat::BASE, 0., -skirt / 2., middle, w, skirt, LANDING, 0x999991);
-            b.quad(Mat::TILE, point(-w / 2., 0.008, front), point(w / 2., 0.008, front), point(w / 2., 0.008, brink), point(-w / 2., 0.008, brink), 0xbfbcb6, 1.2);
-            b.quad(Mat::TILE, near[0], near[1], far[1], far[0], 0xbfbcb6, 1.2);
+            pave(b, [point(-w / 2., 0.008, front), point(w / 2., 0.008, front), point(w / 2., 0.008, brink), point(-w / 2., 0.008, brink)]);
+            pave(b, [near[0], near[1], far[1], far[0]]);
             hem(near[0], near[1]);
             hem(far[0], far[1]);
             // The guide blocks turn with the way out, on to those of the pavement.
@@ -312,7 +334,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 continue;
             }
             let j = (i + 1) % 4;
-            b.quad(Mat::TILE, inside[i], inside[j], outside[j], outside[i], 0xbfbcb6, 1.2);
+            pave(b, [inside[i], inside[j], outside[j], outside[i]]);
             if to_street.is_some() {
                 hem(outside[i], outside[j]);
             }
