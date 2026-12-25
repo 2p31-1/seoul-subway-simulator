@@ -2317,8 +2317,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         sinchang_front(b);
     }
     if id == "P165" && !WEB_LOOK {
-        let (axis, reach) = (|d: f64| middle(c, d), 38.);
-        pyeongtaek_front(&StreetFace::new(b, st.d - c.dir * 152.5, -c.dir * 69., -c.dir, &axis), 44.5, 69. - reach);
+        pyeongtaek_front(b);
     }
     if st.stop.code == "153" {
         let m = middle(c, st.d);
