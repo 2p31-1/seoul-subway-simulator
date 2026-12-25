@@ -4756,6 +4756,11 @@
 {"id": "under-changdong-air", "route": "K1", "dir": 1, "station": "창동", "view": "free", "world": [6116.4, 74.2, -9440.6, 6177.7, 27.7, -9500.7], "fov": 55, "tags": ["roads", "under"], "note": "창동지하차도의 위"},
 {"id": "under-galwol", "route": "K1", "dir": 1, "station": "남영", "view": "free", "world": [-672.5, 27.3, 2342.1, -627.1, 22.1, 2335.1], "fov": 55, "tags": ["roads", "under"], "note": "갈월동지하차도 어귀"},
 {"id": "under-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [384.0, 29.0, 5346.0, 430.0, 21.6, 5346.0], "fov": 55, "tags": ["roads", "under"], "note": "이촌로 지하차도 어귀"},
-{"id": "under-jeungsan", "route": "Kc", "dir": 1, "station": "디지털미디어시티", "view": "free", "world": [-6700.3, 19.2, -1216.6, -6732.8, 13.4, -1177.4], "fov": 55, "tags": ["roads", "under"], "note": "증산지하차도 어귀"}
+{"id": "under-jeungsan", "route": "Kc", "dir": 1, "station": "디지털미디어시티", "view": "free", "world": [-6700.3, 19.2, -1216.6, -6732.8, 13.4, -1177.4], "fov": 55, "tags": ["roads", "under"], "note": "증산지하차도 어귀"},
+{"id":"chowol-wall-d","route":"Kh","dir":1,"station":"초월","offset":-20,"view":"front","tags":["chowol-wall"],"note":"하행 앞: 승강장 끝에 벽 없이 바깥이 보임"},
+{"id":"chowol-wall-u","route":"Kh","dir":-1,"station":"초월","offset":-128,"view":"front","tags":["chowol-wall"],"note":"상행 앞: 어귀에서 승강장이 끝까지 보임"},
+{"id":"chowol-wall-out","route":"Kh","dir":1,"station":"초월","offset":0,"view":"free","spot":[90,40,14],"yaw":-135,"pitch":-8,"fov":62,"tags":["chowol-wall"],"note":"곤지암 쪽 끝을 바깥에서 봄"},
+{"id":"chowol-plat-d","route":"Kh","dir":1,"station":"초월","offset":0,"view":"free","spot":[-14,-3.1,2.85],"yaw":-25,"tags":["chowol-wall"],"note":"하행 승강장 벽에 풀빛 면이 없음"},
+{"id":"chowol-plat-u","route":"Kh","dir":-1,"station":"초월","offset":0,"view":"free","spot":[-14,-3.1,2.85],"yaw":-25,"tags":["chowol-wall"],"note":"상행 승강장 벽에 풀빛 면이 없음"}
 ]
 }
