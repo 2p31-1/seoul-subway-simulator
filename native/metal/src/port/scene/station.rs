@@ -1967,6 +1967,7 @@ impl Core {
                 super::stations::line1_east_sites::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::line1_rest::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::k8_south::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
+                super::stations::kx_sillim::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::k8_survey::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::line1_jongno_sites::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 side_platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
@@ -2117,7 +2118,7 @@ impl Core {
                             b.box_(Mat::PAINT, d, x + 0.113 * sign, h, 0.2, w / 4. + 0.12, w + 0.11, 0x32353d);
                         }
                         b.face(self.labels.map, d, x + 0.227 * sign, h, w, w / 4., facing, WHITE, 0.);
-                    } else if !matches!(&*self.c.line.code, "Kc" | "Kl") {
+                    } else if !matches!(&*self.c.line.code, "Kc" | "Kl") && !super::stations::kx_sillim::ours(b) {
                         // The Ui-Sinseol Line sells no advertising space on its platforms,
                         // and the walls from Hyochang Park to Gajwa hold only name boards
                         // and benches (18504, 360, 931).
@@ -4077,6 +4078,9 @@ impl Core {
             return;
         }
         if super::stations::k5_east::bench(b, (&*self.c.line.code, &*self.st.stop.code), [d, x, f]) {
+            return;
+        }
+        if super::stations::kx_sillim::bench(b, &self.st.stop.code, [d, x, f]) {
             return;
         }
         if super::stations::k9_survey::bench(b, &self.st.stop.code, [d, x, f]) {

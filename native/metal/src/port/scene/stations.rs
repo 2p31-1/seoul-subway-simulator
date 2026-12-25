@@ -171,6 +171,7 @@ pub mod ku_survey;
 pub mod ku_yongin;
 pub mod kn_survey;
 pub mod kn_suji;
+pub mod kx_sillim;
 pub mod incheon1;
 pub mod incheon1_islands;
 pub mod incheon2;

@@ -2825,7 +2825,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Seoul Metro runs Line 9 from Eonju on, with machines and offices of its own.
     let metro = nine && number > 925. && !WEB_LOOK;
     // So does the Shinbundang Line.
-    let shin = super::stations::kn_survey::tickets(b, id, [left, y, gate + 2.55], count, fits);
+    let shin = super::stations::kn_survey::tickets(b, id, [left, y, gate + 2.55], count, fits)
+        || super::stations::kx_sillim::tickets(b, [left, y, gate + 2.55], fits);
+    // The Sillim Line hangs a lit board of its own and no advertisements (45354, 45294).
+    let sillim = super::stations::kx_sillim::ours(b);
     if metro {
         nine_late::tickets(b, left, y, gate + 2.55, fits);
         if fits(gate - 1.9, 0.4) && bare(gate - 1.9, 0.4, 0) {
@@ -2848,7 +2851,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         b.box_(Mat::STEEL, d, x + s * 0.03, y + 1.55, 0.06, h + 0.1, w + 0.1, 0x5e666b);
         b.face(key, d, x + s * 0.066, y + 1.55, w, h, s * HALF, WHITE, 0.);
     };
-    if hall.windows.is_none() && paint.garden != Some(Garden::Basin) {
+    if hall.windows.is_none() && !sillim && paint.garden != Some(Garden::Basin) {
         board(gate + 9.6, 1., labels.map, 4.4, 1.1);
     }
     board(gate - 4.4, -1., labels.map, 4.4, 1.1);
@@ -2861,7 +2864,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let runs = [0, 1].map(|i| whole_wall(&bays[i], a, hall.windows.map_or(z, |w| w[i][0])));
         super::stations::seohae_halls::seohae_hall(b, id, &room, &posts, &runs);
     }
-    if hall.windows.is_none() && !art && rail.is_none() {
+    if hall.windows.is_none() && !art && !sillim && rail.is_none() {
         for i in 0..labels.ads.len() {
             let ad = labels.ads[(i + turn) % labels.ads.len()];
             let d = gate + 5.6 + i as f64 * 2.1;
@@ -2871,7 +2874,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             }
         }
     }
-    for (i, &ad) in labels.ads[1..3].iter().enumerate().filter(|_| rail.is_none() && !paint.leaning) {
+    for (i, &ad) in labels.ads[1..3].iter().enumerate().filter(|_| rail.is_none() && !paint.leaning && !sillim) {
         board(gate - 3.4 - i as f64 * 2.1, 1., ad, 1.5, 1.5);
     }
     let up = y + hall.climb() * RISER;
@@ -2919,6 +2922,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::shinbundang_sites::hall(b, id, &above);
     super::stations::kn_survey::hall(b, id, &above);
     super::stations::kn_suji::hall(b, id, &above);
+    super::stations::kx_sillim::hall(b, id, &above);
     super::stations::bundang_sites::hall(b, id, &above);
     super::stations::ksb_survey::hall(b, id, &above);
     super::stations::ksb_bundang::hall(b, id, &above);

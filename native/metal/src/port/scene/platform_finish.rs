@@ -1908,7 +1908,7 @@ pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
         // Kkachiul to Bupyeong-gu Office (#18790, #18791, #5701, #25410). Sangok and
         // Seongnam, opened later, have the same stone without the polish.
         GLOSS_PAVING
-    } else if !WEB_LOOK && route.starts_with("K9") {
+    } else if !WEB_LOOK && (route.starts_with("K9") || route == "Kn") {
         // The lamps stand in the floor of Line 9 as in a mirror (#28931, #28831, #26531).
         GLOSS_PAVING
     } else if matches!(route, "Kd" | "Kg" | "Kh" | "Kl" | "Km")

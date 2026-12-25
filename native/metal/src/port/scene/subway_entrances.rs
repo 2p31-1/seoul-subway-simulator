@@ -373,6 +373,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         super::stations::k8_end::exit(b, e, &site);
         super::stations::k3_north::exit(b, e, &site);
         super::stations::k6_east::exit(b, e, &site);
+        if beside.is_none() {
+            super::stations::kx_sillim::approach(b, e, &site, ahead);
+        }
         super::stations::kn_survey::exit(b, e, &site);
         super::stations::k4_gwacheon::exit(b, e, &site);
         super::stations::kw_gimpo::exit(b, e, &site);
