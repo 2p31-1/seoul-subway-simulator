@@ -403,6 +403,17 @@ impl<'a> Columns<'a> {
         found
     }
 }
+/// For the roofs that bring columns of their own: puts the things at those that
+/// were noted while the station was drawn, platform by platform.
+pub(crate) fn at_uprights(b: &Batch, stop: &str, access: f64, platforms: &[[f64; 2]]) {
+    let mut noted = b.uprights.take();
+    for [left, right] in platforms.iter().copied().chain([[f64::NEG_INFINITY, f64::INFINITY]]) {
+        let mut columns = Columns::new(b, stop, access);
+        for [d, x, r, floor] in noted.extract_if(.., |u| u[1] > left && u[1] < right) {
+            columns.add(Column { d, x, r, floor });
+        }
+    }
+}
 impl Drop for Columns<'_> {
     fn drop(&mut self) {
         let (b, stop) = (self.b, self.stop);

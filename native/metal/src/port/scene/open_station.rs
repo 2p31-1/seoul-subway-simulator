@@ -2023,10 +2023,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
             if cheonmasan && !stair_bay && !window_bays(a, z, st.d, access).iter().any(|[u, v]| d > u - 0.3 && d < v + 0.3) {
                 cheonmasan_brace(b, d, if fence < 0. { left } else { right }, fence, h);
+                b.upright(d, (if fence < 0. { left } else { right }) - fence * 0.3, 0.17, f);
             }
             if galmae && !stair_bay {
                 // Lamp posts stand free of the roof (18828, 4570, 33643).
                 tube_post(b, d, center, f, f + 3.9, true);
+                b.upright(d, center, 0.21, f);
                 if let Some(name) = labels.upright {
                     for k in [-1., 1.] {
                         name_strip(b, name, d, center, f + 2.05, 0.2, k, false, false);

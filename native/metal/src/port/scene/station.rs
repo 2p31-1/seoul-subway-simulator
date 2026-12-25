@@ -522,6 +522,8 @@ impl Station {
             core.canopy();
             core.ends();
         }
+        let platforms: Vec<_> = core.aprons.borrow().iter().map(|p| [p.left, p.right]).collect();
+        super::props::placing::platform::at_uprights(&core.batch, stop, platform_access(c, st), &platforms);
         // What stands at the head of the train belongs to its own course.
         let head = shared.is_some().then(|| Batch::new(front, kit, "Station head"));
         let at_head = head.as_ref().unwrap_or(&core.batch);
