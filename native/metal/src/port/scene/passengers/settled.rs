@@ -116,8 +116,8 @@ fn worn(l: &Look, fingers: Fingers) -> Vec<Piece> {
 /// What is seen through a window from two metres on: faces keep more.
 fn level(p: Piece) -> usize {
     match p {
-        Piece::Face(_) | Piece::Hair(_) => 4,
-        Piece::Hands(_) | Piece::Phone(_) | Piece::Mask => 5,
+        Piece::Face(_) | Piece::Hair(_) | Piece::Mask => 4,
+        Piece::Hands(_) | Piece::Phone(_) => 5,
         Piece::Top(_) => 6,
         _ => 7,
     }
@@ -153,6 +153,10 @@ fn freeze(l: &Look, stance: &Stance) -> Settled {
                 rest[2] = REST[NECK][2] + (rest[2] - REST[NECK][2]) * k;
             }
             let n = v.normal.map(f64::from);
+            // Thinned apart from the face, the mask would let the nose and cheeks through.
+            if p == Piece::Mask {
+                rest = std::array::from_fn(|k| rest[k] + 0.005 * n[k]);
+            }
             let along = |m: [f64; 4], p: V3| m[0] * p[0] + m[1] * p[1] + m[2] * p[2];
             let turned: V3 = std::array::from_fn(|i| along(row(i), n));
             out.points.push(Point {

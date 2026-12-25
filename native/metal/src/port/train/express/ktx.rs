@@ -17,7 +17,7 @@ const REAR: f64 = 11.23;
 const ROOF: f64 = rgb(0x9a9994);
 const DARK: f64 = rgb(0x17181a);
 const SILVER: f64 = rgb(0xb9b8b2);
-const TEAL: f64 = rgb(0x1b6a63);
+const TEAL: f64 = rgb(0x2a5450);
 
 const fn power(turned: bool) -> CarPlan {
     CarPlan { name: "동력차", faces: [-11.35, 11.35], bogies: [TIP + 5.64, TIP + 19.86], shared: [false; 2], driven: 4, floor: 2.04, turned }
@@ -631,10 +631,13 @@ fn seat_rear(m: &CoachMesh, [x, y, z]: V, f: f64, wide: f64, pick: f64) {
     sheet(indoor(0.30), rgb(0x45494b), [-0.085, 0.085], [0.574, 0.590], 0.0948);
     // 책자
     if pick < 0.86 {
-        let (lean, tint) = (0.02 * (pick * 7.).fract() - 0.01, [0x8a7550, 0x4f7f86, 0x6c6f73, 0x7a5a48][(pick * 23.) as usize % 4]);
+        let (lean, tint) = (0.02 * (pick * 7.).fract() - 0.01, [0x857b66, 0x5f7579, 0x6c6f73, 0x7b6d62][(pick * 23.) as usize % 4]);
         let page = |u: f64, h: f64| [u + lean * (h - 0.70) * 20., h];
         back(indoor(0.46), rgb(0xd9d6cc), [page(-0.30, 0.715), page(0.30, 0.715), page(0.30, 1.03), page(-0.30, 1.03)], 0.069);
         back(indoor(0.42), rgb(tint), [page(-0.26, 0.735), page(0.26, 0.735), page(0.26, 0.965), page(-0.26, 0.965)], 0.070);
+        // 사진 아래쪽의 어두운 땅과 위의 제목 칸. 글자는 넣지 않는다.
+        back(indoor(0.36), rgb(0x35352f), [page(-0.26, 0.735), page(0.26, 0.735), page(0.26, 0.80), page(-0.26, 0.825)], 0.0705);
+        back(indoor(0.36), rgb(0x2b2d30), [page(-0.10, 0.955), page(0.10, 0.955), page(0.10, 1.015), page(-0.10, 1.015)], 0.0705);
     }
     // 그물: 둘레의 철선과 어긋나게 엮은 끈
     let (cord, thin) = (rgb(0x16283f), indoor(0.40));
@@ -660,7 +663,7 @@ fn seat_rear(m: &CoachMesh, [x, y, z]: V, f: f64, wide: f64, pick: f64) {
         }
     }
     for s in SIDES {
-        block(m, indoor(0.6), SILVER, &at, f, [s * left - 0.014, s * left + 0.014], [high - 0.006, high + 0.006], [-0.082, -0.064]);
+        block(m, indoor(0.42), rgb(0x8d9092), &at, f, [s * left - 0.009, s * left + 0.009], [high - 0.004, high + 0.004], [-0.079, -0.064]);
     }
     // 좌판 밑의 틀과 뒷사람의 발받침
     let flat = |u: f64, h: f64, d: f64| [x + u * wide, y + h, z + f * d];
@@ -671,7 +674,7 @@ fn seat_rear(m: &CoachMesh, [x, y, z]: V, f: f64, wide: f64, pick: f64) {
     }
 }
 // 팔걸이 하나: 앞이 둥근 회색 몸통, 윗면에 박은 천, 뒤에서 앞으로 비스듬히 내려가는 다리
-fn armrest(m: &CoachMesh, [x, y, z]: V, f: f64, cloth: f64) {
+fn armrest(m: &CoachMesh, [x, y, z]: V, f: f64, cloth: f64, stands: bool) {
     let at = |u: f64, h: f64, d: f64| [x + u, y + h + 0.10 * d, z + f * d];
     let (shell, half) = (indoor(0.45), 0.022);
     let outline = [[-0.22, 0.655], [0.225, 0.655], [0.245, 0.648], [0.252, 0.628], [0.245, 0.603], [0.215, 0.592], [0.02, 0.600], [-0.08, 0.575], [-0.22, 0.555]];
@@ -693,9 +696,12 @@ fn armrest(m: &CoachMesh, [x, y, z]: V, f: f64, cloth: f64) {
         }
     }
     block(m, velour(0.46), cloth, &at, f, [-0.0145, 0.0145], [0.654, 0.6585], [0.03, 0.225]);
-    // 다리와 바닥판
+    // 통로 쪽에만 다리가 바닥까지 내려간다. 창 쪽과 가운데는 좌석 틀에 붙어 있다.
+    if !stands {
+        return;
+    }
     let leg = |u: f64, h: f64, d: f64| [x + u, y + h, z + f * (d - 0.02 - (h - 0.02) * 0.30)];
-    block(m, indoor(0.40), rgb(0xa3a8a7), &leg, f, [-0.016, 0.016], [0., 0.58], [-0.03, 0.055]);
+    block(m, indoor(0.36), rgb(0x868c8d), &leg, f, [-0.012, 0.012], [0., 0.58], [-0.025, 0.04]);
 }
 
 const WALL: f64 = 1.335;
@@ -855,7 +861,7 @@ fn saloon(m: &CoachMesh, kind: Kind, seed: u32) {
         for (c, w, h, x, y) in [(frame, 0.05, 1.96, -0.43, 2.04), (frame, 0.05, 1.96, 0.43, 2.04), (frame, 0.91, 0.06, 0., 2.99), (rgb(0x9b9d99), 0.81, 0.09, 0., 1.105)] {
             m.box_(indoor(0.42), c, at(x, y, 0.012), [w, h, 0.03]);
         }
-        m.box_(finish(0.10, 0.02, 0.22, 1.), rgb(0x2b2f2e), at(0., 2.055, 0.006), [0.81, 1.81, 0.008]);
+        m.box_(finish(0.10, 0.02, 0.30, 1.), rgb(0x4d4334), at(0., 2.055, 0.006), [0.81, 1.81, 0.008]);
         m.box_(indoor(0.40), rgb(0xa7b0ae), at(0., 2.12, 0.0115), [0.78, 0.022, 0.002]);
         m.rod(STEEL, rgb(0xc9c9c4), at(0.33, 1.86, 0.045), at(0.33, 2.28, 0.045), 0.012, 8., 0.012, true);
         for y in [1.88, 2.26] {
@@ -883,7 +889,7 @@ fn saloon(m: &CoachMesh, kind: Kind, seed: u32) {
     m.box_(indoor(0.34), rgb(0x8fa7a1), [0., 2.08, z1 + 0.05], [2.6, 2.04, 0.04]);
     // 의자. 가운데를 보고 앞뒤 절반이 마주 앉는다.
     let first = kind == Kind::First;
-    let (pitch, cloth, wide) = if first { (1.12, rgb(0x5d2f35), 0.52) } else { (0.93, rgb(0x174a70), 0.45) };
+    let (pitch, cloth, wide) = if first { (1.12, rgb(0x5d2f35), 0.52) } else { (0.93, rgb(0x1b506b), 0.45) };
     let rows = ((z1 - z0 - 0.9) / pitch) as usize + 1;
     let xs: &[f64] = if first { &[-0.98, 0.42, 1.0] } else { &[-1.07, -0.59, 0.59, 1.07] };
     let begin = (z0 + z1) / 2. - pitch * (rows - 1) as f64 / 2.;
@@ -894,7 +900,7 @@ fn saloon(m: &CoachMesh, kind: Kind, seed: u32) {
         // 나란한 두 자리는 가운데 팔걸이 하나를 함께 쓴다.
         let arms: &[f64] = if first { &[-1.24, -0.72, 0.16, 0.71, 1.26] } else { &[-1.298, -0.83, -0.362, 0.362, 0.83, 1.298] };
         for x in arms {
-            armrest(m, [*x, FLOOR, z], f, cloth);
+            armrest(m, [*x, FLOOR, z], f, cloth, if first { [-0.72, 0.16].contains(x) } else { x.abs() < 0.5 });
         }
         for x in xs {
             let at = [*x, FLOOR, z];

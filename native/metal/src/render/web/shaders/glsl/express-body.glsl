@@ -183,9 +183,11 @@
     vec2 q=vec2(place.x,place.y+place.z*.9)/.024;
     float px=max(fwidth(q.x)+fwidth(q.y),.001);
     q.x+=.5*mod(floor(q.y),2.);
-    float mark=(1.-smoothstep(.06,.06+px,length(fract(q)-.5)))*(1.-smoothstep(.25,.6,px));
+    // 옆면에서는 점이 길게 늘어나므로 지운다.
+    vec3 face=normalize(cross(dFdx(place),dFdy(place)));
+    float mark=(1.-smoothstep(.035,.035+px,length(fract(q)-.5)))*(1.-smoothstep(.12,.35,px))*(1.-smoothstep(.25,.5,abs(face.x)));
     paint*=.84+.32*cloud(vec2(place.x*8.,(place.y+place.z)*6.));
-    paint=mix(paint,vec3(.26,.22,.11),.6*mark);
+    paint=mix(paint,vec3(.12,.13,.10),.5*mark);
     cabinLit=1.;
   }else if(part>25.5&&part<26.5){
     // 요철 고무 바닥: 엇갈린 둥근 단추
