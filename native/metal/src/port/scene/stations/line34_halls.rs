@@ -121,7 +121,7 @@ pub fn tree_dome(b: &Batch, r: &Room, glass: Mat, high: f64) {
     // The trunk keeps clear of the tactile path.
     let d = (a + z) / 2.;
     let x = if js::abs(mid - lane) < 1. { lane + if lane > mid { -1.2 } else { 1.2 } } else { mid };
-    let fork = y + 2.7;
+    let fork = y + super::survey_rest::fork(high - y);
     b.pole(Mat::PAINT, d, x, (y + fork) / 2., 0.17, fork - y, FRAME);
     b.pole(Mat::STEEL, d, x, y + 0.14, 0.24, 0.28, 0xb4b8b9);
     for i in js::range(0., 5.) {
