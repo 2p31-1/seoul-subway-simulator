@@ -105,7 +105,7 @@
 
 ## 대합실
 
-배치는 [지하 대합실](seoul-concourse.md)과 같고, 역마다 다른 모습은 `concourse.json`의 값과 [`line2_halls.rs`](../native/metal/src/port/scene/stations/line2_halls.rs)가 맡는다. 벽 무늬는 `wall-patterns.json`에 노선을 `K2 hall`로 적은 줄이고, 거리는 개찰구에서 잰다. 번호는 실사 사진 원장의 번호이다. 무늬의 재료와 색, 순서는 사진에서 보았고, 대합실 안의 자리와 크기는 모두 추정이다.
+배치는 [지하 대합실](seoul-concourse.md)과 같고, 역마다 다른 모습은 `concourse.json`의 값과 [`line2_halls.rs`](../native/metal/src/port/scene/stations/line2_halls.rs)가 맡는다. 벽 무늬는 `hall-patterns.json`에 노선을 `K2 hall`로 적은 줄이고, 거리는 개찰구에서 잰다. 번호는 실사 사진 원장의 번호이다. 무늬의 재료와 색, 순서는 사진에서 보았고, 대합실 안의 자리와 크기는 모두 추정이다.
 
 | 역 | 사진에서 본 것 | 사진 |
 |---|---|---|

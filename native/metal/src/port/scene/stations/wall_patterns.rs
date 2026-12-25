@@ -201,7 +201,10 @@ impl Layer {
 
 static ROWS: LazyLock<Vec<((&str, &str, i8), WallPattern)>> = LazyLock::new(|| {
     let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../data/wall-patterns.json")).unwrap();
+    // The walls of ticket halls, with "hall" after the route.
+    let halls: Vec<Row<'static>> = serde_json::from_str(include_str!("../../data/hall-patterns.json")).unwrap();
     rows.into_iter()
+        .chain(halls)
         .map(|r| {
             let layers = r.layers.into_iter().filter(|o| if WEB_LOOK { o.kind != "dashes" } else { o.web != Some(true) }).map(Layer::new).collect();
             ((r.route, r.id, r.dir), WallPattern { wall: r.wall, tile: r.tile.map(paint), layers })

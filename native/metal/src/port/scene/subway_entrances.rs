@@ -1,11 +1,12 @@
 //! src/scene/subway-entrances.ts
 use super::stations::line2_exits::{at_viaduct_stairs, more_entrances, viaduct_stairs};
 use super::stations::line2_houses::bridge_flights;
+use super::stations::line2_mouths::{hood_roof, lining, own_hood, shelter_plate};
 use super::stations::line2_yongdap::yongdap_doors;
 use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood, portal, ramp, wedge};
 use super::geometry::Batch;
 use super::land::Land;
-use super::stairwell::{STAIRWELL, stairwell_materials, well_tint};
+use super::stairwell::{STAIRWELL, stairwell_materials};
 use super::stations::chowol_hall::chowol_hall;
 use super::stations::exit_court::exit_court;
 use super::stations::lean_exits::lean_roof;
@@ -197,7 +198,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let kind = exit_shape(e);
         let shape = kind.shape;
         // These roofs bring their own posts and panes.
-        let own = shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel || form.shell || form.flare;
+        let hooded = own_hood(e);
+        let own = hooded.is_some() || shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel || form.shell || form.flare;
         let flights = lanes(w, form.mouth.unwrap_or("s"));
         let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y, frame, glaze: form.glaze };
         let skirt = y - low + 0.25;
@@ -370,10 +372,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             // Only the mouth is above the terrain. The opaque pavement stays
             // intact and the panel shows the stairs that go down below it.
             stairwell_materials(&b.kit);
-            let lining = well_tint(e.station, wall);
+            let lining = lining(e);
             block(STAIRWELL, 0., 0.015, 0.28, w - 0.31, 0.03, l - 0.96, lining);
             // The same tiles go on above the ground, up to the coping or the glass.
             block(Mat::BASE, 0., 0.49, back - 0.214, w - 0.5, 0.92, 0.014, lining);
+            shelter_plate(b, e, &site);
             if !form.round {
                 let h = if wall == "glass" { 0.27 } else { 0.95 };
                 for side in [-1., 1.] {
@@ -442,7 +445,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             iron_rail(b, e, &site);
         }
         let fascia = form.cap.then(|| cap_roof(b, e, &site));
-        if form.shell {
+        if let Some(kind) = hooded {
+            hood_roof(b, e, &site, kind);
+        } else if form.shell {
             shell_roof(b, &site);
         } else if form.slope || shape == Shape::Slope {
             sloped_roof(b, e, &site, &form);
@@ -502,6 +507,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             if exit_pole(b, e, &site, pole, &name) && (!canopy || kind.bare || form.flare) {
                 continue;
             }
+        }
+        if hooded.is_some() {
+            continue;
         }
         if form.pier {
             pier_signs(b, e, &site);
