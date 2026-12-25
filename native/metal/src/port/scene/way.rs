@@ -127,6 +127,9 @@ fn split_at(c: &Course, d: f64) -> f64 {
     if c.line.code == "K1" && s.stop.code == "142" {
         return 1.;
     }
+    if s.stop.code == "K119" && c.line.shared {
+        return crate::seoul::map::jungnang::share((d - s.d) * c.dir);
+    }
     if s.stop.code == "K119" {
         // The toe is on a shallow diagonal, easing to parallel at the heel.
         let side = if d < s.d { -1. } else { 1. };
@@ -222,7 +225,11 @@ fn own_siding(c: &Course, d: f64) -> f64 {
     }
     // The Jungnang platform tracks are about 14.5 m apart across the two
     // mains. Their separation contracts again on the Sangbong approach.
-    let width = if s.stop.code == "K119" { 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir) } else { 4.15 };
+    let width = match s.stop.code.as_str() {
+        "K119" if c.line.shared => crate::seoul::map::jungnang::WIDTH,
+        "K119" => 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir),
+        _ => 4.15,
+    };
     let base = width * split_at(c, d);
     if s.stop.code == "907" && c.line.code.starts_with("K9") {
         return gayang_siding(s, d, base);
