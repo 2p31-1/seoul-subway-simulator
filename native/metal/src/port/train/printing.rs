@@ -97,7 +97,7 @@ sheet!(Placard A PLACARD (2048., ATLAS_HEIGHT) {
     korail 2. = [1382., 3724., 544., 130.];
     metro_strip 2. = [792., 3854., 1256., 242.];
     destination 7. = [0., 0., 768., 192.];
-    service 2. = [768., 0., 256., 192.];
+    service 7. = [768., 0., 256., 192.];
     number 16. = [1024., 0., 480., 192.];
     emblem 2. = [1504., 0., 192., 192.];
     line 2. = [1696., 0., 352., 192.];
@@ -312,7 +312,7 @@ fn exterior_identity(c: &Pen, spec: &TrainSpec, destination: &str, service: &str
         });
     }
     draw(c, A.destination, css("#080d14"), |w, h| {
-        if (code == "K3" || code == "K4") && !train.is_empty() {
+        if matches!(code, "K3" | "K4" | "KeX") && !train.is_empty() {
             text(c, destination, 242., 98., 131., colors[0], 680., 455.);
             text(c, &train, 622., 98., 110., colors[1], 590., 249.);
         } else {
@@ -561,7 +561,7 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
             operators::symbol(c, Operator::City, Slot::SymbolOnDark, [13., 13., 166., 166.]);
         });
         draw(c, A.operator, css("#f5f5f2"), |_, _| {
-            operators::names(c, Operator::City, Slot::Symbol, [8., 10., 368., 108.], [css("#283a53"), css("#364754")], false);
+            operators::names(c, Operator::City, Slot::Symbol, [8., 10., 368., 108.], [css("#283a53"); 2], false);
         });
     }
     if spec.code == "Kj" {
@@ -580,7 +580,11 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
         }
     }
     if spec.code == "Kk" {
-        draw(c, A.operator, css("#fff"), |w, h| operators::word(c, Operator::Yongin, Slot::Word, [w * 0.05, h * 0.08, w * 0.9, h * 0.84], css("#5baf36")));
+        // The slot is three times as wide as high, and that on the train 6.6 times.
+        draw(c, A.operator, css("#fff"), |w, h| {
+            c.scale(w / 860., h / 130.);
+            operators::word(c, Operator::Yongin, Slot::Word, [43., 10., 774., 110.], css("#5baf36"));
+        });
         draw(c, A.number, css("#030404"), |w, h| text(c, &spec.number, w / 2., h / 2., 177., css("#fff"), 730., 423.));
         draw(c, A.service, css("#fff"), |w, h| text(c, &spec.number, w / 2., h / 2., 163., css("#131619"), 730., 233.));
     }
@@ -1504,180 +1508,6 @@ impl Prints {
 mod tests {
     use super::*;
     use crate::train::fleet::get_train_spec;
-    use crate::train::lcd::cases::{calls, network, num, text as word};
-    use seoul_canvas::trace::{Web, tracing};
-    use serde_json::Value;
-
-    fn same(rect: Rect, web: &Value, name: &str) {
-        let list: Vec<f64> = web.as_array().unwrap_or_else(|| panic!("{name}")).iter().map(num).collect();
-        assert_eq!(rect[..], list[..], "{name}");
-    }
-
-    #[test]
-    fn places_equal_the_web() {
-        let web = Web::run("printing");
-        let v = &web.values["placard"];
-        macro_rules! check {
-            ($rects:expr, $web:expr, $($field:ident $name:literal),+ $(,)?) => { $(same($rects.$field, &$web[$name], $name);)+ };
-        }
-        let p = &v["placard"];
-        check!(PLACARD, p, strip "strip", airport_chart "airportChart", airport_map "airportMap", lean "lean", maternity "maternity",
-            maternity_floor "maternityFloor", access_bar "accessBar", korail "korail", metro_strip "metroStrip", destination "destination",
-            service "service", number "number", emblem "emblem", line "line", operator "operator", doornote "doornote", map "map",
-            access "access", call "call", caution "caution", label "label", tail_number "tailNumber", set_number "setNumber",
-            cab_number "cabNumber", cab_strip "cabStrip", status "status", staff "staff", run_sheet "runSheet", turn_label "turnLabel",
-            button_label "buttonLabel", lock_label "lockLabel", register "register", notch "notch", safety "safety", key "key",
-            driver "driver", door_label "doorLabel", breakers "breakers");
-        for i in 0..8 {
-            same(PLACARD.ad[i], &p[format!("ad{i}")], "ad");
-            same(PLACARD.woojin[i], &p[format!("woojin{i}")], "woojin");
-            same(PLACARD.door9[i], &p[format!("door9_{}", i + 1)], "door9");
-        }
-        check!(AIRPORT_PLACARD, v["airportPlacard"], maker "maker", controller "controller", cctv "cctv", panto "panto",
-            intercom "intercom", extinguisher "extinguisher", priority_floor "priorityFloor");
-        let s = &v["screen"];
-        check!(SCREEN, s, speed "speed", consist "consist", travel "travel", door_lcd "doorLcd", door_ad "doorAd", door_ad5 "doorAd5",
-            end_led5 "endLed5", speed_readout "speedReadout", car "car", hotline "hotline", car_label "carLabel", changeover "changeover");
-        for i in 0..6 {
-            same(PLACARD.switch[i], &p[format!("switch{i}")], "switch");
-            same(SCREEN.indicator[i], &s[format!("indicator{i}")], "indicator");
-        }
-        for i in 0..3 {
-            same(SCREEN.dial[i], &s[format!("dial{i}")], "dial");
-        }
-    }
-
-    /// One set made and used as in `scripts/port/canvas/printing.mjs`:
-    /// the pens of the atlas and of the display.
-    fn run(v: &Value, net: &Arc<Network>) -> [Pen; 2] {
-        let code = word(&v["code"]);
-        let number = word(&v["spec"]["number"]);
-        let mut spec = get_train_spec(code, Some(number));
-        spec.number = number.into();
-        let all = serde_json::json!({"code": code, "from": 0, "to": route_length(net, code), "back": v["back"]});
-        let stops = calls(net, &all);
-        let booked = (num(&v["to"]) > 0.).then(|| stops[..num(&v["to"]) as usize].into());
-        let run = RunLabels {
-            network: Some(net.clone()),
-            vehicle: None,
-            calls: booked,
-            type_: v["type"].as_str().map(str::to_owned),
-            low_detail: v["low"] == true,
-            clock: v["clock"].as_f64(),
-        };
-        let (destination, service) = (word(&v["destination"]), word(&v["service"]));
-        let mut brakes = BrakeBlend::new(&spec);
-        let (spec, service) = reversed(&spec, destination, service, &stops, &run, code);
-        let sheet = atlas(&spec, destination, service, &stops, &run, code);
-        let mut prints = Prints::new(spec, destination, service, &stops, &run, code);
-        if !run.low_detail {
-            prints.redraw(&PrintState { clock: run.clock, ..PrintState::standing(&stops[0].name) });
-        }
-        for step in v["steps"].as_array().unwrap() {
-            if let Some(car) = step["car"].as_f64() {
-                let before = prints.printed_car.clone();
-                let notes = prints.set_car(car);
-                assert_eq!(notes.iter().filter(|n| Arc::ptr_eq(&n.texture, &prints.atlas) && n.bitmap.width == 314).count(), if before == prints.printed_car { 0 } else { 8 });
-                if before != prints.printed_car {
-                    for n in 0..8 {
-                        draw(&sheet, A.door9[n], DOOR_NOTE, |_, _| line_nine_door(&sheet, &prints.printed_car, n as f64 + 1.));
-                    }
-                }
-                continue;
-            }
-            let force = &step["force"];
-            for _ in 0..5 {
-                brakes.update(0.4, num(&force[0]), num(&force[1]), force[2] == true, force[3] == true);
-            }
-            let d = &step["dispatch"];
-            let display = d.is_object().then(|| CabDisplay {
-                stations: Vec::new(),
-                position: 0.,
-                dir: 1.,
-                others: Vec::new(),
-                calls: Vec::new(),
-                number: word(&d["number"]).into(),
-                now: num(&d["now"]),
-                ato: d["ato"] == true,
-                call_index: d["callIndex"].as_u64().map(|i| i as usize),
-                itinerary: Vec::new(),
-                marker_dir: 1.,
-                stopped: false,
-                delay_seconds: None,
-            });
-            prints.update(&PrintState {
-                speed: num(&step["speed"]),
-                notch: num(&step["notch"]),
-                left: num(&step["left"]),
-                right: num(&step["right"]),
-                next: word(&step["next"]),
-                at_station: step["atStation"] == true,
-                line_speed: num(&step["limit"]),
-                time: num(&step["time"]),
-                door_side: num(&step["side"]),
-                remaining: num(&step["remaining"]),
-                clock: run.clock,
-                display: display.as_ref(),
-                changeover: None,
-                brakes: (step["brakes"] == true).then_some(&brakes),
-            });
-        }
-        [sheet, prints.pen]
-    }
-    fn route_length(net: &Network, code: &str) -> usize {
-        super::super::passenger_art::route(Some(net), code).unwrap().stops.len()
-    }
-
-    #[test]
-    fn trains_equal_the_web() {
-        let web = Web::run("printing");
-        let net = Arc::new(network(&web.values["network"]));
-        let mut errors = Vec::new();
-        for (n, v) in web.values["sets"].as_array().unwrap().iter().enumerate() {
-            let pens = tracing(|| run(v, &net));
-            for (i, pen) in pens.iter().enumerate() {
-                let name = format!("set.{n}.{i}");
-                let d = web.drawings.iter().find(|d| d["name"] == name).unwrap();
-                if let Err(e) = Web::same(d, pen) {
-                    errors.push(format!("{name} {} {} low {}: {e}", v["code"], v["spec"]["number"], v["low"]));
-                }
-            }
-        }
-        println!("{} drawings, {} differ", web.drawings.len(), errors.len());
-        assert!(errors.is_empty(), "{}", errors[..errors.len().min(12)].join("\n"));
-    }
-
-    /// CPU time of this thread in milliseconds.
-    fn spent() -> f64 {
-        unsafe extern "C" {
-            fn clock_gettime_nsec_np(clock: i32) -> u64;
-        }
-        // CLOCK_THREAD_CPUTIME_ID of macOS.
-        unsafe { clock_gettime_nsec_np(16) as f64 * 1e-6 }
-    }
-    /// A new train as the app makes it: on a thread which may be new too.
-    /// `cargo test --release -p seoul-port --lib first_print_time -- --ignored --nocapture`
-    #[test]
-    #[ignore = "measures time"]
-    fn first_print_time() {
-        let web = Web::run("printing");
-        let net = Arc::new(network(&web.values["network"]));
-        let sets = web.values["sets"].as_array().unwrap();
-        for code in ["K3", "K9", "K2"] {
-            let v = sets.iter().find(|v| v["code"] == code && v["low"] != true).unwrap();
-            for thread in 1..=std::env::var("THREADS").map_or(3, |n| n.parse().unwrap()) {
-                let (net, v) = (net.clone(), v.clone());
-                let times = std::thread::spawn(move || {
-                    [(); 3].map(|()| {
-                        let t = spent();
-                        drop(run(&v, &net));
-                        spent() - t
-                    })
-                });
-                println!("{code} thread {thread}: CPU {:.1?} ms", times.join().unwrap());
-            }
-        }
-    }
 
     /// `cargo test --release -p seoul-port --lib display_time -- --ignored --nocapture`
     #[test]

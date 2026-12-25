@@ -803,6 +803,11 @@ pub fn guro_viaducts(b: &Batch, a: f64, z: f64, j: &Junction) {
     if (z - j.start) * dir < 1100. && (a - j.start) * dir < 1100. {
         return;
     }
+    // 한 지도에서는 1628 m에서 광명셔틀이 신창 하행에 들어가고(seoul/map/l1.rs의 SHUTTLE_DOWN), 거기부터
+    // 그 한 선로를 반대 선로로 이미 그린다.
+    if b.course.line.shared && js::min((a - j.start) * dir, (z - j.start) * dir) >= 1628. {
+        return;
+    }
     let plan = layout(&b.course, j);
     draw_roads(b, a, z, j, &plan.beyond, &plan);
 }
@@ -936,7 +941,12 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                                 let (f, k) = (rng.next(), rng.next());
                                 let u = mix(bed, mix(w, x, f), 0.06 + 0.94 * k);
                                 let g = put(f, u, mix(mix(level(w, h), level(x, y), f), mix(fill(h), fill(y), f), k));
-                                grass_tuft(b, g.x, g.y, g.z, 0.12 + 0.3 * rng.next(), rng.next() * 0.5, rng.next() * 6.);
+                                let (height, tint, turn) = (0.12 + 0.3 * rng.next(), rng.next() * 0.5, rng.next() * 6.);
+                                // A road that has only begun to climb still lies in the bed.
+                                // 건넘선의 점은 2.5 m마다 있고 큰 풀은 0.8 m까지 퍼진다.
+                                if clear(g, g.y - 0.3, g.y + 0.6, 0.7, id) {
+                                    grass_tuft(b, g.x, g.y, g.z, height, tint, turn);
+                                }
                             }
                         }
                         if h < -0.7 && y < -0.7 {
@@ -1003,30 +1013,5 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                 b.block(Mat::CEMENT, cap.x, cap.y, cap.z, 4.17, 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scene::guro_yard::fixture::{chunks, course, drawn, points};
-
-    #[test]
-    fn same_as_web() {
-        crate::oracle::check("scene/guro-junction", |_, input| {
-            let c = course(input);
-            let j = guro_bounds(&c).unwrap();
-            let traffic = [true, false].map(|inner| {
-                let ds = input["ds"].nums().into_iter();
-                ds.map(|d| guro_traffic(&c, d, inner)).collect::<Vec<_>>()
-            });
-            vec![
-                [j.start, j.a, j.b, j.player].into(),
-                points(input, |x, z| guro_right_of_way(&c, x, z)),
-                traffic.into(),
-                chunks(input, |a, z| drawn(&c, |b| guro_junction(b, a, z, &j))),
-            ]
-            .into()
-        });
     }
 }

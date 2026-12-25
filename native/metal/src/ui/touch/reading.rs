@@ -105,7 +105,7 @@ pub enum Punctual {
 impl Punctual {
     pub fn color(self) -> crate::canvas::color::Color {
         super::draw::rgb(match self {
-            Self::Early => 0x9fd0ff,
+            Self::Early => 0xc4e2ff,
             Self::OnTime => 0x85e5d3,
             Self::Late => 0xffc371,
         })
@@ -145,7 +145,7 @@ fn times(t: &Trip, next: &str, distance: Option<&str>) -> Option<Times> {
     let late = w.late.filter(|l| l.is_finite()).map(|l| match round(l) {
         0. => ("정시".to_owned(), Punctual::OnTime),
         s if s > 0. => (lasting(s) + " 늦음", Punctual::Late),
-        s => (lasting(-s) + " 이름", Punctual::Early),
+        s => (lasting(-s) + " 빠름", Punctual::Early),
     });
     let some = late.is_some() || !second.is_empty() || first.len() > usize::from(w.estimated);
     some.then_some(Times { first, second, late })

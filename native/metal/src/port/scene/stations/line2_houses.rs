@@ -6,14 +6,15 @@
 use super::line2_finish::LINE_TWO_HALL;
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::course::Platform;
-use crate::geom::Vector3;
+use crate::geom::{Vector3, v3};
 use crate::js;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
 use crate::scene::rail_ground::rail_street;
 use crate::scene::verge::verge_land;
+use crate::scene::wayside::cross_section;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -45,8 +46,9 @@ struct House {
     /// Enclosed stairs along the wall: map side, top and bottom.
     stairs: Option<(f64, f64, f64)>,
 }
-/// #28670, #23589, #28300, #28302 and #49731-49743. Exit 4 lies towards the
-/// river from exit 3, both on the side of the bus terminal.
+/// #28670, #23589, #28300, #28302 and #49731-49743. The doors follow OSM nodes
+/// 3404864811 to 3404864814: exits 1 and 4 in the middle of the station, 2 and 3
+/// some 70 m towards the river, 3 and 4 on the side of the bus terminal.
 static GANGBYEON: House = House {
     column: 0xb07f69,
     wide: 0.95,
@@ -56,11 +58,12 @@ static GANGBYEON: House = House {
     sill: 4.5,
     steps: 5.,
     canopy: Canopy::Mosaic,
-    bays: ["ooocoowooooocoo1ooc2ooco", "ccwccccs3cwcooocos4oocwc"],
+    bays: if WEB_LOOK { ["ooocoowooooocoo1ooc2ooco", "ccwccccs3cwcooocos4oocwc"] } else { ["ooocoowooooo1oocooc2ooco", "ccwccccscwcs4oocwcos3cwc"] },
     stairs: Some((-1., 95., 78.)),
 };
 /// #28309-28315, #52241-52253, #19435 and #47161. The numbers of the doors
-/// cannot be read in them.
+/// cannot be read in them. They follow OSM nodes 3404879296 to 3404879299, some
+/// 42 m before and 28 m behind the middle of the station.
 static JAMSILLARU: House = House {
     column: 0xd2d3cf,
     wide: 0.8,
@@ -70,7 +73,7 @@ static JAMSILLARU: House = House {
     sill: 2.9,
     steps: 0.,
     canopy: Canopy::Green,
-    bays: ["cwgcdgcooocggwggsdsggcgc", "cgcwdgcooocgcwgcgcgsdcwc"],
+    bays: if WEB_LOOK { ["cwgcdgcooocggwggsdsggcgc", "cgcwdgcooocgcwgcgcgsdcwc"] } else { ["cwgcgcdooocggwgdgcsggcgc", "cgcwgcdooocgcwgdgcgscgwc"] },
     stairs: None,
 };
 
@@ -97,8 +100,11 @@ pub fn street_side(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, f: f64, sil
         "210" => return super::line2_walls::block_wall(b, st, x, f, sill, s),
         "213" => return super::line2_walls::apron(b, st, x, f, sill),
         "231" => return shell(b, st, x, f, sill, head, radius),
-        "232" if BESIDE_PLATFORM => return footbridge(b, st, x, s, &GURO_BRIDGE),
-        "233" if BESIDE_PLATFORM => return footbridge(b, st, x, s, &DAERIM_BRIDGE),
+        "232" if !WEB_LOOK => return footbridge(b, st, x, &GURO_BRIDGE),
+        "233" if !WEB_LOOK => {
+            footbridge(b, st, x, &DAERIM_BLUE);
+            return footbridge(b, st, x, &DAERIM_GLASS);
+        }
         _ => return,
     };
     let side = Side { b, st, x, s, house, street: st.ground.unwrap_or(0.) - b.course.frame(st.d).y };
@@ -106,9 +112,6 @@ pub fn street_side(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, f: f64, sil
 }
 
 const BAND: f64 = -1.;
-/// Footbridges and stair towers whose place is known only as a distance along
-/// the platform. They wait until all services share one map.
-pub const BESIDE_PLATFORM: bool = false;
 /// The face of the bays lies this far outside the platform wall.
 const FACE: f64 = -0.42;
 const DARK: u32 = 0x232627;
@@ -612,11 +615,9 @@ fn capsule(b: &Batch, st: &Platform) -> Mat {
 
 /// Roofed footbridge from the ticket hall over the road beside the station.
 struct Span {
-    /// Map side and place along the platform.
-    side: f64,
-    mid: f64,
+    /// Its two ends in world coordinates, in the middle of the flights.
+    ends: [[f64; 2]; 2],
     half: f64,
-    reach: f64,
     /// Rows of posts, as shares of half the width.
     rows: &'static [f64],
     post: u32,
@@ -627,53 +628,127 @@ struct Span {
     glass: u32,
     /// Coloured boards under the ceiling.
     boards: bool,
+    cover: Cover,
+    /// Railings of the bridge and the flights.
+    rail: u32,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Cover {
+    /// A flat roof with milky sheets below it.
+    Flat,
+    /// Open sides, and a blue gable over the flights.
+    Gable,
+    /// Glazed sides below a barrel of green glass.
+    Barrel,
+}
+/// The two bridges of Daerim. Exits 3 to 6 stand at the ends of the northern one:
+/// blue sheeting over dark railings (18946, 45838, 45839, 45842). Exits 1, 2, 7 and
+/// 8 belong to the southern one, in green glass (28527, 45831, 45834). Both run
+/// between the middles of the numbered entrances of OSM; widths are estimates.
+static DAERIM_BLUE: Span = Span {
+    ends: [[-7401.5, 8001.5], [-7326.9, 7978.5]],
+    half: 2.3,
+    rows: &[-1., 1.],
+    post: 0xa9bab4,
+    roof: 0x3f8cc9,
+    sheet: None,
+    glass: 0x8fa9ab,
+    boards: false,
+    cover: Cover::Gable,
+    rail: 0x3b3e41,
+};
+static DAERIM_GLASS: Span = Span {
+    ends: [[-7354.7, 8156.5], [-7282.8, 8134.4]],
+    half: 2.3,
+    rows: &[-1., 1.],
+    post: 0x8f9b99,
+    roof: 0x6fb5ac,
+    sheet: None,
+    glass: 0x6fb8ae,
+    boards: false,
+    cover: Cover::Barrel,
+    rail: 0x9aa5a3,
+};
+/// Whether the hood of the exit table gives way to the flights of a bridge.
+pub fn bridge_flights(station: &str, number: &str) -> bool {
+    !WEB_LOOK && station == "대림" && matches!(number, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8")
 }
 static GURO_BRIDGE: Span = Span {
-    side: -1.,
-    mid: -12.,
+    ends: [[-6829.4, 8975.2], [-6790., 8903.8]],
     half: 4.,
-    reach: 36.,
     rows: &[-1., 0., 1.],
     post: 0xe4e6e3,
     roof: 0xb9c4c8,
     sheet: Some(0x2f86b8),
     glass: 0x4fb39a,
     boards: true,
+    cover: Cover::Flat,
+    rail: 0xa9afae,
 };
-/// Blue sheeting on dark posts, open railings (#18946). It crosses
-/// to the blocks of flats, which stand on the left of the outbound track.
-static DAERIM_BRIDGE: Span = Span {
-    side: -1.,
-    mid: -30.,
-    half: 2.3,
-    reach: 29.,
-    rows: &[-1., 1.],
-    post: 0x5b6468,
-    roof: 0x3d86cc,
-    sheet: None,
-    glass: 0x8fa9ab,
-    boards: false,
-};
-
 /// Roofed bridge of Guro Digital Complex from the ticket hall over the road
 /// on the office side (#51617-51627): three rows of white posts under a white
 /// ceiling, blue sheets on the railings, and flights in green glass at the far
-/// pavement. It lies in the outbound direction left of the middle; the place
-/// along the platform is an estimate.
-fn footbridge(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, s: f64, span: &Span) {
-    const RAIL: u32 = 0xa9afae;
-    if s * b.course.dir * b.layout_sign(st.d) != span.side {
-        return;
-    }
-    let &Span { mid, half, reach, post, roof: skin, glass, .. } = span;
+/// pavement. The course is OSM 552128775, which passes askew below the platforms;
+/// each side of the station draws the end that lies before its wall. `t` runs
+/// across the bridge and `o` outwards along it, from the first point where all of
+/// its width is clear of the wall.
+fn footbridge(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, span: &Span) {
+    let &Span { half, post, roof: skin, glass, cover, rail: rail_paint, .. } = span;
     let c = &b.course;
     let floor = station_hall(c, st).map_or(-4.9, |hall| hall.y);
-    let at = |t: f64| st.d + t * c.dir;
-    let out = |o: f64| x(-0.16 - o);
-    let p = |t: f64, o: f64, y: f64| b.coord(at(t), out(o), y);
-    let block = |key: Mat, t: f64, o: f64, y: f64, along: f64, tall: f64, deep: f64, color: u32| {
-        b.box_(key, at(t), out(o), y, deep, tall, along, color);
+    let level = c.frame(st.d).y;
+    // Metres in front of the platform wall.
+    let before = |px: f64, pz: f64| {
+        let (_, q) = cross_section(c, px, pz, st.d);
+        (x(-0.16) - q) * (x(1.) - x(0.))
     };
+    let Some(k) = (0..2).find(|k| before(span.ends[*k][0], span.ends[*k][1]) > 4.) else { return };
+    let (end, start) = (span.ends[k], span.ends[1 - k]);
+    let long = js::hypot(&[end[0] - start[0], end[1] - start[1]]);
+    let (ox, oz) = ((end[0] - start[0]) / long, (end[1] - start[1]) / long);
+    let place = |t: f64, from: f64| [end[0] - ox * from - oz * t, end[1] - oz * from + ox * t];
+    // How far back from the end each edge meets the wall.
+    let meets = [-1., 1.].map(|k| {
+        js::upto(0., long, 0.25)
+            .find(|from| {
+                let [px, pz] = place(k * half, *from);
+                before(px, pz) < 0.
+            })
+            .unwrap_or(long / 2.)
+    });
+    let clear = js::min(meets[0], meets[1]);
+    let reach = clear - 2.4;
+    if reach < 4. {
+        return;
+    }
+    let mid = 0.;
+    let yaw = js::atan2(-oz, ox);
+    let p = |t: f64, o: f64, y: f64| {
+        let [px, pz] = place(t, clear - o);
+        v3(px, level + y, pz)
+    };
+    let block = |key: Mat, t: f64, o: f64, y: f64, along: f64, tall: f64, deep: f64, color: u32| {
+        let q = p(t, o, y);
+        b.block(key, q.x, q.y, q.z, deep, tall, along, color, yaw);
+    };
+    let pole = |key: Mat, t: f64, o: f64, y: f64, r: f64, tall: f64, color: u32| {
+        b.rod(key, p(t, o, y - tall / 2.), p(t, o, y + tall / 2.), r, color, 0.);
+    };
+    // The wedge between the square end and the wall.
+    for up in [floor, floor - 0.3, floor + 3.05, floor + 3.4] {
+        let q = [p(-half, 0., up), p(half, 0., up), p(half, clear - meets[1], up), p(-half, clear - meets[0], up)];
+        let color = if up > floor { 0xe2e4e1 } else { 0x8d877d };
+        b.quad(Mat::BASE, q[0], q[1], q[2], q[3], color, 2.);
+        b.quad(Mat::BASE, q[3], q[2], q[1], q[0], color, 2.);
+    }
+    for (k, meet) in [-1., 1.].into_iter().zip(meets) {
+        let q = |o: f64, up: f64| p(k * half, o, floor + up);
+        let back = clear - meet;
+        for (key, low, high, color) in [(Mat::PAINT, -0.3, 1.1, span.sheet.unwrap_or(0x8d9698)), (Mat::GLASS, 1.1, 3.4, 0xd5e3df)] {
+            b.quad(key, q(0., low), q(back, low), q(back, high), q(0., high), color, 2.);
+            b.quad(key, q(0., high), q(back, high), q(back, low), q(0., low), color, 2.);
+        }
+    }
     let head = floor + 3.05;
     let end = reach + 4.4;
     // Two steel girders, the deck and its paving.
@@ -685,13 +760,21 @@ fn footbridge(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, s: f64, span: &S
     block(Mat::TILE, mid, end / 2., floor - 0.02, half * 2. - 0.2, 0.05, end, 0x8d877d);
     // Ceiling of white panels and the shallow roof above it.
     block(Mat::BASE, mid, end / 2., head + 0.03, half * 2. + 0.5, 0.06, end + 0.4, 0xe2e4e1);
-    block(Mat::PAINT, mid, end / 2., head + 0.24, half * 2. + 0.9, 0.34, end + 0.8, skin);
+    if cover == Cover::Barrel {
+        for i in js::range(0., 8.) {
+            let at = |i: f64, o: f64| p(mid - js::cos(PI * i / 8.) * (half + 0.1), o, head + 0.1 + js::sin(PI * i / 8.) * 0.85);
+            b.quad(Mat::PAINT, at(i, 0.), at(i + 1., 0.), at(i + 1., end + 0.3), at(i, end + 0.3), skin, 2.);
+            b.quad(Mat::PAINT, at(i, end + 0.3), at(i + 1., end + 0.3), at(i + 1., 0.), at(i, 0.), skin, 2.);
+        }
+    } else {
+        block(Mat::PAINT, mid, end / 2., head + 0.24, half * 2. + 0.9, 0.34, end + 0.8, skin);
+    }
     let n = js::round(end / 3.);
     for i in js::range_to(0., n) {
         let o = 0.2 + (end - 0.4) * i / n;
         block(Mat::BASE, mid, o, head - 0.004, half * 2., 0.012, 0.03, 0xb7bab6);
         for k in span.rows {
-            b.pole(Mat::PAINT, at(mid + k * (half - 0.14)), out(o), (floor + head) / 2., 0.1, head - floor, post);
+            pole(Mat::PAINT, mid + k * (half - 0.14), o, (floor + head) / 2., 0.1, head - floor, post);
         }
         if i < n {
             for k in [-0.5, 0.5] {
@@ -710,15 +793,22 @@ fn footbridge(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, s: f64, span: &S
             block(Mat::PAINT, t, o, floor + 0.62, 0.03, 0.82, l, color);
         } else {
             for i in js::range(0., js::floor(l / 0.16)) {
-                block(Mat::STEEL, t, from + (i + 0.5) * 0.16, floor + 0.62, 0.025, 0.92, 0.025, RAIL);
+                block(Mat::STEEL, t, from + (i + 0.5) * 0.16, floor + 0.62, 0.025, 0.92, 0.025, rail_paint);
             }
         }
         for h in [0.16, 1.1, 1.26] {
-            block(Mat::STEEL, t, o, floor + h, 0.06, 0.055, l, RAIL);
+            block(Mat::STEEL, t, o, floor + h, 0.06, 0.055, l, rail_paint);
         }
         // Milky sheets keep the rain out below the ceiling.
-        block(Mat::GLASS, t, o, head - 0.5, 0.03, 0.95, l, 0xd5e3df);
-        block(Mat::STEEL, t, o, head - 0.98, 0.05, 0.05, l, RAIL);
+        if cover == Cover::Barrel {
+            block(Mat::GLASS, t, o, (floor + 1.3 + head) / 2., 0.03, head - floor - 1.3, l, glass);
+            for i in js::range_to(0., js::round(l / 1.5)) {
+                block(Mat::STEEL, t, from + l * i / js::round(l / 1.5), (floor + head) / 2., 0.06, head - floor, 0.06, post);
+            }
+        } else if cover == Cover::Flat {
+            block(Mat::GLASS, t, o, head - 0.5, 0.03, 0.95, l, 0xd5e3df);
+            block(Mat::STEEL, t, o, head - 0.98, 0.05, 0.05, l, rail_paint);
+        }
     };
     for k in [-1., 1.] {
         side(mid + k * (half - 0.02), 0.2, reach + 0.2);
@@ -726,7 +816,7 @@ fn footbridge(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, s: f64, span: &S
     // The end wall looks over the far pavement.
     block(Mat::PAINT, mid, end - 0.03, floor + 0.62, half * 2., 0.82, 0.03, span.sheet.unwrap_or(0x8d9698));
     for h in [0.16, 1.1, 1.26] {
-        block(Mat::STEEL, mid, end - 0.03, floor + h, half * 2., 0.055, 0.06, RAIL);
+        block(Mat::STEEL, mid, end - 0.03, floor + h, half * 2., 0.055, 0.06, rail_paint);
     }
     let street = st.ground.unwrap_or(0.) - c.frame(st.d).y;
     let land = verge_land(c);
@@ -734,11 +824,16 @@ fn footbridge(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, s: f64, span: &S
         let q = p(t, o, 0.);
         land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()).is_none_or(|free| free(q.x, q.z, r))
     };
+    let ground = |t: f64, o: f64| {
+        let q = p(t, o, 0.);
+        let (d, x) = cross_section(c, q.x, q.z, st.d);
+        rail_street(c, d, x, street) + c.frame(d).y - level
+    };
     for o in [end - 1.2, 2.6, reach / 2. + 1.] {
         if clear(mid, o, 1.3) {
-            let ground = rail_street(c, at(mid), out(o), street) - 0.8;
+            let ground = ground(mid, o) - 0.8;
             for k in [-1., 1.] {
-                b.pole(Mat::COLUMN, at(mid + k * (half - 1.4)), out(o), (ground + floor - 1.4) / 2., 0.45, floor - 1.4 - ground, 0xb5b3aa);
+                pole(Mat::COLUMN, mid + k * (half - 1.4), o, (ground + floor - 1.4) / 2., 0.45, floor - 1.4 - ground, 0xb5b3aa);
             }
             block(Mat::CEMENT, mid, o, floor - 1.65, half * 2. - 0.6, 0.55, 1.1, 0xb0aea4);
         }
@@ -747,7 +842,7 @@ fn footbridge(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, s: f64, span: &S
     let (near, far) = (reach + 0.6, end - 0.2);
     for k in [-1., 1.] {
         let top = mid + k * half;
-        let foot = rail_street(c, at(top + k * 16.), out((near + far) / 2.), street);
+        let foot = ground(top + k * 16., (near + far) / 2.);
         let rise = floor - foot;
         let steps = js::round(rise / 0.165);
         let run = steps * 0.29 + 1.6;
@@ -768,8 +863,14 @@ fn footbridge(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, s: f64, span: &S
                 let ((u, y), (v, w)) = (place(a), place(z));
                 let q = |up: f64, i: bool| if i { p(top + v, o, w + up) } else { p(top + u, o, y + up) };
                 b.quad(Mat::PAINT, q(-0.45, false), q(-0.45, true), q(0.2, true), q(0.2, false), post, 2.);
-                b.quad(Mat::GLASS, q(0.2, false), q(0.2, true), q(2.5, true), q(2.5, false), glass, 2.);
-                b.rod(Mat::PAINT, q(1.05, false), q(1.05, true), 0.035, RAIL, 0.);
+                if cover == Cover::Gable {
+                    for up in [0.3, 0.55, 0.8] {
+                        b.rod(Mat::PAINT, q(up, false), q(up, true), 0.022, rail_paint, 0.);
+                    }
+                } else {
+                    b.quad(Mat::GLASS, q(0.2, false), q(0.2, true), q(2.5, true), q(2.5, false), glass, 2.);
+                }
+                b.rod(Mat::PAINT, q(1.05, false), q(1.05, true), 0.035, rail_paint, 0.);
                 b.rod(Mat::PAINT, q(2.5, false), q(2.5, true), 0.09, post, 0.14);
             }
             for i in js::through(0., steps, js::max(1., js::round(steps / 9.))) {
@@ -787,12 +888,28 @@ fn footbridge(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, s: f64, span: &S
                     p(top + u, far + 0.25, y + up),
                 ]
             };
-            for (up, color) in [(2.54, 0xe2e4e1), (2.66, skin)] {
-                let [e, g, h, j] = roof(up);
-                b.quad(Mat::PAINT, e, g, h, j, color, 2.);
+            let [e, g, h, j] = roof(2.54);
+            if cover == Cover::Flat {
+                b.quad(Mat::PAINT, e, g, h, j, 0xe2e4e1, 2.);
+                let [e, g, h, j] = roof(2.66);
+                b.quad(Mat::PAINT, e, g, h, j, skin, 2.);
+                continue;
+            }
+            // A gable has its ridge in the middle, a barrel eight narrow strips.
+            let (n, high) = if cover == Cover::Gable { (2., 0.9) } else { (8., 1.05) };
+            let rib = |i: f64, top: bool| {
+                let share = if n == 2. { i / 2. } else { (1. - js::cos(PI * i / n)) / 2. };
+                let lift = if n == 2. { if i == 1. { high } else { 0. } } else { js::sin(PI * i / n) * high };
+                let (from, to) = if top { (g, h) } else { (e, j) };
+                v3(from.x + (to.x - from.x) * share, from.y + (to.y - from.y) * share + lift, from.z + (to.z - from.z) * share)
+            };
+            for i in js::range(0., n) {
+                let [q, r, s, t] = [rib(i, false), rib(i, true), rib(i + 1., true), rib(i + 1., false)];
+                b.quad(Mat::PAINT, q, r, s, t, skin, 2.);
+                b.quad(Mat::PAINT, t, s, r, q, if n == 2. { 0xd5dad8 } else { skin }, 2.);
             }
         }
-        b.box_(Mat::BUMPS, at(top + k * (run + 0.5)), out((near + far) / 2.), foot + 0.02, far - near, 0.02, 0.6, WHITE);
+        block(Mat::PAINT, top + k * (run + 0.5), (near + far) / 2., foot + 0.02, 0.6, 0.02, far - near, 0xe7b53a);
     }
     // The passage into the hall.
     block(Mat::BASE, mid, 0.05, (floor + head) / 2., half * 2. - 0.4, head - floor, 0.06, 0x3b4346);

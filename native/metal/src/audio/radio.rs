@@ -8,8 +8,11 @@ use super::{
     music::{Source, Stream, Tune},
     speech::Speech,
 };
-use seoul_port::seoul::announcement::{Language, Line, Progress, korean_voice};
+use seoul_port::seoul::announcement::{Language, Line, Progress};
 use std::{collections::VecDeque, sync::Arc};
+
+mod words;
+use words::{Cast, Speaker, cast, spoken};
 
 /// How the radio of a line sounds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,15 +36,12 @@ impl Net {
     }
 }
 
-/// How much lower than the PA either voice sounds. Both are the same system
-/// voice, played slower and spoken faster.
-const CONTROL: f64 = 0.9;
-const DRIVER: f64 = 0.82;
-
 pub(super) struct Message {
     pub id: u64,
     voice: Arc<Stream>,
     driver: bool,
+    /// Played so much slower, and lower.
+    pitch: f64,
     net: Net,
 }
 
@@ -88,8 +88,12 @@ pub(super) struct Desk {
     paused: bool,
     rate: f64,
     level: f64,
+    /// Of the message which is made.
+    pitch: f64,
     /// Of this list of voices.
-    voice: Option<(u32, Option<String>)>,
+    voices: Option<(u32, Option<Cast>)>,
+    /// The voice of control made nothing: the announcer speaks for both.
+    alone: bool,
 }
 
 impl Desk {
@@ -105,7 +109,9 @@ impl Desk {
             paused: false,
             rate: 1.,
             level: 0.,
-            voice: None,
+            pitch: 1.,
+            voices: None,
+            alone: false,
         }
     }
 
@@ -164,15 +170,17 @@ impl Desk {
     /// Once for every display frame. `whole` as in `Speech::rendered`.
     pub fn tend(&mut self, now: f64, whole: bool) -> Option<Order> {
         if self.now.is_none() && !self.paused && !self.waiting.is_empty() {
-            let voice = self.voice(whole)?;
+            let cast = self.cast(whole)?;
             let call = self.waiting.pop_front()?;
+            let Speaker { id: voice, pitch, pace } = if call.driver { cast.driver } else { cast.control };
+            self.pitch = pitch;
             self.count += 1;
             self.speech.speak(&Line {
                 id: self.count,
                 text: spoken(&call.text),
                 voice,
                 language: Language::Korean,
-                rate: 1.08 * self.rate.max(1.) / if call.driver { DRIVER } else { CONTROL },
+                rate: 1.08 * self.rate.max(1.) * pace / pitch,
                 // Only of a line which the system plays: `Set` has its own.
                 volume: self.level.clamp(0., 1.),
             });
@@ -186,27 +194,33 @@ impl Desk {
         let over = self.speech.heard();
         let (call, id, since) = self.now.as_ref()?;
         if let Some(Tune { id, source: Source::Voice(voice), .. }) = tune {
-            return Some(Order::Say(Message { id, voice, driver: call.driver, net: self.net }));
+            return Some(Order::Say(Message { id, voice, driver: call.driver, pitch: self.pitch, net: self.net }));
         }
         let late = now - since > PATIENCE && self.speech.working() == Some(*id);
-        if failed.contains(id) || over.contains(&(*id, Progress::End)) {
+        // Control has a voice of its own, which this system cannot make.
+        let mute = !call.driver && !self.alone && self.speech.missed() && self.voices.as_ref().is_some_and(|v| v.1.as_ref().is_some_and(Cast::two));
+        self.alone |= mute;
+        if mute && failed.contains(id) {
+            // Once more, with the voice of the announcer.
+            self.waiting.push_front(call.clone());
+            self.now = None;
+        } else if failed.contains(id) || over.contains(&(*id, Progress::End)) {
             self.now = None;
         } else if late {
             return self.stop();
         }
         None
     }
-    fn voice(&mut self, wait: bool) -> Option<String> {
+    fn cast(&mut self, wait: bool) -> Option<Cast> {
         let lists = self.speech.lists();
-        if self.voice.as_ref().is_none_or(|v| v.0 != lists) {
-            let found = korean_voice(&self.speech.voices(wait)?).map(|v| v.id.clone());
-            self.voice = Some((lists, found));
+        if self.voices.as_ref().is_none_or(|v| v.0 != lists) {
+            self.voices = Some((lists, cast(&self.speech.voices(wait)?)));
         }
-        let found = self.voice.as_ref()?.1.clone();
+        let found = self.voices.as_ref()?.1.clone();
         if found.is_none() {
             self.waiting.clear();
         }
-        found
+        found.map(|cast| if self.alone { cast.alone() } else { cast })
     }
 
     /// The engine began or ended a message.
@@ -231,27 +245,6 @@ impl Desk {
     pub fn idle(&self) -> bool {
         self.now.is_none() && self.waiting.is_empty()
     }
-}
-
-/// What the voice is given for what is written. The numbers of trains are said
-/// digit by digit, which is an estimate; all others are amounts.
-fn spoken(text: &str) -> String {
-    const DIGITS: [char; 10] = ['공', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
-    let text = text.replace(" km", "킬로미터").replace(" m ", "미터 ").replace(" m부터", "미터부터");
-    let mut out = String::with_capacity(text.len());
-    let mut rest = &*text;
-    while let Some(at) = rest.find(|c: char| c.is_ascii_digit()) {
-        let long = rest[at..].bytes().take_while(u8::is_ascii_digit).count();
-        let (number, after) = rest[at..].split_at(long);
-        out.push_str(&rest[..at]);
-        if long >= 3 && after.trim_start().starts_with("열차") {
-            out.extend(number.bytes().map(|b| DIGITS[usize::from(b - b'0')]));
-        } else {
-            out.push_str(number);
-        }
-        rest = after;
-    }
-    out + rest
 }
 
 /// Second-order section, Butterworth.
@@ -357,17 +350,16 @@ impl Set {
             self.duck = 0.;
         }
         let message = self.message.take()?;
-        let (net, driver) = (message.net, message.driver);
+        let (net, driver, pitch) = (message.net, message.driver, message.pitch);
         // The key is pressed, then the channel opens, then someone speaks.
         let lead = match net {
-            _ if driver => 0.24,
+            Net::Vhf if driver => 0.24,
             Net::Vhf => 0.22,
             Net::Trunked => 0.42,
             Net::Lte => 0.34,
         };
         // Until the squelch closes, and until all is quiet.
         let [open, quiet] = if driver { [0.12, 0.3] } else { [0.16, 0.34] };
-        let pitch = if driver { DRIVER } else { CONTROL };
         let closed = message.voice.closed();
         let len = message.voice.len();
         for (left, right) in left.iter_mut().zip(right) {
@@ -407,7 +399,12 @@ impl Set {
                     x = section.pass(x);
                 }
             } else {
-                x *= 0.55;
+                // The set answers the key with the tone of a free channel.
+                let mut tone = if net == Net::Vhf { 0. } else { 0.6 * self.tones(net, t, -1.) };
+                for section in &mut self.speaker {
+                    tone = section.pass(tone);
+                }
+                x = 0.55 * x + tone;
             }
             // A small speaker, and a voice which starts before it is evened out.
             let x = PEAK * self.level * self.gate * f64::from(super::engine::bend(x as f32));
@@ -601,15 +598,6 @@ mod tests {
     }
 
     #[test]
-    fn trains_are_called_digit_by_digit() {
-        assert_eq!(spoken("K5012 열차, 관제입니다."), "K오공일이 열차, 관제입니다.");
-        assert_eq!(spoken("앞 2231열차가 350 m부터 시속 25 km 이하"), "앞 이이삼일열차가 350미터부터 시속 25킬로미터 이하");
-        assert_eq!(spoken("3호차, 120초, 10 열차"), "3호차, 120초, 10 열차");
-        assert_eq!(spoken("제5012열차 기관사, 15 km 이하"), "제오공일이열차 기관사, 15킬로미터 이하");
-        assert_eq!(spoken(""), "");
-    }
-
-    #[test]
     fn a_pause_repeats_the_order_and_silence_drops_it() {
         let mut cab = Cab::new("K1");
         let log = [(false, "관제입니다")];
@@ -639,10 +627,10 @@ mod tests {
             let mut set = Set::default();
             set.set_level(1.);
             let stream = Arc::new(Stream::new(RATE as usize * 2));
-            let tone = |i: usize| (i as f64 * STEP * hz / CONTROL * std::f64::consts::TAU).sin() as f32 * 0.02;
+            let tone = |i: usize| (i as f64 * STEP * hz * std::f64::consts::TAU).sin() as f32 * 0.02;
             stream.add(&(0..RATE as usize * 2).map(tone).collect::<Vec<_>>());
             stream.close();
-            set.say(Message { id: 1, voice: stream, driver: false, net });
+            set.say(Message { id: 1, voice: stream, driver: false, pitch: 1., net });
             let mut out = vec![];
             for _ in 0..RATE as usize * 3 / 2 / 128 {
                 let (mut l, mut r) = ([0.; 128], [0.; 128]);

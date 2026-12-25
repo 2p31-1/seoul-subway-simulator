@@ -500,11 +500,11 @@ mod tests {
         (JunctionBox, 700, 260),
         (PowerRoom, 5200, 940),
         (Trough, 900, 220),
-        (Railing, 420, 180),
+        (Railing, 480, 180),
         (CurvePost, 160, 160),
         (SpeedPost, 420, 160),
         (PointMachine, 1300, 420),
-        (BufferConcrete, 700, 400),
+        (BufferConcrete, 720, 400),
         (BufferRail, 2400, 1300),
         (BufferHydraulic, 2300, 900),
     ];

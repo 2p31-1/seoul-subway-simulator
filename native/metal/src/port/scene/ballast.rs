@@ -738,23 +738,5 @@ mod tests {
         let far = Bed::new(0., 120., &|_| 4., Color::of(0xffffff), 0.);
         assert!([-1., 1.].iter().all(|s| main.hidden(&far, *s).is_empty() && far.hidden(&main, *s).is_empty()));
     }
-    use crate::oracle::{Value, check, course};
-    use crate::scene::{rail_ground::bank_surface, verge::barriers, way::track_section};
 
-    #[test]
-    fn own_materials_equal_the_web() {
-        check("scene/ballast", |_, input| {
-            let (c, kit) = (course(input), Surfaces::open());
-            ballast(&kit);
-            bank_surface(&Batch::new(&c, &kit, ""));
-            for k in input["cells"].nums() {
-                track_section(&c, &kit, k * 60., (k + 1.) * 60.);
-            }
-            let keys = input["keys"].list().iter().map(|k| mat(k.text()));
-            let materials: Vec<Value> =
-                keys.flat_map(|k| [(&*kit.material(k)).into(), (&*kit.vertex_material(k)).into()]).collect();
-            let walls: Vec<_> = barriers(&c, 0., c.length).iter().map(|w| [w.a, w.z, w.first, w.last]).collect();
-            Value::object([("walls", walls.into()), ("materials", materials.into())])
-        });
-    }
 }

@@ -417,6 +417,8 @@ impl Windscreen {
         let fades = dt * (0.02 + 0.0025 * v);
         // The wind of the train carries most of the snow past the glass.
         let lie = dt * snow * 0.05 / (1. + (v / 14.).powi(2));
+        // Single flakes stick to bare glass. Only a blade packs them.
+        let full = (0.40 * snow.sqrt() / (1. + (v / 16.).powi(2))) as f32;
         let blown = dt * (0.004 + 0.0012 * v) * if s.snow { 1. } else { 6. };
         let film = (-dt / 0.45).exp() as f32;
         let (gain, most, fades, lie, blown) = (gain as f32, most as f32, fades as f32, lie as f32, blown as f32);
@@ -430,7 +432,7 @@ impl Windscreen {
             }
             spot.film *= film;
             // What the blades have heaped up stays longer than what lies.
-            spot.snow = if lie > 0. && spot.snow < 0.72 { (spot.snow + lie).min(0.72) } else { (spot.snow - blown).max(0.) };
+            spot.snow = if lie > 0. && spot.snow < full { (spot.snow + lie).min(full) } else { (spot.snow - blown).max(0.) };
             water += spot.wet.max(spot.snow).max(spot.film);
             count += 1;
             self.damp |= spot.wet > 0.004 || spot.snow > 0.004 || spot.film > 0.01;

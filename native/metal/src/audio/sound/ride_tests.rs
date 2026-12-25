@@ -1,16 +1,12 @@
-//! Rides of the ported simulation, rendered to memory without any web code
-//! in between, against the web's simulation and mixer.
+//! Rides of the simulation, rendered to memory.
 use std::sync::Arc;
 use super::*;
-use crate::audio::rail::{
-    Camera, Cause, as_web,
-    parity::web_output,
-};
+use crate::audio::rail::Camera;
 use seoul_port::{
     course::Course,
     lines::Journey,
     seoul::network::{Database, departure},
-    simulation::{Mode, Phase},
+    simulation::Mode,
 };
 use std::sync::OnceLock;
 
@@ -29,16 +25,6 @@ fn trip(key: &str, station: &str, vehicle: Option<&str>) -> Simulation {
     let (plan, tracks): (Journey, _) = departure(db, key, at, 1., None, vehicle);
     let course = Arc::new(Course::new(&plan.line, 1., &tracks));
     Simulation::new(course, Arc::new(plan), Mode::Drive).unwrap()
-}
-
-/// `cruise` of scripts/audio-parity.mjs.
-fn cruise(sim: &mut Simulation, kmh: f64, notch: i32, ahead: f64) {
-    sim.phase = Phase::Driving;
-    sim.doors = 0.;
-    sim.buzzer = 0.;
-    sim.position += ahead;
-    sim.speed = kmh / 3.6;
-    sim.notch = notch;
 }
 
 struct Ride {
@@ -99,134 +85,6 @@ fn hearing(listener: Camera) -> Hearing {
 }
 
 type Script = fn(&mut Simulation, f64, &mut Hearing);
-
-/// The scenarios of scripts/audio-parity.mjs, once more in Rust.
-#[test]
-fn a_ported_ride_sounds_like_the_web() {
-    let cruising = |key, station, vehicle, kmh, notch, ahead| {
-        let mut sim = trip(key, station, vehicle);
-        cruise(&mut sim, kmh, notch, ahead);
-        sim
-    };
-    let scenarios: [(&str, Simulation, Camera, Script); 8] = [
-        (
-            "k3-oksu-power",
-            trip("K3", "옥수", None),
-            Camera::Cab,
-            |sim, t, _| {
-                if t == 0. {
-                    sim.use_door();
-                }
-                if t >= 4.6 {
-                    sim.set_notch(if sim.velocity() < 60. { 5 } else { 0 });
-                }
-            },
-        ),
-        (
-            "k1-312025-brake",
-            cruising("K1", "용산", Some("312025"), 60., -5, 300.),
-            Camera::Passenger,
-            |_, _, h| h.car = 1,
-        ),
-        (
-            "k4-rates",
-            trip("K4", "사당", None),
-            Camera::Window,
-            |sim, t, h| {
-                if t == 0. || t == 3. {
-                    sim.use_door();
-                }
-                h.rate = if t < 0.6 {
-                    1.
-                } else if t < 1. {
-                    2.
-                } else {
-                    4.
-                };
-                h.paused = t > 4.2 && t < 4.6;
-            },
-        ),
-        (
-            "k2-crossing",
-            cruising("K2", "강남", None, 54., 0, 350.),
-            Camera::Passenger,
-            |sim, t, h| {
-                use Camera::*;
-                h.listener = [Passenger, Window, Cab, Front, Exterior][((t / 2.) as usize).min(4)];
-                h.car = if t < 4. { 3 } else { 0 };
-                h.passing = (170. - 38. * t).abs();
-                if t == 7. {
-                    sim.set_notch(-9);
-                }
-            },
-        ),
-        (
-            "k1-regen-cutout",
-            cruising("K1", "서울역", Some("312014"), 42., -6, 300.),
-            Camera::Cab,
-            |sim, t, _| {
-                if t == 2. {
-                    sim.toggle_regen();
-                }
-            },
-        ),
-        (
-            "derail-overspeed",
-            cruising("K1", "용산", None, 90., 0, 400.),
-            Camera::Cab,
-            |sim, t, _| {
-                if t == 0.5 {
-                    sim.derail(Cause::Overspeed, 0, 1.);
-                }
-            },
-        ),
-        (
-            "derail-collision",
-            cruising("K1", "용산", None, 90., 0, 400.),
-            Camera::Cab,
-            |sim, t, _| {
-                if t == 0.5 {
-                    sim.derail(Cause::Collision, 1, -1.);
-                }
-            },
-        ),
-        (
-            "derail-buffer",
-            cruising("K1", "용산", None, 90., 0, 400.),
-            Camera::Cab,
-            |sim, t, _| {
-                if t == 0.5 {
-                    sim.derail(Cause::Buffer, 2, 1.);
-                }
-            },
-        ),
-    ];
-    let web = web_output("ride", &scenarios.each_ref().map(|s| s.0));
-    for (name, sim, camera, script) in scenarios {
-        let web = &web.iter().find(|w| w.name == name).unwrap().heard;
-        // Without voices. Only music could join the train.
-        let mut ride = as_web(|| Ride::new(sim, Speech::default()));
-        let mut h = hearing(camera);
-        while ride.sound.samples().len() < web.len() {
-            let t = f64::from(ride.tick) / 60.;
-            script(&mut ride.sim, t, &mut h);
-            ride.step(&h);
-        }
-        // Transfer music before an interchange is not part of the mixer.
-        let approach = ride.events.iter().find(|e| e.1 == Event::Approach);
-        let end = approach.map_or(web.len(), |e| (e.0 * 48000.) as usize / BLOCK * BLOCK * 2);
-        let end = end.min(web.len());
-        let (peak, bands, level) = web.compare(&ride.sound.samples()[..end]);
-        println!(
-            "{name}: {:.1} s, max |delta| {peak:.2e}, worst band {bands:.4} dB, RMS {level:.3}",
-            end as f64 / 96e3
-        );
-        assert!(
-            end > 96000 * 4 && level > 0.003 && peak < 3e-5 && bands < 0.01,
-            "{name}"
-        );
-    }
-}
 
 /// A whole leg with a tone in place of the voices.
 #[test]

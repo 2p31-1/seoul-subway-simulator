@@ -134,7 +134,8 @@ pub const SHARED: &[Shared] = &[
     Shared::new("KcD", "KcN", "임진강", "임진강").taper(125.),
     Shared::new("Ki", "Kc", "일산", "능곡").beside(seohae_roads).reach(160., 300.).loops(&["능곡"]),
     Shared::new("Kf", "Kc", "회기", "중랑").reach(743., 371.),
-    Shared::new("KfG", "Kf", "상봉", "춘천").reach(177., 160.).taper(20.),
+    // 망우선의 하행은 상봉 앞 305 m의 분기기에서 경춘선 하행에 붙는다(OSM). 거기부터 경춘선의 선로다.
+    Shared::new("KfG", "Kf", "상봉", "춘천").beside(mangu_roads).reach(305., 160.).taper(60.),
     // 중랑을 지나는 급행만 본선을 달리고, 나머지는 승강장이 있는 옆 선로에 선다.
     Shared::new("Kc", "Kc", "문산", "지평").beside(jungnang_mains).only(PASSING),
     Shared::new("Kf", "Kf", "청량리", "춘천").beside(jungnang_mains).only(PASSING),
@@ -230,24 +231,45 @@ fn trust(c: &Course, d: f64) -> f64 {
     spread(c).at(d, BACK).map_or(0., |(_, left)| smoothstep(0., EASE, js::min(left, open(c, d))))
 }
 /// 망우선은 광운대부터 상봉 앞 이만큼까지 단선이다(OSM 404546111 등). 거기 분기기(404546098,
-/// 404546114)에서 두 선로로 갈라진다.
-pub const MANGU_FORK: f64 = 304.;
-/// 그 분기기를 지난 두 선로의 간격. OSM에서 10 m마다 잰 값(20 m에 0.8, 56 m에 3.4, 96 m에
-/// 6.8)을 잇는다. 127 m에서 경춘선 상행에 닿고, 거기부터는 경춘선을 따른다.
-fn mangu_fork(c: &Course, d: f64) -> Option<f64> {
-    const LEAD: f64 = 18.;
+/// 404546114)에서 두 선로로 갈라진다. 텅레일의 자리는 OSM의 갈라지는 점에서 곡선의 반만큼 앞이다.
+pub const MANGU_FORK: f64 = 309.;
+/// 분기기 곡선의 반지름. 12번 분기기의 값이고, 이 분기기의 번수는 OSM의 각에서 어림한 추정이다.
+const CURVE: f64 = 350.;
+/// 텅레일에서 `u`만큼 지난 곳에서 망우선 상행과 하행 사이. OSM에서 10 m마다 잰 곧은 선로의 기울기다.
+fn mangu_fork(u: f64) -> f64 {
     const SLOPE: f64 = 0.078;
-    let s = c.stations.iter().find(|s| s.stop.name == "상봉").filter(|_| c.line.code == "KfG")?;
+    const LEAD: f64 = SLOPE * CURVE;
+    if u < LEAD { js::max(0., u).powi(2) / 2. / CURVE } else { SLOPE * (u - LEAD / 2.) }
+}
+/// 곧은 두 선로 사이의 거리 `left`를, 만나는 점 앞뒤에서 호로 접하게 바꾼다. `slope`는 두 선로의 각이다.
+fn joined(left: f64, slope: f64) -> f64 {
+    let half = slope * CURVE / 2.;
+    let v = left / slope + half;
+    if v <= 0. {
+        0.
+    } else if v < 2. * half {
+        v * v / 2. / CURVE
+    } else {
+        left
+    }
+}
+/// 경춘선에서 본 망우선의 두 선로. 하행은 경춘선 하행이고, 상행은 하행에서 갈라져 나와 승강장 앞에서
+/// 경춘선 상행에 붙는다.
+fn mangu_roads(c: &Course, d: f64) -> [f64; 2] {
+    const ANGLE: f64 = 0.055;
+    let up = gap_at(c, d);
+    let Some(s) = c.stations.iter().find(|s| s.stop.name == "상봉") else { return [0., up] };
     let u = (d - s.d) * c.dir + MANGU_FORK;
-    let gap = if u < LEAD { SLOPE / 2. / LEAD * js::max(0., u).powi(2) } else { SLOPE * (u - LEAD / 2.) };
-    // 경춘선 상행이 승강장 앞에서 OSM보다 0.7 m 바깥에 있다. 거기 닿을 만큼만 끝에서 더 벌린다.
-    let gap = gap + 0.7 * smoothstep(80., 116., u);
-    (u < 170.).then_some(gap)
+    [0., if u < 200. { up - joined(up - mangu_fork(u), ANGLE) } else { up }]
 }
 /// 반대 선로까지의 거리. OSM에서 4 m보다 좁은 곳은 그린 선의 오차로 본다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
-    if let Some(gap) = mangu_fork(c, d) {
-        return gap;
+    // 상봉 앞의 분기기까지는 한 선로이고, 그 뒤로는 `mangu_roads`를 따른다.
+    if c.line.code == "KfG" && let Some(s) = c.stations.iter().find(|s| s.stop.name == "상봉") {
+        let u = (d - s.d) * c.dir + MANGU_FORK;
+        if u < 0. {
+            return mangu_fork(u);
+        }
     }
     let s = c.nearest(d);
     // 경춘선은 청량리에서 두 방향이 한 선로를 쓰고 첫 분기기에서 갈라진다(OSM 1010188326).

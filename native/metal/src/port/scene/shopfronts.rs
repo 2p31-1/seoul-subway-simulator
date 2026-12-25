@@ -3,7 +3,7 @@ use crate::canvas::{canvas_map, css, hex, Align, Baseline, Font, Ink, Pen};
 use crate::geom::*;
 use crate::operators;
 use crate::js;
-use crate::material::{Mat, Material};
+use crate::material::{Mat, Material, WEB_LOOK};
 use crate::model::Draw;
 use crate::scene::geometry::Batch;
 use crate::scene::props::placing::{self, Wall};
@@ -179,7 +179,7 @@ fn schemes(kind: ShopKind) -> &'static [[u32; 3]] {
         ShopKind::Retail => &[[0x354957, PAPER, 0x6a9eaa], [0xf1ebe4, INK, 0xb3433b], [0x712935, PAPER, 0xbe6658]],
     }
 }
-fn palette(s: &Front) -> [u32; 3] {
+pub(crate) fn palette(s: &Front) -> [u32; 3] {
     let list = schemes(s.kind);
     list[(s.seed % list.len() as f64) as usize]
 }
@@ -658,15 +658,23 @@ impl Shopfronts {
             // Anchor the blade within its storey, with room for a neighbour above.
             let extent = if ground { js::min(1.38, ceiling - high - 2.07) } else { js::min(2.56, pitch - 0.42) };
             let offset = (if ground && seed % 2. != 0. { 1. } else { -1. }) * (w * 0.5 - 0.24);
-            let span = if ground { 0.65 } else { 0.89 };
+            // In the app a sign ends 1 m from the wall, as the city asks and
+            // photographs 21409 and 21695 suggest. The web has it 35 to 47 cm farther.
+            let (span, out) = match (WEB_LOOK, ground) {
+                (true, true) => (0.65, 1.02),
+                (true, false) => (0.89, 1.02),
+                (false, true) => (0.58, 0.71),
+                (false, false) => (0.72, 0.64),
+            };
+            let arm = if WEB_LOOK { (0.38, 0.79) } else { (out / 2., out) };
             let mid = ceiling - 0.11 - extent * 0.5;
             if extent > 0.6 {
-                box_(offset, 0.38, mid, 0.091, 0.79, extent * 0.66, frame, Mat::BASE);
-                box_(offset, 1.02, mid, 0.173, span, extent, tone, Mat::BASE);
+                box_(offset, arm.0, mid, 0.091, arm.1, extent * 0.66, frame, Mat::BASE);
+                box_(offset, out, mid, 0.173, span, extent, tone, Mat::BASE);
                 for side in [-1., 1.] {
                     panel(
                         offset + side * 0.092,
-                        1.02,
+                        out,
                         mid,
                         span - 0.035,
                         extent - 0.036,
@@ -834,31 +842,9 @@ fn cafe(s: &Front) -> korean_cafes::Site {
 
 #[cfg(test)]
 impl Front {
-    pub(super) fn value(&self) -> crate::oracle::Value {
-        use crate::oracle::Value;
-        let numbers = [self.x, self.z, self.angle, self.width, self.offset, self.edge].map(Value::from);
-        let kind = format!("{:?}", self.kind).to_lowercase();
-        let rest = [self.density, self.floor, self.floors].map(Value::from);
-        let words = [self.name.into(), kind.into()];
-        Value::List(numbers.into_iter().chain(words).chain(rest).chain([self.known.into(), self.seed.into()]).collect())
-    }
 }
 #[cfg(test)]
 impl Shopfronts {
-    /// Compares the sheets with those of the web, the one of the cafés first.
-    pub(super) fn compare(&self, ops: &[crate::oracle::Value]) -> crate::oracle::Value {
-        use crate::oracle::Value;
-        let mut pens = vec![];
-        pens.extend(self.coffee.traced());
-        if !self.tenants.is_empty() {
-            let Sheet { width, height, origins } = self.sheet();
-            let pen = Pen::new(width, height).traced();
-            self.draw(&pen, &origins);
-            pens.push(pen);
-        }
-        assert_eq!(pens.len(), ops.len());
-        Value::List(pens.iter().zip(ops).map(|(pen, ops)| super::storefronts::testing::compare(pen, ops)).collect())
-    }
 }
 
 #[cfg(test)]

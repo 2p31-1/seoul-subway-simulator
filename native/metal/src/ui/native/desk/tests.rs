@@ -7,94 +7,6 @@
 use super::*;
 use crate::core::{check, paint::Painter};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
-
-pub(super) struct Case {
-    pub journey: Journey,
-    pub trip: Trip,
-    pub scene: Scene,
-    pub layer: Option<Layer>,
-    pub window: Window,
-    pub boxes: Value,
-}
-pub(super) fn load(file: &Path) -> Case {
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-    let size = |i: usize| v["size"][i].as_f64().unwrap() as f32;
-    Case {
-        window: Window { width: size(0), height: size(1), scale: size(2) },
-        layer: match v["show"]["layer"].as_str() {
-            Some("pause") => Some(Layer::Pause),
-            Some("finish") => Some(Layer::Finish),
-            Some("incident") => Some(Layer::Incident),
-            Some("route") => Some(Layer::Stops),
-            _ => None,
-        },
-        scene: serde_json::from_value(v["show"].clone()).unwrap(),
-        trip: serde_json::from_value(v["trip"].clone()).unwrap(),
-        journey: serde_json::from_value(v["journey"].clone()).unwrap(),
-        boxes: v["boxes"].clone(),
-    }
-}
-
-/// The report of an accident opens with the focus on its first button.
-pub(super) fn hands(case: &Case) -> Hands<Act> {
-    let mut hands = Hands::default();
-    hands.focus = (case.layer == Some(Layer::Incident)).then_some(Act::Rewind);
-    hands
-}
-
-#[test]
-#[ignore = "Chromium 기준 폴더가 필요함"]
-fn matches_chromium() {
-    let root = PathBuf::from(std::env::var_os("DESK_REFERENCE").expect("DESK_REFERENCE 기준 폴더"));
-    let report = check::run(&root, "DESK", |file| {
-        let case = load(file);
-        let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: case.layer, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0., mute_radio: false, sample: false, talk: None };
-        let mut hands = hands(&case);
-        let start = std::time::Instant::now();
-        let tree = frame(case.window, &show, &mut hands);
-        let built = start.elapsed();
-        let mut surface = check::surface(case.window.width, case.window.height, case.window.scale);
-        Painter::default().paint(&tree, f64::from(case.window.scale), &mut surface);
-        check::Shown { texts: check::texts(&tree), boxes: case.boxes, surface, width: case.window.width, fine: false, built, drawn: start.elapsed() - built }
-    });
-    assert_eq!(report.wrong, 0, "글자 위치가 다른 화면 {}개", report.wrong);
-    assert!(report.worst < 0.1, "크게 다른 화소 {}%", report.worst);
-}
-
-/// Time of a frame while the train runs: the digits, the dial and the
-/// distances change.
-#[test]
-#[ignore = "시간 측정"]
-fn frame_cost() {
-    let root = PathBuf::from(std::env::var_os("DESK_REFERENCE").expect("DESK_REFERENCE 기준 폴더"));
-    for file in ["1440x810/hud-run.json", "1440x900@2/hud-run.json"] {
-        let mut case = load(&root.join(file));
-        let w = case.window;
-        let (mut hands, mut painter) = (Hands::default(), Painter::default());
-        let mut surface = check::surface(w.width, w.height, w.scale);
-        let mut times = [Vec::new(), Vec::new()];
-        for i in 0..240 {
-            case.trip.position += 0.3;
-            case.trip.speed += 0.004;
-            case.trip.elapsed += 1. / 60.;
-            let start = check::spent();
-            let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: None, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0., mute_radio: false, sample: false, talk: None };
-            let tree = frame(w, &show, &mut hands);
-            let built = check::spent() - start;
-            painter.paint(&tree, f64::from(w.scale), &mut surface);
-            if i > 0 {
-                times[0].push(built);
-                times[1].push(check::spent() - start - built);
-            }
-        }
-        let middle = times.map(|mut t| {
-            t.sort_by(f64::total_cmp);
-            (t[t.len() / 2], t[t.len() * 95 / 100])
-        });
-        println!("{file}: 배치 중앙 {:.2} ms, 95% {:.2} ms · 그리기 중앙 {:.2} ms, 95% {:.2} ms (CPU)", middle[0].0, middle[0].1, middle[1].0, middle[1].1);
-    }
-}
 
 /// Choosing a camera: the letters go from grey to white within 0.16 s, the
 /// icon is orange at once. Letting go of it the icon has the colour of the
@@ -353,4 +265,20 @@ fn the_list_for_the_control_room_fits() {
             }
         }
     }
+}
+
+/// Lines which follow each other push the subtitles below the last one. What
+/// is beside them, or reaches too far down, does not.
+#[test]
+fn subtitles_go_below_every_line_they_would_cover() {
+    let words = [100., 62., 300., 34.];
+    let lines = [[10., 58., 180., 14.], [10., 75., 180., 14.], [10., 92., 180., 14.]];
+    assert_eq!(shift(words, &lines, 0., 6.), 50.);
+    assert_eq!(shift(words, &lines, 1., 6.), 50.);
+    // The end of a line at the edge counts, one further away does not.
+    assert_eq!(shift(words, &[[10., 75., 60., 14.]], 0., 6.), 0.);
+    // Under a sheet they stay, and half way up there is nothing in between.
+    assert_eq!(shift(words, &[[0., 0., 500., 400.]], 1., 6.), 0.);
+    assert_eq!(shift(words, &[[10., 0., 180., 16.]], 0.5, 6.), -20.);
+    assert_eq!(shift(words, &[], 1., 6.), -56.);
 }

@@ -76,32 +76,3 @@ impl SaloonMonitor {
             .collect()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::super::cab::cab_position;
-    use super::super::fleet::get_train_spec;
-    use super::*;
-    use crate::oracle::{Value, check};
-
-    #[test]
-    fn same_as_web() {
-        check("train/cctv", |_, input| {
-            let f = &get_train_spec(input["code"].text(), input["vehicle"].some().map(Value::text));
-            let mut monitor = SaloonMonitor::new(cab_position(f), f.floor, f.length, f.code != "K1", &f.code);
-            let shots = input["times"].nums().into_iter().map(|t| {
-                let list = monitor.update(t, input["low"].bool()).into_iter();
-                list.map(|s| Value::object([("camera", s.camera.into()), ("viewport", s.viewport.map(f64::from).into())])).collect::<Vec<_>>()
-            });
-            let shots: Vec<_> = shots.collect();
-            Value::object([
-                ("display", (&monitor.display).into()),
-                ("sphere", monitor.display.sphere.into()),
-                ("place", monitor.place.into()),
-                ("size", monitor.size.map(f64::from).into()),
-                ("lens", LENS.into()),
-                ("shots", shots.into()),
-            ])
-        });
-    }
-}

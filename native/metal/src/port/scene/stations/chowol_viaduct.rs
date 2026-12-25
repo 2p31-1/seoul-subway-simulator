@@ -11,6 +11,8 @@ use crate::scene::way::gap_at;
 
 const KERB: f64 = 0.3;
 const RAILS: [f64; 4] = [0.52, 0.77, 1.02, 1.32];
+/// From the axis of the outer road to the outer face of the railing.
+pub const RAILING: f64 = 2.78;
 /// Low kerb with a white four-bar railing, instead of the tall city parapet.
 pub fn viaduct_rail(b: &Batch, a: f64, z: f64, side: f64, x0: &dyn Fn(f64) -> f64) {
     // Leave out the stretches where a noise wall or solid parapet stands.

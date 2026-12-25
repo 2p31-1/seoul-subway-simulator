@@ -18,7 +18,8 @@ use crate::train::printing::PLACARD;
 use crate::train::carriage_map::ATLAS_HEIGHT;
 use crate::train::geometry::*;
 
-const MINT: f64 = rgb(0x6adeae);
+/// Greener than it looks in the shade of the sky. Compared on 2925 and 2970.
+const MINT: f64 = rgb(0x5ad39a);
 const BLACK: f64 = rgb(0x242830);
 const METAL: f64 = rgb(0xc3bfba);
 const SEAL: f64 = rgb(0x111216);

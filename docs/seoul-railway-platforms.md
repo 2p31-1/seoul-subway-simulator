@@ -39,3 +39,26 @@
 ## 낮 조명
 
 경의중앙선과 경춘선의 낮 사진에서는 승강장 형광등이 꺼져 있거나 거의 보이지 않는다. 두 노선의 지상 승강장 조명은 낮에 어두운 관으로 보이고, 해 질 무렵과 밤에 켜진다. 켜지는 시각은 확인한 값이 아니다.
+
+## 용산~청량리와 양원의 의자, 방면판
+
+경의중앙선 승강장에 놓은 물건이다. 자리는 역의 기둥 칸을 따르며, 몇 번째 칸인지는 대부분 추정이다. 코드는 [korail_sites.rs](../native/metal/src/port/scene/props/korail_sites.rs)에 있다.
+
+| 역 | 의자 | 사진 |
+|---|---|---|
+| 이촌, 서빙고, 한남, 응봉 | 두꺼운 나무판, 가운데 양쪽에 손잡이 하나씩 | [이촌](https://commons.wikimedia.org/wiki/File:Korail-K111-Ichon-station-platform-20191022-150948.jpg), [서빙고](https://m.blog.naver.com/qkrtmdwns0x/222639376720), [한남](https://m.blog.naver.com/qkrtmdwns0x/222639386325), [응봉](https://m.blog.naver.com/qkrtmdwns0x/222639445126) |
+| 옥수 | 옅은 다리에 얹은 얇은 나무판 | [옥수](https://commons.wikimedia.org/wiki/File:Oksu_Station_%28Gyeongui_Jungang_Line%29_20220430_002.jpg) |
+| 왕십리 | 폭 약 0.75 m(추정), 양쪽에서 앉는 의자 | [1](https://commons.wikimedia.org/wiki/File:20260719_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [2](https://commons.wikimedia.org/wiki/File:Q17184_Wangsimni_A04.JPG) |
+| 청량리 | 금속판 두 개에 얹은 나무판 하나 | [청량리](https://m.blog.naver.com/qkrtmdwns0x/222616703552) |
+| 양원 | 손잡이 없는 무늬 나무판, 쇠 다리 두 개. 판에 뚫린 홈은 넣지 않음 | [양원](https://m.blog.naver.com/qkrtmdwns0x/222837119538) |
+| 경춘선 신내, 별내, 퇴계원, 사릉, 금곡, 평내호평 | 두꺼운 나무판, 가운데 양쪽에 손잡이 하나씩 | [신내](https://blog.hamatokotan.com/station/kr/sinnae/), [별내](https://m.blog.naver.com/qkrtmdwns0x/223559869677), [퇴계원](https://commons.wikimedia.org/wiki/File:20240921_%ED%87%B4%EA%B3%84%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사릉](https://m.blog.naver.com/qkrtmdwns0x/222945513293), [금곡](https://m.blog.naver.com/qkrtmdwns0x/222902753431), [평내호평](https://m.blog.naver.com/qkrtmdwns0x/221325037693) |
+| 경춘선 마석, 대성리, 청평, 상천, 굴봉산 | 위와 같음 | [마석](https://m.blog.naver.com/qkrtmdwns0x/222657253477), [대성리](https://m.blog.naver.com/qkrtmdwns0x/222904282664), [청평](https://m.blog.naver.com/qkrtmdwns0x/222904294632), [상천](https://m.blog.naver.com/qkrtmdwns0x/222904306597), [굴봉산](https://m.blog.naver.com/qkrtmdwns0x/222879416828) |
+| 경춘선 가평, 백양리, 강촌, 김유정, 남춘천, 춘천 | 같은 나무판에 손잡이 없음 | [가평](https://m.blog.naver.com/qkrtmdwns0x/222904320625), [백양리](https://m.blog.naver.com/qkrtmdwns0x/222879423214), [강촌](https://m.blog.naver.com/qkrtmdwns0x/222879431227), [김유정](https://m.blog.naver.com/qkrtmdwns0x/222879453554), [남춘천](https://m.blog.naver.com/qkrtmdwns0x/222879460897), [춘천](https://m.blog.naver.com/qkrtmdwns0x/221266955420) |
+
+매다는 방면판은 용산, 이촌, 옥수, 왕십리에 있다. 행선은 사진에서 읽었다([용산](https://sta.nuttari.net/overseas/korea/gyeongbu/yongsan), [이촌](https://m.blog.naver.com/qkrtmdwns0x/222786939414), [옥수](https://sta.nuttari.net/overseas/korea/gyeongwon/oksu), [왕십리](https://commons.wikimedia.org/wiki/File:20260719_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 다만 용산 2번의 행선과 이촌 2번의 역 이름은 읽을 수 있는 사진이 없어 노선 순서로 정한 추정이다. 운영사 마크 대신 글자만 쓴다.
+
+왕십리 자판기 세 대의 양끝에는 [보관함](https://m.blog.naver.com/qkrtmdwns0x/222624363301)이 하나씩 있다. 사진 한 장으로 정했다.
+
+## 왕십리 계단 위의 대합실
+
+경의중앙선과 수인분당선 두 섬의 계단 위로 천장, 들보와 건물 바닥을 뚫고, 건물 속에 대합실을 둔다. 치수는 [gyeongwon_station.rs](../native/metal/src/port/scene/gyeongwon_station.rs)의 `WANG_ROOM`, `WANG_SIDES`, `WANG_FLOOR`, `WANG_WELL`에 있다. 평면의 크기와 자리는 모두 **추정**이며 실측 자료는 없다.

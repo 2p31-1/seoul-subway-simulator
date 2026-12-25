@@ -6,6 +6,7 @@
 //! and the rear view WzyIQzoJ_NM (Bongeunsa to Sinnonhyeon), where the screens
 //! of the other platform show through the gaps. So they do from the side window
 //! at Samjeon (mcuojZeYzNI, 1038 s). The remaining stations take the same row.
+use crate::course::Course;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::Batch;
@@ -17,6 +18,8 @@ use crate::scene::way::{gap_at, side_roads};
 const PITCH: f64 = 4.3;
 const LENGTH: f64 = 1.9;
 const THICK: f64 = 0.44;
+/// Left free between a passing car and a pier.
+const ROOM: f64 = 0.05;
 /// Top of the trough the roads lie in, and of the darker foot of the piers.
 const BED: f64 = -0.41;
 const FOOT: f64 = 0.85;
@@ -25,6 +28,14 @@ const FOOT: f64 = 0.85;
 fn spots(mid: f64, a: f64, z: f64) -> impl Iterator<Item = f64> {
     let first = js::ceil((a + LENGTH / 2. + 0.1 - mid) / PITCH);
     js::upto(mid + first * PITCH, z - LENGTH / 2. - 0.1, PITCH)
+}
+
+/// The piers are thinner on a sharp bend, where the ends and the middle of a
+/// car swing out over the rails. `reach` is half the way to the next road.
+fn thickness(c: &Course, d: f64, reach: f64) -> f64 {
+    let (long, pivot) = (c.length_of_car, c.length_of_car * 0.348);
+    let swing = js::max(pivot * pivot, long * long / 4. - pivot * pivot) / 2. * js::abs(c.curvature(d));
+    js::min(THICK, js::max(0.2, 2. * (reach - c.line.train.width / 2. - swing - ROOM)))
 }
 
 /// `y` is the underside of the slab over the roads and `taken` tells where the
@@ -38,15 +49,16 @@ pub fn nine_median(b: &Batch, mid: f64, [a, z]: [f64; 2], y: f64, taken: impl Fn
         if room < 1.9 || taken(x) {
             continue;
         }
-        b.box_(Mat::CEMENT, d, x, (FOOT + y) / 2., THICK, y - FOOT, LENGTH, 0xb4b1a8);
-        b.box_(Mat::CEMENT, d, x, (BED + FOOT) / 2., THICK + 0.012, FOOT - BED, LENGTH + 0.012, 0x7b7973);
+        let thick = thickness(c, d, room);
+        b.box_(Mat::CEMENT, d, x, (FOOT + y) / 2., thick, y - FOOT, LENGTH, 0xb4b1a8);
+        b.box_(Mat::CEMENT, d, x, (BED + FOOT) / 2., thick + 0.012, FOOT - BED, LENGTH + 0.012, 0x7b7973);
         // The number of the pier, on both ends.
         for e in [-1., 1.] {
             b.box_(Mat::RUBBER, d + e * (LENGTH / 2. + 0.004), x, 2., 0.17, 0.1, 0.008, 0x26282a);
         }
         // Cables run along the head of the row.
         for e in [-1., 1.] {
-            b.box_(Mat::RUBBER, d, x + e * (THICK / 2. + 0.03), y - 0.42, 0.06, 0.08, js::min(PITCH, 2. * (z - d)), 0x2c2e2f);
+            b.box_(Mat::RUBBER, d, x + e * (thick / 2. + 0.03), y - 0.42, 0.06, 0.08, js::min(PITCH, 2. * (z - d)), 0x2c2e2f);
         }
     }
 }

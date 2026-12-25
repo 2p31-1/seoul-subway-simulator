@@ -1,4 +1,6 @@
 use super::*;
+use crate::drive::fall::{Fall, USUAL};
+use crate::seoul::environment::Weather;
 use crate::seoul::network::ROUTES;
 use crate::train::fleet::get_train_spec;
 use crate::train::index::{Role, build_coach};
@@ -103,6 +105,18 @@ fn rain_wets_the_glass_and_wipers_clear_their_fan() {
     assert_eq!(s.wiping(), [0., 1.]);
 }
 #[test]
+fn a_drizzle_wets_the_glass_less_than_a_downpour() {
+    let after = |amount: f64| {
+        let strength = Fall { weather: Weather::Rain, amount }.strength();
+        let mut s = screen("K3");
+        s.settle(Shower { strength, snow: false, speed: 15., auto: false });
+        s.wet_where(false)
+    };
+    assert_eq!(after(0.), 0.);
+    let [light, usual, heavy] = [10., USUAL, 100.].map(after);
+    assert!(light > 0.2 && light < usual - 0.1 && usual < heavy - 0.05, "{light} {usual} {heavy}");
+}
+#[test]
 fn snow_gathers_where_the_wipers_turn() {
     let snow = Shower { strength: 1.2, snow: true, speed: 8., auto: false };
     let mut s = screen("K3");
@@ -114,6 +128,17 @@ fn snow_gathers_where_the_wipers_turn() {
     s.settle(Shower { auto: true, ..snow });
     assert!(share(&s) < before);
     assert!(s.spots.iter().any(|p| p.snow > 0.75), "a ridge");
+}
+#[test]
+fn the_wind_leaves_less_snow_on_the_glass() {
+    let most = |speed: f64, strength: f64| {
+        let mut s = screen("K4");
+        (0..4).for_each(|_| s.settle(Shower { strength, snow: true, speed, auto: false }));
+        s.spots.iter().map(|p| p.snow).fold(0., f32::max)
+    };
+    let [still, slow, fast] = [0., 8., 20.].map(|v| most(v, 1.));
+    assert!(still > slow && slow > fast && fast > 0.05 && still < 0.45, "{still} {slow} {fast}");
+    assert!(most(0., 2.) > still);
 }
 #[test]
 #[ignore = "a measurement"]

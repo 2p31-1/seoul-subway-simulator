@@ -227,6 +227,8 @@ pub struct RailWorld {
     /// Where the eye was before somebody got on or off, and since when it
     /// moves on.
     crossing: Option<(Vector3, Option<f64>)>,
+    /// The car next to the passenger's that shows its interior too.
+    beside: Option<usize>,
     /// Since the last frame.
     strolled: bool,
     loaded: bool,
@@ -344,6 +346,7 @@ impl RailWorld {
             door: None,
             crossing: None,
             strolled: false,
+            beside: None,
             loaded: false,
             course,
             kit,
@@ -395,12 +398,12 @@ impl RailWorld {
     pub fn board(&mut self, sink: &mut dyn SceneSink) {
         let Some(side) = self.door.filter(|_| self.view.mode == Mode::Free) else { return };
         let (person, body) = (&self.view.flight.person, &self.player.body);
-        let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().doors };
         let found = self.view.coaches.iter().enumerate().find_map(|(car, coach)| {
             let back = *coach.rotation.clone().invert();
             let mut p = v3(person.eye.x, person.feet, person.eye.z);
             p.sub(coach.position).apply_quaternion(back);
             let way = *v3(person.wish.0, 0., person.wish.1).apply_quaternion(back);
+            let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().ways_in(car) };
             let level = (p.y - body.floor).abs() < 0.6;
             doors.enter([p.x, p.z], [way.x, way.z]).filter(|_| level).map(|z| (car, z))
         });
@@ -417,7 +420,7 @@ impl RailWorld {
     fn alight(&mut self, way: [f64; 2], sink: &mut dyn SceneSink) -> bool {
         let Some(side) = self.door.filter(|_| self.view.mode.riding() && !self.view.sitting) else { return false };
         let body = &self.player.body;
-        let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().doors };
+        let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().ways_in(self.view.listener_car()) };
         if self.view.whereabouts().and_then(|at| doors.leave(at, way)).is_none() {
             return false;
         }
@@ -803,7 +806,7 @@ impl RailWorld {
                 sink.set_draw_visible(self.water, i, now);
             }
         }
-        self.rivers.light(&self.kit, sim.elapsed, self.day);
+        self.rivers.light(&self.kit, sim.elapsed, self.day, prefs.weather);
 
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
@@ -908,6 +911,8 @@ impl RailWorld {
             let player = &self.player;
             disaster.show(sink, inside, whole, |sink, car, hidden| player.show_car(sink, car, !hidden));
         }
+        self.beside = self.next_car();
+        self.player.set_beside(&self.kit, sink, self.beside, settle);
         self.player.place(&self.kit, sink, sim, &self.view, power);
         self.player.board(sink, sim, &self.view, aboard, if self.disaster.is_some() { 0. } else { unloading });
 
@@ -1007,6 +1012,29 @@ impl RailWorld {
         self.feed = if watched { self.player.feed(now, low || self.sparing) } else { None };
         self.player.finish(sink, settle);
     }
+    /// The car a passenger sees through the end of their own: always where the
+    /// way is open, and near the door or its window where there is one.
+    fn next_car(&self) -> Option<usize> {
+        const NEAR: f64 = 6.;
+        /// To the side one sees neither end. Whatever was furnished stays.
+        const ASIDE: f64 = 0.2;
+        if !self.view.mode.riding() || self.disaster.is_some() {
+            return None;
+        }
+        let car = self.view.car;
+        let coach = self.view.coaches.get(car)?;
+        let back = *coach.rotation.clone().invert();
+        let ahead = self.view.eye.direction().apply_quaternion(back).z;
+        if ahead.abs() < ASIDE {
+            return self.beside.filter(|old| old.abs_diff(car) == 1);
+        }
+        let behind = ahead > 0.;
+        let (way, door) = self.player.ends(car)[usize::from(behind)];
+        let z = self.view.eye.position.clone().sub(coach.position).apply_quaternion(back).z;
+        let near = self.player.body.length / 2. - z * ahead.signum() < NEAR;
+        let next = if behind { Some(car + 1) } else { car.checked_sub(1) };
+        next.filter(|next| *next < self.player.body.cars && way && (near || !door))
+    }
     /// The doors between the cars open for a passenger who comes near.
     fn slide_ends(&mut self, now: f64, sink: &mut dyn SceneSink) {
         const NEAR: f64 = 1.5;
@@ -1029,7 +1057,8 @@ impl RailWorld {
         let Some(screen) = &mut self.windscreen else { return };
         let c = &*self.course;
         let front = sim.position + c.half_train;
-        let falls = matches!(prefs.weather, Weather::Rain | Weather::Snow) && sim.derailment.is_none();
+        let strength = if sim.derailment.is_none() { prefs.falling().strength() } else { 0. };
+        let falls = strength > 0.;
         let open = || {
             let st = c.nearest(front);
             if c.tunnel(front) || (front - st.d).abs() < st.half {
@@ -1041,7 +1070,7 @@ impl RailWorld {
             !under(cover.deck) && !under(cover.road)
         };
         let shower = Shower {
-            strength: if falls && open() { 1. } else { 0. },
+            strength: if falls && open() { strength } else { 0. },
             snow: prefs.weather == Weather::Snow,
             speed: sim.speed,
             auto: prefs.wipers,

@@ -645,7 +645,17 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 }
             }
             if row.wall_posts {
+                if !stair {
+                    b.upright(d, centre(d) + s * (far - 0.3), 0.1, f);
+                }
                 continue;
+            }
+            // The plain shafts are drawn, and used, in open_station.rs.
+            if !stair && row.lattice {
+                // One tube of the four.
+                b.upright(d + 0.42, x + s * 0.42, 0.085, f);
+            } else if !stair && (row.tubes || row.twin || row.mast) {
+                b.upright(d, x, if row.twin { 0.15 } else { 0.21 }, f);
             }
             if stair {
                 b.box_(Mat::PAINT, d, x, row.h, 3.2, 0.2, 0.22, paint);

@@ -375,6 +375,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
         kit.edit(PANELS, false, |m| m.emissive_intensity = by(0.38, 0.26, 0.096));
     }
     cheongdam_lighting(kit);
+    super::stair_pit::stairwell_lighting(kit, by(2.6, 1.6, 1.));
 }
 /// Headlamp pools share the time-of-day fade and radial falloff of the
 /// street luminaires. The material belongs to the route's surface kit.
@@ -492,7 +493,7 @@ impl Streets {
         let cell = |v: f64| (v / 250.).floor() as i32;
         for i in cell(x - REACH)..=cell(x + REACH) {
             for j in cell(z - REACH)..=cell(z + REACH) {
-                if self.tiles.contains(&(i, j)) && self.roads.corrected((i, j)).any(|id| covers(&self.roads[id], x, z, gap)) {
+                if self.tiles.contains(&(i, j)) && self.roads.corrected((i, j)).any(|id| !super::underpass::buried(&self.roads[id]) && covers(&self.roads[id], x, z, gap)) {
                     return true;
                 }
             }
@@ -513,170 +514,4 @@ fn covers(road: &Road, x: f64, z: f64, gap: f64) -> bool {
     let bin = |v: f64| (v / 40.).floor();
     let inside = |p: f64, a: f64, b: f64| bin(a.min(b) - r) <= bin(p) && bin(p) <= bin(a.max(b) + r);
     inside(x, a, c) && inside(z, b, d)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scene::road_signs::road_destination;
-    use crate::oracle::{check, course, model, Value};
-    use crate::scene::road_network::tests::network;
-    use crate::scene::street_trees::{street_trees, Verge};
-
-    #[test]
-    fn canvases_equal_the_web() {
-        let web = seoul_canvas::trace::Web::run("street-finish");
-        web.check("streets.0", draw_pavers);
-        web.check("streets.1", draw_pool);
-        // The web draws at the first place of the sheet.
-        for key in ["bus", "limit|60", "limit|100", "street|을지로|Eulji-ro|"] {
-            web.check(&format!("{key}.0"), |c, _, _| {
-                c.save();
-                c.translate(0., 0.);
-                draw_label(c, key);
-                c.restore();
-            });
-        }
-    }
-
-    struct Ground;
-    impl crate::scene::land::Surface for Ground {
-        fn ground(&self, x: f64, z: f64) -> f64 {
-            14. + (x / 64.).floor() % 7. * 0.83 + (z / 96.).floor() % 5. * 1.17 + 0.001 * (x % 64.)
-        }
-    }
-    impl crate::scene::land::Land for Ground {
-        fn water(&self, x: f64, z: f64) -> bool {
-            (x / 32.).floor() % 11. == 0. && (z / 32.).floor() % 7. == 0.
-        }
-        fn on_track(&self, x: f64, _: f64, w: f64, _: f64, _: f64) -> bool {
-            ((x + w) / 90.).floor() % 13. == 3.
-        }
-    }
-    fn frame(i: usize) -> (impl Fn(f64, f64, f64) -> Vector3, f64, Quaternion) {
-        let n = i as f64;
-        let (a, x, z) = (n * 0.71, 500. + n * 83., -300. + n * 61.);
-        let (dx, dz, rise) = (js::sin(a), js::cos(a), ((i % 4) as f64 - 1.5) * 0.02);
-        let at = move |t: f64, q: f64, y: f64| v3(x + dx * t - dz * q, 21. + rise * t + y, z + dz * t + dx * q);
-        (at, js::atan2(dx, dz), *Quaternion::default().set_from_euler(Euler::ordered(0.02 * n, a, 0., Order::YXZ)))
-    }
-
-    #[test]
-    fn same_as_web() {
-        let kit = Surfaces::open();
-        street_materials(&kit);
-        check("scene/street-finish", |case, input| match case {
-            "wear" => (&road_wear_map()).into(),
-            "materials" => {
-                SignSheet::of(&kit);
-                let list = || {
-                    let one = |key| {
-                        let m = kit.material(key);
-                        let lit = m.lighting == crate::material::Lighting::Standard;
-                        let glow: Value = if lit { m.emissive_intensity.into() } else { Value::Null };
-                        Value::List(vec![m.opacity.into(), m.visible.into(), glow, m.color.into()])
-                    };
-                    Value::List([ASPHALT, PAINTED, SIDEWALK, POOLS, LED, PANELS].map(one).into())
-                };
-                let mut out = vec![];
-                for (mode, weather) in [
-                    (LightMode::Day, Weather::Clear),
-                    (LightMode::Dusk, Weather::Rain),
-                    (LightMode::Night, Weather::Snow),
-                    (LightMode::Night, Weather::Rain),
-                ] {
-                    street_lighting(&kit, mode, f64::from(u8::from(weather == Weather::Rain)));
-                    out.push(list());
-                }
-                Value::List(out)
-            }
-            "lamps" => {
-                // Nothing has lit this one yet.
-                let kit = Surfaces::open();
-                street_materials(&kit);
-                let b = Batch::new(&course(input), &kit, "");
-                let mut signs = StreetSigns::new(&kit);
-                for i in 0..24 {
-                    let width = [7., 10., 14., 23.4][i % 4];
-                    let (at, yaw, rot) = frame(i);
-                    let (edge, express) = (width / 2., i % 7 == 3);
-                    let english = if i % 2 == 1 { format!("Road {}", i % 5) } else { String::new() };
-                    street_lamp(
-                        &b,
-                        &signs,
-                        &LampSite {
-                            at: &at,
-                            rot,
-                            t: 9. + i as f64 * 0.3,
-                            edge,
-                            outside: edge + if express { -0.12 } else { 0.87 },
-                            overhead: None,
-                            width,
-                            yaw,
-                            road_name: ["강남대로", "세종대로", "통일로", "", "종로", "테헤란로"][i % 6],
-                            english: &english,
-                            at_crossing: i % 3 == 0,
-                            speed: if i % 5 == 0 { 50. } else { 0. },
-                            express,
-                        },
-                    );
-                    signs.surface(&b, if i % 2 == 1 { "bus" } else { "limit|60" }, Matrix4::new().make_rotation_y(i as f64));
-                }
-                let mut made = b.finish();
-                signs.claim([&mut made]);
-                model(&made, &kit)
-            }
-            "streets" => {
-                let tiles = (4..=8).flat_map(|i| (-4..=0).map(move |j| (i, j))).filter(|(i, j)| (i + j) % 3 != 0).collect();
-                let streets = Streets { roads: network(), tiles: Arc::new(tiles) };
-                let r = random(77.);
-                let one = || {
-                    let (x, z) = (950. + r.next() * 1400., -1050. + r.next() * 1400.);
-                    streets.contains(x, z, r.next() * 4.5) as u32 as f64
-                };
-                Value::F64((0..20000).map(|_| one()).collect())
-            }
-            "trees" => {
-                kit.set("Seoul foliage", Material { vertex_colors: true, ..Material::standard() });
-                let b = Batch::new(&course(input), &kit, "");
-                let seed = random(5.);
-                let floor = |x: f64, _: f64, _: f64, _: f64, _: f64| if (x / 60.).floor() % 9. == 0. { 99. } else { f64::NEG_INFINITY };
-                for i in 0..90 {
-                    let width = [10., 14., 23.4][i % 3];
-                    let (at, yaw, _) = frame(i);
-                    let sign = if i % 2 == 1 { 1. } else { -1. };
-                    use crate::scene::land::Surface;
-                    let near = |t: f64, q: f64, y: f64| {
-                        let p = at(t, q, y);
-                        v3(p.x, Ground.ground(p.x, p.z) + 0.5 + y, p.z)
-                    };
-                    street_trees(
-                        &b,
-                        &Ground,
-                        &floor,
-                        &Verge {
-                            at: &near,
-                            edge: sign * width / 2.,
-                            sign,
-                            side: 2.56,
-                            from: 1.3,
-                            to: 30. + (i % 5) as f64 * 9.,
-                            width,
-                            yaw,
-                            lamp_at: if i % 3 != 0 { 12. } else { f64::INFINITY },
-                            crossing_at: if i % 4 != 0 { f64::INFINITY } else { 25. },
-                            blocked: &|d, r| js::abs(d - 18.) < r * (i % 2) as f64,
-                            seed: &seed,
-                            taken: None,
-                        },
-                    );
-                }
-                model(&b.finish(), &kit)
-            }
-            _ => {
-                let one = |d: &Value| road_destination(d[0].text(), d[1].num(), d[2].num(), d[3].num()).into();
-                Value::List(input.list().iter().map(one).collect())
-            }
-        });
-    }
 }

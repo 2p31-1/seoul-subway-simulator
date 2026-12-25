@@ -27,7 +27,7 @@ pub fn storeys(r: &Road) -> f64 {
 }
 
 fn paved(r: &Road) -> bool {
-    r.chained && r.width >= 6. && r.length() >= 1.
+    r.chained && r.width >= 6. && r.length() >= 1. && !super::underpass::buried(r)
 }
 /// 가장 가까운 두 끝과 그 거리.
 fn nearest(r: &Road, o: &Road) -> (f64, usize, usize) {

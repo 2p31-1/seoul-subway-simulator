@@ -266,7 +266,19 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         let center = (a + b) / 2.;
         let h = top - bottom;
         let w = b - a;
-        m.ring_with(RUBBER, BLACK, &S(0.002), center, bottom + h / 2., w, h, 0.001, 0.019, &S(-0.004), 0.047, 6.);
+        // The front bends inside the height of the light, so the frame does too.
+        let bent = |w: f64, h: f64, r: f64, at: Surface| {
+            let corners = rounded(center, bottom + (top - bottom) / 2., w, h, r, 6.);
+            let mut out = vec![];
+            for (i, p) in corners.iter().enumerate() {
+                let q = corners[(i + 1) % corners.len()];
+                let n = if i % 7 == 6 { 12. } else { 1. };
+                out.extend(js::range(0., n).map(|k| at(mix(p[0], q[0], k / n), mix(p[1], q[1], k / n))));
+            }
+            out
+        };
+        let outer = bent(w + 0.03, h + 0.03, 0.001, &S(0.004));
+        m.loft(RUBBER, BLACK, &outer, &bent(w - 0.038, h - 0.038, 0.047, &S(-0.008)), true);
         m.patch(PANE, rgb(0x34495a), &(|u: f64, v: f64| S(-0.007)(mix(a, b, u), mix(bottom, top, v))), 16., 6.);
         start = b;
     }
@@ -309,7 +321,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     m.tube(
         RUBBER,
         rgb(0x090a0c),
-        &[seam(-1.354, 1.184), seam(mullion, 1.184), seam(mullion, 1.945), seam(mullion, 2.569), seam(mullion, 3.054)],
+        &[seam(-1.244, 1.184), seam(mullion, 1.184), seam(mullion, 1.945), seam(mullion, 2.569), seam(mullion, 3.054)],
         0.008,
         6.,
         false,

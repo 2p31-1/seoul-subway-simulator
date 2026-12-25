@@ -650,8 +650,10 @@ fn draw(
     }
     let index = (seed % 3) as usize;
     let wall = match kind {
-        Kind::Brick => [0xd99f91, 0xd5a8a0, 0xbd8070],
-        Kind::House => [0xeeccad, 0xe5bbac, 0xcc948a],
+        // The clay itself is redder than walls look. Sunlit brick in photo 1442
+        // of the Kc-K115 study returns 2.0 to 2.3 times as much red as green.
+        Kind::Brick => [0xa99c8e, 0x92867c, 0xb4a899],
+        Kind::House => [0xb4aea0, 0xa1998a, 0x978d83],
         Kind::Pilotis => [0xccc7bd, 0xe5dfd5, 0xbebbbb],
         Kind::Shop => [0xb2b9b8, 0xd6cec1, 0x8e9699],
     }[index];

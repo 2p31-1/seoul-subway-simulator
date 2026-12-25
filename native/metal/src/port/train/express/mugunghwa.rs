@@ -1772,7 +1772,7 @@ pub(super) fn generator(near: bool) -> Shapes {
 
 #[cfg(test)]
 mod tests {
-    use super::rig::{CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Room, Screen, Signal, guess, source};
+    use super::rig::{Motion, Part};
     use super::*;
 
     #[test]

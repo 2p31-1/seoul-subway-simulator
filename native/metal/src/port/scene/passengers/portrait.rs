@@ -364,9 +364,13 @@ impl Head {
                             // do, on the brow only what hides it for good:
                             // a fringe has gaps.
                             let away = unit(sub(p, SKULL));
-                            let above = hair.near(p, 0.03).iter().filter_map(|t| meet(p, away, t)).fold(1., f64::min);
                             let crown = rig::ease((away[1] - 0.72) / 0.08);
-                            let covered = if above < 1. { covered.max(crown) } else { covered };
+                            // Hair that lies in the scalp by a little counts
+                            // as above it, but for the line on the brow.
+                            let dip = 0.005 * (1. - rig::ease((p[2] - 0.03) / 0.02) * (1. - crown));
+                            let from = sub(p, scale(away, dip));
+                            let above = hair.near(p, 0.03).iter().filter_map(|t| meet(from, away, t)).fold(1., f64::min) - dip;
+                            let covered = if above < 0.9 { covered.max(crown) } else { covered };
                             let brow = rig::ease((p[2] - 0.05) / 0.02) * (1. - crown);
                             let under = ((SINK - above) / SINK).clamp(0., 1.) * mix(1., covered, brow);
                             [open * (0.50 + 0.50 * hood), wet, ear, covered, under]

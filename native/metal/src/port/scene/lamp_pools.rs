@@ -28,7 +28,7 @@ const FIRST: f64 = 1.25;
 const STEPS: [f64; 8] = [-2.1, -1.5, -1., -0.55, -0.15, 0.25, 0.7, 1.2];
 
 /// How far the lining lies from the middle at height `y` on the side `s`.
-fn reach(profile: &[ProfilePoint], s: f64, y: f64) -> f64 {
+pub fn reach(profile: &[ProfilePoint], s: f64, y: f64) -> f64 {
     let mut far = 0.;
     for pair in profile.windows(2) {
         let ([a, b, _], [u, v, _]) = (pair[0], pair[1]);

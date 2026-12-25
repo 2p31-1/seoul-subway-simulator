@@ -245,6 +245,11 @@ impl Speech {
         }
     }
 
+    /// Nothing was made of the last line in memory.
+    pub fn missed(&self) -> bool {
+        self.misses > 0
+    }
+
     /// A line which nothing would play.
     pub fn refuse(&mut self, id: u64) {
         self.last = "장치나 음성 없음";

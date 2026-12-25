@@ -78,10 +78,22 @@ pub struct Body {
     /// Lead-car eye positions, looking in the direction of travel.
     pub cab: Vector3,
     pub passenger: Vector3,
-    /// Centre of the rearmost door.
-    pub last_door: f64,
+    /// Centre of the rearmost door people use of a leading car, and of the last one, which
+    /// runs turned round.
+    pub last_doors: [f64; 2],
     /// How far the cab eye may move forwards and back.
     pub reach: [f64; 2],
+}
+
+impl Body {
+    fn last_door(&self, car: usize) -> f64 {
+        self.last_doors[usize::from(car > 0 && car + 1 == self.cars)]
+    }
+    /// Where a passenger stands in a car, beside its rearmost door.
+    pub fn standing(&self, car: usize) -> Vector3 {
+        let Vector3 { x, y, z } = self.passenger;
+        v3(x, y, z + (self.last_door(car) - self.last_doors[0]))
+    }
 }
 
 /// The moment of the run that is shown.
@@ -370,7 +382,11 @@ impl View {
     }
     /// The eye of a passenger over the floor of the car, before it walks.
     fn standing(&self, body: &Body) -> [f64; 2] {
-        if self.mode == Mode::Window { [0.12 * self.aim_side, body.last_door - 0.08] } else { [body.passenger.x, body.passenger.z] }
+        if self.mode == Mode::Window {
+            return [0.12 * self.aim_side, body.last_door(self.car) - 0.08];
+        }
+        let Vector3 { x, z, .. } = body.standing(self.car);
+        [x, z]
     }
     /// The place in the car walked to, and the cushion sat on.
     pub fn whereabouts(&self) -> Option<[f64; 2]> {
@@ -596,12 +612,12 @@ impl View {
                 pitch = -0.012;
             }
             Mode::Passenger => {
-                point = body.passenger;
+                point = body.standing(self.car);
                 yaw = 0.;
                 pitch = -0.089;
             }
             _ => {
-                point = v3(0.12 * self.aim_side, body.floor + 1.4, body.last_door - 0.08);
+                point = v3(0.12 * self.aim_side, body.floor + 1.4, body.last_door(self.car) - 0.08);
                 yaw = -self.aim_side * 1.32;
                 pitch = -0.04;
             }

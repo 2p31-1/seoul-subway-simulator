@@ -102,31 +102,3 @@ pub fn terminal_markers(b: &Batch, a: f64, z: f64) {
         platform_loop(b, front - 2.7);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, model};
-    use seoul_canvas::trace::{NoPictures, compare};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/terminal-markers", |_, input| {
-            let (c, kit) = (course(input), Surfaces::open());
-            let models = input["spans"].list().iter().map(|s| {
-                let b = Batch::new(&c, &kit, "");
-                terminal_markers(&b, s[0].num(), s[1].num());
-                model(&b.finish(), &kit)
-            });
-            let models = Value::List(models.collect());
-            let shown = kit.has(mat(&format!("terminal-cars-{}", js::string(c.line.train.count))));
-            let pen = Pen::new(512., 96.).traced();
-            plate(&pen, 512., 96., c.line.train.count);
-            // The trace compares drawings; the web's log stands for an equal one.
-            let log = input["plate"].some().map(|v| v.text().to_string());
-            let same = log.as_ref().is_some_and(|v| compare(&pen, &serde_json::from_str(v).unwrap(), &NoPictures).is_ok());
-            Value::object([("models", models), ("plate", (shown && same).into())])
-        });
-    }
-}

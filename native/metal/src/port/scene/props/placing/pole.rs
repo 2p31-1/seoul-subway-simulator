@@ -1,4 +1,5 @@
 //! Telecom boxes and coils of spare cable on the concrete distribution poles.
+use super::super::facade::{PoleCover, pole_cover};
 use super::super::street_kr::{Street, mesh};
 use super::*;
 
@@ -19,6 +20,23 @@ pub(crate) fn dress(b: &Batch, foot: Vector3, yaw: f64, radius: f64, lines: f64)
     let wide = radius / RADIUS;
     let size = v3(wide, lines / CLAMP, wide);
     add_detail(b, foot, "Pole cables", |b, lod| mesh(Street::PoleGear, lod).scaled(b, foot, yaw, size, 0xffffff));
+}
+
+/// A studded sheet against bills in place of the striped sleeve. The share is
+/// an estimate, no photograph of these stations is clear enough to count them.
+pub(crate) fn board(b: &Batch, foot: Vector3, yaw: f64, radius: f64) -> bool {
+    #[cfg(test)]
+    if super::super::BARE.get() {
+        return false;
+    }
+    let seed = seed(foot);
+    if !covered(foot) || !chance(seed, 13, 0.25) {
+        return false;
+    }
+    add_detail(b, foot, "Pole board", |b, lod| {
+        pole_cover(b, foot, yaw, seed, lod, radius * 2., PoleCover::Studded);
+    });
+    true
 }
 
 /// Colours of the sleeve at the foot of a pole and of its stripes. Around

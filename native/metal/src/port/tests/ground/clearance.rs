@@ -14,6 +14,7 @@ use super::{land, Runs, FILES};
 use seoul_port::course::Course;
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{mat, Mat, Surfaces};
+use seoul_port::scene::gyeongwon_yard::spur_axes;
 use seoul_port::model::{Model, Shape, Topology};
 use seoul_port::scene::guil::guil_limits;
 use seoul_port::scene::guro_junction::guro_bounds;
@@ -29,6 +30,7 @@ use seoul_port::scene::way::{gap_at, siding_at, track_section};
 use seoul_port::seoul::seongsu::{seongsu_cell, yard_cell};
 use seoul_port::seoul::track_spacing::shared_route;
 use std::collections::HashMap;
+use std::io::Write;
 use std::sync::Arc;
 
 const SECTION: f64 = 60.;
@@ -62,7 +64,8 @@ impl Stretch {
         let wide = (0..=4).map(|i| gap_at(c, from + (to - from) * f64::from(i) / 4.).abs() + 5.).fold(40., f64::max);
         let local = |[x, y, z]: [f64; 3]| {
             let mut d = (from + to) / 2. + (x - middle.x) * middle.dx + (z - middle.z) * middle.dz;
-            for _ in 0..3 {
+            // Far from the surveyed road a metre of it is only 0.7 m of rail in a tight bend.
+            for _ in 0..10 {
                 let i = ((d - from + 10.) * 2.).round().clamp(0., frames.len() as f64 - 1.);
                 let p = &frames[i as usize];
                 d = from - 10. + i / 2. + (x - p.x) * p.dx + (z - p.z) * p.dz;
@@ -325,7 +328,7 @@ impl<'a> Ride<'a> {
                 let edge = !within && (i < 2 || i + 3 > count);
                 if !found.is_empty() && !(edge && self.ends(from, p)) {
                     let depth = self.tell(found, from, *p, "road");
-                    if !self.allowed(from, depth) || own {
+                    if own || !self.allowed(from, depth) && !self.on_spur(from, p[0]) {
                         self.out.hit = self.out.hit.max(depth);
                     }
                     if own {
@@ -334,6 +337,11 @@ impl<'a> Ride<'a> {
                 }
             }
         }
+    }
+    /// 왕십리 구내의 유치선(OSM 672855094와 이어지는 778783885, 1025048905)인가. 어느 계통도 달리지 않는
+    /// 선로라, 거기 들어온 기둥과 난간은 적기만 하고 떨어뜨리지 않는다. 수인분당선에만 있다.
+    fn on_spur(&self, d: f64, x: f64) -> bool {
+        x.abs() > 1. && spur_axes(self.c, d).iter().any(|s| (s - x).abs() < 0.5)
     }
     /// Whether the table has this place with at least that much.
     fn allowed(&self, d: f64, depth: f64) -> bool {
@@ -505,8 +513,11 @@ impl<'a> Ride<'a> {
                 let level = before.iter().filter(|p| (p[1] - r[1]).abs() < LEVEL);
                 let Some(old) = level.min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())) else { continue };
                 let off = (old[0] - r[0]).abs();
+                // The cuts are 4 cm apart, in which a road that crosses at a slant moves over. Such
+                // a road is far away, so more is allowed there.
+                let slant = 0.002 * r[0].abs();
                 // A road that forks here starts beside a rail which itself runs on.
-                if off > 0.015 && off < 0.5 && !here.iter().any(|o| o != r && (o[0] - old[0]).abs() < 0.015) {
+                if off > 0.015 + slant && off < 0.5 && !here.iter().any(|o| o != r && (o[0] - old[0]).abs() < 0.015) {
                     self.out.step += 1;
                     if self.said.insert(format!("step {a:.0} {:.1}", r[0])) {
                         println!("    {a:.0} rails {old:.3?} -> {r:.3?} of {before:.3?} -> {here:.3?}");
@@ -520,7 +531,7 @@ impl<'a> Ride<'a> {
                 xs.sort_by(f64::total_cmp);
                 for pair in xs.windows(2) {
                     let gap = pair[1] - pair[0];
-                    if gap <= 0.03 || gap >= 3.5 {
+                    if gap <= 0.03 || gap >= 3.5 || pair.iter().any(|x| self.on_spur(d, *x)) {
                         continue;
                     }
                     // A turnout keeps changing its distance.
@@ -652,10 +663,6 @@ const KNOWN: &[(&str, f64, f64, f64)] = &[
     // 계통, 방향, gap, bare
     ("K1", 1., 6., 0.),
     ("K1", -1., 7., 0.),
-    ("K1D", 1., 1689., 0.),
-    ("K1D", -1., 1692., 0.),
-    ("K1S", 1., 2038., 0.),
-    ("K1S", -1., 2104.5, 0.),
 ];
 /// 회기와 상봉의 승강장 끝이 옆 선로에 조금 들어온 자리. 허용 0.3 m 안이라 봐준다.
 /// 계통, 방향, 앞서 지난 역, 역에서 어디부터 어디까지, 깊이
@@ -667,7 +674,7 @@ const TIGHT: &[Tight] = &[
     ("Kf", -1., "회기", [49., 115.], 0.24),
 ];
 const HELD: &[&str] = &[
-    "K1G", "K2D", "K3", "K5", "K5M", "K6", "K8", "K9", "K9X", "Ka", "Kb", "KcD", "KcN", "Kd", "Ke", "Kf", "Kg", "Kh", "Ki", "Kk", "Km",
+    "K1G", "K2D", "K3", "K4", "K5", "K5M", "K6", "K8", "K9", "K9X", "Ka", "Kb", "KcD", "KcN", "Kd", "Ke", "Kf", "Kg", "Kh", "Ki", "Kk", "Km",
     "Ko", "KoS",
 ];
 
@@ -681,6 +688,11 @@ fn measure(key: &str) {
         ride.track();
         ride.stations();
         println!("{key} {dir} {:.2?}", ride.out);
+        // 묶음이 끝나기 전에도 볼 수 있게, 시험이 붙잡아 두는 출력과 따로 바로 적는다.
+        let runs: Vec<String> = ride.runs.0.iter().filter(|r| r.kind.contains("hit") || r.kind.contains("gap") || r.kind == "bare").map(|r| {
+            format!("\n  {} {} {:+.0} m, 크기 {:.2}", r.kind, c.before(r.from).stop.name, r.from - c.before(r.from).d, r.size)
+        }).collect();
+        let _ = writeln!(std::io::stderr(), "{key} {dir}: own hit {:.2} m, own gap {:.1} m, {:.2?}{}", ride.own_hit, ride.own_gap, ride.out, runs.concat());
         println!("{key} {dir} own road: hit {:.2} m, {:.1} m without a rail", ride.own_hit, ride.own_gap);
         if !ride.paths.is_empty() {
             println!("{key} {dir} intercity trains: hit {:.2} m, {:.0} m without rails", ride.guest_hit, ride.stray);

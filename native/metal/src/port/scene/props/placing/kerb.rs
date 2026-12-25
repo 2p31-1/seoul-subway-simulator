@@ -21,6 +21,7 @@ const MAIN: f64 = 12.;
 /// Called once for each side of a street, after its lamps and trees.
 pub(crate) fn along(b: &Batch, walk: &Side<'_>) {
     local::by_kerb(b, walk, PAVING);
+    surface::walk_lid(b, walk, PAVING);
     // Narrow walks have no room beside the people.
     if walk.footpath || walk.side <= 2. || walk.width >= MAIN || !walk.lamp_at.is_finite() {
         return;

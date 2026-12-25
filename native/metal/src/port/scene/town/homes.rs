@@ -6,7 +6,7 @@ use crate::material::Mat;
 use crate::scene::cityscape::Parking;
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
-use crate::scene::props::{Lod, alley::{self, Alley}};
+use crate::scene::props::{Lod, alley::{self, Alley}, placing};
 use crate::scene::seoul_facades::{SeoulBlock, tree};
 use crate::scene::seoul_landmarks::{pavement, ridge_roof};
 use std::sync::{Arc, LazyLock};
@@ -119,25 +119,27 @@ fn attached(b: &Batch, home: &Home, ground: f64) {
         v3(x + c * u - s * v, ground + y, z + s * u + c * v)
     };
     let id = (rng.next() * 997.) as u32;
+    let mut things = vec![];
     if chance < 0.6 {
-        alley::model(b, at(l * 0.41, 0.1, 0.02), face, id, DETAIL, Alley::Meters);
+        things.push((at(l * 0.41, 0.1, 0.02), face, id, Alley::Meters));
     }
     for floor in 0..js::min(5., (h / 2.8).floor()) as usize {
         if rng.next() < 0.45 {
-            alley::model(b, at(-l * 0.42, 0.9 + floor as f64 * 2.8, 0.02), face, id + floor as u32, DETAIL, Alley::Condenser);
+            things.push((at(-l * 0.42, 0.9 + floor as f64 * 2.8, 0.02), face, id + floor as u32, Alley::Condenser));
         }
     }
     // Pots in a row, or bags put out for collection.
     let pots = rng.next();
     if pots < 0.3 {
         for i in 0..2 + (rng.next() * 3.) as usize {
-            alley::model(b, at(l * 0.2 - i as f64 * 0.74, 0.08, 0.42), face, id + i as u32, DETAIL, Alley::Planter);
+            things.push((at(l * 0.2 - i as f64 * 0.74, 0.08, 0.42), face, id + i as u32, Alley::Planter));
         }
     } else if pots < 0.5 {
         for i in 0..2 {
-            alley::model(b, at(l * 0.12 + i as f64 * 0.46, 0.08, 0.3), face, id + i, DETAIL, Alley::Sack);
+            things.push((at(l * 0.12 + i as f64 * 0.46, 0.08, 0.3), face, id + i, Alley::Sack));
         }
     }
+    placing::at_house(b, at(0., 1.5, 0.3), &things);
 }
 /// A plastic or steel water tank on its stand.
 fn tank(b: &Batch, row: &SeoulBlock, top: f64, rng: &crate::scene::geometry::Random) {
@@ -170,7 +172,7 @@ pub fn fences(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
         }
         let (rise, wide, tone, key) = match kind {
             Fence::Gate => unreachable!(),
-            Fence::Brick => (1.75, 0.2, 0x9c5a44, Mat::BASE),
+            Fence::Brick => (1.75, 0.2, 0x895f50, Mat::BASE),
             Fence::Block => (1.7, 0.17, 0xa9a69c, Mat::CEMENT),
             Fence::Render => (1.8, 0.2, 0xd8cdb8, Mat::BASE),
             Fence::Panel => (2.1, 0.07, 0x9fb0b4, Mat::BASE),

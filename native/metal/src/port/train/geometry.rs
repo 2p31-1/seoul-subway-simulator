@@ -226,7 +226,8 @@ pub struct CoachMesh {
     pub slide: Cell<UV>,
     pub detailed: bool,
     pub distant: bool,
-    reversed: bool,
+    /// Whether this is the last car, which runs turned round.
+    pub reversed: bool,
     /// For the web's subclass that overrides `quad` (`Railcar`): the finish
     /// used instead of the given one.
     pub surface: Cell<Option<fn(Finish) -> Finish>>,

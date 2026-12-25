@@ -177,7 +177,7 @@ pub(super) fn arched_body(k: &RoadKit, distant: bool, paint: i32, rows: &[Row], 
         let a = Slice::hull(pair[0], n);
         let b = Slice::hull(pair[1], n);
         ends(k, a, b, n, paint, None);
-        if axles.iter().all(|[_, r, _]| a.y >= 2. * r + CLEARANCE) {
+        if distant && axles.iter().all(|[_, r, _]| a.y >= 2. * r + CLEARANCE) {
             for s in [-1., 1.] {
                 wall(k, a, b, s, paint);
             }
@@ -242,6 +242,12 @@ fn arches(k: &RoadKit, a: Slice, b: Slice, paint: i32, distant: bool, axles: &[A
             let (mut z0, mut z1) = (tail0, tail1);
             for &[z, r, inner] in axles {
                 if lo >= 2. * r + CLEARANCE - 1e-6 {
+                    // Divided over the axle all the way up. Strips of other
+                    // lengths would bow at other points and gape.
+                    if !distant {
+                        quad(k, paint, [p(z0), p(z), q(z), q(z1)], normal);
+                        (z0, z1) = (z, z);
+                    }
                     continue;
                 }
                 let (u, v) = (opening(r, lo), opening(r, hi));
