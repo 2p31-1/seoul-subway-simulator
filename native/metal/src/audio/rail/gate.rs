@@ -67,7 +67,7 @@ impl Gates {
             self.low += top * (random(&mut self.seed) - self.low);
             self.under += bottom * (self.low - self.under);
             let part = unit((t - from) / way);
-            let mut x = ROLL * sin(0.5 * part) * (self.low - self.under);
+            let mut x = if part < 1. { ROLL * sin(0.5 * part) * (self.low - self.under) } else { 0. };
             let met = since(from + way - 0.1);
             if (0. ..0.5).contains(&met) {
                 let edge = unit(met / 0.002);
