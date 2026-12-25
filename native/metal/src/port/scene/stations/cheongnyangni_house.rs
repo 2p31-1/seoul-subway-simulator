@@ -31,34 +31,39 @@ const TRELLIS: u32 = 0xdedfdb;
 
 /// `t` runs north along the deck, `w` east across it (the deck lies at `w` < 0), and `y`
 /// is the height above the rail.
-struct Plan<'a> {
-    b: &'a Batch,
-    rail: f64,
-    yaw: f64,
+pub(super) struct Plan<'a> {
+    pub b: &'a Batch,
+    pub corner: [f64; 2],
+    pub north: [f64; 2],
+    pub rail: f64,
+    pub yaw: f64,
 }
-type Spot = [f64; 3];
+pub(super) type Spot = [f64; 3];
 #[allow(clippy::too_many_arguments)]
 impl Plan<'_> {
-    fn at(&self, [t, w, y]: Spot) -> Vector3 {
-        let [nx, nz] = NORTH;
-        v3(CORNER[0] + nx * t - nz * w, self.rail + y, CORNER[1] + nz * t + nx * w)
+    pub fn new(b: &Batch, rail: f64, corner: [f64; 2], north: [f64; 2]) -> Plan<'_> {
+        Plan { b, corner, north, rail, yaw: js::atan2(north[0], north[1]) }
+    }
+    pub fn at(&self, [t, w, y]: Spot) -> Vector3 {
+        let ([nx, nz], [x, z]) = (self.north, self.corner);
+        v3(x + nx * t - nz * w, self.rail + y, z + nz * t + nx * w)
     }
     /// A block from corner to corner.
-    fn block(&self, key: Mat, [t, u]: [f64; 2], [w, x]: [f64; 2], [y, h]: [f64; 2], color: u32) {
+    pub fn block(&self, key: Mat, [t, u]: [f64; 2], [w, x]: [f64; 2], [y, h]: [f64; 2], color: u32) {
         let o = self.at([(t + u) / 2., (w + x) / 2., (y + h) / 2.]);
         self.b.block(key, o.x, o.y, o.z, js::abs(x - w), js::abs(h - y), js::abs(u - t), color, self.yaw);
     }
     /// Seen from either side.
-    fn sheet(&self, key: Mat, p: [Spot; 4], color: u32) {
+    pub fn sheet(&self, key: Mat, p: [Spot; 4], color: u32) {
         let [a, b, c, d] = p.map(|p| self.at(p));
         self.b.quad(key, a, b, c, d, color, 2.);
         self.b.quad(key, d, c, b, a, color, 2.);
     }
-    fn rod(&self, p: Spot, q: Spot, r: f64, color: u32) {
+    pub fn rod(&self, p: Spot, q: Spot, r: f64, color: u32) {
         self.b.rod(Mat::PAINT, self.at(p), self.at(q), r, color, 2. * r);
     }
     /// A convex slab with the given outline.
-    fn slab(&self, key: Mat, outline: &[[f64; 2]], [low, high]: [f64; 2], top: u32, side: u32) {
+    pub fn slab(&self, key: Mat, outline: &[[f64; 2]], [low, high]: [f64; 2], top: u32, side: u32) {
         let n = outline.len();
         for i in 1..n - 1 {
             let fan = |y: f64| [outline[0], outline[i], outline[i + 1], outline[i + 1]].map(|[t, w]| [t, w, y]);
@@ -68,7 +73,7 @@ impl Plan<'_> {
         self.wall(key, outline, [low, high], side, true);
     }
     /// Upright walls along a line, or right round.
-    fn wall(&self, key: Mat, line: &[[f64; 2]], [low, high]: [f64; 2], color: u32, round: bool) {
+    pub fn wall(&self, key: Mat, line: &[[f64; 2]], [low, high]: [f64; 2], color: u32, round: bool) {
         let n = line.len();
         for i in 0..if round { n } else { n - 1 } {
             let ([t, w], [u, x]) = (line[i], line[(i + 1) % n]);
@@ -76,7 +81,7 @@ impl Plan<'_> {
         }
     }
     /// A curtain wall on a face across (`true`) or along the deck: bars over a pane.
-    fn curtain(&self, across: bool, face: f64, [a, z]: [f64; 2], [low, high]: [f64; 2], pane: u32, [pitch, storey]: [f64; 2]) {
+    pub fn curtain(&self, across: bool, face: f64, [a, z]: [f64; 2], [low, high]: [f64; 2], pane: u32, [pitch, storey]: [f64; 2]) {
         let put = |key: Mat, [p, q]: [f64; 2], [y, h]: [f64; 2], out: f64, color: u32| {
             let deep = [face - out, face + out];
             if across { self.block(key, deep, [p, q], [y, h], color) } else { self.block(key, [p, q], deep, [y, h], color) }
@@ -100,7 +105,7 @@ pub fn cheongnyangni_house(b: &Batch, st: &Platform, sign: Mat) {
     if !b.course.line.shared {
         return;
     }
-    let s = &Plan { b, rail: b.course.frame(st.d).y, yaw: js::atan2(NORTH[0], NORTH[1]) };
+    let s = &Plan::new(b, b.course.frame(st.d).y, CORNER, NORTH);
     deck(s);
     garden(s);
     station(s, sign);
