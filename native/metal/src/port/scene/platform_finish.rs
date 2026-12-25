@@ -453,17 +453,18 @@ pub fn orange_pads(route: &str, id: &str) -> bool {
     match route {
         "Kh" => true,
         "Kg" => id == "D19",
-        "Kd" => matches!(id[1..].parse(), Ok(209 | 210 | 248..=250 | 252 | 257 | 259..=267)),
+        "Kd" => matches!(id[1..].parse(), Ok(209 | 210 | 248..=252 | 254 | 257..=267)),
         // Rebuilt with the screen doors (#18516, #24865, #42792, #18775).
-        "K4" => matches!(id, "446" | "450" | "455"),
+        "K4" => matches!(id, "446" | "450" | "452" | "455" | "456"),
         _ => false,
     }
 }
 /// Surface platforms of Line 4 that keep the line along the edge and lay red
 /// studs with dark arrows across each doorway (#19357, #6583, #19358, #38612, #18773,
-/// and door 3-4 of Hanyang University at Ansan).
+/// #951, #294, #6692). At Hanyang University at Ansan the edge of the Suin line
+/// has short pads, and so has track 1 of Ansan, which is not told apart here.
 pub fn red_doorways(route: &str, id: &str) -> bool {
-    matches!((route, id), ("K4", "444" | "445" | "447" | "448" | "449" | "451") | ("Kd", "K251" | "K253"))
+    matches!((route, id), ("K4", "444" | "445" | "447" | "448" | "449" | "451" | "453" | "454") | ("Kd", "K253" | "K255" | "K256"))
 }
 /// Gyeonggang open platforms use the same slab benches in a redder varnish.
 pub fn slab_route(route: &str) -> bool {
