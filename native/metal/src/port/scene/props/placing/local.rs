@@ -12,6 +12,7 @@ mod hoegi;
 mod ichon;
 mod jungnang;
 mod mangu;
+mod oksu;
 mod sangbong;
 mod sindorim;
 mod wangsimni;
@@ -41,6 +42,7 @@ static RULES: &[Rule] = &[
     ichon::RULE,
     jungnang::RULE,
     mangu::RULE,
+    oksu::RULE,
     sangbong::RULE,
     sindorim::RULE,
     wangsimni::RULE,

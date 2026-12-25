@@ -90,3 +90,22 @@ fn street_props_at_yongsan() {
 fn street_props_at_ichon() {
     heaps_around("Kc", &["이촌", "상봉", "망우", "중랑"]);
 }
+#[test]
+fn heaps_stay_off_the_roads_on_line_one() {
+    heaps_around("K1", &["신길", "외대앞", "제물포", "월계"]);
+}
+#[test]
+fn heaps_stay_off_the_roads_south_of_guro() {
+    heaps_around("K1S", &["독산", "의왕"]);
+}
+#[test]
+fn heaps_stay_off_the_roads_on_lines_three_and_four() {
+    heaps_around("K3", &["옥수", "원당"]);
+    heaps_around("K4", &["불암산", "상계", "상록수"]);
+}
+#[test]
+fn heaps_stay_off_the_roads_on_line_two() {
+    heaps_around("K2", &["뚝섬", "대림", "당산"]);
+    heaps_around("K2S", &["용답"]);
+    heaps_around("Kc", &["응봉"]);
+}

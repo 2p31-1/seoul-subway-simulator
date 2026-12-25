@@ -74,7 +74,7 @@ enum Left {
 /// The shares of the poles are estimates.
 const LEFT: [(Left, f64); 5] = [(Left::Clothes, 0.02), (Left::Scooter, 0.12), (Left::Bicycle, 0.1), (Left::Pots, 0.12), (Left::Boxes, 0.1)];
 /// Stations with streets of houses in the photographs.
-const HOMES: [&str; 4] = ["상봉", "망우", "중랑", "회기"];
+const HOMES: [&str; 5] = ["상봉", "망우", "중랑", "회기", "불암산"];
 
 type Free<'a> = &'a dyn Fn(f64, [f64; 2]) -> bool;
 fn left(b: &Batch, seed: u32, site: &Site, heap: Option<f64>, free: Free<'_>, put: &dyn Fn(f64) -> (Vector3, f64)) {
