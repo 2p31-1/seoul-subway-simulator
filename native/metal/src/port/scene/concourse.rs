@@ -12,6 +12,7 @@ use super::korean_signs::{is_korail, station_font};
 use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft, floor_finish};
 use super::signs::{Sheet, Signs};
 use super::stations::globe_lamp::globe;
+use super::stations::hall_decks;
 use super::stations::hall_garden::{Garden, hall_garden};
 use super::stations::hall_fittings::{Overhead, hall_fittings};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
@@ -2306,7 +2307,14 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     };
     // The barrel needs earth above it, and leaves the columns alone.
     let vaulted = js::min(paint.arch.unwrap_or(0.), hall.spare().unwrap_or(9.) - 0.3);
-    let arch = (tall == 0. && vaulted > 0.6).then(|| [left + off + girth + 0.35, right - off - girth - 0.35]);
+    let canopy = hall_decks::canopy(code, id).filter(|_| tall == 0.);
+    let arch = (tall == 0. && (vaulted > 0.6 || canopy.is_some())).then(|| [left + off + girth + 0.35, right - off - girth - 0.35]);
+    let nave = [canopy.map_or_else(|| hall.loft(), |c| c.from(a, gate)), z - 2.4];
+    // The hangers of the boards go on to the slats.
+    let roof = |d: f64, x: f64| match (canopy, arch) {
+        (Some(c), Some(span)) if d > nave[0] && d < nave[1] => roof(d, x) + c.over(span, x),
+        _ => roof(d, x),
+    };
     // Suspended panels, cross tubes in rows.
     let rim = shades.ceiling.unwrap_or_else(|| hall_ceiling(code, dress.ceiling));
     let lid = pale(rim);
@@ -2327,6 +2335,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         u_line_floor(b, hall, shades.inlay.unwrap_or(0x77756f));
     }
     let slats = if tall == 0. { slat_hall(code, id) } else { None };
+    let deck = hall_decks::deck(code, id).filter(|_| tall == 0.);
     // Hoops and the disc hang below a whole ceiling.
     let recess = matches!(paint.crown, Some(Crown::Louver | Crown::Halo | Crown::Well | Crown::Eye));
     match &crown {
@@ -2354,12 +2363,24 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         }
         _ if arch.is_some() => {
             let [l, r] = arch.unwrap();
-            let (u, v) = (hall.loft(), z - 2.4);
+            let [u, v] = nave;
             panels(a, u, left, right, top);
             panels(v, z, left, right, top);
             panels(u, v, left, l, top);
             panels(u, v, r, right, top);
-            barrel(b, [u, v], [l, r], top, vaulted, lid);
+            match canopy {
+                Some(canopy) => canopy.draw(b, nave, [l, r], top, lid, 2.2 * roof_light),
+                None => barrel(b, nave, [l, r], top, vaulted, lid),
+            }
+        }
+        _ if deck.is_some() => {
+            hall_decks::fields(deck.unwrap(), &room, &|[u, v], [l, r], tint, boss| {
+                let (key, pitch) = if boss { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
+                b.sweep_with(key, u, v, &[P(l, top), P(r, top)], pale(tint), pitch, 1.5, Sweep { lum: Some(&bright), uv_origin: a, ..Sweep::default() });
+            });
+            if deck == Some(hall_decks::Deck::Bands) {
+                hall_decks::bands(b, &room);
+            }
         }
         _ => {
             panels(edge, js::min(loft, sky), left, right, top);
@@ -2403,6 +2424,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         Some(Box::new(|_, _| true))
     } else if let Some(vault) = ribbed {
         Some(Box::new(move |d, x| vault.covers(d, x, 0.75)))
+    } else if let Some(deck) = deck {
+        Some(Box::new(hall_decks::dark(deck, &room)))
     } else if over == Some(Roof::Spread) {
         Some(Box::new(move |d, x| !line1_roofs::clear_of_beams(gate, [left + off, right - off], BAY, d, x)))
     } else {
@@ -2452,7 +2475,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             if above_coves(code, id, x, left, right) || dark.as_ref().is_some_and(|dark| dark(d, x)) || flush.as_ref().is_some_and(|flush| in_uline_oval(flush, d, x)) {
                 continue;
             }
-            if arch.is_some_and(|[l, r]| d > hall.loft() - 0.4 && d < z - 2. && x > l - 0.7 && x < r + 0.7) {
+            if arch.is_some_and(|[l, r]| d > nave[0] - 0.4 && d < z - 2. && x > l - 0.7 && x < r + 0.7) {
                 continue;
             }
             // Swept, as a box would drop a shadow on the floor below.
