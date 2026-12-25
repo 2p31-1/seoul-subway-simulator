@@ -362,7 +362,7 @@ fn lay(b: &Batch, i: usize, a: f64, z: f64) {
         for t in js::upto(js::ceil(a / 0.625) * 0.625, z, 0.625) {
             let beside = PARENT[i].map_or(9., |p| road(p, t) - x(t));
             let shared = if beside.abs() < 2.47 { beside } else { 0. };
-            b.box_(Mat::SLEEPER, t, x(t) + shared / 2., -0.212 - 0.004 * (i % 3) as f64, 2.47 + shared.abs(), 0.124, 0.248, shade(0x8a857c, dusk(t)));
+            b.box_(Mat::SLEEPER, t, x(t) + shared / 2., -0.24 - 0.004 * (i % 3) as f64, 2.47 + shared.abs(), 0.18, 0.26, shade(0x8c857a, dusk(t)));
             for q in [-gauge, gauge] {
                 b.box_(Mat::STEEL, t, x(t) + q, -0.144, 0.266, 0.018, 0.151, shade(0x50382b, dusk(t)));
             }

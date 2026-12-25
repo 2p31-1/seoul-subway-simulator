@@ -6,7 +6,7 @@ use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Instance, Model, Range, Reach};
-use crate::texture::{Filter, Format, Texture};
+use crate::texture::Texture;
 use std::cell::OnceCell;
 use std::sync::{Arc, LazyLock};
 
@@ -304,123 +304,26 @@ impl Layer {
     }
 }
 
-/// Edge of the square `ballast_texels` in pixels.
-const BALLAST_SIZE: usize = 512;
-// Seamless crushed stone. The nearest two jittered cell centres describe
-// an angular grain and its joints. All lengths below are in texture pixels.
-/// RGBA colour (sRGB) and normal map, row by row.
-pub fn ballast_texels() -> [Vec<u8>; 2] {
-    const SIZE: usize = BALLAST_SIZE;
-    const GRID: i32 = 32;
-    let pitch = SIZE as f64 / GRID as f64;
-    let seed = random(7361.);
-    struct Cell {
-        x: f64,
-        y: f64,
-        tone: f64,
-        rust: f64,
-        angle: f64,
-    }
-    let cells: Vec<Cell> = (0..GRID * GRID)
-        .map(|_| Cell {
-            x: seed.next(),
-            y: seed.next(),
-            tone: 83. + seed.next() * 63. + seed.next() * 37.,
-            rust: js::pow(seed.next(), 6.),
-            angle: seed.next() * 6.28,
-        })
-        .collect();
-    // Drawn by lot in the order of the pixels, so that the rows can be
-    // worked out side by side.
-    let grain: Vec<f64> = (0..SIZE * SIZE).map(|_| seed.next()).collect();
-    let mut pixels = vec![0u8; SIZE * SIZE * 4];
-    let mut normals = vec![0u8; SIZE * SIZE * 4];
-    // Uint8Array truncates; nothing here is negative.
-    let byte = |v: f64| js::to_int32(v) as u8;
-    let cells = &cells;
-    let row = |y: usize, pixels: &mut [u8], normals: &mut [u8], grain: &[f64]| {
-        for x in 0..SIZE {
-            let (a, b) = (x as f64 / pitch, y as f64 / pitch);
-            let i = x * 4;
-            let (mut closest, mut next) = (f64::INFINITY, f64::INFINITY);
-            let (mut c, mut dx, mut dy) = (&cells[0], 0., 0.);
-            let (row, column) = (b.floor() as i32 - 1, a.floor() as i32 - 1);
-            for r in (row..).take_while(|r| *r as f64 <= b + 1.) {
-                for q in (column..).take_while(|q| *q as f64 <= a + 1.) {
-                    let point = &cells[(((r + GRID) % GRID) * GRID + (q + GRID) % GRID) as usize];
-                    let (u, v) = (a - q as f64 - point.x, b - r as f64 - point.y);
-                    let rr = u * u + v * v;
-                    if rr < closest {
-                        next = closest;
-                        closest = rr;
-                        (c, dx, dy) = (point, u, v);
-                    } else if rr < next {
-                        next = rr;
-                    }
-                }
-            }
-            let edge = js::min(1., (next - closest) * 5.);
-            let facet = ((js::atan2(dy, dx) + c.angle) * 0.83).floor() / 0.83 - c.angle;
-            let (nx, ny) = (js::cos(facet), js::sin(facet));
-            let shade = (c.tone + (grain[x] - 0.5) * 43.) * (1. + 0.13 * ny - 0.08 * nx) * (0.55 + 0.45 * edge);
-            pixels[i] = byte(js::min(255., shade * (1. + c.rust * 0.19)));
-            pixels[i + 1] = byte(js::min(255., shade * (0.98 - c.rust * 0.13)));
-            pixels[i + 2] = byte(js::min(255., shade * (0.98 - c.rust * 0.3)));
-            normals[i] = byte(128. + nx * 68.);
-            normals[i + 1] = byte(128. + ny * 68.);
-            normals[i + 2] = 228;
-            normals[i + 3] = 255;
-            pixels[i + 3] = 255;
-        }
-    };
-    // Plain threads: a thread of a shared pool could pick up work that waits
-    // for this very texture.
-    const BAND: usize = SIZE / 8;
-    std::thread::scope(|s| {
-        let bands = pixels.chunks_mut(BAND * SIZE * 4).zip(normals.chunks_mut(BAND * SIZE * 4));
-        for (k, ((pixels, normals), grain)) in bands.zip(grain.chunks(BAND * SIZE)).enumerate() {
-            let row = &row;
-            s.spawn(move || {
-                let rows = pixels.chunks_mut(SIZE * 4).zip(normals.chunks_mut(SIZE * 4));
-                for (y, ((pixels, normals), grain)) in rows.zip(grain.chunks(SIZE)).enumerate() {
-                    row(k * BAND + y, pixels, normals, grain);
-                }
-            });
-        }
-    });
-    [pixels, normals]
-}
 pub(super) const BALLAST: Mat = mat("ballast");
-/// Worked out once, whichever thread or scene asks first.
-static CRUSHED_STONE: LazyLock<Material> = LazyLock::new(|| {
-    let [map, normal_map] = ballast_texels().map(|bytes| Texture {
-        min: Filter::LinearMipLinear,
-        mag: Filter::Linear,
-        mipmaps: true,
-        anisotropy: 8.,
-        ..Texture::pixels(bytes, BALLAST_SIZE as u32, BALLAST_SIZE as u32, Format::Rgba8).repeating()
-    });
-    Material {
-        map: Some(Arc::new(Texture { srgb: true, ..map })),
-        normal_map: Some(Arc::new(normal_map)),
-        roughness: 0.94,
-        ..Material::standard()
-    }
-});
+/// 선로 사이와 구내의 넓은 자갈 바닥. 본선과 같은 사진을 쓴다. 부르는 쪽은 무늬 한 장을 1.5~1.8 m로 깔므로
+/// 사진을 늘려 돌의 크기를 맞춘다. 3/8이라야 무늬를 마흔 장마다 새로 세는 곳에서 이어진다.
 pub fn ballast(kit: &Surfaces) -> Mat {
     if !kit.has(BALLAST) {
-        kit.set("ballast", CRUSHED_STONE.clone());
+        let wide = |t: Option<Arc<Texture>>| t.map(|t| Arc::new(Texture { repeat: v2(0.375, 0.375), ..t.copy() }));
+        let stone = gravel();
+        // 부르는 쪽의 색은 본선의 `BED_TONE`보다 밝다. 그만큼 어둡게 한다.
+        let color = Color::of(0xe0e0e0);
+        kit.set("ballast", Material { map: wide(stone.map.clone()), normal_map: wide(stone.normal_map.clone()), color, ..stone });
     }
     BALLAST
 }
 
-/// The bed of a side track: a unit box laid along its rails. The stone of the
-/// main track, in metres of the map so that it neither stretches with the box
-/// nor breaks where two of them meet.
+/// 옆 선로의 노반. 선로를 따라 늘인 상자다. 본선과 같은 자갈 사진을 지도의 미터로 깔아, 돌의
+/// 크기가 본선과 같고 상자가 맞닿는 곳에서 무늬가 끊기지 않는다.
 pub fn yard_stone(kit: &Surfaces) -> Mat {
     const YARD: Mat = mat("yard-ballast");
     if !kit.has(YARD) {
-        kit.set("yard-ballast", CRUSHED_STONE.clone().with_program(Program("seoul-yard-ballast"), vec![]));
+        kit.set("yard-ballast", gravel().with_program(Program("seoul-yard-ballast"), vec![]));
     }
     YARD
 }
@@ -441,20 +344,23 @@ const BED_PROFILE: [ProfilePoint; 19] = [
 const WEATHER_PERIOD: f64 = 166. * TIE_PITCH;
 const TILE: f64 = WEATHER_PERIOD / 25.;
 const TRACK_BALLAST: Mat = mat("track-ballast");
+/// 본선의 자갈 사진. 한 장이 `TILE`만 한 땅이다.
+fn gravel() -> Material {
+    let texture = |label: &str, anisotropy: f64, srgb: bool| {
+        let file = Texture::file(&format!("materials/gravel_floor_02_{label}.jpg")).repeating();
+        Some(Arc::new(Texture { anisotropy, srgb, ..file }))
+    };
+    Material {
+        map: texture("Diffuse", 8., true),
+        normal_map: texture("nor_gl", 4., false),
+        normal_scale: v2(0.96, 0.96),
+        roughness: 0.94,
+        ..Material::standard()
+    }
+}
 fn track_stone(kit: &Surfaces) -> Mat {
     if !kit.has(TRACK_BALLAST) {
-        let texture = |label: &str, anisotropy: f64, srgb: bool| {
-            let file = Texture::file(&format!("materials/gravel_floor_02_{label}.jpg")).repeating();
-            Some(Arc::new(Texture { anisotropy, srgb, ..file }))
-        };
-        let material = Material {
-            map: texture("Diffuse", 8., true),
-            normal_map: texture("nor_gl", 4., false),
-            normal_scale: v2(0.96, 0.96),
-            roughness: 0.94,
-            ..Material::standard()
-        };
-        kit.set("track-ballast", material);
+        kit.set("track-ballast", gravel());
         // The bed, its stains and the shadows of the sleepers are worked
         // out in the shader of the copy with vertex colours.
         kit.edit(TRACK_BALLAST, true, |m| m.program = Some(Program("seoul-ballast")));
@@ -602,13 +508,15 @@ impl Road {
         layer.model
     }
 }
+/// 본선 노반의 색. 자갈 사진에 곱한다.
+pub const BED_TONE: u32 = 0xa99f92;
 /// The swept bed under one road. Returns how pale its stone is.
 fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64) -> f64 {
     let origin = (a / WEATHER_PERIOD).floor() * WEATHER_PERIOD;
     let pale = pale_stone(&b.course, (a + z) / 2.);
     // The Gyeongin four-track section (vVKWyFbRGKY, 2155–2405 s) has a
     // common dusty grey-brown fill. Reserve lighter stone for the north.
-    let tone = *Color::of(0xa99f92).lerp(Color::of(0xc3bfb8), pale);
+    let tone = *Color::of(BED_TONE).lerp(Color::of(0xc3bfb8), pale);
     let profile = if js::truthy(pale) {
         BED_PROFILE.map(|[x, y, k]| [x, y, k * (1. + pale * (0.08 + 0.30 * smoothstep(x.abs(), 0.87, 1.31)))])
     } else {

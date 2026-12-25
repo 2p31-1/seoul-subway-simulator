@@ -372,7 +372,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
         for s in [-1., 1.] {
             let q = g * s;
             b.sweep_with(
-                Mat::STEEL,
+                Mat::RAIL_WEB,
                 lo,
                 hi,
                 &[
@@ -385,17 +385,17 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
                     P(q + 0.014, -0.117),
                     P(q + 0.071, -0.156),
                 ],
-                0x78523d,
+                0x724c36,
                 1.,
                 1.7,
                 Sweep { shift: Some(&axis), ..Default::default() },
             );
             b.sweep_with(
-                Mat::STEEL,
+                Mat::CHROME,
                 lo,
                 hi,
                 &[P(q - 0.034, -0.031), P(q - 0.033, 0.), P(q + 0.033, 0.), P(q + 0.034, -0.031)],
-                0xb59c84,
+                0xd7c9b5,
                 1.,
                 1.7,
                 Sweep { shift: Some(&axis), ..Default::default() },
@@ -427,17 +427,17 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
                         Mat::SLEEPER,
                         d,
                         x + js::sign(delta) * 1.205 - delta * 0.5,
-                        -0.227,
+                        -0.247,
                         js::abs(delta),
-                        0.14,
-                        0.23,
-                        0x8c7f70,
+                        0.18,
+                        0.26,
+                        0x8c857a,
                     );
                 }
                 continue;
             }
             let yaw = -js::atan((axis(d + 0.3) - axis(d - 0.3)) / 0.6);
-            b.box_r(Mat::SLEEPER, d, x, -0.224, 2.41, 0.134, 0.234, if j % 9. == 0. { 0x807164 } else { 0x9d8e80 }, yaw, 0., 0.);
+            b.box_r(Mat::SLEEPER, d, x, -0.247, 2.47, 0.18, 0.26, 0x8c857a, yaw, 0., 0.);
         }
         let tip = if c.dir == 1. { end } else { start };
         if stop && a <= tip && tip < z {

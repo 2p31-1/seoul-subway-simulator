@@ -52,6 +52,7 @@ use super::passages::Passages;
 use super::person::{Controls, Terrain};
 use super::solids::Shell;
 use super::gyeongwon_river::CrossingMotion;
+use super::points::{self, TongueMotion};
 use super::land::{Land, Surface};
 use super::materials::{LightMode, lighting_mode};
 use super::riverbus::RiverBus;
@@ -96,6 +97,7 @@ struct Track {
     shown: Shown,
     lamps: Option<Lamps>,
     crossing: Option<CrossingMotion>,
+    tongues: Option<TongueMotion>,
 }
 struct Stop {
     station: Box<Station>,
@@ -651,9 +653,9 @@ impl RailWorld {
     }
     fn accept(&mut self, key: Key, piece: Piece, sink: &mut dyn SceneSink) {
         match (key, piece) {
-            (Key::Section(i), Piece::Section(Section { model, lamps, crossing })) => {
+            (Key::Section(i), Piece::Section(Section { model, lamps, crossing, tongues })) => {
                 self.air.2.section(i, Some(&model));
-                if let Some(old) = self.track.insert(i, Track { shown: Shown::new(model, sink), lamps, crossing }) {
+                if let Some(old) = self.track.insert(i, Track { shown: Shown::new(model, sink), lamps, crossing, tongues }) {
                     old.shown.remove(&self.kit, sink);
                 }
             }
@@ -855,6 +857,8 @@ impl RailWorld {
         }
         self.boards.take_discarded();
         let signals = state::signals(sim, &self.estimates);
+        let cars = if self.track.values().any(|t| t.tongues.is_some()) { self.others.cars() } else { vec![] };
+        let trains = points::Trains { position: sim.position, half: c.half_train, signals: sim.signals.as_ref(), time: signals.service_time, cars: &cars };
         for track in self.track.values_mut() {
             if let Some(lamps) = &mut track.lamps
                 && let Some(range) = lamps.update(&signals)
@@ -863,6 +867,9 @@ impl RailWorld {
             }
             if let Some(crossing) = &mut track.crossing {
                 crossing.update(crossings[crossing.site], track.shown.id, sink);
+            }
+            if let Some(tongues) = &mut track.tongues {
+                tongues.update(&trains, track.shown.id, sink);
             }
         }
     }

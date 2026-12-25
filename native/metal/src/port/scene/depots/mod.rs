@@ -3,7 +3,6 @@
 pub mod car;
 pub mod fence;
 pub mod hall;
-pub mod third_rail;
 
 use super::derailment::Embankment;
 use super::geometry::Batch;

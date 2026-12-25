@@ -591,7 +591,7 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
     );
     for q in [-g, g] {
         b.sweep_with(
-            Mat::GRIME,
+            Mat::RAIL_WEB,
             from,
             to,
             &[
@@ -602,7 +602,7 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
                 P(q + 0.014, -0.14),
                 P(q + 0.067, -0.163),
             ],
-            0x6e4632,
+            0x724c36,
             1.,
             1.25,
             Sweep { shift: Some(&x), height: Some(&height), ..Sweep::default() },
@@ -612,7 +612,7 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
             from,
             to,
             &[P(q - 0.034, -0.019), P(q - 0.0335, 0.), P(q + 0.0335, 0.), P(q + 0.034, -0.019)],
-            if old { 0x988472 } else { 0xcac8bb },
+            if old { 0x988472 } else { 0xd7c9b5 },
             1.,
             1.25,
             Sweep { shift: Some(&x), height: Some(&height), ..Sweep::default() },
@@ -628,11 +628,11 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
             Mat::SLEEPER,
             d,
             dx,
-            -0.215 - depth(d),
-            2.41,
-            0.121,
-            0.23,
-            if old { if i % 5. == 0. { 0x7d7165 } else { 0x928477 } } else { 0x9b9489 },
+            -0.2445 - depth(d),
+            2.47,
+            0.18,
+            0.26,
+            if old { if i % 5. == 0. { 0x7d7165 } else { 0x928477 } } else { 0x8c857a },
             -yaw,
             0.,
             0.,

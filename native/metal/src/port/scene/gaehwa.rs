@@ -565,13 +565,13 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
             }
             for k in [-1., 1.] {
                 strip(b, DEPOT_BALLAST, side(0., k * 1.756, -0.49), side(1., k * 1.756, -0.49), 0.664, 0.13, 0xa99c88, k * 0.68);
-                slab(Mat::STEEL, k * 0.751, -0.089, 0.082, 0.156, 0x744f36);
-                slab(Mat::CHROME, k * 0.751, -0.014, 0.069, 0.029, 0xccccbf);
+                slab(Mat::RAIL_WEB, k * 0.751, -0.089, 0.082, 0.156, 0x724c36);
+                slab(Mat::CHROME, k * 0.751, -0.014, 0.069, 0.029, 0xd7c9b5);
             }
             let count = js::ceil(d / (if near { 0.69 } else { 1.24 }));
             for j in js::range(0., count) {
                 let p = (j + 0.5) / count;
-                strip(b, Mat::SLEEPER, side(p, -1.15, -0.222), side(p, 1.15, -0.222), 0.23, 0.137, 0x928d83, 0.);
+                strip(b, Mat::SLEEPER, side(p, -1.15, -0.244), side(p, 1.15, -0.244), 0.26, 0.18, 0x8c857a, 0.);
             }
             // Messenger and contact wire with suspension droppers.
             for h in [4.6, 5.58] {
@@ -721,7 +721,7 @@ fn scissors(b: &Batch, st: &Platform) {
         let shift = |d: f64| span(d) * (if k < 0. { position(d) } else { 1. - position(d) });
         for x in [-w, w] {
             b.sweep_with(
-                Mat::STEEL,
+                Mat::RAIL_WEB,
                 a + 5.,
                 z - 5.,
                 &[
@@ -732,7 +732,7 @@ fn scissors(b: &Batch, st: &Platform) {
                     P(x + 0.031, -0.09),
                     P(x + 0.061, -0.157),
                 ],
-                0x86563b,
+                0x724c36,
                 1.,
                 0.56,
                 Sweep { shift: Some(&shift), banked: true, ..Default::default() },
@@ -742,7 +742,7 @@ fn scissors(b: &Batch, st: &Platform) {
                 a + 5.,
                 z - 5.,
                 &[P(x - 0.034, -0.02), P(x - 0.033, -0.002), P(x + 0.033, -0.002), P(x + 0.034, -0.02)],
-                0xb5aca0,
+                0xd7c9b5,
                 1.,
                 0.56,
                 Sweep { shift: Some(&shift), banked: true, ..Default::default() },
@@ -789,7 +789,7 @@ fn scissors(b: &Batch, st: &Platform) {
         b.sweep(ballast(&b.kit), from, to, &[P(0.91, -0.292), P(wide / 2., -0.275), P(wide - 0.91, -0.292)], 0xb4a99a, 1.7, 2.);
     }
     for d in js::upto(js::ceil(a / 0.625) * 0.625, z, 0.625) {
-        b.box_(Mat::SLEEPER, d, span(d) / 2., -0.214, span(d) - 2.4, 0.124, 0.248, 0x867e73);
+        b.box_(Mat::SLEEPER, d, span(d) / 2., -0.242, span(d) - 2.4, 0.18, 0.26, 0x8c857a);
     }
 }
 
