@@ -3125,6 +3125,16 @@
 {"id": "pass-gunpo-clear", "route": "K1S", "dir": 1, "station": "군포", "train": "K619", "elapsed": 187, "view": "cab", "note": "군포: K1905이 앞질러 나갈 때", "tags": ["passing", "k1"], "time": "12:00", "trains": true},
 {"id": "pass-gunpo-wait-top", "route": "K1S", "dir": 1, "station": "군포", "train": "K619", "elapsed": 180, "view": "drone", "note": "군포: 위에서 본 두 열차", "tags": ["passing", "k1"], "time": "12:00", "trains": true},
 {"id": "pass-gunpo-by", "route": "K1S", "dir": 1, "station": "군포", "train": "K1905", "elapsed": 0, "offset": -190, "speed": 70, "view": "cab", "note": "군포: 급행에서 본 기다리는 완행 K619", "tags": ["passing", "k1"], "time": "12:00", "trains": true},
-{"id": "pass-gunpo-far", "route": "K1S", "dir": 1, "station": "군포", "train": "K1905", "elapsed": 0, "offset": -420, "speed": 60, "view": "cab", "note": "군포: 급행이 갈림을 지날 때", "tags": ["passing", "k1"], "time": "12:00", "trains": true}
+{"id": "pass-gunpo-far", "route": "K1S", "dir": 1, "station": "군포", "train": "K1905", "elapsed": 0, "offset": -420, "speed": 60, "view": "cab", "note": "군포: 급행이 갈림을 지날 때", "tags": ["passing", "k1"], "time": "12:00", "trains": true},
+{"id": "gtx-lead-seongnam-in-d", "route": "KoS", "dir": 1, "station": "성남", "offset": -300, "speed": 60, "view": "cab", "note": "성남: 곧은 두 본선에서 GTX가 갈라지는 분기기", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-seongnam-out-d", "route": "KoS", "dir": 1, "station": "성남", "offset": 95, "speed": 40, "view": "cab", "note": "성남: 승강장을 나와 본선에 합치는 자리", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-seongnam-in-u", "route": "KoS", "dir": -1, "station": "성남", "offset": -300, "speed": 60, "view": "cab", "note": "성남: 곧은 두 본선에서 GTX가 갈라지는 분기기", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-seongnam-out-u", "route": "KoS", "dir": -1, "station": "성남", "offset": 95, "speed": 40, "view": "cab", "note": "성남: 승강장을 나와 본선에 합치는 자리", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-guseong-in-d", "route": "KoS", "dir": 1, "station": "구성", "offset": -300, "speed": 60, "view": "cab", "note": "구성: 곧은 두 본선에서 GTX가 갈라지는 분기기", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-guseong-out-d", "route": "KoS", "dir": 1, "station": "구성", "offset": 95, "speed": 40, "view": "cab", "note": "구성: 승강장을 나와 본선에 합치는 자리", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-guseong-in-u", "route": "KoS", "dir": -1, "station": "구성", "offset": -300, "speed": 60, "view": "cab", "note": "구성: 곧은 두 본선에서 GTX가 갈라지는 분기기", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-guseong-out-u", "route": "KoS", "dir": -1, "station": "구성", "offset": 95, "speed": 40, "view": "cab", "note": "구성: 승강장을 나와 본선에 합치는 자리", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-dongtan-in-d", "route": "KoS", "dir": 1, "station": "동탄", "offset": -300, "speed": 60, "view": "cab", "note": "동탄: 곧은 두 본선에서 GTX가 갈라지는 분기기", "tags": ["passing", "gtx"], "time": "12:00", "trains": false},
+{"id": "gtx-lead-dongtan-out-u", "route": "KoS", "dir": -1, "station": "동탄", "offset": 95, "speed": 40, "view": "cab", "note": "동탄: 승강장을 나와 본선에 합치는 자리", "tags": ["passing", "gtx"], "time": "12:00", "trains": false}
 ]
 }
