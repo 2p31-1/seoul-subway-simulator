@@ -1,6 +1,7 @@
 //! The stations whose surroundings are dressed, and a quick search for the
-//! nearest of them. Only stations in the open with streets around them are
+//! nearest of them. Only stations with streets around them are
 //! listed. The amounts are estimates from photographs, not counts.
+use super::sites_b::STREETS;
 use super::sites_more::MORE;
 use super::{REACH, Site, Vector3, site_of};
 use crate::js;
@@ -149,9 +150,12 @@ pub(super) static SITES: &[Site] = &[
     // Lanes not seen.
     site_of("정왕", 0.3, 0.6, 0.15, 0.4),
 ];
-/// The stations of both tables.
+/// `false` leaves the 26 stations of `sites_b` bare, should a frame take too long.
+const WITH_STREETS: bool = true;
+
+/// The stations of the three tables.
 pub(super) fn listed() -> impl Iterator<Item = &'static Site> {
-    SITES.iter().chain(MORE)
+    SITES.iter().chain(MORE).chain(STREETS.iter().filter(|_| WITH_STREETS))
 }
 
 type Exit = ([f64; 2], &'static Site);

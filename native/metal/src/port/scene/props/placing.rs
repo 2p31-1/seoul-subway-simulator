@@ -22,6 +22,7 @@ pub(crate) mod platform;
 mod pole;
 mod shop;
 mod sites;
+mod sites_b;
 mod sites_more;
 mod surface;
 mod track;
