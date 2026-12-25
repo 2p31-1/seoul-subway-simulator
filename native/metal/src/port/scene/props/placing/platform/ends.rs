@@ -17,6 +17,8 @@ const PIER: f64 = 0.26;
 /// The middle of the screen doors, from the edge, and their full height.
 const WALL: f64 = 0.18;
 const HIGH: f64 = 2.95;
+/// A railing that stands back is this far from the edge.
+const STRIP: f64 = 0.95;
 
 /// What stands along the edge beyond the pier.
 #[derive(Clone, Copy, PartialEq)]
@@ -25,31 +27,68 @@ enum Rail {
     Bars,
     /// A pane in the same frame.
     Glass,
+    /// The bars stand back from the edge, which is open.
+    Back,
 }
-/// Singil (#41169), Seobinggo (#30445) and Choji (#42788, #18721): the screens
+/// How the screens end.
+struct Shut {
+    rail: Rail,
+    /// From the head of the train to the end of the last pane.
+    panes: f64,
+    /// The length of the service door, 0 without one.
+    door: f64,
+}
+/// Singil (#41169), Geumjeong (#7908, #23570), Seobinggo (#30445) and Choji (#42788, #18721): the screens
 /// end in a service door and a grey pier, and a railing of 1.2 m goes on along
-/// the edge. The trains of six cars at Choji keep their screens as they are.
-fn closing(c: &Course, st: &Platform) -> Option<Rail> {
-    let rail = match (&*c.line.code, &*st.stop.code) {
+/// the edge. So they do on the Gyeongchun Line, seen from the cab: Sinnae
+/// (#52821), Cheonmasan (#52804) and Daeseong-ri (#52802) at the end towards
+/// Chuncheon, Pyeongnae-Hopyeong (#52809), Gapyeong (#52797) and Namchuncheon
+/// (#52782) at the other. The far ends are taken to be alike. The trains of
+/// six cars at Choji keep their screens as they are.
+///
+/// The platforms of the Gyeonggang Line are much longer than its trains. Their
+/// screens go on to the pier near the end, and no door was seen: Samdong (#8594),
+/// Sindundoyechon (#8615) and Icheon (#60891) towards Yeoju, Gyeonggi Gwangju
+/// (#60802) towards Pangyo. The length of the railing is an estimate.
+///
+/// Banwol, from the cab (#8436 and the frame three seconds later), at the end
+/// towards Daeyami: past the pier the edge is open, and the railing goes on
+/// about a metre behind it. Hanyang University at Ansan (#42217): the screens
+/// for the trains of six cars end in the pier without a door in sight, and the
+/// railing goes on along the edge. The other ends are taken to be alike.
+fn closing(c: &Course, st: &Platform) -> Option<Shut> {
+    let long = match (&*c.line.code, &*st.stop.code) {
         _ if bare() => return None,
-        ("K1" | "K1S" | "K1D", "138") | ("Kc", "K112") => Rail::Bars,
-        ("K4", "452") => Rail::Glass,
+        ("Kh", "K412") => 1.4,
+        ("Kh", "K413" | "K416" | "K417") => 3.3,
+        _ => 0.,
+    };
+    if long > 0. {
+        let panes = st.half - c.half_train - PIER - long;
+        return (panes >= PANES).then_some(Shut { rail: Rail::Bars, panes, door: 0. });
+    }
+    let (rail, door) = match (&*c.line.code, &*st.stop.code) {
+        ("K1" | "K1S" | "K1D", "138" | "P149") | ("Kc", "K112") | ("K4", "443") => (Rail::Bars, DOOR),
+        ("Kf" | "KfG", "P122" | "P128" | "P129" | "P131" | "P134" | "P139") => (Rail::Bars, DOOR),
+        ("Kd", "K251") => (Rail::Bars, 0.),
+        ("K4", "447") => (Rail::Back, DOOR),
+        ("K4", "452") => (Rail::Glass, DOOR),
         _ => return None,
     };
-    (st.half >= c.half_train + PANES + DOOR + PIER).then_some(rail)
+    (st.half >= c.half_train + PANES + door + PIER).then_some(Shut { rail, panes: PANES, door })
 }
 /// Where the panes of the screen doors begin and end instead of at the ends of
 /// the platform.
 pub(crate) fn span(c: &Course, st: &Platform) -> Option<[f64; 2]> {
-    closing(c, st)?;
-    Some([-1., 1.].map(|way| c.shift(st.d, way * (c.half_train + PANES))))
+    let shut = closing(c, st)?;
+    Some([-1., 1.].map(|way| c.shift(st.d, way * (c.half_train + shut.panes))))
 }
 
 /// `screened` are the edges with screen doors, `ends` those of the platforms.
 pub(crate) fn dress(b: &Batch, st: &Platform, screened: &[f64], platforms: &[[f64; 2]], ends: [f64; 2], floor: f64) {
-    let rail = closing(&b.course, st);
+    let shut = closing(&b.course, st);
     let stop = stop_on_screens(&b.course, st);
-    if rail.is_none() && !stop {
+    if shut.is_none() && !stop {
         return;
     }
     // Each edge once, with the way from it onto its platform.
@@ -67,10 +106,10 @@ pub(crate) fn dress(b: &Batch, st: &Platform, screened: &[f64], platforms: &[[f6
             faces.push([edge, s]);
         }
     }
-    if let Some(rail) = rail {
+    if let Some(shut) = shut {
         for &[edge, s] in &faces {
             for (way, end) in [(-1., ends[0]), (1., ends[1])] {
-                close(b, st, rail, [edge, s], way, end, floor);
+                close(b, st, &shut, [edge, s], way, end, floor);
             }
         }
     }
@@ -84,44 +123,46 @@ pub(crate) fn dress(b: &Batch, st: &Platform, screened: &[f64], platforms: &[[f6
     }
 }
 
-fn close(b: &Batch, st: &Platform, rail: Rail, [edge, s]: [f64; 2], way: f64, end: f64, f: f64) {
+fn close(b: &Batch, st: &Platform, &Shut { rail, panes, door }: &Shut, [edge, s]: [f64; 2], way: f64, end: f64, f: f64) {
     const LEAF: u32 = 0xb3b7b9;
     let c = &b.course;
-    let at = |u: f64| c.shift(st.d, way * (c.half_train + PANES + u));
+    let at = |u: f64| c.shift(st.d, way * (c.half_train + panes + u));
     let x = edge + s * WALL;
     placed("closing", at(0.), edge);
     // The door is flush with the screens on both sides, under the same head.
-    let mid = at(DOOR / 2.);
-    b.box_(Mat::BASE, mid, x, f + 1.12, 0.16, 2.12, DOOR - 0.06, LEAF);
-    b.box_(Mat::BASE, mid, x, f + 0.03, 0.2, 0.06, DOOR, 0x777f82);
-    b.box_(Mat::BASE, mid, x, f + (2.2 + HIGH) / 2., 0.24, HIGH - 2.2, DOOR, 0xa9adb0);
-    b.box_(Mat::BASE, at(DOOR + PIER / 2.), x, f + HIGH / 2., 0.26, HIGH, PIER, 0xa3a8ab);
-    add_detail(b, b.coord(mid, x, f), "Platform service door", |b, lod| {
-        for face in [-1., 1.] {
-            let q = x + face * 0.083;
-            // The gap around the leaf.
-            for u in [0.035, DOOR - 0.035] {
-                b.box_(Mat::RUBBER, at(u), q, f + 1.12, 0.012, 2.12, 0.012, 0x2b2f31);
+    if door > 0. {
+        let mid = at(DOOR / 2.);
+        b.box_(Mat::BASE, mid, x, f + 1.12, 0.16, 2.12, DOOR - 0.06, LEAF);
+        b.box_(Mat::BASE, mid, x, f + 0.03, 0.2, 0.06, DOOR, 0x777f82);
+        b.box_(Mat::BASE, mid, x, f + (2.2 + HIGH) / 2., 0.24, HIGH - 2.2, DOOR, 0xa9adb0);
+        add_detail(b, b.coord(mid, x, f), "Platform service door", |b, lod| {
+            for face in [-1., 1.] {
+                let q = x + face * 0.083;
+                // The gap around the leaf.
+                for u in [0.035, DOOR - 0.035] {
+                    b.box_(Mat::RUBBER, at(u), q, f + 1.12, 0.012, 2.12, 0.012, 0x2b2f31);
+                }
+                b.box_(Mat::RUBBER, mid, q, f + 2.18, 0.012, 0.014, DOOR - 0.07, 0x2b2f31);
             }
-            b.box_(Mat::RUBBER, mid, q, f + 2.18, 0.012, 0.014, DOOR - 0.07, 0x2b2f31);
-        }
-        if lod == Lod::Near {
-            // Hinges at the pier, the handle at the other side, both towards the platform.
-            let q = x + s * 0.09;
-            for y in [0.35, 1.12, 1.9] {
-                b.box_(Mat::STEEL, at(DOOR - 0.05), q, f + y, 0.02, 0.12, 0.05, 0x8d9295);
-            }
-            b.box_(Mat::STEEL, at(0.11), q, f + 1.05, 0.02, 0.14, 0.045, 0x8d9295);
-            b.box_(Mat::STEEL, at(0.15), q + s * 0.022, f + 1.07, 0.02, 0.022, 0.12, 0x6d7275);
-            // Rivets along both sides of the leaf.
-            for i in 0..8 {
-                for u in [0.07, DOOR - 0.09] {
-                    b.box_(Mat::STEEL, at(u), x + s * 0.082, f + 0.2 + 0.26 * f64::from(i), 0.006, 0.014, 0.014, 0x8f9497);
+            if lod == Lod::Near {
+                // Hinges at the pier, the handle at the other side, both towards the platform.
+                let q = x + s * 0.09;
+                for y in [0.35, 1.12, 1.9] {
+                    b.box_(Mat::STEEL, at(DOOR - 0.05), q, f + y, 0.02, 0.12, 0.05, 0x8d9295);
+                }
+                b.box_(Mat::STEEL, at(0.11), q, f + 1.05, 0.02, 0.14, 0.045, 0x8d9295);
+                b.box_(Mat::STEEL, at(0.15), q + s * 0.022, f + 1.07, 0.02, 0.022, 0.12, 0x6d7275);
+                // Rivets along both sides of the leaf.
+                for i in 0..8 {
+                    for u in [0.07, DOOR - 0.09] {
+                        b.box_(Mat::STEEL, at(u), x + s * 0.082, f + 0.2 + 0.26 * f64::from(i), 0.006, 0.014, 0.014, 0x8f9497);
+                    }
                 }
             }
-        }
-    });
-    let from = DOOR + PIER;
+        });
+    }
+    b.box_(Mat::BASE, at(door + PIER / 2.), x, f + HIGH / 2., 0.26, HIGH, PIER, 0xa3a8ab);
+    let from = door + PIER;
     // A pale case high on the outer face of the pier, kept off the edge.
     if &*st.stop.code != "138" {
         let (wide, high, y) = if rail == Rail::Glass { (0.32, 0.6, 1.75) } else { (0.24, 0.75, 1.95) };
@@ -139,6 +180,7 @@ fn close(b: &Batch, st: &Platform, rail: Rail, [edge, s]: [f64; 2], way: f64, en
     if long < 0.45 {
         return;
     }
+    let x = if rail == Rail::Back { edge + s * STRIP } else { x };
     let n = js::ceil(long / 2.1);
     for i in js::range(0., n) {
         let [p, q] = [i, i + 1.].map(|j| start + way * long * j / n);
@@ -377,7 +419,11 @@ mod tests {
     fn ends_of_the_screens_clear_the_train() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let kit = Surfaces::open();
-        for (line, code) in [("K1", "138"), ("K1S", "138"), ("Kc", "K112"), ("K4", "452"), ("K1S", "P165")] {
+        let gyeongchun = ["P122", "P128", "P129", "P131", "P134", "P139"].map(|code| ("Kf", code));
+        let others = [("K1", "138"), ("K1S", "138"), ("Kc", "K112"), ("K4", "452"), ("K1S", "P149"), ("K4", "443"), ("K1S", "P165")];
+        let ansan = [("K4", "447"), ("Kd", "K251")];
+        let gyeonggang = ["K412", "K413", "K416", "K417"].map(|code| ("Kh", code));
+        for (line, code) in others.into_iter().chain(gyeongchun).chain(gyeonggang).chain(ansan) {
             for dir in [1., -1.] {
                 let c = course(&db, line, dir);
                 let st = c.stations.iter().find(|st| &*st.stop.code == code).unwrap();

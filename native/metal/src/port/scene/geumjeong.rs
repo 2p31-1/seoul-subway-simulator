@@ -1109,6 +1109,9 @@ pub fn geumjeong_station(
             );
         }
         platform_end(b, st.d + 105. * toward, mid, f, toward, down);
+        // The edge of Line 1, whichever line the train is on.
+        let first = if c.line.code == "K4" { edge } else { start };
+        fittings::ends_more::danger(b, st.d + 105. * toward, toward, mid + js::sign(first - mid) * 1.8, first, f);
         if down {
             b.sweep(
                 Mat::GRANITE,

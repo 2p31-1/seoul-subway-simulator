@@ -2,11 +2,14 @@
 //! did not have. The stations ask here whether to place them.
 
 pub(crate) mod ends;
+pub(crate) mod ends_more;
 mod more;
 mod more_b;
 mod speakers;
 #[cfg(test)]
 pub(crate) mod clear;
+#[cfg(test)]
+mod overlaps;
 use super::super::platform_korail::{self as kit, Kind};
 use super::super::{Frame, Mat};
 use super::*;
@@ -868,14 +871,15 @@ fn gate(stop: &str) -> Option<(bool, bool)> {
         _ if bare() => None,
         "K114" | "K119" | "120" => Some((true, true)),
         "K126" => Some((true, false)),
-        "K124" | "114" => Some((false, true)),
-        "P134" => Some((false, false)),
+        "K124" | "K259" | "K316" | "P136" | "114" => Some((false, true)),
+        "K412" | "K413" | "K417" | "P129" | "P131" | "P134" => Some((false, false)),
         _ => None,
     }
 }
 /// The side of the short panel of that railing, 1 for the right of the line.
 /// `middle` lies between the two tracks. Oksu (#655), Jungnang (#30435) and
-/// Deokso (#31438) have it away from there, Donong (#4521) towards it. On an
+/// Deokso (#31438) have it away from there, Donong (#4521), Digital
+/// Media City (#46795), Baegyang-ri (#20482) and Darwol (#216) towards it. On an
 /// island between the tracks it is on the right for somebody who faces the
 /// end, as at Seokgye (#26464). Dobong (#29510) shows no side and is taken to
 /// be like Oksu, and so are the ends that no photograph shows.
@@ -884,14 +888,16 @@ fn gate_side(stop: &str, middle: f64, [left, right]: [f64; 2], way: f64) -> f64 
         return way;
     }
     let out = js::sign((left + right) / 2. - middle);
-    if stop == "K124" { -out } else { out }
+    if matches!(stop, "K124" | "K259" | "K316" | "P136") { -out } else { out }
 }
 /// A railing right across the end of a platform instead of the plain bars:
 /// rounded frames of steel tube with upright bars, a door and a white plate.
 /// Seen at Oksu (#655, #47553), Jungnang (#30435) and Deokso (#31438), whose
 /// door has no plate, and at Seokgye (#26464). At Gapyeong (#511) there is
-/// neither a door nor a plate in sight. At Donong (#4521) and Dobong
-/// (#29510) only the plate is certain. Heights and
+/// neither a door nor a plate in sight, nor at Cheonmasan (#52804),
+/// Daeseong-ri (#26911), Samdong (#60793), Gyeonggi Gwangju (#60802) and Icheon
+/// (#60888). At Digital Media City (#46795), Baegyang-ri (#20482), Darwol (#216),
+/// Donong (#4521) and Dobong (#29510) only the plate is certain. Heights and
 /// widths are estimates. `way` points from the platform to its end along d.
 pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) -> bool {
     if !bare() && stop == "K130" {
@@ -900,6 +906,9 @@ pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [
     }
     let Some((door, plate)) = gate(stop) else { return false };
     let side = gate_side(stop, gap_at(&b.course, d) / 2., [left, right], way);
+    // The island of Digital Media City lies between the pairs of two services.
+    // Its plate is on the side of the pair for Yongsan, whichever draws it.
+    let side = if stop == "K316" && b.course.line.code == "KcS" { -side } else { side };
     let w = right - left - 0.1;
     // Metres from the end of the long panel.
     let at = |u: f64| if side > 0. { left + 0.05 + u } else { right - 0.05 - u };
@@ -1006,13 +1015,11 @@ pub(crate) fn tiled_end(b: &Batch, d: f64, [left, right]: [f64; 2], floor: f64) 
 }
 /// Dowon (#18747): steel steps from both platforms down to the ground beyond
 /// their end. The photograph shows one end of the station, which one is an
-/// estimate, as are the sizes.
+/// estimate, as are the sizes. `ends_more::FLIGHTS` has the other stations.
 pub(crate) fn end_steps(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) {
-    if bare() || stop != "159" || way != b.course.dir {
-        return;
-    }
+    ends_more::dress(b, stop, d, way, [left, right], floor);
+    let Some(x) = ends_more::flight(&b.course, stop, d, way, [left, right]) else { return };
     const GROUND: f64 = -0.45;
-    let x = (left + right) / 2.;
     placed("steps", d, x);
     let count = js::ceil((floor - GROUND) / 0.2);
     let rise = (floor - GROUND) / count;

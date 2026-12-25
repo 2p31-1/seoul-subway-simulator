@@ -31,7 +31,7 @@ pub(crate) struct Drawn {
     /// The platforms with a railing of `end_gate`, islands or not.
     ends: Vec<Span>,
     /// Every platform of the model. None where it lays its own (Incheon, Yeongdeungpo).
-    floors: Vec<Span>,
+    pub(super) floors: Vec<Span>,
 }
 impl Drawn {
     /// How many things of a name stand on each platform. Those on a wall count too.
@@ -138,7 +138,8 @@ const SAME: f64 = 3.;
 /// The two courses may differ a little in the length and the width of an island.
 const SLACK: f64 = 0.4;
 
-const GATES: [&str; 7] = ["K114", "K119", "K124", "K126", "P134", "114", "120"];
+const GATES: [&str; 15] =
+    ["K114", "K119", "K124", "K126", "K259", "K316", "K412", "K413", "K417", "P129", "P131", "P134", "P136", "114", "120"];
 /// The other direction may be shown the same model. This holds for any.
 #[test]
 fn the_railings_keep_their_side() {
@@ -190,7 +191,7 @@ fn the_things_of_the_platforms_have_room() {
                 // From here on `c` and `st` are those of the model.
                 let Drawn { c, st, boxes, things, spans, ends, .. } = DRAWN.take().unwrap_or_else(|| panic!("{line} {code} gave no boxes"));
                 let floor = c.line.train.floor - 0.026;
-                let placed = things.iter().filter(|p| !matches!(p.0, "camera" | "gate" | "steps" | "warning")).copied();
+                let placed = things.iter().filter(|p| !matches!(p.0, "camera" | "gate" | "steps" | "stripes" | "hut" | "danger" | "warning")).copied();
                 let all: Vec<Thing> = boxes.iter().filter_map(|b| Some((named(b)?, b.d, b.x))).chain(placed).collect();
                 let gates: Vec<Thing> = things.iter().filter(|p| p.0 == "gate").copied().collect();
                 let here = [grounded(&c, st.d, &spans, &all), grounded(&c, st.d, &ends, &gates)];

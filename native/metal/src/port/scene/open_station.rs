@@ -1464,6 +1464,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 terminal_room(b, end, gate.out, left, right, f, labels.exit);
                 continue;
             }
+            fittings::end_steps(b, &st.stop.code, end, js::sign(end - (a + z) / 2.), [left, right], f);
             if fittings::end_gate(b, &st.stop.code, end, js::sign(end - (a + z) / 2.), [left, right], f) {
                 continue;
             }

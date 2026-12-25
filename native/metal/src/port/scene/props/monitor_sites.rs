@@ -86,6 +86,10 @@ impl Bank {
             // Mia to Hansung University, 93, 222, 354, 489 and 600 s. Three
             // screens at the last three, the lowest one blue.
             ("K4","415"|"416"|"417"|"418"|"419") if dir>0. => (Style::Blue, false),
+            // Banwol, 195 and 198 s: two screens on a post past the end of the
+            // screen doors, turned to the cab. Their pictures were dark.
+            // https://www.youtube.com/watch?v=w82nya1_t0c&t=198s
+            ("K4","447") if dir<0. => (Style::Pair(Split::Quad), true),
             // The following were read at one frame each, three seconds apart.
             // https://www.youtube.com/watch?v=p3wff0ANmMo&t=180s
             ("K1"|"K1S"|"K1D","133") if dir<0. => (Style::Cabinet, false),
@@ -391,7 +395,9 @@ fn monitored_platforms_are_direction_specific() {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let kit = Surfaces::open();
     let mut left = None;
-    for (line, dir, want) in [("K2", -1., 37), ("K4", 1., 5), ("K1", -1., 1), ("K5", -1., 3), ("K8", 1., 4), ("Kh", 1., 2), ("Ki", 1., 10)] {
+    let four = [("K4", 1., 5), ("K4", -1., 1)];
+    let others = [("K1", -1., 1), ("K5", -1., 3), ("K8", 1., 4), ("Kh", 1., 2), ("Ki", 1., 10)];
+    for (line, dir, want) in [("K2", -1., 37)].into_iter().chain(four).chain(others) {
         let start = if dir > 0. || line == "K2" { 0 } else { db.route(line).stops.len() - 1 };
         let (plan, tracks) = departure(&db, line, start, dir, None, None);
         let c = Arc::new(Course::new(&plan.line, dir, &tracks));
@@ -494,7 +500,7 @@ fn monitored_platforms_are_direction_specific() {
                 "415" | "416" => continue, // not recorded
                 "201" | "219" | "228" | "229" | "230" | "234" | "239" | "241" | "243" => true,
                 // 354 s and 600 s of the recording of line 4.
-                "417" | "419" | "510" | "K413" | "K414" => true,
+                "417" | "419" | "447" | "510" | "K413" | "K414" => true,
                 code if code.starts_with('S') => true,
                 _ => false,
             };
