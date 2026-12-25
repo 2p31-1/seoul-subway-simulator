@@ -7,7 +7,7 @@ use crate::scene::bridges::spans;
 use crate::scene::turnout::platform_reach;
 use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::lanes::{mapped_spread, spread_at};
-use crate::seoul::network::SINJEONG_DIVE;
+use crate::seoul::network::{Legs, SINJEONG_DIVE, XY};
 use crate::seoul::seongsu::ISLAND_PITCH;
 
 /// 켠 계통. 한 줄에 하나.
@@ -42,7 +42,8 @@ pub const SHARED: &[Shared] = &[
     // 발곡~탑석이 모두 같은 선로다. 임시승강장까지 이어지는 쪽이 줄기라 탑석 너머의 선로도 맞는다.
     Shared::new("Kj", "KjD", "발곡", "탑석"),
     // 까치산행은 두 방향 모두 3번 승강장의 선로 하나에 선다. 2호선의 바깥 선로다.
-    Shared::new("K2D", "K2", "신도림", "신도림").beside(sinjeong).levels(sinjeong_level).reach(700., 280.),
+    // 150 m를 지나면 두 점열이 같은 자리다.
+    Shared::new("K2D", "K2", "신도림", "신도림").beside(sinjeong).levels(sinjeong_level).reach(700., 150.).taper(35.),
     // 지선의 정차점은 역의 서쪽 끝이다(OSM). 역 가운데에서 서쪽으로 150 m까지 본선과 나란하다.
     // 지선은 130 m쯤부터 내려가므로 본선의 높이에서 그 앞에서 거의 떠난다. 겹치면 비탈이 3.5 %를 넘는다.
     Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).levels(seongsu_level).own_stops().reach(700., 48.).taper(100.),
@@ -62,19 +63,45 @@ fn past_sindorim(c: &Course, d: f64) -> f64 {
     let st = c.stations.iter().find(|s| s.stop.name == "신도림").expect("no Sindorim");
     (d - st.d) * c.dir
 }
-/// 신정지선은 승강장을 지나 2호선의 두 선로 아래를 건너간다. OSM에서는 100~270 m 사이에서
-/// 두 선로와 5 m 안쪽으로 붙어 가며 건넌다. 옮겨 가는 모양은 추정이다.
-fn sinjeong(c: &Course, d: f64) -> [f64; 2] {
-    let outside = -OUTER_ROAD;
-    let x = mix(outside, gap_at(c, d) + 6., smoothstep(120., SINJEONG_DIVE[0], past_sindorim(c, d)));
-    [x; 2]
+/// 신정지선이 신도림 3번 승강장에서 나와 2호선의 두 선로 아래를 지나는 자리. 정차점에서 240 m까지
+/// 2호선의 바깥 선로 자리로 나란히 가고, 250~300 m에서 2호선이 그 위를 넘어 휘어 간다. 469 m에서
+/// OSM의 선(1212976943)에 잇는다. OSM의 선은 정차점에서 67 m와 130 m에 두 본선을 건너는데, 승강장
+/// 안이라 그만큼 내려갈 길이가 없다. 그래서 비탈 3.5 % 안에서 열차가 지날 깊이가 나오는 곳까지
+/// 뒤로 옮긴 추정이고, OSM의 선에서 가장 먼 곳은 19 m다. 가장 작은 반지름은 264 m다.
+const UNDER_THE_LOOP: [XY; 25] = [
+    [-7666.49, 6327.84], [-7675.43, 6309.96], [-7684.38, 6292.07], [-7693.33, 6274.17], [-7702.39, 6256.31],
+    [-7711.55, 6238.40], [-7721.78, 6221.04], [-7732.12, 6203.88], [-7742.44, 6186.75], [-7752.38, 6169.41],
+    [-7761.99, 6151.88], [-7771.71, 6134.29], [-7781.86, 6117.87], [-7791.69, 6101.87], [-7802.31, 6086.15],
+    [-7813.70, 6070.81], [-7825.83, 6055.96], [-7838.67, 6041.67], [-7852.20, 6028.05], [-7866.38, 6015.19],
+    [-7881.20, 6003.19], [-7896.61, 5992.13], [-7912.60, 5982.10], [-7929.14, 5973.22], [-7946.20, 5965.56],
+];
+/// 그 점열로 두 방향의 신도림 쪽 구간을 바꾼다. 두 방향이 선로 하나를 쓴다.
+pub fn from_sindorim(forward: &mut Legs, back: &mut Legs) {
+    let end = UNDER_THE_LOOP[24];
+    let laid = |leg: &[XY]| {
+        let far = |p: &XY| (p[0] - end[0]).hypot(p[1] - end[1]);
+        let near = (0..leg.len()).min_by(|i, j| far(&leg[*i]).total_cmp(&far(&leg[*j]))).expect("an empty leg");
+        UNDER_THE_LOOP.into_iter().chain(leg[near + 1..].iter().copied()).collect::<Vec<_>>()
+    };
+    let first = forward.first_mut().expect("no leg after Sindorim");
+    *first = laid(first);
+    let last = back.last_mut().expect("no leg into Sindorim");
+    last.reverse();
+    *last = laid(last);
+    last.reverse();
+}
+/// 승강장과 그 앞에서는 2호선의 바깥 선로다.
+fn sinjeong(_: &Course, _: f64) -> [f64; 2] {
+    [-OUTER_ROAD; 2]
 }
 /// 바깥 선로의 중심까지. scene/way.rs의 측선과 같다.
 const OUTER_ROAD: f64 = 4.15;
 fn sinjeong_level(c: &Course, d: f64) -> Option<[f64; 2]> {
     let [run, fall] = SINJEONG_DIVE;
     let dive = elevation(&[[0., 0., 69.], [run, -fall, 0.]], past_sindorim(c, d));
-    Some([c.place(d, 0., 0.).y + dive; 2])
+    // 2호선도 문래 쪽으로 내려가므로, 지선 자신의 높이표처럼 역의 레일에서 잰다.
+    let st = c.stations.iter().find(|s| s.stop.name == "신도림").expect("no Sindorim");
+    Some([c.frame(st.d).y + dive; 2])
 }
 /// 마천에서 오는 열차는 강동에서 섬식 승강장 너머의 셋째 선로(OSM 641231853)로 들어온다.
 fn macheon(c: &Course, d: f64) -> [f64; 2] {

@@ -209,6 +209,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     if key == "Kf" {
         east::from_cheongnyangni(forward, back);
     }
+    if key == "K2D" && names.first() == Some(&"신도림") {
+        solo::from_sindorim(forward, back);
+    }
     if key == "Kd" && names.first() == Some(&"청량리") {
         east::suin_from_cheongnyangni(forward, back);
     }
