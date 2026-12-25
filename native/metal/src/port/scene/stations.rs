@@ -85,6 +85,7 @@ pub mod wolgye_exit;
 pub mod yeoncheon_house;
 pub mod dangjeong_stairs;
 pub mod doksan_front;
+pub mod seojeongri_front;
 pub mod geumcheon_front;
 pub mod sky_dome;
 pub mod seoksu_wings;

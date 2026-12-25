@@ -12,7 +12,7 @@ use super::jije_front::jije_front;
 use super::osandae_front::osandae_front;
 use super::uiwang_front::uiwang_front;
 use super::seodongtan_front::seodongtan_front;
-use super::{bongmyeong_front::bongmyeong_front, dangjeong_stairs::dangjeong_stairs, doksan_front::doksan_front, gaebong_front::{ROOM, gaebong_front}, geumcheon_front::geumcheon_front, gwanak_exit::gwanak_exit, hoeryong_stair::hoeryong_stair, hwaseo_stairs::hwaseo_stairs, jeongok_front::jeongok_front, namyeong_bridge::namyeong_bridge, nokcheon_north::nokcheon_north, nokcheon_south::nokcheon_south, onyang_front::onyang_front, seokgye_exit::seokgye_exit, seoksu_wings::seoksu_wings, singil_front::singil_front, songtan_front::songtan_front, sosa_front::sosa_front, wolgye_exit::wolgye_exit, yeoncheon_house::yeoncheon_house};
+use super::{bongmyeong_front::bongmyeong_front, dangjeong_stairs::dangjeong_stairs, doksan_front::doksan_front, gaebong_front::{ROOM, gaebong_front}, geumcheon_front::geumcheon_front, gwanak_exit::gwanak_exit, hoeryong_stair::hoeryong_stair, hwaseo_stairs::hwaseo_stairs, jeongok_front::jeongok_front, namyeong_bridge::namyeong_bridge, nokcheon_north::nokcheon_north, nokcheon_south::nokcheon_south, onyang_front::onyang_front, seojeongri_front::seojeongri_front, seokgye_exit::seokgye_exit, seoksu_wings::seoksu_wings, singil_front::singil_front, songtan_front::songtan_front, sosa_front::sosa_front, wolgye_exit::wolgye_exit, yeoncheon_house::yeoncheon_house};
 use super::{asan_front::asan_front, cheongsan_front::cheongsan_front};
 use super::daebang_hall::daebang_hall;
 use super::gwangundae_front::gwangundae_front;
@@ -1578,6 +1578,14 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             uiwang_front(&front, (z - a) / 2., hall.top - front.level);
             continue;
         }
+        if !WEB_LOOK && st.stop.code == "P163" && s == -c.dir {
+            let [q, v] = if s < 0. { [l + 0.5, -near] } else { [near, r - 0.5] };
+            shell(b, a + 0.8, z - 0.8, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            // Way in 1 on the map, 1.8 m before the middle of the hall.
+            let front = StreetFace::new(b, centre - c.dir * 1.8, edge, s, &axis);
+            seojeongri_front(&front, [(z - a) / 2. + 1.8, (z - a) / 2. - 1.8], hall.top - front.level);
+            continue;
+        }
         if !WEB_LOOK && st.stop.code == "P159" && s == -c.dir {
             // Only 24 m of the hall come forward to the square in the east.
             let front = StreetFace::new(b, st.d + c.dir * 1.3, edge, s, &axis);
@@ -1635,7 +1643,9 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             brow(b, centre - c.dir * 20., edge - s * 0.15, s, hall, paint, &axis);
         }
         // Dujeong has its arch outside the yard but no rooms behind it.
-        if let Some(arch) = hall.arch.as_ref().filter(|_| edge * s > near) {
+        // Seojeong-ri has its tower only in the east.
+        let arch = hall.arch.as_ref().filter(|_| WEB_LOOK || st.stop.code != "P163");
+        if let Some(arch) = arch.filter(|_| edge * s > near) {
             arch_front(b, centre, edge, s, arch, &axis, hall.glass, band, name.filter(|_| facade_name(&st.stop.code)));
         }
         if st.stop.code == "123" {
@@ -1689,7 +1699,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         sweep(Mat::STEEL, a + 2., z - 2., &[P(edge - s * 0.45, -1.7), P(edge - s * 0.45, 1.2)], hall.glass, 1.);
         // A front of its own carries the name instead.
         let (bowed, swept) = (hall.bowed == Some(s * c.dir), hall.swept == Some(s * c.dir));
-        let common = hall.block.is_none() && hall.arch.is_none() && !bowed && !swept;
+        let common = hall.block.is_none() && arch.is_none() && !bowed && !swept;
         hall_front(b, a + 0.8, z - 0.8, edge - s * 0.45, s, hall, &axis, band.filter(|_| common));
         if bowed {
             bowed_front(b, centre, edge, s, (z - a) / 2. - 2., hall, &axis, band);
