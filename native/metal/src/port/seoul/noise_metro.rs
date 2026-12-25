@@ -1,17 +1,26 @@
-//! Low cast parapets of Lines 2 and 4, seen again in photographs and in the cab
-//! film gPu-4oOsXZc. The web has a folded sheet there or the plain parapet.
+//! Low cast parapets of Lines 2 and 4 and the high walls at Sindaebang, seen again
+//! in photographs and in the cab film gPu-4oOsXZc.
+//! The web has a folded sheet there or the plain parapet.
 //! The wire fences at Yangchon and Geomam stand here too, from photographs.
 use super::noise::NoiseRow;
 use crate::material::WEB_LOOK;
 
 // From 0 or to 1: `find` keeps them clear of the platforms.
-static ROWS: [NoiseRow; 6] = [
+static ROWS: [NoiseRow; 9] = [
     // 1908-1941 s. The left wall is in the sun, the cables on the right one hardly show in the shade.
     ("K2", "구로디지털단지", "대림", 0., 1., 0., "cableCast"),
     // 1998-2028 s on the right, photos 27440, 27463 and 27416 on the left.
     ("K2", "신대방", "구로디지털단지", 0., 1., 0., "cableCast"),
-    // Photo 28828 on both sides, near Buramsan. Where it ends is an estimate.
+    // 2082-2115 s on both sides, and the window film 8NF0WlOcXkQ 4248-4296 s, #54323-54333.
+    // They run from the platform to the cutting before the tunnel. Its place comes from
+    // the time in the films, which differ by some 200 m there, so 0.42 is an estimate.
+    ("K2", "신림", "신대방", 0.42, 1., 0., "ribPane"),
+    // Photo 28827 on both sides, near Buramsan. Where it ends is an estimate.
     ("K4", "불암산", "상계", 0., 0.5, 0., "ribCast"),
+    // Photos 1384 and 28764 towards Buramsan, 1385, 1430 and 24485 towards Nowon, over
+    // eight spans and more. The far ends and the side that they do not show are estimates.
+    ("K4", "불암산", "상계", 0.8, 1., 0., "foldPane"),
+    ("K4", "상계", "노원", 0., 0.35, 0., "foldPane"),
     // Photo 26272 on the left, beside the crossover. Its end is an estimate too.
     ("K4", "노원", "창동", 0., 0.2, -1., "ribCast"),
     // Photos 45543 and 45547 on both sides. It gives way to the walls of the ramp, an estimate.

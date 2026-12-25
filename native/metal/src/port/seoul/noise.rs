@@ -307,7 +307,13 @@ fn build() -> Vec<(&'static str, Section)> {
         // depot at Jichuk.
         ("lowPale", section(&[(1.5, 0xbdb09c, Slab)], 0xaca08d, 5., 0., 0.28)),
         ("cableCast", cable_cast()),
+        // Sillim to Sindaebang (8NF0WlOcXkQ 4248-4296 s): ribbed grey sheets under two
+        // rows of clear panes, square posts. The sheets end a little below the eye of a
+        // standing passenger, from which the heights are estimated.
+        ("ribPane", section(&[(2.25, 0x8f908d, Vertical), (3.1, 0xb4bfc0, Glass), (3.9, 0xb4bfc0, Glass)], 0x6f7574, 2., 0., 0.28)),
         // Cast boards with level ribs between pale posts, photos 26272 and 28828. The height is an estimate.
+        // Folded sheet below milky panes on dark posts at Sanggye (photos 1384, 1385, 1430, 24485), est.
+        ("foldPane", section(&[(1.75, 0xa3a7a8, Corrugated), (2.8, 0xd2d8d8, Glass)], 0x6c7174, 2., 0.2, 0.28)),
         ("ribCast", section(&[(1.45, 0xaca799, Slats)], 0xc9cdcb, 2., 0., 0.28)),
         // Opposite that wall the net is green all over, posts included.
         ("greenFence", section(&[(0.3, 0x98958c, Slab), (1.7, 0x4f8f68, Mesh)], 0x4f8f68, 2., 0., 0.28)),

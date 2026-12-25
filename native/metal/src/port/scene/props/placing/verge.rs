@@ -354,7 +354,7 @@ mod tests {
     #[test]
     fn low_parapets_leave_the_national_railway_alone() {
         let walls = |c: &Course| barriers(c, 0., c.length).iter().map(|r| (r.first, r.last, r.side, r.style)).collect::<Vec<_>>();
-        let new = |style: &str| matches!(style, "cableCast" | "ribCast");
+        let new = |style: &str| matches!(style, "cableCast" | "ribCast" | "foldPane");
         for line in ["K1", "K1S", "Kc", "Kd", "Kf", "Kh", "K3"] {
             SEEN.set(Some(true));
             let now = courses(line).map(|c| walls(&c));
@@ -364,11 +364,39 @@ mod tests {
             assert!(now.iter().flatten().all(|r| !new(r.3)), "{line}");
         }
         SEEN.set(Some(true));
-        for (line, style) in [("K2", "cableCast"), ("K4", "ribCast")] {
+        for (line, style) in [("K2", "cableCast"), ("K4", "ribCast"), ("K4", "foldPane")] {
             for c in courses(line) {
                 let seen: Vec<_> = walls(&c).into_iter().filter(|r| r.3 == style).collect();
                 assert_eq!(seen.len(), 2, "{line} {seen:?}");
                 assert!(seen.iter().all(|r| r.1 - r.0 > 100.), "{line} {seen:?}");
+            }
+        }
+        SEEN.set(None);
+    }
+    /// High walls on both sides from Sindaebang to the cutting before Sillim, in
+    /// place of the low sheets on one side.
+    #[test]
+    fn high_walls_stand_at_sindaebang() {
+        let between = |c: &Course, style: &str| -> Vec<Barrier> {
+            let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            let (a, z) = (js::min(at("신림"), at("신대방")), js::max(at("신림"), at("신대방")));
+            barriers(c, a, z).into_iter().filter(|r| r.style == style && r.first >= a && r.last <= z).collect()
+        };
+        SEEN.set(Some(false));
+        for c in courses("K2") {
+            assert!(between(&c, "ribPane").is_empty() && !between(&c, "lowSand").is_empty());
+        }
+        SEEN.set(Some(true));
+        for c in courses("K2") {
+            let runs = between(&c, "ribPane");
+            let long: f64 = runs.iter().map(|r| r.last - r.first).sum();
+            assert!((600. ..1000.).contains(&long) && between(&c, "lowSand").is_empty(), "{long} {runs:?}");
+            for run in &runs {
+                assert_eq!(run.side, 0.);
+                for (side, i) in [-1., 1.].into_iter().flat_map(|side| (0..=20).map(move |i| (side, i))) {
+                    let d = run.first + (run.last - run.first) * f64::from(i) / 20.;
+                    assert!(!c.tunnel(d) && passes(&c, d, nearest_face(&c, run, side, d), 0.), "{d} {side}");
+                }
             }
         }
         SEEN.set(None);
