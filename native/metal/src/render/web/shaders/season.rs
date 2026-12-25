@@ -42,6 +42,43 @@ pub fn grass(text: &str) -> String {
     )
 }
 
+/// 빈터와 단지의 잔디. 무늬 그림이 없으므로 지도의 미터로 풀 다발과 잎을 그리고 계절색을 입힌다.
+/// 다발의 크기와 얼룩의 세기는 어림이다.
+pub fn lawn(plain: super::program::Source) -> super::program::Source {
+    let vertex = swap(
+        &format!("varying vec2 vLawnAt;\n{}", plain.vertex),
+        "#include <begin_vertex>",
+        "#include <begin_vertex>
+  vLawnAt=position.xz;",
+    );
+    let fragment = swap(
+        &format!("{LAWN}{}", grass(&plain.fragment)),
+        "#include <color_fragment>",
+        "#include <color_fragment>
+  {
+    float pixel=max(length(dFdx(vLawnAt)),length(dFdy(vLawnAt)));
+    // 화소보다 작은 무늬는 평균인 .5로 돌아간다.
+    float worn=lawnNoise(vLawnAt/5.3);
+    float clump=mix(lawnNoise(vLawnAt/.62),.5,smoothstep(.2,.6,pixel));
+    float tuft=mix(lawnNoise(vLawnAt/.11),.5,smoothstep(.04,.11,pixel));
+    float blade=mix(lawnNoise(vLawnAt/vec2(.013,.034)),.5,smoothstep(.006,.022,pixel));
+    diffuseColor.rgb*=1.+.34*(worn-.5)+.5*(clump-.5)+.6*(tuft-.5)+.8*(blade-.5);
+    // 밟혀서 닳은 자리에는 마른 풀과 흙이 비친다.
+    float bald=smoothstep(.66,.90,.55*worn+.30*clump+.15*tuft);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.150,.118,.074)*(.7+.6*tuft),.7*bald);
+  }",
+    );
+    super::program::Source { vertex: vertex.into(), fragment: fragment.into(), ..plain }
+}
+const LAWN: &str = "varying vec2 vLawnAt;
+float lawnSpeck(vec2 p){return fract(sin(dot(mod(p,289.),vec2(12.9898,78.233)))*43758.5453);}
+float lawnNoise(vec2 p){
+  vec2 i=floor(p),f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(lawnSpeck(i),lawnSpeck(i+vec2(1.,0.)),f.x),mix(lawnSpeck(i+vec2(0.,1.)),lawnSpeck(i+vec2(1.)),f.x),f.y);
+}
+";
+
 /// 나무 한 그루의 색에서 붉은빛보다 푸른빛이 세면 늘푸른나무다(`street_trees.rs`, `pine.rs`).
 pub fn canopy(text: &str) -> String {
     // 잎 진 가지에는 눈이 조금만 앉는다. 카드를 통째로 덮으면 회색 잎으로 보인다.

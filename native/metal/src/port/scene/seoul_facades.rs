@@ -235,7 +235,7 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     // The cards only stand for woods and bushes. Seen from a footway in
     // winter they are not a tree.
     if !thicket && height >= 2.5 && b.kit.has(avenue_trees::WOOD) {
-        if !b.on_street(x, z, js::min(2.2, width * 0.18)) {
+        if !b.on_street(x, z, js::min(2.2, width * 0.18)) && !in_ramp(&b.course, x, z, 0.3) {
             let kind = avenue_trees::mixed(v3(x, y, z), matches!(shade, 0xb5d5bd | 0xadd0ac));
             let width = js::min(width, height * 0.95) * (0.86 + girth * 0.2);
             avenue_trees::stand(b, kind, v3(x, y, z), [width, height * 0.93, 0.92], [turn, light]);
