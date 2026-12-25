@@ -946,6 +946,7 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
             let Some(x) = mast_between(&b.course, d, live[i - 1], live[i]) else { continue };
             if columns.iter().all(|p| js::abs(x - p) > 11.)
                 && road_beside(&b.course, d, x).is_none()
+                && !(b.course.line.shared && mains_beside(&b.course, d, x).is_some())
             {
                 columns.push(x);
             }
