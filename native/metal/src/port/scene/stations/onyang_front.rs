@@ -22,7 +22,7 @@ const SEAM: u32 = 0xa9aeb0;
 const TUBE_GREY: u32 = 0xb4bdb8;
 const STONE: u32 = 0x3b4044;
 const CONCRETE: u32 = 0xb9b3a4;
-const GREEN_GLASS: u32 = 0x3f8f7d;
+const GREEN_GLASS: u32 = 0x2f6f62;
 const PANE: u32 = 0x3f5d66;
 const HALF: f64 = 108.;
 /// Way in 1 of the map, and the edge of the building at the road.

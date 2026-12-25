@@ -7,7 +7,7 @@
 //! doors. The plan is the long side of OSM 1082920058 with way in 2 (node
 //! 13065763302) in the middle. The sun in 28672 shows that this is the side in
 //! the south-east. Heights are scaled by the doors.
-use super::street_face::{StreetFace, chord, cut_letters, entrance_board, panels};
+use super::street_face::{StreetFace, banner, chord, cut_letters, entrance_board, panels};
 use crate::course::Frame;
 use crate::js;
 use crate::material::{Mat, mat};
@@ -19,7 +19,7 @@ const JOINT: u32 = 0x9f9988;
 const STONE: u32 = 0x74777a;
 const SEAM: u32 = 0x4f5356;
 const METAL: u32 = 0xb9bec1;
-const PANE: u32 = 0x8db0bb;
+const PANE: u32 = 0x566f76;
 const HALF: f64 = 43.8;
 
 fn axis(t: f64) -> Frame {
@@ -64,7 +64,7 @@ fn front(f: &StreetFace, top: f64) {
     f.slab(PANEL, [end - 0.3, end], [-9., 0.], [low, top], STONE);
     f.slab(PANEL, [-HALF, -HALF + 0.3], [-9., 0.], [low, top], PLATE);
     f.slab(PANEL, [-HALF, end], [-9., 0.1], [top - 0.1, top], 0x9b9e9e);
-    for [a, y] in [[-40.5, 3.2], [-36., 1.7], [-20., 4.6], [-15.5, 5.], [-17.6, 3.3], [-4.6, 5.4], [1., 5.8]] {
+    for [a, y] in [[-40.5, 3.2], [-36., 1.7], [-20., 4.6], [-15.5, 5.], [-17.6, 3.3], [-2.6, 3.9], [3., 5.9]] {
         if y < top - 0.8 {
             f.slab(f.glass(), [a - 0.42, a + 0.42], [0.12, 0.15], [y - 0.42, y + 0.42], 0x46606c);
             f.slab(Mat::PAINT, [a - 0.48, a + 0.48], [0.12, 0.17], [y - 0.5, y - 0.42], 0xe0ddd2);
@@ -85,6 +85,13 @@ fn front(f: &StreetFace, top: f64) {
     f.box_(Mat::PAINT, -6.8, 0.36, 3.3, 5.4, 0.66, 0.12, 0x1d4f9e);
     f.sign(sign, -6.8, 0.43, 3.3, 5.2, 0.596);
     shelter(f);
+    // Blue pillar with the name at the road.
+    let (a, v) = (HALF - 9., 9.);
+    if f.free(a, v, 0.8) {
+        let y = f.ground(a, v);
+        f.box_(Mat::PAINT, a, v, y + 2.9, 1.3, 5.8, 0.3, 0x3d4246);
+        banner(f, "cheongsan-pillar", [a, v + 0.18], [y + 1.7, y + 5.6], 1., "#24468f", "#f2f4f6", "청산역");
+    }
 }
 /// Glass lift in a frame of steel, a little higher than the platforms' roof.
 fn tower(f: &StreetFace, mid: f64, top: f64) {
@@ -114,6 +121,18 @@ fn platform_storey(f: &StreetFace, end: f64, top: f64) {
     for a in js::upto(-HALF + 3., HALF, 3.) {
         f.slab(Mat::BASE, [a - 0.01, a + 0.01], [0.9, 0.91], [top - 0.2, top + 0.7], 0x858c90);
     }
+    // Windows of the platforms and the grey roof that leans back over them. It
+    // runs out as a prow beyond the right end.
+    let (sill, head, far) = (top + 0.7, top + 2.5, HALF + 3.);
+    f.glazing([-HALF, HALF], 0.6, [sill, head], [3., 0.9], PANE, METAL);
+    for (y, color) in [(head, 0x9ea4a7), (head - 0.12, 0x82898c)] {
+        f.quad(PANEL, [[-HALF, 1.3, y], [far, 1.3, y], [far, -3.6, y + 2.1], [-HALF, -3.6, y + 2.1]], color, 2.4);
+    }
+    f.slab(PANEL, [-HALF, far], [1.24, 1.36], [head - 0.2, head + 0.12], METAL);
+    for a in js::upto(-HALF + 3., far, 3.) {
+        f.rod([a, 1.32, head + 0.02], [a, -3.6, head + 2.12], 0.02, 0x858c90);
+    }
+    f.glazing([end, HALF], 0.75, [sill, head], [1.5, 0.45], PANE, METAL);
     let foot = f.ground(HALF - 1.2, 1.4) - 0.3;
     f.rod([HALF - 1.2, 1.4, foot], [HALF - 2.4, 0.4, top - 0.6], 0.36, METAL);
 }

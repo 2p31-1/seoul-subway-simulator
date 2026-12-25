@@ -20,7 +20,7 @@ const PANEL: Mat = mat("front-panel");
 const FASCIA: u32 = 0xa9acad;
 const SEAM: u32 = 0x808587;
 const PLATE: u32 = 0xb4b5b2;
-const PANE: u32 = 0x6d948b;
+const PANE: u32 = 0x47625e;
 const FRAME: u32 = 0xb5bbbc;
 /// Glass of the hall and of the porch, metres in front of the outline.
 const HALL: f64 = 9.4;
@@ -119,7 +119,14 @@ fn wing(f: &StreetFace) {
 }
 /// Pale slabs before the doors with the yellow guide for the blind.
 fn square(f: &StreetFace) {
-    f.pave(Mat::BASE, [4.2, 25.4], [PORCH, PORCH + 11.], 0xc3c0b8, 2.4, 0.02);
+    f.pave(f.worn(), [4.2, 25.4], [PORCH, PORCH + 11.], 0xb5b2aa, 3., 0.02);
+    // Joints between the slabs.
+    for a in js::upto(6., 25.4, 1.8) {
+        f.pave(Mat::BASE, [a, a + 0.025], [PORCH + 0.2, PORCH + 11.], 0x8e8c86, 1., 0.028);
+    }
+    for v in js::upto(PORCH + 1.8, PORCH + 11., 1.8) {
+        f.pave(Mat::BASE, [4.2, 25.4], [v, v + 0.025], 0x8e8c86, 1., 0.028);
+    }
     f.pave(Mat::BASE, [DOOR - 0.3, DOOR + 0.3], [PORCH + 0.4, PORCH + 6.], 0xd9a92c, 0.6, 0.035);
     f.pave(Mat::BASE, [DOOR - 0.3, 25.4], [PORCH + 6., PORCH + 6.6], 0xd9a92c, 0.6, 0.035);
 }

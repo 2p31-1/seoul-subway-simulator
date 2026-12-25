@@ -758,7 +758,7 @@
 {"id": "l1f-p172-s", "route": "K1S", "station": "아산", "dir": 1, "view": "free", "world": [11172.0, 30, 85992.0, 11152.0, 34, 85926.0], "fov": 60, "tags": ["station-front"], "note": "아산 남쪽 정면"},
 {"id": "l1f-1001-e", "route": "K1", "station": "청산", "dir": 1, "view": "free", "world": [8559.4, 41.5, -47589.9, 8521.8, 45, -47614.7], "fov": 70, "tags": ["station-front"], "note": "청산 정면(28672)"},
 {"id": "l1f-1001-ne", "route": "K1", "station": "청산", "dir": -1, "view": "free", "world": [8511.0, 41.5, -47545.0, 8526.0, 45, -47622.0], "fov": 60, "tags": ["station-front"], "note": "청산 정면을 비스듬히(23676)"},
-{"id": "l1f-147-s", "route": "K1", "station": "소사", "dir": 1, "view": "free", "world": [-16090.8, 28.2, 9276.6, -16111.9, 28.7, 9266.7], "fov": 62, "tags": ["station-front"], "note": "소사 1번 출구(28794)"},
+{"id": "l1f-147-s", "route": "K1", "station": "소사", "dir": 1, "view": "free", "world": [-16096.6, 28.2, 9281.0, -16110.9, 28.7, 9266.7], "fov": 62, "tags": ["station-front"], "note": "소사 1번 출구(28794)"},
 {"id": "l1f-147-door", "route": "K1", "station": "소사", "dir": 1, "view": "free", "world": [-16098.4, 28.2, 9275.0, -16107.8, 28.9, 9268.5], "fov": 60, "tags": ["station-front"], "note": "소사 1번 출구의 판과 문(31184)"},
 {"id": "l1f-147-air", "route": "K1", "station": "소사", "dir": 1, "view": "free", "world": [-16083.8, 52, 9323.3, -16114.1, 28, 9262.9], "fov": 55, "tags": ["station-front"], "note": "소사 역사를 위에서"},
 {"id": "l1f-p176-n", "route": "K1S", "station": "온양온천", "dir": 1, "view": "free", "world": [2235.0, 29, 87095.0, 2225.0, 36, 87157.0], "fov": 70, "tags": ["station-front"], "note": "온양온천 광장 쪽(27007)"},
