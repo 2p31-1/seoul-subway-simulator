@@ -3393,6 +3393,7 @@
 {"id": "bank-siheung", "route": "Ki", "dir": 1, "station": "S22", "view": "free", "world": [-15227.31, 10.25, 20384.4, -15220.71, 10.05, 20391.94], "fov": 58, "tags": ["roads", "bank"], "note": "시흥시청 1번 출구 옆 보도의 높이와 비탈"},
 {"id": "bank-wonsi", "route": "Ki", "dir": 1, "station": "S28", "view": "free", "world": [-16911.84, 12.08, 29313.98, -16912.8, 11.73, 29304.01], "fov": 58, "tags": ["roads", "bank"], "note": "원시 1번 출구 옆 보도의 높이와 비탈"},
 {"id": "bank-seonbu", "route": "Ki", "dir": 1, "station": "S25", "view": "free", "world": [-14814.38, 14.54, 25622.08, -14814.77, 13.68, 25632.09], "fov": 58, "tags": ["roads", "bank"], "note": "선부 1번 출구 옆 보도의 높이와 비탈"},
+{"id": "bank-ichon-in", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [-414.4, 19.9, 4787.2, -407.6, 16.0, 4789.8], "fov": 66, "tags": ["roads", "bank"], "note": "이촌 1번 출구 앞에서 안쪽 계단을 내려다봄"},
 {"id": "bank-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [-420.02, 20.3, 4780.85, -409.49, 19.2, 4789.07], "fov": 60, "tags": ["roads", "bank"], "note": "이촌 1번 출구 옆 보도의 높이와 비탈"},
 {"id":"door-side-kex","route":"Ke","station":"서울역","service":"12:10","offset":30000,"speed":60,"view":"free","spot":[-12,5.2,2.2],"yaw":-90,"fov":66,"tags":["free","train","doors"],"note":"직통의 닫힌 문을 마주 봄"},
 {"id":"door-open-kex","route":"Ke","station":"서울역","service":"12:10","view":"free","spot":[5.2,3,2.4],"yaw":-80,"fov":70,"doors":true,"tags":["free","train","doors"],"note":"승강장에서 본 직통의 열린 문"},
