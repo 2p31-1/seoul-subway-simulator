@@ -447,7 +447,7 @@ fn monitored_platforms_are_direction_specific() {
             // side and square enough to read, above the desk.
             let train = &c.line.train;
             let eye = crate::train::crew_window::korean_eye(train);
-            let at = c.frame(st.d + c.half_train - train.length / 2. - eye.z);
+            let at = c.frame(c.shift(st.d, c.half_train - train.length / 2. - eye.z));
             let (sin, cos) = (at.dx, at.dz);
             let from = v3(at.x - at.dz * eye.x, at.y + eye.y, at.z + at.dx * eye.x);
             for draw in &model.draws {

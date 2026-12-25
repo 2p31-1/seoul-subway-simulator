@@ -150,7 +150,9 @@ pub fn indicator_distance(c: &Course, st: &Platform) -> f64 {
     let reserve = (code == "902" || code == "A05") && st.half >= 81. && c.line.train.count == 6.
         || spare_cars(c, st).iter().any(|&d| d > st.d)
         || c.line.code == "K1G" && (st.platform_length.is_some() || code == "141" && c.dir < 0.);
-    st.d + c.half_train + if reserve { 5.72 } else { 3.46 }
+    // Along the rails, as the cars and the doors stand. A lane in a bend is
+    // longer or shorter than the distances of the line.
+    c.shift(st.d, c.half_train + if reserve { 5.72 } else { 3.46 })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -162,8 +164,8 @@ pub struct StopGuidePosition {
 }
 pub fn stop_guide_position(c: &Course, st: &Platform) -> StopGuidePosition {
     let t = &c.line.train;
-    let tip = st.d + c.half_train;
-    let centre = tip - t.length / 2.;
+    let tip = c.shift(st.d, c.half_train);
+    let centre = c.car(st.d, 0.);
     let eye = korean_eye(t);
     let disc = st.stop.code == "P144-1";
     let d = indicator_distance(c, st);
