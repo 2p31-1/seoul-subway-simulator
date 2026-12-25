@@ -529,7 +529,7 @@ fn bank(b: &Batch, t: f64, out: f64) {
     let (p, q) = (js::min(near, far), js::max(near, far));
     let slope = |d: f64, _: f64, y: f64| y + mix(foot, KERB - 0.75, js::min(1., js::max(0., (d - near) / (far - near))));
     let grown = Sweep { height: Some(&slope), ..Sweep::default() };
-    b.sweep_with(Mat::STONE, p, q, &[P(-13.8, 0.), P(WIDTH + 13.8, 0.)], 0x9cc19a, 4., 1.5, grown);
+    b.sweep_with(super::season::turf(b, Mat::STONE), p, q, &[P(-13.8, 0.), P(WIDTH + 13.8, 0.)], 0x9cc19a, 4., 1.5, grown);
     let middle = WIDTH / 2.;
     b.box_(Mat::CEMENT, far + out * 0.1, middle, KERB - 0.75, WIDTH + 28.2, 1.5, 0.3, 0xb0ada4);
     for x in js::through(-13.8, WIDTH + 13.8, 2.52) {

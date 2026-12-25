@@ -971,7 +971,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                         let ([x, h, _], [v, k, what]) = (p[0], p[1]);
                         let (key, color) = match what {
                             0. => (stone, 0xafa797),
-                            1. => (Mat::STONE, 0x97b085),
+                            1. => (crate::scene::season::turf(b, Mat::STONE), 0x97b085),
                             _ => (Mat::CEMENT, 0xb7b6b0),
                         };
                         face(key, [put(0., x, h), put(0., v, k), put(1., v, k), put(1., x, h)], color);
