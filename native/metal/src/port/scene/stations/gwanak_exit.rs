@@ -69,6 +69,10 @@ fn flight(f: &StreetFace, high: f64) {
         let (p, q) = (at(i), at(i + 1.));
         for v in [BACK, DEEP] {
             // The way across to the hall stays open at the top.
+            if i == n && v == DEEP {
+                f.slab(PANEL, [q, p], [v - 0.05, v + 0.05], [-0.6, high - 0.4], WALL);
+                continue;
+            }
             f.quad(PANEL, [[p, v, -0.6], [q, v, -0.6], [q, v, y(q) + 0.95], [p, v, y(p) + 0.95]], WALL, 2.4);
             windows(f, [[p, v, y(p)], [q, v, y(q)]], [0.95, 2.7]);
         }
