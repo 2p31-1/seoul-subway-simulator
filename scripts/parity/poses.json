@@ -1994,6 +1994,7 @@
 {"id": "l9-z1-925", "dir": 1, "route": "K9", "station": "신논현", "view": "drone", "yaw": 35, "orbit": {"radius": 230, "height": 130}, "tags": ["drone", "day", "station", "photo-finish"], "note": "신논현 역 둘레"},
 {"id": "l9-z1-929", "dir": 1, "route": "K9", "station": "봉은사", "view": "drone", "yaw": 35, "orbit": {"radius": 230, "height": 130}, "tags": ["drone", "day", "station", "photo-finish"], "note": "봉은사 역 둘레"},
 {"id": "l9-z1-938", "dir": 1, "route": "K9", "station": "중앙보훈병원", "view": "drone", "yaw": 35, "orbit": {"radius": 230, "height": 130}, "tags": ["drone", "day", "station", "photo-finish"], "note": "중앙보훈병원 역 둘레"},
+{"id": "l9-flight-a071", "dir": 1, "route": "Ke", "station": "청라국제도시", "view": "free", "spot": [-12, 7, 2.75], "yaw": 0, "pitch": 12, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "청라국제도시 승강장 계단과 양옆의 전철주"},
 {"id": "l9-z1-a071", "dir": 1, "route": "Ke", "station": "청라국제도시", "view": "drone", "yaw": 35, "orbit": {"radius": 230, "height": 130}, "tags": ["drone", "day", "station", "photo-finish"], "note": "청라국제도시 역 둘레"},
 {"id": "l9-z1-a072", "dir": 1, "route": "Ke", "station": "영종", "view": "drone", "yaw": 35, "orbit": {"radius": 230, "height": 130}, "tags": ["drone", "day", "station", "photo-finish"], "note": "영종 역 둘레"},
 {"id": "l9-z1-a08", "dir": 1, "route": "Ke", "station": "운서", "view": "drone", "yaw": 35, "orbit": {"radius": 230, "height": 130}, "tags": ["drone", "day", "station", "photo-finish"], "note": "운서 역 둘레"},
