@@ -107,7 +107,8 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         if let Some(posts) = &plan.posts {
             row.posts(posts, 0.);
         }
-        furniture(b, &line, mid, f, end, old);
+        furniture(b, &line, mid, f, end, old, super::ki1_north::island_paint(&st.stop.code));
+        super::ki1_north::island(b, &st.stop.code, &line, mid, f);
     }
 }
 
@@ -135,7 +136,7 @@ fn outer_wall(b: &Batch, plan: &Plan, x: f64, skin: f64, a: f64, z: f64, f: f64,
 }
 
 /// Map frames, benches, machines and fire cabinets along the row of posts.
-fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool) {
+fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool, paint: Option<u32>) {
     let at = |t: f64| line.at(t);
     for t in [-12.6, 12.6] {
         for o in [-1.32, 1.32] {
@@ -161,7 +162,7 @@ fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool) {
         if js::abs(t) >= end - 2. {
             continue;
         }
-        b.box_(Mat::PAINT, at(t), mid, f + 0.92, 0.8, 1.84, 0.72, if old { 0x2f6f45 } else { 0x2f5fa8 });
+        b.box_(Mat::PAINT, at(t), mid, f + 0.92, 0.8, 1.84, 0.72, paint.unwrap_or(if old { 0x2f6f45 } else { 0x2f5fa8 }));
         for s in [-1., 1.] {
             b.box_(Mat::LIGHT, at(t), mid + s * 0.405, f + 1.3, 0.01, 0.84, 0.5, 0xb9cbd6);
         }

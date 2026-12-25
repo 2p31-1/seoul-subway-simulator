@@ -21,6 +21,8 @@ const CLEAR: u32 = 0xc3d0d0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Hood {
+    /// More of Incheon Line 1, see ki1_north.rs.
+    IncheonNorth,
     /// Exits of Nonhyeon, see kn_survey.rs.
     Shinbundang,
     /// Exits of Incheon Line 1, see ki1_survey.rs.
@@ -72,6 +74,9 @@ pub enum Hood {
 }
 /// Roofs that replace the kit of the exit.
 pub fn own_hood(e: &Entrance) -> Option<Hood> {
+    if super::ki1_north::own(e) {
+        return Some(Hood::IncheonNorth);
+    }
     if super::kn_survey::own(e) {
         return Some(Hood::Shinbundang);
     }
@@ -388,6 +393,7 @@ fn walls(e: &Entrance, s: &Site, stone: u32) {
 
 pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
     match kind {
+        Hood::IncheonNorth => super::ki1_north::hood(b, e, s),
         Hood::Shinbundang => super::kn_survey::hood(b, e, s),
         Hood::IncheonOne => super::ki1_survey::hood(b, e, s),
         Hood::Garden => super::ka_survey::hood(b, e, s),

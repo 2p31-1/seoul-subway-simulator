@@ -234,7 +234,7 @@ fn pew(room: &mut Room, face: Face, near: f64) {
 
 /// Tall dark strip with a pale blue head beside the gates. The arrow leads to
 /// the stairs. The stations below it are left out.
-fn way(s: &Spot) {
+pub(super) fn way(s: &Spot) {
     let right = s.face == Right;
     let key = print(s.b, &format!("Geomdan way {right}"), 256., 960., 1., |p| {
         rect(p, "#2f2f37", 0., 0., 256., 960.);
@@ -472,7 +472,7 @@ fn sheet(b: &Batch, e: &Entrance, s: &Site) {
 
 /// Panes over the mouth and, one step lower, over the stairs. Fins widen
 /// towards the roof; the cream frame stands upright.
-fn frame(b: &Batch, e: &Entrance, s: &Site, color: u32, fins: bool) {
+pub(super) fn frame(b: &Batch, e: &Entrance, s: &Site, color: u32, fins: bool) {
     let (w, l) = (e.width, e.length);
     let (front, back, edge) = (-l / 2., l / 2., w / 2. - 0.13);
     let (tip, step) = (front - nose(e, 0.45), front + 2.4);

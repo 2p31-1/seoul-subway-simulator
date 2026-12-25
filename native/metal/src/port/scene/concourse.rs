@@ -2878,6 +2878,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k1n_far::hall(b, id, &above);
     super::stations::k1i_survey::hall(b, id, &above);
     super::stations::ki1_survey::hall(b, id, &above);
+    super::stations::ki1_north::hall(b, id, &above);
     super::stations::ki_survey::hall(b, id, &above);
     super::stations::ki_south::hall(b, id, &above);
     super::stations::k1i_bupyeong::hall(b, id, &above);
