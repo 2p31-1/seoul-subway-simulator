@@ -167,6 +167,9 @@ impl Lobby<'_> {
         // 안쪽 벽은 바닥에서 시작한다.
         let step = |t: f64| if t < TOP { 0. } else { RISE };
         self.wall(&posts, inner, &step, 0.9, PANEL);
+        // 넓은 끝의 천장은 처마보다 낮아 그 사이를 막는다.
+        let slab = self.roof - self.floor;
+        self.pane(Mat::BASE, inner, [-WIDE, -FOOT], [slab - 0.5; 2], [slab; 2], PANEL);
         self.shell(&posts, face, ground);
         self.stairs();
         self.hall();
@@ -298,6 +301,7 @@ impl Lobby<'_> {
             self.box_(Mat::BASE, e, [x0 - 0.012, x0 - 0.004], [1.0, 1.06], 0x2c55b0);
         }
         self.box_(Mat::BASE, [t0 + 0.5, t1 - 0.5], [x1 - 0.7, x1 - 0.2], [0.38, 0.45], 0x4b4d50);
+        self.box_(Mat::BASE, [t0 + 0.6, t1 - 0.6], [x1 - 0.62, x1 - 0.2], [0., 0.38], 0x2f3133);
         self.box_(Mat::LAMP, [mid - 1.2, mid + 1.2], [x0 + 1.1, x0 + 1.4], [high - 0.05, high - 0.02], 0xf4f8ff);
     }
 
