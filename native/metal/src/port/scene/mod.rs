@@ -130,6 +130,7 @@ pub mod platform_access;
 pub mod platform_details;
 pub mod platform_finish;
 pub mod platform_screens;
+pub mod points;
 pub mod post;
 pub mod powerlines;
 pub mod props;
