@@ -5,6 +5,7 @@ use super::super::materials::LightMode;
 use super::super::seoul_facades::SeoulBlock;
 use super::arex_town::arex_block;
 use super::line2_town::{line2_block, line2_size};
+use super::line34_giants::giant_size;
 use super::line34_town::line34_block;
 use super::line56_town::line56_block;
 use super::line78_town::line78_block;
@@ -28,7 +29,7 @@ fn lookup(row: &SeoulBlock) -> Option<Block> {
 pub fn named_row(row: &mut SeoulBlock) {
     if let Some(block) = lookup(row) {
         row.h = block.height;
-        if let Some([w, l]) = line2_size(row.x, row.z) {
+        if let Some([w, l]) = line2_size(row.x, row.z).or_else(|| giant_size(row.x, row.z)) {
             (row.w, row.l) = (w, l);
         }
     }

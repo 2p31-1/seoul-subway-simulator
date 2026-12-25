@@ -2,10 +2,17 @@
 //! Lines 3 and 4. Places and outlines of the first two follow the common
 //! footprints. Shapes are read from the photographs named below, heights and
 //! the smaller sizes are estimates.
+use super::design_plaza::{CENTRE, design_plaza};
+use super::line34_giants::giant_block;
+use super::line78_town::tile_of;
 use super::town_parts::{Block, Form, Grid, Pen, Spot, round, sides, turn};
 use crate::geom::Vector3;
 use crate::js::{self, PI};
 use crate::material::Mat;
+use crate::scene::geometry::Batch;
+use crate::scene::land::Land;
+use crate::scene::materials::LightMode;
+use crate::scene::seoul_landmarks::pavement;
 use std::sync::LazyLock;
 
 const STONE: u32 = 0xa9a399;
@@ -290,6 +297,50 @@ pub fn line34_block(x: f64, z: f64) -> Option<Block> {
             draw: Some(independence),
             ..plain(9.)
         },
-        _ => return None,
+        _ => return giant_block(x, z),
     })
+}
+
+/// Middle of Gwanghuimun on the map (relation 10756462).
+const SOUTH_GATE: Spot = [2826.3, 182.];
+/// Whether a tile holds a landmark that the building records leave out.
+pub fn has_line34_landmark(tile: (i32, i32)) -> bool {
+    [CENTRE, SOUTH_GATE].iter().any(|p| tile == tile_of(p[0], p[1]))
+}
+pub fn line34_landmarks(b: &Batch, land: &dyn Land, tile: (i32, i32), mode: LightMode) {
+    if tile == tile_of(CENTRE[0], CENTRE[1]) {
+        design_plaza(b, land);
+    }
+    if tile == tile_of(SOUTH_GATE[0], SOUTH_GATE[1]) {
+        south_gate(&Pen { b, y: pavement(land, SOUTH_GATE[0], SOUTH_GATE[1]), mode });
+    }
+}
+/// Gwanghuimun (21850): one tiled roof over a stone podium with an arch, and a
+/// stretch of the city wall beside it. Sizes besides the plan are estimates.
+fn south_gate(d: &Pen) {
+    let at = axes(SOUTH_GATE[0], SOUTH_GATE[1], -1.75);
+    let s = Site { d, at };
+    let (l, top) = (11.5, 6.2);
+    s.capped([0., 0., 18., l], -3., top, STONE, 0x8f8b83);
+    for k in SIDES {
+        s.arch(k * l / 2., k, 4.8, 2.6, 0x4a4540, PALE);
+        let a = at(-8.8, k * (l / 2. - 0.2));
+        let z = at(8.8, k * (l / 2. - 0.2));
+        for (p, q) in [(a, z), (z, a)] {
+            d.wall(p, q, top, top + 0.9, 0x7f766d, 0.12);
+        }
+    }
+    s.storey(0., 11., 5.6, top, 9.5, 3.);
+    s.hip(0., [7.8, 5.], 9.4, 4.4, 1.);
+    s.capped([0., 0., 6.4, 0.45], 13.5, 14.3, PLASTER, TILES);
+    for k in SIDES {
+        s.block([k * 3.3, 0., 0.6, 0.55], 13.5, 15., 0x5d6163);
+    }
+    // The wall comes down in steps, with battlements on its outer side.
+    for i in js::range(0., 7.) {
+        let tone = if i % 2. != 0. { STONE } else { 0xa19b91 };
+        let high = 5.4 - i * 0.35;
+        s.capped([9. + 2. * (i + 0.5), 0., 2., 4.4], -3., high, tone, 0x8f8b83);
+        s.capped([9. + 2. * (i + 0.5), 1.8, 1.7, 0.8], high, high + 1.1, 0x8a7f74, TILES);
+    }
 }
