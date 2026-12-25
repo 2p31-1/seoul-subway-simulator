@@ -2332,10 +2332,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     vendors(b, mid, x, f, way, &[drinks, 0xb4b8bb], true);
                 }
             }
-            if let Some(drinks) = fittings::vending(&c.line.code, &st.stop.code).filter(|_| !vended && i % 6. == 5. && js::abs(mid - access) > 13.) {
-                vended = true;
+            if fence != 0. && i == 3. {
+                fittings::wall_basket(b, &st.stop.code, mid + 1.7, if fence < 0. { left } else { right }, fence, f);
+            }
+            if !vended && i % 6. == 5. && js::abs(mid - access) > 13. {
                 let (x, way) = if fence != 0. { (center + fence * (w / 2. - 0.75), -fence) } else { (center, side) };
-                vendors(b, mid, x, f, way, &drinks, false);
+                vended = fittings::machine_row(b, &st.stop.code, mid, x, way, f);
             }
             // Cheongnyangni: a drink and a coffee machine (40118).
             if lobby && !vended && i >= bays - 7. && js::abs(mid - access) > 13. {

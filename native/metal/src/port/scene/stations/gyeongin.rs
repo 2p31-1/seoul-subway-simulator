@@ -22,8 +22,7 @@ use super::platform_furniture::{
 use super::under_station::under_station;
 use crate::course::Platform;
 use crate::geom::Vector3;
-use crate::scene::props::placing::platform::{Column, column, vending};
-use crate::scene::stations::canopies::vendors;
+use crate::scene::props::placing::platform::{Column, column, machine_row};
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
@@ -1998,8 +1997,8 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 covered.iter().any(|[p, q]| d > *p && d < *q).then_some(SLAB - 0.2)
             };
             let kind = i % 4.;
-            if let Some(paint) = vending(&c.line.code, id).filter(|_| i == 13. && fence == 0.) {
-                vendors(b, d, x, f, -side, &paint, false);
+            if i == 13. && fence == 0. && machine_row(b, id, d, x, -side, f) {
+                // They take the place of a seat.
             } else if i == 13. && vending_stop(id) && fence == 0. {
                 vending_pair(b, d, x, -side, f, id == "160");
             } else if room && stall == Some(i) {
