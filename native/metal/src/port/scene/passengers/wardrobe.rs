@@ -705,7 +705,7 @@ fn top(parts: &mut Figure, id: usize) {
         let a = mix(edge, TAU - edge, if c.open < 1.5 { n as f64 / (ROUND - 1) as f64 } else { n as f64 / ROUND as f64 });
         // The first row turns in under the hem.
         let [x, y, z, k] = cloth(&c, idf, y, a, if r == 0 { -0.030 } else { 0. });
-        let hem = if r < 2 { 0.5 } else { 1. };
+        let hem = [0.45, 0.88].get(r).copied().unwrap_or(1.);
         let join = hole.join([x, y, z], None);
         let [x, y, z] = join.at;
         joins.push(join);
@@ -803,12 +803,27 @@ fn top(parts: &mut Figure, id: usize) {
         }
     }
     if c.hood {
-        parts.surface(WHITE, 9, 17, false, |r, n| {
-            let (a, t) = (PI * (0.30 + 1.40 * n as f64 / 16.), r as f64 / 8.);
-            let bulge = sin(PI * t);
-            let r = 0.074 + 0.058 * bulge;
-            let back = -cos(a) * 0.5 + 0.5;
-            [r * 1.12 * sin(a), 1.462 - 0.115 * t * back - 0.030 * t, -0.020 + r * cos(a) - 0.018 * bulge, 0.72 + 0.3 * bulge]
+        // It hangs down the back from the neck: the outside from its lower
+        // edge up to the rim, and then what one sees of the inside.
+        parts.surface(WHITE, 13, 25, false, |r, n| {
+            let a = PI * (0.28 + 1.44 * n as f64 / 24.);
+            let back = ease((0.22 - cos(a)) / 1.2);
+            let ring = |r: f64, y: f64| [r * 1.12 * sin(a), y, -0.020 + r * cos(a)];
+            let [x, y, z, _] = cloth(&c, idf, 1.428 - 0.125 * back, a, 0.002);
+            let inward = (0.082 + 0.070 * back) / (x * x + (z + 0.020) * (z + 0.020)).sqrt();
+            let edge = [x * inward.min(1.), y, -0.020 + (z + 0.020) * inward.min(1.)];
+            let rim = ring(0.080 + 0.036 * back, 1.450 + 0.010 * back);
+            if r <= 8 {
+                let t = r as f64 / 8.;
+                let full = (0.034 * back + 0.004) * sin(PI * pow(t, 0.8)) * (1. + 0.16 * sin(6. * a + 5. * t + idf));
+                let [x, y, z] = [0, 1, 2].map(|k| mix(edge[k], rim[k], t));
+                [x + full * sin(a), y - 0.010 * back * sin(PI * t), z + full * cos(a), mix(0.62, 1.04, ease(t / 0.35))]
+            } else {
+                let t = (r - 8) as f64 / 4.;
+                let low = ring(0.064, 1.446 - 0.034 * back);
+                let [x, y, z] = [0, 1, 2].map(|k| mix(rim[k], low[k], t));
+                [x, y + 0.006 * sin(PI * t), z, mix(0.92, 0.34, t)]
+            }
         });
     }
     for side in 0..2 {
