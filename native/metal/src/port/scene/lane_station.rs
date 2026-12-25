@@ -174,7 +174,7 @@ pub fn calls(c: &Course, st: &Platform) -> bool {
 /// a loop. Signs that close would stand in front of each other.
 pub fn same_head(a: (&Course, &Platform), b: (&Course, &Platform)) -> bool {
     const CLOSE: f64 = 2.5;
-    let [p, q] = [a, b].map(|(c, st)| c.frame(st.d + c.half_train));
+    let [p, q] = [a, b].map(|(c, st)| c.frame(c.shift(st.d, c.half_train)));
     let [m, n] = [a, b].map(|(c, st)| {
         let d = indicator_distance(c, st);
         c.place(d, st.side * st.edge * c.layout_sign(d), 0.)
@@ -205,6 +205,11 @@ fn trains_of_one_platform_share_a_stop_sign() {
             let (plan, tracks) = departure(&db, key, start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             for st in c.stations.iter().filter(|st| !st.absent) {
+                // The head of the train from where the distances of the line have it.
+                let off = c.shift(st.d, c.half_train) - st.d - c.half_train;
+                if js::abs(off) > 0.3 {
+                    println!("{key} {dir:+} {} {}: head {off:+.2} m along,", st.stop.code, st.stop.name);
+                }
                 let place = |c: &Course, st: &Platform| {
                     let d = indicator_distance(c, st);
                     let f = c.frame(d);
