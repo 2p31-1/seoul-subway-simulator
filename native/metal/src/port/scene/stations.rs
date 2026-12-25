@@ -34,6 +34,7 @@ pub mod incheon_halls;
 pub mod incheon_platforms;
 pub mod line34_halls;
 pub mod line34_town;
+pub mod design_plaza;
 pub mod line2_adverts;
 pub mod line2_benches;
 pub mod line2_town;

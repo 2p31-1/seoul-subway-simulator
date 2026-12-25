@@ -13,6 +13,7 @@ use super::seoul_facades::{SeoulBlock, tree};
 use super::seoul_landmarks::{pavement, ridge_roof};
 use super::stations::gyeyang_front::gyeyang_plot;
 use super::stations::exit_court::court_ground;
+use super::stations::design_plaza::design_ground;
 use super::stations::line78_town::landmark_ground;
 use super::stations::lot::lot_ground;
 use super::ttukseom::ttukseom_paved;
@@ -62,6 +63,7 @@ impl Planting<'_> {
             || lot_ground(code, x, z)
             || court_ground(x, z, width)
             || landmark_ground(x, z, width)
+            || design_ground(x, z, width)
         {
             return None;
         }

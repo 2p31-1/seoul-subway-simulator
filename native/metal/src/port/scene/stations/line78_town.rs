@@ -80,7 +80,7 @@ pub fn line78_block(x: f64, z: f64) -> Option<Block> {
 }
 
 /// The tile that holds a place.
-fn tile_of(x: f64, z: f64) -> (i32, i32) {
+pub(super) fn tile_of(x: f64, z: f64) -> (i32, i32) {
     ((x / 176.).floor() as i32, (z / 176.).floor() as i32)
 }
 /// Whether a tile holds one of the landmarks. The Peace Gate stands in a park
@@ -108,7 +108,7 @@ pub fn line78_landmarks(b: &Batch, land: &dyn Land, tile: (i32, i32), mode: Ligh
 
 /// Paving in slabs of 3 m that follow the terrain, cut along the outline and
 /// halved until they clear the streets.
-fn ground(b: &Batch, land: &dyn Land, area: &[Point], tones: [u32; 2]) {
+pub(super) fn ground(b: &Batch, land: &dyn Land, area: &[Point], tones: [u32; 2]) {
     const SIZE: f64 = 3.;
     street_materials(&b.kit);
     let free = |x: f64, z: f64| !land.water(x, z) && !land.paving(x, z).is_finite();
@@ -142,12 +142,12 @@ fn ground(b: &Batch, land: &dyn Land, area: &[Point], tones: [u32; 2]) {
         }
     }
 }
-fn ears(area: &[Point]) -> Vec<[Point; 3]> {
+pub(super) fn ears(area: &[Point]) -> Vec<[Point; 3]> {
     let mut plan = area.iter().map(|p| v2(p[0], p[1])).collect();
     triangulate_shape(&mut plan, &mut []).into_iter().map(|t| t.map(|i| area[i])).collect()
 }
 /// The part of a slab inside a triangle.
-fn cut(slab: [Point; 4], ear: &[Point; 3]) -> Vec<Point> {
+pub(super) fn cut(slab: [Point; 4], ear: &[Point; 3]) -> Vec<Point> {
     let side = |a: Point, b: Point, p: Point| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
     let turn = if side(ear[0], ear[1], ear[2]) < 0. { -1. } else { 1. };
     let mut out = slab.to_vec();
