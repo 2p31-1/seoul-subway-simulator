@@ -208,7 +208,10 @@ fn station_turnouts(c: &Course) -> Vec<Turnout> {
             let heel = |d: f64| if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * swap_length(c, st, side).unwrap_or(140.) };
             let joins = |d: f64, main: Road, branch: Road| {
                 let out = |d: f64| branch.at(c, d) - main.at(c, d);
-                out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2.
+                // South of Gangmae the inner pair passes to the line beside with 10 m still between the
+                // roads. That is no turnout: its blades would lie straight across the ballast.
+                let glides = || js::through(0., (heel(d) - d).abs(), 1.).map(|x| out(d - side * x)).is_sorted_by(|p, q| (p - q).abs() < 1.);
+                out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2. && (!c.line.shared || glides())
             };
             // The road beside or behind an island joins one running road only.
             let lone = lone_road(st);
