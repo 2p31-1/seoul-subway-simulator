@@ -2484,7 +2484,14 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     }
                 }
             }
-            let boards = labels.boarding_guide(near).filter(|_| active && !hub && i % 2. == 0. && i % 6. != 0.);
+            // A bay with stairs loses its arrival boards, so they hang at the foot instead.
+            let screens = |i: f64| i % 6. == 0. || labels.korail && {
+                let nearest = js::round(i / 6.) * 6.;
+                let free = |i: f64| i >= 0. && i < bays - 1. && (noryangjin || !taken(a + (i + 0.5) * pitch));
+                !noryangjin && (taken(d - pitch) || taken(d + pitch)) && !(js::abs(nearest - i) < 3. && free(nearest))
+            };
+            let screen = screens(i);
+            let boards = labels.boarding_guide(near).filter(|_| active && !hub && i % 2. == 0. && !screen);
             if let Some(boards) = boards {
                 hang_guide(b, boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra, None);
             } else if active
@@ -2494,8 +2501,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 && overhead(b, &st.stop.code, near == (c.dir > 0.), center, side, w, fence == 0., d + 0.86, h, js::min(h - 0.84, f + 2.67))
             {
                 // Two rows of names in place of the common board.
-            } else if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
-                let screen = i % 6. == 0.;
+            } else if active && (screen || i % 2. == 0. && !gyeonggang) {
                 let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };

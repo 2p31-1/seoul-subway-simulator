@@ -1976,8 +1976,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let bays = js::upto(0., count, 1.).filter(|&i| (shop.is_some() || room) && !busy(first + i * step, 3.4) && i != 13.);
         let stall = bays.min_by(|p, q| js::abs(p - 9.).total_cmp(&js::abs(q - 9.)));
         let seat_inset = wall_seats(id);
+        // The posts under a building stand closer than those of the sheets.
+        let mut posts: Vec<f64> = roofs.iter().flat_map(|&[p, q]| row_of([p, q], js::max(1., js::round((q - p) / 9.6)))).collect();
+        posts.extend(covered.iter().flat_map(|&[p, q]| row_of([p, q], js::max(2., js::round((q - p) / 8.4)))));
+        posts.sort_by(f64::total_cmp);
         for i in js::upto(0., count, 1.) {
-            let d = first + i * step;
+            let d = clear_of(&posts, first + i * step);
             if busy(d, 2.2) {
                 continue;
             }
@@ -2143,6 +2147,19 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         }
     });
 }
+/// Places of `n` posts in the middle of equal bays.
+fn row_of([p, q]: Span, n: f64) -> impl Iterator<Item = f64> {
+    js::upto(0., n, 1.).map(move |i| p + (i + 0.5) * (q - p) / n)
+}
+/// Moves a board of 3.5 m along the platform until no post runs through it.
+fn clear_of(posts: &[f64], d: f64) -> f64 {
+    const ROOM: f64 = 2.15;
+    let next = posts.partition_point(|&p| p < d);
+    let low = next.checked_sub(1).map_or(f64::NEG_INFINITY, |i| posts[i] + ROOM);
+    let high = posts.get(next).map_or(f64::INFINITY, |p| p - ROOM);
+    if low > high { (low + high) / 2. } else { js::max(low, js::min(high, d)) }
+}
+
 /// The board of Asan on a dark foot between two short railings, by the edge
 /// without trains (55, 25520 and 33425), or in the middle of an island.
 #[allow(clippy::too_many_arguments)]
@@ -2159,3 +2176,22 @@ fn standing_name(b: &Batch, st: &Platform, labels: &Signs, d: f64, [x, w, fence]
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn boards_hang_between_the_posts() {
+        let posts = [0., 8.4, 16.8, 20.];
+        for d in [-3., 0.5, 4., 7., 8.4, 12., 16., 18., 30.] {
+            let at = clear_of(&posts, d);
+            let gap = posts.iter().map(|p| js::abs(p - at)).fold(f64::INFINITY, f64::min);
+            assert!(gap >= 1.6 - 1e-9, "{d}: {at}");
+            // It stays in its own bay.
+            assert_eq!(posts.iter().filter(|&&p| p < d).count(), posts.iter().filter(|&&p| p < at).count());
+        }
+        assert_eq!(clear_of(&posts, 4.), 4.);
+        assert_eq!(clear_of(&[], 4.), 4.);
+    }
+}
