@@ -285,9 +285,7 @@ pub fn sinnae(s: &Site, labels: &Signs) {
     s.box_(Mat::BASE, 0., 0., 6.2, 2. * a, 2. * front, 13.8, 0xe3e5e8);
     s.box_(Mat::BASE, 0., -0.3, 14.6, 2. * a - 1., 2. * front - 0.8, 3.2, 0xd8dbdf);
     // Lower rooms reach back to the piers of the viaduct.
-    // They stay under the ticket hall and its stairs.
-    let top = if WEB_LOOK { 5.5 } else { js::min(5.5, s.rail - s.base - 5.25) };
-    s.box_(Mat::BASE, 0., -front - 2.6, (top - 0.7) / 2., 2. * a - 2., 5.4, top + 0.7, 0xd8dbdf);
+    s.box_(Mat::BASE, 0., -front - 2.6, 2.4, 2. * a - 2., 5.4, 6.2, 0xd8dbdf);
     for v in [front + 0.02, -front - 0.02] {
         joints(s, 0., v, 2. * a, 0.4, 13., 1.2);
     }

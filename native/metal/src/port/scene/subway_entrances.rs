@@ -51,29 +51,6 @@ pub struct Entrance<'a> {
     pub apron: [f64; 4],
 }
 
-/// The door of the Korail house at Sinnae, exit 1 (25396, 27065). houses_east.rs draws
-/// it. It has no number here, or the signs in the hall of Line 6 would change.
-pub const SINNAE_DOOR: &str = "+신내 서쪽";
-fn sinnae_door() -> Entry {
-    Entrance {
-        x: 11046.64,
-        z: -5175.68,
-        yaw: 1.473135,
-        width: 4.6,
-        length: 3.,
-        roof: "slab",
-        wall: "glass",
-        exit: "",
-        node: SINNAE_DOOR,
-        station: "신내",
-        en: "Sinnae",
-        tint: 9746865,
-        above: true,
-        curb: false,
-        apron: [1.2, 1.2, 3., 1.2],
-    }
-}
-
 type Tile = (i32, i32);
 
 pub type Entry = Entrance<'static>;
@@ -83,9 +60,6 @@ static ENTRANCES: LazyLock<Vec<Entry>> =
     LazyLock::new(|| {
         let mut all: Vec<Entry> = serde_json::from_str(include_str!("../data/subway-entrances.json")).unwrap();
         all.extend(more_entrances());
-        if !crate::material::WEB_LOOK {
-            all.push(sinnae_door());
-        }
         super::stations::k5_river::cover(&mut all);
         super::stations::k5_hanam::cover(&mut all);
         all
@@ -219,7 +193,7 @@ pub fn threshold(land: &(impl Land + ?Sized), e: &Entry) -> Option<f64> {
 }
 /// Entrances that other modules build whole.
 fn elsewhere(e: &Entry) -> bool {
-    yongdap_doors(e.station) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) || e.node == SINNAE_DOOR
+    yongdap_doors(e.station) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit)
 }
 /// Whether an entrance is built here, and not as a part of a station.
 pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {

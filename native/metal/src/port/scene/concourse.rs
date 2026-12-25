@@ -705,8 +705,6 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
     // Only the app has these. The rows of the file are compared with the web.
     if !crate::material::WEB_LOOK {
         match (line, id) {
-            // Sinnae: windows in brown frames. 32847.
-            ("Kf", "P122") => paint.shades.frame = Some(0x8b6b50),
             // Gimpo Airport: pale blue walls, sea green bands between cream panels. 31363, 36885.
             ("K5", "512") => {
                 paint.leaning = true;

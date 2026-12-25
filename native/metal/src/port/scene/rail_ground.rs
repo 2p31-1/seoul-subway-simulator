@@ -1039,7 +1039,7 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         );
     };
     // Steps down to a ticket hall pass through the slab as well.
-    let steps = platform.filter(|_| !suspended).map(|p| (platform_access(c, p), stair_holes(c, p, right(p.d) - left(p.d)))).filter(|(_, holes)| !holes.is_empty());
+    let steps = platform.filter(|_| !suspended).map(|p| (p.d, stair_holes(c, p, right(p.d) - left(p.d)))).filter(|(_, holes)| !holes.is_empty());
     if let Some((at, holes)) = &steps {
         let lo = js::min(z, js::max(a, at - 7.));
         let hi = js::max(a, js::min(z, at + 7.));

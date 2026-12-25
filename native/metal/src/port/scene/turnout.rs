@@ -4,7 +4,6 @@ use super::other_lines::{axis, one_hall, other_roads, rise};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::platform_access::{BACK_ACCESS, stairs_back};
 use crate::scene::points::lay_blades;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::map::uneven;
@@ -91,7 +90,6 @@ pub fn platform_access(c: &Course, st: &Platform) -> f64 {
     let susaek = one_hall(c, &st.stop.name) && st.stop.code == "K317";
     match bridge_house(c, st).or(susaek.then_some([-7290.17, -1645.83])) {
         Some([x, z]) => super::wayside::cross_section(c, x, z, st.d).0,
-        None if stairs_back(st) => st.d + c.dir * BACK_ACCESS,
         None => st.d,
     }
 }
