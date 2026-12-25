@@ -1380,6 +1380,25 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
         );
     }
 }
+/// The floor of a cutting between the slabs of two roads that part. The terrain is open from
+/// one retaining wall to the other, so nothing else closes it.
+fn cutting_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
+    // The slabs reach this far in from their roads, and the floor a little under them.
+    const SLAB: f64 = 2.52;
+    let c = &*b.course;
+    let apart = |d: f64| right(d) - left(d) - 2. * SLAB;
+    if [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8) || js::max(apart(a), apart(z)) < 0.02 {
+        return;
+    }
+    let centre = |d: f64| (left(d) + right(d)) / 2.;
+    let half = |d: f64| js::max(0.02, apart(d)) / 2. + 0.15;
+    // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
+    let own = half((a + z) / 2.);
+    // `x` is that of the profile, before it is moved and stretched.
+    let rise = |d: f64, x: f64, y: f64| y + c.beside(d) * (0.5 + 0.5 * x / own);
+    let form = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / own), height: Some(&rise), ..Sweep::default() };
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-own, -0.39), P(own, -0.39)], 0xb9b2a4, 1.48, 2., form);
+}
 /// The ground that carries the tracks of Line 1 between the two cuttings of
 /// Line 4 north of Geumjeong. The terrain is open from one cutting to the other.
 fn between_cuts(b: &Batch, a: f64, z: f64) {
@@ -1716,6 +1735,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             b.raised(grounded, slab);
         } else {
             slab();
+            if !own_decks {
+                cutting_floor(b, a, z, &left, &right);
+            }
         }
     }
     let north_axes = yongsan_north_axes(c, mid);
