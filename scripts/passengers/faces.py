@@ -479,6 +479,15 @@ def make(who):
     vertices, triangles = thing(folder, file, clothes, crown)
     if hair == 'long01':
         vertices = draped(vertices)
+    if hair == 'short01':
+        # The cap alone. The small tufts all over it have hard edges, which
+        # look like a net up close.
+        cap = [vertices[i][2][0] < .705 and vertices[i][2][1] < .938 for i in range(len(vertices))]
+        triangles = [t for t in triangles if all(cap[i] for i in t)]
+        used = sorted({i for t in triangles for i in t})
+        place = {i: n for n, i in enumerate(used)}
+        vertices = [vertices[i] for i in used]
+        triangles = [tuple(place[i] for i in t) for t in triangles]
     put(HAIR, (vertices, triangles), where, HAIR_MEANS[hair], block=6)
     return sheets
 

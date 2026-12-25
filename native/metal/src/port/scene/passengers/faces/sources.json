@@ -52,9 +52,9 @@
       "triangles": 16036
     },
     "head-9.bin": {
-      "bytes": 225733,
-      "sha256": "84bacc6c088b64b3c22e2573caca634b886ab4dbccb250c4c5f9c42935ba8e27",
-      "triangles": 14190
+      "bytes": 188657,
+      "sha256": "c21e796f84de2b24818bf269e3203967db1edd2e9f7cf01456f0a55d834c2003",
+      "triangles": 12784
     },
     "head-10.bin": {
       "bytes": 230473,
@@ -62,9 +62,9 @@
       "triangles": 15676
     },
     "head-11.bin": {
-      "bytes": 225437,
-      "sha256": "91807bde9a81950f094974353c08f2f793579561a7950c3f86a9cf66d2238eb6",
-      "triangles": 14170
+      "bytes": 188361,
+      "sha256": "14c86d426b5071d0402b44e22abe93607f4b07e42138902030b384e82f7ff6cd",
+      "triangles": 12764
     },
     "head-12.bin": {
       "bytes": 233073,
