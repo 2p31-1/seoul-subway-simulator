@@ -1067,8 +1067,11 @@ let crown = f.height - eave;
 let soffit = ceiling - (if f.code == "K5" || f.code == "K6" { 0.019 } else { 0.087 });
 let cap = |a: f64, z: f64| [half * js::sin(a), eave + crown * js::pow(js::max(0., js::cos(a)), 0.58), z];
 // The cove stays inside a nose that narrows.
-let cove = js::max(front, g.shoulder - 0.3);
-let start = g.shoulder + if f.code == "Kj" && g.shoulder > front { super::automated::VAL_BROW } else { 0. };
+let rakes = f.code == "Kj" && g.shoulder > front;
+let cove = if rakes { g.shoulder } else { js::max(front, g.shoulder - 0.3) };
+// The glass of the U Line leans back over the first half metre of the ceiling.
+let front = if rakes { g.shoulder } else { front };
+let start = g.shoulder + if rakes { super::automated::VAL_BROW } else { 0. };
 m.patch(painted(f), color, &(|u: f64, v: f64| cap((u - 0.5) * js::PI, mix(start, back, v))), if m.detailed { 32. } else { 14. }, 1.);
 m.box_(LINING, rgb(0xe7e6e0), [0., ceiling + 0.016, (front + back) / 2.], [(half - 0.24) * 2., 0.038, back - front]);
 for sign in SIDES {

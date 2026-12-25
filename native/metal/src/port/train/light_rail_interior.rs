@@ -79,6 +79,9 @@ pub fn light_rail_ends(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, reverse: bool
             // No wall behind the desk: the display hangs just inside the windscreen.
             // https://2427junction.com/61a-8gp20.jpg, 8ui13.jpg, 8i116.jpg.
             g.front + 0.75
+        } else if code == "Kj" {
+            // Not through the raked glass.
+            g.shoulder + 0.12
         } else {
             g.cab_back + 0.085
         };

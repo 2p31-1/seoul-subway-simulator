@@ -241,7 +241,9 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
                 face(x, mix(lo(x), hi(x), v))
             }),
             32.,
-            3.,
+            // The nose of the U Line stops leaning halfway up the red band. With few steps
+            // the white cuts that corner and hides the band.
+            if val { 16. } else { 3. },
         );
     };
     if kn {
@@ -262,10 +264,12 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
                 c,
                 &(|u: f64, v: f64| {
                     let y = mix(lo, hi, v);
-                    [sign * (x + d * off), y, mix(edge(x, y)[2], join, u)]
+                    // Paint meets the band on the front, which stands off a little.
+                    let from = edge(x, y)[2] - if off > 0. { sign * 0.008 } else { 0. };
+                    [sign * (x + d * off), y, mix(from, join, u)]
                 }),
                 1.,
-                12.,
+                if val { 24. } else { 12. },
             );
         };
         cheek(base, g.eave, white, 0.);
@@ -283,7 +287,7 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
                             from = edge(x, val_sweep(from)[k])[2] - z;
                         }
                         let from = mix(from, join - z, u);
-                        [from, val_sweep(from)[k]]
+                        [from - 0.014 * (1. - u), val_sweep(from)[k]]
                     };
                     let ([a, lo], [b, hi]) = (edge_at(0), edge_at(1));
                     [sign * (x + d * 0.007), mix(lo, hi, v), sign * (z + mix(a, b, v))]

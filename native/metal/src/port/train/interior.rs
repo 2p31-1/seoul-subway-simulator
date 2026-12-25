@@ -392,7 +392,8 @@ fn light_rails(m: &CoachMesh, f: &TrainSpec, rail_x: f64, rail_y: f64, ends: UV,
 }
 
 fn overhead(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
-    let front = g.front;
+    // Behind the raked glass of the U Line.
+    let front = if f.code == "Kj" { g.shoulder } else { g.front };
     let back = g.back;
     let ceiling = g.ceiling;
     let len = back - front;
