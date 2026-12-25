@@ -624,12 +624,32 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     let mains = [main(0), main(1)];
     let sides = [&down as Side, &up, &near, &far, &mains[0], &mains[1]];
     let mut out: Vec<Road> = sides.into_iter().chain(yards.iter().map(|y| y as Side)).flat_map(|side| trace(c, o, &grid, [-LEAD, o.length + LEAD], side, &keep)).collect();
+    out.iter_mut().for_each(|road| doubled(c, &mut road.0));
+    out.retain(|road| road.0.len() > 1);
     if crossing(c, o) {
         for p in out.iter_mut().flat_map(|road| &mut road.0).filter(|p| p[2] > 0.6) {
             p[3] = SHOULDER;
         }
     }
     out
+}
+/// 두 노선의 점열을 따로 다듬어 같은 선로가 몇 cm에서 두 뼘까지 어긋난 채 나란히 가면, 레일이
+/// 네 줄로 보인다. 분기기라면 20 m 안에 벌어진다. 벌어지지 않는 끝을 잘라 낸다.
+fn doubled(c: &Course, road: &mut Vec<Point>) {
+    const NEAR: f64 = 0.25;
+    const RUN: f64 = 20.;
+    let level = |p: &Point| js::abs(p[2]).min(js::abs(p[2] - c.beside(p[0]))) < 1.;
+    let off = |p: &Point| road_axes(c, p[0], false).iter().map(|x| js::abs(p[1] - x)).fold(f64::INFINITY, js::min);
+    let near: Vec<bool> = road.iter().map(|p| level(p) && off(p) < NEAR).collect();
+    // 이 점에서 `RUN` 뒤까지 줄곧 붙어 있는가.
+    let along = |i: usize, back: bool| {
+        let ahead = |p: &Point| js::abs(p[0] - road[i][0]) <= RUN;
+        let mut rest: Box<dyn Iterator<Item = usize>> = if back { Box::new((0..=i).rev()) } else { Box::new(i..road.len()) };
+        rest.by_ref().take_while(|j| ahead(&road[*j])).all(|j| near[j])
+    };
+    let from = (0..road.len()).take_while(|i| along(*i, false)).count();
+    let to = (from..road.len()).rev().take_while(|i| along(*i, true)).count();
+    *road = road[from..road.len() - to].to_vec();
 }
 /// 역의 모형을 함께 쓰는 옆 노선과 그 역.
 fn mate(line: &str) -> Option<(&'static str, &'static str)> {
