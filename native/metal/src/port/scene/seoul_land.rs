@@ -972,6 +972,11 @@ impl SeoulLand {
         // 함께 그리는 옆 노선의 비탈과 기둥도 이 땅에 선다.
         for row in along(course) {
             self.attach_one(&row.course);
+            // 옆 노선이 보는 이 노선은 타고 있는 선형과 다른 사본이다. 거기에도 땅이 있어야 옆 노선의
+            // 울타리가 이 노선의 분기기를 알고 비킨다(청량리).
+            for back in along(&row.course) {
+                self.attach_one(&back.course);
+            }
         }
         self.attach_one(course);
     }
