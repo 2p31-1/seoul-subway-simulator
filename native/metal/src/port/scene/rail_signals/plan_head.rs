@@ -182,6 +182,7 @@ mod tests {
             id: 3.,
             end: 900.,
             following: 1300.,
+            beyond: 1300.,
             single: None,
         }
     }
