@@ -2423,6 +2423,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         super::stations::k3_survey::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k1s_survey::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k1s_anyang::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k1s_cheonan::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         line2_halls::hall_pictures(b, id, hall, top, &bare);
     }
     open_walls(b, hall, wall, key, pitch);
@@ -2871,6 +2872,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k1i_incheon::hall(b, id, &above);
     super::stations::k1s_survey::hall(b, id, &above);
     super::stations::k1s_anyang::hall(b, id, &above);
+    super::stations::k1s_cheonan::hall(b, id, &above);
     super::stations::shinbundang_sites::hall(b, id, &above);
     super::stations::bundang_sites::hall(b, id, &above);
     super::stations::gyeongchun_sites::hall(b, id, &above, [x0, x1], count);

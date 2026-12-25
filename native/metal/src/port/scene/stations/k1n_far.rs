@@ -344,7 +344,7 @@ pub(super) fn desk(b: &Batch, s: &Spot, text: &str, pane: u32) {
 /// The machine that lends books, 2.5 m wide. The dark one has a white desk at its
 /// right end and green letters on top (30102, 38891), the cream one five rows of
 /// books between green lines (38902).
-fn library(b: &Batch, s: &Spot, dark: bool) {
+pub(super) fn library(b: &Batch, s: &Spot, dark: bool) {
     let name = if dark { "무인 도서관" } else { "스마트 도서관" };
     let title = print(b, &format!("Line 1 books {name}"), 1024., 160., 1.4, |p| {
         rect(p, if dark { "#1c1f21" } else { "#e4dfd0" }, 0., 0., 1024., 160.);
