@@ -18,6 +18,8 @@ const CROSSINGS: &[([&str; 2], &str, [f64; 2])] = &[
     // 경의중앙선 하행(OSM 623450830)이 경춘선 상행(404546102, 404546100)을 건넌다. 상행은 분기기로 그 하행에
     // 붙어 15 m를 함께 간 뒤 반대쪽으로 갈라진다.
     (["Kc", "Kf"], "상봉", [-285., -225.]),
+    // 경춘선 상행(OSM 405403199, 405047369)이 청량리를 나와 경의중앙선 하행(1225872573, 405403208)을 건넌다.
+    (["Kc", "Kf"], "청량리", [415., 470.]),
 ];
 /// 두 선로가 1.5 m 안에 있는 동안 한쪽에서 다른 쪽으로 넘어가는가.
 fn crosses(row: &[f64]) -> bool {
@@ -77,11 +79,14 @@ fn neighbouring_lines_do_not_draw_a_track_twice() {
             let name = |i: usize| other_lines::line_code(&c, i).unwrap_or("-").to_string();
             look(format!("{}의 선로와 제 선로가", name(i)), [&name(i), &line.code], [a, z], &|d| {
                 let up = other_lines::rise(&c, i, d);
-                if up.abs().min((up - c.beside(d)).abs()) >= 1. {
-                    return f64::INFINITY;
-                }
+                let (gap, beside) = (gap_at(&c, d), c.beside(d));
+                // 하행은 0, 상행은 `beside`의 높이다. 그 밖의 제 선로는 둘 가운데 하나다.
+                let level = |own: f64| {
+                    let (down, back) = (own.abs() < 1e-3, (own - gap).abs() < 1e-3);
+                    (down || !back) && up.abs() < 1. || (back || !down) && (up - beside).abs() < 1.
+                };
                 let x = other_lines::axis(&c, i, d);
-                road_axes(&c, d, false).iter().map(|own| x - own).min_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(f64::INFINITY)
+                road_axes(&c, d, false).iter().filter(|own| level(**own)).map(|own| x - own).min_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(f64::INFINITY)
             });
             // 옆 노선끼리도 한 선로를 두 번 그리지 않는다.
             for &(j, [p, q]) in &roads[n + 1..] {
