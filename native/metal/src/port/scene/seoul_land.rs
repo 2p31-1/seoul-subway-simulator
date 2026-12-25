@@ -8,7 +8,7 @@
 use super::arex_west::arex_west_at;
 use super::bridges::{Span, spans};
 use super::campus::{campus_network, read_ways};
-use super::clearance::Clearance;
+use super::clearance::{Clearance, past_ends};
 use super::far_corridor::{corridor_reach, distant_profile};
 use super::far_land::{Key, Raster};
 use super::geometry::Batch;
@@ -164,7 +164,7 @@ impl Heights {
         let dug = dug(c);
         let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
         let before = out.cut.clone();
-        out.cut_railway(c, [-128., c.length + 128.]);
+        out.cut_railway(c, past_ends(c, 128.));
         out.keep_over_bores(c, &before);
         for (o, span) in &dug {
             let own = std::mem::replace(&mut out.cut, rivers.clone());
@@ -259,6 +259,7 @@ impl Heights {
     /// 선형의 `from`~`to`에서만 땅을 깎는다.
     fn cut_railway(&mut self, c: &Course, [from, to]: [f64; 2]) {
         let code = &*c.line.code;
+        let start = -128. - if code == "Kh" { 24. * js::floor(js::max(0., -128. - from) / 24.) } else { 0. };
         let (cheongdam, central) = (code == "K7", code == "Kc");
         let stop = |code: &str| c.stations.iter().find(|s| s.stop.code == code).filter(|_| central).map(|s| s.d);
         let yongsan = c.stations.iter().find(|s| s.stop.name == "용산").map(|s| s.d);
@@ -304,7 +305,7 @@ impl Heights {
         // Ground nearest to walls over 3 m high follows that stretch alone. The lower
         // cut before and behind it, down to a river say, would strip the walls.
         let mut nearest: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
-        for d in upto(-128., to, 24.).filter(|d| *d >= from) {
+        for d in upto(start, to, 24.).filter(|d| *d >= from) {
             if c.closed_circuit() && (d < 0. || d > c.length) || c.tunnel(d) && !walled(d) {
                 continue;
             }
@@ -319,7 +320,7 @@ impl Heights {
                 }
             }
         }
-        for d in upto(-128., to, 24.).filter(|d| *d >= from) {
+        for d in upto(start, to, 24.).filter(|d| *d >= from) {
             // A DEM triangle crossing the track behind a tunnel mouth can
             // hide the rails. Continue the terrain cut through the visible
             // portal throat, until the tunnel itself occludes the surface.

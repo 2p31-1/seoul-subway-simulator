@@ -3207,6 +3207,9 @@
 {"id": "map-k1s-gunpo-fast-d", "route": "K1S", "dir": 1, "station": "금정", "offset": 1770, "view": "front", "service": "10:20", "time": "12:00", "tags": ["map"], "note": "급행에서 본 군포 북쪽, 바깥 대피선으로 들어가는 곳"},
 {"id": "map-k1s-gunpo-fast-mid-d", "route": "K1S", "dir": 1, "station": "금정", "offset": 1990, "view": "front", "service": "10:20", "time": "12:00", "tags": ["map"], "note": "완행 옆을 지나는 급행"},
 {"id": "map-k1s-gunpo-fast-u", "route": "K1S", "dir": -1, "station": "성균관대", "offset": 6860, "view": "front", "service": "10:59", "time": "12:00", "tags": ["map"], "note": "상행 급행에서 본 군포 남쪽"},
-{"id": "map-k1s-gunpo-north", "route": "K1S", "dir": 1, "station": "군포", "offset": -200, "view": "free", "world": [-2600, 75, 23110, -2606, 48, 23260], "fov": 50, "tags": ["map"], "note": "군포 북쪽의 두 대피선이 갈라지는 곳"}
+{"id": "map-k1s-gunpo-north", "route": "K1S", "dir": 1, "station": "군포", "offset": -200, "view": "free", "world": [-2600, 75, 23110, -2606, 48, 23260], "fov": 50, "tags": ["map"], "note": "군포 북쪽의 두 대피선이 갈라지는 곳"},
+{"id": "yeoju-end-d", "route": "Kh", "dir": 1, "station": "여주", "offset": 0, "view": "cab", "note": "여주: 역 뒤로 이어지는 옆 선로가 평평한지", "tags": ["land", "kh"], "time": "12:00", "trains": false},
+{"id": "yeoju-end-top", "route": "Kh", "dir": 1, "station": "여주", "offset": 0, "view": "drone", "note": "여주: 위에서 본 역 뒤의 선로와 땅", "tags": ["land", "kh"], "time": "12:00", "trains": false},
+{"id": "yeoju-end-top-u", "route": "Kh", "dir": -1, "station": "여주", "offset": 0, "view": "drone", "yaw": 180, "note": "여주: 상행 장면에서 본 역 뒤", "tags": ["land", "kh"], "time": "12:00", "trains": false}
 ]
 }
