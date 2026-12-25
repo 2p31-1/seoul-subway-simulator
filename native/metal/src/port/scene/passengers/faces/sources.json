@@ -126,6 +126,66 @@
       "sha256": "9af228ca3e90a572b58e8e048f48bb4c9cd18529bc02c6c5fe0a641fc77f3f96",
       "triangles": 11582
     },
+    "head-24.bin": {
+      "bytes": 234041,
+      "sha256": "a49b995a69053b02750c3bfb71b4c0358f1f8bb9724cd128e649b525f5eadfd7",
+      "triangles": 15692
+    },
+    "head-25.bin": {
+      "bytes": 205321,
+      "sha256": "9b2377438bad3b9471e6b1d7c035930e2a0dc7f7842472e65987eb185ed5c0d6",
+      "triangles": 13820
+    },
+    "head-26.bin": {
+      "bytes": 252465,
+      "sha256": "d43b2c75c7b3e1bf64c036538b9728fc75c2233b1b084c94901b54278122bcaa",
+      "triangles": 16048
+    },
+    "head-27.bin": {
+      "bytes": 175133,
+      "sha256": "3eb74f8f33d73866a89c0233ad31c0f6f15569122b7dbfdad0f6865f0bf78bbc",
+      "triangles": 11570
+    },
+    "head-28.bin": {
+      "bytes": 233073,
+      "sha256": "ccb87444aea3a7ec54fc78170bcd8d3c9422d982e665ae8f9de0f6e780313ae0",
+      "triangles": 14792
+    },
+    "head-29.bin": {
+      "bytes": 174933,
+      "sha256": "5c0d5ed6f092e7ed6f0d53cab768a5eb93af6ed8ff079475f1fb3e10d0f507e8",
+      "triangles": 11558
+    },
+    "head-30.bin": {
+      "bytes": 197457,
+      "sha256": "dfa58882fe6e4994641c2e6c450979092e93e7d4ee45ec1c3eb6f74204f0f238",
+      "triangles": 13568
+    },
+    "head-31.bin": {
+      "bytes": 206105,
+      "sha256": "25a596622a534632bc49d320f38f0c626e9bf3be1f4d8b8f90ca4ec5bfa915b4",
+      "triangles": 13868
+    },
+    "head-32.bin": {
+      "bytes": 209425,
+      "sha256": "3f82f35ec69f965268c27527685499ffdb2cad5ce0c5d8cbc4e7bea2cff2d46c",
+      "triangles": 14080
+    },
+    "head-33.bin": {
+      "bytes": 206009,
+      "sha256": "bffd6887e2f08c5a45f02a1e9a0a1f4b34450535889b766c2d84cd8cf65ac6b2",
+      "triangles": 13860
+    },
+    "head-34.bin": {
+      "bytes": 202985,
+      "sha256": "3cc2bfb5d3aaf88532c2a791ec082c549bff3091e9b0ed48ce8cc9701aab8521",
+      "triangles": 13596
+    },
+    "head-35.bin": {
+      "bytes": 175485,
+      "sha256": "118fbcc69d56065f30a93ae605d62eb6482d9934263b5644574a8bd500f9f032",
+      "triangles": 11586
+    },
     "picture-00.bin": {
       "source": "packs/makehuman_system_assets/skins/young_asian_female/young_lightskinned_female_diffuse3.png",
       "size": [
@@ -397,6 +457,16 @@
       "license": "CC0-1.0",
       "basis": "CC0 in file",
       "sha256": "af32890eb389dd536afcb8f6cd5cbf1f57fd42be6a7c1ab2bcb56e0b383473c5"
+    },
+    "packs/hair01/hair/toigo_inverted_bob_with_bangs/bob_inverted_bangs.obj": {
+      "license": "CC0-1.0",
+      "basis": "CC0 in file",
+      "sha256": "ed11cc0e72c5bd99525e8c90c83d09381e19315d1564eb4a1e58ab85fdef6613"
+    },
+    "packs/hair01/hair/toigo_inverted_bob_with_bangs/toigo_inverted_bob_with_bangs.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "CC0 in file",
+      "sha256": "0621b98b006dd135801caff2c5abdc2fd1f7603ed4319ba75b4d6ffe164b6e83"
     },
     "packs/makehuman_system_assets/eyebrows/eyebrow001/eyebrow001.mhclo": {
       "license": "CC0-1.0",
@@ -938,6 +1008,11 @@
       "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
       "sha256": "4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249"
     },
+    "src/makehuman/data/targets/mouth/mouth-lowerlip-volume-decr.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "45f1fe355546cdaa86581512810ee1cd2c6971ac67ffb46d3391ac438e539d15"
+    },
     "src/makehuman/data/targets/mouth/mouth-lowerlip-volume-incr.target": {
       "license": "CC0-1.0",
       "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
@@ -982,6 +1057,11 @@
       "license": "CC0-1.0",
       "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
       "sha256": "87f167e76cc908e8f28fed8623cf55e737f59499e8338cfe78f5d635382a5191"
+    },
+    "src/makehuman/data/targets/nose/nose-point-down.target": {
+      "license": "CC0-1.0",
+      "basis": "CC0 (파일 표시 또는 LICENSE.md C절)",
+      "sha256": "decda7e7827d53f0906663d10ff6ee0173d501b8f3bf30dda3540e4465fa6021"
     },
     "src/makehuman/data/targets/nose/nose-point-up.target": {
       "license": "CC0-1.0",
