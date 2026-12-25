@@ -1145,7 +1145,10 @@ impl SeoulLand {
         }
         for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
             let corners = stair_pit::outline(e);
-            if !self.on_street(&corners) && subway_entrances::opens(self, &self.course.line.code, e) {
+            // 지하차도의 굴 위에 선 출구에 구멍을 내면 굴의 지붕을 뚫는다.
+            let size = js::hypot(&[e.width, e.length]) / 2.;
+            let over_bore = self.bores.iter().any(|b| b.near(e.x, e.z).0 < size);
+            if !over_bore && !self.on_street(&corners) && subway_entrances::opens(self, &self.course.line.code, e) {
                 self.dug.insert([e.x.to_bits(), e.z.to_bits()]);
                 self.surface.add_well(corners);
             }

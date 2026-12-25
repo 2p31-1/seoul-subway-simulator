@@ -4812,6 +4812,11 @@
 {"id": "straight-songpa-x-u", "route": "K9X", "dir": -1, "station": "송파나루", "offset": -230, "view": "front", "note": "송파나루 앞, 급행 상행", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "straight-songpa-x-out-u", "route": "K9X", "dir": -1, "station": "송파나루", "offset": 60, "view": "front", "note": "송파나루 뒤, 급행 상행", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "straight-songpa-u", "route": "K9", "dir": -1, "station": "송파나루", "offset": -230, "view": "front", "note": "송파나루 앞, 각역 상행", "time": "12:00", "tags": ["map-south", "straight"]},
-{"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]}
+{"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]},
+{"id": "exit-sindaebang1", "route": "K2", "dir": 1, "station": "신대방", "view": "free", "world": [-5722.9, 30.3, 8748.4, -5731.8, 26.5, 8733.0], "fov": 62, "tags": ["roads", "exit"], "note": "신대방 1번 출구가 차도에 걸리는지"},
+{"id": "exit-sindaebang4", "route": "K2", "dir": 1, "station": "신대방", "view": "free", "world": [-5766.3, 31.0, 8712.8, -5748.0, 27.2, 8710.6], "fov": 62, "tags": ["roads", "exit"], "note": "신대방 4번 출구가 차도에 걸리는지"},
+{"id": "exit-daeyami2", "route": "K4", "dir": 1, "station": "대야미", "view": "free", "world": [-5434.2, 71.5, 26419.4, -5424.6, 67.7, 26431.9], "fov": 62, "tags": ["roads", "exit"], "note": "대야미 2번 출구가 차도에 걸리는지"},
+{"id": "exit-nokcheon1", "route": "K1", "dir": 1, "station": "녹천", "view": "free", "world": [6423.8, 34.8, -8881.0, 6423.2, 31.0, -8862.6], "fov": 62, "tags": ["roads", "exit"], "note": "녹천 1번 출구가 차도에 걸리는지"},
+{"id": "exit-daebang6", "route": "K1", "dir": 1, "station": "대방", "view": "free", "world": [-4650.0, 25.9, 5921.7, -4644.5, 22.1, 5906.9], "fov": 62, "tags": ["roads", "exit"], "note": "대방 6번 출구가 차도에 걸리는지"}
 ]
 }
