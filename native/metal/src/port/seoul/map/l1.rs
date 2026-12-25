@@ -473,12 +473,20 @@ fn gunpo(c: &Course, d: f64) -> Option<f64> {
 /// 군포에서 나란히 선 다른 열차의 좌우 거리. 완행에서는 바깥 대피선의 급행이고, 급행에서는 승강장의 완행이다.
 /// 대피선이 끝난 곳에서는 두 열차가 한 선로를 달린다.
 pub fn passed_at(c: &Course, d: f64) -> Option<f64> {
+    let [outer, local] = outer_and_local(c, d)?;
+    Some(if js::abs(outer) > js::abs(local) { outer } else { local })
+}
+/// 이 방향의 대피선과 완행 선로.
+fn outer_and_local(c: &Course, d: f64) -> Option<Pair> {
     fn roads(c: &Course, d: f64) -> Option<[f64; 4]> {
         seen(c, d, &roads).or_else(|| gunpo(c, d).map(|t| [along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t), 0., gap_at(c, d)]))
     }
     let [down, up, local_down, local_up] = roads(c, d)?;
-    let (outer, local) = if c.dir > 0. { (down, local_down) } else { (up, local_up) };
-    Some(if js::abs(outer) > js::abs(local) { outer } else { local })
+    Some(if c.dir > 0. { [down, local_down] } else { [up, local_up] })
+}
+/// 달리는 선로에서 승강장이 붙은 선로까지. 바깥 대피선을 달릴 때만 0이 아니다.
+pub fn platform_road(c: &Course, d: f64) -> f64 {
+    outer_and_local(c, d).filter(|[outer, local]| js::abs(*outer) < js::abs(*local)).map_or(0., |[_, local]| local)
 }
 /// 이 자리의 `open_roads` 앞의 둘이 대피선이고 뒤의 둘은 줄기가 옆 선로로 그리는 본선인가.
 pub fn on_loops(c: &Course, d: f64) -> bool {
@@ -712,6 +720,13 @@ fn siding_ends(code: &str) -> [Option<f64>; 2] {
         "P157" => [Some(-BYEONGJEOM[0][0]), Some(BYEONGJEOM[BYEONGJEOM.len() - 1][0])],
         _ => [None; 2],
     }
+}
+/// 대피선이 분기기 없이 본선에 이어지는 끝점인가. 역의 식은 거기서 이미 0이라, 그대로 두면 첫 단면만 완행
+/// 선로에 놓여 레일이 선로를 가로지른다.
+fn meets_mains(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    let end = siding_ends(&st.stop.code)[usize::from((d - st.d) * c.dir > 0.)];
+    end.is_some_and(|end| js::abs(js::abs(d - st.d) - end) < 1e-3) && joined(c, d)
 }
 pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
     let shared = c.track.lane.is_some() || c.track.rise.is_some();
@@ -1114,7 +1129,7 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     if reference(c) { on_the_map(c, d, 0, spread) } else { spread }
 }
 fn siding_of_table(c: &Course, d: f64, own: f64) -> f64 {
-    if own == 0. || !reference(c) {
+    if own == 0. && !meets_mains(c, d) || !reference(c) {
         return own;
     }
     let st = c.nearest(d);
@@ -1290,6 +1305,9 @@ mod tests {
             last = off;
         }
         assert!(last == [0.; 2]);
+        // 본선은 대피선 모형이 시작하는 점에서도 제자리에 있다.
+        let [from, on] = [0., 0.01].map(|t| [siding_at(&c, at - MAINS + t), far_siding_at(&c, at - MAINS + t)]);
+        assert!((0..2).all(|i| js::abs(from[i] - on[i]) < 0.01), "{from:?} {on:?}");
     }
     /// 노량진~신도림의 옆 선로는 구내 모형의 배치와 끊김 없이 이어지고 서로 닿지 않는다.
     #[test]

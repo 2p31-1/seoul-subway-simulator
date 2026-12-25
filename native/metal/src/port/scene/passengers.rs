@@ -39,6 +39,7 @@ use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::js::round;
 use crate::material::Surfaces;
 use crate::model::{ModelId, SceneSink};
+use crate::seoul::map::l1::platform_road;
 use crate::simulation::ARRIVAL_WINDOW;
 use crate::train::airport_interior::AIRPORT_BENCH;
 use crate::train::express_interior::{PLACES, ROWS, row};
@@ -506,7 +507,9 @@ impl Passengers {
             }
             // Those who wait face the train from beside the doors.
             let queue = |lane: f64| {
-                let p = c.place(distance + lane * 1.03, sign * (st.edge + 1.04), platform);
+                let at = distance + lane * 1.03;
+                // An express on an outer loop has the road of the local between itself and them.
+                let p = c.place(at, sign * (st.edge + 1.04) + platform_road(c, at) * c.layout_sign(at), platform);
                 ([p.x, p.y, p.z], p.yaw - sign * (PI / 2. + lane * 0.64))
             };
             if let Some(r) = &d.entering {
