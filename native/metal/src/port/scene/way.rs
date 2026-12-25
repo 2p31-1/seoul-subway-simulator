@@ -1775,7 +1775,14 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
-            for (a1, z1) in fenced.into_iter().flat_map(clear) {
+            // The wire fence at Geomam takes the place of this one.
+            let wire = if c.line.code == "Ke" { barriers(c, a, z) } else { vec![] };
+            let wire = wire.into_iter().find(|r| r.side == side && r.style == "lowFence");
+            let beside = |(u, v): (f64, f64)| match &wire {
+                Some(r) => vec![(u, js::min(v, r.first)), (js::max(u, r.last), v)],
+                None => vec![(u, v)],
+            };
+            for (a1, z1) in fenced.into_iter().flat_map(beside).filter(|(u, v)| v > u).flat_map(clear) {
                 interval(a1, z1, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + side * FENCE, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
                 for y in [-0.44, 0.03, 0.48] {
                     let x = side * FENCE;
@@ -2457,6 +2464,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     uline_towers(b, a, z);
     gyeongchun_spans(b, a, z);
     uline_depot(b, a, z);
+    super::props::placing::guideway_things(b, a, z);
     split.extend(depot_ends(c));
     split.extend(crate::seoul::map::climb_ends(c).into_iter().flatten());
     split.extend(crate::seoul::map::dive_ends(c).into_iter().flatten());

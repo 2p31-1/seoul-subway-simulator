@@ -670,6 +670,14 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             }
         });
     }
+    if style == "barbFence" {
+        // Three strands on arms that lean away from the track, est.
+        for i in [1., 2., 3.] {
+            let (u, y) = (side * 0.09 * i, top + 0.1 * i);
+            b.sweep_with(Mat::STEEL, a, z, &[P(u, y - 0.012), P(u, y)], 0x8f9594, 1., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+        }
+        joints(pitch, &|d| b.rod(Mat::STEEL, b.coord(d, x(d), top), b.coord(d, x(d) + side * 0.28, top + 0.31), 0.018, post, 0.));
+    }
     if style == "wireCoil" {
         // Loops of .7 m, drawn as one flat ribbon of eight chords a turn.
         let (n, turn) = (8., 0.55);
@@ -716,6 +724,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             Some(_) if style.contains("Mesh") || style.contains("Fence") => 0.3,
             Some(_) => 0.55,
             None if style == "lattice" => 1.8,
+            None if style == "barbFence" => 0.4,
             None => 1.,
         };
         b.box_(Mat::BASE, d, x(d), mid, 0.16 * slim, knee - foot, 0.103 * slim, post);
@@ -841,6 +850,7 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
             let part = Barrier { a: js::max(a, run.a), z: js::min(z, run.z), ..*run };
             barrier(b, &part, side, axis, None);
             super::props::placing::wall_door(b, &part, side);
+            super::props::placing::wall_trough(b, &part, side);
         }
     }
     if deck {

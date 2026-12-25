@@ -1,0 +1,37 @@
+//! Low cast parapets of Lines 2 and 4, seen again in photographs and in the cab
+//! film gPu-4oOsXZc. The web has a folded sheet there or the plain parapet.
+//! The wire fences at Yangchon and Geomam stand here too, from photographs.
+use super::noise::NoiseRow;
+use crate::material::WEB_LOOK;
+
+// From 0 or to 1: `find` keeps them clear of the platforms.
+static ROWS: [NoiseRow; 6] = [
+    // 1908-1941 s. The left wall is in the sun, the cables on the right one hardly show in the shade.
+    ("K2", "구로디지털단지", "대림", 0., 1., 0., "cableCast"),
+    // 1998-2028 s on the right, photos 27440, 27463 and 27416 on the left.
+    ("K2", "신대방", "구로디지털단지", 0., 1., 0., "cableCast"),
+    // Photo 28828 on both sides, near Buramsan. Where it ends is an estimate.
+    ("K4", "불암산", "상계", 0., 0.5, 0., "ribCast"),
+    // Photo 26272 on the left, beside the crossover. Its end is an estimate too.
+    ("K4", "노원", "창동", 0., 0.2, -1., "ribCast"),
+    // Photos 45543 and 45547 on both sides. It gives way to the walls of the ramp, an estimate.
+    ("Km", "양촌", "구래", 0., 0.065, 0., "barbFence"),
+    // Photos 27892 and 42419: green, on the outer side of the road from Seoul, on past
+    // the viaduct of Incheon Line 2. The far end is an estimate.
+    ("Ke", "계양", "검암", 0.96, 1., 1., "lowFence"),
+];
+
+#[cfg(test)]
+thread_local! {
+    /// Draws the rows, or leaves them out, whatever the look of the build.
+    pub(crate) static SEEN: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Left out where the port is compared with the web.
+pub fn rows() -> &'static [NoiseRow] {
+    #[cfg(test)]
+    if let Some(on) = SEEN.get() {
+        return if on { &ROWS } else { &[] };
+    }
+    if WEB_LOOK { &[] } else { &ROWS }
+}

@@ -235,6 +235,14 @@ fn with_conduits(mut profile: Section, bottom: f64) -> Section {
     }
     profile
 }
+/// Low cast parapet with upright ribs under a coping and three cables along its
+/// inner face (gPu-4oOsXZc 1926 and 2016 s, photos 27440, 27463 and 26144).
+/// The height was read against the eye of the driver, est.
+fn cable_cast() -> Section {
+    let mut profile = section(&[(1.76, 0xa89d8c, Slab)], 0x7d7467, 5., 0., 0.28);
+    profile.ribs.push([0.3, 1.64, -0.06, -0.06]);
+    with_conduits(profile, 0.62)
+}
 /// DRWXtPhUCZU 05:24–06:36: a broad sill, twin rails at eye level and a top
 /// pane that leans in, on pale posts. Heights are scaled from the car window.
 fn lattice() -> Section {
@@ -298,6 +306,9 @@ fn build() -> Vec<(&'static str, Section)> {
         // Low pale concrete with a coping: before the bore past Wondang and beside the
         // depot at Jichuk.
         ("lowPale", section(&[(1.5, 0xbdb09c, Slab)], 0xaca08d, 5., 0., 0.28)),
+        ("cableCast", cable_cast()),
+        // Cast boards with level ribs between pale posts, photos 26272 and 28828. The height is an estimate.
+        ("ribCast", section(&[(1.45, 0xaca799, Slats)], 0xc9cdcb, 2., 0., 0.28)),
         // Opposite that wall the net is green all over, posts included.
         ("greenFence", section(&[(0.3, 0x98958c, Slab), (1.7, 0x4f8f68, Mesh)], 0x4f8f68, 2., 0., 0.28)),
         // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
@@ -379,6 +390,8 @@ fn build() -> Vec<(&'static str, Section)> {
         ("ivyBank", section(&[(2.3, 0xffffff, Creeper)], 0x55653f, 5., 0., -0.42)),
         ("twinRail", section(&[(0.72, 0xb6bcbd, Rails)], 0xa9b0b1, 2., 0., -0.12)),
         ("whiteRail", section(&[(0.22, 0xe3e6e2, Flat), (1.4, 0xe9ebe8, Rails)], 0xe3e6e2, 2.5, 0., -0.42)),
+        // Grey wire fence at Yangchon, photos 45543 and 45547. Its barbed wire is added in verge.rs.
+        ("barbFence", section(&[(1.35, 0x969c9c, Mesh)], 0xa3a9a9, 2.5, 0., -0.42)),
         ("lowFence", section(&[(1.6, 0x5f8068, Mesh)], 0x70876f, 2.5, 0., -0.42)),
         ("bars", section(&[(1.05, 0x9a9f9f, Bars)], 0x8b9090, 2., 0., -0.2)),
         ("ivy", section(&[(2.95, 0xffffff, Creeper)], 0x55653f, 2.5, 0., 0.28)),
@@ -485,8 +498,12 @@ pub fn noise_runs(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> 
 }
 fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseRun> {
     let key = c.line.code.as_str();
-    let rows: Vec<&NoiseRow> =
+    let mut rows: Vec<&NoiseRow> =
         noise_w1::ROWS.iter().chain(noise_w2::ROWS).chain(noise_w3::ROWS).chain(noise_w4::ROWS).chain(noise_w5::RIVERSIDE).chain(noise_w5::APPROACH).chain(noise_w5::VIADUCT).chain(noise_w5::STATIONS).chain(&*noise_w5::SHARED).filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG" || r.0 == "Kc" && matches!(key, "KcS" | "KcN")).collect();
+    // An interval that was seen again replaces its rows.
+    let again: Vec<&NoiseRow> = super::noise_metro::rows().iter().filter(|r| r.0 == key).collect();
+    rows.retain(|r| !again.iter().any(|m| m.1 == r.1 && m.2 == r.2));
+    rows.extend(again);
     let mut cuts: Vec<[f64; 2]> = if key.starts_with("Kf") { vec![] } else { spans(c).iter().map(|s| [s.a, s.b]).collect() };
     let zones = &c.track.zones;
     for (i, zone) in zones.iter().enumerate() {

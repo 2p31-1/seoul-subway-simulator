@@ -1,6 +1,7 @@
 //! Things at the edge of the railway land: the open concrete drain at the foot
 //! of a cutting and the service door in a noise barrier, drawn after cab views
-//! of the Gyeonggang and Gyeongchun lines. Metres. Every size is an estimate
+//! of the Gyeonggang and Gyeongchun lines, and the posts on the viaducts of the
+//! U Line and Incheon Line 2 and beside Yangchon. Metres. Every size is an estimate
 //! by eye. X runs along the track.
 use super::form::{Form, GLOSSY, MATTE, METAL, Made};
 use super::*;
@@ -25,11 +26,22 @@ pub enum Verge {
     WallDoor,
     /// The step below a door on a bank, with the same p.
     DoorStep,
+    /// Two posts under white caps between the roads of the U Line, in a row
+    /// along X. p is in their middle on the deck. 1.37 m, est.
+    CapPosts,
+    /// Mast with a pair of aerials and a cabinet at its foot, on Incheon Line 2.
+    /// p is on the axis of the mast on the deck, +Z looks at the track. The
+    /// rails in the pictures gave 4.2 m, est.
+    RadioMast,
+    /// White mast between the roads at Yangchon, its aerials on an arm across the
+    /// track and a white case at chest height. p is on the axis of the mast on
+    /// the slab. 5.4 m, est. from 45544 and 46769.
+    ArmMast,
 }
 use Verge::*;
 
 impl Verge {
-    pub const ALL: [Self; 4] = [Drain, Silt, WallDoor, DoorStep];
+    pub const ALL: [Self; 7] = [Drain, Silt, WallDoor, DoorStep, CapPosts, RadioMast, ArmMast];
 }
 
 pub fn mesh(kind: Verge, lod: Lod) -> Arc<Made> {
@@ -44,6 +56,9 @@ pub fn mesh(kind: Verge, lod: Lod) -> Arc<Made> {
                 Silt => silt(&mut f),
                 WallDoor => wall_door(&mut f, near),
                 DoorStep => door_step(&mut f, near),
+                CapPosts => cap_posts(&mut f, near),
+                RadioMast => radio_mast(&mut f, near),
+                ArmMast => arm_mast(&mut f, near),
             }
             Arc::new(f.done())
         })
@@ -129,12 +144,72 @@ fn door_step(f: &mut Form, near: bool) {
     }
 }
 
+fn cap_posts(f: &mut Form, near: bool) {
+    let n = if near { 12 } else { 6 };
+    for x in [-0.28, 0.28] {
+        f.rod(METAL, 0x74787a, [x, 0., 0.], [x, 1.06, 0.], 0.022, n);
+        f.turned(GLOSSY, 0xe6e7e3, [x, 1.04, 0.], &[(0.084, 0.), (0.095, 0.02), (0.095, 0.22), (0.066, 0.30), (0., 0.33)], n);
+        if near {
+            f.block(METAL, ZINC, [x, 0.01, 0.], [0.16, 0.02, 0.16], 0.);
+        }
+    }
+}
+
+fn radio_mast(f: &mut Form, near: bool) {
+    let (n, edge) = if near { (12, 0.012) } else { (6, 0.) };
+    let grey = 0xc3c7c8;
+    f.rod(METAL, 0xb4b9ba, [0., 0., 0.], [0., 4.12, 0.], 0.05, n);
+    // One aerial looks each way along the line, a little apart in height.
+    for (x, y) in [(0.13, 3.98), (-0.13, 3.76)] {
+        f.block(GLOSSY, grey, [x, y, 0.], [0.10, 0.28, 0.26], edge);
+    }
+    // The cabinet hangs beside the mast.
+    f.block(GLOSSY, 0xd9dbd7, [-0.27, 1.02, 0.02], [0.38, 1.16, 0.24], edge);
+    if near {
+        f.rod(METAL, 0x74787a, [0., 4.12, 0.], [0., 4.62, 0.], 0.008, 6);
+        f.block(METAL, ZINC, [0., 0.01, 0.], [0.24, 0.02, 0.24], 0.);
+        f.block(GLOSSY, 0xcfd2ce, [-0.27, 1.02, 0.144], [0.32, 1.08, 0.008], 0.);
+        for x in [-0.34, -0.27, -0.20] {
+            f.rod(MATTE, 0x2b2c2d, [x, 0., 0.02], [x, 0.44, 0.02], 0.014, 6);
+        }
+        for y in [0.62, 1.42] {
+            f.block(METAL, ZINC, [-0.05, y, 0.], [0.14, 0.04, 0.10], 0.);
+        }
+    }
+}
+
+fn arm_mast(f: &mut Form, near: bool) {
+    let (n, thin, edge) = if near { (12, 8, 0.012) } else { (6, 6, 0.) };
+    let white = 0xdfe1dd;
+    f.block(MATTE, CONCRETE, [0., 0.14, 0.], [0.45, 0.28, 0.45], edge);
+    f.rod(METAL, white, [0., 0.28, 0.], [0., 5.40, 0.], 0.055, n);
+    // The case stands against the mast, its wide face along the line.
+    f.block(GLOSSY, white, [-0.18, 1.16, 0.], [0.25, 0.82, 0.42], edge);
+    f.rod(METAL, white, [0., 5.12, -0.48], [0., 5.12, 0.48], 0.025, thin);
+    for z in [-0.46, 0.46] {
+        f.block(METAL, 0x8d9293, [0., 5.17, z], [0.56, 0.03, 0.03], 0.);
+    }
+    if near {
+        f.block(METAL, ZINC, [0., 0.29, 0.], [0.26, 0.02, 0.26], 0.);
+        f.block(GLOSSY, 0xd3d6d2, [-0.309, 1.16, 0.], [0.008, 0.74, 0.36], 0.);
+        for z in [-0.08, 0.08] {
+            f.rod(MATTE, 0x6b6f70, [-0.18, 0.28, z], [-0.18, 0.76, z], 0.018, 6);
+        }
+        for z in [-0.46, 0.46] {
+            for x in [-0.24, 0., 0.24] {
+                f.rod(METAL, 0x8d9293, [x, 5.05, z], [x, 5.29, z], 0.006, 6);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Most triangles near and far.
-    const COSTS: [(Verge, usize, usize); 4] = [(Drain, 36, 36), (Silt, 230, 230), (WallDoor, 700, 60), (DoorStep, 150, 48)];
+    const COSTS: [(Verge, usize, usize); 7] =
+        [(Drain, 36, 36), (Silt, 230, 230), (WallDoor, 700, 60), (DoorStep, 150, 48), (CapPosts, 420, 160), (RadioMast, 600, 80), (ArmMast, 500, 100)];
 
     #[test]
     fn costs_and_volumes() {

@@ -14,6 +14,7 @@ mod crossing;
 mod crossing_motion;
 mod foot;
 mod forecourt;
+mod guideway;
 mod kerb;
 mod lineside;
 mod local;
@@ -37,6 +38,7 @@ pub(crate) use crossing::level_crossing;
 pub(crate) use crossing_motion::CrossingBarriers;
 pub(crate) use foot::foot;
 pub(crate) use forecourt::{square, taken};
+pub(crate) use guideway::guideway_things;
 pub(crate) use kerb::{along, crossing};
 pub(crate) use lineside::{crossing_head, crossing_signs, scrub_cases};
 pub(crate) use mast::mast_fittings;
@@ -46,7 +48,7 @@ pub(crate) use surface::{drain, guide, lids, warn};
 pub(crate) use track::{curve_post, point_machine, shoulder, siding_stop, speed_post};
 pub(crate) use track_end::{incheon_stop, track_ends};
 pub(crate) use track_gear::{gear, replaced, starting_coils};
-pub(crate) use verge::{toe_drain, wall_door};
+pub(crate) use verge::{toe_drain, wall_door, wall_trough};
 // Called from the turnouts of the other lane once both are together.
 #[allow(unused_imports)]
 pub(crate) use yard::clearance;

@@ -2,6 +2,7 @@
 //! Both stand only where a cab view showed them; other cuttings and walls are
 //! left as they are. Distances were divided between the seconds of the films,
 //! so they are estimates.
+use super::super::trackside_kr::{self, TROUGH, Trackside};
 use super::super::verge_kr::{UNIT, Verge, WIDE, mesh};
 use super::*;
 use crate::course::Course;
@@ -205,13 +206,67 @@ pub(crate) fn wall_door(b: &Batch, run: &Barrier, side: f64) {
     }
 }
 
+/// From the posts of the low parapet back to the middle of the trough at its foot.
+const FOOT: f64 = 0.4;
+/// Level of the slab that `verge.rs` lays from the ballast to the wall.
+const DECK: f64 = -0.51;
+/// Half the width of the lids, which never lie quite straight.
+const LID: f64 = 0.22;
+
+/// Middles of the lengths of the trough along a parapet with cables, within the
+/// part `run.a`..`run.z`.
+fn lids(c: &Course, run: &Barrier, side: f64) -> Vec<f64> {
+    if run.style != "cableCast" {
+        return vec![];
+    }
+    let n = js::floor((run.last - run.first) / TROUGH);
+    let start = (run.first + run.last - n * TROUGH) / 2.;
+    js::range(0., n)
+        .map(|i| start + (i + 0.5) * TROUGH)
+        .filter(|d| *d >= run.a && *d < run.z)
+        .filter(|&d| {
+            let (a, z) = (d - TROUGH / 2., d + TROUGH / 2.);
+            let near = c.nearest(d);
+            // A board stands up to 4.2 m from where it counts.
+            let post = WaysidePlan::of(c).sites_in(d - 8., d + 8.).iter().any(|s| {
+                let at = match s {
+                    WaysideSite::Marker(m) => m.post.unwrap_or(m.d),
+                    WaysideSite::Signal(h) => h.d,
+                    WaysideSite::Beacon(_) => return false,
+                };
+                js::abs(at - d) < TROUGH / 2. + 0.4
+            });
+            !post
+                && js::abs(d - near.d) > platform_reach(c, near, d - near.d) + 6.
+                && [a, d, z].iter().all(|&d| !c.tunnel(d) && !mast(c, d) && passes(c, d, lid_line(c, run, side, d), LID))
+        })
+        .collect()
+}
+fn lid_line(c: &Course, run: &Barrier, side: f64, d: f64) -> f64 {
+    wall_line(c, run, side, d) - side * FOOT
+}
+/// The concrete cable trough at the foot of the low parapets of Line 2. Photos
+/// 27440, 27463 and 27419, and film gPu-4oOsXZc at 2016 s, show it. It breaks
+/// off at the masts, which stand on the track side of the wall here.
+pub(crate) fn wall_trough(b: &Batch, run: &Barrier, side: f64) {
+    #[cfg(test)]
+    if super::super::BARE.get() {
+        return;
+    }
+    let c = &*b.course;
+    for d in lids(c, run, side) {
+        let line = |d: f64| lid_line(c, run, side, d);
+        trackside_kr::mesh(Trackside::Trough, Lod::Mid).set(b, &pose(b, d, TROUGH, &line, DECK, 0.));
+    }
+}
+
 /// Whether everything on rails passes a thing at `x`, `half` its width.
 fn passes(c: &Course, d: f64, x: f64, half: f64) -> bool {
     !rails(c, d).into_iter().any(|axis| js::abs(axis - x) < GAUGE + half - 1e-6)
 }
 /// +X runs along `line` from one end to the other of a thing `long` metres
 /// long, so that units in a row meet on a curve. +Z points to its right.
-fn pose(b: &Batch, d: f64, long: f64, line: Axis, y: f64, turned: f64) -> Matrix4 {
+pub(super) fn pose(b: &Batch, d: f64, long: f64, line: Axis, y: f64, turned: f64) -> Matrix4 {
     let [p, q] = [-0.5, 0.5].map(|s| d + s * long).map(|d| b.coord(d, line(d), y));
     let along = v3(q.x - p.x, q.y - p.y, q.z - p.z);
     let stretch = along.length() / long;
@@ -223,7 +278,7 @@ fn pose(b: &Batch, d: f64, long: f64, line: Axis, y: f64, turned: f64) -> Matrix
     m.multiply(*Matrix4::new().make_rotation_y(turned));
     m
 }
-fn ranged(b: &Batch, center: Vector3, name: &'static str, [near, far]: [f64; 2], build: impl FnOnce(&Batch)) {
+pub(super) fn ranged(b: &Batch, center: Vector3, name: &'static str, [near, far]: [f64; 2], build: impl FnOnce(&Batch)) {
     let part = Batch::new(&b.course, &b.kit, name);
     build(&part);
     let mut model = part.finish();
@@ -240,13 +295,17 @@ mod tests {
     use crate::material::Surfaces;
     use crate::scene::way::outer_axis;
     use crate::seoul::network::{Database, departure};
-    use std::sync::Arc;
+    use crate::seoul::noise_metro::SEEN;
+    use std::sync::{Arc, LazyLock};
+
+    /// The lines ask it again for the roads of others, so it stays.
+    static DATA: LazyLock<Arc<Database>> = LazyLock::new(|| Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap());
 
     fn courses(line: &str) -> [Arc<Course>; 2] {
-        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let db = &*DATA;
         [1., -1.].map(|dir| {
             let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
-            let (plan, tracks) = departure(&db, line, start, dir, None, None);
+            let (plan, tracks) = departure(db, line, start, dir, None, None);
             Arc::new(Course::new(&plan.line, dir, &tracks))
         })
     }
@@ -289,6 +348,83 @@ mod tests {
         let b = Batch::new(&c, &Surfaces::open(), "verge");
         toe_drain(&b, d - 30., d + 30., -side, &|d| outer_axis(&c, d, -side));
         assert!(b.finish().draws.is_empty());
+    }
+    /// The low parapets stand on Lines 2 and 4 alone. Every other line has the
+    /// same walls as without them.
+    #[test]
+    fn low_parapets_leave_the_national_railway_alone() {
+        let walls = |c: &Course| barriers(c, 0., c.length).iter().map(|r| (r.first, r.last, r.side, r.style)).collect::<Vec<_>>();
+        let new = |style: &str| matches!(style, "cableCast" | "ribCast");
+        for line in ["K1", "K1S", "Kc", "Kd", "Kf", "Kh", "K3"] {
+            SEEN.set(Some(true));
+            let now = courses(line).map(|c| walls(&c));
+            SEEN.set(Some(false));
+            let before = courses(line).map(|c| walls(&c));
+            assert!(now == before, "{line}");
+            assert!(now.iter().flatten().all(|r| !new(r.3)), "{line}");
+        }
+        SEEN.set(Some(true));
+        for (line, style) in [("K2", "cableCast"), ("K4", "ribCast")] {
+            for c in courses(line) {
+                let seen: Vec<_> = walls(&c).into_iter().filter(|r| r.3 == style).collect();
+                assert_eq!(seen.len(), 2, "{line} {seen:?}");
+                assert!(seen.iter().all(|r| r.1 - r.0 > 100.), "{line} {seen:?}");
+            }
+        }
+        SEEN.set(None);
+    }
+    /// The wire fences stand at Yangchon and Geomam, clear of every road, and
+    /// nothing else on those lines changes.
+    #[test]
+    fn wire_fences_stand_where_they_were_seen() {
+        for (line, style, station, sides, long) in [("Km", "barbFence", "양촌", &[-1., 1.][..], 25. ..75.), ("Ke", "lowFence", "검암", &[1.][..], 90. ..180.)] {
+            SEEN.set(Some(false));
+            let before = courses(line).map(|c| barriers(&c, 0., c.length));
+            SEEN.set(Some(true));
+            for (c, before) in courses(line).into_iter().zip(before) {
+                let (new, old): (Vec<_>, Vec<_>) = barriers(&c, 0., c.length).into_iter().partition(|r| r.style == style);
+                assert_eq!(old, before, "{line}");
+                assert_eq!(new.len(), 1, "{line} {new:?}");
+                let run = new[0];
+                let mid = (run.first + run.last) / 2.;
+                assert!(long.contains(&(run.last - run.first)) && c.nearest(mid).stop.name == station, "{line} {run:?}");
+                for way in sides {
+                    let side = if run.side == 0. { *way } else { run.side };
+                    // On the right of a train from Seoul, whichever way this one goes.
+                    assert!(run.side == 0. || side * c.layout_sign(mid) * c.dir == *way, "{line} {run:?}");
+                    for i in 0..=20 {
+                        let d = run.first + (run.last - run.first) * f64::from(i) / 20.;
+                        assert!(!c.tunnel(d) && passes(&c, d, nearest_face(&c, &run, side, d), 0.), "{line} {d}");
+                    }
+                }
+            }
+            SEEN.set(None);
+        }
+    }
+    /// The lids lie between the ballast and the wall, and below the rail.
+    #[test]
+    fn troughs_lie_at_the_foot_of_the_low_parapets() {
+        let [_, high] = trackside_kr::mesh(Trackside::Trough, Lod::Mid).bounds();
+        assert!(DECK + high[1] < -0.1 && high[2] <= LID, "{high:?}");
+        SEEN.set(Some(true));
+        for c in courses("K2") {
+            for side in [-1., 1.] {
+                let mut count = 0;
+                for run in barriers(&c, 0., c.length) {
+                    for d in lids(&c, &run, side) {
+                        count += 1;
+                        // Inside of the plinth, whose face is 0.17 m from the posts.
+                        assert!(js::abs(wall_line(&c, &run, side, d) - lid_line(&c, &run, side, d)) > 0.17 + LID);
+                        assert!(d - TROUGH / 2. >= run.first - 1e-6 && d + TROUGH / 2. <= run.last + 1e-6);
+                    }
+                }
+                assert!(count > 300, "{side} {count}");
+            }
+        }
+        for c in ["Kc", "Kf", "Kh", "K4"].into_iter().flat_map(courses) {
+            assert!(barriers(&c, 0., c.length).iter().all(|r| [-1., 1.].iter().all(|s| lids(&c, r, *s).is_empty())));
+        }
+        SEEN.set(None);
     }
     #[test]
     fn every_door_is_in_a_wall_and_out_of_the_way() {

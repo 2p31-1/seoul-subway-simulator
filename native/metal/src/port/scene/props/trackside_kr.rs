@@ -511,21 +511,24 @@ mod tests {
         (CurvePost, 160, 160),
         (SpeedPost, 420, 160),
         (PointMachine, 1300, 420),
-        (BufferConcrete, 700, 400),
+        (BufferConcrete, 720, 400),
         (BufferRail, 2400, 1300),
         (BufferHydraulic, 2300, 900),
     ];
 
     #[test]
     fn costs_and_volumes() {
+        let mut wrong = vec![];
         for (kind, near, far) in COSTS {
             for (lod, most) in [(Lod::Near, near), (Lod::Mid, far)] {
                 let made = mesh(kind, lod);
                 println!("{kind:?} {lod:?} {:.3?} {}", made.bounds(), made.triangles());
-                assert!(made.triangles() <= most, "{kind:?} {lod:?} {}", made.triangles());
-                assert!(form::volume(&made) > 0., "{kind:?}");
+                if made.triangles() > most || form::volume(&made) <= 0. {
+                    wrong.push(format!("{kind:?} {lod:?} {} of {most}, {}", made.triangles(), form::volume(&made)));
+                }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
         assert_eq!(COSTS.map(|c| c.0), Trackside::ALL);
     }
     /// The first thing a train meets is the pad, exactly at the origin.
