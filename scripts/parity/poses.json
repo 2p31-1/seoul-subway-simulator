@@ -3230,6 +3230,14 @@
 {"id": "sdr-p3-k2-hall-u", "route": "K2", "dir": -1, "station": "신도림", "offset": -300, "view": "free", "world": [-7643.1, 2.05, 6366.5, -7668.6, 1.6, 6317.7], "fov": 62, "tags": ["map", "sdr-p3"], "note": "2호선 상행, 3번 승강장"},
 {"id": "sdr-p3-k2d-hall-u", "route": "K2D", "dir": -1, "station": "신도림", "offset": -300, "view": "free", "world": [-7643.1, 2.05, 6366.5, -7668.6, 1.6, 6317.7], "fov": 62, "tags": ["map", "sdr-p3"], "note": "지선 상행, 3번 승강장"},
 {"id": "sdr-p3-k2d-stop", "route": "K2D", "dir": 1, "station": "신도림", "offset": 0, "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -8, "tags": ["map", "sdr-p3"], "note": "열차가 선 3번 승강장"},
-{"id": "sdr-p3-k2-stop", "route": "K2", "dir": 1, "station": "신도림", "offset": 0, "view": "cab", "yaw": 40, "tags": ["map", "sdr-p3"], "note": "2호선 운전실에서 본 3번 승강장"}
+{"id": "sdr-p3-k2-stop", "route": "K2", "dir": 1, "station": "신도림", "offset": 0, "view": "cab", "yaw": 40, "tags": ["map", "sdr-p3"], "note": "2호선 운전실에서 본 3번 승강장"},
+{"id": "l2-mast-seongsu", "route": "K2", "dir": -1, "station": "성수", "offset": 250, "view": "cab", "tags": ["l2-mast"], "note": "벽 바깥에 선 전주(gPu-4oOsXZc 84초)"},
+{"id": "l2-mast-daerim", "route": "K2", "dir": -1, "station": "대림", "offset": 300, "view": "cab", "tags": ["l2-mast"], "note": "벽 바깥에 선 전주(gPu-4oOsXZc 1914초)"},
+{"id": "l2-mast-daerim2", "route": "K2", "dir": -1, "station": "대림", "offset": 600, "view": "cab", "tags": ["l2-mast"], "note": "벽 바깥에 선 전주(gPu-4oOsXZc 1929초)"},
+{"id": "l2-mast-air", "route": "K2", "dir": -1, "station": "대림", "offset": 400, "view": "free", "spot": [30, 14, 6], "yaw": -120, "pitch": -15, "tags": ["l2-mast"], "note": "벽 바깥 전주의 받침"},
+{"id": "l2-cut-sheets-d", "route": "K2", "dir": 1, "station": "신림", "offset": 520, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "깎인 자리의 골판, 하행"},
+{"id": "l2-cut-divider-d", "route": "K2", "dir": 1, "station": "신대방", "offset": -900, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "두 선로 사이의 갈색 벽, 하행"},
+{"id": "l2-cut-divider-u", "route": "K2", "dir": -1, "station": "신대방", "offset": 420, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "갈색 벽의 시작, 상행"},
+{"id": "l2-cut-sheets-u", "route": "K2", "dir": -1, "station": "신림", "offset": -620, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "옹벽 위의 골판, 상행"}
 ]
 }

@@ -468,6 +468,22 @@ fn stand(c: &Course, run: &Barrier) -> Stand {
 fn wall_line(c: &Course, d: f64, side: f64, axis: f64, offset: f64) -> f64 {
     side * (js::max(side * axis, outer_rail(c, d, side)) + offset)
 }
+/// Where the masts of Line 2 stand behind the wall of the viaduct, as the cab film gPu-4oOsXZc
+/// shows from Seongsu to Ttukseom (84 s) and from Daerim to Sindaebang (1914 to 2016 s).
+/// The distance from the wall is an estimate.
+pub fn mast_behind(c: &Course, d: f64, side: f64) -> Option<f64> {
+    const SEEN: [[&str; 2]; 3] = [["뚝섬", "성수"], ["신대방", "구로디지털단지"], ["구로디지털단지", "대림"]];
+    if WEB_LOOK || c.line.code != "K2" {
+        return None;
+    }
+    let (p, q) = (c.before(d), c.stations.get(c.before(d).index + 1)?);
+    let names = [&*p.stop.name, &*q.stop.name];
+    if !SEEN.iter().any(|pair| *pair == names || [pair[1], pair[0]] == names) {
+        return None;
+    }
+    let run = barriers(c, d - 0.1, d + 0.1).into_iter().find(|r| (r.side == 0. || r.side == side) && r.first < d && r.last > d)?;
+    Some(wall_line(c, d, side, outer_axis(c, d, side), stand(c, &run).offset) + side * 0.45)
+}
 /// The point of a barrier of the tables that comes nearest to the track, to
 /// the right of the course: its posts, or the head that leans in.
 pub fn nearest_face(c: &Course, run: &Barrier, side: f64, d: f64) -> f64 {
