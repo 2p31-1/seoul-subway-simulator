@@ -13,6 +13,7 @@ use crate::scene::props::korail_sites;
 use crate::scene::road_models::{RoadVehicle, road_body};
 use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
+use crate::scene::turnout::platform_end;
 use crate::scene::stations::escalators::{escalator_pair, escalators};
 use crate::scene::way::gap_at;
 use std::sync::{Arc, LazyLock};
@@ -439,6 +440,24 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
 // OSM 159603684 wraps the two 848399340/1 islands. The covered Kd
 // platform follows the March 2024 Wikimedia platform view, including the
 // square ceiling grid, silver columns, and blue 3/4 destination blades.
+/// Move a board that hangs over the middle of Wangsimni out of the piers,
+/// which stand 9 m apart. `reach` is half its length and half a pier, and
+/// `keep` the room it leaves to the boarding signs beside every third pier.
+pub fn between_piers(c: &Course, st: &Platform, d: f64, reach: f64, keep: f64) -> f64 {
+    if c.line.code != "Kc" || st.stop.code != "K116" {
+        return d;
+    }
+    st.d + c.dir * pier_gap(c.dir * (d - st.d), reach, keep)
+}
+fn pier_gap(t: f64, reach: f64, keep: f64) -> f64 {
+    let k = js::floor((t + 80.) / 9.);
+    let start = -80. + 9. * k;
+    // No piers stand around the stairs in the middle.
+    let [from, to] = if t > -17. && t < 19. { [-17., 19.] } else { [start, start + 9.] };
+    let first = if keep > 0. && k % 3. == 0. && from == start { 2.25 + keep } else { reach };
+    t.clamp(from + first, to - reach)
+}
+
 fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron]) {
     let c = &b.course;
     let s = c.dir;
@@ -654,16 +673,17 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
             // Between the piers: broad benches with people on both sides, and
             // signs for either track side by side (20180). Their bays are
             // estimates.
+            let inside = |d: f64| d > platform_end(c, st, -1.) + 3. && d < platform_end(c, st, 1.) - 3.;
             for (k, u) in js::through(-80., 114., 9.).enumerate() {
                 if js::abs(u) < 18. {
                     continue;
                 }
-                if k % 2 == 0 {
-                    let d = at(u + 4.5);
+                let d = at(u + 4.5);
+                if k % 2 == 0 && inside(d) {
                     korail_sites::bench(b, &st.stop.code, d, center(d), f);
                 }
-                if k % 3 == 0 {
-                    let d = at(u + 2.25);
+                let d = at(u + 2.25);
+                if k % 3 == 0 && inside(d) {
                     for o in [-1., 1.] {
                         korail_sites::direction(b, &st.stop.code, o < 0., o * s, d, center(d) + o * s * 1.9, 5.53, f + 2.95);
                     }
@@ -951,6 +971,23 @@ mod tests {
                 ("halls", ["K112", "K115", "K116"].iter().map(hall).collect::<Vec<_>>().into()),
             ])
         });
+    }
+
+    #[test]
+    fn hung_boards_stay_out_of_the_piers() {
+        let piers: Vec<f64> = js::through(-80., 114., 9.).filter(|u| js::abs(*u) >= 12.).collect();
+        for i in -1000..1000 {
+            let t = i as f64 * 0.1;
+            let name = pier_gap(t, 2.5, 0.);
+            let lamps = pier_gap(t, 1.2, 1.);
+            assert!(js::abs(name - t) <= 2.5 + 1e-9 && js::abs(lamps - t) <= 3.25 + 1e-9, "{t}");
+            // Half a name board is 1.75 m long and half a pier 0.66 m.
+            assert!(piers.iter().all(|u| js::abs(name - u) > 1.75 + 0.66), "{t}");
+            assert!(piers.iter().all(|u| js::abs(lamps - u) > 0.15 + 0.66), "{t}");
+            // The boarding signs beside every third pier.
+            let signs = js::through(-80., 114., 27.).filter(|u| js::abs(*u) >= 18.);
+            assert!(signs.map(|u| u + 2.25).all(|u| js::abs(lamps - u) > 0.5), "{t}");
+        }
     }
 
     #[test]
