@@ -366,7 +366,7 @@ pub fn wreck_geometry(source: &CoachGeometry, crumple: &Crumple, part: Part, tur
             slide: old.slide,
         }
     }).collect();
-    Some(CoachGeometry { sphere: sphere(&vertices), vertices, indices: index })
+    Some(CoachGeometry { sphere: sphere(&vertices), vertices, indices: index, ..Default::default() })
 }
 
 #[cfg(test)]

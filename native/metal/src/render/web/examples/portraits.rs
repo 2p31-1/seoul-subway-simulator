@@ -112,6 +112,7 @@ fn shoot(renderer: &mut Renderer, backdrop: u32) -> Vec<u8> {
         eye: &eye,
         lighting: &lighting,
         weather: &WeatherEffects::default(),
+        glass: None,
         seconds: 0.,
         mirror: None,
         feed: None,

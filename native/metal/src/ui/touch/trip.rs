@@ -170,6 +170,36 @@ pub struct Fault {
     pub speed: f64,
     pub limit: f64,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct Signal {
+    /// Allowed speed in km/h, none when the way is free, 0 for stop.
+    pub limit: Option<f64>,
+    /// The warning sounds. The driver must brake.
+    pub alarm: bool,
+    /// The equipment brakes: with the service brake, or until it is confirmed
+    /// with the handle in emergency.
+    pub braking: bool,
+    pub emergency: bool,
+    /// 15 km/h past a stop signal.
+    pub special: bool,
+    /// Lamps beside the track, else a speed in the cab.
+    pub lamps: bool,
+    /// Metres to the train ahead.
+    pub ahead: Option<f64>,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Radio {
+    /// What was said last, by whom, and seconds since then.
+    pub text: String,
+    pub driver: bool,
+    pub since: f64,
+    /// It waits for the driver to repeat it.
+    pub open: bool,
+    /// Lines so far, to tell a new one.
+    pub count: usize,
+    /// How the orders were kept, 0 to 100.
+    pub score: Option<f64>,
+}
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Trip {
@@ -181,6 +211,9 @@ pub struct Trip {
     pub notch: i32,
     /// 1 forward, 0 neutral, -1 reverse
     pub reverser: i32,
+    /// The simulation lets it move.
+    #[serde(default = "free")]
+    pub reverser_free: bool,
     pub auto_doors: bool,
     /// Seconds left of the door buzzer.
     pub buzzer: f64,
@@ -216,6 +249,18 @@ pub struct Trip {
     pub brakes: Brakes,
     /// The last one is shown after an arrival.
     pub results: Vec<Score>,
+    /// m/s. How much faster than the train the wheels turn, on wet rail.
+    #[serde(default)]
+    pub creep: f64,
+    /// Shares of the cars whose wheels spin and slide.
+    #[serde(default)]
+    pub slipping: [f64; 2],
+    /// The signals for this train, with other trains on the line.
+    #[serde(default)]
+    pub signal: Option<Signal>,
+    /// The order of the control room.
+    #[serde(default)]
+    pub radio: Option<Radio>,
     /// Travelled since the start.
     #[serde(default)]
     pub distance: f64,
@@ -227,6 +272,10 @@ pub struct Trip {
     pub level: f64,
     #[serde(default)]
     pub fault: Option<Fault>,
+}
+/// Trips written down before it was told.
+fn free() -> bool {
+    true
 }
 impl Trip {
     /// km/h
@@ -280,6 +329,10 @@ impl View {
     pub fn flying(self) -> bool {
         matches!(self, Self::Drone | Self::Free | Self::Glide)
     }
+    /// Inside the saloon, where the passenger can walk about.
+    pub fn riding(self) -> bool {
+        matches!(self, Self::Passenger | Self::Window)
+    }
     /// On foot or in the air as a person.
     pub fn person(self) -> bool {
         matches!(self, Self::Free | Self::Glide)
@@ -289,6 +342,26 @@ impl View {
 pub struct Glide {
     pub speed: f64,
     pub height: f64,
+}
+/// The windscreen wipers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Wiper {
+    /// 0 off, 1 with pauses, 2 slow, 3 fast
+    pub step: u8,
+    /// It rains or snows.
+    pub wet: bool,
+}
+impl Wiper {
+    pub fn on(self) -> bool {
+        self.step > 0
+    }
+    pub fn name(self) -> &'static str {
+        ["와이퍼", "와이퍼 간헐", "와이퍼 저속", "와이퍼 고속"][usize::from(self.step.min(3))]
+    }
+    /// One word, for the narrowest buttons.
+    pub fn short(self) -> &'static str {
+        self.name().rsplit(' ').next().unwrap_or_default()
+    }
 }
 /// Settings and the camera, which the application owns.
 #[derive(Clone, Debug, Deserialize)]
@@ -320,4 +393,6 @@ pub struct Scene {
     /// What the station says, while it has no voice. One line per language.
     #[serde(default)]
     pub caption: String,
+    #[serde(default)]
+    pub wiper: Wiper,
 }

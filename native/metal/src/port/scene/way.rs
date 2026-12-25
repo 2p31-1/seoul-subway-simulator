@@ -3046,7 +3046,9 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
         if north_yard_portal(b, d) {
             return;
         }
-        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| lower(*i)).map(|(_, x)| *x).collect();
+        // The Gyeongui–Jungang Line climbs on its own portals; a beam of the yard would hang in front of its trains.
+        let held = |i: usize| lower(i) && !(jungang && matches!(i, 6 | 7));
+        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| held(*i)).map(|(_, x)| *x).collect();
         if deck {
             han_support(b, d, &p);
         } else {
@@ -3268,7 +3270,7 @@ fn han_banks(b: &Batch, a: f64, z: f64, least: Axis, most: Axis) {
                 for _ in 0..6 {
                     let y = 0.07 + seed.next() * 0.42;
                     b.box_r(
-                        Mat::BASE,
+                        super::season::turf(b, Mat::BASE),
                         d + seed.next(),
                         q + s * seed.next(),
                         y / 2. - 0.61,
