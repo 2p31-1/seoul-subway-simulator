@@ -14,6 +14,7 @@ use crate::seoul::seongsu::ISLAND_PITCH;
 pub const MOVED: &[&str] = &[
     "K2", //
     "K2S", //
+    "K2D", //
     "K3", //
     "Kb", //
     "Kk", //
