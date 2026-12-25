@@ -18,6 +18,17 @@ pub enum Listener {
     Exterior,
     Front,
 }
+/// How much of the radio in the cab the player hears, from 0 to 1. A driver
+/// goes on hearing it while looking at the train from elsewhere, as the orders
+/// are for them. For a passenger little goes through the wall of the cab.
+pub fn radio_reach(mode: Mode, listener: Listener) -> f64 {
+    match (mode, listener) {
+        (_, Listener::Cab) => 1.,
+        (Mode::Ride, _) => 0.,
+        _ => 0.75,
+    }
+}
+
 /// What the simulation does not know.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hearing {
@@ -527,6 +538,15 @@ mod tests {
             }
         }
         Value::object([("log", Value::List(log)), ("frames", Value::List(frames))])
+    }
+
+    #[test]
+    fn the_driver_hears_the_radio_from_everywhere() {
+        use Listener::*;
+        for place in [Passenger, Window, Exterior, Front] {
+            assert!(radio_reach(Mode::Drive, place) > 0.5 && radio_reach(Mode::Ride, place) == 0.);
+        }
+        assert_eq!([Mode::Drive, Mode::Ride].map(|mode| radio_reach(mode, Cab)), [1.; 2]);
     }
 
     #[test]

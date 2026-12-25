@@ -13,7 +13,7 @@ use crate::ui::{paint::Glass, view::Patch};
 use seoul_play::{Held, Order, Session};
 use seoul_port::{
     around::{Neighbours, Wiper, around, through},
-    audio::{Hearing, Listener},
+    audio::{Hearing, Listener, radio_reach},
     course::Course,
     drive::radio::From,
     game::{Effect, Game, KeyPress, Scene, Stage},
@@ -686,13 +686,9 @@ impl Native {
                 }
                 sound.around(place);
             }
-            // The set hangs in the cab. Little goes through its wall.
-            let near = match hearing.listener {
-                Listener::Cab => 1.,
-                Listener::Passenger | Listener::Window => 0.05,
-                _ => 0.,
-            };
-            let loud = if hearing.volume > 0. && game.sim.derailment.is_none() { near * hearing.volume * game.preferences.radio_volume } else { 0. };
+            // Not less with the distance to the train: see `radio_reach`.
+            let p = &game.preferences;
+            let loud = if p.muted || game.sim.derailment.is_some() { 0. } else { radio_reach(game.sim.mode, hearing.listener) * p.volume * p.radio_volume };
             let log = game.sim.radio.as_ref().map_or(&[][..], |r| &r.log);
             let how = Reception { level: loud, paused: hearing.paused, rate: hearing.rate };
             sound.radio(log.iter().map(|l| (l.from == From::Driver, &*l.text)), how);
