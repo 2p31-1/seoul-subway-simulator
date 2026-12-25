@@ -1,7 +1,7 @@
 //! 분기기의 방향과 장내신호기의 자리. docs/driving-signals.md
 use crate::{board, runs, stop};
 use seoul_port::drive::signals::points::{SECONDS, Way};
-use seoul_port::scene::turnout::{Road, platform_end, turnouts};
+use seoul_port::scene::turnout::{Road, platform_end, turnout_spans, turnouts};
 use seoul_port::scene::wayside_plan::{SignalRole, WaysidePlan, WaysideSite};
 use seoul_port::seoul::service::departures;
 use seoul_port::simulation::{Mode, Phase};
@@ -69,4 +69,23 @@ fn home_signals_guard_the_points_of_their_station() {
     }
     println!("{moved} moved outwards; still inside the points: {inside:#?}");
     assert!(moved > 60 && inside.len() < 20);
+}
+/// 지상자는 텅레일과 크로싱 사이에 놓이지 않고, 신호기를 넘어가지도 않는다.
+#[test]
+fn beacons_lie_outside_the_points() {
+    let (mut seen, mut inside) = (0, vec![]);
+    for key in ["Kc", "Kf", "Kh", "Ki", "K1", "K2", "K4", "K5", "K9", "Kd", "Ke"] {
+        let c = crate::start(key, 1., None, Mode::Ride).course;
+        let spans = [false, true].map(|opposite| turnout_spans(&c, opposite));
+        for site in &WaysidePlan::of(&c).sites {
+            let WaysideSite::Beacon(b) = site else { continue };
+            seen += 1;
+            if spans[b.reverse as usize].iter().any(|[a, z]| b.d > a - 1. && b.d < z + 1.) {
+                let st = c.nearest(b.d);
+                inside.push(format!("{key} {} {:+.0} m {:?} reverse {}", st.stop.name, b.d - st.d, b.kind, b.reverse));
+            }
+        }
+    }
+    println!("{seen} beacons; no room for: {inside:#?}");
+    assert!(seen > 1000 && inside.len() < 10, "{seen} {inside:#?}");
 }

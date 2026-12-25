@@ -7,6 +7,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use super::beacons::Clearings;
 use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::home_signals;
@@ -365,6 +366,7 @@ fn station_pair(
     t: &Platform,
     reverse: bool,
     control: Control,
+    clearings: &Clearings,
     out: &mut Vec<WaysideSite>,
     heads: &mut Vec<Signal>,
 ) {
@@ -438,16 +440,19 @@ fn station_pair(
             following: d,
             beyond: d,
         });
-        let mut beacon = |kind, d| out.push(WaysideSite::Beacon(Beacon { d, kind, reverse }));
+        // The beacons of one group move together out of the turnouts.
+        let mut beacons = |kind, before: &[f64]| {
+            let at: Vec<f64> = before.iter().map(|u| d - dir * u).collect();
+            let shift = clearings.shift(reverse, &at, Some(d));
+            out.extend(at.iter().map(|at| WaysideSite::Beacon(Beacon { d: at + shift, kind, reverse })));
+        };
         if control == Control::Atp || both_systems(&c.line.code) {
             // Two beacons per group in the rail centreline.
-            for delta in [6., 9.] {
-                beacon(BeaconKind::Balise, d - dir * delta);
-            }
+            beacons(BeaconKind::Balise, &[6., 9.]);
         }
         match control {
-            Control::Ats | Control::MetroAts | Control::Mixed => beacon(BeaconKind::Ats, d - dir * 20.),
-            Control::Cbtc if i != count => beacon(BeaconKind::Tag, d - dir * 7.),
+            Control::Ats | Control::MetroAts | Control::Mixed => beacons(BeaconKind::Ats, &[20.]),
+            Control::Cbtc if i != count => beacons(BeaconKind::Tag, &[7.]),
             _ => {}
         }
         i += 1.;
@@ -455,8 +460,9 @@ fn station_pair(
     if matches!(control, Control::Ato | Control::Mixed | Control::Cbtc) {
         let front = t.d + dir * c.half_train;
         for delta in [112., 56., 22., 5.] {
+            let d = front - dir * delta;
             out.push(WaysideSite::Beacon(Beacon {
-                d: front - dir * delta,
+                d: d + clearings.shift(reverse, &[d], None),
                 kind: BeaconKind::Stop,
                 reverse,
             }));
@@ -524,11 +530,12 @@ fn build(c: &Course) -> Vec<WaysideSite> {
             ));
         }
     }
+    let clearings = Clearings::new(c);
     for pair in c.stations.windows(2) {
         let (s, t) = (&pair[0], &pair[1]);
         let control = control_at(&c.line.code, &s.stop.code, &t.stop.code);
-        station_pair(c, s, t, false, control, &mut out, &mut forward);
-        station_pair(c, t, s, true, control, &mut out, &mut back);
+        station_pair(c, s, t, false, control, &clearings, &mut out, &mut forward);
+        station_pair(c, t, s, true, control, &clearings, &mut out, &mut back);
         distances(s, t, c, &mut out);
     }
     // A terminal must still show a stop signal beyond its buffer end.
