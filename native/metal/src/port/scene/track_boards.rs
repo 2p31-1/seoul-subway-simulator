@@ -6,7 +6,7 @@
 //! the columns and the doors: 655 Oksu, 26735 Ichon, 29618 Sangcheon. Numbers
 //! are photographs in the ledger. The distances are estimates from the width of
 //! the board, 1.34 m, and an eye 1.55 m above the floor.
-use super::board_sizes::hang_board;
+use super::board_sizes::{hang_board, hold_board};
 use super::geometry::Batch;
 use super::platform_access::{boarded, served};
 use super::signs::{SignKey, Signs};
@@ -84,6 +84,25 @@ pub fn hang_boards_of(
 ) {
     for Spot { x, way } in spots(left, right, fence, board_reach(st)) {
         hang_board(b, st, screen(labels, near(way)), d, x, f, soffit(x), lift);
+    }
+}
+/// Whether the boards hang from arms on the columns: platforms 4 to 6 of Yongsan
+/// (31866, 31868). Those of the Gyeongui-Jungang Line hang from the ceiling (31863).
+pub fn boards_on_columns(st: &Platform) -> bool {
+    st.stop.code == "135"
+}
+/// The boards of an island at the column `post`.
+#[allow(clippy::too_many_arguments)]
+pub fn hold_track_boards(
+    b: &Batch, st: &Platform, labels: &Signs, d: f64, [left, right, fence]: [f64; 3], f: f64, roof: f64, lift: f64, post: f64,
+) {
+    for Spot { x, way } in spots(left, right, fence, board_reach(st)) {
+        let near = near_edge(&b.course, st, if way < 0. { left } else { right });
+        if js::abs(x - post) > 0.3 {
+            hold_board(b, st, screen(labels, near), d, x, f, roof, lift, post);
+        } else {
+            hang_board(b, st, screen(labels, near), d, x, f, roof, lift);
+        }
     }
 }
 /// Whether a platform has arrival boards. Those of Korail hang over the platform of

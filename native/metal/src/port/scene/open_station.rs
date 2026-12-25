@@ -99,7 +99,7 @@ use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_ro
 use super::stations::metro_doors::{PUSH_BAR, Pane, later_doors, map_board, metro_doors, older_doors, pane as pane_kind};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
-use super::track_boards::{board_in_middle, hang_track_boards, has_boards, near_edge};
+use super::track_boards::{board_in_middle, boards_on_columns, hang_track_boards, has_boards, hold_track_boards, near_edge};
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_station;
@@ -2513,6 +2513,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
                 let soffit = |x: f64| if cover.is_none() { h } else if under_deck_hall(c, st, at) { 6.46 } else { above(x) - 0.1 };
+                if let (true, true, &[post]) = (screen && labels.korail, boards_on_columns(st), xs) {
+                    hold_track_boards(b, st, labels, d, [left, right, fence], f, h, extra, post);
+                    continue;
+                }
                 if screen && labels.korail {
                     hang_track_boards(b, st, labels, at, [left, right, fence], f, &soffit, extra);
                     continue;
