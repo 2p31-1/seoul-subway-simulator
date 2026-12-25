@@ -159,6 +159,7 @@ pub fn unseo_roof(s: &Shed) {
             if i % 4. == 3. {
                 cross_board(b, if i % 8. == 3. { labels.led } else { labels.exit }, d + 1.2, m, f + 2.8, 2.1, 0.46, height(m) - 0.25);
             }
+            super::ka_airport::unseo_bay(b, i, d, edge, wall, k, f);
             // The rounded station sign stands off the glazing.
             if i % 4. == 2. {
                 b.box_(Mat::BASE, d + step / 2., wall - k * 0.36, f + 1.72, 0.07, 0.6, 2.7, 0x3d4852);

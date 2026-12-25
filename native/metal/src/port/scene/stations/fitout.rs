@@ -700,6 +700,7 @@ pub fn fit_station(
     }
     let deck = super::arex_city_sites::Deck { flights: &room.flights, ends: [a, z], floor: f, roof: room.roof };
     super::arex_city_sites::platform(b, st, &deck, aprons);
+    super::ka_airport::platform(b, st, &deck, aprons);
 }
 /// Whether the flight in direction `e` leads on to the ticket hall.
 fn rises(upper: Option<&Hall>, e: f64) -> bool {

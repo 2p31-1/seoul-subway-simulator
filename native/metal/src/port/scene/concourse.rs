@@ -2904,6 +2904,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::gyeongchun_rooms::hall(b, id, &above, count);
     super::stations::arex_city_sites::hall(b, id, &above);
     super::stations::ka_survey::hall(b, id, &above);
+    super::stations::ka_airport::hall(b, id, &above);
     super::stations::gyeongui_sites::hall(b, id, &above);
     super::stations::gyeongui_rooms::hall(b, st, &above);
     super::stations::jungang_sites::hall(b, id, &above);

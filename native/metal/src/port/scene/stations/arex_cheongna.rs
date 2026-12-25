@@ -129,8 +129,12 @@ pub fn cheongna_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 2
                 b.pole(Mat::PAINT, d + 0.27, x, f + DECK / 2. + 0.12, 0.055, DECK - 0.34, 0xc3c8ca);
                 b.rod(Mat::PAINT, b.coord(d + 0.27, x, f + 0.3), b.coord(d + 0.52, x, f + 0.05), 0.055, 0xc3c8ca, 0.);
             }
-            b.face(labels.pole, d - 0.2, x, f + 1.62, 0.32, 0.43, 0., WHITE, 0.);
-            b.face(labels.pole, d + 0.2, x, f + 1.62, 0.32, 0.43, PI, WHITE, 0.);
+            if WEB_LOOK {
+                b.face(labels.pole, d - 0.2, x, f + 1.62, 0.32, 0.43, 0., WHITE, 0.);
+                b.face(labels.pole, d + 0.2, x, f + 1.62, 0.32, 0.43, PI, WHITE, 0.);
+            } else {
+                super::ka_airport::cheongna_plate(s, d, x, m);
+            }
         }
         if !major || open {
             continue;
