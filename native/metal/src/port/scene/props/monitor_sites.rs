@@ -288,7 +288,9 @@ pub(super) fn board(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod, hood: bool) -
         f.block(0., 2.00, 0.13, 0.66, 0.03, 0.32, 0x1a1c1e);
         for side in [-1., 1.] {
             f.block(side * 0.318, 1.75, 0.13, 0.024, 0.50, 0.32, 0x1a1c1e);
-            f.block(side * 0.318, 1.36, 0.05, 0.024, 0.30, 0.16, 0x1a1c1e);
+            if lod == Lod::Near {
+                f.block(side * 0.318, 1.36, 0.05, 0.024, 0.30, 0.16, 0x1a1c1e);
+            }
         }
         // The foot widens in steps.
         for (y, w, d) in [(0.11, 0.86, 0.46), (0.33, 0.78, 0.36), (0.55, 0.70, 0.26)] {
@@ -503,7 +505,8 @@ fn monitored_platforms_are_direction_specific() {
 
 /// The indicator and the screens of every station look at the cab, both while
 /// the train comes in and where it stops, in both directions of every line.
-/// Neither may reach up into the lintel of the screen doors.
+/// Neither the indicator nor what stands under it may reach up into the lintel
+/// of the screen doors.
 #[test]
 fn indicators_and_screens_face_the_cab_everywhere() {
     use crate::course::Course;
@@ -527,7 +530,8 @@ fn indicators_and_screens_face_the_cab_everywhere() {
                 let b = Batch::new(&c, &kit, "platform");
                 fit_stop_guide(&b, st, Mat::PAINT, Some((Mat::LIGHT, WHITE)));
                 let bank = Bank::fit(&b, st, Some(Mat::LIGHT));
-                let grid = bank.is_some_and(|bank| matches!(bank.style, Style::Grid | Style::Row));
+                // Others stand clear of it: on their own posts, or behind the last screen door.
+                let apart = bank.is_some_and(|bank| !bank.under());
                 let model = b.finish();
                 let name = format!("{key} {dir:+} {} {}", st.stop.code, st.stop.name);
                 let floor = c.frame(indicator_distance(&c, st)).y + train.floor - 0.026;
@@ -544,15 +548,12 @@ fn indicators_and_screens_face_the_cab_everywhere() {
                     let panel = draw.material == Mat::LIGHT && draw.range.is_none();
                     for instance in &draw.instances {
                         let m = instance.matrix();
-                        if !grid {
-                            let top = shape.vertices.iter().map(|v| v.p().apply_matrix4(m).y).fold(f64::NEG_INFINITY, f64::max) - floor;
-                            // The post behind may go up to the lintel, and the hooded board has one of its own.
-                            if (screen || panel) && top > LINTEL {
-                                wrong.push(format!("{name}: {:.2} m high", top));
-                            }
-                        }
                         if !screen && !panel {
                             continue;
+                        }
+                        let top = shape.vertices.iter().map(|v| v.p().apply_matrix4(m).y).fold(f64::NEG_INFINITY, f64::max) - floor;
+                        if (panel || !apart) && top > LINTEL {
+                            wrong.push(format!("{name}: {top:.2} m high"));
                         }
                         count += usize::from(panel);
                         screens += usize::from(screen);

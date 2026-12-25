@@ -3050,6 +3050,7 @@
 {"id": "inc-kc-cheongnyangni-f", "dir": 1, "route": "Kc", "station": "청량리", "view": "free", "spot": [-45, -6.65, 2.74], "yaw": 3, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "청량리 의자"},
 {"id": "inc-kc-cheongnyangni-r", "dir": -1, "route": "Kc", "station": "청량리", "view": "free", "spot": [-45, -6.65, 2.74], "yaw": 3, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "청량리 의자, 반대 방향"},
 {"id": "placing-pole-hanyang", "route": "K2", "station": "한양대", "view": "free", "time": "14:00", "world": [5762, 21.8, 1068, 5755.4, 25, 1078.1], "fov": 50, "note": "전신주의 통신선 뭉치", "tags": ["placing"]},
+{"id": "guide-gimpo", "route": "K5", "dir": -1, "station": "김포공항", "view": "cab", "yaw": 30, "note": "김포공항 방화행의 정차 표시기 하나와 8 표지", "tags": ["guide"]},
 {"id": "placing-shelter-above", "route": "K2", "station": "한양대", "view": "free", "time": "14:00", "world": [5775, 44, 1050, 5757.8, 23, 1066.7], "fov": 60, "note": "한양대 승차대와 둘레의 길, 옹벽을 위에서", "tags": ["placing"]},
 {"id": "placing-shelter-level", "route": "K2", "station": "한양대", "view": "free", "time": "14:00", "world": [5775, 30, 1050, 5757.8, 26, 1066.7], "fov": 60, "note": "같은 승차대를 옆에서", "tags": ["placing"]},
 {"id": "placing-alley-hanyang", "route": "K2", "station": "한양대", "view": "free", "time": "14:00", "world": [5735, 24, 1052, 5700, 21, 1020], "fov": 60, "note": "한양대 서쪽 전신주 줄", "tags": ["placing"]},
