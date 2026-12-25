@@ -310,3 +310,21 @@ fn the_card_has_room_for_the_timetable() {
         }
     }
 }
+
+/// Passengers read the control room only where they would hear it.
+#[test]
+fn passengers_follow_the_radio_in_the_cab() {
+    use crate::{core::layout::Content, touch::trip::Radio};
+    let all: Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    trip.radio = Some(Radio { text: "여기는 관제".into(), driver: false, since: 1., open: false, count: 1, score: None });
+    for (mode, view, shown) in [(Mode::Ride, View::Cab, true), (Mode::Ride, View::Passenger, false), (Mode::Drive, View::Exterior, true)] {
+        (trip.mode, scene.view) = (mode, view);
+        let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None, board: 0., touch: false, insets: [0.; 4], message: 0., mute_radio: false, sample: false };
+        let tree = frame(Window { width: 1440., height: 900., scale: 1. }, &show, &mut Hands::default());
+        let said = |n: &crate::core::layout::Node<Act>| matches!(&n.content, Content::Text(items) if items.iter().flat_map(|i| &i.chars).collect::<String>().contains("여기는 관제"));
+        assert_eq!(tree.nodes.iter().any(said), shown, "{mode:?} {view:?}");
+    }
+}

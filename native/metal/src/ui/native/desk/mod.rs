@@ -174,17 +174,17 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
     (desk.ui, list, words)
 }
 /// Move subtitles up by a share of the room above them, or down from below
-/// what covers them, in a tree which is placed. `others` are controls outside of the tree, `least` is the upper
-/// edge of what may be covered.
-pub fn raise(tree: &mut Tree<Act>, words: &Words, share: f32, others: &[Area], least: f32) {
+/// what covers them, in a tree which is placed. `others` are controls outside
+/// of the tree, `least` is the upper edge of what may be covered.
+pub fn raise(tree: &mut Tree<Act>, words: &Words, share: f32, others: &[[f32; 4]], least: f32) {
     const GAP: f32 = 6.;
-    let panels: Vec<Area> = tree.nodes.iter().filter(|n| n.parent == words.column).map(|n| n.area()).collect();
+    let panels: Vec<[f32; 4]> = tree.nodes.iter().filter(|n| n.parent == words.column).map(|n| n.area()).collect();
     let Some(top) = panels.iter().map(|p| p[1]).reduce(f32::min) else { return };
     let left = panels.iter().map(|p| p[0]).fold(f32::MAX, f32::min);
     let right = panels.iter().map(|p| p[0] + p[2]).fold(0., f32::max);
     let own = words.above.iter().map(|&i| tree.nodes[i].area());
     let all = own.chain(others.iter().copied());
-    let beside = |a: &Area| a[0] >= right + GAP || a[0] + a[2] <= left - GAP;
+    let beside = |a: &[f32; 4]| a[0] >= right + GAP || a[0] + a[2] <= left - GAP;
     let limit = all.filter(|a| a[1] < top && a[2] * a[3] > 0. && !beside(a)).map(|a| a[1] + a[3] + GAP).fold(least, f32::max);
     // They keep clear of what reaches down to them, too, but not of a sheet.
     let by = if limit <= top { (share * (limit - top)).round() } else { (limit - top).ceil() };
