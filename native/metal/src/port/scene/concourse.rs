@@ -2527,6 +2527,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::line2_rest::hall(b, id, &above);
     super::stations::line1_jongno_sites::hall(b, id, &above);
     super::stations::line1_rest::hall(b, id, &above);
+    super::stations::k1n_survey::hall(b, id, &above);
+    super::stations::k1n_north::hall(b, id, &above);
     super::stations::shinbundang_sites::hall(b, id, &above);
     super::stations::bundang_sites::hall(b, id, &above);
     super::stations::gyeongchun_sites::hall(b, id, &above, [x0, x1], count);

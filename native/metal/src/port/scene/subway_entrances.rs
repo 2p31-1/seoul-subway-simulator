@@ -364,6 +364,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         if !stepped {
             block(Mat::PAINT, 0., 0.014, front + 0.34, w - 0.43, 0.028, 0.29, 0xf1c046);
         }
+        super::stations::k1n_survey::exit(b, e, &site);
         if attached || e.above {
             block(Mat::GLASS, 0., 1.32, back - 0.12, w - 0.32, 2.64, 0.12, 0x738e94);
             for side in [-1., 1.] {

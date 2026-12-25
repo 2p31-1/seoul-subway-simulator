@@ -248,6 +248,8 @@ pub mod incheon2_underground;
 pub mod jongno_posts;
 pub mod line1_jongno_sites;
 pub mod line1_rest;
+pub mod k1n_survey;
+pub mod k1n_north;
 pub mod yangchon;
 pub mod forecourts;
 pub mod house_parts;
