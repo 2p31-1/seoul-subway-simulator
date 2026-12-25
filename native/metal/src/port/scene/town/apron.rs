@@ -11,7 +11,7 @@ const SLOPE: f64 = 1. / 12.;
 /// the pavement keeps its retaining wall.
 const DROP: [f64; 2] = [1.8, 2.4];
 /// The square is laid this far above the land it asks for.
-const RISE: f64 = 0.135;
+const RISE: f64 = 0.12;
 
 /// The land with the square on it. Everything else answers as before.
 pub struct Raised<'a> {
