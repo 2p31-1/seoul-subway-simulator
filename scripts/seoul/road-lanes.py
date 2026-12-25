@@ -205,6 +205,10 @@ for line in chains:
         # OSM에 적힌 값이 하나만 많으면 버스 차로나 넓어진 어귀로 보고 둔다.
         if own and own[1] == r.forward and r.forward - want <= 1:
             want = r.forward
+        # 둘 많으면 가운데 값. 종로는 OSM이 옛 4차로, 링크는 버스차로를 뺀 2차로인데 실제로는 버스차로까지 셋이다.
+        # https://news.seoul.go.kr/traffic/archives/34157
+        elif own and own[1] == r.forward and r.forward - want == 2 and r.forward <= 6:
+            want += 1
         lanes.append(r.forward if held[n] else min(r.forward, want))
         moves.append(own)
         inside = not area or area[0] < r.middle()[0] < area[2] and area[1] < r.middle()[1] < area[3]
