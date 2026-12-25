@@ -211,6 +211,9 @@ pub struct Trip {
     pub notch: i32,
     /// 1 forward, 0 neutral, -1 reverse
     pub reverser: i32,
+    /// The simulation lets it move.
+    #[serde(default = "free")]
+    pub reverser_free: bool,
     pub auto_doors: bool,
     /// Seconds left of the door buzzer.
     pub buzzer: f64,
@@ -269,6 +272,32 @@ pub struct Trip {
     pub level: f64,
     #[serde(default)]
     pub fault: Option<Fault>,
+    /// The timetable at the next station, or at this one while standing.
+    #[serde(default)]
+    pub timing: Option<Timing>,
+}
+/// Times are seconds of the day, beyond 86400 after midnight.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Timing {
+    pub station: String,
+    /// The train stops there.
+    pub stops: bool,
+    /// Also when it passes.
+    pub arrive: Option<f64>,
+    /// Seconds of the stop.
+    pub dwell: Option<f64>,
+    /// The doors have to begin to close.
+    pub close: Option<f64>,
+    pub depart: Option<f64>,
+    /// Seconds behind the timetable, negative before it.
+    pub late: Option<f64>,
+    /// Made from usual running times, not from a timetable.
+    pub estimated: bool,
+}
+/// Trips written down before it was told.
+fn free() -> bool {
+    true
 }
 impl Trip {
     /// km/h
@@ -377,6 +406,9 @@ pub struct Scene {
     /// Only Android and desktop systems can leave the full screen.
     pub fullscreen: bool,
     pub lefty: bool,
+    /// Show `Trip::timing`.
+    #[serde(default)]
+    pub times: bool,
     /// Instruments are hidden.
     pub hidden: bool,
     /// Show the result of the last stop.

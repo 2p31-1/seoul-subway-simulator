@@ -616,10 +616,6 @@ mod tests {
                             service_time: 0.,
                             position,
                             last,
-                            current: 0,
-                            stopped: false,
-                            closed: false,
-                            departure_time: None,
                             estimates: &estimates,
                             signals: None,
                         });
@@ -663,6 +659,7 @@ mod tests {
                     calls: calls(&t["calls"]),
                     reverse: t["reverse"].bool(),
                     express: t["express"].bool(),
+                    limited: false,
                 };
                 l.list().iter().map(train).collect()
             });

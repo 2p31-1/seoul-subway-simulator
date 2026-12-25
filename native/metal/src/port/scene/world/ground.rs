@@ -21,6 +21,7 @@ use crate::scene::cheonggye::cheonggye_banks;
 use crate::scene::oksu_park::oksu_park;
 use crate::scene::stations::iris_garden::iris_garden;
 use crate::scene::powerlines;
+use crate::scene::road_bank::{terrain_cells, terrain_name};
 use crate::scene::road_features::load_road_features;
 use crate::scene::road_grade::Clear;
 use crate::scene::road_models::fleet_material;
@@ -210,7 +211,8 @@ impl Grounds {
             _ => unreachable!("a plot without its order"),
         }
     }
-    fn terrain(&self, (i, j): Cell) -> Model {
+    /// 땅의 재질. 보도의 비탈도 같은 것을 쓴다.
+    fn skin(&self, (i, j): Cell) -> Mat {
         static GRAIN: Mutex<Option<Arc<Texture>>> = Mutex::new(None);
         let grain = GRAIN.lock().unwrap().get_or_insert_with(|| {
             let map = Texture::file("materials/sparse_grass_diff_1k.jpg").repeating();
@@ -227,9 +229,13 @@ impl Grounds {
         };
         let skin = Material { color: rgb(0.61, 0.61, 0.61), map: Some(Arc::new(photo)), ..Material::standard() };
         let params = vec![("landUse", Param::Texture(mask)), ("groundCover", Param::Texture(grain)), ("season", Param::from(vec![0.; 4]))];
-        let name = format!("Seoul terrain {i},{j}");
+        let name = terrain_name((i, j));
         let key = self.kit.set(&name, skin.with_program(Program("seoul-terrain"), params));
         front(&self.kit, key);
+        key
+    }
+    fn terrain(&self, (i, j): Cell) -> Model {
+        let key = self.skin((i, j));
         self.kit.own_sign(key);
         let mut out = Model::default();
         let at = *Matrix4::new().make_translation((i as f64 + 0.5) * SIZE, 0., (j as f64 + 0.5) * SIZE);
@@ -257,6 +263,11 @@ impl Grounds {
         if !WEB_LOOK {
             halls(&b, land, cell);
             stabled(&b, land, cell, self.minute.load(Relaxed).into());
+        }
+        for cell in terrain_cells(cell) {
+            if !kit.has(mat(&terrain_name(cell))) {
+                self.skin(cell);
+            }
         }
         let tile = RoadTile::new(&self.source, &b, cell, &streets);
         korean_stalls(&b, land, i as f64, j as f64);

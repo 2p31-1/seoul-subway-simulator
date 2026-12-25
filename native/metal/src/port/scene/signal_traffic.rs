@@ -45,13 +45,8 @@ pub struct SignalState<'a> {
     pub service: Option<&'a Service>,
     pub service_time: f64,
     pub position: f64,
-    /// Indices of `sim.final` and `sim.current`.
+    /// Index of `sim.final`.
     pub last: usize,
-    pub current: usize,
-    pub stopped: bool,
-    /// `sim.phase === 'closed'`.
-    pub closed: bool,
-    pub departure_time: Option<f64>,
     pub estimates: &'a Estimates,
     /// Trains that drive by themselves in place of the timetable's points.
     pub signals: Option<&'a Signals>,
@@ -99,7 +94,7 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
 }
 
 /// Signals are visual indications. A scheduled stop by itself does not
-/// restrict the aspect. SR 도시철도 시스템 일반, pp. 6-17 and 6-36.
+/// restrict the aspect, nor do the doors or the time to leave. SR 도시철도 시스템 일반, pp. 6-17 and 6-36.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Aspect {
     R,
@@ -117,15 +112,14 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
     let half = c.half_train;
     let (front, rear) = (sim.position + half, sim.position - half);
     let mut near = false;
+    // The lamps ahead are what the equipment in the cab goes by.
+    let speed = if adjacent || h.reverse { None } else { sim.signals.and_then(|s| s.shown_at(h.d)) };
     if !adjacent && !h.reverse {
-        if front >= h.d && rear < h.end {
+        if speed.is_none() && front >= h.d && rear < h.end {
             return Aspect::R;
         }
         if h.role == SignalRole::Departure {
             if h.station == sim.last {
-                return Aspect::R;
-            }
-            if sim.current == h.station && sim.stopped && (!sim.closed || sim.service_time < sim.departure_time.unwrap_or(0.)) {
                 return Aspect::R;
             }
         }
@@ -142,8 +136,6 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
         }
     }
     let express = road == Some(Road::Express);
-    // The lamps ahead are what the equipment in the cab goes by.
-    let speed = if adjacent || h.reverse { None } else { sim.signals.and_then(|s| s.shown_at(h.d)) };
     match speed {
         Some(0.) => return Aspect::R,
         Some(v) if v < 30. => return Aspect::YY,
@@ -193,7 +185,9 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
     if near {
         return Aspect::Y;
     }
-    if !h.reverse && c.limit(h.end) < c.limit(h.d) - 8. {
+    // A curve has boards of its own. A lamp that slowed the train for it would
+    // say what the equipment does not.
+    if sim.signals.is_none() && !h.reverse && c.limit(h.end) < c.limit(h.d) - 8. {
         return if urban && c.tunnel(h.d) { Aspect::Y } else { Aspect::YG };
     }
     Aspect::G
@@ -235,12 +229,14 @@ mod tests {
                             calls: up.clone(),
                             reverse: true,
                             express: express[0].bool(),
+                            limited: false,
                         },
                         SignalTrain {
                             number: String::new(),
                             calls: down,
                             reverse: false,
                             express: express[1].bool(),
+                            limited: false,
                         },
                     ]
                 });
@@ -255,14 +251,14 @@ mod tests {
                     service_time: s["time"].num(),
                     position: s["position"].num(),
                     last: s["last"].num() as usize,
-                    current: s["current"].num() as usize,
-                    stopped: s["stopped"].bool(),
-                    closed: s["closed"].bool(),
-                    departure_time: s["departure"].some().map(Value::num),
                     estimates: &Estimates::default(),
                     signals: None,
                 };
-                let both = |h: &&Signal| format!("{:?} {:?}", aspect_for(h, &sim, false), aspect_for(h, &sim, true)).into();
+                // The recorded lamps wait for the doors and the time to leave.
+                let waits = s["stopped"].bool() && (!s["closed"].bool() || sim.service_time < s["departure"].some().map_or(0., Value::num));
+                let held = |h: &Signal| waits && !h.reverse && h.role == SignalRole::Departure && h.station == s["current"].num() as usize;
+                let own = |h: &Signal| if held(h) { Aspect::R } else { aspect_for(h, &sim, false) };
+                let both = |h: &&Signal| format!("{:?} {:?}", own(h), aspect_for(h, &sim, true)).into();
                 out.push(Value::List(heads.iter().map(both).collect()));
             }
             Value::List(out)

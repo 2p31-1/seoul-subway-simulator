@@ -4,6 +4,7 @@ use crate::drive::adhesion::Adhesion;
 use crate::drive::fall::Fall;
 use crate::drive::radio::Radio;
 use crate::drive::signals::{Hold, Signals};
+use crate::drive::timing::CLOSING;
 use crate::js;
 use crate::lines::{Dir, Journey, Vehicle, clamp, dest_index, mix, progress_at};
 use crate::scene::buffer_stop::buffer_stop;
@@ -319,7 +320,7 @@ impl Simulation {
             plan: plan.clone(),
         };
         if plan.service.is_some() {
-            sim.dwell = js::max(5., sim.departure_time().unwrap_or(0.) - sim.service_time() - 4.5);
+            sim.dwell = js::max(5., sim.departure_time().unwrap_or(0.) - sim.service_time() - CLOSING);
         }
         if let Some((train, to)) = train.and_then(|t| Some((t, t.to?)))
             && let Some(next) = stations.get(course.travel_index(to))
@@ -581,18 +582,21 @@ impl Simulation {
     pub fn move_reverser(&mut self, forward: bool) -> bool {
         self.reverser.next(forward).is_some_and(|next| self.select_reverser(next))
     }
-    pub fn select_reverser(&mut self, next: Reverser) -> bool {
-        if self.brakes.is_none()
-            || self.mode != Mode::Drive
-            || self.ato
-            || self.derailment.is_some()
-            || self.phase == Phase::End
-            || self.speed != 0.
+    /// The reverser can be moved now. Its buttons ask this as well.
+    pub fn reverser_free(&self) -> bool {
+        self.brakes.is_some()
+            && self.mode == Mode::Drive
+            && !self.ato
+            && self.derailment.is_none()
+            && self.phase != Phase::End
+            && self.speed == 0.
             // A held brake keeps a stopped train in place while the direction
             // changes. Only a power notch locks the reverser.
-            || self.notch > 0
-            || self.towing
-        {
+            && self.notch <= 0
+            && !self.towing
+    }
+    pub fn select_reverser(&mut self, next: Reverser) -> bool {
+        if !self.reverser_free() {
             return false;
         }
         self.reverser = next;
@@ -697,7 +701,7 @@ impl Simulation {
         if drive {
             self.manual = false;
             if self.phase == Phase::Open {
-                self.dwell = js::max(2.7, self.departure_time().unwrap_or(0.) - self.service_time() - 4.5);
+                self.dwell = js::max(2.7, self.departure_time().unwrap_or(0.) - self.service_time() - CLOSING);
             }
         }
         self.update_brakes(0.);
@@ -1070,7 +1074,7 @@ impl Simulation {
                 self.doors = smooth((t - 0.15) / 1.82);
                 if t >= 2.1 {
                     self.dwell = match self.departure_time() {
-                        Some(at) if at != 0. => js::max(3., at - self.service_time() - 4.5),
+                        Some(at) if at != 0. => js::max(3., at - self.service_time() - CLOSING),
                         _ => 8.5,
                     };
                     self.set_stage(if self.current == self.last { Phase::End } else { Phase::Open });
