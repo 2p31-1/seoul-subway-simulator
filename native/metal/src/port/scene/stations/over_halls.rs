@@ -1,4 +1,5 @@
 //! src/scene/stations/over-halls.ts
+use super::roof_tops::flat_top;
 use crate::course::{Course, Platform};
 use crate::geom::{Vector3, color};
 use crate::js;
@@ -264,6 +265,8 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                 b.box_(Mat::BASE, d + m * (bay / 2. - 0.4), face + s * 3., ground + 1.6, 0.4, 3.6, 0.4, look.trim);
             }
         }
+        let d = st.d + dir * (from + to) / 2.;
+        flat_top(b, d, mid, top + 0.33, deep + 0.5, js::abs(to - from), -s, &[]);
         // Gable windows at both ends.
         for e in [from, to] {
             let d = st.d + dir * e;

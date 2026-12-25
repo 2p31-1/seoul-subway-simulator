@@ -11,6 +11,7 @@ use super::houses_north::{dorasan, imjingang, sangcheon, susaek, uncheon};
 use super::houses_plaza::{aerospace, byeollae, cheongpyeong, media_city, pyeongnae, toegyewon, wondeok, yangjeong};
 use super::houses_unjeong::{geumchon, geumneung, haengsin, tanhyeon, unjeong, yadang};
 use super::pole_sign::pole_sign;
+use super::roof_tops::house_tops;
 use super::viaduct_house::viaduct_house;
 use crate::course::Platform;
 use crate::js::{self, PI};
@@ -22,7 +23,7 @@ use crate::scene::turnout::bridge_house;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, siding_at};
 use crate::scene::wayside::cross_section;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 const PAVING_OPEN: Mat = mat("paving-open");
 
@@ -195,8 +196,11 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
         rail: p.y,
         half: Cell::new(0.),
         front: Cell::new(0.),
+        blocks: RefCell::default(),
+        slopes: RefCell::default(),
     };
     (row.draw)(&site, labels);
+    house_tops(&site);
     // Paved forecourt draped over the ground. Its outline is an estimate.
     let deep = row.court;
     let Some(ground) = ground.filter(|_| deep != 0.) else { return };

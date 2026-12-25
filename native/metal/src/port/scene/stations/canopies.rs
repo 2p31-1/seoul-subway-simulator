@@ -439,7 +439,8 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
         let post_color = details.post_color.or(common.post_color);
         let paint = details.beam.or(common.beam).unwrap_or(0x8e9592);
         let ceiling = lift(details.ceiling.or(common.ceiling).unwrap_or(0x77736c));
-        let skin = 0x9aa19f;
+        // Bright sheets with ribs across the platform (61004, 21553).
+        let skin = 0xc8cdcc;
         let at = |d: f64, q: f64, y: f64| b.coord(d, centre(d) + s * q, y);
         let strip = |u: f64, v: f64, i: usize, glass: bool| {
             let top = [line[i - 1], line[i]].map(|[q, y, _]| P(s * q, y));
@@ -451,7 +452,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 b.sweep_with(key, u, v, &top, color, 1., 3.2, Sweep { shift: Some(&centre), lum, ..Sweep::default() });
                 return;
             }
-            b.sweep_with(Mat::BASE, u, v, &top, skin, 2., 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
+            b.sweep_with(ROOF_DECK, u, v, &top, skin, 1.6, 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
             let lining = row.soffit.filter(|soffit| soffit.0 == i);
             let (key, color, tile) = lining.map_or((ROOF_DECK, ceiling, 0.8), |(_, color)| (Mat::BASE, color, 2.));
             b.sweep_with(
