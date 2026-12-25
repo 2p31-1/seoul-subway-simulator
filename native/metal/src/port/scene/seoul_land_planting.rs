@@ -15,6 +15,7 @@ use super::stations::gyeyang_front::gyeyang_plot;
 use super::stations::exit_court::court_ground;
 use super::stations::line78_town::landmark_ground;
 use super::stations::lot::lot_ground;
+use super::stations::sky_dome::dome_ground;
 use super::ttukseom::ttukseom_paved;
 use super::unyeon_woods::unyeon_woods;
 use super::woodland::{Woodland, woodland};
@@ -62,6 +63,7 @@ impl Planting<'_> {
             || lot_ground(code, x, z)
             || court_ground(x, z, width)
             || landmark_ground(x, z, width)
+            || dome_ground(x, z, width)
         {
             return None;
         }
