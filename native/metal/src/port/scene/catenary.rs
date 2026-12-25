@@ -3,11 +3,12 @@ use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
 use super::geometry::Batch;
+use super::gyeongwon_yard::spur_beside;
 use super::han::han_position;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::soffit_at;
-use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, mains_beside, mast_beside, neighbour_roads, road_beside};
+use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
 use super::wide_yards::mast_between;
@@ -724,6 +725,18 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
             beam_end(&c, d, rails, x, side).or_else(|| mast_beside(&c, d, rails, end, side)).unwrap_or(x)
         };
         (left, right) = (place(left, ends[0], -1.), place(right, ends[1], 1.));
+        // Nor in the doors of the next line's platform, as beside the Gyeongchun Line at Sangbong.
+        let clear = |x: f64| island_middle(&c, d, x).filter(|m| rails.iter().all(|r| js::abs(r - m) >= 2.41)).unwrap_or(x);
+        (left, right) = (clear(left), clear(right));
+        // Nor on the spurs of the yard at Wangsimni beyond the Bundang mains.
+        for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {
+            for _ in 0..40 {
+                if !spur_beside(&c, d, *x) {
+                    break;
+                }
+                *x += side * 0.25;
+            }
+        }
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {

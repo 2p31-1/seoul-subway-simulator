@@ -31,8 +31,8 @@ pub const SHARED: &[Shared] = &[
     // 자리에서 -103~96 m, 수인분당선 역 자리에서 -77~127 m라 4호선 쪽이 가운데다.
     Shared::new("Kd", "K4", "한대앞", "오이도").beside(suin_road).only(&["일반"]).reach(HANYANG_END, 130.),
     // 청량리에서 740~2060 m는 경의중앙선과 같은 OSM 선로다. 두 역의 승강장은 서로 다르다.
-    // 청량리의 한 선로는 650 m의 분기기(track_spacing.rs)까지 이어지므로 그 뒤에서만 옮겨 간다.
-    Shared::new("Kd", "Kc", "청량리", "왕십리").only(&["일반"]).reach(-740., -423.).taper(90.),
+    // 청량리의 한 선로는 645 m에서 경의중앙선 하행과 만나므로 그 뒤에서만 옮겨 간다. 상행은 거기까지 그 하행 위다.
+    Shared::new("Kd", "Kc", "청량리", "왕십리").only(&["일반"]).reach(-740., -423.).taper(95.),
     Shared::new("K9", "K9", "개화", "중앙보훈병원").beside(siding).only(&["급행"]),
     Shared::new("K9X", "K9", "김포공항", "중앙보훈병원").beside(siding),
     // 직통열차는 디지털미디어시티와 영종에서 바깥 두 선로로 지난다(OSM 627050936, 627050937,
@@ -154,8 +154,17 @@ const UNDER_LINE_5: [f64; 2] = [650., -19.5];
 /// 운전실 영상에 보인다(scene/seoul_tunnel.rs VAULTS). 레일 높이는 아래층에서 비탈 한도 안으로
 /// 올라올 수 있는 만큼인 추정이다.
 const ONE_VAULT: [f64; 2] = [340., -9.];
+/// 수인분당선은 왕십리의 서울숲 쪽에서 두 선로를 잇는 건널선(OSM 1465570747, 1465570748)과 구내로 가는
+/// 선로의 갈림(1465570749)을 땅 위에서 지난 뒤에 내려가고, 역에서 625 m에서 굴에 든다(405479645).
+/// 내려간 깊이와 닿는 곳은 비탈이 3%를 넘지 않고 어귀에서 굴의 지붕이 땅 밑에 들게 정한 추정이다. 역에서
+/// 잰 거리와 레일 높이다.
+const WANGSIMNI_DIP: [[f64; 2]; 2] = [[255., 21.7], [1145., -2.8]];
 pub fn fit_profile(key: &str, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
     let at = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    if let (Some(from), Some(to)) = (at("왕십리").filter(|_| key == "Kd"), at("서울숲")) {
+        profile.extend(WANGSIMNI_DIP.map(|[u, y]| [from + js::sign(to - from) * u, y, 0.]));
+        profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
     if let (Some(gimpo), Some(market)) = (at("김포공항").filter(|_| key.starts_with("K9")), at("공항시장")) {
         profile.push([market + js::sign(gimpo - market) * ONE_VAULT[0], ONE_VAULT[1], 0.]);
         profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
@@ -173,7 +182,35 @@ struct Apart {
     code: &'static str,
     points: &'static [[f64; 2]],
 }
-const APART: [Apart; 6] = [
+const APART: [Apart; 7] = [
+    // 왕십리의 서울숲 쪽. 상행은 승강장을 지나 OSM 1025048903과 405479643을 따라 경의중앙선 상행에서
+    // 5 m 떨어져 곧게 가고 하행이 다가온다. 승강장 옆 65 m는 역의 너비대로고, 거기서 115 m까지는
+    // 매끄럽게 이은 값이라 지도보다 최대 1.1 m 안쪽이다.
+    Apart {
+        line: "Kd",
+        code: "K210",
+        points: &[
+            [5., 13.],
+            [65., 13.],
+            [75., 12.77],
+            [85., 12.26],
+            [95., 11.47],
+            [105., 10.45],
+            [115., 9.3],
+            [125., 8.21],
+            [135., 7.3],
+            [145., 6.6],
+            [155., 6.09],
+            [165., 5.67],
+            [175., 5.29],
+            [185., 4.89],
+            [195., 4.5],
+            [205., 4.15],
+            [215., 3.88],
+            [225., 3.74],
+            [285., 3.72],
+        ],
+    },
     // 개화의 김포공항 쪽. 승강장을 지난 두 선로가 건넘선을 지나 400 m에 걸쳐 모인다(OSM
     // 226245411과 226245430). 승강장 옆은 OSM에서 15.3 m지만 사진에서 어림한 폭(안전문
     // 사이 9~10 m)과 맞지 않아 역 모형의 너비를 쓰고, 거기서 160 m까지는 이은 값이다.

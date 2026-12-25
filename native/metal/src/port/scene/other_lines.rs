@@ -329,6 +329,8 @@ pub fn along(c: &Course) -> &[Along] {
         // 금정의 남쪽에서는 4호선이 고가로 1호선 위를 비스듬히 넘어간다.
         let over = together(c, &p.line.code, &q.line.code);
         let least = if over { 0.67 } else { ALONG };
+        // 왕십리 남쪽에서 수인분당선은 두 노선이 나란한 채로 굴에 든다.
+        let exact = over || [&p.line.code, &q.line.code].iter().any(|k| **k == "Kd");
         let other = |u: f64| {
             let f = p.frame(u);
             let d = foot(q, &grid, f.x, f.z)?;
@@ -359,11 +361,11 @@ pub fn along(c: &Course) -> &[Along] {
             open = match (open, other(u)) {
                 (Some([a, _, from, to, way]), Some((d, same))) if same == way && (d - to) * way > 0. => Some([a, u, from, d, way]),
                 (last, next) => {
-                    let ends = |[a, z, from, to, _]: [f64; 5]| match (over && next.is_none()).then(|| mouth(z, u)).flatten() {
+                    let ends = |[a, z, from, to, _]: [f64; 5]| match (exact && next.is_none()).then(|| mouth(z, u)).flatten() {
                         Some([z, to]) => [[a, z], [from, to]],
                         None => [[a, z], [from, to]],
                     };
-                    let first = (over && last.is_none() && u > 0.).then(|| mouth(u, u - PITCH)).flatten();
+                    let first = (exact && last.is_none() && u > 0.).then(|| mouth(u, u - PITCH)).flatten();
                     out.extend(last.map(ends));
                     next.map(|(d, same)| first.map_or([u, u, d, d, same], |[a, from]| [a, u, from, d, same]))
                 }
@@ -483,6 +485,23 @@ pub fn dug(c: &Course) -> Vec<(Arc<Course>, [f64; 2])> {
 /// 연선을 함께 그리는 옆 노선이 있을 때, `d`에서 `x`만큼 옆이 다른 노선의 레일 위인가.
 pub fn on_other_rails(c: &Course, d: f64, x: f64) -> bool {
     !along(home(c)).is_empty() && other_roads(c).any(|(i, [a, z])| (a..=z).contains(&d) && js::abs(axis(c, i, d) - x) < 1.)
+}
+/// 강매 남쪽에서 서울역 계통의 위를 넘는 경의중앙선 하행의 상판 밑인가. 그 아래 차량기지 선로의
+/// 전주가 상판을 뚫고 올라오지 않게 한다.
+pub fn under_flyover(c: &Course, x: f64, z: f64) -> bool {
+    if c.line.code != "KcS" || !c.line.shared {
+        return false;
+    }
+    let Some(st) = c.stations.iter().find(|s| s.stop.name == "강매") else { return false };
+    let from = st.d + 900. * c.dir;
+    let p = c.frame(from);
+    if js::hypot(&[x - p.x, z - p.z]) > 700. {
+        return false;
+    }
+    let (d, at) = super::wayside::cross_section(c, x, z, from);
+    // 전주와 그 팔, 상판의 반 너비.
+    let over = |i: usize| (4. ..9.).contains(&rise(c, i, d)) && js::abs(axis(c, i, d) - at) < 5.5;
+    other_roads(c).any(|(i, [a, z])| (a..=z).contains(&d) && over(i))
 }
 /// 역을 저마다의 모형으로 함께 그리는 두 노선과 그 역. 어느 노선의 장면에서도 두 모형을 모두
 /// 지으므로 승강장, 지붕, 역사, 스크린도어가 같은 곳에 같은 모습으로 선다.

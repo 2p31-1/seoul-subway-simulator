@@ -143,6 +143,20 @@ impl Row {
     }
 }
 
+/// 길이나 집 앞에서 끊긴 둔덕을 바깥에서 안쪽으로 45도까지만 오르게 낮춘다. 굴의 바로 옆 1.7 m와 굴
+/// 위는 콘크리트를 덮어야 하므로 그대로 둔다.
+fn rest(points: &[ProfilePoint], line: &mut [f64], mid: f64, rim: f64) {
+    let outside = |j: usize, side: f64| (points[j][0] - mid) * side - rim;
+    for side in [-1., 1.] {
+        let mut order: Vec<usize> = (0..points.len()).filter(|&j| outside(j, side) > 1.8).collect();
+        order.sort_by(|p, q| outside(*q, side).total_cmp(&outside(*p, side)));
+        for pair in order.windows(2) {
+            let run = outside(pair[0], side) - outside(pair[1], side);
+            line[pair[1]] = js::min(line[pair[1]], line[pair[0]] + run);
+        }
+    }
+}
+
 pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     let c = &b.course;
     let into = if c.tunnel(d + 4.) { 1. } else { -1. };
@@ -223,6 +237,9 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let rock = js::sin(t * 0.28 + q * 0.47) * 0.36 + js::cos(q * 0.37 - t * 0.13) * 0.76;
         let crest = cy + ry + 1.7 + 6. * smoothstep(3., 48., t) + rock - 0.11 * q.abs();
         let top = mix(lip, crest, smoothstep(0.5, 14., t));
+        // 노반이 땅보다 높은 곳에서도 둔덕이 절벽이 되지 않게, 높이 1에 1.9만큼 눕힌다(가장 가파른 곳이
+        // 약 38도). 기울기는 추정이다.
+        let width = if b.course.line.shared { js::max(width, js::min(38., 1.9 * (top - floor))) } else { width };
         let weight = 1. - smoothstep(0., width, side);
         // The lane at Maseok runs along an open field atop the bore. Grade
         // the last metres across the skew road, avoiding sawtooth shoulders
@@ -283,9 +300,13 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let mut heights = Vec::with_capacity((parts as usize + 1) * points.len());
         for i in 0..=parts as usize {
             let row = row(lo + (hi - lo) * i as f64 / parts);
+            let levels: Vec<f64> = points.iter().map(|&[x, ..]| ground(&row, x)).collect();
+            let mut line: Vec<f64> = levels.iter().enumerate().map(|(j, level)| height(&row, j, *level)).collect();
+            if b.course.line.shared {
+                rest(points, &mut line, mid, rim);
+            }
             for (j, &[x, ..]) in points.iter().enumerate() {
-                let level = ground(&row, x);
-                let y = height(&row, j, level);
+                let (level, y) = (levels[j], line[j]);
                 if y > -0.5 || (x - mid).abs() > rim {
                     plant(&row, x, y, level);
                 }

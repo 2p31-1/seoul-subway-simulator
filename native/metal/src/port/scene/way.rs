@@ -1960,6 +1960,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 let [lo, hi] = ends(0.);
                 support(b, d, &[0.], lo, hi);
                 let [lo, hi] = ends(gap);
+                // The footing of the upper mast reaches down to that of the lower one.
+                let up = c.beside(d);
+                let (low, high) = (js::min(0., up) - 0.39, js::max(0., up) - 0.39);
+                b.box_(Mat::CEMENT, d, gap / 2., (low + high) / 2., 0.72, high - low, 0.8, 0xb7b4a6);
                 return b.raised(grounded, || support(b, d, &[gap], lo, hi));
             }
             let (mut lo, mut hi) = (left(d) - 2.41, right(d) + 2.41);
@@ -2286,7 +2290,11 @@ fn track_along(
     }
     let mut model = b.finish();
     // The way of the lines beside this one, the same from either.
-    for (o, [from, to]) in along_within(c, a, z) {
+    for (o, [from, mut to]) in along_within(c, a, z) {
+        // The Bundang Line goes into its tunnel south of Wangsimni, still beside this one: with its mouth.
+        if o.line.code == "Kd" && o.track.zones.iter().any(|zone| js::abs(zone[0] - to) < 0.01) && o.tunnel(to + 0.1) {
+            to += 0.5;
+        }
         let mut b = Batch::new(&o, kit, "Track beside");
         b.part = true;
         b.streets = streets.clone();
