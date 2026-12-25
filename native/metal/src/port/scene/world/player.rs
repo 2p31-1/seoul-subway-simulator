@@ -248,7 +248,7 @@ impl Player {
         let car = view.listener_car();
         self.passengers.look_through(view.eye.fov);
         self.passengers.update(&coaches, &state::boarding(sim), car, view.eye.position, enabled, unloading);
-        self.passengers.sync(&coaches, car, sink);
+        self.passengers.sync(&coaches, sink);
     }
     /// The pictures of the saloon cameras due now.
     pub fn feed(&mut self, now: f64, low: bool) -> Option<FeedShots> {
