@@ -5,6 +5,7 @@
 use super::design_plaza::{CENTRE, design_plaza};
 use super::line34_gates::{gate_block, has_lost, lost_buildings};
 use super::line34_giants::giant_block;
+use super::line34_greenhouses::greenhouse;
 use super::line34_greens::{greens, has_greens};
 use super::line34_squares::{has_square, squares};
 use super::line78_town::tile_of;
@@ -300,7 +301,7 @@ pub fn line34_block(x: f64, z: f64) -> Option<Block> {
             draw: Some(independence),
             ..plain(9.)
         },
-        _ => return giant_block(x, z).or_else(|| gate_block(x, z)),
+        _ => return giant_block(x, z).or_else(|| gate_block(x, z)).or_else(|| greenhouse(x, z)),
     })
 }
 
