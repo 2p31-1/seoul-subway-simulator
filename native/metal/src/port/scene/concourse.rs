@@ -30,6 +30,7 @@ use super::stations::own_halls::{Post, own_ceiling, own_hall};
 use super::stations::uline_hall::{in_uline_oval, u_line_adjuster, u_line_floor, u_line_office, u_line_oval, u_line_ring};
 use super::stations::bridge_hall::hall_footing;
 use super::stations::line34_halls::Way;
+use super::stations::line2_halls::{self, FANS_PITCH};
 use super::stations::line1_halls::{charcoal_boards, slat_ceiling, slat_hall, steel_heads};
 use super::subway_entrances::entrances;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
@@ -1989,12 +1990,13 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Distance of both rows of columns from the walls.
     let aisle = (right - left) * if flights.len() == 1 { 0.27 } else { 0.34 };
     // Polished 0.6 m slabs, or matt tiles of 0.4 m.
-    if paint.marbled {
+    if paint.marbled || paint.shell == Some(Clad::Brick) {
         super::platform_finish::finish_materials(&b.kit);
     }
     let (dado_key, dado_pitch) = if paint.marbled { (mat("wall-marble"), MARBLE_PITCH) } else { (PAVING, PAVING_PITCH) };
     let (stone, slabs) = match &grain {
         _ if paint.marbled => (dado_key, dado_pitch),
+        _ if let Some(fans) = line2_halls::fans(b, id) => (fans, FANS_PITCH),
         Some(own) => (own.stone, GRAIN_PITCH),
         None if paint.tiled => (PAVING, PAVING_PITCH),
         None => (GLOSS_PAVING, 2.4),
@@ -2157,6 +2159,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if let (Some(rail), Some(stripe)) = (rail, shades.stripe) {
         rail_halls::rail_belts(b, hall, rail.belts, stripe, hall.windows.unwrap_or([[z, z]; 2]));
     }
+    if hall.windows.is_none() {
+        line2_halls::hall_walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        line2_halls::hall_pictures(b, id, hall, top, &bare);
+    }
     open_walls(b, hall, wall, key, pitch);
     let sheets = Sheets(b);
     // Some halls have stone along the foot of the walls and columns.
@@ -2311,6 +2317,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
                 }
             }
         }
+    }
+    if tall == 0. {
+        line2_halls::hall_ceiling_panels(b, id, &room, aisle);
     }
     if vault {
         nine_vault(b, left, right, loft, z, top, top + tall);
@@ -2978,10 +2987,13 @@ fn columns(
     let round = paint.column.map_or(dress.round, |c| c == Column::Round);
     let shell = paint.shell.unwrap_or(dress.finish.clad);
     let r = paint.stout.unwrap_or(paint.girth.unwrap_or(dress.finish.radius) * 0.95);
-    // Brick only where a row names it: the other halls have not been compared.
+    // On Lines 3 and 4 brick only where a row names it: their other halls have
+    // not been compared.
     let skin = match shell {
         Clad::Steel => Mat::STEEL,
-        Clad::Brick if paint.shell.is_some() => mat(if round { "post-brick" } else { "post-brick-flat" }),
+        Clad::Brick if paint.shell.is_some() || !matches!(b.course.line.code.get(..2), Some("K3" | "K4")) => {
+            mat(if round { "post-brick" } else { "post-brick-flat" })
+        }
         _ => Mat::BASE,
     };
     // A column carries the disc or stands under the oval.
@@ -3091,6 +3103,7 @@ fn columns(
                     part(Mat::BASE, y + 0.07, 0.14, 0.012, 0x2a2829);
                 }
                 part(Mat::STEEL, y + h - 0.04, 0.08, 0.02, 0x9a9c9d);
+                line2_halls::shaft(b, id, posts.len(), [d, x, y], r, h);
                 // Joints of the curved panels.
                 if nine {
                     nine_column(b, id, d, x, y, r, h, round && !faced);

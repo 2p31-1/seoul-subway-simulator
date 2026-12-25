@@ -95,7 +95,8 @@ use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, u
 use super::stations::canopies::vendors;
 use super::stations::uline::{u_line_hall, u_line_marks, u_line_seats};
 use super::stations::jongno_posts::jongno_posts;
-use super::stations::wall_patterns::{paint_wall, wall_pattern, WallFace, WallPattern};
+use super::stations::line2_halls::platform_athletes;
+use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern, WallFace, WallPattern};
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
@@ -1863,8 +1864,9 @@ impl Core {
                     paint_wall(
                         b,
                         pattern,
-                        WallFace { a, z, x, sign, floor: f, top: high, centre: st.d, half: st.half, dir: self.c.dir, wall, light: &light, shade: &shade },
+                        WallFace { a, z, x, sign, floor: f, foot: wall_patterns::FOOT, top: high, centre: st.d, half: st.half, dir: self.c.dir, wall, light: &light, shade: &shade },
                     );
+                    platform_athletes(b, &st.stop.code, [a, z], x, sign, f, &name_boards(st.d, st.half, z));
                 }
             }
             // In some bored halls the wall leans in from below the name band, and
