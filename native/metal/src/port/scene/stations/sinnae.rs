@@ -239,7 +239,8 @@ fn seat(b: &Batch, d: f64, x: f64, f: f64) {
 pub fn wheelchair_mark(b: &Batch, d: f64, edge: f64, s: f64, f: f64) {
     const YELLOW: u32 = 0xc9a93c;
     const BLUE: u32 = 0x3c5590;
-    let (h, mid) = (f + 0.02, edge + s * 1.45);
+    // Clear of the paving, est.
+    let (h, mid) = (f + if crate::material::WEB_LOOK { 0.02 } else { 0.024 }, edge + s * 1.45);
     // u runs along the platform, v from the figure's feet up, away from the edge.
     let p = |u: f64, v: f64, lift: f64| b.coord(d + u, mid + s * v, h + lift);
     let pane = |u: f64, v: f64, w: f64, t: f64, color: u32, lift: f64| {

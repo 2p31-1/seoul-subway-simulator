@@ -140,6 +140,28 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
         (line, stop) => return more::fit(line, stop).or_else(|| more_b::fit(line, stop)),
     })
 }
+/// From the axis of a column to the edge of the stone or cone at its foot, where
+/// that reaches further than the shaft. What stands on the floor is before it.
+fn foot(stop: &str) -> f64 {
+    match stop {
+        "K111" | "K112" => 0.5,
+        "P157-1" => 0.43,
+        "K138" => 0.39,
+        "P125" | "P130" => 0.31,
+        "140" => 0.28,
+        "P132" => 0.22,
+        _ => 0.,
+    }
+}
+/// From the axis of a column to the front of a downpipe on the side of the
+/// baskets (`downpipe` in gyeongin.rs).
+fn piped(stop: &str) -> f64 {
+    match stop {
+        "113" => 0.44,
+        "138" => 0.27,
+        _ => 0.,
+    }
+}
 /// Dobongsan: a stone seat stands close to the other face of every second column,
 /// so the extinguisher is behind it.
 fn behind(stop: &str) -> bool {
@@ -521,10 +543,12 @@ pub(crate) struct Columns<'a> {
     stop: &'a str,
     access: f64,
     list: Vec<Column>,
+    /// The outer edge of a side platform and the side it is on.
+    pub back: Option<[f64; 2]>,
 }
 impl<'a> Columns<'a> {
     pub fn new(b: &'a Batch, stop: &'a str, access: f64) -> Self {
-        Self { b, stop, access, list: vec![] }
+        Self { b, stop, access, list: vec![], back: None }
     }
     pub fn add(&mut self, column: Column) {
         self.list.push(column);
@@ -532,6 +556,11 @@ impl<'a> Columns<'a> {
     /// Metres along and across the line of each.
     pub fn places(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
         self.list.iter().map(|at| [at.d, at.x])
+    }
+    /// Metres along the line of those with a button that stops the trains.
+    pub fn buttons(&self) -> Vec<f64> {
+        let Some(fit) = fit(&self.b.course.line.code, self.stop) else { return vec![] };
+        self.pick(fit.stops, &self.pick(fit.hydrants, &[])).into_iter().map(|i| self.list[i].d).collect()
     }
     /// The nearest columns to the places, none twice and none of `taken`.
     fn pick(&self, places: &[f64], taken: &[usize]) -> Vec<usize> {
@@ -579,14 +608,36 @@ impl Drop for Columns<'_> {
             let at = &self.list[i];
             placed("phone", at.d, at.x);
             let (p, yaw) = face(at, 1.);
-            add_detail(b, p, "Platform telephone", |b, _| telephone(&Frame::new(b, p, yaw), at.r, fit.double, stop));
+            // The columns of Mangwolsa and Cheonmasan are at the outer wall, so
+            // the plate is on the side of the platform.
+            let side = if matches!(stop, "112" | "P129") {
+                js::sign(at.x - gap_at(c, at.d) / 2.) * c.dir * c.layout_sign(at.d)
+            } else {
+                1.
+            };
+            let one = [side];
+            let sides = if fit.double { &[-1., 1.][..] } else { &one[..] };
+            add_detail(b, p, "Platform telephone", |b, _| telephone(&Frame::new(b, p, yaw), at.r, sides, stop));
         }
         let buttons = self.pick(fit.stops, &hydrants);
         for &i in &buttons {
             let at = &self.list[i];
             placed("stop", at.d, at.x);
             let (p, yaw) = face(at, -1.);
-            add_detail(b, p, "Platform stop button", |b, _| stop_button(&Frame::new(b, p, yaw), at.r));
+            // At Jiksan (#18860) both sides towards the tracks have a case.
+            let aside = !WEB_LOOK && stop == "P167";
+            add_detail(b, p, "Platform stop button", |b, _| {
+                let f = Frame::new(b, p, yaw);
+                if !aside {
+                    stop_case(&f);
+                }
+                stop_plate(&f, at.r);
+            });
+            for o in if aside { &[-1., 1.][..] } else { &[] } {
+                let p = b.coord(at.d, at.x + o * at.r, at.floor);
+                let yaw = b.frame(at.d).yaw + o * js::PI / 2. * b.layout_sign(at.d);
+                add_detail(b, p, "Platform stop button", |b, _| stop_case(&Frame::new(b, p, yaw)));
+            }
         }
         for &i in &hydrants {
             let at = &self.list[i];
@@ -596,6 +647,17 @@ impl Drop for Columns<'_> {
         }
         for i in self.pick(fit.bottles, &[]) {
             let at = &self.list[i];
+            // Wolgye (#34858): on the floor before the wall, not at a column.
+            if let Some([wall, s]) = self.back.filter(|_| stop == "118") {
+                let x = wall - s * 0.36;
+                placed("bottle", at.d, x);
+                let p = b.coord(at.d, x, at.floor);
+                let yaw = b.frame(at.d).yaw - s * js::PI / 2. * b.layout_sign(at.d);
+                add_detail(b, p, "Platform extinguisher", |b, lod| {
+                    kit::model(b, p, yaw, 0, lod, Kind::Extinguisher);
+                });
+                continue;
+            }
             placed("bottle", at.d, at.x);
             // Beside the hydrant if there is one. At Anyang it hangs on the column.
             let beside = hydrants.contains(&i);
@@ -603,10 +665,20 @@ impl Drop for Columns<'_> {
             let hung = if stop == "P147" { 0.4 } else { 0. };
             add_detail(b, p, "Platform extinguisher", |b, lod| {
                 let f = Frame::new(b, p, yaw);
-                let x = if beside { 0.56 } else { 0. };
-                kit::model(b, f.at(x, hung, 0.15), yaw, 0, lod, Kind::Extinguisher);
-                if !beside {
-                    f.block(x, 1.05, 0.008, 0.2, 0.28, 0.01, 0xc0272d);
+                // At Dobongsan (#783) it stands beside the downpipe.
+                let x = if beside {
+                    0.56
+                } else if behind(stop) {
+                    0.2
+                } else {
+                    0.
+                };
+                let out = js::max(0., foot(stop) - at.r);
+                kit::model(b, f.at(x, hung, 0.15 + out), yaw, 0, lod, Kind::Extinguisher);
+                if !beside && !behind(stop) {
+                    // The plinth of Hanyang Univ. at Ansan is as high as the plate.
+                    let z = if matches!(stop, "449" | "K251") { 0.037 } else { 0.008 };
+                    f.block(x, 1.05, z, 0.2, 0.28, 0.01, 0xc0272d);
                 }
             });
         }
@@ -614,7 +686,7 @@ impl Drop for Columns<'_> {
             let at = &self.list[i];
             placed("basket", at.d, at.x);
             let (p, _) = face(at, -1.);
-            let d = at.d - c.dir * (at.r + 0.3);
+            let d = at.d - c.dir * (js::max(js::max(at.r, foot(stop)), piped(stop)) + 0.3);
             add_detail(b, p, "Platform basket", |b, _| litter_basket(b, d, at.x, at.floor, false));
         }
     }
@@ -634,8 +706,8 @@ pub(crate) fn wall_basket(b: &Batch, stop: &str, d: f64, wall: f64, s: f64, floo
     add_detail(b, b.coord(d, x, floor), "Platform basket", |b, _| litter_basket(b, d, x, floor, false));
 }
 /// A pale case at the height of a hand and, above people, red plates that
-/// stand out from the column.
-fn telephone(f: &Frame<'_>, r: f64, double: bool, stop: &str) {
+/// stand out from the column on `sides`.
+fn telephone(f: &Frame<'_>, r: f64, sides: &[f64], stop: &str) {
     // Singil (#24458), Deokso (#18586), Seokgye (#41826) and others: an
     // intercom with a green button. The one of Uijeongbu (#30998) is red.
     let case = match stop {
@@ -674,24 +746,29 @@ fn telephone(f: &Frame<'_>, r: f64, double: bool, stop: &str) {
     f.block(0., 1.74, 0.012, 0.24, 0.12, 0.012, 0xb52534);
     let plate = mat("phone-plate");
     let back = Frame::new(f.batch, f.at(0., 0., -2. * r), f.yaw + js::PI);
-    for s in if double { &[-1., 1.][..] } else { &[1.] } {
-        let x = s * (r + 0.24);
-        f.block(s * (r + 0.03), 2.52, -r, 0.08, 0.05, 0.03, 0x8d9295);
+    // Outside the two tubes of Maseok.
+    let half = if stop == "P130" { 0.48 } else { r };
+    for s in sides {
+        let x = s * (half + 0.24);
+        f.block(s * (half + 0.03), 2.52, -r, 0.08, 0.05, 0.03, 0x8d9295);
         f.block(x, 2.52, -r, 0.36, 0.36, 0.03, 0xb52534);
         f.panel(plate, x, 2.52, -r + 0.019, 0.35, 0.35, 0xffffff);
         back.panel(plate, -x, 2.52, -r + 0.019, 0.35, 0.35, 0xffffff);
     }
 }
-/// The button that stops the trains, Gunpo (#28758) and Bugae (#29183): an
-/// orange plate with an arrow stands out from the column over a case and a
-/// white strip down the column. Sizes are estimates, the strip has no letters.
-fn stop_button(f: &Frame<'_>, r: f64) {
-    const ORANGE: u32 = 0xdf5a22;
+const ORANGE: u32 = 0xdf5a22;
+/// The button that stops the trains, Gunpo (#28758) and Bugae (#29183): a case
+/// and a white strip down the column. Sizes are estimates, the strip has no
+/// letters.
+fn stop_case(f: &Frame<'_>) {
     f.block(0., 1.62, 0.07, 0.24, 0.3, 0.14, ORANGE);
     f.block(0., 1.66, 0.143, 0.14, 0.14, 0.008, 0xf0efe9);
     f.block(0., 1.66, 0.152, 0.06, 0.06, 0.012, 0xb3201f);
     f.block(0., 1.2, 0.006, 0.14, 0.48, 0.01, 0xf1f1ee);
     f.block(0., 1.2, 0.012, 0.05, 0.4, 0.004, 0xb52534);
+}
+/// The orange plate with an arrow that stands out from the column above it.
+fn stop_plate(f: &Frame<'_>, r: f64) {
     let x = -(r + 0.29);
     f.block(-(r + 0.03), 2.2, -r, 0.1, 0.05, 0.03, 0x8d9295);
     f.block(x, 2.2, -r, 0.46, 0.34, 0.03, ORANGE);

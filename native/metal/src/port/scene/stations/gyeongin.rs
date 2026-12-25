@@ -24,7 +24,7 @@ use crate::course::Platform;
 use crate::geom::Vector3;
 use crate::scene::props::placing::platform::{Column, Columns, Edges, along, away, cameras, end_gate, end_steps, front, machine_row_along, row_reach};
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
@@ -611,6 +611,26 @@ fn hangar(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, form: &Form, look: &Look)
     }
 }
 
+/// The side of a column its downpipe is on, as a way along the track. None where
+/// the columns show no pipe from either side: Dongducheon Jungang (#1045, #33739),
+/// Nogyang (#29673, #33465), Myeonghak (#282, #33506), Gunpo (#28758, #33598),
+/// Cheonan (#24425, #27942) and Asan (#25520, #33426).
+/// `count` is the way the bays of the platform are counted.
+fn downpipe(code: &str, dir: f64, count: f64) -> Option<f64> {
+    if WEB_LOOK {
+        return Some(1.);
+    }
+    match code {
+        "103" | "108" | "P148" | "P150" | "P169" | "P172" => None,
+        // Behind the basket at Singil (#478) and beside the extinguisher at
+        // Dobongsan (#783). At Anyang (#281, #24555) the face with the
+        // extinguisher has none, so the other one is assumed.
+        "138" | "113" | "P147" => Some(-dir),
+        // Jiksan (#5971): on the side of the basket.
+        "P167" => Some(-count),
+        _ => Some(1.),
+    }
+}
 /// Clad columns read against the 2.1 m doors: Nogyang (#20624, #29673),
 /// Dobongsan (#783), Namyeong (#29400, #26715), Jihaeng (#4609) and Hoegi
 /// (#20099, #25763).
@@ -782,12 +802,23 @@ fn post(b: &Batch, d: f64, x: f64, f: f64, top: f64, look: &Look, labels: &Signs
             b.pole(Mat::BASE, d, x, f + h, drum + 0.004, 0.02, 0x8f8d84);
         }
     }
-    // The downpipe runs in the hollow of an open column.
-    b.pole(Mat::BASE, d + if open { 0.075 } else { js::max(r, drum) + 0.07 }, x, (f + top) / 2., 0.045, top - f, 0xc8cdcb);
+    // The downpipe runs in the hollow of an open column, and inside the drums
+    // of Wolgye (#33389, #34858).
+    if let Some(way) = downpipe(code, b.course.dir, bound(&b.course, d, x) * b.course.dir) {
+        let shaft = if WEB_LOOK { js::max(r, drum) } else { r };
+        b.pole(Mat::BASE, d + way * if open { 0.075 } else { shaft + 0.07 }, x, (f + top) / 2., 0.045, top - f, 0xc8cdcb);
+    }
     b.face(Mat::SHADOW, d, x, f + 0.036, 1.5, 1.7, 0., 0xffffff, -HALF);
-    if drum > 0. {
+    if drum > 0. || names_later(code) {
         return;
     }
+    post_names(b, d, x, f, r, labels, flat);
+}
+/// Jiksan (#18860): the column with the stop buttons has no name plates.
+fn names_later(code: &str) -> bool {
+    !WEB_LOOK && code == "P167"
+}
+fn post_names(b: &Batch, d: f64, x: f64, f: f64, r: f64, labels: &Signs, flat: f64) {
     for o in [-1., 1.] {
         b.box_(Mat::BASE, d, x + o * (r + 0.02), f + 1.96, 0.03, 0.94, 0.34, 0x24548f);
         b.face(labels.pole, d, x + o * (r + 0.04 + flat), f + 1.96, 0.32, 0.88, o * HALF, WHITE, 0.);
@@ -1903,6 +1934,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         };
         let beam = look.beam.unwrap_or(0xa9b1ac);
         let mut posts = Columns::new(b, id, st.d);
+        if fence != 0. {
+            posts.back = Some([if fence < 0. { left } else { right }, fence]);
+        }
+        let mut unnamed: Vec<[f64; 2]> = vec![];
         for &[p, q] in &roofs {
             let n = js::max(1., js::round((q - p) / 9.6));
             let pitch = (q - p) / n;
@@ -1974,6 +2009,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 let (rows, top) = if lone { (&[0.][..], VALLEY - 0.4) } else { (rows, if double { VALLEY - 0.28 } else { wing }) };
                 for u in rows {
                     post(b, d, x + u, f, top, &look, labels, flat, stout == Some(d));
+                    if names_later(id) {
+                        unnamed.push([d, x + u]);
+                    }
                 }
                 // Seodongtan (#25522, #30609): grey stone plinths under the posts.
                 if id == "P157-1" {
@@ -2003,6 +2041,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     b.box_(Mat::PAINT, d, x, VALLEY - 0.19, 2. * r + 0.3, 0.25, 0.2, beam);
                 }
             }
+        }
+        let buttons = posts.buttons();
+        for [d, u] in unnamed.into_iter().filter(|p| !buttons.contains(&p[0])) {
+            post_names(b, d, u, f, if look.round { 0.165 } else { 0.15 }, labels, flat);
         }
         // Boards hang from the ridge or from the slab, midway between posts.
         let step = 9.6;

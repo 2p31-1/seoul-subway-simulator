@@ -4,6 +4,7 @@ use super::platform::{Boarding, StopMarker, boarding, label, matte, print, stop_
 use super::{Batch, Frame, Lod, add_detail, js};
 use crate::canvas::hex;
 use crate::course::{Course, Platform};
+use crate::scene::platform_finish::{Doors, orange_pads, platform_finish, railway_open};
 use crate::scene::stop_guide::stop_guide_position;
 use crate::train::fleet::{TrainSpec, get_train_spec};
 
@@ -91,7 +92,7 @@ fn car_at(index: u8, bank: u8, cars: u8) -> Option<u8> {
 fn gate_index(b: &Batch, frame: &Frame, car: u8, door: u8, short_car: Option<(u8, u8)>, pink: bool) {
     let text = format!("{car}-{door}");
     let name = format!("props-gate-{text}-{pink}");
-    let key = matte(b, &name, 144., 96., 0.87, 0.9, |pen, w, h| {
+    let key = matte(b, &name, 144., 111., 0.87, 0.9, |pen, w, h| {
         pen.set_fill_style(hex(if pink { 0xcd948c } else { 0xdcb969 }));
         pen.fill_rect(0., 0., w, h);
         pen.set_fill_style(hex(0x353739));
@@ -102,7 +103,8 @@ fn gate_index(b: &Batch, frame: &Frame, car: u8, door: u8, short_car: Option<(u8
         pen.fill();
         label(pen, &text, 72., 23., 84., 42., 0xfff7e1);
     });
-    frame.pad(key, 0., 0., 0., 0.272, 0.184, 0xffffff);
+    // As deep as the triangle of `doorway_marks` that it covers.
+    frame.pad(key, 0., 0., 0., 0.272, 0.21, 0xffffff);
     if let Some((cars, other)) = short_car {
         let name = format!("props-gate-short-{cars}-{other}-{door}");
         let key = matte(b, &name, 192., 64., 0.9, 0.9, |pen, w, h| {
@@ -210,6 +212,11 @@ pub(crate) fn fit(b: &Batch, st: &Platform, heads: &[(&Course, &Platform)]) {
     // the extensions of a centred shuttle, but only if it actually fits.
     let slots = if both { long } else { active };
     let pink = matches!(st.stop.code.as_str(), "P142" | "P143" | "451" | "454" | "K253" | "K256");
+    // The studs begin nearer to the edge where they are pads, as in `Core::padded`.
+    let (route, id) = (c.line.code.as_str(), st.stop.code.as_str());
+    let pads = platform_finish(route, id, side, c.dir).and_then(|p| p.doors) == Some(Doors::Pads);
+    let padded = pads && (railway_open(route) || route.starts_with("Ki")) || orange_pads(route, id);
+    let near = if padded { 0.45 } else { 0.488 };
     for index in 0..slots {
         // Follow Core::platform_doors exactly. Moving gates use rail length.
         // The six closed shuttle bays use a fixed pitch on the platform axis.
@@ -234,7 +241,7 @@ pub(crate) fn fit(b: &Batch, st: &Platform, heads: &[(&Course, &Platform)]) {
             for (j, &dz) in train.doors.iter().enumerate() {
                 let at = if car.is_some() { c.shift(centre, -dz) } else { centre - dz };
                 let yaw = b.frame(at).yaw + side * b.layout_sign(at) * js::PI / 2.;
-                let p = b.coord(at, side * (st.edge + 0.55), floor + 0.025);
+                let p = b.coord(at, side * (st.edge + near + 0.105), floor + 0.025);
                 gate_index(b, &Frame::new(b, p, yaw), index + 1, j as u8 + 1, short_car, pink);
             }
             if both && short_car.is_none() {

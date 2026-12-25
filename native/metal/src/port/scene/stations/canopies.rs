@@ -657,8 +657,8 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             // The plain shafts are drawn, and used, in open_station.rs.
             if !stair && row.lattice {
-                // One tube of the four.
-                b.upright(d + 0.42, x + s * 0.42, 0.085, f);
+                // One tube of the four, the same for trains of either direction.
+                b.upright(d + c.dir * 0.42, x + s * 0.42, 0.085, f);
             } else if !stair && (row.tubes || row.twin || row.mast) {
                 b.upright(d, x, if row.twin { 0.15 } else { 0.21 }, f);
             }

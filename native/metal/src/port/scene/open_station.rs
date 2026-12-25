@@ -2147,6 +2147,16 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     0.192
                 };
                 if !stair_bay {
+                    // Things hang on the casing (canopies.rs), not on the shaft inside it.
+                    // Ilsan has only a loudspeaker, above the casing.
+                    let cased = own.as_ref().is_some_and(|own| own.cladding) && st.stop.code != "K326";
+                    let r = if cased {
+                        0.37
+                    } else if st.stop.code == "P134" {
+                        0.27
+                    } else {
+                        r
+                    };
                     posts_clear.add(fittings::Column { d, x, r, floor: f });
                 }
                 if seongsu {
