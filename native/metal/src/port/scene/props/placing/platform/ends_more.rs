@@ -33,7 +33,7 @@ struct Flight {
 /// ends apart: Cheonmasan (#52804), Samdong (#60793, #8594, #8595), Gonjiam
 /// (#60842), Icheon (#60888), Sejongdaewangneung (#60966) and Yeoju (#61001).
 /// Places across the platform are estimates from the same pictures.
-static FLIGHTS: [Flight; 8] = [
+static FLIGHTS: [Flight; 9] = [
     Flight { stop: "159", last: true, only: None, at: 0.5 },
     Flight { stop: "P129", last: true, only: Some(false), at: 0.5 },
     Flight { stop: "K412", last: false, only: None, at: 0. },
@@ -42,6 +42,8 @@ static FLIGHTS: [Flight; 8] = [
     Flight { stop: "K417", last: false, only: Some(false), at: 0.5 },
     Flight { stop: "K419", last: false, only: Some(false), at: 0.5 },
     Flight { stop: "K420", last: false, only: None, at: 0.3 },
+    // Gangbyeon (#8031), from the other platform.
+    Flight { stop: "214", last: true, only: Some(true), at: 0. },
 ];
 /// The middle of the steps at the end `way` from a platform, if it has any.
 pub(super) fn flight(c: &Course, stop: &str, d: f64, way: f64, [left, right]: [f64; 2]) -> Option<f64> {
@@ -95,7 +97,7 @@ fn striped(b: &Batch, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) {
 }
 
 /// Bars in a frame across the platform from `p` to `q`.
-fn bars(b: &Batch, d: f64, [p, q]: [f64; 2], floor: f64) {
+pub(super) fn bars(b: &Batch, d: f64, [p, q]: [f64; 2], floor: f64) {
     if q - p < 0.2 {
         return;
     }
@@ -110,6 +112,25 @@ fn bars(b: &Batch, d: f64, [p, q]: [f64; 2], floor: f64) {
     for i in js::upto(1., n, 1.) {
         b.pole(Mat::STEEL, d, p + (q - p) * i / n, floor + 0.575, 0.011, 0.91, BAR);
     }
+}
+
+/// Neunggok on the Seohae Line (#46971), at the end towards Daegok: bars right
+/// across the island in two leaves that meet in the middle. Each has a white
+/// plate with a yellow head at its inner end. False where there is a railing.
+pub(crate) fn leaves(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) -> bool {
+    if bare() || WEB_LOOK || stop != "S12" || way == b.course.dir {
+        return false;
+    }
+    let mid = (left + right) / 2.;
+    placed("leaves", d, mid);
+    bars(b, d, [left + 0.05, mid - 0.02], floor);
+    bars(b, d, [mid + 0.02, right - 0.05], floor);
+    for s in [-1., 1.] {
+        let x = mid + s * 0.36;
+        b.box_(Mat::PAINT, d - way * 0.04, x, floor + 0.62, 0.24, 0.62, 0.012, 0xf0f0ea);
+        b.box_(Mat::PAINT, d - way * 0.048, x, floor + 0.855, 0.24, 0.15, 0.004, 0xe6ac20);
+    }
+    true
 }
 
 /// Seonghwan (#52976): a grey hut without windows closes the end, on the right
@@ -179,8 +200,9 @@ mod tests {
         let kit = Surfaces::open();
         let sites =
             [("K1", "159", "stripes"), ("K1S", "P166", "hut"), ("K1S", "P149", "danger"), ("K4", "443", "danger"), ("Kf", "P129", "steps")];
-        let flights = ["K412", "K415", "K417", "K419", "K420"].map(|code| ("Kh", code, "steps"));
-        for (line, code, name) in sites.into_iter().chain(flights) {
+        let sites = sites.into_iter().chain([("Ki", "S12", "leaves")]);
+        let flights = ["K412", "K415", "K417", "K419", "K420"].map(|code| ("Kh", code, "steps")).into_iter().chain([("K2", "214", "steps")]);
+        for (line, code, name) in sites.chain(flights) {
             let mut seen: Vec<Vec<[f64; 2]>> = vec![];
             for dir in [1., -1.] {
                 let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
@@ -210,12 +232,14 @@ mod tests {
                             for edge in [left, right] {
                                 danger(&b, d, way, mid + js::sign(edge - mid) * 1.8, edge, floor);
                             }
+                        } else if name == "leaves" {
+                            leaves(&b, code, d, way, [left, right], floor);
                         } else {
                             end_steps(&b, code, d, way, [left, right], floor);
                         }
                     }
-                    // The stripes are paint on the wall, which ends at the edge.
-                    let free = if name == "stripes" { c.line.train.width / 2. + 0.02 } else { 2.35 };
+                    // The stripes are paint on the wall, which ends at the edge as the leaves do.
+                    let free = if matches!(name, "stripes" | "leaves") { c.line.train.width / 2. + 0.02 } else { 2.35 };
                     for draw in &b.finish().draws {
                         let crate::model::Shape::Standard(g) = &draw.shape else { continue };
                         for (m, v) in draw.instances.iter().flat_map(|i| g.vertices.iter().map(move |v| (i.matrix(), v))) {
@@ -236,10 +260,12 @@ mod tests {
                     }
                 }
             }
+            // The two tracks beside a wide island are surveyed apart (`clear::SLACK`).
+            let slack = if name == "leaves" { 3.5 } else { 0.6 };
             for (one, two) in [(0, 1), (1, 0)] {
                 for p in &seen[one] {
                     let off = seen[two].iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, js::min);
-                    assert!(off < 0.6, "{line} {code}: {name} is {off:.1} m from the one of the other direction");
+                    assert!(off < slack, "{line} {code}: {name} is {off:.1} m from the one of the other direction");
                 }
             }
         }

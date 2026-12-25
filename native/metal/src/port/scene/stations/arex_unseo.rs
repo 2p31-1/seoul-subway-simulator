@@ -4,6 +4,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
+use crate::scene::props::placing::platform::ends_arex;
 
 // Unseo (A08). Curved tubular columns stand against the outer glazing and
 // leave the side platforms clear. A swelling white soffit rises from the
@@ -149,7 +150,9 @@ pub fn unseo_roof(s: &Shed) {
             if js::abs(d - st.d) < 8.5 {
                 continue;
             }
-            if i % 3. == 0. {
+            // Seats and signs stop short of the wall at the end.
+            let short = z - d - step / 2. <= 2.2 && ends_arex::walled(&st.stop.code);
+            if i % 3. == 0. && !short {
                 // Four stone cubes with timber tops in a row (photo 46909).
                 stools(b, d + step / 2., q, f, 4., 0x876549);
             }
@@ -160,7 +163,7 @@ pub fn unseo_roof(s: &Shed) {
                 cross_board(b, if i % 8. == 3. { labels.led } else { labels.exit }, d + 1.2, m, f + 2.8, 2.1, 0.46, height(m) - 0.25);
             }
             // The rounded station sign stands off the glazing.
-            if i % 4. == 2. {
+            if i % 4. == 2. && !short {
                 b.box_(Mat::BASE, d + step / 2., wall - k * 0.36, f + 1.72, 0.07, 0.6, 2.7, 0x3d4852);
                 b.face(labels.name_for(k * st.side > 0.), d + step / 2., wall - k * 0.405, f + 1.72, 2.5, 0.5, -k * HALF, WHITE, 0.);
             }

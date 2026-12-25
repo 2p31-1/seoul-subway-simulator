@@ -7,6 +7,7 @@ use crate::scene::airport_stations::DAYLIGHT;
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
+use crate::scene::props::placing::platform::ends_arex;
 use crate::scene::signs::Signs;
 use crate::scene::way::siding_at;
 
@@ -121,13 +122,17 @@ pub fn name_board(b: &Batch, labels: &Signs, st: &Platform, d: f64, x: f64, y: f
 }
 
 pub fn ends(s: &Shed) {
-    let &Shed { b, a, z, f, .. } = s;
-    for &Apron { left, right, .. } in s.aprons {
+    let &Shed { b, st, a, z, f, .. } = s;
+    let roof = |x: f64| if st.stop.code == "A08" { super::arex_unseo::unseo_height(s, x) } else { f64::INFINITY };
+    for &Apron { left, right, fence } in s.aprons {
         let w = right - left;
         let m = (left + right) / 2.;
         for end in [a, z] {
             b.box_(Mat::BASE, end, m, (f - 0.51) / 2., w, f + 0.51, 0.16, 0x777875);
             b.box_(Mat::BASE, end, m, f - 0.085, w, 0.161, 0.18, 0xc9ccc8);
+            if ends_arex::close(b, &st.stop.code, end, js::sign(end - (a + z) / 2.), [left, right], fence, f, &roof) {
+                continue;
+            }
             for h in [0.42, 0.8, 1.18] {
                 b.box_(Mat::STEEL, end, m, f + h, w, 0.04, 0.04, 0xb4babc);
             }

@@ -137,10 +137,15 @@ mod tests {
         let (mut count, mut low, mut high) = (0, [f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for draw in &model.draws {
             let Shape::Standard(g) = &draw.shape else { continue };
-            for instance in &draw.instances {
+            // The panes make one mesh that has no instances and lies where it is.
+            let places: Vec<_> = draw.instances.iter().map(|i| Some(i.matrix())).collect();
+            for place in if places.is_empty() { vec![None] } else { places } {
                 count += g.triangles();
                 for v in &g.vertices {
-                    let q = *v.p().apply_matrix4(instance.matrix());
+                    let mut q = v.p();
+                    if let Some(place) = place {
+                        q.apply_matrix4(place);
+                    }
                     let along = (q.x - axis.x) * axis.dx + (q.z - axis.z) * axis.dz;
                     let across = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * st.side * c.layout_sign(st.d);
                     for (i, u) in [along, q.y - axis.y - HIGH, across - st.edge].into_iter().enumerate() {

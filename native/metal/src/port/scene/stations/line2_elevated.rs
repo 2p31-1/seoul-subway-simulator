@@ -9,6 +9,7 @@ use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::underpass_steps;
+use crate::scene::props::placing::platform::{end_steps, ends_metro};
 use crate::scene::signs::Signs;
 use crate::scene::turnout::platform_access;
 
@@ -58,7 +59,7 @@ pub fn line_two_elevated(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
             }
         }
         stairs(b, look, labels, at, &x, f, left, right, s);
-        ends(b, look, a, z, &x, f, right - left, eave);
+        ends(b, st, look, [left, right], s, &x, f, eave);
         for i in js::range(0., bays) {
             let d = a + (i + 0.5) * pitch;
             if js::abs(d - at) < 9.6 {
@@ -398,11 +399,27 @@ fn stairs(b: &Batch, look: &Elevated, labels: &Signs, d: f64, x: &dyn Fn(f64) ->
 }
 
 #[allow(clippy::too_many_arguments)]
-fn ends(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64, f: f64, width: f64, eave: f64) {
-    for d in [a, z] {
+fn ends(b: &Batch, st: &Platform, look: &Elevated, span: [f64; 2], s: f64, x: &dyn Fn(f64) -> f64, f: f64, eave: f64) {
+    let width = span[1] - span[0];
+    for way in [-1., 1.] {
+        let d = st.d + way * st.half;
+        end_steps(b, &st.stop.code, d, way, span, f);
+        let closed = ends_metro::close(b, &st.stop.code, d, way, span, s, f);
         b.box_(Mat::CEMENT, d, x(width / 2.), (f - 1.36) / 2., width, f + 1.36, 0.14, 0x8b8a86);
         let span = width - 0.62;
         let u = span / 2. + 0.1;
+        let cladding = || {
+            let (low, high) = (f + look.head, eave + 0.2);
+            b.box_(Mat::BASE, d, x(u), (low + high) / 2., span, high - low, 0.1, look.cladding);
+        };
+        let rafter = || {
+            b.rod(Mat::PAINT, b.coord(d, x(-OVER), eave - 0.32), b.coord(d, x(9.3), RIDGE - 0.12), 0.13, 0x8d9792, 0.22);
+        };
+        if closed {
+            cladding();
+            rafter();
+            continue;
+        }
 
         b.quad(
             if look.stone { Mat::BASE } else { finish(&b.kit, look.tile) },
@@ -414,14 +431,14 @@ fn ends(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64, f: f
             look.tile.repeat(),
         );
         b.box_(Mat::GLASS, d, x(u), f + (look.sill + look.head) / 2., span, look.head - look.sill, 0.04, 0xc4d4d6);
-        b.box_(Mat::BASE, d, x(u), (f + look.head + eave + 0.2) / 2., span, eave + 0.2 - f - look.head, 0.1, look.cladding);
+        cladding();
         for i in (0..=4).map(f64::from) {
             b.box_(Mat::PAINT, d, x(0.1 + i * span / 4.), f + (look.sill + look.head) / 2., 0.07, look.head - look.sill, 0.12, look.sash);
         }
         for h in [look.sill, look.head] {
             b.box_(Mat::PAINT, d, x(u), f + h, span, 0.08, 0.15, look.sash);
         }
-        b.rod(Mat::PAINT, b.coord(d, x(-OVER), eave - 0.32), b.coord(d, x(9.3), RIDGE - 0.12), 0.13, 0x8d9792, 0.22);
+        rafter();
     }
 }
 

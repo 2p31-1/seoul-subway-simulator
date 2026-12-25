@@ -12,6 +12,7 @@ use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::ends_more;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 
@@ -290,6 +291,9 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
     glass_case(b, st, c, f, kind);
     for end in [a, z] {
         b.box_(Mat::CEMENT, end, c, (f - 0.51) / 2., 2. * half, f + 0.51, 0.16, 0x777875);
+        if ends_more::leaves(b, &st.stop.code, end, js::sign(end - (a + z) / 2.), [left, right], f) {
+            continue;
+        }
         for h in [0.42, 0.78, 1.14] {
             b.box_(Mat::STEEL, end, c, f + h, 2. * half, 0.045, 0.045, 0xb6babb);
         }

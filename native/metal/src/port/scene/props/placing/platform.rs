@@ -2,6 +2,8 @@
 //! did not have. The stations ask here whether to place them.
 
 pub(crate) mod ends;
+pub(crate) mod ends_arex;
+pub(crate) mod ends_metro;
 pub(crate) mod ends_more;
 mod more;
 mod more_b;
@@ -650,9 +652,11 @@ impl Drop for Columns<'_> {
         }
         for i in self.pick(fit.bottles, &[]) {
             let at = &self.list[i];
-            // Wolgye (#34858): on the floor before the wall, not at a column.
+            // Wolgye (#34858): on the floor before the wall, not at a column. The
+            // masts of the overhead line stand in the wall, elsewhere for each
+            // direction, so it is clear of their feet and flanges.
             if let Some([wall, s]) = self.back.filter(|_| stop == "118") {
-                let x = wall - s * 0.36;
+                let x = wall - s * 0.66;
                 placed("bottle", at.d, x);
                 let p = b.coord(at.d, x, at.floor);
                 let yaw = b.frame(at.d).yaw - s * js::PI / 2. * b.layout_sign(at.d);
