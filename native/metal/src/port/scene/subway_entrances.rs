@@ -61,8 +61,10 @@ static ENTRANCES: LazyLock<Vec<Entry>> =
         let mut all: Vec<Entry> = serde_json::from_str(include_str!("../data/subway-entrances.json")).unwrap();
         all.extend(more_entrances());
         super::stations::k5_river::cover(&mut all);
+        super::stations::house_doors_korail::settle(&mut all);
         super::stations::k5_hanam::cover(&mut all);
         super::stations::maglev_exit::settle(&mut all);
+        super::stations::house_doors_metro::settle(&mut all);
         all
     });
 static TILES: LazyLock<HashMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {
@@ -195,11 +197,11 @@ pub fn threshold(land: &(impl Land + ?Sized), e: &Entry) -> Option<f64> {
 }
 /// Entrances that other modules build whole.
 fn elsewhere(e: &Entry) -> bool {
-    yongdap_doors(e.station) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) || super::stations::maglev_exit::porch(e)
+    yongdap_doors(e.station) || super::stations::house_doors_korail::own(e) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) || super::stations::maglev_exit::porch(e)
 }
 /// Whether an entrance is built here, and not as a part of a station.
 pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {
-    !front_mouth(line, e.station, e.exit) && !elsewhere(e) && ground_levels(land, e).is_some()
+    !front_mouth(line, e.station, e.exit) && !super::stations::house_doors_metro::hall_door(line, e) && !elsewhere(e) && ground_levels(land, e).is_some()
 }
 fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
     let (x, z, w, l) = (e.x, e.z, e.width, e.length);
@@ -291,7 +293,7 @@ fn pave(b: &Batch, [p, q, r, s]: [Vector3; 4]) {
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
-        if front_mouth(&b.course.line.code, e.station, e.exit) {
+        if front_mouth(&b.course.line.code, e.station, e.exit) || super::stations::house_doors_metro::hall_door(&b.course.line.code, e) {
             continue;
         }
         if elsewhere(e) {
