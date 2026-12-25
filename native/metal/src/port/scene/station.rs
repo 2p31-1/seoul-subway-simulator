@@ -1957,7 +1957,9 @@ impl Core {
             if beside {
                 let ceiling = self.form.as_ref().map_or(high - f, |form| form.height);
                 let boards = name_boards(st.d, st.half, z);
+                super::stations::line2_rest::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::line1_east_sites::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
+                super::stations::line1_rest::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::line1_jongno_sites::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 side_platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
             }
@@ -3331,6 +3333,7 @@ impl Core {
                 if let Some(pad) = self.form.and_then(|p| p.pad) {
                     b.sweep(platform_finish::PAVING, d - 1., d + 1., &[P(x - 1., f + 0.012), P(x + 1., f + 0.012)], pad, platform_finish::PAVING_PITCH, 1.55);
                 }
+                super::stations::line2_rest::column(b, &st.stop.code, i, [d, x, f], radius, x + delta * (js::abs(line) - e), [self.a, self.z]);
                 b.face(Mat::SHADOW, d, x, f + 0.026, 2., 1.7, 0., 0xffffff, -HALF);
                 // A single row serves both sides of the island.
                 let faced = second && row && isle;
@@ -3418,6 +3421,7 @@ impl Core {
             if isle && row && !WEB_LOOK {
                 line2_gwanak::island(b, &st.stop.code, [i, count], [d, center, f]);
                 super::stations::line1_jongno_sites::island(b, &st.stop.code, [i, count], [d, center, f]);
+                super::stations::line1_rest::island(b, &st.stop.code, [i, count], [d, center, f]);
             }
             // Nothing stands in the way to the foot of the stairs.
             let clear = |ahead: f64, half: f64, x: f64| {
@@ -3981,6 +3985,8 @@ impl Core {
             b.pole(platform_finish::PAVING, at, x, f + 0.006, r + 0.32, 0.012, 0x4c4f52);
             b.pole(mat("post-brick"), at, x, (f + head) / 2., r, head - f, self.survey.post_color.unwrap_or(0x963d2b));
             b.pole(Mat::PAINT, at, x, f + 2.3, r + 0.012, 0.24, drum);
+            let names = [self.side > 0., self.side < 0.].map(|near| self.labels.pole_at(near));
+            super::stations::line2_rest::drum(b, &self.st.stop.code, [at, x, f], r, names);
         }
         if metro_stairs(&self.c.line.code, &self.st.stop.code) && !self.outdoor {
             let edge = self.form.filter(|p| p.ceiling.is_some()).map_or(y, |p| js::min(y, f + p.height));
@@ -4031,7 +4037,13 @@ impl Core {
             let seats = finish.seats_back.filter(|_| back).unwrap_or(seats);
             return bucket_seats(b, d, x, s, f, seats, finish.ledge, finish.ledge_top);
         }
+        if super::stations::line2_rest::bench(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
+            return;
+        }
         if wall_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
+            return;
+        }
+        if detail.bench.is_none() && super::stations::line1_rest::bench(b, &self.st.stop.code, [d, x, f]) {
             return;
         }
         if super::stations::line1_jongno_sites::bench(b, &self.st.stop.code, [d, x, f]) {

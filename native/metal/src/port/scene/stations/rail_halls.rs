@@ -128,6 +128,8 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             // 31620, 29675. Two machines (23672), pressed panels overhead (25452) and
             // a red carpet (31621, 37600).
             "P138" => RailHall { cladding: STONE, boss: true, runner: Some(0x9c2f31), ..NEW },
+            // 26908, 29674, 31616.
+            "P139" => RailHall { cladding: STONE, boss: true, ..NEW },
             // 26909, 32916.
             "P140" => RailHall { cladding: SHEET, screen: true, machines: 4., clear: true, over: Some(Over::Beams), ..NEW },
             // Shared with the Gyeongui-Jungang Line, see below.
@@ -143,6 +145,8 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
     Some(match id {
         // Bricks of baked clay along the passage (29909, 19656).
         "K111" => RailHall { cladding: STONE, wall: Some(0xb0673f), floor: Some(0xc9bda8), ..PLAIN },
+        // Pinkish granite, dark speckled paving and no columns (19664, 30444).
+        "K113" => RailHall { cladding: STONE, machines: 3., runner: Some(0x7d1f2c), clear: true, ..PLAIN },
         // 30433, 26876: two rows of thick round columns in beige, white panels.
         "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..PLAIN },
         // Grey panels, steel columns, black strips in the floor (26872, 42005, 40120).
@@ -226,6 +230,21 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         "K312" => RailHall { cladding: SHEET, wall: Some(0xb9bbba), ..PLAIN },
         // Stone and a glass screen (18894, 35396; 32899, 34062).
         "K313" | "K315" => RailHall { cladding: STONE, screen: true, ..PLAIN },
+        // Sinchon to Seoul Station: grey stone, dark slabs scattered over a pale
+        // polished floor, dotted ceiling and a wide light well (26839, 33610, 38276).
+        "P314" => RailHall {
+            cladding: STONE,
+            screen: true,
+            boss: true,
+            machines: 4.,
+            wall: Some(0xb4b3af),
+            floor: Some(0xc3beb4),
+            inlay: Some(0x3f3d3e),
+            pattern: Some(Pattern::Scatter),
+            clear: true,
+            over: Some(Over::Sky(0xe4e6e4)),
+            ..PLAIN
+        },
         // 26879: a light well, and four machines let into a wall.
         "K316" => RailHall { machines: 4., floor: Some(0xcfccc3), inlay: Some(0x9b9d9c), pattern: Some(Pattern::Lattice), over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         _ => PLAIN,

@@ -88,6 +88,7 @@
 {"route":"K2","ids":["234"],"inlay":"#2f3033"},
 {"route":"K2S","ids":["211-3"],"posts":"all"},
 {"route":"K2D","ids":["234-1"],"posts":"stairs","clad":"tile"},
+{"route":"K2D","ids":["234-2"],"seats":["#2c56a8","#c0392f","#1f6b4a","#e07a35","#eab02c"],"ledge":"#c9c8bc"},
 {"route":"K3","ids":["310","311","312","315","318","325","336","337","338","342","343","344","347","350"],"posts":"none"},
 {"route":"K3","ids":["317","339"],"posts":"all"},
 {"route":"K3","ids":["317"],"clad":"panel","wall":"panel"},

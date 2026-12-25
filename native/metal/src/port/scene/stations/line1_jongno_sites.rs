@@ -27,7 +27,7 @@ enum Thing {
     Cooler,
     Phone,
 }
-/// Things against the wall, in our order. Jongno 3-ga 41363, Jongno 5-ga 35137.
+/// Things against the wall, in our order. Jongno 3-ga 41363, Jonggak 35137.
 fn things(id: &str) -> &'static [Thing] {
     match id {
         "130" => &[Thing::Cooler, Thing::Phone],
@@ -102,7 +102,7 @@ fn lamp_case(b: &Batch, d: f64, x: f64, s: f64, y: f64) {
     }
 }
 /// Long low block of brown marble with yellow stickers, in place of the usual
-/// bench at Jongno 5-ga (35137). `d` and `x` are its middle.
+/// bench at Jonggak (35137). `d` and `x` are its middle.
 pub fn bench(b: &Batch, id: &str, [d, x, f]: [f64; 3]) -> bool {
     if !ours(b) || id != "131" {
         return false;
@@ -159,7 +159,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             // Yellow-green board beside the stairs to the street (21100, 23562).
             let at = z - 1.5;
             if bare(at, 0.5, 0) {
-                let key = print(b, "Jonggak way out", 256., 640., 1., way_out);
+                let key = print(b, "Jongno 5-ga way out", 256., 640., 1., way_out);
                 b.box_(Mat::STEEL, at, wall + 0.03, y + 1.35, 0.06, 1.8, 0.74, 0x8c9193);
                 b.face(key, at, wall + 0.064, y + 1.35, 0.7, 1.75, HALF, WHITE, 0.);
             }

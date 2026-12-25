@@ -2698,6 +2698,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         canopies(b, st, aprons, a, z, f, access, above || crossed && matches!(&*st.stop.code, "K119" | "K121"), labels.upright);
         if crossed {
             station_crossing(b, st, [lo, hi], [a, z], hall, access, f, well_centres(c, st, aprons));
+            super::stations::jungang_rooms::mangu(b, st, labels, [lo, hi], hall);
         } else if above && !walled {
             // Somebody on foot can go up into most of the buildings over the tracks.
             let (lo, hi) = bridge_span(c, st, over[0], over[1]);
@@ -2725,6 +2726,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         gyeongwon_hall(b, st, aprons, labels, f);
     } else if sinchon {
         sinchon_station(b, st, aprons, a, z, f, access);
+        super::stations::gyeongui_rooms::sinchon(b, st, aprons);
     } else if gyeonggang {
         gyeonggang_station(b, st, aprons, labels, a, z, f);
     } else if bosan {
@@ -4499,6 +4501,8 @@ pub(super) fn catenary_beside(
                 6.89
             } else if st.stop.code == "K115" {
                 8.21
+            } else if super::stations::gyeongui_rooms::under_hall(c, st, d) {
+                6.46
             } else if sinchon_hall(&c.line.code, &st.stop.code) {
                 7.9
             } else if hannam_station(&c.line.code, &st.stop.code) {
@@ -4541,7 +4545,7 @@ pub(super) fn catenary_beside(
             let dobong = c.line.code == "K7" && st.stop.code == "710";
             let inset = if stairwell { 4.3 } else if dobong { dobongsan_inset(top, min, max) } else if let Some(shed) = shed { shed_inset(shed, reach, top) + js::max(0., left - min) } else if skylight { ((max - min) * 0.085).min(2.26) } else if bosan { 5.1 } else if sindun(c, st) { 5. } else if konkuk(c, st) || c.line.code == "K2" && st.stop.code == "237" { 4. } else if elevated(c, st).is_some() { 4.3 } else if galmae { 2.4 } else if hannam_station(&c.line.code, &st.stop.code) { HANNAM_INSET } else { 0. };
             // Island canopies lie between the tracks under these halls.
-            if js::truthy(slab) || under_deck_hall(c, st, d) {
+            if js::truthy(slab) || under_deck_hall(c, st, d) || super::stations::gyeongui_rooms::under_hall(c, st, d) {
                 for &x in &roads {
                     b.box_(Mat::STEEL, d, x, top, 3., 0.123, 0.32, 0x797f81);
                 }

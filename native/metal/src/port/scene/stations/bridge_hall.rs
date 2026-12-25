@@ -4,7 +4,7 @@ use super::over_halls::{HallLook, hall_look};
 use super::undercroft::undercroft;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{Dress, Flight, Hall, ROOM, keep_hall};
 use crate::scene::geometry::{Batch, P};
 use crate::scene::nine_station::NINE_FINISH;
@@ -178,7 +178,9 @@ pub fn plan_under_hall(c: &Course, st: &Platform, aprons: &[Apron], f: f64, acce
 pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, access: f64, wells: Option<&[f64]>) -> Option<Hall> {
     let id = &*st.stop.code;
     // These have cross walls or piers of their own under the platforms.
-    let walled = matches!(id, "P139" | "K113");
+    // The app leaves room for the hall of Namchuncheon (viaduct_house.rs).
+    let arcade = id == "P139" && !WEB_LOOK;
+    let walled = WEB_LOOK && matches!(id, "P139" | "K113");
     let code = &*c.line.code;
     // The storey below the platforms of Line 2 is part of line2_elevated.rs.
     let two = code == "K2" && matches!(id, "210" | "211" | "212" | "213" | "214" | "215" | "231" | "232" | "233");
@@ -193,8 +195,10 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let stairs = wells.map_or_else(|| platforms.iter().map(|&[left, right]| well_centre(c, st, left, right)).collect(), <[f64]>::to_vec);
     // The deck carries on over the tracks outside an island.
     let more = if platforms.len() == 1 { 4. } else { 0. };
-    let left = js::min_of(platforms.iter().map(|p| p[0])) - more + 0.3;
-    let right = js::max_of(platforms.iter().map(|p| p[1])) + more - 0.3;
+    // Clear of the piers along the open storey there.
+    let inset = if arcade { 0.75 } else { 0.3 };
+    let left = js::min_of(platforms.iter().map(|p| p[0])) - more + inset;
+    let right = js::max_of(platforms.iter().map(|p| p[1])) + more - inset;
     let mut hall = end_hall(access + 6.82, 1., 27., left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), if wells.is_some() { 2.1 } else { 2.3 })?;
     // The storey around it has a row of windows along the street.
     if (closed || two && id != "212") && hall.right - hall.left > 17. {

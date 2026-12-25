@@ -560,6 +560,9 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     if wall.is_none() && verge(b, a, z, side, outer, false) {
         return true;
     }
+    if super::stations::jungang_rooms::bank_beside_hall(c, wall, [a, z], &|u, v| suburban_bank(b, u, v, side, outer)) {
+        return true;
+    }
     let squeeze = wall.map(|st| {
         move |d: f64| {
             let p = c.frame(d);

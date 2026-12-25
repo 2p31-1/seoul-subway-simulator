@@ -2,7 +2,7 @@
 use crate::canvas::{Join, canvas_map, css};
 use crate::geom::{Geometry, v2};
 use crate::js;
-use crate::material::{Mat, Material, Surfaces, mat};
+use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, PI, random};
 use crate::scene::stations::ansan_line::station_key;
 use serde::Deserialize;
@@ -468,6 +468,9 @@ enum Frame {
 }
 /// The seat and its frame, by colour.
 fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
+    if station.0.starts_with("K2") {
+        return line_two(station).filter(|_| !WEB_LOOK);
+    }
     Some(match station {
         ("K4", "405") => (Frame::Loop(2., 0.09), 0xa06a42, 0x9da1a3),
         ("K4", "406") => (Frame::Loop(2., 0.09), 0xb0885a, 0x9da1a3),
@@ -489,6 +492,26 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
         ("K3", "352") => (Frame::Cubes, 0xb4b6b3, 0x7d807e),
         ("K3", "351") => (Frame::Cubes, 0xb7b2a8, 0x837e76),
         ("K3", "350") => (Frame::Cubes, 0xc4bfb4, 0x8b867c),
+        _ => return None,
+    })
+}
+/// Line 2 below the ground, by photograph.
+fn line_two(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
+    Some(match station {
+        // 35373
+        ("K2", "208") => (Frame::Loop(2., 0.22), 0x8d959b, 0x555b61),
+        // 18749
+        ("K2", "225") => (Frame::Loop(3., 0.2), 0x5d6063, 0x8a8f92),
+        // 34767, 5604
+        ("K2", "226") => (Frame::Plank, 0xa5602c, 0x6d7173),
+        // 35051
+        ("K2", "228") => (Frame::Loop(2., 0.03), 0x595b5f, 0xa7abad),
+        // 35052
+        ("K2", "229") => (Frame::Loop(2., 0.2), 0xcfd1d0, 0x8d9296),
+        // 35275
+        ("K2", "242") => (Frame::Plank, 0xc9c7ba, 0x2d2c2b),
+        // 35269
+        ("K2D", "234-1") => (Frame::Pew, 0x9c5529, 0x8c4a24),
         _ => return None,
     })
 }
