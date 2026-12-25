@@ -181,7 +181,9 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
         let z = t - l * 0.5 + 0.13;
         let h = z - a;
         let q = x(side * (if river { 6.34 } else { 7.2 }));
-        b.box_(Mat::CEMENT, at((a + z) / 2.), q, 6.86, 3.91, 0.61, h + 0.5, 0xaeada9);
+        // Its floor begins at the last tread. Further out it would lie over the stairs.
+        let (from, to) = (if WEB_LOOK { a - 0.25 } else { (gyeongwon_access(c, st).unwrap() - st.d) * s + 7.75 }, z + 0.25);
+        b.box_(Mat::CEMENT, at((from + to) / 2.), q, 6.86, 3.91, 0.61, to - from, 0xaeada9);
         b.box_(Mat::BASE, at((a + z) / 2.), q, 10.48, 3.99, 0.19, h + 0.5, PALE);
         for k in [-1., 1.] {
             b.box_(Mat::GLASS, at((a + z) / 2.), q + k * 1.82, 8.78, 0.063, 3.42, h, 0x94aeb1);
