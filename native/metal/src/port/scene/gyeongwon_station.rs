@@ -4,7 +4,7 @@ use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::operators;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::other_lines::apart;
@@ -156,7 +156,10 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
     let centre = x((lo + hi) / 2.);
     let trim = if river { 0x748f7c } else { GREEN };
     b.box_(Mat::CEMENT, mid, centre, 6.82, span, 0.77, l, 0xa4a19a);
-    b.box_(Mat::BASE, mid, centre, 9.13, span - 0.32, 3.96, l - 0.38, 0xd2d0c7);
+    // In the app jungang_rooms.rs builds a room there.
+    if WEB_LOOK {
+        b.box_(Mat::BASE, mid, centre, 9.13, span - 0.32, 3.96, l - 0.38, 0xd2d0c7);
+    }
     b.box_(Mat::PAINT, mid, centre, 11.23, span + 0.61, 0.31, l + 0.55, trim);
     for j in js::range_to(-3., 3.) {
         b.box_(Mat::STEEL, mid + j * l / 7., centre, 6.37, span, 0.19, 0.26, 0x686c6e);
@@ -164,12 +167,14 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
     let sign = board(b, if river { "응 봉 역" } else { "서 빙 고 역" }, if river { "Eungbong Station" } else { "Seobinggo Station" });
     for side in [-1., 1.] {
         let end = mid + side * l / 2.;
-        b.box_(Mat::STEEL, end, centre, 9.28, span - 0.45, 2.05, 0.111, 0x3f6271);
-        for i in js::range(1., span / 1.25) {
-            b.box_(Mat::BASE, end, x(lo + i * 1.25), 9.28, 0.087, 2.2, 0.22, PALE);
-        }
-        for y in [8.21, 9.8, 10.38] {
-            b.box_(Mat::PAINT, end, centre, y, span, 0.099, 0.16, PALE);
+        if WEB_LOOK {
+            b.box_(Mat::STEEL, end, centre, 9.28, span - 0.45, 2.05, 0.111, 0x3f6271);
+            for i in js::range(1., span / 1.25) {
+                b.box_(Mat::BASE, end, x(lo + i * 1.25), 9.28, 0.087, 2.2, 0.22, PALE);
+            }
+            for y in [8.21, 9.8, 10.38] {
+                b.box_(Mat::PAINT, end, centre, y, span, 0.099, 0.16, PALE);
+            }
         }
         b.face(sign, end + side * 0.16, x(0.), 9.36, 6.69, 1.39, if side == 1. { PI } else { 0. }, 0xffffff, 0.);
         b.box_(
@@ -925,6 +930,9 @@ pub fn gyeongwon_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs
         eungbong_roof(b, st, labels, f);
     }
     footbridge(b, st, river);
+    if !WEB_LOOK {
+        crate::scene::stations::jungang_rooms::river_hall(b, st, labels, river);
+    }
     for &Apron { left, right, .. } in aprons {
         stair(b, st, (left + right) / 2., f, b.course.dir, labels);
     }

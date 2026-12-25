@@ -1879,7 +1879,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let finish = &dress.finish;
     let line = &b.course.line;
     let (code, id) = (&*line.code, &*st.stop.code);
-    let mut paint = paint(code, id).unwrap_or_else(|| if hall.doors || hall.windows.is_some() { bare_hall() } else { Paints::default() });
+    let mut paint = paint(code, id).unwrap_or_else(|| if hall.doors || hall.windows.is_some() || super::stations::gyeongui_rooms::over_tracks(code, id) { bare_hall() } else { Paints::default() });
     let rail = rail_hall(code, id);
     if let Some(rail) = rail {
         paint.shades.wall = rail.wall.or(paint.shades.wall);
@@ -2339,7 +2339,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     // Tiled parapets round the stairs, with a rail on top.
     // Halls open to the platform have glass round the opening (ui_atrium.rs).
-    for (i, &[u, v]) in wells.iter().enumerate().filter(|_| open.is_none()) {
+    let railed = open.is_none() && super::stations::line2_rest::balustrades(b, id, y, &wells, &holes);
+    for (i, &[u, v]) in wells.iter().enumerate().filter(|_| open.is_none() && !railed) {
         for &[l, r] in &holes {
             // People come out at `way`, where the parapet ends.
             let (shut, way, out) = if i > 0 { (v, u, 1.) } else { (u, v, -1.) };
@@ -2515,13 +2516,18 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let ways = mouths.map(|x| Way { l: x - MOUTH_WIDTH / 2., r: x + MOUTH_WIDTH / 2., z, end: z + hall.mouth_run(), top: up + 2.48 });
     let above = line2_halls::Upper { hall, top, bare: &bare, posts: &posts };
     line2_halls::upper_hall(b, id, &above);
+    super::stations::line2_rest::hall(b, id, &above);
     super::stations::line1_jongno_sites::hall(b, id, &above);
+    super::stations::line1_rest::hall(b, id, &above);
     super::stations::shinbundang_sites::hall(b, id, &above);
     super::stations::bundang_sites::hall(b, id, &above);
     super::stations::gyeongchun_sites::hall(b, id, &above, [x0, x1], count);
+    super::stations::gyeongchun_rooms::hall(b, id, &above, count);
     super::stations::arex_city_sites::hall(b, id, &above);
     super::stations::gyeongui_sites::hall(b, id, &above);
+    super::stations::gyeongui_rooms::hall(b, st, &above);
     super::stations::jungang_sites::hall(b, id, &above);
+    super::stations::jungang_rooms::hall(b, id, &above);
     super::stations::line1_east_sites::hall(b, id, &above);
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
     if !crate::material::WEB_LOOK {

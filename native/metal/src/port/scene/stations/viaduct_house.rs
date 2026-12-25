@@ -28,6 +28,7 @@ pub fn viaduct_storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64
         return viaduct_fronts(b, st, lo, hi, a, z, f, labels, &depth);
     }
     let front = c.dir * c.layout_sign(st.d);
+    let hall = if nam && !crate::material::WEB_LOOK { crate::scene::concourse::station_hall(c, st) } else { None };
     for s in [-1., 1.] {
         let x = if s < 0. { lo } else { hi };
         let o = x + s * 0.34;
@@ -43,8 +44,12 @@ pub fn viaduct_storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64
                 b.sweep(Mat::PAINT, a, z, &[P(o + s * 0.012, y), P(o + s * 0.012, y + 0.05)], 0x8a8681, 2., 8.);
             }
             b.sweep(Mat::BASE, a, z, &[P(o + s * 0.3, -2.78), P(o + s * 0.3, -2.56), P(o, -2.5)], 0xc3c0ba, 2., 8.);
-            b.sweep(Mat::BASE, a, z, &[P(o, -2.7), P(o - s * 5., -2.7)], 0x8f8c87, 2., 8.);
-            b.sweep(Mat::BASE, a, z, &[P(o - s * 5., -2.7), P(o - s * 5., -9.6)], 0x75736f, 2.4, 8.);
+            if let Some(hall) = &hall {
+                super::gyeongchun_rooms::arcade(b, [a, z], o, s, st.d, hall);
+            } else {
+                b.sweep(Mat::BASE, a, z, &[P(o, -2.7), P(o - s * 5., -2.7)], 0x8f8c87, 2., 8.);
+                b.sweep(Mat::BASE, a, z, &[P(o - s * 5., -2.7), P(o - s * 5., -9.6)], 0x75736f, 2.4, 8.);
+            }
             b.sweep(Mat::BASE, a, z, &[P(o, -5.9), P(o, -5.), P(o - s * 5., -5.)], 0xaaa7a1, 2., 8.);
             let n = js::round((z - a) / 8.4);
             let step = (z - a) / n;

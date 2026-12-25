@@ -492,7 +492,8 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             ("KcN" | "KcD", "K336") => {
                 let back = side * (st.edge + st.width.unwrap_or(5.8));
                 let d = st.d + dir * 12.35;
-                level(d, back - side * 0.7, d, back + side * 2.6, 0.7);
+                // On through the hall, short of the street doors.
+                level(d, back - side * 0.7, d, back + side * if WEB_LOOK { 2.6 } else { 6.4 }, 0.7);
             }
             // Which end the way out lies at is not known.
             ("KcN" | "KcD", "K337") => {

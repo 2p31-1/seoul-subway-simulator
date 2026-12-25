@@ -91,6 +91,7 @@ pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
         let ahead = js::min(3., js::max(1.6, e.apron[2]));
         js::abs(u) < e.width / 2. + radius && v < e.length / 2. + radius && v > -e.length / 2. - ahead - radius
             || e.station == "진접" && exit_form(e).shell && under_shell(u, v, radius)
+            || super::stations::line1_rest::under_oval(e, u, v, radius)
     });
     inside || at_street_lift(x, z, radius) || at_viaduct_stairs(x, z, radius)
 }
@@ -378,6 +379,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             block(Mat::BASE, 0., 0.49, back - 0.214, w - 0.5, 0.92, 0.014, lining);
             shelter_plate(b, e, &site);
             super::stations::line1_jongno_sites::exit(b, e, &site);
+            super::stations::line1_rest::exit(b, e, &site);
             if !form.round {
                 let h = if wall == "glass" { 0.27 } else { 0.95 };
                 for side in [-1., 1.] {

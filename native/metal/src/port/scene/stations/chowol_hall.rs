@@ -121,6 +121,7 @@ pub fn chowol_hall(b: &Batch, land: &dyn Land) {
     shell(e);
     porch(e);
     glass(e);
+    super::gyeongchun_rooms::chowol(b, yaw, &|u, v, h| e.p(u, v, h), &under, &top);
     forecourt(e);
 }
 
