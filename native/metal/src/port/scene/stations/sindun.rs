@@ -374,6 +374,7 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
         b.box_(Mat::RUBBER, door, q, street + 1.5, 4.6, 3., 0.5, 0x33393a);
         b.box_(Mat::BASE, door + dir * o * 0.1, q + 2.7 * dir, street + 1.6, 0.8, 3.2, 0.7, 0xe0b43f);
         b.box_(Mat::PAINT, door + dir * o * 0.35, q, street + 3.3, 5.4, 0.62, 0.16, 0x1d53a4);
+        super::kh_survey::end_door(b, labels.entrance, door + dir * o * 0.35, q, street + 3.3, o);
         b.box_(Mat::STEEL, door + dir * o * 2.2, q, street + 3.9, 7., 0.16, 4., 0x596066);
         for k in [-1., 1.] {
             b.pole(Mat::STEEL, door + dir * o * 3.8, q + k * 3., street + 1.95, 0.13, 3.9, 0x596066);

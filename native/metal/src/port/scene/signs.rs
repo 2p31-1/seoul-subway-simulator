@@ -928,6 +928,9 @@ impl Art {
     fn wayfinding(&self, p: &Pen, i: usize) {
         let side = if i % 2 == 1 { 1. } else { -1. };
         let up = self.yeoju() || (if i < 2 { self.course.dir } else { -self.course.dir }) < 0.;
+        if up && self.code() == "K418" && super::stations::kh_survey::bubal_up(p, side) {
+            return;
+        }
         if !up && self.code() == "K418" {
             return self.bubal_way(p, side);
         }
@@ -1468,7 +1471,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         || arex_shed(route, code))
         && st.outside
     {
-        m.make("exterior", (1280, 256), PLAIN, |a, p| a.ko.station_face(p))
+        m.make("exterior", super::stations::kh_survey::face_size(code), PLAIN, |a, p| a.ko.station_face(p))
     } else {
         name
     };

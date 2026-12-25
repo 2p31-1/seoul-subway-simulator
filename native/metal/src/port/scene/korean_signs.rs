@@ -788,9 +788,16 @@ impl KoreanSigns {
             p.fill_path(&Outline::svg(if next.is_some() { "M-714 219H714L672 270H640L666 238H-714Z" } else { "M-714 219H714V238H-714Z" }));
             p.restore();
             self.badge(p, 521., 113., 75., &self.s.code, self.color, WHITE);
-            self.label(p, &self.spaced, 838., 78., 94., 415., WHITE, 700);
-            self.label(p, english(&self.s), 836., 152., 39., 452., WHITE, 700);
-            self.label(p, self.extra, 836., 192., 28., 443., WHITE, 500);
+            if let Some(college) = super::stations::kh_survey::college(&self.line.code, &self.s.code) {
+                self.label(p, &self.spaced, 838., 50., 76., 415., WHITE, 700);
+                self.label(p, college, 838., 117., 50., 415., WHITE, 700);
+                self.label(p, english(&self.s), 836., 164., 33., 452., WHITE, 700);
+                self.label(p, self.extra, 836., 197., 24., 443., WHITE, 500);
+            } else {
+                self.label(p, &self.spaced, 838., 78., 94., 415., WHITE, 700);
+                self.label(p, english(&self.s), 836., 152., 39., 452., WHITE, 700);
+                self.label(p, self.extra, 836., 192., 28., 443., WHITE, 500);
+            }
             self.logo(p, 768., 281., 40.);
         } else if self.nine {
             let hue = if self.modern { WHITE } else { INK };
@@ -1369,6 +1376,9 @@ impl KoreanSigns {
         }
         // Kwangwoon (Commons: Seongbuk station exit sign.JPG) has an
         // arrow on yellow. Gangnam has a separate transfer sign before the stairs.
+        if super::stations::kh_survey::exit(p, &self.line.code, &self.s.code) {
+            return;
+        }
         if super::stations::kce_survey::exit(p, &self.line.code, &self.s.code) {
             return;
         }
@@ -1651,6 +1661,9 @@ impl KoreanSigns {
         }
         if self.line.code == "Kh" && ky_face(&self.s.code) {
             // Photographs 18851, 19308, 19310, 19315, 19793 and 19797.
+            if super::stations::kh_survey::face(p, &self.line.code, &self.s) {
+                return;
+            }
             let navy = hex(0x234a86);
             let size = if js::length(&self.s.name) > 4 { 146. } else { 165. };
             self.label(p, &format!("{}역", self.s.name), 640., 94., size, 1240., navy, 700);

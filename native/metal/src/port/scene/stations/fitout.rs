@@ -2142,8 +2142,9 @@ impl Room<'_> {
         let level = f + 2.62;
         let lid = if self.in_tall(d, 0.) { y - 0.05 } else { roof };
         b.box_(Mat::RUBBER, d, x, level, w + 0.06, h + 0.06, 0.13, 0x202226);
-        b.face(label, d - 0.069, x, level, w, h, 0., WHITE, 0.);
-        b.face(label, d + 0.069, x, level, w, h, PI, WHITE, 0.);
+        let [front, back] = super::kh_survey::ways(b, self.st, self.labels, label, d, x);
+        b.face(front, d - 0.069, x, level, w, h, 0., WHITE, 0.);
+        b.face(back, d + 0.069, x, level, w, h, PI, WHITE, 0.);
         for o in [-1., 1.] {
             b.box_(Mat::RUBBER, d, x + o * w * 0.36, (lid + level + h / 2.) / 2., 0.045, lid - level - h / 2. + 0.05, 0.045, 0x26282b);
         }
@@ -2496,6 +2497,9 @@ impl Room<'_> {
                 }
             }
             if let Some(pairs) = fit.pairs {
+                if !self.in_well(d - 2.5, 1.2) {
+                    super::kh_survey::basket(b, &self.st.stop.code, d - 2.5, x, s, f);
+                }
                 for o in [-1.2, 1.2] {
                     if self.in_well(d + o, 1.2) {
                         continue;
