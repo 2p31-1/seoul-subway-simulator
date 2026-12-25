@@ -190,6 +190,32 @@ pub fn facing(c: &Arc<Course>, st: &Platform) -> Option<(Arc<Course>, Platform)>
     Some((home.course, st))
 }
 
+/// The furniture of these stations of Line 2 is counted from one end of the platforms, so it
+/// stands at one place only where both directions are shown the same model.
+#[test]
+fn line_two_shows_one_model_both_ways() {
+    use crate::seoul::network::{Database, departure, seoul_network};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let line = seoul_network(&db).iter().find(|line| &*line.code == "K2").expect("no Line 2").clone();
+    let courses = [1., -1.].map(|dir| {
+        let (plan, tracks) = departure(&db, "K2", 0, dir, None, None);
+        Arc::new(Course::new(&plan.line, dir, &tracks))
+    });
+    let mut wrong = vec![];
+    for code in ["210", "212", "213", "214", "215", "231", "232", "233"] {
+        let models = courses.each_ref().map(|c| {
+            let st = c.stations.iter().find(|s| &*s.stop.code == code).unwrap_or_else(|| panic!("{}: no {code}", line.code));
+            let home = Stand::of(c, st);
+            (home.home.course.dir, home.st.stop.code.to_string(), home.home.course.frame(home.st.d))
+        });
+        let [(down, _, p), (up, _, q)] = &models;
+        if down != up || (p.x - q.x).hypot(p.z - q.z) > 0.5 {
+            wrong.push(format!("{code}: {down} {up} {:.2} m", (p.x - q.x).hypot(p.z - q.z)));
+        }
+    }
+    assert!(wrong.is_empty(), "두 방향이 다른 모형을 보는 역 {wrong:#?}");
+}
+
 /// Trains of one length that run the same way along one platform edge stop
 /// with their heads at one spot. A sign for each, a little apart, would hide
 /// the lit indicator behind one that is out.
