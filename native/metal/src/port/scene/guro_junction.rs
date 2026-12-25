@@ -803,6 +803,11 @@ pub fn guro_viaducts(b: &Batch, a: f64, z: f64, j: &Junction) {
     if (z - j.start) * dir < 1100. && (a - j.start) * dir < 1100. {
         return;
     }
+    // 한 지도에서는 1628 m에서 광명셔틀이 신창 하행에 들어가고(seoul/map/l1.rs의 SHUTTLE_DOWN), 거기부터
+    // 그 한 선로를 반대 선로로 이미 그린다.
+    if b.course.line.shared && js::min((a - j.start) * dir, (z - j.start) * dir) >= 1628. {
+        return;
+    }
     let plan = layout(&b.course, j);
     draw_roads(b, a, z, j, &plan.beyond, &plan);
 }
@@ -938,7 +943,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                                 let g = put(f, u, mix(mix(level(w, h), level(x, y), f), mix(fill(h), fill(y), f), k));
                                 let (height, tint, turn) = (0.12 + 0.3 * rng.next(), rng.next() * 0.5, rng.next() * 6.);
                                 // A road that has only begun to climb still lies in the bed.
-                                if clear(g, g.y - 0.3, g.y + 0.6, 0., id) {
+                                // 건넘선의 점은 2.5 m마다 있고 큰 풀은 0.8 m까지 퍼진다.
+                                if clear(g, g.y - 0.3, g.y + 0.6, 0.7, id) {
                                     grass_tuft(b, g.x, g.y, g.z, height, tint, turn);
                                 }
                             }
