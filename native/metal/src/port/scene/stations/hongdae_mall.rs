@@ -3,7 +3,8 @@
 //!
 //! 자리는 seoul-buildings.bin의 두 윤곽(82 x 29 m, 110 x 33 m), 모양은 624(남쪽 상공), 19464(북서쪽
 //! 상공), 19481(남동쪽 상공), 1402(남동쪽 길), 26934(7번 출구 앞), 1398(북서쪽), 1400·1401·21422
-//! (건물 밑)에서 읽었다. 층 높이와 꺾인 자리는 사람과 기둥으로 어림했다. 가게 이름과 광고는 그리지 않는다.
+//! (건물 밑)에서 읽었다. 통로 바닥의 옛 선로 무늬는 1400과 21422를 보고 어림했다.
+//! 층 높이와 꺾인 자리는 사람과 기둥으로 어림했다. 가게 이름과 광고는 그리지 않는다.
 use super::town_parts::{Block, Pen, Spot, length, sides, turn};
 use crate::js;
 use crate::material::Mat;
@@ -262,7 +263,11 @@ fn west(d: &Pen, _: &[Spot]) {
         uprights(d, side, [0.5, WEST_LOW], 2., 0.06, 0x24282b, 0.09);
     });
     // Oval metal piers with dark rings along the outer side (1400, 21422).
-    let edge = |u: f64| if u < 2. { 7.6 + (u + 55.) / 57. } else { 8.6 + (u - 2.) * 0.24 };
+    let edge = |u: f64| match u {
+        ..2. => 7.6 + (u + 55.) / 57.,
+        ..32. => 8.6 + (u - 2.) * 0.24,
+        _ => 15.8 + (u - 32.) * 0.026,
+    };
     for u in js::upto(-49., 46., 10.4) {
         let v = edge(u) - 1.7;
         for k in [-0.7, 0., 0.7] {
@@ -274,6 +279,7 @@ fn west(d: &Pen, _: &[Spot]) {
             }
         }
     }
+    s.arcade(edge);
     // Perforated ceiling: pale strips lit from behind, ribs across (1400).
     let lit = d.mode != LightMode::Day;
     for u in js::upto(-53., 50., 5.2) {
@@ -354,6 +360,68 @@ fn west(d: &Pen, _: &[Spot]) {
     }
 }
 impl Place<'_> {
+    /// Ground between two lines that run along the building, seen from above.
+    fn ribbon(&self, key: Mat, [a, z]: [f64; 2], [near, far]: [[f64; 2]; 2], [ya, yz]: [f64; 2], color: u32) {
+        let on = |u: f64, v: f64, y: f64| self.d.at(self.at([u, v]), y);
+        self.d.b.quad(key, on(a, near[0], ya), on(a, near[1], ya), on(z, far[1], yz), on(z, far[0], yz), color, 1.);
+    }
+    /// A flat strip from one point to another, `half` metres to either side.
+    fn strip(&self, key: Mat, [a, z]: [Spot; 2], half: f64, y: f64, color: u32) {
+        let l = length(a, z);
+        let n = [-(z[1] - a[1]) / l * half, (z[0] - a[0]) / l * half];
+        let on = |p: Spot, k: f64| self.d.at(self.at([p[0] + n[0] * k, p[1] + n[1] * k]), y);
+        self.d.b.quad(key, on(a, 1.), on(z, 1.), on(z, -1.), on(a, -1.), color, 1.);
+    }
+    /// Floor of the open way: pale stone with the lines of the old sidings, a
+    /// guiding strip, and the planted bed the piers stand in (1400, 21422).
+    fn arcade(&self, edge: impl Fn(f64) -> f64) {
+        const TOP: f64 = 0.24;
+        const STONE: u32 = 0xb4b1aa;
+        const TRACK: u32 = 0x5a5b5b;
+        let (from, to) = (-54., 48.);
+        let kerb = |u: f64| edge(u) - 3.2;
+        let step = 3.;
+        for u in js::range(0., (to - from) / step) {
+            let (a, z) = (from + u * step, from + (u + 1.) * step);
+            let (ka, kz) = (kerb(a), kerb(z));
+            let flat = |key, [va, vz]: [f64; 2], wide: f64, y: f64, color| {
+                self.ribbon(key, [a, z], [[va, va + wide], [vz, vz + wide]], [TOP + y; 2], color);
+            };
+            self.ribbon(Mat::PAINT, [a, z], [[-0.4, ka], [-0.4, kz]], [TOP; 2], STONE);
+            // Joint across, guiding strip, kerb and bed.
+            self.strip(Mat::BASE, [[a, -0.3], [a, ka]], 0.012, TOP + 0.006, 0x8f8d88);
+            flat(Mat::PAINT, [ka - 1.25, kz - 1.25], 0.3, 0.01, 0xd9a92f);
+            flat(Mat::PAINT, [ka, kz], 0.2, 0.1, 0xd2d0ca);
+            flat(Mat::BASE, [ka + 0.2, kz + 0.2], 2.6, 0.04, 0x7d6a4c);
+            let face = [([z, kz], 0.), ([a, ka], 0.), ([a, ka], 0.1), ([z, kz], 0.1)].map(|(p, y)| self.d.at(self.at(p), TOP + y));
+            let [p, q, r, t] = face;
+            self.d.b.quad(Mat::PAINT, p, q, r, t, 0xc2c0ba, 1.);
+        }
+        // Both ends run down to the pavement.
+        for (ends, y) in [([from - 1.6, from], [-0.15, TOP]), ([to, to + 1.6], [TOP, -0.15])] {
+            let k = if ends[0] < from { kerb(from) } else { kerb(to) };
+            self.ribbon(Mat::PAINT, ends, [[-0.4, k]; 2], y, STONE);
+        }
+        // Two pairs of rails in dark stone. One swings over to the other and back.
+        let ease = |t: f64| {
+            let t = js::max(0., js::min(1., t));
+            t * t * (3. - 2. * t)
+        };
+        let swing = |u: f64| 1.5 * (ease((u + 40.) / 16.) - ease((u + 8.) / 16.) + ease((u - 18.) / 16.));
+        for (base, share) in [(1.0, 0.), (1.9, 0.), (1.0, 1.), (1.9, 1.)] {
+            for i in js::range(0., (to - from) / 1.5) {
+                let (a, z) = (from + i * 1.5, from + (i + 1.) * 1.5);
+                self.strip(Mat::BASE, [[a, base + share * swing(a)], [z, base + share * swing(z)]], 0.05, TOP + 0.012, TRACK);
+            }
+        }
+        // Slanted grey bars between the tracks and the shops.
+        for u in js::upto(from + 6., to - 12., 21.) {
+            for k in js::range(0., 6.) {
+                let u = u + k * 0.75;
+                self.strip(Mat::BASE, [[u, -0.1], [u + 4., 0.8]], 0.12, TOP + 0.008, 0x8b8b89);
+            }
+        }
+    }
     /// Dark joint round a pier.
     fn column_ring(&self, u: f64, v: f64, r: f64, y: f64) {
         let ring: Vec<_> = (0..14)
