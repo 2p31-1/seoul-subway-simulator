@@ -22,7 +22,8 @@ use super::street_signals::{fixtures, SignalSite};
 pub use super::street_trees::street_tree_base;
 use super::street_trees::{street_trees, Floor, Verge};
 use super::stations::hall_stands::plain_halls;
-use super::subway_entrances::at_entrance;
+use super::stair_pit;
+use super::subway_entrances::{at_entrance, entrances_near};
 use super::street_walkers::{street_walkers, Side, Walker};
 use super::teal_overpass::{teal_girders, teal_span};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
@@ -643,6 +644,11 @@ impl Builder<'_> {
             let edge = sign * width * 0.5;
             let side = footway(width);
             // 다른 길이 붙는 곳과 둥근 모퉁이에서는 연석과 보도를 끊는다.
+            // 지하 출구의 계단 구멍. 보도와 점자 띠를 그 둘레로 돌린다.
+            let wells = stair_pit::gaps(entrances_near(cx, cz).filter(|e| land.dug(e)), |px, pz| {
+                let (t, q) = ((px - x) * dx + (pz - z) * dz, (pz - z) * dx - (px - x) * dz);
+                [t, sign * q - width * 0.5]
+            });
             let gone = |low: f64, high: f64| {
                 let mut cuts = way.map_or_else(Vec::new, |i| meets.openings(i, sign * low, sign * high));
                 cuts.extend(&rounded[usize::from(sign < 0.)]);
@@ -702,7 +708,9 @@ impl Builder<'_> {
                     if hi - lo < 0.03 || hi - lo < 4. && lo > 0.1 && hi < length - 0.1 || hi - lo < 2.5 && hi - lo < length * 0.4 {
                         continue;
                     }
-                    strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, lo, hi);
+                    for ([lo, hi], [near, far]) in stair_pit::around([lo, hi], [0.1, side + 0.1], &wells) {
+                        strip_in(street, SIDEWALK, edge + sign * (near + far) * 0.5, -0.19, far - near, 0.65, 0xffffff, lo, hi);
+                    }
                     if !raised && open {
                         let taken = |x: f64, z: f64| {
                             streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05)
@@ -733,7 +741,9 @@ impl Builder<'_> {
                     }
                 }
                 if side > 2. && to - from > 3. {
-                    for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 1.4, width * 0.5 + 1.8)) {
+                    let mut cuts = gone(width * 0.5 + 1.4, width * 0.5 + 1.8);
+                    cuts.extend(wells.iter().filter(|(_, q)| q[0] < 1.8 && q[1] > 1.4).map(|w| w.0));
+                    for [lo, hi] in rest(0., length, &mut cuts) {
                         strip(edge + sign * 1.61, 0.14, 0.27, 0.016, 0xd4a545, lo, hi);
                     }
                     for d in js::upto(from + 3.75, to - 1.25, 9.1).filter(|d| !broken(*d, 0.4)) {

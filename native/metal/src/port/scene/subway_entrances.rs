@@ -2,6 +2,7 @@
 use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood, portal, ramp, wedge};
 use super::geometry::Batch;
 use super::land::Land;
+use super::stair_pit::{rim, stair_pit};
 use super::stairwell::{STAIRWELL, stairwell_materials, well_tint};
 use super::stations::chowol_hall::chowol_hall;
 use super::stations::exit_court::exit_court;
@@ -93,6 +94,24 @@ pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
 pub fn entrance_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
     let [low, high] = ground_levels(land, e)?;
     Some([low, landing(land, e, high).unwrap_or(high)])
+}
+/// The threshold of an entrance above the highest ground under it.
+fn sill(e: &Entry) -> f64 {
+    let steps = exit_form(e).steps;
+    match steps > 0. {
+        true => steps * RISER + 0.02,
+        false if e.curb => 0.52,
+        false => 0.12,
+    }
+}
+/// The level of the threshold of an entrance that `opens`.
+pub fn threshold(land: &(impl Land + ?Sized), e: &Entry) -> Option<f64> {
+    ground_levels(land, e).map(|[_, high]| high + sill(e))
+}
+/// Whether an entrance stands on the ground here, and not on a landing or in
+/// the front of a station.
+pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {
+    !front_mouth(line, e.station, e.exit) && ground_levels(land, e).is_some_and(|[_, high]| landing(land, e, high).is_none())
 }
 fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
     let (x, z, w, l) = (e.x, e.z, e.width, e.length);
@@ -194,14 +213,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let ground = |u: f64, v: f64| raised.unwrap_or_else(|| earth(u, v));
         let form = exit_form(e);
         let stepped = form.steps > 0.;
-        let y = high
-            + if stepped {
-                form.steps * RISER + 0.02
-            } else if e.curb {
-                0.52
-            } else {
-                0.12
-            };
+        let y = high + sill(e);
         let point = |u: f64, h: f64, v: f64| v3(x + c * u + s * v, y + h, z - s * u + c * v);
         let block = |mat: Mat, u: f64, h: f64, v: f64, a: f64, bh: f64, d: f64, color: u32| {
             b.block(mat, x + c * u + s * v, y + h, z - s * u + c * v, a, bh, d, color, yaw)
@@ -216,7 +228,12 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y, frame, glaze: form.glaze };
         let skirt = y - low + 0.25;
         // Exits stand on pale granite. The scanned granite map is dark brown.
-        block(Mat::BASE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
+        let dug = raised.is_none() && land.dug(e);
+        if dug {
+            rim(e, &site, skirt, 0x999991);
+        } else {
+            block(Mat::BASE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
+        }
         let [left, right, ahead, rear] = e.apron;
         if raised.is_some() {
             let (from, to, before) = (-w / 2. - left, w / 2. + right, front - ahead);
@@ -412,7 +429,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             // intact and the panel shows the stairs that go down below it.
             stairwell_materials(&b.kit);
             let lining = well_tint(e.station, wall);
-            block(STAIRWELL, 0., 0.015, 0.28, w - 0.31, 0.03, l - 0.96, lining);
+            if dug {
+                stair_pit(b, e, &site, &flights);
+            } else {
+                block(STAIRWELL, 0., 0.015, 0.28, w - 0.31, 0.03, l - 0.96, lining);
+            }
             // The same tiles go on above the ground, up to the coping or the glass.
             block(Mat::BASE, 0., 0.49, back - 0.214, w - 0.5, 0.92, 0.014, lining);
             if !form.round {
@@ -422,7 +443,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 }
             }
             if form.mouth.is_some() {
-                escalator_heads(b, e, &site, &flights);
+                escalator_heads(b, e, &site, &flights, !dug);
             }
             block(Mat::BASE, 0., 0.485, back - 0.108, w - 0.25, 0.97, 0.2, 0xbdbbb3);
         }

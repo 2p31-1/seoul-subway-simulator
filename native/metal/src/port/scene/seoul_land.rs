@@ -69,7 +69,7 @@ use crate::model::Model;
 use crate::seoul::city::{read, unzip};
 use crate::seoul::cover::Cover;
 use crate::seoul::pack;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, OnceLock};
 
 const SIZE: f64 = 4096.;
@@ -772,14 +772,27 @@ pub struct Ground {
     blocks: KeyMap<(i32, i32), OnceLock<Block>>,
     /// Holes for the stairs down from the platforms.
     pits: Vec<Pit>,
+    /// Holes for the stairs down from the street, by the tile of their middle.
+    wells: HashMap<Key, Vec<Pit>>,
 }
+/// Tiles of `Ground::wells`.
+const WELL_TILE: f64 = 64.;
 impl Ground {
     pub fn new(course: &Arc<Course>, heights: &Arc<Heights>, water: &Arc<SeoulWater>, carve: Arc<Carve>) -> Self {
         let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
         let blocks = heights.raster.keys().flat_map(around).map(|k| (k, OnceLock::new())).collect();
-        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![] };
+        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![], wells: HashMap::new() };
         out.pits = pits(course, |x, z| out.ground(x, z));
         out
+    }
+    fn add_well(&mut self, corners: [[f64; 2]; 4]) {
+        let middle = [0, 1].map(|k| (corners.iter().map(|p| p[k]).sum::<f64>() / 4. / WELL_TILE).floor() as i32);
+        self.wells.entry((middle[0], middle[1])).or_default().push(Pit::over(corners));
+    }
+    fn in_well(&self, x: f64, z: f64) -> bool {
+        let (i, j) = ((x / WELL_TILE).floor() as i32, (z / WELL_TILE).floor() as i32);
+        !self.wells.is_empty()
+            && (i - 1..=i + 1).any(|i| (j - 1..=j + 1).any(|j| self.wells.get(&(i, j)).is_some_and(|l| l.iter().any(|pit| pit.holds(x, z)))))
     }
     fn node(&self, i: i32, j: i32) -> f64 {
         let sample = || {
@@ -820,7 +833,7 @@ impl Ground {
     /// Whether the terrain has a hole here, from a pit or as `excludeTunnel`
     /// cuts it.
     pub fn open(&self, x: f64, z: f64) -> bool {
-        if self.pits.iter().any(|pit| pit.holds(x, z)) {
+        if self.pits.iter().any(|pit| pit.holds(x, z)) || self.in_well(x, z) {
             return true;
         }
         let size = if self.course.closed_circuit() && on_hanyang_hill(x, z) { HILL_GRID } else { 32. };
@@ -855,6 +868,12 @@ impl Ground {
         geometry.extra.push(Extra::f32("tunnelFrame", 3, frames));
         let mut geometry = geometry.compute_vertex_normals();
         cut(&mut geometry, &self.pits, [ox, oz]);
+        for (k, wells) in &self.wells {
+            let near = |k: i32, o: f64| js::abs((f64::from(k) + 0.5) * WELL_TILE - o) < SIZE / 2. + WELL_TILE;
+            if near(k.0, ox) && near(k.1, oz) {
+                cut(&mut geometry, wells, [ox, oz]);
+            }
+        }
         geometry.bound()
     }
 }
@@ -1044,6 +1063,8 @@ pub struct SeoulLand {
     junction: HashMap<Cell, Vec<YongsanPoint>>,
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
+    /// Entrances with real stairs below the street, by node.
+    dug: HashSet<&'static str>,
 }
 /// Middles of two short pieces that touch no other track in OpenStreetMap and
 /// lie more than 20 m from the nearest one: ways 1162787856 and 990706383.
@@ -1081,7 +1102,7 @@ impl SeoulLand {
                 }
             }
         }
-        Arc::new(Self {
+        let mut out = Self {
             course: course.clone(),
             data: data.clone(),
             envelope: envelope.clone(),
@@ -1092,6 +1113,38 @@ impl SeoulLand {
             junction,
             levels: SidetrackLevels::default(),
             roofs: OnceLock::new(),
+            dug: HashSet::new(),
+        };
+        out.dig();
+        Arc::new(out)
+    }
+    /// Open the ground at the entrances that can have real stairs.
+    fn dig(&mut self) {
+        use super::{stair_pit, subway_entrances};
+        if !stair_pit::LINES.contains(&&*self.course.line.code) {
+            return;
+        }
+        for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
+            let corners = stair_pit::outline(e);
+            if !self.on_street(&corners) && subway_entrances::opens(self, &self.course.line.code, e) {
+                self.dug.insert(e.node);
+                self.surface.add_well(corners);
+            }
+        }
+    }
+    /// Whether the roadway of a street or a path runs over a quadrilateral.
+    fn on_street(&self, corners: &[[f64; 2]; 4]) -> bool {
+        let steps = || (0..=4).map(|i| f64::from(i) / 4.);
+        let [a, b, c, d] = *corners;
+        let point = |s: f64, t: f64| [0, 1].map(|k| (a[k] + (b[k] - a[k]) * s) * (1. - t) + (d[k] + (c[k] - d[k]) * s) * t);
+        let points: Vec<_> = steps().flat_map(|s| steps().map(move |t| (s, t))).map(|(s, t)| point(s, t)).collect();
+        let around = cells(a[0], a[1], 60.).flat_map(|cell| self.roads.corrected(cell));
+        around.map(|id| &self.roads[id]).filter(|r| !r.bridge && r.length() > 0.5).any(|r| {
+            let (length, dx, dz) = (r.length(), r.u - r.x, r.v - r.z);
+            points.iter().any(|[x, z]| {
+                let t = js::max(0., js::min(1., ((x - r.x) * dx + (z - r.z) * dz) / (length * length)));
+                js::hypot(&[x - r.x - dx * t, z - r.z - dz * t]) < r.width / 2. + 0.25
+            })
         })
     }
     /// Let the verges of the track ask this land, for as long as it exists.
@@ -1493,6 +1546,9 @@ impl Land for SeoulLand {
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.pavement(x, z)
     }
+    fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
+        self.dug.contains(e.node)
+    }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         let rows = self.data.yards.get(&cell).into_iter().flatten();
         rows.filter_map(|row| self.side_track(*row)).collect()
@@ -1508,7 +1564,6 @@ pub(crate) mod tests {
     use crate::seoul::turnouts::{rows, turnouts_between};
     use crate::scene::yard_joins::{draw_joins, join_axes, join_openings, joins_between};
     use crate::oracle::{Value, check, course, joined, model};
-    use std::collections::HashSet;
 
     #[test]
     fn same_as_web() {

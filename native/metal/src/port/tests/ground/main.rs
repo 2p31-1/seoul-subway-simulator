@@ -16,6 +16,7 @@ mod masts;
 mod sidetracks;
 mod street_props;
 mod twice;
+mod wells;
 mod structures;
 mod track_props;
 mod traffic;

@@ -190,6 +190,7 @@ pub mod storefronts;
 pub mod street_finish;
 pub mod street_signals;
 pub mod stairwell;
+pub mod stair_pit;
 pub mod avenue_trees;
 pub mod street_trees;
 pub mod street_walkers;
