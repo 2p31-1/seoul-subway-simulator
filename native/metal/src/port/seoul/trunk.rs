@@ -203,9 +203,9 @@ pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
         return gap;
     }
     // 수인분당선의 하행은 청량리를 나와 경의중앙선 하행을 건너 상행으로 옮겨 간다. 상행은 그 건너는
-    // 자리에서 단선이 될 때까지 경의중앙선의 하행을 그대로 달린다.
+    // 자리에서 단선이 될 때까지 경의중앙선의 하행을 그대로 달리므로, 옮겨 가는 하행에서 그 선로까지 잰다.
     if c.line.shared && c.line.code == "Kd" && c.nearest(d).stop.name == "청량리" {
-        return js::max(0., gap);
+        return js::max(0., on.across(c, d, |at| (on.row.roads)(&on.course, at)[1]));
     }
     mix(own(), gap, w)
 }
