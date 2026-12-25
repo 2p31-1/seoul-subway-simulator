@@ -3076,6 +3076,15 @@
 {"id": "bank-siheung", "route": "Ki", "dir": 1, "station": "S22", "view": "free", "world": [-15227.31, 10.25, 20384.4, -15220.71, 10.05, 20391.94], "fov": 58, "tags": ["roads", "bank"], "note": "시흥시청 1번 출구 옆 보도의 높이와 비탈"},
 {"id": "bank-wonsi", "route": "Ki", "dir": 1, "station": "S28", "view": "free", "world": [-16911.84, 12.08, 29313.98, -16912.8, 11.73, 29304.01], "fov": 58, "tags": ["roads", "bank"], "note": "원시 1번 출구 옆 보도의 높이와 비탈"},
 {"id": "bank-seonbu", "route": "Ki", "dir": 1, "station": "S25", "view": "free", "world": [-14814.38, 14.54, 25622.08, -14814.77, 13.68, 25632.09], "fov": 58, "tags": ["roads", "bank"], "note": "선부 1번 출구 옆 보도의 높이와 비탈"},
-{"id": "bank-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [-420.02, 20.3, 4780.85, -409.49, 19.2, 4789.07], "fov": 60, "tags": ["roads", "bank"], "note": "이촌 1번 출구 옆 보도의 높이와 비탈"}
+{"id": "bank-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [-420.02, 20.3, 4780.85, -409.49, 19.2, 4789.07], "fov": 60, "tags": ["roads", "bank"], "note": "이촌 1번 출구 옆 보도의 높이와 비탈"},
+{"id": "inc-fl-i116-f", "route": "Ka", "station": "I116", "dir": 1, "view": "free", "offset": 0, "spot": [-21, -3.4, 2.75], "tags": ["inc"], "note": "바닥색을 사진과 견줌"},
+{"id": "inc-fl-i131-f", "route": "Ka", "station": "I131", "dir": 1, "view": "free", "offset": 0, "spot": [-21, 3.4, 2.75], "tags": ["inc"], "note": "바닥색을 사진과 견줌"},
+{"id": "inc-fl-i132-f", "route": "Ka", "station": "I132", "dir": 1, "view": "free", "offset": 0, "spot": [-21, -3.4, 2.75], "tags": ["inc"], "note": "바닥색을 사진과 견줌"},
+{"id": "inc-fl-i132-r", "route": "Ka", "station": "I132", "dir": -1, "view": "free", "offset": 0, "spot": [-21, -3.4, 2.75], "tags": ["inc"], "note": "바닥색을 사진과 견줌"},
+{"id": "inc-fl-i137-f", "route": "Ka", "station": "I137", "dir": 1, "view": "free", "offset": 0, "spot": [-21, 3.4, 2.75], "tags": ["inc"], "note": "바닥색을 사진과 견줌"},
+{"id": "inc-fl-i213-f", "route": "Kb", "station": "I213", "dir": 1, "view": "free", "offset": 0, "spot": [-15, 3.4, 2.75], "tags": ["inc"], "note": "바닥색을 사진과 견줌"},
+{"id": "inc-fl-i216-r", "route": "Kb", "station": "I216", "dir": -1, "view": "free", "offset": 0, "spot": [-15, 3.4, 2.75], "tags": ["inc"], "note": "바닥색을 사진과 견줌"},
+{"id": "inc-fl-s26-f", "route": "Ki", "station": "S26", "dir": 1, "view": "free", "offset": 0, "spot": [-21, 3.4, 2.75], "tags": ["inc"], "note": "바닥색을 사진과 견줌"},
+{"id": "inc-fl-s28-f", "route": "Ki", "station": "S28", "dir": 1, "view": "free", "offset": 0, "spot": [-21, 3.4, 2.75], "tags": ["inc"], "note": "바닥색을 사진과 견줌"}
 ]
 }

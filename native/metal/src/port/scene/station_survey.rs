@@ -62,7 +62,7 @@ fn color(s: &str) -> u32 {
 }
 
 /// Paving read again from photographs taken nearer to the floor.
-const FLOORS: [((&str, &str), u32); 5] = [
+const FLOORS: [((&str, &str), u32); 13] = [
     // Yongsan: grey polished granite (26716, 27775, 18816).
     (("Kc", "K110"), 0x858480),
     // Yangpyeong: warm speckled granite (37941).
@@ -72,6 +72,24 @@ const FLOORS: [((&str, &str), u32); 5] = [
     // Daeseong-ri: pale grey granite (26757).
     (("Kf", "P131"), 0xa9a7a1),
     (("KfG", "P131"), 0xa9a7a1),
+    // Incheon Lines 1 and 2 and the Seohae Line: grey granite that had been read
+    // too brown. The hue is from the photographs, the brightness as before.
+    // Jakjeon (19360).
+    (("Ka", "I116"), 0xaaa7a6),
+    // Bupyeong-gu Office (27856).
+    (("Ka", "I118"), 0xafafaf),
+    // Dongchun (25423).
+    (("Ka", "I131"), 0xb9b8b4),
+    // Dongmak (590).
+    (("Ka", "I132"), 0x9c9c9c),
+    // Central Park (18813).
+    (("Ka", "I137"), 0xc3c3c0),
+    // Seoknam (29891).
+    (("Kb", "I213"), 0xb5b5b5),
+    // Daegok (2268).
+    (("Ki", "S11"), 0x868686),
+    // Wonsi (7102).
+    (("Ki", "S28"), 0xc1c0bd),
 ];
 
 /// Foot of the columns read again from photographs in better light.
