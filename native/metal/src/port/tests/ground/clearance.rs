@@ -54,7 +54,7 @@ pub struct Stretch {
     slabs: HashMap<i64, Vec<u32>>,
 }
 impl Stretch {
-    fn new(model: &Model, c: &Course, from: f64, to: f64) -> Self {
+    pub fn new(model: &Model, c: &Course, from: f64, to: f64) -> Self {
         let frames: Vec<_> = (0..=((to - from) * 2.) as usize + 40).map(|i| c.frame(from - 10. + i as f64 / 2.)).collect();
         let (middle, sign) = (c.frame((from + to) / 2.), c.layout_sign((from + to) / 2.));
         // The opposite road goes farther away in places.
