@@ -365,6 +365,7 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         }
 
         if route == "Ka" {
+            super::ki1_survey::platform(&side, id);
             incheon_platform(&side, id);
         }
         super::ki_survey::platform(&side, id);
@@ -396,7 +397,9 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         }
         if !plan.ledge {
             for &t in style.seats {
-                seat(b, at(t), x(width - 0.36), f);
+                if !super::ki1_survey::bench(b, id, at(t), x(width - 0.36), f) {
+                    seat(b, at(t), x(width - 0.36), f);
+                }
             }
         }
         // Lit posters, without a trade name.
@@ -418,6 +421,9 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
             }
         }
         for &t in style.vend {
+            if super::ki1_survey::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f) {
+                continue;
+            }
             b.box_(Mat::PAINT, at(t), x(width - 0.42), f + 0.92, 0.72, 1.84, 0.8, if plaque.tall { 0x3b6da8 } else { 0xeef0ee });
             b.box_(Mat::LIGHT, at(t), x(width - 0.79), f + 1.3, 0.02, 0.84, 0.62, 0xb9cbd6);
         }

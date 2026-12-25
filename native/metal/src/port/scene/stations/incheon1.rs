@@ -217,7 +217,9 @@ fn shed_side(&Section { b, st, labels, f, a, z, c, r }: &Section, s: f64, bay: f
     let own = (s == -1.) == (st.side == -1.);
     gyeyang_access(b, st, labels, c + s * (e + r) / 2., s, f);
     for t in [-61., -46., -23., 23., 46., 61.] {
-        seat(b, st.d + t * dir, x(r - 1.5), f);
+        if !super::ki1_survey::bench(b, &st.stop.code, st.d + t * dir, x(r - 1.5), f) {
+            seat(b, st.d + t * dir, x(r - 1.5), f);
+        }
     }
     for t in [-54., -31., -15.5, 15.5, 31., 54.] {
         plaque(b, labels, st.d + t * dir, x(wall - 0.13), x(wall - 0.155), f + 2.02, s, own);
@@ -418,7 +420,9 @@ fn canopy(&Section { b, st, f, c, r, .. }: &Section, s: f64, u: f64, v: f64) {
         }
         b.rod(Mat::PAINT, b.coord(d, x(e), roof + 0.22), b.coord(d, x(wall), roof - 0.06), 0.15, 0x9ba0a2, 0.11);
         if i % 3. == 1. {
-            seat(b, d + 2.3, x(r - 0.55), f);
+            if !super::ki1_survey::bench(b, &st.stop.code, d + 2.3, x(r - 0.55), f) {
+                seat(b, d + 2.3, x(r - 0.55), f);
+            }
         }
     });
     let lamp = x((e + r) / 2. + 0.1);

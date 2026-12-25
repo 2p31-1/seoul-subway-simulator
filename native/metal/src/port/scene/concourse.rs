@@ -2418,6 +2418,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         super::stations::k6_west::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k4_centre::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k1i_survey::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::ki1_survey::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k1i_bupyeong::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k1i_incheon::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::ki2_survey::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
@@ -2874,6 +2875,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k1n_north::hall(b, id, &above);
     super::stations::k1n_far::hall(b, id, &above);
     super::stations::k1i_survey::hall(b, id, &above);
+    super::stations::ki1_survey::hall(b, id, &above);
     super::stations::ki_survey::hall(b, id, &above);
     super::stations::ki_south::hall(b, id, &above);
     super::stations::k1i_bupyeong::hall(b, id, &above);
