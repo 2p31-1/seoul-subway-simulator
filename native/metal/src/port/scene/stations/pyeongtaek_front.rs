@@ -7,7 +7,8 @@
 //! over the pavement; pines in wooden tubs stand on the square. The length and
 //! the place north of the platforms follow OSM (way 1009489097, 11 storeys);
 //! heights are read off the storeys and people and are estimates.
-use super::street_face::{StreetFace, banner, cut_letters, drum_post, entrance_board, panels, poster};
+use super::street_face::{StreetFace, banner, chord, cut_letters, drum_post, entrance_board, panels, poster};
+use crate::course::Frame;
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
@@ -19,8 +20,20 @@ const JOINT: u32 = 0x9aa0a3;
 const TEAL: u32 = 0x7fb0ab;
 const SHADE: u32 = 0x8f979a;
 
+/// The front of the OSM outline, left hand first. The building is straight
+/// where the tracks bend.
+fn axis(t: f64) -> Frame {
+    chord([9557.3, 63819.4], [9503.1, 63750.3], t)
+}
+pub fn pyeongtaek_front(b: &Batch) {
+    b.on_axis(axis, || {
+        if let Some(f) = StreetFace::on_map(b) {
+            front(&f, 44.5, 31.);
+        }
+    });
+}
 /// `half` is half the length of the front and `deep` its depth.
-pub fn pyeongtaek_front(f: &StreetFace, half: f64, deep: f64) {
+fn front(f: &StreetFace, half: f64, deep: f64) {
     let b = f.b;
     let low = -2.;
     let k = half / 34.;

@@ -159,7 +159,7 @@ fn long_side(f: &StreetFace) {
     f.slab(PANEL, [-HALF_FRONT, -HALF_FRONT + 0.4], [DEEP, -0.4], [LOW, TOP], TILE);
     roof(f, [-HALF_FRONT, HALF_FRONT], [DEEP, 0.], TOP);
     // Board over the way in, and one on legs upon the roof.
-    let sign = entrance_board(b, "gwangundae-way-in", &[("119", "#2a62b8")], ["광운대", "Kwangwoon Univ.", "光云大"], "1");
+    let sign = entrance_board(b, "gwangundae-way-in", &[("119", "#2a62b8")], ["광운대", "Kwangwoon Univ.", "光云大"], "2");
     let mid = right + (HALF_FRONT - right) / 4.;
     f.box_(Mat::PAINT, mid, 0.08, 3.05, 6.2, 0.74, 0.16, 0x1d4f9e);
     f.sign(sign, mid, 0.17, 3.05, 6., 0.6875);
@@ -203,6 +203,11 @@ fn end(f: &StreetFace) {
     for a in bay {
         f.pole(Mat::STEEL, a, 2.8, [LOW, 3.05], 0.07, 0xd8dbdb);
     }
+    // Board of way in 1 along the edge of its roof (#31390).
+    let sign = entrance_board(f.b, "gwangundae-way-in-1", &[("119", "#2a62b8")], ["광운대", "Kwangwoon Univ.", "光云大"], "1");
+    let mid = (bay[0] + bay[1]) / 2.;
+    f.box_(Mat::PAINT, mid, 3.04, 3.22, 4.5, 0.56, 0.1, 0x1d4f9e);
+    f.sign(sign, mid, 3.1, 3.22, 4.4, 0.504);
 }
 /// Low shops towards Seokgye under a blue fascia with a green edge.
 fn shops(f: &StreetFace) {
