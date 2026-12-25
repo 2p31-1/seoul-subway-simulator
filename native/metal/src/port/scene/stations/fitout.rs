@@ -429,6 +429,7 @@ fn reread(route: &str, id: &str, mut fit: Fit) -> Fit {
             fit.wall = scale(fit.wall, [0.86; 3]);
             fit.inlay = Some((Inlay::Stagger, 0xd2d0cb));
         }
+        ("Ko", "X101" | "X103") => fit.bench = Some([0x6e3a30, 0x3d4043]),
         ("Ke", "A042") => fit.wall = scale(fit.wall, [0.84; 3]),
         _ => {}
     }
@@ -2178,6 +2179,7 @@ impl Room<'_> {
                         }
                     } else if !super::kn_survey::wall_seat(self.b, &self.st.stop.code, [mid, d, x, self.f], s) {
                         self.stool(d, x - s * 0.36);
+                        super::kx_gtx::bins(self.b, &self.st.stop.code, [d - 1.55, x, self.f], -s);
                     }
                 }
             }
@@ -2545,10 +2547,11 @@ impl Room<'_> {
                 }
                 // Yellow way-out panel beside the cabinet.
                 b.box_(Mat::PAINT, d + 1.5, x + s * 0.03, f + 1.25, 0.05, 2.1, 0.9, 0xf0bd16);
+                super::kx_gtx::cabinet_words(b, [d, x, f], s);
             } else if k % 2. != 0. {
                 b.box_(Mat::LIGHT, d, x + s * 0.05, f + 1.2, 0.08, 1.5, 1.1, 0xaeb6ba);
                 b.box_(Mat::STEEL, d, x + s * 0.03, f + 1.2, 0.05, 1.62, 1.22, 0x4b4f53);
-            } else {
+            } else if !super::kx_gtx::wall_board(b, &self.st.stop.code, [d, x, f], s) {
                 b.box_(Mat::STEEL, d - 0.5, x + s * 0.03, f + 0.95, 0.05, 1.2, 0.8, 0xb9bcbd);
                 b.box_(Mat::STEEL, d + 0.5, x + s * 0.03, f + 0.95, 0.05, 1.2, 0.8, 0xb9bcbd);
                 // Emergency telephone sign: a white handset on a red plate.

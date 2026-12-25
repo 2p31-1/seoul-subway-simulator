@@ -2620,6 +2620,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         nine_ceiling(b, id, &room)
     } else if own {
         own_ceiling(b, id, &room)
+    } else if super::stations::kx_gtx::slatted(b, id) {
+        super::stations::kx_gtx::ceiling(b, id, &room)
     } else if slats.is_some() {
         Some(Box::new(|_, _| true))
     } else {
@@ -2784,7 +2786,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             b.face(print.tracks, at + 0.066, x, y + 2.42, wide, wide / 16., PI, WHITE, 0.);
         }
         let whole = !vault && !own && !nine && slats.is_none() && arch.is_none() && flush.is_none() && !paint.coffer && rise == 0.;
-        let flat = |d: f64, x: f64| whole && d < sky - 0.4 && crown.as_ref().is_none_or(|(_, oval)| !in_oval(oval, d, x, 0.7));
+        let flat = |d: f64, x: f64| whole && !super::stations::kx_gtx::covered(b, id, &room, x) && d < sky - 0.4 && crown.as_ref().is_none_or(|(_, oval)| !in_oval(oval, d, x, 0.7));
         hall_fittings(b, id, hall, &Overhead { roof: &roof, flat: &flat, rows: tubes, lane, posts: &posts });
     }
     if rail.is_none() && !super::stations::ku_survey::here(code) {
@@ -2826,7 +2828,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let metro = nine && number > 925. && !WEB_LOOK;
     // So does the Shinbundang Line.
     let shin = super::stations::kn_survey::tickets(b, id, [left, y, gate + 2.55], count, fits)
-        || super::stations::kx_sillim::tickets(b, [left, y, gate + 2.55], fits);
+        || super::stations::kx_sillim::tickets(b, [left, y, gate + 2.55], fits)
+        || super::stations::kx_gtx::tickets(b, id, [left, y, gate + 2.55], fits);
     // The Sillim Line hangs a lit board of its own and no advertisements (45354, 45294).
     let sillim = super::stations::kx_sillim::ours(b);
     if metro {
@@ -2851,7 +2854,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         b.box_(Mat::STEEL, d, x + s * 0.03, y + 1.55, 0.06, h + 0.1, w + 0.1, 0x5e666b);
         b.face(key, d, x + s * 0.066, y + 1.55, w, h, s * HALF, WHITE, 0.);
     };
-    if hall.windows.is_none() && !sillim && paint.garden != Some(Garden::Basin) {
+    if hall.windows.is_none() && !sillim && !super::stations::kx_gtx::ours(b) && paint.garden != Some(Garden::Basin) {
         board(gate + 9.6, 1., labels.map, 4.4, 1.1);
     }
     board(gate - 4.4, -1., labels.map, 4.4, 1.1);
@@ -2923,6 +2926,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::kn_survey::hall(b, id, &above);
     super::stations::kn_suji::hall(b, id, &above);
     super::stations::kx_sillim::hall(b, id, &above);
+    super::stations::kx_gtx::hall(b, id, &above, &room);
     super::stations::bundang_sites::hall(b, id, &above);
     super::stations::ksb_survey::hall(b, id, &above);
     super::stations::ksb_bundang::hall(b, id, &above);

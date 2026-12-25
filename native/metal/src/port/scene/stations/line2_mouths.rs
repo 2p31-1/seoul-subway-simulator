@@ -21,6 +21,8 @@ const CLEAR: u32 = 0xc3d0d0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Hood {
+    /// Exits of GTX-A, see kx_gtx.rs.
+    GtxA,
     /// Exits of the Sillim Line, see kx_sillim.rs.
     Sillim,
     /// Exits of the Ui-Sinseol Line, see kw_ui.rs.
@@ -88,6 +90,9 @@ pub enum Hood {
 }
 /// Roofs that replace the kit of the exit.
 pub fn own_hood(e: &Entrance) -> Option<Hood> {
+    if super::kx_gtx::own(e) {
+        return Some(Hood::GtxA);
+    }
     if super::kx_sillim::own(e) {
         return Some(Hood::Sillim);
     }
@@ -173,6 +178,9 @@ pub fn own_hood(e: &Entrance) -> Option<Hood> {
 
 /// Walls of the stairs, by exit. Others keep the tint of their station.
 pub fn lining(e: &Entrance) -> u32 {
+    if let Some(panels) = super::kx_gtx::lining(e) {
+        return panels;
+    }
     if let Some(panels) = super::kx_sillim::lining(e) {
         return panels;
     }
@@ -440,6 +448,7 @@ fn walls(e: &Entrance, s: &Site, stone: u32) {
 
 pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
     match kind {
+        Hood::GtxA => super::kx_gtx::hood(b, e, s),
         Hood::Sillim => super::kx_sillim::hood(b, e, s),
         Hood::UiSinseol => super::kw_ui::hood(b, e, s),
         Hood::Gosaek => super::ksb_suwon::hood(b, e, s),
