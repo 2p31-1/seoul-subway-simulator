@@ -5,8 +5,7 @@
 //!
 //! The plan is OSM 624700674, straightened. The stairs are as high as the hall
 //! of the app. The towers are read from 2523, which shows the west; the walls
-//! of the east repeat them. The northern building with its landings (2527,
-//! 2528) keeps the plain model.
+//! of the east repeat them. The northern building is in nokcheon_north.rs.
 use super::street_face::{StreetFace, chord, entrance_board};
 use crate::course::Frame;
 use crate::js;
@@ -51,58 +50,89 @@ pub fn nokcheon_south(b: &Batch, floor: f64) {
         }
     });
 }
-fn span(p: f64, q: f64) -> [f64; 2] {
+pub(super) fn span(p: f64, q: f64) -> [f64; 2] {
     [js::min(p, q), js::max(p, q)]
+}
+/// Stair below a barrel of sheets on hoops. Lengths `t` run from the hall to
+/// the mouth, on the side `s` of the front; `low` is the paving at the foot.
+pub(super) struct Barrel {
+    pub s: f64,
+    pub wide: f64,
+    /// Height of the crown over the springing.
+    pub crown: f64,
+    pub head: f64,
+    pub foot: f64,
+    /// Where the sheets end.
+    pub end: f64,
+    pub low: f64,
+    pub high: f64,
+    pub sheet: u32,
+    pub hoop: u32,
+    pub wall: u32,
+}
+impl Barrel {
+    fn y(&self, t: f64) -> f64 {
+        self.low + (self.high - self.low) * js::max(0., js::min(1., (self.foot - t) / (self.foot - self.head)))
+    }
+    /// Point `j` of 12 of a hoop: distance from the wall and height.
+    fn arc(&self, j: f64) -> [f64; 2] {
+        let k = PI * j / 12.;
+        [-self.wide / 2. + (self.wide / 2. + 0.05) * js::cos(k), 2.1 + self.crown * js::sin(k)]
+    }
+    pub fn draw(&self, f: &StreetFace) {
+        let &Self { s, wide, head, foot, end, low, high, sheet, hoop, wall, .. } = self;
+        let y = |t: f64| self.y(t);
+        let arc = |j: f64| self.arc(j);
+        let mid = -wide / 2.;
+        let n = js::round((end - head + 0.6) / 1.286);
+        let at = |i: f64| head - 0.6 + (end - head + 0.6) * i / n;
+        for i in js::range(0., n) {
+            let (p, q) = (at(i), at(i + 1.));
+            let (a, z) = (s * p, s * q);
+            for j in js::range(0., 12.) {
+                let ([u, g], [v, h]) = (arc(j), arc(j + 1.));
+                f.quad(f.glass(), [[a, u, y(p) + g], [z, u, y(q) + g], [z, v, y(q) + h], [a, v, y(p) + h]], sheet, 2.4);
+                f.rod([a, u, y(p) + g], [a, v, y(p) + h], 0.055, hoop);
+                if j > 0. && (j as i32) % 3 == 0 {
+                    f.rod([a, u, y(p) + g], [z, u, y(q) + g], 0.03, 0x4f9a8d);
+                }
+            }
+            for v in [0., -wide] {
+                let strip = |low: f64, up: f64, key: Mat, color: u32| {
+                    f.quad(key, [[a, v, y(p) + low], [z, v, y(q) + low], [z, v, y(q) + up], [a, v, y(p) + up]], color, 2.4);
+                };
+                strip(1., 2.1, f.glass(), 0x8fb0a6);
+                strip(-0.7, 1., PANEL, wall);
+                // Panes in two rows of dark frames behind the hoops.
+                for o in [1., 1.55, 2.1] {
+                    f.rod([a, v, y(p) + o], [z, v, y(q) + o], 0.04, DARK);
+                }
+                f.rod([a, v, y(p) + 1.], [a, v, y(p) + 2.1], 0.055, hoop);
+                f.rod([(a + z) / 2., v, (y(p) + y(q)) / 2. + 1.], [(a + z) / 2., v, (y(p) + y(q)) / 2. + 2.1], 0.035, DARK);
+                // Concrete down to the ground, set back a little.
+                let w = if v == 0. { -0.12 } else { v + 0.12 };
+                let base = js::min(f.ground(a, w), f.ground(z, w)) - 0.6;
+                f.quad(PANEL, [[a, w, base], [z, w, base], [z, w, y(q) - 0.6], [a, w, y(p) - 0.6]], wall, 2.4);
+                f.rod([a, v, y(p) - 0.7], [z, v, y(q) - 0.7], 0.08, CREAM);
+            }
+        }
+        let count = js::max(1., js::round((high - low) / 0.165));
+        let go = (foot - head) / count;
+        for i in js::range(0., count) {
+            let t = foot - (i + 0.5) * go;
+            let top = low + (i + 1.) * (high - low) / count;
+            f.box_(Mat::BASE, s * t, mid, top - 0.15, go + 0.02, 0.3, wide - 0.3, 0xb3aa98);
+            f.box_(Mat::PAINT, s * (t + go / 2. - 0.03), mid, top + 0.004, 0.04, 0.012, wide - 0.4, 0xd8d8d2);
+        }
+        f.slab(PANEL, span(s * (head - 0.7), s * head), [-wide, 0.], [high - 0.4, high], 0xaaa69d);
+    }
 }
 /// Covered stair with its mouth on the side `s`.
 fn tube(f: &StreetFace, s: f64, high: f64, exit: &str) {
-    let y = |t: f64| high * js::max(0., js::min(1., (FOOT - t) / (FOOT - HEAD)));
     let mid = -WIDE / 2.;
-    let arc = |j: f64| {
-        let k = PI * j / 12.;
-        [mid + (WIDE / 2. + 0.05) * js::cos(k), 2.1 + 1.75 * js::sin(k)]
-    };
-    let n = 14.;
-    let at = |i: f64| HEAD - 0.6 + (HALF - HEAD + 0.6) * i / n;
-    for i in js::range(0., n) {
-        let (p, q) = (at(i), at(i + 1.));
-        let (a, z) = (s * p, s * q);
-        for j in js::range(0., 12.) {
-            let ([u, g], [v, h]) = (arc(j), arc(j + 1.));
-            f.quad(f.glass(), [[a, u, y(p) + g], [z, u, y(q) + g], [z, v, y(q) + h], [a, v, y(p) + h]], SHEET, 2.4);
-            f.rod([a, u, y(p) + g], [a, v, y(p) + h], 0.055, MINT);
-            if j > 0. && (j as i32) % 3 == 0 {
-                f.rod([a, u, y(p) + g], [z, u, y(q) + g], 0.03, 0x4f9a8d);
-            }
-        }
-        for v in [0., -WIDE] {
-            let strip = |low: f64, up: f64, key: Mat, color: u32| {
-                f.quad(key, [[a, v, y(p) + low], [z, v, y(q) + low], [z, v, y(q) + up], [a, v, y(p) + up]], color, 2.4);
-            };
-            strip(1., 2.1, f.glass(), 0x8fb0a6);
-            strip(-0.7, 1., PANEL, STAIN);
-            // Panes in two rows of dark frames behind the hoops.
-            for o in [1., 1.55, 2.1] {
-                f.rod([a, v, y(p) + o], [z, v, y(q) + o], 0.04, DARK);
-            }
-            f.rod([a, v, y(p) + 1.], [a, v, y(p) + 2.1], 0.055, MINT);
-            f.rod([(a + z) / 2., v, (y(p) + y(q)) / 2. + 1.], [(a + z) / 2., v, (y(p) + y(q)) / 2. + 2.1], 0.035, DARK);
-            // Concrete down to the ground, set back a little.
-            let w = if v == 0. { -0.12 } else { v + 0.12 };
-            let foot = js::min(f.ground(a, w), f.ground(z, w)) - 0.6;
-            f.quad(PANEL, [[a, w, foot], [z, w, foot], [z, w, y(q) - 0.6], [a, w, y(p) - 0.6]], STAIN, 2.4);
-            f.rod([a, v, y(p) - 0.7], [z, v, y(q) - 0.7], 0.08, CREAM);
-        }
-    }
-    let count = js::max(1., js::round(high / 0.165));
-    let go = (FOOT - HEAD) / count;
-    for i in js::range(0., count) {
-        let t = FOOT - (i + 0.5) * go;
-        let top = (i + 1.) * high / count;
-        f.box_(Mat::BASE, s * t, mid, top - 0.15, go + 0.02, 0.3, WIDE - 0.3, 0xb3aa98);
-        f.box_(Mat::PAINT, s * (t + go / 2. - 0.03), mid, top + 0.004, 0.04, 0.012, WIDE - 0.4, 0xd8d8d2);
-    }
-    f.slab(PANEL, span(s * (HEAD - 0.7), s * HEAD), [-WIDE, 0.], [high - 0.4, high], 0xaaa69d);
+    let stair = Barrel { s, wide: WIDE, crown: 1.75, head: HEAD, foot: FOOT, end: HALF, low: 0., high, sheet: SHEET, hoop: MINT, wall: STAIN };
+    stair.draw(f);
+    let arc = |j: f64| stair.arc(j);
     // Brick along one side of the steps under two rails.
     let v = if s > 0. { -0.32 } else { -WIDE + 0.32 };
     for o in [-0.1, 0.1] {
