@@ -4006,6 +4006,8 @@
 {"id": "led-soraepogu", "route": "Kd", "dir": 1, "station": "소래포구", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "창틀의 역명판: 사진 3582, 375"},
 {"id": "led-wolgot", "route": "Kd", "dir": 1, "station": "월곶", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "바깥쪽에 매단 역명판: 사진 3585, 5103"},
 
+{"id": "twice-kf-sangbong-u", "route": "Kf", "dir": -1, "station": "상봉", "offset": 10, "view": "front", "time": "12:00", "tags": ["rails", "mangu"], "note": "3번 승강장의 대피선이 붙는 분기기"},
+{"id": "rails-sangbong-mangu-u", "route": "Kf", "dir": -1, "station": "상봉", "offset": 45, "view": "front", "time": "12:00", "tags": ["rails", "mangu"], "note": "망우선 상행이 붙는 분기기"},
 {"id": "rails-jn-hoegi-top-kc-d", "route": "Kc", "dir": 1, "station": "중랑", "offset": 0, "view": "free", "world": [8484.4, 39.6, -3160.1, 8534.5, 26.6, -3173.9], "fov": 50, "time": "12:00", "tags": ["rails", "jungnang"], "note": "통과선이 갈라지는 곳을 위에서"},
 {"id": "rails-jn-hoegi-top-kc-u", "route": "Kc", "dir": -1, "station": "중랑", "offset": 0, "view": "free", "world": [8484.4, 39.6, -3160.1, 8534.5, 26.6, -3173.9], "fov": 50, "time": "12:00", "tags": ["rails", "jungnang"], "note": "통과선이 갈라지는 곳을 위에서"},
 {"id": "rails-jn-hoegi-top-kf-d", "route": "Kf", "dir": 1, "station": "중랑", "offset": 0, "view": "free", "world": [8484.4, 39.6, -3160.1, 8534.5, 26.6, -3173.9], "fov": 50, "time": "12:00", "tags": ["rails", "jungnang"], "note": "통과선이 갈라지는 곳을 위에서"},

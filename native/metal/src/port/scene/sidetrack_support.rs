@@ -1,5 +1,5 @@
 //! `src/scene/sidetrack-support.ts`.
-use super::ballast::yard_stone;
+use super::ballast::{BED_TONE, yard_stone};
 use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
@@ -280,6 +280,6 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
     if WEB_LOOK {
         b.add(paving, Mat::STONE, &top, 0x80776d);
     } else {
-        b.add(paving, yard_stone(&b.kit), &top, 0xf0f0f0);
+        b.add(paving, yard_stone(&b.kit), &top, BED_TONE);
     }
 }
