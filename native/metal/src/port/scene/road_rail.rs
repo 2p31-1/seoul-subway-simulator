@@ -229,6 +229,7 @@ mod tests {
     use super::*;
     use crate::material::{Mat, Surfaces};
     use crate::model::Shape;
+    use crate::scene::gyeongui::footbridge_at;
     use crate::scene::way::track_section;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
@@ -265,16 +266,25 @@ mod tests {
                 let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
                 let (plan, tracks) = departure(&db, line, start, dir, None, None);
                 let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let at = levels(&c).0.iter().find(|l| l.nodes == LEVEL[1].1).unwrap().d;
+                println!("{line} {dir:+}: 레일 높이 {:?}", [-300., -150., 0., 150.].map(|u| js::round(c.frame(at + dir * u).y * 100.) / 100.));
                 // 비우지 않으면 벽이 길을 막는다. 이 시험이 벽을 볼 수 있다는 뜻이다.
                 OPENED.set(Some(false));
                 assert!(beside_baengma(&c, 260.).0 > 0, "{line} {dir}");
                 OPENED.set(Some(true));
-                let (road, far) = beside_baengma(&c, 260.);
+                let (road, far) = beside_baengma(&c, 800.);
                 assert_eq!(road, 0, "{line} {dir}");
                 // 멀리서는 높은 벽이 그대로 서고, 끝은 낮아졌다가 없어진다.
                 assert!(far > 5.5, "{line} {dir} {far}");
-                let [low, none] = [152., 120.].map(|back| beside_baengma(&c, back).1);
-                assert!(low > 0.3 && low < 2. && none < 0.3, "{line} {dir} {low} {none}");
+                let [half, low, none, bridge] = [675., 602., 570., 455.].map(|back| beside_baengma(&c, back).1);
+                assert!(far > half && half > low && low > 0.3 && low < 2. && none < 0.3, "{line} {dir} {half} {low} {none}");
+                // 육교는 벽 없이 자기 다리로 서고, 두 방향에서 건널목까지의 거리가 같다.
+                if let Some(d) = footbridge_at(&c) {
+                    let at = levels(&c).0.iter().find(|l| l.nodes == LEVEL[1].1).unwrap().d;
+                    assert!(bridge < 0.3 && js::abs((at - d) * dir - 455.) < 0.01, "{line} {dir} {bridge} {d}");
+                } else {
+                    assert_eq!(line, "Ki");
+                }
             }
         }
         OPENED.set(None);
