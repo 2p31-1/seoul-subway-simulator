@@ -1,5 +1,6 @@
 //! The lighting half of `RailWorld`: lamps, sky, fog and grading.
 use super::view::{Motion, View};
+use crate::scene::mountain_tunnel::without_lamps;
 use crate::material::WEB_LOOK;
 use crate::course::{Course, Platform};
 use crate::js::{self, PI};
@@ -422,7 +423,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         };
         let pos = c.place(dist, x * c.layout_sign(dist), height);
         let fixture = if c.tunnel(dist) {
-            1.
+            if !in_station && without_lamps(c, dist) { 0. } else { 1. }
         } else if roof > 0.2 {
             0.8 * roof
         } else if !seoul {

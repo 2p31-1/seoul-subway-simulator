@@ -3,7 +3,7 @@ use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, coord, random};
 use super::seoul_facades::tree;
 use super::verge::verge_land;
 use crate::course::{Course, Frame};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
 use crate::geom::{Vector2, Vector3, v2};
@@ -58,10 +58,23 @@ pub fn vault_point(gap: f64, i: f64) -> Vector2 {
     v2(gap / 2. - (EDGE + gap / 2.) * js::cos(theta), SPRING + RISE * js::sin(theta))
 }
 
+/// The mountain bores of the main lines have no lit wall lamps, only small
+/// escape signs (y1SC3C0GhiI 702 s, xd6NO3G6Lh8 474 s). The Jungang and Gyeongwon
+/// Lines are taken to be the same. Size and spacing of the signs are estimates.
+fn unlit(c: &Course) -> bool {
+    !WEB_LOOK && c.line.code != "K3" && c.line.code != "K4"
+}
+/// Whether no lamp on the wall lights the track at `d`.
+pub fn without_lamps(c: &Course, d: f64) -> bool {
+    unlit(c) && c.stations.last().is_some_and(|s| d < s.d) && mountain_section(c, d)
+}
+
 /// The shifted springlines follow the two running roads even where their
 /// spacing changes. A single shared crown avoids seams between mesh batches.
 pub fn mountain_lining(b: &Batch, a: f64, z: f64, gap: &dyn Fn(f64) -> f64) {
-    let light = |d: f64, _: f64, _: f64| 0.67 + 0.11 * js::cos(d * 0.23) + 0.18 * js::cos(d * PI / 20.);
+    let dark = unlit(&b.course);
+    let pool = if dark { 0. } else { 0.18 };
+    let light = |d: f64, _: f64, _: f64| 0.67 + 0.11 * js::cos(d * 0.23) + pool * js::cos(d * PI / 20.);
     let mut profile = vec![P3(-EDGE, -0.4, 0.44)];
     for i in 0..=JOINTS {
         let p = vault_point(0., i as f64);
@@ -100,8 +113,14 @@ pub fn mountain_lining(b: &Batch, a: f64, z: f64, gap: &dyn Fn(f64) -> f64) {
             let d = i * 5.;
             b.box_(Mat::STEEL, d, wall(d) + x * 0.066, 1.15, 0.09, 0.27, 0.055, 0x646459);
             if i % 8. == if side == 1. { 4. } else { 0. } {
-                b.box_(Mat::STEEL, d, wall(d) + x * 0.13, 1.56, 0.19, 0.22, 1.72, 0x444848);
-                b.box_(Mat::LAMP, d, wall(d) + x * 0.235, 1.56, 0.052, 0.103, 1.49, 0xd4edee);
+                if dark {
+                    b.box_(Mat::STEEL, d, wall(d) + x * 0.1, 1.56, 0.1, 0.36, 0.26, 0x444848);
+                    b.box_(Mat::LAMP, d, wall(d) + x * 0.155, 1.63, 0.012, 0.15, 0.22, 0xd8e6ff);
+                    b.box_(Mat::LAMP, d, wall(d) + x * 0.155, 1.47, 0.012, 0.13, 0.22, 0x3f78d8);
+                } else {
+                    b.box_(Mat::STEEL, d, wall(d) + x * 0.13, 1.56, 0.19, 0.22, 1.72, 0x444848);
+                    b.box_(Mat::LAMP, d, wall(d) + x * 0.235, 1.56, 0.052, 0.103, 1.49, 0xd4edee);
+                }
                 b.box_(Mat::DIM, d, wall(d) + x * 0.73, 0.215, 0.088, 0.074, 0.31, 0xffd379);
             }
             i += 1.;
