@@ -13,6 +13,7 @@ use crate::course::{Course, Frame};
 use crate::geom::{Euler, Matrix4, Order, Quaternion, Vector3, v3};
 use crate::js;
 use crate::lines::{clamp, mix, smoothstep};
+use crate::seoul::map::own_decks;
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +115,8 @@ fn flat(x: f64, z: f64) -> f64 {
 
 /// On a viaduct or a bridge.
 pub fn elevated(c: &Course, d: f64) -> bool {
+    // The decks stand along the course the scene is laid out on.
+    let (c, d) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
     rail_decks(c).iter().any(|s| d > s.a && d < s.z) || spans(c).iter().any(|s| d > s.a && d < s.b)
 }
 /// Both shoulders of rail_ground.rs, whichever is higher: metres beyond the
@@ -125,18 +128,23 @@ pub struct Embankment {
     p: Frame,
     low: f64,
     high: f64,
+    /// Nothing carries the space between two tracks that part onto decks or
+    /// banks of their own.
+    split: bool,
 }
 impl Embankment {
     pub fn new(c: &Course, d: f64) -> Self {
         let sign = c.layout_sign(d);
         let (a, b) = (outer_axis(c, d, -1.) * sign, outer_axis(c, d, 1.) * sign);
-        Self { deck: elevated(c, d), p: c.frame(d), low: js::min(a, b), high: js::max(a, b) }
+        Self { deck: elevated(c, d), p: c.frame(d), low: js::min(a, b), high: js::max(a, b), split: own_decks(c, d) }
     }
     /// For something at the height `y`: there is room under a high viaduct.
     pub fn top(&self, x: f64, y: f64, z: f64) -> f64 {
         let p = &self.p;
         let lateral = (z - p.z) * p.dx - (x - p.x) * p.dz;
-        let off = js::max(self.low - lateral, lateral - self.high);
+        let outside = js::max(self.low - lateral, lateral - self.high);
+        let own = [0., self.low, self.high].map(|x| js::abs(lateral - x)).into_iter().fold(f64::INFINITY, js::min);
+        let off = if self.split { own } else { outside };
         if self.deck {
             return if off <= 3.4 && p.y - y < 6.5 { p.y } else { f64::NEG_INFINITY };
         }

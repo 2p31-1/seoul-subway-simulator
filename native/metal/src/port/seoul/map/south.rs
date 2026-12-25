@@ -11,6 +11,7 @@ use crate::scene::gayang::PAIR;
 use crate::scene::turnout::{platform_reach, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::lanes::mapped_spread;
+use crate::seoul::track_spacing::spacing;
 use crate::seoul::trunk::{beside_view, main_road, siding};
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -89,8 +90,36 @@ static LOOPS: LazyLock<HashMap<&'static str, Loops>> = LazyLock::new(|| {
         let [t, down, up] = row[..] else { panic!("{code}: {line}") };
         out.entry(code).or_insert(Loops { from: t, at: vec![] }).at.push([down, up]);
     }
+    let bend = GEOMAM.iter().skip_while(|r| r[3] == 0. && r[4] == 0.);
+    let mut at: Vec<[f64; 2]> = bend.map(|r| [r[3], r[4]]).collect();
+    while at[at.len() - 2..] == [[0.; 2]; 2] {
+        at.pop();
+    }
+    let from = GEOMAM.iter().find(|r| r[3] != 0. || r[4] != 0.).expect("a loop")[0];
+    at.insert(0, [0.; 2]);
+    out.insert("A07", Loops { from: from - Loops::STEP, at });
     out
 });
+/// 검암은 바깥의 본선 둘이 곧고 일반열차가 안쪽 승강장으로 갈라진다. 열은 표의 머리에 적혀 있다.
+static GEOMAM: LazyLock<Vec<[f64; 5]>> = LazyLock::new(|| {
+    let rows = include_str!("../../data/geomam-roads.txt").lines().filter(|l| !l.starts_with('#'));
+    rows.map(|l| {
+        let row: Vec<f64> = l.split(' ').map(|v| v.parse().expect("a number")).collect();
+        row.try_into().expect("five columns")
+    })
+    .collect()
+});
+/// 검암의 가운데에서 `t`만큼 간 자리의 값. 표의 밖은 None이다.
+fn geomam(t: f64, column: usize) -> Option<f64> {
+    let (from, to) = (GEOMAM[0][0], GEOMAM[GEOMAM.len() - 1][0]);
+    if t <= from || t >= to {
+        return None;
+    }
+    let i = (((t - from) / Loops::STEP) as usize).min(GEOMAM.len() - 2);
+    let near = &GEOMAM[i.saturating_sub(1)..(i + 3).min(GEOMAM.len())];
+    let points: Vec<[f64; 2]> = near.iter().map(|r| [r[0], r[column]]).collect();
+    Some(curve(&points, t))
+}
 impl Loops {
     const STEP: f64 = 10.;
     fn to(&self) -> f64 {
@@ -193,40 +222,13 @@ const APART: [Apart; 6] = [
             [510., 3.86],
         ],
     },
-    // 검암의 계양 쪽. 바깥 본선이 먼저 벌어지고 일반열차는 역 앞 350 m에서 안쪽으로 든다.
+    // 검암의 계양 쪽과 청라 쪽. 역에 가까운 곳은 표(geomam-roads.txt)를 따른다. 청라 쪽의 두 본선
+    // 사이에는 유치선 네 가닥이 있다(OSM 233790949, 228171570).
+    Apart { line: "Ke", code: "A07", points: &[[-540., 4.2], [-475., 4.7], [-424., 9.2], [-374., 13.4], [-345., 13.8]] },
     Apart {
         line: "Ke",
         code: "A07",
-        points: &[
-            [-540., 4.2],
-            [-475., 4.7],
-            [-424., 9.2],
-            [-374., 13.4],
-            [-345., 13.8],
-            [-299., 11.5],
-            [-249., 8.4],
-            [-200., 6.3],
-            [-110., 4.2],
-        ],
-    },
-    // 검암의 청라 쪽. 일반열차가 안쪽 승강장에서 바깥 본선으로 나가고, 두 본선 사이에
-    // 유치선 네 가닥이 있다(OSM 233790949, 228171570).
-    Apart {
-        line: "Ke",
-        code: "A07",
-        points: &[
-            [60., 4.2],
-            [130., 4.6],
-            [200., 13.4],
-            [300., 27.4],
-            [350., 28.4],
-            [450., 26.7],
-            [550., 22.6],
-            [650., 14.7],
-            [750., 8.2],
-            [850., 4.5],
-            [930., 4.2],
-        ],
+        points: &[[300., 27.4], [350., 28.4], [450., 26.7], [550., 22.6], [650., 14.7], [750., 8.2], [850., 4.5], [930., 4.2]],
     },
     // 금정의 범계 쪽. 상행은 역 앞 2.1 km에서 하행과 갈라져 제 굴로 1호선 밑을 지나고, 1호선
     // 건너편에서 나온다(OSM 156815579와 195715990, 626510489와 626510488). 두 굴 사이가
@@ -381,6 +383,8 @@ pub fn bores_part(c: &Course) -> Option<f64> {
 /// 반대 선로까지의 거리. `own`은 역과 구간의 식이 낸 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     let own = mapped_spread(c, d, own);
+    // 동작대교의 거더와 아치는 두 선로가 나란한 것으로 지었다. OSM의 간격은 4.3~5.3 m로 흔들린다.
+    let own = if c.line.code == "K4" { mix(4.8, own, super::solo::off_bridge(c, d)) } else { own };
     // 좌우 부호가 바뀌는 점에서 0을 지나야 상행 선로가 옆으로 뛰지 않는다.
     let own = own * smoothstep(0., 60., from_change(c, d));
     let s = c.nearest(d);
@@ -390,9 +394,23 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         let up = if d == s.d { down } else { loop_width(c, s, d, c.dir > 0.).unwrap_or(down) };
         return own - down + up + OIDO_PAIR * down / siding_at(c, s.d);
     }
-    let Some((p, out)) = apart_at(c, d) else { return own };
-    let [a, z] = [p.points[0][0], p.points[p.points.len() - 1][0]];
-    mix(own, curve(p.points, out), smoothstep(0., 60., js::min(out - a, z - out)))
+    // 송파나루의 두 방향은 지도에서 20 m 넘게 떨어진 저마다의 굴로 지난다. 앱은 앞뒤를 한 굴로 잇되,
+    // 상행 급행이 승강장 끝에서 꺾이지 않게 길게 모은다. 각역 열차가 거기서 갈라진다. 모이는
+    // 길이는 추정이다.
+    if c.line.code.starts_with("K9") && s.siding.as_deref() == Some("flank") {
+        let away = js::abs(d - s.d);
+        let aside = -nine_loop(&s.stop.code, s);
+        return spacing(c, d) + (island(s.width) + aside) * (1. - smoothstep(66., 290., away)) - aside * spread(s, away - s.half);
+    }
+    let far = apart_at(c, d).map_or(own, |(p, out)| {
+        let [a, z] = [p.points[0][0], p.points[p.points.len() - 1][0]];
+        mix(own, curve(p.points, out), smoothstep(0., 60., js::min(out - a, z - out)))
+    });
+    let out = (d - s.d) * c.dir;
+    match geomam(out, 2).filter(|_| s.stop.code == "A07") {
+        Some(gap) => mix(far, gap, smoothstep(0., 60., js::min(out - GEOMAM[0][0], GEOMAM[GEOMAM.len() - 1][0] - out))),
+        None => far,
+    }
 }
 /// 섬식 승강장의 폭에서 두 선로 사이에 더해지는 거리. way.rs의 island_width와 같다.
 fn island(width: Option<f64>) -> f64 {
@@ -428,28 +446,14 @@ fn spread(stop: &TrackStop, away: f64) -> f64 {
 /// 앞에서 갈라져 나간다. OSM의 삼전은 급행 두 가닥이 곧고 각역 두 가닥이 양옆으로 벌어진다.
 /// 마곡나루, 가양, 선유도, 샛강, 동작은 OSM에 본선 두 가닥만 있어 같은 모양으로 추정했다.
 pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
+    if line.code == "Ke" {
+        let s = track.stops.iter().find(|s| line.stops[s.i].code == "A07");
+        return s.and_then(|s| geomam(d - s.d, 1)).unwrap_or(0.);
+    }
     let near = track.stops.iter().min_by(|a, b| js::abs(a.d - d).total_cmp(&js::abs(b.d - d)));
     let Some(s) = near.filter(|s| s.siding.is_some()) else { return 0. };
     -nine_loop(&line.stops[s.i].code, s) * spread(s, js::abs(d - s.d) - half(s)) * track.opposite.unwrap_or(1.)
 }
-/// 검암 일반열차의 선로에서 바깥 본선까지. 하행 쪽으로 간 거리와 OSM에서 잰 간격이다
-/// (하행 본선 24~25 m마다). 상행 쪽도 0.2 m 안에서 같다.
-const GEOMAM_MAIN: [[f64; 2]; 14] = [
-    [-362., 0.],
-    [-325., 2.],
-    [-300., 3.8],
-    [-250., 7.5],
-    [-225., 9.2],
-    [-200., 10.3],
-    [-150., 10.9],
-    [-50., 11.8],
-    [0., 12.2],
-    [125., 12.2],
-    [150., 11.4],
-    [175., 9.9],
-    [300., 0.6],
-    [318., 0.],
-];
 /// 반대쪽 대피선까지의 거리. 자료가 없으면 좌우 대칭인 `own`이다.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
     let s = c.nearest(d);
@@ -479,8 +483,7 @@ pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
         let beside = s.stop.code == "456" && apart(c, s, s.d + side);
         return if beside { own } else { s.d + side * (loops.end(side * c.dir) - side * c.dir * shift) };
     }
-    let [from, to] = [GEOMAM_MAIN[0][0], GEOMAM_MAIN[GEOMAM_MAIN.len() - 1][0]];
-    if s.stop.code == "A07" { s.d + side * if side * c.dir < 0. { -from } else { to } } else { own }
+    own
 }
 /// 대피선까지의 거리.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
@@ -496,12 +499,6 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     // 곧고, 그 뒤는 구내(hanyang_yard.rs)와 옆 계통의 선로가 잇는다.
     if s.stop.name == "한대앞" && d != s.d && apart(c, s, d) {
         return if js::abs(d - s.d) < HANYANG_END { siding_at(c, s.d) } else { 0. };
-    }
-    // 검암의 바깥 선로는 곧고, 일반열차의 선로가 거기로 다가간다.
-    if s.stop.code == "A07" && d != s.d {
-        // 역 모형의 폭이 OSM보다 좁아, 승강장 옆에서는 곧게 두고 그 폭보다 좁아지는 곳부터 자료를 따른다.
-        let hall = siding_at(c, s.d);
-        return js::sign(hall) * js::min(js::abs(hall), curve(&GEOMAM_MAIN, (d - s.d) * c.dir));
     }
     let side = if s.siding.as_deref() == Some("outer") { 1. } else { -1. };
     // 지하역은 OSM의 자리가 흐려서 섬의 너비를 바꾸지 않는다.
@@ -569,9 +566,25 @@ mod tests {
             }
         }
     }
+    /// 검암의 바깥 본선은 갈라지는 곳에서도 꺾이지 않는다. 지도의 본선도 2도 굽는 계양 쪽 370 m가 가장 급하다.
     #[test]
-    fn the_main_line_at_geomam_eases_in() {
-        assert_eq!([-400., 0., 330.].map(|d| curve(&GEOMAM_MAIN, d)), [0., 12.2, 0.]);
-        assert!((-362..318).all(|d| (0. ..12.5).contains(&curve(&GEOMAM_MAIN, d as f64))));
+    fn the_main_line_at_geomam_runs_straight() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let [c, _] = db.trunk("Ke");
+        let s = c.stations.iter().find(|s| s.stop.code == "A07").unwrap();
+        for up in [false, true] {
+            let points: Vec<_> = (-30..34)
+                .map(|k| {
+                    let d = s.d + k as f64 * 15.;
+                    let x = if up { far_siding_at(&c, d) } else { siding_at(&c, d) };
+                    c.place(d, x * c.layout_sign(d), 0.)
+                })
+                .collect();
+            let heads: Vec<f64> = points.windows(2).map(|w| (w[1].z - w[0].z).atan2(w[1].x - w[0].x)).collect();
+            let most = heads.windows(2).map(|w| ((w[1] - w[0] + 9. * std::f64::consts::PI) % (2. * std::f64::consts::PI) - std::f64::consts::PI).abs() / 15.).fold(0., f64::max);
+            println!("검암 {}: 가장 급한 곳 R {:.0} m", if up { "상행 본선" } else { "하행 본선" }, 1. / most);
+            assert!(most < 1. / 1000., "{most}");
+        }
     }
 }

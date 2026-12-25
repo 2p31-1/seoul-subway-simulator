@@ -20,6 +20,8 @@ STATIONS = {
     'Kd': ['K232', 'K233', 'K237', 'K241', 'K246', 'K249', 'K258', 'K260', 'K262', 'K264', 'K267'],
     'Ke': ['A04', 'A072'],
 }
+# 지도가 뒤쪽 분기기를 11.6도의 곧은 선 하나로 그린 역. 앞쪽에서 잰 모양을 뒤집어 쓴다.
+MIRRORED = {'A04'}
 rails, network, target = sys.argv[1:]
 data = json.load(open(rails))
 nodes = {str(k): v for k, v in (data['nodes'] if isinstance(data['nodes'], list) else data['nodes'].items())}
@@ -131,6 +133,12 @@ for key, codes in STATIONS.items():
         rows = [joined(a or b, b, start, len(ts)) for a, b in (own, own[::-1])]
         # 지도의 꺾인 점을 분기기가 지나는 곡선으로.
         rows = [smooth(row, 1.2) for row in rows]
+        if code in MIRRORED:
+            hall = start + 7
+            for row in rows:
+                scale = row[hall] / row[start - 7]
+                for k in range(hall + 1, len(row)):
+                    row[k] = row[2 * start - k] * scale
         text.append(f'@ {code}')
         used = [k for k in range(len(ts)) if max(r[k] for r in rows) > 0.005]
         # 재는 구간 안에서 본선에 닿지 않는 쪽은 끝까지 적는다(한대앞의 상록수 쪽).

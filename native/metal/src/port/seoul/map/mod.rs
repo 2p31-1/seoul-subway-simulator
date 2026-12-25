@@ -108,7 +108,7 @@ pub fn set_back(line: &Line, i: usize) -> f64 {
 /// 열차가 통과선에서 벗어나 승강장 쪽 대피선으로 옮겨 가는 거리. 진행 방향의 오른쪽이 +다.
 /// 거리 `d`와 점열은 곧게 나가는 통과선의 것이다.
 pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
-    if line.code == "K9" && line.shared { south::aside(line, track, half, d) } else { 0. }
+    if matches!(&*line.code, "K9" | "Ke") && line.shared { south::aside(line, track, half, d) } else { 0. }
 }
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     match c.line.code.as_str() {
