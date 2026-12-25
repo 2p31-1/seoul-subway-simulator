@@ -772,6 +772,8 @@
 {"id": "l1f-144-sw", "route": "K1", "station": "오류동", "dir": 1, "view": "free", "world": [-11846, 17.1, 8026, -11808, 21, 8001], "fov": 74, "tags": ["station-front"], "note": "오류동 남서쪽(1410)"},
 {"id": "l1f-144-air", "route": "K1", "station": "오류동", "dir": 1, "view": "free", "world": [-11845, 58, 8045, -11799, 22, 7985], "fov": 60, "tags": ["station-front"], "note": "오류동 남쪽 위에서(19548)"},
 {"id": "l1f-144-n", "route": "K1", "station": "오류동", "dir": 1, "view": "free", "world": [-11862, 55, 7862, -11815, 22, 7918], "fov": 62, "tags": ["station-front"], "note": "오류동 북쪽 계단과 복도(1067)"},
+{"id": "l1f-118-3", "route": "K1", "station": "월계", "dir": 1, "view": "free", "world": [7133.2, 27.4, -7281, 7139, 30.3, -7300], "fov": 76, "tags": ["station-front"], "note": "월계 3번 출구(20242, 27044)"},
+{"id": "l1f-118-air", "route": "K1", "station": "월계", "dir": 1, "view": "free", "world": [7105, 58, -7275, 7143, 33, -7325], "fov": 60, "tags": ["station-front"], "note": "월계 남쪽 육교와 3번 출구 계단을 위에서"},
 {"id": "l1f-p154-e", "route": "K1S", "station": "화서", "dir": 1, "view": "free", "world": [1062, 44.3, 31176, 1016, 49, 31195], "fov": 80, "tags": ["station-front"], "note": "화서 길 건너에서 본 초록 터널 계단(28980, 24950)"},
 {"id": "l1f-p154-1", "route": "K1S", "station": "화서", "dir": 1, "view": "free", "world": [993.8, 44.3, 31153.2, 999.5, 46.2, 31165], "fov": 70, "tags": ["station-front"], "note": "화서 1번 출구(46456)"},
 {"id": "l1f-111-5", "route": "K1", "station": "회룡", "dir": 1, "view": "free", "world": [6146.5, 45.2, -17405.6, 6133.5, 48.6, -17409.1], "fov": 70, "tags": ["station-front"], "note": "회룡 5번 출구(24369)"},
