@@ -3982,6 +3982,7 @@
 {"id": "sn-tr-k110-450", "view": "free", "tags": ["free", "study-north"], "headlight": false, "route": "Kc", "station": "용산", "dir": 1, "spot": [450, 0, 2.6], "yaw": 90, "fov": 62, "note": "철망 뒤 소나무와 하늘색 긴 벽"},
 {"id": "sn-tr-k110-1400", "view": "free", "tags": ["free", "study-north"], "headlight": false, "route": "Kc", "station": "용산", "dir": 1, "spot": [1400, 0, 2.6], "yaw": 90, "fov": 62, "note": "덤불"},
 {"id": "sn-tr-k111-279", "view": "free", "tags": ["free", "study-north"], "headlight": false, "route": "Kc", "station": "이촌", "dir": 1, "spot": [279, 0, 2.6], "yaw": 90, "fov": 62, "note": "덤불 뒤 투명 판과 덩굴 방음벽"},
+{"id": "sn-tr-k112-stones", "view": "free", "tags": ["free", "study-north"], "headlight": false, "route": "Kc", "station": "서빙고", "dir": 1, "spot": [-522, 0, 2.6], "yaw": 80, "fov": 62, "note": "떨어진 두 무더기의 돌 축대, 화면 59661"},
 {"id": "sn-tr-k112-475", "view": "free", "tags": ["free", "study-north"], "headlight": false, "route": "Kc", "station": "서빙고", "dir": 1, "spot": [475, 0, 2.6], "yaw": 90, "fov": 62, "note": "빽빽한 덤불과 도로 고가"},
 {"id": "sn-tr-k113-360", "view": "free", "tags": ["free", "study-north"], "headlight": false, "route": "Kc", "station": "한남", "dir": 1, "spot": [360, 0, 2.6], "yaw": 90, "fov": 62, "note": "덩굴 울타리"},
 {"id": "sn-tr-k113-595", "view": "free", "tags": ["free", "study-north"], "headlight": false, "route": "Kc", "station": "한남", "dir": 1, "spot": [595, 0, 2.6], "yaw": 90, "fov": 62, "note": "두 줄 난간과 덤불"},
