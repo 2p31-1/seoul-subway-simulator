@@ -2,9 +2,11 @@
 use super::geometry::{Batch, P, ProfilePoint, Sweep, random};
 use super::seoul_facades::tree;
 use super::verge::{Barrier, FOLIAGE, Place, VergeLand, barrier, verge_land};
+use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
 use crate::material::Mat;
+use crate::seoul::map::l1::open_roads;
 use crate::seoul::line1_lineside::{GROVES, House, LINESIDE, LowHall, SHEDS};
 use std::sync::{Arc, Mutex};
 
@@ -93,6 +95,17 @@ fn coarse_line(c: &Course) -> Vec<[f64; 3]> {
     };
     js::through(0., c.length, 40.).map(at).collect()
 }
+/// Where a wall mapped at `x` stands clear of the trains on every road of the line: a little
+/// further out if its mapped line brushes one, and nowhere if it runs onto the rails.
+fn off_the_roads(c: &Course, d: f64, x: f64) -> Option<f64> {
+    const CLEAR: f64 = 1.95;
+    let roads = open_roads(c, d).into_iter().flatten().filter(|[_, up]| js::abs(*up) < 4.).map(|[r, _]| r);
+    let roads: Vec<f64> = roads.chain([0., gap_at(c, d)]).collect();
+    let close = |x: f64| roads.iter().copied().filter(|r| js::abs(x - r) < CLEAR - 1e-6).reduce(|p, q| if js::abs(x - q) < js::abs(x - p) { q } else { p });
+    let Some(road) = close(x) else { return Some(x) };
+    let out = road + if x < road { -CLEAR } else { CLEAR };
+    (js::abs(out - x) < 0.8 && close(out).is_none()).then_some(out)
+}
 fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
     let mut walls = vec![];
     let coarse = coarse_line(c);
@@ -127,6 +140,10 @@ fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
                 let (x, z) = (a + (u - a) * j / n, b + (v - b) * j / n);
                 // Streets pass through the line of the wall.
                 let Some([d, right, y]) = locate(c, &coarse, x, z).filter(|p| !c.tunnel(p[0]) && !blocked(x, z)) else {
+                    flush(&mut pins);
+                    continue;
+                };
+                let Some(right) = off_the_roads(c, d, right) else {
                     flush(&mut pins);
                     continue;
                 };
