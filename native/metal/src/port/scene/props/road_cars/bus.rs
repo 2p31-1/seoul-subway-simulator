@@ -653,7 +653,9 @@ mod tests {
                 let mut ring = Vec::new();
                 let mut caps = [0; 3];
                 let mut doors = 0;
-                for q in mesh.vertices.chunks_exact(4) {
+                // Panels share vertices, two triangles for each.
+                for t in mesh.indices.chunks_exact(6) {
+                    let q = [t[0], t[1], t[2], t[5]].map(|i| mesh.vertices[i as usize]);
                     let (low, high) = (BASE - 0.006, c.eave);
                     if q[..2].iter().all(|v| at(v.p().y, low)) && q[2..].iter().all(|v| at(v.p().y, high)) {
                         assert!(q.iter().all(|v| v.n().x * v.p().x + v.n().z * v.p().z > 0.9));
