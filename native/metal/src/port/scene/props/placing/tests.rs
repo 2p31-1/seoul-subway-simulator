@@ -230,14 +230,14 @@ fn korail_platforms_carry_what_the_table_says() {
     let net = seoul_network(&db);
     let kit = Surfaces::open();
     let mut missing = vec![];
-    for line in ["Kc", "Kf", "Kd", "K1", "K1S"] {
+    for line in ["Kc", "Kf", "Kd", "K1", "K1S", "K4"] {
         for dir in [1., -1.] {
             let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
             let (plan, tracks) = departure(&db, line, start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             for st in &c.stations {
                 let code = st.stop.code.as_str();
-                let gate = line == "Kc" && matches!(code, "K114" | "K119" | "K124" | "K126");
+                let gate = matches!((line, code), ("Kc", "K114" | "K119" | "K124" | "K126") | ("K1" | "K1S", "114" | "120"));
                 let fit = fit(line, code);
                 let walled = walled(line, code);
                 if fit.is_none() && !gate && !walled && vending(line, code).is_none() {
@@ -247,7 +247,7 @@ fn korail_platforms_carry_what_the_table_says() {
                 drop(Station::new(&c, &kit, st, &net));
                 let got = PLACED.with_borrow(Vec::clone);
                 let count = |name: &str| got.iter().filter(|p| p.0 == name).count();
-                println!("{line} {dir:+} {code} {}: {:?}", st.stop.name, ["phone", "hydrant", "bottle", "basket", "camera", "gate", "vending"].map(|n| (n, count(n))));
+                println!("{line} {dir:+} {code} {}: {:?}", st.stop.name, ["phone", "hydrant", "bottle", "basket", "camera", "gate", "vending", "shop", "stop", "steps"].map(|n| (n, count(n))));
                 let fit = fit.unwrap_or_default();
                 for (name, want) in [
                     ("phone", fit.phones.len()),
@@ -256,6 +256,9 @@ fn korail_platforms_carry_what_the_table_says() {
                     ("basket", fit.baskets.len() + usize::from(walled)),
                     ("camera", usize::from(fit.cameras)),
                     ("gate", usize::from(gate)),
+                    ("shop", usize::from(matches!(code, "K111" | "K118" | "140"))),
+                    ("stop", fit.stops.len()),
+                    ("steps", usize::from(code == "159")),
                     ("vending", usize::from(vending(line, code).is_some())),
                 ] {
                     if count(name) < want {

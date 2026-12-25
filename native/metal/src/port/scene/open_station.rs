@@ -1981,6 +1981,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let bays = js::ceil((z - a) / 7.3);
         let pitch = (z - a) / bays;
         let mut vended = false;
+        let mut shopped = false;
         let mut roomed = false;
         let key = station_key(&c.line.code, &st.stop.code);
         let stripes = post_stripes(key.0, key.1);
@@ -2335,6 +2336,14 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
             if fence != 0. && i == 3. {
                 fittings::wall_basket(b, &st.stop.code, mid + 1.7, if fence < 0. { left } else { right }, fence, f);
+            }
+            // One bay for the shop, the next free one for the machines.
+            if !shopped && i % 6. == 5. && js::abs(mid - access) > 13. && w > 5. {
+                let x = if fence != 0. { center + fence * (w / 2. - 1.25) } else { center };
+                shopped = fittings::shop_at(b, &st.stop.code, mid, x, f);
+                if shopped {
+                    continue;
+                }
             }
             if !vended && i % 6. == 5. && js::abs(mid - access) > 13. {
                 let (x, way) = if fence != 0. { (center + fence * (w / 2. - 0.75), -fence) } else { (center, side) };
