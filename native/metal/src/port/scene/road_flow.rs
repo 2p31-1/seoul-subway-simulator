@@ -382,27 +382,44 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
             gate -= 1;
         }
         // 이미 지난 정지선 가운데 아직 비우지 못한 교차로.
+        let mut held = false;
         for g in gates[..gate].iter().rev().take(3) {
             if g.junction.is_some() && driver.s - driver.half < g.clear {
                 then[g.place].inside[g.axis] += 1;
+                held = true;
             }
         }
         let gap = ahead.map_or(f64::INFINITY, |(s, _, half)| s - half - front - GAP);
         let mut limit = f64::INFINITY;
         if let Some(next) = gates.get(gate) {
             let d = next.stop - front;
-            let need = next.clear + 2. * driver.half + 2.;
+            // 교차로가 바짝 이어지면 그 사이에 설 자리가 없다. 모두 지나갈 수 있을 때 첫 교차로에 들어간다.
+            let mut end = next.clear;
+            let mut chain = 0;
+            while let Some(g) = gates.get(gate + 1 + chain).filter(|g| next.junction.is_some() && chain < 3 && g.stop < end + 2. * driver.half + 0.5) {
+                end = js::max(end, g.clear);
+                chain += 1;
+            }
+            let need = end + 2. * driver.half + 2.;
             // Clear the whole crosswalk before entering a blocked junction.
             let blocked = rest < need || ahead.is_some_and(|(s, v, half)| s - half < need && v < 3.);
-            let light = next.aspect(time, shut);
             // 지나가는 차가 남아 있으면 초록이어도 기다린다. 이미 달려오던 차는 멈출 수 있을 때만.
             let halt = d >= driver.v * driver.v / 7.6;
-            let crossed = match next.watch {
-                Watch::Road(Rule::Signal) => halt && d < 25. && !free(next),
-                Watch::Road(Rule::Yield) => !free(next) || now[next.place].coming[0],
-                _ => false,
+            let shuts = |g: &Gate, d: f64| {
+                let light = g.aspect(time, shut);
+                let crossed = match g.watch {
+                    Watch::Road(Rule::Signal) => halt && d < 25. && !free(g),
+                    // 앞 교차로에 꼬리가 남은 차는 달려오는 차를 기다리느라 그 안에 서지 않는다.
+                    Watch::Road(Rule::Yield) => !free(g) || !held && now[g.place].coming[0],
+                    _ => false,
+                };
+                crossed || light == Aspect::Red || light == Aspect::Amber && halt
             };
-            if blocked || crossed || light == Aspect::Red || light == Aspect::Amber && halt {
+            // 두 신호의 축이 다르면 함께 초록인 때가 없다. 그때는 첫 신호만 본다.
+            let signal = |g: &Gate| g.watch == Watch::Road(Rule::Signal);
+            let apart = |g: &Gate| signal(g) && signal(next) && g.axis() != next.axis();
+            let beyond = halt && gates[gate + 1..][..chain].iter().any(|g| !apart(g) && shuts(g, d));
+            if blocked || beyond || shuts(next, d) {
                 limit = js::max(0., d);
             }
             if next.watch == Watch::Road(Rule::Major) && limit == f64::INFINITY && d < speed * 4.5 + 8. {
@@ -576,3 +593,31 @@ impl RoadFlow {
 }
 /// 신호 한 바퀴의 절반쯤.
 const WARM: f64 = 41.;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::road_traffic::{RoadSpan, lanes};
+
+    #[test]
+    fn nobody_waits_between_two_close_junctions() {
+        let span = RoadSpan { x: 0., z: 0., dx: 1., dz: 0., length: 260., a: 0., b: 0., width: 3.5, forward: 1., back: 0., freeway: false, salt: 5., offset: 0., entry: 0., exit: 0. };
+        let gate = |stop: f64, rule: Rule, id: u64| LaneGate { stop, clear: stop + 12., rule, axis: 0, junction: Some(id), site: None };
+        let mut road = lanes(&span);
+        assert_eq!(road.len(), 1);
+        road[0].gates = vec![gate(100., Rule::Major, 1), gate(114., Rule::Signal, 2)];
+        let road: Vec<Lane> = road.into_iter().map(Arc::new).collect();
+        let mut flow = RoadFlow::default();
+        let (mut still, mut longest, mut through, mut waited) = (0, 0, 0, 0);
+        for step in 0..4 * CYCLE as usize * 10 {
+            flow.update(&road, 100. + step as f64 * 0.1, step == 0, &[]);
+            still = if flow.inside().any(|(id, _, v, _)| id == 1 && v < 0.05) { still + 1 } else { 0 };
+            longest = longest.max(still);
+            through += usize::from(flow.vehicles().any(|v| v.t * 260. > 140.));
+            waited += usize::from(flow.vehicles().any(|v| (85. ..100.).contains(&(v.t * 260.)) && v.braking));
+        }
+        assert!(longest < 20, "{longest}");
+        // 길이 막히지도, 신호를 지나치지도 않는다.
+        assert!(through > 300 && waited > 300, "{through} {waited}");
+    }
+}
