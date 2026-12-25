@@ -73,7 +73,7 @@ use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
 use super::twin_bore::{in_twin_bore, twin_bores};
-use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge};
+use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, mast_behind, scrub, trim_grass, verge};
 use super::wayside::{Lamps, road_axes, wayside};
 use super::yard_joins::{draw_joins, join_openings};
 use super::wide_yards::{near_road, wide_spread, wide_yards};
@@ -1976,6 +1976,12 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 } else {
                     hi = if level { far + 2.41 } else { js::min(hi, leg) };
                 }
+            }
+            if let Some(x) = mast_behind(c, d, -1.) {
+                lo = x;
+            }
+            if let Some(x) = mast_behind(c, d, 1.) {
+                hi = x;
             }
             support(b, d, &rails, lo, hi);
         });
