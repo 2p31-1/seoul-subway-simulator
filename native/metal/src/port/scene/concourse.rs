@@ -718,6 +718,26 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
             }
             // Mokdong: its benches stand clear of the columns, see k5_west.rs. 35237, 30272.
             ("K5", "520") => paint.bench = false,
+            // Songjeong: plain granite. The yellow is the tactile path. 29842, 29843, 35014.
+            ("K5", "513") => paint.pattern = Pattern::Plain,
+            // Yangpyeong: the pale blue tiles of the platform. 25291, 29825, 35004.
+            ("K5", "522") => paint.shades.wall = Some(0xc9d3d3),
+            // Gongdeok: pale lemon tiles. 24297, 24298.
+            ("K5", "529") => paint.shades.wall = Some(0xe2dfb4),
+            // Gunja: mint tiles, plain grey granite. 25986 and 21397, 21398.
+            ("K5", "544") => {
+                paint.pattern = Pattern::Plain;
+                paint.shades.wall = Some(0xbdd0cb);
+            }
+            // Achasan: brown slabs in the grey floor. 29668, 34909, 34910, 34912.
+            ("K5", "545") => {
+                paint.pattern = Pattern::Blocks;
+                paint.shades.inlay = Some(0xa58b78);
+            }
+            // Gubeundari: cream tiles. 30409, 32638, 35318.
+            ("K5", "550") => paint.shades.wall = Some(0xdcdcc4),
+            // Itaewon: thin grey bands. The yellow is the tactile path. 26817, 30320.
+            ("K6", "630") => paint.shades.inlay = Some(0x7d7a76),
             // Gil-dong: round white columns in steel up to a man's height. 18885, 19874, 30413.
             ("K5", "549") => {
                 paint.column = Some(Column::Round);
