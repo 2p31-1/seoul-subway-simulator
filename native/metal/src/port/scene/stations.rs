@@ -270,6 +270,8 @@ pub mod k8_survey;
 pub mod k9_survey;
 pub mod k9_west;
 pub mod k9_centre;
+pub mod k9_east;
+pub mod k9_end;
 pub mod k8_end;
 pub mod k8_south;
 pub mod k7_survey;

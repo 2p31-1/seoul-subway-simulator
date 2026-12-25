@@ -447,7 +447,8 @@ pub fn nine_station(
             }
             // One cabinet to a wall, at a name board clear of benches and machines.
             let relief_at = match code as u32 {
-                928 => Some((-9., 0.)),
+                // Eonju has them too: photo 36510.
+                926 | 928 => Some((-9., 0.)),
                 // At VHS Medical Center it stands to the left of the name.
                 938 => Some((27., -1.75)),
                 _ => None,
@@ -1402,7 +1403,9 @@ pub fn nine_station(
         } else {
             let (d, wall) = (mid - bay * 28.2, at(width - 0.03));
             machines(b, &st.stop.code, d, wall, -s, f, bay);
-            if [926., 927., 930.].contains(&code) {
+            // 39212.
+            let zone = !WEB_LOOK && code == 928.;
+            if zone || [926., 927., 930.].contains(&code) {
                 safety_zone(b, d, wall, -s, f, code != 927.);
             }
         }

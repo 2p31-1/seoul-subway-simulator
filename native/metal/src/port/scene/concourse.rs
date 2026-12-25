@@ -2855,6 +2855,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k9_survey::hall(b, id, &above);
     super::stations::k9_west::hall(b, id, &above);
     super::stations::k9_centre::hall(b, id, &above);
+    super::stations::k9_east::hall(b, id, &above);
+    super::stations::k9_end::hall(b, id, &above);
     super::stations::k8_survey::hall(b, id, &above);
     super::stations::k8_end::hall(b, id, &above);
     super::stations::k8_south::hall(b, id, &above);
@@ -3275,6 +3277,8 @@ fn columns(
     let middle = crown.as_ref().filter(|(kind, _)| matches!(kind, Crown::Halo | Crown::Drop)).map(|c| &c.1);
     let mut posts = vec![];
     let nine = b.course.line.code.starts_with("K9");
+    // Samjeon: square ones with round corners (30189, 32322, 33791, 39178).
+    let soft = !WEB_LOOK && nine && id == "931";
     if paint.column == Some(Column::None) || nine && nine_clear(id) {
         return posts;
     }
@@ -3329,7 +3333,9 @@ fn columns(
                     continue;
                 }
                 let part = |key: Mat, at: f64, tall: f64, grow: f64, color: u32| {
-                    if eight {
+                    if soft {
+                        super::stations::k9_east::soft_shaft(b, key, [d, x], at, r + grow, tall, color);
+                    } else if eight {
                         b.octagon(key, d, x, at, r + grow, tall, color);
                     } else if round {
                         b.pole(key, d, x, at, r + grow, tall, color);
@@ -3361,7 +3367,7 @@ fn columns(
                     // Large panels over a metal foot, with open joints between them.
                     part(Mat::STEEL, y + 0.075, 0.15, 0.012, foot);
                     for at in [0.95, 1.75, 2.55].into_iter().filter(|_| !faced) {
-                        if round {
+                        if round && !soft {
                             b.hoop(Mat::BASE, d, x, y + at, r + 0.004, 0.014, 0x8c8f90);
                         } else {
                             part(Mat::BASE, y + at, 0.014, 0.004, 0x8c8f90);

@@ -21,6 +21,10 @@ const CLEAR: u32 = 0xc3d0d0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Hood {
+    /// Seokchon to VHS Medical Center, see k9_end.rs.
+    GlassBox,
+    /// Exits of Samjeon, see k9_east.rs.
+    Samjeon,
     /// Exits of Line 9, see k9_centre.rs.
     Nine,
     Vault,
@@ -54,6 +58,12 @@ pub enum Hood {
 }
 /// Roofs that replace the kit of the exit.
 pub fn own_hood(e: &Entrance) -> Option<Hood> {
+    if super::k9_end::own(e) {
+        return Some(Hood::GlassBox);
+    }
+    if super::k9_east::own(e) {
+        return Some(Hood::Samjeon);
+    }
     if super::k9_centre::own(e) {
         return Some(Hood::Nine);
     }
@@ -110,6 +120,8 @@ pub fn lining(e: &Entrance) -> u32 {
         return tiles;
     }
     match (e.station, e.exit) {
+        // Dunchon Oryun, blue-green panels (19169).
+        ("둔촌오륜", "2") if !crate::material::WEB_LOOK => 0x86a9ad,
         // Grey granite (31641, 31648, 32829, 31638).
         ("을지로입구", "2") | ("을지로3가", "12") | ("을지로4가", "5") | ("상왕십리", "") => 0xaaaaa7,
         // 1189, 1190
@@ -322,6 +334,8 @@ fn walls(e: &Entrance, s: &Site, stone: u32) {
 
 pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
     match kind {
+        Hood::GlassBox => super::k9_end::hood(b, e, s),
+        Hood::Samjeon => super::k9_east::hood(b, e, s),
         Hood::Nine => super::k9_centre::hood(b, e, s),
         Hood::Vault => vault(b, e, s),
         Hood::Survey => super::k7_survey::roof(b, e, s),

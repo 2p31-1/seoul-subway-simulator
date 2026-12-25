@@ -39,6 +39,7 @@ fn row(code: &str) -> &'static [Kind] {
         "921" if !WEB_LOOK => &[Air, Drinks, Water, Bin],
         "922" if !WEB_LOOK => &[Air],
         "924" if !WEB_LOOK => &[Water, Drinks],
+        "925" if !WEB_LOOK => &[Drinks, Coffee, Water, Air],
         _ => &[],
     }
 }
