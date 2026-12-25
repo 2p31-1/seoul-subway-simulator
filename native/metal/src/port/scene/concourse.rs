@@ -2156,10 +2156,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let rise = paint.rise.unwrap_or(0.);
     let edge = if rise > 0. { gate + 2.25 } else { a };
     let sky = if paint.atrium.is_some() { gate + 3.2 } else { z };
-    if let Some(high) = paint.atrium {
+    let dome = paint.atrium.map(|own| if jinjeop(code, id) { super::stations::survey_rest::dome(id, own, ROOM, hall.spare()) } else { own });
+    if let Some(high) = dome {
         if jinjeop(code, id) {
             skylight(b);
             tree_dome(b, &Room { left, right, a: sky, z, gate, y, top, lane }, DAYLIGHT, y + high);
+            super::stations::survey_rest::slots(b, [sky, z], [left, right], [top, y + high]);
         } else {
             atrium(b, hall, sky, high);
         }
@@ -2170,7 +2172,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     });
     let roof = |d: f64, x: f64| match &arc {
         Some(arc) if d < edge => arc(x),
-        _ if d > sky => y + paint.atrium.unwrap_or(ROOM) - 0.4,
+        _ if d > sky => y + dome.unwrap_or(ROOM) - 0.4,
         _ => top_at(d),
     };
     // Stout columns of these lines keep off the tactile path.

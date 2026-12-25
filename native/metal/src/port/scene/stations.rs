@@ -251,6 +251,7 @@ pub mod forecourts;
 pub mod house_parts;
 pub mod houses;
 pub mod mixed_brick;
+pub mod survey_rest;
 pub mod houses_east;
 pub mod houses_ilsan;
 pub mod houses_jungang;

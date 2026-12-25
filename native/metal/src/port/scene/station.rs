@@ -1426,6 +1426,7 @@ impl Core {
                     }
                 }
             }
+            super::stations::survey_rest::floor(b, &self.c.line.code, &st.stop.code, [a, z], down.map(|p| [p.from, p.to]), [left, right], f, st.d, &floor_light, fence);
             if let Some(pattern) = pattern.as_ref().filter(|_| self.finish.is_some()) {
                 // Keep the inlay off the stair openings.
                 let holes = if !self.outdoor || !below_concourse(st) || dangsan {

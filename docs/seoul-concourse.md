@@ -451,7 +451,7 @@
 | 압구정 336 | 분홍 띠 두 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222664008232) |
 | 잠원 338 | 갈색 띠 두 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222664065444) |
 | 남부터미널 341 | 큰 회색 마름모 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222726402820) |
-| 진접 405 | 세로로 짧은 검은 줄눈 | [사진](https://mediahub.seoul.go.kr/archives/2004060) |
+| 진접 405 | 세로로 짧은 검은 줄눈. 유리 천장은 땅 아래에 0.6 m를 남기는 데까지 올린다. 실제로는 벽이 약 10.5 m이고 유리가 길 위로 솟는다(23526, 34304, 34305, 37047, 문을 2.1 m로 본 추정) | [사진](https://mediahub.seoul.go.kr/archives/2004060) |
 | 오남 406 | 세로 빛줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222677708556) |
 | 미아 415 | 하늘색 관 네 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222719304012) |
 | 미아사거리 416 | 갈색 세로 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222719311731) |

@@ -414,8 +414,8 @@
 | K5 | 557 | 하남시청 | [천장·바닥·조명](https://commons.wikimedia.org/wiki/File:20210408_하남시청역_승강장.jpg) | [격자·벽](photo-audit/k58.md#L112) |
 | K5 | 558 | 하남검단산 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:20210327_하남검단산역_승강장.jpg) | [단면·기둥색](photo-audit/k58.md#L113) |
 | K5M | P549 | 둔촌동 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:Seoul-metro-P549-Dunchon-dong-station-platform-20180915-092648.jpg) | — |
-| K5M | P550 | 올림픽공원 | [천장·바닥·벽](https://commons.wikimedia.org/wiki/File:P550_Olympic_Park_Platform_line_5.jpg) | — |
-| K5M | P551 | 방이 | [천장·바닥·단면·기둥색·벽](https://commons.wikimedia.org/wiki/File:Seoul-metro-P551-Bangi-station-platform-20180915-100048.jpg) | [조명](photo-audit/k58.md#L121) |
+| K5M | P550 | 올림픽공원 | [천장·바닥·벽](https://commons.wikimedia.org/wiki/File:P550_Olympic_Park_Platform_line_5.jpg) | 통로의 가로 등(4731, 32619, 30394) |
+| K5M | P551 | 방이 | [천장·바닥·단면·기둥색·벽](https://commons.wikimedia.org/wiki/File:Seoul-metro-P551-Bangi-station-platform-20180915-100048.jpg) | 문 쪽 등열은 [조명](photo-audit/k58.md#L121), 통로의 가로 등은 사진 4730, 32615, 30391 |
 | K5M | P552 | 오금 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:Seoul-metro-P552-Ogeum-station-platform-20180915-101544.jpg) | — |
 | K5M | P553 | 개롱 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:Seoul-metro-P553-Gaerong-station-platform-20180915-103628.jpg) | — |
 | K5M | P554 | 거여 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20230401_거여역_승강장.jpg) | [벽](photo-audit/k58.md#L124) |
