@@ -3528,6 +3528,8 @@
 {"id": "map-k1s-dujeong-join-top", "route": "K1S", "dir": 1, "station": "두정", "offset": 1060, "view": "drone", "time": "12:00", "tags": ["map"], "note": "같은 곳을 위에서"},
 {"id": "map-k1s-seoul-south-fast", "route": "K1S", "dir": 1, "station": "서울역", "offset": 560, "view": "front", "service": "18:25", "time": "12:00", "tags": ["map"], "note": "서울 급행에서 본 서울역 남쪽, 옆의 상행 선로"},
 {"id": "map-k1s-seoul-south-fast-top", "route": "K1S", "dir": 1, "station": "서울역", "offset": 680, "view": "drone", "service": "18:25", "time": "12:00", "tags": ["map"], "note": "같은 곳을 위에서"},
+{"id": "map-k1-daebang-under-n", "route": "K1", "dir": 1, "station": "대방", "offset": -250, "view": "free", "world": [-4240, 52, 5900, -4400, 20, 5830], "fov": 60, "time": "12:00", "tags": ["map"], "note": "대방 북쪽, 경부 본선이 완행 밑으로 들어가는 자리. 완행 장면"},
+{"id": "map-k1-daebang-under-s", "route": "K1", "dir": 1, "station": "대방", "offset": 0, "view": "free", "world": [-4680, 52, 5960, -4540, 20, 5868], "fov": 60, "time": "12:00", "tags": ["map"], "note": "대방 앞, 경부 본선이 지하차도에서 나오는 자리. 완행 장면"},
 {"id": "map-k1d-third-top", "route": "K1D", "dir": 1, "station": "병점", "offset": 210, "view": "drone", "time": "12:00", "tags": ["map"], "note": "같은 곳을 위에서"},
 {"id": "map-k1d-third-near-u", "route": "K1D", "dir": -1, "station": "서동탄", "offset": 1880, "view": "front", "time": "12:00", "tags": ["map"], "note": "병점 남쪽 205 m 바로 앞, 상행에서 본 셋째 선로"},
 {"id": "map-k1d-third-near-top", "route": "K1D", "dir": -1, "station": "서동탄", "offset": 2000, "view": "drone", "time": "12:00", "tags": ["map"], "note": "같은 곳을 상행 장면에서 위로"},
