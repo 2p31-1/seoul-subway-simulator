@@ -49,6 +49,12 @@ pub fn sunk(c: &Course, d: f64, x: f64) -> bool {
     let p = c.place(d, x * c.layout_sign(d), 0.);
     along(k, stop, p.x, p.z).is_some()
 }
+/// `x`에 있는 선로가 굴 안의 상행인가. 어느 쪽의 장면에서든 묻는다.
+pub fn bored(c: &Course, d: f64, x: f64) -> bool {
+    let Some((k, stop)) = branch(c) else { return false };
+    let p = c.place(d, x * c.layout_sign(d), 0.);
+    along(k, stop, p.x, p.z).is_some_and(|t| t > BORE[0] && t < BORE[1])
+}
 /// 병점에서 잰 거리와, 상행 선로에서 벗어난 거리.
 fn beside(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
     const MIDDLE: f64 = (DIVE[0] + DIVE[1]) / 2.;
