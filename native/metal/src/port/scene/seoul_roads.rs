@@ -699,7 +699,7 @@ impl Builder<'_> {
                 for [lo, hi] in paved {
                     let (lo, hi) = (js::max(lo, inner(entry)), js::min(hi, length - inner(exit)));
                     // 양쪽이 끊긴 짧은 조각은 보도로 보이지 않는다.
-                    if hi - lo < 0.03 || hi - lo < 2.5 && lo > 0.1 && hi < length - 0.1 || hi - lo < 2.5 && hi - lo < length * 0.4 {
+                    if hi - lo < 0.03 || hi - lo < 4. && lo > 0.1 && hi < length - 0.1 || hi - lo < 2.5 && hi - lo < length * 0.4 {
                         continue;
                     }
                     strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, lo, hi);
