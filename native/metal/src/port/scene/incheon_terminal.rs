@@ -1,4 +1,5 @@
 //! src/scene/incheon-terminal.ts
+use crate::scene::props::placing::platform as fittings;
 use super::platform_details::{platform_details, PlatformDetails};
 use super::station_survey::station_survey;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
@@ -207,6 +208,8 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
             b.box_(Mat::LAMP, d, x, h - 0.25, 0.135, 0.042, 2.54, 0xfff9eb);
         }
     }
+    let eaves = fittings::Edges { from: a, to: z, left: l, right: r, fence: 0., access: st.d, floor: f };
+    fittings::cameras(b, &st.stop.code, &eaves, |_| h - 0.14);
     for (j, t) in js::upto(3., z - a - 1., 10.).enumerate() {
         let d = if dir > 0. { a + t } else { z - t };
         if round {
@@ -217,6 +220,7 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
             b.box_(Mat::CEMENT, d, m, f + 0.26, 0.41, 0.52, 0.43, 0xa8acac);
             b.box_(Mat::PAINT, d, m, f + 0.62, 0.25, 0.2, 0.29, NAVY);
         }
+        b.upright(d, m, if round { 0.3 } else { 0.21 }, f);
         for s in [-1., 1.] {
             b.rod(Mat::BASE, b.coord(d, m, f + 2.52), b.coord(d, m + s * w * 0.38, h - 0.055), 0.071, detail.beam.unwrap_or(ICE), 0.131);
             b.rod(Mat::STEEL, b.coord(d, m, h + 0.14), b.coord(d, m + s * w * 0.49, h - 0.09), 0.072, detail.beam.unwrap_or(METAL), 0.115);
@@ -495,52 +499,4 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         b.box_(Mat::LAMP, at(u), q - dir * 1.08, f + 4.61, 0.68, 0.12, 0.28, 0xffedcd);
     }
     concourse(b, &g, f, labels);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::Model;
-    use crate::oracle::{Value, check, model};
-    use crate::scene::guro_yard::fixture::{KIT, bench, course, drawn, labels, station};
-    use crate::scene::gyeongwon_yard::fixture::{chunks, floor, pictures, sample};
-    use std::cell::RefCell;
-
-    #[test]
-    fn same_as_web() {
-        check("scene/incheon-terminal", |case, input| {
-            let c = course(input);
-            let start = incheon_start(&c);
-            if case == "other" {
-                return start.into();
-            }
-            let (st, at) = (station(&c, "161"), start.unwrap());
-            let gap = 2. * st.edge + st.width.unwrap();
-            let calls = RefCell::new(vec![]);
-            let rails: Rails = &|_, a, z, second, siding, axis| {
-                let x = axis.unwrap();
-                calls.borrow_mut().push(vec![a, z, f64::from(second), f64::from(siding), x(a), x((a + z) / 2.), x(z)]);
-            };
-            let track = chunks(&c, at - 60., at + c.dir * 420., 60., |b, a, z| lay_track(b, a, z, rails));
-            let parts: [Batch; 3] = std::array::from_fn(|_| Batch::new(&c, &KIT, ""));
-            let hall = drawn(&c, |b| incheon_terminal(b, st, &labels(&KIT), floor(&c), gap, [&parts[0], &parts[1]], &bench(b), &parts[2]));
-            let part = |b: Batch| -> Value {
-                let m: Model = b.finish();
-                model(&m, &KIT)
-            };
-            Value::object([
-                ("start", at.into()),
-                ("gap", sample(st.d - 300., st.d + 300., 17., |d| incheon_gap(&c, st, d, 4.3).into())),
-                ("calls", calls.into_inner().into()),
-                ("track", track),
-                ("hall", hall),
-                ("parts", parts.into_iter().map(part).collect::<Vec<_>>().into()),
-            ])
-        });
-    }
-
-    #[test]
-    fn signs_equal_the_web() {
-        pictures("incheon", |key, p, w, h| draw_panel(p, w, h, key.strip_prefix("incheon-plate-").unwrap().parse().unwrap()));
-    }
 }

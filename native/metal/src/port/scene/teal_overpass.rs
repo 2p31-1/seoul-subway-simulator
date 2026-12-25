@@ -12,7 +12,7 @@ use super::seoul_land::Land;
 use super::street_trees::Floor;
 use crate::geom::*;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::sync::{Arc, LazyLock};
 
 pub fn ring_road(road: &Road) -> bool {
@@ -20,7 +20,24 @@ pub fn ring_road(road: &Road) -> bool {
     freeway && (salt == 5008. || salt == 6687.) && x.min(u) >= -14760. && x.max(u) <= -13100. && z.min(v) >= -10670. && z.max(v) <= -4570.
 }
 pub fn teal_span(road: &Road) -> bool {
-    road.bridge && (ring_road(road) || west_span(road))
+    road.bridge && (ring_road(road) || west_span(road) || sindorim_span(road))
+}
+/// The viaducts beside Dorimcheon at Sindorim (12885-12893, 12958, 12964,
+/// 20443, 21223, 21224, 24256): a two way ramp, chain 5627, and the wide road
+/// next to it. Both cross the platforms on turquoise plate girders.
+fn sindorim_span(road: &Road) -> bool {
+    let &Road { x, z, u, v, salt, .. } = road;
+    !WEB_LOOK
+        && [5627., 7099., 7555., 7718., 8008.].contains(&salt)
+        && x.min(u) >= -7800.
+        && x.max(u) <= -7180.
+        && z.min(v) >= 5900.
+        && z.max(v) <= 7000.
+}
+/// Where the road passes Gyeongin-ro it carries blue panes that bend inwards
+/// (12885-12889). Which stretch has them is an estimate.
+fn screened(road: &Road) -> bool {
+    sindorim_span(road) && (road.salt == 8008. || road.salt == 7718.)
 }
 /// The same expressway between Baekseok and Daegok, some 570 m from Daegok.
 /// The video (1:27-1:30) shows a pale green girder over the end of the cutting.
@@ -63,7 +80,24 @@ pub fn teal_girders(
     for t in js::upto(4., length, 8.) {
         strip(0., -1.6, width * 0.88, 0.7, 0x2a6a5d, t - 0.09, t + 0.09);
     }
-    if length < 24. {
+    if screened(road) {
+        for s in [-1., 1.] {
+            let edge = s * (width / 2. - 0.12);
+            strip(edge, 1.65, 0.05, 1.5, 0x7fa9c6, lo, hi);
+            strip(edge - s * 0.2, 2.75, 0.05, 0.75, 0x8ab2cc, lo, hi);
+            strip(edge - s * 0.55, 3.28, 0.7, 0.05, 0x93b9d1, lo, hi);
+            for (inward, y) in [(0., 0.88), (0., 2.4), (0.2, 3.14), (0.9, 3.3)] {
+                strip(edge - s * inward, y, 0.1, 0.08, 0x8f9896, lo, hi);
+            }
+            for t in js::upto(1., length, 2.) {
+                strip(edge, 1.6, 0.14, 1.7, 0x8f9896, t - 0.05, t + 0.05);
+                strip(edge - s * 0.2, 2.78, 0.14, 0.75, 0x8f9896, t - 0.05, t + 0.05);
+                strip(edge - s * 0.55, 3.24, 0.75, 0.1, 0x8f9896, t - 0.05, t + 0.05);
+            }
+        }
+    }
+    // The bend of the ramp comes in short pieces.
+    if length < if sindorim_span(road) { 17.5 } else { 24. } {
         return;
     }
     let yaw = -js::atan2(u - x, v - s);

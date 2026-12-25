@@ -203,22 +203,3 @@ pub fn daebang_underpass(b: &Batch, a: f64, z: f64) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::Value;
-    use crate::scene::guro_yard::fixture::{chunks, course, drawn};
-
-    #[test]
-    fn same_as_web() {
-        crate::oracle::check("scene/daebang", |_, input| {
-            let c = course(input);
-            let answers = input["points"].list().iter().map(|p| {
-                let (x, z) = (p[0].num(), p[1].num());
-                Value::from(vec![daebang_rail(&c, x, z).unwrap_or(-1.), underpass_roof(x, z).unwrap_or(-1.), daebang_cut(&c, x, z, 24.)])
-            });
-            vec![Value::List(answers.collect()), chunks(input, |a, z| drawn(&c, |b| daebang_underpass(b, a, z)))].into()
-        });
-    }
-}

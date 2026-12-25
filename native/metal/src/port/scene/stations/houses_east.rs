@@ -2,7 +2,7 @@
 use super::house_parts::*;
 use super::pole_sign::pole_print;
 use crate::js::{self, PI};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::signs::Signs;
 
 // Stations at the eastern ends of the Gyeongui-Jungang and Gyeongchun Lines,
@@ -200,7 +200,8 @@ pub fn cheonmasan(site: &Site, labels: &Signs) {
     for i in js::range(1., line.len() as f64) {
         let [u, y] = line[(i - 1.) as usize];
         let [w, h] = line[i as usize];
-        let foot = if i == last { 6.6 } else { -0.6 };
+        // The app has a ground floor behind glass (gyeongchun_rooms.rs).
+        let foot = if i == last { 6.6 } else if WEB_LOOK { -0.6 } else { 4.3 };
         s.quad(
             shell,
             &[
@@ -237,7 +238,9 @@ pub fn cheonmasan(site: &Site, labels: &Signs) {
         for i in js::range(0., n) {
             let [u, y] = p[i as usize];
             let [w, h] = p[((i + 1.) % n) as usize];
-            s.quad(color, &[[cu, front + 0.05, cy], [u, front + 0.05, y], [w, front + 0.05, h], [cu, front + 0.05, cy]]);
+            if WEB_LOOK || cy > 4. {
+                s.quad(color, &[[cu, front + 0.05, cy], [u, front + 0.05, y], [w, front + 0.05, h], [cu, front + 0.05, cy]]);
+            }
             s.rod([u, front + 0.08, y], [w, front + 0.08, h], 0.09, 0x8d959e);
         }
     }
@@ -247,7 +250,11 @@ pub fn cheonmasan(site: &Site, labels: &Signs) {
     for i in js::range(0., 4.) {
         s.box_(Mat::STEEL, 4.6 + 2.7 * i, front + 0.1, 2., 0.07, 0.08, 3.4, 0xaab4b8);
     }
-    s.box_(Mat::RUBBER, -3., front + 0.06, 1.8, 9., 0.1, 3.6, 0x262c31);
+    if WEB_LOOK {
+        s.box_(Mat::RUBBER, -3., front + 0.06, 1.8, 9., 0.1, 3.6, 0x262c31);
+    } else {
+        super::gyeongchun_rooms::cheonmasan(site);
+    }
     for u in [-7.6, 1.6] {
         s.box_(Mat::PAINT, u, front + 0.4, 1.9, 1.9, 0.9, 4.2, 0xc22c2c);
     }

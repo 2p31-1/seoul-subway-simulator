@@ -630,7 +630,17 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 }
             }
             if row.wall_posts {
+                if !stair {
+                    b.upright(d, centre(d) + s * (far - 0.3), 0.1, f);
+                }
                 continue;
+            }
+            // The plain shafts are drawn, and used, in open_station.rs.
+            if !stair && row.lattice {
+                // One tube of the four.
+                b.upright(d + 0.42, x + s * 0.42, 0.085, f);
+            } else if !stair && (row.tubes || row.twin || row.mast) {
+                b.upright(d, x, if row.twin { 0.15 } else { 0.21 }, f);
             }
             if stair {
                 b.box_(Mat::PAINT, d, x, row.h, 3.2, 0.2, 0.22, paint);
@@ -973,9 +983,12 @@ const DRINKS: [u32; 9] = [0x7a3b22, 0xd9d3c2, 0x3f8a4e, 0xc33a30, 0x2d5f9e, 0xd9
 pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet: bool) {
     let count = paint.len() as f64;
     for (k, &color) in paint.iter().enumerate() {
+        // A bit above the colour marks a store cupboard anywhere in the row.
+        let store = cabinet && k == 0 || color >> 24 != 0;
+        let color = color & 0xffffff;
         let o = (k as f64 - if count > 2. { (count - 1.) / 2. } else { 0.5 }) * 1.24;
         b.box_(Mat::PAINT, d + o, x, f + 0.93, 0.78, 1.84, 1.14, color);
-        if cabinet && k == 0 {
+        if store {
             // A print over a plain door with a flush handle.
             b.box_(Mat::PAINT, d + o, x + s * 0.395, f + 1.42, 0.02, 0.5, 0.92, 0x8fa9b5);
             b.box_(Mat::STEEL, d + o, x + s * 0.392, f + 1.11, 0.02, 0.02, 1.1, 0x8a8f92);

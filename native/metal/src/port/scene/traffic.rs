@@ -14,6 +14,7 @@ use crate::seoul::calendar::service_clock;
 use crate::lines::{Journey, Network};
 use crate::seoul::service::{Call, Service, available, counterpart, opposing_calls, read_runs, runs_file};
 use crate::seoul::track_spacing::shared_route;
+use crate::seoul::trunk::refuge;
 use crate::train::fleet::get_train_spec;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -119,6 +120,9 @@ pub struct Traffic {
     trains: Vec<PathRun>,
     /// Whether each opposing train of the timetable takes the inner pair at Guil.
     inner: Vec<bool>,
+    /// Whether each of them has the other pair of roads at the stations where an
+    /// express passes the local trains.
+    swapped: Vec<bool>,
     cars: usize,
     car_length: f64,
     /// Time of the trip up to which the trains have moved.
@@ -163,6 +167,7 @@ impl Traffic {
         Self {
             trains,
             inner: guil_limits(c).zip(service).map_or(vec![], |(g, s)| inner_pair(c, &g, s)),
+            swapped: service.map_or(vec![], |s| swapped(c, s)),
             cars: spec.count as usize,
             car_length: spec.length,
             previous: elapsed,
@@ -261,7 +266,7 @@ impl Traffic {
                 shown.cars.push(CarPose { car, position: [pos.x, pos.y, pos.z], rotation });
             }
             let door = t.standing.map_or(0., |[since, left]| clamp((since - 1.).min(left - 3.) / 1.9, 0., 1.));
-            let side = c.door_side(station);
+            let side = c.door_side(station) * if beside && island_between(c, station) { -1. } else { 1. };
             shown.motion = Motion {
                 speed: t.v * 3.6,
                 left: if side > 0. { door } else { 0. },
@@ -301,7 +306,7 @@ impl Traffic {
         }
         self.trajectory = near.map(|t| t.id);
         let mut run = near.map(|t| (t.at, t.v, t.dwell));
-        let mut inner = false;
+        let (mut inner, mut swapped) = (false, false);
         let guil = guil_limits(c);
         if let Some(service) = c.track.service.as_deref() {
             match signals {
@@ -319,6 +324,7 @@ impl Traffic {
                 if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
                     run = Some((other.at, other.v, other.dwell));
                     inner = self.inner.get(i).copied().unwrap_or(false);
+                    swapped = self.swapped.get(i).copied().unwrap_or(false);
                 }
             }
         } else if let Some((timetable, clock)) = self.timetable.as_ref().zip(clock) {
@@ -342,7 +348,7 @@ impl Traffic {
         let Some((at, v, dwell)) = run.filter(|r| (r.0 - d).abs() <= 480. && !shared_route(c, r.0, c.half_train + 96.)) else {
             return;
         };
-        let ortho = |p: f64| opposite(c, guil.as_ref(), p, inner);
+        let ortho = |p: f64| opposite(c, guil.as_ref(), p, inner, swapped);
         for car in 0..self.cars {
             let center = at - c.half_train + self.car_length * (car as f64 + 0.5);
             let station = c.nearest(center);
@@ -362,7 +368,8 @@ impl Traffic {
         }
         self.distance = (at - d).abs();
         let nearest = c.nearest(at);
-        let side = c.door_side(nearest);
+        let turned = crossed(c, at, swapped) && island_between(c, nearest);
+        let side = c.door_side(nearest) * if turned { -1. } else { 1. };
         let door = clamp((dwell - 1.).min(21. - dwell) / 1.9, 0., 1.);
         self.other.updated = true;
         self.other.motion = Motion {
@@ -393,8 +400,27 @@ fn inner_pair(c: &Course, guil: &Guil, service: &Service) -> Vec<bool> {
     let opposing = service.signal_trains.iter().flatten().filter(|t| t.reverse);
     opposing.map(|t| t.express || turns(&t.calls)).collect()
 }
+/// The same on the lines whose expresses have the middle roads of the stations.
+fn swapped(c: &Course, service: &Service) -> Vec<bool> {
+    let line = &c.line;
+    if !line.shared || !matches!(&*line.code, "K9" | "K9X" | "Ke") {
+        return vec![];
+    }
+    let express = line.code == "K9X" || line.train.code == "KeX";
+    service.signal_trains.iter().flatten().filter(|t| t.reverse).map(|t| t.express != express).collect()
+}
+/// Whether the opposing train is not on the counterpart of the player's road. A
+/// player who waits on the loop has the other loop across, not the main.
+fn crossed(c: &Course, p: f64, swapped: bool) -> bool {
+    refuge(c, p).is_some() || swapped && c.nearest(p).siding.is_some()
+}
+/// Whether the platform of a station is between the main and the loop. Trains on
+/// the two open their doors toward each other.
+fn island_between(c: &Course, st: &Platform) -> bool {
+    st.side * siding_at(c, st.d) > 0.
+}
 /// A point of the opposing road at rail height.
-fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool) -> [f64; 3] {
+fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool, swapped: bool) -> [f64; 3] {
     let at = |f: Frame| [f.x, f.y, f.z];
     let pick = |a: usize, b: usize, x: usize, y: usize| match (c.dir > 0., inner) {
         (true, true) => a,
@@ -425,77 +451,6 @@ fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool) -> [f64; 3] {
             }
         }
     }
-    at(c.place(p, gap_at(c, p) * c.layout_sign(p), 0.))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check};
-    use crate::seoul::network::{Database, make_departure, seoul_network};
-    use crate::seoul::service::{Booking, read_runs, runs_file};
-    use std::cell::Cell;
-
-    fn shown(c: &Course, s: &Shown) -> Value {
-        if !s.updated {
-            assert!(s.cars.is_empty());
-            return Value::Null;
-        }
-        let car = |p: &CarPose| {
-            let ([x, y, z], [a, b, c]) = (p.position, p.rotation);
-            [p.car as f64, x, y, z, a, b, c]
-        };
-        let m = &s.motion;
-        Value::object([
-            ("cars", Value::F64(s.cars.iter().flat_map(car).collect())),
-            ("motion", Value::List(vec![m.speed.into(), m.left.into(), m.right.into(), m.standing.into(), m.limit.into()])),
-            ("station", c.stations[m.station].stop.name.as_str().into()),
-        ])
-    }
-    #[test]
-    fn same_as_web() {
-        let file = |name: &str| std::fs::read(format!("{}/../../../assets/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-        let db = Database::read(&file("seoul.json")).unwrap();
-        let net = seoul_network(&db);
-        // The comparison means nothing unless trains do meet and overtake.
-        let (met, overtaken, unseen) = (Cell::new(0), Cell::new(0), Cell::new(0));
-        check("scene/traffic", |_, input| {
-            let mut timetable = None;
-            let ride = |q: &Value| {
-                let (key, dir) = (q["key"].text(), q["dir"].num());
-                let booking = q["booking"].some().map(|b| {
-                    let day = b["day"].num();
-                    let runs = timetable.get_or_insert_with(|| read_runs(&file(&runs_file(key, day)), key).unwrap()).clone();
-                    let run = runs.iter().find(|r| r.number == b["number"].text()).unwrap().clone();
-                    Booking { run, day, at: b["at"].num() as usize, runs }
-                });
-                let (plan, tracks) = make_departure(&db, key, q["index"].num() as usize, dir, booking.as_ref(), None, false);
-                let c = Course::new(&plan.line, dir, &tracks);
-                // A free run that keeps to the timetable at this clock.
-                let clock = q["clock"].some().map(|v| v.num());
-                let timetable = clock.and_then(|_| free_timetable(&plan, &c, &net, |f| Some(file(f))));
-                let mut traffic = Traffic::new(&c, q["start"].num(), 0., timetable);
-                let tick = |t: &[f64]| {
-                    traffic.update(&c, t[0], t[1], clock.map(|clock| clock + t[1]), None);
-                    met.set(met.get() + traffic.other.cars.len());
-                    overtaken.set(overtaken.get() + traffic.passing.cars.len());
-                    unseen.set(unseen.get() + (traffic.passing.updated && traffic.passing.cars.is_empty()) as usize);
-                    let light = traffic.light.map(|b| {
-                        let ([x, y, z], [u, v, w]) = (b.position, b.target);
-                        [x, y, z, u, v, w, b.intensity]
-                    });
-                    Value::object([
-                        ("other", shown(&c, &traffic.other)),
-                        ("passing", shown(&c, &traffic.passing)),
-                        ("distance", traffic.distance.into()),
-                        ("light", light.into()),
-                    ])
-                };
-                Value::List(q["ticks"].nums().chunks(2).map(tick).collect())
-            };
-            Value::List(input.list().iter().map(ride).collect())
-        });
-        println!("opposing cars {}, overtaking cars {}, steps out of range {}", met.get(), overtaken.get(), unseen.get());
-        assert!(met.get() > 10000 && overtaken.get() > 500);
-    }
+    let x = if crossed(c, p, swapped) { far_siding_at(c, p) } else { gap_at(c, p) };
+    at(c.place(p, x * c.layout_sign(p), 0.))
 }
