@@ -6,6 +6,7 @@ pub mod around;
 pub mod audio;
 pub mod canvas;
 pub mod course;
+pub mod drive;
 pub mod game;
 pub mod geom;
 pub mod i18n;

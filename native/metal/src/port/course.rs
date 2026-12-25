@@ -105,6 +105,10 @@ pub struct Track {
     pub trunks: Vec<crate::seoul::trunk::On>,
     /// Lines that run beside this one on tracks of their own (scene/other_lines.rs).
     pub others: Option<Arc<crate::scene::other_lines::Others>>,
+    /// K1에만 있다. 구로에서 갈라져 나가는 경부선 완행과 서울 급행의 기준 선형(scene/guro_junction.rs).
+    pub fork: Option<Arc<crate::scene::other_lines::Others>>,
+    /// Lines that call at the stations of this reference course (scene/lane_station.rs).
+    pub guests: Vec<crate::scene::lane_station::Guests>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }
@@ -584,6 +588,10 @@ impl Course {
         let t = clamp((d + MARGIN) / STEP, 0., (rise.len() - 1) as f64);
         let i = (t as usize).min(rise.len() - 2);
         mix(rise[i], rise[i + 1], t - i as f64)
+    }
+    /// Whether the opposite road has levels of its own anywhere.
+    pub fn uneven(&self) -> bool {
+        self.track.lane.as_ref().map_or(self, |lane| &lane.course).track.rise.is_some()
     }
     /// Whether distances are not lengths along the rails.
     pub fn has_run(&self) -> bool {

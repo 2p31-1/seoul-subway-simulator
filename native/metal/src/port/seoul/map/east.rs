@@ -3,17 +3,82 @@
 //! 땅 위의 선로 간격은 OSM에서 잰 표(data/gyeongui-spread.txt)를 따른다. 대곡~강매에는
 //! 경의중앙선, 서해선, 서울역 계통의 여섯 선로가 나란하고, 세 계통이 모두 경의중앙선
 //! 하행에서 잰 같은 값으로 자리를 찾는다.
-use super::Shared;
+use super::{Shared, jungnang};
+use super::loops::Loops;
+use super::roads::Road;
 use super::spread::Spread;
 use crate::course::{Course, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::scene::way::{gap_at, siding_at};
+use crate::scene::way::{gap_at, island_width, siding_at};
+use crate::scene::turnout::platform_reach;
+use crate::seoul::network::Legs;
 
 /// 켠 계통. 한 줄에 하나.
-pub const MOVED: &[&str] = &[];
+pub const MOVED: &[&str] = &[
+    "Kc", //
+    "KcS",
+    "KcD",
+    "KcN",
+    "Kf",
+    "KfG",
+    "Ki",
+];
 /// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
-pub const ROADS: &[super::roads::Road] = &[];
+///
+/// 서울역 계통은 이 세 역에서 경의중앙선과 나란하다(OSM). 두 선을 따로 다듬으면 사이가 0.6 m까지
+/// 달라져, 함께 쓰는 섬식 승강장과 역사가 두 노선에서 어긋난다. 승강장 앞뒤 125 m까지 경의중앙선
+/// 하행에서 OSM의 평균 거리(한국항공대 16.1 m, 수색 27.35 m, 디지털미디어시티 16 m)만큼 떨어뜨리고,
+/// 235 m까지 제 선형으로 돌아온다.
+#[rustfmt::skip]
+pub const ROADS: &[Road] = &[
+    jungnang::road("Kc"),
+    jungnang::road("Kf"),
+    Road {
+        key: "KcS",
+        at: "한국항공대",
+        down: &[
+            [-9834.51, -4255.97], [-9820.79, -4241.42], [-9807.00, -4226.93], [-9793.18, -4212.46], [-9779.38, -4197.97],
+            [-9765.60, -4183.45], [-9751.84, -4168.90], [-9738.11, -4154.31], [-9724.40, -4139.70], [-9710.73, -4125.05],
+            [-9697.09, -4110.38], [-9683.48, -4095.68], [-9669.90, -4080.95], [-9656.35, -4066.19], [-9642.83, -4051.41],
+            [-9629.34, -4036.60], [-9615.89, -4021.75], [-9602.47, -4006.88], [-9589.08, -3991.99], [-9575.68, -3977.11],
+            [-9562.24, -3962.30], [-9548.74, -3947.56], [-9535.19, -3932.87], [-9521.69, -3918.16],
+        ],
+        up: &[],
+    },
+    Road {
+        key: "KcS",
+        at: "수색",
+        down: &[
+            [-7443.14, -1791.71], [-7427.66, -1779.04], [-7412.20, -1766.34], [-7396.79, -1753.58], [-7381.41, -1740.77],
+            [-7366.08, -1727.92], [-7350.77, -1715.02], [-7335.49, -1702.10], [-7320.21, -1689.17], [-7304.94, -1676.24],
+            [-7289.67, -1663.30], [-7274.41, -1650.36], [-7259.16, -1637.42], [-7243.91, -1624.47], [-7228.66, -1611.53],
+            [-7213.42, -1598.59], [-7198.17, -1585.65], [-7182.93, -1572.72], [-7167.68, -1559.79], [-7152.45, -1546.84],
+            [-7137.38, -1533.69], [-7122.60, -1520.21], [-7108.13, -1506.36], [-7093.80, -1492.33], [-7079.30, -1478.52],
+        ],
+        up: &[],
+    },
+    Road {
+        key: "KcS",
+        at: "디지털미디어시티",
+        down: &[
+            [-7035.36, -1437.55], [-7020.82, -1423.76], [-7006.25, -1410.03], [-6991.45, -1396.55], [-6976.41, -1383.35],
+            [-6961.20, -1370.36], [-6945.94, -1357.44], [-6930.67, -1344.52], [-6915.41, -1331.60], [-6900.14, -1318.69],
+            [-6884.87, -1305.78], [-6869.60, -1292.89], [-6854.32, -1280.01], [-6839.02, -1267.16], [-6823.71, -1254.33],
+            [-6808.38, -1241.53], [-6793.02, -1228.76], [-6777.64, -1215.99], [-6762.24, -1203.22], [-6746.93, -1190.30],
+            [-6731.78, -1177.13], [-6716.80, -1163.72], [-6701.93, -1150.15], [-6687.06, -1136.58],
+        ],
+        up: &[],
+    },
+    // 원종의 각역 열차는 바깥 선로에 서고 본선은 두 섬의 안쪽을 지난다(OSM 1058238445).
+    // 점열은 본선을 따라 그어져 있어, 섬이 본선 자리에 겹쳤다.
+    Road {
+        key: "Ki",
+        at: "원종",
+        down: &[[-15300.78, 4221.42], [-15301.42, 4260.90], [-15288.88, 4439.02], [-15291.71, 4880.86], [-15299.46, 4981.90], [-15299.25, 5021.59]],
+        up: &[],
+    },
+];
 /// 용문에서 지평으로 가는 열차는 하행 본선을 달리다 지평 앞 건넘선에서 4번 선로로 들어간다(OSM).
 const DOWN_MAIN: [[f64; 2]; 21] = [
     [55389.1, 8803.2], [55525.1, 8726.5], [55572.6, 8708.4], [55616.3, 8696.0], [55653.0, 8689.3],
@@ -27,11 +92,46 @@ pub fn to_jipyeong(leg: &mut Vec<[f64; 2]>) {
     let (from, to) = (at([54881.0, 9086.7]), at([57196.9, 9627.2]));
     leg.splice(from + 1..to, DOWN_MAIN);
 }
+/// 경춘선이 청량리 1·2번 섬을 떠나는 선로. OSM 903353258의 점이다. 예전 점열은 정차 위치에서
+/// 30~120 m 앞에서 이 선로보다 0.6~1.0 m 바깥에 있어, 섬이 수인분당선 쪽으로 밀렸다.
+/// 첫 역이라 `ROADS`에는 적을 수 없다.
+const LEAVING: [[f64; 2]; 4] =
+    [[6188.06, -1636.97], [6253.65, -1747.35], [6271.03, -1772.88], [6275.67, -1779.76]];
+pub fn from_cheongnyangni(forward: &mut Legs, back: &mut Legs) {
+    let laid = |leg: &[[f64; 2]]| {
+        let far = |p: [f64; 2]| (p[0] - LEAVING[0][0]).hypot(p[1] - LEAVING[0][1]);
+        let end = far(LEAVING[3]) + 15.;
+        LEAVING.into_iter().chain(leg.iter().copied().skip_while(|p| far(*p) < end)).collect::<Vec<_>>()
+    };
+    let first = forward.first_mut().expect("no leg after Cheongnyangni");
+    *first = laid(first);
+    let last = back.last_mut().expect("no leg into Cheongnyangni");
+    last.reverse();
+    *last = laid(last);
+    last.reverse();
+}
+/// 수인분당선이 청량리 1번에 서는 자리. 첫 역이라 그 너머의 선로는 첫 두 점을 이은 방향으로
+/// 뻗는데, OSM의 첫 두 점(30 m)은 승강장 끝선(1471757669)보다 1도 틀어져 80 m 앞에서 1.6 m
+/// 안쪽으로 들어온다. 승강장 건너편 끝(OSM 778783894)과 이은 곧은 선로로 놓는다.
+const PLATFORM_ONE: [f64; 2] = [6180.73, -1649.47];
+pub fn suin_from_cheongnyangni(forward: &mut Legs, back: &mut Legs) {
+    let laid = |leg: &[[f64; 2]]| {
+        let past = |p: &[f64; 2]| (p[0] - PLATFORM_ONE[0]).hypot(p[1] - PLATFORM_ONE[1]) < 60.;
+        std::iter::once(PLATFORM_ONE).chain(leg.iter().copied().skip_while(past)).collect::<Vec<_>>()
+    };
+    let first = forward.first_mut().expect("no leg after Cheongnyangni");
+    *first = laid(first);
+    let last = back.last_mut().expect("no leg into Cheongnyangni");
+    last.reverse();
+    *last = laid(last);
+    last.reverse();
+}
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 바깥으로 더 가는 길이는 OSM의 분기 자리다.
 pub const SHARED: &[Shared] = &[
     Shared::new("KcS", "Kc", "문산", "강매").beside(seoul_roads).reach(160., 187.),
-    Shared::new("KcD", "KcN", "임진강", "임진강"),
-    Shared::new("Ki", "Kc", "일산", "능곡").beside(seohae_roads).reach(160., 300.),
+    // 임진강을 지나 290 m부터는 단선이라, 그 앞에서 도라산 쪽 간격으로 옮겨 간다.
+    Shared::new("KcD", "KcN", "임진강", "임진강").taper(125.),
+    Shared::new("Ki", "Kc", "일산", "능곡").beside(seohae_roads).reach(160., 300.).loops(&["능곡"]),
     Shared::new("Kf", "Kc", "회기", "중랑").reach(743., 371.),
     Shared::new("KfG", "Kf", "상봉", "춘천").reach(110., 160.),
     // 중랑을 지나는 급행만 본선을 달리고, 나머지는 승강장이 있는 옆 선로에 선다.
@@ -65,20 +165,42 @@ fn inner(c: &Course, d: f64, columns: [usize; 2]) -> [f64; 2] {
 struct Platforms(Vec<[Option<f64>; 5]>);
 /// 승강장 끝에서 역 사이의 값으로 옮겨 가는 길이. 추정.
 const THROAT: f64 = 100.;
-fn column(c: &Course, d: f64, k: usize) -> Option<f64> {
-    let along = spread(c).at(d, k).map(|(x, _)| x);
-    let s = c.nearest(d);
-    let out = js::abs(d - s.d) - s.half - 12.;
-    if out >= THROAT {
-        return along;
-    }
+/// 승강장의 곧은 간격에서 표의 기울기로 옮겨 가는 길이. 추정.
+const MERGE: f64 = 30.;
+fn held(c: &Course, s: &Platform, k: usize) -> Option<f64> {
     let mean = |s: &Platform, k: usize| {
         let at = |i: i32| spread(c).at(s.d + i as f64 / 4. * s.half, k).map(|(x, _)| x);
         (-4..=4).map(at).sum::<Option<f64>>().map(|sum| sum / 9.)
     };
-    let held = c.memo.peek(|| Platforms(c.stations.iter().map(|s| std::array::from_fn(|k| mean(s, k))).collect())).0[s.index][k];
-    match (held, along) {
-        (Some(held), Some(along)) => Some(mix(held, along, smoothstep(0., THROAT, out))),
+    c.memo.peek(|| Platforms(c.stations.iter().map(|s| std::array::from_fn(|k| mean(s, k))).collect())).0[s.index][k]
+}
+/// 역 가운데에서 승강장 끝까지. 중랑의 승강장은 열차보다 20 m 길다.
+fn hall(c: &Course, d: f64, s: &Platform) -> f64 {
+    js::max(s.half, platform_reach(c, s, d - s.d))
+}
+/// 승강장 끝에서 역 사이로 나온 거리. 정차 위치의 여유를 뺀다.
+fn past(c: &Course, d: f64, s: &Platform) -> f64 {
+    js::abs(d - s.d) - hall(c, d, s) - 12.
+}
+fn column(c: &Course, d: f64, k: usize) -> Option<f64> {
+    let along = spread(c).at(d, k).map(|(x, _)| x);
+    let s = c.nearest(d);
+    let out = past(c, d, s);
+    if out >= THROAT {
+        return along;
+    }
+    match (held(c, s, k), along) {
+        (Some(held), Some(along)) => {
+            let plain = mix(held, along, smoothstep(0., THROAT, out));
+            // 승강장 끝에서 표와 조금만 다르면 그 차이만 줄여 가며 표의 모양을 따른다.
+            let end = spread(c).at(s.d + js::sign(d - s.d) * (hall(c, d, s) + 12.), k).map(|(x, _)| held - x);
+            Some(end.map_or(plain, |left| {
+                let shaped = mix(held, along + left * (1. - smoothstep(0., THROAT, out)), smoothstep(0., MERGE, out));
+                mix(shaped, plain, smoothstep(0.8, 2., js::abs(left)))
+            }))
+        }
+        // 표가 끝난 뒤에도 승강장의 간격에서 식으로 옮겨 간다.
+        (Some(held), None) if k == BACK => Some(held),
         _ => along,
     }
 }
@@ -100,14 +222,36 @@ fn open(c: &Course, d: f64) -> f64 {
 }
 /// 나란한 두 선로의 가장 좁은 간격.
 const NARROWEST: f64 = 4.;
+/// 표의 값을 얼마나 쓰는지. 굴 안과 표의 바깥은 0이다.
+fn trust(c: &Course, d: f64) -> f64 {
+    spread(c).at(d, BACK).map_or(0., |(_, left)| smoothstep(0., EASE, js::min(left, open(c, d))))
+}
 /// 반대 선로까지의 거리. OSM에서 4 m보다 좁은 곳은 그린 선의 오차로 본다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
-    let (Some((_, left)), Some(gap)) = (spread(c).at(d, BACK), column(c, d, BACK)) else { return own };
     let s = c.nearest(d);
-    // 승강장 배치가 OSM과 달라 간격만 옮길 수 없는 역은 식의 값을 둔다.
-    let apart = if c.line.code.starts_with("Kf") && s.stop.code == "P140" { js::abs(d - s.d) - s.half - 12. } else { f64::INFINITY };
-    let gap = js::max(gap, NARROWEST);
-    mix(own, gap, smoothstep(0., EASE, js::min(js::min(left, apart), open(c, d))))
+    // 경춘선은 청량리에서 두 방향이 한 선로를 쓰고 첫 분기기에서 갈라진다(OSM 1010188326).
+    let own = if c.line.code == "Kf" && s.stop.code == "K117" {
+        4.4 * smoothstep(273., 343., (d - s.d) * c.dir)
+    } else {
+        own
+    };
+    let u = (d - s.d) * c.dir;
+    if s.stop.code == "K119" && jungnang::trust(u) > 0. {
+        let along = column(c, d, BACK).map_or(own, |gap| js::max(gap, NARROWEST));
+        return mix(along, jungnang::gap(u), jungnang::trust(u));
+    }
+    let out = past(c, d, s);
+    let mut w = trust(c, d);
+    if out < THROAT {
+        // 승강장 끝선은 역에 하나라서, 굴이나 표의 끝이 바로 앞이어도 간격은 승강장을 따라
+        // 하나다. 승강장 배치가 OSM과 달라 간격만 옮길 수 없는 춘천은 식의 값을 둔다.
+        let own = held(c, s, BACK).is_none() || c.line.code.starts_with("Kf") && s.stop.code == "P140";
+        w = mix(if own { 0. } else { trust(c, s.d) }, w, smoothstep(0., THROAT, out));
+    }
+    match column(c, d, BACK) {
+        Some(gap) if w > 0. => mix(own, js::max(gap, NARROWEST), w),
+        _ => own,
+    }
 }
 /// 이 자리에서 경의중앙선 안쪽에 나란한 계통의 열.
 fn inner_pair(c: &Course, d: f64) -> Option<[usize; 2]> {
@@ -120,36 +264,154 @@ fn inner_pair(c: &Course, d: f64) -> Option<[usize; 2]> {
         _ => None,
     }
 }
+/// 대곡, 행신, 강매 사이의 안쪽 두 선로는 분기기로 끝나지 않고 이웃 역까지 이어진다. 줄기의
+/// 장면이 역에서 먼 곳까지 그려야 하는 자리인가. 상행은 기준 선형이 답한다.
+pub fn inner_roads(c: &Course, d: f64) -> bool {
+    c.line.code == "Kc" && c.track.lane.is_none() && inner_pair(c, d).is_some_and(|k| k.iter().any(|&k| column(c, d, k).is_some_and(|x| x > 0.02)))
+}
+/// 그 구간이 시작하고 끝날 수 있는 자리. 가까운 역이 바뀌는 곳과 강매의 남쪽이다.
+pub fn inner_ends(c: &Course) -> Vec<f64> {
+    if c.line.code != "Kc" || c.track.lane.is_some() {
+        return vec![];
+    }
+    // 안쪽 선로가 끝나는 쪽에서는 1 cm 앞에서 자른다. 바로 그 자리의 값은 이미 다음 역의 것이다.
+    const BEFORE: f64 = 0.01;
+    let half = |p: &[Platform]| {
+        let [near, next] = [&p[0], &p[1]].map(|s| inner_pair(c, s.d).is_some());
+        (near || next).then(|| (p[0].d + p[1].d) / 2. - if near && !next { BEFORE } else { 0. })
+    };
+    let south = c.stations.iter().find(|s| s.stop.name == "강매").map(|s| s.d + 187. - BEFORE);
+    let mut ends: Vec<f64> = c.stations.windows(2).filter_map(half).chain(south).collect();
+    ends.extend(inner_forks(c, &ends));
+    ends
+}
+/// 안쪽의 두 선로가 저마다 본선에서 갈라지는 자리. 조각이 이 자리를 걸치면 레일이 빈다.
+fn inner_forks(c: &Course, ends: &[f64]) -> Vec<f64> {
+    struct Forks(Vec<f64>);
+    const PITCH: f64 = 2.;
+    let find = || {
+        let apart = |d: f64, i: usize| inner_pair(c, d).is_some_and(|k| column(c, d, k[i]).is_some_and(|x| x > 0.02));
+        let spans = ends.windows(2).flat_map(|w| [0, 1].map(|i| (w[0], w[1], i)));
+        let forks = spans.flat_map(|(from, to, i)| {
+            js::upto(from, to - PITCH, PITCH).filter_map(|d| match (apart(d, i), apart(d + PITCH, i)) {
+                (false, true) => Some(d),
+                (true, false) => Some(d + PITCH),
+                _ => None,
+            }).collect::<Vec<_>>()
+        });
+        Forks(forks.collect())
+    };
+    c.memo.peek(find).0.clone()
+}
 /// 경의중앙선 안쪽에 나란한 두 선로. 대곡에서는 서해선, 행신과 강매에서는 서울역 계통이다.
 /// 능곡의 대피선은 식에 맡긴다.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
+    let own = own * widened(c, c.nearest(d));
+    if let Some((full, share)) = looped(c, d, false) {
+        return full * share;
+    }
     // 안쪽에 있는 두 선로도 서로 4 m는 떨어진다.
-    let within = |x: f64| column(c, d, BACK).filter(|_| x > 0.).map_or(x, |gap| js::min(x, js::max(0., (gap - NARROWEST) / 2.)));
+    // 굴 안의 간격은 표가 아니라 식의 값이라 재지 않는다.
+    let mapped = trust(c, c.nearest(d).d) > 0.;
+    let within = |x: f64| column(c, d, BACK).filter(|_| mapped && x > 0.).map_or(x, |gap| js::min(x, js::max(0., (gap - NARROWEST) / 2.)));
     if c.line.code != "Kc" {
         return within(own);
     }
     let Some(columns) = inner_pair(c, d) else { return if c.nearest(d).stop.name == "강매" { 0. } else { within(own) } };
-    // 두 선로는 가운데에서 같은 거리에 놓는다. 표의 값과 최대 0.5 m 다르다.
-    let [down, up] = columns.map(|k| column(c, d, k).unwrap_or(0.));
-    (down + up) / 2.
+    column(c, d, columns[0]).unwrap_or(0.)
 }
 
-/// 자기 선로로 옆을 달리는 계통. 줄기를 함께 쓰는 구간은 저절로 빠진다.
+fn loops(c: &Course) -> &Loops {
+    c.memo.peek(|| Loops::read(c, include_str!("../../data/gyeongui-loops.txt")))
+}
+/// 식의 대피선 간격에 곱해 OSM에서 잰 간격으로 만든다. way.rs의 식은 안쪽 승강장이 없는
+/// 역에서 늘 같고, 섬식에서는 승강장 폭을 따른다.
+fn widened(c: &Course, s: &Platform) -> f64 {
+    let formula = match s.siding.as_deref() {
+        Some("inner") => 4.15 + 8.08,
+        Some("outer") => 4.15 + island_width(c, s.d),
+        _ => return 1.,
+    };
+    loops(c).apart(s).map_or(1., |x| x / formula)
+}
+/// 승강장 앞에서 대피선까지의 거리와, 이 자리에서 남은 비율.
+fn looped(c: &Course, d: f64, far: bool) -> Option<(f64, f64)> {
+    let s = c.nearest(d);
+    let share = (d != s.d && s.siding.is_some()).then(|| loops(c).share(c, s, d, far))??;
+    Some((siding_at(c, s.d), share))
+}
+/// 반대 선로의 대피선까지의 거리.
+pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
+    if let Some((full, share)) = looped(c, d, true) {
+        return gap_at(c, d) - full * share;
+    }
+    match inner_pair(c, d).filter(|_| c.line.code == "Kc") {
+        Some([_, up]) => gap_at(c, d) - column(c, d, up).unwrap_or(0.),
+        None => own,
+    }
+}
+pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64, far: bool) -> f64 {
+    let toe = s.siding.as_ref().and_then(|_| loops(c).toe(c, s, side, far));
+    toe.map_or(own, |u| s.d + side * u)
+}
+
+/// 자기 선로로 옆을 달리는 계통. 줄기를 함께 쓰는 구간은 저절로 빠진다. 경의중앙선의
+/// K1은 용산 북쪽 구내의 모형에도 쓴다(scene/yongsan_north_yard.rs).
 pub const BESIDE: &[(&str, &[&str])] = &[
-    ("Kc", &["KcS", "Ki", "Kf"]),
+    ("Kc", &["KcS", "Ki", "Kf", "KfG", "K1", "Kd"]),
     ("KcS", &["Kc", "Ki"]),
     ("Ki", &["Kc", "KcS"]),
-    ("Kf", &["Kc"]),
-    ("KfG", &["Kc"]),
+    ("Kf", &["Kc", "KfG", "K1", "Kd"]),
+    ("KfG", &["Kc", "Kf", "K1"]),
 ];
 
+/// 강매 정차점에서 하행이 오르기 시작하는 곳과 다 내려온 곳.
+const CLIMB: [f64; 2] = [560., 1480.];
+/// 그 사이에서는 두 선로가 저마다의 노반을 갖는다. 양 끝 10 m는 높이차가 0.3 m보다 작다.
+pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
+    let s = c.stations.iter().find(|s| s.stop.name == "강매").filter(|_| c.line.code == "Kc")?;
+    let [a, z] = [CLIMB[0] + 10., CLIMB[1] - 10.].map(|u| s.d + c.dir * u);
+    Some([a.min(z), a.max(z)])
+}
+pub fn climbs(c: &Course, d: f64) -> bool {
+    climb_ends(c).is_some_and(|[a, z]| (a..z).contains(&d))
+}
 /// 강매 남쪽에서 경의중앙선 하행만 서울역 계통의 두 선로 위를 넘는다. 상행은 땅 위에
 /// 남는다. 넘는 자리는 OSM의 다리(layer 1)이고, 높이는 아래 선로의 전차선과 거더
 /// 두께로 어림한 값이다. 추정.
-pub fn fit_profile(dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
+fn over_seoul_roads(gangmae: f64, profile: &mut Vec<[f64; 3]>) {
     const OVER: f64 = 7.2;
-    let Some(gangmae) = stops.iter().find(|s| s.0 == "강매").filter(|_| dir > 0.).map(|s| s.1) else { return };
-    let points = [(560., 0.), (889., OVER), (1149., OVER), (1480., 0.)].map(|(u, up)| [gangmae + u, elevation(profile, gangmae + u) + up, 0.]);
+    let points = [(CLIMB[0], 0.), (889., OVER), (1149., OVER), (CLIMB[1], 0.)].map(|(u, up)| [gangmae + u, elevation(profile, gangmae + u) + up, 0.]);
     profile.extend(points);
+}
+/// 경춘선 상봉 서쪽의 레일 높이. 중앙선과 망우선에서 온 선로들이 분기기로 만나므로
+/// (OSM) 모두 중앙선의 높이다. 상봉 정차점에서 잰 거리.
+const SANGBONG: &[(f64, f64)] =
+    &[(-446., 30.23), (-406., 30.33), (-366., 30.66), (-326., 31.06), (-286., 31.45), (-246., 31.84), (-206., 32.23), (-166., 32.49)];
+/// 서해선은 능곡 남쪽 약 830 m에서 굴에 들어가 약 950 m에서 경의선 밑을 지난다(OSM
+/// layer -4). 경의선 레일보다 약 10 m 낮게 두었다. 내려가기 전에는 나란한 경의선과 같은
+/// 높이다. 기울기는 28‰ 아래. 추정.
+const NEUNGGOK: &[(f64, f64)] = &[(300., 13.7), (560., 13.8), (1000., 3.4), (1229., 3.)];
+/// 역에서 하행 쪽으로 잰 점들로 그 구간의 높이를 바꾼다.
+fn level(stop: f64, dir: f64, points: &[(f64, f64)], profile: &mut Vec<[f64; 3]>) {
+    let [a, z] = [points[0].0, points[points.len() - 1].0];
+    profile.retain(|p| !(a..=z).contains(&((p[0] - stop) * dir)));
+    profile.extend(points.iter().map(|(u, y)| [stop + dir * u, *y, 0.]));
+}
+pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
+    let find = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    match key {
+        "Kc" if dir > 0. => find("강매").into_iter().for_each(|d| over_seoul_roads(d, profile)),
+        "Kf" | "KfG" => {
+            find("상봉").into_iter().for_each(|d| level(d, dir, SANGBONG, profile));
+            if let Some(d) = find("광운대").filter(|_| key == "KfG") {
+                let own = elevation(profile, d + dir * 2700.);
+                let points: Vec<_> = super::l1::MANGU.iter().copied().chain([(2700., own)]).collect();
+                level(d, dir, &points, profile);
+            }
+        }
+        "Ki" => find("능곡").into_iter().for_each(|d| level(d, dir, NEUNGGOK, profile)),
+        _ => return,
+    }
     profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
 }

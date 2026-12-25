@@ -7,6 +7,7 @@ use super::globe_lamp::globe;
 use super::incheon1_guide::{incheon1_exit, incheon1_guide, seoul};
 use super::incheon2::{band, seat, stone};
 use super::incheon2_underground::{Access, Along, Flank, Lateral, access, hall_sill, hang, hang_deep, hood, lid, span, tubes};
+use super::incheon_platforms::incheon_platform;
 use super::mosaic_tile::{MOSAIC_PITCH, mosaic};
 use super::seohae_guide::{Way, seohae_exit, seohae_guide};
 use super::seohae_maps::wall_maps;
@@ -363,6 +364,10 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
             side.posts(post, 3.95);
         }
 
+        if route == "Ka" {
+            incheon_platform(&side, id);
+        }
+
         let Style { plaque, signs: boards, .. } = style;
         let face = x(width);
         for &t in plaque.at {
@@ -535,6 +540,12 @@ const BEND: [[f64; 3]; 7] =
     [[0., 0., 0.7], [0., 2.5, 1.], [0.05, 2.72, 1.02], [0.2, 3., 1.], [0.5, 3.28, 0.96], [1., 3.48, 0.9], [1.36, 3.55, 0.86]];
 
 impl Side<'_> {
+    /// Where the top of a curved wall leans in: clear of heads on the first
+    /// treads, so not up to the openings.
+    fn bends(&self) -> [(f64, f64); 3] {
+        let Self { end, bank, .. } = *self;
+        [(-end, -bank - RAIL), (-bank + RAIL, bank - RAIL), (bank + RAIL, end)]
+    }
     fn at(&self, t: f64) -> f64 {
         self.line.at(t)
     }
@@ -585,7 +596,7 @@ impl Side<'_> {
     }
 
     fn lining(&self, color: u32) {
-        let &Self { b, plan, line, x, s, width, f, roof, end, bank, bays, .. } = self;
+        let &Self { b, plan, line, x, s, width, f, roof, end, bank, .. } = self;
         let (key, gain, repeat) = self.skin();
         let granite = plan.wall == Wall::Granite;
         let shade = if granite { stone(color, gain) } else { tint(color, gain) };
@@ -596,14 +607,14 @@ impl Side<'_> {
         };
         let whole = line.run(-end, end);
         if plan.curved {
-            for (from, to) in bays {
+            for (from, to) in self.bends() {
                 let (lo, hi) = line.run(from, to);
                 b.sweep(key, lo, hi, &BEND.map(|[u, h, light]| P3(x(width - u), f + h, light)), shade, repeat, 2.4);
             }
             for k in [-1., 1.] {
-                straight(line.run(k * (bank - MOUTH), k * (bank + MOUTH)));
+                straight(line.run(k * (bank - RAIL), k * (bank + RAIL)));
                 // The gable where the bend ends.
-                for t in [bank - MOUTH, bank + MOUTH] {
+                for t in [bank - RAIL, bank + RAIL] {
                     b.box_(Mat::PAINT, self.at(k * t), x(width - 0.68), f + 3.27, 1.36, 0.56, 0.04, shade);
                 }
             }
@@ -664,7 +675,7 @@ impl Side<'_> {
         let &Self { b, plan, line, x, s, width, f, end, .. } = self;
         let at = |t: f64| self.at(t);
         let back = x(width);
-        let free = |t: f64| js::abs(js::abs(t) - self.bank) > MOUTH + 1.;
+        let free = |t: f64| js::abs(js::abs(t) - self.bank) > if plan.curved { RAIL } else { MOUTH } + 1.;
         let face = |t: f64, h: f64, l: f64, k: f64, c: u32| {
             b.box_(Mat::PAINT, at(t), back + s * 0.008, f + h, 0.008, k, l, tint(c, gain));
         };
@@ -826,6 +837,11 @@ impl Side<'_> {
         lit(whole, from, inner);
         for (p, q) in bays {
             lit(line.run(p, q), inner, deep);
+        }
+        if plan.curved {
+            for t in [-1., 1.].into_iter().flat_map(|k| [-1., 1.].map(|o| (k * self.bank + o * MOUTH, k * self.bank + o * RAIL))) {
+                lit(line.run(t.0, t.1), deep, width);
+            }
         }
         let across = |t: f64| if self.beside(t, MOUTH) { inner } else { deep };
         if let Some((u, edge, color)) = plan.middle {
@@ -1239,7 +1255,7 @@ impl Side<'_> {
                     b.sweep(key, lo, hi, &[P(x(u), f + 0.004), P(x(u + 0.6), f + 0.004)], shade(dark, 4.), 0.6, 3.2);
                 }
                 let (lo, hi) = self.line.run(-bank + 15., bank - 15.);
-                b.sweep(Mat::RIBS, lo, hi, &[P(x(2.45), f + 0.009), P(x(2.75), f + 0.009)], 0xfbd484, 0.3, 3.2);
+                b.sweep(Mat::RIBS, lo, hi, &[P(x(2.45), f + 0.009), P(x(2.75), f + 0.009)], 0xf6ecdc, 0.3, 3.2);
             }
         }
         // A ribbed line passes the stairs on the side of the doors (Choji: Commons,
@@ -1247,7 +1263,7 @@ impl Side<'_> {
         if let Some(lane) = plan.lane {
             for k in [-1., 1.] {
                 let (lo, hi) = self.line.run(k * (bank - 13.7), k * (bank + 14.4));
-                b.sweep(Mat::RIBS, lo, hi, &[P(x(lane - 0.15), f + 0.009), P(x(lane + 0.15), f + 0.009)], 0xfbd484, 0.3, 3.2);
+                b.sweep(Mat::RIBS, lo, hi, &[P(x(lane - 0.15), f + 0.009), P(x(lane + 0.15), f + 0.009)], 0xf6ecdc, 0.3, 3.2);
             }
         }
         // Tactile lines before the first treads.

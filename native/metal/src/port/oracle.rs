@@ -810,16 +810,48 @@ const AHEAD: &[(&str, &str)] = &[
     ("scene/station", "K3 335 옥수"),
     ("scene/station", "K3 역방향 335 옥수"),
     ("scene/station", "K3 역방향 316 원당: 누런 채광판"),
+    // Trussed and girdered canopy, conifers behind the fence, upright sheets, outer benches.
+    ("scene/station", "K4 449 한대앞"),
+    ("scene/station", "K4 454 신길온천"),
+    ("scene/station", "K4 431 동작: 한쪽 기둥"),
+    ("scene/station", "K4 역방향 431 동작"),
+    ("scene/station", "K3 325 안국: 노선색 띠 역명판"),
+    ("scene/station", "K4 428 삼각지"),
+    // Ogeum has a framed board where the web still letters the wall.
+    ("scene/signs", "K3 0 1"),
+    ("scene/signs", "K3 -1 -1"),
     // Paving of Yangpyeong.
     ("scene/platform-details", "values"),
     // The stairwell is as wide as the stairs with the escalator beside them.
     ("scene/station", "Kk Y112 지석: 오르는 지붕"),
     ("scene/station", "Kk 역방향 Y116 초당"),
+    // The hall below the platforms has a floor at the foot of the stairs, as at
+    // the two above.
+    ("scene/station", "Kk Y118 김량장: 둥근 지붕"),
+    ("scene/station", "Kk 역방향 Y120 고진"),
     // Shelters and signals make way for the exits of the subway.
     ("scene/seoul-roads", "center"),
     ("scene/road-traffic", "traffic"),
     // The lintel over the tunnel stays below the stairs of the exits.
     ("scene/station", "Km G102 마산: 세 자리 의자"),
+    // More steps in front of an exit on a slope, down to the pavement.
+    ("scene/subway-entrances", "part 0"),
+    ("scene/subway-entrances", "part 1"),
+    ("scene/subway-entrances", "part 2"),
+    ("scene/subway-entrances", "part 3"),
+    ("scene/subway-entrances", "part 4"),
+    ("scene/subway-entrances", "part 5"),
+    // The board over the stairs hangs before the first step.
+    ("scene/station", "Ke A10 공항화물청사"),
+    ("scene/station", "Ke A10 인천공항1터미널"),
+    // Station buildings and exits turned the way they stand on the map.
+    ("scene/station", "Ke 역방향 A08 운서"),
+    ("scene/station", "K9 901 개화"),
+    ("scene/station", "K9 역방향 901 개화"),
+    ("scene/gaehwa", "K91"),
+    ("scene/gaehwa", "K9-1"),
+    ("scene/gaehwa", "K91 나무"),
+    ("scene/gaehwa", "K9-1 나무"),
 ];
 
 /// What the app itself made of the cases in `AHEAD` when they were last meant to
@@ -1012,6 +1044,7 @@ pub fn line(v: &Value) -> Line {
     let triple = |p: &Value| [p[0].num(), p[1].num(), p[2].num()];
     Line {
         code: s("code"),
+        shared: false,
         name: s("name"),
         en: s("en"),
         color: s("color"),
@@ -1052,6 +1085,8 @@ pub fn track(v: &Value) -> Track {
         trunks: vec![],
         facing: None,
         others: None,
+        fork: None,
+        guests: vec![],
         seongsu: None,
         lane: None,
         sections: v["sections"].some().map(|l| {

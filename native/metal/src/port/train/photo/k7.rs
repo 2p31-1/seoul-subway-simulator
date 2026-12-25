@@ -22,9 +22,7 @@ const WAIST: f64 = 0.47;
 const HALF_STRIPE: f64 = 0.17;
 const LINE: f64 = 0.018;
 
-const FINISH: Finish = Finish::new([0.335, 0.48, 0.064, 2.]);
-
-const PILOT: Finish = Finish::new([0.39, 0.24, 0.28, 2.]);
+pub const FINISH: Finish = Finish::new([0.335, 0.48, 0.064, 2.]);
 
 pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool) {
     let q = side_at(x + js::sign(x) * 0.0035);
@@ -51,8 +49,8 @@ fn gear(m: &CoachMesh, f: &TrainSpec) {
     let front = |x: f64, t: f64| [x, t, z + 0.274 + 0.138 * js::pow(x / 1.4, 4.) + 0.054 * (h - t)];
     let plate = |a: f64, b: f64, bottom: f64, upper: &dyn Fn(f64) -> f64| {
         m.patch(
-            PILOT,
-            rgb(0xd5d6cc),
+            PAINT,
+            rgb(0xdfe0db),
             &(|u: f64, v: f64| {
                 let x = mix(a, b, u);
                 front(x, mix(bottom, upper(js::abs(x)), v))
@@ -63,10 +61,16 @@ fn gear(m: &CoachMesh, f: &TrainSpec) {
     };
     let bottom = 0.202;
     let lip = 0.504;
-    plate(-0.519, 0.519, bottom, &(|_: f64| lip));
+    // White plate with a wide well. Its lower corners are rounded, as on
+    // the second batch at Dobongsan (photo 9525a4d4, car number unread).
+    let rim = |x: f64| {
+        let t = clamp((x - 0.51) / 0.21, 0., 1.);
+        mix(lip, h - 0.022, 0.5 * t + 0.5 * t * t * t)
+    };
+    plate(-0.51, 0.51, bottom, &rim);
     for s in SIDES {
-        plate(s * 0.519, s * 0.641, bottom, &(|x: f64| mix(lip, h - 0.022, (x - 0.519) / 0.122)));
-        plate(s * 0.641, s * 1.39, bottom, &(|_: f64| h - 0.022));
+        plate(s * 0.51, s * 0.72, bottom, &rim);
+        plate(s * 0.72, s * 1.39, bottom, &(|_: f64| h - 0.022));
         let turn = |u: f64, v: f64| {
             let t = mix(bottom, h - 0.022, v);
             let x = 1.39 + u * (0.026 + 0.046 * v);
@@ -74,50 +78,19 @@ fn gear(m: &CoachMesh, f: &TrainSpec) {
             p[2] += 0.44 * u;
             p
         };
-        m.patch(PILOT, rgb(0xa3a9a9), &turn, 3., 2.);
+        m.patch(PAINT, rgb(0xc9cbc6), &turn, 3., 2.);
         let block = front(s * 0.978, h - 0.102);
         m.housing(RUBBER, rgb(0x191b1f), block, [0.196, 0.206, 0.037], 0.024, 'z', 4.);
         m.box_(TRIM, GRAPHITE, [block[0], block[1] + 0.02, block[2] - 0.03], [0.105, 0.117, 0.037]);
         m.rod(ALLOY, rgb(0x717370), [block[0], block[1], block[2] - 0.045], [block[0], block[1], block[2] - 0.062], 0.026, 8., 0.026, true);
-        let recess = [front(s * 0.519, lip), front(s * 0.641, h - 0.022), front(s * 1.39, h - 0.022)];
+        let mut recess = js::range_to(0., 6.).map(|i| 0.51 + 0.035 * i).map(|x| front(s * x, rim(x))).collect::<Vec<_>>();
+        recess.push(front(s * 1.39, h - 0.022));
         m.loft(TRIM, rgb(0x454942), &recess, &recess.iter().copied().map(|[x, t, p]| [x, t, p + 0.128]).collect::<Vec<_>>(), false);
     }
     m.box_(TRIM, rgb(0x10151a), [0., h - 0.21, z + 0.59], [2.75, 0.615, 0.19]);
-    m.box_(RUBBER, rgb(0x151718), [0., y, z + 0.318], [1.09, 0.301, 0.23]);
-    m.box_(TRIM, rgb(0x5d605f), [0., y, z + 0.028], [0.447, 0.261, 0.397]);
-    m.housing(ALLOY, rgb(0xa4a69e), [0., y, z - 0.123], [0.43, 0.301, 0.096], 0.022, 'z', 4.);
-    m.round(RUBBER, rgb(0x111517), &flat_at(z - 0.172), 0., y, 0.361, 0.215, 0.012, 5.);
-    m.ring(TRIM, rgb(0x939489), &flat_at(z - 0.175), 0., y, 0.396, 0.246, 0.019, 0.019);
-    m.rod(TRIM, rgb(0x64625a), [-0.096, y, z - 0.155], [0.014, y - 0.004, z - 0.28], 0.073, 8., 0.046, true);
-    m.box_(TRIM, rgb(0x565854), [0.102, y - 0.011, z - 0.193], [0.085, 0.116, 0.089]);
-    m.rod(RUBBER, SEAL, [0.013, y - 0.004, z - 0.28], [0.013, y - 0.004, z - 0.284], 0.024, 10., 0.024, true);
-    m.box_(TRIM, rgb(0x383c3c), [0., y - 0.177, z - 0.012], [0.404, 0.068, 0.132]);
-    if !m.detailed {
-        return;
-    }
-    for s in SIDES {
-        for j in SIDES {
-            m.rod(ALLOY, rgb(0x797b72), [s * 0.183, y + j * 0.106, z - 0.174], [s * 0.183, y + j * 0.106, z - 0.19], 0.011, 6., 0.011, true);
-        }
-        m.housing(TRIM, rgb(0x5b605c), [s * 0.438, y - 0.021, z + 0.183], [0.111, 0.206, 0.104], 0.013, 'z', 4.);
-        for i in js::range(0., 4.) {
-            m.box_(RUBBER, SEAL, [s * 0.438, y + 0.024 - i * 0.026, z + 0.125], [0.064, 0.012, 0.019]);
-        }
-        m.tube(
-            RUBBER,
-            rgb(0x242729),
-            &[
-                [s * 0.24, y - 0.01, z + 0.034],
-                [s * 0.312, y - 0.17, z + 0.026],
-                [s * 0.48, y - 0.171, z + 0.107],
-                [s * 0.544, y - 0.129, z + 0.211],
-                [s * 0.56, y + 0.01, z + 0.231],
-            ],
-            0.017,
-            6.,
-            false,
-        );
-    }
+    m.box_(RUBBER, rgb(0x0c0e10), [0., 0.3 + h / 2. - 0.05, z + 0.47], [1.5, h - 0.4, 0.05]);
+    // The head stays between the sides of the well.
+    super::pilot::coupler(m, z + 0.4, y);
 }
 
 // type Skin=(depth?:number)=>Surface
@@ -297,20 +270,22 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     // Only one wiper. The blade lies almost horizontally just above the sill.
     let p = skin(0.047);
     let arm = skin(0.061);
-    m.rod(TRIM, GRAPHITE, skin(0.001)(-0.836, sill - 0.124), arm(-0.836, sill - 0.124), 0.025, 10., 0.025, true);
-    m.tube(
-        TRIM,
-        rgb(0x191c1e),
-        &[arm(-0.836, sill - 0.124), arm(-0.741, sill - 0.077), arm(-0.449, sill + 0.093), arm(-0.295, sill + 0.143)],
-        0.011,
-        6.,
-        false,
-    );
-    m.tube(RUBBER, rgb(0x121619), &[p(-0.638, sill + 0.139), p(-0.289, sill + 0.151), p(0.029, sill + 0.154)], 0.012, 6., false);
-    if m.detailed {
-        m.tube(TRIM, GRAPHITE, &[arm(-0.576, sill + 0.143), arm(-0.29, sill + 0.16), arm(-0.036, sill + 0.159)], 0.006, 6., false);
-        m.rod(CHROME, rgb(0x767974), p(-0.835, sill - 0.124), skin(0.068)(-0.835, sill - 0.124), 0.014, 8., 0.014, true);
-    }
+    m.wiper(arm(-0.836, sill - 0.124), [p(-0.638, sill + 0.139), p(0.029, sill + 0.154)], || {
+        m.rod(TRIM, GRAPHITE, skin(0.001)(-0.836, sill - 0.124), arm(-0.836, sill - 0.124), 0.025, 10., 0.025, true);
+        m.tube(
+            TRIM,
+            rgb(0x191c1e),
+            &[arm(-0.836, sill - 0.124), arm(-0.741, sill - 0.077), arm(-0.449, sill + 0.093), arm(-0.295, sill + 0.143)],
+            0.011,
+            6.,
+            false,
+        );
+        m.tube(RUBBER, rgb(0x121619), &[p(-0.638, sill + 0.139), p(-0.289, sill + 0.151), p(0.029, sill + 0.154)], 0.012, 6., false);
+        if m.detailed {
+            m.tube(TRIM, GRAPHITE, &[arm(-0.576, sill + 0.143), arm(-0.29, sill + 0.16), arm(-0.036, sill + 0.159)], 0.006, 6., false);
+            m.rod(CHROME, rgb(0x767974), p(-0.835, sill - 0.124), skin(0.068)(-0.835, sill - 0.124), 0.014, 8., 0.014, true);
+        }
+    });
     // Recessed LED case behind the curved glass, above the driver's eye.
     band(TRIM, rgb(0x191e20), -1.302, 0.534, &|_: f64| b + 2.014, &(|x: f64| head(x) + 0.03), -0.024, 24., 2.);
     let card = |rect: Rect, style: Finish, x: f64, y: f64, w: f64, dy: f64, depth: f64| {

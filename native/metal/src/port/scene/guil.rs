@@ -76,10 +76,21 @@ fn guil_roads(c: &Course, d: f64) -> Option<[f64; 4]> {
     let [down, up] = reference(c).then(|| fast(c, d))?;
     Some([0., down, up, gap_at(c, d)])
 }
+/// 낮은 세 선로가 고가의 하행보다 얼마나 낮은가. 줄기의 상행 높이에서 읽는다.
+fn low_roads(c: &Course, d: f64) -> Option<f64> {
+    if let Some(lane) = &c.track.lane {
+        return low_roads(&lane.course, lane.reference(d));
+    }
+    if let Some((trunk, at, _)) = beside_view(c, d) {
+        return low_roads(trunk, at);
+    }
+    reference(c).then(|| -c.beside(d))
+}
 pub fn guil_axis(c: &Course, g: &Guil, d: f64, i: f64) -> Offset {
     let t = (d - g.st.d) * c.dir;
     let fade = smoothstep(105., js::abs(g.st.d - g.entry), -t);
-    let level = 8.8 * (1. - smoothstep(500., 855., t));
+    // 한 지도에서는 낮은 세 선로가 상행이 달리는 높이에 있다.
+    let level = low_roads(c, d).unwrap_or_else(|| 8.8 * (1. - smoothstep(500., 855., t)));
     let y = ((if i == 0. { 1. } else { 0. }) - (if g.active == 0. { 1. } else { 0. })) * level;
     if let Some(roads) = guil_roads(c, d) {
         return Offset { x: roads[i as usize], y };
@@ -300,7 +311,8 @@ fn ribbon(side: f64, profile: &[[f64; 3]], key: Mat, color: u32) -> Ribbon {
 }
 fn anyangcheon(b: &Batch) {
     for (shape, key, color) in CHANNEL.iter() {
-        b.add(shape, *key, &Matrix4::new(), *color);
+        let key = if *key == Mat::STONE { super::season::turf(b, *key) } else { *key };
+        b.add(shape, key, &Matrix4::new(), *color);
     }
 }
 
@@ -417,6 +429,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         .flat_map(|j| train.doors.iter().map(move |d| c.shift(c.car(st.d, j), -d)))
         .collect();
     js::sort_by(&mut positions, |x, y| x - y);
+    // On the shared map the platforms stay where they are, whichever the train uses.
+    let far_edge = if guil_roads(c, st.d).is_some() { st.edge } else { 1.69 };
     for i in [0., 1., 3.] {
         // The upper deck has its own outer cladding. Inside it shares the mint
         // steel and the blue deck of the lower one (Commons: Korail_guil_station_platform_2nd_floor.jpg).
@@ -431,8 +445,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         let lining = platform_details(&c.line.code, &st.stop.code, -1.);
         let q = guil_axis(c, g, st.d, i);
         let s = if i == 0. { -c.dir } else { c.dir };
-        let edge = if i == g.active { st.edge } else { 1.69 };
-        let width = if i == 1. { CENTRES[2] - CENTRES[1] - edge - (if g.active == 2. { st.edge } else { 1.69 }) } else { 4.75 };
+        let edge = if i == g.active { st.edge } else { far_edge };
+        let width = if i == 1. { CENTRES[2] - CENTRES[1] - edge - (if g.active == 2. { st.edge } else { far_edge }) } else { 4.75 };
         let near = q.x + s * edge;
         let centre = near + s * width / 2.;
         let y = f + q.y;
@@ -462,7 +476,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 }
             }
         }
-        if i != 1. && g.active != i {
+        // On the shared map station.rs has the doors of both outer platforms.
+        if i != 1. && g.active != i && !labels.both() {
             station_doors(
                 b,
                 labels,
@@ -474,6 +489,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 f64::from(0x285187),
                 a,
                 z,
+                None,
                 None,
             );
         }

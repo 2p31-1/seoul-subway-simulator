@@ -253,6 +253,7 @@
 - 신중동과 부천시청은 상대식으로 그린다. 지도 단면은 섬식이지만 두 방향 사진 모두 문 맞은편에 끝까지 이어진 벽과 역명판이 있다([1](https://commons.wikimedia.org/wiki/File:Sin-jungdong_Station3.JPG), [2](https://commons.wikimedia.org/wiki/File:Bucheonsicheong-20121030-1.JPG)). 두 역 모두 계단 옆은 넓고 판을 두른 원기둥이 줄지어 서며 계단을 지나면 벽이 앞으로 나와 좁아진다. 신중동 벽에는 갈색 석재 세로 띠가 있다. 폭과 띠 간격은 추정이다.
 - 승강장 사진에 기둥이 보이지 않는 역은 기둥을 세우지 않는다(`posts: none`): 내방, 장승배기, 신대방삼거리, 남구로, 상동, 산곡, 산성. 장승배기와 신대방삼거리는 한쪽 끝 사진만 있어 추정이다.
 - 1996~2000년에 연 구간의 평천장 역은 안전문 위에서 천장이 둥글게 휘어 내려오고 그 안쪽 끝을 형광등 줄이 따라간다(`eave`). 강남구청, 논현, 숭실대입구, 상도, 신풍, 남구로, 철산, 광명사거리, 문정, 장지 사진에서 보았고 나머지는 같은 모양으로 추정했다. 휜 부분의 폭 약 0.8 m도 추정이다.
+- 그 휜 부분은 역에 따라 천장색 판이거나 광택 있는 금속이다. 금속은 사진으로 확인한 역에만 넣었다(`eaveSteel`): 태릉입구, 먹골, 면목, 용마산, 어린이대공원, 이수, 신대방삼거리, 대림, 남구로, 광명사거리, 천왕, 온수, 암사, 천호, 몽촌토성, 석촌, 송파, 가락시장, 문정, 복정, 남한산성입구, 신흥, 수진, 모란. 금속의 이음 간격 2.8 m는 추정이다.
 - 학동, 신풍, 남구로, 문정, 복정의 천장은 폭 0.6 m, 길이 2.8 m쯤 되는 판이 승강장 방향으로 놓인다(`plank`). 치수는 추정이다.
 - 복정은 섬 가운데에서 모란 쪽으로 [수인분당선 환승 계단](https://commons.wikimedia.org/wiki/File:20211113_8%ED%98%B8%EC%84%A0-%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%ED%99%98%EC%8A%B9%EA%B3%84%EB%8B%A8.jpg)이 내려간다. 흰 타일 벽, 천장까지 닿는 끝벽, 난간, 둘레의 흰 네모 기둥, 네 칸짜리 갈아타는 곳 안내판은 사진을 따랐다. 계단의 자리, 26단, 폭 2.2 m는 추정이다. 아래 환승 통로와 수인분당선 승강장은 이어 만들지 않았다(`stations/transfer-stairs.ts`).
 - 천호의 암사 방면 승강장은 암사 쪽 끝에서 넓은 홀로 트인다. 흰 판을 두른 굵은 네모 기둥이 두 줄로 서고 안쪽 벽 앞에서 5호선으로 계단이 내려간다([모란 쪽을 본 사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-811-Cheonho-station-platform-20180914-133038.jpg), [2026년 답사](https://m.blog.naver.com/vividgreen3/224438220650)). 어느 쪽 끝인지는 5호선이 역 가운데에서 암사 쪽으로 58 m 떨어진 곳을 가로지르는 것으로 정했다. 홀의 길이 28 m와 깊이 15 m, 기둥 폭 1.9 m와 간격 9.5 m, 계단의 자리와 방향은 추정이다(`stations/wide-hall.ts`).
@@ -335,6 +336,21 @@
 여의도 테의 간격 1.2 m와 폭(벽 0.09 m, 곡면 0.17 m, 넓은 판 0.84 m), 휘는 깊이 0.85 m, 목동과 오목교 화강석의 간격 9.4 m, 화강석 한 장 0.4×0.8 m, 석계 분홍 줄의 간격은 역명판과 타일 칸에 견준 사진 추정이다. 석계의 분홍 타일 자리는 역 전체를 센 것이 아니라 한 사진의 무늬를 되풀이한 것이다. 선로 건너편 벽의 색은 어두운 사진에서 읽어 밝기를 맞춘 추정값이다. 강동은 알갱이 크기를 태릉입구와 같은 재질로 대신했다.
 
 환승역은 역명판 띠 위에 갈아타는 노선의 색 띠가 한 줄 더 있다. [5호선 까치산 초록](https://commons.wikimedia.org/wiki/File:Seoul-metro-518-Kkachisan-station-sign-20180915-172522.jpg), [5호선 신길 파랑](https://commons.wikimedia.org/wiki/File:Seoul-metro-525-Singil-station-sign-20180915-143836.jpg), [5호선 천호 분홍](https://commons.wikimedia.org/wiki/File:547_Cheonho_Station_Sign_for_Banghwa.JPG), [6호선 불광 주황](https://commons.wikimedia.org/wiki/File:Seoul-metro-612-Bulgwang-station-sign-20191022-120228.jpg), [6호선 합정 초록](https://commons.wikimedia.org/wiki/File:Safety_equipment_locker_Seoul_subway.jpg), [6호선 공덕 보라](https://commons.wikimedia.org/wiki/File:Gongdeok_Station_20210628_002.jpg), [6호선 약수 주황](https://commons.wikimedia.org/wiki/File:633_%EC%95%BD%EC%88%98.jpg), [6호선 청구 보라](https://commons.wikimedia.org/wiki/File:634_%EC%B2%AD%EA%B5%AC.jpg), [6호선 석계 남색](https://commons.wikimedia.org/wiki/File:Seoul-metro-644-Seokgye-station-sign-20180914-100302.jpg), [6호선 태릉입구 진녹색](https://commons.wikimedia.org/wiki/File:%ED%83%9C%EB%A6%89%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.JPG). 색은 사진 추정이고 띠의 높이와 폭은 영등포구청 역명판과 같은 공용 모형이다.
+
+## 5·6호선 승강장에서 앱에만 있는 부품
+
+코드는 `stations/line56_rooms.rs`와 `stations/platform_form.rs`의 앱 전용 값에 있다. 웹판에는 없다.
+
+| 역 | 부품 | 사진 |
+|---|---|---|
+| 5·6호선에서 천장 모양을 적은 역. 신내 제외 | 안전문 머리와 등 사이를 잇는 금속 곡면 | [김포공항](https://m.blog.naver.com/jihwan090428/223933824403), [합정](https://m.blog.naver.com/qkrtmdwns0x/223288074093), [공덕](https://commons.wikimedia.org/wiki/File:20260807_6%ED%98%B8%EC%84%A0_%EA%B3%B5%EB%8D%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 6호선 삼각지 | 평천장 판 사이의 구멍 아홉 개짜리 판 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223885169678) |
+| 5호선 김포공항, 신길, 공덕 등 환승역 | 둥근 기둥을 감싼 짙은 갈아타는 곳 안내 | [공덕](https://commons.wikimedia.org/wiki/File:20260807_6%ED%98%B8%EC%84%A0_%EA%B3%B5%EB%8D%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 5호선 군자 | 기둥 띠를 7호선 색으로, 천장 가운데를 지나는 둥근 관과 7호선 방면을 적은 어두운 구간. 글이 놓인 자리는 추정 | [사진](https://commons.wikimedia.org/wiki/File:20250708_5%ED%98%B8%EC%84%A0_%EA%B5%B0%EC%9E%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 5호선 발산, 명일 | 흰 바탕에 노란 출구 번호와 그림표를 넣은 넓은 매단 표지 | [발산](https://commons.wikimedia.org/wiki/File:Seoul-metro-515-Balsan-station-platform-20180915-164124.jpg), [명일](https://commons.wikimedia.org/wiki/File:Seoul-metro-551-Myeongil-station-platform-20180914-122322.jpg) |
+| 5호선 아차산, 길동, 고덕 | 반은 희고 반은 노란 넓은 매단 표지. 화살표는 벽 쪽 끝 | [아차산](https://commons.wikimedia.org/wiki/File:Seoul-metro-545-Achasan-station-platform-20180914-110404.jpg), [길동](https://commons.wikimedia.org/wiki/File:Seoul-metro-549-Gil-dong-station-platform-20180914-114506.jpg), [고덕](https://commons.wikimedia.org/wiki/File:Seoul-metro-552-Godeok-station-platform-20180914-123614.jpg) |
+
+금속 곡면은 사진이 있는 역의 모양을 두 노선의 나머지 역에도 쓴 공용 모델이다. 곡면의 깊이, 표지를 거는 자리와 크기는 사진 추정이다. 표지의 출구 번호는 지도에 있는 번호 가운데 가장 작은 것과 큰 것이다.
 
 ## 7·8호선 승강장 폭과 기둥 줄
 

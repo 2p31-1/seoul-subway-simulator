@@ -20,8 +20,10 @@ const SHELL: u32 = 0xb9b7b0;
 /// level beside the depot. Seen in the photographs of the platform: the panel
 /// wall with its high strip window, square piers, bare dark ceiling with ducts
 /// and trays, light strip over the doors, benches, boards and the end door.
-/// The wall behind the train and the outside of the hall were not in any
-/// photograph. They are plain estimates. Sources are listed in
+/// The track side is open to the depot: woods, a mast and rusty rails show
+/// through the windows of a standing train (#7063, #7070). The kerb and the
+/// columns on that side and the outside of the hall were not in any photograph.
+/// They are plain estimates. Sources are listed in
 /// docs/seoul-underground-platforms.md.
 pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f: f64, ground: f64) {
     let s = st.side;
@@ -170,9 +172,13 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         }
     }
 
-    // Estimated plain shell: the wall behind the train and the outer faces.
-    run(Mat::BASE, whole, &[[far, ground], [far, roof]], 0x77797a);
-    run(Mat::BASE, whole, &[[far - 0.2, ground], [far - 0.2, roof + 0.5]], SHELL);
+    if crate::material::WEB_LOOK {
+        run(Mat::BASE, whole, &[[far, ground], [far, roof]], 0x77797a);
+        run(Mat::BASE, whole, &[[far - 0.2, ground], [far - 0.2, roof + 0.5]], SHELL);
+    } else {
+        open_side(b, whole, s, far, [ground, f, roof]);
+    }
+    // Estimated plain shell: the outer faces.
     run(Mat::BASE, walled, &[[back + 0.3, ground], [back + 0.3, sill]], SHELL);
     run(Mat::BASE, walled, &[[back + 0.3, head], [back + 0.3, roof + 0.5]], SHELL);
     run(Mat::BASE, [u, v], &[[deep + 0.2, ground], [deep + 0.2, f + 3.]], SHELL);
@@ -188,6 +194,30 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
             b.box_(Mat::STEEL, d, 0., (wire + 0.24 + roof) / 2., 0.07, roof - wire - 0.24, 0.07, 0x7e8283);
             b.pole(Mat::BASE, d, 0., wire + 0.42, 0.07, 0.26, 0x9a5b41);
         });
+    }
+}
+
+/// Track side of the hall: a kerb below the windows of the train, columns and
+/// the edge beam they carry. The columns count from the middle of the platform,
+/// so they stand in the same places for both directions.
+fn open_side(b: &Batch, [a, z]: [f64; 2], s: f64, far: f64, [ground, f, roof]: [f64; 3]) {
+    const BAY: f64 = 9.6;
+    let (inner, outer) = (far, far - 0.34);
+    let strip = |key: Mat, points: &[[f64; 2]], color: u32| {
+        let points: Vec<_> = points.iter().map(|&[x, y]| P(s * x, y)).collect();
+        b.sweep(key, a, z, &points, color, 2., 3.2);
+    };
+    let kerb = f - 0.35;
+    if kerb > ground {
+        strip(Mat::CEMENT, &[[inner, ground], [inner, kerb], [outer, kerb], [outer, ground]], 0x8d8e8b);
+    }
+    let low = roof - 0.62;
+    strip(Mat::BASE, &[[inner, roof], [inner, low], [outer, low]], DARK);
+    strip(Mat::BASE, &[[outer, low], [outer, roof + 0.5]], SHELL);
+    let (foot, middle) = (js::max(kerb, ground), (a + z) / 2.);
+    let steps = ((z - a) / 2. - 0.3) / BAY;
+    for d in js::through(-js::floor(steps), steps, 1.).map(|k| middle + k * BAY) {
+        b.box_(Mat::BASE, d, s * (inner + outer) / 2., (foot + low) / 2., 0.3, low - foot, 0.4, PANEL);
     }
 }
 

@@ -3,13 +3,14 @@ use crate::course::Platform;
 use crate::geom::{Geometry, PlaneGeometry};
 use crate::js;
 use crate::lines::{clamp, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::model::Model;
 use crate::scene::geometry::{slide, tint, Batch, Sweep, HALF, P, P3, PI, WHITE};
 use crate::scene::open_station::Apron;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 use crate::scene::spare_cars::car_centres;
+use crate::scene::stations::gayang_shaft::{ENDS, MIDDLE, beside, landing, shaft, stretches};
 use std::cell::Cell;
 use std::sync::{Arc, LazyLock};
 
@@ -385,9 +386,11 @@ fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool)
             }
         }
     }
-    stair(b, at(24.), x, dir, f, labels);
+    stair(b, at(MIDDLE), x, dir, f, labels);
+    landing(b, at(MIDDLE), x, dir, f, f + 3.12);
     for s in [-1., 1.] {
-        stair(b, at(s * 80.8), x, dir * s, f, labels);
+        stair(b, at(s * ENDS), x, dir * s, f, labels);
+        landing(b, at(s * ENDS), x, dir * s, f, 5.5);
     }
 }
 
@@ -413,7 +416,17 @@ pub fn gayang_station(
             b.sweep(Mat::RUBBER, a, z, &[P(x + sign * 0.068, h), P(x + sign * 0.068, h + 0.039)], 0x292e32, 1., 3.2);
         }
     }
-    b.sweep(Mat::CEMENT, a, z, &[P(lo, y), P(hi, y)], 0x727476, 2., 3.2);
+    // Open over the flights between both ends of the islands.
+    let mut shafts = vec![];
+    if !WEB_LOOK {
+        shafts.extend(aprons.iter().map(|p| shaft(st.d + MIDDLE * b.course.dir, (p.left + p.right) / 2., b.course.dir)));
+        shafts.sort_by(|p, q| p.left.total_cmp(&q.left));
+    }
+    stretches(&shafts, a, z, |u, v, across| {
+        for [l, r] in beside(across, lo, hi) {
+            b.sweep(Mat::CEMENT, u, v, &[P(l, y), P(r, y)], 0x727476, 2., 3.2);
+        }
+    });
     for i in (-16..=16).map(f64::from) {
         b.box_(Mat::CEMENT, st.d + 5. * i, mid, y / 2. - 0.2, 0.45, y + 0.4, 3.58, 0x777b7e);
     }

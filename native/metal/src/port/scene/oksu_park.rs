@@ -1,4 +1,5 @@
 //! src/scene/oksu-park.ts
+use super::dumugae::on_dumugae;
 use super::geometry::*;
 use super::land::Land;
 use super::oksu_bank::*;
@@ -242,6 +243,9 @@ pub fn oksu_pier(b: &Batch, road: &Road, a: f64, c: f64, land: &dyn Land) -> boo
         return yongbi_deck(b, road, a, c, land);
     }
     if !road.freeway {
+        if on_dumugae(road) {
+            return true;
+        }
         if (road.salt == 5232. || road.salt == 1077.) && road.bridge && oksu_road_level(&b.course, road, x, z).is_some() {
             return hillside_bridge(b, road, a, c, land);
         }
@@ -1215,7 +1219,11 @@ fn furniture(b: &Batch, t: f64, shade: bool, bikes: bool) {
     let d = *cross(t + 1.).at(9.4, 0.).sub(p);
     let yaw = js::atan2(d.x, d.z);
     if bikes {
-        return bike_rack(b, p, yaw + PI);
+        // The paving falls 4 cm from the kerb to the outer edge of the path.
+        let near = sidewalk(t);
+        let far = near + 0.34 + plaza(t) * 10.;
+        let y = 7.98 + (LEVEL - 0.06 - 7.98) * (9.4 - near) / (far - near);
+        return bike_rack(b, v3(p.x, y, p.z), yaw + PI);
     }
     let u = js::sin(yaw);
     let v = js::cos(yaw);

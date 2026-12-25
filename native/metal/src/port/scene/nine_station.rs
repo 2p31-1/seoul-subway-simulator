@@ -1,5 +1,5 @@
 //! Underground stations of Line 9 (src/scene/nine-station.ts).
-use super::concourse::{Hall, flight, hall_rise, plan_hall};
+use super::concourse::{Hall, flight, hall_over, hall_rise, keep_hall};
 use super::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::korean_signs::{address, station_font};
 use super::nine_hall::{draw_hall, nine_hall};
@@ -11,6 +11,7 @@ use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
 use super::stations::line2_campus::print;
 use super::stations::nine_machines::{lift_block, machines, safety_zone};
+use super::stations::nine_median::nine_median;
 use super::stations::nine_relief::relief;
 use super::stations::nine_sheet::{route_sheet, transfer_sheet};
 use super::station_survey::{station_survey, Lights};
@@ -133,44 +134,61 @@ fn back_fittings(b: &Batch, first: bool, d: f64, dir: f64, x: f64, width: f64, f
     b.box_(Mat::RUBBER, out(0.285), phone - 0.07, f + 1.22, 0.045, 0.22, 0.05, 0x1d1f21);
     b.face(Mat::SHADOW, out(0.2), phone, f + 0.028, 0.9, 0.8, yaw, WHITE, -HALF);
 }
-/// Escalators at 905 and 932 as well: photos 26005 and 30187.
+/// Escalators at 905 and 932 as well: photos 26005 and 30187. No steps show
+/// beside those of 913, 923, 925, 927 and 931: 40962, 26202, 25822, 31166 and
+/// 32323. Only Sapyeong is known to have a flight of plain stairs (27314).
 fn moves(code: f64) -> bool {
-    [905., 926., 928., 929., 932.].contains(&code) || code >= 934.
+    [905., 926., 928., 929., 932.].contains(&code)
+        || code >= 934.
+        || !WEB_LOOK && (beside(code) || [913., 923., 925., 927., 931.].contains(&code))
+}
+/// Stations with an escalator along the wall and fixed stairs on the side of
+/// the track: 32430, 32425, 232, 35218, 32397, 32393, 734, 32380, 40980, 50536,
+/// 20098, 32363, 32359, 42690, 32347, 18802, 52322, 6723 and 494. At 911 and 916
+/// only the escalator shows (32388, 26128) and the stairs follow the others.
+/// Some have a second escalator, for which these flights are too narrow.
+fn beside(code: f64) -> bool {
+    if WEB_LOOK {
+        return code == 926. || code == 934.;
+    }
+    matches!(code as u32, 903 | 904 | 906 | 908..=912 | 914..=922 | 926 | 930 | 933 | 934)
 }
 /// What stands before the escalators.
 #[derive(Clone, Copy, PartialEq)]
 enum Gate {
     /// White posts at both sides and in the middle, with rails up to the steps.
     Railed,
-    /// The same with fixed stairs in place of the escalator on the low side.
-    Beside,
+    /// The same with fixed stairs in place of the escalator on this side.
+    Beside(f64),
     /// Two dark posts without rails: photo 26005.
     Dark,
 }
 /// Low rails lead to the steps, with posts at their ends that carry yellow
 /// notices and a lit arrow: photos 19291, 18802, 28553, 30187, 494, 498 and 495.
 /// `along` counts from the first step up the flight. `right` is the side of
-/// those who walk up to it. Sizes are estimates.
-fn landing(b: &Batch, along: &dyn Fn(f64) -> f64, [x, f, half]: [f64; 3], right: f64, gate: Gate) {
+/// those who walk up to it. Sizes are estimates. The posts of the `first` part
+/// of the line are dark steel without notices (32430, 32393 and 32347).
+fn landing(b: &Batch, along: &dyn Fn(f64) -> f64, [x, f, half]: [f64; 3], right: f64, gate: Gate, first: bool) {
     let dark = gate == Gate::Dark;
+    let plain = first && !WEB_LOOK;
     for o in [-1., 0., 1.] {
-        if dark && o == 0. || gate == Gate::Beside && o < 0. {
+        if dark && o == 0. || matches!(gate, Gate::Beside(stairs) if o * stairs > 0.) {
             continue;
         }
         let q = x + o * half;
         let p = along(-0.93);
         let e = along(if o == 0. { -0.6 } else { 0.75 });
-        b.box_(Mat::STEEL, p, q, f + 0.5, 0.09, 1., 0.09, if dark { 0x2c3033 } else { 0xe4e5e3 });
+        b.box_(Mat::STEEL, p, q, f + 0.5, 0.09, 1., 0.09, if dark || plain { 0x2c3033 } else { 0xe4e5e3 });
         b.box_(Mat::RUBBER, p, q, f + 1.03, 0.092, 0.13, 0.092, 0x1c1e20);
         if !WEB_LOOK {
             let front = along(-0.93 - 0.0475);
             b.box_(Mat::RUBBER, p, q, f + 0.06, 0.1, 0.12, 0.1, 0x1c1e20);
-            for h in [0.42, 0.54, 0.66, 0.78] {
+            for h in [0.42, 0.54, 0.66, 0.78].into_iter().filter(|_| !plain) {
                 b.box_(Mat::PAINT, front, q, f + h, 0.062, 0.075, 0.004, 0xf0bf1e);
                 b.box_(Mat::RUBBER, along(-0.93 - 0.05), q, f + h, 0.026, 0.04, 0.003, 0x24272a);
             }
             // The escalator on the right runs up, the one on the left comes down.
-            let closed = o * right < 0. && gate != Gate::Beside;
+            let closed = o * right < 0. && !matches!(gate, Gate::Beside(_));
             b.box_(Mat::LAMP, front, q, f + 1.03, 0.05, 0.05, 0.004, if closed { 0xff3b2e } else { 0x3dff9a });
         }
         if o == 0. || dark {
@@ -206,15 +224,15 @@ fn access_of(code: f64, &Apron { left, right, fence }: &Apron, paired: bool) -> 
 fn pairs(st: &Platform) -> bool {
     matches!(st.siding.as_deref(), Some("outer" | "inner"))
 }
-/// The flights leading ahead go on to a ticket hall. Those behind end under
-/// their lid as before.
+/// The flights at both ends of the platform go on to one ticket hall.
 pub fn nine_concourse(c: &Course, st: &Platform, aprons: &[Apron], [f, y]: [f64; 2], [wall, far_wall]: [f64; 2]) -> Arc<Hall> {
     let code = address(&st.stop.code);
     let up = |p: &Apron| {
         let [x, width] = access_of(code, p, pairs(st));
         flight(st.d + 14., x, width, y - f)
     };
-    plan_hall(c, st, f, y, wall, far_wall, aprons.iter().map(up).collect(), None, hall_rise("K9", &st.stop.code))
+    let hall = hall_over(c, st, f, y, wall, far_wall, aprons.iter().map(up).collect(), None, hall_rise("K9", &st.stop.code));
+    keep_hall(c, st, if WEB_LOOK { hall } else { hall.both_ways(st.d) })
 }
 
 // Yeouido and Saetgang have a broad, ribbed light box and recessed pairs
@@ -276,8 +294,7 @@ pub fn nine_station(
     let mut flights: Vec<_> = above.iter().flat_map(|hall| &hall.flights).collect();
     js::sort_by(&mut flights, |m, n| m.x - n.x);
     // Open over the flights that go on to the ticket hall.
-    let slab = |from: f64, to: f64, left: f64, right: f64| {
-        let [u, v] = above.map_or([z, z], |hall| hall.well);
+    let pierced = |from: f64, to: f64, left: f64, right: f64, [u, v]: [f64; 2]| {
         let p = js::min(to, js::max(from, u));
         let q = js::min(to, js::max(p, v));
         plate(from, p, left, right);
@@ -288,6 +305,12 @@ pub fn nine_station(
             x = flight.x + flight.width / 2. + 0.05;
         }
         plate(p, q, x, right);
+    };
+    let slab = |from: f64, to: f64, left: f64, right: f64| {
+        let well = above.map_or([z, z], |hall| hall.well);
+        let Some(rear) = above.and_then(|hall| hall.rear) else { return pierced(from, to, left, right, well) };
+        pierced(from, js::min(mid, to), left, right, rear);
+        pierced(js::max(mid, from), to, left, right, well);
     };
     // The ceiling height over a point, for whatever hangs from it.
     let over = |d: f64, x: f64| {
@@ -310,6 +333,9 @@ pub fn nine_station(
         slab(mid - half, mid + half, from, far_wall);
     } else {
         slab(a, z, wall, far_wall);
+    }
+    if !WEB_LOOK {
+        nine_median(b, mid, [a, z], y, |x| aprons.iter().any(|p| x > p.left - 1. && x < p.right + 1.));
     }
     // A pair of tubes along the track. They leave gaps and hang in two rows:
     // photos 4411, 18802, 26129 and 27922.
@@ -641,8 +667,9 @@ pub fn nine_station(
     // stands where they reach the ceiling. Rise, pitch and positions are estimated.
     let deep = 6.;
     // Length and height of the opening above a flight, and where its lid ends.
-    let opening = |dir: f64| match above {
-        Some(hall) if dir > 0. => [hall.well[1] - mid - 14., hall.y - 0.5, hall.well[0] - mid - 14.],
+    let beyond = |dir: f64| above.filter(|hall| dir > 0. || hall.rear.is_some());
+    let opening = |dir: f64| match beyond(dir) {
+        Some(hall) => [hall.well[1] - mid - 14., hall.y - 0.5, hall.well[0] - mid - 14.],
         _ => [8.9, y - 0.02, 8.9],
     };
     let flank = |x: f64, d: f64, dir: f64, width: f64, slope: f64| {
@@ -706,16 +733,17 @@ pub fn nine_station(
         }
     };
     let step = |i: f64| if i % 2. != 0. { 0x8b8a85 } else { 0x93928c };
-    let escalator = |x: f64, d: f64, dir: f64, width: f64| {
+    // The fixed stairs of a mixed flight lie on the side `low`.
+    let escalator = |x: f64, d: f64, dir: f64, width: f64, low: f64| {
         let green = code == 936. || code == 938.;
         let along = |t: f64| d + dir * t;
-        let split = code == 926. || code == 934.;
-        let on = above.filter(|_| dir > 0.).map(|hall| &hall.flights[0]);
+        let split = beside(code);
+        let on = beyond(dir).map(|hall| &hall.flights[0]);
         let (run, rise) = if on.is_some() { (0.292, 0.157) } else { (0.32, 0.17) };
         let angle = dir * js::atan(rise / run);
         let count = on.map_or(28., |flight| flight.count);
         for side in [-1., 1.] {
-            let stairs = split && side < 0.;
+            let stairs = split && side == low;
             for i in js::range(0., count) {
                 let h = rise * (i + 1.);
                 let at = along(i * run);
@@ -726,7 +754,21 @@ pub fn nine_station(
                 b.box_(Mat::STEEL, at - dir * 0.137, q, f + h, width * 0.5, 0.01, 0.043, edge);
             }
         }
-        for q in [x - width / 2., x, x + width / 2.] {
+        // Steel tubes instead of a glass panel along the outside of the stairs.
+        let tubes = !WEB_LOOK && split;
+        if tubes {
+            let q = x + low * (width / 2. - 0.02);
+            let [shaft, ..] = opening(dir);
+            let at = |u: f64, h: f64| b.coord(along(u), q, f + u * rise / run + h);
+            for h in [0.62, 0.95] {
+                b.rod(Mat::STEEL, at(0., h), at(shaft - 0.4, h), 0.024, 0xd6d3ce, 0.);
+            }
+            for u in js::upto(0.05, 5., 1.2) {
+                b.box_(Mat::STEEL, along(u), q, f + u * rise / run + 0.52, 0.04, 0.9, 0.04, 0xc9c7c2);
+            }
+        }
+        for o in [-1., 0., 1.].into_iter().filter(|&o| !(tubes && o == low)) {
+            let q = x + o * width / 2.;
             let half = (count - 2.) / 2.;
             let length = js::hypot(&[run, rise]) * (count - 2.);
             let middle = along(half * run);
@@ -745,13 +787,13 @@ pub fn nine_station(
             // Beside a wall the outer post keeps in front of it.
             let half = width / 2. + if code == 936. { 0.14 } else { 0.05 };
             let right = dir * b.course.layout_sign(d);
-            landing(b, &along, [x, f, half], right, if code == 905. { Gate::Dark } else if split { Gate::Beside } else { Gate::Railed });
+            landing(b, &along, [x, f, half], right, if code == 905. { Gate::Dark } else if split { Gate::Beside(low) } else { Gate::Railed }, first);
         }
         flank(x, d, dir, width, rise / run);
         board(along(-0.9), x, labels.exit, width, 0.2 * width);
     };
     let stair = |x: f64, d: f64, dir: f64, width: f64| {
-        let on = above.filter(|_| dir > 0.).map(|hall| &hall.flights[0]);
+        let on = beyond(dir).map(|hall| &hall.flights[0]);
         let [shaft, ..] = opening(dir);
         let (run, rise) = if on.is_some() { (0.292, 0.157) } else { (0.295, 0.158) };
         let count = on.map_or(30., |flight| flight.count);
@@ -1017,7 +1059,9 @@ pub fn nine_station(
         for dir in [-1., 1.] {
             let approach = mid + dir * 12.89;
             if moving {
-                escalator(access, mid + dir * 14., dir, span);
+                // Away from the wall. On an island both sides are alike.
+                let low = if WEB_LOOK || island { -1. } else { -s };
+                escalator(access, mid + dir * 14., dir, span, low);
             } else {
                 stair(access, mid + dir * 14., dir, span);
             }

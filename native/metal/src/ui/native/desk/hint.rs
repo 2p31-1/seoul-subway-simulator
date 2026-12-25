@@ -4,6 +4,7 @@ use crate::{
     canvas::color::css,
     core::{style::*, widget::KEY},
     touch::{
+        orders::Ask,
         reading::Reading,
         trip::{Mode, Phase, Trip, View},
     },
@@ -20,6 +21,12 @@ struct Keys {
 fn wanted(t: &Trip, read: &Reading, keys: &Keys) -> &'static str {
     if t.mode == Mode::Ride || t.buzzer > 0. || t.auto_doors && matches!(t.phase, Phase::Open | Phase::Stopped) {
         return "";
+    }
+    match read.ask {
+        Some(Ask::Heed) => return "",
+        Some(Ask::Brake) => return keys.brake,
+        Some(Ask::Confirm) => return "1",
+        None => (),
     }
     if matches!(t.phase, Phase::Closed | Phase::Driving) {
         if t.phase == Phase::Closed && t.notch > 0 {

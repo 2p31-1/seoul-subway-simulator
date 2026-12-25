@@ -32,7 +32,16 @@ const step=20,cover=1.2,out={}
 // Bubal and Yeoju the line follows the low hills (2360-3040 s), where a
 // straight grade ran up to 18 m below the fields.
 // West of the Omokcheon tunnel the line is on a bank and bridges, not in a cut.
+// Beomgye - Geumjeong comes up beside the Gyeongbu tracks. Its mouths are 485
+// and 497 m from the stop (OSM 195715990 and 156815579). Before them the rail
+// stays low enough to pass under those tracks. The heights are estimates from
+// the ruling grade.
 const seen={
+  'K4 442 443':[[.4404,24.6],[.5755,25.6],[.7202,26.8],[.8089,32.3]],
+  // 한대앞의 상록수 쪽: 4호선은 정차점에서 485 m부터 다리(OSM 58548722, 226702989)로 올라가고
+  // 660~720 m에서 수인분당선 상행(700350356)이 그 밑의 땅 위를 지난다. 자리는 OSM, 높이는 추정이다.
+  'K4 448 449':[[.2264,28.3],[.5695,28.2],[.8184,21.7]],
+  'Kd K250 K251':[[.1647,15.3],[.4061,9.5],[.6296,21.2],[.6932,21.1],[.737,21.3]],
   'K3 313 314':[[.3453,1.4],[.63,2.1],[.752,10],[.9,20.4]],
   'K3 314 315':[[.4238,14.4],[.4794,13.8],[.64,4.6]],
   'K3 318 319':[[.298,13.7],[.585,29.9]],
