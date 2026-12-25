@@ -3,6 +3,7 @@ use super::stations::gayang_shaft::{beside, end_shafts, pierced, stretches};
 use super::stations::ui_tunnel::ui_tunnel;
 use super::bores::{BoreForm, bore_form, low_fittings, northern_kg, wall_fittings};
 use super::incheon2_track::slab_line;
+use super::lamp_pools::lamp_pools;
 use super::nine_loop::{draw_loop_leads, loop_width};
 use super::tunnel_links::{TIMBER, TunnelLink, draw_link, line_nine_links, open_links};
 use super::twin_bore::in_twin_bore;
@@ -750,6 +751,12 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             let cable = [P(-0.04, 3.42), P(0., 3.36), P(0.04, 3.42)];
             b.sweep_with(Mat::RUBBER, a, z, &cable, 0x2b2b2b, 1., 4., Sweep { shift: Some(&haunch), ..Default::default() });
         }
+    }
+    if shafts.is_empty() {
+        // The heights and sides of `wall_fittings` and `dress_wall`.
+        let lamp = low.map_or(if nine { 3.04 } else if tube { cy + 0.67 } else { 2.84 }, |fit| fit.lamp);
+        let sides: &[f64] = if low.is_none() && nine && boxed { &[-1.] } else { &[-1., 1.] };
+        lamp_pools(b, a, z, &profile, lamp, pitch, sides, &centre, &width);
     }
     for sign in [-1., 1.] {
         let edge = |d: f64| centre(d) + sign * (half(d) - if shield { 0.48 } else { 0. });

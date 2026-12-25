@@ -374,16 +374,20 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     };
     let Lamps { headlight, foglight } = lamps;
     let (position, target) = aimed(head + 0.33, head + 29., 2.6, 1.35);
+    // The beam of the real trains still shows the walls far ahead. It is as strong
+    // as before 8 m from the lamp and twice as strong at 100 m.
+    let decay = if WEB_LOOK { 1.23 } else { 0.95 };
+    let reach = js::pow(8., decay - 1.23);
     let lamp = Spot {
         color: palette.lamp,
-        intensity: if headlight { mix(132. - 74. * station, if night { 124. } else { 8. }, outside) } else { 0. },
+        intensity: if headlight { reach * mix(132. - 74. * station, if night { 124. } else { 8. }, outside) } else { 0. },
         position,
         target,
         // The cone is cut off where little of it is left.
         distance: if WEB_LOOK { 147. } else { 260. },
         angle: 0.38,
         penumbra: 0.64,
-        decay: 1.23,
+        decay,
     };
     // Reuse the lower, wider cone for warm, short-range fog illumination.
     // Keeping the number of lights constant avoids a shader rebuild.
