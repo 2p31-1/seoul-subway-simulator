@@ -120,7 +120,7 @@ fn control_tells_which_train_is_to_pass() {
             continue;
         }
         let said = ask(&mut s, Ask::LetPass);
-        let number = &s.plan.service.as_ref().unwrap().signal_trains.as_ref().unwrap()[who.id].number;
+        let number = s.plan.service.as_ref().unwrap().signal_trains.as_ref().unwrap()[who.id].number.clone();
         assert!(said[0].contains(&format!("{number}열차")) && said[0].contains("가양역 대피"), "{said:?} {number}");
         let stood = s.position;
         let mut past = false;
