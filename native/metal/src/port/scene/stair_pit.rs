@@ -8,7 +8,8 @@
 //! 다시 내려가고, 벽에는 네모 타일과 스테인리스 손잡이, 걸레받이가 있고, 정면 보에는 역명판이,
 //! 짙은 천장에는 가로로 놓인 등이 있다. 치수는 사진으로 어림한 값이다.
 use super::geometry::Batch;
-use super::stairwell::{ESCALATOR_WELL, STAIRWELL, stairwell_materials, well_tint};
+use super::stations::line2_mouths::lining as wall_tint;
+use super::stairwell::{ESCALATOR_WELL, STAIRWELL, stairwell_materials};
 use super::stations::exit_form::{Lane, Site, exit_form, lanes};
 use super::exit_shape::{Shape, exit_shape};
 use super::stations::hall_stands::plain_halls;
@@ -218,7 +219,7 @@ pub fn stair_pit(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
     materials(&b.kit);
     let center = (s.point)(0., 0., 0.);
     far(b, e, s, list, center);
-    let (half, back, lining) = (half(e), e.length - 0.21, Color::of(well_tint(e.station, e.wall)));
+    let (half, back, lining) = (half(e), e.length - 0.21, Color::of(wall_tint(e)));
     let well = Well { point: s.point, front: -e.length / 2., back };
     let end = START + END;
     let (mut tiles, mut stone, mut metal, mut lamps) = (Sheet::new(), Sheet::new(), Sheet::new(), Sheet::new());
@@ -361,7 +362,7 @@ fn escalator(well: &Well, stone: &mut Sheet, metal: &mut Sheet, lane: &Lane, wid
 /// 멀리서 보이는 판. 예전부터 쓰던 셰이더가 계단을 그린다.
 fn far(b: &Batch, e: &Entrance, s: &Site, list: &[Lane], center: Vector3) {
     let front = -e.length / 2.;
-    let tint = Color::of(well_tint(e.station, e.wall)).to_array();
+    let tint = Color::of(wall_tint(e)).to_array();
     let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., e.yaw, 0., Order::YXZ));
     let mut panel = |key: Mat, u: f64, h: f64, v: f64, size: Vector3| {
         let m = *Matrix4::new().compose((s.point)(u, h, v), turn, size);

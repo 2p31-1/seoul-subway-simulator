@@ -1,10 +1,7 @@
 //! Drawing for ported code: every call goes straight to CoreGraphics or
 //! CoreText. Colours and fonts are typed values, most of them constants.
 //!
-//! Units, defaults and the meaning of every call are those of a 2D canvas,
-//! so that tests can compare them with the web one by one (`trace`).
-#[cfg(feature = "trace")]
-use super::trace::{self, Trace};
+//! Units, defaults and the meaning of every call are those of a 2D canvas.
 use super::{
     color::Color,
     ffi::{Matrix, Rect},
@@ -175,26 +172,21 @@ impl From<[f64; 4]> for Radii {
 macro_rules! segments {
     ($path:ident, $matrix:expr) => {
         pub fn close_path(&mut self) {
-            self.note("closePath", &[]);
             self.$path.close();
         }
         pub fn move_to(&mut self, x: f64, y: f64) {
-            self.note("moveTo", &[x, y]);
             let m = $matrix(self);
             self.$path.move_to(m, x, y);
         }
         pub fn line_to(&mut self, x: f64, y: f64) {
-            self.note("lineTo", &[x, y]);
             let m = $matrix(self);
             self.$path.line_to(m, x, y);
         }
         pub fn bezier_curve_to(&mut self, a: f64, b: f64, c: f64, d: f64, x: f64, y: f64) {
-            self.note("bezierCurveTo", &[a, b, c, d, x, y]);
             let m = $matrix(self);
             self.$path.curve_to(m, [a, b, c, d, x, y]);
         }
         pub fn quadratic_curve_to(&mut self, a: f64, b: f64, x: f64, y: f64) {
-            self.note("quadraticCurveTo", &[a, b, x, y]);
             let m = $matrix(self);
             self.$path.quad_to(m, [a, b, x, y]);
         }
@@ -208,23 +200,19 @@ macro_rules! segments {
             self.ellipse_ccw(x, y, rx, ry, turn, from, to, false);
         }
         pub fn ellipse_ccw(&mut self, x: f64, y: f64, rx: f64, ry: f64, turn: f64, from: f64, to: f64, ccw: bool) {
-            self.note("ellipse", &[x, y, rx, ry, turn, from, to, f64::from(u8::from(ccw))]);
             let m = $matrix(self);
             self.$path.ellipse(m, Ellipse { x, y, rx, ry, turn, from, to, ccw });
         }
         pub fn arc_to(&mut self, a: f64, b: f64, c: f64, d: f64, r: f64) {
-            self.note("arcTo", &[a, b, c, d, r]);
             let m = $matrix(self);
             self.$path.arc_to(m, [a, b, c, d, r]);
         }
         pub fn rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
-            self.note("rect", &[x, y, w, h]);
             let m = $matrix(self);
             self.$path.rect(m, Rect { x, y, w, h });
         }
         pub fn round_rect(&mut self, x: f64, y: f64, w: f64, h: f64, radii: impl Into<Radii>) {
             let r = radii.into().0;
-            self.note("roundRect", &[x, y, w, h, r[0], r[1], r[2], r[3]]);
             let m = $matrix(self);
             self.$path.round_rect(m, Rect { x, y, w, h }, r.map(|r| [r, r]));
         }
@@ -235,26 +223,15 @@ macro_rules! segments {
 #[derive(Default)]
 pub struct Outline {
     path: surface::Path,
-    #[cfg(feature = "trace")]
-    pub(crate) steps: Vec<serde_json::Value>,
 }
 impl Outline {
     /// The `d` attribute of an SVG path.
     pub fn svg(d: &str) -> Self {
         Self {
             path: svg::path(d),
-            #[cfg(feature = "trace")]
-            steps: vec![serde_json::json!(["svg", d])],
         }
     }
     segments!(path, |_: &Self| Matrix::ONE);
-    #[cfg(feature = "trace")]
-    fn note(&mut self, name: &str, args: &[f64]) {
-        self.steps.push(trace::step(name, args, Matrix::ONE));
-    }
-    #[cfg(not(feature = "trace"))]
-    #[inline(always)]
-    fn note(&mut self, _: &str, _: &[f64]) {}
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -285,8 +262,6 @@ pub(crate) struct State {
     pub alpha: f64,
     pub blend: Blend,
     pub shadow: (f64, f64, f64, Color),
-    #[cfg(feature = "trace")]
-    pub clips: usize,
 }
 
 /// A drawing in progress. The methods take `&self`, so closures can hold a
@@ -298,7 +273,6 @@ pub struct Pen(RefCell<Inner>);
 unsafe impl Send for Pen {}
 impl Pen {
     /// A clear canvas.
-    #[cfg_attr(feature = "trace", track_caller)]
     pub fn new(width: f64, height: f64) -> Self {
         Self(RefCell::new(Inner::on(Surface::new(width as usize, height as usize))))
     }
@@ -314,7 +288,6 @@ impl Pen {
         pen
     }
     /// A black canvas without alpha.
-    #[cfg_attr(feature = "trace", track_caller)]
     pub fn opaque(width: f64, height: f64) -> Self {
         Self(RefCell::new(Inner::on(Surface::opaque(width as usize, height as usize))))
     }
@@ -469,23 +442,12 @@ impl Pen {
         self.0.borrow_mut().draw_image_sized(image, x, y, w, h);
     }
     /// Put a surface under everything drawn later, in pixels, see
-    /// `Surface::lay`. Not part of a trace.
+    /// `Surface::lay`.
     pub fn lay(&self, from: &Surface, [x, y, w, h]: [f64; 4]) {
         self.0.borrow_mut().surface.lay(from, Rect { x, y, w, h });
     }
     /// The pixels, when nothing is drawn any more.
     pub fn into_surface(self) -> Surface {
-        #[cfg(feature = "trace")]
-        {
-            // The trace is kept when the rest is dropped, so the surface
-            // cannot be moved out.
-            let mut inner = self.0.into_inner();
-            let (w, h) = (inner.width(), inner.height());
-            trace::dropped(w, h, &mut inner.trace);
-            inner.trace.on = false;
-            std::mem::replace(&mut inner.surface, Surface::new(1, 1))
-        }
-        #[cfg(not(feature = "trace"))]
         self.0.into_inner().surface
     }
     /// The part `from` of an image into the rectangle `to`.
@@ -538,33 +500,6 @@ impl Pen {
         self.0.borrow_mut().round_rect(x, y, w, h, radii);
     }
 }
-#[cfg(feature = "trace")]
-impl Pen {
-    /// A pen for a comparison. It writes down the calls and draws nothing.
-    pub fn traced(self) -> Self {
-        self.0.borrow_mut().trace.dry = true;
-        self.measured_as_web()
-    }
-    /// Measures text and reads pixels as the recorded web code did.
-    pub fn measured_as_web(self) -> Self {
-        {
-            let trace = &mut self.0.borrow_mut().trace;
-            (trace.on, trace.made) = (true, None);
-        }
-        self
-    }
-    pub fn calls(&self) -> Vec<serde_json::Value> {
-        self.0.borrow().trace.calls.clone()
-    }
-}
-
-#[cfg(feature = "trace")]
-impl Drop for Inner {
-    fn drop(&mut self) {
-        let (w, h) = (self.width(), self.height());
-        trace::dropped(w, h, &mut self.trace);
-    }
-}
 
 /// The state behind a pen.
 struct Inner {
@@ -575,13 +510,10 @@ struct Inner {
     stack: Vec<State>,
     /// Device coordinates: points keep the transform of their own time.
     path: surface::Path,
-    #[cfg(feature = "trace")]
-    pub(crate) trace: Trace,
 }
 const SANS: Stack = &["sans-serif"];
 
 impl Inner {
-    #[cfg_attr(feature = "trace", track_caller)]
     fn on(mut surface: Surface) -> Self {
         surface.smooth_text(true);
         Self {
@@ -597,13 +529,9 @@ impl Inner {
                 alpha: 1.,
                 blend: Blend::SourceOver,
                 shadow: (0., 0., 0., Color::CLEAR),
-                #[cfg(feature = "trace")]
-                clips: 0,
             },
             stack: Vec::new(),
             path: surface::Path::default(),
-            #[cfg(feature = "trace")]
-            trace: Trace::begin(),
         }
     }
     fn width(&self) -> f64 {
@@ -713,8 +641,6 @@ impl Inner {
 
     fn begin_path(&mut self) {
         self.path = surface::Path::default();
-        #[cfg(feature = "trace")]
-        self.trace.path.clear();
     }
     segments!(path, |p: &Self| p.surface.matrix);
 
@@ -734,84 +660,44 @@ impl Inner {
         self.fill_with(true);
     }
     fn fill_with(&mut self, even_odd: bool) {
-        self.draw(if even_odd { "fillEvenOdd" } else { "fill" }, Shape::Current, false);
-        if self.dry() {
-            return;
-        }
         let (paint, m) = (self.placed(&self.state.fill), self.surface.matrix);
         self.surface.set_matrix(Matrix::ONE);
         self.surface.fill(&self.path, &paint, even_odd);
         self.surface.set_matrix(m);
     }
     fn fill_path(&mut self, outline: &Outline) {
-        self.draw("fill", Shape::Outline(outline), false);
-        if self.dry() {
-            return;
-        }
         self.surface.fill(&outline.path, &self.state.fill.0, false);
     }
     fn fill_path_even_odd(&mut self, outline: &Outline) {
-        self.draw("fillEvenOdd", Shape::Outline(outline), false);
-        if self.dry() {
-            return;
-        }
         self.surface.fill(&outline.path, &self.state.fill.0, true);
     }
     fn stroke(&mut self) {
-        self.draw("stroke", Shape::Current, true);
-        if self.dry() {
-            return;
-        }
         if let Some(back) = self.surface.matrix.inverse() {
             let path = self.path.transformed(back);
             self.surface.stroke(&path, &self.state.line.0, &self.state.stroke);
         }
     }
     fn stroke_path(&mut self, outline: &Outline) {
-        self.draw("stroke", Shape::Outline(outline), true);
-        if self.dry() {
-            return;
-        }
         self.surface.stroke(&outline.path, &self.state.line.0, &self.state.stroke);
     }
     fn clip(&mut self) {
-        self.draw("clip", Shape::Current, false);
-        if self.dry() {
-            return;
-        }
         let m = self.surface.matrix;
         self.surface.set_matrix(Matrix::ONE);
         self.surface.clip(&self.path, false);
         self.surface.set_matrix(m);
     }
     fn clip_path(&mut self, outline: &Outline) {
-        self.draw("clip", Shape::Outline(outline), false);
-        if self.dry() {
-            return;
-        }
         self.surface.clip(&outline.path, false);
     }
     fn fill_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
-        self.draw("fillRect", Shape::Numbers(&[x, y, w, h]), false);
-        if self.dry() {
-            return;
-        }
         self.surface.fill_rect(Rect { x, y, w, h }, &self.state.fill.0);
     }
     fn stroke_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
-        self.draw("strokeRect", Shape::Numbers(&[x, y, w, h]), true);
-        if self.dry() {
-            return;
-        }
         let mut path = surface::Path::default();
         path.rect(Matrix::ONE, Rect { x, y, w, h });
         self.surface.stroke(&path, &self.state.line.0, &self.state.stroke);
     }
     fn clear_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
-        self.draw("clearRect", Shape::Numbers(&[x, y, w, h]), false);
-        if self.dry() {
-            return;
-        }
         self.surface.clear(Rect { x, y, w, h });
     }
 
@@ -823,10 +709,6 @@ impl Inner {
         self.write(text, x, y, max.into(), true);
     }
     fn write(&mut self, text: &str, x: f64, y: f64, max: Option<f64>, outlined: bool) {
-        self.draw(if outlined { "strokeText" } else { "fillText" }, Shape::Text(text, x, y, max), outlined);
-        if self.dry() {
-            return;
-        }
         let limit = max.unwrap_or(f64::INFINITY);
         if !(x.is_finite() && y.is_finite()) || limit.is_nan() || limit <= 0. {
             return;
@@ -852,10 +734,6 @@ impl Inner {
         self.surface.set_matrix(m);
     }
     fn measure_text(&self, text: &str) -> TextMetrics {
-        #[cfg(feature = "trace")]
-        if self.trace.on {
-            return trace::estimate(self.state.font.size, text);
-        }
         let spec = self.state.font.spec().spaced(self.spacing);
         let shape = font::words(&spec, &clean(text));
         let gaps = self.spacing * (shape.pen.len() - 1) as f64;
@@ -886,10 +764,6 @@ impl Inner {
     }
     /// The part `from` of an image into the rectangle `to`.
     fn draw_image_part(&mut self, image: &Image, from: [f64; 4], to: [f64; 4]) {
-        self.draw("drawImage", Shape::Image(image, from, to), false);
-        if self.dry() {
-            return;
-        }
         let rect = |[x, y, w, h]: [f64; 4]| Rect { x, y, w, h };
         let (part, to) = (rect(from), rect(to));
         if to.w == 0. || to.h == 0. || part.w <= 0. || part.h <= 0. {
@@ -904,60 +778,14 @@ impl Inner {
 
     /// Straight RGBA of a rectangle, clear outside of the canvas.
     fn read(&self, x: i32, y: i32, w: usize, h: usize) -> Vec<u8> {
-        #[cfg(feature = "trace")]
-        if self.trace.on {
-            return vec![0; w * h * 4];
-        }
         self.surface.read(x, y, w, h)
     }
     /// Replaces pixels with straight RGBA in rows of `w`, regardless of
     /// transform and clip.
     fn write_pixels(&mut self, data: &[u8], x: i32, y: i32, w: usize) {
-        self.draw("putImageData", Shape::Pixels(data, x, y, w), false);
-        if self.dry() {
-            return;
-        }
         self.surface.write(data, x, y, w);
     }
 
-    #[cfg(feature = "trace")]
-    fn note(&mut self, name: &str, args: &[f64]) {
-        if self.trace.on {
-            let step = trace::step(name, args, self.surface.matrix);
-            self.trace.path.push(step);
-        }
-    }
-    #[cfg(not(feature = "trace"))]
-    #[inline(always)]
-    fn note(&mut self, _: &str, _: &[f64]) {}
-    /// Only the trace is wanted.
-    #[cfg(feature = "trace")]
-    fn dry(&self) -> bool {
-        self.trace.dry
-    }
-    #[cfg(not(feature = "trace"))]
-    #[inline(always)]
-    fn dry(&self) -> bool {
-        false
-    }
-    #[cfg(feature = "trace")]
-    fn draw(&mut self, name: &'static str, shape: Shape, line: bool) {
-        self.trace.draw(name, shape, line, &mut self.state, self.surface.matrix);
-    }
-    #[cfg(not(feature = "trace"))]
-    #[inline(always)]
-    fn draw(&mut self, _: &'static str, _: Shape, _: bool) {}
-}
-
-/// What a traced call draws.
-#[cfg_attr(not(feature = "trace"), allow(dead_code))]
-pub(crate) enum Shape<'a> {
-    Current,
-    Outline(&'a Outline),
-    Numbers(&'a [f64]),
-    Text(&'a str, f64, f64, Option<f64>),
-    Image(&'a Image, [f64; 4], [f64; 4]),
-    Pixels(&'a [u8], i32, i32, usize),
 }
 
 impl Align {

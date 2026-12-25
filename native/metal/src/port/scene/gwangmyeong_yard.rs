@@ -414,7 +414,7 @@ fn lining(b: &Batch, room: Room, a: f64, z: f64) {
         // Kerb at the foot, clear of the cars where a wall comes close.
         b.sweep_with(Mat::CEMENT, a, z, &[P(0., -0.05), P(s * 0.4, -0.05), P(s * 0.4, -0.4)], 0x7d7b75, 3., 2., lit);
         if room.sides[side] != Some(Between::Wall) {
-            dress_wall(b, a, z, -s, face, &Dress { nine: false, boxed: true, tube: false, cy: 0., pitch: 15. });
+            dress_wall(b, a, z, -s, face, &Dress { nine: false, boxed: true, tube: false, cy: 0., pitch: 15., lamp: 2.84, lean: 0. });
         }
     }
     let (flat, dim) = (|t: f64| across(t) - 0.82, |t: f64, _: f64, _: f64| 0.6 * dusk(t));

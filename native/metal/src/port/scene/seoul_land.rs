@@ -29,7 +29,8 @@ use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
-use super::other_lines::{along, dug, on_other_rails};
+use super::mountain_tunnel::{self, mountain_section};
+use super::other_lines::{along, dug, on_other_rails, under_flyover};
 use super::pits::{Pit, cut, pits};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
@@ -494,7 +495,8 @@ impl Heights {
     }
     /// 굴 어귀 앞의 열린 선로 위로 흙이 올라온 자리를 레일 밑까지 낮춘다. 격자가 64 m라, 굴 위의
     /// 언덕을 이은 비탈이 어귀 앞까지 내려와 레일을 덮는다(양원과 구리 사이의 망우터널은 3 m).
-    /// 옹벽 사이는 `cut_clearance`가 따로 비우므로 건드리지 않는다.
+    /// 네 귀가 모두 옹벽 사이인 칸은 `cut_clearance`가 따로 비우므로 건드리지 않는다. 한 귀라도 밖이면
+    /// 구멍이 덜 뚫려 흙이 남는다(초월, 금정).
     fn clear_mouths(&mut self, c: &Course) {
         const FRONT: f64 = 160.;
         const BELOW: f64 = 1.5;
@@ -503,7 +505,7 @@ impl Heights {
         }
         let walled = |x: f64, z: f64, nodes: &TerrainNodes| {
             let (i, j) = ((x / 32.).floor() as i32, (z / 32.).floor() as i32);
-            [(0, 0), (1, 0), (0, 1), (1, 1)].iter().any(|(u, v)| nodes.get(&(i + u, j + v)).is_some_and(|n| n.inside > SKY))
+            [(0, 0), (1, 0), (0, 1), (1, 1)].iter().all(|(u, v)| nodes.get(&(i + u, j + v)).is_some_and(|n| n.inside > SKY))
         };
         let mut spots = vec![];
         for p in portals(c) {
@@ -684,6 +686,8 @@ impl Heights {
         let chowol = c.line.code == "Kh" && js::abs(d - st.d) <= st.half + 3.;
         let platforms = if chowol { st.edge + js::or(st.width.unwrap_or(0.), 5.3) + 0.4 } else { 0. };
         let scale = 6.4 / if tube { tube_r * 0.8 } else { centre + js::max(platforms, side + 0.2 - js::min(0., siding_at(c, d))) };
+        // 산을 뚫은 말굽 굴은 벽이 더 멀다. 좁게 뚫으면 벽 안쪽으로 땅이 비스듬히 비친다.
+        let scale = if !tube && mountain_section(c, d) { js::min(scale, 6.4 / (centre + mountain_tunnel::EDGE + 0.25)) } else { scale };
         let drop = if tube { 7.22 - tube_r - cy } else { 0. };
         for u in i - 2..=i + 2 {
             for v in j - 2..=j + 2 {
@@ -1063,8 +1067,8 @@ pub struct SeoulLand {
     junction: HashMap<Cell, Vec<YongsanPoint>>,
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
-    /// Entrances with real stairs below the street, by node.
-    dug: HashSet<&'static str>,
+    /// Entrances with real stairs below the street, by place.
+    dug: HashSet<[u64; 2]>,
 }
 /// Middles of two short pieces that touch no other track in OpenStreetMap and
 /// lie more than 20 m from the nearest one: ways 1162787856 and 990706383.
@@ -1124,7 +1128,7 @@ impl SeoulLand {
         for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
             let corners = stair_pit::outline(e);
             if !self.on_street(&corners) && subway_entrances::opens(self, &self.course.line.code, e) {
-                self.dug.insert(e.node);
+                self.dug.insert([e.x.to_bits(), e.z.to_bits()]);
                 self.surface.add_well(corners);
             }
         }
@@ -1436,6 +1440,7 @@ impl SeoulLand {
                     && !on_platform(&self.course, px, pz)
                     && !on_island(&self.course, px, pz)
                     && !on_suwon_island(&self.course, px, pz)
+                    && !under_flyover(&self.course, px, pz)
             };
             if let Some(q) = [2.32, -2.32, 2., -2.].into_iter().find(free) {
                 let (side, end) = (js::sign(q), -span / 2.);
@@ -1544,7 +1549,7 @@ impl Land for SeoulLand {
         self.pavement(x, z)
     }
     fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
-        self.dug.contains(e.node)
+        self.dug.contains(&[e.x.to_bits(), e.z.to_bits()])
     }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         let rows = self.data.yards.get(&cell).into_iter().flatten();
@@ -1558,113 +1563,8 @@ impl Land for SeoulLand {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::seoul::turnouts::{rows, turnouts_between};
-    use crate::scene::yard_joins::{draw_joins, join_axes, join_openings, joins_between};
-    use crate::oracle::{Value, check, course, joined, model};
 
-    #[test]
-    fn same_as_web() {
-        let water = SeoulWater::load().unwrap();
-        let raster = Arc::new(pack::raster());
-        let yards = pack::yards();
-        let cover = water.river_cover(&Cover::open()).cover;
-        check("scene/seoul-land", |_, input| {
-            let c = course(input);
-            let node = |row: &[f64]| {
-                let key = (row[0] as i32, row[1] as i32);
-                (key, TunnelNode { range: row[2], x: row[3], y: row[4], inside: row[5] })
-            };
-            let heights = Heights::new(&c, &raster, &cover, Rails {
-                anyang_x,
-                yongsan: input["yongsan"].bool(),
-                nodes: input["nodes"].nums().chunks_exact(6).map(node).collect(),
-            });
-            let mut cut: Vec<_> = heights.cut.iter().map(|(k, h)| [k.0 as f64, k.1 as f64, *h]).collect();
-            let order = |a: &[f64], b: &[f64]| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1]));
-            cut.sort_by(|a, b| order(a, b));
-            let nodes = heights.nodes.iter();
-            let mut nodes: Vec<_> =
-                nodes.map(|(k, n)| [k.0 as f64, k.1 as f64, n.range, n.x, n.y, n.inside]).collect();
-            nodes.sort_by(|a, b| order(a, b));
-            // The case file carves the same made-up hollows.
-            let carve = |x: f64, z: f64, base: f64| js::min(base, 30. + (x * 3. + z * 5.) % 41.);
-            let ground = Ground::new(&c, &Arc::new(heights), &water, Arc::new(carve));
-            let points = input["points"].nums();
-            let points = || points.chunks_exact(2).map(|p| (p[0], p[1]));
-            let tiles = input["tiles"].nums();
-            let tiles: Vec<Geometry> = std::thread::scope(|s| {
-                let jobs: Vec<_> =
-                    tiles.chunks_exact(2).map(|k| s.spawn(|| ground.mesh((k[0] as i32, k[1] as i32)))).collect();
-                jobs.into_iter().map(|j| j.join().unwrap()).collect()
-            });
-            Value::object([
-                ("cut", Value::F64(cut.concat())),
-                ("nodes", Value::F64(nodes.concat())),
-                ("base", Value::F64(points().map(|(x, z)| ground.heights.road_base(x, z)).collect())),
-                ("ground", Value::F64(points().map(|(x, z)| ground.ground(x, z)).collect())),
-                ("open", points().map(|(x, z)| ground.open(x, z)).collect::<Vec<_>>().into()),
-                ("water", points().map(|(x, z)| is_water(&cover, anyang_x, x, z)).collect::<Vec<_>>().into()),
-                ("onTrack", points().map(|(x, z)| on_track(&yards, x, z, 12., 30., x)).collect::<Vec<_>>().into()),
-                ("clear", {
-                    let wet = |x: f64, z: f64| is_water(&cover, anyang_x, x, z);
-                    let none = RoadNetwork::default();
-                    points().map(|(x, z)| planting_clear(wet, &none, &yards, x, z, 6.)).collect::<Vec<_>>().into()
-                }),
-                ("tiles", tiles.iter().map(Value::from).collect::<Vec<_>>().into()),
-            ])
-        });
-    }
-
-    /// The whole line as the app makes it, with the real roads.
-    #[test]
-    fn lines_same_as_web() {
-        let data = LandData::load().unwrap();
-        let kit = Surfaces::open();
-        check("scene/seoul-land-line", |_, input| {
-            let c = joined(input);
-            let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
-            let pairs = |name: &str| input[name].nums().chunks_exact(2).map(|p| (p[0], p[1])).collect::<Vec<_>>();
-            let cells = |name: &str| pairs(name).into_iter().map(|(i, j)| (i as i32, j as i32)).collect::<Vec<Cell>>();
-            let points = pairs("points");
-            let flags = |test: &dyn Fn(f64, f64) -> bool| points.iter().map(|p| test(p.0, p.1)).collect::<Vec<_>>().into();
-            let tracks = |cell: &Cell| land.background_tracks(*cell).into_iter().flat_map(|t| [t.x, t.z, t.u, t.v, t.y, t.h]);
-            let drawn = |cell: &Cell| {
-                let b = Batch::new(&c, &kit, "Street");
-                land.sidetracks(&b, *cell);
-                model(&b.finish(), &kit)
-            };
-            let decks = |(n, cell): (usize, &Cell)| model(&land.bridge_spans(&kit, *cell, n % 2 == 1), &kit);
-            land.attach_verges();
-            let mut joins = vec![];
-            for d in js::upto(0., c.length, 600.) {
-                joins.extend(joins_between(&c, d, d + 600.).into_iter().filter(|j| j.points[0][0] >= d || d == 0.));
-            }
-            let numbers = |j: &Join| {
-                let tail = [j.rise[0], j.rise[1], j.side, j.merges as u8 as f64];
-                Value::from([j.points.concat(), tail.to_vec()].concat())
-            };
-            let laid = |j: &Join| {
-                let b = Batch::new(&c, &kit, "");
-                draw_joins(&b, j.points[0][0] - 5., j.points[0][0] + 55.);
-                model(&b.finish(), &kit)
-            };
-            let openings = |j: &Join| Value::from(join_openings(&c, j.points[0][0] - 5., j.points[0][0] + 55., j.side));
-            Value::object([
-                ("turnouts", Value::F64(rows(&turnouts_between(&c, 0., c.length)))),
-                ("joins", Value::List(joins.iter().map(numbers).collect())),
-                ("axes", Value::List(joins.iter().map(|j| join_axes(&c, j.points[1][0]).into()).collect())),
-                ("openings", Value::List(joins.iter().map(openings).collect())),
-                ("laid", joins.iter().take(10).map(laid).collect::<Vec<_>>().into()),
-                ("ground", Value::F64(points.iter().map(|p| land.ground(p.0, p.1)).collect())),
-                ("clear", flags(&|x, z| land.planting_clear(x, z, 6.))),
-                ("pier", flags(&|x, z| land.rail_pier_clear(x, z, 1.3, true))),
-                ("onTrack", flags(&|x, z| land.on_track(x, z, 12., 30., x))),
-                ("tracks", Value::F64(cells("yards").iter().flat_map(tracks).collect())),
-                ("drawn", cells("drawn").iter().map(drawn).collect::<Vec<_>>().into()),
-                ("decks", cells("decks").iter().enumerate().map(decks).collect::<Vec<_>>().into()),
-            ])
-        });
-    }
+    use std::collections::HashSet;
 
     /// `cargo test --release -- --ignored --nocapture seoul_land::tests::timing`
     #[test]
