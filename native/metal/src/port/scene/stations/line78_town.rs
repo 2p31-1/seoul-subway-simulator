@@ -9,7 +9,7 @@
 use super::lot::{Point, RED_BLOCK, paved, within};
 use super::line34_town::{Site, axes};
 use super::town_parts::{Block, Pen, Spot, hash, sides, turn};
-use crate::geom::v3;
+use crate::geom::{triangulate_shape, v2, v3};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::Batch;
@@ -34,14 +34,22 @@ const COLUMNS: usize = 11;
 /// Middle of the university gate, u to the north and v to the road.
 const CAMPUS: (f64, f64, f64) = (8574.9, 1874.5, 1.122);
 
+/// Middle of the brick space before the park gate.
+const PARK: (f64, f64) = (8668., 1838.);
+
 /// Paved ground between the rows, up to the far side of the gate.
 const PLAZA: [Point; 4] = [[12001.2, 5312.3], [12151.6, 5257.6], [12174.5, 5320.4], [12024.1, 5375.1]];
 /// Brick space before the park gate, inside the footway of the road (way 629007091).
-const FORECOURT: [Point; 8] = [
+/// and through the gate itself.
+const FORECOURT: [Point; 12] = [
     [8663.4, 1788.8],
     [8675.4, 1794.],
     [8684.4, 1812.],
     [8690.6, 1826.],
+    [8689.5, 1828.3],
+    [8701.8, 1834.3],
+    [8691.4, 1855.8],
+    [8679.1, 1849.9],
     [8677.9, 1852.6],
     [8672.2, 1885.1],
     [8648.4, 1875.4],
@@ -71,9 +79,19 @@ pub fn line78_block(x: f64, z: f64) -> Option<Block> {
     ((x, z) == (8692., 1843.)).then(|| Block { height: 12.6, draw: Some(park_gate), ..Block::default() })
 }
 
+/// The tile that holds a place.
+fn tile_of(x: f64, z: f64) -> (i32, i32) {
+    ((x / 176.).floor() as i32, (z / 176.).floor() as i32)
+}
+/// Whether a tile holds one of the landmarks. The Peace Gate stands in a park
+/// where the records have no building, so nothing else asks for its tile.
+pub fn has_landmark(tile: (i32, i32)) -> bool {
+    [(PEACE.0, PEACE.1), (CAMPUS.0, CAMPUS.1), PARK].iter().any(|&(x, z)| tile == tile_of(x, z))
+}
+
 /// Landmarks the building records leave out, with the tile that holds each.
 pub fn line78_landmarks(b: &Batch, land: &dyn Land, tile: (i32, i32), mode: LightMode) {
-    let here = |x: f64, z: f64| tile == ((x / 176.).floor() as i32, (z / 176.).floor() as i32);
+    let here = |x: f64, z: f64| tile == tile_of(x, z);
     let pen = |x: f64, z: f64| Pen { b, y: pavement(land, x, z), mode };
     if here(PEACE.0, PEACE.1) {
         ground(b, land, &PLAZA, [0xe4dcd2, 0xd3cbc3]);
@@ -83,30 +101,72 @@ pub fn line78_landmarks(b: &Batch, land: &dyn Land, tile: (i32, i32), mode: Ligh
     if here(CAMPUS.0, CAMPUS.1) {
         campus_gate(&pen(CAMPUS.0, CAMPUS.1));
     }
-    if here(8668., 1838.) {
+    if here(PARK.0, PARK.1) {
         ground(b, land, &FORECOURT, [0xd79a7c, 0xc98d72]);
     }
 }
 
-/// Paving in slabs of 3 m that follow the terrain, clear of the streets.
+/// Paving in slabs of 3 m that follow the terrain, cut along the outline and
+/// halved until they clear the streets.
 fn ground(b: &Batch, land: &dyn Land, area: &[Point], tones: [u32; 2]) {
     const SIZE: f64 = 3.;
     street_materials(&b.kit);
-    let span = |axis: usize| (js::min_of(area.iter().map(|p| p[axis])), js::max_of(area.iter().map(|p| p[axis])));
-    let ((left, right), (top, bottom)) = (span(0), span(1));
-    for (i, x) in js::range(left, right).enumerate().step_by(SIZE as usize) {
-        for (j, z) in js::range(top, bottom).enumerate().step_by(SIZE as usize) {
-            let (cx, cz) = (x + SIZE / 2., z + SIZE / 2.);
-            if !within(area, cx, cz) || land.water(cx, cz) || land.paving(cx, cz).is_finite() {
-                continue;
+    let free = |x: f64, z: f64| !land.water(x, z) && !land.paving(x, z).is_finite();
+    let from = |axis: usize| js::floor(js::min_of(area.iter().map(|p| p[axis])) / SIZE);
+    let to = |axis: usize| js::ceil(js::max_of(area.iter().map(|p| p[axis])) / SIZE);
+    for ear in ears(area) {
+        for i in js::range(from(0), to(0)) {
+            for j in js::range(from(1), to(1)) {
+                // Darker bands cross the paving.
+                let color = tones[(i % 6. == 0. || j % 6. == 0.) as usize];
+                let mut left = vec![(i * SIZE, j * SIZE, SIZE)];
+                while let Some((x, z, size)) = left.pop() {
+                    let slab = cut([[x, z], [x + size, z], [x + size, z + size], [x, z + size]], &ear);
+                    if slab.len() < 3 {
+                        continue;
+                    }
+                    let half = size / 2.;
+                    let open = slab.iter().filter(|p| free(p[0], p[1])).count();
+                    if open < slab.len() || !free(x + half, z + half) {
+                        if size > 0.5 {
+                            left.extend([(x, z, half), (x + half, z, half), (x, z + half, half), (x + half, z + half, half)]);
+                        }
+                        continue;
+                    }
+                    let at = |p: Point| v3(p[0], pavement(land, p[0], p[1]) + 0.1, p[1]);
+                    for k in 2..slab.len() {
+                        paved(b, RED_BLOCK.0, [at(slab[0]), at(slab[k - 1]), at(slab[k])], color);
+                    }
+                }
             }
-            let at = |dx: f64, dz: f64| v3(x + dx, pavement(land, x + dx, z + dz) + 0.1, z + dz);
-            // Darker bands cross the paving.
-            let color = tones[(i / 3 % 6 == 0 || j / 3 % 6 == 0) as usize];
-            paved(b, RED_BLOCK.0, [at(0., 0.), at(SIZE, 0.), at(SIZE, SIZE)], color);
-            paved(b, RED_BLOCK.0, [at(0., 0.), at(SIZE, SIZE), at(0., SIZE)], color);
         }
     }
+}
+fn ears(area: &[Point]) -> Vec<[Point; 3]> {
+    let mut plan = area.iter().map(|p| v2(p[0], p[1])).collect();
+    triangulate_shape(&mut plan, &mut []).into_iter().map(|t| t.map(|i| area[i])).collect()
+}
+/// The part of a slab inside a triangle.
+fn cut(slab: [Point; 4], ear: &[Point; 3]) -> Vec<Point> {
+    let side = |a: Point, b: Point, p: Point| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    let turn = if side(ear[0], ear[1], ear[2]) < 0. { -1. } else { 1. };
+    let mut out = slab.to_vec();
+    for i in 0..3 {
+        let (a, b) = (ear[i], ear[(i + 1) % 3]);
+        let old = std::mem::take(&mut out);
+        for (k, &p) in old.iter().enumerate() {
+            let q = old[(k + 1) % old.len()];
+            let (s, t) = (side(a, b, p) * turn, side(a, b, q) * turn);
+            if s >= 0. {
+                out.push(p);
+            }
+            if (s > 0. && t < 0.) || (s < 0. && t > 0.) {
+                let f = s / (s - t);
+                out.push([p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]);
+            }
+        }
+    }
+    out
 }
 
 /// Two striped granite piers 12.6 m apart, with painted wings that reach 31 m
@@ -327,5 +387,36 @@ fn campus_gate(d: &Pen) {
         s.block([u, -0.6, 4.2, 3.], 1., 2.7, 0xb59a78);
         s.block([u, 0.95, 3., 0.08], 1.2, 2.3, 0x39454a);
         s.capped([u, -0.6, 5., 3.8], 2.7, 3.2, 0x3f7352, SLATE[0]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tile_of_every_landmark_is_built() {
+        assert_eq!(tile_of(PEACE.0, PEACE.1), (68, 30));
+        assert!([(68, 30), tile_of(CAMPUS.0, CAMPUS.1), tile_of(PARK.0, PARK.1)].into_iter().all(has_landmark));
+        assert!(!has_landmark((0, 0)));
+    }
+    #[test]
+    fn slabs_cover_the_paving_up_to_its_outline() {
+        let area = |p: &[Point]| {
+            let n = p.len();
+            (0..n).map(|i| p[i][0] * p[(i + 1) % n][1] - p[(i + 1) % n][0] * p[i][1]).sum::<f64>().abs() / 2.
+        };
+        for plan in [&PLAZA[..], &FORECOURT[..]] {
+            let mut sum = 0.;
+            for ear in ears(plan) {
+                for i in 0..60 {
+                    for j in 0..50 {
+                        let (x, z) = (plan[0][0] - 24. + i as f64 * 3., plan[0][1] - 60. + j as f64 * 3.);
+                        sum += area(&cut([[x, z], [x + 3., z], [x + 3., z + 3.], [x, z + 3.]], &ear));
+                    }
+                }
+            }
+            assert!((sum - area(plan)).abs() < 0.01 * area(plan), "{sum} of {}", area(plan));
+        }
     }
 }
