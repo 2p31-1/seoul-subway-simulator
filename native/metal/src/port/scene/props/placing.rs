@@ -14,7 +14,7 @@ mod pole;
 mod shop;
 mod track;
 pub(crate) use foot::foot;
-pub(crate) use kerb::along;
+pub(crate) use kerb::{along, crossing};
 pub(crate) use pole::{dress, jacket};
 pub(crate) use shop::{Wall, front};
 pub(crate) use track::{curve_post, point_machine, shoulder, siding_stop, speed_post};
@@ -28,26 +28,28 @@ struct Site {
     /// Heaps of refuse, and the share of them that are food waste bins.
     refuse: f64,
     bins: f64,
+    /// Posts at the ends of the crossings.
+    posts: f64,
 }
-const fn site_of(station: &'static str, cables: f64, refuse: f64, bins: f64) -> Site {
-    Site { station, cables, refuse, bins }
+const fn site_of(station: &'static str, cables: f64, refuse: f64, bins: f64, posts: f64) -> Site {
+    Site { station, cables, refuse, bins, posts }
 }
 static SITES: [Site; 10] = [
-    site_of("한양대", 0.7, 0.8, 0.15),
-    site_of("용산", 0.6, 0.6, 0.4),
+    site_of("한양대", 0.7, 0.8, 0.15, 1.),
+    site_of("용산", 0.6, 0.6, 0.4, 1.3),
     // Walls and hedges of apartments. Wheeled bins at the market.
-    site_of("이촌", 0.4, 0.3, 0.5),
+    site_of("이촌", 0.4, 0.3, 0.5, 0.3),
     // Restaurant lanes with tangled lines.
-    site_of("왕십리", 1.3, 1., 0.15),
-    site_of("청량리", 1., 1., 0.15),
+    site_of("왕십리", 1.3, 1., 0.15, 1.3),
+    site_of("청량리", 1., 1., 0.15, 1.),
     // Ironworks, not restaurants.
-    site_of("신도림", 1.2, 0.3, 0.),
-    site_of("상봉", 1.3, 1., 0.15),
+    site_of("신도림", 1.2, 0.3, 0., 0.8),
+    site_of("상봉", 1.3, 1., 0.15, 0.6),
     // No photographs of the lanes. As at Sangbong, a little less.
-    site_of("망우", 1.2, 0.8, 0.15),
-    site_of("중랑", 1.1, 0.9, 0.15),
+    site_of("망우", 1.2, 0.8, 0.15, 0.6),
+    site_of("중랑", 1.1, 0.9, 0.15, 1.),
     // Pajeon lane.
-    site_of("회기", 1.4, 1.5, 0.4),
+    site_of("회기", 1.4, 1.5, 0.4, 0.4),
 ];
 /// How far from an exit.
 const REACH: f64 = 350.;

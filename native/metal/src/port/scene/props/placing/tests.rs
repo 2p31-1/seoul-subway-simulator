@@ -186,3 +186,33 @@ fn heaps_at_poles_keep_off_the_street_and_differ_by_station() {
     let (many, few) = (count("회기", 1.2), count("신도림", 1.2));
     assert!(many > few * 3 && few > 0, "{many} {few}");
 }
+
+#[test]
+fn posts_leave_the_warning_blocks_free() {
+    let count = |name: &str| {
+        let place = exit(name);
+        let mut posts = 0;
+        for i in 0..200 {
+            let start = v3(place.x + (i % 20) as f64 * 7.3, 5., place.z + (i / 20) as f64 * 9.1);
+            let b = batch();
+            assert!(crossing(&b, &|t, q| v3(start.x + t, 5., start.z + q), &|t, _| t < 3.));
+            let m = b.finish();
+            let mut own = std::collections::BTreeSet::new();
+            for d in m.draws.iter().filter(|d| d.range.is_some_and(|r| r.near == 0.)) {
+                let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
+                for i in &d.instances {
+                    own.insert(((f64::from(i.columns[3][0]) - start.x) * 100.).round() as i64);
+                    for v in &shape.vertices {
+                        let along = f64::from(i.columns[3][0]) + f64::from(v.position[0]) * f64::from(i.columns[0][0]) - start.x;
+                        assert!(js::abs(along) > 1.78 && along < 3., "{along:.2}");
+                    }
+                }
+            }
+            posts += own.len();
+        }
+        posts
+    };
+    let (many, few) = (count("왕십리"), count("이촌"));
+    assert!(many > few * 2 && few > 0, "{many} {few}");
+    assert!(!crossing(&batch(), &|t, q| v3(t, 0., q), &|_, _| true));
+}
