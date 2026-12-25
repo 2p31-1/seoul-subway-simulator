@@ -1,6 +1,6 @@
 //! Mixed-length local trains. Only scenery is added here. Distances and
 //! which screen doors open continue to come from the booked train.
-use super::platform::{Boarding, StopMarker, boarding, label, print, stop_marker};
+use super::platform::{Boarding, StopMarker, boarding, label, matte, print, stop_marker};
 use super::{Batch, Frame, Lod, add_detail, js};
 use crate::canvas::hex;
 use crate::course::{Course, Platform};
@@ -91,7 +91,7 @@ fn car_at(index: u8, bank: u8, cars: u8) -> Option<u8> {
 fn gate_index(b: &Batch, frame: &Frame, car: u8, door: u8, short_car: Option<(u8, u8)>, pink: bool) {
     let text = format!("{car}-{door}");
     let name = format!("props-gate-{text}-{pink}");
-    let key = print(b, &name, 144., 96., 0.87, |pen, w, h| {
+    let key = matte(b, &name, 144., 96., 0.87, 0.9, |pen, w, h| {
         pen.set_fill_style(hex(if pink { 0xcd948c } else { 0xdcb969 }));
         pen.fill_rect(0., 0., w, h);
         pen.set_fill_style(hex(0x353739));
@@ -105,7 +105,7 @@ fn gate_index(b: &Batch, frame: &Frame, car: u8, door: u8, short_car: Option<(u8
     frame.pad(key, 0., 0., 0., 0.272, 0.184, 0xffffff);
     if let Some((cars, other)) = short_car {
         let name = format!("props-gate-short-{cars}-{other}-{door}");
-        let key = print(b, &name, 192., 64., 0.9, |pen, w, h| {
+        let key = matte(b, &name, 192., 64., 0.9, 0.9, |pen, w, h| {
             pen.set_fill_style(hex(0x20425b));
             pen.fill_rect(0., 0., w, h);
             label(pen, &format!("{cars}량 {other}-{door}"), 96., 32., 178., 46., 0xf8f7ef);

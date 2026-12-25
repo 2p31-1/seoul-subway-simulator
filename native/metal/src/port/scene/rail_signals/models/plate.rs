@@ -95,11 +95,17 @@ fn title(p: &Pen, t: &str, [x, y]: [f64; 2], size: f64, w: f64, weight: u16, col
     p.fill_text(t, x, y + size * 0.032, w);
 }
 /// The picture under this name, painted when no other chunk shows the same.
-fn picture(b: &Batch, name: &str, [w, h]: [f64; 2], paint: impl FnOnce(&Pen, f64, f64)) -> Mat {
+/// Only what is `lit` from within keeps its brightness at night.
+fn picture(b: &Batch, name: &str, lit: bool, [w, h]: [f64; 2], paint: impl FnOnce(&Pen, f64, f64)) -> Mat {
     let key = mat(name);
     if !b.kit.has(key) {
         let map = Some(Arc::new(canvas_map(w, h, paint)));
-        b.kit.set(name, Material { map, color: rgb(0.78, 0.78, 0.78), alpha_test: 0.48, ..Material::basic() });
+        let look = if lit {
+            Material { color: rgb(0.78, 0.78, 0.78), ..Material::basic() }
+        } else {
+            Material { roughness: 0.64, ..Material::standard() }
+        };
+        b.kit.set(name, Material { map, alpha_test: 0.48, ..look });
     }
     b.own_sign(key);
     key
@@ -108,7 +114,7 @@ fn face(b: &Batch, style: Style, plate: &Plate) -> Mat {
     let [ink, ground] = if plate.dark { [WHITE, BLACK] } else { [BLACK, WHITE] };
     let [wide, high, _] = style.size();
     let name = format!("kr-rail-{style:?}-{}-{}", if plate.dark { "dark" } else { "light" }, plate.text);
-    picture(b, &name, [256., (256. * high / wide).round()], |p, w, h| {
+    picture(b, &name, style == Style::Sign, [256., (256. * high / wide).round()], |p, w, h| {
         p.set_fill_style(css(ground));
         p.set_stroke_style(css(ink));
         p.set_line_width(7.);
@@ -137,7 +143,7 @@ fn face(b: &Batch, style: Style, plate: &Plate) -> Mat {
 /// The lit letter of a route indicator, white on nothing. Its instance colour
 /// lights it as it does the glass of a lamp. A square of twice `Lens::radius`.
 pub fn letter(b: &Batch, text: &str) -> Mat {
-    picture(b, &format!("kr-rail-letter-{text}"), [256., 256.], |p, w, h| {
+    picture(b, &format!("kr-rail-letter-{text}"), true, [256., 256.], |p, w, h| {
         title(p, text, [w / 2., h / 2.], h * 1.15, w * 0.9, 700, "#fff");
     })
 }

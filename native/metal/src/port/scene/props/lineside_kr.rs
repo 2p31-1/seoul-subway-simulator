@@ -153,15 +153,15 @@ impl Print {
             Print::Letters => "kr-crossing-letters",
         }
     }
-    /// The material, painted when nothing else shows the same face.
+    /// The material, painted when nothing else shows the same face. None of them
+    /// is lit from within, so they take the light around them like the plates.
     pub fn key(self, b: &Batch) -> Mat {
         let key = mat(self.name());
         if !b.kit.has(key) {
             let [w, h] = self.size();
             let scale = 256. / js::max(w, h);
             let map = canvas_map(js::round(w * scale), js::round(h * scale), |p, w, h| self.paint(p, w, h));
-            let color = crate::geom::rgb(0.82, 0.82, 0.82);
-            b.kit.set(self.name(), Material { map: Some(Arc::new(map)), color, alpha_test: 0.48, ..Material::basic() });
+            b.kit.set(self.name(), Material { map: Some(Arc::new(map)), alpha_test: 0.48, roughness: 0.64, ..Material::standard() });
         }
         b.own_sign(key);
         key

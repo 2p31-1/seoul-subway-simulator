@@ -104,14 +104,15 @@ fn track(f: &mut Form, near: bool) {
     }
 }
 
-/// Paints a face once. `w` and `h` are its size in metres.
+/// Paints a face once. `w` and `h` are its size in metres. It is lit like the
+/// post, or it glows at night. By day white comes out near #c3c2bf in the sun
+/// and #979a9e in the shade, computed.
 fn face(b: &Batch, name: &str, [w, h]: [f64; 2], paint: impl FnOnce(&crate::canvas::Pen, f64, f64)) -> Mat {
     let key = mat(name);
     if !b.kit.has(key) {
         let scale = 256. / js::max(w, h);
         let map = canvas_map(js::round(w * scale), js::round(h * scale), paint);
-        let color = crate::geom::rgb(0.82, 0.82, 0.82);
-        b.kit.set(name, Material { map: Some(Arc::new(map)), color, alpha_test: 0.48, ..Material::basic() });
+        b.kit.set(name, Material { map: Some(Arc::new(map)), alpha_test: 0.48, roughness: 0.64, ..Material::standard() });
     }
     b.own_sign(key);
     key

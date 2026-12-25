@@ -2,8 +2,8 @@
 //! selects their locations and the active stopping point independently.
 use super::*;
 use crate::canvas::{Align, Baseline, Font, LATIN, Pen, canvas_map, hex};
-use crate::geom::{CircleGeometry, CylinderGeometry};
-use crate::material::{Side, mat};
+use crate::geom::{CircleGeometry, CylinderGeometry, rgb};
+use crate::material::{Material, Side, WEB_LOOK, mat};
 use crate::scene::korean_signs::station_font;
 use crate::scene::stop_guide::stop_plate;
 
@@ -36,6 +36,22 @@ pub(super) fn print(b: &Batch, name: &str, w: f64, h: f64, light: f64, draw: imp
         let map = Arc::new(canvas_map(w, h, draw));
         b.kit.sign(name, &map, light);
         b.kit.edit(key, false, |m| m.side = Side::Front);
+    }
+    b.own_sign(key);
+    key
+}
+
+/// `print` for what has no light of its own, or it glows at night. `day` stands
+/// for `light` there. The web leaves these unlit.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn matte(b: &Batch, name: &str, w: f64, h: f64, light: f64, day: f64, draw: impl FnOnce(&Pen, f64, f64)) -> Mat {
+    if WEB_LOOK {
+        return print(b, name, w, h, light, draw);
+    }
+    let key = mat(name);
+    if !b.kit.has(key) {
+        let map = Some(Arc::new(canvas_map(w, h, draw)));
+        b.kit.set_apart(name, Material { map, color: rgb(day, day, day), roughness: 0.64, ..Material::standard() });
     }
     b.own_sign(key);
     key
@@ -170,7 +186,7 @@ pub fn boarding(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, cars: u8, 
     let length = format!("{cars}량");
     match kind {
         Boarding::Door { car, door } => {
-            let key = print(b, &name, 448., 144., 0.81, |pen, w, h| {
+            let key = matte(b, &name, 448., 144., 0.81, 0.9, |pen, w, h| {
                 pen.set_fill_style(hex(0xf7f6ee));
                 pen.fill_rect(0., 0., w, h);
                 pen.set_fill_style(hex(0x164568));
@@ -186,7 +202,7 @@ pub fn boarding(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, cars: u8, 
             v3(0.56, 0.003, 0.18)
         }
         Boarding::NoStop => {
-            let key = print(b, &name, 512., 160., 0.87, |pen, w, h| {
+            let key = matte(b, &name, 512., 160., 0.87, 1., |pen, w, h| {
                 pen.set_fill_style(hex(0xb32128));
                 pen.fill_rect(0., 0., w, h);
                 pen.set_fill_style(hex(0xfff9f2));
@@ -201,7 +217,7 @@ pub fn boarding(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, cars: u8, 
             v3(0.512, 0.16, 0.003)
         }
         Boarding::Boundary { remaining } => {
-            let key = print(b, &name, 320., 960., 0.85, |pen, w, h| {
+            let key = matte(b, &name, 320., 960., 0.85, 1., |pen, w, h| {
                 pen.set_fill_style(hex(0x18427a));
                 pen.fill_rect(0., 0., w, h);
                 pen.set_fill_style(hex(0xf8f8f4));
