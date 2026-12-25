@@ -22,6 +22,8 @@ STATIONS = {
     'Ke': ['A04', 'A072'],
     'K1S': ['101', '103', '104', '105', '107', '113', '116', 'P174', 'P176', 'P177'],
 }
+# 지도가 뒤쪽 분기기를 11.6도의 곧은 선 하나로 그린 역. 앞쪽에서 잰 모양을 뒤집어 쓴다.
+MIRRORED = {'A04'}
 # 자료의 점열이 대피선을 지나는 역: 점열에서 두 본선까지의 좌우 거리(m).
 # 신창은 상행의 점열이 역에서 시작한다.
 MAINS = {'P174': (10.3, 14.4), 'P177': (0, 3.5)}
@@ -155,6 +157,12 @@ for key in keys:
         rows = [joined(a or b, b, start, len(ts)) for a, b in (own, own[::-1])]
         # 지도의 꺾인 점을 분기기가 지나는 곡선으로.
         rows = [smooth(row, 1.2) for row in rows]
+        if code in MIRRORED:
+            hall = start + 7
+            for row in rows:
+                scale = row[hall] / row[start - 7]
+                for k in range(hall + 1, len(row)):
+                    row[k] = row[2 * start - k] * scale
         text.append(f'@ {code}')
         used = [k for k in range(len(ts)) if max(r[k] for r in rows) > 0.005]
         # 재는 구간 안에서 본선에 닿지 않는 쪽은 끝까지 적는다(한대앞의 상록수 쪽).

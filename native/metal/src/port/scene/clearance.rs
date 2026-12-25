@@ -53,9 +53,20 @@ pub struct Clearance {
 }
 #[cfg(test)]
 type Floor = dyn Fn(f64, f64, f64, f64, f64) -> f64 + Send + Sync;
+/// 노선의 양 끝 너머로 땅과 둘레를 선로에 맞추는 거리. 여주에서는 역 뒤의 옆 선로가 약 570 m까지
+/// 평평하게 이어지므로(사진 19802), 선형을 아는 끝(500 m)까지 맞춘다. 짧으면 그 선로가 언덕을 오른다.
+pub fn past_ends(c: &Course, usual: f64) -> [f64; 2] {
+    let end = |s: Option<&crate::course::Platform>| {
+        if c.line.code == "Kh" && s.is_some_and(|s| s.stop.code == "K420") { 490. } else { usual }
+    };
+    [-end(c.stations.first()), c.length + end(c.stations.last())]
+}
 /// 한 선형의 `from`~`to`를 지나는 선로들.
 fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample)) {
     let mut d = -180.;
+    if c.line.code == "Kh" {
+        d -= 3. * js::ceil(js::max(0., d - from) / 3.);
+    }
     while d < to {
         if d < from {
             d += 3.;
@@ -130,7 +141,7 @@ impl Clearance {
                 push(Sample { x, z, rail, roof: rail + 14.2, r: 3. });
             }
         }
-        run(c, [-180., c.length + 180.], top, &mut push);
+        run(c, past_ends(c, 180.), top, &mut push);
         // 옹벽 사이로 내려가는 옆 노선. 두 노선의 장면에서 같은 땅과 건물이 보이게 한다.
         for (o, span) in dug(c) {
             run(&o, span, top, &mut push);
@@ -185,6 +196,22 @@ impl Clearance {
             }
         }
         out
+    }
+    /// 배경 선로 한 칸이 이 장면이 이미 그리는 선로와 같은 자리인가. 비스듬히 건너는 선로와 가리려고 두 끝에서
+    /// 12 m씩 더 나간 자리까지 본다. 지도와 다듬은 선형은 1 m쯤 어긋난다.
+    pub fn traces(&self, [x, z, u, v]: [f64; 4]) -> bool {
+        const BEYOND: f64 = 12.;
+        const NEAR: f64 = 1.6;
+        let length = js::hypot(&[u - x, v - z]);
+        let (dx, dz) = ((u - x) / length, (v - z) / length);
+        let on = |t: f64| {
+            let (px, pz) = (x + dx * t, z + dz * t);
+            let around = |a: f64| js::floor((a - 3.) / SIZE) as i64..=js::floor((a + 3.) / SIZE) as i64;
+            let samples = around(px).flat_map(|a| around(pz).map(move |b| cell(a as f64, b as f64))).filter_map(|k| self.bins.get(&k)).flatten();
+            // 표본은 3 m마다 있다. 옆으로 벗어난 거리만 잰다.
+            samples.into_iter().any(|p| js::abs((p.x - px) * dx + (p.z - pz) * dz) < 1.8 && js::abs((p.z - pz) * dx - (p.x - px) * dz) < NEAR)
+        };
+        [-BEYOND, 0., length / 2., length, length + BEYOND].into_iter().all(on)
     }
     pub fn floor(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> f64 {
         #[cfg(test)]

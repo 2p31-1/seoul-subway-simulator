@@ -17,7 +17,7 @@ const DARK: u32 = 0x2d2f31;
 const DUCT: u32 = 0x8b8e8f;
 const TRAY: u32 = 0x6d6f70;
 /// Taupe panels and their paler eaves on the outside (#45526).
-const SHELL: u32 = if WEB_LOOK { 0xb9b7b0 } else { 0xaca093 };
+const SHELL: u32 = if WEB_LOOK { 0xb9b7b0 } else { 0xc8bcae };
 const EAVES: u32 = 0xc0b3a7;
 const SEAM: u32 = 0x8f857a;
 

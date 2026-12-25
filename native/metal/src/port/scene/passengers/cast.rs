@@ -191,7 +191,7 @@ impl Cast {
             let replaced = portrait.is_some() && matches!(p, Piece::Face(_) | Piece::Hair(_));
             // Nobody sees the glasses of people far away.
             if !replaced && (lod < FAR - 2 || !matches!(p, Piece::Glasses(_))) {
-                put(if let (Piece::Glasses(i), Some(head)) = (*p, portrait) { Piece::Glasses(FITTED + head * 2 + i) } else { *p }, me);
+                put(if let (Piece::Glasses(i), Some(head)) = (*p, portrait) { Piece::Glasses(FITTED + head * 2 + i) } else if let (Piece::Mask(_), Some(head)) = (*p, portrait) { Piece::Mask(1 + head) } else { *p }, me);
             }
         }
         if s.fingers != Fingers::Pockets {

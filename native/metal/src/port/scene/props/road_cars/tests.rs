@@ -268,7 +268,7 @@ fn check_surfaces(g: &Geometry, kind: RoadVehicle, bus: Option<Bus>, distant: bo
                     && v.n().x * s > 0.5
                     && v.p().y > 0.9
                     && t == 0.
-                    && (l == reflection || (distant && v.color == rgb(0x253948)))
+                    && l == reflection
             }),
             "{name} side glass {s}"
         );
@@ -442,4 +442,20 @@ fn standing_cars_change_their_body_by_distance() {
     // Moving vehicles and other shapes stay one draw.
     let other = Draw::instanced(shared(RoadVehicle::Sedan, true), FLEET, cars);
     assert_eq!(banded(other).len(), 1);
+}
+
+/// The bus must not go dark where the distant body takes over.
+#[test]
+fn a_distant_city_bus_keeps_its_lights() {
+    for bus in [Bus::Blue, Bus::Green] {
+        let g = bus_body(bus, true, None);
+        for axis in [0, 2] {
+            for side in [-1., 1.] {
+                assert!(finish(&g).any(|(v, _, l)| l == 0.55 && v.normal[axis] * side > 0.9), "{bus:?} sign {axis} {side}");
+            }
+        }
+        for side in [-1., 1.] {
+            assert!(finish(&g).filter(|(v, _, l)| *l == -2. && v.normal[0] * side > 0.9).count() >= 20, "{bus:?} panes {side}");
+        }
+    }
 }

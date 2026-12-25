@@ -92,7 +92,7 @@ pub fn fit_building(row: &SeoulBlock, roads: &RoadNetwork) -> Option<Vec<f64>> {
                 let road = &roads[id];
                 let &Road { x: a, z: b, u, v, width, .. } = road;
                 let walk = road.forward == 0. && road.back == 0.;
-                if road.bridge || walk && !(campus && road.is_campus()) {
+                if road.bridge || super::underpass::buried(road) || walk && !(campus && road.is_campus()) {
                     continue;
                 }
                 // Projecting apartment stairwells reach 1.32 m beyond the facade.

@@ -333,9 +333,13 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     // walls and the white ceilings as bright as the floor or brighter. Tubes
     // light in all directions, so most of their light is counted as scattered.
     let (scattered, overhead) = if WEB_LOOK { (0.95, 0.86) } else { (1.45, 0.3) };
+    // In 40 photographs of ticket halls the ceiling is a little darker than the
+    // floor (medians 0.49 and 0.53). The hall is wide and its fittings shine down,
+    // so less light comes back up than on a platform.
+    let returned = if WEB_LOOK || !korea { 0. } else { 0.38 * inside };
     let ambient = Ambient {
         sky: palette.sky_light,
-        ground: *palette.ground_light.clone().lerp(palette.pale_floor, js::max(fittings, room)),
+        ground: *palette.ground_light.clone().lerp(palette.pale_floor, js::max(fittings, room)).multiply_scalar(1. - returned),
         intensity: mix(
             0.091 + mix(0.58, scattered, fittings) * interior + if surface { 1.15 } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
             1.25,
