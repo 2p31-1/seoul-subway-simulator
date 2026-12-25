@@ -2295,6 +2295,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         }
                         continue;
                     }
+                    // The upright sheets of Dongjak hang on the wall, its drums are bare (#18).
+                    if drum {
+                        continue;
+                    }
                     let q = x + o * (r + 0.024);
                     b.box_(Mat::BASE, d, q, f + 1.6, 0.06, 0.586, 0.45, 0x8f9395);
                     b.face(labels.pole, d, q + o * (0.035 + extra), f + 1.6, 0.414, 0.55, o * HALF, WHITE, 0.);
@@ -2474,7 +2478,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             } else if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
                 let screen = i % 6. == 0.;
                 let sign = if screen { labels.led_at(near) } else { labels.boarding(near) };
-                let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
+                let x = center - side * if gull.is_some() { 1.5 } else if key == ("K4", "431") { js::min(1.3, w / 2. - 1.3) } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
                 b.box_(Mat::RUBBER, at, x, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);

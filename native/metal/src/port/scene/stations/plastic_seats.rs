@@ -486,11 +486,12 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
 }
 /// Walls with moulded seats also carry a bench of another make. Which bay it
 /// stands in is an estimate: here the outer ones (#35245, #35258, #35276,
-/// #35046, #30959).
+/// #35046, #30959). Suyu has slatted timber seats besides the black stone (#3443, #5892).
 pub fn outer_seat(b: &Batch, station: (&str, &str), d: f64, x: f64, s: f64, f: f64) -> bool {
     let look = match station {
         ("K3", "325") => (Frame::Pew, 0xa8642c, 0x9a5826),
         ("K3", "336") => (Frame::Loop(3., 0.18), 0x9a9896, 0xbfc3c7),
+        ("K4", "414") => (Frame::Slats, 0x9a5a34, 0x3a3d3f),
         ("K4", "420") => (Frame::Plank, 0xb9783a, 0x9b9c9a),
         ("K4", "428") => (Frame::Loop(2., 0.18), 0x9a9694, 0xbfc3c7),
         ("K4", "429") => (Frame::Loop(4., 0.24), 0xe4e3de, 0x5c5f62),
@@ -659,8 +660,10 @@ pub fn wall_seat(b: &Batch, station: (&str, &str), d: f64, x: f64, s: f64, f: f6
             return true;
         }
         WallSeat::Granite => {
-            b.box_(Mat::STEEL, d, x, f + 0.21, 0.5, 0.42, 2.9, 0x2b2e30);
-            b.box_(Mat::STEEL, d, x + s * 0.23, f + 0.66, 0.05, 0.5, 2.9, 0x232628);
+            b.box_(Mat::STEEL, d, x, f + 0.2, 0.48, 0.4, 2.88, 0x33373a);
+            // The polished top catches the light of the ceiling.
+            b.box_(Mat::BASE, d, x, f + 0.41, 0.52, 0.03, 2.92, 0x5a5e61);
+            b.box_(Mat::STEEL, d, x + s * 0.23, f + 0.66, 0.05, 0.5, 2.9, 0x3d4144);
             for o in [-1.42, -0.71, 0., 0.71, 1.42] {
                 b.box_(Mat::STEEL, d + o, x - s * 0.02, f + 0.45, 0.44, 0.06, 0.05, 0x1b1d1f);
             }

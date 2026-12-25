@@ -217,11 +217,11 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         sill: 2.06,
                         head: 3.42,
                         every: 1.,
-                        low: Some(0xddd0bf),
-                        masonry: Some(Finish::Upright),
+                        low: Some(0xe4dccf),
+                        masonry: Some(Finish::Stave),
                         studs: 0.,
                         full: false,
-                        marks: Marks::Lines(0.8, 0xc98a5e),
+                        marks: Marks::Lines(1.2, 0xb9825c),
                     }),
                     ..PLAIN
                 }
@@ -991,7 +991,7 @@ fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r:
         let near = face + (face - out) * 0.03;
         let tile = tiles.pitch();
         let lines = matches!(w.marks, Marks::Lines(..));
-        let (rise, run) = if lines { (0.2, 0.1) } else { (0.1, 0.2) };
+        let (rise, run) = if lines { (0.2, 0.4 / 6.) } else { (0.1, 0.2) };
         let foot = w.sill + 1.42 + js::abs(face - out);
         let first = foot % rise;
         let top = w.sill + first - rise;

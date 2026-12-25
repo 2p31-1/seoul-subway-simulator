@@ -24,6 +24,8 @@ pub enum Wall {
     /// The same tile without a bond.
     Course,
     Upright,
+    /// Narrow tiles on end, every other one half a tile higher.
+    Stave,
     /// Three courses of 0.2 by 0.3 m tiles.
     Wide,
     Panel,
@@ -49,6 +51,7 @@ impl Wall {
             Wall::Brick => mat("wall-brick"),
             Wall::Course => mat("wall-course"),
             Wall::Upright => mat("wall-upright"),
+            Wall::Stave => mat("wall-stave"),
             Wall::Wide => mat("wall-wide"),
             Wall::Panel => mat("wall-panel"),
             Wall::Sheet => mat("wall-sheet"),
@@ -70,7 +73,7 @@ impl Wall {
             Wall::Hex => 0.42,
             Wall::Brick => 0.4,
             Wall::Course => 0.4,
-            Wall::Upright => 0.4,
+            Wall::Upright | Wall::Stave => 0.4,
             Wall::Wide => 0.6,
             Wall::Panel => 1.2,
             Wall::Sheet => 1.44,
@@ -757,6 +760,26 @@ fn jointed(rows: usize, columns: usize, [joint, bed]: [f64; 2], color: &str, bon
     .repeating()
 }
 
+/// Two courses of six tiles on end. V runs along the wall, so every other
+/// tile is moved by half its height in U (Sanggye, #27782).
+fn staves() -> Texture {
+    canvas_map(256., 256., |c, w, h| {
+        c.set_fill_style(css("#4a4641"));
+        c.fill_rect(0., 0., w, h);
+        let tone = TONE.map(css);
+        let (u, v) = (w / 2., h / 6.);
+        for j in 0..6 {
+            let shift = if j % 2 == 1 { u / 2. } else { 0. };
+            // The first one is the last again, cut by the edge.
+            for i in 0..=2 {
+                c.set_fill_style(tone[(j * 3 + i % 2 * 2) % 4]);
+                c.fill_rect((i as f64 - 1.) * u + shift + 1.4, j as f64 * v + 1.4, u - 2.8, v - 2.8);
+            }
+        }
+    })
+    .repeating()
+}
+
 /// Four embossed cement tiles of 0.4 m. Raised lines nest around the middle
 /// of one edge, and the tiles are laid turned (#543, Gasan Digital Complex).
 fn waves(c: &Pen, w: f64, h: f64) {
@@ -1358,6 +1381,8 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("wall-brick"),
     mat("wall-course"),
     mat("wall-upright"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("wall-stave"),
     mat("wall-clay"),
     mat("post-clay"),
     mat("wall-herringbone"),
@@ -1514,6 +1539,7 @@ pub fn finish_materials(kit: &Surfaces) {
         // Daecheong lays the same tile without a bond, Hangnyeoul on end.
         joined("wall-course", tiles(4, 2, 3.6, "#3f3e3b", false));
         joined("wall-upright", tiles(2, 4, 3.6, "#3f3e3b", false));
+        joined("wall-stave", staves());
         joined("wall-wide", tiles(3, 2, 2.2, "#55534e", false));
         joined("wall-panel", tiles(2, 1, 1.6, "#6c6b69", false));
         // Glazed metal sheets of the Ui-Sinseol Line, 0.72 m by 1.6 m with open

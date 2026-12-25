@@ -224,6 +224,7 @@ fn unit(wall: Wall) -> (f64, f64) {
         Wall::Brick => (0.1, 0.2),
         Wall::Course => (0.1, 0.2),
         Wall::Upright => (0.2, 0.1),
+        Wall::Stave => (0.2, 0.4 / 6.),
         Wall::Wide => (0.2, 0.3),
         Wall::Panel => (0.6, 1.2),
         Wall::Sheet => (0.72, 1.6),
