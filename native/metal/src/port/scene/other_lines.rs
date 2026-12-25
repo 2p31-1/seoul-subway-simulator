@@ -75,6 +75,8 @@ struct Spur {
     /// 정차 지점에서 하행 쪽으로의 거리, 하행 선로에서 오른쪽으로의 거리,
     /// 선로 중심에서 축대 왼쪽 끝까지의 거리. 축대가 없으면 0이다.
     points: &'static [[f64; 3]],
+    /// 서쪽 끝에서 이 노선의 상행에 분기기로 붙는다. 표는 만나는 자리를 지나서까지 적는다.
+    joins: Option<&'static str>,
 }
 /// 축대의 오른쪽 폭.
 pub const SHOULDER: f64 = 2.6;
@@ -85,9 +87,11 @@ const SPURS: &[Spur] = &[Spur {
     line: "Kc",
     station: "상봉",
     points: &[
-        [-52., -12.53, 0.],
-        [-40., -12.72, 0.],
-        [-30., -12.76, 0.],
+        [-64., -12.85, 0.],
+        [-54., -12.8, 0.],
+        [-44., -12.76, 0.],
+        [-34., -12.71, 0.],
+        [-24., -12.65, 0.],
         [-15., -12.6, 0.],
         [0., -12.3, 0.],
         [30., -12.1, 0.],
@@ -104,6 +108,7 @@ const SPURS: &[Spur] = &[Spur {
         [300., -16.6, SHOULDER],
         [350., -16.3, SHOULDER],
     ],
+    joins: Some("Kf"),
 }, Spur {
     // 용산의 이촌 쪽에서 하행에서 갈라져 막힌 끝까지 가는 유치선(OSM 507937916, 405664843). 축대의
     // 폭은 추정이다.
@@ -122,6 +127,7 @@ const SPURS: &[Spur] = &[Spur {
         [465., -5.3, SHOULDER],
         [488., -5.6, SHOULDER],
     ],
+    joins: None,
 }];
 impl Spur {
     /// 매끄럽게 이은 좌우 거리와 축대의 폭.
@@ -663,14 +669,77 @@ pub fn blocks(c: &Course, d: f64, x: f64, level: f64) -> bool {
 }
 /// 선로 중심에서 기둥 중심까지의 가장 짧은 거리. 차량 한계 1.9 m에 기둥의 반 폭과 여유를 더했다.
 const CLEAR: f64 = 3.4;
+/// 옆 선로의 서쪽 끝이 다른 노선의 상행에 붙는 분기기. 두 선로는 거의 곧게 엇갈리므로, 엇갈리는
+/// 자리 앞뒤를 상행에 접하는 호로 바꾸고 텅레일에서 끝낸다.
+struct Blade {
+    /// 텅레일의 자리. `o`의 거리다.
+    tip: f64,
+    /// 거기서 `STEP`마다 잰 상행의 좌우 거리.
+    road: Vec<f64>,
+}
+impl Blade {
+    /// 12번 분기기의 반지름과, 상봉에서 두 선로가 엇갈리는 기울기. 번수는 지도의 각에서 어림한 추정이다.
+    const CURVE: f64 = 350.;
+    const SLOPE: f64 = 0.08;
+    const LONG: f64 = Self::CURVE * Self::SLOPE;
+    fn find(c: &Course, o: &Course, line: &str, spur: &Spur, stop: f64) -> Option<Self> {
+        let h = home(c);
+        let main: &Course = if h.line.code == line { h } else { h.track.others.as_ref()?.courses().iter().find(|k| k.line.code == line)? };
+        let grid = grid(main);
+        // `o`에서 `x`만큼 옆인 점이 상행에서 오른쪽으로 얼마나 떨어졌는가.
+        let off = |u: f64, x: f64| {
+            let p = o.place(u, x * o.layout_sign(u), 0.);
+            let d = foot(main, &grid, p.x, p.z)?;
+            let q = main.frame(d);
+            Some(((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * main.layout_sign(d) - gap_at(main, d))
+        };
+        let apart = |u: f64| off(u, spur.at(u - stop)[0]);
+        let (mut a, mut z) = (stop + spur.points[0][0], stop);
+        if apart(a)? >= 0. || apart(z)? <= 0. {
+            return None;
+        }
+        for _ in 0..20 {
+            let mid = (a + z) / 2.;
+            if apart(mid)? < 0. { a = mid } else { z = mid }
+        }
+        let tip = a - Self::LONG / 2.;
+        let place = |i: usize| {
+            let u = tip + i as f64 * STEP;
+            let x = spur.at(u - stop)[0];
+            Some(x - off(u, x)?)
+        };
+        let road = (0..=(Self::LONG / STEP) as usize + 1).map(place).collect::<Option<Vec<f64>>>()?;
+        Some(Self { tip, road })
+    }
+    /// `u`에서의 좌우 거리. `x`는 표의 값이다. 텅레일의 앞에는 선로가 없다.
+    fn offset(&self, u: f64, x: f64) -> Option<f64> {
+        let v = u - self.tip;
+        if v < 0. {
+            return None;
+        }
+        if v >= Self::LONG {
+            return Some(x);
+        }
+        let i = (v / STEP) as usize;
+        let road = mix(self.road[i], self.road[i + 1], v / STEP - i as f64);
+        let arc = road + v * v / 2. / Self::CURVE;
+        // 상행이 조금 굽어 호의 끝이 표와 몇 cm 다르므로, 끝의 3분의 1에서 표로 옮긴다.
+        Some(mix(arc, x, crate::lines::smoothstep(Self::LONG * 0.67, Self::LONG, v)))
+    }
+}
 /// `o`의 표에 적힌 옆 선로 가운데 `c`의 장면에 보이는 구간.
 fn spurs(c: &Course, o: &Course) -> Vec<Road> {
     let rows = SPURS.iter().filter(|spur| spur.line == o.line.code);
     let stops = rows.filter_map(|spur| Some((spur, o.stations.iter().find(|s| s.stop.name == spur.station)?.d)));
     let draw = |(spur, stop): (&Spur, f64)| {
         let ends = [spur.points[0][0], spur.points[spur.points.len() - 1][0]].map(|t| stop + t);
+        let blade = spur.joins.and_then(|line| Blade::find(c, o, line, spur, stop));
         let side = |u: f64| {
             let [x, bank] = spur.at(u - stop);
+            let x = match &blade {
+                Some(blade) => blade.offset(u, x)?,
+                None => x,
+            };
             Some([x, 0., bank])
         };
         trace(c, o, &grid(c), ends, &side, &|_| true)
