@@ -83,6 +83,7 @@
 
 - **아산**: 섬식 두 개의 바깥쪽 1·4번에 전철이 서고 안쪽은 장항선이 쓴다. 안전문 바로 뒤로 유리 외벽이 보인다([승강장](https://commons.wikimedia.org/wiki/File:20211209_%EC%95%84%EC%82%B0%EC%97%AD_1%ED%98%B8%EC%84%A0_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 지도에서 두 전철 선로는 36.6m 떨어져 있고 모델은 33.6m다. 섬 폭은 11.4m로 잡았다. 지붕은 네 선로를 다 덮고 칸마다 채광창이 있다. 지붕 밑에는 형광등을 끊기지 않게 이은 줄이 섬마다 세 줄 걸리고 바닥은 갈색이 도는 돌이다. 등의 높이와 간격은 추정이다.
 - 아산 역사는 지도 윤곽(OSM 826419232)의 북쪽과 남쪽에 흰 판벽, 비스듬한 세로 날개와 유리, 지붕 위 역명, 서북쪽의 푸른 날개를 세웠다. 1번(북쪽)과 2번(남쪽) 출구는 지도 점의 자리이고 높이는 추정이다.
+- **송탄**: 지도 윤곽(OSM 395045912)의 남쪽 면에 주황 띠를 두른 판벽, 주황 기둥의 현관, 이름을 단 활 모양 지붕의 유리 등롱을 세우고, 그 앞 선로 위에 광장(878532949)과 회차로, 양옆 지붕 있는 보행로, 검은 기둥을 놓았다. 동쪽 벽을 따라 1번 출구 계단과 탑을 세웠다. 근거는 사진 25517·28174·47152·47153·47156이다. 3번 출구는 땅이 아니라 이 광장에 있어 드나드는 출구 목록에서 뺐다. 광장과 앞 도로 다리의 이음, 2·4번 계단, 동쪽 계단의 폭과 기둥은 추정이거나 아직 짓지 않았다.
 - **봉명**: 지도 윤곽(OSM 472154930)에서 차돌로를 보는 면에 높은 유리벽과 튀어나온 흰 지붕, 양 끝의 파란 유리, 흰 처마 띠 밑으로 물러난 1층, 자전거 지붕, 오른쪽으로 내려가는 지붕 있는 계단을 세웠다. 이 면이라는 근거는 1번 출구의 지도 점과 사진 속 4차로 길이다. 높이는 어림이고 계단의 길이와 지붕 밑 구조는 추정이다.
 - **온양온천 정면**: 지도 윤곽(OSM 474745255)의 광장 쪽에 둥근 흰 난간, 띠창, 드러난 철관 트러스와 흰 처마, 역명 글자를 온 길이로 세우고, 그 밑에 짙은 돌 1층과 유리 2층, 초록 승강기 탑, 유리 차양 아래의 1번 출구를 두었다. 광장 바닥은 475997344의 자리에 붉은색과 옥색 띠로 깔았다. 길이는 사진 속 트러스 칸(8 m로 봄)으로 어림했다. 짙은 벽 오른쪽의 창 배열과 남쪽 면은 사진이 없어 추정이다.
 - **남영**: 한강대로77길을 넘는 초록 철교를 세웠다. 높은 옆판과 역 이름판, 휜 받침이 달린 기둥 두 줄, 양쪽의 둥근 보행 통로, 다리 밑 1번 출구의 흰 정면과 은색 기둥은 사진을 따랐다. 길은 OSM 645881639, 정면은 619341332의 자리다. 높이는 통과 높이 3.8 m 표지로 어림했고, 기둥의 수와 통로의 폭은 추정이다.
@@ -209,7 +210,7 @@
 | P159 오산대 | 곧은 날개 | 선로 위 | [승강장](https://m.blog.naver.com/qkrtmdwns0x/222898334402) · [역사](https://m.blog.naver.com/wjdrjsals25/224461636933) |
 | P160 오산 | 곧은 날개, 높은 섬과 낮은 섬 두 개씩 | 선로 위 | [대합실](https://m.blog.naver.com/qkrtmdwns0x/222898361360) |
 | P161 진위 | 곧은 날개 | 선로 위 | [역사](https://commons.wikimedia.org/wiki/File:Korail_Gyeongbu_Line_Jinwi_Station2.JPG) |
-| P162 송탄 | 휜 날개 | 남쪽, 둥근 지붕 | [승강장](https://commons.wikimedia.org/wiki/File:SongtanStationtraintoSeoul.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Songtan_Station_Outside-06a.jpg) |
+| P162 송탄 | 휜 날개 | 남쪽 | [승강장](https://commons.wikimedia.org/wiki/File:SongtanStationtraintoSeoul.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Songtan_Station_Outside-06a.jpg) |
 | P163 서정리 | 곧은 날개, 높은 섬과 낮은 섬 두 개씩 | 북쪽 | [승강장](https://commons.wikimedia.org/wiki/File:Seojeongri_station_metro.jpg) · [선로](https://commons.wikimedia.org/wiki/File:202403_Tracks_at_Seojeong-ri_Station.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Korail_seojeong-ri_station.jpg) |
 | P164 평택지제 | 곧은 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:202403_Southbound_Line_1_Platform_of_PyeongtaekJije_Station.jpg) · [동쪽 역사](https://commons.wikimedia.org/wiki/File:202403_Eastern_Station_Building_of_Pyeongtaek-Jije.jpg) |
 | P165 평택 | 휜 날개, 높은 섬과 낮은 섬 두 개씩 | 기존 육교 유지 | [승강장](https://commons.wikimedia.org/wiki/File:202403_Platform_1%2C2_of_Pyeongtaek_Station.jpg) |
