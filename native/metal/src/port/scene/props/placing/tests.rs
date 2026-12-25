@@ -216,3 +216,30 @@ fn posts_leave_the_warning_blocks_free() {
     assert!(many > few * 2 && few > 0, "{many} {few}");
     assert!(!crossing(&batch(), &|t, q| v3(t, 0., q), &|_, _| true));
 }
+
+#[test]
+fn local_things_fit_the_room_they_ask_for() {
+    let mut stations = std::collections::BTreeSet::new();
+    local::each(|station, half, draw| {
+        assert!(SITES.iter().any(|s| s.station == station) && stations.insert(station), "{station}");
+        for seed in 0..24 {
+            for lod in [Lod::Near, Lod::Mid] {
+                let b = batch();
+                draw(&b, seed * 7919, lod);
+                let m = b.finish();
+                assert!(!m.draws.is_empty(), "{station}");
+                for d in &m.draws {
+                    let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
+                    for (i, v) in d.instances.iter().flat_map(|i| shape.vertices.iter().map(move |v| (i, v))) {
+                        let axis = |k: usize| (0..3).map(|c| f64::from(i.columns[c][k]) * f64::from(v.position[c])).sum::<f64>() + f64::from(i.columns[3][k]);
+                        let [x, y, z] = [axis(0), axis(1), axis(2)];
+                        assert!(y > -0.01, "{station} {seed}: under the ground {y:.3}");
+                        // Arms of lamps may reach out over people.
+                        assert!(y > 2.5 || x.abs() < half[0] + 0.01 && z.abs() < half[1] + 0.01, "{station} {seed}: {x:.2} {y:.2} {z:.2}");
+                    }
+                }
+            }
+        }
+    });
+    assert!(!stations.is_empty());
+}
