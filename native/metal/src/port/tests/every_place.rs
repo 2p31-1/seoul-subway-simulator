@@ -810,7 +810,7 @@ fn the_transfer_at_neunggok_is_free() {
     let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
     let mut failed = vec![];
-    for (key, code) in [("Kc", "K321"), ("Ki", "S12")] {
+    for (key, code) in [("Kc", "K321"), ("KcS", "K321"), ("Ki", "S12")] {
         for dir in [1., -1.] {
             let mut sim = local(&db, &net, key, dir);
             let course = sim.course.clone();

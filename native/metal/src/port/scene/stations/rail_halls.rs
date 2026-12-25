@@ -353,6 +353,51 @@ pub fn transfer_board(b: &Batch, st: &Platform) -> Option<Mat> {
         write(p, words, 1190., 51., 54., 600., "#fff", 700);
     }))
 }
+/// Neunggok: the platforms in their order across the tracks, 1 and 2, 3 to 6 of the Seohae Line in
+/// the middle, 7 and 8 (33344, 41457, 43069). The photographs have the four in one group. Here they
+/// flank the middle of the board, where one of the two lines hangs its departures. `right` puts 1 to
+/// 4 on the right.
+fn neunggok_ways(p: &Pen, w: f64, h: f64, right: bool, words: bool) {
+    let (y, k) = (h * 0.52, h / 160.);
+    rect(p, BLUE, 0., 0., w, h);
+    if words {
+        write(p, "타는 곳", w / 2., h * 0.42, 58. * k, 220. * k, "#fff", 700);
+        write(p, "Tracks", w / 2., h * 0.8, 28. * k, 200. * k, "#fff", 500);
+    }
+    // From the edge of the board to its middle.
+    let south = [([1, 2], ["서울역", "용문"]), ([3, 4], ["서해선", "원시"])];
+    let north = [([7, 8], ["일산", "문산"]), ([5, 6], ["서해선", "일산"])];
+    let ways = if right { [north, south] } else { [south, north] };
+    for (half, s) in ways.iter().zip([-1., 1.]) {
+        let at = |u: f64| w / 2. + s * (w / 2. - u * k);
+        arrow(p, at(50.), y, 40. * k, 0., "#fff");
+        for ((numbers, names), [boxes, text]) in half.iter().zip([[161., 300.], [576., 437.]]) {
+            for (n, o) in numbers.iter().zip([-36., 36.]) {
+                let x = at(boxes) + o * k;
+                p.set_stroke_style(crate::canvas::css("#fff"));
+                p.set_line_width(4. * k);
+                p.stroke_rect(x - 31. * k, y - 38. * k, 62. * k, 76. * k);
+                write(p, &n.to_string(), x, y + 3. * k, 58. * k, 50. * k, "#fff", 700);
+            }
+            if names[0] == "서해선" {
+                rect(p, "#8cc63f", at(text) - 60. * k, y - 59. * k, 120. * k, 54. * k);
+            }
+            for (name, o) in names.iter().zip([-31., 33.]) {
+                write(p, name, at(text), y + o * k, 44. * k, 116. * k, "#fff", 700);
+            }
+        }
+    }
+}
+/// The same over the stairs and the gates for the trains of the Seohae Line.
+pub fn neunggok_boards(b: &Batch, st: &Platform, swap: bool) -> Option<[Mat; 2]> {
+    if WEB_LOOK || st.stop.code != "S12" {
+        return None;
+    }
+    let right = (b.course.dir > 0.) == swap;
+    Some([("tracks", true), ("gates", false)].map(|(name, words)| {
+        sign(b, &format!("Rail hall S12 {right} {name}"), 1536., 96., &|p| neunggok_ways(p, 1536., 96., right, words))
+    }))
+}
 pub struct RailPrints {
     /// Over the gates, ten times as wide as high.
     pub board: Mat,
@@ -392,6 +437,9 @@ pub fn rail_prints(b: &Batch, st: &Platform, exits: &[&str], swap: bool) -> Rail
         ways.reverse();
     }
     let paint = |p: &Pen, w: f64, h: f64| {
+        if !WEB_LOOK && st.stop.code == "K321" {
+            return neunggok_ways(p, w, h, (c.dir > 0.) == swap, true);
+        }
         rect(p, BLUE, 0., 0., w, h);
         let (y, k) = (h * 0.52, h / 160.);
         write(p, "타는 곳", w / 2., h * 0.42, 64. * k, 250. * k, "#fff", 700);

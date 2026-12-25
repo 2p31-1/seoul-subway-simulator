@@ -208,6 +208,11 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     if (closed || two && id != "212") && hall.right - hall.left > 17. && !super::k4_dongjak::walled(code, id) {
         hall.windows = Some([[hall.a + 1.2, hall.z - 1.2]; 2]);
     }
+    // Sinnae has two in the wall beside the foot of the stairs, which rise to the left of
+    // somebody who looks at that wall (32847). Their widths and places are estimates.
+    if stairs_back(st) {
+        hall.windows = Some([[hall.a + 0.9, hall.a + 3.7], [hall.z; 2]]);
+    }
     // Where the land lies between its floor and its ceiling.
     hall.cut = depth > -5.2 && depth < -1.7;
     Some(hall)
@@ -241,10 +246,16 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     }
     // The walls are single sheets. A skin outside hides the backs of the posters
     // and signs that hang on them.
-    if hall.windows.is_none() {
+    if hall.windows.is_none() || stairs_back(st) {
         let high = hall.high.unwrap_or(ROOM);
-        for x in [hall.left - 0.08, hall.right + 0.08] {
-            b.box_(Mat::BASE, (hall.a + hall.z) / 2., x, hall.y + high / 2., 0.08, high, hall.z - hall.a, SKIN);
+        for (i, x) in [hall.left - 0.08, hall.right + 0.08].into_iter().enumerate() {
+            // It leaves the windows open, between the sill and the head in concourse.rs.
+            let [u, v] = hall.windows.map_or([hall.z; 2], |w| w[i]);
+            for [from, to, low, top] in [[hall.a, u, 0., high], [v, hall.z, 0., high], [u, v, 0., 0.86], [u, v, 2.42, high]] {
+                if to - from > 0.01 {
+                    b.box_(Mat::BASE, (from + to) / 2., x, hall.y + (low + top) / 2., 0.08, top - low, to - from, SKIN);
+                }
+            }
         }
     }
     let brick = code.starts_with("K4") && st.stop.code == "446";
