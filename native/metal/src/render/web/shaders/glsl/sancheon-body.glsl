@@ -222,7 +222,8 @@
       // 기운 등받이와 방석을 한 식으로 두른다.
       // 옆을 보는 면은 z와 y로 펴서 무늬가 늘어지지 않게 한다.
       vec3 lie=normalize(cross(dFdx(place),dFdy(place)));
-      vec2 q=abs(lie.x)>.72?place.zy:vec2(place.x,place.y+place.z);
+      // 뒤쪽 위를 보는 면(등받이 윗면)에서는 y+z가 거의 변하지 않으므로 y-z로 편다.
+      vec2 q=abs(lie.x)>.72?place.zy:vec2(place.x,lie.y*lie.z>.02?place.y-place.z:place.y+place.z);
       if(part<8.5||part>12.5){
         // 앉은 자리의 털이 누워 희끗하고, 그 위에 가는 점이 흩어져 있다.
         // 닳은 자리는 등받이와 방석의 가운데다. 의자의 가운데는 sancheon.rs의 places와 같다.
@@ -237,7 +238,7 @@
         vec2 at=vec2(speck(cell),speck(cell+7.))*.24-.12;
         // 화소의 크기는 칸에서 끊기지 않는 q로 잰다. 점이 화소보다 작아지면 옅어진다.
         float px=clamp(length(fwidth(q))*.7,.0001,.02),away=length(fract(g)-.5-at)*.021;
-        float ink=clamp((.0019-away)/px+.5,0.,1.)*min(1.,.0038/px);
+        float ink=clamp((.0016-away)/px+.5,0.,1.)*min(1.,.0032/px);
         paint=mix(paint,paint*1.9+vec3(.050,.034,.044),.8*ink);
       }else if(part>10.5){
         // 깔개의 거친 털과 무늬. 멀어지면 무늬가 옅어진다.
