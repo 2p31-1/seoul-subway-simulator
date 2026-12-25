@@ -13,6 +13,7 @@ use super::stations::line2_campus::print;
 use super::stations::nine_machines::{lift_block, machines, safety_zone};
 use super::stations::nine_median::nine_median;
 use super::stations::nine_relief::relief;
+use super::stations::nine_rest::{SLOT, slot_lamps};
 use super::stations::nine_sheet::{route_sheet, transfer_sheet};
 use super::station_survey::{station_survey, Lights};
 use crate::canvas::{Align, Baseline, Font, css};
@@ -565,6 +566,8 @@ pub fn nine_station(
             }
             // Songpa Naru has no second row, only the well before the flights: photo 494.
             let rows: &[f64] = match (code == 934., door_pair) {
+                // The second row is in nine_rest.rs.
+                _ if code == 938. && !WEB_LOOK => &[],
                 (true, _) => &[],
                 (_, Some(_)) => &[2.63],
                 _ => &[0.87, 2.63],
@@ -1031,6 +1034,10 @@ pub fn nine_station(
                 b.box_(Mat::LIGHT, d, light_x, roof - 0.14, 2. * r, 0.017, 0.017, 0x75797c);
             }
         }
+        if code == 938. && !WEB_LOOK {
+            let rows = if island { [Some(left + SLOT), Some(right - SLOT)] } else { [Some(at(SLOT)), None] };
+            slot_lamps(b, mid, [a, z], roof, rows, island);
+        }
         if (code == 926. || code == 927.) && !island {
             for d in pitches(2.4, 1.2).into_iter().filter(|&d| !cut_at(d, at(3.95), 0.75)) {
                 tubes(d, at(3.95));
@@ -1042,6 +1049,8 @@ pub fn nine_station(
             }
             let row = if code == 934. {
                 [Some(left + 1.72), Some(right - 1.72)]
+            } else if island && code == 938. && !WEB_LOOK {
+                [Some(left + 3.1), Some(right - 3.1)]
             } else if island {
                 [Some(left + 2.1), Some(right - 2.1)]
             } else if first {
