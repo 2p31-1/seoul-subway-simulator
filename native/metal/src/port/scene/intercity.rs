@@ -42,6 +42,9 @@ fn jungang(c: &Course) -> Option<Corridor> {
         // Before Jipyeong, where the locals turn back on a road of their own.
         "Kc" => Some(Corridor { west: half("K117", "K118")?, east: half("K137", "K138")? }),
         "Kf" => Some(Corridor { west: half("K117", "K118")?, east: at("K119")? + JUNGNANG_FORK }),
+        // The ITX-Cheongchun only, from where the roads have joined, out of
+        // sight of the platforms.
+        "KfG" => half("K121", "P122").map(|west| Corridor { west, east: west }),
         // Those to Mungyeong leave at Bubal.
         "Kh" => Some(Corridor { west: half("K409", "K410")?, east: half("K417", "K418")? }),
         _ => None,
@@ -51,7 +54,7 @@ fn jungang(c: &Course) -> Option<Corridor> {
 /// the platforms of Chuncheon, where the locals stand before they go back.
 fn chuncheon(c: &Course) -> Option<f64> {
     let at = |code: &str| Some(c.stations.iter().find(|s| s.stop.code == code)?.d * c.dir);
-    (c.line.code == "Kf").then(|| Some((at("P139")? + at("P140")?) / 2.)).flatten()
+    matches!(c.line.code.as_str(), "Kf" | "KfG").then(|| Some((at("P139")? + at("P140")?) / 2.)).flatten()
 }
 
 /// The tunnel the GTX-A shares with the high speed trains from Suseo. Both
@@ -138,7 +141,7 @@ impl Roads {
         let siding = station.siding.as_deref();
         if let Some(road) = self.jungang {
             let at = d * c.dir;
-            if at > road.east && c.line.code == "Kf" {
+            if at > road.east && c.line.code.starts_with("Kf") {
                 return None;
             }
             if at >= road.west && at <= road.east {

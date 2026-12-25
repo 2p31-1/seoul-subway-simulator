@@ -1,6 +1,7 @@
 //! Orders by radio from an imagined control room. It calls the train, waits
 //! for the answer and only then gives the order, which the driver repeats. The
 //! wording is our own and follows no recording. docs/driving-radio.md
+use super::asking::{Ask, Talk};
 use super::fall::Fall;
 use super::signals::Cause;
 use crate::lines::clamp;
@@ -43,6 +44,8 @@ pub enum Kind {
     TunnelStop,
     Late,
     Finish,
+    /// The driver called.
+    Asked(Ask),
 }
 impl Kind {
     /// Something out of the ordinary, which the settings can keep away.
@@ -84,14 +87,14 @@ pub struct Line {
     pub at: f64,
 }
 #[derive(Clone, Debug, PartialEq)]
-struct Order {
-    kind: Kind,
-    text: String,
-    reply: String,
-    called: f64,
-    times: u32,
+pub(super) struct Order {
+    pub kind: Kind,
+    pub text: String,
+    pub reply: String,
+    pub called: f64,
+    pub times: u32,
     /// The order itself has been given, after the call.
-    given: bool,
+    pub given: bool,
 }
 /// How the driver kept to the orders.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -117,6 +120,12 @@ pub struct Radio {
     waiting: Option<Order>,
     /// Words still to be said.
     next: VecDeque<Line>,
+    /// A talk that the driver began.
+    pub(super) talk: Option<Talk>,
+    /// The driver may ask to be let past a stop signal.
+    pub(super) past_signals: bool,
+    /// The driver has just repeated that the train may pass a stop signal.
+    past: bool,
     /// Things out of the ordinary may happen.
     incidents: bool,
     /// How control calls the train, and how its driver answers.
@@ -146,7 +155,7 @@ const LEAD: f64 = 7.5;
 /// Seconds between two orders that nothing in particular calls for.
 const PAUSE: f64 = 45.;
 
-fn station(name: &str) -> String {
+pub(super) fn station(name: &str) -> String {
     if name.ends_with('역') { name.into() } else { format!("{name}역") }
 }
 
@@ -163,6 +172,9 @@ impl Radio {
             rules: vec![],
             waiting: None,
             next: VecDeque::new(),
+            talk: None,
+            past_signals: super::asking::PAST_SIGNALS,
+            past: false,
             incidents: true,
             korail: matches!(sim.plan.line.code.get(..2), Some("K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki")),
             number,
@@ -195,10 +207,10 @@ impl Radio {
         }
         (x >> 40) as f64 / f64::from(1 << 24)
     }
-    fn say(&mut self, from: From, kind: Kind, text: String, at: f64) {
+    pub(super) fn say(&mut self, from: From, kind: Kind, text: String, at: f64) {
         self.log.push(Line { from, kind, text, at });
     }
-    fn later(&mut self, from: From, kind: Kind, text: String, at: f64) {
+    pub(super) fn later(&mut self, from: From, kind: Kind, text: String, at: f64) {
         self.next.push_back(Line { from, kind, text, at });
     }
     /// Say what is due by now.
@@ -211,8 +223,27 @@ impl Radio {
         }
     }
     /// 코레일의 규정은 열차번호 앞에 "제"를 붙이고 "기관사 이상"으로 맺는다.
-    fn call_sign(&self) -> String {
-        if self.korail { format!("제{}열차 기관사", self.number) } else { format!("{}열차", self.number) }
+    pub(super) fn call_sign(&self) -> String {
+        if self.korail { format!("{} 기관사", self.train(&self.number)) } else { self.train(&self.number) }
+    }
+    pub(super) fn train(&self, number: &str) -> String {
+        if self.korail { format!("제{number}열차") } else { format!("{number}열차") }
+    }
+    pub(super) fn put(&mut self, order: Order) {
+        self.waiting = Some(order);
+    }
+    /// Somebody still has to speak.
+    pub(super) fn busy(&self) -> bool {
+        self.waiting.is_some() || !self.next.is_empty()
+    }
+    /// The question whose last words are still to come.
+    pub(super) fn asked(&self) -> Option<Ask> {
+        let kind = self.waiting.as_ref().map(|o| o.kind).or(self.next.front().map(|l| l.kind))?;
+        if let Kind::Asked(ask) = kind { Some(ask) } else { None }
+    }
+    /// Seconds at a stand on the way.
+    pub(super) fn still(&self) -> f64 {
+        self.still
     }
     fn order(&mut self, now: f64, kind: Kind, text: &str, reply: &str, rule: Option<Rule>) {
         let name = self.call_sign();
@@ -230,6 +261,7 @@ impl Radio {
     fn answer(&mut self, now: f64) -> bool {
         let Some(order) = self.waiting.take_if(|o| o.given) else { return false };
         self.say(From::Driver, order.kind, order.reply, now);
+        self.past = order.kind == Kind::Asked(Ask::PassRed);
         if self.rules.iter().any(|r| r.0 == order.kind) {
             self.later(From::Control, order.kind, "수신 양호, 관제 이상.".into(), now + ANSWER);
         }
@@ -328,7 +360,7 @@ impl Radio {
         let was = self.phase;
         (self.phase, self.current) = (sim.phase, sim.current);
         if sim.derailment.is_some() || sim.phase == Phase::End {
-            self.waiting = None;
+            (self.waiting, self.talk) = (None, None);
             self.next.clear();
             if sim.derailment.is_none() {
                 self.look(sim, was);
@@ -354,6 +386,9 @@ impl Radio {
                     self.quiet = now + PAUSE;
                 }
             }
+            return;
+        }
+        if self.attend(sim) || !self.next.is_empty() {
             return;
         }
         self.look(sim, was);
@@ -690,12 +725,20 @@ impl Simulation {
     /// One button repeats the order. False when nobody waits.
     pub fn answer_radio(&mut self) -> bool {
         let now = self.elapsed;
-        self.radio.as_mut().is_some_and(|r| r.answer(now))
+        let answered = self.radio.as_mut().is_some_and(|r| r.answer(now));
+        self.after_answer();
+        answered
+    }
+    fn after_answer(&mut self) {
+        if self.radio.as_mut().is_some_and(|r| std::mem::take(&mut r.past)) {
+            self.let_past();
+        }
     }
     pub(crate) fn step_radio(&mut self, dt: f64) {
         let Some(mut radio) = self.radio.take() else { return };
         radio.step(self, dt);
         self.radio = Some(radio);
+        self.after_answer();
     }
     /// Take a station out of the calls of this trip.
     fn skip(&mut self, station: usize) -> bool {
