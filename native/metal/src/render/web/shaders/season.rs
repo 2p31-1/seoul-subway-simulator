@@ -15,6 +15,8 @@ pub fn ground(text: &str) -> String {
   if(season.x+season.w>0.){
     vec3 now=diffuseColor.rgb;
     float plant=smoothstep(.36,.60,(now.g-now.b)/max(now.g,.001))*(1.-smoothstep(1.08,1.35,now.r/max(now.g,.001)));
+    // 위성 영상과 섞여 옅어진 풀빛도 마른다. 포장과 흙은 푸른빛이 붉은빛보다 세지 않다.
+    plant=max(plant,smoothstep(.03,.12,(now.g-max(now.r,now.b))/max(now.g,.001)));
     plant*=1.-smoothstep(.26,.68,classes.r);
     // 숲에는 소나무가 무리를 지어 남는다.
     float pines=classes.g*smoothstep(-.05,.30,patches);
