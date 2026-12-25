@@ -47,7 +47,7 @@ impl Signals {
     /// The train that keeps the signal ahead at stop.
     pub fn blocker(&self) -> Option<Neighbour> {
         match self.cab.cause {
-            Cause::Clear | Cause::Fault => None,
+            Cause::Clear | Cause::Fault | Cause::Points => None,
             Cause::Guest => self.next_guest(),
             Cause::GuestPasses => self.passer().map(|p| p.1),
             _ => self.cab.who.map(|r| self.row(r)).or_else(|| self.next_ahead()),
