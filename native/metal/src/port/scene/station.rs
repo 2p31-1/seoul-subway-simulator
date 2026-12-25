@@ -2331,6 +2331,9 @@ impl Core {
             if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" && !self.c.line.shared {
                 return;
             }
+            if super::stations::ku_survey::depot_edge(b, &st.stop.code, positions, edge_x, s, f, width, [self.a, self.z]) {
+                return;
+            }
             // Dorasan has tube frames between the doors of the train instead of
             // screens, and a pad behind the row of studs at each one (2102).
             if self.c.line.code.starts_with("Kc") && st.stop.code == "K338" {

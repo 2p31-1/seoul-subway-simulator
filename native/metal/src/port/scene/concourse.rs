@@ -2758,7 +2758,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         if fits(gate + 7.7, 2.) && bare(gate + 7.7, 2., 1) && hall.windows.is_none() {
             rail_halls::rail_notices(b, hall, own, gate + 7.7);
         }
-    } else {
+    } else if !super::stations::ku_survey::here(code) {
         hang(gate + 1.1, centre, y + 2.42, span, span / 16., None, Some(print.gates));
         hang(gate - 1.1, centre, y + 2.42, span * 0.72, span * 0.72 * 96. / 1024., Some(print.out), flush.is_some().then_some(print.tracks));
     }
@@ -2787,7 +2787,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let flat = |d: f64, x: f64| whole && d < sky - 0.4 && crown.as_ref().is_none_or(|(_, oval)| !in_oval(oval, d, x, 0.7));
         hall_fittings(b, id, hall, &Overhead { roof: &roof, flat: &flat, rows: tubes, lane, posts: &posts });
     }
-    if rail.is_none() {
+    if rail.is_none() && !super::stations::ku_survey::here(code) {
         // Set into the board, so that it hides none of the words.
         let k = span / 8.8;
         let k = js::min(k, 0.87);
@@ -2832,7 +2832,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             nine_late::adjuster(b, gate - 1.9, left, y);
         }
     }
-    for i in js::range(0., if metro || shin { 0. } else { count }) {
+    for i in js::range(0., if metro || shin || super::stations::ku_survey::here(code) { 0. } else { count }) {
         let d = gate + 3. + i * 0.94;
         if !fits(d, 0.45) {
             continue;
@@ -2946,6 +2946,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::line1_east_sites::hall(b, id, &above);
     super::stations::k3_survey::hall(b, id, &above, &room);
     super::stations::k5_survey::hall(b, id, &above);
+    super::stations::ku_survey::hall(b, st, &above);
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
     if !crate::material::WEB_LOOK {
         line56_hall(b, (code.get(..2).unwrap_or(code), id), &room, tall);
