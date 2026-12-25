@@ -1589,8 +1589,12 @@ pub fn departure_of(db: &Arc<Database>, key: &str) -> (Journey, Tracks) {
 /// another train pass. Line 9 and the airport line have roads of their own for that.
 fn refuges(key: &str, stops: &[Label], booking: Option<&Booking>) -> Vec<String> {
     let Some(b) = booking.filter(|b| matches!(key, "K4" | "Kc" | "Kd" | "Kf" | "KfG") && super::service::local(&b.run)) else { return vec![] };
-    let waits = b.run.calls.iter().filter(|c| c.pass_at.is_some_and(crate::js::truthy));
-    waits.filter_map(|c| Some(stops.get(c.station as usize)?.name.clone())).collect()
+    // Without a mark, a long stand is for an intercity train. The signals go by
+    // the same two minutes.
+    let last = b.run.calls.len() - 1;
+    let long = |j: usize, c: &super::service::Call| j > 0 && j < last && c.arr > 0. && c.dep - c.arr >= 120.;
+    let waits = b.run.calls.iter().enumerate().filter(|(j, c)| c.pass_at.is_some_and(crate::js::truthy) || long(*j, c));
+    waits.filter_map(|(_, c)| Some(stops.get(c.station as usize)?.name.clone())).collect()
 }
 /// Without `shared`, each direction keeps the path of its own OSM ways.
 pub(crate) fn make_departure(
@@ -1612,7 +1616,7 @@ pub(crate) fn make_departure(
     let pass_jungnang = booking.is_some_and(|b| b.run.calls.iter().skip(1).any(passes));
     let road_kind = if pass_jungnang { Some("중랑 통과") } else { kind };
     let waits = if shared { refuges(key, &route.stops, booking) } else { vec![] };
-    let road_kind = if waits.is_empty() { road_kind } else { Some(REFUGE) };
+    let road_kind = if waits.is_empty() || pass_jungnang { road_kind } else { Some(REFUGE) };
     let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &waits, &mut route.forward) } else { vec![] };
     let mut line = build_line(key, &route, shared);
     connect(db, &mut line);

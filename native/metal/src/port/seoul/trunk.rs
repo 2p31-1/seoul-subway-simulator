@@ -430,7 +430,9 @@ pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[L
         let course = if backward { up } else { down }.clone();
         let at = seek(&course, row.from);
         let own = row.on[..2] == key[..2] && !row.between();
-        let waits = (first..=last).filter(|&i| own && waits.contains(&stops[i].name)).map(|i| at + i - first).collect();
+        // 승강장이 이미 대피선에 붙은 역(중랑)에서는 그대로 선다.
+        let on_main = |i: usize| course.stations[at + i - first].siding.as_deref() == Some("inner");
+        let waits = (first..=last).filter(|&i| own && waits.contains(&stops[i].name) && on_main(i)).map(|i| at + i - first).collect();
         for i in first..=last {
             let there = course.stations.get(at + i - first).map(|s| &s.stop.name);
             assert_eq!(there, Some(&stops[i].name), "{key} does not call where {} does", row.on);

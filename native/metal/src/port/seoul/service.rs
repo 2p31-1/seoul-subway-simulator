@@ -85,6 +85,11 @@ pub fn format_time(seconds: f64) -> String {
     let s = ((seconds * 1000.).trunc() / 1000.).floor().rem_euclid(86400.) as u32;
     format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
 }
+/// Whether a train has the express pair of roads where its line has two pairs.
+/// The expresses to Cheonan out of the tunnel run on the road of the locals.
+pub fn rapid(key: &str, type_: &str) -> bool {
+    !matches!((key, type_), (_, "일반" | "경원 급행") | ("K1S", "급행"))
+}
 pub fn local(r: &Run) -> bool {
     r.type_.starts_with("일반")
 }
@@ -293,7 +298,7 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
                 number: other.number.clone(),
                 calls: result,
                 reverse,
-                express: other.type_ != "일반" && other.type_ != "경원 급행",
+                express: rapid(&other.key, &other.type_),
                 limited: other.type_ == "서울 급행",
             });
         }
