@@ -101,6 +101,8 @@ pub fn bridge_house(c: &Course, st: &Platform) -> Option<[f64; 2]> {
 }
 
 pub const HEAD_WIDTH: f64 = 0.067;
+/// 텅레일이 시작하는 곳의 두 선로 사이.
+pub const TIP: f64 = 0.012;
 pub fn rail_centre(gauge: f64) -> f64 {
     (gauge + HEAD_WIDTH) / 2.
 }
@@ -109,6 +111,8 @@ pub fn rail_centre(gauge: f64) -> f64 {
 pub struct Switch {
     pub sign: f64,
     pub toe: f64,
+    /// 텅레일의 끝. `toe`에서는 레일 둘이 이미 머리 폭만큼 벌어져 있다.
+    pub tip: f64,
     pub crossing: f64,
     pub dir: f64,
 }
@@ -130,7 +134,7 @@ pub fn switch_geometry(start: f64, end: f64, delta: Axis, gauge: f64) -> Switch 
         }
         (a + z) / 2.
     };
-    Switch { sign, toe: at(0.069), crossing: at(2. * rail_centre(gauge)), dir: js::sign(end - start) }
+    Switch { sign, toe: at(0.069), tip: at(TIP), crossing: at(2. * rail_centre(gauge)), dir: js::sign(end - start) }
 }
 
 /// 갈라지는 두 선로를 배치 좌표로 가리킨다.
@@ -285,8 +289,10 @@ pub fn line_forks(c: &Course) -> Vec<Fork> {
 }
 pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
     let half = rail_centre(b.course.line.train.gauge);
-    let Switch { sign: s, toe, crossing, dir } = switch_geometry(start, end, &|d| branch(d) - main(d), half * 2. - HEAD_WIDTH);
+    let Switch { sign: s, toe, tip, crossing, dir } = switch_geometry(start, end, &|d| branch(d) - main(d), half * 2. - HEAD_WIDTH);
     let h = |d: f64, x: f64| js::sin(b.frame(d).roll) * b.course.layout_sign(d) * x;
+    // 전철기와 간은 텅레일 끝의 옆에 있다. 0.3 m는 추정.
+    let toe = if WEB_LOOK { toe } else { tip + dir * 0.3 };
     // The switch machine and throw rods sit outside/below the two running surfaces.
     let own = super::props::placing::point_machine(b, toe, main(toe), -s);
     let outside = main(toe) - s * (half + 0.84);
@@ -359,11 +365,12 @@ mod tests {
     use super::*;
     use crate::seoul::network::{Database, departure_of};
 
-    /// OSM의 분기 자리: 망우선은 상봉 앞, 서울역 계통과 서해선은 대곡의 양쪽에서 갈라진다.
+    /// OSM의 분기 자리: 망우선은 상봉 앞, 상봉 3번 승강장의 대피선은 그 승강장 옆(앱의 상행이 지도와 2 m
+    /// 달라 20 m 동쪽이다), 서울역 계통과 서해선은 대곡의 양쪽에서 갈라진다.
     #[test]
     fn lines_part_at_their_turnouts() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.), ("대곡", -274.), ("대곡", -286.)])] {
+        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.), ("상봉", -120.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.), ("대곡", -274.), ("대곡", -286.)])] {
             let (plan, tracks) = departure_of(&db, key);
             let c = Course::new(&plan.line, 1., &tracks);
             let forks = line_forks(&c);
@@ -376,5 +383,35 @@ mod tests {
                 assert!(forks.iter().any(|f| (f.start - d).abs() < 12.), "{key} {name} {at}: {forks:?}");
             }
         }
+    }
+
+    /// 역의 분기기와 다른 노선의 분기기가 한자리에 두 번 놓이지 않는다.
+    #[test]
+    fn no_turnout_is_laid_twice() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut twice = vec![];
+        for key in ["K1", "K1S", "K4", "Kd", "K9", "K9X", "Ke", "Kc", "KcS", "KcD", "KcN", "Kf", "KfG", "Ki"] {
+            let (plan, tracks) = departure_of(&db, key);
+            let c = Course::new(&plan.line, 1., &tracks);
+            let list = turnouts(&c);
+            println!("{key} {}곳", list.len());
+            for (i, t) in list.iter().enumerate() {
+                for u in &list[i + 1..] {
+                    let way = js::sign(t.end - t.start);
+                    if (t.start - u.start).abs() >= 3. || way != js::sign(u.end - u.start) {
+                        continue;
+                    }
+                    let d = if way > 0. { js::min(t.end, u.end) } else { js::max(t.end, u.end) };
+                    let ways = |t: &Turnout| [t.main, t.branch].map(|r| r.at(&c, d));
+                    let ([a, b], [p, q]) = (ways(t), ways(u));
+                    let near = |x: f64, y: f64| (x - y).abs() < 0.3;
+                    if near(a, p) && near(b, q) || near(a, q) && near(b, p) {
+                        let s = c.nearest(t.start);
+                        twice.push(format!("{key} {} {:+.0} m {t:?} {u:?}", s.stop.name, t.start - s.d));
+                    }
+                }
+            }
+        }
+        assert!(twice.is_empty(), "{twice:#?}");
     }
 }

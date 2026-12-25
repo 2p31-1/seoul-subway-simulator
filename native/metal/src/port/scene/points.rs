@@ -2,9 +2,12 @@
 //! 자리는 `turnout::turnouts`가 정하고, 텅레일이 차지하는 레일은 `way::running_rail`이 비워 둔다.
 use super::geometry::{Batch, coord};
 use super::road_rail::Cars;
-use super::turnout::{Road, Turnout, rail_centre, turnouts, HEAD_WIDTH};
+use super::turnout::{Road, Turnout, rail_centre, turnouts, HEAD_WIDTH, TIP};
 use crate::course::Course;
 use crate::drive::signals::Signals;
+/// 한쪽에서 다른 쪽으로 옮겨 가는 시간(초). 신호는 다 옮긴 뒤에 진행을 낸다.
+pub use crate::drive::signals::points::SECONDS;
+use crate::drive::signals::points::Way;
 use crate::geom::*;
 use crate::js;
 use crate::lines::clamp;
@@ -14,8 +17,6 @@ use std::sync::{Arc, LazyLock};
 
 /// 텅레일 끝에서 열린 틈. 국내 선로전환기의 동정에 가까운 어림값. 추정.
 const THROW: f64 = 0.16;
-/// 한쪽에서 다른 쪽으로 옮겨 가는 시간(초). 신호가 진행을 내기 전에 끝나야 한다. 추정.
-pub const SECONDS: f64 = 5.;
 /// 이만큼 앞에서 열차의 진로를 잡는다.
 const AHEAD: f64 = 900.;
 const STEP: f64 = 1.;
@@ -48,7 +49,7 @@ pub fn blades(c: &Course, t: &Turnout) -> Option<[Blade; 2]> {
     let apart = |d: f64| t.branch.at(c, d) - t.main.at(c, d);
     let (dir, sign) = (js::sign(t.end - t.start), js::sign(apart(t.end)));
     let reach = |x: f64| js::through(0., (t.end - t.start).abs(), 0.25).map(|u| t.start + dir * u).find(|d| apart(*d) * sign > x);
-    let tip = reach(0.012)?;
+    let tip = reach(TIP)?;
     let heel = reach(0.2)?;
     let length = clamp((heel - tip).abs(), 5., 18.);
     let blade = |road, side| Blade { road, side, tip, heel: tip + dir * length };
@@ -81,7 +82,7 @@ pub fn lay_blades(b: &Batch, t: &Turnout) {
             let (p, q) = (at(i), at(i + 1.));
             let mid = (p + q) / 2.;
             // 기본 레일에 닿는 쪽을 깎아 끝이 얇다.
-            let wide = clamp((t.branch.at(c, mid) - t.main.at(c, mid)).abs(), 0.012, HEAD_WIDTH);
+            let wide = clamp((t.branch.at(c, mid) - t.main.at(c, mid)).abs(), TIP, HEAD_WIDTH);
             let edge = side * (half - HEAD_WIDTH / 2. + wide / 2.);
             let part = |shape: &Arc<Geometry>, key: Mat, y: f64, w: f64, h: f64, color: u32| {
                 let point = |d: f64| {
@@ -111,6 +112,7 @@ pub fn lay_blades(b: &Batch, t: &Turnout) {
 }
 
 struct Tongue {
+    turnout: Turnout,
     /// 텅레일 끝의 거리와 자리, 끝에서 갈라지는 쪽으로 가는 방향.
     toe: f64,
     place: [f64; 2],
@@ -136,6 +138,7 @@ pub struct TongueMotion {
 }
 /// 텅레일이 볼 열차들.
 pub struct Trains<'a> {
+    pub course: &'a Course,
     /// 이 열차의 자리와 길이의 반.
     pub position: f64,
     pub half: f64,
@@ -180,6 +183,7 @@ impl TongueMotion {
             let find = |kind: Road| roads.iter().position(|r| *r == kind);
             let near = point(t.main, t.start);
             tongues.push(Tongue {
+                turnout: *t,
                 toe: t.start,
                 place: [near.x, near.z],
                 dir,
@@ -234,6 +238,10 @@ impl TongueMotion {
 impl Tongue {
     /// 열려 있어야 할 쪽. 열차가 위에 있는 동안에는 바뀌지 않고, 먼저 올 열차가 정한다.
     fn route(&self, trains: &Trains) -> usize {
+        // 신호가 아는 분기기는 신호를 따른다. 진로표시기도 같은 값을 읽는다.
+        if let Some(way) = trains.signals.and_then(|s| s.points(trains.course, &self.turnout)) {
+            return usize::from(way == Way::Side);
+        }
         // 가까운 열차일수록 먼저다.
         let mut best = (f64::INFINITY, self.normal);
         let mut ask = |far: f64, road: usize| {
@@ -294,7 +302,7 @@ fn across(way: &[[f64; 2]], [x, z]: [f64; 2]) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::guro_yard::fixture::KIT;
+    use crate::material::Surfaces;
     use crate::scene::way::{gap_at, siding_at, track_beside};
     use crate::seoul::network::{Database, departure_of};
 
@@ -325,6 +333,8 @@ mod tests {
         let near: Vec<Turnout> = turnouts(&c).iter().filter(|t| t.moves && (t.start - st.d).abs() < 320.).copied().collect();
         println!("{near:?}");
         assert_eq!(near.len(), 4);
+        let kit = Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
         for t in &near {
             // 텅레일의 자리는 네 레일 가운데 둘에서만 비운다.
             let half = rail_centre(c.line.train.gauge);
@@ -334,11 +344,11 @@ mod tests {
             assert_eq!(cut.as_flattened().iter().sum::<usize>(), 6, "{t:?} {cut:?}");
 
             let (a, z) = (t.start - 30., t.start + 30.);
-            let mut model = track_beside(&c, &KIT, a, z, None).model;
+            let mut model = track_beside(&c, &kit, a, z, None).model;
             let mut motion = TongueMotion::new(&c, a, z, &model).unwrap();
             assert_eq!(motion.tongues.len(), 1);
             let mut open = |position: f64, time: f64| {
-                let trains = Trains { position, half: c.half_train, signals: None, time, cars: &[] };
+                let trains = Trains { course: &c, position, half: c.half_train, signals: None, time, cars: &[] };
                 motion.update(&trains, ModelId(0), &mut Writer(&mut model));
                 let (base, moved) = (&motion.base[0], &motion.moved[0]);
                 motion.tongues[0].parts.map(|(first, ..)| {
