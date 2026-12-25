@@ -579,20 +579,6 @@ fn build(c: &Course, j: &Junction) -> Plan {
         }
     }
     roads.push(Road { id: ATLAS.len() as f64, nodes });
-    // A small metric grid keeps piers and catenary posts out of the lower
-    // routes, including the diagonal crossings between survey samples.
-    let mut cells: HashMap<i64, Vec<(f64, Vector3)>> = HashMap::new();
-    for Road { id, nodes } in &roads {
-        for i in js::range(1., nodes.len() as f64) {
-            let a = nodes[(i - 1.) as usize].p;
-            let z = nodes[i as usize].p;
-            let n = js::ceil(a.distance_to(z) / 1.4);
-            for k in js::range_to(0., n) {
-                let p = *a.clone().lerp(z, k / n);
-                cells.entry(key(p)).or_default().push((*id, p));
-            }
-        }
-    }
     // Beyond the fork the mapped points take over within sixty metres.
     let carry_on = |&(id, row): &(f64, &[Pair])| {
         let from = *roads[id as usize].nodes.last().unwrap();
@@ -621,6 +607,20 @@ fn build(c: &Course, j: &Junction) -> Plan {
         Road { id: 100. + id, nodes }
     };
     let beyond = if low_road(player) { BEYOND.iter().map(carry_on).collect() } else { vec![] };
+    // A small metric grid keeps piers and catenary posts out of the lower
+    // routes, including the diagonal crossings between survey samples.
+    let mut cells: HashMap<i64, Vec<(f64, Vector3)>> = HashMap::new();
+    for Road { id, nodes } in roads.iter().chain(&beyond) {
+        for i in js::range(1., nodes.len() as f64) {
+            let a = nodes[(i - 1.) as usize].p;
+            let z = nodes[i as usize].p;
+            let n = js::ceil(a.distance_to(z) / 1.4);
+            for k in js::range_to(0., n) {
+                let p = *a.clone().lerp(z, k / n);
+                cells.entry(key(p)).or_default().push((*id, p));
+            }
+        }
+    }
     let mut plan = Plan { roads, beyond, cells };
     for (n, p) in link_nodes(&plan, c, start).into_iter().enumerate() {
         plan.cells.entry(key(p)).or_default().push((-2. - n as f64, p));
@@ -669,7 +669,8 @@ impl Plan {
             for k in -1..=1 {
                 if let Some(points) = self.cells.get(&(cell + i + k)) {
                     for (id, q) in points {
-                        if *id == skip || bottom > q.y + 6.64 || top < q.y - 0.41 {
+                        // 갈림 너머로 이어지는 길(100번대)은 같은 선로다.
+                        if *id == skip || skip >= 0. && js::abs(*id - skip) == 100. || bottom > q.y + 6.64 || top < q.y - 0.41 {
                             continue;
                         }
                         if js::pow(p.x - q.x, 2.) + js::pow(p.z - q.z, 2.) < js::pow(r + 1.99, 2.) {
