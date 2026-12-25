@@ -735,7 +735,10 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         }
         // Drinks, coffee and snacks in a row between two piers (40098).
         if q != mid {
-            vendors(b, at(59.5), center(at(59.5)), f, -s, &[0xc3c6c7, 0x9da2a5, 0xe0a81e], false);
+            // A grey stock cabinet closes the row at either end.
+            let [row, last] = [59.5 - s * 0.62, 59.5 + s * 3.1].map(at);
+            vendors(b, row, center(row), f, -s, &[0xa4a8ab, 0xc3c6c7, 0x9da2a5, 0xe0a81e], true);
+            vendors(b, last, center(last), f, -s, &[0xa4a8ab], true);
             // Between the piers: broad benches with people on both sides, and
             // signs for either track side by side (20180). Their bays are
             // estimates.

@@ -213,8 +213,9 @@ pub(crate) fn overhead(b: &Batch, code: &str, down: bool, center: f64, side: f64
 
 fn seat(line: &str, code: &str) -> Option<Seat> {
     match (line, code) {
-        // Thick boards with a rail either side of the middle (4220).
-        ("Kc", "K111") => Some(Seat::Divided),
+        // Thick boards with a rail either side of the middle: Ichon (4220),
+        // Seobinggo (35341, 652), Hannam (35340) and Eungbong (35339, 19673).
+        ("Kc", "K111" | "K112" | "K113" | "K115") => Some(Seat::Divided),
         // Thin boards on pale legs (640).
         ("Kc", "K114") => Some(Seat::Plain),
         // About 0.75 m deep, with people on both sides (20180, 27995).

@@ -3089,6 +3089,10 @@
 {"id": "inc-wr-well", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "spot": [-13, 6.19, 2.74], "yaw": 0, "pitch": 14, "fov": 70, "tags": ["inc", "korail"], "note": "왕십리 에스컬레이터 아래에서 천장 구멍을 올려다봄"},
 {"id": "inc-wr-top", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "spot": [9.5, 6.19, 8.77], "yaw": 180, "pitch": -14, "fov": 70, "tags": ["inc", "korail"], "note": "위층 난간 안쪽에서 내려다봄"},
 {"id": "inc-wr-room", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "spot": [-10, 12.5, 8.77], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "계단 위의 빈 방, 청량리 쪽"},
-{"id": "inc-wr-room-r", "route": "Kc", "dir": -1, "station": "왕십리", "view": "free", "spot": [-10, 0, 8.77], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "같은 방을 반대 방향 열차의 장면에서"}
+{"id": "inc-wr-room-r", "route": "Kc", "dir": -1, "station": "왕십리", "view": "free", "spot": [-10, 0, 8.77], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "같은 방을 반대 방향 열차의 장면에서"},
+{"id": "inc-kc-seobinggo-f", "route": "Kc", "dir": 1, "station": "서빙고", "view": "free", "spot": [-40, -3.2, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "서빙고 의자: 사진 35341, 652"},
+{"id": "inc-kc-hannam-f", "route": "Kc", "dir": 1, "station": "한남", "view": "free", "spot": [-40, -3.2, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "한남 의자: 사진 35340"},
+{"id": "inc-kc-eungbong-f", "route": "Kc", "dir": 1, "station": "응봉", "view": "free", "spot": [-40, -3.2, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "응봉 의자: 사진 932, 19673"},
+{"id": "inc-wr-vendors", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "spot": [52.5, 3.4, 2.74], "yaw": 0, "pitch": 0, "fov": 70, "tags": ["inc", "korail"], "note": "자판기 세 대와 양끝 보관함: 사진 40098"}
 ]
 }
