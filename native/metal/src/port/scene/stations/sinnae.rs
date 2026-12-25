@@ -7,7 +7,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{OPEN_PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
-use super::sinnae_lobby::{FOOT, Lobby, WIDE};
+use super::sinnae_lobby::{FOOT, Lobby, RIB, ROOF, WIDE};
 
 // Pale panels with bright seams over a light stone skirting (#30556).
 const PANEL: u32 = if WEB_LOOK { 0xa9aaab } else { 0xe4e3e2 };
@@ -201,7 +201,15 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         run(Mat::BASE, wide, &[[deep + 0.2, ground], [deep + 0.2, f + 3.]], SHELL);
         run(Mat::BASE, wide, &[[back + 0.5, roof + 0.36], [deep + 0.45, roof + 0.3]], 0x6e7274);
     }
-    run(Mat::BASE, whole, &[[far - 0.45, roof + 0.5], [back + 0.55, roof + 0.36]], 0x6e7274);
+    let (hill, eave) = ([far - 0.45, roof + 0.5], [back + 0.55, roof + 0.36]);
+    run(Mat::BASE, whole, &[hill, eave], if WEB_LOOK { 0x6e7274 } else { ROOF });
+    if !WEB_LOOK {
+        // Ribs of the metal roof (#45537).
+        for d in js::upto(a + 0.6, z, 0.6) {
+            let [e, g] = [hill, eave].map(|[x, y]| b.coord(d, s * x, y + 0.01));
+            b.rod(Mat::BASE, e, g, 0.02, RIB, 0.);
+        }
+    }
     for d in [a, z] {
         b.box_(Mat::BASE, d, s * (far + back) / 2., roof + 0.2, back - far + 0.6, 0.5, 0.2, SHELL);
     }

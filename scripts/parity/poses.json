@@ -3065,10 +3065,10 @@
 {"id": "bank-wonsi", "route": "Ki", "dir": 1, "station": "S28", "view": "free", "world": [-16911.84, 12.08, 29313.98, -16912.8, 11.73, 29304.01], "fov": 58, "tags": ["roads", "bank"], "note": "원시 1번 출구 옆 보도의 높이와 비탈"},
 {"id": "bank-seonbu", "route": "Ki", "dir": 1, "station": "S25", "view": "free", "world": [-14814.38, 14.54, 25622.08, -14814.77, 13.68, 25632.09], "fov": 58, "tags": ["roads", "bank"], "note": "선부 1번 출구 옆 보도의 높이와 비탈"},
 {"id": "bank-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [-420.02, 20.3, 4780.85, -409.49, 19.2, 4789.07], "fov": 60, "tags": ["roads", "bank"], "note": "이촌 1번 출구 옆 보도의 높이와 비탈"},
-{"id": "sinnae-lobby-out", "route": "K6", "dir": 1, "station": "신내", "view": "free", "spot": [-52.4, 35.4, 1.0], "yaw": 122.7, "pitch": 10.6, "fov": 45, "tags": ["line56", "station"], "note": "신내 6호선 대합실 바깥, 사진 45526의 자리"},
-{"id": "sinnae-lobby-air", "route": "K6", "dir": 1, "station": "신내", "view": "free", "spot": [-112, 4, 15], "yaw": 0, "pitch": -16, "fov": 45, "tags": ["line56", "station"], "note": "경춘선 역에서 내려다본 6호선 승강장, 사진 45537"},
-{"id": "sinnae-wide", "route": "K6", "dir": 1, "station": "신내", "view": "free", "spot": [-56, 3, 2.75], "yaw": 195, "pitch": 0, "fov": 55, "tags": ["line56", "station"], "note": "신내 승강장의 넓은 끝, 사진 7060"},
-{"id": "sinnae-stairs", "route": "K6", "dir": 1, "station": "신내", "view": "free", "spot": [-63, 8.6, 2.75], "yaw": 180, "pitch": 10, "fov": 60, "tags": ["line56", "station"], "note": "신내 대합실로 오르는 계단과 에스컬레이터"},
-{"id": "sinnae-wait", "route": "K6", "dir": 1, "station": "신내", "view": "free", "spot": [-70, 3.6, 2.75], "yaw": -50, "pitch": 0, "fov": 60, "tags": ["line56", "station"], "note": "신내 승강장의 유리 대기실, 사진 45515"}
+{"id": "sinnae-lobby-out", "route": "K6", "dir": 1, "station": "신내", "view": "free", "spot": [-52.4, 35.4, 1.0], "yaw": -122.7, "pitch": 10.6, "fov": 45, "tags": ["line56", "station"], "note": "신내 6호선 대합실 바깥, 사진 45526의 자리"},
+{"id": "sinnae-lobby-air", "route": "K6", "dir": 1, "station": "신내", "view": "free", "spot": [-104, 1, 13], "yaw": 6, "pitch": -16, "fov": 45, "tags": ["line56", "station"], "note": "경춘선 역에서 내려다본 6호선 승강장, 사진 45537"},
+{"id": "sinnae-wide", "route": "K6", "dir": 1, "station": "신내", "view": "free", "spot": [-56, 3, 2.75], "yaw": 165, "pitch": 0, "fov": 55, "tags": ["line56", "station"], "note": "신내 승강장의 넓은 끝, 사진 7060"},
+{"id": "sinnae-stairs", "route": "K6", "dir": 1, "station": "신내", "view": "free", "spot": [-67.6, 9, 2.75], "yaw": 180, "pitch": 10, "fov": 60, "tags": ["line56", "station"], "note": "신내 대합실로 오르는 계단과 에스컬레이터"},
+{"id": "sinnae-wait", "route": "K6", "dir": 1, "station": "신내", "view": "free", "spot": [-68, 3.2, 2.75], "yaw": 55, "pitch": 0, "fov": 60, "tags": ["line56", "station"], "note": "신내 승강장의 유리 대기실, 사진 45515"}
 ]
 }

@@ -13,7 +13,8 @@ const EAVES: u32 = 0xc0b3a7;
 const SEAM: u32 = 0x8f857a;
 const PANEL: u32 = 0xe4e3e2;
 const FRAME: u32 = 0xd2d0cb;
-const ROOF: u32 = 0x7f8a86;
+pub const ROOF: u32 = 0x7f8a86;
+pub const RIB: u32 = 0x66716e;
 const STONE: u32 = 0xa7a198;
 
 /// 넓은 끝의 길이. 그 가운데 승강장 끝에서 `FOOT`까지는 계단이 차지한다.
@@ -176,12 +177,13 @@ impl Lobby<'_> {
 
     /// 지붕과 처마, 뒷벽, 위층의 밑면과 기둥, 홈통.
     fn shell(&self, posts: &[Post], face: f64, ground: f64) {
-        let (out, north) = (face + 0.32, 4.4);
-        let rear = self.back + 0.1;
+        let out = face + 0.32;
+        // 위층은 열차 머리 쪽으로 나오지 않는다(45537).
+        let (north, rear) = (self.back + 0.1, self.back + 0.1);
         let low = self.roof - self.floor;
         for w in posts.windows(2) {
             let ([t0, .., r0], [t1, .., r1]) = (w[0], w[1]);
-            let x = if t0 >= TOP { north } else { rear };
+            let x = rear;
             self.quad(Mat::BASE, [[t0, x, r0], [t1, x, r1], [t1, out, r1], [t0, out, r0]], ROOF);
             self.pane(Mat::BASE, out, [t0, t1], [r0 - 0.46, r1 - 0.46], [r0, r1], EAVES);
             self.quad(Mat::BASE, [[t0, face, r0 - 0.46], [t1, face, r1 - 0.46], [t1, out, r1 - 0.46], [t0, out, r0 - 0.46]], EAVES);
@@ -191,11 +193,13 @@ impl Lobby<'_> {
                 self.pane(Mat::BASE, x, [t0, t1], [base, base], [r0, r1], SHELL);
             }
         }
-        // 위층의 앞뒤 끝.
-        for (t, x, y) in [(FAR, [north, face], BELLY), (TOP, [north, rear], low), (0., [north, rear], BELLY)] {
-            let top = if t == 0. { low } else { 9.6 };
-            self.quad(Mat::BASE, [[t, x[0], y], [t, x[1], y], [t, x[1], top], [t, x[0], top]], SHELL);
+        // 지붕의 골.
+        for t in js::upto(-WIDE + 0.6, FAR, 0.6) {
+            let [.., y] = between(posts, t);
+            self.rod([t, rear, y + 0.01], [t, out, y + 0.01], 0.02, RIB);
         }
+        // 위층의 바깥 끝.
+        self.quad(Mat::BASE, [[FAR, north, BELLY], [FAR, face, BELLY], [FAR, face, 9.6], [FAR, north, 9.6]], SHELL);
         self.quad(Mat::BASE, [[-0.3, north, BELLY], [FAR, north, BELLY], [FAR, face, BELLY], [-0.3, face, BELLY]], 0xc9c5be);
         self.quad(Mat::BASE, [[-0.3, rear, ground], [-0.3, face, ground], [-0.3, face, BELLY], [-0.3, rear, BELLY]], SHELL);
         for t in [1.6, 8.4, 15.2] {
@@ -258,16 +262,14 @@ impl Lobby<'_> {
 
     /// 창으로 들여다보이는 위층 대합실의 바닥, 벽, 천장.
     fn hall(&self) {
-        let (north, face) = (4.5, self.deep);
-        let rear = self.back + 0.1;
-        self.quad(Mat::BASE, [[TOP, rear, RISE], [FAR, rear, RISE], [FAR, face, RISE], [TOP, face, RISE]], 0xb9b5ad);
-        self.quad(Mat::BASE, [[0., north, RISE], [FAR, north, RISE], [FAR, rear, RISE], [0., rear, RISE]], 0xb9b5ad);
+        let (north, face) = (self.back + 0.15, self.deep);
+        self.quad(Mat::BASE, [[TOP, north, RISE], [FAR, north, RISE], [FAR, face, RISE], [TOP, face, RISE]], 0xb9b5ad);
         let top = RISE + 3.4;
         self.quad(Mat::BASE, [[TOP, north, top], [FAR, north, top], [FAR, face, top], [TOP, face, top]], 0xeeeeea);
         self.pane(Mat::BASE, north + 0.05, [TOP, FAR], [RISE, RISE], [top, top], PANEL);
         self.quad(Mat::BASE, [[FAR - 0.1, north, RISE], [FAR - 0.1, face, RISE], [FAR - 0.1, face, top], [FAR - 0.1, north, top]], PANEL);
         for t in [0., 4.5, 9., 13.5] {
-            for x in [north + 1.7, face - 1.7] {
+            for x in [north + 1.4, face - 1.4] {
                 self.box_(Mat::LAMP, [t - 0.6, t + 0.6], [x - 0.3, x + 0.3], [top - 0.04, top - 0.01], 0xf4f8ff);
             }
         }
