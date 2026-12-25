@@ -43,6 +43,9 @@ fn streets_pass_under_the_railway() {
                 nodes.entry(p.map(f64::to_bits)).or_default().push(*id);
             }
             let g = grade.profile(*id);
+            if g.blocked() {
+                failed.push(format!("{key} 내려가는 길이 열차 자리에 막힘 {:?} ({:.0}, {:.0})", r.name, r.x, r.z));
+            }
             let slope = (g.a - g.b).abs() / r.length();
             if slope > 0.12 {
                 failed.push(format!("{key} 가파름 {:.0}% {:?} ({:.0}, {:.0})", slope * 100., r.name, r.x, r.z));
