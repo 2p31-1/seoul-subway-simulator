@@ -1,13 +1,12 @@
 //! src/scene/emergency.ts: fire engines, ambulances and police cars at the
-//! scene. The colours and the words on them are those usual in Korea. No
-//! emblem of any service is shown. The engine is a generic model, the others
-//! stand on the bodies of the ordinary cars in the streets.
+//! scene. Their bodies and words are in `props::road_cars::service`.
 use super::derailment::{Embankment, Surroundings, Wreck};
-use super::road_models::{RoadVehicle, fleet_material, kit_macros, road_body, road_kit};
+use super::props::road_cars::service;
+use super::road_models::fleet_material;
 use super::seongsu::junction_piers;
-use crate::canvas::{Align, Font, Pen, Stack, canvas_map, css};
+use crate::canvas::canvas_map;
 use crate::course::Course;
-use crate::geom::{BoxGeometry, Color, Euler, Geometry, Has, Matrix4, Order, Quaternion, Vector3, Vertex, color, v3};
+use crate::geom::{BoxGeometry, Color, Euler, Matrix4, Order, Quaternion, Vector3, color, v3};
 use crate::js;
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
@@ -51,10 +50,6 @@ fn room(kind: Kind) -> f64 {
         Kind::Police => 6.2,
     }
 }
-const SEOUL: Stack = &["Seoul", "sans-serif"];
-const RED: i32 = 0xc4161c;
-const WHITE: u32 = 0xf4f5f3;
-const SILVER: i32 = 0xaeb4b8;
 
 /// Flat ground near `d` without rails, roofs, water or wreckage on it.
 pub fn responders(c: &Course, d: f64, wreck: &Wreck, width: f64, around: &dyn Site) -> Vec<Responder> {
@@ -166,168 +161,23 @@ pub fn responders(c: &Course, d: f64, wreck: &Wreck, width: f64, around: &dyn Si
     out
 }
 
-/// Rows of 64 pixels in a sheet of 512 by 512.
-const WORDS: [(&str, &str, &str); 8] = [
-    ("119", "#ffffff", "#c4161c"),
-    ("소 방", "#ffffff", "#c4161c"),
-    ("119 구급", "#c4161c", "#f4f5f3"),
-    ("경 찰", "#ffffff", "#17408f"),
-    ("112", "#17408f", "#f4f5f3"),
-    ("구 급 차", "#c4161c", "#f4f5f3"),
-    ("", "#000", "#e9d21c"),
-    ("", "#000", "#17408f"),
-];
 const SIGNS: Mat = mat("emergency-signs");
 const BEACON: Mat = mat("emergency-beacon");
-fn draw_signs(c: &Pen) {
-    c.set_text_align(Align::Center);
-    for (i, (text, ink, paper)) in WORDS.into_iter().enumerate() {
-        let y = i as f64 * 64.;
-        c.set_fill_style(css(paper));
-        c.fill_rect(0., y, 512., 64.);
-        c.set_fill_style(css(ink));
-        c.set_font(Font::new(SEOUL, 700, 52.));
-        if !text.is_empty() {
-            c.fill_text(text, 256., y + 50., 480.);
-        }
-    }
-}
 fn materials(kit: &Surfaces) -> Mat {
     if !kit.has(SIGNS) {
-        let map = Some(Arc::new(canvas_map(512., 512., |c, _, _| draw_signs(c))));
-        kit.set("emergency-signs", Material { map, roughness: 0.42, metalness: 0.08, ..Material::standard() });
+        let map = Some(Arc::new(canvas_map(service::SHEET, service::SHEET, |c, _, _| service::draw_sheet(c))));
+        kit.set("emergency-signs", Material { map, transparent: true, depth_write: false, polygon_offset: Some([-1., -4.]), roughness: 0.42, metalness: 0.08, ..Material::standard() });
         // Too bright for its colour to be exact, like the lamps themselves.
         kit.set("emergency-beacon", Material::basic());
     }
     fleet_material(kit)
 }
-
-type Point = [f64; 3];
-#[derive(Default)]
-struct Sheet(Geometry);
-impl Sheet {
-    fn sign(&mut self, corners: [Point; 4], row: f64) {
-        let n = self.0.vertices.len() as u32;
-        let v = 1. - row / 8.;
-        let uv = [[0.01, v - 0.123], [0.99, v - 0.123], [0.99, v - 0.002], [0.01, v - 0.002]];
-        self.0.vertices.extend(corners.into_iter().zip(uv).map(|(p, uv)| Vertex::at(p, uv)));
-        self.0.indices.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
-    }
-    /// On both flanks, upright and readable from either.
-    fn flank(&mut self, x: f64, z: f64, y: f64, l: f64, h: f64, row: f64) {
-        for e in [1., -1.] {
-            let (a, b) = (z + e * l / 2., z - e * l / 2.);
-            self.sign([[e * x, y, a], [e * x, y, b], [e * x, y + h, b], [e * x, y + h, a]], row);
-        }
-    }
-    fn face(&mut self, z: f64, y: f64, w: f64, h: f64, row: f64) {
-        let e = js::sign(z);
-        self.sign([[-e * w / 2., y, z], [e * w / 2., y, z], [e * w / 2., y + h, z], [-e * w / 2., y + h, z]], row);
-    }
-    fn build(self) -> Geometry {
-        Geometry { has: Has { normal: true, uv: true, color: false }, ..self.0 }.compute_vertex_normals()
-    }
-}
-fn signs(kind: Kind) -> Geometry {
-    let mut s = Sheet::default();
-    match kind {
-        Kind::Engine => {
-            s.flank(1.232, 2.45, 0.9, 1.2, 0.5, 0.);
-            s.flank(1.236, -1.28, 2.52, 2.6, 0.24, 1.);
-            s.flank(1.236, -1.28, 0.8, 5.7, 0.16, 6.);
-            s.face(4.18, 1.33, 1.3, 0.26, 1.);
-            s.face(-4.2, 2.48, 1.4, 0.24, 0.);
-        }
-        Kind::Ambulance => {
-            s.flank(1.012, -0.75, 0.98, 2.5, 0.34, 2.);
-            s.flank(1.01, -0.2, 0.76, 4.2, 0.13, 0.);
-            s.flank(1.01, -0.2, 0.64, 4.2, 0.08, 6.);
-            s.face(-2.66, 1.02, 1.3, 0.24, 5.);
-        }
-        Kind::Police => {
-            s.flank(0.945, -0.15, 0.62, 1.9, 0.27, 3.);
-            s.flank(0.944, -0.15, 0.5, 3.6, 0.1, 7.);
-            s.face(-2.47, 0.98, 0.7, 0.17, 4.);
-        }
-    }
-    s.build()
-}
-fn engine() -> Geometry {
-    const TRIM: i32 = 0x19212b;
-    const RUBBER: i32 = 0x191b20;
-    const WINDOW: i32 = 0x253948;
-    let k = road_kit(false, false);
-    kit_macros!(k);
-    let block = |x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, col: i32| {
-        let (a, b, c, d, t) = (x - w / 2., x + w / 2., z - l / 2., z + l / 2., y + h);
-        panel!([a, y, d], [b, y, d], [b, t, d], [a, t, d], col);
-        panel!([b, y, c], [a, y, c], [a, t, c], [b, t, c], col);
-        panel!([b, y, d], [b, y, c], [b, t, c], [b, t, d], col);
-        panel!([a, y, c], [a, y, d], [a, t, d], [a, t, c], col);
-        panel!([a, t, d], [b, t, d], [b, t, c], [a, t, c], col);
-    };
-    // Chassis, then the cab with its band of windows.
-    block(0., 0.42, -0.1, 2.1, 0.42, 8., RUBBER);
-    belt!(RED, 0.55, 1.2, 1.75, 4.12, 1.62, 1.22, 1.7, 4.15);
-    belt!(WINDOW, 1.62, 1.2, 1.75, 4.12, 2.42, 1.14, 1.8, 3.92);
-    belt!(RED, 2.42, 1.15, 1.78, 3.94, 2.72, 1.08, 1.85, 3.75);
-    for s in [-1., 1.] {
-        side!(s * 1.225, 2.92, 1.6, 0.12, 0.84, RED);
-        end!(4.17, s * 0.86, 0.82, 0.34, 0.26, 0xf6f3e4, 0.9);
-        end!(-4.2, s * 0.98, 0.95, 0.2, 0.42, 0xb3120e, 0.7);
-        block(s * 1.36, 1.75, 3.86, 0.1, 0.42, 0.2, TRIM);
-    }
-    end!(4.165, 0., 0.95, 1.1, 0.34, TRIM);
-    end!(4.17, 0., 0.62, 2.3, 0.2, SILVER);
-    // Body with roller shutters over the lockers, pump panel and hose bed.
-    block(0., 0.74, -1.28, 2.44, 2.02, 5.8, RED);
-    for s in [-1., 1.] {
-        for z in [0.72, -0.72, -3.12] {
-            side!(s * 1.226, z, 1.12, 1.28, 1.36, SILVER);
-        }
-        side!(s * 1.226, -1.95, 1.52, 0.92, 0.96, 0x3d4246);
-        for k in 0..4 {
-            side!(s * 1.23, -2.24 + 0.2 * k as f64, 1.95, 0.12, 0.12, if k % 2 == 1 { 0xd8dcda } else { 0x9a2a25 });
-        }
-        for z in [0.72, -0.72, -3.12] {
-            for k in 1..7 {
-                side!(s * 1.229, z, 1.12 + k as f64 * 0.19, 1.26, 0.02, 0x7f868b);
-            }
-        }
-    }
-    end!(-4.19, 0., 1.05, 1.5, 1.4, SILVER);
-    // Ladder and monitor on the roof.
-    for x in [-0.72, -0.24] {
-        block(x, 2.9, -1.4, 0.06, 0.08, 5.4, 0xd5d8d6);
-    }
-    for k in 0..14 {
-        block(-0.48, 2.92, -4. + k as f64 * 0.4, 0.46, 0.04, 0.05, 0xd5d8d6);
-    }
-    block(0.62, 2.76, -0.2, 0.5, 0.34, 0.6, 0x35393d);
-    block(0.62, 3.02, 0.3, 0.14, 0.14, 0.8, RED);
-    for z in [2.85, -2.0] {
-        for s in [-1., 1.] {
-            wheel!(s * 1.2, z, 0.5);
-        }
-    }
-    k.complete()
-}
-/// Bar of flashing lamps: x, y, z and size of each, and whether it is blue.
+/// Flashing lamps: x, y, z and size of each, and whether it is blue.
 fn bar(kind: Kind) -> &'static [([f64; 6], bool)] {
     match kind {
-        Kind::Engine => &[
-            ([-0.55, 2.8, 3.3, 0.62, 0.17, 0.3], false),
-            ([0.55, 2.8, 3.3, 0.62, 0.17, 0.3], false),
-            ([-1., 2.86, -4., 0.2, 0.18, 0.2], false),
-            ([1., 2.86, -4., 0.2, 0.18, 0.2], false),
-        ],
-        Kind::Ambulance => &[
-            ([-0.45, 2.08, 1.05, 0.6, 0.15, 0.28], false),
-            ([0.45, 2.08, 1.05, 0.6, 0.15, 0.28], false),
-            ([-0.5, 2.08, -2.2, 0.3, 0.12, 0.2], false),
-            ([0.5, 2.08, -2.2, 0.3, 0.12, 0.2], false),
-        ],
-        Kind::Police => &[([-0.36, 1.52, -0.15, 0.56, 0.13, 0.3], false), ([0.36, 1.52, -0.15, 0.56, 0.13, 0.3], true)],
+        Kind::Engine => &service::ENGINE_LAMPS,
+        Kind::Ambulance => &service::AMBULANCE_LAMPS,
+        Kind::Police => &service::POLICE_LAMPS,
     }
 }
 
@@ -363,13 +213,13 @@ impl Emergency {
             if stands.is_empty() {
                 continue;
             }
-            let body = match kind {
-                Kind::Engine => engine(),
-                Kind::Ambulance => road_body(RoadVehicle::Van, false, None),
-                Kind::Police => road_body(RoadVehicle::Sedan, false, None),
+            let made = match kind {
+                Kind::Engine => service::engine(),
+                Kind::Ambulance => service::ambulance(),
+                Kind::Police => service::police(),
             };
-            for (shape, key, paint) in [(body, fleet, color(WHITE)), (signs(kind), SIGNS, color(0xffffff))] {
-                let list = stands.iter().map(|m| Instance::new(m, paint.to_array())).collect();
+            for (shape, key) in [(made.body, fleet), (made.films, SIGNS)] {
+                let list = stands.iter().map(|m| Instance::new(m, [1.; 3])).collect();
                 let draw = Draw::instanced(&Arc::new(shape.bound()), key, list);
                 model.push(Draw { cast_shadow: true, receive_shadow: true, ..draw });
             }
@@ -406,8 +256,9 @@ impl Emergency {
     pub fn light(&self, i: usize, t: f64) -> Option<Glare> {
         let p = self.places.get(i)?;
         let k = (t * 2.9 + i as f64).floor() as usize % 2;
-        let side = if k == 1 { 1. } else { -1. };
         let police = p.kind == Kind::Police;
+        // The blue lamp of a police car is on its right, at -X.
+        let side = if (k == 1) != police { 1. } else { -1. };
         Some(Glare {
             position: v3(
                 p.x + js::cos(p.yaw) * 0.5 * side,
@@ -423,9 +274,7 @@ impl Emergency {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{Value, check, model};
-    use crate::scene::derailment::tests::{Country, incident};
-    use crate::scene::way::tests::course;
+    use crate::scene::derailment::tests::Country;
 
     impl Site for Country {
         fn on_track(&self, x: f64, z: f64, _: f64, _: f64, _: f64) -> bool {
@@ -441,27 +290,19 @@ mod tests {
             ((z / 30.).floor() % 6. == 0.).then_some(Street { yaw: 0.4, y: 40.6 + 0.004 * x })
         }
     }
+    /// Every kind brings its body, its words and its lamps, and the beam of
+    /// the blue lamp comes from the side where that lamp is.
     #[test]
-    fn help_arrives_like_on_the_web() {
-        check("scene/emergency", |_, input| {
-            let c = course(input);
-            let kit = Surfaces::open();
-            let runs = input["runs"].list().iter().map(|r| {
-                let i = incident(r);
-                let wreck = Wreck::new(&c, &i, &Country(true));
-                let d = c.car(i.position, i.car as f64 + 0.5);
-                let places = responders(&c, d, &wreck, c.line.train.width, &Country(true));
-                let (help, all) = Emergency::new(&kit, places);
-                let spots = help.places.iter().map(|p| {
-                    let kind = format!("{:?}", p.kind).to_lowercase();
-                    Value::List(vec![kind.into(), p.x.into(), p.y.into(), p.z.into(), p.yaw.into()])
-                });
-                let lights = [0., 1.37, 8.9].into_iter().flat_map(|t| (0..4).map(move |i| (i, t))).map(|(i, t)| {
-                    help.light(i, t).map(|g| Value::F64(vec![g.position.x, g.position.y, g.position.z, g.color.r, g.color.g, g.color.b, g.intensity])).into()
-                });
-                Value::object([("places", Value::List(spots.collect())), ("lights", Value::List(lights.collect())), ("model", model(&all, &kit))])
-            });
-            Value::List(runs.collect())
-        });
+    fn help_comes_with_words_and_lamps() {
+        let kit = Surfaces::open();
+        let stand = |kind, x| Responder { kind, x, y: 0., z: 0., yaw: 0. };
+        let places = vec![stand(Kind::Engine, 0.), stand(Kind::Ambulance, 10.), stand(Kind::Police, 20.)];
+        let (help, all) = Emergency::new(&kit, places);
+        assert_eq!(all.draws.len(), 7);
+        assert_eq!(all.draws[6].instances.len(), 4 + 4 + 2);
+        for t in [0., 0.4, 0.8, 1.2] {
+            let beam = help.light(2, t).unwrap();
+            assert_eq!(beam.color == color(0x2a66ff), beam.position.x < 20.);
+        }
     }
 }

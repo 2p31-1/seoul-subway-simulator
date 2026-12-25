@@ -6,7 +6,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{Mat, mat};
-use crate::scene::board_sizes::hang_board;
+use crate::scene::track_boards::hang_track_boards;
 use crate::scene::buffer_stop_model::stop as buffer;
 use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::*;
@@ -231,7 +231,7 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
                 b.box_(Mat::STEEL, d + dir * 3. + k, m, (f + 2.81 + h) / 2., 0.04, h - f - 2.81, 0.043, METAL);
             }
         } else if !third && j % 3 == 1 {
-            hang_board(b, st, labels.led, d + dir * 4., m, f, h, 0.);
+            hang_track_boards(b, st, labels, d + dir * 4., [m - w / 2., m + w / 2., 0.], f, &|_| h, 0.);
         } else if !third {
             for s in [-1., 1.] {
                 bench(d + dir * 4., m - s * 0.39, s);
