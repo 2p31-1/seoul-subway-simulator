@@ -88,9 +88,8 @@ pub fn airport_nose(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         // The ribbon of the side ends in a point below the quarter light.
         let tip = |y: f64| d * mix(half, post(y), js::pow((y - TIP[0]) / (TIP[1] - TIP[0]), 1.8));
         strip(PAINT, SILVER, TIP[0], TIP[1], &(|y: f64| d * brim(y)), &tip, 10., 0.);
-        strip(PAINT, SKY, TIP[0], TIP[1], &tip, &(|_: f64| d * half), 8., 0.);
-        // Behind the edges where the columns do not meet.
-        strip(PAINT, SILVER, TIP[0] - 0.05, TIP[1] + 0.03, &(|y: f64| d * brim(y)), &(|_: f64| d * half), 24., -0.014);
+        // As many columns as the light above, so that the edges meet.
+        strip(PAINT, SKY, TIP[0], TIP[1], &tip, &(|_: f64| d * half), 10., 0.);
         strip(RUBBER, rgb(0x090f13), sill, header, &(|y: f64| d * glass(y)), &(|y: f64| d * (glass(y) + 0.042)), 2., 0.009);
         // Flush smoked housings follow the front mould. Only the two outboard
         // red elements light at the trailing end.
