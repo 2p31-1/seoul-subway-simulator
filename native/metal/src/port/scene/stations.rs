@@ -34,6 +34,7 @@ pub mod gate_room;
 pub mod landing;
 pub mod line1_halls;
 pub mod line1_east_sites;
+pub mod line1_roofs;
 pub mod line1_services;
 pub mod line34_boards;
 pub mod incheon_halls;

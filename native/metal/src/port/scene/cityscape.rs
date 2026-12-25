@@ -20,7 +20,8 @@ use super::stations::street_lifts::street_lifts;
 use super::stations::line78_town::{has_landmark, line78_landmarks};
 use super::stations::town::named_row;
 use super::street_finish::Streets;
-use super::subway_entrances::{has_entrance, subway_entrances};
+use super::stations::hall_stands::plain_halls;
+use super::subway_entrances::{clear_entrances, has_entrance, subway_entrances};
 use super::town::{self, Town};
 use crate::course::Course;
 use crate::js;
@@ -57,6 +58,9 @@ impl Blocks {
             named_row(&mut b);
             if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) || terminal_site(b.x, b.z) {
                 continue;
+            }
+            if !plain_halls() {
+                clear_entrances(&mut b);
             }
             let k = key(b.x, b.z);
             let tile = tiles.entry(k).or_default();
