@@ -263,7 +263,7 @@ impl Traffic {
                 shown.cars.push(CarPose { car, position: [pos.x, pos.y, pos.z], rotation });
             }
             let door = t.standing.map_or(0., |[since, left]| clamp((since - 1.).min(left - 3.) / 1.9, 0., 1.));
-            let side = c.door_side(station);
+            let side = c.door_side(station) * if beside && island_between(c, station) { -1. } else { 1. };
             shown.motion = Motion {
                 speed: t.v * 3.6,
                 left: if side > 0. { door } else { 0. },
@@ -365,7 +365,8 @@ impl Traffic {
         }
         self.distance = (at - d).abs();
         let nearest = c.nearest(at);
-        let side = c.door_side(nearest);
+        let turned = crossed(c, at, swapped) && island_between(c, nearest);
+        let side = c.door_side(nearest) * if turned { -1. } else { 1. };
         let door = clamp((dwell - 1.).min(21. - dwell) / 1.9, 0., 1.);
         self.other.updated = true;
         self.other.motion = Motion {
@@ -405,6 +406,16 @@ fn swapped(c: &Course, service: &Service) -> Vec<bool> {
     let express = line.code == "K9X" || line.train.code == "KeX";
     service.signal_trains.iter().flatten().filter(|t| t.reverse).map(|t| t.express != express).collect()
 }
+/// Whether the opposing train is not on the counterpart of the player's road. A
+/// player who waits on the loop has the other loop across, not the main.
+fn crossed(c: &Course, p: f64, swapped: bool) -> bool {
+    refuge(c, p).is_some() || swapped && c.nearest(p).siding.is_some()
+}
+/// Whether the platform of a station is between the main and the loop. Trains on
+/// the two open their doors toward each other.
+fn island_between(c: &Course, st: &Platform) -> bool {
+    st.side * siding_at(c, st.d) > 0.
+}
 /// A point of the opposing road at rail height.
 fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool, swapped: bool) -> [f64; 3] {
     let at = |f: Frame| [f.x, f.y, f.z];
@@ -437,9 +448,7 @@ fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool, swapped: bool)
             }
         }
     }
-    // A player who waits on the loop has the other loop across, not the main.
-    let other = refuge(c, p).is_some() || swapped && c.nearest(p).siding.is_some();
-    let x = if other { far_siding_at(c, p) } else { gap_at(c, p) };
+    let x = if crossed(c, p, swapped) { far_siding_at(c, p) } else { gap_at(c, p) };
     at(c.place(p, x * c.layout_sign(p), 0.))
 }
 
