@@ -25,6 +25,7 @@ use crate::geom::Vector3;
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
+use crate::scene::track_boards::hang_track_boards;
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::geometry::*;
@@ -2005,10 +2006,13 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             let y = f + 2.72;
             if kind == 0. {
                 b.box_(Mat::STEEL, d, x, y, 0.136, 0.78, 3.49, 0x4a5055);
+                let both = labels.korail && fence != 0.;
                 for o in [-1., 1.] {
                     b.box_(Mat::STEEL, d + o * 1.26, x, (y + soffit) / 2., 0.05, soffit - y, 0.05, 0x888d92);
-                    if o != fence {
-                        b.face(labels.name_for(o == st.side), d, x + o * (0.072 + flat), y, 3.38, 0.704, o * HALF, WHITE, 0.);
+                    if o != fence || both {
+                        // Both faces of a side platform serve one direction.
+                        let far = if both { -fence == st.side } else { o == st.side };
+                        b.face(labels.name_inside(far, both && o == fence), d, x + o * (0.072 + flat), y, 3.38, 0.704, o * HALF, WHITE, 0.);
                     }
                 }
                 continue;
@@ -2020,6 +2024,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 hang_guide(b, guide, d, x, w, side, y, soffit, flat, (id == "112").then_some(labels.exit));
             } else if if labels.boards.is_some() { i % 8. == 5. } else { kind == 2. } {
                 let screen = labels.boards.is_some() || i % 8. == 2.;
+                if screen && labels.korail {
+                    hang_track_boards(b, st, labels, d, [left, right, fence], f, &|_| soffit, flat);
+                    continue;
+                }
                 let q = x - side * 0.55;
                 if screen {
                     hang_board(b, st, labels.led_at(near), d, q, f, soffit, flat);
