@@ -15,7 +15,7 @@ use super::gwangmyeong::gwangmyeong_station;
 use super::gyeonggang::{gyeonggang_station, hall_height, samdong_arm, vault_length};
 use super::gyeongwon_station::{gyeongwon_access, gyeongwon_hall, gyeongwon_station};
 use super::gyeongwon_yard::gyeongwon_extra;
-use super::han::{han_layout, han_siding};
+use super::han::{han_layout, han_siding, yongsan_transfer_edge};
 use super::hanyang_platform::hanyang_platform;
 use super::hanyang_seoul::{hanyang_hall, hanyang_seoul};
 use super::hanyang_yard::{hanyang_outer, hanyang_side};
@@ -227,7 +227,7 @@ pub fn station_doors(
     let transfer = st.stop.name == "용산"
         && c.track.han.is_some()
         && s == c.dir
-        && js::abs(edge - han_layout(c, st.d).unwrap().positions[0] + s * (12. - st.edge)) < 0.01;
+        && yongsan_transfer_edge(c, st).is_some_and(|back| js::abs(edge - back) < 0.01);
     // Cheongna and Yeongjong have charcoal door heads without the blue line.
     let charcoal = c.line.code == "Ke" && matches!(&*st.stop.code, "A071" | "A072");
     // Below ground the airport railway has bare steel heads, dark mullions
