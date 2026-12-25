@@ -13,6 +13,7 @@ mod tests;
 
 use seoul_port::{
     course::Course,
+    drive::asking::Ask,
     game::{Effect, Game, Key, KeyPress, Scene, Stage},
     lines::{Journey, Network, point_at},
     scene::world::view::Mode as Camera,
@@ -623,10 +624,14 @@ impl Session {
         match act {
             Act::Talk => self.ui.talk(),
             Act::TopicPage => self.ui.turn_talk(),
-            Act::Topic(_) => {
+            Act::Topic(id) => {
                 // On a small screen the sheet has closed already.
                 if self.ui.talking().is_some() {
                     self.ui.talk();
+                }
+                // What cannot be asked any more is ignored.
+                if let Some(&topic) = Ask::ALL.get(usize::from(id)) {
+                    ride.game.sim.ask(topic);
                 }
             }
             Act::View(v) => ride.game.choose_view(scene, convert::view(v)),
