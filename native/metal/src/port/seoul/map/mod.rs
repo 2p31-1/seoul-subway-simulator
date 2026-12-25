@@ -6,6 +6,8 @@ use super::network::Legs;
 use crate::course::{Course, Platform, Track, TrackStop};
 use crate::lines::Line;
 use super::rail_map::GATE;
+use crate::js;
+use crate::scene::turnout::{far_turnout_end, turnout_end};
 use std::sync::LazyLock;
 pub mod east;
 pub mod jungnang;
@@ -221,6 +223,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
 /// 대피선 분기기의 끝. `side`는 역에서 본 앞뒤이고, `own`은 승강장 끝에서 잰 지금의 식이다.
 /// `fit_siding`이 0이 되는 자리와 같아야 분기기가 선로 위에 놓인다.
 pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
+    if let Some(toe) = refuge_toe(c, st, side, turnout_end) {
+        return toe;
+    }
     match c.line.code.as_str() {
         _ if !c.line.shared => own,
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
@@ -230,7 +235,16 @@ pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
         _ => own,
     }
 }
+/// 대피선에 선 열차가 지나는 분기기는 본선을 달리는 열차가 아는 자리다.
+fn refuge_toe(c: &Course, st: &Platform, side: f64, end: fn(&Course, &Platform, f64) -> f64) -> Option<f64> {
+    let (trunk, at) = super::trunk::refuge(c, st.d)?;
+    let way = if c.track.lane.is_some() { -side } else { side };
+    Some(st.d + side * js::abs(end(trunk, trunk.nearest(at), way) - at))
+}
 /// 반대 선로의 대피선이 갈라지는 자리. `own`은 `fit_turnout`이 낸 값이다.
 pub fn fit_far_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
+    if let Some(toe) = refuge_toe(c, st, side, far_turnout_end) {
+        return toe;
+    }
     if uneven(&c.line) { east::fit_turnout(c, st, side, own, true) } else { own }
 }

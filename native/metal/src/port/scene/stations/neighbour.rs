@@ -224,6 +224,17 @@ pub fn island_slabs(c: &Course, st: &Platform) -> Vec<other_lines::Slab> {
     let slab = |row: &Island| beyond(c, &st.stop.name, row.of.as_ref()?, row.right - row.left);
     islands(&c.line, &st.stop.code).iter().filter_map(slab).collect()
 }
+/// The middle of another line's island, where a mast at `x` would stand on it or in its doors.
+/// There it clears both faces. Which masts really stand on these islands is not surveyed: an estimate.
+pub fn island_middle(c: &Course, d: f64, x: f64) -> Option<f64> {
+    // Half a footing and the room in front of the doors.
+    const ROOM: f64 = 0.5;
+    let on = |slab: other_lines::Slab| {
+        let ([a, z], [l, r]) = (slab.ends(), slab.at(d));
+        (d >= a - 1. && d <= z + 1. && x > l - ROOM && x < r + ROOM).then_some((l + r) / 2.)
+    };
+    island_slabs(c, c.nearest(d)).into_iter().find_map(on)
+}
 /// Centre line of a neighbouring track between `a` and `z`.
 pub struct Neighbour {
     pub a: f64,

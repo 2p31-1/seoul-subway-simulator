@@ -326,7 +326,7 @@ impl OtherTrains {
     fn order(&mut self, c: &Course, id: usize) {
         let Some(train) = c.track.service.as_ref().and_then(|s| s.signal_trains.as_ref()?.get(id)) else { return };
         let end = train.calls.last().map_or(c.length, |c| c.station);
-        let run = calls(c.stations.iter().map(|s| s.stop.clone()), if train.express { "급행" } else { "일반" });
+        let run = calls(c.stations.iter().map(|s| s.stop.clone()), if train.express || train.calls.iter().skip(1).any(|c| c.arr == 0.) { "급행" } else { "일반" });
         let labels = Labels {
             id: format!("same{id}"),
             line: c.line.clone(),

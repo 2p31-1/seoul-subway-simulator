@@ -115,7 +115,7 @@ fn flat(x: f64, z: f64) -> f64 {
 
 /// On a viaduct or a bridge.
 pub fn elevated(c: &Course, d: f64) -> bool {
-    // The decks stand along the course the scene is laid out on.
+    // 상판은 기준 선형에 짓는다.
     let (c, d) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
     rail_decks(c).iter().any(|s| d > s.a && d < s.z) || spans(c).iter().any(|s| d > s.a && d < s.b)
 }
