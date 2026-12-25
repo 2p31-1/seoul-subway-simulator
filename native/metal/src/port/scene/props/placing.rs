@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 
 mod foot;
 mod kerb;
+mod local;
 pub(crate) mod platform;
 mod pole;
 mod shop;
