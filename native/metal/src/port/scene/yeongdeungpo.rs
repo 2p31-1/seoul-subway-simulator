@@ -11,7 +11,7 @@ use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
-use crate::scene::props::placing::platform::{Column, Columns, machine_row};
+use crate::scene::props::placing::platform::{Column, Columns, machine_row_along};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::signs::Signs;
 use crate::scene::concourse::{Flight, Hall, keep_hall};
@@ -761,7 +761,7 @@ pub fn yeongdeungpo_station(
                 b.box_(Mat::STEEL, d, q, if high { lining + 0.18 } else { roof - 0.16 }, half(d) * 1.93, 0.25, 0.21, girder);
             }
             if !sold && !under && t > 2. && t < end - 14. && js::abs(t - start - 4.) % 36. == 18. {
-                sold = machine_row(b, &st.stop.code, at(t + 4.5), mid(at(t + 4.5)), dir, h);
+                sold = machine_row_along(b, &st.stop.code, at(t + 4.5), mid(at(t + 4.5)), dir, h, dir);
             }
             if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
                 for s in [-1., 1.] {

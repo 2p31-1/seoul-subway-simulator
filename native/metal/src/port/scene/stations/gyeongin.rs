@@ -22,7 +22,7 @@ use super::platform_furniture::{
 use super::under_station::under_station;
 use crate::course::Platform;
 use crate::geom::Vector3;
-use crate::scene::props::placing::platform::{Column, Columns, Edges, cameras, end_gate, end_steps, machine_row};
+use crate::scene::props::placing::platform::{Column, Columns, Edges, along, away, cameras, end_gate, end_steps, front, machine_row_along, row_reach};
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
@@ -1795,6 +1795,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
         let stops = if labels.both() { served(c, st, left, right) } else { boarded(b, st, left, right) };
         let side = if left > 0. { 1. } else { -1. };
+        let way = along(c, st, [left, right], fence, aprons.len() == 1);
+        // The side its seats and telephones face, on the ground the same as well.
+        let faces = if fence != 0. { side } else { away(c, st, [left, right], way) };
         let dir = if !split {
             0.
         } else if near {
@@ -1960,7 +1963,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 } else {
                     &[0.]
                 };
-                let row = rows[0];
+                // The same row and the same posts from either direction.
+                let row = way * rows[0];
+                let i = if way > 0. { i } else { n - 1. - i };
                 // Gasan Digital Complex (#543): one row on the narrow ends.
                 let lone = id == "P142" && !stair && js::abs(d - (a + z) / 2.) > 62.;
                 if lone {
@@ -1977,16 +1982,16 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     }
                 }
                 if i % 4. == 1. && !stair && basket_stop(id) {
-                    litter_basket(b, d - 0.62, x + if lone { 0. } else { row }, f, id == "P167");
+                    litter_basket(b, d - way * 0.62, x + if lone { 0. } else { row }, f, id == "P167");
                 }
                 if i % 2. == 1. && !stair && id == "113" {
                     stone_seat(b, d + c.dir * 1.35, x + row, f);
                 }
                 if !stair {
-                    posts.add(Column { d, x: x + if lone { 0. } else { row }, r: 0.2, floor: f });
+                    posts.add(Column { d, x: x + if lone { 0. } else { row }, r: girth(id).unwrap_or(0.2), floor: f });
                 }
                 if i % 6. == 2. && !stair && phone_stop(id) {
-                    post_phone(b, d, x + row, if fence != 0. { -fence } else { side }, f);
+                    post_phone(b, d, x + row, if fence != 0. { -fence } else { faces }, f);
                 }
                 if shape.roof == Roof::Wing && !stair && !plain_arms(id) {
                     for o in [-1., 1.] {
@@ -2003,20 +2008,52 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let step = 9.6;
         let count = js::floor((z - a - 6.) / step);
         let first = (a + z) / 2. - (count - 1.) * step / 2.;
+        let at = |i: f64| if way > 0. { first + i * step } else { a + z - first - i * step };
         // The shop takes the free bay nearest to the ninth, clear of the stairs.
         let shop = shop_of(id).filter(|_| fence == 0.);
         let room = room_stop(id) && fence == 0.;
-        let bays = js::upto(0., count, 1.).filter(|&i| (shop.is_some() || room) && !busy(first + i * step, 3.4) && i != 13.);
+        let bays = js::upto(0., count, 1.).filter(|&i| (shop.is_some() || room) && !busy(at(i), 3.4) && i != 13.);
         let stall = bays.min_by(|p, q| js::abs(p - 9.).total_cmp(&js::abs(q - 9.)));
         let seat_inset = wall_seats(id);
-        // The machines take the free bay nearest to the fourteenth.
-        let sold = js::upto(0., count, 1.)
-            .filter(|&i| !busy(first + i * step, 3.2) && stall != Some(i))
-            .min_by(|p, q| js::abs(p - 13.).total_cmp(&js::abs(q - 13.)));
-        // Along a wall they stand in front of it instead of in the middle.
-        let shelf = if fence != 0. { (x + fence * (w / 2. - 0.8), -fence) } else { (x, -side) };
+        // Along a wall the machines stand in front of it instead of in the middle.
+        let shelf = if fence != 0. { (x + fence * (w / 2. - 0.8), -fence) } else { (x, front(route, id, faces)) };
+        // The posts of the roof, and those of the halls as `hall_over` sets them.
+        let mut stand: Vec<[f64; 2]> = posts.places().flat_map(|[d, u]| [[d, u], [d, 2. * x - u]]).collect();
+        let halls = hall.is_some() as usize + shape.second.is_some() as usize;
+        for &[p, q] in covered.iter().take(halls) {
+            let n = js::max(2., js::round((q - p) / 8.4));
+            let row = if id == "121" {
+                outer * (w / 2. - 0.52)
+            } else if w > 7.2 && id != "116" {
+                w / 2. - 2.15
+            } else {
+                0.
+            };
+            for i in js::upto(0., n, 1.) {
+                let d = p + (i + 0.5) * (q - p) / n;
+                stand.push([d, x + row]);
+                if id != "121" {
+                    stand.push([d, x - row]);
+                }
+            }
+        }
+        // Neither inside the row nor right in front of it.
+        let long_row = row_reach(route, id);
+        let barred = |d: f64| {
+            stand.iter().any(|&[p, u]| {
+                let (off, out) = (js::abs(p - d), (u - shelf.0) * shelf.1);
+                off < long_row && js::abs(out) < 0.9 || off < 1. && out > 0. && out < 2.5
+            })
+        };
+        // They take the free bay nearest to the fourteenth.
+        let bay = |any: bool| {
+            js::upto(0., count, 1.)
+                .filter(|&i| !busy(at(i), 3.2) && stall != Some(i) && (any || !barred(at(i))))
+                .min_by(|p, q| js::abs(p - 13.).total_cmp(&js::abs(q - 13.)))
+        };
+        let sold = bay(false).or_else(|| bay(true));
         for i in js::upto(0., count, 1.) {
-            let d = first + i * step;
+            let d = at(i);
             if busy(d, 2.2) {
                 continue;
             }
@@ -2030,10 +2067,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 covered.iter().any(|[p, q]| d > *p && d < *q).then_some(SLAB - 0.2)
             };
             let kind = i % 4.;
-            if sold == Some(i) && machine_row(b, id, d, shelf.0, shelf.1, f) {
+            if sold == Some(i) && machine_row_along(b, id, d, shelf.0, shelf.1, f, way) {
                 // They take the place of a seat.
             } else if i == 13. && vending_stop(id) && fence == 0. {
-                vending_pair(b, d, x, -side, f, id == "160");
+                vending_pair(b, d, x, -faces, f, id == "160", way);
             } else if room && stall == Some(i) {
                 island_room(b, d, x, f);
             } else if let Some(shop) = shop.as_ref().filter(|_| stall == Some(i)) {

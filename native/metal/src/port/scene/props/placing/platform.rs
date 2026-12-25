@@ -3,6 +3,9 @@
 
 pub(crate) mod ends;
 mod more;
+mod more_b;
+#[cfg(test)]
+pub(crate) mod clear;
 use super::super::platform_korail::{self as kit, Kind};
 use super::super::{Frame, Mat};
 use super::*;
@@ -10,6 +13,8 @@ use crate::material::mat;
 use crate::scene::stations::canopies::vendors;
 use crate::scene::stations::platform_furniture::{Shop, litter_basket, platform_shop};
 use crate::material::WEB_LOOK;
+use crate::course::{Course, Platform};
+use crate::scene::way::gap_at;
 
 /// Telephones with the red plate on the platform posts. Hoegi, Line 1.
 pub(crate) fn phones(stop: &str) -> bool {
@@ -89,8 +94,8 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("K1", "138") => Fit { phones: &[33.], bottles: &[33.], baskets: &[-33.], ..none },
         ("K1", "139") => Fit { bottles: &[33.], baskets: &[33.], ..none },
         ("K1", "140") => Fit { baskets: &[-33., 33.], ..none },
-        ("K1", "P144") => Fit { bottles: &[33.], ..none },
-        ("K1", "P147") => Fit { phones: &[33.], bottles: &[33.], ..none },
+        ("K1", "P144") => Fit { bottles: &[53.], ..none },
+        ("K1", "P147") => Fit { phones: &[-33.], bottles: &[-33.], ..none },
         ("K1", "119") => Fit { bottles: &[33.], baskets: &[-33.], ..none },
         ("K1", "123") => Fit { bottles: &[-33., 33.], ..none },
         // Second survey: the Incheon branch, the north and the south of Line 1
@@ -100,9 +105,9 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("K1", "148") => Fit { bottles: &[-33.], baskets: &[24.], cameras: true, ..none },
         ("K1", "147" | "157") => Fit { stops: &[33.], ..none },
         ("K1", "149") => Fit { phones: &[33.], stops: &[33.], ..none },
-        ("K1", "151") => Fit { phones: &[-33.], stops: &[-33.], bottles: &[43.], cameras: true, ..none },
+        ("K1", "151") => Fit { phones: &[-33.], stops: &[-33.], bottles: &[-73.], cameras: true, ..none },
         ("K1", "152") => Fit { phones: &[33.], double: true, baskets: &[-24.], ..none },
-        ("K1", "158") => Fit { phones: &[-43.], bottles: &[24.], baskets: &[43.], ..none },
+        ("K1", "158") => Fit { phones: &[-43.], bottles: &[24.], baskets: &[-33.], ..none },
         ("K1", "159") => Fit { phones: &[33.], stops: &[-43.], ..none },
         ("K1", "160") => Fit { phones: &[33.], ..none },
         ("K1", "161") => Fit { phones: &[-33.], double: true, cameras: true, ..none },
@@ -120,7 +125,8 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("K1", "P148") => Fit { stops: &[-33.], phones: &[43.], bottles: &[-43.], baskets: &[33.], ..none },
         ("K1", "P149") => Fit { phones: &[-33.], double: true, baskets: &[33.], cameras: true, ..none },
         ("K1", "P151") => Fit { phones: &[33.], ..none },
-        ("K1", "P152" | "P153") => Fit { phones: &[-33.], double: true, ..none },
+        ("K1", "P152") => Fit { phones: &[-39.], double: true, ..none },
+        ("K1", "P153") => Fit { phones: &[-33.], double: true, ..none },
         ("K4", "444") => Fit { phones: &[33.], double: true, cameras: true, ..none },
         ("K4", "447") => Fit { baskets: &[-33.], ..none },
         ("K4", "448") => Fit { baskets: &[24.], ..none },
@@ -128,8 +134,13 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("K4", "450") => Fit { cameras: true, ..none },
         ("K4", "451") => Fit { baskets: &[-24.], cameras: true, ..none },
         ("K4", "452") => Fit { baskets: &[43.], ..none },
-        (line, stop) => return more::fit(line, stop),
+        (line, stop) => return more::fit(line, stop).or_else(|| more_b::fit(line, stop)),
     })
+}
+/// Dobongsan: a stone seat stands close to the other face of every second column,
+/// so the extinguisher is behind it.
+fn behind(stop: &str) -> bool {
+    stop == "113"
 }
 /// Paint of the machines between two columns, seen in photographs. The Line 1
 /// stations repeat a dark coffee machine beside a pale one. Where only one was
@@ -181,7 +192,7 @@ pub(crate) fn vending(line: &str, stop: &str) -> Option<&'static [u32]> {
         ("K4", "451") => Some(&[PALE, BLACK]),
         ("K4", "452") => Some(&[GREY, PALE, BLACK]),
         ("K4", "453") => Some(&[GREY, CREAM]),
-        (line, stop) => more::vending(line, stop),
+        (line, stop) => more::vending(line, stop).or_else(|| more_b::vending(line, stop)),
     }
 }
 /// Whether the first of the row is a store cupboard with a print over a plain
@@ -206,12 +217,12 @@ fn booth(line: &str, stop: &str) -> Option<Booth> {
     const FLAME: u32 = 0xe2701f;
     let dark = |band| Some(Booth { frame: DARK, header: DARK, band: Some(band), round: false });
     match home(line, stop) {
-        ("K1", "143" | "144" | "153" | "158" | "P145") | ("K4", "444" | "449" | "450" | "451" | "453" | "455" | "456") => dark(FLAME),
+        ("K1", "134" | "P142" | "143" | "144" | "153" | "158" | "P145") | ("K4", "444" | "449" | "450" | "451" | "453" | "455" | "456") => dark(FLAME),
         ("K1", "P162" | "P165") | ("Kc", "K335") => dark(FLAME),
         ("K1", "145" | "146" | "147" | "152" | "157" | "122" | "117" | "111" | "101" | "P172") => dark(AMBER),
         ("Kd", "K265") | ("Kf", "P124" | "P127" | "P130" | "P132") => dark(AMBER),
-        // The band of Namdong Induspark was not seen.
-        ("Kd", "K264") => Some(Booth { frame: DARK, header: DARK, band: None, round: false }),
+        // The bands of these two were not seen.
+        ("Kd", "K264") | ("K1", "P143") => Some(Booth { frame: DARK, header: DARK, band: None, round: false }),
         ("Kf", "P128" | "P134" | "P137" | "P139" | "P140") | ("K1", "P176") => {
             Some(Booth { frame: 0xb3232b, header: 0xb3232b, band: None, round: true })
         }
@@ -223,25 +234,28 @@ fn booth(line: &str, stop: &str) -> Option<Booth> {
 /// Gaebong (#35892), Sosa (#31189), Nokcheon (#37158) and Jungang (#43014): an
 /// open front, a plain cupboard door past the last machine and on both ends a
 /// band between white lines with a dark plate. Sizes are estimates against
-/// the machines. `from` and `to` are the ends of the row of machines.
+/// the machines. `from` and `to` are the ends of the row of machines, the
+/// cupboard is past `to`.
 fn draw_booth(b: &Batch, [from, to]: [f64; 2], x: f64, floor: f64, s: f64, booth: &Booth) {
     const STORE: f64 = 0.9;
     const DEEP: f64 = 0.92;
     const HIGH: f64 = 2.14;
     if booth.round {
-        return round_booth(b, [from - 0.1, to + 0.1], x, floor, s, booth.frame);
+        return round_booth(b, [js::min(from, to) - 0.1, js::max(from, to) + 0.1], x, floor, s, booth.frame);
     }
-    let [p, q] = [from - 0.13, to + STORE + 0.13];
+    let t = js::sign(to - from);
+    let (first, last) = (from - t * 0.13, to + t * (STORE + 0.13));
+    let [p, q] = [js::min(first, last), js::max(first, last)];
     let (mid, long) = ((p + q) / 2., q - p);
     b.box_(Mat::PAINT, mid, x - s * (DEEP / 2. - 0.02), floor + HIGH / 2., 0.04, HIGH, long, booth.frame);
     b.box_(Mat::PAINT, mid, x, floor + HIGH - 0.12, DEEP, 0.24, long, booth.header);
-    let store = to + 0.02 + STORE / 2.;
+    let store = to + t * (0.02 + STORE / 2.);
     b.box_(Mat::PAINT, store, x, floor + 0.96, DEEP - 0.08, 1.88, STORE, booth.frame);
     let front = x + s * (DEEP / 2. - 0.034);
-    b.box_(Mat::RUBBER, store - 0.05, front, floor + 0.96, 0.006, 1.8, 0.012, 0x24272a);
-    b.box_(Mat::RUBBER, store - 0.13, front, floor + 1., 0.02, 0.06, 0.06, 0x24272a);
+    b.box_(Mat::RUBBER, store - t * 0.05, front, floor + 0.96, 0.006, 1.8, 0.012, 0x24272a);
+    b.box_(Mat::RUBBER, store - t * 0.13, front, floor + 1., 0.02, 0.06, 0.06, 0x24272a);
     if let Some(band) = booth.band {
-        b.box_(Mat::PAINT, store + STORE / 2. - 0.13, front, floor + 0.96, 0.008, 1.84, 0.2, band);
+        b.box_(Mat::PAINT, store + t * (STORE / 2. - 0.13), front, floor + 0.96, 0.008, 1.84, 0.2, band);
     }
     for (end, way) in [(p, -1.), (q, 1.)] {
         b.box_(Mat::PAINT, end - way * 0.05, x, floor + (HIGH - 0.24) / 2., DEEP, HIGH - 0.24, 0.1, booth.frame);
@@ -318,24 +332,146 @@ fn red_booth(f: &Frame<'_>) {
     }
     f.block(0., 1., -0.87, 1.1, 2., 0.06, RED);
     f.block(0., 2.12, -0.43, 2.04, 0.26, 1., RED);
-    f.block(0., 0.95, -0.42, 1.02, 1.82, 0.76, 0xc6cacc);
     f.block(0., 1.92, -0.3, 1.04, 0.1, 0.5, 0x1c1e20);
-    f.block(-0.08, 1.36, -0.034, 0.78, 0.86, 0.012, 0xdfe6e4);
+    machine_front(f, 0., 0xc6cacc);
+}
+/// One machine `at` metres to the right for somebody before it.
+fn machine_front(f: &Frame<'_>, at: f64, color: u32) {
+    f.block(at, 0.95, -0.42, 1.02, 1.82, 0.76, color);
+    f.block(at - 0.08, 1.36, -0.034, 0.78, 0.86, 0.012, 0xdfe6e4);
     for j in 0..3 {
         let y = 1. + 0.28 * f64::from(j);
-        f.block(-0.08, y, -0.02, 0.76, 0.035, 0.02, 0xc9ced0);
+        f.block(at - 0.08, y, -0.02, 0.76, 0.035, 0.02, 0xc9ced0);
         for i in 0..8 {
             let tone = [0xc9c2b4, 0x3a5f96, 0x3f8f4a, 0xb23a2a, 0xe0b250][(i * 2 + j as usize) % 5];
-            f.block(-0.4 + 0.092 * i as f64, y + 0.1, -0.018, 0.055, 0.15, 0.03, tone);
+            f.block(at - 0.4 + 0.092 * i as f64, y + 0.1, -0.018, 0.055, 0.15, 0.03, tone);
         }
     }
-    f.block(-0.24, 0.62, -0.03, 0.36, 0.36, 0.012, 0x2f8b5c);
-    f.block(0.4, 1.1, -0.03, 0.14, 0.4, 0.014, 0x2e3338);
-    f.block(-0.08, 0.24, -0.03, 0.66, 0.16, 0.014, 0x22262a);
+    f.block(at - 0.24, 0.62, -0.03, 0.36, 0.36, 0.012, 0x2f8b5c);
+    f.block(at + 0.4, 1.1, -0.03, 0.14, 0.4, 0.014, 0x2e3338);
+    f.block(at - 0.08, 0.24, -0.03, 0.66, 0.16, 0.014, 0x22262a);
+}
+/// Rows across an island that look along it: 1 the way its own trains go, -1
+/// back towards them. Seobinggo (#39957), Yangsu (#37986), Guksu (#37965) and
+/// Dowon (#35753) look back, Ungilsan (#37999) and Yangpyeong (#37942) ahead.
+/// Ilsan (#36826) stands across too. Which way it looks is an estimate.
+pub(crate) fn ahead(line: &str, stop: &str) -> Option<f64> {
+    if bare() {
+        return None;
+    }
+    match home(line, stop) {
+        ("Kc", "K112" | "K130" | "K132" | "K326") | ("K1", "159") => Some(-1.),
+        ("Kc", "K129" | "K135") => Some(1.),
+        _ => None,
+    }
+}
+/// The side a row on an island looks to, from the side away from its own track.
+/// Most look at the doors of their own trains: Gaebong (#35892), Baegun
+/// (#35808), Gwanak (#37790), Myeonghak (#37772), Noryangjin (#39270), Donong
+/// (#37841), Unjeong (#40417), Wollong (#40392), Paju (#40383), Sareung
+/// (#37141), Pyeongnae-Hopyeong (#40330), Maseok (#39902) and Gangchon (#37611).
+/// Where no photograph tells, that is an estimate. These turn their backs to
+/// the doors: Geumcheon-gu Office (#37808), Deokso (#37022), Baengma (#36810)
+/// and Munsan (#36942).
+pub(crate) fn front(line: &str, stop: &str, away: f64) -> f64 {
+    let turned = matches!(home(line, stop), ("K1", "P144") | ("Kc", "K126" | "K324" | "K335"));
+    if turned { away } else { -away }
+}
+/// How far a row reaches along the platform from its middle, with its booth and
+/// some room to spare. One that looks along it needs that room in front.
+pub(crate) fn row_reach(line: &str, stop: &str) -> f64 {
+    let Some(paint) = vending(line, stop) else { return 0. };
+    if ahead(line, stop).is_some() || home(line, stop) == ("K1", "P152") {
+        return 2.4;
+    }
+    let past = match booth(line, stop) {
+        Some(booth) if !booth.round => 1.03,
+        Some(_) => 0.1,
+        None => 0.,
+    };
+    // One machine alone stands beside the middle.
+    let aside = if paint.len() == 1 { 0.62 } else { 0. };
+    paint.len() as f64 * 0.62 + aside + past + 0.5
+}
+/// `vendors_along`, or the same machines side by side across the island.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn island_vendors(b: &Batch, stop: &str, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet: bool, along: f64) {
+    let Some(way) = ahead(&b.course.line.code, stop) else {
+        return vendors_along(b, d, x, f, s, paint, cabinet, along);
+    };
+    let s = way * along;
+    let yaw = b.frame(d).yaw + if s > 0. { js::PI } else { 0. };
+    let f = Frame::new(b, b.coord(d + s * 0.42, x, f), yaw);
+    for (k, &color) in paint.iter().enumerate() {
+        let at = (k as f64 - (paint.len() as f64 - 1.) / 2.) * 1.16;
+        let store = cabinet && k == 0 || color >> 24 != 0;
+        let color = color & 0xffffff;
+        if !store {
+            machine_front(&f, at, color);
+            continue;
+        }
+        f.block(at, 0.93, -0.42, 1.1, 1.84, 0.76, color);
+        f.block(at, 1.42, -0.034, 0.92, 0.5, 0.012, 0x8fa9b5);
+        f.block(at - 0.45, 0.93, -0.03, 0.05, 0.22, 0.014, 0x2e3338);
+    }
+}
+/// Which way the bays of a platform are counted: 1 along the train, -1 against
+/// it. An island keeps its things where they are when it is seen from a train
+/// of the other direction. Each of two islands is counted along its own trains:
+/// at Yangsu (#37986, #37987), Maseok (#39902) and Gangchon (#6014, #37611) the
+/// machines are ahead of the stairs or before the waiting room that way. One
+/// between the tracks is counted from the start of the line, an estimate.
+/// `alone` if the station has no other platform.
+pub(crate) fn along(c: &Course, st: &Platform, [left, right]: [f64; 2], fence: f64, alone: bool) -> f64 {
+    let one = alone && matches!(&*st.stop.code, "K117" | "K138" | "K209");
+    if bare() || fence != 0. && !one {
+        return 1.;
+    }
+    #[cfg(test)]
+    clear::island([left, right]);
+    let middle = gap_at(c, st.d) / 2.;
+    let way = if one || left < middle && right > middle {
+        c.dir
+    } else if (left + right) / 2. < middle {
+        1.
+    } else {
+        -1.
+    };
+    if borrowed(c, st) { -way } else { way }
+}
+/// Digital Media City and Korea Aerospace University: the trains for Seoul
+/// Station share an island with those the other way on the Gyeongui-Jungang
+/// line, whose count it keeps.
+fn borrowed(c: &Course, st: &Platform) -> bool {
+    !bare() && c.line.code == "KcS" && matches!(&*st.stop.code, "K316" | "K318")
+}
+/// The side of an island away from the track of its own trains, or from the
+/// first one if it lies between the two. The seats look there. `along` is that
+/// of the function above.
+pub(crate) fn away(c: &Course, st: &Platform, [left, right]: [f64; 2], along: f64) -> f64 {
+    let flip = if borrowed(c, st) { -1. } else { 1. };
+    let near = if along * flip > 0. { left } else { gap_at(c, st.d) - right };
+    let side = if near > 0. { 1. } else { -1. };
+    if along > 0. { side } else { -side }
+}
+/// `vendors` in the order of `along`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn vendors_along(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet: bool, along: f64) {
+    if along > 0. {
+        return vendors(b, d, x, f, s, paint, cabinet);
+    }
+    let mut row = paint.to_vec();
+    if cabinet {
+        row[0] |= 1 << 24;
+    }
+    row.reverse();
+    // One machine alone stands beside the middle.
+    let d = if row.len() == 1 { d + 1.24 } else { d };
+    vendors(b, d, x, f, s, &row, false);
 }
 /// The machines of a station file with a row of its own, `s` the side they
 /// face. False if the station has none.
-pub(crate) fn machine_row(b: &Batch, stop: &str, d: f64, x: f64, s: f64, floor: f64) -> bool {
+pub(crate) fn machine_row_along(b: &Batch, stop: &str, d: f64, x: f64, s: f64, floor: f64, along: f64) -> bool {
     let Some(paint) = vending(&b.course.line.code, stop) else { return false };
     let line = &b.course.line.code;
     placed("vending", d, x);
@@ -344,13 +480,13 @@ pub(crate) fn machine_row(b: &Batch, stop: &str, d: f64, x: f64, s: f64, floor: 
         red_booth(&Frame::new(b, b.coord(d + b.course.dir * 0.45, x, floor), yaw));
         return true;
     }
-    vendors(b, d, x, floor, s, paint, cupboard(line, stop));
+    island_vendors(b, stop, d, x, floor, s, paint, cupboard(line, stop), along);
     if let Some(booth) = booth(line, stop) {
         // One machine alone stands beside the middle of its row (canopies.rs).
-        let (half, mid) = (paint.len() as f64 * 0.62, if paint.len() == 1 { d - 0.62 } else { d });
-        draw_booth(b, [mid - half, mid + half], x, floor, s, &booth);
+        let (half, mid) = (paint.len() as f64 * 0.62, if paint.len() == 1 { d - along * 0.62 } else { d });
+        draw_booth(b, [mid - along * half, mid + along * half], x, floor, s, &booth);
     }
-    ends::pay_unit(b, stop, d, x, s, floor, paint.len());
+    ends::pay_unit(b, stop, d, x, s, floor, paint.len(), along);
     true
 }
 
@@ -387,6 +523,10 @@ impl<'a> Columns<'a> {
     }
     pub fn add(&mut self, column: Column) {
         self.list.push(column);
+    }
+    /// Metres along and across the line of each.
+    pub fn places(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
+        self.list.iter().map(|at| [at.d, at.x])
     }
     /// The nearest columns to the places, none twice and none of `taken`.
     fn pick(&self, places: &[f64], taken: &[usize]) -> Vec<usize> {
@@ -453,7 +593,7 @@ impl Drop for Columns<'_> {
             placed("bottle", at.d, at.x);
             // Beside the hydrant if there is one. At Anyang it hangs on the column.
             let beside = hydrants.contains(&i);
-            let (p, yaw) = face(at, if beside { -1. } else { 1. });
+            let (p, yaw) = face(at, if beside || behind(stop) { -1. } else { 1. });
             let hung = if stop == "P147" { 0.4 } else { 0. };
             add_detail(b, p, "Platform extinguisher", |b, lod| {
                 let f = Frame::new(b, p, yaw);
@@ -476,7 +616,7 @@ impl Drop for Columns<'_> {
 /// Baskets that stand against the outer wall or fence instead of a column:
 /// Hannam (#39948), Cheongnyangni (#35378) and Yangwon (#37850).
 pub(super) fn walled(line: &str, stop: &str) -> bool {
-    !bare() && matches!((line, stop), ("Kc", "K113" | "K117" | "K122") | ("Kf" | "KfG", "K117"))
+    !bare() && (matches!((line, stop), ("Kc", "K113" | "K117" | "K122") | ("Kf" | "KfG", "K117")) || more_b::walled(line, stop))
 }
 /// `wall` is the inner face of the wall and `s` the side it is on.
 pub(crate) fn wall_basket(b: &Batch, stop: &str, d: f64, wall: f64, s: f64, floor: f64) {

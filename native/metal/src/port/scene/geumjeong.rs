@@ -1179,7 +1179,7 @@ pub fn geumjeong_station(
         let eaves = fittings::Edges { from: a, to: z, left: mid - WIDTH / 2., right: mid + WIDTH / 2., fence: 0., access: st.d, floor: f };
         fittings::cameras(b, &st.stop.code, &eaves, |_| roof - 0.1);
         // Beyond the stairs, where no bench stands. The place is an estimate.
-        fittings::machine_row(b, &st.stop.code, st.d + 84. * c.dir, mid, 1., f);
+        fittings::machine_row_along(b, &st.stop.code, st.d + 84. * c.dir, mid, c.dir, f, c.dir);
         for i in -12i32..=12 {
             if (5..=8).contains(&i.abs()) {
                 continue;
@@ -1234,7 +1234,8 @@ pub fn geumjeong_station(
                 communication(b, st, d, mid, s, f, labels, active);
             }
             if i.abs() % 3 == 0 {
-                let at = d + 2.58;
+                // The same side of the column from trains of either direction.
+                let at = d + 2.58 * c.dir;
                 for u in [-1., 1.] {
                     let q = mid + u * 1.54;
                     let board = labels
@@ -1269,7 +1270,7 @@ pub fn geumjeong_station(
                     }
                 }
             } else if i.abs() % 3 == 1 {
-                let at = d + 2.98;
+                let at = d + 2.98 * c.dir;
                 b.box_(Mat::BASE, at, mid, 3.93, 0.119, 0.737, 3.41, 0x3d4a59);
                 for o in [-1., 1.] {
                     b.box_(
@@ -1308,7 +1309,7 @@ pub fn geumjeong_station(
                     )
                 }
             } else if i.abs() < 10 {
-                bench(d + 3.45, mid, s)
+                bench(d + 3.45 * c.dir, mid, s)
             }
         }
     }

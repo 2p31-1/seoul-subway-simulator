@@ -1,6 +1,7 @@
 //! Which course a station is modelled on. Trains on a lane (seoul/lanes.rs) and
 //! those of the lines that run over the same rails (seoul/trunk.rs) share it.
 use crate::course::{Course, Platform};
+use crate::scene::gyeongin_station::EXPRESS_STOPS;
 use crate::scene::other_lines::{Others, apart};
 use crate::scene::platform_access::Face;
 use crate::scene::stop_guide::indicator_distance;
@@ -165,6 +166,23 @@ pub struct Guests {
 pub fn guests(c: &Arc<Course>, st: &Platform) -> Vec<(Arc<Course>, Platform)> {
     Stand::of(c, st).guests()
 }
+/// The Line 1 expresses, both ways, where they stop at the inner faces between Noryangjin
+/// and Dongincheon. Most of these stations are none of `Guests`, for the trains bring only
+/// the numbers at their doors there.
+pub fn expresses(c: &Arc<Course>, st: &Platform) -> Vec<(Arc<Course>, Platform)> {
+    if !EXPRESS_STOPS.contains(&&*st.stop.code) && st.stop.code != "136" {
+        return vec![];
+    }
+    let home = Stand::of(c, st).home.course;
+    let trunk = home.track.lane.as_ref().map_or(&home, |lane| &lane.course);
+    // Those of the last call are the expresses alone.
+    let Some(row) = trunk.track.guests.iter().find(|g| trunk.line.code == "K1" && g.from == "동인천") else { return vec![] };
+    let here = |c: &Arc<Course>| {
+        let st = c.stations.iter().find(|s| s.stop.code == st.stop.code && !s.absent)?;
+        Some((c.clone(), st.clone()))
+    };
+    row.courses.courses().iter().filter_map(here).collect()
+}
 /// Whether the timetable of the train has a call here. Without one it does.
 pub fn calls(c: &Course, st: &Platform) -> bool {
     c.track.service.as_ref().is_none_or(|t| t.times.contains_key(&st.i))
@@ -267,6 +285,7 @@ fn every_stop_indicator_lights_up() {
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             for st in c.stations.iter().filter(|st| !st.absent && st.siding.is_none()) {
                 let kit = Arc::new(Surfaces::open());
+                super::seoul_facades::load_seoul_trees(&kit);
                 let mut s = super::station::Station::new(&c, &kit, st, &net);
                 let Some(key_of) = s.labels.indicator else { continue };
                 seen.fetch_add(1, Ordering::Relaxed);

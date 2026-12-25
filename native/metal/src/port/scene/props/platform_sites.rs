@@ -3,7 +3,7 @@
 use super::platform::{Boarding, StopMarker, boarding, label, print, stop_marker};
 use super::{Batch, Frame, Lod, add_detail, js};
 use crate::canvas::hex;
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::scene::stop_guide::stop_guide_position;
 use crate::train::fleet::{TrainSpec, get_train_spec};
 
@@ -151,7 +151,10 @@ fn gwangmyeong_sign(b: &Batch, st: &Platform, d: f64, floor: f64, cars: u8, car:
 /// Called immediately after the ordinary plate and live indicator are fitted.
 /// The inactive plate uses the same eye-to-side-window offset as the active
 /// one. Keep the active centre and the train-specific station geometry.
-pub(crate) fn fit(b: &Batch, st: &Platform) {
+/// `heads` are all the trains whose plates hang at this station, `st` among
+/// them. Of those at one centred face the longest numbers the doors, and a
+/// train that is there has its own plate instead of a second one.
+pub(crate) fn fit(b: &Batch, st: &Platform, heads: &[(&Course, &Platform)]) {
     let c = &b.course;
     if st.absent || st.siding.as_deref() == Some("bypass") {
         return;
@@ -164,8 +167,19 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
     let floor = train.floor - 0.026;
     let seed = st.i as u32;
     let both = bank.centred();
-    if both {
-        let cars = if active == short { long } else { short };
+    let me = heads.iter().position(|(_, p)| std::ptr::eq(*p, st));
+    let shares = |(o, p): &(&Course, &Platform)| {
+        let known = || Bank::select(&o.line.code, &p.stop.code, o.dir, p.platform.as_deref()) == Some(bank);
+        both && o.dir == c.dir && p.platform == st.platform && !p.absent && p.siding.as_deref() != Some("bypass") && known()
+    };
+    let rivals: Vec<(usize, u8)> =
+        heads.iter().enumerate().filter(|(i, h)| Some(*i) != me && shares(*h)).map(|(i, h)| (i, h.0.line.train.count as u8)).collect();
+    // Two trains alike would put everything there twice.
+    if rivals.iter().any(|&(i, cars)| cars == active && Some(i) < me) {
+        return;
+    }
+    let cars = if active == short { long } else { short };
+    if both && !rivals.iter().any(|r| r.1 == cars) {
         let guide = stop_guide_position(c, st);
         let at = c.shift(guide.at, f64::from(cars) * train.length * 0.5 - c.half_train);
         // Never hang a plate beyond the actual slab, including older maps
@@ -188,6 +202,9 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
             let index = (train.count - f64::from(short)) * 0.5 + f64::from(car - 1);
             gwangmyeong_sign(b, st, c.car(st.d, index), floor, short, car);
         }
+    }
+    if rivals.iter().any(|r| r.1 > active) {
+        return;
     }
     // Keep the door pitch of the current train. Use the longer bank for
     // the extensions of a centred shuttle, but only if it actually fits.

@@ -18,38 +18,40 @@ pub fn basket_stop(code: &str) -> bool {
 }
 /// Snack and drink machines side by side along the platform, facing side s.
 /// The snack machine is black at Dongam (#20331), pale grey at Dongincheon.
-pub fn vending_pair(b: &Batch, d: f64, x: f64, s: f64, f: f64, pale: bool) {
+/// `along` is the way the bays are counted (`platform::along`).
+pub fn vending_pair(b: &Batch, d: f64, x: f64, s: f64, f: f64, pale: bool, along: f64) {
+    let at = |o: f64| d + along * o;
     let front = x + s * 0.4;
-    b.box_(Mat::PAINT, d - 0.58, x, f + 0.96, 0.8, 1.84, 1.12, if pale { 0xb4b9bc } else { 0x33363a });
-    b.box_(Mat::PAINT, d + 0.55, x, f + 0.96, 0.8, 1.84, 1.08, 0xd9dad8);
+    b.box_(Mat::PAINT, at(-0.58), x, f + 0.96, 0.8, 1.84, 1.12, if pale { 0xb4b9bc } else { 0x33363a });
+    b.box_(Mat::PAINT, at(0.55), x, f + 0.96, 0.8, 1.84, 1.08, 0xd9dad8);
     for o in [-0.58, 0.55] {
-        b.box_(Mat::RUBBER, d + o, x, f + 0.03, 0.76, 0.06, 1.06, 0x24272a);
+        b.box_(Mat::RUBBER, at(o), x, f + 0.03, 0.76, 0.06, 1.06, 0x24272a);
     }
     // Snack machine: dark glass over four shelves, with a narrow keypad.
-    b.box_(Mat::RUBBER, d - 0.7, front, f + 1.13, 0.03, 1.36, 0.8, 0x16191c);
+    b.box_(Mat::RUBBER, at(-0.7), front, f + 1.13, 0.03, 1.36, 0.8, 0x16191c);
     for j in 0..4 {
         let y = j as f64 * 0.32;
-        b.box_(Mat::STEEL, d - 0.7, front + s * 0.02, f + 0.56 + y, 0.03, 0.025, 0.78, 0x9a9da0);
+        b.box_(Mat::STEEL, at(-0.7), front + s * 0.02, f + 0.56 + y, 0.03, 0.025, 0.78, 0x9a9da0);
         for i in 0..5 {
             let tone = [0xb4502e, 0xd2a53c, 0x3f6f9e, 0x5c8a4d, 0x9b9186][(i + j * 2) % 5];
-            b.box_(Mat::PAINT, d - 1.02 + i as f64 * 0.16, front + s * 0.02, f + 0.66 + y, 0.03, 0.17, 0.11, tone);
+            b.box_(Mat::PAINT, at(-1.02 + i as f64 * 0.16), front + s * 0.02, f + 0.66 + y, 0.03, 0.17, 0.11, tone);
         }
     }
-    b.box_(Mat::STEEL, d - 0.14, front + s * 0.01, f + 1.2, 0.03, 0.5, 0.16, 0x8f9396);
-    b.box_(Mat::LIGHT, d - 0.14, front + s * 0.03, f + 1.36, 0.012, 0.09, 0.11, 0x90d486);
+    b.box_(Mat::STEEL, at(-0.14), front + s * 0.01, f + 1.2, 0.03, 0.5, 0.16, 0x8f9396);
+    b.box_(Mat::LIGHT, at(-0.14), front + s * 0.03, f + 1.36, 0.012, 0.09, 0.11, 0x90d486);
     // Drink machine: a lit case of cans above a plain front.
-    b.box_(Mat::LIGHT, d + 0.55, front, f + 1.42, 0.03, 0.82, 0.98, 0xcfd8e2);
+    b.box_(Mat::LIGHT, at(0.55), front, f + 1.42, 0.03, 0.82, 0.98, 0xcfd8e2);
     for j in 0..3 {
         let y = j as f64 * 0.26;
-        b.box_(Mat::PAINT, d + 0.55, front + s * 0.02, f + 1.04 + y, 0.035, 0.045, 0.98, 0x3f86b4);
+        b.box_(Mat::PAINT, at(0.55), front + s * 0.02, f + 1.04 + y, 0.035, 0.045, 0.98, 0x3f86b4);
         for i in 0..8 {
             let tone = [0x3f8f4a, 0xb23a2a, 0x3a5f96, 0xe0b250, 0x7d5136, 0xc6d2e2][(i * 2 + j) % 6];
-            b.pole(Mat::LIGHT, d + 0.16 + i as f64 * 0.111, front + s * 0.022, f + 1.14 + y, 0.031, 0.14, tone);
+            b.pole(Mat::LIGHT, at(0.16 + i as f64 * 0.111), front + s * 0.022, f + 1.14 + y, 0.031, 0.14, tone);
         }
     }
-    b.box_(Mat::STEEL, d + 0.8, front + s * 0.01, f + 0.82, 0.025, 0.26, 0.34, 0x595d61);
+    b.box_(Mat::STEEL, at(0.8), front + s * 0.01, f + 0.82, 0.025, 0.26, 0.34, 0x595d61);
     for o in [-0.58, 0.55] {
-        b.box_(Mat::RUBBER, d + o, front + s * 0.005, f + 0.3, 0.025, 0.2, 0.78, 0x202326);
+        b.box_(Mat::RUBBER, at(o), front + s * 0.005, f + 0.3, 0.025, 0.2, 0.78, 0x202326);
     }
     b.face(Mat::SHADOW, d, x, f + 0.03, 1.6, 3.2, 0., WHITE, -HALF);
 }

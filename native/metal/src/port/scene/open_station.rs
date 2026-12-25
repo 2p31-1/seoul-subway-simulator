@@ -1980,13 +1980,18 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let bays = js::ceil((z - a) / 7.3);
         let pitch = (z - a) / bays;
         let mut posts_clear = fittings::Columns::new(b, &st.stop.code, access);
+        let count = fittings::along(c, st, [left, right], fence, aprons.len() == 1);
+        // The side its seats and machines face, on the ground the same as well.
+        let faces = if fence != 0. { side } else { fittings::away(c, st, [left, right], count) };
+        let front = fittings::front(&c.line.code, &st.stop.code, faces);
         let mut vended = false;
         let mut shopped = false;
         let mut roomed = false;
         let key = station_key(&c.line.code, &st.stop.code);
         let stripes = post_stripes(key.0, key.1);
         for i in js::upto(0., bays, 1.) {
-            let d = a + (i + 0.5) * pitch;
+            let d = if count > 0. { a + (i + 0.5) * pitch } else { z - (i + 0.5) * pitch };
+            let mid = d + count * pitch / 2.;
             // The vault of Gyeonggi Gwangju stands clear of columns and beams.
             // So does the slab under the concourse of Haengsin.
             let (croft, off) = (undercroft(c, st), js::abs(d - access));
@@ -2318,10 +2323,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             if stair_bay || i == bays - 1. {
                 continue;
             }
-            if fence == 0. && gull_room(c, st).is_some() && js::abs(d + pitch / 2. - gull_room_at(c, st)) < 6. {
+            if fence == 0. && gull_room(c, st).is_some() && js::abs(mid - gull_room_at(c, st)) < 6. {
                 continue;
             }
-            let mid = d + pitch / 2.;
             if c.line.code == "Kc" && matches!(&*st.stop.code, "K112" | "K113" | "K115") && js::abs(mid - access) > 13. {
                 // Glass waiting room, a grey drink machine and its stock cabinet
                 // (#39928, #39947, #39957). Their places along it are estimates.
@@ -2332,13 +2336,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     roomed = true;
                 } else if i >= bays - 7. && !vended {
                     vended = true;
-                    let (x, way) = if fence != 0. { (center + fence * (w / 2. - 0.75), -fence) } else { (center, side) };
+                    let (x, way) = if fence != 0. { (center + fence * (w / 2. - 0.75), -fence) } else { (center, front) };
                     let drinks = if st.stop.code == "K113" { 0xd8d0b4 } else { 0xc3c6c7 };
-                    vendors(b, mid, x, f, way, &[drinks, 0xb4b8bb], true);
+                    fittings::island_vendors(b, &st.stop.code, mid, x, f, way, &[drinks, 0xb4b8bb], true, count);
                 }
             }
             if fence != 0. && i == 3. {
-                fittings::wall_basket(b, &st.stop.code, mid + 1.7, if fence < 0. { left } else { right }, fence, f);
+                fittings::wall_basket(b, &st.stop.code, mid + count * 1.7, if fence < 0. { left } else { right }, fence, f);
             }
             // One bay for the shop, the next free one for the machines.
             if !shopped && i % 6. == 5. && js::abs(mid - access) > 13. && w > 5. {
@@ -2348,14 +2352,16 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     continue;
                 }
             }
-            if !vended && i % 6. == 5. && js::abs(mid - access) > 13. {
-                let (x, way) = if fence != 0. { (center + fence * (w / 2. - 0.75), -fence) } else { (center, side) };
-                vended = fittings::machine_row(b, &st.stop.code, mid, x, way, f);
+            // The waiting rooms of `canopies` take the bays of a booth.
+            let roomed_bay = own.as_ref().is_some_and(|own| own.booth.is_some()) && (i == 5. || i == bays - 6.);
+            if !vended && !roomed_bay && i % 6. == 5. && js::abs(mid - access) > 13. {
+                let (x, way) = if fence != 0. { (center + fence * (w / 2. - 0.75), -fence) } else { (center, front) };
+                vended = fittings::machine_row_along(b, &st.stop.code, mid, x, way, f, count);
             }
             // Cheongnyangni: a drink and a coffee machine (40118).
             if lobby && !vended && i >= bays - 7. && js::abs(mid - access) > 13. {
                 vended = true;
-                vendors(b, mid, center, f, side, &[0xaab0b3, 0x7f8589], false);
+                fittings::vendors_along(b, mid, center, f, front, &[0xaab0b3, 0x7f8589], false, count);
             }
             // Single lit drink machines stand between the columns of Yongsan.
             if let Some(booth) = cover.and_then(|shed| shed.booth)
@@ -2380,7 +2386,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 continue;
             }
             if grid && (i == 5. || i == bays - 6.) && i % 3. == 2. && js::abs(mid - access) > 13. {
-                vendors(b, mid, center, f, side, &[0xe0dcae], false);
+                fittings::vendors_along(b, mid, center, f, front, &[0xe0dcae], false, count);
             }
             if uline && !vended {
                 vendors(b, mid + 0.62, (if fence < 0. { left } else { right }) - fence * 0.55, f, -fence, &VENDORS[..1], false);
@@ -2478,7 +2484,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 // Clear of the foot of the stairs, where people would step onto it under
                 // the exit board. The next bay has no seat of its own.
                 let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && c.line.shared;
-                bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, side);
+                bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, faces);
             // On an island, clear of the foot of the stairs.
             } else if i % 6. == 2. && active && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.) {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });

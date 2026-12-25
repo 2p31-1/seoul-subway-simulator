@@ -7,7 +7,7 @@ use crate::scene::board_sizes::hang_board;
 use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
 use crate::scene::guro_yard::guro_layout;
 use crate::scene::open_station::Apron;
-use crate::scene::props::placing::platform::{Column, Columns, machine_row, shop_at, tiled_end};
+use crate::scene::props::placing::platform::{Column, Columns, machine_row_along, shop_at, tiled_end};
 use crate::scene::signs::Signs;
 use crate::scene::stations::platform_backs::passing_rails;
 
@@ -394,7 +394,7 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
         }
         let m = at(t + 3.);
         if t == 30. {
-            machine_row(b, &st.stop.code, m, x, s, f);
+            machine_row_along(b, &st.stop.code, m, x, if p.fence == 0. { s } else { -p.fence }, f, s);
         }
         if t == 48. && !first {
             shop_at(b, &st.stop.code, m, x, f);

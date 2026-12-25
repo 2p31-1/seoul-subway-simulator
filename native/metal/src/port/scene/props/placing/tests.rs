@@ -39,7 +39,9 @@ fn heaps_leave_the_tactile_strip_and_the_road_free() {
             // Lids lie behind the strip and have a test of their own.
             let lids = points(&m).iter().filter(|p| (p.x - start.x) * sign - 6. >= 1.75).count();
             let heap = lids < points(&m).len();
-            assert!(open && i % 6 != 5 || m.draws.is_empty());
+            // A main street has lids but no heaps.
+            assert!(open || m.draws.is_empty());
+            assert!(i % 6 != 5 || !heap);
             heaps += usize::from(heap);
             for d in &m.draws {
                 let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
@@ -240,7 +242,7 @@ fn korail_platforms_carry_what_the_table_says() {
     let net = seoul_network(&db);
     let kit = Surfaces::open();
     let mut missing = vec![];
-    for line in ["Kc", "KcS", "Kf", "Kd", "K1", "K1S", "K1D", "K4"] {
+    for line in ["Kc", "KcS", "KcD", "Kf", "Kd", "Kh", "K1", "K1S", "K1D", "K3", "K4"] {
         for dir in [1., -1.] {
             let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
             let (plan, tracks) = departure(&db, line, start, dir, None, None);

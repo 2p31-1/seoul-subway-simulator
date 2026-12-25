@@ -75,9 +75,10 @@ pub(crate) fn dress(b: &Batch, st: &Platform, screened: &[f64], platforms: &[[f6
         }
     }
     if stop {
-        // The same edge for the trains of both directions.
-        let key = |f: &[f64; 2]| f[0] * b.course.dir;
-        if let Some(&[edge, s]) = faces.iter().max_by(|p, q| key(p).total_cmp(&key(q))) {
+        // The same edge for the trains of both directions, on a main track and
+        // not on the loop behind it.
+        let key = |f: &[f64; 2]| (f[0] * b.course.dir < 0., js::abs(f[0]));
+        if let Some(&[edge, s]) = faces.iter().min_by(|p, q| key(p).partial_cmp(&key(q)).unwrap()) {
             wall_stop(b, st, edge, s, floor);
         }
     }
@@ -306,14 +307,15 @@ pub(super) fn louvres(columns: &Columns<'_>) {
 /// A slim unit for cards at the right end of the machines: Geumchon (#40401),
 /// Gapyeong (#53945) and Pyeongtaek (#37440). `d`, `x` and `s` are those of
 /// the row and `count` its machines.
-pub(super) fn pay_unit(b: &Batch, stop: &str, d: f64, x: f64, s: f64, floor: f64, count: usize) {
+#[allow(clippy::too_many_arguments)]
+pub(super) fn pay_unit(b: &Batch, stop: &str, d: f64, x: f64, s: f64, floor: f64, count: usize, along: f64) {
     let line = &b.course.line.code;
     if bare() || !matches!(home(line, stop), ("Kc", "K331") | ("Kf", "P134") | ("K1", "P165")) {
         return;
     }
     // Past the ends of the booth; a square one has a cupboard on one side.
     let past = match booth(line, stop) {
-        Some(booth) if !booth.round && s > 0. => 1.18,
+        Some(booth) if !booth.round && s * along > 0. => 1.18,
         Some(_) => 0.2,
         None => 0.02,
     };
@@ -376,7 +378,13 @@ mod tests {
                 let floor = c.line.train.floor - 0.026;
                 let b = Batch::new(&c, &kit, "platform");
                 PLACED.with_borrow_mut(Vec::clear);
-                dress(&b, st, &[edge, edge], &[platform], ends, floor);
+                // The far edge is on the loop. It has no button.
+                let far = edge + st.side * 6.;
+                let screened = if code == "P165" { vec![far, edge] } else { vec![edge, edge] };
+                dress(&b, st, &screened, &[platform], ends, floor);
+                if code == "P165" {
+                    PLACED.with_borrow(|p| assert!((p[0].2 - edge).abs() < 0.01, "{dir}: {p:?}"));
+                }
                 let want = if code == "P165" { 1 } else { 2 };
                 assert_eq!(PLACED.with_borrow(Vec::len), want, "{line} {dir} {code}");
                 if let Some([from, to]) = span(&c, st) {

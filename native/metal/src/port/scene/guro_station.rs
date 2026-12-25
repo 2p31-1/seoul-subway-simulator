@@ -83,6 +83,7 @@ fn canopy(
     bench: &dyn Fn(f64, f64, f64),
     survey: Survey,
     detail: PlatformDetails,
+    [back, front_of]: [f64; 2],
 ) {
     let plinth = detail.base_height.unwrap_or(0.58);
     let frame_paint = survey.beam.unwrap_or(GREEN);
@@ -157,7 +158,7 @@ fn canopy(
             continue;
         }
         if !sold && i % 3. == 2. && t > 20. {
-            sold = super::props::placing::platform::machine_row(b, &st.stop.code, pos, q, 1., f);
+            sold = super::props::placing::platform::machine_row_along(b, &st.stop.code, pos, q, front_of, f, b.course.dir);
         }
         if i % 3. == 0. {
             b.box_(Mat::BASE, pos, q, h - 0.85, 0.12, 0.733, 3.71, 0x384b57);
@@ -166,7 +167,7 @@ fn canopy(
                 b.face(labels.name_for(k > 0.), pos, q + k * 0.067, h - 0.85, 3.59, 0.701, k * HALF, WHITE, 0.);
             }
         } else if i % 3. == 1. {
-            bench(pos, q, if q > 0. { 1. } else { -1. });
+            bench(pos, q, back);
         } else if active && i % 2. == 0. {
             hang_board(b, st, labels.led, pos, q, f, h, 0.);
         } else if active {
@@ -404,7 +405,11 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
             }
         }
         let active = player < 9. && js::abs(q) < width / 2. + st.edge + 0.01;
-        canopy(b, st, &at, apron, q, front, end - 16.7, f, active, labels, bench, survey, detail);
+        // The backs of the seats and the fronts of the machines keep their sides
+        // on the ground, whichever track the train is on. Platform 1 has a fence
+        // on the outside.
+        let sides = [if i < 2. { s } else { -s }, if i == 0. { -s } else { s }];
+        canopy(b, st, &at, apron, q, front, end - 16.7, f, active, labels, bench, survey, detail, sides);
     }
 }
 

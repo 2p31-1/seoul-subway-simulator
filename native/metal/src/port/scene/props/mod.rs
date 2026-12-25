@@ -36,6 +36,9 @@ pub mod trackside_kr;
 pub mod yard_detail;
 pub mod trees_kr;
 pub mod yard_kr;
+pub(crate) mod door_table_kr;
+pub mod floor_marks_kr;
+pub mod stop_sign_kr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lod {

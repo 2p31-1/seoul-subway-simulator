@@ -2,7 +2,7 @@
 use super::board::{BoardInput, FarBoard, StationBoard};
 use super::board_sizes::hang_board;
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
-use super::lane_station::{calls, facing, guests, on_map, same_head};
+use super::lane_station::{calls, expresses, facing, guests, on_map, same_head};
 use super::other_lines::{apart, partners};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
@@ -349,6 +349,7 @@ pub struct Station {
     pub screens: Screens,
     board: StationBoard,
     monitors: Option<super::props::monitor_sites::Bank>,
+    door_table: Option<super::props::door_table_kr::Table>,
     far_board: Option<FarBoard>,
     kit: Arc<Surfaces>,
     door_width: f64,
@@ -529,19 +530,42 @@ impl Station {
         let head = shared.is_some().then(|| Batch::new(front, kit, "Station head"));
         let at_head = head.as_ref().unwrap_or(&core.batch);
         if code.starts_with('K') && !st.absent {
-            core.stop_guide(at_head, stop_front, core.labels.stop, core.labels.indicator.map(|m| (m, WHITE)));
+            let heads: Vec<(&Course, &Platform)> =
+                std::iter::once((&*at_head.course, stop_front)).chain(core.others.iter().map(|h| (&*h.batch.course, &h.st))).collect();
+            core.stop_guide(at_head, stop_front, &heads, core.labels.stop, core.labels.indicator.map(|m| (m, WHITE)));
             for Head { batch, st, stop, .. } in &core.others {
                 // No train approaches there, so the display is dark.
-                core.stop_guide(batch, st, *stop, core.labels.indicator.map(|_| (Mat::RUBBER, color(0x090e0e))));
+                core.stop_guide(batch, st, &heads, *stop, core.labels.indicator.map(|_| (Mat::RUBBER, color(0x090e0e))));
             }
         }
         // The floor under a ceiling mirrors its lamps, whatever draws them.
         if !core.outdoor && !st.absent {
             core.mirror_floor();
         }
+        // The numbers and signs inside the black triangles at the doors.
+        let back = core.gyeongin && st.side < 0. && core.aprons.borrow().first().is_some_and(|p| p.fence != 0.);
+        let studs = core.padded || railway_open(code) || code.starts_with("K1") || red_doorways(code, stop);
+        let own = matches!(stop, "139" | "142" | "161" | "K338" | "P144-1") || orange_pads(code, stop);
+        // As in `stop_guide`: some platforms with aprons of their own are drawn twice.
+        let through = core.custom_aprons.is_some() && (part || c.track.han.as_ref().is_some_and(|h| h.road == "main"));
+        if core.outdoor && studs && !own && !back && !through {
+            // The expresses have no head where only their doors are numbered.
+            let fast = if part { vec![] } else { expresses(rider, stop_at) };
+            let fast: Vec<_> = fast.into_iter().map(|(c, st)| (Batch::new(&c, kit, "Express marks"), st)).collect();
+            let others = core.others.iter().map(|h| (&h.batch, &h.st)).chain(fast.iter().map(|(b, st)| (b, st)));
+            let heads: Vec<_> = std::iter::once((at_head, stop_front)).chain(others).collect();
+            super::props::floor_marks_kr::fit(&heads, &c.line.train, core.padded);
+            for (batch, _) in fast {
+                core.batch.append(batch.finish());
+            }
+        }
         let monitors = super::props::monitor_sites::Bank::fit(at_head, stop_front, core.labels.indicator);
         for Head { batch, st, .. } in &core.others {
             super::props::monitor_sites::Bank::fit(batch, st, core.labels.indicator.map(|_| Mat::RUBBER));
+        }
+        let door_table = super::props::door_table_kr::Table::fit(at_head, stop_front, core.labels.indicator);
+        for Head { batch, st, .. } in &core.others {
+            super::props::door_table_kr::Table::fit(batch, st, core.labels.indicator.map(|_| Mat::RUBBER));
         }
         let shaft = core.hall.get().filter(|_| !st.absent).map(|hall| {
             let (b, dress) = (Batch::new(c, kit, "Stair lining").turned(hall.turned()), core.dress());
@@ -549,6 +573,10 @@ impl Station {
             b.finish()
         });
         let boxes = core.batch.boxes.take().unwrap_or_default();
+        #[cfg(test)]
+        if !part {
+            super::props::placing::platform::clear::note(&boxes);
+        }
         // The two escalators of Namwirye leave no way up between them.
         let twin_belts = c.line.code == "K8" && st.stop.code == "821";
         let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail() || twin_belts, core.moving_only());
@@ -641,6 +669,7 @@ impl Station {
             far_board,
             kit: kit.clone(),
             monitors,
+            door_table,
             door_width: c.line.train.door_width,
             open: 0.,
         }
@@ -673,6 +702,9 @@ impl Station {
             self.steps.slide(js::min(open * 4., 1.) * 0.49);
             if let Some(monitors) = self.monitors {
                 monitors.update(&self.kit, self.open, open);
+            }
+            if let Some(table) = self.door_table {
+                table.update(&self.kit, self.open, open);
             }
             self.open = open;
         }
@@ -1127,7 +1159,7 @@ impl Core {
             round: stout || near.round.or(survey.round).or(finish.round).unwrap_or(false),
         }
     }
-    fn stop_guide(&self, b: &Batch, at: &Platform, plate: Mat, display: Option<(Mat, Color)>) {
+    fn stop_guide(&self, b: &Batch, at: &Platform, heads: &[(&Course, &Platform)], plate: Mat, display: Option<(Mat, Color)>) {
         let (st, c) = (&self.st, &self.c);
         let stop = &*st.stop.code;
         if st.siding.as_deref() == Some("bypass")
@@ -1142,7 +1174,8 @@ impl Core {
             return;
         }
         fit_stop_guide(b, at, plate, display);
-        super::props::platform_sites::fit(b, at);
+        super::props::platform_sites::fit(b, at, heads);
+        super::props::stop_sign_kr::fit(b, at);
     }
     /// Count texture repeats from the station. Joints laid out from the far
     /// end of a long line fray where 32-bit coordinates run out of digits.
@@ -2381,8 +2414,8 @@ impl Core {
                     let ceiling = if yard || orange || open { self.y } else { edge_ceiling(self.form.as_ref(), centre, f, self.y) };
                     let patch = open && !yard && !orange && self.finish.is_some_and(|p| p.patch);
                     // The studs at the doors are ochre like the rest of the row at Daebang (#20101)
-                    // and Geumcheon-gu Office (#279), not red.
-                    let ochre = open && !yard && !orange && matches!(&*st.stop.code, "137" | "P144");
+                    // and Geumcheon-gu Office (#279), at Ganseok (#20491), Baegun and Pyeongtaek, not red.
+                    let ochre = open && !yard && !orange && matches!(&*st.stop.code, "137" | "153" | "155" | "P144" | "P165");
                     let studs = ochre.then_some(0xdba951);
                     doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, yard || orange || !open && !red, tone, patch, studs);
                     let hung = !yard && !orange && !open && !red && second_phase(&self.c.line.code, &st.stop.code);
