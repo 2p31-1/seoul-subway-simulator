@@ -668,7 +668,7 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     // `c`가 `o`의 줄기로서 그리는 선로.
     let laid = |u: f64, k: usize| {
         let there = trunk_roads(o, u).filter(|(trunk, ..)| trunk.line.code == c.line.code);
-        there.is_some_and(|(trunk, at, roads)| road_axes(trunk, at, false).iter().any(|x| js::abs(x - roads[k]) < SAME))
+        there.is_some_and(|(trunk, at, roads)| road_axes(trunk, at, false).iter().any(|x| js::abs(x - roads[k]) < same_road(c)))
     };
     // 두 노선의 거리는 곡선에서 1 m 남짓 어긋난다. 겹치게 찾아 두면 `own`이 `c`의 선로가
     // 끝나는 자리에서 자른다.
@@ -854,9 +854,14 @@ fn drawn(c: &Course, o: &Course, d: f64) -> bool {
     };
     c.stations.iter().find(|s| s.stop.name == name).is_some_and(|s| (from..to).contains(&((d - s.d) * c.dir)))
 }
+/// `c`의 선로에서 이만큼 안이면 같은 선로로 본다. 1호선 옆에서 광명셔틀이 비스듬히 갈라질 때, 새 선로가
+/// 시작되기 전까지 열차가 옛 레일에서 벗어나는 거리이기도 하다.
+fn same_road(c: &Course) -> f64 {
+    if c.line.code == "K1" { 0.03 } else { SAME }
+}
 fn own(c: &Course, d: f64, x: f64, up: f64) -> bool {
     let (gap, siding) = (gap_at(c, d), siding_at(c, d));
-    let same = |road: f64, level: f64| js::abs(x - road) < SAME && js::abs(up - level) < 1.;
+    let same = |road: f64, level: f64| js::abs(x - road) < same_road(c) && js::abs(up - level) < 1.;
     same(0., 0.) || same(gap, c.beside(d)) || same(siding, 0.) || same(far_siding_at(c, d), 0.)
 }
 fn close(run: &mut Vec<Point>, out: &mut Vec<Road>) {
