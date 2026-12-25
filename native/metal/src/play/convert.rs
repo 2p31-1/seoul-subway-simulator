@@ -124,7 +124,7 @@ pub fn part(part: Part) -> Option<Act> {
         Part::Branch(i) => Act::Branch(i as u8),
         Part::Answer => Act::Answer,
         Part::Topic(id) => Act::Topic(id),
-        Part::ResetCamera | Part::Toggle(_) | Part::Lever | Part::Handle(_) | Part::Fly(_) | Part::Panel => return None,
+        Part::ResetCamera | Part::Toggle(_) | Part::TopicPage | Part::Lever | Part::Handle(_) | Part::Fly(_) | Part::Panel => return None,
     })
 }
 pub fn flight(f: Fly) -> FlightKey {
