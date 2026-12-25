@@ -13,7 +13,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{Hall, rect, write};
 use crate::scene::geometry::*;
 
-fn ours(b: &Batch) -> bool {
+pub(super) fn ours(b: &Batch) -> bool {
     !WEB_LOOK && b.course.line.code.starts_with("Kb")
 }
 
@@ -274,7 +274,7 @@ fn dark_ceiling(room: &Room) {
     }
 }
 /// Orange sheets with the way to the trains round the columns inside the gates.
-fn column_sheets(room: &Room, upper: &Upper) {
+pub(super) fn column_sheets(room: &Room, upper: &Upper) {
     let key = print(room.b, "Incheon 2 column sheet", 512., 320., 1., |p| {
         rect(p, "#d9652a", 0., 0., 512., 320.);
         write(p, "타는 곳", 256., 120., 104., 420., "#fff", 700);
@@ -306,7 +306,7 @@ fn first<'a>(room: &mut Room<'a>, places: &[(Face, f64)], wide: f64) -> Option<S
     places.iter().find_map(|&(face, near)| room.slot(face, near, wide))
 }
 /// Two machines side by side just inside the gates.
-fn fare_machines(room: &mut Room) {
+pub(super) fn fare_machines(room: &mut Room) {
     if let Some(s) = room.slot(Left, -1.65, 1.66) {
         for u in [-0.42, 0.42] {
             fare_machine(&s, u);
@@ -314,7 +314,7 @@ fn fare_machines(room: &mut Room) {
     }
 }
 /// White, with a blue head and navy wings beside the screen (40688, 40731).
-fn fare_machine(s: &Spot, u: f64) {
+pub(super) fn fare_machine(s: &Spot, u: f64) {
     let key = print(s.b, "Incheon 2 fare machine", 336., 768., 1., |p| {
         rect(p, "#e3e6e9", 0., 0., 336., 768.);
         rect(p, "#24509a", 0., 0., 336., 62.);
@@ -337,13 +337,13 @@ fn fare_machine(s: &Spot, u: f64) {
     }
 }
 /// A bent plate with a plan for the fingers on one steel foot.
-fn touch_plan(room: &mut Room, places: &[(Face, f64)]) {
+pub(super) fn touch_plan(room: &mut Room, places: &[(Face, f64)]) {
     if let Some(s) = first(room, places, 0.72) {
         s.touch_plan();
     }
 }
 /// Yellow, under a round lid.
-fn sand_box(room: &mut Room, places: &[(Face, f64)]) {
+pub(super) fn sand_box(room: &mut Room, places: &[(Face, f64)]) {
     let Some(s) = first(room, places, 0.8) else { return };
     const YELLOW: u32 = 0xe8bd2c;
     let key = print(s.b, "Incheon 2 sand box", 256., 96., 1., |p| {
@@ -360,7 +360,7 @@ fn sand_box(room: &mut Room, places: &[(Face, f64)]) {
     }
     s.face(key, [0., 0.4, 0.526], [0.48, 0.18]);
 }
-fn bin(room: &mut Room, places: &[(Face, f64)]) {
+pub(super) fn bin(room: &mut Room, places: &[(Face, f64)]) {
     if let Some(s) = first(room, places, 0.5) {
         basket(&s);
     }
@@ -393,7 +393,7 @@ pub fn platform_bin(b: &Batch, id: &str, d: f64, x: f64, s: f64, f: f64) {
     }
 }
 /// The timber bench of the platforms, with two handles across it.
-fn bench(room: &mut Room, places: &[(Face, f64)]) {
+pub(super) fn bench(room: &mut Room, places: &[(Face, f64)]) {
     let Some(s) = first(room, places, 1.96) else { return };
     s.block(Mat::PAINT, [0., 0.43, 0.12], [1.9, 0.07, 0.42], 0xa3703f);
     for k in [-1., 1.] {
@@ -402,13 +402,13 @@ fn bench(room: &mut Room, places: &[(Face, f64)]) {
     }
 }
 /// An upright lit screen in a black frame.
-fn screen(room: &mut Room, places: &[(Face, f64)]) {
+pub(super) fn screen(room: &mut Room, places: &[(Face, f64)]) {
     let Some(s) = first(room, places, 0.96) else { return };
     s.block(Mat::RUBBER, [0., 1.05, 0.], [0.92, 2.1, 0.16], 0x191c1e);
     s.block(Mat::LIGHT, [0., 1.16, 0.16], [0.78, 1.4, 0.004], 0xe9eef0);
 }
 /// A plan of the station and its streets, lit from behind in a black frame.
-fn lit_map(s: &Spot) {
+pub(super) fn lit_map(s: &Spot) {
     let key = print(s.b, "Incheon 2 hall map", 768., 576., 1.1, |p| {
         rect(p, "#eef1ec", 0., 0., 768., 576.);
         rect(p, "#2c2a2b", 0., 0., 768., 62.);
@@ -429,7 +429,7 @@ fn lit_map(s: &Spot) {
     s.face(key, [0., 1.5, 0.086], [1.36, 1.02]);
 }
 /// A drinks machine: bottles behind a lit pane, the flap at its foot.
-fn drinks(s: &Spot, u: f64, color: u32) {
+pub(super) fn drinks(s: &Spot, u: f64, color: u32) {
     let key = print(s.b, "Incheon 2 drinks", 256., 256., 1.1, |p| {
         rect(p, "#f2f5f5", 0., 0., 256., 256.);
         for row in 0..3 {

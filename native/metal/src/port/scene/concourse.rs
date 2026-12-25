@@ -696,6 +696,11 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shades.post = Some(0xb87a50);
                 paint.shades.crown = Some(0xcfcabd);
             }
+            // Incheon Gajwa: a white oval strewn with small lamps. 19333, 35499, 40651.
+            ("Kb", "I215") => {
+                paint.crown = Some(Crown::Dots);
+                paint.shades.crown = Some(0xe9e9e6);
+            }
             // Banghwa: square steel columns in the hall. 31858, 41928, 41931.
             ("K5", "510") => paint.column = Some(Column::Square),
             // Gaehwasan: salmon tiles at the foot of the walls. 38136, 38138, 38143.
@@ -2884,6 +2889,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k1i_bupyeong::hall(b, id, &above);
     super::stations::k1i_incheon::hall(b, id, &above);
     super::stations::ki2_survey::hall(b, id, &above);
+    super::stations::ki2_centre::hall(b, id, &above);
     super::stations::k1s_survey::hall(b, id, &above);
     super::stations::k1s_anyang::hall(b, id, &above);
     super::stations::k1s_cheonan::hall(b, id, &above);
