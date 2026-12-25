@@ -1,10 +1,11 @@
-//! Covered walk of silver steel over the square of Gyeonggi Gwangju, from the
+//! Bicycle roofs on the squares of the Suin line, and the covered walk of silver steel over the square of Gyeonggi Gwangju, from the
 //! doors to the bus lane, after photographs 19309 and 25276. The way it runs is
 //! read off them against the map, its width and height are estimates. It lies in
 //! map metres, whichever train one came with.
 use crate::geom::v3;
 use crate::js;
 use crate::material::Mat;
+use super::forecourts::{SMOKE, TEAL, cycles};
 use crate::scene::geometry::Batch;
 
 type Spot = [f64; 2];
@@ -14,17 +15,40 @@ const WIDE: f64 = 2.6;
 const HIGH: f64 = 3.3;
 const STEEL: u32 = 0xb4b9bb;
 
+/// Middle of the posts, direction towards the open side, length and panes.
+/// Photographs 34420 (Yeonsu), 34418 (Songdo), 34425 (Soraepogu), 34423
+/// (Incheonnonhyeon) and 42902 (Sari) show them beside a hedge or a fence at
+/// the edge of the square. Which stretch of the edge is an estimate.
+const RACKS: [([f64; 2], [f64; 2], f64, u32); 5] = [
+    ([-26427.6, 16489.8], [-0.63, 0.777], 15., SMOKE),
+    ([-28618.7, 15156.6], [0.508, -0.861], 12., SMOKE),
+    ([-21600.7, 18343.], [-0.6, 0.8], 12., SMOKE),
+    ([-22600.3, 18386.2], [-0.248, -0.969], 12., SMOKE),
+    ([-10641.3, 30504.3], [-0.217, 0.976], 12., TEAL),
+];
+
 /// Whether something `r` metres wide would stand in the way.
 pub fn covered(x: f64, z: f64, r: f64) -> bool {
-    WALKS.iter().any(|&[[ax, az], [bx, bz]]| {
+    let rack = |&([px, pz], [c, s], long, _): &([f64; 2], [f64; 2], f64, u32)| {
+        let (dx, dz) = (x - px, z - pz);
+        // The wheels stand up to 1.8 m out from the posts.
+        js::abs(dx * c + dz * s - 0.8) < 1.1 + r && js::abs(dz * c - dx * s) < long / 2. + r
+    };
+    RACKS.iter().any(rack) || WALKS.iter().any(|&[[ax, az], [bx, bz]]| {
         let (dx, dz) = (bx - ax, bz - az);
         let t = js::max(0., js::min(1., ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
         js::hypot(&[x - ax - dx * t, z - az - dz * t]) < WIDE / 2. + 0.6 + r
     })
 }
 
-/// The walks whose middle `here` holds. `ground` is the height of the paving.
+/// The bicycle roofs and walks whose middle `here` holds. `ground` is the height of the paving.
 pub fn walks(b: &Batch, here: impl Fn(f64, f64) -> bool, ground: impl Fn(f64, f64) -> f64) {
+    for ([x, z], out, long, pane) in RACKS {
+        let y = ground(x, z);
+        if here(x, z) && y.is_finite() {
+            cycles(b, [x, y, z], [-out[1], out[0]], out, long, pane);
+        }
+    }
     for [[ax, az], [bx, bz]] in WALKS {
         let long = js::hypot(&[bx - ax, bz - az]);
         let (c, s) = ((bx - ax) / long, (bz - az) / long);
