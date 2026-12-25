@@ -433,6 +433,33 @@ impl Session {
             self.carry_out(scene);
             return true;
         }
+        let on = self.ride.as_ref().filter(|r| !command && r.game.stage == Stage::On);
+        if let Some(talk) = on.and_then(|r| r.trip.talk.clone()) {
+            let open = self.ui.talking();
+            match (key, open) {
+                (Key::Quote, _) => {
+                    if !press.repeat {
+                        self.ui.talk();
+                    }
+                    return true;
+                }
+                (Key::Escape, Some(_)) => {
+                    self.ui.talk();
+                    return true;
+                }
+                (Key::Digit(n) | Key::Numpad(n), Some(reports)) => {
+                    let topic = talk.page(reports).nth(usize::from(n).wrapping_sub(1)).filter(|_| !talk.busy && !press.repeat);
+                    if n == 0 && talk.turns(reports) {
+                        self.ui.turn_talk();
+                    } else if let Some(topic) = topic {
+                        self.ui.talk();
+                        self.tap(scene, Act::Topic(topic.id));
+                    }
+                    return true;
+                }
+                _ => (),
+            }
+        }
         let Some(ride) = &mut self.ride else { return false };
         if ride.game.on_map() {
             let back = matches!(key, Key::Letter(b'G') | Key::Escape);
@@ -594,6 +621,14 @@ impl Session {
         }
         let Some(scene) = scene else { return };
         match act {
+            Act::Talk => self.ui.talk(),
+            Act::TopicPage => self.ui.turn_talk(),
+            Act::Topic(_) => {
+                // On a small screen the sheet has closed already.
+                if self.ui.talking().is_some() {
+                    self.ui.talk();
+                }
+            }
             Act::View(v) => ride.game.choose_view(scene, convert::view(v)),
             Act::ResetCamera => ride.game.reset_flight(scene),
             _ => {

@@ -106,6 +106,8 @@ pub struct Show<'a> {
     pub mute_radio: bool,
     /// An example shows where subtitles are, above everything.
     pub sample: bool,
+    /// The list for the control room is open, with the reports or without.
+    pub talk: Option<bool>,
 }
 /// Subtitles, and what they keep clear of when they move up.
 pub struct Words {
@@ -134,6 +136,7 @@ struct Desk<'a, 'h> {
     route: Color,
     /// Panels at the upper edge.
     above: Vec<usize>,
+    talk: Option<bool>,
 }
 
 /// Build and place the tree of a frame.
@@ -152,7 +155,7 @@ pub fn frame(window: Window, show: &Show, hands: &mut Hands<Act>) -> Tree<Act> {
 pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, Option<(usize, usize)>, Option<Words>) {
     let (j, t, s) = (show.journey, show.trip, show.scene);
     let route = Color::parse(&j.line.color).unwrap_or(css("#ffa51f"));
-    let mut desk = Desk { ui, w: window, j, t, s, route, above: vec![] };
+    let mut desk = Desk { ui, w: window, j, t, s, route, above: vec![], talk: show.talk };
     let mut words = None;
     if t.fault.is_none() && !show.bare {
         if s.hidden { desk.shown_again() } else { desk.instruments() }
@@ -281,7 +284,7 @@ impl Desk<'_, '_> {
         let (flat, spare) = (w.flat(), w.flat() || w.upright());
         // A few windows have the state beside the buttons, not below them.
         let beside = w.flattest();
-        let column = Style { align: Align::End, column: !beside, ..COLUMN.gaps(if flat { 6. } else { 10. }).fixed() };
+        let column = Style { align: Align::End, column: !beside, position: Position::Relative, ..COLUMN.gaps(if flat { 6. } else { 10. }).fixed() };
         let at = self.ui.tree.enter(column);
         if beside {
             self.state(read);
@@ -305,6 +308,10 @@ impl Desk<'_, '_> {
             ui.say(label, &format!("{}×", self.s.rate));
         });
         let sound = if self.s.muted { icons::VOLUME_OFF } else { icons::VOLUME_2 };
+        if self.t.talk.is_some() {
+            let ink = if self.talk.is_some() { css("#8fd0ff") } else { ink };
+            self.button(Act::Talk, ib, icons::RADIO, 19., true, ink);
+        }
         self.button(Act::Pause, ib, icons::PAUSE, 19., true, ink);
         if !w.upright() {
             self.button(Act::Sound, ib, sound, 19., true, ink);
@@ -323,6 +330,7 @@ impl Desk<'_, '_> {
         if matches!(self.s.view, View::Passenger | View::Window) {
             self.seats();
         }
+        self.topics();
         self.ui.tree.leave(at);
     }
     fn state(&mut self, read: &reading::Reading) {

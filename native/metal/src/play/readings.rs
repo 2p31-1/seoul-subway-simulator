@@ -125,6 +125,8 @@ pub fn trip(sim: &Simulation, clock: f64) -> trip::Trip {
             late: t.late,
             estimated: t.estimated,
         }),
+        // The simulation takes no questions yet.
+        talk: None,
         auto_doors: sim.auto_doors,
         buzzer: sim.buzzer,
         dwell: sim.dwell,

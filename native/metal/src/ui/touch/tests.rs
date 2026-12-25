@@ -1004,3 +1004,57 @@ fn the_timetable_is_written_below_the_next_stop() {
         }
     }
 }
+
+/// The radio opens a small list beside its button, whose choices are sent and
+/// close it.
+#[test]
+fn the_control_room_is_asked_from_a_small_list() {
+    use super::trip::{Mode, Talk, Topic};
+    let (j, mut t, mut scene) = example();
+    t.mode = Mode::Drive;
+    let mut hud = TouchHud::new(Screen::new(393., 852., 2., [0.; 4]), 0.);
+    hud.update(&j, &t, &scene, 0.);
+    assert!(!hud.spots().iter().any(|s| s.part == Part::Toggle(Sheet::Radio)));
+    let ask = ["앞 열차 위치", "신호 정지 까닭", "대피 여부", "제한속도 까닭", "다음 역 선로", "통과 승인 요청"];
+    let tell = ["정위치 벗어남", "출입문 고장", "승객 구호", "선로 이상"];
+    let topic = |(i, l): (usize, &&str)| Topic { id: i as u8, label: l.to_string(), report: i >= 6 };
+    let topics = ask.iter().chain(&tell).enumerate().map(topic).collect();
+    t.talk = Some(Talk { busy: false, topics });
+    for (w, h) in [(320., 568.), (393., 852.), (568., 320.), (667., 375.), (852., 393.), (820., 1180.)] {
+        for lefty in [false, true] {
+            scene.lefty = lefty;
+            let name = format!("{w}x{h} {lefty}");
+            let mut hud = TouchHud::new(Screen::new(w, h, 2., [0.; 4]), 0.);
+            hud.update(&j, &t, &scene, 0.);
+            hud.tap(Part::Toggle(Sheet::Radio), 10.);
+            hud.update(&j, &t, &scene, 20.);
+            let find = |hud: &TouchHud, part| hud.spots().iter().find(|s| s.part == part).cloned();
+            let button = find(&hud, Part::Toggle(Sheet::Radio)).unwrap().area;
+            let sheet = hud.spots().iter().find(|s| s.part == Part::Panel).unwrap().area;
+            assert!(!sheet.meets(button), "{name}: {sheet:?} {button:?}");
+            println!("{name}: 화면의 {:.0}%", sheet.w * sheet.h / w / h * 100.);
+            for i in 0..6 {
+                let a = find(&hud, Part::Topic(i)).unwrap().area;
+                assert!(a.h >= 40. && a.w >= 80. && a.x >= sheet.x && a.x + a.w <= sheet.x + sheet.w && a.y >= sheet.y && a.y + a.h <= sheet.y + sheet.h, "{name}: {a:?} {sheet:?}");
+            }
+            for l in hud.frame.draws.iter().filter_map(|d| d.line()).filter(|l| sheet.contains(l.x + l.w / 2., l.y + l.h / 2.)) {
+                assert!(l.x >= sheet.x && l.x + l.w <= sheet.x + sheet.w, "{name}: {l:?}");
+            }
+            assert!(find(&hud, Part::Topic(6)).is_none());
+            hud.tap(Part::TopicPage, 30.);
+            hud.update(&j, &t, &scene, 40.);
+            assert!(find(&hud, Part::Topic(6)).is_some() && find(&hud, Part::Topic(0)).is_none());
+            hud.commands.clear();
+            hud.tap(Part::Topic(7), 50.);
+            assert_eq!((hud.commands.as_slice(), hud.sheet()), (&[Command::Tap(Part::Topic(7))][..], None));
+        }
+    }
+    t.talk.as_mut().unwrap().busy = true;
+    let mut hud = TouchHud::new(Screen::new(393., 852., 2., [0.; 4]), 0.);
+    hud.tap(Part::Toggle(Sheet::Radio), 10.);
+    hud.update(&j, &t, &scene, 20.);
+    assert!(hud.spots().iter().filter(|s| matches!(s.part, Part::Topic(_))).all(|s| !s.enabled));
+    t.talk = None;
+    hud.update(&j, &t, &scene, 30.);
+    assert_eq!(hud.sheet(), None);
+}
