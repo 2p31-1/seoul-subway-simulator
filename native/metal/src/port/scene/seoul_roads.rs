@@ -23,6 +23,7 @@ pub use super::street_trees::street_tree_base;
 use super::street_trees::{street_trees, Floor, Verge};
 use super::stations::hall_stands::plain_halls;
 use super::stair_pit;
+use super::underpass;
 use super::subway_entrances::{at_entrance, entrances_near};
 use super::street_walkers::{street_walkers, Side, Walker};
 use super::teal_overpass::{teal_girders, teal_span};
@@ -171,14 +172,18 @@ impl RoadTile {
             corners: HashMap::new(),
             banks: Banks::default(),
         };
+        let mut walls = underpass::Walls::default();
         for id in roads.corrected(cell) {
+            walls.add(grade, id, &|x, z| land.ground(x, z));
             tile.segment(id, stops.get(&id).map_or(&[], Vec::as_slice));
         }
         std::mem::take(&mut tile.banks).place(&tile.street);
+        walls.place(&tile.street);
         oksu_ramps(&tile.pavement, &**land, cell.0, cell.1);
         let flat = |batch: Batch| {
             let mut model = batch.finish();
-            model.draws.iter_mut().for_each(|d| d.cast_shadow = false);
+            // 지하차도의 지붕은 그 밑의 길에 그늘을 드리운다.
+            model.draws.iter_mut().for_each(|d| d.cast_shadow &= d.material == stair_pit::STONE);
             model
         };
         Self {
@@ -317,8 +322,9 @@ impl Builder<'_> {
         // Trees, lamps and signals stand on a street with a subway under it as
         // long as the soil above the station box holds their footings.
         let planted = open || !raised && roof <= js::min(a, b) - 1.5;
-        let shoulder = narrow && !raised && open;
-        let boxed = in_gallery(row);
+        let trench = grade.trenches.contains_key(&id);
+        let boxed = in_gallery(row) || trench;
+        let shoulder = narrow && !raised && open && !trench;
         let base = if boxed {
             0.1
         } else if raised {
@@ -404,7 +410,7 @@ impl Builder<'_> {
             return;
         }
         let first_lane = traffic.len();
-        if row.chained && js::abs(a - b) < length * 0.19 && ground < h + 0.12 {
+        if row.chained && js::abs(a - b) < length * 0.19 && (trench || ground < h + 0.12) {
             traffic.extend(lanes(&RoadSpan {
                 x,
                 z,
@@ -489,6 +495,10 @@ impl Builder<'_> {
             .map(|s| {
                 let junction = s.junction.map(|n| meeting.junctions[n]);
                 let t = s.post();
+                // 건널목 앞의 횡단보도에는 신호등이 없다. 차는 차단기 앞에 선다(백마 건널목의 사진).
+                if railway.is_some() && s.junction.is_none() {
+                    return None;
+                }
                 if !on(t) || !planted || control == Some(Control::Uncontrolled) || junction.is_some_and(|j| !j.signal) || first_lane == traffic.len() {
                     return None;
                 }
@@ -542,7 +552,7 @@ impl Builder<'_> {
             }
             for (s, site) in meeting.stops.iter().zip(&sites).filter(|(s, _)| s.junction.is_none()) {
                 let (Some(walk), Some(line)) = (s.walk, if lane.sign > 0. { s.ahead } else { s.oncoming }) else { continue };
-                if control == Some(Control::Uncontrolled) {
+                if control == Some(Control::Uncontrolled) || railway.is_some() {
                     continue;
                 }
                 let axis = usize::from(js::abs(dx) < js::abs(dz));
