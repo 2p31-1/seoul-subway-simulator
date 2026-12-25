@@ -3151,6 +3151,7 @@
 {"id": "l34-k4-446-h", "route": "K4", "dir": 1, "station": "대야미", "view": "free", "spot": [29, 2.0, -3.15], "yaw": 180, "pitch": -3, "fov": 74, "tags": ["station", "l34"], "note": "대야미 대합실"},
 {"id": "l34-k4-447-h", "route": "K4", "dir": 1, "station": "반월", "view": "free", "spot": [29, 2.0, -3.15], "yaw": 180, "pitch": -3, "fov": 74, "tags": ["station", "l34"], "note": "반월 대합실"},
 {"id": "l34-k4-447-v168", "route": "K4", "dir": -1, "station": "반월", "offset": -170, "view": "front", "size": [1280, 720], "tags": ["station", "l34", "track"], "note": "반월 승강장 끝의 쇠 계단, w82nya1_t0c 168초"},
+{"id": "l34-k4-447-front", "route": "K4", "dir": 1, "station": "반월", "view": "free", "size": [1440, 900], "world": [-6533, 52.75, 28247, -6568, 52.75, 28216], "fov": 70, "time": "12:00", "tags": ["station", "l34"], "note": "역사 앞면의 좌우(18990, 46570)"},
 {"id": "l34-k4-448-h", "route": "K4", "dir": 1, "station": "상록수", "view": "free", "spot": [29, 2.0, -3.15], "yaw": 180, "pitch": -3, "fov": 74, "tags": ["station", "l34"], "note": "상록수 대합실"},
 {"id": "l34-k4-448-v15", "route": "K4", "dir": -1, "station": "상록수", "offset": 230, "view": "front", "size": [1280, 720], "tags": ["station", "l34", "track"], "note": "풀 비탈, w82nya1_t0c 15초"},
 {"id": "l34-k4-448-v21", "route": "K4", "dir": -1, "station": "상록수", "offset": 450, "view": "front", "size": [1280, 720], "tags": ["station", "l34", "track"], "note": "두 단 옹벽, w82nya1_t0c 21초"},
