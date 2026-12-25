@@ -8,7 +8,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 
-const SHELL: u32 = 0xaca093;
+const SHELL: u32 = 0xc8bcae;
 const EAVES: u32 = 0xc0b3a7;
 const SEAM: u32 = 0x8f857a;
 const PANEL: u32 = 0xe4e3e2;
@@ -117,7 +117,7 @@ impl Lobby<'_> {
     fn windows(&self, posts: &[Post], x: f64) {
         for w in posts.windows(2) {
             let ([t0, l0, h0, _], [t1, l1, h1, _]) = (w[0], w[1]);
-            self.pane(Mat::GLASS, x, [t0, t1], [l0, l1], [h0, h1], 0x8fa0a6);
+            self.pane(Mat::GLASS, x, [t0, t1], [l0, l1], [h0, h1], 0x59676d);
             if h0 - l0 > 0.001 || h1 - l1 > 0.001 {
                 for (e, f) in [(l0, l1), (h0, h1)] {
                     self.rod([t0, x, e], [t1, x, f], 0.045, FRAME);
@@ -167,6 +167,9 @@ impl Lobby<'_> {
         // 안쪽 벽은 바닥에서 시작한다.
         let step = |t: f64| if t < TOP { 0. } else { RISE };
         self.wall(&posts, inner, &step, 0.9, PANEL);
+        // 넓은 끝의 천장은 처마보다 낮아 그 사이를 막는다.
+        let slab = self.roof - self.floor;
+        self.pane(Mat::BASE, inner, [-WIDE, -FOOT], [slab - 0.5; 2], [slab; 2], PANEL);
         self.shell(&posts, face, ground);
         self.stairs();
         self.hall();
@@ -298,6 +301,7 @@ impl Lobby<'_> {
             self.box_(Mat::BASE, e, [x0 - 0.012, x0 - 0.004], [1.0, 1.06], 0x2c55b0);
         }
         self.box_(Mat::BASE, [t0 + 0.5, t1 - 0.5], [x1 - 0.7, x1 - 0.2], [0.38, 0.45], 0x4b4d50);
+        self.box_(Mat::BASE, [t0 + 0.6, t1 - 0.6], [x1 - 0.62, x1 - 0.2], [0., 0.38], 0x2f3133);
         self.box_(Mat::LAMP, [mid - 1.2, mid + 1.2], [x0 + 1.1, x0 + 1.4], [high - 0.05, high - 0.02], 0xf4f8ff);
     }
 
