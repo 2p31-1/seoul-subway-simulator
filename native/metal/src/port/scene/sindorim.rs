@@ -380,6 +380,13 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, near: &dyn Fn(f64) -> bool, f: f6
             }
         }
     }
+    // Platform 1 has two from the stairs to the Guro end, some 2 and 33 m past the
+    // middle, by the pace of a walk along it on film (51239 to 51279). The other half
+    // and the other platforms keep the common distance.
+    let rows: &[f64] = if first { &[-93., -57., 2., 33.] } else { &[-93., -57., 15., 51., 87.] };
+    for &t in rows {
+        hang_boards_of(b, st, labels, at(t), [p.left, p.right, p.fence], f, &|_| 4.65, 0., near);
+    }
     for t in js::upto(-102., 102., 6.) {
         if t >= -30. && t <= 3. {
             continue;
@@ -393,9 +400,7 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, near: &dyn Fn(f64) -> bool, f: f6
             }
         } else if (t + 108.) % 18. == 6. {
             bench(m, x, js::or(p.fence, s));
-        } else if (t + 108.) % 36. == 12. {
-            hang_boards_of(b, st, labels, m, [p.left, p.right, p.fence], f, &|_| 4.65, 0., near);
-        } else if active {
+        } else if active && !rows.contains(&(t + 3.)) {
             let q = x - st.side * 1.67;
             b.box_(Mat::RUBBER, m, q, f + 2.55, 2.44, 0.55, 0.17, 0x202426);
             for o in [-1., 1.] {

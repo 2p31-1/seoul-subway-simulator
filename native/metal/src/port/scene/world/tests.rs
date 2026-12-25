@@ -502,10 +502,12 @@ fn every_korail_platform_has_arrival_boards() {
             println!("{} {} {} {layout}: {} [{}]", line.code, st.stop.code, st.stop.name, hung.len(), list.join(" "));
             // Two of them side by side on an island.
             let pairs = hung.windows(2).filter(|w| (w[0].0 - w[1].0).abs() < 0.1).count();
+            // Platforms 1 and 2 of these serve one track each.
+            let single = matches!(&*st.stop.code, "122" | "140");
             // And some over the platform of the trains back.
             let gap = gap_at(home, at.d);
             let (out, back): (Vec<_>, Vec<_>) = hung.iter().partition(|h| h.1.abs() <= (h.1 - gap).abs());
-            if out.is_empty() || back.is_empty() || layout == "island" && pairs == 0 {
+            if out.is_empty() || back.is_empty() || layout == "island" && !single && pairs == 0 {
                 let (out, back) = (out.len(), back.len());
                 bad.push(format!("{} {} {}: {out} boards out, {back} back, {pairs} pairs", line.code, st.stop.code, st.stop.name));
             }
