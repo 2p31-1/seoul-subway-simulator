@@ -95,7 +95,7 @@ use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, u
 use super::stations::canopies::vendors;
 use super::stations::uline::{u_line_hall, u_line_marks, u_line_seats};
 use super::stations::jongno_posts::jongno_posts;
-use super::stations::line2_halls::{arched_bay, platform_arch, platform_athletes};
+use super::stations::line2_halls::{Side, side_platform, arched_bay, platform_arch, platform_athletes};
 use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern, WallFace, WallPattern};
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
@@ -1948,6 +1948,11 @@ impl Core {
                 } else {
                     form_outer(b, form, a, z, x, sign, f, y, detail.tile.or(self.survey.tile).unwrap_or(tiles));
                 }
+            }
+            if beside {
+                let ceiling = self.form.as_ref().map_or(high - f, |form| form.height);
+                let boards = name_boards(st.d, st.half, z);
+                side_platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
             }
             let facing = sign * HALF;
             // Count the boards that actually exist. A route map, exit or name
