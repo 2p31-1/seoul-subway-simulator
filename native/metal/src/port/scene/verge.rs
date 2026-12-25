@@ -9,7 +9,7 @@ use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
-use super::stations::neighbour::{beside_neighbours, neighbour_roads, on_neighbour};
+use super::stations::neighbour::{beside_neighbours, bush_beside, neighbour_roads, on_neighbour};
 use super::turnout::Axis;
 use super::way::{gap_at, outer_axis};
 use crate::canvas::{canvas_map, hex};
@@ -913,6 +913,7 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
                 if land.as_ref().is_some_and(|land| !(land.planting_clear)(pt.x, pt.z, width)) {
                     return;
                 }
+                let Some(width) = bush_beside(c, d, axis(d) + side * offset, width) else { return };
                 tree(b, pt.x, pt.y, pt.z, height, &random(salt), width, true);
             };
             plant(4.43 + rng.next() * 0.53, 1.6 + rng.next() * 1.92, 1.72 + rng.next() * 1.3);
