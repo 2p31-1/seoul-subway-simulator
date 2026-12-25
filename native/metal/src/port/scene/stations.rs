@@ -158,6 +158,7 @@ pub mod lean_exits;
 pub mod lot;
 pub mod line2_frame;
 pub mod line2_houses;
+pub mod line2_shed;
 pub mod line2_walls;
 pub mod metro_doors;
 pub mod ceiling_props;

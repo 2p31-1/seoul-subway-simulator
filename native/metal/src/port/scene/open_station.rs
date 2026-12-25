@@ -80,6 +80,7 @@ use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
 use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campus_pane, campus_platforms, campus_poster};
 use super::stations::line2_elevated::line_two_elevated;
+use super::stations::line2_shed;
 use super::stations::neighbour::{bridge_span, hall_aprons, neighbour_roads, neighbours};
 use super::stations::panel_walls::{battens, panel_wall, panelled};
 use super::stations::pungsan::{pungsan, stone_walls};
@@ -2641,7 +2642,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     } else if let Some(dome) = &dome {
         suin_station(b, st, aprons, labels, a, z, lo, hi, f, dome);
     } else if seongsu {
-        green_shed(b, st, lo, hi, f);
+        green_shed(b, st, aprons, lo, hi, f);
         super::stations::line2_frame::seongsu_frame(b, st, lo, hi);
     } else if let Some(shed) = cover {
         let deck = |dir: f64| platform_details(&c.line.code, &st.stop.code, dir).ceiling.or(survey.ceiling);
@@ -4116,7 +4117,7 @@ fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64,
 // Seongsu is an enclosed train shed over four tracks and two islands.
 // Outside walls turn up into the roof. The middle skylight is above the
 // track pair rather than a narrow lean-to over each passenger platform.
-fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
+fn green_shed(b: &Batch, st: &Platform, aprons: &[Apron], lo: f64, hi: f64, f: f64) {
     let a = st.d - st.half;
     let z = st.d + st.half;
     let c = (lo + hi) / 2.;
@@ -4142,6 +4143,10 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
         let t = PI * 0.5 * i / 6.;
         shape.push((r - 1.88 + 1.88 * js::sin(t), 5.095 + 1.88 * js::cos(t)));
     }
+    if !WEB_LOOK {
+        let island = aprons.iter().map(|p| js::abs((p.left + p.right) / 2. - c)).fold(0., f64::max);
+        shape = line2_shed::profile(r, island.clamp(r * 0.4, r * 0.6));
+    }
     for k in [-1., 1.] {
         let wall = c + k * r;
         let top = shape[shape.len() - 1].1;
@@ -4154,16 +4159,24 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
             let x = side(u);
             let xx = side(v);
             let light = j == 1 || j >= 4;
-            let panel = if light { 0xdfe3cf } else { 0x6d7475 };
-            b.sweep(
-                if light { Mat::GLASS } else { Mat::BASE },
-                a,
-                z,
-                &[P(x, y), P(xx, h)],
-                panel,
-                1.,
-                3.2,
-            );
+            let panel = if light {
+                0xdfe3cf
+            } else if WEB_LOOK {
+                0x6d7475
+            } else {
+                line2_shed::UNDERSIDE
+            };
+            if WEB_LOOK || !light {
+                b.sweep(
+                    if light { Mat::GLASS } else { Mat::BASE },
+                    a,
+                    z,
+                    &[P(x, y), P(xx, h)],
+                    panel,
+                    1.,
+                    3.2,
+                );
+            }
             if let (Some(ceiling), false) = (ceiling, light) {
                 b.sweep(Mat::BASE, a, z, &[P(x, y - LINING), P(xx, h - LINING)], ceiling, 1., 3.2);
             }
@@ -4182,8 +4195,10 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
                 3.2,
             );
             if light && j == 1 {
-                for d in [a, z] {
-                    b.box_(Mat::PAINT, d, (x + xx) / 2., y - 0.28, slit, 0.124, 0.272, metal);
+                if WEB_LOOK {
+                    for d in [a, z] {
+                        b.box_(Mat::PAINT, d, (x + xx) / 2., y - 0.28, slit, 0.124, 0.272, metal);
+                    }
                 }
                 b.sweep(Mat::LAMP, a, z, &[P(x, y - 0.06), P(x + k * 0.153, y - 0.076)], 0xdde8df, 1., 3.2);
             }
@@ -4207,6 +4222,9 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
                     }
                 }
             }
+        }
+        if !WEB_LOOK {
+            line2_shed::covering(b, a, z, &shape, &side, k);
         }
         // Brown brick, a window band and cream panels, split by green rails.
         let sill = f + 1.12;
@@ -4249,7 +4267,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
                     b.coord(d + end * 0.15, side(x), y + 0.089),
                     b.coord(d + end * 0.15, side(xx), h + 0.089),
                     0.056,
-                    survey.fascia.unwrap_or(0xd9dedb),
+                    survey.fascia.unwrap_or(if WEB_LOOK { 0xd9dedb } else { line2_shed::RIM }),
                     0.108,
                 );
             }
