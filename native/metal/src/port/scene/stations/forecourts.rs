@@ -136,7 +136,7 @@ impl Square<'_> {
     /// A grass bed inside a granite kerb.
     fn bed(&self, u: f64, v: f64, y: f64, wide: f64) {
         self.box_(Mat::GRANITE, u, v, y + 0.02, wide, wide, 0.32, 0xa7a6a0);
-        self.box_(Mat::BASE, u, v, y + 0.19, wide - 0.3, wide - 0.3, 0.04, 0x5d6b3c);
+        self.box_(crate::scene::season::turf(self.site.b, Mat::BASE), u, v, y + 0.19, wide - 0.3, wide - 0.3, 0.04, 0x5d6b3c);
     }
     fn bench(&self, u: f64, v: f64, y: f64) {
         for k in [-1., 0., 1.] {

@@ -141,6 +141,8 @@ pub fn seongsu_rows(c: &Course) -> Option<Junction> {
     let own = own_road(branch, c.dir);
     let axes = [-ISLAND_PITCH, 0., BASE, BASE + ISLAND_PITCH];
     let origins = roads.map(|r| origin(r) - if r.line.code == "K2S" { r.dir * marker(r) } else { 0. });
+    // 한 지도에서는 네 선로가 처음부터 제자리에 있다. 고른 간격에서 옮겨 가면 그만큼 어긋난다.
+    let exact = c.line.shared && roads.iter().all(|r| r.line.shared);
     let rows = (0..107)
         .map(|i| {
             let i = i as f64;
@@ -160,7 +162,7 @@ pub fn seongsu_rows(c: &Course) -> Option<Junction> {
                 let passive = main == branch;
                 let run = w + if passive { js::max(0., i - 85.) * if main { 1. } else { 9. } } else { 0. };
                 let p = r.frame(origins[k] + forward * run);
-                let t = smoothstep(0., 12., i);
+                let t = if exact { 1. } else { smoothstep(0., 12., i) };
                 let u = if passive { 0. } else { smoothstep(88., 106., i) };
                 [
                     mix(mix(local.x, p.x, t), far.x, u),

@@ -99,6 +99,7 @@ pub enum Key {
     Period,
     Slash,
     Semicolon,
+    Quote,
     BracketLeft,
     BracketRight,
     Backslash,
@@ -129,6 +130,7 @@ impl Key {
             "Period" => Self::Period,
             "Slash" => Self::Slash,
             "Semicolon" => Self::Semicolon,
+            "Quote" => Self::Quote,
             "BracketLeft" => Self::BracketLeft,
             "BracketRight" => Self::BracketRight,
             "Backslash" => Self::Backslash,
@@ -421,6 +423,7 @@ impl Game {
         sim.set_fall(preferences.falling());
         sim.set_signals(preferences.trains);
         sim.set_radio(preferences.radio, preferences.falling());
+        sim.set_incidents(preferences.incidents);
         Ok(Self {
             settings_key: environment_key(&preferences),
             time_key: time_key(&preferences),
@@ -457,6 +460,7 @@ impl Game {
         (self.sim.signals, self.sim.radio) = (None, None);
         self.sim.set_signals(self.preferences.trains);
         self.sim.set_radio(self.preferences.radio, self.preferences.falling());
+        self.sim.set_incidents(self.preferences.incidents);
         self.look = Some(saved.look);
         Ok(())
     }
@@ -648,6 +652,7 @@ impl Game {
         self.sim.set_fall(self.preferences.falling());
         self.sim.set_signals(self.preferences.trains);
         self.sim.set_radio(self.preferences.radio, self.preferences.falling());
+        self.sim.set_incidents(self.preferences.incidents);
         self.sim.notch = 0;
         (self.after, self.rate) = (0., 1.);
         scene.restore();
@@ -1320,6 +1325,7 @@ impl Game {
         self.sim.set_fall(self.preferences.falling());
         self.sim.set_signals(self.preferences.trains);
         self.sim.set_radio(self.preferences.radio, self.preferences.falling());
+        self.sim.set_incidents(self.preferences.incidents);
         if matches!(self.stage, Stage::Pause | Stage::Finish) {
             self.effects.push(Effect::Pause { end: self.stage == Stage::Finish });
         }

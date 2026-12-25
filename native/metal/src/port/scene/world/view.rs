@@ -276,7 +276,7 @@ impl View {
     pub fn turn_head(&mut self, left: f64, up: f64) {
         let gain = js::min(1., self.eye.fov / 65.);
         match self.mode.flight() {
-            Some(mode) => self.flight.look(mode, -left * gain / 0.005, -up * gain / 0.004),
+            Some(mode) => self.flight.drag(mode, -left * gain / 0.005, -up * gain / 0.004),
             None => self.rotate(left * gain, up * gain),
         }
     }
@@ -310,11 +310,12 @@ impl View {
         if let Some(mode) = self.mode.flight() {
             return self.flight.drag(mode, dx, dy);
         }
-        self.rotate(-dx * 0.00435 * self.way, -dy * 0.0038);
+        self.rotate(-dx * 0.00435, -dy * 0.0038);
     }
-    fn rotate(&mut self, turn: f64, tilt: f64) {
-        self.turn.x += turn;
-        self.turn.y = clamp(self.turn.y + tilt, -1.18, 1.18);
+    /// Radians to the left and up, as the eye turns.
+    fn rotate(&mut self, left: f64, up: f64) {
+        self.turn.x += left * self.way;
+        self.turn.y = clamp(self.turn.y + up, -1.18, 1.18);
         match self.mode {
             Mode::Cab => self.turn.x = clamp(self.turn.x, -2.1, 2.1),
             Mode::Front => self.turn.x = clamp(self.turn.x, -1.46, 1.46),

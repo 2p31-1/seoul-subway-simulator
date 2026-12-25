@@ -68,8 +68,14 @@ pub(super) enum Order {
 
 /// Nobody can follow orders faster than this.
 const FASTEST: f64 = 2.;
+/// So many seconds more than the PA it waits for a voice which can go through
+/// the set, before the system plays the line as it is.
+const LONGER: f64 = 2.5;
 /// Without a voice for so many seconds the caption has to do.
 const PATIENCE: f64 = 8.;
+/// So many lines may wait: a call, its answer, the order, the driver who
+/// repeats it, and the last word of control.
+const BEHIND: usize = 5;
 
 pub(super) struct Desk {
     speech: Speech,
@@ -81,12 +87,14 @@ pub(super) struct Desk {
     seen: usize,
     paused: bool,
     rate: f64,
+    level: f64,
     /// Of this list of voices.
     voice: Option<(u32, Option<String>)>,
 }
 
 impl Desk {
-    pub fn new(speech: Speech) -> Self {
+    pub fn new(mut speech: Speech) -> Self {
+        speech.wait_longer(LONGER);
         Self {
             speech,
             net: Net::Trunked,
@@ -96,6 +104,7 @@ impl Desk {
             seen: 0,
             paused: false,
             rate: 1.,
+            level: 0.,
             voice: None,
         }
     }
@@ -125,17 +134,21 @@ impl Desk {
             self.seen = 0;
             order = self.clear();
         }
-        (self.paused, self.rate) = (how.paused, how.rate);
+        (self.paused, self.rate, self.level) = (how.paused, how.rate, how.level);
         if how.level <= 0. || how.rate > FASTEST {
             self.seen = count;
             return self.clear().or(order);
         }
         for (driver, text) in log.skip(self.seen) {
-            // Who calls again need not finish the call before.
+            // Who asks again says the whole order, and need not say it twice.
             if !driver {
-                self.waiting.retain(|c| c.driver);
+                self.waiting.retain(|c| c.driver || !text.ends_with(&*c.text));
             }
             self.waiting.push_back(Call { driver, text: text.into() });
+            // Without a voice for long the oldest are forgotten.
+            if self.waiting.len() > BEHIND {
+                self.waiting.pop_front();
+            }
         }
         self.seen = count;
         if how.paused
@@ -156,11 +169,12 @@ impl Desk {
             self.count += 1;
             self.speech.speak(&Line {
                 id: self.count,
-                text: call.text.replace(" km", "킬로미터").replace(" m ", "미터 ").replace(" m부터", "미터부터"),
+                text: spoken(&call.text),
                 voice,
                 language: Language::Korean,
                 rate: 1.08 * self.rate.max(1.) / if call.driver { DRIVER } else { CONTROL },
-                volume: 1.,
+                // Only of a line which the system plays: `Set` has its own.
+                volume: self.level.clamp(0., 1.),
             });
             self.now = Some((call, self.count, now));
         }
@@ -169,12 +183,13 @@ impl Desk {
         }
         let tune = self.speech.rendered(whole);
         let failed = self.speech.failures();
+        let over = self.speech.heard();
         let (call, id, since) = self.now.as_ref()?;
         if let Some(Tune { id, source: Source::Voice(voice), .. }) = tune {
             return Some(Order::Say(Message { id, voice, driver: call.driver, net: self.net }));
         }
         let late = now - since > PATIENCE && self.speech.working() == Some(*id);
-        if failed.contains(id) {
+        if failed.contains(id) || over.contains(&(*id, Progress::End)) {
             self.now = None;
         } else if late {
             return self.stop();
@@ -201,10 +216,42 @@ impl Desk {
         }
     }
 
+    /// The app leaves the screen.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub fn rest(&self) {
+        self.speech.rest();
+    }
+    /// For the information on the screen.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub fn describe(&self) -> String {
+        format!("{} · 크기 {:.0}%", self.speech.tally(), 100. * self.level)
+    }
+
     #[cfg(test)]
     pub fn idle(&self) -> bool {
         self.now.is_none() && self.waiting.is_empty()
     }
+}
+
+/// What the voice is given for what is written. The numbers of trains are said
+/// digit by digit, which is an estimate; all others are amounts.
+fn spoken(text: &str) -> String {
+    const DIGITS: [char; 10] = ['공', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
+    let text = text.replace(" km", "킬로미터").replace(" m ", "미터 ").replace(" m부터", "미터부터");
+    let mut out = String::with_capacity(text.len());
+    let mut rest = &*text;
+    while let Some(at) = rest.find(|c: char| c.is_ascii_digit()) {
+        let long = rest[at..].bytes().take_while(u8::is_ascii_digit).count();
+        let (number, after) = rest[at..].split_at(long);
+        out.push_str(&rest[..at]);
+        if long >= 3 && after.trim_start().starts_with("열차") {
+            out.extend(number.bytes().map(|b| DIGITS[usize::from(b - b'0')]));
+        } else {
+            out.push_str(number);
+        }
+        rest = after;
+    }
+    out + rest
 }
 
 /// Second-order section, Butterworth.
@@ -500,6 +547,68 @@ mod tests {
         }
     }
 
+    /// A device whose synthesizer brings no samples: the system says the
+    /// lines, one after the other, as those of the PA.
+    #[test]
+    fn a_line_which_cannot_be_made_is_still_said() {
+        let mut cab = Cab::new("Kc");
+        cab.desk = Desk::new(Speech::stuck());
+        cab.desk.depart("Kc");
+        let log = [(false, "관제입니다"), (true, "알겠습니다")];
+        cab.run(0.2, &log, HOW);
+        assert_eq!(cab.desk.speech.system(false), Some(true));
+        cab.run(0.2, &log, HOW);
+        assert!(!cab.desk.idle() && cab.desk.waiting.len() == 1);
+        assert_eq!(cab.desk.speech.system(true), Some(true));
+        // The driver, and then nobody.
+        cab.run(0.2, &log, HOW);
+        assert!(cab.desk.waiting.is_empty() && !cab.desk.idle());
+        assert_eq!(cab.desk.speech.system(true), Some(true));
+        cab.run(0.2, &log, HOW);
+        assert!(cab.desk.idle() && cab.desk.describe().starts_with("2줄 끝 2 실패 0"), "{}", cab.desk.describe());
+        // Switched off in the middle of a line.
+        let more = [log[0], log[1], (false, "다시 부릅니다")];
+        cab.run(0.2, &more, HOW);
+        assert_eq!(cab.desk.speech.system(false), Some(true));
+        cab.run(0.2, &more, Reception { level: 0., ..HOW });
+        assert!(cab.desk.idle() && cab.desk.speech.system(false).is_none());
+    }
+
+    /// Nothing of a call is lost when all its lines come at once, as at the end
+    /// of a trip.
+    #[test]
+    fn a_whole_call_is_said_in_its_order() {
+        let log = [
+            (false, "2031열차, 관제 이상."),
+            (true, "예, 2031열차입니다."),
+            (false, "입고 준비하십시오. 이상."),
+            (true, "입고 준비, 2031열차 이상."),
+            (false, "수신 양호, 관제 이상."),
+        ];
+        let mut cab = Cab::new("K2");
+        cab.desk.hear(log.iter().copied(), HOW);
+        let said: Vec<_> = cab.desk.waiting.iter().map(|c| (c.driver, &*c.text)).collect();
+        assert_eq!(said, log);
+        cab.run(14., &log, HOW);
+        assert_eq!(cab.began.iter().filter(|b| b.1).count(), 5);
+        assert!(cab.desk.idle());
+        // Far behind, the last ones are said.
+        let mut cab = Cab::new("K2");
+        let long: Vec<_> = log.iter().chain(&log).copied().collect();
+        cab.desk.hear(long.iter().copied(), HOW);
+        assert_eq!(cab.desk.waiting.len(), BEHIND);
+        assert_eq!(cab.desk.waiting[0].text, log[0].1);
+    }
+
+    #[test]
+    fn trains_are_called_digit_by_digit() {
+        assert_eq!(spoken("K5012 열차, 관제입니다."), "K오공일이 열차, 관제입니다.");
+        assert_eq!(spoken("앞 2231열차가 350 m부터 시속 25 km 이하"), "앞 이이삼일열차가 350미터부터 시속 25킬로미터 이하");
+        assert_eq!(spoken("3호차, 120초, 10 열차"), "3호차, 120초, 10 열차");
+        assert_eq!(spoken("제5012열차 기관사, 15 km 이하"), "제오공일이열차 기관사, 15킬로미터 이하");
+        assert_eq!(spoken(""), "");
+    }
+
     #[test]
     fn a_pause_repeats_the_order_and_silence_drops_it() {
         let mut cab = Cab::new("K1");
@@ -512,12 +621,12 @@ mod tests {
         assert!(cab.desk.idle());
 
         // Switched off, or on fast forward: read, but never said later.
-        let more = [log[0], (false, "다시 부릅니다"), (true, "네")];
+        let more = [log[0], (false, "나오십시오. 관제입니다"), (true, "네")];
         cab.run(0.5, &more, Reception { level: 0., ..HOW });
         cab.run(0.5, &more, Reception { rate: 4., ..HOW });
         cab.run(1., &more, HOW);
         assert_eq!(cab.began.iter().filter(|b| b.1).count(), 2);
-        // The trip went back. A call replaces the call before it.
+        // The trip went back. The order is not said before its repetition.
         cab.run(4., &[], HOW);
         cab.run(4., &more[..2], HOW);
         assert_eq!(cab.began.iter().filter(|b| b.1).count(), 3);

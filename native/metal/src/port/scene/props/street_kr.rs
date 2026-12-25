@@ -86,7 +86,7 @@ pub fn model(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, kind: Street)
 
 type Cache = LazyLock<Mutex<HashMap<(String, bool), Arc<Made>>>>;
 /// Meshes are shared by every batch, which joins their instances.
-fn mesh_of(name: &str, lod: Lod, draw: impl FnOnce(&mut Form, bool)) -> Arc<Made> {
+pub(super) fn mesh_of(name: &str, lod: Lod, draw: impl FnOnce(&mut Form, bool)) -> Arc<Made> {
     static CACHE: Cache = LazyLock::new(Default::default);
     let near = lod == Lod::Near;
     let mut list = CACHE.lock().unwrap();

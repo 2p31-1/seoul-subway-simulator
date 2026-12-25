@@ -1,6 +1,6 @@
 //! 땅 위로 드러난 굴을 찾는다. 굴 천장을 4 m마다 좌우와 가운데의 땅 높이와 견주고,
 //! 땅보다 높으면 굴 덮개(`tunnel_cover`)가 그 위를 가리는지 본다. 굴 안의 레일을 땅이
-//! 덮는 곳도 찾는다.
+//! 덮는 곳도 찾는다. 굴 어귀 앞 `FRONT`까지의 열린 선로도 같은 눈으로 본다.
 use super::{Built, Runs, land, lines};
 use seoul_port::material::Surfaces;
 use seoul_port::scene::geometry::Batch;
@@ -11,6 +11,10 @@ use seoul_port::scene::way::{gap_at, is_tube, proportions, side_roads};
 use std::collections::HashSet;
 
 const STEP: f64 = 4.;
+/// 어귀 앞에서 흙이 흘러내려 레일을 덮는지 보는 거리.
+const FRONT: f64 = 120.;
+/// 산과 언덕을 지나는 굴이 있는 노선. 시험은 이 모두를 본다.
+const HILLS: [&str; 12] = ["K1", "Kd", "Kc", "Kf", "KfG", "Kh", "Ki", "K3", "K4", "K7", "Ke", "K2"];
 
 #[derive(Debug, Default)]
 struct Found {
@@ -20,22 +24,41 @@ struct Found {
     mountain: f64,
     exposed: f64,
     buried: f64,
+    /// 어귀 앞의 열린 선로를 땅이 덮는 길이.
+    front: f64,
 }
 
 // 백운(네 선로 굴), 녹천, 분당선의 중랑천과 한강 밑.
 #[test]
 fn bores_are_covered_outside_and_free_of_earth_inside() {
     let kit = Surfaces::open();
-    let mut seen = HashSet::new();
+    let mut seen = [HashSet::new(), HashSet::new()];
     let mut sum = Found::default();
-    for key in lines(&["K1", "Kd"]) {
-        let (c, land) = land(&key, 1.);
+    let runs = lines(&HILLS).into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]);
+    for (key, dir) in runs {
+        let (c, land) = land(&key, dir);
+        let seen = &mut seen[usize::from(dir < 0.)];
         let dim = proportions(&c);
         let mouths: Vec<f64> = c.track.zones.windows(2).filter(|z| z[0][1] != z[1][1]).map(|z| z[1][0]).collect();
         let (mut out, mut runs) = (Found::default(), Runs::default());
         let mut section: Option<(f64, Built)> = None;
         for d in (0..).map(|i| f64::from(i) * STEP).take_while(|d| *d < c.length) {
             if !c.tunnel(d) {
+                if mouths.iter().any(|m| (m - d).abs() < FRONT) {
+                    let (p, sign) = (c.frame(d), c.layout_sign(d));
+                    let roads = [0., gap_at(&c, d)].into_iter().chain(side_roads(&c, d));
+                    let high = roads.flat_map(|o| [-1.3, 0., 1.3].map(|q| o + q)).filter_map(|q| {
+                        let (x, z) = (p.x - p.dz * q * sign, p.z + p.dx * q * sign);
+                        let ground = land.ground(x, z) - p.y;
+                        // 열차 자리(7.32 m)보다 높은 땅은 지붕 위의 흙이다(한양대). 흘러내린 비탈이라면
+                        // 어딘가에서 그 밑을 지난다.
+                        ((0.1..7.32).contains(&ground) && !land.surface.open(x, z)).then_some(ground)
+                    });
+                    if let Some(high) = high.reduce(f64::max) {
+                        out.front += STEP;
+                        runs.note("front", d, high, STEP * 2.);
+                    }
+                }
                 continue;
             }
             let (p, sign, tube) = (c.frame(d), c.layout_sign(d), is_tube(&c, d));
@@ -103,19 +126,20 @@ fn bores_are_covered_outside_and_free_of_earth_inside() {
             out.exposed += STEP;
             runs.note("exposed", d, over, STEP * 2.);
         }
-        println!("{key} {out:.1?}");
-        runs.print(&key, &c, STEP);
+        println!("{key} {dir} {out:.1?}");
+        runs.list(&key, &c, STEP);
         for (sum, one) in [
             (&mut sum.above, out.above),
             (&mut sum.covered, out.covered),
             (&mut sum.mountain, out.mountain),
             (&mut sum.exposed, out.exposed),
             (&mut sum.buried, out.buried),
+            (&mut sum.front, out.front),
         ] {
             *sum += one;
         }
     }
     println!("{sum:.1?}");
-    assert_eq!((sum.exposed, sum.buried), (0., 0.));
+    assert_eq!((sum.exposed, sum.buried, sum.front), (0., 0., 0.));
     assert!(std::env::var_os("PLACES").is_some() || sum.covered > 1000.);
 }

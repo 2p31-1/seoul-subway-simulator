@@ -7,6 +7,7 @@
 mod bores;
 mod clearance;
 mod cuts;
+mod exits;
 mod grades;
 mod gallery;
 mod junctions;
@@ -14,7 +15,10 @@ mod levels;
 mod pits;
 mod masts;
 mod sidetracks;
+mod street_props;
+mod twice;
 mod structures;
+mod track_props;
 mod traffic;
 
 use seoul_port::course::Course;

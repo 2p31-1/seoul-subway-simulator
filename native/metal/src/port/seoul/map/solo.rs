@@ -59,6 +59,25 @@ fn seongsu(c: &Course, d: f64) -> [f64; 2] {
 fn seongsu_level(c: &Course, d: f64) -> Option<[f64; 2]> {
     Some([c.place(d, 0., 0.).y.min(c.frame(c.nearest(d).d).y); 2])
 }
+/// 성수의 네 선로는 뚝섬 쪽으로 149 m까지 한 높이다. 지선이 거기서 내려가기 시작하므로 본선도
+/// 거기서 오른다. 본선이 먼저 오르면 지선의 레일이 본선을 따라 떠오른다. 자리는 추정이다.
+const SEONGSU_LEVEL: f64 = 149.;
+pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
+    if key != "K2" {
+        return;
+    }
+    for (i, &(name, d)) in stops.iter().enumerate() {
+        // 순환선은 성수에서 시작하면 두 번 선다. 뚝섬이 이어지는 쪽에만 적는다.
+        let west = i.checked_add_signed(-dir as isize).and_then(|k| stops.get(k));
+        if name != "성수" || west.is_none_or(|s| s.0 != "뚝섬") {
+            continue;
+        }
+        if let Some(level) = profile.iter().find(|p| p[0] == d).map(|p| p[1]) {
+            profile.push([d - dir * SEONGSU_LEVEL, level, 0.]);
+        }
+    }
+    profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+}
 /// 신도림의 정차점에서 문래 쪽으로 간 거리.
 fn past_sindorim(c: &Course, d: f64) -> f64 {
     let st = c.stations.iter().find(|s| s.stop.name == "신도림").expect("no Sindorim");
@@ -125,8 +144,10 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         "K7" => mix(own, mapped, off_bridge(c, d)),
         // 당산철교는 상판 하나에 두 선로가 나란하다. OSM에서는 곧은 데가 3.70~3.78 m, 굽은 데를
         // 지나 4.04~4.15 m이고, 굽기 시작하는 100 m에서만 두 선의 점이 어긋나 6.4 m까지 벌어진다.
-        // 잠실철교는 4.2~4.7 m로 고르므로 그대로 쓴다.
         "K2" if c.frame(d).x < 0. => mix(own, mapped, off_bridge(c, d)),
+        // 잠실철교는 4.2 m에서 4.6 m까지 고르게 벌어지다가 잠실나루 쪽 끝 90 m에서만 3.3 m로 준다.
+        // 거더를 한 간격으로 지으므로 가운데 값으로 고르게 둔다. 끝에서 좁아지는 것은 그린 이의 오차로 본다(추정).
+        "K2" => mix(4.4, mapped, off_bridge(c, d)),
         _ => mapped,
     }
 }

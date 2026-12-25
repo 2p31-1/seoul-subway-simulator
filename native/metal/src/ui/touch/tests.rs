@@ -955,3 +955,106 @@ fn an_order_can_be_answered_by_the_thumb() {
     hud.update(&j, &t, &scene, 0.);
     assert!(hud.spots().iter().all(|s| s.part != Part::Answer));
 }
+
+/// The times stay inside the screen and clear of everything else, and say
+/// what matters at the time.
+#[test]
+fn the_timetable_is_written_below_the_next_stop() {
+    use super::{reading::Punctual, trip::Timing};
+    let (j, mut t, mut scene) = example();
+    scene.times = true;
+    (t.phase, t.speed) = (Phase::Driving, 20.);
+    let next = j.stations[t.target].name.clone();
+    let stop = Timing { station: next.clone(), stops: true, arrive: Some(43400.), dwell: Some(30.), close: Some(43425.), depart: Some(43430.), late: Some(72.), estimated: false };
+    let words = |t: &Trip| super::reading::read(&j, t, &scene).times.unwrap();
+    t.timing = Some(stop.clone());
+    let w = words(&t);
+    assert_eq!(w.first, [("도착", "12:03:20".to_string())]);
+    assert_eq!(w.second, [("정차", "30초".to_string()), ("문 닫기", "12:03:45".to_string()), ("출발", "12:03:50".to_string())]);
+    assert_eq!(w.late, Some(("1분 12초 늦음".to_string(), Punctual::Late)));
+    t.timing = Some(Timing { station: "가온".to_string(), stops: false, late: Some(-8.), estimated: true, ..stop.clone() });
+    let w = words(&t);
+    assert_eq!(w.first, [("", "추정".to_string()), ("통과", "가온".to_string()), ("", "12:03:20".to_string())]);
+    assert_eq!((w.second.len(), w.late), (0, Some(("8초 이름".to_string(), Punctual::Early))));
+    scene.times = false;
+    assert!(super::reading::read(&j, &t, &scene).times.is_none());
+    scene.times = true;
+    for timing in [t.timing.clone().unwrap(), stop.clone(), Timing { station: "디지털미디어시티".to_string(), late: Some(0.3), ..stop }] {
+        t.timing = Some(timing);
+        for (w, h) in [(320., 568.), (393., 852.), (667., 375.), (852., 393.), (820., 1180.)] {
+            for (lefty, fps) in [(false, false), (true, true)] {
+                (scene.lefty, scene.fps) = (lefty, fps.then(|| "60 FPS".to_string()));
+                let mut areas = |times| -> Vec<Area> {
+                    scene.times = times;
+                    let mut hud = TouchHud::new(Screen::new(w, h, 2., [0.; 4]), 0.);
+                    hud.update(&j, &t, &scene, 0.);
+                    hud.frame.draws.iter().filter_map(|d| d.line()).collect()
+                };
+                let (others, all) = (areas(false), areas(true));
+                let name = format!("{w}x{h} {lefty}");
+                assert!(all.len() > others.len() + 2, "{name}");
+                for (i, a) in all.iter().enumerate().filter(|(_, a)| !others.contains(a)) {
+                    assert!(a.x >= 0. && a.x + a.w <= w && a.y + a.h <= h, "{name}: {a:?}");
+                    for b in all.iter().enumerate().filter(|b| b.0 != i).map(|b| b.1) {
+                        let apart = a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 3. || b.y + b.h <= a.y + 3.;
+                        assert!(apart, "{name}: {a:?} {b:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The radio opens a small list beside its button, whose choices are sent and
+/// close it.
+#[test]
+fn the_control_room_is_asked_from_a_small_list() {
+    use super::trip::{Mode, Talk, Topic};
+    let (j, mut t, mut scene) = example();
+    t.mode = Mode::Drive;
+    let mut hud = TouchHud::new(Screen::new(393., 852., 2., [0.; 4]), 0.);
+    hud.update(&j, &t, &scene, 0.);
+    assert!(!hud.spots().iter().any(|s| s.part == Part::Toggle(Sheet::Radio)));
+    let ask = ["앞 열차 위치", "신호 정지 까닭", "대피 여부", "제한속도 까닭", "다음 역 선로", "통과 승인 요청"];
+    let tell = ["정위치 벗어남", "출입문 고장", "승객 구호", "선로 이상"];
+    let topic = |(i, l): (usize, &&str)| Topic { id: i as u8, label: l.to_string(), report: i >= 6 };
+    let topics = ask.iter().chain(&tell).enumerate().map(topic).collect();
+    t.talk = Some(Talk { busy: false, topics });
+    for (w, h) in [(320., 568.), (393., 852.), (568., 320.), (667., 375.), (852., 393.), (820., 1180.)] {
+        for lefty in [false, true] {
+            scene.lefty = lefty;
+            let name = format!("{w}x{h} {lefty}");
+            let mut hud = TouchHud::new(Screen::new(w, h, 2., [0.; 4]), 0.);
+            hud.update(&j, &t, &scene, 0.);
+            hud.tap(Part::Toggle(Sheet::Radio), 10.);
+            hud.update(&j, &t, &scene, 20.);
+            let find = |hud: &TouchHud, part| hud.spots().iter().find(|s| s.part == part).cloned();
+            let button = find(&hud, Part::Toggle(Sheet::Radio)).unwrap().area;
+            let sheet = hud.spots().iter().find(|s| s.part == Part::Panel).unwrap().area;
+            assert!(!sheet.meets(button), "{name}: {sheet:?} {button:?}");
+            println!("{name}: 화면의 {:.0}%", sheet.w * sheet.h / w / h * 100.);
+            for i in 0..6 {
+                let a = find(&hud, Part::Topic(i)).unwrap().area;
+                assert!(a.h >= 40. && a.w >= 80. && a.x >= sheet.x && a.x + a.w <= sheet.x + sheet.w && a.y >= sheet.y && a.y + a.h <= sheet.y + sheet.h, "{name}: {a:?} {sheet:?}");
+            }
+            for l in hud.frame.draws.iter().filter_map(|d| d.line()).filter(|l| sheet.contains(l.x + l.w / 2., l.y + l.h / 2.)) {
+                assert!(l.x >= sheet.x && l.x + l.w <= sheet.x + sheet.w, "{name}: {l:?}");
+            }
+            assert!(find(&hud, Part::Topic(6)).is_none());
+            hud.tap(Part::TopicPage, 30.);
+            hud.update(&j, &t, &scene, 40.);
+            assert!(find(&hud, Part::Topic(6)).is_some() && find(&hud, Part::Topic(0)).is_none());
+            hud.commands.clear();
+            hud.tap(Part::Topic(7), 50.);
+            assert_eq!((hud.commands.as_slice(), hud.sheet()), (&[Command::Tap(Part::Topic(7))][..], None));
+        }
+    }
+    t.talk.as_mut().unwrap().busy = true;
+    let mut hud = TouchHud::new(Screen::new(393., 852., 2., [0.; 4]), 0.);
+    hud.tap(Part::Toggle(Sheet::Radio), 10.);
+    hud.update(&j, &t, &scene, 20.);
+    assert!(hud.spots().iter().filter(|s| matches!(s.part, Part::Topic(_))).all(|s| !s.enabled));
+    t.talk = None;
+    hud.update(&j, &t, &scene, 30.);
+    assert_eq!(hud.sheet(), None);
+}

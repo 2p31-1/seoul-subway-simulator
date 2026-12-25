@@ -828,6 +828,24 @@ fn caution_plate(c: &Pen, w: f64, h: f64) {
         c.fill_text(text, x, y, wide);
     }
 }
+/// White plate on the railing at the end of a platform (Oksu #655). Only the
+/// red title can be read there. The two lines below it are made up.
+#[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+fn no_entry(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#f4f4f1"));
+    c.fill_rect(0., 0., w, h);
+    c.set_text_align(Align::Center);
+    c.set_text_baseline(Baseline::Middle);
+    for (color, weight, size, text, y) in [
+        ("#c3262b", 800, 68., "출입금지", 92.),
+        ("#2b2c2e", 600, 25., "관계자 외 출입을 금합니다", 178.),
+        ("#2b2c2e", 600, 25., "선로에 들어가지 마세요", 220.),
+    ] {
+        c.set_fill_style(css(color));
+        c.set_font(Font::new(station_font(false, text), weight, size));
+        c.fill_text(text, w / 2., y, w - 36.);
+    }
+}
 /// Red plates over the emergency telephones (Nokcheon #29600, Sosa #274).
 fn phone_plate(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#cf2c3c"));
@@ -1384,6 +1402,8 @@ pub const FINISH_KEYS: &[Mat] = &[
     #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("hydrant-name"),
     #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("no-entry"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("exit-lamp"),
     #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("guide-lamp"),
@@ -1631,6 +1651,8 @@ pub fn finish_materials(kit: &Surfaces) {
         kit.sign("locker", &Arc::new(canvas_map(128., 416., locker)), 0.74);
         #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
         kit.sign("hydrant-name", &Arc::new(canvas_map(64., 208., hydrant_name)), 0.74);
+        #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+        kit.sign("no-entry", &Arc::new(canvas_map(360., 280., no_entry)), 0.74);
         #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
         kit.sign("exit-lamp", &Arc::new(canvas_map(160., 88., exit_lamp)), 1.5);
         #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
