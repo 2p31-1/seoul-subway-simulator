@@ -991,6 +991,10 @@ pub fn steps_reach(e: &Entrance, steps: f64) -> f64 {
     js::max(0.35, js::min(1.1, room - tread * (steps - 1.))) + tread * (steps - 1.)
 }
 pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> bool {
+    // 43686, 43698, 43704.
+    if super::ka_survey::own(e) {
+        return false;
+    }
     let [left, right, ahead, _] = e.apron;
     let front = -e.length / 2.;
     let mut v = front + 0.45;

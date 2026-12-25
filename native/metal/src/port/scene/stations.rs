@@ -106,6 +106,7 @@ pub mod wide_hall;
 pub mod ansan_line;
 pub mod arex;
 pub mod arex_city_sites;
+pub mod ka_survey;
 pub mod arex_cheongna;
 pub mod arex_geomam;
 pub mod arex_gyeyang;

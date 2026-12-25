@@ -21,6 +21,8 @@ const CLEAR: u32 = 0xc3d0d0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Hood {
+    /// Exits 3 to 5 of Magongnaru, see ka_survey.rs.
+    Garden,
     /// Exits of Gaepo-dong and Daemosan, see ksb_bundang.rs.
     Gaepo,
     /// Exits of the Suin-Bundang Line, see ksb_survey.rs.
@@ -64,6 +66,9 @@ pub enum Hood {
 }
 /// Roofs that replace the kit of the exit.
 pub fn own_hood(e: &Entrance) -> Option<Hood> {
+    if super::ka_survey::own(e) {
+        return Some(Hood::Garden);
+    }
     if super::ksb_bundang::own(e) {
         return Some(Hood::Gaepo);
     }
@@ -368,6 +373,7 @@ fn walls(e: &Entrance, s: &Site, stone: u32) {
 
 pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
     match kind {
+        Hood::Garden => super::ka_survey::hood(b, e, s),
         Hood::Gaepo => super::ksb_bundang::hood(b, e, s),
         Hood::SuinBundang => super::ksb_survey::hood(b, e, s),
         Hood::GlassBox => super::k9_end::hood(b, e, s),
