@@ -156,7 +156,7 @@ pub fn cheonggye_water() -> Geometry {
         }
         if i > 0 {
             let k = 2 * i as u32;
-            geometry.indices.extend([k - 2, k, k - 1, k - 1, k, k + 1]);
+            geometry.indices.extend([k - 2, k - 1, k, k - 1, k + 1, k]);
         }
     }
     geometry.compute_vertex_normals().bound()
