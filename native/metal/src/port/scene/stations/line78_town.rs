@@ -19,9 +19,9 @@ use crate::scene::seoul_landmarks::pavement;
 use crate::scene::street_finish::street_materials;
 
 const SIDES: [f64; 2] = [-1., 1.];
-/// Children's Grand Park: teal tiles, painted rafters, pale edge.
-const TEAL: [u32; 3] = [0x3f7d83, 0x2f6a5a, 0x7f8f86];
-const SLATE: [u32; 3] = [0x3d4246, 0x3c6b55, 0x6b6f70];
+/// Children's Grand Park: rows of teal tiles, painted rafters, edge, hips.
+const TEAL: [u32; 5] = [0x35666b, 0x274d52, 0x2c5a4c, 0x5f7470, 0xa9a596];
+const SLATE: [u32; 5] = [0x474c50, 0x34383b, 0x35604c, 0x5d6162, 0x6a6d6e];
 const RED: u32 = 0x7d3029;
 const MAROON: u32 = 0x4d2826;
 
@@ -102,7 +102,7 @@ pub fn line78_landmarks(b: &Batch, land: &dyn Land, tile: (i32, i32), mode: Ligh
         campus_gate(&pen(CAMPUS.0, CAMPUS.1));
     }
     if here(PARK.0, PARK.1) {
-        ground(b, land, &FORECOURT, [0xd79a7c, 0xc98d72]);
+        ground(b, land, &FORECOURT, [0xbda2ae, 0x958f96]);
     }
 }
 
@@ -299,7 +299,7 @@ fn park_gate(d: &Pen, _: &[Spot]) {
         s.block([0., v, w, 0.34], deck - 0.85, deck - 0.15, 0x2f6f66);
         for i in js::range(0., 15.) {
             let u = (i + 0.5) / 15. * w - w / 2.;
-            s.block([u, v, 0.55, 0.38], deck - 0.72, deck - 0.3, [0xa84a36, 0x2f5a8c, 0xc59a45][i as usize % 3]);
+            s.block([u, v, 0.55, 0.38], deck - 0.72, deck - 0.3, [0x9a5040, 0x3a5c80, 0xa58a50][i as usize % 3]);
         }
         // Rail round the balcony with a row of pale panels.
         let out = v + k * 1.5;
@@ -330,8 +330,72 @@ fn park_gate(d: &Pen, _: &[Spot]) {
     s.block([0., 0., w - 0.4, l - 0.5], deck + 0.1, eave - 0.2, 0xb08945);
     // Board under the eaves, without its letters.
     s.block([0., l / 2. + 0.5, 3.2, 0.16], eave - 1.25, eave - 0.25, 0x23211f);
-    s.hip_in(0., [16.4, 8.3], eave, 3.9, 1., TEAL);
-    ridge(&s, 7.7, eave + 3.7, 0xb9b39f, 0x2f6d72);
+    roof(&s, [17.2, 8.6], 9., eave, 3.9, 1.7, TEAL);
+    ridge(&s, 9., eave + 3.7, 0xb9b39f, 0x2f5d62);
+}
+/// A hipped roof whose eaves rise in one long curve towards the corners, with
+/// rows of tiles down the slopes and a raised line along each hip.
+fn roof<A: Fn(f64, f64) -> Spot>(
+    s: &Site<A>,
+    [half_u, half_v]: [f64; 2],
+    ridge: f64,
+    eave: f64,
+    rise: f64,
+    lift: f64,
+    [tiles, shade, rafters, edge, hip]: [u32; 5],
+) {
+    let (n, m) = (64., 12.);
+    let b = s.d.b;
+    let height = |u: f64, v: f64| {
+        let (a, c) = (js::abs(u) / half_u, js::abs(v) / half_v);
+        let t = js::max(0., js::min(1., js::min((half_u - js::abs(u)) / (half_u - ridge), 1. - c)));
+        eave + rise * js::pow(t, 1.35) + lift * js::pow(a, 3.) * js::pow(c, 2.)
+    };
+    let place = |i: f64, j: f64| (half_u * (2. * i / n - 1.), half_v * (2. * j / m - 1.));
+    let at = |u: f64, v: f64, y: f64| s.d.at((s.at)(u, v), y);
+    let top = |i: f64, j: f64| {
+        let (u, v) = place(i, j);
+        at(u, v, height(u, v))
+    };
+    // The rafters follow the curve of the eaves and meet the walls below them.
+    let under = |i: f64, j: f64| {
+        let (u, v) = place(i, j);
+        at(u, v, js::min(eave + 0.2, height(u, v)) - 0.34 + js::max(0., height(u, v) - eave) * 0.3)
+    };
+    for i in js::range(0., n) {
+        for j in js::range(0., m) {
+            // On the end slopes the rows run the other way.
+            let (u, v) = place(i + 0.5, j + 0.5);
+            let end = (half_u - js::abs(u)) / (half_u - ridge) < 1. - js::abs(v) / half_v;
+            let row = if end { j } else { i };
+            let tone = if row % 2. == 0. { tiles } else { shade };
+            b.quad(Mat::BASE, top(i, j), top(i + 1., j), top(i + 1., j + 1.), top(i, j + 1.), tone, 2.);
+            if !(9. ..n - 9.).contains(&i) || !(2. ..m - 2.).contains(&j) {
+                b.quad(Mat::PAINT, under(i, j), under(i + 1., j), under(i + 1., j + 1.), under(i, j + 1.), rafters, 1.);
+            }
+        }
+    }
+    for j in [0., m] {
+        for i in js::range(0., n) {
+            b.quad(Mat::PAINT, top(i, j), top(i + 1., j), under(i + 1., j), under(i, j), edge, 1.);
+        }
+    }
+    for i in [0., n] {
+        for j in js::range(0., m) {
+            b.quad(Mat::PAINT, top(i, j), top(i, j + 1.), under(i, j + 1.), under(i, j), edge, 1.);
+        }
+    }
+    for k in SIDES {
+        for e in SIDES {
+            let point = |f: f64| {
+                let (u, v) = (k * (ridge + (half_u - ridge) * f), e * half_v * f);
+                at(u, v, height(u, v) + 0.12)
+            };
+            for i in js::range(0., 10.) {
+                b.rod(Mat::PAINT, point(i / 10.), point((i + 1.) / 10.), 0.2, hip, 0.);
+            }
+        }
+    }
 }
 /// A plastered ridge with an ornament at both ends.
 fn ridge<A: Fn(f64, f64) -> Spot>(s: &Site<A>, half: f64, y: f64, plaster: u32, tip: u32) {
@@ -360,7 +424,7 @@ fn campus_gate(d: &Pen) {
         s.block([0., v, 14.8, 0.5], 6.3, 7.5, 0x3f7352);
         for u in [-6.8, -3.1, 3.1, 6.8] {
             for k in SIDES {
-                for (j, tone) in [0xb4513a, 0x2f5f9a, 0xd0a246].into_iter().enumerate() {
+                for (j, tone) in [0x9c5442, 0x3d5f82, 0xa98f55].into_iter().enumerate() {
                     let u = u + k * (0.45 + 0.3 * j as f64);
                     s.block([u, v, 0.26, 0.54], 6.4, 7.4, tone);
                     s.block([u, v, 0.26, 0.46], 5.08, 5.62, tone);
@@ -378,8 +442,8 @@ fn campus_gate(d: &Pen) {
         s.block([k * 2.85, -1.4, 0.12, 2.4], 0.1, 4.6, 0x46302c);
     }
     s.block([0., 3.3, 4.6, 0.18], 5.7, 6.75, 0x54211d);
-    s.hip_in(0., [10.8, 5.7], eave, 3.2, 1., SLATE);
-    ridge(&s, 4.8, eave + 3., 0x777a7b, 0x33383b);
+    roof(&s, [11.6, 6.4], 5.7, eave, 3.2, 1.5, SLATE);
+    ridge(&s, 5.7, eave + 3., 0x777a7b, 0x33383b);
     for k in SIDES {
         // Lodges behind a stone foot, joined to the wall of the grounds.
         let u = k * 10.;
