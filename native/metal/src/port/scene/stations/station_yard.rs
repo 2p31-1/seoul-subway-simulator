@@ -518,7 +518,14 @@ impl Yard<'_> {
             matrix.make_rotation_y(rng.next() * PI);
             matrix.scale(v3(wide, tall, wide));
             matrix.set_position(p.x, p.y, p.z);
-            let tone = if rng.next() < 0.16 { 0x9a6a45 } else { 0x7d9a5a };
+            let tone = if rng.next() < 0.16 {
+                0x9a6a45
+            } else if crate::material::WEB_LOOK {
+                0x7d9a5a
+            } else {
+                // Bluish enough to count as evergreen (`season.rs`).
+                0x748e7a
+            };
             b.add(&CROWNS[2], FOLIAGE, &matrix, tint(tone, 0.55 + rng.next() * 0.35));
         }
         let trees = js::round((t1 - t0) / 7.);
