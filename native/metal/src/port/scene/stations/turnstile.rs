@@ -40,9 +40,9 @@ pub fn front_of(id: &str, korail: bool) -> Front {
     }
     Front::Cards(match id {
         "P143" | "P144" | "P145" => &[Amber],
-        "114" | "P150" => &[Red],
+        "114" | "P146" | "P150" => &[Red],
         "137" => &[Green, White, Green],
-        "115" | "119" | "121" => &[White],
+        "115" | "119" | "121" | "148" => &[White],
         "P148" => &[Green, Red, White, Red, Amber, Red],
         // 41831, 30902, 30884, 30864, 31113, 31099.
         _ => &[Black],
