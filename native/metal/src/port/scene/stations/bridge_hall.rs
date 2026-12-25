@@ -10,7 +10,7 @@ use crate::scene::concourse::{Dress, Flight, Hall, ROOM, keep_hall};
 use crate::scene::geometry::{Batch, P};
 use crate::scene::nine_station::NINE_FINISH;
 use crate::scene::open_station::{Apron, well_centre};
-use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse};
+use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse, stairs_back, stairs_way};
 use crate::scene::platform_finish::{Finish, Wall};
 use crate::scene::turnout::platform_access;
 use std::sync::Arc;
@@ -36,7 +36,7 @@ fn built(c: &Course, st: &Platform) -> bool {
         // its own at Daegok and Neunggok.
         "Ki" => matches!(id, "S07" | "S08" | "S09" | "S10" | "S11" | "S12"),
         "K4" | "K4S" => matches!(id, "445" | "453" | "456"),
-        line if line.starts_with("Kf") => matches!(id, "P126" | "P122" | "P140" | "K117" | "K118"),
+        line if line.starts_with("Kf") => matches!(id, "P126" | "P140" | "K117" | "K118") || WEB_LOOK && id == "P122",
         line if line.starts_with("Kd") => matches!(id, "K255" | "K258"),
         _ => false,
     }
@@ -201,7 +201,9 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let inset = if arcade { 0.75 } else { 0.3 };
     let left = js::min_of(platforms.iter().map(|p| p[0])) - more + inset;
     let right = js::max_of(platforms.iter().map(|p| p[1])) + more - inset;
-    let mut hall = end_hall(access + 6.82, 1., 27., left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), if wells.is_some() { 2.1 } else { 2.3 })?;
+    let way = stairs_way(c, st);
+    let length = if stairs_back(st) { BACK_HALL } else { 27. };
+    let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), if wells.is_some() { 2.1 } else { 2.3 })?;
     // The storey around it has a row of windows along the street.
     if (closed || two && id != "212") && hall.right - hall.left > 17. && !super::k4_dongjak::walled(code, id) {
         hall.windows = Some([[hall.a + 1.2, hall.z - 1.2]; 2]);
@@ -210,10 +212,19 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     hall.cut = depth > -5.2 && depth < -1.7;
     Some(hall)
 }
+/// Length of the hall of Sinnae. A road runs under the platforms 20 m from the foot
+/// of its stairs.
+const BACK_HALL: f64 = 17.;
 /// From end to end of the storey that such a hall takes on Line 1. The way is
 /// drawn before the hall is planned, and the columns of the bridge have to stay
 /// clear of the room.
 pub fn under_hall_reach(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    if stairs_back(st) {
+        let way = stairs_way(c, st);
+        let at = platform_access(c, st) + way * 6.82;
+        let to = at + way * BACK_HALL;
+        return Some([js::min(at, to), js::max(at, to)]);
+    }
     let open = !matches!(&*st.stop.code, "P139" | "K113") && below_concourse(st) && st.platform_depth? >= -8.;
     (open && c.line.code.starts_with("K1")).then_some([st.d + 6.82, st.d + 33.82])
 }
@@ -249,11 +260,20 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
         for x in [l, (l + r) / 2., r] {
             let d = from + (to - from) * t;
             let p = c.place(d, x * c.layout_sign(d), hall.y);
-            deepest = js::max(deepest, p.y - ground(p.x, p.z));
+            let over = if stairs_back(st) {
+                // This hall runs the other way.
+                let q = hall.place(c, d, x, hall.y);
+                q.y - ground(q.x, q.z)
+            } else {
+                p.y - ground(p.x, p.z)
+            };
+            deepest = js::max(deepest, over);
         }
     }
     // Over a valley or a sunken road it would be a wall of its own.
-    if !(deepest > 0.06 && deepest < 3.6) {
+    // The hall of Sinnae is the storey above the street.
+    let most = if stairs_back(st) { 5. } else { 3.6 };
+    if !(deepest > 0.06 && deepest < most) {
         return;
     }
     let h = deepest + 0.35;
