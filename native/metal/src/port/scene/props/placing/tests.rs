@@ -16,7 +16,7 @@ fn exit(name: &str) -> Vector3 {
 
 #[test]
 fn only_the_chosen_stations_are_dressed() {
-    for s in &SITES {
+    for s in listed() {
         assert!(covered(exit(s.station)), "{}", s.station);
     }
     assert!(!covered(v3(0., 0., 0.)));
@@ -36,14 +36,17 @@ fn heaps_leave_the_tactile_strip_and_the_road_free() {
                 lamp_at: 15., crossing_at: f64::INFINITY, blocked: &|_, _| false, clear: &|_, _| open,
             });
             let m = b.finish();
+            // Lids lie behind the strip and have a test of their own.
+            let lids = points(&m).iter().filter(|p| (p.x - start.x) * sign - 6. >= 1.75).count();
+            let heap = lids < points(&m).len();
             assert!(open && i % 6 != 5 || m.draws.is_empty());
-            heaps += usize::from(!m.draws.is_empty());
+            heaps += usize::from(heap);
             for d in &m.draws {
                 let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
                 for (i, v) in d.instances.iter().flat_map(|i| shape.vertices.iter().map(move |v| (i, v))) {
                     let axis = |k: usize| (0..3).map(|c| f64::from(i.columns[c][k]) * f64::from(v.position[c])).sum::<f64>() + f64::from(i.columns[3][k]);
                     let q = (axis(0) - start.x) * sign - 6.;
-                    assert!(q > 0.1 && q < 1.475, "{q}");
+                    assert!(q > 0.1 && q < 1.475 || (1.75..2.66).contains(&q), "{q}");
                     assert!(axis(1) > start.y + PAVING_FLOOR);
                 }
             }
@@ -286,7 +289,7 @@ fn korail_platforms_carry_what_the_table_says() {
 fn local_things_fit_the_room_they_ask_for() {
     let mut stations = std::collections::BTreeSet::new();
     local::each(|station, half, draw| {
-        assert!(SITES.iter().any(|s| s.station == station) && stations.insert(station), "{station}");
+        assert!(listed().any(|s| s.station == station) && stations.insert(station), "{station}");
         for seed in 0..24 {
             for lod in [Lod::Near, Lod::Mid] {
                 let b = batch();

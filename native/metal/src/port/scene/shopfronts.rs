@@ -179,7 +179,7 @@ fn schemes(kind: ShopKind) -> &'static [[u32; 3]] {
         ShopKind::Retail => &[[0x354957, PAPER, 0x6a9eaa], [0xf1ebe4, INK, 0xb3433b], [0x712935, PAPER, 0xbe6658]],
     }
 }
-fn palette(s: &Front) -> [u32; 3] {
+pub(crate) fn palette(s: &Front) -> [u32; 3] {
     let list = schemes(s.kind);
     list[(s.seed % list.len() as f64) as usize]
 }

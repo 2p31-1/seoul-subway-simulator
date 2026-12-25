@@ -121,7 +121,7 @@ pub(crate) fn guide(b: &Batch, q: f64, lo: f64, hi: f64, at: At<'_>) {
     const TILE: f64 = 0.3;
     const REACH: f64 = 9.;
     let parts = js::ceil((hi - lo) / REACH);
-    for i in js::range_to(0., parts) {
+    for i in js::range(0., parts) {
         let (a, z) = (lo + i * REACH, js::min(hi, lo + (i + 1.) * REACH));
         let (middle, count) = ((a + z) * 0.5, js::floor((z - a) / TILE));
         if count < 1. || !covered(at(middle, q, 0.)) {
@@ -131,7 +131,7 @@ pub(crate) fn guide(b: &Batch, q: f64, lo: f64, hi: f64, at: At<'_>) {
         add_detail(b, at(middle, q, 0.148), "Guide tiles", |b, lod| {
             if lod == Lod::Near {
                 laid(b, &pose, |f| {
-                    for k in js::range_to(0., count) {
+                    for k in js::range(0., count) {
                         f.pad(Mat::RIBS, 0., 0., (k - (count - 1.) * 0.5) * TILE, 0.27, TILE, 0xffffff);
                     }
                 });

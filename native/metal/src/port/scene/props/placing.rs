@@ -5,17 +5,24 @@
 use super::alley::{self, Alley};
 use super::{Batch, Lod, Vector3, add_detail, v3};
 use crate::js;
-use crate::scene::subway_entrances::{at_entrance, entrances};
-use std::sync::LazyLock;
+use crate::scene::subway_entrances::at_entrance;
+#[cfg(test)]
+use crate::scene::subway_entrances::entrances;
 
+mod channel;
 mod foot;
 mod kerb;
 mod local;
 pub(crate) mod platform;
 mod pole;
 mod shop;
+mod sites;
+mod sites_more;
 mod surface;
 mod track;
+#[cfg(test)]
+use sites::listed;
+use sites::nearest as site;
 pub(crate) use foot::foot;
 pub(crate) use kerb::{along, crossing};
 pub(crate) use pole::{board, dress, jacket};
@@ -38,35 +45,9 @@ struct Site {
 const fn site_of(station: &'static str, cables: f64, refuse: f64, bins: f64, posts: f64) -> Site {
     Site { station, cables, refuse, bins, posts }
 }
-static SITES: [Site; 10] = [
-    site_of("한양대", 0.7, 0.8, 0.15, 1.),
-    site_of("용산", 0.6, 0.6, 0.4, 1.3),
-    // Walls and hedges of apartments. Wheeled bins at the market.
-    site_of("이촌", 0.4, 0.3, 0.5, 0.3),
-    // Restaurant lanes with tangled lines.
-    site_of("왕십리", 1.3, 1., 0.15, 1.3),
-    site_of("청량리", 1., 1., 0.15, 1.),
-    // Ironworks, not restaurants.
-    site_of("신도림", 1.2, 0.3, 0., 0.8),
-    site_of("상봉", 1.3, 1., 0.15, 0.6),
-    // No photographs of the lanes. As at Sangbong, a little less.
-    site_of("망우", 1.2, 0.8, 0.15, 0.6),
-    site_of("중랑", 1.1, 0.9, 0.15, 1.),
-    // Pajeon lane.
-    site_of("회기", 1.4, 1.5, 0.4, 0.4),
-];
 /// How far from an exit.
 const REACH: f64 = 350.;
 
-/// The station with the nearest exit, if the props are laid out around here.
-fn site(p: Vector3) -> Option<&'static Site> {
-    static EXITS: LazyLock<Vec<([f64; 2], &Site)>> = LazyLock::new(|| {
-        entrances().filter_map(|e| Some(([e.x, e.z], SITES.iter().find(|s| s.station == e.station)?))).collect()
-    });
-    let far = |[x, z]: [f64; 2]| js::hypot(&[p.x - x, p.z - z]);
-    let near = EXITS.iter().map(|(at, site)| (far(*at), *site)).filter(|(d, _)| *d < REACH);
-    near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, site)| site)
-}
 fn covered(p: Vector3) -> bool {
     site(p).is_some()
 }
