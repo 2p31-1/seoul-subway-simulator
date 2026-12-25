@@ -43,6 +43,7 @@ fn side_tracks_lie_on_the_ground_and_join() {
             // The level of the rails at each end of a track, by its place.
             let mut ends: HashMap<[i64; 2], Vec<f64>> = HashMap::new();
             for cell in cells {
+                let over = land.over_roads(cell);
                 let b = Batch::new(&c, &kit, "");
                 land.sidetracks(&b, cell);
                 let model = b.finish();
@@ -52,6 +53,9 @@ fn side_tracks_lie_on_the_ground_and_join() {
                     let foot = walls.get(&middle(&bed)).unwrap_or(&bed);
                     let [across, up, along, at] = *foot;
                     let roof = (c.track.han.is_some() && at[1] > 24.).then(|| underpass_roof(at[0], at[2])).flatten();
+                    // 다른 선로의 위를 건너는 토막은 그 선로의 지붕까지만 내려간다.
+                    let bridge = over.iter().find(|([x, z, u, v], ..)| ((x + u) / 2. - at[0]).hypot((z + v) / 2. - at[2]) < 0.05);
+                    let level = |x: f64, z: f64| bridge.map_or(land.ground(x, z), |(.., roof)| roof.max(land.ground(x, z)));
                     let count = long(along).ceil();
                     let mut low = f64::INFINITY;
                     for i in 0..=count as usize {
@@ -59,7 +63,7 @@ fn side_tracks_lie_on_the_ground_and_join() {
                             let q: [f64; 3] = std::array::from_fn(|k| {
                                 at[k] + side * across[k] - 0.5 * up[k] + (i as f64 / count - 0.5) * along[k]
                             });
-                            low = low.min(q[1] - roof.unwrap_or_else(|| land.ground(q[0], q[2])));
+                            low = low.min(q[1] - roof.unwrap_or_else(|| level(q[0], q[2])));
                         }
                     }
                     if low > 0.02 {
@@ -97,4 +101,53 @@ fn side_tracks_lie_on_the_ground_and_join() {
         }
     }
     assert!(failed.is_empty(), "{failed:?}");
+}
+
+/// 배경 선로가 열차가 달리는 선로의 위를 건너는 모든 자리. 역에서 잰 거리와 높이 차를 적는다.
+#[test]
+#[ignore = "a table of the whole network"]
+fn side_tracks_over_the_roads() {
+    let all: Vec<&str> = super::FILES.net.iter().map(|l| &*l.code).collect();
+    for key in lines(&all) {
+        for dir in [1., -1.] {
+            let (c, land) = land(&key, dir);
+            // 칸마다 가장 가까운 선로의 자리. 배경 선로는 두 칸 밖까지 그린다.
+            let mut cells: HashMap<(i32, i32), Vec<f64>> = HashMap::new();
+            for d in (0..).map(|i| f64::from(i) * 4.).take_while(|d| *d < c.length + 4.) {
+                let p = c.frame(d);
+                let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+                for cell in (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))) {
+                    cells.entry(cell).or_default().push(d);
+                }
+            }
+            let mut found = vec![];
+            for (cell, near) in &cells {
+                for ([x, z, u, v], rail, roof) in land.over_roads(*cell) {
+                    let (mx, mz) = ((x + u) / 2., (z + v) / 2.);
+                    let off = |d: &f64| (c.frame(*d).x - mx).hypot(c.frame(*d).z - mz);
+                    let d = near.iter().copied().min_by(|a, b| off(a).total_cmp(&off(b))).unwrap();
+                    found.push((d, off(&d), (u - x).hypot(v - z), rail - roof + 6.05, [mx, mz]));
+                }
+            }
+            found.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut runs: Vec<Vec<(f64, f64, f64, f64, [f64; 2])>> = vec![];
+            for at in found {
+                match runs.last_mut().filter(|run| at.0 - run.last().unwrap().0 < 60.) {
+                    Some(run) => run.push(at),
+                    None => runs.push(vec![at]),
+                }
+            }
+            for run in runs {
+                let (from, to) = (run[0].0, run[run.len() - 1].0);
+                let s = c.stations.iter().rfind(|s| s.d <= from).unwrap_or(&c.stations[0]);
+                let low = run.iter().map(|r| r.3).fold(f64::INFINITY, f64::min);
+                let off = run.iter().map(|r| r.1).fold(f64::INFINITY, f64::min);
+                let long: f64 = run.iter().map(|r| r.2).sum();
+                println!(
+                    "OVER {key} {dir} {} {:+.0}~{:+.0} m, 토막 {}개 {long:.0} m, 레일 차 {low:.2} m, 옆 {off:.1} m, {:.0?}",
+                    s.stop.name, from - s.d, to - s.d, run.len(), run[0].4
+                );
+            }
+        }
+    }
 }
