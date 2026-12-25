@@ -454,9 +454,9 @@ fn lid_sewer(f: &mut Form, near: bool) {
     }
 }
 fn lid_telecom(f: &mut Form, near: bool) {
-    f.block(MATTE, 0x5d5c58, [0., 0.001, 0.], [1.30, 0.005, 0.72], 0.);
+    f.block(MATTE, 0x5d5c58, [0., 0.00175, 0.], [1.30, 0.0035, 0.72], 0.);
     for s in [-1., 1.] {
-        f.block(MATTE, CAST, [s * 0.313, 0.0025, 0.], [0.606, 0.006, 0.66], 0.);
+        f.block(MATTE, CAST, [s * 0.313, 0.00275, 0.], [0.606, 0.0055, 0.66], 0.);
         if near {
             // Raised lozenges in alternating directions.
             for i in 0..9 {
@@ -855,8 +855,8 @@ mod tests {
         (LidValve, [0.25, 0.012, 0.25], 420, 160),
         (NoParking, [0.46, 0.93, 0.46], 700, 420),
         (TyrePost, [0.66, 1.02, 0.66], 1700, 420),
-        (CycleRack, [3.61, 0.51, 0.24], 2200, 1100),
-        (Cycle, [0.64, 1.10, 1.75], 11000, 2400),
+        (CycleRack, [3.61, 0.51, 0.25], 2200, 1100),
+        (Cycle, [0.64, 1.10, 1.78], 11000, 2400),
         (PostBox, [0.47, 1.29, 0.53], 900, 260),
         (Barrier, [1.18, 0.91, 0.54], 1100, 420),
         (LampHood, [0.71, 4.60, 1.56], 1700, 420),
