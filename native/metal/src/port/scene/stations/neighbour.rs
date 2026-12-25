@@ -540,11 +540,25 @@ pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> 
     }
     out
 }
+/// Neunggok: one row of gates leads to all platforms, 1 and 2, 3 to 6 of the Seohae Line, 7 and 8
+/// (33344, 41457, 43069), and one changes through the hall behind it (31376, 43070, 43071).
+pub fn neunggok_hall(c: &Course, st: &Platform) -> bool {
+    let here = matches!((&*c.line.code, &*st.stop.code), ("Kc", "K321") | ("Ki", "S12"));
+    !WEB_LOOK && here && other_lines::apart(c, "Kc", "Ki", &st.stop.name)
+}
+/// Whether the stairs at `x` in the hall lead to the trains of another line. `own` are the player's.
+pub fn to_other_line(c: &Course, st: &Platform, x: f64, own: f64) -> bool {
+    if matches!(&*st.stop.code, "K321" | "S12") {
+        let on = |[left, right]: [f64; 2]| x > left && x < right;
+        return neunggok_hall(c, st) && island_slabs(c, st).iter().any(|slab| on(slab.at(st.d)));
+    }
+    js::abs(x - own) > 0.1
+}
 /// Every platform under the building over the tracks, with those of the other line
 /// where the two share it.
 pub fn hall_aprons(c: &Course, st: &Platform, aprons: &[Apron]) -> Vec<Apron> {
     let mut out = aprons.to_vec();
-    if one_hall(c, &st.stop.name) {
+    if one_hall(c, &st.stop.name) || neunggok_hall(c, st) {
         out.extend(island_slabs(c, st).iter().map(|slab| slab.at(st.d)).map(|[left, right]| Apron { left, right, fence: 0. }));
         js::sort_by(&mut out, |p, q| p.left - q.left);
     }
@@ -554,7 +568,7 @@ pub fn hall_aprons(c: &Course, st: &Platform, aprons: &[Apron]) -> Vec<Apron> {
 /// of the other line, as it crosses the player's own refuge tracks.
 pub fn hall_sides(c: &Course, st: &Platform, under: &[Apron], [lo, hi]: [f64; 2]) -> [f64; 2] {
     let mut sides = [js::min_of(under.iter().map(|p| p.left).chain([lo])), js::max_of(under.iter().map(|p| p.right).chain([hi]))];
-    if one_hall(c, &st.stop.name) {
+    if one_hall(c, &st.stop.name) || neunggok_hall(c, st) {
         let between = |row: &&Island| row.of.as_ref().is_some_and(|of| of.left.is_some() && of.right.is_some());
         for row in islands(&c.line, &st.stop.code).iter().filter(between) {
             let Some(slab) = row.of.as_ref().and_then(|of| beyond(c, &st.stop.name, of, row.right - row.left)) else { continue };

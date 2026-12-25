@@ -18,6 +18,7 @@ use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
 use super::stations::hall_rest::{long_strips, spotted_row};
 use super::stations::landing::within_room;
+use super::stations::neighbour::to_other_line;
 use super::stations::line34_halls::{above_coves, jinjeop, line_hall, tree_dome};
 use super::stations::line56_halls::{leaning_shaft, line56_hall};
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
@@ -2955,7 +2956,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let ways: Vec<f64> = if open.is_some() { vec![centre] } else { flights.iter().map(|f| f.x).collect() };
     for x in ways {
         hang(w1 + 0.5, x, y + 2.45, 3.2, 0.3, Some(print.out), None);
-        let change = if js::abs(x - own_stairs) > 0.1 { rail_halls::transfer_board(b, st) } else { None };
+        let change = if to_other_line(&b.course, st, x, own_stairs) { rail_halls::transfer_board(b, st) } else { None };
         b.face(change.unwrap_or(print.tracks), w1 + 0.566, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
         if let Some([r0, _]) = rear {
             hang(r0 - 0.5, x, y + 2.45, 3.2, 0.3, None, Some(print.out));

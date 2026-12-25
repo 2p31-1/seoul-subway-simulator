@@ -332,7 +332,8 @@ fn sign(b: &Batch, name: &str, w: f64, h: f64, draw: &dyn Fn(&Pen)) -> Mat {
     key
 }
 /// Hoegi: over the stairs to the platform of the other line, with its name and where its trains go
-/// (24517). The wording for the Gyeongui-Jungang side is an estimate.
+/// (24517). The wording for the Gyeongui-Jungang side is an estimate. Neunggok names the places on its
+/// boards for platforms 3 and 4 (43071) and 1 and 2 (31376); the rest of the wording is an estimate.
 pub fn transfer_board(b: &Batch, st: &Platform) -> Option<Mat> {
     if WEB_LOOK {
         return None;
@@ -340,6 +341,8 @@ pub fn transfer_board(b: &Batch, st: &Platform) -> Option<Mat> {
     let words = match &*st.stop.code {
         "K118" => "1호선  인천 · 소요산",
         "123" => "경의중앙선 · 경춘선",
+        "K321" => "서해선  김포공항 · 원시",
+        "S12" => "경의중앙선  서울역 · 용산 · 용문",
         _ => return None,
     };
     Some(sign(b, &format!("Rail hall change {}", st.stop.code), 1536., 96., &|p| {
