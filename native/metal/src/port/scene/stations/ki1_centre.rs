@@ -299,8 +299,10 @@ fn canopy(e: &Entrance) -> Option<Canopy> {
         ("예술회관", "8") => Canopy::Fins(0x6aae3a),
         // 19015, 29108, 47103.
         ("문학경기장", "2") => Canopy::Stadium,
-        // One of them in 29115; its number cannot be read.
+        // Exit 1 in 29115; the others are taken to match it.
         ("신연수", _) => Canopy::Tunnel,
+        // 29105, 34560. The real one is far wider.
+        ("인천터미널", "6") => Canopy::Tunnel,
         _ => return None,
     })
 }

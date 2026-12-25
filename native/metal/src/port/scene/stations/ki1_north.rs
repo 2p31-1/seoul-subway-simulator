@@ -11,6 +11,7 @@ use super::k1n_survey::Face::*;
 use super::k1n_survey::{Room, Spot};
 use super::k7_survey::both;
 use super::k9_survey::{photo_booth, stand};
+use super::ki1_centre::counter;
 use super::ki1_survey::{frame, way};
 use super::line2_halls::Upper;
 use crate::js::{self, PI};
@@ -156,7 +157,7 @@ fn galsan(room: &mut Room) {
 }
 fn district_office(room: &mut Room) {
     // 35544.
-    stand(room, Left, 13., 1.9, parcels);
+    stand(room, Left, 13., 2.3, counter);
     // 35550.
     if let Some(s) = room.slot(Right, 13.5, 3.) {
         s.shop(3., "#22282c", "편의점", 0x2b3033);
@@ -364,12 +365,13 @@ pub(super) fn tunnel(b: &Batch, e: &Entrance, s: &Site) {
     const FOOT: f64 = 1.05;
     let (w, l) = (e.width, e.length);
     let (front, back, r) = (-l / 2., l / 2., w / 2. - 0.05);
-    let steel = 0x8f8f8a;
+    // Mint pipes and turquoise panes at the bus terminal (29105, 34560).
+    let (steel, green) = if e.station == "인천터미널" { (0x9cc9ae, 0x3f9f9c) } else { (0x8f8f8a, 0x2f7358) };
     let at = |i: usize, v: f64, k: f64| {
         let a = PI * i as f64 / N as f64;
         (s.point)(js::cos(a) * (r + k), FOOT + js::sin(a) * (r + 0.5 + k), v)
     };
-    let (glass, tone) = s.pane(Some(0x2f7358), 0xa9c4c4);
+    let (glass, tone) = s.pane(Some(green), 0xa9c4c4);
     let mouth = front + 0.75;
     for i in 0..N {
         // A broad steel hoop in front.

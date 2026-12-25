@@ -49,6 +49,17 @@ pub fn bench(b: &Batch, id: &str, d: f64, x: f64, f: f64) -> bool {
             for i in 0..4 {
                 b.box_(Mat::PAINT, d, x + (f64::from(i) - 1.5) * 0.11, f + 0.43, 0.085, 0.04, 1.7, 0x8a5a34);
             }
+            // The back stands on the side of the wall, away from the tracks.
+            let wall = x.signum();
+            for i in 0..4 {
+                let up = f64::from(i);
+                b.box_(Mat::PAINT, d, x + wall * (0.21 + up * 0.02), f + 0.53 + up * 0.105, 0.035, 0.085, 1.7, 0x8a5a34);
+            }
+            for k in [-1., 1.] {
+                b.box_(Mat::PAINT, d + k * 0.72, x + wall * 0.265, f + 0.64, 0.04, 0.52, 0.05, 0x24272a);
+                b.box_(Mat::PAINT, d + k * 0.82, x + wall * 0.02, f + 0.64, 0.42, 0.04, 0.05, 0x24272a);
+                b.box_(Mat::PAINT, d + k * 0.82, x - wall * 0.17, f + 0.53, 0.04, 0.22, 0.05, 0x24272a);
+            }
             for k in [-1., 1.] {
                 b.box_(Mat::PAINT, d + k * 0.72, x, f + 0.385, 0.44, 0.05, 0.05, 0x24272a);
                 for q in [-0.17, 0.17] {
