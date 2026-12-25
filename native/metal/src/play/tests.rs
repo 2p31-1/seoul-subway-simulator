@@ -1343,6 +1343,11 @@ fn the_control_room_answers_the_driver() {
         p.press("Quote");
         p.press("Digit0");
         assert_eq!(p.session.ui.talking(), Some(true), "{name}");
+        // Its last row, too, lies above the panel to drive with.
+        p.click("묻기");
+        assert_eq!(p.session.ui.talking(), Some(false), "{name}");
+        p.click("보고하기");
+        assert_eq!(p.session.ui.talking(), Some(true), "{name}");
         p.press("Digit1");
         assert_eq!((p.sim().asking(), p.session.ui.talking()), (Some(reports[0]), None), "{name}");
     }
@@ -1425,6 +1430,9 @@ fn subtitles_move_up_without_covering_anything() {
                 let covered: Vec<String> = all.iter().filter(covers).map(|e| e.label.clone()).collect();
                 let name = format!("{width}x{height} {lift} {caption}");
                 assert!(own[1] >= 0. && own[1] <= last, "{name}: {own:?}");
+                if touch {
+                    assert!(covered.is_empty(), "{name}: {covered:?}");
+                }
                 if lift == 0. {
                     usual = covered;
                 } else {

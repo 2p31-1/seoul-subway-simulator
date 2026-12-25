@@ -174,25 +174,37 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
     }
     (desk.ui, list, words)
 }
-/// Move subtitles up by a share of the room above them, or down from below
-/// what covers them, in a tree which is placed. `others` are controls outside
-/// of the tree, `least` is the upper edge of what may be covered.
+/// Move subtitles up by a share of the room above them, or down until they
+/// cover nothing, in a tree which is placed. `others` are controls outside of
+/// the tree, `least` is the upper edge of what may be covered.
 pub fn raise(tree: &mut Tree<Act>, words: &Words, share: f32, others: &[[f32; 4]], least: f32) {
-    const GAP: f32 = 6.;
-    let panels: Vec<[f32; 4]> = tree.nodes.iter().filter(|n| n.parent == words.column).map(|n| n.area()).collect();
-    let Some(top) = panels.iter().map(|p| p[1]).reduce(f32::min) else { return };
-    let left = panels.iter().map(|p| p[0]).fold(f32::MAX, f32::min);
-    let right = panels.iter().map(|p| p[0] + p[2]).fold(0., f32::max);
+    let panels = tree.nodes.iter().filter(|n| n.parent == words.column).map(|n| n.area());
+    let Some([left, top, right, bottom]) = panels.map(|p| [p[0], p[1], p[0] + p[2], p[1] + p[3]]).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]) else { return };
     let own = words.above.iter().map(|&i| tree.nodes[i].area());
-    let all = own.chain(others.iter().copied());
-    let beside = |a: &[f32; 4]| a[0] >= right + GAP || a[0] + a[2] <= left - GAP;
-    let limit = all.filter(|a| a[1] < top && a[2] * a[3] > 0. && !beside(a)).map(|a| a[1] + a[3] + GAP).fold(least, f32::max);
-    // They keep clear of what reaches down to them, too, but not of a sheet.
-    let by = if limit <= top { (share * (limit - top)).round() } else { (limit - top).ceil() };
-    if by != 0. && by <= 90. {
+    let all: Vec<_> = own.chain(others.iter().copied()).collect();
+    let by = shift([left, top, right - left, bottom - top], &all, share, least);
+    if by != 0. {
         tree.nodes[words.column].layout.location.y += by;
         tree.settle();
     }
+}
+/// How far subtitles at `area` move down, or up if negative.
+fn shift(area: [f32; 4], all: &[[f32; 4]], share: f32, least: f32) -> f32 {
+    const GAP: f32 = 6.;
+    /// They do not go further down, as below a sheet.
+    const MOST: f32 = 90.;
+    let [x, top, w, h] = area;
+    let near: Vec<_> = all.iter().filter(|a| a[2] * a[3] > 0. && a[0] < x + w + GAP && a[0] + a[2] > x - GAP).collect();
+    // Below one line there may be the next.
+    let mut y = top.max(least);
+    while let Some(next) = near.iter().filter(|a| a[1] < y + h && a[1] + a[3] + GAP > y).map(|a| a[1] + a[3] + GAP).filter(|&to| to <= top + MOST).reduce(f32::max) {
+        y = next;
+    }
+    if y > top {
+        return (y - top).ceil();
+    }
+    let limit = near.iter().filter(|a| a[1] < top).map(|a| a[1] + a[3] + GAP).fold(least, f32::max);
+    if limit < top { (share * (limit - top)).round() } else { 0. }
 }
 /// Scroll a list so that a row lies in its middle.
 pub fn bring_to_middle(tree: &mut Tree<Act>, list: usize, row: usize) {
@@ -229,7 +241,9 @@ impl Desk<'_, '_> {
         let read = reading::read(self.j, self.t, self.s);
         let at = self.ui.tree.enter(Style { wash: Wash::Instruments, ..COVER });
         let bar = BLOCK.spread();
-        let top = self.ui.tree.enter(Style { align: Align::Start, ..bar.absolute_at([Px(pad), Px(pad), Auto, Px(pad)]) });
+        // The list for the control room lies over the panel to drive with.
+        let z = if self.talk.is_some() { 1 } else { 0 };
+        let top = self.ui.tree.enter(Style { align: Align::Start, z, ..bar.absolute_at([Px(pad), Px(pad), Auto, Px(pad)]) });
         self.trip_card(&read);
         self.tools(&read);
         self.ui.tree.leave(top);
