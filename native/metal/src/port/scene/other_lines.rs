@@ -340,8 +340,9 @@ pub fn along(c: &Course) -> &[Along] {
         // 금정의 남쪽에서는 4호선이 고가로 1호선 위를 비스듬히 넘어간다.
         let over = together(c, &p.line.code, &q.line.code);
         let least = if over { 0.67 } else { ALONG };
-        // 왕십리 남쪽에서 수인분당선은 두 노선이 나란한 채로 굴에 든다.
-        let exact = over || [&p.line.code, &q.line.code].iter().any(|k| **k == "Kd");
+        // 왕십리 남쪽의 수인분당선, 능곡 남쪽의 서해선, 가좌 남쪽의 경의중앙선은 두 노선이 나란한 채로 굴에 든다.
+        let pair = [&*p.line.code, &*q.line.code];
+        let exact = over || pair.iter().any(|k| matches!(*k, "Kd" | "Ki")) || pair.contains(&"Kc") && pair.contains(&"KcS");
         let other = |u: f64| {
             let f = p.frame(u);
             let d = foot(q, &grid, f.x, f.z)?;

@@ -2230,6 +2230,10 @@ fn mouth(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool, ow
     b.box_(Mat::STEEL, d, (left + right) / 2., h - 0.11, right - left + 2. * wall, 0.15, 0.18, 0x403732);
     if js::truthy(out) && !narrow && c.line.code.starts_with("K") {
         exposed_portal(b, d, out, wall, left, right, h);
+        // Of the bore of a line beside only the first half metre is built. The sky would show behind it.
+        if b.part {
+            b.box_(Mat::RUBBER, d - out * 0.6, (left + right) / 2., h / 2. - 0.3, right - left + 2. * wall + 0.9, h + 1.6, 0.12, 0x090b0d);
+        }
     }
     // Hold the ground over a mouth deeper than the front is high, between the
     // retaining walls and with the same coping.
@@ -2379,10 +2383,17 @@ fn track_along(
     }
     let mut model = b.finish();
     // The way of the lines beside this one, the same from either.
-    for (o, [from, mut to]) in along_within(c, a, z) {
-        // The Bundang Line goes into its tunnel south of Wangsimni, still beside this one: with its mouth.
-        if o.line.code == "Kd" && o.track.zones.iter().any(|zone| js::abs(zone[0] - to) < 0.01) && o.tunnel(to + 0.1) {
-            to += 0.5;
+    for (o, [mut from, mut to]) in along_within(c, a, z) {
+        // The Bundang Line goes into its tunnel south of Wangsimni still beside this one, as do the Seohae Line
+        // south of Neunggok and the Gyeongui Line south of Gajwa: with its mouth.
+        let mouth = |d: f64| o.track.zones.iter().any(|zone| js::abs(zone[0] - d) < 0.01);
+        if matches!(&*o.line.code, "Kd" | "Ki" | "Kc") {
+            if mouth(to) && o.tunnel(to + 0.1) {
+                to += 0.5;
+            }
+            if mouth(from) && o.tunnel(from - 0.1) {
+                from -= 0.5;
+            }
         }
         let mut b = Batch::new(&o, kit, "Track beside");
         b.part = true;
