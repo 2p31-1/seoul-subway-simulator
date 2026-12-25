@@ -121,8 +121,10 @@ fn materials(kit: &Surfaces) {
 
 /// 밤에는 계단 안의 등이 벽과 바닥을 밝힌다(오금 출구의 밤 사진). 세기는 어림이다.
 pub fn stairwell_lighting(kit: &Surfaces, night: f64) {
-    for key in [TILES, STONE, METAL].into_iter().filter(|k| kit.has(*k)) {
-        kit.edit(key, false, |m| m.emissive_intensity = night);
+    // 밝기는 낮밤이 바뀔 때 한 번만 정해진다. 계단이 나중에 지어져도 맞도록 재질을 먼저 만든다.
+    materials(kit);
+    for key in [TILES, STONE, METAL] {
+        kit.edit(key, true, |m| m.emissive_intensity = night);
     }
 }
 
