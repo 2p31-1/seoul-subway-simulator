@@ -10,6 +10,8 @@ use super::road_layers::{STOREY, beneath, storeys, unjoined};
 use super::road_over::{FLUSH, OVER, ROOF_END, ROOF_ROOM, SideTracks, under};
 use super::road_rail::{at_crossing, level_node};
 use super::seoul_bridges::metro_deck_level;
+use super::stations::hall_stands::plain_halls;
+use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
@@ -23,12 +25,15 @@ use std::sync::{Arc, OnceLock};
 /// even across a change of heading the next segment starts at the same Y.
 fn road_level(ground: &Ground, x: f64, z: f64, width: f64, c: &Course) -> f64 {
     let y = ground(x, z);
+    // 출구는 땅 위에 서므로 그 둘레의 도로도 땅에 붙인다. 멀어지며 서서히 되돌린다.
+    let ease = if plain_halls() { 0. } else { js::max(0., js::min(1., (140. - to_entrance(x, z)) / 80.)) };
+    let toward = |far: f64, near: f64| far + (near - far) * ease;
     if width < 6. {
-        return y + 0.16;
+        return y + toward(0.16, 0.07);
     }
     let r = width * 0.56 + 2.2;
     let high = [ground(x - r, z), ground(x + r, z), ground(x, z - r), ground(x, z + r)].into_iter().fold(y, js::max);
-    let level = js::min(y + 3.4, high) + 0.29;
+    let level = js::min(y + toward(3.4, 1.), high) + toward(0.29, 0.13);
     if level >= 6.21 {
         return level;
     }
@@ -392,6 +397,9 @@ impl RoadGrade {
         let ids = self.nearby();
         let mut edges: Vec<Edge> = ids.par_iter().map(|id| self.edge(&self.roads[*id])).collect();
         let loose = unjoined(&self.roads, &ids);
+        for (edge, drop) in edges.iter_mut().zip(level_junctions(&self.roads, &ids, &loose)) {
+            edge.drop = js::min(edge.drop, js::max(drop, edge.drop - LOSS));
+        }
         self.settle(&ids, &edges, &loose);
         // Ramps show only now where they lie low over a side track.
         let lifts: Vec<Option<f64>> = ids
@@ -658,6 +666,46 @@ impl RoadGrade {
 }
 
 /// Beside the lanes the pavement needs room too.
+/// 넓은 길과 만나는 토막이 그 길의 가장자리에서 어긋나도 되는 높이. 토막은 곧은 비탈이라
+/// 가파르면 끝이 가로지르는 길 위로 판처럼 튀어나온다(회기역 앞 이문로).
+const STEP_UP: f64 = 0.25;
+/// 그러느라 교차로에 넘기는 높이의 한도.
+const LOSS: f64 = 1.;
+/// 토막마다 교차로를 평평하게 두려면 넘지 말아야 할 높이차. 넓은 길과 만나지 않으면 ∞.
+fn level_junctions(roads: &RoadNetwork, ids: &[RoadId], loose: &[([(usize, usize); 2], f64)]) -> Vec<f64> {
+    let mut meets: HashMap<Node, Vec<usize>> = HashMap::new();
+    for (n, id) in ids.iter().enumerate() {
+        let r = &roads[*id];
+        meets.entry(node(r.x, r.z)).or_default().push(n);
+        meets.entry(node(r.u, r.v)).or_default().push(n);
+    }
+    let mut out = vec![f64::INFINITY; ids.len()];
+    let mut join = |n: usize, m: usize| {
+        let (r, o) = (&roads[ids[n]], &roads[ids[m]]);
+        let (l, k) = (r.length(), o.length());
+        if n == m || l < 1. || k < 1. || o.width < 10. || r.width < 6. {
+            return;
+        }
+        let sine = js::abs((r.u - r.x) * (o.v - o.z) - (r.v - r.z) * (o.u - o.x)) / (l * k);
+        if sine > 0.6 {
+            let reach = js::min(l, o.width / 2. / sine);
+            out[n] = js::min(out[n], STEP_UP / reach * l);
+        }
+    };
+    for list in meets.values() {
+        for &n in list {
+            for &m in list {
+                join(n, m);
+            }
+        }
+    }
+    for ([(n, _), (m, _)], _) in loose {
+        join(*n, *m);
+        join(*m, *n);
+    }
+    out
+}
+
 const FOOTWAY: f64 = 3.;
 /// Where a road over the terrain can stand highest or lowest against it: both
 /// are flat within a triangle, so these are the corners of the pieces that the
@@ -817,6 +865,19 @@ mod tests {
                 assert!(node(k, l) - y < 5., "{turn}: 땅을 {:.1} m 깎음", node(k, l) - y);
             }
         }
+    }
+
+    #[test]
+    fn streets_lie_flat_where_they_cross_a_wide_one() {
+        let mut roads = RoadNetwork::default();
+        let road = |x: f64, z: f64, u: f64, v: f64, width: f64| Road { x, z, u, v, width, ..Road::default() };
+        // 폭 20 m의 길, 그것과 만나는 길, 그 다음 토막, 좁은 골목.
+        let rows = [road(10., 10., 50., 10., 20.), road(50., 10., 90., 10., 20.), road(50., 10., 50., 50., 12.), road(50., 50., 50., 90., 12.), road(90., 10., 90., 40., 6.)];
+        let ids: Vec<RoadId> = rows.into_iter().map(|r| roads.push((0, 0), r)).collect();
+        let drops = level_junctions(&roads, &ids, &[]);
+        assert!((drops[2] - 1.).abs() < 1e-9, "10 m에 0.25 m: {drops:?}");
+        assert!(drops[3].is_infinite() && drops[4] < 1.);
+        assert!((drops[0], drops[1]) != (f64::INFINITY, f64::INFINITY), "12 m 길도 넓다");
     }
 
     #[test]

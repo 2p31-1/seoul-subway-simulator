@@ -9,6 +9,7 @@ use super::oksu_park::{oksu_pier, oksu_ramps};
 use super::road_features::{road_features, Control};
 pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
+use super::road_bank::{Banks, Brink};
 use super::road_corner::{self, corners, footway, Corner};
 use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
@@ -21,7 +22,7 @@ use super::street_signals::{fixtures, SignalSite};
 pub use super::street_trees::street_tree_base;
 use super::street_trees::{street_trees, Floor, Verge};
 use super::stations::hall_stands::plain_halls;
-use super::subway_entrances::at_entrance;
+use super::subway_entrances::{at_entrance, in_entrance};
 use super::street_walkers::{street_walkers, Side, Walker};
 use super::teal_overpass::{teal_girders, teal_span};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
@@ -167,10 +168,12 @@ impl RoadTile {
             placed: HashSet::new(),
             meets: Meets::new(grade, cell),
             corners: HashMap::new(),
+            banks: Banks::default(),
         };
         for id in roads.corrected(cell) {
             tile.segment(id, stops.get(&id).map_or(&[], Vec::as_slice));
         }
+        std::mem::take(&mut tile.banks).place(&tile.street);
         oksu_ramps(&tile.pavement, &**land, cell.0, cell.1);
         let flat = |batch: Batch| {
             let mut model = batch.finish();
@@ -202,6 +205,7 @@ struct Builder<'a> {
     /// 이 칸과 둘레의 도로가 만나는 곳.
     meets: Meets,
     corners: HashMap<u32, Rc<Vec<Corner>>>,
+    banks: Banks,
 }
 /// From the top of a narrow road down to the grass at its edge. More than this
 /// shows the side of the blacktop as a dark band. The web has 0.17, which the
@@ -241,7 +245,7 @@ impl Builder<'_> {
                 road_corner::place(&self.pavement, &self.street, c);
             }
         }
-        let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed, meets, .. } = self;
+        let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed, meets, banks, .. } = self;
         let (land, floor, grade, grove) = (*land, *floor, *grade, *grove);
         let course = &*grade.course;
         let row = &grade.roads[id];
@@ -683,6 +687,13 @@ impl Builder<'_> {
             } else {
                 for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side)) {
                     strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, lo, hi);
+                    if !raised && open {
+                        let taken = |x: f64, z: f64| {
+                            streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || in_entrance(x, z, 0.2)
+                        };
+                        let outside = Brink { at: &at, edge: edge + sign * (side + 0.1), sign, ground: &|x, z| land.ground(x, z), taken: &taken };
+                        banks.add(&outside, lo, hi);
+                    }
                 }
                 for [lo, hi] in &kerbs {
                     strip(edge + sign * 0.075, 0.07, 0.198, 0.236, 0xc6c4bd, *lo, *hi);
