@@ -8,6 +8,7 @@ use crate::material::{mat, Mat};
 use crate::scene::geometry::{Batch, Sweep, HALF, P, PI, WHITE as NO_TINT};
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::ballast::ballast;
+use crate::scene::gwangmyeong_shell as shell;
 use crate::scene::gwangmyeong_yard::{CENTRE, MOUTHS, PLACES, WIDTH, WIRE, axis, headwall, sides, terminal};
 use crate::scene::signs::Signs;
 use crate::scene::turnout::rail_centre;
@@ -217,12 +218,12 @@ fn paint_blade(g: &Pen, w: f64, h: f64, n: usize) {
     g.fill_text(text[n], 115., 70., 505.);
 }
 
-fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], labels: &Signs, up: bool, bench: Bench, survey: Survey) {
+fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], labels: &Signs, up: bool, bench: Bench) {
     let &Layout { start, end, center, .. } = hall;
     let x = (l + r) / 2.;
     let shuttle = numbers.len() == 1;
     b.sweep(Mat::CEMENT, start, end, &[P(l, -0.46), P(l, h - 0.16), P(r, h - 0.16), P(r, -0.46)], 0xaaa99f, 2.3, 3.2);
-    b.sweep(Mat::GRANITE, start, end, &[P(l, h - 0.17), P(l, h), P(r, h), P(r, h - 0.17)], if shuttle { survey.floor.unwrap_or(0xe7e4df) } else { 0xe7e4df }, 2., 3.2);
+    b.sweep(Mat::GRANITE, start, end, &[P(l, h - 0.17), P(l, h), P(r, h), P(r, h - 0.17)], 0xe7e4df, 2., 3.2);
     for d in [start, end] {
         b.box_(Mat::CEMENT, d, x, h * 0.5 - 0.24, r - l, h + 0.48, 0.11, 0x9f9e98);
     }
@@ -256,8 +257,7 @@ fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], l
     }
     let side = if x < 0. { 1. } else { -1. };
     let wall = if side > 0. { l } else { r };
-    b.sweep(Mat::TILE, start, end, &[P(wall, h), P(wall, 7.83)], survey.tile.unwrap_or(0xdddcd6), 1.6, 3.2);
-    b.sweep(Mat::PAINT, start, end, &[P(wall + side * 0.04, h + 2.32), P(wall + side * 0.04, h + 2.49)], NAVY, 1., 3.2);
+    shell::wall(b, [start, end], wall, side, h, 7.83);
     for j in (-5..=5).map(f64::from) {
         let d = center + j * 36.;
         let post = wall + side * 0.083;
@@ -468,17 +468,7 @@ fn atrium(b: &Batch, &Layout { center, .. }: &Layout) {
         for d in js::through(a, z, 4.) {
             b.box_(Mat::BASE, d, q + s * 3., 10.94, 0.25, 4.85, 0.22, WHITE);
         }
-        let face = if s < 0. { a } else { z };
-        for k in (-10..=10).map(f64::from) {
-            let h = y(k * 4.) - 8.8;
-            b.box_(sky, face + s * 0.2, axis + k * 4., 8.8 + h / 2., 4.01, h, 0.15, 0xc2d5dd);
-            b.box_(Mat::BASE, face, axis + k * 4., 8.8 + h / 2., 0.14, h, 0.19, 0x838d91);
-        }
-        for k in (0..=12).map(f64::from) {
-            let h = 9.5 + k * 2.;
-            let w = js::sqrt((34.8 - h) / 0.00845);
-            b.box_(Mat::BASE, face, axis, h, js::min(85., w * 2.), 0.115, 0.183, 0x979c9e);
-        }
+        shell::curtain(b, if s < 0. { a } else { z }, s, 8.8, &y);
     }
     for x in [-13.8, WIDTH + 13.8] {
         b.sweep(Mat::CEMENT, a, z, &[P(x, -0.48), P(x, 8.76)], 0xc1bdb9, 2.2, 3.2);
@@ -486,6 +476,7 @@ fn atrium(b: &Batch, &Layout { center, .. }: &Layout) {
         b.sweep(Mat::STRIP, a, z, &[P(x + s, 6.14), P(x + s, 6.31)], 0xbfc8cf, 1., 6.);
     }
     sides(b, [a, z]);
+    shell::eaves(b, [a, z]);
 }
 
 /// Between the glass front of the hall and the headwalls the station lies under
@@ -614,7 +605,7 @@ pub fn gwangmyeong_station(b: &Batch, st: &Platform, _aprons: &[Apron], labels: 
             // The islands stop short of the headwalls.
             let cut = if numbers[i].len() == 2 { 2.5 } else { 0. };
             let part = Layout { start: hall.start + cut, end: hall.end - cut, ..hall };
-            platform(b, &part, l, r, h, numbers[i], labels, up, &seat, survey);
+            platform(b, &part, l, r, h, numbers[i], labels, up, &seat);
         }
         links(b, hall.center, &platforms, labels, survey);
         atrium(b, &hall);
