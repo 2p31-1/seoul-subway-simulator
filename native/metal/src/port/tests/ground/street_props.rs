@@ -7,7 +7,7 @@ use seoul_port::model::{Draw, Model, Shape};
 use seoul_port::scene::cityscape::{Blocks, City};
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Cell, Land};
-use seoul_port::scene::props::{Lod, street_kr::{Street, mesh}};
+use seoul_port::scene::props::{Lod, street_kr::{Street, mesh, other_bags}};
 use seoul_port::scene::road_features::load_road_features;
 use seoul_port::scene::road_grade::Clear;
 use seoul_port::scene::seoul_facades::load_seoul_trees;
@@ -37,6 +37,7 @@ fn heaps_around(key: &str, stations: &[&str]) {
     // 앞의 둘은 더미, 그다음 둘은 뒷길 전주 밑의 것, 나머지는 바닥의 뚜껑이다.
     let models = [Street::Bags, Street::FoodBins, Street::ClothesBin, Street::Cycle, Street::LidSewer, Street::LidTelecom, Street::LidValve]
         .map(|k| mesh(k, Lod::Near));
+    let other = other_bags(Lod::Near);
     for station in stations {
         let cells: BTreeSet<Cell> = entrances()
             .filter(|e| e.station == *station)
@@ -55,7 +56,7 @@ fn heaps_around(key: &str, stations: &[&str]) {
             for (back, model) in std::iter::once((false, &tile.street)).chain(lines.iter().map(|m| (true, m))) {
                 for d in &model.draws {
                     let Shape::Standard(shape) = &d.shape else { continue };
-                    let Some(k) = models.iter().position(|m| m.has(shape)) else { continue };
+                    let Some(k) = models.iter().position(|m| m.has(shape)).or_else(|| other.has(shape).then_some(0)) else { continue };
                     for i in &d.instances {
                         let [x, y, z] = i.columns[3].map(f64::from);
                         if k == 4 {

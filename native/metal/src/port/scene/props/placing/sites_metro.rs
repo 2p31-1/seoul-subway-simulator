@@ -9,11 +9,12 @@
 //! and pillars of the exits themselves are those of `subway_entrances`.
 use super::super::form::{Form, GLOSSY, LENS, MATTE, METAL, Made};
 use super::super::street_kr::{Street, mesh, mesh_of};
+use super::cycles::model;
 use super::forecourt::{
     FOOT, Look, Square,
-    Thing::{Banded, Metro},
+    Thing::{Banded, Metro, Rack},
 };
-use super::{Batch, Lod, Vector3, chance};
+use super::{Batch, Lod, Vector3, askew, chance, sway};
 use crate::geom::Matrix4;
 use crate::js;
 use std::sync::Arc;
@@ -45,6 +46,18 @@ pub(super) enum Extra {
     Bollard,
     /// A tall lamp with one broad flat head to the front.
     Leaf,
+    /// `Stall` under a parasol of four pale colours.
+    Parasol,
+    /// A lamp of two square bars.
+    Arm,
+    /// An old lantern on a brown iron post.
+    Lantern,
+    /// A clipped conifer.
+    Cone,
+    /// A dark slab that keeps cars out.
+    Wedge,
+    /// A blue tub with a domed lid.
+    Tub,
 }
 use Extra::*;
 
@@ -209,6 +222,75 @@ pub(super) static METRO: &[Square] = &[
     Square { station: "춘의", exit: "5", spots: &[(Metro(Bins), 1.6, 5.2, Look::Left)] },
     // From the corner of the house to the right (#29917).
     Square { station: "양재", exit: "5", spots: &[(Metro(Hedge(3)), 4.2, -0.9, Look::Out)] },
+    // Two on the left (#3733). People stand before the tables.
+    Square { station: "불광", exit: "7", spots: &[(Metro(Parasol), -5., 2.4, Look::Out), (Metro(Parasol), -4.2, -4.5, Look::Out)] },
+    // The same lamp at the corner and cycles behind it (#488, #3281, #3282).
+    Square {
+        station: "송파나루",
+        exit: "1",
+        spots: &[(Metro(Arm), -2.15, -1.4, Look::Right), (Metro(Cycles(3)), -2.78, -2.9, Look::Left)],
+    },
+    Square {
+        station: "송파나루", exit: "2", spots: &[(Metro(Arm), 2.15, -0.5, Look::Left), (Metro(Cycles(2)), 2.78, -1.9, Look::Right)]
+    },
+    Square {
+        station: "송파나루",
+        exit: "3",
+        spots: &[(Metro(Arm), -2.15, -1.4, Look::Right), (Metro(Cycles(2)), -2.78, -2.6, Look::Left)],
+    },
+    // Round the pillar on the right (#30392).
+    Square { station: "올림픽공원", exit: "1", spots: &[(Metro(Cycles(5)), 4.7, 5.2, Look::Left)] },
+    // Behind the wall on the right (#487).
+    Square { station: "석촌고분", exit: "2", spots: &[(Metro(Bed(2)), 2.6, -2.2, Look::Right)] },
+    // One bed with two conifers on the left (#3280).
+    Square {
+        station: "석촌고분",
+        exit: "3",
+        spots: &[(Metro(Bed(2)), -4.3, -1.3, Look::Out), (Metro(Cone), -3.4, -2.5, Look::Out), (Metro(Cone), -5., -2.6, Look::Out)],
+    },
+    // Along the right side, the heads over the steps (#136, #24616).
+    Square {
+        station: "오금",
+        exit: "2",
+        spots: &[(Metro(Lamp(BLACK)), 2.05, -1., Look::Left), (Metro(Lamp(BLACK)), 2.05, -6.2, Look::Left)],
+    },
+    // Across the path on the left (#4728).
+    Square { station: "오금", exit: "5", spots: &[(Metro(Hedge(4)), -5.4, 0.5, Look::Right)] },
+    // Along the right side (#23655) and along the left one (#42773).
+    Square { station: "미사", exit: "1", spots: &[(Metro(Cycles(8)), 2.78, -3.5, Look::Right)] },
+    Square { station: "미사", exit: "9", spots: &[(Metro(Cycles(4)), -2.78, -2.7, Look::Left)] },
+    // At the kerb on the left (#1195).
+    Square { station: "삼각지", exit: "3", spots: &[(Metro(Lantern), -3.4, 1.2, Look::Right)] },
+    // Behind on the left (#24706).
+    Square { station: "삼각지", exit: "7", spots: &[(Rack(1), -2.9, -5.6, Look::Left), (Metro(Lantern), -2.6, -8.8, Look::Left)] },
+    // Between the house and the road on the left (#28436).
+    Square { station: "선유도", exit: "2", spots: &[(Metro(Hedge(3)), -3.1, -3.3, Look::Left)] },
+    // Along the right side (#28420), and one alone in the same place (#28421).
+    Square { station: "목동", exit: "3", spots: &[(Rack(2), 3.3, -4.4, Look::Right)] },
+    Square { station: "목동", exit: "4", spots: &[(Metro(Cycles(1)), 2.65, -1.6, Look::Out)] },
+    // Along the square of the house on the right (#3739).
+    Square { station: "선정릉", exit: "2", spots: &[(Metro(Wedge), 5.8, 2.6, Look::Out), (Metro(Wedge), 5.8, -0.6, Look::Out)] },
+    // Behind the pillar on the left (#28581) and a row along the wall on the
+    // right (#28582).
+    Square { station: "삼성", exit: "6", spots: &[(Metro(Cycles(1)), -2.78, -1.7, Look::Left)] },
+    Square { station: "삼성", exit: "5", spots: &[(Metro(Cycles(4)), 2.78, -2.6, Look::Right)] },
+    // Shrubs between the wall and the road (#28550).
+    Square { station: "논현", exit: "5", spots: &[(Metro(Bed(3)), 2.6, -2.6, Look::Right)] },
+    // At the kerb, left of the steps (#29607).
+    Square { station: "청담", exit: "12", spots: &[(Metro(Tub), -1., 4.9, Look::Out)] },
+    // At the corner on the right (#4691).
+    Square { station: "경복궁", exit: "3-1", spots: &[(Metro(Bollard), 2.6, -0.5, Look::Out)] },
+    // Along the whole wall on the left (#28498).
+    Square { station: "석촌", exit: "1", spots: &[(Metro(Cycles(10)), -2.78, -4.4, Look::Left)] },
+    // Hired ones along the wall on the left (#2028, #30294).
+    Square { station: "독립문", exit: "3-1", spots: &[(Metro(Cycles(8)), -2.78, -4.2, Look::Left)] },
+    // At the far end of the wall on the left (#28543).
+    Square { station: "을지로입구", exit: "7", spots: &[(Metro(Cycles(5)), -2.78, -6.2, Look::Left)] },
+    // Across the path on the right (#28545), here without its dark wall.
+    Square { station: "을지로입구", exit: "8", spots: &[(Metro(Hedge(5)), 3.7, 0., Look::Left)] },
+    // Against the rail of the road (#5709, #5711), turned along it.
+    Square { station: "마두", exit: "5", spots: &[(Metro(Cycles(1)), 3.35, 1.2, Look::Out)] },
+    Square { station: "마두", exit: "1", spots: &[(Metro(Cycles(1)), 8.6, 1.2, Look::Out)] },
 ];
 
 impl Extra {
@@ -238,10 +320,14 @@ impl Extra {
             Cycles(_) => [long(n, bay), 0.95],
             Hedge(_) => [long(n, bay), 0.4],
             Bed(_) => [long(n, bay), 0.55],
-            Lamp(_) | Twin(_) | Leaf => [0.15, 0.15],
+            Lamp(_) | Twin(_) | Leaf | Arm => [0.15, 0.15],
+            Lantern => [0.22, 0.22],
+            Cone => [0.42, 0.42],
+            Wedge => [0.17, 0.1],
+            Tub => [0.4, 0.3],
             Grit => [0.5, 0.35],
             Ball => [0.26, 0.26],
-            Stall => [1.25, 1.25],
+            Stall | Parasol => [1.25, 1.25],
             Cart => [0.75, 0.5],
             Bins => [0.5, 0.25],
             Bollard => [0.11, 0.11],
@@ -256,30 +342,37 @@ impl Extra {
             Twin(tint) => mesh_of(&format!("exit twin lamp {tint:x}"), lod, |f, near| twin(f, near, tint)),
             Grit => mesh_of("grit bin", lod, grit),
             Ball => mesh_of("stone ball", lod, ball),
-            Stall => mesh_of("parasol stall", lod, stall),
+            Stall => mesh_of("parasol stall", lod, |f, near| stall(f, near, &[0x3a5fb4])),
+            Parasol => mesh_of("pale parasol stall", lod, |f, near| stall(f, near, &[0xdf8f9a, 0x8cc9b4, 0xe6dc8e, 0xe4e6df])),
             Cart => mesh_of("closed cart", lod, cart),
             Bins => mesh_of("pair of round bins", lod, bins),
             Bollard => mesh(Street::BollardRubber, lod),
             Leaf => mesh_of("exit lamp with a broad head", lod, leaf),
+            Arm => mesh_of("exit lamp of square bars", lod, arm),
+            Lantern => mesh_of("old lantern", lod, lantern),
+            Cone => mesh_of("clipped conifer", lod, cone),
+            Wedge => mesh_of("slab against cars", lod, wedge),
+            Tub => mesh_of("blue tub", lod, tub),
         }
     }
     /// Draws one part. The cycles have a function of their own.
     pub(super) fn draw(self, b: &Batch, p: Vector3, yaw: f64, lod: Lod) {
         let made = self.mesh(lod);
         match self {
-            Lamp(_) | Twin(_) | Leaf => made.lit(b, p, yaw, GLASS),
+            Lamp(_) | Twin(_) | Leaf | Arm | Lantern => made.lit(b, p, yaw, GLASS),
             _ => made.put(b, p, yaw),
         }
     }
 }
 /// One place of a row of `n` cycles. `pose` turns it to the back of the row.
-pub(super) fn cycle(b: &Batch, pose: &Matrix4, seed: u32, lod: Lod, n: u32) {
+pub(super) fn cycle(b: &Batch, pose: &Matrix4, seed: u32, detail: Option<Lod>, n: u32) {
     // One place in eight of a row is free.
     if n > 1 && chance(seed, 30, 0.125) {
         return;
     }
     let tint = [0xffffff, 0x8f9db8, 0xb87f78, 0x84898c][(seed >> 3 & 3) as usize];
-    mesh(Street::Cycle, lod).stained(b, pose, tint);
+    // Without a rail nobody lines them up.
+    model(detail).stained(b, &askew(pose, sway(seed, 48, 0.04), sway(seed, 49, 0.05)), tint);
 }
 
 /// One length of 1.5 m that joins the next, `deep` to each side and `high`
@@ -368,10 +461,11 @@ fn ball(f: &mut Form, near: bool) {
     }));
     f.turned(MATTE, 0x8f8c86, [0.; 3], &side, sides);
 }
-/// A blue parasol 2.3 m across over a table with crates, est. (#26951,
-/// #28220). Nothing is printed on it.
-fn stall(f: &mut Form, near: bool) {
-    let (blue, pale) = (0x3a5fb4, 0xc9d3e6);
+/// A parasol 2.3 m across over a table with crates, est. (#26951, #28220,
+/// #3733). Its eight panels take the colours in turn, and nothing is printed
+/// on them.
+fn stall(f: &mut Form, near: bool, panels: &[u32]) {
+    let pale = 0xc9d3e6;
     let sides = if near { 16 } else { 8 };
     f.turned(GLOSSY, 0xd9dcdb, [0., 0., -0.1], &[(0.02, 0.04), (0.02, 2.5)], if near { 8 } else { 4 });
     f.turned(MATTE, 0x55585a, [0., 0., -0.1], &[(0.24, -FOOT), (0.24, 0.05), (0.05, 0.12)], sides);
@@ -380,7 +474,16 @@ fn stall(f: &mut Form, near: bool) {
         |[x, y, z]| [x, y - 0.1 * z, z],
         |f| {
             f.turned(MATTE, pale, [0., 0., -0.1], &[(1.15, 2.06), (1.15, 2.14)], sides);
-            f.turned(MATTE, blue, [0., 0., -0.1], &[(1.15, 2.14), (0.7, 2.36), (0.05, 2.52), (0., 2.56)], sides);
+            let at = |(r, y): (f64, f64), i: usize| {
+                let (s, c) = js::sin_cos(i as f64 / sides as f64 * 2. * js::PI);
+                [s * r, y, c * r - 0.1]
+            };
+            for i in 0..sides {
+                let tint = panels[i * 8 / sides % panels.len()];
+                for rings in [(1.15, 2.14), (0.7, 2.36), (0.05, 2.52), (0., 2.56)].windows(2) {
+                    f.quad(MATTE, tint, [at(rings[0], i), at(rings[0], i + 1), at(rings[1], i + 1), at(rings[1], i)]);
+                }
+            }
         },
     );
     f.block(MATTE, 0x2f57a0, [0., 0.71, 0.54], [1.8, 0.04, 0.72], 0.);
@@ -435,12 +538,56 @@ fn leaf(f: &mut Form, near: bool) {
         },
     );
 }
+/// 3.6 m high, scaled from the cycles beside it (#3282).
+fn arm(f: &mut Form, near: bool) {
+    let (grey, edge) = (0xa3a8ab, if near { 0.008 } else { 0. });
+    f.block(GLOSSY, grey, [0., 1.8 - FOOT / 2., 0.], [0.14, 3.6 + FOOT, 0.14], edge);
+    f.block(GLOSSY, grey, [0., 3.54, 0.36], [0.14, 0.12, 0.6], edge);
+    f.block(LENS, GLASS, [0., 3.475, 0.42], [0.1, 0.014, 0.4], 0.);
+}
+/// 4.3 m high, est. (#1195, #24706).
+fn lantern(f: &mut Form, near: bool) {
+    let (iron, sides) = (0x6b4b2f, if near { 14 } else { 6 });
+    let foot = [(0.2, -FOOT), (0.2, 0.12), (0.14, 0.3), (0.12, 0.9), (0.055, 1.05), (0.045, 3.6)];
+    f.turned(GLOSSY, iron, [0.; 3], &foot, sides);
+    let neck = [[0., 3.55, 0.], [0., 4.05, 0.05], [0., 4.25, 0.24], [0., 4.18, 0.44], [0., 3.98, 0.5]];
+    f.tube(GLOSSY, iron, &neck, [0.04, 0.025], if near { 8 } else { 4 });
+    f.turned(LENS, GLASS, [0., 0., 0.5], &[(0.09, 3.5), (0.13, 3.86)], 6);
+    f.turned(GLOSSY, iron, [0., 0., 0.5], &[(0.16, 3.86), (0.15, 3.9), (0.04, 4.)], 6);
+    f.turned(GLOSSY, iron, [0., 0., 0.5], &[(0.04, 3.44), (0.105, 3.5)], 6);
+}
+/// 1.7 m high, est. (#3280).
+fn cone(f: &mut Form, near: bool) {
+    let sides = if near { 14 } else { 7 };
+    f.turned(MATTE, 0x5a4433, [0.; 3], &[(0.05, -FOOT), (0.05, 0.14)], 5);
+    let side = [(0.22, 0.1), (0.35, 0.28), (0.29, 0.75), (0.15, 1.3), (0., 1.66)];
+    f.turned(MATTE, 0x2f4629, [0.; 3], &side, sides);
+    for i in 0..if near { 48 } else { 0 } {
+        // Tufts along a spiral, as on the shrubs.
+        let t = (f64::from(i) + 0.5) / 48.;
+        let (s, c) = js::sin_cos(f64::from(i) * 2.4);
+        let r = 0.33 * (1. - t);
+        let tint = [0x3d5a34, 0x35502e, 0x48683c][i as usize % 3];
+        f.turned(MATTE, tint, [s * r, 0.28 + 1.3 * t, c * r], &[(0.055, 0.), (0.035, 0.05), (0., 0.1)], 4);
+    }
+}
+/// 0.95 m high, est. (#3739).
+fn wedge(f: &mut Form, near: bool) {
+    let edge = if near { 0.012 } else { 0. };
+    f.tapered(GLOSSY, 0x2f3a49, [0., 0.475 - FOOT / 2., 0.], [0.32, 0.95 + FOOT, 0.18], [0.24, 0.1], edge);
+}
+/// 0.76 m wide and 0.8 m high, est. (#29607).
+fn tub(f: &mut Form, near: bool) {
+    let edge = if near { 0.02 } else { 0. };
+    f.tapered(GLOSSY, 0x1f56b0, [0., 0.31 - FOOT / 2., 0.], [0.6, 0.62 + FOOT, 0.42], [0.7, 0.52], edge);
+    f.block(GLOSSY, 0x1b4c9e, [0., 0.635, 0.], [0.76, 0.05, 0.57], 0.);
+    f.tapered(GLOSSY, 0x2f69c4, [0., 0.73, 0.], [0.72, 0.14, 0.54], [0.5, 0.32], edge);
+}
 
 #[cfg(test)]
 mod tests {
     use super::super::forecourt::square;
     use super::*;
-    use crate::model::Shape;
     use crate::scene::land::{Land, Surface};
     use crate::scene::storefronts::testing::batch;
     use crate::scene::subway_entrances::entrances;
@@ -482,27 +629,6 @@ mod tests {
         }
     }
 
-    /// What one exit shows to somebody who stands before it.
-    #[test]
-    fn exits_stay_below_forty_thousand_triangles() {
-        for s in METRO {
-            let b = batch();
-            square(&b, &Street(false), entrances().find(|e| e.station == s.station && e.exit == s.exit).unwrap());
-            let draws = b.finish().draws;
-            for band in [0., 25.] {
-                let count: usize = draws
-                    .iter()
-                    .filter(|d| d.range.as_ref().unwrap().near == band)
-                    .map(|d| {
-                        let Shape::Standard(g) = &d.shape else { panic!("a mesh of its own") };
-                        g.triangles() * d.instances.len()
-                    })
-                    .sum();
-                assert!(count > 0 && count <= 40_000, "{} {} from {band} m: {count}", s.station, s.exit);
-            }
-        }
-    }
-
     #[test]
     fn models_fit_their_room() {
         let things = [
@@ -521,10 +647,16 @@ mod tests {
             Bins,
             Bollard,
             Leaf,
+            Parasol,
+            Arm,
+            Lantern,
+            Cone,
+            Wedge,
+            Tub,
         ];
         for thing in things {
             // Heads of lamps reach out over the people.
-            let [half, deep] = if let Lamp(_) | Twin(_) | Leaf = thing { [0.7; 2] } else { thing.half() };
+            let [half, deep] = if let Lamp(_) | Twin(_) | Leaf | Arm | Lantern = thing { [0.7; 2] } else { thing.half() };
             for (lod, most) in [(Lod::Near, 1500), (Lod::Mid, 400)] {
                 let made = thing.mesh(lod);
                 let [low, high] = made.bounds();

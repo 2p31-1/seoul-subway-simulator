@@ -282,6 +282,31 @@ mod tests {
         }
     }
 
+    /// Neither a cycle nor a scooter leaves its room by standing askew.
+    #[test]
+    fn parked_things_keep_their_room() {
+        for (kind, model) in [(Left::Bicycle, None), (Left::Scooter, Some(Alley::Delivery))] {
+            let ([long, deep], beside) = room(kind);
+            assert!(beside - long > 0.35);
+            for lod in [Lod::Near, Lod::Mid] {
+                for lean in [-LEAN, 0., LEAN] {
+                    let b = crate::scene::storefronts::testing::batch();
+                    let p = v3(0., 0., 0.);
+                    match model {
+                        Some(kind) => alley::model(&b, p, lean, 0, lod, kind),
+                        None => super::super::model(&b, p, lean, 0, lod, Street::Cycle),
+                    };
+                    for d in &b.finish().draws {
+                        let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
+                        for q in d.instances.iter().flat_map(|i| shape.vertices.iter().map(move |v| *v.p().apply_matrix4(i.matrix()))) {
+                            assert!(js::abs(q.z) < long && js::abs(q.x) < deep, "{lean} {:.3} {:.3}", q.x, q.z);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn stations_have_their_own_shares_and_the_others_keep_theirs() {
         let seeds: Vec<u32> = (0..4000).map(|i| seed(v3((i % 70) as f64 * 3.1, 0., (i / 70) as f64 * 2.7))).collect();

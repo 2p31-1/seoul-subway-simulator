@@ -6,13 +6,17 @@ use super::alley::{self, Alley};
 use super::weathered::{add_dry, add_open};
 use super::{Batch, Lod, Vector3, add_detail, v3};
 use crate::js;
+use crate::material::WEB_LOOK;
 use crate::scene::subway_entrances::at_entrance;
 #[cfg(test)]
 use crate::scene::subway_entrances::entrances;
 
 mod channel;
+mod chuncheon;
 mod crossing;
 mod crossing_motion;
+mod cycles;
+mod deck_cases;
 mod distance;
 mod foot;
 mod forecourt;
@@ -21,6 +25,7 @@ mod jungnang;
 mod kerb;
 mod lineside;
 mod local;
+mod loose;
 mod mast;
 mod paving;
 pub(crate) mod platform;
@@ -31,6 +36,7 @@ mod sites;
 mod sites_b;
 mod sites_l1;
 mod sites_metro;
+mod sites_metro_b;
 mod sites_more;
 mod surface;
 mod track;
@@ -42,9 +48,12 @@ mod yanghwa;
 mod yard;
 #[cfg(test)]
 use sites::listed;
+use loose::{askew, sway};
 use sites::nearest as site;
+pub(crate) use chuncheon::{chuncheon_ground, chuncheon_square};
 pub(crate) use crossing::level_crossing;
 pub(crate) use crossing_motion::CrossingBarriers;
+pub(crate) use deck_cases::deck_cases;
 pub(crate) use distance::{LOW_PLATE, distance_places, distance_post, low_plates};
 pub(crate) use foot::foot;
 pub(crate) use forecourt::{square, street_doors, taken};
@@ -98,7 +107,10 @@ fn covered(p: Vector3) -> bool {
 pub(crate) fn at_house(b: &Batch, center: Vector3, things: &[(Vector3, f64, u32, Alley)]) {
     let draw = |b: &Batch, lod: Lod| {
         for &(p, yaw, seed, kind) in things {
-            alley::model(b, p, yaw, seed, lod, kind);
+            let placed = if WEB_LOOK { Some((p, yaw, seed)) } else { loose::house(p, yaw, seed, kind) };
+            if let Some((p, yaw, seed)) = placed {
+                alley::model(b, p, yaw, seed, lod, kind);
+            }
         }
     };
     if things.is_empty() {
@@ -116,10 +128,14 @@ fn seed(p: Vector3) -> u32 {
     (n ^ (n >> 15)).wrapping_mul(0x2c1b_3c6d) >> 8
 }
 
-/// Draws a share `p` of the seeds. Another `salt` draws them anew.
-fn chance(seed: u32, salt: u32, p: f64) -> bool {
+/// Where the seed falls between 0 and 1. Another `salt` draws it anew.
+fn share(seed: u32, salt: u32) -> f64 {
     let n = (seed ^ salt.wrapping_mul(0x9e37_79b1)).wrapping_mul(0x85eb_ca6b);
-    f64::from((n ^ (n >> 13)).wrapping_mul(0xc2b2_ae35) >> 16) < p * 65536.
+    f64::from((n ^ (n >> 13)).wrapping_mul(0xc2b2_ae35) >> 16) / 65536.
+}
+/// Draws a share `p` of the seeds.
+fn chance(seed: u32, salt: u32, p: f64) -> bool {
+    share(seed, salt) < p
 }
 
 #[cfg(test)]

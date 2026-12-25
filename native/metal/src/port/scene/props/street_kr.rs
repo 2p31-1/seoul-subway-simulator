@@ -70,7 +70,9 @@ impl Street {
 
 /// Draw one object. Returns the size of its box, ground included.
 pub fn model(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, kind: Street) -> Vector3 {
-    let made = mesh(kind, lod);
+    // Every other heap has its bags the other way round.
+    let other = kind == Bags && seed & 64 != 0;
+    let made = if other { other_bags(lod) } else { mesh(kind, lod) };
     if kind == LampHood {
         made.lit(b, p, yaw, HOOD_GLASS);
     } else {
@@ -82,7 +84,7 @@ pub fn model(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, kind: Street)
     }
     if kind == Bags && seed & 1 == 1 {
         // A late bag on the other end, so that two heaps differ.
-        mesh_of("late bag", lod, late_bag).put(b, f.at(0.62, 0., 0.42), yaw + seed as f64);
+        mesh_of("late bag", lod, late_bag).put(b, f.at(if other { -0.62 } else { 0.62 }, 0., 0.42), yaw + seed as f64);
     }
     let [low, high] = made.bounds();
     v3(2. * js::max(-low[0], high[0]), high[1], 2. * js::max(-low[2], high[2]))
@@ -102,12 +104,17 @@ pub(super) fn mesh_of(name: &str, lod: Lod, draw: impl FnOnce(&mut Form, bool)) 
         })
         .clone()
 }
+/// `Bags` with left and right exchanged. A heap is a batch of its own, so this
+/// costs no further draw.
+pub fn other_bags(lod: Lod) -> Arc<Made> {
+    mesh_of("other bags", lod, |f, near| bags(f, near, -1.))
+}
 pub fn mesh(kind: Street, lod: Lod) -> Arc<Made> {
     mesh_of(&format!("{kind:?}"), lod, |f, near| match kind {
         Lamp => lamp(f, near, false),
         LampTwin => lamp(f, near, true),
         PoleGear => pole_gear(f, near),
-        Bags => bags(f, near),
+        Bags => bags(f, near, 1.),
         FoodBins => food_bins(f, near),
         ClothesBin => clothes_bin(f, near),
         BollardSteel => bollard(f, near, false),
@@ -302,7 +309,8 @@ fn sack(f: &mut Form, near: bool, at: P, [r, h]: [f64; 2], lean: [f64; 2], seed:
         .collect();
     f.loft(GLOSSY, tint, &rings, [true, true]);
 }
-fn bags(f: &mut Form, near: bool) {
+/// `side` is -1 for the heap seen in a mirror.
+fn bags(f: &mut Form, near: bool, side: f64) {
     // General waste is white or pale, food waste yellow, recycling clear.
     for (at, size, lean, seed, tint) in [
         ([-0.46, 0., -0.05], [0.29, 0.70], [0.06, 0.02], 0.4, 0xdfe2dd),
@@ -312,14 +320,14 @@ fn bags(f: &mut Form, near: bool) {
         ([0.26, 0., 0.30], [0.13, 0.30], [-0.03, 0.03], 1.2, 0xe3c33f),
         ([-0.15, 0.50, -0.02], [0.17, 0.38], [-0.06, 0.04], 4.4, 0xe1e4e0),
     ] {
-        sack(f, near, at, size, lean, seed, tint);
+        sack(f, near, [at[0] * side, at[1], at[2]], size, [lean[0] * side, lean[1]], seed, tint);
     }
     // Flattened cartons behind, tied with tape.
     for (i, tint) in [0xa9855a, 0xb79468, 0x9f7a50, 0xb08d60].into_iter().enumerate() {
         let k = i as f64;
         f.moved(
             |[x, y, z]| [x, y, z - 0.10 * y],
-            |f| f.block(MATTE, tint, [-0.62 + k * 0.05, 0.31 - 0.02 * k, -0.36 - 0.022 * k], [0.62 - 0.04 * k, 0.62 - 0.04 * k, 0.017], 0.),
+            |f| f.block(MATTE, tint, [(-0.62 + k * 0.05) * side, 0.31 - 0.02 * k, -0.36 - 0.022 * k], [0.62 - 0.04 * k, 0.62 - 0.04 * k, 0.017], 0.),
         );
     }
 }

@@ -1,4 +1,4 @@
-//! Stations of line 1 on the surface, from Hoegi to the north: the streets
+//! Stations of line 1 on the surface, outside the first lists: the streets
 //! around them and what stands before their doors. The amounts are estimates from
 //! photographs, not counts. Most exits that the app has for them are
 //! estimates too, so the squares are measured from a door of the map.
@@ -6,7 +6,7 @@ use super::super::form::{Form, GLOSSY, MATTE};
 use super::forecourt::{FOOT, Look, Spot, Thing};
 use super::sites_metro::Extra;
 use super::{Site, site_of};
-use Thing::{Bin, Bowl, Cube, Hood, Map, Metro, Post, Rack, Shed, Trough};
+use Thing::{Bin, Bowl, Cabin, Cube, Hood, Kiosk, Map, Metro, Post, Rack, Shed, Trough};
 
 /// Cables, refuse, bins and posts, as in `sites`.
 pub(super) const LINE_1: &[Site] = &[
@@ -28,6 +28,10 @@ pub(super) const LINE_1: &[Site] = &[
     site_of("덕계", 0.4, 0.3, 0.1, 0.3),
     // Apartments among trees.
     site_of("녹천", 0.3, 0.3, 0.1, 0.3),
+    // Trees along a wide street, no lines (#31888).
+    site_of("당정", 0.2, 0.3, 0.1, 0.4),
+    // Low houses across a wide street (#27010).
+    site_of("신창", 0.3, 0.2, 0.1, 0.2),
 ];
 
 /// A door of the map. At yaw 0 people leave it toward -Z.
@@ -146,6 +150,106 @@ pub(super) static DOORS: &[Door] = &[
             (Bin(OLIVE), 3., 8.6, Look::Out),
         ],
     },
+    // Exit 2. Single cycles along the railing at the kerb (#34293, #36868).
+    Door {
+        station: "망월사",
+        at: [6107.72, -16115.99],
+        yaw: 1.7264,
+        spots: &[
+            (Metro(Extra::Cycles(1)), 4.2, 6.2, Look::Right),
+            (Metro(Extra::Cycles(1)), 7.2, 6.2, Look::Right),
+            (Metro(Extra::Cycles(1)), 11., 6.2, Look::Right),
+        ],
+    },
+    // Exit 2. Two green roofs with their backs to the stairs, on the edge of
+    // the square (#34217).
+    Door {
+        station: "간석",
+        at: [-25099.79, 11201.43],
+        yaw: 0.,
+        spots: &[
+            (Rack(3), 13.3, -4.1, Look::Out),
+            (Rack(3), 24.5, -4.1, Look::Out),
+        ],
+    },
+    // Exit 5. A long brown roof along the fence of the track (#29161).
+    Door {
+        station: "주안",
+        at: [-26389.25, 11229.76],
+        yaw: -1.684,
+        spots: &[
+            (Shed(2), 6.8, 5.8, Look::Left),
+            (Shed(2), 6.8, 13.3, Look::Left),
+        ],
+    },
+    // Exit 3. A roof along the wooden fence beside the stairs (#34379), south
+    // of the blue booth with the telephone (#38212).
+    Door {
+        station: "당정",
+        at: [-2645.75, 24645.73],
+        yaw: 0.,
+        spots: &[
+            (Rack(3), -8.4, -4.3, Look::Right),
+            (Cabin, -8.2, 3.3, Look::Right),
+        ],
+    },
+    // Exit 2. A dark roof with its back to the tracks (#38202), where the map
+    // has a park of 14 m.
+    Door {
+        station: "의왕",
+        at: [-2594.43, 27156.61],
+        yaw: 0.,
+        spots: &[
+            (Shed(1), 4.4, 10.2, Look::Left),
+            (Shed(1), 4.4, 6.4, Look::Left),
+            (Shed(1), 4.4, 2.6, Look::Left),
+            (Shed(1), 4.4, -1.2, Look::Left),
+        ],
+    },
+    // Exit 1. A green roof on the square, right of the door (#47129).
+    Door { station: "세류", at: [3203.62, 35704.51], yaw: -1.1698, spots: &[(Rack(2), 9.2, 10., Look::Out)] },
+    // Exit 3. Single cycles against the wall on the right (#45819).
+    Door {
+        station: "소사",
+        at: [-16154.77, 9221.22],
+        yaw: 1.6199,
+        spots: &[
+            (Metro(Extra::Cycles(1)), 3.2, 0., Look::Right),
+            (Metro(Extra::Cycles(1)), 5.3, 0., Look::Right),
+            (Metro(Extra::Cycles(1)), 7.4, 0., Look::Right),
+        ],
+    },
+    // Exit 1. One of the long boxes of wood on the square (#41158), as two. The
+    // app has a street where the others stand.
+    Door {
+        station: "신길",
+        at: [-5383.75, 5456.41],
+        yaw: 2.9289,
+        spots: &[
+            (Trough, 3.4, 8.5, Look::Out),
+            (Trough, 5.1, 8.5, Look::Out),
+        ],
+    },
+    // Exit 7. A brown roof before a hedge, right of the arch (#4325, #53676).
+    Door { station: "부평", at: [-22472.62, 8311.49], yaw: -1.666, spots: &[(Shed(1), 6.8, 7., Look::Left)] },
+    // Exit 3. Two rows on the left of the canopy and a short one at the kerb,
+    // with exit 6 beyond the lane (#34376).
+    Door {
+        station: "영등포",
+        at: [-6287.54, 5535.89],
+        yaw: 0.4636,
+        spots: &[
+            (Metro(Extra::Cycles(7)), -5., 4.9, Look::Left),
+            (Metro(Extra::Cycles(7)), -7.2, 4.9, Look::Left),
+            (Metro(Extra::Cycles(4)), -3., 11., Look::Left),
+        ],
+    },
+    // Exit 1. Before the bridge, with its back to the street (#19239, #26970).
+    Door { station: "남영", at: [-590.11, 2701.63], yaw: 0.2632, spots: &[(Kiosk, -5.4, -0.8, Look::Door)] },
+    // Exit 4 of the passage. On the pavement to the west of it (#19249).
+    Door { station: "대방", at: [-4525.58, 5889.21], yaw: -2.8797, spots: &[(Kiosk, -5.5, -2., Look::Door)] },
+    // Exit 1. Cycles along the wall beyond the windows on the right (#28232).
+    Door { station: "인천", at: [-31895.21, 9966.68], yaw: -1.5708, spots: &[(Metro(Extra::Cycles(4)), 10., 1.2, Look::Out)] },
 ];
 
 /// A dark street bin with a slot below its round top, 0.55 m wide and 1.25 m
@@ -159,4 +263,27 @@ pub(super) fn bin(f: &mut Form, near: bool, dome: u32) {
         f.block(GLOSSY, dome, [0., y, 0.], [w, if w > 0.5 { 0.14 } else { 0.08 }, 0.45], 0.);
     }
     f.block(MATTE, 0x141516, [0., 1.03, 0.226], [0.36, 0.08, 0.006], 0.);
+}
+
+/// A closed kiosk of dark panels, 2.4 m wide, 1.8 m deep and 2.5 m high, est.
+/// (#19239, #26970, #19249, #26980). Its back carries a board, left blank.
+pub(super) fn kiosk(f: &mut Form, near: bool) {
+    let (body, panel, dark) = (0x3a3c3f, 0x44474a, 0x1b1d1f);
+    let edge = if near { 0.02 } else { 0. };
+    f.block(MATTE, 0x77767a, [0., 0.05 - FOOT / 2., 0.], [2.3, 0.1 + FOOT, 1.6], 0.);
+    f.block(MATTE, body, [0., 1.25, 0.], [2.4, 2.3, 1.66], edge);
+    f.block(GLOSSY, body, [0., 2.44, 0.], [2.46, 0.12, 1.76], edge);
+    // The hatch at the front, below its flap, and the shelf before it.
+    f.block(GLOSSY, dark, [-0.2, 1.5, 0.836], [1.7, 0.9, 0.012], 0.);
+    f.block(MATTE, panel, [-0.2, 2.02, 0.88], [1.8, 0.05, 0.12], 0.);
+    f.block(MATTE, panel, [-0.2, 1.02, 0.88], [1.7, 0.04, 0.12], 0.);
+    // The board on the back.
+    f.block(GLOSSY, 0x4f86a8, [0., 1.55, -0.836], [1.9, 0.8, 0.012], 0.);
+    if near {
+        // Joints of the boards below, all around.
+        for i in 0..4 {
+            let y = 0.3 + f64::from(i) * 0.2;
+            f.block(MATTE, dark, [0., y, 0.], [2.41, 0.014, 1.67], 0.);
+        }
+    }
 }

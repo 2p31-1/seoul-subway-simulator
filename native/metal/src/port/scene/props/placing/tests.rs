@@ -1,4 +1,4 @@
-use super::super::street_kr::{Street, mesh};
+use super::super::street_kr::{Street, mesh, other_bags};
 use super::*;
 use crate::geom::Matrix4;
 use crate::scene::land::{Land, Surface};
@@ -199,7 +199,7 @@ fn heaps_at_poles_keep_off_the_street_and_differ_by_station() {
             assert!(gap > 0.4 || m.draws.is_empty());
             heaps += usize::from(m.draws.iter().any(|d| {
                 let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
-                [Street::Bags, Street::FoodBins].iter().any(|k| mesh(*k, Lod::Near).first(shape))
+                [mesh(Street::Bags, Lod::Near), other_bags(Lod::Near), mesh(Street::FoodBins, Lod::Near)].iter().any(|k| k.first(shape))
             }));
             for d in &m.draws {
                 let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };

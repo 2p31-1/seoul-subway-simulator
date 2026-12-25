@@ -192,6 +192,9 @@ impl City {
         if k == (47, -21) {
             super::props::placing::jungnang_paths(&b.batch);
         }
+        if k == (371, -202) {
+            super::props::placing::chuncheon_square(&b.batch);
+        }
         b.finish()
     }
     /// Everything between the detailed tiles and the haze.

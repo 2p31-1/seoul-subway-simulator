@@ -56,6 +56,11 @@ const TREES: f64 = -21.4;
 const CYCLE: (Mat, u32) = (ASPHALT, 0xe0705e);
 const WALK: (Mat, u32) = (ASPHALT, 0xf2cf9e);
 const EDGE: u32 = 0xe3c46a;
+/// The low fence between the red path and the grass by the river: how far to the right,
+/// and its stretch from the north end of the line, est. The bridge crosses at 115 m, and
+/// the film shows it only south of there (#56236).
+const FENCE: f64 = 14.2;
+const FENCED: [f64; 2] = [130., 190.];
 /// How far off the whole of it, and its thin lines, are drawn.
 const FAR: f64 = 420.;
 const LINES: f64 = 200.;
@@ -131,6 +136,14 @@ fn paths(b: &Batch) {
             let (t, q) = (i * 5. + 1., (RED[0] + RED[1]) / 2.);
             lot.line(east.at(t, q), east.at(t + 2., q), 0.12, LINE);
         }
+        let [from, to] = FENCED;
+        for t in js::upto(from, to, 2.) {
+            let [p, q] = [east.at(t, FENCE), east.at(t + 2., FENCE)];
+            lot.mast(Mat::STEEL, p, 0.03, 1., 0x8c938f);
+            for y in [0.5, 0.95] {
+                b.rod(Mat::STEEL, lot.on(p, y), lot.on(q, y), 0.022, 0x8c938f, 0.);
+            }
+        }
     });
 }
 
@@ -165,6 +178,23 @@ mod tests {
             assert!(covered(x, z), "{x} {z}");
             // The carriageway of the map is 10 m wide.
             assert!([&EAST[..], &WEST[..]].iter().filter_map(|l| beside(l, x, z)).all(|q| js::abs(q) > 9.), "{x} {z}");
+        }
+    }
+    #[test]
+    fn the_fence_stands_between_the_path_and_the_river() {
+        let posts = |dir: usize| -> Vec<[f64; 2]> {
+            let c = &courses("KfG")[dir];
+            set_verge_land(c, flat(16., 9.));
+            let b = Batch::new(c, &Surfaces::open(), "jungnang");
+            paths(&b);
+            let draws = b.finish().draws;
+            let steel = draws.iter().filter(|d| d.material == Mat::STEEL).flat_map(|d| &d.instances);
+            steel.map(|i| [i.columns[3][0], i.columns[3][2]].map(f64::from)).collect()
+        };
+        let list = posts(0);
+        assert!(list.len() >= 90 && list.len() == posts(1).len(), "{}", list.len());
+        for [x, z] in list {
+            assert!(covered(x, z) && beside(&EAST, x, z).is_some_and(|q| q > RED[1] + 0.2), "{x} {z}");
         }
     }
     #[test]

@@ -15,6 +15,8 @@ const REFUSE: f64 = 0.3;
 const BESIDE: f64 = 1.35;
 /// Half the length of a heap with the late bag, and half its depth.
 const HALF: [f64; 2] = [0.95, 0.5];
+/// Nobody parks or puts down a thing quite in line with the street.
+const LEAN: f64 = 0.06;
 /// The most the ground may fall under one thing.
 const STEEP: f64 = 0.3;
 
@@ -163,7 +165,7 @@ fn room(kind: Left) -> ([f64; 2], f64) {
     match kind {
         Left::Clothes => ([0.5, 0.45], 0.95),
         Left::Scooter => ([1.12, 0.45], 1.6),
-        Left::Bicycle => ([0.9, 0.34], 1.35),
+        Left::Bicycle => ([0.92, 0.38], 1.35),
         Left::Pots => ([0.72, 0.35], 1.15),
         Left::Boxes => ([0.6, 0.5], 1.05),
         Left::Board => ([0.3, 0.29], 0.7),
@@ -187,13 +189,14 @@ fn left(b: &Batch, seed: u32, site: &Site, heap: Option<f64>, free: Free<'_>, pu
     add_open(b, p, "Back street things", |b, lod: Lod| {
         match kind {
             Left::Clothes => model(b, p, yaw, seed, lod, Street::ClothesBin),
-            Left::Bicycle => model(b, p, along, seed, lod, Street::Cycle),
-            Left::Scooter => alley::model(b, p, along, seed, lod, Alley::Delivery),
+            Left::Bicycle => model(b, p, along + sway(seed, 45, LEAN), seed, lod, Street::Cycle),
+            Left::Scooter => alley::model(b, p, along + sway(seed, 45, LEAN), seed, lod, Alley::Delivery),
             Left::Pots => {
                 alley::model(b, near, yaw, seed, lod, Alley::Planter);
-                alley::model(b, far, yaw + 1., seed + 1, lod, Alley::Planter)
+                // Its colour does not follow from that of the first.
+                alley::model(b, far, yaw + 1., seed >> 7, lod, Alley::Planter)
             }
-            Left::Boxes => litter(b, p, yaw, seed, lod, Litter::Recycling),
+            Left::Boxes => litter(b, p, yaw + sway(seed, 45, 0.2), seed, lod, Litter::Recycling),
             // Its faces look up and down the street.
             Left::Board => things::board(b, p, along, seed, lod),
             Left::Stools => things::stools(b, p, yaw, seed, lod),

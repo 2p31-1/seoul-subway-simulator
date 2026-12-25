@@ -13,9 +13,11 @@ use super::super::Frame;
 use super::super::form::{Form, GLOSSY, MATTE, METAL};
 use super::super::square_kr::{self, Stand};
 use super::super::street_kr::{Street, mesh, mesh_of};
+use super::cycles::{self, model};
 use super::sites::WITH_STREETS;
-use super::sites_l1::{DOORS, Door, bin};
+use super::sites_l1::{DOORS, Door, bin, kiosk};
 use super::sites_metro::{self, Extra, METRO};
+use super::sites_metro_b::METRO_B;
 use super::*;
 use crate::geom::Matrix4;
 use crate::material::Mat;
@@ -64,6 +66,8 @@ pub(super) enum Thing {
     Post,
     /// A street bin and the colour of its round top.
     Bin(u32),
+    /// A dark closed kiosk of the city.
+    Kiosk,
     /// What stands around the exits of underground stations.
     Metro(Extra),
 }
@@ -89,6 +93,7 @@ impl Thing {
             Cube(_) => [0.72, 0.72],
             Post => [0.12, 0.12],
             Bin(_) => [0.3, 0.25],
+            Kiosk => [1.25, 0.95],
             Metro(extra) => extra.half(),
         }
     }
@@ -206,10 +211,10 @@ static SQUARES: &[Square] = &[
     Square { station: "영종", exit: "1", spots: &[(Gallery, -7., 3., Look::Out)] },
 ];
 
-/// The squares of both tables. The switch of the street stations takes away
+/// The squares of the three tables. The switch of the street stations takes away
 /// those of the underground ones too.
 fn squares() -> impl Iterator<Item = &'static Square> {
-    SQUARES.iter().chain(METRO.iter().filter(|_| WITH_STREETS))
+    SQUARES.iter().chain(METRO.iter().chain(METRO_B).filter(|_| WITH_STREETS))
 }
 
 /// On the ground before an entrance: the place `right` and `out` of its door.
@@ -330,9 +335,6 @@ impl Seat {
     }
 }
 
-/// The most cycles of one row before an underground exit that are drawn in
-/// full, the ones nearest to the door. A full one costs three times the other.
-const CLOSE: usize = 5;
 /// How far off a planter still shows. Its tree would hang in the air alone.
 const FAR: f64 = 300.;
 
@@ -362,33 +364,51 @@ pub(crate) fn street_doors(b: &Batch, land: &dyn Land, e: &Entry) {
         }
     }
 }
+/// The parts of a thing that have room, and where they stand.
+fn seats(land: &dyn Land, e: &Entry, spot: &Spot) -> Vec<Seat> {
+    let free = |along: f64| {
+        footprint(spot.0).all(|[u, v]| {
+            let [x, z] = of_spot(e, spot, along + u, v);
+            land.rail_pier_clear(x, z, 0.05, false)
+                && !land.water(x, z)
+                && !land.on_track(x, z, 0.5, 0.5, 0.)
+                && !at_entrance(x, z, 0.2)
+                && !land.tactile(x, z, 0.1)
+                && land.roof_at(x, z) == f64::NEG_INFINITY
+        })
+    };
+    let level = |x: f64, z: f64| {
+        let paved = land.paving(x, z);
+        if paved.is_finite() { paved } else { land.ground(x, z) }
+    };
+    parts(spot.0).filter(|u| free(*u)).map(|u| Seat::of(e, spot, u, level)).collect()
+}
+/// How many cycles one part has room for.
+fn room_for(thing: Thing) -> usize {
+    match thing {
+        Rack(_) | Shed(_) | Hood(_) | Banded(_) => cycles::BAY,
+        Metro(Extra::Cycles(_)) => 1,
+        _ => 0,
+    }
+}
 fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
-    let sparing = METRO.iter().any(|s| std::ptr::eq(s.spots, spots));
-    for spot in spots {
+    let rows: Vec<Vec<Seat>> = spots.iter().map(|spot| seats(land, e, spot)).collect();
+    let door = before(e, 0., 2.);
+    let off = |p: &Seat| js::hypot(&[p.at.x - door[0], p.at.z - door[1]]);
+    let parts = spots.iter().zip(&rows).flat_map(|(spot, row)| {
+        let n = room_for(spot.0);
+        row.iter().map(move |p| (off(p), n))
+    });
+    let plan = cycles::Plan::new(parts.collect());
+    for (spot, places) in spots.iter().zip(&rows) {
         let thing = spot.0;
-        let free = |along: f64| {
-            footprint(thing).all(|[u, v]| {
-                let [x, z] = of_spot(e, spot, along + u, v);
-                land.rail_pier_clear(x, z, 0.05, false)
-                    && !land.water(x, z)
-                    && !land.on_track(x, z, 0.5, 0.5, 0.)
-                    && !at_entrance(x, z, 0.2)
-                    && !land.tactile(x, z, 0.1)
-                    && land.roof_at(x, z) == f64::NEG_INFINITY
-            })
-        };
         let yaw = e.yaw + js::PI + spot.3.turn();
-        let level = |x: f64, z: f64| {
-            let paved = land.paving(x, z);
-            if paved.is_finite() { paved } else { land.ground(x, z) }
-        };
-        let mut places: Vec<Seat> = parts(thing).filter(|u| free(*u)).map(|u| Seat::of(e, spot, u, level)).collect();
         let Some(&Seat { at: middle, .. }) = places.get(places.len() / 2) else { continue };
         if thing == Planter {
             for (lod, near, far) in [(Lod::Near, 0., 25.), (Lod::Mid, 25., FAR)] {
                 let part = Batch::new(&b.course, &b.kit, "Station planter");
-                for p in &places {
-                    draw(&part, p, yaw, seed(p.at), [lod; 2], thing);
+                for p in places {
+                    draw(&part, p, yaw, seed(p.at), (lod, None), thing);
                     grown(&part, p.at, thing);
                 }
                 let mut model = part.finish();
@@ -399,19 +419,14 @@ fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
             }
             continue;
         }
-        for p in &places {
+        for p in places {
             grown(b, p.at, thing);
         }
-        if sparing {
-            let [x, z] = before(e, 0., 2.);
-            let off = |p: &Seat| js::hypot(&[p.at.x - x, p.at.z - z]);
-            places.sort_by(|p, q| off(p).total_cmp(&off(q)));
-        }
-        let each = if let Metro(_) = thing { 1 } else { 5 };
         add_detail(b, middle, "Station square", |b, lod: Lod| {
-            for (i, p) in places.iter().enumerate() {
-                let cycles = if sparing && i * each >= CLOSE { Lod::Mid } else { lod };
-                draw(b, p, yaw, seed(p.at), [lod, cycles], thing);
+            for p in places {
+                // Only the first bay has its roof and its rack in full.
+                let own = if room_for(thing) == cycles::BAY && !plan.close(off(p)) { Lod::Mid } else { lod };
+                draw(b, p, yaw, seed(p.at), (own, plan.detail(off(p), lod)), thing);
             }
         });
     }
@@ -428,8 +443,8 @@ fn grown(b: &Batch, p: Vector3, thing: Thing) {
     }
 }
 
-/// `cycles` is the detail of those of the part, `lod` that of the rest.
-fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, [lod, cycles]: [Lod; 2], thing: Thing) {
+/// The second detail is that of the cycles, see `cycles`.
+fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, cycles): (Lod, Option<Lod>), thing: Thing) {
     let p = seat.at;
     let f = Frame::new(b, p, yaw);
     match thing {
@@ -450,7 +465,9 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, [lod, cycles]: [Lod; 2], th
             for i in 0..5 {
                 if chance(seed, 30 + i, 0.8) {
                     let tint = [0xffffff, 0x8f9db8, 0xb87f78, 0x84898c][(seed >> (2 * i) & 3) as usize];
-                    mesh(Street::Cycle, cycles).sheltered_at(b, &seat.pose(yaw, (f64::from(i) - 2.) * 0.75, 0.08, true), tint);
+                    // The rail holds the wheel, the rest stands as it was left.
+                    let pose = askew(&seat.pose(yaw, (f64::from(i) - 2.) * 0.75, 0.08, true), 0., sway(seed, 50 + i, 0.05));
+                    model(cycles).sheltered_at(b, &pose, tint);
                 }
             }
         }
@@ -489,6 +506,7 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, [lod, cycles]: [Lod; 2], th
         Cube(tint) => mesh_of(&format!("granite cube {tint:x}"), lod, |f, near| cube(f, near, tint)).put(b, p, yaw),
         Post => mesh(Street::BollardSteel, lod).put(b, p, yaw),
         Bin(dome) => mesh_of(&format!("street bin {dome:x}"), lod, |f, near| bin(f, near, dome)).put(b, p, yaw),
+        Kiosk => mesh_of("street kiosk", lod, kiosk).put(b, p, yaw),
         Metro(Extra::Cycles(n)) => sites_metro::cycle(b, &seat.pose(yaw, 0., 0., true), seed, cycles, n),
         Metro(extra) => extra.draw(b, p, yaw, lod),
     }
@@ -776,7 +794,7 @@ mod tests {
             for draw in &b.finish().draws {
                 let crate::model::Shape::Standard(shape) = &draw.shape else { continue };
                 let on = |kind: Street| [Lod::Near, Lod::Mid].iter().any(|lod| mesh(kind, *lod).first(shape));
-                let ends = if on(Street::Cycle) {
+                let ends = if on(Street::Cycle) || model(None).first(shape) {
                     [[0., -0.55], [0., 0.55]]
                 } else if on(Street::CycleRack) {
                     [[-1.5, 0.], [1.5, 0.]]
@@ -817,6 +835,35 @@ mod tests {
         }
     }
 
+    /// What one place shows to somebody who stands near it, and what from
+    /// further away. The tree in a bench is not counted.
+    #[test]
+    fn every_place_stays_below_forty_thousand_triangles() {
+        let count = |b: Batch, name: &str| {
+            let draws = b.finish().draws;
+            for band in [0., 25.] {
+                let near = draws.iter().filter(|d| d.range.as_ref().is_some_and(|r| r.near == band));
+                let sum: usize = near
+                    .map(|d| {
+                        let crate::model::Shape::Standard(g) = &d.shape else { panic!("a mesh of its own") };
+                        g.triangles() * d.instances.len()
+                    })
+                    .sum();
+                assert!(sum > 0 && sum <= 40_000, "{name} from {band} m: {sum}");
+            }
+        };
+        for s in squares() {
+            let b = batch();
+            square(&b, &Plain(true), entry(s));
+            count(b, &format!("{} {}", s.station, s.exit));
+        }
+        for d in doors() {
+            let b = batch();
+            street_doors(&b, &Plain(true), every_exit().find(|e| e.station == d.station).unwrap());
+            count(b, d.station);
+        }
+    }
+
     /// The box and the tree in it end at the same distance.
     #[test]
     fn planters_show_as_far_as_their_trees() {
@@ -849,6 +896,7 @@ mod tests {
             Bowl(COPPER),
             Cube(CREAM),
             Bin(CREAM),
+            Kiosk,
         ];
         for thing in things {
             let [half, deep] = thing.half();
@@ -871,6 +919,7 @@ mod tests {
                     Cube(tint) => mesh_of(&format!("granite cube {tint:x}"), lod, |f, near| cube(f, near, tint)),
                     Post => mesh(Street::BollardSteel, lod),
                     Bin(dome) => mesh_of(&format!("street bin {dome:x}"), lod, |f, near| bin(f, near, dome)),
+                    Kiosk => mesh_of("street kiosk", lod, kiosk),
                     Metro(_) => unreachable!("tested beside its table"),
                 };
                 let [low, high] = made.bounds();

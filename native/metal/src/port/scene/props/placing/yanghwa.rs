@@ -14,6 +14,8 @@ use crate::scene::seoul_facades::{FOLIAGE, tree};
 use crate::scene::stations::lot::{BLACKTOP, LINE, Lot, Point, ROAD, WORN};
 use crate::scene::verge::verge_land;
 
+mod houses;
+
 /// Away from the railway, and from the expressway to the river.
 const LONG: f64 = 92.;
 const DEEP: f64 = 27.;
@@ -44,7 +46,7 @@ pub(crate) fn yanghwa_ground(x: f64, z: f64) -> bool {
 fn covered(x: f64, z: f64) -> bool {
     let [u, v] = local(x, z);
     let [[from, to], [near, far]] = LANE;
-    u > -1. && u < LONG + 1. && v > -1. && v <= near || u > from && u < to && v > near && v < far + 1.
+    u > -1. && u < LONG + 1. && v > -1. && v <= near || u > from && u < to && v > near && v < far + 1. || houses::covers(u, v)
 }
 
 pub(crate) fn yanghwa_parking(b: &Batch) {
@@ -96,6 +98,7 @@ fn parking(b: &Batch) {
                 tree(b, p[0], ground(p[0], p[1]), p[1], h, &rng, w, false);
             }
         }
+        houses::build(b, ground, &free);
     });
     limited(b, center, LINES, |b| {
         let Some(lot) = Lot::new(b) else { return };
@@ -128,7 +131,7 @@ fn car(b: &Batch, ground: &dyn Fn(f64, f64) -> f64, [x, z]: Point, back: bool, c
     }
 }
 /// `ranged` that keeps the nearer bands of the cars.
-fn limited(b: &Batch, center: Vector3, far: f64, build: impl FnOnce(&Batch)) {
+pub(super) fn limited(b: &Batch, center: Vector3, far: f64, build: impl FnOnce(&Batch)) {
     let part = Batch::new(&b.course, &b.kit, "Yanghwa car park");
     build(&part);
     let mut model = part.finish();

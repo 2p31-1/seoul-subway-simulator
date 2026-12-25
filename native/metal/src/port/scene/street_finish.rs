@@ -8,7 +8,7 @@ use super::sign_sizes::{OVERHEAD, SPEED, name_plate};
 use crate::canvas::{canvas_map, css, guarded, Align, Font, Gradient, Pen, Stack};
 use crate::geom::*;
 use crate::js::{self, PI};
-use crate::material::{mat, Blending, Mat, Material, Program, Surfaces};
+use crate::material::{mat, Blending, Mat, Material, Program, Surfaces, WEB_LOOK};
 use crate::model::{Model, SceneSink};
 use crate::scene::materials::LightMode;
 use crate::seoul::environment::Weather;
@@ -349,6 +349,19 @@ pub fn street_materials(kit: &Surfaces) {
         Ready
     });
 }
+/// What the sheet of the street signs gives off. The plates only return light,
+/// and no lamp of the street reaches them in the scene, so after dark this
+/// stands for what falls on them: half of what `POOLS` adds to pavers that
+/// return four tenths, est. Headlamps of the train come on top of it.
+fn sign_glow(mode: LightMode, web: bool) -> f64 {
+    match mode {
+        LightMode::Night if web => 0.38,
+        LightMode::Dusk if web => 0.26,
+        LightMode::Night => 0.12,
+        LightMode::Dusk => 0.11,
+        LightMode::Day => 0.096,
+    }
+}
 /// `rain` is 1 at the usual strength and 2 at the most.
 pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
     let by = |night: f64, dusk: f64, day: f64| match mode {
@@ -372,7 +385,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
         });
     }
     if kit.has(PANELS) {
-        kit.edit(PANELS, false, |m| m.emissive_intensity = by(0.38, 0.26, 0.096));
+        kit.edit(PANELS, false, |m| m.emissive_intensity = sign_glow(mode, WEB_LOOK));
     }
     cheongdam_lighting(kit);
 }
@@ -559,6 +572,24 @@ mod tests {
         let (dx, dz, rise) = (js::sin(a), js::cos(a), ((i % 4) as f64 - 1.5) * 0.02);
         let at = move |t: f64, q: f64, y: f64| v3(x + dx * t - dz * q, 21. + rise * t + y, z + dz * t + dx * q);
         (at, js::atan2(dx, dz), *Quaternion::default().set_from_euler(Euler::ordered(0.02 * n, a, 0., Order::YXZ)))
+    }
+
+    #[test]
+    fn street_signs_do_not_shine_at_night() {
+        let kit = Surfaces::open();
+        street_materials(&kit);
+        SignSheet::of(&kit);
+        let glow = |mode| {
+            street_lighting(&kit, mode, 0.);
+            kit.material(PANELS).emissive_intensity
+        };
+        let modes = [LightMode::Day, LightMode::Dusk, LightMode::Night];
+        assert_eq!(modes.map(glow), modes.map(|m| sign_glow(m, WEB_LOOK)));
+        // By day the sun is added to it, and at night next to nothing.
+        let [day, dusk, night] = modes.map(|m| sign_glow(m, false));
+        assert!(day <= dusk && dusk <= night && night < 1.5 * day, "{day} {dusk} {night}");
+        // The heads of the lamps beside them stay far brighter.
+        assert!(kit.material(LED).color.r > 10. * night);
     }
 
     #[test]
