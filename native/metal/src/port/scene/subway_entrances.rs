@@ -62,6 +62,7 @@ static ENTRANCES: LazyLock<Vec<Entry>> =
         all.extend(more_entrances());
         super::stations::k5_river::cover(&mut all);
         super::stations::k5_hanam::cover(&mut all);
+        super::stations::maglev_exit::settle(&mut all);
         all
     });
 static TILES: LazyLock<HashMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {
@@ -100,6 +101,7 @@ pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
             || super::stations::line1_rest::under_oval(e, u, v, radius)
             || super::stations::k6_west::in_house(e, u, v, radius)
             || super::stations::kw_ui::in_house(e, u, v, radius)
+            || super::stations::maglev_exit::on_court(e, u, v, radius)
     });
     inside || at_street_lift(x, z, radius) || at_viaduct_stairs(x, z, radius)
 }
@@ -193,7 +195,7 @@ pub fn threshold(land: &(impl Land + ?Sized), e: &Entry) -> Option<f64> {
 }
 /// Entrances that other modules build whole.
 fn elsewhere(e: &Entry) -> bool {
-    yongdap_doors(e.station) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit)
+    yongdap_doors(e.station) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) || super::stations::maglev_exit::porch(e)
 }
 /// Whether an entrance is built here, and not as a part of a station.
 pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {
