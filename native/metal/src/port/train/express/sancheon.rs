@@ -79,7 +79,7 @@ pub struct Look {
     pub seats: &'static str,
     /// 특실과 일반실 의자의 천.
     pub cloth: [f64; 2],
-    /// 의자 천의 무늬: 산천은 흩뿌린 점, SRT의 일반실은 마름모.
+    /// 의자 천의 무늬: 산천은 흩뿌린 점(특실 13, 일반실 8), SRT의 일반실은 마름모.
     pub weave: [f64; 2],
     /// 특실 의자의 어깨 띠와 머리받침.
     pub trim: [f64; 2],
@@ -97,8 +97,8 @@ const LOOK: Look = Look {
     print: mat("sancheon print"),
     number: "16",
     seats: "14D → 1A",
-    cloth: [rgb(0x74608a), rgb(0x6b666c)],
-    weave: [8., 8.],
+    cloth: [rgb(0x69566c), rgb(0x6b6661)],
+    weave: [13., 8.],
     trim: [rgb(0x74608a), rgb(0xd9b98c)],
     rest: rgb(0xd6d5d0),
     wall: rgb(0xcfcbc2),
@@ -322,9 +322,8 @@ pub fn power_near(look: &Look) -> Shapes {
     lamps(&m);
     cab(&m);
     // 운전실의 안벽. 유리 자리는 셰이더가 비운다.
-    shell(&m, finish(0.7, 0., 0.17, look.part(45.)), WHITE, [1.30, 5.60], 0.07, true);
-    let y = curve(&TOP, 3.80);
-    m.box_(finish(0.7, 0., 0.17, 5.), rgb(0x2b2e31), [0., y - 0.25, TIP + 3.80], [0.32, 0.07, 0.46]);
+    shell(&m, finish(0.7, 0., 0.17, look.part(45.)), WHITE, [1.30, 5.60], 0.045, true);
+    overhead(&m);
     roof_gear(&m);
     chin(&m);
     for s in SIDES {
@@ -340,6 +339,42 @@ pub fn power_near(look: &Look) -> Shapes {
         label(&text, NUMBER, &at, s, TIP + 2.34, 1.545, 0.54, 0.27);
     }
     Shapes::pack(m, glass, text)
+}
+/// 가운데에서 x만큼 벗어난 지붕의 높이.
+fn roof_at(x: f64, d: f64) -> f64 {
+    let (w, h, n) = (curve(&HALF, d), curve(&TOP, d) - BELT, curve(&FULL, d));
+    BELT + h * js::pow(1. - js::pow((x / w).abs(), n), 1. / n)
+}
+/// 앞유리 위 천장의 기기함. 지붕 전조등의 몸통을 안에서 가리고, 뒤로 가며 천장에 붙는다.
+/// 운전실 사진이 없어 모양은 추정이다.
+fn overhead(m: &CoachMesh) {
+    const HALF_WIDE: f64 = 0.44;
+    let dull = finish(0.7, 0., 0.17, 5.);
+    let low = [[3.52, 3.300], [3.55, 3.285], [3.88, 3.285], [4.02, 3.325], [4.16, 3.390], [4.62, 3.690]];
+    let at = |x: f64, d: f64, down: f64| {
+        let roof = roof_at(x, d) - 0.035;
+        let k = 1. - js::pow((x / HALF_WIDE).abs().min(1.), 7.);
+        [x, mix(roof, roof.min(curve(&low, d)), k * down), TIP + d]
+    };
+    let row = |d: f64, down: f64| (-14..=14).map(|k| at(HALF_WIDE * js::sin(k as f64 / 14. * js::PI / 2.), d, down)).collect::<Vec<V>>();
+    let mut rows = vec![row(3.50, 0.), row(3.505, 0.85)];
+    rows.extend(low.iter().map(|p| row(p[0], 1.)));
+    rows.push(row(4.72, 0.));
+    skin(m, dull, rgb(0x7f8486), &rows, |p| [0., 3.62, clamp(p[2], TIP + 3.75, TIP + 4.2)]);
+    // 기운 면의 스피커 구멍과 양옆의 작은 등
+    for k in 0..6 {
+        let d = 4.22 + 0.035 * k as f64;
+        let p = |x: f64, d: f64| {
+            let q = at(x, d, 1.);
+            [q[0], q[1] - 0.003, q[2]]
+        };
+        let quad = [p(-0.11, d), p(0.11, d), p(0.11, d + 0.014), p(-0.11, d + 0.014)];
+        m.quad(dull, rgb(0x1f2224), quad[0], quad[1], quad[2], quad[3], None, None, None);
+    }
+    for s in SIDES {
+        let q = at(s * 0.25, 4.31, 1.);
+        m.rod(dull, rgb(0x2b2e31), [q[0], q[1] + 0.01, q[2]], [q[0], q[1] - 0.007, q[2] + 0.004], 0.034, 14., 0.030, true);
+    }
 }
 fn chin(m: &CoachMesh) {
     // 치마 아래의 검은 고무 날과 견인 고리
@@ -412,18 +447,14 @@ fn lamps(m: &CoachMesh) {
 }
 const PANTO: f64 = TIP + 19.45;
 fn roof_gear(m: &CoachMesh) {
-    let roof = |x: f64, d: f64| {
-        let (w, h, n) = (curve(&HALF, d), curve(&TOP, d) - BELT, curve(&FULL, d));
-        BELT + h * js::pow(1. - js::pow((x / w).abs(), n), 1. / n)
-    };
     // 안테나 다섯, 경적, 점검 판
     for (x, d, tall) in [(-0.46, 6.05, 0.15), (0., 6.30, 0.20), (0.46, 6.05, 0.15), (0., 7.45, 0.13), (-0.30, 8.6, 0.12)] {
-        let (y, z) = (roof(x, d) - 0.005, TIP + d);
+        let (y, z) = (roof_at(x, d) - 0.005, TIP + d);
         m.rod(COATED, rgb(0xb9bbbb), [x, y, z], [x, y + 0.06, z], 0.088, 14., 0.055, true);
         m.rod(COATED, rgb(0x33363a), [x, y + 0.06, z], [x, y + tall, z + 0.02], 0.016, 6., 0.009, true);
     }
     for s in SIDES {
-        m.rod(STEEL, SILVER, [s * 0.16, roof(0.16, 6.9) + 0.045, TIP + 7.05], [s * 0.16, roof(0.16, 6.9) + 0.05, TIP + 6.62], 0.022, 10., 0.055, false);
+        m.rod(STEEL, SILVER, [s * 0.16, roof_at(0.16, 6.9) + 0.045, TIP + 7.05], [s * 0.16, roof_at(0.16, 6.9) + 0.05, TIP + 6.62], 0.022, 10., 0.055, false);
         // 지붕 양옆의 골과 걷는 판의 가장자리
         m.box_(COATED, rgb(0x4a4d50), [s * 0.82, CROWN - 0.012, TIP + 13.6], [0.03, 0.035, 10.8]);
     }
@@ -531,9 +562,20 @@ fn cab(m: &CoachMesh) {
     let (pale, dark) = (rgb(0x9da1a2), rgb(0x2a2d31));
     // 바닥, 옆벽, 창 사이의 기둥, 천장, 뒷벽
     m.box_(dim, rgb(0x3a3d3f), [0., CAB_FLOOR - 0.025, z(4.15)], [2.44, 0.05, 2.80]);
-    cab_wall(m, dim, pale, [CAB_FLOOR, 2.44], [2.6, 5.55]);
-    cab_wall(m, dim, rgb(0x3b3e42), [2.44, 3.20], [4.92, 5.55]);
-    cab_wall(m, dim, rgb(0x33363a), [2.44, 2.72], [3.02, 3.56]);
+    cab_wall(m, dim, pale, [CAB_FLOOR, 2.40], [2.6, 5.55]);
+    // 창턱을 따라가는 짙은 띠와 옆벽의 스위치 판, 시각표 꽂이
+    cab_wall(m, dim, rgb(0x33363a), [2.40, 2.45], [2.6, 5.55]);
+    for s in SIDES {
+        let x = |d: f64, y: f64| s * (width_at(d, y) - 0.105);
+        m.housing(dim, rgb(0x4a4f53), [x(4.55, 2.2), 2.20, z(4.55)], [0.05, 0.24, 0.44], 0.02, 'x', 2.);
+        for k in 0..6 {
+            for j in 0..2 {
+                let c = [0xb9bdbe, 0x9fa3a5, 0xc78a2a, 0xb9bdbe, 0x3f9a58, 0x9fa3a5][(k + j * 2) % 6];
+                m.box_(indoor(0.3), rgb(c), [x(4.55, 2.2) - s * 0.029, 2.255 - 0.10 * j as f64, z(4.375 + 0.07 * k as f64)], [0.014, 0.034, 0.026]);
+            }
+        }
+    }
+    m.box_(dim, rgb(0xd9d8ce), [0.50, 2.480, z(3.24)], [0.15, 0.010, 0.21]);
     let lamp = curve(&TOP, 4.95) - 0.11;
     m.housing(indoor(0.2), rgb(0xa9abaa), [0., lamp, z(5.10)], [0.62, 0.05, 0.20], 0.02, 'x', 2.);
     m.box_(indoor(1.4), rgb(0xfff2dc), [0., lamp - 0.028, z(5.10)], [0.50, 0.012, 0.12]);
@@ -869,7 +911,7 @@ fn coach_shell(m: &CoachMesh, kind: Kind, look: &Look) {
 }
 /// 동력차와 높이를 맞춘 끝 객차의 지붕. 1.6 m쯤에 걸쳐 낮아진다.
 fn fairing(m: &CoachMesh, look: &Look) {
-    let paint = if look.srt { rgb(0x43193c) } else { rgb(0x5964b6) };
+    let paint = if look.srt { rgb(0x492a40) } else { rgb(0x5964b6) };
     let row = |z: f64, k: f64, s: f64| -> Vec<V> {
         half_ring(20., s, 0.004, 33)
             .into_iter()
@@ -1019,8 +1061,11 @@ fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
         (true, false) => shelves(m, zs),
         _ => racks(m, zs, wall),
     }
-    m.quad(indoor(0.34), look.carpet, [-WALL, FLOOR, z0], [-WALL, FLOOR, z1], [WALL, FLOOR, z1], [WALL, FLOOR, z0], None, None, None);
-    m.quad(indoor(0.34), tint(look.carpet, 1.35), [-0.27, FLOOR + 0.002, z0], [-0.27, FLOOR + 0.002, z1], [0.27, FLOOR + 0.002, z1], [0.27, FLOOR + 0.002, z0], None, None, None);
+    // 특실은 무늬가 있는 깔개다. 산천은 의자 밑에만, SRT는 통로까지 이어진다.
+    let first = kind == Kind::First;
+    let rug = |plain: bool| finish(0.95, 0., 0.34, if !first || plain { 1. } else if look.srt { 12. } else { 11. });
+    m.quad(rug(false), look.carpet, [-WALL, FLOOR, z0], [-WALL, FLOOR, z1], [WALL, FLOOR, z1], [WALL, FLOOR, z0], None, None, None);
+    m.quad(rug(!look.srt), if first && look.srt { look.carpet } else { tint(look.carpet, 1.35) }, [-0.27, FLOOR + 0.002, z0], [-0.27, FLOOR + 0.002, z1], [0.27, FLOOR + 0.002, z1], [0.27, FLOOR + 0.002, z0], None, None, None);
     strip(m, STEEL, SILVER, [0.275, FLOOR + 0.004], [0.29, FLOOR + 0.004], zs);
     partition(m, z0, 1., look);
     partition(m, z1, -1., look);
@@ -1233,7 +1278,10 @@ fn vestibule(m: &CoachMesh, kind: Kind, look: &Look) {
         }
         // 문을 여는 기기를 덮은 불룩한 천장
         m.housing(f, tint(pale, 0.96), [s * 1.13, 3.13, door], [0.50, 0.24, 1.26], 0.10, 'z', 4.);
-        // 문턱의 단 둘과 휠체어용 경사판
+        // 문턱 양옆의 막음판과 단 둘, 휠체어용 경사판
+        for d in SIDES {
+            m.box_(indoor(0.36), tint(pale, 0.82), [s * 1.33, 0.93, door + d * 0.585], [0.26, 0.44, 0.02]);
+        }
         m.box_(STEEL, rgb(0xb5b8b8), [s * 1.255, 0.94, door], [0.13, 0.025, 1.12]);
         m.box_(indoor(0.42), rgb(0xc4c7c8), [s * 1.195, 1.04, door], [0.014, 0.18, 1.10]);
         m.box_(indoor(0.38), rgb(0xa9acad), [s * 1.32, 0.85, door], [0.014, 0.17, 1.10]);
