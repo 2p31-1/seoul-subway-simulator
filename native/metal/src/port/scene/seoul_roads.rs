@@ -638,7 +638,7 @@ impl Builder<'_> {
             p.y < roof && p.y + height > roof - ROOF
         };
         // 보도 옆 비탈의 끝이 닿는 땅에 열차가 다니는지.
-        let rails_below = |x: f64, z: f64| on_rails(v3(x, land.ground(x, z), z), 0.);
+        let rails_below = |x: f64, z: f64| on_rails(v3(x, land.ground(x, z), z), 0., 1.3);
         let clear = |p: Vector3, gap: f64| {
             const POST: f64 = 5.;
             let size = gap * 2. + 1.;
@@ -897,7 +897,7 @@ impl Builder<'_> {
                         speed: if speed != 0. && speed <= 90. && chain < 100. { speed } else { 0. },
                         express: bridge || freeway,
                         overhead: overhead.as_deref(),
-                        by_rails: [-6., -3., 0., 3., 6.].iter().any(|u| on_rails(at(t + u, outside + 1.7, 0.079), 3.)),
+                        by_rails: [-6., -3., 0., 3., 6.].iter().any(|u| on_rails(at(t + u, outside + 1.7, 0.079), 3., 1.3)),
                     },
                 );
             }
