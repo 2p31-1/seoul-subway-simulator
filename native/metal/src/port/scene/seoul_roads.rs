@@ -836,7 +836,7 @@ impl Builder<'_> {
                 let lamp_at = if lamp { t } else { f64::INFINITY };
                 let crossing_at = crossing_at.unwrap_or(f64::INFINITY);
                 // What stands on the walk keeps off every crossing and the houses.
-                let apart = |d: f64, r: f64| occupied(d, r) || walks.iter().any(|t| js::abs(d - t) < 1.9 + r);
+                let apart = |d: f64, r: f64| occupied(d, r) || super::props::placing::on_crossing(&walks, d, r);
                 let open = |p: Vector3, gap: f64| clear(p, gap) && land.roof_at(p.x, p.z) == f64::NEG_INFINITY;
                 let room = Side { footpath: false, at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &apart, clear: &open };
                 if !raised {

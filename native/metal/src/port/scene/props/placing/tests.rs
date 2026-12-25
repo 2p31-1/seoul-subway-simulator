@@ -135,6 +135,23 @@ fn shop_frames_keep_the_rules_of_the_city() {
     assert!(near.0.iter().all(|p| p[2] < 0.9));
 }
 
+/// Without the room the host makes the shop flat, as at the edge of a road.
+#[test]
+fn shops_open_only_onto_free_ground() {
+    let door = exit("용산");
+    let yard = |wall: f64| Yard { lane: Lane(0., 0.), wall, strip: false, asked: Default::default() };
+    // A front that looks east.
+    let east = |x: f64, z: f64| move |u: f64, v: f64| [x + v, z + u];
+    let free = v3(door.x + 60., 0., door.z + 60.);
+    let far = v3(door.x, 0., door.z - 40000.);
+    assert!(site(free).is_some() && site(far).is_none() && !at_entrance(free.x, free.z, 8.));
+    assert!(open_front(&yard(free.x + 1.5), 6., &east(free.x, free.z)));
+    assert!(!open_front(&yard(free.x + 1.4), 6., &east(free.x, free.z)));
+    assert!(!open_front(&yard(f64::INFINITY), 6., &east(door.x - 1., door.z)));
+    // Shops away from the listed stations stay as they were.
+    assert!(open_front(&yard(far.x + 0.5), 6., &east(far.x, far.z)));
+}
+
 #[test]
 fn chances_are_as_large_as_asked_and_independent() {
     let place = exit("회기");
@@ -657,5 +674,36 @@ fn local_things_by_the_lamps_stand_and_keep_their_room() {
             assert!(kerb_room(&Side { blocked: &|t, r| js::abs(t - 15.) < 12. + r, ..walk }).is_none());
         }
         assert!(stood > 5, "{station} {stood}");
+    }
+}
+
+/// `crossing_at` names the last crossing of a row only.
+#[test]
+fn things_and_lids_leave_both_crossings_of_a_row_free() {
+    const WALKS: [f64; 2] = [8., 26.];
+    for (station, width, side, lamp_at) in [("신도림", 14., 2.56, 5.35), ("왕십리", 14., 2.56, 5.35), ("신당", 10., 2.56, 5.35), ("중랑", 7., 1.64, 17.)] {
+        let start = exit(station);
+        let (mut stood, mut hit) = (0, 0);
+        for i in 0..80 {
+            let from = start.z + f64::from(i) * 1.1;
+            let at = |t: f64, q: f64, y: f64| v3(start.x + q, start.y + y, from + t);
+            let walk = Side {
+                at: &at, footpath: false, edge: width * 0.5, sign: 1., side, from: 0., to: 34., width, yaw: 0., lamp_at,
+                crossing_at: WALKS[1], blocked: &|d, r| on_crossing(&WALKS, d, r), clear: &|_, _| true,
+            };
+            let near = |walk: &Side<'_>| {
+                let b = batch();
+                along(&b, walk);
+                let all = points(&b.finish());
+                (all.len(), all.iter().filter(|p| WALKS.iter().any(|t| js::abs(p.z - from - t) < 1.78)).count())
+            };
+            let (all, on) = near(&walk);
+            assert_eq!(on, 0, "{station} {i}: on a crossing");
+            stood += usize::from(all > 0);
+            // The same row, told of its last crossing alone.
+            hit += usize::from(near(&Side { blocked: &|_, _| false, ..walk }).1 > 0);
+        }
+        assert!(hit > 3, "{station}: nothing would stand there anyway, {hit}");
+        assert!(stood > 3 || station == "중랑", "{station} {stood}");
     }
 }

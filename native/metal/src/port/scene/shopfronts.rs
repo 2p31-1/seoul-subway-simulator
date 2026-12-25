@@ -600,7 +600,8 @@ impl Shopfronts {
         }
         let ground = floor == 1.;
         let raw = ceiling;
-        let wide = clear(1.52);
+        let open = || !ground || crate::material::WEB_LOOK || placing::open_front(land, w, &|u, v| [ax(u, v), az(u, v)]);
+        let wide = clear(1.52) && open();
         let [tone, _, accent] = palette(s);
         let frame = if seed % 3. == 1. { 0x34373b } else { 0x514941 };
         let start = self.uv.len();
