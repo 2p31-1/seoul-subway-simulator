@@ -163,7 +163,7 @@ pub fn wall_fittings(b: &Batch, a: f64, z: f64, sign: f64, edge: Axis, lean: f64
     each(fit.pitch, 1.25, &|d| {
         let x = edge(d) - sign * (lean + 0.07);
         b.box_(Mat::STEEL, d, x, fit.lamp, 0.1, 0.15, 1.3, 0x555659);
-        b.box_(Mat::LAMP, d, x - sign * 0.066, fit.lamp, 0.05, 0.092, 1.2, 0xe9eef5);
+        b.box_(super::lamp_pools::far_lamp(b), d, x - sign * 0.066, fit.lamp, 0.05, 0.092, 1.2, 0xe9eef5);
     });
 }
 

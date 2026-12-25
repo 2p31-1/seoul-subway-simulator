@@ -15,10 +15,10 @@ mod pits;
 mod masts;
 mod sidetracks;
 mod street_props;
+mod twice;
 mod structures;
 mod track_props;
 mod traffic;
-mod twice;
 
 use seoul_port::course::Course;
 use seoul_port::geom::{Matrix4, v3};
