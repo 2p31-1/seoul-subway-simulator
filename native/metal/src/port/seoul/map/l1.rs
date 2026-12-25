@@ -485,13 +485,18 @@ pub fn passed_at(c: &Course, d: f64) -> Option<f64> {
     let [outer, local] = outer_and_local(c, d)?;
     Some(if js::abs(outer) > js::abs(local) { outer } else { local })
 }
+/// 군포의 하행·상행 대피선과 완행 하행·상행.
+fn loops_and_locals(c: &Course, d: f64) -> Option<[f64; 4]> {
+    seen(c, d, &loops_and_locals).or_else(|| gunpo(c, d).map(|t| [along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t), 0., gap_at(c, d)]))
+}
 /// 이 방향의 대피선과 완행 선로.
 fn outer_and_local(c: &Course, d: f64) -> Option<Pair> {
-    fn roads(c: &Course, d: f64) -> Option<[f64; 4]> {
-        seen(c, d, &roads).or_else(|| gunpo(c, d).map(|t| [along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t), 0., gap_at(c, d)]))
-    }
-    let [down, up, local_down, local_up] = roads(c, d)?;
+    let [down, up, local_down, local_up] = loops_and_locals(c, d)?;
     Some(if c.dir > 0. { [down, local_down] } else { [up, local_up] })
+}
+/// 대피선이 있는 곳에서 완행의 하행과 상행.
+pub fn locals(c: &Course, d: f64) -> Option<Pair> {
+    loops_and_locals(c, d).filter(|_| on_loops(c, d)).map(|[_, _, down, up]| [down, up])
 }
 /// 달리는 선로에서 승강장이 붙은 선로까지. 바깥 대피선을 달릴 때만 0이 아니다.
 pub fn platform_road(c: &Course, d: f64) -> f64 {
