@@ -18,7 +18,11 @@ use crate::scene::person::{Controls, Terrain};
 use crate::scene::solids::Shell;
 use crate::scene::materials::LightMode;
 use crate::scene::weather::{Cover, WeatherEffects, WeatherFrame, bridge_cover, weather_opening};
+use crate::scene::derailment::Incident;
+use crate::seoul::city::read;
 use crate::seoul::environment::{Preferences, Weather, environmental_start};
+use crate::seoul::network::{Database, departure, seoul_network};
+use crate::simulation::Cause;
 use crate::train::saloon_profile::passenger_seat;
 
 #[test]
@@ -521,4 +525,117 @@ fn long_halls_stay_under_the_street() {
         }
     }
     assert!(seen > 0 && lost.is_empty(), "{seen} halls, broken: {lost:#?}");
+}
+
+/// Nothing but the line.
+struct Bare;
+impl Terrain for Bare {
+    fn ground(&self, _: f64, _: f64) -> f64 {
+        f64::NAN
+    }
+    fn open(&self, _: f64, _: f64) -> bool {
+        false
+    }
+    fn ready(&self, _: f64, _: f64, _: f64) -> bool {
+        true
+    }
+    fn stamp(&self) -> u64 {
+        0
+    }
+    fn shells(&self, _: f64, _: f64, _: f64, _: &mut dyn FnMut(&Shell)) {}
+}
+impl Surroundings for Bare {
+    fn ground(&self, _: f64, _: f64) -> f64 {
+        f64::NAN
+    }
+    fn roof(&self, _: f64, _: f64) -> f64 {
+        f64::NEG_INFINITY
+    }
+}
+/// How far a drag, or the arrow keys, turn the eye to the right and up, in
+/// radians.
+fn turned_by(c: &Course, d: f64, (mode, sitting): (Mode, bool), crash: Option<&Arc<Wreck>>, keys: bool, dx: f64, dy: f64) -> [f64; 2] {
+    let sim = Motion { position: d, incident: crash.map(|_| 2.), ..Default::default() };
+    let body = body(c, v3(-0.6, c.line.train.floor + 1.5, -c.line.train.length / 2. + 1.4));
+    let mut view = View::new(c, mode, 16. / 9.);
+    view.switch_to(c, &Bare, &sim, mode);
+    if sitting {
+        view.passenger_choice(c, &Bare, &sim, &body, 0, true);
+    }
+    view.wreck = crash.cloned();
+    let eye = |view: &mut View| {
+        if let Some(flight) = mode.flight() {
+            view.flight.update(c, &Bare, flight, d);
+        }
+        if let Some(wreck) = crash {
+            let p = c.place(d + c.half_train, 40., 0.);
+            let [turn, tilt] = view.turned();
+            let look = Look { turn, tilt, small: 0., place: Some(v3(p.x, p.y, p.z)), angle: 0.6 };
+            let from = match mode {
+                Mode::Exterior => Some(WreckMode::Exterior),
+                Mode::Side => Some(WreckMode::Side),
+                Mode::Top => Some(WreckMode::Top),
+                Mode::Scene => Some(WreckMode::Scene),
+                _ => None,
+            };
+            view.outlook = from.map(|m| wreck_eye(m, c, wreck, Site { start: d, side: 1., car: 0 }, 2., 0., look, &Bare));
+        }
+        view.locate(c, &Bare, &body, &sim, false, |_, side| (side, 0.));
+        let ahead = view.eye.direction();
+        // Straight down the top of the picture tells the heading.
+        let flat = if ahead.x.hypot(ahead.z) > 0.35 { ahead } else { *v3(0., 1., 0.).apply_quaternion(view.eye.rotation) };
+        (flat, ahead.y.asin())
+    };
+    let (a, low) = eye(&mut view);
+    if keys {
+        view.turn_head(-dx * 0.004, -dy * 0.004);
+    } else {
+        view.drag(dx, dy, true);
+    }
+    let (b, high) = eye(&mut view);
+    [(a.x * b.z - a.z * b.x).atan2(a.x * b.x + a.z * b.z), high - low]
+}
+
+#[test]
+fn a_drag_and_the_arrows_turn_every_view_the_same_way() {
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let (mut bad, mut signs, mut places) = (vec![], vec![], 0);
+    for route in ["K1", "K3", "K4", "K7"] {
+        let stops = net.iter().find(|l| l.code == route).unwrap().stops.len();
+        for dir in [1., -1.] {
+            let (plan, tracks) = departure(&db, route, if dir == 1. { 0 } else { stops - 1 }, dir, None, None);
+            let c = Course::new(&plan.line, plan.dir, &tracks);
+            for closed in [false, true] {
+                let clear = |d: &f64| {
+                    let front = d + c.half_train;
+                    (-4..=4).all(|k| c.tunnel(front + f64::from(k) * 40.) == closed) && (c.nearest(front).d - front).abs() > 260.
+                };
+                let Some(d) = (10..).map(|k| f64::from(k) * 40.).take_while(|d| *d < c.length - 600.).find(clear) else { continue };
+                places += 1;
+                signs.push(c.layout_sign(d + c.half_train));
+                let crash = Incident { cause: Cause::Overspeed, speed: 90., position: d, side: 1., car: 0 };
+                let wreck = Arc::new(Wreck::new(&c, &crash, &Bare));
+                let usual = [Mode::Free, Mode::Glide, Mode::Drone, Mode::Cab, Mode::Front, Mode::Passenger, Mode::Window, Mode::Exterior];
+                let after = [Mode::Exterior, Mode::Side, Mode::Top, Mode::Scene];
+                let views = usual.map(|m| (m, false, None)).into_iter().chain([(Mode::Passenger, true, None)]);
+                let views = views.chain(after.map(|m| (m, false, Some(&wreck))));
+                for ((mode, sitting, crash), keys) in views.flat_map(|v| [(v, false), (v, true)]) {
+                    let by = |dx, dy| turned_by(&c, d, (mode, sitting), crash, keys, dx, dy);
+                    let name = format!("{route} {dir} {mode:?} tunnel {closed} sitting {sitting} wreck {} keys {keys}", crash.is_some());
+                    let across = [by(30., 0.)[0], -by(-30., 0.)[0]];
+                    if across.iter().any(|v| *v < -1e-9) || across[0] + across[1] < 1e-3 {
+                        bad.push(format!("{name}: to the side {across:?}"));
+                    }
+                    // From above only the height changes.
+                    let down = [by(0., 20.)[1], -by(0., -20.)[1]];
+                    if mode != Mode::Top && (down.iter().any(|v| *v > 1e-9) || down[0] + down[1] > -1e-3) {
+                        bad.push(format!("{name}: down {down:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(places >= 8 && signs.contains(&1.) && signs.contains(&-1.), "{places} {signs:?}");
+    assert!(bad.is_empty(), "{bad:#?}");
 }

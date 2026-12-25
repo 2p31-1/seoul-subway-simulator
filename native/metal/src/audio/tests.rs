@@ -273,11 +273,24 @@ fn the_signal_is_heard_in_the_cab() {
     let [inside, behind] = [Camera::Cab, Camera::Passenger].map(|c| {
         tone(&wet(&format!("alarm-{c:?}"), cab(c), 0., &fast)[..HZ], 1960.)
     });
-    assert!(inside > 0.01 && behind < 0.1 * inside, "{inside} {behind}");
-    let lower = |t: f64| (Grip::default(), Signal { alarm: false, limit: if t < 5. { 65. } else { 45. }, shown: true });
-    let heard = wet("chime", cab(Camera::Cab), 0., &lower);
-    let ring = |from: f64| tone(&heard[(from * RATE as f64) as usize..][..HZ / 10], 1318.5);
-    assert!(ring(3.03) > 4. * ring(2.5) && ring(3.03) > 4. * ring(5.), "{} {} {}", ring(2.5), ring(3.03), ring(5.));
+    // Neither is loud: both lie where a small loudspeaker is at its best.
+    assert!((0.004..0.02).contains(&inside) && behind < 0.1 * inside, "{inside} {behind}");
+    // The speed falls and goes on changing: one chime, and one for what it has
+    // come to after five seconds.
+    let stands = |name: &str, shown| {
+        let falls = move |t: f64| {
+            let limit = if t < 4.1 { 65. } else if t < 8. { 45. + (t * 10.).floor() % 7. } else { 25. };
+            (Grip::default(), Signal { alarm: false, limit, shown })
+        };
+        wet(name, Frame { camera: Camera::Cab, ..saloon(0.) }, 0., &falls)
+    };
+    let (heard, still) = (stands("chime", true), stands("chime-off", false));
+    let added: Vec<f32> = heard.iter().zip(&still).map(|(a, b)| a - b).collect();
+    let peaks: Vec<f32> = added.chunks(HZ / 2).map(|c| c.iter().fold(0_f32, |a, x| a.max(x.abs()))).collect();
+    println!("chime by half seconds {peaks:.4?}");
+    let rings: Vec<usize> = (0..peaks.len()).filter(|i| peaks[*i] > 0.01).collect();
+    assert_eq!(rings, [0, 10], "{peaks:?}");
+    assert!(peaks.iter().all(|p| *p < 0.03));
 }
 
 #[test]

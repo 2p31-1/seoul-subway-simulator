@@ -2,7 +2,7 @@
 use super::data::{Cover, Plot};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, Surfaces, mat};
+use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Instance};
 use crate::scene::campus::Floor;
 use crate::scene::geometry::Batch;
@@ -14,6 +14,7 @@ type Point = [f64; 2];
 const GROUND: Mat = mat("Town ground");
 const COVER: Mat = mat("Town cover");
 const PAVERS: Mat = mat("Town pavers");
+const LAWN: Mat = mat("Town lawn");
 const LINES: Mat = mat("Town lines");
 /// Copies of the street surfaces. They follow the rain with the streets.
 pub const SURFACES: [Mat; 3] = [GROUND, COVER, LINES];
@@ -36,6 +37,11 @@ fn surfaces(kit: &Surfaces) {
             // The yards and covers carry their tones in the vertices.
             let vertex_colors = from == ASPHALT;
             kit.set(name, Material { color, vertex_colors, polygon_offset: Some([-layer, -4. * layer]), ..(*kit.material(from)).clone() });
+        }
+        // Grass has blades instead of the cracks of the asphalt, and follows the season.
+        if !WEB_LOOK {
+            let lawn = Material { vertex_colors: true, roughness: 1., polygon_offset: Some([-2., -8.]), ..Material::standard() };
+            kit.set("Town lawn", lawn.with_program(Program("seoul-lawn"), vec![("season", vec![0.; 4].into())]));
         }
         // The blocks of the sidewalks, one sheet to 3.2 m.
         kit.set("Town pavers", Material { vertex_colors: true, polygon_offset: Some([-2., -8.]), ..(*kit.material(SIDEWALK)).clone() });
@@ -193,11 +199,12 @@ fn kerb(b: &Batch, ring: &[Point], land: &dyn Land, floor: Floor) {
 pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, floor: Floor) {
     surfaces(&b.kit);
     // The second layer lies on the yards, below the carriageways at 19 cm.
-    let mut sheets = [Sheet::new(GROUND, 0.05), Sheet::new(COVER, 0.1), Sheet::new(PAVERS, 0.12)];
+    let mut sheets = [Sheet::new(GROUND, 0.05), Sheet::new(COVER, 0.1), Sheet::new(PAVERS, 0.12), Sheet::new(LAWN, 0.1)];
     for (cover, shade, rings) in &plot.covers {
         let sheet = &mut sheets[match cover {
             Cover::Floor => 0,
             Cover::Plaza => 2,
+            Cover::Lawn if !WEB_LOOK => 3,
             _ => 1,
         }];
         let tone = tone(*cover, *shade);
