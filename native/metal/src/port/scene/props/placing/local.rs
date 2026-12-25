@@ -9,6 +9,7 @@ use crate::scene::street_walkers::Side;
 
 mod cheongnyangni;
 mod ichon;
+mod sindorim;
 mod wangsimni;
 
 /// Where an object is put.
@@ -33,6 +34,7 @@ struct Rule {
 static RULES: &[Rule] = &[
     cheongnyangni::RULE,
     ichon::RULE,
+    sindorim::RULE,
     wangsimni::RULE,
 ];
 /// Middle of the space in front of the tactile strip, 1.475 m from the edge.
