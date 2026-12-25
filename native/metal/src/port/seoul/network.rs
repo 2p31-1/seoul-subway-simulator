@@ -266,8 +266,10 @@ fn last<T: Copy>(list: &[T]) -> T {
 }
 /// 정차 노드가 승강장 끝에 있는 종점과, 거기서 승강장의 가운데까지의 거리.
 /// 두 방향의 노드 사이의 절반이다. 신창, 신설동, 오이도는 OSM 승강장의 가운데와 7 m 안에서 맞는다.
-const TERMINAL_CENTRES: [(&str, &str, f64); 4] =
-    [("K1S", "신창", 104.9), ("K2S", "신설동", 97.6), ("K4", "진접", 129.7), ("K4", "오이도", 95.9)];
+// Seongnam has no mapped platform (OSM nodes 8754538368 and 8754538369). The middle
+// lies within 4 m of that of exits 4 to 7.
+const TERMINAL_CENTRES: [(&str, &str, f64); 5] =
+    [("K1S", "신창", 104.9), ("K2S", "신설동", 97.6), ("K4", "진접", 129.7), ("K4", "오이도", 95.9), ("K7", "석남", 98.6)];
 fn terminal_centre(key: &str, name: &str) -> Option<f64> {
     TERMINAL_CENTRES.iter().find(|t| t.0 == key && t.1 == name).map(|t| t.2)
 }
