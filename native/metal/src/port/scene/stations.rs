@@ -154,6 +154,7 @@ pub mod jayang_mouths;
 pub mod line2_campus;
 pub mod line2_elevated;
 pub mod line2_finish;
+pub mod line2_halls;
 pub mod lean_exits;
 pub mod lean_rail;
 pub mod lot;

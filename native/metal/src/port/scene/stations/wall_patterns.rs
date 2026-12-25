@@ -242,6 +242,8 @@ pub struct WallFace<'a> {
     pub x: f64,
     pub sign: f64,
     pub floor: f64,
+    /// Where the lowest course of the wall behind begins.
+    pub foot: f64,
     pub top: f64,
     pub centre: f64,
     pub half: f64,
@@ -251,26 +253,31 @@ pub struct WallFace<'a> {
     /// Falloff of the wall behind, see `wall_light`.
     pub shade: &'a [(f64, f64)],
 }
-const FOOT: f64 = -0.36;
+pub const FOOT: f64 = -0.36;
 fn falloff(at: &[(f64, f64)], h: f64) -> f64 {
     let i = (1..at.len()).find(|&i| h <= at[i].0).unwrap_or(1);
     let ((p, k), (q, l)) = (at[i - 1], at[i]);
     k + (l - k) * js::min(1., js::max(0., (h - p) / js::or(q - p, 1.)))
 }
-pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
-    let WallFace { a, z, x, sign, floor, top, centre, half, dir, wall, light, shade } = w;
-    let shade = |h: f64| falloff(shade, h);
-    // Name boards repeat at every third bay counted from the first one.
+/// Middles of the name boards on a platform wall that ends at `z`.
+pub fn name_boards(centre: f64, half: f64, z: f64) -> Vec<f64> {
     let mut boards = vec![centre];
     let first = centre - js::floor((half - 3.) / 4.7) * 4.7 + 4.7;
     boards.extend(js::upto(first, z - 2.06, 14.1).filter(|d| js::abs(d - centre) >= 1.));
+    boards
+}
+pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
+    let WallFace { a, z, x, sign, floor, foot, top, centre, half, dir, wall, light, shade } = w;
+    let shade = |h: f64| falloff(shade, h);
+    // Name boards repeat at every third bay counted from the first one.
+    let boards = name_boards(centre, half, z);
     // Repeats counted from the middle of the platform.
     let repeats = |every: f64| js::through(-js::ceil(half / every), half / every, 1.);
     for (order, layer) in pattern.layers.iter().enumerate() {
         let wall = layer.wall.unwrap_or(wall);
         let (rise, run) = unit(wall);
         let origin = js::round(centre / wall.pitch()) * wall.pitch();
-        let course = |h: f64| FOOT + js::round(((if h < 0. { top + h } else { floor + h }) - FOOT) / rise) * rise;
+        let course = |h: f64| foot + js::round(((if h < 0. { top + h } else { floor + h }) - foot) / rise) * rise;
         let joint = |d: f64| js::round(d / run) * run;
         let plain = layer.plain;
         let face = x + sign * (0.007 + 0.003 * order as f64);
@@ -290,7 +297,7 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
             let points: Vec<_> = std::iter::once(low).chain(inner).chain([high]).map(|h| P3(face, h, shade(h))).collect();
             b.sweep_with(mat, d, e, &points, color, tile, 3.2, Sweep { lum: Some(&lum), uv_origin: if plain { 0. } else { origin }, ..Default::default() });
         };
-        let low = level(layer.from, FOOT);
+        let low = level(layer.from, foot);
         let high = level(layer.to, top);
         match &layer.shape {
             &Shape::Band(color) => strip(a, z, low, high, color),
@@ -450,7 +457,7 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                 let l = stripe * 4.2;
                 for i in repeats(every) {
                     // The pale stripe is above the brown one, before it on a rising joint.
-                    let d = centre + (i * every + first) * dir + (floor + base - FOOT) * rise + if rise < 0. { width } else { 0. };
+                    let d = centre + (i * every + first) * dir + (floor + base - foot) * rise + if rise < 0. { width } else { 0. };
                     if d - l > a && d + l < z {
                         let mut tone = Color::default();
                         tone.set_scalar(shade(floor + base) * light(d));
