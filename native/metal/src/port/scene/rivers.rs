@@ -5,6 +5,7 @@
 //! ported. The bridges themselves come from `seoul_bridges` and `magok`.
 use super::materials::LightMode;
 use crate::seoul::environment::Weather;
+use super::guil::{guil_limits, guil_water};
 use super::gyeongan::gyeongan_water;
 use super::riverside::{HAN_LEVEL, SeoulWater, seoul_water, water_level};
 use crate::course::Course;
@@ -160,6 +161,9 @@ impl Rivers {
         }
         if c.line.code == "Kk" {
             model.push(Draw::new(gyeongan_water(), WATER));
+        }
+        if !WEB_LOOK && guil_limits(c).is_some() {
+            model.push(Draw::new(guil_water(), WATER));
         }
         (Self { sections, water: water.clone(), taken: None }, model)
     }

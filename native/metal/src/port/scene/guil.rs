@@ -6,7 +6,7 @@ use crate::course::{Course, Platform};
 use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::{mat, Mat};
+use crate::material::{mat, Mat, WEB_LOOK};
 use crate::scene::geometry::{random, Batch, HALF, P, PI, WHITE};
 use crate::scene::open_station::station_doors;
 use crate::scene::signs::Signs;
@@ -273,7 +273,9 @@ pub fn anyang_x(z: f64) -> f64 {
 // Match the cut in SeoulLand and carry both towpaths under the bridge.
 type Ribbon = (Arc<Geometry>, Mat, u32);
 static CHANNEL: LazyLock<Vec<Ribbon>> = LazyLock::new(|| {
-    let mut out = vec![ribbon(1., &[[-36., 9.33, 0.], [36., 9.33, 0.]], Mat::PAINT, 0x466373)];
+    // The app lays real water here instead (`guil_water`).
+    let water = ribbon(1., &[[-36., 9.33, 0.], [36., 9.33, 0.]], Mat::PAINT, 0x466373);
+    let mut out = if WEB_LOOK { vec![water] } else { vec![] };
     for side in [-1., 1.] {
         let bank = [[30., 9.1, 1.], [33., 9.68, 1.], [35., 9.84, 0.7], [39., 10., 0.], [46., 10., 0.], [67., 7.4, 0.]];
         out.push(ribbon(side, &bank, Mat::STONE, 0x8baa67));
@@ -308,6 +310,10 @@ fn ribbon(side: f64, profile: &[[f64; 3]], key: Mat, color: u32) -> Ribbon {
     }
     let shape = Geometry::from_lists(&tri, &pos, None, Some(&uv), None).compute_vertex_normals().bound();
     (Arc::new(shape), key, color)
+}
+/// The surface of the Anyangcheon for the water shader, in world coordinates.
+pub fn guil_water() -> Geometry {
+    (*ribbon(1., &[[-36., 9.33, 0.], [36., 9.33, 0.]], Mat::PAINT, 0).0).clone()
 }
 fn anyangcheon(b: &Batch) {
     for (shape, key, color) in CHANNEL.iter() {
