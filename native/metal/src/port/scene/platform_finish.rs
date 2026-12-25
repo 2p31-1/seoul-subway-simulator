@@ -1160,8 +1160,8 @@ fn lozenge(c: &Pen, w: f64, h: f64) {
         }
     }
 }
-/// Tiles of 0.064 by 0.3 m without a bond at Maebong, a brown strip after
-/// every sixth (photographs 28983, 32503 and 39522).
+/// Tiles of 0.064 by 0.29 m without a bond at Maebong, a brown strip after
+/// every third (photographs 28983, 32503 and 39522).
 fn pilaster(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#5d5650"));
     c.fill_rect(0., 0., w, h);
@@ -1171,12 +1171,14 @@ fn pilaster(c: &Pen, w: f64, h: f64) {
     let (tall, metre) = (w / 30., h / 1.92);
     for i in 0..30 {
         let x = i as f64 * tall + 1.1;
-        for j in 0..6 {
-            c.set_fill_style(pale[(rng.next() * 3.) as usize]);
-            c.fill_rect(x, (0.12 + j as f64 * 0.3) * metre + 1., tall - 2.2, 0.3 * metre - 2.);
+        for bay in [0., 0.96] {
+            for j in 0..3 {
+                c.set_fill_style(pale[(rng.next() * 3.) as usize]);
+                c.fill_rect(x, (bay + 0.09 + j as f64 * 0.29) * metre + 1., tall - 2.2, 0.29 * metre - 2.);
+            }
+            c.set_fill_style(brown[(rng.next() * 2.) as usize]);
+            c.fill_rect(x - 0.5, bay * metre + 1., tall - 1.2, 0.09 * metre - 2.);
         }
-        c.set_fill_style(brown[(rng.next() * 2.) as usize]);
-        c.fill_rect(x - 0.5, 1., tall - 1.2, 0.12 * metre - 2.);
     }
 }
 /// Clay strips of Sunae, 0.1 × 0.3 m, on the stair walls and round the
