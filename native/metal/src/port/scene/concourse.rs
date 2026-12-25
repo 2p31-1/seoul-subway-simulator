@@ -2880,6 +2880,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k1s_cheonan::hall(b, id, &above);
     super::stations::shinbundang_sites::hall(b, id, &above);
     super::stations::bundang_sites::hall(b, id, &above);
+    super::stations::ksb_survey::hall(b, id, &above);
+    super::stations::ksb_bundang::hall(b, id, &above);
     super::stations::gyeongchun_sites::hall(b, id, &above, [x0, x1], count);
     super::stations::gyeongchun_rooms::hall(b, id, &above, count);
     super::stations::arex_city_sites::hall(b, id, &above);

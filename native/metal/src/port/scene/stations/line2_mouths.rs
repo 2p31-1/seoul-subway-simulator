@@ -21,6 +21,10 @@ const CLEAR: u32 = 0xc3d0d0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Hood {
+    /// Exits of Gaepo-dong and Daemosan, see ksb_bundang.rs.
+    Gaepo,
+    /// Exits of the Suin-Bundang Line, see ksb_survey.rs.
+    SuinBundang,
     /// Seokchon to VHS Medical Center, see k9_end.rs.
     GlassBox,
     /// Exits of Samjeon, see k9_east.rs.
@@ -60,6 +64,12 @@ pub enum Hood {
 }
 /// Roofs that replace the kit of the exit.
 pub fn own_hood(e: &Entrance) -> Option<Hood> {
+    if super::ksb_bundang::own(e) {
+        return Some(Hood::Gaepo);
+    }
+    if super::ksb_survey::own(e) {
+        return Some(Hood::SuinBundang);
+    }
     if super::k9_end::own(e) {
         return Some(Hood::GlassBox);
     }
@@ -103,6 +113,9 @@ pub fn own_hood(e: &Entrance) -> Option<Hood> {
 
 /// Walls of the stairs, by exit. Others keep the tint of their station.
 pub fn lining(e: &Entrance) -> u32 {
+    if let Some(tiles) = super::ksb_bundang::lining(e) {
+        return tiles;
+    }
     if let Some(tiles) = super::k5_river::lining(e.station, e.exit).or_else(|| super::k5_hanam::lining(e.station, e.exit)) {
         return tiles;
     }
@@ -225,6 +238,12 @@ pub fn lining(e: &Entrance) -> u32 {
         ("서울역", "14") => 0x94573c,
         // 28348
         ("아현", "2") => 0xb8ab8c,
+        // Cream tiles (27078, 28458, 32749), grey granite (23446).
+        ("한티", "3" | "5" | "8") => 0xdedace,
+        ("한티", "7") => 0xb3b1ac,
+        // 31493, 46029, 46032; 32753.
+        ("서울숲", "1" | "2") => 0xb0a99f,
+        ("압구정로데오", "6") => 0xc2b49c,
         // Cream tiles (20749, 41198).
         (station, exit) if super::k7_survey::underpass_exit(station, exit) => 0xc9bba6,
         _ => well_tint(e.station, e.wall),
@@ -349,6 +368,8 @@ fn walls(e: &Entrance, s: &Site, stone: u32) {
 
 pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
     match kind {
+        Hood::Gaepo => super::ksb_bundang::hood(b, e, s),
+        Hood::SuinBundang => super::ksb_survey::hood(b, e, s),
         Hood::GlassBox => super::k9_end::hood(b, e, s),
         Hood::Samjeon => super::k9_east::hood(b, e, s),
         Hood::Nine => super::k9_centre::hood(b, e, s),
