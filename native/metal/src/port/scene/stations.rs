@@ -153,6 +153,7 @@ pub mod gyeongin_halls;
 pub mod gyeongui_rooms;
 pub mod gyeongui_sites;
 pub mod kcw_goyang;
+pub mod kcw_seoul;
 pub mod kcw_survey;
 pub mod incheon1;
 pub mod incheon1_islands;

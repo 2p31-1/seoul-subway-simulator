@@ -3631,14 +3631,16 @@ impl Core {
         }
     }
     /// Drink machines against the platform wall of the Gyeongui Line below
-    /// ground. The Gajwa pair is a red coffee machine and a yellow one.
+    /// ground. The Gajwa pair is a drink machine and a coffee machine (40319). The
+    /// red and yellow ones of 40313 stand in its concourse.
     fn machines(&self) {
         let paint = match &*self.st.stop.code {
             _ if self.c.line.code != "Kc" => return,
             "K311" => [0x9da3a7, 0x9da3a7],
             "K313" => [0xa9adb1, 0xa9adb1],
             "K314" => [0xe3e4e2, 0xe3e4e2],
-            "K315" => [0xa51f1f, 0xd9cf6a],
+            "K315" if WEB_LOOK => [0xa51f1f, 0xd9cf6a],
+            "K315" => [0xaeb3b6, 0x9a7430],
             _ => return,
         };
         let d = self.st.d + self.locker_bay(38.);
@@ -4648,6 +4650,8 @@ impl Core {
                         b.box_(Mat::STEEL, d, x + off, (y + h + 0.2) / 2., 0.022, y - h - 0.2, 0.022, 0x2f3236);
                     }
                 } else if guide.is_none() && super::stations::k5_survey::boarding(b, st, [d, x, h], y, s, if near { self.c.dir } else { -self.c.dir }, j) {
+                    // Drawn there.
+                } else if guide.is_none() && !exit && super::stations::kcw_seoul::boarding(b, &st.stop.code, near == (self.c.dir > 0.), [d, x, h], y, s) {
                     // Drawn there.
                 } else if !WEB_LOOK && guide.is_none() && way_board(b, st, [d, x, h], y, s) {
                     // Drawn there.

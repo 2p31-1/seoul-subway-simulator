@@ -1905,7 +1905,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let row = [js::or(fence, 1.)];
         for &s in if cheonmasan { &row[..] } else { &[-1., 1.] } {
             // Single floodlights on the columns, see below.
-            if bosan || light || sinchon || survey.lights == Some(Lights::Flood) {
+            if bosan || light || sinchon || survey.lights == Some(Lights::Flood) || super::stations::kcw_seoul::pendants(&c.line.code, &st.stop.code) {
                 continue;
             }
             let x = center + s * (w / 2. - 1.08);
@@ -2350,6 +2350,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 vended = true;
                 vendors(b, mid, center, f, side, &[0xaab0b3, 0x7f8589], false);
             }
+            if super::stations::kcw_seoul::bay(b, &st.stop.code, [i, bays], [d, mid, access], [center, f, h], tube) {
+                continue;
+            }
             // Single lit drink machines stand between the columns of Yongsan.
             if super::stations::k4_survey::machines(b, key, [i, bays], [mid, center, f], fence, w) {
                 continue;
@@ -2411,6 +2414,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     b.box_(Mat::PAINT, mid, x - fence * 0.035, f + 1.66, 0.03, board.height + 0.02, board.width + 0.02, 0x2c7fbd);
                     b.face(labels.name_for(fence != st.side), mid, x - fence * 0.054, f + 1.66, board.width, board.height, -fence * HALF, WHITE, 0.);
                 }
+            } else if i % 3. == 0. && super::stations::kcw_seoul::pylon(b, st, mid, if fence < 0. { left } else { right }, fence, f) {
+                // The boards of Uncheon stand on the platform.
             } else if i % 3. == 0. && !uline {
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
                 let hung = labels.plaque.as_ref().filter(|_| matches!(&*c.line.code, "K4" | "Kc" | "Kf"));
@@ -2476,7 +2481,11 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && c.line.shared;
                 bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, side);
             // On an island, clear of the foot of the stairs.
-            } else if i % 6. == 2. && active && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.) {
+            } else if i % 6. == 2.
+                && active
+                && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.)
+                && !super::stations::kcw_seoul::no_ads(&c.line.code, &st.stop.code)
+            {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
                 b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
                 for o in [-1., 1.] {
@@ -2502,7 +2511,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             } else if active
                 && i % 2. == 0.
                 && i % 6. != 0.
-                && c.line.code == "Kc"
+                && (c.line.code == "Kc" || !WEB_LOOK && c.line.code.starts_with("Kc"))
                 && overhead(b, &st.stop.code, near == (c.dir > 0.), center, side, w, fence == 0., d + 0.86, h, js::min(h - 0.84, f + 2.67))
             {
                 // Two rows of names in place of the common board.

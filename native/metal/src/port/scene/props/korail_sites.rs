@@ -55,16 +55,19 @@ fn side(code: &str, down: bool) -> Option<Side> {
 }
 pub(crate) fn english(name: &str) -> &'static str {
     match name {
+        "가좌" => "Gajwa",
         "가평" => "Gapyeong",
         "공덕" => "Gongdeok",
         "금촌" => "Geumchon",
         "김포공항" => "Gimpo Int'l Airport",
         "대곡" => "Daegok",
         "덕소" => "Deokso",
+        "디지털미디어시티" => "Digital Media City",
         "문산" => "Munsan",
         "서울" => "Seoul",
         "서울역" => "Seoul Station",
         "소사" => "Sosa",
+        "수색" => "Susaek",
         "신촌" => "Sinchon",
         "양평" => "Yangpyeong",
         "옥수" => "Oksu",
@@ -75,6 +78,7 @@ pub(crate) fn english(name: &str) -> &'static str {
         "원시" => "Wonsi",
         "응봉" => "Eungbong",
         "일산" => "Ilsan",
+        "임진강" => "Imjingang",
         "청량리" => "Cheongnyangni",
         "춘천" => "Chuncheon",
         "평내호평" => "Pyeongnaehopyeong",

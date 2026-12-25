@@ -56,25 +56,25 @@ fn ways(code: &str) -> Option<(Way, Option<Way>)> {
 }
 /// Pictures are drawn with the track on the left. `at` mirrors the places of
 /// the parts, not the parts.
-struct Face<'a> {
-    p: &'a Pen,
-    wide: f64,
-    left: bool,
+pub(super) struct Face<'a> {
+    pub(super) p: &'a Pen,
+    pub(super) wide: f64,
+    pub(super) left: bool,
 }
 impl Face<'_> {
-    fn at(&self, x: f64) -> f64 {
+    pub(super) fn at(&self, x: f64) -> f64 {
         if self.left { x } else { self.wide - x }
     }
-    fn ground(&self, color: u32) {
+    pub(super) fn ground(&self, color: u32) {
         self.p.set_fill_style(hex(color));
         self.p.fill_rect(0., 0., self.wide, 320.);
         self.p.set_fill_style(hex(WHITE));
     }
-    fn name(&self, name: &str, x: f64, y: f64, size: f64, width: f64) {
+    pub(super) fn name(&self, name: &str, x: f64, y: f64, size: f64, width: f64) {
         text(self.p, name, self.at(x), y, width, size, 600);
         text(self.p, english(name), self.at(x), y + size * 0.82, width, size * 0.42, 500);
     }
-    fn disc(&self, x: f64, y: f64, r: f64, color: u32, words: &[&str]) {
+    pub(super) fn disc(&self, x: f64, y: f64, r: f64, color: u32, words: &[&str]) {
         let p = self.p;
         p.set_fill_style(hex(color));
         p.begin_path();
@@ -88,7 +88,7 @@ impl Face<'_> {
     }
     /// An arrow towards the track, its point at `x`. `end` says that it stands
     /// at the far end and points the other way.
-    fn arrow(&self, x: f64, end: bool) {
+    pub(super) fn arrow(&self, x: f64, end: bool) {
         let back = if end { -1. } else { 1. };
         let p = self.p;
         p.set_stroke_style(hex(WHITE));
@@ -101,7 +101,7 @@ impl Face<'_> {
         p.line_to(self.at(x + back * 150.), 160.);
         p.stroke();
     }
-    fn boxed(&self, number: &str, x: f64) {
+    pub(super) fn boxed(&self, number: &str, x: f64) {
         let p = self.p;
         p.set_line_width(12.);
         p.begin_path();
@@ -171,7 +171,7 @@ impl Face<'_> {
 }
 /// A flat lit box on two rods. `way` is the side of its track in x.
 #[allow(clippy::too_many_arguments)]
-fn hang(b: &Batch, name: &str, d: f64, x: f64, way: f64, size: [f64; 3], soffit: f64, y: f64, paint: &dyn Fn(&Face)) {
+pub(super) fn hang(b: &Batch, name: &str, d: f64, x: f64, way: f64, size: [f64; 3], soffit: f64, y: f64, paint: &dyn Fn(&Face)) {
     let [w, h, wide] = size;
     b.box_(Mat::RUBBER, d, x, y, w + 0.06, h + 0.06, 0.13, 0x23272c);
     for o in [-1., 1.] {
@@ -192,6 +192,11 @@ pub fn way_boards(b: &Batch, code: &str, down: bool, center: f64, side: f64, roo
     if !here(&b.course.line.code) {
         return false;
     }
+    if super::kcw_seoul::way_boards(b, code, down, center, side, room, island, d, soffit, y) {
+        return true;
+    }
+    // Trains for Seoul Station use the other edge of these two islands.
+    let side = if b.course.line.code == "KcS" && matches!(code, "K319" | "K320") { -side } else { side };
     if code == "K319" {
         // 53665 and 357.
         if !island || room < 5.4 {
@@ -219,12 +224,15 @@ pub fn way_boards(b: &Batch, code: &str, down: bool, center: f64, side: f64, roo
 }
 
 /// Machines: a single one beside a grey stock cabinet at Baengma (4453, 36810),
-/// two and a cabinet at Gangmae (39449), litter baskets at Daegok (4236, 36922).
+/// two and a cabinet at Gangmae (39449), a drink and a coffee machine beside a
+/// cream cabinet at Digital Media City (28971), litter baskets at Daegok (4236,
+/// 36922).
 #[allow(clippy::too_many_arguments)]
 pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64, paint: &[u32]) {
     match code {
         "K324" if here(&b.course.line.code) => vendors(b, d, x, f, s, &[0x9fa3ab, 0xd3d6d5], true),
         "K319" if here(&b.course.line.code) => vendors(b, d, x, f, s, &[0x8d9396, 0x4b5054, 0x4b5054], true),
+        "K316" if here(&b.course.line.code) => vendors(b, d, x, f, s, &[0xe3dcae, 0x9fa3ab, 0xd9a02a], true),
         _ => kcw_survey::machines(b, code, d, x, f, s, paint),
     }
     if code == "K322" && here(&b.course.line.code) {
