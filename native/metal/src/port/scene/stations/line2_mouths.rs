@@ -217,6 +217,9 @@ pub fn lining(e: &Entrance) -> u32 {
     if let Some(tiles) = super::k7_end::lining(e.station, e.exit) {
         return tiles;
     }
+    if let Some(tiles) = super::k8_end::lining(e.station, e.exit) {
+        return tiles;
+    }
     match (e.station, e.exit) {
         // Dunchon Oryun, blue-green panels (19169).
         ("둔촌오륜", "2") if !crate::material::WEB_LOOK => 0x86a9ad,

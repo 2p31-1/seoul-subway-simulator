@@ -19,6 +19,25 @@ pub fn white_way_out(id: &str) -> bool {
     !WEB_LOOK && id == "817"
 }
 
+/// Tiles of the stairs: white at Gangdong-gu Office (27359, 28455), green at
+/// Munjeong (3691) and Dandaeogeori (28432, 1144, 31801), blue at Jangji (1145),
+/// yellow at Namhansanseong (20774, 20775), red brown at Sujin (28575, 1183).
+/// Most have them on one side only and white ones on the other.
+pub fn lining(station: &str, exit: &str) -> Option<u32> {
+    if WEB_LOOK {
+        return None;
+    }
+    match (station, exit) {
+        ("강동구청", "3" | "5") => Some(0xd3d1c9),
+        ("문정", "1") => Some(0xa3bd74),
+        ("장지", "2") => Some(0x8db6c4),
+        ("남한산성입구", "2" | "3") => Some(0xcdb552),
+        ("단대오거리", "2" | "3" | "7") => Some(0xa9bb62),
+        ("수진", "3" | "4") => Some(0xb97f63),
+        _ => None,
+    }
+}
+
 /// Granite posts before the steps, in front of the posts that carry the roof:
 /// Songpa 1 (28428), Garak Market 4 (41523) and Jangji 3 (19337, 45985, 45986).
 pub fn exit(b: &Batch, e: &Entrance, s: &Site) {
