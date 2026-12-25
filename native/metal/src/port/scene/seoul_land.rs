@@ -1077,7 +1077,8 @@ pub struct SeoulLand {
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     /// Entrances with real stairs below the street, by place.
-    dug: HashSet<[u64; 2]>,
+    /// 계단 구멍을 낸 출구와 그 구멍의 뒤끝.
+    dug: HashMap<[u64; 2], f64>,
     /// 지하차도와 그리로 내려가는 길.
     bores: Vec<super::underpass::Bore>,
 }
@@ -1128,7 +1129,7 @@ impl SeoulLand {
             junction,
             levels: SidetrackLevels::default(),
             roofs: OnceLock::new(),
-            dug: HashSet::new(),
+            dug: HashMap::new(),
             bores: vec![],
         };
         out.dig();
@@ -1144,12 +1145,14 @@ impl SeoulLand {
             self.surface.add_well(corners);
         }
         for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
-            let corners = stair_pit::outline(e);
+            let Some(level) = subway_entrances::threshold(self, e) else { continue };
+            let far = stair_pit::behind(e, level, &|x, z| self.surface.ground(x, z), &|x, z| self.pavement(x, z));
+            let corners = stair_pit::outline(e, far);
             // 지하차도의 굴 위에 선 출구에 구멍을 내면 굴의 지붕을 뚫는다.
             let size = js::hypot(&[e.width, e.length]) / 2.;
             let over_bore = self.bores.iter().any(|b| b.near(e.x, e.z).0 < size);
             if !over_bore && !self.on_street(&corners) && subway_entrances::opens(self, &self.course.line.code, e) {
-                self.dug.insert([e.x.to_bits(), e.z.to_bits()]);
+                self.dug.insert([e.x.to_bits(), e.z.to_bits()], far);
                 self.surface.add_well(corners);
             }
         }
@@ -1658,8 +1661,8 @@ impl Land for SeoulLand {
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.pavement(x, z)
     }
-    fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
-        self.dug.contains(&[e.x.to_bits(), e.z.to_bits()])
+    fn dug_to(&self, e: &super::subway_entrances::Entry) -> Option<f64> {
+        self.dug.get(&[e.x.to_bits(), e.z.to_bits()]).copied()
     }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.edges(area)

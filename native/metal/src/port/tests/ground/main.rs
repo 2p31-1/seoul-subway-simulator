@@ -116,8 +116,21 @@ const FOLIAGE: Mat = mat("Seoul foliage");
 struct Built(Vec<[[f32; 3]; 3]>);
 impl Built {
     fn new(model: &Model) -> Self {
-        let mut out = vec![];
+        Self::of(model, |_| true)
+    }
+    /// 재질마다 따로 모은다.
+    fn by_material(model: &Model) -> Vec<(String, Self)> {
+        let mut all: Vec<Mat> = vec![];
         for draw in &model.draws {
+            if !all.contains(&draw.material) {
+                all.push(draw.material);
+            }
+        }
+        all.into_iter().map(|m| (format!("{m:?}"), Self::of(model, |of| of == m))).collect()
+    }
+    fn of(model: &Model, wanted: impl Fn(Mat) -> bool) -> Self {
+        let mut out = vec![];
+        for draw in model.draws.iter().filter(|d| wanted(d.material)) {
             let Shape::Standard(geometry) = &draw.shape else { continue };
             if draw.topology != Topology::Triangles || draw.group.is_some_and(|g| g > 0) || draw.material == FOLIAGE {
                 continue;

@@ -265,7 +265,7 @@ impl Builder<'_> {
         let rounded = way.map_or_else(Default::default, |i| self.rounded(i));
         if let Some(way) = way {
             for c in self.own_corners(way).iter() {
-                let wells: Vec<_> = entrances_near(c.at[0], c.at[1]).filter(|e| self.land.dug(e)).map(stair_pit::outline).collect();
+                let wells: Vec<_> = entrances_near(c.at[0], c.at[1]).filter_map(|e| Some(stair_pit::outline(e, self.land.dug_to(e)?))).collect();
                 road_corner::place(&self.pavement, &self.street, c, &wells);
             }
         }
@@ -703,7 +703,7 @@ impl Builder<'_> {
             let side = footway(width);
             // 다른 길이 붙는 곳과 둥근 모퉁이에서는 연석과 보도를 끊는다.
             // 지하 출구의 계단 구멍. 보도와 점자 띠를 그 둘레로 돌린다.
-            let wells = stair_pit::gaps(entrances_near(cx, cz).filter(|e| land.dug(e)), |px, pz| {
+            let wells = stair_pit::gaps(entrances_near(cx, cz).filter_map(|e| Some(stair_pit::outline(e, land.dug_to(e)?))), |px, pz| {
                 let (t, q) = ((px - x) * dx + (pz - z) * dz, (pz - z) * dx - (px - x) * dz);
                 [t, sign * q - width * 0.5]
             });
@@ -916,7 +916,9 @@ impl Builder<'_> {
                     let p = at(crossing_at, edge + sign * 0.78, 0.11);
                     if clear(p, 0.35) {
                         super::props::street_sites::at_crossing(street, row, sign, p, dir, rot);
-                        strip(edge + 0.76 * sign, -0.18, 1.59, 0.44, 0xbcbcb3, crossing_at - 2.09, crossing_at + 2.09);
+                        for ([lo, hi], [near, far]) in stair_pit::around([crossing_at - 2.09, crossing_at + 2.09], [-0.035, 1.555], &wells) {
+                            strip(edge + sign * (near + far) * 0.5, -0.18, far - near, 0.44, 0xbcbcb3, lo, hi);
+                        }
                         strip(edge + 0.66 * sign, 0.154, 0.56, 0.031, 0xecbb32, crossing_at - 1.78, crossing_at + 1.78);
                         if side > 2. {
                             strip(edge + 1.24 * sign, 0.155, 0.68, 0.024, 0xd5a536, crossing_at - 0.14, crossing_at + 0.14);
@@ -982,7 +984,9 @@ impl Builder<'_> {
                 if stop.span != 0. {
                     // Widen the paving behind the posts, leaving the tactile line clear.
                     let (lo, hi) = (stop.t - half - 0.67, stop.t + half + 0.67);
-                    strip_in(street, SIDEWALK, edge + sign * 2.79, -0.19, 0.3, 0.65, 0xffffff, lo, hi);
+                    for ([lo, hi], [near, far]) in stair_pit::around([lo, hi], [2.64, 2.94], &wells) {
+                        strip_in(street, SIDEWALK, edge + sign * (near + far) * 0.5, -0.19, far - near, 0.65, 0xffffff, lo, hi);
+                    }
                 }
                 let post = |key: &str, p: Vector3, yaw: f64, w: f64, h: f64| signs.post(street, key, p, yaw, w, h);
                 shelter(street, &post, &stop, &at, yaw);

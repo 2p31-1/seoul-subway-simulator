@@ -6,7 +6,7 @@ use super::stations::line2_yongdap::yongdap_doors;
 use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood, portal, ramp, wedge};
 use super::geometry::Batch;
 use super::land::Land;
-use super::stair_pit::{rim, stair_pit};
+use super::stair_pit::{beam, lid, rim, stair_pit};
 use super::stairwell::{STAIRWELL, stairwell_materials};
 use super::seoul_facades::SeoulBlock;
 use super::stations::chowol_hall::chowol_hall;
@@ -437,6 +437,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let dug = land.dug(e);
         if dug {
             rim(e, &site, skirt, 0x999991);
+            if let Some(far) = land.dug_to(e) {
+                lid(e, &site, far, &|u, v| around(u, v) - y, 0x999991);
+            }
         } else {
             block(Mat::BASE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
         }
@@ -444,15 +447,21 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let (from, to, before) = (-w / 2. - left, w / 2. + right, front - ahead);
             let tall = high - low + 0.6;
             // Around the hole for the stairs, or in one piece.
-            let ends = [[from, before, to, back + rear]];
+            let ends = [[from, before, to, back + rear, f64::INFINITY]];
             let hole = [-w / 2. + 0.1, front + 0.7, w / 2. - 0.1, back - 0.1];
+            // 계단은 출구 뒤로도 내려간다. 그 위의 판은 정면 보보다 얇다.
+            let deep = f64::INFINITY;
+            let thin = js::max(0.2, beam(e) + high - y);
             let parts = [
-                [from, before, to, hole[1]],
-                [from, hole[3], to, back + rear],
-                [from, hole[1], hole[0], hole[3]],
-                [hole[2], hole[1], to, hole[3]],
+                [from, before, to, hole[1], deep],
+                [from, hole[3], hole[0], back + rear, deep],
+                [hole[0], hole[3], hole[2], back + rear, thin],
+                [hole[2], hole[3], to, back + rear, deep],
+                [from, hole[1], hole[0], hole[3], deep],
+                [hole[2], hole[1], to, hole[3], deep],
             ];
-            for &[a, near, z, far] in if dug { &parts[..] } else { &ends[..] } {
+            for &[a, near, z, far, most] in if dug { &parts[..] } else { &ends[..] } {
+                let tall = js::min(tall, most);
                 if z - a > 0.01 && far - near > 0.01 {
                     block(Mat::BASE, (a + z) / 2., high - y - tall / 2., (near + far) / 2., z - a, tall, far - near, 0x999991);
                 }
@@ -522,6 +531,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let ahead = if beside.is_some() { js::max(1.2, ahead - LANDING) } else { ahead };
         let pavement = |u, v| point(u, ground(u, v) - y + 0.05, v);
         // Without steps the paving slopes up to the threshold.
+        // 출구 뒤의 바닥은 계단의 천장 밑으로 내려가지 않는다.
+        let behind = |u: f64| {
+            let level = ground(u, back + rear) - y + 0.05;
+            point(u, if dug { js::max(level, 0.05 - beam(e)) } else { level }, back + rear)
+        };
         let foot = |u, v| if stepped { pavement(u, v) } else { point(u, 0., v) };
         let inside = [foot(-w / 2., brink), foot(w / 2., brink), foot(w / 2., back), foot(-w / 2., back)];
         let far = |u: f64| {
@@ -529,7 +543,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let level = to_street.map_or(f64::NEG_INFINITY, |m| m[1] + 0.01);
             point(u, js::max(ground(u, v) + 0.05, level) - y, v)
         };
-        let outside = [far(-w / 2. - left), far(w / 2. + right), pavement(w / 2. + right, back + rear), pavement(-w / 2. - left, back + rear)];
+        let outside = [far(-w / 2. - left), far(w / 2. + right), behind(w / 2. + right), behind(-w / 2. - left)];
         // A slab is closed down to the ground.
         let hem = |from: Vector3, to: Vector3| {
             let down = |p: Vector3| v3(p.x, js::min(p.y, land.ground(p.x, p.z)) - 0.1, p.z);
