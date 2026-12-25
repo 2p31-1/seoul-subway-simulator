@@ -137,6 +137,8 @@ pub struct GuideBoards {
     pub near: [SignKey; 2],
     pub far: Option<[SignKey; 2]>,
     pub opposite: Option<[SignKey; 2]>,
+    /// Over the platform of the trains back, on a course without a lane.
+    pub back: Option<[SignKey; 2]>,
 }
 /// `platform`, `boards` and `led` of the trains on the lane beside the reference
 /// course, and the `led` of the trains on that course.
@@ -311,6 +313,17 @@ impl Signs {
     /// The board over a platform. `near`: that of the reference course.
     pub fn boarding(&self, near: bool) -> SignKey {
         self.across.filter(|_| !near).map_or(self.platform, |a| a.platform)
+    }
+    /// The same where the trains back may have no lane.
+    pub fn board_over(&self, near: bool) -> SignKey {
+        self.far_platform.filter(|_| !near && !self.both()).unwrap_or(self.boarding(near))
+    }
+    pub fn guide_over(&self, near: bool) -> Option<GuideBoards> {
+        if near || self.both() {
+            return self.boarding_guide(near).copied();
+        }
+        let boards = self.boards?;
+        boards.back.map(|near| GuideBoards { near, far: None, opposite: None, ..boards })
     }
     pub fn boarding_guide(&self, near: bool) -> Option<&GuideBoards> {
         self.across.as_ref().filter(|_| !near).map_or(self.boards.as_ref(), |a| a.boards.as_ref())
@@ -1306,6 +1319,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let far_pole =
         m.make_if(two_faced, "column-back", col_size, 0.71, |a, p| a.pillar(p, a.next.as_ref(), a.prev.as_ref())).unwrap_or(pole);
     let upright = m.make_if(north && code != "K114" || blue_strips(route, code), "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
+    // Stations without a lane still have boards over the track of the trains back.
+    let alone = korail && st.outside && !crate::seoul::map::has_far(line);
     let boards = art.boards.as_ref().map(|boards| {
         let mut pair = |ids: [&'static str; 2], pick: fn(&Line1Boards) -> Option<&Board>| {
             pick(boards).map(|_| {
@@ -1320,8 +1335,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         let near = pair(["guide-near-1", "guide-near1"], |b| Some(&b.near)).unwrap();
         let far = pair(["guide-far-1", "guide-far1"], |b| b.far.as_ref());
         let island = st.layout.as_deref() == Some("island") && st.siding.as_deref() != Some("inner");
-        let opposite = if island { pair(["guide-opposite-1", "guide-opposite1"], |b| b.opposite.as_ref()) } else { None };
-        GuideBoards { joined: art.boards.as_ref().unwrap().look.joined, near, far, opposite }
+        let back = if island || alone { pair(["guide-opposite-1", "guide-opposite1"], |b| b.opposite.as_ref()) } else { None };
+        GuideBoards { joined: art.boards.as_ref().unwrap().look.joined, near, far, opposite: back.filter(|_| island), back }
     });
     let roof_name = m.make_if(boards.is_some() && roof_names(code), "roof-name", (768, 288), PLAIN, |a, p| a.ko.roof_name(p));
     let line1_entrance = m.make_if(boards.is_some(), "entrance", (1200, 140), PLAIN, |a, p| a.ko.line1_entrance(p));
@@ -1359,7 +1374,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     } else if dangsan {
         Some(m.make("platform-back", (1792, 176), 1.23, |a, p| a.dangsan_guide(p, -a.course.dir)))
     } else {
-        m.make_if(jayang || oksu3 || oksu_rail || isle || across || matches!(route, "Ka" | "Ki"), "platform-back", (1280, 256), 1.23, |a, p| {
+        m.make_if(jayang || oksu3 || oksu_rail || isle || across || alone || matches!(route, "Ka" | "Ki"), "platform-back", (1280, 256), 1.23, |a, p| {
             let number = if a.number == "1" { "2" } else { "1" };
             a.ko.platform(p, number, a.prev.as_ref(), &a.course.stations[0].stop, -a.course.dir, false)
         })
@@ -1385,8 +1400,6 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let yongsan_transfer = m.make_if(oksu_rail, "transfer-notice", (480, 736), PLAIN, Art::yongsan_transfer);
     let map = m.make("map", (2048, 512), 0.79, Art::map);
     let led = m.boxed("led", 1280, 360, 1.05, led);
-    // Stations without a lane still have a board over the track of the trains back.
-    let alone = korail && st.outside && !crate::seoul::map::has_far(line);
     let far_led = (across || alone).then(|| {
         let board = FarBoard::new(c, st, korail);
         m.boxed("led-back", 1280, 360, 1.05, Box::new(move |p| board.paint(p)))

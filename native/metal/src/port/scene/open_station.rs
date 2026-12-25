@@ -1428,7 +1428,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let center = (left + right) / 2.;
         let side = if left > 0. { 1. } else { -1. };
         let active = if labels.both() { served(c, st, left, right) } else { boarded(b, st, left, right) };
-        let timed = has_boards(b, st, labels, left, right);
+        // The platform of the trains back has boards too, although none of its own trains is here.
+        let timed = active || has_boards(b, st, labels, left, right);
         let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
         let dir = if twin || st.layout.as_deref() == Some("side") && st.side == -1. && matches!(st.siding.as_deref(), None | Some("through")) {
             if near { c.dir } else { -c.dir }
@@ -2465,7 +2466,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && c.line.shared;
                 bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, side);
             // On an island, clear of the foot of the stairs.
-            } else if i % 6. == 2. && active && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.) {
+            } else if i % 6. == 2. && timed && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.) {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
                 b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
                 for o in [-1., 1.] {
@@ -2492,9 +2493,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 !noryangjin && (taken(d - pitch) || taken(d + pitch)) && !(js::abs(nearest - i) < 3. && free(nearest))
             };
             let screen = screens(i);
-            let boards = labels.boarding_guide(near).filter(|_| active && !hub && i % 2. == 0. && !screen);
+            let boards = labels.guide_over(near || active).filter(|_| timed && !hub && i % 2. == 0. && !screen);
             if let Some(boards) = boards {
-                hang_guide(b, boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra, None);
+                hang_guide(b, &boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra, None);
             } else if active
                 && i % 2. == 0.
                 && i % 6. != 0.
@@ -2502,7 +2503,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 && overhead(b, &st.stop.code, near == (c.dir > 0.), center, side, w, fence == 0., d + 0.86, h, js::min(h - 0.84, f + 2.67))
             {
                 // Two rows of names in place of the common board.
-            } else if timed && screen || active && i % 2. == 0. && !gyeonggang {
+            } else if timed && (screen || i % 2. == 0. && !gyeonggang) {
                 let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
@@ -2516,11 +2517,11 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     continue;
                 }
                 let sign = |x: f64, side: f64, near: bool| {
-                    let sign = labels.boarding(near);
+                    let sign = labels.board_over(near);
                     b.box_(Mat::RUBBER, at, x, y, 2.49, 0.576, 0.17, 0x22272b);
                     for o in [-1., 1.] {
                         let left = side * c.layout_sign(at) * o < 0.;
-                        let hubs = if near || !labels.both() { labels.hubs.map(|hubs| hubs.near) } else { labels.hubs_at(false) };
+                        let hubs = labels.hubs_at(near);
                         let arrow = hubs.map(|hubs| hubs[if left { 0 } else { 1 }]);
                         b.face(
                             arrow.unwrap_or(sign),
@@ -2539,13 +2540,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 // One over each track where two of them fit (20180 Wangsimni,
                 // 2100 Geumjeong, 6000 Neunggok, 31438 Deokso).
                 let ways = [left, right].map(|edge| near_edge(c, st, edge));
-                if labels.korail && fence == 0. && w > 5.84 && (labels.both() || ways[0] == ways[1]) {
+                if labels.korail && fence == 0. && w > 5.84 && (labels.both() || labels.far_platform.is_some() || ways[0] == ways[1]) {
                     let off = js::min(2., w / 2. - 1.62);
                     for (way, near) in [-1., 1.].into_iter().zip(ways) {
                         sign(center + way * off, -way, near);
                     }
                 } else {
-                    sign(x, side, near);
+                    sign(x, side, near || active);
                 }
             }
         }
