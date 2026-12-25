@@ -204,7 +204,7 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let right = js::max_of(platforms.iter().map(|p| p[1])) + more - inset;
     let mut hall = end_hall(access + 6.82, 1., 27., left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), if wells.is_some() { 2.1 } else { 2.3 })?;
     // The storey around it has a row of windows along the street.
-    if (closed || two && id != "212") && hall.right - hall.left > 17. {
+    if (closed || two && id != "212") && hall.right - hall.left > 17. && !super::k4_dongjak::walled(code, id) {
         hall.windows = Some([[hall.a + 1.2, hall.z - 1.2]; 2]);
     }
     // Where the land lies between its floor and its ceiling.

@@ -2521,7 +2521,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let bright = |d: f64, _: f64, _: f64| roof_light * (2.2 + 0.12 * js::cos((d - gate) * PI / 1.5));
     let panels = |u: f64, v: f64, l: f64, r: f64, h: f64| {
         let glow = Sweep { lum: Some(&bright), ..Sweep::default() };
-        let (deck, pitch) = if rail.is_some_and(|r| r.boss) { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
+        let boss = rail.is_some_and(|r| r.boss) || super::stations::k4_ansan::dished(code, id);
+        let (deck, pitch) = if boss { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
         b.sweep_with(deck, u, v, &[P(l, h), P(r, h)], lid, pitch, 1.5, glow);
     };
     // The disc of Onam has no column under it (#23530).
@@ -2898,6 +2899,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k4_centre::hall(b, id, &above);
     super::stations::k4_south::hall(b, id, &above);
     super::stations::k4_gwacheon::hall(b, id, &above);
+    super::stations::k4_dongjak::hall(b, id, &above);
+    super::stations::k4_ansan::hall(b, id, &above);
     super::stations::line1_east_sites::hall(b, id, &above);
     super::stations::k3_survey::hall(b, id, &above, &room);
     super::stations::k5_survey::hall(b, id, &above);

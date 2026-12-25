@@ -2364,7 +2364,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 continue;
             }
             // Single lit drink machines stand between the columns of Yongsan.
-            if super::stations::k4_survey::machines(b, key, [i, bays], [mid, center, f], fence, w) {
+            if super::stations::k4_survey::machines(b, key, [i, bays], [mid, center, f], fence, w)
+                || super::stations::k4_ansan::machines(b, key, [i, bays], [mid, center, f], fence, w)
+            {
                 continue;
             }
             if let Some(booth) = cover.and_then(|shed| shed.booth)

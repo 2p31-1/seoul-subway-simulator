@@ -1511,6 +1511,7 @@ fn front(b: &Batch, st: &Platform, f: &Front, lo: f64, hi: f64) {
                 yard.guide((at, 12.), (at, 1.3));
             }
         }
+        super::k4_ansan::yard(&yard, (&*c.line.code, &*st.stop.code), *wanted, recess);
         if let Some(g) = &f.feature {
             face.feature(g);
         }
