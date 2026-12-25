@@ -85,8 +85,6 @@ pub enum Hood {
     Gwacheon,
     /// Those from Gwacheon to Sanbon, see k4_gwacheon.rs.
     Government,
-    /// Exit 2 of Oido, see k4_ansan.rs.
-    Ansan,
 }
 /// Roofs that replace the kit of the exit.
 pub fn own_hood(e: &Entrance) -> Option<Hood> {
@@ -140,9 +138,6 @@ pub fn own_hood(e: &Entrance) -> Option<Hood> {
     }
     if super::k9_centre::own(e) {
         return Some(Hood::Nine);
-    }
-    if super::k4_ansan::own(e) {
-        return Some(Hood::Ansan);
     }
     if super::k4_gwacheon::own(e) {
         return Some(Hood::Government);
@@ -483,7 +478,6 @@ pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
         Hood::Centre => super::k4_centre::hood(b, e, s),
         Hood::Gwacheon => super::k4_south::hood(b, e, s),
         Hood::Government => super::k4_gwacheon::hood(b, e, s),
-        Hood::Ansan => super::k4_ansan::hood(b, e, s),
         Hood::Hoops | Hood::Roundel => hoops(b, e, s, kind == Hood::Roundel),
     }
 }

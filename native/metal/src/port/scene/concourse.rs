@@ -2603,7 +2603,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let sheets = Sheets(b);
     // Some halls have stone along the foot of the walls and columns.
     if let Some(dado) = shades.dado {
-        for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {
+        // Tiles with an uneven edge stand there at Daegok.
+        let tiled = hall.windows.is_none() && super::stations::k3_survey::tiled_foot(b, id);
+        for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate().filter(|_| !tiled) {
             for [p, q] in whole_wall(&bays[i], a, z) {
                 b.sweep(dado_key, p, q, &[P(x + s * 0.008, y + 0.13), P(x + s * 0.008, y + dado_top)], dado, dado_pitch, 3.2);
             }
@@ -3765,7 +3767,7 @@ fn columns(
                         }
                     }
                 }
-                if let Some(dado) = shades.dado.filter(|_| !paint.clean) {
+                if let Some(dado) = shades.dado.filter(|_| !paint.clean && !super::stations::k3_survey::tiled_foot(b, id)) {
                     let top = paint.dado_top.unwrap_or(1.2);
                     part(if paint.marbled { mat("post-marble") } else { Mat::BASE }, y + (0.14 + top) / 2., top - 0.14, 0.004, dado);
                 }

@@ -1,17 +1,15 @@
 //! What photographs of Line 4 between Daeyami and Oido show beyond the shared
 //! parts: shapes and bands on the ceilings of the halls, loose coloured tiles low
-//! on their walls, seats round the columns, machines, booths before the fronts and
-//! the roof over exit 2 of Oido. From Hanyang University at Ansan on, the
+//! on their walls, seats round the columns, machines and booths before the fronts.
+//! Exit 2 of Oido is a part of its front, see station_front.rs. From Hanyang University at Ansan on, the
 //! Suin-Bundang Line calls at the same stations and shows the same. The kit is
 //! that of k1n_survey.rs. Colours and kinds of things are read off the photographs
 //! named at each piece. Places and sizes are estimates. Words and pictures are our
 //! own.
 use super::ansan_line::station_key;
 use super::canopies::vendors;
-use super::exit_form::Site;
 use super::hall_fittings::print;
 use super::k1n_survey::{Face, Room as Walls, Spot};
-use super::k4_south::blue_board;
 use super::k4_survey::photo_booth;
 use super::line2_halls::Upper;
 use super::station_yard::Yard;
@@ -21,7 +19,6 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{rect, write};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::{CEILING, CEILING_PITCH};
-use crate::scene::subway_entrances::Entrance;
 
 /// Number of the station on Line 4, whichever of its two lines the train is of.
 fn station<'a>(route: &'a str, id: &'a str) -> Option<&'a str> {
@@ -33,46 +30,6 @@ fn station<'a>(route: &'a str, id: &'a str) -> Option<&'a str> {
 /// 46568; 38605, 38610; 26170, 46500; 26117; 27540, 18720, 46504; 42985, 42987).
 pub fn dished(route: &str, id: &str) -> bool {
     station(route, id).is_some_and(|id| matches!(id, "446" | "448" | "450" | "451" | "452" | "453"))
-}
-
-/// The entrance by the plaza of Oido, see `own_hood` in line2_mouths.rs.
-pub fn own(e: &Entrance) -> bool {
-    !WEB_LOOK && e.station == "오이도" && e.exit == "2"
-}
-/// A broad gate with a deep box for a roof. It was white (46314, 46315, 46321),
-/// now dark ribbed sheets cover the box (32255, 39019).
-pub fn hood(b: &Batch, e: &Entrance, s: &Site) {
-    const LOW: f64 = 3.;
-    const HIGH: f64 = 1.5;
-    const DARK: u32 = 0x5b6067;
-    let block = s.block;
-    let room = js::max(0., js::min(0.5, js::min(e.apron[0], e.apron[1]) - 0.3));
-    let half = e.width / 2. + room;
-    let front = -e.length / 2. - js::max(0., js::min(0.9, e.apron[2] - 0.4));
-    let back = e.length / 2. - 0.05;
-    let (mid, deep) = ((front + back) / 2., back - front);
-    for side in [-1., 1.] {
-        let u = side * (half - 0.22);
-        block(Mat::BASE, u, LOW / 2., -e.length / 2. + 0.25, 0.44, LOW, 0.5, 0xdcdeda);
-        for h in [0.75, 1.5, 2.25] {
-            block(Mat::RUBBER, u, h, -e.length / 2. + 0.25, 0.446, 0.012, 0.506, 0x9a9d9b);
-        }
-    }
-    block(Mat::PAINT, 0., LOW + 0.03, mid, half * 2., 0.06, deep, 0x2f3236);
-    block(Mat::PAINT, 0., LOW + 0.06 + HIGH / 2., mid, half * 2., HIGH, deep, DARK);
-    let ribs = js::round(half * 2. / 0.4);
-    for i in js::range_to(0., ribs) {
-        let u = (i / ribs - 0.5) * (half * 2. - 0.05);
-        block(Mat::PAINT, u, LOW + 0.72 + HIGH / 2., front - 0.02, 0.04, HIGH - 0.62, 0.05, 0x4a4f55);
-    }
-    for side in [-1., 1.] {
-        for i in 0..4 {
-            let v = front + (f64::from(i) + 0.5) * deep / 4.;
-            block(Mat::PAINT, side * (half + 0.02), LOW + 0.06 + HIGH / 2., v, 0.05, HIGH, 0.04, 0x4a4f55);
-        }
-    }
-    block(Mat::LAMP, 0., LOW - 0.01, mid, 0.5, 0.02, 0.3, 0xfaf8ee);
-    blue_board(b, e, s, [LOW + 0.3, front - 0.05], js::min(2.6, half * 2. - 0.1));
 }
 
 /// Two machines in a dark case and a door with an orange strip beside them. The
@@ -624,17 +581,11 @@ fn red_mural(b: &Batch, s: &Spot) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::subway_entrances::entrances;
 
     #[test]
     fn both_lines_show_the_same() {
         assert_eq!(station("K4", "453"), station("Kd", "K255"));
         assert_eq!(station("Kd", "K250"), None);
         assert!(dished("Kd", "K252") && dished("K4", "446") && !dished("K4", "447"));
-    }
-
-    #[test]
-    fn the_gate_belongs_to_an_exit_of_the_file() {
-        assert_eq!(entrances().filter(|e| own(e)).count(), 1);
     }
 }

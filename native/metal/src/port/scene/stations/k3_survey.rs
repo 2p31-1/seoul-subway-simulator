@@ -319,6 +319,10 @@ fn fluted(b: &Batch, [d, x, y]: [f64; 3], r: f64, h: f64) {
     }
 }
 const TAUPE: u32 = 0x857c74;
+/// Whether brown tiles take the place of the painted foot of walls and columns.
+pub fn tiled_foot(b: &Batch, id: &str) -> bool {
+    ours(b) && id == "314"
+}
 /// Daegok: the pale tiles of the square columns stand on brown ones with an
 /// uneven edge (31381, 42313, 42314, 53922, 53923).
 fn stepped_foot(b: &Batch, [d, x, y]: [f64; 3], half: f64) {
