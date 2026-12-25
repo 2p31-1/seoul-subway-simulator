@@ -77,6 +77,10 @@ impl Window {
             () => wide,
         }
     }
+    /// Width of the panel to drive with, and the room at its edges.
+    fn console(&self) -> (f32, f32) {
+        self.pick([(232., 14.), (203., 12.), (174., 10.), (0.48 * (self.width - 20.), 10.), (157., 8.)])
+    }
     fn pad(&self) -> f32 {
         if self.compact() { 10. } else { (0.0165 * self.width).clamp(16., 31.) }
     }
@@ -247,8 +251,9 @@ impl Desk<'_, '_> {
         self.trip_card(&read);
         self.tools(&read);
         self.ui.tree.leave(top);
-        let nodes = self.ui.tree.nodes.iter().enumerate();
-        self.above.extend(nodes.filter(|(_, n)| n.parent == top).map(|(i, _)| i));
+        // The panels one by one: beside a lower one there may be room.
+        let nodes = &self.ui.tree.nodes;
+        self.above.extend((top + 1..nodes.len()).filter(|&i| nodes[nodes[i].parent].parent == top));
         // In upright windows the cameras have a row of their own below.
         let upright = self.w.upright();
         let column = Style { align: if upright { Align::Auto } else { Align::End }, column: upright, ..bar.absolute_at([Auto, Px(pad), Px(pad), Px(pad)]) };

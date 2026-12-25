@@ -1430,7 +1430,7 @@ fn subtitles_move_up_without_covering_anything() {
                 let covered: Vec<String> = all.iter().filter(covers).map(|e| e.label.clone()).collect();
                 let name = format!("{width}x{height} {lift} {caption}");
                 assert!(own[1] >= 0. && own[1] <= last, "{name}: {own:?}");
-                if touch {
+                if touch || height == 400. {
                     assert!(covered.is_empty(), "{name}: {covered:?}");
                 }
                 if lift == 0. {
@@ -1443,6 +1443,10 @@ fn subtitles_move_up_without_covering_anything() {
             }
             if width == 1440. {
                 assert!(last < 30., "{last}");
+            }
+            // Between the card and the buttons, above the state of the doors.
+            if width == 1024. && caption.len() < 40 {
+                assert!(last < 70., "{last}");
             }
         }
     }
