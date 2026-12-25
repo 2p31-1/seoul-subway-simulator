@@ -4,8 +4,8 @@
 //! plates, tall windows between slanting white fins, a flat cornice, the name
 //! on a frame on the roof and a blue sail with a grid of windows at the west
 //! end of the north side. The plan is OSM 826419232 in map coordinates. Heights
-//! are scaled by the doors. Which door is on which side is not on the pictures:
-//! way in 1 is put in the north and 2 in the south.
+//! are scaled by the doors. Ways in 1 and 2 are nodes
+//! 3406658016 and 3406658015; 25144 shows 1 as far left of the name as the map.
 use super::gyeongin_halls::shed;
 use super::street_face::{StreetFace, chord, cut_letters, entrance_board, panels};
 use crate::course::Frame;
@@ -60,7 +60,7 @@ fn side(f: &StreetFace, half: f64, rail: f64, square: bool) {
     let sill = js::max(5.4, rail + 0.6);
     let top = js::max(sill + 6.4, rail + shed::EAVE + 0.9);
     // The name stands towards the high-speed station in the east.
-    let (name, door) = if square { (-19., -8.) } else { (19., 4.) };
+    let (name, door) = if square { (-20., -39.) } else { (19., 38.3) };
     let (p, q) = (door - 6., door + 6.);
     for span in [[-half, p], [q, half]] {
         panels(f, span, 0., [-1.5, sill], [2.4, 1.2], PLATE, JOINT);
