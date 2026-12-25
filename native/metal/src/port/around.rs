@@ -213,7 +213,7 @@ mod tests {
         use crate::scene::wayside_plan::control_at;
         let told = |line, a, b| coded(control_at(line, a, b));
         assert!(told("K3", "320", "321") && told("K7", "720", "721"));
-        assert!(!told("Kc", "K120", "K121") && !told("K1", "140", "141") && !told("K2", "220", "221") && !told("Kn", "1", "2"));
+        assert!(!told("Kc", "K120", "K121") && !told("Kd", "K209", "K210") && told("Kd", "K210", "K211") && !told("K1", "140", "141") && !told("K2", "220", "221") && !told("Kn", "1", "2"));
     }
 
     #[test]

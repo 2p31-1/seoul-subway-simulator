@@ -179,8 +179,9 @@ pub fn control_at(line: &str, previous: &str, next: &str) -> Control {
         }
         // Suin services share the Ansan corridor between Hanyang Univ.
         // and Oido. Use the Suin equipment west of the Suwon interface.
+        // To Cheongnyangni the trains run on the rails of the Jungang Line.
         "Kd" => {
-            if js::min(tail(previous), tail(next)) >= 245. {
+            if js::min(tail(previous), tail(next)) >= 245. || on_jungang(line, previous, next) {
                 Control::Ats
             } else {
                 Control::Atc
@@ -196,9 +197,14 @@ pub fn control_at(line: &str, previous: &str, next: &str) -> Control {
         _ => Control::Ato,
     }
 }
-/// Lines with the equipment of both ATS and ATP beside the track.
-fn both_systems(line: &str) -> bool {
-    matches!(line.get(..2).unwrap_or(line), "Kc" | "Kf" | "Kh")
+/// The trains of the Suin–Bundang Line between Wangsimni and Cheongnyangni.
+fn on_jungang(line: &str, previous: &str, next: &str) -> bool {
+    line.starts_with("Kd") && [previous, next].iter().all(|code| matches!(*code, "K209" | "K210"))
+}
+/// Track with the equipment of both ATS and ATP beside it.
+fn both_systems(c: &Course, s: &Platform, t: &Platform) -> bool {
+    let line = c.line.code.as_str();
+    matches!(line.get(..2).unwrap_or(line), "Kc" | "Kf" | "Kh") || on_jungang(line, &s.stop.code, &t.stop.code)
 }
 fn trackside(control: Control) -> bool {
     matches!(control, Control::Ats | Control::MetroAts | Control::Mixed | Control::Atp)
@@ -395,7 +401,7 @@ fn station_pair(
     let colour = trackside(control);
     let distance = match control {
         Control::MetroAts | Control::Mixed => 177.,
-        Control::Ats if both_systems(&c.line.code) => 660.,
+        Control::Ats if both_systems(c, s, t) => 660.,
         Control::Ats => 480.,
         Control::Atp => 660.,
         Control::Cbtc => 320.,
@@ -446,7 +452,7 @@ fn station_pair(
             let shift = clearings.shift(reverse, &at, Some(d));
             out.extend(at.iter().map(|at| WaysideSite::Beacon(Beacon { d: at + shift, kind, reverse })));
         };
-        if control == Control::Atp || both_systems(&c.line.code) {
+        if control == Control::Atp || both_systems(c, s, t) {
             // Two beacons per group in the rail centreline.
             beacons(BeaconKind::Balise, &[6., 9.]);
         }
