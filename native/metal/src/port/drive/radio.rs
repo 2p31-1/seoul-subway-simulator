@@ -663,8 +663,11 @@ impl Simulation {
         let skipped = radio.rules.iter().find_map(|(_, r)| if let Rule::Skip { station } = r { Some(*station) } else { None });
         let rescue = radio.rules.iter().any(|r| r.0 == Kind::Rescue);
         radio.rules.retain(|r| !r.0.incident());
-        // Nobody has to be told of the end of what is no more.
-        radio.trip.push(Kind::Check);
+        // Nobody has to be told of the end of what is no more. One who has not
+        // been called yet still is.
+        if radio.trip.last().is_some_and(|k| k.incident()) {
+            radio.trip.push(Kind::Check);
+        }
         if rescue && let Some(signals) = &mut self.signals {
             signals.hurry_ahead();
         }
