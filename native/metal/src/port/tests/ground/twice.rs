@@ -12,6 +12,12 @@ const STEP: f64 = 4.;
 /// 0.05 m에서 1.5 m까지 벌어지는 길이는 12번 분기기(반지름 350 m)가 27 m, 가장 완만한 18번(700 m)이
 /// 38 m다. 4 m마다 재는 몫을 더했다.
 const TURNOUT: f64 = 46.;
+/// 한 선로가 다른 선로를 가로질러 반대쪽으로 완전히 나가는가. 중랑과 상봉 사이에서 경의중앙선 하행이
+/// 경춘선 상행을 그렇게 건넌다(OSM). 만나는 자리의 앞뒤가 분기기 하나씩이다.
+fn crosses(row: &[f64]) -> bool {
+    let turns = row.windows(2).filter(|w| w[0] * w[1] < 0.).count();
+    turns == 1 && row[0].abs() > 1. && row[row.len() - 1].abs() > 1.
+}
 
 #[test]
 fn neighbouring_lines_do_not_draw_a_track_twice() {
@@ -21,21 +27,24 @@ fn neighbouring_lines_do_not_draw_a_track_twice() {
         let c = Course::new(&plan.line, 1., &tracks);
         let roads: Vec<_> = other_lines::other_roads(&c).collect();
         let mut look = |name: String, [a, z]: [f64; 2], off: &dyn Fn(f64) -> f64| {
-            let mut run: Option<(f64, f64)> = None;
-            let mut row = String::new();
+            let mut start = 0.;
+            let mut row: Vec<f64> = vec![];
             let mut d = a;
             while d <= z + STEP {
                 let off = if d <= z { off(d) } else { f64::INFINITY };
-                if (0.05..1.5).contains(&off) {
-                    let (_, most) = *run.get_or_insert((d, 0.));
-                    run = run.map(|(from, _)| (from, most.max(off)));
-                    row += &format!(" {off:.2}");
-                } else if let Some((from, most)) = run.take().filter(|r| d - r.0 > TURNOUT) {
-                    let s = c.nearest(from);
-                    found.push(format!("{} {} {:+.0} m, 길이 {:.0} m, {name} {most:.2} m까지 어긋남:{row}", line.code, s.stop.name, from - s.d, d - from));
-                }
-                if run.is_none() {
-                    row.clear();
+                if (0.05..1.5).contains(&off.abs()) {
+                    if row.is_empty() {
+                        start = d;
+                    }
+                    row.push(off);
+                } else if !row.is_empty() {
+                    let run = std::mem::take(&mut row);
+                    if d - start > if crosses(&run) { 2. * TURNOUT } else { TURNOUT } {
+                        let s = c.nearest(start);
+                        let most = run.iter().fold(0., |m: f64, x| m.max(x.abs()));
+                        let list: String = run.iter().map(|x| format!(" {x:.2}")).collect();
+                        found.push(format!("{} {} {:+.0} m, 길이 {:.0} m, {name} {most:.2} m까지 어긋남:{list}", line.code, s.stop.name, start - s.d, d - start));
+                    }
                 }
                 d += STEP;
             }
@@ -48,7 +57,7 @@ fn neighbouring_lines_do_not_draw_a_track_twice() {
                     return f64::INFINITY;
                 }
                 let x = other_lines::axis(&c, i, d);
-                road_axes(&c, d, false).iter().map(|own| (x - own).abs()).fold(f64::INFINITY, f64::min)
+                road_axes(&c, d, false).iter().map(|own| x - own).min_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(f64::INFINITY)
             });
             // 옆 노선끼리도 한 선로를 두 번 그리지 않는다.
             for &(j, [p, q]) in &roads[n + 1..] {
@@ -56,7 +65,7 @@ fn neighbouring_lines_do_not_draw_a_track_twice() {
                     if (other_lines::rise(&c, i, d) - other_lines::rise(&c, j, d)).abs() >= 1. {
                         return f64::INFINITY;
                     }
-                    (other_lines::axis(&c, i, d) - other_lines::axis(&c, j, d)).abs()
+                    other_lines::axis(&c, i, d) - other_lines::axis(&c, j, d)
                 });
             }
         }
@@ -111,7 +120,10 @@ fn neighbouring_tracks_do_not_stop_short() {
             for (d, on) in [(a, -1.), (z, 1.)] {
                 let [x, up] = at(i, d);
                 let level = |y: f64| (y - up).abs() < 1.;
-                let own = road_axes(&c, d, false).iter().any(|q| (q - x).abs() < JOINED) && (level(0.) || level(c.beside(d)));
+                // 끝에서 바깥으로 한 걸음 나간 자리에 이어 그리는 제 선로가 있는가. 제 선로도 바로 그
+                // 자리에서 끝나므로, 끝에서 재면 안쪽으로 셈이 넘어가 없는 것으로 나온다.
+                let on_own = |d: f64| road_axes(&c, d, false).iter().any(|q| (q - x).abs() < JOINED);
+                let own = (on_own(d) || on_own(d + on * 0.5)) && (level(0.) || level(c.beside(d)));
                 let other = roads.iter().any(|&(j, [p, q])| {
                     let e = d.clamp(p, q);
                     let [there, y] = at(j, e);
