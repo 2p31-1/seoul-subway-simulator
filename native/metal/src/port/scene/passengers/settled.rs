@@ -154,7 +154,7 @@ fn freeze(l: &Look, stance: &Stance) -> Settled {
             }
             let n = v.normal.map(f64::from);
             // Thinned apart from the face, the mask would let the nose and cheeks through.
-            if p == Piece::Mask {
+            if matches!(p, Piece::Mask(_)) {
                 rest = std::array::from_fn(|k| rest[k] + 0.005 * n[k]);
             }
             let along = |m: [f64; 4], p: V3| m[0] * p[0] + m[1] * p[1] + m[2] * p[2];
