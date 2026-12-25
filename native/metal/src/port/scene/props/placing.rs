@@ -14,7 +14,9 @@ mod crossing;
 mod crossing_motion;
 mod foot;
 mod kerb;
+mod lineside;
 mod local;
+mod mast;
 pub(crate) mod platform;
 mod pole;
 mod shop;
@@ -22,6 +24,8 @@ mod sites;
 mod sites_more;
 mod surface;
 mod track;
+mod track_end;
+mod verge;
 mod yard;
 #[cfg(test)]
 use sites::listed;
@@ -30,10 +34,17 @@ pub(crate) use crossing::level_crossing;
 pub(crate) use crossing_motion::CrossingBarriers;
 pub(crate) use foot::foot;
 pub(crate) use kerb::{along, crossing};
+pub(crate) use lineside::{crossing_head, crossing_signs, scrub_cases};
+pub(crate) use mast::mast_fittings;
 pub(crate) use pole::{board, dress, jacket};
 pub(crate) use shop::{Wall, front};
 pub(crate) use surface::{drain, guide, lids, warn};
 pub(crate) use track::{curve_post, point_machine, shoulder, siding_stop, speed_post};
+pub(crate) use track_end::{incheon_stop, track_ends};
+pub(crate) use verge::{toe_drain, wall_door};
+// Called from the turnouts of the other lane once both are together.
+#[allow(unused_imports)]
+pub(crate) use yard::clearance;
 
 /// A station whose surroundings are dressed. The numbers are estimates from
 /// photographs of its streets (props.md), 1 being the common amount.

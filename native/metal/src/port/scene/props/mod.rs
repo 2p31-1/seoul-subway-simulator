@@ -14,6 +14,7 @@ pub(crate) mod monitor_sites;
 pub use monitor::{Split, cctv, update_cctv};
 pub mod alley;
 pub mod belongings;
+pub mod board_kr;
 pub mod facade;
 pub mod form;
 pub(crate) mod facade_sites;
@@ -36,9 +37,12 @@ pub mod trackside_kr;
 pub mod yard_detail;
 pub mod trees_kr;
 pub mod yard_kr;
+pub mod lineside_kr;
+pub mod mast_kr;
 pub(crate) mod door_table_kr;
 pub mod floor_marks_kr;
 pub mod stop_sign_kr;
+pub mod verge_kr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lod {

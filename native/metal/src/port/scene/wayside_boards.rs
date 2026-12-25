@@ -367,11 +367,13 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
             b.face(data, d + side * 0.026, x, y, w, h, if exit { 0. } else { PI }, PLAIN, 0.);
         }
         // Outdoors a stone with the radius marks the point itself, just past the board.
+        // Before the board where a mast stands behind it.
+        let at = if super::rail_signals::places::mast(&b.course, d + 1.2) { d - 1.2 } else { d + 1.2 };
         if let MarkerKind::Curve { radius, .. } = m.kind
             && !tube
-            && super::props::placing::curve_post(b, d + 1.2, x)
+            && super::props::placing::curve_post(b, at, x)
         {
-            b.face(Board::Stone(radius).key(b), d + 1.2 - 0.075, x, -0.46 + 0.54, 0.19, 0.34, 0., PLAIN, 0.);
+            b.face(Board::Stone(radius).key(b), at - 0.075, x, -0.46 + 0.54, 0.19, 0.34, 0., PLAIN, 0.);
         }
         return;
     }

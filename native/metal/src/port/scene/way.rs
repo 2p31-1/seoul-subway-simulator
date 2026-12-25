@@ -1749,10 +1749,15 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if c.line.code == "Kc" && gyeongwon_shoulder(b, a, z, side, x0) {
                 return;
             }
-            if suburban_bank(b, a, z, side, x0) || scrub(c, (a + z) / 2., side) {
+            if suburban_bank(b, a, z, side, x0) {
+                return;
+            }
+            if scrub(c, (a + z) / 2., side) {
+                super::props::placing::scrub_cases(b, a, z, side, x0);
                 return;
             }
             bank_scrub(b, a, z, side, x0);
+            super::props::placing::toe_drain(b, a, z, side, x0);
             // The side with the cables has the modelled trough and its cases.
             if !super::props::placing::shoulder(b, a, z, side, x0) {
                 let q = side * 2.69;

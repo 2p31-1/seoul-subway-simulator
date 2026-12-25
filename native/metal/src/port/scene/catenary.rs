@@ -1,4 +1,5 @@
 //! `src/scene/catenary.ts`.
+use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::mast_fittings};
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
@@ -520,6 +521,8 @@ fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: b
         let width = diameter * (1. - y / high * if steel { 0.06 } else { 0.29 }) + 0.034;
         b.place(pole, Mat::BASE, d, post, y, width, 0.046, width, SHADE);
     };
+    let fitted = !laced && steel && mast_fittings(b, d, post, Mast::Single, -s);
+    banded_plate(b, d, axis, post);
     if laced {
         mast(b, d, post, high, false, false, true, ZINC, SHADE);
     } else {
@@ -527,10 +530,12 @@ fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: b
         b.place(pole, Mat::BASE, d, post, (high + 0.39) / 2., diameter, high - 0.39, diameter, finish);
         let bottom = if b.course.line.code.starts_with("K1") { -0.81 } else { -0.48 };
         b.box_(Mat::CEMENT, d, post, (0.443 + bottom) / 2., 0.596, 0.443 - bottom, 0.635, 0xa4a098);
-        b.box_(Mat::BASE, d, post, 0.48, 0.51, 0.077, 0.55, SHADE);
-        for x in [-0.185, 0.185] {
-            for z in [-0.213, 0.213] {
-                b.box_(Mat::BASE, d + z, post + x, 0.545, 0.058, 0.072, 0.058, ZINC);
+        if !fitted {
+            b.box_(Mat::BASE, d, post, 0.48, 0.51, 0.077, 0.55, SHADE);
+            for x in [-0.185, 0.185] {
+                for z in [-0.213, 0.213] {
+                    b.box_(Mat::BASE, d + z, post + x, 0.545, 0.058, 0.072, 0.058, ZINC);
+                }
             }
         }
     }
@@ -571,7 +576,7 @@ fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: b
         insulator(b, d, p.return_x, p.return_y - 0.09, 0.145, 0., tint);
     }
     // Identification plate on the driver's side of the pole and band clamps.
-    if laced {
+    if laced || fitted {
         return;
     }
     b.box_(Mat::BASE, d - 0.157, post, 2.26, 0.211, 0.313, 0.031, 0xedefea);
@@ -911,7 +916,7 @@ fn flanged_portal(b: &Batch, d: f64, columns: &[f64], y: f64) {
     }
 }
 
-fn tube_columns(b: &Batch, d: f64, columns: &[f64], top: f64, deck: bool) {
+fn tube_columns(b: &Batch, d: f64, columns: &[f64], live: &[f64], top: f64, deck: bool) {
     for &x in columns {
         if deck {
             b.box_(Mat::BASE, d, x, 0.48, 0.56, 0.2, 0.6, SHADE);
@@ -919,7 +924,12 @@ fn tube_columns(b: &Batch, d: f64, columns: &[f64], top: f64, deck: bool) {
             b.box_(Mat::CEMENT, d, x, -0.02, 0.62, 0.93, 0.66, 0xa4a098);
         }
         b.place(&SHAPES.steel_pole, Mat::BASE, d, x, (top + 0.44) / 2., 0.32, top - 0.44, 0.32, 0xb6bdbe);
-        b.box_(Mat::BASE, d, x, 0.48, 0.53, 0.077, 0.57, SHADE);
+        // The plate looks at the nearest road, also in the middle of a yard.
+        let near = live.iter().copied().min_by(|p, q| js::abs(p - x).total_cmp(&js::abs(q - x)));
+        let track = if near.is_some_and(|r| r > x) { 1. } else { -1. };
+        if deck || !mast_fittings(b, d, x, Mast::Portal, track) {
+            b.box_(Mat::BASE, d, x, 0.48, 0.53, 0.077, 0.57, SHADE);
+        }
     }
 }
 
@@ -969,7 +979,7 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     if airport {
         flanged_portal(b, d, &columns, level + depth / 2.);
     } else if pipe || kind == Tube {
-        tube_columns(b, d, &columns, if pipe { level + 1.05 } else { top + 0.35 }, deck);
+        tube_columns(b, d, &columns, live, if pipe { level + 1.05 } else { top + 0.35 }, deck);
     }
     let masts = if airport || pipe || kind == Tube { &[][..] } else { &columns[..] };
     for &x in masts {

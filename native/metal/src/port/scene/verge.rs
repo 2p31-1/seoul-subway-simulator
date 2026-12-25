@@ -838,7 +838,9 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
     let runs: Vec<Barrier> = barriers(c, a - 3., z + 3.).into_iter().filter(|run| !js::truthy(run.side) || run.side == side).collect();
     for run in &runs {
         if run.a < z && run.z > a {
-            barrier(b, &Barrier { a: js::max(a, run.a), z: js::min(z, run.z), ..*run }, side, axis, None);
+            let part = Barrier { a: js::max(a, run.a), z: js::min(z, run.z), ..*run };
+            barrier(b, &part, side, axis, None);
+            super::props::placing::wall_door(b, &part, side);
         }
     }
     if deck {

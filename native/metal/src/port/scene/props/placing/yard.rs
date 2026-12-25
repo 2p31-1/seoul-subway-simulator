@@ -10,16 +10,30 @@ use crate::scene::stations::neighbour::neighbour_roads;
 use crate::scene::turnout::platform_reach;
 use crate::scene::verge::verge_land;
 
-/// No part comes nearer to any track centre, as in `track.rs`.
+/// What stands higher than the rail comes no nearer to any track centre, as in
+/// `track.rs`.
 const GAUGE: f64 = 2.35;
+/// Between the two roads at a clearance mark. On the railway they are about
+/// 4 m apart there, an estimate from photographs. The mark lies below the rail,
+/// outside the space of the trains, so `GAUGE` does not bind it. What does is
+/// its meaning: cars 3.12 m wide pass each other from 3.55 m on, with 0.1 m of
+/// overhang each in the curve of a turnout.
+const APART: f64 = 4.;
+/// From any track centre to the edge of the mark, clear of a car body (1.56 m)
+/// and of the sleepers (1.24 m).
+const BESIDE: f64 = APART / 2. - MARK;
 /// Top of the stones between two roads, below the rail.
 const STONES: f64 = -0.46;
 
 /// Whether everything on rails passes a thing at `x`, `half` its width.
 fn passes(b: &Batch, d: f64, x: f64, half: f64) -> bool {
+    clear(b, d, x, GAUGE + half)
+}
+/// Whether no track centre is nearer to `x` than `room`.
+fn clear(b: &Batch, d: f64, x: f64, room: f64) -> bool {
     let c = &*b.course;
     // The bound itself is allowed.
-    let near = |axis: f64| js::abs(axis - x) < GAUGE + half - 1e-6;
+    let near = |axis: f64| js::abs(axis - x) < room - 1e-6;
     !rails(c, d).into_iter().any(near) && !neighbour_roads(c, d - 0.1, d + 0.1).iter().any(|r| near(r.axis(c, d)))
 }
 
@@ -28,13 +42,13 @@ fn passes(b: &Batch, d: f64, x: f64, half: f64) -> bool {
 fn parting(start: f64, end: f64, delta: impl Fn(f64) -> f64) -> Option<f64> {
     const STEP: f64 = 0.5;
     let (way, count) = (js::sign(end - start), (js::abs(end - start) / STEP) as usize);
-    (0..=count).map(|i| start + way * i as f64 * STEP).find(|d| js::abs(delta(*d)) >= 2. * (GAUGE + MARK))
+    (0..=count).map(|i| start + way * i as f64 * STEP).find(|d| js::abs(delta(*d)) >= APART)
 }
 
-/// The mark between the two roads of a turnout. On the railway it stands
-/// where they are about 4 m apart; here it waits until both have `GAUGE`, so
-/// a crossover between parallel roads gets none. That every turnout in the
-/// open has one is an estimate from four stations.
+/// The mark between the two roads of a turnout, where they are `APART`. False
+/// if they do not part that far before `end`: the caller has to follow both
+/// roads to there, and only as far as both are known. That every turnout in
+/// the open has one is an estimate from four stations.
 pub(crate) fn clearance(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) -> bool {
     #[cfg(test)]
     if super::super::BARE.get() {
@@ -45,7 +59,7 @@ pub(crate) fn clearance(b: &Batch, start: f64, end: f64, main: Axis, branch: Axi
     let x = (main(d) + branch(d)) / 2.;
     let st = c.nearest(d);
     let platform = js::abs(d - st.d) < platform_reach(c, st, d - st.d) + 6.;
-    if c.tunnel(d) || platform || rail_decks(c).iter().any(|s| d > s.a - 3. && d < s.z + 3.) || !passes(b, d, x, MARK) {
+    if c.tunnel(d) || platform || rail_decks(c).iter().any(|s| d > s.a - 3. && d < s.z + 3.) || !clear(b, d, x, BESIDE + MARK) {
         return false;
     }
     let p = b.coord(d, x, STONES);
@@ -71,7 +85,8 @@ pub(crate) fn mast(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) {
     }
     let c = &*b.course;
     let st = c.nearest((a + z) / 2.);
-    if !LIT.contains(&&*st.stop.name) {
+    // The airport line passes the yard of Digital Media City and has none itself.
+    if c.line.code == "Ke" || !LIT.contains(&&*st.stop.name) {
         return;
     }
     let way = if (a + z) / 2. < st.d { -1. } else { 1. };
@@ -139,21 +154,24 @@ mod tests {
     use super::*;
     use crate::scene::storefronts::testing::batch;
 
-    /// Between the roads, clear of both, whichever way the turnout lies.
+    /// Between the roads, clear of the cars on both, whichever way the turnout lies.
     #[test]
     fn the_mark_waits_for_room_on_both_sides() {
+        assert!(BESIDE > 1.56 + 0.2);
         for (start, end) in [(100., 240.), (240., 100.)] {
             for sign in [-1., 1.] {
                 let delta = |d: f64| sign * 9. * js::abs(d - start) / 140.;
                 let d = parting(start, end, delta).unwrap();
-                assert!(js::abs(delta(d)) / 2. - MARK >= GAUGE - 1e-9);
-                assert!(js::abs(delta(d)) < 5.1, "{d}");
+                assert!(js::abs(delta(d)) / 2. - MARK >= BESIDE - 1e-9);
+                assert!(js::abs(delta(d)) < APART + 0.05, "{d}");
             }
         }
     }
+    /// Parallel roads 4.3 m apart have room, those that stay nearer have none.
     #[test]
-    fn a_crossover_between_parallel_roads_has_no_room() {
-        assert_eq!(parting(0., 60., |d| 4.3 * d / 60.), None);
+    fn the_mark_needs_roads_that_part_far_enough() {
+        assert_eq!(parting(0., 60., |d| 4.3 * d / 60.), Some(56.));
+        assert_eq!(parting(0., 60., |d| 3.9 * d / 60.), None);
     }
     #[test]
     fn the_mark_stays_below_the_rail() {

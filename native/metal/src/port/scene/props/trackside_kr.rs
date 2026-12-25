@@ -258,7 +258,7 @@ fn trough(f: &mut Form, near: bool) {
     }
 }
 fn railing(f: &mut Form, near: bool) {
-    let n = if near { 12 } else { 5 };
+    let n = if near { 10 } else { 5 };
     // Posts at both ends belong to every unit: at a joint they are one post
     // drawn half each, so units can be repeated without a double post.
     let x = -RAILING / 2.;
@@ -295,19 +295,26 @@ fn speed_post(f: &mut Form, near: bool) {
 }
 
 fn point_machine(f: &mut Form, near: bool) {
-    let grey = 0x70777a;
+    let dark = 0x2b2c2d;
     // Rail foot to the case: 1.35 m from the track centre, clear of the rail.
     let (x, top) = (1.40, -0.02);
     let y = |v: f64| top - 0.30 + v;
     // Two long sleepers carry the plate.
     for z in [-0.32, 0.32] {
-        f.block(MATTE, 0x4c4338, [0.95, -0.265, z], [1.95, 0.17, 0.24], 0.01);
+        f.block(MATTE, 0x4c4338, [0.50, -0.265, z], [1.05, 0.17, 0.24], 0.);
+        // Lower under the machine.
+        f.block(MATTE, 0x4c4338, [1.42, -0.426, z], [0.90, 0.17, 0.24], 0.);
     }
     f.block(METAL, 0x565b5c, [x, y(0.) - 0.012, 0.], [0.72, 0.018, 1.10], 0.);
-    f.block(GLOSSY, grey, [x, y(0.11), 0.], [0.50, 0.22, 1.02], 0.02);
-    // The lid is higher over the motor end.
-    f.block(GLOSSY, 0x7b8386, [x, y(0.235), 0.], [0.52, 0.05, 1.05], 0.016);
-    f.block(GLOSSY, 0x7b8386, [x, y(0.275), 0.27], [0.44, 0.05, 0.44], 0.018);
+    // A cast gear case with a flat lid, the box of the contacts at one end and
+    // the round motor at the other: low, dark and uneven at Incheon (3636).
+    // The sizes are estimates.
+    let sides = if near { 16 } else { 8 };
+    f.block(MATTE, dark, [x, y(0.115), -0.02], [0.48, 0.23, 0.40], 0.03);
+    f.block(MATTE, 0x3a3b3b, [x, y(0.26), -0.02], [0.40, 0.06, 0.32], 0.02);
+    f.block(MATTE, dark, [x + 0.02, y(0.095), -0.37], [0.36, 0.19, 0.32], 0.03);
+    f.rod(MATTE, dark, [x - 0.02, y(0.15), 0.17], [x - 0.02, y(0.15), 0.50], 0.125, sides);
+    f.rod(MATTE, 0x3a3b3b, [x - 0.02, y(0.15), 0.27], [x - 0.02, y(0.15), 0.30], 0.137, sides);
     // Throw rod and detector rods under both rails to the blades.
     let rod = |f: &mut Form, z: f64, r: f64, from: f64, to: f64| f.rod(METAL, 0x5b5f5f, [from, -0.225, z], [to, -0.225, z], r, if near { 10 } else { 5 });
     rod(f, 0.05, 0.022, x - 0.2, -0.62);
@@ -317,11 +324,11 @@ fn point_machine(f: &mut Form, near: bool) {
         for (dx, dz) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
             bolt(f, [x + dx * 0.31, y(0.) - 0.004, dz * 0.48], 0.020);
         }
-        for z in [-0.38, 0., 0.42] {
-            f.block(METAL, 0x9a9e9e, [x + 0.262, y(0.215), z], [0.02, 0.07, 0.05], 0.004);
+        for z in [-0.44, -0.32, 0.08] {
+            f.block(METAL, 0x5b5f5f, [x + 0.21, y(0.17), z], [0.08, 0.05, 0.04], 0.004);
         }
         // Crank cover, cable gland and hose.
-        f.turned(METAL, 0x9a9e9e, [x + 0.08, y(0.30), 0.30], &[(0.045, 0.), (0.045, 0.008), (0., 0.010)], 14);
+        f.turned(METAL, 0x5b5f5f, [x + 0.08, y(0.289), -0.02], &[(0.045, 0.), (0.045, 0.008), (0., 0.010)], 14);
         f.tube(MATTE, BLACK, &[[x + 0.1, y(0.08), -0.5], [x + 0.1, y(0.07), -0.62], [x + 0.2, y(-0.05), -0.75], [x + 0.42, y(-0.12), -0.82]], [0.028; 2], 10);
         // Jaws between the rods and the blades, turnbuckles.
         for s in [-1., 1.] {

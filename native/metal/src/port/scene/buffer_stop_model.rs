@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 // Common visual model. SR 도시철도 시스템 일반, fig. 6-11(g) and
 // table 8-14: four black wedges on a 400 mm white end-of-track board.
-fn finish(b: &Batch, striped: bool) -> Mat {
+pub(crate) fn finish(b: &Batch, striped: bool) -> Mat {
     let name = if striped { "buffer-stripes" } else { "buffer-marker" };
     let key = mat(name);
     if !b.kit.has(key) {

@@ -1,12 +1,16 @@
 //! src/scene/oryu-yard.ts
 use crate::course::{Course, Platform};
+use crate::geom::Matrix4;
 use crate::js;
 use crate::material::{KeyMap, Mat};
 use crate::scene::ballast::ballast;
-use crate::scene::catenary::{support, supports};
+use crate::model::Range;
+use crate::scene::catenary::{ORIGIN, SPAN, support, supports};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
 use crate::scene::gyeongin_station::gaebong_at;
-use crate::scene::turnout::{junction, rail_centre};
+use crate::scene::props::{Lod, yard_kr};
+use crate::scene::rail_signals::places::rails;
+use crate::scene::turnout::{junction, platform_reach, rail_centre};
 use crate::scene::way::{gap_at, siding_at};
 use std::cell::RefCell;
 
@@ -74,6 +78,7 @@ struct Plan {
     points: Vec<Switch>,
     fan: Axis,
     equipment: Axis,
+    freight: Axis,
 }
 /// The running roads at one distance.
 #[derive(Clone, Copy)]
@@ -175,7 +180,7 @@ fn section(c: &Course, d: f64) -> Section {
 // https://www.codil.or.kr/filebank/original/RK/OTKCRK185143/OTKCRK185143.pdf#page=57
 // Short curves and spacings are adjusted for the simulated island widths.
 fn layout(c: &Course, st: &Platform) -> Plan {
-    let mut plan = Plan { origin: st.d, roads: vec![], points: vec![], fan: North, equipment: North };
+    let mut plan = Plan { origin: st.d, roads: vec![], points: vec![], fan: North, equipment: North, freight: South };
     let sections = Sections::new(c);
     let mut add = |path: &[(f64, Place)], stop: bool, ties: bool| plan.add(&sections, path, stop, ties);
     // North arrival roads. Ways 311725634/704/682, 311725638, 311725635
@@ -280,7 +285,7 @@ fn layout(c: &Course, st: &Platform) -> Plan {
     add(&[(-308., On(South)), (-259., On(freight))], false, false);
     add(&[(185., On(freight)), (252., On(South))], false, false);
     add(&[(316., On(South)), (365., On(freight))], false, false);
-    Plan { fan, equipment, ..plan }
+    Plan { fan, equipment, freight, ..plan }
 }
 
 /// The yard's own roads at d, as far as the blades of their points.
@@ -290,6 +295,52 @@ pub fn oryu_axes(c: &Course, d: f64) -> Vec<f64> {
     let sections = &Sections::new(c);
     let here = |(_, r): &(usize, &Road)| r.start <= d && d <= r.end;
     plan.roads.iter().enumerate().filter(here).map(|(i, _)| plan.axis(sections, Yard(i), d)).collect()
+}
+
+/// The mast with a ring of lamps (photo 47308). Its foot is hidden there, so the
+/// place is an estimate: past the platforms towards Gaebong, in the gap between
+/// the running roads and the first freight road. On the side towards Onsu the
+/// roads leave only 3.1 m on either hand.
+const MAST: f64 = -175.;
+/// From its middle to any track centre. A signal reaches 2.6 m from its road.
+const ROOM: f64 = 3.6;
+/// Distance and offset of the mast.
+fn mast_place(c: &Course, st: &Platform, plan: &Plan) -> Option<[f64; 2]> {
+    let sections = &Sections::new(c);
+    [0., 3., -3., 6., -6., 9., -9., 12., -12.].into_iter().find_map(|o| {
+        let d = st.d + c.dir * (MAST + o);
+        let x = (plan.axis(sections, South, d) + plan.axis(sections, plan.freight, d)) * 0.5;
+        // The beam of a portal would run through the pole.
+        let portal = js::abs(d - ORIGIN - js::round((d - ORIGIN) / SPAN) * SPAN) < 2.;
+        let near = |d: f64| rails(c, d).into_iter().any(|axis| js::abs(axis - x) < ROOM);
+        let free = !portal && js::abs(d - st.d) > platform_reach(c, st, d - st.d) + 6. && ![d - 1., d, d + 1.].into_iter().any(near);
+        free.then_some([d, x])
+    })
+}
+/// The full model nearby and the plain one beyond, as in `placing/yard.rs`.
+fn mast(b: &Batch, a: f64, z: f64, st: &Platform, plan: &Plan) {
+    #[cfg(test)]
+    if super::props::BARE.get() {
+        return;
+    }
+    let from = st.d + b.course.dir * MAST;
+    if from < a - 12. || from > z + 12. {
+        return;
+    }
+    let Some([d, x]) = mast_place(&b.course, st, plan).filter(|p| p[0] >= a && p[0] < z) else { return };
+    // On the stones of the common formation.
+    let center = b.coord(d, x, -0.5);
+    let mut pose = Matrix4::new();
+    pose.make_rotation_y(b.frame(d).yaw).set_position(center.x, center.y, center.z);
+    for (lod, near, far) in [(Lod::Near, 0., 40.), (Lod::Mid, 40., 1500.)] {
+        let part = Batch::new(&b.course, &b.kit, "Yard equipment");
+        yard_kr::mesh(yard_kr::Yard::RingMast, lod).set(&part, &pose);
+        let mut model = part.finish();
+        for draw in &mut model.draws {
+            draw.range = Some(Range { center, near, far, hysteresis: 0. });
+        }
+        b.append(model);
+    }
 }
 pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
     let c = &b.course;
@@ -466,15 +517,20 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
         let all: Vec<f64> = live.into_iter().chain(tracks).collect();
         support(b, d, &live, js::min_of(all.iter().copied()) - 2.56, js::max_of(all) + 2.56);
     });
+    mast(b, a, z, st, &plan);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::scene::guro_yard::fixture::{chunks, course, drawn, points};
+    use crate::scene::props::yard_kr::FOOT;
+    use crate::seoul::network::{Database, departure};
+    use std::sync::Arc;
 
     #[test]
     fn same_as_web() {
+        crate::scene::props::BARE.set(true);
         crate::oracle::check("scene/oryu-yard", |_, input| {
             let c = course(input);
             vec![
@@ -485,5 +541,32 @@ mod tests {
             ]
             .into()
         });
+    }
+
+    /// Clear of every road, of the platforms, of the portals and of the signals,
+    /// and on the same spot for trains of either direction.
+    #[test]
+    fn the_lamp_mast_has_room_among_the_roads() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let spots = [1., -1.].map(|dir| {
+            let start = if dir > 0. { 0 } else { db.route("K1").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "K1", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let st = oryu(&c).unwrap();
+            let yard = c.memo.get(|| layout(&c, st));
+            let [d, x] = mast_place(&c, st, &yard).expect("no room for the mast");
+            for q in [d - FOOT, d, d + FOOT] {
+                assert!(oryu_section(&c, q) && !crate::scene::rail_signals::places::mast(&c, q));
+                assert!(rails(&c, q).into_iter().all(|axis| (axis - x).abs() - FOOT >= 2.35));
+            }
+            assert!((d - st.d).abs() > platform_reach(&c, st, d - st.d) + 6.);
+            for s in crate::scene::rail_signals::places::sites(&c, d - 10., d + 10.) {
+                assert!((s.d - d).abs() > 1.6 || (s.x - x).abs() > FOOT + 0.5, "a signal at {} {}", s.d, s.x);
+            }
+            let p = c.place(d, x * c.layout_sign(d), 0.);
+            [p.x, p.z]
+        });
+        let [p, q] = spots;
+        assert!(js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 20., "{spots:?}");
     }
 }

@@ -454,9 +454,9 @@ fn lid_sewer(f: &mut Form, near: bool) {
     }
 }
 fn lid_telecom(f: &mut Form, near: bool) {
-    f.block(MATTE, 0x5d5c58, [0., 0.001, 0.], [1.30, 0.005, 0.72], 0.);
+    f.block(MATTE, 0x5d5c58, [0., 0.00175, 0.], [1.30, 0.0035, 0.72], 0.);
     for s in [-1., 1.] {
-        f.block(MATTE, CAST, [s * 0.313, 0.0025, 0.], [0.606, 0.006, 0.66], 0.);
+        f.block(MATTE, CAST, [s * 0.313, 0.00275, 0.], [0.606, 0.0055, 0.66], 0.);
         if near {
             // Raised lozenges in alternating directions.
             for i in 0..9 {

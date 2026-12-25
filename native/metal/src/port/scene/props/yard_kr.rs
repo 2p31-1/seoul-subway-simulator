@@ -30,7 +30,7 @@ pub enum Yard {
     /// the height itself and the number of lamps are est.
     RingMast,
     /// Heap of ballast over the ends of the rails with a striped bar above.
-    /// Seen at Yeoju.
+    /// Seen at Yeoju and Incheon.
     BallastStop,
 }
 use Yard::*;

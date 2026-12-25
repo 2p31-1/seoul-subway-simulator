@@ -8,7 +8,6 @@ use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
-use crate::scene::buffer_stop_model::stop as buffer;
 use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Bench, station_doors};
@@ -130,7 +129,7 @@ fn lay_track(b: &Batch, a: f64, z: f64, rails: Rails) {
             rails(b, start, end, i != usize::from(dir <= 0.), 0, Some(tracks[i]));
         }
         if face >= a && face < z {
-            buffer(b, face, q, dir);
+            crate::scene::props::placing::incheon_stop(b, face, q, dir);
         }
     }
     let toe = at(THROAT);
@@ -477,6 +476,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
             }
         }
     }
+    crate::scene::props::board_kr::incheon(b, &at, &x, f, e, gap);
     let roof = |u: f64, v: f64, q: f64, w: f64, third: bool| {
         canopy(b, st, js::min(at(u), at(v)), js::max(at(u), at(v)), x(q), w, f, labels, bench, third,
             if third { PlatformDetails::default() } else { platform_details(&c.line.code, &st.stop.code, 0.) })
@@ -512,6 +512,7 @@ mod tests {
 
     #[test]
     fn same_as_web() {
+        crate::scene::props::BARE.set(true);
         check("scene/incheon-terminal", |case, input| {
             let c = course(input);
             let start = incheon_start(&c);

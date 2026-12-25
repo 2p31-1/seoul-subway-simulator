@@ -1,0 +1,312 @@
+//! The drain at the foot of a cutting and the doors in the noise barriers.
+//! Both stand only where a cab view showed them; other cuttings and walls are
+//! left as they are. Distances were divided between the seconds of the films,
+//! so they are estimates.
+use super::super::verge_kr::{UNIT, Verge, WIDE, mesh};
+use super::*;
+use crate::course::Course;
+use crate::geom::Matrix4;
+use crate::model::Range;
+use crate::scene::acoustic_wall::look_of;
+use crate::scene::rail_ground::rail_decks;
+use crate::scene::rail_signals::places::{mast, rails};
+use crate::scene::stations::bank_scrub::cut_banks;
+use crate::scene::stations::road_boxes::{Kind, road_boxes};
+use crate::scene::turnout::{Axis, platform_reach};
+use crate::scene::verge::{Barrier, barriers, nearest_face};
+use crate::scene::wayside_plan::{WaysidePlan, WaysideSite};
+use crate::seoul::noise::{SECTIONS, centre};
+
+/// No part comes nearer to any track centre, as in `track.rs`.
+const GAUGE: f64 = 2.35;
+
+/// From the outermost track to the middle of the drain: outside of the fence
+/// at 4.0 m and against the kerb of the slope, whose face is at 4.85 m.
+const LINE: f64 = 4.56;
+/// Level of its lips, below the rail. The stones there fall from -1.29 m at the
+/// inner lip to -1.67 m at the kerb.
+const LIPS: f64 = -1.15;
+/// Station, metres from it towards Yeoju or Chuncheon inside a cutting of `bank_scrub`, and
+/// its side in that direction. Film y1SC3C0GhiI at 2235 and 2241 s, at 2829
+/// and 2835 s, and at 2907 s.
+const SEEN: [(&str, f64, f64); 7] = [
+    ("K417", 2967., -1.),
+    ("K419", 1326., -1.),
+    ("K419", 3435., -1.),
+    // Film xd6NO3G6Lh8 at 2271, 2223, 1809 and 1749 s.
+    ("P127", -1605., -1.),
+    ("P127", -400., -1.),
+    ("P129", 1300., -1.),
+    ("P130", 580., -1.),
+];
+
+/// Middles of the units, with their side, as far as the course tells.
+struct Toe(Vec<[f64; 2]>);
+
+fn toe(c: &Course) -> Toe {
+    if !matches!(&*c.line.code, "Kh" | "Kf" | "KfG") {
+        return Toe(vec![]);
+    }
+    let cuts = cut_banks(c);
+    let boxes = road_boxes(c);
+    let decks = rail_decks(c);
+    let mut out = vec![];
+    for (code, on, side) in SEEN {
+        let Some(st) = c.stations.iter().find(|s| s.stop.code == code) else { continue };
+        let (d, side) = (st.d + c.dir * on, side * c.dir);
+        let Some(cut) = cuts.iter().find(|r| r.side == side && d > r.a && d < r.z) else { continue };
+        let walls = barriers(c, cut.a, cut.z);
+        for i in 0..((cut.z - cut.a) / UNIT) as usize {
+            let d = cut.a + (i as f64 + 0.5) * UNIT;
+            let (a, z) = (d - UNIT / 2., d + UNIT / 2.);
+            let near = c.nearest(d);
+            let blocked = [a, d, z].iter().any(|d| c.tunnel(*d))
+                || js::abs(d - near.d) < platform_reach(c, near, d - near.d) + 6.
+                || decks.iter().any(|s| z > s.a - 3. && a < s.z + 3.)
+                // The abutments of a farm road and the wings of a longer box.
+                || boxes.iter().any(|r| {
+                    let m = if matches!(r.kind, Kind::Frame | Kind::Mapped) { 1.5 + js::abs(r.skew) * 9. } else { 14. };
+                    z > r.a - m && a < r.z + m
+                })
+                || walls.iter().any(|r| (r.side == 0. || r.side == side) && z > r.a && a < r.z);
+            if !blocked {
+                out.push([d, side]);
+            }
+        }
+    }
+    Toe(out)
+}
+
+/// The drain between `a` and `z` on one `side` of the outermost track there.
+pub(crate) fn toe_drain(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) {
+    #[cfg(test)]
+    if super::super::BARE.get() {
+        return;
+    }
+    let c = &*b.course;
+    if !matches!(&*c.line.code, "Kh" | "Kf" | "KfG") {
+        return;
+    }
+    let line = |d: f64| outer(d) + side * LINE;
+    let toe = c.memo.get(|| toe(c));
+    let units: Vec<f64> = toe
+        .0
+        .iter()
+        .filter(|[d, s]| *s == side && *d >= a && *d < z)
+        .map(|p| p[0])
+        .filter(|&d| {
+            [d - UNIT / 2., d, d + UNIT / 2.].iter().all(|&d| {
+                let p = b.coord(d, line(d), 0.);
+                passes(c, d, line(d), WIDE / 2.) && b.streets.as_ref().is_none_or(|on| !on(p.x, p.z, 0.6))
+            })
+        })
+        .collect();
+    let lay = |b: &Batch, kind: Verge, d: f64| mesh(kind, Lod::Mid).set(b, &pose(b, d, UNIT, &line, LIPS, 0.));
+    // One draw for the whole section. Only what lies in the drain has a range.
+    for &d in &units {
+        lay(b, Verge::Drain, d);
+    }
+    for near in units.chunks(4) {
+        let middle = near[near.len() / 2];
+        ranged(b, b.coord(middle, line(middle), LIPS), "Drain silt", [0., 30.], |b| {
+            for &d in near {
+                lay(b, Verge::Silt, d);
+            }
+        });
+    }
+}
+
+/// Line, stations, fraction of the way between them and side, as in the tables
+/// of the walls. Film xd6NO3G6Lh8 at 2589, 2547, 2535 and 1785 s, and
+/// y1SC3C0GhiI at 1263 and 1269 s. All six are on viaducts, where the sill is
+/// level with the foot of the sheets and nothing was seen to stand out below it.
+type Door = (&'static str, &'static str, &'static str, f64, f64);
+const DOORS: [Door; 6] = [
+    ("Kf", "신내", "갈매", 0.8, 1.),
+    ("Kf", "갈매", "별내", 0.232, 1.),
+    ("Kf", "갈매", "별내", 0.416, -1.),
+    ("Kf", "천마산", "마석", 0.785, -1.),
+    ("Kh", "초월", "곤지암", 0.683, -1.),
+    ("Kh", "초월", "곤지암", 0.707, -1.),
+];
+
+/// The middles of the bays with a door in this wall.
+fn doors(c: &Course, run: &Barrier, side: f64) -> Vec<f64> {
+    let mut out = vec![];
+    // A wall on top of a cutting is lifted off the rail, and no door is known there.
+    let at = (run.first + run.last) / 2.;
+    if run.style == "frost" && c.surface_level(at) > c.frame(at).y {
+        return out;
+    }
+    for (line, from, to, part, on) in DOORS {
+        if !c.line.code.starts_with(line) {
+            continue;
+        }
+        for (p, q) in c.stations.iter().zip(c.stations.iter().skip(1)) {
+            let (dir, a, b) = match (p.stop.name.as_str(), q.stop.name.as_str()) {
+                n if n == (from, to) => (1., p, q),
+                n if n == (to, from) => (-1., q, p),
+                _ => continue,
+            };
+            let d = centre(c, a) + (centre(c, b) - centre(c, a)) * part;
+            if d <= run.first || d >= run.last || on * dir * c.layout_sign(d) != side {
+                continue;
+            }
+            out.extend(bay(c, run, side, d));
+        }
+    }
+    out
+}
+/// How far the door may come out of the line of the posts.
+const LEAF: f64 = 0.12;
+/// The bay nearest to `d` where no mast, board, signal or coil is in the way.
+fn bay(c: &Course, run: &Barrier, side: f64, d: f64) -> Option<f64> {
+    let pitch = SECTIONS.iter().find(|s| s.0 == run.style)?.1.pitch;
+    // The same bays as in `acoustic_wall`.
+    let n = js::max(1., js::round((run.last - run.first) / pitch));
+    let long = (run.last - run.first) / n;
+    let at = js::floor((d - run.first) / long);
+    // The last bays of a free end are lower than a door.
+    [0., 1., -1., 2., -2., 3., -3.].into_iter().map(|o| at + o * c.dir).filter(|i| *i >= 3. && *i < n - 3.).map(|i| run.first + (i + 0.5) * long).find(|&d| {
+        // A board stands up to 4.2 m from where it counts.
+        let board = WaysidePlan::of(c).sites_in(d - 8., d + 8.).iter().any(|s| {
+            let at = if let WaysideSite::Marker(m) = s { m.post.unwrap_or(m.d) } else { s.d() };
+            js::abs(at - d) < 3.5
+        });
+        !c.tunnel(d) && !mast(c, d) && !board && passes(c, d, wall_line(c, run, side, d), LEAF)
+    })
+}
+/// The line of the posts, behind the face that comes nearest to the track.
+fn wall_line(c: &Course, run: &Barrier, side: f64, d: f64) -> f64 {
+    let bend = SECTIONS.iter().find(|s| s.0 == run.style).map_or(0., |s| s.1.bend);
+    let lean = look_of(run.style).map_or(js::max(0., bend), |look| look.lean.map_or(0., |p| p.1));
+    nearest_face(c, run, side, d) + side * (lean + 0.12)
+}
+
+/// The doors of a barrier of the tables, in the part `run.a`..`run.z` of it
+/// that is being built.
+pub(crate) fn wall_door(b: &Batch, run: &Barrier, side: f64) {
+    #[cfg(test)]
+    if super::super::BARE.get() {
+        return;
+    }
+    let c = &*b.course;
+    // Every section looks along the same wall and only one builds the door.
+    for d in doors(c, run, side).into_iter().filter(|d| *d >= run.a && *d < run.z) {
+        let Some(foot) = SECTIONS.iter().find(|s| s.0 == run.style).map(|s| s.1.foot) else { continue };
+        let line = |d: f64| wall_line(c, run, side, d);
+        let turned = if side * c.layout_sign(d) > 0. { js::PI } else { 0. };
+        let at = pose(b, d, 1., &line, foot, turned);
+        for (lod, range) in [(Lod::Near, [0., 30.]), (Lod::Mid, [30., 400.])] {
+            ranged(b, b.coord(d, line(d), foot), "Wall door", range, |b| {
+                mesh(Verge::WallDoor, lod).set(b, &at);
+            });
+        }
+    }
+}
+
+/// Whether everything on rails passes a thing at `x`, `half` its width.
+fn passes(c: &Course, d: f64, x: f64, half: f64) -> bool {
+    !rails(c, d).into_iter().any(|axis| js::abs(axis - x) < GAUGE + half - 1e-6)
+}
+/// +X runs along `line` from one end to the other of a thing `long` metres
+/// long, so that units in a row meet on a curve. +Z points to its right.
+fn pose(b: &Batch, d: f64, long: f64, line: Axis, y: f64, turned: f64) -> Matrix4 {
+    let [p, q] = [-0.5, 0.5].map(|s| d + s * long).map(|d| b.coord(d, line(d), y));
+    let along = v3(q.x - p.x, q.y - p.y, q.z - p.z);
+    let stretch = along.length() / long;
+    let run = *along.clone().normalize();
+    let right = *Vector3::default().cross_vectors(run, v3(0., 1., 0.)).normalize();
+    let up = *Vector3::default().cross_vectors(right, run);
+    let mut m = *Matrix4::new().make_basis(v3(run.x * stretch, run.y * stretch, run.z * stretch), up, right);
+    m.set_position((p.x + q.x) / 2., (p.y + q.y) / 2., (p.z + q.z) / 2.);
+    m.multiply(*Matrix4::new().make_rotation_y(turned));
+    m
+}
+fn ranged(b: &Batch, center: Vector3, name: &'static str, [near, far]: [f64; 2], build: impl FnOnce(&Batch)) {
+    let part = Batch::new(&b.course, &b.kit, name);
+    build(&part);
+    let mut model = part.finish();
+    for draw in &mut model.draws {
+        draw.range = Some(Range { center, near, far, hysteresis: 0. });
+    }
+    b.append(model);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::verge_kr::{BED, DEEP};
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::scene::way::outer_axis;
+    use crate::seoul::network::{Database, departure};
+    use std::sync::Arc;
+
+    fn courses(line: &str) -> [Arc<Course>; 2] {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        [1., -1.].map(|dir| {
+            let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&db, line, start, dir, None, None);
+            Arc::new(Course::new(&plan.line, dir, &tracks))
+        })
+    }
+
+    /// Between the fence and the kerb, with its bed above the stones.
+    #[test]
+    fn the_drain_fits_the_foot_of_the_slope() {
+        assert!(LINE - WIDE / 2. > 4. + 0.035 + 0.2 && LINE + WIDE / 2. < 4.85);
+        // The shoulder of `suburban_bank` from 3.06 to 4.8 m.
+        let stones = |x: f64| -0.48 - (x - 3.06) * 1.16 / 1.74;
+        assert!(LIPS - BED > stones(LINE - WIDE / 2. + 0.08));
+        assert!(LIPS - DEEP < stones(LINE + WIDE / 2.));
+    }
+    #[test]
+    fn drains_stand_in_the_cuttings_that_were_seen() {
+        // Less than 1088 m of cutting to Yeoju and 1285 m to Chuncheon, for the
+        // roads over it take their room.
+        for (line, room) in [("Kh", 280..=362), ("Kf", 200..=428), ("KfG", 200..=428)] {
+            for c in courses(line) {
+                let (toe, cuts) = (toe(&c), cut_banks(&c));
+                assert!(room.contains(&toe.0.len()), "{line} {}", toe.0.len());
+                for [d, side] in toe.0 {
+                    assert!(cuts.iter().any(|r| r.side == side && r.curb != 0. && d - UNIT / 2. >= r.a - 1e-6 && d + UNIT / 2. <= r.z + 1e-6));
+                    assert!(!c.tunnel(d) && passes(&c, d, outer_axis(&c, d, side) + side * LINE, WIDE / 2.), "{line} {d}");
+                }
+            }
+        }
+    }
+    /// One draw for the concrete, and none of the silt beyond its range.
+    #[test]
+    fn a_section_costs_one_draw_from_afar() {
+        let [c, _] = courses("Kh");
+        let [d, side] = toe(&c).0[20];
+        let b = Batch::new(&c, &Surfaces::open(), "verge");
+        toe_drain(&b, d - 30., d + 30., side, &|d| outer_axis(&c, d, side));
+        let draws = b.finish().draws;
+        assert_eq!(draws.iter().filter(|d| d.range.is_none()).count(), 1);
+        assert!(draws.iter().filter_map(|d| d.range.as_ref()).all(|r| r.far <= 30.));
+        // Nothing on the side where no drain was seen.
+        let b = Batch::new(&c, &Surfaces::open(), "verge");
+        toe_drain(&b, d - 30., d + 30., -side, &|d| outer_axis(&c, d, -side));
+        assert!(b.finish().draws.is_empty());
+    }
+    #[test]
+    fn every_door_is_in_a_wall_and_out_of_the_way() {
+        for c in ["Kf", "Kh"].into_iter().flat_map(courses) {
+            let mut count = 0;
+            for run in barriers(&c, 0., c.length) {
+                for side in [-1., 1.].into_iter().filter(|s| run.side == 0. || run.side == *s) {
+                    for d in doors(&c, &run, side) {
+                        count += 1;
+                        assert!(matches!(run.style, "lime" | "limeTall" | "limeGlass" | "frost"), "{}", run.style);
+                        assert!(d > run.first && d < run.last);
+                        assert!(passes(&c, d, wall_line(&c, &run, side, d), LEAF));
+                        // Seen on viaducts, so a door on a bank is in the wrong place.
+                        assert!(rail_decks(&c).iter().any(|s| d > s.a + 20. && d < s.z - 20.), "{d}");
+                    }
+                }
+            }
+            assert_eq!(count, DOORS.iter().filter(|p| c.line.code.starts_with(p.0)).count());
+        }
+    }
+}

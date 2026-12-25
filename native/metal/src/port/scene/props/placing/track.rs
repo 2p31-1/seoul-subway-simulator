@@ -7,11 +7,18 @@ use super::*;
 use crate::course::Course;
 use crate::geom::Matrix4;
 use crate::model::Range;
+use crate::scene::gwangun_verge::gwangun_cover;
+use crate::scene::other_lines::line_beside;
 use crate::scene::rail_ground::{Axis, rail_decks};
-use crate::scene::stations::neighbour::neighbour_roads;
+use crate::scene::sindap_bank::banked;
+use crate::scene::stations::neighbour::{neighbour_roads, road_beside};
+use crate::scene::stations::pungsan::stone_cut;
+use crate::scene::stations::sindun::{open_fields, walled_cut};
 use crate::scene::turnout::platform_reach;
 use crate::scene::wayside::road_axes;
 use crate::scene::verge::verge_land;
+use crate::scene::way::beds;
+use crate::scene::yard_joins::join_openings;
 use crate::scene::wayside_plan::{BeaconKind, SignalRole, WaysidePlan, WaysideSite};
 
 /// From the outermost track centre to the middle of the trough. The masts
@@ -35,14 +42,43 @@ fn cable_side(c: &Course, d: f64) -> f64 {
     side * c.dir * c.layout_sign(d)
 }
 
-/// Whether nothing on rails, no platform, bridge or street needs the place.
+/// Middle and half width of the wall that `way.rs` puts beside a cutting, from
+/// the outermost track. It takes the place of the trough.
+const WALL: [f64; 2] = [2.83, 0.23];
+/// Whether that wall leaves no room at `x`. The conditions are those of `way.rs`,
+/// which asks them in the middle of pieces of up to 4 m.
+pub(crate) fn cut_wall(c: &Course, d: f64, x: f64) -> bool {
+    const PIECE: f64 = 2.;
+    let half = TROUGH / 2. + PIECE;
+    [-half, -half / 2., 0., half / 2., half].iter().any(|o| {
+        let d = d + o;
+        if c.surface_level(d) - c.frame(d).y <= -0.8
+            || c.line.code.starts_with("K1") && c.nearest(d).stop.code == "139"
+            || walled_cut(c, d).is_some()
+            || open_fields(c, d)
+            || stone_cut(c, d).is_some()
+        {
+            return false;
+        }
+        beds(c, d).into_iter().flat_map(|[l, r]| [(-1., l - WALL[0]), (1., r + WALL[0])]).any(|(side, wall)| {
+            js::abs(wall - x) < WALL[1] + DEPTH
+                && join_openings(c, d, d + 0.01, side).is_empty()
+                && !gwangun_cover(c, d, side)
+                && !banked(c, d, side)
+                && !line_beside(c, d, wall)
+                && road_beside(c, d, wall).is_none()
+        })
+    })
+}
+
+/// Whether nothing on rails, no platform, bridge, street or wall needs the place.
 fn free(b: &Batch, d: f64, x: f64) -> bool {
     let c = &*b.course;
     let st = c.nearest(d);
     if c.tunnel(d) || js::abs(d - st.d) < platform_reach(c, st, d - st.d) + 6. {
         return false;
     }
-    if rail_decks(c).iter().any(|s| d > s.a - 3. && d < s.z + 3.) {
+    if rail_decks(c).iter().any(|s| d > s.a - 3. && d < s.z + 3.) || cut_wall(c, d, x) {
         return false;
     }
     let near = |axis: f64| js::abs(axis - x) < GAUGE + DEPTH;
@@ -77,7 +113,9 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
             let at = signal_in(c, d - TROUGH / 2., d + TROUGH / 2.);
             let kind = if at { Trackside::RelayCase } else { Trackside::Trough };
             let turned = if at && side * c.layout_sign(d) > 0. { js::PI } else { 0. };
-            mesh(kind, Lod::Mid).set(b, &along_track(b, d, x, GROUND, turned));
+            if !(at && super::lineside::cases(b, d, |d| along_track(b, d, x, GROUND, turned))) {
+                mesh(kind, Lod::Mid).set(b, &along_track(b, d, x, GROUND, turned));
+            }
             // The coil between the rails is wired to a box behind the trough.
             if coil_in(c, d - TROUGH / 2., d + TROUGH / 2.) {
                 let out = if side * c.layout_sign(d) > 0. { js::PI } else { 0. };
