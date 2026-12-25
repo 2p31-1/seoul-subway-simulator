@@ -943,13 +943,13 @@ impl Interface {
         if self.space.touch {
             ui.tree.grid = 1.;
         }
-        let (mut center, mut words) = (None, None);
+        let (mut center, mut spoken) = (None, None);
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
                 let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample };
                 let (next, list, said) = desk::build(ui, self.window, &show);
-                (ui, center, words) = (next, list.filter(|_| show.scroll.is_none()), said);
+                (ui, center, spoken) = (next, list.filter(|_| show.scroll.is_none()), said);
             }
             (Screen::Trip, None) => (),
             _ => {
@@ -1093,7 +1093,7 @@ impl Interface {
         let mut tree = ui.tree;
         self.hands.tint(&mut tree);
         tree.place(width, height);
-        if let Some(words) = words {
+        if let Some(words) = spoken {
             let mut others: Vec<_> = self.small.iter().flat_map(|s| s.hud.taken()).map(|a| [a.x, a.y, a.w, a.h]).collect();
             if message > 0. {
                 others.push([0., 0., width, message]);
