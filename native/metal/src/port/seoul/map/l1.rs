@@ -329,16 +329,22 @@ const SEODONGTAN_UP: [Pair; 17] = [
 ];
 /// 서동탄 상행이 경부선 밑으로 내려갔다 올라오는 구간과, 그 가운데의 굴(OSM 476268643의 양 끝).
 /// 병점에서 잰 거리.
-pub const DIVE: [f64; 2] = [320., 1040.];
+pub const DIVE: [f64; 2] = [320., 990.];
 pub const BORE: [f64; 2] = [594., 714.];
 /// 서동탄 하행의 레일에서 상행의 레일까지. 상행은 병점에서 628~690 m에 경부선 네 선로 밑을 지난다.
-/// 깊이는 굴의 높이 5.6 m에 경부선 노반의 두께를 더한 추정이고, 비탈의 길이는 하행의 오르내림까지 더한
-/// 기울기가 30‰를 넘지 않게 정한 추정이다. 상행은 굽이의 안쪽이라 기준 선형에서 잰 값보다 몇 % 가파르다.
+/// 깊이는 굴의 높이 5.6 m에 경부선 노반의 두께를 더한 추정이다. 620~650 m에서 평평하고, 거기서부터
+/// 하행과 5 m까지 가까워지는 990 m까지 28‰로 오른다. 하행이 오르는 동안 상행도 오르므로 690 m에서도
+/// 6.7 m 아래다. 비탈의 길이는 기울기가 30‰를 넘지 않게 정한 추정이다.
 pub fn dive(t: f64) -> f64 {
-    const DEEP: f64 = -6.9;
-    let points = [[DIVE[0], 0., 0.], [628., DEEP, 0.], [700., DEEP, 0.], [DIVE[1], 0., 0.]];
-    if t > DIVE[0] && t < DIVE[1] { elevation(&points, t) } else { 0. }
+    const FLOOR: f64 = 18.15;
+    let [near, .., far] = BESIDE_GYEONGBU;
+    let points = [[near.0, near.1, 0.], [BESIDE_GYEONGBU[1].0, BESIDE_GYEONGBU[1].1, 0.], [far.0, far.1, 0.], [SEODONGTAN_STOP.0, SEODONGTAN_STOP.1, 0.]];
+    let down = |t: f64| elevation(&points, js::max(near.0, t));
+    let up = [[DIVE[0], near.1, 0.], [620., FLOOR, 0.], [650., FLOOR, 0.], [DIVE[1], down(DIVE[1]), 0.]];
+    if t > DIVE[0] && t < DIVE[1] { elevation(&up, t) - down(t) } else { 0. }
 }
+/// 서동탄역까지의 거리와 하행 레일의 높이(line1_profile.rs).
+const SEODONGTAN_STOP: (f64, f64) = (2203., 27.5);
 fn from_byeongjeom(c: &Course, d: f64) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == "P157").map(|s| (d - s.d) * c.dir)
 }
@@ -485,13 +491,18 @@ pub fn passed_at(c: &Course, d: f64) -> Option<f64> {
     let [outer, local] = outer_and_local(c, d)?;
     Some(if js::abs(outer) > js::abs(local) { outer } else { local })
 }
+/// 군포의 하행·상행 대피선과 완행 하행·상행.
+fn loops_and_locals(c: &Course, d: f64) -> Option<[f64; 4]> {
+    seen(c, d, &loops_and_locals).or_else(|| gunpo(c, d).map(|t| [along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t), 0., gap_at(c, d)]))
+}
 /// 이 방향의 대피선과 완행 선로.
 fn outer_and_local(c: &Course, d: f64) -> Option<Pair> {
-    fn roads(c: &Course, d: f64) -> Option<[f64; 4]> {
-        seen(c, d, &roads).or_else(|| gunpo(c, d).map(|t| [along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t), 0., gap_at(c, d)]))
-    }
-    let [down, up, local_down, local_up] = roads(c, d)?;
+    let [down, up, local_down, local_up] = loops_and_locals(c, d)?;
     Some(if c.dir > 0. { [down, local_down] } else { [up, local_up] })
+}
+/// 대피선이 있는 곳에서 완행의 하행과 상행.
+pub fn locals(c: &Course, d: f64) -> Option<Pair> {
+    loops_and_locals(c, d).filter(|_| on_loops(c, d)).map(|[_, _, down, up]| [down, up])
 }
 /// 달리는 선로에서 승강장이 붙은 선로까지. 바깥 대피선을 달릴 때만 0이 아니다.
 pub fn platform_road(c: &Course, d: f64) -> f64 {

@@ -82,7 +82,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{on_loops, open_limits, open_roads, unused};
+use crate::seoul::map::l1::{locals, on_loops, open_limits, open_roads, unused};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -3175,7 +3175,12 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
     // The own pair, then the open roads, each with its height.
     let all = |d: f64| {
         let d = inside(d);
-        open_roads(c, d).map(|r| [[0., 0.], [gap_at(c, d), c.beside(d)], r[0], r[1], r[2], r[3]])
+        // Beside the loops of Gunpo these are the local roads, whichever road the train is on.
+        let back = c.beside(d);
+        let pair = locals(c, d).map_or([[0., 0.], [gap_at(c, d), back]], |[down, up]| {
+            if c.dir > 0. { [[down, 0.], [up, back]] } else { [[up, 0.], [down, back]] }
+        });
+        open_roads(c, d).map(|r| [pair[0], pair[1], r[0], r[1], r[2], r[3]])
     };
     let (Some(here), Some(_), Some(_)) = (all(mid), all(a), all(z)) else { return };
     // Beside the ramp of the down road south of Guro the ground lies with the others, below it.
