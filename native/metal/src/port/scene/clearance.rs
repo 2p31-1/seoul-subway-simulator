@@ -3,7 +3,7 @@ use super::arex_west::susaek_rails;
 use super::gwangmyeong_yard;
 use super::han::{han_layout, han_siding};
 use super::mapped_roads::mapped_axes;
-use super::other_lines::{along, dug};
+use super::other_lines::{CLEAR, along, dug};
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
 use crate::seoul::map::l1::open_roads;
 use crate::course::Course;
@@ -171,6 +171,12 @@ impl Clearance {
             }
         }
         out
+    }
+    /// `level`에 놓인 상판의 기둥이 `x`, `z`에 설 때 그 밑을 달리는 열차에 닿는가. `other_lines::blocks`와 같은 잣대다.
+    pub fn road_below(&self, x: f64, z: f64, level: f64) -> bool {
+        let bin = |a: f64| js::floor(a / SIZE) as i64;
+        let cells = (bin(x - CLEAR)..=bin(x + CLEAR)).flat_map(|a| (bin(z - CLEAR)..=bin(z + CLEAR)).map(move |b| cell(a as f64, b as f64)));
+        cells.filter_map(|at| self.bins.get(&at)).flatten().any(|p| p.rail < level - 3. && js::hypot(&[p.x - x, p.z - z]) < CLEAR)
     }
     /// 배경 선로 한 칸의 밑을 지나는 선로들: 칸의 시작에서 잰 거리와 레일의 높이. `level`은 칸의 레일 높이,
     /// `reach`는 칸의 가운데에서 옆으로 살필 거리다. 열차가 지날 만큼 낮은 선로만 센다.

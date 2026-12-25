@@ -34,6 +34,8 @@ pub struct VergeLand {
     pub planting_clear: Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>,
     pub ground: Option<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     pub rail_pier_clear: Option<Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>>,
+    /// `under(x, z, level)`. 이 땅의 열차가 달리는 선로가 `level`에 놓인 상판의 밑에서 기둥 자리를 지나는가.
+    pub under: Option<Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>>,
     pub water: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
     /// Top of the building over a point, -∞ in the open.
     pub roof_at: Option<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,

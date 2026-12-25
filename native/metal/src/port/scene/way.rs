@@ -83,7 +83,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{locals, on_loops, open_level, open_limits, open_roads, trunk_pair, unused};
+use crate::seoul::map::l1::{locals, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -3368,8 +3368,13 @@ fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walle
             // 급행이 짓는 장면에서는 완행의 두 선로가 제 선로가 아니다.
             let others = own.into_iter().chain(trunk_pair(c, d)).chain(open_roads(c, d).into_iter().flat_map(|r| [r[0], r[1]]));
             let others: Vec<f64> = others.filter(|[_, up]| js::abs(up - level) < 4.).map(|[x, _]| (x - edge(d)) * side).collect();
-            // A crossover leaves the mains through the fence, anywhere on this piece.
-            let crossing = [u, d, v].into_iter().flat_map(|d| joins_beside(c, d).into_iter().map(move |x| [d, x])).map(|[d, x]| (x - edge(d)) * side);
+            // A crossover or the shuttle leaves the mains through the fence, anywhere on this piece.
+            let through = |d: f64| joins_beside(c, d).into_iter().chain(shuttle_axes(c, d)).map(move |x| [d, x]);
+            // So does a branch that parts from them, like the one of Seodongtan.
+            let parting = neighbour_roads(c, u, v);
+            let parting = parting.iter().flat_map(|r| [u, d, v].map(|d| (d, r))).filter(|(d, r)| (r.a..=r.z).contains(d));
+            let parting = parting.filter(|(d, r)| js::abs(r.rise(c, *d) - level) < 4.).map(|(d, r)| [d, r.axis(c, d)]);
+            let crossing = [u, d, v].into_iter().flat_map(through).chain(parting).map(|[d, x]| (x - edge(d)) * side);
             // Roads of other lines run in beside the mains: the up road of the Gyeongchun Line does so east of
             // Cheongnyangni.
             let beside = |d: f64| {
