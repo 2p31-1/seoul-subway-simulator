@@ -41,6 +41,8 @@ pub enum Wall {
     Board,
     Clay,
     Herringbone,
+    /// Rough blocks of grey stone in courses.
+    Ashlar,
 }
 impl Wall {
     pub fn material(self) -> Mat {
@@ -63,6 +65,7 @@ impl Wall {
             Wall::Board => mat("wall-board"),
             Wall::Clay => mat("wall-clay"),
             Wall::Herringbone => mat("wall-herringbone"),
+            Wall::Ashlar => mat("wall-ashlar"),
         }
     }
     /// Length of one texture repeat in metres.
@@ -84,6 +87,7 @@ impl Wall {
             Wall::Board => 0.9,
             Wall::Clay => 1.2,
             Wall::Herringbone => 0.374,
+            Wall::Ashlar => 1.6,
         }
     }
 }
@@ -1091,6 +1095,40 @@ fn rubble(c: &Pen, w: f64, h: f64) {
     c.fill_rect(0., 0., 4., h);
     c.fill_rect(0., 0., w, 4.);
 }
+/// Hewn stone along the ticket hall of Gyeongbokgung in courses of 0.2 m, on
+/// 1.6 m of wall (photographs 18880, 26317). U runs up the wall. The lengths of
+/// the blocks are an estimate.
+fn ashlar(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#6f6d68"));
+    c.fill_rect(0., 0., w, h);
+    let rng = random(327.);
+    let tone = ["#d6d4ce", "#c3c1bb", "#e4e2dc", "#b3b1ab", "#cdcbc5"].map(css);
+    let grit = ["#ffffff40", "#4a484438", "#8886813c"].map(css);
+    let deep = w / 8.;
+    for i in 0..8 {
+        let cuts = [0., 0.17 + rng.next() * 0.06, 0.37 + rng.next() * 0.07, 0.59 + rng.next() * 0.06, 0.79 + rng.next() * 0.06, 1.];
+        let (low, off) = (i as f64 * deep, (i % 2) as f64 * 0.11 * h);
+        for (j, cut) in cuts.windows(2).enumerate() {
+            let (from, long) = (cut[0] * h + off, (cut[1] - cut[0]) * h);
+            let color = tone[(i * 3 + j * 2 + (rng.next() * 2.) as usize) % 5];
+            let chips: Vec<[f64; 4]> = (0..46).map(|_| [0; 4].map(|_| rng.next())).collect();
+            // A block across the edge goes on at the opposite one.
+            for y in [from, from - h] {
+                c.set_fill_style(color);
+                c.fill_rect(low + 3., y + 3., deep - 6., long - 6.);
+                c.set_fill_style(css("#ffffff55"));
+                c.fill_rect(low + deep - 11., y + 6., 7., long - 12.);
+                c.set_fill_style(css("#3a383444"));
+                c.fill_rect(low + 3., y + 4., 8., long - 8.);
+                for (n, &[p, q, u, v]) in chips.iter().enumerate() {
+                    c.set_fill_style(grit[n % 3]);
+                    let (tall, wide) = (3. + u * 12., 3. + v * 15.);
+                    c.fill_rect(low + 4. + p * (deep - 8. - tall), y + 4. + q * (long - 8. - wide), tall, wide);
+                }
+            }
+        }
+    }
+}
 /// Clay strips of Sunae, 0.1 × 0.3 m, on the stair walls and round the
 /// columns. A strip keeps its colour from row to row (photographs 365, 3478).
 fn clay(c: &Pen, w: f64, h: f64, upright: bool) {
@@ -1383,6 +1421,8 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("wall-upright"),
     #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("wall-stave"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("wall-ashlar"),
     mat("wall-clay"),
     mat("post-clay"),
     mat("wall-herringbone"),
@@ -1557,6 +1597,10 @@ pub fn finish_materials(kit: &Surfaces) {
         set("wall-herringbone", canvas_map(512., 512., herringbone).repeating(), 0.62, 0.);
         let stones = Some(Arc::new(canvas_map(512., 512., rubble).repeating()));
         kit.set("wall-rubble", Material { map: stones.clone(), bump_map: stones, bump_scale: 1.4, roughness: 0.93, ..Material::standard() });
+        if !WEB_LOOK {
+            let blocks = Some(Arc::new(canvas_map(512., 512., ashlar).repeating()));
+            kit.set("wall-ashlar", Material { map: blocks.clone(), bump_map: blocks, bump_scale: 1.6, roughness: 0.9, ..Material::standard() });
+        }
         // On the wall and round the columns.
         set("wall-clay", canvas_map(384., 256., |c, w, h| clay(c, w, h, true)).repeating(), 0.34, 0.02);
         let mut round = canvas_map(384., 256., |c, w, h| clay(c, w, h, false)).repeating();

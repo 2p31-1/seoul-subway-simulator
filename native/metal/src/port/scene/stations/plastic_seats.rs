@@ -239,10 +239,7 @@ struct Installed<const KIND: u8>;
 /// Install the surfaces that the columns of one station need.
 pub fn seat_materials(kit: &Surfaces, seats: &Seats) {
     if seats.octagon {
-        kit.memo.peek(|| {
-            stone_material(kit);
-            Installed::<0>
-        });
+        carved_stone(kit);
     }
     if seats.fan > 0. {
         kit.memo.peek(|| {
@@ -384,10 +381,21 @@ fn stone_material(kit: &Surfaces) {
 pub const STONE_RADIUS: f64 = 0.51;
 /// Gyeongbokgung: eight-sided stone column below a wide cream board.
 pub fn stone_column(b: &Batch, d: f64, x: f64, f: f64, top: f64, color: u32) {
+    stone_shaft(b, d, x, f, top, color);
+    b.box_(Mat::PAINT, d, x, top - 0.07, 1.5, 0.1, 1.5, 0xcdc9ae);
+}
+/// The column alone, as it stands in the ticket hall (#18880, #26317).
+pub fn stone_shaft(b: &Batch, d: f64, x: f64, f: f64, top: f64, color: u32) {
+    carved_stone(&b.kit);
     let r = STONE_RADIUS / js::cos(PI / 8.);
     b.place(&EIGHT, STONE, d, x, (f + top) / 2., r, top - f, r, color);
     b.place(&EIGHT, Mat::STEEL, d, x, f + 0.045, r + 0.012, 0.09, r + 0.012, 0xa9a79f);
-    b.box_(Mat::PAINT, d, x, top - 0.07, 1.5, 0.1, 1.5, 0xcdc9ae);
+}
+fn carved_stone(kit: &Surfaces) {
+    kit.memo.peek(|| {
+        stone_material(kit);
+        Installed::<0>
+    });
 }
 /// Gyeongbokgung: eight-sided stone seat with a timber rim and backrest.
 pub fn octagon_bench(b: &Batch, d: f64, x: f64, f: f64) {

@@ -24,6 +24,7 @@ use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::nine_late;
 use super::stations::rail_halls::{self, Ends, rail_hall};
 use super::stations::slat_tile::{slat_shaft, slats};
+use super::stations::plastic_seats::{STONE_RADIUS, stone_shaft};
 use super::stations::own_halls::{Post, own_ceiling, own_hall};
 use super::stations::uline_hall::{in_uline_oval, u_line_adjuster, u_line_floor, u_line_office, u_line_oval, u_line_ring};
 use super::stations::bridge_hall::hall_footing;
@@ -395,6 +396,10 @@ pub enum Pattern {
     Motley,
     /// Grey bands both ways with small black stones where they meet.
     Lattice,
+    /// Small dark stones at the corners of plain slabs.
+    Studs,
+    /// Pale lines both ways with a small dark stone where they meet.
+    Knots,
     /// Grey bands across that start from either wall in turn.
     Steps,
     /// Narrow strips that lie along the hall.
@@ -2534,7 +2539,7 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
     let r0 = right - 0.42;
     let borderless = matches!(
         paint.pattern,
-        Pattern::Scatter | Pattern::Plain | Pattern::Net | Pattern::Blocks | Pattern::Motley | Pattern::Lattice | Pattern::Steps | Pattern::Streaks
+        Pattern::Scatter | Pattern::Plain | Pattern::Net | Pattern::Blocks | Pattern::Motley | Pattern::Lattice | Pattern::Studs | Pattern::Knots | Pattern::Steps | Pattern::Streaks
     );
     if !borderless {
         for [l, r] in [[left, l0], [r0, right]] {
@@ -2640,6 +2645,35 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
                             b.face(Mat::BASE, d + 0.15, x + 0.15, y + 0.007, 0.3, 0.3, 0., 0x24262a, -HALF);
                         }
                     }
+                }
+            }
+        }
+        // Pyeongchon (#25629, #25747). The slabs measure about 0.6 m beside the gates.
+        Pattern::Studs => {
+            for [u, v] in fields {
+                for d in fill(u + 0.3, 0.6, 0.2, v) {
+                    for x in fill(l0 + 0.3, 0.6, 0.2, r0) {
+                        b.face(Mat::BASE, d, x, y + 0.005, 0.17, 0.17, 0., color, -HALF);
+                    }
+                }
+            }
+        }
+        // Maebong (#32502, #39519): lines of one tile, 1.8 m apart.
+        Pattern::Knots => {
+            for [u, v] in fields {
+                let files: Vec<f64> = fill(l0 + 0.9, 1.8, 0.2, r0).collect();
+                let line = |u: f64, v: f64, l: f64, r: f64| b.sweep(stone, u, v, &[P(l, y + 0.004), P(r, y + 0.004)], 0xc3c2bc, slabs, 3.2);
+                let mut from = u;
+                for d in fill(u + 0.6, 1.8, 0.2, v) {
+                    line(d, d + 0.2, l0, r0);
+                    for &x in &files {
+                        line(from, d, x, x + 0.2);
+                        b.face(Mat::BASE, d + 0.1, x + 0.1, y + 0.007, 0.2, 0.2, 0., color, -HALF);
+                    }
+                    from = d + 0.2;
+                }
+                for &x in &files {
+                    line(from, v, x, x + 0.2);
                 }
             }
         }
@@ -2917,6 +2951,11 @@ fn columns(
                 if paint.leaning {
                     leaning_shaft(b, d, x, y, h, if x < (left + right) / 2. { -1. } else { 1. }, post);
                     posts.push([d, x, 0.5, h]);
+                    continue;
+                }
+                if shell == Clad::Stone && paint.eight {
+                    stone_shaft(b, d, x, y, y + h, post);
+                    posts.push([d, x, STONE_RADIUS, h]);
                     continue;
                 }
                 let part = |key: Mat, at: f64, tall: f64, grow: f64, color: u32| {
