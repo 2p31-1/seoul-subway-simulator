@@ -779,6 +779,11 @@ fn open_axes(c: &Course, d: f64) -> Option<[f64; 4]> {
     let [[a, b], [e, f]] = pairs.or_else(|| Some([[0., gap_at(c, d)], south_mains(c, d).or_else(|| passing_mains(c, d)).or_else(|| links(c, d)).or_else(|| north_mains(c, d))?]))?;
     Some([a, b, e, f])
 }
+/// `open_roads`의 `i`번째 선로의 높이. 그 구간의 끝점에서는 바로 안쪽의 높이다. 끝점을 0으로 보면 레일과
+/// 전차선의 마지막 토막이 열차의 레일 높이로 꺾인다.
+pub fn open_level(c: &Course, d: f64, i: usize) -> f64 {
+    [0., -0.01, 0.01].into_iter().find_map(|off| open_roads(c, d + off)).map_or(0., |r| r[i][1])
+}
 /// 줄기의 두 선로(완행 하행·상행)를 이 열차에서 본 좌우 거리와 높이. 줄기를 타는 열차에게는 제 두 선로다.
 pub fn trunk_pair(c: &Course, d: f64) -> [[f64; 2]; 2] {
     fn axes(c: &Course, d: f64) -> Option<Pair> {

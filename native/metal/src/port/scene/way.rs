@@ -82,7 +82,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{locals, on_loops, open_limits, open_roads, trunk_pair, unused};
+use crate::seoul::map::l1::{locals, on_loops, open_level, open_limits, open_roads, trunk_pair, unused};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -3242,8 +3242,8 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
     }
 }
 /// The levels of the first two of `open_roads`.
-const FIRST: Lift = (BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[0][1]));
-const SECOND: Lift = (BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[1][1]));
+const FIRST: Lift = (BESIDE, |c, _, d| open_level(c, d, 0));
+const SECOND: Lift = (BESIDE, |c, _, d| open_level(c, d, 1));
 /// The express pair and the Gyeongbu mains where no yard model draws them.
 fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
@@ -3287,7 +3287,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         let p = at(d);
         open_roads(c, js::max(from, js::min(to, d))).is_some_and(|r| r[2][1] < -1.5) && in_the_box(p.x, p.z, reach)
     };
-    b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
+    b.raised((BESIDE, |c, _, d| open_level(c, d, 2)), || {
         lay(&[2, 3]);
         if level_mains(c, (a + z) / 2.) || on_loops(c, (a + z) / 2.) {
             return;
