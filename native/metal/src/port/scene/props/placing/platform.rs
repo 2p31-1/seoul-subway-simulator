@@ -5,6 +5,7 @@ use super::super::platform_korail::{self as kit, Kind};
 use super::super::{Frame, Mat};
 use super::*;
 use crate::material::mat;
+use crate::scene::stations::canopies::vendors;
 use crate::scene::stations::platform_furniture::litter_basket;
 use crate::material::WEB_LOOK;
 
@@ -76,21 +77,35 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
     })
 }
 /// Paint of the machines between two columns, seen in photographs. The Line 1
-/// stations repeat a dark coffee machine beside a pale one.
-pub(crate) fn vending(line: &str, stop: &str) -> Option<[u32; 2]> {
+/// stations repeat a dark coffee machine beside a pale one. Where only one was
+/// seen, only one stands.
+pub(crate) fn vending(line: &str, stop: &str) -> Option<&'static [u32]> {
     const COFFEE: u32 = 0x3b4044;
     const PALE: u32 = 0xe4e6e4;
     const GREY: u32 = 0xb4b8bb;
+    const ORANGE: u32 = 0xd0662a;
     match (line, stop) {
         _ if bare() => None,
-        ("Kd", "K210") => Some([PALE, COFFEE]),
-        ("Kd", "K209") => Some([0xc9d94a, GREY]),
-        ("Kc", "K111") => Some([PALE, GREY]),
-        (l, "135") if l.starts_with("K1") => Some([GREY, PALE]),
-        (l, "136" | "137" | "138" | "119") if l.starts_with("K1") => Some([COFFEE, PALE]),
-        (l, "P144" | "P147") if l.starts_with("K1") => Some([PALE, COFFEE]),
+        ("Kd", "K210") => Some(&[PALE, COFFEE]),
+        ("Kd", "K209") => Some(&[0xc9d94a, GREY]),
+        ("Kc", "K111") => Some(&[PALE, GREY]),
+        (l, "135") if l.starts_with("K1") => Some(&[GREY, PALE]),
+        (l, "136" | "137" | "138" | "119") if l.starts_with("K1") => Some(&[COFFEE, PALE]),
+        // Yeongdeungpo #2965 and #38185, Sindorim #39576, Guro #30590.
+        (l, "139") if l.starts_with("K1") => Some(&[0x222426, COFFEE]),
+        (l, "140") if l.starts_with("K1") => Some(&[PALE, ORANGE]),
+        (l, "141") if l.starts_with("K1") => Some(&[ORANGE]),
+        (l, "P144" | "P147") if l.starts_with("K1") => Some(&[PALE, COFFEE]),
         _ => None,
     }
+}
+/// The machines of a station file with a row of its own, `s` the side they
+/// face. False if the station has none.
+pub(crate) fn machine_row(b: &Batch, stop: &str, d: f64, x: f64, s: f64, floor: f64) -> bool {
+    let Some(paint) = vending(&b.course.line.code, stop) else { return false };
+    placed("vending", d, x);
+    vendors(b, d, x, floor, s, paint, false);
+    true
 }
 
 #[cfg(test)]
@@ -131,7 +146,9 @@ pub(crate) fn column(b: &Batch, stop: &str, at: &Column) {
     if here(fit.phones) {
         placed("phone", at.d, at.x);
         let (p, yaw) = face(1.);
-        add_detail(b, p, "Platform telephone", |b, _| telephone(&Frame::new(b, p, yaw), at.r, fit.double));
+        add_detail(b, p, "Platform telephone", |b, _| {
+            telephone(&Frame::new(b, p, yaw), at.r, fit.double, matches!(stop, "138" | "K126"))
+        });
     }
     if here(fit.hydrants) {
         placed("hydrant", at.d, at.x);
@@ -160,11 +177,33 @@ pub(crate) fn column(b: &Batch, stop: &str, at: &Column) {
         add_detail(b, p, "Platform basket", |b, _| litter_basket(b, d, at.x, at.floor, false));
     }
 }
+/// Baskets that stand against the outer wall or fence instead of a column:
+/// Hannam (#39948), Cheongnyangni (#35378) and Yangwon (#37850).
+pub(super) fn walled(line: &str, stop: &str) -> bool {
+    !bare() && matches!((line, stop), ("Kc", "K113" | "K117" | "K122") | ("Kf" | "KfG", "K117"))
+}
+/// `wall` is the inner face of the wall and `s` the side it is on.
+pub(crate) fn wall_basket(b: &Batch, stop: &str, d: f64, wall: f64, s: f64, floor: f64) {
+    if !walled(&b.course.line.code, stop) {
+        return;
+    }
+    placed("basket", d, wall);
+    let x = wall - s * 0.42;
+    add_detail(b, b.coord(d, x, floor), "Platform basket", |b, _| litter_basket(b, d, x, floor, false));
+}
 /// A pale case at the height of a hand and, above people, red plates that
 /// stand out from the column.
-fn telephone(f: &Frame<'_>, r: f64, double: bool) {
-    f.block(0., 1.42, 0.08, 0.26, 0.42, 0.16, 0xd9dcdb);
-    f.block(0.05, 1.44, 0.165, 0.08, 0.24, 0.03, 0x2a2d30);
+fn telephone(f: &Frame<'_>, r: f64, double: bool, orange: bool) {
+    if orange {
+        // Singil (#24458) and Deokso (#18586): an intercom with a green button.
+        f.block(0., 1.2, 0.05, 0.3, 0.5, 0.1, 0xe0691f);
+        f.block(0., 1.39, 0.102, 0.26, 0.07, 0.006, 0xf1f0ea);
+        f.block(0., 1.24, 0.102, 0.16, 0.12, 0.006, 0x34383a);
+        f.block(0., 1.07, 0.108, 0.07, 0.07, 0.018, 0x2f9a55);
+    } else {
+        f.block(0., 1.42, 0.08, 0.26, 0.42, 0.16, 0xd9dcdb);
+        f.block(0.05, 1.44, 0.165, 0.08, 0.24, 0.03, 0x2a2d30);
+    }
     f.block(0., 1.74, 0.012, 0.24, 0.12, 0.012, 0xb52534);
     let plate = mat("phone-plate");
     let back = Frame::new(f.batch, f.at(0., 0., -2. * r), f.yaw + js::PI);

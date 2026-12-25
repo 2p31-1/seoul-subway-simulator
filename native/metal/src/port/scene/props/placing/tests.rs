@@ -220,7 +220,7 @@ fn posts_leave_the_warning_blocks_free() {
 /// 표에 적은 역마다 적은 것이 실제로 서고, 두 줄의 표가 놓는 코드와 어긋나지 않는다.
 #[test]
 fn korail_platforms_carry_what_the_table_says() {
-    use super::platform::{PLACED, fit};
+    use super::platform::{PLACED, fit, vending, walled};
     use crate::course::Course;
     use crate::material::Surfaces;
     use crate::scene::station::Station;
@@ -239,22 +239,24 @@ fn korail_platforms_carry_what_the_table_says() {
                 let code = st.stop.code.as_str();
                 let gate = line == "Kc" && matches!(code, "K114" | "K119" | "K124" | "K126");
                 let fit = fit(line, code);
-                if fit.is_none() && !gate {
+                let walled = walled(line, code);
+                if fit.is_none() && !gate && !walled && vending(line, code).is_none() {
                     continue;
                 }
                 PLACED.with_borrow_mut(Vec::clear);
                 drop(Station::new(&c, &kit, st, &net));
                 let got = PLACED.with_borrow(Vec::clone);
                 let count = |name: &str| got.iter().filter(|p| p.0 == name).count();
-                println!("{line} {dir:+} {code} {}: {:?}", st.stop.name, ["phone", "hydrant", "bottle", "basket", "camera", "gate"].map(|n| (n, count(n))));
+                println!("{line} {dir:+} {code} {}: {:?}", st.stop.name, ["phone", "hydrant", "bottle", "basket", "camera", "gate", "vending"].map(|n| (n, count(n))));
                 let fit = fit.unwrap_or_default();
                 for (name, want) in [
                     ("phone", fit.phones.len()),
                     ("hydrant", fit.hydrants.len()),
                     ("bottle", fit.bottles.len()),
-                    ("basket", fit.baskets.len()),
+                    ("basket", fit.baskets.len() + usize::from(walled)),
                     ("camera", usize::from(fit.cameras)),
                     ("gate", usize::from(gate)),
+                    ("vending", usize::from(vending(line, code).is_some())),
                 ] {
                     if count(name) < want {
                         missing.push(format!("{line} {dir:+} {code} {name}: {} of {want}", count(name)));

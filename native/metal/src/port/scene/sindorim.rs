@@ -7,7 +7,7 @@ use crate::scene::track_boards::hang_track_boards;
 use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
 use crate::scene::guro_yard::guro_layout;
 use crate::scene::open_station::Apron;
-use crate::scene::props::placing::platform::{Column, column};
+use crate::scene::props::placing::platform::{Column, column, machine_row};
 use crate::scene::signs::Signs;
 use crate::scene::stations::platform_backs::passing_rails;
 
@@ -389,6 +389,9 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
             continue;
         }
         let m = at(t + 3.);
+        if t == 30. {
+            machine_row(b, &st.stop.code, m, x, s, f);
+        }
         if t % 18. == 0. {
             b.box_(Mat::BASE, m, x, f + 2.58, 0.12, 0.79, 3.54, STEEL);
             for o in [-1., 1.] {
