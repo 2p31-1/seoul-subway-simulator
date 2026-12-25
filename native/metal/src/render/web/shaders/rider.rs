@@ -357,7 +357,7 @@ fn moved(plain: &str, marked: bool, strands: bool) -> String {
 \tvRiderPattern = riderPart == 3 ? riderWoven % 8 : riderPart == 4 ? riderWoven / 8 : 0;
 \t// 같은 옷도 사람마다 다른 자리가 접힌다.
 \tvRiderSelf = 90.0 * fract( vec2( 41.3, 67.9 ) * ( riderWear.x + dot( texelFetch( poseTexture, ivec2( {}, gl_InstanceID ), 0 ).rgb, vec3( 3.1, 5.7, 9.2 ) ) + dot( texelFetch( poseTexture, ivec2( {}, gl_InstanceID ), 0 ).rgb, vec3( 7.3, 1.9, 4.1 ) ) ) );
-\tvRiderFabric = riderPart == 3 ? int( riderWear.y + 0.5 ) : riderPart == 4 ? 5 : riderPart == 5 ? int( riderWear.z + 0.5 ) : riderPart == 7 ? 6 : 0;", BONES * 3 + 1, BONES * 3 + 3, WEAR))
+\tvRiderFabric = riderPart == 3 ? int( riderWear.y + 0.5 ) : riderPart == 4 ? 5 : riderPart == 5 ? int( riderWear.z + 0.5 ) : riderPart == 7 ? 6 : 0;", WEAR, BONES * 3 + 1, BONES * 3 + 3))
     };
     let turn = "\n\tvec3 riderAlong = vec3( dot( riderX.xyz, riderMark.yzw ), dot( riderY.xyz, riderMark.yzw ), dot( riderZ.xyz, riderMark.yzw ) );
 \tvRiderMark.yzw = mat3( modelViewMatrix ) * ( mat3( instanceMatrix ) * riderAlong );";
@@ -405,6 +405,13 @@ mod tests {
     use super::*;
     use crate::{program::{Lights, Params}, translate};
 
+    /// 옷감과 무늬의 번호는 색이 아니라 마지막 줄에서 읽는다.
+    #[test]
+    fn clothes_are_read_from_their_own_row() {
+        let vertex = source("MeshStandardMaterial", "rider").unwrap().vertex;
+        let wear = format!("vec4 riderWear = texelFetch( poseTexture, ivec2( {WEAR}, gl_InstanceID ), 0 );");
+        assert!(vertex.contains(&wear));
+    }
     #[test]
     fn all_shaders_translate() {
         let maps = |names: &[&str]| names.iter().map(|n| (n.to_string(), 0)).collect::<Vec<(String, u8)>>();

@@ -264,7 +264,8 @@ pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f6
 
 // One gravel bed on level ground. For deep cuts let a tapered retaining
 // wall take the load under the ballast, including the outside of bends.
-pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64) {
+/// `over`: the bed passes over another road, whose trains see it from below.
+pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, over: bool) {
     let mut bed = sidetrack_bed(ground, row, y, h);
     let mut top = bed;
     let e = &mut top.elements;
@@ -276,6 +277,13 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
         bed.elements[5] -= 0.55;
         bed.elements[13] -= 0.275;
         b.add(&WALL, Mat::SEOUL_PIER, &bed, 0x99968c);
+    } else if over {
+        // A concrete slab closes the gravel from below. Its thickness is an estimate.
+        const SLAB: f64 = 0.3;
+        let e = &mut bed.elements;
+        e[13] += (SLAB - e[5]) / 2. - 0.02;
+        e[5] = SLAB;
+        b.add(paving, Mat::CEMENT, &bed, 0x99968c);
     }
     if WEB_LOOK {
         b.add(paving, Mat::STONE, &top, 0x80776d);

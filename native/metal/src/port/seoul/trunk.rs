@@ -221,11 +221,21 @@ pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
 pub fn keeps_loop(c: &Course, name: &str) -> bool {
     c.track.trunks.iter().any(|on| on.row.loops.contains(&name))
 }
+/// 가까운 역의 두 대피선이 모두 분기기로 끝난 뒤인가.
+fn past_toes(c: &Course, d: f64) -> bool {
+    let s = c.nearest(d);
+    let side = if d < s.d { -1. } else { 1. };
+    s.siding.is_some() && [turnout_end, far_turnout_end].iter().all(|end| side * (d - end(c, s, side)) > 0.)
+}
 /// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
 pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     let [x, up] = on.roads(d);
     let (trunk, at) = (&on.course, on.at(d));
+    // 줄기를 떠나 자기 분기기까지 지나면, 줄기의 본선은 이 노선의 대피선이 아니라 옆 노선의 선로다.
+    if x != 0. && w < 1. && on.row.loops.is_empty() && crate::seoul::map::uneven(&c.line) && past_toes(c, d) {
+        return own();
+    }
     let siding = if x != 0. {
         on.looped(c, d, on.across(c, d, |_| 0.), &own)
     } else if on.row.between() || lone_road(trunk.nearest(at)) != Some(2) || js::abs(up - gap_at(trunk, at)) < 1e-6 {

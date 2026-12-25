@@ -350,12 +350,15 @@ mod tests {
             let (a, z) = (t.start - 30., t.start + 30.);
             let mut model = track_beside(&c, &kit, a, z, None).model;
             let mut motion = TongueMotion::new(&c, a, z, &model).unwrap();
-            assert_eq!(motion.tongues.len(), 1);
+            // 두 방향의 분기기가 한자리에 있으면 둘이다.
+            let here: Vec<_> = near.iter().filter(|u| u.start >= a && u.start < z).collect();
+            assert_eq!(motion.tongues.len(), here.len());
+            let this = here.iter().position(|u| *u == t).unwrap();
             let mut open = |position: f64, time: f64| {
                 let trains = Trains { position, half: c.half_train, signals: None, time, cars: &[] };
                 motion.update(&trains, ModelId(0), &mut Writer(&mut model));
                 let (base, moved) = (&motion.base[0], &motion.moved[0]);
-                motion.tongues[0].parts.map(|(first, ..)| {
+                motion.tongues[this].parts.map(|(first, ..)| {
                     let [p, q] = [base, moved].map(|list| list[first].columns[3]);
                     js::hypot(&[(p[0] - q[0]) as f64, (p[2] - q[2]) as f64])
                 })
