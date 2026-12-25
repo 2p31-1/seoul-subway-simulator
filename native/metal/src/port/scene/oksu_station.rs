@@ -16,7 +16,7 @@ use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::texture::{Filter, Format, Texture};
 use std::sync::{Arc, LazyLock};
 
@@ -763,13 +763,16 @@ impl Section<'_> {
 }
 
 fn interchange(b: &Batch) {
-    let route = [[3519.2, 2778.9], [3548., 2766.], [3594.4, 2825.8]];
+    // The way ends at the wall of K114, 10.7 m from the middle of its tracks.
+    // Three metres further its floor would hang over the stairs there.
+    let end = if WEB_LOOK { [3594.4, 2825.8] } else { [3592.5, 2823.4] };
+    let route = [[3519.2, 2778.9], [3548., 2766.], end];
     let floor = 23.76;
     let roof = [[-3.5, 25.31], [-3.25, 25.98], [-2.66, 26.36], [2.66, 26.36], [3.25, 25.98], [3.5, 25.31]];
     for j in js::range(1., route.len() as f64) {
         let part = section(b, route[(j - 1.) as usize], route[j as usize]);
         let len = part.len;
-        let bays = js::ceil(len / 2.35);
+        let bays = js::ceil(len / 2.3);
         part.long(Mat::CEMENT, 0., floor - 0.31, 7.34, 0.62, 0xb3b1a2, len + 0.44);
         part.arc_long(&roof, 0xb5cdca, 0.128, len + 0.25);
         for s in SIDES {
