@@ -92,7 +92,7 @@ fn heads_stand_clear_of_every_road() {
             models::draw(&b, &site, &mut |lens| lamps.push((lens.x - site.x).abs() + lens.radius));
             let half = lamps.into_iter().fold(half(&site), js::max);
             let room = c.line.train.width / 2. + half;
-            for x in rails(c, site.d) {
+            for x in plan_head::roads(c, site.d, site.base + 0.27) {
                 if (x - site.x).abs() < room {
                     wrong.push(format!("{} {:+} {site:?}: road at {x:.2}", c.line.code, c.dir));
                 }
@@ -364,11 +364,12 @@ fn repeaters_hang_on_the_walls_of_tunnels() {
 }
 
 /// Around the fork south of Guro and Guil every head stands beside a road that is drawn
-/// there, at the height of its rails. So do those of the second road each way.
+/// there, at the height of its rails. So do those of the second road each way. Where the
+/// models lay the road by itself it is left of that one, and not only beside any.
 #[test]
 fn heads_stand_at_the_rails_of_their_road_around_guil() {
-    use crate::scene::wayside::drawn_roads;
-    let (mut wrong, mut seconds) = (vec![], [0, 0]);
+    use crate::scene::wayside::{drawn_roads, laid_road};
+    let (mut wrong, mut seconds, mut laid) = (vec![], [0, 0], [0, 0]);
     for (i, c) in courses(&["K1", "K1S", "K1D", "K1G"]).iter().flatten().enumerate() {
         for h in planned(c).iter().filter(|h| plan_head::applies(c, h)) {
             let paired = siding_at(c, h.d).abs() >= 4.14 && [false, true].iter().all(|o| gyeongin_road(c, h.d, *o).is_some());
@@ -385,6 +386,13 @@ fn heads_stand_at_the_rails_of_their_road_around_guil() {
                 if !roads.iter().chain([&[0., 0.]]).any(by) {
                     wrong.push(format!("{name}, roads {roads:.2?}"));
                 }
+                if let Some([x, y]) = laid_road(c, h.d, h.reverse, adjacent) {
+                    laid[i % 2] += 1;
+                    let left = (at.x - x) * if h.reverse { 1. } else { -1. };
+                    if !(1.7..2.6).contains(&left) || (up - y).abs() > 0.05 {
+                        wrong.push(format!("{name}: its own road is at {x:.2} up {y:.2}"));
+                    }
+                }
                 if adjacent {
                     seconds[i % 2] += 1;
                     let clear = |q: &[f64; 2]| (q[0] - at.x).abs() >= c.line.train.width / 2. + plan_head::SLIM;
@@ -393,7 +401,7 @@ fn heads_stand_at_the_rails_of_their_road_around_guil() {
             }
         }
     }
-    assert!(seconds.iter().all(|n| *n > 0), "{seconds:?}");
+    assert!(seconds.iter().chain(&laid).all(|n| *n > 0), "{seconds:?} {laid:?}");
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -421,6 +429,7 @@ fn heads_stand_clear_of_the_roads_of_guro_and_guil() {
 /// one on the Gyeongin Line, which `wayside.rs` leaves out within 0.6 m of the first.
 #[test]
 fn no_head_is_lost_beside_the_roads_of_guro_and_guil() {
+    use crate::scene::wayside::laid_road;
     let (mut moved, mut lost) = (0, vec![]);
     for c in courses(&["K1", "K1S", "K1D", "K1G"]).iter().flatten() {
         for h in planned(c).iter().filter(|h| plan_head::applies(c, h)) {
@@ -439,7 +448,10 @@ fn no_head_is_lost_beside_the_roads_of_guro_and_guil() {
                 moved += 1;
                 // With room for a coach that leans and swings out, est.
                 let clear = |x: f64| drawn.iter().all(|road| (road - x).abs() >= c.line.train.width / 2. + plan_head::SLIM + 0.4);
-                assert!(!a.is_some_and(clear), "{} {:+} {h:?}: moved without need", c.line.code, c.dir);
+                // Or the old place was not left of the road that the head is for.
+                let s = if h.reverse { 1. } else { -1. };
+                let astray = |x: f64| laid_road(c, h.d, h.reverse, false).is_some_and(|q| !(1.7..2.6).contains(&((x - q[0]) * s)) || q[1].abs() > 0.3);
+                assert!(!a.is_some_and(|x| clear(x) && !astray(x)), "{} {:+} {h:?}: moved without need", c.line.code, c.dir);
             }
         }
     }

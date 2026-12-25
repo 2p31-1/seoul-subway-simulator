@@ -423,7 +423,7 @@ fn waves(b: &Batch, from: f64, long: f64, axis: &dyn Fn(f64) -> f64) {
 fn open_fence(style: &str) -> bool {
     matches!(
         style,
-        "lowFence" | "bars" | "ivyFence" | "ivyBank" | "twinRail" | "whiteRail" | "pipeRail" | "waveRail" | "balustrade"
+        "lowFence" | "bars" | "ivyFence" | "ivyBank" | "twinRail" | "whiteRail" | "pipeRail" | "waveRail" | "balustrade" | "barRail" | "crossRail"
     )
 }
 
@@ -549,7 +549,8 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         let wall = [P3(-side * 0.15, low, 0.2 - low), P(-side * 0.15, foot), P(side * 0.15, foot), P(side * 0.15, low)];
         b.sweep_with(Mat::CEMENT, a, z, &wall, color, 2., 2.5, Sweep { shift: Some(&x), ..Sweep::default() });
     } else if !mounted {
-        let base = if outer_rail(c, (a + z) / 2., side) > 6. { -12. } else { -1.58 };
+        // One that stands beyond a siding goes down into the bank there.
+        let base = if outer_rail(c, (a + z) / 2., side) > 6. || offset > 7.5 { -12. } else { -1.58 };
         // The foot of the Gwangun University screens is as pale as the panels (56182).
         // On the Gyeongui-Jungang and Gyeongchun viaducts the face stands in the open
         // air, without the soot of a wall at the foot of a bank.
@@ -586,6 +587,9 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             let slab = [P(-side * (offset - 2.6), -0.51), P(-side * 0.17, -0.51)];
             b.sweep_with(Mat::CEMENT, a, z, &slab, 0x96948b, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
         }
+    }
+    if super::props::placing::open_railing(b, run, side, &x) {
+        return;
     }
     if let Some(look) = sheets_of(style) {
         return acoustic_wall(b, look, free(), [a, z], side, &x, &lift);

@@ -5,11 +5,12 @@
 //! another railing, so this one ends with the stretch around Gonjiam. All sizes
 //! are estimates from those frames, by the gauge of the rails.
 use super::super::form::{Form, GLOSSY, Made};
+use super::railing_parts::{POSTS, THIN, tube, within};
 use super::track::along_track;
 use super::*;
 use crate::course::Course;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::geometry::{P, Sweep};
+use crate::scene::geometry::Sweep;
 use crate::scene::turnout::Axis;
 use std::sync::{Arc, LazyLock};
 
@@ -51,7 +52,7 @@ fn plate() -> Arc<Made> {
 }
 
 /// Whether the railing at `d` is of this kind.
-fn seen(c: &Course, d: f64) -> bool {
+pub(super) fn seen(c: &Course, d: f64) -> bool {
     c.line.code == "Kh" && matches!(c.nearest(d).stop.code.as_str(), "K413" | "K414" | "K415")
 }
 /// The railing over the kerb between `a` and `z`. False where the caller has to draw its own.
@@ -63,19 +64,24 @@ pub(crate) fn bowed_railing(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) -> b
     true
 }
 fn build(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
-    for [y, r] in BARS {
+    let line = |d: f64| x0(d) + side * LINE;
+    let bar = |b: &Batch, [y, r]: [f64; 2]| {
         let x = side * (LINE - bow(y));
-        let round = [P(x, y - r), P(x - side * r, y), P(x, y + r), P(x + side * r, y), P(x, y - r)];
-        b.sweep_with(Mat::PAINT, a, z, &round, WHITE, 2., 2.5, Sweep { shift: Some(x0), ..Sweep::default() });
-    }
+        b.sweep_with(Mat::PAINT, a, z, &tube(x, y, side, r), WHITE, 2., 2.5, Sweep { shift: Some(x0), ..Sweep::default() });
+    };
+    let (thick, thin) = BARS.split_at(2);
+    thick.iter().for_each(|p| bar(b, *p));
+    within(b, [a, z], &line, THIN, |b| thin.iter().for_each(|p| bar(b, *p)));
     // Counted from Seoul, so that trains of both directions pass the same posts.
     let c = &*b.course;
     let from = if c.dir > 0. { 0. } else { c.length % PITCH };
-    for i in js::range(js::ceil((a - from) / PITCH), js::ceil((z - from) / PITCH)) {
-        let d = from + i * PITCH;
-        let turned = if side * c.layout_sign(d) > 0. { js::PI } else { 0. };
-        plate().set(b, &along_track(b, d, x0(d) + side * LINE, 0., turned));
-    }
+    within(b, [a, z], &line, POSTS, |b| {
+        for i in js::range(js::ceil((a - from) / PITCH), js::ceil((z - from) / PITCH)) {
+            let d = from + i * PITCH;
+            let turned = if side * c.layout_sign(d) > 0. { js::PI } else { 0. };
+            plate().set(b, &along_track(b, d, line(d), 0., turned));
+        }
+    });
 }
 
 #[cfg(test)]

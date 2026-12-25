@@ -867,6 +867,19 @@ fn plan_concourse(c: &Course, st: &Platform, stairs: &[[f64; 2]]) -> Arc<Hall> {
     keep_hall(c, st, hall.above())
 }
 
+/// The slab before the plaza front: from and to along the line and across it,
+/// on the plan of the station, and its top above the rail.
+const PLAZA: [f64; 4] = [-83., 49., 52., 68.];
+const PLAZA_TOP: f64 = -0.64 + 0.19 / 2.;
+/// The same on the scale of the course, with the height of its top.
+pub fn yeongdeungpo_plaza(c: &Course, st: &Platform) -> ([f64; 4], f64) {
+    let [from, to, near, far] = PLAZA;
+    let at = |t: f64| st.d + c.dir * (t - station_offset(c, st));
+    let first = platform_roads(c, st, st.d)[0];
+    let x = |q: f64| first + c.dir * (q - road(0, 0.));
+    ([at(from), at(to), x(near), x(far)], c.frame(st.d).y + PLAZA_TOP)
+}
+
 // OSM 624851882 records the stepped station footprint. The concourse,
 // shop storeys and rooftop plant are visual estimates from the aerial view.
 fn station_building(b: &Batch, st: &Platform, tracks: &[f64], hall: &Hall, stairs: &[[f64; 2]]) {
@@ -952,7 +965,8 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64], hall: &Hall, stair
     box_(Mat::PAINT, -17., 54.3, 6.42, 6., 0.44, 84., 0xe0dfd6);
     box_(Mat::BASE, -17., 52.43, 8.21, 0.36, 2.35, 20., 0x21446a);
     b.face(nameboard(b, 0), at(-17.), x(52.63), 8.21, 13.7, 2.16, dir * HALF, WHITE, 0.);
-    box_(Mat::CEMENT, -17., 60., -0.64, 16., 0.19, 132., 0xb5afa7);
+    let [from, to, near, far] = PLAZA;
+    box_(Mat::CEMENT, (from + to) / 2., (near + far) / 2., -0.64, far - near, 0.19, to - from, 0xb5afa7);
     for [t, end] in [[-140., -1.], [70., 1.]] {
         // Glazed bays behind the station sign, framed by the existing piers.
         box_(Mat::BASE, t + end * 0.13, -17., 13.32, 56., 3.84, 0.31, 0x344e59);

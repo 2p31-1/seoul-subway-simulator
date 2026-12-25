@@ -288,6 +288,8 @@ impl RailWorld {
         let city = Arc::new(city);
         let roofs = Arc::downgrade(&city);
         land.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
+        let covers = Arc::downgrade(&city);
+        land.set_covers(move |x, z| covers.upgrade().map_or(f64::NEG_INFINITY, |city| city.covering(x, z)));
         let (rivers, model) = Rivers::new(c, &data.water);
         let planes = model.draws.iter().take(model.draws.len() - 2).map(|d| d.visible).collect();
         let water = sink.insert(model);

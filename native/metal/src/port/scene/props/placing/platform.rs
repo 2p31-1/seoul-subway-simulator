@@ -11,6 +11,8 @@ mod more;
 mod more_b;
 mod speakers;
 #[cfg(test)]
+mod both_things;
+#[cfg(test)]
 mod both_ways;
 #[cfg(test)]
 pub(crate) mod clear;
@@ -97,7 +99,7 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("Kf", "K120") => Fit { phones: &[45.], bottles: &[45.], baskets: &[-45.], cameras: true, ..none },
         ("Kc" | "Kf", "K121") => Fit { phones: &[18.], baskets: &[33.], ..none },
         ("Kc", "K126") => Fit { phones: &[18.], bottles: &[33.], baskets: &[-33.], ..none },
-        ("Kd", "K210") => Fit { phones: &[-18.], hydrants: &[18.], cameras: true, ..none },
+        ("Kd", "K210") => Fit { phones: &[-18.], hydrants: &[18.], baskets: &[-33.], cameras: true, ..none },
         ("K1", "135") => Fit { phones: &[33.], ..none },
         ("K1", "136") => Fit { baskets: &[-33., 33.], ..none },
         ("K1", "137") => Fit { phones: &[33.], baskets: &[-33.], ..none },
@@ -141,7 +143,7 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
         ("K1", "P153") => Fit { phones: &[-33.], double: true, ..none },
         ("K4", "444") => Fit { phones: &[33.], double: true, cameras: true, ..none },
         ("K4", "447") => Fit { baskets: &[-33.], ..none },
-        ("K4", "448") => Fit { baskets: &[24.], ..none },
+        ("K4", "448") => Fit { bottles: &[-33.], baskets: &[24.], ..none },
         ("K4", "449") => Fit { bottles: &[-33.], baskets: &[33.], cameras: true, ..none },
         ("K4", "450") => Fit { cameras: true, ..none },
         ("K4", "451") => Fit { baskets: &[-24.], cameras: true, ..none },
@@ -707,9 +709,11 @@ impl Drop for Columns<'_> {
     }
 }
 /// Baskets that stand against the outer wall or fence instead of a column:
-/// Hannam (#39948), Cheongnyangni (#35378) and Yangwon (#37850).
+/// Hannam (#39948), Cheongnyangni (#35378), Yangwon (#37850), Jungang on both
+/// of its lines (#42925) and the Gyeongui platform of Seoul Station (#53823).
 pub(super) fn walled(line: &str, stop: &str) -> bool {
-    !bare() && (matches!((line, stop), ("Kc", "K113" | "K117" | "K122") | ("Kf" | "KfG", "K117")) || more_b::walled(line, stop))
+    let here = matches!((line, stop), ("Kc", "K113" | "K117" | "K122") | ("Kf" | "KfG", "K117") | ("K4", "450") | ("Kd", "K252") | ("KcS", "P313"));
+    !bare() && (here || more_b::walled(line, stop))
 }
 /// `wall` is the inner face of the wall and `s` the side it is on.
 pub(crate) fn wall_basket(b: &Batch, stop: &str, d: f64, wall: f64, s: f64, floor: f64) {

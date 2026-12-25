@@ -92,6 +92,30 @@ fn split(rings: &[Vec<Point>]) -> Vec<Vec<Point>> {
     out
 }
 
+impl Cover {
+    /// Top above the terrain. The second layer lies on the yards, below the
+    /// carriageways at 19 cm.
+    pub fn rise(self) -> f64 {
+        match self {
+            Cover::Floor => 0.05,
+            Cover::Plaza => 0.12,
+            _ => 0.1,
+        }
+    }
+}
+/// Whether a point lies inside the outer ring and in none of the holes.
+pub fn within(rings: &[Vec<Point>], [x, z]: Point) -> bool {
+    let inside = |ring: &Vec<Point>| {
+        let edges = (0..ring.len()).map(|i| (ring[i], ring[(i + 1) % ring.len()]));
+        edges.filter(|([a, b], [u, v])| (*b > z) != (*v > z) && x < a + (u - a) * (z - b) / (v - b)).count() % 2 == 1
+    };
+    rings.split_first().is_some_and(|(outer, holes)| inside(outer) && !holes.iter().any(inside))
+}
+/// Nothing covers the mouth of a tunnel or an open cutting.
+pub fn masked(floor: Floor, x: f64, z: f64, ground: f64) -> bool {
+    floor(x, z, 1., 1., 0.) > ground - 0.25
+}
+
 /// Everything of one layer of a tile.
 struct Sheet {
     geometry: Geometry,
@@ -114,8 +138,7 @@ impl Sheet {
             return;
         }
         let [x, z] = [0, 1].map(|k| polygon.iter().map(|p| p[k]).sum::<f64>() / polygon.len() as f64);
-        // Nothing covers the mouth of a tunnel or an open cutting.
-        if floor(x, z, 1., 1., 0.) > land.ground(x, z) - 0.25 {
+        if masked(floor, x, z, land.ground(x, z)) {
             return;
         }
         for p in polygon {
@@ -177,7 +200,7 @@ fn kerb(b: &Batch, ring: &[Point], land: &dyn Land, floor: Floor) {
         let cut = |a: f64, b: f64| js::abs(a - b) < 0.12 && js::abs(a / TILE - js::round(a / TILE)) * TILE < 0.12;
         let length = js::hypot(&[u - x, v - z]);
         let (mx, mz) = ((x + u) / 2., (z + v) / 2.);
-        if length < 0.6 || cut(x, u) || cut(z, v) || b.on_street(mx, mz, 0.1) || floor(mx, mz, 1., 1., 0.) > land.ground(mx, mz) - 0.25 {
+        if length < 0.6 || cut(x, u) || cut(z, v) || b.on_street(mx, mz, 0.1) || masked(floor, mx, mz, land.ground(mx, mz)) {
             continue;
         }
         let count = (length / 8.).ceil();
@@ -192,8 +215,7 @@ fn kerb(b: &Batch, ring: &[Point], land: &dyn Land, floor: Floor) {
 }
 pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, floor: Floor) {
     surfaces(&b.kit);
-    // The second layer lies on the yards, below the carriageways at 19 cm.
-    let mut sheets = [Sheet::new(GROUND, 0.05), Sheet::new(COVER, 0.1), Sheet::new(PAVERS, 0.12)];
+    let mut sheets = [(GROUND, Cover::Floor), (COVER, Cover::Alley), (PAVERS, Cover::Plaza)].map(|(m, cover)| Sheet::new(m, cover.rise()));
     for (cover, shade, rings) in &plot.covers {
         let sheet = &mut sheets[match cover {
             Cover::Floor => 0,

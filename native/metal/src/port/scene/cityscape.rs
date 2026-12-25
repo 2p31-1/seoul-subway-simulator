@@ -149,6 +149,14 @@ impl City {
         }
         top
     }
+    /// The top of what the quarters lay on the terrain at a point, or -∞.
+    pub fn covering(&self, x: f64, z: f64) -> f64 {
+        let ground = self.land.ground(x, z);
+        match self.town.cover(key(x, z), x, z) {
+            Some(rise) if !town::masked(&self.clearance, x, z, ground) => ground + rise,
+            _ => f64::NEG_INFINITY,
+        }
+    }
     /// `onStreet` for a viewer in a cell of the roads. The web lays the 5x5
     /// streets around the viewer before it builds anything here, so the
     /// answer does not depend on which of them have arrived.

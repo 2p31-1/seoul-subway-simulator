@@ -1469,6 +1469,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             if fittings::end_gate(b, &st.stop.code, end, js::sign(end - (a + z) / 2.), [left, right], f) {
                 continue;
             }
+            if fittings::ends_metro::close(b, &st.stop.code, end, js::sign(end - (a + z) / 2.), [left, right], fence, f) {
+                continue;
+            }
             if fittings::ends_light::walled(b, &st.stop.code, end, js::sign(end - (a + z) / 2.), [left, right], f) {
                 continue;
             }

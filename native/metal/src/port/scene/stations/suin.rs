@@ -6,7 +6,7 @@
 //! docs/seoul-suin-platforms.md. Heights, bays and panel sizes are estimated
 //! from people, doors and signs, in metres.
 use super::cross_beam::cross_beam;
-use super::suin_front::{funnel, hall_piers, nonhyeon_front, sorae_front, wolgot_front};
+use super::suin_front::{SORAE_HALF, funnel, hall_piers, nonhyeon_front, sorae_front, sorae_yard, wolgot_front};
 use super::forecourt::{BRICK, Pavement, SETT, SLAB, bollards, covered_walk, gate_board, letters, pave, pylon, street};
 use crate::course::{Course, Platform};
 use crate::geom::{Shade, color};
@@ -501,6 +501,11 @@ pub fn nonhyeon_paving(c: &Course, st: &Platform, s: f64) -> [f64; 4] {
     let reach = 2.36 + SKIRT - siding_at(c, st.d);
     wing_paving(st, if s < 0. { -reach } else { gap_at(c, st.d) + reach }, s)
 }
+/// And before the hall of Soraepogu, whose walls follow the platforms.
+pub fn sorae_paving(c: &Course, st: &Platform, s: f64) -> [f64; 4] {
+    let reach = st.edge + st.width.unwrap_or(5.8) + SKIRT;
+    sorae_yard(st, if s < 0. { -reach } else { gap_at(c, st.d) + reach }, s, SORAE_HALF)
+}
 
 /// How far the walls stand outside the platforms and the outer roads.
 const SKIRT: f64 = 0.12;
@@ -568,7 +573,7 @@ fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Ki
             }
             b.sweep(Mat::BASE, u, v, &[P(x, hall), P(x, -3.1)], wall, 1.6, 3.2);
             if kind == Truss {
-                sorae_front(b, st, labels, x, s, js::min_of([30., st.d - a - 2., z - st.d - 2.]), 5.7);
+                sorae_front(b, st, labels, x, s, js::min_of([SORAE_HALF, st.d - a - 2., z - st.d - 2.]), 5.7);
             } else {
                 nonhyeon_front(b, st, labels, x, s, hall);
                 letters(b, labels.exterior, st.d, x + s * 0.4, 3.1, 1.05, s);

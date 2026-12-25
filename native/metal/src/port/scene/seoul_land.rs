@@ -910,6 +910,7 @@ pub struct SeoulLand {
     junction: HashMap<Cell, Vec<YongsanPoint>>,
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
+    covers: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
 }
 /// Middles of two short pieces that touch no other track in OpenStreetMap and
 /// lie more than 20 m from the nearest one: ways 1162787856 and 990706383.
@@ -958,6 +959,7 @@ impl SeoulLand {
             junction,
             levels: SidetrackLevels::default(),
             roofs: OnceLock::new(),
+            covers: OnceLock::new(),
         })
     }
     /// Let the verges of the track ask this land, for as long as it exists.
@@ -996,6 +998,10 @@ impl SeoulLand {
     /// `roofAt`, known once the city is there.
     pub fn set_roofs(&self, roof: impl Fn(f64, f64) -> f64 + Send + Sync + 'static) {
         let _ = self.roofs.set(Box::new(roof));
+    }
+    /// What `covering` answers, known once the city is there.
+    pub fn set_covers(&self, cover: impl Fn(f64, f64) -> f64 + Send + Sync + 'static) {
+        let _ = self.covers.set(Box::new(cover));
     }
     /// `type(x, z)`.
     /// Direction and surface of a level road on the ground at a point.
@@ -1360,6 +1366,9 @@ impl Land for SeoulLand {
     }
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.pavement(x, z)
+    }
+    fn covering(&self, x: f64, z: f64) -> f64 {
+        self.covers.get().map_or(f64::NEG_INFINITY, |cover| cover(x, z))
     }
     fn tactile(&self, x: f64, z: f64, radius: f64) -> bool {
         super::props::placing::on_strip(&self.roads, x, z, radius)

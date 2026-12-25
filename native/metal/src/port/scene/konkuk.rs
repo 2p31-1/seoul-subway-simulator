@@ -103,17 +103,21 @@ pub fn konkuk_side(b: &Batch, a: f64, z: f64, gap: f64, x: f64, s: f64, f: f64, 
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn konkuk_doors(
-    b: &Batch, positions: &[f64], x: f64, s: f64, f: f64, width: f64, a: f64, z: f64,
-    warning: Option<super::signs::SignKey>, leaves: Option<[&Batch; 2]>,
-) {
-    // Panes tinted brown, dark against the track (Konkuk and Gangbyeon, 2022).
+/// Panes tinted brown, dark against the track (Konkuk and Gangbyeon, 2022).
+pub fn gate_glass(b: &Batch) -> Mat {
     let brown = mat("gate-glass");
     if !b.kit.has(brown) {
         let tint = Material { color: crate::geom::Color::of(0x4a382b), transparent: true, opacity: 0.66, depth_write: false, roughness: 0.12, ..Material::standard() };
         b.kit.set("gate-glass", tint);
     }
+    brown
+}
+#[allow(clippy::too_many_arguments)]
+pub fn konkuk_doors(
+    b: &Batch, positions: &[f64], x: f64, s: f64, f: f64, width: f64, a: f64, z: f64,
+    warning: Option<super::signs::SignKey>, leaves: Option<[&Batch; 2]>,
+) {
+    let brown = gate_glass(b);
     let (ivory, yellow, glass) = (0xe9e9e3, 0xe5ca84, 0xffffff);
     let fixed = |l: f64, r: f64| {
         let n = ((r - l) / 1.29).ceil() as usize;

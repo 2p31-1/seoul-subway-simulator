@@ -1,7 +1,8 @@
-//! The ends of two elevated stations of Line 2 where the screen doors turn the
+//! The ends of three elevated stations of Line 2 where the screen doors turn the
 //! corner and go on across the platform. What is there was seen in
 //! photographs. All sizes are estimates against the screen doors.
 use super::*;
+use crate::scene::konkuk::gate_glass;
 
 /// The walls begin where the screen doors of the edge leave off.
 const START: f64 = 0.3;
@@ -12,7 +13,8 @@ const BLACK: u32 = 0x1e2022;
 
 /// How far before its end a platform is closed at the end `way`. Dangsan at
 /// the end towards the river on both platforms, Daerim at the end towards
-/// Sindorim on the platform of the outer circle.
+/// Sindorim on the platform of the outer circle, and Konkuk University at the
+/// end towards Guui on the same one.
 fn closed(c: &Course, stop: &str, d: f64, way: f64, [left, right]: [f64; 2]) -> Option<f64> {
     if bare() || WEB_LOOK || c.line.code != "K2" || way != c.dir {
         return None;
@@ -23,6 +25,8 @@ fn closed(c: &Course, stop: &str, d: f64, way: f64, [left, right]: [f64; 2]) -> 
         // Before the two cabinets that stand at the end.
         "237" => Some(1.98),
         "233" if own == (c.dir < 0.) => Some(0.12),
+        // Clear of the last post of the outer wall.
+        "212" if own == (c.dir < 0.) => Some(0.35),
         _ => None,
     }
 }
@@ -34,7 +38,11 @@ pub(crate) fn close(b: &Batch, stop: &str, d: f64, way: f64, span: [f64; 2], fen
     let edge = if fence < 0. { right } else { left };
     let end = End { b, at: d - way * back, way, edge, fence, floor };
     placed("metro end", end.at, edge + fence);
-    if stop == "237" { end.gate(right - left) } else { end.room(right - left) }
+    match stop {
+        "237" => end.gate(right - left),
+        "212" => end.low(right - left),
+        _ => end.room(right - left),
+    }
     true
 }
 
@@ -99,6 +107,35 @@ impl End<'_> {
         ends_more::bars(self.b, self.at - self.way * 0.05, [js::min(p, q), js::max(p, q)], self.floor);
     }
 
+    /// Konkuk University (#47636, #47639): the low gates turn the corner. A door
+    /// with a small case beside it comes first, then panes like those along the
+    /// edge. The door of car 10 is next to them on the platform whose trains
+    /// leave this end behind, which tells the end. How far the panes go is out
+    /// of the picture. They are taken to reach the outer wall.
+    fn low(&self, wide: f64) {
+        const IVORY: u32 = 0xe9e9e3;
+        const DOOR: f64 = 1.5;
+        let glass = gate_glass(self.b);
+        let end = wide - 0.16;
+        self.slab(Mat::BASE, [START - 0.1, START], [0., 1.63], 0., 0.1, IVORY);
+        let n = js::max(1., js::ceil((end - DOOR) / 1.3));
+        let mut parts = vec![[START, DOOR]];
+        parts.extend(js::range(0., n).map(|i| [i, i + 1.].map(|j| DOOR + (end - DOOR) * j / n)));
+        for [u, v] in parts {
+            self.slab(Mat::BASE, [u, v], [0., 0.35], 0., 0.09, IVORY);
+            self.slab(glass, [u + 0.06, v - 0.06], [0.35, 1.56], 0.03, 0.03, 0xffffff);
+            self.slab(Mat::BASE, [u, v], [1.56, 1.63], 0., 0.09, IVORY);
+            for part in [[u, u + 0.06], [v - 0.06, v]] {
+                self.slab(Mat::BASE, part, [0.35, 1.56], 0., 0.085, IVORY);
+            }
+        }
+        self.slab(Mat::PAINT, [START + 0.07, START + 0.27], [1.14, 1.5], 0.09, 0.1, 0xeeeeea);
+        self.slab(Mat::RUBBER, [START + 0.11, START + 0.23], [1.32, 1.46], 0.19, 0.004, BLACK);
+        // Two notices on the door, a dark one and a pale one.
+        self.slab(Mat::PAINT, [0.72, 1.28], [1.28, 1.48], 0.062, 0.004, 0x2b2622);
+        self.slab(Mat::PAINT, [0.84, 1.16], [1.06, 1.22], 0.062, 0.004, 0xe4e0d4);
+    }
+
     /// Daerim (#8033, #8034, #8035): a glazed door beside the screen doors,
     /// then the grey wall of a room with a steel door and a window. A red
     /// extinguisher stands in the corner.
@@ -154,7 +191,7 @@ mod tests {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let net = seoul_network(&db);
         let kit = Surfaces::open();
-        for (code, want) in [("237", 2), ("233", 1)] {
+        for (code, want) in [("237", 2), ("233", 1), ("212", 1)] {
             let mut seen: Vec<Vec<[f64; 2]>> = vec![];
             for dir in [1., -1.] {
                 let start = if dir > 0. { 0 } else { db.route("K2").stops.len() - 1 };

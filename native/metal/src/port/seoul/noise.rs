@@ -2,7 +2,7 @@
 use super::{noise_w1, noise_w2, noise_w3, noise_w4, noise_w5};
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::bridges::spans;
 use std::sync::LazyLock;
 
@@ -436,6 +436,9 @@ fn build() -> Vec<(&'static str, Section)> {
         // Gyeongchun Line east of Sinnae, xd6NO3G6Lh8. Heights are scaled from
         // the horizon in the front window, taking the eye 2.8 m above the rail.
         ("pipeRail", section(&[(1.18, 0xb4bcbd, Rails)], 0x9ba4a5, 2., 0., 0.06)),
+        // These two draw their own bars, in `barred_railing.rs` and `cross_railing.rs`.
+        ("barRail", section(&[(1.17, 0x93a59e, Rails)], 0x93a59e, 2., 0., 0.06)),
+        ("crossRail", section(&[(1.12, 0x2c2d2e, Rails)], 0x2c2d2e, 2., 0., 0.06)),
         ("waveRail", section(&[(0.24, 0xdcdcd4, Slab)], 0xdcdcd4, 4., 0., 0.1)),
         ("balustrade", section(&[(0.18, 0xd9d6c9, Slab), (1.02, 0xe3e0d4, Vertical), (1.2, 0xe8e6db, Slab)], 0xd9d6c9, 2.5, 0., 0.06)),
         ("railGlass", section(&[(1.28, 0xe0e2d8, Slab), (2.25, 0xa9b4b3, Glass), (3.35, 0xa9b4b3, Glass)], 0xc3c8c5, 2.5, 0.3, 0.28)),
@@ -459,6 +462,9 @@ fn build() -> Vec<(&'static str, Section)> {
         ("meadowTall", section(&[(1.25, 0x74a878, Vertical), (2.55, 0xa9b3b2, Glass), (3.9, 0xa9b3b2, Glass), (5.6, 0xa6b6a3, Vertical)], 0x7b8a80, 2.5, 0.7, 0.28)),
         ("louverMesh", section(&[(3.7, 0x74777b, Vertical), (4.5, 0x74777b, Mesh)], 0x606367, 2.5, 0., 0.28)),
         ("ribWall", section(&[(2.75, 0x9b958a, Vertical), (3.3, 0x9b958a, Vertical)], 0x86817a, 2., 0.28, 0.28)),
+        // The same ribs on a retaining wall beyond the siding between Cheongnyangni and
+        // Hoegi (xd6NO3G6Lh8 3156, 3174 s). Height and distance are judged by eye.
+        ("cutRib", Section { setback: 7.6, ..section(&[(3.9, 0xa8a194, Slab), (5.9, 0x9b958a, Vertical)], 0x86817a, 2., 0., 0.28) }),
         ("ribBeige", section(&[(2.8, 0xcabba3, Vertical), (3.3, 0xcabba3, Vertical)], 0x8d857a, 2., 0.28, 0.28)),
         // Sindorim towards Daebang, left side (vVKWyFbRGKY 3300-3610 s): blue
         // sheets under pale ones, a coped concrete wall, a low green fence with a
@@ -503,9 +509,9 @@ pub fn centre(c: &Course, p: &Platform) -> f64 {
 // Work in station pairs on the actual directional path: K2 rotates at the
 // chosen departure, and the two tracks don't have identical chainages.
 pub fn noise_runs(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseRun> {
-    c.memo.get(|| Cache(find(c, legacy))).0.clone()
+    c.memo.get(|| Cache(find(c, legacy, !WEB_LOOK))).0.clone()
 }
-fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseRun> {
+pub(super) fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run], corrected: bool) -> Vec<NoiseRun> {
     let key = c.line.code.as_str();
     let mut rows: Vec<&NoiseRow> =
         noise_w1::ROWS.iter().chain(noise_w2::ROWS).chain(noise_w3::ROWS).chain(noise_w4::ROWS).chain(noise_w5::RIVERSIDE).chain(noise_w5::APPROACH).chain(noise_w5::VIADUCT).chain(noise_w5::STATIONS).chain(&*noise_w5::SHARED).filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG" || r.0 == "Kc" && matches!(key, "KcS" | "KcN")).collect();
@@ -529,6 +535,9 @@ fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseR
             let mut runs: Vec<Run> = rows.iter().filter(|r| r.1 == from && r.2 == to).map(|r| (r.3, r.4, r.5, r.6)).collect();
             if recorded {
                 runs.extend(legacy(from, to));
+            }
+            if corrected {
+                runs = super::noise_again::again(key, from, to, runs);
             }
             for (start, end, side, style) in runs {
                 let (x, y) = (centre(c, a), centre(c, b));

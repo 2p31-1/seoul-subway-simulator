@@ -28,6 +28,7 @@ pub mod line1_profile;
 pub mod namtaeryeong_twist;
 pub mod network;
 pub mod noise;
+mod noise_again;
 pub mod noise_metro;
 pub mod noise_w1;
 pub mod noise_w2;

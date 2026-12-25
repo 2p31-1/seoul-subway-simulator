@@ -85,6 +85,11 @@ pub trait Land: Surface {
     fn paving(&self, _x: f64, _z: f64) -> f64 {
         f64::NEG_INFINITY
     }
+    /// The top of the yards, lawns and squares laid on the terrain of a
+    /// quarter, -∞ where there are none and before the city is there.
+    fn covering(&self, _x: f64, _z: f64) -> f64 {
+        f64::NEG_INFINITY
+    }
     /// Whether something of this radius reaches the tactile strip of a street.
     fn tactile(&self, _x: f64, _z: f64, _radius: f64) -> bool {
         false

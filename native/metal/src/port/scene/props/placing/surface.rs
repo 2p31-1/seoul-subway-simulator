@@ -163,7 +163,9 @@ pub(super) fn walk_lid(b: &Batch, walk: &Side<'_>, paving: f64) {
         put(t, if chance(seed, 12, 0.7) { Street::LidTelecom } else { Street::LidValve });
     }
     let r = along(seed / 97);
-    if ROUND.contains(&here.station) && chance(seed, 24, long / ROUND_APART) && !(first && js::abs(r - t) < BOTH) && free(r) {
+    // A long pavement can lead away from the station.
+    let near = |t: f64| site((walk.at)(t, q, 0.)).is_some_and(|s| ROUND.contains(&s.station));
+    if ROUND.contains(&here.station) && near(r) && chance(seed, 24, long / ROUND_APART) && !(first && js::abs(r - t) < BOTH) && free(r) {
         put(r, Street::LidSewer);
     }
 }

@@ -14,7 +14,7 @@ use super::forecourt::{
     FOOT, Look, Square,
     Thing::{Banded, Metro, Rack},
 };
-use super::{Batch, Lod, Vector3, askew, chance, sway};
+use super::{Batch, Lod, Vector3, askew, chance, share, sway};
 use crate::geom::Matrix4;
 use crate::js;
 use std::sync::Arc;
@@ -407,18 +407,45 @@ impl Extra {
             Bollard => [0.11, 0.11],
         }
     }
-    fn mesh(self, lod: Lod) -> Arc<Made> {
+    /// How many forms it has. Lamps, posts and clipped hedges are alike.
+    fn forms(self) -> u32 {
+        match self {
+            Bed(_) | Cart => 3,
+            Parasol | Rainbow => 4,
+            _ => 1,
+        }
+    }
+    /// The form of the one at this place.
+    fn form(self, seed: u32) -> u32 {
+        (share(seed, FORM) * f64::from(self.forms())) as u32
+    }
+    /// How far it is turned from its row. Beds and hedges look the same from
+    /// both sides but for their leaves.
+    fn turn(self, seed: u32) -> f64 {
+        match self {
+            Hedge(_) | Bed(_) => half_turn(seed),
+            Cone => f64::from(seed % 8) * js::PI / 4.,
+            Stall | Parasol | Rainbow => sway(seed, 52, 0.06),
+            Cart => sway(seed, 52, 0.04),
+            _ => 0.,
+        }
+    }
+    /// `form` counts up to `forms`.
+    fn mesh(self, lod: Lod, form: u32) -> Arc<Made> {
         match self {
             Cycles(_) => mesh(Street::Cycle, lod),
             Hedge(_) => mesh_of("clipped hedge", lod, |f, near| shrubs(f, near, 0., 0.36, 0.72)),
-            Bed(_) => mesh_of("kerbed bed", lod, bed),
+            Bed(_) => mesh_of(&format!("kerbed bed {form}"), lod, |f, near| bed(f, near, [0.44, 0.5, 0.57][form as usize])),
             Lamp(tint) => mesh_of(&format!("exit lamp {tint:x}"), lod, |f, near| lamp(f, near, tint)),
             Twin(tint) => mesh_of(&format!("exit twin lamp {tint:x}"), lod, |f, near| twin(f, near, tint)),
             Grit => mesh_of("grit bin", lod, grit),
             Ball => mesh_of("stone ball", lod, ball),
-            Stall => mesh_of("parasol", lod, |f, near| parasol(f, near, &[0x3a5fb4])),
-            Parasol => mesh_of("pale parasol", lod, |f, near| parasol(f, near, &[0xdf8f9a, 0x8cc9b4, 0xe6dc8e, 0xe4e6df])),
-            Cart => mesh_of("closed cart", lod, cart),
+            Stall => mesh_of("parasol", lod, |f, near| parasol(f, near, &[0x3a5fb4], 0)),
+            Parasol => {
+                let cloth = [0xdf8f9a, 0x8cc9b4, 0xe6dc8e, 0xe4e6df];
+                mesh_of(&format!("pale parasol {form}"), lod, |f, near| parasol(f, near, &cloth, form as usize))
+            }
+            Cart => mesh_of(&format!("closed cart {form}"), lod, |f, near| cart(f, near, form as usize)),
             Bins => mesh_of("pair of round bins", lod, bins),
             Bollard => mesh(Street::BollardRubber, lod),
             Leaf => mesh_of("exit lamp with a broad head", lod, leaf),
@@ -428,22 +455,38 @@ impl Extra {
             Wedge => mesh_of("slab against cars", lod, wedge),
             Tub => mesh_of("blue tub", lod, tub),
             Bell => mesh_of("hooded exit lamp", lod, bell),
-            Rainbow => mesh_of("bright parasol", lod, |f, near| parasol(f, near, &[0x2f5fc0, 0xc9342f, 0x2f9a4a, 0xb9cf3a])),
+            Rainbow => {
+                let cloth = [0x2f5fc0, 0xc9342f, 0x2f9a4a, 0xb9cf3a];
+                mesh_of(&format!("bright parasol {form}"), lod, |f, near| parasol(f, near, &cloth, form as usize))
+            }
             Stub => mesh_of("worn yellow post", lod, stub),
         }
     }
     /// Draws one part. The cycles have a function of their own.
-    pub(super) fn draw(self, b: &Batch, p: Vector3, yaw: f64, lod: Lod) {
-        let made = self.mesh(lod);
+    pub(super) fn draw(self, b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod) {
+        let made = self.mesh(lod, self.form(seed));
+        let yaw = yaw + self.turn(seed);
         match self {
             Lamp(_) | Twin(_) | Leaf | Arm | Lantern | Bell => made.lit(b, p, yaw, GLASS),
             _ => made.put(b, p, yaw),
         }
         // Neither rain nor snow gets under the parasol.
         if let Stall | Parasol | Rainbow = self {
-            mesh_of("stall goods", lod, goods).sheltered(b, p, yaw, 0xffffff);
+            wares(lod, (share(seed, WARES) * 3.) as u32).sheltered(b, p, yaw, 0xffffff);
         }
     }
+}
+/// Salts for the form of a thing and for the crates of a stall. The stalls
+/// and carts that stand in pairs differ with these.
+const FORM: u32 = 60;
+const WARES: u32 = 63;
+/// One in two looks the other way. For what is the same at both ends.
+pub(super) fn half_turn(seed: u32) -> f64 {
+    if chance(seed, 51, 0.5) { js::PI } else { 0. }
+}
+/// The table of a stall, one of three.
+fn wares(lod: Lod, form: u32) -> Arc<Made> {
+    mesh_of(&format!("stall goods {form}"), lod, |f, near| goods(f, near, form as usize))
 }
 /// One place of a row of `n` cycles. `pose` turns it to the back of the row.
 pub(super) fn cycle(b: &Batch, pose: &Matrix4, seed: u32, detail: Option<Lod>, n: u32) {
@@ -452,8 +495,13 @@ pub(super) fn cycle(b: &Batch, pose: &Matrix4, seed: u32, detail: Option<Lod>, n
         return;
     }
     let tint = [0xffffff, 0x8f9db8, 0xb87f78, 0x84898c][(seed >> 3 & 3) as usize];
-    // Without a rail nobody lines them up.
-    model(detail).stained(b, &askew(pose, sway(seed, 48, 0.04), sway(seed, 49, 0.05)), tint);
+    // Without a rail nobody lines them up. One alone has more room before and
+    // behind it, and one in three of those was left the other way round.
+    let (on, aside, back) = if n == 1 { (0.1, 0., chance(seed, 53, 0.35)) } else { (0.04, 0.025, false) };
+    let mut place = *Matrix4::new().make_translation(sway(seed, 56, aside), 0., 0.);
+    place.premultiply(*pose);
+    let turn = sway(seed, 49, 0.05) + if back { js::PI } else { 0. };
+    model(detail).stained(b, &askew(&place, sway(seed, 48, on), turn), tint);
 }
 
 /// One length of 1.5 m that joins the next, `deep` to each side and `high`
@@ -479,14 +527,15 @@ fn shrubs(f: &mut Form, near: bool, y: f64, deep: f64, high: f64) {
         }
     }
 }
-/// Kerbs of 0.35 m, est. (#2565, #3753, #19512).
-fn bed(f: &mut Form, near: bool) {
+/// Kerbs of 0.35 m, est. (#2565, #3753, #19512). Nobody clips the shrubs, which
+/// rise `high` over the soil.
+fn bed(f: &mut Form, near: bool, high: f64) {
     let edge = if near { 0.012 } else { 0. };
     for s in [-1., 1.] {
         f.block(MATTE, 0xa7a39b, [0., 0.175 - FOOT / 2., s * 0.47], [1.5, 0.35 + FOOT, 0.15], edge);
     }
     f.block(MATTE, 0x4d4034, [0., 0.14 - FOOT / 2., 0.], [1.5, 0.28 + FOOT, 0.8], 0.);
-    shrubs(f, near, 0.28, 0.36, 0.5);
+    shrubs(f, near, 0.28, 0.36, high);
 }
 fn post(f: &mut Form, near: bool, tint: u32, top: f64) {
     let side = [(0.075, -FOOT), (0.075, 0.9), (0.048, 0.96), (0.042, top)];
@@ -543,9 +592,9 @@ fn ball(f: &mut Form, near: bool) {
     f.turned(MATTE, 0x8f8c86, [0.; 3], &side, sides);
 }
 /// A parasol 2.3 m across over the table of `goods`, est. (#26951, #28220,
-/// #3733, #2538). Its eight panels take the colours in turn, and nothing is printed
-/// on them.
-fn parasol(f: &mut Form, near: bool, panels: &[u32]) {
+/// #3733, #2538). Its eight panels take the colours in turn from `first`, and
+/// nothing is printed on them.
+fn parasol(f: &mut Form, near: bool, panels: &[u32], first: usize) {
     let pale = 0xc9d3e6;
     let sides = if near { 16 } else { 8 };
     f.turned(GLOSSY, 0xd9dcdb, [0., 0., -0.1], &[(0.02, 0.04), (0.02, 2.5)], if near { 8 } else { 4 });
@@ -560,7 +609,7 @@ fn parasol(f: &mut Form, near: bool, panels: &[u32]) {
                 [s * r, y, c * r - 0.1]
             };
             for i in 0..sides {
-                let tint = panels[i * 8 / sides % panels.len()];
+                let tint = panels[(i * 8 / sides + first) % panels.len()];
                 for rings in [(1.15, 2.14), (0.7, 2.36), (0.05, 2.52), (0., 2.56)].windows(2) {
                     f.quad(MATTE, tint, [at(rings[0], i), at(rings[0], i + 1), at(rings[1], i + 1), at(rings[1], i)]);
                 }
@@ -568,29 +617,32 @@ fn parasol(f: &mut Form, near: bool, panels: &[u32]) {
         },
     );
 }
-/// The table before the pole of the parasol, with crates on and under it.
-fn goods(f: &mut Form, near: bool) {
+/// The table before the pole of the parasol, with crates on and under it. `form`
+/// deals out their colours.
+fn goods(f: &mut Form, near: bool, form: usize) {
     f.block(MATTE, 0x2f57a0, [0., 0.71, 0.54], [1.8, 0.04, 0.72], 0.);
     for (x, z) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
         f.block(METAL, 0x8b9092, [x * 0.84, 0.345 - FOOT / 2., 0.54 + z * 0.3], [0.03, 0.69 + FOOT, 0.03], 0.);
     }
     let crates = [
-        (-0.6, 0.86, 0.54, 0.46, 0.26, 0.4, 0xb8392f),
-        (-0.06, 0.84, 0.56, 0.48, 0.22, 0.42, 0x2f7a4c),
-        (0.56, 0.89, 0.52, 0.5, 0.32, 0.4, 0xdfe4e6),
-        (-0.4, 0.17, 0.54, 0.6, 0.34, 0.5, 0x2f7a4c),
-        (0.44, 0.17, 0.54, 0.56, 0.34, 0.46, 0xb8392f),
+        (-0.6, 0.86, 0.54, 0.46, 0.26, 0.4, 0),
+        (-0.06, 0.84, 0.56, 0.48, 0.22, 0.42, 1),
+        (0.56, 0.89, 0.52, 0.5, 0.32, 0.4, 2),
+        (-0.4, 0.17, 0.54, 0.6, 0.34, 0.5, 1),
+        (0.44, 0.17, 0.54, 0.56, 0.34, 0.46, 0),
     ];
-    for (x, y, z, w, h, d, tint) in crates {
+    for (x, y, z, w, h, d, own) in crates {
+        let tint = [0xb8392f, 0x2f7a4c, 0xdfe4e6][(own + form) % 3];
         f.block(MATTE, tint, [x, y, z], [w, h, d], if near { 0.012 } else { 0. });
     }
 }
 /// 1.4 m wide and 1.55 m high, est. (#24757). Three rows of pale sheets on a
-/// rusty frame.
-fn cart(f: &mut Form, near: bool) {
+/// rusty frame, in an order that `form` turns.
+fn cart(f: &mut Form, near: bool, form: usize) {
     let edge = if near { 0.01 } else { 0. };
     f.block(MATTE, 0x3a3836, [0., 0.83, 0.], [1.34, 1.24, 0.84], 0.);
-    for (y, h, tint) in [(0.42, 0.44, 0xb9b098), (0.83, 0.36, 0xc2c4c0), (1.24, 0.44, 0xa9a496)] {
+    for (i, (y, h)) in [(0.42, 0.44), (0.83, 0.36), (1.24, 0.44)].into_iter().enumerate() {
+        let tint = [0xb9b098, 0xc2c4c0, 0xa9a496][(i + form) % 3];
         f.block(MATTE, tint, [0., y, 0.], [1.4, h, 0.9], edge);
     }
     f.block(MATTE, 0x77736b, [0., 1.5, 0.], [1.5, 0.1, 1.], edge);
@@ -734,9 +786,9 @@ mod tests {
     fn the_goods_of_a_stall_stay_dry() {
         for stall in [Stall, Parasol, Rainbow] {
             let b = batch();
-            stall.draw(&b, Vector3::default(), 0., Lod::Near);
+            stall.draw(&b, Vector3::default(), 0., 7_u32, Lod::Near);
             let draws = b.finish().draws;
-            let goods = mesh_of("stall goods", Lod::Near, goods);
+            let goods = wares(Lod::Near, (share(7_u32, WARES) * 3.) as u32);
             let (mut under, mut over) = (0, 0);
             for d in &draws {
                 let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
@@ -753,6 +805,52 @@ mod tests {
             // All of it stands in the room of the stall, below the cloth.
             let ([low, high], [half, deep]) = (goods.bounds(), stall.half());
             assert!(low[0] >= -half && high[0] <= half && low[2] >= -deep && high[2] <= deep && high[1] < 1.9);
+        }
+    }
+
+    /// Things that people put out differ from one place to the next, and those
+    /// that the city sets out alike do not.
+    #[test]
+    fn only_what_people_put_out_differs() {
+        for thing in [Bed(1), Cart, Parasol, Rainbow] {
+            let mut seen = vec![0_i32; thing.forms() as usize];
+            (0_u32..300).for_each(|i| seen[thing.form(i * 7919) as usize] += 1);
+            assert!(seen.iter().all(|n| *n > 40_i32), "{thing:?} {seen:?}");
+        }
+        for thing in [Lamp(STEEL), Twin(WHITE), Ball, Bollard, Wedge, Leaf, Stub] {
+            assert!((0_u32..300).all(|i| thing.form(i * 7919) == 0_u32 && thing.turn(i * 7919) == 0_f64), "{thing:?}");
+        }
+        // The two stalls and the two carts that stand side by side.
+        for (thing, pair) in [(Rainbow, [12569493_u32, 3251985_u32]), (Cart, [11149036_u32, 12545841_u32])] {
+            assert_ne!(thing.form(pair[0]), thing.form(pair[1]), "{thing:?}");
+        }
+    }
+
+    /// One alone may look the other way, a row does not. None leaves its room
+    /// by more than the gap to the next, and all stay on the ground.
+    #[test]
+    fn cycles_are_left_as_people_leave_them() {
+        for (n, reach) in [(1_u32, [0.36_f64, 1.02_f64]), (5_u32, [0.37_f64, 0.95_f64])] {
+            let (mut stand, mut back) = (0_i32, 0_i32);
+            for i in 0_u32..120 {
+                let b = batch();
+                cycle(&b, &Matrix4::new(), i * 7919, Some(Lod::Mid), n);
+                let draws = b.finish().draws;
+                let Some(first) = draws.first() else { continue };
+                stand += 1_i32;
+                back += i32::from(first.instances[0].matrix().elements[10] < 0_f64);
+                for d in &draws {
+                    let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
+                    for q in d.instances.iter().flat_map(|m| shape.vertices.iter().map(move |v| *v.p().apply_matrix4(m.matrix()))) {
+                        assert!(js::abs(q.x) < reach[0] && js::abs(q.z) < reach[1] && q.y > -0.01_f64, "{n} {:.3} {:.3} {:.3}", q.x, q.y, q.z);
+                    }
+                }
+            }
+            if n == 1_u32 {
+                assert!(stand == 120_i32 && (20_i32..70_i32).contains(&back), "{stand} {back}");
+            } else {
+                assert!((85_i32..120_i32).contains(&stand) && back == 0_i32, "{stand} {back}");
+            }
         }
     }
 
@@ -787,8 +885,8 @@ mod tests {
         for thing in things {
             // Heads of lamps reach out over the people.
             let [half, deep] = if let Lamp(_) | Twin(_) | Leaf | Arm | Lantern | Bell = thing { [0.7; 2] } else { thing.half() };
-            for (lod, most) in [(Lod::Near, 1500), (Lod::Mid, 400)] {
-                let made = thing.mesh(lod);
+            for (lod, most, form) in (0..thing.forms()).flat_map(|k| [(Lod::Near, 1500_usize, k), (Lod::Mid, 400_usize, k)]) {
+                let made = thing.mesh(lod, form);
                 let [low, high] = made.bounds();
                 assert!(low[0] >= -half && high[0] <= half && low[2] >= -deep && high[2] <= deep, "{thing:?} {low:?} {high:?}");
                 assert!(low[1] >= -FOOT - 1e-6 && low[1] <= 0.03 && high[1] < 4.4, "{thing:?} {low:?} {high:?}");

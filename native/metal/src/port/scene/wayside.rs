@@ -6,7 +6,7 @@ use std::sync::{Arc, LazyLock};
 use super::geometry::{Batch, HALF, PI};
 use super::arex_west::susaek_rails;
 use super::guil::{guil_axis, guil_limits};
-use super::guro_junction::guro_beside;
+use super::guro_junction::{guro_beside, guro_bounds, guro_roads};
 use super::guro_yard::guro_layout;
 use super::gyeongin_station::gaebong_at;
 use super::gyeongwon_yard::gyeongwon_extra;
@@ -298,6 +298,51 @@ pub(super) fn drawn_roads(c: &Course, d: f64, from: f64) -> Vec<[f64; 2]> {
     let guil = guil.iter().flat_map(|g| [0., 1., 2., 3.].map(|i| guil_axis(c, g, d, i))).map(|q| [q.x, q.y]);
     let level = |y: f64| (-5. ..7.).contains(&(y - from));
     guro_beside(c, d).into_iter().chain(guil).filter(|q| level(q[1])).collect()
+}
+/// Where these models lay the road of the trains the other way (`reverse`), or the `second`
+/// road of the Gyeongin Line for the same way, and the height of its rails above those of
+/// this one. `gap_at` leads past that road here: the roads part and cross one another, and
+/// around Guil three of them run 8.8 m below the one to Incheon. `None` elsewhere, for this
+/// road itself, and on the shared map, whose gaps are those of the models.
+pub(super) fn laid_road(c: &Course, d: f64, reverse: bool, second: bool) -> Option<[f64; 2]> {
+    let fork = guro_bounds(c).filter(|_| !c.line.shared)?;
+    let mut id = fork.player;
+    if reverse {
+        id = match id {
+            0. => 2.,
+            1. => 3.,
+            2. => 0.,
+            3. => 1.,
+            // The model ends with road 0 beside the shuttle to Yeongdeungpo.
+            4. if (d - fork.start) * c.dir > 1000. => 0.,
+            4. => 8.,
+            5. => 7.,
+            7. => 5.,
+            8. => 4.,
+            9. => 10.,
+            10. => 9.,
+            _ => return None,
+        };
+    }
+    if second {
+        id = match id {
+            1. => 5.,
+            3. => 7.,
+            5. => 1.,
+            7. => 3.,
+            _ => return None,
+        };
+    }
+    if id == fork.player {
+        return None;
+    }
+    if let Some(guil) = guil_limits(c).filter(|g| d > g.a && d < g.b) {
+        // Its roads from the one to Incheon on.
+        let i = [3., 7., 5., 1.].iter().position(|r| *r == id)?;
+        let q = guil_axis(c, &guil, d, i as f64);
+        return Some([q.x, q.y]);
+    }
+    guro_roads(c, d).into_iter().find(|r| r.0 == id).map(|r| r.1)
 }
 /// The height of the road that a post at `x` stands beside, where the models of the fork
 /// and of Guil draw one within reach of the post and closer than this road. The rails there

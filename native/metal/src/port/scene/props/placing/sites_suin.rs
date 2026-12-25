@@ -37,7 +37,7 @@ pub(super) static SQUARES: &[Square] = &[
         station: "달월",
         exit: "2",
         spots: &[
-            (Rack(2), 20.5, 11.25, Look::Left),
+            (Rack(2), 19.4, 11.25, Look::Left),
             (Trough, -2.4, 12., Look::Left),
             (Trough, -2.4, 14.2, Look::Left),
         ],
@@ -61,9 +61,9 @@ pub(super) static SQUARES: &[Square] = &[
         station: "남동인더스파크",
         exit: "1",
         spots: &[
-            (Rack(3), 22., 0., Look::Out),
-            (Metro(Extra::Lamp(STEEL)), -6.3, 1., Look::Out),
-            (Metro(Extra::Lamp(STEEL)), 9., 1., Look::Out),
+            (Rack(3), 22., 1.6, Look::Out),
+            (Metro(Extra::Lamp(STEEL)), -6.3, 2.2, Look::Out),
+            (Metro(Extra::Lamp(STEEL)), 9., 2.2, Look::Out),
         ],
     },
     // The same on the left, and a booth right of the door (#25257, #34422).
@@ -72,7 +72,7 @@ pub(super) static SQUARES: &[Square] = &[
         exit: "2",
         spots: &[
             (Rack(3), -20., 2.5, Look::Out),
-            (Cabin, 6.6, 1., Look::Out),
+            (Cabin, 6.6, 2.2, Look::Out),
             (Metro(Extra::Lamp(STEEL)), 3.4, 3., Look::Out),
         ],
     },
@@ -87,7 +87,7 @@ pub(super) static DOORS: &[Door] = &[
         station: "고잔",
         at: [-13664.96, 27667.45],
         yaw: 3.076,
-        spots: &[(Hood(3), 11., 18., Look::Left), (Cabin, -5.2, -1.4, Look::Out)],
+        spots: &[(Hood(3), 11., 18., Look::Left), (Cabin, -7.3, 0.2, Look::Out)],
     },
     // Exit 2. The long roof at the edge of the square (#25551, #46475).
     Door {

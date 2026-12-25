@@ -29,6 +29,8 @@ enum Rail {
     Glass,
     /// The bars stand back from the edge, which is open.
     Back,
+    /// Nothing at all.
+    Open,
 }
 /// How the screens end.
 struct Shut {
@@ -56,6 +58,11 @@ struct Shut {
 /// about a metre behind it. Hanyang University at Ansan (#42217): the screens
 /// for the trains of six cars end in the pier without a door in sight, and the
 /// railing goes on along the edge. The other ends are taken to be alike.
+///
+/// Dobong (#29510, #26749), Banghak (#29512) and platform 7 of Guro (#30591): the
+/// panes go on to the pier without a door, and the railing begins right behind
+/// it. At Eungbong (#26740) the edge beyond the pier is open. None shows which
+/// end it is, and the other ends and platforms are taken to be alike.
 fn closing(c: &Course, st: &Platform) -> Option<Shut> {
     let long = match (&*c.line.code, &*st.stop.code) {
         _ if bare() => return None,
@@ -69,6 +76,8 @@ fn closing(c: &Course, st: &Platform) -> Option<Shut> {
     }
     let (rail, door) = match (&*c.line.code, &*st.stop.code) {
         ("K1" | "K1S" | "K1D", "138" | "P149") | ("Kc", "K112") | ("K4", "443") => (Rail::Bars, DOOR),
+        ("K1" | "K1S" | "K1D", "114" | "115" | "141") => (Rail::Bars, 0.),
+        ("Kc", "K115") => (Rail::Open, 0.),
         ("Kf" | "KfG", "P122" | "P128" | "P129" | "P131" | "P134" | "P139") => (Rail::Bars, DOOR),
         ("Kd", "K251") => (Rail::Bars, 0.),
         ("K4", "447") => (Rail::Back, DOOR),
@@ -174,7 +183,7 @@ fn close(b: &Batch, st: &Platform, &Shut { rail, panes, door }: &Shut, [edge, s]
     b.box_(Mat::BASE, at(door + PIER / 2.), x, f + HIGH / 2., 0.26, HIGH, PIER, 0xa3a8ab);
     let from = door + PIER;
     // A pale case high on the outer face of the pier, kept off the edge.
-    if &*st.stop.code != "138" {
+    if !matches!(&*st.stop.code, "138" | "114" | "115" | "141" | "K115") {
         let (wide, high, y) = if rail == Rail::Glass { (0.32, 0.6, 1.75) } else { (0.24, 0.75, 1.95) };
         let q = edge + s * (0.06 + wide / 2.);
         b.box_(Mat::PAINT, at(from + 0.07), q, f + y, wide, high, 0.14, 0xdcd8c8);
@@ -183,6 +192,9 @@ fn close(b: &Batch, st: &Platform, &Shut { rail, panes, door }: &Shut, [edge, s]
                 b.box_(Mat::PAINT, at(from + 0.143), q, f + y - 0.22 + 0.11 * f64::from(i), wide - 0.04, 0.03, 0.008, 0xbdb9a9);
             }
         }
+    }
+    if rail == Rail::Open {
+        return;
     }
     // Panels of about 2 m as far as the bars across the end of the platform.
     let start = at(from + 0.2);
@@ -414,6 +426,7 @@ pub(crate) fn room_bottle(b: &Batch, stop: &str, d: f64, x: f64, floor: f64) {
 mod tests {
     use super::*;
     use crate::material::Surfaces;
+    use crate::scene::lane_station::on_map;
     use crate::seoul::network::{Database, departure};
     use std::sync::Arc;
 
@@ -433,15 +446,19 @@ mod tests {
         let others = [("K1", "138"), ("K1S", "138"), ("Kc", "K112"), ("K4", "452"), ("K1S", "P149"), ("K4", "443"), ("K1S", "P165")];
         let ansan = [("K4", "447"), ("Kd", "K251")];
         let gyeonggang = ["K412", "K413", "K416", "K417"].map(|code| ("Kh", code));
-        for (line, code) in others.into_iter().chain(gyeongchun).chain(gyeonggang).chain(ansan) {
+        let plain = [("K1", "114"), ("K1", "115"), ("K1", "141"), ("Kc", "K115")];
+        for (line, code) in others.into_iter().chain(gyeongchun).chain(gyeonggang).chain(ansan).chain(plain) {
             for dir in [1., -1.] {
                 let c = course(&db, line, dir);
                 let st = c.stations.iter().find(|st| &*st.stop.code == code).unwrap();
+                // Trains of both directions can see the model of one of them.
+                let stand = on_map(&c, st).filter(|s| s.home.course.line.code == c.line.code);
+                let (c, st) = stand.as_ref().map_or((&c, st), |s| (&s.home.course, &s.st));
                 let edge = st.side * st.edge;
                 let platform = if st.side > 0. { [edge, edge + 6.] } else { [edge - 6., edge] };
                 let ends = [st.d - st.half, st.d + st.half];
                 let floor = c.line.train.floor - 0.026;
-                let b = Batch::new(&c, &kit, "platform");
+                let b = Batch::new(c, &kit, "platform");
                 PLACED.with_borrow_mut(Vec::clear);
                 // The far edge is on the loop. It has no button.
                 let far = edge + st.side * 6.;
@@ -452,7 +469,7 @@ mod tests {
                 }
                 let want = if code == "P165" { 1 } else { 2 };
                 assert_eq!(PLACED.with_borrow(Vec::len), want, "{line} {dir} {code}");
-                if let Some([from, to]) = span(&c, st) {
+                if let Some([from, to]) = span(c, st) {
                     let last = (0..c.line.train.count as usize).map(|i| c.car(st.d, i as f64));
                     let reach = c.length_of_car / 2.;
                     assert!(last.clone().all(|d| d - reach > from && d + reach < to), "{line} {dir} {code}");

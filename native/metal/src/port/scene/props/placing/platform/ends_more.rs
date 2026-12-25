@@ -8,13 +8,48 @@ const BAR: u32 = 0xb4b9bb;
 
 /// Called for both ends of every platform, `way` from the platform to its end.
 pub(super) fn dress(b: &Batch, stop: &str, d: f64, way: f64, span: [f64; 2], floor: f64) {
-    if bare() || WEB_LOOK || way != b.course.dir {
+    if bare() || WEB_LOOK {
         return;
     }
+    let c = &b.course;
+    let last = way == c.dir;
     match stop {
-        "159" => striped(b, d, way, span, floor),
-        "P166" => housed(b, d, way, span, floor),
+        "159" if last => striped(b, d, way, span, floor),
+        "P166" if last => housed(b, d, way, span, floor),
+        "102" if !last && c.line.code.starts_with("K1") => warned(b, stop, d, way, span, floor),
+        // Only the platform of the inner circle, whose trains come in there.
+        "232" | "233" if !last && c.line.code == "K2" && own(c, d, span) == (c.dir > 0.) => warned(b, stop, d, way, span, floor),
         _ => (),
+    }
+}
+/// Whether a platform is that of the trains of the course.
+fn own(c: &Course, d: f64, [left, right]: [f64; 2]) -> bool {
+    let middle = (left + right) / 2.;
+    js::abs(middle) < js::abs(middle - gap_at(c, d))
+}
+
+/// A white plate that tells people to stay out, beside the edge of the tracks.
+/// Bosan (#19542) has one on both platforms at the end towards Dongducheon, on
+/// the wall under the roof, which is a railing here. Guro Digital Complex
+/// (#54466) and Daerim (#8014, #54453) have it on the tiles below the window at
+/// the end where the trains of the inner circle come in. Daerim has a small
+/// notice beside it, here without its words. The sizes are estimates.
+fn warned(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) {
+    let gap = gap_at(&b.course, d);
+    let main = |x: f64| js::min(js::abs(x), js::abs(x - gap));
+    let (edge, s) = if main(left) < main(right) { (left, 1.) } else { (right, -1.) };
+    // On the railing, or on the tiles below the sill.
+    let (wide, y) = if stop == "102" { (0.66, 0.86) } else { (0.6, 0.76) };
+    let x = edge + s * (FREE + wide / 2.);
+    placed("danger", d, x);
+    no_entry(b, d - way * 0.05, way, x, floor + y, wide);
+    if stop == "233" {
+        let x = x + s * (wide / 2. + 0.22);
+        b.box_(Mat::PAINT, d - way * 0.05, x, floor + y + 0.04, 0.3, 0.38, 0.01, 0xe6dcb8);
+        b.box_(Mat::PAINT, d - way * 0.057, x, floor + y + 0.13, 0.16, 0.12, 0.004, 0x6f86a8);
+        for j in [0., 1., 2.] {
+            b.box_(Mat::PAINT, d - way * 0.057, x, floor + y - 0.1 + 0.05 * j, 0.22, 0.014, 0.004, 0x6b6250);
+        }
     }
 }
 
@@ -33,7 +68,9 @@ struct Flight {
 /// ends apart: Cheonmasan (#52804), Samdong (#60793, #8594, #8595), Gonjiam
 /// (#60842), Icheon (#60888), Sejongdaewangneung (#60966) and Yeoju (#61001).
 /// Places across the platform are estimates from the same pictures.
-static FLIGHTS: [Flight; 9] = [
+/// Gangbyeon (#8031, #54515), Jamsillaru (#54495) and Daerim (#54453) have such steps
+/// too, but the deck ends 2.7 m from the track here and its wall stands there.
+static FLIGHTS: [Flight; 8] = [
     Flight { stop: "159", last: true, only: None, at: 0.5 },
     Flight { stop: "P129", last: true, only: Some(false), at: 0.5 },
     Flight { stop: "K412", last: false, only: None, at: 0. },
@@ -42,8 +79,6 @@ static FLIGHTS: [Flight; 9] = [
     Flight { stop: "K417", last: false, only: Some(false), at: 0.5 },
     Flight { stop: "K419", last: false, only: Some(false), at: 0.5 },
     Flight { stop: "K420", last: false, only: None, at: 0.3 },
-    // Gangbyeon (#8031), from the other platform.
-    Flight { stop: "214", last: true, only: Some(true), at: 0. },
 ];
 /// The middle of the steps at the end `way` from a platform, if it has any.
 pub(super) fn flight(c: &Course, stop: &str, d: f64, way: f64, [left, right]: [f64; 2]) -> Option<f64> {
@@ -201,8 +236,9 @@ mod tests {
         let sites =
             [("K1", "159", "stripes"), ("K1S", "P166", "hut"), ("K1S", "P149", "danger"), ("K4", "443", "danger"), ("Kf", "P129", "steps")];
         let sites = sites.into_iter().chain([("Ki", "S12", "leaves")]);
-        let flights = ["K412", "K415", "K417", "K419", "K420"].map(|code| ("Kh", code, "steps")).into_iter().chain([("K2", "214", "steps")]);
-        for (line, code, name) in sites.chain(flights) {
+        let flights = ["K412", "K415", "K417", "K419", "K420"].map(|code| ("Kh", code, "steps"));
+        let plates = [("K1", "102", "danger"), ("K2", "232", "danger"), ("K2", "233", "danger")];
+        for (line, code, name) in sites.chain(flights).chain(plates) {
             let mut seen: Vec<Vec<[f64; 2]>> = vec![];
             for dir in [1., -1.] {
                 let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
@@ -220,6 +256,9 @@ mod tests {
                 };
                 let list: Vec<_> = model.things.iter().filter(|p| p.0 == name).collect();
                 assert!(!list.is_empty(), "{line} {dir:+} {code} has no {name}");
+                if name == "danger" && !matches!(code, "P149" | "443") {
+                    assert_eq!(list.len(), if line == "K2" { 1 } else { 2 }, "{line} {dir:+} {code}");
+                }
                 seen.push(list.iter().map(|p| ground(p.1, p.2)).collect());
                 // Again by themselves, each measured from both tracks.
                 let floor = c.line.train.floor - 0.026;
@@ -227,7 +266,7 @@ mod tests {
                     let b = Batch::new(c, &kit, "platform end");
                     for way in [1., -1.] {
                         let d = st.d + way * st.half;
-                        if name == "danger" {
+                        if name == "danger" && matches!(code, "P149" | "443") {
                             let mid = (left + right) / 2.;
                             for edge in [left, right] {
                                 danger(&b, d, way, mid + js::sign(edge - mid) * 1.8, edge, floor);
@@ -261,7 +300,7 @@ mod tests {
                 }
             }
             // The two tracks beside a wide island are surveyed apart (`clear::SLACK`).
-            let slack = if name == "leaves" { 3.5 } else { 0.6 };
+            let slack = if name == "leaves" || line == "K2" || code == "102" { 3.5 } else { 0.6 };
             for (one, two) in [(0, 1), (1, 0)] {
                 for p in &seen[one] {
                     let off = seen[two].iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, js::min);

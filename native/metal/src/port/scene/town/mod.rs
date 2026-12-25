@@ -15,7 +15,7 @@ use super::materials::LightMode;
 use super::seoul_facades::{SeoulBlock, SeoulBlocks};
 use crate::seoul::city::unzip;
 pub use data::{Block, Kind, Plot, Source};
-pub use ground::SURFACES;
+pub use ground::{SURFACES, masked};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -82,6 +82,12 @@ impl Town {
         };
         let block = slot.get_or_init(read).clone()?;
         Some(Tile { block, n: place(k) })
+    }
+    /// How far the highest cover at a point of a tile lies above the terrain.
+    pub fn cover(&self, k: Key, x: f64, z: f64) -> Option<f64> {
+        let plot = self.plot(k)?;
+        let laid = plot.covers.iter().filter(|(_, _, rings)| ground::within(rings, [x, z]));
+        laid.map(|(cover, ..)| cover.rise()).max_by(f64::total_cmp)
     }
     #[cfg(test)]
     fn files(&self) -> impl Iterator<Item = Key> {

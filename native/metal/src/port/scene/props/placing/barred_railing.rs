@@ -1,44 +1,42 @@
-//! The railing on one side of the viaduct before Pyeongnae Hopyeong, on the outer
-//! side of the track to Seoul: two tubes over a row of upright bars, grey green,
-//! after the film xd6NO3G6Lh8 at 2103-2118 s, best at 2109 and 2112 s. The other side
-//! has the three tubes of the rest of the line. All sizes and the far end are
-//! estimates from those frames.
+//! The railing of the Gyeongchun viaducts between Sinnae and the one before Pyeongnae
+//! Hopyeong: two tubes over a row of upright bars, grey green, on both sides, after the
+//! film xd6NO3G6Lh8 at 2109-2118, 2145, 2208, 2220, 2250-2256, 2283-2289, 2412-2424, 2460,
+//! 2505 and 2664-2676 s. Farther out the line has three tubes. All sizes and the far
+//! end are estimates from those frames.
 use super::super::form::{Form, GLOSSY, Made};
-use super::pale_kerb::right;
+use super::railing_parts::{POSTS, THIN, steps, tube, within};
 use super::track::along_track;
 use super::*;
 use crate::course::Course;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::geometry::{P, Sweep};
+use crate::scene::geometry::Sweep;
 use crate::scene::turnout::Axis;
 use std::sync::{Arc, LazyLock};
 
 const GREEN: u32 = 0x93a59e;
 /// From the outermost track, over the kerb of these decks.
 const LINE: f64 = 2.64;
-const KERB: f64 = 0.1;
-/// Height above the rail and radius of the tubes.
+/// Height above the rail and radius of the tubes. The last carries the feet of the bars.
 const TUBES: [[f64; 2]; 3] = [[1.17, 0.035], [0.97, 0.022], [0.32, 0.015]];
 const PITCH: f64 = 2.;
 const UPRIGHTS: usize = 13;
-/// Metres from Geumgok. The bridge starts within them.
-const STRETCH: [f64; 2] = [2800., 3010.];
+/// It ends this many metres past Geumgok.
+const END: f64 = 3010.;
 
-/// The two ends of the stretch in the course.
+/// Both ends in the course.
 fn ends(c: &Course) -> Option<[f64; 2]> {
-    let st = c.stations.iter().find(|s| matches!(&*c.line.code, "Kf" | "KfG") && s.stop.name == "금곡")?;
-    let [p, q] = STRETCH.map(|m| st.d + c.dir * m);
+    let at = |name: &str| c.stations.iter().find(|s| matches!(&*c.line.code, "Kf" | "KfG") && s.stop.name == name).map(|s| s.d);
+    let (p, q) = (at("신내")?, at("금곡")? + c.dir * END);
     Some([js::min(p, q), js::max(p, q)])
 }
-fn seen(c: &Course, d: f64, side: f64) -> bool {
-    right(c, d, side) && ends(c).is_some_and(|[a, z]| a < d && d < z)
+pub(super) fn seen(c: &Course, d: f64) -> bool {
+    ends(c).is_some_and(|[a, z]| a < d && d < z)
 }
-/// One bay: a post at its end and the bars up to the next. X runs along the track, p
-/// is on the line of the tubes at the height of the rail.
+/// The bars of one bay. X runs along the track, p is on the line of the tubes at the
+/// height of the rail.
 fn bay() -> Arc<Made> {
     static MADE: LazyLock<Arc<Made>> = LazyLock::new(|| {
         let mut f = Form::default();
-        f.block(GLOSSY, GREEN, [-PITCH / 2., (KERB + 1.16) / 2., 0.], [0.05, 1.16 - KERB, 0.05], 0.);
         for i in 1..UPRIGHTS {
             let x = PITCH * (i as f64 / UPRIGHTS as f64 - 0.5);
             f.rod(GLOSSY, GREEN, [x, 0.32, 0.], [x, 0.97, 0.], 0.011, 4);
@@ -49,43 +47,47 @@ fn bay() -> Arc<Made> {
 }
 
 /// Parts of a bare edge, cut where this railing ends.
-pub(crate) fn barred_parts(c: &Course, [a, z]: [f64; 2], side: f64) -> Vec<[f64; 2]> {
-    if WEB_LOOK { vec![[a, z]] } else { parts(c, [a, z], side) }
+pub(crate) fn barred_parts(c: &Course, edge: [f64; 2]) -> Vec<[f64; 2]> {
+    if WEB_LOOK { vec![edge] } else { parts(c, edge) }
 }
-fn parts(c: &Course, [a, z]: [f64; 2], side: f64) -> Vec<[f64; 2]> {
+pub(super) fn parts(c: &Course, [a, z]: [f64; 2]) -> Vec<[f64; 2]> {
     let mut out = vec![];
     let mut from = a;
-    if right(c, (a + z) / 2., side) {
-        for at in ends(c).into_iter().flatten().filter(|at| a < *at && *at < z) {
-            out.push([from, at]);
-            from = at;
-        }
+    for at in ends(c).into_iter().flatten().filter(|at| a < *at && *at < z) {
+        out.push([from, at]);
+        from = at;
     }
     out.push([from, z]);
     out
 }
 /// The railing over the kerb between `a` and `z`. False where the caller has to draw its own.
 pub(crate) fn barred_railing(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) -> bool {
-    if WEB_LOOK || !seen(&b.course, (a + z) / 2., side) {
+    if WEB_LOOK || !seen(&b.course, (a + z) / 2.) {
         return false;
     }
-    build(b, a, z, side, x0);
+    bars(b, a, z, side, &|d| x0(d) + side * LINE);
     true
 }
-fn build(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
-    let x = side * LINE;
-    for [y, r] in TUBES {
-        let round = [P(x, y - r), P(x - side * r, y), P(x, y + r), P(x + side * r, y), P(x, y - r)];
-        b.sweep_with(Mat::PAINT, a, z, &round, GREEN, 2., 2.5, Sweep { shift: Some(x0), ..Sweep::default() });
-    }
-    // Counted from Seoul, so that trains of both directions pass the same posts.
+/// The same on any line.
+pub(super) fn bars(b: &Batch, a: f64, z: f64, side: f64, line: Axis) {
     let c = &*b.course;
-    let from = if c.dir > 0. { 0. } else { c.length % PITCH };
-    for i in js::range(js::ceil((a - from) / PITCH), js::ceil((z - from) / PITCH)) {
-        let d = from + i * PITCH;
-        let turned = if side * c.layout_sign(d) > 0. { js::PI } else { 0. };
-        bay().set(b, &along_track(b, d, x0(d) + x, 0., turned));
-    }
+    let rail = |b: &Batch, [y, r]: [f64; 2]| {
+        b.sweep_with(Mat::PAINT, a, z, &tube(0., y, side, r), GREEN, 2., 2.5, Sweep { shift: Some(line), ..Sweep::default() });
+    };
+    rail(b, TUBES[0]);
+    rail(b, TUBES[1]);
+    within(b, [a, z], line, POSTS, |b| {
+        for d in steps(c, a, z, PITCH) {
+            b.box_(Mat::PAINT, d, line(d), 0.58, 0.05, 1.16, 0.05, GREEN);
+        }
+    });
+    within(b, [a, z], line, THIN, |b| {
+        rail(b, TUBES[2]);
+        for d in steps(c, a, z, PITCH) {
+            let d = d + PITCH / 2.;
+            bay().set(b, &along_track(b, d, line(d), 0., 0.));
+        }
+    });
 }
 
 #[cfg(test)]
@@ -99,10 +101,10 @@ mod tests {
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
 
-    /// One side of one viaduct has the bars, at the same places for both directions
-    /// and clear of every train.
+    /// Both sides of the viaducts from Sinnae on have the bars, at the same places for
+    /// both directions and clear of every train.
     #[test]
-    fn upright_bars_follow_one_side_before_pyeongnae_hopyeong() {
+    fn upright_bars_from_sinnae_to_pyeongnae_hopyeong() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let kit = Surfaces::open();
         let rows = [1., -1.].map(|dir| {
@@ -111,16 +113,15 @@ mod tests {
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             // Trains back see the scenery of the reference course.
             let c = c.track.lane.as_ref().map_or(c.clone(), |lane| lane.course.clone());
-            let (mut all, mut long) = (vec![], 0.);
+            let (mut all, mut long) = (vec![], [0.; 2]);
             for deck in rail_decks(&c).iter() {
                 for side in [-1., 1.] {
                     let outer = |d: f64| outer_axis(&c, d, side);
-                    let edges = bare_edges(&c, deck.a, deck.z, side).into_iter().flat_map(|e| parts(&c, e, side));
-                    for [a, z] in edges.filter(|[a, z]| seen(&c, (a + z) / 2., side)) {
-                        assert!(right(&c, a, side));
-                        long += z - a;
+                    let edges = bare_edges(&c, deck.a, deck.z, side).into_iter().flat_map(|e| parts(&c, e));
+                    for [a, z] in edges.filter(|[a, z]| seen(&c, (a + z) / 2.)) {
+                        long[usize::from(side > 0.)] += z - a;
                         let b = Batch::new(&c, &kit, "");
-                        build(&b, a, z, side, &outer);
+                        bars(&b, a, z, side, &|d| outer(d) + side * LINE);
                         let draws = b.finish().draws;
                         let bays = draws.iter().filter(|r| matches!(&r.shape, crate::model::Shape::Standard(s) if bay().has(s)));
                         all.extend(bays.flat_map(|r| &r.instances).map(|i| [0, 2].map(|k| f64::from(i.columns[3][k]))));
@@ -132,12 +133,12 @@ mod tests {
                     }
                 }
             }
-            assert!((120. ..=210.).contains(&long), "{dir}: {long} m");
+            assert!(long.iter().all(|m| *m > 1000.), "{dir}: {long:?} m");
             all
         });
         let far = |p: &[f64; 2]| rows[1].iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, f64::min);
         let alone = rows[0].iter().filter(|p| far(p) > 0.5).count();
         println!("{} and {} bays, {alone} without a partner", rows[0].len(), rows[1].len());
-        assert!(rows[0].len() > 55 && alone < 4, "{alone} of {}", rows[0].len());
+        assert!(rows[0].len() > 1000 && alone * 30 < rows[0].len(), "{alone} of {}", rows[0].len());
     }
 }

@@ -35,9 +35,12 @@ fn at(u: f64, v: f64) -> Point {
     [-6656. + 0.531 * t + 0.847 * s, 3456. - 0.847 * t + 0.531 * s]
 }
 fn local(x: f64, z: f64) -> [f64; 2] {
-    let (x, z) = (x + 6656., z - 3456.);
+    // The rounded sines and cosines of `at` stretch the map a little, 0.16 m here.
+    const MAP: f64 = 0.531 * 0.531 + 0.847 * 0.847;
+    const LOT: f64 = 0.191 * 0.191 + 0.9815 * 0.9815;
+    let (x, z) = ((x + 6656.) / MAP, (z - 3456.) / MAP);
     let (t, s) = (0.531 * x - 0.847 * z - 268., 0.847 * x + 0.531 * z + 62.);
-    [0.191 * t - 0.9815 * s, 0.9815 * t + 0.191 * s]
+    [(0.191 * t - 0.9815 * s) / LOT, (0.9815 * t + 0.191 * s) / LOT]
 }
 /// Ground of the car park and its road, where nothing may grow.
 pub(crate) fn yanghwa_ground(x: f64, z: f64) -> bool {
@@ -185,7 +188,7 @@ mod tests {
         for (u, v) in [(0., 0.), (LONG, DEEP), (-10., 30.)] {
             let [x, z] = at(u, v);
             let [p, q] = local(x, z);
-            assert!(js::hypot(&[p - u, q - v]) < 0.3, "{p} {q}");
+            assert!(js::hypot(&[p - u, q - v]) < 0.001, "{p} {q}");
         }
         let [[x, z], [p, q]] = [at(LONG / 2., -6.), at(-10., 10.)];
         assert!(!covered(x, z) && !covered(p, q));

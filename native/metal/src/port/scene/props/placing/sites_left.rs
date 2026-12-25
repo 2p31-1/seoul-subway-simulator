@@ -1,14 +1,17 @@
 //! Stations of lines 1 and 4 on the surface whose squares were still empty.
 //! The number of every exit is read in a photograph, or the station has only
-//! one. What stands there and on which side was seen. The metres are estimates
+//! one, or the text at the row says how it was told. What stands there and on
+//! which side was seen. The metres are estimates
 //! from the photographs, measured against the door.
 use super::forecourt::{Look, Square, Thing};
 use super::sites_l1::Door;
 use super::sites_metro::Extra;
-use Thing::{Metro, Phone, Rack};
+use Thing::{Bowl, Kiosk, Metro, Phone, Rack};
 
 /// Frames of the telephone boxes before Dongam.
 const TEAL: u32 = 0x3f8f97;
+/// The round white pot at Hwaseo.
+const WHITE: u32 = 0xe6e4dd;
 
 pub(super) static SQUARES: &[Square] = &[
     // Single cycles along the trees left of the round roof, and a roof over more
@@ -22,6 +25,9 @@ pub(super) static SQUARES: &[Square] = &[
         exit: "5",
         spots: &[(Metro(Extra::Rainbow), -4.6, 1., Look::Out), (Metro(Extra::Rainbow), -7.3, 0.4, Look::Out)],
     },
+    // A round pot with a small tree between the wide mouth and the narrow one of
+    // exit 6 (#46455).
+    Square { station: "화서", exit: "5", spots: &[(Bowl(WHITE), -2.4, 0.6, Look::Out)] },
 ];
 
 /// Doors that the front of the station draws, or that look another way than the
@@ -41,6 +47,34 @@ pub(super) static DOORS: &[Door] = &[
             (Metro(Extra::Cart), 5.2, 10.4, Look::Left),
             (Metro(Extra::Bed(4)), -5.2, 9., Look::Right),
         ],
+    },
+    // Exit 1. The long row along the wall, left of the door (#24647, #31571).
+    Door { station: "평택지제", at: [8205.25, 60718.94], yaw: -1.4857, spots: &[(Metro(Extra::Cycles(14)), -11., 2.2, Look::Out)] },
+    // Exit 2. A few cycles right of the steps (#19267). The door looks north by
+    // estimate: the platform roofs are on the left in the photograph.
+    Door { station: "독산", at: [-7869.56, 11048.39], yaw: 0.325, spots: &[(Metro(Extra::Cycles(3)), 5.5, 4., Look::Left)] },
+    // Exit 3, at the end of its roof on the map. Cycles between the mouth and
+    // the platforms (#25510).
+    Door { station: "백운", at: [-23897.32, 9115.03], yaw: -0.781, spots: &[(Metro(Extra::Cycles(4)), -6.2, 0.2, Look::Out)] },
+    // Exit 5, at the end of its roof away from the tracks. Cycles at the right
+    // post, a dark booth out on the left (#42050).
+    Door {
+        station: "석계",
+        at: [7759.1, -5303.2],
+        yaw: 1.902,
+        spots: &[(Metro(Extra::Cycles(4)), 4.6, 0., Look::Out), (Kiosk, -4.5, 4., Look::Out)],
+    },
+    // The way in from the square, exit 1 by estimate: the map has no other on
+    // that side of the hall. Cycles at the dark wall on the right (#47142).
+    Door { station: "안양", at: [-4899.84, 18277.16], yaw: 2.149, spots: &[(Metro(Extra::Cycles(6)), 9., 1.8, Look::Out)] },
+    // Exit 7. It looks away from exit 8 by estimate: the department store is on
+    // the right in the photographs. A stall on the side of the shops, a closed
+    // booth on the side of the road (#42506, #42507).
+    Door {
+        station: "수원",
+        at: [2072.74, 33169.74],
+        yaw: 0.55,
+        spots: &[(Metro(Extra::Cart), -3.5, 1.5, Look::Right), (Kiosk, 3.9, 0.6, Look::Out)],
     },
 ];
 

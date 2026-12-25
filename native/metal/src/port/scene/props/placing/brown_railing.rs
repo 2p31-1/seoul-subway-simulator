@@ -4,6 +4,7 @@
 //! 132 and 138 s. The other side has the green net of the tables. All sizes and the
 //! pitch of the posts are estimates from those frames.
 use super::pale_kerb::right;
+use super::railing_parts::{POSTS, within};
 use super::*;
 use crate::course::Course;
 use crate::material::{Mat, WEB_LOOK};
@@ -24,7 +25,7 @@ const PITCH: f64 = 2.5;
 /// Metres from Banwol that hold this viaduct and no other.
 const STRETCH: std::ops::Range<f64> = 600. ..1400.;
 
-fn seen(c: &Course, d: f64, side: f64) -> bool {
+pub(super) fn seen(c: &Course, d: f64, side: f64) -> bool {
     c.line.code == "K4" && right(c, d, side) && c.stations.iter().any(|s| s.stop.code == "447" && STRETCH.contains(&((d - s.d) * c.dir)))
 }
 /// The parapet between `a` and `z`. False where the caller has to draw its own.
@@ -45,10 +46,12 @@ fn build(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
     // Counted from one end, so that trains of both directions pass the same posts.
     let c = &*b.course;
     let from = if c.dir > 0. { 0. } else { c.length % PITCH };
-    for i in js::range(js::ceil((a - from) / PITCH), js::ceil((z - from) / PITCH)) {
-        let d = from + i * PITCH;
-        b.box_(Mat::STEEL, d, x0(d) + x, (FOOT + TUBE) / 2., 0.06, TUBE - FOOT, 0.06, 0x57463c);
-    }
+    within(b, [a, z], &|d| x0(d) + x, POSTS, |b| {
+        for i in js::range(js::ceil((a - from) / PITCH), js::ceil((z - from) / PITCH)) {
+            let d = from + i * PITCH;
+            b.box_(Mat::STEEL, d, x0(d) + x, (FOOT + TUBE) / 2., 0.06, TUBE - FOOT, 0.06, 0x57463c);
+        }
+    });
 }
 
 #[cfg(test)]

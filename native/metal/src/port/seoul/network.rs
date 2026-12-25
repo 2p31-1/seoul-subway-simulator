@@ -124,6 +124,10 @@ static SURFACES: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
 static PLATFORM_NUMBERS: LazyLock<HashMap<String, [Option<u32>; 2]>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/platform-numbers.json")).expect("station platform numbers")
 });
+/// The platform of the trains one way at a station, where the table has it.
+pub fn platform_number(key: &str, code: &str, down: bool) -> Option<u32> {
+    PLATFORM_NUMBERS.get(&format!("{key} {code}"))?[if down { 0 } else { 1 }]
+}
 /// Platforms outside two or more through roads, as at Dongtan.
 fn through_section(section: &str) -> bool {
     let middle = section.strip_prefix("PR").and_then(|s| s.strip_suffix("RP"));

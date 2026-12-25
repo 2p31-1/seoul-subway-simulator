@@ -7,6 +7,7 @@
 //! they lean and where the panes end are estimates from those frames.
 use super::super::form::{Form, GLOSSY, Made};
 use super::pale_kerb::right;
+use super::railing_parts::{POSTS, THIN, steps, tube, within};
 use super::track::along_track;
 use super::*;
 use crate::course::Course;
@@ -35,19 +36,13 @@ const END: f64 = 2200.;
 fn past(c: &Course, code: &str, metres: f64) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d + c.dir * metres)
 }
-fn seen(c: &Course, d: f64) -> bool {
+pub(super) fn seen(c: &Course, d: f64) -> bool {
     let beyond = |code, metres| past(c, code, metres).is_some_and(|at| (d - at) * c.dir > 0.);
     c.line.code == "Kh" && beyond("K417", START) && !beyond("K418", END)
 }
 /// Whether the panes stand at `d`.
 fn glazed(c: &Course, d: f64, side: f64) -> bool {
     right(c, d, side) && past(c, "K417", PANES).is_some_and(|at| (d - at) * c.dir < 0.)
-}
-/// Every `step` metres from `a` to `z`, counted from Seoul, so that trains of
-/// both directions pass the same posts.
-fn steps(c: &Course, a: f64, z: f64, step: f64) -> impl Iterator<Item = f64> {
-    let from = if c.dir > 0. { 0. } else { c.length % step };
-    js::range(js::ceil((a - from) / step), js::ceil((z - from) / step)).map(move |i| from + i * step)
 }
 /// X runs along the track and +Z looks at it. p is on the line of the bars at the
 /// height of the rail.
@@ -83,11 +78,12 @@ fn stretch(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
     let mid = (a + z) / 2.;
     let x = side * LINE;
     let along = || Sweep { shift: Some(x0), ..Sweep::default() };
-    let round = |y: f64, r: f64| [P(x, y - r), P(x - side * r, y), P(x, y + r), P(x + side * r, y), P(x, y - r)];
     let posts = |across: f64, long: f64, top: f64, color: u32| {
-        for d in steps(c, a, z, PITCH) {
-            b.box_(Mat::STEEL, d, x0(d) + x, (KERB + top) / 2., across, top - KERB, long, color);
-        }
+        within(b, [a, z], &|d| x0(d) + x, POSTS, |b| {
+            for d in steps(c, a, z, PITCH) {
+                b.box_(Mat::STEEL, d, x0(d) + x, (KERB + top) / 2., across, top - KERB, long, color);
+            }
+        });
     };
     if glazed(c, mid, side) {
         if !b.kit.has(PANE) {
@@ -96,21 +92,23 @@ fn stretch(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
             b.kit.set("railing-pane", frosted);
         }
         b.sweep_with(PANE, a, z, &[P(x, KERB), P(x, 1.2)], 0xb4bab9, 2.6, 2.5, along());
-        b.sweep_with(Mat::PAINT, a, z, &round(1.21, 0.022), PALE, 2., 2.5, along());
+        b.sweep_with(Mat::PAINT, a, z, &tube(x, 1.21, side, 0.022), PALE, 2., 2.5, along());
         return posts(0.12, 0.18, 1.28, PALE);
     }
-    for [y, r] in BARS {
-        b.sweep_with(Mat::PAINT, a, z, &round(y, r), BLUE, 2., 2.5, along());
-    }
+    let bar = |b: &Batch, [y, r]: [f64; 2]| b.sweep_with(Mat::PAINT, a, z, &tube(x, y, side, r), BLUE, 2., 2.5, along());
+    bar(b, BARS[0]);
+    within(b, [a, z], &|d| x0(d) + x, THIN, |b| BARS[1..].iter().for_each(|p| bar(b, *p)));
     if right(c, mid, side) {
         posts(0.09, 0.16, 1.31, PALE);
     } else {
         posts(0.05, 0.06, 1.28, BLUE);
     }
-    for d in steps(c, a, z, BRACES) {
-        let turned = if side * c.layout_sign(d) > 0. { js::PI } else { 0. };
-        brace().set(b, &along_track(b, d, x0(d) + x, 0., turned));
-    }
+    within(b, [a, z], &|d| x0(d) + x, POSTS, |b| {
+        for d in steps(c, a, z, BRACES) {
+            let turned = if side * c.layout_sign(d) > 0. { js::PI } else { 0. };
+            brace().set(b, &along_track(b, d, x0(d) + x, 0., turned));
+        }
+    });
 }
 
 #[cfg(test)]

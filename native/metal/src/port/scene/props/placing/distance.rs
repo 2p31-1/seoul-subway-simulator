@@ -14,6 +14,7 @@ use crate::scene::rail_signals::places::{korail, rails};
 use crate::scene::rail_signals::plan_head::other_operator;
 use crate::scene::verge::{barriers, scrub};
 use crate::scene::way::outer_axis;
+use crate::scene::wayside::drawn_beside;
 
 /// Middle of the plate above the rail, 0.6 to 0.75 m by the frames of the film.
 pub(crate) const LOW_PLATE: f64 = 0.65;
@@ -61,7 +62,8 @@ fn banked(b: &Batch, d: f64, side: f64) -> bool {
         && !line_beside(c, d, outer(d) + side * LINE)
         && !scrub(c, d, side)
         && !coil_in(c, d - 3., d + 3.)
-        && !rails(c, d).into_iter().any(|axis| js::abs(axis - outer(d) - side * OUT) < ROOM)
+        // The fork south of Guro lays roads of its own beside this one.
+        && !rails(c, d).into_iter().chain(drawn_beside(c, d)).any(|axis| js::abs(axis - outer(d) - side * OUT) < ROOM)
 }
 
 /// A plate of `size` with the picture `sign` on its post at `x`.
@@ -132,6 +134,33 @@ mod tests {
             }
             println!("{line}: {posts} posts, {both} pairs");
             assert!(posts > 0 && both > 0, "{line}");
+        }
+    }
+
+    /// Nor does a post stand in the roads that the fork south of Guro lays itself: the
+    /// shuttle has one 4.8 m to its left just past the platform.
+    #[test]
+    fn posts_keep_off_the_roads_of_the_fork() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        for line in ["K1", "K1S", "K1D", "K1G"] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let st = c.stations.iter().find(|st| st.stop.code == "141").unwrap();
+                let b = Batch::new(&c, &kit, "");
+                let mut beside = 0;
+                for d in js::through(90., 1090., 4.).map(|u| st.d + dir * u) {
+                    let roads = drawn_beside(&c, d);
+                    beside += roads.len();
+                    for x in places(&b, d) {
+                        let gap = roads.iter().map(|axis| js::abs(axis - x)).fold(f64::INFINITY, js::min);
+                        assert!(gap > 2.35 + 0.11, "{line} {dir:+} {:+.0}: {gap}", d - st.d);
+                    }
+                }
+                assert!(beside > 0, "{line} {dir:+}");
+            }
         }
     }
 

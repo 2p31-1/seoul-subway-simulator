@@ -17,9 +17,12 @@ use crate::scene::stations::exit_court::{COURT, court_ground};
 use crate::scene::stations::forecourt::PAVED;
 use crate::scene::stations::gonjiam::gonjiam_paving;
 use crate::scene::stations::sindun::sindun_granite;
-use crate::scene::stations::suin::nonhyeon_paving;
+use crate::scene::stations::station_front::front_paving;
+use crate::scene::stations::suin::{nonhyeon_paving, sorae_paving};
+use crate::scene::stations::suin_hall::namdong_paving;
 use crate::scene::way::gap_at;
 use crate::scene::wayside::cross_section;
+use crate::scene::yeongdeungpo::yeongdeungpo_plaza;
 use Thing::{Bowl, Map, Metro, Rack, Shed, Slab};
 
 /// Cables, refuse, bins and posts, as in `sites`. None of the photographs
@@ -138,20 +141,21 @@ pub(super) static FRONTS: &[Door] = &[
         station: "곡산",
         at: [-15545.32, -8861.06],
         yaw: -1.1537,
-        spots: &[(Rack(2), -8.5, 2.2, Look::Out), (Metro(Extra::Bed(4)), 8., 2.2, Look::Out), (Metro(Extra::Cone), 6.6, 1., Look::Out)],
+        spots: &[(Rack(2), -8.5, 2.2, Look::Out), (Metro(Extra::Bed(4)), 9.9, 2.2, Look::Out), (Metro(Extra::Cone), 8.5, 1., Look::Out)],
     },
     // Exit 2. Cycles on both sides of the steps (#2546).
     Door {
         station: "일산",
         at: [-18420.3, -12936.1],
         yaw: -0.504,
-        spots: &[(Metro(Extra::Cycles(5)), -6.2, 2.5, Look::Out), (Metro(Extra::Cycles(2)), 7.5, 2.5, Look::Out)],
+        spots: &[(Metro(Extra::Cycles(5)), -15.3, 2.5, Look::Out), (Metro(Extra::Cycles(2)), 7.5, 2.5, Look::Out)],
     },
 ];
 
 /// Stations that lay a floor before their doors.
 fn lays(st: &&Platform) -> bool {
-    matches!(&*st.stop.name, "운서" | "경기광주" | "곤지암" | "신둔도예촌" | "이천" | "부발" | "세종대왕릉" | "여주" | "인천논현")
+    let kh = matches!(&*st.stop.name, "경기광주" | "곤지암" | "신둔도예촌" | "이천" | "부발" | "세종대왕릉" | "여주");
+    kh || matches!(&*st.stop.name, "운서" | "인천논현" | "소래포구" | "남동인더스파크" | "고잔" | "영등포")
 }
 /// The level at a place where a station has laid a floor of its own over the
 /// land. Elsewhere, and on other lines, it stays at `land`. The extents are
@@ -170,13 +174,21 @@ pub(super) fn floor(c: &Course, x: f64, z: f64, land: f64) -> f64 {
         if let Some(top) = sindun_granite(c, st, d, q).filter(|_| st.stop.name == "신둔도예촌") {
             return js::max(land, top);
         }
+        let on = |v: f64, a: f64, z: f64| v > js::min(a, z) && v < js::max(a, z);
+        if st.stop.name == "영등포" {
+            let ([a, z, u, v], top) = yeongdeungpo_plaza(c, st);
+            let laid = c.line.code.starts_with("K1") && on(d, a, z) && on(q, u, v);
+            return if laid { js::max(land, top) } else { land };
+        }
         let s = if q < gap_at(c, st.d) / 2. { -1. } else { 1. };
         let paving = match &*st.stop.name {
             "곤지암" => Some(gonjiam_paving(c, st, s)),
             "인천논현" => Some(nonhyeon_paving(c, st, s)),
+            "소래포구" => Some(sorae_paving(c, st, s)),
+            "남동인더스파크" => Some(namdong_paving(c, st, s)),
+            "고잔" => front_paving(c, st, s),
             _ => street_paving(c, st),
         };
-        let on = |v: f64, a: f64, z: f64| v > js::min(a, z) && v < js::max(a, z);
         return if paving.is_some_and(|[a, z, u, v]| on(d, a, z) && on(q, u, v)) { land + PAVED } else { land };
     }
     let p = c.frame(st.d);
@@ -295,6 +307,11 @@ mod tests {
             ("Kh", "이천", [41057.8, 33429.5], 0.),
             ("Kh", "곤지암", [32565.9, 23946.4], PAVED),
             ("Kd", "인천논현", [-22574.6, 18377.], PAVED),
+            ("Kd", "소래포구", [-21634.4, 18328.1], PAVED),
+            ("Kd", "남동인더스파크", [-25012.1, 17596.6], PAVED),
+            ("Kd", "남동인더스파크", [-24982.6, 17549.1], PAVED),
+            ("Kd", "달월", [-20535.3, 20618.5], 0.),
+            ("K4", "고잔", [-13672.3, 27667.2], PAVED),
             ("Kf", "별내", [13129.2, -8548.1], COURT),
         ] {
             for dir in [1., -1.] {
@@ -318,6 +335,23 @@ mod tests {
             let above = floor(&c, 37733.8, 27805.9, 5.) - c.frame(st.d).y;
             assert!(js::abs(above - 4.4) < 0.3, "{dir}: {above}");
             assert_eq!(floor(&c, 37733.8, 27805.9, 500.), 500.);
+        }
+    }
+    /// The cycles of Yeongdeungpo stand on the slab before the front, and the
+    /// street beyond it stays as it is.
+    #[test]
+    fn the_slab_of_yeongdeungpo_is_the_floor_of_the_plaza() {
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { db.route("K1").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "K1", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let st = c.stations.iter().find(|s| s.stop.name == "영등포").unwrap();
+            let y = c.frame(st.d).y;
+            for [x, z] in [[-6285.3, 5529.3], [-6289.8, 5524.7]] {
+                assert!(js::abs(floor(&c, x, z, y - 0.7) - y + 0.545) < 0.001, "{dir}: {x} {z}");
+            }
+            assert_eq!(floor(&c, -6291.5, 5516.3, y - 0.7), y - 0.7);
         }
     }
 }

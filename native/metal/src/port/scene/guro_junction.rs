@@ -478,6 +478,10 @@ fn on_shared_map(c: &Course, id: f64, t: f64) -> Option<Vector3> {
 /// The roads of the junction in the cross section at `d`: offset and height
 /// above the player's rails.
 pub fn guro_beside(c: &Course, d: f64) -> Vec<[f64; 2]> {
+    guro_roads(c, d).into_iter().map(|(_, q)| q).collect()
+}
+/// The same with the number of each road in `ATLAS`.
+pub fn guro_roads(c: &Course, d: f64) -> Vec<(f64, [f64; 2])> {
     let Some(j) = guro_bounds(c).filter(|j| d > j.a && d < j.b) else { return vec![] };
     let p = c.frame(d);
     let plan = layout(c, &j);
@@ -491,7 +495,7 @@ pub fn guro_beside(c: &Course, d: f64) -> Vec<[f64; 2]> {
         });
         cuts.min_by(|a, b| js::abs(a[0]).total_cmp(&js::abs(b[0])))
     };
-    plan.roads.iter().filter(|r| r.id != j.player).filter_map(cut).collect()
+    plan.roads.iter().filter(|r| r.id != j.player).filter_map(|r| Some((r.id, cut(r)?))).collect()
 }
 pub struct Plan {
     pub roads: Vec<Road>,

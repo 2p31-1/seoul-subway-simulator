@@ -222,8 +222,9 @@ fn hung(c: &Course, h: &Signal, kind: Kind, low: f64) -> Option<f64> {
     if matches!(kind, Kind::Shunt { .. }) {
         return Some(own.x);
     }
-    let (axis, dir) = if h.reverse { (gap_at(c, h.d), -1.) } else { (0., 1.) };
-    let room = fit(c, h.d, axis, dir, width(kind, Mount::Shared), top(kind, Mount::Shared, low), &rails(c, h.d))?;
+    let ([axis, up], dir) = if h.reverse { (plan_head::back_road(c, h.d), -1.) } else { ([0.; 2], 1.) };
+    let all = if h.reverse { plan_head::roads(c, h.d, up) } else { rails(c, h.d) };
+    let room = fit(c, h.d, axis, dir, width(kind, Mount::Shared), top(kind, Mount::Shared, low), &all)?;
     ((room - own.x).abs() < 0.12).then_some(room)
 }
 /// What photographs show on the post of the signal.
@@ -280,10 +281,11 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
             continue;
         }
         let dir = if h.reverse { -1. } else { 1. };
-        let road = |d: f64| if h.reverse { gap_at(map, d) } else { 0. };
+        let back = |d: f64| if h.reverse { plan_head::back_road(map, d) } else { [0.; 2] };
+        let road = |d: f64| back(d)[0];
+        let around = |d: f64| if h.reverse { plan_head::roads(map, d, back(d)[1]) } else { rails(map, d) };
         let site = |d: f64, x: f64, kind: Kind, mount: Mount, low: f64, control: Watch| {
-            let (axis, tunnel) = (road(d), map.tunnel(d));
-            let up = level(map, d, axis);
+            let ([axis, up], tunnel) = (back(d), map.tunnel(d));
             let base = up + if tunnel { 0.253 } else { -0.27 };
             Placed { site: Site { d, x, dir, kind, mount, base, low: up + low, top: 0., ladder: -1., plate: None, control }, road: axis, straight: None }
         };
@@ -322,7 +324,7 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
             let (kind, mount, low) = (Kind::Shunt { low: true, route: true }, Mount::Ground, 0.25);
             out.extend((1..=6).find_map(|i| {
                 let d = h.d - dir * 2. * i as f64;
-                let x = fit(map, d, road(d), dir, width(kind, mount), top(kind, mount, low), &rails(map, d))?;
+                let x = fit(map, d, road(d), dir, width(kind, mount), top(kind, mount, low), &around(d))?;
                 free(map, d, x, posts).then(|| site(d, x, kind, mount, low, Watch::Rest))
             }));
         }
@@ -342,7 +344,7 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
             }
             // Low ones of the special kind in tunnels.
             let low = if map.tunnel(d) { 2. } else { 4.2 };
-            let Some(x) = fit(map, d, road(d), dir, width(Kind::Repeater, Mount::Post), top(Kind::Repeater, Mount::Post, low), &rails(map, d)) else { continue };
+            let Some(x) = fit(map, d, road(d), dir, width(Kind::Repeater, Mount::Post), top(Kind::Repeater, Mount::Post, low), &around(d)) else { continue };
             if !free(map, d, x, posts) {
                 continue;
             }
@@ -450,7 +452,7 @@ fn carry(from: &Course, to: &Course, p: &Placed, hint: f64) -> Option<Placed> {
         });
         let h = head?;
         let was = level(from, p.site.d, p.road);
-        let now = if h.reverse { level(to, at, gap_at(to, at)) } else { 0. };
+        let now = if h.reverse { plan_head::back_road(to, at)[1] } else { 0. };
         site.x = hung(to, &h, site.kind, p.site.low - was)?;
         site.base = p.site.base - was + now;
         site.low = p.site.low - was + now;
@@ -576,8 +578,7 @@ fn lines(map: &Arc<Course>) -> Vec<Arc<Course>> {
 }
 /// Whether the block plan has a signal of its own for the road at `x`.
 fn own_road(c: &Course, d: f64, x: f64, dir: f64) -> bool {
-    let gap = gap_at(c, d);
-    let road = if dir > 0. { 0. } else { gap };
+    let road = if dir > 0. { 0. } else { plan_head::back_road(c, d)[0] };
     let extra = siding_at(c, d);
     let paired = gyeongin_road(c, d, true).is_some() && extra.abs() >= 4.14;
     let second = || plan_head::second_road(c, d, dir < 0.).map_or(road + dir * extra, |q| q[0]);
@@ -593,7 +594,7 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     let mut out: Vec<Placed> = vec![];
     let clear = |p: &Placed| {
         let room = c.line.train.width * 0.5 + 0.02 + half(&p.site);
-        rails(c, p.site.d).iter().chain(&drawn_beside(c, p.site.d)).all(|x| (x - p.site.x).abs() >= room)
+        plan_head::roads(c, p.site.d, p.site.base + 0.27).iter().chain(&drawn_beside(c, p.site.d)).all(|x| (x - p.site.x).abs() >= room)
     };
     for p in accompany(&map, &all_posts(&map)) {
         let Some(p) = (if lane { carry(&map, c, &p, c.length - p.site.d) } else { Some(p) }) else { continue };

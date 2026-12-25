@@ -49,7 +49,7 @@ mod tests {
     use crate::geom::Color;
     use crate::scene::road_corner::{self, Corner};
     use crate::scene::storefronts::testing::batch;
-    use crate::scene::street_finish::road_materials;
+    use crate::scene::street_finish::street_materials;
 
     fn exits() -> impl Iterator<Item = (&'static str, Vector3)> {
         entrances().filter_map(|e| {
@@ -84,14 +84,15 @@ mod tests {
             let (_, p) = exits().find(|e| e.0 == name).unwrap();
             let look = paving(p);
             let (ground, street) = (batch(), batch());
-            road_materials(&ground.kit);
-            road_materials(&street.kit);
+            street_materials(&ground.kit);
+            street_materials(&street.kit);
             let corner = Corner { at: [p.x, p.z], arms: [[1., 0.], [0., 1.]], size: 6., level: [0.; 3], side: [2.56; 2] };
             road_corner::place(&ground, &street, &corner);
             let colors: Vec<_> = street.finish().draws.iter().flat_map(|d| d.instances.iter().map(|i| i.color)).collect();
             assert_eq!(colors.len(), 2, "{name}");
             assert!(colors.contains(&tint(look.blocks)) && colors.contains(&tint(0xc6c4bd)), "{name} {colors:?}");
             let b = batch();
+            street_materials(&b.kit);
             guide(&b, 0., 0., 9., &look, &|t, q, y| v3(p.x + q, y, p.z + t));
             let ribs = b.finish();
             assert!(!ribs.draws.is_empty());
