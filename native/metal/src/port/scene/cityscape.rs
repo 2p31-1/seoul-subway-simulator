@@ -228,7 +228,7 @@ impl City {
         street_lifts(&b.batch, land, k, &roof, &road);
         exit_walks(&b.batch, land, k, &roof, &road);
         line78_landmarks(&b.batch, land, k, mode);
-        line34_landmarks(&b.batch, land, k, mode);
+        line34_landmarks(&b.batch, land, floor, k, mode);
         if guil_tile(k) {
             guil_house(&b.batch, land);
         }

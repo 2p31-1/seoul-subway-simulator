@@ -9,12 +9,14 @@ use super::line34_town::{Site, axes};
 use super::line78_town::{ground, ground_by, tile_of};
 use super::lot::{Point, within};
 use super::town_parts::{Pen, hash, length, round, sides, turn};
+use crate::geom::Vector3;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::Batch;
 use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
 use crate::scene::seoul_landmarks::pavement;
+use crate::scene::subway_entrances::at_entrance;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -25,6 +27,8 @@ enum Kind {
     Brick,
     Stone,
     Pale,
+    /// Dark setts with scattered white ones.
+    Dots,
     Pond,
 }
 #[derive(Deserialize)]
@@ -101,6 +105,10 @@ pub(super) fn squares(b: &Batch, land: &dyn Land, tile: (i32, i32), mode: LightM
             Kind::Brick => ground(b, land, &s.area, [0xbab3a9, 0xb57f66]),
             Kind::Stone => ground(b, land, &s.area, [0xc6c3bc, 0xaaa8a2]),
             Kind::Pale => ground(b, land, &s.area, [0xd3cec1, 0xc3beb2]),
+            Kind::Dots => {
+                ground(b, land, &s.area, [0x87888a, 0x828386]);
+                dots(b, land, &s.area);
+            }
             Kind::Pond => pond(b, land, &s.area, mode),
         }
     }
@@ -109,6 +117,27 @@ pub(super) fn squares(b: &Batch, land: &dyn Land, tile: (i32, i32), mode: LightM
         let d = Pen { b, y: pavement(land, x, z) + 0.1, mode };
         d.prism(&turn(round(x, z, r, 24)), -0.5, 0.42, 0x8d8c88, 0x9a9994);
         d.prism(&turn(round(x, z, r - 0.55, 24)), 0.3, 0.435, 0x46585c, 0x46585c);
+    }
+}
+/// White setts strewn over the approach to the zoo (25814).
+fn dots(b: &Batch, land: &dyn Land, area: &[Point]) {
+    let low = [0, 1].map(|k| js::min_of(area.iter().map(|p| p[k])));
+    let high = [0, 1].map(|k| js::max_of(area.iter().map(|p| p[k])));
+    // Along the longest side.
+    let (_, a, z) = sides(area).max_by(|p, q| length(p.1, p.2).total_cmp(&length(q.1, q.2))).unwrap();
+    let l = length(a, z);
+    let (c, s) = ((z[0] - a[0]) / l, (z[1] - a[1]) / l);
+    const PITCH: f64 = 2.1;
+    for i in js::range(js::floor(low[0] / PITCH), js::ceil(high[0] / PITCH)) {
+        for j in js::range(js::floor(low[1] / PITCH), js::ceil(high[1] / PITCH)) {
+            let (x, y) = ((i + hash([i, j, 1.])) * PITCH, (j + hash([i, j, 2.])) * PITCH);
+            let corners = [[-0.3, -0.16], [0.3, -0.16], [0.3, 0.16], [-0.3, 0.16]].map(|[u, v]: Point| [x + c * u - s * v, y + s * u + c * v]);
+            if corners.iter().any(|p| !within(area, p[0], p[1]) || land.paving(p[0], p[1]).is_finite() || at_entrance(p[0], p[1], 0.1)) {
+                continue;
+            }
+            let [p, q, r, e] = corners.map(|p| Vector3::new(p[0], pavement(land, p[0], p[1]) + 0.112, p[1]));
+            b.quad(Mat::CEMENT, e, r, q, p, 0xd6d6d2, 1.);
+        }
     }
 }
 /// Still green water between rough stones.
