@@ -3046,7 +3046,9 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
         if north_yard_portal(b, d) {
             return;
         }
-        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| lower(*i)).map(|(_, x)| *x).collect();
+        // The Gyeongui–Jungang Line climbs on its own portals; a beam of the yard would hang in front of its trains.
+        let held = |i: usize| lower(i) && !(jungang && matches!(i, 6 | 7));
+        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| held(*i)).map(|(_, x)| *x).collect();
         if deck {
             han_support(b, d, &p);
         } else {

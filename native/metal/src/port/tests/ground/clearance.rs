@@ -463,13 +463,14 @@ impl<'a> Ride<'a> {
             let bend = self.c.curvature((from + to) / 2.).abs();
             let w = COACH / 2. + 0.02 + 24.5 * 24.5 / 16. * bend;
             let roads = if rails { self.roads(track, from + 0.02) } else { vec![] };
+            let [low, high] = [from, to].map(|d| self.express.level(self.c, d));
             for [x, y] in lanes {
-                let found = self.sweep(things, from, w, [x, 0.], [y, 0.]);
-                let depth = self.tell(found, from, [x, 0.], "intercity train");
+                let found = self.sweep(things, from, w, [x, low], [y, high]);
+                let depth = self.tell(found, from, [x, low], "intercity train");
                 self.guest_hit = self.guest_hit.max(depth);
                 // Farther out the sections do not reach.
                 let near = rails && x.abs() < 37.;
-                if near && !roads.iter().any(|r| (r[0] - x).abs() < 0.3 && r[1].abs() < LEVEL) && !self.side_track(from, x) {
+                if near && !roads.iter().any(|r| (r[0] - x).abs() < 0.3 && (r[1] - low).abs() < LEVEL) && !self.side_track(from, x) {
                     self.stray += SLAB;
                     self.runs.note("no rails under an intercity train", from, x.abs(), 12.);
                 }
