@@ -300,7 +300,7 @@ impl Circuits {
             2 => !self.front,
             3 => !self.tail,
             1 if power => !self.desk,
-            1 | 20..=24 | 30 => !room,
+            1 | 20..=27 | 30 => !room,
             _ => false,
         };
         if !shape.vertices.iter().any(|v| off(v.finish[3])) {
