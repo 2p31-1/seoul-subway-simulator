@@ -213,14 +213,14 @@ fn square(f: &StreetFace) {
         }
         tree(f.b, p.x, p.y, p.z, 7.5 + rng.next() * 2.5, &rng, 1., false);
     }
-    // Bicycle racks before the low wall on the right.
+    // Bicycle racks before the low wall on the right, which stands 6 m out.
     for i in js::range(0., 7.) {
         let x = 17.2 + i * 0.7;
-        if f.free(x, 1.2, 1.) {
-            let y = f.ground(x, 1.2);
-            f.rod([x, 0.8, y], [x, 0.8, y + 0.8], 0.025, 0xc8cccd);
-            f.rod([x, 1.6, y], [x, 1.6, y + 0.8], 0.025, 0xc8cccd);
-            f.rod([x, 0.8, y + 0.8], [x, 1.6, y + 0.8], 0.025, 0xc8cccd);
+        if f.free(x, 7.2, 1.) {
+            let y = f.ground(x, 7.2);
+            f.rod([x, 6.8, y], [x, 6.8, y + 0.8], 0.025, 0xc8cccd);
+            f.rod([x, 7.6, y], [x, 7.6, y + 0.8], 0.025, 0xc8cccd);
+            f.rod([x, 6.8, y + 0.8], [x, 7.6, y + 0.8], 0.025, 0xc8cccd);
         }
     }
 }
