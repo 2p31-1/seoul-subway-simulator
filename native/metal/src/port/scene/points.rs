@@ -2,7 +2,7 @@
 //! 자리는 `turnout::turnouts`가 정하고, 텅레일이 차지하는 레일은 `way::running_rail`이 비워 둔다.
 use super::geometry::{Batch, coord};
 use super::road_rail::Cars;
-use super::turnout::{Road, Turnout, rail_centre, turnouts, HEAD_WIDTH};
+use super::turnout::{Road, Turnout, rail_centre, turnouts, HEAD_WIDTH, TIP};
 use crate::course::Course;
 use crate::drive::signals::Signals;
 use crate::geom::*;
@@ -48,7 +48,7 @@ pub fn blades(c: &Course, t: &Turnout) -> Option<[Blade; 2]> {
     let apart = |d: f64| t.branch.at(c, d) - t.main.at(c, d);
     let (dir, sign) = (js::sign(t.end - t.start), js::sign(apart(t.end)));
     let reach = |x: f64| js::through(0., (t.end - t.start).abs(), 0.25).map(|u| t.start + dir * u).find(|d| apart(*d) * sign > x);
-    let tip = reach(0.012)?;
+    let tip = reach(TIP)?;
     let heel = reach(0.2)?;
     let length = clamp((heel - tip).abs(), 5., 18.);
     let blade = |road, side| Blade { road, side, tip, heel: tip + dir * length };
@@ -81,7 +81,7 @@ pub fn lay_blades(b: &Batch, t: &Turnout) {
             let (p, q) = (at(i), at(i + 1.));
             let mid = (p + q) / 2.;
             // 기본 레일에 닿는 쪽을 깎아 끝이 얇다.
-            let wide = clamp((t.branch.at(c, mid) - t.main.at(c, mid)).abs(), 0.012, HEAD_WIDTH);
+            let wide = clamp((t.branch.at(c, mid) - t.main.at(c, mid)).abs(), TIP, HEAD_WIDTH);
             let edge = side * (half - HEAD_WIDTH / 2. + wide / 2.);
             let part = |shape: &Arc<Geometry>, key: Mat, y: f64, w: f64, h: f64, color: u32| {
                 let point = |d: f64| {

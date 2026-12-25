@@ -101,6 +101,8 @@ pub fn bridge_house(c: &Course, st: &Platform) -> Option<[f64; 2]> {
 }
 
 pub const HEAD_WIDTH: f64 = 0.067;
+/// 텅레일이 시작하는 곳의 두 선로 사이.
+pub const TIP: f64 = 0.012;
 pub fn rail_centre(gauge: f64) -> f64 {
     (gauge + HEAD_WIDTH) / 2.
 }
@@ -109,6 +111,8 @@ pub fn rail_centre(gauge: f64) -> f64 {
 pub struct Switch {
     pub sign: f64,
     pub toe: f64,
+    /// 텅레일의 끝. `toe`에서는 레일 둘이 이미 머리 폭만큼 벌어져 있다.
+    pub tip: f64,
     pub crossing: f64,
     pub dir: f64,
 }
@@ -130,7 +134,7 @@ pub fn switch_geometry(start: f64, end: f64, delta: Axis, gauge: f64) -> Switch 
         }
         (a + z) / 2.
     };
-    Switch { sign, toe: at(0.069), crossing: at(2. * rail_centre(gauge)), dir: js::sign(end - start) }
+    Switch { sign, toe: at(0.069), tip: at(TIP), crossing: at(2. * rail_centre(gauge)), dir: js::sign(end - start) }
 }
 
 /// 갈라지는 두 선로를 배치 좌표로 가리킨다.
@@ -285,8 +289,10 @@ pub fn line_forks(c: &Course) -> Vec<Fork> {
 }
 pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
     let half = rail_centre(b.course.line.train.gauge);
-    let Switch { sign: s, toe, crossing, dir } = switch_geometry(start, end, &|d| branch(d) - main(d), half * 2. - HEAD_WIDTH);
+    let Switch { sign: s, toe, tip, crossing, dir } = switch_geometry(start, end, &|d| branch(d) - main(d), half * 2. - HEAD_WIDTH);
     let h = |d: f64, x: f64| js::sin(b.frame(d).roll) * b.course.layout_sign(d) * x;
+    // 전철기와 간은 텅레일 끝의 옆에 있다. 0.3 m는 추정.
+    let toe = if WEB_LOOK { toe } else { tip + dir * 0.3 };
     // The switch machine and throw rods sit outside/below the two running surfaces.
     let own = super::props::placing::point_machine(b, toe, main(toe), -s);
     let outside = main(toe) - s * (half + 0.84);
