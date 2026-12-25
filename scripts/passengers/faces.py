@@ -360,6 +360,22 @@ PEOPLE = [
          skin=(skin('female', 'old', 2), (.761, .371, .216)), hair='afro01', lash='eyelashes03', brow=('eyebrow009', (.0, .9, 0.))),
     dict(sex='male', senior=True, ages={'old': 1.}, shapes={'head/head-round': .3, 'head/head-fat-incr': .25, 'eyes/?-eye-eyefold-down': .5, 'nose/nose-volume-incr': .25, 'ears/?-ear-scale-incr': .2},
          skin=(skin('male', 'old', 2), (.604, .227, .105)), hair='short02', lash='eyelashes03', brow=('eyebrow004', (.30, 1.1, .001))),
+    dict(sex='female', ages={'young': 0.9, 'old': 0.1}, shapes={'head/head-square': 0.25, 'head/head-scale-vert-decr': 0.15, 'cheek/?-cheek-volume-incr': 0.15, 'eyes/?-eye-eyefold-down': 0.4, 'eyes/?-eye-corner2-down': 0.15, 'nose/nose-scale-vert-decr': 0.2, 'mouth/mouth-lowerlip-volume-incr': 0.25},
+         skin=(skin('female', 'young', 3), (.839, .509, .347)), hair='toigo_blunt_bob', lash='eyelashes03', brow=('eyebrow001', (0.08, 0.95, 0.001))),
+    dict(sex='male', ages={'young': 0.55, 'old': 0.45}, shapes={'head/head-round': 0.25, 'cheek/?-cheek-volume-incr': 0.25, 'eyes/?-eye-eyefold-down': 0.6, 'nose/nose-volume-incr': 0.2, 'mouth/mouth-scale-horiz-decr': 0.1, 'ears/?-ear-scale-incr': 0.15},
+         skin=(skin('male', 'middleage', 2), (.723, .407, .250)), hair='short02', lash='eyelashes03', brow=('eyebrow004', (0.26, 1.25, 0.001))),
+    dict(sex='female', ages={'young': 0.5, 'old': 0.5}, shapes={'head/head-oval': 0.2, 'head/head-fat-incr': 0.2, 'eyes/?-eye-eyefold-down': 0.35, 'eyes/?-eye-height2-decr': 0.2, 'nose/nose-width2-incr': 0.2, 'mouth/mouth-scale-horiz-decr': 0.1, 'chin/chin-width-incr': 0.15},
+         skin=(skin('female', 'middleage', 2), (.791, .485, .337)), hair='toigo_inverted_bob', lash='eyelashes03', brow=('eyebrow009', (0.02, 0.95, 0.0005))),
+    dict(sex='male', ages={'young': 1.0}, shapes={'head/head-invertedtriangular': 0.25, 'head/head-scale-horiz-decr': 0.1, 'eyes/?-eye-scale-incr': 0.1, 'eyes/?-eye-eyefold-down': 0.25, 'eyes/?-eye-corner2-up': 0.2, 'nose/nose-point-up': 0.15, 'mouth/mouth-upperlip-volume-incr': 0.2, 'chin/chin-width-decr': 0.2},
+         skin=(skin('male', 'young', 3), (.658, .386, .250)), hair='short04', lash='eyelashes03', brow=('eyebrow009', (.05, 1.0, .0010))),
+    dict(sex='female', ages={'young': 1.0}, shapes={'head/head-oval': 0.25, 'head/head-fat-incr': 0.15, 'eyes/?-eye-trans-out': 0.1, 'eyes/?-eye-eyefold-down': 0.55, 'eyes/?-eye-scale-decr': 0.1, 'nose/nose-scale-horiz-incr': 0.25, 'mouth/mouth-scale-horiz-decr': 0.15, 'chin/chin-height-decr': 0.15},
+         skin=(skin('female', 'young', 3), (.839, .509, .347)), hair='long01', lash='eyelashes02', brow=('eyebrow004', (0.26, 1.05, 0.001))),
+    dict(sex='male', ages={'young': 0.8, 'old': 0.2}, shapes={'head/head-rectangular': 0.25, 'head/head-fat-decr': 0.2, 'cheek/?-cheek-volume-decr': 0.2, 'eyes/?-eye-trans-in': 0.1, 'eyes/?-eye-eyefold-down': 0.45, 'nose/nose-scale-vert-incr': 0.2, 'mouth/mouth-scale-horiz-decr': 0.1, 'chin/chin-height-incr': 0.2},
+         skin=(skin('male', 'young', 3), (.658, .386, .250)), hair='short04', lash='eyelashes03', brow=('eyebrow008', (0.22, 1.2, 0.002))),
+    dict(sex='female', senior=True, ages={'old': 1.0}, shapes={'head/head-square': 0.2, 'head/head-fat-incr': 0.25, 'eyes/?-eye-eyefold-down': 0.45, 'nose/nose-volume-incr': 0.2, 'mouth/mouth-scale-horiz-decr': 0.1, 'chin/chin-width-incr': 0.15},
+         skin=(skin('female', 'old', 2), (.761, .371, .216)), hair='toigo_curled_under_bob', lash='eyelashes03', brow=('eyebrow001', (0.02, 1.0, 0.0005))),
+    dict(sex='male', senior=True, ages={'old': 1.0}, shapes={'head/head-diamond': 0.25, 'cheek/?-cheek-bones-incr': 0.25, 'eyes/?-eye-corner2-down': 0.25, 'eyes/?-eye-eyefold-down': 0.45, 'nose/nose-width3-incr': 0.15, 'mouth/mouth-scale-horiz-incr': 0.15, 'ears/?-ear-wing-incr': 0.15},
+         skin=(skin('male', 'old', 2), (.604, .227, .105)), hair='short04', lash='eyelashes03', brow=('eyebrow008', (0.12, 1.05, 0.001))),
 ]
 # What they have in common beyond the shapes above: a low bridge of the nose,
 # eyes that lie forward under a smooth lid, a shallow brow.
@@ -368,6 +384,8 @@ COMMON = {
     'eyes/?-eye-epicanthus-in': .30, 'eyes/?-eye-eyefold-convex': .30, 'eyes/?-eye-push1-out': .20,
 }
 HAIR_MEANS = {
+    'toigo_blunt_bob': (.1329, .0404, .0116),
+    'toigo_inverted_bob': (.1329, .0404, .0116),
     'long01': (.0433, .0182, .0114),
     'afro01': (.0065, .0025, .0025),
     'short01': (.013, .013, .013),
@@ -379,6 +397,8 @@ HAIR_MEANS = {
     'toigo_blunt_bob_with_bangs': (.1329, .0404, .0116),
 }
 HAIR_FILES = {
+    'toigo_blunt_bob': ('bob_blunt.obj', 'toigo_blunt_bob.mhclo', '../toigo_blunt_bob_with_bangs/AuburnHair.png'),
+    'toigo_inverted_bob': ('bob_inverted.obj', 'toigo_inverted_bob.mhclo', '../toigo_blunt_bob_with_bangs/AuburnHair.png'),
     'afro01': ('afro01.obj', 'afro01.mhclo', 'afro_diffuse.png'),
     'toigo_curled_under_bob_with_bangs': ('bob_curled_under_bangs.obj', 'toigo_curled_under_bob_with_bangs.mhclo', '../toigo_blunt_bob_with_bangs/AuburnHair.png'),
     'toigo_curled_under_bob': ('bob_curled_under.obj', 'toigo_curled_under_bob.mhclo', 'GingerHair.png'),
@@ -401,6 +421,8 @@ def draped(vertices):
         # The innermost of its layers touches the cloth.
         lies = -behind - .004 - .4 * max(-.070 - z, 0.)
         z += down * min(lies - z, 0.)
+        # No fold of it stands out behind the rest.
+        z = max(z, -.1695)
         # Drawn together where the shoulders begin.
         x *= 1 - .22 * down
         out.append(((x, y, z), n, uv))
