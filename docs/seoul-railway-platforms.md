@@ -40,7 +40,7 @@
 
 경의중앙선과 경춘선의 낮 사진에서는 승강장 형광등이 꺼져 있거나 거의 보이지 않는다. 두 노선의 지상 승강장 조명은 낮에 어두운 관으로 보이고, 해 질 무렵과 밤에 켜진다. 켜지는 시각은 확인한 값이 아니다.
 
-## 용산~청량리의 의자와 방면판
+## 용산~청량리와 양원의 의자, 방면판
 
 경의중앙선 승강장에 놓은 물건이다. 자리는 역의 기둥 칸을 따르며, 몇 번째 칸인지는 대부분 추정이다. 코드는 [korail_sites.rs](../native/metal/src/port/scene/props/korail_sites.rs)에 있다.
 
@@ -50,6 +50,7 @@
 | 옥수 | 옅은 다리에 얹은 얇은 나무판 | [옥수](https://commons.wikimedia.org/wiki/File:Oksu_Station_%28Gyeongui_Jungang_Line%29_20220430_002.jpg) |
 | 왕십리 | 폭 약 0.75 m(추정), 양쪽에서 앉는 의자 | [1](https://commons.wikimedia.org/wiki/File:20260719_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [2](https://commons.wikimedia.org/wiki/File:Q17184_Wangsimni_A04.JPG) |
 | 청량리 | 금속판 두 개에 얹은 나무판 하나 | [청량리](https://m.blog.naver.com/qkrtmdwns0x/222616703552) |
+| 양원 | 손잡이 없는 무늬 나무판, 쇠 다리 두 개. 판에 뚫린 홈은 넣지 않음 | [양원](https://m.blog.naver.com/qkrtmdwns0x/222837119538) |
 
 매다는 방면판은 용산, 이촌, 옥수, 왕십리에 있다. 행선은 사진에서 읽었다([용산](https://sta.nuttari.net/overseas/korea/gyeongbu/yongsan), [이촌](https://m.blog.naver.com/qkrtmdwns0x/222786939414), [옥수](https://sta.nuttari.net/overseas/korea/gyeongwon/oksu), [왕십리](https://commons.wikimedia.org/wiki/File:20260719_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 다만 용산 2번의 행선과 이촌 2번의 역 이름은 읽을 수 있는 사진이 없어 노선 순서로 정한 추정이다. 운영사 마크 대신 글자만 쓴다.
 

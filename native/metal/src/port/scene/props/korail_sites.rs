@@ -222,6 +222,9 @@ fn seat(line: &str, code: &str) -> Option<Seat> {
         ("Kc", "K116") => Some(Seat::Split),
         // One board over two metal plates (35377, 35378).
         ("Kc", "K117") => Some(Seat::Plain),
+        // Patterned boards on two steel legs, without rails (34963). The slots
+        // cut into the top are left out.
+        ("Kc", "K122") => Some(Seat::Plain),
         _ => None,
     }
 }
