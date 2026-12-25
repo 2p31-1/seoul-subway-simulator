@@ -68,6 +68,9 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
         return st.d + side * (js::abs(next.d - st.d) / 2. - 20.);
     }
     if st.stop.code == "K119" {
+        if c.line.shared {
+            return st.d + side * crate::seoul::map::jungnang::toe(side * c.dir);
+        }
         return st.d + side * if side * c.dir < 0. { 185. } else { 239. };
     }
     crate::seoul::map::fit_turnout(c, st, side, platform_end(c, st, side) + side * 164.)
