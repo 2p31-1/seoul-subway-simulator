@@ -2395,9 +2395,14 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 // Over the middle of a side platform too, in the row of its columns
                 // (4218 Oksu, 25316 Ichon, 4221 Seobinggo, 535 Banghak, 33405 Sangcheon).
                 let middle = labels.korail && fence != 0. && !cut && board_in_middle(&c.line.code, &st.stop.code);
-                let suspended = middle || gyeonggang || hung.is_some() && st.stop.code != "P313" || labels.korail && (fence == 0. || canopy);
+                // The Suin section has them on the mullions above the windows (2691 Darwol,
+                // 3582 Soraepogu, 3584 Hogupo, 3475 Woninjae), or hung near the outer side
+                // (3585 Wolgot, 3583 Incheon Nonhyeon).
+                let framed = fence != 0. && c.line.code == "Kd" && matches!(&*st.stop.code, "K259" | "K261" | "K263" | "K265");
+                let hanging = c.line.code == "Kd" && matches!(&*st.stop.code, "K260" | "K262");
+                let suspended = middle || hanging || gyeonggang || hung.is_some() && st.stop.code != "P313" || labels.korail && (fence == 0. || canopy);
                 // Sindundoyechon has them on the stone wall (photographs 675 and 6087).
-                let mounted = cut && fence != 0.;
+                let mounted = (cut || framed) && fence != 0.;
                 // Both faces on a refuge island point the same way (#3032, #391, #2947, #4107).
                 let refuge = labels.refuge_headers.is_some();
                 let x = if mounted {
@@ -2411,7 +2416,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else {
                     center
                 };
-                let y = if mounted {
+                let y = if framed {
+                    f + 2.7
+                } else if mounted {
                     f + 2.1
                 } else if suspended {
                     js::min(h - 0.85, f + 2.68)
