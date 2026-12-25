@@ -5,6 +5,7 @@ use super::gyeongwon_road::gyeongwon_overpass;
 use super::han_crossings::{dongho_approach, hallim_level, han_deck_floor};
 use super::magok::banghwa_deck;
 use super::oksu_bank::oksu_road_level;
+use super::rail_ground::project;
 pub use super::road_network::*;
 use super::road_layers::{STOREY, beneath, storeys, unjoined};
 use super::road_over::{FLUSH, OVER, ROOF_END, ROOF_ROOM, SideTracks, under};
@@ -160,6 +161,11 @@ fn offset(c: &Course, x: f64, z: f64) -> Option<f64> {
     out
 }
 
+/// 길의 두 끝이나 가운데가 굴 위에 있는지.
+fn over_bore(c: &Course, r: &Road) -> bool {
+    [0., 0.5, 1.].iter().any(|t| project(c, r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t).is_some_and(|d| c.tunnel(d)))
+}
+
 const BLOCK: f64 = 1024.;
 const NODES: usize = 32;
 /// Ceilings for the 32 m terrain vertices of one 1024 m block.
@@ -312,6 +318,13 @@ impl RoadGrade {
                 for p in &mut ends {
                     p.floor = js::max(p.floor, floor);
                     p.over = level && bridge;
+                }
+            } else if !at_crossing(c, r) && over_bore(c, r) {
+                // 굴 어귀 바로 뒤에서는 열린 선로 때문에 땅이 레일 높이까지 깎여 있다.
+                // 길은 굴 밑이 아니라 위를 지난다(구파발 북쪽의 진관3로). 어귀 옆의 낮은 길이
+                // 끌어내리지 못하게 한다.
+                for p in &mut ends {
+                    (p.floor, p.over) = (js::max(p.floor, roof + 0.86), true);
                 }
             } else if !at_crossing(c, r) && self.crosses(r) {
                 // A street that meets the line below its rails goes under it.

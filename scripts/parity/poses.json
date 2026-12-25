@@ -3906,6 +3906,10 @@
 {"id": "led-sari", "route": "Kd", "dir": 1, "station": "사리", "view": "free", "spot": [-10, -2.4, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "계단 옆판의 역명판: 사진 2241, 42897"},
 {"id": "door-yongsan-k1", "route": "K1", "dir": 1, "station": "용산", "view": "free", "spot": [-20, -3.2, 2.75], "doors": true, "tags": ["free", "day", "station", "platform", "board"], "note": "완행이 서는 면의 안전문이 열리는지 봄"},
 {"id": "ledclock-gojan", "route": "K4", "dir": 1, "station": "고잔", "view": "free", "spot": [18, 7.6, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "열차가 없을 때의 현재시간 화면: 사진 386, 3029", "elapsed": 14, "fov": 40},
-{"id": "ledclock-soraepogu", "route": "Kd", "dir": 1, "station": "소래포구", "view": "free", "spot": [14, 7.8, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "열차가 없을 때의 현재시간 화면: 사진 386, 3029", "elapsed": 14, "fov": 40}
+{"id": "ledclock-soraepogu", "route": "Kd", "dir": 1, "station": "소래포구", "view": "free", "spot": [14, 7.8, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "열차가 없을 때의 현재시간 화면: 사진 386, 3029", "elapsed": 14, "fov": 40},
+{"id": "gupabal-mouth-d", "route": "K3", "dir": 1, "station": "지축", "offset": 1160, "view": "cab", "note": "구파발 북쪽 굴 어귀", "tags": ["land", "k3"], "time": "12:00", "trains": false},
+{"id": "gupabal-mouth-top", "route": "K3", "dir": 1, "station": "구파발", "offset": -330, "view": "free", "world": [-5330, 62, -8290, -5250, 28, -8170], "fov": 60, "note": "구파발 굴 어귀 위를 건너는 진관3로가 땅에 붙어 있는지", "tags": ["land", "k3"], "time": "12:00", "trains": false},
+{"id": "gupabal-mouth-street", "route": "K3", "dir": 1, "station": "구파발", "offset": -130, "view": "free", "world": [-5239, 41.5, -7985, -5247, 35, -8110], "fov": 60, "note": "구파발역 북쪽 굴 위의 진관2로", "tags": ["land", "k3"], "time": "12:00", "trains": false},
+{"id": "gupabal-mouth-top-u", "route": "K3", "dir": -1, "station": "구파발", "offset": 330, "view": "free", "world": [-5330, 62, -8290, -5250, 28, -8170], "fov": 60, "note": "상행 장면에서 본 같은 자리", "tags": ["land", "k3"], "time": "12:00", "trains": false}
 ]
 }
