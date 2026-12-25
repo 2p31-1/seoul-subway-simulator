@@ -775,7 +775,9 @@ fn every_run_shares_one_map() {
 #[test]
 #[ignore = "모든 계통을 본다"]
 fn every_train_runs_on_its_rails() {
-    let (mut seen, mut bad) = (0, vec![]);
+    // 두 선로의 높이가 이보다 다르면 위아래로 지나간다.
+    const STACKED: f64 = 4.;
+    let (mut seen, mut bad, mut narrow) = (0, vec![], vec![]);
     let only = std::env::var("ONLY").ok();
     let only: Option<Vec<&str>> = only.as_ref().map(|only| only.split(',').collect());
     for ride in rides(only.as_deref()) {
@@ -802,8 +804,8 @@ fn every_train_runs_on_its_rails() {
                 bend = (step, d);
             }
             last = Some(gap);
-            // 두 선로로 달리는 곳에서 가장 좁은 간격. 분기점에서 모이는 자리는 뺀다.
-            if !shared_route(c, d, 130.) && gap < tight.0 {
+            // 두 선로로 달리는 곳에서 가장 좁은 간격. 분기점에서 모이는 자리와, 위아래로 엇갈리는 자리는 뺀다.
+            if !shared_route(c, d, 130.) && c.beside(d).abs() < STACKED && gap < tight.0 {
                 tight = (gap, d);
             }
             seen += 1;
@@ -814,7 +816,11 @@ fn every_train_runs_on_its_rails() {
         if most.0 > TOLERANCE && joined(c) {
             bad.push(format!("{name} {:.3} {}", most.0, place(c, most.1)));
         }
+        // 상행이 하행을 가로지르거나 두 열차가 스치는 곳.
+        if tight.0 < c.line.train.width && joined(c) {
+            narrow.push(format!("{name} {:.2} {}", tight.0, place(c, tight.1)));
+        }
     }
     assert!(seen > 0, "본 자리가 없습니다");
-    assert!(bad.is_empty(), "레일을 벗어난 계통 {bad:#?}");
+    assert!(bad.is_empty() && narrow.is_empty(), "레일을 벗어난 계통 {bad:#?}, 두 선로가 겹치는 계통 {narrow:#?}");
 }

@@ -56,8 +56,11 @@ fn land(key: &str, dir: f64) -> (Arc<Course>, Arc<SeoulLand>) {
     let start = if dir > 0. || key == "K2" { 0 } else { last };
     let (plan, tracks) = departure(&FILES.db, key, start, dir, None, None);
     let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-    let land = SeoulLand::new(&c, &FILES.land, &Arc::new(Clearance::new(&c)));
+    // 앱(world.rs)과 같이 상행에서도 그 노선의 한 장면으로 땅을 짓는다.
+    let map = c.map();
+    let land = SeoulLand::new(&map, &FILES.land, &Arc::new(Clearance::new(&map)));
     land.attach_verges();
+    land.attach_to(&c);
     (c, land)
 }
 
