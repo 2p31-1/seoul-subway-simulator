@@ -1290,8 +1290,8 @@ mod tests {
         let mut parts: HashMap<&str, usize> = HashMap::new();
         for part in DATA.iter() {
             *parts.entry(part.name).or_default() += part.rows.len();
-            // 구로~구일의 급행은 완행 밑을 비껴 지난다.
-            for row in part.rows.iter().filter(|_| !matches!(part.name, "6" | "N") && (part.name, part.code) != ("K1", "141")) {
+            // 구로~구일의 급행은 완행 밑을 비껴 지난다. 수원의 네 선로("S")는 남쪽 목의 분기기에서 서로 합쳐진다.
+            for row in part.rows.iter().filter(|_| !matches!(part.name, "6" | "N" | "S") && (part.name, part.code) != ("K1", "141")) {
                 let [_, _, a, b, up] = row[..] else { panic!("{} {}", part.name, part.code) };
                 assert!(a > 3.99 && b - a > 3.99 && up - b > 3.99, "{} {}: {row:?}", part.name, part.code);
             }
@@ -1360,7 +1360,13 @@ mod tests {
                     // 금정과 병점에서는 옆 선로가 아니라 지나가는 본선이다.
                     let [down, up] = passing_mains(&c, d).unwrap_or_else(|| [siding_at(&c, d), far_siding_at(&c, d)]);
                     let now = [down, up, gap_at(&c, d)];
-                    off.push((part.code, open(&c, d) == 1., std::array::from_fn(|i| js::abs(now[i] - row[i + 2]))));
+                    // 간격이 아니라 땅 위의 자리를 견준다. 표의 하행은 OSM의 꺾인 선 위에 있고 줄기는 거기서 조금 비껴 있다.
+                    let (p, sign) = (c.frame(d), c.layout_sign(d));
+                    let far = |i: usize| {
+                        let (q, x) = (c.place(d, now[i] * sign, 0.), row[i + 2] * sign);
+                        js::hypot(&[q.x - row[0] + p.dz * x, q.z - row[1] - p.dx * x])
+                    };
+                    off.push((part.code, open(&c, d) == 1., std::array::from_fn(far)));
                 }
             }
             for part in off.chunk_by(|a, b| a.0 == b.0) {
