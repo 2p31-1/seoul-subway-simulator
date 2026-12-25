@@ -275,9 +275,12 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         let along = column(c, d, BACK).map_or(own, |gap| js::max(gap, NARROWEST));
         return mix(along, jungnang::gap(u), jungnang::trust(u));
     }
-    if let Some(near) = through::gap(c, s, d) {
-        return through::blend(column(c, d, BACK).map_or(own, |gap| js::max(gap, NARROWEST)), near);
-    }
+    let plain = measured(c, d, s, own);
+    // 통과선 표의 끝에서는 표 밖의 값과 섞는다. 굴 안에서는 OSM의 간격이 아니라 식의 값이다.
+    through::gap(c, s, d).map_or(plain, |near| through::blend(plain, near))
+}
+/// 표에서 잰 간격. 굴 안과 표의 바깥에서는 식의 값 `own`이다.
+fn measured(c: &Course, d: f64, s: &Platform, own: f64) -> f64 {
     let out = past(c, d, s);
     let mut w = trust(c, d);
     if out < THROAT {

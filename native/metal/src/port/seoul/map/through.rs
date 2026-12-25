@@ -149,7 +149,8 @@ mod tests {
             for (loops, toes) in p.loops.iter().zip(&p.toes) {
                 let bend = loops.windows(3).map(|w| (w[0][1] - 2. * w[1][1] + w[2][1]).abs() / 25.).fold(0., f64::max);
                 assert!(bend < 1. / 100., "{}: R {}", p.name, 1. / bend);
-                assert!(at(loops, -toes[0] - 5.) == 0. && at(loops, toes[1] + 5.) == 0.);
+                // 텅레일 다음의 표 점(5 m 간격)까지는 곡선이 몇 mm 남는다.
+                assert!(at(loops, -toes[0] - 10.) == 0. && at(loops, toes[1] + 10.) == 0.);
                 assert!(at(loops, 105.) == at(loops, 0.) && at(loops, -105.) == at(loops, 0.));
             }
         }
