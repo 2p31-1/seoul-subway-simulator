@@ -28,6 +28,13 @@ pub fn car_centres(c: &Course, st: &Platform) -> Vec<f64> {
     let train = &c.line.train;
     js::range(0., train.count).map(|i| c.car(st.d, i)).chain(spare_cars(c, st)).collect()
 }
+/// The middle of every door along the platform, also those of the missing cars.
+pub fn door_centres(c: &Course, st: &Platform) -> Vec<f64> {
+    let train = &c.line.train;
+    let doors = |car: f64, i: usize| train.doors_of(i).map(move |off| car - off).collect::<Vec<_>>();
+    let own = js::range(0., train.count).flat_map(|i| doors(c.car(st.d, i), i as usize));
+    own.chain(spare_cars(c, st).into_iter().flat_map(|car| doors(car, 0))).collect()
+}
 
 // The unused ends are closed off with chains (Namuwiki, "서울 지하철 9호선",
 // 2026-12-20). Posts and colours are estimates without a photograph. The

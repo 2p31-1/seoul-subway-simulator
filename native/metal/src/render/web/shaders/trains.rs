@@ -1,0 +1,38 @@
+//! 전동차 도장의 때와 결. 앞머리가 모서리에서 옆으로 감기는 차(4호선 등)에서 무늬가
+//! 끊기지 않게 하고, 바닥보다 낮게 내려온 흰 앞머리를 하부 기기로 보지 않게 한다.
+use super::skins::Skin;
+
+pub const SKINS: &[Skin] = &[Skin { key: "rail-v3-body", patch }];
+
+const EDITS: [(&str, &str); 4] = [
+    // 면의 방향에 따라 x와 z를 갈아 쓰면 모서리에 이음매가 생긴다. 이 값은 앞면의 가운데에서
+    // 옆면까지 한 방향으로 늘고, 옆면에서는 z에 상수를 더한 것과 같다.
+    ("vec2(axis.x>axis.z?vCar.z:vCar.x,vHeight)", "vec2(vCar.z+abs(vCar.x),vHeight)"),
+    // 앞면의 때와 옆면의 때를 이어 준다.
+    ("float low=1.-smoothstep(-.70,.37,vHeight);", "float low=(1.-smoothstep(-.70,.37,vHeight))*(1.-smoothstep(.12,.58,vCar.z+railSize.z));"),
+    ("wash=detail*clamp(.64*sill", "wash=detail*smoothstep(.58,1.2,vCar.z+railSize.z)*clamp(.64*sill"),
+    // 차 끝에서 3 m 안의 칠한 면은 하부 기기가 아니라 앞머리다.
+    (
+        "bool underframe=seoulSkin && vHeight<-.225 && vCar.z>.62-railSize.z;",
+        "bool underframe=seoulSkin && vHeight<-.225 && vCar.z>.62-railSize.z && !(coat>.5 && coat<1.5 && vCar.z<3.-railSize.z);",
+    ),
+];
+
+fn patch(_: &mut String, fragment: &mut String) {
+    for (old, new) in EDITS {
+        *fragment = fragment.replacen(old, new, 1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_edit_finds_its_place() {
+        let programs = include_str!("programs.json");
+        for (old, _) in EDITS {
+            assert!(programs.contains(old), "{old}");
+        }
+    }
+}

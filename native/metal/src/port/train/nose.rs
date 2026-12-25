@@ -642,3 +642,41 @@ m.fill(RUBBER, rgb(0x1b2729), &S(0.031), &[[x * 0.487, b + 0.131], [x * 0.939, b
 }
 }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::train::fleet::get_train_spec;
+    use crate::train::photo::COATS;
+    use crate::train::shell::car_space;
+
+    /// The Gyeongui–Jungang cars and others had coats of their own that the lining did not
+    /// know, and most of the cab showed the colour of the outside.
+    #[test]
+    fn the_whole_shell_has_a_lining_to_go_behind_it() {
+        let finish = |f: Finish| {
+            let m = CoachMesh::new(true, false, false);
+            m.quad(f, 0xffffff as f64, [0.; 3], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], None, None, None);
+            m.take().body.vertices[0].finish
+        };
+        let known: Vec<_> = COATS.into_iter().chain([TRIM, CHROME, RAIL]).map(finish).collect();
+        let mut bare = std::collections::BTreeSet::new();
+        for code in ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "Ka", "Kb", "Kc", "Kd", "Ke", "KeX", "Kf", "Kg", "Kh", "Ki", "Kl", "Km", "Ko", "Kp"] {
+            let f = &get_train_spec(code, None);
+            let m = CoachMesh::new(true, false, false);
+            nose(&m, f, &car_space(f, true), false);
+            let body = m.take().body;
+            for t in body.indices.chunks_exact(3) {
+                let [a, b, c] = [0, 1, 2].map(|k| &body.vertices[t[k] as usize]);
+                let [u, v] = [b, c].map(|p| [0, 1, 2].map(|k| f64::from(p.position[k] - a.position[k])));
+                let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+                let area = js::hypot(&n) / 2.;
+                let coat = matches!(a.finish[3], 1 | 2) && a.color[..3].iter().any(|c| *c > 18);
+                if coat && area > 0.01 && !known.contains(&a.finish) {
+                    bare.insert(format!("{code} {:?}", a.finish));
+                }
+            }
+        }
+        assert!(bare.is_empty(), "{bare:?}");
+    }
+}

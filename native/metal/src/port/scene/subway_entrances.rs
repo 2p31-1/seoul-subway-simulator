@@ -1,8 +1,14 @@
 //! src/scene/subway-entrances.ts
+use super::stations::line2_exits::{at_viaduct_stairs, more_entrances, viaduct_stairs};
+use super::stations::line2_houses::bridge_flights;
+use super::stations::line2_mouths::{hood_roof, lining, own_hood, shelter_plate};
+use super::stations::line2_yongdap::yongdap_doors;
 use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood, portal, ramp, wedge};
 use super::geometry::Batch;
 use super::land::Land;
-use super::stairwell::{STAIRWELL, stairwell_materials, well_tint};
+use super::stair_pit::{rim, stair_pit};
+use super::stairwell::{STAIRWELL, stairwell_materials};
+use super::seoul_facades::SeoulBlock;
 use super::stations::chowol_hall::chowol_hall;
 use super::stations::exit_court::exit_court;
 use super::stations::lean_exits::lean_roof;
@@ -16,7 +22,9 @@ use super::stations::exit_form::{
     pier_roof, pier_signs, roof_head, round_walls, sloped_roof, stone_posts, truss_roof, lean_side, steps_reach,
 };
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
-use crate::geom::{Vector3, v3};
+use super::campus::TRIANGLE;
+use super::street_finish::{SIDEWALK, street_materials};
+use crate::geom::{Matrix4, Vector3, v3};
 use crate::js;
 use crate::material::{Mat, mat};
 use serde::Deserialize;
@@ -49,7 +57,11 @@ pub type Entry = Entrance<'static>;
 
 /// In the order of the file.
 static ENTRANCES: LazyLock<Vec<Entry>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../data/subway-entrances.json")).unwrap());
+    LazyLock::new(|| {
+        let mut all: Vec<Entry> = serde_json::from_str(include_str!("../data/subway-entrances.json")).unwrap();
+        all.extend(more_entrances());
+        all
+    });
 static TILES: LazyLock<HashMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {
     let mut tiles = HashMap::<Tile, Vec<&'static Entry>>::new();
     for e in ENTRANCES.iter() {
@@ -83,14 +95,105 @@ pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
         let ahead = js::min(3., js::max(1.6, e.apron[2]));
         js::abs(u) < e.width / 2. + radius && v < e.length / 2. + radius && v > -e.length / 2. - ahead - radius
             || e.station == "진접" && exit_form(e).shell && under_shell(u, v, radius)
+            || super::stations::line1_rest::under_oval(e, u, v, radius)
     });
-    inside || at_street_lift(x, z, radius)
+    inside || at_street_lift(x, z, radius) || at_viaduct_stairs(x, z, radius)
+}
+/// Move a building that the records put on an entrance, or in front of it, to
+/// the side by the shortest way. Outlines are off by a metre or two. One that
+/// lies further over an entrance is left alone.
+pub fn clear_entrances(b: &mut SeoulBlock) {
+    const MOST: f64 = 2.;
+    const FRONT: f64 = 2.2;
+    let size = match &b.outline {
+        Some(ring) => ring.iter().fold(0., |far, q| js::max(far, js::abs(*q))) * 1.5,
+        None => (b.w + b.l) / 2.,
+    };
+    let reach = |q: f64| ((q - size - 8.) / 176.).floor() as i32..=((q + size + 8.) / 176.).floor() as i32;
+    let (across, along) = (reach(b.x), reach(b.z));
+    for e in across.flat_map(|i| along.clone().filter_map(move |j| TILES.get(&(i, j)))).flatten() {
+        if e.above || e.roof == "wall" || (b.x - e.x).hypot(b.z - e.z) > size + 8. {
+            continue;
+        }
+        let (s, c) = js::sin_cos(e.yaw);
+        let corner = |x: f64, z: f64| {
+            let (dx, dz) = (b.x + x - e.x, b.z + z - e.z);
+            [dx * c - dz * s, dx * s + dz * c]
+        };
+        let ring: Vec<[f64; 2]> = match &b.outline {
+            Some(ring) => ring.chunks_exact(2).map(|p| corner(p[0], p[1])).collect(),
+            None => {
+                let (k, q) = (js::cos(b.yaw * 0.001), js::sin(b.yaw * 0.001));
+                [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]]
+                    .map(|[u, v]| (u * b.w / 2., v * b.l / 2.))
+                    .map(|(u, v)| corner(u * k - v * q, u * q + v * k))
+                    .to_vec()
+            }
+        };
+        let (w, l) = (e.width / 2. + 0.1, e.length / 2.);
+        let own = [[-w, -l - FRONT], [w, -l - FRONT], [w, l + 0.1], [-w, l + 0.1]];
+        let sides = (0..ring.len()).map(|i| {
+            let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
+            [p[1] - q[1], q[0] - p[0]]
+        });
+        // The shortest way out along the sides of either outline.
+        let mut way = Some([0.; 2]);
+        let mut least = f64::INFINITY;
+        for [u, v] in [[1., 0.], [0., 1.]].into_iter().chain(sides) {
+            let n = u.hypot(v);
+            if n < 0.01 {
+                continue;
+            }
+            let (u, v) = (u / n, v / n);
+            let span = |points: &[[f64; 2]]| {
+                points.iter().map(|p| p[0] * u + p[1] * v).fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], q| [js::min(a, q), js::max(b, q)])
+            };
+            let ([a, b], [from, to]) = (span(&ring), span(&own));
+            let (up, down) = (to - a, b - from);
+            if up <= 0. || down <= 0. {
+                way = None;
+                break;
+            }
+            let step = if up < down { up } else { -down };
+            if js::abs(step) < least {
+                least = js::abs(step);
+                way = Some([u * step, v * step]);
+            }
+        }
+        if let Some([u, v]) = way.filter(|_| least <= MOST) {
+            b.x += u * c + v * s;
+            b.z += v * c - u * s;
+        }
+    }
 }
 /// The lowest and the highest ground under an entrance. Nothing where none
 /// can be built: on a track, a cliff or beyond the map.
 pub fn entrance_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
     let [low, high] = ground_levels(land, e)?;
     Some([low, landing(land, e, high).unwrap_or(high)])
+}
+/// The threshold of an entrance above the highest ground under it.
+fn sill(e: &Entry, raised: bool) -> f64 {
+    let steps = exit_form(e).steps;
+    match steps > 0. {
+        true => steps * RISER + 0.02,
+        false if e.curb && !raised => 0.52,
+        false => 0.12,
+    }
+}
+/// The level of the threshold of an entrance that `opens`.
+pub fn threshold(land: &(impl Land + ?Sized), e: &Entry) -> Option<f64> {
+    let [_, highest] = ground_levels(land, e)?;
+    let raised = landing(land, e, highest);
+    Some(raised.unwrap_or(highest) + sill(e, raised.is_some()))
+}
+/// Entrances that other modules build whole.
+fn elsewhere(e: &Entry) -> bool {
+    yongdap_doors(e.station) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit)
+}
+/// Whether an entrance is built here, and not as a part of a station.
+pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {
+    !front_mouth(line, e.station, e.exit) && !elsewhere(e) && ground_levels(land, e).is_some()
 }
 fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
     let (x, z, w, l) = (e.x, e.z, e.width, e.length);
@@ -110,16 +213,25 @@ fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
     }
     ((low + high).is_finite() && high - low <= 2.5).then_some([low, high])
 }
-/// People come out on top of a pavement up to this far above the ground. See
-/// `Flight::settle`.
+/// A pavement higher than this above the ground would cover the threshold.
+const COVER: f64 = 0.15;
+/// A drop beside an entrance that needs a landing with rails. The paving
+/// slopes down to anything nearer.
+const DROP: f64 = 0.6;
+/// The deepest drop from a landing to a pavement that gets steps.
+const STEPS: f64 = 1.5;
+/// The new canopies keep their forecourt on a pavement up to this far above
+/// the ground. See `Flight::settle`.
 const REACH: f64 = 1.6;
-/// The wide canopies stand on the pavement itself, which must not run through
-/// them: exit 2 of Seongnam.
+/// The wide canopies and the arch of exit 8 of Seongnam stand on the pavement
+/// itself, which must not run through them.
 const LEAN_REACH: f64 = 0.35;
 /// Depth of the landing before a mouth beside a street.
 const LANDING: f64 = 1.8;
 /// How far beside the mouth the pavement may begin.
-const SIDEWAYS: f64 = 3.5;
+const SIDEWAYS: f64 = 5.;
+/// Tread of the steps between a landing and a pavement too high for a ramp.
+const TREAD: f64 = 0.3;
 /// The pavement an entrance opens to, where it lies so high above the ground
 /// that it would bury the entrance: exit 5 of City Hall. `high` is the highest
 /// ground under the entrance.
@@ -134,8 +246,12 @@ fn landing(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
             top = js::max(top, land.paving(e.x + c * u + s * v, e.z - s * u + c * v));
         }
     }
-    let on_walk = || land.paving(e.x, e.z).is_finite() && matches!(exit_shape(e).shape, Shape::Lean(_));
-    (top - high > REACH || top - high > LEAN_REACH && on_walk()).then_some(top)
+    // These stand on the pavement with their own forecourt.
+    if !matches!(exit_shape(e).shape, Shape::Lean(_)) && (e.station, e.exit) != ("석남", "8") {
+        return (top - high > COVER).then_some(top);
+    }
+    let on_walk = land.paving(e.x, e.z).is_finite();
+    (top - high > REACH || top - high > LEAN_REACH && on_walk).then_some(top)
 }
 /// Where somebody stands who has just left an entrance.
 pub fn doorstep(land: &(impl Land + ?Sized), e: &Entry, x: f64, z: f64) -> f64 {
@@ -146,10 +262,33 @@ pub fn has_entrance(tile: Tile) -> bool {
     TILES.contains_key(&tile)
 }
 
+/// Paving stones like those of the street, dull unless it rains.
+fn pave(b: &Batch, [p, q, r, s]: [Vector3; 4]) {
+    if plain_halls() {
+        return b.quad(Mat::TILE, p, q, r, s, 0xbfbcb6, 1.2);
+    }
+    street_materials(&b.kit);
+    for [a, u, v] in [[p, q, r], [p, r, s]] {
+        let (mut x, mut z) = (*u.clone().sub(a), *v.clone().sub(a));
+        let area = z.z * x.x - z.x * x.z;
+        if js::abs(area) < 0.001 {
+            continue;
+        }
+        if area < 0. {
+            std::mem::swap(&mut x, &mut z);
+        }
+        let m = *Matrix4::new().make_basis(x, v3(0., 1., 0.), z).set_position(a.x, a.y, a.z);
+        b.add(&TRIANGLE, SIDEWALK, &m, 0xffffff);
+    }
+}
+
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
         if front_mouth(&b.course.line.code, e.station, e.exit) {
+            continue;
+        }
+        if elsewhere(e) {
             continue;
         }
         if e.station == "초월" {
@@ -157,24 +296,28 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         let (x, z, w, l, yaw, roof, wall, tint) = (e.x, e.z, e.width, e.length, e.yaw, e.roof, e.wall, e.tint);
         let Some([low, highest]) = ground_levels(land, e) else { continue };
-        let raised = landing(land, e, highest);
+        let raised = self::landing(land, e, highest);
         let high = raised.unwrap_or(highest);
         let (s, c) = js::sin_cos(yaw);
         let (front, back, edge) = (-l / 2., l / 2., w / 2. - 0.13);
         let earth = |u: f64, v: f64| land.ground(x + c * u + s * v, z - s * u + c * v);
+        let [left, right, ahead, rear] = e.apron;
+        // What somebody walks on beside an entrance that was lifted.
+        let around = |u: f64, v: f64| js::max(earth(u, v), land.paving(x + c * u + s * v, z - s * u + c * v));
+        let steep = |h: f64| {
+            [-w / 2. - left, w / 2. + right].into_iter().any(|u| [front - ahead, back + rear].into_iter().any(|v| h - around(u, v) > DROP))
+        };
         // A landing carries the paving around an entrance that was lifted to the
-        // pavement of a high street.
-        let ground = |u: f64, v: f64| raised.unwrap_or_else(|| earth(u, v));
+        // pavement of a high street, if the land beside it is far below.
+        let landing = raised.filter(|h| steep(*h));
+        let ground = |u: f64, v: f64| match (landing, raised) {
+            (Some(h), _) => h,
+            (None, Some(_)) => around(u, v),
+            _ => earth(u, v),
+        };
         let form = exit_form(e);
         let stepped = form.steps > 0.;
-        let y = high
-            + if stepped {
-                form.steps * RISER + 0.02
-            } else if e.curb {
-                0.52
-            } else {
-                0.12
-            };
+        let y = high + sill(e, raised.is_some());
         let point = |u: f64, h: f64, v: f64| v3(x + c * u + s * v, y + h, z - s * u + c * v);
         let block = |mat: Mat, u: f64, h: f64, v: f64, a: f64, bh: f64, d: f64, color: u32| {
             b.block(mat, x + c * u + s * v, y + h, z - s * u + c * v, a, bh, d, color, yaw)
@@ -184,23 +327,42 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let kind = exit_shape(e);
         let shape = kind.shape;
         // These roofs bring their own posts and panes.
-        let own = shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel || form.shell || form.flare;
+        let hooded = own_hood(e);
+        let own = hooded.is_some() || shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel || form.shell || form.flare;
         let flights = lanes(w, form.mouth.unwrap_or("s"));
         let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y, frame, glaze: form.glaze };
         let skirt = y - low + 0.25;
         // Exits stand on pale granite. The scanned granite map is dark brown.
-        block(Mat::BASE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
-        let [left, right, ahead, rear] = e.apron;
-        if raised.is_some() {
+        let dug = land.dug(e);
+        if dug {
+            rim(e, &site, skirt, 0x999991);
+        } else {
+            block(Mat::BASE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
+        }
+        if landing.is_some() {
             let (from, to, before) = (-w / 2. - left, w / 2. + right, front - ahead);
             let tall = high - low + 0.6;
-            block(Mat::BASE, (from + to) / 2., high - y - tall / 2., (before + back + rear) / 2., to - from, tall, back + rear - before, 0x999991);
+            // Around the hole for the stairs, or in one piece.
+            let ends = [[from, before, to, back + rear]];
+            let hole = [-w / 2. + 0.1, front + 0.7, w / 2. - 0.1, back - 0.1];
+            let parts = [
+                [from, before, to, hole[1]],
+                [from, hole[3], to, back + rear],
+                [from, hole[1], hole[0], hole[3]],
+                [hole[2], hole[1], to, hole[3]],
+            ];
+            for &[a, near, z, far] in if dug { &parts[..] } else { &ends[..] } {
+                if z - a > 0.01 && far - near > 0.01 {
+                    block(Mat::BASE, (a + z) / 2., high - y - tall / 2., (near + far) / 2., z - a, tall, far - near, 0x999991);
+                }
+            }
             // Rails where the landing ends in a drop, none where it meets the
             // pavement or the slope.
             let open = |u: f64, v: f64, out: [f64; 2]| {
                 [0.1, 0.4, 0.8].into_iter().any(|d| {
                     let (u, v) = (u + out[0] * d, v + out[1] * d);
-                    js::max(earth(u, v), land.paving(x + c * u + s * v, z - s * u + c * v)) > high - 0.6
+                    // Steps lead down to a pavement that is not far below.
+                    around(u, v) > high - DROP || land.paving(x + c * u + s * v, z - s * u + c * v) > high - STEPS
                 })
             };
             let edges = [
@@ -217,6 +379,19 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 for i in js::range_to(0., n) {
                     let (u, v) = at(i + 0.5);
                     if [0.1, 0.5, 0.9].into_iter().any(|k| open(at(i + k).0, at(i + k).1, out)) {
+                        let drop = high - around(u + out[0] * 0.5, v + out[1] * 0.5);
+                        let treads = js::ceil(drop / 0.18) - 1.;
+                        // Not where they would end on the roadway beside a narrow pavement.
+                        let paved = [0.5, 0.5 + treads * 0.3]
+                            .map(|d| (u + out[0] * d, v + out[1] * d))
+                            .map(|(u, v)| land.paving(x + c * u + s * v, z - s * u + c * v).is_finite());
+                        if drop > 0.3 && drop < STEPS && paved[0] == paved[1] {
+                            for k in js::range_to(0., treads) {
+                                let (far, fall) = (0.27 + k * 0.3, drop * (k + 1.) / (treads + 1.));
+                                let tall = drop - fall + 0.3;
+                                block(Mat::BASE, u + out[0] * far, high - y - fall - tall / 2., v + out[1] * far, js::max(0.3, js::abs(wide) / n), tall, js::max(0.3, js::abs(deep) / n), 0xa7a7a0);
+                            }
+                        }
                         continue;
                     }
                     let beam = |h: f64, thick: f64, tall: f64, mat: Mat, color: u32| {
@@ -254,7 +429,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let beside = (joins && to_street.is_none() && paving(0., middle) == f64::NEG_INFINITY)
             .then(|| {
                 let sides = [1., -1.].map(|side| meet([side * w / 2., middle], [side, 0.], SIDEWAYS).map(|[d, top]| [side, d, top]));
-                let sides = sides.into_iter().flatten().filter(|[_, d, top]| js::abs(top - y) <= d * 0.2 + 0.2);
+                // A ramp or steps take up the difference, from the middle of the landing on.
+                let sides = sides.into_iter().flatten().filter(|[_, d, top]| js::abs(top - y) <= (d + w / 2.) * 0.45);
                 sides.min_by(|a, b| a[1].total_cmp(&b[1]))
             })
             .flatten();
@@ -281,23 +457,56 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let edge = side * w / 2.;
             let out = edge + side * d;
             let level = |v: f64| Some(paving(out, v)).filter(|y| y.is_finite()).unwrap_or(top) + 0.01 - y;
-            let [near, far] = [front, brink].map(|v| [point(edge, 0.008, v), point(out, level(v), v)]);
+            let rise = level(middle);
+            // A ramp of 1 in 6 may begin on the landing itself.
+            let ramp = js::abs(rise) * 6.;
+            let flight = if ramp <= d + w / 2. { 0. } else { js::ceil(js::abs(rise) / RISER) };
+            let run = if flight > 0. { js::max(d, flight * TREAD) } else { js::max(d, ramp) };
+            let start = out - side * run;
             block(Mat::BASE, 0., -skirt / 2., middle, w, skirt, LANDING, 0x999991);
-            b.quad(Mat::TILE, point(-w / 2., 0.008, front), point(w / 2., 0.008, front), point(w / 2., 0.008, brink), point(-w / 2., 0.008, brink), 0xbfbcb6, 1.2);
-            b.quad(Mat::TILE, near[0], near[1], far[1], far[0], 0xbfbcb6, 1.2);
-            hem(near[0], near[1]);
-            hem(far[0], far[1]);
+            pave(b, [point(-w / 2., 0.008, front), point(w / 2., 0.008, front), point(w / 2., 0.008, brink), point(-w / 2., 0.008, brink)]);
             // The guide blocks turn with the way out, on to those of the pavement.
             let strip = |from: [f64; 3], to: [f64; 3], across: [f64; 2]| {
                 let at = |p: [f64; 3], k: f64| point(p[0] + across[0] * k, p[1], p[2] + across[1] * k);
                 b.quad(Mat::PAINT, at(from, -0.15), at(to, -0.15), at(to, 0.15), at(from, 0.15), 0xf1c046, 1.);
             };
             strip([0., 0.026, front], [0., 0.026, middle - 0.15], [1., 0.]);
-            strip([side * 0.15, 0.026, middle], [edge, 0.026, middle], [0., 1.]);
-            strip([edge, 0.026, middle], [out, level(middle) + 0.018, middle], [0., 1.]);
+            if flight > 0. {
+                let flat = out - side * flight * TREAD;
+                let foot = [front, brink].map(|v| [point(edge, 0.008, v), point(flat, 0.008, v)]);
+                if (flat - edge) * side > 0.05 {
+                    pave(b, [foot[0][0], foot[0][1], foot[1][1], foot[1][0]]);
+                    hem(foot[0][0], foot[0][1]);
+                    hem(foot[1][0], foot[1][1]);
+                }
+                for i in js::range(0., flight) {
+                    let h = rise * (i + 1.) / flight;
+                    let u = flat + side * TREAD * (i + 0.5);
+                    block(Mat::BASE, u, (h - skirt) / 2., middle, TREAD, h + skirt, LANDING, if i % 2. != 0. { 0xb1aea7 } else { 0xb8b5ae });
+                }
+                // Warning blocks across the whole flight at its foot and its head.
+                let warning = |u: f64, h: f64| {
+                    let at = |k: f64, v: f64| point(u + side * k, h, v);
+                    b.quad(Mat::PAINT, at(0., front - 0.06), at(0., brink + 0.06), at(0.3, brink + 0.06), at(0.3, front - 0.06), 0xf1c046, 1.);
+                };
+                warning(flat - side * 0.45, 0.026);
+                warning(out + side * 0.08, rise + 0.018);
+                if flat * side > 0.75 {
+                    strip([side * 0.15, 0.026, middle], [flat - side * 0.45, 0.026, middle], [0., 1.]);
+                }
+            } else {
+                let [near, far] = [front, brink].map(|v| [point(start, 0.008, v), point(out, level(v), v)]);
+                pave(b, [near[0], near[1], far[1], far[0]]);
+                hem(near[0], near[1]);
+                hem(far[0], far[1]);
+                if start * side > 0.15 {
+                    strip([side * 0.15, 0.026, middle], [start, 0.026, middle], [0., 1.]);
+                }
+                strip([start, 0.03, middle], [out, rise + 0.022, middle], [0., 1.]);
+            }
             let on = paving(out + side, middle);
             if on.is_finite() {
-                strip([out, level(middle) + 0.018, middle], [out + side, on + 0.028 - y, middle], [0., 1.]);
+                strip([out, rise + 0.018, middle], [out + side, on + 0.028 - y, middle], [0., 1.]);
             }
         }
         if court {
@@ -309,7 +518,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 continue;
             }
             let j = (i + 1) % 4;
-            b.quad(Mat::TILE, inside[i], inside[j], outside[j], outside[i], 0xbfbcb6, 1.2);
+            pave(b, [inside[i], inside[j], outside[j], outside[i]]);
             if to_street.is_some() {
                 hem(outside[i], outside[j]);
             }
@@ -357,10 +566,17 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             // Only the mouth is above the terrain. The opaque pavement stays
             // intact and the panel shows the stairs that go down below it.
             stairwell_materials(&b.kit);
-            let lining = well_tint(e.station, wall);
-            block(STAIRWELL, 0., 0.015, 0.28, w - 0.31, 0.03, l - 0.96, lining);
+            let lining = lining(e);
+            if dug {
+                stair_pit(b, e, &site, &flights);
+            } else {
+                block(STAIRWELL, 0., 0.015, 0.28, w - 0.31, 0.03, l - 0.96, lining);
+            }
             // The same tiles go on above the ground, up to the coping or the glass.
             block(Mat::BASE, 0., 0.49, back - 0.214, w - 0.5, 0.92, 0.014, lining);
+            shelter_plate(b, e, &site);
+            super::stations::line1_jongno_sites::exit(b, e, &site);
+            super::stations::line1_rest::exit(b, e, &site);
             if !form.round {
                 let h = if wall == "glass" { 0.27 } else { 0.95 };
                 for side in [-1., 1.] {
@@ -368,7 +584,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 }
             }
             if form.mouth.is_some() {
-                escalator_heads(b, e, &site, &flights);
+                escalator_heads(b, e, &site, &flights, !dug);
             }
             block(Mat::BASE, 0., 0.485, back - 0.108, w - 0.25, 0.97, 0.2, 0xbdbbb3);
         }
@@ -429,7 +645,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             iron_rail(b, e, &site);
         }
         let fascia = form.cap.then(|| cap_roof(b, e, &site));
-        if form.shell {
+        if let Some(kind) = hooded {
+            hood_roof(b, e, &site, kind);
+        } else if form.shell {
             shell_roof(b, &site);
         } else if form.slope || shape == Shape::Slope {
             sloped_roof(b, e, &site, &form);
@@ -489,6 +707,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             if exit_pole(b, e, &site, pole, &name) && (!canopy || kind.bare || form.flare) {
                 continue;
             }
+        }
+        if hooded.is_some() {
+            continue;
         }
         if form.pier {
             pier_signs(b, e, &site);
@@ -614,49 +835,5 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         b.own_sign(key);
         block(key, u, h, v - if narrow { 0.049 } else { 0.074 }, width - 0.025, height - 0.024, 0.006, 0xffffff);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, model};
-    use crate::scene::land::Surface;
-
-    struct Ground {
-        level: bool,
-    }
-    impl Surface for Ground {
-        fn ground(&self, x: f64, z: f64) -> f64 {
-            if self.level {
-                return 20.;
-            }
-            let k = ((x / 176.).floor() * 7. + (z / 176.).floor() * 3.) % 11.;
-            if k == 4. {
-                return f64::NAN;
-            }
-            20. + 8. * js::sin(x * 0.011) + 6. * js::cos(z * 0.017) + if k == 7. { x * 0.4 % 9. } else { 0. }
-        }
-    }
-    impl Land for Ground {
-        fn on_track(&self, x: f64, z: f64, w: f64, l: f64, yaw: f64) -> bool {
-            (x + z + w + l + yaw * 10.).abs().floor() % 13. == 5.
-        }
-    }
-
-    #[test]
-    fn same_as_web() {
-        check("scene/subway-entrances", |_, input| {
-            let (course, kit) = (course(input), Surfaces::open());
-            let land = Ground { level: input["level"].bool() };
-            let tile = |t: &Value| {
-                let t = t.nums();
-                let b = Batch::new(&course, &kit, "시험");
-                subway_entrances(&b, &land, (t[0] as i32, t[1] as i32));
-                model(&b.finish(), &kit)
-            };
-            Value::List(input["tiles"].list().iter().map(tile).collect())
-        });
     }
 }

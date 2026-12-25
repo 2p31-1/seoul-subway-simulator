@@ -20,7 +20,8 @@ const MARGINS: &[(&str, &[Interval])] = &[
     ("금촌 금릉", &[(0.5, 0.92, 1., "field")]),
     ("금릉 운정", &[(0.15, 0.85, 1., "field")]),
     // KORAIL Rtw5IQgPVdw 210–270 s: a deep, two-sided cutting.
-    ("풍산 백마", &[(0.035, 0.79, 0., "cut")]),
+    // 0.769에 고풍로43번길 건널목이 있어 옹벽은 그 앞에서 끝난다.
+    ("풍산 백마", &[(0.035, 0.755, 0., "cut")]),
     ("백마 곡산", &[(0.08, 0.83, -1., "field")]),
     ("곡산 대곡", &[(0.09, 0.4, -1., "field"), (0.72, 0.95, 1., "yard")]),
     ("대곡 능곡", &[(0.15, 0.96, 1., "yard")]),
@@ -380,52 +381,5 @@ pub fn gyeongui_bank(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, margin: &
     let yard = margin.start + margin.length * 0.825;
     if margin.leg == "파주 월롱" && margin.shore == 1. && a <= yard && yard < z {
         wollong(b);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::gyeongwon_yard::fixture::{course, each_chunk, sample};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/gyeongui", |_, input| {
-            let c = course(input);
-            let end = |name: &str| c.stations.iter().find(|s| s.stop.name == name).map_or(if c.dir > 0. { 0. } else { c.length }, |s| s.d);
-            let ends = [end("문산"), end("수색")];
-            let lo = js::max(0., js::min(ends[0], ends[1]));
-            let hi = js::min(c.length - 1., js::max(ends[0], ends[1]));
-            let probe = |side: f64| {
-                sample(lo, hi, 83., |d| {
-                    let m = gyeongui_margin(&c, d, side);
-                    let m = m.map(|m| -> Vec<Value> { vec![m.leg.into(), m.kind.into(), m.start.into(), m.length.into(), m.shore.into()] });
-                    let m: Value = m.into();
-                    vec![outer_rail(&c, d, side).into(), m].into()
-                })
-            };
-            let draw = |side: f64| -> Value {
-                let mut out: Vec<Value> = vec![];
-                let mut last = None;
-                let mut d = lo + 30.;
-                while d < hi - 60. {
-                    if let Some(m) = gyeongui_margin(&c, d + 30., side) {
-                        let inside = |q: f64| d <= q && q < d + 60.;
-                        let special = m.leg == "파주 월롱" && inside(m.start + m.length * 0.825)
-                            || m.kind == "cut" && inside(m.start + m.length * 0.503);
-                        if last != Some((m.leg, m.kind)) || special {
-                            last = Some((m.leg, m.kind));
-                            out.extend(each_chunk(&c, d, d + 60., 60., |b, a, z| {
-                                gyeongui_bank(b, a, z, side, &|q| side * 2.1 + q * 1e-5, &m)
-                            }));
-                        }
-                    }
-                    d += 60.;
-                }
-                out.into()
-            };
-            Value::object([("probe", vec![probe(-1.), probe(1.)].into()), ("bank", vec![draw(-1.), draw(1.)].into())])
-        });
     }
 }

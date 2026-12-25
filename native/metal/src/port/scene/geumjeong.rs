@@ -1,10 +1,12 @@
 //! Same-direction platform pairs seen in src/scene/geumjeong.ts
-use super::board_sizes::hang_board;
+use crate::scene::props::placing::platform as fittings;
+use super::track_boards::hang_track_boards;
 use super::catenary::{FLIGHT_ROOM, support, support_beside, supports};
 use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
 use super::open_station::{Apron, Bench};
 use super::signs::Signs;
 use super::station_survey::station_survey;
+use super::stations::platform_form::{form_materials, Floor};
 use super::stations::landing::{Block, STONE, carve, ceiling, keep_room, paving};
 use super::other_lines::{dug, mate_pair, mate_roads};
 use super::turnout::platform_end as reach_end;
@@ -639,10 +641,7 @@ fn platform_end(b: &Batch, at: f64, mid: f64, f: f64, t: f64, down: bool) {
     }
 }
 
-fn communication(b: &Batch, st: &Platform, d: f64, x: f64, s: f64, f: f64, labels: &Signs, active: bool) {
-    if active {
-        hang_board(b, st, labels.led, d + 1.12, x - s * 1.36, f, 5.405, 0.);
-    }
+fn communication(b: &Batch, labels: &Signs, d: f64, x: f64, s: f64, f: f64) {
     let side = x + s * 0.422;
     b.box_(Mat::PAINT, d, side, 3.845, 0.491, 0.491, 0.068, 0x862121);
     for k in [-1., 1.] {
@@ -952,7 +951,7 @@ fn roof_frame(b: &Batch, lo: f64, hi: f64, mid: f64, roof: f64, color: u32) {
     let low = roof - 0.34;
     let half = 3.7;
     let cell = half / 2.;
-    let light = 0xb9b09f;
+    let light = 0xd2c9b6;
     let under = |u: f64| roof + 0.6 * (1. - js::abs(u) / 3.87);
     for u in [-half, -cell, 0., cell, half] {
         let (l, r) = (mid + u - 0.045, mid + u + 0.045);
@@ -1109,15 +1108,9 @@ pub fn geumjeong_station(
         }
         platform_end(b, st.d + 105. * toward, mid, f, toward, down);
         if down {
-            b.sweep(
-                Mat::GRANITE,
-                a,
-                z,
-                &[P(mid - 2.76, f + 0.006), P(mid + 2.76, f + 0.006)],
-                0xa7cec3,
-                1.47,
-                3.2,
-            );
+            // Jade tiles with octagons cut into them (#2325, #983).
+            form_materials(&b.kit, Floor::Octagon);
+            b.sweep(Floor::Octagon.material(), a, z, &[P(mid - 2.76, f + 0.006), P(mid + 2.76, f + 0.006)], 0x8cc8b2, Floor::Octagon.pitch(), 3.2);
         }
         transfer_doors(b, st, labels, other, edge, s, f);
         for t in [-1., 1.] {
@@ -1136,7 +1129,7 @@ pub fn geumjeong_station(
             }
         }
         for (lo, hi) in [(a, st.d - 63.), (st.d - 42., st.d + 42.), (st.d + 63., z)] {
-            b.sweep(Mat::BASE, lo, hi, &[P(mid - 3.87, roof), P(mid, roof + 0.61), P(mid + 3.87, roof)], 0x56524d, 1., 3.2);
+            b.sweep(Mat::BASE, lo, hi, &[P(mid - 3.87, roof), P(mid, roof + 0.61), P(mid + 3.87, roof)], 0x8a847c, 1., 3.2);
             b.sweep(
                 Mat::BASE,
                 lo,
@@ -1175,6 +1168,10 @@ pub fn geumjeong_station(
                 );
             }
         }
+        let eaves = fittings::Edges { from: a, to: z, left: mid - WIDTH / 2., right: mid + WIDTH / 2., fence: 0., access: st.d, floor: f };
+        fittings::cameras(b, &st.stop.code, &eaves, |_| roof - 0.1);
+        // Beyond the stairs, where no bench stands. The place is an estimate.
+        fittings::machine_row(b, &st.stop.code, st.d + 84. * c.dir, mid, 1., f);
         for i in -12i32..=12 {
             if (5..=8).contains(&i.abs()) {
                 continue;
@@ -1214,6 +1211,7 @@ pub fn geumjeong_station(
                 );
             }
             b.box_(Mat::STEEL, d, mid, f + 0.122, 0.416, 0.244, 0.416, 0x737875);
+            b.upright(d, mid, 0.2, f);
             for o in [-1., 1.] {
                 b.rod(
                     Mat::PAINT,
@@ -1225,7 +1223,11 @@ pub fn geumjeong_station(
                 );
             }
             if i.abs() % 6 == 2 {
-                communication(b, st, d, mid, s, f, labels, active);
+                communication(b, labels, d, mid, s, f);
+            }
+            if matches!(i.abs(), 2 | 11) {
+                // The other edge has the trains of the other line, whose board shows the same calls here.
+                hang_track_boards(b, st, labels, d + 1.12, [mid - wide / 2., mid + wide / 2., 0.], f, &|_| 5.405, 0.);
             }
             if i.abs() % 3 == 0 {
                 let at = d + 2.58;

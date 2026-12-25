@@ -55,7 +55,9 @@ impl Sound {
     pub fn new() -> Self {
         let mut speech = Speech::new();
         speech.allow_aloud();
-        Self { radio: Desk::new(Speech::new()), ..Self::with(device::Queue::open(), speech) }
+        let mut radio = Speech::new();
+        radio.allow_aloud();
+        Self { radio: Desk::new(radio), ..Self::with(device::Queue::open(), speech) }
     }
 
     /// Nothing is played. `advance` renders and `wav` returns the result.
@@ -135,11 +137,7 @@ impl Sound {
         let mut ride = RailAudio::default();
         ride.set_old_chime(self.old_chime);
         ride.set_captions(self.captions, now);
-        #[cfg(test)]
-        let early = !super::rail::is_web();
-        #[cfg(not(test))]
-        let early = true;
-        ride.set_early(early);
+        ride.set_early(true);
         self.ride = Some(ride);
         self.voices = 0;
         self.looked = f64::NEG_INFINITY;
@@ -365,6 +363,7 @@ impl Sound {
         {
             if held {
                 self.speech.rest();
+                self.radio.rest();
             }
             self.output.rest(held);
         }
@@ -373,7 +372,7 @@ impl Sound {
     /// The device, the voices and the last line in a few words.
     #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub fn describe(&self) -> String {
-        format!("소리 {}\n{}", self.output.describe(), self.speech.describe())
+        format!("소리 {}\n{} · 무전 {}", self.output.describe(), self.speech.describe(), self.radio.describe())
     }
 
     /// Hand finished lines to the mixer. Returns how the lines go.

@@ -45,6 +45,7 @@ pub struct Reading {
     pub guided: bool,
     pub pass: Option<PassRow>,
     pub limit_ahead: Option<LimitRow>,
+    pub times: Option<Times>,
     pub progress: f64,
     pub speed: String,
     /// Filled share of the bar.
@@ -85,6 +86,69 @@ pub struct Reading {
     pub regen_state: &'static str,
     pub regen_level: String,
     pub air_level: String,
+}
+
+/// The timetable at the next station in words, at most two lines.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Times {
+    /// Names, which may be empty, with their values.
+    pub first: Vec<(&'static str, String)>,
+    pub second: Vec<(&'static str, String)>,
+    pub late: Option<(String, Punctual)>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Punctual {
+    Early,
+    OnTime,
+    Late,
+}
+impl Punctual {
+    pub fn color(self) -> crate::canvas::color::Color {
+        super::draw::rgb(match self {
+            Self::Early => 0xc4e2ff,
+            Self::OnTime => 0x85e5d3,
+            Self::Late => 0xffc371,
+        })
+    }
+}
+fn lasting(seconds: f64) -> String {
+    match round(seconds) as i64 {
+        s if s < 60 => format!("{s}초"),
+        s if s % 60 == 0 => format!("{}분", s / 60),
+        s => format!("{}분 {}초", s / 60, s % 60),
+    }
+}
+/// `next` is written large already, `distance` belongs to the station to pass.
+fn times(t: &Trip, next: &str, distance: Option<&str>) -> Option<Times> {
+    let w = t.timing.as_ref()?;
+    let mut first = vec![];
+    if w.estimated {
+        first.push(("", "추정".to_owned()));
+    }
+    let named = w.station != next;
+    if !w.stops {
+        first.push(("통과", w.station.clone()));
+        first.extend(distance.map(|d| ("", d.to_owned())));
+        first.extend(w.arrive.map(|a| ("", clock(a))));
+    } else if t.stopped() {
+        first.extend(named.then(|| ("정차 중", w.station.clone())));
+    } else {
+        first.extend(named.then(|| ("정차", w.station.clone())));
+        first.extend(w.arrive.map(|a| ("도착", clock(a))));
+    }
+    let mut second = vec![];
+    if w.stops {
+        second.extend(w.dwell.filter(|&d| d > 0.).map(|d| ("정차", lasting(d))));
+        second.extend(w.close.map(|c| ("문 닫기", clock(c))));
+        second.extend(w.depart.map(|d| ("출발", clock(d))));
+    }
+    let late = w.late.filter(|l| l.is_finite()).map(|l| match round(l) {
+        0. => ("정시".to_owned(), Punctual::OnTime),
+        s if s > 0. => (lasting(s) + " 늦음", Punctual::Late),
+        s => (lasting(-s) + " 빠름", Punctual::Early),
+    });
+    let some = late.is_some() || !second.is_empty() || first.len() > usize::from(w.estimated);
+    some.then_some(Times { first, second, late })
 }
 
 /// `toFixed`: ties go away from zero.
@@ -223,6 +287,10 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
             + &clock(p.time),
         near: p.distance < 1500.,
     });
+    let passed = |p: &PassRow| t.timing.as_ref().is_some_and(|w| !w.stops && w.station == p.name);
+    let times = scene.times.then(|| times(t, &shown.name, pass.as_ref().filter(|p| passed(p)).map(|p| p.distance.as_str()))).flatten();
+    // Both tell of the station to pass.
+    let pass = pass.filter(|p| times.is_none() || !passed(p));
     let limit_ahead = guide.as_ref().and_then(|g| g.next.as_ref()).map(|n| {
         let notice = if signal.is_some_and(|s| s.braking) {
             "방호제동"
@@ -351,6 +419,7 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
         guided: guide.is_some(),
         pass,
         limit_ahead,
+        times,
         progress: if arrived { 1. } else { t.progress(j) },
         speed: whole(v + t.creep * 3.6),
         gauge: ((v + t.creep * 3.6) / limit.max(80.)).min(1.),

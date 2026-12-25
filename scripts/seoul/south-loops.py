@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""4호선, 수인분당선, 공항철도의 대피선이 본선에서 벌어지는 모양을 OSM에서 잰다.
+"""4호선, 수인분당선, 공항철도, 1호선의 대피선이 본선에서 벌어지는 모양을 OSM에서 잰다.
 
-Usage: south-loops.py rails.json native/assets/data/seoul.json native/metal/src/port/data/south-loops.txt
+Usage: south-loops.py rails.json native/assets/data/seoul.json native/metal/src/port/data/south-loops.txt K4 Kd Ke
+       south-loops.py rails.json native/assets/data/seoul.json native/metal/src/port/data/l1-loops.txt K1S
 rails.json은 rails.py가 만든다. 하행 본선을 따라 10 m마다 수직으로 자르고, 승강장 바깥의
 선로를 양쪽으로 따라가며 본선에 닿을 때까지의 거리를 적는다.
 `@ 역번호` 아래 한 줄은 `거리 하행쪽 상행쪽`(m)이다. 거리는 역의 가운데에서 하행 쪽으로 잰
@@ -19,12 +20,19 @@ STATIONS = {
     'K4': ['444', '448', '449', '453', '454'],
     'Kd': ['K232', 'K233', 'K237', 'K241', 'K246', 'K249', 'K258', 'K260', 'K262', 'K264', 'K267'],
     'Ke': ['A04', 'A072'],
+    'K1S': ['101', '103', '104', '105', '107', '113', '116', 'P174', 'P176', 'P177'],
 }
-rails, network, target = sys.argv[1:]
+# 지도가 뒤쪽 분기기를 11.6도의 곧은 선 하나로 그린 역. 앞쪽에서 잰 모양을 뒤집어 쓴다.
+MIRRORED = {'A04'}
+# 자료의 점열이 대피선을 지나는 역: 점열에서 두 본선까지의 좌우 거리(m).
+# 신창은 상행의 점열이 역에서 시작한다.
+MAINS = {'P174': (10.3, 14.4), 'P177': (0, 3.5)}
+rails, network, target, *keys = sys.argv[1:]
 data = json.load(open(rails))
 nodes = {str(k): v for k, v in (data['nodes'] if isinstance(data['nodes'], list) else data['nodes'].items())}
 routes = json.load(open(network))
-LINES = [[p for n in refs if (p := nodes.get(str(n)))] for _, _, refs in data['ways']]
+# 1호선 밑을 지나는 도시철도(도봉산의 7호선)를 대피선으로 읽지 않는다.
+LINES = [[p for n in refs if (p := nodes.get(str(n)))] for _, tags, refs in data['ways'] if keys != ['K1S'] or tags['railway'] == 'rail']
 SEGMENTS = [(*a, *b) for line in LINES for a, b in zip(line, line[1:]) if a != b]
 
 
@@ -41,7 +49,8 @@ def cut(ax, az, bx, bz, o, t):
 def centre(route, i, path, along):
     """상·하행 정차점의 중간을 하행 본선에 내린 자리."""
     forward, back = route['forward'], route['back']
-    a, b = forward[i][0], back[len(back) - i][0]
+    # 종점은 마지막 구간의 끝이다.
+    a, b = (forward[i][0], back[len(back) - i][0]) if i < len(forward) else (forward[-1][-1], back[0][0])
     p = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
     here = along[min(range(len(path)), key=lambda k: math.dist(path[k], a))]
     best = math.inf, 0
@@ -57,10 +66,23 @@ def centre(route, i, path, along):
 def frame(path, along, d):
     for a, b, s in zip(path, path[1:], along):
         run = math.dist(a, b)
-        if run and s <= d <= s + run:
+        # 종점 너머는 마지막 토막을 곧게 늘인다.
+        if run and (s <= d <= s + run or d > s + run and b is path[-1]):
             t = (b[0] - a[0]) / run, (b[1] - a[1]) / run
             return (a[0] + t[0] * (d - s), a[1] + t[1] * (d - s)), t
     raise ValueError(d)
+
+
+def main(cuts, start, x):
+    """가운데에서 `x` 떨어진 선로를 양쪽으로 이어 간 좌우 거리."""
+    out = {start: x}
+    for step in (1, -1):
+        i, last = start, x
+        while 0 <= i + step < len(cuts):
+            i += step
+            last = min(cuts[i], key=lambda y: abs(y - last), default=last)
+            out[i] = last
+    return out
 
 
 def follow(cuts, start, side):
@@ -107,7 +129,8 @@ def smooth(row, width):
 
 
 text = ['# 자료 © OpenStreetMap contributors, ODbL. scripts/seoul/south-loops.py가 만든다.']
-for key, codes in STATIONS.items():
+for key in keys:
+    codes = STATIONS[key]
     route = routes[key]
     path = [p for leg in route['forward'] for p in leg]
     back = [p for leg in route['back'] for p in leg]
@@ -123,14 +146,23 @@ for key, codes in STATIONS.items():
             o, way = frame(path, along, middle + t)
             near = [s for s in SEGMENTS if abs(s[0] - o[0]) < 400 and abs(s[1] - o[1]) < 400]
             found = [x for s in near if (x := cut(*s, o, way)) is not None and abs(x) < 60]
-            other = min((x for a, b in zip(back, back[1:]) if (x := cut(*a, *b, o, way)) is not None), key=abs)
+            other = min((x for a, b in zip(back, back[1:]) if (x := cut(*a, *b, o, way)) is not None), key=abs, default=0)
             down.append(found)
             up.append([x - other for x in found])
         start = ts.index(0)
+        if code in MAINS:
+            own, far = (main(down, start, x) for x in MAINS[code])
+            down, up = [[[x - road[k] for x in found] for k, found in enumerate(down)] for road in (own, far)]
         own = [follow(down, start, -1), follow(up, start, 1)]
         rows = [joined(a or b, b, start, len(ts)) for a, b in (own, own[::-1])]
         # 지도의 꺾인 점을 분기기가 지나는 곡선으로.
         rows = [smooth(row, 1.2) for row in rows]
+        if code in MIRRORED:
+            hall = start + 7
+            for row in rows:
+                scale = row[hall] / row[start - 7]
+                for k in range(hall + 1, len(row)):
+                    row[k] = row[2 * start - k] * scale
         text.append(f'@ {code}')
         used = [k for k in range(len(ts)) if max(r[k] for r in rows) > 0.005]
         # 재는 구간 안에서 본선에 닿지 않는 쪽은 끝까지 적는다(한대앞의 상록수 쪽).

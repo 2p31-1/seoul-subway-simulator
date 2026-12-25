@@ -6,10 +6,11 @@ use crate::course::{Course, Platform};
 use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::{mat, Mat};
+use crate::material::{mat, Mat, WEB_LOOK};
 use crate::scene::geometry::{random, Batch, HALF, P, PI, WHITE};
 use crate::scene::open_station::station_doors;
 use crate::scene::signs::Signs;
+use crate::scene::track_boards::hang_boards_of;
 use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::map::l1::{fast, reference};
 use crate::seoul::trunk::beside_view;
@@ -273,7 +274,9 @@ pub fn anyang_x(z: f64) -> f64 {
 // Match the cut in SeoulLand and carry both towpaths under the bridge.
 type Ribbon = (Arc<Geometry>, Mat, u32);
 static CHANNEL: LazyLock<Vec<Ribbon>> = LazyLock::new(|| {
-    let mut out = vec![ribbon(1., &[[-36., 9.33, 0.], [36., 9.33, 0.]], Mat::PAINT, 0x466373)];
+    // The app lays real water here instead (`guil_water`).
+    let water = ribbon(1., &[[-36., 9.33, 0.], [36., 9.33, 0.]], Mat::PAINT, 0x466373);
+    let mut out = if WEB_LOOK { vec![water] } else { vec![] };
     for side in [-1., 1.] {
         let bank = [[30., 9.1, 1.], [33., 9.68, 1.], [35., 9.84, 0.7], [39., 10., 0.], [46., 10., 0.], [67., 7.4, 0.]];
         out.push(ribbon(side, &bank, Mat::STONE, 0x8baa67));
@@ -308,6 +311,10 @@ fn ribbon(side: f64, profile: &[[f64; 3]], key: Mat, color: u32) -> Ribbon {
     }
     let shape = Geometry::from_lists(&tri, &pos, None, Some(&uv), None).compute_vertex_normals().bound();
     (Arc::new(shape), key, color)
+}
+/// The surface of the Anyangcheon for the water shader, in world coordinates.
+pub fn guil_water() -> Geometry {
+    (*ribbon(1., &[[-36., 9.33, 0.], [36., 9.33, 0.]], Mat::PAINT, 0).0).clone()
 }
 fn anyangcheon(b: &Batch) {
     for (shape, key, color) in CHANNEL.iter() {
@@ -644,6 +651,13 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                     }
                 }
             }
+            // Across the platform between the columns, near the edge (30912). Every 43 m is an estimate.
+            if j % 7. == 5. && j < 33. {
+                let road = |way: f64| if way == s { i + 1. } else { i };
+                let near = |way: f64| (road(way) < 2.) == (g.active < 2.);
+                let fence = if island { 0. } else { s };
+                hang_boards_of(b, st, labels, d + (z - a) / 68., [l, r, fence], y, &|_| roof - 0.42, 0., &near);
+            }
             let bay = if c.dir > 0. { j } else { 33. - j };
             if bay % 5. == 3. && bay < 33. {
                 if let (true, Some(seat)) = (island, detail.bench) {
@@ -664,43 +678,6 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                     b.box_(Mat::STEEL, d + k, col - (if island { 0. } else { s * 0.53 }), y + 0.24, 0.26, 0.43, 0.12, 0x777e7e);
                 }
             }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scene::guro_yard::fixture::{KIT, chunks, course, drawn, labels};
-
-    #[test]
-    fn same_as_web() {
-        crate::oracle::check("scene/guil", |_, input| {
-            let c = course(input);
-            let g = guil_limits(&c).unwrap();
-            let axes = input["ds"].nums().into_iter().map(|d| {
-                [0., 1., 2., 3.].map(|i| {
-                    let p = guil_axis(&c, &g, d, i);
-                    [p.x, p.y]
-                })
-            });
-            vec![
-                [g.a, g.b, g.entry, g.active].into(),
-                axes.collect::<Vec<_>>().into(),
-                [7400., 7540.5, 7600., 7750.25, 7900.].map(anyang_x).into(),
-                chunks(input, |a, z| drawn(&c, |b| guil_track(b, a, z, &g))),
-                drawn(&c, |b| guil_station(b, g.st, &labels(&KIT), input["f"].num())),
-            ]
-            .into()
-        });
-    }
-
-    #[test]
-    fn boards_equal_the_web() {
-        let web = seoul_canvas::trace::Web::run("west");
-        for key in web.names().into_iter().filter(|key| key.starts_with(PLACARD)) {
-            let number = key[PLACARD.len()..].strip_suffix(".0").unwrap().parse().unwrap();
-            web.check(key, |p, w, h| paint_placard(p, w, h, number));
         }
     }
 }

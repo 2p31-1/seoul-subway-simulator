@@ -27,14 +27,25 @@ fn surround(k: &RoadKit, [x, y, z]: Point, w: f64, h: f64, inset: f64, depth: f6
     }
 }
 
+/// An octagon facing along Z, of three pieces.
+fn disc(k: &RoadKit, [x, y]: [f64; 2], z: f64, r: f64, paint: i32, light: f64) {
+    let (near, far) = (r * 0.383, r * 0.924);
+    let s = z.signum();
+    for (lo, hi, a, b) in [(-far, -near, near, far), (-near, near, far, far), (near, far, far, near)] {
+        k.panel([x - s * a, y + lo, z], [x + s * a, y + lo, z], [x + s * b, y + hi, z], [x - s * b, y + hi, z], paint, light, 0., 0.97, 0.03);
+    }
+}
+
 /// Position is the centre of the outer lens, including for the fleet brake
 /// overlay. A contiguous optical strip and three separate reflector wells
-/// share one plane. The amber outer marker is a reflector, not a flashing lamp.
+/// share one plane. The front has its own layout. The amber outer marker is a reflector, not a flashing lamp.
 fn lamp(k: &RoadKit, distant: bool, p: Point, w: f64, h: f64, front: bool) {
     let [x, y, z] = p;
     let (color, power) = if front { (HEAD, 1.43) } else { (STOP, 0.84) };
     if distant {
-        k.end(z, x, y - h * 0.5, w, h, color, power, 0.);
+        // Only the lenses shine. The dark cover around them blends into the body.
+        let (a, b) = if front { (w * 0.62, h * 0.55) } else { (w, h) };
+        k.end(z, x, y - b * 0.5, a, b, color, power, 0.);
         return;
     }
 
@@ -48,8 +59,29 @@ fn lamp(k: &RoadKit, distant: bool, p: Point, w: f64, h: f64, front: bool) {
         let cx = x + x.signum() * a * ((l + r) * 0.5 - 0.5);
         k.end(z, cx, y + b * (lo - 0.5), (r - l) * a, (hi - lo) * b, paint, light, 0.);
     };
-    let line = if front { 0xfff8e5 } else { 0xff4842 };
-    let shade = if front { 0x6c8795 } else { 0x6c181f };
+    if front {
+        // A smoked cover over the whole unit. Behind it a thin daytime strip
+        // along the brow and two round projectors in bright rings.
+        k.end(z, x, y - b * 0.5, a, b, 0x232b30, -1., 0.);
+        let lift = |d: f64| z + z.signum() * d;
+        let spot = |u0: f64, u1: f64, v0: f64, v1: f64, d: f64, paint: i32, light: f64| {
+            let (l, r, lo, hi) = if w >= h { (u0, u1, v0, v1) } else { (v0, v1, u0, u1) };
+            let cx = x + x.signum() * a * ((l + r) * 0.5 - 0.5);
+            k.end(lift(d), cx, y + b * (lo - 0.5), (r - l) * a, (hi - lo) * b, paint, light, 0.);
+        };
+        spot(0.04, 0.85, 0.82, 0.94, 0.002, 0xfff8e5, 0.95);
+        spot(0.89, 0.97, 0.10, 0.94, 0.002, 0xc9772a, 0.);
+        let (long, short) = if w >= h { (a, b) } else { (b, a) };
+        let radius = js::min(0.31 * short, 0.16 * long);
+        for u in [0.23, 0.62] {
+            let (l, m) = if w >= h { (u, 0.41) } else { (0.41, u) };
+            let c = [x + x.signum() * a * (l - 0.5), y + b * (m - 0.5)];
+            disc(k, c, lift(0.002), radius * 1.30, 0x97a1a7, 0.);
+            disc(k, c, lift(0.004), radius, color, power);
+        }
+        return;
+    }
+    let (line, shade) = (0xff4842, 0x6c181f);
     cell(0., 1., 0.79, 1., line, power * 0.91);
     cell(0., 1., 0.72, 0.79, shade, 0.);
     cell(0., 0.27, 0., 0.72, color, power * 0.86);

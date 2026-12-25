@@ -249,7 +249,7 @@ impl Tile<'_> {
                 if rng.next() < thick && self.mine(px, pz) && within(pond, px, pz) {
                     let (w, h, l) = (0.7 + rng.next() * 0.8, 0.5 + rng.next() * 0.35, 1.3 + rng.next() * 1.3);
                     let color = if rng.next() < 0.5 { 0x6d8439 } else { 0x82934a };
-                    b.block(Mat::RUBBER, px, level + 0.24, pz, w, h, l, color, rng.next() * 3.);
+                    b.block(crate::scene::season::turf(b, Mat::RUBBER), px, level + 0.24, pz, w, h, l, color, rng.next() * 3.);
                 }
             }
         });

@@ -392,8 +392,12 @@ struct Note {
     state: State,
     off: f64,
     at: String,
-    /// 두 운행 모두 지도에서 온 자리.
+    /// 두 운행 모두 지도에서 온 자리. 여기서 어긋나면 시험이 실패한다.
     mapped: bool,
+}
+/// 두 계통이 모두 한 지도를 쓰는가. 그러면 어디서 만나든 같은 선로와 승강장이어야 한다.
+fn settled(a: &Course, b: &Course) -> bool {
+    a.line.shared && b.line.shared
 }
 fn place(c: &Course, d: f64) -> String {
     let s = c.before(d);
@@ -489,7 +493,7 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let macheon = matches!((&*list[n].key, &*list[m].key), ("K5", "K5M") | ("K5M", "K5"));
             let crossing = macheon && at_gangdong(c, d);
             let mut note = |what, state, off| {
-                let mapped = mapped || macheon && !(crossing && off <= GANGDONG_OFF);
+                let mapped = mapped || settled(c, e) && !(crossing && off <= GANGDONG_OFF);
                 out.push(Note { pair: (n, m), what, state, off, at: place(c, d), mapped });
             };
             note("선로", if off < 2.5 { state(off) } else { State::Missing }, off);
@@ -532,9 +536,12 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let differ = (s.half - built).abs() > 10.;
             let whole = || seen_faces(e, t).into_iter().map(|face| if differ { aside(face) } else { far(face) }).fold(f64::INFINITY, f64::min);
             let off = beside_longer(e, t, s.half, [p, q]).unwrap_or_else(whole);
-            let mapped = joined(c) && joined(e);
+            let mapped = joined(c) && joined(e) || settled(c, e);
             // 가장 가까운 면도 다른 승강장이면 상대는 이 면을 그리지 않는다.
             let state = |off: f64| if off < 2.5 { state(off) } else { State::Missing };
+            // 중랑의 승강장은 열차보다 20 m 길고, 회기 쪽 끝의 4 m에서는 대피선이 이미 본선 쪽으로 3 cm 휘기
+            // 시작한다. 상행의 끝을 제 선로에서 재면 곧은 가장자리와 6 cm까지 어긋난다. 열차는 거기 닿지 않는다.
+            let state = |off: f64| if s.stop.code == "K119" && off <= 0.065 { State::Same } else { state(off) };
             // 두 열차가 그 역에서 서로 다른 선로에 서면, 상대가 건너편에 그린 다른 노선의 승강장과 견준다.
             if off >= 2.5 {
                 let across = opposite(e, t).into_iter().map(|face| if differ { aside(face) } else { far(face) }).fold(f64::INFINITY, f64::min);
@@ -641,7 +648,9 @@ fn squeezed(ride: &Ride) -> Option<String> {
         (b.x - a.x).hypot(b.z - a.z) - long
     };
     let steps = ((c.length - 2. * long) / 5.) as usize;
-    let tight: Vec<_> = (0..steps).map(|i| long + i as f64 * 5.).map(|d| (d, gap(d))).filter(|g| g.1 < -0.5).collect();
+    // 용산~구로 셔틀(일반·급행선)은 구로에서 끝난다. 그 너머의 선형은 다른 노선으로 이어 놓은 것이고 열차가 가지 않는다.
+    let there = |d: &f64| ride.runs(*d, OVERRUN);
+    let tight: Vec<_> = (0..steps).map(|i| long + i as f64 * 5.).filter(there).map(|d| (d, gap(d))).filter(|g| g.1 < -0.5).collect();
     let (d, least) = tight.iter().min_by(|a, b| a.1.total_cmp(&b.1))?;
     Some(format!("{}: {} {least:.2} m, 모두 {} m", ride.name, place(c, *d), tight.len() * 5))
 }
@@ -770,7 +779,9 @@ fn every_run_shares_one_map() {
 #[test]
 #[ignore = "모든 계통을 본다"]
 fn every_train_runs_on_its_rails() {
-    let (mut seen, mut bad) = (0, vec![]);
+    // 두 선로의 높이가 이보다 다르면 위아래로 지나간다.
+    const STACKED: f64 = 4.;
+    let (mut seen, mut bad, mut narrow) = (0, vec![], vec![]);
     let only = std::env::var("ONLY").ok();
     let only: Option<Vec<&str>> = only.as_ref().map(|only| only.split(',').collect());
     for ride in rides(only.as_deref()) {
@@ -797,8 +808,8 @@ fn every_train_runs_on_its_rails() {
                 bend = (step, d);
             }
             last = Some(gap);
-            // 두 선로로 달리는 곳에서 가장 좁은 간격. 분기점에서 모이는 자리는 뺀다.
-            if !shared_route(c, d, 130.) && gap < tight.0 {
+            // 두 선로로 달리는 곳에서 가장 좁은 간격. 분기점에서 모이는 자리와, 위아래로 엇갈리는 자리는 뺀다.
+            if !shared_route(c, d, 130.) && c.beside(d).abs() < STACKED && gap < tight.0 {
                 tight = (gap, d);
             }
             seen += 1;
@@ -809,7 +820,11 @@ fn every_train_runs_on_its_rails() {
         if most.0 > TOLERANCE && joined(c) {
             bad.push(format!("{name} {:.3} {}", most.0, place(c, most.1)));
         }
+        // 상행이 하행을 가로지르거나 두 열차가 스치는 곳.
+        if tight.0 < c.line.train.width && joined(c) {
+            narrow.push(format!("{name} {:.2} {}", tight.0, place(c, tight.1)));
+        }
     }
     assert!(seen > 0, "본 자리가 없습니다");
-    assert!(bad.is_empty(), "레일을 벗어난 계통 {bad:#?}");
+    assert!(bad.is_empty() && narrow.is_empty(), "레일을 벗어난 계통 {bad:#?}, 두 선로가 겹치는 계통 {narrow:#?}");
 }
