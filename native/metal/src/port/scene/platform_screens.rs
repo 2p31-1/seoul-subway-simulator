@@ -218,6 +218,10 @@ fn idle_clock(d: &BoardDisplay) -> Option<(&str, &str)> {
     // 32689 has "7", without a zero in front.
     Some((hour.strip_prefix('0').unwrap_or(hour), minute.get(..2)?))
 }
+/// "17" as "1 7".
+fn wide(digits: &str) -> String {
+    digits.chars().map(String::from).collect::<Vec<_>>().join(" ")
+}
 pub struct PlatformScreen {
     pub style: &'static str,
     /// One panel, without a second for advertising.
@@ -357,8 +361,10 @@ impl PlatformScreen {
         rect(p, 0., 0., 1280., 360., hex(0x1d1b19), 0.);
         if let Some((hour, minute)) = idle_clock(d) {
             rail_text(p, "현재시간", 320., 105., 100., LIME, 410.);
-            for (words, x, size, color) in [(hour, 378., 150., ORANGE), ("시", 589., 96., RED), (minute, 813., 150., ORANGE), ("분", 1005., 96., RED)] {
-                rail_text(p, words, x, if size < 100. { 250. } else { 236. }, size, color, 250.);
+            // The digits stand wide apart, as on 386 and 32689.
+            let (hour, minute) = (wide(hour), wide(minute));
+            for (words, x, size, color) in [(&*hour, 378., 176., ORANGE), ("시", 589., 96., RED), (&*minute, 797., 176., ORANGE), ("분", 1005., 96., RED)] {
+                rail_text(p, words, x, if size < 100. { 258. } else { 242. }, size, color, 250.);
             }
             matrix(p);
             return;

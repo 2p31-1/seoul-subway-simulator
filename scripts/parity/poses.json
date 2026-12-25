@@ -3971,9 +3971,9 @@
 {"id": "ledfar-hufs", "route": "K1", "dir": 1, "station": "외대앞", "view": "free", "spot": [18, 12.0, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "선로 건너편의 안내기: 사진 4940"},
 {"id": "ledfar-gojan", "route": "K4", "dir": 1, "station": "고잔", "view": "free", "spot": [18, 7.6, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "선로 건너편의 안내기: 사진 18773"},
 {"id": "ledfar-soraepogu", "route": "Kd", "dir": 1, "station": "소래포구", "view": "free", "spot": [14, 7.8, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "선로 건너편의 안내기: 사진 375"},
-{"id": "led-eocheon", "route": "Kd", "dir": 1, "station": "어천", "view": "free", "spot": [-14, -2.6, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "창에 붙은 역명판: 사진 2239, 42898"},
-{"id": "led-yamok", "route": "Kd", "dir": 1, "station": "야목", "view": "free", "spot": [-10, -2.5, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "계단 옆판의 역명판: 사진 2240, 42896"},
-{"id": "led-sari", "route": "Kd", "dir": 1, "station": "사리", "view": "free", "spot": [-10, -2.4, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "계단 옆판의 역명판: 사진 2241, 42897"},
+{"id": "led-eocheon", "route": "Kd", "dir": 1, "station": "어천", "view": "free", "spot": [-19, -2.6, 2.75], "yaw": -50, "fov": 62, "tags": ["free", "day", "station", "platform", "board"], "note": "창에 붙은 역명판: 사진 2239, 42898"},
+{"id": "led-yamok", "route": "Kd", "dir": 1, "station": "야목", "view": "free", "spot": [-2, -2.3, 2.75], "yaw": -60, "fov": 62, "tags": ["free", "day", "station", "platform", "board"], "note": "계단 옆판의 역명판: 사진 2240, 42897"},
+{"id": "led-sari", "route": "Kd", "dir": 1, "station": "사리", "view": "free", "spot": [-2, -2.2, 2.75], "yaw": -60, "fov": 62, "tags": ["free", "day", "station", "platform", "board"], "note": "계단 옆판의 역명판: 사진 2241, 42896"},
 {"id": "door-yongsan-k1", "route": "K1", "dir": 1, "station": "용산", "view": "free", "spot": [-20, -3.2, 2.75], "doors": true, "tags": ["free", "day", "station", "platform", "board"], "note": "완행이 서는 면의 안전문이 열리는지 봄"},
 {"id": "ledclock-gojan", "route": "K4", "dir": 1, "station": "고잔", "view": "free", "spot": [18, 7.6, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "열차가 없을 때의 현재시간 화면: 사진 386, 3029", "elapsed": 14, "fov": 40},
 {"id": "ledclock-soraepogu", "route": "Kd", "dir": 1, "station": "소래포구", "view": "free", "spot": [14, 7.8, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "열차가 없을 때의 현재시간 화면: 사진 386, 3029", "elapsed": 14, "fov": 40}
