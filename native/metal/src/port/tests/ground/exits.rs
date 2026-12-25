@@ -161,6 +161,14 @@ fn people_walk_from_every_exit_to_the_pavement() {
                 let v = -e.length / 2. - 0.3;
                 let site = Site::new(&land, &built, [e.x + s * v, e.z + co * v]);
                 let found = site.walk((0, 0), high + 1.5);
+                if found == Walk::Buried {
+                    // 문 앞 1.5 m 안에서 문턱 둘레에 있는 것의 높이(문턱에서 잼). 무엇이 막는지 찾을 때 본다.
+                    let near = (-6..=6).flat_map(|i| (-6..=6).map(move |j| (i, j)));
+                    let mut around: Vec<i32> = near.flat_map(|k| site.at(k)).map(|y| ((y - high) * 10.).round() as i32).filter(|y| (-10..25).contains(y)).collect();
+                    around.sort_unstable();
+                    around.dedup();
+                    println!("  설 자리 없음 {} {}: 발치의 높이 {:.1?}, 둘레 {:.1?}", e.station, e.exit, site.at((0, 0)).iter().map(|y| y - high).collect::<Vec<_>>(), around.iter().map(|y| f64::from(*y) / 10.).collect::<Vec<_>>());
+                }
                 if found != Walk::Free {
                     failed.push(format!("{key} {} {} {found:.2?}", e.station, e.exit));
                 }
