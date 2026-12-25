@@ -20,6 +20,7 @@ mod sites;
 mod sites_more;
 mod surface;
 mod track;
+mod yard;
 #[cfg(test)]
 use sites::listed;
 use sites::nearest as site;
