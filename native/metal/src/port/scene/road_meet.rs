@@ -381,6 +381,34 @@ impl Meets {
         }
         Meeting { junctions, stops }
     }
+    /// 나뉜 도로의 왼쪽 가장자리에서 마주 보는 차도까지의 거리와 그 가장자리의 높이. `s`는 따라간 거리,
+    /// `lean`은 토막의 끝을 이웃 토막과 맞추려고 옆으로 1 m 갈 때마다 앞으로 미는 거리다. 두 차도 가운데
+    /// 한쪽만 답을 얻으므로 그 사이를 두 번 채우지 않는다.
+    pub fn median(&self, way: u32, s: f64, lean: f64) -> Option<(f64, f64)> {
+        let r = &self.ways[way as usize];
+        if r.back > 0. || r.bridge || r.freeway {
+            return None;
+        }
+        let half = r.width / 2.;
+        let from = r.at(s - half * lean, -half);
+        let toward = [r.dz - r.dx * lean, -r.dx - r.dz * lean];
+        let mut best: Option<(f64, f64, u32)> = None;
+        for i in self.around(way) {
+            let o = &self.ways[i as usize];
+            if !o.main || o.back > 0. || o.bridge || o.freeway || r.dx * o.dx + r.dz * o.dz > -0.9 {
+                continue;
+            }
+            let [t, q] = o.local(from);
+            let gap = (-o.width / 2. - q) / (toward[1] * o.dx - toward[0] * o.dz);
+            let t = t + (toward[0] * o.dx + toward[1] * o.dz) * gap;
+            if gap > 0. && (-0.5..=o.length + 0.5).contains(&t) && best.is_none_or(|b| gap < b.0) {
+                best = Some((gap, o.level(t.clamp(0., o.length)), i));
+            }
+        }
+        let (gap, y, i) = best?;
+        let o = &self.ways[i as usize];
+        ((r.salt, r.x, r.z) < (o.salt, o.x, o.z) && (r.level(s) - y).abs() < 0.6).then_some((gap, y))
+    }
     /// `meeting(way).junctions[n]`에서 왼쪽과 오른쪽으로 뻗는 가장 넓은 길.
     pub fn sides(&self, way: u32, n: usize) -> [Option<u32>; 2] {
         let r = &self.ways[way as usize];
@@ -489,6 +517,16 @@ pub(crate) mod tests {
         for i in 0..8 {
             assert_eq!(m.meeting(i).junctions[0].axis, usize::from(i < 4), "{i}");
         }
+    }
+    #[test]
+    fn one_carriageway_answers_for_the_median() {
+        let m = divided();
+        // 남북으로 난 두 차도의 가운데는 12 m, 폭은 10.35 m다.
+        let seen: Vec<(u32, f64)> = (4..8).filter_map(|i| Some((i, m.median(i, 10., 0.)?.0))).collect();
+        assert!(!seen.is_empty() && seen.iter().all(|(i, gap)| (*i < 6) == (seen[0].0 < 6) && (gap - 1.65).abs() < 0.01), "{seen:?}");
+        // 양방향 도로에는 가운데 띠가 없다.
+        let two_way = meets(&[[-40., 0., 40., 0., 14., 2., 2.], [40., 20., -40., 20., 14., 2., 2.]]);
+        assert!(two_way.median(0, 10., 0.).is_none() && two_way.median(1, 10., 0.).is_none());
     }
     #[test]
     fn the_inside_of_a_junction_is_bare() {

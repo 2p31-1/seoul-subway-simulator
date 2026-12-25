@@ -308,6 +308,46 @@ for rows in under.values():
         table[tuple(r[:4])] = (*p, *q, min(r[8], width(n)), n, *r[12:15], 0)
     count['지하차도'] += 1
 
+# 넓던 차도의 가장자리에서 끝나던 옆길을 좁아진 차도까지 잇는다. 폭 0은 끝점만 옮긴다는 뜻이다.
+def off(x, z, u, v, w, px, pz):
+    n = math.hypot(u - x, v - z)
+    dx, dz = (u - x)/n, (v - z)/n
+    t = (px - x)*dx + (pz - z)*dz
+    k = max(0, min(n, t))
+    return math.hypot(max(0, -t, t - n), max(0, abs((px - x)*dz - (pz - z)*dx) - w/2)), (x + dx*k, z + dz*k), w
+
+
+grid = defaultdict(list)
+for r in rows_of_map:
+    if math.dist(r[:2], r[2:4]) < .5:
+        continue
+    new = table.get(tuple(r[:4])) if one_way(r) else None
+    if new or r[4] >= 6:
+        pair = r[:5], (new[:5] if new else r[:5]), r
+        for i in range(int((min(r[0], r[2]) - 25)//50), int((max(r[0], r[2]) + 25)//50) + 1):
+            for j in range(int((min(r[1], r[3]) - 25)//50), int((max(r[1], r[3]) + 25)//50) + 1):
+                grid[i, j].append(pair)
+for r in rows_of_map:
+    key = tuple(r[:4])
+    if key in table or r[5] or r[8] or math.dist(key[:2], key[2:]) < 1:
+        continue
+    points = [key[:2], key[2:]]
+    for i, p in enumerate(points):
+        close = [c for c in grid[int(p[0]//50), int(p[1]//50)] if c[2] is not r]
+        if uses[p] > 1 or p in fixed or not any(c[0] != c[1] and off(*c[0], *p)[0] == 0 for c in close):
+            continue
+        gap, foot, w = min(off(*c[1], *p) for c in close)
+        if gap > .3:
+            k = 1 - max(0, w/2 - .8)/math.dist(p, foot)
+            points[i] = p[0] + (foot[0] - p[0])*k, p[1] + (foot[1] - p[1])*k
+    if points != [key[:2], key[2:]]:
+        n = math.dist(*points)
+        if ((points[1][0] - points[0][0])*(key[2] - key[0]) + (points[1][1] - points[0][1])*(key[3] - key[1]))/n/math.dist(key[:2], key[2:]) < .8:
+            count['꺾여서 못 이은 옆길'] += 1
+            continue
+        table[key] = (*points[0], *points[1], 0, 0, 0, 0, 0, 0)
+        count['이은 옆길'] += 1
+
 rows = [[round(v*10) for v in (*key, *row[:4])] + [round(v) for v in row[4:]] for key, row in sorted(table.items())]
 (PORT/'road-lanes.bin').write_bytes(gzip.compress(json.dumps(rows, separators=(',', ':')).encode(), mtime=0))
 print({k: f'{v/1000:.0f} km' for k, v in length.items()}, dict(count), len(rows), '토막')

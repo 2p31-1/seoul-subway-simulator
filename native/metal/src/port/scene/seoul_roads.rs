@@ -17,6 +17,7 @@ use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
 use super::road_network::{Cell, Road, RoadId, RoadNetwork};
 use super::road_rail::{rail_crossing, stop_for_trains};
 use super::road_traffic::{lanes, LaneGate, RoadSpan, Rule, TrafficLane};
+use super::seoul_facades::tree;
 use super::seoul_land::Land;
 use super::street_finish::{street_lamp, street_materials, LampSite, StreetSigns, Streets, ASPHALT, MARKING, PAINTED, SIDEWALK};
 use super::street_signals::{fixtures, SignalSite};
@@ -42,6 +43,8 @@ use std::sync::{Arc, LazyLock};
 
 /// 선로 중심에서 길의 난간까지 비워 둘 거리(m). 차체의 반 너비 1.6 m에 흔들림과 곡선의 몫을 더한 추정이다.
 const TRAIN_ROOM: f64 = 1.95;
+/// 두 차도 사이가 이보다 넓으면 분리대가 아니라 땅으로 본다(m).
+const MEDIAN: f64 = 11.;
 /// 같은 높이로 옆을 지나는 자기 노선의 선로 중심까지 옆으로 잰 거리.
 fn rail_room(c: &Course, p: &Vector3) -> Option<f64> {
     let d = project(c, p.x, p.z)?;
@@ -722,6 +725,58 @@ impl Builder<'_> {
                     strip(edge, 0.136, 0.365, 0.34, 0x98988e, lo, hi);
                     if width >= 11. {
                         strip(edge, 0.51, 0.125, 0.24, 0x656e72, lo, hi);
+                    }
+                }
+                if let Some(way) = way.filter(|_| !boxed) {
+                    // 마주 보는 두 차도 사이. 무악재의 사진에서는 연석 사이에 흙을 채우고 낮은 나무를 심었다.
+                    let lean = |t: f64| {
+                        if t < 0.01 {
+                            -js::tan(entry / 2.)
+                        } else if t > length - 0.01 {
+                            js::tan(exit / 2.)
+                        } else {
+                            0.
+                        }
+                    };
+                    let mut cuts = gone(width * 0.5 + 0.4, width * 0.5 + 0.8);
+                    cuts.extend(&inside);
+                    cuts.extend(tracks(edge - 0.6));
+                    let growth = random(x * 911. + z * 37.);
+                    for [lo, hi] in rest(0., length, &mut cuts) {
+                        let parts = js::ceil((hi - lo) / 5.);
+                        let ends: Vec<_> = js::range(0., parts + 1.)
+                            .map(|i| lo + (hi - lo) * i / parts)
+                            .map(|t| {
+                                let (gap, y) = meets.median(way, t, lean(t)).filter(|m| (0.3..MEDIAN).contains(&m.0))?;
+                                let near = at(t - width * 0.5 * lean(t), edge, 0.2);
+                                let far = at(t - (width * 0.5 + gap) * lean(t), edge - gap, 0.);
+                                Some((near, v3(far.x, y + 0.2, far.z), gap))
+                            })
+                            .collect();
+                        for (i, pair) in ends.windows(2).enumerate() {
+                            let [Some((a, b, one)), Some((c, d, two))] = pair else { continue };
+                            let middle = v3((a.x + b.x + c.x + d.x) / 4., (a.y + d.y) / 2., (a.z + b.z + c.z + d.z) / 4.);
+                            let gap = js::min(*one, *two);
+                            if on_rails(middle, gap, 1.3) || streets.contains(middle.x, middle.z, 0.) || land.on_track(middle.x, middle.z, gap, gap, 0.) {
+                                continue;
+                            }
+                            let soil = gap >= 1.2;
+                            street.quad(Mat::CEMENT, *a, *c, *d, *b, if soil { 0x6b6246 } else { 0xa9a79e }, 2.);
+                            if !soil {
+                                continue;
+                            }
+                            let rows = if gap > 4. { 2. } else { 1. };
+                            let along = (hi - lo) / parts;
+                            let count = js::max(1., js::round(along / 1.7));
+                            for (k, row) in js::range(0., count).flat_map(|k| js::range(0., rows).map(move |row| (k, row))) {
+                                let t = lo + along * (i as f64 + (k + 0.3 + growth.next() * 0.4) / count);
+                                let p = at(t, edge - gap * (row + 0.5) / rows, 0.2);
+                                let size = js::min(1.9, gap / rows * 0.95) * (0.85 + growth.next() * 0.25);
+                                if clear(p, 0.3) {
+                                    tree(grove, p.x, p.y, p.z, 0.8 + growth.next() * 0.35, &growth, size, true);
+                                }
+                            }
+                        }
                     }
                 }
                 continue;

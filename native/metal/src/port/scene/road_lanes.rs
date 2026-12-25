@@ -35,16 +35,19 @@ fn key(ends: [f64; 4]) -> Ends {
 /// 지도의 토막을 고친다. 지도에서의 두 끝은 `mapped`에 남는다.
 pub fn relane(road: &mut Road) {
     let ends = [road.x, road.z, road.u, road.v];
-    // 표에는 앞으로만 달리는 길만 있다.
-    if !road.chained || road.back > 0. || road.freeway {
+    let Some(fix) = TABLE.get(&key(ends)) else { return };
+    // 폭이 0인 줄은 좁아진 큰길까지 끝점만 옮기는 옆길이고, 나머지는 앞으로만 달리는 길이다.
+    let side = fix.width == 0;
+    if !side && (!road.chained || road.back > 0. || road.freeway) {
         return;
     }
-    let Some(fix) = TABLE.get(&key(ends)) else { return };
     let before = road.length();
     [road.x, road.z, road.u, road.v] = fix.ends.map(|v| f64::from(v) / 10.);
-    (road.width, road.forward, road.chain) = (fix.width.into(), fix.forward.into(), fix.chain.into());
-    road.bus_lane = fix.bus.into();
-    [road.begin, road.end] = fix.bends.map(f64::from);
+    if !side {
+        (road.width, road.forward, road.chain) = (fix.width.into(), fix.forward.into(), fix.chain.into());
+        road.bus_lane = fix.bus.into();
+        [road.begin, road.end] = fix.bends.map(f64::from);
+    }
     if road.centre > 0. {
         road.centre = js::max(0., road.centre + js::round((road.length() - before) * 10.));
     }
@@ -68,11 +71,16 @@ mod tests {
             for i in [0, 2] {
                 ends.entry([b[i], b[i + 1]]).or_default().insert([a[i], a[i + 1]]);
             }
-            assert_eq!(r.mapped.is_some(), TABLE.contains_key(&b) && old.chained && old.back == 0. && !old.freeway);
+            let side = TABLE.get(&b).is_some_and(|fix| fix.width == 0);
+            assert_eq!(r.mapped.is_some(), side || TABLE.contains_key(&b) && old.chained && old.back == 0. && !old.freeway);
             if r.mapped.is_none() {
                 continue;
             }
             found += 1;
+            if side {
+                assert!(r.length() > 0.9 && js::hypot(&[r.x - old.x, r.z - old.z]) + js::hypot(&[r.u - old.u, r.v - old.v]) < 30., "{r:?} {old:?}");
+                continue;
+            }
             assert!(r.width <= old.width && r.forward <= old.forward && r.forward >= 1., "{r:?} {old:?}");
             assert!(r.length() > 0.39 && js::hypot(&[r.x - old.x, r.z - old.z]) < 10., "{r:?} {old:?}");
             let along = (r.u - r.x) * (old.u - old.x) + (r.v - r.z) * (old.v - old.z);
