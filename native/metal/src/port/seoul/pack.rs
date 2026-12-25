@@ -264,13 +264,15 @@ mod tests {
     #[test]
     fn packs_equal_the_files() {
         let (roads, far): (RoadMap, HashMap<String, Box<[[f64; 6]]>>) = json("streets");
+        // 차로는 자료를 푼 뒤에 고친다.
         let packed = RoadMap::open();
+        let raw = packed.raw();
         assert_eq!(roads.len(), 418688);
         assert_eq!(roads.len(), packed.len());
         let cells: HashMap<Cell, _> = roads.cells().map(|c| (c, roads.range(c))).collect();
         assert_eq!(cells, packed.cells().map(|c| (c, packed.range(c))).collect());
         for id in 0..roads.len() as RoadId {
-            let (a, b) = (&roads[id], &packed[id]);
+            let (a, b) = (&roads[id], &raw[id as usize]);
             assert!(columns(a).iter().zip(columns(b)).all(|(a, b)| a.to_bits() == b.to_bits()), "road {id}: {a:?} {b:?}");
             assert_eq!((&a.name, &a.english, a.chained, &a.kind), (&b.name, &b.english, b.chained, &b.kind), "road {id}");
         }

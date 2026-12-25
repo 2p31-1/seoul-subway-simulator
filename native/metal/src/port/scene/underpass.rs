@@ -34,8 +34,12 @@ const STEP: f64 = 4.;
 /// 빠진 토막을 도로망에 넣는다.
 pub fn underpasses(roads: &mut RoadNetwork) {
     let rows: Vec<([f64; 16], String)> = serde_json::from_str(include_str!("../data/road-underpasses.json")).unwrap();
+    let mut added = Vec::with_capacity(rows.len());
+    // 차로를 고친 길의 어귀는 그 길과 함께 옮긴다.
+    let mut moved = HashMap::new();
+    let point = |x: f64, z: f64| (js::round(x * 10.) as i64, js::round(z * 10.) as i64);
     for ([x, z, u, v, a, b, c, d, width, forward, back, salt, chain, begin, end, speed], name) in rows {
-        let road = Road {
+        let mut road = Road {
             x,
             z,
             u,
@@ -53,6 +57,15 @@ pub fn underpasses(roads: &mut RoadNetwork) {
             kind: RoadKind::Under { mouths: [[a, b], [c, d]] },
             ..Road::default()
         };
+        super::road_lanes::relane(&mut road);
+        moved.insert((salt as i64, point(x, z)), [road.x, road.z]);
+        moved.insert((salt as i64, point(u, v)), [road.u, road.v]);
+        added.push(road);
+    }
+    for mut road in added {
+        if let RoadKind::Under { mouths } = &mut road.kind {
+            *mouths = mouths.map(|p| moved.get(&(road.salt as i64, point(p[0], p[1]))).copied().unwrap_or(p));
+        }
         roads.push(road.cell(), road);
     }
 }
