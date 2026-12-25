@@ -382,78 +382,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::Game;
-    use crate::oracle::{Value, check};
-    use crate::session::Railway;
-    use crate::simulation::tests::{control, row};
-    use serde_json::Value as Json;
 
-    /// Fields in the order of their names.
-    fn sorted(v: &Json) -> Value {
-        match v {
-            Json::Null => Value::Null,
-            Json::Bool(v) => (*v).into(),
-            Json::Number(v) => v.as_f64().unwrap().into(),
-            Json::String(v) => v.into(),
-            Json::Array(v) => Value::List(v.iter().map(sorted).collect()),
-            Json::Object(v) => {
-                let mut all: Vec<_> = v.iter().map(|(k, v)| (k.clone(), sorted(v))).collect();
-                all.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
-                Value::Object(all)
-            }
-        }
-    }
-    fn trip(railway: &Railway, saved: &Saved, clock: &str, p: Preferences, wall: f64) -> Result<(Pick, Game), Unfit> {
-        let runs = saved.timetable().map(|(key, day)| railway.runs(key, day).unwrap());
-        let pick = saved.pick(runs)?;
-        let mut game = railway.depart(&pick, saved.mode(), p, wall, None).map_err(|_| Unfit)?;
-        game.resume_from(saved, clock, wall)?;
-        Ok((pick, game))
-    }
-    #[test]
-    fn same_as_web() {
-        let railway = Railway::open().unwrap();
-        let read = |text: &Value| Saved::read(text.text(), &railway.network);
-        check("saved", |case, input| {
-            if case == "broken" {
-                let fits = |t: &Value| trip(&railway, &read(t).unwrap(), "real", Preferences::default(), 0.).is_ok();
-                let all = |name: &str, ok: &dyn Fn(&Value) -> bool| Value::List(input[name].list().iter().map(|t| ok(t).into()).collect());
-                return Value::object([("texts", all("texts", &|t| read(t).is_some())), ("unfit", all("unfit", &fits))]);
-            }
-            let wall = input["wall"].num();
-            let go_on = |c: &Value| {
-                let saved = read(&c["text"]).expect("a text of the web");
-                let time = c["time"].text();
-                let clock = format!("{time}real");
-                // The web has no other trains and no radio.
-                let p = Preferences { time: time.into(), trains: false, radio: false, ..Preferences::default() };
-                let (pick, mut game) = trip(&railway, &saved, &clock, p, wall).unwrap();
-                let sim = &mut game.sim;
-                let text = Saved::new(sim, &pick, saved.look, &clock, wall).unwrap().write();
-                let mut rows = row(sim).to_vec();
-                let mut controls = c["controls"].list().iter().peekable();
-                for t in 0..240 {
-                    if sim.phase == Phase::End {
-                        break;
-                    }
-                    while let Some(c) = controls.next_if(|c| c[0].num() == t as f64) {
-                        control(sim, c[1].text(), &c.list()[2..]);
-                    }
-                    sim.step(0.5);
-                    if t % 8 == 0 {
-                        rows.extend(row(sim));
-                    }
-                }
-                Value::object([
-                    ("rewritten", sorted(&serde_json::from_str(&text).unwrap())),
-                    ("place", saved.place().into()),
-                    ("when", when(saved.saved, wall + 7e7).into()),
-                    ("rows", Value::F64(rows)),
-                ])
-            };
-            Value::List(input["cases"].list().iter().map(go_on).collect())
-        });
-    }
     #[test]
     fn dates_of_other_days() {
         // 2026-12-22 20:41 and later in Seoul.

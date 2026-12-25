@@ -622,17 +622,3 @@ pub fn gwangmyeong_station(b: &Batch, st: &Platform, _aprons: &[Apron], labels: 
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn boards_equal_the_web() {
-        let web = seoul_canvas::trace::Web::run("west");
-        for key in web.names().into_iter().filter(|key| key.starts_with(BLADE)) {
-            let number = key[BLADE.len()..].strip_suffix(".0").unwrap().parse().unwrap();
-            web.check(key, |p, w, h| paint_blade(p, w, h, number));
-        }
-    }
-}

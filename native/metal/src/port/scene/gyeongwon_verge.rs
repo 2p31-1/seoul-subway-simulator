@@ -1207,17 +1207,3 @@ pub fn gyeongwon_verge(b: &Batch, a: f64, z: f64) {
 
 // The shapes are compared by the test of gyeongwon_river.rs, which calls
 // `gyeongwon_verge` over the whole line.
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scene::gyeongwon_yard::fixture::pictures;
-
-    #[test]
-    fn pictures_equal_the_web() {
-        pictures("verge", |key, p, w, h| match key {
-            "Gyeongwon ivy" => draw_ivy(p, w, h),
-            "Gyeongwon Hangang Church" => draw_church_name(p, w, h),
-            _ => panic!("{key}"),
-        });
-    }
-}

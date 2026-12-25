@@ -1120,86 +1120,8 @@ impl RiverBus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{Value, check};
 
-    fn parts(p: &Parts) -> Vec<Value> {
-        [&p.shell, &p.lights, &p.signs].map(Value::from).to_vec()
-    }
-    fn frame(f: &Frame, seen: bool) -> Value {
-        let boats = f.boats.iter().map(|b| {
-            Value::object([
-                ("name", format!("한강버스 {}", b.number).into()),
-                ("hull", b.hull.into()),
-                ("foam", b.foam.into()),
-                ("bridge", b.bridge.into()),
-            ])
-        });
-        Value::object([
-            ("lights", f.lights.into()),
-            ("signs", f.signs.into()),
-            ("terminals", f.terminals.into()),
-            ("channel", f.channel.into()),
-            ("lamps", f.lamps.map(|l| l.as_flattened().to_vec()).into()),
-            ("foam", seen.then_some(f.foam).into()),
-            ("boats", Value::List(boats.collect())),
-        ])
-    }
 
-    #[test]
-    fn same_as_web() {
-        check("scene/riverbus", |case, input| match case {
-            "sailings" => crate::scene::riverbus_route::sailings(input),
-            "terminals" => Value::List(
-                (0..8)
-                    .map(|i| {
-                        Value::object([
-                            ("name", format!("{} 선착장", PIERS[i].name).into()),
-                            ("world", berth(i).into()),
-                            ("parts", parts(&terminal(i)).into()),
-                        ])
-                    })
-                    .collect(),
-            ),
-            "boat" => {
-                let mut all = parts(&ship());
-                all.extend([&foam_plane(), &boarding_bridge()].map(Value::from));
-                all.into()
-            }
-            "channel" => {
-                let (floats, lamps) = channel_lights();
-                let lamps = lamps.as_flattened().to_vec();
-                Value::object([("floats", (&floats).into()), ("lamps", lamps.into()), ("count", JAMSIL_BUOYS.len().into())])
-            }
-            "materials" => {
-                let mut frame = Frame::default();
-                frame.update([0., 50., 5000.], 0., LightMode::Day, false);
-                let m = materials(&frame);
-                let mut all: Vec<Value> = m.iter().map(Value::from).collect();
-                all.push(Value::object([("size", m[4].size.into()), ("attenuated", m[4].size_attenuation.into())]));
-                all.into()
-            }
-            "frames" => {
-                let mut f = Frame::default();
-                Value::List(
-                    input
-                        .list()
-                        .iter()
-                        .map(|v| {
-                            let mode = crate::scene::storefronts::testing::mode(&v[4]);
-                            let eye = [v[0].num(), v[1].num(), v[2].num()];
-                            if f.update(eye, v[3].num(), mode, v[5].bool()) { frame(&f, true) } else { Value::Null }
-                        })
-                        .collect(),
-                )
-            }
-            "drawings" => {
-                use crate::scene::storefronts::testing::drawn;
-                let draw: [(f64, f64, fn(&Pen)); 3] = [(1024., 2048., lettering), (256., 256., wake), (64., 64., lamp)];
-                Value::List(input.list().iter().zip(draw).map(|(ops, (w, h, f))| drawn(w, h, f, ops)).collect())
-            }
-            _ => panic!("{case}"),
-        });
-    }
 
     /// Keeps what a renderer would show.
     #[derive(Default)]

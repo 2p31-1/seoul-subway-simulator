@@ -580,12 +580,3 @@ impl SeoulIcons {
         *self = Self::default();
     }
 }
-
-#[cfg(test)]
-pub(super) mod tests {
-    use super::*;
-
-    pub fn whole(ground: &dyn Fn(f64, f64) -> f64) -> crate::oracle::Value {
-        (&Cluster::whole(ground).0).into()
-    }
-}

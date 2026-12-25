@@ -137,6 +137,26 @@ pub static HUNG: std::sync::Mutex<Vec<(String, f64, f64)>> = std::sync::Mutex::n
 /// `lift` holds the faces clear of the housing far from the origin.
 #[allow(clippy::too_many_arguments)]
 pub fn hang_board(b: &Batch, st: &Platform, led: Mat, d: f64, x: f64, f: f64, roof: f64, lift: f64) {
+    let (top, spread) = board(b, st, led, d, x, f, roof, lift);
+    for o in [-spread, spread] {
+        b.box_(Mat::STEEL, d, x + o, (roof + top) / 2., 0.038, roof - top, 0.038, 0x5c6165);
+    }
+}
+/// The same on an arm that reaches out from the column at `post` (31866, 31868).
+#[allow(clippy::too_many_arguments)]
+pub fn hold_board(b: &Batch, st: &Platform, led: Mat, d: f64, x: f64, f: f64, roof: f64, lift: f64, post: f64) {
+    const RISE: f64 = 0.16;
+    const BEAM: f64 = 0.11;
+    let (top, spread) = board(b, st, led, d, x, f, roof - RISE - BEAM, lift);
+    for o in [-spread, spread] {
+        b.box_(Mat::STEEL, d, x + o, top + RISE / 2., 0.07, RISE, 0.07, 0x6f777f);
+    }
+    let end = x + js::sign(x - post) * board_at(&b.course, st).width / 2.;
+    b.box_(Mat::STEEL, d, (post + end) / 2., top + RISE + BEAM / 2., js::abs(end - post), BEAM, 0.09, 0x6f777f);
+}
+/// Housing and faces. Returns its top and the hangers' distance from its middle.
+#[allow(clippy::too_many_arguments)]
+fn board(b: &Batch, st: &Platform, led: Mat, d: f64, x: f64, f: f64, roof: f64, lift: f64) -> (f64, f64) {
     #[cfg(test)]
     HUNG.lock().unwrap().push((st.stop.code.clone(), d - st.d, x));
     let size = board_at(&b.course, st);
@@ -146,12 +166,9 @@ pub fn hang_board(b: &Batch, st: &Platform, led: Mat, d: f64, x: f64, f: f64, ro
     for yaw in [0., PI] {
         b.plate(led, d, x, y, face, size.face_height(), yaw, depth / 2. + 0.007 + lift, WHITE);
     }
-    let top = y + height / 2.;
     // 0.49–0.58 of the width apart on the lamp boards of 281, 511, 216 and 788.
     let apart = if kind == Kind::Lamps { 0.265 } else { 0.3 };
-    for o in [-apart, apart] {
-        b.box_(Mat::STEEL, d, x + o * width, (roof + top) / 2., 0.038, roof - top, 0.038, 0x5c6165);
-    }
+    (y + height / 2., apart * width)
 }
 
 #[cfg(test)]
