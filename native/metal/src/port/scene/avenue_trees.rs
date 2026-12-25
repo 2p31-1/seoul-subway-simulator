@@ -6,7 +6,7 @@ use super::geometry::Batch;
 use super::props::trees_kr::{Species, model};
 use crate::geom::*;
 use crate::js::{self, PI};
-use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
+use crate::material::{Mat, Material, Program, Side, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Instance, Model, Range};
 use std::collections::BTreeMap;
 
@@ -15,6 +15,8 @@ pub const LEAVES: Mat = mat("Street tree leaves");
 /// 겨울에도 남는 솔잎.
 pub const NEEDLES: Mat = mat("Street tree needles");
 pub const WOOD: Mat = mat("Street tree wood");
+/// 잎이 진 자리에 남는 잔가지. 잎과 같은 모양에 그리고 그림자는 없다.
+pub const TWIGS: Mat = mat("Street tree twigs");
 
 /// 가까운 모형을 쓰는 거리와 함께 그리는 묶음의 한 변(m).
 const NEAR: f64 = 70.;
@@ -28,11 +30,13 @@ pub fn load(kit: &Surfaces) {
         return;
     }
     let plain = Material { vertex_colors: true, roughness: 1., ..Material::standard() };
+    let cards = Material { map: Some(super::leafy::map()), alpha_test: 0.5, side: Side::Double, ..plain.clone() };
     for name in ["Street tree leaves", "Street tree needles"] {
         let season = vec![("season", vec![0.; 4].into())];
-        kit.set(name, plain.clone().with_program(Program("seoul-canopy"), season));
+        kit.set(name, cards.clone().with_program(Program("seoul-leaves"), season));
     }
-    kit.set("Street tree wood", plain);
+    kit.set("Street tree wood", plain.clone().with_program(Program("seoul-bark"), vec![]));
+    kit.set("Street tree twigs", Material { visible: false, ..cards }.with_program(Program("seoul-twigs"), vec![]));
 }
 
 /// 수종을 모르는 길. 가까운 길은 같은 나무가 줄지어 서도록 700 m 칸마다 하나를 고른다.
@@ -89,12 +93,14 @@ pub fn plant(stands: Vec<Stand>, out: &mut Model) {
             center.add_scaled_vector(s.at, 1. / here.len() as f64);
         }
         for (distant, near, far) in [(false, 0., NEAR), (true, NEAR, 1e6)] {
-            let tree = model(species, true, distant);
+            let tree = model(species, false, distant);
             let green = if species == Species::Pine { NEEDLES } else { LEAVES };
-            for (shape, material) in std::iter::once((&tree.wood, WOOD)).chain(tree.leaves.as_ref().map(|g| (g, green))) {
+            let crown = super::leafy::crown(species, distant);
+            let twigs = (species != Species::Pine).then_some((&crown.twigs, TWIGS));
+            for (shape, material) in [(&tree.wood, WOOD), (&crown.leaves, green)].into_iter().chain(twigs) {
                 let mut draw = Draw::instanced(shape, material, here.iter().map(|s| s.instance.clone()).collect());
                 draw.receive_shadow = true;
-                draw.cast_shadow = true;
+                draw.cast_shadow = material != TWIGS;
                 draw.range = Some(Range { center, near, far, hysteresis: 0. });
                 out.push(draw);
             }

@@ -62,6 +62,9 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
     match name {
         "seoul-grass" => Some(Source { fragment: super::season::grass(&plain.fragment).into(), ..plain }),
         "seoul-tunnel-lamp" => Some(tunnel_lamp(plain)),
+        "seoul-bark" => Some(super::season::bark(plain)),
+        "seoul-leaves" => Some(super::season::leaves(plain)),
+        "seoul-twigs" => Some(super::season::twigs(plain)),
         "seoul-lawn" => Some(super::season::lawn(plain)),
         "seoul-yard-ballast" => Some(yard_ballast(plain)),
         _ => None,
@@ -69,7 +72,7 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
 }
 
 /// 굴의 벽등. 멀리서 한 화소보다 가늘어지면 화면에서 사라지지만, 운전실 영상에서는 밝은 점으로
-/// 200 m 넘게 이어진다. 화면 높이의 1/550보다 작아지지 않게 등을 키운다. 이 크기는 어림이다.
+/// 200 m 넘게 이어진다. 화면 높이의 1/340보다 작아지지 않게 등을 키운다. 이 크기는 어림이다.
 fn tunnel_lamp(plain: Source) -> Source {
     let vertex = swap(
         &plain.vertex,
@@ -78,7 +81,7 @@ fn tunnel_lamp(plain: Source) -> Source {
   #ifdef USE_INSTANCING
   {
     float away=max(0.,-(viewMatrix*modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).z);
-    float least=away*.0036/projectionMatrix[1][1];
+    float least=away*.0058/projectionMatrix[1][1];
     transformed.x*=max(1.,least/length(instanceMatrix[0].xyz));
     transformed.y*=max(1.,least/length(instanceMatrix[1].xyz));
   }
@@ -164,7 +167,6 @@ pub fn source(name: &str, source: Source) -> Source {
         },
         "depot grass" => Source { fragment: super::season::grass(&source.fragment).into(), ..source },
         "seoul-canopy" => Source {
-            vertex: super::season::canopy_vertex(&source.vertex).into(),
             fragment: super::season::canopy(&source.fragment).into(),
             ..source
         },
@@ -426,6 +428,26 @@ mod tests {
         let p = Params { kind: "MeshBasicMaterial".into(), instancing: true, instance_color: true, normals: true, fog: true, ..Params::default() };
         let lamp = patched("MeshBasicMaterial", "seoul-tunnel-lamp").unwrap();
         translate(&p, "seoul-tunnel-lamp", &lamp).unwrap_or_else(|e| panic!("tunnel lamp: {e}"));
+        // 가로수의 껍질과 잎 진 잔가지.
+        for name in ["seoul-bark", "seoul-leaves", "seoul-twigs"] {
+            let cards = name != "seoul-bark";
+            let p = Params {
+                kind: "MeshStandardMaterial".into(),
+                instancing: true,
+                instance_color: true,
+                colors: true,
+                normals: true,
+                fog: true,
+                opaque: true,
+                double: cards,
+                alpha_test: cards,
+                maps: if cards { vec![("map".into(), 0)] } else { vec![] },
+                lights: Lights { hemisphere: 1, ..Lights::default() },
+                ..Params::default()
+            };
+            let source = super::super::program::COVER.patch(&patched("MeshStandardMaterial", name).unwrap(), 0.5);
+            translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
         // 계절과 눈을 함께 받는 나무와 찻길.
         for name in ["seoul-canopy", "seoul-yard-ballast", "seoul-grass", "seoul-lawn", "depot grass", "Street paving", "Street markings"] {
             let p = Params {
@@ -443,11 +465,6 @@ mod tests {
             };
             let source = super::super::program::COVER.patch(&patched("MeshStandardMaterial", name).unwrap(), 0.5);
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
-            if name == "seoul-canopy" {
-                // 그림판이 아닌 입체 가로수.
-                let solid = Params { maps: vec![], alpha_test: false, ..p };
-                translate(&solid, name, &source).unwrap_or_else(|e| panic!("solid {name}: {e}"));
-            }
         }
     }
 }
