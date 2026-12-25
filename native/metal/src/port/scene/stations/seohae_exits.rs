@@ -3,7 +3,7 @@
 //! Local u runs across the mouth and v into the exit. The kinds are read from
 //! photographs, the sizes are estimates from people, risers and handrails.
 //! Photographs and what stayed open are listed in docs/seoul-exit-shape.md.
-use super::exit_form::Site;
+use super::exit_form::{Site, TINTED};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::js;
 use crate::material::{Mat, mat};
@@ -276,8 +276,9 @@ fn pipes(b: &Batch, e: &Entrance, s: &Site) {
         if i < n {
             let z = at(i + 1.);
             let lift = 0.24;
+            // The clear panes were lost against the sky (4449).
             b.quad(
-                Mat::GLASS,
+                TINTED,
                 point(-out, height(v) + lift, v),
                 point(-out, height(z) + lift, z),
                 point(out, height(z) + lift, z),

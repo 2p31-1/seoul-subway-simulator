@@ -168,7 +168,8 @@ fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool) {
     }
     for t in [-0.67, 17.47] {
         b.box_(Mat::STEEL, at(t), mid, f + 1.05, 0.5, 0.72, 0.12, 0xb9bbb9);
-        b.box_(Mat::RED, at(t - 0.066), mid, f + 1.22, 0.18, 0.18, 0.014, tint(0xb02020, 0.8));
+        // On the face away from the post behind it.
+        b.box_(Mat::RED, at(t + if t < 0. { -0.066 } else { 0.066 }), mid, f + 1.22, 0.18, 0.18, 0.014, tint(0xb02020, 0.8));
     }
 }
 
