@@ -119,7 +119,7 @@ fn every_korail_platform_has_arrival_boards() {
             let single = matches!(&*st.stop.code, "122" | "140");
             // And some over the platform of the trains back.
             let gap = gap_at(home, at.d);
-            let (out, back): (Vec<_>, Vec<_>) = hung.iter().partition(|h| h.1.abs() <= (h.1 - gap).abs());
+            let (out, back): (Vec<&(f64, f64)>, Vec<&(f64, f64)>) = hung.iter().partition(|h| h.1.abs() <= (h.1 - gap).abs());
             if out.is_empty() || back.is_empty() || layout == "island" && !single && pairs == 0 {
                 let (out, back) = (out.len(), back.len());
                 bad.push(format!("{} {} {}: {out} boards out, {back} back, {pairs} pairs", line.code, st.stop.code, st.stop.name));

@@ -640,7 +640,7 @@ fn platform_end(b: &Batch, at: f64, mid: f64, f: f64, t: f64, down: bool) {
     }
 }
 
-fn communication(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
+fn communication(b: &Batch, labels: &Signs, d: f64, x: f64, s: f64, f: f64) {
     let side = x + s * 0.422;
     b.box_(Mat::PAINT, d, side, 3.845, 0.491, 0.491, 0.068, 0x862121);
     for k in [-1., 1.] {
@@ -1228,7 +1228,7 @@ pub fn geumjeong_station(
                 );
             }
             if i.abs() % 6 == 2 {
-                communication(b, d, mid, s, f);
+                communication(b, labels, d, mid, s, f);
             }
             if matches!(i.abs(), 2 | 11) {
                 // The other edge has the trains of the other line, whose board shows the same calls here.
