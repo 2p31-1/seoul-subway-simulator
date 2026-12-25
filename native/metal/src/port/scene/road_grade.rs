@@ -5,6 +5,7 @@ use super::gyeongwon_road::gyeongwon_overpass;
 use super::han_crossings::{dongho_approach, hallim_level, han_deck_floor};
 use super::magok::banghwa_deck;
 use super::oksu_bank::oksu_road_level;
+use super::other_lines::dug;
 use super::rail_ground::project;
 pub use super::road_network::*;
 use super::road_layers::{STOREY, beneath, storeys, unjoined};
@@ -165,6 +166,12 @@ fn offset(c: &Course, x: f64, z: f64) -> Option<f64> {
 fn over_bore(c: &Course, r: &Road) -> bool {
     [0., 0.5, 1.].iter().any(|t| project(c, r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t).is_some_and(|d| c.tunnel(d)))
 }
+/// 이 노선이나 옹벽 사이로 내려가는 옆 노선의 굴 위에 놓인 다리인지. 그 자리에서 가장 높은 선로는 고가가
+/// 아니라 굴 위의 땅에 있으므로, 다리는 그 밑이 아니라 위를 지난다. 금정 북쪽의 산본고가교
+/// (OSM 1583209697, 682371044, layer 2)는 경부선(layer -1)과 4호선 굴(layer -2)을 함께 넘는다.
+fn spans_bore(c: &Course, r: &Road) -> bool {
+    r.bridge && (over_bore(c, r) || dug(c).iter().any(|(o, _)| over_bore(o, r)))
+}
 
 const BLOCK: f64 = 1024.;
 const NODES: usize = 32;
@@ -299,7 +306,7 @@ impl RoadGrade {
                 for p in &mut ends {
                     p.portal = Some(roof + if maseok { 4. } else { 5.65 });
                 }
-            } else if !gw && !teal_span(r) && roof >= js::max(a, b) + headroom {
+            } else if !gw && !teal_span(r) && roof >= js::max(a, b) + headroom && !spans_bore(c, r) {
                 // A road under a viaduct must not be promoted onto the tracks.
                 for p in &mut ends {
                     p.cap = js::min(p.cap, roof - under(c));
@@ -315,9 +322,10 @@ impl RoadGrade {
                     } else {
                         0.86
                     };
+                let spans = spans_bore(c, r);
                 for p in &mut ends {
                     p.floor = js::max(p.floor, floor);
-                    p.over = level && bridge;
+                    p.over = level && bridge || spans;
                 }
             } else if !at_crossing(c, r) && over_bore(c, r) {
                 // 굴 어귀 바로 뒤에서는 열린 선로 때문에 땅이 레일 높이까지 깎여 있다.
