@@ -329,7 +329,7 @@ fn front(b: &Batch, s: &Spot, wide: f64, frame: u32, board: &str, text: &str, sh
     }
 }
 /// A window of the staff in a steel frame, over a deep black shelf.
-fn desk(b: &Batch, s: &Spot, text: &str, pane: u32) {
+pub(super) fn desk(b: &Batch, s: &Spot, text: &str, pane: u32) {
     let title = print(b, &format!("Line 1 window {text}"), 768., 128., 1.05, |p| {
         rect(p, "#24428c", 0., 0., 768., 128.);
         write(p, text, 384., 66., 68., 720., "#fff", 700);
@@ -389,7 +389,7 @@ fn library(b: &Batch, s: &Spot, dark: bool) {
     }
 }
 /// Standing boards 0.66 m apart, each with a head in the colour of its frame.
-fn notices(b: &Batch, s: &Spot, count: i32, frame: u32) {
+pub(super) fn notices(b: &Batch, s: &Spot, count: i32, frame: u32) {
     let key = print(b, "Line 1 notices", 256., 640., 1., |p| {
         rect(p, "#7d8287", 0., 0., 256., 640.);
         for (x, y, w, h, color) in [(24., 30., 208., 210., "#f4f1e6"), (24., 262., 98., 140., "#e8d27a"), (134., 262., 98., 140., "#dfe8ee")] {
@@ -413,7 +413,7 @@ fn notices(b: &Batch, s: &Spot, count: i32, frame: u32) {
     }
 }
 /// White sheets side by side in a flat case on the wall.
-fn case(b: &Batch, s: &Spot, frame: u32, count: i32) {
+pub(super) fn case(b: &Batch, s: &Spot, frame: u32, count: i32) {
     let title = print(b, "Line 1 case head", 512., 64., 1.05, |p| {
         rect(p, "#4a4e52", 0., 0., 512., 64.);
         write(p, "알림판 Information", 256., 33., 36., 480., "#fff", 700);

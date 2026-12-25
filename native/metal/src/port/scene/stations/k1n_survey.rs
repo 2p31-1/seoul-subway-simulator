@@ -23,6 +23,8 @@ pub(super) enum Face {
     Left,
     Right,
     End,
+    /// Opposite the last, only for a `Spot` set by hand.
+    Start,
 }
 use Face::*;
 
@@ -340,6 +342,7 @@ impl<'a> Room<'a> {
             Left => self.left,
             Right => self.right,
             End => self.z,
+            Start => self.a,
         };
         Some(Spot { b: self.b, y: self.y, face, at, line })
     }
@@ -392,6 +395,7 @@ impl Spot<'_> {
             Left => [self.at + u, self.line + out],
             Right => [self.at - u, self.line - out],
             End => [self.line - out, self.at + u],
+            Start => [self.line + out, self.at - u],
         }
     }
     pub(super) fn point(&self, u: f64, h: f64, out: f64) -> Vector3 {
@@ -401,7 +405,7 @@ impl Spot<'_> {
     /// A box whose back is `out` before the wall. `size` is width, height and depth.
     pub(super) fn block(&self, key: Mat, [u, h, out]: [f64; 3], [wide, high, deep]: [f64; 3], color: u32) {
         let [d, x] = self.place(u, out + deep / 2.);
-        let (w, l) = if self.face == End { (wide, deep) } else { (deep, wide) };
+        let (w, l) = if matches!(self.face, End | Start) { (wide, deep) } else { (deep, wide) };
         self.b.box_(key, d, x, self.y + h, w, high, l, color);
     }
     pub(super) fn face(&self, key: Mat, [u, h, out]: [f64; 3], [wide, high]: [f64; 2]) {
@@ -410,11 +414,12 @@ impl Spot<'_> {
             Left => HALF,
             Right => -HALF,
             End => 0.,
+            Start => PI,
         };
         self.b.face(key, d, x, self.y + h, wide, high, yaw, WHITE, 0.);
     }
     /// The steel machine that settles fares, with a blue head.
-    fn adjuster(&self) {
+    pub(super) fn adjuster(&self) {
         let key = print(self.b, "Line 1 fare adjuster", 336., 768., 1., |p| {
             rect(p, "#b1b6b8", 0., 0., 336., 768.);
             rect(p, "#24509a", 0., 0., 336., 66.);

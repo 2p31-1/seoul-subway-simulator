@@ -137,7 +137,11 @@ fn back_wall(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
         b.box_(Mat::STEEL, a + 2.5 * j, x, f + height / 2., 0.19, height, 0.071, METAL);
     }
     // White service rooms and a shop stand against this wall (#2180, #23868).
-    for (u, v, shop) in [(24., 38., false), (41., 47., true), (-74., -60., false), (-57., -51., true)] {
+    let web = crate::material::WEB_LOOK;
+    if !web {
+        crate::scene::stations::k1s_survey::sindorim(b, [st.d, b.course.dir], x, s, f, HALF_LENGTH);
+    }
+    for (u, v, shop) in [(24., 38., false), (41., 47., true), (-74., -60., false), (-57., -51., true)].into_iter().filter(|_| web) {
         let d = st.d + b.course.dir * ((u + v) / 2.);
         let q = x - s * 1.12;
         let l = v - u;
@@ -359,11 +363,17 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
             continue;
         }
         for o in [-1., 1.] {
+            let plain = first && !crate::material::WEB_LOOK;
+            if plain && o == p.fence {
+                continue;
+            }
             let d = at(t);
             let q = x + o * (w / 2. - 2.4);
-            b.pole(Mat::PAINT, d, q, (f + CHORD) / 2., 0.19, CHORD - f, 0x63aeb0);
-            b.pole(Mat::PAINT, d, q, f + 1.5, 0.197, 0.3, 0xc9682f);
-            b.pole(Mat::PAINT, d, q, f + 1.2, 0.197, 0.3, 0x2f5f8f);
+            b.pole(Mat::PAINT, d, q, (f + CHORD) / 2., 0.19, CHORD - f, if plain { 0x35a2c8 } else { 0x63aeb0 });
+            if !plain {
+                b.pole(Mat::PAINT, d, q, f + 1.5, 0.197, 0.3, 0xc9682f);
+                b.pole(Mat::PAINT, d, q, f + 1.2, 0.197, 0.3, 0x2f5f8f);
+            }
             b.box_(Mat::CEMENT, d, q, f + 0.1, 0.56, 0.2, 0.56, 0x7d7c78);
             for k in [-1., 1.] {
                 b.face(labels.pole, d, q + k * 0.205, f + 2.15, 0.3, 0.82, k * HALF, WHITE, 0.);

@@ -1990,7 +1990,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 covered.iter().any(|[p, q]| d > *p && d < *q).then_some(SLAB - 0.2)
             };
             let kind = i % 4.;
-            if i == 13. && vending_stop(id) && fence == 0. {
+            let to = if fence != 0. { -fence } else { -side };
+            if i == 13. && super::k1s_survey::drinks(b, id, [d, x, f], to) {
+                // No seat stands here. The boards above hang as usual.
+            } else if i == 13. && vending_stop(id) && fence == 0. {
                 vending_pair(b, d, x, -side, f, id == "160");
             } else if room && stall == Some(i) {
                 island_room(b, d, x, f);

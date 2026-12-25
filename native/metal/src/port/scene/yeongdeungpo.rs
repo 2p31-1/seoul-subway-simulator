@@ -784,6 +784,10 @@ pub fn yeongdeungpo_station(
                     bench(at(t + 4.), q, dir);
                 }
             }
+            if first < 2. && js::abs(t - 103.) < 1. {
+                let d = at(t + 4.5);
+                crate::scene::stations::k1s_survey::drinks(b, &*st.stop.code, [d, mid(d), h], -dir);
+            }
         }
         // Stairs to the concourse above the platform.
         let w = js::min(span - 2.8, 2.48);
