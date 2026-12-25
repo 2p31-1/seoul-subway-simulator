@@ -3529,6 +3529,8 @@
 {"id": "map-k1s-seoul-south-fast", "route": "K1S", "dir": 1, "station": "서울역", "offset": 560, "view": "front", "service": "18:25", "time": "12:00", "tags": ["map"], "note": "서울 급행에서 본 서울역 남쪽, 옆의 상행 선로"},
 {"id": "map-k1s-seoul-south-fast-top", "route": "K1S", "dir": 1, "station": "서울역", "offset": 680, "view": "drone", "service": "18:25", "time": "12:00", "tags": ["map"], "note": "같은 곳을 위에서"},
 {"id": "map-k1d-third-top", "route": "K1D", "dir": 1, "station": "병점", "offset": 210, "view": "drone", "time": "12:00", "tags": ["map"], "note": "같은 곳을 위에서"},
+{"id": "map-k1d-third-near-u", "route": "K1D", "dir": -1, "station": "서동탄", "offset": 1880, "view": "front", "time": "12:00", "tags": ["map"], "note": "병점 남쪽 205 m 바로 앞, 상행에서 본 셋째 선로"},
+{"id": "map-k1d-third-near-top", "route": "K1D", "dir": -1, "station": "서동탄", "offset": 2000, "view": "drone", "time": "12:00", "tags": ["map"], "note": "같은 곳을 상행 장면에서 위로"},
 {"id": "map-k1s-third-top", "route": "K1S", "dir": 1, "station": "병점", "offset": 210, "view": "drone", "time": "12:00", "tags": ["map"], "note": "같은 곳을 신창행 장면에서"},
 {"id": "map-k1s-gunpo-fast-d", "route": "K1S", "dir": 1, "station": "금정", "offset": 1770, "view": "front", "service": "10:20", "time": "12:00", "tags": ["map"], "note": "급행에서 본 군포 북쪽, 바깥 대피선으로 들어가는 곳"},
 {"id": "map-k1s-gunpo-fast-mid-d", "route": "K1S", "dir": 1, "station": "금정", "offset": 1990, "view": "front", "service": "10:20", "time": "12:00", "tags": ["map"], "note": "완행 옆을 지나는 급행"},
