@@ -2604,7 +2604,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for d in [if paint.garden.is_some() { gate + 15.2 } else { gate + 7.6 }, gate - 6.6].into_iter().filter(|&d| fits(d, 0.1) && bare(d, 0.1, 0)) {
         b.pole(Mat::PAINT, d, left + 0.2, y + 0.3, 0.085, 0.5, 0xb0231c);
     }
-    exits(b, hall, wall, facing);
+    // Bright steel lines the stairs of Dongdaemun (32807).
+    let lining = (digit == b'4' && id == "421").then_some(Mat::STEEL);
+    exits(b, hall, wall, facing, lining, matches!(digit, b'3' | b'4'));
 }
 /// A darker border and bands across the open area. `landing` is where the
 /// openings in the floor end.
@@ -3177,7 +3179,10 @@ fn diamonds(b: &Batch, d: f64, x: f64, y: f64, r: f64, h: f64) {
     b.pole(Mat::PAINT, d, x, y + 0.42, r + 0.46, 0.05, 0xf1f2ee);
 }
 /// Two flights up to the street. The way out goes on from their landing.
-fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall) {
+/// `lit` adds a line of tubes that climbs along both walls and a lower rail for
+/// children (25163, 32503, 32807).
+fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall, lining: Option<Mat>, lit: bool) {
+    let (face, wall) = lining.map_or((tile.material(), wall), |steel| (steel, color(0xb9bdbe)));
     let &Hall { y, z, mouths, .. } = hall;
     let n = hall.climb();
     let run = hall.mouth_run();
@@ -3204,7 +3209,7 @@ fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall) {
         // Solid below the treads, so nobody sees through the flight.
         b.sweep(PAVING, z + 0.6 + n * 0.3, z + run, &[P(l, up), P(r, up)], 0xc9c7c2, PAVING_PITCH, 3.2);
         for (side, s) in [(l, 1.), (r, -1.)] {
-            b.sweep(tile.material(), z, z + run, &[P(side, y), P(side, up + head)], wall, tile.pitch(), 3.2);
+            b.sweep(face, z, z + run, &[P(side, y), P(side, up + head)], wall, tile.pitch(), 3.2);
             b.rod(
                 Mat::STEEL,
                 b.coord(z + 0.5, side + s * 0.09, y + 0.86),
@@ -3213,6 +3218,13 @@ fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall) {
                 0xc3c8c9,
                 0.,
             );
+            if lit {
+                let at = |d: f64, off: f64, h: f64| b.coord(d, side + s * off, h);
+                let (foot, top) = (z + 0.6, z + 0.6 + n * 0.3);
+                b.rod(Mat::STEEL, at(z + 0.5, 0.09, y + 0.62), at(top, 0.09, up + 0.62), 0.018, 0xc3c8c9, 0.);
+                b.rod(Mat::STEEL, at(foot, 0.05, y + 2.12), at(top, 0.05, up + 2.12), 0.05, 0xd5d8d8, 0.);
+                b.rod(Mat::LAMP, at(foot, 0.1, y + 2.1), at(top, 0.1, up + 2.1), 0.022, 0xf2f5ff, 0.);
+            }
         }
         // The ceiling climbs with the stairs.
         let low = |d: f64| head - 0.02 + (up - y) * js::min(1., js::max(0., (d - z - 0.6) / js::max(0.3, n * 0.3)));
@@ -3229,7 +3241,7 @@ fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall) {
                 ..Sweep::default()
             },
         );
-        Sheets(b).draw(tile.material(), z + run, l, r, up, up + head, wall, tile.pitch());
+        Sheets(b).draw(face, z + run, l, r, up, up + head, wall, tile.pitch());
         b.box_(Mat::LAMP, z + run - 0.5, x, up + head - 0.06, 1.22, 0.03, 0.2, 0xe8f0ff);
         b.box_(Mat::LAMP, z + run - 0.02, x, up + 2., 0.9, 0.3, 0.02, 0x9fe8b4);
     }
