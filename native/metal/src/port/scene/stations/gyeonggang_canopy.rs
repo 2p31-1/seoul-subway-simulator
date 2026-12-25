@@ -198,15 +198,16 @@ pub fn gull_canopy(
                 }
             }
             b.face(Mat::SHADOW, d, x, f + 0.036, 2.16, 2.8, 0., 0xffffff, -HALF);
-            if i % 2. == 0. {
+            let dir = b.course.dir;
+            if (if dir > 0. { i } else { bays - 1. - i }) % 2. == 0. {
                 // Bright rainwater pipe with an elbow under the girder.
-                let q = d + 0.24;
+                let q = d + 0.24 * dir;
                 b.pole(Mat::CHROME, q, x, (f + top - 0.55) / 2., 0.055, top - 0.55 - f, 0xc9cccd);
                 if let Some(strip) = plan.tape {
                     tape(b, q, x, f, 0.06, strip);
                 }
                 let elbow = if pair { x - js::sign(x - center) * 0.7 } else { x + 0.24 };
-                b.rod(Mat::CHROME, b.coord(q, x, top - 0.56), b.coord(q - 0.16, elbow, top - 0.12), 0.055, 0xc9cccd, 0.);
+                b.rod(Mat::CHROME, b.coord(q, x, top - 0.56), b.coord(q - 0.16 * dir, elbow, top - 0.12), 0.055, 0xc9cccd, 0.);
             }
         }
     }

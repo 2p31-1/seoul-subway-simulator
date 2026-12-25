@@ -428,13 +428,15 @@ fn columns(
         let w = p.right - p.left;
         let x = (p.left + p.right) / 2. + if island { 0. } else { s * (w / 2. - 2.15) };
         for i in js::range(0., n) {
+            // Every other bay, the same ones whichever way the train goes.
+            let odd = (if b.course.dir > 0. { i } else { n - 1. - i }) % 2. != 0.;
             let d = a + (i + 0.5) * pitch;
             if js::abs(d - access) < 8.6 {
                 continue;
             }
             if plan.kind == Truss || plan.kind == Gable {
                 // Four tubes above a stainless casing carry signs, not the roof.
-                if i % 2. != 0. {
+                if odd {
                     continue;
                 }
                 b.box_(Mat::STEEL, d, x, f + 0.46, 0.4, 0.92, 0.4, 0xa3a19d);
@@ -455,7 +457,7 @@ fn columns(
                 continue;
             }
             let r = if plan.kind == Wing { 0.33 } else { 0.24 };
-            if plan.kind == Shell && i % 2. != 0. {
+            if plan.kind == Shell && odd {
                 continue;
             }
             if square {

@@ -20,7 +20,7 @@ use crate::scene::cityscape::Parking;
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
 use crate::scene::seoul_facades::tree;
-use crate::scene::town::split;
+use crate::scene::town::{halve, split};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -222,6 +222,39 @@ static PLAZAS: LazyLock<HashMap<Tile, Plaza>> = LazyLock::new(|| {
     list.into_iter().map(|(k, p)| (key(k), p)).collect()
 });
 
+/// Whether a tile holds any of it. Some have no house of their own.
+pub fn has(tile: Tile) -> bool {
+    PLAZAS.contains_key(&tile)
+}
+/// The terrain, or the slope beside the cutting of Sindun that covers it.
+struct Ground<'a> {
+    land: &'a dyn Land,
+    course: &'a crate::course::Course,
+}
+impl Ground<'_> {
+    fn lawn(&self, x: f64, z: f64) -> Option<f64> {
+        super::sindun::lawn(self.course, |x, z| self.land.ground(x, z), x, z)
+    }
+    fn ground(&self, x: f64, z: f64) -> f64 {
+        let y = self.land.ground(x, z);
+        self.lawn(x, z).map_or(y, |lawn| js::max(y, lawn))
+    }
+}
+/// Cuts a polygon on a grid of 4 m, for slopes that the terrain does not know.
+fn chop(polygon: Ring) -> Vec<Ring> {
+    let mut pieces = vec![polygon];
+    for axis in [|p: [f64; 2]| p[0], |p: [f64; 2]| p[1]] {
+        let along = pieces.iter().flatten().map(|p| axis(*p));
+        let (low, high) = along.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (js::min(l, v), js::max(h, v)));
+        let mut k = (js::floor(low / 4.) + 1.) * 4.;
+        while k < high {
+            pieces = pieces.iter().flat_map(|p| halve(p, axis, k)).filter(|p| p.len() > 2).collect();
+            k += 4.;
+        }
+    }
+    pieces
+}
+
 fn within(ring: &Ring, x: f64, z: f64) -> bool {
     let mut odd = false;
     let mut a = ring[ring.len() - 1];
@@ -263,6 +296,7 @@ fn surface(b: &Batch, kind: Kind) -> Mat {
 
 pub fn plaza(b: &Batch, land: &dyn Land, floor: Floor, tile: Tile, park: Parking) {
     let Some(plaza) = PLAZAS.get(&tile) else { return };
+    let land = &Ground { land, course: &b.course };
     lay(b, plaza, land, floor);
     let clear = |x: f64, z: f64, r: f64| floor(x, z, r, r, 0.) <= land.ground(x, z) - 0.25;
     for &[x, z, u, v] in &plaza.kerbs {
@@ -322,7 +356,7 @@ fn bar(b: &Batch, key: Mat, [p, q]: [Vector3; 2], half: f64, [low, top]: [f64; 2
     }
 }
 
-fn lay(b: &Batch, plaza: &Plaza, land: &dyn Land, floor: Floor) {
+fn lay(b: &Batch, plaza: &Plaza, land: &Ground, floor: Floor) {
     let mut sheets: Vec<(Kind, Geometry)> = vec![];
     for (kind, rings) in &plaza.ground {
         let at = sheets.iter().position(|s| s.0 == *kind).unwrap_or_else(|| {
@@ -333,7 +367,8 @@ fn lay(b: &Batch, plaza: &Plaza, land: &dyn Land, floor: Floor) {
         let (span, rise) = (kind.span(), kind.rise());
         // Texture coordinates start near the tile: far out an f32 is too coarse.
         let origin = rings[0][0].map(|v| js::floor(v / span) * span);
-        for polygon in split(rings) {
+        let slope = rings[0].iter().any(|p| land.lawn(p[0], p[1]).is_some());
+        for polygon in split(rings).into_iter().flat_map(|p| if slope { chop(p) } else { vec![p] }) {
             let n = polygon.len();
             let area: f64 = (0..n).map(|i| {
                 let (p, q) = (polygon[i], polygon[(i + 1) % n]);
@@ -406,7 +441,7 @@ fn planted(b: &Batch, p: Vector3, angle: f64, bench: bool) {
     b.block(Mat::CEMENT, p.x, p.y + 0.01, p.z, 1.5, 0.06, 1.5, 0xa9a69e, -angle);
     b.block(Mat::BASE, p.x, p.y + 0.02, p.z, 1.2, 0.06, 1.2, 0x4b4138, -angle);
     let height = 4.8 + rng.next() * 2.2;
-    tree(b, p.x, p.y, p.z, height, &rng, height * 0.58, true);
+    tree(b, p.x, p.y, p.z, height, &rng, height * 0.62, false);
     let ring = |r: f64, h: f64, i: usize, n: usize| {
         let a = angle + i as f64 * js::PI * 2. / n as f64;
         v3(p.x + js::cos(a) * r, p.y + h, p.z + js::sin(a) * r)
@@ -427,7 +462,7 @@ fn planted(b: &Batch, p: Vector3, angle: f64, bench: bool) {
     }
 }
 /// Dark flat roof on two rows of posts, with a bench under it (19709 and 23696).
-fn shelter(b: &Batch, land: &dyn Land, [x, z, angle]: [f64; 3], [long, wide, high]: [f64; 3]) {
+fn shelter(b: &Batch, land: &Ground, [x, z, angle]: [f64; 3], [long, wide, high]: [f64; 3]) {
     let y = land.ground(x, z) + PAVING;
     if !y.is_finite() {
         return;

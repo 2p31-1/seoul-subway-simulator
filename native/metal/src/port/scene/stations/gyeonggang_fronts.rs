@@ -4,7 +4,7 @@
 //! under Samdong and Gyeonggi Gwangju. Outlines of the plots come from the map.
 //! Arrangement and colours follow the photographs listed in
 //! docs/seoul-gyeonggang-platforms.md, sizes are estimated from doors.
-use super::forecourt::{BRICK, SLAB, gate_board, pave, pylon};
+use super::forecourt::{BRICK, SLAB, gate_board, pave, pylon, street};
 use crate::course::Platform;
 use crate::geom::*;
 use crate::js::{self, PI};
@@ -268,10 +268,12 @@ fn bubal(e: &Site, labels: &Signs) {
     }
     e.gate(labels, 3., 4.7, 4.25, 7.4);
     e.shelter(-10., 2., 6.5, 12., 4.2, 0xb9b6ab, 0xaaa89f, Mat::PAINT);
-    // Steel cube standing on a corner on a white mound.
-    b.pole(Mat::BASE, e.d(19.), e.x(11.), ground + 0.35, 3.2, 0.5, 0xd8d8d3);
-    b.pole(Mat::BASE, e.d(19.), e.x(11.), ground + 0.75, 2., 0.5, 0xe2e2dd);
-    b.box_r(Mat::STEEL, e.d(19.), e.x(11.), ground + 3.2, 2.6, 2.6, 2.6, 0xb6babc, 0.4, 0.62, 0.7);
+    // Pale metal cube standing on a corner on a white mound (19315 and 23693).
+    let (d, x) = (e.d(19.), e.x(11.));
+    let foot = js::max(ground, street(b, d, x) + 0.25);
+    b.pole(Mat::BASE, d, x, foot + 0.1, 3.2, 0.7, 0xd8d8d3);
+    b.pole(Mat::BASE, d, x, foot + 0.6, 2., 0.5, 0xe2e2dd);
+    b.box_r(Mat::PAINT, d, x, foot + 3.05, 2.6, 2.6, 2.6, 0xc6cacb, 0., 0.6155, PI / 4.);
 }
 
 /// Sejongdaewangneung: a dark roof tilted over brown cladding, carried by V
