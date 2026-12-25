@@ -1361,6 +1361,9 @@ impl Land for SeoulLand {
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.pavement(x, z)
     }
+    fn tactile(&self, x: f64, z: f64, radius: f64) -> bool {
+        super::props::placing::on_strip(&self.roads, x, z, radius)
+    }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         let rows = self.data.yards.get(&cell).into_iter().flatten();
         rows.filter_map(|row| self.side_track(*row)).collect()

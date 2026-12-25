@@ -159,7 +159,7 @@ pub(crate) fn front(b: &Batch, s: &Front, wall: &Wall<'_>, blades: &mut Vec<(Vec
         *faces.borrow_mut() = parts
             .iter()
             .map(|(kind, p, size, paint)| {
-                let list = model(b, *p, yaw, lod, *kind, *size, *paint);
+                let list = model(b, *p, yaw, lod, *kind, *size, *paint, !closed);
                 if lod == Lod::Near && *kind == Frontage::Plate {
                     list.iter().for_each(|face| channel::raise(b, s, face, palette(s)[1], wall.mode));
                 }

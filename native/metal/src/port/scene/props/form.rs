@@ -5,6 +5,7 @@
 use super::*;
 use crate::geom::{Has, Vertex, color};
 use crate::material::{Material, Surfaces, mat};
+use crate::scene::street_finish::LED;
 use std::collections::HashMap;
 
 pub type P = [f64; 3];
@@ -258,11 +259,24 @@ impl Made {
     pub fn put(&self, b: &Batch, p: Vector3, yaw: f64) {
         self.scaled(b, p, yaw, v3(1., 1., 1.), 0xffffff);
     }
-    /// The same in any pose.
-    pub fn set(&self, b: &Batch, pose: &Matrix4) {
+    /// `put` with its lenses lit whenever the street lamps are. `glass` is
+    /// their colour, as the material of the lamps has none from the mesh.
+    pub fn lit(&self, b: &Batch, p: Vector3, yaw: f64, glass: u32) {
         finishes(&b.kit);
         for (finish, shape) in &self.0 {
-            b.add(shape, *finish, pose, 0xffffff);
+            let (key, tint) = if *finish == LENS && b.kit.has(LED) { (LED, glass) } else { (*finish, 0xffffff) };
+            b.solid(shape, key, p.x, p.y, p.z, 1., 1., 1., tint, yaw);
+        }
+    }
+    /// The same in any pose.
+    pub fn set(&self, b: &Batch, pose: &Matrix4) {
+        self.stained(b, pose, 0xffffff);
+    }
+    /// `set` with a `tint` over the colours in the mesh.
+    pub fn stained(&self, b: &Batch, pose: &Matrix4, tint: u32) {
+        finishes(&b.kit);
+        for (finish, shape) in &self.0 {
+            b.add(shape, *finish, pose, tint);
         }
     }
     /// `tint` multiplies the colours in the mesh.

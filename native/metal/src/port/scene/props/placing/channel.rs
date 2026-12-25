@@ -343,7 +343,7 @@ mod tests {
                 let (sin, cos) = js::sin_cos(-s.angle);
                 // The cladding behind the frames is 0.04 m thick.
                 let hung = v3(s.x + sin * 0.04, 3., s.z + cos * 0.04);
-                let panel = model(&batch(), hung, -s.angle, Lod::Near, Frontage::Plate, size, 0x335577).remove(0);
+                let panel = model(&batch(), hung, -s.angle, Lod::Near, Frontage::Plate, size, 0x335577, true).remove(0);
                 let b = batch();
                 raise(&b, &s, &panel, 0xfff3d9, LightMode::Night);
                 let m = b.finish();

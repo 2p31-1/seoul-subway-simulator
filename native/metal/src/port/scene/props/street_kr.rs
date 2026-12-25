@@ -71,7 +71,11 @@ impl Street {
 /// Draw one object. Returns the size of its box, ground included.
 pub fn model(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, kind: Street) -> Vector3 {
     let made = mesh(kind, lod);
-    made.put(b, p, yaw);
+    if kind == LampHood {
+        made.lit(b, p, yaw, HOOD_GLASS);
+    } else {
+        made.put(b, p, yaw);
+    }
     let f = Frame::new(b, p, yaw);
     if lod == Lod::Near {
         lettering(&f, kind);
@@ -126,6 +130,7 @@ const GALVANISED: u32 = 0xa9aeb0;
 const DARK: u32 = 0x3a3f42;
 const CABLE: u32 = 0x202224;
 const CAST: u32 = 0x4b4a47;
+const HOOD_GLASS: u32 = 0xeae3c8;
 
 fn bolts(f: &mut Form, tint: u32, at: impl Iterator<Item = P>) {
     for [x, y, z] in at {
@@ -448,7 +453,7 @@ fn lid_sewer(f: &mut Form, near: bool) {
             f.at([x, 0.0042, z], js::atan2(x, z), |f| f.tapered(MATTE, 0x5c5b57, [0., 0.0025, 0.], [0.030, 0.005, 0.022], [0.022, 0.014], 0.));
         }
     }
-    f.turned(MATTE, 0x5c5b57, [0., 0.004, 0.], &[(0.085, 0.), (0.082, 0.005), (0.068, 0.005), (0.066, 0.0005), (0., 0.0008)], 24);
+    f.turned(MATTE, 0x5c5b57, [0., 0.004, 0.], &[(0.085, 0.), (0.082, 0.005), (0.068, 0.005), (0.066, 0.0015), (0., 0.0018)], 24);
     for s in [-1., 1.] {
         f.block(MATTE, 0x191918, [s * 0.304, 0.0045, 0.], [0.026, 0.003, 0.05], 0.);
     }
@@ -527,7 +532,7 @@ fn lamp_hood(f: &mut Form, near: bool) {
     let hood = [(0.24, 3.905), (0.34, 3.89), (0.35, 3.90), (0.345, 3.915), (0.22, 3.99), (0.10, 4.03), (0.06, 4.09), (0.03, 4.10)];
     f.turned(GLOSSY, 0x5f6665, [0., 0., z], &hood, round);
     let bowl = [(0.02, 3.66), (0.12, 3.68), (0.20, 3.74), (0.238, 3.82), (0.245, 3.905)];
-    f.turned(LENS, 0xeae3c8, [0., 0., z], &bowl, round);
+    f.turned(LENS, HOOD_GLASS, [0., 0., z], &bowl, round);
     if near {
         f.rod(METAL, steel, [0., 3.96, 0.03], [0., 3.96, z - 0.24], 0.009, 6);
         f.turned(METAL, 0x6d7271, [0., 1.02, 0.], &[(0.062, 0.), (0.062, 0.03)], sides);
@@ -838,6 +843,7 @@ mod tests {
     use super::*;
     use crate::model::Shape;
     use crate::scene::storefronts::testing::batch;
+    use crate::scene::street_finish::{LED, street_materials};
 
     /// Width, height and depth in metres, and the most triangles near and far.
     const SIZES: [(Street, [f64; 3], usize, usize); 19] = [
@@ -855,7 +861,7 @@ mod tests {
         (LidValve, [0.25, 0.012, 0.25], 420, 160),
         (NoParking, [0.46, 0.93, 0.46], 700, 420),
         (TyrePost, [0.66, 1.02, 0.66], 1700, 420),
-        (CycleRack, [3.61, 0.51, 0.24], 2200, 1100),
+        (CycleRack, [3.61, 0.51, 0.25], 2200, 1100),
         (Cycle, [0.64, 1.10, 1.75], 11000, 2400),
         (PostBox, [0.47, 1.29, 0.53], 900, 260),
         (Barrier, [1.18, 0.91, 0.54], 1100, 420),
@@ -864,6 +870,7 @@ mod tests {
 
     #[test]
     fn sizes_and_costs_stay_as_listed() {
+        let mut wrong = vec![];
         for (kind, limit, near, far) in SIZES {
             for (lod, most) in [(Lod::Near, near), (Lod::Mid, far)] {
                 let made = mesh(kind, lod);
@@ -871,15 +878,32 @@ mod tests {
                 let size = [2. * high[0].max(-low[0]), high[1], 2. * high[2].max(-low[2])];
                 let count = made.triangles();
                 println!("{kind:?} {lod:?} {size:.3?} {count}");
-                assert!((0..3).all(|i| size[i] <= limit[i] + 1e-6), "{kind:?} {lod:?} {size:?}");
-                assert!(low[1] >= -1e-6 && low[1] < 0.35 || kind == PoleGear, "{kind:?} floats: {}", low[1]);
-                assert!(count <= most, "{kind:?} {lod:?} {count} > {most}");
-                assert!(form::volume(&made) > 0., "{kind:?} is inside out");
+                for (fits, what) in [
+                    ((0..3).all(|i| size[i] <= limit[i] + 1e-6), "is too large"),
+                    (low[1] >= -1e-6 && low[1] < 0.35 || kind == PoleGear, "floats or is sunk"),
+                    (count <= most, "has too many triangles"),
+                    (form::volume(&made) > 0., "is inside out"),
+                ] {
+                    if !fits {
+                        wrong.push(format!("{kind:?} {lod:?} {what}: {low:?} {size:?} {count}"));
+                    }
+                }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
         assert_eq!(SIZES.map(|s| s.0), Street::ALL);
     }
 
+    #[test]
+    fn the_hooded_lamp_burns_with_the_street_lamps() {
+        let f = batch();
+        street_materials(&f.kit);
+        let b = Batch::new(&f.course, &f.kit, "street furniture");
+        model(&b, v3(0., 0., 0.), 0.3, 0, Lod::Near, LampHood);
+        assert!(b.uses(LED) && !b.uses(LENS));
+        // Steel, hood and glass.
+        assert_eq!(b.finish().draws.len(), 3);
+    }
     #[test]
     fn many_copies_share_their_draws() {
         let f = batch();

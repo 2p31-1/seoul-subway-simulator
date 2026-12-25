@@ -26,7 +26,9 @@ pub(crate) fn foot(b: &Batch, pole: Vector3, along: [f64; 2], land: &dyn Land) {
     let seed = seed(pole);
     let [dx, dz] = along;
     let at = |s: f64, q: f64| [pole.x + dx * s - dz * q, pole.z + dz * s + dx * q];
-    let free = |s: f64, [half, deep]: [f64; 2]| {
+    // Three circles against what is quick to find. They take the corners too
+    // for the strip.
+    let open = |s: f64, [half, deep]: [f64; 2]| {
         [-1., 0., 1.].iter().all(|e| {
             let [x, z] = at(s + e * (half - deep), 0.);
             land.rail_pier_clear(x, z, deep, false)
@@ -34,7 +36,21 @@ pub(crate) fn foot(b: &Batch, pole: Vector3, along: [f64; 2], land: &dyn Land) {
                 && !land.on_track(x, z, 2., 2., 0.)
                 && !at_entrance(x, z, deep + 0.3)
                 && !taken(x, z, deep + 0.3)
+                && !land.tactile(x, z, deep + 0.2)
         })
+    };
+    // Looking for a house goes through the outlines around, so it comes last:
+    // nine points for a place that is free of the rest. A pole tries six
+    // places at most, two for each of the heap, the local thing and the other.
+    let free = |s: f64, room: [f64; 2]| {
+        let [half, deep] = room;
+        open(s, room)
+            && [-1., 0., 1.].iter().all(|i| {
+                [-1., 0., 1.].iter().all(|j| {
+                    let [x, z] = at(s + i * half, j * deep);
+                    land.roof_at(x, z) == f64::NEG_INFINITY
+                })
+            })
     };
     // The ground there, and the turn that opens toward the street, where the
     // lorry stops.

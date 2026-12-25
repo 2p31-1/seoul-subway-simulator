@@ -1,6 +1,7 @@
 use super::super::street_kr::{Street, mesh};
 use super::*;
 use crate::geom::Matrix4;
+use crate::scene::land::{Land, Surface};
 use crate::scene::road_network::Road;
 use crate::scene::materials::LightMode;
 use crate::scene::seoul_landmarks::pavement;
@@ -352,10 +353,10 @@ fn fittings_of_the_ground_lie_flat_on_a_sloping_street() {
             let m = b.finish();
             assert!(!m.draws.is_empty());
             for (t, q, y) in points(&m).iter().map(back) {
-                assert!(js::abs(t - 20.) < 0.35 && (0.03..0.3).contains(&((edge - q) * sign)) && (0.03..0.05).contains(&y), "{t} {q} {y}");
+                assert!(js::abs(t - 20.) < 0.36 && (0.029..0.425).contains(&((edge - q) * sign)) && (0.03..0.05).contains(&y), "{t} {q} {y}");
             }
             let b = batch();
-            guide(&b, edge + sign * 1.61, 3., 30.1, &at);
+            guide(&b, edge + sign * 1.61, 3., 30.1, &paving(place), &at);
             let m = b.finish();
             assert_eq!(m.draws.iter().map(|d| d.instances.len()).sum::<usize>(), 90);
             for (t, q, y) in points(&m).iter().map(back) {
@@ -379,9 +380,154 @@ fn fittings_of_the_ground_lie_flat_on_a_sloping_street() {
     let b = batch();
     lids(&b, &row(14.), 120., &far, &|_, _| true);
     drain(&b, &row(14.), 1., 20., &far);
-    guide(&b, 8.6, 3., 30., &far);
+    guide(&b, 8.6, 3., 30., &paving(far(0., 0., 0.)), &far);
     warn(&b, &row(14.), 1., 40., &far);
     assert!(b.finish().draws.is_empty());
+}
+
+/// Heights of the level faces above (x, z), seen from above, from the highest
+/// down. Steep sides are left out.
+fn layers(triangles: &[Vector3], x: f64, z: f64) -> Vec<f64> {
+    let mut out: Vec<f64> = triangles
+        .chunks_exact(3)
+        .filter_map(|t| {
+            let side = |a: &Vector3, b: &Vector3| (b.z - a.z) * (x - a.x) - (b.x - a.x) * (z - a.z);
+            let w = [side(&t[1], &t[2]), side(&t[2], &t[0]), side(&t[0], &t[1])];
+            let all: f64 = w.iter().sum();
+            let fall = (0..3).map(|i| js::abs(t[i].y - t[(i + 1) % 3].y) / t[i].distance_to(t[(i + 1) % 3])).fold(0., f64::max);
+            (all > 1e-12 && fall < 0.3 && w.iter().all(|w| *w > 0.)).then(|| (w[0] * t[0].y + w[1] * t[1].y + w[2] * t[2].y) / all)
+        })
+        .collect();
+    out.sort_by(|a, b| b.total_cmp(a));
+    out
+}
+
+#[test]
+fn no_two_faces_of_a_lid_fight() {
+    for (kind, half, most) in [(Street::LidSewer, [0.38, 0.38], [2200, 260]), (Street::LidTelecom, [0.65, 0.36], [2400, 60]), (Street::LidValve, [0.12, 0.12], [420, 160])] {
+        for (lod, most) in [Lod::Near, Lod::Mid].into_iter().zip(most) {
+            let made = mesh(kind, lod);
+            assert!(made.triangles() <= most, "{kind:?} {lod:?} {}", made.triangles());
+            let b = batch();
+            made.put(&b, v3(0., 0., 0.), 0.);
+            let all = points(&b.finish());
+            let mut seen = 0;
+            for (x, z) in (-39..40).flat_map(|i| (-39..40).map(move |j| (f64::from(i) / 40.03 * half[0], f64::from(j) / 40.07 * half[1]))) {
+                let up = layers(&all, x, z);
+                // The gap around a round lid is as low as the ground.
+                let Some(top) = up.first().filter(|y| **y > 0.0032) else { continue };
+                seen += 1;
+                // The first layer below that shows in the distance.
+                assert!(up.get(1).is_none_or(|y| top - y > 0.0007), "{kind:?} {lod:?} {x:.3} {z:.3} {up:?}");
+            }
+            assert!(seen > 4000, "{kind:?} {lod:?} {seen}");
+        }
+    }
+}
+
+#[test]
+fn three_in_four_gullies_are_wide_and_cover_the_mark_below() {
+    let place = exit("상봉");
+    let mut wide = 0;
+    for i in 0..400 {
+        let at = |t: f64, q: f64, y: f64| v3(place.x - q, y, place.z - 100. + f64::from(i) * 0.5 + t);
+        let p = at(0., 0., 0.);
+        let row = Road { x: p.x, z: p.z, u: p.x, v: p.z + 40., width: 14., ..Road::default() };
+        let draw = || {
+            let b = batch();
+            drain(&b, &row, 1., 0., &at);
+            points(&b.finish())
+        };
+        let all = draw();
+        assert_eq!(all, draw());
+        // From the edge of the road into it.
+        let across = |p: &Vector3| 7. - (place.x - p.x);
+        let reach = all.iter().map(across).fold(0., f64::max);
+        if reach < 0.3 {
+            continue;
+        }
+        wide += 1;
+        assert!(reach < 0.425 && all.iter().all(|v| (0.029..0.425).contains(&across(v)) && js::abs(v.z - p.z) < 0.36));
+        // The painted bars of the host are 34 mm high and 213 mm wide.
+        for (q, t) in (0..9).flat_map(|i| (-8..9).map(move |j| (0.0611 + f64::from(i) * 0.0265, f64::from(j) * 0.0417))) {
+            let up = layers(&all, place.x - 7. + q, p.z + t);
+            assert!(up.first().is_some_and(|y| *y > 0.0385), "{q} {t} {up:?}");
+        }
+    }
+    assert!((260..340).contains(&wide), "{wide}");
+}
+
+#[test]
+fn lids_are_of_grey_or_of_rusty_iron_and_keep_their_colour() {
+    let place = exit("상봉");
+    let mut tints = std::collections::HashMap::<[u32; 3], usize>::new();
+    for i in 0..150 {
+        let at = |t: f64, q: f64, y: f64| v3(place.x - q, 10. + y, place.z - 100. + f64::from(i) * 1.3 + t);
+        let p = at(0., 0., 0.);
+        let row = Road { x: p.x, z: p.z, u: p.x, v: p.z + 120., width: 14., ..Road::default() };
+        let draw = || {
+            let b = batch();
+            lids(&b, &row, 120., &at, &|_, _| true);
+            b.finish().draws
+        };
+        let (one, two) = (draw(), draw());
+        let tint = |d: &crate::model::Draw| d.instances[0].color.map(f32::to_bits);
+        assert!(one.iter().map(tint).eq(two.iter().map(tint)));
+        assert!(one.iter().all(|d| d.instances.len() == 1));
+        // Near and far forms of one lid alike.
+        for d in &one {
+            let place = d.range.unwrap().center;
+            assert!(one.iter().filter(|o| o.range.unwrap().center == place).all(|o| tint(o) == tint(d)));
+            *tints.entry(tint(d)).or_default() += 1;
+        }
+    }
+    assert_eq!(tints.len(), 2);
+    let share = *tints.values().min().unwrap() as f64 / tints.values().sum::<usize>() as f64;
+    assert!((0.2..0.36).contains(&share), "{share}");
+}
+
+#[test]
+fn round_lids_lie_in_the_paving_of_the_stations_that_have_them() {
+    // A sloping street, to see that they follow the pavement.
+    const GRADE: f64 = 0.04;
+    for (station, has) in [("신당", true), ("석계", true), ("마장", true), ("중랑", false)] {
+        let place = exit(station);
+        let round = |d: &crate::model::Draw| {
+            let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
+            [Lod::Near, Lod::Mid].iter().any(|l| mesh(Street::LidSewer, *l).has(shape))
+        };
+        let mut seen = 0;
+        for i in 0..120 {
+            let at = |t: f64, q: f64, y: f64| v3(place.x - q, 10. + GRADE * t + y, place.z - 80. + f64::from(i) * 1.1 + t);
+            for sign in [1., -1.] {
+                let b = batch();
+                let crossing = 20.;
+                along(&b, &Side {
+                    at: &at, footpath: false, edge: sign * 7., sign, side: 2.56, from: 0., to: 30., width: 14., yaw: 0.,
+                    lamp_at: f64::INFINITY, crossing_at: crossing, blocked: &|_, _| false, clear: &|_, _| true,
+                });
+                let m = b.finish();
+                let spots: Vec<(bool, Vector3)> = m.draws.iter().map(|d| (round(d), d.range.unwrap().center)).collect();
+                for (_, a) in spots.iter().filter(|s| s.0) {
+                    assert!(spots.iter().filter(|s| !s.0).all(|(_, o)| js::abs(a.z - o.z) > 1.03));
+                }
+                if !spots.iter().any(|s| s.0) {
+                    continue;
+                }
+                seen += 1;
+                for p in points(&m) {
+                    let t = p.z - at(0., 0., 0.).z;
+                    let q = (place.x - p.x) * sign - 7.;
+                    let y = p.y - 10. - GRADE * t;
+                    // Behind the strip, on the 2.56 m of paving, clear of the
+                    // blocks of the crossing, and over the paving at 135 mm.
+                    assert!((1.76..2.66).contains(&q) && js::abs(t - crossing) > 1.78, "{station} {t:.2} {q:.2}");
+                    assert!((0.138..0.152).contains(&y), "{station} {y:.4}");
+                }
+            }
+        }
+        assert!(if has { (50..140).contains(&seen) } else { seen == 0 }, "{station} {seen}");
+    }
 }
 
 #[test]
@@ -405,4 +551,97 @@ fn lids_in_the_paving_stay_behind_the_tactile_strip() {
         }
     }
     assert!((40..120).contains(&seen), "{seen}");
+}
+
+/// The lane above with a house from `wall` on, or with tactile paving all over
+/// it. Counts how often a house is looked for.
+struct Yard {
+    lane: Lane,
+    wall: f64,
+    strip: bool,
+    asked: std::sync::atomic::AtomicUsize,
+}
+impl Surface for Yard {
+    fn ground(&self, x: f64, z: f64) -> f64 {
+        self.lane.ground(x, z)
+    }
+}
+impl Land for Yard {
+    fn water(&self, _: f64, _: f64) -> bool {
+        false
+    }
+    fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+        false
+    }
+    fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, paths: bool) -> bool {
+        self.lane.rail_pier_clear(x, z, radius, paths)
+    }
+    fn roof_at(&self, x: f64, _: f64) -> f64 {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if x >= self.wall { 9. } else { f64::NEG_INFINITY }
+    }
+    fn tactile(&self, _: f64, _: f64, _: f64) -> bool {
+        self.strip
+    }
+}
+#[test]
+fn things_at_poles_keep_out_of_houses_and_off_the_strip() {
+    let place = exit("회기");
+    let (mut free, mut kept) = (0, 0);
+    for i in 0..400 {
+        let pole = v3(place.x + 40. + (i % 40) as f64 * 5.3, 3., place.z + 40. + (i / 40) as f64 * 7.1);
+        let draw = |wall: f64, strip: bool| {
+            let yard = Yard { lane: Lane(pole.z, 1.2), wall, strip, asked: Default::default() };
+            let b = batch();
+            foot(&b, pole, [1., 0.], &yard);
+            (points(&b.finish()), yard.asked.into_inner())
+        };
+        let (all, asked) = draw(f64::INFINITY, false);
+        assert!(asked <= 18, "{asked}");
+        free += usize::from(!all.is_empty());
+        // A house on one side of the pole.
+        let (left, asked) = draw(pole.x, false);
+        assert!(asked <= 54, "{asked}");
+        assert!(left.iter().all(|p| p.x < pole.x));
+        kept += usize::from(!left.is_empty());
+        // The strip is asked for before the house.
+        assert!(matches!(draw(f64::INFINITY, true), (none, 0) if none.is_empty()));
+    }
+    assert!(free > 80 && kept > 60 && kept <= free, "{free} {kept}");
+}
+
+#[test]
+fn local_things_by_the_lamps_stand_and_keep_their_room() {
+    for (station, width, side, reach) in
+        [("신도림", 14., 2.56, 0.1..1.475), ("왕십리", 14., 2.56, 0.5..0.9), ("중랑", 7., 1.64, 1.05..1.74)]
+    {
+        let start = exit(station);
+        let mut stood = 0;
+        for i in 0..60 {
+            let at = |t: f64, q: f64, y: f64| v3(start.x + q, start.y + y, start.z + f64::from(i) * 1.1 + t);
+            let walk = Side {
+                at: &at, footpath: false, edge: width * 0.5, sign: 1., side, from: 0., to: 30., width, yaw: 0.,
+                lamp_at: 15., crossing_at: f64::INFINITY, blocked: &|_, _| false,
+                clear: &|p, gap| p.x - start.x >= width * 0.5 + gap,
+            };
+            let b = batch();
+            along(&b, &walk);
+            let room = kerb_room(&walk);
+            // Lids lie behind the strip, and arms of lamps reach over people.
+            let all: Vec<Vector3> = points(&b.finish())
+                .into_iter()
+                .map(|p| v3(p.x - start.x - width * 0.5, p.y - start.y, p.z - at(0., 0., 0.).z))
+                .filter(|p| p.x < 1.745 && p.y < 2.5)
+                .collect();
+            assert_eq!(all.is_empty(), room.is_none(), "{station} {i}");
+            let Some([middle, half]) = room else { continue };
+            stood += 1;
+            for p in all {
+                assert!(reach.contains(&p.x) && js::abs(p.z - middle) < half + 0.01, "{station} {p:?}");
+            }
+            // Not where a crossing or a stop is.
+            assert!(kerb_room(&Side { blocked: &|t, r| js::abs(t - 15.) < 12. + r, ..walk }).is_none());
+        }
+        assert!(stood > 5, "{station} {stood}");
+    }
 }

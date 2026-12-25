@@ -85,6 +85,10 @@ pub trait Land: Surface {
     fn paving(&self, _x: f64, _z: f64) -> f64 {
         f64::NEG_INFINITY
     }
+    /// Whether something of this radius reaches the tactile strip of a street.
+    fn tactile(&self, _x: f64, _z: f64, _radius: f64) -> bool {
+        false
+    }
     /// The side tracks of one cell that no detailed yard draws.
     fn background_tracks(&self, _cell: Cell) -> Vec<SideTrack> {
         unimplemented!("background_tracks")
