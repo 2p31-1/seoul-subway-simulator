@@ -1640,6 +1640,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if !join_openings(c, d, d + 0.01, s).is_empty() {
                 continue;
             }
+            // No wall where the express pair or the mains of Line 1 run through its place.
+            let mains = |d: f64| open_roads(c, d).into_iter().flatten().any(|[r, up]| js::abs(r - x) < 2.2 && js::abs(up) < 4.);
+            if [start + 0.01, d, end - 0.01].into_iter().any(mains) {
+                continue;
+            }
             // The main line comes down to Yeongdeungpo in the open.
             if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() && !open_fields(c, d) && stone_cut(c, d).is_none() && !gwangun_cover(c, d, s) && !banked(c, d, s) && !line_beside(c, d, x) && road_beside(c, d, x).is_none() {
                 if ilsan {
