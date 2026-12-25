@@ -155,7 +155,7 @@ pub(super) static METRO: &[Square] = &[
         spots: &[
             (Metro(Cycles(1)), -1.2, 4.6, Look::Out),
             (Metro(Cycles(1)), -1.2, 6.8, Look::Out),
-            (Metro(Bed(3)), 3.6, -3.9, Look::Left),
+            (Metro(Bed(3)), 3.3, -3.9, Look::Left),
         ],
     },
     // One behind the other against the wall on the left (#28486).
@@ -229,7 +229,7 @@ pub(super) static METRO: &[Square] = &[
         ],
     },
     // Before the door on the right (#5705).
-    Square { station: "춘의", exit: "5", spots: &[(Metro(Bins), 1.6, 5.2, Look::Left)] },
+    Square { station: "춘의", exit: "5", spots: &[(Metro(Bins), 1.6, 5.7, Look::Left)] },
     // From the corner of the house to the right (#29917).
     Square { station: "양재", exit: "5", spots: &[(Metro(Hedge(3)), 4.2, -0.9, Look::Out)] },
     // Two on the left (#3733). People stand before the tables.
@@ -291,7 +291,7 @@ pub(super) static METRO: &[Square] = &[
     // At the kerb, left of the steps (#29607).
     Square { station: "청담", exit: "12", spots: &[(Metro(Tub), -1., 4.9, Look::Out)] },
     // At the corner on the right (#4691).
-    Square { station: "경복궁", exit: "3-1", spots: &[(Metro(Bollard), 2.6, -0.5, Look::Out)] },
+    Square { station: "경복궁", exit: "3-1", spots: &[(Metro(Bollard), 2.6, -0.7, Look::Out)] },
     // Along the whole wall on the left (#28498).
     Square { station: "석촌", exit: "1", spots: &[(Metro(Cycles(10)), -2.78, -4.4, Look::Left)] },
     // Hired ones along the wall on the left (#2028, #30294).
@@ -331,7 +331,7 @@ pub(super) static METRO: &[Square] = &[
     Square { station: "신정네거리", exit: "2", spots: &[(Metro(Rainbow), 3.1, -2.4, Look::Out)] },
     // At the corner on the left (#29841) and beyond the far wall (#1180).
     Square { station: "송정", exit: "3", spots: &[(Metro(Cycles(1)), -2.3, -2.2, Look::Out)] },
-    Square { station: "송정", exit: "1", spots: &[(Metro(Cycles(3)), -0.7, -9., Look::Door)] },
+    Square { station: "송정", exit: "1", spots: &[(Metro(Cycles(3)), -0.7, -8.8, Look::Door)] },
     // At the kerb, left of the steps (#29391).
     Square { station: "사당", exit: "14", spots: &[(Metro(Stub), -1.8, 3.4, Look::Out)] },
     // The lamp and a bush at the kerb, a low row along the wall on the right
@@ -480,12 +480,18 @@ impl Extra {
         }
     }
     /// Draws one part. The cycles have a function of their own.
+    /// A hedge or a bed along the slope. `pose` says where it is and takes whether it
+    /// looks to the back.
+    pub(super) fn lie(self, b: &Batch, pose: impl Fn(bool) -> Matrix4, seed: u32, lod: Lod) {
+        let tint = if let Hedge(_) = self { shade(seed) } else { 0xffffff };
+        self.mesh(lod, self.form(seed)).stained(b, &pose(self.turn(seed) != 0.), tint);
+    }
     pub(super) fn draw(self, b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod) {
         let made = self.mesh(lod, self.form(seed));
         let yaw = yaw + self.turn(seed);
         match self {
             Lamp(_) | Twin(_) | Leaf | Arm | Lantern | Bell => made.lit(b, p, yaw, GLASS),
-            Hedge(_) | Cone => made.scaled(b, p, yaw, Vector3 { x: 1., y: 1., z: 1. }, shade(seed)),
+            Cone => made.scaled(b, p, yaw, Vector3 { x: 1., y: 1., z: 1. }, shade(seed)),
             _ => made.put(b, p, yaw),
         }
         // Neither rain nor snow gets under the parasol.

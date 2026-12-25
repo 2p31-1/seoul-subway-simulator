@@ -34,7 +34,7 @@ pub(super) static SQUARES: &[Square] = &[
 /// exit of the app.
 pub(super) static DOORS: &[Door] = &[
     // Exit 2. Cycles under the eaves, past the round column on the right (#28447).
-    Door { station: "불암산", at: [8911.32, -11529.73], yaw: -2.1975, spots: &[(Metro(Extra::Cycles(3)), 7.2, 2.4, Look::Out)] },
+    Door { station: "불암산", at: [8911.32, -11529.73], yaw: -2.1975, spots: &[(Metro(Extra::Cycles(3)), 8.9, 2.4, Look::Out)] },
     // The only exit, from the foot of the stairs on the map. Stalls on the side
     // of the district office and a bed across the way (#26992). The stalls have
     // awnings, the carts here are the nearest thing to them.

@@ -88,7 +88,7 @@ pub const GROUND_COVER: [(Mat, bool, f64); 5] = [
 /// Beyond what the web covers: paved ground, platforms under the sky, roofs
 /// and trees. The last pair scales the rain and the snow. Roads have puddles of
 /// their own, and traffic keeps most of the snow off them.
-const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 35] = [
+const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 37] = [
     (mat("Sidewalk pavers"), false, 0.62, [1., 0.9]),
     (mat("Sidewalk pavers"), true, 0.62, [1., 0.9]),
     (mat("paving-open"), false, 0.6, [1., 0.8]),
@@ -117,6 +117,9 @@ const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 35] = [
     (mat("turf-bed"), true, 0.7, [1., 1.]),
     // The slopes of the banks and cuttings.
     (mat("rail-bank"), true, 0.7, [1., 1.]),
+    // Creepers over banks, and the lip of those over walls. Little stays on a steep face.
+    (mat("creeper"), true, 0.7, [1., 1.]),
+    (mat("Gyeongwon ivy"), true, 0.55, [0.6, 0.5]),
     (mat("turf-cement"), true, 0.7, [1., 1.]),
     (mat("yard-ballast"), false, 0.8, [1., 1.]),
     (mat("blade"), false, 0.55, [0.6, 0.7]),
@@ -316,7 +319,7 @@ impl WeatherEffects {
         };
         let vector = |v: Vector4| vec![v.x, v.y, v.z, v.w];
         let plain = |(key, copy, weight)| (key, copy, weight, [1., 1.]);
-        let open = OPEN_COVER.into_iter().filter(|_| !WEB_LOOK);
+        let open = OPEN_COVER.into_iter().chain(super::clipped_leaves::COVER).filter(|_| !WEB_LOOK);
         let skins = skins.map(|key| plain((key, false, TERRAIN_COVER)));
         for (key, copy, weight, [rain, snow]) in GROUND_COVER.into_iter().map(plain).chain(open).chain(skins) {
             if !kit.has(key) {

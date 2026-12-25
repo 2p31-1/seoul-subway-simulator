@@ -6,6 +6,7 @@ use super::super::trackside_kr::{RAILING, TROUGH, Trackside, mesh};
 use super::*;
 use crate::course::Course;
 use crate::geom::Matrix4;
+use crate::material::WEB_LOOK;
 use crate::model::Range;
 use crate::scene::gwangun_verge::gwangun_cover;
 use crate::scene::lane_station::drawn_reach;
@@ -13,6 +14,7 @@ use crate::scene::other_lines::line_beside;
 use crate::scene::rail_ground::{Axis, rail_decks, shoulder_level};
 use crate::scene::rail_signals::places::mast;
 use crate::scene::sindap_bank::banked;
+use crate::scene::verge::{Barrier, barriers, nearest_face};
 use crate::scene::stations::neighbour::{neighbour_roads, road_beside};
 use crate::scene::stations::pungsan::stone_cut;
 use crate::scene::stations::sindun::{open_fields, walled_cut};
@@ -120,6 +122,17 @@ pub(super) fn free(b: &Batch, d: f64, side: f64, outer: Axis, off: f64, foot: f6
     }) && carried(c, d, side, outer, off, foot)
 }
 
+/// Whether a wall or a fence of the tables takes the room behind the trough between `a` and `z`.
+fn walled(c: &Course, a: f64, z: f64, side: f64, outer: Axis) -> bool {
+    /// From the middle of the box or of the pipe rail there to its back.
+    const BACK: f64 = 0.25;
+    let near = |r: &Barrier| {
+        let d = js::max(a, js::min(z, (r.a + r.z) / 2.));
+        side * (nearest_face(c, r, side, d) - outer(d)) < LINE + BEHIND + BACK
+    };
+    !WEB_LOOK && barriers(c, a, z).iter().any(|r| (r.side == 0. || r.side == side) && near(r))
+}
+
 /// Whether a line has concrete troughs along its banks. On the Gyeonggang Line
 /// the stones end in the grass on both sides (y1SC3C0GhiI 1119, 2205-2217 and
 /// 2460 s), so its cases and boxes stand there alone.
@@ -170,7 +183,8 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
                 mesh(kind, Lod::Mid).stained(b, &along_track(b, d, x, GROUND, turned), tint);
             }
             // The coil between the rails is wired to a box behind the trough.
-            if coil_beside(b, d - TROUGH / 2., d + TROUGH / 2.) && carried(c, d, side, outer, LINE + BEHIND, SLOPE) {
+            let coil = coil_beside(b, d - TROUGH / 2., d + TROUGH / 2.);
+            if coil && carried(c, d, side, outer, LINE + BEHIND, SLOPE) && !walled(c, d - 0.5, d + 0.5, side, outer) {
                 let out = if right > 0. { js::PI } else { 0. };
                 mesh(Trackside::JunctionBox, Lod::Mid).set(b, &along_track(b, d, x + side * BEHIND, SLOPE, out));
             }
@@ -193,7 +207,8 @@ fn guard(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) {
         for i in 0..(RUN / RAILING) as usize {
             let d = end + way * (3. + (i as f64 + 0.5) * RAILING);
             let x = outer(d) + side * (LINE + BEHIND);
-            if d >= a && d < z && free(b, d, side, outer, LINE + BEHIND, SLOPE) {
+            let half = RAILING / 2. + 0.1;
+            if d >= a && d < z && free(b, d, side, outer, LINE + BEHIND, SLOPE) && !walled(c, d - half, d + half, side, outer) {
                 mesh(Trackside::Railing, Lod::Mid).set(b, &along_track(b, d, x, SLOPE, 0.));
             }
         }

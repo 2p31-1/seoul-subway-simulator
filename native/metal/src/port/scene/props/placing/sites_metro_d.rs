@@ -35,7 +35,7 @@ pub(super) static METRO_D: &[Square] = &[
     // Along the kerb on the right (#4696).
     Square { station: "매봉", exit: "1", spots: &[(Metro(Hedge(5)), 4., -0.6, Look::Right)] },
     // Beside the sign on the right (#1134), without the motorcycle.
-    Square { station: "돌곶이", exit: "5", spots: &[(Metro(Cycles(1)), 2.6, 5., Look::Out)] },
+    Square { station: "돌곶이", exit: "5", spots: &[(Metro(Cycles(1)), 2.1, 5., Look::Out)] },
     // Two lengths across the path on the right (#4417).
     Square {
         station: "삼산체육관",
@@ -72,16 +72,18 @@ pub(super) static METRO_D: &[Square] = &[
             (Metro(Cycles(1)), 2.25, 8.5, Look::Out),
         ],
     },
-    // Across the pavement on the left, beside the sign (#30408).
-    Square { station: "굽은다리", exit: "4", spots: &[(Metro(Cycles(1)), -2.6, 3.7, Look::Right)] },
+    // Beside the sign on the left (#30408), here along the tactile strip and not
+    // across it.
+    Square { station: "굽은다리", exit: "4", spots: &[(Metro(Cycles(1)), -1.66, 7., Look::Out)] },
     // One of the two at the kerb on the right (#30258).
     Square { station: "공항시장", exit: "1", spots: &[(Metro(Cycles(1)), 1.8, 4.3, Look::Out)] },
-    // Against the rail that runs from the wall to the road (#30276).
-    Square { station: "대화", exit: "4", spots: &[(Metro(Cycles(1)), 2.85, 0.6, Look::Right)] },
+    // By the sign on the right (#30276). At the rail there it would lie across the
+    // tactile strip.
+    Square { station: "대화", exit: "4", spots: &[(Metro(Cycles(1)), 1.6, 4.9, Look::Out)] },
     // At the kerb on the left (#4665).
     Square { station: "염창", exit: "4", spots: &[(Metro(Cycles(1)), -1.65, 4.3, Look::Out)] },
     // Behind the rail on the left, and one against that rail (#30188).
-    Square { station: "삼전", exit: "4", spots: &[(Metro(Hedge(2)), -3.4, -2.2, Look::Left), (Metro(Cycles(1)), -5.4, -1.2, Look::Out)] },
+    Square { station: "삼전", exit: "4", spots: &[(Metro(Hedge(2)), -3.4, -2.2, Look::Left), (Metro(Cycles(1)), -4.5, -1.2, Look::Out)] },
     // Low shrubs along the wall on the left (#30019).
     Square { station: "평촌", exit: "2", spots: &[(Metro(Hedge(2)), -2.2, -2.2, Look::Left)] },
     // A row along the wall on the right (#30375).
@@ -89,7 +91,7 @@ pub(super) static METRO_D: &[Square] = &[
     // Behind the corner on the left (#30232).
     Square { station: "신목동", exit: "1", spots: &[(Metro(Cycles(1)), -2.7, -2., Look::Out)] },
     // Against the rail of the road on the left (#1152).
-    Square { station: "태릉입구", exit: "5", spots: &[(Metro(Cycles(1)), -1.3, 4.3, Look::Out)] },
+    Square { station: "태릉입구", exit: "5", spots: &[(Metro(Cycles(1)), -1., 5.6, Look::Out)] },
 ];
 
 #[cfg(test)]

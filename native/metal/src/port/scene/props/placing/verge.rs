@@ -7,7 +7,7 @@ use super::super::verge_kr::{UNIT, Verge, WIDE, mesh};
 use super::*;
 use crate::course::Course;
 use crate::geom::Matrix4;
-use crate::model::Range;
+use crate::model::{Model, Range};
 use crate::scene::acoustic_wall::look_of;
 use crate::scene::lane_station::drawn_reach;
 use crate::scene::rail_ground::rail_decks;
@@ -295,10 +295,18 @@ pub(super) fn ranged(b: &Batch, center: Vector3, name: &'static str, [near, far]
     let part = Batch::new(&b.course, &b.kit, name);
     build(&part);
     let mut model = part.finish();
-    for draw in &mut model.draws {
-        draw.range = Some(Range { center, near, far, hysteresis: 0. });
-    }
+    limit(&mut model, Range { center, near, far, hysteresis: 0. });
     b.append(model);
+}
+/// Shows a model within `all` alone. What comes in a close and a distant form, as trees do,
+/// keeps the ranges of these, and what is left without any goes.
+pub(super) fn limit(model: &mut Model, all: Range) {
+    model.draws.retain_mut(|draw| {
+        let own = draw.range.unwrap_or(all);
+        let both = Range { near: js::max(own.near, all.near), far: js::min(own.far, all.far), ..own };
+        draw.range = Some(both);
+        both.near < both.far
+    });
 }
 
 #[cfg(test)]
@@ -468,30 +476,33 @@ mod tests {
             SEEN.set(None);
         }
     }
-    /// The ribbed wall before Sinnae stands to the north without a gap, at one place for the
-    /// trains of both directions, and clear of every road. It is on the wall of the ramp first.
+    /// The ribbed wall before Sinnae stands to the north in one piece, at one place for the
+    /// trains of both directions, and clear of every road. It is on the wall of the ramp.
     #[test]
     fn the_wall_before_sinnae_stands_to_the_north() {
         SEEN.set(Some(true));
         let mut wrong: Vec<String> = vec![];
         let mut ends: Vec<[[f64; 2]; 2]> = vec![];
         for c in courses("K6") {
-            let mut runs: Vec<Barrier> = barriers(&c, 0.0_f64, c.length).into_iter().filter(|r| r.style == "tierPanel").collect();
-            // From the bore towards Sinnae.
-            runs.sort_by(|p, q| (p.first * c.dir).total_cmp(&(q.first * c.dir)));
-            let [ramp, level] = runs[..] else {
+            let runs: Vec<Barrier> = barriers(&c, 0.0_f64, c.length).into_iter().filter(|r| r.style == "tierPanel").collect();
+            let [ramp] = runs[..] else {
                 wrong.push(format!("{:+}: {runs:?}", c.dir));
                 continue;
             };
-            let long: f64 = ramp.last - ramp.first + level.last - level.first;
-            let gap: f64 = if c.dir > 0.0_f64 { level.first - ramp.last } else { ramp.first - level.last };
-            if gap.abs() > 0.5_f64 || !(400.0_f64..500.0_f64).contains(&long) {
-                wrong.push(format!("{:+}: {long:.0} m with a gap of {gap:.1}", c.dir));
+            let long: f64 = ramp.last - ramp.first;
+            if !(400.0_f64..500.0_f64).contains(&long) {
+                wrong.push(format!("{:+}: {long:.0} m", c.dir));
             }
-            for (run, high) in [(ramp, true), (level, false)] {
+            {
+                let run = ramp;
                 let mid: f64 = (run.first + run.last) / 2.0_f64;
-                if (c.surface_level(mid) > c.frame(mid).y) != high {
-                    wrong.push(format!("{:+} {mid:.0}: the ground is {:.1} m above the rail", c.dir, c.surface_level(mid) - c.frame(mid).y));
+                for d in [run.first, mid, run.last] {
+                    let up: f64 = c.surface_level(d) - c.frame(d).y;
+                    println!("{:+} {d:.0}: the ground is {up:.2} m above the rail", c.dir);
+                    // The wall of the ramp is there as long as the ground is no lower than this.
+                    if up < if d == mid { 0.0_f64 } else { -0.8_f64 } {
+                        wrong.push(format!("{:+} {d:.0}: the ground is {up:.2} m above the rail", c.dir));
+                    }
                 }
                 if run.side * c.dir * c.layout_sign(mid) != -1.0_f64 {
                     wrong.push(format!("{:+} {mid:.0}: side {}", c.dir, run.side));
@@ -507,7 +518,7 @@ mod tests {
                 let (f, x) = (c.frame(d), nearest_face(&c, run, run.side, d) * c.layout_sign(d));
                 [f.x - x * f.dz, f.z + x * f.dx]
             };
-            ends.push(if c.dir > 0.0_f64 { [at(&ramp, ramp.first), at(&level, level.last)] } else { [at(&ramp, ramp.last), at(&level, level.first)] });
+            ends.push(if c.dir > 0.0_f64 { [at(&ramp, ramp.first), at(&ramp, ramp.last)] } else { [at(&ramp, ramp.last), at(&ramp, ramp.first)] });
         }
         SEEN.set(None);
         if let [there, back] = ends[..] {
@@ -532,7 +543,7 @@ mod tests {
         for c in courses("K1S") {
             let st = c.stations.iter().find(|s| s.stop.code == "P176").unwrap();
             let runs = barriers(&c, 0.0_f64, c.length);
-            let blue: Vec<&Barrier> = runs.iter().filter(|r| r.style == "skyGlass").collect();
+            let blue: Vec<&Barrier> = runs.iter().filter(|r| r.style == "blueFold").collect();
             for way in [-1.0_f64, 1.0_f64] {
                 let near = |r: &Barrier| if way > 0.0_f64 { r.first - st.d } else { st.d - r.last };
                 let first = blue.iter().map(|r| near(r)).filter(|d| *d > 0.0_f64).fold(f64::INFINITY, f64::min);

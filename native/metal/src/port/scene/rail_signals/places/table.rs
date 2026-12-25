@@ -135,19 +135,30 @@ pub fn post(line: &str, name: &str, way: f64, own: bool) -> Option<&'static Post
 
 /// Starting signals whose place was worked out from pictures through the front window of a
 /// train, in metres from the middle of the station: the line, the station and the way as in
-/// `POSTS`. The signals of all roads stand near one cross section, 50 to 75 m before the
+/// `POSTS`. The signals of all roads stand near one cross section, 50 to 95 m before the
 /// roads join, and not 26 m beyond the platform. Accurate to 15 or 20 m.
 ///
 /// Chuncheon and Gapyeong are fitted to the points of the map. The way down at Gapyeong is
 /// from the back of the signal. Pyeongnae-Hopyeong has no map of its sidings on that side, so
 /// it is 103 m, as seen, beyond the platform that is drawn. At Bubal the loop is 5.7 m from
-/// the running road at the signal.
-const STARTING: [(&str, &str, f64, f64); 5] =
-    [("Kf", "춘천", -1., 223.), ("Kf", "가평", -1., 248.), ("Kf", "가평", 1., 248.), ("Kf", "평내호평", -1., 188.), ("Kh", "부발", 1., 165.)];
+/// the running road at the signal. At Cheongpyeong the pictures give 210 m, and a photograph
+/// (Commons, Track of Cheongpyeong Station for Seongbuk) 230 m from the same points.
+const STARTING: [(&str, &str, f64, f64); 6] = [
+    ("Kf", "춘천", -1., 223.),
+    ("Kf", "가평", -1., 248.),
+    ("Kf", "가평", 1., 248.),
+    ("Kf", "청평", -1., 215.),
+    ("Kf", "평내호평", -1., 188.),
+    ("Kh", "부발", 1., 165.),
+];
+/// Whether they stand there. A train is held at the platform only by a signal within 30 m
+/// (`Signals::held`). Before these it would close its doors, leave on red and stop out on the
+/// line, so they wait for a rule that looks at the signal itself.
+pub const STARTING_AS_SEEN: bool = false;
 /// The distance towards `side` along the course, on the shared map.
 pub fn starting(c: &Course, st: &Platform, side: f64) -> Option<f64> {
     let here = |s: &&(&str, &str, f64, f64)| c.line.code.starts_with(s.0) && s.1 == st.stop.name && s.2 == side * c.dir;
-    STARTING.iter().find(here).filter(|_| c.line.shared).map(|s| s.3)
+    STARTING.iter().find(here).filter(|_| STARTING_AS_SEEN && c.line.shared).map(|s| s.3)
 }
 
 /// Starting signals with a low shunting signal of two lamps by itself beside them, as in

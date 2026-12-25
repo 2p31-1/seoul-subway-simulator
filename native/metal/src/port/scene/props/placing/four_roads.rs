@@ -13,7 +13,7 @@ use super::clipped::{CLEAR, mound, past, room};
 use super::*;
 use crate::course::Course;
 use crate::material::Mat;
-use crate::scene::avenue_trees::NEEDLES;
+use crate::scene::clipped_leaves::NEEDLES;
 use crate::scene::geometry::{P, Sweep};
 use crate::scene::season::turf;
 use crate::scene::turnout::platform_reach;

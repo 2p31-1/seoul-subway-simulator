@@ -62,6 +62,15 @@ fn runs(c: &Course) -> impl Iterator<Item = [f64; 2]> {
 pub(crate) fn cut_fenced(c: &Course, d: f64) -> bool {
     runs(c).any(|[a, z]| a <= d && d <= z)
 }
+/// The fence at `d`: from the outermost track, and its foot above the rail.
+#[cfg(test)]
+pub(crate) fn fence_at(c: &Course, d: f64, side: f64) -> Option<[f64; 2]> {
+    if cut_fenced(c, d) {
+        return Some([LINE, kerb_top(c, d, side)?]);
+    }
+    on_slope(c, d - 0.1, d + 0.1, side)?;
+    Some([UP, slope_top(c, d, side, UP)?])
+}
 /// X runs along the track and +Z looks at it. p is on the kerb.
 fn post() -> Arc<Made> {
     static MADE: LazyLock<Arc<Made>> = LazyLock::new(|| {

@@ -293,8 +293,10 @@ fn footbridge(b: &Batch, d: f64) {
     }
 }
 
+/// From the outermost track to the foot of the walls of the cutting.
+pub(super) const CUT_FACE: f64 = 5.65;
 fn cutting(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, margin: &Margin) {
-    let x = |d: f64| axis(d) + side * 5.65;
+    let x = |d: f64| axis(d) + side * CUT_FACE;
     let (end, dir) = (cutting_end(&b.course), b.course.dir);
     let share = |d: f64| end.map_or(1., |end| js::max(0.1, js::min(1., 0.1 + 0.9 * (end - d) * dir / TAPER)));
     // How far the top has come down.

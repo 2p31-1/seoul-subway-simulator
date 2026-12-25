@@ -357,8 +357,8 @@ pub(super) fn louvres(columns: &Columns<'_>) {
     for i in columns.pick(&[83.], &[]) {
         let at = &columns.list[i];
         placed("louvre", at.d, at.x);
-        let yaw = b.frame(at.d).yaw + if c.dir > 0. { js::PI } else { 0. };
-        let p = b.coord(at.d + c.dir * at.r, at.x, at.floor);
+        let yaw = b.frame(at.d).yaw + if columns.way() > 0. { js::PI } else { 0. };
+        let p = b.coord(at.d + columns.way() * at.r, at.x, at.floor);
         add_detail(b, p, "Platform louvre cabinet", |b, lod| {
             let f = Frame::new(b, p, yaw);
             f.block(0., 1., 0.36, 0.38, 1.9, 0.6, 0xe3dcc4);

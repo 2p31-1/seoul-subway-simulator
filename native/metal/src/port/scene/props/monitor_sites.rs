@@ -118,6 +118,11 @@ impl Bank {
         let number = stop.trim_start_matches(|c: char| !c.is_ascii_digit()).parse::<u32>().ok()?;
         Some(Self { base: number * 8, style, apart })
     }
+    /// Whether the trains of a line have any at a station.
+    #[cfg(test)]
+    pub(crate) fn at(line: &str, dir: f64, stop: &str) -> bool {
+        Self::select(line, dir, stop).is_some()
+    }
     /// How much nearer than the indicator, and how far from the edge.
     fn place(self) -> [f64; 2] {
         match self.style {
@@ -146,6 +151,7 @@ impl Bank {
         // Those that stand nearer leave the view of the indicator free.
         let p = b.coord(d, st.side * (st.edge + aside), c.line.train.floor - 0.026);
         let yaw = b.frame(d).yaw - st.side * b.layout_sign(d) * 0.71;
+        super::placing::platform::overhead::held(b, "monitors", d, st.side * (st.edge + aside), v3(p.x, p.y + 1.2, p.z));
         add_detail(b, v3(p.x, p.y + 1.2, p.z), "Platform monitors", |b, lod| {
             bank.draw(b, p, yaw, lod);
         });

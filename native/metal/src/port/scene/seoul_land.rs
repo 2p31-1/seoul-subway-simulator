@@ -35,6 +35,7 @@ use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
 use super::oryu_yard::oryu_mapped_yard;
+use super::off_road::{drawn_at, set_carriageways};
 use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_junction::{Range, marking_range};
@@ -966,15 +967,22 @@ impl SeoulLand {
     pub fn attach_verges(self: &Arc<Self>) {
         self.attach_to(&self.course);
     }
+    /// The carriageways that fences keep off.
+    fn attach_roads(self: &Arc<Self>, course: &Course) {
+        let land = Arc::downgrade(self);
+        set_carriageways(course, Box::new(move |p, levels, inside| land.upgrade().is_some_and(|l| drawn_at(&l, p, levels, inside))));
+    }
     /// 같은 땅을 다른 선형에도 붙인다. 상행의 기준 선형과 다른 계통의 줄기도 함께인데,
     /// 선로 칸은 그 선형에서 지어지기 때문이다(scene/way.rs의 `track_beside`).
     pub fn attach_to(self: &Arc<Self>, course: &Course) {
+        self.attach_roads(course);
         let lane = course.track.lane.iter().map(|lane| &lane.course);
         for under in lane.chain(course.track.trunks.iter().map(|on| &on.course)) {
             self.attach_to(under);
         }
         // 함께 그리는 옆 노선의 비탈과 기둥도 이 땅에 선다.
         for row in along(course) {
+            self.attach_roads(&row.course);
             self.attach_one(&row.course);
         }
         self.attach_one(course);
@@ -994,6 +1002,8 @@ impl SeoulLand {
             yard: Some(Box::new(move |x, z| yard.upgrade().is_some_and(|l| l.yard(x, z)))),
             joins: Some(Box::new(move |c, i, j, near| joins.upgrade().map_or(vec![], |l| l.joins(c, (i, j), near)))),
         });
+        let walk = Arc::downgrade(self);
+        super::props::placing::set_walk(course, move |x, z| walk.upgrade().map_or(f64::NEG_INFINITY, |l| l.pavement(x, z)));
     }
     /// `roofAt`, known once the city is there.
     pub fn set_roofs(&self, roof: impl Fn(f64, f64) -> f64 + Send + Sync + 'static) {

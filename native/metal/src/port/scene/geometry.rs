@@ -176,6 +176,11 @@ pub struct Batch {
     /// Columns of a roof that things can hang on: distance, lateral place, half
     /// the depth and the floor. See `props::placing::platform`.
     pub uprights: RefCell<Vec<[f64; 4]>>,
+    /// Cameras that wait for the roof: distance, lateral place, the side away from the edge,
+    /// the way they look, the floor and the roof. See `platform::overhead`.
+    pub hung: RefCell<Vec<[f64; 6]>>,
+    /// Every column that `platform::Columns` had, in the order of `uprights`.
+    pub shafts: RefCell<Vec<[f64; 4]>>,
     /// Lights placed so far, where a floor is going to mirror them.
     pub lamps: RefCell<Option<Vec<Lamp>>>,
     /// Ballast laid so far, to find where two roads share it.
@@ -232,6 +237,8 @@ impl Batch {
             model: RefCell::default(),
             boxes: RefCell::default(),
             uprights: RefCell::default(),
+            shafts: RefCell::default(),
+            hung: RefCell::default(),
             lamps: RefCell::default(),
             beds: RefCell::default(),
             streets: None,
@@ -685,6 +692,71 @@ impl Batch {
             }
             own
         });
+    }
+    /// The triangles drawn so far that come near one of these places, `reach` metres to its
+    /// sides, below it and above it. Without what is only seen from afar, and the shadows.
+    pub fn around(&self, places: &[[f64; 3]], reach: [f64; 3]) -> Vec<(Mat, [[f64; 3]; 3])> {
+        use super::props::placing::platform::overhead::touches;
+        let [wide, low, high] = reach;
+        // Most of a station is below all of the places: rails, floors, seats and doors.
+        let level = |up: f64| places.iter().map(|p| p[1] * up).fold(f64::NEG_INFINITY, js::max) * up;
+        let (bottom, top) = (level(-1.) - low, level(1.) + high);
+        let mut out = vec![];
+        let long = |g: &Geometry| g.vertices.iter().map(|v| js::hypot(&v.position.map(f64::from))).fold(0., js::max);
+        // `long` is that of the shape, which its instances share.
+        let mut take = |key: Mat, g: &Geometry, instance: Option<(&Instance, f64)>| {
+            if let Some((i, long)) = instance {
+                let far = long * i.columns[..3].iter().map(|c| js::hypot(&c.map(f64::from))).sum::<f64>();
+                let at = i.columns[3].map(f64::from);
+                let beside = |p: &[f64; 3], k: usize| js::abs(p[k] - at[k]) < far + wide;
+                let level = |p: &[f64; 3]| at[1] + far > p[1] - low && at[1] - far < p[1] + high;
+                if !places.iter().any(|p| level(p) && beside(p, 0) && beside(p, 2)) {
+                    return;
+                }
+            }
+            let instance = instance.map(|(i, _)| i);
+            let point = |n: usize| {
+                let p = g.vertices[n].position.map(f64::from);
+                instance.map_or(p, |i| {
+                    let c = i.columns.map(|c| c.map(f64::from));
+                    std::array::from_fn(|k| c[0][k] * p[0] + c[1][k] * p[1] + c[2][k] * p[2] + c[3][k])
+                })
+            };
+            let count = if g.indices.is_empty() { g.vertices.len() } else { g.indices.len() };
+            for n in 0..count / 3 {
+                let corner = |k: usize| g.indices.get(3 * n + k).map_or(3 * n + k, |i| *i as usize);
+                if instance.is_none() {
+                    let y = [0, 1, 2].map(|k| f64::from(g.vertices[corner(k)].position[1]));
+                    if y.iter().all(|y| *y < bottom) || y.iter().all(|y| *y > top) {
+                        continue;
+                    }
+                }
+                let t: [[f64; 3]; 3] = std::array::from_fn(|k| point(corner(k)));
+                if places.iter().any(|p| touches(&t, *p, reach)) {
+                    out.push((key, t));
+                }
+            }
+        };
+        for c in self.collections.borrow().iter().filter(|c| c.material != Mat::SHADOW) {
+            let long = long(&c.shape);
+            c.instances.iter().for_each(|i| take(c.material, &c.shape, Some((i, long))));
+        }
+        for (key, g) in self.meshes.borrow().iter().filter(|m| m.0 != Mat::SHADOW) {
+            take(*key, g, None);
+        }
+        for draw in &self.model.borrow().draws {
+            let near = draw.visible && draw.range.as_ref().is_none_or(|r| r.near == 0.);
+            let Shape::Standard(g) = &draw.shape else { continue };
+            if !near || draw.material == Mat::SHADOW || draw.topology != crate::model::Topology::Triangles {
+                continue;
+            }
+            if draw.instances.is_empty() {
+                take(draw.material, g, None);
+            }
+            let long = if draw.instances.is_empty() { 0. } else { long(g) };
+            draw.instances.iter().for_each(|i| take(draw.material, g, Some((i, long))));
+        }
+        out
     }
     /// The buffers for the renderer. Shadows follow the web rules.
     pub fn finish(self) -> Model {

@@ -221,6 +221,13 @@ const FOLIAGE_COLORS: [u32; 5] = [0xe4ead5, 0xdee5bb, 0xb5d5bd, 0xe1d99b, 0xadd0
 
 /// The web defaults are `width = height` and `thicket = false`.
 pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width: f64, thicket: bool) {
+    // `on_street` knows the tiles on screen alone. The caller goes on with the same numbers.
+    if super::off_road::plant_in_road(&b.course, [x, y, z]) {
+        for _ in 0..5 {
+            rng.next();
+        }
+        return;
+    }
     // Weeping willows are rare in the upland forest. Keep them more
     // frequent in low riverside thickets.
     let shape = (rng.next() * if y > 38. && thicket { 3.16 } else { 4. }).floor() as usize;
@@ -279,6 +286,7 @@ pub fn load_seoul_trees(kit: &Surfaces) {
     kit.set("Seoul foliage", canopy.with_program(Program("seoul-canopy"), vec![("season", vec![0.; 4].into())]));
     kit.set("Seoul bark", Material::standard());
     super::avenue_trees::load(kit);
+    super::clipped_leaves::load(kit);
     super::season::load(kit);
     super::open_concrete::load(kit);
 }

@@ -9,7 +9,7 @@ use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, HALF, WHITE, random};
 use crate::scene::korean_signs::station_font;
-use crate::scene::props::placing::platform::{placed, under::Way};
+use crate::scene::props::placing::platform::{placed, under::Way, under::aside};
 use crate::scene::stations::line2_campus::print;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -112,8 +112,14 @@ fn goods(p: &Pen, color: &str, w: f64, h: f64) {
 pub fn relief(b: &Batch, d: f64, x: f64, s: f64, f: f64, strip: Strip) {
     // Right under a name the red strip touches the lower edge of the board.
     let low = matches!(&*b.course.nearest(d).stop.code, "911" | "916" | "922");
-    let f = if low { f - 0.22 } else { f };
-    placed(if low { "under low goods" } else { "under goods" }, d, x + s * 0.012);
+    let name = if low { "under low goods" } else { "under goods" };
+    placed(name, d, x + s * 0.012);
+    let put = |b: &Batch| cabinet(b, d, x, s, if low { f - 0.22 } else { f }, strip);
+    if !aside(b, name, [d, x, s, f], 0.012, put) {
+        put(b);
+    }
+}
+fn cabinet(b: &Batch, d: f64, x: f64, s: f64, f: f64, strip: Strip) {
     let front = print(b, "nine-relief-doors", W, H, |p, _, _| {
         door(p, 0., 378., 31.);
         door(p, 382., 642., 57.);

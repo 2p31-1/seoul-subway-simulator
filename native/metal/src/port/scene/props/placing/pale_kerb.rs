@@ -49,6 +49,12 @@ pub(crate) fn pale_kerb(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bo
     lay(b, a, z, &|d| outer(d) + side * LINE);
     true
 }
+/// The strip at `d`: to the right of the course, and its lowest and highest point above the rail.
+#[cfg(test)]
+pub(crate) fn strip_at(c: &Course, d: f64, side: f64) -> Option<(f64, [f64; 2])> {
+    let outer = |d: f64| crate::scene::way::outer_axis(c, d, side);
+    seen(c, d, side, &outer).then(|| (outer(d) + side * LINE, [FOOT, TOP]))
+}
 pub(super) fn lay(b: &Batch, a: f64, z: f64, line: Axis) {
     let ring = [P(-HALF, FOOT), P(-HALF, TOP), P(HALF, TOP), P(HALF, FOOT)];
     b.sweep_with(cement(b), a, z, &ring, 0xe6e4dc, 1., 2., Sweep { shift: Some(line), back: b.back(), ..Sweep::default() });

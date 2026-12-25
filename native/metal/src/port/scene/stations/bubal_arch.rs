@@ -64,8 +64,8 @@ pub fn rib_at(t: f64) -> [f64; 2] {
 /// From the outer track to the masts of `catenary.rs`.
 const MAST: f64 = 2.41;
 /// Half of a mast and of its concrete across and along the track, and a height that
-/// neither reaches.
-const PARTS_OF_MAST: [[f64; 3]; 2] = [[0.17, 0.17, 7.2], [0.3, 0.32, 0.6]];
+/// neither reaches. The poles on this line are 8.25 m high, for the feeder on their heads.
+const PARTS_OF_MAST: [[f64; 3]; 2] = [[0.17, 0.17, 8.5], [0.3, 0.32, 0.6]];
 /// Least room between a rib and a mast.
 const AIR: f64 = 0.1;
 
@@ -103,7 +103,8 @@ fn apart(c: &Course, s: Site) -> f64 {
 struct Arches([Option<Site>; 2]);
 /// Both bridges, each moved along the track by as little as keeps its ribs off the masts,
 /// which stand at the same distances whatever they pass. The film has a pair of masts
-/// before and after either bridge and none between the ribs (2265 and 2505 s).
+/// before and after either bridge and none between the ribs (2265 and 2505 s, 60915 and 60937).
+/// Here two or three pairs of the row stand below the ribs.
 pub fn arches(c: &Course) -> [Option<Site>; 2] {
     c.memo.peek(|| Arches([arch_site(c), second_arch(c)].map(|s| s.map(|s| beside_masts(c, s))))).0
 }
@@ -366,6 +367,7 @@ pub fn open_shoulder(c: &Course, d: f64) -> bool {
 mod tests {
     use super::*;
     use crate::material::Surfaces;
+    use crate::scene::catenary::support;
     use crate::scene::rail_ground::rail_decks;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
@@ -392,5 +394,49 @@ mod tests {
                 assert_eq!(made(s.a + 1.0_f64, s.z + 1.0_f64), 0_usize, "{dir}: twice");
             }
         }
+    }
+
+    /// The ribs keep off the masts up to their heads, as high as `catenary` makes them, and
+    /// neither bridge goes far for it.
+    #[test]
+    fn the_ribs_pass_over_the_heads_of_the_masts() {
+        // Only the app moves them.
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start: usize = if dir > 0.0_f64 { 0 } else { data.route("Kh").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kh", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for (s, seen) in arches(&c).map(Option::unwrap).into_iter().zip([arch_site(&c), second_arch(&c)].map(Option::unwrap)) {
+                let room: f64 = apart(&c, s);
+                println!("{dir:+} {:.1}: {room:.2} m from a mast, moved {:.1} m", s.a, s.a - seen.a);
+                if room <= AIR || (s.a - seen.a).abs() > 10.0_f64 {
+                    wrong.push(format!("{dir:+} {:.1}: {room:.2} m, moved {:.1} m", s.a, s.a - seen.a));
+                }
+                let mut masts: Vec<f64> = vec![];
+                supports(s.a, s.z, |d, _| masts.push(d));
+                for d in masts {
+                    let b = Batch::new(&c, &kit, "");
+                    let gap: f64 = gap_at(&c, d);
+                    support(&b, d, &[0.0_f64, gap], -MAST, gap + MAST);
+                    let mut high: f64 = 0.0_f64;
+                    for i in b.finish().draws.iter().filter(|r| r.material == Mat::BASE).flat_map(|r| r.instances.iter()) {
+                        // The poles are drawn one unit high around their middle.
+                        let tall = f64::from(i.columns[1][1]).abs();
+                        if tall > 5.0_f64 {
+                            high = high.max(f64::from(i.columns[3][1]) - c.frame(d).y + tall / 2.0_f64);
+                        }
+                    }
+                    if !(6.0_f64..PARTS_OF_MAST[0][2]).contains(&high) {
+                        wrong.push(format!("{dir:+} {d:.1}: a mast {high:.2} m high"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

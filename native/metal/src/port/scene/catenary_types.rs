@@ -2,6 +2,7 @@
 use super::turnout::platform_reach;
 use crate::course::Course;
 use crate::js;
+use crate::material::WEB_LOOK;
 
 // SR 도시철도 시스템 일반 §7.2.1.2.1
 // (https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=188) distinguishes
@@ -85,6 +86,14 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         if n >= 107. && n <= 112. {
             return Lattice;
         }
+        // Janghang line: laced masts at Asan (26867) and Onyangoncheon (26868), and
+        // trusses on round tubes at Sinchang (26870, 26871), up to half way to the next station.
+        if !WEB_LOOK && matches!(id, "P172" | "P176") {
+            return Lattice;
+        }
+        if !WEB_LOOK && id == "P177" {
+            return Tube;
+        }
         if n >= 113. && n <= 123. || id.starts_with('P') {
             return Concrete;
         }
@@ -152,5 +161,35 @@ pub fn feeder_height(kind: SupportType) -> f64 {
         Crossbeam | HanBank => 7.67,
         Lattice | Concrete | Tube | Airport => 7.48,
         _ => 6.02,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+
+    /// The masts on the open line beside three stations are of the photographed kind for the
+    /// trains of both directions, and hold the feeder as high as those of the next stations.
+    #[test]
+    fn the_janghang_line_has_steel_masts_where_they_were_seen() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1.0_f64, -1.0_f64] {
+            let (plan, tracks) = departure(&data, "K1S", 0, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            for (code, seen) in [("P172", SupportType::Lattice), ("P176", SupportType::Lattice), ("P177", SupportType::Tube)] {
+                let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+                let want = if WEB_LOOK { SupportType::Concrete } else { seen };
+                let kinds: Vec<_> = (0_i32..80)
+                    .map(|i| st.d + f64::from(i - 40) * 25.)
+                    .filter(|d| *d > 0. && *d < c.length && c.nearest(*d).stop.code == code)
+                    .map(|d| support_type(&c, d))
+                    .filter(|k| *k != SupportType::Low)
+                    .collect();
+                assert!(!kinds.is_empty() && kinds.iter().all(|k| *k == want), "{dir} {code} {kinds:?}");
+                assert_eq!(feeder_height(want), feeder_height(SupportType::Concrete));
+            }
+        }
     }
 }

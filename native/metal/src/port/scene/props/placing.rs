@@ -21,6 +21,8 @@ mod cross_railing;
 mod crossing;
 mod crossing_motion;
 mod cut_fence;
+#[cfg(test)]
+mod cut_out;
 mod cycles;
 mod deck_cases;
 mod distance;
@@ -29,12 +31,15 @@ mod forecourt;
 mod four_roads;
 mod guideway;
 mod jungnang;
+#[cfg(test)]
+mod kept;
 mod kerb;
 mod left_cycles;
 mod lineside;
 mod local;
 mod loose;
 mod mast;
+mod mast_plate;
 #[cfg(test)]
 mod masts_room;
 #[cfg(test)]
@@ -44,12 +49,15 @@ mod off_the_rails;
 mod pale_kerb;
 mod paving;
 mod pier_feet;
+mod pier_walk;
 mod plate_girder;
 pub(crate) mod platform;
 mod pole;
 mod portal_faces;
 mod railing;
 mod railing_parts;
+#[cfg(test)]
+mod seated;
 mod seobinggo;
 #[cfg(test)]
 mod shared_ground;
@@ -65,6 +73,7 @@ mod sites_metro_c;
 mod sites_metro_d;
 mod sites_metro_e;
 mod sites_metro_f;
+mod sites_metro_g;
 mod sites_more;
 mod sites_outer;
 mod sites_rest;
@@ -82,6 +91,9 @@ mod twin_railing;
 mod unlike;
 mod verge;
 mod viaduct;
+mod walk_steps;
+#[cfg(test)]
+mod whole_trees;
 mod yanghwa;
 mod yard;
 #[cfg(test)]
@@ -96,6 +108,8 @@ pub(crate) use clipped::clipped_shrubs;
 pub(crate) use cross_railing::open_railing;
 pub(crate) use crossing::level_crossing;
 pub(crate) use crossing_motion::CrossingBarriers;
+#[cfg(test)]
+pub(crate) use cut_fence::fence_at;
 pub(crate) use cut_fence::{cut_fence, cut_fenced, slope_fence};
 pub(crate) use deck_cases::deck_cases;
 pub(crate) use distance::{LOW_PLATE, distance_places, distance_post, low_plates};
@@ -107,9 +121,13 @@ pub(crate) use kerb::{along, crossing, on_crossing};
 pub(crate) use lineside::{crossing_head, crossing_signs, scrub_cases};
 pub(crate) use local::kerb_room;
 pub(crate) use mast::mast_fittings;
+pub(crate) use mast_plate::{mast_plates, pale_plated, plate_side, warned};
 pub(crate) use pale_kerb::pale_kerb;
+#[cfg(test)]
+pub(crate) use pale_kerb::strip_at;
 pub(crate) use paving::{Paving, paving};
 pub(crate) use pier_feet::{guideway_foot, in_columns, storey_feet};
+pub(crate) use pier_walk::set_walk;
 pub(crate) use pole::{board, dress, jacket};
 pub(crate) use portal_faces::{mouth_shelter, portal_faced, portal_faces};
 pub(crate) use railing::bowed_railing;
@@ -122,6 +140,7 @@ pub(crate) use track_gear::{gear, gear_beside, lay, replaced, starting_coils};
 pub(crate) use twin_railing::twin_railing;
 pub(crate) use verge::{toe_drain, wall_door, wall_trough};
 pub(crate) use viaduct::{ROUND, arch, junction_bent, pier, round_color, round_pier};
+pub(crate) use walk_steps::walk_steps;
 pub(crate) use yanghwa::{yanghwa_ground, yanghwa_parking};
 // Called from the turnouts of the other lane once both are together.
 #[allow(unused_imports)]

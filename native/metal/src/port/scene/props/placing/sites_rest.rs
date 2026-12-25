@@ -56,8 +56,9 @@ pub(super) static DOORS: &[Door] = &[
     // guide path.
     Door { station: "잠실나루", at: [11106.11, 4967.3], yaw: -1.153, spots: &[(Metro(Extra::Cycles(1)), 5.4, 1.7, Look::Out)] },
     Door { station: "잠실나루", at: [11152.42, 5071.15], yaw: -1.149, spots: &[(Metro(Extra::Cycles(1)), -5.4, 1.7, Look::Out)] },
-    // Exit 4, across the hall. The bin of grit before the left pane (#28315).
-    Door { station: "잠실나루", at: [11088.53, 4975.11], yaw: 1.988, spots: &[(Metro(Extra::Grit), -3.7, 0.8, Look::Out)] },
+    // Exit 4, across the hall. The bin of grit before the left pane, clear of the
+    // column beside it (#28315).
+    Door { station: "잠실나루", at: [11088.53, 4975.11], yaw: 1.988, spots: &[(Metro(Extra::Grit), -3., 0.8, Look::Out)] },
     // Exit 1. Between the mouth and the pillar, beside the viaduct (#23805).
     Door { station: "자양", at: [7877.77, 3781.], yaw: -0.33, spots: &[(Metro(Extra::Cycles(8)), 4.9, 6.5, Look::Left)] },
     // Exit 1. The end of the roof is seen right of the stairs (#45144), and the

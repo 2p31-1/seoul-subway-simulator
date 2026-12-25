@@ -88,6 +88,11 @@ pub fn beside_levels(c: &Course, a: f64, z: f64) -> Vec<(f64, f64)> {
     }
     out
 }
+/// 이 노선이 지나는 건널목의 이름, 지도의 점들, 자리.
+#[cfg(test)]
+pub(super) fn level_sites(c: &Course) -> Vec<(&'static str, &'static [[f64; 2]], f64)> {
+    levels(c).0.iter().map(|l| (l.name, l.nodes, l.d)).collect()
+}
 /// 건널목 위에 놓인 도로의 끝이면 그 도로면의 높이.
 pub fn level_node(c: &Course, x: f64, z: f64) -> Option<f64> {
     levels(c).0.iter().find(|l| l.nodes.iter().any(|n| js::hypot(&[n[0] - x, n[1] - z]) < 1.)).map(|l| l.y)

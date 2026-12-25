@@ -62,11 +62,11 @@ fn bodies(c: &Arc<Course>, kit: &Arc<Surfaces>, [a, z]: [f64; 2], near: f64) -> 
         .into_iter()
         .chain([Lineside::TallCase, Lineside::ShortCase].map(|k| (format!("{k:?}"), lineside_kr::mesh(k, Lod::Mid))));
     let cases: Vec<(String, Arc<Made>)> = cases.collect();
-    let (mut out, mut shoes): (Vec<Body>, Vec<Body>) = (vec![], vec![]);
+    let (mut out, mut shoes, mut posts): (Vec<Body>, Vec<Body>, Vec<Body>) = (vec![], vec![], vec![]);
     for draw in &track_section(c, kit, a, z).model.draws {
         let Shape::Standard(shape) = &draw.shape else { continue };
         let case = cases.iter().find(|(_, made)| made.has(shape));
-        if case.is_none() && draw.material != Mat::BASE && draw.material != Mat::CEMENT {
+        if case.is_none() && ![Mat::BASE, Mat::CEMENT, Mat::STEEL].contains(&draw.material) {
             continue;
         }
         for i in &draw.instances {
@@ -92,12 +92,17 @@ fn bodies(c: &Arc<Course>, kit: &Arc<Surfaces>, [a, z]: [f64; 2], near: f64) -> 
             if slender && shoe {
                 shoes.push(found);
             } else if slender && found.low[2] < 1.5_f64 && found.high[2] > 6.0_f64 {
-                out.push(found);
+                let list = if draw.material == Mat::STEEL { &mut posts } else { &mut out };
+                list.push(found);
             }
         }
     }
+    // The round posts of the airport line are of steel, 9 mm above their concrete. Other
+    // tall things of steel stand in none.
+    posts.retain(|p| shoes.iter().any(|s| p.gap(s.low, s.high) < 0.02_f64));
+    out.append(&mut posts);
     // Only the concrete that a mast stands in.
-    shoes.retain(|s| out.iter().any(|m| m.mast && m.gap(s.low, s.high) == 0.0_f64));
+    shoes.retain(|s| out.iter().any(|m| m.mast && m.gap(s.low, s.high) < 0.02_f64));
     out.append(&mut shoes);
     for s in sites(c, a, z).iter().filter(|s| matches!(s.mount, Mount::Post | Mount::Ground)) {
         let foot = |by: f64, y: f64| [s.d + by, s.x + by, y];

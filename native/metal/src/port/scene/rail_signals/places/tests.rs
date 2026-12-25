@@ -352,10 +352,18 @@ fn no_indicator_where_none_was_seen() {
 /// rails and both ways, beyond the platform and left of their road with a head on a post.
 #[test]
 fn starting_signals_stand_where_they_were_seen() {
+    if !super::table::STARTING_AS_SEEN {
+        return;
+    }
     let (mut wrong, mut seen) = (vec![], 0);
-    for (key, name, way, far) in
-        [("Kf", "춘천", -1., 223.), ("Kf", "가평", -1., 248.), ("Kf", "가평", 1., 248.), ("Kf", "평내호평", -1., 188.), ("Kh", "부발", 1., 165.)]
-    {
+    for (key, name, way, far) in [
+        ("Kf", "춘천", -1., 223.),
+        ("Kf", "가평", -1., 248.),
+        ("Kf", "가평", 1., 248.),
+        ("Kf", "청평", -1., 215.),
+        ("Kf", "평내호평", -1., 188.),
+        ("Kh", "부발", 1., 165.),
+    ] {
         for c in all().filter(|c| c.line.code.starts_with(key)) {
             let Some(st) = c.stations.iter().find(|s| s.stop.name == name) else { continue };
             let dir: f64 = way * c.dir;
@@ -380,7 +388,7 @@ fn starting_signals_stand_where_they_were_seen() {
             }
         }
     }
-    assert!(seen >= 10 && wrong.is_empty(), "{seen} {wrong:#?}");
+    assert!(seen >= 12 && wrong.is_empty(), "{seen} {wrong:#?}");
 }
 /// A repeater in a tunnel hangs on the wall where that is known, within reach of it.
 #[test]

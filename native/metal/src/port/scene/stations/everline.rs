@@ -256,7 +256,7 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         // The screen doors of today turn the corner at two stations.
         let turned = ends_light::turned(&b.course.line.code, &st.stop.code);
         let from = if turned { ends_light::REACH } else { 0.55 };
-        end_screens(b, a, z, wall, s, f, top, (if s < 0. { aprons[0].right } else { aprons[aprons.len() - 1].left }) + s * from, !turned);
+        end_screens(b, a, z, wall, s, f, top, (if s < 0. { aprons[0].right } else { aprons[aprons.len() - 1].left }) + s * from, ends_light::cases());
     }
     for p in aprons.iter() {
         let s = js::or(p.fence, if p.left < mid { -1. } else { 1. });

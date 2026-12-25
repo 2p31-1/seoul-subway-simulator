@@ -14,6 +14,11 @@ const OTHERWISE: [(&str, f64); 2] = [("갈매", 0.079), ("신내", 0.039)];
 /// The runs of the tables between two stations, `from` being nearer to Seoul.
 pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run> {
     if !matches!(line, "Kf" | "KfG" | "Kc") {
+        let mut runs = runs;
+        // The tables have the net past Sejongdaewangneung, of the same seconds, as a glazed wall.
+        if (line, from, to) == ("Kh", "세종대왕릉", "여주") {
+            runs.retain(|r| r.3 != "glass");
+        }
         return [runs, fences(line, from, to).to_vec()].concat();
     }
     let mut out = vec![];
@@ -60,7 +65,12 @@ fn fences(line: &str, from: &str, to: &str) -> &'static [Run] {
     match (line, from, to) {
         // White pickets on the parapet beside the road, opposite the green net:
         // Jt-wJk5vgaQ 1746-1761 s and RPyeaOIIqRE 78-90 s.
-        ("Kk", "기흥", "강남대") => &[(0.775, 0.952, -1., "picketFence")],
+        // Both sides go on to the hall at either end of the station: RPyeaOIIqRE 90 s,
+        // Jt-wJk5vgaQ 1689-1695 s and photo 25478.
+        ("Kk", "기흥", "강남대") => {
+            &[(0.775, 0.952, -1., "picketFence"), (0.952, 1., -1., "picketFence"), (0.952, 1., 1., "parapetMesh")]
+        }
+        ("Kk", "강남대", "지석") => &[(0., 0.05, -1., "picketFence"), (0., 0.06, 1., "parapetMesh")],
         // Grey wire with leaning arms behind the parapet, D0nF5q4J4-s 2925 s.
         ("Kb", "남동구청", "인천대공원") => &[(0.53, 0.556, 1., "barbFence")],
         // The same on the left and green net on the right up to the bore, 3048 s.
@@ -94,8 +104,9 @@ fn fences(line: &str, from: &str, to: &str) -> &'static [Run] {
         ("Kf", "마석", "대성리") => &[(0.3354, 0.355, -1., "lowFence")],
         // Green net on both sides between the platforms and the bore, 840 s.
         ("Kf", "굴봉산", "백양리") => &[(0., 0.066, -1., "greenFence"), (0., 0.066, 1., "greenFence")],
-        // Beside the Gyeonggang Line, after y1SC3C0GhiI at 861, 2007, 2541 and 2793-2811 s.
-        ("Kh", "경기광주", "초월") => &[(0.0888, 0.125, 1., "bankNet")],
+        // Beside the Gyeonggang Line, after y1SC3C0GhiI at 861, 2007, 2541 and 2793-2811 s. The
+        // first goes on to the hood of the tunnel (60808).
+        ("Kh", "경기광주", "초월") => &[(0.0894, 0.128, 1., "bankNet")],
         ("Kh", "신둔도예촌", "이천") => &[(0.866, 0.888, 1., "postFence")],
         // Measured between the orange arch (2505 s) and the bridge over the line at 2589 s.
         ("Kh", "부발", "세종대왕릉") => &[(0.5141, 0.5197, -1., "postFence")],
@@ -257,7 +268,7 @@ mod tests {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let mut wrong: Vec<String> = vec![];
         for (line, many) in [
-            ("Kk", 1_usize),
+            ("Kk", 5_usize),
             ("Kb", 3_usize),
             ("K1", 2_usize),
             ("K1S", 4_usize),
@@ -405,6 +416,42 @@ mod tests {
                 if found.windows(2).any(|w| (w[1][0] - w[0][1]).abs() > 0.5_f64) {
                     wrong.push(format!("{dir} {code} {style}: a gap in {found:.1?}"));
                 }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The nets of the Gyeonggang Line stand alone on their side, and the one before the tunnel
+    /// past Gyeonggi Gwangju goes on to its hood.
+    #[test]
+    fn nets_of_the_gyeonggang_line_stand_beside_no_other_wall() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("Kh").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kh", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let runs = find(&c, &|_, _| &[], true);
+            let nets: Vec<_> = runs.iter().filter(|r| r.style == "bankNet").collect();
+            if nets.len() != 3_usize {
+                wrong.push(format!("{dir}: {} nets", nets.len()));
+            }
+            for net in nets {
+                for r in runs.iter().filter(|r| r.style != "bankNet" && (r.side == 0.0_f64 || r.side == net.side)) {
+                    let both: f64 = r.last.min(net.last) - r.first.max(net.first);
+                    if both > 0.5_f64 {
+                        wrong.push(format!("{dir}: {both:.0} m of {} beside the net at {:.0}", r.style, net.first));
+                    }
+                }
+            }
+            let at: f64 = c.stations.iter().find(|s| s.stop.code == "K413").unwrap().d;
+            let past = |style: &str| -> Vec<[f64; 2]> {
+                let ends = runs.iter().filter(|r| r.style == style).map(|r| [(r.first - at) * dir, (r.last - at) * dir]);
+                ends.map(|[p, q]| [p.min(q), p.max(q)]).filter(|r| r[0] > 0.0_f64 && r[1] < 1500.0_f64).collect()
+            };
+            let (net, hood) = (past("bankNet"), past("arch"));
+            if net.len() != 1_usize || hood.len() != 1_usize || (hood[0][0] - net[0][1]).abs() > 0.5_f64 {
+                wrong.push(format!("{dir}: net {net:.1?}, hood {hood:.1?}"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

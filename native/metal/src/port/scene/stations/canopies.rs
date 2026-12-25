@@ -11,6 +11,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_concrete::roof as roof_sheet;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::lamps::GOODS;
 use crate::scene::station_survey::station_survey;
 use crate::scene::turnout::platform_end;
 use crate::scene::way::{gap_at, siding_at};
@@ -1041,7 +1042,7 @@ pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet
             let h = if i > 0 { 0.165 } else { 0.12 };
             for j in 0..8 {
                 let color = DRINKS[(i * 5 + j * 3 + k * 4 + (j >> 1)) % DRINKS.len()];
-                b.box_(Mat::BASE, glass + s * (j as f64 - 3.5) * 0.086, x + s * 0.418, y + h / 2., 0.034, h, 0.054, color);
+                b.box_(GOODS, glass + s * (j as f64 - 3.5) * 0.086, x + s * 0.418, y + h / 2., 0.034, h, 0.054, color);
             }
         }
         b.box_(Mat::BASE, d + o - s * 0.27, x + s * 0.4, f + 0.61, 0.016, 0.2, 0.34, if k > 0 { 0x3d6fa3 } else { 0x2f8b5c });

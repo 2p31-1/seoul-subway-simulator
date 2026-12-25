@@ -30,7 +30,10 @@ pub(crate) fn furnish(b: &Batch, st: &Platform, aprons: &[Apron], gap: f64, f: f
     let (line, stop) = (&*b.course.line.code, &*st.stop.code);
     // Tracks on both sides, one model for the station.
     match (line, stop) {
-        ("K9", "901") => return gaehwa(b, st, gap / 2., f),
+        ("K9", "901") => {
+            ends_gaehwa::draw(b, st, aprons, f);
+            return gaehwa(b, st, gap / 2., f);
+        }
         // A clear bin in black frames, before a lamp post (29508) and by a seat
         // (18831). The white stand beside it is left out: its use cannot be read.
         ("Kk", "Y110") => {
@@ -177,7 +180,7 @@ impl Side<'_> {
         let cage = Cage { long: 0.38, wide: 0.38, high: 0.86, frame: BLACK, bars: 3 };
         basket(self.b, self.at(d), self.x(0.6), self.f, &cage);
         if stop == "I201" {
-            // Steel case with a red lamp right of a name board, and the wrapped
+            // Steel case with a bell and a lit lamp right of a name board, and the wrapped
             // pipe between the two (34167). Its words are left out.
             let (d, x, f, front) = (self.at(-7.9), self.x(0.42), self.f, -self.out);
             let pipe = self.at(-8.36);
@@ -190,7 +193,9 @@ impl Side<'_> {
                 for y in [0.56, 1.78] {
                     b.box_(Mat::RUBBER, d - self.right() * 0.28, x + front * 0.206, f + y, 0.012, 0.16, 0.04, 0x33383b);
                 }
-                b.box_(Mat::RED, d, x + front * 0.23, f + 1.32, 0.06, 0.15, 0.15, 0xb8302a);
+                let (bell, lamp) = (d - self.right() * 0.16, d - self.right() * 0.02);
+                b.box_(Mat::PAINT, bell, x + front * 0.23, f + 1.32, 0.06, 0.15, 0.15, 0xb3201f);
+                b.box_(Mat::LIGHT, lamp, x + front * 0.21, f + 1.36, 0.02, 0.05, 0.08, lamps::ALARM);
                 b.pole(Mat::PAINT, pipe, x, f + 0.58, 0.05, 1.16, 0xc83a62);
             });
         }
@@ -308,25 +313,26 @@ fn gaehwa(b: &Batch, st: &Platform, c: f64, f: f64) {
     let (d, y) = (at(24.2), |h: f64| f + h);
     placed("open machine", d, c);
     b.box_(Mat::PAINT, d, c, y(0.93), 1.1, 1.84, 0.78, 0xe6e9ec);
-    add_detail(b, b.coord(d, c, f), "Platform machine", |b, _| {
-        const CANS: [u32; 5] = [0x3f8f4a, 0xb8743a, 0x3a6fa6, 0xe0b250, 0xd8dde0];
-        // Its right hand as one looks at it.
-        let hand = -dir * b.layout_sign(d);
-        let front = |o: f64| d + dir * (0.39 + o);
-        let glass = c - hand * 0.12;
-        b.box_(Mat::LIGHT, front(0.005), glass, y(1.24), 0.74, 0.98, 0.02, 0xdfe6e4);
-        for row in 0..3 {
-            let h = 0.86 + 0.3 * f64::from(row);
-            b.box_(Mat::STEEL, front(0.02), glass, y(h - 0.02), 0.72, 0.036, 0.02, 0xc9ced0);
-            for i in 0..8 {
-                let color = CANS[(row * 2 + i / 2) as usize % CANS.len()];
-                b.box_(Mat::BASE, front(0.026), glass + (f64::from(i) - 3.5) * 0.086, y(h + 0.09), 0.054, 0.17, 0.034, color);
-            }
+    // Without a range, as the rows of `vendors`: the driver sees the lit window from afar.
+    let part = Batch::new(&b.course, &b.kit, "Platform machine");
+    const CANS: [u32; 5] = [0x3f8f4a, 0xb8743a, 0x3a6fa6, 0xe0b250, 0xd8dde0];
+    // Its right hand as one looks at it.
+    let hand = -dir * b.layout_sign(d);
+    let front = |o: f64| d + dir * (0.39 + o);
+    let glass = c - hand * 0.12;
+    part.box_(Mat::LIGHT, front(0.005), glass, y(1.24), 0.74, 0.98, 0.02, 0xdfe6e4);
+    for row in 0..3 {
+        let h = 0.86 + 0.3 * f64::from(row);
+        part.box_(Mat::STEEL, front(0.02), glass, y(h - 0.02), 0.72, 0.036, 0.02, 0xc9ced0);
+        for i in 0..8 {
+            let color = CANS[(row * 2 + i / 2) as usize % CANS.len()];
+            part.box_(lamps::GOODS, front(0.026), glass + (f64::from(i) - 3.5) * 0.086, y(h + 0.09), 0.054, 0.17, 0.034, color);
         }
-        b.box_(Mat::RUBBER, front(0.008), glass, y(0.32), 0.62, 0.2, 0.02, 0x22262a);
-        b.box_(Mat::BASE, front(0.008), c - hand * 0.27, y(0.61), 0.34, 0.2, 0.016, 0x3d78b0);
-        b.box_(Mat::RUBBER, front(0.008), c + hand * 0.41, y(0.75), 0.18, 0.4, 0.02, 0x2e3338);
-    });
+    }
+    part.box_(Mat::RUBBER, front(0.008), glass, y(0.32), 0.62, 0.2, 0.02, 0x22262a);
+    part.box_(Mat::BASE, front(0.008), c - hand * 0.27, y(0.61), 0.34, 0.2, 0.016, 0x3d78b0);
+    part.box_(Mat::RUBBER, front(0.008), c + hand * 0.41, y(0.75), 0.18, 0.4, 0.02, 0x2e3338);
+    b.append(part.finish());
 }
 
 fn bottle(b: &Batch, d: f64, x: f64, f: f64, s: f64) {
@@ -517,6 +523,29 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The window of the machine at Gaehwa and the goods in it do not go out at some distance.
+    #[test]
+    fn the_machine_of_gaehwa_is_lit_from_afar() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let start = db.route("K9").stops.len() - 1;
+        for (dir, start) in [(1., 0), (-1., start)] {
+            let (plan, tracks) = departure(&db, "K9", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let st = c.stations.iter().find(|st| &*st.stop.code == "901" && !st.absent).unwrap();
+            let b = Batch::new(&c, &kit, "Machine");
+            gaehwa(&b, st, gap_at(&c, st.d) / 2., 1.);
+            let model = b.finish();
+            let lit: Vec<_> = model.draws.iter().filter(|r| r.material == Mat::LIGHT).collect();
+            let count: usize = lit.iter().map(|r| r.instances.len()).sum();
+            assert!(count > 20, "{dir:+}: {count} lit");
+            assert!(lit.iter().all(|r| r.range.is_none()), "{dir:+}");
+        }
     }
 
     /// The round posts are not among the boxes of the station, but their square feet

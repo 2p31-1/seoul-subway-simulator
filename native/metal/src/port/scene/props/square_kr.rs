@@ -56,6 +56,11 @@ pub fn mesh(stand: Stand, lod: Lod) -> Arc<Made> {
     }
 }
 
+/// The inside of `Cabin`, for the finishes that stay dry.
+pub fn inside(lod: Lod) -> Arc<Made> {
+    mesh_of("inside of the square cabin", lod, machines)
+}
+
 /// Counter-clockwise from +Z, `w` by `h` about (0, y), with round corners.
 fn rounded(y: f64, w: f64, h: f64, r: f64, near: bool) -> Vec<[f64; 2]> {
     let n = if near { 5 } else { 2 };
@@ -278,7 +283,7 @@ fn band(f: &mut Form, near: bool) {
 /// 1.8 m wide, 1.3 m deep and 2.4 m high, est. (#46570). The board over the
 /// doors is left blank.
 fn cabin(f: &mut Form, near: bool) {
-    let (blue, side, dark) = (0x4a8cc4, 0x8f9fb4, 0x23272b);
+    let (blue, side) = (0x4a8cc4, 0x8f9fb4);
     let edge = if near { 0.01 } else { 0. };
     f.block(MATTE, 0x8f8d88, [0., 0.05 - FOOT / 2., 0.], [1.8, 0.1 + FOOT, 1.3], 0.);
     for (x, z) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
@@ -294,10 +299,16 @@ fn cabin(f: &mut Form, near: bool) {
     f.block(METAL, 0x5b6064, [0., 1.08, 0.61], [0.07, 1.94, 0.05], 0.);
     f.block(METAL, 0xc9cfd2, [0., 1.05, 0.625], [1.6, 0.09, 0.04], 0.);
     f.block(METAL, 0x5b6064, [0., 0.15, 0.61], [1.6, 0.1, 0.05], 0.);
-    // Two machines against the back.
+    // The screens of the machines, which are lit.
     for x in [-0.4, 0.4] {
-        f.block(GLOSSY, dark, [x, 0.8, -0.38], [0.6, 1.4, 0.4], edge);
         f.block(LENS, 0xaab3b8, [x, 1.2, -0.172], [0.42, 0.3, 0.012], 0.);
+    }
+}
+/// What the booth keeps dry: its floor and two machines against the back.
+fn machines(f: &mut Form, near: bool) {
+    f.block(MATTE, 0x8f8d88, [0., 0.104, -0.01], [1.68, 0.016, 1.18], 0.);
+    for x in [-0.4, 0.4] {
+        f.block(GLOSSY, 0x23272b, [x, 0.8, -0.38], [0.6, 1.4, 0.4], if near { 0.01 } else { 0. });
     }
 }
 

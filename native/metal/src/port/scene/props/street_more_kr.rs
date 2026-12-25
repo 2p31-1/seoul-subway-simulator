@@ -9,7 +9,7 @@ use super::street_kr::{self, Street, mesh_of};
 use super::*;
 use crate::geom::{Has, Vertex, color, rgb};
 use crate::material::WEB_LOOK;
-use crate::scene::avenue_trees::LEAVES;
+use crate::scene::clipped_leaves::LEAVES;
 use crate::scene::korean_stalls::COUNTERS;
 use crate::scene::street_finish::{LED, lamp_pool};
 
@@ -57,6 +57,7 @@ impl More {
             }
             Shelter => {
                 mesh(self, lod).lit(b, p, yaw, TUBE);
+                below(lod).sheltered(b, p, yaw, 0xffffff);
                 if b.kit.has(LED) {
                     let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), yaw);
                     lamp_pool(b, v3(p.x, p.y + 0.08, p.z), turn, 5., 4.);
@@ -118,6 +119,10 @@ pub fn mesh(more: More, lod: Lod) -> Arc<Made> {
         Letters => street_kr::mesh(Street::PostBox, lod),
         Shelter => mesh_of("blank bus shelter", lod, shelter),
     }
+}
+/// The bench and the boards below the roof of `Shelter`, for the finishes that stay dry.
+pub fn below(lod: Lod) -> Arc<Made> {
+    mesh_of("bench and boards of a shelter", lod, furniture)
 }
 /// What grows in a tub.
 pub fn plants(lod: Lod) -> Arc<Made> {
@@ -210,7 +215,7 @@ fn low_plants(f: &mut Form, near: bool) {
 /// 3.2 m long, 1.5 m deep and 2.5 m high, est. (#42728). The panes are those
 /// of `More::draw`.
 fn shelter(f: &mut Form, near: bool) {
-    let (steel, red, pale) = (0x3b4045, 0xb23a35, 0xdfe5e6);
+    let steel = 0x3b4045;
     // The roof falls a little to both ends.
     let ring = |x: f64| -> Vec<P> {
         let y = 2.44 - 0.06 * x * x;
@@ -223,11 +228,14 @@ fn shelter(f: &mut Form, near: bool) {
         let top = 2.46 - 0.06 * x * x;
         f.block(MATTE, steel, [x, (top - FOOT) / 2., -0.62], [0.09, top + FOOT, 0.09], 0.);
     }
+    // A tube under the roof, as others have after dark (#24171, #26968).
+    f.block(LENS, TUBE, [0., 2.355, 0.], [2., 0.03, 0.08], 0.);
+}
+fn furniture(f: &mut Form, near: bool) {
+    let (steel, red, pale) = (0x3b4045, 0xb23a35, 0xdfe5e6);
     for y in [0.26, 2.14] {
         f.block(MATTE, steel, [0., y, -0.62], [2.9, 0.08, 0.06], 0.);
     }
-    // A tube under the roof, as others have after dark (#24171, #26968).
-    f.block(LENS, TUBE, [0., 2.355, 0.], [2., 0.03, 0.08], 0.);
     // A board on the left, a map on the panes and a board in red on the right.
     f.block(MATTE, steel, [-1.05, 1.05, 0.1], [0.8, 1.9, 0.12], 0.);
     f.block(GLOSSY, pale, [0.1, 1.45, -0.56], [0.9, 0.9, 0.024], 0.);

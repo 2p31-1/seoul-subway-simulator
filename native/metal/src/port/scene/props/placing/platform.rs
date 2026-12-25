@@ -5,20 +5,26 @@ pub(crate) mod arex;
 pub(crate) mod by_walls;
 pub(crate) mod ends;
 pub(crate) mod ends_arex;
+pub(crate) mod ends_gaehwa;
+mod ends_gwanggyo;
+pub(crate) mod ends_decks;
 pub(crate) mod ends_metro;
 pub(crate) mod ends_light;
 pub(crate) mod ends_more;
 pub(crate) mod ends_short;
+pub(crate) mod lamps;
 mod more;
 mod more_b;
 pub(crate) mod open_b;
 pub(crate) mod open_metro;
+pub(crate) mod overhead;
 mod speakers;
 pub(crate) mod under;
 mod under_b;
 mod under_c;
 pub(crate) mod under_island;
 mod under_low;
+pub(crate) mod uneven;
 #[cfg(test)]
 mod both_things;
 #[cfg(test)]
@@ -29,6 +35,8 @@ pub(crate) mod clear;
 mod one_model;
 #[cfg(test)]
 mod overlaps;
+#[cfg(test)]
+mod same_place;
 #[cfg(test)]
 mod seated;
 use super::super::platform_korail::{self as kit, Kind};
@@ -390,7 +398,7 @@ fn red_booth(f: &Frame<'_>) {
 }
 /// One machine `at` metres to the right for somebody before it.
 fn machine_front(f: &Frame<'_>, at: f64, color: u32) {
-    f.block(at, 0.95, -0.42, 1.02, 1.82, 0.76, color);
+    f.block(at, 0.93, -0.42, 1.02, 1.84, 0.76, color);
     // The lit window, as in `vendors` in canopies.rs.
     f.panel(Mat::LIGHT, at - 0.08, 1.36, -0.028, 0.78, 0.86, 0xdfe6e4);
     for j in 0..3 {
@@ -398,7 +406,8 @@ fn machine_front(f: &Frame<'_>, at: f64, color: u32) {
         f.block(at - 0.08, y, -0.02, 0.76, 0.035, 0.02, 0xc9ced0);
         for i in 0..8 {
             let tone = [0xc9c2b4, 0x3a5f96, 0x3f8f4a, 0xb23a2a, 0xe0b250][(i * 2 + j as usize) % 5];
-            f.block(at - 0.4 + 0.092 * i as f64, y + 0.1, -0.018, 0.055, 0.15, 0.03, tone);
+            let p = f.at(at - 0.4 + 0.092 * i as f64, y + 0.1, -0.018);
+            f.batch.block(lamps::GOODS, p.x, p.y, p.z, 0.055, 0.15, 0.03, tone, f.yaw);
         }
     }
     f.block(at - 0.24, 0.62, -0.03, 0.36, 0.36, 0.012, 0x2f8b5c);
@@ -459,6 +468,8 @@ pub(crate) fn island_vendors(b: &Batch, stop: &str, d: f64, x: f64, f: f64, s: f
     let f = Frame::new(b, b.coord(d + s * 0.42, x, f), yaw);
     for (k, &color) in paint.iter().enumerate() {
         let at = (k as f64 - (paint.len() as f64 - 1.) / 2.) * 1.16;
+        #[cfg(test)]
+        clear::across([d, x + at]);
         let store = cabinet && k == 0 || color >> 24 != 0;
         let color = color & 0xffffff;
         if !store {
@@ -504,6 +515,12 @@ pub(crate) fn along(c: &Course, st: &Platform, [left, right]: [f64; 2], fence: f
 fn borrowed(c: &Course, st: &Platform) -> bool {
     !bare() && c.line.code == "KcS" && matches!(&*st.stop.code, "K316" | "K318")
 }
+/// Which way the metres of the tables run along the course. A row is counted along
+/// the first course of the line it is listed under. The trains to Imjingang leave
+/// Munsan the other way than those to Seoul, whose row they share.
+pub(crate) fn counted(c: &Course, stop: &str) -> f64 {
+    if !bare() && c.line.code == "KcN" && stop == "K335" { -c.dir } else { c.dir }
+}
 /// The side of an island away from the track of its own trains, or from the
 /// first one if it lies between the two. The seats look there. `along` is that
 /// of the function above.
@@ -534,6 +551,8 @@ pub(crate) fn machine_row_along(b: &Batch, stop: &str, d: f64, x: f64, s: f64, f
     let Some(paint) = vending(&b.course.line.code, stop) else { return false };
     let line = &b.course.line.code;
     placed("vending", d, x);
+    #[cfg(test)]
+    clear::look(d, x, if ahead(line, stop).is_some() || home(line, stop) == ("K1", "P152") { [along, 0.] } else { [0., s] });
     if home(line, stop) == ("K1", "P152") {
         let yaw = b.frame(d).yaw + if b.course.dir > 0. { js::PI } else { 0. };
         red_booth(&Frame::new(b, b.coord(d + b.course.dir * 0.45, x, floor), yaw));
@@ -590,6 +609,10 @@ impl<'a> Columns<'a> {
     pub fn places(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
         self.list.iter().map(|at| [at.d, at.x])
     }
+    /// The way the tables count.
+    fn way(&self) -> f64 {
+        counted(&self.b.course, self.stop)
+    }
     /// Metres along the line of those with a button that stops the trains.
     pub fn buttons(&self) -> Vec<f64> {
         let Some(fit) = fit(&self.b.course.line.code, self.stop) else { return vec![] };
@@ -597,7 +620,7 @@ impl<'a> Columns<'a> {
     }
     /// The nearest columns to the places, none twice and none of `taken`.
     fn pick(&self, places: &[f64], taken: &[usize]) -> Vec<usize> {
-        let dir = self.b.course.dir;
+        let dir = self.way();
         let mut found: Vec<usize> = vec![];
         for p in places {
             // Trains of both directions agree on ties and on the row.
@@ -622,17 +645,22 @@ pub(crate) fn at_uprights(b: &Batch, stop: &str, access: f64, platforms: &[[f64;
             columns.add(Column { d, x, r, floor });
         }
     }
+    overhead::hang(b, stop, platforms);
 }
 impl Drop for Columns<'_> {
     fn drop(&mut self) {
+        self.b.shafts.borrow_mut().extend(self.list.iter().map(|at| [at.d, at.x, at.r, at.floor]));
         ends::louvres(self);
         speakers::speakers(self);
         let (b, stop) = (self.b, self.stop);
         let c = &b.course;
         let Some(fit) = fit(&c.line.code, stop) else { return };
+        let ahead = self.way();
         // A frame on the face towards the end of the first course, or its opposite.
         let face = |at: &Column, way: f64| {
-            let s = way * c.dir;
+            let s = way * ahead;
+            #[cfg(test)]
+            clear::look(at.d, at.x, [s, 0.]);
             let yaw = b.frame(at.d).yaw + if s > 0. { js::PI } else { 0. };
             (b.coord(at.d + s * at.r, at.x, at.floor), yaw)
         };
@@ -644,7 +672,7 @@ impl Drop for Columns<'_> {
             // The columns of Mangwolsa and Cheonmasan are at the outer wall, so
             // the plate is on the side of the platform.
             let side = if matches!(stop, "112" | "P129") {
-                js::sign(at.x - gap_at(c, at.d) / 2.) * c.dir * c.layout_sign(at.d)
+                js::sign(at.x - gap_at(c, at.d) / 2.) * ahead * c.layout_sign(at.d)
             } else {
                 1.
             };
@@ -717,12 +745,12 @@ impl Drop for Columns<'_> {
                 }
             });
         }
-        for i in self.pick(fit.baskets, &[hydrants, buttons].concat()) {
+        for (n, i) in self.pick(fit.baskets, &[hydrants, buttons].concat()).into_iter().enumerate() {
             let at = &self.list[i];
             placed("basket", at.d, at.x);
             let (p, _) = face(at, -1.);
-            let d = at.d - c.dir * (js::max(js::max(at.r, foot(stop)), piped(stop)) + 0.3);
-            add_detail(b, p, "Platform basket", |b, _| litter_basket(b, d, at.x, at.floor, false));
+            let d = at.d - ahead * (js::max(js::max(at.r, foot(stop)), piped(stop)) + 0.3);
+            add_detail(b, p, "Platform basket", |b, _| uneven::basket(b, stop, n as f64, [d, at.x], at.floor, -ahead, false));
         }
     }
 }
@@ -740,7 +768,7 @@ pub(crate) fn wall_basket(b: &Batch, stop: &str, d: f64, wall: f64, s: f64, floo
     }
     let x = wall - s * 0.42;
     placed("basket", d, x);
-    add_detail(b, b.coord(d, x, floor), "Platform basket", |b, _| litter_basket(b, d, x, floor, false));
+    add_detail(b, b.coord(d, x, floor), "Platform basket", |b, _| uneven::basket(b, stop, 0., [d, x], floor, 0., false));
 }
 /// A pale case at the height of a hand and, above people, red plates that
 /// stand out from the column on `sides`.
@@ -767,11 +795,13 @@ fn telephone(f: &Frame<'_>, r: f64, sides: &[f64], stop: &str) {
             f.block(0.08, y, 0.207, 0.07, 0.07, 0.01, 0x2f9a55);
             f.block(-0.07, y, 0.206, 0.1, 0.05, 0.006, 0x2a2d30);
         }
+        lamps::buttons(f);
     } else if let Some(case) = case {
         f.block(0., 1.2, 0.05, 0.3, 0.5, 0.1, case);
         f.block(0., 1.39, 0.102, 0.26, 0.07, 0.006, 0xf1f0ea);
         f.block(0., 1.24, 0.102, 0.16, 0.12, 0.006, 0x34383a);
         f.block(0., 1.07, 0.108, 0.07, 0.07, 0.018, 0x2f9a55);
+        lamps::help(f, stop);
     } else {
         f.block(0., 1.42, 0.08, 0.26, 0.42, 0.16, 0xd9dcdb);
         f.block(0.05, 1.44, 0.165, 0.08, 0.24, 0.03, 0x2a2d30);
@@ -839,7 +869,7 @@ fn hydrant(f: &Frame<'_>) {
     if !WEB_LOOK {
         f.panel(mat("hydrant-name"), 0., 0.72, 0.254, 0.14, 0.455, 0xffffff);
         // The lamp beside the bell is always lit (#42929, #33750, #19368).
-        f.panel(Mat::LIGHT, 0.14, 1.5, 0.2745, 0.055, 0.035, 0xe8362a);
+        f.panel(Mat::LIGHT, 0.14, 1.5, 0.2745, 0.055, 0.035, lamps::ALARM);
     }
 }
 
@@ -859,7 +889,8 @@ pub(crate) struct Edges {
     pub floor: f64,
 }
 /// Cameras on bent poles above both edges, looking away from the stairs.
-/// `soffit` is the underside of the roof. Called once for each platform.
+/// `soffit` is about the underside of the roof; what they hang from is looked up when the
+/// station is drawn (`overhead::hang`). Called once for each platform.
 pub(crate) fn cameras(b: &Batch, stop: &str, e: &Edges, soffit: impl Fn(f64) -> f64) {
     let c = &b.course;
     if !fit(&c.line.code, stop).is_some_and(|f| f.cameras) {
@@ -879,19 +910,23 @@ pub(crate) fn cameras(b: &Batch, stop: &str, e: &Edges, soffit: impl Fn(f64) -> 
             let u = (f64::from(n) + 0.5) * APART;
             let d = e.access + c.dir * u;
             if d > e.from + 2. && d < e.to - 2. {
-                placed("camera", d, x);
-                camera(b, d, x, e.floor + LENS, top, c.dir * js::sign(u));
+                b.hung.borrow_mut().push([d, x, -k, c.dir * js::sign(u), e.floor, top]);
             }
         }
     }
 }
 /// The pole comes down from the roof, bends and carries a box camera, as at
-/// Hoegi. Sizes are estimates.
-fn camera(b: &Batch, d: f64, x: f64, y: f64, top: f64, way: f64) {
+/// Hoegi. Sizes are estimates. With an `arm` it comes from a column so far to the
+/// right, or to the left if less than 0, level with the top of the pole.
+fn camera(b: &Batch, d: f64, x: f64, y: f64, top: f64, way: f64, arm: Option<f64>) {
+    overhead::held(b, if arm.is_some() { "arm camera" } else { "camera" }, d, x, b.coord(d, x, y));
     add_detail(b, b.coord(d, x, y), "Platform camera", |b, _| {
         let at = |s: f64, y: f64| b.coord(d + way * s, x, y);
         let pole = |a: Vector3, z: Vector3| b.rod(Mat::PAINT, a, z, 0.024, 0xd9dad6, 0.);
         pole(at(-0.32, top), at(-0.32, y - 0.08));
+        if let Some(arm) = arm {
+            pole(at(-0.32, top), b.coord(d - way * 0.32, x + arm, top));
+        }
         pole(at(-0.32, y - 0.08), at(-0.24, y - 0.15));
         pole(at(-0.24, y - 0.15), at(0., y - 0.15));
         pole(at(0., y - 0.15), at(0., y));
@@ -1056,16 +1091,19 @@ pub(crate) fn tiled_end(b: &Batch, d: f64, [left, right]: [f64; 2], floor: f64) 
 /// estimate, as are the sizes. `ends_more::FLIGHTS` has the other stations.
 pub(crate) fn end_steps(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) {
     ends_more::dress(b, stop, d, way, [left, right], floor);
-    let Some(x) = ends_more::flight(&b.course, stop, d, way, [left, right]) else { return };
     const GROUND: f64 = -0.45;
+    const TREAD: f64 = 0.22;
+    let deck = ends_decks::deck(b, stop, d, way, [left, right]);
+    let Some(x) = deck.or_else(|| ends_more::flight(&b.course, stop, d, way, [left, right])) else { return };
+    let count = js::ceil((floor - GROUND) / 0.2);
+    let run = TREAD * count;
+    let d = ends_gwanggyo::landing(b, stop, d, way, x, floor, run);
     let [flat, steel] = sky(b);
     placed("steps", d, x);
-    let count = js::ceil((floor - GROUND) / 0.2);
     let rise = (floor - GROUND) / count;
     for i in js::upto(1., count, 1.) {
-        b.box_(flat, d + way * (0.02 + 0.22 * i), x, floor - rise * i, 0.8, 0.03, 0.22, 0xa3a9ab);
+        b.box_(flat, d + way * (0.02 + TREAD * i), x, floor - rise * i, 0.8, 0.03, TREAD, 0xa3a9ab);
     }
-    let run = 0.22 * count;
     for s in [-1., 1.] {
         let u = x + s * 0.42;
         let at = |t: f64, up: f64| b.coord(d + way * (0.1 + run * t), u, floor + (GROUND - floor) * t + up);

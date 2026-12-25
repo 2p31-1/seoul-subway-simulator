@@ -2337,6 +2337,15 @@ impl Core {
             if doors.is_empty() {
                 continue;
             }
+            // At Gaehwa they end behind the first car.
+            if let Some(last) = super::props::placing::platform::ends_gaehwa::screens(&self.c, st) {
+                if dir < 0. {
+                    start = last;
+                } else {
+                    end = last;
+                }
+                continue;
+            }
             let split = st.d + dir * train_half;
             js::sort_by(&mut doors, |a, b| a - b);
             extensions.push((if dir < 0. { self.a } else { split }, if dir < 0. { split } else { self.z }, doors));

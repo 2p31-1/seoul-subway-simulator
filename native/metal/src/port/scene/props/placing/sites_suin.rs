@@ -58,11 +58,13 @@ pub(super) static SQUARES: &[Square] = &[
         ],
     },
     // The green roof right of the front and the lamps before it (#25258, #59812).
+    // It stands before the pillars of the front, which lie 1.8 m further out for
+    // the trains from Incheon.
     Square {
         station: "남동인더스파크",
         exit: "1",
         spots: &[
-            (Rack(3), 22., 1.6, Look::Out),
+            (Rack(3), 22., 3.75, Look::Out),
             (Metro(Extra::Lamp(STEEL)), -6.3, 2.2, Look::Out),
             (Metro(Extra::Lamp(STEEL)), 9., 2.2, Look::Out),
         ],

@@ -392,6 +392,10 @@ mod tests {
     /// no bush stands on it. The next cutting is green down to the kerb.
     #[test]
     fn the_rock_past_sejongdaewangneung_is_bare() {
+        // Only the app has it.
+        if WEB_LOOK {
+            return;
+        }
         let kit = Surfaces::open();
         kit.set("Seoul foliage", Material::standard());
         for c in courses("Kh") {

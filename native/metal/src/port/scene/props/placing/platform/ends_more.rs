@@ -66,11 +66,11 @@ struct Flight {
 }
 /// Dowon apart, whose end is an estimate, all are from cab views that tell the
 /// ends apart: Cheonmasan (#52804), Samdong (#60793, #8594, #8595), Gonjiam
-/// (#60842), Icheon (#60888), Sejongdaewangneung (#60966) and Yeoju (#61001).
+/// (#60842), Icheon (#60888), Sejongdaewangneung (#60966), Yeoju (#61001) and
+/// Gwanggyo (#8923, #54791), behind the landing of `ends_gwanggyo`.
 /// Places across the platform are estimates from the same pictures.
-/// Gangbyeon (#8031, #54515), Jamsillaru (#54495) and Daerim (#54453) have such steps
-/// too, but the deck ends 2.7 m from the track here and its wall stands there.
-static FLIGHTS: [Flight; 8] = [
+/// Those of Gangbyeon, Jamsillaru and Daerim are in `ends_decks`.
+static FLIGHTS: [Flight; 9] = [
     Flight { stop: "159", last: true, only: None, at: 0.5 },
     Flight { stop: "P129", last: true, only: Some(false), at: 0.5 },
     Flight { stop: "K412", last: false, only: None, at: 0. },
@@ -79,6 +79,7 @@ static FLIGHTS: [Flight; 8] = [
     Flight { stop: "K417", last: false, only: Some(false), at: 0.5 },
     Flight { stop: "K419", last: false, only: Some(false), at: 0.5 },
     Flight { stop: "K420", last: false, only: None, at: 0.3 },
+    Flight { stop: "D19", last: true, only: None, at: 0. },
 ];
 /// The middle of the steps at the end `way` from a platform, if it has any.
 pub(super) fn flight(c: &Course, stop: &str, d: f64, way: f64, [left, right]: [f64; 2]) -> Option<f64> {
@@ -253,7 +254,7 @@ mod tests {
         let kit = Surfaces::open();
         let sites =
             [("K1", "159", "stripes"), ("K1S", "P166", "hut"), ("K1S", "P149", "danger"), ("K4", "443", "danger"), ("Kf", "P129", "steps")];
-        let sites = sites.into_iter().chain([("Ki", "S12", "leaves")]);
+        let sites = sites.into_iter().chain([("Ki", "S12", "leaves"), ("Kg", "D19", "steps")]);
         let flights = ["K412", "K415", "K417", "K419", "K420"].map(|code| ("Kh", code, "steps"));
         let plates = [("K1", "102", "danger"), ("K2", "232", "danger"), ("K2", "233", "danger")];
         // Everything that is wrong, told at the end.

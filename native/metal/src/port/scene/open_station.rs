@@ -2791,20 +2791,27 @@ fn sindap_garden(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, house: Option
             if at < u + 0.4 || at > v - 0.4 {
                 continue;
             }
-            b.box_r(Mat::GRANITE, at, x + s * 0.19, f + 0.165, 0.39, 0.28 + 0.06 * (i % 3.), 0.79, 0x8c8781, 0.09 * (i % 2.), 0.057 * (i % 3.), 0.);
+            let own = (!WEB_LOOK).then(|| fittings::uneven::place(b, st.d, x, k, i));
+            let mut stone = (0x8c8781, [0.28 + 0.06 * (i % 3.), 0.79, 0.09 * (i % 2.), 0.057 * (i % 3.)]);
+            if let Some(own) = &own {
+                stone = (own.grey, own.stone);
+            }
+            let (grey, [high, long, ry, rx]) = stone;
+            b.box_r(Mat::GRANITE, at, x + s * 0.19, f + 0.165, 0.39, high, long, grey, ry, rx, 0.);
             if !b.kit.has(FOLIAGE) {
                 continue;
             }
+            let [tall, wide, at] = own.as_ref().map_or([1., 1., at], |own| [own.tall, own.wide, at + own.along]);
             let q = x + s * if j % 4 == 0 { 0.59 } else { 0.48 };
             let p = b.coord(at, q, f + 0.16);
             if j % 4 == 0 {
-                b.pole(Mat::BASE, at, q, f + 1.22, 0.086, 2.26, 0x5a4737);
+                b.pole(Mat::BASE, at, q, f + 1.22 - 1.13 * (1. - tall), 0.086, 2.26 * tall, 0x5a4737);
                 for t in [-1., 1.] {
-                    b.rod(Mat::BASE, b.coord(at, q, f + 1.3), b.coord(at + t * 0.53, q, f + 2.25), 0.039, 0x615041, 0.);
+                    b.rod(Mat::BASE, b.coord(at, q, f + 1.3 * tall), b.coord(at + t * 0.53 * wide, q, f + 2.25 * tall), 0.039, 0x615041, 0.);
                 }
-                tree(b, p.x, p.y, p.z, 3.98, &rng, 1.92, false);
-            } else {
-                tree(b, p.x, p.y, p.z, 1.32, &rng, 1.27, true);
+                tree(b, p.x, p.y, p.z, 3.98 * tall, &rng, 1.92 * wide, false);
+            } else if own.is_none_or(|own| !own.bare) {
+                tree(b, p.x, p.y, p.z, 1.32 * tall, &rng, 1.27 * wide, true);
             }
         }
     }

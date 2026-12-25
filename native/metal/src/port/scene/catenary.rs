@@ -1,5 +1,5 @@
 //! `src/scene/catenary.ts`.
-use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::mast_fittings};
+use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{mast_fittings, mast_plates, pale_plated, plate_side, warned}};
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
@@ -368,8 +368,10 @@ fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: boo
     if laced {
         b.box_(Mat::BASE, d, x, 1.02, 0.45, 0.75, 0.36, 0x808884);
         b.box_(Mat::BASE, d, x, 0.72, 0.54, 0.14, 0.43, finish);
-        b.box_(Mat::BASE, d - 0.179, x, 2.24, 0.246, 0.394, 0.035, 0xe3e4d6);
-        b.box_(Mat::BASE, d - 0.201, x, 2.34, 0.211, 0.094, 0.015, 0x38506b);
+        if !pale_plated(&b.course) {
+            b.box_(Mat::BASE, d - 0.179, x, 2.24, 0.246, 0.394, 0.035, 0xe3e4d6);
+            b.box_(Mat::BASE, d - 0.201, x, 2.34, 0.211, 0.094, 0.015, 0x38506b);
+        }
         return;
     }
     if metro {
@@ -379,6 +381,9 @@ fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: boo
         for y in [2.15, 2.23, 2.31] {
             b.box_(Mat::BASE, d - 0.195, x, y, 0.126, 0.027, 0.018, 0x3e4243);
         }
+        return;
+    }
+    if warned(&b.course, d) {
         return;
     }
     b.box_(Mat::BASE, d, x, 1.67, 0.39, 0.51, 0.35, 0x6e746d);
@@ -525,6 +530,7 @@ fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: b
     banded_plate(b, d, axis, post);
     if laced {
         mast(b, d, post, high, false, false, true, ZINC, SHADE);
+        mast_plates(b, d, post, true, -s);
     } else {
         let finish = if steel { 0xb6bdbe } else { 0xb2afa5 };
         b.place(pole, Mat::BASE, d, post, (high + 0.39) / 2., diameter, high - 0.39, diameter, finish);
@@ -985,6 +991,7 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     for &x in masts {
         if !line_two {
             mast(b, d, x, top + if laced { 0.53 } else { 0.13 }, metro, deck, laced, ZINC, SHADE);
+            mast_plates(b, d, x, laced, plate_side(&b.course, d, x, live));
             continue;
         }
         let tone = if deck && b.course.frame(d).x < 0. { 0xb5a88f } else { 0xc3c6c2 };

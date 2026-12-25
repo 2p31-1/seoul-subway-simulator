@@ -52,7 +52,7 @@ pub(super) static METRO_C: &[Square] = &[
     Square {
         station: "미아사거리",
         exit: "1",
-        spots: &[(Metro(Cycles(1)), 2.3, -1.8, Look::Out), (Metro(Cycles(1)), 2.3, -3.9, Look::Out)],
+        spots: &[(Metro(Cycles(1)), 2.6, -1.8, Look::Out), (Metro(Cycles(1)), 2.6, -3.9, Look::Out)],
     },
     // Its head hangs over the railing on the left (#1127).
     Square { station: "개롱", exit: "4", spots: &[(Metro(Lamp(STEEL)), -1.95, -3.2, Look::Right)] },
@@ -101,7 +101,7 @@ pub(super) static METRO_C: &[Square] = &[
     Square { station: "센트럴파크", exit: "4", spots: &[(Rack(2), 3.7, -4.9, Look::Right)] },
     // A row from the door to the sign on the right (#2031, #23379). Hired ones and
     // scooters among them are left out.
-    Square { station: "아라", exit: "1", spots: &[(Metro(Cycles(5)), 5.2, 3.9, Look::Right)] },
+    Square { station: "아라", exit: "1", spots: &[(Metro(Cycles(5)), 4.7, 3.9, Look::Right)] },
     // One at the wall on the left and two at the sign on the right (#29226).
     Square {
         station: "아라", exit: "5", spots: &[(Metro(Cycles(1)), -2.35, -1.6, Look::Out), (Metro(Cycles(2)), 4.4, 1.8, Look::Right)]
@@ -121,8 +121,17 @@ pub(super) static METRO_C: &[Square] = &[
     },
     // A lamp behind the wall on the right (#27267).
     Square { station: "시흥시청", exit: "1", spots: &[(Metro(Lamp(STEEL)), 2.7, -2.6, Look::Left)] },
-    // A row along the wall on the right (#29460).
-    Square { station: "시흥시청", exit: "2", spots: &[(Metro(Cycles(6)), 3.05, -3., Look::Right)] },
+    // Along the wall on the right (#29460), here one behind the other, as the
+    // pavement beside it lies higher and has its strip.
+    Square {
+        station: "시흥시청",
+        exit: "2",
+        spots: &[
+            (Metro(Cycles(1)), 2.6, -1.5, Look::Out),
+            (Metro(Cycles(1)), 2.6, -3.6, Look::Out),
+            (Metro(Cycles(1)), 2.6, -5.7, Look::Out),
+        ],
+    },
     // At the corner on the right, towards the road (#29428).
     Square { station: "미금", exit: "1", spots: &[(Metro(Cycles(1)), 2.6, 1.6, Look::Out), (Metro(Cycles(1)), 2.6, 3.7, Look::Out)] },
     // Behind the sign on the right, and a lamp at the wall (#4447).
@@ -154,8 +163,8 @@ pub(super) static METRO_C: &[Square] = &[
     // Against the rail of the road on the left (#27248).
     Square { station: "아시아드경기장", exit: "2", spots: &[(Metro(Cycles(1)), -4.6, 3.1, Look::Out)] },
     // From the steps towards the road (#30711, #27246).
-    Square { station: "독정", exit: "1", spots: &[(Metro(Hedge(5)), 6.9, -0.4, Look::Out)] },
-    Square { station: "독정", exit: "2", spots: &[(Metro(Hedge(4)), -6., 0.6, Look::Out)] },
+    Square { station: "독정", exit: "1", spots: &[(Metro(Hedge(5)), 6.6, -0.4, Look::Out)] },
+    Square { station: "독정", exit: "2", spots: &[(Metro(Hedge(4)), -5.5, 0.6, Look::Out)] },
     // A low strip along the wall on the left (#29967).
     Square { station: "보라매공원", exit: "2", spots: &[(Metro(Hedge(4)), -2.2, -3.3, Look::Left)] },
 ];

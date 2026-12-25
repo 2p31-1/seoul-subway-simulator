@@ -3,12 +3,13 @@ use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, Side, mat};
+use crate::material::{Mat, Material, Side, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::gwe_parked;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::tree;
 use crate::scene::gyeongwon_yard::gyeongwon_extra;
+use crate::scene::open_concrete::cement;
 use crate::scene::verge::{VergeLand, creeper as leaves, grass_clump, verge_land};
 use crate::scene::way::gap_at;
 use crate::seoul::noise::CREEPER;
@@ -182,7 +183,17 @@ fn creeper(b: &Batch) -> Mat {
     }
     let map = canvas_map(384., 1024., draw_ivy).repeating();
     b.kit.set("Gyeongwon ivy", super::season::grass(Material { map: Some(Arc::new(map)), alpha_test: 0.39, roughness: 1., ..Material::standard() }));
+    // The wall is drawn with the copy that has vertex colours, which leaves the season out.
+    if !WEB_LOOK {
+        b.kit.edit(key, true, |m| *m = super::season::grass(m.clone()));
+    }
     key
+}
+
+/// How far the shoots `u` metres from the station hang, of the longest. The print comes round
+/// every 5 m, this does not. An estimate, no photograph shows the wall.
+fn fall(u: f64) -> f64 {
+    0.8 + 0.1 * js::sin(u * 0.21) + 0.06 * js::sin(u * 0.083 + 1.3) + 0.04 * js::sin(u * 0.57 + 0.4)
 }
 
 /// Section of the overgrown bank past Yongsan, offsets from its foot.
@@ -329,6 +340,8 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         }
         if !blue {
             let vine = creeper(b);
+            let top = height - 0.22;
+            let hang = |d: f64, _: f64, y: f64| if y < top - 0.1 { top + (y - top) * fall(along(d)) } else { y };
             b.sweep_with(
                 vine,
                 lo,
@@ -337,7 +350,13 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
                 0xffffff,
                 5.,
                 1.7,
-                Sweep { shift: Some(&anchor), uv_origin: st.d, back: b.back(), ..Sweep::default() },
+                Sweep {
+                    shift: Some(&anchor),
+                    uv_origin: st.d,
+                    back: b.back(),
+                    height: if WEB_LOOK { None } else { Some(&hang) },
+                    ..Sweep::default()
+                },
             );
         }
         let start = js::min(along(lo), along(hi));
@@ -420,7 +439,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             if sign <= 0. {
                 course.reverse();
             }
-            b.sweep_with(Mat::CEMENT, lo, hi, &course, 0x868880, 1.1, 3., form());
+            b.sweep_with(cement(b), lo, hi, &course, 0x868880, 1.1, 3., form());
         }
         let last = js::max(along(lo), along(hi));
         let blocks = js::range(js::floor(js::min(along(lo), along(hi)) / 0.86), f64::INFINITY).take_while(|n| n * 0.86 < last);
@@ -434,7 +453,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             let grey = 0xa4 + js::floor(rng.next() * 52.) as u32;
             let x = anchor(d) + sign * (i * 0.11 + 0.06 - rng.next() * 0.09);
             let (y, long) = (-0.75 + (i + 0.5) * 0.33 * k, 0.68 + rng.next() * 0.16);
-            b.box_(Mat::CEMENT, d, x, y, 0.26, 0.27 * k, long, grey << 16 | (grey + 1) << 8 | (grey - 5));
+            b.box_(cement(b), d, x, y, 0.26, 0.27 * k, long, grey << 16 | (grey + 1) << 8 | (grey - 5));
         }
         leaves(b);
         b.sweep_with(CREEPER, lo, hi, &profile(&[[0.72, 1.52], [3.6, 1.7], [4.4, -1.2]]), 0xb9c69a, 3., 4., form());

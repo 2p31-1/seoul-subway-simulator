@@ -1801,7 +1801,12 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                     interval(u, v, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
                 }
             }
-            let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
+            // A lane beside the bank can come nearer to the track than the fence stands.
+            let clear = |(u, v)| {
+                let line = |d: f64| x0(d) + side * FENCE;
+                let off = |(u, v)| super::off_road::off_carriageways(c, u, v, line, FENCE_REACH);
+                beside_neighbours(c, u, v, line).into_iter().flat_map(off).collect::<Vec<_>>()
+            };
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
             // The wire fences at Geomam and Banwol and those of the Gyeongchun Line take its place.
             let own = c.line.code == "Ke" || !crate::material::WEB_LOOK && (gyeongchun || c.line.code == "K4");
@@ -1863,6 +1868,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         // 다른 노선의 선로가 상판의 가장자리를 넘어 갈라지는 곳(능곡의 남쪽)에는 난간이 없다.
         let open = |[u, v]: [f64; 2]| if c.line.shared { beside_neighbours(c, u, v, |d| x0(d) + side * 2.6) } else { vec![(u, v)] };
         let bare = bare.into_iter().flat_map(open).map(|(u, v)| [u, v]);
+        let bare = bare.flat_map(|edge| super::props::placing::platform::ends_decks::opened(c, side, edge));
         for [u, v] in bare.flat_map(|edge| super::props::placing::barred_parts(c, edge)) {
             if super::props::placing::brown_railing(b, u, v, side, x0) {
                 continue;
@@ -2226,6 +2232,8 @@ pub fn set_streets(c: &Course, streets: OnStreet) {
 }
 /// Metres from the outermost track to the low fence beside it.
 pub const FENCE: f64 = 4.;
+/// Lowest and highest point of its posts, above the rail.
+pub(super) const FENCE_REACH: [f64; 2] = [-1.575, 0.535];
 /// A stretch of the fence on one side that a derailed train has run down.
 #[derive(Clone, Copy, Debug)]
 pub struct Gap {

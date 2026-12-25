@@ -57,6 +57,13 @@ pub(crate) fn room(c: &Course, st: &Platform, way: f64, s: f64) -> f64 {
     let there = look(&c.line.code, &st.stop.code) == Some(Look::Gyeyang) && rear(c, s == st.side, way);
     if there { REACH - 0.55 } else { 0. }
 }
+/// The steel cases at the ends of the EverLine platforms belong to the barrier
+/// before the screen doors (#8717, #9010, #9063). They are gone from the ends
+/// seen since: Gimnyangjang (#7463) and Myongji Univ. (#217). The other
+/// stations are taken to be alike, the cases would stand in the screens.
+pub(crate) fn cases() -> bool {
+    bare() || WEB_LOOK
+}
 /// Yangchon (#7078, #7084): only the small sashes at the top are four across,
 /// the panes below them are two.
 pub(crate) fn wide_panes() -> bool {
@@ -170,6 +177,7 @@ impl Corner<'_> {
     fn camera(&self) {
         let (b, u, y) = (self.b, REACH - PIER / 2., self.floor + HIGH);
         let d = self.at - self.way * 0.07;
+        super::overhead::held(b, "pier camera", d, self.x(u), b.coord(d, self.x(u), y));
         add_detail(b, b.coord(d, self.x(u), y), "Platform camera", |b, _| {
             b.box_(Mat::STEEL, d, self.x(u), y + 0.12, 0.035, 0.24, 0.035, 0x9ea3a5);
             b.box_(Mat::PAINT, d - self.way * 0.08, self.x(u), y + 0.28, 0.1, 0.1, 0.3, 0xd9dcdb);
@@ -205,6 +213,32 @@ mod tests {
     use crate::scene::station::Station;
     use crate::seoul::network::{Database, departure, seoul_network};
     use std::sync::Arc;
+
+    /// No steel case of the old barrier stands in the screens of today.
+    #[test]
+    fn the_old_cases_of_the_everline_are_gone() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let kit = Surfaces::open();
+        for dir in [1_f64, -1_f64] {
+            let start = if dir > 0_f64 { 0 } else { db.route("Kk").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "Kk", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for code in ["Y112", "Y118", "Y119", "Y123"] {
+                let st = c.stations.iter().find(|st| &*st.stop.code == code).unwrap();
+                drop(clear::drawn());
+                drop(Station::new(&c, &kit, st, &net));
+                let model = clear::drawn().unwrap();
+                let end = |d: f64| js::abs(js::abs(d - model.st.d) - model.st.half) < 1.5_f64;
+                let near = |a: f64, b: f64| js::abs(a - b) < 0.001_f64;
+                let count = model.boxes.iter().filter(|p| end(p.d) && near(p.h, 1.24_f64) && near(p.l, 0.5_f64)).count();
+                assert_eq!(count, 0, "{dir:+} {code}");
+            }
+        }
+    }
 
     /// The real stations have the corners, trains of both directions see them
     /// at the same ends, and nothing comes near a train.

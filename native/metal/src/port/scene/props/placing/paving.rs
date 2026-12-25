@@ -148,6 +148,7 @@ mod tests {
     use crate::model::{Draw, Shape};
     use crate::scene::land::Surface;
     use crate::scene::road_corner::{self, Corner};
+    use crate::scene::stations::hall_stands::plain;
     use crate::scene::storefronts::testing::batch;
     use crate::scene::street_finish::street_materials;
     use crate::scene::subway_entrances::subway_entrances;
@@ -247,6 +248,8 @@ mod tests {
         let tiles: std::collections::BTreeSet<_> = entrances().filter(|e| STATIONS.split(' ').any(|s| s == e.station)).map(|e| tile(e)).collect();
         let mut wrong: Vec<String> = vec![];
         let (mut seen, mut raised) = (0_usize, 0_usize);
+        // The exits of the web are not lifted to a high pavement, those of the app are.
+        plain::set(false);
         for lift in [0.135_f64, 0.7_f64, 2.4_f64] {
             let land = Waves { lift };
             for &tile_ in &tiles {
@@ -282,6 +285,7 @@ mod tests {
                 }
             }
         }
+        plain::set(true);
         assert!(seen > 60_usize && raised > 5_usize, "{seen} {raised}");
         assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
     }

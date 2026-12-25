@@ -123,8 +123,8 @@ pub(super) static DOORS: &[Door] = &[
         at: [7037.97, -2655.79],
         yaw: 0.5713,
         spots: &[
-            (Bowl(IRON), 4.5, 8.4, Look::Out),
-            (Trough, 6.7, 9.9, Look::Out),
+            (Bowl(IRON), 4.5, 7.7, Look::Out),
+            (Trough, 6.7, 9., Look::Out),
         ],
     },
     // Exit 2, est.: the wall runs straight on from the door, as in #34412. The

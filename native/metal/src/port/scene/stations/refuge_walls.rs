@@ -7,9 +7,12 @@
 //!   Sinwon 4532, 20184, 34985; Asin 957, 4530; Guksu 34984, 37965, 33550
 //!   Ungilsan 2097, 4534, 33556; Yangsu 427, 20088; Paldang 3055, 25830
 //!   Deokso 53652, 33364, 31438; Unjeong 3040, 34088; Neunggok 41488, 27927
+//! At Paldang and Deokso more tracks lie between the refuge and the wall: one at Paldang
+//! (3055, 25830, 25934) and two on the side for Munsan at Deokso, with works trains on the
+//! outer one (31438, 33364). On its other side the map has one. The walls stand behind them.
 use crate::course::Platform;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::acoustic_wall::{self, Kind::{Cast, Clear, Louver}, Look as Wall, Reach, UNJEONG};
 use crate::scene::geometry::{Batch, P, P3, ProfilePoint, Sweep};
 use crate::scene::way::{far_siding_at, siding_at};
@@ -53,11 +56,15 @@ const CURVED: Look = Look {
     lean: Some((1.7, 0.75)),
     ..LOOK
 };
+/// From the refuge to a wall behind the last of the tracks beside it, which is `last` away.
+const fn behind(last: f64, web: f64) -> f64 {
+    if WEB_LOOK { web } else { last + 3.6 }
+}
 const UNGILSAN: &[Look] = &[CURVED, Look { side: Yongmun, ..CURVED }];
-const PALDANG: &[Look] = &[Look { side: Yongmun, bands: &[(1.25, 0x77736b, Plain)], post: 0x5f5c55, bay: 6., bank: true, ..LOOK }];
+const PALDANG: &[Look] = &[Look { side: Yongmun, bands: &[(1.25, 0x77736b, Plain)], post: 0x5f5c55, bay: 6., bank: true, off: behind(4., 3.7), ..LOOK }];
 const DEOKSO: &[Look] = &[
-    Look { side: Yongmun, bands: &[(2.9, 0xa79f92, Block)], post: 0x9a9388, bay: 8., ..LOOK },
-    Look { off: 8.4, open: Some(44.), bands: &[(0.5, 0xa9a69e, Plain), (3., 0xbdb8ae, Rib)], post: 0x98958d, ..LOOK },
+    Look { side: Yongmun, bands: &[(2.9, 0xa79f92, Block)], post: 0x9a9388, bay: 8., off: behind(5.5, 3.7), ..LOOK },
+    Look { off: behind(8.8, 8.4), open: Some(44.), bands: &[(0.5, 0xa9a69e, Plain), (3., 0xbdb8ae, Rib)], post: 0x98958d, ..LOOK },
 ];
 /// Concrete foot of the sheet walls.
 const FOOT: acoustic_wall::Band = (0.12, 0xaaa79d, Cast);
@@ -87,6 +94,14 @@ fn sheets(code: &str) -> Option<(Side, &'static Wall)> {
         _ => return None,
     })
 }
+fn looks(code: &str) -> &'static [Look] {
+    match code {
+        "K129" => UNGILSAN,
+        "K128" => PALDANG,
+        "K126" => DEOKSO,
+        _ => &[],
+    }
+}
 pub fn refuge_wall(b: &Batch, st: &Platform) {
     if b.course.line.code != "Kc" || st.siding.as_deref() != Some("inner") {
         return;
@@ -96,13 +111,7 @@ pub fn refuge_wall(b: &Batch, st: &Platform) {
         let ends = [st.d - REACH, st.d + REACH];
         return acoustic_wall::acoustic_wall(b, look, Reach { first: ends[0], last: ends[1], step: [true; 2] }, [ends[0], ends[1] + 1.], s, &axis, &|_| 0.);
     }
-    let looks = match st.stop.code.as_str() {
-        "K129" => UNGILSAN,
-        "K128" => PALDANG,
-        "K126" => DEOKSO,
-        _ => return,
-    };
-    for look in looks {
+    for look in looks(&st.stop.code) {
         if let Some(open) = look.open {
             wall(b, look, st.d - REACH, st.d - open);
             wall(b, look, st.d + open, st.d + REACH);
@@ -196,4 +205,59 @@ fn wall(b: &Batch, &Look { side, bands, post, bay, lean, off, bank, .. }: &Look,
 }
 fn shade(color: u32, k: f64) -> u32 {
     [16, 8, 0].into_iter().fold(0, |v, n| v | (js::round(f64::from(color >> n & 255) * k) as u32) << n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::course::Course;
+    use crate::material::Surfaces;
+    use crate::seoul::network::{Database, departure};
+    use crate::seoul::{city, pack};
+    use std::sync::Arc;
+
+    /// No wall stands on a side track of the map, and each stands right behind the last one.
+    #[test]
+    fn walls_stand_behind_the_side_tracks_of_the_map() {
+        // Only the app has them there.
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let yards = pack::yards();
+        let kit = Surfaces::open();
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("Kc").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kc", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let b = Batch::new(&c, &kit, "");
+            for (code, many) in [("K128", 1_usize), ("K126", 2_usize)] {
+                let Some(st) = c.stations.iter().find(|s| s.stop.code == code) else {
+                    wrong.push(format!("{dir:+} {code}: no such station"));
+                    continue;
+                };
+                if looks(code).len() != many {
+                    wrong.push(format!("{dir:+} {code}: {} walls of {many}", looks(code).len()));
+                }
+                for look in looks(code) {
+                    let (_, axis) = axis_of(&b, look.side, look.off);
+                    for d in js::upto(st.d - REACH, st.d + REACH, 8.0_f64) {
+                        let p = c.place(d, axis(d) * c.layout_sign(d), 0.0_f64);
+                        let off = |&[a, b, u, v]: &[f64; 4]| {
+                            let (dx, dz) = (u - a, v - b);
+                            let long = js::max(dx * dx + dz * dz, 1e-9_f64);
+                            let t = (((p.x - a) * dx + (p.z - b) * dz) / long).clamp(0.0_f64, 1.0_f64);
+                            js::hypot(&[p.x - a - dx * t, p.z - b - dz * t])
+                        };
+                        let near: f64 = yards.values().flatten().map(off).fold(f64::INFINITY, f64::min);
+                        if !(2.9_f64..6.5_f64).contains(&near) {
+                            wrong.push(format!("{dir:+} {code} {:.0} m, {:.1} from the refuge: {near:.2} m from a track", d - st.d, look.off));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
 }

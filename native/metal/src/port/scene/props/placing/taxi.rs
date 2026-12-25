@@ -132,6 +132,11 @@ pub(super) fn stands(b: &Batch, land: &dyn Land, e: &Entry) {
 pub(super) fn grounds() -> impl Iterator<Item = (&'static str, Vec<[f64; 2]>)> {
     STANDS.iter().filter(|_| WITH_STREETS).map(|s| (s.station, s.ground().collect()))
 }
+/// The stands of the stations asked for, and whether they are drawn on this land.
+#[cfg(test)]
+pub(super) fn kept(land: &dyn Land, asked: impl Fn(&str) -> bool) -> impl Iterator<Item = (&'static str, bool)> {
+    STANDS.iter().filter(move |s| WITH_STREETS && asked(s.station)).map(move |s| (s.station, s.free(land)))
+}
 /// Whether something of this radius would stand in or against a stand.
 pub(super) fn at_stand(x: f64, z: f64, radius: f64) -> bool {
     WITH_STREETS

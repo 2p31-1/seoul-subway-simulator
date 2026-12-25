@@ -21,7 +21,7 @@ pub(super) static METRO_B: &[Square] = &[
     Square { station: "남성", exit: "2", spots: &[(Metro(Cycles(1)), -1.85, 4.5, Look::Out), (Metro(Cycles(1)), -1.85, 6.6, Look::Out)] },
     Square { station: "남성", exit: "3", spots: &[(Metro(Cycles(1)), 2.7, 3.1, Look::Out)] },
     // Against the wall on the left (#28413), without the cycles for hire.
-    Square { station: "천왕", exit: "1", spots: &[(Metro(Cycles(2)), -2.78, -1.6, Look::Left)] },
+    Square { station: "천왕", exit: "1", spots: &[(Metro(Cycles(2)), -3.1, -1.6, Look::Left)] },
     // Between the way in and the road (#3687), open before the door, est.
     Square { station: "천왕", exit: "3", spots: &[(Metro(Hedge(1)), 3., -0.95, Look::Right), (Metro(Hedge(2)), 3., 3.6, Look::Right)] },
     // One against the wall and a hedge beyond the path on the left (#28415).

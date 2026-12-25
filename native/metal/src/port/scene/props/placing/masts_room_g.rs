@@ -4,11 +4,12 @@
 use super::*;
 use crate::scene::rail_signals::places::rails;
 use crate::scene::verge::{Barrier, nearest_face};
+use crate::seoul::pack;
 
 /// Line, the station next to it, how far from there, and the styles.
 type Near = (&'static str, &'static str, f64, &'static [&'static str]);
 const NEAR: [Near; 20] = [
-    ("K1S", "P176", 1600., &["skyGlass"]),
+    ("K1S", "P176", 1600., &["blueFold"]),
     ("K6", "648", 900., &["tierPanel"]),
     ("Ke", "A07", 700., &["lowFence"]),
     ("Ke", "A072", 700., &["lowFence"]),
@@ -98,17 +99,44 @@ fn walls_seen_again_leave_the_masts_and_cases_alone() {
 
 /// The trains of the Suin Line see the wall and the creeper at Oido beyond the outer roads
 /// that the course of Line 4 has there, and those of Line 4 the other way round.
+/// The other line is asked for on the shared map only. A scene takes the roads of another line
+/// from `Database::trunk`, which is always on that map, and off it from the side tracks of the
+/// map (`other_lines.rs`). The course that a line has off the shared map is that of its own
+/// trains, with the road the other way beside it at a usual distance: no other line ever sees it.
 #[test]
 fn walls_at_oido_stand_beyond_the_outer_roads_of_both_lines() {
     if WEB_LOOK {
         return;
     }
     let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+    let yards = pack::yards();
     let mut wrong: Vec<String> = vec![];
     for (line, code, other, there) in [("Kd", "K258", "K4", "456"), ("K4", "456", "Kd", "K258")] {
         let near: Near = (line, code, 500.0_f64, &["hillWall", "ivyBank"]);
         for c in [1.0_f64, -1.0_f64].into_iter().flat_map(|dir| courses(&data, line, dir)) {
-            for o in [1.0_f64, -1.0_f64].into_iter().flat_map(|dir| courses(&data, other, dir)) {
+            // What the map lays beside a course off the shared map: every road of both lines.
+            for run in runs(&c, &near).into_iter().filter(|_| !c.line.shared) {
+                let mut least: (f64, f64) = (f64::INFINITY, 0.0_f64);
+                for d in js::through(run.first, run.last, 4.0_f64) {
+                    let (f, x) = (c.frame(d), nearest_face(&c, &run, run.side, d) * c.layout_sign(d));
+                    let (x, z) = (f.x - x * f.dz, f.z + x * f.dx);
+                    for &[a, b, u, v] in yards.values().flatten() {
+                        let (dx, dz) = (u - a, v - b);
+                        let t: f64 = (((x - a) * dx + (z - b) * dz) / js::max(dx * dx + dz * dz, 1e-9_f64)).clamp(0.0_f64, 1.0_f64);
+                        let gap: f64 = js::hypot(&[a + t * dx - x, b + t * dz - z]);
+                        if gap < least.0 {
+                            least = (gap, d);
+                        }
+                    }
+                }
+                let text = format!("{line} {:+} {}: {:.2} m from a track of the map at {:.0}", c.dir, run.style, least.0, least.1);
+                println!("{text}");
+                // Right behind the last of them, not farther.
+                if !(2.35_f64..6.5_f64).contains(&least.0) {
+                    wrong.push(text);
+                }
+            }
+            for o in [1.0_f64, -1.0_f64].into_iter().flat_map(|dir| courses(&data, other, dir)).filter(|o| o.line.shared) {
                 let at: f64 = o.stations.iter().find(|s| s.stop.code == there).unwrap().d;
                 let name = format!("{line} {:+} shared {} beside {other} {:+} shared {}", c.dir, c.line.shared, o.dir, o.line.shared);
                 let found = runs(&c, &near);

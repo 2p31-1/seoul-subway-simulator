@@ -3,7 +3,7 @@
 //! from, so the seats, waiting rooms, boards and machines need no notes of
 //! their own. Round columns, bent sheets and turned boxes are not in the list
 //! or are left out, and neither are the small props in the tables themselves.
-use super::{PLACED, ahead, along, behind, fit, gate, gate_side, vending, walled};
+use super::{PLACED, ahead, along, behind, counted, fit, gate, gate_side, vending, walled};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Surfaces;
@@ -34,9 +34,14 @@ pub(crate) struct Drawn {
     pub(super) posts: Vec<[f64; 3]>,
     /// Lateral places of the guiding strips on those islands.
     pub(super) strips: Vec<f64>,
+    /// Where a thing looks: metres along and across the line, and the way in the same sense.
+    pub(super) looks: Vec<Look>,
     /// Every platform of the model. None where it lays its own (Incheon, Yeongdeungpo).
     pub(super) floors: Vec<Span>,
+    /// Machines side by side across an island, which are not in the list of boxes.
+    pub(super) across: Vec<[f64; 2]>,
 }
+type Look = (f64, f64, [f64; 2]);
 impl Drawn {
     /// How many things of a name stand on each platform. Those on a wall count too.
     /// Without a list of the platforms there is one number for the whole model.
@@ -54,6 +59,16 @@ thread_local! {
     static ENDS: RefCell<Vec<Span>> = const { RefCell::new(vec![]) };
     static POSTS: RefCell<Vec<[f64; 3]>> = const { RefCell::new(vec![]) };
     static STRIPS: RefCell<Vec<f64>> = const { RefCell::new(vec![]) };
+    static LOOKS: RefCell<Vec<Look>> = const { RefCell::new(vec![]) };
+    static ACROSS: RefCell<Vec<[f64; 2]>> = const { RefCell::new(vec![]) };
+}
+/// Called for each machine of a row across an island.
+pub(super) fn across(at: [f64; 2]) {
+    ACROSS.with_borrow_mut(|list| list.push(at));
+}
+/// Called for a thing at a column and for a row of machines.
+pub(super) fn look(d: f64, x: f64, way: [f64; 2]) {
+    LOOKS.with_borrow_mut(|list| list.push((d, x, way)));
 }
 /// Called with the columns where things stand at them, and the guiding strips.
 pub(super) fn posts(list: &[[f64; 3]], strips: Vec<f64>) {
@@ -81,11 +96,13 @@ pub(crate) fn island(span: Span) {
 /// those it was drawn on.
 pub(crate) fn note(c: &Arc<Course>, st: &Platform, boxes: &[BoxCall], floors: &[Span]) {
     let (things, spans, ends) = (PLACED.with_borrow(Vec::clone), ISLANDS.take(), ENDS.take());
-    let (posts, strips) = (POSTS.take(), STRIPS.take());
-    DRAWN.set(Some(Drawn { c: c.clone(), st: st.clone(), boxes: boxes.to_vec(), things, spans, ends, posts, strips, floors: floors.to_vec() }));
+    let (posts, strips, looks) = (POSTS.take(), STRIPS.take(), LOOKS.take());
+    DRAWN.set(Some(Drawn { c: c.clone(), st: st.clone(), boxes: boxes.to_vec(), things, spans, ends, posts, strips, looks, floors: floors.to_vec(), across: ACROSS.take() }));
 }
 /// The model drawn last, once.
 pub(crate) fn drawn() -> Option<Drawn> {
+    // Those of the platforms beside it came after its own.
+    ACROSS.take();
     DRAWN.take()
 }
 
@@ -182,7 +199,7 @@ fn the_things_of_the_platforms_have_room() {
     let mut railed = BTreeSet::new();
     // The things of the islands, and the railings.
     let mut before: HashMap<String, [Vec<Island>; 2]> = HashMap::new();
-    for line in ["K1", "K1S", "K1D", "Kc", "KcS", "KcD", "Kd", "Kf", "K3", "K4", "Kh"] {
+    for line in ["K1", "K1S", "K1D", "K1G", "Kc", "KcS", "KcD", "KcN", "Kd", "Kf", "KfG", "K3", "K4", "Kh"] {
         // The trains of two lines share an island at these.
         before.retain(|code, _| matches!(code.as_str(), "K316" | "K318"));
         for dir in [1., -1.] {
@@ -243,11 +260,12 @@ fn the_things_of_the_platforms_have_room() {
                     }
                     // The side of the column it is on, and how far it stands out.
                     let hydrant = things.iter().any(|q| q.0 == "hydrant" && near(q.1, d) && near(q.2, x));
+                    let way = counted(&c, code);
                     let (way, out) = match name {
-                        "phone" => (c.dir, 0.45),
-                        "bottle" => (if hydrant || behind(code) { -c.dir } else { c.dir }, 0.45),
-                        "stop" | "hydrant" => (-c.dir, 0.45),
-                        "basket" if !walled(line, code) => (-c.dir, 0.8),
+                        "phone" => (way, 0.45),
+                        "bottle" => (if hydrant || behind(code) { -way } else { way }, 0.45),
+                        "stop" | "hydrant" => (-way, 0.45),
+                        "basket" if !walled(line, code) => (-way, 0.8),
                         _ => continue,
                     };
                     let (from, to) = (d + way * out, d + way * (out + FRONT));

@@ -8,6 +8,7 @@
 //! cover over the third rail, a raised walk between the roads and a plain low
 //! parapet. Sizes are estimates.
 use super::geometry::*;
+use super::props::placing::walk_steps;
 use super::turnout::Axis;
 use super::way::gap_at;
 use crate::course::Course;
@@ -113,6 +114,9 @@ pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
     let lo = st.d - st.half - 7.;
     let hi = st.d + st.half + 7.;
     for (u, v) in [(a, js::min(z, lo)), (js::max(a, hi), z)] {
+        if light == 1. {
+            walk_steps(b, u, v);
+        }
         if v - u < 1. {
             continue;
         }

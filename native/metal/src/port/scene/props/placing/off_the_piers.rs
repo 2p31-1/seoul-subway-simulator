@@ -130,10 +130,11 @@ fn things_before_stations_stand_clear_of_the_piers() {
     let plots: Vec<Plot> = grounds().iter().map(|(station, points)| Plot::new(station, points)).collect();
     assert!(plots.len() > 400_usize, "{}", plots.len());
     // The kiosk that stood in the pillar of the gate at Changdong, and the cycles
-    // around a column of Buramsan.
+    // around a column of Buramsan, at both of their former places.
     let known = [
         Plot { station: "창동", at: [6260.57, -9713.23], front: [0.2838, 0.9589], half: [1.25, 0.95] },
         Plot { station: "불암산", at: [8916.02, -11532.13], front: [0.81, 0.5865], half: [1.05, 0.95] },
+        Plot { station: "불암산", at: [8917.49, -11534.15], front: [0.81, 0.5865], half: [1.05, 0.95] },
     ];
     let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
     let (net, maps, kit) = (seoul_network(&db), LandData::load().unwrap(), Surfaces::open());

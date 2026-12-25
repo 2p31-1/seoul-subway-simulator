@@ -53,10 +53,10 @@ fn extinguisher(b: &Batch, d: f64, x: f64, floor: f64, s: f64) {
         kit::model(b, p, yaw, 0, lod, Kind::Extinguisher);
     });
 }
-/// Soraepogu (#39005): a dark case with pale sides and two red lamps, clear of
+/// Soraepogu (#39005): a dark case with pale sides, a red bell and a lit lamp, clear of
 /// the brown column and of the windows. It looks along the platform, which way
 /// is an estimate.
-fn dark_case(b: &Batch, d: f64, x: f64, floor: f64, along: f64) {
+pub(super) fn dark_case(b: &Batch, d: f64, x: f64, floor: f64, along: f64) {
     let p = b.coord(d, x, floor);
     let yaw = b.frame(d).yaw + if along > 0. { js::PI } else { 0. };
     add_detail(b, p, "Platform hydrant", |b, _| {
@@ -67,6 +67,9 @@ fn dark_case(b: &Batch, d: f64, x: f64, floor: f64, along: f64) {
         f.block(0., 0.92, 0.19, 0.6, 0.01, 0.004, 0x23272a);
         for x in [-0.09, 0.09] {
             f.block(x, 1.44, 0.198, 0.07, 0.07, 0.024, 0xc9322c);
+        }
+        if !WEB_LOOK {
+            f.panel(Mat::LIGHT, 0.09, 1.44, 0.2105, 0.055, 0.045, lamps::ALARM);
         }
     });
 }

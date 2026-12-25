@@ -1,0 +1,83 @@
+//! What grows in the stone planters before the arcade at Seongsu: a clipped hedge and two
+//! pines, all of it evergreen (1492, 1493, 1494, people in winter coats). Sizes are read
+//! against the people and the shops there, est. The beds lie on the ground, so all trains
+//! pass the same ones.
+use super::geometry::{Batch, random};
+use super::pine::pine;
+use super::props::form::{Form, MATTE, Made};
+use crate::geom::{Vector3, v3};
+use crate::js;
+use std::sync::LazyLock;
+
+/// That of the clipped shrubs beside the tracks.
+const GREEN: u32 = 0x4a604a;
+/// Length, height and depth of a third of the hedge, and of the one in the low box before it.
+const HEDGES: [[f64; 3]; 2] = [[1.84, 0.5, 1.24], [1.68, 0.34, 0.68]];
+/// The thirds are cut one after the other, never quite level.
+const LOWER: f64 = 0.16;
+
+fn hedges() -> &'static [Made; 2] {
+    static MADE: LazyLock<[Made; 2]> = LazyLock::new(|| {
+        HEDGES.map(|[w, h, l]| {
+            let mut f = Form::default();
+            f.block(MATTE, GREEN, [0., h / 2., 0.], [w, h, l], 0.09);
+            f.done()
+        })
+    });
+    &MADE
+}
+
+/// The bed whose middle is at `u`, `v` with its soil at `y`. `point` goes from the axis of
+/// the street to the world, `yaw` is the way the street runs.
+pub(super) fn grow(b: &Batch, point: &dyn Fn(f64, f64, f64) -> Vector3, [u, y, v]: [f64; 3], yaw: f64) {
+    let rng = random(21104. + (u + 64.) * 31.);
+    let hedge = |made: &Made, p: Vector3| {
+        let grey = 226 + js::floor(rng.next() * 30.) as u32;
+        made.scaled(b, p, yaw, v3(1., 1. - LOWER * rng.next(), 1.), grey << 16 | grey << 8 | grey);
+    };
+    for k in [-1., 0., 1.] {
+        hedge(&hedges()[0], point(u + k * 1.78, y - 0.02, v));
+    }
+    hedge(&hedges()[1], point(u + 1.76, y - 0.28, v - 1.56));
+    for k in [-1., 1.] {
+        let p = point(u + k * 1.5 + (rng.next() - 0.5) * 0.7, y, v + (rng.next() - 0.5) * 0.4);
+        pine(b, p.x, p.y, p.z, 3.4 + rng.next() * 1.3, &rng);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Shape;
+    use crate::scene::seoul_facades::{FOLIAGE, load_seoul_trees};
+    use crate::scene::storefronts::testing::batch;
+
+    /// Pines keep their leaves in January, and no two beds are cut or grown alike.
+    #[test]
+    fn the_beds_are_evergreen_and_differ() {
+        let mut seen: Vec<Vec<f32>> = vec![];
+        for u in [-31.0_f64, -15.0_f64, 1.0_f64, 17.0_f64, 33.0_f64] {
+            let b = batch();
+            load_seoul_trees(&b.kit);
+            // Off the line, where no street is known.
+            grow(&b, &|u, y, v| v3(u, y, v + 400.0_f64), [u, 1.0_f64, 0.0_f64], 0.0_f64);
+            let model = b.finish();
+            let (mut tall, mut crowns): (Vec<f32>, usize) = (vec![], 0);
+            for draw in &model.draws {
+                let Shape::Standard(shape) = &draw.shape else { continue };
+                if hedges().iter().any(|made| made.has(shape)) {
+                    tall.extend(draw.instances.iter().map(|i| i.columns[1][1]));
+                }
+                if draw.material == FOLIAGE {
+                    crowns += draw.instances.len();
+                    // The shader keeps the leaves on with 0.9 times as much blue as red.
+                    assert!(draw.instances.iter().all(|i| i.color[2] > 0.9_f32 * i.color[0]), "{u}");
+                }
+            }
+            assert_eq!((tall.len(), crowns), (4_usize, 6_usize), "{u}");
+            assert!(tall.iter().all(|h| (1.0_f32 - LOWER as f32 - 0.001_f32..=1.001_f32).contains(h)), "{u}: {tall:?}");
+            assert!(!seen.contains(&tall), "{u}: {tall:?}");
+            seen.push(tall);
+        }
+    }
+}

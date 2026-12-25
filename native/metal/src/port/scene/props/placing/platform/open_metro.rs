@@ -15,7 +15,7 @@ use crate::scene::turnout::platform_end;
 
 /// What stands against a wall.
 #[derive(Clone, Copy)]
-enum Item {
+pub(super) enum Item {
     One(Thing),
     /// Machines side by side, in the order they have on the ground.
     Row(&'static [u32]),
@@ -60,7 +60,7 @@ const WHITE_DRINKS: u32 = 0xe9ebec;
 
 /// Metres from the middle of the station towards the end of the line. The nearest
 /// free place is taken.
-fn things(line: &str, stop: &str) -> &'static [(Item, f64)] {
+pub(super) fn things(line: &str, stop: &str) -> &'static [(Item, f64)] {
     use Item::{Bench, One, Row};
     match (line, stop) {
         // Before a window, past the white tiles (34964).

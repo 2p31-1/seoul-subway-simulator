@@ -520,9 +520,17 @@ pub(crate) fn back_wall(b: &Batch, st: &Platform, x: f64, s: f64, f: f64) {
         ("Kd", "K211") => {
             let d = at(12.8);
             placed("under phone", d, x + s * 0.1);
-            plate(b, d, x, s, f, RED);
+            if !aside(b, "under phone", [d, x, s, f], 0.1, |b| plate(b, d, x, s, f, RED)) {
+                plate(b, d, x, s, f, RED);
+            }
+            let own = apart(b);
+            let b = own.as_ref().unwrap_or(b);
             b.pole(Mat::BASE, d, x + s * 0.03, f + 1.5, 0.05, 0.1, 0xe4e4e0);
             b.box_(Mat::BASE, d, x + s * 0.02, f + 1.5, 0.04, 0.12, 0.12, 0xdadbd8);
+            #[cfg(test)]
+            if own.is_some() {
+                super::seated::note(b, "under call", [d, x, s, f], 0.02, &b.boxes.take().unwrap_or_default());
+            }
         }
         // Magongnaru (35224): bags on shelves in a grey frame, beside a bench. Here
         // it stands clear of the dark band of the wall at 43.2 m.
@@ -561,7 +569,9 @@ pub(crate) fn pier(b: &Batch, st: &Platform, d: f64, x: f64, r: f64, f: f64) {
     for s in [-1., 1.] {
         let face = x + s * r;
         placed("under plate", d, face + s * 0.2);
-        plate(b, d, face, s, f, RED);
+        if !aside(b, "under plate", [d, face, s, f], 0.2, |b| plate(b, d, face, s, f, RED)) {
+            plate(b, d, face, s, f, RED);
+        }
         draw(b, Thing::Bottle, d, face, s, f, false);
     }
     let at = d + (r + 0.32) * b.course.dir;
@@ -574,21 +584,43 @@ thread_local! {
     /// Leaves the things of `draw` out of the model. Their places and boxes are noted.
     pub(super) static APART: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
-pub(super) fn draw(b: &Batch, thing: Thing, d: f64, x: f64, s: f64, f: f64, lean: bool) {
-    placed(thing.name(), d, x + s * thing.out());
+/// Under `APART` a thing is noted for `seated.rs` and not drawn. `at` is metres along the
+/// line, the face of the wall, the way from it and the floor, `out` how far from the wall
+/// the middle of the thing is.
+#[cfg(test)]
+pub(crate) fn aside(b: &Batch, name: &'static str, at: [f64; 4], out: f64, put: impl Fn(&Batch)) -> bool {
+    if !APART.get() {
+        return false;
+    }
+    let own = Batch::new(&b.course, &b.kit, "Apart");
+    own.boxes.replace(Some(vec![]));
+    put(&own);
+    let boxes = own.boxes.take().unwrap_or_default();
+    super::seated::note(b, name, at, out, &boxes);
+    if let Some(list) = b.boxes.borrow_mut().as_mut() {
+        list.extend(boxes);
+    }
+    true
+}
+/// Under `APART` a batch that takes a thing instead of the model.
+fn apart(_b: &Batch) -> Option<Batch> {
     #[cfg(test)]
     if APART.get() {
-        let own = Batch::new(&b.course, &b.kit, "Apart");
+        let own = Batch::new(&_b.course, &_b.kit, "Apart");
         own.boxes.replace(Some(vec![]));
-        put(&own, thing, d, x, s, f, lean);
-        let boxes = own.boxes.take().unwrap_or_default();
-        super::seated::note(b, thing.name(), [x, s, f], &boxes);
-        if let Some(list) = b.boxes.borrow_mut().as_mut() {
-            list.extend(boxes);
-        }
-        return;
+        return Some(own);
     }
-    put(b, thing, d, x, s, f, lean);
+    None
+}
+#[cfg(not(test))]
+pub(crate) fn aside(_: &Batch, _: &'static str, _: [f64; 4], _: f64, _: impl Fn(&Batch)) -> bool {
+    false
+}
+pub(super) fn draw(b: &Batch, thing: Thing, d: f64, x: f64, s: f64, f: f64, lean: bool) {
+    placed(thing.name(), d, x + s * thing.out());
+    if !aside(b, thing.name(), [d, x, s, f], thing.out(), |b| put(b, thing, d, x, s, f, lean)) {
+        put(b, thing, d, x, s, f, lean);
+    }
 }
 fn put(b: &Batch, thing: Thing, d: f64, x: f64, s: f64, f: f64, lean: bool) {
     match thing {
@@ -617,7 +649,9 @@ pub(super) fn plate(b: &Batch, d: f64, x: f64, s: f64, f: f64, color: u32) {
     let sign = print(b, "under-sos", 256., 256., handset);
     let (out, y) = (x + s * 0.22, f + 2.32);
     b.box_(Mat::STEEL, d, x + s * 0.02, y, 0.04, 0.2, 0.05, 0x9da1a2);
-    b.box_(Mat::PAINT, d, out, y, 0.36, 0.36, 0.03, color);
+    // The pink ones are lit (2170, 6612, 7147, 36233).
+    let key = if color == PINK { Mat::LIGHT } else { Mat::PAINT };
+    b.box_(key, d, out, y, 0.36, 0.36, 0.03, color);
     for o in [-1., 1.] {
         b.face(sign, d + o * 0.018, out, y, 0.33, 0.33, if o < 0. { 0. } else { js::PI }, 0xffffff, 0.);
     }

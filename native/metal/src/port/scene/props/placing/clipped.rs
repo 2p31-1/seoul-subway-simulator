@@ -12,8 +12,8 @@ use super::super::form::{Form, MATTE, Made};
 use super::*;
 use crate::course::{Course, Platform};
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::avenue_trees::NEEDLES;
 use crate::scene::catenary::{ORIGIN, SPAN};
+use crate::scene::clipped_leaves::NEEDLES;
 use crate::scene::geometry::{P, Sweep};
 use crate::scene::mapped_roads::mapped_levels;
 use crate::scene::rail_ground::rail_decks;
@@ -83,6 +83,13 @@ struct Strip {
 struct Plan {
     bushes: Vec<Bush>,
     strips: Vec<Strip>,
+    /// Shrubs that stand between two beds with nothing laid there.
+    bare: Vec<Bush>,
+}
+impl Plan {
+    fn new() -> Self {
+        Self { bushes: vec![], strips: vec![], bare: vec![] }
+    }
 }
 
 /// The running track and the refuge track for trains to Banwol, or the other two.
@@ -139,7 +146,8 @@ pub(super) fn room(c: &Course, d: f64, x: f64, r: f64) -> bool {
 }
 /// The group a little further along where a mast is in the way of one of them.
 fn shifted(c: &Course, at: impl Fn(f64) -> Option<Vec<Bush>>) -> Vec<Bush> {
-    let tries = [0., 1., -1., 2., -2., 3., -3., 4.5, -4.5, 6., -6.].into_iter().filter_map(at);
+    // Two rows of masts, one for each direction, can close the first 6 m either way.
+    let tries = [0., 1., -1., 2., -2., 3., -3., 4.5, -4.5, 6., -6., 7.5, -7.5, 9., -9.].into_iter().filter_map(at);
     tries.into_iter().find(|list| list.iter().all(|b| free(c, b))).unwrap_or_default()
 }
 
@@ -233,7 +241,7 @@ fn sindorim(c: &Course, plan: &mut Plan) {
 fn geumcheon(c: &Course, plan: &mut Plan) {
     // A train back on the shared map finds those of the course that it shares.
     if let Some(lane) = &c.track.lane {
-        let mut theirs = Plan { bushes: vec![], strips: vec![] };
+        let mut theirs = Plan::new();
         geumcheon(&lane.course, &mut theirs);
         plan.bushes.extend(theirs.bushes.iter().filter_map(|b| Some(Bush { y: b.y, ..seen_from(c, &lane.course, b)? })));
         return;
@@ -257,12 +265,42 @@ fn geumcheon(c: &Course, plan: &mut Plan) {
 /// Line 1 runs past the same shrubs. They are those of the shuttle, on the map.
 fn geumcheon_beside(c: &Course, plan: &mut Plan) {
     let Some(o) = beside_line(c, "K1G") else { return };
-    let mut theirs = Plan { bushes: vec![], strips: vec![] };
+    let mut theirs = Plan::new();
     geumcheon(o, &mut theirs);
-    plan.bushes.extend(theirs.bushes.iter().filter_map(|b| seen_from(c, o, b)));
+    plan.bare.extend(theirs.bushes.iter().filter_map(|b| seen_from(c, o, b)));
+    plan.bushes.extend(&plan.bare);
+}
+/// The space between the beds of the tracks on either side of `x`.
+fn between_beds(c: &Course, d: f64, x: f64) -> [f64; 2] {
+    /// Under the edge of a slab, and the most that is laid where no track follows.
+    const EDGE: f64 = 2.4;
+    const MOST: f64 = 3.;
+    let axes = rails(c, d);
+    let left = axes.iter().copied().filter(|q| *q < x).fold(x - MOST - EDGE, js::max);
+    let right = axes.iter().copied().filter(|q| *q > x).fold(x + MOST + EDGE, js::min);
+    [left + EDGE, right - EDGE]
+}
+/// Gravel under the shrubs that would stand on nothing, 3 m beyond both ends of the group (est.).
+fn gravel(b: &Batch, bare: &[Bush], a: f64, z: f64) {
+    const BEYOND: f64 = 3.;
+    let (Some(p), Some(q)) = (bare.iter().min_by(|p, q| p.d.total_cmp(&q.d)), bare.iter().max_by(|p, q| p.d.total_cmp(&q.d))) else { return };
+    let (from, to) = (js::max(a, p.d - BEYOND), js::min(z, q.d + BEYOND));
+    if to - from < 0.05 {
+        return;
+    }
+    let c = &*b.course;
+    // The line through the shrubs.
+    let x = |d: f64| p.x + (q.x - p.x) * (d - p.d) / js::max(q.d - p.d, 0.01);
+    let middle = |d: f64| between_beds(c, d, x(d)).iter().sum::<f64>() / 2.;
+    let half = |d: f64| {
+        let [left, right] = between_beds(c, d, x(d));
+        js::max(0.01, (right - left) / 2.)
+    };
+    let along = Sweep { shift: Some(&middle), stretch: Some(&half), ..Sweep::default() };
+    b.sweep_with(Mat::STONE, from, to, &[P(-1., BANK), P(1., BANK)], 0x847e71, 2., 2.5, along);
 }
 fn plan(c: &Course) -> Plan {
-    let mut out = Plan { bushes: vec![], strips: vec![] };
+    let mut out = Plan::new();
     match &*c.line.code {
         "K4" => {
             sangnoksu(c, &mut out);
@@ -314,6 +352,7 @@ fn build(b: &Batch, a: f64, z: f64) {
             super::pale_kerb::lay(b, from, to, &line);
         }
     }
+    gravel(b, &plan.bare, a, z);
     for (i, bush) in plan.bushes.iter().enumerate().filter(|(_, p)| p.d >= a && p.d < z) {
         let green = if b.kit.has(NEEDLES) { NEEDLES } else { MATTE };
         let made = &models()[usize::from(bush.red)][bush.size];
@@ -330,7 +369,7 @@ pub(super) mod tests {
     use super::super::shared_ground::courses;
     use super::*;
     use crate::material::Surfaces;
-    use crate::model::{Model, Shape};
+    use crate::model::{Instance, Model, Shape};
     use crate::scene::way::track_section;
     use crate::seoul::city;
     use crate::seoul::network::Database;
@@ -370,8 +409,11 @@ pub(super) mod tests {
                 build(&b, bush.d - 0.01_f64, bush.d + 0.01_f64);
                 let made = &models()[usize::from(bush.red)][bush.size];
                 let model = b.finish();
-                let mut found = model.draws.iter().filter(|d| matches!(&d.shape, Shape::Standard(shape) if made.first(shape)));
-                let i = found.next().expect("a shrub").instances[0];
+                let found = model.draws.iter().filter(|d| matches!(&d.shape, Shape::Standard(shape) if made.first(shape)));
+                // Two of them can stand abreast, beside the two tracks.
+                let [x, _, z] = b_at(&c, bush);
+                let off = |i: &Instance| (f64::from(i.columns[3][0]) - x).hypot(f64::from(i.columns[3][2]) - z);
+                let i = found.flat_map(|d| &d.instances).min_by(|p, q| off(p).total_cmp(&off(q))).expect("a shrub");
                 all.push([i.columns[3][0], i.columns[3][2], i.columns[1][1], i.color[0]]);
             }
             all

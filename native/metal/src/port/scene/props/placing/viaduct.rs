@@ -182,7 +182,9 @@ fn paint(b: &Batch, x: f64, z: f64, top: f64, across: [f64; 2], half: Option<[f6
     if clear(x, z, NEAR) || land.water.as_ref().is_some_and(|wet| wet(x, z)) {
         return;
     }
+    // Its heights count from the pavement, where one lies around the column.
     let y = ground(x, z);
+    let y = y + super::pier_walk::over_walk(&b.course, x, z, y);
     let [low, high] = PAINT;
     if top < y + high + 0.3 {
         return;
@@ -434,6 +436,29 @@ pub(super) mod tests {
         for c in ["K2S", "K7"].into_iter().flat_map(courses) {
             assert!(js::range(0., c.length / 500.).all(|i| seen(&c, i * 500.).is_none()));
         }
+    }
+    /// The paint keeps its height over a pavement around the column.
+    #[test]
+    fn paint_counts_from_the_pavement() {
+        if WEB_LOOK || !WITH_STREETS {
+            return;
+        }
+        let [c, _] = courses("K2");
+        let d = between(&c, ["212", "213"]);
+        let level = c.frame(d).y - 12_f64;
+        set_verge_land(&c, flat(level, 2_f64));
+        let middle = || {
+            let b = Batch::new(&c, &Surfaces::open(), "viaduct");
+            let p = b.coord(d, 0_f64, 0_f64);
+            paint(&b, p.x, p.z, p.y, [1_f64, 0_f64], None);
+            let draws = b.finish().draws;
+            let all: Vec<_> = draws.iter().flat_map(|r| &r.instances).map(|i| f64::from(i.columns[3][1])).collect();
+            assert_eq!(all.len(), 1);
+            all[0]
+        };
+        let bare = middle();
+        super::super::pier_walk::set_walk(&c, move |_, _| level + 0.5_f64);
+        assert!((middle() - bare - 0.5_f64).abs() < 0.001_f64);
     }
     /// A foot is painted beside a carriageway alone, in one draw that ends.
     #[test]

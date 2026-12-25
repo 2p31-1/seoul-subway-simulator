@@ -1,12 +1,13 @@
 //! src/scene/seongsu.ts
 use super::geometry::*;
+use super::seongsu_beds;
 use super::seoul_facades::{tree, FOLIAGE};
 use super::verge::{Barrier, Place, barrier, barriers, verge_land};
 use crate::course::Course;
 use crate::geom::{v3, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::seoul::noise::SECTIONS;
 use crate::seoul::seongsu::{Junction, Link, seongsu_cell, yard_cell};
 
@@ -397,6 +398,10 @@ fn seongsu_street(b: &Batch, ground: &dyn Fn(f64, f64) -> f64) {
             block(Mat::BASE, u + 1.76, y + 0.38, v - 1.56, 2.03, 0.04, 1.01, 0x5a4b3c);
         }
         if !b.kit.has(FOLIAGE) {
+            continue;
+        }
+        if !brick && !WEB_LOOK {
+            seongsu_beds::grow(b, &point, [u, y + 0.66, v], -0.365);
             continue;
         }
         if !brick {

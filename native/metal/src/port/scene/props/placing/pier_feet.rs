@@ -9,6 +9,7 @@
 //! - Line 2 just east of Guui: the paint of `viaduct.rs` goes on (#13848, #13854).
 //!
 //! Sizes, and which of the other piers of these stretches have them, are estimates.
+use super::pier_walk::{along_walk, over_walk};
 use super::railing_parts::{POSTS, THIN};
 use super::sites::WITH_STREETS;
 use super::verge::ranged;
@@ -84,8 +85,8 @@ fn by_the_road(c: &Course, d: f64) -> bool {
     d > js::min(p, q) && d < js::max(p, q)
 }
 
-/// Stripes on a pier: bottom and top above the ground in its middle, which may
-/// fall by 10 cm to one side, width of a pair of them
+/// Stripes on a pier: bottom and top above what one walks on in its middle, which
+/// may fall by 10 cm to one side, width of a pair of them
 /// along the face, and how far they rise for each metre to the right.
 #[derive(Clone, Copy)]
 struct Band {
@@ -95,6 +96,11 @@ struct Band {
     rise: f64,
 }
 impl Band {
+    /// Down to the ground below a pavement that lies `up` metres higher, as the
+    /// pier may stand halfway beside it.
+    fn down_by(self, up: f64) -> Self {
+        Self { low: self.low - up, ..self }
+    }
     /// One face from `p` to `q`, left to right as seen from outside, whose left end
     /// lies `from` metres along the band.
     fn face(self, b: &Batch, key: Mat, [p, q]: [Vector3; 2], from: f64) {
@@ -128,11 +134,16 @@ impl Band {
         }
     }
 }
-/// The place of a pier on the ground, unless it stands in water.
-fn foot(b: &Batch, land: &VergeLand, d: f64, x: f64) -> Option<Vector3> {
+/// The place of a pier on the pavement or the ground, unless it stands in water,
+/// and how high the pavement lies over the ground there.
+fn foot(b: &Batch, land: &VergeLand, d: f64, x: f64) -> Option<(Vector3, f64)> {
     let p = b.coord(d, x, 0.);
     let y = land.ground.as_ref()?(p.x, p.z);
-    (!land.water.as_ref().is_some_and(|wet| wet(p.x, p.z)) && p.y - y > 4.5).then(|| v3(p.x, y, p.z))
+    if land.water.as_ref().is_some_and(|wet| wet(p.x, p.z)) || p.y - y <= 4.5 {
+        return None;
+    }
+    let up = over_walk(&b.course, p.x, p.z, y);
+    Some((v3(p.x, y + up, p.z), up))
 }
 
 /// The round pier of the maglev at `d` and `x`.
@@ -143,15 +154,16 @@ pub(crate) fn guideway_foot(b: &Batch, d: f64, x: f64) {
         return;
     }
     let Some(land) = verge_land(&b.course) else { return };
-    let Some(p) = foot(b, &land, d, x) else { return };
+    let Some((p, up)) = foot(b, &land, d, x) else { return };
     if land.rail_pier_clear.as_ref().is_none_or(|clear| clear(p.x, p.z, GUIDEWAY + NEAR)) {
         return;
     }
+    let sleeve = SLEEVE.down_by(up);
     ranged(b, p, "Pier feet", [0., FAR], |b| {
-        SLEEVE.ring(b, finish(&b.kit, Tile::Hazard), p, GUIDEWAY + THICK);
+        sleeve.ring(b, finish(&b.kit, Tile::Hazard), p, GUIDEWAY + THICK);
         // Its thickness, seen from above.
-        let (size, high) = (2. * (GUIDEWAY + THICK - 0.01), SLEEVE.high - SLEEVE.low);
-        b.solid(&UNITS.pillar, Mat::PAINT, p.x, p.y + SLEEVE.low + high / 2., p.z, size, high, size, YELLOW, 0.);
+        let (size, high) = (2. * (GUIDEWAY + THICK - 0.01), sleeve.high - sleeve.low);
+        b.solid(&UNITS.pillar, Mat::PAINT, p.x, p.y + sleeve.low + high / 2., p.z, size, high, size, YELLOW, 0.);
     });
 }
 
@@ -166,11 +178,11 @@ pub(crate) fn storey_feet(b: &Batch, code: &str, mid: f64, rows: &[(f64, f64, Ve
     let Some(land) = verge_land(&b.course) else { return };
     let nowon = code == "411";
     for (d, beam, x) in rows.iter().flat_map(|(d, beam, feet)| feet.iter().map(move |o| (*d, *beam, mid + o))) {
-        let Some(p) = foot(b, &land, d, x).filter(|p| b.coord(d, x, beam).y - p.y > STRIPES) else { continue };
+        let Some((p, up)) = foot(b, &land, d, x).filter(|(p, _)| b.coord(d, x, beam).y - p.y > STRIPES) else { continue };
         ranged(b, p, "Pier feet", [0., FAR], |b| {
             let key = finish(&b.kit, Tile::Hazard);
             if !nowon {
-                Band { low: -0.15, high: STRIPES, pair: 0.5, rise: 1. }.ring(b, key, p, DONGJAK + 0.015);
+                Band { low: -0.15, high: STRIPES, pair: 0.5, rise: 1. }.down_by(up).ring(b, key, p, DONGJAK + 0.015);
                 return;
             }
             let q = b.coord(d, x + 1., 0.);
@@ -223,8 +235,12 @@ fn railing(b: &Batch, land: &VergeLand, [(d, x), (t, y)]: [(f64, f64); 2]) {
         {
             continue;
         }
-        let (p, q) = (place(0.), place(1.));
-        let middle = place(0.5);
+        // It stands on the pavement and runs straight over the few centimetres
+        // that this bends between its posts. None spans the end of a pavement.
+        let [p, middle, q] = [0., 0.5, 1.].map(place);
+        let Some([from, to]) = along_walk(&b.course, [p, middle, q]) else { continue };
+        let place = |k: f64| v3(p.x + (q.x - p.x) * k, from + (to - from) * k, p.z + (q.z - p.z) * k);
+        let [p, middle, q] = [0., 0.5, 1.].map(place);
         ranged(b, middle, "Pier railing", [0., POSTS], |b| {
             for p in [p, q] {
                 b.rod(Mat::PAINT, up(p, -0.1), up(p, HIGH + 0.08), 0.045, BLUE, 0.09);
@@ -285,6 +301,12 @@ mod tests {
         let out = st.edge + st.width.unwrap();
         (-out, gap_at(c, st.d) + out)
     }
+    /// The pavement or the ground in the middle of the nearest shaft.
+    fn walked(land: &SeoulLand, [x, _, z]: [f64; 3], shafts: &[&Instance]) -> f64 {
+        let places = shafts.iter().map(|i| [0, 2].map(|k| f64::from(i.columns[3][k])));
+        let near = places.min_by(|p, q| js::hypot(&[p[0] - x, p[1] - z]).total_cmp(&js::hypot(&[q[0] - x, q[1] - z])));
+        near.map_or(f64::NAN, |[x, z]| js::max(land.ground(x, z), land.pavement(x, z)))
+    }
     /// How far a point lies outside the skin of the nearest shaft.
     fn outside(p: [f64; 3], shafts: &[&Instance], round: bool) -> f64 {
         let off = |i: &&Instance| {
@@ -300,8 +322,9 @@ mod tests {
     }
 
     /// On the real streets the stripes lie on the piers, neither inside them nor in
-    /// the air, begin at the ground and never reach 5 cm into a carriageway. The
-    /// railing stands between the kerb and the tactile paving.
+    /// the air, begin at the ground, end at their height over the pavement and never
+    /// reach 5 cm into a carriageway. The railing stands between the kerb and the
+    /// tactile paving, on the pavement.
     #[test]
     fn feet_hug_their_piers_and_keep_off_the_road() {
         if off() {
@@ -335,8 +358,18 @@ mod tests {
                 }
                 for [x, y, z] in marks {
                     let off = outside([x, y, z], &piers, code != "411");
-                    // The ground of a pier is taken in its middle.
-                    let up = y - land.ground(x, z);
+                    // The ground of a pier is taken in its middle, and so is the pavement.
+                    let below = y - land.ground(x, z);
+                    let over = y - walked(&land, [x, y, z], &piers);
+                    let up = if below < 0_f64 { below } else { over };
+                    let edges: &[f64] = match code {
+                        "103" => &[1.36_f64],
+                        "411" => &[0.35_f64, 1.1_f64],
+                        _ => &[1.9_f64],
+                    };
+                    if below >= 0_f64 && edges.iter().all(|e| (over - e).abs() > 0.05_f64) {
+                        wrong.push(format!("{name} at {x:.1} {z:.1}: an edge {over:.2} m over the pavement"));
+                    }
                     if !(least..most).contains(&off) || !(-0.3_f64..2.3_f64).contains(&up) {
                         wrong.push(format!("{name} at {x:.1} {z:.1}: {off:.3} m off the pier, {up:.2} m up"));
                     }
@@ -357,6 +390,24 @@ mod tests {
                     }
                 }
                 println!("{name}: {count} parts of the railing");
+                // The feet of the posts, 0.1 m below what one walks on.
+                let posts = draws.iter().filter(|r| r.range.is_some_and(|g| g.far == POSTS)).flat_map(|r| &r.instances);
+                let mut paved = 0_usize;
+                for i in posts.filter(|i| i.columns[1][1].abs() > 1_f32) {
+                    let [x, y, z] = i.columns[3].map(f64::from);
+                    let foot = y - f64::from(i.columns[1][1]).abs() / 2_f64 + 0.1_f64;
+                    // Where two streets meet at an angle the data leave a gap in the pavement.
+                    let near = [[0_f64, 0_f64], [0.6_f64, 0_f64], [-0.6_f64, 0_f64], [0_f64, 0.6_f64], [0_f64, -0.6_f64]];
+                    let walk = near.iter().map(|[u, v]| land.pavement(x + u, z + v)).fold(f64::NEG_INFINITY, js::max);
+                    paved += usize::from(walk.is_finite());
+                    let level = js::max(walk, land.ground(x, z));
+                    if (foot - level).abs() > 0.05_f64 {
+                        wrong.push(format!("{name} at {x:.1} {z:.1}: a post {:.2} m off the pavement", foot - level));
+                    }
+                }
+                if (paved > 0) != (code == "411") {
+                    wrong.push(format!("{name}: {paved} posts on the pavement"));
+                }
                 if (count > 0) != (code == "411") {
                     wrong.push(format!("{name}: {count} parts of the railing"));
                 }

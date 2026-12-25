@@ -16,7 +16,7 @@ const LOWER: f64 = 2.8;
 const ASIDE: f64 = 0.05;
 const AHEAD: f64 = 0.15;
 
-struct Row {
+pub(super) struct Row {
     what: Speaker,
     /// For somebody in front of the speakers: -1 left of the column, 1 right of
     /// it, 0 on its face.
@@ -26,7 +26,7 @@ struct Row {
     /// As in `Fit`.
     at: &'static [f64],
 }
-fn row(line: &str, stop: &str) -> Option<Row> {
+pub(super) fn row(line: &str, stop: &str) -> Option<Row> {
     use Speaker::*;
     const PAIR: &[f64] = &[-1., 1.];
     let some = |what: Speaker, sides: &'static [f64], way: f64, at: &'static [f64]| Some(Row { what, sides, way, at });
@@ -75,8 +75,9 @@ pub(super) fn speakers(columns: &Columns<'_>) {
     for i in columns.pick(row.at, &[]) {
         let at = &columns.list[i];
         placed("speaker", at.d, at.x);
-        let yaw = b.frame(at.d).yaw + if row.way * c.dir > 0. { js::PI } else { 0. };
+        let yaw = b.frame(at.d).yaw + if row.way * columns.way() > 0. { js::PI } else { 0. };
         let foot = b.coord(at.d, at.x, at.floor);
+        overhead::held(b, "speaker", at.d, at.x, b.coord(at.d, at.x, at.floor + HIGH));
         add_detail(b, b.coord(at.d, at.x, at.floor + HIGH), "Platform speaker", |b, lod| {
             let f = Frame::new(b, foot, yaw);
             for &side in row.sides {

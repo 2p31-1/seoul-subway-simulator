@@ -112,7 +112,8 @@ pub static SINGIL: Look = Look {
 /// with grey ones among them (2535). The lamps of the station colour the photograph,
 /// so the paint is an estimate.
 static SUNGKYUNKWAN: Look = Look {
-    foot: -1.4,
+    // The slope of the bank lies 2.3 m below the rail there.
+    foot: -3.,
     bands: Cow::Borrowed(&[
         (0., 0xb9b6ac, Cast),
         (1.1, 0xd8d2c0, Slots),
@@ -185,7 +186,7 @@ pub fn look_of(style: &str) -> Option<&'static Look> {
         "greenPane" => Some(&SINGIL),
         "patchTall" => Some(&SUNGKYUNKWAN),
         "louvreCap" => Some(&NAMYEONG),
-        "skyGlass" => Some(&ONYANG),
+        "blueFold" => Some(&ONYANG),
         "twoTier" => Some(&SINGIL_TIERS),
         "darkRib" => Some(&SINGIL_RIBS),
         _ => None,

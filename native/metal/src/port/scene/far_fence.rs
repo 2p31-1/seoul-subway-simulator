@@ -1,8 +1,11 @@
 //! The green net beside Jeongok, which stands on the land beside the bank instead of
-//! on its shoulder. Photos 28713 and 28714 show it beyond the scrub on the slope.
+//! on its shoulder. Photos 28713 and 28714 show it beyond the scrub on the slope, on the
+//! track side of the street north of the station.
 use super::rail_ground::rail_street;
+use super::wayside::cross_section;
 use crate::course::Course;
 use crate::js;
+use crate::material::WEB_LOOK;
 
 /// The slope of `suburban_bank` under it where the land lies deeper.
 const SLOPE: f64 = -4.4;
@@ -13,6 +16,50 @@ const RISE: f64 = 2.5;
 pub(super) fn level(c: &Course, d: f64, x: f64) -> f64 {
     let land = c.surface_level(d) - c.frame(d).y;
     js::min(RISE, js::max(SLOPE, rail_street(c, d, x, land)))
+}
+
+/// Half a metre before the edge of the lane north of the station, which comes nearer to the
+/// track than the net stands. The middle of the lane is on the map, its width is an estimate.
+const LANE: [[f64; 2]; 14] = [
+    [8224.6, -51100.5],
+    [8227.9, -51093.2],
+    [8231.3, -51085.9],
+    [8234.7, -51078.7],
+    [8238.1, -51071.4],
+    [8241.5, -51064.2],
+    [8244.7, -51056.9],
+    [8248.2, -51049.2],
+    [8251.5, -51041.9],
+    [8254.9, -51034.6],
+    [8259.0, -51027.6],
+    [8263.0, -51020.6],
+    [8266.8, -51013.9],
+    [8270.9, -51006.9],
+];
+struct Lane(Vec<[f64; 2]>);
+fn lane(c: &Course) -> Lane {
+    let near = c.stations.iter().find(|s| s.stop.code == "100-2").filter(|_| !WEB_LOOK && c.line.code.starts_with("K1"));
+    let Some(mut near) = near.map(|s| s.d) else { return Lane(vec![]) };
+    let mut pins = vec![];
+    for [x, z] in LANE.iter().rev() {
+        let (d, x) = cross_section(c, *x, *z, near);
+        near = d;
+        pins.push([d, x]);
+    }
+    pins.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    Lane(pins)
+}
+/// The place of the net, which would stand at `x`, where the lane leaves it no room.
+pub(super) fn before_lane(c: &Course, d: f64, x: f64) -> f64 {
+    let pins = &c.memo.peek(|| lane(c)).0;
+    let (Some(first), Some(last)) = (pins.first(), pins.last()) else { return x };
+    if d < first[0] || d > last[0] || x * first[1] < 0. {
+        return x;
+    }
+    let i = pins.partition_point(|p| p[0] < d).clamp(1, pins.len() - 1);
+    let ([a, p], [z, q]) = (pins[i - 1], pins[i]);
+    let edge = p + (q - p) * (d - a) / (z - a);
+    if js::abs(x) > js::abs(edge) { edge } else { x }
 }
 
 #[cfg(test)]

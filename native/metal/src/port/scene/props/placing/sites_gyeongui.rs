@@ -59,7 +59,7 @@ pub(super) static DOORS: &[Door] = &[
     // (#34364).
     Door { station: "아신", at: [41107.09, 5813.49], yaw: 2.8369, spots: &[(Rack(3), 46.8, -16.8, Look::Out)] },
     // Exit 2. Cycles at the kerb, before the pole with the name (#38009).
-    Door { station: "도심", at: [21644.9, -1489.12], yaw: 2.8075, spots: &[(Metro(Extra::Cycles(5)), -16., 3.6, Look::Out)] },
+    Door { station: "도심", at: [21644.9, -1489.12], yaw: 2.8075, spots: &[(Metro(Extra::Cycles(5)), -16., 3.3, Look::Out)] },
     // Exit 1. A parasol before the crossing (#37011).
     Door { station: "덕소", at: [20426.96, -2356.61], yaw: -0.6185, spots: &[(Metro(Extra::Rainbow), 12.6, 4.5, Look::Out)] },
     // Exit 1. The box right of the door (#27031, #19736), the roof along the

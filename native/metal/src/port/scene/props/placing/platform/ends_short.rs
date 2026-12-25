@@ -76,6 +76,8 @@ mod tests {
         for (line, dir) in [("K4", 1.0_f64), ("K4", -1.0_f64), ("Kd", 1.0_f64), ("Kd", -1.0_f64)] {
             let c = courses(&db, line, dir).pop().unwrap();
             let st = c.stations.iter().find(|s| s.stop.name == "한대앞").unwrap();
+            // The list goes on from one station to the next until it is cleared.
+            PLACED.with_borrow_mut(Vec::clear);
             drop(drawn());
             drop(Station::new(&c, &kit, st, &net));
             let model = drawn().expect("no platforms");

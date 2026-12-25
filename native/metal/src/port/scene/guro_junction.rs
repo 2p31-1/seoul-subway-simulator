@@ -9,6 +9,7 @@ use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{Batch, PI, random};
 use crate::scene::guro_links::{LAP, TIE, exposed, guro_links, lead_level, link_nodes};
 use crate::scene::guro_yard::{guro_layout, guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
+use crate::scene::season::turf;
 use crate::scene::turnout::rail_centre;
 use crate::scene::verge::grass_tuft;
 use crate::scene::way::gap_at;
@@ -965,7 +966,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                         let ([x, h, _], [v, k, what]) = (p[0], p[1]);
                         let (key, color) = match what {
                             0. => (stone, 0xafa797),
-                            1. => (Mat::STONE, 0x97b085),
+                            1. => (turf(b, Mat::STONE), 0x97b085),
                             _ => (Mat::CEMENT, 0xb7b6b0),
                         };
                         face(key, [put(0., x, h), put(0., v, k), put(1., v, k), put(1., x, h)], color);

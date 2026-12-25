@@ -15,6 +15,7 @@
 //!   from the station. Its far end is an estimate.
 use super::far_fence::level;
 use super::geometry::Batch;
+use super::rail_ground::rail_street;
 use super::verge::{Barrier, Place, barrier};
 use super::wayside::cross_section;
 use crate::course::Course;
@@ -76,6 +77,9 @@ const ROWS: [Row; 5] = [
 ];
 /// Reach of the plinth below the rail.
 const DEEP: f64 = 1.58;
+/// The plinth goes this far into land that lies lower, and no deeper than this below the rail.
+const INTO: f64 = 0.4;
+const LOWEST: f64 = 12.;
 /// Foot of the wires of the net below its level.
 const WIRES: f64 = 0.42;
 
@@ -112,6 +116,12 @@ fn walls(c: &Course) -> &[Wall] {
     &c.memo.peek(|| Walls(ROWS.iter().filter(|row| *c.line.code == *row.line).filter_map(find).collect())).0
 }
 
+/// Reach of the plinth of a wall between `a` and `z`, down to the lowest land under it.
+fn reach(c: &Course, wall: &Wall, a: f64, z: f64) -> f64 {
+    let low = |d: f64| rail_street(c, d, wall.x(d), -DEEP + INTO);
+    js::min(LOWEST, js::max(DEEP, INTO - js::min_of(js::through(a, z, 8.).chain([z]).map(low))))
+}
+
 pub fn far_walls(b: &Batch, a: f64, z: f64) {
     if !WEB_LOOK {
         build(b, a, z);
@@ -129,8 +139,26 @@ fn build(b: &Batch, a: f64, z: f64) {
         // The net stands on the land, the others at the level of the rails.
         let net = wall.style == "farFence";
         let lift = |d: f64| if net { level(&b.course, d, wall.x(d)) + WIRES } else { 0. };
-        barrier(b, &run, side, &x, Some(Place { x: &x, lift: &lift, deep: DEEP, free: [false; 2] }));
+        let deep = if net { DEEP } else { reach(&b.course, wall, run.a, run.z) };
+        barrier(b, &run, side, &x, Some(Place { x: &x, lift: &lift, deep, free: [false; 2] }));
     }
+}
+
+/// The walls at `d`: to the right of the course, and their lowest and highest point above the rail.
+#[cfg(test)]
+pub(super) fn feet(c: &Course, d: f64) -> Vec<(f64, [f64; 2])> {
+    let here = walls(c).iter().filter(|w| (w.ends()[0]..=w.ends()[1]).contains(&d));
+    here.map(|w| {
+        let x = w.x(d);
+        let top = crate::seoul::noise::SECTIONS.iter().find(|s| s.0 == w.style).unwrap().1.top;
+        if w.style == "farFence" {
+            let y = level(c, d, x) + WIRES;
+            return (x, [y - DEEP, y + top]);
+        }
+        let [first, last] = w.ends();
+        (x, [-reach(c, w, js::max(first, d - 4.), js::min(last, d + 4.)), top])
+    })
+    .collect()
 }
 
 #[cfg(test)]
@@ -250,6 +278,49 @@ mod tests {
                 println!("{dir} {depth}: wires {:.2} to {:.2}, foot {deep:.2}", wires[0], wires[1]);
                 if wires[0].abs() > 0.15_f64 || (wires[1] - 2.02_f64).abs() > 0.15_f64 || deep > -0.5_f64 {
                     wrong.push(format!("{dir} {depth}: {wires:.2?} {deep:.2}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The walls at the level of the rails go down to the land beside a high bank.
+    #[test]
+    fn walls_on_the_level_of_the_rails_reach_the_land() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let mut wrong: Vec<String> = vec![];
+        for (line, dir) in [("Kf", 1.0_f64), ("Kf", -1.0_f64), ("K1G", 1.0_f64), ("K1G", -1.0_f64)] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+            let (plan, tracks) = make_departure(&data, line, start, dir, None, None, false);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for wall in walls(&c).iter().filter(|w| w.style != "farFence") {
+                let [first, last] = wall.ends();
+                let mid: f64 = (first + last) / 2.0_f64;
+                for depth in [-7.0_f64, -1.0_f64] {
+                    let land: f64 = c.frame(mid).y + depth;
+                    let ground = VergeLand {
+                        roof_at: None,
+                        street: None,
+                        yard: None,
+                        ground: Some(Box::new(move |_, _| land)),
+                        planting_clear: Box::new(|_, _, _| true),
+                        rail_pier_clear: None,
+                        water: None,
+                        joins: None,
+                    };
+                    set_verge_land(&c, ground);
+                    let b = Batch::new(&c, &kit, "");
+                    build(&b, mid - 3.0_f64, mid + 3.0_f64);
+                    let mut deep: f64 = f64::INFINITY;
+                    for draw in b.finish().draws.iter().filter(|r| r.instances.is_empty()) {
+                        let Shape::Standard(g) = &draw.shape else { continue };
+                        deep = g.vertices.iter().map(|v| f64::from(v.position[1]) - land).fold(deep, f64::min);
+                    }
+                    println!("{line} {dir} {} {depth}: foot {deep:.2} from the land", wall.style);
+                    if !(-1.5_f64..0.0_f64).contains(&deep) {
+                        wrong.push(format!("{line} {dir} {} {depth}: {deep:.2}", wall.style));
+                    }
                 }
             }
         }
