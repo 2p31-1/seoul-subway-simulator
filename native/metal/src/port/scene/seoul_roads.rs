@@ -588,9 +588,26 @@ impl Builder<'_> {
             }
             mark(&MARKING, at((lo + hi) * 0.5, q, y), rot, v3(w, 1., (hi - lo) * stretch), color);
         };
+        // 길가의 기둥, 난간, 가로등은 열차의 자리에 서지 않는다. 레일보다 한참 낮은 고가 밑의 길과, 지붕보다
+        // 높은 길은 여기에 들지 않는다. `ROOF`는 `Clearance`의 지붕에서 레일까지이고, `height`는 세우는 것의 높이다.
+        let on_rails = |p: Vector3, size: f64, height: f64| {
+            const ROOF: f64 = 6.7;
+            let roof = floor(p.x, p.z, size, size, 0.);
+            p.y < roof && p.y + height > roof - ROOF
+        };
+        let span = length + width + 8.;
+        let by_rails = floor(cx, cz, span, span, 0.) > f64::NEG_INFINITY;
+        // 옆자리 `q`가 선로 위에 놓이는 구간. 건널목에서는 연석과 분리대를 끊는다.
+        let tracks = |q: f64| -> Vec<[f64; 2]> {
+            match by_rails && !bridge {
+                true => gaps(0., length, |t| !on_rails(at(t, q, 0.13), 0.4, 1.3)).into_iter().map(|(lo, hi)| [lo - 0.3, hi + 0.3]).collect(),
+                false => vec![],
+            }
+        };
         // 옆자리 `q`에서 차선을 그을 수 있는 구간.
         let runs = |q: f64| {
             let mut cuts = bare.clone();
+            cuts.extend(tracks(q));
             cuts.extend(way.into_iter().flat_map(|i| meets.merged(i, q)));
             rest(0., length, &mut cuts)
         };
@@ -641,22 +658,6 @@ impl Builder<'_> {
             }
         }
         let seed = random(x * 15471. + z * 671.);
-        // 길가의 기둥, 난간, 가로등은 열차의 자리에 서지 않는다. 레일보다 한참 낮은 고가 밑의 길과, 지붕보다
-        // 높은 길은 여기에 들지 않는다. `ROOF`는 `Clearance`의 지붕에서 레일까지이고, `height`는 세우는 것의 높이다.
-        let on_rails = |p: Vector3, size: f64, height: f64| {
-            const ROOF: f64 = 6.7;
-            let roof = floor(p.x, p.z, size, size, 0.);
-            p.y < roof && p.y + height > roof - ROOF
-        };
-        let span = length + width + 8.;
-        let by_rails = floor(cx, cz, span, span, 0.) > f64::NEG_INFINITY;
-        // 옆자리 `q`가 선로 위에 놓이는 구간. 건널목에서는 연석과 분리대를 끊는다.
-        let tracks = |q: f64| -> Vec<[f64; 2]> {
-            match by_rails && !bridge {
-                true => gaps(0., length, |t| !on_rails(at(t, q, 0.13), 0.4, 1.3)).into_iter().map(|(lo, hi)| [lo - 0.3, hi + 0.3]).collect(),
-                false => vec![],
-            }
-        };
         // 보도 옆 비탈의 끝이 닿는 땅에 열차가 다니는지.
         let rails_below = |x: f64, z: f64| on_rails(v3(x, land.ground(x, z), z), 0., 1.3);
         let clear = |p: Vector3, gap: f64| {
@@ -700,6 +701,7 @@ impl Builder<'_> {
             let line = edge - sign * 0.32;
             let mut cuts = gone(width * 0.5 - 0.4, width * 0.5 - 0.24);
             cuts.extend(walks.iter().map(|t| nose(*t)));
+            cuts.extend(tracks(line));
             for [lo, hi] in rest(0., length, &mut cuts) {
                 paint_in(line, 0.027, 0.133, if bridge || freeway { WHITE } else { YELLOW }, lo, hi);
             }
@@ -707,7 +709,8 @@ impl Builder<'_> {
                 let mut cuts = gone(width * 0.5 - 0.1, width * 0.5 + 0.1);
                 cuts.extend(&inside);
                 cuts.extend(tracks(edge));
-                for [lo, hi] in rest(0., length, &mut cuts) {
+                let least = if by_rails { 4. } else { 0. };
+                for [lo, hi] in rest(0., length, &mut cuts).into_iter().filter(|run| run[1] - run[0] > least) {
                     strip(edge, 0.136, 0.365, 0.34, 0x98988e, lo, hi);
                     if width >= 11. {
                         strip(edge, 0.51, 0.125, 0.24, 0x656e72, lo, hi);

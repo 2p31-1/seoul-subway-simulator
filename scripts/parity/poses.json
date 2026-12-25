@@ -4021,6 +4021,7 @@
 {"id": "rail-munsan-cab", "route": "KcN", "dir": -1, "station": "운천", "offset": 2840, "view": "front", "time": "12:00", "tags": ["roads", "rail"], "note": "문산 통일로 건널목"},
 {"id": "rail-munsan-air", "route": "KcN", "dir": -1, "station": "운천", "offset": 2960, "view": "drone", "yaw": 35, "orbit": {"radius": 70, "height": 35}, "time": "12:00", "tags": ["roads", "rail"], "note": "문산 통일로 건널목의 위"},
 {"id": "rail-wollong-air", "route": "Kc", "dir": 1, "station": "월롱", "offset": 0, "view": "free", "world": [-16655, 60, -24720, -16683, 16, -24665], "fov": 55, "tags": ["roads", "rail"], "note": "월롱 통일로 건널목의 위"},
+{"id": "rail-wollong-cab", "route": "Kc", "dir": -1, "station": "월롱", "offset": 0, "view": "free", "world": [-16655, 27, -24720, -16683, 17, -24665], "fov": 60, "tags": ["roads", "rail"], "note": "월롱 통일로 건널목을 낮게. 전주가 차도에 서는지"},
 {"id": "rail-wanggil", "route": "Kb", "dir": 1, "station": "왕길", "offset": 580, "view": "front", "time": "12:00", "tags": ["roads", "rail"], "note": "선로와 맞닿은 보도"},
 {"id": "rail-unyeon", "route": "Kb", "dir": -1, "station": "운연", "offset": 895, "view": "front", "time": "12:00", "tags": ["roads", "rail"], "note": "선로와 맞닿은 보도와 가로등"},
 {"id": "exit-jichuk2", "route": "K3", "dir": 1, "station": "지축", "view": "free", "world": [-5682, 26.5, -9126, -5668, 24.2, -9128.3], "fov": 60, "tags": ["roads", "rail"], "note": "지축 2번 출구 앞의 기둥"},
