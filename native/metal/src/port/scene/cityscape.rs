@@ -179,6 +179,7 @@ impl City {
         if let Some(plot) = self.town.plot(k) {
             town::draw(&mut b, &plot, land, floor, mode, self.park);
         }
+        super::stations::plaza::plaza(&b.batch, land, floor, k, self.park);
         subway_entrances(&b.batch, land, k);
         street_lifts(&b.batch, land, k);
         line78_landmarks(&b.batch, land, k, mode);

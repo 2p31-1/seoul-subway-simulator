@@ -232,6 +232,13 @@ pub struct Fit {
     pub guide: bool,
     /// Tint of the pads at the doors, for worn orange ones.
     pub pad: u32,
+    /// Red studs before the doors in the yellow line of the Suin-Bundang Line.
+    pub red: bool,
+    /// The triangles lie on the stone behind the studs.
+    pub behind: bool,
+    /// From the middle of a door of Korail to the outer triangles and to the end
+    /// of the studs. Tiles are 0.30 m.
+    pub wings: [f64; 2],
     /// Every second wall panel in another stone.
     pub second: Option<u32>,
     pub stripe: Option<Stripe>,
@@ -358,6 +365,9 @@ pub const FIT: Fit = Fit {
     pads: false,
     guide: false,
     pad: 0xfff0dc,
+    red: false,
+    behind: false,
+    wings: [0.6, 0.9],
     second: None,
     stripe: None,
     core: None,
@@ -888,6 +898,118 @@ impl Room<'_> {
     fn guides(&self) -> Mat {
         if self.gold_line || self.arex_line { Mat::OCHRE_RIBS } else { Mat::RIBS }
     }
+    /// Lines of Korail with one row of studs before the doors.
+    fn korail(&self) -> bool {
+        matches!(&*self.b.course.line.code, "Kd" | "Kh")
+    }
+    /// Golden studs at each door, joined by one guide line along the platform.
+    fn door_pads(&self, edge: f64, s: f64) {
+        let &Self { b, st, fit, a, z, f, ref cars, gold_line, arex_line, .. } = self;
+        let at = |u: f64| edge + s * u;
+        for car in cars {
+            for off in &b.course.line.train.doors {
+                let d = car - off;
+                if gold_line {
+                    door_marks(b, d, &at, f);
+                    continue;
+                }
+                let pad = tint(fit.pad, 0.9);
+                if arex_line {
+                    door_studs(b, d, &at, f, st.stop.code == "A042", pad);
+                } else {
+                    b.sweep(self.studs(), d - 0.98, d + 0.98, &[P(at(0.44), f + 0.014), P(at(1.02), f + 0.014)], pad, 0.29, 2.);
+                }
+                for o in if arex_line { &[][..] } else { &[-1., 0., 1.] } {
+                    let q = d + o * 0.8;
+                    b.sweep_with(
+                        Mat::PAINT,
+                        q - 0.13,
+                        q + 0.13,
+                        &[P(0., f + 0.018), P(-s * 0.2, f + 0.018)],
+                        0x26272a,
+                        1.,
+                        0.13,
+                        Sweep {
+                            shift: Some(&|_| at(1.02)),
+                            stretch: Some(&|t| js::max(0., 1. - js::abs(t - q) / 0.13)),
+                            ..Default::default()
+                        },
+                    );
+                }
+                if fit.feet {
+                    // Discs 0.36 m across, the pair of soles towards the doors.
+                    for (o, u) in [-1.62, -1.18, 1.18, 1.62].into_iter().flat_map(|o| [1.35, 1.95].map(|u| (o, u))) {
+                        b.pole(Mat::PAINT, d + o, at(u), f + 0.008, 0.18, 0.006, 0xf2cf1c);
+                        for k in [-0.055, 0.055] {
+                            b.box_(Mat::PAINT, d + o + k, at(u - 0.03), f + 0.013, 0.11, 0.004, 0.066, 0x2a2822);
+                            b.box_(Mat::PAINT, d + o + k, at(u + 0.075), f + 0.013, 0.06, 0.004, 0.052, 0x2a2822);
+                        }
+                    }
+                }
+                if fit.pads {
+                    continue;
+                }
+                let near = at(if arex_line { 0.93 } else { 1.04 });
+                b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(near, f + 0.014), P(at(1.46), f + 0.014)], tint(0xfff0dc, 0.9), 0.29, 3.2);
+            }
+        }
+        if !fit.pads {
+            b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
+        }
+    }
+    /// Six studded slabs (seven at Gosaek and Omokcheon) in one row before each door, with three triangles: the
+    /// middle one points away from the train, the outer two at it (Gaepo-dong,
+    /// Jeongja, Bojeong, Maegyo and twenty more). The distance from the edge is
+    /// that of the stations on the surface, an estimate.
+    fn korail_row(&self, edge: f64, s: f64) {
+        const NEAR: f64 = 0.45;
+        const FAR: f64 = 0.754;
+        let &Self { b, st, fit, a, z, f, .. } = self;
+        let c = &b.course;
+        let at = |u: f64| edge + s * u;
+        let pad = tint(fit.pad, 0.9);
+        let [wing, half] = fit.wings;
+        if &*st.stop.code == "K409" {
+            // Pangyo has a ribbed line of its own farther in.
+            b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
+        } else if !fit.pads {
+            b.sweep(self.studs(), a + 1.2, z - 1.2, &[P(at(NEAR), f + 0.011), P(at(FAR), f + 0.011)], pad, 0.3, 3.2);
+        }
+        // Doors of the road on the other side stand apart from ours on a bend.
+        let far = edge > gap_at(c, st.d) / 2.;
+        let train = &c.line.train;
+        let back = if fit.behind { FAR - NEAR } else { 0. };
+        for i in js::range(0., train.count) {
+            let centre = if far { c.car_beside(st.d, i) } else { c.car(st.d, i) };
+            for off in &train.doors {
+                let d = if far { c.shift_beside(centre, -off) } else { c.shift(centre, -off) };
+                let row = [P(at(NEAR), f + 0.014), P(at(FAR), f + 0.014)];
+                if fit.red {
+                    b.sweep(mat("door-studs"), d - half, d + half, &row, 0xb9626b, 0.304, 2.);
+                } else {
+                    b.sweep(self.studs(), d - half, d + half, &row, pad, 0.3, 2.);
+                }
+                for o in [-1., 0., 1.] {
+                    let q = d + o * wing;
+                    let (base, tip) = if o == 0. { (NEAR, 0.21) } else { (FAR, -0.21) };
+                    b.sweep_with(
+                        Mat::PAINT,
+                        q - 0.13,
+                        q + 0.13,
+                        &[P(0., f + 0.018), P(s * tip, f + 0.018)],
+                        0x26272a,
+                        1.,
+                        0.13,
+                        Sweep {
+                            shift: Some(&|_| at(base + back)),
+                            stretch: Some(&|t| js::max(0., 1. - js::abs(t - q) / 0.13)),
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+        }
+    }
     fn door_side(&self, edge: f64, s: f64) {
         let &Self { b, st, fit, a, z, f, y, roof, ref cars, gold_line, arex_line, .. } = self;
         let at = |u: f64| edge + s * u;
@@ -954,56 +1076,10 @@ impl Room<'_> {
         if fit.glow_door {
             b.sweep(Mat::STRIP, a, z, &[P(at(lip), roof - 0.012), P(at(lip + 0.26), roof - 0.012)], 0xf6f8f6, 1., 3.2);
         }
-        // Golden studs at each door, joined by one guide line along the platform.
-        for car in cars {
-            for off in &b.course.line.train.doors {
-                let d = car - off;
-                if gold_line {
-                    door_marks(b, d, &at, f);
-                    continue;
-                }
-                let pad = tint(fit.pad, 0.9);
-                if arex_line {
-                    door_studs(b, d, &at, f, st.stop.code == "A042", pad);
-                } else {
-                    b.sweep(self.studs(), d - 0.98, d + 0.98, &[P(at(0.44), f + 0.014), P(at(1.02), f + 0.014)], pad, 0.29, 2.);
-                }
-                for o in if arex_line { &[][..] } else { &[-1., 0., 1.] } {
-                    let q = d + o * 0.8;
-                    b.sweep_with(
-                        Mat::PAINT,
-                        q - 0.13,
-                        q + 0.13,
-                        &[P(0., f + 0.018), P(-s * 0.2, f + 0.018)],
-                        0x26272a,
-                        1.,
-                        0.13,
-                        Sweep {
-                            shift: Some(&|_| at(1.02)),
-                            stretch: Some(&|t| js::max(0., 1. - js::abs(t - q) / 0.13)),
-                            ..Default::default()
-                        },
-                    );
-                }
-                if fit.feet {
-                    // Discs 0.36 m across, the pair of soles towards the doors.
-                    for (o, u) in [-1.62, -1.18, 1.18, 1.62].into_iter().flat_map(|o| [1.35, 1.95].map(|u| (o, u))) {
-                        b.pole(Mat::PAINT, d + o, at(u), f + 0.008, 0.18, 0.006, 0xf2cf1c);
-                        for k in [-0.055, 0.055] {
-                            b.box_(Mat::PAINT, d + o + k, at(u - 0.03), f + 0.013, 0.11, 0.004, 0.066, 0x2a2822);
-                            b.box_(Mat::PAINT, d + o + k, at(u + 0.075), f + 0.013, 0.06, 0.004, 0.052, 0x2a2822);
-                        }
-                    }
-                }
-                if fit.pads {
-                    continue;
-                }
-                let near = at(if arex_line { 0.93 } else { 1.04 });
-                b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(near, f + 0.014), P(at(1.46), f + 0.014)], tint(0xfff0dc, 0.9), 0.29, 3.2);
-            }
-        }
-        if !fit.pads {
-            b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
+        if self.korail() {
+            self.korail_row(edge, s);
+        } else {
+            self.door_pads(edge, s);
         }
         for &(u, kind, pitch) in fit.lights {
             if kind == Lamp::Spot && u > 0. && u < 1.7 {
@@ -2122,7 +2198,8 @@ impl Room<'_> {
             return;
         }
         let yellow = tint(0xfff0dc, 0.9);
-        let from = at(if fit.pads { 1.04 } else { 1.76 });
+        let row = self.korail() && &*self.st.stop.code != "K409";
+        let from = at(if row { 0.77 } else if fit.pads { 1.04 } else { 1.76 });
         b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(from, f + 0.013), P(at(lane + 0.15), f + 0.013)], yellow, 0.29, 3.2);
         let turn = d + e * 0.15;
         let ribs = [P(at(lane - 0.15), f + 0.013), P(at(lane + 0.15), f + 0.013)];
