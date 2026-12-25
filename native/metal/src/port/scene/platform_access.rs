@@ -1,7 +1,7 @@
 //! src/scene/platform-access.ts
 use super::geometry::{Batch, BoxCall, P};
 use super::open_station::Apron;
-use super::stations::everline::side_belt;
+use super::stations::everline::{side_belt, twin_well};
 use super::stations::ground_houses::{GROUND_WAY, TERMINAL_RUN, ground_gate, terminal_gate};
 use super::way::{gap_at, siding_at};
 use crate::seoul::trunk::Home;
@@ -219,6 +219,9 @@ pub struct Stairwell {
 pub fn stairwell(c: &Course, st: &Platform) -> Stairwell {
     if let Some(belt) = side_belt(c, st) {
         return belt.opening();
+    }
+    if let Some(half) = twin_well(c, st) {
+        return Stairwell { inner: half, outer: half };
     }
     let wide = c.line.code == "Ka" && st.stop.code == "I110";
     Stairwell { inner: STAIR_HALF, outer: if wide { 1.6 } else { STAIR_HALF } }

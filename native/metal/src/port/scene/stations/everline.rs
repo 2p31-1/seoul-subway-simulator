@@ -13,7 +13,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::everline_hue;
 use crate::scene::open_station::{Apron, lay_deck, stairs};
-use crate::scene::platform_access::{STAIR_HALF, Stairwell, UNDERPASS_DROP, underpass_steps};
+use crate::scene::platform_access::{STAIR_HALF, Stairwell, UNDERPASS_DROP, underpass_steps, underpass_steps_facing};
 use crate::scene::platform_details::platform_details;
 use crate::scene::rail_ground::{rail_foot, rail_pier_site};
 use crate::scene::signs::Signs;
@@ -66,6 +66,17 @@ impl SideBelt {
         let inner = js::min(self.stairs - STAIR_HALF, self.moving - belt);
         Stairwell { inner: -inner, outer: js::max(self.stairs + STAIR_HALF, self.moving + belt) }
     }
+}
+/// Half the width of the stairs at Giheung. They are narrower than elsewhere, so that about 1.7 m
+/// stays free on either side of the opening.
+const TWIN_STEPS: f64 = 0.65;
+/// Half the width of the opening there: the stairs and two belts of 1.2 m.
+const TWIN_HALF: f64 = TWIN_STEPS + 1.2;
+/// Giheung has two escalators side by side in the middle of the island (50300 to 50307, 31346, 42244).
+/// The stairs climb somewhere else there (31346, 24397). The island of 40 m has no room for a second
+/// opening beside the lift, so here they stay next to the belts. That and the widths are estimates.
+pub fn twin_well(c: &Course, st: &Platform) -> Option<f64> {
+    (!WEB_LOOK && c.line.code == "Kk" && st.stop.code == "Y110").then_some(TWIN_HALF)
 }
 /// The indicator above the track nearest to a wall.
 fn led(b: &Batch, st: &Platform, labels: &Signs, x: f64) -> Mat {
@@ -408,7 +419,11 @@ fn terminus(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64) {
     for x in [0., gap] {
         wall(open, x - 2.05, x + 2.05, 6.3, 0x938a74);
     }
-    opening(b, st, mid, f, labels, |_| top(mid), 0.);
+    if twin_well(c, st).is_some() {
+        twin_opening(b, st, mid, f, labels, top(mid));
+    } else {
+        opening(b, st, mid, f, labels, |_| top(mid), 0.);
+    }
     lift(b, st.d - dir * 13.2, mid, f);
     // Black posts with two curved arms carry the lamps along the island.
     for off in [-10.4, 10.4, 15.6] {
@@ -675,26 +690,51 @@ fn opening(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, top: impl F
     underpass_steps(b, d, x, f);
     let more = if moving != 0. { js::abs(moving) - 0.48 } else { 0. };
     if moving != 0. {
-        descending(b, d - 7., x + moving, f, js::sign(moving));
+        descending(b, d - 7., x + moving, f, js::sign(moving), 1.);
     }
     b.box_(Mat::BUMPS, d - 7.32, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
     // Green glass balustrade with a steel top rail around the stairwell.
     for s in [-1., 1.] {
         // The guard rail runs round the outside of the escalator.
-        let q = x + s * 1.13 + if s == js::sign(moving) { s * more } else { 0. };
-        b.box_(Mat::GRANITE, d, q, f + 0.05, 0.13, 0.1, 14., 0xb6b7b6);
-        b.box_(Mat::GLASS, d, q, f + 0.6, 0.02, 0.86, 13.9, 0x5fa79b);
-        b.pipe(Mat::STEEL, d - 7., d + 7., q, f + 1.12, 0.03, RAIL);
-        for i in (0..=8).map(f64::from) {
-            b.box_(Mat::STEEL, d - 7. + i * 1.75, q, f + 0.58, 0.05, 1.08, 0.05, RAIL);
-        }
+        balustrade(b, d, x + s * 1.13 + if s == js::sign(moving) { s * more } else { 0. }, f);
     }
     let back = x + js::sign(moving) * more / 2.;
     b.box_(Mat::GLASS, d + 7., back, f + 0.6, 2.2 + more, 0.86, 0.02, 0x5fa79b);
     b.box_(Mat::STEEL, d + 7., back, f + 1.12, 2.26 + more, 0.06, 0.06, RAIL);
+    exit_board(b, d - 7.5, x, f, labels, top(d - 7.5));
+}
+/// The glass along one side of a stairwell.
+fn balustrade(b: &Batch, d: f64, q: f64, f: f64) {
+    b.box_(Mat::GRANITE, d, q, f + 0.05, 0.13, 0.1, 14., 0xb6b7b6);
+    b.box_(Mat::GLASS, d, q, f + 0.6, 0.02, 0.86, 13.9, 0x5fa79b);
+    b.pipe(Mat::STEEL, d - 7., d + 7., q, f + 1.12, 0.03, RAIL);
+    for i in (0..=8).map(f64::from) {
+        b.box_(Mat::STEEL, d - 7. + i * 1.75, q, f + 0.58, 0.05, 1.08, 0.05, RAIL);
+    }
+}
+/// The opening at Giheung. One comes up facing Everland (50306 to 50309), so its heads are at that end
+/// and the railing closes the other, behind a lamp post (42244). Which side the stairs are on is an estimate.
+fn twin_opening(b: &Batch, st: &Platform, mid: f64, f: f64, labels: &Signs, roof: f64) {
+    let (d, dir) = (st.d, b.course.dir);
+    let (head, back) = (d + dir * 7., d - dir * 7.);
+    let across = |inset: f64| mid + dir * (TWIN_HALF - inset);
+    let steps = mid - dir * (TWIN_HALF - TWIN_STEPS);
+    underpass_steps_facing(b, d, steps, f, -dir, TWIN_STEPS);
+    b.box_(Mat::BUMPS, head + dir * 0.32, steps, f + 0.013, 2. * TWIN_STEPS, 0.025, 0.4, WHITE);
+    // Nothing stands between the belts, and the stairs have a cheek of their own.
+    descending(b, head, across(1.8), f, 0., -dir);
+    descending(b, head, across(0.6), f, dir, -dir);
+    b.box_(Mat::RUBBER, d, across(1.2), f - 6.17, 2.4, 0.039, 14.02, 0x202423);
+    for s in [-1., 1.] {
+        balustrade(b, d, mid + s * (TWIN_HALF + 0.05), f);
+    }
+    b.box_(Mat::GLASS, back, mid, f + 0.6, 2. * TWIN_HALF + 0.04, 0.86, 0.02, 0x5fa79b);
+    b.box_(Mat::STEEL, back, mid, f + 1.12, 2. * TWIN_HALF + 0.1, 0.06, 0.06, RAIL);
+    exit_board(b, head + dir * 0.5, mid, f, labels, roof);
+}
+/// The way out, hung from the roof over the head of the stairs.
+fn exit_board(b: &Batch, at: f64, x: f64, f: f64, labels: &Signs, roof: f64) {
     let h = f + 2.95;
-    let at = d - 7.5;
-    let roof = top(at);
     b.box_(Mat::RUBBER, at, x, h, 2.35, 0.5, 0.14, 0x222b30);
     b.face(labels.exit, at - 0.075, x, h, 2.28, 0.46, 0., WHITE, 0.);
     b.face(labels.exit, at + 0.075, x, h, 2.28, 0.46, PI, WHITE, 0.);
@@ -984,25 +1024,28 @@ fn escalator(b: &Batch, foot: f64, x: f64, f: f64) {
 }
 
 // Down to the same landing as underpass_steps. The well has its own cheek
-// away from the stairs, a dark floor and an end wall.
-fn descending(b: &Batch, from: f64, x: f64, f: f64, s: f64) {
+// away from the stairs, a dark floor and an end wall. `s` is the side of that
+// cheek, 0 for none, and `way` leads down along the line.
+fn descending(b: &Batch, from: f64, x: f64, f: f64, s: f64, way: f64) {
     let low = f - UNDERPASS_DROP;
-    let foot = from + 1.05;
+    let foot = from + way * 1.05;
     let run = UNDERPASS_DROP / js::tan(PI / 6.);
     let n = js::round(UNDERPASS_DROP / 0.2);
-    let end = foot + run;
-    b.box_(Mat::STEEL, from + 0.5, x, f + 0.012, 0.9, 0.024, 1.06, 0x8f9394);
+    let end = foot + way * run;
+    b.box_(Mat::STEEL, from + way * 0.5, x, f + 0.012, 0.9, 0.024, 1.06, 0x8f9394);
     for i in js::range(0., n) {
         let h = f - UNDERPASS_DROP * (i + 1.) / n;
-        b.box_(Mat::RUBBER, foot + run * (i + 0.5) / n, x, h - 0.16, 0.84, 0.32, run / n + 0.006, 0x3b3e40);
-        b.box_(Mat::PAINT, foot + run * (i + 0.96) / n, x, h + 0.003, 0.84, 0.012, 0.03, 0xd9b23a);
+        b.box_(Mat::RUBBER, foot + way * run * (i + 0.5) / n, x, h - 0.16, 0.84, 0.32, run / n + 0.006, 0x3b3e40);
+        b.box_(Mat::PAINT, foot + way * run * (i + 0.96) / n, x, h + 0.003, 0.84, 0.012, 0.03, 0xd9b23a);
     }
-    b.box_(Mat::RUBBER, (end + from + 14.) / 2., x, low - 0.03, 1.18, 0.06, from + 14. - end, 0x313339);
-    b.box_(Mat::CEMENT, from + 7., x + s * 0.6, f - 3., 0.052, 6., 14., 0xa9adab);
-    b.box_(Mat::CEMENT, from + 13.97, x, f - 3., 1.2, 6., 0.05, 0xa9adab);
+    b.box_(Mat::RUBBER, (end + from + way * 14.) / 2., x, low - 0.03, 1.18, 0.06, js::abs(from + way * 14. - end), 0x313339);
+    if s != 0. {
+        b.box_(Mat::CEMENT, from + way * 7., x + s * 0.6, f - 3., 0.052, 6., 14., 0xa9adab);
+    }
+    b.box_(Mat::CEMENT, from + way * 13.97, x, f - 3., 1.2, 6., 0.05, 0xa9adab);
     for k in [-1., 1.] {
         let q = x + k * 0.5;
-        b.rod(Mat::STEEL, b.coord(foot - 0.3, q, f), b.coord(end, q, low), 0.3, 0xa9adae, 0.1);
+        b.rod(Mat::STEEL, b.coord(foot - way * 0.3, q, f), b.coord(end, q, low), 0.3, 0xa9adae, 0.1);
         b.quad(
             Mat::GLASS,
             b.coord(foot, q, f + 0.2),
@@ -1012,12 +1055,12 @@ fn descending(b: &Batch, from: f64, x: f64, f: f64, s: f64) {
             0x7fa9a4,
             1.,
         );
-        b.rod(Mat::RUBBER, b.coord(foot - 0.1, q, f + 0.96), b.coord(end, q, low + 0.96), 0.045, 0x1c2023, 0.);
-        b.pipe(Mat::RUBBER, from - 0.35, foot - 0.1, q, f + 0.96, 0.045, 0x1c2023);
-        b.box_(Mat::STEEL, from + 0.3, q, f + 0.47, 0.1, 0.92, 1.2, 0xa9adae);
+        b.rod(Mat::RUBBER, b.coord(foot - way * 0.1, q, f + 0.96), b.coord(end, q, low + 0.96), 0.045, 0x1c2023, 0.);
+        b.pipe(Mat::RUBBER, from - way * 0.35, foot - way * 0.1, q, f + 0.96, 0.045, 0x1c2023);
+        b.box_(Mat::STEEL, from + way * 0.3, q, f + 0.47, 0.1, 0.92, 1.2, 0xa9adae);
         // Post with an upright notice at the head of the belt.
-        b.box_(Mat::STEEL, from - 0.75, q, f + 0.55, 0.15, 1.1, 0.1, 0xb9bcba);
-        b.box_(Mat::PAINT, from - 0.803, q, f + 0.62, 0.11, 0.78, 0.012, 0xeceeea);
+        b.box_(Mat::STEEL, from - way * 0.75, q, f + 0.55, 0.15, 1.1, 0.1, 0xb9bcba);
+        b.box_(Mat::PAINT, from - way * 0.803, q, f + 0.62, 0.11, 0.78, 0.012, 0xeceeea);
     }
 }
 

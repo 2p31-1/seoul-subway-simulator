@@ -21,7 +21,7 @@ use super::korean_signs::is_korail;
 use super::materials::tile;
 use super::nine_station::{NINE_CEILING, NINE_FINISH, nine_concourse, nine_station};
 use super::open_station::{noryangjin_aprons, open_station, stair_wells, station_doors, well_centre, well_centres, Apron};
-use super::stations::everline::side_belt;
+use super::stations::everline::{side_belt, twin_well};
 use super::stations::floor_hue::{self, hued};
 use super::stations::sinnae::wheelchair_mark;
 use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
@@ -1563,7 +1563,7 @@ impl Core {
                 && !dangsan
                 && !geumjeong
                 && detail.forest != Some(true)
-                && stairwell(&self.c, st).outer < 1.1
+                && (stairwell(&self.c, st).outer < 1.1 || twin_well(&self.c, st).is_some())
                 && !one_guide(&self.c.line.code, &st.stop.code)
                 && look.is_none()
                 && !(self.outdoor && self.c.line.code.starts_with("K1"))
