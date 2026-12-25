@@ -39,7 +39,9 @@ fn heaps_leave_the_tactile_strip_and_the_road_free() {
             // Lids lie behind the strip and have a test of their own.
             let lids = points(&m).iter().filter(|p| (p.x - start.x) * sign - 6. >= 1.75).count();
             let heap = lids < points(&m).len();
-            assert!(open && i % 6 != 5 || m.draws.is_empty());
+            // Main streets have lids in the pavement too, but no refuse.
+            assert!(open || m.draws.is_empty());
+            assert!(i % 6 != 5 || !heap);
             heaps += usize::from(heap);
             for d in &m.draws {
                 let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
