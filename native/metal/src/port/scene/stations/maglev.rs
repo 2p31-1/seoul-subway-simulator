@@ -6,7 +6,7 @@ use super::maglev_terminal::{maglev_terminal, paradise_arch};
 use crate::course::{Course, Platform};
 use crate::geom::color;
 use crate::js;
-use crate::material::{Mat, Material};
+use crate::material::{Mat, Material, WEB_LOOK};
 use crate::scene::airport_stations::DAYLIGHT;
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, lay_deck};
@@ -59,7 +59,12 @@ fn form(code: &str) -> Option<Form> {
             rim: 0.8,
         },
         "106" => {
-            let half = |t| 12.4 * js::pow(js::max(0.02, 1. - js::pow(js::abs(t) / 31., 4.)), 0.25);
+            let half = |t| {
+                if !WEB_LOOK && t > 0. {
+                    return 12.4;
+                }
+                12.4 * js::pow(js::max(0.02, 1. - js::pow(js::abs(t) / 31., 4.)), 0.25)
+            };
             Form { from: -26., to: 26., half, base: 4.7, rise: 0.35, dome: false, light: 1.15, rim: 0.8 }
         }
         _ => return None,
@@ -233,6 +238,8 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64)) {
                     b.box_(Mat::BASE, d, (u + v) / 2., f - 0.001, js::abs(v - u), 0.012, 0.95, 0x4b4d50);
                 }
             }
+        } else if !WEB_LOOK && st.stop.code == "105" {
+            super::ka_maglev::strips(b, st, a, z, [track, wall, m], k, f);
         } else {
             for (i, d) in js::upto(a + 1.1, z - 0.6, 1.5).enumerate() {
                 let stagger = if i % 2 == 0 { 0. } else { 0.95 };

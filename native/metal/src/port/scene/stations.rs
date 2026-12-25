@@ -108,6 +108,7 @@ pub mod arex;
 pub mod arex_city_sites;
 pub mod ka_survey;
 pub mod ka_airport;
+pub mod ka_maglev;
 pub mod arex_cheongna;
 pub mod arex_geomam;
 pub mod arex_gyeyang;

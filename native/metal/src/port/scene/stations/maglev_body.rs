@@ -8,7 +8,7 @@ use super::maglev_lantern::{Hole, oval_lantern};
 use super::maglev_ramp::maglev_ramp;
 use super::maglev_ring::{BRIDGE, BRIDGE_END, RING_DECK, crossing, gallery, parking_ring};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 
 // The concourse hangs below the platforms on a few broad piers. Both sides
@@ -116,7 +116,9 @@ pub fn maglev_body(s: &Shed, form: &Form) {
         // At Water Park the stair room falls towards Yongyu, to the way in at
         // that end (photo 43241), at the others towards Terminal 1 (44077).
         let l = |t: f64| if code == "105" { from + to - t } else { t };
-        if code == "106" {
+        if super::ka_maglev::wall(s, &x, form, under) {
+            // Drawn there.
+        } else if code == "106" {
             waves(s, &x, from, to, under);
         } else {
             let band = [
@@ -143,7 +145,7 @@ pub fn maglev_body(s: &Shed, form: &Form) {
             }
         }
         // Bright and royal blue panes under the name at Government Complex: photo 44078.
-        if code == "103" {
+        if WEB_LOOK && code == "103" {
             for i in js::range(0., 4.) {
                 for j in js::range(0., 3.) {
                     let color = if (i + j * 2.) % 4. == 1. { 0x2a3da6 } else { 0x5aa5d3 };
@@ -168,13 +170,15 @@ pub fn maglev_body(s: &Shed, form: &Form) {
                 );
             }
         }
+        let [t, y, wide, high] =
+            super::ka_maglev::title(s).unwrap_or([if code == "106" { to - 9. } else { l(r + 7.) }, -1.25, 6.4, 1.28]);
         b.face(
             labels.exterior,
-            along(s, if code == "106" { to - 9. } else { l(r + 7.) }),
-            c + k * (w + 0.14),
-            -1.25,
-            6.4,
-            1.28,
+            along(s, t),
+            c + k * (w + if WEB_LOOK { 0.14 } else { 0.2 }),
+            y,
+            wide,
+            high,
             k * HALF,
             WHITE,
             0.,
@@ -199,6 +203,7 @@ pub fn maglev_body(s: &Shed, form: &Form) {
         end_gallery(s, from, w, under);
     }
     maglev_ground(s, &q, w, from, to);
+    super::ka_maglev::ends(s, form, &q, w, under);
     // White end walls close the concourse under the girders: photo 43805.
     if code != "102" {
         for t in [from, to] {
