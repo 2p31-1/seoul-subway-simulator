@@ -8,8 +8,9 @@ use crate::scene::props::speaker_kr::{BEIGE, BLACK, GREY, Speaker, mesh};
 /// The middle of a speaker over the platform: above the plates of the
 /// telephones (2.70) and the cladding of the columns (2.90), below the beams.
 const HIGH: f64 = 3.04;
-/// The tall one hangs a little lower.
-const LOWER: f64 = 2.9;
+/// The tall one hangs lower, as the girder over the posts of Jemulpo is 3.08 m
+/// above the platform.
+const LOWER: f64 = 2.8;
 /// From the column to the case beside it, and from the axis of the column to
 /// the back of that case along the platform, which clears the arms of the roof.
 const ASIDE: f64 = 0.05;
@@ -48,7 +49,8 @@ fn row(line: &str, stop: &str) -> Option<Row> {
         // Jemulpo (#2041): on a tiled column of the hall, here on one of the roof.
         ("K1", "158") => some(Tall, &[0.], 1., &[-43.]),
         // Horns: Pungsan (#5998) over the red plate, Asin (#33548), Ungilsan (#6003).
-        ("Kc", "K325") => some(Horn, &[-1.], -1., &[-39.]),
+        // The waiting room of Pungsan stands right before the column at -39 m.
+        ("Kc", "K325") => some(Horn, &[-1.], -1., &[-33.]),
         ("Kc", "K133") => some(Horn, &[1.], -1., &[43.]),
         ("Kc", "K129") => some(Horn, &[1.], 1., &[33.]),
         _ => None,
@@ -137,6 +139,11 @@ mod tests {
                         let [w, h, deep] = row.what.size();
                         for &side in row.sides {
                             let [off, y, z] = seat(row.what, side, 0.25);
+                            // The girder over the posts of Jemulpo is swept, so it
+                            // is not among the boxes.
+                            if row.what == Speaker::Tall && floor + y + h / 2. > 4.2 {
+                                bad(format!("{:.1} reaches into the girder", d - st.d));
+                            }
                             let s = row.way * c.dir;
                             let (at, u) = (d + s * (z + deep / 2.), x - s * off * c.layout_sign(d));
                             let edge = js::min(js::abs(u), js::abs(u - gap)) - js::abs(st.edge) - w / 2.;
@@ -145,7 +152,8 @@ mod tests {
                             }
                             let hits = |p: f64, long: f64, q: f64, own: f64| js::abs(p - q) < (js::abs(long) + own) / 2.;
                             for b in &boxes {
-                                let own = js::abs(b.d - d) <= b.l / 2. && js::abs(b.x - x) <= b.w / 2.;
+                                // The shaft of the column, not a board or a beam across it.
+                                let own = b.h > 1.5 && js::abs(b.d - d) <= b.l / 2. && js::abs(b.x - x) <= b.w / 2.;
                                 let square = b.ry == 0. && b.rx == 0. && b.rz == 0.;
                                 if square && !own && hits(b.d, b.l, at, deep) && hits(b.x, b.w, u, w) && hits(b.y, b.h, floor + y, h) {
                                     bad(format!("{:.1} is inside {:.2}×{:.2}×{:.2} at {:.1}", d - st.d, b.w, b.h, b.l, b.d - st.d));

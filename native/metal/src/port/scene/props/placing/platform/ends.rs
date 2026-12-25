@@ -305,29 +305,37 @@ pub(super) fn louvres(columns: &Columns<'_>) {
     }
 }
 
+/// How far the unit below reaches past the machines.
+pub(super) fn pay_reach(line: &str, stop: &str) -> f64 {
+    pay_gap(line, stop, true).map_or(0., |gap| gap + PAY_WIDE)
+}
+const PAY_WIDE: f64 = 0.4;
+/// From the machines to the unit, past the ends of the booth. A square one has
+/// a cupboard on one side.
+fn pay_gap(line: &str, stop: &str, cupboard: bool) -> Option<f64> {
+    if bare() || !matches!(home(line, stop), ("Kc", "K331") | ("Kf", "P134") | ("K1", "P165")) {
+        return None;
+    }
+    Some(match booth(line, stop) {
+        Some(booth) if !booth.round && cupboard => 1.21,
+        Some(_) => 0.23,
+        None => 0.05,
+    })
+}
 /// A slim unit for cards at the right end of the machines: Geumchon (#40401),
 /// Gapyeong (#53945) and Pyeongtaek (#37440). `d`, `x` and `s` are those of
 /// the row and `count` its machines.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn pay_unit(b: &Batch, stop: &str, d: f64, x: f64, s: f64, floor: f64, count: usize, along: f64) {
-    let line = &b.course.line.code;
-    if bare() || !matches!(home(line, stop), ("Kc", "K331") | ("Kf", "P134") | ("K1", "P165")) {
-        return;
-    }
-    // Past the ends of the booth; a square one has a cupboard on one side.
-    let past = match booth(line, stop) {
-        Some(booth) if !booth.round && s * along > 0. => 1.18,
-        Some(_) => 0.2,
-        None => 0.02,
-    };
-    let d = d + s * (count as f64 * 0.62 + past + 0.23);
+    let Some(gap) = pay_gap(&b.course.line.code, stop, s * along > 0.) else { return };
+    let d = d + s * (count as f64 * 0.62 + gap + PAY_WIDE / 2.);
     let x = x + s * 0.18;
     placed("pay", d, x);
     add_detail(b, b.coord(d, x, floor), "Platform payment unit", |b, _| {
         let front = |out: f64, y: f64, high: f64, wide: f64, color: u32| {
             b.box_(Mat::PAINT, d, x + s * (0.17 + out), floor + y, 0.008, high, wide, color);
         };
-        b.box_(Mat::PAINT, d, x, floor + 0.79, 0.34, 1.5, 0.4, 0x8d9b9d);
+        b.box_(Mat::PAINT, d, x, floor + 0.79, 0.34, 1.5, PAY_WIDE, 0x8d9b9d);
         b.box_(Mat::BASE, d, x, floor + 0.02, 0.3, 0.04, 0.36, 0x4b5052);
         front(0.004, 1.0, 0.98, 0.34, 0x3f7f86);
         front(0.009, 1.3, 0.2, 0.26, 0x16242c);

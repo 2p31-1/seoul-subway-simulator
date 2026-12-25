@@ -61,7 +61,7 @@ pub fn walled(line: &str, stop: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::PLACED;
+    use super::super::{PLACED, clear};
     use super::{fit, vending, walled};
     use crate::course::Course;
     use crate::material::Surfaces;
@@ -93,8 +93,10 @@ mod tests {
                     seen.insert((key, code.to_owned()));
                     let row = row.unwrap_or_default();
                     PLACED.with_borrow_mut(Vec::clear);
+                    drop(clear::drawn());
                     drop(Station::new(&c, &kit, st, &net));
-                    let got = PLACED.with_borrow(Vec::clone);
+                    // Without the platforms of the line beside it, which PLACED has too.
+                    let model = clear::drawn().unwrap();
                     for (name, want) in [
                         ("phone", row.phones.len()),
                         ("stop", row.stops.len()),
@@ -102,9 +104,9 @@ mod tests {
                         ("camera", usize::from(row.cameras)),
                         ("vending", usize::from(sold.is_some())),
                     ] {
-                        let count = got.iter().filter(|p| p.0 == name).count();
-                        if count < want {
-                            wrong.push(format!("{line} {dir:+} {code} {name}: {count} of {want}"));
+                        let each = model.each(name);
+                        if each.iter().any(|&n| n < want) {
+                            wrong.push(format!("{line} {dir:+} {code} {name}: {each:?} of {want} on each platform"));
                         }
                     }
                 }

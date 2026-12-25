@@ -35,6 +35,12 @@ fn origin(c: &Course, st: &Platform) -> f64 {
     st.d + (if c.dir < 0. { OFFSET } else { 0. })
 }
 
+/// The things under the roofs are counted from the middle of track 2 in both
+/// directions. The trains out and back stop 64 m apart.
+pub fn incheon_access(c: &Course, st: &Platform) -> f64 {
+    origin(c, st) + c.dir * OFFSET
+}
+
 /// The station at the Incheon end of the course.
 fn end_station(c: &Course) -> &Platform {
     &c.stations[if c.dir > 0. { c.stations.len() - 1 } else { 0 }]
@@ -207,7 +213,9 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
             b.box_(Mat::LAMP, d, x, h - 0.25, 0.135, 0.042, 2.54, 0xfff9eb);
         }
     }
-    let eaves = fittings::Edges { from: a, to: z, left: l, right: r, fence: 0., access: st.d, floor: f };
+    // Behind track 3 there is a fence instead of a track.
+    let fence = if third { dir } else { 0. };
+    let eaves = fittings::Edges { from: a, to: z, left: l, right: r, fence, access: incheon_access(&b.course, st), floor: f };
     fittings::cameras(b, &st.stop.code, &eaves, |_| h - 0.14);
     for (j, t) in js::upto(3., z - a - 1., 10.).enumerate() {
         let d = if dir > 0. { a + t } else { z - t };

@@ -393,6 +393,7 @@ pub(crate) fn row_reach(line: &str, stop: &str) -> f64 {
         Some(_) => 0.1,
         None => 0.,
     };
+    let past = js::max(past, ends::pay_reach(line, stop));
     // One machine alone stands beside the middle.
     let aside = if paint.len() == 1 { 0.62 } else { 0. };
     paint.len() as f64 * 0.62 + aside + past + 0.5
@@ -784,6 +785,30 @@ fn camera(b: &Batch, d: f64, x: f64, y: f64, top: f64, way: f64) {
     });
 }
 
+/// Whether the railing at the ends of a platform has a door and a white plate.
+fn gate(stop: &str) -> Option<(bool, bool)> {
+    match stop {
+        _ if bare() => None,
+        "K114" | "K119" | "120" => Some((true, true)),
+        "K126" => Some((true, false)),
+        "K124" | "114" => Some((false, true)),
+        "P134" => Some((false, false)),
+        _ => None,
+    }
+}
+/// The side of the short panel of that railing, 1 for the right of the line.
+/// `middle` lies between the two tracks. Oksu (#655), Jungnang (#30435) and
+/// Deokso (#31438) have it away from there, Donong (#4521) towards it. On an
+/// island between the tracks it is on the right for somebody who faces the
+/// end, as at Seokgye (#26464). Dobong (#29510) shows no side and is taken to
+/// be like Oksu, and so are the ends that no photograph shows.
+fn gate_side(stop: &str, middle: f64, [left, right]: [f64; 2], way: f64) -> f64 {
+    if left < middle && right > middle {
+        return way;
+    }
+    let out = js::sign((left + right) / 2. - middle);
+    if stop == "K124" { -out } else { out }
+}
 /// A railing right across the end of a platform instead of the plain bars:
 /// rounded frames of steel tube with upright bars, a door and a white plate.
 /// Seen at Oksu (#655, #47553), Jungnang (#30435) and Deokso (#31438), whose
@@ -792,28 +817,27 @@ fn camera(b: &Batch, d: f64, x: f64, y: f64, top: f64, way: f64) {
 /// (#29510) only the plate is certain. Heights and
 /// widths are estimates. `way` points from the platform to its end along d.
 pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [f64; 2], floor: f64) -> bool {
-    let (door, plate) = match stop {
-        _ if bare() => return false,
-        "K130" => {
-            low_wall(b, d, way, [left, right], floor);
-            return true;
-        }
-        "K114" | "K119" | "120" => (true, true),
-        "K126" => (true, false),
-        "K124" | "114" => (false, true),
-        "P134" => (false, false),
-        _ => return false,
-    };
-    placed("gate", d, (left + right) / 2.);
+    if !bare() && stop == "K130" {
+        low_wall(b, d, way, [left, right], floor);
+        return true;
+    }
+    let Some((door, plate)) = gate(stop) else { return false };
+    let side = gate_side(stop, gap_at(&b.course, d) / 2., [left, right], way);
     let w = right - left - 0.1;
-    let from = left + 0.05;
+    // Metres from the end of the long panel.
+    let at = |u: f64| if side > 0. { left + 0.05 + u } else { right - 0.05 - u };
+    let span = |u: f64, v: f64| [js::min(at(u), at(v)), js::max(at(u), at(v))];
     let doorway = if door { 0.8 } else { 0. };
     let wide = (w - doorway) * 0.6;
-    let mut spans = vec![[from, from + wide]];
+    let short = span(wide + doorway, w);
+    let mut spans = vec![span(0., wide), short];
     if door {
-        spans.push([from + wide, from + wide + doorway]);
+        spans.push(span(wide, wide + doorway));
     }
-    spans.push([from + wide + doorway, from + w]);
+    // The door, or else the middle of the short panel.
+    placed("gate", d, if door { at(wide + doorway / 2.) } else { (short[0] + short[1]) / 2. });
+    #[cfg(test)]
+    clear::end([left, right]);
     for [p, q] in &spans {
         let [p, q] = [p + 0.03, q - 0.03];
         for y in [1.15, 1.03, 0.12] {
@@ -828,15 +852,18 @@ pub(crate) fn end_gate(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [
         }
     }
     if door {
-        let x = spans[1][1] - 0.1;
+        let x = at(wide + doorway - 0.1);
         b.box_(Mat::STEEL, d - way * 0.04, x, floor + 0.9, 0.12, 0.16, 0.05, 0x7d8386);
         for y in [0.3, 0.9] {
-            b.pole(Mat::STEEL, d, spans[1][0], floor + y, 0.034, 0.12, 0x8a8f92);
+            b.pole(Mat::STEEL, d, at(wide), floor + y, 0.034, 0.12, 0x8a8f92);
         }
     }
     if plate {
-        let [p, q] = spans[spans.len() - 1];
-        no_entry(b, d - way * 0.04, way, (p + q) / 2., floor + 0.68, js::min(0.9, q - p - 0.2));
+        let [p, q] = short;
+        let long = js::min(0.9, q - p - 0.2);
+        // At Oksu (#655) beside the door. A column hides the middle.
+        let x = if stop == "K114" { at(wide + doorway + 0.1 + long / 2.) } else { (p + q) / 2. };
+        no_entry(b, d - way * 0.04, way, x, floor + 0.68, long);
         if stop == "K119" {
             ends::yellow_plate(b, d - way * 0.04, way, (p + q) / 2., floor + 0.68, js::min(0.9, q - p - 0.2), q - p);
         }

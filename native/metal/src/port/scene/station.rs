@@ -15,7 +15,7 @@ use super::guro_station::guro_aprons;
 use super::guro_yard::guro_station;
 use super::gyeongin_station::{express_fence, gyeongin_aprons, gyeongin_bed};
 use super::han::{jungang_apart, yongsan_aprons};
-use super::incheon_terminal::incheon_terminal;
+use super::incheon_terminal::{incheon_access, incheon_terminal};
 use super::konkuk::{konkuk, konkuk_access};
 use super::korean_signs::is_korail;
 use super::materials::tile;
@@ -525,7 +525,8 @@ impl Station {
             core.ends();
         }
         let platforms: Vec<_> = core.aprons.borrow().iter().map(|p| [p.left, p.right]).collect();
-        super::props::placing::platform::at_uprights(&core.batch, stop, platform_access(c, st), &platforms);
+        let access = if stop == "161" && code == "K1" { incheon_access(c, st) } else { platform_access(c, st) };
+        super::props::placing::platform::at_uprights(&core.batch, stop, access, &platforms);
         super::props::placing::platform::ends::dress(&core.batch, st, &core.screened.borrow(), &platforms, [core.a, core.z], core.floor);
         // What stands at the head of the train belongs to its own course.
         let head = shared.is_some().then(|| Batch::new(front, kit, "Station head"));
@@ -577,7 +578,7 @@ impl Station {
         let boxes = core.batch.boxes.take().unwrap_or_default();
         #[cfg(test)]
         if !part {
-            super::props::placing::platform::clear::note(c, st, &boxes);
+            super::props::placing::platform::clear::note(c, st, &boxes, &platforms);
         }
         // The two escalators of Namwirye leave no way up between them.
         let twin_belts = c.line.code == "K8" && st.stop.code == "821";

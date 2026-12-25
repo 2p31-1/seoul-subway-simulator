@@ -233,7 +233,7 @@ fn posts_leave_the_warning_blocks_free() {
 /// 표에 적은 역마다 적은 것이 실제로 서고, 두 줄의 표가 놓는 코드와 어긋나지 않는다.
 #[test]
 fn korail_platforms_carry_what_the_table_says() {
-    use super::platform::{PLACED, fit, vending, walled};
+    use super::platform::{PLACED, clear, fit, vending, walled};
     use crate::course::Course;
     use crate::material::Surfaces;
     use crate::scene::station::Station;
@@ -257,25 +257,39 @@ fn korail_platforms_carry_what_the_table_says() {
                     continue;
                 }
                 PLACED.with_borrow_mut(Vec::clear);
+                drop(clear::drawn());
                 drop(Station::new(&c, &kit, st, &net));
-                let got = PLACED.with_borrow(Vec::clone);
+                // Without the platforms of the line beside it, which PLACED has too.
+                let model = clear::drawn().unwrap();
+                let got = &model.things;
                 let count = |name: &str| got.iter().filter(|p| p.0 == name).count();
                 println!("{line} {dir:+} {code} {}: {:?}", st.stop.name, ["phone", "hydrant", "bottle", "basket", "camera", "gate", "vending", "shop", "stop", "steps"].map(|n| (n, count(n))));
                 let fit = fit.unwrap_or_default();
+                for (name, want) in [
+                    ("gate", usize::from(gate)),
+                    ("shop", usize::from(matches!(code, "K111" | "K118" | "140"))),
+                    ("steps", usize::from(code == "159")),
+                ] {
+                    if count(name) < want {
+                        missing.push(format!("{line} {dir:+} {code} {name}: {} of {want}", count(name)));
+                    }
+                }
+                // The rows of the table are for each platform. Yeongdeungpo lays its
+                // five by itself. Incheon does so too, and its telephone is on the
+                // island alone: no train takes passengers at track 3.
+                let laid = if code == "139" { 5 } else { 1 };
                 for (name, want) in [
                     ("phone", fit.phones.len()),
                     ("hydrant", fit.hydrants.len()),
                     ("bottle", fit.bottles.len()),
                     ("basket", fit.baskets.len() + usize::from(walled)),
                     ("camera", usize::from(fit.cameras)),
-                    ("gate", usize::from(gate)),
-                    ("shop", usize::from(matches!(code, "K111" | "K118" | "140"))),
                     ("stop", fit.stops.len()),
-                    ("steps", usize::from(code == "159")),
                     ("vending", usize::from(vending(line, code).is_some())),
                 ] {
-                    if count(name) < want {
-                        missing.push(format!("{line} {dir:+} {code} {name}: {} of {want}", count(name)));
+                    let each = model.each(name);
+                    if each.iter().any(|&n| n < want * laid) {
+                        missing.push(format!("{line} {dir:+} {code} {name}: {each:?} of {want} on each platform"));
                     }
                 }
                 // Nothing is placed twice in the same spot.
