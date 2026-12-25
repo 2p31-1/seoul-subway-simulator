@@ -1,5 +1,6 @@
 //! The same things under the names of both sides.
 use seoul_port::{
+    drive::fall::Fall,
     game::{self, Action},
     lines::Network,
     scene::{flight::FlightKey, materials::LightMode, world::view::Mode},
@@ -70,6 +71,7 @@ pub fn action(act: Act) -> Option<Action> {
         Act::DoorAuto => Action::DoorAuto,
         Act::Headlight => Action::Headlight,
         Act::Foglight => Action::Foglight,
+        Act::Wiper => Action::Wiper,
         Act::Door => Action::Door,
         Act::Ato => Action::Ato,
         Act::Neutral => Action::Coast,
@@ -79,6 +81,7 @@ pub fn action(act: Act) -> Option<Action> {
         Act::SwitchSignal => Action::SwitchSignal,
         Act::Restart => Action::Restart,
         Act::Rewind => Action::Rewind,
+        Act::Answer => Action::Answer,
         Act::Skip => Action::Skip,
         Act::Turn => Action::Turn,
         Act::Exit => Action::Exit,
@@ -107,6 +110,7 @@ pub fn part(part: Part) -> Option<Act> {
         Part::AutoDoors => Act::DoorAuto,
         Part::Headlight => Act::Headlight,
         Part::Foglight => Act::Foglight,
+        Part::Wiper => Act::Wiper,
         Part::Assist => Act::Assist,
         Part::Regen => Act::Regen,
         Part::Pause => Act::Pause,
@@ -118,6 +122,7 @@ pub fn part(part: Part) -> Option<Act> {
         Part::Fullscreen => Act::Full,
         Part::HideInstruments | Part::ShowInstruments => Act::Hide,
         Part::Branch(i) => Act::Branch(i as u8),
+        Part::Answer => Act::Answer,
         Part::ResetCamera | Part::Toggle(_) | Part::Lever | Part::Handle(_) | Part::Fly(_) | Part::Panel => return None,
     })
 }
@@ -149,6 +154,11 @@ pub fn preferences(p: &Prefs) -> Preferences {
         shake: p.shake,
         time: p.time.clone(),
         weather: Weather::parse(&p.weather).unwrap_or_default(),
+        fall: f64::from(p.fall),
+        trains: p.trains,
+        radio: p.ordered(),
+        radio_volume: f64::from(p.loud().unwrap_or(0.)),
+        incidents: p.incidents,
         terrain: p.terrain,
         roads: p.roads,
         cars: p.cars,
@@ -160,7 +170,12 @@ pub fn preferences(p: &Prefs) -> Preferences {
         quiet_derail: p.quiet_derail,
         debug: p.debug,
         captions: p.captions,
+        wipers: p.wipers,
     }
+}
+/// Rain or snow of 0 to 100 in words.
+pub fn falling(weather: &str, amount: f32) -> String {
+    Fall { weather: Weather::parse(weather).unwrap_or_default(), amount: f64::from(amount) }.label()
 }
 /// Settings which the game changes by a key.
 pub fn adopt(p: &mut Prefs, from: &game::Game) {

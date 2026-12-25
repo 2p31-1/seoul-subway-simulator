@@ -4,6 +4,7 @@ use super::geometry::{Batch, PI, Random, WHITE, random, tint};
 #[path = "dangsan_walk.rs"]
 mod dangsan_walk;
 use dangsan_walk::dangsan_walk;
+use super::avenue_trees;
 use super::land::Land;
 use super::materials::LightMode;
 use super::seoul_landmarks::{
@@ -16,12 +17,14 @@ use super::stations::gyeongin_halls::gyeongin_hall_row;
 use super::stations::hall_stands::plain_halls;
 use super::stations::town::named_building;
 use super::storefronts::{Storefronts, storefront_site};
+use super::sunk_beside::in_ramp;
+use super::subway_entrances::at_entrance;
 use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css, guarded};
 use crate::course::Course;
 use crate::geom::*;
 use crate::operators;
 use crate::js;
-use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Model};
 use crate::texture::Texture;
 use std::sync::{Arc, LazyLock};
@@ -222,13 +225,29 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     // Weeping willows are rare in the upland forest. Keep them more
     // frequent in low riverside thickets.
     let shape = (rng.next() * if y > 38. && thicket { 3.16 } else { 4. }).floor() as usize;
-    let shade = FOLIAGE_COLORS[(rng.next() * 5.).floor() as usize];
-    let shade = tint(shade, 0.39 + rng.next() * 0.47);
+    // The bluish tones stay green all winter. Most trees do not, and no willow.
+    let shade = match (rng.next() * 5.).floor() as usize {
+        2 if !WEB_LOOK => 0xbcd5a6,
+        4 if !WEB_LOOK && shape == 3 => 0xb4d09c,
+        n => FOLIAGE_COLORS[n],
+    };
+    let [light, turn, girth] = std::array::from_fn(|_| rng.next());
+    // The cards only stand for woods and bushes. Seen from a footway in
+    // winter they are not a tree.
+    if !thicket && height >= 2.5 && b.kit.has(avenue_trees::WOOD) {
+        if !b.on_street(x, z, js::min(2.2, width * 0.18)) && !in_ramp(&b.course, x, z, 0.3) {
+            let kind = avenue_trees::mixed(v3(x, y, z), matches!(shade, 0xb5d5bd | 0xadd0ac));
+            let width = js::min(width, height * 0.95) * (0.86 + girth * 0.2);
+            avenue_trees::stand(b, kind, v3(x, y, z), [width, height * 0.93, 0.92], [turn, light]);
+        }
+        return;
+    }
+    let shade = tint(shade, 0.39 + light * 0.47);
     let mut matrix = Matrix4::new();
-    matrix.make_rotation_y(rng.next() * PI);
-    matrix.scale(v3(width * (0.86 + rng.next() * 0.36), height, width));
+    matrix.make_rotation_y(turn * PI);
+    matrix.scale(v3(width * (0.86 + girth * 0.36), height, width));
     matrix.set_position(x, y - height * if thicket && height < 6. { 0.27 } else { 0.078 }, z);
-    if b.on_street(x, z, js::min(2.2, width * 0.18)) {
+    if b.on_street(x, z, js::min(2.2, width * 0.18)) || in_ramp(&b.course, x, z, 0.3) {
         return;
     }
     b.add(&CROWNS[shape], FOLIAGE, &matrix, shade);
@@ -249,7 +268,11 @@ pub fn potted(b: &Batch, at: Vector3, height: f64, rng: &Random, width: f64) {
         return;
     }
     let shape = (rng.next() * 3.).floor() as usize;
-    let shade = FOLIAGE_COLORS[(rng.next() * 5.).floor() as usize];
+    // Indoors the leaves stay on all year: only the evergreen tones.
+    let shade = match (rng.next() * 5.).floor() as usize {
+        n if WEB_LOOK => FOLIAGE_COLORS[n],
+        n => FOLIAGE_COLORS[if n % 2 == 0 { 2 } else { 4 }],
+    };
     let shade = tint(shade, 1.5 + rng.next() * 0.7);
     let mut matrix = Matrix4::new();
     matrix.make_rotation_y(rng.next() * PI);
@@ -265,8 +288,10 @@ pub fn load_seoul_trees(kit: &Surfaces) {
     texture.anisotropy = 4.;
     let canopy =
         Material { map: Some(Arc::new(texture)), vertex_colors: true, alpha_test: 0.31, roughness: 1., ..Material::standard() };
-    kit.set("Seoul foliage", canopy.with_program(Program("seoul-canopy"), vec![]));
+    kit.set("Seoul foliage", canopy.with_program(Program("seoul-canopy"), vec![("season", vec![0.; 4].into())]));
     kit.set("Seoul bark", Material::standard());
+    super::avenue_trees::load(kit);
+    super::season::load(kit);
 }
 
 const SEOUL: Stack = &["Seoul", "sans-serif"];
@@ -1793,14 +1818,20 @@ impl SeoulBlocks {
                 let tx = x + c * (i - width * 0.5) - s * offset;
                 let tz = z + s * (i - width * 0.5) + c * offset;
                 let y = land.ground(tx, tz);
-                if !(clearance(tx, tz, 8., 8., a) > y || land.on_track(tx, tz, 8., 8., a) || self.batch.on_street(tx, tz, 2.)) {
+                if !(clearance(tx, tz, 8., 8., a) > y
+                    || land.on_track(tx, tz, 8., 8., a)
+                    || self.batch.on_street(tx, tz, 2.)
+                    || at_entrance(tx, tz, 1.5))
+                {
                     let height = 5. + rng.next() * 5.;
                     tree(&self.batch, tx, y, tz, height, &rng, height, false);
                     // Underplanting is lower and set back towards the plinth.
                     for d in [-1.7, 1.7] {
                         let u = tx + d * c + side * 1.75 * s;
                         let v = tz + d * s - side * 1.75 * c;
-                        tree(&self.batch, u, land.ground(u, v), v, 1.55 + rng.next() * 1.6, &rng, 3.6, true);
+                        if !at_entrance(u, v, 1.5) {
+                            tree(&self.batch, u, land.ground(u, v), v, 1.55 + rng.next() * 1.6, &rng, 3.6, true);
+                        }
                     }
                 }
                 i += 7. + rng.next() * 6.;

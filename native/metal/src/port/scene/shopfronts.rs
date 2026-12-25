@@ -6,6 +6,7 @@ use crate::js;
 use crate::material::{Mat, Material, WEB_LOOK};
 use crate::model::Draw;
 use crate::scene::geometry::Batch;
+use crate::scene::props::placing::{self, Wall};
 use crate::scene::korean_cafes::{self, CafeFronts};
 use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
@@ -569,6 +570,8 @@ pub struct Shopfronts {
     vertices: Vec<Vertex>,
     uv: Vec<[f64; 2]>,
     mode: Option<LightMode>,
+    /// Projecting signs of this tile with their heights.
+    blades: Vec<(Vector3, f64)>,
 }
 impl Shopfronts {
     pub fn add(&mut self, b: &Batch, sites: &[Front], skirt: f64, pitch: f64, land: &dyn Land, mode: LightMode) {
@@ -596,6 +599,7 @@ impl Shopfronts {
             return;
         }
         let ground = floor == 1.;
+        let raw = ceiling;
         let wide = clear(1.52);
         let [tone, _, accent] = palette(s);
         let frame = if seed % 3. == 1. { 0x34373b } else { 0x514941 };
@@ -634,13 +638,23 @@ impl Shopfronts {
             return;
         }
         self.tenants.push((s.clone(), start));
-        let h = if ground { js::min(0.93, (ceiling - high) * 0.25) } else { js::min(0.95, pitch * 0.31) };
+        let tones = [tone, accent, frame];
+        let wall = Wall { high, ceiling, raw, pitch, wide, tones, mode, land };
+        let dressed = if crate::material::WEB_LOOK { None } else { placing::front(b, s, &wall, &mut self.blades, &mut panel) };
+        let awning = dressed.as_ref().is_some_and(|d| d.awning);
+        let h = match &dressed {
+            Some(d) => d.h,
+            None if ground => js::min(0.93, (ceiling - high) * 0.25),
+            None => js::min(0.95, pitch * 0.31),
+        };
         let head = ceiling - h;
         let v = if ground { 0.37 } else { 0.21 };
-        box_(0., v * 0.5 - 0.01, ceiling - h / 2., w, v + 0.02, h, tone, Mat::BASE);
-        panel(0., v + 0.009, ceiling - h / 2., w - 0.06, h - 0.035, [3., 2., 234., 36.], 0.);
+        if dressed.is_none() {
+            box_(0., v * 0.5 - 0.01, ceiling - h / 2., w, v + 0.02, h, tone, Mat::BASE);
+            panel(0., v + 0.009, ceiling - h / 2., w - 0.06, h - 0.035, [3., 2., 234., 36.], 0.);
+        }
         box_(0., v - 0.11, ceiling - h - 0.036, w + 0.04, 0.27, 0.072, frame, Mat::BASE);
-        if wide && (density == 2. || (density == 1. && seed % 3. != 0.) || s.kind == ShopKind::Pharmacy) {
+        if dressed.is_none() && wide && (density == 2. || (density == 1. && seed % 3. != 0.) || s.kind == ShopKind::Pharmacy) {
             // Anchor the blade within its storey, with room for a neighbour above.
             let extent = if ground { js::min(1.38, ceiling - high - 2.07) } else { js::min(2.56, pitch - 0.42) };
             let offset = (if ground && seed % 2. != 0. { 1. } else { -1. }) * (w * 0.5 - 0.24);
@@ -675,7 +689,7 @@ impl Shopfronts {
         }
         let height = head - high;
         let mid = high + height * 0.5;
-        let glass = if wide { 0.47 } else { 0.28 };
+        let glass = if wide && !awning { 0.47 } else { 0.28 };
         let door = (seed % 3. - 1.) * js::min(2.1, w * 0.5 - 1.32);
         let depth = if wide { 0.91 } else { 0.39 };
         box_(
@@ -688,6 +702,12 @@ impl Shopfronts {
             0x99968f,
             Mat::BASE,
         );
+        if dressed.is_some_and(|d| d.closed) {
+            if wide {
+                apron(b, s, land, 0.86);
+            }
+            return;
+        }
         panel(0., 0.052, mid, w - 0.03, height, [3., 43., 234., 70.], 0.);
         box_(0., glass - 0.04, mid, w - 0.09, 0.015, height - 0.025, 0x9db2c1, Mat::GLASS);
         for side in [-1., 1.] {
@@ -708,6 +728,9 @@ impl Shopfronts {
             return;
         }
         apron(b, s, land, 0.86);
+        if awning {
+            return;
+        }
         if (seed % 4. != 0. || s.kind == ShopKind::Market) && height > 2.34 {
             let overhang = if seed % 2. != 0. { 1.32 } else { 1.05 };
             let center = v3(ax(0., 0.12 + overhang / 2.), head - 0.13, az(0., 0.12 + overhang / 2.));
@@ -796,6 +819,7 @@ impl Shopfronts {
         );
         b.push(Draw::new(g.compute_vertex_normals().bound(), key));
         self.tenants.clear();
+        self.blades.clear();
         self.uv.clear();
     }
 }

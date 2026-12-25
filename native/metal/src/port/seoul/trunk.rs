@@ -10,7 +10,7 @@ use super::rail_map::mapped_roads;
 use crate::course::{Course, MARGIN, Track};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::scene::turnout::lone_road;
+use crate::scene::turnout::{far_turnout_end, lone_road, turnout_end};
 use crate::scene::way::{gap_at, far_siding_at, siding_at};
 use std::sync::Arc;
 
@@ -46,10 +46,12 @@ pub struct Shared {
     pub own_stops: bool,
     /// 줄기를 떠난 뒤 자기 선형으로 옮겨 가는 길이. 두 점열이 거기서 같으면 짧아도 된다.
     pub taper: f64,
+    /// 줄기 옆을 달리면서 자기 대피선이 따로 있는 역의 이름.
+    pub loops: &'static [&'static str],
 }
 impl Shared {
     pub const fn new(key: &'static str, on: &'static str, from: &'static str, to: &'static str) -> Self {
-        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false, taper: TAPER }
+        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false, taper: TAPER, loops: &[] }
     }
     pub const fn beside(self, roads: Roads) -> Self {
         Self { roads, ..self }
@@ -60,6 +62,9 @@ impl Shared {
     pub const fn only(self, kinds: &'static [&'static str]) -> Self {
         Self { kinds, ..self }
     }
+    pub const fn loops(self, loops: &'static [&'static str]) -> Self {
+        Self { loops, ..self }
+    }
     pub const fn own_stops(self) -> Self {
         Self { own_stops: true, ..self }
     }
@@ -67,7 +72,7 @@ impl Shared {
         Self { taper, ..self }
     }
     /// 역은 따로 있고 사이의 선로만 함께 쓰는가.
-    fn between(&self) -> bool {
+    pub fn between(&self) -> bool {
         self.own_stops || self.reach.iter().any(|r| *r < 0.)
     }
     pub const fn reach(self, before: f64, after: f64) -> Self {
@@ -135,17 +140,32 @@ impl On {
     }
     /// 옆 선로를 달리는 `c`의 수직선이 줄기의 다른 선로와 만나는 자리까지, `c`의 배치 좌표.
     /// 두 선로가 벌어지는 곳에서는 수직선의 방향이 줄기와 달라 좌우 거리의 차와 같지 않다.
-    fn across(&self, c: &Course, d: f64, road: impl Fn([f64; 2]) -> f64) -> f64 {
+    fn across(&self, c: &Course, d: f64, road: impl Fn(f64) -> f64) -> f64 {
         let p = c.frame(d);
         let mut at = self.at(d);
-        for _ in 0..4 {
-            let x = road((self.row.roads)(&self.course, at)) * self.course.layout_sign(at);
+        // 두 선로가 비스듬히 갈라지는 곳에서는 네 번으로 모자란다.
+        for _ in 0..16 {
+            let x = road(at) * self.course.layout_sign(at);
             let q = self.course.place(at, x, 0.);
-            at -= (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
+            let run = (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
+            at -= run;
+            if js::abs(run) < 1e-4 {
+                break;
+            }
         }
-        let x = road((self.row.roads)(&self.course, at)) * self.course.layout_sign(at);
+        let x = road(at) * self.course.layout_sign(at);
         let q = self.course.place(at, x, 0.);
         ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
+    }
+    /// 자기 대피선이 따로 있는 역에서는 분기기까지 그 대피선이고, 지나면 줄기의 선로다.
+    fn looped(&self, c: &Course, d: f64, trunk: f64, own: impl Fn() -> f64) -> f64 {
+        let s = c.nearest(d);
+        if !self.row.loops.contains(&&*s.stop.name) {
+            return trunk;
+        }
+        let side = if d < s.d { -1. } else { 1. };
+        let end = js::max(side * (turnout_end(c, s, side) - s.d), side * (far_turnout_end(c, s, side) - s.d));
+        mix(own(), trunk, smoothstep(end, end + 100., js::abs(d - s.d)))
     }
     /// 거리가 레일을 따라 잰 길이인가. 줄기의 옆 선로나 차선에서는 아니다.
     pub fn measured(&self) -> bool {
@@ -165,12 +185,33 @@ pub fn beside_view(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, f64)> {
     let (on, _) = on(c, d).filter(|(_, w)| *w == 1.)?;
     Some((&on.course, on.at(d), on.roads(d)[0]))
 }
+/// 줄기를 조금이라도 따르는 자리인가.
+pub fn shares(c: &Course, d: f64) -> bool {
+    on(c, d).is_some()
+}
+/// 줄기와 거기서의 거리, 이 계통의 하행과 상행이 달리는 선로.
+pub fn trunk_roads(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, [f64; 2])> {
+    let (on, _) = on(c, d).filter(|(_, w)| *w == 1.)?;
+    Some((&on.course, on.at(d), on.roads(d)))
+}
 /// `own`은 줄기가 없을 때의 값이다.
 pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     let [down, up] = on.roads(d);
-    let gap = if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |roads| roads[1]) };
-    if w == 1. { gap } else { mix(own(), gap, w) }
+    let gap = if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |at| (on.row.roads)(&on.course, at)[1]) };
+    if w == 1. {
+        return gap;
+    }
+    // 수인분당선의 하행은 청량리를 나와 경의중앙선 하행을 건너 상행으로 옮겨 간다. 상행은 그 건너는
+    // 자리에서 단선이 될 때까지 경의중앙선의 하행을 그대로 달린다.
+    if c.line.shared && c.line.code == "Kd" && c.nearest(d).stop.name == "청량리" {
+        return js::max(0., gap);
+    }
+    mix(own(), gap, w)
+}
+/// 줄기를 함께 쓰면서 자기 대피선이 따로 있는 역인가.
+pub fn keeps_loop(c: &Course, name: &str) -> bool {
+    c.track.trunks.iter().any(|on| on.row.loops.contains(&name))
 }
 /// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
 pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
@@ -178,7 +219,7 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let [x, up] = on.roads(d);
     let (trunk, at) = (&on.course, on.at(d));
     let siding = if x != 0. {
-        on.across(c, d, |_| 0.)
+        on.looped(c, d, on.across(c, d, |_| 0.), &own)
     } else if on.row.between() || lone_road(trunk.nearest(at)) != Some(2) || js::abs(up - gap_at(trunk, at)) < 1e-6 {
         siding_at(trunk, at) * on.turn(c, d)
     } else {
@@ -186,6 +227,13 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
         (up - gap_at(trunk, at)) * on.turn(c, d)
     };
     if w == 1. { siding } else { mix(own(), siding, w) }
+}
+/// 옆 선로를 달리는 열차에서 줄기의 반대 선로까지. 줄기의 선로를 달리면 None.
+/// `own`은 줄기가 없을 때 반대 방향의 대피선이고, 자기 대피선이 있는 역에서 쓴다.
+pub fn trunk_far(c: &Course, d: f64, own: impl Fn() -> f64) -> Option<f64> {
+    let (on, _) = on(c, d).filter(|(on, w)| *w == 1. && on.roads(d)[0] != 0.)?;
+    let trunk = on.across(c, d, |at| gap_at(&on.course, at));
+    Some(on.looped(c, d, trunk, own))
 }
 pub fn trunk_rise(c: &Course, d: f64, own: f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own };
@@ -401,7 +449,17 @@ pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[L
 pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
     for Plan { row, course, first, last, at } in plans {
         let (a, z) = (track.stops[first].d, track.stops[last].d);
-        let mut shift = course.stations[at].d - a;
+        // 줄기의 열차와 다른 자리에 서는 역(구로의 광명셔틀)은 빼고 가운데 역에서 맞춘다.
+        let apart = |i: usize| course.stations[at + i - first].d - track.stops[i].d;
+        let mut shift = apart(first);
+        if !row.between() {
+            let mut all: Vec<f64> = (first..=last).map(apart).collect();
+            all.sort_by(f64::total_cmp);
+            let middle = all[all.len() / 2];
+            if js::abs(middle - shift) > 0.5 {
+                shift = middle;
+            }
+        }
         if row.between() {
             // 역의 자리는 다르고 선로의 점은 같다. 가운데의 점에서 잰다.
             let middle = (a - row.reach[0] + z + row.reach[1]) / 2.;
@@ -413,11 +471,17 @@ pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
             }
             shift = d - p[2];
         } else {
-            for i in first..=last {
+            let here: Vec<usize> = (first..=last).filter(|&i| js::abs(apart(i) - shift) < 0.5).collect();
+            for i in here {
                 let there = &course.stations[at + i - first].track;
                 let own = &mut track.stops[i];
                 own.span = there.span;
-                own.platform_length = there.platform_length;
+                // 옆에 따로 있는 승강장(능곡의 서해선)은 제 길이를 지닌다.
+                own.platform_length = if row.loops.contains(&course.stations[at + i - first].stop.name.as_str()) {
+                    own.platform_length.or(there.platform_length)
+                } else {
+                    there.platform_length
+                };
                 own.reach = there.reach;
                 own.ground = there.ground;
                 own.rail_z = there.rail_z;

@@ -1,8 +1,10 @@
 //! `src/scene/turnout.ts`.
 use super::geometry::{Batch, P, Sweep};
+use super::other_lines::one_hall;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
+use crate::seoul::map::uneven;
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
 // 628199084/7) relative to each formation centre. The 5 m clearance
@@ -66,14 +68,34 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
         return st.d + side * (js::abs(next.d - st.d) / 2. - 20.);
     }
     if st.stop.code == "K119" {
+        if c.line.shared {
+            return st.d + side * crate::seoul::map::jungnang::toe(side * c.dir);
+        }
         return st.d + side * if side * c.dir < 0. { 185. } else { 239. };
     }
     crate::seoul::map::fit_turnout(c, st, side, platform_end(c, st, side) + side * 164.)
 }
 
+/// The same for the loop of the opposite road.
+pub fn far_turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
+    crate::seoul::map::fit_far_turnout(c, st, side, turnout_end(c, st, side))
+}
+
 /// The middle of the stairs.
-pub fn platform_access(_: &Course, st: &Platform) -> f64 {
-    st.d
+pub fn platform_access(c: &Course, st: &Platform) -> f64 {
+    // One building stands over both pairs of tracks at Susaek (OSM), 29 m towards
+    // Munsan from the platforms for Yongsan and 9 m from those for Seoul Station.
+    let susaek = one_hall(c, &st.stop.name) && st.stop.code == "K317";
+    match bridge_house(c, st).or(susaek.then_some([-7290.17, -1645.83])) {
+        Some([x, z]) => super::wayside::cross_section(c, x, z, st.d).0,
+        None => st.d,
+    }
+}
+/// The middle of a building over the tracks that stands away from the middle of
+/// the platforms. At Digital Media City OSM has it 30 m towards Munsan, one block
+/// across the tracks of both services, so its place comes from the ground.
+pub fn bridge_house(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    (st.stop.code == "K316" && matches!(&*c.line.code, "Kc" | "KcS") && c.line.shared).then_some([-6869., -1321.3])
 }
 
 pub const HEAD_WIDTH: f64 = 0.067;
@@ -131,27 +153,30 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
             continue;
         }
         for side in [-1., 1.] {
-            let d = turnout_end(c, st, side);
-            if d < a || d >= z || siding(d).abs() > 0.01 {
-                continue;
-            }
-            let end = if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * swap_length(c, st, side).unwrap_or(140.) };
-            if siding(end).abs() < 2. {
-                continue;
-            }
+            let (d, other) = (turnout_end(c, st, side), far_turnout_end(c, st, side));
+            let heel = |d: f64| if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * swap_length(c, st, side).unwrap_or(140.) };
+            let joins = |d: f64, out: Axis| d >= a && d < z && out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2.;
             // The road beside or behind an island joins one running road only.
             let lone = lone_road(st);
+            let opposite = |d: f64| far(d) - gap(d);
+            if uneven(&c.line) && lone != Some(1) && joins(other, if other == d { siding } else { &opposite }) {
+                junction(b, other, heel(other), gap, far);
+            }
+            if !joins(d, siding) {
+                continue;
+            }
+            let end = heel(d);
             // Where one road ends nearer to the platform than the other, its turnout does too.
             let join = |main: Axis, branch: Axis| {
                 let apart = |x: f64| (branch(x) - main(x)).abs() > 0.01;
                 let near = js::through(0., (d - platform_end(c, st, side)).abs(), 2.).map(|x| d - side * x).find(|x| apart(*x));
-                let start = near.filter(|x| (x - d).abs() > 10. && crate::seoul::map::on(&c.line.code)).unwrap_or(d);
+                let start = near.filter(|x| (x - d).abs() > 10. && c.line.shared).unwrap_or(d);
                 junction(b, start, start + end - d, main, branch);
             };
             if lone != Some(2) {
                 join(&fixed, siding);
             }
-            if lone != Some(1) {
+            if lone != Some(1) && !uneven(&c.line) {
                 join(gap, far);
             }
             if st.siding.as_deref() == Some("middle") {
@@ -167,14 +192,18 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
     let h = |d: f64, x: f64| js::sin(b.frame(d).roll) * b.course.layout_sign(d) * x;
     // The tongue gradually thickens towards the heel. The switch machine
     // and throw rods sit outside/below the two running surfaces.
+    let own = super::props::placing::point_machine(b, toe, main(toe), -s);
     let outside = main(toe) - s * (half + 0.84);
-    b.box_(Mat::CEMENT, toe, outside, -0.254, 0.71, 0.19, 1.38, 0x837e75);
-    b.box_(Mat::GRIME, toe, outside, -0.108, 0.604, 0.18, 1.15, 0x46433c);
-    b.box_(Mat::STEEL, toe, outside, 0.011, 0.61, 0.075, 1.18, 0x787774);
-    for shift in [-0.47, -0.36, 0.36, 0.47] {
-        b.box_(Mat::RUBBER, toe + shift, outside, 0.053, 0.585, 0.023, 0.034, 0x312e29);
+    if !own {
+        b.box_(Mat::CEMENT, toe, outside, -0.254, 0.71, 0.19, 1.38, 0x837e75);
+        b.box_(Mat::GRIME, toe, outside, -0.108, 0.604, 0.18, 1.15, 0x46433c);
+        b.box_(Mat::STEEL, toe, outside, 0.011, 0.61, 0.075, 1.18, 0x787774);
+        for shift in [-0.47, -0.36, 0.36, 0.47] {
+            b.box_(Mat::RUBBER, toe + shift, outside, 0.053, 0.585, 0.023, 0.034, 0x312e29);
+        }
     }
-    for u in [-0.16, 0.16] {
+    // The machine brings its own rods.
+    for u in if own { &[][..] } else { &[-0.16, 0.16] } {
         let d = toe + u;
         let x = main(d);
         b.box_(Mat::STEEL, d, x - s * 0.38, -0.102, 2. * half + 0.83, 0.043, 0.045, 0x6c665f);
@@ -190,7 +219,10 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
         b.box_(Mat::STEEL, d, x, h(d, x - main(d)) - 0.008, 0.012 + i * 0.004, 0.016, 0.568, 0xababa6);
     }
     let centre = main(crossing) + s * half;
-    b.box_(Mat::GRIME, crossing, centre, -0.154, 0.56, 0.037, 4.8, 0x4c3c32);
+    // One tie plate on each sleeper, not a single sheet across the ballast.
+    for j in -3..=3 {
+        b.box_(Mat::STEEL, crossing + j as f64 * 0.625, centre, -0.146, 0.56, 0.022, 0.176, 0x57463a);
+    }
     for side in [-1., 1.] {
         let route = if side == -1. { main } else { branch };
         let shift = |d: f64| route(d) + side * s * (half - 0.125 - 0.087 * js::max(0., (d - crossing).abs() - 2.38));

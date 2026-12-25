@@ -4,7 +4,7 @@ use super::program::Source;
 use std::{collections::BTreeMap, sync::Arc};
 
 /// 원문에서 한 번만 나오는 자리를 바꾼다. 원문이 달라지면 조용히 지나가지 않고 멈춘다.
-fn swap(text: &str, from: &str, to: &str) -> String {
+pub(super) fn swap(text: &str, from: &str, to: &str) -> String {
     assert_eq!(text.matches(from).count(), 1, "셰이더 원문에서 찾을 수 없음: {from}");
     text.replacen(from, to, 1)
 }
@@ -47,14 +47,75 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
         "gl_FragColor = vec4( outgoingLight, diffuseColor.a );",
         "gl_FragColor = vec4( outgoingLight, diffuseColor.a );
 #if defined( OPAQUE ) && defined( STANDARD )
+#ifdef WET_MIRROR
+\tgl_FragColor.a = 1.0 - max( polish, mirrored );
+#else
 \tgl_FragColor.a = 1.0 - polish;
+#endif
 #endif",
     );
+}
+
+/// 앱에만 있는 재질. three.js의 원문에서 만든다.
+pub fn own(kind: &str, name: &str) -> Option<Source> {
+    let plain = super::program::LIBRARY.library.get(kind)?.clone();
+    match name {
+        "seoul-grass" => Some(Source { fragment: super::season::grass(&plain.fragment).into(), ..plain }),
+        "seoul-lawn" => Some(super::season::lawn(plain)),
+        "seoul-yard-ballast" => Some(yard_ballast(plain)),
+        _ => None,
+    }
+}
+
+/// 옆 선로의 노반. 상자를 선로 길이로 늘여 깔므로 무늬 자리를 지도의 미터로 다시 잡고,
+/// 레일 옆의 녹은 본선의 자갈(`seoul-ballast`)과 같게 물들인다.
+fn yard_ballast(plain: Source) -> Source {
+    let vertex = format!("varying float vYardAcross;\n{}", plain.vertex);
+    let vertex = swap(
+        &vertex,
+        "#include <uv_vertex>",
+        "#include <uv_vertex>
+  vYardAcross=0.;
+  #ifdef USE_INSTANCING
+  vYardAcross=position.x*length(instanceMatrix[0].xyz);
+  vec3 yardAt=mat3(instanceMatrix)*position+mod(instanceMatrix[3].xyz,4.15);
+  vec2 yardLay=abs(normal.y)>.5?yardAt.xz:vec2(dot(yardAt.xz,normalize(instanceMatrix[2].xz)),yardAt.y);
+  vMapUv=yardLay/4.15;
+  vNormalMapUv=vMapUv;
+  #endif",
+    );
+    let fragment = format!("varying float vYardAcross;\n{}", plain.fragment);
+    let fragment = swap(
+        &fragment,
+        "#include <map_fragment>",
+        "#include <map_fragment>
+  {
+    float grain=sampledDiffuseColor.g;
+    float railDistance=abs(abs(vYardAcross)-.751);
+    float stain=1.-smoothstep(.035,.34,railDistance+.14*(grain-.3));
+    float foot=1.-smoothstep(.026,.13,railDistance);
+    diffuseColor.rgb=(diffuseColor.rgb*.98+.011)*mix(vec3(.99,1.,1.05),vec3(.96,.67,.50),stain)*(1.-.32*foot);
+  }",
+    );
+    Source { vertex: vertex.into(), fragment: fragment.into(), ..plain }
 }
 
 /// 이름으로 찾는 원문을 고친다.
 pub fn source(name: &str, source: Source) -> Source {
     match name {
+        "floor-mirror-v2" => Source {
+            // 더하는 빛은 그대로이고, 등이 비친 만큼을 알파에 남긴다(`material.rs`의 `sheen`).
+            // 윤이 덜한 돌(세기 1, 2)의 등은 사진(공항철도 서울역 18713, 26714, 디지털미디어시티 24642)에서
+            // 흐린 얼룩으로만 보인다. 잘 닦인 돌(세기 3)은 그대로 둔다.
+            vertex: swap(&source.vertex, "(2.5-.5*strength)", "(1.+1.7*max(3.-strength,0.))").into(),
+            fragment: swap(
+                &swap(&source.fragment, "(2.5-.5*vMirrorSize.w)", "(1.+1.7*max(3.-vMirrorSize.w,0.))"),
+                "vMirrorSize.w*2.6,1.4)*lit.x*lit.y,1.);",
+                "vMirrorSize.w*2.6,1.4)*pow(min(vMirrorSize.w/3.,1.),1.5),lit.x*lit.y);",
+            )
+            .into(),
+            ..source
+        },
         // 녹은 레일이 앉는 자리마다 좁게 진다(경춘선 xd6NO3G6Lh8의 1374, 1392, 1551초, 경강선 y1SC3C0GhiI의
         // 2400초). 분기기의 침목은 두 선로에 걸쳐 길다. 길어진 만큼 자리를 벌려 레일 넷에 맞춘다.
         "weathered-sleeper" => {
@@ -70,14 +131,66 @@ pub fn source(name: &str, source: Source) -> Source {
             let text = swap(&text, "smoothstep(.04,.38,abs(vTie.x)+", "smoothstep(.04,.38,abs(abs(vTie.x)-vTieSpread)+");
             Source { vertex: format!("varying float vTieSpread;\n{vertex}").into(), fragment: format!("varying float vTieSpread;\n{text}").into(), ..source }
         }
-        "seoul-terrain" => Source { fragment: ground(&source.fragment).into(), ..source },
+        // 먼 선로. 가까운 자갈을 멀리서 본 평균색이다. 영상(xd6NO3G6Lh8의 1374초, y1SC3C0GhiI의 2400초)에서
+        // 어깨는 회색(빨강/초록 1.06~1.17)이고 궤간만 갈색(1.32~1.41)이다. 전에는 어깨까지 적갈색이었다.
+        "seoul-distant-corridor" => Source {
+            fragment: swap(
+                &swap(&source.fragment, "vec3(.19,.155,.126),vec3(.098,.076,.062)", "vec3(.180,.156,.143),vec3(.125,.121,.123)"),
+                "vec3(.12,.099,.076)*rail",
+                "vec3(.112,.097,.089)*rail",
+            )
+            .into(),
+            ..source
+        },
+        "depot grass" => Source { fragment: super::season::grass(&source.fragment).into(), ..source },
+        "seoul-canopy" => Source {
+            vertex: super::season::canopy_vertex(&source.vertex).into(),
+            fragment: super::season::canopy(&source.fragment).into(),
+            ..source
+        },
+        "seoul-terrain" => Source { fragment: super::season::ground(&ground(&source.fragment)).into(), ..source },
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
             Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
         }
+        "Street paving" | "Street markings" => Source { fragment: super::wet::puddles(&source.fragment).into(), ..source },
         "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
         "rail-v3-glass" => Source { fragment: frost(&source.fragment).into(), ..source },
         _ => source,
     }
+}
+
+/// 웹에 없는 재질. 배경 열차의 원문에 고속열차의 겉과 유리를 끼워 만든다.
+pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
+    let (glass, shared, own) = match name {
+        "express" => (false, include_str!("glsl/express.glsl"), include_str!("glsl/express-body.glsl")),
+        "express-glass" => (true, include_str!("glsl/express.glsl"), include_str!("glsl/express-glass.glsl")),
+        "sancheon" => (false, include_str!("glsl/sancheon.glsl"), include_str!("glsl/sancheon-body.glsl")),
+        "sancheon-glass" => (true, include_str!("glsl/sancheon.glsl"), include_str!("glsl/sancheon-glass.glsl")),
+        _ => return None,
+    };
+    let base = base();
+    let vertex = swap(&base.vertex, "varying vec3 vStock;", "varying vec3 vPlace; varying vec4 vPart;");
+    let vertex = swap(&vertex, "vStock=railFinish.xyz;", "vPlace=position; vPart=railFinish;");
+    let fragment = swap(&base.fragment, "varying vec3 vStock;", shared);
+    let lamp = "if(vStock.z>40.)totalEmissiveRadiance=diffuseColor.rgb*(vStock.z>100.?1.:vStock.z>60.?.5:.3);";
+    let fragment = swap(&fragment, lamp, own);
+    let fragment = swap(&fragment, "roughnessFactor=vStock.x/255.;", if glass { "roughnessFactor=.045;" } else { "roughnessFactor=rough;" });
+    let fragment = swap(&fragment, "metalnessFactor=vStock.y/255.;", if glass { "metalnessFactor=0.;" } else { "metalnessFactor=metal;" });
+    let fragment = if glass {
+        // 비친 빛은 투명도와 상관없이 남기고, 유리의 짙기만 뒤의 객실을 가린다.
+        swap(
+            &fragment,
+            "#include <opaque_fragment>",
+            "float bright=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+\tfloat cover=clamp(mix(density,1.,edge)+min(bright,1.)*.35,0.,1.);
+\toutgoingLight/=max(cover,.05);
+\tdiffuseColor.a=cover;
+#include <opaque_fragment>",
+        )
+    } else {
+        fragment
+    };
+    Some(Source { vertex: vertex.into(), fragment: fragment.into(), ..base })
 }
 
 /// 좌석 끝의 반투명 아크릴(`geometry::FROST`). 점무늬 유리와 달리 고르게 흐리고 정점의 색을 쓴다.
@@ -242,10 +355,12 @@ mod tests {
     }
 
     #[test]
-    fn gloss_passes_are_valid() {
-        let module = naga::front::wgsl::parse_str(crate::GLOSS).unwrap_or_else(|e| panic!("{}", e.emit_to_string(crate::GLOSS)));
-        let mut check = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty());
-        check.validate(&module).unwrap_or_else(|e| panic!("{e:?}"));
+    fn own_passes_are_valid() {
+        for source in [crate::GLOSS, crate::WINDSCREEN] {
+            let module = naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+            let mut check = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty());
+            check.validate(&module).unwrap_or_else(|e| panic!("{e:?}"));
+        }
     }
 
     #[test]
@@ -271,7 +386,7 @@ mod tests {
     #[test]
     fn rust_follows_every_rail_and_translates() {
         use crate::{program::{Lights, Params}, translate};
-        for (kind, name, seen) in [("MeshStandardMaterial", "weathered-sleeper", "vTieSpread")] {
+        for (kind, name, seen) in [("MeshStandardMaterial", "weathered-sleeper", "vTieSpread"), ("MeshBasicMaterial", "floor-mirror-v2", "vMirrorSize")] {
             let lit = kind == "MeshStandardMaterial";
             let p = Params {
                 kind: kind.into(),
@@ -286,6 +401,29 @@ mod tests {
             let source = patched(kind, name).unwrap();
             assert!(source.vertex.contains(seen) && source.fragment.contains(seen), "{name}");
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        // 계절과 눈을 함께 받는 나무와 찻길.
+        for name in ["seoul-canopy", "seoul-yard-ballast", "seoul-grass", "seoul-lawn", "depot grass", "Street paving", "Street markings"] {
+            let p = Params {
+                kind: "MeshStandardMaterial".into(),
+                instancing: true,
+                instance_color: name == "seoul-canopy",
+                colors: true,
+                normals: true,
+                fog: true,
+                opaque: true,
+                alpha_test: name == "seoul-canopy",
+                maps: if name == "seoul-yard-ballast" { vec![("map".into(), 0), ("normalMap".into(), 0)] } else { vec![("map".into(), 0)] },
+                lights: Lights { hemisphere: 1, ..Lights::default() },
+                ..Params::default()
+            };
+            let source = super::super::program::COVER.patch(&patched("MeshStandardMaterial", name).unwrap(), 0.5);
+            translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+            if name == "seoul-canopy" {
+                // 그림판이 아닌 입체 가로수.
+                let solid = Params { maps: vec![], alpha_test: false, ..p };
+                translate(&solid, name, &source).unwrap_or_else(|e| panic!("solid {name}: {e}"));
+            }
         }
     }
 }

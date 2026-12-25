@@ -11,6 +11,7 @@ mod draw;
 mod frame;
 pub(crate) mod guide;
 mod icons;
+pub(crate) mod orders;
 pub(crate) mod reading;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
@@ -230,6 +231,10 @@ impl TouchHud {
     /// The lines outside of the buttons.
     pub fn texts(&self) -> Vec<(String, draw::Area)> {
         self.frame.texts()
+    }
+    /// Where buttons and words are, for what is drawn around them.
+    pub fn taken(&self) -> impl Iterator<Item = draw::Area> {
+        self.frame.spots.iter().map(|s| s.area).chain(self.frame.draws.iter().filter_map(|d| d.line()))
     }
     /// The topmost of them at a point.
     pub fn at(&self, x: f32, y: f32) -> Option<&Spot> {
@@ -595,7 +600,7 @@ impl TouchHud {
         let cab = self.pose.sheet == Some(Sheet::Cab);
         for cue in Cue::ALL {
             let here = self.pose.cues.contains(&cue);
-            let due = !cab && cue.due(t);
+            let due = !cab && cue.due(t, scene);
             if due && !here {
                 self.pose.cues.push(cue);
             } else if here && !due {

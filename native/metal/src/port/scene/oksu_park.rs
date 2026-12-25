@@ -1,4 +1,5 @@
 //! src/scene/oksu-park.ts
+use super::dumugae::on_dumugae;
 use super::geometry::*;
 use super::land::Land;
 use super::oksu_bank::*;
@@ -242,6 +243,9 @@ pub fn oksu_pier(b: &Batch, road: &Road, a: f64, c: f64, land: &dyn Land) -> boo
         return yongbi_deck(b, road, a, c, land);
     }
     if !road.freeway {
+        if on_dumugae(road) {
+            return true;
+        }
         if (road.salt == 5232. || road.salt == 1077.) && road.bridge && oksu_road_level(&b.course, road, x, z).is_some() {
             return hillside_bridge(b, road, a, c, land);
         }

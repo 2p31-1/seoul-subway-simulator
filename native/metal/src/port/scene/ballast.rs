@@ -390,7 +390,7 @@ pub fn ballast_texels() -> [Vec<u8>; 2] {
     });
     [pixels, normals]
 }
-const BALLAST: Mat = mat("ballast");
+pub(super) const BALLAST: Mat = mat("ballast");
 /// Worked out once, whichever thread or scene asks first.
 static CRUSHED_STONE: LazyLock<Material> = LazyLock::new(|| {
     let [map, normal_map] = ballast_texels().map(|bytes| Texture {
@@ -412,6 +412,17 @@ pub fn ballast(kit: &Surfaces) -> Mat {
         kit.set("ballast", CRUSHED_STONE.clone());
     }
     BALLAST
+}
+
+/// The bed of a side track: a unit box laid along its rails. The stone of the
+/// main track, in metres of the map so that it neither stretches with the box
+/// nor breaks where two of them meet.
+pub fn yard_stone(kit: &Surfaces) -> Mat {
+    const YARD: Mat = mat("yard-ballast");
+    if !kit.has(YARD) {
+        kit.set("yard-ballast", CRUSHED_STONE.clone().with_program(Program("seoul-yard-ballast"), vec![]));
+    }
+    YARD
 }
 
 // Main track, in metres. The grain size is independent of the rail batch

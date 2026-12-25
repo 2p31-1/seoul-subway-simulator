@@ -26,14 +26,19 @@ fn lay(s: &Shed, key: Mat, a: f64, z: f64, from: f64, to: f64, lift: f64, color:
     court_on(s, key, a, z, from, to, lift, color, ground);
 }
 /// Paving round one way in, from the end of the hall wall to past the porch.
-pub fn exit_court(s: &Shed, x: &dyn Fn(f64) -> f64, top: f64, porch: f64, out: f64) {
+/// `place` is that of the way in, `near` its edge towards the station.
+pub fn exit_court(s: &Shed, place: &dyn Fn(f64, f64) -> [f64; 2], top: f64, porch: f64, near: f64, out: f64) {
     let twin = s.st.stop.code == "104";
     let (a, z) = (porch - 5., top + 2.4);
-    let (near, far) = (x(-out - 0.2), x(if twin { 9.1 } else { 7.9 }));
-    lay(s, blocks(s), a, z, near, far, 0.05, 0xffffff);
+    let far = out + if twin { 9.1 } else { 7.9 };
+    let strip = |key: Mat, a: f64, z: f64, lift: f64, color: u32| {
+        let ([t, q], [u, v]) = (place(a, near), place(z, far));
+        lay(s, key, js::min(t, u), js::max(t, u), q, v, lift, color);
+    };
+    strip(blocks(s), a, z, 0.05, 0xffffff);
     if twin {
         for t in [a + 1., porch - 1.6] {
-            lay(s, Mat::CEMENT, t, t + 0.9, near, far, 0.062, RED);
+            strip(Mat::CEMENT, t, t + 0.9, 0.062, RED);
         }
     }
 }
@@ -60,7 +65,9 @@ pub fn maglev_ground(s: &Shed, q: &dyn Fn(f64, f64) -> f64, w: f64, from: f64, t
         let rng = random(1053.);
         for k in [-1., 1.] {
             for i in js::range(0., 5.) {
-                let t = to - 4. - i * 4.6 - rng.next() * 1.5;
+                let l = 4. + i * 4.6 + rng.next() * 1.5;
+                // The only way in takes the end of the side towards the road.
+                let t = if k * s.b.course.dir > 0. { from + l } else { to - l };
                 let o = q(k, w + 5.2 + rng.next() * 2.);
                 let p = spot(s, [t, o, ground(s, t, o)]);
                 pine(s.b, p.x, p.y, p.z, 2.1 + rng.next() * 1.3, &rng);

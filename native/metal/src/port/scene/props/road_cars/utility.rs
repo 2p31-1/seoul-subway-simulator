@@ -118,9 +118,19 @@ fn fascia(k: &RoadKit, p: &Profile, van: bool, distant: bool) {
     parts::plate(k, distant, [0., if van { 0.653 } else { 0.489 }, rear - 0.0095], 11.);
     // Keep the grille, lamps and plate on the flat belt between rows 2 and 4.
     let width = if van { 1.113 } else { 0.982 };
-    end!(front + 0.004, 0., 0.541, width, if van { 0.195 } else { 0.216 }, 0xffffff, 0., 18.);
+    let tall = if van { 0.195 } else { 0.216 };
     if distant {
+        end!(front + 0.004, 0., 0.541, width, tall, 0xffffff, 0., 18.);
         return;
+    }
+    // Slats with depth: a dark throat, and bars tilted to catch the sky.
+    end!(front + 0.003, 0., 0.541, width, tall, 0x0c0e10);
+    let count = 5;
+    for i in 1..count {
+        let y = 0.541 + tall * i as f64 / count as f64;
+        let bar = |x: f64, dy: f64, out: f64| [x * (width * 0.5 - 0.02), y + dy, front + 0.004 + out];
+        quad(k, CHROME, [bar(-1., -0.006, 0.010), bar(1., -0.006, 0.010), bar(1., 0.006, 0.002), bar(-1., 0.006, 0.002)], [0., 0.5, 1.]);
+        quad(k, TRIM, [bar(-1., -0.012, 0.002), bar(1., -0.012, 0.002), bar(1., -0.006, 0.010), bar(-1., -0.006, 0.010)], [0., -0.5, 1.]);
     }
     let bottom = p.body[1];
     let belt = p.body[2];
@@ -132,12 +142,12 @@ fn fascia(k: &RoadKit, p: &Profile, van: bool, distant: bool) {
         end!(bottom[end] + d * 0.011, 0., bottom[0], 1.19, 0.022, 0x818a94);
     }
     for s in [-1., 1.] {
-        end!(front + 0.006, s * (0.5 * width - 0.008), 0.544, 0.016, 0.153, CHROME);
+        end!(front + 0.006, s * (0.5 * width - 0.008), 0.541, 0.016, tall, CHROME);
         end!(rear - 0.007, s * 0.652, 0.431, 0.192, 0.027, 0x9c2527);
-        // A pair of bonnet folds runs aft into the scuttle.
+        // The shut lines of the bonnet run aft into the scuttle.
         for rows in p.body[5..].windows(2) {
             let edge = |r: [f64; 6], dx: f64| [s * (0.57 + 0.23 * (r[0] - 0.83) + dx), r[0] + 0.002, r[3] + 0.002];
-            quad(k, 0x636d79, [edge(rows[0], 0.), edge(rows[0], 0.006), edge(rows[1], 0.006), edge(rows[1], 0.)], [0., 1., 1.]);
+            quad(k, 0x15191c, [edge(rows[0], 0.), edge(rows[0], 0.005), edge(rows[1], 0.005), edge(rows[1], 0.)], [0., 1., 1.]);
         }
     }
     end!(front + 0.007, 0., 0.541, width, 0.012, CHROME);

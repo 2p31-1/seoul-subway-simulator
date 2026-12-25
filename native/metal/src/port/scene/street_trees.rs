@@ -1,5 +1,7 @@
 //! `src/scene/street-trees.ts`.
+use super::avenue_trees::{WOOD, stand, usual};
 use super::geometry::{Batch, Random};
+use super::props::trees_kr::Species;
 use super::seoul_facades::tree;
 use super::seoul_land::Land;
 use super::subway_entrances::entrances_near;
@@ -151,6 +153,8 @@ pub struct Kind {
     trunk: f64,
     /// Depth of the crown over its width.
     depth: f64,
+    /// The solid model, if the photographs show which tree it is.
+    species: Option<Species>,
 }
 const BROAD: Kind = Kind {
     height: [7.6, 2.8],
@@ -161,15 +165,16 @@ const BROAD: Kind = Kind {
     bark: 0x584c3d,
     trunk: 1.,
     depth: 0.91,
+    species: None,
 };
 static PLAIN: Kind = Kind { depth: 0.76, ..BROAD };
 static CAMPUS: Kind = Kind { height: [8.6, 2.6], width: [4.8, 0.9], leaf: [0x99ac80, 0xa8b56d], ..BROAD };
 static METASEQUOIA: Kind =
     Kind { height: [12.5, 3.5], width: [4.2, 0.8], foot: 2.7, spire: true, leaf: [0x6f8a5c, 0x7f9a68], bark: 0x6b4c3a, trunk: 1.35, ..BROAD };
-static GINKGO: Kind = Kind { height: [8.8, 3.], width: [3.9, 0.8], foot: 3.2, leaf: [0xa3b566, 0xb9c274], bark: 0x6a6156, trunk: 1.1, ..BROAD };
-static PLANE: Kind = Kind { height: [10.6, 3.], width: [5.4, 0.8], foot: 4.1, leaf: [0x8fa36c, 0xa2b37e], bark: 0x9a9484, trunk: 1.6, ..BROAD };
-static PINE: Kind = Kind { height: [7., 2.4], width: [4., 1.], foot: 4.3, leaf: [0x54694c, 0x617657], bark: 0x6e4d3b, trunk: 0.95, ..BROAD };
-static ZELKOVA: Kind = Kind { height: [9.4, 2.4], width: [5.8, 0.7], foot: 3.6, leaf: [0x86a068, 0x9cb27a], bark: 0x5f5245, trunk: 1.35, ..BROAD };
+static GINKGO: Kind = Kind { height: [8.8, 3.], width: [3.9, 0.8], foot: 3.2, leaf: [0xa3b566, 0xb9c274], bark: 0x6a6156, trunk: 1.1, species: Some(Species::Ginkgo), ..BROAD };
+static PLANE: Kind = Kind { height: [10.6, 3.], width: [5.4, 0.8], foot: 4.1, leaf: [0x8fa36c, 0xa2b37e], bark: 0x9a9484, trunk: 1.6, species: Some(Species::Plane), ..BROAD };
+static PINE: Kind = Kind { height: [7., 2.4], width: [4., 1.], foot: 4.3, leaf: [0x4f694f, 0x5c765e], bark: 0x6e4d3b, trunk: 0.95, species: Some(Species::Pine), ..BROAD };
+static ZELKOVA: Kind = Kind { height: [9.4, 2.4], width: [5.8, 0.7], foot: 3.6, leaf: [0x86a068, 0x9cb27a], bark: 0x5f5245, trunk: 1.35, species: Some(Species::Zelkova), ..BROAD };
 /// Only stations whose photographs show the row. See docs/seoul-subway-entrances.md.
 fn planted(station: &str) -> Option<&'static Kind> {
     Some(match station {
@@ -193,6 +198,15 @@ pub fn street_tree(x: f64, z: f64) -> Option<&'static Kind> {
     }
     kind
 }
+/// A pointed conifer with branches down to the ground, as in hedges. It keeps
+/// its dull dark green all winter (#6692). `chance` turns and shades it.
+pub fn conifer(b: &Batch, p: Vector3, [width, height]: [f64; 2], chance: [f64; 2]) {
+    let mut matrix = Matrix4::new();
+    matrix.make_rotation_y(chance[0] * PI);
+    matrix.scale(v3(width, height + 0.2, width));
+    matrix.set_position(p.x, p.y - 0.2, p.z);
+    b.add(&SPIRE, FOLIAGE, &matrix, if chance[1] < 0.5 { 0x86958a } else { 0x76877c });
+}
 fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, kind: &Kind) {
     let Verge { at, edge, yaw, seed, .. } = *o;
     if !b.kit.has(STREET_GRATE) {
@@ -204,6 +218,13 @@ fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, kin
     let mut matrix = *Matrix4::new().make_basis(*across.multiply_scalar(0.93), UP, *along.multiply_scalar(1.13));
     matrix.set_position(p.x, p.y, p.z);
     b.add(&GRATE, STREET_GRATE, &matrix, 0xffffff);
+    if b.kit.has(WOOD) && !kind.spire {
+        // As many numbers as the cards below take, so the rest of the street stays.
+        let chance: [f64; 6] = std::array::from_fn(|_| seed.next());
+        let species = kind.species.unwrap_or_else(|| usual(p, *kind == CAMPUS));
+        stand(b, species, p, [width, height, js::max(kind.depth, 0.85)], [chance[4], chance[5]]);
+        return;
+    }
     let up = |p: Vector3, y: f64| *p.clone().add_scaled_vector(UP, y);
     let radius = (0.085 + width * 0.013) * kind.trunk;
     super::props::street_sites::at_tree(b, p, o, radius);
