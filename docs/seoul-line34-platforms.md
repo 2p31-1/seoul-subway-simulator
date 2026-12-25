@@ -513,7 +513,9 @@
 | --- | --- | --- |
 | 경복궁 327 | 가운데 둥근 천장 전체가 이어진 빛으로 밝음 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-327-Gyeongbokgung-station-platform-20181126-084528.jpg) |
 | 대치 345 | 문 옆 이어진 등과 기둥 쪽 천장 모서리의 비스듬한 등갓 한 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Daechista02.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q100860_Daechi_A02.JPG) |
-| 쌍문 413, 미아사거리 416 | 통로의 짧은 등을 둥근 매입등으로 바꿈 | [사진 1](https://commons.wikimedia.org/wiki/File:20220319_%EC%8C%8D%EB%AC%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Seoul_subway_line4_Miasamgeori_station_platform.jpg) |
+| 쌍문 413 | 통로의 짧은 등을 둥근 매입등으로 바꿈 | [사진 1](https://commons.wikimedia.org/wiki/File:20220319_%EC%8C%8D%EB%AC%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 미아사거리 416 | 통로의 등은 승강장을 가로지르는 짧은 형광등이다. 둥근 매입등으로 잘못 적었던 것을 앱에서 고침. 사진 원장 24771, 25541, 21423 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul_subway_line4_Miasamgeori_station_platform.jpg) |
+| 무악재 325, 을지로3가 330 | 통로의 짧은 등이 승강장을 가로지름. 사진 원장 24961, 20108, 4689 / 25574, 25698, 31647, 33484 | |
 | 남태령 434 | 통로에는 등이 없고 문 옆에만 이어진 등 한 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:20260725_%EB%82%A8%ED%83%9C%EB%A0%B9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5%28%EB%B6%88%EC%95%94%EC%82%B0_%EB%B0%A9%EB%A9%B4%29.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:%EC%84%9C%EC%9A%B8%EC%A7%80%ED%95%98%EC%B2%A0_4%ED%98%B8%EC%84%A0_%EB%82%A8%ED%83%9C%EB%A0%B9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 무악재 325 | 벽 의자의 파란 받침 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-325-Muakjae-station-platform-20191022-142500.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Muakjae_Station_2.JPG) |
 | 혜화 420 | 벽을 따라 낮게 놓인 검은 돌 단과 그 위의 판 세 장 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-420-Hyehwa-station-platform-20181126-094530.jpg) |
