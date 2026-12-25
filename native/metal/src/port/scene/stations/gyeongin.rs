@@ -25,6 +25,7 @@ use crate::geom::Vector3;
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
+use crate::scene::track_boards::hang_track_boards;
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::geometry::*;
@@ -2003,12 +2004,19 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
             let Some(soffit) = soffit else { continue };
             let y = f + 2.72;
+            if let Some(board) = labels.plaque.as_ref().filter(|_| kind == 0. && id == "P172") {
+                standing_name(b, st, labels, d, [x, w, fence], f, board.width, board.height);
+                continue;
+            }
             if kind == 0. {
                 b.box_(Mat::STEEL, d, x, y, 0.136, 0.78, 3.49, 0x4a5055);
+                let both = labels.korail && fence != 0.;
                 for o in [-1., 1.] {
                     b.box_(Mat::STEEL, d + o * 1.26, x, (y + soffit) / 2., 0.05, soffit - y, 0.05, 0x888d92);
-                    if o != fence {
-                        b.face(labels.name_for(o == st.side), d, x + o * (0.072 + flat), y, 3.38, 0.704, o * HALF, WHITE, 0.);
+                    if o != fence || both {
+                        // Both faces of a side platform serve one direction.
+                        let far = if both { -fence == st.side } else { o == st.side };
+                        b.face(labels.name_inside(far, both && o == fence), d, x + o * (0.072 + flat), y, 3.38, 0.704, o * HALF, WHITE, 0.);
                     }
                 }
                 continue;
@@ -2020,6 +2028,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 hang_guide(b, guide, d, x, w, side, y, soffit, flat, (id == "112").then_some(labels.exit));
             } else if if labels.boards.is_some() { i % 8. == 5. } else { kind == 2. } {
                 let screen = labels.boards.is_some() || i % 8. == 2.;
+                if screen && labels.korail {
+                    hang_track_boards(b, st, labels, d, [left, right, fence], f, &|_| soffit, flat);
+                    continue;
+                }
                 let q = x - side * 0.55;
                 if screen {
                     hang_board(b, st, labels.led_at(near), d, q, f, soffit, flat);
@@ -2131,3 +2143,19 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         }
     });
 }
+/// The board of Asan on a dark foot between two short railings, by the edge
+/// without trains (55, 25520 and 33425), or in the middle of an island.
+#[allow(clippy::too_many_arguments)]
+fn standing_name(b: &Batch, st: &Platform, labels: &Signs, d: f64, [x, w, fence]: [f64; 3], f: f64, wide: f64, high: f64) {
+    let q = x + fence * (w / 2. - 0.34);
+    b.box_(Mat::CEMENT, d, q, f + 0.06, 0.34, 0.12, wide + 0.3, 0xb9b8b0);
+    b.box_(Mat::PAINT, d, q, f + 0.52, 0.09, 0.8, wide, 0x3b3c3e);
+    b.box_(Mat::PAINT, d, q, f + 0.92 + high / 2., 0.09, high, wide, 0x1260ad);
+    for o in [-1., 1.] {
+        b.pole(Mat::PAINT, d + o * (wide / 2. + 0.06), q, f + 1.42, 0.07, 2.6, 0x4a4b4d);
+        if o != fence {
+            b.face(labels.name_for(o == st.side), d, q + o * 0.053, f + 0.92 + high / 2., wide, high, o * HALF, WHITE, 0.);
+        }
+    }
+}
+

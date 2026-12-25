@@ -3,7 +3,7 @@ use super::platform_details::platform_details;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, mat};
-use crate::scene::board_sizes::hang_board;
+use crate::scene::track_boards::hang_track_boards;
 use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
 use crate::scene::guro_yard::guro_layout;
 use crate::scene::open_station::Apron;
@@ -394,11 +394,11 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
         } else if (t + 108.) % 18. == 6. {
             bench(m, x, js::or(p.fence, s));
         } else if active {
-            let q = x - st.side * 1.67;
             if (t + 108.) % 36. == 12. {
-                hang_board(b, st, labels.led, m, q, f, 4.65, 0.);
+                hang_track_boards(b, st, labels, m, [p.left, p.right, p.fence], f, &|_| 4.65, 0.);
                 continue;
             }
+            let q = x - st.side * 1.67;
             b.box_(Mat::RUBBER, m, q, f + 2.55, 2.44, 0.55, 0.17, 0x202426);
             for o in [-1., 1.] {
                 b.face(

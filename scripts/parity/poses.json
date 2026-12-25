@@ -2399,7 +2399,7 @@
 {"id": "board-anyang", "route": "K1S", "dir": 1, "station": "안양", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "코레일 3색 LED: 사진 281"},
 {"id": "board-sogang", "route": "Kc", "dir": 1, "station": "서강대", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "코레일 지하역 LCD 한 장: 사진 32837"},
 {"id": "board-taepyeong", "route": "Kd", "dir": 1, "station": "태평", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "코레일 지하역 LCD 한 장: 사진 561"},
-{"id": "board-sadang", "route": "K4", "dir": 1, "station": "사당", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "LCD 두 장: 사진 349"},
+{"id": "board-sadang", "route": "K4", "dir": 1, "station": "사당", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "LCD 두 장: 사진 349"},
 {"id": "board-onsu", "route": "K7", "dir": 1, "station": "온수", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "LCD 두 장: 사진 344"},
 {"id": "board-seongnam", "route": "K7", "dir": 1, "station": "석남", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "LCD 한 장: 사진 302"},
 {"id": "board-maeheon", "route": "Kg", "dir": 1, "station": "양재시민의숲", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "LCD 두 장: 사진 994"},
@@ -3093,6 +3093,23 @@
 {"id": "rails-jn-cab-kc-d", "route": "Kc", "dir": 1, "station": "중랑", "offset": -225, "view": "front", "pitch": -7, "time": "12:00", "tags": ["rails", "jungnang"], "note": "분기 앞 운전실"},
 {"id": "rails-jn-cab-kc-u", "route": "Kc", "dir": -1, "station": "중랑", "offset": -280, "view": "front", "pitch": -7, "time": "12:00", "tags": ["rails", "jungnang"], "note": "분기 앞 운전실"},
 {"id": "rails-jn-cab-kf-u", "route": "Kf", "dir": -1, "station": "중랑", "offset": -280, "view": "front", "pitch": -7, "time": "12:00", "tags": ["rails", "jungnang"], "note": "분기 앞 운전실"},
-{"id": "rails-jn-mangu-top", "route": "Kc", "dir": 1, "station": "중랑", "offset": 300, "view": "free", "world": [9040.0, 46.0, -3318.0, 9110.0, 29.9, -3334.0], "fov": 55, "time": "12:00", "tags": ["rails", "jungnang"], "note": "망우선이 옆에 붙는 곳"}
+{"id": "rails-jn-mangu-top", "route": "Kc", "dir": 1, "station": "중랑", "offset": 300, "view": "free", "world": [9040.0, 46.0, -3318.0, 9110.0, 29.9, -3334.0], "fov": 55, "time": "12:00", "tags": ["rails", "jungnang"], "note": "망우선이 옆에 붙는 곳"},
+{"id": "led-sangbong-kc", "route": "Kc", "dir": 1, "station": "상봉", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "경의중앙선 상봉: 사진 4239, 4240, 20182"},
+{"id": "led-sangbong-kc-left", "route": "Kc", "dir": 1, "station": "상봉", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "경의중앙선 상봉: 사진 4239, 4240, 20182"},
+{"id": "led-sangbong-kf", "route": "Kf", "dir": 1, "station": "상봉", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "경춘선 상봉 섬식의 LED 두 대: 사진 41758"},
+{"id": "led-wangsimni-kc", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "왕십리: 사진 28973, 33997"},
+{"id": "led-wangsimni-kd", "route": "Kd", "dir": 1, "station": "왕십리", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "수인분당선 왕십리의 LED 두 대: 사진 28973"},
+{"id": "led-cheongnyangni", "route": "Kc", "dir": 1, "station": "청량리", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "청량리 역명판: 사진 19368, 4223"},
+{"id": "led-yongsan", "route": "Kc", "dir": 1, "station": "용산", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "용산의 LED 두 대: 사진 27775, 26716"},
+{"id": "led-yongsan-k1", "route": "K1", "dir": 1, "station": "용산", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "1호선 용산"},
+{"id": "led-oksu", "route": "Kc", "dir": 1, "station": "옥수", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "상대식 옥수: 사진 655, 4218"},
+{"id": "led-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "상대식 이촌: 사진 26735, 25316"},
+{"id": "led-banghak", "route": "K1", "dir": 1, "station": "방학", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "상대식 방학: 사진 535, 31356"},
+{"id": "led-gwangwoon", "route": "K1", "dir": 1, "station": "광운대", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "좁은 섬식 광운대: 사진 788, 29539"},
+{"id": "led-bucheon", "route": "K1", "dir": 1, "station": "부천", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "부천: 사진 275, 4336"},
+{"id": "led-sangcheon", "route": "Kf", "dir": 1, "station": "상천", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "상대식 상천: 사진 510, 33405"},
+{"id": "led-asan", "route": "K1", "dir": 1, "station": "아산", "view": "free", "spot": [-24, -3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "세운 역명판: 사진 55, 25520, 33425"},
+{"id": "led-soraepogu", "route": "Kd", "dir": 1, "station": "소래포구", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "창틀의 역명판: 사진 3582, 375"},
+{"id": "led-wolgot", "route": "Kd", "dir": 1, "station": "월곶", "view": "free", "spot": [-24, 3.2, 2.75], "tags": ["free", "day", "station", "platform", "board"], "note": "바깥쪽에 매단 역명판: 사진 3585, 5103"}
 ]
 }
