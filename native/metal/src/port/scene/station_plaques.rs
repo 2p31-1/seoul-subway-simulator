@@ -1141,6 +1141,9 @@ fn seohae_capsule(p: &Pen, stop: &Stop, side: f64, prev: Option<&Stop>, next: Op
     p.arc(508., 132., 72., 0., 7.);
     p.fill();
     text(p, &stop.code, 508., 133., 60., 122., WHITE, 500, false);
+    if super::stations::ki_survey::capsule(p, stop) {
+        return;
+    }
     let (x, room) = if js::length(&stop.name) > 4 { (800., 400.) } else { (760., 330.) };
     text(p, &stop.name, x, 132., 102., room, INK, 600, false);
     text(p, &stop.en, 1165., 104., 46., 310., INK, 500, false);

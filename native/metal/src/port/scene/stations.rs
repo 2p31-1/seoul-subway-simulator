@@ -160,6 +160,7 @@ pub mod kcw_goyang;
 pub mod kh_survey;
 pub mod kcw_seoul;
 pub mod kcw_survey;
+pub mod ki_survey;
 pub mod kf_chuncheon;
 pub mod kf_survey;
 pub mod incheon1;

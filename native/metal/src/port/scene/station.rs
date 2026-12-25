@@ -3546,7 +3546,7 @@ impl Core {
                 transfer_piers(b, &row, if sense > 0. { self.z } else { self.a }, sense, x, s, f, top);
             }
         }
-        if let Some(glazed) = platform_lift(&self.c.line.code, &st.stop.code).filter(|_| !isle && !self.stacked) {
+        if let Some(glazed) = platform_lift(&self.c.line.code, &st.stop.code).filter(|_| !isle && !self.stacked && self.c.line.code != "Ki") {
             let height = self.form.filter(|form| form.ceiling == Some(Ceiling::Flat)).map_or(y - f, |form| form.height);
             // Outside the narrow part on either platform.
             for (wall, q) in [(self.wall, 1.), (self.far_wall, -1.)] {

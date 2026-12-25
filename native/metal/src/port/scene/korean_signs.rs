@@ -2509,6 +2509,7 @@ impl KoreanSigns {
     fn incheon_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         let n = if self.line.code == "Ki" { 0 } else { self.s.code.get(1..).and_then(|n| n.parse::<u32>().ok()).unwrap_or(0) };
         let bare = n > 132 || n != 0 && (n < 110 || n == 120);
+        let head = super::stations::ki_survey::head(&self.line.code, &self.s.code, next);
         let grey = hex(0x868c90);
         p.set_fill_style(hex(match &*self.line.code {
             "Ka" => 0xdfe2e4,
@@ -2520,10 +2521,10 @@ impl KoreanSigns {
             let length = js::length(&stop.name) as f64;
             let pick = |large: f64, small: f64| if main { large } else { small };
             let wide = pick(170., 112.);
-            let at = x + if bare { 0. } else { pick(26., 15.) };
+            let at = x + if bare { 0. } else { head.turn * pick(26., 15.) };
             if !bare {
                 let half = if length > 4. { wide / 2. } else { length * size * 0.5 };
-                self.badge(p, at - half - pick(34., 22.), pick(50., 54.), pick(27., 15.), &stop.code, self.color, WHITE);
+                self.badge(p, at - head.turn * (half + pick(34., 22.)), pick(50., 54.), pick(27., 15.), &stop.code, self.color, WHITE);
             }
             self.label(p, &stop.name, at, pick(42., 48.), size, wide, c, 700);
             self.label(p, english(stop), at, pick(75., 73.), pick(16., 12.), wide, c, 500);
@@ -2532,6 +2533,10 @@ impl KoreanSigns {
             }
         };
         caption(&self.s, 384., 40., INK, true);
+        if head.bar {
+            p.set_fill_style(hex(0xcf3339));
+            p.fill_rect(384. + head.turn * 26. - 62., 94., 124., 9.);
+        }
         if n > 200 {
             let length = js::length(&self.s.name) as f64;
             self.label(p, &self.s.code, 384. - if length > 4. { 104. } else { length * 20. + 22. }, 24., 15., 40., self.color, 500);
@@ -2554,7 +2559,7 @@ impl KoreanSigns {
                 self.horizontal(p, 384. - side * 146., 56., side, 26., grey);
             }
         } else {
-            self.horizontal(p, 384. + side * 354., 54., side, 30., INK);
+            self.horizontal(p, 384. + side * head.arrow, 54., side, 30., INK);
         }
     }
     pub fn header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {

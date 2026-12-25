@@ -48,7 +48,7 @@ pub fn seohae_guide(b: &Batch, st: &Platform, near: bool, right: bool) -> Mat {
         p.set_fill_style(white);
         p.set_text_align(Align::Center);
         p.set_text_baseline(Baseline::Middle);
-        let stops = ahead(&c.stations, st, near);
+        let stops = super::ki_survey::board(&c.stations, st, ahead(&c.stations, st, near));
         if stops.is_empty() {
             p.set_font(seoul(700, 104.));
             p.fill_text("내리는 곳", w / 2., 98., None);
@@ -71,7 +71,14 @@ pub fn seohae_guide(b: &Batch, st: &Platform, near: bool, right: bool) -> Mat {
         p.fill_text("Seohae Line", from(258.), m + 34., 130.);
         // Longer names take a wider share.
         let share: Vec<f64> = stops.iter().map(|s| js::max(2.3, js::length(&s.name) as f64) + 0.5).collect();
-        let unit = js::min(112., 900. / share.iter().sum::<f64>());
+        let lead = super::ki_survey::says_platform(st, stops[0]);
+        if lead {
+            p.set_font(seoul(700, 84.));
+            p.fill_text("타는 곳", from(1118.), 98., 270.);
+            p.set_font(seoul(500, 40.));
+            p.fill_text("Platforms", from(1118.), 186., 270.);
+        }
+        let unit = js::min(112., if lead { 600. } else { 900. } / share.iter().sum::<f64>());
         let mut left = 360.;
         for (s, share) in stops.iter().zip(share) {
             let room = share * unit;
@@ -95,6 +102,9 @@ pub enum Way {
 /// it is long and points ahead (390, 955), beside them short and points to the
 /// flight along the wall (19295, 513).
 pub fn seohae_exit(b: &Batch, st: &Platform, way: Way) -> Option<Mat> {
+    if let Some(key) = super::ki_survey::exit(b, st, way) {
+        return Some(key);
+    }
     if !matches!(&*st.stop.code, "S17" | "S18" | "S19" | "S20" | "S22" | "S23" | "S24" | "S25" | "S27" | "S28") {
         return None;
     }
