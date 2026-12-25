@@ -187,6 +187,18 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
         Turnouts(list)
     }).0
 }
+/// 내 선로나 반대 선로(`opposite`)에서 텅레일 끝부터 크로싱까지의 구간. 앞의 값이 늘 작다.
+/// 레일 사이에 놓는 물건이 비켜야 할 자리다. 가드레일의 몫은 들어 있지 않다.
+pub fn turnout_spans(c: &Course, opposite: bool) -> Vec<[f64; 2]> {
+    let half = rail_centre(c.line.train.gauge);
+    let road = |d: f64| if opposite { gap_at(c, d) } else { 0. };
+    let here = |t: &&Turnout| [t.main, t.branch].iter().any(|r| (r.at(c, t.start) - road(t.start)).abs() < 0.15);
+    let span = |t: &Turnout| {
+        let s = switch_geometry(t.start, t.end, &|d| t.branch.at(c, d) - t.main.at(c, d), half * 2. - HEAD_WIDTH);
+        [js::min(s.tip, s.crossing), js::max(s.tip, s.crossing)]
+    };
+    turnouts(c).iter().filter(here).map(span).collect()
+}
 /// 줄기의 장면이 직접 그리는 안쪽 두 선로의 분기기. 대곡 서쪽에서 서해선이 갈라지는 곳이다.
 fn inner_turnouts(c: &Course, known: &[Turnout]) -> Vec<Turnout> {
     const LONGEST: f64 = 130.;
@@ -418,6 +430,8 @@ mod tests {
             let c = Course::new(&plan.line, 1., &tracks);
             let list = turnouts(&c);
             println!("{key} {}곳", list.len());
+            let spans = [false, true].map(|opposite| turnout_spans(&c, opposite));
+            assert!(spans.iter().flatten().all(|[a, z]| z - a > 2. && z - a < 130.), "{key} {spans:?}");
             for (i, t) in list.iter().enumerate() {
                 for u in &list[i + 1..] {
                     let way = js::sign(t.end - t.start);
