@@ -3208,6 +3208,10 @@
 {"id": "l2-mast-seongsu", "route": "K2", "dir": -1, "station": "성수", "offset": 250, "view": "cab", "tags": ["l2-mast"], "note": "벽 바깥에 선 전주(gPu-4oOsXZc 84초)"},
 {"id": "l2-mast-daerim", "route": "K2", "dir": -1, "station": "대림", "offset": 300, "view": "cab", "tags": ["l2-mast"], "note": "벽 바깥에 선 전주(gPu-4oOsXZc 1914초)"},
 {"id": "l2-mast-daerim2", "route": "K2", "dir": -1, "station": "대림", "offset": 600, "view": "cab", "tags": ["l2-mast"], "note": "벽 바깥에 선 전주(gPu-4oOsXZc 1929초)"},
-{"id": "l2-mast-air", "route": "K2", "dir": -1, "station": "대림", "offset": 400, "view": "free", "spot": [30, 14, 6], "yaw": -120, "pitch": -15, "tags": ["l2-mast"], "note": "벽 바깥 전주의 받침"}
+{"id": "l2-mast-air", "route": "K2", "dir": -1, "station": "대림", "offset": 400, "view": "free", "spot": [30, 14, 6], "yaw": -120, "pitch": -15, "tags": ["l2-mast"], "note": "벽 바깥 전주의 받침"},
+{"id": "l2-cut-sheets-d", "route": "K2", "dir": 1, "station": "신림", "offset": 520, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "깎인 자리의 골판, 하행"},
+{"id": "l2-cut-divider-d", "route": "K2", "dir": 1, "station": "신대방", "offset": -900, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "두 선로 사이의 갈색 벽, 하행"},
+{"id": "l2-cut-divider-u", "route": "K2", "dir": -1, "station": "신대방", "offset": 420, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "갈색 벽의 시작, 상행"},
+{"id": "l2-cut-sheets-u", "route": "K2", "dir": -1, "station": "신림", "offset": -620, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "옹벽 위의 골판, 상행"}
 ]
 }

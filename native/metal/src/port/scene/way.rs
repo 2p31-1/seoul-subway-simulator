@@ -52,6 +52,7 @@ use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_PALES, JAMSIL_RAIL, pick
 use super::gwangun_verge::{gwangun_cover, gwangun_verge};
 use super::gyeongchun_spans::gyeongchun_spans;
 use super::onyang_hood::{draw_onyang_hood, onyang_support};
+use super::sillim_cut;
 use super::sindap_bank::{banked, draw_sindap_bank};
 use super::sindorim_hood::draw_sindorim_hood;
 use super::stations::bank_scrub::bank_scrub;
@@ -1650,8 +1651,12 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                     let plain = c.line.code == "K2";
                     let (coping, tone) = if plain { (Mat::CEMENT, 0xb4aea2) } else { (Mat::COLUMN, 0xc3beb2) };
                     b.box_(Mat::CEMENT, d, x, (upper - 0.8) * 0.5, 0.38, upper + 1.6, span, if plain { PALE_CUT } else { cast });
-                    b.box_(coping, d, x, upper + 0.45, 0.46, 0.78, span, tone);
-                    b.box_(Mat::STEEL, d, x, upper + 0.89, 0.44, 0.09, span, 0x52565a);
+                    if sillim_cut::sheeted(c, d, upper) {
+                        sillim_cut::sheets(b, [start, end], x, s, upper);
+                    } else {
+                        b.box_(coping, d, x, upper + 0.45, 0.46, 0.78, span, tone);
+                        b.box_(Mat::STEEL, d, x, upper + 0.89, 0.44, 0.09, span, 0x52565a);
+                    }
                     // Smooth pale concrete at Sillim, with a joint between the pours.
                     b.box_(Mat::COLUMN, d, x - s * 0.192, (upper - 0.8) * 0.5, 0.012, upper + 1.6, 0.045, 0x8f897d);
                 }
@@ -2746,6 +2751,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     draw_onyang_hood(b, a, z);
     draw_sindorim_hood(b, a, z);
     draw_sindap_bank(b, a, z);
+    sillim_cut::divider(b, a, z);
     switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d), &|d| far_siding_at(c, d));
     mapped_points(b, a, z);
     draw_open_links(b, a, z);

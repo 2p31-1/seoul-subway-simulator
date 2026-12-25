@@ -37,6 +37,7 @@ pub mod gyeongan;
 pub mod hall_places;
 pub mod gyeongchun_spans;
 pub mod onyang_hood;
+pub mod sillim_cut;
 pub mod sindap_bank;
 pub mod sindorim_hood;
 pub mod tunnel_links;
