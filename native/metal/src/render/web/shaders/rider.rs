@@ -320,6 +320,8 @@ const WEAVE: &str = "\t// 천의 앞뒤와 옆 가운데 가까운 쪽에서 본
 \t\tdiffuseColor.rgb = mix( diffuseColor.rgb, riderYarn, riderPattern( riderFlat ) );
 \t}
 \tvec2 riderFolds = vRiderFabric > 0 ? riderDrape( vRiderRest, normalize( vRiderOut ), vRiderPart ) : vec2( 0.0 );
+\t// 면이 바뀌는 모서리에서는 올의 높이가 끊기므로 그 앞에서 눕힌다.
+\triderCloths.x *= smoothstep( 0.0, 0.22, abs( abs( vRiderOut.x ) - abs( vRiderOut.z ) ) / max( length( vRiderOut.xz ), 1e-4 ) );
 \triderHeight = riderCloths.x + riderFolds.x;
 \t// 접힌 골에는 빛이 덜 든다.
 \tdiffuseColor.rgb *= riderCloths.y * ( 0.86 + 30.0 * clamp( riderFolds.x, 0.0, 0.007 ) ) * ( 1.0 - 0.45 * riderFolds.y );
