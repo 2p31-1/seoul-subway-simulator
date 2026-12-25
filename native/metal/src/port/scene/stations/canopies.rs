@@ -635,13 +635,14 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             let back = |q: f64| centre(mid) + s * if row.wall_posts { far - q } else { post };
             if let Some(booth) = row.booth.filter(|_| (i == 5. || i == bays - 6.) && js::abs(mid - access) > 11.) {
                 waiting_room(b, mid, back(1.12), f, booth);
+                super::kcw_goyang::plant_cabin(b, &st.stop.code, mid, back(1.12), s, f, right - left);
             }
             if let Some(machines) = row.machines.filter(|_| i == bays - 7. && js::abs(mid - access) > 11.) {
                 let stand = |amber: bool| kiosk(b, mid, centre(mid) + s * post, f, amber);
                 match machines {
                     Machines::Red => stand(false),
                     Machines::Amber => stand(true),
-                    Machines::Row(paint) => vendors(b, mid, back(0.62), f, -s, paint, false),
+                    Machines::Row(paint) => super::kcw_goyang::machines(b, &st.stop.code, mid, back(0.62), f, -s, paint),
                 }
             }
             if row.wall_posts {
@@ -717,6 +718,12 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                             b.pole(Mat::PAINT, d, x + s * o, f + y, 0.377, 0.045, 0xd9a24a);
                         }
                     }
+                }
+            }
+            if !stair {
+                if let Some(&o) = columns.first() {
+                    super::kcw_survey::post_things(b, &st.stop.code, d, x + s * o, s, f, i, row.cladding);
+                    super::kcw_goyang::post_things(b, &st.stop.code, d, x + s * o, s, f, i, row.cladding);
                 }
             }
             if let Some(skirt) = row.skirt {
@@ -971,9 +978,10 @@ pub fn waiting_room(b: &Batch, d: f64, x: f64, f: f64, color: u32) {
         }
         b.box_(Mat::STEEL, d, x + s * w / 2., f + 0.05, 0.09, 0.1, l, 0x8b9294);
     }
-    b.box_(Mat::BASE, d, x, f + h + 0.21, w + 0.16, 0.42, l + 0.16, 0x343b43);
+    let [head, rib] = super::kcw_goyang::booth_head(&b.course, d);
+    b.box_(Mat::BASE, d, x, f + h + 0.21, w + 0.16, 0.42, l + 0.16, head);
     for j in js::range(0., 3.) {
-        b.box_(Mat::STEEL, d, x, f + h + 0.08 + j * 0.13, w + 0.19, 0.025, l + 0.19, 0x5a626a);
+        b.box_(Mat::STEEL, d, x, f + h + 0.08 + j * 0.13, w + 0.19, 0.025, l + 0.19, rib);
     }
     b.box_(Mat::LAMP, d, x, f + h - 0.03, 0.2, 0.03, l - 0.9, 0xdce8f9);
 }

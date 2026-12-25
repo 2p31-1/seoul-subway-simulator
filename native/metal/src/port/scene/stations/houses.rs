@@ -185,7 +185,10 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
         exits: &exits,
         x: x + out[0] * push,
         z: z + out[1] * push,
-        base: ground.map_or(p.y - 1., |g| g(x, z)),
+        base: ground.map_or(p.y - 1., |g| {
+            let at = |v: f64| g(x + out[0] * (push + v), z + out[1] * (push + v));
+            super::kcw_goyang::footing(&c.line.code, &st.stop.code, g(x, z), &at)
+        }),
         along,
         out,
         yaw: js::atan2(along[0], along[1]),
@@ -233,6 +236,8 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
         ground(p.x, p.z) + 0.09 - site.base
     };
     forecourt(&site, n / 2. * step, front - 1.5, deep, &land);
+    super::kcw_survey::square(&site, st, front, &land);
+    super::kcw_goyang::square(&site, front, &land);
     if !row.pole {
         return;
     }

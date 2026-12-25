@@ -6,7 +6,7 @@ use super::platform_korail::{self as kit, Kind, Layout, Seat};
 use super::{Batch, Frame, Lod, js};
 use crate::canvas::{Align, Baseline, Font, Pen, hex};
 use crate::geom::Vector3;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::model::Range;
 use crate::scene::korean_signs::station_font;
 
@@ -42,32 +42,50 @@ fn side(code: &str, down: bool) -> Option<Side> {
         // 20180.
         ("K116", true) => ("1", &["청량리", "가평", "춘천"], &["회기", "덕소", "용문"]),
         ("K116", false) => ("2", &["옥수", "용산"], &["용산", "대곡", "문산"]),
+        // 4787, 1053.
+        ("K327", true) if !WEB_LOOK => ("1", &[], &["서울역", "용산", "용문"]),
+        ("K327", false) if !WEB_LOOK => ("2", &[], &["운정", "금촌", "문산"]),
+        // 4794.
+        ("K328", true) if !WEB_LOOK => ("1", &[], &["서울역", "용산", "용문"]),
+        // 4786 and 4784.
+        ("K329" | "K331", true) if !WEB_LOOK => ("2", &[], &["서울역", "용산", "용문"]),
         _ => return None,
     };
     Some(Side { number, express, local })
 }
-fn english(name: &str) -> &'static str {
+pub(crate) fn english(name: &str) -> &'static str {
     match name {
         "가평" => "Gapyeong",
         "공덕" => "Gongdeok",
+        "금촌" => "Geumchon",
+        "김포공항" => "Gimpo Int'l Airport",
         "대곡" => "Daegok",
         "덕소" => "Deokso",
         "문산" => "Munsan",
+        "서울" => "Seoul",
+        "서울역" => "Seoul Station",
+        "소사" => "Sosa",
+        "신촌" => "Sinchon",
         "양평" => "Yangpyeong",
         "옥수" => "Oksu",
         "왕십리" => "Wangsimni",
         "용문" => "Yongmun",
         "용산" => "Yongsan",
+        "운정" => "Unjeong",
+        "원시" => "Wonsi",
         "응봉" => "Eungbong",
+        "일산" => "Ilsan",
         "청량리" => "Cheongnyangni",
         "춘천" => "Chuncheon",
         "평내호평" => "Pyeongnaehopyeong",
+        "행신" => "Haengsin",
+        "화전" => "Hwajeon",
         "회기" => "Hoegi",
         _ => "",
     }
 }
 
-fn text(p: &Pen, value: &str, x: f64, y: f64, width: f64, size: f64, weight: u16) {
+pub(crate) fn text(p: &Pen, value: &str, x: f64, y: f64, width: f64, size: f64, weight: u16) {
     p.set_text_align(Align::Center);
     p.set_text_baseline(Baseline::Middle);
     p.set_font(Font::new(station_font(true, value), weight, size));
@@ -203,8 +221,12 @@ pub(crate) fn overhead(b: &Batch, code: &str, down: bool, center: f64, side: f64
     if code == "K116" {
         return true;
     }
+    if crate::scene::stations::kcw_goyang::way_boards(b, code, down, center, side, room, island, d, soffit, y) {
+        return true;
+    }
     let top = y + 0.22;
-    if !island || room < 6.6 {
+    // Both edges of an island beside a refuge track serve one direction.
+    if !island || room < 6.6 || matches!(code, "K329" | "K331") {
         return direction(b, code, down, -side, d, center - side * 0.55, soffit, top);
     }
     let out = js::min(1.9, room / 2. - 2.1);

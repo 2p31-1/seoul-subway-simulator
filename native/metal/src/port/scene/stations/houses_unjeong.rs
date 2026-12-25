@@ -124,7 +124,9 @@ pub fn yadang(s: &Site, labels: &Signs) {
     let front = 6.;
     s.box_(Mat::BASE, 6., 0., 8.9, 46., 2. * front, 6.6, 0xe4e8e8);
     joints(s, 6., front + 0.02, 46., 5.6, 12.2, 1.1);
-    s.box_(Mat::BASE, -19.5, 0.8, 8.2, 7., 2. * front + 1.6, 5.4, 0xdde2e3);
+    if !super::kcw_survey::yadang_corner(s) {
+        s.box_(Mat::BASE, -19.5, 0.8, 8.2, 7., 2. * front + 1.6, 5.4, 0xdde2e3);
+    }
     ribbon(s, 1., front + 0.05, 22., 7.7, 10.5, 1.6, GREEN);
     ribbon(s, 24., front + 0.05, 9., 7.7, 10.8, 1.5, GREEN);
     s.box_(Mat::BASE, 24., 0., 12.6, 10., 2. * front + 0.6, 0.8, WHITE);

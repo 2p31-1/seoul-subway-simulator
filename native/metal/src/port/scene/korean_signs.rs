@@ -4,6 +4,8 @@ use super::sign_readings::readings;
 use super::station_plaques::spread;
 use super::stations::door_heads::door_head;
 use super::stations::houses::station_house;
+use super::stations::kcw_goyang::plain_exit;
+use super::stations::kcw_survey::{amber_exit, plain_lintel};
 use super::stations::line34_boards::{paint_way_out, way_out};
 use crate::canvas::{hex, Align, Baseline, Font, Gradient, Ink, Outline, Pen, Stack};
 use crate::course::Platform;
@@ -1367,7 +1369,7 @@ impl KoreanSigns {
         }
         // Kwangwoon (Commons: Seongbuk station exit sign.JPG) has an
         // arrow on yellow. Gangnam has a separate transfer sign before the stairs.
-        let combined = !self.gangnam && !self.links.is_empty();
+        let combined = !self.gangnam && !self.links.is_empty() && !plain_exit(&self.line.code, &self.s.code);
         if self.uline {
             return self.uline_exit(p);
         }
@@ -1503,7 +1505,13 @@ impl KoreanSigns {
             return self.gyeonggang_exit(p);
         }
         // Amber on the maglev, with the arrow up although the stairs go down: 466 and 6440.
-        p.set_fill_style(if self.maglev { hex(0xefa71f) } else { YELLOW });
+        p.set_fill_style(if self.maglev {
+            hex(0xefa71f)
+        } else if amber_exit(&self.line.code, &self.s.code) {
+            hex(0xeb9d22)
+        } else {
+            YELLOW
+        });
         p.fill_rect(0., 0., 1024., 256.);
         if !self.gangnam {
             p.save();
@@ -2401,10 +2409,12 @@ impl KoreanSigns {
         let north = self.north_rail;
         let (centre, lead) = if north { (384., -side) } else { (361., 1.) };
         if north {
-            p.set_fill_style(hex(0xc23531));
-            p.begin_path();
-            p.round_rect(centre - 46., 113., 92., 11., 5.);
-            p.fill();
+            if !plain_lintel(&self.line.code, &self.s.code) {
+                p.set_fill_style(hex(0xc23531));
+                p.begin_path();
+                p.round_rect(centre - 46., 113., 92., 11., 5.);
+                p.fill();
+            }
         } else {
             p.set_fill_style(if self.oksu_rail { hex(0xb7dacb) } else { hex(0xe9e9e7) });
             p.fill_rect(0., 0., 768., 128.);
