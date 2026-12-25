@@ -119,9 +119,11 @@ pub fn suin_from_cheongnyangni(forward: &mut Legs, back: &mut Legs) {
     *last = laid(last);
     last.reverse();
 }
+/// 강매 정차점에서 서울역 계통이 경의중앙선과 같은 노반을 떠나는 곳까지.
+const GANGMAE_END: f64 = 187.;
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 바깥으로 더 가는 길이는 OSM의 분기 자리다.
 pub const SHARED: &[Shared] = &[
-    Shared::new("KcS", "Kc", "문산", "강매").beside(seoul_roads).reach(160., 187.),
+    Shared::new("KcS", "Kc", "문산", "강매").beside(seoul_roads).reach(160., GANGMAE_END),
     // 임진강을 지나 290 m부터는 단선이라, 그 앞에서 도라산 쪽 간격으로 옮겨 간다.
     Shared::new("KcD", "KcN", "임진강", "임진강").taper(125.),
     Shared::new("Ki", "Kc", "일산", "능곡").beside(seohae_roads).reach(160., 300.).loops(&["능곡"]),
@@ -303,7 +305,7 @@ fn inner_pair(c: &Course, d: f64) -> Option<[usize; 2]> {
         "대곡" => Some(SEOHAE),
         // 강매를 지나면 서울역 계통은 다른 구조물을 달린다.
         "행신" => Some(SEOUL),
-        "강매" if d < s.d + 187. => Some(SEOUL),
+        "강매" if d < s.d + GANGMAE_END => Some(SEOUL),
         _ => None,
     }
 }
@@ -323,7 +325,7 @@ pub fn inner_ends(c: &Course) -> Vec<f64> {
         let [near, next] = [&p[0], &p[1]].map(|s| inner_pair(c, s.d).is_some());
         (near || next).then(|| (p[0].d + p[1].d) / 2. - if near && !next { BEFORE } else { 0. })
     };
-    let south = c.stations.iter().find(|s| s.stop.name == "강매").map(|s| s.d + 187. - BEFORE);
+    let south = c.stations.iter().find(|s| s.stop.name == "강매").map(|s| s.d + GANGMAE_END - BEFORE);
     let mut ends: Vec<f64> = c.stations.windows(2).filter_map(half).chain(south).collect();
     ends.extend(inner_forks(c, &ends));
     ends
@@ -400,6 +402,11 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
     }
 }
 pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64, far: bool) -> f64 {
+    // 서울역 계통의 역 모형에서 바깥 두 선로는 경의중앙선의 본선이라 분기기로 끝나지 않는다. 줄기를 떠나는
+    // 자리부터는 옆 노선의 선로가 잇는다.
+    if c.line.code == "KcS" && s.stop.name == "강매" && side * c.dir > 0. {
+        return s.d + side * GANGMAE_END;
+    }
     if let Some(u) = through::toe(c, s, side, far) {
         return s.d + side * u;
     }
