@@ -491,24 +491,3 @@ pub fn flyover_roads(c: &Course, d: f64) -> Vec<[f64; 2]> {
     }
     out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{check, course, model};
-
-    #[test]
-    fn same_as_web() {
-        let kit = Surfaces::open();
-        check("scene/yongsan-flyover", |_, input| {
-            let c = &course(input);
-            let chunk = |a: f64| {
-                let b = Batch::new(c, &kit, "");
-                yongsan_flyover(&b, a, a + 60.);
-                model(&b.finish(), &kit)
-            };
-            input["at"].nums().into_iter().map(chunk).collect::<Vec<_>>().into()
-        });
-    }
-}

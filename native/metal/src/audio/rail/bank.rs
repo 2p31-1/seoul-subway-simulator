@@ -64,11 +64,6 @@ impl Bank {
         const FINE: f64 = 2.;
         let field = field();
         let first = field.pcm.len() / 2;
-        #[cfg(test)]
-        if super::AS_WEB.get() {
-            let (pcm, motion) = super::web_doors::korean_doors(first, field.hz, code);
-            return Self::with(field, doors::Doors { pcm, motion, chime: None }, 1.);
-        }
         Self::with(field, doors::render(first, FINE * field.hz, code, number), FINE)
     }
 

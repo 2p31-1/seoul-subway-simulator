@@ -16,6 +16,8 @@ use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use super::land::Yards;
 use super::other_lines::along_within;
+use crate::seoul::map::l1::open_roads;
+use crate::seoul::trunk::beside_view;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -305,13 +307,23 @@ pub fn joins_beside(c: &Course, d: f64) -> Vec<f64> {
     if !c.line.shared || c.tunnel(d) {
         return vec![];
     }
-    let mut out = join_axes(c, d);
     let p = c.frame(d);
+    let from_here = |o: &Course, u: f64, x: f64| {
+        let q = o.place(u, x * o.layout_sign(u), 0.);
+        ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
+    };
+    let mut out = join_axes(c, d);
     for (o, [u, _]) in along_within(c, d, d + 0.02) {
-        out.extend(axes_on(c, &o, u).into_iter().map(|x| {
-            let q = o.place(u, x * o.layout_sign(u), 0.);
-            ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
-        }));
+        out.extend(axes_on(c, &o, u).into_iter().map(|x| from_here(&o, u, x)));
+    }
+    // The scene may be that of the reference course or of the trunk, with the joins of their own roads.
+    let mut home = c.track.lane.as_ref().map(|lane| (&lane.course, lane.reference(d)));
+    if home.is_none() {
+        home = beside_view(c, d).map(|(trunk, at, _)| (trunk, at));
+    }
+    while let Some((o, u)) = home {
+        out.extend(axes_on(c, o, u).into_iter().map(|x| from_here(o, u, x)));
+        home = beside_view(o, u).map(|(trunk, at, _)| (trunk, at));
     }
     out
 }
@@ -347,7 +359,13 @@ fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
 /// Widen a row of masts to take in the joins, with their own wires where
 /// they are clear of the running road.
 pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, right: &mut f64) {
+    // Line 1 has portals of their own over its mains. A siding of the mains hangs from those only.
+    let parted = c.line.shared && open_roads(c, d).is_some();
+    let under = rails.clone();
     for j in joins_between(c, d, d + 0.01) {
+        if parted && !under.iter().any(|x| js::abs(x - edge_road(c, d, j.side)) < 0.1) {
+            continue;
+        }
         // A siding that climbs away has wires at its own height.
         if rise_at(c, &j, d).abs() > 0.4 {
             continue;

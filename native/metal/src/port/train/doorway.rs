@@ -24,7 +24,7 @@ pub fn light(code: &str) -> Option<Light> {
         "Kk" => Light { w: 0.62, h: 0.85, y: 1.27, r: 0.13, frame: 0. },
         // The lights of doors and sides are level: 61a-8ui03.jpg, 61a-8gp03.jpg.
         "Kl" => Light { w: 0.53, h: LOW_LIGHT, y: 1.277, r: 0.12, frame: 0. },
-        "Km" => Light { w: 0.49, h: LOW_LIGHT, y: 1.277, r: 0.12, frame: 0.011 },
+        "Km" => Light { w: 0.49, h: LOW_LIGHT, y: 1.277, r: 0.12, frame: 0. },
         // Square side view of a 2022 delivery, door 248 pixels wide and 318 high.
         "Ke" => Light { w: 0.37, h: 0.8, y: 1.225, r: 0.12, frame: 0.012 },
         // 61a-40203.jpg. The leaves hang outside and show no metal frame.
@@ -133,8 +133,10 @@ pub fn doorway(m: &CoachMesh, f: &TrainSpec, o: f64, z: f64, dh: f64, finish: Fi
             ring(RUBBER, rgb(0x1b2023), [0., 0.], [-0.028, 0.014]);
             continue;
         }
-        ring(CHROME, rgb(0xd3d8da), [0., -0.011], [0.006, -0.008]);
-        ring(CHROME, rgb(0xd3d8da), [0.006, -0.008], [0.004, 0.]);
+        // Only a thin dark joint shows on the painted light rail cars.
+        let (edge, tone) = if low_lights(&f.code) { (RUBBER, rgb(0x15181a)) } else { (CHROME, rgb(0xd3d8da)) };
+        ring(edge, tone, [0., -0.011], [0.006, -0.008]);
+        ring(edge, tone, [0.006, -0.008], [0.004, 0.]);
         if plug(&f.code) || f.code == "Ko" {
             ring(RUBBER, rgb(0x1b2023), [0.004, 0.], [-0.06, 0.]);
         } else {

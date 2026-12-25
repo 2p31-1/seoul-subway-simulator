@@ -2,10 +2,14 @@ use super::portrait::LAYERS;
 use super::rig::BONES;
 use super::wardrobe::Piece;
 use super::*;
+use crate::course::Course;
+use crate::geom::{Euler, Order, Quaternion};
+use crate::lines::Journey;
 use crate::model::{Draw, Instance, Model, Part, Shape};
-use crate::oracle::{Value, course};
-use crate::scene::boarding::{Doorway, tests as boarding};
-use crate::scene::platform_access::set_platform_exits;
+use crate::scene::boarding::{Doorway, Phase};
+use crate::scene::platform_access::{PlatformExit, set_platform_exits};
+use crate::seoul::network::{Database, departure};
+use std::sync::Arc;
 
 /// Where a joint of somebody shown is, in the space of the cast.
 fn joint(i: &Instance, row: &[[f32; 4]], bone: usize) -> V3 {
@@ -37,87 +41,84 @@ fn everybody(cast: &Cast) -> Vec<Seen> {
     out.into_iter().map(|(paint, pieces, hips, feet)| (format!("{pieces:?}{paint}"), hips, feet)).collect()
 }
 struct Ride {
-    course: std::sync::Arc<crate::course::Course>,
+    course: Arc<Course>,
+    station: usize,
     car: usize,
     people: Passengers,
 }
 impl Ride {
-    fn new(input: &Value) -> Self {
-        let c = course(input);
-        let st = &c.stations[input["station"].num() as usize];
-        set_platform_exits(&c, st, input["exits"].list().iter().map(boarding::exit).collect());
-        Self { car: input["car"].num() as usize, people: Passengers::default(), course: c }
-    }
-    /// One frame, `after` seconds on in the same phase.
-    fn step(&mut self, f: &Value, after: f64, unloading: f64) {
-        let at = |name: &str| f[name].num();
-        let cars: Vec<Carriage> = f["worlds"]
-            .list()
-            .iter()
-            .map(|w| {
-                let w = w.nums();
-                Carriage { world: Matrix4 { elements: w[..16].try_into().unwrap() }, yaw: w[16] }
-            })
-            .collect();
+    /// One frame of a train `offset` metres past its mark, in a phase for
+    /// `stage` seconds, `after` seconds from the start of the stop.
+    fn step(&mut self, phase: Phase, offset: f64, stage: f64, after: f64, unloading: f64) {
         let c = &self.course;
         let spec = &c.line.train;
-        let coaches =
-            Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length };
+        let position = c.stations[self.station].d + offset;
+        let cars: Vec<Carriage> = (0..spec.count as usize)
+            .map(|i| {
+                let p = c.coach(position + c.half_train - spec.length * (i as f64 + 0.5));
+                let turn = *Quaternion::default().set_from_euler(Euler { x: p.pitch, y: p.yaw, z: p.roll, order: Order::YXZ });
+                Carriage { world: *Matrix4::new().compose(v3(p.x, p.y, p.z), turn, v3(1., 1., 1.)), yaw: p.yaw }
+            })
+            .collect();
+        let eye = *v3(spec.width / 2. - 0.6, spec.floor + 1.2, 0.3).apply_matrix4(cars[self.car].world);
+        let coaches = Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length };
         let doorway = Doorway {
-            elapsed: at("elapsed") + after,
-            stage: at("stage") + after,
-            phase: boarding::phase(&f["phase"]),
-            doors: at("doors"),
-            speed: at("speed"),
-            position: at("position"),
-            current: at("current") as usize,
+            elapsed: 200. + after,
+            stage,
+            phase,
+            doors: if matches!(phase, Phase::Open | Phase::End) { 1. } else { 0. },
+            speed: 0.,
+            position,
+            current: self.station,
             last: c.stations.len() - 1,
         };
-        let motion = Motion { doorway, target: at("target") as usize, course: c, clock: at("clock") + after };
-        self.people.update(&coaches, &motion, self.car, f["eye"].vec3(), f["enabled"].bool(), unloading);
+        let motion = Motion { doorway, target: self.station, course: c, clock: 8.5 * 3600. + after };
+        self.people.update(&coaches, &motion, self.car, eye, true, unloading);
     }
 }
-/// Everyone on a seat or beside a door of the car is there as on the web,
-/// nobody twice, and those on foot move without a jump.
+/// In the middle of a line and at its end, nobody is there twice, and those on
+/// foot move without a jump.
 #[test]
-#[ignore = "compares with the web"]
-fn the_same_people_and_nobody_twice() {
-    let cases = crate::oracle::web("scene/passengers");
+#[ignore = "walks everybody of many stations"]
+fn nobody_is_there_twice_or_jumps() {
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let (mut met, mut fastest) = (0, 0f64);
-    for (case, value) in cases.entries().iter().filter(|c| c.0 != "models" && c.0 != "material") {
-        let (input, output) = (&value["input"], &value["output"]);
-        let mut ride = Ride::new(input);
-        let frames = input["frames"].list();
-        for (n, (f, web)) in frames.iter().zip(output.list()).enumerate() {
-            ride.step(f, 0., f["unloading"].num());
-            let count = web.list().iter().filter(|g| g[0].num() >= 10.).map(|g| g[1].nums().len() / 12).sum::<usize>();
+    for (key, at, car, exits) in [
+        ("K1", 12, 3, true), ("K2", 4, 0, true), ("K3", 7, 4, true), ("K4", 15, 2, false), ("K5", 20, 1, true), ("K7", 30, 5, true),
+        ("K9", 11, 5, true), ("Kc", 14, 6, false), ("Kd", 20, 5, true), ("Ki", 8, 3, false), ("Kj", 4, 1, false), ("K5", usize::MAX, 3, true),
+        ("K7", usize::MAX, 7, true),
+    ] {
+        let (plan, tracks): (Journey, _) = departure(&db, key, 0, 1., None, None);
+        let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+        let end = at == usize::MAX;
+        let station = at.min(c.stations.len() - 1);
+        let st = &c.stations[station];
+        if exits {
+            let (x, floor) = (st.side * (st.edge + 3.1), c.line.train.floor - 0.026);
+            let way = |k: f64| PlatformExit { d: st.d + k * 41., x, y: floor, end_d: st.d + k * 55., end_x: x, end_y: floor - 6., width: 2.4, steps: 38. };
+            set_platform_exits(&c, st, vec![way(-1.), way(1.)]);
+        }
+        let car = car.min(c.line.train.count as usize - 1);
+        let mut ride = Ride { course: c.clone(), station, car, people: Passengers::default() };
+        let mut last: HashMap<String, Seen> = HashMap::new();
+        for i in 0..60 * 14 {
+            let t = i as f64 / 60.;
+            if end { ride.step(Phase::End, 0.31, 0., 0., t) } else { ride.step(Phase::Open, 0.31, t, t, 0.) }
             let (aboard, afoot) = (everybody(&ride.people.aboard), everybody(&ride.people.afoot));
-            assert_eq!(aboard.len(), count, "{case} {n}");
-            assert_eq!(ride.people.aboard.count(), count);
-            met += count + afoot.len();
+            met += aboard.len() + afoot.len();
             let mut looks: Vec<&str> = aboard.iter().chain(&afoot).map(|p| &*p.0).collect();
             looks.sort();
             if let Some(w) = looks.windows(2).find(|w| w[0] == w[1]) {
                 let at = |cast: &Vec<Seen>| cast.iter().filter(|p| p.0 == w[0]).map(|p| p.1).collect::<Vec<_>>();
-                panic!("twins on {case} {n}: aboard {:?}, afoot {:?}", at(&aboard), at(&afoot));
+                panic!("twins on {key} {station} {t:.2}: aboard {:?}, afoot {:?}", at(&aboard), at(&afoot));
             }
-        }
-        // The exchange at the doors again, at 60 frames a second.
-        let mut ride = Ride::new(input);
-        let out = |f: &&Value| matches!(f["phase"].text(), "open" | "end");
-        let first = frames.iter().find(out).unwrap();
-        let end = first["phase"].text() == "end";
-        let mut last: HashMap<String, Seen> = HashMap::new();
-        for i in 0..60 * 14 {
-            let t = i as f64 / 60.;
-            if end { ride.step(first, 0., t) } else { ride.step(first, t, 0.) }
-            let now: HashMap<String, Seen> = everybody(&ride.people.afoot).into_iter().map(|p| (p.0.clone(), p)).collect();
+            let now: HashMap<String, Seen> = afoot.into_iter().map(|p| (p.0.clone(), p)).collect();
             for (who, p) in &now {
                 if let Some(old) = last.get(who) {
                     let speed = rig::length(rig::sub(p.1, old.1)) * 60.;
                     fastest = fastest.max(speed);
                     // Short people start up a stair with a small jerk.
-                    assert!(speed < 4.5, "{case} {t:.2}: {speed:.2} m/s from {:?} to {:?}", old.1, p.1);
+                    assert!(speed < 4.5, "{key} {station} {t:.2}: {speed:.2} m/s from {:?} to {:?}", old.1, p.1);
                 }
             }
             last = now;
@@ -125,6 +126,30 @@ fn the_same_people_and_nobody_twice() {
     }
     println!("{met} people, fastest {fastest:.2} m/s");
     assert!(met > 5000);
+}
+#[test]
+fn the_next_car_shows_through_its_end() {
+    // From a seat across from the way through.
+    let eye = [1., 2.3, 3.];
+    let seen = |x: f64, z: f64| through_the_end(eye, [x, 1.1, z], 19.5);
+    assert!(seen(0., 12.) && seen(-1.16, 12.) && seen(-1.16, 28.) && seen(0.2, -17.));
+    // Behind the wall on the same side.
+    assert!(!seen(1.16, 28.) && !seen(3.4, 20.));
+    // The one behind on a bend: its people go with it.
+    let car = |x: f64, z: f64, yaw: f64| {
+        let mut world = *Matrix4::new().make_rotation_y(yaw);
+        world.elements[12] = x;
+        world.elements[14] = z;
+        Carriage { world, yaw }
+    };
+    let cars = [car(40., -20., 0.2), car(41., 0., 0.3), car(43., 20., 0.4)];
+    let all = Neighbour::all(&cars, 1);
+    assert_eq!(all.iter().map(|n| n.coach).collect::<Vec<_>>(), [0, 1, 2]);
+    assert_eq!(Neighbour::all(&cars, 2).len(), 2);
+    let own = *v3(1., 1.1, -4.).apply_matrix4(all[2].across);
+    let there = cars[1].to_world(own.x, own.y, own.z);
+    assert!(rig::length(rig::sub(there, cars[2].to_world(1., 1.1, -4.))) < 1e-9);
+    assert!((all[2].yaw - 0.1).abs() < 1e-12);
 }
 /// Old meshes of whole people, still made for others to look at.
 #[test]

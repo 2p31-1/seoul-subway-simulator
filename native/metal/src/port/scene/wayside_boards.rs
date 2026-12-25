@@ -408,34 +408,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn faces_equal_the_web() {
-        let web = seoul_canvas::trace::Web::run("waysideBoards");
-        let mut faces = vec![Board::Lens];
-        for role in [SignalRole::Departure, SignalRole::Home, SignalRole::Route] {
-            faces.push(Board::Identifier(role, 1.));
-        }
-        for id in [1., 7., 12., 104.] {
-            faces.extend([SignalRole::Block, SignalRole::Circuit].map(|role| Board::Identifier(role, id)));
-        }
-        faces.extend([(-3.5, 210.), (22., 1043.), (0.5, 60.)].map(|(gradient, length)| Board::Grade { gradient, length }));
-        faces.extend([1., 10., 57., 100., 1234.].map(Board::Metres));
-        faces.extend([25., 80., 110.].map(Board::Speed));
-        faces.extend([140., 1200.].map(Board::Curve));
-        faces.extend([(0., 0.66 / 0.42), (87., 0.66 * 0.77 / (0.42 * 0.77))].map(|(cant, aspect)| Board::Cant(cant, aspect)));
-        faces.extend([Control::Ats, Control::Atc].map(Board::Transition));
-        for action in [PowerAction::Warning, PowerAction::Coast, PowerAction::Resume] {
-            faces.extend([Power::Ac, Power::Dc].map(|to| Board::Power(action, to)));
-        }
-        assert_eq!(web.names().len(), faces.len());
-        for face in faces {
-            web.check(&format!("{}.0", face.name()), |p, w, h| {
-                assert_eq!((w, h), face.size(), "{face:?}");
-                face.paint(p, w, h);
-            });
-        }
-    }
-
-    #[test]
     #[ignore = "a measurement, not a check"]
     fn cost_of_a_face() {
         unsafe extern "C" {

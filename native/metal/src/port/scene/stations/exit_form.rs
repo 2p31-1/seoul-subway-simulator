@@ -7,7 +7,8 @@ use crate::material::{Mat, Material, mat};
 use crate::scene::exit_shape::listed;
 use crate::scene::stations::lean_exits::lean;
 use crate::scene::geometry::Batch;
-use crate::scene::stairwell::{ESCALATOR_WELL, well_tint};
+use crate::scene::stairwell::ESCALATOR_WELL;
+use crate::scene::stations::line2_mouths::lining;
 use crate::scene::subway_entrances::Entrance;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -263,7 +264,8 @@ pub fn lanes(width: f64, mouth: &str) -> Vec<Lane> {
 /// Heads of the escalators in the mouth, from the plates in the floor to the
 /// handrails that go down out of sight, and rails between flights of stairs.
 /// The slope is that of any escalator, the other sizes are estimates.
-pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
+/// `panel` paints the steps below, where no hole is dug for real ones.
+pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane], panel: bool) {
     let (point, block) = (s.point, s.block);
     let front = -e.length / 2.;
     let (nose, brink) = (front + 0.95, front + 2.15);
@@ -271,7 +273,9 @@ pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
     for &Lane { u, width, .. } in list.iter().filter(|l| l.lift) {
         block(Mat::STEEL, u, 0.024, (front + 0.62 + brink) / 2., width - 0.06, 0.03, brink - front - 0.62, 0x8d908f);
         let back = e.length / 2. - 0.2;
-        block(ESCALATOR_WELL, u, 0.036, (brink + back) / 2., width - 0.06, 0.016, back - brink, well_tint(e.station, e.wall));
+        if panel {
+            block(ESCALATOR_WELL, u, 0.036, (brink + back) / 2., width - 0.06, 0.016, back - brink, lining(e));
+        }
         for side in [-1., 1.] {
             let x = u + side * (width / 2. - 0.16);
             let at = |h: f64, v: f64| point(x, h, v);

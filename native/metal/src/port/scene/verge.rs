@@ -793,6 +793,10 @@ pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random)
     if b.course.line.shared && (on_neighbour(&b.course, d, x, y) || gyeongwon_extra(&b.course, d).iter().any(|r| js::abs(r - x) < clear)) {
         return;
     }
+    let p = b.coord(d, x, 0.);
+    if super::byeongjeom_dive::on_roof(&b.course, p.x, p.z, 0.) {
+        return;
+    }
     b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, turn, 0., 0.);
 }
 

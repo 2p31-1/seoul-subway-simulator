@@ -1,9 +1,11 @@
 //! `src/scene/turnout.ts`.
 use super::geometry::{Batch, P, Sweep};
-use super::other_lines::one_hall;
+use super::other_lines::{axis, one_hall, other_roads, rise};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
+use crate::scene::points::lay_blades;
+use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::map::uneven;
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
@@ -99,6 +101,8 @@ pub fn bridge_house(c: &Course, st: &Platform) -> Option<[f64; 2]> {
 }
 
 pub const HEAD_WIDTH: f64 = 0.067;
+/// 텅레일이 시작하는 곳의 두 선로 사이.
+pub const TIP: f64 = 0.012;
 pub fn rail_centre(gauge: f64) -> f64 {
     (gauge + HEAD_WIDTH) / 2.
 }
@@ -107,6 +111,8 @@ pub fn rail_centre(gauge: f64) -> f64 {
 pub struct Switch {
     pub sign: f64,
     pub toe: f64,
+    /// 텅레일의 끝. `toe`에서는 레일 둘이 이미 머리 폭만큼 벌어져 있다.
+    pub tip: f64,
     pub crossing: f64,
     pub dir: f64,
 }
@@ -128,25 +134,70 @@ pub fn switch_geometry(start: f64, end: f64, delta: Axis, gauge: f64) -> Switch 
         }
         (a + z) / 2.
     };
-    Switch { sign, toe: at(0.069), crossing: at(2. * rail_centre(gauge)), dir: js::sign(end - start) }
+    Switch { sign, toe: at(0.069), tip: at(TIP), crossing: at(2. * rail_centre(gauge)), dir: js::sign(end - start) }
 }
 
-pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
-    let c = &*b.course;
-    if !c.line.code.starts_with('K') || c.line.code == "Kp" {
-        return;
+/// 갈라지는 두 선로를 배치 좌표로 가리킨다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Road {
+    Own,
+    Gap,
+    Siding,
+    Far,
+    /// `other_roads`의 번호.
+    Line(usize),
+}
+impl Road {
+    pub fn at(self, c: &Course, d: f64) -> f64 {
+        match self {
+            Self::Own => 0.,
+            Self::Gap => gap_at(c, d),
+            Self::Siding => siding_at(c, d),
+            Self::Far => far_siding_at(c, d),
+            Self::Line(i) => axis(c, i, d),
+        }
     }
-    let fixed = |_: f64| 0.;
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turnout {
+    pub start: f64,
+    pub end: f64,
+    pub main: Road,
+    pub branch: Road,
+    /// 텅레일이 따로 움직인다.
+    pub moves: bool,
+}
+struct Turnouts(Vec<Turnout>);
+/// 노선의 역과 단선 끝, 다른 노선과 갈라지는 곳의 분기기. 구내의 분기기는 구내가 놓는다.
+pub fn turnouts(c: &Course) -> &[Turnout] {
+    &c.memo.peek(|| {
+        let mut list = station_turnouts(c);
+        if c.line.shared {
+            list.extend(line_forks(c).iter().map(|f| {
+                let main = if f.far { Road::Gap } else { Road::Own };
+                Turnout { start: f.start, end: f.end, main, branch: Road::Line(f.road), moves: true }
+            }));
+        }
+        // 고무 바퀴와 자기부상에는 텅레일이 없다. 높이가 다른 선로의 레일은 따로 들어 올려 그린다.
+        let railed = !matches!(&*c.line.train.code, "Kj" | "Kn" | "Kp");
+        for t in &mut list {
+            t.moves &= railed && c.beside(t.start) == 0.;
+        }
+        Turnouts(list)
+    }).0
+}
+fn station_turnouts(c: &Course) -> Vec<Turnout> {
+    let mut list = vec![];
+    if !c.line.code.starts_with('K') || c.line.code == "Kp" {
+        return list;
+    }
+    let mut add = |start: f64, end: f64, main: Road, branch: Road, moves: bool| list.push(Turnout { start, end, main, branch, moves });
     // Two sections share one single road where a station has no loop.
     let mut roads: Vec<[f64; 2]> = c.track.sections.iter().flatten().filter_map(|r| r.single).collect();
     roads.dedup();
     for [p, q] in roads {
-        if p >= a && p < z {
-            junction(b, p, p - 122., &fixed, gap);
-        }
-        if q >= a && q < z {
-            junction(b, q, q + 122., &fixed, gap);
-        }
+        add(p, p - 122., Road::Own, Road::Gap, true);
+        add(q, q + 122., Road::Own, Road::Gap, true);
     }
     for st in &c.stations {
         if st.siding.is_none() || st.stop.code == "211" {
@@ -155,41 +206,93 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
         for side in [-1., 1.] {
             let (d, other) = (turnout_end(c, st, side), far_turnout_end(c, st, side));
             let heel = |d: f64| if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * swap_length(c, st, side).unwrap_or(140.) };
-            let joins = |d: f64, out: Axis| d >= a && d < z && out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2.;
+            let joins = |d: f64, main: Road, branch: Road| {
+                let out = |d: f64| branch.at(c, d) - main.at(c, d);
+                out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2.
+            };
             // The road beside or behind an island joins one running road only.
             let lone = lone_road(st);
-            let opposite = |d: f64| far(d) - gap(d);
-            if uneven(&c.line) && lone != Some(1) && joins(other, if other == d { siding } else { &opposite }) {
-                junction(b, other, heel(other), gap, far);
+            let opposite = if other == d { joins(other, Road::Own, Road::Siding) } else { joins(other, Road::Gap, Road::Far) };
+            if uneven(&c.line) && lone != Some(1) && opposite {
+                add(other, heel(other), Road::Gap, Road::Far, true);
             }
-            if !joins(d, siding) {
+            if !joins(d, Road::Own, Road::Siding) {
                 continue;
             }
             let end = heel(d);
             // Where one road ends nearer to the platform than the other, its turnout does too.
-            let join = |main: Axis, branch: Axis| {
-                let apart = |x: f64| (branch(x) - main(x)).abs() > 0.01;
+            let mut join = |main: Road, branch: Road| {
+                let apart = |x: f64| (branch.at(c, x) - main.at(c, x)).abs() > 0.01;
                 let near = js::through(0., (d - platform_end(c, st, side)).abs(), 2.).map(|x| d - side * x).find(|x| apart(*x));
                 let start = near.filter(|x| (x - d).abs() > 10. && c.line.shared).unwrap_or(d);
-                junction(b, start, start + end - d, main, branch);
+                add(start, start + end - d, main, branch, true);
             };
             if lone != Some(2) {
-                join(&fixed, siding);
+                join(Road::Own, Road::Siding);
             }
             if lone != Some(1) && !uneven(&c.line) {
-                join(gap, far);
+                join(Road::Gap, Road::Far);
             }
             if st.siding.as_deref() == Some("middle") {
-                junction(b, end, d, siding, far);
+                add(end, d, Road::Siding, Road::Far, false);
             }
+        }
+    }
+    list
+}
+pub fn switches(b: &Batch, a: f64, z: f64) {
+    let c = &*b.course;
+    for t in turnouts(c).iter().filter(|t| t.start >= a && t.start < z) {
+        junction(b, t.start, t.end, &|d| t.main.at(c, d), &|d| t.branch.at(c, d));
+        if t.moves {
+            lay_blades(b, t);
         }
     }
 }
 
+/// A road of another line that leaves one of this line's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fork {
+    /// By its number in `other_roads`.
+    pub road: usize,
+    /// Leaves the opposite road, not the own one.
+    pub far: bool,
+    pub start: f64,
+    /// Where the two are a loading gauge apart.
+    pub end: f64,
+}
+/// The turnouts between two lines. The other road is drawn from the place on where
+/// it has left the common rails, so its ends tell where the blades are. One that takes
+/// longer than any turnout to part is no turnout but two tables that differ.
+pub fn line_forks(c: &Course) -> Vec<Fork> {
+    const LONGEST: f64 = 130.;
+    const APART: f64 = 2.2;
+    let mut out: Vec<Fork> = vec![];
+    for (road, [from, to]) in other_roads(c) {
+        for (start, way) in [(from, 1.), (to, -1.)] {
+            let main = |far: bool, d: f64| if far { gap_at(c, d) } else { 0. };
+            let level = |far: bool| if far { c.beside(start) } else { 0. };
+            let meets = |far: &bool| {
+                js::abs(axis(c, road, start) - main(*far, start)) < 0.15 && js::abs(rise(c, road, start) - level(*far)) < 0.2
+            };
+            let Some(far) = [false, true].into_iter().find(meets) else { continue };
+            let within = |u: &f64| *u <= to - from;
+            let mut ends = js::through(10., LONGEST, 1.).filter(within).map(|u| start + way * u);
+            let Some(end) = ends.find(|d| js::abs(axis(c, road, *d) - main(far, *d)) > APART) else { continue };
+            // Two lines beside this one can share the road that leaves it.
+            if !out.iter().any(|f| f.far == far && js::abs(f.start - start) < 3. && (f.end - f.start) * way > 0.) {
+                out.push(Fork { road, far, start, end });
+            }
+        }
+    }
+    out
+}
 pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
     let half = rail_centre(b.course.line.train.gauge);
-    let Switch { sign: s, toe, crossing, dir } = switch_geometry(start, end, &|d| branch(d) - main(d), half * 2. - HEAD_WIDTH);
+    let Switch { sign: s, toe, tip, crossing, dir } = switch_geometry(start, end, &|d| branch(d) - main(d), half * 2. - HEAD_WIDTH);
     let h = |d: f64, x: f64| js::sin(b.frame(d).roll) * b.course.layout_sign(d) * x;
+    // 전철기와 간은 텅레일 끝의 옆에 있다. 0.3 m는 추정.
+    let toe = if WEB_LOOK { toe } else { tip + dir * 0.3 };
     // The switch machine and throw rods sit outside/below the two running surfaces.
     let own = super::props::placing::point_machine(b, toe, main(toe), -s);
     let outside = main(toe) - s * (half + 0.84);
@@ -254,5 +357,61 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
             let d = crossing + j as f64 * 0.625;
             b.box_(Mat::STEEL, d, shift(d), -0.131, 0.247, 0.025, 0.189, 0x634c39);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::network::{Database, departure_of};
+
+    /// OSM의 분기 자리: 망우선은 상봉 앞, 상봉 3번 승강장의 대피선은 그 승강장 옆(앱의 상행이 지도와 2 m
+    /// 달라 20 m 동쪽이다), 서울역 계통과 서해선은 대곡의 양쪽에서 갈라진다.
+    #[test]
+    fn lines_part_at_their_turnouts() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.), ("상봉", -120.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.), ("대곡", -274.), ("대곡", -286.)])] {
+            let (plan, tracks) = departure_of(&db, key);
+            let c = Course::new(&plan.line, 1., &tracks);
+            let forks = line_forks(&c);
+            for f in &forks {
+                let s = c.nearest(f.start);
+                println!("{key} {} {:+.0} m, {:.0} m {}", s.stop.name, f.start - s.d, f.end - f.start, if f.far { "상행" } else { "하행" });
+            }
+            for (name, at) in places {
+                let d = c.stations.iter().find(|s| s.stop.name == *name).unwrap().d + at;
+                assert!(forks.iter().any(|f| (f.start - d).abs() < 12.), "{key} {name} {at}: {forks:?}");
+            }
+        }
+    }
+
+    /// 역의 분기기와 다른 노선의 분기기가 한자리에 두 번 놓이지 않는다.
+    #[test]
+    fn no_turnout_is_laid_twice() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut twice = vec![];
+        for key in ["K1", "K1S", "K4", "Kd", "K9", "K9X", "Ke", "Kc", "KcS", "KcD", "KcN", "Kf", "KfG", "Ki"] {
+            let (plan, tracks) = departure_of(&db, key);
+            let c = Course::new(&plan.line, 1., &tracks);
+            let list = turnouts(&c);
+            println!("{key} {}곳", list.len());
+            for (i, t) in list.iter().enumerate() {
+                for u in &list[i + 1..] {
+                    let way = js::sign(t.end - t.start);
+                    if (t.start - u.start).abs() >= 3. || way != js::sign(u.end - u.start) {
+                        continue;
+                    }
+                    let d = if way > 0. { js::min(t.end, u.end) } else { js::max(t.end, u.end) };
+                    let ways = |t: &Turnout| [t.main, t.branch].map(|r| r.at(&c, d));
+                    let ([a, b], [p, q]) = (ways(t), ways(u));
+                    let near = |x: f64, y: f64| (x - y).abs() < 0.3;
+                    if near(a, p) && near(b, q) || near(a, q) && near(b, p) {
+                        let s = c.nearest(t.start);
+                        twice.push(format!("{key} {} {:+.0} m {t:?} {u:?}", s.stop.name, t.start - s.d));
+                    }
+                }
+            }
+        }
+        assert!(twice.is_empty(), "{twice:#?}");
     }
 }
