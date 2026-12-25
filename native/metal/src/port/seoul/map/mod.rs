@@ -136,6 +136,7 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
     east::fit_profile(key, dir, stops, profile);
     south::fit_profile(key, stops, profile);
     l1::fit_profile(key, dir, stops, profile);
+    solo::fit_profile(key, dir, stops, profile);
 }
 /// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
