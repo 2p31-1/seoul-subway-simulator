@@ -561,7 +561,7 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
             operators::symbol(c, Operator::City, Slot::SymbolOnDark, [13., 13., 166., 166.]);
         });
         draw(c, A.operator, css("#f5f5f2"), |_, _| {
-            operators::names(c, Operator::City, Slot::Symbol, [8., 10., 368., 108.], [css("#283a53"), css("#364754")], false);
+            operators::names(c, Operator::City, Slot::Symbol, [8., 10., 368., 108.], [css("#283a53"); 2], false);
         });
     }
     if spec.code == "Kj" {
