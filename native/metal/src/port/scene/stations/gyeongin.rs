@@ -2030,7 +2030,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         };
         // The machines take the free bay nearest to the fourteenth.
         let sold = js::upto(0., count, 1.)
-            .filter(|&i| !busy(first + i * step, 3.2) && stall != Some(i))
+            .filter(|&i| !busy(place(i), 3.2) && stall != Some(i))
             .min_by(|p, q| js::abs(p - 13.).total_cmp(&js::abs(q - 13.)));
         // Along a wall they stand in front of it instead of in the middle.
         let shelf = if fence != 0. { (x + fence * (w / 2. - 0.8), -fence) } else { (x, -side) };
