@@ -2,7 +2,7 @@
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
-use super::geometry::{Batch, HALF, PI};
+use super::geometry::{BESIDE, Batch, HALF, PI};
 use super::arex_west::susaek_rails;
 use super::guro_yard::guro_layout;
 use super::gyeongin_station::gaebong_at;
@@ -521,6 +521,16 @@ impl Lamps {
         changed
     }
 }
+/// Draw equipment of a direction at the level of its own rails. The opposite road
+/// may climb or fall apart from the player's, and its rails are laid the same way.
+fn on_own_level(b: &Batch, d: f64, reverse: bool, draw: impl FnOnce()) {
+    let c = &b.course;
+    if reverse && c.beside(d) != 0. && running_axis(c, d, true).is_some_and(|x| x != 0.) {
+        b.raised((BESIDE, |c, _, d| c.beside(d)), draw);
+    } else {
+        draw();
+    }
+}
 /// Fills the batch and returns its lamps, if it has any.
 pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
     let c = &b.course;
@@ -532,7 +542,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
     for site in WaysidePlan::of(c).sites_in(a, z) {
         let d = match site {
             WaysideSite::Beacon(beacon) => {
-                receiver(b, beacon);
+                on_own_level(b, beacon.d, beacon.reverse, || receiver(b, beacon));
                 continue;
             }
             WaysideSite::Signal(h) => h.d,
@@ -558,7 +568,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
                 let x = post_position(c, d, h.reverse, if tunnel { 0.27 } else { 0.231 }, top, false);
                 let road = gyeongin_road(c, d, false);
                 if let Some(x) = x {
-                    housing(b, h, x, &mut cluster, road, false);
+                    on_own_level(b, d, h.reverse, || housing(b, h, x, &mut cluster, road, false));
                 }
                 // The two central tracks are present only on the four-track part
                 // of the line. Fit a separate head on the left of each approach.
