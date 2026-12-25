@@ -1,6 +1,7 @@
 //! What the mixer and the station PA hear of a ride (src/audio.ts).
 pub use crate::scene::derailment::Cause;
 use crate::js;
+use crate::scene::world::view::Mode as Camera;
 use crate::seoul::brake_blend::compressor_car;
 use crate::seoul::turnouts::{Turnout, turnouts_between};
 use crate::seoul::announcement::{Order, Progress, StationPa, Voice, spoken_seconds};
@@ -18,9 +19,21 @@ pub enum Listener {
     Exterior,
     Front,
 }
+impl Listener {
+    pub fn at(view: Camera) -> Self {
+        match view {
+            Camera::Cab => Self::Cab,
+            Camera::Passenger => Self::Passenger,
+            Camera::Window => Self::Window,
+            Camera::Front => Self::Front,
+            _ => Self::Exterior,
+        }
+    }
+}
 /// How much of the radio in the cab the player hears, from 0 to 1. A driver
 /// goes on hearing it while looking at the train from elsewhere, as the orders
 /// are for them. For a passenger little goes through the wall of the cab.
+/// The subtitles are shown where this is not 0 (`desk::orders`).
 pub fn radio_reach(mode: Mode, listener: Listener) -> f64 {
     match (mode, listener) {
         (_, Listener::Cab) => 1.,

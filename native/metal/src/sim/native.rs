@@ -650,13 +650,7 @@ impl Native {
         let (game, world) = (self.session.game()?, self.world.as_ref()?);
         let p = &game.preferences;
         Some(Hearing {
-            listener: match world.audio_mode() {
-                Camera::Cab => Listener::Cab,
-                Camera::Passenger => Listener::Passenger,
-                Camera::Window => Listener::Window,
-                Camera::Front => Listener::Front,
-                _ => Listener::Exterior,
-            },
+            listener: Listener::at(world.audio_mode()),
             paused: game.stage != Stage::On && !(game.stage == Stage::Finish && game.sim.derailment.is_some()),
             volume: if p.muted { 0. } else { p.volume * world.view.audibility() * through(&game.sim.course, &world.view) },
             rate: game.rate,
