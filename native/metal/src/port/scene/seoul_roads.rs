@@ -616,9 +616,16 @@ impl Builder<'_> {
             }
         }
         let seed = random(x * 15471. + z * 671.);
+        // 길가의 기둥, 난간, 가로등은 열차의 자리에 서지 않는다. 레일보다 한참 낮은 고가 밑의 길과, 지붕보다
+        // 높은 길은 여기에 들지 않는다. `RAIL_ROOM`은 `Clearance`의 지붕에서 레일 아래까지다.
+        let on_rails = |p: Vector3, size: f64| {
+            const RAIL_ROOM: f64 = 8.;
+            let roof = floor(p.x, p.z, size, size, 0.);
+            p.y < roof && p.y > roof - RAIL_ROOM
+        };
         let clear = |p: Vector3, gap: f64| {
             let size = gap * 2. + 1.;
-            !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
+            !on_rails(p, gap * 2.) && !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
         };
         let road_name = row.name.as_deref().unwrap_or("");
         // Several OSM ways have the Korean name duplicated in name:en.
@@ -718,7 +725,7 @@ impl Builder<'_> {
                     let rail = edge + sign * side;
                     let barred = |t: f64| {
                         let p = at(t, rail, 0.);
-                        broken(t, 0.) || !plain_halls() && at_entrance(p.x, p.z, 0.2)
+                        broken(t, 0.) || on_rails(p, 0.2) || !plain_halls() && at_entrance(p.x, p.z, 0.2)
                     };
                     for (lo, hi) in gaps(from, to, barred) {
                         strip(rail, 0.29, 0.21, 0.38, 0xa4a7a5, lo, hi);
@@ -831,7 +838,7 @@ impl Builder<'_> {
             let p = at(t, outside, 0.065);
             let lamp = (to - from > 18. || !road_name.is_empty()) && sign > 0.;
             let overhead = (lamp && width >= 10. && forward >= 2. && !freeway && !bridge).then(|| overhead(t)).flatten();
-            if lamp && !blocked(t) && (bridge || freeway || clear(p, 0.33)) {
+            if lamp && !blocked(t) && if bridge || freeway { !on_rails(p, 0.66) } else { clear(p, 0.33) } {
                 street_lamp(
                     street,
                     signs,

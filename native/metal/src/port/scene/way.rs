@@ -75,14 +75,14 @@ use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_re
 use super::twin_bore::{in_twin_bore, twin_bores};
 use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge};
 use super::wayside::{Lamps, road_axes, wayside};
-use super::yard_joins::{draw_joins, join_openings};
+use super::yard_joins::{draw_joins, join_openings, joins_beside};
 use super::wide_yards::{near_road, wide_spread, wide_yards};
 use super::yard_supplies::yard_supplies;
 use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{locals, on_loops, open_limits, open_roads, unused};
+use crate::seoul::map::l1::{locals, on_loops, open_level, open_limits, open_roads, trunk_pair, unused};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -3242,8 +3242,8 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
     }
 }
 /// The levels of the first two of `open_roads`.
-const FIRST: Lift = (BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[0][1]));
-const SECOND: Lift = (BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[1][1]));
+const FIRST: Lift = (BESIDE, |c, _, d| open_level(c, d, 0));
+const SECOND: Lift = (BESIDE, |c, _, d| open_level(c, d, 1));
 /// The express pair and the Gyeongbu mains where no yard model draws them.
 fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
@@ -3287,7 +3287,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         let p = at(d);
         open_roads(c, js::max(from, js::min(to, d))).is_some_and(|r| r[2][1] < -1.5) && in_the_box(p.x, p.z, reach)
     };
-    b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
+    b.raised((BESIDE, |c, _, d| open_level(c, d, 2)), || {
         lay(&[2, 3]);
         if level_mains(c, (a + z) / 2.) || on_loops(c, (a + z) / 2.) {
             return;
@@ -3333,12 +3333,12 @@ fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walle
             let edge = |d: f64| pair(d)[k];
             // The next road on this side leaves no room, or shares the bed.
             let own = [[0., 0.], [gap_at(c, d), c.beside(d)]];
-            let others = own.into_iter().chain(open_roads(c, d).into_iter().flat_map(|r| [r[0], r[1]]));
-            let room = others
-                .filter(|[_, up]| js::abs(up - level) < 4.)
-                .map(|[x, _]| (x - edge(d)) * side)
-                .filter(|x| *x > 0.5)
-                .fold(f64::INFINITY, js::min);
+            // 급행이 짓는 장면에서는 완행의 두 선로가 제 선로가 아니다.
+            let others = own.into_iter().chain(trunk_pair(c, d)).chain(open_roads(c, d).into_iter().flat_map(|r| [r[0], r[1]]));
+            let others: Vec<f64> = others.filter(|[_, up]| js::abs(up - level) < 4.).map(|[x, _]| (x - edge(d)) * side).collect();
+            // A crossover leaves the mains through the fence, anywhere on this piece.
+            let crossing = [u, d, v].into_iter().flat_map(|d| joins_beside(c, d).into_iter().map(move |x| [d, x])).map(|[d, x]| (x - edge(d)) * side);
+            let room = others.into_iter().chain(crossing).filter(|x| *x > 0.5).fold(f64::INFINITY, js::min);
             if room < 6. {
                 continue;
             }
