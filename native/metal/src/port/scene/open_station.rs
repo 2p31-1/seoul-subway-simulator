@@ -92,7 +92,7 @@ use super::stations::line2_finish::{Tile, elevated, finish, line_two_look, stair
 use super::stations::seohae::{seohae, seohae_station};
 use super::stations::ansan_line::station_key;
 use super::stations::line_plaques::{STRIP_REACH, window_strip};
-use super::stations::uncheon_board;
+use super::stations::{suin_sheets, uncheon_board};
 use super::stations::plastic_seats::window_seat;
 use super::stations::platform_hedge::platform_hedge;
 use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, girder_arms, girder_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
@@ -1985,6 +1985,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         if uncheon {
             uncheon_board::stand(b, labels, st.side, [a, z], if fence < 0. { left } else { right }, fence, f);
         }
+        let sheets = suin_sheets::has_sheets(&c.line.code, &st.stop.code);
+        if sheets && fence != 0. && dome.is_some() {
+            suin_sheets::in_windows(b, st, labels, [a, z], if fence < 0. { left } else { right }, fence, f);
+        }
         for i in js::upto(0., bays, 1.) {
             let d = a + (i + 0.5) * pitch;
             // The vault of Gyeonggi Gwangju stands clear of columns and beams.
@@ -2394,7 +2398,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     b.box_(Mat::PAINT, mid, x - fence * 0.035, f + 1.66, 0.03, board.height + 0.02, board.width + 0.02, 0x2c7fbd);
                     b.face(labels.name_for(fence != st.side), mid, x - fence * 0.054, f + 1.66, board.width, board.height, -fence * HALF, WHITE, 0.);
                 }
-            } else if i % 3. == 0. && !uline && !uncheon {
+            } else if i % 3. == 0. && !uline && !uncheon && !sheets {
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
                 let hung = labels.plaque.as_ref().filter(|_| matches!(&*c.line.code, "K4" | "Kc" | "Kf"));
                 let (wide, high) = hung.map_or((3.38, 0.704), |p| (p.width, p.height));
@@ -2579,6 +2583,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         } else if !noryangjin && !gyeongwon && !cut && !level && !level_gates(c, st) {
             for &at in &entrances {
                 stairs(b, st, well_centre(c, st, left, right), f, labels, hub, h, at);
+                if sheets && dome.is_none() {
+                    let posts: Vec<f64> = js::upto(0., bays, 1.).map(|i| a + (i + 0.5) * pitch).collect();
+                    suin_sheets::beside_stairs(b, st, labels, well_centre(c, st, left, right), f, 7.62, fence, &posts);
+                }
                 if let Some(tile) = details.tile.filter(|_| hub || st.stop.code == "103" && c.line.code.starts_with("K1")) {
                     for side in [-1., 1.] {
                         let x = center + side * 1.085;
