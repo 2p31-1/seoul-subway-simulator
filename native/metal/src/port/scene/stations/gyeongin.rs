@@ -12,7 +12,7 @@ use super::jije_front::jije_front;
 use super::osandae_front::osandae_front;
 use super::uiwang_front::uiwang_front;
 use super::seodongtan_front::seodongtan_front;
-use super::{bongmyeong_front::bongmyeong_front, gaebong_front::{ROOM, gaebong_front}, namyeong_bridge::namyeong_bridge, onyang_front::onyang_front, singil_front::singil_front, songtan_front::songtan_front, sosa_front::sosa_front};
+use super::{bongmyeong_front::bongmyeong_front, gaebong_front::{ROOM, gaebong_front}, hoeryong_stair::hoeryong_stair, namyeong_bridge::namyeong_bridge, onyang_front::onyang_front, seokgye_exit::seokgye_exit, singil_front::singil_front, songtan_front::songtan_front, sosa_front::sosa_front};
 use super::{asan_front::asan_front, cheongsan_front::cheongsan_front};
 use super::daebang_hall::daebang_hall;
 use super::gwangundae_front::gwangundae_front;
@@ -2360,6 +2360,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         if let Some(hall) = hall {
             gaebong_front(b, b.coord(st.d, 0., 0.).y + hall.top + 0.4);
         }
+    }
+    if id == "111" && !WEB_LOOK {
+        hoeryong_stair(b);
+    }
+    if id == "120" && !WEB_LOOK {
+        seokgye_exit(b);
     }
     if id == "P162" && !WEB_LOOK {
         songtan_front(b, b.coord(st.d, 0., 0.).y);

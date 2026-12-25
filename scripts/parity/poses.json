@@ -765,6 +765,8 @@
 {"id": "l1f-143-n", "route": "K1", "station": "개봉", "dir": 1, "view": "free", "world": [-10532.2, 16.9, 7974.0, -10549.5, 22.5, 7950.7], "fov": 78, "tags": ["station-front"], "note": "개봉 북쪽 1번 출구(27059, 18970)"},
 {"id": "l1f-143-s", "route": "K1", "station": "개봉", "dir": 1, "view": "free", "world": [-10551.5, 16.9, 7858.5, -10532, 22.5, 7899.7], "fov": 72, "tags": ["station-front"], "note": "개봉 남쪽 2번 출구와 광장(26604)"},
 {"id": "l1f-143-air", "route": "K1", "station": "개봉", "dir": 1, "view": "free", "world": [-10590, 58, 8010, -10545, 24, 7935], "fov": 60, "tags": ["station-front"], "note": "개봉 북쪽 위에서"},
+{"id": "l1f-111-5", "route": "K1", "station": "회룡", "dir": 1, "view": "free", "world": [6146.5, 45.2, -17405.6, 6133.5, 48.6, -17409.1], "fov": 70, "tags": ["station-front"], "note": "회룡 5번 출구(24369)"},
+{"id": "l1f-120-5", "route": "K1", "station": "석계", "dir": 1, "view": "free", "world": [7748.0, 24.7, -5296.5, 7762, 26.8, -5303.6], "fov": 70, "tags": ["station-front"], "note": "석계 5번 출구(42050)"},
 {"id": "l1f-p162-s", "route": "K1S", "station": "송탄", "dir": 1, "view": "free", "world": [6751.6, 39.9, 54522.5, 6751.0, 42.2, 54492], "fov": 70, "tags": ["station-front"], "note": "송탄 광장과 정면(28174, 25517)"},
 {"id": "l1f-p162-stair", "route": "K1S", "station": "송탄", "dir": 1, "view": "free", "world": [6774.0, 34.6, 54448, 6768.6, 38.5, 54486], "fov": 66, "tags": ["station-front"], "note": "송탄 동쪽 계단과 탑(47152)"},
 {"id": "l1f-p162-air", "route": "K1S", "station": "송탄", "dir": 1, "view": "free", "world": [6800, 62, 54560, 6752, 38, 54500], "fov": 60, "tags": ["station-front"], "note": "송탄 광장과 앞 도로 위에서"},
