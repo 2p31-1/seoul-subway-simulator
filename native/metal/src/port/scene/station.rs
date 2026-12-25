@@ -1960,6 +1960,7 @@ impl Core {
                 super::stations::line2_rest::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::line1_east_sites::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::line1_rest::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
+                super::stations::k8_survey::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::line1_jongno_sites::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 side_platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
             }
@@ -4043,6 +4044,9 @@ impl Core {
             return;
         }
         if super::stations::line1_jongno_sites::bench(b, &self.st.stop.code, [d, x, f]) {
+            return;
+        }
+        if super::stations::k8_survey::bench(b, &self.st.stop.code, [d, x, f]) {
             return;
         }
         if lean_rail_at(&self.c.line.code, &self.st.stop.code) {

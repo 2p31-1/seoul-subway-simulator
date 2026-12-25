@@ -11,7 +11,7 @@ use crate::scene::geometry::*;
 pub fn cooler_beside(line: &str, code: &str, wall: bool) -> Option<f64> {
     match (line, code) {
         ("K7", "712" | "714") if !wall => Some(-2.5),
-        ("K7", "732" | "744") | ("K8", "810" | "818") if wall => Some(-1.14),
+        ("K7", "732" | "744") | ("K8", "810" | "811" | "818") if wall => Some(-1.14),
         _ => None,
     }
 }

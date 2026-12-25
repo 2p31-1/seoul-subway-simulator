@@ -2653,6 +2653,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::line1_jongno_sites::hall(b, id, &above);
     super::stations::line1_rest::hall(b, id, &above);
     super::stations::k6_survey::hall(b, id, &above);
+    super::stations::k8_survey::hall(b, id, &above);
     super::stations::k1n_survey::hall(b, id, &above);
     super::stations::k7_survey::hall(b, id, &above);
     super::stations::k7_east::hall(b, id, &above);

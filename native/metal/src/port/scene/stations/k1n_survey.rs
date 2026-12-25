@@ -315,6 +315,10 @@ impl<'a> Room<'a> {
             taken: [near, far, vec![]],
         }
     }
+    /// Keeps a stretch of a wall clear, in metres from the gates.
+    pub(super) fn reserve(&mut self, face: Face, [from, to]: [f64; 2]) {
+        self.taken[face as usize].push([self.gate + from, self.gate + to]);
+    }
     /// The free place next to `near`, which counts from the gates, or on the
     /// end wall from its middle.
     pub(super) fn slot(&mut self, face: Face, near: f64, wide: f64) -> Option<Spot<'a>> {
@@ -375,15 +379,15 @@ impl<'a> Room<'a> {
 /// A place on a wall. `u` runs to the right of somebody who looks at it, `out`
 /// into the room.
 pub(super) struct Spot<'a> {
-    b: &'a Batch,
-    y: f64,
-    face: Face,
-    at: f64,
-    line: f64,
+    pub(super) b: &'a Batch,
+    pub(super) y: f64,
+    pub(super) face: Face,
+    pub(super) at: f64,
+    pub(super) line: f64,
 }
 impl Spot<'_> {
     /// Distance along the hall and place across it.
-    fn place(&self, u: f64, out: f64) -> [f64; 2] {
+    pub(super) fn place(&self, u: f64, out: f64) -> [f64; 2] {
         match self.face {
             Left => [self.at + u, self.line + out],
             Right => [self.at - u, self.line - out],
@@ -629,7 +633,7 @@ impl Spot<'_> {
         self.doorway(0xb9bec0, "화장실");
     }
     /// A leafy plant in a pale pot (37146).
-    fn plant(&self) {
+    pub(super) fn plant(&self) {
         let [d, x] = self.place(0., 0.4);
         let rng = random(37146.);
         self.b.pole(Mat::BASE, d, x, self.y + 0.24, 0.17, 0.48, 0xdcd6c8);
