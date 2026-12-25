@@ -13,18 +13,20 @@ const HEAP: f64 = 0.73;
 const HALF: f64 = 0.95;
 /// From the lamp to the middle of a heap. Trees keep 2.34 m from the lamp.
 const BESIDE: f64 = 1.3;
-/// One lamp in this many has a heap. Estimate: main streets are kept clear.
-const RARE: u32 = 4;
+/// The share of the lamps with a heap at a station of the common kind, est.
+const REFUSE: f64 = 0.25;
+/// Main streets of this width are kept clear in all the photographs.
+const MAIN: f64 = 12.;
 
 /// Called once for each side of a street, after its lamps and trees.
 pub(crate) fn along(b: &Batch, walk: &Side<'_>) {
     // Narrow walks have no room beside the people.
-    if walk.footpath || walk.side <= 2. || !walk.lamp_at.is_finite() {
+    if walk.footpath || walk.side <= 2. || walk.width >= MAIN || !walk.lamp_at.is_finite() {
         return;
     }
     let lamp = (walk.at)(walk.lamp_at, walk.edge, 0.);
     let seed = seed(lamp);
-    if !covered(lamp) || seed % RARE != 0 {
+    if !site(lamp).is_some_and(|s| chance(seed, 5, REFUSE * s.refuse)) {
         return;
     }
     let free = |t: f64| {

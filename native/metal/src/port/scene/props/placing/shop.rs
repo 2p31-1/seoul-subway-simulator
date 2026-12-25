@@ -143,11 +143,13 @@ pub(crate) fn front(b: &Batch, s: &Front, wall: &Wall<'_>, blades: &mut Vec<(Vec
     if closed {
         let tall = head - 0.072 - wall.high;
         let slats = [0xb9bdbb, 0x9da5a6, 0xc6c2b4, 0x7f8f8c][roll(s, 5) as usize % 4];
-        // One curtain is 3.6 m wide at most, est.
-        let n = js::ceil(w / 3.6);
+        // One curtain is 3.6 m wide at most, est. The switch box beside it
+        // reaches 0.165 m further.
+        let span = w - 0.34;
+        let n = js::ceil(span / 3.6);
         for i in 0..n as usize {
-            let x = w * ((i as f64 + 0.5) / n - 0.5);
-            parts.push((Frontage::Shutter, f.at(x, wall.high, BACKING), [step(w / n), step(tall)], slats));
+            let x = span * ((i as f64 + 0.5) / n - 0.5);
+            parts.push((Frontage::Shutter, f.at(x, wall.high, BACKING), [step(span / n), step(tall)], slats));
         }
         f.block(0., wall.high + tall / 2., 0.03, w, tall, 0.06, slats);
     }

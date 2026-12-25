@@ -211,10 +211,11 @@ fn distribution(batch: &Batch, p: &Support, at: &Local) {
     );
     if !wrapped && kind % 3. != 0. {
         let center = at.at(0., 1.36 / h);
-        circle(batch, center, 0.193, 0.88, JACKET);
+        let [cover, bands] = super::props::placing::jacket(at.at(0., 0.)).unwrap_or([JACKET, 0xf3b523]);
+        circle(batch, center, 0.193, 0.88, cover);
         let turn = yaw + if side < 0. { js::PI } else { 0. };
         let matrix = *Matrix4::new().make_rotation_y(turn).set_position(center.x, center.y, center.z);
-        batch.add(&SHAPES.stripes, Mat::BASE, &matrix, 0xf3b523);
+        batch.add(&SHAPES.stripes, Mat::BASE, &matrix, bands);
     }
     block(batch, at.at(0.185 * side, 2.55 / h), 0.17, 0.31, 0.024, 0xe4e4de);
     block(batch, at.at(0.199 * side, 2.63 / h), 0.155, 0.057, 0.014, 0x286596);
@@ -385,6 +386,7 @@ pub fn build(site: Site, power: &Power, block: &PowerCell, high: bool) -> Model 
             lattice(&b, p, &at, land);
         } else {
             distribution(&b, p, &at);
+            super::props::placing::foot(&b, at.at(0., 0.), [at.dx, at.dz], land);
         }
     }
     for ends in block.spans() {
@@ -425,6 +427,7 @@ mod tests {
     }
     #[test]
     fn same_as_web() {
+        crate::scene::props::BARE.set(true);
         let (kit, data) = (Surfaces::open(), Power::open());
         check("scene/powerlines", |case, input| {
             if case == "sag" {
@@ -443,6 +446,7 @@ mod tests {
     /// The poles and towers along a line, on its real ground.
     #[test]
     fn lines_same_as_web() {
+        crate::scene::props::BARE.set(true);
         use super::super::seoul_land::{LandData, SeoulLand};
         use crate::oracle::joined;
         let (kit, data, files) = (Surfaces::open(), Power::open(), LandData::load().unwrap());

@@ -13,8 +13,8 @@ fn exit(name: &str) -> Vector3 {
 
 #[test]
 fn only_the_chosen_stations_are_dressed() {
-    for name in STATIONS {
-        assert!(covered(exit(name)), "{name}");
+    for s in &SITES {
+        assert!(covered(exit(s.station)), "{}", s.station);
     }
     assert!(!covered(v3(0., 0., 0.)));
 }
@@ -29,11 +29,11 @@ fn heaps_leave_the_tactile_strip_and_the_road_free() {
             let b = batch();
             let edge = sign * 6.;
             along(&b, &Side {
-                at: &at, footpath: false, edge, sign, side: 2.56, from: 0., to: 30., width: 12., yaw: 0.,
+                at: &at, footpath: false, edge, sign, side: 2.56, from: 0., to: 30., width: if i % 6 == 5 { 12. } else { 10. }, yaw: 0.,
                 lamp_at: 15., crossing_at: f64::INFINITY, blocked: &|_, _| false, clear: &|_, _| open,
             });
             let m = b.finish();
-            assert!(open || m.draws.is_empty());
+            assert!(open && i % 6 != 5 || m.draws.is_empty());
             heaps += usize::from(!m.draws.is_empty());
             for d in &m.draws {
                 let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
@@ -124,4 +124,65 @@ fn shop_frames_keep_the_rules_of_the_city() {
     let s = Front { x: place.x, z: place.z, ..s };
     let near = dressed(&s, &wall(pavement(&land, s.x, s.z) + 0.105), 0.9).unwrap();
     assert!(near.0.iter().all(|p| p[2] < 0.9));
+}
+
+#[test]
+fn chances_are_as_large_as_asked_and_independent() {
+    let place = exit("회기");
+    let seeds: Vec<u32> = (0..4000).map(|i| seed(v3(place.x + (i % 70) as f64 * 3.1, 0., place.z + (i / 70) as f64 * 2.7))).collect();
+    let share = |f: &dyn Fn(u32) -> bool| seeds.iter().filter(|s| f(**s)).count() as f64 / seeds.len() as f64;
+    for p in [0., 0.09, 0.3, 0.45, 0.95, 1.] {
+        for salt in 1..6 {
+            let got = share(&|s| chance(s, salt, p));
+            assert!(js::abs(got - p) < 0.04, "{salt}: {got} for {p}");
+        }
+    }
+    let both = share(&|s| chance(s, 1, 0.3) && chance(s, 2, 0.4));
+    assert!(js::abs(both - 0.12) < 0.03, "{both}");
+}
+
+/// A straight street along x whose edge is `gap` in front of the poles.
+struct Lane(f64, f64);
+impl crate::scene::land::Surface for Lane {
+    fn ground(&self, _: f64, _: f64) -> f64 {
+        3.
+    }
+}
+impl crate::scene::land::Land for Lane {
+    fn water(&self, _: f64, _: f64) -> bool {
+        false
+    }
+    fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+        false
+    }
+    fn rail_pier_clear(&self, _: f64, z: f64, radius: f64, _: bool) -> bool {
+        z - self.0 + radius < self.1
+    }
+}
+#[test]
+fn heaps_at_poles_keep_off_the_street_and_differ_by_station() {
+    let count = |name: &str, gap: f64| {
+        let place = exit(name);
+        let mut heaps = 0;
+        for i in 0..400 {
+            // Behind the exit, clear of its paving.
+            let pole = v3(place.x + 40. + (i % 40) as f64 * 5.3, 3., place.z + 40. + (i / 40) as f64 * 7.1);
+            let b = batch();
+            foot(&b, pole, [1., 0.], &Lane(pole.z, gap));
+            let m = b.finish();
+            heaps += usize::from(!m.draws.is_empty());
+            for d in &m.draws {
+                let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
+                for (i, v) in d.instances.iter().flat_map(|i| shape.vertices.iter().map(move |v| (i, v))) {
+                    let axis = |k: usize| (0..3).map(|c| f64::from(i.columns[c][k]) * f64::from(v.position[c])).sum::<f64>() + f64::from(i.columns[3][k]);
+                    assert!(axis(2) - pole.z < gap && js::abs(axis(0) - pole.x) > 0.2, "{:.2} {:.2}", axis(0) - pole.x, axis(2) - pole.z);
+                    assert!(axis(1) > 2.95);
+                }
+            }
+        }
+        heaps
+    };
+    assert_eq!(count("회기", 0.3), 0);
+    let (many, few) = (count("회기", 1.2), count("신도림", 1.2));
+    assert!(many > few * 3 && few > 0, "{many} {few}");
 }

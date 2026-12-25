@@ -3595,15 +3595,19 @@ impl Core {
     /// Drink machines against the platform wall of the Gyeongui Line below
     /// ground. The Gajwa pair is a red coffee machine and a yellow one.
     fn machines(&self) {
-        let paint = match &*self.st.stop.code {
-            _ if self.c.line.code != "Kc" => return,
-            "K311" => [0x9da3a7, 0x9da3a7],
-            "K313" => [0xa9adb1, 0xa9adb1],
-            "K314" => [0xe3e4e2, 0xe3e4e2],
-            "K315" => [0xa51f1f, 0xd9cf6a],
+        let (line, stop) = (&*self.c.line.code, &*self.st.stop.code);
+        let (paint, near) = match stop {
+            _ if line != "Kc" => match super::props::placing::platform::machines(line, stop) {
+                Some(found) => found,
+                None => return,
+            },
+            "K311" => ([0x9da3a7, 0x9da3a7], 38.),
+            "K313" => ([0xa9adb1, 0xa9adb1], 38.),
+            "K314" => ([0xe3e4e2, 0xe3e4e2], 38.),
+            "K315" => ([0xa51f1f, 0xd9cf6a], 38.),
             _ => return,
         };
-        let d = self.st.d + self.locker_bay(38.);
+        let d = self.st.d + self.locker_bay(near);
         for (x, q) in [(self.wall, 1.), (self.far_wall, -1.)] {
             vendors(&self.batch, d, x + q * 0.42, self.floor, q, &paint, false);
         }
