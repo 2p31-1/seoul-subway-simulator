@@ -616,6 +616,9 @@ impl Builder<'_> {
             let size = gap * 2. + 1.;
             !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
         };
+        if let Some(rail) = &railway {
+            super::props::placing::level_crossing(street, row, rail, footway(width), &at, &clear);
+        }
         let road_name = row.name.as_deref().unwrap_or("");
         // Several OSM ways have the Korean name duplicated in name:en.
         let english = row.english.as_deref().filter(|e| *e != road_name).unwrap_or("");

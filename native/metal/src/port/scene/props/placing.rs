@@ -10,6 +10,8 @@ use crate::scene::subway_entrances::at_entrance;
 use crate::scene::subway_entrances::entrances;
 
 mod channel;
+mod crossing;
+mod crossing_motion;
 mod foot;
 mod kerb;
 mod local;
@@ -24,6 +26,8 @@ mod yard;
 #[cfg(test)]
 use sites::listed;
 use sites::nearest as site;
+pub(crate) use crossing::level_crossing;
+pub(crate) use crossing_motion::CrossingBarriers;
 pub(crate) use foot::foot;
 pub(crate) use kerb::{along, crossing};
 pub(crate) use pole::{board, dress, jacket};
