@@ -56,6 +56,7 @@ use super::stations::canopies::{VENDORS, canopies, canopy_wires, lift, name_stri
 use super::stations::cheongnyangni::{DECK_REACH, DECK_UNDER, cheongnyangni, cheongnyangni_floor, cheongnyangni_hall, hall_span};
 use super::stations::cheonmasan::{cheonmasan_brace, cheonmasan_ceiling, cheonmasan_wall, window_bays};
 use super::stations::line34_props::{platform_lift, post_stripes, wall_locker, wall_locker_color};
+use super::props::placing::platform as fittings;
 use super::stations::refuge_walls::refuge_wall;
 use super::stations::uline_hall::plan_uline_hall;
 use super::stations::dark_slabs::dark_slabs;
@@ -1464,6 +1465,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 terminal_room(b, end, gate.out, left, right, f, labels.exit);
                 continue;
             }
+            if fittings::end_gate(b, &st.stop.code, end, js::sign(end - (a + z) / 2.), [left, right], f) {
+                continue;
+            }
             for j in js::upto(0., 4., 1.) {
                 b.box_(Mat::STEEL, end, center, f + 0.19 + j * 0.31, w, 0.04, 0.04, 0x899197);
             }
@@ -1972,6 +1976,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 );
             }
         }
+        let eaves = fittings::Edges { from: a, to: z, left, right, fence, access, floor: f };
+        fittings::cameras(b, &st.stop.code, &eaves, |x| if cover.is_some() { above(x) - 0.2 } else { h });
         let bays = js::ceil((z - a) / 7.3);
         let pitch = (z - a) / bays;
         let mut vended = false;
@@ -2132,6 +2138,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else {
                     0.192
                 };
+                if !stair_bay {
+                    fittings::column(b, &st.stop.code, &fittings::Column { d, x, r, floor: f, access, pitch });
+                }
                 if seongsu {
                     // Polished sleeves to just above the signs, green steel beyond.
                     let sleeve = f + 2.72;
@@ -2323,6 +2332,11 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     let drinks = if st.stop.code == "K113" { 0xd8d0b4 } else { 0xc3c6c7 };
                     vendors(b, mid, x, f, way, &[drinks, 0xb4b8bb], true);
                 }
+            }
+            if let Some(drinks) = fittings::vending(&c.line.code, &st.stop.code).filter(|_| !vended && i % 6. == 5. && js::abs(mid - access) > 13.) {
+                vended = true;
+                let (x, way) = if fence != 0. { (center + fence * (w / 2. - 0.75), -fence) } else { (center, side) };
+                vendors(b, mid, x, f, way, &drinks, false);
             }
             // Cheongnyangni: a drink and a coffee machine (40118).
             if lobby && !vended && i >= bays - 7. && js::abs(mid - access) > 13. {
