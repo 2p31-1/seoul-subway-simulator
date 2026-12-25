@@ -7,8 +7,6 @@ mod menu;
 mod orders;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
-#[cfg(test)]
-mod over;
 mod replay;
 
 use crate::{

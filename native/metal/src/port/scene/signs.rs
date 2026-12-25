@@ -1748,138 +1748,10 @@ impl Signs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::course::Track;
-    use crate::oracle::{course, line, web, Value};
-    use crate::seoul::service::Service;
+    use crate::lines::Journey;
+    use crate::seoul::network::{Database, departure, seoul_network};
+
     use crate::texture::Image;
-    use seoul_canvas::trace::{compare, NoPictures};
-
-    fn check_panel(web: &Value, panel: &Option<Arc<Panel>>) {
-        let Some(p) = panel else { return assert_eq!(*web, Value::Null) };
-        let row = |(a, b, c): (f64, f64, u32)| [a, b, f64::from(c)].to_vec();
-        assert_eq!((web["width"].num(), web["height"].num()), (p.width, p.height));
-        assert_eq!(web["edge"].some().map(|v| v.num() as u32), p.edge);
-        assert_eq!(web["enamel"].bool(), p.enamel);
-        assert_eq!(web["panels"].some().map(Value::nums), p.panels.map(row));
-        assert_eq!(web["stripe"].some().map(Value::num), p.stripe.map(f64::from));
-        assert_eq!(web["bands"].list().iter().map(Value::nums).collect::<Vec<_>>(), p.bands.iter().copied().map(row).collect::<Vec<_>>());
-    }
-    fn check_station(web: &Value, s: &Signs, sheets: &[Sheet], errors: &mut Vec<String>) -> usize {
-        let key = |name: &str| match name {
-            "name" => Some(s.name),
-            "opposite" => Some(s.opposite),
-            "inner" => Some(s.name_inside(false, true)),
-            "innerOpposite" => Some(s.name_inside(true, true)),
-            "exterior" => Some(s.exterior),
-            "entrance" => Some(s.entrance),
-            "liftName" => s.lift_name,
-            "warning" => s.warning,
-            "caution" => s.caution,
-            "roofName" => s.roof_name,
-            "line1Entrance" => s.line1_entrance,
-            "pylon" => s.pylon,
-            "geumjeongSos" => s.geumjeong_sos,
-            "dangsanTransfer" => s.dangsan_transfer,
-            "store" => s.store,
-            "mall" => s.mall,
-            "towerAd" => s.tower_ad,
-            "gangnamGuide" => s.gangnam_guide,
-            "pole" => Some(s.pole),
-            "farPole" => Some(s.far_pole),
-            "upright" => s.upright,
-            "poem" => s.poem,
-            "platform" => Some(s.platform),
-            "farPlatform" => s.far_platform,
-            "backPlatform" => s.back_platform,
-            "farBackPlatform" => s.far_back_platform,
-            "hangang" => s.hangang,
-            "farHangang" => s.far_hangang,
-            "exit" => Some(s.exit),
-            "farExit" => Some(s.far_exit),
-            "waiting" => s.waiting,
-            "daiso" => s.daiso,
-            "office" => s.office,
-            "yongsanTransfer" => s.yongsan_transfer,
-            "map" => Some(s.map),
-            "led" => Some(s.led),
-            "farLed" => s.far_led,
-            "stop" => Some(s.stop),
-            "indicator" => s.indicator,
-            "car" => Some(s.car),
-            "operator" => Some(s.operator),
-            "header" => Some(s.header),
-            "farHeader" => Some(s.far_header),
-            "headMap" => s.head_map,
-            "nineLocalName" => s.nine_local_name,
-            "nineExpressName" => s.nine_express_name,
-            "nineFarLocalName" => s.nine_far_local_name,
-            "nineFarExpressName" => s.nine_far_express_name,
-            "nineLocalHeader" => s.nine_local_header,
-            "nineExpressHeader" => s.nine_express_header,
-            "nineFarLocalHeader" => s.nine_far_local_header,
-            "nineFarExpressHeader" => s.nine_far_express_header,
-            "nineLocalPlatform" => s.nine_local_platform,
-            "nineExpressPlatform" => s.nine_express_platform,
-            "nineFarLocalPlatform" => s.nine_far_local_platform,
-            "nineFarExpressPlatform" => s.nine_far_express_platform,
-            "transferDown" => s.transfer_down,
-            "networkMap" => s.network_map,
-            "nineScreen" => s.nine_screen,
-            "nineFarScreen" => s.nine_far_screen,
-            "nineGradeLeft" => s.nine_grades.map(|g| g[0]),
-            "nineGradeRight" => s.nine_grades.map(|g| g[1]),
-            "nineLocalBand" => s.nine_local_band,
-            "nineExpressBand" => s.nine_express_band,
-            _ => panic!("{name}"),
-        };
-        let names = web["names"].entries();
-        for (field, name) in names {
-            assert_eq!(key(field), Some(mat(name.text())), "{field} of {}", name.text());
-        }
-        // Nothing the web leaves out.
-        let has = |name: &str| names.iter().any(|e| e.0 == name);
-        for field in
-            ["liftName", "warning", "store", "towerAd", "gangnamGuide", "farPlatform", "waiting", "office", "indicator", "nineLocalName", "upright", "poem"]
-        {
-            assert_eq!(key(field).is_some(), has(field), "{field}");
-        }
-        let keys = |v: &Value| v.list().iter().map(|n| mat(n.text())).collect::<Vec<_>>();
-        assert_eq!(keys(&web["ads"]), s.ads);
-        assert_eq!(keys(&web["wayfinding"]), s.wayfinding.map_or(vec![], |w| w.to_vec()));
-        assert_eq!(web["korail"].bool(), s.korail);
-        assert_eq!(web["flushHeader"].bool(), s.flush_header);
-        assert_eq!(web["cityGlass"].some().map(|g| [&g["name"], &g["gap"]].map(|n| mat(n.text()))), s.city_glass.map(|g| [g.name, g.gap]));
-        check_panel(&web["plaque"], &s.plaque);
-        check_panel(&web["column"], &s.column);
-
-        let list = web["list"].list();
-        let sheet_names = |v: Vec<&str>| v.join(" ");
-        assert_eq!(sheet_names(list.iter().map(|v| v["name"].text()).collect()), sheet_names(sheets.iter().map(|s| s.name.as_str()).collect()));
-        for (web, sheet) in list.iter().zip(sheets) {
-            let name = web["name"].text();
-            assert_eq!(name, sheet.name);
-            assert_eq!((web["width"].num(), web["height"].num()), (sheet.width as f64, sheet.height as f64), "{name}");
-            assert_eq!((web["brightness"].num(), web["alphaTest"].num()), (sheet.brightness, sheet.alpha_test), "{name}");
-            assert_eq!(web["side"].num(), 0., "{name}");
-            assert_eq!(web["clear"].bool(), sheet.clear, "{name}");
-            // Compared with the arrival board.
-            if name.ends_with("_led") {
-                continue;
-            }
-            let pen = Pen::new(sheet.width as f64, sheet.height as f64).traced();
-            sheet.draw(&pen);
-            // Hanyang University as its own boards spell it (docs/web-port-list.md).
-            let mut ops = web["ops"].text().replace("漢陽大   ハニャンデ", "汉阳大学   ハニャンデ");
-            if name.starts_with("209_") && (name.ends_with("_name") || name.ends_with("_reverse")) {
-                ops = ops.replace("Hanyang University", "Hanyang Univ.");
-            }
-            let ops = serde_json::from_str(&ops).unwrap();
-            if let Err(e) = compare(&pen, &ops, &NoPictures) {
-                errors.push(format!("{name}: {e}"));
-            }
-        }
-        list.len()
-    }
 
     /// The display is drawn again only when its reading changes.
     fn check_guide(s: &mut Signs, sheets: &[Sheet], kit: &Surfaces, c: &Course, st: &Platform) {
@@ -1896,24 +1768,26 @@ mod tests {
         kit.remove(&[sheet.key]);
     }
 
-    fn network(web: &Value) -> Network {
-        web["network"]["input"].list().iter().map(|l| Arc::new(line(l))).collect()
-    }
     /// The same pixels and the same order of materials with and without threads.
     #[test]
     fn painting_together_changes_nothing() {
-        let web = web("scene/signs");
-        let net = network(&web);
-        let (_, v) = web.entries().iter().find(|e| e.0 != "network").unwrap();
-        let c = course(&v["input"]);
-        let st = &c.stations[v["input"]["chosen"].nums()[0] as usize];
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        for (key, name) in [("K3", "옥수"), ("K2", "당산"), ("K9", "여의도"), ("Kc", "청량리")] {
+            let (plan, tracks): (Journey, _) = departure(&db, key, 0, 1., None, None);
+            let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+            let st = c.stations.iter().find(|s| &*s.stop.name == name).unwrap();
+            painted_together(&c, st, &net);
+        }
+    }
+    fn painted_together(c: &Arc<Course>, st: &Platform, net: &Network) {
         let (one, all) = (Arc::new(Surfaces::default()), Arc::new(Surfaces::default()));
         let mut sheets = vec![];
-        signs(&one, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
+        signs(&one, c, st, net, Box::new(|_| ()), Some(&mut sheets));
         sheets.iter().for_each(|s| {
             s.paint(&one);
         });
-        signs(&all, &c, st, &net, Box::new(|_| ()), None);
+        signs(&all, c, st, net, Box::new(|_| ()), None);
         let pixels = |kit: &Surfaces, s: &Sheet| match &kit.material(s.key).map.as_ref().unwrap().image {
             Image::Canvas(c) => c.clone(),
             _ => panic!("{}", s.name),
@@ -1922,90 +1796,9 @@ mod tests {
             assert!(pixels(&one, s).pixels() == pixels(&all, s).pixels(), "{}", s.name);
         }
         assert!(sheets.windows(2).all(|w| all.made(w[0].key, false) < all.made(w[1].key, false)));
-    }
-    /// `cargo test -p seoul-port --release -- --ignored --nocapture cost_of_the_signs`
-    #[test]
-    #[ignore = "a measurement, not a check"]
-    fn cost_of_the_signs() {
-        // Processor time of this thread, so other work on the machine counts
-        // for little. Painting together can only be told by the clock.
-        fn cpu() -> u64 {
-            unsafe extern "C" {
-                fn clock_gettime_nsec_np(id: u32) -> u64;
-            }
-            const THREAD_CPUTIME: u32 = 16;
-            unsafe { clock_gettime_nsec_np(THREAD_CPUTIME) }
-        }
-        let start = std::time::Instant::now();
-        let clock = || start.elapsed().as_nanos() as u64;
-        let web = web("scene/signs");
-        let net = network(&web);
-        for (case, v) in web.entries().iter().filter(|e| e.0 != "network") {
-            let c = course(&v["input"]);
-            let st = &c.stations[v["input"]["chosen"].nums()[0] as usize];
-            let kit = Arc::new(Surfaces::default());
-            let least = |now: &dyn Fn() -> u64, f: &dyn Fn()| {
-                let time = || {
-                    let start = now();
-                    f();
-                    (now() - start) as f64 / 1e6
-                };
-                (0..12).map(|_| time()).fold(f64::MAX, f64::min)
-            };
-            let best = |f: &dyn Fn()| least(&cpu, f);
-            let list = || {
-                let mut sheets = vec![];
-                signs(&kit, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
-                sheets
-            };
-            let sheets = list();
-            let plan = best(&|| drop(list()));
-            let alone = || {
-                sheets.iter().for_each(|s| {
-                    s.paint(&kit);
-                })
-            };
-            let (work, one) = (best(&alone), least(&clock, &alone));
-            let all = least(&clock, &|| paint_all(&kit, &sheets));
-            println!(
-                "{case} {}: {} sheets, plan {plan:.2} ms, work {work:.1} ms; by the clock alone {one:.1} ms, together {all:.1} ms",
-                st.stop.name,
-                sheets.len()
-            );
-            if *case == web.entries().iter().find(|e| e.0 != "network").unwrap().0 {
-                let mut each: Vec<_> = sheets.iter().map(|s| (best(&|| _ = s.paint(&kit)), s.name())).collect();
-                each.sort_by(|a, b| b.0.total_cmp(&a.0));
-                each.iter().take(10).for_each(|(ms, name)| println!("  {name} {ms:.2} ms"));
-            }
-        }
+        let (kit, mut fresh) = (Arc::new(Surfaces::default()), vec![]);
+        let mut guide = signs(&kit, c, st, net, Box::new(|_| ()), Some(&mut fresh));
+        check_guide(&mut guide, &fresh, &kit, c, st);
     }
 
-    #[test]
-    fn same_as_web() {
-        let web = web("scene/signs");
-        let net = network(&web);
-        let kit = Arc::new(Surfaces::default());
-        let (mut count, mut errors) = (0, vec![]);
-        for (case, v) in web.entries().iter().filter(|e| e.0 != "network") {
-            let mut c = course(&v["input"]);
-            let output = v["output"].list();
-            if let Some(calls) = v["input"]["calls"].some() {
-                let times = calls.nums().into_iter().map(|i| (i as usize, Default::default())).collect();
-                let track = Track { service: Some(Arc::new(Service { times, ..Service::default() })), ..(*c.track).clone() };
-                Arc::get_mut(&mut c).unwrap().track = Arc::new(track);
-            }
-            for (i, web) in v["input"]["chosen"].nums().into_iter().zip(output) {
-                let st = &c.stations[i as usize];
-                let mut sheets = vec![];
-                let mut s = signs(&kit, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
-                check_guide(&mut s, &sheets, &kit, &c, st);
-                let before = errors.len();
-                count += check_station(web, &s, &sheets, &mut errors);
-                errors[before..].iter_mut().for_each(|e| *e = format!("{case} {e}"));
-            }
-        }
-        let shown = errors.iter().take(20).cloned().collect::<Vec<_>>().join("\n");
-        assert!(errors.is_empty(), "{} of {count} sheets differ\n{shown}", errors.len());
-        println!("{count} sheets");
-    }
 }

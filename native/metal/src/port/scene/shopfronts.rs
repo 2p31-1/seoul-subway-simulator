@@ -834,31 +834,9 @@ fn cafe(s: &Front) -> korean_cafes::Site {
 
 #[cfg(test)]
 impl Front {
-    pub(super) fn value(&self) -> crate::oracle::Value {
-        use crate::oracle::Value;
-        let numbers = [self.x, self.z, self.angle, self.width, self.offset, self.edge].map(Value::from);
-        let kind = format!("{:?}", self.kind).to_lowercase();
-        let rest = [self.density, self.floor, self.floors].map(Value::from);
-        let words = [self.name.into(), kind.into()];
-        Value::List(numbers.into_iter().chain(words).chain(rest).chain([self.known.into(), self.seed.into()]).collect())
-    }
 }
 #[cfg(test)]
 impl Shopfronts {
-    /// Compares the sheets with those of the web, the one of the cafés first.
-    pub(super) fn compare(&self, ops: &[crate::oracle::Value]) -> crate::oracle::Value {
-        use crate::oracle::Value;
-        let mut pens = vec![];
-        pens.extend(self.coffee.traced());
-        if !self.tenants.is_empty() {
-            let Sheet { width, height, origins } = self.sheet();
-            let pen = Pen::new(width, height).traced();
-            self.draw(&pen, &origins);
-            pens.push(pen);
-        }
-        assert_eq!(pens.len(), ops.len());
-        Value::List(pens.iter().zip(ops).map(|(pen, ops)| super::storefronts::testing::compare(pen, ops)).collect())
-    }
 }
 
 #[cfg(test)]

@@ -137,11 +137,7 @@ impl Sound {
         let mut ride = RailAudio::default();
         ride.set_old_chime(self.old_chime);
         ride.set_captions(self.captions, now);
-        #[cfg(test)]
-        let early = !super::rail::is_web();
-        #[cfg(not(test))]
-        let early = true;
-        ride.set_early(early);
+        ride.set_early(true);
         self.ride = Some(ride);
         self.voices = 0;
         self.looked = f64::NEG_INFINITY;

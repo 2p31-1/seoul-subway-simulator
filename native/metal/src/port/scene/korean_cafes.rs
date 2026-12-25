@@ -600,11 +600,4 @@ impl CafeFronts {
 }
 #[cfg(test)]
 impl CafeFronts {
-    pub(super) fn traced(&self) -> Option<Pen> {
-        (!self.rows.is_empty()).then(|| {
-            let pen = Pen::new(SHEET_WIDTH * SCALE, self.height() * SCALE).traced();
-            self.draw(&pen);
-            pen
-        })
-    }
 }

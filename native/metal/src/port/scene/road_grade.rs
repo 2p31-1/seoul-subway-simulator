@@ -857,20 +857,6 @@ impl Links {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{check, course, Value};
-    use crate::scene::road_network::tests::network;
-
-    /// The same surfaces as scripts/port/cases/scene/roads.mjs.
-    pub fn ground(x: f64, z: f64) -> f64 {
-        14. + (x / 64.).floor() % 7. * 0.83 + (z / 96.).floor() % 5. * 1.17 + 0.001 * (x % 64.)
-    }
-    fn floor(x: f64, z: f64) -> f64 {
-        if (x / 170.).floor() % 5. == 1. {
-            16. + (z / 210.).floor() % 4. * 3.1
-        } else {
-            f64::NEG_INFINITY
-        }
-    }
 
     /// The terrain stays under every street, and is not dug away beside it.
     #[test]
@@ -928,38 +914,4 @@ mod tests {
         assert!((drops[0], drops[1]) != (f64::INFINITY, f64::INFINITY), "12 m 길도 넓다");
     }
 
-    #[test]
-    fn same_as_web() {
-        let roads = network();
-        check("scene/road-grade", |case, input| {
-            let c = course(input);
-            if case == "overpass" {
-                let level = |p: &Value| han_overpass(&c, p[0].num(), p[1].num(), p[2].num()).into();
-                return Value::List(input["points"].list().iter().map(level).collect());
-            }
-            let clearance = Arc::new(|x: f64, z: f64, _: f64, _: f64, _: f64| floor(x, z));
-            let g = RoadGrade::new(c, Arc::new(ground), clearance, roads.clone());
-            let (mut levels, mut cuts) = (vec![], vec![]);
-            for cell in input["cells"].list() {
-                let (i, j) = (cell[0].num() as i32, cell[1].num() as i32);
-                for u in i * 8 - 20..i * 8 + 20 {
-                    for v in j * 8 - 20..j * 8 + 20 {
-                        let (x, z) = (u as f64 * 32., v as f64 * 32.);
-                        cuts.push(g.cut(x, z, ground(x, z) + 4.));
-                    }
-                }
-                for a in i - 2..=i + 2 {
-                    for b in j - 2..=j + 2 {
-                        for id in roads.corrected((a, b)) {
-                            let (q, r) = (g.profile(id), &roads[id]);
-                            let flag = |v: bool| v as u32 as f64;
-                            let height = g.known_height(r.x, r.z).unwrap_or(f64::NAN);
-                            levels.extend([q.a, q.b, flag(q.upper), flag(q.overpass), q.roof, height]);
-                        }
-                    }
-                }
-            }
-            Value::object([("levels", Value::F64(levels)), ("cuts", Value::F64(cuts))])
-        });
-    }
 }

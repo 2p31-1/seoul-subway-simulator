@@ -19,59 +19,11 @@ captures = []
 app-look = ["oracle"]
 
 [[example]]
-name = "bridge-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "cab-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "city-swap"
-required-features = ["oracle"]
-
-[[example]]
 name = "play"
 required-features = ["oracle"]
 
 [[example]]
-name = "power-swap"
-required-features = ["oracle"]
-
-[[example]]
 name = "repeat"
-required-features = ["oracle"]
-
-[[example]]
-name = "river-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "ruler"
-required-features = ["oracle"]
-
-[[example]]
-name = "scn-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "sign-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "station-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "train-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "walk"
-required-features = ["oracle"]
-
-[[example]]
-name = "world-scene"
 required-features = ["oracle"]
 
 [dependencies]
@@ -92,4 +44,3 @@ flate2 = "1"
 [dev-dependencies]
 # The table the renderer looks programs up in.
 seoul-shaders = { path = "../render/web/shaders" }
-seoul-canvas = { path = "../canvas", features = ["trace"] }

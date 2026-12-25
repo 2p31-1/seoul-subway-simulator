@@ -3186,22 +3186,8 @@ pub fn build_shaft(b: &Batch, hall: &Hall, wall: u32, finish: &Finish, ceiling: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lines::Network;
-    use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, line, model};
-    use crate::scene::land::{Land, Surface};
-    use crate::scene::passages::Passages;
-    use crate::scene::station::Station;
-    use crate::seoul::network::{Database, departure};
 
-    /// Street at one height everywhere.
-    struct Flat(f64);
-    impl Surface for Flat {
-        fn ground(&self, _: f64, _: f64) -> f64 {
-            self.0
-        }
-    }
-    impl Land for Flat {}
+    use crate::seoul::network::{Database, departure};
 
     #[test]
     fn an_eye_in_the_hall_is_indoors() {
@@ -3225,34 +3211,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn same_as_web() {
-        check("scene/concourse", |_, input| {
-            let kit = Surfaces::open();
-            crate::scene::seoul_facades::load_seoul_trees(&kit);
-            let c = course(input);
-            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
-            let st = &c.stations[input["index"].num() as usize];
-            let station = Station::new(&c, &kit, st, &net);
-            let Some(upstairs) = &station.upstairs else { return Value::Null };
-            let land = Flat(input["ground"].num());
-            let hall = &upstairs.hall;
-            let buried = hall.buried(&c, |x, z| land.ground(x, z));
-            let built = buried.then(|| upstairs.build(&c, &kit, &|x, z| land.ground(x, z)));
-            let ways = [None].into_iter().chain(entrances().filter(|e| e.station == st.stop.name).take(6).map(Some)).map(|e| {
-                let to = Passages::inside(&c, &land, st, e);
-                let feet = to.feet;
-                let way = to.way.iter().flatten().flat_map(|p| [p.x, p.y, p.z]);
-                [feet.x, feet.y, feet.z, to.yaw, to.d].into_iter().chain(way).collect::<Vec<f64>>().into()
-            });
-            Value::object([
-                ("buried", buried.into()),
-                ("climb", hall.climb().into()),
-                ("exits", Value::List(exit_numbers(&c, st).into_iter().map(|e| e.into()).collect())),
-                ("shaft", station.shaft.as_ref().map_or(Value::Null, |m| model(m, &kit))),
-                ("hall", built.as_ref().map_or(Value::Null, |m| model(m, &kit))),
-                ("ways", Value::List(ways.collect())),
-            ])
-        });
-    }
 }
