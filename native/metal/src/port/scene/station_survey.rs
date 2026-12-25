@@ -177,4 +177,21 @@ mod tests {
             assert_eq!(station_survey("", id), Survey::default());
         }
     }
+
+    /// The details of a platform go before the survey. A colour read again here
+    /// would never show beside an older one there.
+    #[test]
+    fn colours_read_again_are_the_ones_that_show() {
+        use crate::scene::platform_details::platform_details;
+        for dir in [-1., 1.] {
+            for ((route, id), floor) in FLOORS {
+                assert_eq!(platform_details(route, id, dir).floor.unwrap_or(floor), floor, "{route} {id}");
+            }
+            for ((route, id), foot) in FEET {
+                assert_eq!(platform_details(route, id, dir).base.unwrap_or(foot), foot, "{route} {id}");
+            }
+            let ((route, id), slab) = DARK_SLAB;
+            assert_eq!(platform_details(route, id, dir).ceiling.unwrap_or(slab), slab);
+        }
+    }
 }
