@@ -6,6 +6,7 @@ use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
 use super::open_station::{Apron, Bench};
 use super::signs::Signs;
 use super::station_survey::station_survey;
+use super::stations::platform_form::{form_materials, Floor};
 use super::stations::landing::{Block, STONE, carve, ceiling, keep_room, paving};
 use super::other_lines::{dug, mate_pair, mate_roads};
 use super::turnout::platform_end as reach_end;
@@ -950,7 +951,7 @@ fn roof_frame(b: &Batch, lo: f64, hi: f64, mid: f64, roof: f64, color: u32) {
     let low = roof - 0.34;
     let half = 3.7;
     let cell = half / 2.;
-    let light = 0xb9b09f;
+    let light = 0xd2c9b6;
     let under = |u: f64| roof + 0.6 * (1. - js::abs(u) / 3.87);
     for u in [-half, -cell, 0., cell, half] {
         let (l, r) = (mid + u - 0.045, mid + u + 0.045);
@@ -1107,15 +1108,9 @@ pub fn geumjeong_station(
         }
         platform_end(b, st.d + 105. * toward, mid, f, toward, down);
         if down {
-            b.sweep(
-                Mat::GRANITE,
-                a,
-                z,
-                &[P(mid - 2.76, f + 0.006), P(mid + 2.76, f + 0.006)],
-                0xa7cec3,
-                1.47,
-                3.2,
-            );
+            // Jade tiles with octagons cut into them (#2325, #983).
+            form_materials(&b.kit, Floor::Octagon);
+            b.sweep(Floor::Octagon.material(), a, z, &[P(mid - 2.76, f + 0.006), P(mid + 2.76, f + 0.006)], 0x8cc8b2, Floor::Octagon.pitch(), 3.2);
         }
         transfer_doors(b, st, labels, other, edge, s, f);
         for t in [-1., 1.] {
@@ -1134,7 +1129,7 @@ pub fn geumjeong_station(
             }
         }
         for (lo, hi) in [(a, st.d - 63.), (st.d - 42., st.d + 42.), (st.d + 63., z)] {
-            b.sweep(Mat::BASE, lo, hi, &[P(mid - 3.87, roof), P(mid, roof + 0.61), P(mid + 3.87, roof)], 0x56524d, 1., 3.2);
+            b.sweep(Mat::BASE, lo, hi, &[P(mid - 3.87, roof), P(mid, roof + 0.61), P(mid + 3.87, roof)], 0x8a847c, 1., 3.2);
             b.sweep(
                 Mat::BASE,
                 lo,

@@ -3,7 +3,7 @@ use crate::canvas::{canvas_map, css, hex, Align, Baseline, Font, Ink, Pen};
 use crate::geom::*;
 use crate::operators;
 use crate::js;
-use crate::material::{Mat, Material};
+use crate::material::{Mat, Material, WEB_LOOK};
 use crate::model::Draw;
 use crate::scene::geometry::Batch;
 use crate::scene::props::placing::{self, Wall};
@@ -658,15 +658,23 @@ impl Shopfronts {
             // Anchor the blade within its storey, with room for a neighbour above.
             let extent = if ground { js::min(1.38, ceiling - high - 2.07) } else { js::min(2.56, pitch - 0.42) };
             let offset = (if ground && seed % 2. != 0. { 1. } else { -1. }) * (w * 0.5 - 0.24);
-            let span = if ground { 0.65 } else { 0.89 };
+            // In the app a sign ends 1 m from the wall, as the city asks and
+            // photographs 21409 and 21695 suggest. The web has it 35 to 47 cm farther.
+            let (span, out) = match (WEB_LOOK, ground) {
+                (true, true) => (0.65, 1.02),
+                (true, false) => (0.89, 1.02),
+                (false, true) => (0.58, 0.71),
+                (false, false) => (0.72, 0.64),
+            };
+            let arm = if WEB_LOOK { (0.38, 0.79) } else { (out / 2., out) };
             let mid = ceiling - 0.11 - extent * 0.5;
             if extent > 0.6 {
-                box_(offset, 0.38, mid, 0.091, 0.79, extent * 0.66, frame, Mat::BASE);
-                box_(offset, 1.02, mid, 0.173, span, extent, tone, Mat::BASE);
+                box_(offset, arm.0, mid, 0.091, arm.1, extent * 0.66, frame, Mat::BASE);
+                box_(offset, out, mid, 0.173, span, extent, tone, Mat::BASE);
                 for side in [-1., 1.] {
                     panel(
                         offset + side * 0.092,
-                        1.02,
+                        out,
                         mid,
                         span - 0.035,
                         extent - 0.036,

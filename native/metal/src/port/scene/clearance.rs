@@ -29,6 +29,17 @@ pub struct Adjacent {
     pub height: f64,
 }
 
+/// 배경 선로 밑을 지나는 선로의 한 자리.
+#[derive(Clone, Copy, Debug)]
+pub struct Beneath {
+    pub along: f64,
+    pub x: f64,
+    pub z: f64,
+    pub rail: f64,
+}
+/// 두 레일의 높이가 이만큼 다르면 한 선로가 다른 선로의 위를 건넌다.
+const HEADROOM: f64 = 5.;
+
 /// The scenery footprint files contain plan rectangles only. Limit the
 /// vertical extent of those approximations using the two running clearances.
 /// In particular a building over an underground station must end above it.
@@ -42,9 +53,20 @@ pub struct Clearance {
 }
 #[cfg(test)]
 type Floor = dyn Fn(f64, f64, f64, f64, f64) -> f64 + Send + Sync;
+/// 노선의 양 끝 너머로 땅과 둘레를 선로에 맞추는 거리. 여주에서는 역 뒤의 옆 선로가 약 570 m까지
+/// 평평하게 이어지므로(사진 19802), 선형을 아는 끝(500 m)까지 맞춘다. 짧으면 그 선로가 언덕을 오른다.
+pub fn past_ends(c: &Course, usual: f64) -> [f64; 2] {
+    let end = |s: Option<&crate::course::Platform>| {
+        if c.line.code == "Kh" && s.is_some_and(|s| s.stop.code == "K420") { 490. } else { usual }
+    };
+    [-end(c.stations.first()), c.length + end(c.stations.last())]
+}
 /// 한 선형의 `from`~`to`를 지나는 선로들.
 fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample)) {
     let mut d = -180.;
+    if c.line.code == "Kh" {
+        d -= 3. * js::ceil(js::max(0., d - from) / 3.);
+    }
     while d < to {
         if d < from {
             d += 3.;
@@ -119,7 +141,7 @@ impl Clearance {
                 push(Sample { x, z, rail, roof: rail + 14.2, r: 3. });
             }
         }
-        run(c, [-180., c.length + 180.], top, &mut push);
+        run(c, past_ends(c, 180.), top, &mut push);
         // 옹벽 사이로 내려가는 옆 노선. 두 노선의 장면에서 같은 땅과 건물이 보이게 한다.
         for (o, span) in dug(c) {
             run(&o, span, top, &mut push);
@@ -144,6 +166,25 @@ impl Clearance {
                     let r = js::hypot(&[p.x - x, p.z - z]);
                     if r < out.distance {
                         out = Adjacent { distance: r, height: p.rail };
+                    }
+                }
+            }
+        }
+        out
+    }
+    /// 배경 선로 한 칸의 밑을 지나는 선로들: 칸의 시작에서 잰 거리와 레일의 높이. `level`은 칸의 레일 높이,
+    /// `reach`는 칸의 가운데에서 옆으로 살필 거리다. 열차가 지날 만큼 낮은 선로만 센다.
+    pub fn under(&self, [x, z, u, v]: [f64; 4], level: f64, reach: f64) -> Vec<Beneath> {
+        let length = js::hypot(&[u - x, v - z]);
+        let (dx, dz) = ((u - x) / length, (v - z) / length);
+        let bin = |a: f64| js::floor(a / SIZE) as i64;
+        let mut out = vec![];
+        for a in bin(js::min(x, u) - reach)..=bin(js::max(x, u) + reach) {
+            for b in bin(js::min(z, v) - reach)..=bin(js::max(z, v) + reach) {
+                for p in self.bins.get(&cell(a as f64, b as f64)).into_iter().flatten() {
+                    let (t, q) = ((p.x - x) * dx + (p.z - z) * dz, (p.z - z) * dx - (p.x - x) * dz);
+                    if level - p.rail > HEADROOM && q.abs() < reach && t > -reach && t < length + reach {
+                        out.push(Beneath { along: t, x: p.x, z: p.z, rail: p.rail });
                     }
                 }
             }

@@ -17,7 +17,7 @@ use super::materials::LightMode;
 use super::rail_ground::{Decks, rail_decks};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_network::{Road, RoadId, RoadNetwork};
-use super::way::{gap_at, siding_at};
+use super::way::{far_siding_at, gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_layout;
 use super::yongsan_north_yard::yongsan_north_axes;
 use crate::seoul::map::l1::open_roads;
@@ -186,8 +186,11 @@ pub fn corridor_axes(c: &Course, d: f64) -> Vec<f64> {
         }
     }
     let gap = gap_at(c, d);
-    let side = siding_at(c, d);
-    let axes = if side.abs() > 0.03 { vec![0., gap, side, gap - side] } else { vec![0., gap] };
+    // On the shared map the far refuge track is not the mirror image of the near one.
+    let (side, far) = (siding_at(c, d), far_siding_at(c, d));
+    let mut axes = vec![0., gap];
+    axes.extend((side.abs() > 0.03).then_some(side));
+    axes.extend(((far - gap).abs() > 0.03).then_some(far));
     let mut others = gyeongwon_extra(c, d);
     others.extend(open_roads(c, d).into_iter().flatten().filter(|r| r[1].abs() < 0.5).map(|[x, _]| x));
     distinct(axes, &others)

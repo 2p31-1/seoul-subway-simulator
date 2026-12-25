@@ -8,7 +8,7 @@
 use super::arex_west::arex_west_at;
 use super::bridges::{Span, spans};
 use super::campus::{campus_network, read_ways};
-use super::clearance::Clearance;
+use super::clearance::{Clearance, past_ends};
 use super::far_corridor::{corridor_reach, distant_profile};
 use super::far_land::{Key, Raster};
 use super::geometry::Batch;
@@ -30,7 +30,7 @@ pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
-use super::other_lines::{along, dug, on_other_rails, under_flyover};
+use super::other_lines::{along, dug, on_other_rails, parted_mapped, under_flyover};
 use super::pits::{Pit, cut, pits};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
@@ -165,7 +165,7 @@ impl Heights {
         let dug = dug(c);
         let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
         let before = out.cut.clone();
-        out.cut_railway(c, [-128., c.length + 128.]);
+        out.cut_railway(c, past_ends(c, 128.));
         out.keep_over_bores(c, &before);
         for (o, span) in &dug {
             let own = std::mem::replace(&mut out.cut, rivers.clone());
@@ -260,6 +260,7 @@ impl Heights {
     /// 선형의 `from`~`to`에서만 땅을 깎는다.
     fn cut_railway(&mut self, c: &Course, [from, to]: [f64; 2]) {
         let code = &*c.line.code;
+        let start = -128. - if code == "Kh" { 24. * js::floor(js::max(0., -128. - from) / 24.) } else { 0. };
         let (cheongdam, central) = (code == "K7", code == "Kc");
         let stop = |code: &str| c.stations.iter().find(|s| s.stop.code == code).filter(|_| central).map(|s| s.d);
         let yongsan = c.stations.iter().find(|s| s.stop.name == "용산").map(|s| s.d);
@@ -305,7 +306,7 @@ impl Heights {
         // Ground nearest to walls over 3 m high follows that stretch alone. The lower
         // cut before and behind it, down to a river say, would strip the walls.
         let mut nearest: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
-        for d in upto(-128., to, 24.).filter(|d| *d >= from) {
+        for d in upto(start, to, 24.).filter(|d| *d >= from) {
             if c.closed_circuit() && (d < 0. || d > c.length) || c.tunnel(d) && !walled(d) {
                 continue;
             }
@@ -320,7 +321,7 @@ impl Heights {
                 }
             }
         }
-        for d in upto(-128., to, 24.).filter(|d| *d >= from) {
+        for d in upto(start, to, 24.).filter(|d| *d >= from) {
             // A DEM triangle crossing the track behind a tunnel mouth can
             // hide the rails. Continue the terrain cut through the visible
             // portal throat, until the tunnel itself occludes the surface.
@@ -1052,6 +1053,10 @@ fn airport_roads(c: &Course, roads: &mut RoadNetwork) {
 /// Shared by the side tracks and the distant decks of a batch, apart from
 /// the unit box of the other modules.
 static PAVING: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
+/// 배경 선로의 받침이 밑의 선로에서 비켜 서는 거리: 받침의 반너비에 열차의 반너비와 여유를 더한 값이다.
+const OVER_ROAD: f64 = 4.4;
+/// 배경 선로가 위를 건너는 선로의 레일에서 받침까지. 전차선과 조가선이 그 밑에 든다.
+const ROAD_ROOF: f64 = 6.05;
 const DECK: Mat = mat("Seoul distant deck");
 
 /// The land of one line: everything that answers questions about it, all
@@ -1253,6 +1258,41 @@ impl SeoulLand {
         }
         top
     }
+    /// See `Land::pavement_edges`.
+    fn edges(&self, [x0, z0, x1, z1]: [f64; 4]) -> Vec<SideTrack> {
+        let cells = |a: f64, b: f64| ((a - 50.) / 250.).floor() as i32..=((b + 50.) / 250.).floor() as i32;
+        let mut out = vec![];
+        for id in cells(x0, x1).flat_map(|i| cells(z0, z1).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
+            let r = &self.roads[id];
+            let length = r.length();
+            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || length < 1. {
+                continue;
+            }
+            let reach = r.width * 0.5 + 3.;
+            let apart = |a: f64, b: f64, low: f64, high: f64| js::max(a, b) + reach < low || js::min(a, b) - reach > high;
+            if apart(r.x, r.u, x0, x1) || apart(r.z, r.v, z0, z1) {
+                continue;
+            }
+            let Range { from, to } = marking_range(&self.roads, r);
+            let grade = self.grade.profile(id);
+            let h = (grade.a + grade.b) * 0.5;
+            let most = if r.lift == [0., 0.] { 3.8 } else { 3.25 };
+            if to - from < 0.5 || grade.blocked() || h - self.ground((r.x + r.u) * 0.5, (r.z + r.v) * 0.5) > most {
+                continue;
+            }
+            let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+            let q = r.width * 0.5 + if r.width >= 10. { 2.66 } else { 1.74 };
+            for q in [q, -q] {
+                if r.divided && q < 0. {
+                    continue;
+                }
+                let at = |t: f64| [r.x + dx * t - dz * q, r.z + dz * t + dx * q, grade.a + (grade.b - grade.a) * t / length + 0.135];
+                let ([x, z, y], [u, v, h]) = (at(from), at(to));
+                out.push(SideTrack { x, z, u, v, y, h });
+            }
+        }
+        out
+    }
     /// Below or on a bridge of a road.
     pub fn overpass(&self, x: f64, z: f64) -> bool {
         let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
@@ -1316,6 +1356,7 @@ impl SeoulLand {
             || gyeongwon_mapped(c, cx, cz)
             || oksu_mapped(c, cx, cz)
             || neighbour_mapped(c, [x, z, u, v])
+            || parted_mapped(c, [x, z, u, v])
             || mapped_row(c, cx, cz)
             || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
             || oryu_mapped_yard(c, cx, cz)
@@ -1410,6 +1451,44 @@ impl SeoulLand {
         let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
         yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
     }
+    /// 배경 선로 한 칸을 밑이 땅인 토막과 다른 선로의 위를 건너는 토막으로 나눈다. 토막은 칸의 길이에 대한
+    /// 몫이고, 건너는 토막에는 받침이 내려갈 수 있는 가장 낮은 높이가 붙는다. 땅속 깊이 지나는 선로는 세지 않는다.
+    fn bed_parts(&self, row: [f64; 4], y: f64, h: f64) -> Vec<([f64; 2], Option<f64>)> {
+        let length = js::hypot(&[row[2] - row[0], row[3] - row[1]]);
+        let mut under = self.envelope.under(row, js::min(y, h) + 0.593, OVER_ROAD);
+        under.retain(|p| self.surface.ground(p.x, p.z) < p.rail + ROAD_ROOF);
+        let Some(roof) = under.iter().map(|p| p.rail + ROAD_ROOF).reduce(js::max) else {
+            return vec![([0., 1.], None)];
+        };
+        let from = under.iter().map(|p| p.along).fold(f64::INFINITY, js::min) - OVER_ROAD;
+        let to = under.iter().map(|p| p.along).fold(f64::NEG_INFINITY, js::max) + OVER_ROAD;
+        // 칸의 끝에 1 m도 남지 않으면 땅에 닿는 토막을 따로 두지 않는다.
+        let from = if from < 1. { 0. } else { from / length };
+        let to = if to > length - 1. { 1. } else { to / length };
+        if from >= 1. || to <= 0. {
+            return vec![([0., 1.], None)];
+        }
+        let mut out = vec![([from, to], Some(roof))];
+        if from > 0. {
+            out.insert(0, ([0., from], None));
+        }
+        if to < 1. {
+            out.push(([to, 1.], None));
+        }
+        out
+    }
+    /// 이 칸의 배경 선로 가운데 다른 선로의 위를 건너는 토막들: 두 끝, 토막의 레일 높이, 받침의 가장 낮은 높이.
+    pub fn over_roads(&self, cell: Cell) -> Vec<([f64; 4], f64, f64)> {
+        let mut out = vec![];
+        for SideTrack { x, z, u, v, y, h } in self.background_tracks(cell) {
+            for ([s, t], roof) in self.bed_parts([x, z, u, v], y, h) {
+                let Some(roof) = roof else { continue };
+                let row = [mix(x, u, s), mix(z, v, s), mix(x, u, t), mix(z, v, t)];
+                out.push((row, mix(y, h, (s + t) / 2.) + 0.593, roof));
+            }
+        }
+        out
+    }
     fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack) {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
@@ -1425,9 +1504,18 @@ impl SeoulLand {
             b.add(&PAVING, key, Matrix4::new().compose(p, turn, size), color);
         };
         let roof = if self.course.track.han.is_some() && y > 25. { underpass_roof(cx, cz) } else { None };
+        let roof = roof.or_else(|| super::byeongjeom_dive::roof_under(&self.course, [x, z, u, v], js::min(y, h)));
+        let part = |t: f64| (mix(x, u, t), mix(z, v, t), mix(y, h, t));
         match roof {
             Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h),
-            None => draw_sidetrack_bed(b, &PAVING, &self.surface, [x, z, u, v], y, h),
+            // 다른 선로의 위를 건너는 토막만 받침을 그 선로의 지붕까지 내린다.
+            None => {
+                for ([s, t], roof) in self.bed_parts([x, z, u, v], y, h) {
+                    let ((x, z, y), (u, v, h)) = (part(s), part(t));
+                    let ground = |a: f64, b: f64| roof.map_or_else(|| self.surface.ground(a, b), |roof| js::max(roof, self.surface.ground(a, b)));
+                    draw_sidetrack_bed(b, &PAVING, &ground, [x, z, u, v], y, h);
+                }
+            }
         }
         // Contact wire and headspan. The two ends of every span share
         // the adjacent track elevation, even on sloped or curved sections.
@@ -1542,6 +1630,7 @@ impl Land for SeoulLand {
         !gwangmyeong_yard::open(x, z, width)
             && !in_ramp(&self.course, x, z, 0.3 * width)
             && !super::stations::chowol_hall::chowol_ground(x, z, width)
+            && !super::stations::plaza::paved(x, z, width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
             && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
@@ -1557,6 +1646,9 @@ impl Land for SeoulLand {
     }
     fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
         self.dug.contains(&[e.x.to_bits(), e.z.to_bits()])
+    }
+    fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
+        self.edges(area)
     }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         let rows = self.data.yards.get(&cell).into_iter().flatten();

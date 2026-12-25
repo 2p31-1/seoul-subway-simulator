@@ -25,7 +25,7 @@ type Point = [f64; 3];
 
 /// 가지 끝의 작은 수관 중심과 가로·세로 반경. 맨 뒤가 줄기 끝이다.
 #[derive(Clone, Copy)]
-struct Head(Point, f64, f64);
+pub struct Head(pub Point, pub f64, pub f64);
 
 struct Habit {
     /// 지면 위 굵기와 첫 갈림, 그 위의 두 굽이. 반지름은 수관 너비에 대한 비율이다.
@@ -39,6 +39,11 @@ struct Habit {
 impl Species {
     #[cfg(test)]
     const ALL: [Self; 5] = [Self::Ginkgo, Self::Plane, Self::Cherry, Self::Zelkova, Self::Pine];
+
+    /// 잎을 다는 자리(`leafy.rs`).
+    pub fn heads(self) -> [Head; 6] {
+        self.habit().heads
+    }
 
     fn habit(self) -> Habit {
         match self {
