@@ -136,6 +136,22 @@ pub fn shuttle_south(c: &Course, d: f64) -> Pair {
     let joining = smoothstep(1182., 1217., past);
     [ends(&SHUTTLE_DOWN).unwrap_or(0.), ends(&SHUTTLE_UP).map_or(up, |x| mix(x, up, joining))]
 }
+/// 구로 남쪽의 갈림에서 그 두 선로를 `c`의 배치 좌표로. 모형(guro_junction.rs)이 그려 `neighbour_roads`에는 없다.
+pub fn shuttle_axes(c: &Course, d: f64) -> Vec<f64> {
+    if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
+        return vec![];
+    }
+    let (trunk, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    if !(YARD..1217.).contains(&past_guro(trunk, at)) {
+        return vec![];
+    }
+    let (p, sign) = (c.frame(d), c.layout_sign(d));
+    let from_here = |x: f64| {
+        let q = trunk.place(at, x * trunk.layout_sign(at), 0.);
+        ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * sign
+    };
+    shuttle_south(trunk, at).map(from_here).to_vec()
+}
 /// 그 높이. 하행은 옆 고가와 함께 경인선을 넘고, 상행은 그 고가 밑으로 내려간다. 추정.
 pub fn shuttle_levels(c: &Course, d: f64) -> Option<Pair> {
     const DOWN: [[f64; 3]; 3] = [[YARD, 21.9, 0.], [510., 20.5, 0.], [808., 26.3, 0.]];

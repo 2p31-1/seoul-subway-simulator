@@ -1714,6 +1714,20 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let north_axes = yongsan_north_axes(c, mid);
     if climbs {
         if deck { rail_viaduct(b, a, z, &left, &left, suburban, None) } else { walled_ramp(b, a, z, &left) }
+        // The shuttle comes down beside the down road of Line 1, which has a ramp of its own.
+        let first = |d: f64| open_roads(c, inside(d)).map_or(0., |r| r[0][0]);
+        if c.line.code == "K1G" && [a, mid, z].into_iter().all(|d| first(d) > 0.02) {
+            b.raised(FIRST, || {
+                let slab = [P(-2.52, -1.33), P(-2.52, -0.35), P(2.52, -0.35), P(2.52, -1.33)];
+                b.sweep_with(Mat::CEMENT, a, z, &slab, 0xacaaa2, 2., 3.2, Sweep { shift: Some(&first), ..Sweep::default() });
+                if deck { rail_viaduct(b, a, z, &first, &first, suburban, None) } else { walled_ramp(b, a, z, &first) }
+                let rail = |d: f64| first(d) + js::min(0., ramp_half(c, d, first(d), 1.) - RAILING);
+                viaduct_rail(b, a, z, 1., &rail);
+                if first(mid) > RAILING + 2.4 {
+                    viaduct_rail(b, a, z, -1., &first);
+                }
+            });
+        }
     } else if dives {
         for pack in &packs {
             rail_bank(b, a, z, &|d| pack.edge(c, d, -1.), &|d| pack.edge(c, d, 1.));
@@ -1958,7 +1972,14 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if own_decks {
                 for x in rails {
                     let stand = || support(b, d, &[x], x - 2.41, x + 2.41);
-                    if climbs && x != 0. { b.raised(grounded, stand) } else { stand() }
+                    let open = open_roads(c, d).map_or([f64::NAN; 2], |r| [r[0][0], r[1][0]]);
+                    let on = |i: usize| js::abs(x - open[i]) < 0.02 && js::abs(x - gap_at(c, d)) > 0.02;
+                    match () {
+                        _ if !climbs || x == 0. => stand(),
+                        _ if on(0) => b.raised(FIRST, stand),
+                        _ if on(1) => b.raised(SECOND, stand),
+                        _ => b.raised(grounded, stand),
+                    }
                 }
                 return;
             }
@@ -3175,6 +3196,9 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
         }
     }
 }
+/// The levels of the first two of `open_roads`.
+const FIRST: Lift = (BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[0][1]));
+const SECOND: Lift = (BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[1][1]));
 /// The express pair and the Gyeongbu mains where no yard model draws them.
 fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
@@ -3184,9 +3208,9 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     // Both ends of the stretch lie just outside of it.
     let (from, to) = (a + 1e-6, z - 1e-6);
     let roads = |d: f64| open_roads(c, js::max(from, js::min(to, d))).map_or([0.; 4], |r| r.map(|[x, _]| x));
-    let lay = |list: [usize; 2]| {
+    let lay = |list: &[usize]| {
         let beds = TrackBeds::new(b, a, z, 1., &roads);
-        for i in list {
+        for &i in list {
             // Not those the course draws as its own pair or its refuge tracks.
             let mid = (a + z) / 2.;
             let drawn = [[0., 0.], [gap_at(c, mid), c.beside(mid)], [siding_at(c, mid), 0.], [far_siding_at(c, mid), 0.]];
@@ -3203,11 +3227,18 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             aerial(b, a, z, &axis);
         }
     };
-    lay([0, 1]);
+    // Beside the shuttle south of Guro the roads of Line 1 lie at levels of their own.
+    let [first, second] = open_roads(c, (a + z) / 2.).map_or([0.; 2], |r| [r[0][1], r[1][1]]);
+    if js::max(js::abs(first), js::abs(second)) < 0.001 {
+        lay(&[0, 1]);
+    } else {
+        b.raised(FIRST, || lay(&[0]));
+        b.raised(SECOND, || lay(&[1]));
+    }
     between_roads(b, a, z);
     let drop = |c: &Course, d: f64| open_roads(c, d).map_or(0., |r| r[2][1]);
     b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
-        lay([2, 3]);
+        lay(&[2, 3]);
         if level_mains(c, (a + z) / 2.) {
             return;
         }
