@@ -47,7 +47,8 @@ fn parting(start: f64, end: f64, delta: impl Fn(f64) -> f64) -> Option<f64> {
 /// The mark between the two roads of a turnout, where they are `APART`. False
 /// if they do not part that far before `end`: the caller has to follow both
 /// roads to there, and only as far as both are known. That every turnout in
-/// the open has one is an estimate from four stations.
+/// the open has one is an estimate from four stations. Nothing calls it yet.
+#[allow(dead_code)]
 pub(crate) fn clearance(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) -> bool {
     #[cfg(test)]
     if super::super::BARE.get() {
