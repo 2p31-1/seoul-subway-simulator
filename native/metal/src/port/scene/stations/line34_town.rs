@@ -3,6 +3,7 @@
 //! footprints. Shapes are read from the photographs named below, heights and
 //! the smaller sizes are estimates.
 use super::design_plaza::{CENTRE, design_plaza};
+use super::line34_gates::{gate_block, has_lost, lost_buildings};
 use super::line34_giants::giant_block;
 use super::line78_town::tile_of;
 use super::town_parts::{Block, Form, Grid, Pen, Spot, round, sides, turn};
@@ -49,7 +50,7 @@ impl<A: Fn(f64, f64) -> Spot> Site<'_, A> {
         self.capped(plan, low, high, color, color);
     }
     /// Tiled roof whose slopes sag and whose corners turn up.
-    fn hip(&self, cv: f64, half: [f64; 2], eave: f64, rise: f64, top: f64) {
+    pub fn hip(&self, cv: f64, half: [f64; 2], eave: f64, rise: f64, top: f64) {
         self.hip_in(cv, half, eave, rise, top, [TILES, GREEN, EAVES]);
     }
     /// The same in other colours: tiles, painted rafters and the edge.
@@ -96,7 +97,7 @@ impl<A: Fn(f64, f64) -> Spot> Site<'_, A> {
         }
     }
     /// Dark timber storey: red columns, brackets and shutters.
-    fn storey(&self, cv: f64, w: f64, l: f64, low: f64, high: f64, bays: f64) {
+    pub fn storey(&self, cv: f64, w: f64, l: f64, low: f64, high: f64, bays: f64) {
         self.block([0., cv, w - 0.5, l - 0.5], low, high, 0x3a2a26);
         let beam = high - 0.9;
         let at = &self.at;
@@ -112,7 +113,7 @@ impl<A: Fn(f64, f64) -> Spot> Site<'_, A> {
         }
     }
     /// Opening with a round head, drawn on a wall that faces `s`.
-    fn arch(&self, v: f64, s: f64, w: f64, spring: f64, color: u32, ring: u32) {
+    pub fn arch(&self, v: f64, s: f64, w: f64, spring: f64, color: u32, ring: u32) {
         let n = 12.;
         let r = w / 2.;
         let e = |i: f64, k: f64| [-js::cos(PI * i / n) * r * k, spring + js::sin(PI * i / n) * r * k];
@@ -297,7 +298,7 @@ pub fn line34_block(x: f64, z: f64) -> Option<Block> {
             draw: Some(independence),
             ..plain(9.)
         },
-        _ => return giant_block(x, z),
+        _ => return giant_block(x, z).or_else(|| gate_block(x, z)),
     })
 }
 
@@ -305,9 +306,10 @@ pub fn line34_block(x: f64, z: f64) -> Option<Block> {
 const SOUTH_GATE: Spot = [2826.3, 182.];
 /// Whether a tile holds a landmark that the building records leave out.
 pub fn has_line34_landmark(tile: (i32, i32)) -> bool {
-    [CENTRE, SOUTH_GATE].iter().any(|p| tile == tile_of(p[0], p[1]))
+    has_lost(tile) || [CENTRE, SOUTH_GATE].iter().any(|p| tile == tile_of(p[0], p[1]))
 }
 pub fn line34_landmarks(b: &Batch, land: &dyn Land, tile: (i32, i32), mode: LightMode) {
+    lost_buildings(b, land, tile, mode);
     if tile == tile_of(CENTRE[0], CENTRE[1]) {
         design_plaza(b, land);
     }
