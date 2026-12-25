@@ -30,10 +30,27 @@ const COAT: &str = "
 	}
 	";
 
+/// 밤의 시내버스는 실내등이 환해 안이 들여다보인다. 하늘빛이 어두울 때만 켠다.
+/// `lamp`가 -2인 면이 시내버스의 유리이고, 그림판의 아홉째 칸에 의자와 손잡이가 있다.
+/// 밝기는 추정이다.
+const CABIN: &str = "
+	if(lamp<-1.5){
+		vec3 zenith=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);
+		float day=dot(getIBLRadiance(zenith,zenith,.9),vec3(.25,.65,.1));
+		float dusk=1.-smoothstep(.06,.30,day);
+		float down=fract((1.-vMapUv.y)*float(textureSize(map,0).y)/64.);
+		float print=texture2D(map,vMapUv).g;
+		float room=mix(1.,.40,smoothstep(.10,.80,down))+.55*(1.-smoothstep(.05,.14,down));
+		float seat=smoothstep(.28,.32,down)*(1.-smoothstep(.004,.013,print));
+		vec3 lit=vec3(1.,.95,.85)*room*mix(1.,.24,seat)*.60;
+		totalEmissiveRadiance=mix(totalEmissiveRadiance,lit,dusk);
+	}
+	";
+
 fn patch(_: &mut String, fragment: &mut String) {
     // 깊이만 그리거나 환경맵이 없는 변형은 그대로 둔다.
     if !fragment.contains("vec3 getIBLRadiance(") || !fragment.contains(SUM) {
         return;
     }
-    *fragment = fragment.replacen(OLD, "", 1).replacen(SUM, &format!("{COAT}{SUM}"), 1);
+    *fragment = fragment.replacen(OLD, "", 1).replacen(SUM, &format!("{COAT}{CABIN}{SUM}"), 1);
 }

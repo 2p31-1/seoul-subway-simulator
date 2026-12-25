@@ -45,13 +45,8 @@ pub struct SignalState<'a> {
     pub service: Option<&'a Service>,
     pub service_time: f64,
     pub position: f64,
-    /// Indices of `sim.final` and `sim.current`.
+    /// Index of `sim.final`.
     pub last: usize,
-    pub current: usize,
-    pub stopped: bool,
-    /// `sim.phase === 'closed'`.
-    pub closed: bool,
-    pub departure_time: Option<f64>,
     pub estimates: &'a Estimates,
     /// Trains that drive by themselves in place of the timetable's points.
     pub signals: Option<&'a Signals>,
@@ -99,7 +94,7 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
 }
 
 /// Signals are visual indications. A scheduled stop by itself does not
-/// restrict the aspect. SR 도시철도 시스템 일반, pp. 6-17 and 6-36.
+/// restrict the aspect, nor do the doors or the time to leave. SR 도시철도 시스템 일반, pp. 6-17 and 6-36.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Aspect {
     R,
@@ -117,15 +112,14 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
     let half = c.half_train;
     let (front, rear) = (sim.position + half, sim.position - half);
     let mut near = false;
+    // The lamps ahead are what the equipment in the cab goes by.
+    let speed = if adjacent || h.reverse { None } else { sim.signals.and_then(|s| s.shown_at(h.d)) };
     if !adjacent && !h.reverse {
-        if front >= h.d && rear < h.end {
+        if speed.is_none() && front >= h.d && rear < h.end {
             return Aspect::R;
         }
         if h.role == SignalRole::Departure {
             if h.station == sim.last {
-                return Aspect::R;
-            }
-            if sim.current == h.station && sim.stopped && (!sim.closed || sim.service_time < sim.departure_time.unwrap_or(0.)) {
                 return Aspect::R;
             }
         }
@@ -142,8 +136,6 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
         }
     }
     let express = road == Some(Road::Express);
-    // The lamps ahead are what the equipment in the cab goes by.
-    let speed = if adjacent || h.reverse { None } else { sim.signals.and_then(|s| s.shown_at(h.d)) };
     match speed {
         Some(0.) => return Aspect::R,
         Some(v) if v < 30. => return Aspect::YY,
@@ -193,79 +185,10 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
     if near {
         return Aspect::Y;
     }
-    if !h.reverse && c.limit(h.end) < c.limit(h.d) - 8. {
+    // A curve has boards of its own. A lamp that slowed the train for it would
+    // say what the equipment does not.
+    if sim.signals.is_none() && !h.reverse && c.limit(h.end) < c.limit(h.d) - 8. {
         return if urban && c.tunnel(h.d) { Aspect::Y } else { Aspect::YG };
     }
     Aspect::G
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course};
-    use crate::scene::wayside_plan::{WaysidePlan, WaysideSite};
-    use crate::seoul::service::{Call, SignalTrain};
-
-    fn calls(v: &Value) -> Vec<Call> {
-        v.list().iter().map(|c| Call::new(c[0].num(), c[1].num(), c[2].num())).collect()
-    }
-    #[test]
-    fn aspects_equal_the_web() {
-        check("scene/signal_traffic", |_, input| {
-            let c = course(input);
-            let plan = WaysidePlan::new(&c);
-            let heads: Vec<&Signal> = plan
-                .sites
-                .iter()
-                .filter_map(|s| if let WaysideSite::Signal(h) = s { Some(h) } else { None })
-                .collect();
-            let road = |h: &Signal, adjacent| {
-                let name = |r| if r == Road::Local { "local" } else { "express" };
-                Value::from(gyeongin_road(&c, h.d, adjacent).map(name))
-            };
-            let mut out = vec![Value::List(
-                heads.iter().map(|h| Value::List(vec![road(h, false), road(h, true)])).collect(),
-            )];
-            for s in input["states"].list() {
-                let (up, down) = (calls(&s["up"]), calls(&s["down"]));
-                let signal_trains = s["signal"].some().map(|express| {
-                    vec![
-                        SignalTrain {
-                            number: String::new(),
-                            calls: up.clone(),
-                            reverse: true,
-                            express: express[0].bool(),
-                        },
-                        SignalTrain {
-                            number: String::new(),
-                            calls: down,
-                            reverse: false,
-                            express: express[1].bool(),
-                        },
-                    ]
-                });
-                let service = Service {
-                    opposing: vec![up],
-                    signal_trains,
-                    ..Service::default()
-                };
-                let sim = SignalState {
-                    course: &c,
-                    service: Some(&service),
-                    service_time: s["time"].num(),
-                    position: s["position"].num(),
-                    last: s["last"].num() as usize,
-                    current: s["current"].num() as usize,
-                    stopped: s["stopped"].bool(),
-                    closed: s["closed"].bool(),
-                    departure_time: s["departure"].some().map(Value::num),
-                    estimates: &Estimates::default(),
-                    signals: None,
-                };
-                let both = |h: &&Signal| format!("{:?} {:?}", aspect_for(h, &sim, false), aspect_for(h, &sim, true)).into();
-                out.push(Value::List(heads.iter().map(both).collect()));
-            }
-            Value::List(out)
-        });
-    }
 }

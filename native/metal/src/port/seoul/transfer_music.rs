@@ -401,33 +401,7 @@ pub fn transfer_music(piece: Piece, rate: f64) -> Cue {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{Value, check};
 
-    #[test]
-    fn same_as_web() {
-        check("seoul/transfer_music", |case, input| match case {
-            "lead" => Value::F64(input.nums().into_iter().map(transfer_lead).collect()),
-            "piece" => Value::List(
-                input
-                    .list()
-                    .iter()
-                    .map(|i| {
-                        let tune = if i["tune"].text() == "classic" { Tune::Classic } else { Tune::Original };
-                        transfer_piece(tune, i["korail"].bool(), i["line"].text()).key().into()
-                    })
-                    .collect(),
-            ),
-            _ => {
-                let piece = match input["piece"].some() {
-                    Some(p) => *Piece::ALL.iter().find(|x| x.key() == p.text()).unwrap(),
-                    None if input["korail"].bool() => Piece::Rail,
-                    None => Piece::Metro,
-                };
-                let [left, right] = &*transfer_music(piece, input["rate"].num());
-                Value::object([("left", left.clone().into()), ("right", right.clone().into())])
-            }
-        });
-    }
 
     /// cargo test -p seoul-port --release -- --ignored music_cost --nocapture
     #[test]

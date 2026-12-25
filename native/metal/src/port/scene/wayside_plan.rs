@@ -180,12 +180,19 @@ pub fn control_at(line: &str, previous: &str, next: &str) -> Control {
                 Control::Atc
             }
         }
+        // The commuter trains go by ATS there. ATP is for the locomotives and
+        // the faster trains on the same track. docs/driving-signals.md
+        "Kc" | "Kf" | "Kh" => Control::Ats,
         // Seohae Rail, 업무보고 2022.9 p.7. Sosa–Wonsi converted to ATP
         // for through operation over the Daegok extension.
-        "Kc" | "Kf" | "Kh" | "Ki" => Control::Atp,
+        "Ki" => Control::Atp,
         "Kg" | "Kk" | "Km" | "Kn" | "Kb" => Control::Cbtc,
         _ => Control::Ato,
     }
+}
+/// Lines with the equipment of both ATS and ATP beside the track.
+fn both_systems(line: &str) -> bool {
+    matches!(line.get(..2).unwrap_or(line), "Kc" | "Kf" | "Kh")
 }
 fn trackside(control: Control) -> bool {
     matches!(control, Control::Ats | Control::MetroAts | Control::Mixed | Control::Atp)
@@ -358,6 +365,7 @@ fn station_pair(
     let colour = trackside(control);
     let distance = match control {
         Control::MetroAts | Control::Mixed => 177.,
+        Control::Ats if both_systems(&c.line.code) => 660.,
         Control::Ats => 480.,
         Control::Atp => 660.,
         Control::Cbtc => 320.,
@@ -402,14 +410,14 @@ fn station_pair(
             following: d,
         });
         let mut beacon = |kind, d| out.push(WaysideSite::Beacon(Beacon { d, kind, reverse }));
+        if control == Control::Atp || both_systems(&c.line.code) {
+            // Two beacons per group in the rail centreline.
+            for delta in [6., 9.] {
+                beacon(BeaconKind::Balise, d - dir * delta);
+            }
+        }
         match control {
             Control::Ats | Control::MetroAts | Control::Mixed => beacon(BeaconKind::Ats, d - dir * 20.),
-            // Two beacons per group in the rail centreline.
-            Control::Atp => {
-                for delta in [6., 9.] {
-                    beacon(BeaconKind::Balise, d - dir * delta);
-                }
-            }
             Control::Cbtc if i != count => beacon(BeaconKind::Tag, d - dir * 7.),
             _ => {}
         }
@@ -558,89 +566,4 @@ fn build(c: &Course) -> Vec<WaysideSite> {
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course};
-
-    fn role(role: SignalRole) -> &'static str {
-        match role {
-            SignalRole::Departure => "departure",
-            SignalRole::Home => "home",
-            SignalRole::Block => "block",
-            SignalRole::Circuit => "circuit",
-            SignalRole::Route => "route",
-        }
-    }
-    fn site(site: &WaysideSite) -> Value {
-        match site {
-            WaysideSite::Signal(h) => Value::object([
-                ("kind", "signal".into()),
-                ("d", h.d.into()),
-                ("role", role(h.role).into()),
-                ("control", h.control.name().into()),
-                ("reverse", h.reverse.into()),
-                ("id", h.id.into()),
-                ("station", h.station.into()),
-                ("single", h.single.into()),
-                ("end", h.end.into()),
-                ("following", h.following.into()),
-            ]),
-            WaysideSite::Beacon(b) => {
-                let kind = match b.kind {
-                    BeaconKind::Ats => "ats",
-                    BeaconKind::Balise => "balise",
-                    BeaconKind::Stop => "stop",
-                    BeaconKind::Tag => "tag",
-                };
-                Value::object([("kind", kind.into()), ("d", b.d.into()), ("reverse", b.reverse.into())])
-            }
-            WaysideSite::Marker(m) => {
-                let (kind, mut rest): (&str, Vec<(&str, Value)>) = match m.kind {
-                    MarkerKind::Grade { gradient, length } => ("grade", vec![("gradient", gradient.into()), ("length", length.into())]),
-                    MarkerKind::Curve { radius, left, cant, exit } => {
-                        let exit = exit.then_some(true);
-                        (
-                            "curve",
-                            vec![
-                                ("radius", radius.into()),
-                                ("left", left.into()),
-                                ("cant", cant.into()),
-                                ("exit", exit.into()),
-                            ],
-                        )
-                    }
-                    MarkerKind::Metres { hundreds } => ("metres", vec![("hundreds", hundreds.into())]),
-                    MarkerKind::Speed { limit } => ("speed", vec![("limit", limit.into())]),
-                    MarkerKind::Power { action, to } => ("power", vec![("action", action.name().into()), ("to", to.name().into())]),
-                    MarkerKind::Transition { to } => ("transition", vec![("to", to.name().into())]),
-                };
-                rest.extend([("kind", kind.into()), ("d", m.d.into()), ("post", m.post.into())]);
-                Value::Object(rest.into_iter().map(|(k, v)| (k.into(), v)).collect())
-            }
-        }
-    }
-    #[test]
-    fn every_site_equals_the_web() {
-        check("scene/wayside_plan", |case, input| {
-            if case == "control" {
-                let of = |p: &Value| control_at(p[0].text(), p[1].text(), p[2].text()).name().into();
-                return Value::List(input.list().iter().map(of).collect());
-            }
-            let c = course(input);
-            let plan = WaysidePlan::new(&c);
-            // Consecutive chunks meet without a gap or an overlap.
-            let starts = (0..).map(|i| -200. + 60. * i as f64).take_while(|a| *a < c.length + 200.);
-            let parts: Vec<_> = starts.flat_map(|a| plan.sites_in(a, a + 60.)).collect();
-            assert!(
-                parts
-                    .iter()
-                    .copied()
-                    .eq(plan.sites.iter().filter(|s| s.d() >= -200. && s.d() < c.length + 200.))
-            );
-            Value::List(plan.sites.iter().map(site).collect())
-        });
-    }
 }

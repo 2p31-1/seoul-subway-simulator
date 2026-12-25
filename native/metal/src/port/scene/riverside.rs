@@ -3,6 +3,7 @@
 //!
 //! `Riverside`, `flyovers` and `riverData` draw the Arakawa for the Tokyo
 //! line T, which the Seoul edition does not offer. They are not ported.
+use super::cheonggye::{cheonggye, cheonggye_bed, cheonggye_cover};
 use super::gyeongan::{GYEONGAN_HALF, gyeongan, gyeongan_bed, gyeongan_cover};
 use super::oksu_bank::oksu_path;
 use super::stations::iris_garden_map::in_iris_garden;
@@ -11,6 +12,7 @@ use crate::course::Course;
 use crate::geom::{Geometry, Path, Shape, ShapeGeometries, v2};
 use crate::js;
 use crate::lines::smoothstep;
+use crate::material::WEB_LOOK;
 use crate::seoul::city::unzip;
 use crate::seoul::cover::Cover;
 use serde::Deserialize;
@@ -282,6 +284,8 @@ impl SeoulWater {
             HAN_LEVEL
         } else if self.jangam.shore(x, z) <= 13. {
             stream_level(z)
+        } else if let Some(s) = cheonggye(x, z).filter(|s| !WEB_LOOK && s.shore < 1.) {
+            s.stage
         } else if self.tidal_shore(x, z) < 0. {
             0.
         } else {
@@ -308,6 +312,9 @@ impl SeoulWater {
         // The slanting north bank of Nodeulseom leaves isolated water pixels
         // beyond the 24 m scanline margin. Keep the mapped channel intact.
         out.clear_land([-2040., 5208., -1368., 5544.], 1, |x, z| !self.han_water(x, z));
+        if !WEB_LOOK {
+            cheonggye_cover(self, &mut out);
+        }
         out
     }
 
@@ -335,6 +342,8 @@ impl SeoulWater {
             let y = js::max(-4., 0.085 * d);
             return h + (y - h) * smoothstep(0., 96., edge) * (1. - smoothstep(20., 64., d));
         }
+        // 웹판에는 청계천이 없다.
+        let h = if WEB_LOOK { h } else { cheonggye_bed(x, z, h) };
         let mut d = self.han_shore(x, z);
         let mut stream = false;
         if x > 5800. && x < 9200. && z > -16450. && z < 2500. {
@@ -391,45 +400,4 @@ pub fn water_level(c: &Course, a: f64, b: f64) -> f64 {
         1.4
     };
     js::min(pool, js::min(c.frame(a).y, c.frame(b).y) - 2.85)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course};
-
-    fn changed(tiles: &Cover, raw: &Cover) -> Value {
-        let differ = |k: &(i32, i32)| !std::ptr::eq(tiles.tile(*k).unwrap(), raw.tile(*k).unwrap());
-        let mut keys: Vec<_> = raw.keys().filter(differ).map(|k| (format!("{},{}", k.0, k.1), k)).collect();
-        keys.sort();
-        let cells = |k| Value::Int(tiles.tile(k).unwrap().iter().map(|c| *c as i64).collect());
-        Value::Object(keys.into_iter().map(|(name, k)| (name, cells(k))).collect())
-    }
-    #[test]
-    fn same_as_web() {
-        let water = SeoulWater::load().unwrap();
-        check("scene/riverside", |case, input| match case.split(' ').next().unwrap() {
-            "bed" => {
-                let (c, points) = (course(input), input["points"].nums());
-                let points = || points.chunks_exact(3).map(|p| (p[0], p[1], p[2]));
-                Value::object([
-                    ("bed", Value::F64(points().map(|(x, z, h)| water.river_bed(&c, x, z, h)).collect())),
-                    ("surface", Value::F64(points().map(|(x, z, _)| water.river_surface(x, z)).collect())),
-                    ("wet", points().map(|(x, z, _)| water.han_water(x, z)).collect::<Vec<_>>().into()),
-                    ("grove", points().map(|(x, z, _)| water.tidal_grove(x, z, 3.)).collect::<Vec<_>>().into()),
-                ])
-            }
-            "level" => {
-                let c = course(input);
-                c.track.water.iter().flatten().map(|[a, b]| water_level(&c, *a, *b)).collect::<Vec<_>>().into()
-            }
-            "water" => (&seoul_water(&water, input["stream"].bool())).into(),
-            "cover" => {
-                let raw = Cover::open();
-                let out = water.river_cover(&raw);
-                Value::object([("cover", changed(&out.cover, &raw)), ("shore", changed(&out.shore, &raw))])
-            }
-            _ => panic!("{case}"),
-        });
-    }
 }

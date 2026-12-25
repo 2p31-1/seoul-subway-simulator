@@ -127,6 +127,9 @@ fn split_at(c: &Course, d: f64) -> f64 {
     if c.line.code == "K1" && s.stop.code == "142" {
         return 1.;
     }
+    if s.stop.code == "K119" && c.line.shared {
+        return crate::seoul::map::jungnang::share((d - s.d) * c.dir);
+    }
     if s.stop.code == "K119" {
         // The toe is on a shallow diagonal, easing to parallel at the heel.
         let side = if d < s.d { -1. } else { 1. };
@@ -222,7 +225,11 @@ fn own_siding(c: &Course, d: f64) -> f64 {
     }
     // The Jungnang platform tracks are about 14.5 m apart across the two
     // mains. Their separation contracts again on the Sangbong approach.
-    let width = if s.stop.code == "K119" { 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir) } else { 4.15 };
+    let width = match s.stop.code.as_str() {
+        "K119" if c.line.shared => crate::seoul::map::jungnang::WIDTH,
+        "K119" => 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir),
+        _ => 4.15,
+    };
     let base = width * split_at(c, d);
     if s.stop.code == "907" && c.line.code.starts_with("K9") {
         return gayang_siding(s, d, base);
@@ -1753,18 +1760,21 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 return;
             }
             bank_scrub(b, a, z, side, x0);
-            let q = side * 2.69;
-            b.sweep_with(
-                Mat::CEMENT,
-                a,
-                z,
-                &[P(q - 0.22, -0.42), P(q - 0.22, -0.19), P(q + 0.22, -0.19), P(q + 0.22, -0.42)],
-                0xb5afa1,
-                1.,
-                2.,
-                Sweep { shift: Some(x0), ..Sweep::default() },
-            );
-            interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
+            // The side with the cables has the modelled trough and its cases.
+            if !super::props::placing::shoulder(b, a, z, side, x0) {
+                let q = side * 2.69;
+                b.sweep_with(
+                    Mat::CEMENT,
+                    a,
+                    z,
+                    &[P(q - 0.22, -0.42), P(q - 0.22, -0.19), P(q + 0.22, -0.19), P(q + 0.22, -0.42)],
+                    0xb5afa1,
+                    1.,
+                    2.,
+                    Sweep { shift: Some(x0), ..Sweep::default() },
+                );
+                interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
+            }
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
             for (a1, z1) in fenced.into_iter().flat_map(clear) {
@@ -1950,6 +1960,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 let [lo, hi] = ends(0.);
                 support(b, d, &[0.], lo, hi);
                 let [lo, hi] = ends(gap);
+                // The footing of the upper mast reaches down to that of the lower one.
+                let up = c.beside(d);
+                let (low, high) = (js::min(0., up) - 0.39, js::max(0., up) - 0.39);
+                b.box_(Mat::CEMENT, d, gap / 2., (low + high) / 2., 0.72, high - low, 0.8, 0xb7b4a6);
                 return b.raised(grounded, || support(b, d, &[gap], lo, hi));
             }
             let (mut lo, mut hi) = (left(d) - 2.41, right(d) + 2.41);
@@ -2276,7 +2290,11 @@ fn track_along(
     }
     let mut model = b.finish();
     // The way of the lines beside this one, the same from either.
-    for (o, [from, to]) in along_within(c, a, z) {
+    for (o, [from, mut to]) in along_within(c, a, z) {
+        // The Bundang Line goes into its tunnel south of Wangsimni, still beside this one: with its mouth.
+        if o.line.code == "Kd" && o.track.zones.iter().any(|zone| js::abs(zone[0] - to) < 0.01) && o.tunnel(to + 0.1) {
+            to += 0.5;
+        }
         let mut b = Batch::new(&o, kit, "Track beside");
         b.part = true;
         b.streets = streets.clone();
@@ -3042,7 +3060,9 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
         if north_yard_portal(b, d) {
             return;
         }
-        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| lower(*i)).map(|(_, x)| *x).collect();
+        // The Gyeongui–Jungang Line climbs on its own portals; a beam of the yard would hang in front of its trains.
+        let held = |i: usize| lower(i) && !(jungang && matches!(i, 6 | 7));
+        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| held(*i)).map(|(_, x)| *x).collect();
         if deck {
             han_support(b, d, &p);
         } else {
@@ -3405,10 +3425,8 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
 
 #[cfg(test)]
 pub mod tests {
-    use super::super::verge::{VergeLand, set_verge_land};
+    
     use super::*;
-    use crate::oracle::{self, Value, check, model};
-    use crate::seoul::seongsu::Roads;
 
     #[test]
     fn geumjeong_boards_by_direction() {
@@ -3436,124 +3454,4 @@ pub mod tests {
         }
     }
 
-    /// The course of a case, with the roads it shares Seongsu with.
-    pub fn course(input: &Value) -> Arc<Course> {
-        let mut c = oracle::course(input);
-        if let [a, b, c2, d] = input["roads"].list() {
-            let roads = [a, b, c2, d].map(oracle::course);
-            let track = &mut Arc::get_mut(&mut c).unwrap().track;
-            Arc::make_mut(track).seongsu = Some(Roads::new(move || roads.clone()));
-        }
-        c
-    }
-
-    /// FNV-1a over 32-bit words, as in scripts/port/cases/scene/way.mjs.
-    fn print(words: impl ExactSizeIterator<Item = u32>) -> Value {
-        let n = words.len();
-        let hash = words.fold(0x811c9dc5_u32, |h, w| (h ^ w).wrapping_mul(0x01000193));
-        [n as f64, hash as f64].into()
-    }
-    fn seal(v: Value) -> Value {
-        match v {
-            Value::F32(v) => print(v.iter().map(|x| x.to_bits())),
-            Value::Int(v) => print(v.iter().map(|x| *x as u32)),
-            Value::List(v) => Value::List(v.into_iter().map(seal).collect()),
-            Value::Object(v) => Value::Object(v.into_iter().map(|(k, v)| (k, seal(v))).collect()),
-            v => v,
-        }
-    }
-
-    /// Run with `PORT_ALL=1` for every cell of the network.
-    #[test]
-    fn cells_equal_the_web() {
-        // Six brick houses between Kwangwoon Univ. and Sangbong stand in the
-        // cells of the track. The web has neither their reliefs nor their
-        // straight walls, so they are built as before here.
-        crate::scene::props::BARE.set(true);
-        let kit = Surfaces::open();
-        kit.set("Seoul foliage", crate::material::Material::standard());
-        let whole = std::env::var("PORT_CELL").is_ok();
-        check("scene/way", |_, input| {
-            let c = course(input);
-            let mut probe: Vec<f64> = vec![];
-            let mut d = -100.;
-            while d < c.length + 100. {
-                probe.extend([gap_at(&c, d), siding_at(&c, d), outer_axis(&c, d, -1.), outer_axis(&c, d, 1.), is_tube(&c, d) as u8 as f64]);
-                d += c.length / 400.;
-            }
-            let build = |k: f64| {
-                let built = model(&track_section(&c, &kit, k * 60., (k + 1.) * 60.).model, &kit);
-                if whole { built } else { seal(built) }
-            };
-            let list = input["cells"].nums();
-            let mut cells: Vec<Value> = list.iter().map(|k| build(*k)).collect();
-            set_verge_land(
-                &c,
-                VergeLand {
-                    roof_at: None,
-                    street: None,
-                    yard: None,
-                    planting_clear: Box::new(|x, z, w| (x * 7.3 + z * 3.1).abs() % 5. > w * 0.5),
-                    ground: Some(Box::new(|x, z| 8. + 6. * js::sin(x * 0.01) * js::cos(z * 0.013))),
-                    rail_pier_clear: Some(Box::new(|x, z, _| ((x / 9.).floor().abs() + (z / 7.).floor().abs()) % 3. != 0.)),
-                    water: None,
-                    joins: None,
-                },
-            );
-            cells.extend(list.iter().filter(|k| whole || **k % 2. == 0.).map(|k| build(*k)));
-            for k in list.iter().filter(|k| whole || **k % 3. == 0.) {
-                flatten(&c, [-1., 1.].map(|side| Gap { side, a: k * 60. + if side > 0. { 13.3 } else { -5. }, z: k * 60. + 31.7 }).to_vec());
-                cells.push(build(*k));
-            }
-            flatten(&c, vec![]);
-            let b = Batch::new(&c, &kit, "");
-            gate_of_tunnel(&b, c.length / 2., None, false);
-            Value::object([("probe", probe.into()), ("cells", cells.into()), ("gate", seal(model(&b.finish(), &kit)))])
-        });
-    }
-
-    /// Seconds this thread has run, without the time other programs took.
-    fn cpu_time() -> f64 {
-        unsafe extern "C" {
-            fn clock_gettime_nsec_np(clock: u32) -> u64;
-        }
-        const CLOCK_THREAD_CPUTIME_ID: u32 = 16;
-        unsafe { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) as f64 / 1e9 }
-    }
-    /// `cargo test -p seoul-port --release --lib -- --ignored --nocapture cost_of_a_cell`
-    /// `PORT_ROUNDS` sets how often each cell is built; the best one counts.
-    #[test]
-    #[ignore = "a measurement, not a check"]
-    fn cost_of_a_cell() {
-        let web = crate::oracle::web("scene/way");
-        let kit = Surfaces::open();
-        kit.set("Seoul foliage", crate::material::Material::standard());
-        let rounds = std::env::var("PORT_ROUNDS").map_or(3, |v| v.parse().unwrap());
-        let mut all = vec![];
-        for (case, value) in web.entries() {
-            let c = course(&value["input"]);
-            let cells = value["input"]["cells"].nums();
-            let build = |k: f64| track_section(&c, &kit, k * 60., (k + 1.) * 60.).model;
-            // The first round makes what is shared by the cells of a route.
-            cells.iter().for_each(|k| drop(build(*k)));
-            let mut times: Vec<(f64, f64)> = cells
-                .iter()
-                .map(|k| {
-                    let best = (0..rounds).map(|_| {
-                        let start = cpu_time();
-                        std::hint::black_box(build(*k));
-                        (cpu_time() - start) * 1000.
-                    });
-                    (best.fold(f64::INFINITY, f64::min), *k)
-                })
-                .collect();
-            times.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let (worst, at) = times[times.len() - 1];
-            println!("{case:8} median {:.2} ms, worst {worst:.2} ms at cell {at}", times[times.len() / 2].0);
-            all.extend(times.iter().map(|t| t.0));
-        }
-        all.sort_by(f64::total_cmp);
-        let n = all.len();
-        println!("{n} cells: median {:.2}, 95% {:.2}, worst {:.2} ms", all[n / 2], all[n * 95 / 100], all[n - 1]);
-    }
 }

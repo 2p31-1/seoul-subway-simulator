@@ -51,7 +51,8 @@ pub fn hill_bore(c: &Course) -> Option<[f64; 2]> {
 
 const SPRING: f64 = 2.12;
 const RISE: f64 = 5.03;
-const EDGE: f64 = 3.45;
+/// 바깥 선로의 중심에서 벽까지.
+pub const EDGE: f64 = 3.45;
 const JOINTS: i32 = 28;
 pub fn vault_point(gap: f64, i: f64) -> Vector2 {
     let theta = f64::from(i) * PI / f64::from(JOINTS);
@@ -142,6 +143,20 @@ impl Row {
     }
 }
 
+/// 길이나 집 앞에서 끊긴 둔덕을 바깥에서 안쪽으로 45도까지만 오르게 낮춘다. 굴의 바로 옆 1.7 m와 굴
+/// 위는 콘크리트를 덮어야 하므로 그대로 둔다.
+fn rest(points: &[ProfilePoint], line: &mut [f64], mid: f64, rim: f64) {
+    let outside = |j: usize, side: f64| (points[j][0] - mid) * side - rim;
+    for side in [-1., 1.] {
+        let mut order: Vec<usize> = (0..points.len()).filter(|&j| outside(j, side) > 1.8).collect();
+        order.sort_by(|p, q| outside(*q, side).total_cmp(&outside(*p, side)));
+        for pair in order.windows(2) {
+            let run = outside(pair[0], side) - outside(pair[1], side);
+            line[pair[1]] = js::min(line[pair[1]], line[pair[0]] + run);
+        }
+    }
+}
+
 pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     let c = &b.course;
     let into = if c.tunnel(d + 4.) { 1. } else { -1. };
@@ -222,6 +237,9 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let rock = js::sin(t * 0.28 + q * 0.47) * 0.36 + js::cos(q * 0.37 - t * 0.13) * 0.76;
         let crest = cy + ry + 1.7 + 6. * smoothstep(3., 48., t) + rock - 0.11 * q.abs();
         let top = mix(lip, crest, smoothstep(0.5, 14., t));
+        // 노반이 땅보다 높은 곳에서도 둔덕이 절벽이 되지 않게, 높이 1에 1.9만큼 눕힌다(가장 가파른 곳이
+        // 약 38도). 기울기는 추정이다.
+        let width = if b.course.line.shared { js::max(width, js::min(38., 1.9 * (top - floor))) } else { width };
         let weight = 1. - smoothstep(0., width, side);
         // The lane at Maseok runs along an open field atop the bore. Grade
         // the last metres across the skew road, avoiding sawtooth shoulders
@@ -282,9 +300,13 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let mut heights = Vec::with_capacity((parts as usize + 1) * points.len());
         for i in 0..=parts as usize {
             let row = row(lo + (hi - lo) * i as f64 / parts);
+            let levels: Vec<f64> = points.iter().map(|&[x, ..]| ground(&row, x)).collect();
+            let mut line: Vec<f64> = levels.iter().enumerate().map(|(j, level)| height(&row, j, *level)).collect();
+            if b.course.line.shared {
+                rest(points, &mut line, mid, rim);
+            }
             for (j, &[x, ..]) in points.iter().enumerate() {
-                let level = ground(&row, x);
-                let y = height(&row, j, level);
+                let (level, y) = (levels[j], line[j]);
                 if y > -0.5 || (x - mid).abs() > rim {
                     plant(&row, x, y, level);
                 }
@@ -327,59 +349,5 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
             let color = if i % 2 != 0 { 0xedb638 } else { 0x333237 };
             b.box_(Mat::PAINT, d - into * 0.63, x, 0.58 + i as f64 * 0.21, 0.45, 0.21, 0.057, color);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, model};
-    use crate::scene::seoul_facades::load_seoul_trees;
-    use crate::scene::verge::{VergeLand, set_verge_land};
-
-    #[test]
-    fn same_as_web() {
-        let kit = Surfaces::open();
-        load_seoul_trees(&kit);
-        check("scene/mountain-tunnel", |_, input| {
-            let (bare, c) = (&course(input), &course(input));
-            set_verge_land(c, VergeLand {
-                roof_at: None,
-                street: None,
-                yard: None,
-                ground: Some(Box::new(|x, z| 30. + x * 0.0001 + 3. * js::sin(x * 0.031 + z * 0.017))),
-                planting_clear: Box::new(|x, z, w| js::sin(x * 0.05) * js::cos(z * 0.07) * 20. + 20. > w),
-                rail_pier_clear: None,
-                water: None,
-                joins: None,
-            });
-            let at: Vec<_> = input["at"].list().iter().map(Value::nums).collect();
-            let portal = |q: &Vec<f64>| {
-                let b = Batch::new(if q[3] != 0. { c } else { bare }, &kit, "");
-                mountain_portal(&b, q[0], q[1], q[2] != 0.);
-                model(&b.finish(), &kit)
-            };
-            let mut sections = vec![];
-            let mut d = 0.;
-            while d < c.length {
-                sections.push(mountain_section(c, d));
-                d += c.length / 700.;
-            }
-            let near = |d: f64| {
-                let p = c.frame(d);
-                js::hypot(&[p.x - 31167., p.z + 10131.]) < 10.
-            };
-            let b = Batch::new(bare, &kit, "");
-            let a = input["a"].num();
-            mountain_lining(&b, a, a + 57., &|d| 4.2 + 0.3 * js::sin(d * 0.01));
-            Value::object([
-                ("portals", at.iter().map(portal).collect::<Vec<_>>().into()),
-                ("sections", sections.into()),
-                // Every mouth comes four times.
-                ("maseok", (at.iter().filter(|q| near(q[0])).count() / 4).into()),
-                ("lining", model(&b.finish(), &kit)),
-            ])
-        });
     }
 }

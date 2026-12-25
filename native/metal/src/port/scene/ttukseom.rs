@@ -2,7 +2,8 @@
 use super::geometry::*;
 use super::land::Surface;
 use super::park_bikes::bike_rack;
-use super::road_models::{road_body, RoadVehicle};
+use super::props::road_cars::standing;
+use super::road_models::RoadVehicle;
 use super::road_network::{Edit, Road, RoadKind, RoadNetwork};
 use super::seoul_facades::tree;
 use super::street_finish::{lamp_pool, LED};
@@ -628,8 +629,6 @@ fn planting(add: &mut dyn FnMut(f64, f64, f64)) {
     }
 }
 
-static SEDAN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Sedan, true, None).bound()));
-static SUV: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Suv, true, None).bound()));
 fn parked(b: &Batch, ground: Ground) {
     if !b.kit.has(VEHICLES) {
         return;
@@ -667,8 +666,8 @@ fn parked(b: &Batch, ground: Ground) {
         fore.normalize();
         side.cross_vectors(up, fore);
         let p = *Matrix4::new().make_basis(side, up, fore).set_position(x, y + 0.055, z);
-        let shape = if rng.next() < 0.3 { &SUV } else { &SEDAN };
-        b.add(shape, VEHICLES, &p, [0xd9dad8, 0x3a4143, 0xf1f1ec, 0x324052, 0xa3a5a9][(js::floor(rng.next() * 5.)) as usize]);
+        let shape = if rng.next() < 0.3 { RoadVehicle::Suv } else { RoadVehicle::Sedan };
+        b.add(standing(shape), VEHICLES, &p, [0xd9dad8, 0x3a4143, 0xf1f1ec, 0x324052, 0xa3a5a9][(js::floor(rng.next() * 5.)) as usize]);
         b.add(&SHAPES.contact, Mat::SHADOW, &p, 0xffffff);
     });
 }

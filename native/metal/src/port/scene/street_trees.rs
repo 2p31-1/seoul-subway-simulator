@@ -176,13 +176,14 @@ static PLANE: Kind = Kind { height: [10.6, 3.], width: [5.4, 0.8], foot: 4.1, le
 static PINE: Kind = Kind { height: [7., 2.4], width: [4., 1.], foot: 4.3, leaf: [0x4f694f, 0x5c765e], bark: 0x6e4d3b, trunk: 0.95, species: Some(Species::Pine), ..BROAD };
 static ZELKOVA: Kind = Kind { height: [9.4, 2.4], width: [5.8, 0.7], foot: 3.6, leaf: [0x86a068, 0x9cb27a], bark: 0x5f5245, trunk: 1.35, species: Some(Species::Zelkova), ..BROAD };
 /// Only stations whose photographs show the row. See docs/seoul-subway-entrances.md.
+/// Lines 3 and 4 by #19915, #41561, #708, #3088, #30006, #1384, #22519, #30019 and #26209.
 fn planted(station: &str) -> Option<&'static Kind> {
     Some(match station {
-        "주엽" | "경마공원" | "둔촌오륜" | "새말" => &METASEQUOIA,
-        "구파발" | "잠원" | "쌍문" | "미아사거리" | "샛강" | "가오리" | "삼양사거리" => &GINKGO,
-        "신사" | "혜화" | "남태령" | "정부과천청사" | "수리산" | "등촌" | "신목동" => &PLANE,
+        "주엽" | "경마공원" | "둔촌오륜" | "새말" | "노원" => &METASEQUOIA,
+        "구파발" | "잠원" | "쌍문" | "미아사거리" | "샛강" | "가오리" | "삼양사거리" | "불광" | "홍제" | "가락시장" | "경찰병원" | "상계" => &GINKGO,
+        "신사" | "혜화" | "남태령" | "정부과천청사" | "수리산" | "등촌" | "신목동" | "종로3가" => &PLANE,
         "약수" | "수유" | "미아" => &PINE,
-        "여의도" | "송산" => &ZELKOVA,
+        "여의도" | "송산" | "평촌" | "초지" => &ZELKOVA,
         _ => return None,
     })
 }

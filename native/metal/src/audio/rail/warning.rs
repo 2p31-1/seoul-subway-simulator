@@ -4,8 +4,12 @@
 use super::{ramp, sin, unit};
 use seoul_port::around::Signal;
 
-const BUZZER: f64 = 0.05;
-const CHIME: f64 = 0.075;
+/// Set by what they add in a standing cab, out of a small loudspeaker, which
+/// is loudest where they sound.
+const BUZZER: f64 = 0.022;
+const CHIME: f64 = 0.02;
+/// Changes within so many seconds after the chime are told by the next one.
+const APART: f64 = 5.;
 
 pub(super) struct Warning {
     rate: f64,
@@ -17,16 +21,24 @@ pub(super) struct Warning {
     /// Seconds since the chime, and whether for a lower speed.
     age: f64,
     lower: bool,
+    /// The speed of the last chime, or the first that was shown.
+    told: Option<f64>,
 }
 
 impl Warning {
     pub fn new(rate: f64) -> Self {
-        Self { rate, goal: Signal::default(), time: 0., level: 0., phase: 0., age: f64::INFINITY, lower: false }
+        Self { rate, goal: Signal::default(), time: 0., level: 0., phase: 0., age: f64::INFINITY, lower: false, told: None }
     }
     pub fn set(&mut self, goal: Signal) {
         let was = std::mem::replace(&mut self.goal, goal);
-        if goal.shown && was.shown && goal.limit != was.limit && goal.limit > 0. && was.limit > 0. {
-            (self.age, self.lower) = (0., goal.limit < was.limit);
+        if !goal.shown {
+            self.told = None;
+        } else if goal.limit > 0. {
+            let told = *self.told.get_or_insert(goal.limit);
+            if goal.limit != told && self.age > APART {
+                (self.age, self.lower) = (0., goal.limit < told);
+                self.told = Some(goal.limit);
+            }
         }
         if goal.alarm && !was.alarm {
             self.time = 0.;
@@ -35,6 +47,7 @@ impl Warning {
     /// `cab`: how much the listener sits there. Little goes through its wall.
     pub fn render(&mut self, [left, right]: [&mut [f32]; 2], cab: f64) {
         if !self.goal.alarm && self.level < 1e-4 && self.age > 1. {
+            self.age += left.len() as f64 / self.rate;
             return;
         }
         let gain = 0.04 + 0.96 * cab;
@@ -48,9 +61,9 @@ impl Warning {
             let on = ramp(0., 0.004, beat) * (1. - ramp(0.1, 0.106, beat));
             let buzzer = BUZZER * self.level * on * (sin(self.phase) + 0.3 * sin(3. * self.phase));
             let mut chime = 0.;
-            if self.age < 1. {
-                let t = self.age;
-                self.age += inv;
+            let t = self.age;
+            self.age += inv;
+            if t < 1. {
                 // Up for more speed, down for less.
                 let [first, then] = if self.lower { [1318.5, 1046.5] } else { [1046.5, 1318.5] };
                 for (hz, at) in [(first, 0.), (then, 0.16)] {

@@ -85,17 +85,10 @@ const SPURS: &[Spur] = &[Spur {
     line: "Kc",
     station: "상봉",
     points: &[
-        [-262., 0., 0.],
-        [-240., -1., 0.],
-        [-220., -2.4, 0.],
-        [-200., -3.9, 0.],
-        [-180., -5.9, 0.],
-        [-160., -8.1, 0.],
-        [-140., -10.4, 0.],
-        [-115., -12.2, 0.],
-        [-90., -12.8, 0.],
-        [-60., -13.1, 0.],
-        [-30., -12.8, 0.],
+        [-52., -12.53, 0.],
+        [-40., -12.72, 0.],
+        [-30., -12.76, 0.],
+        [-15., -12.6, 0.],
         [0., -12.3, 0.],
         [30., -12.1, 0.],
         [60., -12.1, 0.],
@@ -336,6 +329,8 @@ pub fn along(c: &Course) -> &[Along] {
         // 금정의 남쪽에서는 4호선이 고가로 1호선 위를 비스듬히 넘어간다.
         let over = together(c, &p.line.code, &q.line.code);
         let least = if over { 0.67 } else { ALONG };
+        // 왕십리 남쪽에서 수인분당선은 두 노선이 나란한 채로 굴에 든다.
+        let exact = over || [&p.line.code, &q.line.code].iter().any(|k| **k == "Kd");
         let other = |u: f64| {
             let f = p.frame(u);
             let d = foot(q, &grid, f.x, f.z)?;
@@ -366,11 +361,11 @@ pub fn along(c: &Course) -> &[Along] {
             open = match (open, other(u)) {
                 (Some([a, _, from, to, way]), Some((d, same))) if same == way && (d - to) * way > 0. => Some([a, u, from, d, way]),
                 (last, next) => {
-                    let ends = |[a, z, from, to, _]: [f64; 5]| match (over && next.is_none()).then(|| mouth(z, u)).flatten() {
+                    let ends = |[a, z, from, to, _]: [f64; 5]| match (exact && next.is_none()).then(|| mouth(z, u)).flatten() {
                         Some([z, to]) => [[a, z], [from, to]],
                         None => [[a, z], [from, to]],
                     };
-                    let first = (over && last.is_none() && u > 0.).then(|| mouth(u, u - PITCH)).flatten();
+                    let first = (exact && last.is_none() && u > 0.).then(|| mouth(u, u - PITCH)).flatten();
                     out.extend(last.map(ends));
                     next.map(|(d, same)| first.map_or([u, u, d, d, same], |[a, from]| [a, u, from, d, same]))
                 }
@@ -491,6 +486,23 @@ pub fn dug(c: &Course) -> Vec<(Arc<Course>, [f64; 2])> {
 pub fn on_other_rails(c: &Course, d: f64, x: f64) -> bool {
     !along(home(c)).is_empty() && other_roads(c).any(|(i, [a, z])| (a..=z).contains(&d) && js::abs(axis(c, i, d) - x) < 1.)
 }
+/// 강매 남쪽에서 서울역 계통의 위를 넘는 경의중앙선 하행의 상판 밑인가. 그 아래 차량기지 선로의
+/// 전주가 상판을 뚫고 올라오지 않게 한다.
+pub fn under_flyover(c: &Course, x: f64, z: f64) -> bool {
+    if c.line.code != "KcS" || !c.line.shared {
+        return false;
+    }
+    let Some(st) = c.stations.iter().find(|s| s.stop.name == "강매") else { return false };
+    let from = st.d + 900. * c.dir;
+    let p = c.frame(from);
+    if js::hypot(&[x - p.x, z - p.z]) > 700. {
+        return false;
+    }
+    let (d, at) = super::wayside::cross_section(c, x, z, from);
+    // 전주와 그 팔, 상판의 반 너비.
+    let over = |i: usize| (4. ..9.).contains(&rise(c, i, d)) && js::abs(axis(c, i, d) - at) < 5.5;
+    other_roads(c).any(|(i, [a, z])| (a..=z).contains(&d) && over(i))
+}
 /// 역을 저마다의 모형으로 함께 그리는 두 노선과 그 역. 어느 노선의 장면에서도 두 모형을 모두
 /// 지으므로 승강장, 지붕, 역사, 스크린도어가 같은 곳에 같은 모습으로 선다.
 pub const PARTNERS: &[([&str; 2], &[&str])] =
@@ -605,12 +617,32 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     let mains = [main(0), main(1)];
     let sides = [&down as Side, &up, &near, &far, &mains[0], &mains[1]];
     let mut out: Vec<Road> = sides.into_iter().chain(yards.iter().map(|y| y as Side)).flat_map(|side| trace(c, o, &grid, [-LEAD, o.length + LEAD], side, &keep)).collect();
+    out.iter_mut().for_each(|road| doubled(c, &mut road.0));
+    out.retain(|road| road.0.len() > 1);
     if crossing(c, o) {
         for p in out.iter_mut().flat_map(|road| &mut road.0).filter(|p| p[2] > 0.6) {
             p[3] = SHOULDER;
         }
     }
     out
+}
+/// 두 노선의 점열을 따로 다듬어 같은 선로가 몇 cm에서 두 뼘까지 어긋난 채 나란히 가면, 레일이
+/// 네 줄로 보인다. 분기기라면 20 m 안에 벌어진다. 벌어지지 않는 끝을 잘라 낸다.
+fn doubled(c: &Course, road: &mut Vec<Point>) {
+    const NEAR: f64 = 0.25;
+    const RUN: f64 = 20.;
+    let level = |p: &Point| js::abs(p[2]).min(js::abs(p[2] - c.beside(p[0]))) < 1.;
+    let off = |p: &Point| road_axes(c, p[0], false).iter().map(|x| js::abs(p[1] - x)).fold(f64::INFINITY, js::min);
+    let near: Vec<bool> = road.iter().map(|p| level(p) && off(p) < NEAR).collect();
+    // 이 점에서 `RUN` 뒤까지 줄곧 붙어 있는가.
+    let along = |i: usize, back: bool| {
+        let ahead = |p: &Point| js::abs(p[0] - road[i][0]) <= RUN;
+        let mut rest: Box<dyn Iterator<Item = usize>> = if back { Box::new((0..=i).rev()) } else { Box::new(i..road.len()) };
+        rest.by_ref().take_while(|j| ahead(&road[*j])).all(|j| near[j])
+    };
+    let from = (0..road.len()).take_while(|i| along(*i, false)).count();
+    let to = (from..road.len()).rev().take_while(|i| along(*i, true)).count();
+    *road = road[from..road.len() - to].to_vec();
 }
 /// 역의 모형을 함께 쓰는 옆 노선과 그 역.
 fn mate(line: &str) -> Option<(&'static str, &'static str)> {

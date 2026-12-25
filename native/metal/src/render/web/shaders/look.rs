@@ -174,7 +174,12 @@ pub fn source(name: &str, source: Source) -> Source {
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
             Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
         }
-        "Street paving" | "Street markings" => Source { fragment: super::wet::puddles(&source.fragment).into(), ..source },
+        "Street paving" => {
+            let text: Arc<str> = super::wet::puddles(&source.fragment).into();
+            let worn = "*max(.31,age)*(1.-.48*rainFilm);";
+            Source { fragment: swap(&text, worn, &format!("{worn}\n{}", slab_side("dirt"))).into(), ..source }
+        }
+        "Street markings" => Source { fragment: super::wet::puddles(&source.fragment).into(), ..source },
         "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
         "rail-v3-glass" => Source { fragment: frost(&source.fragment).into(), ..source },
         _ => source,
@@ -334,14 +339,20 @@ fn bricks(text: &Arc<str>) -> String {
     )
 }
 
+/// 도로와 보도 판의 옆면. 무늬의 좌표가 위에서 본 자리라서 옆면에서는 세로로 늘어난다.
+/// 옆면은 고른 콘크리트로 칠한다. 색은 연석보다 조금 어두운 어림값이다.
+fn slab_side(stain: &str) -> String {
+    format!(
+        "  float lying=abs(dot(normalize(vNormal),normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz)));
+  diffuseColor.rgb=mix(vec3(.265,.258,.243)*(.93+.14*{stain}),diffuseColor.rgb,smoothstep(.3,.55,lying));"
+    )
+}
+
 /// 보도에 200 × 100 mm 블록을 반 장씩 어긋나게 깐다. 줄눈은 4 mm다. 색 차이, 갈아 끼운 자리,
 /// 이끼 낀 줄눈은 어림이다.
 fn pavers(text: &Arc<str>) -> String {
     let text = swap(text, "void main() {", MASONRY);
-    swap(
-        &text,
-        "#include <map_fragment>",
-        "vec2 lay=vMapUv*3.2/vec2(.1,.2);
+    let block = "vec2 lay=vMapUv*3.2/vec2(.1,.2);
   vec2 layPixel=fwidth(vMapUv)*3.2/vec2(.1,.2);
   float file=floor(lay.x);
   lay.y+=.5*mod(file,2.);
@@ -362,8 +373,8 @@ fn pavers(text: &Arc<str>) -> String {
   slab*=1.-.42*smoothstep(.80,.90,cloud(yard*4.1+3.))*smoothstep(.45,.8,cloud(yard*.7));
   slab*=1.-.22*bevel;
   vec3 dirt=mix(vec3(.105,.098,.086),vec3(.072,.088,.040),smoothstep(.52,.78,cloud(yard*.55+11.)));
-  diffuseColor.rgb*=mix(slab,dirt,joint);",
-    )
+  diffuseColor.rgb*=mix(slab,dirt,joint);";
+    swap(&text, "#include <map_fragment>", &format!("{block}\n{}", slab_side("cloud(yard*.6)")))
 }
 
 #[cfg(test)]
@@ -449,7 +460,7 @@ mod tests {
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
         }
         // 계절과 눈을 함께 받는 나무와 찻길.
-        for name in ["seoul-canopy", "seoul-yard-ballast", "seoul-grass", "seoul-lawn", "depot grass", "Street paving", "Street markings"] {
+        for name in ["seoul-canopy", "seoul-yard-ballast", "seoul-grass", "seoul-lawn", "depot grass", "Street paving", "Street markings", "Sidewalk pavers"] {
             let p = Params {
                 kind: "MeshStandardMaterial".into(),
                 instancing: true,

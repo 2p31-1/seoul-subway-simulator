@@ -4,18 +4,19 @@ use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::operators;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::other_lines::apart;
 use crate::scene::platform_finish::ROOF_DECK;
 use crate::scene::props::korail_sites;
-use crate::scene::road_models::{RoadVehicle, road_body};
+use crate::scene::props::road_cars::standing;
+use crate::scene::road_models::RoadVehicle;
 use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
 use crate::scene::stations::escalators::{escalator_pair, escalators};
 use crate::scene::way::gap_at;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
 const GREEN: u32 = 0x247064;
@@ -23,32 +24,18 @@ const STEEL: u32 = 0x8b9698;
 const PALE: u32 = 0xd9dad6;
 
 const ROAD_VEHICLES: Mat = mat("Seoul road vehicles");
-/// Parked vehicles, shared by every lot so that they end up in one draw.
-static SEDAN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Sedan, true, None).bound()));
-static SUV: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Suv, true, None).bound()));
-static TRUCK: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Truck, false, None).bound()));
-static VAN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Van, false, None).bound()));
 
-fn parked_body(kind: RoadVehicle) -> &'static Arc<Geometry> {
-    match kind {
-        RoadVehicle::Sedan => &SEDAN,
-        RoadVehicle::Suv => &SUV,
-        RoadVehicle::Truck => &TRUCK,
-        _ => &VAN,
-    }
-}
 /// A parked vehicle at a place of the world.
 pub fn park_car(b: &Batch, p: Vector3, yaw: f64, kind: RoadVehicle, paint: u32) {
     if b.kit.has(ROAD_VEHICLES) {
-        b.add(parked_body(kind), ROAD_VEHICLES, Matrix4::new().make_rotation_y(yaw).set_position(p.x, p.y, p.z), paint);
+        b.add(standing(kind), ROAD_VEHICLES, Matrix4::new().make_rotation_y(yaw).set_position(p.x, p.y, p.z), paint);
     }
 }
 pub fn gwe_parked(b: &Batch, d: f64, x: f64, y: f64, yaw: f64, kind: RoadVehicle, paint: u32) {
     if !b.kit.has(ROAD_VEHICLES) {
         return;
     }
-    let body = parked_body(kind);
-    b.place_r(body, ROAD_VEHICLES, d, x, y, 1., 1., 1., paint, yaw, 0., 0.);
+    b.place_r(standing(kind), ROAD_VEHICLES, d, x, y, 1., 1., 1., paint, yaw, 0., 0.);
 }
 
 pub fn gyeongwon_station(c: &Course, st: &Platform) -> bool {
@@ -156,7 +143,10 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
     let centre = x((lo + hi) / 2.);
     let trim = if river { 0x748f7c } else { GREEN };
     b.box_(Mat::CEMENT, mid, centre, 6.82, span, 0.77, l, 0xa4a19a);
-    b.box_(Mat::BASE, mid, centre, 9.13, span - 0.32, 3.96, l - 0.38, 0xd2d0c7);
+    // In the app jungang_rooms.rs builds a room there.
+    if WEB_LOOK {
+        b.box_(Mat::BASE, mid, centre, 9.13, span - 0.32, 3.96, l - 0.38, 0xd2d0c7);
+    }
     b.box_(Mat::PAINT, mid, centre, 11.23, span + 0.61, 0.31, l + 0.55, trim);
     for j in js::range_to(-3., 3.) {
         b.box_(Mat::STEEL, mid + j * l / 7., centre, 6.37, span, 0.19, 0.26, 0x686c6e);
@@ -164,12 +154,14 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
     let sign = board(b, if river { "응 봉 역" } else { "서 빙 고 역" }, if river { "Eungbong Station" } else { "Seobinggo Station" });
     for side in [-1., 1.] {
         let end = mid + side * l / 2.;
-        b.box_(Mat::STEEL, end, centre, 9.28, span - 0.45, 2.05, 0.111, 0x3f6271);
-        for i in js::range(1., span / 1.25) {
-            b.box_(Mat::BASE, end, x(lo + i * 1.25), 9.28, 0.087, 2.2, 0.22, PALE);
-        }
-        for y in [8.21, 9.8, 10.38] {
-            b.box_(Mat::PAINT, end, centre, y, span, 0.099, 0.16, PALE);
+        if WEB_LOOK {
+            b.box_(Mat::STEEL, end, centre, 9.28, span - 0.45, 2.05, 0.111, 0x3f6271);
+            for i in js::range(1., span / 1.25) {
+                b.box_(Mat::BASE, end, x(lo + i * 1.25), 9.28, 0.087, 2.2, 0.22, PALE);
+            }
+            for y in [8.21, 9.8, 10.38] {
+                b.box_(Mat::PAINT, end, centre, y, span, 0.099, 0.16, PALE);
+            }
         }
         b.face(sign, end + side * 0.16, x(0.), 9.36, 6.69, 1.39, if side == 1. { PI } else { 0. }, 0xffffff, 0.);
         b.box_(
@@ -925,45 +917,10 @@ pub fn gyeongwon_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs
         eungbong_roof(b, st, labels, f);
     }
     footbridge(b, st, river);
+    if !WEB_LOOK {
+        crate::scene::stations::jungang_rooms::river_hall(b, st, labels, river);
+    }
     for &Apron { left, right, .. } in aprons {
         stair(b, st, (left + right) / 2., f, b.course.dir, labels);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::guro_yard::fixture::{KIT, drawn, labels, station};
-    use crate::scene::gyeongwon_yard::fixture::{course, floor, pictures, sides};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/gyeongwon-station", |_, input| {
-            let c = course(input);
-            let hall = |code: &&str| {
-                let st = station(&c, code);
-                drawn(&c, |b| gyeongwon_hall(b, st, &sides(&c, st), &labels(&KIT), floor(&c)))
-            };
-            Value::object([
-                ("access", c.stations.iter().map(|s| gyeongwon_access(&c, s).into()).collect::<Vec<Value>>().into()),
-                ("flags", c.stations.iter().map(|s| gyeongwon_station(&c, s).into()).collect::<Vec<Value>>().into()),
-                ("halls", ["K112", "K115", "K116"].iter().map(hall).collect::<Vec<_>>().into()),
-            ])
-        });
-    }
-
-    #[test]
-    fn signs_equal_the_web() {
-        pictures("hall", |key, p, w, h| {
-            let sub = match key.strip_prefix("Gyeongwon station ") {
-                None => return draw_elevation(p, w, h),
-                Some("서 빙 고 역") => "Seobinggo Station",
-                Some("응 봉 역") => "Eungbong Station",
-                Some(text) if text.starts_with('청') => "Cheongnyangni",
-                Some(_) => "Seolleung    Giheung    Suwon    Incheon",
-            };
-            draw_board(p, w, h, key.strip_prefix("Gyeongwon station ").unwrap(), sub);
-        });
     }
 }

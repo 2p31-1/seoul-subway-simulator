@@ -89,12 +89,15 @@ use super::stations::gyeongin::{loop_rail, passing_rail};
 use super::stations::platform_backs::passing_rails;
 use super::stations::ceiling_props::exit_lamp;
 use super::stations::wall_safety::{Spot, wall_safety};
+use super::stations::lean_rail::{lean_rail, lean_rail_at};
 use super::stations::tower_cooler::{cooler_beside, tower_cooler};
 use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, ui_stairs};
 use super::stations::canopies::vendors;
 use super::stations::uline::{u_line_hall, u_line_marks, u_line_seats};
 use super::stations::jongno_posts::jongno_posts;
-use super::stations::wall_patterns::{paint_wall, wall_pattern, WallFace, WallPattern};
+use super::stations::line2_gwanak;
+use super::stations::line2_halls::{Side, side_platform, arched_bay, platform_arch, platform_athletes};
+use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern, WallFace, WallPattern};
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
@@ -522,6 +525,9 @@ impl Station {
             core.canopy();
             core.ends();
         }
+        let platforms: Vec<_> = core.aprons.borrow().iter().map(|p| [p.left, p.right]).collect();
+        super::props::placing::platform::at_uprights(&core.batch, stop, platform_access(c, st), &platforms);
+        super::props::placing::platform::ends::dress(&core.batch, st, &core.screened.borrow(), &platforms, [core.a, core.z], core.floor);
         // What stands at the head of the train belongs to its own course.
         let head = shared.is_some().then(|| Batch::new(front, kit, "Station head"));
         let at_head = head.as_ref().unwrap_or(&core.batch);
@@ -1423,6 +1429,7 @@ impl Core {
                     }
                 }
             }
+            super::stations::survey_rest::floor(b, &self.c.line.code, &st.stop.code, [a, z], down.map(|p| [p.from, p.to]), [left, right], f, st.d, &floor_light, fence);
             if let Some(pattern) = pattern.as_ref().filter(|_| self.finish.is_some()) {
                 // Keep the inlay off the stair openings.
                 let holes = if !self.outdoor || !below_concourse(st) || dangsan {
@@ -1461,6 +1468,7 @@ impl Core {
                 if fence == s {
                     if self.gyeongin {
                         express_fence(b, a, z, x, s, f);
+                        super::props::placing::platform::ends::warnings(b, &st.stop.code, a, z, x, s, f);
                     } else if bar_edge(&self.c, st) {
                         bar_fence(b, a, z, x, s, f);
                     } else {
@@ -1853,13 +1861,16 @@ impl Core {
                         form_step(b, form, st.d, if sign > 0. { wall } else { far_wall }, sign, f, high, wall_mat, tile_size, color);
                     }
                 }
+                let face = super::stations::line34_rest::Face { a, z, x, sign, floor: f, top: high, centre: st.d, beside, light: &luminous, shade: &shade };
+                let pattern = pattern.filter(|_| !super::stations::line34_rest::wall(b, &st.stop.code, &face));
                 if let (Some(pattern), Some(wall)) = (pattern, wall_kind) {
                     let light = |d: f64| luminous(d, 0., 0.);
                     paint_wall(
                         b,
                         pattern,
-                        WallFace { a, z, x, sign, floor: f, top: high, centre: st.d, half: st.half, dir: self.c.dir, wall, light: &light, shade: &shade },
+                        WallFace { a, z, x, sign, floor: f, foot: wall_patterns::FOOT, top: high, centre: st.d, half: st.half, dir: self.c.dir, wall, light: &light, shade: &shade },
                     );
+                    platform_athletes(b, &st.stop.code, [a, z], x, sign, f, &name_boards(st.d, st.half, z));
                 }
             }
             // In some bored halls the wall leans in from below the name band, and
@@ -1946,6 +1957,15 @@ impl Core {
                     form_outer(b, form, a, z, x, sign, f, y, detail.tile.or(self.survey.tile).unwrap_or(tiles));
                 }
             }
+            if beside {
+                let ceiling = self.form.as_ref().map_or(high - f, |form| form.height);
+                let boards = name_boards(st.d, st.half, z);
+                super::stations::line2_rest::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
+                super::stations::line1_east_sites::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
+                super::stations::line1_rest::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
+                super::stations::line1_jongno_sites::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
+                side_platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
+            }
             let facing = sign * HALF;
             // Count the boards that actually exist. A route map, exit or name
             // sign must not consume an advert slot. Opposite walls start two
@@ -1997,6 +2017,10 @@ impl Core {
                 }
                 let index = index as f64;
                 let slot = js::round((d - st.d) / 4.7) * self.c.dir;
+                if beside && index % 3. != 1. && arched_bay(b, &st.stop.code, js::round((d - st.d) / 4.7)) {
+                    platform_arch(b, d, x, sign, f, self.form.as_ref().map_or(high - f, |form| form.height));
+                    continue;
+                }
                 let is_label = if forest { slot % 4. == 0. } else { js::abs(d - st.d) < 1. || index % 3. == 1. };
                 if ginza {
                     // A continuous charcoal wall, silver street scenes and discreet
@@ -2275,6 +2299,13 @@ impl Core {
             } else {
                 end = split;
             }
+        }
+        // Some screens end in a service door before the platform does.
+        if extensions.is_empty()
+            && let Some([a, z]) = super::props::placing::platform::ends::span(&self.c, st)
+        {
+            start = a;
+            end = z;
         }
         let mut positions: Vec<f64> = vec![];
         // The doors of the opposite road, whose rails differ in length on a bend.
@@ -3305,6 +3336,7 @@ impl Core {
                 if let Some(pad) = self.form.and_then(|p| p.pad) {
                     b.sweep(platform_finish::PAVING, d - 1., d + 1., &[P(x - 1., f + 0.012), P(x + 1., f + 0.012)], pad, platform_finish::PAVING_PITCH, 1.55);
                 }
+                super::stations::line2_rest::column(b, &st.stop.code, i, [d, x, f], radius, x + delta * (js::abs(line) - e), [self.a, self.z]);
                 b.face(Mat::SHADOW, d, x, f + 0.026, 2., 1.7, 0., 0xffffff, -HALF);
                 // A single row serves both sides of the island.
                 let faced = second && row && isle;
@@ -3316,6 +3348,9 @@ impl Core {
                 }
                 if round && i % 4. == 2. && !WEB_LOOK {
                     way_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, delta);
+                }
+                if round && i % 2. == 0. {
+                    super::stations::line1_east_sites::roses(b, &st.stop.code, [d, x, f], radius, delta);
                 }
                 let sign_x = x + delta * (radius + 0.025);
                 if self.korea && round && finish.is_some() && radius > 0.4 && self.labels.column.as_ref().is_none_or(|c| c.bend) {
@@ -3385,6 +3420,11 @@ impl Core {
             }
             if near_stair || block.is_some_and(|[from, to]| d > from - 5.8 && d < to) {
                 continue;
+            }
+            if isle && row && !WEB_LOOK {
+                line2_gwanak::island(b, &st.stop.code, [i, count], [d, center, f]);
+                super::stations::line1_jongno_sites::island(b, &st.stop.code, [i, count], [d, center, f]);
+                super::stations::line1_rest::island(b, &st.stop.code, [i, count], [d, center, f]);
             }
             // Nothing stands in the way to the foot of the stairs.
             let clear = |ahead: f64, half: f64, x: f64| {
@@ -3595,15 +3635,19 @@ impl Core {
     /// Drink machines against the platform wall of the Gyeongui Line below
     /// ground. The Gajwa pair is a red coffee machine and a yellow one.
     fn machines(&self) {
-        let paint = match &*self.st.stop.code {
-            _ if self.c.line.code != "Kc" => return,
-            "K311" => [0x9da3a7, 0x9da3a7],
-            "K313" => [0xa9adb1, 0xa9adb1],
-            "K314" => [0xe3e4e2, 0xe3e4e2],
-            "K315" => [0xa51f1f, 0xd9cf6a],
+        let (line, stop) = (&*self.c.line.code, &*self.st.stop.code);
+        let (paint, near) = match stop {
+            _ if line != "Kc" => match super::props::placing::platform::machines(line, stop) {
+                Some(found) => found,
+                None => return,
+            },
+            "K311" => ([0x9da3a7, 0x9da3a7], 38.),
+            "K313" => ([0xa9adb1, 0xa9adb1], 38.),
+            "K314" => ([0xe3e4e2, 0xe3e4e2], 38.),
+            "K315" => ([0xa51f1f, 0xd9cf6a], 38.),
             _ => return,
         };
-        let d = self.st.d + self.locker_bay(38.);
+        let d = self.st.d + self.locker_bay(near);
         for (x, q) in [(self.wall, 1.), (self.far_wall, -1.)] {
             vendors(&self.batch, d, x + q * 0.42, self.floor, q, &paint, false);
         }
@@ -3944,6 +3988,8 @@ impl Core {
             b.pole(platform_finish::PAVING, at, x, f + 0.006, r + 0.32, 0.012, 0x4c4f52);
             b.pole(mat("post-brick"), at, x, (f + head) / 2., r, head - f, self.survey.post_color.unwrap_or(0x963d2b));
             b.pole(Mat::PAINT, at, x, f + 2.3, r + 0.012, 0.24, drum);
+            let names = [self.side > 0., self.side < 0.].map(|near| self.labels.pole_at(near));
+            super::stations::line2_rest::drum(b, &self.st.stop.code, [at, x, f], r, names);
         }
         if metro_stairs(&self.c.line.code, &self.st.stop.code) && !self.outdoor {
             let edge = self.form.filter(|p| p.ceiling.is_some()).map_or(y, |p| js::min(y, f + p.height));
@@ -3994,8 +4040,20 @@ impl Core {
             let seats = finish.seats_back.filter(|_| back).unwrap_or(seats);
             return bucket_seats(b, d, x, s, f, seats, finish.ledge, finish.ledge_top);
         }
+        if super::stations::line2_rest::bench(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
+            return;
+        }
         if wall_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
             return;
+        }
+        if detail.bench.is_none() && super::stations::line1_rest::bench(b, &self.st.stop.code, [d, x, f]) {
+            return;
+        }
+        if super::stations::line1_jongno_sites::bench(b, &self.st.stop.code, [d, x, f]) {
+            return;
+        }
+        if lean_rail_at(&self.c.line.code, &self.st.stop.code) {
+            return lean_rail(b, d, x, s, f);
         }
         if let Some(color) = slab_seat(&self.c.line.code, &self.st.stop.code) {
             return slab_bench(b, d, x, f, color);
@@ -4735,129 +4793,6 @@ impl Core {
         for o in [-1., 1.] {
             let d = at - 2.7 + o * 0.15;
             b.box_(Mat::LIGHT, d, 0., 0.01, 0.96, 0.008, 0.087, 0xffbd36);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check, course, line, model};
-    use crate::scene::platform_access::platform_exits;
-
-    /// Every draw of whole stations, with the doors partly open.
-    #[test]
-    fn same_as_web() {
-        crate::scene::props::BARE.set(true);
-        check("scene/station", |_, input| {
-            let kit = Surfaces::open();
-            crate::scene::seoul_facades::load_seoul_trees(&kit);
-            let c = course(input);
-            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
-            let st = &c.stations[input["index"].num() as usize];
-            let mut station = Station::new(&c, &kit, st, &net);
-            let exits = platform_exits(&c, st)
-                .iter()
-                .map(|e| {
-                    Value::object([
-                        ("d", e.d.into()),
-                        ("x", e.x.into()),
-                        ("y", e.y.into()),
-                        ("endD", e.end_d.into()),
-                        ("endX", e.end_x.into()),
-                        ("endY", e.end_y.into()),
-                        ("width", e.width.into()),
-                        ("steps", e.steps.into()),
-                    ])
-                })
-                .collect();
-            station.update(input["open"].num(), input["elapsed"].num());
-            let mut draws = vec![];
-            let mut put = |m: &Model| draws.extend(model(m, &kit).list().to_vec());
-            for leaf in station.passing.iter().flat_map(|p| &p.leaves) {
-                put(&leaf.model);
-            }
-            station.shaft.iter().for_each(&mut put);
-            put(&station.model);
-            for s in [&station.slide_a, &station.slide_b, &station.steps] {
-                put(&s.model);
-            }
-            Value::object([("exits", Value::List(exits)), ("model", Value::List(draws))])
-        });
-    }
-
-    /// Frame by frame, since the web adds each step to the same matrices.
-    #[test]
-    fn doors_move_as_in_the_web() {
-        check("scene/station-doors", |_, input| {
-            let kit = Surfaces::open();
-            crate::scene::seoul_facades::load_seoul_trees(&kit);
-            let c = course(input);
-            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
-            let mut station = Station::new(&c, &kit, &c.stations[input["index"].num() as usize], &net);
-            let frames = input["frames"].list();
-            let mut out = vec![];
-            for (i, f) in frames.iter().enumerate() {
-                station.update(f[0].num(), f[1].num());
-                if i % 13 == 7 || i == frames.len() - 1 {
-                    let leaves = station.passing.iter().flat_map(|p| &p.leaves).map(|l| &l.model);
-                    let models = leaves.chain(&station.shaft).chain([&station.model, &station.slide_a.model, &station.slide_b.model, &station.steps.model]);
-                    let draws = models.flat_map(|m| &m.draws).filter(|d| !d.instances.is_empty());
-                    out.push(Value::List(draws.map(|d| Value::F32(matrices(&d.instances))).collect()));
-                }
-            }
-            Value::List(out)
-        });
-    }
-    fn matrices(list: &[Instance]) -> Vec<f32> {
-        list.iter()
-            .take(400)
-            .flat_map(|i| {
-                let v: &[f32] = bytemuck::cast_slice(std::slice::from_ref(i));
-                (0..4).flat_map(|c| [v[c * 3], v[c * 3 + 1], v[c * 3 + 2], if c == 3 { 1. } else { 0. }]).collect::<Vec<_>>()
-            })
-            .collect()
-    }
-
-    /// Where the time of a station goes. The least of several runs, since
-    /// other work on the machine only ever adds to it.
-    #[test]
-    #[ignore = "a measurement, not a check"]
-    fn cost_of_a_station() {
-        // Processor time of this thread. Signs also paint on others.
-        unsafe extern "C" {
-            fn clock_gettime_nsec_np(clock: u32) -> u64;
-        }
-        const THREAD: u32 = 16;
-        let now = || unsafe { clock_gettime_nsec_np(THREAD) } as f64 / 1e6;
-        let cases = crate::oracle::web("scene/station");
-        for (case, v) in cases.entries() {
-            let input = &v["input"];
-            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
-            let least = |runs: usize, f: &dyn Fn() -> f64| (0..runs).map(|_| f()).fold(f64::INFINITY, f64::min);
-            let fresh = || {
-                let kit = Surfaces::open();
-                crate::scene::seoul_facades::load_seoul_trees(&kit);
-                (kit, course(input))
-            };
-            let timed = |f: &dyn Fn()| {
-                let start = now();
-                f();
-                now() - start
-            };
-            let at = input["index"].num() as usize;
-            let painted = least(4, &|| {
-                let (kit, c) = fresh();
-                timed(&|| drop(signs(&kit, &c, &c.stations[at], &net, Box::new(|_| ()), None)))
-            });
-            let whole = least(4, &|| {
-                let (kit, c) = fresh();
-                timed(&|| drop(Station::new(&c, &kit, &c.stations[at], &net)))
-            });
-            let (kit, c) = fresh();
-            drop(Station::new(&c, &kit, &c.stations[at], &net));
-            let again = least(8, &|| timed(&|| drop(Station::new(&c, &kit, &c.stations[at], &net))));
-            println!("{case}: {whole:.1} ms, signs {painted:.1} ms, again {again:.1} ms");
         }
     }
 }

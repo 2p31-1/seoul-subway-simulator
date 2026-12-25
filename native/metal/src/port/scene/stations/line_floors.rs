@@ -177,7 +177,9 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("K3", "351") => (9.4, vec![strip(1.1, 5.7, 0., 0.6, 0x434449)]),
         // Ichon: dark granite panels between pale bars, as long as five slabs.
         ("K4", "430") => (3.2, vec![strip(1.7, 4.1, 0., 2.6, 0x85847f)]),
-        ("K4", "431") => (4.8, chequer(0x9d9684)),
+        // Dongjak: two staggered rows of dark stones across a cream floor,
+        // then plain rows (26232, 28624).
+        ("K4", "431") => (3.6, vec![strip(1.6, 2.4, 0., 0.6, 0x85837f),strip(3.2, 4., 0., 0.6, 0x7b7a77),strip(0.9, 1.6, 0.6, 1.2, 0x7b7a77),strip(2.4, 3.2, 0.6, 1.2, 0x85837f)]),
         // Miasageori: a small dark stone at the corner of every beige tile, each
         // row one stone further on (#21423, #24771).
         ("K4", "416") if !plain_halls() => {
