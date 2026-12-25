@@ -242,8 +242,9 @@ fn landing(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
 fn lifted(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<(f64, [f64; 4])> {
     covered(land, e, high).map(|top| (top, e.apron)).or_else(|| beside_high_street(land, e, high))
 }
-/// 발자국 밖의 가까운 보도가 땅보다 이만큼까지 높으면 출구를 그 높이에 세운다.
-const HIGH_STREET: f64 = 2.6;
+/// 발자국 밖의 가까운 보도가 땅보다 이만큼까지 높으면 출구를 그 높이에 세운다. 고도 자료로는 도로와 출구의
+/// 땅이 1 m 안팎으로 비슷한데, 앱의 도로가 옆의 땅보다 3~4 m 높게 놓인 곳이 있다(강일, 한강진 3, 금호 2).
+const HIGH_STREET: f64 = 4.2;
 /// 그런 보도를 입구에서 찾는 거리.
 const NEAR_STREET: f64 = 4.;
 /// 보도가 입구 가까이에 있으나 걸어서 오르지 못할 만큼 높은 곳. 땅 자료의 비탈 밑에 선 출구들이다(노량진 5, 사당 7).
