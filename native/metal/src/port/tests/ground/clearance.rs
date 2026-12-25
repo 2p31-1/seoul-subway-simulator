@@ -10,7 +10,7 @@
 //! KNOWN에 적힌 만큼까지만 모든 계통에서 봐준다.
 //! seam, span, bearing은 structures.rs에 있다.
 use super::structures::Structures;
-use super::{land, Runs, FILES};
+use super::{land, lines, Runs, FILES};
 use seoul_port::course::Course;
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{mat, Mat, Surfaces};
@@ -23,6 +23,7 @@ use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::han::on_han;
 use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_paths};
 use seoul_port::scene::geometry::Batch;
+use seoul_port::scene::land::Surface;
 use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::other_lines::{axis, line_code, other_roads};
 use seoul_port::scene::station::Station;
@@ -632,6 +633,89 @@ impl<'a> Ride<'a> {
             }
         }
     }
+}
+
+/// 땅과 배경 선로가 제 선로의 열차 자리에 얼마나 들어오는지(m).
+#[derive(Debug, Default)]
+struct Beside {
+    earth: f64,
+    tracks: f64,
+}
+impl Ride<'_> {
+    /// 앱은 선로 토막과 역 말고도 땅과 지도의 다른 철길을 따로 그린다. 그것이 제 선로를 막는지 본다.
+    fn surroundings(&mut self) -> Beside {
+        let (c, land) = (self.c, self.land.clone().unwrap());
+        let mut out = Beside::default();
+        let mut models: HashMap<(i32, i32), Model> = HashMap::new();
+        for i in 0..(c.length / SECTION).ceil() as usize {
+            let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+            for d in (0..).map(|j| a + f64::from(j) * SLAB).take_while(|d| *d < z) {
+                if d < self.reach[0] || d > self.reach[1] {
+                    continue;
+                }
+                let (p, sign, w) = (c.frame(d), c.layout_sign(d), self.half(d));
+                let high = [-w, -0.75, 0., 0.75, w].map(|q| {
+                    let (x, z) = (p.x - p.dz * q * sign, p.z + p.dx * q * sign);
+                    let level = land.surface.ground(x, z) - p.y;
+                    if (0.1..HIGH).contains(&level) && !land.surface.open(x, z) { level } else { 0. }
+                });
+                let high = high.into_iter().fold(0., f64::max);
+                if high > 0. {
+                    out.earth = out.earth.max(high);
+                    self.runs.note("earth over the rails", d, high, SLAB * 2.);
+                }
+            }
+            let mut near = vec![];
+            for d in [a, (a + z) / 2., z] {
+                let p = c.frame(d);
+                for (x, z) in [(-30., -30.), (-30., 30.), (30., -30.), (30., 30.)] {
+                    let cell = (((p.x + x) / 250.).floor() as i32, ((p.z + z) / 250.).floor() as i32);
+                    if !near.contains(&cell) {
+                        near.push(cell);
+                    }
+                }
+            }
+            models.retain(|cell, _| near.contains(cell));
+            for cell in near {
+                let model = models.entry(cell).or_insert_with(|| {
+                    let b = Batch::new(c, &self.kit, "");
+                    land.sidetracks(&b, cell);
+                    b.finish()
+                });
+                let things = Stretch::new(model, c, a, z);
+                for d in (0..).map(|j| a + f64::from(j) * SLAB).take_while(|d| d + SLAB <= z) {
+                    if d < self.reach[0] || d + SLAB > self.reach[1] {
+                        continue;
+                    }
+                    let found = self.sweep(&things, d, self.half(d + SLAB / 2.), [0.; 2], [0.; 2]);
+                    if !found.is_empty() {
+                        let deep = self.tell(found, d, [0.; 2], "other tracks");
+                        out.tracks = out.tracks.max(deep);
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+// 4호선 금정 앞에서는 경부선의 둑이 굴을 가로막고 땅이 레일을 덮었는데, 선로 토막과 역만 재는 시험은
+// 0을 내었다. `PLACES`에 적은 계통을 본다.
+#[test]
+fn neither_earth_nor_other_tracks_block_the_road() {
+    let mut failed = vec![];
+    for (key, dir) in lines(&["K4"]).into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]) {
+        let (c, ground) = land(&key, dir);
+        let mut ride = Ride::new(&c);
+        ride.land = Some(ground);
+        let out = ride.surroundings();
+        let _ = writeln!(std::io::stderr(), "{key} {dir} beside: {out:.2?}");
+        ride.runs.list(&key, &c, SLAB);
+        if out.earth > 0. || out.tracks > 0. {
+            failed.push(format!("{key} {dir}: {out:.2?}"));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 // 다른 높이로 넘어가는 선로를 제 선로와 잇지 않는지 본다. 구로 +762 m에서는 고가 선로가
