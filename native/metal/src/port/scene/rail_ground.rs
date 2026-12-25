@@ -879,7 +879,9 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
         return Some(PierSite { d, posts: nominal.to_vec() });
     };
     let clear = |x: f64, z: f64| {
-        pier_clear(x, z, 1.56) && (c.line.code != "Kc" || x < 3350. || x > 3900. || z < 2500. || z > 3110. || oksu_offset(x, z) < -6.)
+        // 옆 노선의 고가는 그 노선의 선형으로 짓지만 이 장면의 열차가 그 밑을 달린다.
+        let level = c.frame(d).y;
+        !land.as_ref().and_then(|l| l.under.as_ref()).is_some_and(|under| under(x, z, level)) && pier_clear(x, z, 1.56) && (c.line.code != "Kc" || x < 3350. || x > 3900. || z < 2500. || z > 3110. || oksu_offset(x, z) < -6.)
     };
     // The U-Line uses a tighter 23 m pitch. Two neighbours must never
     // exchange places or touch when they approach a crossing from both ends.

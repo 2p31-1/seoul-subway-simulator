@@ -138,8 +138,13 @@ pub fn shuttle_south(c: &Course, d: f64) -> Pair {
     let joining = smoothstep(1182., 1217., past);
     [ends(&SHUTTLE_DOWN).unwrap_or(0.), ends(&SHUTTLE_UP).map_or(up, |x| mix(x, up, joining))]
 }
-/// 구로 남쪽의 갈림에서 그 두 선로를 `c`의 배치 좌표로. 모형(guro_junction.rs)이 그려 `neighbour_roads`에는 없다.
+/// 영등포~구로와 구로 남쪽의 갈림에서 그 두 선로를 `c`의 배치 좌표로. 앞에서는 급행 선로로 옮겨 가며 울타리와 기둥의
+/// 자리를 가로지르고, 뒤에서는 모형(guro_junction.rs)이 그려 `neighbour_roads`에는 없다.
 pub fn shuttle_axes(c: &Course, d: f64) -> Vec<f64> {
+    if c.line.shared && c.line.code == "K1" && c.track.lane.is_none() {
+        let leaves = |s: &Platform| s.stop.code == "139" && (d - s.d) * c.dir >= SHUTTLE_CROSS[0][0];
+        return if past_guro(c, d) < 0. && c.stations.iter().any(leaves) { shuttle(c, d).to_vec() } else { vec![] };
+    }
     if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
         return vec![];
     }
@@ -1133,11 +1138,19 @@ pub fn to_seoksu(names: &[&str], forward: &mut Legs) {
     let road: Vec<XY> = points.map(|p| [p[0], p[1]]).collect();
     super::roads::along(&mut forward[i], &road);
 }
+/// 하행 완행과 본선 하행, 본선의 두 선로가 4 m보다 가까운 곳을 벌린다. OSM은 금천구청 남쪽에서 3 m로 적지만
+/// 나란히 달리는 차의 폭이 3.1 m라 실제로는 그럴 수 없다. 꺾이지 않게 둥글게 넘어간다.
+fn apart([a, b, up]: [f64; 3]) -> [f64; 3] {
+    let least = |x: f64| (x + LEAST + js::hypot(&[x - LEAST, 0.5])) / 2.;
+    let (middle, half) = ((a + b) / 2., least(b - a) / 2.);
+    [least(middle - half), middle + half, up]
+}
+const LEAST: f64 = 4.;
 /// 그 구간에서 하행 완행부터 나머지 세 선로까지의 거리와, 그 값을 얼마나 쓰는지.
 fn past_geumcheon(c: &Course, d: f64) -> Option<([f64; 3], f64, f64)> {
     let st = c.stations.iter().find(|s| s.stop.code == "P144").filter(|_| c.line.code == "K1S")?;
     let [a, z] = GYEONGBU_ENDS;
-    let x = beside_line_one(c, d - st.d, d)?;
+    let x = apart(beside_line_one(c, d - st.d, d)?);
     Some((x, st.d + a, 1. - smoothstep(z - 120., z - 20., d - st.d)))
 }
 /// 승강장을 떠난 60 m에서 역의 간격을 지도의 간격으로 옮긴다.
