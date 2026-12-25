@@ -160,6 +160,7 @@ fn main() -> Result<(), String> {
                 seconds: game.sim.elapsed,
                 mirror: world.reflection.mirror.as_ref(),
                 feed: world.feed.as_ref(),
+                glass: world.drops(),
                 probe: probe_position(&c, c.nearest(world.view.eye_distance).index),
                 settings: world.settings,
                 hidden_from_probe: &hidden,
