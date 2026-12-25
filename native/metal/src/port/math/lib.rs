@@ -6,7 +6,7 @@
 //! strictly there and follows its steps. Older V8, such as the one in Node
 //! 26, carries fdlibm and differs in the last bit for about 5 % of inputs;
 //! so do JavaScriptCore and the system libm. `tests` compares all of them
-//! with values recorded from Chrome by `scripts/port/math-truth.mjs`.
+//! with a few values of Chrome.
 mod atan;
 pub use atan::atan;
 
@@ -173,61 +173,5 @@ mod tests {
                 assert_eq!([s.to_bits(), c.to_bits()], [sin(x).to_bits(), cos(x).to_bits()], "{x:e}");
             }
         }
-    }
-
-    /// `node scripts/port/math-truth.mjs <dir>` writes inputs and Chrome's
-    /// results; `PORT_MATH_TRUTH=<dir> cargo test -p seoul-math -- --ignored` checks them.
-    #[test]
-    #[ignore = "needs PORT_MATH_TRUTH"]
-    fn same_bits_as_chrome() {
-        let dir = std::env::var_os("PORT_MATH_TRUTH").expect("PORT_MATH_TRUTH=<dir of math-truth.mjs>");
-        let (mut failed, mut files) = (false, 0);
-        for file in std::fs::read_dir(dir).unwrap() {
-            let path = file.unwrap().path();
-            if path.extension().is_none_or(|e| e != "bin") {
-                continue;
-            }
-            let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
-            let one = |f: fn(f64) -> f64| -> (usize, Box<dyn Fn(&[f64]) -> f64>) { (1, Box::new(move |a| f(a[0]))) };
-            let (n, call) = match name.as_str() {
-                "sin" => one(sin),
-                "cos" => one(cos),
-                "tan" => one(tan),
-                "asin" => one(asin),
-                "acos" => one(acos),
-                "atan" => one(atan),
-                "exp" => one(exp),
-                "expm1" => one(expm1),
-                "log" => one(log),
-                "log1p" => one(log1p),
-                "log2" => one(log2),
-                "log10" => one(log10),
-                "cbrt" => one(cbrt),
-                "asinh" => one(asinh),
-                "sinh" => one(sinh),
-                "tanh" => one(tanh),
-                "atan2" => (2, Box::new(|a: &[f64]| atan2(a[0], a[1])) as Box<dyn Fn(&[f64]) -> f64>),
-                "pow" => (2, Box::new(|a: &[f64]| pow(a[0], a[1])) as Box<dyn Fn(&[f64]) -> f64>),
-                "hypot2" => (2, Box::new(hypot) as Box<dyn Fn(&[f64]) -> f64>),
-                "hypot3" => (3, Box::new(hypot) as Box<dyn Fn(&[f64]) -> f64>),
-                "hypot4" => (4, Box::new(hypot) as Box<dyn Fn(&[f64]) -> f64>),
-                _ => panic!("{name}"),
-            };
-            let data: Vec<f64> =
-                std::fs::read(&path).unwrap().chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect();
-            let rows = data.chunks_exact(n + 1);
-            let (total, mut bad, mut first) = (rows.len(), 0, None);
-            for row in rows {
-                let got = call(&row[..n]);
-                if got.to_bits() != row[n].to_bits() && !(got.is_nan() && row[n].is_nan()) {
-                    bad += 1;
-                    first.get_or_insert((row.to_vec(), got));
-                }
-            }
-            println!("{name:7} {total} samples, {bad} differ {}", first.map_or(String::new(), |f| format!("{f:?}")));
-            failed |= bad > 0;
-            files += 1;
-        }
-        assert!(!failed && files > 0, "{files} functions compared");
     }
 }

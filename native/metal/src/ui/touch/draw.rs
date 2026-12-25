@@ -69,9 +69,6 @@ pub struct Label {
     pub width: f32,
     pub ascent: f32,
     pub height: f32,
-    /// Ascent and height of the first font alone.
-    #[cfg(test)]
-    pub face: (f32, f32),
 }
 impl PartialEq for Label {
     fn eq(&self, other: &Self) -> bool {
@@ -107,8 +104,6 @@ pub fn label(text: &str, t: Type) -> Label {
         shape,
         ascent,
         height,
-        #[cfg(test)]
-        face: (first.ascent, first.ascent + first.descent),
     }
 }
 /// Lines no wider than `limit`. Words stay whole unless `anywhere`.

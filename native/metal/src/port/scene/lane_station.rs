@@ -185,7 +185,7 @@ pub fn calls(c: &Course, st: &Platform) -> bool {
 /// a loop. Signs that close would stand in front of each other.
 pub fn same_head(a: (&Course, &Platform), b: (&Course, &Platform)) -> bool {
     const CLOSE: f64 = 2.5;
-    let [p, q] = [a, b].map(|(c, st)| c.frame(st.d + c.half_train));
+    let [p, q] = [a, b].map(|(c, st)| c.frame(c.shift(st.d, c.half_train)));
     let [m, n] = [a, b].map(|(c, st)| {
         let d = indicator_distance(c, st);
         c.place(d, st.side * st.edge * c.layout_sign(d), 0.)
@@ -216,6 +216,11 @@ fn trains_of_one_platform_share_a_stop_sign() {
             let (plan, tracks) = departure(&db, key, start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             for st in c.stations.iter().filter(|st| !st.absent) {
+                // The head of the train from where the distances of the line have it.
+                let off = c.shift(st.d, c.half_train) - st.d - c.half_train;
+                if js::abs(off) > 0.3 {
+                    println!("{key} {dir:+} {} {}: head {off:+.2} m along,", st.stop.code, st.stop.name);
+                }
                 let place = |c: &Course, st: &Platform| {
                     let d = indicator_distance(c, st);
                     let f = c.frame(d);
@@ -245,4 +250,79 @@ fn trains_of_one_platform_share_a_stop_sign() {
     }
     println!("{pairs} pairs");
     assert!(wrong.is_empty(), "{} of {pairs}: {wrong:#?}", wrong.len());
+}
+
+/// The stop indicator lights up for the train that has just stopped, at every
+/// station of every line in both directions. Stations with a passing siding
+/// are not looked at.
+#[test]
+fn every_stop_indicator_lights_up() {
+    use crate::material::Surfaces;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    // A part of the lines, `K5,Kh`, when only those are of interest.
+    let only = std::env::var("LINES").ok();
+    let wanted = |code: &str| only.as_ref().is_none_or(|list| list.split(',').any(|c| c == code));
+    let trips: Vec<_> = net.iter().filter(|l| wanted(&l.code)).flat_map(|l| [(l.clone(), 1.), (l.clone(), -1.)]).collect();
+    let (next, seen, dark) = (AtomicUsize::new(0), AtomicUsize::new(0), Mutex::new(vec![]));
+    // How far each lit panel lies before its case, in the 32 bits the renderer gets.
+    let gaps = Mutex::new(vec![]);
+    let work = || {
+        while let Some((line, dir)) = trips.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let (key, dir) = (&*line.code, *dir);
+            let start = if dir > 0. || key == "K2" { 0 } else { line.stops.len() - 1 };
+            let (plan, tracks) = departure(&db, key, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for st in c.stations.iter().filter(|st| !st.absent && st.siding.is_none()) {
+                let kit = Arc::new(Surfaces::open());
+                let mut s = super::station::Station::new(&c, &kit, st, &net);
+                let Some(key_of) = s.labels.indicator else { continue };
+                seen.fetch_add(1, Ordering::Relaxed);
+                let hung = s.model.draws.iter().filter(|d| d.material == key_of).count();
+                if hung == 0 || !s.labels.update_guide(st.d, 0., 0.) {
+                    dark.lock().unwrap().push(format!("{key} {dir:+} {} {}: {hung} panels", st.stop.code, st.stop.name));
+                }
+                let of = |shape: &Arc<crate::geom::Geometry>, m| {
+                    let shape = shape.clone();
+                    let same = move |d: &&crate::model::Draw| {
+                        d.material == m && matches!(&d.shape, crate::model::Shape::Standard(g) if Arc::ptr_eq(g, &shape))
+                    };
+                    s.model.draws.iter().filter(same).flat_map(|d| &d.instances)
+                };
+                let size = |v: [f32; 3]| v.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>().sqrt();
+                for p in of(&crate::scene::geometry::UNITS.plane, key_of) {
+                    let gap = of(&crate::scene::geometry::UNITS.unit_box, crate::material::Mat::RUBBER)
+                        .filter(|b| (size(b.columns[0]) - 0.582).abs() < 0.001 && (size(b.columns[2]) - 0.102).abs() < 0.001)
+                        .map(|b| {
+                            let by: [f64; 3] = std::array::from_fn(|i| f64::from(p.columns[3][i]) - f64::from(b.columns[3][i]));
+                            let out = (0..3).map(|i| by[i] * f64::from(b.columns[2][i]) / 0.102).sum::<f64>() - 0.051;
+                            (size(by.map(|v| v as f32)), out * 1000.)
+                        })
+                        .min_by(|a, b| a.0.total_cmp(&b.0))
+                        .map_or(f64::NAN, |o| o.1);
+                    gaps.lock().unwrap().push((gap, format!("{key} {dir:+} {} {}", st.stop.code, st.stop.name)));
+                }
+            }
+        }
+    };
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(work);
+        }
+    });
+    let mut gaps = gaps.into_inner().unwrap();
+    gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (i, (gap, name)) in gaps.iter().enumerate() {
+        if i < 40 || !(*gap >= 1.) || ["경기광주", "초월", "김포공항"].iter().any(|n| name.ends_with(n)) {
+            println!("panel {gap:.2} mm before its case: {name}");
+        }
+    }
+    let mut dark = dark.into_inner().unwrap();
+    dark.sort();
+    println!("{} indicators, {} dark: {dark:#?}", seen.load(Ordering::Relaxed), dark.len());
+    assert!(seen.load(Ordering::Relaxed) > 0);
+    assert!(dark.is_empty());
 }

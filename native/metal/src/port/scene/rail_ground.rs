@@ -15,6 +15,7 @@ use super::turnout::platform_access;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
 use crate::course::{Course, Platform};
 use crate::js;
+use super::way::gap_at;
 use crate::seoul::map::l1::open_roads;
 use crate::lines::smoothstep;
 use crate::material::{Mat, Material, mat};
@@ -501,7 +502,10 @@ static BANK: LazyLock<Material> = LazyLock::new(|| {
 });
 pub fn bank_surface(b: &Batch) -> Mat {
     if !b.kit.has(RAIL_BANK) {
-        b.kit.set("rail-bank", BANK.clone());
+        b.kit.set("rail-bank", super::season::grass(BANK.clone()));
+        if !crate::material::WEB_LOOK {
+            b.kit.edit(RAIL_BANK, true, |m| *m = super::season::grass(m.clone()));
+        }
     }
     RAIL_BANK
 }
@@ -535,6 +539,23 @@ fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>
                 f = js::min(f, js::max(0.02, (room - 2.6) / reach));
             }
         }
+        // The course's own road that dives under the bank (Byeongjeom) is not among those. The
+        // slope stops at the outside of its walls and starts again once the bore is under the bed.
+        let up = c.beside(d);
+        if c.line.shared && (-9.5..top).contains(&up) && crate::seoul::map::dives(c, d) {
+            const WALL: f64 = 3.1;
+            const AGAIN: f64 = 2.;
+            let room = (gap_at(c, d) - axis(d)) * side;
+            if room < -WALL {
+                f = js::min(f, js::max(0.02, smoothstep(0., AGAIN, -WALL - room)));
+            } else if let Some(i) = profile.windows(2).position(|p| p[1][1] <= up) {
+                let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
+                let reach = if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x };
+                if reach > 0. {
+                    f = js::min(f, js::max(0.02, (room - WALL) / reach));
+                }
+            }
+        }
         f
     }
 }
@@ -559,6 +580,9 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     // let the grassy slope spread out again as the path turns away.
     let wall = st.filter(|st| st.stop.code == "K113" && (mid - st.d) * c.dir > 0. && (mid - st.d) * c.dir < 440.);
     if wall.is_none() && verge(b, a, z, side, outer, false) {
+        return true;
+    }
+    if super::stations::jungang_rooms::bank_beside_hall(c, wall, [a, z], &|u, v| suburban_bank(b, u, v, side, outer)) {
         return true;
     }
     let squeeze = wall.map(|st| {

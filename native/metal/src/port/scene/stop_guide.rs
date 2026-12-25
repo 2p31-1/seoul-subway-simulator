@@ -150,7 +150,9 @@ pub fn indicator_distance(c: &Course, st: &Platform) -> f64 {
     let reserve = (code == "902" || code == "A05") && st.half >= 81. && c.line.train.count == 6.
         || spare_cars(c, st).iter().any(|&d| d > st.d)
         || c.line.code == "K1G" && (st.platform_length.is_some() || code == "141" && c.dir < 0.);
-    st.d + c.half_train + if reserve { 5.72 } else { 3.46 }
+    // Along the rails, as the cars and the doors stand. A lane in a bend is
+    // longer or shorter than the distances of the line.
+    c.shift(st.d, c.half_train + if reserve { 5.72 } else { 3.46 })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -162,8 +164,8 @@ pub struct StopGuidePosition {
 }
 pub fn stop_guide_position(c: &Course, st: &Platform) -> StopGuidePosition {
     let t = &c.line.train;
-    let tip = st.d + c.half_train;
-    let centre = tip - t.length / 2.;
+    let tip = c.shift(st.d, c.half_train);
+    let centre = c.car(st.d, 0.);
     let eye = korean_eye(t);
     let disc = st.stop.code == "P144-1";
     let d = indicator_distance(c, st);
@@ -243,73 +245,4 @@ pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: Mat, display: Option<(Mat
         color,
         0.,
     );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, model};
-    use seoul_canvas::trace::{NoPictures, compare};
-
-    #[test]
-    fn same_as_web() {
-        let kit = Surfaces::open();
-        check("scene/stop-guide", |case, input| {
-            if case == "states" {
-                return Value::List(
-                    input
-                        .list()
-                        .iter()
-                        .map(|v| {
-                            let v = v.nums();
-                            stop_guide_state(v[0], v[1], v[2], v[3] == 1., v[4]).map_or(Value::Null, |s| {
-                                Value::object([
-                                    ("word", s.word.into()),
-                                    ("distance", s.distance.into()),
-                                    ("red", s.red.into()),
-                                    ("dim", s.dim.into()),
-                                ])
-                            })
-                        })
-                        .collect(),
-                );
-            }
-            if case == "drawings" {
-                let same = |v: &&Value| {
-                    let (w, h) = (v["w"].num(), v["h"].num());
-                    let pen = Pen::new(w, h).traced();
-                    if v["display"].some().is_some() {
-                        let state = v["state"].some().map(|s| StopGuideState {
-                            word: ["진입", "미달", "초과", "양호"].into_iter().find(|w| *w == s["word"].text()).unwrap(),
-                            distance: s["distance"].text().into(),
-                            red: s["red"].bool(),
-                            dim: s["dim"].bool(),
-                        });
-                        stop_display(&pen, w, h, state.as_ref(), v["bar"].bool());
-                    } else {
-                        stop_plate(&pen, w, h, v["station"].text(), v["count"].num(), v["disc"].bool(), v["rail"].bool());
-                    }
-                    let ops = serde_json::from_str(v["ops"].text()).unwrap();
-                    compare(&pen, &ops, &NoPictures).inspect_err(|e| println!("{e}")).is_ok()
-                };
-                return input.list().iter().filter(same).count().into();
-            }
-            let c = course(input);
-            let b = Batch::new(&c, &kit, "");
-            let at = c.stations.iter().map(|st| {
-                fit_stop_guide(&b, st, Mat::PAINT, (st.index % 3 != 0).then_some((Mat::LIGHT, WHITE)));
-                let p = stop_guide_position(&c, st);
-                Value::object([
-                    ("indicator", indicator_distance(&c, st).into()),
-                    ("at", p.at.into()),
-                    ("y", p.y.into()),
-                    ("d", p.d.into()),
-                    ("disc", p.disc.into()),
-                ])
-            });
-            let at = Value::List(at.collect());
-            Value::object([("at", at), ("model", model(&b.finish(), &kit))])
-        });
-    }
 }

@@ -7,6 +7,7 @@ use super::stations::express_plaques::{express_plaque, island_plate, post_strip}
 use super::stations::metro_pillar::metro_pillar;
 use super::stations::line2_signs::elevated_plaque;
 use super::stations::line_plaques::{line_plaque, standing_board};
+use super::stations::{suin_sheets, uncheon_board};
 use super::sign_readings::{reading, readings};
 use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, Outline, Pen};
 use crate::course::Platform;
@@ -1386,6 +1387,8 @@ fn broad_band(route: &str, code: &str) -> Option<Option<u32>> {
         "226" | "227" | "242" => Some(None),
         "206" => Some(Some(0xcf8a58)),
         "223" => Some(Some(0xdf6b3f)),
+        // A yellow band over the green one (1207, 2084, 2723).
+        "220" => Some(Some(0xe3b02c)),
         "236" => Some(Some(0x6f4fa0)),
         _ => None,
     }
@@ -1461,6 +1464,12 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
     Some(Panel { bands, enamel: true, ..Panel::new(4.16, 0.52, 2048., 256., paint) })
 }
 pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
+    if st.stop.code == "K336" {
+        return Some(uncheon_board::panel(&st.stop));
+    }
+    if suin_sheets::has_sheets(&line.code, &st.stop.code) {
+        return Some(suin_sheets::panel(&st.stop));
+    }
     if st.outside && matches!(&*line.code, "K4" | "Kc" | "Kf") && st.stop.code != "K114" {
         return line_plaque(line, st);
     }
@@ -1545,7 +1554,7 @@ pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
     if line.code == "K2" && ["208", "216", "221"].contains(&&*st.stop.code) {
         return Some(green_plaque(&st.stop));
     }
-    if line.code == "K2" && ["203", "217", "220"].contains(&&*st.stop.code) {
+    if line.code == "K2" && (["203", "217"].contains(&&*st.stop.code) || WEB_LOOK && st.stop.code == "220") {
         return Some(line_board(&st.stop, st.stop.code == "220", false));
     }
     if line.code == "Kn" {
