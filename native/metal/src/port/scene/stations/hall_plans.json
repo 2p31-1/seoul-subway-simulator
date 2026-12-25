@@ -74,7 +74,7 @@
   {"route": "K1", "ids": ["P163"], "photos": [31577], "lanes": 6},
   {"route": "K1", "ids": ["P167"], "photos": [31560], "lanes": 6},
   {"route": "K1", "ids": ["P169"], "photos": [19409], "lanes": 12},
-  {"route": "K1", "ids": ["P171"], "photos": [31553], "lanes": 4},
+  {"route": "K1", "ids": ["P171"], "photos": [31553, 29638], "near": ["pane"], "lanes": 4},
   {"route": "K1", "ids": ["P172"], "photos": [31546], "lanes": 5},
   {"route": "K2", "ids": ["201"], "photos": [24544], "lanes": 6},
   {"route": "K2", "ids": ["202"], "photos": [29695], "near": ["totem"]},

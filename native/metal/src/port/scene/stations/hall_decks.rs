@@ -2,7 +2,8 @@
 //! columns at Oryu-dong and Gaebong, pressed panels in two colours at Baegun,
 //! long bands round a disc of light at Bugae, coloured frames at Uiwang, fields
 //! of rings at Geumjeong, coloured panels among white ones at Osan and Seojeong-ri,
-//! brown boards at Cheongsan and hanging discs at Sungkyunkwan University.
+//! brown boards at Cheongsan, hanging discs at Sungkyunkwan University, slats
+//! between lines of light at Tangjeong and a lit frame at Jeongok.
 //! Read from photographs. Rises, pitches and the places of the bands are estimates.
 use super::nine_ceiling::Room;
 use crate::geom::Color;
@@ -100,6 +101,10 @@ pub enum Deck {
     Boards,
     /// Sungkyunkwan University: 29870.
     Discs,
+    /// Tangjeong: 31543, 29634.
+    Slats,
+    /// Jeongok: 29404, 31245.
+    Cove,
 }
 /// Side of a panel, plain or pressed.
 pub const PANEL: f64 = 0.6;
@@ -114,6 +119,8 @@ pub fn deck(line: &str, id: &str) -> Option<Deck> {
         "P163" => Some(Deck::Clay),
         "100-1" => Some(Deck::Boards),
         "P153" => Some(Deck::Discs),
+        "P173" => Some(Deck::Slats),
+        "100-2" => Some(Deck::Cove),
         _ => None,
     }
 }
@@ -122,10 +129,10 @@ const DISC: [f64; 2] = [1.5, 5.];
 fn disc(&Room { left, right, z, gate, .. }: &Room) -> [f64; 2] {
     [js::min(gate + DISC[1], z - 3.), (left + right) / 2.]
 }
-/// The ordinary lamps keep clear of the disc.
+/// The ordinary lamps keep clear of the disc, and leave the slats alone.
 pub fn dark(deck: Deck, room: &Room) -> impl Fn(f64, f64) -> bool + use<> {
     let [d0, x0] = disc(room);
-    move |d, x| deck == Deck::Bands && js::hypot(&[d - d0, x - x0]) < DISC[0] + 0.6
+    move |d, x| deck == Deck::Slats || deck == Deck::Bands && js::hypot(&[d - d0, x - x0]) < DISC[0] + 0.6
 }
 type Lay<'a> = &'a dyn Fn([f64; 2], [f64; 2], u32, bool);
 /// Rows of panels along the hall. `kind` tells the colour of the panel at a
@@ -175,7 +182,8 @@ pub fn fields(kind: Deck, room: &Room, lay: Lay) {
         }
         Deck::Clay => cells(room, lay, &|i, j| (if i % 8. < 2. && (j + js::floor(i / 8.) * 4.) % 8. < 2. { 0xb56a48 } else { 0xdad6cb }, true)),
         Deck::Boards => cells(room, lay, &|i, _| (if i % 14. < 11. { 0x83502f } else { 0xe2e2de }, false)),
-        Deck::Discs => lay([a, z], [left, right], 0xeeeeea, false),
+        Deck::Discs | Deck::Cove => lay([a, z], [left, right], 0xeeeeea, false),
+        Deck::Slats => lay([a, z], [left, right], 0x141516, false),
         Deck::Bands => lay([a, z], [left, right], 0x93bcb7, false),
         Deck::Frames => {
             const WHITE: u32 = 0xd9dad6;
@@ -211,7 +219,36 @@ pub fn below(b: &Batch, kind: Deck, room: &Room) {
     match kind {
         Deck::Bands => bands(b, room),
         Deck::Discs => discs(b, room),
+        Deck::Slats => slats(b, room),
+        Deck::Cove => cove(b, room),
         _ => {}
+    }
+}
+/// Pale slats along the hall over a dark void. Every twelfth is a line of light.
+fn slats(b: &Batch, &Room { left, right, a, z, top, .. }: &Room) {
+    const STEP: f64 = 0.16;
+    let n = js::floor((right - left) / STEP);
+    for i in js::range(0., n) {
+        let x = left + (i + 0.5) * (right - left) / n;
+        let (key, w, color) = if i % 12. == 6. { (Mat::LAMP, 0.045, 0xf4f6ff) } else { (Mat::PAINT, 0.03, 0xdcdad4) };
+        b.sweep(key, a + 0.05, z - 0.05, &[P(x - w, top - 0.03), P(x - w, top - 0.1), P(x + w, top - 0.1), P(x + w, top - 0.03)], color, 1., 3.2);
+    }
+}
+/// A shallow frame well inside the walls that shines on the ceiling round it.
+fn cove(b: &Batch, &Room { left, right, a, z, top, .. }: &Room) {
+    const IN: f64 = 2.;
+    let ([u, v], [l, r]) = ([a + IN, z - IN], [left + IN, right - IN]);
+    if v - u < 3. || r - l < 3. {
+        return;
+    }
+    for (key, out, low, high, color) in [(Mat::PAINT, 0., 0.13, 0.1, 0xecece8), (Mat::LAMP, 0.02, 0.09, 0.05, 0xf4f6ff)] {
+        let (wide, deep, h) = (0.3 - out * 2., low - high, top - (low + high) / 2.);
+        for d in [u, v] {
+            b.box_(key, d, (l + r) / 2., h, r - l + wide, deep, wide, color);
+        }
+        for x in [l, r] {
+            b.sweep(key, u + wide / 2., v - wide / 2., &[P(x - wide / 2., h + deep / 2.), P(x - wide / 2., h - deep / 2.), P(x + wide / 2., h - deep / 2.), P(x + wide / 2., h + deep / 2.)], color, 1., 3.2);
+        }
     }
 }
 /// White discs of two sizes on short rods, clear of the boards at the gates.
@@ -269,7 +306,7 @@ mod tests {
     /// No hole and no field twice, whatever the size of the hall.
     #[test]
     fn fields_cover_the_ceiling_once() {
-        for kind in [Deck::Pressed, Deck::Bands, Deck::Frames, Deck::Rings, Deck::Motley, Deck::Clay, Deck::Boards, Deck::Discs] {
+        for kind in [Deck::Pressed, Deck::Bands, Deck::Frames, Deck::Rings, Deck::Motley, Deck::Clay, Deck::Boards, Deck::Discs, Deck::Slats, Deck::Cove] {
             for [w, long] in [[14.2, 31.3], [23.9, 47.], [9., 8.2]] {
                 let room = Room { left: -3., right: w - 3., a: 100., z: 100. + long, gate: 112., y: 0., top: 3., lane: 2. };
                 let area = std::cell::Cell::new(0.);
