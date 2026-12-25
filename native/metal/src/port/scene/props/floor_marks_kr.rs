@@ -214,12 +214,25 @@ fn numbered(route: &str, code: &str, dir: f64, platform: Option<&str>) -> bool {
 fn numbered_for(c: &Course, st: &Platform) -> bool {
     numbered(&c.line.code, &st.stop.code, c.dir, st.platform.as_deref())
 }
-/// Middle of the number and of the seats from the edge, then of the seats from
-/// the axis of the door, on the triangles of `doorway_marks`.
-fn places(train: &TrainSpec, padded: bool) -> [f64; 3] {
-    let (near, far, more) = if padded { (0.45, 0.754, 0.2) } else { (0.488, 0.792, 0.) };
-    let width = js::max(1.96, train.door_width + 0.44);
-    [near + DEEP / 2., far - DEEP / 2., width / 2. + more - 0.14]
+/// The strip along a platform that holds the triangles: its sides from the
+/// edge, and the outer triangles from the axis of the door.
+#[derive(Clone, Copy)]
+pub(crate) struct Strip {
+    near: f64,
+    far: f64,
+    beside: f64,
+}
+impl Strip {
+    /// The studs of `doorway_marks`. `padded` as in `Core`.
+    pub(crate) fn surface(padded: bool, beside: f64) -> Self {
+        let (near, far) = if padded { (0.45, 0.754) } else { (0.488, 0.792) };
+        Self { near, far, beside }
+    }
+    /// Middle of the number and of the seats from the edge, then of the seats
+    /// from the axis of the door.
+    fn places(self) -> [f64; 3] {
+        [self.near + DEEP / 2., self.far - DEEP / 2., self.beside]
+    }
 }
 
 /// Where `p` lies in the layout of `c`: the distance, looked for from `near`,
@@ -327,13 +340,13 @@ fn lay(b: &Batch, marks: &[(Mark, Vector3, f64)]) {
 
 /// `heads` are the trains that stop here with their own courses, the one at
 /// the player's platform first. `home` is the train of the model, whose doors
-/// have the triangles. `padded` as in `Core`. A door that another train has
-/// marked is left alone, whichever of them the player drives. Car 1 leads both
+/// have the triangles, on `strip`. A door that another train has marked is left
+/// alone, whichever of them the player drives. Car 1 leads both
 /// ways: some 50 photographs show the seat of a door and, above the same door,
 /// the arrow to the next station (Lines 1 and 4, Gyeongui-Jungang, Gyeongchun
 /// and Suin-Bundang both ways). On the Seohae Line that is seen towards Wonsi
 /// only, the other way is est.
-pub(crate) fn fit(heads: &[(&Batch, &Platform)], home: &TrainSpec, padded: bool) {
+pub(crate) fn fit(heads: &[(&Batch, &Platform)], home: &TrainSpec, strip: Strip) {
     let Some(&(first, stop)) = heads.first() else { return };
     let stand = on_map(&first.course, stop).filter(|_| !first.part);
     let (model, stop): (&Course, &Platform) = stand.as_ref().map_or((&*first.course, stop), |s| (&*s.home.course, &s.st));
@@ -356,7 +369,7 @@ pub(crate) fn fit(heads: &[(&Batch, &Platform)], home: &TrainSpec, padded: bool)
         }
         let Some(row) = Doorways::of(model, stop, c, st) else { continue };
         let floor = train.floor - 0.026;
-        let [number, seat, beside] = places(train, padded);
+        let [number, seat, beside] = strip.places();
         let numbers = !numbered_for(c, st);
         let mut mine = vec![];
         for (k, cars) in row.at.chunks(GROUP).enumerate() {
@@ -414,11 +427,11 @@ mod tests {
     /// The faces stay on the row of studs and clear of each other.
     #[test]
     fn faces_keep_inside_the_triangles() {
-        let train = get_train_spec("K1", None);
-        for (padded, near, far) in [(false, 0.488, 0.792), (true, 0.45, 0.754)] {
-            let [number, seat, beside] = places(&train, padded);
+        for (padded, out) in [(false, 0.6), (true, 0.6), (false, 0.75)] {
+            let strip = Strip::surface(padded, out);
+            let [number, seat, beside] = strip.places();
             for x in [number, seat] {
-                assert!(x - DEEP / 2. > near - 1e-9 && x + DEEP / 2. < far + 1e-9);
+                assert!(x - DEEP / 2. > strip.near - 1e-9 && x + DEEP / 2. < strip.far + 1e-9);
             }
             assert!(beside > SPAN);
         }

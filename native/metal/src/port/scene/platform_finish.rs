@@ -1,11 +1,12 @@
 //! src/scene/platform-finish.ts
 use super::geometry::{Batch, HALF, P, Random, random};
-use super::korean_signs::station_font;
+use super::korean_signs::{is_korail, station_font};
 use super::stations::door_heads::{door_head, door_panes};
 use super::stations::line2_finish::Tile;
 use crate::canvas::{Align, Baseline, Cap, Font, Gradient, Join, Pen, canvas_map, css, hex, rgba};
 use crate::geom::{self, BoxGeometry, Color, CylinderGeometry, Geometry, color, v2};
 use crate::js;
+use crate::lines::Line;
 use crate::material::{Blending, Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::texture::Texture;
 use serde::Deserialize;
@@ -1813,6 +1814,24 @@ pub fn lintel(route: &str, id: &str) -> Option<Lintel> {
     door_finish(route, id).map(|door| if door.head == SLATE.head { Lintel::Grey } else { Lintel::Pale })
 }
 
+/// Half the row of slabs before a door of `outer_triangles`: five slabs of 0.3 m
+/// where a photograph shows five, else six.
+pub fn slab_row(line: &Line, id: &str) -> f64 {
+    let five = matches!(id, "156" | "158" | "159" | "160" | "P155" | "P157" | "P158" | "P159" | "P160" | "P161" | "P162" | "P163" | "P164");
+    if line.code.starts_with("K1") && five { 0.75 } else { 0.9 }
+}
+/// Middle of the outer triangles from the axis of the door, on the surface
+/// platforms of Korail. Read off the slabs of 0.3 m: two of them at 60 stations,
+/// two and a half at Soyosan, Cheongsan, Dongducheon, Sinimun, Tangjeong and
+/// Sangnoksu. Those not measured follow the 60, est. Line 3 is left as it was,
+/// without a photograph.
+pub fn outer_triangles(line: &Line, id: &str) -> Option<f64> {
+    if line.code.starts_with("K3") || !is_korail(line, id, true) {
+        return None;
+    }
+    let wide = line.code.starts_with("K1") && matches!(id, "100" | "100-1" | "101" | "121" | "P173") || line.code == "K4" && id == "448";
+    Some(if wide { 0.75 } else { 0.6 })
+}
 /// Second-phase platforms lay red studs across each doorway. Dark arrows at
 /// both ends point to the train and one in the middle points out of it.
 /// Information screens hang over the doors, turned along the platform.
@@ -1820,8 +1839,9 @@ pub fn lintel(route: &str, id: &str) -> Option<Lintel> {
 /// most Korail platforms rebuilt with screen doors, in a single row.
 /// Sources in docs/seoul-underground-platforms.md. Sizes are read off the
 /// doors. `tone` tints the pads and, with `patch`, a row of slabs behind them.
+/// `outer` holds `outer_triangles` and `slab_row`.
 #[allow(clippy::too_many_arguments)]
-pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool, tone: Color, patch: bool, studs: Option<u32>) {
+pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool, tone: Color, patch: bool, studs: Option<u32>, outer: Option<[f64; 2]>) {
     let pads = matches!(doors, Doors::Pads | Doors::Single);
     let ui = b.course.line.code == "Kl";
     let near = edge + s * if pads { 0.45 } else { 0.488 };
@@ -1831,7 +1851,10 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
             Doors::Studs | Doors::Line | Doors::Arrows => 0.792,
         };
     let h = f + 0.018;
-    let half = width / 2. + if pads { 0.2 } else { 0. };
+    let [beside, half] = outer.unwrap_or_else(|| {
+        let half = width / 2. + if pads { 0.2 } else { 0. };
+        [half - 0.14, half]
+    });
     let (key, color, tile) = if pads { (Mat::BUMPS, tone, 0.3) } else { (mat("door-studs"), geom::color(studs.unwrap_or(0xb9626b)), 0.304) };
     // Broad end on one edge of the studs, point towards the other.
     let arrow = |at: f64, base: f64, tip: f64, span: f64, color: u32| {
@@ -1854,7 +1877,7 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
             continue;
         }
         for o in [-1., 1.] {
-            arrow(d + o * (half - 0.14), far, far - s * 0.21, 0.13, 0x3a383b);
+            arrow(d + o * beside, far, far - s * 0.21, 0.13, 0x3a383b);
         }
         arrow(d, near, near + s * 0.21, 0.13, 0x3a383b);
         let Some(next) = positions.get(i + 1).filter(|_| !pads && screens && i % 4 == 1) else { continue };
@@ -1948,6 +1971,74 @@ mod tests {
     use crate::model::{Draw, Model};
     use crate::oracle::{Value, check, model};
 
+    /// Only the lines of Korail move their triangles. Line 3 and Gwanggyo stay.
+    #[test]
+    fn outer_triangles_by_station() {
+        use crate::seoul::network::{Database, seoul_network};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let lines = seoul_network(&db);
+        for (route, id, at) in [
+            ("Kd", "K250", Some(0.6)),
+            ("Kd", "K251", Some(0.6)),
+            ("K4", "449", Some(0.6)),
+            ("K4", "452", Some(0.6)),
+            ("Kd", "K254", Some(0.6)),
+            ("K4", "453", Some(0.6)),
+            ("Kd", "K255", Some(0.6)),
+            ("K4", "456", Some(0.6)),
+            ("Kd", "K258", Some(0.6)),
+            ("Kh", "K417", Some(0.6)),
+            ("K1S", "P150", Some(0.6)),
+            ("K1", "100-3", Some(0.6)),
+            ("K1", "100-1", Some(0.75)),
+            ("K1", "100", Some(0.75)),
+            ("K1S", "100", Some(0.75)),
+            ("K1", "101", Some(0.75)),
+            ("K1", "121", Some(0.75)),
+            ("K1S", "P173", Some(0.75)),
+            ("K4", "448", Some(0.75)),
+            ("K4", "447", Some(0.6)),
+            ("Kg", "D19", None),
+            ("K3", "318", None),
+            ("K4", "411", None),
+        ] {
+            let line = lines.iter().find(|l| l.code == route).unwrap();
+            assert!(line.stops.iter().any(|s| s.code == id), "{route} {id}");
+            assert_eq!(outer_triangles(line, id), at, "{route} {id}");
+        }
+    }
+    /// The triangles are 0.26 wide and stay on their row.
+    #[test]
+    fn slab_rows_by_station() {
+        use crate::seoul::network::{Database, seoul_network};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let lines = seoul_network(&db);
+        for (route, id, half) in [
+            ("K1", "156", 0.75),
+            ("K1", "160", 0.75),
+            ("K1S", "P155", 0.75),
+            ("K1S", "P159", 0.75),
+            ("K1S", "P164", 0.75),
+            ("K1", "152", 0.9),
+            ("K1", "121", 0.9),
+            ("K1S", "P156", 0.9),
+            ("K1S", "P165", 0.9),
+            ("K1S", "P173", 0.9),
+            ("K4", "448", 0.9),
+            ("Kd", "K267", 0.9),
+        ] {
+            let line = lines.iter().find(|l| l.code == route).unwrap();
+            assert!(line.stops.iter().any(|s| s.code == id), "{route} {id}");
+            assert_eq!(slab_row(line, id), half, "{route} {id}");
+        }
+        for line in &lines {
+            for stop in &line.stops {
+                if let Some(at) = outer_triangles(line, &stop.code) {
+                    assert!(at + 0.13 < slab_row(line, &stop.code), "{} {}", line.code, stop.code);
+                }
+            }
+        }
+    }
     #[test]
     fn same_as_web() {
         let number = |v: u32| Value::from(v as f64);

@@ -27,7 +27,7 @@ use super::stations::sinnae::wheelchair_mark;
 use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
-use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, red_doorways, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
+use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, outer_triangles, red_doorways, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
 use super::stations;
 use super::nine_signs::SignKey;
 use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
@@ -548,13 +548,14 @@ impl Station {
         let own = matches!(stop, "139" | "142" | "161" | "K338" | "P144-1") || orange_pads(code, stop);
         // As in `stop_guide`: some platforms with aprons of their own are drawn twice.
         let through = core.custom_aprons.is_some() && (part || c.track.han.as_ref().is_some_and(|h| h.road == "main"));
-        if core.outdoor && studs && !own && !back && !through {
+        if let Some(beside) = core.outer().filter(|_| studs && !own && !back && !through) {
             // The expresses have no head where only their doors are numbered.
             let fast = if part { vec![] } else { expresses(rider, stop_at) };
             let fast: Vec<_> = fast.into_iter().map(|(c, st)| (Batch::new(&c, kit, "Express marks"), st)).collect();
             let others = core.others.iter().map(|h| (&h.batch, &h.st)).chain(fast.iter().map(|(b, st)| (b, st)));
             let heads: Vec<_> = std::iter::once((at_head, stop_front)).chain(others).collect();
-            super::props::floor_marks_kr::fit(&heads, &c.line.train, core.padded);
+            let strip = super::props::floor_marks_kr::Strip::surface(core.padded, beside);
+            super::props::floor_marks_kr::fit(&heads, &c.line.train, strip);
             for (batch, _) in fast {
                 core.batch.append(batch.finish());
             }
@@ -2172,6 +2173,14 @@ impl Core {
             }
         }
     }
+    /// The place of the outer triangles at the doors, where it was measured.
+    fn outer(&self) -> Option<f64> {
+        outer_triangles(&self.c.line, &self.st.stop.code).filter(|_| self.outdoor)
+    }
+    /// As `outer`, with half the row of slabs.
+    fn slabs(&self) -> Option<[f64; 2]> {
+        self.outer().map(|at| [at, platform_finish::slab_row(&self.c.line, &self.st.stop.code)])
+    }
     /// The gap fillers at every platform, and the course of the player's train.
     fn gap_steps(&self) -> &Arc<Course> {
         let (st, f) = (&self.st, self.floor);
@@ -2245,7 +2254,7 @@ impl Core {
                 Doors::Studs
             };
             let patch = self.finish.is_some_and(|p| p.patch);
-            doorway_marks(b, &positions, edge, s, f, width, self.y, marks, true, color(TACTILE_TINT), patch, None);
+            doorway_marks(b, &positions, edge, s, f, width, self.y, marks, true, color(TACTILE_TINT), patch, None, self.slabs());
         }
     }
     fn platform_doors(&self) {
@@ -2350,7 +2359,7 @@ impl Core {
             // screens, and a pad behind the row of studs at each one (2102).
             if self.c.line.code.starts_with("Kc") && st.stop.code == "K338" {
                 door_rails(b, positions, edge_x + s * 0.32, f, width, self.a, self.z);
-                doorway_marks(b, positions, edge_x, s, f, width, self.y, Doors::Line, false, color(TACTILE_TINT), true, None);
+                doorway_marks(b, positions, edge_x, s, f, width, self.y, Doors::Line, false, color(TACTILE_TINT), true, None, self.slabs());
                 return;
             }
             self.screened.borrow_mut().push(edge_x);
@@ -2367,7 +2376,7 @@ impl Core {
             let x = edge_x + s * 0.17;
             if self.turning(edge_x) {
                 shut_screens(b, self.a, self.z, positions, edge_x, s, f, width);
-                doorway_marks(b, positions, edge_x, s, f, width, self.y, Doors::Studs, true, color(TACTILE_TINT), false, None);
+                doorway_marks(b, positions, edge_x, s, f, width, self.y, Doors::Studs, true, color(TACTILE_TINT), false, None, None);
                 return;
             }
             if korea {
@@ -2417,14 +2426,14 @@ impl Core {
                     // and Geumcheon-gu Office (#279), at Ganseok (#20491), Baegun and Pyeongtaek, not red.
                     let ochre = open && !yard && !orange && matches!(&*st.stop.code, "137" | "153" | "155" | "P144" | "P165");
                     let studs = ochre.then_some(0xdba951);
-                    doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, yard || orange || !open && !red, tone, patch, studs);
+                    doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, yard || orange || !open && !red, tone, patch, studs, self.slabs());
                     let hung = !yard && !orange && !open && !red && second_phase(&self.c.line.code, &st.stop.code);
                     if let Some(charts) = self.labels.charts.filter(|_| hung) {
                         hanging_displays(b, &charts, positions, edge_x, s, f, ceiling, st.d + 1.97);
                     }
                 } else if self.fitted.is_some() && matches!(&*self.c.line.code, "Ka" | "Kb") {
                     let doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(positions).copied().collect();
-                    doorway_marks(b, &doors, edge_x, s, f, width, self.y, Doors::Arrows, false, color(TACTILE_TINT), false, None);
+                    doorway_marks(b, &doors, edge_x, s, f, width, self.y, Doors::Arrows, false, color(TACTILE_TINT), false, None, None);
                 }
                 if self.c.line.code.starts_with("Kf") && st.stop.code == "P122" {
                     wheelchair_mark(b, positions[3], edge_x, s, f);
@@ -2704,7 +2713,7 @@ impl Core {
                         js::sort_by(&mut doors, |a, b| a - b);
                         let patch = self.finish.is_some_and(|p| p.patch);
                         for (x, s) in [(extra + edge, 1.), (gap - extra - edge, -1.)] {
-                            doorway_marks(b, &doors, x, s, f, width, self.y, marks, false, color(TACTILE_TINT), patch, None);
+                            doorway_marks(b, &doors, x, s, f, width, self.y, marks, false, color(TACTILE_TINT), patch, None, self.slabs());
                         }
                     }
                 } else if [true, false].iter().any(|&near| railed_loop(&self.c.line.code, st, self.c.dir, near)) {
