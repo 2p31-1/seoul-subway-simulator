@@ -189,8 +189,13 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
         b.box_(Mat::GRIME, d, x, h(d, x - main(d)) - 0.072, 0.013 + i * 0.0043, 0.14, 0.568, 0x745944);
         b.box_(Mat::STEEL, d, x, h(d, x - main(d)) - 0.008, 0.012 + i * 0.004, 0.016, 0.568, 0xababa6);
     }
-    let centre = main(crossing) + s * half;
-    b.box_(Mat::GRIME, crossing, centre, -0.154, 0.56, 0.037, 4.8, 0x4c3c32);
+    // A plate on every sleeper under both rails of the crossing, as wide as
+    // they lie apart there. One long plate would hide the ballast between.
+    for j in -3..=3 {
+        let d = crossing + j as f64 * 0.625;
+        let [own, other] = [main(d) + s * half, branch(d) - s * half];
+        b.box_(Mat::GRIME, d, (own + other) / 2., -0.154, 0.36 + (own - other).abs(), 0.037, 0.189, 0x4c3c32);
+    }
     for side in [-1., 1.] {
         let route = if side == -1. { main } else { branch };
         let shift = |d: f64| route(d) + side * s * (half - 0.125 - 0.087 * js::max(0., (d - crossing).abs() - 2.38));
