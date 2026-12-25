@@ -256,7 +256,7 @@ pub fn hood(b: &Batch, e: &Entrance, s: &Site) {
     }
     let pane = |u: f64, v: f64| point(u, top(v) - 0.05, v);
     let (l, r) = (u0 + 0.2, u1 - 0.2);
-    b.quad(TINTED, pane(l, v0 + 0.1), pane(l, v1 - 0.1), pane(r, v1 - 0.1), pane(r, v0 + 0.1), 0xd3dcda, 1.);
+    super::k7_survey::both(b, TINTED, [pane(l, v0 + 0.1), pane(l, v1 - 0.1), pane(r, v1 - 0.1), pane(r, v0 + 0.1)], 0xd3dcda);
     let under = |v: f64| top(v) - THICK + 0.01;
     for side in [-1., 1.] {
         // Wider at the top, along the street and into the mouth.

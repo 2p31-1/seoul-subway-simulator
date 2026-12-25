@@ -260,7 +260,7 @@ pub fn hood(b: &Batch, e: &Entrance, s: &Site) {
     }
     let pane = |u: f64, v: f64| point(u, TOP - 0.05, v);
     let (l, r) = (u0 + 0.1, u1 - 0.1);
-    b.quad(TINTED, pane(l, v0 + 0.1), pane(l, v1 - 0.1), pane(r, v1 - 0.1), pane(r, v0 + 0.1), 0xbfd2d8, 1.);
+    super::k7_survey::both(b, TINTED, [pane(l, v0 + 0.1), pane(l, v1 - 0.1), pane(r, v1 - 0.1), pane(r, v0 + 0.1)], 0xbfd2d8);
     let post = front + 0.32;
     for side in [-1., 1.] {
         let x = side * line;

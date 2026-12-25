@@ -139,15 +139,7 @@ fn blocks(b: &Batch, e: &Entrance, s: &Site) {
     let line = |i: f64| v0 + (back - v0) * i / beams;
     for j in js::range(0., m) {
         for i in js::range(0., beams) {
-            b.quad(
-                TINTED,
-                arc(j, line(i), 0.04),
-                arc(j, line(i + 1.), 0.04),
-                arc(j + 1., line(i + 1.), 0.04),
-                arc(j + 1., line(i), 0.04),
-                0xb9cbc8,
-                1.,
-            );
+            super::k7_survey::both(b, TINTED, [arc(j, line(i), 0.04), arc(j, line(i + 1.), 0.04), arc(j + 1., line(i + 1.), 0.04), arc(j + 1., line(i), 0.04)], 0xb9cbc8);
         }
         for i in js::range(0., beams + 1.) {
             b.rod(Mat::PAINT, arc(j, line(i), 0.), arc(j + 1., line(i), 0.), 0.03, BEAM, 0.);
@@ -199,7 +191,7 @@ fn vault(b: &Batch, e: &Entrance, s: &Site) {
         for k in js::range(0., bays) {
             let ring = [on(0., i, line(k)), on(0., i, line(k + 1.)), on(0., i + 1., line(k + 1.)), on(0., i + 1., line(k))];
             if clear {
-                b.quad(TINTED, ring[0], ring[1], ring[2], ring[3], PANE, 1.);
+                super::k7_survey::both(b, TINTED, [ring[0], ring[1], ring[2], ring[3]], PANE);
             } else {
                 both(b, Mat::PAINT, ring, 0x47524f);
             }
@@ -226,7 +218,7 @@ fn vault(b: &Batch, e: &Entrance, s: &Site) {
         point(q * reach, 0.5, end)
     };
     for i in js::range(0., PARTS) {
-        b.quad(TINTED, low(i), low(i + 1.), on(0., i + 1., end), on(0., i, end), PANE, 1.);
+        super::k7_survey::both(b, TINTED, [low(i), low(i + 1.), on(0., i + 1., end), on(0., i, end)], PANE);
         if i > 0. {
             b.rod(Mat::PAINT, low(i), on(0., i, end), 0.03, RIM, 0.);
         }

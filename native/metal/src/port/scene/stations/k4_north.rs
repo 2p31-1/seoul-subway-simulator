@@ -93,7 +93,7 @@ fn sheet(b: &Batch, e: &Entrance, s: &Site, look: Sheet) {
         block(Mat::PAINT, mid, h, from + pitch * f64::from(i), wide, thick - 0.06, bar, metal);
     }
     let (l, r, up) = (u0 + edge, u1 - edge, low + thick - 0.05);
-    b.quad(TINTED, point(l, up, from), point(l, up, to), point(r, up, to), point(r, up, from), 0xd3dcda, 1.);
+    super::k7_survey::both(b, TINTED, [point(l, up, from), point(l, up, to), point(r, up, to), point(r, up, from)], 0xd3dcda);
     for side in [-1., 1.] {
         for v in [front + 0.3, 0.1, back - 0.25] {
             block(Mat::PAINT, side * line, (1.03 + low) / 2., v, 0.17, low - 1.03, 0.17, post);
@@ -148,7 +148,7 @@ fn frame(b: &Batch, e: &Entrance, s: &Site) {
         panes(b, s, side * edge, from, back, &|_| roof, METAL);
         // Green in front of the clear panes.
         let u = side * (edge + 0.04);
-        b.quad(TINTED, point(u, 1.05, from), point(u, 1.05, back), point(u, roof, back), point(u, roof, from), 0x8fbdb2, 1.);
+        super::k7_survey::both(b, TINTED, [point(u, 1.05, from), point(u, 1.05, back), point(u, roof, back), point(u, roof, from)], 0x8fbdb2);
     }
     board(b, e, s, [top - 0.55, front + deep + 0.1], e.width - 0.75);
 }

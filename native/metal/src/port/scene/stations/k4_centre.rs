@@ -56,7 +56,7 @@ fn curl(b: &Batch, e: &Entrance, s: &Site) {
     let h = |t: f64| 1.3 + 1.7 * js::cos(js::pow(t, 1.3) * PI / 2.);
     let at = |u: f64, i: f64, up: f64| point(u, h(i / n) + up, tip + (end - tip) * i / n);
     for i in js::range(0., n) {
-        b.quad(TINTED, at(-edge, i, 0.05), at(-edge, i + 1., 0.05), at(edge, i + 1., 0.05), at(edge, i, 0.05), 0xd3dcda, 1.);
+        super::k7_survey::both(b, TINTED, [at(-edge, i, 0.05), at(-edge, i + 1., 0.05), at(edge, i + 1., 0.05), at(edge, i, 0.05)], 0xd3dcda);
         for u in [-edge, 0., edge] {
             b.rod(Mat::PAINT, at(u, i, 0.), at(u, i + 1., 0.), if u == 0. { 0.03 } else { 0.06 }, RIB, 0.);
         }
@@ -106,7 +106,7 @@ fn fan(b: &Batch, e: &Entrance, s: &Site) {
             let (q, r) = (2. * k / m - 1., 2. * (k + 1.) / m - 1.);
             b.rod(Mat::PAINT, at(q, i, 0.), at(r, i, 0.), 0.028, RIB, 0.);
             if i < n {
-                b.quad(TINTED, at(q, i, 0.04), at(q, i + 1., 0.04), at(r, i + 1., 0.04), at(r, i, 0.04), GREEN, 1.);
+                super::k7_survey::both(b, TINTED, [at(q, i, 0.04), at(q, i + 1., 0.04), at(r, i + 1., 0.04), at(r, i, 0.04)], GREEN);
             }
         }
     }

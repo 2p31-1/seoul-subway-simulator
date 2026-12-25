@@ -205,7 +205,7 @@ pub fn hood(b: &Batch, e: &Entrance, s: &Site) {
     // Panes along both sides and across the end, joined by bare edges.
     let sheet = |[u0, v0]: [f64; 2], [u1, v1]: [f64; 2]| {
         let (low, high) = (1.06, HIGH);
-        b.quad(TINTED, point(u0, low, v0), point(u1, low, v1), point(u1, high, v1), point(u0, high, v0), PANE, 1.);
+        super::k7_survey::both(b, TINTED, [point(u0, low, v0), point(u1, low, v1), point(u1, high, v1), point(u0, high, v0)], PANE);
         let (u, v) = ((u0 + u1) / 2., (v0 + v1) / 2.);
         let (wide, deep) = (js::max(0.03, js::abs(u1 - u0)), js::max(0.03, js::abs(v1 - v0)));
         block(Mat::PAINT, u, high, v, wide, 0.03, deep, EDGE);

@@ -80,7 +80,7 @@ pub(super) fn glazed(b: &Batch, s: &Site, half: f64, [from, to]: [f64; 2], bays:
         if i == bays {
             continue;
         }
-        b.quad(TINTED, at(-half, i, 0.05), at(-half, i + 1, 0.05), at(half, i + 1, 0.05), at(half, i, 0.05), 0xc9d4d3, 1.);
+        super::k7_survey::both(b, TINTED, [at(-half, i, 0.05), at(-half, i + 1, 0.05), at(half, i + 1, 0.05), at(half, i, 0.05)], 0xc9d4d3);
         for u in [-half, 0., half] {
             b.rod(Mat::PAINT, at(u, i, 0.), at(u, i + 1, 0.), thick, bar, 0.);
         }
