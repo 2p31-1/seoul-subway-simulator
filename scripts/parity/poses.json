@@ -3146,6 +3146,8 @@
 {"id": "monitor-banghwa", "route": "K5", "dir": -1, "station": "방화", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "가로로 화면 둘과 표"},
 {"id": "monitor-donggureung", "route": "K8", "dir": 1, "station": "동구릉", "view": "cab", "yaw": 30, "tags": ["monitor"], "note": "검은 틀의 화면 셋"},
 {"id": "monitor-chowol", "route": "Kh", "dir": 1, "station": "초월", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "평평한 판의 화면 둘"},
-{"id": "monitor-gwangju", "route": "Kh", "dir": 1, "station": "경기광주", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "가리개 달린 함"}
+{"id": "monitor-gwangju", "route": "Kh", "dir": 1, "station": "경기광주", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "가리개 달린 함"},
+{"id": "rails-shade-yongsan-k1", "route": "K1", "dir": 1, "station": "용산", "offset": 0, "view": "free", "world": [-819.3, 26.1, 3696.1, -841.0, 23.0, 3719.9], "fov": 50, "time": "12:00", "tags": ["rails"], "note": "용산 구내 분기기: 레일 밑의 어두운 띠가 네 줄인가"},
+{"id": "rails-shade-yongsan-kc", "route": "Kc", "dir": 1, "station": "용산", "offset": 0, "view": "free", "world": [-912.0, 31.2, 3830.7, -884.0, 28.6, 3809.0], "fov": 50, "time": "12:00", "tags": ["rails"], "note": "용산 앞 경의중앙선 분기기: 레일 밑의 어두운 띠가 네 줄인가"}
 ]
 }
