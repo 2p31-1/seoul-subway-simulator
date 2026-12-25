@@ -372,6 +372,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         super::stations::k8_end::exit(b, e, &site);
         super::stations::k3_north::exit(b, e, &site);
         super::stations::k6_east::exit(b, e, &site);
+        super::stations::kn_survey::exit(b, e, &site);
         super::stations::k4_gwacheon::exit(b, e, &site);
         if attached || e.above {
             block(Mat::GLASS, 0., 1.32, back - 0.12, w - 0.32, 2.64, 0.12, 0x738e94);

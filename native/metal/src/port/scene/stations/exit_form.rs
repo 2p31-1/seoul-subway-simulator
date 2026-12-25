@@ -332,11 +332,17 @@ pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site, f: &ExitForm) {
     for i in js::upto(0., n, 1.) {
         let far = [at(-w / 2., i + 1., 0.05), at(w / 2., i + 1., 0.05)];
         b.quad(roof, at(-w / 2., i, 0.05), far[0], far[1], at(w / 2., i, 0.05), over, 1.);
+        if roof == TINTED {
+            b.quad(roof, at(w / 2., i, 0.05), far[1], far[0], at(-w / 2., i, 0.05), over, 1.);
+        }
         for side in [-1., 1.] {
             let u = side * edge;
             b.rod(Mat::STEEL, at(u, i, 0.), at(u, i + 1., 0.), 0.075, rim, 0.16);
             let (from, to) = (point(u, 1.07, front + l * i / n), point(u, 1.07, front + l * (i + 1.) / n));
             b.quad(pane, from, to, at(u, i + 1., 0.), at(u, i, 0.), tone, 1.);
+            if pane == TINTED {
+                b.quad(pane, at(u, i, 0.), at(u, i + 1., 0.), to, from, tone, 1.);
+            }
         }
     }
     for i in js::through(0., n, 1.) {
@@ -1021,7 +1027,7 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
     };
     // The pillar of the glass dome stands outside, by its front steps.
     let (u, v) = if listed("dome", e) { (-4.5, front - 3.2) } else { (u, v) };
-    let [u, v] = super::k6_west::pole_spot(e).unwrap_or([u, v]);
+    let [u, v] = super::k6_west::pole_spot(e).or_else(|| super::kn_survey::pole_spot(e)).unwrap_or([u, v]);
     let black = !matches!(pole, Totem::Teal | Totem::Blue);
     let amber = pole == Totem::Amber;
     let (paint, cap, solid) = pole.colours();

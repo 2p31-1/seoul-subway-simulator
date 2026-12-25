@@ -695,6 +695,8 @@ pub fn fit_station(
         room.door_side(edge, fence);
         room.aisle(edge, fence, right - left);
         super::shinbundang_sites::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
+        super::kn_survey::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
+        super::kn_suji::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
     }
     let deck = super::arex_city_sites::Deck { flights: &room.flights, ends: [a, z], floor: f, roof: room.roof };
     super::arex_city_sites::platform(b, st, &deck, aprons);
@@ -2093,6 +2095,8 @@ impl Room<'_> {
             let u = if *o > 0. { 2.75 } else { -0.01 };
             b.box_(Mat::PAINT, back - e * 0.42, at(width - u - o * 0.012), low + h / 2., 0.024, h, 0.92, color);
             b.box_(Mat::PAINT, back + e * 0.052, at(width - u + o * 0.21), low + h / 2., 0.44, h, 0.024, color);
+            let side = [back - e * 0.42, at(width - u - o * 0.012), -o * (at(1.) - at(0.))];
+            super::kn_survey::way_out(b, side, [back + e * 0.052, at(width - u + o * 0.21), e], [low, h]);
         }
     }
 
@@ -2171,7 +2175,7 @@ impl Room<'_> {
                         for o in [-1.7, -0.85, 0., 0.85, 1.7] {
                             self.cube(d + o, x - s * 0.42);
                         }
-                    } else {
+                    } else if !super::kn_survey::wall_seat(self.b, &self.st.stop.code, [mid, d, x, self.f], s) {
                         self.stool(d, x - s * 0.36);
                     }
                 }
@@ -2223,6 +2227,9 @@ impl Room<'_> {
             None
         };
         if fit.forest && seen.is_none() {
+            return;
+        }
+        if super::kn_survey::bench(b, &st.stop.code, [d, x, f]) {
             return;
         }
         let (key, wood, frame) = match fit.bench {
@@ -2281,6 +2288,7 @@ impl Room<'_> {
             b.pole(Mat::PAINT, d, x, f + 0.76, r + 0.07, 0.17, seat);
         }
         b.face(Mat::SHADOW, d, x, f + 0.027, r * 4., r * 4., 0., 0xffffff, -HALF);
+        super::kn_survey::column(b, &st.stop.code, [d, x, f], r, i);
         if style == Shaft::Steel {
             // Brushed casing below a louvred grille.
             b.pole(Mat::STEEL, d, x, f + 0.98, r + 0.03, 1.7, 0xc4c8ca);

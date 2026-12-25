@@ -281,6 +281,9 @@ pub fn panes(b: &Batch, s: &Site, u: f64, from: f64, to: f64, top: &dyn Fn(f64) 
         }
         let v0 = from + i * step;
         let v1 = v0 + step;
+        if glass == TINTED {
+            b.quad(glass, point(u, js::max(1.06, h), v0), point(u, js::max(1.06, top(v1)), v1), point(u, 1.05, v1), point(u, 1.05, v0), tone, 1.);
+        }
         b.quad(
             glass,
             point(u, 1.05, v0),
@@ -638,6 +641,9 @@ pub fn frame_roof(b: &Batch, e: &Entrance, s: &Site, height: &dyn Fn(f64) -> f64
         }
         let z = at(i + 1.);
         let y = height(z);
+        if glass == TINTED {
+            b.quad(glass, point(w / 2., h + 0.03, v), point(w / 2., y + 0.03, z), point(-w / 2., y + 0.03, z), point(-w / 2., h + 0.03, v), tone, 1.);
+        }
         b.quad(
             glass,
             point(-w / 2., h + 0.03, v),

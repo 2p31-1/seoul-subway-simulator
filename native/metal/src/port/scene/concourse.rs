@@ -2799,13 +2799,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     // Seoul Metro runs Line 9 from Eonju on, with machines and offices of its own.
     let metro = nine && number > 925. && !WEB_LOOK;
+    // So does the Shinbundang Line.
+    let shin = super::stations::kn_survey::tickets(b, id, [left, y, gate + 2.55], count, fits);
     if metro {
         nine_late::tickets(b, left, y, gate + 2.55, fits);
         if fits(gate - 1.9, 0.4) && bare(gate - 1.9, 0.4, 0) {
             nine_late::adjuster(b, gate - 1.9, left, y);
         }
     }
-    for i in js::range(0., if metro { 0. } else { count }) {
+    for i in js::range(0., if metro || shin { 0. } else { count }) {
         let d = gate + 3. + i * 0.94;
         if !fits(d, 0.45) {
             continue;
@@ -2885,6 +2887,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k1s_anyang::hall(b, id, &above);
     super::stations::k1s_cheonan::hall(b, id, &above);
     super::stations::shinbundang_sites::hall(b, id, &above);
+    super::stations::kn_survey::hall(b, id, &above);
+    super::stations::kn_suji::hall(b, id, &above);
     super::stations::bundang_sites::hall(b, id, &above);
     super::stations::ksb_survey::hall(b, id, &above);
     super::stations::ksb_bundang::hall(b, id, &above);

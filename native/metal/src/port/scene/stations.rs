@@ -165,6 +165,8 @@ pub mod ki_south;
 pub mod ki_survey;
 pub mod kf_chuncheon;
 pub mod kf_survey;
+pub mod kn_survey;
+pub mod kn_suji;
 pub mod incheon1;
 pub mod incheon1_islands;
 pub mod incheon2;

@@ -476,6 +476,9 @@ fn stand(b: &Batch, wall: f64, s: f64, y: f64, bay: &Bay) {
     let w = v - u;
     match stand {
         Lockers => {
+            if super::kn_survey::bay_lockers(b, mid, [wall, s, y], w) {
+                return;
+            }
             let doors = print(b, "Hall lockers", 768., 512., 0.86, |p| {
                 rect(p, "#8f969a", 0., 0., 768., 512.);
                 rect(p, "#2f7d5b", 0., 0., 768., 52.);
