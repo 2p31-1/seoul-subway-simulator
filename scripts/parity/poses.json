@@ -3238,6 +3238,9 @@
 {"id": "l2-cut-sheets-d", "route": "K2", "dir": 1, "station": "신림", "offset": 520, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "깎인 자리의 골판, 하행"},
 {"id": "l2-cut-divider-d", "route": "K2", "dir": 1, "station": "신대방", "offset": -900, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "두 선로 사이의 갈색 벽, 하행"},
 {"id": "l2-cut-divider-u", "route": "K2", "dir": -1, "station": "신대방", "offset": 420, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "갈색 벽의 시작, 상행"},
-{"id": "l2-cut-sheets-u", "route": "K2", "dir": -1, "station": "신림", "offset": -620, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "옹벽 위의 골판, 상행"}
+{"id": "l2-cut-sheets-u", "route": "K2", "dir": -1, "station": "신림", "offset": -620, "view": "cab", "yaw": 0, "tags": ["track", "cut"], "note": "옹벽 위의 골판, 상행"},
+{"id": "l2-mast-yard-a", "route": "K2", "dir": 1, "station": "성수", "offset": 125, "view": "cab", "yaw": 0, "tags": ["track", "l2-mast"], "note": "성수 동쪽 161 m 신호기가 옆 선로를 비켜 서는지"},
+{"id": "l2-mast-yard-b", "route": "K2", "dir": 1, "station": "성수", "offset": 315, "view": "cab", "yaw": 0, "tags": ["track", "l2-mast"], "note": "성수 동쪽 353 m 신호기가 옆 선로를 비켜 서는지"},
+{"id": "l2-mast-yard-c", "route": "K2", "dir": -1, "station": "건대입구", "offset": 885, "view": "cab", "yaw": 0, "tags": ["track", "l2-mast"], "note": "건대입구에서 925 m 신호기가 옆 선로를 비켜 서는지"}
 ]
 }

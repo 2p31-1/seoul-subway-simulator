@@ -27,6 +27,7 @@ use crate::geom::{color, rgb, CircleGeometry, Color, CylinderGeometry, Geometry}
 use crate::js;
 use crate::material::Mat;
 use crate::model::{Instance, Model, Shape};
+use crate::seoul::seongsu::seongsu_axes;
 use crate::seoul::track_spacing::shared_route;
 
 // One colour buffer per track batch. Only its small lens collection changes
@@ -115,8 +116,15 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
     out.extend(yeoju_roads(c, d));
     if joins {
         out.extend(join_axes(c, d));
+        out.extend(yard_axes(c, d));
     }
     out
+}
+/// The roads on either side of Seongsu apart from the two of the course itself, which that
+/// drawing may lay a few centimetres away from `gap_at`.
+fn yard_axes(c: &Course, d: f64) -> impl Iterator<Item = f64> + use<> {
+    let gap = gap_at(c, d);
+    seongsu_axes(c, d).into_iter().filter(move |x| x.abs() > 0.3 && (x - gap).abs() > 0.3)
 }
 /// Whether a mast at world coordinates would stand on a road.
 pub fn on_road(c: &Course, x: f64, z: f64, near: f64) -> bool {
@@ -142,8 +150,9 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
     }
     let mut rails = road_axes(c, d, true);
     // The third road of Sinnonhyeon and VHS Medical Center and its stub,
-    // between the points and the platforms.
-    let loops = loop_roads(c, d);
+    // between the points and the platforms, and the outer roads of Seongsu.
+    let mut loops = loop_roads(c, d);
+    loops.extend(yard_axes(c, d));
     rails.extend(&loops);
     // The roads of other lines on the shared map.
     if c.line.shared {

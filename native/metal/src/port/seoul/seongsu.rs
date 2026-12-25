@@ -292,6 +292,33 @@ pub fn yard_cell(c: &Course, a: f64, z: f64) -> Option<Arc<Junction>> {
     inside.then_some(yard)
 }
 
+/// Offsets, in the cross section of a course at `d`, of all the roads and crossovers that the
+/// two drawings on either side of Seongsu lay there.
+pub fn seongsu_axes(c: &Course, d: f64) -> Vec<f64> {
+    let mut out = vec![];
+    for j in [seongsu_cell(c, d, d), yard_cell(c, d, d)].into_iter().flatten() {
+        let at = js::max(0., (d - j.start) * j.sign / 5.);
+        let (i, t) = (at.floor() as usize, at.fract());
+        let p = c.frame(d);
+        let mut add = |a: &RoadPoint, b: &RoadPoint| {
+            let (x, z) = (mix(a[0], b[0], t), mix(a[2], b[2], t));
+            out.push(((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d));
+        };
+        if let [a, b, ..] = &j.rows[i.min(j.rows.len())..] {
+            let whole = j.yard.as_ref().is_none_or(|yard| i < yard.buffers);
+            for k in (0..4).filter(|k| whole || matches!(k, 1 | 2)) {
+                add(&a[k], &b[k]);
+            }
+        }
+        for link in j.yard.iter().flat_map(|yard| &yard.links).filter(|link| i >= link.i) {
+            if let Some([a, b, ..]) = link.path.get(i - link.i..) {
+                add(a, b);
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
