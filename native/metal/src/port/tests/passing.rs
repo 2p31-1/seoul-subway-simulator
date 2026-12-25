@@ -48,7 +48,7 @@ fn rides() -> Vec<Ride> {
                         _ => [0., course.length],
                     }
                 });
-                let calls = booking.map(|b| b.run.calls.iter().filter(|c| c.arr != 0. || c.dep != 0.).map(|c| c.station as usize - shift).collect());
+                let calls = booking.map(|b| b.run.calls.iter().enumerate().filter(|(n, c)| *n == 0 || c.arr != 0.).map(|(_, c)| c.station as usize - shift).collect());
                 out.push(Ride { name: format!("{key} {way} {kind}"), course, span, calls });
             };
             if key != "K9X" {
