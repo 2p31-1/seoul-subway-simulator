@@ -209,11 +209,11 @@ fn distribution(batch: &Batch, p: &Support, at: &Local) {
     let wrapped = super::props::facade_sites::distribution_wrap(
         batch, at.at(0., 0.), yaw + if side < 0. { js::PI } else { 0. }, kind as u32,
     );
-    if !wrapped && kind % 3. != 0. {
+    let turn = yaw + if side < 0. { js::PI } else { 0. };
+    if !wrapped && kind % 3. != 0. && !super::props::placing::board(batch, at.at(0., 0.), turn, 0.191) {
         let center = at.at(0., 1.36 / h);
         let [cover, bands] = super::props::placing::jacket(at.at(0., 0.)).unwrap_or([JACKET, 0xf3b523]);
         circle(batch, center, 0.193, 0.88, cover);
-        let turn = yaw + if side < 0. { js::PI } else { 0. };
         let matrix = *Matrix4::new().make_rotation_y(turn).set_position(center.x, center.y, center.z);
         batch.add(&SHAPES.stripes, Mat::BASE, &matrix, bands);
     }

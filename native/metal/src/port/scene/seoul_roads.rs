@@ -735,11 +735,13 @@ impl Builder<'_> {
                 if side > 2. && to - from > 3. {
                     for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 1.4, width * 0.5 + 1.8)) {
                         strip(edge + sign * 1.61, 0.14, 0.27, 0.016, 0xd4a545, lo, hi);
+                        super::props::placing::guide(street, edge + sign * 1.61, lo, hi, &at);
                     }
                     for d in js::upto(from + 3.75, to - 1.25, 9.1).filter(|d| !broken(*d, 0.4)) {
                         // Cast-iron storm grates lie at the gutter, outside the edge stripe.
                         paint_in(edge - sign * 0.168, 0.031, 0.205, 0x303034, d - 0.336, d + 0.336);
                         super::props::street_sites::at_grate(street, row, sign, d, &at, rot);
+                        super::props::placing::drain(street, row, sign, d, &at);
                         for dt in [-0.24, -0.079, 0.079, 0.24] {
                             paint_in(edge - sign * 0.166, 0.034, 0.213, 0x626368, d + dt - 0.028, d + dt + 0.028);
                         }
@@ -753,6 +755,7 @@ impl Builder<'_> {
                         strip(edge + 0.66 * sign, 0.154, 0.56, 0.031, 0xecbb32, crossing_at - 1.78, crossing_at + 1.78);
                         if side > 2. {
                             strip(edge + 1.24 * sign, 0.155, 0.68, 0.024, 0xd5a536, crossing_at - 0.14, crossing_at + 0.14);
+                            super::props::placing::warn(street, row, sign, crossing_at, &at);
                         }
                         let kerb = |t: f64, q: f64| at(crossing_at + t, edge + sign * q, 0.135);
                         let free = |t: f64, p: Vector3| !broken(crossing_at + t, 0.15) && clear(p, 0.15);
@@ -881,6 +884,10 @@ impl Builder<'_> {
                 }
             }
         }
+        super::props::placing::lids(street, row, length, &at, &|t, q| {
+            let lines = walks.iter().map(|w| (*w, ZEBRA + 0.5)).chain(ahead.iter().chain(&oncoming).map(|w| (*w, 0.8)));
+            runs(q).iter().any(|[lo, hi]| (lo + 0.5..hi - 0.5).contains(&t)) && lines.into_iter().all(|(w, r)| js::abs(t - w) > r)
+        });
         // Guro Health Center crossing: white diamonds, arrows, conspicuous
         // transverse stop lines, and yellow tactile paving behind the kerb.
         // https://go.seoul.co.kr/news/newsView.php?id=20251128500175
