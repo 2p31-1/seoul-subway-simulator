@@ -77,7 +77,7 @@ pub fn settled(who: usize) -> &'static Settled {
 /// Somebody at work in a cab, who looks ahead. `hands` are the wrists, the
 /// left (+x) one first, palms down on the desk. Arms only stretch so far.
 pub fn at_controls(hands: [V3; 2]) -> Settled {
-    let fit = |l: &Look| !l.woman && !l.senior && l.cloth[0] == Fabric::Cotton && !l.pieces.contains(&Piece::Mask);
+    let fit = |l: &Look| !l.woman && !l.senior && l.cloth[0] == Fabric::Cotton && !l.pieces.iter().any(|p| matches!(p, Piece::Mask(_)));
     let mut l = (0..).map(|who| look(who, false)).find(fit).unwrap();
     (l.habit, l.bag) = (Habit::Idle, None);
     let mut s = seated(&l, 0., false);
@@ -116,7 +116,7 @@ fn worn(l: &Look, fingers: Fingers) -> Vec<Piece> {
 /// What is seen through a window from two metres on: faces keep more.
 fn level(p: Piece) -> usize {
     match p {
-        Piece::Face(_) | Piece::Hair(_) | Piece::Mask => 4,
+        Piece::Face(_) | Piece::Hair(_) | Piece::Mask(_) => 4,
         Piece::Hands(_) | Piece::Phone(_) => 5,
         Piece::Top(_) => 6,
         _ => 7,
