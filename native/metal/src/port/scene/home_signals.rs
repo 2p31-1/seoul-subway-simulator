@@ -3,9 +3,11 @@
 //! 철도건설공사 시방서(신호편): 장내신호기는 처음 만나는 대향 분기기의 첨단에서
 //! 100 m 이상, 배향이면 접촉한계에서 60 m 이상 바깥에 세운다.
 use super::points::blades;
-use super::turnout::{Road, Turnout, platform_end, turnouts};
+use super::lane_station::drawn_reach;
+use super::turnout::{Road, Turnout, turnouts};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::seoul::trunk::beside_view;
 
 const FACING: f64 = 100.;
 const TRAILING: f64 = 60.;
@@ -13,6 +15,14 @@ const TRAILING: f64 = 60.;
 const FOUL: f64 = 3.55;
 /// 승강장에서 이보다 먼 분기기는 그 역의 것이 아니다.
 const FAR: f64 = 700.;
+/// 굴 어귀에서 떼어 두는 거리와, 굴을 피하려고 분기기에 더 다가설 수 있는 거리. 추정.
+const MOUTH: f64 = 15.;
+const NEARER: f64 = 60.;
+
+/// 그린 승강장의 끝. 긴 열차가 서는 노선과 함께 쓰는 승강장은 이 노선의 열차보다 길다.
+fn edge(c: &Course, st: &Platform, side: f64) -> f64 {
+    st.d + side * drawn_reach(c, st, side)
+}
 
 struct Points {
     /// 열차가 가는 쪽으로 갈라진다.
@@ -40,20 +50,54 @@ impl Points {
 /// 역의 한쪽에서 한 방향의 열차가 지나는 분기기들.
 fn beside(c: &Course, st: &Platform, side: f64, dir: f64, reverse: bool) -> Vec<Points> {
     let road = if reverse { Road::Gap } else { Road::Own };
-    let edge = platform_end(c, st, side);
+    let edge = edge(c, st, side);
     let near = |t: &&Turnout| {
         let out = (t.start - edge) * side;
         out > 0. && out < FAR && c.nearest(t.start).index == st.index && (t.main == road || t.branch == road)
     };
     turnouts(c).iter().filter(near).filter_map(|t| Points::new(c, t, dir)).collect()
 }
+/// 이 자리의 선로를 놓는 노선과 거기서의 거리, 그 노선이 반대로 달리면 -1.
+fn layer(c: &Course, d: f64) -> (&Course, f64, f64) {
+    if let Some(lane) = &c.track.lane {
+        let (line, at, way) = layer(&lane.course, lane.reference(d));
+        return (line, at, -way);
+    }
+    match beside_view(c, d) {
+        // 줄기의 옆 선로를 달리는 열차의 분기기는 줄기의 것이 아니다.
+        Some((trunk, at, 0.)) => layer(trunk, at),
+        _ => (c, d, 1.),
+    }
+}
+/// 굴 안이나 어귀에는 되도록 세우지 않는다. 분기기에서 너무 가까워지지 않으면 역 쪽의 어귀를
+/// 나온 자리로 옮긴다. 그런 자리가 없으면 그대로 둔다.
+fn outside(c: &Course, d: f64, now: f64, dir: f64) -> f64 {
+    let dark = |d: f64| [-MOUTH, 0., MOUTH].iter().any(|u| c.tunnel(d + u));
+    if !dark(d) || dark(now) {
+        return d;
+    }
+    js::through(0., NEARER, 2.).map(|u| d + dir * u).find(|x| !dark(*x) && (now - x) * dir > 0.).unwrap_or(d)
+}
 /// `s`에서 `t`로 가는 열차가 만나는 장내신호기. `now`는 분기기를 보지 않은 자리다.
+///
+/// 한 선로를 쓰는 노선들이 같은 자리를 얻도록 선로를 놓는 노선에서 셈한다.
 pub fn home(c: &Course, s: &Platform, t: &Platform, reverse: bool, now: f64) -> f64 {
     let dir = if reverse { -1. } else { 1. };
+    let (line, at, way) = layer(c, t.d);
+    if c.line.shared && !std::ptr::eq(line, c) {
+        let there = line.nearest(at);
+        let before = there.index.checked_add_signed(-(dir * way) as isize).and_then(|i| line.stations.get(i));
+        let same = std::ptr::eq(layer(c, now).0, line) && (there.d - at).abs() < 5.;
+        if let Some(before) = before.filter(|_| same) {
+            return t.d + (home(line, before, there, reverse != (way < 0.), at + (now - t.d) * way) - at) * way;
+        }
+    }
     let first = |a: f64, b: f64| if (a - b) * dir < 0. { a } else { b };
     let place = beside(c, t, -dir, dir, reverse).iter().map(|p| p.before(dir)).fold(now, first);
+    let place = outside(c, place, now, dir);
     // 여기에 멈춘 열차의 꼬리가 앞 역의 승강장과 분기기를 벗어나야 한다.
-    let clear = beside(c, s, dir, dir, reverse).iter().map(|p| if p.facing { p.toe } else { p.foul }).fold(platform_end(c, s, dir), |a, b| if (a - b) * dir > 0. { a } else { b });
+    let ends = beside(c, s, dir, dir, reverse);
+    let clear = ends.iter().map(|p| if p.facing { p.toe } else { p.foul }).fold(edge(c, s, dir), |a, b| if (a - b) * dir > 0. { a } else { b });
     if (place - clear) * dir >= 2. * c.half_train + 8. { place } else { now }
 }
 /// `s`의 출발신호기. 합류하는 선로의 열차에 닿기 전에 선다.
@@ -61,5 +105,5 @@ pub fn starting(c: &Course, s: &Platform, reverse: bool, now: f64) -> f64 {
     let dir = if reverse { -1. } else { 1. };
     let place = beside(c, s, dir, dir, reverse).iter().map(|p| if p.facing { p.toe } else { p.foul }).fold(now, |a, b| if (a - b) * dir < 0. { a } else { b });
     // 승강장 안으로는 들이지 않는다.
-    if (place - platform_end(c, s, dir)) * dir > 5. { place } else { now }
+    if (place - edge(c, s, dir)) * dir > 5. { place } else { now }
 }

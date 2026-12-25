@@ -10,6 +10,7 @@ use std::sync::Arc;
 use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::home_signals;
+use super::lane_station::drawn_reach;
 use super::turnout::{platform_end, platform_reach, rail_centre};
 use crate::course::{Course, Platform};
 use crate::js;
@@ -312,14 +313,31 @@ fn distances(s: &Platform, t: &Platform, c: &Course, out: &mut Vec<WaysideSite>)
     }
 }
 
+/// The course that has the masts at `d`, the distance there, and -1 where it runs against
+/// this one. The same as in `rail_signals::places::mast`.
+fn masts_of(c: &Course, d: f64) -> (&Course, f64, f64) {
+    if let Some(lane) = &c.track.lane {
+        let (line, at, way) = masts_of(&lane.course, lane.reference(d));
+        return (line, at, -way);
+    }
+    match beside_view(c, d) {
+        Some((trunk, at, _)) => masts_of(trunk, at),
+        None => (c, d, 1.),
+    }
+}
 /// Keep a clear metre around each mounting point, including cabinets on
 /// the tunnel walkway and the concrete bases of the overhead line masts.
+///
+/// On the shared map the masts are those of the course that lays the track, so that
+/// the trains of every line and of both directions have their signals at one place.
 fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f64 {
+    let (line, there, way) = if c.line.shared { masts_of(c, d) } else { (c, d, 1.) };
     for offset in [0., 1.4, -1.4, 2.8, -2.8, 4.2, -4.2] {
-        let at = d + offset;
-        let tunnel = c.tunnel(at);
-        let grid = at / 24.;
-        if if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { mast(c, at) } {
+        let at = d + way * offset;
+        let mounted = there + offset;
+        let tunnel = line.tunnel(mounted);
+        let grid = if tunnel { mounted / 24. } else { (mounted - ORIGIN) / MAST_SPAN };
+        if (grid - js::round(grid)).abs() * (if tunnel { 24. } else { MAST_SPAN }) < 1.2 {
             continue;
         }
         let key = js::round(at) as i64;
@@ -333,23 +351,13 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
     }
     d
 }
-/// Whether a row of masts is close, on the grid of the course that draws them.
-pub(crate) fn mast(c: &Course, d: f64) -> bool {
-    if let Some(lane) = &c.track.lane {
-        return mast(&lane.course, lane.reference(d));
-    }
-    if let Some((trunk, at, _)) = beside_view(c, d) {
-        return mast(trunk, at);
-    }
-    let grid = (d - ORIGIN) / MAST_SPAN;
-    (grid - js::round(grid)).abs() * MAST_SPAN < 1.2
-}
+/// The end of the platform there, which can be that of a line with longer trains.
 fn signal_boundary(c: &Course, s: &Platform, side: f64) -> f64 {
     if c.line.code == "K1G" && s.stop.name == "광명" {
         let hall = gwangmyeong_layout(s.d, c.dir);
         return if side < 0. { hall.start } else { hall.end };
     }
-    platform_end(c, s, side)
+    s.d + side * drawn_reach(c, s, side)
 }
 fn station_pair(
     c: &Course,
