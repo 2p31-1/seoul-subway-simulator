@@ -289,7 +289,7 @@ pub(super) fn column_sheets(room: &Room, upper: &Upper) {
 
 /// A place on the wall between the stairs, `near` counts from its middle. Only
 /// for halls whose stairs end at doors.
-fn back<'a>(room: &Room<'a>, upper: &Upper, near: f64, wide: f64) -> Option<Spot<'a>> {
+pub(super) fn back<'a>(room: &Room<'a>, upper: &Upper, near: f64, wide: f64) -> Option<Spot<'a>> {
     let &Room { b, y, a, left, right, .. } = room;
     let goal = (left + right) / 2. + near;
     let mut best: Option<f64> = None;

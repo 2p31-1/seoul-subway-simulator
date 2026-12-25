@@ -361,7 +361,7 @@ fn both_ways(s: &Spot) {
     s.face(key, [0., 1.7, 0.046], [1.32, 0.44]);
 }
 /// Pale green sheets in a black frame.
-fn notices(s: &Spot, wide: f64) {
+pub(super) fn notices(s: &Spot, wide: f64) {
     let name = print(s.b, "Incheon 2 notices", 320., 64., 1., |p| {
         rect(p, "#1d2022", 0., 0., 320., 64.);
         write(p, "게시판", 160., 34., 44., 280., "#fff", 700);
@@ -389,14 +389,14 @@ fn call_box(s: &Spot) {
     s.block(Mat::LIGHT, [0.08, 1.5, 0.24], [0.16, 0.1, 0.006], 0xcfdde2);
 }
 /// A white lit sheet in a slim steel frame, nearly as high as the wall.
-fn poster(s: &Spot, wide: f64) {
+pub(super) fn poster(s: &Spot, wide: f64) {
     s.block(Mat::STEEL, [0., 1.4, 0.], [wide, 1.9, 0.12], 0xa9adaf);
     s.block(Mat::LIGHT, [0., 1.4, 0.12], [wide - 0.1, 1.8, 0.004], 0xeef1ef);
     s.block(Mat::PAINT, [0., 1.02, 0.124], [wide * 0.6, 0.05, 0.003], 0xb5bcc0);
     s.block(Mat::PAINT, [0., 0.9, 0.124], [wide * 0.4, 0.04, 0.003], 0xb5bcc0);
 }
 /// The streets round the exits under an orange and yellow head.
-fn exit_map(s: &Spot) {
+pub(super) fn exit_map(s: &Spot) {
     let key = print(s.b, "Incheon 2 exit map", 512., 768., 1.05, |p| {
         rect(p, "#eef0ec", 0., 0., 512., 768.);
         rect(p, "#d9652a", 0., 0., 512., 120.);

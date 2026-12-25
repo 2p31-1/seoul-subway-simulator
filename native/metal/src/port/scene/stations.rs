@@ -306,6 +306,7 @@ pub mod k1i_bupyeong;
 pub mod k1i_incheon;
 pub mod ki2_survey;
 pub mod ki2_centre;
+pub mod ki2_south;
 pub mod k1s_anyang;
 pub mod k1s_cheonan;
 pub mod k1s_survey;

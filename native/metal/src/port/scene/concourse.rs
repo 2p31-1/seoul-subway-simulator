@@ -701,6 +701,13 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.crown = Some(Crown::Dots);
                 paint.shades.crown = Some(0xe9e9e6);
             }
+            // Seokbawi Market: small lamps in an oval, on one photograph. 30685.
+            ("Kb", "I220") => {
+                paint.crown = Some(Crown::Dots);
+                paint.shades.crown = Some(0xe9e9e6);
+            }
+            // Incheon Grand Park: round columns. 18892, 25596, 26180.
+            ("Kb", "I226") => paint.column = Some(Column::Round),
             // Banghwa: square steel columns in the hall. 31858, 41928, 41931.
             ("K5", "510") => paint.column = Some(Column::Square),
             // Gaehwasan: salmon tiles at the foot of the walls. 38136, 38138, 38143.
@@ -2429,6 +2436,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         super::stations::k1i_bupyeong::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k1i_incheon::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::ki2_survey::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::ki2_south::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k3_survey::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k1s_survey::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k1s_anyang::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
@@ -2894,6 +2902,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::k1i_incheon::hall(b, id, &above);
     super::stations::ki2_survey::hall(b, id, &above);
     super::stations::ki2_centre::hall(b, id, &above);
+    super::stations::ki2_south::hall(b, id, &above);
     super::stations::k1s_survey::hall(b, id, &above);
     super::stations::k1s_anyang::hall(b, id, &above);
     super::stations::k1s_cheonan::hall(b, id, &above);

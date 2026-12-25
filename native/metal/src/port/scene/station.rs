@@ -2410,6 +2410,10 @@ impl Core {
                     let doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(positions).copied().collect();
                     doorway_marks(b, &doors, edge_x, s, f, width, self.y, Doors::Arrows, false, color(TACTILE_TINT), false, None);
                 }
+                if self.c.line.code == "Kb" {
+                    let doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(positions).copied().collect();
+                    stations::ki2_south::safety_line(b, &st.stop.code, &doors, edge_x, s, f, width, self.y);
+                }
                 if self.c.line.code.starts_with("Kf") && st.stop.code == "P122" {
                     wheelchair_mark(b, positions[3], edge_x, s, f);
                 }
