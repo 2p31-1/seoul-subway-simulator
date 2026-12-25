@@ -7,7 +7,7 @@ use crate::scene::clearance::Clearance;
 use crate::scene::geometry::*;
 use crate::scene::land::Land;
 use crate::scene::platform_finish::{OPEN_PAVING, finish_materials};
-use crate::scene::seoul_facades::tree;
+use crate::scene::seoul_facades::{CROWNS, FOLIAGE, tree};
 use crate::scene::seoul_landmarks::pavement;
 
 // Seoul Iris Garden, east of Dobongsan station. Paths, ponds and the park
@@ -274,6 +274,56 @@ impl Tile<'_> {
     }
 }
 
+/// Tall weeping willows stand every dozen metres or so around the ponds in the
+/// aerial photographs, well above the other trees. Two crowns turned apart
+/// close the thin curtain of twigs.
+fn willows(tile: &Tile, envelope: &Clearance) {
+    let (b, land) = (tile.b, tile.land);
+    if !b.kit.has(FOLIAGE) {
+        return;
+    }
+    for pond in PONDS {
+        let mut run = 6.;
+        for ([x0, z0], [x1, z1]) in sides(pond, true) {
+            let length = js::hypot(&[x1 - x0, z1 - z0]);
+            while run < length {
+                let rng = random(js::round(x0 * 31. + z0 * 17. + run * 7.));
+                let t = run / length;
+                run += 11. + rng.next() * 9.;
+                let out = 2.4 + rng.next() * 1.6;
+                let (px, pz) = (-(z1 - z0) / length * out, (x1 - x0) / length * out);
+                let (x, z) = (x0 + (x1 - x0) * t, z0 + (z1 - z0) * t);
+                // The bank is whichever side is not water.
+                let Some((x, z)) = [(x + px, z + pz), (x - px, z - pz)]
+                    .into_iter()
+                    .find(|&(x, z)| clear_of_ponds(x, z, 1.6) && clear_of_walks(x, z, 0.8))
+                else {
+                    continue;
+                };
+                let h = 11.5 + rng.next() * 3.5;
+                let w = h * 0.95;
+                if !tile.mine(x, z)
+                    || !land.planting_clear(x, z, w)
+                    || land.on_track(x, z, w, w, 0.)
+                    || envelope.floor(x, z, w, w, 0.) != f64::NEG_INFINITY
+                {
+                    continue;
+                }
+                let y = pavement(land, x, z) - h * 0.03;
+                let turn = rng.next() * PI;
+                for (k, color) in [(0., 0xb9c878), (PI / 4., 0xa3b566)] {
+                    let mut at = Matrix4::new();
+                    at.make_rotation_y(turn + k);
+                    at.scale(v3(w, h, w));
+                    at.set_position(x, y, z);
+                    b.add(&CROWNS[3], FOLIAGE, &at, tint(color, 0.95));
+                }
+            }
+            run -= length;
+        }
+    }
+}
+
 pub fn iris_garden(b: &Batch, land: &dyn Land, i: i32, j: i32, envelope: &Clearance) {
     let (west, north) = (i as f64 * 250., j as f64 * 250.);
     if !iris_tile(west, north, 250.) {
@@ -298,6 +348,7 @@ pub fn iris_garden(b: &Batch, land: &dyn Land, i: i32, j: i32, envelope: &Cleara
     if tile.mine(FOOTBRIDGE[0][0], FOOTBRIDGE[0][1]) {
         crossing(b, land);
     }
+    willows(&tile, envelope);
     for grove in GROVES {
         let [a, c, u, v] = bounds(grove.ring);
         let pitch = grove.pitch;
