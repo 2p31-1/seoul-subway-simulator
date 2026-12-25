@@ -9,6 +9,7 @@ use super::oksu_park::{oksu_pier, oksu_ramps};
 use super::road_features::{road_features, Control};
 pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
+use super::rail_ground::project;
 use super::road_bank::{self, Banks, Brink};
 use super::road_corner::{self, corners, footway, Corner};
 use super::road_signs::{junction_sign, road_destination};
@@ -26,6 +27,7 @@ use super::subway_entrances::at_entrance;
 use super::street_walkers::{street_walkers, Side, Walker};
 use super::teal_overpass::{teal_girders, teal_span};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
+use super::way::gap_at;
 use crate::course::Course;
 use crate::geom::*;
 use crate::js::{self, PI};
@@ -36,6 +38,18 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, LazyLock};
 
+/// 선로 중심에서 길의 난간까지 비워 둘 거리(m). 차체의 반 너비 1.6 m에 흔들림과 곡선의 몫을 더한 추정이다.
+const TRAIN_ROOM: f64 = 1.95;
+/// 같은 높이로 옆을 지나는 자기 노선의 선로 중심까지 옆으로 잰 거리.
+fn rail_room(c: &Course, p: &Vector3) -> Option<f64> {
+    let d = project(c, p.x, p.z)?;
+    let f = c.frame(d);
+    if js::abs(p.y - f.y) > 2.5 {
+        return None;
+    }
+    let q = ((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * c.layout_sign(d);
+    Some(js::min(js::abs(q), js::abs(q - gap_at(c, d))))
+}
 /// Kept apart from the box of `Batch`, so draws fall into the same groups as
 /// on the web.
 static UNIT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
@@ -681,10 +695,18 @@ impl Builder<'_> {
             let broken = |d: f64, r: f64| kerbs.iter().all(|[lo, hi]| d < lo + if *lo > 0. { r } else { 0. } || d > hi - if *hi < length { r } else { 0. });
             if bridge || freeway {
                 let joint = |angle: f64| 0.02 + js::min(1.5, js::max(0., sign * js::tan(angle / 2.) * width * 0.5));
+                // 선로와 같은 상판을 달리는 길의 난간은 열차의 자리 밖으로 물린다(동작대교 남단). 지도에서 그런
+                // 길의 너비는 차로 수로 어림한 값이라 선로 쪽으로 넘칠 수 있다.
+                let clear_of_rail = |t: f64| {
+                    let p = at(t, edge, 0.);
+                    rail_room(course, &p).map_or(0., |room| js::max(0., TRAIN_ROOM - room))
+                };
+                let inside = if bridge { js::min(1.5, [0., 0.25, 0.5, 0.75, 1.].map(|t| clear_of_rail(length * t)).into_iter().fold(0., js::max)) } else { 0. };
+                let line = edge - sign * (0.12 + inside);
                 let barrier = |lo: f64, hi: f64| {
                     for [lo, hi] in rest(lo, hi, &mut gone(width * 0.5 - 0.26, width * 0.5 + 0.02)) {
-                        strip(edge - sign * 0.12, 0.38, 0.28, 0.86, 0x93948f, lo, hi);
-                        strip(edge - sign * 0.12, 0.87, 0.13, 0.14, 0xb8bcb8, lo, hi);
+                        strip(line, 0.38, 0.28, 0.86, 0x93948f, lo, hi);
+                        strip(line, 0.87, 0.13, 0.14, 0xb8bcb8, lo, hi);
                     }
                 };
                 let (lo, hi) = (-joint(entry), length + joint(exit));
