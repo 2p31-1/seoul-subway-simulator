@@ -476,9 +476,11 @@ fn wangsimni_hall(c: &Course, st: &Platform) -> Arc<Hall> {
 fn wang_strips(l: f64, r: f64) -> Vec<[f64; 2]> {
     let mut from = l;
     let mut list = vec![];
+    // Behind the tiles of the hall, which line the openings at 1.23 m.
+    let half = if WEB_LOOK { 1.23 } else { 1.26 };
     for q in WANG_STAIRS {
-        list.push([from, q - 1.23]);
-        from = q + 1.23;
+        list.push([from, q - half]);
+        from = q + half;
     }
     list.push([from, r]);
     list
@@ -527,6 +529,7 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         }
     };
     let ([u, v], [m, n], [l, r]) = (WANG_ROOM, WANG_WELL, WANG_SIDES);
+    let [m, n] = if WEB_LOOK { [m, n] } else { [m - 0.03, n + 0.03] };
     slab([-131., u], [-28.6, 42.6], 8.285);
     slab([v, 153.], [-28.6, 42.6], 8.285);
     slab([u, v], [-28.6, l - 0.3], 8.285);

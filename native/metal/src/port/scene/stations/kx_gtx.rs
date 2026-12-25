@@ -156,7 +156,8 @@ fn info_board(s: &Spot, wide: f64) {
     let k = wide - 0.1;
     s.block(Mat::PAINT, [0., 1.14, 0.], [wide, 2.28, 0.09], SLATE);
     s.face(head, [0., 2.14, 0.094], [k, k * 0.09375]);
-    s.face(maps, [0., 1.4, 0.094], [k, k * 0.5078]);
+    // Below the head, however wide the board is.
+    s.face(maps, [0., js::min(1.4, 2.13 - k * (0.09375 + 0.5078) / 2.), 0.094], [k, k * 0.5078]);
 }
 
 // ---- Ticket halls ----
@@ -198,7 +199,11 @@ pub fn ceiling(b: &Batch, id: &str, room: &Room) -> Option<Skip> {
             continue;
         }
         let (l, r) = (x - 0.035, x + 0.035);
-        b.sweep(Mat::PAINT, u, v, &[P(l, top), P(l, top - DROP), P(r, top - DROP), P(r, top)], tint(tone, 1.25), 1., 3.2);
+        // One sheet for each side, or the light runs round the edges as on a pipe.
+        let low = top - DROP;
+        for side in [[P(l, top), P(l, low)], [P(l, low), P(r, low)], [P(r, low), P(r, top)]] {
+            b.sweep(Mat::PAINT, u, v, &side, tint(tone, 1.25), 1., 3.2);
+        }
     }
     for d in [u, v] {
         b.box_(Mat::PAINT, d, mid, top - DROP / 2., FIELD * 2. + 0.07, DROP, 0.04, tint(tone, 1.1));

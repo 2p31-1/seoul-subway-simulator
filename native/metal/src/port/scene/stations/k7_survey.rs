@@ -270,8 +270,11 @@ pub(super) struct Spot<'a> {
     line: f64,
 }
 impl Spot<'_> {
-    /// Distance along the hall and place across it.
+    /// Distance along the hall and place across it. On tracks that run on the
+    /// right the layout is turned over, and `u` with it: the tree of S411 has its
+    /// black boughs on the left (38440, 41418, 45260).
     pub(super) fn place(&self, u: f64, out: f64) -> [f64; 2] {
+        let u = u * self.b.layout_sign(if matches!(self.face, Left | Right) { self.at } else { self.line });
         match self.face {
             Left => [self.at + u, self.line + out],
             Right => [self.at - u, self.line - out],
@@ -323,10 +326,11 @@ impl Spot<'_> {
         });
         self.block(Mat::PAINT, [0., 0.98, 0.02], [1.6, 1.96, 0.72], color);
         self.face(title, [0., 1.8, 0.746], [1.5, 0.25]);
-        self.block(Mat::PAINT, [-0.36, 0.98, 0.74], [0.7, 1.3, 0.02], 0x3a3f46);
-        self.block(Mat::RUBBER, [0.42, 1.3, 0.74], [0.46, 0.4, 0.012], 0x1b1f22);
-        self.block(Mat::LIGHT, [0.42, 1.3, 0.752], [0.4, 0.34, 0.004], 0xcfdde2);
-        self.block(Mat::RUBBER, [0.42, 0.72, 0.74], [0.3, 0.14, 0.012], 0x24282b);
+        // The curtain is on the right (38540, 36099, 37184, 39720).
+        self.block(Mat::PAINT, [0.36, 0.98, 0.74], [0.7, 1.3, 0.02], 0x3a3f46);
+        self.block(Mat::RUBBER, [-0.42, 1.3, 0.74], [0.46, 0.4, 0.012], 0x1b1f22);
+        self.block(Mat::LIGHT, [-0.42, 1.3, 0.752], [0.4, 0.34, 0.004], 0xcfdde2);
+        self.block(Mat::RUBBER, [-0.42, 0.72, 0.74], [0.3, 0.14, 0.012], 0x24282b);
     }
     /// An empty pale green board in a steel frame.
     fn notice(&self, [wide, high]: [f64; 2]) {

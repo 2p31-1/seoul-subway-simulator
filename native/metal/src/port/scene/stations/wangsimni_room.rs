@@ -11,6 +11,7 @@ use crate::course::Course;
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{Hall, arrow, gate_span, rect, write};
+use crate::scene::floor_mirror::mirror_lamp;
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::GLOSS_PAVING;
 
@@ -97,16 +98,27 @@ fn star(b: &Batch, hall: &Hall) {
 
 /// Lit panels between dark bars from wall to wall over the gates (24924,
 /// 26263). Three to every row of the common lamps, so that those over the
-/// gates lie behind the middle of a panel.
+/// gates lie behind the middle of a panel. The floor shows them as a pale
+/// patch, not as crisply as the small lamps.
 fn gate_light(b: &Batch, hall: &Hall, top: f64) {
     let &Hall { gate, left, right, .. } = hall;
     let n = 3. * js::max(3., js::round((right - left) / 3.4));
     let w = (right - left) / n;
     b.box_(Mat::BASE, gate, (left + right) / 2., top - 0.026, right - left, 0.048, 3.8, 0x3a3530);
+    let before = b.lamps.borrow().as_ref().map(Vec::len);
     for i in js::range(0., n) {
         for o in [-1.24, 0., 1.24] {
             b.box_(Mat::LAMP, gate + o, left + (i + 0.5) * w, top - 0.056, w - 0.07, 0.016, 1.16, 0xfff0d6);
         }
+    }
+    if let Some(before) = before {
+        // Joined from wall to wall and mirrored at full strength they whitened the
+        // stone. One weak image takes their place.
+        if let Some(lamps) = b.lamps.borrow_mut().as_mut() {
+            lamps.truncate(before);
+        }
+        let back = gate - hall.well[1];
+        mirror_lamp(b, gate, (left + right) / 2., hall.y, right - left - 0.4, 3.64, top - 0.064 - hall.y, left, right, 1., back, hall.z - gate);
     }
 }
 

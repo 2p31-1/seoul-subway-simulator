@@ -389,8 +389,11 @@ pub(super) struct Spot<'a> {
     pub(super) line: f64,
 }
 impl Spot<'_> {
-    /// Distance along the hall and place across it.
+    /// Distance along the hall and place across it. On tracks that run on the
+    /// right the layout is turned over, and `u` with it: the tree of S411 has its
+    /// black boughs on the left (38440, 41418, 45260).
     pub(super) fn place(&self, u: f64, out: f64) -> [f64; 2] {
+        let u = u * self.b.layout_sign(if matches!(self.face, Left | Right) { self.at } else { self.line });
         match self.face {
             Left => [self.at + u, self.line + out],
             Right => [self.at - u, self.line - out],
@@ -497,11 +500,27 @@ impl Spot<'_> {
             rect(p, "#ece7dc", 0., 0., 1024., 512.);
             for row in 0..4 {
                 let base = 118. + f64::from(row) * 124.;
-                for i in 0..46 {
-                    let k = (i * 5 + row * 7) as usize;
-                    let color = ["#c94b3f", "#e2b13c", "#4a83b8", "#5c9a63", "#f4f1e8", "#8a5a3a", "#d9823a"][k % 7];
-                    let high = 56. + (k * 13 % 34) as f64;
-                    rect(p, color, 8. + f64::from(i) * 22., base - high, 18., high);
+                // Bottles, packets and tins, some of each side by side. Narrow bars
+                // alone look like the backs of books (35043, 43656, 35421).
+                let (mut x, mut k) = (10., row as usize * 3);
+                while x < 990. {
+                    let (wide, high, count) = [(18., 78., 5), (46., 60., 3), (26., 38., 4), (62., 72., 2), (34., 50., 3)][k % 5];
+                    let color = ["#c94b3f", "#e2b13c", "#4a83b8", "#5c9a63", "#d8d2c0", "#8a5a3a", "#d9823a"][k * 3 % 7];
+                    for _ in 0..count {
+                        if x + wide > 1016. {
+                            break;
+                        }
+                        rect(p, color, x, base - high, wide, high);
+                        rect(p, "#f7f4ea", x + 3., base - high * 0.55, wide - 6., high * 0.25);
+                        if wide < 20. {
+                            // The neck of a bottle.
+                            rect(p, "#ece7dc", x, base - high, 5., 22.);
+                            rect(p, "#ece7dc", x + wide - 5., base - high, 5., 22.);
+                        }
+                        x += wide + 3.;
+                    }
+                    x += 9.;
+                    k += 1;
                 }
                 rect(p, "#a9a49a", 0., base, 1024., 8.);
             }

@@ -581,7 +581,10 @@ pub fn machines(b: &Batch, (route, id): (&str, &str), [i, bays]: [f64; 2], at: [
     }
     let (paint, cabinet): (&[u32], bool) = match id {
         "409" => (&[0x1d3aa6, 0xe6e9ea], true),
-        "410" => (&[0x2f86bd, 0xe6e9ea, 0xd99a2b], true),
+        // White, blue and yellow from the left of whoever faces them (36031). The
+        // bit above the colour marks the blue one as the cupboard, see `vendors`.
+        "410" if fence * b.layout_sign(at[0]) > 0. => (&[0xd99a2b, 0x0100_0000 | 0x2f86bd, 0xe6e9ea], false),
+        "410" => (&[0xe6e9ea, 0x0100_0000 | 0x2f86bd, 0xd99a2b], false),
         "411" => (&[0x2f7d4b], false),
         _ => return false,
     };

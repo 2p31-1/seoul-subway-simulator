@@ -2226,24 +2226,26 @@ impl KoreanSigns {
         let coming: Vec<&Stop> = next.filter(|n| n.name != last.name).into_iter().chain([last]).collect();
         if self.gold {
             self.gold_case(p, 1280.);
-            self.label(p, "타는 곳", 196., 128., 92., 300., WHITE, 600);
-            self.label(p, "Tracks", 420., 96., 44., 130., WHITE, 500);
-            self.label(p, "乘车  のりば", 420., 162., 26., 140., WHITE, 500);
+            // With the arrow on the left everything moves to the other side of it.
+            let shift = if mirror { 268. } else { 0. };
+            self.label(p, "타는 곳", 196. + shift, 128., 92., 300., WHITE, 600);
+            self.label(p, "Tracks", 420. + shift, 96., 44., 130., WHITE, 500);
+            self.label(p, "乘车  のりば", 420. + shift, 162., 26., 140., WHITE, 500);
             for (i, (ko, en)) in back.unwrap_or_default().iter().enumerate() {
-                let x = 580. + i as f64 * 150.;
+                let x = 580. + shift + i as f64 * 150.;
                 self.label(p, ko, x, 98., 58., 136., WHITE, 700);
                 self.label(p, en, x, 166., 26., 136., WHITE, 500);
             }
             for (i, stop) in coming.iter().enumerate().filter(|_| back.is_none()) {
-                let x = if coming.len() > 1 { 640. + i as f64 * 230. } else { 760. };
+                let x = shift + if coming.len() > 1 { 640. + i as f64 * 230. } else { 760. };
                 self.label(p, &stop.name, x, 98., 58., 210., WHITE, 700);
                 self.label(p, english(stop), x, 166., 26., 210., WHITE, 500);
             }
             let name = operators::ko(Operator::Gimpo);
             // The badge has the part of the name by which the line is called.
             let short: String = if name.contains("골드") { "골드".into() } else { name.chars().take(2).collect() };
-            self.badge(p, 1040., 128., 72., &short, WHITE, INK);
-            self.horizontal(p, 1190., 128., 1., 110., WHITE);
+            self.badge(p, if mirror { 230. } else { 1040. }, 128., 72., &short, WHITE, INK);
+            self.horizontal(p, if mirror { 84. } else { 1190. }, 128., if mirror { -1. } else { 1. }, 110., WHITE);
             return;
         }
         if self.maglev {

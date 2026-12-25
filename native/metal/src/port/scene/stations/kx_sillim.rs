@@ -85,7 +85,7 @@ pub fn platform(b: &Batch, id: &str, side: &Side) {
     let stairs = |d: f64, long: f64| d + long > centre - 11.5 && d - long < centre + 1.6;
     // On either platform it points the same way along the line.
     let k = -b.course.dir;
-    let along = |u: f64| if sign > 0. { u } else { -u };
+    let along = |u: f64| u * js::sign(sign) * b.layout_sign(centre);
     for &at in boards {
         let s = spot(at);
         // As high as the name board, whose middle is 2.49 above the rails.
@@ -471,10 +471,11 @@ fn info_board(s: &Spot) {
         write(p, "나가는 곳", 100., 226., 38., 170., "#2a2520", 700);
         write(p, "Exit", 100., 268., 26., 120., "#2a2520", 500);
     });
-    s.block(Mat::PAINT, [-0.35, 1.1, 0.], [2.2, 2.2, 0.1], 0x24272b);
-    s.face(maps, [-0.35, 1.5, 0.104], [2.16, 1.181]);
-    s.block(Mat::PAINT, [1.13, 1.2, 0.], [0.62, 2.4, 0.03], 0xd98a1e);
-    s.face(column, [1.13, 1.2, 0.034], [0.62, 2.325]);
+    // The column is on the left of the maps (45241, 45354).
+    s.block(Mat::PAINT, [0.35, 1.1, 0.], [2.2, 2.2, 0.1], 0x24272b);
+    s.face(maps, [0.35, 1.5, 0.104], [2.16, 1.181]);
+    s.block(Mat::PAINT, [-1.13, 1.2, 0.], [0.62, 2.4, 0.03], 0xd98a1e);
+    s.face(column, [-1.13, 1.2, 0.034], [0.62, 2.325]);
 }
 /// A banner on a black foot (32026, 41276, 45296).
 fn banner(s: &Spot) {

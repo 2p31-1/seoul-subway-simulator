@@ -65,7 +65,7 @@ pub fn platform(b: &Batch, id: &str, side: &Side) {
     let Some(at) = free_place(id, side, half) else { return };
     let s = Spot { b, y: floor, face: if sign > 0. { Left } else { Right }, at, line: x };
     // The post stands at the end towards the middle of the platform.
-    let inward = if (centre > at) == (sign > 0.) { 1. } else { -1. };
+    let inward = if (centre > at) == (sign * b.layout_sign(at) > 0.) { 1. } else { -1. };
     if id == "809" { ember_zone(&s, ceiling) } else { magenta_zone(&s, id, ceiling, inward) }
 }
 /// The place nearest to the stairs with nothing on the wall for `half` metres
@@ -221,7 +221,7 @@ fn post(s: &Spot, u: f64, head: Mat, name: Mat) {
 /// the piece, to the right or left of somebody who looks at the wall.
 fn flank(s: &Spot, key: Mat, [u, y, out]: [f64; 3], [wide, high]: [f64; 2], k: f64) {
     let [d, x] = s.place(u, out);
-    let ahead = if s.face == Right { -k } else { k };
+    let ahead = (if s.face == Right { -k } else { k }) * s.b.layout_sign(d);
     s.b.face(key, d, x, y, wide, high, if ahead > 0. { PI } else { 0. }, WHITE, 0.);
 }
 fn lit_head(b: &Batch, name: &str, color: &str) -> Mat {

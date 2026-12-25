@@ -266,7 +266,9 @@ fn name(s: &Spot, u: f64, text: &str) {
 }
 /// Water runs down rough granite in violet light, behind a kerb.
 fn cascade(s: &Spot) {
-    const GREYS: [u32; 4] = [0x8d8c88, 0x9b9994, 0x807f7c, 0xa6a49f];
+    // The scanned granite is nearly black in these greys, the wall is pale
+    // (40629, 33035).
+    const GREYS: [u32; 4] = [0xb4b3ae, 0xc2c0ba, 0xa7a5a1, 0xccc9c3];
     for i in 0..6_usize {
         for j in 0..6_usize {
             let (u, h) = ((i as f64 - 2.5) * 0.5, 0.2 + j as f64 * 0.4);
@@ -274,7 +276,7 @@ fn cascade(s: &Spot) {
             let dry = i == 0 || i == 5;
             let out = 0.06 + ((i * 5 + j * 3) % 4) as f64 * 0.012;
             let color = if dry { 0x55585a } else { GREYS[(i * 3 + j * 7) % 4] };
-            s.block(Mat::GRANITE, [u, h, 0.], [0.49, 0.39, out], color);
+            s.block(Mat::BASE, [u, h, 0.], [0.49, 0.39, out], color);
         }
     }
     for (u, wide, color) in [(-0.7, 0.16, 0xc9a6ee), (-0.2, 0.1, 0xb58ae0), (0.35, 0.2, 0xc9a6ee), (0.8, 0.1, 0xb58ae0)] {
@@ -282,9 +284,9 @@ fn cascade(s: &Spot) {
         s.block(Mat::LIGHT, [u, 0.5, 0.12], [wide + 0.04, 0.05, 0.05], 0xb469ff);
     }
     // The water in its trough.
-    s.block(Mat::GRANITE, [0., 0.2, 0.62], [3., 0.4, 0.22], 0xb5b2ac);
+    s.block(Mat::BASE, [0., 0.2, 0.62], [3., 0.4, 0.22], 0xb5b2ac);
     for k in [-1., 1.] {
-        s.block(Mat::GRANITE, [k * 1.41, 0.2, 0.], [0.18, 0.4, 0.62], 0xb5b2ac);
+        s.block(Mat::BASE, [k * 1.41, 0.2, 0.], [0.18, 0.4, 0.62], 0xb5b2ac);
     }
     s.block(Mat::GLASS, [0., 0.27, 0.11], [2.64, 0.02, 0.51], 0x5c7480);
 }
@@ -310,19 +312,31 @@ fn honours(s: &Spot) {
 }
 /// Half a disc of small green tiles round the door.
 fn mosaic(s: &Spot) {
-    const GREENS: [u32; 5] = [0x5f8f63, 0x7aa67a, 0x4d7a55, 0x90b48c, 0x6a9a6c];
-    const CELL: f64 = 0.12;
-    for i in 0..30_usize {
-        let u = (i as f64 - 14.5) * CELL;
-        let high = 2.5 * js::sqrt(js::max(0., 1. - (u / 1.82) * (u / 1.82)));
-        let mut h = 0.13;
-        let mut j = 0_usize;
-        while h < high {
-            let tall = js::min(CELL * 2., high - h);
-            s.block(Mat::PAINT, [u, h + tall / 2., 0.], [CELL, tall, 0.012], GREENS[(i * 7 + j * 3 + i * j) % 5]);
-            h += tall;
-            j += 1;
+    const GREENS: [&str; 5] = ["#5f8f63", "#7aa67a", "#4d7a55", "#90b48c", "#6a9a6c"];
+    const WIDE: f64 = 3.64;
+    const HIGH: f64 = 2.5;
+    const FOOT: f64 = 0.13;
+    const STRIPS: u32 = 40;
+    // Tiles of 5 cm (40599).
+    let key = print(s.b, "Moraenae green tiles", 1092., 750., 0.9, |p| {
+        rect(p, "#3f5a44", 0., 0., 1092., 750.);
+        for i in 0..78_u32 {
+            for j in 0..54_u32 {
+                let color = GREENS[((i * 7 + j * 3 + i * j) % 5) as usize];
+                rect(p, color, f64::from(i) * 14. + 1., f64::from(j) * 14. + 1., 12., 12.);
+            }
         }
+    });
+    let on = |k: u32, top: bool| {
+        let t = f64::from(k) / f64::from(STRIPS);
+        let arc = HIGH * js::sqrt(js::max(0., 1. - (2. * t - 1.) * (2. * t - 1.)));
+        let h = if top { js::max(FOOT, arc) } else { FOOT };
+        (s.point((t - 0.5) * WIDE, h, 0.012), [t, h / HIGH])
+    };
+    for k in 0..STRIPS {
+        let [p, q, r, t] = [on(k, false), on(k + 1, false), on(k + 1, true), on(k, true)];
+        s.b.quad_uv(key, [p, q, r, t], WHITE);
+        s.b.quad_uv(key, [t, r, q, p], WHITE);
     }
 }
 /// Bare brown branches beside the map, `k` tells the side.

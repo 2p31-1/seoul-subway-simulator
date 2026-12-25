@@ -97,7 +97,7 @@ fn ori(room: &mut Room) {
         for u in [-1.5, -0.85, -0.35] {
             s.phone(u, 0xb9bfc2);
         }
-        photo_booth(&Spot { at: s.at + 1., ..*s });
+        photo_booth(&Spot { at: s.place(1., 0.)[0], ..*s });
     });
     // 39973. The grey one beside it finds no room.
     room.vending(Left, 16.4, &[YELLOW]);

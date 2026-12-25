@@ -16,7 +16,7 @@ use crate::course::{Course, Platform};
 use crate::geom::{self, Color, Vector3};
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK, mat};
-use crate::scene::board_sizes::hang_board;
+use crate::scene::board_sizes::{board_at, hang_board};
 use crate::scene::concourse::{Flight, Hall};
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
@@ -721,6 +721,20 @@ fn rises(upper: Option<&Hall>, e: f64) -> bool {
 impl Room<'_> {
     fn in_well(&self, d: f64, margin: f64) -> bool {
         self.flights.iter().any(|&[q, e, l]| (d - q) * e > -margin && (d - q) * e < l + margin)
+    }
+    /// Where a board `wide` across, `inner` from the middle of the stairs, hangs
+    /// clear of them: the rails rise through its height within three metres.
+    /// It moves to the near side of the foot and out of the columns there.
+    fn before_stairs(&self, d: f64, inner: f64, wide: f64) -> f64 {
+        // Half the stairs with their cladding, and a hand's breadth.
+        if WEB_LOOK || inner - wide / 2. > 1.375 + 0.15 {
+            return d;
+        }
+        let Some(&[foot, e, _]) = self.flights.iter().find(|&&[q, e, l]| (d - q) * e > -1.2 && (d - q) * e < l + 0.3) else { return d };
+        let posts = self.fit.columns.as_ref().map_or(vec![], |c| self.marks(c.pitch, c.pitch / 2.));
+        let r = self.fit.columns.as_ref().map_or(0., |c| c.r + 0.35);
+        // The smoke glass hangs 2.3 m before the foot.
+        (0..9).map(|i| foot - e * (3.4 + 0.3 * f64::from(i))).find(|d| posts.iter().all(|p| js::abs(p - d) > r)).unwrap_or(foot - e * 4.9)
     }
     fn in_tall(&self, d: f64, margin: f64) -> bool {
         self.tall.is_some_and(|[lo, hi]| d > lo - margin && d < hi + margin)
@@ -2221,7 +2235,21 @@ impl Room<'_> {
         let level = f + 2.62;
         let lid = if self.in_tall(d, 0.) { y - 0.05 } else { roof };
         b.box_(Mat::RUBBER, d, x, level, w + 0.06, h + 0.06, 0.13, 0x202226);
-        let [front, back] = super::kh_survey::ways(b, self.st, self.labels, label, d, x);
+        let labels = self.labels;
+        let [front, back] = match labels.far_platform {
+            // The arrow points to the doors on both faces (4463).
+            Some(left) if !WEB_LOOK && self.gold_line && (label == labels.platform || label == left) => {
+                // The other platform names the other end of the line.
+                let (track, right, left) = if label == labels.platform {
+                    (0., labels.platform, left)
+                } else {
+                    let right = labels.back_platform.unwrap_or(labels.platform);
+                    (gap_at(&b.course, self.st.d), right, labels.far_back_platform.unwrap_or(left))
+                };
+                if (track - x) * b.layout_sign(d) > 0. { [right, left] } else { [left, right] }
+            }
+            _ => super::kh_survey::ways(b, self.st, labels, label, d, x),
+        };
         b.face(front, d - 0.069, x, level, w, h, 0., WHITE, 0.);
         b.face(back, d + 0.069, x, level, w, h, PI, WHITE, 0.);
         for o in [-1., 1.] {
@@ -2235,11 +2263,14 @@ impl Room<'_> {
         let w = js::abs(x - at(0.));
         let [led, guide] = self.above(at(0.));
         if fit.wells.is_some() {
+            // The stairs stand against the wall.
+            let inner = w * 0.58 - 1.37;
             for d in self.marks(26., -6.) {
+                let d = self.before_stairs(d, inner, board_at(&self.b.course, self.st).width);
                 self.screen(d, at(w * 0.42), led);
             }
             for d in self.marks(26., 7.) {
-                self.hang(d, at(w * 0.42), guide, 2.3, 0.46);
+                self.hang(self.before_stairs(d, inner, 2.36), at(w * 0.42), guide, 2.3, 0.46);
             }
             if fit.pairs.is_some() {
                 return;
@@ -2784,10 +2815,11 @@ impl Room<'_> {
             };
             let [led, guide] = self.above(at(0.));
             for d in self.marks(26., -6.).into_iter().filter(|&d| !self.open(d, 1.)) {
+                let d = self.before_stairs(d, half - u, board_at(&b.course, self.st).width);
                 self.screen(d, at(u), led);
             }
             for d in self.marks(26., 7.).into_iter().filter(|&d| !self.open(d, 1.)) {
-                self.hang(d, at(u), guide, 2.3, 0.46);
+                self.hang(self.before_stairs(d, half - u, 2.36), at(u), guide, 2.3, 0.46);
             }
         }
         if let Some(twin) = columns.twin {

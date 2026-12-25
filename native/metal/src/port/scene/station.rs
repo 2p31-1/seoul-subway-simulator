@@ -4813,7 +4813,14 @@ impl Core {
             if self.gayang {
                 continue;
             }
+            // fitout.rs has a door of its own at the plain end of the Gimpo Goldline,
+            // but not on the island of Gurae.
+            let own_door =
+                !WEB_LOOK && c.line.code == "Km" && side < 0. && self.fit.as_ref().is_some_and(|fit| (fit.stairs * c.dir > 0.) == (d == a));
             let door = |x: f64| {
+                if own_door {
+                    return;
+                }
                 b.box_(Mat::RUBBER, d + dir * 0.142, x, floor + 1.04, 1.22, 2.15, 0.047, 0x393e3d);
                 b.box_(Mat::PAINT, d + dir * 0.193, x, floor + 1.04, 1.093, 2.06, 0.069, 0x787e7e);
                 b.box_(Mat::GLASS, d + dir * 0.24, x, floor + 1.51, 0.81, 0.54, 0.024, 0x474a47);

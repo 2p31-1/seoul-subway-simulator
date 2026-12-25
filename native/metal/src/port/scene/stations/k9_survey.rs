@@ -610,7 +610,7 @@ fn brick_house(s: &Spot) {
     s.face(front, [0., HIGH / 2., DEEP + 0.004], [WIDE, HIGH]);
     for k in [-1., 1.] {
         let [d, x] = s.place(k * (WIDE / 2. + 0.004), DEEP / 2.);
-        let ahead = if s.face == Right { -k } else { k };
+        let ahead = (if s.face == Right { -k } else { k }) * s.b.layout_sign(d);
         s.b.face(flank, d, x, s.y + HIGH / 2., DEEP, HIGH, if ahead > 0. { PI } else { 0. }, WHITE, 0.);
     }
     let name = print(s.b, "Line 9 local gallery", 768., 160., 1.08, |p| {

@@ -1372,7 +1372,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     // Lines whose fit-out hangs signs over the platform of the other track.
     let across = matches!(route, "Kd" | "Kg" | "Kh" | "Ko" | "KoS") && !st.outside || route == "Kk";
     // The Ui-Sinseol board is mirrored on its other face, see korean_signs.rs.
-    let far_platform = if matches!(route, "Kl" | "Kp") {
+    // So is that of the Gimpo Goldline, see `hang` in fitout.rs.
+    let far_platform = if matches!(route, "Kl" | "Kp") || !crate::material::WEB_LOOK && route == "Km" && !st.outside {
         Some(m.make("platform-back", (1280, 256), 1.23, |a, p| {
             a.ko.platform(p, &a.number, a.next.as_ref(), &a.last, a.course.dir, true);
         }))
@@ -1385,9 +1386,11 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         })
         .or(nine.map(|n| n.far_platform))
     };
-    // The other platform of the maglev names the other end of the line.
+    // The other platform of the maglev names the other end of the line, and so
+    // does that of the Gimpo Goldline.
+    let other_way = route == "Kp" && code != "101" || !crate::material::WEB_LOOK && route == "Km" && !st.outside;
     let mut back = |id: &'static str, far: bool| {
-        m.make_if(route == "Kp" && code != "101", id, (1280, 256), 1.23, move |a, p| {
+        m.make_if(other_way, id, (1280, 256), 1.23, move |a, p| {
             a.ko.platform(p, &a.number, a.prev.as_ref(), &a.course.stations[0].stop, -a.course.dir, far);
         })
     };

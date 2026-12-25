@@ -1294,6 +1294,15 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     if turn {
         ends.reverse();
     }
+    // At its last station GTX-A runs one way only, and not to the station itself.
+    if !WEB_LOOK && route.starts_with("Ko") {
+        let own = &*st.stop.name;
+        if ends[0] == own {
+            ends[0] = ends[1];
+        } else if ends[1] == own {
+            ends[1] = ends[0];
+        }
+    }
     // Korail prints the whole beam navy, the number in a disc of the line colour.
     let rail = is_korail(line, code, st.outside);
     // Line 9 hangs charcoal beams with white lettering, and yellow for the way

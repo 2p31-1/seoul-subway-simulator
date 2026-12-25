@@ -15,7 +15,7 @@ use super::ki1_survey::{frame, sand};
 use super::line2_halls::Upper;
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK, mat};
-use crate::scene::concourse::{Hall, rect, write};
+use crate::scene::concourse::{Hall, MOUTH_WIDTH, rect, write};
 use crate::scene::exit_shape::{panes, prism};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::finish_materials;
@@ -113,6 +113,20 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, runs: &[Vec<[f64; 2]>; 2]) {
     if id == "I125" {
         finish_materials(&b.kit);
     }
+    if id == "I125" {
+        // The end wall between the ways out has it as well (34557, 35606).
+        let half = MOUTH_WIDTH / 2.;
+        let (m, n) = (js::min(hall.mouths[0], hall.mouths[1]), js::max(hall.mouths[0], hall.mouths[1]));
+        for [l, r] in [[hall.left, m - half], [m + half, n - half], [n + half, hall.right]] {
+            if r - l > 0.05 {
+                let at = |x: f64, h: f64| b.coord(hall.z - 0.014, x, hall.y + h);
+                let sheet = [at(l, 0.13), at(l, 0.95), at(r, 0.95), at(r, 0.13)];
+                for [p, q, u, v] in [[0, 1, 2, 3], [3, 2, 1, 0]].map(|i| i.map(|i: usize| sheet[i])) {
+                    b.quad(key, p, q, u, v, 0xcbb8a6, tile);
+                }
+            }
+        }
+    }
     for (list, (x, s)) in runs.iter().zip([(hall.left, 1.), (hall.right, -1.)]) {
         let u = x + s * 0.014;
         for &[a, z] in list {
@@ -143,6 +157,10 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     if id == "I125" {
         // 29103, 34556, 35610.
         marble(b, upper);
+        // The columns stand in it too (35610).
+        for &[d, x, r, _] in upper.posts {
+            b.octagon(mat("post-marble"), d, x, upper.hall.y + 0.545, r + 0.009, 0.81, 0xcbb8a6);
+        }
     }
     let mut room = Room::new(b, upper);
     // Beside the way down nobody could reach them.

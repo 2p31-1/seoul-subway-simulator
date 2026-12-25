@@ -198,10 +198,10 @@ fn asiad(room: &mut Room) {
     if let Some(s) = room.slot(Right, 3.5, 1.2) {
         s.doorway(0xdd7430, "화장실");
     }
-    // A white machine beside a blue cabinet (40682).
+    // A white machine to the right of a blue cabinet (40682).
     if let Some(s) = room.slot(End, 0., 2.) {
-        drinks(&s, -0.5, 0xeef0ee);
-        s.block(Mat::PAINT, [0.5, 0.94, 0.], [0.9, 1.88, 0.7], 0x1f5fae);
+        drinks(&s, 0.5, 0xeef0ee);
+        s.block(Mat::PAINT, [-0.5, 0.94, 0.], [0.9, 1.88, 0.7], 0x1f5fae);
     }
     // 40681.
     bench(room, &[(Left, 13.5)]);

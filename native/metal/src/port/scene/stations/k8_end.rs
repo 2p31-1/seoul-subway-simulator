@@ -88,9 +88,15 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
 /// A steel box with a sloping lid for the sand, and the blue machine that
 /// wraps wet umbrellas on its red mat.
 fn umbrella_corner(s: &Spot) {
-    s.block(Mat::STEEL, [-0.5, 0.2, 0.02], [1.1, 0.4, 0.62], 0xb4b8b9);
-    s.block(Mat::STEEL, [-0.5, 0.5, 0.02], [1.1, 0.2, 0.42], 0xb4b8b9);
-    s.block(Mat::STEEL, [-0.5, 0.7, 0.02], [1.1, 0.2, 0.22], 0xc3c7c8);
+    s.block(Mat::STEEL, [-0.5, 0.14, 0.02], [1.1, 0.28, 0.62], 0xb4b8b9);
+    let rim = [[0.28, 0.02], [0.8, 0.02], [0.8, 0.16], [0.28, 0.64]];
+    let on = |u: f64, [h, out]: [f64; 2]| s.point(u, h, out);
+    for (pair, color) in rim[1..].windows(2).zip([0xb4b8b9, 0xdfe3e4]) {
+        super::k7_survey::both(s.b, Mat::STEEL, [on(-1.05, pair[0]), on(0.05, pair[0]), on(0.05, pair[1]), on(-1.05, pair[1])], color);
+    }
+    for u in [-1.05, 0.05] {
+        super::k7_survey::both(s.b, Mat::STEEL, rim.map(|p| on(u, p)), 0xb4b8b9);
+    }
     s.block(Mat::PAINT, [0.62, 0.006, 0.], [0.9, 0.012, 0.95], 0x8d2f2c);
     s.block(Mat::PAINT, [0.62, 0.56, 0.06], [0.8, 1.1, 0.46], 0x2b6cc4);
     let head = print(s.b, "Line 8 umbrella covers", 384., 96., 1.02, |p| {

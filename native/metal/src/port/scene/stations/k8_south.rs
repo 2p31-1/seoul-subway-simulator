@@ -62,7 +62,7 @@ pub fn platform(b: &Batch, id: &str, side: &Side) {
         let h = if matches!(id, "812" | "823" | "824") { 2.25 } else { 2.47 };
         for &at in boards.iter().filter(|&&at| quiet(side, at)) {
             if h + 0.16 < ceiling {
-                toilet_sign(&spot(at), h, (centre > at) == (sign > 0.));
+                toilet_sign(&spot(at), h, (centre > at) == (sign * b.layout_sign(at) > 0.));
             }
         }
     }
