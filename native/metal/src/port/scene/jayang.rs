@@ -1,4 +1,5 @@
 //! src/scene/jayang.ts
+use crate::scene::open_concrete;
 use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
 use super::platform_finish::Wall;
@@ -222,8 +223,8 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             let centre = x(u);
             strip(mat, -h, h, &[P(centre - w / 2., y), P(centre + w / 2., y)], color, 0.3, 4.);
         };
-        tactile(edge + 0.62, 0.30, Mat::BUMPS, tint(0xdceaff, 1.27).into(), f + 0.012);
-        tactile(edge + 2.04, 0.31, Mat::RIBS, tint(0xdceaff, 1.24).into(), f + 0.012);
+        tactile(edge + 0.62, 0.30, open_concrete::tactile(b, Mat::BUMPS, true), tint(0xdceaff, 1.27).into(), f + 0.012);
+        tactile(edge + 2.04, 0.31, open_concrete::tactile(b, Mat::RIBS, true), tint(0xdceaff, 1.24).into(), f + 0.012);
         tactile(edge + 0.12, 0.22, Mat::BASE, 0x55585c.into(), f + 0.008);
         let reflection = x(edge + 1.36);
         strip(Mat::REFLECTION, -h, h, &[P(reflection - 0.53, f + 0.024), P(reflection + 0.53, f + 0.024)], 0xe5fffa.into(), 1.06, 4.);

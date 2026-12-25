@@ -1,4 +1,5 @@
 //! src/scene/stations/line2-elevated.ts
+use crate::scene::open_concrete;
 use super::line2_finish::*;
 use super::line2_houses::{roof_skin, street_side};
 use crate::course::Platform;
@@ -242,7 +243,8 @@ fn roof(b: &Batch, look: &Elevated, skin: u32, a: f64, z: f64, x: &dyn Fn(f64) -
     let edge = radius - look.slit;
     let turned = turned(b);
     let slab = |from: f64, to: f64, p: f64, q: f64| {
-        b.sweep(Mat::BASE, p, q, &[P(x(from), y(from) + 0.05), P(x(to), y(to) + 0.05)], skin, 1., 3.2);
+        let top = [P(x(from), y(from) + 0.05), P(x(to), y(to) + 0.05)];
+        b.sweep(open_concrete::sheet(b, &top), p, q, &top, skin, 1., 3.2);
         b.sweep(Mat::BASE, p, q, &[P(x(from), y(from)), P(x(to), y(to))], look.deck, 1., 3.2);
     };
     let light = |from: f64, to: f64, p: f64, q: f64| {

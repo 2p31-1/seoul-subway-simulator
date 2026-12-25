@@ -12,7 +12,7 @@ use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, random};
 use crate::scene::open_concrete::cement;
-use crate::scene::props::placing::cut_fenced;
+use crate::scene::props::placing::{cut_fenced, slope_fence};
 use crate::scene::rail_ground::{bank_surface, rail_decks, rail_foot};
 use crate::scene::seoul_facades::{FOLIAGE, tree};
 use crate::scene::turnout::platform_end;
@@ -143,6 +143,10 @@ fn cut_rise(c: &Course, d: f64, side: f64, offset: f64) -> Option<f64> {
 pub(crate) fn kerb_top(c: &Course, d: f64, side: f64) -> Option<f64> {
     let kerbed = banks(c).0.iter().find(|r| r.side == side && d > r.a && d < r.z)?.curb > 0.;
     if kerbed { cut_rise(c, d, side, FOOT) } else { None }
+}
+/// Level of a slope `offset` out from the outermost track, above the rail.
+pub(crate) fn slope_top(c: &Course, d: f64, side: f64, offset: f64) -> Option<f64> {
+    cut_rise(c, d, side, offset)
 }
 /// Metres past Sejongdaewangneung where the lower half of both slopes is bare, pale
 /// sprayed rock behind the fence (y1SC3C0GhiI 2835 and 2838 s). The ends are estimates.
@@ -296,7 +300,7 @@ pub fn bank_scrub(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) {
                 continue;
             }
             // Nothing grows through the fence or on the bare rock.
-            if cut && (cut_fenced(c, d) && offset < 7.2 || rocky(c, d) && offset < 10.2) {
+            if cut && ((cut_fenced(c, d) || slope_fence(c, d - 1., d + 1., side).is_some()) && offset < 7.2 || rocky(c, d) && offset < 10.2) {
                 continue;
             }
             let x = axis(d) + side * offset;

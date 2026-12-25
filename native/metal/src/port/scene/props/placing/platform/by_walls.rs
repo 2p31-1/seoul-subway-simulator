@@ -18,6 +18,8 @@ fn bottle(line: &str, stop: &str) -> Option<Bottle> {
         _ => None,
     }
 }
+/// From the brown column of Soraepogu to the case after it, an estimate from #39005.
+const PAST: f64 = 2.2;
 /// `d` is the middle of a bay, `wall` the outer edge of the platform, `s` the
 /// side it is on and `along` the way the bays are counted.
 pub(crate) fn against(b: &Batch, stop: &str, d: f64, wall: f64, s: f64, floor: f64, along: f64) {
@@ -37,7 +39,8 @@ pub(crate) fn against(b: &Batch, stop: &str, d: f64, wall: f64, s: f64, floor: f
         }
     }
     if (&**line, stop) == ("Kd", "K261") {
-        let x = wall - s * 0.75;
+        // A brown column of the roof stands at the middle of the bay, the next one 7.2 m on.
+        let (d, x) = (d + along * PAST, wall - s * 0.75);
         placed("wall hydrant", d, x);
         dark_case(b, d, x, floor, along);
     }

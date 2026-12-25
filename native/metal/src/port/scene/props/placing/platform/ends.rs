@@ -11,7 +11,7 @@ const STEEL: u32 = 0xb4b9bb;
 
 /// From the head of the train to the end of the last pane. The opening for the
 /// stop indicator ends at 3.85 m.
-const PANES: f64 = 3.91;
+pub(super) const PANES: f64 = 3.91;
 /// The service door with its frame, and the pier behind it.
 const DOOR: f64 = 0.78;
 const PIER: f64 = 0.26;
@@ -23,7 +23,7 @@ const STRIP: f64 = 0.95;
 
 /// What stands along the edge beyond the pier.
 #[derive(Clone, Copy, PartialEq)]
-enum Rail {
+pub(super) enum Rail {
     /// Upright bars in a rounded frame.
     Bars,
     /// A pane in the same frame.
@@ -34,12 +34,12 @@ enum Rail {
     Open,
 }
 /// How the screens end.
-struct Shut {
-    rail: Rail,
+pub(super) struct Shut {
+    pub(super) rail: Rail,
     /// From the head of the train to the end of the last pane.
-    panes: f64,
+    pub(super) panes: f64,
     /// The length of the service door, 0 without one.
-    door: f64,
+    pub(super) door: f64,
 }
 /// Singil (#41169), Geumjeong (#7908, #23570), Seobinggo (#30445) and Choji (#42788, #18721): the screens
 /// end in a service door and a grey pier, and a railing of 1.2 m goes on along
@@ -145,7 +145,7 @@ pub(crate) fn dress(b: &Batch, st: &Platform, screened: &[f64], platforms: &[[f6
     }
 }
 
-fn close(b: &Batch, st: &Platform, &Shut { rail, panes, door }: &Shut, [edge, s]: [f64; 2], way: f64, end: f64, f: f64) {
+pub(super) fn close(b: &Batch, st: &Platform, &Shut { rail, panes, door }: &Shut, [edge, s]: [f64; 2], way: f64, end: f64, f: f64) {
     const LEAF: u32 = 0xb3b7b9;
     let c = &b.course;
     let at = |u: f64| c.shift(st.d, way * (c.half_train + panes + u));

@@ -30,6 +30,7 @@ use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, sus
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::gaehwa;
 use crate::scene::geometry::*;
+use crate::scene::open_concrete;
 use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, window_wall};
 use crate::scene::platform_access::{below_concourse, boarded, served};
 use crate::scene::platform_details::platform_details;
@@ -142,7 +143,7 @@ fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look) {
     let ends = if s < 0. { [wall, edge] } else { [edge, wall] };
     let sweep = |key: Mat, points: &[ProfilePoint], color: u32| b.sweep(key, a, z, points, color, 1., 6.);
     b.sweep(ROOF_DECK, a, z, &ends.map(|u| P3(u, y(u) + 0.05, 2.2)), look.ceiling.unwrap_or(0x5d5a60), 0.8, 6.);
-    sweep(Mat::BASE, &ends.map(|u| P(u, y(u) + 0.14)), 0x8b9094);
+    sweep(open_concrete::roof(b), &ends.map(|u| P(u, y(u) + 0.14)), 0x8b9094);
     for (u, h) in beams {
         sweep(Mat::PAINT, &[P(u - 0.06, y(u) + 0.03), P(u - 0.06, y(u) - h), P(u + 0.06, y(u) - h), P(u + 0.06, y(u) + 0.03)], steel);
     }
@@ -329,7 +330,7 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
         let line = |h: f64, k: f64| us.iter().map(|&u| P3(x + u, y(u) + h, k)).collect::<Vec<_>>();
         // Ribs of the folded sheets run down the slope, as in every photograph.
         b.sweep(ROOF_DECK, p, q, &line(0.05, glow), under, 0.8, 6.);
-        sweep(Mat::BASE, p, q, &line(0.13, 1.), 0x6f9fbd);
+        sweep(open_concrete::roof(b), p, q, &line(0.13, 1.), 0x6f9fbd);
     };
     // Member below the sheets at `u`, `w` wide and `h` deep.
     let purlin = |p: f64, q: f64, u: f64, top: f64, w: f64, depth: f64| {
@@ -559,7 +560,8 @@ fn hangar(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, form: &Form, look: &Look)
             }
         } else {
             b.sweep(ROOF_DECK, a, z, &line(0.05, 1.9), under, 0.8, 8.);
-            sweep(Mat::BASE, &line(0.14, 1.), 0x8fa7a4);
+            let top = line(0.14, 1.);
+            sweep(open_concrete::sheet(b, &top), &top, 0x8fa7a4);
             sweep(Mat::GLASS, &[P(x + s * open, y(open) + 0.1), P(x + s * open * 0.5, y(open * 0.5) + 0.1), P(x, y(0.) + 0.1)], 0xcfe3dc);
         }
         for u in [open, half * 0.68] {
@@ -1683,7 +1685,7 @@ fn barrel(b: &Batch, a: f64, z: f64, x: f64, half: f64, look: &Look) {
         }
     } else if closed {
         sweep(Mat::BASE, &crown(0.05, 1.8), under);
-        sweep(Mat::BASE, &crown(0.15, 1.), 0x8f9a9c);
+        sweep(open_concrete::roof(b), &crown(0.15, 1.), 0x8f9a9c);
         for d in js::upto(a + 6.4, z - 2., 12.8) {
             for s in [-1., 1.] {
                 b.sweep(Mat::GLASS, d, d + 2.4, &[P(x + s * 2.2, 9.6), P(x + s * 3., 9.56)], 0xe8f0ee, 1., 3.2);
@@ -1694,7 +1696,7 @@ fn barrel(b: &Batch, a: f64, z: f64, x: f64, half: f64, look: &Look) {
     }
     for s in [-1., 1.] {
         sweep(Mat::BASE, &line(s, 1, 3, 0.05, 1.8), under);
-        sweep(Mat::BASE, &line(s, 1, 3, 0.15, 1.), 0x8f9a9c);
+        sweep(open_concrete::roof(b), &line(s, 1, 3, 0.15, 1.), 0x8f9a9c);
         if closed {
             sweep(Mat::BASE, &line(s, 3, 5, 0.05, 1.5), under);
             sweep(Mat::BASE, &line(s, 3, 5, 0.15, 1.), 0x8f9a9c);
@@ -1714,7 +1716,7 @@ fn barrel(b: &Batch, a: f64, z: f64, x: f64, half: f64, look: &Look) {
         } else if onyang {
             b.sweep(ROOF_DECK, a, z, &line(s, 3, 5, 0.05, 1.), under, 0.8, 8.);
             sweep(Mat::BASE, &line(s, 3, 5, 0.15, 1.), 0x8f9a9c);
-            sweep(Mat::BASE, &[P(x + s * 0.55, 9.84), line(s, 1, 1, 0.15, 1.)[0]], 0x8f9a9c);
+            sweep(open_concrete::roof(b), &[P(x + s * 0.55, 9.84), line(s, 1, 1, 0.15, 1.)[0]], 0x8f9a9c);
             sweep(Mat::GLASS, &line(s, 5, 8, 0.06, 1.), 0x9fb9c2);
         } else {
             // The panes of Jihaeng look dark from the road (#2521).

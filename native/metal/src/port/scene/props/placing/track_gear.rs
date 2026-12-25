@@ -7,6 +7,7 @@ use super::*;
 use crate::course::{Course, Platform};
 use crate::geom::Matrix4;
 use crate::material::WEB_LOOK;
+use crate::scene::geometry::BESIDE;
 use crate::scene::lane_station::facing;
 use crate::scene::rail_signals::plan_head::{applies, national};
 use crate::scene::way::gap_at;
@@ -165,6 +166,14 @@ pub(crate) fn starting_coils(c: &Arc<Course>, a: f64, z: f64) -> Vec<Beacon> {
     WaysidePlan::of(c).sites_in(a - REACH, z + REACH).iter().filter_map(own).collect()
 }
 
+/// Lays a beacon on its own road, also where the opposite one has a level of its own.
+pub(crate) fn lay(b: &Batch, site: &Beacon) {
+    if site.reverse && b.course.beside(site.d) != 0. {
+        b.raised((BESIDE, |c, _, d| c.beside(d)), || receiver(b, site));
+    } else {
+        receiver(b, site);
+    }
+}
 /// The coils and balises on the rails of a line that is built beside another.
 /// `wayside` lays them only for the line of the train.
 pub(crate) fn gear_beside(b: &Batch, a: f64, z: f64) {
@@ -173,7 +182,7 @@ pub(crate) fn gear_beside(b: &Batch, a: f64, z: f64) {
     }
     let c = &b.course;
     for beacon in starting_coils(c, a, z) {
-        receiver(b, &beacon);
+        lay(b, &beacon);
     }
     for site in WaysidePlan::of(c).sites_in(a, z) {
         if let WaysideSite::Beacon(beacon) = site
@@ -181,7 +190,7 @@ pub(crate) fn gear_beside(b: &Batch, a: f64, z: f64) {
             && national(c, beacon.d)
             && !replaced(c, beacon)
         {
-            receiver(b, beacon);
+            lay(b, beacon);
         }
     }
 }
@@ -359,5 +368,30 @@ mod tests {
             }
             println!("{key}: {out} of {}", all.len());
         }
+    }
+
+    /// South of Gangmae the down road runs up to 7 m over the other one, which keeps its beacons.
+    #[test]
+    fn beacons_of_the_opposite_road_lie_on_its_rails() {
+        use crate::seoul::network::make_departure;
+        let (plan, tracks) = make_departure(&DATA, "Kc", 0, 1.0_f64, None, None, true);
+        let c = Arc::new(Course::new(&plan.line, 1.0_f64, &tracks));
+        let kit = Surfaces::open();
+        let low = |put: &dyn Fn(&Batch)| {
+            let b = Batch::new(&c, &kit, "");
+            put(&b);
+            let model = b.finish();
+            model.draws.iter().flat_map(|r| &r.instances).map(|i| f64::from(i.columns[3][1])).fold(f64::INFINITY, f64::min)
+        };
+        let mut seen: usize = 0;
+        for site in beacons(&c).iter().filter(|s| s.reverse && c.beside(s.d).abs() > 1.0_f64 && national(&c, s.d)) {
+            let (flat, laid) = (low(&|b: &Batch| receiver(b, site)), low(&|b: &Batch| lay(b, site)));
+            if !flat.is_finite() {
+                continue;
+            }
+            seen += 1;
+            assert!((laid - flat - c.beside(site.d)).abs() < 0.05_f64, "{site:?}: {flat} {laid}");
+        }
+        assert!(seen > 0);
     }
 }

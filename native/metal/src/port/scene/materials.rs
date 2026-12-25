@@ -2,7 +2,7 @@
 use crate::canvas::{Gradient, Pen, canvas_map, css, hex};
 use crate::geom::{color, rgb, v2};
 use crate::js;
-use crate::material::{Blending, Mat, Material, Param, Program, Surfaces, WEB_LOOK};
+use crate::material::{Blending, Mat, Material, Param, Program, Surfaces, WEB_LOOK, mat};
 use crate::scene::concrete_weathering::cast_finish;
 use crate::scene::geometry::random;
 use crate::texture::Texture;
@@ -234,6 +234,8 @@ impl Surfaces {
             let name = if bump { "bumps" } else { "ribs" };
             kit.set(name, Material { map: texture.clone(), bump_map: texture, bump_scale: 0.04, ..standard(0.49, 0.) });
             if !WEB_LOOK {
+                let open = if bump { "bumps-open" } else { "ribs-open" };
+                kit.set(open, kit.material(mat(name)).plain_copy());
                 let pale = ["#dfb06c", "#a98350", "#77552c", "#f0c684", "#ecbf7a"];
                 let texture = Some(Arc::new(canvas_map(256., 256., |c, w, h| tactile_in(c, w, h, bump, pale)).repeating()));
                 let name = if bump { "bumps-ochre" } else { "ribs-ochre" };

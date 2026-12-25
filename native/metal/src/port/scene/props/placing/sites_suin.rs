@@ -125,6 +125,7 @@ mod tests {
     use crate::model::Shape;
     use crate::scene::land::{Land, Surface};
     use crate::scene::storefronts::testing::batch;
+    use crate::scene::street_finish::street_materials;
     use crate::scene::subway_entrances::entrances;
 
     /// Level ground, free but for the tactile strip if there is one.
@@ -158,6 +159,8 @@ mod tests {
             draw(&b, &Street(true));
             assert!(b.finish().draws.is_empty(), "{name} on the strip");
             let b = batch();
+            // The light on the ground counts too.
+            street_materials(&b.kit);
             draw(&b, &Street(false));
             let draws = b.finish().draws;
             for band in [0., 25.] {

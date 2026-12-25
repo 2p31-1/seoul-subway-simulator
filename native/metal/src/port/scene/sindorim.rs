@@ -1,4 +1,5 @@
 //! src/scene/sindorim.ts
+use crate::scene::open_concrete;
 use super::platform_details::platform_details;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -232,7 +233,7 @@ impl Roof<'_> {
         for o in [-1., 1.] {
             b.sweep(ROOF_DECK, a, z, &[P(x + o * 0.62, top(0.62) + 0.04), P(x + o * e, top(e) + 0.04)], DECK, 0.8, 8.);
             b.sweep(
-                Mat::BASE,
+                open_concrete::roof(b),
                 a,
                 z,
                 &[P(x + o * 0.62, top(0.62) + 0.13), P(x + o * e, top(e) + 0.13), P(x + o * e, top(e) - 0.1)],
@@ -297,7 +298,7 @@ impl Roof<'_> {
         let y = |q: f64| low + (high - low) * q / e;
         for o in [-1., 1.] {
             b.sweep(ROOF_DECK, a, z, &[P(x, low + 0.2), P(x + o * e, high + 0.2)], DECK, 0.8, 8.);
-            b.sweep(Mat::BASE, a, z, &[P(x, low + 0.3), P(x + o * e, high + 0.3), P(x + o * e, high - 0.02)], 0x5d8794, 2., 3.2);
+            b.sweep(open_concrete::roof(b), a, z, &[P(x, low + 0.3), P(x + o * e, high + 0.3), P(x + o * e, high - 0.02)], 0x5d8794, 2., 3.2);
             for q in [1.7, 3.2, e - 0.12] {
                 let l = x + o * q;
                 let line = [P(l - 0.05, y(q) + 0.2), P(l - 0.05, y(q) + 0.07), P(l + 0.05, y(q) + 0.07), P(l + 0.05, y(q) + 0.2)];
@@ -337,7 +338,7 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
     for o in [-1., 1.] {
         let l = x + o * 1.75;
         let r = x + o * e;
-        b.sweep(Mat::BASE, d0 - 7.2, d0 + 7.2, &[P(l, 6.), P(l, 6.12), P(r, 5.73), P(r, 5.6), P(l, 6.)], 0x868b9b, 1., 3.2);
+        b.sweep(open_concrete::roof(b), d0 - 7.2, d0 + 7.2, &[P(l, 6.), P(l, 6.12), P(r, 5.73), P(r, 5.6), P(l, 6.)], 0x868b9b, 1., 3.2);
         b.sweep(ROOF_DECK, d0 - 7.2, d0 + 7.2, &[P(l, 5.99), P(r, 5.59)], DECK, 0.8, 8.);
         for [q, y] in [[1.85, CHORD], [e - 0.5, CHORD], [1.85, 5.9], [e - 0.3, 5.55]] {
             roof.tube(d0 - 7.2, d0 + 7.2, x + o * q, y, 0.04, 3.2);

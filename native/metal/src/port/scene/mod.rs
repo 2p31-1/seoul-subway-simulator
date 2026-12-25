@@ -220,6 +220,7 @@ pub mod wide_yards;
 pub mod wayside_boards;
 pub mod wayside_plan;
 pub mod weather;
+pub mod weather_reach;
 pub mod windscreen;
 pub mod woodland;
 pub mod world;

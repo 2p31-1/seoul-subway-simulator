@@ -1,4 +1,5 @@
 //! src/scene/stations/uline.ts
+use crate::scene::open_concrete;
 use super::canopies::lift;
 use super::uline_street::u_line_street;
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
@@ -78,7 +79,7 @@ pub fn u_line_roof(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, e
     let bay = (z - a) / js::ceil((z - a) / 7.3);
     let light = half * span;
     let cover = |from: f64, to: f64, u: f64, v: f64, n: f64| {
-        b.sweep(Mat::BASE, from, to, &line(u, v, n, 0.), 0x9fa9ae, 2., 3.2);
+        b.sweep(open_concrete::roof(b), from, to, &line(u, v, n, 0.), 0x9fa9ae, 2., 3.2);
         b.sweep_with(
             ROOF_DECK,
             from,

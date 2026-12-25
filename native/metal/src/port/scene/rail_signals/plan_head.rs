@@ -61,6 +61,12 @@ pub(crate) fn other_operator(c: &Course, d: f64) -> bool {
     c.line.code.starts_with("Ki") && south(i) && south(i + 1)
 }
 
+/// Whether two heads at one distance are not in each other's place: side by side, or one on
+/// the viaduct over the other.
+pub fn apart(a: Place, b: Place) -> bool {
+    let up = |p: Place| p.up.unwrap_or(0.);
+    (a.x - b.x).abs() > 0.6 || (up(a) - up(b)).abs() > 6.
+}
 /// Where the post stands, and whether there is room for the wide plate up on it.
 /// Otherwise a narrow head stands close to the ground.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,6 +110,13 @@ pub fn back_road(c: &Course, d: f64) -> [f64; 2] {
         [gap, level(c, d, gap)]
     })
 }
+/// The road of the trains the other way where the models of the fork south of Guro and of
+/// Guil draw it on the shared map at another level than this one. The roads beside a post
+/// there are those at its own height.
+fn split_road(c: &Course, d: f64) -> Option<[f64; 2]> {
+    let road = c.line.shared.then(|| back_road(c, d))?;
+    (road[1].abs() > 0.3 && !drawn_roads(c, d, road[1]).is_empty()).then_some(road)
+}
 /// A place left of a road, or else right of it, clear of all at its height.
 fn beside(c: &Course, d: f64, [x, y]: [f64; 2], reverse: bool, room: f64) -> Option<f64> {
     let all = roads(c, d, y);
@@ -112,7 +125,8 @@ fn beside(c: &Course, d: f64, [x, y]: [f64; 2], reverse: bool, room: f64) -> Opt
     at(dir).or_else(|| at(-dir))
 }
 pub fn place(c: &Course, h: &Signal, adjacent: bool) -> Option<Place> {
-    let laid = if adjacent { second_road(c, h.d, h.reverse) } else { laid_road(c, h.d, h.reverse, false) };
+    let back = || split_road(c, h.d).filter(|_| h.reverse);
+    let laid = if adjacent { second_road(c, h.d, h.reverse) } else { laid_road(c, h.d, h.reverse, false).or_else(back) };
     if let Some(road) = laid
         && let Some(slim) = beside(c, h.d, road, h.reverse, SLIM)
     {
@@ -349,9 +363,14 @@ mod tests {
             for h in signals(c).iter().filter(|h| applies(c, h) && h.reverse && h.role == SignalRole::Block) {
                 let Some(at) = place(c, h, false) else { continue };
                 let roads = guro_beside(c, h.d);
-                // The road of the post is the only one so close to it.
-                let Some(road) = roads.iter().find(|q| (q[0] - at.x).abs() < 2.4) else { continue };
-                if at.x.abs() < 2.4 || road[1].abs() > 4. || gap_at(c, h.d) <= 0. || c.beside(h.d) != 0. {
+                // On the shared map the way back is where the gap has it, over or under others.
+                let [x, y] = back_road(c, h.d);
+                let there = roads.iter().filter(|q| c.line.shared && (q[0] - x).abs() < 1.);
+                let shared = there.min_by(|a, b| (a[1] - y).abs().total_cmp(&(b[1] - y).abs()));
+                // Elsewhere the road of the post is the only one so close to it.
+                let near = || roads.iter().find(|q| !c.line.shared && (q[0] - at.x).abs() < 2.4);
+                let Some(road) = shared.or_else(near) else { continue };
+                if !c.line.shared && (at.x.abs() < 2.4 || road[1].abs() > 4. || gap_at(c, h.d) <= 0. || c.beside(h.d) != 0.) {
                     continue;
                 }
                 seen += 1;

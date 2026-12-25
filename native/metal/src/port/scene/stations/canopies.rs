@@ -8,6 +8,7 @@ use crate::js::{self, PI};
 use crate::material::{Mat, mat};
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::*;
+use crate::scene::open_concrete::roof as roof_sheet;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
 use crate::scene::station_survey::station_survey;
@@ -467,7 +468,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 b.sweep_with(key, u, v, &top, color, 1., 3.2, Sweep { shift: Some(&centre), lum, ..Sweep::default() });
                 return;
             }
-            b.sweep_with(Mat::BASE, u, v, &top, skin, 2., 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
+            b.sweep_with(roof_sheet(b), u, v, &top, skin, 2., 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
             let lining = row.soffit.filter(|soffit| soffit.0 == i);
             let (key, color, tile) = lining.map_or((ROOF_DECK, ceiling, 0.8), |(_, color)| (Mat::BASE, color, 2.));
             b.sweep_with(

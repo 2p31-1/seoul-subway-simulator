@@ -3,6 +3,8 @@
 //!   track and the refuge track with a row of low mounds (w82nya1_t0c 0 and 3 s).
 //! - Geumcheon-gu Office from Gwangmyeong (7IZCumA9B_c 84 s) and Sindorim towards
 //!   Yeongdeungpo (291 s): two or three just beside the track to Yeongdeungpo.
+//! - Oido towards Jeongwang, beside both outer tracks: a strip of grass with a loose row of
+//!   them (photos 26463 and 28901 beside the track to Seoul, 25681 beside the other).
 //! The films tell the gap between the tracks and the station; metres along the
 //! track, numbers and sizes are estimates. The leaves stay on in winter, when the
 //! second film was made.
@@ -25,6 +27,8 @@ use std::sync::{Arc, LazyLock};
 
 /// Radius and height.
 const SIZES: [[f64; 2]; 3] = [[0.6, 0.85], [0.8, 1.1], [1.25, 1.35]];
+/// How much lower than that some of them are, est.
+const LOWER: f64 = 0.16;
 /// A green with as much blue as red keeps its leaves in `season.rs`.
 const GREEN: u32 = 0x4a604a;
 const RED: u32 = 0x5c3f38;
@@ -73,6 +77,8 @@ struct Strip {
     a: f64,
     z: f64,
     up: bool,
+    /// With the white strip beside the running track.
+    kerb: bool,
 }
 struct Plan {
     bushes: Vec<Bush>,
@@ -83,7 +89,7 @@ struct Plan {
 fn pair(c: &Course, d: f64, up: bool) -> [f64; 2] {
     let pairs = [[0., siding_at(c, d)], [gap_at(c, d), far_siding_at(c, d)]];
     // The up road lies on the right of someone who looks towards Oido.
-    let right = |p: &[f64; 2]| (p[1] - p[0]) * c.layout_sign(d) * c.dir > 0.;
+    let right = |p: &[f64; 2]| (p[0] - gap_at(c, d) / 2.) * c.layout_sign(d) * c.dir > 0.;
     pairs.into_iter().find(|p| width(*p) > 0.01 && right(p) == up).unwrap_or([0.; 2])
 }
 fn width([main, side]: [f64; 2]) -> f64 {
@@ -157,7 +163,7 @@ fn sangnoksu(c: &Course, plan: &mut Plan) {
         if long < 5. {
             continue;
         }
-        plan.strips.push(Strip { a: js::min(end, at(long)), z: js::max(end, at(long)), up });
+        plan.strips.push(Strip { a: js::min(end, at(long)), z: js::max(end, at(long)), up, kerb: up });
         for &(t, size) in list {
             plan.bushes.extend(shifted(c, |by| {
                 let d = at(t + by);
@@ -167,6 +173,35 @@ fn sangnoksu(c: &Course, plan: &mut Plan) {
                 let x = off(|d| pair(c, d, up)[1], d, r, js::sign(main - side));
                 // Not as far as its neighbours.
                 (js::abs(by) < 3.5 && js::abs(x - main) - r > KERB + 0.2).then(|| vec![Bush { d, x, y: GRASS, size, red: false }])
+            }));
+        }
+    }
+}
+/// The trains stop at the outer roads of the two islands here. The grass lies on the inner
+/// side of both, with the shrubs near the ballast.
+fn oido(c: &Course, plan: &mut Plan) {
+    const LEAST: f64 = 5.4;
+    /// Metres past the platform, and size. To Seoul, and from there.
+    const UP: [(f64, usize); 5] = [(5., 1), (9., 1), (13., 0), (19., 1), (26., 0)];
+    const DOWN: [(f64, usize); 3] = [(7., 1), (12., 0), (18., 1)];
+    /// Between the leaves and the room of the trains.
+    const SPARE: f64 = 0.35;
+    let Some(st) = c.stations.iter().find(|s| s.stop.code == "456" && !s.absent) else { return };
+    let reach = platform_reach(c, st, -c.dir);
+    let at = |t: f64| past(c, st, -reach - t);
+    for (up, list) in [(true, &UP[..]), (false, &DOWN[..])] {
+        let long = js::range(0., 90.).take_while(|t| width(pair(c, at(*t), up)) > LEAST).last().unwrap_or(0.);
+        if long < 5. {
+            continue;
+        }
+        plan.strips.push(Strip { a: js::min(at(0.), at(long)), z: js::max(at(0.), at(long)), up, kerb: false });
+        for &(t, size) in list.iter().filter(|p| p.0 < long) {
+            plan.bushes.extend(shifted(c, |by| {
+                let d = at(t + by);
+                let [main, side] = pair(c, d, up);
+                let way = js::sign(side - main);
+                let x = off(|d| pair(c, d, up)[0], d, SIZES[size][0], way) + way * SPARE;
+                (js::abs(by) < 2.5).then(|| vec![Bush { d, x, y: GRASS, size, red: false }])
             }));
         }
     }
@@ -196,6 +231,13 @@ fn sindorim(c: &Course, plan: &mut Plan) {
     plan.bushes.extend(beside(c, &SEEN, |t| past(c, st, -t), tracks));
 }
 fn geumcheon(c: &Course, plan: &mut Plan) {
+    // A train back on the shared map finds those of the course that it shares.
+    if let Some(lane) = &c.track.lane {
+        let mut theirs = Plan { bushes: vec![], strips: vec![] };
+        geumcheon(&lane.course, &mut theirs);
+        plan.bushes.extend(theirs.bushes.iter().filter_map(|b| Some(Bush { y: b.y, ..seen_from(c, &lane.course, b)? })));
+        return;
+    }
     // Towards Gwangmyeong. From here on `mapped_roads.rs` fills the whole width.
     const SEEN: [(f64, usize, bool); 2] = [(183., 2, false), (186.6, 1, false)];
     let Some(st) = c.stations.iter().find(|s| s.stop.code == "P144") else { return };
@@ -222,7 +264,10 @@ fn geumcheon_beside(c: &Course, plan: &mut Plan) {
 fn plan(c: &Course) -> Plan {
     let mut out = Plan { bushes: vec![], strips: vec![] };
     match &*c.line.code {
-        "K4" => sangnoksu(c, &mut out),
+        "K4" => {
+            sangnoksu(c, &mut out);
+            oido(c, &mut out);
+        }
         "K1G" => geumcheon(c, &mut out),
         // The trains to Seodongtan run on the course of this line there.
         "K1S" => geumcheon_beside(c, &mut out),
@@ -261,7 +306,7 @@ fn build(b: &Batch, a: f64, z: f64) {
         let along = Sweep { shift: Some(&middle), stretch: Some(&|d| half(d) / w), ..Sweep::default() };
         b.sweep_with(turf(b, Mat::STONE), from, to, &[P(-w, GRASS), P(w, GRASS)], 0x86a48c, 4., 3., along);
         // The film has the white strip only beside the track to Banwol.
-        if strip.up {
+        if strip.kerb {
             let line = |d: f64| {
                 let [main, side] = pair(c, d, true);
                 main + js::sign(side - main) * KERB
@@ -272,7 +317,10 @@ fn build(b: &Batch, a: f64, z: f64) {
     for (i, bush) in plan.bushes.iter().enumerate().filter(|(_, p)| p.d >= a && p.d < z) {
         let green = if b.kit.has(NEEDLES) { NEEDLES } else { MATTE };
         let made = &models()[usize::from(bush.red)][bush.size];
-        made.clad(b, b.coord(bush.d, bush.x, bush.y), i as f64 * 1.9, if bush.red { MATTE } else { green });
+        let own = super::unlike::mixed(0x2c93, i as f64);
+        // Clipped by hand: no two in the film are as high or as dark. Never wider than planned.
+        let tall = 1. - LOWER * share(own, 83);
+        made.clad_as(b, b.coord(bush.d, bush.x, bush.y), i as f64 * 1.9, if bush.red { MATTE } else { green }, tall, super::unlike::tone(own));
     }
 }
 
@@ -309,6 +357,33 @@ pub(super) mod tests {
         y
     }
 
+    /// No shrub is as high and as dark as its neighbours, and both directions see the same.
+    #[test]
+    fn shrubs_are_not_all_alike() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let ways = [1.0_f64, -1.0_f64].map(|dir| {
+            let c = courses(&data, "K4", dir).pop().unwrap();
+            let mut all: Vec<[f32; 4]> = vec![];
+            for bush in &plan(&c).bushes {
+                let b = Batch::new(&c, &kit, "");
+                build(&b, bush.d - 0.01_f64, bush.d + 0.01_f64);
+                let made = &models()[usize::from(bush.red)][bush.size];
+                let model = b.finish();
+                let mut found = model.draws.iter().filter(|d| matches!(&d.shape, Shape::Standard(shape) if made.first(shape)));
+                let i = found.next().expect("a shrub").instances[0];
+                all.push([i.columns[3][0], i.columns[3][2], i.columns[1][1], i.color[0]]);
+            }
+            all
+        });
+        assert!(ways[0].len() >= 9 && ways[0].len() == ways[1].len());
+        for (n, p) in ways[0].iter().enumerate() {
+            assert!((1.0 - LOWER as f32 - 0.001..=1.0).contains(&p[2]), "{p:?}");
+            assert!(ways[0][..n].iter().all(|q| q[2] != p[2]), "{p:?}");
+            let same = ways[1].iter().find(|q| (p[0] - q[0]).hypot(p[1] - q[1]) < 0.5);
+            assert!(same.is_some_and(|q| q[2..] == p[2..]), "{p:?} {same:?}");
+        }
+    }
     /// The shrubs stand on ground that is drawn, clear of every train. Where both
     /// directions have one map, a train the other way finds them at the same places.
     #[test]
@@ -359,6 +434,29 @@ pub(super) mod tests {
                     if shared && far >= 1.5 {
                         wrong.push(format!("{line} {p:.1?}: {far:.2} m from the one of the other direction"));
                     }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+    /// Beside both outer tracks at Oido, between them, for the trains of both directions.
+    #[test]
+    fn shrubs_line_both_tracks_at_oido() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for c in [1.0_f64, -1.0_f64].into_iter().flat_map(|dir| courses(&data, "K4", dir)) {
+            let at: f64 = c.stations.iter().find(|s| s.stop.code == "456").unwrap().d;
+            let plan = plan(&c);
+            let near: Vec<&Bush> = plan.bushes.iter().filter(|b| (b.d - at).abs() < 250.0_f64).collect();
+            let half = |b: &&&Bush| b.x > gap_at(&c, b.d) / 2.0_f64;
+            let sides: [usize; 2] = [near.iter().filter(half).count(), near.iter().filter(|b| !half(b)).count()];
+            println!("{} shared {}: {sides:?}", c.dir, c.line.shared);
+            if sides[0] < 2_usize || sides[1] < 2_usize {
+                wrong.push(format!("{} shared {}: {sides:?} shrubs", c.dir, c.line.shared));
+            }
+            for b in near {
+                if (b.d - at) * c.dir > 0.0_f64 || b.x < 0.0_f64 || b.x > gap_at(&c, b.d) {
+                    wrong.push(format!("{} shared {}: {b:?}", c.dir, c.line.shared));
                 }
             }
         }

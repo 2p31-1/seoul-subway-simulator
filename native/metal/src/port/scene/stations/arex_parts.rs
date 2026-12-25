@@ -6,6 +6,7 @@ use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::airport_stations::DAYLIGHT;
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
+use crate::scene::open_concrete;
 use crate::scene::open_station::Apron;
 use crate::scene::props::placing::platform::ends_arex;
 use crate::scene::signs::Signs;
@@ -264,7 +265,7 @@ pub fn shell(b: &Batch, [a, z]: [f64; 2], points: &[Point], skin: impl Fn(f64) -
                 b.sweep(if WEB_LOOK { Mat::GLASS } else { MILKY }, a, z, &line, tone, 1., 3.2);
             }
             Some(Skin::Solid { outer, inner }) => {
-                b.sweep(Mat::BASE, a, z, &line, outer, 1., 3.2);
+                b.sweep(open_concrete::sheet(b, &line), a, z, &line, outer, 1., 3.2);
                 let lining = [q, p].map(|p| inside(p, mid, 0.06)).map(|[x, y]| P3(x, y, light));
                 b.sweep(Mat::BASE, a, z, &lining, cool(inner), 1., 3.2);
             }

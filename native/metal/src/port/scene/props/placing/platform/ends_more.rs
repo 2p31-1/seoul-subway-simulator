@@ -223,13 +223,14 @@ pub(crate) fn danger(b: &Batch, d: f64, way: f64, wall: f64, edge: f64, floor: f
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::shared_ground::courses;
     use super::*;
     use crate::material::Surfaces;
     use crate::scene::props::shine::dull;
     use crate::scene::station::Station;
     use crate::scene::storefronts::testing::batch;
-    use crate::seoul::network::{Database, departure, seoul_network};
-    use std::sync::Arc;
+    use crate::seoul::map::on;
+    use crate::seoul::network::{Database, seoul_network};
 
     /// The three flat bars face the headlamps, so they are not of the steel of the round ones.
     #[test]
@@ -257,12 +258,12 @@ mod tests {
         let plates = [("K1", "102", "danger"), ("K2", "232", "danger"), ("K2", "233", "danger")];
         // Everything that is wrong, told at the end.
         let mut wrong: Vec<String> = vec![];
-        for (line, code, name) in sites.chain(flights).chain(plates) {
+        // As the lines run now, and on the shared map those that are not yet on it.
+        let all = sites.chain(flights).chain(plates).flat_map(|row| [(row, false), (row, true)]);
+        for ((line, code, name), later) in all.filter(|((line, ..), later)| !later || !on(line)) {
             let mut seen: Vec<Vec<[f64; 2]>> = vec![];
             for dir in [1., -1.] {
-                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
-                let (plan, tracks) = departure(&db, line, start, dir, None, None);
-                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let c = courses(&db, line, dir)[usize::from(later)].clone();
                 let st = c.stations.iter().find(|st| &*st.stop.code == code).unwrap();
                 PLACED.with_borrow_mut(Vec::clear);
                 drop(clear::drawn());
@@ -351,7 +352,7 @@ mod tests {
             for (one, two) in [(0, 1), (1, 0)] {
                 let near = |p: &[f64; 2]| seen[two].iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, js::min);
                 let off: f64 = seen[one].iter().map(near).fold(0.0_f64, js::max);
-                println!("{line} {code}: {name} {off:.2} m from the other direction, at most {slack}");
+                println!("{line} {code} shared {}: {name} {off:.2} m from the other direction, at most {slack}", later || on(line));
                 let same = off < slack;
                 if !same {
                     wrong.push(format!("{line} {code}: {name} is {off:.1} m from the one of the other direction"));

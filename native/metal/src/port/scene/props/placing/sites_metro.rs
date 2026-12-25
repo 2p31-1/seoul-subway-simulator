@@ -18,6 +18,7 @@ use super::left_cycles::{Row, leant, own, shade};
 use super::{Batch, Lod, Vector3, askew, chance, share, sway};
 use crate::geom::Matrix4;
 use crate::js;
+use crate::scene::street_finish::LED;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -73,6 +74,8 @@ const BLACK: u32 = 0x2b2d2f;
 const STEEL: u32 = 0x9aa0a3;
 /// Lit glass of the lamps.
 const GLASS: u32 = 0xf1ecd9;
+/// The bulb of a stall, warmer than the lamps of the street (#14612, #47414).
+const BULB: u32 = 0xffd9a0;
 
 /// The exits, in the order of the number of photographs that show one.
 pub(super) static METRO: &[Square] = &[
@@ -204,8 +207,8 @@ pub(super) static METRO: &[Square] = &[
             (Metro(Cycles(1)), 3.4, 7.1, Look::Out),
         ],
     },
-    // Against the steps on the left (#24757).
-    Square { station: "서울대입구", exit: "3", spots: &[(Metro(Cart), -2.75, -1.6, Look::Out)] },
+    // Left of the exit (#24757), beside the ramp around it.
+    Square { station: "서울대입구", exit: "3", spots: &[(Metro(Cart), -4.1, -3.2, Look::Out)] },
     // A long row among the trees on the left (#2543).
     Square { station: "흑석", exit: "1", spots: &[(Metro(Cycles(6)), -7.4, -3., Look::Out)] },
     // The lamp at the kerb, the hedge behind the house (#2544).
@@ -471,6 +474,8 @@ impl Extra {
             Lamp(_) | Leaf | Arm | Bell => Some(0.4),
             Lantern => Some(0.5),
             Twin(_) => Some(0.),
+            // Before the table.
+            Stall | Parasol | Rainbow => Some(0.9),
             _ => None,
         }
     }
@@ -486,6 +491,10 @@ impl Extra {
         // Neither rain nor snow gets under the parasol.
         if let Stall | Parasol | Rainbow = self {
             wares(lod, (share(seed, WARES) * 3.) as u32).sheltered(b, p, yaw, 0xffffff);
+            // It burns with the lamps of the street.
+            if b.kit.has(LED) {
+                mesh_of("stall bulb", lod, bulb).lit(b, p, yaw, BULB);
+            }
         }
     }
 }
@@ -631,6 +640,12 @@ fn parasol(f: &mut Form, near: bool, panels: &[u32], first: usize) {
             }
         },
     );
+}
+/// A bare bulb under the cloth, over the back of the table. Stalls that are
+/// open after dark have some (#14612, #14594, #47414). Its place is an estimate.
+fn bulb(f: &mut Form, near: bool) {
+    let side = [(0., 1.9), (0.032, 1.915), (0.042, 1.95), (0.03, 1.99), (0.014, 2.03)];
+    f.turned(LENS, BULB, [0., 0., 0.35], &side, if near { 12 } else { 6 });
 }
 /// The table before the pole of the parasol, with crates on and under it. `form`
 /// deals out their colours.
@@ -873,7 +888,7 @@ mod tests {
     /// by more than the gap to the next, and all stay on the ground.
     #[test]
     fn cycles_are_left_as_people_leave_them() {
-        for (n, reach) in [(1_u32, [0.4_f64, 1.02_f64]), (5_u32, [0.41_f64, 0.95_f64])] {
+        for (n, reach) in [(1_u32, [0.36_f64, 1.02_f64]), (5_u32, [0.38_f64, 0.95_f64])] {
             let (mut stand, mut back) = (0_i32, 0_i32);
             for i in 0_u32..120 {
                 let b = batch();

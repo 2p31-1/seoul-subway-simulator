@@ -222,6 +222,7 @@ mod tests {
     use crate::scene::geometry::Batch;
     use crate::scene::land::{Land, Surface};
     use crate::scene::storefronts::testing::batch;
+    use crate::scene::street_finish::street_materials;
     use crate::scene::subway_entrances::entrances;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
@@ -252,6 +253,8 @@ mod tests {
         let stations = MOUTHS.iter().map(|s| s.station).chain(FRONTS.iter().map(|d| d.station));
         for station in stations {
             let b = batch();
+            // The light on the ground counts too.
+            street_materials(&b.kit);
             for e in entrances().filter(|e| e.station == station) {
                 square(&b, &Bare, e);
                 street_doors(&b, &Bare, e);

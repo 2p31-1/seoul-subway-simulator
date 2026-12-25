@@ -1,4 +1,5 @@
 //! src/scene/konkuk.ts
+use crate::scene::open_concrete;
 use super::concourse::station_hall;
 use super::geometry::*;
 use super::platform_access::UNDERPASS_DROP;
@@ -86,7 +87,8 @@ pub fn konkuk_side(b: &Batch, a: f64, z: f64, gap: f64, x: f64, s: f64, f: f64, 
     for h in [f + 0.066, f + 1.02, 4.01, 4.57] {
         b.sweep(Mat::STEEL, a, z, &[P(inner - s * 0.018, h - 0.034), P(inner - s * 0.018, h + 0.034), P(x, h + 0.034)], 0x676863, 1., 3.2);
     }
-    b.sweep(Mat::BASE, a, z, &[P(eave, 5.7), P(ridge, 7.56), P(ridge, 7.71), P(eave, 5.85), P(eave, 5.7)], roof, 1., 3.2);
+    let sheet = [P(eave, 5.7), P(ridge, 7.56), P(ridge, 7.71), P(eave, 5.85), P(eave, 5.7)];
+    b.sweep(open_concrete::sheet(b, &sheet), a, z, &sheet, roof, 1., 3.2);
     for i in 0..=7 {
         let u = eave + (ridge - eave) * i as f64 / 7.;
         let y = 5.7 + 1.86 * i as f64 / 7.;

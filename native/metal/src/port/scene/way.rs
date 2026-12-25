@@ -1803,11 +1803,13 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
-            // The wire fence at Geomam takes the place of this one.
-            let wire = if c.line.code == "Ke" { barriers(c, a, z) } else { vec![] };
-            let wire = wire.into_iter().find(|r| r.side == side && r.style == "lowFence");
-            let beside = |(u, v): (f64, f64)| match &wire {
-                Some(r) => vec![(u, js::min(v, r.first)), (js::max(u, r.last), v)],
+            // The wire fence at Geomam and those of the Gyeongchun Line take the place of this one.
+            let own = c.line.code == "Ke" || !crate::material::WEB_LOOK && gyeongchun;
+            let wire = if own { barriers(c, a, z) } else { vec![] };
+            let wire = wire.into_iter().find(|r| r.side == side && matches!(r.style, "lowFence" | "paleNet" | "fieldWall"));
+            let wire = wire.map(|r| [r.first, r.last]).or_else(|| super::props::placing::slope_fence(c, a, z, side));
+            let beside = |(u, v): (f64, f64)| match wire {
+                Some([first, last]) => vec![(u, js::min(v, first)), (js::max(u, last), v)],
                 None => vec![(u, v)],
             };
             // Its posts go down to 1.575 m below the rail.

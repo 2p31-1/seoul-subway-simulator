@@ -363,17 +363,30 @@ fn repeaters_hang_on_the_walls_of_tunnels() {
     println!("{count:?} repeaters on posts and on walls");
 }
 
+/// The road that a head of the plan is for, where it is not that of the train itself: as the
+/// models of the fork lay it or, on the shared map, where the gaps have it.
+fn road_of(c: &Course, h: &Signal, second: bool) -> Option<[f64; 2]> {
+    if !c.line.shared {
+        return crate::scene::wayside::laid_road(c, h.d, h.reverse, second);
+    }
+    if second { plan_head::second_road(c, h.d, h.reverse) } else { h.reverse.then(|| plan_head::back_road(c, h.d)) }
+}
+/// Whether there is a second road for the same way, with heads of its own.
+fn four_roads(c: &Course, d: f64) -> bool {
+    siding_at(c, d).abs() >= 4.14 && [false, true].iter().all(|o| gyeongin_road(c, d, *o).is_some())
+}
+
 /// Around the fork south of Guro and Guil every head stands beside a road that is drawn
 /// there, at the height of its rails. So do those of the second road each way. Where the
 /// models lay the road by itself it is left of that one, and not only beside any. It is
 /// right of it only where another road leaves no room for the narrowest head on the left.
 #[test]
 fn heads_stand_at_the_rails_of_their_road_around_guil() {
-    use crate::scene::wayside::{drawn_roads, laid_road};
+    use crate::scene::wayside::drawn_roads;
     let (mut wrong, mut seconds, mut laid) = (vec![], [0, 0], [0, 0]);
     for (i, c) in courses(&["K1", "K1S", "K1D", "K1G"]).iter().flatten().enumerate() {
         for h in planned(c).iter().filter(|h| plan_head::applies(c, h)) {
-            let paired = siding_at(c, h.d).abs() >= 4.14 && [false, true].iter().all(|o| gyeongin_road(c, h.d, *o).is_some());
+            let paired = four_roads(c, h.d);
             for adjacent in [false, true].into_iter().filter(|a| !a || paired) {
                 let Some(at) = plan_head::place(c, h, adjacent) else { continue };
                 let up = plan_head::site(c, h, at, 3, plan_head::MAIN).base + 0.27;
@@ -387,8 +400,12 @@ fn heads_stand_at_the_rails_of_their_road_around_guil() {
                 if !roads.iter().chain([&[0., 0.]]).any(by) {
                     wrong.push(format!("{name}, roads {roads:.2?}"));
                 }
-                if let Some([x, y]) = laid_road(c, h.d, h.reverse, adjacent) {
+                if let Some([x, y]) = road_of(c, h, adjacent) {
                     laid[i % 2] += 1;
+                    // The models draw it there as well.
+                    if !roads.iter().any(|q| (q[0] - x).abs() < 1. && (q[1] - y).abs() < 0.3) {
+                        wrong.push(format!("{name}: no road at {x:.2} up {y:.2}, but {roads:.2?}"));
+                    }
                     let left = (at.x - x) * if h.reverse { 1. } else { -1. };
                     let all = plan_head::roads(c, h.d, y);
                     let way = if h.reverse { -1. } else { 1. };
@@ -437,7 +454,6 @@ fn heads_stand_clear_of_the_roads_of_guro_and_guil() {
 /// one on the Gyeongin Line, which `wayside.rs` leaves out within 0.6 m of the first.
 #[test]
 fn no_head_is_lost_beside_the_roads_of_guro_and_guil() {
-    use crate::scene::wayside::laid_road;
     let (mut moved, mut lost) = (0, vec![]);
     for c in courses(&["K1", "K1S", "K1D", "K1G"]).iter().flatten() {
         for h in planned(c).iter().filter(|h| plan_head::applies(c, h)) {
@@ -446,10 +462,13 @@ fn no_head_is_lost_beside_the_roads_of_guro_and_guil() {
                 continue;
             }
             let usual = |adjacent| post_position(c, h.d, h.reverse, plan_head::SLIM, 3.8, adjacent);
-            let place = |adjacent| plan_head::place(c, h, adjacent).map(|p| p.x);
-            let ([a, b], [p, q]) = ([false, true].map(usual), [false, true].map(place));
+            let ([a, b], both) = ([false, true].map(usual), [false, true].map(|second| plan_head::place(c, h, second)));
+            let [p, q] = both.map(|at| at.map(|at| at.x));
+            // As `wayside.rs` draws them.
+            let two = both[0].zip(both[1]).is_some_and(|(p, q)| plan_head::apart(p, q));
             let apart = |a: Option<f64>, b: Option<f64>| a.zip(b).is_some_and(|(a, b)| (a - b).abs() > 0.6);
-            if a.is_some() && p.is_none() || apart(a, b) && !apart(p, q) {
+            // Only four roads have second heads, and the shuttle to Gwangmyeong has two.
+            if a.is_some() && p.is_none() || four_roads(c, h.d) && apart(a, b) && !two {
                 lost.push(format!("{} {:+} {h:?}: {a:?} {b:?}, now {p:?} {q:?}", c.line.code, c.dir));
             }
             if apart(a, p) {
@@ -458,7 +477,7 @@ fn no_head_is_lost_beside_the_roads_of_guro_and_guil() {
                 let clear = |x: f64| drawn.iter().all(|road| (road - x).abs() >= c.line.train.width / 2. + plan_head::SLIM + 0.4);
                 // Or the old place was not left of the road that the head is for.
                 let s = if h.reverse { 1. } else { -1. };
-                let astray = |x: f64| laid_road(c, h.d, h.reverse, false).is_some_and(|q| !(1.7..2.6).contains(&((x - q[0]) * s)) || q[1].abs() > 0.3);
+                let astray = |x: f64| road_of(c, h, false).is_some_and(|q| !(1.7..2.6).contains(&((x - q[0]) * s)) || q[1].abs() > 0.3);
                 assert!(!a.is_some_and(|x| clear(x) && !astray(x)), "{} {:+} {h:?}: moved without need", c.line.code, c.dir);
             }
         }

@@ -1,4 +1,5 @@
 //! src/scene/stations/dobongsan.ts
+use crate::scene::open_concrete;
 use super::dobongsan_board::way_board;
 use super::dobongsan_transfer::{dobongsan_transfer, iris_garden_centre};
 use crate::course::Platform;
@@ -64,7 +65,8 @@ pub fn dobongsan_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
     // Pale sheeting, purlins and the glazed ridge.
     for k in [-1., 1.] {
         let x = |u: f64| if k < 0. { lo + u } else { hi - u };
-        b.sweep(Mat::BASE, a - 0.3, z + 0.3, &[P(x(FOLD.0), FOLD.1), P(x(half - SLOT), roof_at(half - SLOT, half))], PALE, 1., 3.2);
+        let sheet = [P(x(FOLD.0), FOLD.1), P(x(half - SLOT), roof_at(half - SLOT, half))];
+        b.sweep(open_concrete::sheet(b, &sheet), a - 0.3, z + 0.3, &sheet, PALE, 1., 3.2);
         b.sweep(Mat::GLASS, a, z, &[P(x(half - SLOT), roof_at(half - SLOT, half)), P(mid, RIDGE)], 0xdcecef, 1., 3.2);
         for u in [FOLD.0, 4.1, 5.9, 7.5, half - SLOT] {
             let y = roof_at(u, half);

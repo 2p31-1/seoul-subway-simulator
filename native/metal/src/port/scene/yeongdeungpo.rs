@@ -1,4 +1,5 @@
 //! src/scene/yeongdeungpo.ts
+use crate::scene::open_concrete;
 use super::platform_details::platform_details;
 use super::station_survey::station_survey;
 use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
@@ -438,7 +439,7 @@ fn truss_roof(b: &Batch, at: &dyn Fn(f64) -> f64, [u, v]: [f64; 2], mid: Axis, h
     for o in [-1., 1.] {
         b.sweep_with(ROOF_DECK, a, z, &[P(o * 0.14, top(0.14)), P(o, top(1.))], deck, 0.8, 3., along());
         let skin = [P(o * 0.14, top(0.14) + 0.08), P(o, top(1.) + 0.08), P(o, top(1.) - 0.13)];
-        b.sweep_with(Mat::BASE, a, z, &skin, 0x7f8587, 1., 3., along());
+        b.sweep_with(open_concrete::roof(b), a, z, &skin, 0x7f8587, 1., 3., along());
     }
     let light = [P(-0.15, top(0.14) + 0.12), P(0., top(0.) + 0.2), P(0.15, top(0.14) + 0.12)];
     b.sweep_with(Mat::GLASS, a, z, &light, 0xf1ead6, 1., 3., along());
@@ -576,7 +577,7 @@ pub fn yeongdeungpo_station(
             let face = |d: f64| section(d)[i as usize] - side * (if high { edge } else { 1.73 });
             let stripe = |d: f64| face(d) - side * (if high { 0.68 } else { 0.57 });
             b.sweep_with(
-                Mat::BUMPS,
+                open_concrete::tactile(b, Mat::BUMPS, true),
                 lo,
                 hi,
                 &[P(-0.15, h + 0.012), P(0.15, h + 0.012)],

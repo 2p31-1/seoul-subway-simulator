@@ -28,6 +28,7 @@ use super::stations::sinnae::wheelchair_mark;
 use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
+use super::open_concrete::tactile as tactile_paving;
 use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, outer_triangles, red_doorways, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
 use super::stations;
 use super::nine_signs::SignKey;
@@ -1528,7 +1529,7 @@ impl Core {
                     let line1 = self.outdoor && self.c.line.code.starts_with("K1");
                     // One row of ochre studs on the Line 1 surface platforms (#20497, #20490, #285).
                     if line1 {
-                        let studs = mat("door-studs");
+                        let studs = tactile_paving(b, mat("door-studs"), true);
                         // Dobongsan (#783, #26750): studs at the doors; the ochre row runs only at
                         // the ends of the platform, where it turns across it.
                         let ends = st.stop.code == "113";
@@ -1543,7 +1544,7 @@ impl Core {
                         }
                     } else {
                     b.sweep(
-                        Mat::BUMPS,
+                        tactile_paving(b, Mat::BUMPS, self.outdoor),
                         a,
                         z,
                         &[P(mark - 0.152, f + 0.014), P(mark + 0.152, f + 0.014)],
@@ -1555,7 +1556,7 @@ impl Core {
                     let x2 = mark - s * 0.23;
                     if !matches!(self.c.line.code.get(..2), Some("Kc" | "Kf")) {
                     b.sweep(
-                        Mat::RIBS,
+                        tactile_paving(b, Mat::RIBS, self.outdoor),
                         a,
                         z,
                         &[P(x2 - 0.068, f + 0.011), P(x2 + 0.068, f + 0.011)],
@@ -1602,7 +1603,7 @@ impl Core {
             let unmarked = self.finish.is_some_and(|p| p.lead || railway && !p.guide);
             if self.finish.is_some_and(|p| p.trail) && side_belt(&self.c, st).is_none() && (left == wall || right == far_wall) {
                 let x = if left == wall { left + 0.95 } else { right - 0.95 };
-                b.sweep(Mat::RIBS, a, z, &[P(x - 0.15, f + 0.009), P(x + 0.15, f + 0.009)], TACTILE_TINT, 0.3, 3.2);
+                b.sweep(tactile_paving(b, Mat::RIBS, self.outdoor), a, z, &[P(x - 0.15, f + 0.009), P(x + 0.15, f + 0.009)], TACTILE_TINT, 0.3, 3.2);
             }
             if !self.nine
                 && self.fit.is_none()
@@ -1625,7 +1626,7 @@ impl Core {
                     None => {
                         // At Namwirye the guiding path only serves the middle of the platform.
                         let half = if self.outdoor && self.door_pads { 40. } else { st.half + 100. };
-                        b.sweep(Mat::RIBS, js::max(a, st.d - half), js::min(z, st.d + half), &strip, if self.warm() { self.yellow() } else { color(TACTILE_TINT) }, 0.3, 3.2);
+                        b.sweep(tactile_paving(b, Mat::RIBS, self.outdoor), js::max(a, st.d - half), js::min(z, st.d + half), &strip, if self.warm() { self.yellow() } else { color(TACTILE_TINT) }, 0.3, 3.2);
                     }
                     Some(color) => b.sweep(Mat::BASE, a, z, &strip, color, 1., 3.2),
                 }
@@ -2277,7 +2278,7 @@ impl Core {
                 Doors::Studs
             };
             let patch = self.finish.is_some_and(|p| p.patch);
-            doorway_marks(b, &positions, edge, s, f, width, self.y, marks, true, color(TACTILE_TINT), patch, None, self.slabs());
+            doorway_marks(b, &positions, edge, s, f, width, self.y, marks, true, color(TACTILE_TINT), patch, None, self.slabs(), self.outdoor);
         }
     }
     fn platform_doors(&self) {
@@ -2382,10 +2383,22 @@ impl Core {
             // screens, and a pad behind the row of studs at each one (2102).
             if self.c.line.code.starts_with("Kc") && st.stop.code == "K338" {
                 door_rails(b, positions, edge_x + s * 0.32, f, width, self.a, self.z);
-                doorway_marks(b, positions, edge_x, s, f, width, self.y, Doors::Line, false, color(TACTILE_TINT), true, None, self.slabs());
+                doorway_marks(b, positions, edge_x, s, f, width, self.y, Doors::Line, false, color(TACTILE_TINT), true, None, self.slabs(), self.outdoor);
                 return;
             }
             self.screened.borrow_mut().push(edge_x);
+            // The screens of the Suin-Bundang Line are shorter than the platform.
+            let guest = |h: &Caller| super::props::placing::platform::ends_short::row(&self.c, st, (&h.batch.course, &h.st), edge_x);
+            let row = self.callers.iter().find_map(guest);
+            let kept: Vec<f64>;
+            let (positions, start, end) = if let Some(row) = &row {
+                row.close(b, st, [edge_x, s], [self.a, self.z], f);
+                let [a, z] = row.span(&self.c, st);
+                kept = positions.iter().copied().filter(|d| *d > a && *d < z).collect();
+                (&kept, a, z)
+            } else {
+                (positions, start, end)
+            };
             let leaves = animated.then_some([&self.slide_a, &self.slide_b]);
             if self.gayang {
                 for (a, z, doors) in &extensions {
@@ -2399,7 +2412,7 @@ impl Core {
             let x = edge_x + s * 0.17;
             if self.turning(edge_x) {
                 shut_screens(b, self.a, self.z, positions, edge_x, s, f, width);
-                doorway_marks(b, positions, edge_x, s, f, width, self.y, Doors::Studs, true, color(TACTILE_TINT), false, None, None);
+                doorway_marks(b, positions, edge_x, s, f, width, self.y, Doors::Studs, true, color(TACTILE_TINT), false, None, None, self.outdoor);
                 return;
             }
             if korea {
@@ -2449,14 +2462,14 @@ impl Core {
                     // and Geumcheon-gu Office (#279), at Ganseok (#20491), Baegun and Pyeongtaek, not red.
                     let ochre = open && !yard && !orange && matches!(&*st.stop.code, "137" | "153" | "155" | "P144" | "P165");
                     let studs = ochre.then_some(0xdba951);
-                    doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, yard || orange || !open && !red, tone, patch, studs, self.slabs());
+                    doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, yard || orange || !open && !red, tone, patch, studs, self.slabs(), self.outdoor);
                     let hung = !yard && !orange && !open && !red && second_phase(&self.c.line.code, &st.stop.code);
                     if let Some(charts) = self.labels.charts.filter(|_| hung) {
                         hanging_displays(b, &charts, positions, edge_x, s, f, ceiling, st.d + 1.97);
                     }
                 } else if self.fitted.is_some() && matches!(&*self.c.line.code, "Ka" | "Kb") {
                     let doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(positions).copied().collect();
-                    doorway_marks(b, &doors, edge_x, s, f, width, self.y, Doors::Arrows, false, color(TACTILE_TINT), false, None, None);
+                    doorway_marks(b, &doors, edge_x, s, f, width, self.y, Doors::Arrows, false, color(TACTILE_TINT), false, None, None, self.outdoor);
                 }
                 if self.c.line.code.starts_with("Kf") && st.stop.code == "P122" {
                     wheelchair_mark(b, positions[3], edge_x, s, f);
@@ -2682,7 +2695,7 @@ impl Core {
         let idle = |x: f64, s: f64, kind: Barrier| {
             if self.finish.is_some_and(|p| p.trail) {
                 let q = x + s * 0.62;
-                b.sweep(Mat::RIBS, self.a, self.z, &[P(q - 0.15, f + 0.009), P(q + 0.15, f + 0.009)], TACTILE_TINT, 0.3, 3.2);
+                b.sweep(tactile_paving(b, Mat::RIBS, self.outdoor), self.a, self.z, &[P(q - 0.15, f + 0.009), P(q + 0.15, f + 0.009)], TACTILE_TINT, 0.3, 3.2);
             }
             let doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(doors_of(x)).copied().collect();
             through_rail(b, &doors, self.a, self.z, x, s, f, width, kind);
@@ -2741,7 +2754,7 @@ impl Core {
                         js::sort_by(&mut doors, |a, b| a - b);
                         let patch = self.finish.is_some_and(|p| p.patch);
                         for (x, s) in [(extra + edge, 1.), (gap - extra - edge, -1.)] {
-                            doorway_marks(b, &doors, x, s, f, width, self.y, marks, false, color(TACTILE_TINT), patch, None, self.slabs());
+                            doorway_marks(b, &doors, x, s, f, width, self.y, marks, false, color(TACTILE_TINT), patch, None, self.slabs(), self.outdoor);
                         }
                     }
                 } else if [true, false].iter().any(|&near| railed_loop(&self.c.line.code, st, self.c.dir, near)) {

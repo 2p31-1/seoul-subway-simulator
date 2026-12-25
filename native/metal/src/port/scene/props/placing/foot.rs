@@ -117,7 +117,7 @@ enum Left {
     Stools,
     /// A handcart, or an upright hand truck.
     Cart,
-    /// A lit pillar of cloth kept up by a fan.
+    /// A pillar of cloth kept up by a fan, lit from inside after dark.
     Pillar,
 }
 /// The shares of the poles are estimates.

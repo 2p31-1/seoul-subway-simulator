@@ -4,6 +4,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::board;
+use crate::scene::open_concrete;
 use crate::scene::open_station::Apron;
 use crate::scene::way::gap_at;
 
@@ -36,7 +37,7 @@ pub fn hannam_shed(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f
         let r = js::abs((if s > 0. { right } else { left }) - gap / 2.);
         let post = js::abs(mid - gap / 2.);
         let skin = [P(s * SLIT, RIDGE), P(s * (r - 0.9), KNEE), P(s * (r - 0.25), 5.2), P(s * (r + 0.1), 4.8), P(s * (r + 0.14), 3.98)];
-        b.sweep_with(Mat::BASE, a, z, &skin, 0xc6cbca, 2., 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
+        b.sweep_with(open_concrete::sheet(b, &skin), a, z, &skin, 0xc6cbca, 2., 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
         b.sweep_with(
             Mat::BASE,
             a,

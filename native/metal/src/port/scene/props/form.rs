@@ -285,9 +285,13 @@ impl Made {
     /// Upright, all of it in one other material that takes the colours of the
     /// mesh.
     pub fn clad(&self, b: &Batch, p: Vector3, yaw: f64, key: Mat) {
+        self.clad_as(b, p, yaw, key, 1., 0xffffff);
+    }
+    /// `clad` with the height `tall` times that of the mesh and a `tint` over its colours.
+    pub fn clad_as(&self, b: &Batch, p: Vector3, yaw: f64, key: Mat, tall: f64, tint: u32) {
         finishes(&b.kit);
         for (_, shape) in &self.0 {
-            b.solid(shape, key, p.x, p.y, p.z, 1., 1., 1., 0xffffff, yaw);
+            b.solid(shape, key, p.x, p.y, p.z, 1., tall, 1., tint, yaw);
         }
     }
     /// Upright under a roof, where the weather does not reach.

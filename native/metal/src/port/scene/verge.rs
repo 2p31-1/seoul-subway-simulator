@@ -427,7 +427,7 @@ fn waves(b: &Batch, from: f64, long: f64, axis: &dyn Fn(f64) -> f64) {
 fn open_fence(style: &str) -> bool {
     matches!(
         style,
-        "lowFence" | "farFence" | "bars" | "ivyFence" | "ivyBank" | "twinRail" | "whiteRail" | "pipeRail" | "waveRail" | "balustrade" | "barRail" | "crossRail"
+        "lowFence" | "farFence" | "postFence" | "paleNet" | "bars" | "ivyFence" | "ivyBank" | "twinRail" | "whiteRail" | "pipeRail" | "waveRail" | "balustrade" | "barRail" | "crossRail"
     )
 }
 
@@ -493,7 +493,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     let Stand { offset, mounted, faced } = stand(c, run);
     let sill = if style == "topMesh" { 2.24 } else { foot };
     // Its foot follows the ground beside the bank.
-    let far = style == "farFence";
+    let far = matches!(style, "farFence" | "postFence" | "fieldWall");
     let x = |d: f64| match &place {
         Some(p) => (p.x)(d),
         None => wall_line(c, d, side, axis(d), offset),

@@ -8,6 +8,7 @@ pub(crate) mod ends_arex;
 pub(crate) mod ends_metro;
 pub(crate) mod ends_light;
 pub(crate) mod ends_more;
+pub(crate) mod ends_short;
 mod more;
 mod more_b;
 pub(crate) mod open_b;

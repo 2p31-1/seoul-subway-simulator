@@ -6,7 +6,8 @@
 use crate::course::Course;
 use crate::geom::{Color, Vector3};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
+use crate::scene::catenary::supports;
 use crate::scene::geometry::{Batch, tint};
 use crate::scene::mountain_tunnel::vault_point;
 use crate::scene::rail_ground::{bank_surface, rail_foot};
@@ -44,7 +45,7 @@ pub fn arch_site(c: &Course) -> Option<Site> {
 /// box at 2430 s and the viaduct at 2640 s. It has the height and lean of the first,
 /// which is an estimate. No ties were seen.
 fn second_arch(c: &Course) -> Option<Site> {
-    if crate::material::WEB_LOOK { None } else { site(c, "K418", 3379., 3473.) }
+    if WEB_LOOK { None } else { site(c, "K418", 3379., 3473.) }
 }
 pub fn cut_site(c: &Course) -> Option<Site> {
     site(c, "K412", 199., 245.)
@@ -60,10 +61,65 @@ pub fn rib_at(t: f64) -> [f64; 2] {
     [k * (RISE + SUNK) - SUNK, FOOT - (FOOT - TOP) * k]
 }
 
+/// From the outer track to the masts of `catenary.rs`.
+const MAST: f64 = 2.41;
+/// Half of a mast and of its concrete across and along the track, and a height that
+/// neither reaches.
+const PARTS_OF_MAST: [[f64; 3]; 2] = [[0.17, 0.17, 7.2], [0.3, 0.32, 0.6]];
+/// Least room between a rib and a mast.
+const AIR: f64 = 0.1;
+
+/// From the ribs of a bridge to the nearest mast.
+fn apart(c: &Course, s: Site) -> f64 {
+    let span = s.z - s.a;
+    // Along the track, above the rail and out from it, on the straight pieces of `arch`.
+    let node = |i: usize, e: f64| {
+        let t = i as f64 / PARTS as f64;
+        let [y, out] = rib_at(t);
+        let slope = 4. * (1. - 2. * t) * (RISE + SUNK) / span;
+        let n = js::hypot(&[1., slope]);
+        [s.a + span * t - slope / n * DEEP * e, y + DEEP / n * e, out]
+    };
+    let mut points: Vec<[f64; 3]> = vec![];
+    for i in 0..PARTS {
+        for e in [-1., -0.5, 0., 0.5, 1.] {
+            let (p, q) = (node(i, e), node(i + 1, e));
+            points.extend((0..12).map(|k| [0, 1, 2].map(|j| p[j] + (q[j] - p[j]) * k as f64 / 12.)));
+        }
+    }
+    let mut best = f64::INFINITY;
+    supports(s.a - 2., s.z + 2., |d, _| {
+        for &[at, y, out] in &points {
+            for [wide, long, top] in PARTS_OF_MAST {
+                if y > -0.5 && y < top {
+                    let across = js::max(0., js::abs(out - MAST) - WIDE - wide);
+                    best = js::min(best, js::hypot(&[across, js::max(0., js::abs(at - d) - long)]));
+                }
+            }
+        }
+    });
+    best
+}
+struct Arches([Option<Site>; 2]);
+/// Both bridges, each moved along the track by as little as keeps its ribs off the masts,
+/// which stand at the same distances whatever they pass. The film has a pair of masts
+/// before and after either bridge and none between the ribs (2265 and 2505 s).
+pub fn arches(c: &Course) -> [Option<Site>; 2] {
+    c.memo.peek(|| Arches([arch_site(c), second_arch(c)].map(|s| s.map(|s| beside_masts(c, s))))).0
+}
+fn beside_masts(c: &Course, s: Site) -> Site {
+    if WEB_LOOK {
+        return s;
+    }
+    let moved = |by: f64| Site { a: s.a + by, z: s.z + by };
+    let mut tries = (0..=20).flat_map(|i| [-0.5, 0.5].map(|by| moved(by * i as f64)));
+    tries.find(|s| apart(c, *s) > AIR).unwrap_or(s)
+}
+
 /// Two box ribs leaning towards each other, tied by three beams at the crown.
 pub fn orange_arch(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
-    for (s, tied) in [(arch_site(c), true), (second_arch(c), false)] {
+    for (s, tied) in arches(c).into_iter().zip([true, false]) {
         if let Some(s) = s.filter(|s| s.a >= a && s.a < z) {
             arch(b, s, tied);
         }
@@ -324,7 +380,7 @@ mod tests {
             let start: usize = if dir > 0.0_f64 { 0 } else { data.route("Kh").stops.len() - 1 };
             let (plan, tracks) = departure(&data, "Kh", start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-            for s in [arch_site(&c).unwrap(), second_arch(&c).unwrap()] {
+            for s in arches(&c).map(Option::unwrap) {
                 let near: Vec<[f64; 2]> = rail_decks(&c).iter().filter(|r| r.a < s.z && r.z > s.a).map(|r| [r.a, r.z]).collect();
                 assert!(near.iter().any(|r| r[0] < s.a + 12.0_f64 && r[1] > s.z - 12.0_f64), "{dir}: {:.0} {:.0} {near:?}", s.a, s.z);
                 let made = |a: f64, z: f64| {

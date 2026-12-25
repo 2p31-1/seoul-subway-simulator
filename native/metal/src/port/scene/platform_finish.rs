@@ -1,6 +1,7 @@
 //! src/scene/platform-finish.ts
 use super::geometry::{Batch, HALF, P, Random, random};
 use super::korean_signs::{is_korail, station_font};
+use super::open_concrete::tactile;
 use super::stations::door_heads::{door_head, door_panes};
 use super::stations::line2_finish::Tile;
 use crate::canvas::{Align, Baseline, Cap, Font, Gradient, Join, Pen, canvas_map, css, hex, rgba};
@@ -88,6 +89,8 @@ impl Wall {
 pub const PAVING: Mat = mat("paving");
 /// The same stone on open platforms, walked on in the rain.
 pub const OPEN_PAVING: Mat = mat("paving-open");
+/// The polished stone of the surface platforms of Line 1. Their roofless ends get wet.
+pub const WORN_PAVING: Mat = mat("paving-worn");
 /// The same stone polished like a mirror.
 pub const GLOSS_PAVING: Mat = mat("paving-gloss");
 /// Speckled granite without joints. The walls draw their own slabs.
@@ -1368,6 +1371,10 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("paving-gloss"),
     mat("paving-open"),
     #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("paving-worn"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("studs-open"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("paving-grain"),
     #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("paving-plank"),
@@ -1514,6 +1521,7 @@ pub fn finish_materials(kit: &Surfaces) {
         // Open platforms are walked on in the rain. The same stone has lost its polish.
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         if !WEB_LOOK {
+            kit.set("paving-worn", kit.material(PAVING).plain_copy());
             // Rougher than polished stone, or the light overhead leaves a white patch
             // on the floor that no photograph shows.
             set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.5, 0.);
@@ -1663,6 +1671,9 @@ pub fn finish_materials(kit: &Surfaces) {
         kit.sign("ui-way", &Arc::new(canvas_map(168., 512., exit_panel)), 0.8);
         let studs = Some(Arc::new(canvas_map(256., 256., studs).repeating()));
         kit.set("door-studs", Material { map: studs.clone(), bump_map: studs, bump_scale: 0.04, roughness: 0.55, ..Material::standard() });
+        if !WEB_LOOK {
+            kit.set("studs-open", kit.material(mat("door-studs")).plain_copy());
+        }
         Installed
     });
 }
@@ -1842,12 +1853,12 @@ pub fn outer_triangles(line: &Line, id: &str) -> Option<f64> {
 /// most Korail platforms rebuilt with screen doors, in a single row.
 /// Sources in docs/seoul-underground-platforms.md. Sizes are read off the
 /// doors. `tone` tints the pads and, with `patch`, a row of slabs behind them.
-/// `outer` holds `outer_triangles` and `slab_row`.
+/// `outer` holds `outer_triangles` and `slab_row`. `open` is for platforms above the ground.
 /// That row is five slabs of 0.3 m at Yongsan (38167), Cheongnyangni (40115),
 /// Jungnang (39923) and Pyeongnae-Hopyeong (40332); the other stations follow
 /// them, est. Eungbong (39928) and Haengsin (38563) have about six.
 #[allow(clippy::too_many_arguments)]
-pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool, tone: Color, patch: bool, studs: Option<u32>, outer: Option<[f64; 2]>) {
+pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool, tone: Color, patch: bool, studs: Option<u32>, outer: Option<[f64; 2]>, open: bool) {
     let pads = matches!(doors, Doors::Pads | Doors::Single);
     let ui = b.course.line.code == "Kl";
     let near = edge + s * if pads { 0.45 } else { 0.488 };
@@ -1861,7 +1872,8 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
         let half = width / 2. + if pads { 0.2 } else { 0. };
         [half - 0.14, half]
     });
-    let (key, color, tile) = if pads { (Mat::BUMPS, tone, 0.3) } else { (mat("door-studs"), geom::color(studs.unwrap_or(0xb9626b)), 0.304) };
+    let bumps = tactile(b, Mat::BUMPS, open);
+    let (key, color, tile) = if pads { (bumps, tone, 0.3) } else { (tactile(b, mat("door-studs"), open), geom::color(studs.unwrap_or(0xb9626b)), 0.304) };
     // Broad end on one edge of the studs, point towards the other.
     let arrow = |at: f64, base: f64, tip: f64, span: f64, color: u32| {
         let p = |v: f64, x: f64| b.coord(at + v, x, h + 0.003);
@@ -1869,7 +1881,7 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
     };
     for (i, &d) in positions.iter().enumerate() {
         if patch {
-            b.sweep(Mat::BUMPS, d - 0.75, d + 0.75, &[P(far + s * 0.004, h), P(far + s * 0.304, h)], tone, 0.3, 3.2);
+            b.sweep(bumps, d - 0.75, d + 0.75, &[P(far + s * 0.004, h), P(far + s * 0.304, h)], tone, 0.3, 3.2);
         }
         if !matches!(doors, Doors::Line | Doors::Arrows) {
             b.sweep(key, d - half, d + half, &[P(near, h), P(far, h)], color, tile, 2.);
@@ -1930,7 +1942,13 @@ pub fn toned_way(b: &Batch, doors: &[f64], from: f64, x: f64, to: f64, f: f64, t
 /// Bucheon (#27779), Jemulpo (#2041), Byeongjeom (#800) and Tangjeong (#5849).
 pub fn open_paving(line: &str, code: &str) -> Mat {
     let polished = matches!(code, "102" | "106" | "107" | "108" | "109" | "110" | "120" | "135" | "146" | "148" | "158" | "P157" | "P173");
-    if polished && line.starts_with("K1") { PAVING } else { OPEN_PAVING }
+    if !(polished && line.starts_with("K1")) {
+        OPEN_PAVING
+    } else if WEB_LOOK {
+        PAVING
+    } else {
+        WORN_PAVING
+    }
 }
 /// Halls of Incheon Line 1 whose photographs show the lamps in the floor. The
 /// others are photographed too dimly to tell (docs/seoul-elevated-platforms.md).

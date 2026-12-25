@@ -152,6 +152,17 @@ fn mouth<'a>(c: &'a Course, face: &'static Face) -> Option<Mouth<'a>> {
 pub(crate) fn portal_faced(c: &Course, d: f64) -> bool {
     !WEB_LOOK && ON && mouths(c).any(|m| js::abs(m.d - d) < 0.5)
 }
+/// How far a front reaches out over the track before the mouth at `d`.
+pub(crate) fn mouth_shelter(c: &Course, d: f64) -> f64 {
+    if WEB_LOOK || !ON {
+        return 0.;
+    }
+    mouths(c).find(|m| js::abs(m.d - d) < 0.5).map_or(0., |m| match m.face.form {
+        Form::Flat { .. } => m.out,
+        Form::Funnel { long, .. } => long,
+        Form::Arch { long, .. } => m.out + long,
+    })
+}
 /// The fronts of the mouths between `a` and `z`.
 pub(crate) fn portal_faces(b: &Batch, a: f64, z: f64) {
     if WEB_LOOK || !ON {

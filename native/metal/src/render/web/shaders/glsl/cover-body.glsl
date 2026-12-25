@@ -7,9 +7,9 @@
           vec2 delta=(cameraPosition.xz-coverTrack.xy)-displacement.xz;
           float offset=dot(delta,coverTrack.zw);
           float lateral=dot(delta,vec2(-coverTrack.w,coverTrack.z));
-          float sheltered=smoothstep(coverRoof.x-2.,coverRoof.x,offset)*
-            (1.-smoothstep(coverRoof.y,coverRoof.y+2.,offset))*(1.-smoothstep(coverRoof.z-1.,coverRoof.z+1.,abs(lateral)));
-          sheltered*=1.-skyBetween(offset,lateral);
+          float sheltered=roofed((cameraPosition.xz-roofTrack.xy)-displacement.xz,roofTrack,coverRoof,skyNear,skyFar,skyHalls);
+          if(nextRoof.y>nextRoof.x)sheltered=max(sheltered,roofed((cameraPosition.xz-nextTrack.xy)-displacement.xz,nextTrack,nextRoof,nextNear,nextFar,nextHalls));
+          if(inTunnel(displacement))sheltered=1.;
           if(belowRoad(offset,lateral,cameraPosition.y-displacement.y))sheltered=1.;
           float upward=smoothstep(.17,.96,(normal*mat3(viewMatrix)).y);
           float exposed=upward*(1.-sheltered)*WEIGHT;

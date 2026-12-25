@@ -258,9 +258,14 @@ pub(crate) fn wall_trough(b: &Batch, run: &Barrier, side: f64) {
         return;
     }
     let c = &*b.course;
+    let middle = (run.first + run.last) / 2.;
     for d in lids(c, run, side) {
         let line = |d: f64| lid_line(c, run, side, d);
-        trackside_kr::mesh(Trackside::Trough, Lod::Mid).set(b, &pose(b, d, TROUGH, &line, DECK, down(c)));
+        // The row is laid out from its middle, so half a length less or more at the ends
+        // does not renumber it.
+        let own = unlike::unit(c, middle, side, js::round((d - middle) * c.dir / TROUGH * 2.));
+        let turned = if unlike::swapped(own) { js::PI } else { 0. };
+        trackside_kr::mesh(Trackside::Trough, Lod::Mid).stained(b, &pose(b, d, TROUGH, &line, DECK, down(c) + turned), unlike::tone(own));
     }
 }
 

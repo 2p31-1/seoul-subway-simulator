@@ -5,13 +5,14 @@
 //! Stations with separate canopies are in gyeonggang_canopy.rs. Sources are in
 //! docs/seoul-suin-platforms.md. Heights, bays and panel sizes are estimated
 //! from people, doors and signs, in metres.
+use crate::scene::open_concrete;
 use super::cross_beam::cross_beam;
 use super::suin_front::{SORAE_HALF, funnel, hall_piers, nonhyeon_front, sorae_front, sorae_yard, wolgot_front};
 use super::forecourt::{BRICK, Pavement, SETT, SLAB, bollards, covered_walk, gate_board, letters, pave, pylon, street};
 use crate::course::{Course, Platform};
 use crate::geom::{Shade, color};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::airport_stations::DAYLIGHT;
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
@@ -118,7 +119,9 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let row: Vec<f64> = cuts.iter().map(|q| mid + s * q).collect();
         let over: Vec<_> = row.iter().map(|&x| P(x, at(x) + 0.3)).collect();
         let under: Vec<_> = row.iter().map(|&x| P(x, at(x))).collect();
-        b.sweep(Mat::BASE, a - 0.8, z + 0.8, &over, skin, 1.6, 3.2);
+        // The fabric of Wolgot sheds the snow, est.
+        let key = if white { Mat::BASE } else { open_concrete::sheet(b, &over) };
+        b.sweep(key, a - 0.8, z + 0.8, &over, skin, 1.6, 3.2);
         // Daylight comes through the fabric at Wolgot and lights it from behind.
         if white && !b.kit.has(DAYLIGHT) {
             b.kit.set("arex-skylight", crate::material::Material { color: color(0xc5e7ff), ..crate::material::Material::basic() });
@@ -227,7 +230,7 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         for p in aprons {
             let (outer, s) = if p.left + p.right < lo + hi { (p.left, 1.) } else { (p.right, -1.) };
             let x = outer + s * 0.42;
-            b.sweep(Mat::RIBS, a, z, &[P(x + s * 0.3, f + 0.012), P(x + s * 0.6, f + 0.012)], 0xf6ecdc, 0.29, 3.2);
+            b.sweep(open_concrete::tactile(b, Mat::RIBS, true), a, z, &[P(x + s * 0.3, f + 0.012), P(x + s * 0.6, f + 0.012)], 0xf6ecdc, 0.29, 3.2);
             for h in [0.34, 0.72, 1.12] {
                 let rail = [P(x, f + h - 0.022), P(x - s * 0.03, f + h), P(x, f + h + 0.022), P(x + s * 0.03, f + h), P(x, f + h - 0.022)];
                 b.sweep(Mat::STEEL, a + 0.4, z - 0.4, &rail, 0xa9aeb0, 1., 3.2);
@@ -424,6 +427,9 @@ fn columns(
     let pitch = (z - a) / n;
     let island = st.layout.as_deref() == Some("island") || st.siding.as_deref() == Some("inner");
     let square = round == Some(false);
+    // Where only every other bay has a column, they are counted from the start of the
+    // line, so that trains of both directions see them at the same places.
+    let odd = if !WEB_LOOK && b.course.dir < 0. { (n - 1.) % 2. } else { 0. };
     for p in aprons {
         let s = if p.left > 0. { 1. } else { -1. };
         let w = p.right - p.left;
@@ -435,7 +441,7 @@ fn columns(
             }
             if plan.kind == Truss || plan.kind == Gable {
                 // Four tubes above a stainless casing carry signs, not the roof.
-                if i % 2. != 0. {
+                if i % 2. != odd {
                     continue;
                 }
                 b.upright(d, x, 0.2, f);
@@ -458,7 +464,7 @@ fn columns(
                 continue;
             }
             let r = if plan.kind == Wing { 0.33 } else { 0.24 };
-            if plan.kind == Shell && i % 2. != 0. {
+            if plan.kind == Shell && i % 2. != odd {
                 continue;
             }
             b.upright(d, x, if square { r * 0.85 } else { r }, f);

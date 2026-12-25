@@ -1,4 +1,5 @@
 //! Same-direction platform pairs seen in src/scene/geumjeong.ts
+use crate::scene::open_concrete;
 use crate::scene::props::placing::platform as fittings;
 use super::board_sizes::hang_board;
 use super::catenary::{FLIGHT_ROOM, support, support_beside, supports};
@@ -367,7 +368,7 @@ fn transfer_doors(b: &Batch, st: &Platform, labels: &Signs, number: usize, x: f6
         );
     }
     b.sweep(
-        Mat::BUMPS,
+        open_concrete::tactile(b, Mat::BUMPS, true),
         a,
         z,
         &[P(x - s * 0.77, f + 0.014), P(x - s * 0.47, f + 0.014)],
@@ -1142,7 +1143,7 @@ pub fn geumjeong_station(
         for (lo, hi) in [(a, st.d - 63.), (st.d - 42., st.d + 42.), (st.d + 63., z)] {
             b.sweep(Mat::BASE, lo, hi, &[P(mid - 3.87, roof), P(mid, roof + 0.61), P(mid + 3.87, roof)], 0x56524d, 1., 3.2);
             b.sweep(
-                Mat::BASE,
+                open_concrete::roof(b),
                 lo,
                 hi,
                 &[P(mid + 3.87, roof), P(mid + 3.87, roof + 0.14), P(mid, roof + 0.75), P(mid - 3.87, roof + 0.14), P(mid - 3.87, roof)],

@@ -5,6 +5,7 @@ use crate::lines::{Line, smoothstep};
 use crate::material::Mat;
 use crate::scene::byeongjeom_dive::way;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
+use crate::scene::open_concrete;
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
 use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, one_hall, partners};
@@ -632,7 +633,7 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
             let x = mid + s * half;
             let mark = x - s * 0.72;
             let pads = [P(mark - 0.152, f + 0.014), P(mark + 0.152, f + 0.014)];
-            b.sweep_with(Mat::BUMPS, a, z, &pads, 0xffffff, 0.304, 2., along());
+            b.sweep_with(open_concrete::tactile(b, Mat::BUMPS, true), a, z, &pads, 0xffffff, 0.304, 2., along());
             if row.doors { screens(b, a, z, x - s * 0.2, s, f, &shift) } else { rail(b, a, z, x - s * 0.32, f) }
         }
         roof(b, a, z, mid, half, f, row, &shift);
@@ -694,7 +695,7 @@ fn roof(b: &Batch, a: f64, z: f64, mid: f64, half: f64, f: f64, row: &Island, sh
     let centre = |d: f64| mid + shift(d);
     let along = || Sweep { shift: Some(&centre), ..Sweep::default() };
     let skin: Vec<ProfilePoint> = top.iter().map(|p| P(p[0], p[1] + 0.08)).collect();
-    b.sweep_with(Mat::BASE, a, z, &skin, 0x9aa19f, 2., 3.2, along());
+    b.sweep_with(open_concrete::roof(b), a, z, &skin, 0x9aa19f, 2., 3.2, along());
     let under: Vec<ProfilePoint> = top.iter().rev().copied().collect();
     b.sweep_with(ROOF_DECK, a, z, &under, row.deck, 0.8, 3.2, Sweep { lum: Some(&|_, _, _| 1.5), ..along() });
     for s in [-1., 1.] {

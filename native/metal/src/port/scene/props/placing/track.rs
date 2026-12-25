@@ -159,12 +159,15 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
             let at = case_at(b, d);
             let kind = if at { Trackside::RelayCase } else { Trackside::Trough };
             let right = side * c.layout_sign(d);
-            // The front of a case looks at the track. The lids lie down the line.
-            let about = if at { right > 0. } else { c.dir < 0. };
+            // Counted down the line from the station, and the lids lie that way or the other.
+            let own = super::unlike::unit(c, (a + z) / 2., side, (d - from) * c.dir / TROUGH - 0.5);
+            // The front of a case looks at the track.
+            let about = if at { right > 0. } else { (c.dir < 0.) != super::unlike::swapped(own) };
             let turned = if about { js::PI } else { 0. };
             let cased = at && super::lineside::cases(b, d, right, |d| along_track(b, d, x, GROUND, turned));
             if !cased && (at || ducted(c)) {
-                mesh(kind, Lod::Mid).set(b, &along_track(b, d, x, GROUND, turned));
+                let tint = if at { 0xffffff } else { super::unlike::tone(own) };
+                mesh(kind, Lod::Mid).stained(b, &along_track(b, d, x, GROUND, turned), tint);
             }
             // The coil between the rails is wired to a box behind the trough.
             if coil_beside(b, d - TROUGH / 2., d + TROUGH / 2.) && carried(c, d, side, outer, LINE + BEHIND, SLOPE) {

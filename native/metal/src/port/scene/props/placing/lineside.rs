@@ -3,6 +3,7 @@
 //! built. The pair of cases was seen between Seobinggo and Hannam and between
 //! Gwangun University and Sangbong; that it stands at the signals is an estimate.
 use super::super::lineside_kr::{Lineside, Print, mesh};
+use super::super::trackside_kr::TROUGH;
 use super::track::cut_wall;
 use super::*;
 use crate::course::Course;
@@ -35,9 +36,32 @@ pub(super) fn cases(b: &Batch, d: f64, right: f64, pose: impl Fn(f64) -> Matrix4
     if !c.stations.get(p.index + 1).is_some_and(|q| paired(&c.line.code, &p.stop.name, &q.stop.name)) {
         return false;
     }
-    mesh(Lineside::TallCase, Lod::Mid).set(b, &pose(d + right * APART));
-    mesh(Lineside::ShortCase, Lod::Mid).set(b, &pose(d - right * APART));
+    let [tall, short] = paints(c, d, right);
+    mesh(Lineside::TallCase, Lod::Mid).stained(b, &pose(d + right * APART), tall);
+    mesh(Lineside::ShortCase, Lod::Mid).stained(b, &pose(d - right * APART), short);
     true
+}
+/// What the paint of the pair is multiplied by. The film DRWXtPhUCZU passes two pairs past
+/// Gwangun University at 126 s, just beyond the platforms: first a brown case with a pale
+/// one, then a blue grey one with one in a greenish cream. The model has the blue grey and
+/// the pale one, as at Seobinggo. The tints are the ratios of the colours in that frame.
+/// The pairs further on were not seen, so their place picks one of the two.
+const PAINTS: [[u32; 2]; 2] = [[0xd1b799, 0xffffff], [0xffffff, 0xe6e1cf]];
+/// Between the signals of the two pairs, 111 and 143 m from the station, and beyond them.
+const FILMED: [f64; 2] = [127., 300.];
+fn paints(c: &Course, d: f64, right: f64) -> [u32; 2] {
+    if c.line.code != "KfG" {
+        return [0xffffff; 2];
+    }
+    let p = c.before(d);
+    let from = if c.dir > 0. { p } else { c.stations.get(p.index + 1).unwrap_or(p) };
+    let on = js::abs(d - from.d);
+    if from.stop.name == "광운대" && on < FILMED[1] {
+        return PAINTS[usize::from(on > FILMED[0])];
+    }
+    // The pair stands in the middle of a length of the trough.
+    let own = super::unlike::unit(c, d, right * c.layout_sign(d), js::floor(on / TROUGH));
+    PAINTS[usize::from(chance(own, 84, 0.5))]
 }
 
 /// Where the two cases stand without a trough, on the stretches of `scrub`:
@@ -146,7 +170,7 @@ fn hang(b: &Batch, print: Print, d: f64, x: f64, y: f64, yaw: f64) {
 #[cfg(test)]
 mod tests {
     use super::super::super::form::Made;
-    use super::super::super::trackside_kr::{self, TROUGH, Trackside};
+    use super::super::super::trackside_kr::{self, Trackside};
     use super::super::super::verge_kr::{self, Verge};
     use super::super::super::yard_kr::{self, Yard};
     use super::super::crossing_motion::CrossingBarriers;
@@ -275,6 +299,31 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+    /// Both sets of paint that were seen are used past Gwangun University, the same for both
+    /// directions. At Seobinggo the model has the colours of the film.
+    #[test]
+    fn the_pairs_are_painted_as_they_were_seen() {
+        use super::super::shared_ground::courses;
+        let ways = [1.0_f64, -1.0_f64].map(|dir| {
+            let c = courses(&DATA, "KfG", dir).pop().unwrap();
+            let from: f64 = at(&c, "광운대");
+            (100..1300)
+                .map(|n| {
+                    let d: f64 = from + c.dir * (f64::from(n) + 0.5_f64) * TROUGH;
+                    // On the left of a train down the line.
+                    paints(&c, d, -c.dir)
+                })
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(ways[0], ways[1]);
+        let brown = ways[0].iter().filter(|p| **p == PAINTS[0]).count();
+        assert!((500..700).contains(&brown), "{brown}");
+        let c = courses(&DATA, "KfG", 1.0_f64).pop().unwrap();
+        let film = [111.0_f64, 143.0_f64].map(|on| paints(&c, at(&c, "광운대") + on, 1.0_f64));
+        assert_eq!(film, PAINTS);
+        let c = course("Kc");
+        assert_eq!(paints(&c, at(&c, "서빙고") + SCRUB[0].3, 1.0_f64), [0xffffff; 2]);
     }
     #[test]
     fn crossing_signs_are_only_drawn_nearby() {

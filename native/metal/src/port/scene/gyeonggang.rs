@@ -7,6 +7,7 @@ use crate::scene::ballast::ballast;
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::gwe_parked;
+use crate::scene::open_concrete;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{Room, apron_holes, around_wells};
 use crate::scene::platform_details::platform_details;
@@ -68,10 +69,13 @@ fn vault(b: &Batch, st: &Platform, mid: f64, r: f64) {
         let v = mid + q;
         let h = height(x);
         let y = height(q);
-        b.sweep(if sun { Mat::GLASS } else { Mat::BASE }, a, z, &[P(u, h), P(v, y)], if sun { 0xc6e6ec } else if samdong { 0x7b615a } else { 0xb8bdbe }, 1., 3.2);
+        let top = [P(u, h), P(v, y)];
+        let metal = if samdong { Mat::BASE } else { open_concrete::sheet(b, &top) };
+        b.sweep(if sun { Mat::GLASS } else { metal }, a, z, &top, if sun { 0xc6e6ec } else if samdong { 0x7b615a } else { 0xb8bdbe }, 1., 3.2);
         // Brown sheets show from the platform only. The weather side is grey metal.
         if samdong && !sun {
-            b.sweep(Mat::BASE, a, z, &[P(u, h + 0.05), P(v, y + 0.05)], 0xa9b0b2, 1., 3.2);
+            let top = [P(u, h + 0.05), P(v, y + 0.05)];
+            b.sweep(open_concrete::sheet(b, &top), a, z, &top, 0xa9b0b2, 1., 3.2);
         }
         b.sweep(
             Mat::STEEL,

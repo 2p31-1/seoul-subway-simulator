@@ -1008,13 +1008,36 @@ mod tests {
         }
     }
 
+    /// The booth and the cart stand beside the ramps around their exits, which
+    /// are too steep for them.
+    #[test]
+    fn heavy_things_stand_beside_the_ramps() {
+        let (b, land) = (batch(), Plain(true));
+        for s in squares().filter(|s| matches!((s.station, s.exit), ("종각", "5") | ("서울대입구", "3"))) {
+            let e = entry(s);
+            let aprons = Aprons::around(&b, &land, e);
+            for spot in s.spots {
+                for [u, v] in footprint(spot.0) {
+                    let [x, z] = of_spot(e, spot, u, v);
+                    assert!(aprons.top(x, z).is_none(), "{} {} {u} {v}", s.station, s.exit);
+                }
+            }
+        }
+    }
+
     /// What one place shows to somebody who stands near it, and what from
-    /// further away. The tree in a bench is not counted.
+    /// further away, with the light on the ground. The tree in a bench is not
+    /// counted.
     #[test]
     fn every_place_stays_below_forty_thousand_triangles() {
-        let mut wrong = vec![];
+        // One set of materials for all, with those of the street.
+        let first = batch();
+        let pools = road_light_material(&first.kit);
+        let batch = || Batch::new(&first.course, &first.kit, "");
+        let (mut wrong, mut lights) = (vec![], 0_usize);
         let mut count = |b: Batch, name: &str| {
             let draws = b.finish().draws;
+            lights += draws.iter().filter(|d| d.material == pools).count();
             for band in [0., 25.] {
                 let sum = seen_at_once(&draws, band);
                 if sum == 0 || sum > 40_000 {
@@ -1032,6 +1055,7 @@ mod tests {
             street_doors(&b, &Plain(true), every_exit().find(|e| e.station == d.station).unwrap());
             count(b, d.station);
         }
+        assert!(lights > 30_usize, "{lights}");
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
@@ -1126,8 +1150,8 @@ mod tests {
         assert!(draws.iter().any(|d| d.material == GLOSSY));
     }
 
-    /// The lamps of the exits light the ground with those of the street, and the
-    /// machines of a booth shine after dark.
+    /// The lamps of the exits and the bulbs of the stalls light the ground with
+    /// those of the street, and the machines of a booth shine after dark.
     #[test]
     fn what_shines_at_night_is_out_by_day() {
         use crate::scene::materials::LightMode;
@@ -1143,7 +1167,15 @@ mod tests {
             let band = draws.iter().filter(|d| d.material == key && d.range.is_some_and(|r| r.near == near));
             band.map(|d| d.instances.len()).sum()
         };
-        let lamps = [("월드컵경기장", "1"), ("월드컵경기장", "3"), ("한성백제", "1"), ("송파나루", "1"), ("삼각지", "3"), ("마두", "1")];
+        let lamps = [
+            ("월드컵경기장", "1"),
+            ("월드컵경기장", "3"),
+            ("한성백제", "1"),
+            ("송파나루", "1"),
+            ("삼각지", "3"),
+            ("마두", "1"),
+            ("불광", "7"),
+        ];
         for (station, exit) in lamps {
             let (kit, s, draws) = drawn(station, exit);
             let pools = road_light_material(&kit);

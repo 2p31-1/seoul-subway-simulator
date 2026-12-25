@@ -467,6 +467,14 @@ fn build() -> Vec<(&'static str, Section)> {
         // The same ribs on a retaining wall beyond the siding between Cheongnyangni and
         // Hoegi (xd6NO3G6Lh8 3156, 3174 s). Height and distance are judged by eye.
         ("cutRib", Section { setback: 7.6, ..section(&[(3.9, 0xa8a194, Slab), (5.9, 0x9b958a, Vertical)], 0x86817a, 2., 0., 0.28) }),
+        // Pale sheets a metre high with grey ones among them, outside the tracks north of
+        // Sungkyunkwan University (2535, by night). Bays and height by the gauge of the rails.
+        ("patchTall", Section { setback: 5.2, ..section(&[(1.1, 0xd8d2c0, Vertical), (2.2, 0xd8d2c0, Vertical), (3.3, 0xd8d2c0, Vertical), (4.4, 0xd8d2c0, Vertical)], 0xa9a59a, 4., 0., 0.) }),
+        // Beside Line 1 (`line1_lineside.rs`): pale blue folds with a dark cap on concrete at
+        // Namyeong (19243), and dark ribs east of Singil, first with a screen above (47535).
+        ("louvreCap", section(&[(1.35, 0xb9b8bd, Slab), (4.55, 0xb4c4d2, Flat), (4.9, 0x77757d, Flat)], 0x8794a0, 2.5, 0., -0.2)),
+        ("twoTier", section(&[(2.2, 0x4d4a48, Vertical), (4.35, 0xa4a8ab, Vertical)], 0x5f666c, 2., 0., -0.4)),
+        ("darkRib", section(&[(2.2, 0x4d4a48, Vertical)], 0x4a4a4b, 2., 0., -0.4)),
         // Grey sheets on pale concrete at the edge of the yard west of Mangu (xd6NO3G6Lh8
         // 2862-2871 s). The height follows from its distance on the map.
         ("yardFence", section(&[(1.2, 0xcbbfa8, Slab), (2.6, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
@@ -481,6 +489,23 @@ fn build() -> Vec<(&'static str, Section)> {
         ("mintSlots", Section { setback: 6.9, ..section(&[(1.2, 0x9fd0b8, Flat), (1.95, 0xb9c3c4, Glass)], 0x8a8f8e, 4., 0., 0.15) }),
         // Green net at the foot of a bank (`far_fence.rs`).
         ("farFence", Section { setback: 6.6, ..section(&[(1.6, 0x5f8068, Mesh)], 0x70876f, 2.5, 0., -0.42) }),
+        // Cast retaining wall below a hill, with a beige railing on top, behind the masts north
+        // of the tracks at Oido (26463, 28901). Height against the train, distance est.
+        ("hillWall", Section { setback: 5.6, ..section(&[(3.1, 0xb9b2a2, Slab), (4.2, 0xb3a68c, Pickets)], 0xb3a68c, 5., 0., 0.28) }),
+        // Top of the wall above the lane beside Yeongjong, with a grey railing (44509), est.
+        ("railWall", section(&[(0.7, 0xb5b1a6, Slab), (1.8, 0x9ca3a3, Pickets)], 0x9ca3a3, 4., 0., 0.28)),
+        // Pale concrete posts with grey green netting, their heads bent in, on the ground beside
+        // the ballast: past the tunnel before Icheon (y1SC3C0GhiI 2007 s) and at a wood past
+        // Bubal (2541 s). Sizes and distance are estimates.
+        ("postFence", Section { setback: 5., ..section(&[(1.5, 0x93a69e, Mesh), (1.9, 0x93a69e, Mesh)], 0xcfcdc3, 3., 0.28, -0.42) }),
+        // Netting between grey posts with a rail halfway up, on a low kerb: before the tunnel
+        // past Gyeonggi Gwangju (861 s) and past Sejongdaewangneung (2793-2805 s), est.
+        ("bankNet", Section { parapet: Some(0xb9b3a5), ..section(&[(1.3, 0x8d9896, Mesh), (2.3, 0x8d9896, Mesh)], 0xaeb5b6, 3., 0., 0.35) }),
+        // Grey wire below one pale tube beside a tunnel mouth (xd6NO3G6Lh8 1287 s), est.
+        ("paleNet", section(&[(1.35, 0x969c9c, Mesh)], 0xb9bebc, 2.5, 0., -0.42)),
+        // Low green boards with pale bars on top, across a strip of bare ground at Sangcheon
+        // (xd6NO3G6Lh8 1233 s), est.
+        ("fieldWall", Section { setback: 7.2, ..section(&[(0.95, 0x7fae90, Flat), (1.5, 0xc3cbc6, Pickets)], 0xaab5ae, 3., 0., 0.) }),
         ("mintPanes", section(&[(0.95, 0x9cc7b4, Flat), (2.05, 0x8fcdb8, Glass), (3.1, 0x8fcdb8, Glass)], 0x9fb9ae, 2., 0., 0.28)),
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),

@@ -1,4 +1,5 @@
 //! src/scene/incheon-terminal.ts
+use crate::scene::open_concrete;
 use crate::scene::props::placing::platform as fittings;
 use super::platform_details::{platform_details, PlatformDetails};
 use super::station_survey::station_survey;
@@ -198,7 +199,7 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
     let h = 5.16;
     let l = m - w / 2.;
     let r = m + w / 2.;
-    b.sweep(Mat::BASE, a, z, &[P(l, h - 0.14), P(l, h), P(m, h + 0.42), P(r, h), P(r, h - 0.14)], ICE, 1., 3.2);
+    b.sweep(open_concrete::roof(b), a, z, &[P(l, h - 0.14), P(l, h), P(m, h + 0.42), P(r, h), P(r, h - 0.14)], ICE, 1., 3.2);
     b.sweep(Mat::BASE, a, z, &[P(r, h - 0.14), P(m, h + 0.25), P(l, h - 0.14)], detail.ceiling.unwrap_or(ICE), 1., 3.2);
     for x in [l, r] {
         b.sweep(Mat::PAINT, a, z, &[P(x, h + 0.04), P(x, h - 0.23)], NAVY, 1., 3.2);
@@ -395,7 +396,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
     // Tactile connecting route behind both buffer frames.
     let guide = |u: f64, v: f64, q: f64| {
         b.sweep(
-            Mat::RIBS,
+            open_concrete::tactile(b, Mat::RIBS, true),
             js::min(at(u), at(v)),
             js::max(at(u), at(v)),
             &[P(x(q) - 0.15, f + 0.014), P(x(q) + 0.15, f + 0.014)],
@@ -454,7 +455,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         positions.sort_by(f64::total_cmp);
         station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY as f64, a, z, active.then_some(leaves), None);
         let strip = edge + s * 0.73;
-        b.sweep(Mat::BUMPS, a, z, &[P(strip - 0.147, f + 0.015), P(strip + 0.147, f + 0.015)], 0xffffff, 0.295, 3.2);
+        b.sweep(open_concrete::tactile(b, Mat::BUMPS, true), a, z, &[P(strip - 0.147, f + 0.015), P(strip + 0.147, f + 0.015)], 0xffffff, 0.295, 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(edge + s * 0.35 - 0.021, f + 0.009), P(edge + s * 0.35 + 0.021, f + 0.009)], 0xf4d97c, 1., 3.2);
         let key = panel(b, i as f64 + 1.);
         for v in [-95., -49., 0., 49., 95.] {

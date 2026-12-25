@@ -2,16 +2,16 @@
 //! Suin-Bundang, Gyeongchun and Gyeongui-Jungang lines with the platforms:
 //! it stands on the same ground whichever way the train goes, clear of the
 //! stairs and of the edge.
+use super::super::shared_ground::courses;
 use super::PLACED;
 use super::clear::{Drawn, drawn};
-use crate::course::Course;
 use crate::js;
 use crate::material::Surfaces;
 use crate::scene::station::Station;
 use crate::scene::turnout::platform_access;
 use crate::scene::way::gap_at;
-use crate::seoul::network::{Database, departure, seoul_network};
-use std::sync::Arc;
+use crate::seoul::map::on;
+use crate::seoul::network::{Database, seoul_network};
 
 /// Line, station, thing, and metres from the stairs. None against a wall or
 /// beside the machines.
@@ -55,12 +55,12 @@ fn the_added_things_stand_in_both_directions() {
     let net = seoul_network(&db);
     let kit = Surfaces::open();
     let mut wrong: Vec<String> = vec![];
-    for (line, code, name, place) in ADDED {
+    // As the lines run now, and on the shared map those that are not yet on it.
+    let all = [false, true].into_iter().flat_map(|later| ADDED.map(|row| (row, later)));
+    for ((line, code, name, place), later) in all.filter(|((line, ..), later)| !later || !on(line)) {
         let mut sides: Vec<Vec<[f64; 2]>> = vec![];
         for dir in [1_f64, -1_f64] {
-            let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
-            let (plan, tracks) = departure(&db, line, start, dir, None, None);
-            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let c = courses(&db, line, dir)[usize::from(later)].clone();
             let Some(st) = c.stations.iter().find(|s| s.stop.code == code && !s.absent) else {
                 wrong.push(format!("{line} {dir:+} {code}: no platform"));
                 continue;
@@ -102,7 +102,7 @@ fn the_added_things_stand_in_both_directions() {
         for (here, there, seen) in [(one, two, 1_i32), (two, one, -1_i32)] {
             for p in here {
                 if !there.iter().any(|q| (p[0] - q[0]).hypot(p[1] - q[1]) < SAME) {
-                    wrong.push(format!("{line} {code} {name} at {:.1}, {:.1} is seen from {seen:+} only", p[0], p[1]));
+                    wrong.push(format!("{line} {code} shared {} {name} at {:.1}, {:.1} is seen from {seen:+} only", later || on(line), p[0], p[1]));
                 }
             }
         }

@@ -108,6 +108,55 @@ pub static SINGIL: Look = Look {
     accent: None,
     dusty: false,
 };
+/// North of Sungkyunkwan University, outside the road to Seoul: four rows of sheets
+/// with grey ones among them (2535). The lamps of the station colour the photograph,
+/// so the paint is an estimate.
+static SUNGKYUNKWAN: Look = Look {
+    foot: -1.4,
+    bands: Cow::Borrowed(&[
+        (0., 0xb9b6ac, Cast),
+        (1.1, 0xd8d2c0, Slots),
+        (2.2, 0xd8d2c0, Slots),
+        (3.3, 0xd8d2c0, Slots),
+        (4.4, 0xd8d2c0, Slots),
+    ]),
+    post: 0xa9a59a,
+    bay: 4.,
+    lean: None,
+    accent: Some(0x9aa3ae),
+    dusty: false,
+};
+/// Namyeong, beyond the four tracks that pass it: pale blue folds under a dark cap, on
+/// concrete (19243).
+static NAMYEONG: Look = Look {
+    foot: -0.2,
+    bands: Cow::Borrowed(&[(1.35, 0xb9b8bd, Cast), (4.55, 0xb4c4d2, Louver), (4.9, 0x77757d, Louver)]),
+    post: 0x8794a0,
+    bay: 2.5,
+    lean: None,
+    accent: None,
+    dusty: false,
+};
+/// East of Singil, outside the main line: dark ribs under a pale coping, and the grey
+/// screen that stands over the first of them (47535).
+static SINGIL_TIERS: Look = Look {
+    foot: -0.4,
+    bands: Cow::Borrowed(&[(2.05, 0x4d4a48, Upright), (2.2, 0xb3b1aa, Louver), (4.35, 0xa4a8ab, Upright)]),
+    post: 0x5f666c,
+    bay: 2.,
+    lean: None,
+    accent: None,
+    dusty: false,
+};
+static SINGIL_RIBS: Look = Look {
+    foot: -0.4,
+    bands: Cow::Borrowed(&[(2.05, 0x4d4a48, Upright), (2.2, 0xb3b1aa, Louver)]),
+    post: 0x4a4a4b,
+    bay: 2.,
+    lean: None,
+    accent: None,
+    dusty: false,
+};
 /// Beside the station house of Wollong (25042).
 static WOLLONG: Look = Look {
     foot: 0.15,
@@ -123,6 +172,10 @@ pub fn look_of(style: &str) -> Option<&'static Look> {
     match style {
         "rainbow" => Some(&SANGBONG),
         "greenPane" => Some(&SINGIL),
+        "patchTall" => Some(&SUNGKYUNKWAN),
+        "louvreCap" => Some(&NAMYEONG),
+        "twoTier" => Some(&SINGIL_TIERS),
+        "darkRib" => Some(&SINGIL_RIBS),
         _ => None,
     }
 }

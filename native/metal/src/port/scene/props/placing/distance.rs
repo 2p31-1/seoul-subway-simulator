@@ -15,6 +15,7 @@ use crate::scene::rail_signals::plan_head::other_operator;
 use crate::scene::verge::{barriers, scrub};
 use crate::scene::way::outer_axis;
 use crate::scene::wayside::drawn_beside;
+use crate::seoul::map::climbs;
 use crate::seoul::trunk::Home;
 use std::sync::Arc;
 
@@ -58,7 +59,8 @@ fn banked(b: &Batch, d: f64, side: f64) -> bool {
     const ROOM: f64 = 2.68;
     let c = &*b.course;
     let outer = |d: f64| outer_axis(c, d, side);
-    free(b, d, side, &outer, OUT, SLOPE)
+    level_bank(c, d, side)
+        && free(b, d, side, &outer, OUT, SLOPE)
         && !rail_decks(c).iter().any(|s| d > s.a - BRIDGE && d < s.z + BRIDGE)
         && !walled(&b.course, d, side)
         && !line_beside(c, d, outer(d) + side * LINE)
@@ -68,6 +70,13 @@ fn banked(b: &Batch, d: f64, side: f64) -> bool {
         && !rails(c, d).into_iter().chain(drawn_beside(c, d)).any(|axis| js::abs(axis - outer(d) - side * OUT) < ROOM)
 }
 
+/// Whether the bank on `side` lies at the level of these rails. The opposite road, always on
+/// the right, can run at a level of its own, and one that climbs alone has a wall on either side.
+fn level_bank(c: &Course, d: f64, side: f64) -> bool {
+    const APART: f64 = 0.3;
+    let up = c.beside(d);
+    js::abs(up) < APART || side < 0. && !(up < 0. && climbs(c, d))
+}
 /// Whether a wall of the tables stands on this side. Over the rails of another line the
 /// walls are those of that line, and its table can have some that this one has not.
 fn walled(c: &Arc<Course>, d: f64, side: f64) -> bool {
@@ -230,5 +239,32 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// South of Guro and of Gangmae the down road climbs alone. A post for its trains does not
+    /// hang at their level over the bank of the other road, nor outside of the wall of the ramp.
+    #[test]
+    fn no_post_hangs_beside_a_road_of_another_level() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        for (line, dir) in [("K1S", 1.0_f64), ("K1S", -1.0_f64), ("Kc", 1.0_f64), ("Kc", -1.0_f64)] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+            let (plan, tracks) = make_departure(&data, line, start, dir, None, None, true);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let mut seen: usize = 0;
+            for site in &WaysidePlan::of(&c).sites {
+                let WaysideSite::Marker(m) = site else { continue };
+                let d: f64 = m.post.unwrap_or(m.d);
+                let up: f64 = c.beside(d);
+                if !matches!(m.kind, MarkerKind::Metres { .. }) || up.abs() < 0.5_f64 || c.tunnel(d) {
+                    continue;
+                }
+                seen += 1;
+                let places = places(&Batch::new(&c, &kit, ""), d);
+                assert!(places.iter().all(|x| *x < 0.0_f64), "{line} {dir} {d:.0}: {up:.1} {places:?}");
+                assert!(up > 0.0_f64 || !climbs(&c, d) || places.is_empty(), "{line} {dir} {d:.0}: {up:.1} {places:?}");
+            }
+            assert!(seen > 0, "{line} {dir}");
+        }
     }
 }

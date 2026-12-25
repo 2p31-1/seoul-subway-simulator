@@ -1,4 +1,5 @@
 //! src/scene/openStation.ts
+use crate::scene::open_concrete;
 use super::airport_stations::airport_station;
 use super::board_sizes::hang_board;
 use super::concourse::{Hall, station_hall};
@@ -1704,7 +1705,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         let d = start + j * pitch;
                         let u = d + pitch / 2.;
                         for (from, to) in [(d, u - 0.62), (u + 0.62, d + pitch)] {
-                            b.sweep(Mat::BASE, from, to, cover, 0x5d6061, 1., 3.2);
+                            b.sweep(open_concrete::roof(b), from, to, cover, 0x5d6061, 1., 3.2);
                             b.sweep(Mat::BASE, from, to, soffit, survey.ceiling.unwrap_or(0x5d6061), 1., 3.2);
                         }
                         b.sweep(finish(&b.kit, Tile::Sheeting), u - 0.62, u + 0.62, &prof, 0x4fd0ea, Tile::Sheeting.repeat(), 3.2);
@@ -1716,7 +1717,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     }
                 } else {
                     let skin = if hub { 0x626568 } else { 0x858c8c };
-                    b.sweep(Mat::BASE, start, end, cover, skin, 1., 3.2);
+                    // Buildings stand over these.
+                    let key = if hub || lobby { Mat::BASE } else { open_concrete::roof(b) };
+                    b.sweep(key, start, end, cover, skin, 1., 3.2);
                     if hub && c.line.code.starts_with("K1") {
                         // Light from the tubes and the pale floor (#19178).
                         let glow = Sweep { lum: Some(&|_, _, _| 2.3), ..Default::default() };
@@ -4053,7 +4056,8 @@ fn bosan_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, f: f64
                     b.box_(Mat::PAINT, d, x(v / 2.), (y + h) / 2. - 0.05, v, 0.05, 0.05, 0xe6ebe6);
                 }
             } else {
-                b.sweep(Mat::BASE, a, z, &[P(x(u), y), P(x(v), h)], 0x8b9089, 1., 3.2);
+                let top = [P(x(u), y), P(x(v), h)];
+                b.sweep(open_concrete::sheet(b, &top), a, z, &top, 0x8b9089, 1., 3.2);
             }
             if let (Some(ceiling), true) = (ceiling, i > 1) {
                 b.sweep(Mat::BASE, a, z, &[P(x(u), y - LINING), P(x(v), h - LINING)], ceiling, 1., 3.2);
@@ -4105,7 +4109,8 @@ fn glazed_shed(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, steel: u32, panel: u
         let h = height(i as f64);
         let k = height(i as f64 + 1.);
         let glass = (i as f64 - 7.5).abs() < 3.;
-        b.sweep(if glass { Mat::GLASS } else { Mat::BASE }, a, z, &[P(u, h), P(v, k)], if glass { 0xdbe8ec } else { panel }, 1., 3.2);
+        let top = [P(u, h), P(v, k)];
+        b.sweep(if glass { Mat::GLASS } else { open_concrete::sheet(b, &top) }, a, z, &top, if glass { 0xdbe8ec } else { panel }, 1., 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(u - 0.029, h), P(u - 0.029, h - 0.081), P(u + 0.029, h - 0.081), P(u + 0.029, h)], steel, 1., 3.2);
         for j in 0..=n {
             let d = a + j as f64 * pitch;
@@ -4147,11 +4152,12 @@ fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64,
             Glazed::Full => middle < 2. || i <= 1. || i >= n - 2.,
             Glazed::Ridge => middle < 1.,
         };
+        let top = [P(x, h), P(x + width, next)];
         b.sweep(
-            if light { Mat::GLASS } else { Mat::BASE },
+            if light { Mat::GLASS } else { open_concrete::sheet(b, &top) },
             a,
             z,
-            &[P(x, h), P(x + width, next)],
+            &top,
             if light { 0xe9e6d8 } else { 0x747b7a },
             1.,
             3.2,
@@ -4225,11 +4231,12 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
             let xx = side(v);
             let light = j == 1 || j >= 4;
             let panel = if light { 0xdfe3cf } else { 0x6d7475 };
+            let skin = [P(x, y), P(xx, h)];
             b.sweep(
-                if light { Mat::GLASS } else { Mat::BASE },
+                if light { Mat::GLASS } else { open_concrete::sheet(b, &skin) },
                 a,
                 z,
-                &[P(x, y), P(xx, h)],
+                &skin,
                 panel,
                 1.,
                 3.2,

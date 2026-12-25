@@ -183,13 +183,14 @@ pub(super) static DOORS: &[Door] = &[
         ],
     },
     // Exit 3. A roof along the wooden fence beside the stairs (#34379), south
-    // of the blue booth with the telephone (#38212).
+    // of the blue booth with the telephone (#38212). In line with the booth: as the
+    // trains back see the platform, it ends about a metre from there.
     Door {
         station: "당정",
         at: [-2645.75, 24645.73],
         yaw: 0.,
         spots: &[
-            (Rack(3), -8.4, -4.3, Look::Right),
+            (Rack(3), -7.8, -4.3, Look::Right),
             (Cabin, -8.2, 3.3, Look::Right),
         ],
     },

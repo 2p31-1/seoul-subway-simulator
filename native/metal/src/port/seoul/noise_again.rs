@@ -1,7 +1,7 @@
 //! Railings of the Gyeongchun Line that the tables of the web have as three tubes
 //! or not at all, and high walls that they leave out, looked at again in the cab film
 //! xd6NO3G6Lh8. The ends come from the seconds of the film and may be some 60 m off.
-//! Fences beside three other lines, which the tables leave out, stand here too.
+//! Fences beside other lines, which the tables leave out, stand here too.
 use super::noise::Run;
 
 /// Between Sinnae and Pyeongnae Hopyeong two tubes run over upright bars (2109-2118,
@@ -48,6 +48,9 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
         ("망우", "양원") if line == "Kc" => out.push((0.32, 0.67, 1., "ribWall")),
         _ => {}
     }
+    if line != "Kc" {
+        out.extend(fences("Kf", from, to));
+    }
     out
 }
 
@@ -67,6 +70,42 @@ fn fences(line: &str, from: &str, to: &str) -> &'static [Run] {
         // it stands 6.2 to 7.7 m from the track. The length is an estimate.
         ("K1" | "K1S", "전곡", "연천") => &[(0., 0.0266, 1., "farFence")],
         ("K1" | "K1S", "전곡", "청산") => &[(0., 0.069, 1., "farFence")],
+        // Pale sheets with grey ones among them, outside the road to Seoul before the
+        // platforms (photo 2535). It shows some 200 m, with a gap at a mast.
+        ("K1S" | "K1D", "의왕", "성균관대") => &[(0.905, 0.935, 1., "patchTall"), (0.9405, 1., 1., "patchTall")],
+        // Green mesh outside the outer tracks of Geomam: beyond both sides at the end towards
+        // Seoul (27891, 42426; the tables have the north side) and on the side of the
+        // expressway at the other end (42406). The lengths are estimates.
+        ("Ke", "계양", "검암") => &[(0.96, 1., -1., "lowFence")],
+        ("Ke", "검암", "청라국제도시") => &[(0., 0.045, 1., "lowFence")],
+        // The same between the track and the expressway before Yeongjong (44510, 44524).
+        ("Ke", "청라국제도시", "영종") => &[(0.978, 1., -1., "lowFence")],
+        // Looking back from the platforms of Jeongwang: dark ribbed boards beyond the road to
+        // Oido, low pale ones beyond the other (55816). The lengths are estimates.
+        ("K4" | "Kd", "신길온천", "정왕") => &[(0.93, 1., -1., "darkRib"), (0.93, 1., 1., "low")],
+        // From the end of the platforms of Oido: a wall under the hill to the north (26463,
+        // 28901) and creeper over a fence to the south (25681). The lengths are estimates.
+        ("K4" | "Kd", "정왕", "오이도") => &[(0.83, 1., 1., "hillWall"), (0.83, 1., -1., "ivyBank")],
+        // A grey sheet fence with creepers between the end of the depot and Jungnangcheon,
+        // on the left of a train to Seongsu: 0bzcHL8UghU 177 s. The film runs fast, so it is
+        // placed by the map: from the first points of the yard to the head of the viaduct.
+        // Beside the Gyeongchun Line, after xd6NO3G6Lh8. Wire on the hill side before the bore at
+        // 1287 s, and low boards across bare ground at 1233 s.
+        ("Kf", "청평", "상천") => &[(0.74, 0.756, -1., "paleNet")],
+        ("Kf", "상천", "가평") => &[(0.045, 0.072, -1., "fieldWall")],
+        // The tables have the fence on the other side of the bank, 1689 s.
+        ("Kf", "마석", "대성리") => &[(0.3354, 0.355, -1., "lowFence")],
+        // Green net on both sides between the platforms and the bore, 840 s.
+        ("Kf", "굴봉산", "백양리") => &[(0., 0.066, -1., "greenFence"), (0., 0.066, 1., "greenFence")],
+        // Beside the Gyeonggang Line, after y1SC3C0GhiI at 861, 2007, 2541 and 2793-2811 s.
+        ("Kh", "경기광주", "초월") => &[(0.0888, 0.125, 1., "bankNet")],
+        ("Kh", "신둔도예촌", "이천") => &[(0.866, 0.888, 1., "postFence")],
+        ("Kh", "부발", "세종대왕릉") => &[(0.5223, 0.5295, -1., "postFence")],
+        ("Kh", "세종대왕릉", "여주") => &[(0.0686, 0.1039, 1., "bankNet"), (0.074, 0.109, -1., "farFence")],
+        // Green screens on the viaduct from the west end of the platforms of Soraepogu, on the
+        // side of exit 2 (photos 24751 and 26492). The other side is not seen.
+        ("Kd", "소래포구", "인천논현") => &[(0., 0.28, 1., "limeGreen")],
+        ("K2S", "성수", "용답") => &[(0.5333, 0.5622, 1., "greyFold")],
         _ => &[],
     }
 }
@@ -89,7 +128,7 @@ mod tests {
     fn railings_seen_again_on_the_gyeongchun_line() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let mut long: Vec<Vec<f64>> = vec![];
-        for (line, dir) in ["Kf", "KfG", "Kc", "Kh", "K3"].into_iter().flat_map(|line| [(line, 1.), (line, -1.)]) {
+        for (line, dir) in ["Kf", "KfG", "Kc", "K8", "K3"].into_iter().flat_map(|line| [(line, 1.), (line, -1.)]) {
             let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
             let (plan, tracks) = departure(&data, line, start, dir, None, None);
             let c = Course::new(&plan.line, dir, &tracks);
@@ -204,7 +243,18 @@ mod tests {
     fn fences_seen_beside_other_lines() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let mut wrong: Vec<String> = vec![];
-        for (line, many) in [("Kk", 1_usize), ("Kb", 3_usize), ("K1", 2_usize), ("K1S", 2_usize)] {
+        for (line, many) in [
+            ("Kk", 1_usize),
+            ("Kb", 3_usize),
+            ("K1", 2_usize),
+            ("K1S", 4_usize),
+            ("K1D", 2_usize),
+            ("K2S", 1_usize),
+            ("Ke", 3_usize),
+            ("K4", 4_usize),
+            ("Kd", 5_usize),
+            ("Kh", 5_usize),
+        ] {
             // Style and both ends of every fence, on the map.
             let [there, back] = [1.0_f64, -1.0_f64].map(|dir| {
                 let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
@@ -239,6 +289,61 @@ mod tests {
             println!("{line}: {there:.0?} {back:.0?}");
             if there.len() != many || back.len() != many {
                 wrong.push(format!("{line}: {} and {} of {many}", there.len(), back.len()));
+            }
+            for (style, ends) in &there {
+                let off = |other: &[[f64; 2]; 2]| {
+                    (0_usize..2).map(|i| (ends[i][0] - other[i][0]).hypot(ends[i][1] - other[i][1])).fold(0.0_f64, f64::max)
+                };
+                let near: f64 = back.iter().filter(|b| b.0 == *style).map(|b| off(&b.1)).fold(f64::INFINITY, f64::min);
+                if near > 12.0_f64 {
+                    wrong.push(format!("{line} {style}: {near:.1} m apart"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Fences and low walls of the Gyeongchun Line that its tables leave out: at one place on
+    /// the map for the trains of both directions, in the open and clear of every train.
+    #[test]
+    fn fences_seen_beside_the_gyeongchun_line() {
+        const SEEN: [&str; 5] = ["paleNet", "fieldWall", "lowFence", "greenFence", "greenFence"];
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for line in ["Kf", "KfG"] {
+            let [there, back] = [1.0_f64, -1.0_f64].map(|dir| {
+                let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let [old, new] = [false, true].map(|again| find(&c, &|_, _| &[], again));
+                let mut out: Vec<(&str, [[f64; 2]; 2])> = vec![];
+                for r in new.iter().filter(|r| !old.contains(r) && SEEN.contains(&r.style)) {
+                    let run = Barrier { first: r.first, last: r.last, side: r.side, style: r.style, a: r.first, z: r.last };
+                    let long: f64 = r.last - r.first;
+                    if !(25.0_f64..200.0_f64).contains(&long) {
+                        wrong.push(format!("{line} {dir} {}: {long:.0} m", r.style));
+                    }
+                    for i in 0_i32..=10_i32 {
+                        let d: f64 = r.first + long * f64::from(i) / 10.0_f64;
+                        let x: f64 = nearest_face(&c, &run, r.side, d);
+                        if c.tunnel(d) || rails(&c, d).into_iter().any(|axis| (axis - x).abs() < 2.35_f64) {
+                            wrong.push(format!("{line} {dir} {}: {d:.0} {x:.2}", r.style));
+                        }
+                    }
+                    let mut ends = [r.first, r.last].map(|d| {
+                        let (f, x) = (c.frame(d), nearest_face(&c, &run, r.side, d) * c.layout_sign(d));
+                        [f.x - x * f.dz, f.z + x * f.dx]
+                    });
+                    if dir < 0.0_f64 {
+                        ends.reverse();
+                    }
+                    out.push((r.style, ends));
+                }
+                out
+            });
+            println!("{line}: {there:.0?} {back:.0?}");
+            if there.len() != SEEN.len() || back.len() != SEEN.len() {
+                wrong.push(format!("{line}: {} and {} fences", there.len(), back.len()));
             }
             for (style, ends) in &there {
                 let off = |other: &[[f64; 2]; 2]| {

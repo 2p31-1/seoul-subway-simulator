@@ -933,7 +933,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
     }
     red_footbridge(b, a, z, gap_at(c, (a + z) / 2.) / 2.);
     for beacon in super::props::placing::starting_coils(c, a, z) {
-        receiver(b, &beacon);
+        super::props::placing::lay(b, &beacon);
     }
     let mut cluster = Lamps::default();
     // Every head of the section is in the same two draws of each material.
@@ -958,7 +958,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
                 let first = plan_head::place(c, h, false);
                 // The two central tracks of the four-track part have heads of their own.
                 let paired = gyeongin_road(c, d, false).is_some() && siding_at(c, d).abs() >= 4.14 && gyeongin_road(c, d, true).is_some();
-                let second = plan_head::place(c, h, true).filter(|o| paired && first.is_none_or(|p| (o.x - p.x).abs() > 0.6));
+                let second = plan_head::place(c, h, true).filter(|o| paired && first.is_none_or(|p| plan_head::apart(p, *o)));
                 for (at, adjacent) in [(first, false), (second, true)] {
                     let Some(at) = at else { continue };
                     let road = gyeongin_road(c, d, adjacent);

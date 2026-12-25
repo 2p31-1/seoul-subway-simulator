@@ -134,7 +134,10 @@ pub fn drawn_reach(c: &Course, st: &Platform, side: f64) -> f64 {
     };
     let all = c.memo.peek(|| Reaches(map.stations.iter().map(measure).collect()));
     let i = if turned { all.0.len() - 1 - st.index } else { st.index };
-    js::max(own, all.0[i][((side > 0.) != turned) as usize])
+    // The trains back stop farther along at Incheon (`map::set_back`).
+    let late = c.track.lane.as_ref().map_or(0., |lane| lane.reference(st.d) - map.stations[i].d);
+    let late = if js::abs(late) < 1. { 0. } else if side > 0. { late } else { -late };
+    js::max(own, all.0[i][((side > 0.) != turned) as usize] + late)
 }
 impl Stand {
     /// The train that stops at the model's own platform in the direction of travel.

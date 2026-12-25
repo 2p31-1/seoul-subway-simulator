@@ -3,6 +3,7 @@
 //! Yongin EverLine. One hall covers both tracks at every stop. Sources are
 //! linked station by station in docs/seoul-everline.md. Heights and bays are estimated from the people,
 //! doors and vehicle in the photographs, in metres.
+use crate::scene::open_concrete;
 use super::cross_beam::cross_beam;
 use super::everline_access::{access as exitway, accesses, end_stairs, footbridge, footbridges, name_pylon, plaza_steps};
 use super::forecourt::{BLOCK, Pavement, SLAB, pave, street};
@@ -163,7 +164,7 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         let half = reach(s);
         let cuts: &[f64] = if arched { &[half, half * 0.86, half * 0.7, half * 0.52, half * 0.34, slit] } else { &[half, slit] };
         let row: Vec<f64> = cuts.iter().map(|q| mid + s * q).collect();
-        strip(Mat::BASE, &row.iter().map(|&x| P(x, 0.31)).collect::<Vec<_>>(), 0xa9a79f.into());
+        strip(open_concrete::roof(b), &row.iter().map(|&x| P(x, 0.31)).collect::<Vec<_>>(), 0xa9a79f.into());
         strip(Mat::BASE, &row.iter().map(|&x| P(x, 0.)).collect::<Vec<_>>(), ceiling.into());
         // Folded steel decking and its purlins.
         for q in js::upto(slit + 0.42, half - 0.2, 0.62) {
@@ -329,7 +330,7 @@ fn terminus(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64) {
         if s < 0. {
             line.reverse();
         }
-        b.sweep(Mat::BASE, a - 0.6, z + 0.6, &line, 0xb9b7af, 1.6, 3.2);
+        b.sweep(open_concrete::roof(b), a - 0.6, z + 0.6, &line, 0xb9b7af, 1.6, 3.2);
     }
     b.sweep(Mat::GLASS, a - 0.6, z + 0.6, &[P(mid - slit, crown), P(mid, crown + 0.1), P(mid + slit, crown)], 0xe4eff0, 1., 3.2);
     let bays = 8.;

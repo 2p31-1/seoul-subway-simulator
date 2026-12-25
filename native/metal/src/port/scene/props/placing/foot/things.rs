@@ -2,9 +2,12 @@
 //! plastic stools, handcarts and air-filled pillars. Sizes are estimates from
 //! photographs. The signs bear bars for the lines of writing and no letters.
 use super::*;
+use crate::geom::{Geometry, Has, Quaternion, Vertex, color, rgb};
+use crate::scene::korean_stalls::COUNTERS;
 use crate::scene::props::form::{Form, GLOSSY, MATTE, METAL, Made};
 use crate::scene::props::street_kr::mesh_of;
-use std::sync::Arc;
+use crate::scene::street_finish::{LED, lamp_pool};
+use std::sync::{Arc, LazyLock};
 
 /// Frame, panel and ink.
 const BOARDS: [(&str, [u32; 3]); 4] = [
@@ -188,12 +191,48 @@ const PILLARS: [(&str, u32, u32, bool); 3] = [
 /// The radius of the cloth.
 const ROUND: f64 = 0.305;
 
+/// From the drum to the top: radius and height.
+const SKIN: [(f64, f64); 7] = [(0.24, 0.2), (0.295, 0.27), (ROUND, 0.5), (ROUND, 1.7), (0.285, 1.82), (0.2, 1.91), (0., 1.93)];
+/// How far the glow and the marks lie before the cloth. The glow is behind the
+/// marks, so these stay dark on it.
+const GLOW: f64 = 0.008;
+const MARKS: f64 = 0.015;
+/// Its sides, near and further off.
+fn sides(near: bool) -> usize {
+    if near { 20 } else { 10 }
+}
+
+/// The light that comes through the cloth. The lamp is inside, so all of the
+/// cloth is alike and the drum stays dark (#10381, #48667, #28814).
+fn glow(near: bool) -> Arc<Geometry> {
+    static BOTH: LazyLock<[Arc<Geometry>; 2]> = LazyLock::new(|| {
+        [false, true].map(|near| {
+            let n = sides(near);
+            let mut g = Geometry { has: Has { normal: true, uv: true, ..Has::default() }, ..Geometry::default() };
+            for (r, y) in SKIN {
+                for i in 0..=n {
+                    let (s, c) = js::sin_cos(i as f64 / n as f64 * js::PI * 2.);
+                    let up = if y > 1.75 { GLOW } else { 0. };
+                    // All of it takes the middle of the picture, where the light is even.
+                    g.vertices.push(Vertex::at([s * (r + GLOW), y + up, c * (r + GLOW)], [0.5, 0.5]).with_normal([s, 0., c]));
+                }
+            }
+            for (j, i) in (0..SKIN.len() - 1).flat_map(|j| (0..n).map(move |i| (j, i))) {
+                let at = |j: usize, i: usize| (j * (n + 1) + i) as u32;
+                let corners = [at(j, i), at(j, i + 1), at(j + 1, i + 1), at(j + 1, i)];
+                g.indices.extend([0, 1, 2, 0, 2, 3].map(|k: usize| corners[k]));
+            }
+            Arc::new(g.bound())
+        })
+    });
+    BOTH[near as usize].clone()
+}
+
 /// 0.61 m across and 1.93 m high, on the black drum of its fan.
 fn column(f: &mut Form, near: bool, cloth: u32, ink: u32, discs: bool) {
-    let n = if near { 20 } else { 10 };
+    let n = sides(near);
     f.turned(MATTE, 0x242526, [0.; 3], &[(0.27, 0.), (0.285, 0.03), (0.285, 0.19), (0.24, 0.21)], n);
-    let skin = [(0.24, 0.2), (0.295, 0.27), (ROUND, 0.5), (ROUND, 1.7), (0.285, 1.82), (0.2, 1.91), (0., 1.93)];
-    f.turned(GLOSSY, cloth, [0.; 3], &skin, n);
+    f.turned(GLOSSY, cloth, [0.; 3], &SKIN, n);
     // A mark follows the cloth in upright strips. `high` is half its height
     // at a place from -1 to 1 across it.
     let strips = if near { 6 } else { 3 };
@@ -201,7 +240,7 @@ fn column(f: &mut Form, near: bool, cloth: u32, ink: u32, discs: bool) {
         let at = |i: i32| f64::from(i) / f64::from(strips) * 2. - 1.;
         let on = |t: f64, up: f64| {
             let (s, c) = js::sin_cos(t * wide / ROUND);
-            [s * (ROUND + 0.006), y + up, c * (ROUND + 0.006)]
+            [s * (ROUND + MARKS), y + up, c * (ROUND + MARKS)]
         };
         for i in 0..strips {
             let (t, u) = (at(i), at(i + 1));
@@ -231,8 +270,19 @@ fn pillar_of(variant: usize, lod: Lod) -> Arc<Made> {
 }
 /// The marks look along +Z and -Z.
 pub(super) fn pillar(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod) -> Vector3 {
-    pillar_of((seed >> 5) as usize % PILLARS.len(), lod).put(b, p, yaw);
-    v3(0.62, 1.93, 0.62)
+    let variant = (seed >> 5) as usize % PILLARS.len();
+    pillar_of(variant, lod).put(b, p, yaw);
+    // `street_lighting` shows both only after dark.
+    if !WEB_LOOK && b.kit.has(COUNTERS) && b.kit.has(LED) {
+        // A little over white where the cloth is white, est. The picture of this
+        // light is warm, which the tint takes back.
+        let cloth = color(PILLARS[variant].1);
+        let tint = rgb(cloth.r * 2., cloth.g * 2.9, cloth.b * 5.8);
+        b.solid(&glow(lod == Lod::Near), COUNTERS, p.x, p.y, p.z, 1., 1., 1., tint, yaw);
+        // It falls on the pavement around too, 2.6 m across, est. (#10381).
+        lamp_pool(b, v3(p.x, p.y + 0.06, p.z), Quaternion::default(), 2.6, 2.6);
+    }
+    v3(0.64, 1.94, 0.64)
 }
 
 #[cfg(test)]
@@ -278,6 +328,47 @@ mod tests {
                     let (s, c) = js::sin_cos(js::abs(turn(seed)));
                     assert!(APART + x * c + z * s < long && x * s + z * c < deep, "{x} {z}");
                 }
+            }
+        }
+    }
+
+    /// The cloth shines after dark and only then. The light lies before the cloth
+    /// and behind the marks.
+    #[test]
+    fn a_pillar_shines_through_its_cloth_after_dark() {
+        use crate::scene::materials::LightMode;
+        use crate::scene::street_finish::{road_light_material, street_lighting, street_materials};
+        for (lod, i) in [Lod::Near, Lod::Mid].into_iter().flat_map(|lod| (0..PILLARS.len() as u32).map(move |i| (lod, i))) {
+            let b = crate::scene::storefronts::testing::batch();
+            street_materials(&b.kit);
+            pillar(&b, v3(0., 5., 0.), 0.3, i << 5, lod);
+            let kit = b.kit.clone();
+            let draws = b.finish().draws;
+            let pools = road_light_material(&kit);
+            for key in [COUNTERS, pools] {
+                let n: usize = draws.iter().filter(|d| d.material == key).map(|d| d.instances.len()).sum();
+                assert_eq!(n, usize::from(!WEB_LOOK), "{i} {lod:?} {key:?}");
+            }
+            if WEB_LOOK {
+                continue;
+            }
+            for (mode, lit) in [(LightMode::Day, false), (LightMode::Dusk, true), (LightMode::Night, true)] {
+                street_lighting(&kit, mode, 0.);
+                assert!([COUNTERS, pools].iter().all(|key| kit.material(*key).visible == lit));
+            }
+        }
+        for near in [false, true] {
+            let shape = glow(near);
+            for t in shape.indices.chunks_exact(3) {
+                let [a, b, c] = [t[0], t[1], t[2]].map(|i| shape.vertices[i as usize].p());
+                // Every face looks away from the lamp, or it would not be drawn.
+                let (mut out, mut other) = (b, c);
+                out.sub(a).cross(*other.sub(a));
+                assert!(out.x * (a.x + b.x + c.x) + out.z * (a.z + b.z + c.z) + out.y.max(0.) > 0., "{a:?} {b:?} {c:?}");
+            }
+            for v in shape.vertices.iter().map(|v| v.p()).filter(|v| v.y > 0.4 && v.y < 1.75) {
+                let r = js::hypot(&[v.x, v.z]);
+                assert!(r > ROUND + 0.004 && r < ROUND + MARKS - 0.004, "{r}");
             }
         }
     }

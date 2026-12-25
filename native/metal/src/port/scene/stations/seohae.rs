@@ -1,4 +1,5 @@
 //! `src/scene/stations/seohae.ts`.
+use crate::scene::open_concrete;
 use super::bridge_hall::{clad_shell, deck_reach, plan_deck_hall};
 use super::incheon1::{board, climb};
 use super::incheon2::seat;
@@ -345,7 +346,7 @@ fn wavy_roof(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let p = |t: f64, d: f64, lift: f64| b.coord(d, c - span / 2. - 0.5 + t * (span + 1.), h(t) + lift);
     for j in js::range(0., n) {
         let (t, u) = (j / n, (j + 1.) / n);
-        b.quad(Mat::BASE, p(t, from - 0.7, 0.), p(u, from - 0.7, 0.), p(u, to + 0.7, 0.), p(t, to + 0.7, 0.), 0xaeb3b3, 1.);
+        b.quad(open_concrete::roof(b), p(t, from - 0.7, 0.), p(u, from - 0.7, 0.), p(u, to + 0.7, 0.), p(t, to + 0.7, 0.), 0xaeb3b3, 1.);
         for d in [from - 0.7, to + 0.7] {
             b.quad(Mat::BASE, p(t, d, 0.), p(u, d, 0.), p(u, d, -0.22), p(t, d, -0.22), 0xdcdedc, 1.);
         }

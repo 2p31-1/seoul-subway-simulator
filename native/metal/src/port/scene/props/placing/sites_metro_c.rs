@@ -106,8 +106,9 @@ pub(super) static METRO_C: &[Square] = &[
     Square {
         station: "아라", exit: "5", spots: &[(Metro(Cycles(1)), -2.35, -1.6, Look::Out), (Metro(Cycles(2)), 4.4, 1.8, Look::Right)]
     },
-    // A telephone box beside the pillar on the left (#28509).
-    Square { station: "종각", exit: "5", spots: &[(Phone(TEAL), -2.7, -1., Look::Out)] },
+    // A telephone box on the left (#28509). It is at the pillar there, but here
+    // the ramp around the exit is too steep for it.
+    Square { station: "종각", exit: "5", spots: &[(Phone(TEAL), -4.6, -1., Look::Out)] },
     // Along the road on the left (#28507).
     Square { station: "종각", exit: "6", spots: &[(Metro(Hedge(4)), -6., -3., Look::Right)] },
     // A stall under its cover, left of the steps (#3708).
