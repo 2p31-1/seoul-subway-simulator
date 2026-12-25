@@ -3,6 +3,7 @@ use super::geometry::*;
 use super::sangbong_villas::sangbong_villas;
 use super::seoul_facades::tree;
 use super::verge::{FOLIAGE, VergeLand, acoustic_panel, verge_land};
+use super::stations::neighbour::bush_beside;
 use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
@@ -150,6 +151,7 @@ pub fn gwangun_verge(b: &Batch, a: f64, z: f64) {
     let plant = |u: f64, offset: f64, height: f64, width: f64, rng: &Random, low: bool| {
         let (d, x) = place(u, offset);
         let p = b.coord(d, x, if low { -0.5 } else { -0.9 });
+        let Some(width) = (if low { bush_beside(c, d, x, width) } else { Some(width) }) else { return };
         // Tracks beside the line keep their clearance (window at 454 m).
         if land.and_then(|l| l.yard.as_ref()).is_some_and(|at| at(p.x, p.z)) {
             return;

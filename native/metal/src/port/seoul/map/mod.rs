@@ -113,7 +113,7 @@ pub fn set_back(line: &Line, i: usize) -> f64 {
 pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
     match line.code.as_str() {
         _ if !line.shared => 0.,
-        "K9" => south::aside(line, track, half, d),
+        "K9" | "Ke" => south::aside(line, track, half, d),
         "KoS" => solo::aside(track, half, d),
         _ => 0.,
     }

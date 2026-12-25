@@ -11,7 +11,7 @@
 //! seam, span, bearing은 structures.rs에 있다.
 use super::structures::Structures;
 use super::{land, lines, Runs, FILES};
-use seoul_port::course::Course;
+use seoul_port::course::{Course, Platform};
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{mat, Mat, Surfaces};
 use seoul_port::scene::gyeongwon_yard::spur_axes;
@@ -25,13 +25,18 @@ use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_p
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::seoul_land::SeoulLand;
+use seoul_port::scene::materials::LightMode;
+use seoul_port::scene::road_traffic::park;
 use seoul_port::scene::other_lines::{axis, line_code, other_roads};
 use seoul_port::scene::bridges::spans;
-use seoul_port::scene::seoul_bridges::seoul_bridge;
+use seoul_port::scene::cityscape::{self, Blocks, City, TILE};
+use seoul_port::scene::town::Town;
+use seoul_port::seoul::network::seoul_network;
 use seoul_port::scene::station::Station;
 use seoul_port::scene::street_finish::street_materials;
 use seoul_port::scene::way::{gap_at, siding_at, track_section};
 use seoul_port::scene::world::ground::{BuiltPlot, Grounds, Order, Plot};
+use seoul_port::scene::world::work::{Job, Key, Piece as Made, Workshop};
 use seoul_port::seoul::seongsu::{seongsu_cell, yard_cell};
 use seoul_port::seoul::track_spacing::shared_route;
 use std::collections::{HashMap, HashSet};
@@ -675,6 +680,10 @@ struct Beside {
     streets: f64,
     /// 한강과 하천의 다리.
     bridges: f64,
+    /// 역에서 따로 짓는 것: 스크린도어, 에스컬레이터, 계단 둘레의 벽, 대합실.
+    halls: f64,
+    /// 거리의 건물과 그 앞마당, 지하철 출입구.
+    houses: f64,
 }
 impl Ride<'_> {
     /// 제 선로의 열차 자리에 들어온 깊이.
@@ -695,12 +704,14 @@ impl Ride<'_> {
         deep
     }
     /// 앱은 선로 토막과 역 말고도 땅과 지도의 다른 철길을 따로 그린다. 그것이 제 선로를 막는지 본다.
-    /// 건물과 심은 나무는 아직 보지 않는다.
-    fn surroundings(&mut self, grounds: &Grounds) -> Beside {
-        let (c, land) = (self.c, self.land.clone().unwrap());
+    /// 심은 나무와 먼 풍경은 아직 보지 않는다.
+    fn surroundings(&mut self, shop: &Workshop) -> Beside {
+        let (c, land, grounds) = (self.c, self.land.clone().unwrap(), &shop.grounds);
         let mut out = Beside::default();
         let mut models: HashMap<(i32, i32), (Model, BuiltPlot)> = HashMap::new();
-        let mut decks: HashMap<usize, Model> = HashMap::new();
+        let mut decks: HashMap<usize, Made> = HashMap::new();
+        let mut halls: HashMap<usize, Vec<Made>> = HashMap::new();
+        let mut houses: HashMap<(i32, i32), Made> = HashMap::new();
         let spans = spans(c);
         for i in 0..(c.length / SECTION).ceil() as usize {
             let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
@@ -746,9 +757,41 @@ impl Ride<'_> {
                 }
             }
             decks.retain(|i, _| spans[*i].b > a - 60.);
-            for (i, span) in spans.iter().enumerate().filter(|(_, s)| s.a < z + 60. && s.b > a - 60.) {
-                let deck = decks.entry(i).or_insert_with(|| seoul_bridge(Batch::new(c, &self.kit, ""), span.a, span.b));
-                out.bridges = out.bridges.max(self.block([&*deck], a, z, "bridge"));
+            for (i, _) in spans.iter().enumerate().filter(|(_, s)| s.a < z + 60. && s.b > a - 60.) {
+                let deck = decks.entry(i).or_insert_with(|| shop.make(Key::Bridge(i), Job::Plain));
+                out.bridges = out.bridges.max(self.block(deck.models(), a, z, "bridge"));
+            }
+            // 대합실은 승강장보다 길 수 있다.
+            let by = |st: &Platform| st.d - st.half - 150. < z && st.d + st.half + 150. > a;
+            halls.retain(|i, _| by(&c.stations[*i]));
+            for (i, _) in c.stations.iter().enumerate().filter(|(_, st)| by(st)) {
+                let made = halls.entry(i).or_insert_with(|| {
+                    let station = shop.make(Key::Station(i), Job::Plain);
+                    let Made::Station(own) = &station else { unreachable!() };
+                    let hall = own.upstairs.clone().map(|up| shop.make(Key::Hall(i), Job::Hall(up)));
+                    [station].into_iter().chain(hall).collect()
+                });
+                out.halls = out.halls.max(self.block(made.iter().flat_map(Made::models), a, z, "station"));
+            }
+            let viewer = c.frame((a + z) / 2.);
+            let cell = ((viewer.x / 250.).floor() as i32, (viewer.z / 250.).floor() as i32);
+            let mut near = vec![];
+            for d in [a, (a + z) / 2., z] {
+                let p = c.frame(d);
+                for (x, z) in [(-60., -60.), (-60., 60.), (60., -60.), (60., 60.)] {
+                    let k = (((p.x + x) / TILE).floor() as i32, ((p.z + z) / TILE).floor() as i32);
+                    if !near.contains(&k) {
+                        near.push(k);
+                    }
+                }
+            }
+            houses.retain(|k, _| near.contains(k));
+            for k in near {
+                let tile = houses.entry(k).or_insert_with(|| {
+                    let job = cityscape::Job::Tile(k, LightMode::Day, cell);
+                    shop.make(Key::Town(job), Job::Plain)
+                });
+                out.houses = out.houses.max(self.block(tile.models(), a, z, "house"));
             }
         }
         out
@@ -763,16 +806,33 @@ fn neither_earth_nor_other_tracks_block_the_road() {
     // 자료의 자리는 FILES를 처음 열 때 정해진다.
     let chosen = lines(&["K4"]);
     let (_, hills, power) = Grounds::load_files().unwrap();
+    let (blocks, net) = (Blocks::load().unwrap(), Arc::new(seoul_network(&FILES.db)));
     for (key, dir) in chosen.into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]) {
         let (c, ground) = land(&key, dir);
         let mut ride = Ride::new(&c);
         street_materials(&ride.kit);
         let grounds = Grounds::new(&ground, &ride.kit, hills.clone(), power.clone());
+        // world.rs의 RailWorld::open과 같은 차례로 짓는다.
+        let (floor, sky) = (grounds.clearance(), grounds.clone());
+        let city = City::new(
+            c.map(),
+            ride.kit.clone(),
+            ground.clone(),
+            Box::new(move |x, z, w, l, yaw| floor(x, z, w, l, yaw)),
+            ground.roads.clone(),
+            blocks.clone(),
+            Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower)),
+            park,
+        );
+        let city = Arc::new(city.with_town(Town::open()));
+        let roofs = Arc::downgrade(&city);
+        ground.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
+        let shop = Workshop { course: c.clone(), kit: ride.kit.clone(), net: net.clone(), grounds, city };
         ride.land = Some(ground);
-        let out = ride.surroundings(&grounds);
+        let out = ride.surroundings(&shop);
         let _ = writeln!(std::io::stderr(), "{key} {dir} beside: {out:.2?}");
         ride.runs.list(&key, &c, SLAB);
-        if [out.earth, out.tracks, out.streets, out.bridges].iter().any(|v| *v > 0.) {
+        if [out.earth, out.tracks, out.streets, out.bridges, out.halls, out.houses].iter().any(|v| *v > 0.) {
             failed.push(format!("{key} {dir}: {out:.2?}"));
         }
     }

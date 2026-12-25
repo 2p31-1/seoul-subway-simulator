@@ -11,6 +11,7 @@ use crate::js;
 use crate::material::{Mat, Material, mat};
 use crate::scene::geometry::{Batch, UNITS};
 use crate::scene::land::Land;
+use crate::scene::way::{gap_at, proportions};
 use std::sync::Arc;
 
 /// Middle of the platforms and the way to Gonjiam.
@@ -125,6 +126,24 @@ pub fn chowol_hall(b: &Batch, land: &dyn Land) {
     forecourt(e);
 }
 
+/// 승강장과 두 선로가 차지하는 폭과 그 지붕의 높이. 경강선의 장면에만 선로가 있다.
+fn station_box(e: &House) -> Option<([f64; 2], f64)> {
+    /// 천장판의 두께.
+    const SLAB: f64 = 0.35;
+    let c = &*e.b.course;
+    let st = c.stations.iter().find(|s| s.stop.code == "K414" && c.line.code == "Kh")?;
+    let side = st.edge + js::or(st.width.unwrap_or(0.), 5.3) + 0.4;
+    let sign = c.layout_sign(st.d);
+    let across = [-side, gap_at(c, st.d) + side].map(|x| {
+        let p = c.place(st.d, x * sign, 0.);
+        (p.z - HOME[1]) * ALONG[0] - (p.x - HOME[0]) * ALONG[1] - FRONT
+    });
+    let clear = |v: f64| js::max(-DEEP, js::min(0., v));
+    let v = [js::min(across[0], across[1]), js::max(across[0], across[1])].map(clear);
+    let d = st.d + RIGHT * c.dir;
+    Some((v, c.frame(d).y + proportions(c).roof + SLAB - e.floor))
+}
+
 /// Silver cladding with its seams, the roof and the plain sides.
 fn shell(e: &House) {
     let step = 2.14;
@@ -152,11 +171,19 @@ fn shell(e: &House) {
         let back = js::min(-0.05, js::min(e.ground(u, -DEEP), e.ground(w, -DEEP)) - 0.3);
         e.quad(Mat::BASE, [[w, -DEEP, back], [u, -DEEP, back], [u, -DEEP, top(u)], [w, -DEEP, top(w)]], SILVER);
     }
+    // 오른쪽 끝벽. 이 자리의 땅은 선로 바닥까지 파여 있고 두 선로와 승강장이 벽 밑을 지난다. 그 위에서는
+    // 벽이 역의 천장 위에서 끝나고, 양옆에서만 땅까지 내려간다.
     let foot = js::min(-0.05, js::min(e.ground(RIGHT, 0.), e.ground(RIGHT, -DEEP)) - 0.3);
     let high = top(RIGHT);
-    e.quad(Mat::BASE, [[RIGHT, 0., foot], [RIGHT, -DEEP, foot], [RIGHT, -DEEP, high], [RIGHT, 0., high]], SILVER);
-    for h in js::upto(foot + 0.85, high, 0.85) {
-        e.block(Mat::BASE, [RIGHT, RIGHT + 0.008], [-DEEP, 0.], [h, h + 0.025], SEAM);
+    let bays = match station_box(e) {
+        Some(([v, o], roof)) if roof > foot => vec![([-DEEP, v], foot), ([v, o], roof), ([o, 0.], foot)],
+        _ => vec![([-DEEP, 0.], foot)],
+    };
+    for ([v, o], foot) in bays {
+        e.quad(Mat::BASE, [[RIGHT, o, foot], [RIGHT, v, foot], [RIGHT, v, high], [RIGHT, o, high]], SILVER);
+        for h in js::upto(high - 0.85 * js::floor((high - foot) / 0.85), high, 0.85) {
+            e.block(Mat::BASE, [RIGHT, RIGHT + 0.008], [v, o], [h, h + 0.025], SEAM);
+        }
     }
     e.block(Mat::BASE, [LEFT, RIGHT], [-DEEP + 0.1, -0.1], [-0.3, 0.], 0xb1afa9);
     // Narrow windows in pairs below the name.
