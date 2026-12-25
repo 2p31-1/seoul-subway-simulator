@@ -721,7 +721,7 @@ impl Builder<'_> {
                 cuts.extend(&inside);
                 cuts.extend(tracks(edge));
                 let least = if by_rails { 4. } else { 0. };
-                for [lo, hi] in rest(0., length, &mut cuts).into_iter().filter(|run| run[1] - run[0] > least) {
+                for [lo, hi] in rest(0., length, &mut cuts).into_iter().filter(|run| run[1] - run[0] > least && lasting(run)) {
                     strip(edge, 0.136, 0.365, 0.34, 0x98988e, lo, hi);
                     if width >= 11. {
                         strip(edge, 0.51, 0.125, 0.24, 0x656e72, lo, hi);
@@ -742,7 +742,7 @@ impl Builder<'_> {
                     cuts.extend(&inside);
                     cuts.extend(tracks(edge - 0.6));
                     let growth = random(x * 911. + z * 37.);
-                    for [lo, hi] in rest(0., length, &mut cuts) {
+                    for [lo, hi] in rest(0., length, &mut cuts).into_iter().filter(lasting) {
                         let parts = js::ceil((hi - lo) / 5.);
                         let ends: Vec<_> = js::range(0., parts + 1.)
                             .map(|i| lo + (hi - lo) * i / parts)
