@@ -405,12 +405,12 @@ pub fn mast_beside(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> Opti
     if !c.line.code.starts_with("K1") {
         return None;
     }
+    let base = portal_level(c, d, rails);
     let mut level = rails.to_vec();
-    level.extend([0., gap_at(c, d)]);
     level.extend(joins_beside(c, d));
     let mut away = vec![];
     for r in neighbour_roads(c, d - 0.1, d + 0.1) {
-        let up = r.rise(c, d);
+        let up = r.rise(c, d) - base;
         if js::abs(up) < LEVEL {
             level.push(r.axis(c, d));
         } else if (-6. ..8.).contains(&up) {
@@ -418,8 +418,9 @@ pub fn mast_beside(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> Opti
             away.push(r.axis(c, d));
         }
     }
-    for [axis, up] in open_roads(c, d).into_iter().flatten() {
-        if js::abs(up) < LEVEL { level.push(axis) } else { away.push(axis) }
+    let own = [[0., 0.], [gap_at(c, d), c.beside(d)]];
+    for [axis, up] in open_roads(c, d).into_iter().flatten().chain(own) {
+        if js::abs(up - base) < LEVEL { level.push(axis) } else { away.push(axis) }
     }
     let brushes = |roads: &[f64], x: f64| roads.iter().copied().find(|r| js::abs(r - x) < BRUSH);
     let mut x = x;
@@ -458,8 +459,11 @@ pub fn beam_end(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> Option<
 /// that lie lower beside the ramp of its own down road.
 fn portal_level(c: &Course, d: f64, rails: &[f64]) -> f64 {
     let on = |x: f64| rails.iter().any(|r| js::abs(r - x) < 0.02);
-    if on(0.) || on(gap_at(c, d)) {
+    if on(0.) {
         return 0.;
+    }
+    if on(gap_at(c, d)) {
+        return c.beside(d);
     }
     open_roads(c, d).into_iter().flatten().find(|[x, _]| on(*x)).map_or(0., |[_, up]| up)
 }

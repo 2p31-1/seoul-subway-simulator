@@ -96,13 +96,17 @@ fn coarse_line(c: &Course) -> Vec<[f64; 3]> {
     };
     js::through(0., c.length, 40.).map(at).collect()
 }
+/// Axes of the roads of the line near its own level.
+fn roads_at(c: &Course, d: f64) -> Vec<f64> {
+    let roads = open_roads(c, d).into_iter().flatten().filter(|[_, up]| js::abs(*up) < 4.).map(|[r, _]| r);
+    let yard = guro_layout(c, d).into_iter().flat_map(|yard| yard.positions);
+    roads.chain([0., gap_at(c, d)]).chain(yard).collect()
+}
 /// Where a wall mapped at `x` stands clear of the trains on every road of the line: a little
 /// further out if its mapped line brushes one, and nowhere if it runs onto the rails.
 fn off_the_roads(c: &Course, d: f64, x: f64) -> Option<f64> {
     const CLEAR: f64 = 1.95;
-    let roads = open_roads(c, d).into_iter().flatten().filter(|[_, up]| js::abs(*up) < 4.).map(|[r, _]| r);
-    let yard = guro_layout(c, d).into_iter().flat_map(|yard| yard.positions);
-    let roads: Vec<f64> = roads.chain([0., gap_at(c, d)]).chain(yard).collect();
+    let roads = roads_at(c, d);
     let close = |x: f64| roads.iter().copied().filter(|r| js::abs(x - r) < CLEAR - 1e-6).reduce(|p, q| if js::abs(x - q) < js::abs(x - p) { q } else { p });
     let Some(road) = close(x) else { return Some(x) };
     let out = road + if x < road { -CLEAR } else { CLEAR };
@@ -149,6 +153,10 @@ fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
                     flush(&mut pins);
                     continue;
                 };
+                // Nor does it run across a road between two of its points.
+                if pins.last().is_some_and(|p| roads_at(c, d).iter().any(|r| (p[1] - r) * (right - r) < 0.)) {
+                    flush(&mut pins);
+                }
                 // They stand on the formation, or higher where the ground does. The
                 // footing reaches down the bank.
                 let rise = land.and_then(|l| l.ground.as_ref()).map_or(-0.6, |ground| ground(x, z) - y);
