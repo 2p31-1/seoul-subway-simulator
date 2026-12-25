@@ -678,6 +678,10 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shades.wall = Some(0xc2d8d8);
                 paint.shades.lattice = Some(0xa9c2bc);
                 paint.shades.floor = Some(0xa39d95);
+                // A blue band at the foot. 36879, 36884, 36886.
+                paint.shades.dado = Some(0x5f9fb5);
+                paint.dado_top = Some(0.5);
+                paint.clean = true;
             }
             // Noksapyeong: a glass dome over floors with glass railings, green
             // glass walls and coppery columns. 20892, 20894, 25805.
@@ -692,6 +696,16 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shades.post = Some(0xb87a50);
                 paint.shades.crown = Some(0xcfcabd);
             }
+            // Banghwa: square steel columns in the hall. 31858, 41928, 41931.
+            ("K5", "510") => paint.column = Some(Column::Square),
+            // Gaehwasan: salmon tiles at the foot of the walls. 38136, 38138, 38143.
+            ("K5", "511") => {
+                paint.shades.dado = Some(0xc79a80);
+                paint.dado_top = Some(0.6);
+                paint.clean = true;
+            }
+            // Mokdong: its benches stand clear of the columns, see k5_west.rs. 35237, 30272.
+            ("K5", "520") => paint.bench = false,
             // Gwanghwamun: white panels with three open joints. 27884, 30064.
             ("K5", "533") => {
                 paint.shell = Some(Clad::Panel);
@@ -972,7 +986,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     // The Sillim line (45319, 45353, 45247) and GTX-A (6291, 43332, 20219) have
     // the same dark boards.
     let dark = matches!(route.as_bytes(), [b'K', b'7' | b'8' | b'n' | b'o', ..]);
-    let late = !old && dark || charcoal_boards(route, code) || jinjeop(route, code);
+    let late = !old && dark || charcoal_boards(route, code) || jinjeop(route, code) || super::stations::k5_centre::dark_beams(route, code);
     let shade = if seven {
         "#647a3c"
     } else if old {
@@ -1002,6 +1016,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     });
     let plain = beam == color;
     let red = route == "Kg";
+    let white = super::stations::k5_survey::white_beams(route, code);
     let circle = |p: &Pen, x: f64, r: f64| {
         p.begin_path();
         p.arc(x, 48., r, 0., PI * 2.);
@@ -1029,7 +1044,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
                 write(p, end, 768. + s * 400., 48., 48., 230., "#fff", 700);
                 arrow(p, 768. + s * 690., 48., 30., PI, "#fff");
             }
-        } else if old {
+        } else if old || white {
             rect(p, "#f1f1ec", 0., 0., 1536., 96.);
             write(p, "타는 곳", 690., 48., 66., 250., INK, 700);
             write(p, "Tracks", 900., 48., 36., 140., INK, 500);
@@ -1072,6 +1087,9 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     // The one over the gates of Incheon Line 2 is orange (19325, 27396, 33046).
     let ground = over.as_deref().or(board.as_deref()).unwrap_or(beam);
     let gates = sign(&format!("{id} gates"), 1536., 96., &|p| {
+        if white {
+            return super::stations::k5_survey::gate_beam(p, ends, short, color);
+        }
         rect(p, if red { "#26272b" } else { ground }, 0., 0., 1536., 96.);
         for (end, s) in ends.iter().zip([-1., 1.]) {
             let at = |u: f64| 768. + s * u;
@@ -2649,6 +2667,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::jungang_rooms::hall(b, id, &above);
     super::stations::line1_east_sites::hall(b, id, &above);
     super::stations::k3_survey::hall(b, id, &above, &room);
+    super::stations::k5_survey::hall(b, id, &above);
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
     if !crate::material::WEB_LOOK {
         line56_hall(b, (code.get(..2).unwrap_or(code), id), &room, tall);

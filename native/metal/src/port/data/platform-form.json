@@ -327,6 +327,7 @@
 {"route":"K5","ids":["553"],"kerb":"#c9c7c1"},
 {"route":"K6","ids":["618"],"lampRows":2,"lampPitch":2},
 {"route":"K5","ids":["528"],"trail":[0],"trailTone":"#d2cfc7"},
+{"route":"K5","ids":["525"],"bosses":true},
 {"route":"K5","ids":["525"],"trail":[0.9],"trailTone":"#d2cfc7"},
 {"route":"K6","ids":["636"],"domes":true},
 {"route":"K5","ids":["P555"],"lampRows":2},
