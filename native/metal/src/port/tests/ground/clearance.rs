@@ -506,8 +506,11 @@ impl<'a> Ride<'a> {
                 let level = before.iter().filter(|p| (p[1] - r[1]).abs() < LEVEL);
                 let Some(old) = level.min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())) else { continue };
                 let off = (old[0] - r[0]).abs();
+                // The cuts are 4 cm apart, in which a road that crosses at a slant moves over. Such
+                // a road is far away, so more is allowed there.
+                let slant = 0.002 * r[0].abs();
                 // A road that forks here starts beside a rail which itself runs on.
-                if off > 0.015 && off < 0.5 && !here.iter().any(|o| o != r && (o[0] - old[0]).abs() < 0.015) {
+                if off > 0.015 + slant && off < 0.5 && !here.iter().any(|o| o != r && (o[0] - old[0]).abs() < 0.015) {
                     self.out.step += 1;
                     if self.said.insert(format!("step {a:.0} {:.1}", r[0])) {
                         println!("    {a:.0} rails {old:.3?} -> {r:.3?} of {before:.3?} -> {here:.3?}");

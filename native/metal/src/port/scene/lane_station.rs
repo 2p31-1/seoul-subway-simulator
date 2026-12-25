@@ -132,6 +132,8 @@ impl Stand {
     pub fn passes(&self, train: &Course, st: &Platform) -> bool {
         // Behind a flank road there is no platform at all.
         let loops = [&self.st, st].iter().any(|s| s.siding.as_deref() == Some("flank"));
+        // The loops outside the platforms of Gunpo.
+        let loops = loops || crate::seoul::map::l1::on_loops(train, st.d);
         self.aside && (loops || st.siding.as_deref() == Some("bypass") || train.line.code == "Ke")
     }
     /// The trains of other lines that call at these platforms, both ways.

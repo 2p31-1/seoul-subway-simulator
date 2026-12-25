@@ -1853,6 +1853,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             return viaduct_rail(b, a, z, side, x0);
         }
         let bare = if c.line.code.starts_with("K") && (!river_span || gyeongchun) { bare_edges(c, a, z, side) } else { vec![[a, z]] };
+        // 다른 노선의 선로가 상판의 가장자리를 넘어 갈라지는 곳(능곡의 남쪽)에는 난간이 없다.
+        let open = |[u, v]: [f64; 2]| if c.line.shared { beside_neighbours(c, u, v, |d| x0(d) + side * 2.6) } else { vec![(u, v)] };
+        let bare = bare.into_iter().flat_map(open).map(|(u, v)| [u, v]);
         for [u, v] in bare {
             let along = || Sweep { shift: Some(x0), ..Sweep::default() };
             if gyeongchun {
