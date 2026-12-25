@@ -630,7 +630,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
     let stop = stop.clone();
     let six = super::stations::k6_survey::second_name(route, &stop.code);
     let second = second_name(&stop.code).filter(|_| wall.is_some()).or(six.map(|n| n.0));
-    let guide = wall.is_some() && matches!(&*stop.code, "814" | "817");
+    let guide = wall.is_some() && (matches!(&*stop.code, "814" | "817") || !WEB_LOOK && stop.code == "815");
     Panel {
         at: 2.49 + up,
         bands,
@@ -648,11 +648,13 @@ fn wing(route: &str, st: &Platform) -> Panel {
             // Transfer guide on the trailing side: printed on the green strip at
             // Jamsil (7524), on a separate orange plate at Garak Market (5505).
             if guide {
-                let orange = stop.code == "817";
+                // At Seokchon the plate is dark (2876, 5121, 33784, 39165).
+                let nine = stop.code == "815";
+                let orange = nine || stop.code == "817";
                 let x = 768. - side * if orange { 485. } else { 560. };
                 let y = if orange { 229. } else { 237. };
                 if orange {
-                    p.set_fill_style(hex(0xe07a34));
+                    p.set_fill_style(hex(if nine { 0x3a3b41 } else { 0xe07a34 }));
                     p.fill_rect(x - 270., 196., 540., 66.);
                 }
                 p.save();
@@ -668,7 +670,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 p.line_to(1., 15.);
                 p.stroke();
                 p.restore();
-                let (label, size, room) = if orange { ("3호선 갈아타는 곳", 44., 380.) } else { ("2호선 갈아타는 곳", 34., 270.) };
+                let (label, size, room) = if nine { ("갈아타는 곳  9", 44., 380.) } else if orange { ("3호선 갈아타는 곳", 44., 380.) } else { ("2호선 갈아타는 곳", 34., 270.) };
                 text(p, label, x, y, size, room, WHITE, 600, false);
             }
             p.save();

@@ -201,7 +201,7 @@
   {"route": "K8", "ids": ["819"], "photos": [19320], "near": ["totem"]},
   {"route": "K8", "ids": ["821"], "photos": [18887], "lanes": 4},
   {"route": "K8", "ids": ["822"], "photos": [18888, 25819], "right": ["mart"], "near": ["atm"]},
-  {"route": "K8", "ids": ["824"], "photos": [29804], "right": ["flowers"], "near": ["atm"]},
+  {"route": "K8", "ids": ["824"], "photos": [29804, 29805, 38028, 38029], "left": ["clothes"], "right": ["flowers"], "near": ["atm"]},
   {"route": "K8", "ids": ["826"], "photos": [26825], "left": ["mart"], "right": ["lockers"], "near": ["atm"]},
   {"route": "Kd", "ids": ["K212"], "photos": [18895, 30485], "lanes": 5, "near": ["totem"]},
   {"route": "Kd", "ids": ["K215"], "photos": [2803], "lanes": 8},

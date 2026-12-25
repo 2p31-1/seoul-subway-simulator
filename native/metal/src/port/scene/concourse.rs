@@ -982,7 +982,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     // hang white boards with a panel in the line colour (25211, 25403, 26823).
     let seven = route.starts_with("K7");
     let eight = route.starts_with("K8");
-    let old = seven && code < "751" || eight && code >= "810";
+    let old = seven && code < "751" || eight && code >= "810" && !super::stations::k8_south::dark_boards(code);
     // The Sillim line (45319, 45353, 45247) and GTX-A (6291, 43332, 20219) have
     // the same dark boards.
     let dark = matches!(route.as_bytes(), [b'K', b'7' | b'8' | b'n' | b'o', ..]);
@@ -1115,7 +1115,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     let list = exit_numbers(c, st);
     let out = sign(&format!("{id} out"), 1024., 96., &|p| {
         let ink = if nine { "#ffc91c" } else { INK };
-        let dark = nine || late || amber;
+        let dark = nine || late && !super::stations::k8_end::white_way_out(code) || amber;
         if board.is_some() {
             rect(p, &way, 0., 0., 1024., 96.);
         } else {
@@ -2654,6 +2654,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::line1_rest::hall(b, id, &above);
     super::stations::k6_survey::hall(b, id, &above);
     super::stations::k8_survey::hall(b, id, &above);
+    super::stations::k8_end::hall(b, id, &above);
+    super::stations::k8_south::hall(b, id, &above);
     super::stations::k1n_survey::hall(b, id, &above);
     super::stations::k7_survey::hall(b, id, &above);
     super::stations::k7_east::hall(b, id, &above);

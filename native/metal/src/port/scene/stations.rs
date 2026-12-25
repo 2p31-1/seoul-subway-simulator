@@ -257,6 +257,8 @@ pub mod k3_survey;
 pub mod line1_rest;
 pub mod k1n_survey;
 pub mod k8_survey;
+pub mod k8_end;
+pub mod k8_south;
 pub mod k7_survey;
 pub mod k7_east;
 pub mod k1n_north;
