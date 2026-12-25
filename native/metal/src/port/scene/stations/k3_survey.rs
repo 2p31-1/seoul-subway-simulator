@@ -536,7 +536,11 @@ enum Roof {
     Madu,
     Gable,
     Daegok,
+    Crown,
 }
+/// The arch of Juyeop is bright in daylight and looks dark against the sky (2029,
+/// 23339, 29333).
+const JUYEOP_METAL: u32 = 0x9ba1a8;
 fn roof_of(e: &Entrance) -> Option<Roof> {
     if WEB_LOOK {
         return None;
@@ -551,6 +555,8 @@ fn roof_of(e: &Entrance) -> Option<Roof> {
         ("정발산", "2" | "3") => Roof::Gable,
         // 29531, 42315, 44181, 44187.
         ("대곡", _) => Roof::Daegok,
+        // 29324, 30276.
+        ("백석", "5") | ("대화", "4") => Roof::Crown,
         _ => return None,
     })
 }
@@ -580,10 +586,10 @@ pub fn roof(b: &Batch, e: &Entrance, s: &Site) {
             for side in [-1., 1.] {
                 (s.block)(TINTED, side * edge, 1.51, 0., 0.03, 0.86, e.length - 0.2, 0x2b7a62);
                 (s.block)(Mat::BASE, side * (w / 2. - 0.09), 0.97, front + 0.12, 0.26, 1.94, 0.34, 0x8f8a82);
-                (s.block)(Mat::BASE, side * (w / 2. + 0.02), 1.98, front + 0.05, 0.36, 0.14, 0.9, 0x3d3c40);
+                (s.block)(Mat::BASE, side * (w / 2. + 0.02), 1.98, front + 0.05, 0.36, 0.14, 0.9, JUYEOP_METAL);
             }
             let ring = Ring { inner: [w / 2. - 0.24, 1.08], outer: [w / 2. + 0.12, 1.46], spring: 1.95, leg: 1.95 };
-            ring.draw(b, s, [front - 0.4, front + 0.5], 0x3d3c40);
+            ring.draw(b, s, [front - 0.4, front + 0.5], JUYEOP_METAL);
             medal(b, e, s, [3.23, front - 0.4]);
         }
         Roof::Madu => {
@@ -605,6 +611,7 @@ pub fn roof(b: &Batch, e: &Entrance, s: &Site) {
             brick_foot(b, s, w, [front, back]);
         }
         Roof::Gable => gable(b, e, s),
+        Roof::Crown => crown(b, e, s),
     }
 }
 /// A barrel of panes over the stairs with a fan of glass at the far end.
@@ -693,6 +700,57 @@ fn medal(b: &Batch, e: &Entrance, s: &Site, [h, v]: [f64; 2]) {
         text(g, e.exit, 48., 50., 74., 90., hex(0x2c2c2e), 700, false);
     });
     (s.block)(key, 0., h, v - 0.028, 0.25, 0.25, 0.008, 0xffffff);
+}
+/// Baekseok 5 and Daehwa 4: posts on a stone wall carry a straight lintel all
+/// round, and a half barrel of glass lies on it with a fan at both ends (29324,
+/// 30276).
+fn crown(b: &Batch, e: &Entrance, s: &Site) {
+    const N: usize = 12;
+    let (w, front, back) = (e.width, -e.length / 2., e.length / 2.);
+    let metal = if e.station == "백석" { 0x8a8278 } else { 0x5f6161 };
+    let edge = w / 2. - 0.13;
+    let (r, spring, rise) = (w / 2. - 0.08, 2.84, 1.1);
+    let at = |i: usize, k: f64, v: f64| {
+        let t = PI * i as f64 / N as f64;
+        (s.point)(-r * k * js::cos(t), spring + rise * k * js::sin(t), v)
+    };
+    let bays = 8;
+    let step = (back - front) / f64::from(bays);
+    let pane = 0x9fb5ae;
+    for i in 0..N {
+        sheet(b, TINTED, [at(i, 1., front), at(i, 1., back), at(i + 1, 1., back), at(i + 1, 1., front)], pane, 1.);
+        for j in 1..bays {
+            let v = front + step * f64::from(j);
+            b.rod(Mat::STEEL, at(i, 1., v), at(i + 1, 1., v), 0.035, metal, 0.);
+        }
+        for v in [front + 0.02, back - 0.06] {
+            sheet(b, TINTED, [at(i, 0., v), at(i, 1., v), at(i + 1, 1., v), at(i, 0., v)], pane, 1.);
+            b.rod(Mat::STEEL, at(i, 0.5, v), at(i + 1, 0.5, v), 0.025, metal, 0.);
+        }
+    }
+    for i in [2, 4, 6, 8, 10] {
+        b.rod(Mat::STEEL, at(i, 1., front), at(i, 1., back), 0.025, metal, 0.);
+        for v in [front + 0.02, back - 0.06] {
+            b.rod(Mat::STEEL, at(i, 0., v), at(i, 1., v), 0.025, metal, 0.);
+        }
+    }
+    let ring = Ring { inner: [r - 0.08, rise - 0.08], outer: [r + 0.1, rise + 0.12], spring, leg: spring };
+    ring.draw(b, s, [front - 0.2, front + 0.14], metal);
+    ring.draw(b, s, [back - 0.14, back + 0.02], metal);
+    // The lintel, the posts under it and the panes between them.
+    for v in [front - 0.03, back - 0.11] {
+        (s.block)(Mat::BASE, 0., 2.71, v, w + 0.04, 0.26, 0.34, metal);
+    }
+    for side in [-1., 1.] {
+        (s.block)(Mat::BASE, side * edge, 2.71, 0., 0.3, 0.26, e.length - 0.1, metal);
+        (s.block)(Mat::GLASS, side * edge, 1.83, 0., 0.03, 1.5, e.length - 0.3, PANE);
+        (s.block)(Mat::LAMP, side * (edge - 0.2), 2.6, 0., 0.08, 0.05, e.length * 0.6, 0xf3f4e6);
+        for j in 0..=5 {
+            let v = front + 0.1 + (e.length - 0.2) * f64::from(j) / 5.;
+            (s.block)(Mat::BASE, side * edge, 1.82, v, 0.17, 1.52, 0.17, metal);
+        }
+    }
+    medal(b, e, s, [2.88, front - 0.2]);
 }
 /// Daegok: the glass stands on a wall of red brick under a pale coping (42315,
 /// 29531).

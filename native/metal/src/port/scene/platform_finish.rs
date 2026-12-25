@@ -1891,6 +1891,8 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
         // Yangjae has cream frames and Dogok grey ones, both with dark glass.
         3 if route == "K3" && id == "342" => Some(DoorFinish { frame: 0xc4bca9, ..DARK }),
         3 if route == "K3" && id == "344" => Some(DoorFinish { frame: 0x8d9092, ..DARK }),
+        // Bright metal frames at Myeong-dong (24973, 25174, 37032) and Hoehyeon (847, 24976, 40196).
+        4 if route == "K4" && matches!(id, "424" | "425") && !WEB_LOOK => Some(DoorFinish { frame: 0xa6a7a4, ..DARK }),
         1 | 3 | 4 => Some(DARK),
         // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and
         // the stations beyond it grey ones.
