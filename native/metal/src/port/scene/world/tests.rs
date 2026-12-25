@@ -552,8 +552,9 @@ impl Surroundings for Bare {
         f64::NEG_INFINITY
     }
 }
-/// How far a drag turns the eye to the right and up, in radians.
-fn turned_by(c: &Course, d: f64, (mode, sitting): (Mode, bool), crash: Option<&Arc<Wreck>>, dx: f64, dy: f64) -> [f64; 2] {
+/// How far a drag, or the arrow keys, turn the eye to the right and up, in
+/// radians.
+fn turned_by(c: &Course, d: f64, (mode, sitting): (Mode, bool), crash: Option<&Arc<Wreck>>, keys: bool, dx: f64, dy: f64) -> [f64; 2] {
     let sim = Motion { position: d, incident: crash.map(|_| 2.), ..Default::default() };
     let body = body(c, v3(-0.6, c.line.train.floor + 1.5, -c.line.train.length / 2. + 1.4));
     let mut view = View::new(c, mode, 16. / 9.);
@@ -586,13 +587,17 @@ fn turned_by(c: &Course, d: f64, (mode, sitting): (Mode, bool), crash: Option<&A
         (flat, ahead.y.asin())
     };
     let (a, low) = eye(&mut view);
-    view.drag(dx, dy, true);
+    if keys {
+        view.turn_head(-dx * 0.004, -dy * 0.004);
+    } else {
+        view.drag(dx, dy, true);
+    }
     let (b, high) = eye(&mut view);
     [(a.x * b.z - a.z * b.x).atan2(a.x * b.x + a.z * b.z), high - low]
 }
 
 #[test]
-fn a_drag_turns_every_view_the_same_way() {
+fn a_drag_and_the_arrows_turn_every_view_the_same_way() {
     let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
     let net = seoul_network(&db);
     let (mut bad, mut signs, mut places) = (vec![], vec![], 0);
@@ -614,14 +619,15 @@ fn a_drag_turns_every_view_the_same_way() {
                 let usual = [Mode::Free, Mode::Glide, Mode::Drone, Mode::Cab, Mode::Front, Mode::Passenger, Mode::Window, Mode::Exterior];
                 let after = [Mode::Exterior, Mode::Side, Mode::Top, Mode::Scene];
                 let views = usual.map(|m| (m, false, None)).into_iter().chain([(Mode::Passenger, true, None)]);
-                for (mode, sitting, crash) in views.chain(after.map(|m| (m, false, Some(&wreck)))) {
-                    let by = |dx, dy| turned_by(&c, d, (mode, sitting), crash, dx, dy);
-                    let name = format!("{route} {dir} {mode:?} tunnel {closed} sitting {sitting} wreck {}", crash.is_some());
+                let views = views.chain(after.map(|m| (m, false, Some(&wreck))));
+                for ((mode, sitting, crash), keys) in views.flat_map(|v| [(v, false), (v, true)]) {
+                    let by = |dx, dy| turned_by(&c, d, (mode, sitting), crash, keys, dx, dy);
+                    let name = format!("{route} {dir} {mode:?} tunnel {closed} sitting {sitting} wreck {} keys {keys}", crash.is_some());
                     let across = [by(30., 0.)[0], -by(-30., 0.)[0]];
                     if across.iter().any(|v| *v < -1e-9) || across[0] + across[1] < 1e-3 {
                         bad.push(format!("{name}: to the side {across:?}"));
                     }
-                    // From above a drag only lifts and lowers the eye.
+                    // From above only the height changes.
                     let down = [by(0., 20.)[1], -by(0., -20.)[1]];
                     if mode != Mode::Top && (down.iter().any(|v| *v > 1e-9) || down[0] + down[1] > -1e-3) {
                         bad.push(format!("{name}: down {down:?}"));
