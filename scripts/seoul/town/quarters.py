@@ -38,7 +38,7 @@ class World:
                 for q in np.split(r,np.flatnonzero(np.diff(a[r,3]))+1) if len(r) else []:
                     if len(q)>1: out.append((geo.LineString(a[q,:2]),bool(a[q[0],3])))
         return out
-KEEP='x0 z0 n near hard ways areas frame out fp R_rail R_wet R_gate R_street R_old taken street R_green R_farm R_hold rows old R_alley alley wet fi fj info R_estate masts R_hall G fronts halls fore'.split()
+KEEP='sl sw x0 z0 n near hard ways areas frame out fp R_rail R_wet R_gate R_street R_old taken street R_green R_farm R_hold rows old R_alley alley wet fi fj info R_estate masts R_hall G fronts halls fore'.split()
 RES=1.0; TILE=176; FILE=16*TILE            # 파일 하나는 176 m 칸 16×16
 WIDE=dict(motorway=8,trunk=8,primary=8,secondary=6.5,tertiary=4.5,residential=2.6,unclassified=2.8,living_street=2.4,service=2.2,pedestrian=2.4,footway=1.,path=.8,steps=1.,cycleway=1.2,track=1.8,construction=4)
 LANES=dict(residential=2.4,unclassified=2.6,living_street=2.2,service=1.9,pedestrian=2.2,track=1.5)   # 앱이 안 그리는 좁은 길의 반폭

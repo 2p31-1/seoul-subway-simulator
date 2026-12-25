@@ -170,7 +170,7 @@ pub fn fences(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
         }
         let (rise, wide, tone, key) = match kind {
             Fence::Gate => unreachable!(),
-            Fence::Brick => (1.75, 0.2, 0x9c5a44, Mat::BASE),
+            Fence::Brick => (1.75, 0.2, 0x895f50, Mat::BASE),
             Fence::Block => (1.7, 0.17, 0xa9a69c, Mat::CEMENT),
             Fence::Render => (1.8, 0.2, 0xd8cdb8, Mat::BASE),
             Fence::Panel => (2.1, 0.07, 0x9fb0b4, Mat::BASE),
