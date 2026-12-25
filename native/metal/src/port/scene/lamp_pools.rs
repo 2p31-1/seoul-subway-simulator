@@ -7,9 +7,21 @@
 //! and strength are estimates.
 use super::geometry::{Batch, P3, ProfilePoint, Sweep};
 use crate::js;
-use crate::material::{Blending, Mat, Material, WEB_LOOK, mat};
+use crate::material::{Blending, Mat, Material, Program, WEB_LOOK, mat};
 
 const POOL: Mat = mat("tunnel-lamp-pool");
+const LAMP: Mat = mat("tunnel-lamp");
+/// The material of a wall lamp that stays a bright dot however far it is.
+pub fn far_lamp(b: &Batch) -> Mat {
+    if WEB_LOOK {
+        return Mat::LAMP;
+    }
+    if !b.kit.has(LAMP) {
+        let lamp = (*b.kit.material(Mat::LAMP)).clone().with_program(Program("seoul-tunnel-lamp"), vec![]);
+        b.kit.set("tunnel-lamp", lamp);
+    }
+    LAMP
+}
 /// The first lamp stands this far behind each multiple of the pitch.
 const FIRST: f64 = 1.25;
 /// Heights over and under the lamp at which the skin has a vertex.

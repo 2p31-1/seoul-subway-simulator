@@ -3,7 +3,7 @@ use super::stations::gayang_shaft::{beside, end_shafts, pierced, stretches};
 use super::stations::ui_tunnel::ui_tunnel;
 use super::bores::{BoreForm, bore_form, low_fittings, northern_kg, wall_fittings};
 use super::incheon2_track::slab_line;
-use super::lamp_pools::lamp_pools;
+use super::lamp_pools::{far_lamp, lamp_pools};
 use super::nine_loop::{draw_loop_leads, loop_width};
 use super::tunnel_links::{TIMBER, TunnelLink, draw_link, line_nine_links, open_links};
 use super::twin_bore::in_twin_bore;
@@ -11,7 +11,7 @@ use super::geometry::{BESIDE, Batch, P, P3, PI, ProfilePoint, Sweep};
 use super::turnout::Axis;
 use super::way::{Proportions, far_siding_at, gap_at, is_tube, proportions, siding_at};
 use crate::course::Course;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::js;
 use crate::lines::smoothstep;
 use std::sync::{Arc, LazyLock};
@@ -418,7 +418,7 @@ pub fn dress_wall(b: &Batch, a: f64, z: f64, sign: f64, edge: Axis, dress: &Dres
         let x = edge(d) - sign * if boxed { 0.28 } else if tube { 0.12 } else { 0.19 };
         let y = if nine { 3.04 } else if tube { cy + 0.67 } else { 2.84 };
         b.box_(Mat::STEEL, d, x, y, 0.124, 0.19, 1.48, 0x555659);
-        b.box_(Mat::LAMP, d, x - sign * 0.078, y, 0.055, 0.092, 1.36, if nine { 0xf5f4e2 } else { 0xc8e2f5 });
+        b.box_(far_lamp(b), d, x - sign * 0.078, y, 0.055, 0.092, 1.36, if nine { 0xf5f4e2 } else { 0xc8e2f5 });
         b.box_(Mat::BASE, d, x - sign * 0.09, y, 0.07, 0.12, 0.026, 0x717474);
     });
 }
@@ -553,7 +553,10 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     let width = |d: f64| half(d) / wall;
     let low = low_fittings(c, (a + z) / 2.);
     let divided = bore_form(c, (a + z) / 2.) == Some(BoreForm::Divided);
-    let pitch = if nine { 12. } else { low.map_or(15., |fit| fit.pitch) };
+    // In the wide vaults between Sinnonhyeon and Bongeunsa the lamps stand some 20
+    // to 28 m apart (WzyIQzoJ_NM 243 to 258 s), estimated from the sleepers.
+    let sparse = !WEB_LOOK && nine && shape == TunnelShape::Arch && (925. ..929.).contains(&line_nine_pair(c, mid));
+    let pitch = if sparse { 24. } else if nine { 12. } else { low.map_or(15., |fit| fit.pitch) };
     let illumination = |d: f64, _x: f64, y: f64| {
         let pool = 0.5 + 0.5 * js::cos(2. * PI * (d - 1.25) / pitch);
         (0.53 + 0.63 * pool * pool) * (0.65 + 0.35 * js::min(1., js::max(0., y) / 1.5))

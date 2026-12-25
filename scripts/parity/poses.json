@@ -1994,6 +1994,7 @@
 {"id": "look-sight-k2-cab", "route": "K2", "dir": 1, "station": "강남", "offset": 400, "view": "cab", "speed": 50, "note": "운전대에서 본 굴", "tags": ["look", "tunnel"]},
 {"id": "look-sight-k5-drone", "route": "K5", "dir": 1, "station": "광화문", "offset": 320, "view": "drone", "speed": 50, "note": "굴 안의 열차 뒤", "tags": ["look", "tunnel"]},
 {"id": "look-sight-kc-ext", "route": "Kc", "dir": 1, "station": "팔당", "offset": 2600, "view": "exterior", "speed": 50, "note": "산악 굴 안의 열차", "tags": ["look", "tunnel"]},
+{"id": "look-sight-k9-vault", "route": "K9", "dir": -1, "station": "삼성중앙", "offset": 420, "view": "front", "speed": 50, "note": "선정릉 쪽 넓은 둥근 굴", "tags": ["look", "tunnel"]},
 {"id": "look-sight-kh", "route": "Kh", "dir": 1, "station": "삼동", "offset": 1200, "view": "front", "speed": 50, "note": "경강선 산악 굴", "tags": ["look", "tunnel"]},
 {"id": "look-sight-kf", "route": "Kf", "dir": 1, "station": "가평", "offset": 2500, "view": "front", "speed": 50, "note": "경춘선 산악 굴", "tags": ["look", "tunnel"]},
 {"id": "look-hedge-singil-jan", "route": "K4", "dir": 1, "station": "신길온천", "view": "free", "spot": [-33, -2.7, 2.75], "yaw": -70, "pitch": 2, "fov": 64, "tags": ["look", "trees"], "note": "신길온천 승강장 밖 침엽수 산울타리", "date": "2026-01-20"},
