@@ -82,6 +82,7 @@ pub mod gaebong_front;
 pub mod hoeryong_stair;
 pub mod hwaseo_stairs;
 pub mod wolgye_exit;
+pub mod gwanak_exit;
 pub mod jeongok_front;
 pub mod seokgye_exit;
 pub mod sosa_front;

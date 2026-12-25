@@ -273,7 +273,7 @@ static FORMS: [(&str, Form); 82] = [
     ("P143", Form { splay: true, hall: Some(Hall { bridged: true, round: true, belt: Some(0x9c6248), vault: 3.4, ..hall([-58.2, 28.8, -15.4, 16.7], 12.6, [0xcbb692, 0xb6a17e, 0xa7a49a, 0x3f6a6c, 0xe2dfd8]) }), ..form(Roof::Gull, 1) }),
     ("P144", Form { hall: Some(hall([-47.7, 21.4, -22.5, 22.5], 12.4, [0xc9c7be, 0x4c8f7b, 0xa4a7a3, 0x4a6066, 0xd9d6cc])), ..form(Roof::Wing, 1) }),
     ("P145", Form { hall: Some(hall([102.8, 142.1, -28.4, 24.9], 11.8, [0xe2e0d8, 0xa77b5d, 0xd1d0c9, 0x54666d, 0xd5d3cb])), ..form(Roof::Wing, 1) }),
-    ("P146", Form { hall: Some(Hall { disc: Some(0x8f9c93), ..hall([101.8, 138.2, -22.9, 43.4], 11.6, [0xd5cdb8, 0x5db09f, 0x79bba9, 0x47595e, 0xd5d3cb]) }), ..form(Roof::Wing, 1) }),
+    ("P146", Form { hall: Some(Hall { disc: Some(0x8f9c93), ..hall([101.8, 138.2, if WEB_LOOK { -22.9 } else { -16. }, 43.4], 11.6, [0xd5cdb8, 0x5db09f, 0x79bba9, 0x47595e, 0xd5d3cb]) }), ..form(Roof::Wing, 1) }),
     ("P147", Form { hall: Some(Hall { plain: true, ceiling: Some(0xb9b6ae), pane: 0.74, ..hall([-50.8, 61.6, -33.3, 39.3], 15.6, [0x4f5355, 0x8c9698, 0xdbe0df, 0x5fa398, 0xdcdad4]) }), second: ANYANG_STORE, ..form(Roof::Gull, 1) }),
     ("P148", Form { hall: Some(hall([-139.3, -77.8, -37.1, 23.], 12., [0xcfd2d1, 0x7fa6a0, 0xc6cac9, 0x4d6b74, 0xd8d7cf])), ..form(Roof::Gull, 1) }),
     ("P150", Form { patch: Some(0xdfe9dd), hall: Some(hall([35.8, 66.8, -13., 16.8], 12.2, [0xd6cfbf, 0x9f978a, 0xb2b0a8, 0x4d6169, 0xd6d3c8])), ..form(Roof::Gull, 1) }),
