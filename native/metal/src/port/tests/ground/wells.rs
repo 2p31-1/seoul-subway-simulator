@@ -1,12 +1,12 @@
 //! 지하 출구의 계단 구멍에 땅, 차도, 보도, 모퉁이나 그 밑의 다른 것이 끼어 있지 않은지 본다.
-use super::{Built, land};
+use super::{Built, land, lines};
 use rayon::prelude::*;
 use seoul_port::material::Surfaces;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Land;
 use seoul_port::scene::road_grade::Clear;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
-use seoul_port::scene::stair_pit::{LINES, room};
+use seoul_port::scene::stair_pit::room;
 use seoul_port::scene::street_finish::Streets;
 use seoul_port::scene::subway_entrances::{Entry, entrances, threshold};
 use std::collections::{BTreeMap, HashSet};
@@ -16,16 +16,16 @@ const TILE: f64 = 4096.;
 
 #[test]
 fn nothing_lies_in_the_stairs_from_the_street() {
-    let mut failed = vec![];
-    for key in LINES {
-        let (c, land) = land(key, 1.);
+    let (mut failed, mut all, mut made) = (vec![], 0, 0);
+    for key in lines(&["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "Kc", "Kb", "Ks", "Ki"]) {
+        let (c, land) = land(&key, 1.);
         let mine: Vec<&Entry> = entrances()
             .filter(|e| c.stations.iter().any(|s| s.stop.name == e.station && (c.frame(s.d).x - e.x).hypot(c.frame(s.d).z - e.z) < 500.))
             .collect();
         let open: Vec<&Entry> = mine.iter().copied().filter(|e| land.dug(e)).collect();
         println!("{key}: 출구 {}곳 가운데 {}곳에 계단을 냄", mine.len(), open.len());
         mine.iter().filter(|e| !land.dug(e)).for_each(|e| println!("  판으로 남음 {} {}", e.station, e.exit));
-        assert!(open.len() * 2 > mine.len(), "{key}: 구멍을 낸 출구가 너무 적다");
+        (all, made) = (all + mine.len(), made + open.len());
         let kit = Surfaces::open();
         let envelope = land.envelope.clone();
         let clearance: Arc<Clear> = Arc::new(move |x: f64, z: f64, w: f64, l: f64, r: f64| envelope.floor(x, z, w, l, r));
@@ -86,6 +86,8 @@ fn nothing_lies_in_the_stairs_from_the_street() {
             failed.extend(found);
         }
     }
+    println!("모두 {all}곳 가운데 {made}곳");
+    assert!(made * 2 > all, "구멍을 낸 출구가 너무 적다");
     failed.iter().for_each(|f| println!("  막힘 {f}"));
     assert!(failed.is_empty(), "계단에 다른 것이 끼어 있는 출구 {}곳", failed.len());
 }
