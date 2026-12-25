@@ -20,7 +20,7 @@ use seoul_port::scene::guro_junction::guro_bounds;
 use seoul_port::scene::gyeongin_station::get_gaebong;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::han::on_han;
-use seoul_port::scene::intercity::{Path, ROWS, Roads, intercity_paths};
+use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_paths};
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::station::Station;
@@ -242,7 +242,7 @@ impl<'a> Ride<'a> {
         let hall = c.stations.iter().find(|s| s.stop.name == "광명" && c.line.code == "K1G");
         let center = hall.map(|s| gwangmyeong_layout(s.d, c.dir).center);
         for path in intercity_paths(c, &ROWS, center) {
-            let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm);
+            let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm, p.kind == IntercityKind::Cheongchun);
             let at = path.calls.iter().map(|call| call.at);
             let (from, to) = (at.clone().fold(f64::INFINITY, f64::min), at.fold(f64::NEG_INFINITY, f64::max));
             match paths.iter_mut().find(|p| way(&p.0) == way(&path)) {

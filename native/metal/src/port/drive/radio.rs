@@ -2,6 +2,7 @@
 //! for the answer and only then gives the order, which the driver repeats. The
 //! wording is our own and follows no recording. docs/driving-radio.md
 use super::fall::Fall;
+use super::signals::Cause;
 use crate::lines::clamp;
 use crate::seoul::environment::Weather;
 use crate::simulation::{Mode, Phase, Simulation};
@@ -440,9 +441,11 @@ impl Radio {
         if self.leg.contains(&Kind::Wait) && self.still == 0. && driving && free > 200. && self.once(Kind::Proceed) {
             return self.order(now, Kind::Proceed, "전방 진로 개통됐습니다. 신호 현시 확인하고 운전 계속하십시오.", "신호 확인 후 운전 계속,", None);
         }
-        if standing && held && sim.signals.as_ref().is_some_and(|s| s.waits()) && self.once(Kind::LetPass) {
-            let text = format!("{here}에서 급행열차 대피합니다. 출발신호 진행 현시까지 대기하십시오.");
-            return self.order(now, Kind::LetPass, &text, "급행 대피, 출발신호 확인 후 발차,", None);
+        let guest = sim.signals.as_ref().is_some_and(|s| s.cab.cause == Cause::GuestPasses);
+        if standing && held && (guest || sim.signals.as_ref().is_some_and(|s| s.waits())) && self.once(Kind::LetPass) {
+            let (who, repeat) = if guest { ("간선열차", "간선열차 대피, 출발신호 확인 후 발차,") } else { ("급행열차", "급행 대피, 출발신호 확인 후 발차,") };
+            let text = format!("{here}에서 {who} 대피합니다. 출발신호 진행 현시까지 대기하십시오.");
+            return self.order(now, Kind::LetPass, &text, repeat, None);
         }
         let zone = |r: &(Kind, Rule)| matches!(r.1, Rule::Slow { .. });
         if self.trip.last().is_some_and(|k| matches!(k, Kind::SlowZone | Kind::Debris)) && !self.rules.iter().any(zone) && driving {
