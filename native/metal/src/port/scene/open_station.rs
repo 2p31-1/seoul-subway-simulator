@@ -2168,6 +2168,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     if round {
                         let polished = own.as_ref().is_some_and(|own| own.polished);
                         b.pole(if polished { Mat::CHROME } else { Mat::PAINT }, d, x, (top + f) / 2., r, top - f, color);
+                        // Buramsan: joints in pairs between the panels (#2983, #28493).
+                        if !WEB_LOOK && &*c.line.code == "K4" && &*st.stop.code == "409" {
+                            for k in [0.3, 0.335, 0.64, 0.675, 0.95] {
+                                b.hoop(Mat::BASE, d, x, f + (top - f) * k, r + 0.004, 0.022, 0x5d564b);
+                            }
+                        }
                     } else {
                         b.box_(Mat::PAINT, d, x, (top + f) / 2., r * 2., top - f, r * 2., color);
                     }

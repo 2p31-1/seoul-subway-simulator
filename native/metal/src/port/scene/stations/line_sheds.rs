@@ -367,7 +367,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     ],
                     bay: 3.1,
                     steel: 0x4f86b0,
-                    deck: 0xc1b9aa,
+                    deck: 0xe2d9c6,
                     purlin: 0.,
                     hang: 4.9,
                     posts: Posts::Edge,
@@ -789,6 +789,14 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             let (u, y, _) = points[points.len() - 2];
             for q in js::upto(u + boards, r - 0.1, boards) {
                 b.sweep(Mat::BASE, a, z, &[P(x(q), y - COVER - 0.012), P(x(q + 0.022), y - COVER - 0.012)], 0x6e6a61, 1., 3.2);
+            }
+            // Square lamps let into the boards behind the columns (#2983, #27849).
+            if shed.lattice {
+                for i in js::upto(2., n - 1., 3.) {
+                    let (d, q) = (a + i * pitch, x((u + r) / 2. + 0.35));
+                    b.box_(Mat::STEEL, d, q, y - COVER - 0.018, 0.98, 0.02, 0.5, 0x9b9a94);
+                    b.box_(Mat::LAMP, d, q, y - COVER - 0.026, 0.88, 0.02, 0.4, 0xdfe6e4);
+                }
             }
         }
         let eave = points[points.len() - 1].1;
