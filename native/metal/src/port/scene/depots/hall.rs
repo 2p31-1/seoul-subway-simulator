@@ -32,13 +32,14 @@ const CREAM: u32 = 0xe6dfc6;
 const STONE: u32 = 0xc9c5b8;
 const METAL: u32 = 0xaeb3b7;
 const BLUE: u32 = 0x4a7fa8;
+const BRICK: u32 = 0x8a5142;
 // Place, length and tracks: the covered tracks of OpenStreetMap (ODbL). The
 // wall at Jichuk follows a view from a train between Samsong and Jichuk.
 // Those at Dobong and Yangchon follow photographs on Wikimedia Commons: cream
-// walls under a blue roof, and grey sheet. The heights, the roofs and the walls
-// elsewhere are estimates. The sheds of
-// the other depots are in halls.txt: place, turn, half the length, both sides
-// and the ends of every track.
+// walls under a blue roof, and grey sheet. So does the shed beside Ansan station:
+// brick, a steeper gable and three doors. The heights, the roofs and the walls
+// elsewhere are estimates. The sheds of the other depots are in halls.txt:
+// place, turn, half the length, both sides and the ends of every track.
 static HALLS: LazyLock<Vec<Hall>> = LazyLock::new(|| {
     let row = |row: &str| {
         let n: Vec<f64> = row.split(' ').map(|p| p.parse().unwrap()).collect();
@@ -118,6 +119,18 @@ fn seen() -> Vec<Hall> {
             windows: false,
             tracks: vec![[-3.1, -3.1], [1.3, 3.1]],
         },
+        // Ansan
+        Hall {
+            at: [-16585.9, 26629.7],
+            turn: 29.16,
+            along: [-111.5, 111.5],
+            across: [-11., 11.],
+            height: 8.2,
+            wall: BRICK,
+            roof: None,
+            windows: true,
+            tracks: vec![[-5.2, -6.4], [0.8, -2.15], [7.2, 5.2]],
+        },
         // Gunja
         Hall {
             at: [6594.7, 721.1],
@@ -181,6 +194,10 @@ impl Hall {
         let turn = self.turn.to_radians();
         [turn.cos(), turn.sin()]
     }
+    /// Of the roof, for every metre across.
+    fn rise(&self) -> f64 {
+        if self.wall == BRICK { 0.35 } else { 0.05 }
+    }
     fn world(&self, along: f64, across: f64) -> [f64; 2] {
         let [c, s] = self.direction();
         [self.at[0] + along * c - across * s, self.at[1] + along * s + across * c]
@@ -213,7 +230,7 @@ impl Hall {
         let wide = (self.across[1] - self.across[0]) / 2.;
         let (top, eave) = (self.height, self.height - 0.9);
         let paint = color(self.wall);
-        let trim = color(self.roof.unwrap_or(0xa9a391));
+        let trim = color(if self.wall == BRICK { 0xd5d2c8 } else { self.roof.unwrap_or(0xa9a391) });
         // Concrete between the rails, out to an apron before the doors, and a
         // path along both walls. Its top lies just over the sleepers.
         m.block([0., SLAB - 1., 0.], [(wide + 1.3) * 2., 1., (half + 11.) * 2.], 0xa3a097);
@@ -264,7 +281,7 @@ impl Hall {
         let step = if fine { 2.2 } else { 11. };
         let rows = (half * 2. / step).round();
         let step = half * 2. / rows;
-        let (low, high) = (top - 0.25, top + 0.05 * wide);
+        let (low, high) = (top - 0.25, top + self.rise() * wide);
         for i in 0..rows as i32 {
             let z = -half + step * i as f64;
             let parts: &[(f64, f64, u32)] = if !fine {
@@ -461,7 +478,7 @@ pub fn halls(b: &Batch, land: &SeoulLand, (i, j): Cell, minute: f64) {
         // Ventilators on the ridge.
         if hall.windows {
             let vent = Arc::new(vent());
-            let high = y + hall.height + 0.05 * (hall.across[1] - hall.across[0]) / 2.;
+            let high = y + hall.height + hall.rise() * (hall.across[1] - hall.across[0]) / 2.;
             for k in 0..((hall.along[1] - hall.along[0]) / 24.) as u32 {
                 let [x, z] = hall.world(hall.along[0] + 12. + 24. * k as f64, across);
                 let at = v3(x, high, z);
