@@ -916,8 +916,8 @@ impl Interface {
             _ => None,
         };
         let map = (self.screen == Screen::Start).then(|| self.map.image(&self.catalog)).flatten();
-        let words = crate::touch::reading::clock(clock);
-        let time = self.prefs.fixed_time().unwrap_or(&words[..5]).to_owned();
+        let hours = crate::touch::reading::clock(clock);
+        let time = self.prefs.fixed_time().unwrap_or(&hours[..5]).to_owned();
         let booked = self.booking.as_ref().map(|b| b.describe(&self.catalog, self.pick.route));
         let query = self.query();
         let field = self.focus.map(|f| f.act());
@@ -967,7 +967,7 @@ impl Interface {
                     time: &shown,
                     typed: part(Act::StartTime),
                     fixed: self.prefs.fixed_time().is_some(),
-                    clock: &words,
+                    clock: &hours,
                     muted: self.prefs.muted,
                     waiting: self.waiting,
                     saved: self.saved.as_ref().filter(|_| !self.waiting),
