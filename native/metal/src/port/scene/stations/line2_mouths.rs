@@ -25,6 +25,10 @@ pub enum Hood {
     Lattice,
     Hoops,
     Roundel,
+    /// Line 7, see k7_survey.rs.
+    Survey,
+    /// Exit 1 of Sagajeong, see k7_east.rs.
+    East,
     /// Exits of Line 4, see k4_survey.rs.
     Fourth,
     /// More of them, see k4_north.rs.
@@ -43,12 +47,17 @@ pub fn own_hood(e: &Entrance) -> Option<Hood> {
         ("잠실", "1" | "2") => Hood::Lattice,
         ("문래", "1" | "3") => Hood::Hoops,
         ("이대", "2" | "3") => Hood::Roundel,
+        (station, exit) if super::k7_survey::own_roof(station, exit) => Hood::Survey,
+        (station, exit) if super::k7_east::own_roof(station, exit) => Hood::East,
         _ => return None,
     })
 }
 
 /// Walls of the stairs, by exit. Others keep the tint of their station.
 pub fn lining(e: &Entrance) -> u32 {
+    if let Some(tiles) = super::k7_east::lining(e.station, e.exit) {
+        return tiles;
+    }
     match (e.station, e.exit) {
         // Grey granite (31641, 31648, 32829, 31638).
         ("을지로입구", "2") | ("을지로3가", "12") | ("을지로4가", "5") | ("상왕십리", "") => 0xaaaaa7,
@@ -119,6 +128,8 @@ pub fn lining(e: &Entrance) -> u32 {
         ("서울역", "11") => 0xcfcfc8,
         // 28348
         ("아현", "2") => 0xb8ab8c,
+        // Cream tiles (20749, 41198).
+        (station, exit) if super::k7_survey::underpass_exit(station, exit) => 0xc9bba6,
         _ => well_tint(e.station, e.wall),
     }
 }
@@ -242,6 +253,8 @@ fn walls(e: &Entrance, s: &Site, stone: u32) {
 pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
     match kind {
         Hood::Vault => vault(b, e, s),
+        Hood::Survey => super::k7_survey::roof(b, e, s),
+        Hood::East => super::k7_east::roof(b, e, s),
         Hood::Lattice => lattice(b, e, s),
         Hood::Fourth => super::k4_survey::hood(b, e, s),
         Hood::North => super::k4_north::hood(b, e, s),

@@ -3421,6 +3421,7 @@ impl Core {
                 line2_gwanak::island(b, &st.stop.code, [i, count], [d, center, f]);
                 super::stations::line1_jongno_sites::island(b, &st.stop.code, [i, count], [d, center, f]);
                 super::stations::line1_rest::island(b, &st.stop.code, [i, count], [d, center, f]);
+                super::stations::k7_survey::island(b, &st.stop.code, [d, center, f]);
             }
             // Nothing stands in the way to the foot of the stairs.
             let clear = |ahead: f64, half: f64, x: f64| {

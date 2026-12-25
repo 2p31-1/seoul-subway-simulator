@@ -255,6 +255,8 @@ pub mod k3_north;
 pub mod k3_survey;
 pub mod line1_rest;
 pub mod k1n_survey;
+pub mod k7_survey;
+pub mod k7_east;
 pub mod k1n_north;
 pub mod k1n_far;
 pub mod yangchon;
