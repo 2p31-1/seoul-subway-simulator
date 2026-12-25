@@ -1032,6 +1032,8 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
     if !WEB_LOOK {
         forms.entry(("K7", "734")).or_default().floor = Some(Floor::Folded);
         forms.entry(("K7", "717")).or_default().floor = Some(Floor::Tilted);
+        // The cab film gPu-4oOsXZc shows round plates on the piers of Seocho too.
+        forms.entry(("K2", "224")).or_default().roundel = true;
         // Photographs of Myeong-dong show the same burgundy enamel as on Line 2.
         forms.entry(("K4", "424")).or_default().coping = Some(0x76535d);
         // At Cheonho the pale slabs run between the columns and the doors.
@@ -3667,6 +3669,21 @@ fn dividing_wall(b: &Batch, tone: u32, green: u32, a: f64, z: f64, x: f64, top: 
     }
 }
 
+/// Size of a square pier: across the tracks, along them, and from one to the next.
+///
+/// Line 2 has long piers. The round name plates in the cab film gPu-4oOsXZc give
+/// the scale at Nakseongdae, Seocho and Mullae, as a circle seen aslant: plates
+/// of 1.1 m, piers 1.8 to 2 m long and 5.8 to 6.9 m apart (also Sadang, Seolleung,
+/// Jamsilsaenae and Sports Complex). They are about 0.6 m thick, for which the
+/// modelled tracks mostly leave no room. Estimates.
+fn pier_size(line: &str, roundel: bool, gap: f64) -> [f64; 3] {
+    if WEB_LOOK || line != "K2" {
+        return [0.34, if roundel { 0.96 } else { 0.66 }, 5.6];
+    }
+    // As far from the middle of each track as the slim piers were at 3.86 m.
+    [js::max(0.34, js::min(0.6, gap - 3.52)), 1.85, 6.5]
+}
+
 /// Columns standing between the two tracks, slimmer than the real ones
 /// because the modelled tracks are only 3.86 m apart.
 pub fn form_piers(b: &Batch, form: &Form, a: f64, z: f64, d: f64, gap: f64, top: f64, stop: &Stop) {
@@ -3675,9 +3692,10 @@ pub fn form_piers(b: &Batch, form: &Form, a: f64, z: f64, d: f64, gap: f64, top:
         return dividing_wall(b, pier, form.band.unwrap_or(0x3f7f52), a, z, gap / 2., top);
     }
     // Line 2's piers are wide enough along the track to carry a name plate.
-    let long = if form.roundel { 0.96 } else { 0.66 };
+    let [thick, long, pitch] = pier_size(&b.course.line.code, form.roundel, gap);
     let round = form.pier_shape == Pier::Round;
-    let pitch = if round { 6.3 } else { 5.6 };
+    let pitch = if round { 6.3 } else { pitch };
+    let (plate_at, plate) = if WEB_LOOK { (2.5, 0.86) } else { (2., 1.1) };
     let x = gap / 2.;
     let h = top + 0.42;
     b.sweep(Mat::CEMENT, a, z, &[P(x - 0.24, -0.41), P(x - 0.24, -0.2), P(x + 0.24, -0.2), P(x + 0.24, -0.41)], 0x7c7b77, 2., 3.2);
@@ -3693,14 +3711,14 @@ pub fn form_piers(b: &Batch, form: &Form, a: f64, z: f64, d: f64, gap: f64, top:
         if round {
             b.pole(Mat::BASE, u, x, top - h / 2., 0.17, h, pier);
         } else {
-            b.box_(Mat::BASE, u, x, top - h / 2., 0.34, h, long, pier);
+            b.box_(Mat::BASE, u, x, top - h / 2., thick, h, long, pier);
         }
-        b.box_(Mat::BASE, u, x, 0.02, 0.352, 0.44, if round { 0.352 } else { long + 0.012 }, 0x34332f);
+        b.box_(Mat::BASE, u, x, 0.02, if round { 0.352 } else { thick + 0.012 }, 0.44, if round { 0.352 } else { long + 0.012 }, 0x34332f);
         if let Some(low) = form.pier_low {
-            b.box_(Mat::BASE, u, x, 0.72, 0.348, 0.96, long + 0.008, low);
+            b.box_(Mat::BASE, u, x, 0.72, thick + 0.008, 0.96, long + 0.008, low);
         }
         if form.roundel && js::round((u - d) / pitch - 0.5) % 2. == 0. {
-            pier_plates(b, stop, u, x, 0.17, 2.5, 0.86);
+            pier_plates(b, stop, u, x, thick / 2., plate_at, plate);
         }
     }
 }
@@ -3864,5 +3882,21 @@ pub fn form_spine(b: &Batch, tone: u32, r: &Spine) {
         for d in [u, v] {
             b.box_(Mat::BASE, d, (near + far) / 2., (f + top) / 2., far - near, top - f, 0.1, tone);
         }
+    }
+}
+
+#[cfg(test)]
+mod pier_tests {
+    use super::*;
+
+    #[test]
+    fn long_piers_keep_clear_of_the_trains() {
+        for gap in [3.86, 4., 4.3, 5., 8.] {
+            let [thick, long, pitch] = pier_size("K2", true, gap);
+            // Line 2's cars are 3.12 m wide.
+            assert!(gap / 2. - thick / 2. - 0.006 > 1.56 + 0.18, "{gap}: {thick}");
+            assert!((0.34..=0.6).contains(&thick) && pitch - long > 4.);
+        }
+        assert_eq!(pier_size("K3", false, 4.3), [0.34, 0.66, 5.6]);
     }
 }
