@@ -931,12 +931,12 @@ fn the_pointer_is_one_point_wide() {
     let mut ui = interface();
     click(&mut ui, Act::Settings);
     let area = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
-    let (fps, look, assist) = (area(Act::Toggle(Toggle::Fps)), area(Act::Toggle(Toggle::MouseLook)), area(Act::Toggle(Toggle::Assist)));
+    let (fps, times, look) = (area(Act::Toggle(Toggle::Fps)), area(Act::Toggle(Toggle::Times)), area(Act::Toggle(Toggle::MouseLook)));
     // The switches stand in one table, without a gap in it.
-    assert!(fps[1] == look[1] && look[0] > fps[0] + fps[2] && assist[1] == fps[1] + fps[3] + 10.);
-    let at = |y| ui.at(assist[0] + 9., y).map(|u| u.0);
-    assert_ne!(at(assist[1] - 1.), Some(Act::Toggle(Toggle::Assist)));
-    assert_eq!(at(assist[1] - 0.75), Some(Act::Toggle(Toggle::Assist)));
+    assert!(fps[1] == times[1] && times[0] > fps[0] + fps[2] && look[1] == fps[1] + fps[3] + 10.);
+    let at = |y| ui.at(look[0] + 9., y).map(|u| u.0);
+    assert_ne!(at(look[1] - 1.), Some(Act::Toggle(Toggle::MouseLook)));
+    assert_eq!(at(look[1] - 0.75), Some(Act::Toggle(Toggle::MouseLook)));
     // Round corners do not belong to it: 0.29 of their radius on the diagonal.
     let [l, t, w, h] = area(Act::Weather(0));
     let sunny = |d: f32, e: f32| ui.at(if d < 0. { l + w + d } else { l + d }, if e < 0. { t + h + e } else { t + e }).map(|u| u.0) == Some(Act::Weather(0));
@@ -1222,7 +1222,7 @@ fn the_settings_can_be_closed_without_scrolling() {
             ui.scrolls.remove(&Act::Sheet);
             frame(&mut ui);
             let mut seen = Vec::new();
-            for _ in 0..30 {
+            for _ in 0..40 {
                 key(&mut ui, Key::Tab);
                 frame(&mut ui);
                 // Behind the last one it leaves the window for a moment.
