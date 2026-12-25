@@ -31,8 +31,8 @@ pub const SHARED: &[Shared] = &[
     // 자리에서 -103~96 m, 수인분당선 역 자리에서 -77~127 m라 4호선 쪽이 가운데다.
     Shared::new("Kd", "K4", "한대앞", "오이도").beside(suin_road).only(&["일반"]).reach(HANYANG_END, 130.),
     // 청량리에서 740~2060 m는 경의중앙선과 같은 OSM 선로다. 두 역의 승강장은 서로 다르다.
-    // 청량리의 한 선로는 650 m의 분기기(track_spacing.rs)까지 이어지므로 그 뒤에서만 옮겨 간다.
-    Shared::new("Kd", "Kc", "청량리", "왕십리").only(&["일반"]).reach(-740., -423.).taper(90.),
+    // 청량리의 한 선로는 645 m에서 경의중앙선 하행과 만나므로 그 뒤에서만 옮겨 간다. 상행은 거기까지 그 하행 위다.
+    Shared::new("Kd", "Kc", "청량리", "왕십리").only(&["일반"]).reach(-740., -423.).taper(95.),
     Shared::new("K9", "K9", "개화", "중앙보훈병원").beside(siding).only(&["급행"]),
     Shared::new("K9X", "K9", "김포공항", "중앙보훈병원").beside(siding),
     // 직통열차는 디지털미디어시티와 영종에서 바깥 두 선로로 지난다(OSM 627050936, 627050937,
@@ -381,6 +381,8 @@ pub fn bores_part(c: &Course) -> Option<f64> {
 /// 반대 선로까지의 거리. `own`은 역과 구간의 식이 낸 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     let own = mapped_spread(c, d, own);
+    // 동작대교의 거더와 아치는 두 선로가 나란한 것으로 지었다. OSM은 4.3~5.3 m로 흔들린다.
+    let own = if c.line.code == "K4" { mix(4.8, own, super::solo::off_bridge(c, d)) } else { own };
     // 좌우 부호가 바뀌는 점에서 0을 지나야 상행 선로가 옆으로 뛰지 않는다.
     let own = own * smoothstep(0., 60., from_change(c, d));
     let s = c.nearest(d);

@@ -9,7 +9,7 @@ use super::rail_map::GATE;
 use crate::js;
 use crate::scene::turnout::{far_turnout_end, turnout_end};
 use std::sync::LazyLock;
-mod east;
+pub mod east;
 pub mod jungnang;
 pub mod l1;
 mod loops;

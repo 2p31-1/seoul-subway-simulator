@@ -196,6 +196,7 @@ pub mod street_walkers;
 pub mod subway_entrances;
 pub mod teal_overpass;
 pub mod terminal_markers;
+pub mod track_boards;
 pub mod traffic;
 pub mod town;
 pub mod train_contact;

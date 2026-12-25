@@ -1293,6 +1293,39 @@ fn an_order_without_words_keeps_its_button() {
     assert!(p.sim().radio.is_none());
 }
 
+/// The words of the control room are read wherever its voice is heard, and
+/// nowhere else. Without the voice they are read at the same places.
+#[test]
+fn the_control_room_is_read_where_it_is_heard() {
+    use seoul_port::{
+        audio::{Listener, radio_reach},
+        drive::radio::{From, Kind, Line},
+    };
+    use Camera::*;
+    let mut p = Player::new(1440., 900.);
+    p.click("직접 운전");
+    p.run(1.);
+    let mut n = 0;
+    for voice in [true, false] {
+        p.session.ui.prefs.radio_voice = voice;
+        for mode in [Mode::Drive, Mode::Ride] {
+            for view in [Cab, Passenger, Window, Exterior, Front, Drone, Free, Glide, Side, Top, Scene] {
+                n += 1;
+                let text = format!("여기는 관제, 시험 {n}번.");
+                let scene = p.scene.as_mut().unwrap();
+                p.session.set_up(scene, |game, scene| {
+                    (game.sim.mode, scene.mode) = (mode, view);
+                    let at = game.sim.elapsed;
+                    game.sim.radio.as_mut().unwrap().log.push(Line { from: From::Control, kind: Kind::Check, text: text.clone(), at });
+                });
+                p.session.ride.as_mut().unwrap().show.view = convert::shown(view);
+                p.frame();
+                assert_eq!(p.says(&text), radio_reach(mode, Listener::at(view)) > 0., "{mode:?} {view:?} {voice}");
+            }
+        }
+    }
+}
+
 /// Subtitles move up as far as there is room, and never over anything which
 /// they do not cover at their usual place.
 #[test]

@@ -130,10 +130,15 @@ impl BoardSize {
         self.face * SHEET * if self.kind == Kind::Single { 2. } else { 1. }
     }
 }
+/// Every board hung so far: station, distance from its middle, and place across.
+#[cfg(test)]
+pub static HUNG: std::sync::Mutex<Vec<(String, f64, f64)>> = std::sync::Mutex::new(Vec::new());
 /// The board across the platform at `d`, hung from `roof` over the floor `f`.
 /// `lift` holds the faces clear of the housing far from the origin.
 #[allow(clippy::too_many_arguments)]
 pub fn hang_board(b: &Batch, st: &Platform, led: Mat, d: f64, x: f64, f: f64, roof: f64, lift: f64) {
+    #[cfg(test)]
+    HUNG.lock().unwrap().push((st.stop.code.clone(), d - st.d, x));
     let size = board_at(&b.course, st);
     let BoardSize { kind, width, height, depth, face, low, color } = size;
     let y = js::min(f + low, roof - height - 0.1) + height / 2.;

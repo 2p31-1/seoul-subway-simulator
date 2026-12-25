@@ -3,7 +3,7 @@ use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
-use super::stations::neighbour::neighbour_roads;
+use super::stations::neighbour::{Neighbour, neighbour_roads};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
@@ -513,10 +513,14 @@ fn light(d: f64, x: f64, _y: f64) -> f64 {
 /// down over a neighbouring road below it. A retained foot stands there instead. Roads less
 /// than `top` below are left to the shoulder.
 fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>, profile: &'a [ProfilePoint], top: f64) -> impl Fn(f64) -> f64 + 'a {
-    let roads = if c.line.shared { neighbour_roads(c, a, z) } else { vec![] };
+    const PAST: f64 = 5.;
+    let roads = if c.line.shared { neighbour_roads(c, a - PAST, z + PAST) } else { vec![] };
     move |d| {
         let mut f = 1.;
-        let others = roads.iter().filter(|r| d >= r.a && d <= r.z).map(|r| [r.axis(c, d), r.rise(c, d)]);
+        // One more step of the sweep past the mouth of a bore, or the slope spreads out before it.
+        let here = |r: &&Neighbour| d >= r.a - PAST && d <= r.z + PAST;
+        let others = roads.iter().filter(here).map(|r| js::max(r.a, js::min(r.z, d))).zip(roads.iter().filter(here));
+        let others = others.map(|(at, r)| [r.axis(c, at), r.rise(c, at)]);
         let mains = c.line.shared.then(|| open_roads(c, d)).flatten().into_iter().flatten();
         for [road, up] in others.chain(mains) {
             // Roads in a bore lie under the slope.

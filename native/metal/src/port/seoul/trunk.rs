@@ -207,7 +207,15 @@ pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     let [down, up] = on.roads(d);
     let gap = if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |at| on.roads_at(at)[1]) };
-    if w == 1. { gap } else { mix(own(), gap, w) }
+    if w == 1. {
+        return gap;
+    }
+    // 수인분당선의 하행은 청량리를 나와 경의중앙선 하행을 건너 상행으로 옮겨 간다. 상행은 그 건너는
+    // 자리에서 단선이 될 때까지 경의중앙선의 하행을 그대로 달리므로, 옮겨 가는 하행에서 그 선로까지 잰다.
+    if c.line.shared && c.line.code == "Kd" && c.nearest(d).stop.name == "청량리" {
+        return js::max(0., on.across(c, d, |at| on.roads_at(at)[1]));
+    }
+    mix(own(), gap, w)
 }
 /// 줄기를 함께 쓰면서 자기 대피선이 따로 있는 역인가.
 pub fn keeps_loop(c: &Course, name: &str) -> bool {
@@ -226,7 +234,15 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
         // 돌아오는 열차가 줄기의 셋째 선로에 서면, 이 열차에게는 줄기의 상행 선로가 셋째다.
         (up - gap_at(trunk, at)) * on.turn(c, d)
     };
-    if w == 1. { siding } else { mix(own(), siding, w) }
+    // 몇 미터 만에 줄기를 떠나는 곳은 지도의 선로가 바로 이어받는 이음매다. 거기서 대피선을 옮기면 옆으로 미끄러진다.
+    const JOINT: f64 = 10.;
+    if w == 1. || on.row.taper < JOINT && w >= 0.5 {
+        siding
+    } else if on.row.taper < JOINT {
+        own()
+    } else {
+        mix(own(), siding, w)
+    }
 }
 /// 옆 선로를 달리는 열차에서 줄기의 반대 선로까지. 줄기의 선로를 달리면 None.
 /// `own`은 줄기가 없을 때 반대 방향의 대피선이고, 자기 대피선이 있는 역에서 쓴다.
@@ -504,6 +520,25 @@ pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
                 own.platform_depth = there.platform_depth;
                 own.elevation_source = there.elevation_source.clone();
             }
+        }
+        // 굴 입구의 비율은 정차 노드 사이에서 잰 것이라, 역의 가운데에서 자른 구간에는 맞지 않는다.
+        if !row.between() && first < last {
+            // 줄기와 다른 높이로 달리는 곳(서울 급행의 대방 지하차도)의 입구는 제 것이다.
+            let split = |d: f64| {
+                let [at, lay] = [d + shift, course.place(d + shift, 0., 0.).y];
+                (row.levels)(&course, at).is_some_and(|y| js::abs(y[0] - lay) > 1.5)
+            };
+            let limit = |inside: f64, own: f64| track.zones.iter().find(|q| q[1] == inside).map_or(own, |q| q[2]);
+            let mouths: Vec<[f64; 3]> = course
+                .track
+                .zones
+                .iter()
+                .map(|q| [q[0] - shift, q[1], limit(q[1], q[2])])
+                .filter(|q| q[0] > a && q[0] < z && !split(q[0]))
+                .collect();
+            track.zones.retain(|q| q[0] <= a || q[0] >= z || split(q[0]));
+            track.zones.extend(mouths);
+            track.zones.sort_by(|p, q| p[0].total_cmp(&q[0]));
         }
         let far = |edge: bool, reach: f64| if edge && !row.between() { f64::INFINITY } else { reach };
         track.trunks.push(On {

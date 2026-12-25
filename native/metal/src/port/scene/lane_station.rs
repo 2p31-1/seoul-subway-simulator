@@ -31,6 +31,12 @@ fn counterpart(c: &Course, st: &Platform) -> Option<(Arc<Course>, Platform)> {
 fn alike(a: &Platform, b: &Platform) -> bool {
     a.layout == b.layout && a.siding == b.siding && a.side == b.side && a.parallel == b.parallel
 }
+/// The same for a train down the trunk and its trunk. At Gangdong the trains from Macheon stop at
+/// the third road, and those from Hanam leave it behind the island: one station either way.
+fn alike_down(a: &Platform, b: &Platform) -> bool {
+    let third = lone_road(a) == Some(2) && lone_road(b) == Some(2);
+    a.layout == b.layout && (a.siding == b.siding || third) && a.side == b.side && a.parallel == b.parallel
+}
 /// Whether the model shows the station as the train on the lane sees it. `None`
 /// where each direction has a model of its own.
 fn on_lane(c: &Course, down: &Platform, up: &Platform) -> Option<bool> {
@@ -68,7 +74,8 @@ impl Stand {
     }
     /// The same station on the line whose rails this one uses.
     fn on_trunk(&self) -> Option<Self> {
-        let on_reference = if self.home.course.track.lane.is_some() { self.turned()? } else { self.clone() };
+        let back = self.home.course.track.lane.is_some();
+        let on_reference = if back { self.turned()? } else { self.clone() };
         let Self { home: own, st, aside, .. } = on_reference;
         let (home, road) = own.on_trunk(st.d)?;
         // Its trains have platforms of their own beside those of the trunk.
@@ -82,9 +89,11 @@ impl Stand {
         // The model has the platforms at every road, whichever the train is on.
         // A train that only passes has no platform of its own beside it.
         let passes = st.siding.as_deref() == Some("bypass");
-        let beside = if road == 0. { alike(&there, &st) } else { there.siding.is_some() || passes };
+        let beside = if road == 0. { alike_down(&there, &st) } else { there.siding.is_some() || passes };
+        // The trains back may have another road there than those of the trunk.
+        let third = back && road == 0. && lone_road(&there) == Some(2) && there.siding != st.siding;
         let same = beside || WHOLE.contains(&&*st.stop.code);
-        (same && !st.absent && !there.absent).then_some(Self { home, st: there, aside: aside || road != 0., guest: true })
+        (same && !st.absent && !there.absent).then_some(Self { home, st: there, aside: aside || road != 0. || third, guest: true })
     }
     /// Whether the model is on the lane of the pair this course belongs to.
     fn on_lane(&self) -> Option<bool> {
@@ -123,6 +132,8 @@ impl Stand {
     pub fn passes(&self, train: &Course, st: &Platform) -> bool {
         // Behind a flank road there is no platform at all.
         let loops = [&self.st, st].iter().any(|s| s.siding.as_deref() == Some("flank"));
+        // The loops outside the platforms of Gunpo.
+        let loops = loops || crate::seoul::map::l1::on_loops(train, st.d);
         self.aside && (loops || st.siding.as_deref() == Some("bypass") || train.line.code == "Ke")
     }
     /// The trains of other lines that call at these platforms, both ways.
