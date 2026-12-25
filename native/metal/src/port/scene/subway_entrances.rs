@@ -113,8 +113,8 @@ fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
 /// People come out on top of a pavement up to this far above the ground. See
 /// `Flight::settle`.
 const REACH: f64 = 1.6;
-/// The wide canopies stand on the pavement itself, which must not run through
-/// them: exit 2 of Seongnam.
+/// The wide canopies and the arch of exit 8 of Seongnam stand on the pavement
+/// itself, which must not run through them.
 const LEAN_REACH: f64 = 0.35;
 /// Depth of the landing before a mouth beside a street.
 const LANDING: f64 = 1.8;
@@ -134,7 +134,10 @@ fn landing(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
             top = js::max(top, land.paving(e.x + c * u + s * v, e.z - s * u + c * v));
         }
     }
-    let on_walk = || land.paving(e.x, e.z).is_finite() && matches!(exit_shape(e).shape, Shape::Lean(_));
+    let on_walk = || {
+        let on = matches!(exit_shape(e).shape, Shape::Lean(_)) || (e.station, e.exit) == ("석남", "8");
+        on && land.paving(e.x, e.z).is_finite()
+    };
     (top - high > REACH || top - high > LEAN_REACH && on_walk()).then_some(top)
 }
 /// Where somebody stands who has just left an entrance.
