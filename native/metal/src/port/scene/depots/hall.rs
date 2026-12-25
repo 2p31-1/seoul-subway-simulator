@@ -22,27 +22,40 @@ pub struct Hall {
     across: [f64; 2],
     height: f64,
     wall: u32,
+    /// Of the roof and its edge, if not plain metal.
+    roof: Option<u32>,
     windows: bool,
     /// Every track where it enters and where it leaves.
     tracks: Vec<[f64; 2]>,
 }
 const CREAM: u32 = 0xe6dfc6;
 const STONE: u32 = 0xc9c5b8;
+const METAL: u32 = 0xaeb3b7;
+const BLUE: u32 = 0x4a7fa8;
 // Place, length and tracks: the covered tracks of OpenStreetMap (ODbL). The
 // wall at Jichuk follows a view from a train between Samsong and Jichuk.
-// The heights, the roofs and the walls elsewhere are estimates. The sheds of
+// Those at Dobong and Yangchon follow photographs on Wikimedia Commons: cream
+// walls under a blue roof, and grey sheet. The heights, the roofs and the walls
+// elsewhere are estimates. The sheds of
 // the other depots are in halls.txt: place, turn, half the length, both sides
 // and the ends of every track.
 static HALLS: LazyLock<Vec<Hall>> = LazyLock::new(|| {
     let row = |row: &str| {
         let n: Vec<f64> = row.split(' ').map(|p| p.parse().unwrap()).collect();
+        let near = |x: f64, z: f64| (n[0] - x).hypot(n[1] - z) < 900.;
+        let (wall, roof) = match () {
+            _ if near(6695., -15173.) => (CREAM, Some(BLUE)),
+            _ if near(-31978., -8120.) => (METAL, None),
+            _ => (STONE, None),
+        };
         Hall {
             at: [n[0], n[1]],
             turn: n[2],
             along: [-n[3], n[3]],
             across: [n[4], n[5]],
             height: 9.,
-            wall: STONE,
+            wall,
+            roof,
             windows: true,
             tracks: n[6..].chunks_exact(2).map(|p| [p[0], p[1]]).collect(),
         }
@@ -59,6 +72,7 @@ fn seen() -> Vec<Hall> {
             across: [-27., 28.],
             height: 9.6,
             wall: CREAM,
+            roof: None,
             windows: true,
             tracks: vec![
                 [-24.5, -19.7],
@@ -78,6 +92,7 @@ fn seen() -> Vec<Hall> {
             across: [-63.8, -27.2],
             height: 9.,
             wall: CREAM,
+            roof: None,
             windows: true,
             tracks: vec![[-55.3, -59.8], [-41.3, -42.2], [-34.6, -36.1], [-30., -29.5]],
         },
@@ -88,6 +103,7 @@ fn seen() -> Vec<Hall> {
             across: [-31.5, 14.],
             height: 9.,
             wall: CREAM,
+            roof: None,
             windows: true,
             tracks: vec![[-21.2, -27.1], [-9.9, -9.8], [-2., 0.1], [5.6, 10.]],
         },
@@ -98,6 +114,7 @@ fn seen() -> Vec<Hall> {
             across: [-6.6, 6.6],
             height: 7.2,
             wall: CREAM,
+            roof: None,
             windows: false,
             tracks: vec![[-3.1, -3.1], [1.3, 3.1]],
         },
@@ -109,6 +126,7 @@ fn seen() -> Vec<Hall> {
             across: [-26., 26.],
             height: 9.6,
             wall: STONE,
+            roof: None,
             windows: true,
             tracks: vec![
                 [-21.5, -22.],
@@ -128,6 +146,7 @@ fn seen() -> Vec<Hall> {
             across: [-18.4, 18.4],
             height: 9.,
             wall: STONE,
+            roof: None,
             windows: true,
             tracks: vec![[-14., -14.4], [-3.5, -4.2], [3.9, 2.2], [8.7, 8.3], [14.4, 14.3]],
         },
@@ -194,7 +213,7 @@ impl Hall {
         let wide = (self.across[1] - self.across[0]) / 2.;
         let (top, eave) = (self.height, self.height - 0.9);
         let paint = color(self.wall);
-        let trim = color(0xa9a391);
+        let trim = color(self.roof.unwrap_or(0xa9a391));
         // Concrete between the rails, out to an apron before the doors, and a
         // path along both walls. Its top lies just over the sleepers.
         m.block([0., SLAB - 1., 0.], [(wide + 1.3) * 2., 1., (half + 11.) * 2.], 0xa3a097);
@@ -258,6 +277,10 @@ impl Hall {
                 &[(0., 0.9, 0x8b8f8b), (0.9, 1., 0x6f7370)]
             };
             for (n, (a, b, paint)) in parts.iter().enumerate() {
+                let paint = &match (self.roof, *paint) {
+                    (Some(roof), 0x8b8f8b | 0x8f938f | 0x949894) => roof,
+                    _ => *paint,
+                };
                 let (u, v) = (z + step * a, z + step * b);
                 // Rain draws soot and rust down to the eaves, from sheet to
                 // sheet more or less.

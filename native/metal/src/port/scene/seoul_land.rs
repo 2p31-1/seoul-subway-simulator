@@ -48,6 +48,7 @@ use super::rail_ground::rail_decks;
 use super::sindap_bank::bank_reach;
 use super::stations::sindun::walled_cut;
 use super::byeongjeom_yard::{under_portals, yard_portals};
+use super::depots::third_rail::{third_rail, third_rail_yard};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
@@ -1100,6 +1101,24 @@ impl SeoulLand {
             Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h),
             None => draw_sidetrack_bed(b, &PAVING, &self.surface, [x, z, u, v], y, h),
         }
+        for s in [-1., 1.] {
+            block(Mat::STEEL, 0., s * 0.751, 0.513, v3(0.088, 0.141, span + 0.04), 0x714b39);
+            block(Mat::STEEL, 0., s * 0.751, 0.584, v3(0.069, 0.018, span + 0.04), 0xb5aa98);
+        }
+        let count = (span / 0.71).ceil();
+        for n in 0..count as i32 {
+            let t = ((n as f64 + 0.5) / count - 0.5) * span;
+            block(Mat::SLEEPER, t, 0., 0.39, v3(2.34, 0.13, 0.22), 0x817669);
+        }
+        if third_rail_yard(cx, cz) {
+            // Its own track lies further off than any other may.
+            let clear = |q: f64| {
+                let (px, pz) = (cx + normal.x * q, cz + normal.z * q);
+                !self.siding_near(px, pz, 1.05) && self.envelope.floor(px, pz, 0.3, 0.3, 0.) == f64::NEG_INFINITY
+            };
+            third_rail(span, &clear, &block);
+            return;
+        }
         // Contact wire and headspan. The two ends of every span share
         // the adjacent track elevation, even on sloped or curved sections.
         block(Mat::STEEL, 0., 0., 5.19, v3(0.044, 0.044, span + 0.05), 0x443d34);
@@ -1132,15 +1151,6 @@ impl SeoulLand {
                 block(Mat::STEEL, end, 0., 5.65, v3(0.055, 0.95, 0.055), 0x484542);
                 block(Mat::STEEL, end, side * 0.53, 5.31, v3(1.54, 0.06, 0.07), 0x5c5a53);
             }
-        }
-        for s in [-1., 1.] {
-            block(Mat::STEEL, 0., s * 0.751, 0.513, v3(0.088, 0.141, span + 0.04), 0x714b39);
-            block(Mat::STEEL, 0., s * 0.751, 0.584, v3(0.069, 0.018, span + 0.04), 0xb5aa98);
-        }
-        let count = (span / 0.71).ceil();
-        for n in 0..count as i32 {
-            let t = ((n as f64 + 0.5) / count - 0.5) * span;
-            block(Mat::SLEEPER, t, 0., 0.39, v3(2.34, 0.13, 0.22), 0x817669);
         }
     }
     // Decks and approach streets must change detail on the same 250 m
