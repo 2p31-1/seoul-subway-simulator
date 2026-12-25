@@ -8,13 +8,14 @@ use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::other_lines::apart;
-use crate::scene::platform_finish::ROOF_DECK;
+use crate::scene::platform_finish::{CEILING, CEILING_PITCH, GLOSS_PAVING, ROOF_DECK};
 use crate::scene::props::korail_sites;
 use crate::scene::road_models::{RoadVehicle, road_body};
 use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
 use crate::scene::turnout::platform_end;
 use crate::scene::stations::escalators::{escalator_pair, escalators};
+use crate::scene::stations::landing::{HEAD, STONE, keep_room};
 use crate::scene::way::gap_at;
 use std::sync::{Arc, LazyLock};
 
@@ -458,6 +459,87 @@ fn pier_gap(t: f64, reach: f64, keep: f64) -> f64 {
     t.clamp(from + first, to - reach)
 }
 
+/// A rectangle, metres past the middle of the station by metres across it.
+type Area = [[f64; 2]; 2];
+/// The room over the escalators of Wangsimni, cut out of the building above the
+/// Gyeongui–Jungang platform. Its floor is level with their upper landing. The
+/// photographs of the hall (26263, 24924, 26840) do not give its size or its
+/// place, so both are estimates that keep clear of the wires and of the Bundang
+/// platform.
+pub const WANGSIMNI_ROOM: Area = [[-12., 36.], [-2., 14.4]];
+pub const WANGSIMNI_FLOOR: f64 = 7.17;
+/// The well of the escalators, open from the platform ceiling to that floor.
+pub const WANGSIMNI_WELL: Area = [[-3.2, 7.95], [4.89, 7.49]];
+
+/// What is left of `area` around `hole`.
+fn around([[a, z], [l, r]]: Area, [[from, to], [left, right]]: Area) -> Vec<Area> {
+    let [u, v] = [from, to].map(|t| t.clamp(a, z));
+    let [p, q] = [left, right].map(|x| x.clamp(l, r));
+    if v - u < 1e-6 || q - p < 1e-6 {
+        return vec![[[a, z], [l, r]]];
+    }
+    [[[a, u], [l, r]], [[v, z], [l, r]], [[u, v], [l, p]], [[u, v], [q, r]]]
+        .into_iter()
+        .filter(|[[a, z], [l, r]]| z - a > 1e-6 && r - l > 1e-6)
+        .collect()
+}
+
+/// Floor, walls, ceiling and lamps of the room, and the rail around the well.
+fn wangsimni_room(b: &Batch, st: &Platform) {
+    let c = &b.course;
+    let at = |t: f64| st.d + c.dir * t;
+    let x = |q: f64, d: f64| if c.dir == 1. { q } else { gap_at(c, d) - q };
+    let y = WANGSIMNI_FLOOR;
+    let [[a, z], [l, r]] = WANGSIMNI_ROOM;
+    let [[from, to], [left, right]] = WANGSIMNI_WELL;
+    let ends = |a: f64, z: f64| [js::min(at(a), at(z)), js::max(at(a), at(z))];
+    let flat = |key: Mat, [[a, z], [l, r]]: Area, h: f64, color: u32, pitch: f64| {
+        let ([a, z], w) = (ends(a, z), (r - l) / 2.);
+        let shift = |d: f64| x((l + r) / 2., d);
+        b.sweep_with(key, a, z, &[P(-w, h), P(w, h)], color, pitch, 3.2, Sweep { shift: Some(&shift), ..Sweep::default() });
+    };
+    for part in around(WANGSIMNI_ROOM, WANGSIMNI_WELL) {
+        flat(GLOSS_PAVING, part, y, STONE, 2.4);
+    }
+    flat(CEILING, WANGSIMNI_ROOM, y + HEAD - 0.01, 0xe9e9e6, CEILING_PITCH);
+    let box_ = |mat: Mat, t: f64, q: f64, h: f64, w: f64, height: f64, len: f64, tint: u32| {
+        b.box_(mat, at(t), x(q, at(t)), h, w, height, len, tint);
+    };
+    let (mid, middle) = ((a + z) / 2., (l + r) / 2.);
+    for q in [l + 0.03, r - 0.03] {
+        box_(Mat::BASE, mid, q, y + HEAD / 2., 0.06, HEAD, z - a, STONE);
+        box_(Mat::BASE, mid, q, y + 0.06, 0.09, 0.12, z - a, 0x3c3d3e);
+    }
+    for t in [a + 0.03, z - 0.03] {
+        box_(Mat::BASE, t, middle, y + HEAD / 2., r - l, HEAD, 0.06, STONE);
+        box_(Mat::BASE, t, middle, y + 0.06, r - l, 0.12, 0.09, 0x3c3d3e);
+    }
+    // Small lamps set in the ceiling (26263, 26840).
+    for t in js::through(a + 1.6, z - 1.6, 2.8) {
+        for q in js::through(l + 1.7, r - 1.7, 2.6) {
+            box_(Mat::LAMP, t, q, y + HEAD - 0.02, 0.18, 0.02, 0.18, 0xfff6e6);
+        }
+    }
+    // Pale panels line the well from the platform ceiling up to the floor.
+    let (long, wide, deep) = (to - from, right - left, y - 5.5);
+    let (half, across) = ((from + to) / 2., (left + right) / 2.);
+    for (q, o) in [(left, -1.), (right, 1.)] {
+        box_(Mat::BASE, half, q + o * 0.03, y - deep / 2., 0.06, deep - 0.01, long, 0xd6d6d2);
+        box_(Mat::GLASS, half - 0.25, q + o * 0.08, y + 0.52, 0.03, 0.96, long - 0.5, 0xa9bcbd);
+        box_(Mat::STEEL, half - 0.25, q + o * 0.08, y + 1.05, 0.06, 0.05, long - 0.5, STEEL);
+        for t in js::through(from, to - 0.5, 1.75) {
+            box_(Mat::STEEL, t, q + o * 0.08, y + 0.52, 0.05, 1.04, 0.05, STEEL);
+        }
+    }
+    for t in [from - 0.03, to + 0.03] {
+        box_(Mat::BASE, t, across, y - deep / 2., wide + 0.12, deep - 0.01, 0.06, 0xd6d6d2);
+    }
+    box_(Mat::GLASS, from - 0.08, across, y + 0.52, wide + 0.16, 0.96, 0.03, 0xa9bcbd);
+    box_(Mat::STEEL, from - 0.08, across, y + 1.05, wide + 0.22, 0.05, 0.06, STEEL);
+    let sides = [x(l, at(mid)), x(r, at(mid))];
+    keep_room(b, ends(a, z), [js::min(sides[0], sides[1]), js::max(sides[0], sides[1])], y);
+}
+
 fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron]) {
     let c = &b.course;
     let s = c.dir;
@@ -467,29 +549,26 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
     let z = at(153.);
     let lo = js::min(a, z);
     let hi = js::max(a, z);
-    let centre = |d: f64| x(7., d);
-    let shed = |q: f64, y: f64, v: f64, w: f64, h: f64, paint: u32, material: Mat| {
-        b.sweep_with(
-            material,
-            lo,
-            hi,
-            &[
-                P(q - w / 2., y - h / 2.),
-                P(q - w / 2., y + h / 2.),
-                P(q + w / 2., y + h / 2.),
-                P(q + w / 2., y - h / 2.),
-                P(q - w / 2., y - h / 2.),
-            ],
-            paint,
-            v,
-            2.,
-            Sweep { shift: Some(&|d| centre(d)), ..Sweep::default() },
-        )
+    // The slab under the building, thinner under the room and open at its well.
+    let slab = |[[a, z], [l, r]]: Area, under: f64, top: f64| {
+        let w = (r - l) / 2.;
+        let shift = |d: f64| x((l + r) / 2., d);
+        let outline = [P(-w, under), P(-w, top), P(w, top), P(w, under), P(-w, under)];
+        let (a, z) = (js::min(at(a), at(z)), js::max(at(a), at(z)));
+        b.sweep_with(Mat::CEMENT, a, z, &outline, 0x777779, 3., 2., Sweep { shift: Some(&shift), ..Sweep::default() });
     };
-    shed(0., 7.58, 3., 71.2, 1.41, 0x777779, Mat::CEMENT);
+    for part in around([[-131., 153.], [-28.6, 42.6]], WANGSIMNI_ROOM) {
+        slab(part, 6.875, 8.285);
+    }
+    for part in around(WANGSIMNI_ROOM, WANGSIMNI_WELL) {
+        slab(part, 6.875, WANGSIMNI_FLOOR - 0.01);
+    }
+    wangsimni_room(b, st);
     for u in js::through(-126., 150., 6.) {
         let d = at(u);
-        b.box_(Mat::STEEL, d, centre(d), 6.74, 71.35, 0.38, 0.56, 0x60625f);
+        for [_, [l, r]] in around([[u - 0.28, u + 0.28], [-28.675, 42.675]], WANGSIMNI_WELL) {
+            b.box_(Mat::STEEL, d, x((l + r) / 2., d), 6.74, r - l, 0.38, 0.56, 0x60625f);
+        }
         for q in [-26., -16., 41.48] {
             if q == -26. && u >= 126. {
                 continue; // north end of the taxi loop
@@ -589,16 +668,17 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         let center = |d: f64| x(q, d);
         // Pale coffers with grey panels hang over the platforms only. Broad ribs
         // cross every 1.29 m, estimated from the piers in the photographs.
-        b.sweep_with(
-            Mat::BASE,
-            lo,
-            hi,
-            &[P3(-width / 2., 5.59, 1.5), P3(width / 2., 5.59, 1.5)],
-            0x6f7579,
-            1.6,
-            2.,
-            Sweep { shift: Some(&center), ..Sweep::default() },
-        );
+        // It is open over the escalators that lead to the room.
+        let over = [[-131., 153.], [q - width / 2., q + width / 2.]];
+        let sheet = |mat: Mat, [[a, z], [l, r]]: Area, h: f64, k: f64, color: u32, pitch: f64| {
+            let w = (r - l) / 2.;
+            let shift = |d: f64| x((l + r) / 2., d);
+            let (a, z) = (js::min(at(a), at(z)), js::max(at(a), at(z)));
+            b.sweep_with(mat, a, z, &[P3(-w, h, k), P3(w, h, k)], color, pitch, 2., Sweep { shift: Some(&shift), ..Sweep::default() });
+        };
+        for part in around(over, WANGSIMNI_WELL) {
+            sheet(Mat::BASE, part, 5.59, 1.5, 0x6f7579, 1.6);
+        }
         for k in [-1., 1.] {
             b.sweep_with(
                 Mat::BASE,
@@ -612,29 +692,15 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
             );
         }
         for i in js::range_to(-3., 3.) {
-            b.sweep_with(
-                Mat::PAINT,
-                lo,
-                hi,
-                &[P3(i * 1.29 - 0.2, 5.53, 1.7), P3(i * 1.29 + 0.2, 5.53, 1.7)],
-                0xcbd0d2,
-                1.,
-                2.,
-                Sweep { shift: Some(&center), ..Sweep::default() },
-            );
+            let rib = [over[0], [q + i * 1.29 - 0.2, q + i * 1.29 + 0.2]];
+            for part in around(rib, WANGSIMNI_WELL) {
+                sheet(Mat::PAINT, part, 5.53, 1.7, 0xcbd0d2, 1.);
+            }
         }
         for u in js::upto(-86., 127., 1.29) {
-            let d = at(u);
-            b.sweep_with(
-                Mat::PAINT,
-                d - 0.2,
-                d + 0.2,
-                &[P3(-width / 2., 5.525, 1.7), P3(width / 2., 5.525, 1.7)],
-                0xcbd0d2,
-                1.,
-                2.,
-                Sweep { shift: Some(&center), ..Sweep::default() },
-            );
+            for part in around([[u - 0.2, u + 0.2], over[1]], WANGSIMNI_WELL) {
+                sheet(Mat::PAINT, part, 5.525, 1.7, 0xcbd0d2, 1.);
+            }
         }
         for u in js::through(-80., 114., 9.) {
             let d = at(u);
@@ -735,7 +801,17 @@ fn wangsimni_mall(b: &Batch, st: &Platform) {
     for [l, r] in [[-131., -65.], [-65., 6.], [6., 79.], [79., 153.]] {
         let t = (l + r) / 2.;
         let len = r - l + 0.17;
-        box_(Mat::BASE, t, 7.52, 13.66, 71.6, 10.89, len, pink);
+        // The parking levels leave out the room over the escalators.
+        let whole = [[l - 0.085, r + 0.085], [-28.28, 43.32]];
+        for [[a, z], [p, q]] in around(whole, WANGSIMNI_ROOM) {
+            box_(Mat::BASE, (a + z) / 2., (p + q) / 2., 13.66, q - p, 10.89, z - a, pink);
+        }
+        let [[a, z], [p, q]] = WANGSIMNI_ROOM;
+        let (a, z) = (js::max(a, whole[0][0]), js::min(z, whole[0][1]));
+        if a < z {
+            let under = WANGSIMNI_FLOOR + HEAD;
+            box_(Mat::BASE, (a + z) / 2., (p + q) / 2., (under + 19.105) / 2., q - p, 19.105 - under, z - a, pink);
+        }
         box_(Mat::BASE, t, 7.52, 19.15, 71.8, 0.26, len, 0x697073);
         for side in [-1., 1.] {
             let q = 7.52 + side * 35.93;
@@ -971,6 +1047,36 @@ mod tests {
                 ("halls", ["K112", "K115", "K116"].iter().map(hall).collect::<Vec<_>>().into()),
             ])
         });
+    }
+
+    #[test]
+    fn the_room_is_cut_out_whole() {
+        let size = |[[a, z], [l, r]]: Area| (z - a) * (r - l);
+        for (area, hole) in [
+            ([[-131., 153.], [-28.6, 42.6]], WANGSIMNI_ROOM),
+            (WANGSIMNI_ROOM, WANGSIMNI_WELL),
+            ([[-65.085, 6.085], [-28.28, 43.32]], WANGSIMNI_ROOM),
+            ([[5.8, 6.2], [2.105, 10.275]], WANGSIMNI_WELL),
+            ([[40., 60.], [0., 5.]], WANGSIMNI_WELL),
+        ] {
+            let parts = around(area, hole);
+            let cut = [0, 1].map(|i| js::max(0., js::min(area[i][1], hole[i][1]) - js::max(area[i][0], hole[i][0])));
+            let left: f64 = parts.iter().map(|&part| size(part)).sum();
+            assert!(js::abs(left - (size(area) - cut[0] * cut[1])) < 1e-6);
+            for [[a, z], [l, r]] in parts {
+                let apart = z <= hole[0][0] + 1e-6 || a >= hole[0][1] - 1e-6 || r <= hole[1][0] + 1e-6 || l >= hole[1][1] - 1e-6;
+                assert!(apart && z > a && r > l);
+            }
+        }
+    }
+
+    /// The escalators climb 14.4 m from 6.6 m before the middle.
+    #[test]
+    fn nobody_meets_the_ceiling_on_the_escalators() {
+        let [[from, to], _] = WANGSIMNI_WELL;
+        let tread = |t: f64| 1.13 + (WANGSIMNI_FLOOR - 1.13) * (t + 6.6) / 14.4;
+        assert!(5.5 - tread(from) > 2.3 && to >= 7.8);
+        assert!(WANGSIMNI_ROOM[0][0] < from && to + 4. < WANGSIMNI_ROOM[0][1]);
     }
 
     #[test]
