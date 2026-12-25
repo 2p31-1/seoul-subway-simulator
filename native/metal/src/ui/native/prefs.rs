@@ -14,6 +14,13 @@ pub struct Prefs {
     /// Orders by radio, and how loud.
     pub radio: bool,
     pub radio_volume: f32,
+    /// The orders as a voice and in writing.
+    pub radio_voice: bool,
+    pub radio_captions: bool,
+    /// Failures and other events out of the ordinary.
+    pub incidents: bool,
+    /// How far subtitles move up, 0 to 1 for as high as there is room.
+    pub caption_lift: f32,
     /// It was told once that wet rails are slippery.
     pub wet_told: bool,
     /// auto, high or low
@@ -31,6 +38,8 @@ pub struct Prefs {
     pub cars: bool,
     pub passengers: bool,
     pub fps: bool,
+    /// When the train has to be where.
+    pub times: bool,
     pub mouse_look: bool,
     pub lefty: bool,
     /// Earlier classical transfer cues instead of the original ones.
@@ -53,6 +62,10 @@ impl Default for Prefs {
             trains: true,
             radio: true,
             radio_volume: 0.7,
+            radio_voice: true,
+            radio_captions: true,
+            incidents: true,
+            caption_lift: 0.,
             wet_told: false,
             quality: "auto".into(),
             light: "real".into(),
@@ -65,6 +78,7 @@ impl Default for Prefs {
             cars: true,
             passengers: true,
             fps: false,
+            times: true,
             mouse_look: false,
             lefty: false,
             old_chime: false,
@@ -96,6 +110,7 @@ impl Prefs {
             p.time.clear();
         }
         p.fall = if p.fall.is_finite() { p.fall.clamp(0., 100.) } else { 40. };
+        p.caption_lift = if p.caption_lift.is_finite() { p.caption_lift.clamp(0., 1.) } else { 0. };
         if !WEATHERS.contains(&&*p.weather) {
             p.weather = "clear".into();
         }
@@ -120,6 +135,7 @@ impl Prefs {
             Bar::Volume => self.volume,
             Bar::Fall => self.fall / 100.,
             Bar::Radio => self.radio_volume,
+            Bar::Captions => self.caption_lift,
         }
     }
     /// In whole percent. Tells whether that is new.
@@ -129,12 +145,21 @@ impl Prefs {
             Bar::Volume => (&mut self.volume, percent / 100.),
             Bar::Fall => (&mut self.fall, percent),
             Bar::Radio => (&mut self.radio_volume, percent / 100.),
+            Bar::Captions => (&mut self.caption_lift, percent / 100.),
         };
         std::mem::replace(v, to) != to
     }
     /// It rains or snows, so that [`Self::fall`] matters.
     pub fn falls(&self) -> bool {
         matches!(&*self.weather, "rain" | "snow")
+    }
+    /// Orders come. Nobody has to answer what can neither be heard nor read.
+    pub fn ordered(&self) -> bool {
+        self.radio && (self.radio_voice || self.radio_captions)
+    }
+    /// How loud the radio is. None while it says nothing.
+    pub fn loud(&self) -> Option<f32> {
+        (self.radio && self.radio_voice).then_some(self.radio_volume)
     }
     /// `voiced` tells whether announcements can be heard.
     pub fn toggle(&mut self, t: Toggle, voiced: bool) {
@@ -145,6 +170,7 @@ impl Prefs {
             Toggle::Cars => &mut self.cars,
             Toggle::Passengers => &mut self.passengers,
             Toggle::Fps => &mut self.fps,
+            Toggle::Times => &mut self.times,
             Toggle::MouseLook => &mut self.mouse_look,
             Toggle::Assist => &mut self.assist,
             Toggle::Lefty => &mut self.lefty,
@@ -153,6 +179,9 @@ impl Prefs {
             Toggle::QuietDerail => &mut self.quiet_derail,
             Toggle::Trains => &mut self.trains,
             Toggle::Radio => &mut self.radio,
+            Toggle::RadioVoice => &mut self.radio_voice,
+            Toggle::RadioCaptions => &mut self.radio_captions,
+            Toggle::Incidents => &mut self.incidents,
             Toggle::Debug => &mut self.debug,
         };
         *v = !*v;
@@ -164,6 +193,7 @@ impl Prefs {
             (Toggle::Cars, self.cars),
             (Toggle::Passengers, self.passengers),
             (Toggle::Fps, self.fps),
+            (Toggle::Times, self.times),
             (Toggle::MouseLook, self.mouse_look),
             (Toggle::Assist, self.assist),
             (Toggle::Lefty, self.lefty),
@@ -173,6 +203,9 @@ impl Prefs {
             (Toggle::QuietDerail, self.quiet_derail),
             (Toggle::Trains, self.trains),
             (Toggle::Radio, self.radio),
+            (Toggle::RadioVoice, self.radio_voice),
+            (Toggle::RadioCaptions, self.radio_captions),
+            (Toggle::Incidents, self.incidents),
             (Toggle::Debug, self.debug),
         ];
         all.into_iter().filter(|t| t.1).map(|t| t.0).collect()

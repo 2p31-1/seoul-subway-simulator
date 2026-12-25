@@ -1,18 +1,21 @@
 //! src/scene/incheon-terminal.ts
+use crate::scene::props::placing::platform as fittings;
 use super::platform_details::{platform_details, PlatformDetails};
 use super::station_survey::station_survey;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::{Mat, mat};
-use crate::scene::board_sizes::hang_board;
+use crate::material::{Mat, WEB_LOOK, mat};
+use crate::scene::track_boards::hang_track_boards;
 use crate::scene::buffer_stop_model::stop as buffer;
 use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Bench, station_doors};
 use crate::scene::platform_finish::OPEN_PAVING;
 use crate::scene::signs::Signs;
+use crate::scene::stations::incheon_front::incheon_front;
+use crate::scene::stations::street_face::StreetFace;
 use crate::scene::turnout::{Axis, junction};
 use crate::scene::way::rails;
 use crate::seoul::track_spacing::spacing;
@@ -207,6 +210,8 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
             b.box_(Mat::LAMP, d, x, h - 0.25, 0.135, 0.042, 2.54, 0xfff9eb);
         }
     }
+    let eaves = fittings::Edges { from: a, to: z, left: l, right: r, fence: 0., access: st.d, floor: f };
+    fittings::cameras(b, &st.stop.code, &eaves, |_| h - 0.14);
     for (j, t) in js::upto(3., z - a - 1., 10.).enumerate() {
         let d = if dir > 0. { a + t } else { z - t };
         if round {
@@ -217,6 +222,7 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
             b.box_(Mat::CEMENT, d, m, f + 0.26, 0.41, 0.52, 0.43, 0xa8acac);
             b.box_(Mat::PAINT, d, m, f + 0.62, 0.25, 0.2, 0.29, NAVY);
         }
+        b.upright(d, m, if round { 0.3 } else { 0.21 }, f);
         for s in [-1., 1.] {
             b.rod(Mat::BASE, b.coord(d, m, f + 2.52), b.coord(d, m + s * w * 0.38, h - 0.055), 0.071, detail.beam.unwrap_or(ICE), 0.131);
             b.rod(Mat::STEEL, b.coord(d, m, h + 0.14), b.coord(d, m + s * w * 0.49, h - 0.09), 0.072, detail.beam.unwrap_or(METAL), 0.115);
@@ -231,7 +237,7 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
                 b.box_(Mat::STEEL, d + dir * 3. + k, m, (f + 2.81 + h) / 2., 0.04, h - f - 2.81, 0.043, METAL);
             }
         } else if !third && j % 3 == 1 {
-            hang_board(b, st, labels.led, d + dir * 4., m, f, h, 0.);
+            hang_track_boards(b, st, labels, d + dir * 4., [m - w / 2., m + w / 2., 0.], f, &|_| h, 0.);
         } else if !third {
             for s in [-1., 1.] {
                 bench(d + dir * 4., m - s * 0.39, s);
@@ -279,7 +285,14 @@ fn concourse(b: &Batch, g: &Layout, f: f64, labels: &Signs) {
         }
     };
     building(94., 133., -17., -3.5, 5.75);
-    building(133., 191., -11., 1.18, 6.1);
+    if WEB_LOOK {
+        building(133., 191., -11., 1.18, 6.1);
+    } else {
+        // The house itself, with the annex and the low row to the south of it.
+        building(133., 163., -10.6, 1.18, 6.7);
+        building(163., 173., -8., 1.18, 5.4);
+        incheon_front(&StreetFace::new(b, at(148.), x(-11.), -dir, &|_| 0.));
+    }
     for u in [98., 109., 119.] {
         b.box_(Mat::STEEL, at(u), x(-3.39), f + 1.66, 0.104, 1.13, 3.18, METAL);
         for i in js::range_to(-1., 1.) {
@@ -314,7 +327,9 @@ fn concourse(b: &Batch, g: &Layout, f: f64, labels: &Signs) {
     let name = panel(b, 0.);
     b.face(name, at(93.91), x(-8.), f + 2.11, 6.63, 1.244, face, 0xffffff, 0.);
     b.face(name, at(132.81), x(-1.1), f + 4.61, 4.5, 0.844, face, 0xffffff, 0.);
-    b.face(name, at(162.), x(-11.06), f + 4.52, 8.2, 1.54, -dir * HALF, 0xffffff, 0.);
+    if WEB_LOOK {
+        b.face(name, at(162.), x(-11.06), f + 4.52, 8.2, 1.54, -dir * HALF, 0xffffff, 0.);
+    }
     for u in [145., 162., 179.] {
         b.box_(Mat::BASE, at(u), x(1.28), f + 1.71, 0.15, 2.14, 3.45, METAL);
         b.face(
@@ -495,52 +510,4 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         b.box_(Mat::LAMP, at(u), q - dir * 1.08, f + 4.61, 0.68, 0.12, 0.28, 0xffedcd);
     }
     concourse(b, &g, f, labels);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::Model;
-    use crate::oracle::{Value, check, model};
-    use crate::scene::guro_yard::fixture::{KIT, bench, course, drawn, labels, station};
-    use crate::scene::gyeongwon_yard::fixture::{chunks, floor, pictures, sample};
-    use std::cell::RefCell;
-
-    #[test]
-    fn same_as_web() {
-        check("scene/incheon-terminal", |case, input| {
-            let c = course(input);
-            let start = incheon_start(&c);
-            if case == "other" {
-                return start.into();
-            }
-            let (st, at) = (station(&c, "161"), start.unwrap());
-            let gap = 2. * st.edge + st.width.unwrap();
-            let calls = RefCell::new(vec![]);
-            let rails: Rails = &|_, a, z, second, siding, axis| {
-                let x = axis.unwrap();
-                calls.borrow_mut().push(vec![a, z, f64::from(second), f64::from(siding), x(a), x((a + z) / 2.), x(z)]);
-            };
-            let track = chunks(&c, at - 60., at + c.dir * 420., 60., |b, a, z| lay_track(b, a, z, rails));
-            let parts: [Batch; 3] = std::array::from_fn(|_| Batch::new(&c, &KIT, ""));
-            let hall = drawn(&c, |b| incheon_terminal(b, st, &labels(&KIT), floor(&c), gap, [&parts[0], &parts[1]], &bench(b), &parts[2]));
-            let part = |b: Batch| -> Value {
-                let m: Model = b.finish();
-                model(&m, &KIT)
-            };
-            Value::object([
-                ("start", at.into()),
-                ("gap", sample(st.d - 300., st.d + 300., 17., |d| incheon_gap(&c, st, d, 4.3).into())),
-                ("calls", calls.into_inner().into()),
-                ("track", track),
-                ("hall", hall),
-                ("parts", parts.into_iter().map(part).collect::<Vec<_>>().into()),
-            ])
-        });
-    }
-
-    #[test]
-    fn signs_equal_the_web() {
-        pictures("incheon", |key, p, w, h| draw_panel(p, w, h, key.strip_prefix("incheon-plate-").unwrap().parse().unwrap()));
-    }
 }

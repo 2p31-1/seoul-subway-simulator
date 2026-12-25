@@ -484,10 +484,9 @@ impl Storefronts {
 #[cfg(test)]
 pub(super) mod testing {
     use super::*;
-    use crate::canvas::Pen;
+    
     use crate::course::{Course, Track, TrackStop};
     use crate::lines::{Line, Stop};
-    use crate::oracle::Value;
     use crate::scene::land::Surface;
 
     /// `land` of city-kit.mjs, or the even slope of the stalls.
@@ -519,13 +518,6 @@ pub(super) mod testing {
             true
         }
     }
-    pub fn mode(v: &Value) -> LightMode {
-        match v.text() {
-            "night" => LightMode::Night,
-            "dusk" => LightMode::Dusk,
-            _ => LightMode::Day,
-        }
-    }
     /// A batch on a short straight line; nothing here follows the track.
     pub fn batch() -> Batch {
         let stop = |d: f64| TrackStop { d, ..TrackStop::default() };
@@ -539,109 +531,5 @@ pub(super) mod testing {
         let line = Arc::new(Line { code: "K2".into(), stops: vec![Stop::default()], ..Line::default() });
         let course = Course::new(&line, 1., &[("K2".to_string(), [track.clone(), track])].into());
         Batch::new(&Arc::new(course), &Surfaces::open(), "")
-    }
-    pub fn block(v: &Value) -> SeoulBlock {
-        let n = v["n"].nums();
-        SeoulBlock {
-            x: n[0],
-            z: n[1],
-            w: n[2],
-            l: n[3],
-            yaw: n[4],
-            h: n[5],
-            kind: n[6],
-            floors: n[7],
-            number: n[8],
-            outline: v["outline"].some().map(Value::nums),
-        }
-    }
-    /// The model of a batch beside `finished` of city-kit.mjs.
-    pub fn finished(b: Batch) -> [(&'static str, Value); 2] {
-        let kit = b.kit.clone();
-        let model = b.finish();
-        let mut keys: Vec<Mat> = vec![];
-        for d in &model.draws {
-            if !keys.contains(&d.material) {
-                keys.push(d.material);
-            }
-        }
-        let materials = keys.iter().map(|k| Value::from(&*kit.material(*k))).collect();
-        [("draws", crate::oracle::model(&model, &kit)), ("materials", Value::List(materials))]
-    }
-    /// "same", or the first call that differs from the operations of the web.
-    pub fn drawn(w: f64, h: f64, draw: impl FnOnce(&Pen), ops: &Value) -> Value {
-        let pen = Pen::new(w, h).traced();
-        draw(&pen);
-        compare(&pen, ops)
-    }
-    pub fn compare(pen: &Pen, ops: &Value) -> Value {
-        let ops = serde_json::from_str(ops.text()).unwrap();
-        seoul_canvas::trace::compare(pen, &ops, &seoul_canvas::trace::NoPictures)
-            .map_or_else(Value::from, |()| "same".into())
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::testing::*;
-    use super::*;
-    use crate::oracle::{check, Value};
-    use crate::scene::land::Surface;
-    use crate::scene::shop_map::{load_shop_map, shops_at};
-    use crate::scene::shopfronts::{shop_layout, Shopfronts};
-
-    fn stores(v: &Value) -> (Batch, Vec<Value>) {
-        let (b, land, mut fronts, mut kept) = (batch(), Ground::new(false), Storefronts::default(), vec![]);
-        for row in v["rows"].list() {
-            if let Some(site) = storefront_site(&block(row), 9.) {
-                let ceiling = land.ground(site.x, site.z) + 3.2 + kept.len() as f64 % 4. * 0.35;
-                kept.push(fronts.add(&b, &site, ceiling, &land, mode(&v["mode"])).into());
-            }
-        }
-        fronts.finish(&b);
-        (b, kept)
-    }
-    fn tile(t: &Value) -> (Batch, Shopfronts) {
-        let (b, land, mut shops) = (batch(), Ground::new(false), Shopfronts::default());
-        for v in t["rows"].list() {
-            let row = block(v);
-            let layout = shop_layout(&row, shops_at(row.x, row.z), v["floors"].num());
-            shops.add(&b, &layout, land.ground(row.x, row.z) + 0.4, 3.1, &land, mode(&t["mode"]));
-        }
-        (b, shops)
-    }
-    fn each(v: &Value, f: impl Fn(&Value) -> Value) -> Value {
-        Value::List(v.list().iter().map(f).collect())
-    }
-
-    #[test]
-    fn same_as_web() {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-shops.bin");
-        load_shop_map(&std::fs::read(file).unwrap()).unwrap();
-        check("scene/shops", |case, input| match case {
-            "sites" => each(input, |v| {
-                let site = storefront_site(&block(v), v["h"].num());
-                site.map(|s| [s.x, s.z, s.angle, s.width, s.brand as f64]).into()
-            }),
-            "layouts" => each(input, |v| {
-                let row = block(v);
-                let layout = shop_layout(&row, shops_at(row.x, row.z), v["floors"].num());
-                Value::List(layout.iter().map(|s| s.value()).collect())
-            }),
-            "stores" => each(input, |v| {
-                let (b, kept) = stores(v);
-                let [draws, materials] = finished(b);
-                Value::object([("kept", kept.into()), draws, materials])
-            }),
-            "tiles" => each(input, |t| {
-                let (b, mut shops) = tile(t);
-                shops.finish(&b);
-                Value::object(finished(b))
-            }),
-            "drawings" => {
-                let tiles = each(&input["tiles"], |t| tile(t).1.compare(t["ops"].list()));
-                Value::object([("tiles", tiles), ("store", drawn(1024., 1024., graphics, &input["store"]))])
-            }
-            _ => panic!("{case}"),
-        });
     }
 }

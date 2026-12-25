@@ -88,6 +88,14 @@ pub fn arrangement(course: &Arc<crate::course::Course>, kit: &Arc<crate::materia
                 shelter(&b, &|_, p, yaw, w, h| b.block(Mat::PAINT, p.x, p.y, p.z, w, h, 0.09, 0xe9ebe6, yaw), &berth, &at, js::PI / 2.);
             }
         }
+        "rescue" => {
+            use crate::scene::emergency::{Emergency, Kind, Responder};
+            let place = |kind, x: f64, yaw: f64| Responder { kind, x, y: 0., z: 0., yaw };
+            let row = [(Kind::Engine, -10.), (Kind::Ambulance, -5.), (Kind::Police, -0.5)];
+            let mut places: Vec<_> = row.iter().map(|(kind, x)| place(*kind, *x, 0.)).collect();
+            places.extend(row.iter().map(|(kind, x)| place(*kind, x + 14.5, js::PI)));
+            out.append(0, Emergency::new(kit, places).1);
+        }
         "korail" => {
             for (i, (kind, size)) in [
                 (korail::Kind::Arrival, korail::Housing::LAMPS),
@@ -139,6 +147,12 @@ pub fn costs() -> Vec<String> {
             let n = if g.indices.is_empty() { g.vertices.len() } else { g.indices.len() } / 3;
             out.push(format!("{kind:?}\t{lod:?}\t{n}\t{} vertices", g.vertices.len()));
         }
+    }
+    use road_cars::service;
+    for (name, made) in [("engine", service::engine()), ("ambulance", service::ambulance()), ("police", service::police())] {
+        let axis = |i: usize| made.body.vertices.iter().map(move |v| v.position[i]);
+        let span: Vec<_> = (0..3).map(|i| axis(i).fold(f32::MIN, f32::max) - axis(i).fold(f32::MAX, f32::min)).collect();
+        out.push(format!("{name}\tNear\t{}\t{span:.3?}\t{} films", made.body.indices.len() / 3, made.films.indices.len() / 3));
     }
     out
 }

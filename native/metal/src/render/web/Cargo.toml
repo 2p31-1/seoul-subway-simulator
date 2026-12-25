@@ -33,10 +33,6 @@ required-features = ["captures"]
 name = "perf-native"
 required-features = ["oracle"]
 
-[[example]]
-name = "land-swap"
-required-features = ["oracle"]
-
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 flate2 = "1"

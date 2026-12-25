@@ -421,7 +421,7 @@ impl Shell {
         for (i, slice) in rows[5..].windows(2).enumerate() {
             let ridge = |[y, _, _, z, ..]: Row, j: usize| {
                 let x = 0.481 + 0.055 * j as f64;
-                [[x - 0.026, y, z + 0.001], [x, y + 0.011, z + 0.003], [x + 0.024, y, z + 0.001]]
+                [[x - 0.060, y - 0.001, z], [x, y + 0.0045, z + 0.001], [x + 0.050, y - 0.001, z]]
             };
             let a = ridge(slice[0], i);
             let b = ridge(slice[1], i + 1);

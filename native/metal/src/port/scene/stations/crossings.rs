@@ -142,6 +142,7 @@ pub fn station_crossing(b: &Batch, st: &Platform, sides: [f64; 2], ends: [f64; 2
         let n = js::round(span / 3.2);
         let middles: Vec<_> = js::range(0., n).map(|i| lo + span * (i + 0.5) / n).collect();
         let windows: Vec<_> = middles.iter().map(|x| [[x - 0.54, x + 0.54], [8.71, 9.79]]).collect();
+        super::gyeongchun_sites::passage(b, &room, &middles);
         walls(b, Mat::BASE, hall, mid, 8.95, span + 3., 3.2, 8.6, [0x3f9698; 2], &windows);
         b.box_(Mat::BASE, hall, mid, 10.72, span + 3.4, 0.34, 11.4, 0xe9ebe8);
         walls(b, Mat::BASE, hall, mid, 7.5, span + 3.2, 0.3, 9.8, [0xe9ebe8; 2], &[]);

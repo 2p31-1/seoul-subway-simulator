@@ -2,6 +2,7 @@
 use super::{Bus, Geometry, RoadVehicle, bus_body, road_body};
 use crate::geom::{ExtraData, Vertex, color, v3};
 use crate::scene::{bus_routes::bus_terminals, road_flow, road_traffic};
+use std::sync::Arc;
 
 #[test]
 fn traffic_slots_and_seeds_are_stable() {
@@ -221,7 +222,9 @@ fn check_surfaces(g: &Geometry, kind: RoadVehicle, bus: Option<Bus>, distant: bo
                 -(tile as f32)
             }
             _ => {
-                assert!(light >= 0., "{name} light {light} at tile {tile}");
+                // Plain glass is only the cover of a headlamp.
+                let cover = light == -1. && tile == 0 && v.p().z > 0.8 * half;
+                assert!(light >= 0. || cover, "{name} light {light} at tile {tile}");
                 continue;
             }
         };
@@ -265,7 +268,7 @@ fn check_surfaces(g: &Geometry, kind: RoadVehicle, bus: Option<Bus>, distant: bo
                     && v.n().x * s > 0.5
                     && v.p().y > 0.9
                     && t == 0.
-                    && (l == reflection || (distant && v.color == rgb(0x253948)))
+                    && l == reflection
             }),
             "{name} side glass {s}"
         );
@@ -409,6 +412,50 @@ fn solid_shells_pair_opposite_edges() {
             for (edge, pair) in edges {
                 assert_eq!(pair, [1, 1], "distant={distant} block={block} edge {edge:?}");
             }
+        }
+    }
+}
+
+#[test]
+fn standing_cars_change_their_body_by_distance() {
+    use super::{NEAR, banded, shared, standing};
+    use crate::geom::Matrix4;
+    use crate::model::{Draw, Instance};
+    use crate::scene::road_models::FLEET;
+    let at = |x: f64, z: f64| Instance::new(Matrix4::new().set_position(x, 3., z), [1.; 3]);
+    let cars = vec![at(-51_000., 7.), at(-50_998., 9.), at(4., 5.)];
+    let draws = banded(Draw::instanced(standing(RoadVehicle::Sedan), FLEET, cars.clone()));
+    assert_eq!(draws.len(), 4);
+    for distant in [false, true] {
+        let shape = shared(RoadVehicle::Sedan, distant);
+        let mine: Vec<_> = draws.iter().filter(|d| matches!(&d.shape, crate::model::Shape::Standard(g) if Arc::ptr_eq(g, shape))).collect();
+        assert_eq!(mine.iter().map(|d| d.instances.len()).sum::<usize>(), cars.len());
+        for d in mine {
+            let r = d.range.unwrap();
+            assert_eq!((r.near, r.far), if distant { (NEAR, f64::INFINITY) } else { (0., NEAR) });
+            for i in &d.instances {
+                let [x, y, z] = i.columns[3].map(f64::from);
+                assert!(r.center.distance_to(v3(x, y, z)) < 17.1);
+            }
+        }
+    }
+    // Moving vehicles and other shapes stay one draw.
+    let other = Draw::instanced(shared(RoadVehicle::Sedan, true), FLEET, cars);
+    assert_eq!(banded(other).len(), 1);
+}
+
+/// The bus must not go dark where the distant body takes over.
+#[test]
+fn a_distant_city_bus_keeps_its_lights() {
+    for bus in [Bus::Blue, Bus::Green] {
+        let g = bus_body(bus, true, None);
+        for axis in [0, 2] {
+            for side in [-1., 1.] {
+                assert!(finish(&g).any(|(v, _, l)| l == 0.55 && v.normal[axis] * side > 0.9), "{bus:?} sign {axis} {side}");
+            }
+        }
+        for side in [-1., 1.] {
+            assert!(finish(&g).filter(|(v, _, l)| *l == -2. && v.normal[0] * side > 0.9).count() >= 20, "{bus:?} panes {side}");
         }
     }
 }

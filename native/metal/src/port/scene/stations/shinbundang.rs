@@ -33,7 +33,7 @@ const BASE: Fit = Fit {
     ..FIT
 };
 /// Bare concrete closes the space above the doors (cab video, 276 to 1119 s).
-const EARLY: Fit = Fit { inlay: Some((Inlay::Long, 0x5b5c5e)), shell: Some(0x8a877f), ..BASE };
+const EARLY: Fit = Fit { inlay: Some((Inlay::Long, 0x5b5c5e)), shell: Some(0x8a877f), bench: Some([0xd9d5ca, 0xc6c3ba]), ..BASE };
 const SOUTHERN: Fit = Fit { inlay: Some((Inlay::Long, 0x6b6c6d)), lights: SPLIT, ..BASE };
 const THICK: Columns = Columns { r: 0.64, pitch: 9.6, color: 0xe6e6e3, u: 3.3, base: 0x9a9b9b, style: Shaft::Rings, bare: true, ..COLUMNS };
 pub fn shinbundang(code: &str) -> Option<Fit> {

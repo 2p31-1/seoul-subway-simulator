@@ -27,8 +27,8 @@ impl std::fmt::Debug for Mat {
         write!(f, "Mat({:016x})", self.0)
     }
 }
-/// Comparisons with the web keep its materials where the app has gone past them.
-pub const WEB_LOOK: bool = cfg!(all(any(test, feature = "oracle"), not(feature = "app-look")));
+/// The look of the web, which nothing asks for any more. Its branches are to go.
+pub const WEB_LOOK: bool = false;
 /// The materials of materials.ts. Other modules declare their own the same way.
 impl Mat {
     pub const BASE: Self = mat("base");

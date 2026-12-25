@@ -162,7 +162,8 @@ const CAB: Cab = Cab {
         display("열차 정보", 0.443, -10.098, 0.231, 0.066),
     ],
     floor: CAB_FLOOR,
-    proof: Proof::Guess("https://korailtalk.co.kr/168/ 운전실 실내 두 시점의 사진 비례. 화면 기능 이름·눈높이는 게임용 추정"),
+    // https://korailtalk.co.kr/168/
+    proof: Proof::Guess("운전실 실내 두 시점의 사진 비례. 화면 기능 이름·눈높이는 게임용 추정"),
 };
 
 const fn floor(x: [f64; 2], z: [f64; 2], y: f64) -> Floor {

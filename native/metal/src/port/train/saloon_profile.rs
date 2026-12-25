@@ -1,6 +1,7 @@
 //! src/train/saloon-profile.ts. Car-centred coordinates. K2S and K2D have the
 //! same fleet code as K2, so match both cab ends of the train when choosing a
 //! furnishing scheme. The web's comments list the sources of each entry.
+use super::express_interior::{ROWS, row};
 use super::fleet::TrainSpec;
 use super::metropolitan_seats::{Bench, korail_bench};
 use crate::js;
@@ -276,7 +277,15 @@ pub fn passenger_seat(f: &TrainSpec, car: f64, preferred: f64) -> PassengerSeat 
     let bench = saloon_profile(f)
         .map(|p| (p.count, p.pitch))
         .or_else(|| light_rail_profile(&f.code).map(|p| (p.count, p.pitch)));
-    let mut mid = if f.doors.len() == 3 { (f.doors[1] + f.doors[2]) / 2. } else { 0. };
+    let mut mid = match f.doors[..] {
+        // The other half has luggage.
+        _ if f.code == "KeX" && reverse => -row(1., ROWS - 2),
+        [_, b, c] => (b + c) / 2.,
+        // The same bench in the car turned round.
+        [a, b] if reverse => -(a + b) / 2.,
+        [a, b] => (a + b) / 2.,
+        _ => 0.,
+    };
     let mut side = preferred;
     if !has_long_bench(&f.code, side, mid, reverse) {
         if mid != 0. && !mid.is_nan() {

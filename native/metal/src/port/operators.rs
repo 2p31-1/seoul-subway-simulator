@@ -490,9 +490,10 @@ pub fn names(p: &Pen, who: Operator, slot: Slot, [x, y, w, h]: [f64; 4], inks: [
     let left = if with_symbol && symbol(p, who, slot, [x, y, h, h]) { h * 1.06 } else { 0. };
     let one = book().get(who).clone();
     // 이름만 있으면 마크가 비운 자리까지 쓴다.
-    let k = if left > 0. { 1. } else { 1.2 };
+    let [k, small] = if left > 0. { [1., 1.] } else { [1.2, 1.35] };
     line(p, one.ko, [x + left, y, w - left, h * 0.66], h * 0.42 * k, 600, inks[0]);
-    line(p, one.en, [x + left, y + h * 0.61, w - left, h * 0.36], h * 0.25 * k, 500, inks[1]);
+    // 판 없이 차체에 바로 붙으면 가는 획은 끊긴다.
+    line(p, one.en, [x + left, y + h * 0.61, w - left, h * 0.36], h * 0.25 * small, 700, inks[1]);
     p.restore();
 }
 /// 글자판이 없는 차체에 그림을 면으로 붙인다. `S`의 가로가 보는

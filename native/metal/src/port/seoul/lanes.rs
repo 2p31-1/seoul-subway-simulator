@@ -101,6 +101,12 @@ fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
             *y = Some(road_rise(c, BACK, at(i))).filter(|y| y.is_finite()).unwrap_or(*y);
         }
     }
+    // 단선에서는 한 선로이므로 높이도 하나다. 분기기를 지난 60 m에서 저마다의 높이로 옮긴다.
+    for [a, z] in c.track.sections.iter().flatten().filter_map(|s| s.single) {
+        for (i, y) in out.iter_mut().enumerate() {
+            *y *= smoothstep(0., 60., js::max(a - at(i), at(i) - z));
+        }
+    }
     out
 }
 /// 지상과 고가에서 두 선로의 간격을 상행 자료의 점열에서 잰 값과, 그 값을 얼마나 쓰는지.

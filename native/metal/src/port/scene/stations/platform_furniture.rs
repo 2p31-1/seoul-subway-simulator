@@ -83,7 +83,7 @@ pub fn wall_seats(code: &str) -> Option<f64> {
 /// Emergency telephones on the posts: Nokcheon (#29600), Sosa (#274),
 /// Pyeongtaek Jije (#285) and Seodongtan (#25522).
 pub fn phone_stop(code: &str) -> bool {
-    matches!(code, "117" | "147" | "P164" | "P157-1")
+    matches!(code, "117" | "147" | "P164" | "P157-1") || crate::scene::props::placing::platform::phones(code)
 }
 /// Telephone on a post at x, with its red plate standing out towards side s.
 pub fn post_phone(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
@@ -110,7 +110,7 @@ pub fn shop_of(code: &str) -> Option<Shop> {
         "120" => (0x8f999d, 0x9ea7a9, 0xe2e6e5, false),
         "146" => (0xe07a35, 0xb9bfc1, 0xd8dcdb, true),
         "150" => (0xdb6a34, 0x2f7d52, 0xd9824d, true),
-        _ => return None,
+        _ => return crate::scene::props::placing::platform::shop(code),
     };
     Some(Shop { fascia, frame, panel, open })
 }

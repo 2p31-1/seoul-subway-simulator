@@ -132,6 +132,17 @@ pub fn underpass_roof(x: f64, z: f64) -> Option<f64> {
     let s = past(x, z, length);
     (s >= 0. && s <= length && beside(&MAIN, x, z).distance <= HALF + 4.).then_some(ROOF)
 }
+/// Where the mains are inside the box, or within `reach` metres of one of its mouths.
+pub fn in_the_box(x: f64, z: f64, reach: f64) -> bool {
+    let length = length();
+    (-reach..=length + reach).contains(&past(x, z, length))
+}
+/// Length of the ramps between retaining walls outside the mouths.
+pub const RAMP: f64 = 46.;
+/// Along the station the hall and its wing stand close on both sides of the mains.
+pub fn beside_the_hall(x: f64) -> bool {
+    (-4680. ..=-4535.).contains(&x)
+}
 /// Keep the ground below the ballast of the descending main pair.
 pub fn daebang_cut(c: &Course, x: f64, z: f64, ground: f64) -> f64 {
     if c.track.han.is_none() || x > -3600. || x < -5200. || !(5380. ..=6000.).contains(&z) {
@@ -201,24 +212,5 @@ pub fn daebang_underpass(b: &Batch, a: f64, z: f64) {
                 block(Mat::CEMENT, s, side * (HALF + 0.1), top, top + 0.14, 0.76, 2.7, cap);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::Value;
-    use crate::scene::guro_yard::fixture::{chunks, course, drawn};
-
-    #[test]
-    fn same_as_web() {
-        crate::oracle::check("scene/daebang", |_, input| {
-            let c = course(input);
-            let answers = input["points"].list().iter().map(|p| {
-                let (x, z) = (p[0].num(), p[1].num());
-                Value::from(vec![daebang_rail(&c, x, z).unwrap_or(-1.), underpass_roof(x, z).unwrap_or(-1.), daebang_cut(&c, x, z, 24.)])
-            });
-            vec![Value::List(answers.collect()), chunks(input, |a, z| drawn(&c, |b| daebang_underpass(b, a, z)))].into()
-        });
     }
 }

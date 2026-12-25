@@ -44,7 +44,8 @@ impl FromIterator<(Cell, Box<[[f64; 6]]>)> for Towers {
     }
 }
 
-/// A side track between its two rail levels `y` and `h`.
+/// A side track between its two rail levels `y` and `h`, or another line
+/// with a level at each end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SideTrack {
     pub x: f64,
@@ -84,6 +85,15 @@ pub trait Land: Surface {
     /// The top of the pavement along a mapped street, -∞ away from one.
     fn paving(&self, _x: f64, _z: f64) -> f64 {
         f64::NEG_INFINITY
+    }
+    /// Whether the ground is open under an entrance, down to real stairs.
+    fn dug(&self, _e: &super::subway_entrances::Entry) -> bool {
+        false
+    }
+    /// The outer edges of the pavements that reach into a box from (x, z) to
+    /// (u, v), each with the level of its top at both ends.
+    fn pavement_edges(&self, _box: [f64; 4]) -> Vec<SideTrack> {
+        vec![]
     }
     /// The side tracks of one cell that no detailed yard draws.
     fn background_tracks(&self, _cell: Cell) -> Vec<SideTrack> {

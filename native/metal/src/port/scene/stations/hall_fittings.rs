@@ -146,7 +146,8 @@ pub fn stair_stone(route: &str, id: &str) -> Option<[u32; 2]> {
     if !matches!(route, "K3" | "K4") {
         return None;
     }
-    Some(if matches!((route, id), ("K3", "339") | ("K4", "433")) { [0x96938d, 0xb3b0aa] } else { [0x716e69, 0x8f8c86] })
+    // Mid grey granite with a paler edge (#24619, #26160, #32474, #20123).
+    Some(if matches!((route, id), ("K3", "339") | ("K4", "433")) { [0xa19e98, 0xbab7b1] } else { [0x94918b, 0xaeaba5] })
 }
 /// A dark dome under a white foot.
 fn camera(b: &Batch, d: f64, x: f64, top: f64) {

@@ -104,24 +104,3 @@ pub fn get_bus_route(x: f64, z: f64, blue: bool, seed: f64) -> Option<&'static s
     // A seed that is not a number picks nothing, as in the original.
     if index.is_nan() { None } else { Some(&routes[index as usize]) }
 }
-
-#[cfg(test)]
-pub(super) mod tests {
-    use super::*;
-    use crate::oracle::Value;
-
-    pub fn stops(input: &Value) -> Value {
-        let one = |p: &Value| {
-            let [x, z, radius, seed] = [0, 1, 2, 3].map(|i| p[i].num());
-            let ids = nearby_bus_stops(x, z, radius).iter().map(|s| s.id.as_str()).collect::<Vec<_>>();
-            Value::List(vec![ids.into(), get_bus_route(x, z, true, seed).into(), get_bus_route(x, z, false, seed).into()])
-        };
-        Value::List(input.list().iter().map(one).collect())
-    }
-    pub fn terminals() -> Value {
-        let one = |(route, ends): &(String, Vec<String>)| {
-            Value::List(vec![route.into(), ends.iter().map(String::as_str).collect::<Vec<_>>().into()])
-        };
-        Value::List(bus_terminals().iter().map(one).collect())
-    }
-}

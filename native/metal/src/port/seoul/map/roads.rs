@@ -43,6 +43,14 @@ pub fn lay(legs: &mut Legs, stop: usize, road: &[XY]) {
     let rest = after.split_off(to.0 + 1);
     *after = std::iter::once(centre).chain(road[halt.0 + 1..].iter().copied()).chain(rest).collect();
 }
+/// 끝 역에 드는 구간의 끝을 `road`로 바꾼다. 구간은 끝 역에서 가장 가까운 `road`의 점에서 끝난다.
+pub fn end_on(leg: &mut Vec<XY>, road: &[XY]) {
+    let halt = nearest(road, leg[leg.len() - 1]);
+    let from = nearest(leg, road[0]);
+    leg.truncate(from.0 + 1);
+    leg.extend(&road[..=halt.0]);
+    leg.push(point(road, halt));
+}
 /// 역 사이의 한 구간을 `road`의 점으로 바꾼다. 역은 두고, 양 끝의 `EASE`에서 앞뒤의 점열에 잇는다.
 pub fn along(leg: &mut Vec<XY>, road: &[XY]) {
     const EASE: f64 = 40.;

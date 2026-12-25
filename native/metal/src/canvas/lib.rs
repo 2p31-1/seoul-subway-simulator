@@ -13,5 +13,3 @@ pub mod replay;
 mod signs;
 pub mod surface;
 pub mod svg;
-#[cfg(feature = "trace")]
-pub mod trace;

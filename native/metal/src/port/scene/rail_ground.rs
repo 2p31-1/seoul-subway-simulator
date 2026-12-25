@@ -1,9 +1,10 @@
 //! `src/scene/rail-ground.ts`.
 use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::stations::bridge_hall::under_hall_reach;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
-use super::stations::neighbour::neighbour_roads;
+use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
@@ -15,6 +16,7 @@ use super::turnout::platform_access;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
 use crate::course::{Course, Platform};
 use crate::js;
+use super::way::gap_at;
 use crate::seoul::map::l1::open_roads;
 use crate::lines::smoothstep;
 use crate::material::{Mat, Material, mat};
@@ -284,7 +286,7 @@ fn anchors(line: &str) -> &'static [[f64; 4]] {
 
 // Project the abutments onto the chosen local or express road. Opposite
 // platform stopping points can differ by more than an entire train length.
-fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
+pub fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
     let path = &c.track.path;
     let mut best = 45. * 45.;
     let mut at = None;
@@ -488,7 +490,7 @@ pub fn bank_texels() -> Vec<u8> {
     }
     texels
 }
-const RAIL_BANK: Mat = mat("rail-bank");
+pub const RAIL_BANK: Mat = mat("rail-bank");
 static BANK: LazyLock<Material> = LazyLock::new(|| {
     let map = Texture {
         srgb: true,
@@ -501,7 +503,10 @@ static BANK: LazyLock<Material> = LazyLock::new(|| {
 });
 pub fn bank_surface(b: &Batch) -> Mat {
     if !b.kit.has(RAIL_BANK) {
-        b.kit.set("rail-bank", BANK.clone());
+        b.kit.set("rail-bank", super::season::grass(BANK.clone()));
+        if !crate::material::WEB_LOOK {
+            b.kit.edit(RAIL_BANK, true, |m| *m = super::season::grass(m.clone()));
+        }
     }
     RAIL_BANK
 }
@@ -509,14 +514,40 @@ pub fn bank_surface(b: &Batch) -> Mat {
 fn light(d: f64, x: f64, _y: f64) -> f64 {
     0.88 + 0.09 * js::sin(d * 0.073 + x * 0.24) + 0.06 * js::cos(d * 0.31 - x)
 }
+/// How far a slope may spread (0..1) beside a road that dives under its bank. `room` is the distance
+/// from the top of the slope to that road and `up` the level of its rails. The slope stops at the
+/// outside of its walls and starts again once the bore is under the bed.
+fn over_bore(room: f64, up: f64, profile: &[ProfilePoint]) -> f64 {
+    const WALL: f64 = 3.1;
+    const AGAIN: f64 = 2.;
+    const ROOF: f64 = 6.;
+    if room < -WALL {
+        return js::max(0.02, smoothstep(0., AGAIN, -WALL - room));
+    }
+    let [foot, low, _] = profile[profile.len() - 1];
+    let reach = match profile.windows(2).position(|p| p[1][1] <= up) {
+        Some(i) => {
+            let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
+            if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x }
+        }
+        // A slope that ends above the rails still ends inside of the bore.
+        None if low < up + ROOF => foot,
+        None => 0.,
+    };
+    if reach > 0. { js::min(1., js::max(0.02, (room - WALL) / reach)) } else { 1. }
+}
 /// How far a slope that starts at `axis` may spread at each distance (0..1) without running
 /// down over a neighbouring road below it. A retained foot stands there instead. Roads less
 /// than `top` below are left to the shoulder.
 fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>, profile: &'a [ProfilePoint], top: f64) -> impl Fn(f64) -> f64 + 'a {
-    let roads = if c.line.shared { neighbour_roads(c, a, z) } else { vec![] };
+    const PAST: f64 = 5.;
+    let roads = if c.line.shared { neighbour_roads(c, a - PAST, z + PAST) } else { vec![] };
     move |d| {
         let mut f = 1.;
-        let others = roads.iter().filter(|r| d >= r.a && d <= r.z).map(|r| [r.axis(c, d), r.rise(c, d)]);
+        // One more step of the sweep past the mouth of a bore, or the slope spreads out before it.
+        let here = |r: &&Neighbour| d >= r.a - PAST && d <= r.z + PAST;
+        let others = roads.iter().filter(here).map(|r| js::max(r.a, js::min(r.z, d))).zip(roads.iter().filter(here));
+        let others = others.map(|(at, r)| [r.axis(c, at), r.rise(c, at)]);
         let mains = c.line.shared.then(|| open_roads(c, d)).flatten().into_iter().flatten();
         for [road, up] in others.chain(mains) {
             // Roads in a bore lie under the slope.
@@ -524,6 +555,11 @@ fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>
                 continue;
             }
             let room = (road - axis(d)) * side;
+            // From the Gyeongbu line that road is a neighbour.
+            if super::byeongjeom_dive::sunk(c, d, road) {
+                f = js::min(f, over_bore(room, up, profile));
+                continue;
+            }
             let Some(i) = profile.windows(2).position(|p| p[1][1] <= up) else { continue };
             let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
             let reach = if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x };
@@ -531,11 +567,39 @@ fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>
                 f = js::min(f, js::max(0.02, (room - 2.6) / reach));
             }
         }
+        // The course's own road that dives under the bank (Byeongjeom) is not among those.
+        let up = c.beside(d);
+        if c.line.shared && (-9.5..top).contains(&up) && crate::seoul::map::dives(c, d) {
+            f = js::min(f, over_bore((gap_at(c, d) - axis(d)) * side, up, profile));
+        }
         f
     }
 }
+/// The lowest level of a slope from `axis` at each distance. Where the edge of the bank crosses the bore
+/// of a road that dives under it, the slope is folded to a sheet (`over_bore`), which would hang down
+/// across the rails: it ends on the roof there. Elsewhere there is no limit.
+fn on_bore<'a>(c: &'a Course, a: f64, z: f64, axis: Axis<'a>) -> impl Fn(f64) -> f64 + 'a {
+    const PAST: f64 = 5.;
+    // To the outside of the walls and one step of the sweep further.
+    const HALF: f64 = 3.5;
+    const ROOF: f64 = 6.;
+    let near = c.line.shared && matches!(&*c.line.code, "K1S" | "K1D");
+    let roads = if near && c.line.code == "K1S" { neighbour_roads(c, a - PAST, z + PAST) } else { vec![] };
+    move |d| {
+        let over = |x: f64, up: f64| {
+            let here = up < -2. && js::abs(x - axis(d)) < HALF && super::byeongjeom_dive::bored(c, d, x);
+            here.then(|| js::min(up + ROOF, -0.5))
+        };
+        let own = if near { over(gap_at(c, d), c.beside(d)) } else { None };
+        let others = roads.iter().filter(|r| d >= r.a - PAST && d <= r.z + PAST).filter_map(|r| {
+            let at = js::max(r.a, js::min(r.z, d));
+            over(r.axis(c, at), r.rise(c, at))
+        });
+        own.into_iter().chain(others).fold(f64::NEG_INFINITY, f64::max)
+    }
+}
 /// The profile of one side: mirrored and reversed for side -1.
-fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
+pub fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
     let mut points: Vec<ProfilePoint> = profile.iter().map(|[x, y, k]| [side * x, *y, *k]).collect();
     if side <= 0. {
         points.reverse();
@@ -555,6 +619,9 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     // let the grassy slope spread out again as the path turns away.
     let wall = st.filter(|st| st.stop.code == "K113" && (mid - st.d) * c.dir > 0. && (mid - st.d) * c.dir < 440.);
     if wall.is_none() && verge(b, a, z, side, outer, false) {
+        return true;
+    }
+    if super::stations::jungang_rooms::bank_beside_hall(c, wall, [a, z], &|u, v| suburban_bank(b, u, v, side, outer)) {
         return true;
     }
     let squeeze = wall.map(|st| {
@@ -601,7 +668,9 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     // On the Gyeongui-Jungang and Gyeongchun lines grass and scrub begin at
     // the edge of the path beside the ballast (60723, 60636, 60701).
     let green = c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf");
-    let edge = Sweep { shift: Some(&shift), stretch: spread, ..Sweep::default() };
+    let least = on_bore(c, a, z, &edge);
+    let down_to = |d: f64, _: f64, y: f64| js::max(y, least(d));
+    let edge = Sweep { shift: Some(&shift), stretch: spread, height: Some(&down_to), ..Sweep::default() };
     let gravel = if green { &shoulder[..3] } else { &shoulder[..] };
     b.sweep_with(Mat::STONE, a, z, &sided(side, gravel), 0x988b75, 2.15, 2.5, edge);
     if green {
@@ -622,6 +691,8 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         (0.005 + 0.995 * f) * spread.map_or(1., |s| s(d))
     };
     let foot = bank_foot(b, &axis, Some(&stretch), 36.);
+    let least = on_bore(c, a, z, &axis);
+    let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), least(d));
     b.sweep_with(
         bank_surface(b),
         a,
@@ -744,6 +815,8 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
             js::min(taper(d), js::max(0.05, (36.6 - edge) / 12.))
         };
         let foot = bank_foot(b, &axis, Some(&stretch), 30.);
+        let least = on_bore(c, a, z, &axis);
+        let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), least(d));
         let profile = if rooms && retained { &profile[..2] } else { &profile[..] };
         b.sweep_with(
             if retained { Mat::CEMENT } else { bank_surface(b) },
@@ -783,6 +856,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
                 // Arguments are evaluated before the call, so the width is
                 // drawn before the tree uses the generator.
                 let width = 1.54 + rng.next();
+                let Some(width) = bush_beside(c, d, x, width) else { continue };
                 tree(b, p.x, p.y, p.z, height, &rng, width, true);
             } else {
                 let height = 0.18 + rng.next() * 0.35;
@@ -807,7 +881,9 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
         return Some(PierSite { d, posts: nominal.to_vec() });
     };
     let clear = |x: f64, z: f64| {
-        pier_clear(x, z, 1.56) && (c.line.code != "Kc" || x < 3350. || x > 3900. || z < 2500. || z > 3110. || oksu_offset(x, z) < -6.)
+        // 옆 노선의 고가는 그 노선의 선형으로 짓지만 이 장면의 열차가 그 밑을 달린다.
+        let level = c.frame(d).y;
+        !land.as_ref().and_then(|l| l.under.as_ref()).is_some_and(|under| under(x, z, level)) && pier_clear(x, z, 1.56) && (c.line.code != "Kc" || x < 3350. || x > 3900. || z < 2500. || z > 3110. || oksu_offset(x, z) < -6.)
     };
     // The U-Line uses a tighter 23 m pitch. Two neighbours must never
     // exchange places or touch when they approach a crossing from both ends.
@@ -951,6 +1027,8 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         None => east_girders(b, a, z, left, right),
         _ => {}
     }
+    // The walls of a ticket hall below carry the deck over it.
+    let room = platform.and_then(|p| under_hall_reach(c, p));
     let mid = (a + z) * 0.5;
     let deck = rail_decks(c).iter().find(|p| mid >= p.a && mid < p.z).copied();
     for d in [a, z] {
@@ -979,6 +1057,9 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         }
         let Some(PierSite { d, posts }) = rail_pier_site(c, at, &centre, &[0.]) else { continue };
         if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) || under_truss(c, d) {
+            continue;
+        }
+        if room.is_some_and(|[u, v]| d > u - 1.2 && d < v + 1.2) {
             continue;
         }
         let x = centre(d);

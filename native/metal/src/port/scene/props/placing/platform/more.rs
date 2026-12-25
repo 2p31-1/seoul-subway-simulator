@@ -1,0 +1,132 @@
+//! The third survey of the Korail platforms: the Suin-Bundang line west of
+//! Jukjeon, both ends of the Gyeongui-Jungang and Gyeongchun lines and of
+//! Line 1. Photographs by station are in props.md, distances are estimates.
+
+use super::Fit;
+
+/// Marks a store cupboard, a print over a plain door, among the machines.
+pub const STORE: u32 = 1 << 24;
+
+pub fn fit(line: &str, stop: &str) -> Option<Fit> {
+    let none = Fit::default();
+    Some(match (line, stop) {
+        ("Kd", "K233") => Fit { baskets: &[-33.], cameras: true, ..none },
+        ("Kd", "K250") => Fit { phones: &[33.], hydrants: &[43.], cameras: true, ..none },
+        ("K4", "454") => Fit { bottles: &[33.], baskets: &[43.], cameras: true, ..none },
+        ("K4", "455") => Fit { cameras: true, ..none },
+        ("K4", "456") => Fit { phones: &[-33.], bottles: &[33.], cameras: true, ..none },
+        ("Kd", "K259") => Fit { phones: &[33.], stops: &[-33.], cameras: true, ..none },
+        ("Kd", "K260") => Fit { phones: &[-43.], stops: &[33.], ..none },
+        ("Kd", "K261") => Fit { phones: &[-33.], ..none },
+        ("Kd", "K262") => Fit { stops: &[33.], baskets: &[-33.], ..none },
+        ("Kd", "K263") => Fit { stops: &[43.], hydrants: &[-43.], ..none },
+        ("Kd", "K264") => Fit { hydrants: &[33.], ..none },
+        ("Kd", "K267") => Fit { phones: &[33.], cameras: true, ..none },
+        ("KcS", "K315") => Fit { phones: &[33.], baskets: &[-33.], ..none },
+        ("Kc", "K318") => Fit { cameras: true, ..none },
+        ("Kc", "K319") => Fit { stops: &[33.], bottles: &[43.], baskets: &[-33.], cameras: true, ..none },
+        ("Kc", "K320") => Fit { bottles: &[-43.], ..none },
+        ("Kc", "K321") => Fit { phones: &[43.], stops: &[-43.], hydrants: &[33.], ..none },
+        ("Kc", "K322") => Fit { bottles: &[-43.], baskets: &[-33.], ..none },
+        ("Kc", "K323") => Fit { phones: &[43.], stops: &[-43.], cameras: true, ..none },
+        ("Kc", "K324") => Fit { phones: &[-33.], cameras: true, ..none },
+        ("Kc", "K325") => Fit { phones: &[-43.], ..none },
+        ("Kc", "K327") => Fit { baskets: &[33.], ..none },
+        ("Kc", "K328") => Fit { phones: &[43.], hydrants: &[33.], bottles: &[-33.], baskets: &[-43.], cameras: true, ..none },
+        ("Kc", "K329") => Fit { baskets: &[-33.], ..none },
+        ("Kc", "K333") => Fit { phones: &[-43.], bottles: &[43.], cameras: true, ..none },
+        ("Kc", "K335") => Fit { phones: &[43.], bottles: &[-33.], cameras: true, ..none },
+        ("Kc", "K336") => Fit { phones: &[33.], ..none },
+        ("Kc", "K125") => Fit { hydrants: &[-43.], bottles: &[33.], cameras: true, ..none },
+        ("Kc", "K127") => Fit { hydrants: &[-43.], baskets: &[43.], ..none },
+        ("Kc", "K128") => Fit { stops: &[-33.], bottles: &[-43.], cameras: true, ..none },
+        ("Kc", "K129") => Fit { bottles: &[-33.], cameras: true, ..none },
+        ("Kc", "K130") => Fit { stops: &[33.], bottles: &[43.], ..none },
+        ("Kc", "K131") => Fit { stops: &[43.], ..none },
+        ("Kc", "K132") => Fit { bottles: &[43.], baskets: &[33.], cameras: true, ..none },
+        ("Kc", "K133") => Fit { stops: &[43.], ..none },
+        ("Kc", "K134") => Fit { cameras: true, ..none },
+        ("Kc", "K136") => Fit { stops: &[-43.], bottles: &[-33.], ..none },
+        ("Kc", "K137") => Fit { baskets: &[-33.], ..none },
+        ("Kc", "K138") => Fit { stops: &[43.], bottles: &[33.], baskets: &[-43.], ..none },
+        ("Kf", "P123") => Fit { phones: &[43.], baskets: &[-43.], ..none },
+        ("Kf", "P125") => Fit { baskets: &[33.], ..none },
+        ("Kf", "P126") => Fit { phones: &[-33.], double: true, stops: &[43.], baskets: &[-43.], ..none },
+        ("Kf", "P127") => Fit { stops: &[33.], hydrants: &[-33.], bottles: &[-33.], ..none },
+        ("Kf", "P128") => Fit { phones: &[43.], hydrants: &[33.], baskets: &[-43.], ..none },
+        ("Kf", "P129") => Fit { phones: &[33.], baskets: &[-33.], ..none },
+        ("Kf", "P130") => Fit { phones: &[-33.], double: true, bottles: &[33.], baskets: &[43.], cameras: true, ..none },
+        ("Kf", "P131") => Fit { phones: &[-43.], cameras: true, ..none },
+        ("Kf", "P132") => Fit { bottles: &[33.], ..none },
+        ("Kf", "P133") => Fit { phones: &[-43.], ..none },
+        ("Kf", "P134") => Fit { phones: &[33.], double: true, stops: &[-33.], bottles: &[-43.], cameras: true, ..none },
+        ("Kf", "P136") => Fit { phones: &[33.], bottles: &[-43.], ..none },
+        ("Kf", "P137") => Fit { stops: &[-43.], ..none },
+        ("Kf", "P138") => Fit { phones: &[-43.], double: true, baskets: &[33.], ..none },
+        ("Kf", "P139") => Fit { bottles: &[33.], ..none },
+        ("K1", "100-2") => Fit { bottles: &[33.], ..none },
+        ("K1", "100-1") => Fit { phones: &[-43.], cameras: true, ..none },
+        ("K1", "100") => Fit { phones: &[43.], ..none },
+        ("K1", "103") => Fit { stops: &[-33.], bottles: &[-43.], ..none },
+        ("K1", "105") => Fit { bottles: &[33.], ..none },
+        ("K1", "106") => Fit { hydrants: &[-33.], ..none },
+        ("K1", "107") => Fit { bottles: &[33.], ..none },
+        ("K1", "108") => Fit { bottles: &[-43.], ..none },
+        ("K1", "P157-1") => Fit { baskets: &[43.], ..none },
+        ("K1", "P158") => Fit { baskets: &[43.], ..none },
+        ("K1", "P163") => Fit { phones: &[43.], double: true, ..none },
+        ("K1", "P165") => Fit { baskets: &[33.], cameras: true, ..none },
+        ("K1", "P166") => Fit { bottles: &[33.], ..none },
+        ("K1", "P167") => Fit { stops: &[33.], ..none },
+        ("K1", "P168") => Fit { stops: &[-43.], ..none },
+        ("K1", "P169") => Fit { stops: &[-33.], ..none },
+        ("K1", "P170") => Fit { stops: &[43.], bottles: &[33.], ..none },
+        ("K1", "P172") => Fit { stops: &[43.], bottles: &[33.], baskets: &[-43.], ..none },
+        ("K1", "P173") => Fit { hydrants: &[-33.], bottles: &[43.], baskets: &[33.], ..none },
+        ("K1", "P176") => Fit { hydrants: &[43.], baskets: &[-33.], ..none },
+        ("K1", "P177") => Fit { bottles: &[-33.], ..none },
+        _ => return None,
+    })
+}
+/// At Geumgok and Gangchon only the booth was seen, so its machines are an
+/// estimate.
+pub fn vending(line: &str, stop: &str) -> Option<&'static [u32]> {
+    const COFFEE: u32 = 0x3b4044;
+    const PALE: u32 = 0xe4e6e4;
+    const GREY: u32 = 0xb4b8bb;
+    const ORANGE: u32 = 0xd0662a;
+    const BLACK: u32 = 0x222426;
+    const CREAM: u32 = 0xe8dfa6;
+    const RED: u32 = 0xb23a30;
+    Some(match (line, stop) {
+        ("Kd", "K233") | ("Kc", "K125") => &[STORE | GREY, GREY],
+        ("K4", "455") | ("K4", "456") => &[CREAM, GREY],
+        ("Kd", "K261") | ("Kc", "K319") | ("K1", "107") | ("K1", "P176") => &[GREY, GREY, STORE | GREY],
+        ("Kd", "K264") | ("Kc", "K322") | ("Kc", "K326") | ("Kc", "K333") | ("Kc", "K130") | ("Kf", "P128") | ("Kf", "P132") | ("Kf", "P134") => &[GREY, GREY],
+        ("Kd", "K265") => &[COFFEE, GREY],
+        ("Kc", "K316") => &[CREAM, PALE, STORE | CREAM],
+        ("Kc", "K324") | ("Kc", "K127") | ("Kf", "P125") | ("Kf", "P137") | ("K1", "109") => &[GREY, STORE | GREY],
+        ("Kc", "K327") => &[CREAM, GREY, STORE | CREAM],
+        ("Kc", "K328") => &[STORE | CREAM, CREAM, GREY],
+        ("Kc", "K329") => &[GREY, BLACK],
+        ("Kc", "K331") => &[STORE | CREAM, GREY, ORANGE, RED],
+        ("Kc", "K334") => &[RED, GREY, STORE | CREAM],
+        ("Kc", "K335") | ("Kf", "P127") => &[GREY, COFFEE],
+        ("Kc", "K129") => &[GREY],
+        ("Kc", "K132") | ("Kc", "K135") => &[STORE | CREAM, GREY],
+        ("Kf", "P124") => &[GREY, BLACK, COFFEE],
+        ("Kf", "P126") => &[GREY, GREY, STORE | CREAM],
+        ("Kf", "P129") => &[GREY, CREAM, STORE | CREAM],
+        ("Kf", "P130") | ("K1", "P162") => &[PALE],
+        ("Kf", "P139") => &[STORE | GREY, GREY, GREY],
+        ("Kf", "P140") => &[STORE | GREY, GREY, COFFEE],
+        ("K1", "100") => &[CREAM, CREAM],
+        ("K1", "101") => &[PALE, COFFEE],
+        ("K1", "P158") => &[STORE | CREAM, GREY, GREY],
+        ("K1", "P159") => &[STORE | GREY, GREY, GREY, GREY],
+        ("K1", "P165") => &[PALE, BLACK],
+        ("K1", "P171") => &[GREY, STORE | GREY, RED, STORE | GREY],
+        ("K1", "P172") => &[COFFEE, PALE],
+        _ => return None,
+    })
+}

@@ -187,15 +187,15 @@ fn cab_digits(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, side: f64, rear: bool)
         if digit == b'5' {
             let outline =
                 [[0.059, 0.138], [-0.054, 0.138], [-0.054, 0.011], [0.04, 0.011], [0.059, -0.01], [0.059, -0.118], [0.04, -0.138], [-0.059, -0.138]];
-            m.tube(PAINT, rgb(0x484d50), &outline.iter().map(|[u, v]| S(z - side * u, y + v)).collect::<Vec<_>>(), 0.012, 5., false);
+            m.tube(PAINT, rgb(0x63686b), &outline.iter().map(|[u, v]| S(z - side * u, y + v)).collect::<Vec<_>>(), 0.016, 5., false);
         } else if digit == b'9' {
-            m.ring(PAINT, rgb(0x484d50), &S, z, y + 0.069, 0.124, 0.153, 0.039, 0.021);
-            m.sheet(PAINT, rgb(0x484d50), &S, z - side * 0.062, y - 0.144, z - side * 0.041, y + 0.07, None);
-            m.sheet(PAINT, rgb(0x484d50), &S, z - 0.046, y - 0.144, z + 0.046, y - 0.123, None);
+            m.ring(PAINT, rgb(0x63686b), &S, z, y + 0.069, 0.124, 0.153, 0.045, 0.031);
+            m.sheet(PAINT, rgb(0x63686b), &S, z - side * 0.062, y - 0.144, z - side * 0.031, y + 0.07, None);
+            m.sheet(PAINT, rgb(0x63686b), &S, z - 0.046, y - 0.144, z + 0.046, y - 0.113, None);
         } else {
-            m.ring(PAINT, rgb(0x484d50), &S, z, y, 0.124, 0.291, 0.039, 0.021);
+            m.ring(PAINT, rgb(0x63686b), &S, z, y, 0.124, 0.291, 0.045, 0.031);
             if digit == b'8' {
-                m.sheet(PAINT, rgb(0x484d50), &S, z - 0.05, y - 0.01, z + 0.05, y + 0.01, None);
+                m.sheet(PAINT, rgb(0x63686b), &S, z - 0.05, y - 0.015, z + 0.05, y + 0.015, None);
             }
         }
     }
@@ -211,7 +211,14 @@ fn lamps<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, s: f64, b: 
             S(depth)(s * mix(0.92 + 0.186 * t, 1.406 + 0.012 * t, a), b + mix(0.173 + 0.225 * a, 0.676 + 0.018 * a, t))
         }
     };
-    let outline = rounded(0.5, 0.5, 1., 1., 0.138, 4.);
+    // The straight sides follow the curved cheek too, or it cuts through them.
+    let corners = rounded(0.5, 0.5, 1., 1., 0.138, 4.);
+    let mut outline: Vec<UV> = vec![];
+    for (i, &[x, y]) in corners.iter().enumerate() {
+        let [p, q] = corners[(i + 1) % corners.len()];
+        let parts = js::ceil(js::hypot(&[p - x, q - y]) / 0.12);
+        outline.extend(js::range(0., parts).map(|k| [mix(x, p, k / parts), mix(y, q, k / parts)]));
+    }
     let layer = |mat: Finish, col: f64, depth: f64, scale: f64, inner: f64| {
         let contour = |w: f64| outline.iter().copied().map(|[x, y]| pocket(depth, w)(x, y)).collect::<Vec<_>>();
         m.loft(mat, col, &contour(scale), &contour(inner), true);
@@ -270,6 +277,8 @@ fn apron(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             down.chain(back).collect::<Vec<_>>()
         };
         m.loft(TRIM, rgb(0x33383b), &rim(0.), &rim(-0.045), false);
+        // Behind the joint, where the two parts are divided differently.
+        m.patch(PAINT, IVORY, &(|u: f64, v: f64| skin.at(-0.004, s * mix(0.8, WRAP, u), mix(-0.25, -0.2, v))), 2. * steps, 1.);
         // The joint with the moulding above.
         let seam = |v: f64| js::range_to(0., steps).map(|j| skin.at(0.003, s * mix(1.02, WRAP, j / steps), v)).collect::<Vec<_>>();
         m.loft(RUBBER, rgb(0x6b6d6c), &seam(-0.297), &seam(-0.303), false);
@@ -351,13 +360,13 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         [0.652, 1.025, 0., 0.],
         [0.761, 1.12, 0., 0.],
         [0.8, 1.21, 0.76, 0.],
-        [0.872, 1.4, 0.9, 0.],
-        [0.903, 1.49, 0.94, 0.86],
-        [0.955, 1.64, 0.985, 0.915],
-        [1.01, 1.77, 1.02, 0.955],
-        [1.064, 1.86, 1.05, 0.985],
-        [1.13, 1.92, 1.083, 1.015],
-        [1.31, 1.965, 1.163, 1.08],
+        [0.872, 1.4, 0.93, 0.],
+        [0.903, 1.49, 0.99, 0.88],
+        [0.955, 1.64, 1.05, 0.965],
+        [1.01, 1.77, 1.085, 1.01],
+        [1.064, 1.86, 1.11, 1.04],
+        [1.13, 1.92, 1.137, 1.068],
+        [1.31, 1.965, 1.2, 1.125],
         [1.756, 2.045, 1.33, 1.24],
         [1.9, 2.05, 1.38, 1.262],
         [1.908, 2.049, 1.383, 1.23],
@@ -487,7 +496,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         TRIM,
         rgb(0x31373c),
         &(|u: f64, v: f64| {
-            let p = skin.at(0., round(u), -0.225);
+            let p = skin.at(-0.012, round(u), -0.225);
             [p[0], p[1], mix(p[2], g.shoulder, v)]
         }),
         3. * n,
@@ -510,7 +519,9 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         }
     };
     sign(PLACARD.destination, b + 2.083, 1.625, 0.237, INK);
-    sign(PLACARD.emblem, b + 0.464, 0.833, 0.155, GLYPH);
+    // Inside the edge of its place on the sheet, which shows the next one as a dashed line.
+    let [a, v, w, t] = PLACARD.emblem;
+    sign([a, v + 0.06 * t, w, 0.88 * t], b + 0.464, 0.833, 0.136, GLYPH);
     sign(if rear { PLACARD.tail_number } else { PLACARD.number }, b + 0.178, if rear { 0.625 } else { 0.39 }, 0.118, GLYPH);
     for [y, w] in [[0.902, 0.86], [1.909, 1.21]] {
         m.tube(RUBBER, SEAL, &js::range(0., 13.).map(|i| S(0.008)(w * (i - 6.) / 6., b + y)).collect::<Vec<_>>(), 0.014, 6., false);

@@ -54,8 +54,10 @@ fn walls_clear_the_trains() {
                 })
                 .unwrap_or_else(|| panic!("{} {dir}: 열차가 없음", line.code));
             let c = Arc::new(c);
-            let rails = Arc::new(Clearance::new(&c));
-            let land = SeoulLand::new(&c, &data, &rails);
+            // 앱과 같이 상행에서도 그 노선의 한 장면으로 땅을 짓는다.
+            let map = c.map();
+            let rails = Arc::new(Clearance::new(&map));
+            let land = SeoulLand::new(&map, &data, &rails);
             // 화면에 그리는 옆 측선. 250 m 칸마다 한 번만 고른다.
             let mut cells: HashMap<(i32, i32), Vec<SideTrack>> = HashMap::new();
             let mut fouled = |x: f64, y: f64, z: f64, (dx, dz): (f64, f64)| {

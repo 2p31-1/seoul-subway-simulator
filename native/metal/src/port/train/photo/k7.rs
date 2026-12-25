@@ -22,7 +22,7 @@ const WAIST: f64 = 0.47;
 const HALF_STRIPE: f64 = 0.17;
 const LINE: f64 = 0.018;
 
-const FINISH: Finish = Finish::new([0.335, 0.48, 0.064, 2.]);
+pub const FINISH: Finish = Finish::new([0.335, 0.48, 0.064, 2.]);
 
 pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool) {
     let q = side_at(x + js::sign(x) * 0.0035);

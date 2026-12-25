@@ -9,7 +9,8 @@ use super::oksu_park::{oksu_pier, oksu_ramps};
 use super::road_features::{road_features, Control};
 pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
-use super::road_bank::{Banks, Brink};
+use super::rail_ground::project;
+use super::road_bank::{self, Banks, Brink};
 use super::road_corner::{self, corners, footway, Corner};
 use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
@@ -22,10 +23,13 @@ use super::street_signals::{fixtures, SignalSite};
 pub use super::street_trees::street_tree_base;
 use super::street_trees::{street_trees, Floor, Verge};
 use super::stations::hall_stands::plain_halls;
-use super::subway_entrances::at_entrance;
+use super::stair_pit;
+use super::underpass;
+use super::subway_entrances::{at_entrance, entrances_near};
 use super::street_walkers::{street_walkers, Side, Walker};
 use super::teal_overpass::{teal_girders, teal_span};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
+use super::way::gap_at;
 use crate::course::Course;
 use crate::geom::*;
 use crate::js::{self, PI};
@@ -36,6 +40,18 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, LazyLock};
 
+/// 선로 중심에서 길의 난간까지 비워 둘 거리(m). 차체의 반 너비 1.6 m에 흔들림과 곡선의 몫을 더한 추정이다.
+const TRAIN_ROOM: f64 = 1.95;
+/// 같은 높이로 옆을 지나는 자기 노선의 선로 중심까지 옆으로 잰 거리.
+fn rail_room(c: &Course, p: &Vector3) -> Option<f64> {
+    let d = project(c, p.x, p.z)?;
+    let f = c.frame(d);
+    if js::abs(p.y - f.y) > 2.5 {
+        return None;
+    }
+    let q = ((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * c.layout_sign(d);
+    Some(js::min(js::abs(q), js::abs(q - gap_at(c, d))))
+}
 /// Kept apart from the box of `Batch`, so draws fall into the same groups as
 /// on the web.
 static UNIT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
@@ -170,14 +186,18 @@ impl RoadTile {
             corners: HashMap::new(),
             banks: Banks::default(),
         };
+        let mut walls = underpass::Walls::default();
         for id in roads.corrected(cell) {
+            walls.add(grade, id, &|x, z| land.ground(x, z));
             tile.segment(id, stops.get(&id).map_or(&[], Vec::as_slice));
         }
         std::mem::take(&mut tile.banks).place(&tile.street);
+        walls.place(&tile.street);
         oksu_ramps(&tile.pavement, &**land, cell.0, cell.1);
         let flat = |batch: Batch| {
             let mut model = batch.finish();
-            model.draws.iter_mut().for_each(|d| d.cast_shadow = false);
+            // 지하차도의 지붕은 그 밑의 길에 그늘을 드리운다.
+            model.draws.iter_mut().for_each(|d| d.cast_shadow &= d.material == stair_pit::STONE);
             model
         };
         Self {
@@ -316,8 +336,9 @@ impl Builder<'_> {
         // Trees, lamps and signals stand on a street with a subway under it as
         // long as the soil above the station box holds their footings.
         let planted = open || !raised && roof <= js::min(a, b) - 1.5;
-        let shoulder = narrow && !raised && open;
-        let boxed = in_gallery(row);
+        let trench = grade.trenches.contains_key(&id);
+        let boxed = in_gallery(row) || trench;
+        let shoulder = narrow && !raised && open && !trench;
         let base = if boxed {
             0.1
         } else if raised {
@@ -403,7 +424,7 @@ impl Builder<'_> {
             return;
         }
         let first_lane = traffic.len();
-        if row.chained && js::abs(a - b) < length * 0.19 && ground < h + 0.12 {
+        if row.chained && js::abs(a - b) < length * 0.19 && (trench || ground < h + 0.12) {
             traffic.extend(lanes(&RoadSpan {
                 x,
                 z,
@@ -488,6 +509,10 @@ impl Builder<'_> {
             .map(|s| {
                 let junction = s.junction.map(|n| meeting.junctions[n]);
                 let t = s.post();
+                // 건널목 앞의 횡단보도에는 신호등이 없다. 차는 차단기 앞에 선다(백마 건널목의 사진).
+                if railway.is_some() && s.junction.is_none() {
+                    return None;
+                }
                 if !on(t) || !planted || control == Some(Control::Uncontrolled) || junction.is_some_and(|j| !j.signal) || first_lane == traffic.len() {
                     return None;
                 }
@@ -541,7 +566,7 @@ impl Builder<'_> {
             }
             for (s, site) in meeting.stops.iter().zip(&sites).filter(|(s, _)| s.junction.is_none()) {
                 let (Some(walk), Some(line)) = (s.walk, if lane.sign > 0. { s.ahead } else { s.oncoming }) else { continue };
-                if control == Some(Control::Uncontrolled) {
+                if control == Some(Control::Uncontrolled) || railway.is_some() {
                     continue;
                 }
                 let axis = usize::from(js::abs(dx) < js::abs(dz));
@@ -616,9 +641,19 @@ impl Builder<'_> {
             }
         }
         let seed = random(x * 15471. + z * 671.);
+        // 길가의 기둥, 난간, 가로등은 열차의 자리에 서지 않는다. 레일보다 한참 낮은 고가 밑의 길과, 지붕보다
+        // 높은 길은 여기에 들지 않는다. `ROOF`는 `Clearance`의 지붕에서 레일까지이고, `height`는 세우는 것의 높이다.
+        let on_rails = |p: Vector3, size: f64, height: f64| {
+            const ROOF: f64 = 6.7;
+            let roof = floor(p.x, p.z, size, size, 0.);
+            p.y < roof && p.y + height > roof - ROOF
+        };
+        // 보도 옆 비탈의 끝이 닿는 땅에 열차가 다니는지.
+        let rails_below = |x: f64, z: f64| on_rails(v3(x, land.ground(x, z), z), 0., 1.3);
         let clear = |p: Vector3, gap: f64| {
+            const POST: f64 = 5.;
             let size = gap * 2. + 1.;
-            !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
+            !on_rails(p, gap * 2., POST) && !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
         };
         let road_name = row.name.as_deref().unwrap_or("");
         // Several OSM ways have the Korean name duplicated in name:en.
@@ -643,6 +678,11 @@ impl Builder<'_> {
             let edge = sign * width * 0.5;
             let side = footway(width);
             // 다른 길이 붙는 곳과 둥근 모퉁이에서는 연석과 보도를 끊는다.
+            // 지하 출구의 계단 구멍. 보도와 점자 띠를 그 둘레로 돌린다.
+            let wells = stair_pit::gaps(entrances_near(cx, cz).filter(|e| land.dug(e)), |px, pz| {
+                let (t, q) = ((px - x) * dx + (pz - z) * dz, (pz - z) * dx - (px - x) * dz);
+                [t, sign * q - width * 0.5]
+            });
             let gone = |low: f64, high: f64| {
                 let mut cuts = way.map_or_else(Vec::new, |i| meets.openings(i, sign * low, sign * high));
                 cuts.extend(&rounded[usize::from(sign < 0.)]);
@@ -672,10 +712,18 @@ impl Builder<'_> {
             let broken = |d: f64, r: f64| kerbs.iter().all(|[lo, hi]| d < lo + if *lo > 0. { r } else { 0. } || d > hi - if *hi < length { r } else { 0. });
             if bridge || freeway {
                 let joint = |angle: f64| 0.02 + js::min(1.5, js::max(0., sign * js::tan(angle / 2.) * width * 0.5));
+                // 선로와 같은 상판을 달리는 길의 난간은 열차의 자리 밖으로 물린다(동작대교 남단). 지도에서 그런
+                // 길의 너비는 차로 수로 어림한 값이라 선로 쪽으로 넘칠 수 있다.
+                let clear_of_rail = |t: f64| {
+                    let p = at(t, edge, 0.);
+                    rail_room(course, &p).map_or(0., |room| js::max(0., TRAIN_ROOM - room))
+                };
+                let inside = if bridge { js::min(1.5, [0., 0.25, 0.5, 0.75, 1.].map(|t| clear_of_rail(length * t)).into_iter().fold(0., js::max)) } else { 0. };
+                let line = edge - sign * (0.12 + inside);
                 let barrier = |lo: f64, hi: f64| {
                     for [lo, hi] in rest(lo, hi, &mut gone(width * 0.5 - 0.26, width * 0.5 + 0.02)) {
-                        strip(edge - sign * 0.12, 0.38, 0.28, 0.86, 0x93948f, lo, hi);
-                        strip(edge - sign * 0.12, 0.87, 0.13, 0.14, 0xb8bcb8, lo, hi);
+                        strip(line, 0.38, 0.28, 0.86, 0x93948f, lo, hi);
+                        strip(line, 0.87, 0.13, 0.14, 0xb8bcb8, lo, hi);
                     }
                 };
                 let (lo, hi) = (-joint(entry), length + joint(exit));
@@ -685,14 +733,46 @@ impl Builder<'_> {
                     barrier(lo, hi);
                 }
             } else {
-                for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side)) {
-                    strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, lo, hi);
+                // 굽은 길의 안쪽에서는 이웃 토막의 보도와 엇갈려 끝이 튀어나온다.
+                let inner = |angle: f64| js::min(length * 0.45, js::max(0., -sign * js::tan(angle / 2.)) * (width * 0.5 + side * 0.5));
+                let paved = rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side));
+                // 보도가 끊긴 자리에서는 차도의 옆면이 드러난다. 다른 길이 덮지 않는 곳만 묻는다.
+                if !raised && open {
+                    let taken = |x: f64, z: f64| streets.contains(x, z, 0.02) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05);
+                    let outside = Brink { at: &at, edge: edge + sign * 0.02, sign, top: 0., ground: &|x, z| land.ground(x, z), taken: &taken };
+                    for [lo, hi] in rest(0., length, &mut paved.clone()) {
+                        banks.add(&outside, lo, hi);
+                    }
+                }
+                for [lo, hi] in paved {
+                    let (lo, hi) = (js::max(lo, inner(entry)), js::min(hi, length - inner(exit)));
+                    // 양쪽이 끊긴 짧은 조각은 보도로 보이지 않는다.
+                    if hi - lo < 0.03 || hi - lo < 4. && lo > 0.1 && hi < length - 0.1 || hi - lo < 2.5 && hi - lo < length * 0.4 {
+                        continue;
+                    }
+                    for ([lo, hi], [near, far]) in stair_pit::around([lo, hi], [0.1, side + 0.1], &wells) {
+                        strip_in(street, SIDEWALK, edge + sign * (near + far) * 0.5, -0.19, far - near, 0.65, 0xffffff, lo, hi);
+                    }
                     if !raised && open {
                         let taken = |x: f64, z: f64| {
-                            streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05)
+                            streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05)
                         };
-                        let outside = Brink { at: &at, edge: edge + sign * (side + 0.1), sign, ground: &|x, z| land.ground(x, z), taken: &taken };
+                        let outside = Brink { at: &at, edge: edge + sign * (side + 0.1), sign, top: road_bank::TOP, ground: &|x, z| land.ground(x, z), taken: &taken };
                         banks.add(&outside, lo, hi);
+                        // 파인 선로 옆에는 비탈을 눕힐 자리가 없다. 보도 밑을 옹벽으로 막는다.
+                        let face = edge + sign * (side - 0.02);
+                        let drop = |t: f64| {
+                            let p = at(t, face, 0.);
+                            p.y - land.ground(p.x, p.z)
+                        };
+                        let free = |t: f64| {
+                            let foot = at(t, face + sign * 0.6 * js::max(0., drop(t)), 0.);
+                            drop(t) < 0.4 || !rails_below(foot.x, foot.z)
+                        };
+                        for (lo, hi) in gaps(lo, hi, free) {
+                            let deep = js::upto(lo, hi, 2.).chain([hi]).map(drop).fold(0.4, js::max) + 0.3;
+                            strip_in(street, Mat::CEMENT, face, -deep * 0.5, 0.2, deep, 0xb1ada2, lo, hi);
+                        }
                     }
                 }
                 for [lo, hi] in &kerbs {
@@ -702,7 +782,7 @@ impl Builder<'_> {
                     let rail = edge + sign * side;
                     let barred = |t: f64| {
                         let p = at(t, rail, 0.);
-                        broken(t, 0.) || !plain_halls() && at_entrance(p.x, p.z, 0.2)
+                        broken(t, 0.) || on_rails(p, 0.2, 1.3) || !plain_halls() && at_entrance(p.x, p.z, 0.2)
                     };
                     for (lo, hi) in gaps(from, to, barred) {
                         strip(rail, 0.29, 0.21, 0.38, 0xa4a7a5, lo, hi);
@@ -717,13 +797,17 @@ impl Builder<'_> {
                     }
                 }
                 if side > 2. && to - from > 3. {
-                    for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 1.4, width * 0.5 + 1.8)) {
+                    let mut cuts = gone(width * 0.5 + 1.4, width * 0.5 + 1.8);
+                    cuts.extend(wells.iter().filter(|(_, q)| q[0] < 1.8 && q[1] > 1.4).map(|w| w.0));
+                    for [lo, hi] in rest(0., length, &mut cuts) {
                         strip(edge + sign * 1.61, 0.14, 0.27, 0.016, 0xd4a545, lo, hi);
+                        super::props::placing::guide(street, edge + sign * 1.61, lo, hi, &at);
                     }
                     for d in js::upto(from + 3.75, to - 1.25, 9.1).filter(|d| !broken(*d, 0.4)) {
                         // Cast-iron storm grates lie at the gutter, outside the edge stripe.
                         paint_in(edge - sign * 0.168, 0.031, 0.205, 0x303034, d - 0.336, d + 0.336);
                         super::props::street_sites::at_grate(street, row, sign, d, &at, rot);
+                        super::props::placing::drain(street, row, sign, d, &at);
                         for dt in [-0.24, -0.079, 0.079, 0.24] {
                             paint_in(edge - sign * 0.166, 0.034, 0.213, 0x626368, d + dt - 0.028, d + dt + 0.028);
                         }
@@ -737,8 +821,12 @@ impl Builder<'_> {
                         strip(edge + 0.66 * sign, 0.154, 0.56, 0.031, 0xecbb32, crossing_at - 1.78, crossing_at + 1.78);
                         if side > 2. {
                             strip(edge + 1.24 * sign, 0.155, 0.68, 0.024, 0xd5a536, crossing_at - 0.14, crossing_at + 0.14);
+                            super::props::placing::warn(street, row, sign, crossing_at, &at);
                         }
-                        for s in [-1., 1.] {
+                        let kerb = |t: f64, q: f64| at(crossing_at + t, edge + sign * q, 0.135);
+                        let free = |t: f64, p: Vector3| !broken(crossing_at + t, 0.15) && clear(p, 0.15);
+                        let ends: &[f64] = if super::props::placing::crossing(street, &kerb, &free) { &[] } else { &[-1., 1.] };
+                        for s in ends {
                             let mut q = *p.clone().add_scaled_vector(dir, 1.63 * s);
                             q.y += 0.33;
                             block(q, 0.147, 0.91, 0.147, 0x393c3d);
@@ -807,9 +895,11 @@ impl Builder<'_> {
             }
             let outside = edge + sign * if bridge || freeway { -0.12 } else { 0.87 };
             let p = at(t, outside, 0.065);
+            // 가장 높은 가로등(street_finish.rs)의 꼭대기까지.
+            const LAMP: f64 = 9.5;
             let lamp = (to - from > 18. || !road_name.is_empty()) && sign > 0.;
             let overhead = (lamp && width >= 10. && forward >= 2. && !freeway && !bridge).then(|| overhead(t)).flatten();
-            if lamp && !blocked(t) && (bridge || freeway || clear(p, 0.33)) {
+            if lamp && !blocked(t) && !on_rails(p, 0.66, LAMP) && (bridge || freeway || clear(p, 0.33)) {
                 street_lamp(
                     street,
                     signs,
@@ -827,6 +917,7 @@ impl Builder<'_> {
                         speed: if speed != 0. && speed <= 90. && chain < 100. { speed } else { 0. },
                         express: bridge || freeway,
                         overhead: overhead.as_deref(),
+                        by_rails: [-6., -3., 0., 3., 6.].iter().any(|u| on_rails(at(t + u, outside + 1.7, 0.079), 3., 1.3)),
                     },
                 );
             }
@@ -856,11 +947,16 @@ impl Builder<'_> {
                     blocked: &occupied,
                     clear: &clear,
                 };
+                super::props::placing::along(street, &walk);
                 if course.line.code.starts_with('K') {
                     street_walkers(walkers, land, [x, z, u], row.name.is_some(), &walk);
                 }
             }
         }
+        super::props::placing::lids(street, row, length, &at, &|t, q| {
+            let lines = walks.iter().map(|w| (*w, ZEBRA + 0.5)).chain(ahead.iter().chain(&oncoming).map(|w| (*w, 0.8)));
+            runs(q).iter().any(|[lo, hi]| (lo + 0.5..hi - 0.5).contains(&t)) && lines.into_iter().all(|(w, r)| js::abs(t - w) > r)
+        });
         // Guro Health Center crossing: white diamonds, arrows, conspicuous
         // transverse stop lines, and yellow tactile paving behind the kerb.
         // https://go.seoul.co.kr/news/newsView.php?id=20251128500175
@@ -906,229 +1002,5 @@ impl Builder<'_> {
                 signs.surface(street, &key, &mat);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::oracle::{check, course, model, Value};
-    use crate::scene::land::Surface;
-    use crate::scene::street_walkers::update_street_walkers;
-    use crate::scene::road_features::load_road_features;
-    use crate::scene::road_network::tests::{data, network};
-    use crate::scene::seoul_facades::load_seoul_trees;
-    use crate::scene::seoul_land::{line_roads, LandData};
-
-    /// The same as in scripts/port/cases/scene/roads.mjs.
-    struct Ground;
-    impl Surface for Ground {
-        fn ground(&self, x: f64, z: f64) -> f64 {
-            14. + (x / 64.).floor() % 7. * 0.83 + (z / 96.).floor() % 5. * 1.17 + 0.001 * (x % 64.)
-        }
-    }
-    impl Land for Ground {
-        fn water(&self, x: f64, z: f64) -> bool {
-            (x / 32.).floor() % 11. == 0. && (z / 32.).floor() % 7. == 0.
-        }
-        fn on_track(&self, x: f64, _: f64, w: f64, _: f64, _: f64) -> bool {
-            ((x + w) / 90.).floor() % 13. == 3.
-        }
-    }
-    fn floor(x: f64, z: f64) -> f64 {
-        if (x / 170.).floor() % 5. == 1. {
-            16. + (z / 210.).floor() % 4. * 3.1
-        } else {
-            f64::NEG_INFINITY
-        }
-    }
-
-    fn tiles(source: &StreetSource, roads: &Arc<RoadNetwork>, u: i32, v: i32) -> (Value, Vec<RoadTile>) {
-        let StreetSource { course, kit, .. } = source;
-        let mut present = HashSet::new();
-        let mut tiles = vec![];
-        let mut kept = vec![];
-        for cell in (u - 2..=u + 2).flat_map(|i| (v - 2..=v + 2).map(move |j| (i, j))) {
-            present.insert(cell);
-            let streets = Streets { roads: roads.clone(), tiles: Arc::new(present.clone()) };
-            let mut grove = Batch::new(course, kit, "");
-            grove.streets = Some(streets.check());
-            let mut tile = RoadTile::new(source, &grove, cell, &streets);
-            tile.signs.claim([&mut tile.pavement, &mut tile.street]);
-            let flag = |v: bool| v as u32 as f64;
-            let lane = |l: &Arc<TrafficLane>| {
-                let c = l.crossing.as_ref();
-                [
-                    l.x,
-                    l.z,
-                    l.a,
-                    l.b,
-                    l.length,
-                    l.dx,
-                    l.dz,
-                    l.q,
-                    l.sign,
-                    l.speed,
-                    l.spacing,
-                    l.phase,
-                    flag(l.bus),
-                    l.lane,
-                    l.offset,
-                    l.stop.unwrap_or(f64::NAN),
-                    c.map_or(f64::NAN, |c| c.x),
-                    c.map_or(f64::NAN, |c| c.axis()),
-                    l.entry,
-                    l.exit,
-                ]
-            };
-            tiles.push(Value::object([
-                ("pavement", model(&tile.pavement, kit)),
-                ("street", model(&tile.street, kit)),
-                ("grove", model(&grove.finish(), kit)),
-                ("traffic", Value::F64(tile.traffic.iter().flat_map(lane).collect())),
-            ]));
-            kept.push(tile);
-        }
-        (Value::List(tiles), kept)
-    }
-
-    #[test]
-    fn same_as_web() {
-        load_road_features(&data("seoul-road-features.bin")).unwrap();
-        let roads = network();
-        check("scene/seoul-roads", |case, input| {
-            if case == "stops" {
-                let cell = |c: &Value| {
-                    let cell = (c[0].num() as i32, c[1].num() as i32);
-                    let found = road_stops(&roads, cell);
-                    let list = roads.corrected(cell).filter_map(|id| Some((id, found.get(&id)?))).flat_map(|(id, list)| {
-                        let r = &roads[id];
-                        list.iter().map(move |b| {
-                            Value::List(vec![r.x.into(), r.z.into(), (&b.stop.id).into(), b.sign.into(), b.t.into(), b.span.into()])
-                        })
-                    });
-                    Value::List(list.collect())
-                };
-                return Value::List(input.list().iter().map(cell).collect());
-            }
-            let course = course(input);
-            let kit = Surfaces::open();
-            let clearance = Arc::new(|x: f64, z: f64, _: f64, _: f64, _: f64| floor(x, z)) as Arc<Clear>;
-            let land: Arc<dyn Land> = Arc::new(Ground);
-            let ground = Arc::new(|x, z| Ground.ground(x, z));
-            let grade = Arc::new(RoadGrade::new(course.clone(), ground, clearance.clone(), roads.clone()));
-            let source = StreetSource { course: course.clone(), kit: kit.clone(), land, clearance, grade };
-            tiles(&source, &roads, input["u"].num() as i32, input["v"].num() as i32).0
-        });
-    }
-
-    /// Time to solve the levels of a line and to build its tiles.
-    #[test]
-    #[ignore = "measures time"]
-    fn speed() {
-        use std::time::Instant;
-        load_road_features(&data("seoul-road-features.bin")).unwrap();
-        let roads = network();
-        let web = crate::oracle::web("scene/seoul-roads");
-        for name in ["busy", "center"] {
-            let input = &web[name]["input"];
-            let (course, kit) = (course(input), Surfaces::open());
-            let clearance: Arc<Clear> = Arc::new(|x: f64, z: f64, _: f64, _: f64, _: f64| floor(x, z));
-            let ground = Arc::new(|x, z| Ground.ground(x, z));
-            let start = Instant::now();
-            let grade = Arc::new(RoadGrade::new(course.clone(), ground, clearance.clone(), roads.clone()));
-            let solved = start.elapsed();
-            let source = StreetSource { course: course.clone(), kit: kit.clone(), land: Arc::new(Ground), clearance, grade };
-            let (u, v) = (input["u"].num() as i32, input["v"].num() as i32);
-            let present: HashSet<Cell> = (u - 2..=u + 2).flat_map(|i| (v - 2..=v + 2).map(move |j| (i, j))).collect();
-            let streets = Streets { roads: roads.clone(), tiles: Arc::new(present.clone()) };
-            // The quickest of several rounds of each tile, as the machine may be busy.
-            let mut times = vec![];
-            for cell in &present {
-                let mut best = f64::INFINITY;
-                for _ in 0..8 {
-                    let start = Instant::now();
-                    let mut grove = Batch::new(&course, &kit, "");
-                    grove.streets = Some(streets.check());
-                    let tile = RoadTile::new(&source, &grove, *cell, &streets);
-                    std::hint::black_box((&tile.street, grove.finish()));
-                    best = best.min(start.elapsed().as_secs_f64() * 1e3);
-                }
-                times.push(best);
-            }
-            times.sort_by(f64::total_cmp);
-            println!("{name}: levels {solved:.1?}, tile median {:.2} ms, slowest {:.2} ms", times[times.len() / 2], times[times.len() - 1]);
-        }
-    }
-    /// Answers of the web's terrain, by the bits of the arguments.
-    struct Asked(&'static str, HashMap<Vec<u64>, f64>);
-    impl Asked {
-        fn new(input: &Value, name: &'static str) -> Self {
-            let (width, rows) = (input[name]["width"].num() as usize, input[name]["values"].nums());
-            let bits = |n: &f64| (n + 0.).to_bits();
-            Self(name, rows.chunks_exact(width).map(|r| (r[..width - 1].iter().map(bits).collect(), r[width - 1])).collect())
-        }
-        fn get(&self, args: &[f64]) -> f64 {
-            let key: Vec<u64> = args.iter().map(|n| (n + 0.).to_bits()).collect();
-            self.1.get(&key).copied().unwrap_or_else(|| {
-                // The comparison goes on, to show where the two part.
-                println!("the web never asked {}{args:?}", self.0);
-                0.
-            })
-        }
-    }
-    struct Recorded([Asked; 6]);
-    impl Surface for Recorded {
-        fn ground(&self, x: f64, z: f64) -> f64 {
-            self.0[0].get(&[x, z])
-        }
-    }
-    impl Land for Recorded {
-        fn road_base(&self, x: f64, z: f64) -> f64 {
-            self.0[1].get(&[x, z])
-        }
-        fn water(&self, x: f64, z: f64) -> bool {
-            self.0[2].get(&[x, z]) != 0.
-        }
-        fn on_track(&self, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bool {
-            self.0[3].get(&[x, z, w, l, angle]) != 0.
-        }
-        fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {
-            self.0[4].get(&[x, z, width]) != 0.
-        }
-        fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
-            self.0[5].get(&[x, z, radius, ignore_paths as u32 as f64]) != 0.
-        }
-    }
-    /// The roads as each line draws them, on its real terrain.
-    #[test]
-    fn real_ground_same_as_web() {
-        load_road_features(&data("seoul-road-features.bin")).unwrap();
-        let maps = LandData::load().unwrap();
-        // The comparison of people means nothing unless there are some.
-        let met = std::cell::Cell::new(0);
-        check("scene/seoul-roads-real", |_, input| {
-            let (course, kit) = (course(input), Surfaces::open());
-            load_seoul_trees(&kit);
-            let roads = line_roads(&course, &maps);
-            let names = ["ground", "roadBase", "water", "onTrack", "plantingClear", "railPierClear"];
-            let land = Arc::new(Recorded(names.map(|n| Asked::new(input, n))));
-            let floor = Asked::new(input, "floor");
-            let clearance: Arc<Clear> = Arc::new(move |x, z, w, l, r| floor.get(&[x, z, w, l, r]));
-            let base = land.clone();
-            let ground = Arc::new(move |x, z| base.road_base(x, z));
-            let grade = Arc::new(RoadGrade::new(course.clone(), ground, clearance.clone(), roads.clone()));
-            let source = StreetSource { course, kit, land, clearance, grade };
-            let (tiles, kept) = tiles(&source, &roads, input["u"].num() as i32, input["v"].num() as i32);
-            let people = [(3., 12.5 * 3600.), (47.3, 8.2 * 3600.)].map(|(time, clock)| {
-                let mut pieces = vec![];
-                let walkers = kept.iter().map(|t| &t.walkers[..]).filter(|w| !w.is_empty());
-                update_street_walkers(&mut pieces, walkers, input["eye"].vec3(), time, clock, false);
-                Value::F32(bytemuck::cast_slice(&pieces).to_vec())
-            });
-            met.set(met.get() + people[1].nums().len() / 15);
-            Value::object([("tiles", tiles), ("people", Value::List(people.into()))])
-        });
-        assert!(met.get() > 1000, "{} body parts", met.get());
     }
 }

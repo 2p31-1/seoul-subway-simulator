@@ -1,6 +1,7 @@
 //! `src/scene/sangbong-villas.ts`.
 use super::geometry::{Batch, random};
 use super::gwangun_verge::Place;
+use super::other_lines::{axis, other_roads};
 use super::props::facade_sites::Villa;
 use super::verge::verge_land;
 use crate::js;
@@ -87,8 +88,17 @@ const STOREY: f64 = 2.8;
 fn villa_depth(b: &Batch, place: Place, h: &House) -> Option<f64> {
     let land = verge_land(&b.course)?;
     land.ground.as_ref()?;
+    // The Gyeongchun Line comes in beside the branch before Sangbong.
+    let on_rails = |front: f64| {
+        js::through(-0.5, 0.5, 0.25).into_iter().any(|u| {
+            let (d, near) = place(h.u + u * h.along, front);
+            let far = place(h.u, front + h.deep).1;
+            let (lo, hi) = (js::min(near, far) - 2.4, js::max(near, far) + 2.4);
+            other_roads(&b.course).any(|(i, [a, z])| (a..=z).contains(&d) && (lo..=hi).contains(&axis(&b.course, i, d)))
+        })
+    };
     js::through(6.5, 13., 1.3).find(|front| {
-        [-0.5, 0., 0.5].iter().all(|u| {
+        !on_rails(*front) && [-0.5, 0., 0.5].iter().all(|u| {
             [0., 0.5, 1.].iter().all(|v| {
                 let (d, x) = place(h.u + u * h.along, front + v * h.deep);
                 let p = b.coord(d, x, 0.);

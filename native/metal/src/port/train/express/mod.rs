@@ -284,18 +284,23 @@ pub struct Circuits {
     pub front: bool,
     pub tail: bool,
     pub saloon: bool,
+    /// 운전실 천장의 등. 달릴 때는 앞이 잘 보이게 끈다.
     pub cab: bool,
+    /// 운전대의 계기와 화면.
+    pub desk: bool,
     pub board: bool,
 }
 impl Circuits {
-    pub const ON: Self = Self { front: true, tail: true, saloon: true, cab: true, board: true };
-    /// 꺼진 등의 밝기를 0으로 한 모양. `power`는 동력차라 실내등이 운전실의 것이다.
+    pub const ON: Self = Self { front: true, tail: true, saloon: true, cab: true, desk: true, board: true };
+    pub const RUNNING: Self = Self { cab: false, ..Self::ON };
+    /// 꺼진 등의 밝기를 0으로 한 모양. `power`는 동력차라 실내등이 운전실의 것이고, 갈래 1은 계기뿐이다.
     fn wire(self, shape: &Arc<CoachGeometry>, power: bool) -> Arc<CoachGeometry> {
         let room = if power { self.cab } else { self.saloon };
         let off = |part: u8| match part {
             2 => !self.front,
             3 => !self.tail,
-            1 | 20..=24 | 30 => !room,
+            1 if power => !self.desk,
+            1 | 20..=27 | 30 => !room,
             _ => false,
         };
         if !shape.vertices.iter().any(|v| off(v.finish[3])) {
@@ -309,7 +314,7 @@ impl Circuits {
     }
 }
 fn ktx_set() -> Detail {
-    ktx_lit(Circuits::ON)
+    ktx_lit(Circuits::RUNNING)
 }
 /// 등의 상태를 고른 KTX. 직접 운전할 때 쓴다.
 pub fn make_lit(kit: &Surfaces, lights: Circuits) -> Detail {

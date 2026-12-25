@@ -3,16 +3,17 @@
 //! estimates in metres from the rail; the photographs are named in
 //! docs/seoul-line2-streets.md.
 use super::line2_finish::LINE_TWO_HALL;
-use super::line2_houses::BESIDE_PLATFORM;
 use crate::course::Platform;
+use crate::geom::Vector3;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::platform_access::UNDERPASS_DROP;
 use crate::scene::platform_finish::Wall;
 use crate::scene::rail_ground::rail_street;
 use crate::scene::verge::verge_land;
+use crate::scene::wayside::cross_section;
 
 const JOINT: u32 = 0x77746c;
 
@@ -114,7 +115,7 @@ pub fn konkuk_street(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
         b.sweep(Mat::PAINT, a, z, &[P(x(0.3), 5.52), P(x(0.3), 5.9), P(x(-0.1), 5.98)], BLUE, 1., 3.2);
         // Tower beside the last bay.
         let map = s * turn;
-        if map < 0. && BESIDE_PLATFORM {
+        if map < 0. && !WEB_LOOK {
             let (t0, t1) = (st.half - 7.6, st.half - 0.4);
             let (mid, l) = ((t0 + t1) / 2., t1 - t0);
             let (near, far) = (0.24, 3.9);
@@ -157,17 +158,19 @@ pub fn konkuk_street(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
     }
 }
 
-/// Exit 1 lies 24 m left of the outbound track; the walkway ends in the
-/// building beside it. Its place along the station is an estimate.
+/// The walkway to exit 1 (3755, 24002) stands where the outline of the station,
+/// OSM 628519406, reaches out to the pavement. Two flights (way 1112204928) turn
+/// down from its end beside a glass lift.
 fn walkway(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, at: &dyn Fn(f64) -> f64, floor: f64) {
     const GLASS: u32 = 0x45b5a8;
     const RIB: u32 = 0xc9cfcd;
-    const MID: f64 = -69.8;
+    let (mapped, _) = cross_section(&b.course, 8019., 2801.5, st.d);
+    let axis = (mapped - st.d) * b.course.dir;
     const HALF_WIDTH: f64 = 2.9;
     const REACH: f64 = 15.5;
-    let p = |t: f64, out: f64, y: f64| b.coord(at(MID + t), x(out), y);
+    let p = |t: f64, out: f64, y: f64| b.coord(at(axis + t), x(out), y);
     let block = |key: Mat, t: f64, out: f64, y: f64, along: f64, tall: f64, deep: f64, color: u32| {
-        b.box_(key, at(MID + t), x(out), y, deep, tall, along, color);
+        b.box_(key, at(axis + t), x(out), y, deep, tall, along, color);
     };
     let (from, mid) = (0.2, (REACH + 0.2) / 2.);
     let long = REACH - from;
@@ -230,7 +233,7 @@ fn walkway(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, at: &dyn Fn(f64) ->
             if !land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()).is_none_or(|free| free(q.x, q.z, 0.6)) {
                 continue;
             }
-            let ground = rail_street(c, at(MID + t), x(out), street) - 0.8;
+            let ground = rail_street(c, at(axis + t), x(out), street) - 0.8;
             let high = floor - 0.79;
             block(Mat::BASE, t, out, (ground + high) / 2., 0.86, high - ground, 0.86, 0xc6c4bb);
             for y in js::upto(ground + 1.4, high, 0.9) {
@@ -239,4 +242,61 @@ fn walkway(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, at: &dyn Fn(f64) ->
             block(Mat::GRANITE, t, out, ground + 1.1, 0.9, 1.1, 0.9, 0x85827b);
         }
     }
+    // Lower flight outwards beside the walkway, upper flight back to its end.
+    let foot = rail_street(c, at(axis - 6.6), x(REACH + 0.4), street);
+    let rise = floor - foot;
+    if !(3. ..12.).contains(&rise) {
+        return;
+    }
+    let both = |key: Mat, [q, r, s, t]: [Vector3; 4], color: u32| {
+        b.quad(key, q, r, s, t, color, 1.6);
+        b.quad(key, t, s, r, q, color, 1.6);
+    };
+    const RUN: f64 = 10.2;
+    let (near, wide) = (REACH + 0.2, 1.3);
+    let half = foot + rise / 2.;
+    for (middle, from, to, low) in [(-6.6, near, near + RUN, foot), (-1.2, near + RUN, near, half)] {
+        let n = js::ceil(rise / 2. / 0.168);
+        let step = |i: f64| (from + (to - from) * i / n, low + rise / 2. * i / n);
+        let (l, r) = (middle - wide, middle + wide);
+        for i in js::range(0., n) {
+            let ((o0, y0), (o1, y1)) = (step(i), step(i + 1.));
+            both(Mat::GRANITE, [p(l, o0, y0), p(r, o0, y0), p(r, o0, y1), p(l, o0, y1)], 0x8f8f8b);
+            both(Mat::GRANITE, [p(l, o0, y1), p(r, o0, y1), p(r, o1, y1), p(l, o1, y1)], 0xaaa9a3);
+        }
+        let top = low + rise / 2.;
+        both(Mat::PAINT, [p(l, from, low - 0.3), p(r, from, low - 0.3), p(r, to, top - 0.3), p(l, to, top - 0.3)], 0x8f9492);
+        for t in [l, r] {
+            both(Mat::PAINT, [p(t, from, low - 0.35), p(t, to, top - 0.35), p(t, to, top + 0.2), p(t, from, low + 0.2)], RIB);
+            for up in [0.6, 1.05] {
+                b.rod(Mat::STEEL, p(t, from, low + up), p(t, to, top + up), 0.028, 0xb9bfc0, 0.);
+            }
+            for i in js::range_to(0., 7.) {
+                let (o, y) = (from + (to - from) * i / 7., low + rise / 2. * i / 7.);
+                b.rod(Mat::STEEL, p(t, o, y), p(t, o, y + 1.05), 0.024, 0xb9bfc0, 0.);
+            }
+        }
+    }
+    let (o0, o1) = (near + RUN, near + RUN + 2.4);
+    let (l, r) = (-6.6 - wide, -1.2 + wide);
+    block(Mat::GRANITE, (l + r) / 2., (o0 + o1) / 2., half - 0.15, r - l, 0.3, o1 - o0, 0xaaa9a3);
+    for up in [0.6, 1.05] {
+        for (from, to) in [((l, o0), (l, o1)), ((l, o1), (r, o1)), ((r, o1), (r, o0)), ((-5.3, o0), (-2.5, o0))] {
+            b.rod(Mat::STEEL, p(from.0, from.1, half + up), p(to.0, to.1, half + up), 0.028, 0xb9bfc0, 0.);
+        }
+    }
+    for t in [l + 0.4, r - 0.4] {
+        let ground = rail_street(c, at(axis + t), x(o1 - 0.5), street) - 0.8;
+        b.rod(Mat::PAINT, p(t, o1 - 0.5, ground), p(t, o1 - 0.5, half - 0.3), 0.16, RIB, 0.);
+    }
+    // Lift in green glass, its door towards the street.
+    let (mid, reach, high) = (1.65, near + 1.1, head + 0.5);
+    block(Mat::GLASS, mid, reach, (foot - 0.5 + high) / 2., 2.2, high - foot + 0.5, 2.1, GLASS);
+    for t in [mid - 1.1, mid + 1.1] {
+        for o in [reach - 1.05, reach + 1.05] {
+            b.rod(Mat::PAINT, p(t, o, foot - 0.5), p(t, o, high), 0.07, RIB, 0.14);
+        }
+    }
+    block(Mat::STEEL, mid, reach + 1.07, foot + 1.1, 1.1, 2.2, 0.04, 0xb4b9ba);
+    block(Mat::PAINT, mid, reach, high + 0.08, 2.5, 0.16, 2.4, RIB);
 }

@@ -13,6 +13,7 @@ use super::stations::line2_campus::print;
 use super::stations::nine_machines::{lift_block, machines, safety_zone};
 use super::stations::nine_median::nine_median;
 use super::stations::nine_relief::relief;
+use super::stations::nine_rest::{SLOT, slot_lamps};
 use super::stations::nine_sheet::{route_sheet, transfer_sheet};
 use super::station_survey::{station_survey, Lights};
 use crate::canvas::{Align, Baseline, Font, css};
@@ -565,6 +566,8 @@ pub fn nine_station(
             }
             // Songpa Naru has no second row, only the well before the flights: photo 494.
             let rows: &[f64] = match (code == 934., door_pair) {
+                // The second row is in nine_rest.rs.
+                _ if code == 938. && !WEB_LOOK => &[],
                 (true, _) => &[],
                 (_, Some(_)) => &[2.63],
                 _ => &[0.87, 2.63],
@@ -1031,6 +1034,10 @@ pub fn nine_station(
                 b.box_(Mat::LIGHT, d, light_x, roof - 0.14, 2. * r, 0.017, 0.017, 0x75797c);
             }
         }
+        if code == 938. && !WEB_LOOK {
+            let rows = if island { [Some(left + SLOT), Some(right - SLOT)] } else { [Some(at(SLOT)), None] };
+            slot_lamps(b, mid, [a, z], roof, rows, island);
+        }
         if (code == 926. || code == 927.) && !island {
             for d in pitches(2.4, 1.2).into_iter().filter(|&d| !cut_at(d, at(3.95), 0.75)) {
                 tubes(d, at(3.95));
@@ -1042,6 +1049,8 @@ pub fn nine_station(
             }
             let row = if code == 934. {
                 [Some(left + 1.72), Some(right - 1.72)]
+            } else if island && code == 938. && !WEB_LOOK {
+                [Some(left + 3.1), Some(right - 3.1)]
             } else if island {
                 [Some(left + 2.1), Some(right - 2.1)]
             } else if first {
@@ -1412,50 +1421,5 @@ pub fn nine_station(
             }
         }
         chains(b, st, apron, f);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::lines::Network;
-    use crate::material::Surfaces;
-    use crate::oracle::{check, course, line, model, web};
-    use crate::scene::signs::{paint_shown, signs, Sheet};
-    use std::sync::Arc;
-
-    #[test]
-    fn same_as_web() {
-        let net: Network = web("scene/network")["all"]["input"].list().iter().map(|l| Arc::new(line(l))).collect();
-        check("scene/nine-station", |_, input| {
-            let kit = Surfaces::open();
-            let c = course(input);
-            let st = &c.stations[input["station"].num() as usize];
-            let mut sheets = vec![];
-            let labels = signs(&kit, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
-            // The pictures are compared in signs.rs. Here only the names count.
-            let map = kit.material(Mat::SHADOW).map.clone().unwrap();
-            for sheet in &sheets {
-                let key = kit.sign(sheet.name(), &map, sheet.brightness);
-                kit.edit(key, false, |m| m.side = crate::material::Side::Front);
-            }
-            let aprons: Vec<_> =
-                input["aprons"].list().iter().map(|v| v.nums()).map(|v| Apron { left: v[0], right: v[1], fence: v[2] }).collect();
-            let b = Batch::new(&c, &kit, "nine");
-            let v = input["at"].nums();
-            let (ends, heights, walls) = ([v[0], v[1]], [v[2], v[3]], [v[4], v[5]]);
-            let hall = input["above"].bool().then(|| nine_concourse(&c, st, &aprons, heights, walls));
-            nine_station(&b, st, &aprons, &labels, ends, heights, walls, hall.as_deref());
-            check_shown(&b, &sheets, &kit);
-            model(&b.finish(), &kit)
-        });
-    }
-    /// What `paint_shown` leaves out is on no surface, and `finish` finds the rest.
-    fn check_shown(b: &Batch, sheets: &[Sheet], named: &Surfaces) {
-        let kit = Surfaces::default();
-        paint_shown(&kit, sheets, &[b]);
-        let names: Vec<_> = sheets.iter().filter(|s| kit.has(s.key)).map(Sheet::name).collect();
-        assert!(!names.is_empty() && names.len() < sheets.len(), "{names:?}");
-        named.remove(&sheets.iter().filter(|s| !kit.has(s.key)).map(|s| s.key).collect::<Vec<_>>());
     }
 }

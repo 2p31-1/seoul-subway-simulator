@@ -40,6 +40,23 @@ def yards(floors,homes):
         for q in near:
             for g in polys(q if geo.contains(p,q) else geo.intersection(p,q)): out.append(g)
     return out
+def trim(squares,L,homes,tree,ground,shut):
+    """2 m 격자에서 온 앞마당의 톱니를 펴고, 길의 보도와 집의 벽, 골목을 따라 곧게 자른다."""
+    if not squares: return []
+    # 폭 6 m부터는 앱이 보도를 깐다. 너비는 seoul_land.rs의 pavement와 같다.
+    walk=[l.buffer(q+(2.66 if q>=5 else 1.74 if q>=3 else .1),cap_style='flat') for l,q in zip(L['sl'],L['sw'])]
+    keep=geo.union_all(walk+L.get('fore',[])+shut+[p.buffer(.3) for c,p,_ in ground]); out=[]
+    for p in squares:
+        q=geo.make_valid(geo.simplify(p.buffer(6).buffer(-6),4.)).buffer(2.2,join_style='mitre').intersection(L['frame'])
+        near=[homes[i].buffer(.9,join_style='mitre') for i in tree.query(q,'intersects')]
+        q=q.difference(geo.union_all([keep]+near)).buffer(-1.2,join_style='mitre').buffer(1.2,join_style='mitre')      # 좁은 꼬리
+        out+=[g for g in polys(geo.simplify(q,.35)) if g.area>=200]
+    # 두 앞마당이 겹치면 앞의 것이 갖는다
+    res=[]
+    for g in out:
+        for r in res: g=g.difference(r.buffer(.05))
+        res+=[k for k in polys(g) if k.area>=200]
+    return res
 def ripple(x0,z0,n,res):
     """풀과 흙의 가장자리를 흩뜨리는 물결, -1~1. 지도의 자리로 정해 칸이 바뀌어도 이어진다."""
     q=(np.arange(n)+.5)*res; x,z=np.meshgrid(q+x0,q+z0); a=x+9*np.sin(z*.071)+3*np.sin(z*.31+1); b=z+8*np.sin(x*.083)+3*np.sin(x*.27+2)
@@ -127,7 +144,7 @@ def floor_plan(L):
         g=g.difference(geo.union_all(i+([cut.buffer(-.4)] if cut is not None else [])))
         ok=outline(~nd.binary_dilation(two(ban),iterations=1),x0,z0,2,1.5,50); g=g.intersection(geo.union_all(ok))
         ground.extend((ALLEY,geo.simplify(p,.25),1) for p in polys(g)); known|=two(grid(al))
-    things=[]; squares=outline(square&~known,x0,z0,2,1.6,220); bays=[]
+    things=[]; squares=trim(outline(square&~known,x0,z0,2,1.6,220),L,shapes_,build,ground,outline(two(ban)|green|farm|lawn,x0,z0,2,1.,20)); bays=[]
     street_=nd.distance_transform_edt(~two(lane)) if squares else None
     for p in squares:
         s=RND(*p.centroid.coords[0],61); e=geo.get_coordinates(p.exterior); rim=[]
@@ -140,7 +157,7 @@ def floor_plan(L):
         inside=lambda pts,m=0:all(geo.contains_xy(core if not m else core.buffer(-m),*q) for q in pts)
         if rim and rim[0][0]>16:      # 택시가 서는 자리
             h,a,b,d_,q_=rim[0]; l=min(h-3,34); c_=(a+b)/2; w_=[c_+d_*f*l/2+q_*o for f,o in((-1,-.5),(1,-.5),(1,2.9),(-1,2.9))]
-            bay=geo.Polygon(w_).intersection(p); core=p.difference(bay.buffer(.3))
+            bay=geo.Polygon(w_).intersection(p); core=p.difference(bay)
             bays+=polys(bay); k=int(l//6.2)
             for i in range(k):
                 q=c_+d_*((i+.5)/k-.5)*l+q_*1.4

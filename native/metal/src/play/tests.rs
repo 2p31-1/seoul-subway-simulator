@@ -151,6 +151,15 @@ impl Player {
         (x + w / 2., y + h / 2.)
     }
     fn click(&mut self, label: &str) {
+        // Further down in a sheet one has to scroll first.
+        let ui = &mut self.session.ui;
+        let named = |e: &&seoul_ui::interface::Element| e.label.contains(label) && e.kind != "text";
+        if !ui.elements().iter().any(|e| named(&e))
+            && let Some(id) = ui.all_elements().iter().find(named).map(|e| e.id)
+        {
+            ui.show(id);
+            self.frame();
+        }
         let (x, y) = self.at(label);
         self.point(Finger::Down, x, y, false);
         self.point(Finger::Up, x, y, false);
@@ -1261,6 +1270,196 @@ fn an_order_is_repeated_by_the_button() {
     assert!(!open(&p));
     assert!(p.says("기관사"));
     assert_eq!((p.session.ui.falling)("rain", 50.), "강한 비 15 mm/h");
+}
+
+/// Without the words of the control room the button is left. Without voice and
+/// words there are no orders.
+#[test]
+fn an_order_without_words_keeps_its_button() {
+    for (width, height, touch) in [(1440., 900., false), (393., 852., true)] {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.session.ui.prefs.radio_captions = false;
+        p.frame();
+        p.click("직접 운전");
+        let open = |p: &Player| p.sim().radio.as_ref().is_some_and(|r| r.open().is_some());
+        for _ in 0..60 {
+            if open(&p) {
+                break;
+            }
+            p.run(1.);
+        }
+        p.run(0.5);
+        let words = p.sim().radio.as_ref().unwrap().log.last().unwrap().text.clone();
+        assert!(open(&p) && !p.says(&words) && p.says("복창"), "{width}x{height}");
+        p.session.ui.prefs.radio_captions = true;
+        p.frame();
+        assert!(p.says(&words), "{width}x{height}");
+    }
+    let mut p = Player::new(1440., 900.);
+    (p.session.ui.prefs.radio_captions, p.session.ui.prefs.radio_voice) = (false, false);
+    p.click("직접 운전");
+    assert!(p.sim().radio.is_none());
+}
+
+/// The driver asks from the list, by button and by key, and hears an answer.
+/// The list is shut meanwhile. Passengers have no radio to ask with.
+#[test]
+fn the_control_room_answers_the_driver() {
+    use seoul_port::drive::{
+        asking::Ask,
+        radio::{From, Kind},
+    };
+    for (width, height, touch) in [(1440., 900., false), (640., 400., false), (393., 852., true), (852., 393., true)] {
+        let name = format!("{width}x{height}");
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.session.ui.prefs.incidents = false;
+        p.frame();
+        p.click("직접 운전");
+        p.run(1.);
+        let button = if touch { "무전" } else { "관제에 물어보기" };
+        p.click(button);
+        assert_eq!(p.session.ui.talking(), Some(false), "{name}");
+        p.click(Ask::Leave.label());
+        assert_eq!((p.sim().asking(), p.session.ui.talking()), (Some(Ask::Leave), None), "{name}");
+        p.run(1.);
+        // The list may be looked at, but the call has to end first.
+        p.press("Quote");
+        assert_eq!(p.session.ui.talking(), Some(false), "{name}");
+        p.press("Digit1");
+        assert_eq!(p.sim().asking(), Some(Ask::Leave), "{name}");
+        p.press("Escape");
+        assert_eq!(p.session.ui.talking(), None, "{name}");
+        for _ in 0..180 {
+            let radio = p.sim().radio.as_ref().unwrap();
+            if radio.open().is_some() {
+                p.press("Enter");
+            }
+            if p.sim().asking().is_none() {
+                break;
+            }
+            p.run(1.);
+        }
+        assert_eq!(p.sim().asking(), None, "{name}");
+        let log = &p.sim().radio.as_ref().unwrap().log;
+        let said = |from| log.iter().filter(|l| l.kind == Kind::Asked(Ask::Leave) && l.from == from).count();
+        assert!(said(From::Driver) >= 2 && said(From::Control) >= 2, "{name}: {log:?}");
+        // By the keys, a report of the second page.
+        p.run(0.5);
+        let reports: Vec<_> = p.sim().asks().into_iter().filter(|a| a.report()).collect();
+        assert!(!reports.is_empty(), "{name}");
+        p.press("Quote");
+        p.press("Digit0");
+        assert_eq!(p.session.ui.talking(), Some(true), "{name}");
+        // Its last row, too, lies above the panel to drive with.
+        p.click("묻기");
+        assert_eq!(p.session.ui.talking(), Some(false), "{name}");
+        p.click("보고하기");
+        assert_eq!(p.session.ui.talking(), Some(true), "{name}");
+        p.press("Digit1");
+        assert_eq!((p.sim().asking(), p.session.ui.talking()), (Some(reports[0]), None), "{name}");
+    }
+    let mut p = Player::new(1440., 900.);
+    p.click("탑승하기");
+    p.run(1.);
+    p.press("Quote");
+    assert_eq!((p.sim().mode, p.session.ui.talking()), (Mode::Ride, None));
+}
+
+/// The words of the control room are read wherever its voice is heard, and
+/// nowhere else. Without the voice they are read at the same places.
+#[test]
+fn the_control_room_is_read_where_it_is_heard() {
+    use seoul_port::{
+        audio::{Listener, radio_reach},
+        drive::radio::{From, Kind, Line},
+    };
+    use Camera::*;
+    let mut p = Player::new(1440., 900.);
+    p.click("직접 운전");
+    p.run(1.);
+    let mut n = 0;
+    for voice in [true, false] {
+        p.session.ui.prefs.radio_voice = voice;
+        for mode in [Mode::Drive, Mode::Ride] {
+            for view in [Cab, Passenger, Window, Exterior, Front, Drone, Free, Glide, Side, Top, Scene] {
+                n += 1;
+                let text = format!("여기는 관제, 시험 {n}번.");
+                let scene = p.scene.as_mut().unwrap();
+                p.session.set_up(scene, |game, scene| {
+                    (game.sim.mode, scene.mode) = (mode, view);
+                    let at = game.sim.elapsed;
+                    game.sim.radio.as_mut().unwrap().log.push(Line { from: From::Control, kind: Kind::Check, text: text.clone(), at });
+                });
+                p.session.ride.as_mut().unwrap().show.view = convert::shown(view);
+                p.frame();
+                assert_eq!(p.says(&text), radio_reach(mode, Listener::at(view)) > 0., "{mode:?} {view:?} {voice}");
+            }
+        }
+    }
+}
+
+/// Subtitles move up as far as there is room, and never over anything which
+/// they do not cover at their usual place.
+#[test]
+fn subtitles_move_up_without_covering_anything() {
+    let sizes = [
+        (1440., 900., false),
+        (1024., 700., false),
+        (800., 600., false),
+        (640., 400., false),
+        (700., 1000., false),
+        (393., 852., true),
+        (320., 568., true),
+        (667., 375., true),
+        (852., 393., true),
+        (820., 1180., true),
+    ];
+    for (width, height, touch) in sizes {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.session.ui.prefs.radio = false;
+        p.frame();
+        p.click("직접 운전");
+        p.run(6.);
+        for caption in ["출입문 닫습니다.", "이번 역은 압구정, 압구정역입니다. 내리실 문은 오른쪽입니다. 고객 여러분께서는 안전하게 내리시기 바랍니다."] {
+            let start: String = caption.chars().take(6).collect();
+            let mut last = f32::MAX;
+            let mut usual = vec![];
+            for lift in [0., 0.5, 1.] {
+                p.session.caption(caption);
+                p.session.ui.prefs.caption_lift = lift;
+                p.run(0.1);
+                let all = p.session.ui.elements();
+                let own = all.iter().find(|e| e.label.contains(&start)).unwrap_or_else(|| panic!("{width}x{height}: {all:#?}")).rect;
+                let covers = |e: &&seoul_ui::interface::Element| {
+                    let [x, y, w, h] = e.rect;
+                    e.rect != own && x < own[0] + own[2] && own[0] < x + w && y < own[1] + own[3] && own[1] < y + h
+                };
+                let covered: Vec<String> = all.iter().filter(covers).map(|e| e.label.clone()).collect();
+                let name = format!("{width}x{height} {lift} {caption}");
+                assert!(own[1] >= 0. && own[1] <= last, "{name}: {own:?}");
+                if touch || height == 400. {
+                    assert!(covered.is_empty(), "{name}: {covered:?}");
+                }
+                if lift == 0. {
+                    usual = covered;
+                } else {
+                    assert!(covered.iter().all(|c| usual.contains(c)), "{name}: {covered:?}");
+                }
+                println!("{name}: {}", own[1]);
+                last = own[1];
+            }
+            if width == 1440. {
+                assert!(last < 30., "{last}");
+            }
+            // Between the card and the buttons, above the state of the doors.
+            if width == 1024. && caption.len() < 40 {
+                assert!(last < 80., "{last}");
+            }
+        }
+    }
 }
 
 static NAMES: std::sync::Mutex<()> = std::sync::Mutex::new(());

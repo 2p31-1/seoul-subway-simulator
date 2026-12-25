@@ -123,24 +123,3 @@ pub fn draw_jayang_hood(b: &Batch, a: f64, z: f64) {
         }
     }
 }
-
-#[cfg(all(test, feature = "oracle"))]
-mod tests {
-    use super::*;
-    use crate::oracle::{Value, check};
-    use crate::scene::gyeongwon_yard::fixture::{course, each_chunk};
-
-    #[test]
-    fn same_as_web() {
-        check("scene/jayang-hood", |_, input| {
-            let c = course(input);
-            let Some(hood) = jayang_hood(&c) else { return Value::Null };
-            let place: Vec<Value> = [hood.a, hood.z].map(Value::from).into();
-            let drawn = each_chunk(&c, hood.a - 70., hood.z + 70., 60., |b, a, z| {
-                draw_jayang_hood(b, a, z);
-                hood_support(b, a + 30.);
-            });
-            Value::List(vec![place.into(), Value::List(drawn.into_iter().collect())])
-        });
-    }
-}

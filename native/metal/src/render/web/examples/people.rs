@@ -113,7 +113,7 @@ fn main() -> Result<(), String> {
             }
             ("face", [head, turn, fov @ ..]) => {
                 let senior = *head >= 6.;
-                let fits = |l: &Look| l.portrait == Some(*head as usize) && !l.pieces.contains(&Piece::Mask) && (!senior || l.paint[2][0] > 0.2);
+                let fits = |l: &Look| l.portrait == Some(*head as usize) && !l.pieces.iter().any(|p| matches!(p, Piece::Mask(_))) && (!senior || l.paint[2][0] > 0.2);
                 let someone = (0..4000).map(|i| person(i, senior)).find(fits).ok_or("그 얼굴이 없음")?;
                 let height = 1.53 * someone.build.height;
                 line_up(&mut renderer, vec![someone], *turn, 0.9);

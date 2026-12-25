@@ -6,7 +6,7 @@ use super::rig::{self, Zone};
 use crate::geom::{Extra, Geometry, Has, Vertex};
 use crate::texture::Baked;
 
-pub const HEADS: usize = 16;
+pub const HEADS: usize = 24;
 const FILES: [&[u8]; HEADS] = [
     include_bytes!("faces/head-0.bin"),
     include_bytes!("faces/head-1.bin"),
@@ -24,6 +24,14 @@ const FILES: [&[u8]; HEADS] = [
     include_bytes!("faces/head-13.bin"),
     include_bytes!("faces/head-14.bin"),
     include_bytes!("faces/head-15.bin"),
+    include_bytes!("faces/head-16.bin"),
+    include_bytes!("faces/head-17.bin"),
+    include_bytes!("faces/head-18.bin"),
+    include_bytes!("faces/head-19.bin"),
+    include_bytes!("faces/head-20.bin"),
+    include_bytes!("faces/head-21.bin"),
+    include_bytes!("faces/head-22.bin"),
+    include_bytes!("faces/head-23.bin"),
 ];
 const PICTURES: [&[u8]; 21] = [
     include_bytes!("faces/picture-00.bin"),

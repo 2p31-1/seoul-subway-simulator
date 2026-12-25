@@ -43,6 +43,29 @@ fn role(f: &TrainSpec, car: usize) -> Role {
         Role::Coach
     }
 }
+/// The interiors kept: one for each kind of car, and a second coach, so that
+/// two coaches side by side can show theirs at once.
+const INTERIORS: usize = 4;
+const SECOND: usize = 3;
+/// Which of them a car shows. It is never that of the next car.
+fn slot(f: &TrainSpec, car: usize) -> usize {
+    match role(f, car) {
+        Role::Coach if car % 2 == 0 => SECOND,
+        role => role as usize,
+    }
+}
+/// The same interior once more, with doors of its own to slide.
+fn twin(model: &Model) -> Model {
+    let mut twin = model.clone();
+    for draw in &mut twin.draws {
+        if let Shape::Coach(g) = &mut draw.shape
+            && !g.leaves.is_empty()
+        {
+            *g = Arc::new(CoachGeometry::clone(g));
+        }
+    }
+    twin
+}
 /// One body with its furniture. `detailed` is the car the player is in.
 pub fn build_coach(f: &TrainSpec, role: Role, detailed: bool, distant: bool) -> CoachBuffers {
     body_of(f, role, detailed, distant, true)
@@ -60,7 +83,7 @@ fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool)
     } else {
         equipment(m, f, g, cab)
     }
-    rooftop(m, f, g);
+    rooftop(m, f, g, rear);
     if cab {
         let from = m.mark();
         let draw = || if open_end(&f.code) { automated_end(m, f, g, rear, false) } else { nose(m, f, g, rear) };
@@ -200,26 +223,28 @@ pub struct Train {
     pub passenger: Vector3,
     /// The car with the detailed interior.
     pub selected: Option<usize>,
+    /// One next to it that shows its interior as well.
+    beside: Option<usize>,
     distant: bool,
     layout: HandleLayout,
     /// Whether the cover of the desk is up. None before the first frame.
     desk_open: Option<bool>,
     first_card: Option<f64>,
-    /// Draws of the plain body of each car, hidden while its saloon shows.
+    /// Draws of the plain body of each car, hidden while its interior shows.
     bodies: Vec<Range<usize>>,
     places: Vec<Matrix4>,
     shells: Stage,
-    saloons: [Stage; 3],
+    saloons: [Stage; INTERIORS],
     /// Interiors that already take part in the shadows, and the material
     /// of each draw of those the renderer has.
-    shared: [bool; 3],
-    interiors: [Vec<Mat>; 3],
+    shared: [bool; INTERIORS],
+    interiors: [Vec<Mat>; INTERIORS],
     last_time: Option<f64>,
     last_speed: f64,
     front: Option<Front>,
     /// The doors to the next cars of each interior shown, and how far those
     /// in front and at the back are open.
-    leaves: [(Vec<Ajar>, [f64; 2]); 3],
+    leaves: [(Vec<Ajar>, [f64; 2]); INTERIORS],
     /// The same of the plain bodies. Cars of one kind share them, so the
     /// doors of all of them move.
     plain: [(Vec<Ajar>, [f64; 2]); 3],
@@ -356,6 +381,7 @@ pub fn make_train(
         // keeps the near straps and hanging cards at the scale of the real car.
         passenger: v3(-0.038, f.floor + 1.48, f.doors.last().unwrap() + 0.055),
         selected: None,
+        beside: None,
         distant,
         layout: handle_layout(&f.code, Some(&f.number)),
         desk_open: None,
@@ -363,8 +389,8 @@ pub fn make_train(
         bodies,
         places: vec![Matrix4::new(); cars],
         shells: Stage::Ready(model),
-        saloons: [saloon.map_or(Stage::Missing, Stage::Ready), Stage::Missing, Stage::Missing],
-        shared: [false; 3],
+        saloons: [saloon.map_or(Stage::Missing, Stage::Ready), Stage::Missing, Stage::Missing, Stage::Missing],
+        shared: [false; INTERIORS],
         interiors: Default::default(),
         last_time: None,
         last_speed: 0.,
@@ -454,8 +480,8 @@ impl Train {
     /// The car with its interior.
     pub fn set_whole_visible(&self, sink: &mut dyn SceneSink, car: usize, visible: bool) {
         self.set_car_visible(sink, car, visible);
-        if self.selected == Some(car)
-            && let Stage::Shown(id) = self.saloons[role(&self.spec, car) as usize]
+        if self.furnished(car)
+            && let Stage::Shown(id) = self.saloons[slot(&self.spec, car)]
         {
             sink.set_node_visible(id, 1, visible);
         }
@@ -484,6 +510,10 @@ impl Train {
         insert(&mut self.shells, sink);
         self.choose_car(kit, sink, car);
     }
+    /// Whether a car shows its interior.
+    fn furnished(&self, car: usize) -> bool {
+        [self.selected, self.beside].contains(&Some(car))
+    }
     /// `set_interior_car` for a passenger who picks a car, which brings its
     /// interior into the shadows too.
     pub fn choose_car(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: f64) {
@@ -491,21 +521,67 @@ impl Train {
             return;
         }
         let index = self.car_at(car);
-        if let Some(role) = self.needs_saloon(index) {
-            self.saloons[role as usize] = Stage::Ready(saloon(&self.spec, role, &self.coatings))
-        }
-        let role = role(&self.spec, index) as usize;
-        let shared = std::mem::replace(&mut self.shared[role], true);
-        match &mut self.saloons[role] {
+        self.make(index);
+        self.shade(kit, sink, index);
+        self.set_interior_car(sink, car);
+    }
+    /// Bring the interior of a car into the shadows.
+    fn shade(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: usize) {
+        let slot = slot(&self.spec, car);
+        let shared = std::mem::replace(&mut self.shared[slot], true);
+        match &mut self.saloons[slot] {
             Stage::Ready(model) => model.draws.iter_mut().for_each(|draw| share_shadows(kit, draw)),
             Stage::Shown(id) if !shared => {
-                for (i, key) in self.interiors[role].iter().enumerate() {
+                for (i, key) in self.interiors[slot].iter().enumerate() {
                     sink.set_draw_shadow(*id, i, !kit.material(*key).transparent, true)
                 }
             }
             _ => (),
         }
-        self.set_interior_car(sink, car);
+    }
+    /// Show the interior of the car before or behind the open one as well, for
+    /// a passenger who sees it through the end. It has to be there already:
+    /// see `needs_saloon`.
+    pub fn choose_beside(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: Option<usize>) {
+        let next = |car: &usize| self.selected.is_some_and(|open| open.abs_diff(*car) == 1);
+        let car = car.filter(|car| next(car) && *car < self.places.len() && self.needs_saloon(*car).is_none());
+        if self.distant || car == self.beside {
+            return;
+        }
+        if let Some(old) = self.beside.take() {
+            self.strip(sink, old);
+        }
+        if let Some(car) = car {
+            self.shade(kit, sink, car);
+            self.furnish(sink, car);
+            self.beside = Some(car);
+        }
+    }
+    /// Show a car with its interior.
+    fn furnish(&mut self, sink: &mut dyn SceneSink, car: usize) {
+        let Stage::Shown(shells) = self.shells else { return };
+        for draw in self.bodies[car].clone() {
+            sink.set_draw_visible(shells, draw, false)
+        }
+        let slot = slot(&self.spec, car);
+        if let Stage::Ready(model) = &self.saloons[slot] {
+            self.interiors[slot] = model.draws.iter().map(|d| d.material).collect();
+            self.leaves[slot] = (ajar(model, 0..model.draws.len(), role(&self.spec, car) == Role::Rear), [0.; 2]);
+        }
+        let id = insert(&mut self.saloons[slot], sink);
+        sink.set_transform(id, 1, &self.places[car]);
+        sink.set_node_visible(id, 1, true);
+    }
+    /// Show the plain body of a car again.
+    fn strip(&self, sink: &mut dyn SceneSink, car: usize) {
+        if let Stage::Shown(id) = self.saloons[slot(&self.spec, car)] {
+            sink.set_node_visible(id, 1, false)
+        }
+        if let Stage::Shown(shells) = self.shells {
+            for draw in self.bodies[car].clone() {
+                sink.set_draw_visible(shells, draw, true)
+            }
+        }
     }
     fn car_at(&self, index: f64) -> usize {
         clamp(js::trunc(index), 0., self.places.len() as f64 - 1.) as usize
@@ -516,8 +592,8 @@ impl Train {
         if let Stage::Shown(id) = self.shells {
             sink.set_transform(id, car + 1, &world);
         }
-        if self.selected == Some(car)
-            && let Stage::Shown(id) = self.saloons[role(&self.spec, car) as usize]
+        if self.furnished(car)
+            && let Stage::Shown(id) = self.saloons[slot(&self.spec, car)]
         {
             sink.set_transform(id, 1, &world);
         }
@@ -532,9 +608,17 @@ impl Train {
     /// True when `set_interior_car` would have to build the interior itself.
     pub fn needs_saloon(&self, car: usize) -> Option<Role> {
         let role = role(&self.spec, car);
-        (!self.distant && matches!(self.saloons[role as usize], Stage::Missing)).then_some(role)
+        (!self.distant && matches!(self.saloons[slot(&self.spec, car)], Stage::Missing)).then_some(role)
+    }
+    fn make(&mut self, car: usize) {
+        if let Some(role) = self.needs_saloon(car) {
+            self.set_saloon(role, saloon(&self.spec, role, &self.coatings))
+        }
     }
     pub fn set_saloon(&mut self, role: Role, model: Model) {
+        if role == Role::Coach && self.places.len() > 3 && matches!(self.saloons[SECOND], Stage::Missing) {
+            self.saloons[SECOND] = Stage::Ready(twin(&model))
+        }
         if matches!(self.saloons[role as usize], Stage::Missing) {
             self.saloons[role as usize] = Stage::Ready(model)
         }
@@ -549,39 +633,26 @@ impl Train {
     /// Select the visible passenger interior without moving any axle or
     /// parent transform.
     pub fn set_interior_car(&mut self, sink: &mut dyn SceneSink, index: f64) {
-        let Stage::Shown(shells) = self.shells else { return };
-        if self.distant || !index.is_finite() {
+        if !matches!(self.shells, Stage::Shown(_)) || self.distant || !index.is_finite() {
             return;
         }
         let index = self.car_at(index);
         if self.selected == Some(index) {
             return;
         }
-        if let Some(role) = self.needs_saloon(index) {
-            self.saloons[role as usize] = Stage::Ready(saloon(&self.spec, role, &self.coatings))
-        }
-        if let Some(old) = self.selected {
-            if let Stage::Shown(id) = self.saloons[role(&self.spec, old) as usize] {
-                sink.set_node_visible(id, 1, false)
+        self.make(index);
+        let old = self.selected.replace(index);
+        if self.beside == Some(index) {
+            // Through the door between the two: both stay as they are.
+            self.beside = old;
+        } else {
+            for old in [old, self.beside.take()].into_iter().flatten() {
+                self.strip(sink, old);
             }
-            for draw in self.bodies[old].clone() {
-                sink.set_draw_visible(shells, draw, true)
-            }
+            self.furnish(sink, index);
         }
-        for draw in self.bodies[index].clone() {
-            sink.set_draw_visible(shells, draw, false)
-        }
-        let role = role(&self.spec, index) as usize;
-        if let Stage::Ready(model) = &self.saloons[role] {
-            self.interiors[role] = model.draws.iter().map(|d| d.material).collect();
-            self.leaves[role] = (ajar(model, 0..model.draws.len(), role == Role::Rear as usize), [0.; 2]);
-        }
-        let id = insert(&mut self.saloons[role], sink);
-        sink.set_transform(id, 1, &self.places[index]);
-        sink.set_node_visible(id, 1, true);
         // Seoul coach sheets include fixed livery marks and priority placards.
         self.coatings.state.motion[3] = self.first_card.map_or(0., |card| (card + index as f64) % 8.);
-        self.selected = Some(index);
     }
     pub fn set_power(&mut self, kit: &Surfaces, power: [f64; 2]) {
         if self.coatings.state.power != power {
@@ -648,20 +719,31 @@ impl Train {
             }
         }
     }
+    /// Whether the open car has doors in front and at the back.
+    pub fn has_ends(&self) -> [bool; 2] {
+        let leaves = self.selected.map_or(&[][..], |car| &self.leaves[slot(&self.spec, car)].0[..]);
+        [false, true].map(|back| leaves.iter().any(|l| l.back == back))
+    }
     /// Slide the doors to the cars in front and behind, 0 being closed, and
     /// those of these cars which face them.
     pub fn slide_ends(&mut self, sink: &mut dyn SceneSink, open: [f64; 2]) {
         let Some(car) = self.selected else { return };
-        let own = role(&self.spec, car) as usize;
+        let own = slot(&self.spec, car);
         if let Stage::Shown(id) = self.saloons[own] {
             slide(sink, id, &mut self.leaves[own], open);
         }
         let mut facing = [[0.; 2]; 3];
-        if car > 0 {
-            facing[role(&self.spec, car - 1) as usize][1] = open[0];
-        }
-        if car + 1 < self.bodies.len() {
-            facing[role(&self.spec, car + 1) as usize][0] = open[1];
+        let behind = (car + 1 < self.bodies.len()).then_some(car + 1);
+        for (next, end, open) in [(car.checked_sub(1), 1, open[0]), (behind, 0, open[1])] {
+            let Some(next) = next else { continue };
+            let slot = slot(&self.spec, next);
+            if self.beside != Some(next) {
+                facing[role(&self.spec, next) as usize][end] = open;
+            } else if let Stage::Shown(id) = self.saloons[slot] {
+                let mut ends = [0.; 2];
+                ends[end] = open;
+                slide(sink, id, &mut self.leaves[slot], ends);
+            }
         }
         if let Stage::Shown(id) = self.shells {
             for (leaves, open) in self.plain.iter_mut().zip(facing) {
@@ -670,13 +752,12 @@ impl Train {
         }
     }
     pub fn dispose(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink) {
-        let [a, b, c] = &mut self.saloons;
-        for stage in [&mut self.shells, a, b, c] {
+        for stage in std::iter::once(&mut self.shells).chain(&mut self.saloons) {
             if let Stage::Shown(id) = std::mem::replace(stage, Stage::Missing) {
                 sink.remove(id)
             }
         }
-        self.selected = None;
+        (self.selected, self.beside) = (None, None);
         self.coatings.dispose(kit);
     }
 }
@@ -700,41 +781,9 @@ fn insert(stage: &mut Stage, sink: &mut dyn SceneSink) -> ModelId {
 
 #[cfg(test)]
 mod tests {
-    use super::super::fleet::{metro_car, rear_number};
-    use super::super::intercity::{IntercityKind::*, make_intercity};
-    use super::*;
-    use crate::oracle::{Value, check};
-    use crate::texture::{Format, Texture};
 
-    fn crc(bytes: &[u8]) -> f64 {
-        let mut crc = flate2::Crc::new();
-        crc.update(bytes);
-        crc.sum() as f64
-    }
-    fn digest(g: &CoachGeometry, plain: bool) -> Value {
-        // The web has no padding, and no doors or texture on background trains.
-        let strip = |v: &CoachVertex| {
-            let mut v = *v;
-            v.normal[3] = 0;
-            v.color[3] = 0;
-            if plain {
-                v.uv = [0.; 2];
-                v.slide = [0; 2];
-            }
-            v
-        };
-        let vertices: Vec<_> = g.vertices.iter().map(strip).collect();
-        let (c, r) = (g.sphere.center, g.sphere.radius);
-        let counts = [g.vertices.len(), g.indices.len()].map(|n| n as f64);
-        let sums = [bytemuck::cast_slice(&vertices), bytemuck::cast_slice(&g.indices)].map(crc);
-        [counts[0], counts[1], sums[0], sums[1], c.x, c.y, c.z, r].into()
-    }
-    fn mesh(detailed: bool, distant: bool, rear: bool, draw: impl Fn(&CoachMesh)) -> Value {
-        let m = CoachMesh::new(detailed, distant, rear);
-        draw(&m);
-        let parts = m.take().parts().map(|g| if g.indices.is_empty() { Value::Null } else { digest(&g, false) });
-        parts.into()
-    }
+    use super::*;
+    use crate::texture::{Format, Texture};
 
     /// The rear car has its door in front, the others where cars follow.
     #[test]
@@ -754,75 +803,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn bodies_same_as_web() {
-        check("train/body", |case, input| {
-            if let Some(kind) = input["kind"].some() {
-                let kind = match kind.text() {
-                    "ktx" => Ktx,
-                    "sancheon" => Sancheon,
-                    "eum" => Eum,
-                    "cheongryong" => Cheongryong,
-                    "mugunghwa" => Mugunghwa,
-                    "itx" => Itx,
-                    _ => panic!("{case}"),
-                };
-                let kit = Surfaces::default();
-                let (model, lengths) = make_intercity(&kit, kind);
-                let cars = model.draws.iter().zip(lengths).map(|(draw, length)| {
-                    let Shape::Coach(g) = &draw.shape else { panic!() };
-                    Value::object([
-                        ("length", length.into()),
-                        ("at", model.world(draw.node).into()),
-                        ("shadow", [draw.cast_shadow, draw.receive_shadow].into()),
-                        ("program", kit.material(draw.material).program.unwrap().0.into()),
-                        ("mesh", digest(g, true)),
-                    ])
-                });
-                return cars.collect::<Vec<_>>().into();
-            }
-            let code = input["code"].text();
-            let f = &get_train_spec(code, input["vehicle"].some().map(Value::text));
-            let mut meshes = vec![];
-            for (mode, detailed, distant) in [("plain", false, false), ("detailed", true, false), ("distant", false, true)] {
-                for role in ["lead", "coach", "rear"] {
-                    let (cab, rear) = (role != "coach", role == "rear");
-                    let g = &car_space(f, cab);
-                    let mut add = |part: &str, draw: &dyn Fn(&CoachMesh)| {
-                        meshes.push((format!("{mode} {role} {part}"), mesh(detailed, distant, rear, draw)));
-                    };
-                    add("sides", &|m| sides_and_doors(m, f, g, cab, rear));
-                    add("roof", &|m| roof(m, f, g));
-                    add("equipment", &|m| if f.code == "Kp" { levitation(m, f, g, cab) } else { equipment(m, f, g, cab) });
-                    if matches!(&*f.code, "Km" | "Kp") {
-                        add("rooftop", &|m| rooftop(m, f, g));
-                    }
-                    if cab {
-                        add("face", &|m| {
-                            let draw = || if open_end(&f.code) { automated_end(m, f, g, rear, false) } else { nose(m, f, g, rear) };
-                            if role == "lead" && f.code.starts_with('K') { m.front_lamps(draw) } else { draw() }
-                            if f.code == "Kk" {
-                                automated_end(m, f, g, true, true)
-                            }
-                        });
-                    }
-                }
-            }
-            if f.wire != 0. {
-                meshes.push(("pantograph".into(), mesh(false, false, false, |m| pantograph(m, f))));
-            }
-            if code == "K5" {
-                meshes.extend((0..8).map(|i| (format!("number {i}"), mesh(false, false, false, |m| woojin_numbers(m, f, i as f64)))));
-            }
-            let cars: Vec<Option<String>> = (0..f.count as usize).map(|i| metro_car(f, i as f64)).collect();
-            let n = [f.count, f.length, f.width, f.height, f.floor, f.gauge, f.wire, f.door_width];
-            let paint = [f.body, f.band, f.accent, f.seat, f.back, f.deck, f.grip];
-            let spec = [n.to_vec(), f.doors.clone(), paint.to_vec()].concat();
-            let text = [&f.code, &f.series, &f.number].map(|s| &**s);
-            Value::object([("text", text.into()), ("spec", spec.into()), ("rear", rear_number(f).into()), ("cars", cars.into()), ("meshes", Value::Object(meshes))])
-        });
-    }
-
     fn blank() -> Canvases {
         let t = || Arc::new(Texture::pixels(vec![0; 4], 1, 1, Format::Rgba8));
         Canvases { atlas: t(), display: t(), route: Some(t()) }
@@ -832,7 +812,8 @@ mod tests {
     struct Stage {
         models: Vec<Model>,
         hidden: Vec<(usize, usize)>,
-        digests: std::cell::RefCell<std::collections::HashMap<*const CoachGeometry, Value>>,
+        /// Which vertices were moved: model, draw and the first of them.
+        moved: Vec<(usize, usize, usize)>,
     }
     impl SceneSink for Stage {
         fn insert(&mut self, model: Model) -> ModelId {
@@ -856,112 +837,72 @@ mod tests {
             let draw = &mut self.models[id.0 as usize].draws[draw];
             (draw.cast_shadow, draw.receive_shadow) = (cast, receive)
         }
+        fn write_vertices(&mut self, id: ModelId, draw: usize, first: usize, _: &[CoachVertex]) {
+            self.moved.push((id.0 as usize, draw, first))
+        }
         fn write_instances(&mut self, _: ModelId, _: usize, _: usize, _: &[crate::model::Instance]) {}
         fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
         fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
         fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
     }
-    fn look(train: &Train, stage: &Stage, kit: &Surfaces) -> Value {
-        let mut cars = vec![vec![]; train.places.len()];
-        let mut views = vec![];
-        // Saloons first, as the case file sorts them.
-        for (id, model) in stage.models.iter().enumerate().rev() {
-            for (index, draw) in model.draws.iter().enumerate() {
-                let mut top = draw.node;
-                while let Some(up) = model.nodes[top].parent.filter(|p| *p != 0) {
-                    top = up
-                }
-                let car = if id == 0 { top - 1 } else { train.selected.unwrap() };
-                if !model.nodes[top].visible || stage.hidden.contains(&(id, index)) {
-                    continue;
-                }
-                let g = match &draw.shape {
-                    Shape::Coach(g) => g,
-                    Shape::Standard(g) => {
-                        let m = kit.material(draw.material);
-                        let numbers = |pick: fn(&crate::geom::Vertex) -> Vec<f32>| Value::F32(g.vertices.iter().flat_map(pick).collect());
-                        views.push(Value::object([
-                            ("at", model.world(draw.node).into()),
-                            ("shadow", [draw.cast_shadow, draw.receive_shadow].into()),
-                            ("position", numbers(|v| v.position.to_vec())),
-                            ("normal", numbers(|v| v.normal.to_vec())),
-                            ("uv", numbers(|v| v.uv.to_vec())),
-                            ("color", m.color.into()),
-                            ("emissive", m.emissive.into()),
-                            ("toneMapped", m.tone_mapped.into()),
-                            ("front", (m.side == crate::material::Side::Front).into()),
-                        ]));
-                        continue;
-                    }
-                };
-                cars[car].push(Value::object([
-                    ("saloon", (id != 0).into()),
-                    ("at", model.world(draw.node).into()),
-                    ("shadow", [draw.cast_shadow, draw.receive_shadow].into()),
-                    ("depth", draw.depth.map_or(Value::Null, |key| kit.material(key).program.unwrap().0.into())),
-                    ("kind", kit.material(draw.material).program.unwrap().0.into()),
-                    ("mesh", stage.digests.borrow_mut().entry(Arc::as_ptr(g)).or_insert_with(|| digest(g, false)).clone()),
-                ]))
-            }
-        }
-        let body = kit.material(train.coatings.keys[0]);
-        let moving = body.params[..4].iter().map(|p| match &p.1 {
-            crate::material::Param::Numbers(v) => Value::List(v.iter().map(|x| (*x).into()).collect()),
-            _ => panic!(),
-        });
-        Value::object([("cars", cars.into()), ("moving", Value::List(moving.collect())), ("views", Value::List(views))])
-    }
-
+    /// Somebody walks to the end of the train and back, and sees the next car
+    /// furnished before they are in it.
     #[test]
-    fn trains_same_as_web() {
-        check("train/index", |_, input| {
-            let code = input["code"].text();
-            let spec = get_train_spec(code, input["vehicle"].some().map(Value::text));
-            let (kit, mut stage) = (Surfaces::default(), Stage::default());
-            let mut train = make_train(&kit, "test", code, spec, &blank(), false);
-            train.show(&mut stage);
-            train.coatings.apply(&kit);
-            let cars = train.places.len();
-            for i in 0..cars {
-                train.place(&mut stage, i, *Matrix4::new().make_translation(i as f64 * 0.25, 1., i as f64 * 20.));
-            }
-            let start = look(&train, &stage, &kit);
-            train.set_lamps(false, true);
-            for step in input["steps"].list() {
-                let n = step.nums();
-                train.update(&kit, &mut stage, n[0], n[1], n[2], n[3], n[4]);
-            }
-            let moved = look(&train, &stage, &kit);
-            train.set_interior_car(&mut stage, cars as f64 - 1.);
-            train.set_interior_car(&mut stage, 1.7);
-            train.coatings.apply(&kit);
-            Value::object([
-                ("length", train.spec.length.into()),
-                ("doors", train.spec.doors.clone().into()),
-                ("eyes", [train.cab, train.passenger].into()),
-                ("start", start),
-                ("moved", moved),
-                ("switched", look(&train, &stage, &kit)),
-            ])
-        });
-    }
-
-    /// The world shares the shadows of the train a passenger rides.
-    #[test]
-    fn rides_same_as_web() {
-        check("train/ride", |_, input| {
-            let code = input["code"].text();
+    fn the_next_car_is_furnished_too() {
+        for code in ["K5", "K7", "K9", "Kl"] {
             let (kit, mut stage) = (Surfaces::default(), Stage::default());
             let mut train = make_train(&kit, "test", code, get_train_spec(code, None), &blank(), false);
-            train.show_own(&kit, &mut stage, input["first"].num());
-            let mut seen = vec![look(&train, &stage, &kit)["cars"].clone()];
-            for step in input["steps"].list() {
-                let (car, choose) = (step["car"].num(), step["choose"].bool());
-                if choose { train.choose_car(&kit, &mut stage, car) } else { train.set_interior_car(&mut stage, car) }
-                seen.push(look(&train, &stage, &kit)["cars"].clone());
+            train.show_own(&kit, &mut stage, 0.);
+            let cars = train.cars();
+            for i in 0..cars {
+                train.place(&mut stage, i, *Matrix4::new().make_translation(0., 1., i as f64 * 20.));
             }
-            seen.into()
-        });
+            let furnished = |train: &Train, stage: &Stage| -> Vec<usize> {
+                let open = |car: &usize| {
+                    let super::Stage::Shown(id) = train.saloons[slot(&train.spec, *car)] else { return false };
+                    let node = &stage.models[id.0 as usize].nodes[1];
+                    node.visible && node.local.elements[14] == *car as f64 * 20.
+                };
+                let bare = |car: &usize| train.bodies[*car].clone().all(|draw| stage.hidden.contains(&(0, draw)));
+                let list: Vec<usize> = (0..cars).filter(open).collect();
+                assert_eq!(list, (0..cars).filter(bare).collect::<Vec<_>>(), "{code}: a car shows its plain body and its interior, or neither");
+                list
+            };
+            let way = (1..cars).chain((0..cars - 1).rev());
+            let mut car = 0;
+            for next in way {
+                train.make(next);
+                train.choose_beside(&kit, &mut stage, Some(next));
+                let both = vec![car.min(next), car.max(next)];
+                assert_eq!(furnished(&train, &stage), both, "{code}: from {car} to {next}");
+                // The door between them opens in both, and no other.
+                stage.moved.clear();
+                let back = next > car;
+                train.slide_ends(&mut stage, if back { [0., 1.] } else { [1., 0.] });
+                for (car, back) in [(car, back), (next, !back)] {
+                    let slot = slot(&train.spec, car);
+                    let super::Stage::Shown(id) = train.saloons[slot] else { panic!() };
+                    let mut wanted: Vec<_> = train.leaves[slot].0.iter().filter(|l| l.back == back).map(|l| (l.draw, l.first)).collect();
+                    let mut moved: Vec<_> = stage.moved.iter().filter(|m| m.0 == id.0 as usize).map(|m| (m.1, m.2)).collect();
+                    wanted.sort();
+                    moved.sort();
+                    assert_eq!(moved, wanted, "{code}: the doors of {car}");
+                }
+                train.choose_car(&kit, &mut stage, next as f64);
+                assert_eq!(furnished(&train, &stage), both, "{code}: on the threshold of {next}");
+                train.slide_ends(&mut stage, [0.; 2]);
+                train.choose_beside(&kit, &mut stage, None);
+                assert_eq!(furnished(&train, &stage), [next]);
+                car = next;
+            }
+            // Coaches have the same shape, but doors that move on their own.
+            if let [super::Stage::Shown(a), super::Stage::Shown(b)] = [&train.saloons[1], &train.saloons[SECOND]] {
+                for (a, b) in stage.models[a.0 as usize].draws.iter().zip(&stage.models[b.0 as usize].draws) {
+                    let (Shape::Coach(a), Shape::Coach(b)) = (&a.shape, &b.shape) else { continue };
+                    assert_eq!(Arc::ptr_eq(a, b), a.leaves.is_empty());
+                }
+            }
+        }
     }
 
     /// Milliseconds this thread has worked. Other programs do not count.

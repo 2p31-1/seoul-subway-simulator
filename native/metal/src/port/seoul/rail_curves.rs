@@ -283,6 +283,14 @@ pub fn ease_rail_curves(
         }
         if station.code == "K119" {
             hold(s.d - 700., s.d + 700., YARD_TOLERANCE, true);
+            // The points of the loops are smooth already, and the mains are measured from them.
+            if line.shared {
+                hold(s.d - 215., s.d + 265., 0.03, true);
+            }
+        }
+        // The points of these loops are made together with the distance to the through roads.
+        if let Some(reach) = super::map::through::reach(line, &station.code) {
+            hold(s.d - reach, s.d + reach, 0.03, true);
         }
         // 청량리에서는 경춘선과 수인분당선이 한 섬의 두 쪽에 선다. 승강장은 곧고, 그 앞의 굽은
         // 선로에 맞추느라 섬이 옆 선로 쪽으로 밀리지 않아야 한다.
