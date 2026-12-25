@@ -135,6 +135,8 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             stand(&mut room, End, 0.7, 0.84, |s| s.cabinet(0x2f5fa8, "#24509a", "현금 인출기"));
             // The end wall is too short for all three.
             stand(&mut room, Left, 1.6, 1.5, photo_booth);
+            // In a corner in 40777.
+            stand(&mut room, Right, 14., 1.3, super::kn_suji::flood_box);
         }
         "D11" => {
             // The lockers stand in a bay of the wall. 36292, 36291, 36299.
@@ -323,10 +325,10 @@ pub fn bench(b: &Batch, id: &str, [d, x, f]: [f64; 3]) -> bool {
 }
 
 /// The benches of 2011 are cream wedges that stand out of the wall, beside the
-/// name boards (18855, 25539, 53790, 35528, 35530). `x` is the wall and `s`
+/// name boards (18855, 25539, 53790, 35528, 18854, 34182, 35530). `x` is the wall and `s`
 /// points from the room to it, `rel` counts from the stopping place `mid`.
 pub fn wall_seat(b: &Batch, id: &str, [mid, d, x, f]: [f64; 4], s: f64) -> bool {
-    if !ours(b) || !matches!(id, "D07" | "D08" | "D10" | "D11" | "D12") {
+    if !ours(b) || !matches!(id, "D07" | "D08" | "D09" | "D10" | "D11" | "D12") {
         return false;
     }
     const LONG: f64 = 1.9;
@@ -334,7 +336,12 @@ pub fn wall_seat(b: &Batch, id: &str, [mid, d, x, f]: [f64; 4], s: f64) -> bool 
     let rel = d - mid;
     let board = 8. + js::round((rel - 8.) / 16.) * 16.;
     let off = rel - board;
-    let d = mid + if js::abs(off) < 3.1 { board + if off < 0. { -3.1 } else { 3.1 } } else { rel };
+    // Between the boards of Yangjae Citizen's Forest stand the plum trees.
+    let forest = id == "D09";
+    if forest && js::abs(off) > 7. {
+        return true;
+    }
+    let d = mid + if forest || js::abs(off) < 3.1 { board + if off < 0. { -3.1 } else { 3.1 } } else { rel };
     let cream = |k: f64| tint(0xe2dccb, 1.35 * k);
     // Out from the wall and up.
     let outline = [[0., 0.2], [0.38, 0.35], [0.42, 0.38], [0.42, 0.44], [0., 0.46]];

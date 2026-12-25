@@ -43,6 +43,8 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
         lit_map(&s);
     }
     if id == "D12" {
+        // 18896.
+        stand(&mut room, Left, -1.65, 0.82, adjuster);
         // A cash machine in 39105, the railway police in 39104.
         stand(&mut room, Left, 17., 0.84, |s| s.cabinet(0x2456a6, "#c4262e", "현금 인출기"));
         stand(&mut room, End, 0., 1.6, police);
@@ -244,7 +246,7 @@ fn transfer(s: &Spot) {
     sheet(s, key);
 }
 /// The yellow box on castors with sandbags and salt.
-fn flood_box(s: &Spot) {
+pub(super) fn flood_box(s: &Spot) {
     let yellow = 0xf0b41e;
     let name = print(s.b, "Shinbundang flood box", 448., 160., 0.95, |p| {
         rect(p, "#f0b41e", 0., 0., 448., 160.);
