@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn piers_stand_clear_of_the_ends() {
         let all: Vec<_> = spots(1000., 900., 1101.).collect();
-        assert!(all.contains(&1000.) && all.len() > 40);
+        assert!(all.iter().any(|d| js::abs(d - 1000.) < 1e-6) && all.len() > 40);
         assert!(all.iter().all(|d| d - LENGTH / 2. > 900. && d + LENGTH / 2. < 1101.));
         assert!(all.windows(2).all(|w| js::abs(w[1] - w[0] - PITCH) < 1e-6));
     }
