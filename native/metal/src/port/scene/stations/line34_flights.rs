@@ -221,13 +221,14 @@ pub fn flight_walls(b: &Batch, station: (&str, &str), y: f64, way: &Way) {
 }
 /// The wall at the end of the hall beside and between the flights. The figures of
 /// the side walls go on across it, level.
-pub fn end_wall(b: &Batch, station: (&str, &str), r: &Room, ways: &[Way; 2]) {
+pub fn end_wall(b: &Batch, station: (&str, &str), r: &Room, ways: &[Way]) {
+    let [first, second] = ways else { return };
     let (d, foot, high) = (r.z - 0.008, r.y + 0.13, r.top - r.y);
     let patch = |key: Mat, [x0, x1]: [f64; 2], [h0, h1]: [f64; 2], color: u32, tile: f64| {
         let at = |x: f64, h: f64| b.coord(d, x, js::min(r.top, js::max(foot, r.y + h)));
         b.quad(key, at(x0, h0), at(x0, h1), at(x1, h1), at(x1, h0), color, tile);
     };
-    let (near, far) = if ways[0].l < ways[1].l { (&ways[0], &ways[1]) } else { (&ways[1], &ways[0]) };
+    let (near, far) = if first.l < second.l { (first, second) } else { (second, first) };
     for [u, v] in [[r.left, near.l], [near.r, far.l], [far.r, r.right]] {
         if v - u < 0.4 {
             continue;
