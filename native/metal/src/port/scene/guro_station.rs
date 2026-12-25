@@ -137,6 +137,7 @@ fn canopy(
             b.box_(Mat::LAMP, at(t), strip, h - 0.257, 0.142, 0.058, 3.07, 0xd9e7ed);
         }
     }
+    let mut sold = false;
     for i in (0..29).map(f64::from) {
         let t = -98.2 + i * 7.13;
         let d = at(t);
@@ -154,6 +155,9 @@ fn canopy(
         let pos = at(t + 3.58);
         if js::abs(t + 3.58 - front) < 16.41 || t > 94. {
             continue;
+        }
+        if !sold && i % 3. == 2. && t > 20. {
+            sold = super::props::placing::platform::machine_row(b, &st.stop.code, pos, q, 1., f);
         }
         if i % 3. == 0. {
             b.box_(Mat::BASE, pos, q, h - 0.85, 0.12, 0.733, 3.71, 0x384b57);

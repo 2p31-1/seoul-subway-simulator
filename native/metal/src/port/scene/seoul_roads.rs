@@ -744,7 +744,10 @@ impl Builder<'_> {
                         if side > 2. {
                             strip(edge + 1.24 * sign, 0.155, 0.68, 0.024, 0xd5a536, crossing_at - 0.14, crossing_at + 0.14);
                         }
-                        for s in [-1., 1.] {
+                        let kerb = |t: f64, q: f64| at(crossing_at + t, edge + sign * q, 0.135);
+                        let free = |t: f64, p: Vector3| !broken(crossing_at + t, 0.15) && clear(p, 0.15);
+                        let ends: &[f64] = if super::props::placing::crossing(street, &kerb, &free) { &[] } else { &[-1., 1.] };
+                        for s in ends {
                             let mut q = *p.clone().add_scaled_vector(dir, 1.63 * s);
                             q.y += 0.33;
                             block(q, 0.147, 0.91, 0.147, 0x393c3d);
@@ -1001,6 +1004,7 @@ mod tests {
 
     #[test]
     fn same_as_web() {
+        crate::scene::props::BARE.set(true);
         load_road_features(&data("seoul-road-features.bin")).unwrap();
         let roads = network();
         check("scene/seoul-roads", |case, input| {
@@ -1110,6 +1114,7 @@ mod tests {
     /// The roads as each line draws them, on its real terrain.
     #[test]
     fn real_ground_same_as_web() {
+        crate::scene::props::BARE.set(true);
         load_road_features(&data("seoul-road-features.bin")).unwrap();
         let maps = LandData::load().unwrap();
         // The comparison of people means nothing unless there are some.

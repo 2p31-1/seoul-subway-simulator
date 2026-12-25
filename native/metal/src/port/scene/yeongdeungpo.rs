@@ -11,6 +11,7 @@ use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
+use crate::scene::props::placing::platform::{Column, Columns, machine_row};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::signs::Signs;
 use crate::scene::concourse::{Flight, Hall, keep_hall};
@@ -726,6 +727,8 @@ pub fn yeongdeungpo_station(
                 b.sweep_with(Mat::BASE, l, r, &fascia, 0x5f676a, 1., 3., Sweep { shift: Some(&edge), ..Default::default() });
             }
         }
+        let mut sold = false;
+        let mut clear = Columns::new(b, &st.stop.code, st.d);
         for t in js::upto(start + 4., end, 9.) {
             let d = at(t);
             let q = mid(d);
@@ -745,6 +748,7 @@ pub fn yeongdeungpo_station(
                 let plinth = local.base_height.unwrap_or(0.16);
                 b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.25, top - h, local.post_color.filter(|_| first == 1.).unwrap_or(if high { MINT } else { 0x68bd9b }));
                 b.pole(Mat::BASE, d, q, h + plinth / 2., 0.262, plinth, local.base.unwrap_or(0x26252a));
+                clear.add(Column { d, x: q, r: 0.262, floor: h });
                 if high {
                     b.pole(Mat::PAINT, d, q, h + 1.72, 0.256, 0.34, local.band.unwrap_or(0xb14f34));
                 }
@@ -755,6 +759,9 @@ pub fn yeongdeungpo_station(
             if under {
                 let girder = local.beam.filter(|_| first == 1.).or(survey.beam).filter(|_| high).unwrap_or(0x767974);
                 b.box_(Mat::STEEL, d, q, if high { lining + 0.18 } else { roof - 0.16 }, half(d) * 1.93, 0.25, 0.21, girder);
+            }
+            if !sold && !under && t > 2. && t < end - 14. && js::abs(t - start - 4.) % 36. == 18. {
+                sold = machine_row(b, &st.stop.code, at(t + 4.5), mid(at(t + 4.5)), dir, h);
             }
             if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
                 for s in [-1., 1.] {

@@ -17,6 +17,7 @@ pub mod roads;
 mod solo;
 mod south;
 mod spread;
+pub mod through;
 
 /// 광명셔틀과 8호선.
 const MOVED: &[&str] = &[
@@ -216,6 +217,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
         east::suin_from_cheongnyangni(forward, back);
     }
     roads::over(rows, key, names, forward, back);
+    if key == "Kc" || key == "Ki" {
+        through::over(names, forward, back);
+    }
     if key == "K1S" || key == "K1D" {
         l1::to_seoksu(names, forward);
     }
