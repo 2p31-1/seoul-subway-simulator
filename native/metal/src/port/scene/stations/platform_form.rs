@@ -245,6 +245,8 @@ pub struct Form {
     /// The ceiling curves down to the screen-door heads outside the row of
     /// tubes.
     pub eave: bool,
+    /// That curve in polished metal instead of the ceiling panels.
+    pub eave_steel: Option<u32>,
     /// Width of long ceiling panels laid along the platform.
     pub plank: Option<f64>,
     pub door_spots: Spots,
@@ -529,6 +531,7 @@ impl Default for Form {
             lamps: None,
             coffer: Coffer::None,
             eave: false,
+            eave_steel: None,
             plank: None,
             door_spots: Spots::None,
             lamp_pitch: 2.8,
@@ -689,6 +692,7 @@ struct Row<'a> {
     lamps: Option<Lamps>,
     coffer: Option<Coffer>,
     eave: Option<bool>,
+    eave_steel: Option<&'a str>,
     plank: Option<f64>,
     door_spots: Option<Spots>,
     lamp_pitch: Option<f64>,
@@ -851,6 +855,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.lamps = r.lamps.or(p.lamps);
             p.coffer = r.coffer.unwrap_or(p.coffer);
             p.eave = r.eave.unwrap_or(p.eave);
+            p.eave_steel = hex(r.eave_steel).or(p.eave_steel);
             p.plank = r.plank.or(p.plank);
             p.door_spots = r.door_spots.unwrap_or(p.door_spots);
             p.lamp_pitch = r.lamp_pitch.unwrap_or(p.lamp_pitch);
@@ -2281,8 +2286,13 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         let t = PI / 2. * i / 5.;
                         P3(e - o * (rim - 0.76 * js::sin(t)), h - (aisle - 2.94) * (1. - js::cos(t)), 0.98 - 0.2 * js::sin(t))
                     });
-                    plane(&curve, panel);
-                    seams(&curve, 5.6);
+                    if let Some(tone) = form.eave_steel.filter(|_| !WEB_LOOK) {
+                        lay(&curve, color(tone), Mat::STEEL);
+                        hoops(&curve, 2.8, 0x4c5052);
+                    } else {
+                        plane(&curve, panel);
+                        seams(&curve, 5.6);
+                    }
                 } else {
                     let x = e - o * 0.05;
                     b.sweep(Mat::BASE, a, z, &[P3(x, y + 0.2, 0.7), P3(x, h, 0.95)], panel, 1., 4.2);
