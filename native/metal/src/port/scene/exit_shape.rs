@@ -472,7 +472,9 @@ pub fn hood(b: &Batch, e: &Entrance, s: &Site) {
             0xa3b8b8,
             1.,
         );
-        block(Mat::LAMP, q * (edge - 0.55), 2.825, (front + back) / 2., 0.1, 0.02, l * 0.62, 0xf6f5ec);
+        if !super::stations::kw_gimpo::kit(e) {
+            block(Mat::LAMP, q * (edge - 0.55), 2.825, (front + back) / 2., 0.1, 0.02, l * 0.62, 0xf6f5ec);
+        }
     }
     // Soffit, flaring faces and the upper side.
     let low = plate(-w / 2., w / 2., front - 0.1 * out, back, 2.84);

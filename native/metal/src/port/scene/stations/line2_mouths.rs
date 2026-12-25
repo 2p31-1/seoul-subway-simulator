@@ -168,6 +168,9 @@ pub fn own_hood(e: &Entrance) -> Option<Hood> {
 
 /// Walls of the stairs, by exit. Others keep the tint of their station.
 pub fn lining(e: &Entrance) -> u32 {
+    if let Some(tiles) = super::kw_gimpo::lining(e) {
+        return tiles;
+    }
     if let Some(tiles) = super::kw_ui::lining(e) {
         return tiles;
     }

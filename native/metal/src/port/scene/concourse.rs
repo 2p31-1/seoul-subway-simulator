@@ -1403,6 +1403,9 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     if super::stations::kw_ui::ours(route) {
         machine = sign("Ui ticket front", 256., 512., &|p| super::stations::kw_ui::machine(p, "승차권 발매 · 충전"));
     }
+    if super::stations::kw_gimpo::ours(route) {
+        machine = sign("Gimpo ticket front", 256., 512., &super::stations::kw_gimpo::tickets);
+    }
     let office = if over.is_some() {
         sign("Hall office dark", 256., 64., &|p| {
             rect(p, "#2c2a2b", 0., 0., 256., 64.);
@@ -2803,6 +2806,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         0x5d6265
     } else if nine {
         0x9a9d9e
+    } else if super::stations::kw_gimpo::ours(code) {
+        0xa9adae
     } else if code == "Km" {
         0x7d6434
     } else if code == "Kb" {
@@ -2811,7 +2816,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     } else {
         0x24406f
     };
-    let count = rail.map_or(if super::stations::kw_ui::ours(code) || small_hall(code, id, exits_known) { 2. } else { 4. }, |r| r.machines);
+    let count = rail.map_or(if super::stations::kw_ui::ours(code) || super::stations::kw_gimpo::ours(code) || small_hall(code, id, exits_known) { 2. } else { 4. }, |r| r.machines);
     if let Some(own) = &rail_print
         && fits(gate + 3. + (count - 1.) * 0.47, 1.2)
     {
@@ -2918,6 +2923,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::ksb_survey::hall(b, id, &above);
     super::stations::ksb_bundang::hall(b, id, &above);
     super::stations::kw_ui::hall(b, id, &above);
+    super::stations::kw_gimpo::hall(b, id, &above);
     super::stations::ksb_yongin::hall(b, id, &above);
     super::stations::ksb_suwon::hall(b, id, &above);
     super::stations::ksb_incheon::hall(b, id, &above);

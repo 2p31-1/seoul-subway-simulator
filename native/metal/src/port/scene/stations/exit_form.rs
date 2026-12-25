@@ -1005,7 +1005,7 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
     let front = -e.length / 2.;
     let mut v = front + 0.45;
     // Someone who walks in has the local +u on the left.
-    let other = left >= 0.95 && LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)) == Some(&Hand::Right);
+    let other = left >= 0.95 && (super::kw_gimpo::pole_right(e) || LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)) == Some(&Hand::Right));
     let u = if right >= 0.95 && !other {
         e.width / 2. + 0.55
     } else if left >= 0.95 {

@@ -2979,6 +2979,7 @@ impl Room<'_> {
                     b.box_(Mat::RUBBER, g, x + span / 10., f + 0.72, lane, 0.12, 0.08, 0x2b2e31);
                 }
             }
+            super::kw_gimpo::gurae(b, g, e, centre, width, f);
             let w = mid + e * (st.half - 0.35);
             for i in (0..=5).map(f64::from) {
                 b.box_(Mat::STEEL, w, centre + (i / 5. - 0.5) * (width - 0.8), f + 1.32, 0.07, 2.64, 0.09, 0xb4b8ba);
