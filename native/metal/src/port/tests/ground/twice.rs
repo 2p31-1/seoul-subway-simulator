@@ -1,6 +1,6 @@
 //! 한 선로를 두 노선이 조금 어긋난 자리에 두 번 그리는 곳을 찾는다. 옆 노선의 선로가 이 열차의
 //! 선로나 다른 옆 선로에서 0.05~1.5 m 떨어진 채로 이어지는 길이를 4 m마다 잰다. 진짜 분기기는 그 사이를
-//! 50 m 안에 지나간다.
+//! 40 m 안에 지나간다.
 use super::FILES;
 use seoul_port::course::Course;
 use seoul_port::scene::other_lines;
@@ -9,8 +9,9 @@ use seoul_port::scene::wayside::road_axes;
 use seoul_port::seoul::network::departure;
 
 const STEP: f64 = 4.;
-/// 반지름 300 m의 분기기가 1.5 m 벌어지는 데에 드는 길이 30 m에, 완만한 분기기의 몫을 더했다.
-const TURNOUT: f64 = 60.;
+/// 0.05 m에서 1.5 m까지 벌어지는 길이는 12번 분기기(반지름 350 m)가 27 m, 가장 완만한 18번(700 m)이
+/// 38 m다. 4 m마다 재는 몫을 더했다.
+const TURNOUT: f64 = 46.;
 
 #[test]
 fn neighbouring_lines_do_not_draw_a_track_twice() {
