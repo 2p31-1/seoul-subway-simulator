@@ -62,6 +62,7 @@ use super::stations::uline_hall::plan_uline_hall;
 use super::stations::dark_slabs::dark_slabs;
 use super::stations::rear_fences::rear_fence;
 use super::stations::well_screen::{screened, well_screen};
+use super::stations::well_parapet::well_parapet;
 use super::stations::yeoju_yard::yeoju_side;
 use super::stations::everline::{everline, everline_station};
 use super::stations::gyeonggang_canopy::{Open, gull_canopy, gull_roof, gull_room, gull_room_at};
@@ -2989,6 +2990,7 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
         if screen {
             well_screen(b, d, x, f);
         }
+        let screen = screen || well_parapet(b, &b.course.line.code, &st.stop.code, d, x, f);
         for s in [-1., 1.] {
             if !screen {
                 let q = x + s * 1.09;

@@ -248,6 +248,17 @@ fn lattice() -> Section {
     }
     profile
 }
+/// A low wall with a ledge, and a tall weathered one behind it (w82nya1_t0c
+/// 21-30 s). The low top is just under the driver's eye. The height of the upper
+/// wall leaves the frame and is an estimate, as is the depth of the ledge.
+fn terraced() -> Section {
+    let mut profile = section(&[(2., 0xa9a598, Slab)], 0x9d998d, 12., 0., 0.28);
+    let mut add = |color, points| profile.strips.push(Strip { material: Mat::CEMENT, color, points });
+    add(0x8e8a7f, vec![[0.14, 1.97, 0.8], [1., 1.97, 0.62]]);
+    add(0xb4aea1, vec![[1., 1.9, 0.5], [1.03, 2.6, 0.72], [1.1, 4.6, 0.9], [1.17, 6.7, 0.78]]);
+    add(0xa39e92, vec![[1.17, 6.7, 0.7], [1.02, 6.7, 0.7], [1.02, 6.95, 1.05], [1.5, 6.95, 1.05]]);
+    profile
+}
 fn curved(paint: u32, glass: u32, vertical: bool, post: u32) -> Section {
     let panels = [(2.1, paint, if vertical { Vertical } else { Flat }), (3.19, glass, Glass), (4.25, glass, Glass)];
     section(&panels, post, 2., 0.32, 0.28)
@@ -291,7 +302,7 @@ fn build() -> Vec<(&'static str, Section)> {
         // Between Sangnoksu and Banwol: a thin green net between pale posts on the
         // viaduct, and a stained wall on one side in front of the tunnel.
         ("greenNet", section(&[(0.3, 0x98958c, Slab), (1.95, 0x5b9a76, Mesh)], 0xc4c8c5, 2., 0., 0.28)),
-        ("stained", section(&[(1.35, 0xc4bdac, Slab), (5.2, 0xe0d9c8, Slab)], 0xb5ae9d, 12., 0., 0.28)),
+        ("stained", terraced()),
         // A plain cast wall, its top just above the driver's eye, on the grass
         // between the two bores before Wondang. yHWBW80aEOk 453-456 s.
         ("plainWall", section(&[(2.5, 0xb9b0a4, Slab)], 0xa79e92, 8., 0., 0.28)),
