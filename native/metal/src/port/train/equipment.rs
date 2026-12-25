@@ -562,6 +562,10 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
             }
             return;
         }
+        // The six-car sets of the Sinjeong branch are of another make.
+        if f.code == "K2" && f.count != 6. {
+            return super::rooftop::line_two_roof(m, f, cab);
+        }
         if f.code == "K5" {
             for s in SIDES {
                 let z = 3.27 * s;

@@ -108,6 +108,102 @@ pub fn air_conditioner(m: &CoachMesh, unit: &Unit, y: f64, [a, z]: UV, turn: boo
     m.tube(TRIM, rgb(0x5a5e60), &line, 0.008, 5., false);
 }
 
+/// Two flat-topped air conditioners back to back over the rear half of every car, and one
+/// over the cab. Read from above on a set of the Seongsu branch and from the front on 2970:
+/// https://mediahub.seoul.go.kr/archives/2013959
+/// https://commons.wikimedia.org/wiki/File:Seoul_Metro_2000_(2nd-gen),_Line_2,_Gangbyeon_(20250817)_(54776424027).jpg
+/// The width of a fan served as the ruler, so the places along the car are estimates.
+pub fn line_two_roof(m: &CoachMesh, f: &TrainSpec, cab: bool) {
+    let y = f.height - 0.06;
+    flat_unit(m, y, [2.7, 5.4], -1.);
+    flat_unit(m, y, [5.8, 8.5], 1.);
+    if !cab {
+        return;
+    }
+    flat_unit(m, y, [-9.05, -6.4], 0.);
+    if m.distant {
+        return;
+    }
+    let grey = rgb(0x8d8f8d);
+    m.rod(PAINT, grey, [0., y, -5.95], [0., y + 0.13, -5.95], 0.3, 18., 0.24, true);
+    // The aerial between the front edge of the roof and the unit.
+    m.rod(TRIM, rgb(0x55585a), [0., y, -9.27], [0., y + 0.17, -9.27], 0.09, 10., 0.03, true);
+}
+
+/// Half the width with the height of each corner above the foot, from the outside in.
+const FLAT_UNIT: [UV; 3] = [[1.1, 0.], [1.1, 0.24], [0.78, 0.46]];
+/// `fans` is the end with the two fans, or 0.
+fn flat_unit(m: &CoachMesh, y: f64, [a, z]: UV, fans: f64) {
+    let color = rgb(0xa8a59e);
+    let dark = rgb(0x24282a);
+    let outline: Vec<UV> = FLAT_UNIT.iter().map(|[x, h]| [*x, y + h]).chain(FLAT_UNIT.iter().rev().map(|[x, h]| [-x, y + h])).collect();
+    let end = |at: f64| -> Vec<V> { outline.iter().map(|[x, h]| [*x, *h, at]).collect() };
+    m.loft(PAINT, color, &end(a), &end(z), false);
+    for at in [a, z] {
+        m.fill(PAINT, tint(color, 0.94), &flat_at(at), &outline);
+    }
+    if m.distant {
+        return;
+    }
+    let top = y + FLAT_UNIT[2][1];
+    // Seams of the lids.
+    let lid = 0.66;
+    for x in [-lid, lid] {
+        m.box_(TRIM, rgb(0x6d6d69), [x, top, (a + z) / 2.], [0.01, 0.005, z - a]);
+    }
+    for t in [0.36, 0.68] {
+        let at = if fans < 0. { mix(z, a, t) } else { mix(a, z, t) };
+        m.box_(TRIM, rgb(0x6d6d69), [0., top, at], [lid * 2., 0.005, 0.01]);
+    }
+    if fans == 0. {
+        return;
+    }
+    // Along the unit from the end with the fans.
+    let from = |d: f64| if fans < 0. { a + d } else { z - d };
+    for d in SIDES {
+        let hub = [d * 0.38, from(0.42)];
+        m.rod(TRIM, tint(color, 0.8), [hub[0], top - 0.004, hub[1]], [hub[0], top + 0.012, hub[1]], 0.3, 24., 0.29, true);
+        m.rod(RUBBER, dark, [hub[0], top + 0.012, hub[1]], [hub[0], top + 0.015, hub[1]], 0.27, 24., 0.27, true);
+        if m.detailed {
+            let disc = |u: f64, v: f64| [hub[0] + u, top + 0.019, hub[1] + v];
+            for i in js::range(0., 5.) {
+                let t = i * js::PI * 2. / 5. + 0.4;
+                let at = |r: f64, turn: f64| [r * js::cos(t + turn), r * js::sin(t + turn)];
+                m.fill(TRIM, rgb(0x7f8584), &disc, &[at(0.05, 0.), at(0.255, 0.1), at(0.255, 0.75), at(0.05, 0.9)]);
+            }
+            m.rod(TRIM, rgb(0x8d9290), [hub[0], top + 0.018, hub[1]], [hub[0], top + 0.03, hub[1]], 0.055, 12., 0.05, true);
+        }
+        // Slotted panels on the slope and on the side below it.
+        let slope = |u: f64, v: f64| {
+            let [p, q] = [FLAT_UNIT[1], FLAT_UNIT[2]];
+            [d * (mix(p[0], q[0], v) + 0.005), y + mix(p[1], q[1], v) + 0.007, u]
+        };
+        let side = |u: f64, v: f64| [d * (FLAT_UNIT[1][0] + 0.006), y + FLAT_UNIT[1][1] * v, u];
+        for face in [&slope as Surface, &side] {
+            for start in [0.12, 0.6] {
+                let [p, q] = [from(start), from(start + 0.42)];
+                m.sheet(RUBBER, dark, face, js::min(p, q), 0.14, js::max(p, q), 0.86, None);
+                if m.detailed {
+                    for i in js::range(0., 8.) {
+                        let at = js::min(p, q) + 0.42 * (i + 0.5) / 8.;
+                        let raised = |u: f64, v: f64| {
+                            let [x, h, z] = face(u, v);
+                            [x + d * 0.004, h + 0.004, z]
+                        };
+                        m.sheet(PAINT, color, &raised, at - 0.011, 0.14, at + 0.011, 0.86, None);
+                    }
+                }
+            }
+        }
+        // Latches of the lid.
+        if m.detailed {
+            for at in [1.5, 2.2] {
+                m.box_(RUBBER, dark, slope(from(at), 0.8), [0.05, 0.02, 0.12]);
+            }
+        }
+    }
+}
+
 fn post(m: &CoachMesh, color: f64, x: f64, y: f64, z: f64, r: f64, h: f64) {
     m.rod(TRIM, tint(color, 0.8), [x, y - 0.05, z], [x, y + h * 0.45, z], r * 1.25, 10., r * 1.1, true);
     m.rod(PAINT, color, [x, y + h * 0.45, z], [x, y + h, z], r, 12., r * 0.72, true);
