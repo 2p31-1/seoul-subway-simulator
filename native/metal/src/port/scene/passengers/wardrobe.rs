@@ -601,7 +601,7 @@ fn cut(id: usize) -> Cut {
         // Shirt or thin jacket.
         2 => Cut { ease: 0.95, open: 1.31, spread: [0.004, 0.046], collar: 0.018, ..PLAIN },
         // Short quilted jacket.
-        3 => Cut { ease: 1.12, hem: 0.88, collar: 0.045, quilt: 0.062, ..PLAIN },
+        3 => Cut { ease: 1.12, hem: 0.88, collar: 0.045, quilt: 0.060, ..PLAIN },
         4 => Cut { ease: 0.97, hem: 0.76, open: 1.20, spread: [0., 0.055], shirt: true, lapel: true, ..PLAIN },
         // Cardigan.
         5 => Cut { ease: 0.99, hem: 0.835, open: 0.97, spread: [0.004, 0.056], ..PLAIN },
@@ -650,6 +650,9 @@ fn puff(row: f64, a: f64, id: f64) -> f64 {
     sin(PI * pow(t, 0.86)).max(0.).sqrt() * fill
 }
 
+/// Height of the seam under the yoke of a quilted coat. Whole rolls fit
+/// between it and the hem.
+const YOKE: f64 = 1.300;
 /// A point of the outside of a coat, `a` round from the front, and what it
 /// has of shade.
 fn cloth(c: &Cut, id: f64, y: f64, a: f64, out: f64) -> Sample {
@@ -674,8 +677,8 @@ fn cloth(c: &Cut, id: f64, y: f64, a: f64, out: f64) -> Sample {
         // Sewn to the zip, so the rolls die away towards it.
         let zip = 0.25 + 0.75 * ease((sin(a * 0.5).abs() - 0.02) / 0.10);
         // The yoke over the shoulders lies flat, for the sleeves are set in it.
-        let yoke = ease((y - 1.285) / 0.05);
-        fold = 0.35 * fold * (1. - yoke) + 0.018 * puff((y - c.hem) / c.quilt, a, id) * zip * (1. - 0.92 * yoke) - 0.006 * (1. - yoke);
+        let yoke = ease((y - YOKE) / 0.03);
+        fold = 0.35 * fold * (1. - yoke) + 0.018 * puff((y - YOKE) / c.quilt, a, id) * zip * (1. - 0.92 * yoke) - 0.006 * (1. - yoke);
     }
     let shade = k * (1. + 16. * fold.clamp(-0.02, 0.012)) * (1. - 0.20 * u * u * ease((1.36 - y) / 0.1));
     let body = 1. + fold / 0.14;
@@ -1149,7 +1152,9 @@ fn bottom(parts: &mut Figure, id: usize) {
                     // A crease pressed down the front and the back.
                     + if id == 0 || id == 5 { 0.0050 * pow(v.abs(), 14.) } else { 0. });
             let w = (radius + fold) * if r == 0 { 0.8 } else { 1. };
-            [mid[0] + w * u, y, z + w * 1.06 * v, k * (1. + 18. * fold) * (1. - 0.10 * (0.5 - 0.5 * u * s)) * if r == 0 { 0.4 } else { 1. }]
+            // They hang over the heel of the shoe.
+            let heel = if skirt { 0. } else { 0.017 * ease((0.135 - y) / 0.05) * (-v).max(0.) };
+            [mid[0] + w * u, y, z + w * 1.06 * v - heel, k * (1. + 18. * fold) * (1. - 0.10 * (0.5 - 0.5 * u * s)) * if r == 0 { 0.4 } else { 1. }]
         });
         // Shape the vamp down towards the toe, with a flat outsole.
         let welt = [0.031, 0.047, 0.129, 0.050, 0.94];
