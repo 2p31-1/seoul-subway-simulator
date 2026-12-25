@@ -4,6 +4,7 @@
 use super::FILES;
 use seoul_port::course::Course;
 use seoul_port::scene::other_lines;
+use seoul_port::scene::way::gap_at;
 use seoul_port::scene::wayside::road_axes;
 use seoul_port::seoul::network::departure;
 
@@ -56,4 +57,32 @@ fn neighbouring_lines_do_not_draw_a_track_twice() {
     }
     found.iter().for_each(|row| println!("{row}"));
     assert!(found.is_empty(), "{} places", found.len());
+}
+
+/// 단선에서는 두 방향이 같은 자리를 같은 높이로 달린다. 어긋난 자리와 두 값을 적는다.
+#[test]
+fn single_track_is_one_road_for_both_directions() {
+    let mut wrong = 0;
+    for line in FILES.net.iter().filter(|l| l.shared) {
+        let (plan, tracks) = departure(&FILES.db, &line.code, 0, 1., None, None);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let single = c.track.sections.iter().flatten().filter_map(|s| s.single);
+        for [a, z] in single {
+            let (a, z) = (a.max(0.), z.min(c.length));
+            let mut most = [0f64; 2];
+            let mut d = a;
+            while d <= z {
+                let now = [gap_at(&c, d).abs(), c.beside(d).abs()];
+                if now[1] > 0.01 && (d - a) as i64 % 40 < STEP as i64 {
+                    let s = c.nearest(d);
+                    println!("  {} {} {:+.0} m: 하행 {:.2} m, 상행 {:.2} m", line.code, s.stop.name, d - s.d, c.frame(d).y, c.frame(d).y + c.beside(d));
+                }
+                most = [most[0].max(now[0]), most[1].max(now[1])];
+                d += STEP;
+            }
+            println!("{} {a:.0}~{z:.0}: 좌우 {:.2} m, 높이 {:.2} m", line.code, most[0], most[1]);
+            wrong += usize::from(most.iter().any(|m| *m > 0.01));
+        }
+    }
+    assert_eq!(wrong, 0);
 }
