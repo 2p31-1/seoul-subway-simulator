@@ -19,7 +19,7 @@ pub fn door_head(route: &str, id: &str) -> Option<DoorHead> {
     let number = id.parse::<u32>().ok();
     if id.starts_with('P') || matches!(number, Some(516 | 536 | 540..=543 | 545..=553)) {
         let branch = id.starts_with('P') || id == "548";
-        return Some(DoorHead { band: Some(if branch { 0x555a66 } else { 0x687183 }), stripe: id == "536" });
+        return Some(DoorHead { band: Some(if branch { 0x555a66 } else { 0x747b87 }), stripe: id == "536" });
     }
     // The extension to Hanam prints the names on plain white panels.
     Some(DoorHead { band: None, stripe: number.is_some_and(|n| n < 554) })
@@ -55,7 +55,9 @@ pub fn door_panes(route: &str, id: &str) -> Option<DoorPanes> {
     }
     let east = door_head(route, id).is_some_and(|head| head.band.is_some());
     let ads = matches!(number, 520 | 521 | 523 | 524 | 528 | 534 | 537 | 539 | 545..=547);
-    Some(DoorPanes { bar: if east { 0xc9cf4a } else { 0xa9cbb6 }, every: east, ads, ..pale })
+    // Singeumho has bare metal round the glass (#28371).
+    let rim = if !crate::material::WEB_LOOK && number == 538 { 0xaeb2b3 } else { pale.rim };
+    Some(DoorPanes { rim, bar: if east { 0xc9cf4a } else { 0xa9cbb6 }, every: east, ads, ..pale })
 }
 
 #[cfg(test)]

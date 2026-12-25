@@ -90,14 +90,31 @@ fn bands(width: f64, length: f64, height: f64, flat: f64, colour: i64) -> Geomet
     Geometry { vertices, ..Geometry::default() }
 }
 
+fn row(road: &Road) -> [i64; 4] {
+    [road.x, road.z, road.u, road.v].map(|n| js::round(n * 10.) as i64)
+}
+/// 지도에 적힌 신호.
+pub fn control(road: &Road) -> Option<Control> {
+    if road.bridge || road.freeway {
+        return None;
+    }
+    let hits = FEATURES.get()?.get(&row(road))?;
+    let kind = |(kind, _): &(Kind, f64)| match kind {
+        Kind::Signal => Some(Control::Signal),
+        Kind::Junction => Some(Control::Junction),
+        Kind::Uncontrolled => Some(Control::Uncontrolled),
+        _ => None,
+    };
+    hits.iter().filter_map(kind).last()
+}
+
 static BAR: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 pub fn road_features(batch: &Batch, road: &Road, a: f64, b: f64) -> Option<Control> {
     if road.bridge || road.freeway {
         return None;
     }
     let &Road { x, z, u, v, width: w, .. } = road;
-    let key = [x, z, u, v].map(|n| js::round(n * 10.) as i64);
-    let hits = FEATURES.get()?.get(&key)?;
+    let hits = FEATURES.get()?.get(&row(road))?;
     let mut control = None;
     for &(kind, t) in hits {
         control = match kind {

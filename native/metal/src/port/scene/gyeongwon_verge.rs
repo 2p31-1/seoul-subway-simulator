@@ -8,6 +8,7 @@ use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::gwe_parked;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::tree;
+use crate::scene::gyeongwon_yard::gyeongwon_extra;
 use crate::scene::verge::{VergeLand, creeper as leaves, grass_clump, verge_land};
 use crate::scene::way::gap_at;
 use crate::seoul::noise::CREEPER;
@@ -43,6 +44,7 @@ struct Verge {
     turf: bool,
     hedge: bool,
     stones: bool,
+    belt: bool,
 }
 const STRIP: Verge = Verge {
     code: "",
@@ -62,6 +64,7 @@ const STRIP: Verge = Verge {
     turf: false,
     hedge: false,
     stones: false,
+    belt: false,
 };
 /// The terrain at the line, when the world supplies it.
 struct Land(Option<Arc<VergeLand>>);
@@ -114,7 +117,12 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K112", start: 528., end: 886., side: 1., dense: true, ..STRIP },
     Verge { code: "K112", start: 925., end: 1141., side: 1., ..STRIP },
     Verge { code: "K113", start: -1072., end: -132., side: 1., dense: true, ..STRIP },
-    Verge { code: "K113", start: -911., end: -174., side: -1., ..STRIP },
+    // An unbroken belt of shrubs, taller than a person, fills the narrow strip
+    // before Seobinggo-ro. The road and its traffic show over it (aerials of
+    // July 2020, data.si.re.kr 06U00201Ba62000 and 06U00204Ba22000). West of
+    // the ramp over the tracks 06U00203Ba62000 shows the same belt; its end
+    // there is an estimate.
+    Verge { code: "K113", start: -1400., end: -174., side: -1., belt: true, ..STRIP },
     // Undergrowth climbs the foot of the riverside road wall (59692, 59693).
     Verge { code: "K113", start: -560., end: -370., side: 1., brush: true, ..STRIP },
     // Creeper that swells over the top of its fence (59687, 59688, 59707).
@@ -173,7 +181,7 @@ fn creeper(b: &Batch) -> Mat {
         return key;
     }
     let map = canvas_map(384., 1024., draw_ivy).repeating();
-    b.kit.set("Gyeongwon ivy", Material { map: Some(Arc::new(map)), alpha_test: 0.39, roughness: 1., ..Material::standard() });
+    b.kit.set("Gyeongwon ivy", super::season::grass(Material { map: Some(Arc::new(map)), alpha_test: 0.39, roughness: 1., ..Material::standard() }));
     key
 }
 
@@ -412,7 +420,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             if sign <= 0. {
                 course.reverse();
             }
-            b.sweep_with(Mat::CEMENT, lo, hi, &course, 0x6d6f69, 1.1, 3., form());
+            b.sweep_with(Mat::CEMENT, lo, hi, &course, 0x868880, 1.1, 3., form());
         }
         let last = js::max(along(lo), along(hi));
         let blocks = js::range(js::floor(js::min(along(lo), along(hi)) / 0.86), f64::INFINITY).take_while(|n| n * 0.86 < last);
@@ -423,7 +431,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             if d < lo || d >= hi || rng.next() < 0.05 {
                 continue;
             }
-            let grey = 0x86 + js::floor(rng.next() * 52.) as u32;
+            let grey = 0xa4 + js::floor(rng.next() * 52.) as u32;
             let x = anchor(d) + sign * (i * 0.11 + 0.06 - rng.next() * 0.09);
             let (y, long) = (-0.75 + (i + 0.5) * 0.33 * k, 0.68 + rng.next() * 0.16);
             b.box_(Mat::CEMENT, d, x, y, 0.26, 0.27 * k, long, grey << 16 | (grey + 1) << 8 | (grey - 5));
@@ -448,7 +456,13 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             continue;
         }
         let patch = 0.47 + 0.27 * js::sin(n * 0.157) + 0.24 * js::sin(n * 0.43) + 0.11 * js::cos(n * 0.84);
-        let tuft = |step: f64, k: f64, x: f64, y: f64, height: f64| grass_clump(b, d + step * k, x, y, height, &rng);
+        // The roads of the yards cross these strips. Nothing grows between their rails.
+        let free = |at: f64, x: f64| gyeongwon_extra(c, at).iter().all(|q| js::abs(x - q) > 2.);
+        let tuft = |step: f64, k: f64, x: f64, y: f64, height: f64| {
+            if free(d + step * k, x) {
+                grass_clump(b, d + step * k, x, y, height, &rng);
+            }
+        };
         if strip.crest {
             let k = ramp(along(d));
             for o in [0.5, 1.7, 3., 4.4, 5.9] {
@@ -505,6 +519,19 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             }
             for k in js::range(0., 4.) {
                 tuft(0.25, k, outer(d) + sign * (2.5 + rng.next() * 1.9), -0.6, 0.2 + js::pow(rng.next(), 2.) * 0.55);
+            }
+            continue;
+        }
+        if strip.belt {
+            for (i, o) in [4.7, 6.3, 7.9, 9.5, 11.1].into_iter().enumerate() {
+                let p = b.coord(d + i as f64 * 0.2, outer(d) + sign * (o + rng.next() * 0.9), -0.78);
+                if land.clear(p.x, p.z, 1.2) {
+                    let h = 2.1 + js::pow(rng.next(), 2.) * 1.9;
+                    tree(b, p.x, land.ground(p.x, p.z).unwrap_or(p.y), p.z, h, &rng, 2. + rng.next() * 1.3, true);
+                }
+            }
+            for k in js::range(0., 3.) {
+                tuft(0.3, k, outer(d) + sign * (2.96 + rng.next() * 1.1), -0.61, 0.2 + rng.next() * 0.5);
             }
             continue;
         }

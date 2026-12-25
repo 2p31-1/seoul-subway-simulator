@@ -2,6 +2,7 @@
 //! far as the phone layout shows it.
 use super::{
     guide::{self, Basis, round},
+    orders::{self, Ask, Tone},
     trip::{Journey, LimitKind, Mode, Phase, Scene, Trip},
 };
 
@@ -44,6 +45,7 @@ pub struct Reading {
     pub guided: bool,
     pub pass: Option<PassRow>,
     pub limit_ahead: Option<LimitRow>,
+    pub times: Option<Times>,
     pub progress: f64,
     pub speed: String,
     /// Filled share of the bar.
@@ -58,6 +60,12 @@ pub struct Reading {
     pub control: Control,
     pub state: String,
     pub alarm: bool,
+    /// The lamp for wheels which spin or slide.
+    pub slip: bool,
+    /// `state` tells of the signals or the wheels.
+    pub notable: bool,
+    /// The hint is theirs, and what it asks for.
+    pub ask: Option<Ask>,
     pub buzzing: bool,
     /// Share of the risk of derailment, when there is one.
     pub risk: f64,
@@ -78,6 +86,69 @@ pub struct Reading {
     pub regen_state: &'static str,
     pub regen_level: String,
     pub air_level: String,
+}
+
+/// The timetable at the next station in words, at most two lines.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Times {
+    /// Names, which may be empty, with their values.
+    pub first: Vec<(&'static str, String)>,
+    pub second: Vec<(&'static str, String)>,
+    pub late: Option<(String, Punctual)>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Punctual {
+    Early,
+    OnTime,
+    Late,
+}
+impl Punctual {
+    pub fn color(self) -> crate::canvas::color::Color {
+        super::draw::rgb(match self {
+            Self::Early => 0x9fd0ff,
+            Self::OnTime => 0x85e5d3,
+            Self::Late => 0xffc371,
+        })
+    }
+}
+fn lasting(seconds: f64) -> String {
+    match round(seconds) as i64 {
+        s if s < 60 => format!("{s}초"),
+        s if s % 60 == 0 => format!("{}분", s / 60),
+        s => format!("{}분 {}초", s / 60, s % 60),
+    }
+}
+/// `next` is written large already, `distance` belongs to the station to pass.
+fn times(t: &Trip, next: &str, distance: Option<&str>) -> Option<Times> {
+    let w = t.timing.as_ref()?;
+    let mut first = vec![];
+    if w.estimated {
+        first.push(("", "추정".to_owned()));
+    }
+    let named = w.station != next;
+    if !w.stops {
+        first.push(("통과", w.station.clone()));
+        first.extend(distance.map(|d| ("", d.to_owned())));
+        first.extend(w.arrive.map(|a| ("", clock(a))));
+    } else if t.stopped() {
+        first.extend(named.then(|| ("정차 중", w.station.clone())));
+    } else {
+        first.extend(named.then(|| ("정차", w.station.clone())));
+        first.extend(w.arrive.map(|a| ("도착", clock(a))));
+    }
+    let mut second = vec![];
+    if w.stops {
+        second.extend(w.dwell.filter(|&d| d > 0.).map(|d| ("정차", lasting(d))));
+        second.extend(w.close.map(|c| ("문 닫기", clock(c))));
+        second.extend(w.depart.map(|d| ("출발", clock(d))));
+    }
+    let late = w.late.filter(|l| l.is_finite()).map(|l| match round(l) {
+        0. => ("정시".to_owned(), Punctual::OnTime),
+        s if s > 0. => (lasting(s) + " 늦음", Punctual::Late),
+        s => (lasting(-s) + " 이름", Punctual::Early),
+    });
+    let some = late.is_some() || !second.is_empty() || first.len() > usize::from(w.estimated);
+    some.then_some(Times { first, second, late })
 }
 
 /// `toFixed`: ties go away from zero.
@@ -179,6 +250,7 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
     let reversing = t.reverser == -1 && t.phase == Phase::Driving;
     let risk = guide.as_ref().map_or(0., |g| g.risk);
     let limit = if reversing { REVERSE } else { guide.as_ref().map_or(t.line_speed, |g| g.limit) };
+    let limit = orders::allowed(t).map_or(limit, |l| l.min(limit));
     let ideal = round(limit.min(t.reference));
     let arrived = t.current == j.last();
     let target = if arrived { current } else { &j.stations[t.target] };
@@ -215,6 +287,10 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
             + &clock(p.time),
         near: p.distance < 1500.,
     });
+    let passed = |p: &PassRow| t.timing.as_ref().is_some_and(|w| !w.stops && w.station == p.name);
+    let times = scene.times.then(|| times(t, &shown.name, pass.as_ref().filter(|p| passed(p)).map(|p| p.distance.as_str()))).flatten();
+    // Both tell of the station to pass.
+    let pass = pass.filter(|p| times.is_none() || !passed(p));
     let limit_ahead = guide.as_ref().and_then(|g| g.next.as_ref()).map(|n| {
         let notice = if signal.is_some_and(|s| s.braking) {
             "방호제동"
@@ -235,8 +311,10 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
             near: !notice.is_empty() || n.distance < 700.,
         }
     });
-    let overspeed =
-        risk > 0. || t.phase == Phase::Driving && if signal.is_some() { v > limit } else { t.over_limit };
+    let notice = orders::notice(t);
+    let overspeed = risk > 0.
+        || t.speed > 0. && t.signal.as_ref().is_some_and(|s| !ride && (s.alarm || s.braking))
+        || t.phase == Phase::Driving && if signal.is_some() { v > limit } else { t.over_limit };
 
     let buzzing = t.buzzer > 0.;
     let side = match (t.phase, current.door_side > 0) {
@@ -248,6 +326,8 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
         "감속 · 탈선 위험".into()
     } else if buzzing {
         format!("{side}문 닫힘 부저 {}초", fixed((t.buzzer * 10.).ceil() / 10., 1))
+    } else if let Some(n) = &notice {
+        n.state.clone()
     } else {
         let label = if reversing {
             if t.at_reverse_boundary { "후진 한계" } else { "후진 중" }
@@ -296,7 +376,12 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
             clock(due)
         )
     });
-    let hint = direction(j, t).unwrap_or_else(|| match t.phase {
+    // Emergency braking comes before the direction, the rest after it.
+    let wanted = notice.as_ref().filter(|n| !n.hint.is_empty());
+    let first = wanted.is_some() && t.signal.as_ref().is_some_and(|s| s.emergency);
+    let direction = direction(j, t).filter(|_| !first);
+    let ask = wanted.filter(|_| direction.is_none()).map(|n| n.ask);
+    let hint = direction.or_else(|| wanted.map(|n| n.hint.clone())).unwrap_or_else(|| match t.phase {
         _ if ride => timing.clone(),
         Phase::Open => "출입문을 닫아 주세요".into(),
         Phase::Closing => "출입문 닫는 중".into(),
@@ -334,9 +419,10 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
         guided: guide.is_some(),
         pass,
         limit_ahead,
+        times,
         progress: if arrived { 1. } else { t.progress(j) },
-        speed: whole(v),
-        gauge: (v / limit.max(80.)).min(1.),
+        speed: whole(v + t.creep * 3.6),
+        gauge: ((v + t.creep * 3.6) / limit.max(80.)).min(1.),
         limit: plain(limit),
         overspeed,
         approach: !ride && t.phase == Phase::Driving && d < t.braking_distance * 1.6 + 60.,
@@ -355,7 +441,10 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
             _ => Control::Power,
         },
         state,
-        alarm: missed || overspeed,
+        alarm: missed || overspeed || notice.as_ref().is_some_and(|n| n.tone == Tone::Alarm),
+        slip: notice.as_ref().is_some_and(|n| n.tone == Tone::Slip),
+        notable: notice.is_some(),
+        ask,
         buzzing,
         risk,
         timing: hint == timing,
@@ -372,7 +461,7 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
         door_icon: if t.phase == Phase::Open { "DoorClosed" } else { "DoorOpen" },
         door_enabled: matches!(t.phase, Phase::Open | Phase::Closed | Phase::Stopped),
         ato_enabled: t.ato || t.can_dispatch && !buzzing,
-        direction_locked: t.ato || t.speed != 0. || t.notch != 0,
+        direction_locked: !t.reverser_free,
         power_enabled: available && !inhibited,
         lever_enabled: available,
         ride_info: if t.phase == Phase::Open {
@@ -397,6 +486,7 @@ impl Reading {
     fn for_scene(mut self, scene: &Scene) -> Self {
         if scene.view == super::trip::View::Glide {
             self.hint.clear();
+            self.ask = None;
         }
         self
     }

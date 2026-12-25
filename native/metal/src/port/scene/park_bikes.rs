@@ -7,6 +7,10 @@ use std::sync::{Arc, LazyLock};
 
 static TIRE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(TorusGeometry(&[0.33, 0.026, 4., 14.]).bound()));
 static RIM: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(TorusGeometry(&[0.3, 0.017, 3., 14.]).bound()));
+// The tyre is a 14-sided ring, so its lowest edge sits below the drawn
+// radius. Each bike is raised by this much; the docks stay on the ground.
+const SETTLE: f64 = 0.007074336737;
+
 // Nine Seoul Bike docks. p is the centre at grade; the front basket
 // faces the local +x direction, and the row follows the local z axis.
 pub fn bike_rack(b: &Batch, p: Vector3, yaw: f64) {
@@ -28,6 +32,10 @@ pub fn bike_rack(b: &Batch, p: Vector3, yaw: f64) {
         if empty {
             continue;
         }
+        let at = |w: f64, h: f64, l: f64| at(w, h + SETTLE, l);
+        let block = |w: f64, h: f64, l: f64, width: f64, height: f64, length: f64, color: u32| {
+            block(w, h + SETTLE, l, width, height, length, color)
+        };
         let fit = (i + 4. + phase) % 3.;
         let green = [0x76b641, 0x92c83e, 0x59b665][fit as usize];
         for s in [-1., 1.] {

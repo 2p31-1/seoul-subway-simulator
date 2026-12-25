@@ -1,7 +1,9 @@
 //! Which course a station is modelled on. Trains on a lane (seoul/lanes.rs) and
 //! those of the lines that run over the same rails (seoul/trunk.rs) share it.
 use crate::course::{Course, Platform};
+use crate::scene::other_lines::{Others, apart};
 use crate::scene::platform_access::Face;
+use crate::scene::stop_guide::indicator_distance;
 use crate::scene::turnout::lone_road;
 use crate::js;
 use crate::seoul::eungam::approach;
@@ -12,10 +14,10 @@ use std::sync::Arc;
 
 /// Stations with models of their own that place the train by its direction.
 /// They are still built once for each direction.
-const APART: [&str; 6] = ["902", "A05", "P144-1", "161", "142", "139"];
+const APART: [&str; 3] = ["902", "A05", "P144-1"];
 /// Models with every road and platform at its real place, whichever of them the
 /// train uses.
-const WHOLE: [&str; 5] = ["119", "122", "140", "141", "P157"];
+const WHOLE: [&str; 10] = ["119", "122", "135", "136", "139", "140", "141", "142", "161", "P157"];
 
 /// The lane a train runs on at a station. Trains bound for the Eungam loop
 /// follow one as far as Eungam.
@@ -34,7 +36,9 @@ fn alike(a: &Platform, b: &Platform) -> bool {
 /// where each direction has a model of its own.
 fn on_lane(c: &Course, down: &Platform, up: &Platform) -> Option<bool> {
     let d = if c.track.lane.is_some() { up.d } else { down.d };
-    if c.beside(d) != 0. || down.absent || up.absent || APART.contains(&&*down.stop.code) {
+    // Guil has its roads on two levels, and its model knows both.
+    let level = c.beside(d) == 0. || WHOLE.contains(&&*down.stop.code);
+    if !level || down.absent || up.absent || APART.contains(&&*down.stop.code) {
         return None;
     }
     if [down, up].iter().any(|s| s.layout.as_deref() == Some("stacked")) {
@@ -55,24 +59,33 @@ pub struct Stand {
     /// The train runs on another road than the trains of `home`: an express on
     /// the through road, or a line of its own at the other face of the island.
     pub aside: bool,
+    /// The station belongs to another line or to the local trains.
+    pub guest: bool,
 }
 impl Stand {
     fn turned(&self) -> Option<Self> {
         let (_, st) = counterpart(&self.home.course, &self.st)?;
-        Some(Self { home: self.home.turned()?, st, aside: self.aside })
+        Some(Self { home: self.home.turned()?, st, ..*self })
     }
     /// The same station on the line whose rails this one uses.
     fn on_trunk(&self) -> Option<Self> {
         let on_reference = if self.home.course.track.lane.is_some() { self.turned()? } else { self.clone() };
-        let Self { home: own, st, aside } = on_reference;
+        let Self { home: own, st, aside, .. } = on_reference;
         let (home, road) = own.on_trunk(st.d)?;
+        // Its trains have platforms of their own beside those of the trunk.
+        if apart(&own.course, &own.course.line.code, &home.course.line.code, &st.stop.name) {
+            return None;
+        }
         // Trains of the Eungam loop call at Eungam twice.
         let d = st.d + home.reference(0.) - own.reference(0.);
         let named = home.course.stations.iter().filter(|s| s.stop.name == st.stop.name);
         let there = named.min_by(|a, b| js::abs(a.d - d).total_cmp(&js::abs(b.d - d)))?.clone();
         // The model has the platforms at every road, whichever the train is on.
-        let same = if road == 0. { alike(&there, &st) || WHOLE.contains(&&*st.stop.code) } else { there.siding.is_some() };
-        (same && !st.absent && !there.absent).then_some(Self { home, st: there, aside: aside || road != 0. })
+        // A train that only passes has no platform of its own beside it.
+        let passes = st.siding.as_deref() == Some("bypass");
+        let beside = if road == 0. { alike(&there, &st) } else { there.siding.is_some() || passes };
+        let same = beside || WHOLE.contains(&&*st.stop.code);
+        (same && !st.absent && !there.absent).then_some(Self { home, st: there, aside: aside || road != 0., guest: true })
     }
     /// Whether the model is on the lane of the pair this course belongs to.
     fn on_lane(&self) -> Option<bool> {
@@ -82,7 +95,7 @@ impl Stand {
     }
     /// Where the model is, for a train that stops at `st` of `c`.
     fn of(c: &Arc<Course>, st: &Platform) -> Self {
-        let mut here = Self { home: Home::own(c), st: st.clone(), aside: false };
+        let mut here = Self { home: Home::own(c), st: st.clone(), aside: false, guest: false };
         while let Some(trunk) = here.on_trunk() {
             here = trunk;
         }
@@ -113,6 +126,26 @@ impl Stand {
         let loops = [&self.st, st].iter().any(|s| s.siding.as_deref() == Some("flank"));
         self.aside && (loops || st.siding.as_deref() == Some("bypass") || train.line.code == "Ke")
     }
+    /// The trains of other lines that call at these platforms, both ways.
+    pub fn guests(&self) -> Vec<(Arc<Course>, Platform)> {
+        let c = self.home.course.track.lane.as_ref().map_or(&self.home.course, |lane| &lane.course);
+        let name = &self.st.stop.name;
+        let at = |name: &str| c.stations.iter().position(|s| s.stop.name == name);
+        let mut out = vec![];
+        for Guests { from, to, courses } in &c.track.guests {
+            let (Some(a), Some(z), Some(here)) = (at(from), at(to), at(name)) else { continue };
+            if !(a.min(z)..=a.max(z)).contains(&here) {
+                continue;
+            }
+            for guest in courses.courses() {
+                let Some(st) = guest.stations.iter().find(|s| s.stop.name == *name && !s.absent) else { continue };
+                if Stand::of(guest, st).home.course.line.code == c.line.code {
+                    out.push((guest.clone(), st.clone()));
+                }
+            }
+        }
+        out
+    }
     /// The platform edge at the train's road, seen from the course of the model.
     pub fn face(&self, train: &Course, st: &Platform) -> Face {
         let sign = self.home.course.layout_sign(self.home.reference(st.d));
@@ -121,6 +154,33 @@ impl Stand {
         Face { x: self.home.road(train, st.d) * sign + s * st.edge, s }
     }
 }
+/// The trains of another line on the rails of this one, between two of its stations.
+#[derive(Clone, Debug)]
+pub struct Guests {
+    pub from: &'static str,
+    pub to: &'static str,
+    pub courses: Arc<Others>,
+}
+/// Every train that calls at the station of this one and belongs to another line.
+pub fn guests(c: &Arc<Course>, st: &Platform) -> Vec<(Arc<Course>, Platform)> {
+    Stand::of(c, st).guests()
+}
+/// Whether the timetable of the train has a call here. Without one it does.
+pub fn calls(c: &Course, st: &Platform) -> bool {
+    c.track.service.as_ref().is_none_or(|t| t.times.contains_key(&st.i))
+}
+/// Whether two trains stop with their heads at the same spot, so that one sign serves both.
+/// The courses of two trains on one road differ by up to a metre or two in a bend or beside
+/// a loop. Signs that close would stand in front of each other.
+pub fn same_head(a: (&Course, &Platform), b: (&Course, &Platform)) -> bool {
+    const CLOSE: f64 = 2.5;
+    let [p, q] = [a, b].map(|(c, st)| c.frame(st.d + c.half_train));
+    let [m, n] = [a, b].map(|(c, st)| {
+        let d = indicator_distance(c, st);
+        c.place(d, st.side * st.edge * c.layout_sign(d), 0.)
+    });
+    (p.x - q.x).hypot(p.z - q.z) < 0.5 || p.dx * q.dx + p.dz * q.dz > 0. && (m.x - n.x).hypot(m.z - n.z) < CLOSE
+}
 /// The trains on the opposite road and their platform, where both directions
 /// share the station. Their stop signs stand there for either train.
 pub fn facing(c: &Arc<Course>, st: &Platform) -> Option<(Arc<Course>, Platform)> {
@@ -128,4 +188,50 @@ pub fn facing(c: &Arc<Course>, st: &Platform) -> Option<(Arc<Course>, Platform)>
     stand.on_lane()?;
     let Stand { home, st, .. } = if stand.home.mirrored() { stand } else { stand.turned()? };
     Some((home.course, st))
+}
+
+/// Trains of one length that run the same way along one platform edge stop
+/// with their heads at one spot. A sign for each, a little apart, would hide
+/// the lit indicator behind one that is out.
+#[test]
+fn trains_of_one_platform_share_a_stop_sign() {
+    use crate::seoul::network::{Database, departure, seoul_network};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let (mut pairs, mut wrong) = (0, vec![]);
+    for line in seoul_network(&db).iter() {
+        let key = &*line.code;
+        for dir in [1., -1.] {
+            let start = if dir > 0. || key == "K2" { 0 } else { line.stops.len() - 1 };
+            let (plan, tracks) = departure(&db, key, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for st in c.stations.iter().filter(|st| !st.absent) {
+                let place = |c: &Course, st: &Platform| {
+                    let d = indicator_distance(c, st);
+                    let f = c.frame(d);
+                    (c.place(d, st.side * st.edge * c.layout_sign(d), 0.), [f.dx, f.dz])
+                };
+                let (own, way) = place(&c, st);
+                for (guest, at) in guests(&c, st) {
+                    let (its, its_way) = place(&guest, &at);
+                    if way[0] * its_way[0] + way[1] * its_way[1] < 0. || guest.half_train != c.half_train {
+                        continue;
+                    }
+                    let (x, z) = (its.x - own.x, its.z - own.z);
+                    let (along, across) = (x * way[0] + z * way[1], x * way[1] - z * way[0]);
+                    if js::abs(across) > 1. || js::abs(along) > 6. {
+                        continue;
+                    }
+                    pairs += 1;
+                    if js::abs(along) > 0.5 {
+                        println!("{key} {dir:+} {} {}: {} {along:+.2} m along, {across:+.2} m across", st.stop.code, st.stop.name, guest.line.code);
+                    }
+                    if !same_head((&c, st), (&guest, &at)) {
+                        wrong.push(format!("{key} {dir:+} {} {}: {} {along:+.2} m", st.stop.code, st.stop.name, guest.line.code));
+                    }
+                }
+            }
+        }
+    }
+    println!("{pairs} pairs");
+    assert!(wrong.is_empty(), "{} of {pairs}: {wrong:#?}", wrong.len());
 }

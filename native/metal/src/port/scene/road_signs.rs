@@ -117,6 +117,92 @@ pub fn road_destination(road: &str, x: f64, z: f64, yaw: f64) -> String {
 }
 
 const NAMES: Stack = &["Seoul", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "sans-serif"];
+/// 앞 교차로에서 만나는 길의 도로명표지. 왼쪽과 오른쪽 길의 이름과 로마자, 곧장 가면 나오는 역.
+pub fn junction_sign([left, right]: [(&str, &str); 2], ahead: &str) -> Option<String> {
+    let any = !left.0.is_empty() || !right.0.is_empty();
+    any.then(|| format!("junction|{}|{}|{}|{}|{ahead}", left.0, left.1, right.0, right.1))
+}
+/// 도로명판. 도로표지의 한길체 대신 앱의 글꼴을 쓴다. 규격의 기초번호는 자료가 없어 적지 않고,
+/// 앞으로 이어지는 길임을 나타내는 화살표만 그린다. `aspect`는 높이 100에 대한 폭이다.
+fn draw_plate(c: &Pen, name: &str, latin: &str, aspect: f64) {
+    let w = 0.64 * aspect;
+    c.scale(256. / w, 1.);
+    rounded(c, "#f7f9f6", [0., 0., w, 64.], 7.);
+    rounded(c, "#17347c", [3.6, 3.6, w - 7.2, 56.8], 4.5);
+    c.set_fill_style(css("#f7f9f6"));
+    let (x, room) = ((w - 24.) / 2. + 2., w - 38.);
+    let line = |s: &str, y: f64, h: f64| {
+        c.set_font(Font::new(NAMES, 700, h));
+        c.fill_text(s, x, y, room);
+    };
+    if latin.is_empty() {
+        line(name, 33., 33.);
+    } else {
+        line(name, 22., 29.);
+        line(latin, 47., 19.);
+    }
+    c.translate(w - 18., 32.);
+    c.fill_path(&Outline::svg("M-2 15V-6L-7.5 0V-6L0 -14L7.5 -6V0L2 -6V15Z"));
+}
+/// 도로표지규칙 별표 4의 440-2. 파란 바탕에 가로지르는 길, 위의 초록 띠에 곧장 가는 방향.
+fn draw_junction(c: &Pen, [left, right]: [(&str, &str); 2], ahead: &str) {
+    // 450×140 cm를 폭 205.7, 높이 64로 그린다.
+    let w = 64. * 4.5 / 1.4;
+    c.scale(256. / w, 1.);
+    rounded(c, "#f7f9f6", [0., 0., w, 64.], 6.);
+    let top = if ahead.is_empty() { 1.6 } else { 20.8 };
+    if !ahead.is_empty() {
+        rounded(c, "#0b7a2f", [1.6, 1.6, w - 3.2, 18.], 4.);
+        c.set_fill_style(css("#f7f9f6"));
+        c.set_font(Font::new(NAMES, 700, 14.));
+        c.fill_text(ahead, w / 2. + 7., 11., 110.);
+        c.save();
+        c.translate(w / 2. - 8. - ahead.chars().count() as f64 * 6.6, 10.6);
+        c.scale(0.5, 0.5);
+        c.fill_path(&Outline::svg("M-2.6 13V-4L-8 1V-6L0 -14L8 -6V1L2.6 -4V13Z"));
+        c.restore();
+    }
+    rounded(c, "#1740b8", [1.6, top, w - 3.2, 62.4 - top], 4.);
+    c.set_fill_style(css("#f7f9f6"));
+    let middle = (top + 62.4) / 2.;
+    let half = (62.4 - top) / 2.;
+    let write = |(name, latin): (&str, &str), x: f64, room: f64, size: f64| {
+        let lift = if latin.is_empty() { 0. } else { half * 0.34 };
+        c.set_font(Font::new(NAMES, 700, half * 0.92 * size));
+        c.fill_text(name, x, middle - lift, room);
+        if !latin.is_empty() {
+            c.set_font(Font::new(NAMES, 700, half * 0.56 * size));
+            c.fill_text(latin, x, middle + half * 0.5, room);
+        }
+    };
+    let chevron = |x: f64, way: f64| {
+        c.save();
+        c.translate(x, middle);
+        c.scale(way, 1.);
+        c.fill_path(&Outline::svg("M8 -13L-7 0L8 13V7L1.5 0L8 -7Z"));
+        c.restore();
+    };
+    if !left.0.is_empty() {
+        chevron(15., 1.);
+    }
+    if !right.0.is_empty() {
+        chevron(w - 15., -1.);
+    }
+    if left.0 == right.0 || left.0.is_empty() || right.0.is_empty() {
+        write(if left.0.is_empty() { right } else { left }, w / 2., w - 58., 1.);
+    } else {
+        write(left, w * 0.315, w * 0.34, 0.72);
+        write(right, w * 0.685, w * 0.34, 0.72);
+        c.set_fill_style(css("#f7f9f6"));
+        c.fill_rect(w / 2. - 0.7, top, 1.4, 62.4 - top);
+    }
+}
+fn rounded(c: &Pen, color: &str, [x, y, w, h]: [f64; 4], r: f64) {
+    c.set_fill_style(css(color));
+    c.begin_path();
+    c.round_rect(x, y, w, h, r);
+    c.fill();
+}
 /// Blue road-name plate and green destination strip, as at Mugyo-ro.
 /// https://commons.wikimedia.org/wiki/File:Seoul_CBD_near_Mugyoro_and_Cheonggyecheonro.jpg
 /// https://www.juso.go.kr/introduction/RoadAddress?section=section_04
@@ -132,6 +218,12 @@ pub fn draw_road_sign(c: &Pen, key: &str) {
     c.clear_rect(0., 0., 256., 64.);
     c.set_text_align(Align::Center);
     c.set_text_baseline(Baseline::Middle);
+    if kind == "plate" {
+        return draw_plate(c, name, latin, destination.parse().unwrap_or(260.));
+    }
+    if kind == "junction" {
+        return draw_junction(c, [(name, latin), (destination, part())], part());
+    }
     if kind == "speed" {
         c.scale(4., 1.);
         for (r, color) in [(30.5, "#cc211b"), (24.2, white)] {

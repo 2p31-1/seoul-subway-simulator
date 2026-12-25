@@ -164,12 +164,17 @@ pub struct Batch {
     pub lamps: RefCell<Option<Vec<Lamp>>>,
     /// Ballast laid so far, to find where two roads share it.
     pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
+    /// Trees of solid models, drawn together at the end.
+    pub(super) stands: RefCell<Vec<super::avenue_trees::Stand>>,
     /// Where the stop displays of the trains on the other roads stand: distance,
     /// offset, and 1 for a train running with the distances or -1. The screens
     /// leave an opening around them.
     pub displays: Vec<[f64; 3]>,
     /// `onStreet` for this chunk, set by the tile that builds it.
     pub streets: Option<OnStreet>,
+    /// The station of another line, drawn beside the one the player's train calls at
+    /// (`other_lines::partners`). What both lines share is left to that one.
+    pub part: bool,
     _building: crate::material::Building,
 }
 /// The arguments of one `box` call.
@@ -207,7 +212,9 @@ impl Batch {
             boxes: RefCell::default(),
             lamps: RefCell::default(),
             beds: RefCell::default(),
+            stands: RefCell::default(),
             streets: None,
+            part: false,
             displays: vec![],
             _building: kit.build(),
         }
@@ -461,6 +468,18 @@ impl Batch {
             g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
         });
     }
+    /// `quad` with its own place on the picture for every corner, so that a
+    /// pattern runs on across neighbouring quads.
+    pub fn quad_uv<'a>(&self, key: Mat, corners: [(Vector3, [f64; 2]); 4], color: impl Into<Shade<'a>>) {
+        let rgb = Color::of(color);
+        self.mesh(key, |g| {
+            let i = g.vertices.len() as u32;
+            for (p, uv) in corners {
+                g.vertices.push(Vertex::at([p.x, p.y, p.z], uv).with_color(rgb.to_array()));
+            }
+            g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+        });
+    }
     /// The mesh of a material, in the order of the first use.
     fn mesh(&self, key: Mat, change: impl FnOnce(&mut Geometry)) {
         let mut meshes = self.meshes.borrow_mut();
@@ -515,6 +534,11 @@ impl Batch {
         for j in 1..span {
             diffs[j] = diffs[j - 1] + js::hypot(&[points[j][0] - points[j - 1][0], points[j][1] - points[j - 1][1]]);
         }
+        // Stones and concrete keep their size however wide the sheet grows. Its texture
+        // is counted in metres to the side, so that sheets beside each other agree.
+        let level = points.iter().all(|p| js::abs(p[1] - points[0][1]) < 0.8);
+        let spread = !crate::material::WEB_LOOK && o.stretch.is_some() && level && (key == super::ballast::BALLAST || key == Mat::STONE || key == Mat::CEMENT);
+        let run: Vec<f64> = if spread { points.iter().map(|p| p[0] - points[0][0]).collect() } else { vec![] };
         let rings = parts as usize + 1;
         let mut out = Vec::with_capacity(rings * span);
         for i in 0..rings {
@@ -529,7 +553,8 @@ impl Batch {
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
                 let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
-                let uv = [(diffs[j] + o.u_start) / tile, (d - origin) / tile];
+                let u = if spread { points[0][0] * width + offset + run[j] * width.abs() } else { diffs[j] + o.u_start };
+                let uv = [u / tile, (d - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
             }
         }
@@ -574,7 +599,9 @@ impl Batch {
             let mut draw = Draw::instanced(&c.shape, c.material, c.instances);
             draw.receive_shadow = material.lighting == crate::material::Lighting::Standard;
             draw.cast_shadow = draw.receive_shadow && !material.transparent;
-            out.push(draw);
+            super::props::road_cars::banded(draw).into_iter().for_each(|d| {
+                out.push(d);
+            });
         }
         for (key, g) in self.meshes.into_inner() {
             self.kit.vertex_material(key);
@@ -583,6 +610,7 @@ impl Batch {
             draw.receive_shadow = true;
             out.push(draw);
         }
+        super::avenue_trees::plant(self.stands.into_inner(), &mut out);
         out.signs.extend(self.signs.into_inner());
         out
     }
