@@ -115,12 +115,11 @@ fn sill(e: &Entry) -> f64 {
 }
 /// The level of the threshold of an entrance that `opens`.
 pub fn threshold(land: &(impl Land + ?Sized), e: &Entry) -> Option<f64> {
-    ground_levels(land, e).map(|[_, high]| high + sill(e))
+    entrance_levels(land, e).map(|[_, high]| high + sill(e))
 }
-/// Whether an entrance stands on the ground here, and not on a landing or in
-/// the front of a station.
+/// Whether an entrance is built here, and not as a part of a station.
 pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {
-    !front_mouth(line, e.station, e.exit) && ground_levels(land, e).is_some_and(|[_, high]| landing(land, e, high).is_none())
+    !front_mouth(line, e.station, e.exit) && ground_levels(land, e).is_some()
 }
 fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
     let (x, z, w, l) = (e.x, e.z, e.width, e.length);
@@ -241,7 +240,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y, frame, glaze: form.glaze };
         let skirt = y - low + 0.25;
         // Exits stand on pale granite. The scanned granite map is dark brown.
-        let dug = raised.is_none() && land.dug(e);
+        let dug = land.dug(e);
         if dug {
             rim(e, &site, skirt, 0x999991);
         } else {
@@ -251,7 +250,20 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         if raised.is_some() {
             let (from, to, before) = (-w / 2. - left, w / 2. + right, front - ahead);
             let tall = high - low + 0.6;
-            block(Mat::BASE, (from + to) / 2., high - y - tall / 2., (before + back + rear) / 2., to - from, tall, back + rear - before, 0x999991);
+            // Around the hole for the stairs, or in one piece.
+            let ends = [[from, before, to, back + rear]];
+            let hole = [-w / 2. + 0.1, front + 0.7, w / 2. - 0.1, back - 0.1];
+            let parts = [
+                [from, before, to, hole[1]],
+                [from, hole[3], to, back + rear],
+                [from, hole[1], hole[0], hole[3]],
+                [hole[2], hole[1], to, hole[3]],
+            ];
+            for &[a, near, z, far] in if dug { &parts[..] } else { &ends[..] } {
+                if z - a > 0.01 && far - near > 0.01 {
+                    block(Mat::BASE, (a + z) / 2., high - y - tall / 2., (near + far) / 2., z - a, tall, far - near, 0x999991);
+                }
+            }
             // Rails where the landing ends in a drop, none where it meets the
             // pavement or the slope.
             let open = |u: f64, v: f64, out: [f64; 2]| {
