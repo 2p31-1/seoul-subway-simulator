@@ -24,11 +24,12 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper, room: &Room) {
     match id {
         "323" => mural(b, upper),
         "325" => benches(b, upper, room),
-        _ => {}
+        _ => super::k3_centre::hall(b, id, upper, room),
     }
 }
 /// Yeonsinnae: grey stone round the foot of the white columns (24335).
 pub fn shaft(b: &Batch, id: &str, [d, x, y]: [f64; 3], r: f64) {
+    super::k3_centre::shaft(b, id, [d, x, y], r);
     if id == "321" {
         b.pole(Mat::BASE, d, x, y + 0.44, r + 0.014, 0.6, 0x9b9994);
     }
@@ -123,13 +124,13 @@ fn roof_of(e: &Entrance) -> Option<Roof> {
 }
 /// Whether an exit has a roof of this file. It brings its own posts and panes.
 pub fn own_roof(e: &Entrance) -> bool {
-    roof_of(e).is_some()
+    roof_of(e).is_some() || super::k3_centre::own_roof(e)
 }
 pub fn roof(b: &Batch, e: &Entrance, s: &Site) {
     match roof_of(e) {
         Some(Roof::Lean { steel, low, board }) => lean_glass(b, e, s, steel, low, board),
         Some(Roof::House) => house(b, e, s),
-        None => {}
+        None => super::k3_centre::roof(b, e, s),
     }
 }
 /// Height of the glass at the part `t` from the eaves over the mouth to the far
@@ -195,7 +196,7 @@ fn lean_glass(b: &Batch, e: &Entrance, s: &Site, steel: u32, low: f64, board: bo
     }
 }
 /// Name and number on a dark board, at a height and a distance.
-fn plate(b: &Batch, e: &Entrance, s: &Site, [h, v]: [f64; 2], wide: f64) {
+pub(super) fn plate(b: &Batch, e: &Entrance, s: &Site, [h, v]: [f64; 2], wide: f64) {
     let key = print(b, &format!("K3 north exit {} {}", e.station, e.exit), 640., 88., 1., |p| {
         p.set_fill_style(hex(0x26282b));
         p.fill_rect(0., 0., 640., 88.);
@@ -247,11 +248,11 @@ fn house(b: &Batch, e: &Entrance, s: &Site) {
 
 /// Band of tiles beside the stairs: from, to and colour.
 type Course = (f64, f64, u32);
-struct Kerb {
-    wall: Wall,
-    courses: &'static [Course],
+pub(super) struct Kerb {
+    pub(super) wall: Wall,
+    pub(super) courses: &'static [Course],
     /// Slanting bands that lean one way and the other in turn.
-    slant: Option<u32>,
+    pub(super) slant: Option<u32>,
 }
 /// Muakjae: pairs of olive lines on pale tiles (20244, 28342, 30290).
 static MUAKJAE: Kerb = Kerb {
@@ -274,7 +275,10 @@ pub fn exit(b: &Batch, e: &Entrance, s: &Site) {
         "무악재" => &MUAKJAE,
         "홍제" => &HONGJE,
         "구파발" if matches!(e.exit, "1" | "2") => &GUPABAL,
-        _ => return,
+        _ => match super::k3_centre::kerb(e) {
+            Some(kerb) => kerb,
+            None => return,
+        },
     };
     finish_materials(&b.kit);
     let (key, pitch) = (kerb.wall.material(), kerb.wall.pitch());

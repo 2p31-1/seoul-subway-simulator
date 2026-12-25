@@ -722,8 +722,8 @@ pub fn cap_roof(b: &Batch, e: &Entrance, s: &Site) -> Fascia {
         }
         (s.block)(Mat::BASE, side * edge, 0.56, -e.length / 2. + 0.24, 0.34, 1.12, 0.46, 0xb3b0a9);
     }
-    // Yangjae and Namtaeryeong: split granite outside the parapet.
-    if matches!(&*e.station, "양재" | "남태령") {
+    // Yangjae, Namtaeryeong and Geumho (28546): split granite outside the parapet.
+    if matches!(&*e.station, "양재" | "남태령" | "금호") {
         // Rough upright slabs face the parapet, none quite as thick as the next.
         let n = js::round((e.length - 0.9) / 0.36);
         let w = (e.length - 0.9) / n;

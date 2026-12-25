@@ -829,6 +829,166 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shell = Some(Clad::Tile);
                 paint.column = Some(Column::Round);
             }
+            // None of the walls below has the stripe of the line, but for Euljiro 3-ga.
+            // Dongnimmun: small white tiles, round shafts with a dark and a red hoop at the
+            // head. 30295, 32486, 39471, 39473.
+            ("K3", "326") => {
+                paint.cladding = Some(Wall::Mosaic);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(2.32, 0.1, 0xb5453f), (2.56, 0.12, 0x33363a)];
+                paint.shades.stripe = None;
+                paint.bare = true;
+            }
+            // Gyeongbokgung: shafts of grey stone with cut corners, smooth slabs on the
+            // walls across. 18880, 26269, 26316, 26317, 27292 and 26333, 27401, 39484.
+            ("K3", "327") => {
+                paint.cladding = Some(Wall::Granite);
+                paint.eight = true;
+                paint.bare = true;
+            }
+            // Anguk: pale upright tiles, setts in rings, a white head on the shafts.
+            // 27402, 36988, 36991 and 27352, 27445, 29556, 29557, 36992 and 31425, 34837.
+            ("K3", "328") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.pattern = Pattern::Plain;
+                paint.hoops = &[(2.62, 0.3, 0xdcdad2)];
+                paint.shades.wall = Some(0xb3a08c);
+                paint.bare = true;
+            }
+            // Jongno 3-ga: brick, square shafts in pale tiles. 29418, 31267, 41369.
+            ("K3", "329") => {
+                paint.cladding = Some(Wall::Brick);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Square);
+                paint.shades.post = Some(0xb9b6ad);
+                paint.bare = true;
+            }
+            // Euljiro 3-ga: square shafts, the orange tiles are in k3_centre.rs. 25811, 31646.
+            ("K3", "330") => {
+                paint.column = Some(Column::Square);
+                paint.shades.stripe = None;
+            }
+            // Chungmuro: small white tiles, round shafts with blue hoops. 23838, 29206
+            // and 35918, 35920, 35921.
+            ("K3", "331") => {
+                paint.cladding = Some(Wall::Mosaic);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.shades.post = Some(0xe6e5e0);
+                paint.bare = true;
+            }
+            // Dongguk University: brick on the walls and the square shafts. 26783, 29683,
+            // 37627, 37630.
+            ("K3", "332") => {
+                paint.cladding = Some(Wall::Brick);
+                paint.shell = Some(Clad::Brick);
+                paint.bare = true;
+                paint.column = Some(Column::Square);
+            }
+            // None of the walls below has the stripe of the line.
+            // Geumho: files of upright tiles, a brown hoop at the foot. 30316, 39551, 39553.
+            ("K3", "334") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(0.5, 0.25, 0x8a5236)];
+                paint.bare = true;
+            }
+            // Apgujeong: upright tiles, one brown hoop round the shafts. 25665, 25787 and
+            // 39534, 39536, 39539.
+            ("K3", "336") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(1.5, 0.2, 0xb5825f)];
+                paint.shades.stripe = None;
+                paint.bare = true;
+            }
+            // Sinsa: round white shafts. 29929, 31967, 38366.
+            ("K3", "337") => {
+                paint.column = Some(Column::Round);
+                paint.bare = true;
+            }
+            // Jamwon: 39524, 39525, 39528, 39529.
+            ("K3", "338") => paint.bare = true,
+            // Nambu Bus Terminal: small brown tiles on the shafts, two steel rings at the
+            // head. 25356, 30001, 32067, 38577 and 32068, 38580, 38581.
+            ("K3", "341") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+                paint.hoops = &[(2.3, 0.05, 0xb9bbbb), (2.66, 0.05, 0xb9bbbb)];
+                paint.bare = true;
+            }
+            // Yangjae: white tiles on round shafts, orange hoops. 27469, 38331, 38336.
+            ("K3", "342") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(1.1, 0.3, 0xc4622f), (2.45, 0.2, 0xc4622f)];
+                paint.shades.stripe = None;
+                paint.bare = true;
+            }
+            // None of the walls below has the stripe of the line.
+            // Maebong: bricks on their side in files, white panels round the shafts.
+            // 39515, 39516, 39517 and 30307, 39519, 39520.
+            ("K3", "343") => {
+                paint.cladding = Some(Wall::Course);
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+                paint.hoops = PANEL_JOINTS;
+                paint.bare = true;
+            }
+            // Dogok: the same bricks, upright tiles round the shafts. 40051, 40057, 40060
+            // and 30476, 30477, 40050, 40055.
+            ("K3", "344") => {
+                paint.cladding = Some(Wall::Course);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.bare = true;
+            }
+            // Daechi: square white tiles, pale panels round the shafts between two steel
+            // rings. 39506, 39509, 39511 and 30304, 30305, 47133.
+            ("K3", "345") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(0.5, 0.05, 0xb9bbbb), (2.3, 0.05, 0xb9bbbb)];
+                paint.bare = true;
+            }
+            // Hangnyeoul: upright white tiles, pale blue panels round the shafts between two
+            // steel rings. 39493, 39495, 39497, 39499 and 30302, 32495, 35249, 39494.
+            ("K3", "346") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(0.7, 0.05, 0xb9bbbb), (2.3, 0.05, 0xb9bbbb)];
+                paint.bare = true;
+            }
+            // Daecheong: square cream tiles, orange ones round the shafts. 31214, 36572,
+            // 36573, 36577 and 29388, 29389, 36571, 36578.
+            ("K3", "347") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.bare = true;
+            }
+            // Irwon: square white tiles, upright ones round the shafts. 38591, 38592, 34395
+            // and 27762, 35076, 35078, 38593.
+            ("K3", "348") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.bare = true;
+            }
+            // National Police Hospital and Ogeum: large glazed panels on walls and shafts.
+            // 32076, 38596, 38597, 38600, 41437 and 30387, 39768, 39772, 39773, 46962.
+            ("K3", "351" | "352") => {
+                paint.cladding = Some(Wall::Panel);
+                paint.shell = Some(Clad::Panel);
+                paint.hoops = PANEL_JOINTS;
+                paint.bare = true;
+            }
             // Lamps lie across the hall. 24631, 47393 and 25880, 24585.
             ("Ke", "A02") => paint.lights = None,
             ("Ke", "A03") => paint.lights = Some(Lights::Strip),

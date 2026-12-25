@@ -180,15 +180,17 @@ pub struct Bay {
     pub v: f64,
 }
 /// What there is room for on the left and the right wall. Walls with windows
-/// and those of halls above the ground stay whole.
+/// and those of halls above the ground stay whole. Below the tracks of Line 3
+/// things stand before the wall, but no shop goes through it to the street.
 pub fn hall_bays(hall: &Hall, plan: Option<&Plan>) -> [Vec<Bay>; 2] {
-    let Some(plan) = plan.filter(|_| hall.windows.is_none() && !hall.doors && !hall.under && hall.high.is_none()) else {
+    let below = hall.under && plan.is_some_and(|p| p.route == "K3");
+    let Some(plan) = plan.filter(|_| hall.windows.is_none() && (below || !hall.doors && !hall.under) && hall.high.is_none()) else {
         return Default::default();
     };
     [&plan.left, &plan.right].into_iter().enumerate().map(|(i, list)| {
         let mut at = hall.gate + FIRST[i];
         let mut bays = vec![];
-        for &stand in list {
+        for &stand in list.iter().filter(|stand| !below || !stand.shop()) {
             let bay = Bay { stand, u: at, v: at + stand.width() };
             if bay.v > hall.z - LAST[i] + 0.01 {
                 break;

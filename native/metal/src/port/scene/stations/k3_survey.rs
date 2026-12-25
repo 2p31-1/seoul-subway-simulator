@@ -188,6 +188,9 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, top: f64, facing: Wall, runs: &[V
                 weave(b, [a, z], x + sign * 0.006, [y, top]);
                 continue;
             }
+            if super::k3_centre::wall(b, id, [a, z], [x, sign], [y, top]) {
+                continue;
+            }
             if let Some(pattern) = wall_pattern(ROWS, id, 0.) {
                 let half = js::max(js::abs(gate - a), js::abs(z - gate));
                 let face = WallFace { a, z, x, sign, floor: y, foot: y, top, centre: gate, half, dir: 1., wall: facing, light: &|_| 1., shade: &shade };
@@ -344,7 +347,7 @@ fn stepped_foot(b: &Batch, [d, x, y]: [f64; 3], half: f64) {
 // ---- Halls ----
 
 pub fn hall(b: &Batch, id: &str, upper: &Upper, room: &Room) {
-    if !ours(b) || upper.hall.windows.is_some() || upper.hall.doors {
+    if !ours(b) || upper.hall.windows.is_some() || upper.hall.doors && id != "316" {
         return;
     }
     match id {
@@ -483,7 +486,7 @@ fn hill_tiles(p: &Pen, turn: i32) {
 fn pine(b: &Batch, upper: &Upper) {
     let (y, wall) = (upper.hall.y, upper.hall.left);
     let half = 1.7;
-    let d = upper.hall.gate + 13.9;
+    let d = upper.hall.gate + 13.6;
     if d + half > upper.hall.z - 0.4 || !(upper.bare)(d, half, 0) {
         return;
     }
