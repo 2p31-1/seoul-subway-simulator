@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// 켠 계통. 한 줄에 하나.
-pub const MOVED: &[&str] = &["K1", "K1S", "K1D"];
+pub const MOVED: &[&str] = &[];
 /// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
 pub const ROADS: &[super::roads::Road] = &[
     // 배방의 완행은 가운데 본선의 2번과 3번에 선다. 자료의 점열은 바깥 대피선을 지난다. OSM 118173327,
