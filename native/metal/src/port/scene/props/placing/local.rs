@@ -7,6 +7,7 @@ use super::super::Frame;
 use super::*;
 use crate::scene::street_walkers::Side;
 
+mod cheongnyangni;
 mod ichon;
 mod wangsimni;
 
@@ -30,6 +31,7 @@ struct Rule {
     draw: fn(&Batch, Vector3, f64, u32, Lod),
 }
 static RULES: &[Rule] = &[
+    cheongnyangni::RULE,
     ichon::RULE,
     wangsimni::RULE,
 ];
