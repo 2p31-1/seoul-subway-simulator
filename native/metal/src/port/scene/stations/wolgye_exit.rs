@@ -7,7 +7,7 @@
 //! the app. The bridge is seen from the south only, so its other sides repeat
 //! that one. The arm in the east (way in 4) is not built.
 use super::street_face::{StreetFace, board, chord, entrance_board, spaced};
-use crate::canvas::{css, hex};
+use crate::canvas::css;
 use crate::course::Frame;
 use crate::js;
 use crate::material::{Mat, mat};
@@ -284,7 +284,7 @@ fn street(f: &StreetFace) {
     let sign = board(f.b, "wolgye-pillar", [256., 916.], 0.5, |p, w, h| {
         p.set_fill_style(css("#1d4f9e"));
         p.fill_rect(0., 0., w, h);
-        p.set_fill_style(hex(WHITE));
+        p.set_fill_style(css("#fff"));
         for (i, text) in ["월", "계", "역"].into_iter().enumerate() {
             spaced(p, text, [w / 2., h * (0.2 + i as f64 * 0.17)], w * 0.6, 0., w * 0.9);
         }

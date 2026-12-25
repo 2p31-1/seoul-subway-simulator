@@ -8,7 +8,7 @@
 //! is that of the hall of the app. The stairs down to the platforms are left out.
 use super::nokcheon_south::{Barrel, span};
 use super::street_face::{StreetFace, board, chord, write};
-use crate::canvas::{css, hex};
+use crate::canvas::css;
 use crate::course::Frame;
 use crate::js;
 use crate::material::{Mat, mat};
@@ -121,7 +121,7 @@ fn way_in(f: &StreetFace, s: f64, high: f64, exit: &str) {
     let key = board(f.b, &format!("nokcheon-north-{exit}"), [1536., 176.], 0.6, |p, w, h| {
         p.set_fill_style(css("#2f2622"));
         p.fill_rect(0., 0., w, h);
-        p.set_fill_style(hex(WHITE));
+        p.set_fill_style(css("#fff"));
         p.begin_path();
         p.arc(230., h / 2., 62., 0., 2. * PI);
         p.fill();
