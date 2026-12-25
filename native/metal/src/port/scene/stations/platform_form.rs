@@ -1825,7 +1825,14 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
         let seam: Vec<_> = low[1..].iter().chain(&lining[1..]).map(|p| P(p[0] + s * 0.005, p[1])).collect();
         for d in js::upto(r.d - js::floor((r.d - a - 0.3) / 1.4) * 1.4 + 0.7, z, 1.4) {
             let cut = in_well(d, back, 0.) && over(back - 1., back + 1.);
-            b.sweep(Mat::PAINT, d - 0.006, d + 0.006, if cut { &seam[..3] } else { &seam }, 0x6d6b67, 1., 3.2);
+            b.sweep(Mat::PAINT, d - 0.006, d + 0.006, if cut { &seam[..3] } else { &seam }, if form.squares { 0x55514a } else { 0x6d6b67 }, 1., 3.2);
+        }
+        // The large sheets of Sanseong meet along the platform as well (#28500, #24694).
+        if form.squares {
+            let end = lining[lining.len() - 1];
+            for [x, h] in [[face, f + spring * 0.52], [face, f + spring], [end[0], end[1]]] {
+                along(x, &[P(x + s * 0.006, h - 0.007), P(x + s * 0.006, h + 0.007)]);
+            }
         }
     };
     if ceiling == Ceiling::Cavern {

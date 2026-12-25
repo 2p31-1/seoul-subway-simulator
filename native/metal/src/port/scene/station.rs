@@ -2782,9 +2782,14 @@ impl Core {
                 };
                 let clad = if detail.forest == Some(true) { None } else { finish.map(|p| p.clad) };
                 let seams = finish.is_some_and(|p| p.seams);
-                let red = seams && self.c.line.code == "K8" && st.stop.code == "820";
-                let joint = if red { 0xc9bfb6 } else { 0x77767a };
+                // Enamelled drums of Line 8 in five courses, with pale strips at
+                // Bokjeong (#18800) and dark joints at Garak Market (#24768).
+                let drum8 = seams && self.c.line.code == "K8";
+                let red = drum8 && st.stop.code == "820";
+                let joint = if red { 0xc9bfb6 } else if drum8 { 0x45431f } else { 0x77767a };
                 let wide = finish.map_or(TILE_WIDTH, |p| p.tile_width);
+                // Kkachiul has upright tiles with pale joints (#28249, #18790).
+                let pale = !WEB_LOOK && self.c.line.code == "K7" && st.stop.code == "751";
                 let spiral = plastic.and_then(|p| p.spiral).filter(|_| round);
                 let shaft = match clad {
                     _ if spiral.is_some() => spiral.unwrap().material(),
@@ -2796,7 +2801,7 @@ impl Core {
                     Some(Clad::Bond) => mat("post-bond"),
                     Some(Clad::Steel) => Mat::STEEL,
                     _ if self.luxury => Mat::STEEL,
-                    Some(_) if seams => Mat::PAINT,
+                    Some(_) if seams && !drum8 => Mat::PAINT,
                     Some(Clad::Panel) if !WEB_LOOK => mat("post-enamel"),
                     _ => Mat::BASE,
                 };
@@ -2812,7 +2817,7 @@ impl Core {
                     let top = f + self.form.as_ref().map_or(3.3, |form| form.height);
                     stone_column(b, d, x, f, top, detail.post_color.or(self.survey.post_color).unwrap_or(paint));
                 } else if spiral.is_none() && (clad == Some(Clad::Tile) || clad == Some(Clad::Small) && !round) {
-                    let tile = mat(if round { "post-tile" } else { "post-tile-flat" });
+                    let tile = mat(if pale { "post-tile-pale" } else if round { "post-tile" } else { "post-tile-flat" });
                     let skin = if matches!(self.c.line.code.get(..2), Some("K5" | "K6")) { tint(post, POST_LIGHT) } else { color(post) };
                     b.place(&tile_shaft(radius, length, round, wide), tile, d, x, f + length / 2., radius * 2., length, radius * 2., skin);
                 } else if st.stop.code == "124" && self.c.line.code.starts_with("K1") {
@@ -2944,16 +2949,15 @@ impl Core {
                         }
                         // Enamelled panels meet at open joints. Tiles run to the ceiling.
                         if !matches!(clad, Clad::Tile | Clad::Small | Clad::Brick | Clad::Marble) {
-                            // Pale strips at Bokjeong, in five courses (#18800).
-                            let n = if red { 5. } else if seams { 3. } else { 4. };
+                            let n = if drum8 { 5. } else if seams { 3. } else { 4. };
                             for j in js::range(1., n) {
-                                pole(f + length * j / n, if red { 0.018 } else { 0.012 }, 0.003, Mat::STEEL, joint);
+                                pole(f + length * j / n, if drum8 { 0.018 } else { 0.012 }, 0.003, Mat::STEEL, joint);
                             }
                         }
                         if seams && round {
                             // Two thin blades through the shaft leave four upright joints.
                             let across = (radius + 0.003) * 2.;
-                            let thin = if red { 0.018 } else { 0.01 };
+                            let thin = if drum8 { 0.018 } else { 0.01 };
                             for [w, l] in [[across, thin], [thin, across]] {
                                 b.box_(Mat::STEEL, d, x, f + length / 2., w, length, l, joint);
                             }
