@@ -3,7 +3,7 @@
 //! 땅 위의 선로 간격은 OSM에서 잰 표(data/gyeongui-spread.txt)를 따른다. 대곡~강매에는
 //! 경의중앙선, 서해선, 서울역 계통의 여섯 선로가 나란하고, 세 계통이 모두 경의중앙선
 //! 하행에서 잰 같은 값으로 자리를 찾는다.
-use super::Shared;
+use super::{Shared, jungnang};
 use super::loops::Loops;
 use super::roads::Road;
 use super::spread::Spread;
@@ -32,6 +32,8 @@ pub const MOVED: &[&str] = &[
 /// 235 m까지 제 선형으로 돌아온다.
 #[rustfmt::skip]
 pub const ROADS: &[Road] = &[
+    jungnang::road("Kc"),
+    jungnang::road("Kf"),
     Road {
         key: "KcS",
         at: "한국항공대",
@@ -273,6 +275,11 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     } else {
         own
     };
+    let u = (d - s.d) * c.dir;
+    if s.stop.code == "K119" && jungnang::trust(u) > 0. {
+        let along = column(c, d, BACK).map_or(own, |gap| js::max(gap, NARROWEST));
+        return mix(along, jungnang::gap(u), jungnang::trust(u));
+    }
     let out = past(c, d, s);
     let mut w = trust(c, d);
     if out < THROAT {
