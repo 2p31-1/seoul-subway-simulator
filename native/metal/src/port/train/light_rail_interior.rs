@@ -168,14 +168,24 @@ fn steel_bucket(m: &CoachMesh, f: &TrainSpec, s: f64, color: f64, pitch: f64, z:
     };
     m.patch(BRUSHED, color, &pan, 6., 14.);
     // The sides close in above two thirds of the height, as a quarter of an ellipse.
+    let arch = |v: f64| js::max(0.12, js::pow(1. - js::pow(js::max(0., (v - 0.55) / 0.45), 2.4), 0.5));
     let back = |u: f64, v: f64| {
         let u = 2. * u - 1.;
-        let round = js::max(0., (v - 0.55) / 0.45);
-        let wide = js::max(0.12, js::pow(1. - js::pow(round, 2.4), 0.5));
+        let wide = arch(v);
         let dish = 0.03 * (1. - u * u) * js::sin(js::PI * js::min(1., v + 0.12));
         at(0.235 - 0.1 * v - dish, 0.452 + 0.46 * v, u * wide * (pitch * 0.495 - 0.012))
     };
     m.patch(BRUSHED, color, &back, 8., 12.);
+    // The backs are pressed into one plate, which runs on between and above them.
+    let flat = |x: f64, v: f64| at(0.235 - 0.1 * v, 0.452 + 0.46 * v, x);
+    for q in SIDES {
+        let plate = |u: f64, v: f64| {
+            let edge = arch(v) * (pitch * 0.495 - 0.012);
+            flat(if q > 0. { mix(edge, pitch / 2., u) } else { mix(-pitch / 2., -edge, u) }, v)
+        };
+        m.patch(BRUSHED, color, &plate, 1., 12.);
+    }
+    m.patch(BRUSHED, color, &(|u: f64, v: f64| flat((u - 0.5) * pitch, 1. + 0.09 * v)), 1., 1.);
 }
 
 /// The seats over the wheels at both ends of a VAL 208: three on each side at
@@ -360,7 +370,7 @@ fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f
         }
     }
     if !val && !mag {
-        for z in (if ever { vec![a + 5. * pitch, b - 5. * pitch] } else { vec![mid] }).iter().copied() {
+        for z in (if ever { vec![a + width / 4., mid, b - width / 4.] } else { vec![mid] }).iter().copied() {
             m.tube(
                 RAIL,
                 SILVER,
@@ -378,6 +388,14 @@ fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f
                 6.,
                 false,
             );
+        }
+    }
+    if ever {
+        // The bench is made of plates of four, five and four shells. A thin arm rest
+        // stands on each joint (61a-8y110.jpg).
+        for z in [a + 4. * pitch, b - 4. * pitch] {
+            let arm = [[0.17, 0.665], [0.25, 0.66], [0.33, 0.635], [0.385, 0.59], [0.405, 0.53], [0.41, 0.43]];
+            m.tube(RAIL, SILVER, &arm.map(|[d, y]| pt(d, y, z)), 0.009, 6., false);
         }
     }
     if ever && s == 1. {

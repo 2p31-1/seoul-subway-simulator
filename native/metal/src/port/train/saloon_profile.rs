@@ -246,7 +246,9 @@ pub fn light_rail_profile(code: &str) -> Option<LightRail> {
     let car = |count, pitch, seat, strap, deck| Some(LightRail { count, pitch, seat: hex(seat), strap: hex(strap), deck: hex(deck) });
     match code {
         "Kj" => car(3., 0.456, 0x274977, 0xcdd0c3, 0x99968d),
-        "Kk" => car(15., 0.45, 0xbfc1bd, 0xdcdfd9, 0x8f918f),
+        // Thirteen shells, counted in https://2427junction.com/61a-8y110.jpg. The
+        // pitch is an estimate, from the length left between the doors.
+        "Kk" => car(13., 0.49, 0xbfc1bd, 0xdcdfd9, 0x8f918f),
         "Kl" => car(9., 0.45, 0x7192af, 0xcad945, 0x55595d),
         "Km" => car(8., 0.448, 0x745f53, 0xe0dfd3, 0xbeb9ac),
         "Kn" => car(8., 0.45, 0x5a7fbe, 0xf3efeb, 0xa0b0b4),
