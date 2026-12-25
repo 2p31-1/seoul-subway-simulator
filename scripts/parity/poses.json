@@ -204,6 +204,8 @@
 {"id": "l78-k8-821-long-r", "route": "K8", "dir": -1, "station": "821", "view": "free", "spot": [-30, 3.4, 2.2], "yaw": 5, "tags": ["l78", "l78b"]},
 {"id": "l78-k7-755-sign-r", "route": "K7", "dir": -1, "station": "755", "view": "free", "spot": [-30, 2.4, 1.7], "yaw": 55, "tags": ["l78", "l78b"]},
 {"id": "l78-k7-733-slant-r", "route": "K7", "dir": -1, "station": "733", "view": "free", "spot": [-30, 3.4, 1.9], "yaw": 5, "tags": ["l78"]},
+{"id": "l78-bank-konkuk", "route": "K7", "dir": 1, "station": "건대입구", "offset": 310, "view": "front", "time": "12:00", "tags": ["l78b"], "note": "건대입구 남쪽 굴 어귀, 보도 비탈이 선로를 막던 자리"},
+{"id": "l78-bank-jayang", "route": "K7", "dir": -1, "station": "자양", "offset": 700, "view": "front", "time": "12:00", "tags": ["l78b"], "note": "같은 자리를 상행에서"},
 {"id":"ext-k7-tunnel","route":"K7","station":"청담","offset":350,"view":"exterior","speed":60,"tags":["exterior","tunnel","train"]},
 {"id":"ext-k9-night","route":"K9","station":"개화","offset":60,"view":"exterior","time":"22:00","tags":["exterior","night","gaehwa","train"]},
 {"id":"ext-kc-gapyeong-side","route":"Kf","station":"가평","offset":600,"view":"exterior","speed":80,"yaw":-35,"tags":["exterior","day","rural","train"]},
