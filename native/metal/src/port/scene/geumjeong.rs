@@ -851,6 +851,7 @@ fn concourse(b: &Batch, stairs: &[f64], foot: f64, d: f64, x: f64, span: f64, no
             4.28,
             0x416b9d,
         );
+        crate::scene::stations::k1s_anyang::geumjeong(b, [d, x, 7.64], r, wide);
     }
 }
 fn stair_flight(b: &Batch, at: f64, x: f64, t: f64, f: f64, labels: &Signs) {

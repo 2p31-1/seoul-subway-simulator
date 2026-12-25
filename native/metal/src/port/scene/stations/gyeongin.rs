@@ -1991,7 +1991,8 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             };
             let kind = i % 4.;
             let to = if fence != 0. { -fence } else { -side };
-            if i == 13. && super::k1s_survey::drinks(b, id, [d, x, f], to) {
+            let served = |b: &Batch| super::k1s_survey::drinks(b, id, [d, x, f], to) || super::k1s_anyang::drinks(b, id, [d, x, f], to);
+            if i == 13. && served(b) {
                 // No seat stands here. The boards above hang as usual.
             } else if i == 13. && vending_stop(id) && fence == 0. {
                 vending_pair(b, d, x, -side, f, id == "160");
