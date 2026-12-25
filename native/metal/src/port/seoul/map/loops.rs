@@ -168,8 +168,9 @@ mod tests {
                 }
             }
         }
-        // data/gyeongui-loops.txt에서 하행과 상행의 마지막 거리가 15 m 넘게 다른 가지.
-        let table = ["Kc 서빙고 뒤", "Kc 서빙고 앞", "Kc 원덕 뒤", "Kf 대성리 앞", "Kf 청평 뒤", "Kf 청평 앞"];
+        // data/gyeongui-loops.txt에서 하행과 상행의 마지막 거리가 15 m 넘게 다른 가지. 백마 앞은 표에서
+        // 그보다 조금 덜 다르고, 텅레일 앞에 둔 곡선의 접선 길이까지 더해 15 m를 넘는다.
+        let table = ["Kc 백마 앞", "Kc 서빙고 뒤", "Kc 서빙고 앞", "Kc 원덕 뒤", "Kf 대성리 앞", "Kf 청평 뒤", "Kf 청평 앞"];
         let table: std::collections::BTreeSet<_> = table.map(String::from).into();
         assert_eq!(uneven, table);
     }

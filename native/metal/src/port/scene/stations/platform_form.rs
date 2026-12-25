@@ -3326,9 +3326,9 @@ pub fn flight_sides(b: &Batch, kind: Flight, d: f64, x: f64, f: f64, count: usiz
     for o in [-1., 1.] {
         let q = x + o * (width / 2. - 0.02);
         if kind == Flight::Stone {
-            b.box_r(Mat::GRANITE, mid, q, h + 0.28, 0.2, 0.86, length, 0x9d9b96, 0., angle, 0.);
-            b.box_r(Mat::GRANITE, mid, q, h + 0.74, 0.26, 0.07, length + 0.1, 0xb3b1ab, 0., angle, 0.);
-            b.box_(Mat::GRANITE, d - 0.2, q, f + 0.5, 0.3, 1., 0.34, 0xa5a39e);
+            b.box_r(Mat::CEMENT, mid, q, h + 0.28, 0.2, 0.86, length, 0x9d9b96, 0., angle, 0.);
+            b.box_r(Mat::CEMENT, mid, q, h + 0.74, 0.26, 0.07, length + 0.1, 0xb3b1ab, 0., angle, 0.);
+            b.box_(Mat::CEMENT, d - 0.2, q, f + 0.5, 0.3, 1., 0.34, 0xa5a39e);
             continue;
         }
         for j in js::through(0., steps, 5.) {

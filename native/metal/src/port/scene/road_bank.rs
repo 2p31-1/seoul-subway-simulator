@@ -106,16 +106,24 @@ impl Banks {
     pub fn add(&mut self, side: &Brink, low: f64, high: f64) {
         let n = js::max(1., js::ceil((high - low) / STEP));
         let points: Vec<_> = js::range_to(0., n).map(|i| slope(side, low + (high - low) * i / n)).collect();
-        // 비탈이 끝나는 자리의 빈 옆구리. `ahead`면 길의 앞쪽 끝이다.
-        let mut close = |[top, foot]: [Vector3; 2], ahead: bool| {
-            let under = v3(top.x, foot.y, top.z);
+        // 비탈이 끝나는 자리의 빈 옆구리. `ahead`면 길의 앞쪽 끝이다. 길을 따라서도 비스듬히 내려간다.
+        // 곧게 세우면 땅의 무늬가 세로로 늘어난다. 자리가 없을 때만 세운다.
+        let mut close = |[top, foot]: [Vector3; 2], t: f64, ahead: bool| {
+            let run = js::hypot(&[foot.x - top.x, foot.z - top.z]);
+            let end = t + if ahead { run } else { -run };
+            let mut under = (side.at)(end, side.edge, 0.);
+            under.y = (side.ground)(under.x, under.z) - SUNK;
+            let near = (side.at)(end, side.edge + side.sign * 0.3, 0.);
+            if (side.taken)(near.x, near.z) || under.y.is_nan() || under.y > top.y {
+                under = v3(top.x, foot.y, top.z);
+            }
             self.triangle(if ahead == (side.sign > 0.) { [top, foot, under] } else { [top, under, foot] }, top.y - foot.y < LEVEL);
         };
         for (i, point) in points.iter().enumerate() {
             let Some(point) = *point else { continue };
             for (ahead, next) in [(false, i.checked_sub(1)), (true, Some(i + 1))] {
                 if next.and_then(|n| points.get(n)).is_none_or(Option::is_none) {
-                    close(point, ahead);
+                    close(point, low + (high - low) * i as f64 / n, ahead);
                 }
             }
         }

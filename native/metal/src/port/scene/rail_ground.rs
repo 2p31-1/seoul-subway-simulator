@@ -1,9 +1,10 @@
 //! `src/scene/rail-ground.ts`.
 use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::stations::bridge_hall::under_hall_reach;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
-use super::stations::neighbour::{Neighbour, neighbour_roads};
+use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
@@ -855,6 +856,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
                 // Arguments are evaluated before the call, so the width is
                 // drawn before the tree uses the generator.
                 let width = 1.54 + rng.next();
+                let Some(width) = bush_beside(c, d, x, width) else { continue };
                 tree(b, p.x, p.y, p.z, height, &rng, width, true);
             } else {
                 let height = 0.18 + rng.next() * 0.35;
@@ -879,7 +881,9 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
         return Some(PierSite { d, posts: nominal.to_vec() });
     };
     let clear = |x: f64, z: f64| {
-        pier_clear(x, z, 1.56) && (c.line.code != "Kc" || x < 3350. || x > 3900. || z < 2500. || z > 3110. || oksu_offset(x, z) < -6.)
+        // 옆 노선의 고가는 그 노선의 선형으로 짓지만 이 장면의 열차가 그 밑을 달린다.
+        let level = c.frame(d).y;
+        !land.as_ref().and_then(|l| l.under.as_ref()).is_some_and(|under| under(x, z, level)) && pier_clear(x, z, 1.56) && (c.line.code != "Kc" || x < 3350. || x > 3900. || z < 2500. || z > 3110. || oksu_offset(x, z) < -6.)
     };
     // The U-Line uses a tighter 23 m pitch. Two neighbours must never
     // exchange places or touch when they approach a crossing from both ends.
@@ -1023,6 +1027,8 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         None => east_girders(b, a, z, left, right),
         _ => {}
     }
+    // The walls of a ticket hall below carry the deck over it.
+    let room = platform.and_then(|p| under_hall_reach(c, p));
     let mid = (a + z) * 0.5;
     let deck = rail_decks(c).iter().find(|p| mid >= p.a && mid < p.z).copied();
     for d in [a, z] {
@@ -1051,6 +1057,9 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         }
         let Some(PierSite { d, posts }) = rail_pier_site(c, at, &centre, &[0.]) else { continue };
         if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) || under_truss(c, d) {
+            continue;
+        }
+        if room.is_some_and(|[u, v]| d > u - 1.2 && d < v + 1.2) {
             continue;
         }
         let x = centre(d);

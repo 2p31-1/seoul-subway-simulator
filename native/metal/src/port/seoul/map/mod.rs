@@ -17,11 +17,11 @@ pub mod roads;
 mod solo;
 mod south;
 mod spread;
+pub mod through;
 
 /// 광명셔틀과 8호선.
 const MOVED: &[&str] = &[
     "K8", //
-    "K1G",
 ];
 /// 광명셔틀은 영등포부터 구로 구내까지 1호선 급행 옆을, 거기서 금천구청까지 신창 방면의 옆을 달리다가
 /// 그 완행 선로에 들어간다. 금천구청 남쪽은 지도의 선로(rail-map.json)다. 구로에서는 8·6번이 아니라
@@ -113,7 +113,7 @@ pub fn set_back(line: &Line, i: usize) -> f64 {
 pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
     match line.code.as_str() {
         _ if !line.shared => 0.,
-        "K9" => south::aside(line, track, half, d),
+        "K9" | "Ke" => south::aside(line, track, half, d),
         "KoS" => solo::aside(track, half, d),
         _ => 0.,
     }
@@ -225,6 +225,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
         solo::to_dongtan(forward.last_mut().expect("no legs"));
     }
     roads::over(rows, key, names, forward, back);
+    if key == "Kc" || key == "Ki" {
+        through::over(names, forward, back);
+    }
     if key == "K1S" || key == "K1D" {
         l1::to_seoksu(names, forward);
     }

@@ -4,6 +4,7 @@
 //! 그림 파일의 이름이 지문에 든다. '장면' 줄은 한 방향으로 달리며 역마다 하늘에서 본 장면 전체이고, 땅과
 //! 건물, 길, 오가는 차와 사람이 들어 있다. 직접 그린 그림(글자와 표지의 내용)은 보지 않는다.
 //! `ONLY=K3,Kc OUT=뒤.txt cargo test --release -p seoul-port --test shape_digest -- --ignored`
+#![cfg(feature = "oracle")]
 use seoul_port::course::Course;
 use seoul_port::geom::{Box3, v3};
 use seoul_port::lines::{Line, Network};
