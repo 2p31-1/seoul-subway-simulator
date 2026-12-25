@@ -862,6 +862,7 @@ impl Builder<'_> {
                     blocked: &occupied,
                     clear: &clear,
                 };
+                super::props::placing::along(street, &walk);
                 if course.line.code.starts_with('K') {
                     street_walkers(walkers, land, [x, z, u], row.name.is_some(), &walk);
                 }
