@@ -9,6 +9,7 @@ pub mod board;
 pub mod board_sizes;
 pub mod boarding;
 pub mod bores;
+pub mod blue_span;
 pub mod bridges;
 pub mod buffer_stop;
 pub mod byeongjeom_dive;
