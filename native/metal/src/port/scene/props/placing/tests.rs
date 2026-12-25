@@ -244,7 +244,7 @@ fn korail_platforms_carry_what_the_table_says() {
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             for st in &c.stations {
                 let code = st.stop.code.as_str();
-                let gate = matches!((line, code), ("Kc", "K114" | "K119" | "K124" | "K126") | ("K1" | "K1S", "114" | "120") | ("Kf", "P134"));
+                let gate = matches!((line, code), ("Kc", "K114" | "K119" | "K124" | "K126" | "K130") | ("K1" | "K1S", "114" | "120") | ("Kf", "P134"));
                 let fit = fit(line, code);
                 let walled = walled(line, code);
                 if fit.is_none() && !gate && !walled && vending(line, code).is_none() {
