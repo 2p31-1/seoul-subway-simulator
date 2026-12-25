@@ -66,6 +66,8 @@ pub struct SignalTrain {
     pub calls: Vec<Call>,
     pub reverse: bool,
     pub express: bool,
+    /// 서울 급행. It has the main line to itself as far as Suwon.
+    pub limited: bool,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Service {
@@ -255,6 +257,7 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
                 calls: result,
                 reverse,
                 express: other.type_ != "일반" && other.type_ != "경원 급행",
+                limited: other.type_ == "서울 급행",
             });
         }
     }
