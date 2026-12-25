@@ -22,7 +22,7 @@ use super::platform_furniture::{
 use super::under_station::under_station;
 use crate::course::Platform;
 use crate::geom::Vector3;
-use crate::scene::props::placing::platform::{Column, Edges, cameras, column, end_gate, end_steps, machine_row};
+use crate::scene::props::placing::platform::{Column, Columns, Edges, cameras, end_gate, end_steps, machine_row};
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
@@ -1900,6 +1900,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }) || below && js::abs(d - st.d) < if bridge { 11. } else { 7.6 } + m
         };
         let beam = look.beam.unwrap_or(0xa9b1ac);
+        let mut posts = Columns::new(b, id, st.d);
         for &[p, q] in &roofs {
             let n = js::max(1., js::round((q - p) / 9.6));
             let pitch = (q - p) / n;
@@ -1924,7 +1925,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                         * wall_posts(id).map_or(if stair { w / 2. - 0.7 } else { 0. }, |inset| w / 2. - inset);
                     post(b, d, u, f, shed::EAVE + 0.5, &look, labels, flat, false);
                     if !stair {
-                        column(b, id, &Column { d, x: u, r: 0.2, floor: f, access: st.d, pitch });
+                        posts.add(Column { d, x: u, r: 0.2, floor: f });
                     }
                     continue;
                 }
@@ -1933,13 +1934,13 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                         let u = if stair { x + outer * (w / 2. - 0.35) } else { x - outer * (w / 2. - DAEBANG_POST) };
                         post(b, d, u, f, DAEBANG_WALL + 0.25, &look, labels, flat, false);
                         if !stair {
-                            column(b, id, &Column { d, x: u, r: 0.2, floor: f, access: st.d, pitch });
+                            posts.add(Column { d, x: u, r: 0.2, floor: f });
                         }
                     } else {
                         let u = x + outer * (w / 2. - 0.93);
                         post(b, d, u, f, LEAN_WALL - 0.2, &look, labels, flat, false);
                         if !stair {
-                            column(b, id, &Column { d, x: u, r: 0.2, floor: f, access: st.d, pitch });
+                            posts.add(Column { d, x: u, r: 0.2, floor: f });
                         }
                     }
                     continue;
@@ -1980,7 +1981,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     stone_seat(b, d + c.dir * 1.35, x + row, f);
                 }
                 if !stair {
-                    column(b, id, &Column { d, x: x + if lone { 0. } else { row }, r: 0.2, floor: f, access: st.d, pitch });
+                    posts.add(Column { d, x: x + if lone { 0. } else { row }, r: 0.2, floor: f });
                 }
                 if i % 6. == 2. && !stair && phone_stop(id) {
                     post_phone(b, d, x + row, if fence != 0. { -fence } else { side }, f);

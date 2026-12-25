@@ -11,7 +11,7 @@ use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
-use crate::scene::props::placing::platform::{Column, column, machine_row};
+use crate::scene::props::placing::platform::{Column, Columns, machine_row};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::signs::Signs;
 use crate::scene::concourse::{Flight, Hall, keep_hall};
@@ -728,6 +728,7 @@ pub fn yeongdeungpo_station(
             }
         }
         let mut sold = false;
+        let mut clear = Columns::new(b, &st.stop.code, st.d);
         for t in js::upto(start + 4., end, 9.) {
             let d = at(t);
             let q = mid(d);
@@ -747,7 +748,7 @@ pub fn yeongdeungpo_station(
                 let plinth = local.base_height.unwrap_or(0.16);
                 b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.25, top - h, local.post_color.filter(|_| first == 1.).unwrap_or(if high { MINT } else { 0x68bd9b }));
                 b.pole(Mat::BASE, d, q, h + plinth / 2., 0.262, plinth, local.base.unwrap_or(0x26252a));
-                column(b, &st.stop.code, &Column { d, x: q, r: 0.262, floor: h, access: st.d, pitch: 9. });
+                clear.add(Column { d, x: q, r: 0.262, floor: h });
                 if high {
                     b.pole(Mat::PAINT, d, q, h + 1.72, 0.256, 0.34, local.band.unwrap_or(0xb14f34));
                 }
