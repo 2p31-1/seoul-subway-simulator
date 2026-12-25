@@ -2351,6 +2351,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 vendors(b, mid, center, f, side, &[0xaab0b3, 0x7f8589], false);
             }
             super::stations::kce_survey::baskets(b, &st.stop.code, i, d, [center, w, fence, f]);
+            if super::stations::kf_chuncheon::bay(b, &st.stop.code, [i, bays], [d, mid, access], [center, w, fence], f) {
+                continue;
+            }
             if super::stations::kf_survey::bay(b, &st.stop.code, [i, bays], [d, mid, access], [center, w, fence], [f, h], tube) {
                 continue;
             }
@@ -2498,6 +2501,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 && !super::stations::kcw_seoul::no_ads(&c.line.code, &st.stop.code)
                 && !super::stations::kce_east::no_ads(&c.line.code, &st.stop.code)
                 && !super::stations::kf_survey::no_ads(&c.line.code, &st.stop.code)
+                && !super::stations::kf_chuncheon::no_ads(&c.line.code, &st.stop.code)
             {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
                 b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
@@ -2525,7 +2529,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 && i % 2. == 0.
                 && i % 6. != 0.
                 && (c.line.code == "Kc" || !WEB_LOOK && c.line.code.starts_with("Kc") || super::stations::kce_east::here(&c.line.code, &st.stop.code)
-                    || super::stations::kf_survey::here(&c.line.code, &st.stop.code))
+                    || super::stations::kf_survey::here(&c.line.code, &st.stop.code)
+                    || super::stations::kf_chuncheon::here(&c.line.code, &st.stop.code))
                 && overhead(b, &st.stop.code, near == (c.dir > 0.), center, side, w, fence == 0., d + 0.86, h, js::min(h - 0.84, f + 2.67))
             {
                 // Two rows of names in place of the common board.

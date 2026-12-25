@@ -269,6 +269,9 @@ pub fn post_things(b: &Batch, code: &str, d: f64, x: f64, s: f64, f: f64, i: f64
 /// Roof edge and ribs of the glass waiting rooms: ribbed grey sheet at Pungsan
 /// (352, 36817), Baengma (36809) and Gangmae (357, 39450), darker at Haengsin (38563).
 pub fn booth_head(c: &Course, d: f64) -> [u32; 2] {
+    if let Some(head) = super::kf_chuncheon::booth_head(&c.line.code, &c.nearest(d).stop.code) {
+        return head;
+    }
     match &*c.nearest(d).stop.code {
         "K319" | "K324" | "K325" | "K135" if here(&c.line.code) => [0x9a9ea0, 0xc0c4c5],
         "K320" if here(&c.line.code) => [0x73787c, 0x9a9fa3],

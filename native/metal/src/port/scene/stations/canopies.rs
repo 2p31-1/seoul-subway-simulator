@@ -729,6 +729,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     super::kcw_survey::post_things(b, &st.stop.code, d, x + s * o, s, f, i, row.cladding);
                     super::kcw_goyang::post_things(b, &st.stop.code, d, x + s * o, s, f, i, row.cladding);
                     super::kf_survey::post_things(b, &st.stop.code, d, x + s * o, f, i);
+                    super::kf_chuncheon::post_things(b, &st.stop.code, d, x + s * o, f, i);
                 }
             }
             if let Some(skirt) = row.skirt {

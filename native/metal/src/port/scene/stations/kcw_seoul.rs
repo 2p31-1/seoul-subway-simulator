@@ -244,7 +244,7 @@ pub fn no_ads(line: &str, code: &str) -> bool {
 /// Imjingang has round pendant lamps and no lines of tubes (4936, 7506, 33354,
 /// 46838).
 pub fn pendants(line: &str, code: &str) -> bool {
-    here(line) && code == "K337" || super::kf_survey::pendants(line, code)
+    here(line) && code == "K337" || super::kf_survey::pendants(line, code) || super::kf_chuncheon::pendants(line, code)
 }
 /// Things in one bay of the platform: its column, its middle and the ceiling.
 /// True where they take the place of the bench or the board there.
