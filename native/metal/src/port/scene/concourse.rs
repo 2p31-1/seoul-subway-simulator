@@ -1965,6 +1965,11 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         paint.shades.inlay = rail.inlay.or(paint.shades.inlay);
         paint.shades.floor = Some(rail_halls::warm(rail.floor.or(paint.shades.floor).unwrap_or(dress.floor)));
         paint.shades.wall = Some(rail_halls::warm(paint.shades.wall.unwrap_or(dress.wall)));
+        paint.shades.machine = super::stations::gyeongui_sites::cabinet(code, id).or(paint.shades.machine);
+        if let Some(color) = super::stations::gyeongui_sites::desk(code, id) {
+            paint.open = false;
+            paint.shades.booth = Some(color);
+        }
     }
     let paint = paint;
     let shades = &paint.shades;
@@ -2583,9 +2588,14 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let ways = mouths.map(|x| Way { l: x - MOUTH_WIDTH / 2., r: x + MOUTH_WIDTH / 2., z, end: z + hall.mouth_run(), top: up + 2.48 });
     let above = line2_halls::Upper { hall, top, bare: &bare, posts: &posts };
     line2_halls::upper_hall(b, id, &above);
+    super::stations::line1_jongno_sites::hall(b, id, &above);
     super::stations::shinbundang_sites::hall(b, id, &above);
     super::stations::bundang_sites::hall(b, id, &above);
+    super::stations::gyeongchun_sites::hall(b, id, &above, [x0, x1], count);
     super::stations::arex_city_sites::hall(b, id, &above);
+    super::stations::gyeongui_sites::hall(b, id, &above);
+    super::stations::jungang_sites::hall(b, id, &above);
+    super::stations::line1_east_sites::hall(b, id, &above);
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
     if !crate::material::WEB_LOOK {
         line56_hall(b, (code.get(..2).unwrap_or(code), id), &room, tall);

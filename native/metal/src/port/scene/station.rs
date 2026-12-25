@@ -1957,6 +1957,8 @@ impl Core {
             if beside {
                 let ceiling = self.form.as_ref().map_or(high - f, |form| form.height);
                 let boards = name_boards(st.d, st.half, z);
+                super::stations::line1_east_sites::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
+                super::stations::line1_jongno_sites::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 side_platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
             }
             let facing = sign * HALF;
@@ -3341,6 +3343,9 @@ impl Core {
                 if round && i % 4. == 2. && !WEB_LOOK {
                     way_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, delta);
                 }
+                if round && i % 2. == 0. {
+                    super::stations::line1_east_sites::roses(b, &st.stop.code, [d, x, f], radius, delta);
+                }
                 let sign_x = x + delta * (radius + 0.025);
                 if self.korea && round && finish.is_some() && radius > 0.4 && self.labels.column.as_ref().is_none_or(|c| c.bend) {
                     // Large sheets follow the curve of the wide Seoul columns, in
@@ -3412,6 +3417,7 @@ impl Core {
             }
             if isle && row && !WEB_LOOK {
                 line2_gwanak::island(b, &st.stop.code, [i, count], [d, center, f]);
+                super::stations::line1_jongno_sites::island(b, &st.stop.code, [i, count], [d, center, f]);
             }
             // Nothing stands in the way to the foot of the stairs.
             let clear = |ahead: f64, half: f64, x: f64| {
@@ -4026,6 +4032,9 @@ impl Core {
             return bucket_seats(b, d, x, s, f, seats, finish.ledge, finish.ledge_top);
         }
         if wall_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
+            return;
+        }
+        if super::stations::line1_jongno_sites::bench(b, &self.st.stop.code, [d, x, f]) {
             return;
         }
         if lean_rail_at(&self.c.line.code, &self.st.stop.code) {
