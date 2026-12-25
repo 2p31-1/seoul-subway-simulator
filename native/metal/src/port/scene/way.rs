@@ -3360,7 +3360,11 @@ fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walle
             let others: Vec<f64> = others.filter(|[_, up]| js::abs(up - level) < 4.).map(|[x, _]| (x - edge(d)) * side).collect();
             // A crossover or the shuttle leaves the mains through the fence, anywhere on this piece.
             let through = |d: f64| joins_beside(c, d).into_iter().chain(shuttle_axes(c, d)).map(move |x| [d, x]);
-            let crossing = [u, d, v].into_iter().flat_map(through).map(|[d, x]| (x - edge(d)) * side);
+            // So does a branch that parts from them, like the one of Seodongtan.
+            let parting = neighbour_roads(c, u, v);
+            let parting = parting.iter().flat_map(|r| [u, d, v].map(|d| (d, r))).filter(|(d, r)| (r.a..=r.z).contains(d));
+            let parting = parting.filter(|(d, r)| js::abs(r.rise(c, *d) - level) < 4.).map(|(d, r)| [d, r.axis(c, d)]);
+            let crossing = [u, d, v].into_iter().flat_map(through).chain(parting).map(|[d, x]| (x - edge(d)) * side);
             let room = others.into_iter().chain(crossing).filter(|x| *x > 0.5).fold(f64::INFINITY, js::min);
             if room < 6. {
                 continue;
