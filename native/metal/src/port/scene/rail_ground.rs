@@ -1,6 +1,7 @@
 //! `src/scene/rail-ground.ts`.
 use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::incheon2_track::slab_line;
 use super::stations::bridge_hall::under_hall_reach;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
@@ -413,8 +414,30 @@ fn decks_of(c: &Course) -> Vec<Deck> {
             }
         }
     }
+    end_at_ground(c, &mut result);
     super::rail_bridges::add_road_bridges(c, &mut result, |x, z| project(c, x, z));
     result
+}
+/// 지도의 다리는 굴 어귀에서 바로 시작하기도 한다. 실제로는 어귀에서 레일이 둘레의 땅 위로
+/// 나올 때까지 옹벽 사이를 지난다(인천 2호선 D0nF5q4J4-s 249, 738, 1014초). 영상으로 확인한
+/// 노선에서만 옮긴다. 오목천처럼 어귀 앞이 둑과 다리인 곳도 있다.
+fn end_at_ground(c: &Course, decks: &mut [Deck]) {
+    const NEAR: f64 = 60.;
+    const REACH: f64 = 300.;
+    if !slab_line(c) {
+        return;
+    }
+    let mouths: Vec<f64> = c.track.zones.windows(2).filter(|z| z[0][1] != z[1][1]).map(|z| z[1][0]).collect();
+    let out = |end: f64, inward: f64| {
+        if !mouths.iter().any(|m| js::abs(m - end) < NEAR) {
+            return end;
+        }
+        let steps = js::range(0., REACH / 2.).map(|i| end + inward * i * 2.);
+        { steps }.find(|&d| !walled(c, d)).unwrap_or(end)
+    };
+    for deck in decks {
+        (deck.a, deck.z) = (out(deck.a, 1.), out(deck.z, -1.));
+    }
 }
 
 /// `railFoot(c, d, x, fallback, width, length)`; both sizes are 0 by default.

@@ -1338,7 +1338,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     // Bound the slope of the eased curve, excluding both flat platform halves.
     // Clamp only the estimate used for rendering, retaining published railZ.
     let main_line = matches!(key.as_bytes()[1], b'1' | b'c'..=b'i' | b'o');
-    let cap = if main_line || key == "K4" { 0.02998 } else { 0.03498 };
+    // 인천 2호선은 검바위~아시아드경기장이 55‰로 국내에서 가장 가파르다(나무위키, 공식 자료는 찾지 못함).
+    let cap = if key == "Kb" { 0.05498 } else if main_line || key == "K4" { 0.02998 } else { 0.03498 };
     let bound = |a: [f64; 3], b: &mut [f64; 3]| {
         let run = (b[0] - a[0]).abs() - b[2] - a[2];
         let rise = cap * (run - (run * 0.145).min(70.));

@@ -53,7 +53,7 @@ fn run(key: &str, dir: f64) {
     let origin = if key == "K2" { 21 } else if dir == 1. { 0 } else { count - 1 };
     let mut s = board(key, origin, dir, None, Mode::Ride);
     let c = s.course.clone();
-    let steepest = if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
+    let steepest = if key == "Kb" { 0.055 } else if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
     for d in upto(c.length, 2.) {
         assert!(c.grade(d).abs() <= steepest, "{key} {dir} {d}");
     }
