@@ -3210,6 +3210,10 @@
 {"id": "map-k1s-gunpo-north", "route": "K1S", "dir": 1, "station": "군포", "offset": -200, "view": "free", "world": [-2600, 75, 23110, -2606, 48, 23260], "fov": 50, "tags": ["map"], "note": "군포 북쪽의 두 대피선이 갈라지는 곳"},
 {"id": "yeoju-end-d", "route": "Kh", "dir": 1, "station": "여주", "offset": 0, "view": "cab", "note": "여주: 역 뒤로 이어지는 옆 선로가 평평한지", "tags": ["land", "kh"], "time": "12:00", "trains": false},
 {"id": "yeoju-end-top", "route": "Kh", "dir": 1, "station": "여주", "offset": 0, "view": "drone", "note": "여주: 위에서 본 역 뒤의 선로와 땅", "tags": ["land", "kh"], "time": "12:00", "trains": false},
-{"id": "yeoju-end-top-u", "route": "Kh", "dir": -1, "station": "여주", "offset": 0, "view": "drone", "yaw": 180, "note": "여주: 상행 장면에서 본 역 뒤", "tags": ["land", "kh"], "time": "12:00", "trains": false}
+{"id": "yeoju-end-top-u", "route": "Kh", "dir": -1, "station": "여주", "offset": 0, "view": "drone", "yaw": 180, "note": "여주: 상행 장면에서 본 역 뒤", "tags": ["land", "kh"], "time": "12:00", "trains": false},
+{"id": "gupabal-mouth-d", "route": "K3", "dir": 1, "station": "지축", "offset": 1160, "view": "cab", "note": "구파발 북쪽 굴 어귀", "tags": ["land", "k3"], "time": "12:00", "trains": false},
+{"id": "gupabal-mouth-top", "route": "K3", "dir": 1, "station": "구파발", "offset": -330, "view": "free", "world": [-5330, 62, -8290, -5250, 28, -8170], "fov": 60, "note": "구파발 굴 어귀 위를 건너는 진관3로가 땅에 붙어 있는지", "tags": ["land", "k3"], "time": "12:00", "trains": false},
+{"id": "gupabal-mouth-street", "route": "K3", "dir": 1, "station": "구파발", "offset": -130, "view": "free", "world": [-5239, 41.5, -7985, -5247, 35, -8110], "fov": 60, "note": "구파발역 북쪽 굴 위의 진관2로", "tags": ["land", "k3"], "time": "12:00", "trains": false},
+{"id": "gupabal-mouth-top-u", "route": "K3", "dir": -1, "station": "구파발", "offset": 330, "view": "free", "world": [-5330, 62, -8290, -5250, 28, -8170], "fov": 60, "note": "상행 장면에서 본 같은 자리", "tags": ["land", "k3"], "time": "12:00", "trains": false}
 ]
 }
