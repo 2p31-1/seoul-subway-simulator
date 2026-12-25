@@ -12,7 +12,7 @@ use super::jije_front::jije_front;
 use super::osandae_front::osandae_front;
 use super::uiwang_front::uiwang_front;
 use super::seodongtan_front::seodongtan_front;
-use super::{singil_front::singil_front, sosa_front::sosa_front};
+use super::{namyeong_bridge::namyeong_bridge, singil_front::singil_front, sosa_front::sosa_front};
 use super::{asan_front::asan_front, cheongsan_front::cheongsan_front};
 use super::daebang_hall::daebang_hall;
 use super::gwangundae_front::gwangundae_front;
@@ -2339,6 +2339,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     if id == "138" && !WEB_LOOK {
         singil_front(b, b.coord(st.d, 0., 0.).y);
+    }
+    if id == "134" && !WEB_LOOK {
+        namyeong_bridge(b, b.coord(st.d, 0., 0.).y);
     }
     if id == "147" && !WEB_LOOK {
         sosa_front(b);
