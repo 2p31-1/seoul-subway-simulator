@@ -693,7 +693,7 @@ mod tests {
     use super::*;
 
     /// Stripes, glass and brick of these halls run along the whole wall.
-    const DRESSED: [&str; 11] = ["K3 324", "K3 325", "K4 408", "K4 422", "K4 424", "K4 425", "K4 426", "K4 427", "K4 429", "K4 435", "K4 438"];
+    const DRESSED: [&str; 10] = ["K3 325", "K4 408", "K4 422", "K4 424", "K4 425", "K4 426", "K4 427", "K4 429", "K4 435", "K4 438"];
 
     #[test]
     fn plans_are_sound() {

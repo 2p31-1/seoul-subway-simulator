@@ -205,7 +205,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             if let Some(s) = walls.slot(Face::Left, 12.4, 0.84) {
                 s.cabinet(0x1f4fa8, "#17346f", "현금 인출기");
             }
-            tiers(b, upper, &mut walls);
+            tiers(upper, &mut walls);
         }
         "417" => {
             if let Some(s) = walls.slot(Face::Right, 2.4, 2.6) {
@@ -399,7 +399,7 @@ pub(super) fn notices(b: &Batch, s: &Spot) {
 }
 /// Miasageori: three broad steps of pale wood to sit on, before a screen of
 /// upright slats (38738).
-fn tiers(b: &Batch, upper: &Upper, walls: &mut Walls) {
+fn tiers(upper: &Upper, walls: &mut Walls) {
     const WIDE: f64 = 3.6;
     const DEEP: f64 = 0.46;
     let hall = upper.hall;
