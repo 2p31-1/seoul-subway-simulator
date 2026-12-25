@@ -1995,6 +1995,8 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 // No seat stands here. The boards above hang as usual.
             } else if i == 13. && vending_stop(id) && fence == 0. {
                 vending_pair(b, d, x, -side, f, id == "160");
+            } else if i == 13. && super::k1i_survey::drinks(b, id, [d, x, f], -side, fence, w) {
+                // No seat stands here. The boards above hang as usual.
             } else if room && stall == Some(i) {
                 island_room(b, d, x, f);
             } else if let Some(shop) = shop.as_ref().filter(|_| stall == Some(i)) {

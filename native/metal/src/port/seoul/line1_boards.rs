@@ -102,7 +102,7 @@ fn row(code: &str) -> Row {
         "147" => gyeongin(Pass, BIG_ROUNDEL, &["구로", "서울역", "연천"]),
         "155" => gyeongin(Pass, NAVY_BIG, &["연천", "서울역", "구로"]),
         "159" => gyeongin(Pass, BOX, CITY),
-        "144" | "149" | "151" | "153" | "157" => gyeongin(Pass, DOTS, CITY),
+        "144" | "145" | "149" | "151" | "153" | "157" => gyeongin(Pass, DOTS, CITY),
         "161" => up(NAVY, &["연천", "구로"]),
         "P142" => up(BOX, &["서울역", "청량리"]),
         "P143" => up(BoardLook { ground: Ground::Light, ..DOTS }, &["가산디지털단지", "서울역", "광운대"]),

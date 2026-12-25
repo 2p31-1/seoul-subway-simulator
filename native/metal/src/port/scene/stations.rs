@@ -278,6 +278,7 @@ pub mod k7_south;
 pub mod k7_west;
 pub mod k1n_north;
 pub mod k1n_far;
+pub mod k1i_survey;
 pub mod k1s_survey;
 pub mod yangchon;
 pub mod forecourts;
