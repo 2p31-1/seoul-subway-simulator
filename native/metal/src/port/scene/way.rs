@@ -15,7 +15,7 @@ use super::guro_yard::{guro_layout, guro_limits, guro_yard};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
-use super::gyeongui::cutting_end;
+use super::gyeongui::{cutting_end, gyeongui_footbridge};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
 use super::gyeongwon_yard::{gyeongwon_extra, spur_beside};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
@@ -1741,6 +1741,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         // Jungang's special deck supplies the slab and piers, not its screens.
         // Draw the wall only (no bank planting), in place of the generic curb.
         let gyeongchun = c.line.code.starts_with("Kf");
+        if gyeongchun {
+            super::props::placing::deck_cases(b, a, z, side, x0);
+        }
         if !open_bank
             && (!river_span || gyeongchun)
             && c.line.code.starts_with("K")
@@ -2478,6 +2481,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     uline_depot(b, a, z);
     super::props::placing::guideway_things(b, a, z);
     super::props::placing::ring_masts(b, a, z);
+    gyeongui_footbridge(b, a, z);
     split.extend(depot_ends(c));
     split.extend(crate::seoul::map::climb_ends(c).into_iter().flatten());
     split.extend(crate::seoul::map::dive_ends(c).into_iter().flatten());

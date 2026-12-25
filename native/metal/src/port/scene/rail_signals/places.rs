@@ -12,11 +12,11 @@ use crate::course::Course;
 use crate::js;
 use crate::scene::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use crate::scene::hanyang_yard::hanyang_side;
+use crate::scene::lane_station::drawn_reach;
 use crate::scene::nine_loop::loop_roads;
 use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::signal_traffic::gyeongin_road;
 use crate::scene::stations::neighbour::neighbour_roads;
-use crate::scene::turnout::platform_reach;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, outer_axis, siding_at};
 use crate::scene::wayside::{cross_section, drawn_beside, lens_count, post_position, road_axes};
@@ -128,7 +128,7 @@ pub(crate) fn mast(c: &Course, d: f64) -> bool {
 fn free(c: &Course, d: f64, x: f64, posts: &[[f64; 2]]) -> bool {
     let st = c.nearest(d);
     !mast(c, d)
-        && (d - st.d).abs() >= platform_reach(c, st, d - st.d) + 1.2
+        && (d - st.d).abs() >= drawn_reach(c, st, d - st.d) + 1.2
         && !posts.iter().any(|p| (p[0] - d).abs() < 1.4 && (p[1] - x).abs() < 0.9)
 }
 
@@ -139,7 +139,7 @@ fn planned(c: &Course) -> Vec<Signal> {
     let lit = |h: &Signal| matches!(h.role, SignalRole::Home | SignalRole::Departure | SignalRole::Block);
     let open = |h: &Signal| {
         let st = c.nearest(h.d);
-        (st.d - h.d).abs() >= platform_reach(c, st, h.d - st.d) + 1.2
+        (st.d - h.d).abs() >= drawn_reach(c, st, h.d - st.d) + 1.2
     };
     signals.filter(lit).filter(open).collect()
 }
@@ -455,7 +455,7 @@ fn beyond(c: &Course, p: &Placed) -> Option<[f64; 3]> {
     const STEP: f64 = 1.4;
     let (st, site) = (c.nearest(p.site.d), &p.site);
     let run = site.d - st.d;
-    let (side, reach) = (js::sign(run), platform_reach(c, st, run) + 1.2);
+    let (side, reach) = (js::sign(run), drawn_reach(c, st, run) + 1.2);
     if run.abs() >= reach {
         return Some([0.; 3]);
     }

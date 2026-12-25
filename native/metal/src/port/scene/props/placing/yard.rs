@@ -6,10 +6,10 @@ use super::super::yard_kr::{MARK, Yard, mesh};
 use super::*;
 use crate::geom::Matrix4;
 use crate::model::Range;
+use crate::scene::lane_station::drawn_reach;
 use crate::scene::rail_ground::{Axis, rail_decks};
 use crate::scene::rail_signals::places::rails;
 use crate::scene::stations::neighbour::neighbour_roads;
-use crate::scene::turnout::platform_reach;
 use crate::scene::verge::verge_land;
 
 /// What stands higher than the rail comes no nearer to any track centre, as in
@@ -58,7 +58,7 @@ pub(crate) fn clearance(b: &Batch, start: f64, end: f64, main: Axis, branch: Axi
     let Some(d) = parting(start, end, |d| branch(d) - main(d)) else { return false };
     let x = (main(d) + branch(d)) / 2.;
     let st = c.nearest(d);
-    let platform = js::abs(d - st.d) < platform_reach(c, st, d - st.d) + 6.;
+    let platform = js::abs(d - st.d) < drawn_reach(c, st, d - st.d) + 6.;
     if c.tunnel(d) || platform || rail_decks(c).iter().any(|s| d > s.a - 3. && d < s.z + 3.) || !clear(b, d, x, BESIDE + MARK) {
         return false;
     }
@@ -70,6 +70,7 @@ pub(crate) fn clearance(b: &Batch, start: f64, end: f64, main: Axis, branch: Axi
     true
 }
 
+const CHUNCHEON: &[[f64; 2]] = &[[65190.4, -35099.]];
 /// Masts with a ring of lamps, by line and station, on the map: x and z of the
 /// middle of each. Read from one photograph each, so they are estimates to some
 /// 15 m along the line. Across it they stand in the gap between two sidings of
@@ -81,12 +82,17 @@ pub(crate) fn clearance(b: &Batch, start: f64, end: f64, main: Axis, branch: Axi
 /// trees. The roads bend away to the left there, as they do past the end of the line.
 /// 26867: some 110 to 165 m before the end of a platform of the Gyeongbu line,
 /// 24 m to the right, among the sidings.
+/// 60773: some 120 m before a train that has left Chuncheon, 10 m to its left, on
+/// the grass between the main line and the sidings. 26915 shows it from the
+/// platform.
 ///
 /// The mast of Oryu-dong is in `oryu_yard.rs`.
-pub(super) const LIT: [(&str, &str, &[[f64; 2]]); 3] = [
+pub(super) const LIT: [(&str, &str, &[[f64; 2]]); 5] = [
     ("Kc", "디지털미디어시티", &[[-6967.2, -1298.8]]),
     ("KcD", "도라산", &[[-23885.3, -37053.9], [-23975.4, -37127.0]]),
     ("K1S", "천안", &[[14889.7, 84118.7]]),
+    ("Kf", "춘천", CHUNCHEON),
+    ("KfG", "춘천", CHUNCHEON),
 ];
 /// The section that builds them holds this place, in metres before the middle of
 /// the platforms. Dorasan ends there, and its masts stand beyond.

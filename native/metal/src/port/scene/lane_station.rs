@@ -5,7 +5,7 @@ use crate::scene::gyeongin_station::EXPRESS_STOPS;
 use crate::scene::other_lines::{Others, apart};
 use crate::scene::platform_access::Face;
 use crate::scene::stop_guide::indicator_distance;
-use crate::scene::turnout::lone_road;
+use crate::scene::turnout::{lone_road, platform_end, platform_reach};
 use crate::js;
 use crate::seoul::eungam::approach;
 use crate::seoul::lanes::Lane;
@@ -113,6 +113,28 @@ impl Stand {
 /// the train's own.
 pub fn on_map(c: &Arc<Course>, st: &Platform) -> Option<Stand> {
     Some(Stand::of(c, st)).filter(|s| !Arc::ptr_eq(&s.home.course, c))
+}
+/// From the middle of each station to the ends of the platforms that are drawn there.
+struct Reaches(Vec<[f64; 2]>);
+/// `platform_reach` as far as the platform is drawn. A short train that runs over the rails
+/// of another line calls at the platforms of that one, which are longer than its own data
+/// has them: four cars of the Seohae Line at Daegok, six of the Suin–Bundang Line between
+/// Hanyang Univ. at Ansan and Oido.
+pub fn drawn_reach(c: &Course, st: &Platform, side: f64) -> f64 {
+    let own = platform_reach(c, st, side);
+    let lane = c.track.lane.as_ref().or_else(|| c.track.facing.as_ref()?.0.track.lane.as_ref());
+    let Some(map) = lane.map(|lane| &lane.course) else { return own };
+    let turned = c.track.lane.is_some();
+    // Both ways share the ends, measured from the station on the course they share.
+    let measure = |at: &Platform| {
+        let Stand { home, st: there, .. } = Stand::of(map, at);
+        let [a, z] = [-1., 1.].map(|side| platform_end(&home.course, &there, side));
+        let [a, z] = home.back(a, z);
+        [at.d - a, z - at.d]
+    };
+    let all = c.memo.peek(|| Reaches(map.stations.iter().map(measure).collect()));
+    let i = if turned { all.0.len() - 1 - st.index } else { st.index };
+    js::max(own, all.0[i][((side > 0.) != turned) as usize])
 }
 impl Stand {
     /// The train that stops at the model's own platform in the direction of travel.

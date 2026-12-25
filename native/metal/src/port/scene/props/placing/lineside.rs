@@ -8,9 +8,10 @@ use super::*;
 use crate::course::Course;
 use crate::geom::Matrix4;
 use crate::scene::catenary::{ORIGIN, SPAN};
+use crate::scene::lane_station::drawn_reach;
 use crate::scene::rail_ground::rail_decks;
 use crate::scene::rail_signals::places::rails;
-use crate::scene::turnout::{Axis, platform_reach};
+use crate::scene::turnout::Axis;
 use crate::scene::verge::barriers;
 use crate::scene::wayside_plan::{WaysidePlan, WaysideSite};
 
@@ -103,7 +104,7 @@ fn roomy(c: &Course, d: f64, side: f64, x: f64) -> bool {
     });
     !post
         && mast > long + 0.35
-        && js::abs(d - st.d) > platform_reach(c, st, d - st.d) + 6.
+        && js::abs(d - st.d) > drawn_reach(c, st, d - st.d) + 6.
         && !rail_decks(c).iter().any(|s| d > s.a - 3. && d < s.z + 3.)
         && !cut_wall(c, d, x)
         && !barriers(c, d - 3., d + 3.).iter().any(|r| r.side == 0. || r.side == side)
@@ -163,11 +164,10 @@ mod tests {
     use crate::scene::street_finish::Streets;
     use crate::scene::verge::verge_land;
     use crate::scene::way::{gap_at, outer_axis, track_section};
-    use crate::scene::wayside::post_position;
     use crate::scene::wayside_boards::marker;
-    use crate::scene::wayside_plan::SignalRole;
+    use crate::scene::wayside_plan::{Marker, MarkerKind, Signal, SignalRole};
     use crate::seoul::city;
-    use crate::seoul::network::{Database, departure, make_departure};
+    use crate::seoul::network::{Database, departure};
     use std::collections::HashSet;
     use std::sync::{Arc, LazyLock};
 
@@ -275,7 +275,7 @@ mod tests {
             assert!(!mast(&c, middle + u));
         }
         let st = c.nearest(middle);
-        assert!((middle - st.d).abs() > platform_reach(&c, st, middle - st.d) + 6.);
+        assert!((middle - st.d).abs() > drawn_reach(&c, st, middle - st.d) + 6.);
         // The estimate is that such cases belong to a signal.
         let plan = WaysidePlan::of(&c);
         assert!(plan.sites_in(middle - 20., middle + 20.).iter().any(|s| matches!(s, WaysideSite::Signal(h) if h.role != SignalRole::Circuit)));
@@ -406,75 +406,80 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
         assert!(lying > 0 && left_out > 0, "{lying} {left_out}");
     }
+    /// Where the Suin-Bundang Line climbs beside the Gyeongui-Jungang Line towards
+    /// Wangsimni, up to 3 m lower on its right: metres past Eungbong. The lines beside
+    /// Gwangun University, Yeongdeungpo and Neunggok lie level with the bank or higher.
+    const LOW: [f64; 2] = [1120., 1290.];
+    /// From the outermost track to a post, as in `post_position`.
+    const POST: f64 = 2.17;
     /// Beside the lower road of the other line the concrete goes on to the ground.
+    /// The plan has no board at the lowest places, so one of its boards is put there.
     #[test]
     fn boards_reach_the_ground_beside_a_lower_line() {
         let (mut deep, mut wrong) = (0, vec![]);
-        for (line, name, from, to) in [("KfG", "광운대", 1560., 2265.), ("K1S", "영등포", 975., 1405.), ("Ki", "능곡", 540., 785.)] {
-            let c = course(line);
-            let st = at(&c, name);
-            let plan = WaysidePlan::of(&c);
-            for site in plan.sites_in(st + from, st + to) {
-                let WaysideSite::Marker(m) = site else { continue };
-                let d = m.post.unwrap_or(m.d);
-                let Some(x) = post_position(&c, d, false, 0.345, 2.12, false) else { continue };
-                let Some(ground) = ground_beside(&c, d, x, 0.122).filter(|y| *y < -0.6) else { continue };
-                deep += 1;
-                let b = Batch::new(&c, &Surfaces::open(), "Boards");
-                marker(&b, m, x);
-                let model = b.finish();
-                let boxes = model.draws.iter().filter(|d| d.material == Mat::CEMENT).flat_map(|d| &d.instances);
-                let foot = boxes.map(|i| f64::from(i.columns[3][1]) - f64::from(i.columns[1][1]).abs() / 2.).fold(f64::INFINITY, f64::min);
-                let air = foot - c.frame(d).y - ground;
-                println!("{line} {name} {:+.0}: ground {ground:.2}, {air:.2} m of air", d - st);
-                if air > AIR {
-                    wrong.push(format!("{line} {name} {:+.0}: {air:.2}", d - st));
-                }
+        let c = course("Kc");
+        let st = at(&c, "응봉");
+        let plan = WaysidePlan::of(&c);
+        let board = |s: &WaysideSite| if let WaysideSite::Marker(m) = s { Some(*m).filter(|m| matches!(m.kind, MarkerKind::Grade { .. })) } else { None };
+        let board = plan.sites.iter().find_map(board).expect("no board");
+        for d in js::through(st + LOW[0], st + LOW[1], 2.) {
+            let x = outer_axis(&c, d, 1.) + POST;
+            let Some(ground) = ground_beside(&c, d, x, 0.122) else {
+                wrong.push(format!("{:+.0}: no ground", d - st));
+                continue;
+            };
+            if ground >= -0.6 {
+                continue;
+            }
+            deep += 1;
+            let b = Batch::new(&c, &Surfaces::open(), "Boards");
+            marker(&b, &Marker { d, post: None, ..board }, x);
+            let model = b.finish();
+            let boxes = model.draws.iter().filter(|d| d.material == Mat::CEMENT).flat_map(|d| &d.instances);
+            let foot = boxes.map(|i| f64::from(i.columns[3][1]) - f64::from(i.columns[1][1]).abs() / 2.).fold(f64::INFINITY, f64::min);
+            let air = foot - c.frame(d).y - ground;
+            println!("{:+.0}: ground {ground:.2}, {air:.2} m of air", d - st);
+            if air > AIR {
+                wrong.push(format!("{:+.0}: {air:.2}", d - st));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
         assert!(deep > 0);
     }
-    /// So does that under the signals, in both of their shapes. Line 1 is narrow there
-    /// on the shared map only, which its own trains do not use yet.
+    /// So does that under the signals, in both of their shapes. One of the other way
+    /// stands on that side.
     #[test]
     fn signals_reach_the_ground_beside_a_lower_line() {
         let (mut deep, mut wrong) = (0, vec![]);
-        for (line, name, on, reverse) in [("K1S", "영등포", 1004., false), ("KfG", "광운대", 2160., true)] {
-            let (journey, tracks) = make_departure(&DATA, line, 0, 1., None, None, true);
-            let c = Arc::new(Course::new(&journey.line, 1., &tracks));
-            let st = at(&c, name);
-            let plan = WaysidePlan::of(&c);
-            let mut found = 0;
-            // The place comes from a calculation and may be some metres off.
-            for site in plan.sites_in(st + on - 60., st + on + 60.) {
-                let WaysideSite::Signal(h) = site else { continue };
-                if h.reverse != reverse || !plan_head::applies(&c, h) {
-                    continue;
-                }
-                let Some(place) = plan_head::place(&c, h, false) else { continue };
-                let own = plan_head::site(&c, h, place, 3, plan_head::MAIN);
-                let post = mount::post(own.kind, own.mount).expect("a post");
-                found += 1;
-                let Some(ground) = ground_beside(&c, own.d, own.x, mount::sole(post) / 2.) else {
-                    wrong.push(format!("{line} {name} {:+.0}: no ground", own.d - st));
-                    continue;
-                };
-                deep += usize::from(ground < own.base - 0.39 - AIR);
-                let b = Batch::new(&c, &Surfaces::open(), "Signals");
-                models::draw(&b, &own, &mut |_| {});
-                let model = b.finish();
-                for plain in [false, true] {
-                    let shown = model.draws.iter().filter(|d| d.material == Mat::CEMENT && d.range.is_some_and(|r| (r.near > 0.) == plain));
-                    let foot = shown.flat_map(|d| &d.instances).map(|i| f64::from(i.columns[3][1]) - f64::from(i.columns[1][1]).abs() / 2.);
-                    let air = foot.fold(f64::INFINITY, f64::min) - c.frame(own.d).y - ground;
-                    println!("{line} {name} {:+.0} at {:.2}, plain {plain}: ground {ground:.2}, {air:.2} m of air", own.d - st, own.x);
-                    if air > AIR {
-                        wrong.push(format!("{line} {name} {:+.0}, plain {plain}: {air:.2}", own.d - st));
-                    }
+        let c = course("Kc");
+        let st = at(&c, "응봉");
+        let plan = WaysidePlan::of(&c);
+        let signal = |s: &WaysideSite| if let WaysideSite::Signal(h) = s { Some(*h).filter(|h| h.reverse && plan_head::applies(&c, h)) } else { None };
+        let signal = plan.sites.iter().find_map(signal).expect("no signal");
+        for d in js::through(st + LOW[0], st + LOW[1], 2.) {
+            let place = plan_head::Place { x: outer_axis(&c, d, 1.) + POST, tall: true, up: None };
+            let own = plan_head::site(&c, &Signal { d, ..signal }, place, 3, plan_head::MAIN);
+            let post = mount::post(own.kind, own.mount).expect("a post");
+            let Some(ground) = ground_beside(&c, d, own.x, mount::sole(post) / 2.) else {
+                wrong.push(format!("{:+.0}: no ground", d - st));
+                continue;
+            };
+            if ground >= own.base - 0.39 - AIR {
+                continue;
+            }
+            deep += 1;
+            let b = Batch::new(&c, &Surfaces::open(), "Signals");
+            models::draw(&b, &own, &mut |_| {});
+            let model = b.finish();
+            for plain in [false, true] {
+                let shown = model.draws.iter().filter(|d| d.material == Mat::CEMENT && d.range.is_some_and(|r| (r.near > 0.) == plain));
+                let foot = shown.flat_map(|d| &d.instances).map(|i| f64::from(i.columns[3][1]) - f64::from(i.columns[1][1]).abs() / 2.);
+                let air = foot.fold(f64::INFINITY, f64::min) - c.frame(d).y - ground;
+                println!("{:+.0} at {:.2}, plain {plain}: ground {ground:.2}, {air:.2} m of air", d - st, own.x);
+                if air > AIR {
+                    wrong.push(format!("{:+.0}, plain {plain}: {air:.2}", d - st));
                 }
             }
-            assert!(found > 0, "no signal: {line} {name}");
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
         assert!(deep > 0);
@@ -483,7 +488,7 @@ mod tests {
     #[test]
     fn drain_and_fence_end_where_the_shoulder_does() {
         let mut left_out = 0.;
-        for (line, name, from, to) in [("Ki", "능곡", 540., 780.), ("Ki", "곡산", 1440., 1560.), ("K1S", "영등포", 960., 1440.)] {
+        for (line, name, [from, to]) in [("Kc", "응봉", LOW)] {
             let c = course(line);
             let st = at(&c, name);
             for side in [-1., 1.] {

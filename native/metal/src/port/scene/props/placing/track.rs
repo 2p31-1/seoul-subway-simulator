@@ -8,6 +8,7 @@ use crate::course::Course;
 use crate::geom::Matrix4;
 use crate::model::Range;
 use crate::scene::gwangun_verge::gwangun_cover;
+use crate::scene::lane_station::drawn_reach;
 use crate::scene::other_lines::line_beside;
 use crate::scene::rail_ground::{Axis, rail_decks, shoulder_level};
 use crate::scene::rail_signals::places::mast;
@@ -15,7 +16,6 @@ use crate::scene::sindap_bank::banked;
 use crate::scene::stations::neighbour::{neighbour_roads, road_beside};
 use crate::scene::stations::pungsan::stone_cut;
 use crate::scene::stations::sindun::{open_fields, walled_cut};
-use crate::scene::turnout::platform_reach;
 use crate::scene::wayside::road_axes;
 use crate::scene::way::beds;
 use crate::scene::yard_joins::join_openings;
@@ -90,7 +90,7 @@ pub(super) fn free(b: &Batch, d: f64, side: f64, outer: Axis, off: f64, foot: f6
     let c = &*b.course;
     let x = outer(d) + side * off;
     let st = c.nearest(d);
-    if c.tunnel(d) || js::abs(d - st.d) < platform_reach(c, st, d - st.d) + 6. {
+    if c.tunnel(d) || js::abs(d - st.d) < drawn_reach(c, st, d - st.d) + 6. {
         return false;
     }
     if rail_decks(c).iter().any(|s| d > s.a - 3. && d < s.z + 3.) || cut_wall(c, d, x) {
@@ -302,6 +302,74 @@ mod tests {
             println!("{line}: {found} lengths in {banks} sections");
             assert!(banks > 0 && (found > 0) == there, "{line}");
         }
+    }
+
+    /// Nothing on the shoulder stands beside a platform as it is drawn, where a line with
+    /// short trains calls at the long platforms of another. The things are those that the
+    /// sections have, and the ends are those of the course that the station is built on.
+    #[test]
+    fn the_shoulder_is_clear_beside_the_platforms_that_are_drawn() {
+        use super::super::super::form::Made;
+        use super::super::super::lineside_kr::{self, Lineside};
+        use crate::scene::lane_station::on_map;
+        use crate::scene::turnout::{platform_end, platform_reach};
+        use crate::scene::wayside::cross_section;
+        const SECTION: f64 = 60.;
+        /// Built to each side of a station.
+        const AROUND: f64 = 420.;
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kinds: Vec<(String, Arc<Made>)> = [Trackside::Trough, Trackside::RelayCase, Trackside::JunctionBox, Trackside::Railing]
+            .map(|k| (format!("{k:?}"), mesh(k, Lod::Mid)))
+            .into_iter()
+            .chain([Lineside::TallCase, Lineside::ShortCase].map(|k| (format!("{k:?}"), lineside_kr::mesh(k, Lod::Mid))))
+            .collect();
+        let (mut wrong, mut found) = (vec![], 0);
+        for (line, names) in [
+            ("Ki", &["일산", "풍산", "백마", "곡산", "대곡", "능곡"][..]),
+            ("Kd", &["한대앞", "중앙", "고잔", "초지", "안산", "신길온천", "정왕", "오이도"][..]),
+        ] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let kit = Surfaces::open();
+                let mut longer = 0;
+                for name in names {
+                    let st = c.stations.iter().find(|s| s.stop.name == *name && !s.absent);
+                    let st = st.unwrap_or_else(|| panic!("{line} {dir:+} has no {name}"));
+                    let stand = on_map(&c, st);
+                    let (home, there) = stand.as_ref().map_or((&c, st), |s| (&s.home.course, &s.st));
+                    let [a, z] = [-1., 1.].map(|side| platform_end(home, there, side));
+                    let own = platform_reach(&c, st, -1.) + platform_reach(&c, st, 1.);
+                    longer += usize::from(z - a > own + 5.);
+                    let from = js::max(0., st.d - AROUND) / SECTION;
+                    let to = js::min(c.length, st.d + AROUND) / SECTION;
+                    for i in from as usize..to as usize {
+                        let model = track_section(&c, &kit, i as f64 * SECTION, (i + 1) as f64 * SECTION).model;
+                        for draw in &model.draws {
+                            let Shape::Standard(shape) = &draw.shape else { continue };
+                            let Some((kind, _)) = kinds.iter().find(|(_, made)| made.first(shape)) else { continue };
+                            for at in &draw.instances {
+                                let [x, z_] = [0, 2].map(|k| f64::from(at.columns[3][k]));
+                                let off = |d: f64| js::hypot(&[home.frame(d).x - x, home.frame(d).z - z_]);
+                                let near = (-60..=60).map(|k| there.d + f64::from(k) * 10.).min_by(|p, q| off(*p).total_cmp(&off(*q)));
+                                let d = cross_section(home, x, z_, near.unwrap()).0;
+                                found += 1;
+                                // Half a length of the trough is 1.5 m.
+                                if d > a - 2. && d < z + 2. {
+                                    wrong.push(format!("{line} {dir:+} {name}: {kind} at {:+.1} m, platform {:+.1} to {:+.1} m", d - there.d, a - there.d, z - there.d));
+                                }
+                            }
+                        }
+                    }
+                }
+                println!("{line} {dir:+}: {longer} platforms longer than those of the line itself");
+                // Without these the test would say nothing.
+                assert!(longer > 0, "{line} {dir:+}");
+            }
+        }
+        println!("{found} things on the shoulders");
+        assert!(found > 0 && wrong.is_empty(), "{wrong:#?}");
     }
 
     /// No case stands in the concrete of a mast, and no signal goes without one.

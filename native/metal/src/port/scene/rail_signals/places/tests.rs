@@ -12,7 +12,7 @@ fn courses(keys: &[&str]) -> Vec<[Arc<Course>; 2]> {
     let network = seoul_network(&db);
     let course = |key: &str, dir: f64| {
         let line = network.iter().find(|l| l.code == key).unwrap();
-        let start = if dir > 0. { 0 } else { line.stops.len() - 1 };
+        let start = if dir > 0. || key == "K2" { 0 } else { line.stops.len() - 1 };
         let (plan, tracks) = departure(&db, key, start, dir, None, None);
         Arc::new(Course::new(&plan.line, dir, &tracks))
     };
@@ -98,7 +98,7 @@ fn heads_stand_clear_of_every_road() {
                 }
             }
             let st = c.nearest(site.d);
-            assert!((site.d - st.d).abs() >= platform_reach(c, st, site.d - st.d), "on a platform: {site:?}");
+            assert!((site.d - st.d).abs() >= drawn_reach(c, st, site.d - st.d), "on a platform: {site:?}");
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -170,9 +170,9 @@ fn both_lines_see_one_post_at_daegok() {
         let host = host.unwrap_or_else(|| panic!("{name}: no post near that of the Seohae line: {near:#?}"));
         let [x, _, z] = expected[0].1;
         let (there, _) = cross_section(c, x, z, host.site.d);
-        let reach = platform_reach(c, st, there - st.d) + 1.2;
+        let reach = drawn_reach(c, st, there - st.d) + 1.2;
         println!("{name}: {:.1} m along from the post of the Seohae line, platform to {reach:.1} m", host.site.d - there);
-        let room = platform_reach(c, st, host.site.d - st.d) + 1.2;
+        let room = drawn_reach(c, st, host.site.d - st.d) + 1.2;
         assert!((host.site.d - st.d) * (there - st.d) > 0. && (host.site.d - st.d).abs() >= room - 0.05, "{name}: {host:?}");
         // Where it stands clear of the platform here nothing moves it.
         let moved = (there - st.d).abs() < reach;
@@ -193,6 +193,54 @@ fn both_lines_see_one_post_at_daegok() {
             matches!(p.site.kind, Kind::Main { .. }) && p.site.dir == host.site.dir && (p.road - host.road).abs() < 1.5 && (p.site.d - host.site.d).abs() < 100.
         };
         assert_eq!(near.iter().filter(same).count(), 1, "{name}: two signals for one road");
+    }
+}
+
+/// No signal of the block plan stands along a platform as it is drawn, on any line and either
+/// way. The ends are those of the course that the station is built on, brought here over the
+/// ground. The lamps turn red where the post is, for both read the distance of the plan.
+#[test]
+fn signals_stand_beyond_the_platforms_that_are_drawn() {
+    use crate::scene::lane_station::on_map;
+    use crate::scene::turnout::{platform_end, platform_reach};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let keys: Vec<String> = seoul_network(&db).iter().map(|l| l.code.to_string()).collect();
+    let keys: Vec<&str> = keys.iter().map(|k| &**k).collect();
+    let (mut wrong, mut longer, mut seen) = (vec![], vec![], 0);
+    for c in courses(&keys).iter().flatten() {
+        let plan = WaysidePlan::of(c);
+        for st in c.stations.iter().filter(|st| !st.absent) {
+            let stand = on_map(c, st);
+            let (home, there) = stand.as_ref().map_or((c, st), |s| (&s.home.course, &s.st));
+            let ends = [-1., 1.].map(|side| {
+                let p = home.frame(platform_end(home, there, side));
+                let near = [-1., 1.].map(|way| cross_section(c, p.x, p.z, st.d + way * there.half).0);
+                near.into_iter().min_by(|a, b| {
+                    let off = |d: f64| js::hypot(&[c.frame(d).x - p.x, c.frame(d).z - p.z]);
+                    off(*a).total_cmp(&off(*b))
+                }).unwrap()
+            });
+            let (a, z) = (js::min(ends[0], ends[1]), js::max(ends[0], ends[1]));
+            let name = format!("{} {:+} {}", c.line.code, c.dir, st.stop.name);
+            let own = [-1., 1.].map(|side| platform_reach(c, st, side));
+            let more = js::max(st.d - a - own[0], z - st.d - own[1]);
+            if more > 5. {
+                longer.push(format!("{name}: {more:.1} m"));
+            }
+            for site in &plan.sites {
+                let WaysideSite::Signal(h) = site else { continue };
+                if h.d > a && h.d < z {
+                    wrong.push(format!("{name}: {:?} {:+.1} m, platform {:+.1} to {:+.1} m", h.role, h.d - st.d, a - st.d, z - st.d));
+                }
+                seen += 1;
+            }
+        }
+    }
+    println!("platforms longer than those of the line itself: {longer:#?}");
+    assert!(seen > 0 && wrong.is_empty(), "{wrong:#?}");
+    // Without these the test would say nothing about lines that share a platform.
+    for name in ["Ki +1 대곡", "Ki -1 대곡"] {
+        assert!(longer.iter().any(|l| l.starts_with(name)), "{name}: {longer:#?}");
     }
 }
 

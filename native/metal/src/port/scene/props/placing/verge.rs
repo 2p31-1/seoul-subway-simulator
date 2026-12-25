@@ -9,11 +9,12 @@ use crate::course::Course;
 use crate::geom::Matrix4;
 use crate::model::Range;
 use crate::scene::acoustic_wall::look_of;
+use crate::scene::lane_station::drawn_reach;
 use crate::scene::rail_ground::rail_decks;
 use crate::scene::rail_signals::places::{mast, rails};
 use crate::scene::stations::bank_scrub::cut_banks;
 use crate::scene::stations::road_boxes::{Kind, road_boxes};
-use crate::scene::turnout::{Axis, platform_reach};
+use crate::scene::turnout::Axis;
 use crate::scene::verge::{Barrier, barriers, nearest_face};
 use crate::scene::wayside_plan::{WaysidePlan, WaysideSite};
 use crate::seoul::noise::{SECTIONS, centre};
@@ -62,7 +63,7 @@ fn toe(c: &Course) -> Toe {
             let (a, z) = (d - UNIT / 2., d + UNIT / 2.);
             let near = c.nearest(d);
             let blocked = [a, d, z].iter().any(|d| c.tunnel(*d))
-                || js::abs(d - near.d) < platform_reach(c, near, d - near.d) + 6.
+                || js::abs(d - near.d) < drawn_reach(c, near, d - near.d) + 6.
                 || decks.iter().any(|s| z > s.a - 3. && a < s.z + 3.)
                 // The abutments of a farm road and the wings of a longer box.
                 || boxes.iter().any(|r| {
@@ -237,7 +238,7 @@ fn lids(c: &Course, run: &Barrier, side: f64) -> Vec<f64> {
                 js::abs(at - d) < TROUGH / 2. + 0.4
             });
             !post
-                && js::abs(d - near.d) > platform_reach(c, near, d - near.d) + 6.
+                && js::abs(d - near.d) > drawn_reach(c, near, d - near.d) + 6.
                 && [a, d, z].iter().all(|&d| !c.tunnel(d) && !mast(c, d) && passes(c, d, lid_line(c, run, side, d), LID))
         })
         .collect()

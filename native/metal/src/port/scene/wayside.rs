@@ -12,11 +12,12 @@ use super::gyeongin_station::gaebong_at;
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding, on_han};
 use super::incheon_terminal::incheon_spur;
+use super::lane_station::drawn_reach;
 use super::nine_loop::loop_roads;
 use super::stations::neighbour::neighbour_roads;
 use super::stations::yeoju_yard::yeoju_roads;
 use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
-use super::turnout::{platform_reach, rail_centre};
+use super::turnout::rail_centre;
 use super::red_footbridge::red_footbridge;
 use super::way::{gap_at, is_tube, side_roads, siding_at};
 use super::wayside_boards::{identifier, kilopost, lens, marker};
@@ -884,7 +885,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
             WaysideSite::Marker(m) => m.post.unwrap_or(m.d),
         };
         let st = c.nearest(d);
-        if (st.d - d).abs() < platform_reach(c, st, d - st.d) + 1.2 {
+        if (st.d - d).abs() < drawn_reach(c, st, d - st.d) + 1.2 {
             continue;
         }
         match site {

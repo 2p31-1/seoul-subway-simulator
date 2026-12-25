@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use super::gwangmyeong::gwangmyeong_layout;
+use super::lane_station::drawn_reach;
 use super::turnout::{platform_end, platform_reach, rail_centre};
 use crate::course::{Course, Platform};
 use crate::js;
@@ -322,12 +323,13 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
     }
     d
 }
+/// The end of the platform there, which can be that of a line with longer trains.
 fn signal_boundary(c: &Course, s: &Platform, side: f64) -> f64 {
     if c.line.code == "K1G" && s.stop.name == "광명" {
         let hall = gwangmyeong_layout(s.d, c.dir);
         return if side < 0. { hall.start } else { hall.end };
     }
-    platform_end(c, s, side)
+    s.d + side * drawn_reach(c, s, side)
 }
 fn station_pair(
     c: &Course,
