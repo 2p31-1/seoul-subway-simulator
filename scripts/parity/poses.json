@@ -47,7 +47,6 @@
 {"id":"ext-k7-jayang","route":"K7","station":"자양","offset":-300,"view":"exterior","speed":60,"tags":["exterior","day","train","core"]},
 {"id": "l78-k7-728-exit4", "route": "K7", "dir": 1, "station": "728", "view": "free", "spot": [-15, -56, -6.5], "yaw": 90, "pitch": -3, "tags": ["l78"]},
 {"id": "l78-k7-728-exit2", "route": "K7", "dir": 1, "station": "728", "view": "free", "spot": [94, 12, -6.5], "yaw": 178, "pitch": -3, "tags": ["l78"]},
-{"id": "l78-k7-728-exit1", "route": "K7", "dir": 1, "station": "728", "view": "free", "spot": [-68, 30, -6.5], "yaw": -6, "pitch": -3, "tags": ["l78", "l78b"]},
 {"id": "l78-k7-709-oblique", "route": "K7", "dir": 1, "station": "709", "view": "free", "spot": [-64, -60, 6], "yaw": 50, "pitch": 2, "tags": ["l78", "l78b", "l78c"]},
 {"id": "l78-k7-709-front-r", "route": "K7", "dir": -1, "station": "709", "view": "free", "spot": [24, 71, 5], "yaw": -90, "pitch": 2, "tags": ["l78", "l78b"]},
 {"id": "l78-k7-709-front", "route": "K7", "dir": 1, "station": "709", "view": "free", "spot": [-24, -75, 5], "yaw": 90, "pitch": 2, "tags": ["l78", "l78b"]},
