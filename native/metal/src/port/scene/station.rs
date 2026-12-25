@@ -1724,6 +1724,7 @@ impl Core {
             let WallRun { x, .. } = runs.remove(if s > 0. { 0 } else { runs.len() - 1 });
             runs.extend([WallRun { x, s, a, z: open[0] }, WallRun { x, s, a: open[1], z }]);
             ui_gates(b, open, x, s, f, y, &self.dress(), &self.labels, st.stop.code == "S111");
+            super::stations::kw_ui::gate_room(b, &st.stop.code, open, x, s, f);
         }
         for WallRun { x, s: sign, a, z } in runs {
             let (detail, pattern, wall_kind) = self.wall_look(sign);

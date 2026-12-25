@@ -95,6 +95,7 @@ pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
             || e.station == "진접" && exit_form(e).shell && under_shell(u, v, radius)
             || super::stations::line1_rest::under_oval(e, u, v, radius)
             || super::stations::k6_west::in_house(e, u, v, radius)
+            || super::stations::kw_ui::in_house(e, u, v, radius)
     });
     inside || at_street_lift(x, z, radius) || at_viaduct_stairs(x, z, radius)
 }
