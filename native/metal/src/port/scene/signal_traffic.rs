@@ -185,7 +185,9 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
     if near {
         return Aspect::Y;
     }
-    if !h.reverse && c.limit(h.end) < c.limit(h.d) - 8. {
+    // A curve has boards of its own. A lamp that slowed the train for it would
+    // say what the equipment does not.
+    if sim.signals.is_none() && !h.reverse && c.limit(h.end) < c.limit(h.d) - 8. {
         return if urban && c.tunnel(h.d) { Aspect::Y } else { Aspect::YG };
     }
     Aspect::G

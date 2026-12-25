@@ -9,7 +9,7 @@ use super::guests::{Body, Guests};
 use crate::course::Course;
 use crate::js;
 use crate::lines::{Journey, clamp};
-use crate::scene::wayside_plan::{Control, WaysidePlan, WaysideSite, number};
+use crate::scene::wayside_plan::{Control, SignalRole, WaysidePlan, WaysideSite, number};
 use crate::seoul::service::{Call, Service, counterpart};
 use std::sync::Arc;
 
@@ -40,6 +40,8 @@ struct Head {
     /// Where its post stands. A train at the platform is always before it.
     post: f64,
     control: Control,
+    /// The way in to the platform where the trip ends. The road behind it is shut.
+    end: bool,
 }
 /// What does not change during a trip.
 #[derive(Debug)]
@@ -259,7 +261,10 @@ impl Plan {
             .sites
             .iter()
             .filter_map(|s| match s {
-                WaysideSite::Signal(h) if !h.reverse => Some(Head { d: h.d, post: h.d, control: h.control }),
+                WaysideSite::Signal(h) if !h.reverse => {
+                    let end = h.role == SignalRole::Home && h.station == last;
+                    Some(Head { d: h.d, post: h.d, control: h.control, end })
+                }
                 _ => None,
             })
             .collect();
@@ -665,6 +670,10 @@ impl Signals {
     }
     /// Speed at a signal ahead of this train, in km/h.
     fn speed_at(&self, i: usize) -> f64 {
+        let most = if self.plan.heads[i].end && self.plan.heads[i].control != Control::Atp { Y } else { f64::INFINITY };
+        js::min(most, self.aspect(i))
+    }
+    fn aspect(&self, i: usize) -> f64 {
         let end = self.others[ME].at + self.plan.half + self.cab.free;
         if self.cab.free == f64::INFINITY {
             return f64::INFINITY;
@@ -805,7 +814,8 @@ impl Signals {
             return self.cab.hold;
         }
         let limit = if self.cab.special { SPECIAL } else { self.cab.limit };
-        let close = v * v / (2. * js::min(1., brake)) + 10. > self.cab.gap && v > 0.;
+        // Beside the track only the signals tell of a train ahead.
+        let close = !self.wayside() && v * v / (2. * js::min(1., brake)) + 10. > self.cab.gap && v > 0.;
         // At walking pace the driver goes by sight.
         if !self.cab.special && (red || close) {
             self.cab.passed += u32::from(red);
