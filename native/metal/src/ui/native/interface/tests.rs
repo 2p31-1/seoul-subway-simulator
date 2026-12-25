@@ -1127,19 +1127,19 @@ fn a_finger_on_a_bar_still_pulls_the_sheet() {
     };
     // Its middle comes to the middle of the window.
     for _ in 0..20 {
-        let [_, t, _, h] = area(&ui);
+        let [l, t, _, h] = area(&ui);
         let by = (187. - t - h / 2.).clamp(-100., 100.);
         if by.abs() < 40. {
             break;
         }
-        send(&mut ui, Phase::Down, 20. + area(&ui)[0], 187.);
+        send(&mut ui, Phase::Down, 20. + l, 187.);
         for i in 1..=10 {
-            send(&mut ui, Phase::Move, 20. + area(&ui)[0], 187. + by * i as f32 / 10.);
+            send(&mut ui, Phase::Move, 20. + l, 187. + by * i as f32 / 10.);
         }
         for _ in 0..20 {
-            send(&mut ui, Phase::Move, 20. + area(&ui)[0], 187. + by);
+            send(&mut ui, Phase::Move, 20. + l, 187. + by);
         }
-        send(&mut ui, Phase::Up, 20. + area(&ui)[0], 187. + by);
+        send(&mut ui, Phase::Up, 20. + l, 187. + by);
         for _ in 0..80 {
             frame(&mut ui);
         }
