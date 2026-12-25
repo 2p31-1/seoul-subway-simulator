@@ -3132,6 +3132,21 @@
 {"id": "placing-front-ichon", "route": "Kc", "station": "이촌", "offset": 500, "view": "front", "note": "이촌 동쪽 선로변", "tags": ["placing"]},
 {"id": "placing-front-yangwon", "route": "Kc", "station": "양원", "offset": 400, "view": "front", "note": "양원 동쪽 선로변", "tags": ["placing"]},
 {"id": "placing-front-sindorim", "route": "K1", "station": "신도림", "offset": -500, "view": "front", "note": "1호선 선로변", "tags": ["placing"]},
-{"id": "placing-front-seokgye", "route": "K1", "station": "석계", "offset": 500, "view": "front", "note": "1호선 북쪽 선로변", "tags": ["placing"]}
+{"id": "placing-front-seokgye", "route": "K1", "station": "석계", "offset": 500, "view": "front", "note": "1호선 북쪽 선로변", "tags": ["placing"]},
+{"id": "monitor-hanyang", "route": "K2", "dir": -1, "station": "한양대", "view": "cab", "yaw": 30, "tags": ["monitor"], "note": "정차한 운전실에서 본 화면 셋짜리 함"},
+{"id": "monitor-hanyang-far", "route": "K2", "dir": -1, "station": "한양대", "view": "cab", "offset": -20, "tags": ["monitor"], "note": "20 m 앞에서 본 함과 표시기"},
+{"id": "monitor-hanyang-doors", "route": "K2", "dir": -1, "station": "한양대", "view": "cab", "yaw": 30, "doors": true, "tags": ["monitor"], "note": "문이 열린 때의 화면"},
+{"id": "monitor-samseong", "route": "K2", "dir": -1, "station": "삼성", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "화면 셋짜리 벽 판"},
+{"id": "monitor-sindorim", "route": "K2", "dir": -1, "station": "신도림", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "기둥의 화면 셋"},
+{"id": "monitor-euljiro1ga", "route": "K2", "dir": -1, "station": "을지로입구", "view": "cab", "yaw": 30, "tags": ["monitor"], "note": "기둥의 화면 둘"},
+{"id": "monitor-gyodae", "route": "K2", "dir": -1, "station": "교대", "view": "cab", "yaw": 30, "tags": ["monitor"], "note": "표시기보다 앞에 따로 선 화면 둘"},
+{"id": "monitor-sinchon", "route": "K2", "dir": -1, "station": "신촌", "view": "cab", "yaw": 30, "tags": ["monitor"], "note": "표시기보다 앞에 따로 선 함"},
+{"id": "monitor-sungshin", "route": "K4", "dir": 1, "station": "성신여대입구", "view": "cab", "yaw": 30, "tags": ["monitor"], "note": "맨 아래가 파란 함"},
+{"id": "monitor-seoul-k1", "route": "K1", "dir": -1, "station": "서울역", "view": "cab", "yaw": 30, "tags": ["monitor"], "note": "화면 셋짜리 함"},
+{"id": "monitor-gimpo-k5", "route": "K5", "dir": -1, "station": "김포공항", "view": "cab", "yaw": 30, "tags": ["monitor"], "note": "천장 밑의 화면 넷과 표"},
+{"id": "monitor-banghwa", "route": "K5", "dir": -1, "station": "방화", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "가로로 화면 둘과 표"},
+{"id": "monitor-donggureung", "route": "K8", "dir": 1, "station": "동구릉", "view": "cab", "yaw": 30, "tags": ["monitor"], "note": "검은 틀의 화면 셋"},
+{"id": "monitor-chowol", "route": "Kh", "dir": 1, "station": "초월", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "평평한 판의 화면 둘"},
+{"id": "monitor-gwangju", "route": "Kh", "dir": 1, "station": "경기광주", "view": "cab", "yaw": -30, "tags": ["monitor"], "note": "가리개 달린 함"}
 ]
 }

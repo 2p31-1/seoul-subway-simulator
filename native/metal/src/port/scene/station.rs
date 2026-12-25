@@ -1139,7 +1139,7 @@ impl Core {
         if stop == "139" && [st, at].iter().any(|st| st.platform.as_deref() == Some("8")) {
             return;
         }
-        fit_stop_guide(b, at, plate, display);
+        fit_stop_guide(b, at, plate, display, super::props::monitor_sites::Bank::lift(&b.course, at));
         super::props::platform_sites::fit(b, at);
     }
     /// Count texture repeats from the station. Joints laid out from the far
