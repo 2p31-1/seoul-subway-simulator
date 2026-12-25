@@ -402,7 +402,7 @@
   {"route":"K3","id":"334","dir":0,"baseHeight":0.1},
   {"route":"K3","id":"334","dir":1,"bench":"#2e734c"},
   {"route":"K3","id":"335","dir":-1,"bench":"#217452","baseHeight":0.11},
-  {"route":"K3","id":"335","dir":1,"baseHeight":0.13,"base":"#191719","postColor":"#bc693c"},
+  {"route":"K3","id":"335","dir":1,"bench":"#217452","baseHeight":0.13,"base":"#191719","postColor":"#bc693c"},
   {"route":"K3","id":"336","dir":1,"tile":"#ded8c6"},
   {"route":"K3","id":"337","dir":-1,"bench":"#ae3426"},
   {"route":"K3","id":"338","dir":-1,"tile":"#ccc5b8"},
