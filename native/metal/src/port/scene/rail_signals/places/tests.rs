@@ -183,6 +183,56 @@ fn both_lines_see_one_post_at_daegok() {
     }
 }
 
+/// The fork south of Guro and Guil lay roads that `rails` does not have.
+#[test]
+fn heads_stand_clear_of_the_roads_of_guro_and_guil() {
+    let (mut wrong, mut seen) = (vec![], 0);
+    for c in all().filter(|c| c.line.code.starts_with("K1")) {
+        let plan = mains(c).into_iter().map(|(h, x)| (h.d, x, plan_head::SLIM));
+        let more = sites(c, 0., c.length).into_iter().map(|s| (s.d, s.x, half(&s)));
+        for (d, x, half) in plan.chain(more) {
+            for road in drawn_beside(c, d) {
+                seen += 1;
+                if (road - x).abs() < c.line.train.width / 2. + half {
+                    wrong.push(format!("{} {:+} {d:.1}: post at {x:.2}, road at {road:.2}", c.line.code, c.dir));
+                }
+            }
+        }
+    }
+    assert!(seen > 0);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Those roads move a post, but take no head away: neither one of the plan nor the second
+/// one on the Gyeongin Line, which `wayside.rs` leaves out within 0.6 m of the first.
+#[test]
+fn no_head_is_lost_beside_the_roads_of_guro_and_guil() {
+    let (mut moved, mut lost) = (0, vec![]);
+    for c in courses(&["K1", "K1S", "K1D", "K1G"]).iter().flatten() {
+        for h in planned(c).iter().filter(|h| plan_head::applies(c, h)) {
+            let drawn = drawn_beside(c, h.d);
+            if drawn.is_empty() {
+                continue;
+            }
+            let usual = |adjacent| post_position(c, h.d, h.reverse, plan_head::SLIM, 3.8, adjacent);
+            let place = |adjacent| plan_head::place(c, h, adjacent).map(|p| p.x);
+            let ([a, b], [p, q]) = ([false, true].map(usual), [false, true].map(place));
+            let apart = |a: Option<f64>, b: Option<f64>| a.zip(b).is_some_and(|(a, b)| (a - b).abs() > 0.6);
+            if a.is_some() && p.is_none() || apart(a, b) && !apart(p, q) {
+                lost.push(format!("{} {:+} {h:?}: {a:?} {b:?}, now {p:?} {q:?}", c.line.code, c.dir));
+            }
+            if apart(a, p) {
+                moved += 1;
+                // With room for a coach that leans and swings out, est.
+                let clear = |x: f64| drawn.iter().all(|road| (road - x).abs() >= c.line.train.width / 2. + plan_head::SLIM + 0.4);
+                assert!(!a.is_some_and(clear), "{} {:+} {h:?}: moved without need", c.line.code, c.dir);
+            }
+        }
+    }
+    assert!(moved > 0);
+    assert!(lost.is_empty(), "{lost:#?}");
+}
+
 /// Whatever repeats or accompanies a signal has that signal ahead of it.
 #[test]
 fn every_repeater_has_its_signal() {

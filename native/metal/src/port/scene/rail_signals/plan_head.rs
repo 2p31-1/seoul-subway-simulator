@@ -10,7 +10,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::signal_traffic::gyeongin_road;
 use crate::scene::way::gap_at;
-use crate::scene::wayside::post_position;
+use crate::scene::wayside::{drawn_beside, post_beside};
 use crate::scene::wayside_plan::{Control, Signal, SignalRole};
 
 /// The lowest lamp over the rails on main roads and on loops. 운전취급규정, copy of 2020.
@@ -67,7 +67,8 @@ pub struct Place {
     pub tall: bool,
 }
 pub fn place(c: &Course, h: &Signal, adjacent: bool) -> Option<Place> {
-    let at = |room: f64| post_position(c, h.d, h.reverse, room, COACH, adjacent);
+    let drawn = drawn_beside(c, h.d);
+    let at = |room: f64| post_beside(c, h.d, h.reverse, room, COACH, adjacent, &drawn);
     let slim = at(SLIM)?;
     // Not on the other side of the road for the sake of a wider plate.
     let wide = |room: f64| at(room).filter(|x| (x - slim).abs() < 0.3);

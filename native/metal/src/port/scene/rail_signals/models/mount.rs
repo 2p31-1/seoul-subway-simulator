@@ -9,6 +9,8 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::UNITS;
 use crate::scene::props::form::{Form, MATTE, Made};
+use crate::scene::rail_ground::{AIR, ground_beside};
+use crate::scene::wayside::drawn_beside;
 use std::sync::{Arc, LazyLock};
 
 /// Pale concrete, white paint, galvanised steel.
@@ -129,7 +131,7 @@ pub fn plain(s: &Stand, site: &Site, shape: &Layout) {
     };
     let (foot, top, r) = (site.base - 0.39, tip(site, shape, p), p.radius);
     shaft(s, p, &UNITS.octagon, foot, top);
-    footing(s, site, p, foot);
+    footing(s, site, p);
     if joint(site) {
         cable_box(s, site, shape, r);
     }
@@ -147,8 +149,19 @@ fn shaft(s: &Stand, p: Post, round: &Arc<Geometry>, foot: f64, top: f64) {
     let (key, tint) = if p.tall { (Mat::CEMENT, CONCRETE) } else { (Mat::PAINT, PALE) };
     s.shape(round, key, [0., (foot + top) / 2., 0.], [2. * p.radius, top - foot, 2. * p.radius], tint);
 }
-fn footing(s: &Stand, site: &Site, p: Post, foot: f64) {
-    let w = if p.tall { 0.42 } else { 0.3 };
+/// The width of the concrete under a post.
+pub fn sole(p: Post) -> f64 {
+    if p.tall { 0.42 } else { 0.3 }
+}
+/// The concrete under a post. Where a lower road beside the bank takes the shoulder
+/// away it goes on into the ground, as under the boards (`wayside_boards.rs`). On the
+/// viaducts of the fork south of Guro and of Guil it is held by the edge of the deck.
+fn footing(s: &Stand, site: &Site, p: Post) {
+    /// How far it goes into the ground. An estimate.
+    const DEEP: f64 = 0.15;
+    let (c, w, usual) = (&*s.b.course, sole(p), site.base - 0.39);
+    let ground = if drawn_beside(c, site.d).is_empty() { ground_beside(c, site.d, site.x, w / 2.) } else { None };
+    let foot = ground.filter(|y| *y < usual - AIR).map_or(usual, |y| y - DEEP);
     s.block(Mat::CEMENT, [0., (foot + site.base + 0.04) / 2., 0.], [w, site.base + 0.04 - foot, w], 0x858581);
 }
 fn cable_box(s: &Stand, site: &Site, shape: &Layout, r: f64) {
@@ -165,7 +178,7 @@ fn stand(s: &Stand, site: &Site, shape: &Layout, p: Post) {
     let r = p.radius;
     shaft(s, p, if p.tall { &UNITS.pillar } else { &UNITS.tube }, foot, top);
     CAP.scaled(s.b, s.at([0., top, 0.]), s.yaw, crate::geom::v3(r, r, r), 0xffffff);
-    footing(s, site, p, foot);
+    footing(s, site, p);
     if joint(site) {
         cable_box(s, site, shape, r);
     }

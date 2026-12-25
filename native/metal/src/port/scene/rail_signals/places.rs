@@ -19,7 +19,7 @@ use crate::scene::stations::neighbour::neighbour_roads;
 use crate::scene::turnout::platform_reach;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, outer_axis, siding_at};
-use crate::scene::wayside::{cross_section, lens_count, post_position, road_axes};
+use crate::scene::wayside::{cross_section, drawn_beside, lens_count, post_position, road_axes};
 use crate::scene::wayside_plan::{Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::scene::yard_joins::joins_beside;
 use crate::seoul::trunk::{Home, beside_view};
@@ -535,7 +535,7 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     let mut out: Vec<Placed> = vec![];
     let clear = |p: &Placed| {
         let room = c.line.train.width * 0.5 + 0.02 + half(&p.site);
-        rails(c, p.site.d).iter().all(|x| (x - p.site.x).abs() >= room)
+        rails(c, p.site.d).iter().chain(&drawn_beside(c, p.site.d)).all(|x| (x - p.site.x).abs() >= room)
     };
     for p in accompany(&map, &all_posts(&map)) {
         let Some(p) = (if lane { carry(&map, c, &p, c.length - p.site.d) } else { Some(p) }) else { continue };

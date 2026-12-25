@@ -5,6 +5,8 @@ use std::sync::{Arc, LazyLock};
 
 use super::geometry::{Batch, HALF, PI};
 use super::arex_west::susaek_rails;
+use super::guil::{guil_axis, guil_limits};
+use super::guro_junction::guro_beside;
 use super::guro_yard::guro_layout;
 use super::gyeongin_station::gaebong_at;
 use super::gyeongwon_yard::gyeongwon_extra;
@@ -281,14 +283,35 @@ pub fn cross_section(c: &Course, x: f64, z: f64, near: f64) -> (f64, f64) {
     let p = c.frame(d);
     (d, ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d))
 }
+/// Roads that the models of the fork south of Guro and of Guil lay themselves and
+/// `road_axes` does not know. Not those that pass over or under a post.
+pub(super) fn drawn_beside(c: &Course, d: f64) -> Vec<f64> {
+    let guil = guil_limits(c).filter(|g| d > g.a && d < g.b);
+    let guil = guil.iter().flat_map(|g| [0., 1., 2., 3.].map(|i| guil_axis(c, g, d, i))).map(|q| [q.x, q.y]);
+    let level = |y: f64| (-5. ..7.).contains(&y);
+    guro_beside(c, d).into_iter().chain(guil).filter(|q| level(q[1])).map(|q| q[0]).collect()
+}
 pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64, adjacent: bool) -> Option<f64> {
+    post_beside(c, d, reverse, margin, height, adjacent, &[])
+}
+/// `post_position` that also keeps clear of the roads `drawn`. A post that does so anyway
+/// stays where it is.
+pub(super) fn post_beside(c: &Course, d: f64, reverse: bool, margin: f64, height: f64, adjacent: bool, drawn: &[f64]) -> Option<f64> {
     let mut axis = running_axis(c, d, reverse)?;
     let s = if reverse { 1. } else { -1. };
     let extra = siding_at(c, d);
     if adjacent {
         axis -= s * extra;
     }
+    // The models can draw the road back up to 3.8 m beside the one the gap gives.
+    let near = drawn.iter().filter(|x| (reverse || adjacent) && (*x - axis).abs() < 4.);
+    let laid = near.min_by(|a, b| (*a - axis).abs().total_cmp(&(*b - axis).abs())).copied().unwrap_or(axis);
     let mut rails = road_axes(c, d, true);
+    if !drawn.is_empty() {
+        // The same road is in both lists.
+        rails.retain(|x| (x - axis).abs() >= 1. && (x - laid).abs() >= 1.);
+        rails.extend(drawn);
+    }
     // The third road of Sinnonhyeon and VHS Medical Center and its stub,
     // between the points and the platforms.
     let loops = loop_roads(c, d);
@@ -310,6 +333,13 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
             train.width * 0.5 + js::max(0., lean * side) + overhang + 0.045,
         )
     };
+    if !drawn.is_empty() {
+        let usual = post_position(c, d, reverse, margin, height, adjacent);
+        let free = |x: f64| drawn.iter().all(|road| (x - road).abs() >= clearance(js::sign(x - road)) + margin - 1e-9);
+        if usual.is_some_and(free) {
+            return usual;
+        }
+    }
     let edge = if val {
         1.77
     } else if c.tunnel(d) {
@@ -317,7 +347,8 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
     } else {
         2.26
     };
-    for f in [s, -s] {
+    // Outside the rails first, and between the roads only where nothing else is left.
+    for (axis, f) in [(laid, s), (axis, s), (axis, -s)] {
         if f != s && c.tunnel(d) && !is_tube(c, d) && !js::truthy(extra) {
             continue;
         }
