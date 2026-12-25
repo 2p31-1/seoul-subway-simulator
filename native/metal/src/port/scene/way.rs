@@ -15,6 +15,7 @@ use super::guro_yard::{guro_layout, guro_limits, guro_yard};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
+use super::gyeongui::cutting_end;
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
 use super::gyeongwon_yard::{gyeongwon_extra, spur_openings};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
@@ -36,6 +37,7 @@ use super::rail_ground::{
     PierSite, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, bank_foot, rail_pier_site, rail_viaduct, sided, suburban_bank,
 };
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
+use super::road_rail::beside_levels;
 use super::seongsu::junction_tracks;
 use super::seoul_tunnel::{
     bore_at, bore_portal, bore_spacing, city_vaults, early_bores, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel, shared_arch,
@@ -1791,7 +1793,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
             bank_scrub(b, a, z, side, x0);
             // The side with the cables has the modelled trough and its cases.
-            if !super::props::placing::shoulder(b, a, z, side, x0) {
+            if !super::props::placing::shoulder(b, a, z, side, x0) && super::props::placing::ducted(c) {
                 let q = side * 2.69;
                 b.sweep_with(
                     Mat::CEMENT,
@@ -1807,7 +1809,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
-            for (a1, z1) in fenced.into_iter().flat_map(clear) {
+            for (a1, z1) in fenced.into_iter().flat_map(|(u, v)| beside_levels(c, u, v)).flat_map(clear) {
                 interval(
                     a1,
                     z1,
@@ -2516,6 +2518,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         split.extend(spans(c).iter().map(|s| cheongdam_roof_end(c, s.a, s.b)));
     }
     split.extend(c.track.sections.iter().flatten().filter_map(|s| s.single).flatten());
+    split.extend(cutting_end(c));
     if c.line.code == "Kc" {
         split.extend(gyeongwon_cuts(c));
         gyeongwon_river(b, a, z);
