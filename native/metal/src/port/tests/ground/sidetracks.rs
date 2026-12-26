@@ -232,3 +232,78 @@ fn no_side_track_doubles_a_loop() {
     }
     assert!(failed.is_empty(), "{failed:?}");
 }
+
+/// 측선의 전차선이 공중에서 끝나지 않는다. 그려진 전선의 끝을 모아, 이어지는 전선도 전주의 팔도 없는 끝을 센다.
+/// 본선이나 그리로 드는 선로가 넘겨받는 자리는 따로 센다.
+#[test]
+fn every_siding_wire_ends_on_a_mast() {
+    use seoul_port::scene::byeongjeom_yard::under_portals;
+    let kit: Arc<Surfaces> = Surfaces::open();
+    let all: Vec<&str> = super::FILES.net.iter().map(|l| &*l.code).collect();
+    let mut failed = vec![];
+    for key in lines(&all) {
+        let (c, land) = land(&key, 1.);
+        let mut cells = HashSet::new();
+        for d in (0..).map(|i| f64::from(i) * 20.).take_while(|d| *d < c.length + 20.) {
+            if c.tunnel(d) && c.tunnel(d + 335.) && c.tunnel(d - 335.) {
+                continue;
+            }
+            let p = c.frame(d);
+            let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            cells.extend((i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))));
+        }
+        // 칸의 경계에서 이어지는 전선도 보이도록 한 칸 밖까지 짓는다.
+        let around: HashSet<_> = cells.iter().flat_map(|&(i, j)| (i - 1..=i + 1).flat_map(move |a| (j - 1..=j + 1).map(move |b| (a, b)))).collect();
+        let (mut ends, mut arms) = (vec![], HashMap::<[i64; 2], Vec<[f64; 2]>>::new());
+        let bin = |x: f64, z: f64| [x, z].map(|v| v.floor() as i64);
+        for cell in around {
+            let b = Batch::new(&c, &kit, "");
+            land.sidetracks(&b, cell);
+            for m in placed(&b.finish(), Mat::STEEL) {
+                let [across, up, along, at] = m;
+                let size = [long(across), long(up), long(along)];
+                if (size[0] - 0.044).abs() < 1e-4 && (size[1] - 0.044).abs() < 1e-4 {
+                    let share = 0.5 * (1. - 0.05 / size[2]);
+                    // 전선은 레일 위 5.19 m에 있고, 기울기만큼 옆으로 옮겨진 것은 도로 뺀다.
+                    ends.extend([-share, share].map(|s| ([0, 2].map(|k| at[k] + s * along[k]), at[1] + s * along[1], cell)));
+                } else if (size[0] - 0.055).abs() < 1e-4 && (size[1] - 0.95).abs() < 1e-4 {
+                    arms.entry(bin(at[0], at[2])).or_default().push([at[0], at[2]]);
+                }
+            }
+        }
+        let mut wires = HashMap::<[i64; 2], Vec<usize>>::new();
+        for (n, ([x, z], ..)) in ends.iter().enumerate() {
+            wires.entry(bin(*x, *z)).or_default().push(n);
+        }
+        let near = |x: f64, z: f64| {
+            let [i, j] = bin(x, z);
+            (i - 1..=i + 1).flat_map(move |a| (j - 1..=j + 1).map(move |b| [a, b]))
+        };
+        let (mut held, mut taken, mut loose) = (0, 0, vec![]);
+        for (n, &([x, z], y, (i, j))) in ends.iter().enumerate() {
+            // 비탈에서는 위로 띄운 만큼 끝이 앞뒤로 어긋난다.
+            let close = |p: [f64; 2]| (p[0] - x).hypot(p[1] - z) < 0.45;
+            if !cells.contains(&(i, j)) || near(x, z).filter_map(|k| wires.get(&k)).flatten().any(|k| *k != n && close(ends[*k].0) && (ends[*k].1 - y).abs() < 0.2) {
+                continue;
+            }
+            let arm = near(x, z).filter_map(|k| arms.get(&k)).flatten().any(|p| close(*p));
+            let rows = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).filter_map(|cell| land.data.yards.get(&cell)).flatten();
+            let own = |[a, b, u, v]: [f64; 4]| {
+                let (dx, dz) = (u - a, v - b);
+                (close([a, b]) || close([u, v])) && land.envelope.floor((a + u) / 2., (b + v) / 2., 5., dx.hypot(dz), -dx.atan2(dz)) != f64::NEG_INFINITY
+            };
+            if arm {
+                held += 1;
+            } else if under_portals(x, z) || rows.copied().any(own) {
+                taken += 1;
+            } else {
+                loose.push([x, z].map(f64::round));
+            }
+        }
+        println!("{key}: 측선 전선의 끝 {}개, 전주에 묶인 끝 {held}, 본선에 넘기는 끝 {taken}, 공중에서 끝나는 끝 {} {:?}", ends.len(), loose.len(), &loose[..loose.len().min(12)]);
+        if !loose.is_empty() {
+            failed.push(format!("{key} {}", loose.len()));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}

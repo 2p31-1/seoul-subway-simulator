@@ -148,7 +148,7 @@ fn yongsan_level(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
 // tile boundaries. A junction must have the same level whichever tile loads
 // first. Only the scenery is adjusted, never the playable track profile.
 /// The sections meeting at a mapped point, whichever tiles own them.
-fn joined(yards: &Yards, x: f64, z: f64) -> impl Iterator<Item = &[f64; 4]> {
+pub(super) fn joined(yards: &Yards, x: f64, z: f64) -> impl Iterator<Item = &[f64; 4]> {
     let cells = |q: f64| ((q - 11.) / 250.).floor() as i32..=((q + 11.) / 250.).floor() as i32;
     let rows = cells(x).flat_map(move |i| cells(z).filter_map(move |j| yards.get(&(i, j)))).flat_map(|rows| rows.iter());
     rows.filter(move |&&[a, b, u, v]| a == x && b == z || u == x && v == z)

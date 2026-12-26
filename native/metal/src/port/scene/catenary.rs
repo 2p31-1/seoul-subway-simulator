@@ -17,7 +17,7 @@ use super::turnout::platform_reach;
 use super::way::gap_at;
 use super::wire_changes::{APART, ASIDE, LIFT, TWIN, change_near, held_still, leaving, outward, pairs_near, tied, weighted};
 use super::wide_yards::mast_between;
-use super::wire_spans::{between, crossing as cut, halved, held_from, piece, point as plan, stagger};
+use super::wire_spans::{between, crossing as cut, halved, held_from, met, piece, point as plan, stagger, trunk};
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -210,6 +210,8 @@ struct Run {
     paired: bool,
     /// 늘어짐은 경간의 제곱을 따른다. 온 칸이면 1.
     slack: f64,
+    /// 본선의 조가선에 닿는 끝에서 그 늘어짐만큼 내려오는 높이.
+    low: [f64; 2],
 }
 impl Run {
     /// `d`가 든 것.
@@ -231,14 +233,30 @@ impl Run {
             plan(c, at, x - h * js::sin(roll) + off * js::cos(roll))
         });
         let [a, z] = [0, 1].map(|i| js::or(ties[i].return_offset, ties[1 - i].return_offset));
+        // 가지의 전선은 본선에 올라타는 자리에서 그 본선의 전선에 닿는다. 받침 사이의 어디라도 끝이 뜨지 않는다.
+        let touched = [0, 1].map(|i| {
+            let (at, inside) = (ends[i], if i == 0 { ends[0] + 1e-4 } else { ends[1] - 1e-4 });
+            if at == held[i] || !axes[i].is_finite() {
+                return None;
+            }
+            let main = met(c, at, axis)?;
+            let on = |d: f64| trunk(c, d, main);
+            let run = Self::around(c, inside, &on);
+            Some(run.at(c, at, on(at)))
+        });
+        let wire = [0, 1].map(|i| touched[i].map_or(wire[i], |p| plan(c, ends[i], p.x)));
+        let feed = [0, 1].map(|i| plan(c, ends[i], touched[i].map_or(axes[i] + ties[i].offset, |p| p.feed)));
+        let height = [0, 1].map(|i| touched[i].map_or(ties[i].height, |p| p.height));
+        let low = touched.map(|p| p.map_or(0., |p| p.y + 1.08 - p.top));
         Self {
             ends,
             wire,
-            feed: [0, 1].map(|i| plan(c, ends[i], axes[i] + ties[i].offset)),
+            feed,
             back: [plan(c, ends[0], axes[0] + a), plan(c, ends[1], axes[1] + z)],
-            height: [ties[0].height, ties[1].height],
+            height,
             paired: ties.iter().all(|t| js::truthy(t.return_offset)),
             slack: js::pow((ends[1] - ends[0]) / span(c), 2.),
+            low,
         }
     }
     fn at(&self, c: &Course, d: f64, axis: f64) -> Overhead {
@@ -264,7 +282,7 @@ impl Run {
             axis,
             x,
             y,
-            top: y + 1.08 - 1.84 * sag - 0.41 * dip,
+            top: y + 1.08 - 1.84 * sag - 0.41 * dip - mix(self.low[0], self.low[1], t),
             feed: if long { side(self.feed) } else { axis },
             height: mix(self.height[0], self.height[1], t) - 1.14 * sag - 0.51 * dip,
             return_x: if long { side(self.back) } else { axis },

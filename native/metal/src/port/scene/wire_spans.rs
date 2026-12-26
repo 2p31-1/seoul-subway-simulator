@@ -6,7 +6,7 @@
 //! 받침의 자리는 추정이다. 전주의 격자를 그대로 두고, 표의 경간보다 넓은 굽은 칸에만 가운데에 하나를 더한다.
 use super::catenary::{ORIGIN, span};
 use super::turnout::Axis;
-use super::way::gap_at;
+use super::way::{far_siding_at, gap_at, siding_at};
 use crate::course::Course;
 use crate::js;
 
@@ -97,7 +97,32 @@ pub(super) fn stagger(c: &Course, d: f64, axis: f64) -> f64 {
     if js::round(i) % 2. == 0. { most } else { -most }
 }
 
-/// `d`가 든 곧은 토막의 두 끝. 받침이거나, 강체 전차선과 만나는 자리(`joins`)이거나, 선로가 끊긴 자리다.
+/// 갈라지는 선로가 이만큼 붙으면 본선에 올라탄 것이다.
+const MERGED: f64 = 0.03;
+/// 제 두 본선과 그 바깥의 부본선.
+pub(super) fn trunk(c: &Course, d: f64, i: usize) -> f64 {
+    match i {
+        0 => 0.,
+        1 => gap_at(c, d),
+        2 => siding_at(c, d),
+        _ => far_siding_at(c, d),
+    }
+}
+/// `axis`의 선로가 이 자리에서 올라타 있는 선로의 번호. 본선이 먼저다.
+fn riding(c: &Course, d: f64, axis: f64) -> Option<usize> {
+    (0..4).find(|i| js::abs(axis - trunk(c, d, *i)) < MERGED)
+}
+/// 이 자리에서 다른 선로에 올라타거나 거기서 내리면 그 선로의 번호. 번호는 부를수록 작아진다.
+pub(super) fn met(c: &Course, d: f64, axis: Axis) -> Option<usize> {
+    let [before, after] = [d - 1e-3, d + 1e-3].map(|d| riding(c, d, axis(d)));
+    if before == after {
+        return None;
+    }
+    before.into_iter().chain(after).min()
+}
+
+/// `d`가 든 곧은 토막의 두 끝. 받침이거나, 강체 전차선과 만나는 자리(`joins`)이거나, 선로가 끊기거나
+/// 본선에 올라타는 자리다.
 /// 칸 전체를 보고 정하므로 묶음이 경간 가운데에서 갈려도 같다.
 pub(super) fn piece(c: &Course, d: f64, axis: Axis, joins: &[f64]) -> [f64; 2] {
     let [mut a, mut z] = between(c, d);
@@ -127,6 +152,15 @@ pub(super) fn piece(c: &Course, d: f64, axis: Axis, joins: &[f64]) -> [f64; 2] {
                 if gap(lo.1, m.1) >= gap(m.1, hi.1) { hi = m } else { lo = m }
             }
             if hi.0 <= d { a = js::max(a, hi.0) } else { z = js::min(z, lo.0) }
+        }
+        let on = |d: f64| riding(c, d, axis(d));
+        if p.1.is_finite() && q.1.is_finite() && on(p.0) != on(q.0) {
+            let (mut lo, mut hi, first) = (p.0, q.0, on(p.0));
+            for _ in 0..24 {
+                let m = (lo + hi) / 2.;
+                if on(m) == first { lo = m } else { hi = m }
+            }
+            if hi <= d { a = js::max(a, hi) } else { z = js::min(z, hi) }
         }
         p = q;
     }

@@ -509,6 +509,8 @@ mod tests {
                     wrong.push(format!("{} {:+}: 편위 {worst:.2}", c.line.code, c.dir));
                 }
                 for &m in list {
+                    let st = c.nearest(m);
+                    println!("{} {:+} {} {:+.0}: 강체의 겹침", c.line.code, c.dir, st.stop.name, m - st.d);
                     let [p, q] = [-1e-3, 1e-3].map(|e| Bar::around(&c, m + e));
                     let apart = js::abs(p.off(m) - q.off(m));
                     if !p.laps[1] || !q.laps[0] || js::abs(apart - 2. * BESIDE) > 0.02 || p.lift(m) + q.lift(m) > 0. {
