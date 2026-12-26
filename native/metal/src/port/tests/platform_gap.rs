@@ -31,64 +31,67 @@ fn the_platform_on_the_side_of_the_doors_reaches_the_train() {
     seoul_port::seoul::city::set_source_dir(root);
     let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
-    let mut jobs = vec![];
-    for line in net.iter().filter(|l| l.code != "K9X") {
-        for (dir, from) in [(1., 0), (-1., line.stops.len() - 1)] {
-            let (plan, tracks) = departure(&db, &line.code, from, dir, None, None);
-            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-            jobs.extend((0..c.stations.len()).filter(|&i| !c.stations[i].absent).map(|i| (c.clone(), i)));
-        }
-    }
+    // 선로와 역의 그림을 쥔 채로 모든 노선을 지으면 20 GB를 넘는다. 실마다 한 노선의 한 방향을
+    // 짓고, 그 역을 다 재면 버린다. 역이 많은 노선부터 한다.
+    let mut jobs: Vec<_> = net.iter().filter(|l| l.code != "K9X").flat_map(|line| [(line, 1., 0), (line, -1., line.stops.len() - 1)]).collect();
+    jobs.sort_by_key(|(line, ..)| std::cmp::Reverse(line.stops.len()));
+    let stations = AtomicUsize::new(0);
     let (next, leaves, wrong) = (AtomicUsize::new(0), AtomicUsize::new(0), std::sync::Mutex::new(vec![]));
     let work = || {
-        let kit = Surfaces::open();
-        kit.set("Seoul foliage", Material::standard());
-        while let Some((c, i)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
-            let st = &c.stations[*i];
-            let body = c.body_edge(st.d, 0., st.side, None);
-            let edge = st.edge - body;
-            let station = Station::new(c, &kit, st, &net);
-            let nearest = station
-                .slide_a
-                .instances()
-                .chain(station.slide_b.instances())
-                .flat_map(|(_, list)| list.iter())
-                .map(|i| off(c, st, &std::array::from_fn(|k| f64::from(i.columns[3][k]))))
-                .filter(|[across, along]| (0. ..12.).contains(across) && along.abs() < st.half)
-                .map(|[across, _]| across)
-                .min_by(f64::total_cmp);
-            let leaf = nearest.map(|x| x - body);
-            leaves.fetch_add(leaf.is_some() as usize, Ordering::Relaxed);
-            let told = format!(
-                "{} {:+} {} {}: 끝 {edge:.2} 문짝 {leaf:?} (edge {:.2} side {} 열림 {} {:?} {:?} width {:?})",
-                c.line.code, c.dir, st.stop.code, st.stop.name, st.edge, st.side, c.door_side(st), st.layout, st.siding, st.width
-            );
-            // 응암순환의 다섯 역과 응암은 맞아도 적고, 끝값을 키운 표본의 자리도 적는다.
-            if c.line.code == "K6" && matches!(&*st.stop.code, "610" | "611" | "612" | "613" | "614" | "615") {
-                let extent = c.line.train.length * 0.5;
-                let mut most = [0., 0., 0.];
-                let mut centre = st.d - st.half - extent;
-                while centre <= st.d + st.half + extent {
-                    let mut z = -extent;
-                    while z <= extent {
-                        let x = c.body_edge(centre, z, st.side, None);
-                        if (centre - z - st.d).abs() <= st.half + 0.5 && x > most[0] {
-                            most = [x, centre - st.d, z];
+        while let Some(&(line, dir, from)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let kit = Surfaces::open();
+            kit.set("Seoul foliage", Material::standard());
+            let (plan, tracks) = departure(&db, &line.code, from, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for st in c.stations.iter().filter(|st| !st.absent) {
+                stations.fetch_add(1, Ordering::Relaxed);
+                let body = c.body_edge(st.d, 0., st.side, None);
+                let edge = st.edge - body;
+                let station = Station::new(&c, &kit, st, &net);
+                let nearest = station
+                    .slide_a
+                    .instances()
+                    .chain(station.slide_b.instances())
+                    .flat_map(|(_, list)| list.iter())
+                    .map(|i| off(&c, st, &std::array::from_fn(|k| f64::from(i.columns[3][k]))))
+                    .filter(|[across, along]| (0. ..12.).contains(across) && along.abs() < st.half)
+                    .map(|[across, _]| across)
+                    .min_by(f64::total_cmp);
+                let leaf = nearest.map(|x| x - body);
+                leaves.fetch_add(leaf.is_some() as usize, Ordering::Relaxed);
+                let told = format!(
+                    "{} {:+} {} {}: 끝 {edge:.2} 문짝 {leaf:?} (edge {:.2} side {} 열림 {} {:?} {:?} width {:?})",
+                    c.line.code, c.dir, st.stop.code, st.stop.name, st.edge, st.side, c.door_side(st), st.layout, st.siding, st.width
+                );
+                // 응암순환의 다섯 역과 응암은 맞아도 적고, 끝값을 키운 표본의 자리도 적는다.
+                if c.line.code == "K6" && matches!(&*st.stop.code, "610" | "611" | "612" | "613" | "614" | "615") {
+                    let extent = c.line.train.length * 0.5;
+                    let mut most = [0., 0., 0.];
+                    let mut centre = st.d - st.half - extent;
+                    while centre <= st.d + st.half + extent {
+                        let mut z = -extent;
+                        while z <= extent {
+                            let x = c.body_edge(centre, z, st.side, None);
+                            if (centre - z - st.d).abs() <= st.half + 0.5 && x > most[0] {
+                                most = [x, centre - st.d, z];
+                            }
+                            z += 1.;
                         }
-                        z += 1.;
+                        centre += 1.;
                     }
-                    centre += 1.;
+                    println!("{told}\n    d {:.1} 가장 큰 표본 {:.2} (차 가운데 {:+.1}, 차 안 {:+.1})", st.d, most[0], most[1], most[2]);
                 }
-                println!("{told}\n    d {:.1} 가장 큰 표본 {:.2} (차 가운데 {:+.1}, 차 안 {:+.1})", st.d, most[0], most[1], most[2]);
-            }
-            if !(0. ..=EDGE).contains(&edge) || leaf.is_some_and(|x| !(0. ..=LEAF).contains(&x)) {
-                wrong.lock().unwrap().push(told);
+                if !(0. ..=EDGE).contains(&edge) || leaf.is_some_and(|x| !(0. ..=LEAF).contains(&x)) {
+                    wrong.lock().unwrap().push(told);
+                }
             }
         }
     };
     std::thread::scope(|s| (0..4).for_each(|_| drop(s.spawn(work))));
     let (mut wrong, leaves) = (wrong.into_inner().unwrap(), leaves.into_inner());
-    println!("역 {}곳, 안전문을 잰 곳 {leaves}곳", jobs.len());
+    let stations = stations.into_inner();
+    println!("역 {stations}곳, 안전문을 잰 곳 {leaves}곳");
+    assert!(stations > 1900, "역을 빠뜨렸습니다");
     assert!(leaves > 200, "안전문을 찾지 못했습니다");
     wrong.sort();
     assert!(wrong.is_empty(), "{}곳이 떨어짐\n{}", wrong.len(), wrong.join("\n"));
