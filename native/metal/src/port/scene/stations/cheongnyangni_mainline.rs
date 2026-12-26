@@ -9,6 +9,7 @@
 //! places of the boards are estimates from those photographs.
 use super::cheongnyangni_fittings::{Island, fittings};
 use super::escalators::escalators;
+use super::moving_stairs::Side;
 use super::nine_desk::sign;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
@@ -275,7 +276,7 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
     // Up into the station. The well above is closed around them.
     let foot = at(-7.8);
     let exit = sign(b, "Cheongnyangni way up", 1024., 246., 0.9, way_up);
-    escalators(b, x(at(0.)), f, exit, top, foot, 7.62, c.dir, 0x2c3135);
+    escalators(b, x(at(0.)), f, exit, top, foot, 7.62, c.dir, Side::Steel(0x6d7376));
     let (p, q) = span(WELL[0], WELL[1]);
     for s in [-1., 1.] {
         b.box_(Mat::PAINT, (p + q) / 2., x(at(0.)) + s * 1.48, (top + DECK_UNDER) / 2., 0.14, DECK_UNDER - top, q - p, 0xcfccc4);

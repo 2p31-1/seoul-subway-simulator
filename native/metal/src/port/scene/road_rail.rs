@@ -14,10 +14,10 @@ use std::sync::Arc;
 const STOP: f64 = 8.;
 
 /// OSM에서 열차가 달리는 선로를 같은 높이로 건너는 도로의 점들(railway=level_crossing). 지도의
-/// 도로와 만나는 것만 적었다. 자리는 절대 좌표라 어느 노선, 어느 방향에서도 같다.
+/// 도로와 만나는 것만 적었다. 월롱의 통일로 한쪽도 그렇게 적혀 있지만 뺐다. 9 m 옆의 반대쪽은 다리이고, 한
+/// 큰길의 두 차도가 다리와 건널목으로 갈릴 수는 없다고 보았다(추정, cut_roads.rs의 TONGIL). 자리는 절대 좌표라 어느 노선, 어느 방향에서도 같다.
 /// 차단기 모형은 백마에만 있다(props/placing/crossing_motion.rs). 포장은 보통 도로로 그린다.
 const LEVEL: &[(&str, &[[f64; 2]])] = &[
-    ("월롱 통일로", &[[-16681., -24668.], [-16682.2, -24654.7], [-16685., -24702.], [-16681.7, -24628.5]]),
     ("백마 고풍로43번길", &[[-16353., -10526.]]),
     ("문산 통일로 북행", &[[-16724.3, -32974.]]),
     ("문산 통일로 남행", &[[-16719.8, -32995.]]),
@@ -89,7 +89,6 @@ fn levels(c: &Course) -> Arc<Levels> {
 /// 길 가운데에서 울타리와 벽을 비울 거리, 추정. 선로와 거의 나란히 건너는 길은 넓게 비운다.
 fn open_half(name: &str) -> f64 {
     match name {
-        "월롱 통일로" => 60.,
         "문산 통일로 북행" | "문산 통일로 남행" => 35.,
         _ => 10.,
     }
@@ -196,8 +195,7 @@ pub fn rail_crossing(c: &Course, r: &Road) -> Option<RailCrossing> {
         levels(c).0.iter().enumerate().find_map(|(i, l)| {
             let (y, at, aside, along) = meet(l.d);
             // 비스듬할수록 멀리 선다. 가장 바깥 차로의 차도 선로 중심에서 4.5 m 떨어진다. 길이
-            // 건널목에서 꺾이고 `l.d`가 한가운데서 몇 m 어긋나므로 2 m를 더 둔다. 월롱 통일로에서는
-            // 38 m로도 맨 앞 차가 열차 자리에 섰다.
+            // 건널목에서 꺾이고 `l.d`가 한가운데서 몇 m 어긋나므로 2 m를 더 둔다.
             let across = js::max(0.25, js::sqrt(1. - along * along));
             let stop = js::min(52., (gap_at(c, l.d).abs() * 0.5 + 6.5 + r.width * 0.5 * along) / across);
             let close = aside < 6. && at > -stop && at < length + stop;
@@ -280,8 +278,8 @@ mod tests {
     /// 지어진 선로 구간에서 백마 건널목의 길 위, 선로 옆 2.4~12 m, 레일 위 0.4~3.5 m에 있는 벽과
     /// 울타리의 점과, 문산 쪽 `back` m 앞의 가장 높은 벽.
     fn beside_baengma(c: &Arc<Course>, back: f64) -> (usize, f64) {
-        let [x, z] = LEVEL[1].1[0];
-        let at = levels(c).0.iter().find(|l| l.nodes == LEVEL[1].1).unwrap().d;
+        let [x, z] = LEVEL[0].1[0];
+        let at = levels(c).0.iter().find(|l| l.nodes == LEVEL[0].1).unwrap().d;
         let kit = Surfaces::open();
         // 건널목이나 벽 둘레의 점: 선로를 따라, 옆으로, 레일 위로.
         let points = |d: f64, x: f64, z: f64, concrete: bool| -> Vec<[f64; 3]> {
@@ -314,7 +312,7 @@ mod tests {
     /// `back` m 앞의 바깥 선로에서 2.4~3.4 m, 레일 위 0.4~4.5 m에 있는 콘크리트의 점. 땅을 받치는 낮은
     /// 옹벽은 앱에서는 훑어 만들고 웹과 견줄 때는 복제한 상자라 둘 다 본다. 절토의 옹벽은 더 멀다.
     fn walls_before_baengma(c: &Arc<Course>, back: f64) -> usize {
-        let d = levels(c).0.iter().find(|l| l.nodes == LEVEL[1].1).unwrap().d - c.dir * back;
+        let d = levels(c).0.iter().find(|l| l.nodes == LEVEL[0].1).unwrap().d - c.dir * back;
         let (f, k, kit) = (c.frame(d), js::floor(d / 60.0_f64), Surfaces::open());
         let built = [k - 1.0_f64, k, k + 1.0_f64].map(|k| track_section(c, &kit, k * 60.0_f64, (k + 1.0_f64) * 60.0_f64).model);
         let [left, right] = [-1.0_f64, 1.0_f64].map(|side| outer_axis(c, d, side));
@@ -333,7 +331,7 @@ mod tests {
                 let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
                 let (plan, tracks) = departure(&db, line, start, dir, None, None);
                 let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-                let at = levels(&c).0.iter().find(|l| l.nodes == LEVEL[1].1).unwrap().d;
+                let at = levels(&c).0.iter().find(|l| l.nodes == LEVEL[0].1).unwrap().d;
                 println!("{line} {dir:+}: 레일 높이 {:?}", [-300., -150., 0., 150.].map(|u| js::round(c.frame(at + dir * u).y * 100.) / 100.));
                 // 비우지 않으면 벽이 길을 막는다. 이 시험이 벽을 볼 수 있다는 뜻이다.
                 OPENED.set(Some(false));
@@ -352,7 +350,7 @@ mod tests {
                 assert!(far > half && half > low && low > 0.3 && low < 2. && none < 0.3, "{line} {dir} {half} {low} {none}");
                 // 육교는 벽 없이 자기 다리로 서고, 두 방향에서 건널목까지의 거리가 같다.
                 if let Some(d) = footbridge_at(&c) {
-                    let at = levels(&c).0.iter().find(|l| l.nodes == LEVEL[1].1).unwrap().d;
+                    let at = levels(&c).0.iter().find(|l| l.nodes == LEVEL[0].1).unwrap().d;
                     assert!(bridge < 0.3 && js::abs((at - d) * dir - 455.) < 0.01, "{line} {dir} {bridge} {d}");
                 } else {
                     assert_eq!(line, "Ki");
@@ -402,7 +400,7 @@ mod tests {
             let start = if dir > 0. { 0 } else { db.route("Kc").stops.len() - 1 };
             let (plan, tracks) = departure(&db, "Kc", start, dir, None, None);
             let c = Course::new(&plan.line, dir, &tracks);
-            let d = levels(&c).0.iter().find(|l| l.nodes == LEVEL[1].1).unwrap().d;
+            let d = levels(&c).0.iter().find(|l| l.nodes == LEVEL[0].1).unwrap().d;
             for t in js::upto(-20., 20., 0.5) {
                 let mast = off_the_road(&c, d + t);
                 if !WEB_LOOK {
@@ -421,7 +419,7 @@ mod tests {
                 let (plan, tracks) = departure(&db, line, start, dir, None, None);
                 let c = Course::new(&plan.line, dir, &tracks);
                 let l = &levels(&c).0;
-                let l = l.iter().find(|l| l.nodes == LEVEL[1].1).unwrap();
+                let l = l.iter().find(|l| l.nodes == LEVEL[0].1).unwrap();
                 let f = c.frame(l.d);
                 let gap = gap_at(&c, l.d) * c.layout_sign(l.d);
                 let across = |[x, z]: [f64; 2]| (z - f.z) * f.dx - (x - f.x) * f.dz;

@@ -475,7 +475,7 @@ fn way_signs(b: &Batch, d: f64, x: f64, floor: f64, roads: [usize; 2], section: 
     for road in roads {
         let side = if section[road] > x { 1. } else { -1. };
         let q = x + side * 1.75;
-        b.box_(Mat::BASE, d, q, y, 0.14, tall + 0.04, wide + 0.04, 0xb9bdbd);
+        b.box_(Mat::BASE, d, q, y, wide + 0.04, tall + 0.04, 0.14, 0xb9bdbd);
         for o in [-1., 1.] {
             b.rod(Mat::STEEL, b.coord(d, q + o * 0.9, y + tall / 2.), b.coord(d, q + o * 0.9, CHORD), 0.018, 0x4c4f52, 0.);
         }
@@ -505,7 +505,7 @@ fn caution_rail(b: &Batch, d: f64, x: f64, floor: f64, inward: f64) {
     b.own_sign(key);
     let (long, tall) = (2.6, 1.15);
     for y in [0.14, tall] {
-        b.box_(Mat::STEEL, d, x, floor + y, long, 0.05, 0.05, 0xb4b7b6);
+        b.box_(Mat::STEEL, d, x, floor + y, 0.05, 0.05, long, 0xb4b7b6);
     }
     for o in [-1., 1.] {
         b.box_(Mat::STEEL, d + o * long / 2., x, floor + tall / 2., 0.06, tall, 0.06, 0xb4b7b6);
@@ -513,7 +513,7 @@ fn caution_rail(b: &Batch, d: f64, x: f64, floor: f64, inward: f64) {
     for k in js::range(1., 13.) {
         b.box_(Mat::STEEL, d + (k / 13. - 0.5) * long, x, floor + 0.64, 0.024, 1., 0.024, 0xb4b7b6);
     }
-    b.box_(Mat::BASE, d - 0.3, x + inward * 0.035, floor + 0.8, 0.94, 0.56, 0.02, 0x1d3f8f);
+    b.box_(Mat::BASE, d - 0.3, x + inward * 0.035, floor + 0.8, 0.02, 0.56, 0.94, 0x1d3f8f);
     b.face(key, d - 0.3, x + inward * 0.05, floor + 0.8, 0.9, 0.52, inward * HALF, WHITE, 0.);
 }
 

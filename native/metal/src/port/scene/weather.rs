@@ -362,7 +362,7 @@ impl WeatherEffects {
         };
         let vector = |v: Vector4| vec![v.x, v.y, v.z, v.w];
         let plain = |(key, copy, weight)| (key, copy, weight, [1., 1.]);
-        let more = super::clipped_leaves::COVER.into_iter().chain(super::open_concrete::COVER);
+        let more = super::clipped_leaves::COVER.into_iter().chain(super::open_concrete::COVER).chain(super::ballast::COVER);
         let open = OPEN_COVER.into_iter().chain(more).filter(|_| !WEB_LOOK);
         let skins = skins.map(|key| plain((key, false, TERRAIN_COVER)));
         for (key, copy, weight, [rain, snow]) in GROUND_COVER.into_iter().map(plain).chain(open).chain(skins) {

@@ -14,7 +14,7 @@ mod icons;
 pub mod lever;
 pub(crate) mod orders;
 pub mod pad;
-pub(crate) mod reading;
+pub mod reading;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
 pub mod trip;

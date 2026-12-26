@@ -3015,6 +3015,9 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
             if form.curve_lamps && !centre {
                 let at = arc(turn + (PI / 2. - turn) * 0.62, 1.);
                 lamps(2., &|d| {
+                    if in_well(d, at[0], 0.2) {
+                        return;
+                    }
                     b.pole(Mat::STEEL, d, at[0], at[1], 0.1, 0.05, 0xd5d8cf);
                     b.pole(Mat::LAMP, d, at[0], at[1] - 0.028, 0.08, 0.012, 0xfff6e2);
                 });
@@ -3202,8 +3205,11 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         if !in_well(d, mid, 0.7) {
                             b.sweep(Mat::LAMP, d - 0.07, d + 0.07, &bow, COOL, 1., 3.2);
                         }
-                        for p in [points[5], points[8], points[11]] {
-                            b.pole(Mat::LAMP, d + 2.8, p[0], p[1] - 0.03, 0.09, 0.03, COOL);
+                        // The outer ones are well down the vault (41223, 41224, 41226).
+                        for p in [points[3], points[8], points[13]] {
+                            if d + 2.8 < z - 1. && !in_well(d + 2.8, p[0], 0.2) {
+                                b.pole(Mat::LAMP, d + 2.8, p[0], p[1] - 0.03, 0.09, 0.03, COOL);
+                            }
                         }
                     });
                 }

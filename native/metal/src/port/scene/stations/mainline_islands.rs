@@ -618,7 +618,7 @@ fn hanging_board(d: &Draw, (name, english): (&str, &str), i: &Island, z: f64, to
         });
         d.plate(
             key,
-            [x, y, z + s * 0.055],
+            [x, y, z + s * 0.07],
             2.8,
             0.7,
             if s > 0. { 0. } else { PI },

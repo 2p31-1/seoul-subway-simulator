@@ -55,10 +55,19 @@ pub fn seohae_underground(c: &Course, st: &Platform) -> Option<Interior> {
         "S20" => Plan { posts: Some(Post::new(Kind::Panel, 0xdfdcd9)), ..USUAL },
         "S22" => Plan { posts: enamel(0xe4e3e1, 0xb4b7b6), ..USUAL },
         "S24" => Plan { posts: enamel(0xe2e1de, 0xb4b7b6), ..USUAL },
-        "S26" => Plan { dado: Some((0.78, 0xb4b2af)), lane: Some(1.75), ..USUAL },
+        "S26" => Plan { dado: Some((0.78, 0xb4b2af)), lane: Some(1.75), strip: if WEB_LOOK { None } else { Some(0xe0a51c) }, ..USUAL },
         "S17" | "S25" => Plan { atlas: true, ..USUAL },
         "S27" => Plan { atlas: true, strip: Some(0xd18a2c), ..USUAL },
-        "S19" => Plan { lane: GUIDE, ..USUAL },
+        // Broad white columns stand near the stairs only (7094, 513), none along the
+        // rest of the platform (7092, 7098). Which end they are at is not known.
+        "S19" => Plan {
+            lane: GUIDE,
+            posts: if WEB_LOOK { None } else { Some(Post { base: Some(0xb4b7b6), few: true, ..Post::new(Kind::Enamel, 0xe4e3e1) }) },
+            ..USUAL
+        },
+        // Two or three of them near the stairs here as well (7129, 7120), none
+        // farther along (515).
+        "S23" if !WEB_LOOK => Plan { posts: Some(Post { base: Some(0xb4b7b6), few: true, ..Post::new(Kind::Enamel, 0xe4e3e1) }), ..USUAL },
         "S18" | "S23" | "S28" => USUAL,
         _ => return None,
     }))

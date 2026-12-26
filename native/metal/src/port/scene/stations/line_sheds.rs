@@ -1241,7 +1241,8 @@ pub fn arch_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceil
     let point = |j: f64, drop: f64| P(center - half + span * j / m, y + 0.12 + 1.02 * js::sin(PI * j / m) - drop);
     let line = |drop: f64| js::range_to(0., m).map(|j| point(j, drop)).collect::<Vec<_>>();
     b.sweep(open_concrete::roof(b), a, z, &line(-0.05), 0x3f6d9d, 1., 3.2);
-    b.sweep(Mat::BASE, a, z, &line(0.), paint(ceiling, UNDERSIDE), 1., 3.2);
+    // Ribbed sheets run down the slope (18774, 374).
+    b.sweep(ROOF_DECK, a, z, &line(0.), paint(ceiling, UNDERSIDE), 0.8, 3.2);
     for j in js::range(1., m) {
         let [x, h, _] = point(j, 0.);
         b.sweep(Mat::PAINT, a, z, &[P(x - 0.03, h), P(x - 0.03, h - 0.09), P(x + 0.03, h - 0.09), P(x + 0.03, h)], steel, 1., 3.2);

@@ -2247,7 +2247,8 @@ impl Room<'_> {
             3.2,
         );
         // The board hangs before the first step, or it would be in the way of heads.
-        self.hang(along(-0.35), lane(1.6), labels.exit, 2.2, 0.4);
+        let exit = super::kx_gtx::exits(b, &self.st.stop.code).unwrap_or(labels.exit);
+        self.hang(along(-0.35), lane(1.6), exit, 2.2, 0.4);
         // Cladding below the flight, following the slope of the steps.
         let (foot, peak) = (steps * run, steps * rise);
         let (skin, glow, pitch) = if fit.grain { (WALL_GRAIN, GRAIN_LIGHT, GRAIN_PITCH) } else { (Mat::PAINT, 1., 1.) };
@@ -2414,7 +2415,30 @@ impl Room<'_> {
             for d in self.marks(26., 7.) {
                 self.hang(self.before_stairs(d, inner, 2.36), at(w * 0.42), guide, 2.3, 0.46);
             }
+            let hung: Vec<f64> = self.marks(26., -6.).into_iter().chain(self.marks(26., 7.)).collect();
+            for (from, inward) in [(self.a, 1.), (self.z, -1.)] {
+                // Clear of the screens and of the boards to the trains.
+                let d = [6., 8.5, 11.].map(|o| from + inward * o).into_iter().find(|d| hung.iter().all(|q| js::abs(q - d) > 2.));
+                if let Some(d) = d {
+                    super::kx_gtx::refuge(self.b, &self.st.stop.code, [d, at(w * 0.55), self.f, self.roof], s);
+                }
+            }
             if fit.pairs.is_some() || fit.lower {
+                return;
+            }
+            // Sinnonhyeon and the Suji-gu Office have them on both sides of each
+            // name panel instead (2238, 35523).
+            if super::kn_survey::seats_by_names(self.b, &self.st.stop.code) {
+                for name in self.marks(16., 8. * self.dir) {
+                    for o in [-1.6, 1.6] {
+                        let d = name + o;
+                        // The steel bin of the Suji-gu Office keeps its place, see under_c.rs.
+                        let taken = &*self.st.stop.code == "D15" && js::abs(d - mid + 38.4) < 1.3;
+                        if !taken && !self.in_well(d, 1.2) {
+                            self.stool(d, x - s * 0.36);
+                        }
+                    }
+                }
                 return;
             }
             for d in self.marks(13., 3.) {
@@ -2600,6 +2624,7 @@ impl Room<'_> {
             for k in [0.9, 1.8, 2.7] {
                 b.pole(Mat::BASE, d, x, f + k, r + 0.004, 0.012, 0x6c7073);
             }
+            super::kn_survey::seams(b, &st.stop.code, [d, x, f], r, h);
         } else if style == Shaft::Clay {
             // Narrow stainless bands divide the tiled shaft.
             for k in [0.86, 1.72, 2.58] {
@@ -2742,6 +2767,7 @@ impl Room<'_> {
                 }
                 b.face(labels.name_for(s < 0.), d, x + s * 0.066, level, w, h, s * HALF, WHITE, 0.);
             }
+            super::kx_gtx::name_doors(b, &self.st.stop.code, [self.mid, d, x, f], s, crate::scene::props::placing::platform::under::Way::Down.here(b, self.st, x));
             if let Some(brick) = fit.arches {
                 let p = |t: f64, k: f64| b.coord(d - js::cos(t * PI) * (2.35 + k), x + s * 0.03, f + 1.5 + js::sin(t * PI) * (1.02 + k));
                 for i in js::range(0., 12.) {

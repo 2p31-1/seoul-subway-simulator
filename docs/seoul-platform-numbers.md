@@ -152,3 +152,9 @@
 | Ki | 일산 (S07) | 3 | 4 | 원시 방면 3번. 일산 종착 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223198751278) [승강장](https://ko.wikipedia.org/wiki/일산역) |
 | Ki | 대곡 (S11) | 2 | 3 | 원시 2번. 일산 방면 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223145722692) [승강장](https://ko.wikipedia.org/wiki/대곡역_%28고양%29) |
 | Ki | 능곡 (S12) | 4 |  | 원시·김포공항 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223145739906) [승강장](https://ko.wikipedia.org/wiki/능곡역) |
+| Ke | 서울역 (A01) |  | 2 | 서울역에 닿는 열차가 2번에서 문을 엶. 떠나는 쪽은 사진이 없어 기존 규칙 | [사진1](https://commons.wikimedia.org/wiki/File:20260529_%EA%B3%B5%ED%95%AD%EC%B2%A0%EB%8F%84_%EC%84%9C%EC%9A%B8%EC%97%AD_%EC%A2%85%EC%B0%A9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| Ke | 공덕 (A02) | 1 | 2 | 서울역 방면 2번. 공항 방면 1번은 짝으로 본 추정 | [사진1](https://commons.wikimedia.org/wiki/File:AREX-A02-Gongdeok-station-platform-20191021-062840.jpg) |
+| Ke | 홍대입구 (A03) | 1 | 2 | 공항 방면 1번. 서울역 방면 2번은 짝으로 본 추정 | [사진1](https://commons.wikimedia.org/wiki/File:AREX_Hongik_University_Station_platform.jpg) |
+| Ke | 검암 (A07) | 1 | 2 | 서울역 방면 2번(4번도 있음). 공항 방면 1번은 짝으로 본 추정 | [사진1](https://commons.wikimedia.org/wiki/File:20250703_%EA%B2%80%EC%95%94%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| Ke | 영종 (A072) | 1 | 2 | 가운데 선로가 공항 1번, 서울역 2번. 바깥은 3·4번 | [사진1](https://m.blog.naver.com/digmon2001/220671895132) |
+| Ke | 공항화물청사 (A09) | 1 | 2 | 사진 파일 이름의 승강장 번호와 사진 속 행선판을 맞춤 | [사진1](https://commons.wikimedia.org/wiki/File:AREX-Incheon_International_Airport_Cargo_Terminal_Stn-Platform_No_1-1.jpg) [사진2](https://commons.wikimedia.org/wiki/File:AREX-Incheon_International_Airport_Cargo_Terminal_Stn-Platform_No_2-1.jpg) |

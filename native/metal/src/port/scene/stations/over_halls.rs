@@ -6,6 +6,7 @@ use crate::js;
 use crate::canvas::{Align, Font, Pen, canvas_map, css};
 use crate::material::{Mat, mat};
 use crate::scene::geometry::{Batch, HALF, WHITE};
+use crate::scene::off_tracks::on_siding;
 use crate::scene::other_lines::one_hall;
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::way::{gap_at, siding_at};
@@ -207,6 +208,28 @@ fn yangpyeong_porch(b: &Batch, d: f64, face: f64, s: f64, ground: f64, bay: f64)
         b.box_(Mat::STEEL, d, face + s * 0.3, ground + 5.6 + 0.62 * i, 0.56, 0.09, wide, 0x4b5359);
     }
 }
+/// 건물 아래로 측선이 지나는 자리의 천장. 전차선과 조가선 위에 여유를 둔 추정이다.
+const PASSAGE: f64 = 6.5;
+/// `x`에서 `y`까지의 건물에서 측선이 지나지 않아 땅까지 벽이 서는 부분들. 거리 `a`에서 `z`까지를 본다.
+fn standing(c: &Course, [a, z]: [f64; 2], [x, y]: [f64; 2]) -> Vec<[f64; 2]> {
+    const PIECE: f64 = 0.4;
+    let n = js::ceil((y - x) / PIECE);
+    let at = |i: f64| x + (y - x) * i / n;
+    let free = |i: f64| js::range_to(0., 4.).all(|k| !on_siding(c, a + (z - a) * k / 4., at(i)));
+    let mut out: Vec<[f64; 2]> = vec![];
+    let mut last = false;
+    for i in js::range_to(0., n) {
+        let now = free(i);
+        match out.last_mut() {
+            Some(part) if now && last => part[1] = at(i),
+            _ if now => out.push([at(i), at(i)]),
+            _ => {}
+        }
+        last = now;
+    }
+    out.retain(|[p, q]| q - p > 0.7);
+    out
+}
 pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let c = &b.course;
     let Some([from, to, left, right, top, front]) = wing(c, st) else { return };
@@ -239,13 +262,27 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         let mid = (x + y) / 2.;
         let face = if s < 0. { x } else { y };
         let door = js::floor(n / 2.);
+        let mut open = false;
         for i in js::range(0., n) {
             let d = st.d + dir * (from + (i + 0.5) * bay);
             let ground = rail_foot(c, d, face, -2., 2., bay);
             let foot = js::min(ground, -1.) - 0.6;
             let floors = js::max(2., js::round((top - ground) / 4.1));
             let rise = (top - ground) / floors;
-            b.box_(Mat::BASE, d, mid, (foot + top) / 2., deep, top - foot, bay + 0.04, look.wall);
+            // 지도의 측선이 건물 아래로 지나는 칸은 아래층을 튼다.
+            let parts = standing(c, [d - bay / 2., d + bay / 2.], [x, y]);
+            let whole = parts.len() == 1 && parts[0][1] - parts[0][0] > deep - 0.01;
+            // 바깥쪽과 선로 쪽의 벽이 서는 가장 낮은 높이.
+            let low = |u: f64| if parts.iter().any(|p| p.iter().any(|q| js::abs(q - u) < 0.01)) { f64::NEG_INFINITY } else { PASSAGE };
+            if whole {
+                b.box_(Mat::BASE, d, mid, (foot + top) / 2., deep, top - foot, bay + 0.04, look.wall);
+            } else {
+                b.box_(Mat::BASE, d, mid, (PASSAGE + top) / 2., deep, top - PASSAGE, bay + 0.04, look.wall);
+                for [p, q] in &parts {
+                    b.box_(Mat::BASE, d, (p + q) / 2., (foot + PASSAGE) / 2., q - p, PASSAGE - foot, bay + 0.04, look.wall);
+                }
+                open = true;
+            }
             b.box_(Mat::BASE, d, mid, top + 0.16, deep + 0.5, 0.34, bay + 0.04, look.trim);
             for (u, k) in [(face, s), (if s < 0. { y } else { x }, -s)] {
                 if k == s && s * dir == front {
@@ -262,6 +299,9 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                         continue;
                     }
                     let tall = if k == s && j == floors - 1. { rise * 0.62 } else { rise * 0.42 };
+                    if h - tall / 2. < low(u) + 0.2 {
+                        continue;
+                    }
                     b.box_(Mat::PAINT, d, u + k * 0.03, h, 0.08, tall, bay - 1.5, look.glass);
                     for m in js::range_to(0., 2.) {
                         b.box_(
@@ -283,14 +323,15 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             if over < 2. {
                 let u = if s < 0. { y } else { x } - s * 0.004;
                 let joint = *color(look.wall).multiply_scalar(0.62);
-                for v in js::upto(1.9, top - 0.2, 1.25) {
+                let low = js::max(0.6, low(if s < 0. { y } else { x }));
+                for v in js::upto(1.9, top - 0.2, 1.25).filter(|v| *v > low) {
                     b.box_(Mat::BASE, d, u, v, 0.02, 0.03, bay, joint);
                 }
                 for m in js::range(0., 4.) {
-                    b.box_(Mat::BASE, d + (m / 4. - 0.5) * bay, u, (0.6 + top) / 2., 0.02, top - 0.6, 0.03, joint);
+                    b.box_(Mat::BASE, d + (m / 4. - 0.5) * bay, u, (low + top) / 2., 0.02, top - low, 0.03, joint);
                 }
             }
-            if i != door || s * dir == front {
+            if i != door || s * dir == front || low(face) > 0. {
                 continue;
             }
             b.box_(Mat::RUBBER, d, face + s * 0.03, ground + 1.55, 0.1, 3.1, bay - 2., 0x232c30);
@@ -323,10 +364,77 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             let d = st.d + dir * e;
             let k = (if e == to { 1. } else { -1. }) * dir;
             let mut y = top - 2.;
-            while y > 1. {
+            while y > if open { PASSAGE + 1. } else { 1. } {
                 b.box_(Mat::PAINT, d + k * 0.03, mid, y, deep - 2.4, 1.5, 0.08, look.glass);
                 y -= 4.1;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::{Surfaces, WEB_LOOK};
+    use crate::scene::clearance::Clearance;
+    use crate::scene::seoul_land::{LandData, SeoulLand};
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+
+    /// 역사의 옆 건물이 그 아래로 지나는 지도의 측선을 막지 않는지 그려진 벽으로 본다.
+    #[test]
+    fn side_tracks_pass_below_the_wings() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let maps = LandData::load().unwrap();
+        let (mut wrong, mut passed) = (vec![], 0);
+        for line in ["Kc", "KcS"] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+                land.attach_verges();
+                for st in &c.stations {
+                    let Some([from, to, left, right, ..]) = wing(&c, st) else { continue };
+                    let kit = Surfaces::open();
+                    let b = Batch::new(&c, &kit, "");
+                    let gap = gap_at(&c, st.d);
+                    hall_wings(&b, st, js::min(0., gap) - 7., js::max(0., gap) + 7.);
+                    let model = b.finish();
+                    let frame = Batch::new(&c, &kit, "");
+                    let walls: Vec<_> = model.draws.iter().filter(|d| d.material == Mat::BASE).flat_map(|d| &d.instances).collect();
+                    let mut through = 0;
+                    for d in js::through(st.d + js::min(dir * from, dir * to) + 0.5, st.d + js::max(dir * from, dir * to) - 0.5, 2.) {
+                        for x in js::through(js::min(left, gap - right) - 1., js::max(right, gap - left) + 1., 0.5) {
+                            if !on_siding(&c, d, x) {
+                                continue;
+                            }
+                            through += 1;
+                            let p = frame.coord(d, x, 2.);
+                            let inside = walls.iter().any(|i| {
+                                let m = i.columns.map(|c| c.map(f64::from));
+                                let v = [p.x - m[3][0], p.y - m[3][1], p.z - m[3][2]];
+                                (0..3).all(|k| {
+                                    let (dot, long) = (0..3).fold((0., 0.), |(a, l), n| (a + v[n] * m[k][n], l + m[k][n] * m[k][n]));
+                                    js::abs(dot / long) < 0.499
+                                })
+                            });
+                            if inside {
+                                wrong.push(format!("{line} {dir:+} {} {:+.0} m, {x:.1} m", st.stop.name, d - st.d));
+                            }
+                        }
+                    }
+                    if through > 0 {
+                        println!("{line} {dir:+} {}: 측선이 지나는 점 {through}", st.stop.name);
+                    }
+                    passed += through;
+                }
+            }
+        }
+        assert!(passed > 0, "건물 아래로 지나는 측선이 하나도 없음");
+        assert!(wrong.is_empty(), "{} {:?}", wrong.len(), &wrong[..wrong.len().min(20)]);
     }
 }

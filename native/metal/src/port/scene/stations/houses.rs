@@ -19,7 +19,6 @@ use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::exit_numbers;
 use crate::scene::geometry::Batch;
-use crate::scene::split_side::idle_face;
 use crate::scene::signs::Signs;
 use crate::scene::turnout::bridge_house;
 use crate::scene::verge::{VergeLand, verge_land};
@@ -93,8 +92,8 @@ static JUNGANG: [House; 31] = [
     house("K134", 43830., 6671., 12., obin),
     House { back: 10., tone: 0xb0a08d, ..house("K136", 50258., 10806., 18., wondeok) },
     // Its doors are in the north wall of the footprint, towards the town. The middle of that
-    // footprint lies over the rails.
-    house("K137", 54491.4, 9268.8, 0., yongmun),
+    // footprint lies over the rails, and the house stands clear of the mapped side track.
+    house("K137", 54488.8, 9264.3, 0., yongmun),
     house("K138", 57605., 9892., 12., jipyeong),
     House { tone: 0xd1b795, weave: Some(0xb3806a), ..house("K316", -6846., -1302., 30., media_city) },
     House { back: 7., ..house("K317", -7268., -1672., 33., susaek) },
@@ -195,9 +194,7 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     // clear of the outer one, and of the refuge track where one runs outside
     // the island platform.
     let refuge = st.siding.as_deref() == Some("inner") && row.back > 0.;
-    // At Mangu the platform for Seoul lies there, against its own wall.
-    let wall = idle_face(c, st).map_or(0., |_| st.edge + 5.8 - 2.2);
-    let track = if refuge { -js::min(0., siding_at(c, d)) } else { wall };
+    let track = if refuge { -js::min(0., siding_at(c, d)) } else { 0. };
     let push = js::max(0., row.back + track + 2.6 - if s > 0. { mapped - gap } else { -mapped });
     let turn = c.layout_sign(d) * s;
     let along = [p.dx * c.dir, p.dz * c.dir];
