@@ -57,6 +57,7 @@ use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, 
 use super::split_side::split_side;
 use super::stations::mainline_islands::on_mainline_island;
 use super::stations::maglev_girder::maglev_viaduct;
+use super::seoul_bridges::{DONGHO_RAIL, dongho_truss_reach};
 use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_PALES, JAMSIL_RAIL, pickets};
 use super::gwangun_verge::gwangun_verge;
 use super::gyeongchun_spans::gyeongchun_spans;
@@ -3867,6 +3868,10 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
     let half = own / 2.;
     let blue = if dongjak { 0x426f90 } else { 0x696d69 };
     let edge = 2.61;
+    // Outside its truss Dongho has an orange railing on the two side walls,
+    // and the steel rails stay between the trusses.
+    let truss = dongho_truss_reach(c);
+    let (from, to) = truss.map_or((a, z), |[u, v]| (js::max(a, u), js::min(z, v)));
     b.sweep_with(
         Mat::CEMENT,
         a,
@@ -3923,11 +3928,18 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
         if let Some(rail) = open {
             pickets(b, a, z, &|d| track(d) + x, rail);
         }
-        for y in if acoustic || open.is_some() { vec![] } else { vec![sidewall + 0.1, sidewall + 0.36] } {
+        if let Some([u, v]) = truss {
+            for (p, q) in [(a, js::min(z, u)), (js::max(a, v), z)] {
+                if q > p {
+                    pickets(b, p, q, &|d| track(d) + x, &DONGHO_RAIL);
+                }
+            }
+        }
+        for y in if acoustic || open.is_some() || to <= from { vec![] } else { vec![sidewall + 0.1, sidewall + 0.36] } {
             b.sweep_with(
                 Mat::STEEL,
-                a,
-                z,
+                from,
+                to,
                 &[P(x - 0.027, y - 0.022), P(x - 0.027, y + 0.027), P(x + 0.027, y + 0.027), P(x + 0.027, y - 0.022)],
                 0x848c8b,
                 1.,
@@ -3935,8 +3947,8 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
                 along(),
             );
         }
-        if !acoustic && open.is_none() {
-            interval(a, z, 2.56, &mut |d, _| b.box_(Mat::STEEL, d, track(d) + x, sidewall + 0.18, 0.067, 0.44, 0.065, 0x6f7a7b), 0.);
+        if !acoustic && open.is_none() && to > from {
+            interval(from, to, 2.56, &mut |d, _| b.box_(Mat::STEEL, d, track(d) + x, sidewall + 0.18, 0.067, 0.44, 0.065, 0x6f7a7b), 0.);
         }
         if covered {
             for i in (0..4).map(f64::from) {

@@ -5,6 +5,7 @@ use crate::js;
 use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, PI, random};
 use crate::scene::stations::ansan_line::station_key;
+use crate::scene::stations::globe_lamp::BALL;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -406,6 +407,48 @@ pub fn octagon_bench(b: &Batch, d: f64, x: f64, f: f64) {
     ring(&EIGHT, Mat::BASE, 0.442, 0.84, 0.012, 0xd9cfb8);
     ring(&TAPER, Mat::PAINT, 0.66, 0.46, 0.42, 0x6b3123);
     b.pole(Mat::STEEL, d, x, f + 1.5, 0.035, 1.3, 0xb9bcbd);
+}
+
+/// Gyeongbokgung: a granite rider on horseback on a stepped plinth in the middle
+/// of the island, side on to both tracks (26200, 27195). Its shape follows an old
+/// pottery rider with a cup on the rump of the horse. Sizes and the place along
+/// the platform are estimates.
+pub fn horse_rider(b: &Batch, d: f64, x: f64, f: f64) {
+    const GRANITE: u32 = 0xa9a49a;
+    let lump = |at: f64, y: f64, [w, h, l]: [f64; 3]| b.place(&BALL, Mat::BASE, at, x, f + y, w, h, l, GRANITE);
+    // Ends as [along, across, height] from the middle of the plinth.
+    let limb = |from: [f64; 3], to: [f64; 3], r: f64| {
+        let at = |[along, across, y]: [f64; 3]| b.coord(d + along, x + across, f + y);
+        b.rod(Mat::BASE, at(from), at(to), r, GRANITE, 0.);
+    };
+    b.box_(Mat::BASE, d, x, f + 0.09, 0.84, 0.18, 1.75, 0x8f8b83);
+    b.box_(Mat::BASE, d, x, f + 0.39, 0.62, 0.42, 1.46, GRANITE);
+    for along in [-0.42, 0.42] {
+        for across in [-0.15, 0.15] {
+            limb([along, across, 0.6], [along, across, 1.14], 0.075);
+        }
+    }
+    lump(d, 1.24, [0.52, 0.54, 1.28]);
+    // Neck, head, ears and the tail.
+    limb([0.45, 0., 1.3], [0.72, 0., 1.72], 0.14);
+    lump(d + 0.86, 1.73, [0.25, 0.27, 0.5]);
+    for across in [-0.07, 0.07] {
+        limb([0.74, across, 1.83], [0.72, across, 1.98], 0.03);
+    }
+    limb([-0.6, 0., 1.4], [-0.95, 0., 1.66], 0.07);
+    // The spout at the breast and the cup behind the saddle.
+    limb([0.55, 0., 1.18], [0.98, 0., 1.52], 0.06);
+    limb([-0.42, 0., 1.42], [-0.6, 0., 1.82], 0.1);
+    lump(d - 0.6, 1.83, [0.27, 0.09, 0.27]);
+    // The rider: body, head, pointed cap, legs and arms to the reins.
+    limb([-0.04, 0., 1.44], [-0.02, 0., 1.98], 0.15);
+    lump(d - 0.02, 2.13, [0.25, 0.27, 0.25]);
+    lump(d - 0.02, 2.29, [0.17, 0.2, 0.22]);
+    for side in [-1., 1.] {
+        limb([-0.04, side * 0.14, 1.5], [0.16, side * 0.29, 1.34], 0.08);
+        limb([0.16, side * 0.29, 1.34], [0.12, side * 0.29, 0.98], 0.065);
+        limb([-0.02, side * 0.17, 1.9], [0.34, side * 0.12, 1.6], 0.055);
+    }
 }
 
 /// Stations of lines 3 and 4 whose benches are plain timber slabs without a
