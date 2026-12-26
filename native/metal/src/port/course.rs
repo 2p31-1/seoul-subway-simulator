@@ -418,6 +418,16 @@ impl Course {
             for v in &mut bank {
                 *v = js::asin(*v as f64 / gauge) as f32;
             }
+            // Both roads of one level lie on rails drawn with the cant of the reference course.
+            // A road at a level of its own has its own rails.
+            if let Some(lane) = &data.lane {
+                const LEVEL: f64 = 0.3;
+                for (i, v) in bank.iter_mut().enumerate() {
+                    let p = lane.course.frame(lane.reference(i as f64 * STEP - MARGIN));
+                    let own = smoothstep(0., LEVEL, (p.y - yy[i] as f64).abs());
+                    *v = mix(-p.roll, *v as f64, own) as f32;
+                }
+            }
             for (i, v) in bank.iter_mut().enumerate() {
                 if let Some((on, d, w)) = on_trunk(i) {
                     *v = mix(*v as f64, on.course.frame(on.at(d)).roll, w) as f32;

@@ -552,6 +552,14 @@ const LEVEL_NORTH: f64 = PORTAL;
 const THIRD: [[f64; 2]; 5] = [[-590.9, 1989.], [-593.1, 1963.], [-595.2, 1935.], [-597.7, 1902.], [-598.9, 1874.]];
 /// 용산 북쪽 구내 모형의 끝(yongsan_north_yard.rs). 그 앞에서 표의 값으로 옮긴다.
 const NORTH_YARD: Pair = [-1250., -1100.];
+/// 그 구내에서 완행 두 선로의 간격(OSM 308993740, 317153983). 용산에서 하행으로 잰 거리다. 구내 모형이 놓는 선로와
+/// 같은 점에서 쟀고, 한강 구간의 표(scene/han.rs `NORTH_GAP`)가 시작하는 자리까지다.
+#[rustfmt::skip]
+const NORTH_YARD_GAP: [Pair; 20] = [
+    [-1100., 5.51], [-1080., 5.04], [-1060., 4.56], [-1040., 4.23], [-1020., 4.28], [-1000., 4.46], [-980., 4.42], [-960., 4.23], [-940., 4.09],
+    [-920., 4.14], [-900., 4.27], [-880., 4.39], [-860., 4.62], [-820., 4.74], [-800., 4.94], [-780., 5.2], [-760., 5.11], [-740., 4.97],
+    [-710., 4.7], [-650., 4.7],
+];
 /// 남영에서 남쪽으로 잰 거리. 용산까지 1477 m이므로 위의 구간과 겹친다.
 const NAMYEONG: f64 = 820.;
 /// 거기서 OSM의 자리로 옮겨 가는 길이. 추정.
@@ -1371,11 +1379,13 @@ fn at_guil(c: &Course, d: f64, i: usize) -> Option<f64> {
 /// 두 선로만 있는 지상 구간의 간격은 상행 자료에서 잰다(seoul/lanes.rs의 `spreads`). 용산부터
 /// 구로까지는 구내 모형이, 인천은 종점의 모형이 정한다.
 fn two_roads(c: &Course, d: f64, own: f64) -> f64 {
-    let yards = match past_yongsan(c, d) {
-        Some(past) => smoothstep(NORTH_YARD[1], NORTH_YARD[1] + 200., past),
+    let north = past_yongsan(c, d);
+    let yard = north.filter(|s| (NORTH_YARD[1]..NORTH_YARD_GAP[NORTH_YARD_GAP.len() - 1][0]).contains(s)).map_or(own, |s| along_table(&NORTH_YARD_GAP, s));
+    let yards = match north {
+        Some(past) => smoothstep(NORTH_YARD[1], NORTH_YARD[1] + 100., past),
         None => 1. - smoothstep(YARD, YARD + FAN, past_guro(c, d)),
     };
-    if yards == 1. { own } else { mix(mapped_spread(c, d, own), own, yards) }
+    if yards == 1. { yard } else { mix(mapped_spread(c, d, own), yard, yards) }
 }
 /// 금천구청의 남쪽 1.5 km. 광명셔틀이 갈라지는 곳이라 네 선로를 지도(rail-map.json)의 점으로 놓는다.
 pub fn to_seoksu(names: &[&str], forward: &mut Legs) {

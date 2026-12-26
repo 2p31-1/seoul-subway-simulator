@@ -53,8 +53,9 @@ fn one_way(c: &Course, d: f64) -> bool {
     c.line.code == "K6" && loop_station(&s.stop.code) && c.stations.get(s.index + 1).is_some_and(|n| loop_station(&n.stop.code))
 }
 /// 두 선로의 높이 차에서, 자료의 잔차는 지우고 따로 오르내리는 구간만 남긴다.
-/// 1.2 m 넘게 벌어지는 곳을 찾아 다시 만나는 자리까지 넓힌다.
-fn part(own: &mut [f64]) {
+/// 1.2 m 넘게 벌어지는 곳을 찾아 다시 만나는 자리까지 넓힌다. 남긴 높이는 자료보다 5 cm 낮고, `exact`이면 떨어진
+/// 곳에서 자료 그대로다. 그러면 만나는 끝의 비탈이 4 % 가팔라져, 3.5 %에 가까운 9호선은 한도를 넘는다.
+fn part(own: &mut [f64], exact: bool) {
     const APART: f64 = 1.2;
     const MEET: f64 = 0.05;
     let mut kept = vec![0f64; own.len()];
@@ -70,7 +71,7 @@ fn part(own: &mut [f64]) {
         for k in from..to {
             // 만나는 끝에서는 0으로 이어지고, 떨어진 곳에서는 자료의 높이 그대로다.
             let apart = own[k] * side;
-            kept[k] = side * if apart < APART { (apart - MEET) * APART / (APART - MEET) } else { apart };
+            kept[k] = side * if !exact { apart - MEET } else if apart < APART { (apart - MEET) * APART / (APART - MEET) } else { apart };
         }
         i = to;
     }
@@ -93,7 +94,7 @@ const MEASURED: &[&str] = &[
 fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let mut out: Vec<f64> = (0..c.samples()).map(|i| level(at(i)) - c.frame(at(i)).y).collect();
-    part(&mut out);
+    part(&mut out, c.line.code.starts_with("K1"));
     for (i, y) in out.iter_mut().enumerate() {
         *y = trunk_rise(c, at(i), *y + super::map::fit_rise(c, at(i)));
     }
