@@ -54,6 +54,9 @@ impl Edge {
     pub fn new(doors: impl IntoIterator<Item = Vector3>) -> Self {
         Self(doors.into_iter().collect())
     }
+    pub fn middle(&self) -> Option<[f64; 3]> {
+        self.0.get(self.0.len() / 2).map(|p| [p.x, p.y, p.z])
+    }
     /// Metres from the edge to a point beside a train, on the same level.
     pub fn away(&self, p: [f64; 3]) -> Option<f64> {
         let near = |q: &Vector3| (q.x - p[0]).hypot(q.z - p[2]);

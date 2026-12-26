@@ -205,6 +205,7 @@ impl Player {
         let print = PrintState {
             speed: sim.rim_speed() * 3.6,
             notch: sim.notch as f64,
+            drawing: sim.powering() > 0.02,
             left: sim.left(),
             right: sim.right(),
             next: &at.stop.name,

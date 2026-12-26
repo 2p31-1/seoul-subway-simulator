@@ -26,6 +26,8 @@ pub struct CabState<'a> {
     pub speed: f64,
     pub limit: f64,
     pub notch: f64,
+    /// Whether the motors draw power, some time after the handle asks for it.
+    pub drawing: bool,
     pub left: f64,
     pub right: f64,
     pub stopped: bool,
@@ -244,7 +246,7 @@ fn any_open(s: &CabState) -> bool {
 }
 /// A motor car which draws or returns power.
 fn live(s: &CabState, i: usize) -> bool {
-    !unpowered(s) && (s.notch > 0. || regen(s, i) > 0.)
+    !unpowered(s) && (s.drawing || regen(s, i) > 0.)
 }
 
 #[derive(Clone, Copy)]

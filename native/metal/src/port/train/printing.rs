@@ -1001,6 +1001,8 @@ pub struct PrintState<'a> {
     /// km/h.
     pub speed: f64,
     pub notch: f64,
+    /// Whether the motors draw power.
+    pub drawing: bool,
     /// How far the doors of each side are open.
     pub left: f64,
     pub right: f64,
@@ -1050,6 +1052,7 @@ struct CabKey {
     speed: f64,
     over: bool,
     notch: f64,
+    drawing: bool,
     open: [bool; 2],
     limit: f64,
     now: Option<f64>,
@@ -1136,6 +1139,7 @@ impl PrintState<'_> {
         PrintState {
             speed: 0.,
             notch: 0.,
+            drawing: false,
             left: 0.,
             right: 0.,
             next,
@@ -1363,6 +1367,7 @@ impl Prints {
             speed: kmh,
             over: repeaters && speed > limit + 0.4,
             notch,
+            drawing: s.drawing,
             open,
             limit,
             now: s.display.map(|d| d.now),
@@ -1387,6 +1392,7 @@ impl Prints {
             speed,
             limit,
             notch,
+            drawing: s.drawing,
             left,
             right,
             stopped: at_station,

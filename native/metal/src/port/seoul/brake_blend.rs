@@ -56,6 +56,7 @@ impl BrakeBlend {
         Self { cars, cut_out: false, regen: 0., air: 0., compressor: false, motor_share, charging: false }
     }
 
+    /// `demand` 1 is the full service brake. The emergency brake reaches 440 kPa.
     pub fn update(&mut self, dt: f64, demand: f64, kmh: f64, emergency: bool, supplied: bool) {
         // KSR2014A097 gives an example of fading from 11 to 4 km/h.
         // Motor cars take a share of the trailers' effort before air fills in.
@@ -65,7 +66,7 @@ impl BrakeBlend {
         let regen = electric * share;
         let air = demand - regen;
         self.compressor = self.charging && supplied;
-        if !self.charging && !emergency && regen == self.regen && air == self.air && self.cars[0].bc <= 360. {
+        if !self.charging && regen == self.regen && air == self.air {
             return;
         }
         self.regen = regen;
@@ -74,7 +75,7 @@ impl BrakeBlend {
         let trailer_air = if share == 1. { 0. } else { (air - motor_air * share) / (1. - share) };
         let mut lowest = 900f64;
         for car in &mut self.cars {
-            let pressure = if emergency { 440. } else { 360. * if car.motor { motor_air } else { trailer_air } };
+            let pressure = 360. * if car.motor { motor_air } else { trailer_air };
             let draw = (pressure - car.bc).max(0.) * 0.1;
             car.bc = pressure;
             car.regen = if car.motor { electric } else { 0. };

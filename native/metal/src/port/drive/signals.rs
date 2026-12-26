@@ -5,6 +5,7 @@
 //! itself: it keeps to the signals, calls at its stations and leaves late when
 //! it must. The order of the trains is that of the timetable, station by
 //! station, so nobody waits for a train that waits for them.
+use super::effort::{INVERTER, Response, stops_within};
 use super::guests::{Body, Guests};
 #[path = "points.rs"]
 pub mod points;
@@ -697,7 +698,7 @@ impl Signals {
     pub fn look(&mut self, c: &Course, time: f64, at: f64, v: f64) {
         self.step(c, time, at, v);
         self.cab.head = None;
-        self.guard(0., 0, 1., true);
+        self.guard(0., 0, 1., true, &INVERTER);
     }
     fn drive(&mut self, c: &Course, r: usize) {
         let now = self.clock;
@@ -760,9 +761,10 @@ impl Signals {
     }
 
     /// The speed in m/s at which a careful driver goes here.
-    pub(crate) fn advice(&self, v: f64, brake: f64) -> f64 {
+    /// `on` metres further, where the brake begins to work.
+    pub(crate) fn advice(&self, v: f64, brake: f64, on: f64) -> f64 {
         let brake = js::min(0.55, brake);
-        let mut out = (2. * brake * js::max(0., self.cab.free - 3.)).sqrt();
+        let mut out = (2. * brake * js::max(0., self.cab.free - 3. - on)).sqrt();
         if self.cab.free < 3.5 {
             return 0.;
         }
@@ -772,11 +774,11 @@ impl Signals {
             let from = self.plan.head(front).map_or(0, |i| i + 1);
             for (i, h) in self.plan.heads.iter().enumerate().skip(from) {
                 let ahead = h.d - front;
-                if ahead > v * v / (2. * brake) + 60. {
+                if ahead > v * v / (2. * brake) + 60. + on {
                     break;
                 }
                 let limit = js::max(0., self.speed_at(i) - 2.) / 3.6;
-                out = js::min(out, js::sqrt(limit * limit + 2. * brake * js::max(0., ahead - 5.)));
+                out = js::min(out, js::sqrt(limit * limit + 2. * brake * js::max(0., ahead - 5. - on)));
             }
         }
         out
@@ -920,7 +922,7 @@ impl Signals {
     }
     /// The equipment in the cab, for a train in the hands of the driver.
     /// `brake` is the emergency braking to count on.
-    pub(crate) fn guard(&mut self, dt: f64, notch: i32, brake: f64, auto: bool) -> Hold {
+    pub(crate) fn guard(&mut self, dt: f64, notch: i32, brake: f64, auto: bool, train: &Response) -> Hold {
         let me = self.others[ME];
         let (front, v) = (me.at + self.plan.half, me.v);
         let head = self.plan.head(front);
@@ -957,7 +959,7 @@ impl Signals {
                 }
                 _ => self.cab.free,
             };
-            let speed = (2. * brake * js::max(0., end)).sqrt() * 3.6;
+            let speed = stops_within(end, brake, train.late(brake)) * 3.6;
             self.cab.limit = match self.cab.control {
                 Control::Atc | Control::Ato => {
                     let code = CODES.iter().rev().find(|c| **c <= speed).copied().unwrap_or(CODES[0]);
@@ -982,7 +984,7 @@ impl Signals {
         }
         let limit = if self.cab.special { SPECIAL } else { self.cab.limit };
         // Beside the track only the signals tell of a train ahead.
-        let close = !self.wayside() && v * v / (2. * js::min(1., brake)) + 10. > self.cab.gap && v > 0.;
+        let close = !self.wayside() && v * v / (2. * js::min(1., brake)) + v * train.late_emergency() + 10. > self.cab.gap && v > 0.;
         // At walking pace the driver goes by sight.
         if !self.cab.special && (red || close) {
             self.cab.passed += u32::from(red);

@@ -65,7 +65,7 @@ fn reversing_follows_the_track_within_the_leg_at_no_more_than_25_kmh() {
         s.driver_assist = true;
         s.set_notch(5);
         let mut top: f64 = 0.;
-        for _ in 0..40 {
+        for _ in 0..48 {
             s.step(0.25);
             top = top.max(s.velocity());
         }
@@ -137,10 +137,12 @@ fn backing_up_after_an_overrun_records_the_place_where_it_stopped() {
     s.step(4.);
     assert_eq!(s.phase, Phase::Missed);
     s.set_notch(1);
-    for _ in 0..300 {
-        if s.position <= marker + 1.8 {
+    // At a crawl, for the brake takes its time as well.
+    for _ in 0..1500 {
+        if s.position <= marker + 0.3 {
             break;
         }
+        s.set_notch(i32::from(s.velocity() < 1.5));
         s.step(0.1);
     }
     assert_eq!(s.phase, Phase::Driving);
@@ -242,7 +244,7 @@ fn nothing_can_be_requested_before_the_departure_buzzer_ends() {
     assert_eq!(s.notch, 0);
     assert!(s.select_reverser(Reverser::Forward));
     s.set_notch(2);
-    s.step(1.);
+    s.step(2.);
     assert!(s.speed > 0.);
 }
 
@@ -309,14 +311,14 @@ fn doors_do_not_move_a_train_outside_the_stopping_range() {
     s.step(8.);
     assert!(s.speed > 0. && s.position < marker - 2.);
     s.set_notch(-4);
-    s.step(12.);
+    s.step(16.);
     assert_eq!(s.speed, 0.);
     assert_eq!(s.phase, Phase::Driving);
     assert!(s.results.is_empty());
     s.set_notch(0);
     assert!(s.select_reverser(Reverser::Forward));
     s.set_notch(2);
-    s.step(1.);
+    s.step(2.);
     assert!(s.speed > 0.);
 }
 
@@ -338,6 +340,6 @@ fn a_lower_power_notch_does_not_restart_a_train_the_assistance_has_stopped() {
     assert_eq!(s.position, d);
     s.set_notch(0);
     s.set_notch(2);
-    s.step(1.);
+    s.step(2.);
     assert!(s.position > d);
 }

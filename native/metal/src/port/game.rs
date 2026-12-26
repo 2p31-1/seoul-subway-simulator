@@ -455,10 +455,6 @@ impl Game {
     /// which time of day is set, as in the saved trip.
     pub fn resume_from(&mut self, saved: &Saved, clock: &str, wall: f64) -> Result<(), Unfit> {
         self.sim.resume(saved, clock, &self.preferences, wall)?;
-        // It has rained for a while, as at the start of a trip.
-        if let Some(rails) = &mut self.sim.adhesion {
-            rails.asked = self.sim.accel;
-        }
         self.sim.set_fall(self.preferences.falling());
         (self.sim.signals, self.sim.radio) = (None, None);
         self.sim.set_signals(self.preferences.trains);

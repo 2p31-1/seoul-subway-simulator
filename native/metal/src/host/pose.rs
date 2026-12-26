@@ -444,7 +444,7 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
     if let Some(changeover) = &mut s.changeover {
         changeover.update(position, true);
     }
-    s.update_brakes(0.);
+    s.settle();
     // Those of the way here belong to another place.
     s.signals = None;
     s.set_signals(p.trains);

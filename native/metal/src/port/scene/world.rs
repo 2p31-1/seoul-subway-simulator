@@ -861,6 +861,12 @@ impl RailWorld {
         }
     }
 
+    /// The middle of each platform edge where another train than the player's
+    /// has its doors and the screen doors open, and how far, for the sound.
+    pub fn open_edges(&self) -> Vec<([f64; 3], f64)> {
+        let rows = self.stations.values().flat_map(|stop| &stop.station.rows);
+        rows.filter(|r| r.open > 0.).filter_map(|r| Some((r.edge.middle()?, r.open))).collect()
+    }
     /// The screen doors move with the doors of the trains that stand at them.
     fn open_screens(&mut self, sim: &Simulation, sink: &mut dyn SceneSink) {
         let trains = self.others.traffic.doors();

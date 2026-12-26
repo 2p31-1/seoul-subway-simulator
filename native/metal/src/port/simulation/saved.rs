@@ -1,6 +1,7 @@
 //! src/seoul/saved.ts: a trip that was cut short, to go on with. The web
 //! edition writes the same text.
 use super::{Arrival, Mode, Phase, Reverser, Simulation};
+use crate::drive::effort::Effort;
 use crate::lines::Network;
 use crate::scene::world::view::Mode as View;
 use crate::seoul::changeover::{Notice, Power, Section, Signal};
@@ -89,6 +90,9 @@ struct State {
     /// Metres which locked wheels were dragged.
     #[serde(default, skip_serializing_if = "is_zero")]
     flats: f64,
+    /// Not in trips saved before the equipment took its time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    effort: Option<Effort>,
     stage: f64,
     ato: bool,
     derail_risk: f64,
@@ -195,6 +199,7 @@ impl Saved {
                 elapsed: sim.elapsed,
                 begun: sim.begun,
                 flats: sim.flats,
+                effort: Some(sim.effort.clone()),
                 stage: sim.stage,
                 ato: sim.ato,
                 derail_risk: sim.derail_risk,
@@ -369,6 +374,10 @@ impl Simulation {
         self.results = s.results.clone();
         (self.position, self.reverse_boundary) = (position, moved(s.reverse_boundary));
         (self.speed, self.accel, self.notch) = (s.speed, s.accel, s.notch);
+        match &s.effort {
+            Some(effort) => self.effort = Effort { kind: self.effort.kind, ..effort.clone() },
+            None => self.settle(),
+        }
         self.reverser = match s.reverser {
             -1 => Reverser::Reverse,
             0 => Reverser::Neutral,

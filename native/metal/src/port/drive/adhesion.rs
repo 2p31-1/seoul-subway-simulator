@@ -59,8 +59,6 @@ pub struct Adhesion {
     pub cars: Vec<Wheels>,
     /// mm of rain or cm of snow since it began.
     pub fallen: f64,
-    /// What the wheels are asked for, as opposed to what the train does.
-    pub(crate) asked: f64,
     share: f64,
     linear: bool,
     leaves: bool,
@@ -102,7 +100,7 @@ impl Adhesion {
             })
             .collect();
         open.reverse();
-        let mut out = Self { fall, cars, fallen, asked: 0., share, linear: LINEAR.contains(&&*train.code), leaves, even: 0., seen: f64::NAN, open: open.into() };
+        let mut out = Self { fall, cars, fallen, share, linear: LINEAR.contains(&&*train.code), leaves, even: 0., seen: f64::NAN, open: open.into() };
         out.look(c, position, f64::INFINITY);
         Some(out)
     }
@@ -169,7 +167,6 @@ impl Adhesion {
     }
     /// At rest there is nothing to hold on to.
     pub(crate) fn rest(&mut self) {
-        self.asked = 0.;
         self.even = 0.;
         for w in &mut self.cars {
             (w.creep, w.held, w.releasing) = (0., 0., false);

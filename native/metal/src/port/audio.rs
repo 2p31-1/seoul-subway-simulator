@@ -159,11 +159,9 @@ pub fn acoustic_frame(sim: &Simulation, hearing: &Hearing) -> Frame {
     let nearest = course.nearest(ear);
     let clearance = (ear - nearest.d).abs() - nearest.half;
     let curve = (course.curvature(centre - 5.) + 2. * course.curvature(centre) + course.curvature(centre + 5.)) * 0.25;
-    // Gravity can accelerate a coasting train. Use the actual power command
-    // and brake blend, including ATO and neutral sections.
-    let powered = sim.phase == Phase::Driving
-        && !sim.auto_braking
-        && !sim.changeover.as_ref().is_some_and(|c| c.traction_blocked);
+    // Gravity can accelerate a coasting train. Use what the motors give, which
+    // follows the handle some time later, and the brake blend.
+    let powered = sim.phase == Phase::Driving && !sim.changeover.as_ref().is_some_and(|c| c.traction_blocked);
     let blend = sim.brakes.as_ref();
     // The nearest car with an air compressor, seen from the listener.
     let mut pump_at = f64::INFINITY;
@@ -190,9 +188,9 @@ pub fn acoustic_frame(sim: &Simulation, hearing: &Hearing) -> Frame {
         station: js::max(0., js::min(1., (25. - clearance) / 36.)),
         tunnel: course.tunnel(ear),
         curve,
-        power: if powered { js::max(0., sim.notch as f64 / 5.) } else { 0. },
+        power: if powered { sim.powering() } else { 0. },
         regen: blend.map_or(0., |b| b.regen),
-        air: blend.map_or(0., |b| b.air),
+        air: blend.map_or(0., |b| js::min(1., b.air)),
         cut_out: blend.is_some_and(|b| b.cut_out),
         pump: blend.is_some_and(|b| b.compressor),
         pump_at,
