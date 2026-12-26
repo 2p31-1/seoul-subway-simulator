@@ -12,6 +12,7 @@ use super::smoke_glass::smoke_glass;
 use super::suseo_wall::suseo_bay;
 use super::fire_case::{Coat, fire_case};
 use super::metro_gates::{Body, Trim, metro_gate};
+use super::moving_stairs::{Climb, Side};
 use super::wall_calls::{hydrant, notice, telephone};
 use super::shinbundang::shinbundang;
 use crate::course::{Course, Platform};
@@ -2092,33 +2093,51 @@ impl Room<'_> {
         }
         let (run, rise) = (GOING, RISE);
         let steps = js::min(if self.hall || up { CLIMB } else { 20. }, js::floor(shaft / run));
-        let slope = js::atan(rise / run);
-        let length = js::hypot(&[run, rise]) * steps;
         for i in js::range(0., steps) {
             let h = rise * (i + 1.);
             let t = (i + 0.5) * run;
             b.box_(Mat::LIGHT, along(t), lane(2.08), f + h / 2., 1.14, h, run + 0.002, if i % 2. != 0. { 0x8b8a85 } else { 0x93928c });
             b.box_(Mat::PAINT, along(t - 0.13), lane(2.08), f + h + 0.002, 1.14, 0.012, 0.04, 0x55585a);
             for u in [0.42, 1.08] {
-                b.box_(Mat::RUBBER, along(t), lane(u), f + h / 2., 0.62, h, run + 0.002, 0x24272a);
-                b.box_(Mat::STEEL, along(t - 0.13), lane(u), f + h, 0.6, 0.008, 0.03, 0x777b7e);
+                b.box_(Mat::RUBBER, along(t), lane(u), f + h / 2. - 0.01, 0.62, h - 0.02, run + 0.002, 0x24272a);
             }
         }
-        let rail = |u: f64, color: u32, key: Mat, deep: f64, h: f64| {
-            b.box_r(key, along(steps * run / 2.), lane(u), f + steps * rise / 2. + h, 0.06, deep, length, color, 0., e * slope, 0.)
-        };
-        for u in [0.08, 0.75, 1.42] {
-            rail(u, 0x8b9094, Mat::STEEL, 0.26, 0.2);
-            rail(u, 0x2f7a62, Mat::GLASS, 0.6, 0.62);
-            rail(u, 0x191c1e, Mat::RUBBER, 0.08, 0.95);
-            b.box_(Mat::STEEL, along(-0.4), lane(u), f + 0.45, 0.1, 0.9, 0.7, 0x9a9ea1);
-            b.box_(Mat::RUBBER, along(-0.45), lane(u), f + 0.94, 0.11, 0.09, 0.86, 0x1b1e20);
-            b.box_(Mat::STEEL, along(-1.1), lane(u), f + 0.5, 0.13, 1., 0.13, 0xc3c7c9);
-            b.box_(Mat::LIGHT, along(-1.17), lane(u), f + 0.86, 0.08, 0.08, 0.02, if u < 1. { 0x3fae66 } else { 0xc64336 });
+        // Escalators between green panes (24887, 41320, 581, 29521).
+        let climb = Climb { b, d: start, way: e, f, steps, run, rise, drift: 0., crest: false };
+        for u in [0.415, 1.085] {
+            climb.treads(lane(u), 0.54);
+            climb.plate(lane(u), 0.55);
         }
-        rail(2.68, 0x9da2a5, Mat::STEEL, 0.05, 0.95);
-        rail(2.68, 0x9da2a5, Mat::STEEL, 0.04, 0.5);
-        b.box_(Mat::STEEL, along(-0.42), lane(0.75), f + 0.008, 1.3, 0.016, 0.8, 0x7a7e80);
+        for u in [0.08, 0.75, 1.42] {
+            climb.side(lane(u), Side::Tint(0x2f7a62));
+        }
+        climb.post(lane(0.08), true);
+        climb.post(lane(1.42), false);
+        // Two round rails on posts over the side of the stairs. They end level
+        // before the first step.
+        {
+            const PIPE: u32 = 0xb4b8ba;
+            let line = |t: f64| f + rise * js::max(0., t) / run;
+            let bay = (steps * run - 0.3) / js::max(1., js::round((steps * run - 0.3) / 1.5));
+            let mut ends: Vec<f64> = vec![-0.3];
+            ends.extend(js::upto(0.3, steps * run + 0.01, bay));
+            for (i, &t) in ends.iter().enumerate() {
+                b.rod(Mat::STEEL, b.coord(along(t), lane(2.7), line(t) + if t > 0. { 0.1 } else { 0. }), b.coord(along(t), lane(2.7), line(t) + 0.93), 0.02, PIPE, 0.);
+                if i > 0 {
+                    // From level to sloping at the first step.
+                    let from = ends[i - 1];
+                    let mut parts = vec![from, t];
+                    if from < 0. {
+                        parts.insert(1, 0.);
+                    }
+                    for p in parts.windows(2) {
+                        for h in [0.5, 0.93] {
+                            b.rod(Mat::STEEL, b.coord(along(p[0]), lane(2.7), line(p[0]) + h), b.coord(along(p[1]), lane(2.7), line(p[1]) + h), 0.022, PIPE, 0.);
+                        }
+                    }
+                }
+            }
+        }
         b.sweep(
             self.studs(),
             js::min(along(-1.75), along(-1.45)),
@@ -2141,22 +2160,27 @@ impl Room<'_> {
             if shaft - foot > 0.05 {
                 b.quad(skin, p(foot, 0.), p(shaft, 0.), p(shaft, top - f), p(foot, top - f), cladding, pitch);
             }
-            b.quad(Mat::BASE, p(0., 0.), p(shaft, 0.), p(shaft, fit.skirt), p(0., fit.skirt), black, 1.);
+            // The skirting lies over the cladding and ends with it at the first step.
+            let low = |t: f64, h: f64| b.coord(along(t), lane(u + if u < 0. { -0.005 } else { 0.005 }), f + h);
+            let t = js::max(0., (fit.skirt - 0.12) * run / rise);
+            b.quad(Mat::BASE, low(0., 0.), low(t, 0.), low(t, fit.skirt), low(0., js::min(0.12, fit.skirt)), black, 1.);
+            b.quad(Mat::BASE, low(t, 0.), low(shaft, 0.), low(shaft, fit.skirt), low(t, fit.skirt), black, 1.);
             for t in js::upto(1.2, foot, 1.2) {
-                b.box_(Mat::PAINT, along(t), lane(u), f + rise * t / run / 2., 0.008, rise * t / run, 0.012, joint);
+                let h = rise * t / run + 0.12;
+                b.box_(Mat::PAINT, along(t), lane(u), f + h / 2., 0.008, h, 0.012, joint);
             }
         }
         // Panelled back of the shaft with the doors of a store room and a grille.
-        self.clad(along(shaft), lane(1.37), (f + top) / 2., [2.7, top - f, 0.06], core, 1.62);
+        self.clad(along(shaft), lane(1.37), (f + top) / 2., [2.77, top - f, 0.06], core, 1.62);
         let back = along(shaft) + e * 0.034;
         for u in [0.5, 2.24] {
             b.box_(Mat::PAINT, back, lane(u), (f + top) / 2., 0.012, top - f, 0.008, joint);
         }
         let [_, course] = fit.panel;
         for h in js::upto(course, top - f, course) {
-            b.box_(Mat::PAINT, back, lane(1.37), f + h, 2.7, 0.012, 0.008, joint);
+            b.box_(Mat::PAINT, back, lane(1.37), f + h, 2.77, 0.012, 0.008, joint);
         }
-        b.box_(Mat::BASE, back, lane(1.37), f + fit.skirt / 2., 2.7, fit.skirt, 0.02, black);
+        b.box_(Mat::BASE, back, lane(1.37), f + fit.skirt / 2., 2.77, fit.skirt, 0.02, black);
         b.box_(Mat::STEEL, back, lane(1.37), f + 1.07, 1.7, 2.14, 0.02, 0x9a9fa2);
         for o in [-1., 1.] {
             b.box_(Mat::PAINT, back + e * 0.012, lane(1.37 + o * 0.4), f + 1.05, 0.77, 2.04, 0.02, 0xc3c5c4);
