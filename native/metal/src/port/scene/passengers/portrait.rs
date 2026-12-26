@@ -213,14 +213,32 @@ impl Around {
     /// further than `reach` left out.
     fn open(&self, p: V3, n: V3, reach: f64) -> f64 {
         const RAYS: usize = 48;
-        let near = self.near(p, reach);
+        // Each with a ball around it. Nothing behind the surface or out of reach
+        // can be hit, and of the rest most rays miss even the ball. The slack
+        // is far more than what rounding could do.
+        const SLACK: f64 = 1e-7;
+        let near: Vec<_> = self
+            .near(p, reach)
+            .into_iter()
+            .filter_map(|t| {
+                let from = t.map(|v| sub(v, p));
+                let middle = scale(add(add(from[0], from[1]), from[2]), 1. / 3.);
+                let ball = from.iter().map(|v| rig::length(sub(*v, middle))).fold(0., f64::max) + SLACK;
+                let ahead = from.iter().any(|v| dot(*v, n) > -SLACK);
+                (ahead && rig::length(middle) - ball < reach).then_some((t, middle, ball * ball))
+            })
+            .collect();
         let side = unit(cross(n, if n[1].abs() < 0.9 { [0., 1., 0.] } else { [1., 0., 0.] }));
         let up = cross(n, side);
         let free = (0..RAYS).map(|i| {
             // Even over the cosine, turned by the golden angle.
             let (r, a) = (((i as f64 + 0.5) / RAYS as f64).sqrt(), i as f64 * PI * (3. - 5f64.sqrt()));
             let ray = add(scale(n, (1. - r * r).sqrt()), add(scale(side, r * cos(a)), scale(up, r * sin(a))));
-            let hit = near.iter().filter_map(|t| meet(p, ray, t)).fold(reach, f64::min);
+            let beside = |middle: V3| {
+                let along = dot(middle, ray);
+                dot(middle, middle) - along * along
+            };
+            let hit = near.iter().filter(|(_, middle, ball)| beside(*middle) <= *ball).filter_map(|(t, ..)| meet(p, ray, t)).fold(reach, f64::min);
             (hit / reach).powi(2)
         });
         free.sum::<f64>() / RAYS as f64
