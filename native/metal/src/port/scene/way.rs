@@ -11,7 +11,7 @@ use super::buffer_stop_model::end_of_track;
 use super::catenary::{aerial, han_support, overhead, support, supports_on};
 use super::gayang::{gayang_gap, gayang_siding};
 use super::geometry::*;
-use super::guideway::{crossed_guide, guideway_deck, linear_motor, maglev_guide, plinth, power_rail, crossed_guide, tyre_guide};
+use super::guideway::{crossed_guide, guideway_deck, linear_motor, maglev_guide, plinth, power_rail, tyre_guide};
 use super::guil::{guil_limits, guil_track};
 use super::guro_junction::{guro_bounds, guro_junction, guro_viaducts};
 use super::guro_yard::{guro_layout, guro_limits, guro_yard};
