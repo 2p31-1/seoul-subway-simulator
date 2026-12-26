@@ -29,6 +29,8 @@ use crate::seoul::turnouts::turnouts_between;
 use std::sync::{Arc, Mutex, RwLock};
 
 #[cfg(test)]
+mod clear;
+#[cfg(test)]
 mod measure;
 mod more;
 mod sight;

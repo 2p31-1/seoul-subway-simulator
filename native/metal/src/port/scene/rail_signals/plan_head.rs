@@ -111,11 +111,11 @@ pub fn back_road(c: &Course, d: f64) -> [f64; 2] {
     })
 }
 /// The road of the trains the other way where the models of the fork south of Guro and of
-/// Guil draw it on the shared map at another level than this one. The roads beside a post
-/// there are those at its own height.
-fn split_road(c: &Course, d: f64) -> Option<[f64; 2]> {
+/// Guil draw the roads of the shared map. The roads beside a post there are those that they
+/// draw at its own height, not all of `post_beside`.
+fn modelled_back_road(c: &Course, d: f64) -> Option<[f64; 2]> {
     let road = c.line.shared.then(|| back_road(c, d))?;
-    (road[1].abs() > 0.3 && !drawn_roads(c, d, road[1]).is_empty()).then_some(road)
+    (!drawn_roads(c, d, road[1]).is_empty()).then_some(road)
 }
 /// A place left of a road, or else right of it, clear of all at its height.
 fn beside(c: &Course, d: f64, [x, y]: [f64; 2], reverse: bool, room: f64) -> Option<f64> {
@@ -125,7 +125,7 @@ fn beside(c: &Course, d: f64, [x, y]: [f64; 2], reverse: bool, room: f64) -> Opt
     at(dir).or_else(|| at(-dir))
 }
 pub fn place(c: &Course, h: &Signal, adjacent: bool) -> Option<Place> {
-    let back = || split_road(c, h.d).filter(|_| h.reverse);
+    let back = || modelled_back_road(c, h.d).filter(|_| h.reverse);
     let laid = if adjacent { second_road(c, h.d, h.reverse) } else { laid_road(c, h.d, h.reverse, false).or_else(back) };
     if let Some(road) = laid
         && let Some(slim) = beside(c, h.d, road, h.reverse, SLIM)
@@ -133,7 +133,9 @@ pub fn place(c: &Course, h: &Signal, adjacent: bool) -> Option<Place> {
         let wide = |room: f64| beside(c, h.d, road, h.reverse, room).filter(|x| (x - slim).abs() < 0.3);
         let disc = (!adjacent && matches!(h.role, SignalRole::Home | SignalRole::Departure)).then(|| wide(DISC)).flatten();
         let tall = disc.or_else(|| wide(WIDE));
-        return Some(Place { x: tall.unwrap_or(slim), tall: tall.is_some(), up: Some(road[1]) });
+        // A road back that is level with this one leaves the height to `site`, as before.
+        let own_height = adjacent || !c.line.shared || road[1].abs() > 0.3;
+        return Some(Place { x: tall.unwrap_or(slim), tall: tall.is_some(), up: own_height.then_some(road[1]) });
     }
     let drawn = drawn_beside(c, h.d);
     let at = |room: f64| post_beside(c, h.d, h.reverse, room, COACH, adjacent, &drawn);

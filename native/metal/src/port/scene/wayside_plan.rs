@@ -359,17 +359,32 @@ fn masts_of(c: &Course, d: f64) -> (&Course, f64, f64) {
 /// On the shared map the masts are those of the course that lays the track, so that
 /// the trains of every line and of both directions have their signals at one place. Where
 /// the two roads have levels of their own a train back lays its road itself, with masts
-/// counted from its own start. There the posts keep off both rows.
+/// counted from its own start. There the posts keep off both rows. They also keep off those
+/// of a train back that lays its road in that section, which the course of the masts does
+/// not know.
 fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f64 {
     let (line, there, way) = if c.line.shared { masts_of(c, d) } else { (c, d, 1.) };
     // One section of the scenery to either side.
     let apart = c.line.shared && !common(line, there - 60., there + 60.);
+    // The course of the train back, and whether it counts from the other end than `c`.
+    let back = match &c.track.lane {
+        Some(_) => Some((c, false)),
+        None => c.track.facing.as_ref().map(|f| (&*f.0, true)),
+    };
+    let in_own_row = |at: f64| {
+        let Some((back, turned)) = back.filter(|_| c.line.shared) else { return false };
+        let u = if turned { c.length - at } else { at };
+        // The section of the scenery that the post stands in.
+        let a = js::floor(u / 60.) * 60.;
+        !common(back, a, a + 60.) && !back.tunnel(u) && in_row(back, u)
+    };
     for offset in [0., 1.4, -1.4, 2.8, -2.8, 4.2, -4.2] {
         let at = d + way * offset;
         let mounted = there + offset;
         let tunnel = line.tunnel(mounted);
         let grid = mounted / 24.;
-        if if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { in_row(line, mounted) || apart && in_row(line, line.length - mounted) } {
+        let listed = if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { in_row(line, mounted) || apart && in_row(line, line.length - mounted) };
+        if listed || in_own_row(at) {
             continue;
         }
         let key = js::round(at) as i64;
