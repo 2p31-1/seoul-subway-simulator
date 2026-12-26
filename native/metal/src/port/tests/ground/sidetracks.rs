@@ -243,17 +243,23 @@ fn every_siding_wire_ends_on_a_mast() {
     let mut failed = vec![];
     for key in lines(&all) {
         let (c, land) = land(&key, 1.);
-        let mut cells = HashSet::new();
+        let mut cells = HashMap::new();
         for d in (0..).map(|i| f64::from(i) * 20.).take_while(|d| *d < c.length + 20.) {
             if c.tunnel(d) && c.tunnel(d + 335.) && c.tunnel(d - 335.) {
                 continue;
             }
             let p = c.frame(d);
             let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
-            cells.extend((i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))));
+            for cell in (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))) {
+                let off = |d: f64| (c.frame(d).x - 125. - 250. * f64::from(cell.0)).hypot(c.frame(d).z - 125. - 250. * f64::from(cell.1));
+                let near = cells.entry(cell).or_insert(d);
+                if off(d) < off(*near) {
+                    *near = d;
+                }
+            }
         }
         // 칸의 경계에서 이어지는 전선도 보이도록 한 칸 밖까지 짓는다.
-        let around: HashSet<_> = cells.iter().flat_map(|&(i, j)| (i - 1..=i + 1).flat_map(move |a| (j - 1..=j + 1).map(move |b| (a, b)))).collect();
+        let around: HashSet<_> = cells.keys().flat_map(|&(i, j)| (i - 1..=i + 1).flat_map(move |a| (j - 1..=j + 1).map(move |b| (a, b)))).collect();
         let (mut ends, mut arms) = (vec![], HashMap::<[i64; 2], Vec<[f64; 2]>>::new());
         let bin = |x: f64, z: f64| [x, z].map(|v| v.floor() as i64);
         for cell in around {
@@ -280,10 +286,28 @@ fn every_siding_wire_ends_on_a_mast() {
             (i - 1..=i + 1).flat_map(move |a| (j - 1..=j + 1).map(move |b| [a, b]))
         };
         let (mut held, mut taken, mut loose) = (0, 0, vec![]);
+        // 측선과 본선을 잇는 선로가 측선에 닿는 끝과, 거기 전선이 있는지.
+        let mut links = vec![];
+        for (cell, d) in &cells {
+            for join in land.joins(&c, *cell, *d) {
+                for (at, meets) in [join.points[0], join.points[join.points.len() - 1]].into_iter().zip(join.meets) {
+                    if meets {
+                        let p = c.place(at[0], at[1] * c.layout_sign(at[0]), 0.);
+                        links.push(([p.x, p.z], join.wired));
+                    }
+                }
+            }
+        }
+        for ([x, z], _) in links.iter().filter(|l| l.1) {
+            if !near(*x, *z).filter_map(|k| wires.get(&k)).flatten().any(|k| (ends[*k].0[0] - x).hypot(ends[*k].0[1] - z) < 0.6) {
+                loose.push([*x, *z].map(f64::round));
+            }
+        }
+        let bare = links.iter().filter(|l| !l.1).count();
         for (n, &([x, z], y, (i, j))) in ends.iter().enumerate() {
             // 비탈에서는 위로 띄운 만큼 끝이 앞뒤로 어긋난다.
             let close = |p: [f64; 2]| (p[0] - x).hypot(p[1] - z) < 0.45;
-            if !cells.contains(&(i, j)) || near(x, z).filter_map(|k| wires.get(&k)).flatten().any(|k| *k != n && close(ends[*k].0) && (ends[*k].1 - y).abs() < 0.2) {
+            if !cells.contains_key(&(i, j)) || near(x, z).filter_map(|k| wires.get(&k)).flatten().any(|k| *k != n && close(ends[*k].0) && (ends[*k].1 - y).abs() < 0.2) {
                 continue;
             }
             let arm = near(x, z).filter_map(|k| arms.get(&k)).flatten().any(|p| close(*p));
@@ -294,13 +318,13 @@ fn every_siding_wire_ends_on_a_mast() {
             };
             if arm {
                 held += 1;
-            } else if under_portals(x, z) || rows.copied().any(own) {
+            } else if under_portals(x, z) || rows.copied().any(own) && !links.iter().any(|(p, wired)| !wired && close(*p)) {
                 taken += 1;
             } else {
                 loose.push([x, z].map(f64::round));
             }
         }
-        println!("{key}: 측선 전선의 끝 {}개, 전주에 묶인 끝 {held}, 본선에 넘기는 끝 {taken}, 공중에서 끝나는 끝 {} {:?}", ends.len(), loose.len(), &loose[..loose.len().min(12)]);
+        println!("{key}: 측선 전선의 끝 {}개, 전주에 묶인 끝 {held}, 본선에 넘기는 끝 {taken}, 잇는 선로의 끝 {}개(전선 없음 {bare}), 공중에서 끝나는 끝 {} {:?}", ends.len(), links.len(), loose.len(), &loose[..loose.len().min(12)]);
         if !loose.is_empty() {
             failed.push(format!("{key} {}", loose.len()));
         }
