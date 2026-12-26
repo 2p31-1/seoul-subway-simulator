@@ -6,6 +6,7 @@
 //! left to right as one stands before it.
 use super::drinks_case::{drinks, spirals};
 use crate::geom::Color;
+use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF, WHITE, tint};
 use crate::scene::nine_signs::SignKey;
