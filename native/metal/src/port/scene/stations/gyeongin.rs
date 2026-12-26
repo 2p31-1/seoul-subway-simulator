@@ -49,7 +49,7 @@ use crate::scene::props::placing::platform::stalls::stall_bay;
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::track_boards::{hang_track_boards, has_boards};
-use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
+use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports_on, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::gaehwa;
 use crate::scene::geometry::*;
@@ -2648,7 +2648,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         catenary_beside(b, st, left, right, false, false, None, &beside);
         return;
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let (gap, siding) = (gap_at(c, d), siding_at(c, d));
         let roads = [0., gap, siding, gap - siding];
         let left = js::min(lo, js::min_of(roads.iter().map(|x| x - 2.61)));

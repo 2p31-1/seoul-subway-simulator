@@ -3485,7 +3485,8 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                 running_rail(b, a, z, q, &axis, true, true);
             }
             interval(a, z, 0.625, &mut |d, _| line_one_sleeper(b, d, axis(d), 0., 0.751), 0.);
-            aerial(b, a, z, &axis);
+            // 받침이 묶음의 밖에 있을 수 있어 끝에서 자르지 않은 자리를 준다.
+            aerial(b, a, z, &|d| open_roads(c, d).map_or(f64::NAN, |r| r[i][0]));
         }
     };
     // Beside the shuttle south of Guro the roads of Line 1 lie at levels of their own.
@@ -3519,7 +3520,8 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                     line_one_sleeper(b, d, calling(d), 0., 0.751);
                 }
             }, 0.);
-            aerial(b, a, z, &calling);
+            let wire = |d: f64| calling_road(c, d).or_else(|| open_roads(c, d).map(|r| r[3][0])).unwrap_or(f64::NAN);
+            aerial(b, a, z, &wire);
         }
         if level_mains(c, (a + z) / 2.) || on_loops(c, (a + z) / 2.) {
             return;

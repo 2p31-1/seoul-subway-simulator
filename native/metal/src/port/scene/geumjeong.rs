@@ -2,7 +2,7 @@
 use crate::scene::open_concrete;
 use crate::scene::props::placing::platform as fittings;
 use super::track_boards::hang_track_boards;
-use super::catenary::{FLIGHT_ROOM, support, support_beside, supports};
+use super::catenary::{FLIGHT_ROOM, support, support_beside, supports_on};
 use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
 use super::open_station::{Apron, Bench};
 use super::signs::Signs;
@@ -1330,7 +1330,7 @@ pub fn geumjeong_station(
             t * c.dir < 0.,
         );
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let u = (d - st.d) * c.dir;
         if (u + 61.).abs() > 5. && (u - 70.).abs() > 13. {
             let (left, right) = (-reach - 2.38, gap + reach + 2.38);

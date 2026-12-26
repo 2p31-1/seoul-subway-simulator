@@ -3,7 +3,7 @@
 use super::super::mast_kr::{FIGURES, Mast, figures, lettering, mesh};
 use super::*;
 use crate::model::Range;
-use crate::scene::catenary::{ORIGIN, span};
+use crate::scene::catenary::{ORIGIN, between_masts, span};
 use crate::scene::rail_signals::places::korail;
 
 /// How far off the foot and the plate still show.
@@ -35,7 +35,8 @@ pub(crate) fn mast_fittings(b: &Batch, d: f64, x: f64, kind: Mast, track: f64) -
     let row = if b.course.dir > 0. { d } else { b.course.length - d };
     let build = |b: &Batch, lod: Lod| {
         mesh(kind, lod).put(b, p, yaw);
-        if lod != Lod::Near {
+        // 급한 곡선에 더 세운 전주는 앞뒤의 번호 사이에 있어 번호를 비운다.
+        if lod != Lod::Near || between_masts(&b.course, d) {
             return;
         }
         let Some(n) = number(span(&b.course), row) else { return };

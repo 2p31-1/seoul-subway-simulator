@@ -9,7 +9,7 @@ use crate::lines::{mix, smoothstep};
 use crate::seoul::map::l1::{reference, seen, six};
 use crate::material::{mat, Mat};
 use crate::scene::ballast::ballast;
-use crate::scene::catenary::{supports, suspension};
+use crate::scene::catenary::{supports_on, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
 use crate::scene::props::placing::platform::{Column, Columns, machine_row_along};
@@ -331,7 +331,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
             }
         }
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let t = (d - st.d) * c.dir;
         let axes = section(d);
         let covered = t >= -141. && t < 75.;
