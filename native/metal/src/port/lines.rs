@@ -110,6 +110,23 @@ pub fn home(line: &Arc<Line>) -> Journey {
         train: None,
     }
 }
+impl Journey {
+    /// A train on Line 2 that goes on after a lap of the circle.
+    pub fn goes_round(&self) -> bool {
+        let circle = matches!(&self.line.stops[..], [a, .., z] if self.line.code == "K2" && a.code == z.code);
+        circle && dest_index(self) == terminal(&self.line, self.dir) && self.service.as_ref().is_none_or(|s| s.next.is_some())
+    }
+    /// Count the service time from another moment than the train's own start.
+    pub fn set_start(&mut self, start: f64) {
+        if let Some(service) = self.service.as_ref().filter(|s| s.start != start) {
+            self.service = Some(Arc::new(Service { start, ..(**service).clone() }));
+        }
+    }
+    /// What the train says about where it goes: "순환" for one that has no end.
+    pub fn bound(&self) -> &str {
+        if self.goes_round() { "순환" } else { dest_name(self) }
+    }
+}
 pub fn dest_index(plan: &Journey) -> usize {
     plan.train.as_ref().map_or_else(|| terminal(&plan.line, plan.dir), |t| t.destination_index)
 }

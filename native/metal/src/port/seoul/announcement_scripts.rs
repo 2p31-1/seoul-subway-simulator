@@ -138,29 +138,10 @@ impl<'a> Script<'a> {
     fn down(&self) -> bool {
         self.sim.course.dir == 1.
     }
-    /// The last stop of the train.
+    /// The last stop of the train. Around Line 2 the end of a lap is none.
     fn terminal(&self) -> bool {
-        self.sim.target == self.sim.last && (self.key != "K2" || self.leaves_the_circle())
+        self.sim.target == self.sim.last && (!self.sim.plan.goes_round())
     }
-    /// Line 2 goes on around the circle, and its timetable cuts every lap at
-    /// Seongsu. A train really ends there if none sets out between its arrival
-    /// and the next one. Other ends are real.
-    fn leaves_the_circle(&self) -> bool {
-        let Some(train) = &self.sim.plan.train else { return false };
-        if self.target().name != "성수" {
-            return true;
-        }
-        let Some(runs) = self.sim.service().and_then(|s| s.runs.as_ref()) else { return false };
-        let dir = train.dir;
-        let circle = || runs.iter().filter(move |r| r.key == "K2" && r.dir == dir);
-        let Some(end) = circle().find(|r| r.number == train.number).and_then(|r| r.calls.last()) else { return false };
-        let next = circle()
-            .filter_map(|r| r.calls.last())
-            .filter(|c| c.station == end.station && c.arr > end.arr)
-            .fold(end.arr + 900., |next, c| next.min(c.arr));
-        !circle().filter_map(|r| r.calls.first()).any(|c| c.station == end.station && (end.arr..next).contains(&c.dep))
-    }
-
     /// Only name the other service before the fork, never after the merge.
     fn connection(&self) -> Option<(&'static str, &'static str)> {
         let (key, name) = (self.key, self.target().name.as_str());

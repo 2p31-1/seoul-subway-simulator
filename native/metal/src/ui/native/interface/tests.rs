@@ -211,6 +211,7 @@ fn a_train_is_booked() {
             corridor: "K3".into(),
             way: 1,
             calls: vec![call(0, 0., t), call(1, t + 100., t + 130.), call(2, t + 260., 0.)],
+            round: false,
         }
     };
     let day = Day { runs: Arc::new((0..30).map(run).collect()), departures: (0..30).map(|i| (i, 1)).collect() };
@@ -779,7 +780,7 @@ fn rows_which_come_under_the_mouse_are_marked() {
         let call = |stop, arrive, depart| Call { stop, arrive, depart, other: None };
         let run = |n: u32| {
             let t = 25200. + shift + 600. * f64::from(n);
-            Run { number: n.to_string(), kind: "일반".into(), corridor: "K3".into(), way: 1, calls: vec![call(0, 0., t), call(1, t + 100., t + 130.), call(2, t + 260., 0.)] }
+            Run { number: n.to_string(), kind: "일반".into(), corridor: "K3".into(), way: 1, calls: vec![call(0, 0., t), call(1, t + 100., t + 130.), call(2, t + 260., 0.)], round: false }
         };
         Some(Arc::new(Day { runs: Arc::new((0..30).map(run).collect()), departures: (0..30).map(|i| (i, 1)).collect() }))
     };

@@ -34,7 +34,7 @@ fn ride(s: &mut Simulation, seen: &mut Seen, wrong: &mut Vec<String>, name: &str
     while s.elapsed < 7200. && s.phase != Phase::End {
         s.step(STEP);
         let signals = s.signals.as_ref();
-        traffic.update(&c, s.position, s.elapsed, None, signals);
+        traffic.update(&c, s.plan.service.as_deref(), s.position, s.elapsed, None, signals);
         let same = traffic.same.iter().map(|(_, t)| (t, "같은 방향"));
         for (t, who) in [(&traffic.other, "반대 방향"), (&traffic.passing, "앞지르는 열차")].into_iter().chain(same) {
             if let Some(p) = t.edge {

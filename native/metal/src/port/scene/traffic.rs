@@ -326,7 +326,8 @@ impl Traffic {
     /// `d` is the player's position, `elapsed` the time since boarding and
     /// `clock` the environment time of a free run in epoch seconds.
     /// `signals` has the trains on the player's own road.
-    pub fn update(&mut self, c: &Course, d: f64, elapsed: f64, clock: Option<f64>, signals: Option<&Signals>) {
+    /// `service` is that of the trip, which changes on every lap of Line 2.
+    pub fn update(&mut self, c: &Course, service: Option<&Service>, d: f64, elapsed: f64, clock: Option<f64>, signals: Option<&Signals>) {
         let mut dt = (elapsed - self.previous).max(0.);
         self.previous = elapsed;
         while dt > 0.0001 {
@@ -353,7 +354,7 @@ impl Traffic {
         let mut run = near.map(|t| (t.at, t.v, t.dwell, STAY - t.dwell));
         let (mut inner, mut swapped) = (false, false);
         let guil = guil_limits(c);
-        if let Some(service) = c.track.service.as_deref() {
+        if let Some(service) = service {
             match signals {
                 Some(signals) => {
                     self.passing = Shown::default();

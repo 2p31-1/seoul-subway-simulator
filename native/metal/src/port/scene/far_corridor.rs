@@ -367,7 +367,10 @@ impl FarCorridor {
         let range = if view.low { 2100. } else { 2880. };
         let [start, end] = self.line();
         let pieces = js::upto(a - range, a, 60.).chain(js::upto(b, b + range, 60.));
+        // A circle goes on from its other end.
+        let round = self.course.closed_circuit().then_some(self.course.length);
         pieces
+            .map(|d| round.filter(|l| !(0. ..*l).contains(&d)).map_or(d, |l| d.rem_euclid(l)))
             .filter(|d| !(d + 60. <= start || *d >= end))
             .map(|d| {
                 let touched = self.rivers.iter().enumerate().filter(|(_, r)| d < r.b && d + 60. > r.a);
@@ -381,7 +384,7 @@ impl FarCorridor {
         [first.d - first.half, last.d + last.half]
     }
     fn support(&self, r: &Crossing, view: &CorridorView) -> Support {
-        if view.distance.is_none_or(|d| r.a < d + 2160. && r.b > d - 2160.) {
+        if view.distance.is_none_or(|d| self.course.within([r.a, r.b], d, 2160.)) {
             Support::Near
         } else if r.dedicated && view.bridge_models {
             Support::Separate

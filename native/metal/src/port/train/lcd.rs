@@ -1412,7 +1412,7 @@ pub fn passenger(p: &Pen, view: &View) {
     // Interchange IDs are resolved by the network builder (e.g. distinguish
     // the two unrelated stations named 신촌).
     let links = links(stop);
-    let round = code == "K2" && stops.len() > 1 && stops[0].name == stops[stops.len() - 1].name;
+    let round = code == "K2" && stops.len() > 1 && stops[0].name == stops[stops.len() - 1].name && destination == "순환";
     let inner = round && [1., -42.].contains(&(number(&stops[1].code) - number(&stops[0].code)));
     let dest = if round {
         if en {

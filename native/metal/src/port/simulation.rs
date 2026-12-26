@@ -15,6 +15,7 @@ use crate::seoul::brake_blend::BrakeBlend;
 use crate::seoul::changeover::{ChangeoverState, Notice, Signal, changeover_sections};
 use crate::seoul::drive_state::{DriveState, TerminalSignal, derail_limit_at};
 use crate::seoul::dynamics;
+use crate::seoul::service::book;
 use crate::seoul::terminal::terminal_system;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -257,24 +258,30 @@ const EMERGENCY: f64 = 1.31;
 /// speeds, for it follows a falling speed with a delay.
 const EARLY: f64 = 0.6;
 
+/// The stops of a trip as positions in `Course::stations`, and the last one.
+fn calls(course: &Course, plan: &Journey) -> Result<(Vec<usize>, usize), AtTerminal> {
+    let stations = &course.stations;
+    let start = course.travel_index(plan.start);
+    let end = course.travel_index(dest_index(plan));
+    let last = if end > start && end < stations.len() { end } else { stations.len() - 1 };
+    if start >= last {
+        return Err(AtTerminal);
+    }
+    let stops = match (&plan.train, &plan.stop_indices) {
+        (Some(train), _) => &train.stop_indices[..],
+        (None, Some(stops)) => stops,
+        _ => &[],
+    };
+    let calls = (start..=last).filter(|&i| i == start || i == last || stops.is_empty() || stops.contains(&stations[i].i));
+    Ok((calls.collect(), last))
+}
+
 impl Simulation {
     pub fn new(course: Arc<Course>, plan: Arc<Journey>, mode: Mode) -> Result<Self, AtTerminal> {
         let stations = &course.stations;
         let train = plan.train.as_ref();
-        let start = course.travel_index(plan.start);
-        let end = course.travel_index(dest_index(&plan));
-        let last = if end > start && end < stations.len() { end } else { stations.len() - 1 };
-        if start >= last {
-            return Err(AtTerminal);
-        }
-        let stops = match (train, &plan.stop_indices) {
-            (Some(train), _) => &train.stop_indices[..],
-            (None, Some(stops)) => stops,
-            _ => &[],
-        };
-        let calls: Vec<usize> = (start..=last)
-            .filter(|&i| i == start || i == last || stops.is_empty() || stops.contains(&stations[i].i))
-            .collect();
+        let (calls, last) = calls(&course, &plan)?;
+        let start = calls[0];
         let position = stations[start].d;
         let seoul = plan.line.code.starts_with('K');
         let ends_there = last == stations.len() - 1;
@@ -485,6 +492,64 @@ impl Simulation {
     }
     pub fn destination(&self) -> &str {
         &self.course.stations[self.last].stop.name
+    }
+    /// On Line 2 the end of a lap is a stop like the others.
+    pub fn goes_round(&self) -> bool {
+        self.last == self.course.stations.len() - 1 && self.plan.goes_round()
+    }
+    /// At the end of a lap of Line 2 begin the next one. The course starts and
+    /// ends on the same ground, so the train only counts its metres and stations
+    /// anew. The clock runs on. docs/line-2-circle.md
+    fn go_round(&mut self) {
+        let course = self.course.clone();
+        let mut plan = (*self.plan).clone();
+        if let Some((next, start)) = self.plan.service.as_ref().and_then(|s| Some((s.next.clone()?, s.start))) {
+            let station = next.run.calls[next.at].station as usize;
+            book(&mut plan, &course.track, &next, station);
+            plan.set_start(start);
+        } else {
+            // Without a timetable the usual times count from here.
+            self.begun = self.elapsed;
+        }
+        self.plan = plan.into();
+        self.position -= course.length;
+        self.reverse_boundary -= course.length;
+        (self.calls, self.last) = calls(&course, &self.plan).expect("a lap has stations");
+        self.current = self.calls[0];
+        self.target = self.next_stop();
+        if let Some(old) = self.signals.take() {
+            self.set_signals(true);
+            if let Some(new) = &mut self.signals {
+                (new.cab.passed, new.cab.stops) = (old.cab.passed, old.cab.stops);
+            }
+        }
+        if let Some(radio) = &mut self.radio {
+            radio.go_round(course.length);
+        }
+        self.call_by_number();
+    }
+    /// Whether the train gets another number at this station.
+    pub(crate) fn renames(&self, at: usize) -> bool {
+        self.plan.service.as_ref().and_then(|s| s.renamed.as_ref()).is_some_and(|r| r.0 == self.course.stations[at].i)
+    }
+    fn call_by_number(&mut self) {
+        if let (Some(radio), Some(train)) = (&mut self.radio, &self.plan.train) {
+            radio.rename(&train.number);
+        }
+    }
+    /// Where one run of the timetable ends and the train takes over another it
+    /// gets the number of that.
+    fn change_number(&mut self) {
+        let Some((_, number)) = self.plan.service.as_ref().and_then(|s| s.renamed.clone()).filter(|_| self.renames(self.current)) else { return };
+        self.give_number(number);
+    }
+    fn give_number(&mut self, number: String) {
+        let mut plan = (*self.plan).clone();
+        if let Some(train) = &mut plan.train {
+            train.number = number;
+        }
+        self.plan = plan.into();
+        self.call_by_number();
     }
     pub fn progress(&self) -> f64 {
         let from = self.current_platform().d;
@@ -910,6 +975,10 @@ impl Simulation {
         self.reverse_boundary = self.position;
         self.auto_braking = false;
         self.over_limit = false;
+        self.change_number();
+        if self.current == self.last && self.goes_round() {
+            self.go_round();
+        }
         self.set_stage(Phase::Stopped);
         self.emit(EventName::Arrival);
     }

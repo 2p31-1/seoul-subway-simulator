@@ -6,14 +6,18 @@ use seoul_port::seoul::environment::Preferences;
 use seoul_port::seoul::service::{available, departures};
 use seoul_port::session::{By, Pick, Railway};
 use seoul_port::simulation::saved::{Look, Saved};
-use seoul_port::simulation::{Mode, Phase};
+use seoul_port::simulation::{Mode, Phase, Simulation};
 use std::sync::LazyLock;
 
 static RAILWAY: LazyLock<Railway> = LazyLock::new(|| {
     seoul_port::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets").to_string());
     Railway::open().unwrap()
 });
-const LOOK: Look = Look { view: View::Passenger, car: 2, sitting: false, at: None };
+/// 셋째 칸, 짧은 열차면 마지막 칸에 선 승객.
+fn look(s: &Simulation) -> Look {
+    let cars = s.course.line.train.count as usize;
+    Look { view: View::Passenger, car: 2.min(cars - 1), sitting: false, at: None }
+}
 const NOW: f64 = 1.76e12;
 
 fn wishes() -> Preferences {
@@ -39,7 +43,7 @@ fn board(key: &str, dir: f64, booked: bool) -> Option<(Pick, Game)> {
     })
 }
 fn go(pick: &Pick, game: &Game, index: usize) -> (Pick, Game) {
-    RAILWAY.go_to(pick, &game.sim, index, LOOK, wishes(), NOW).unwrap_or_else(|| panic!("{} {}: {index}로 옮기지 못함", pick.key, pick.dir))
+    RAILWAY.go_to(pick, &game.sim, index, look(&game.sim), wishes(), NOW).unwrap_or_else(|| panic!("{} {}: {index}로 옮기지 못함", pick.key, pick.dir))
 }
 fn clock(game: &Game) -> f64 {
     game.sim.environment_start / 1000. + game.sim.elapsed
@@ -102,11 +106,14 @@ fn a_train_stands_at_the_chosen_station_and_goes_on() {
                         bad("시각표와 하늘의 시각이 따로 감".into());
                     }
                     // 같은 열차면 시각표가 말하는 만큼만 움직인다.
-                    if target.by == By::Same && to.booking.as_ref().map(|b| &b.run.number) != pick.booking.as_ref().map(|b| &b.run.number) && to.key != "K6" {
+                    // 2호선은 성수에서 다음 운행을 이어받아 번호가 바뀐다.
+                    let (old, new) = (pick.booking.as_ref().unwrap(), to.booking.as_ref().unwrap());
+                    let same = old.run.number == new.run.number || old.run.next.as_ref() == Some(&new.run.number);
+                    if target.by == By::Same && !same && to.key != "K6" {
                         bad("같은 열차가 아님".into());
                     }
                 }
-                let text = Saved::new(s, &to, LOOK, "real", NOW).unwrap().write();
+                let text = Saved::new(s, &to, look(s), "real", NOW).unwrap().write();
                 match Saved::read(&text, &RAILWAY.network) {
                     None => bad("저장한 운행을 읽지 못함".into()),
                     Some(saved) => {
@@ -166,5 +173,5 @@ fn the_controls_cannot_be_taken_elsewhere() {
     let (pick, _) = board("K3", 1., false).unwrap();
     let game = RAILWAY.depart(&pick, Mode::Drive, wishes(), NOW, None).ok().unwrap();
     assert!(RAILWAY.stations(&pick, &game.sim).is_empty());
-    assert!(RAILWAY.go_to(&pick, &game.sim, 5, LOOK, wishes(), NOW).is_none());
+    assert!(RAILWAY.go_to(&pick, &game.sim, 5, look(&game.sim), wishes(), NOW).is_none());
 }

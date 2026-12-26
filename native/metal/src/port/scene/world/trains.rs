@@ -17,7 +17,7 @@ use crate::scene::traffic::{CarPose, Shown, Traffic};
 use crate::scene::train_contact::{Bounds, Coach, Contact, Formation, Player, train_contact};
 use crate::seoul::calendar::service_clock;
 use crate::seoul::drive_state::DriveState;
-use crate::seoul::service::Call;
+use crate::seoul::service::{Call, Service};
 use crate::train::index::{Train, make_train, train_spec};
 use crate::train::express::{Detail, Level, make_detail};
 use crate::train::seated_load::seat_density;
@@ -164,6 +164,9 @@ pub struct OtherTrains {
     met: i64,
     passing: Option<Consist>,
     same: HashMap<usize, Consist>,
+    /// All that were asked for, and in which service.
+    ordered: Vec<usize>,
+    lap: usize,
     /// The trains of both lines at Gimpo Airport on the roads that are not the player's.
     pub across: Option<Across>,
     beyond: HashMap<usize, Consist>,
@@ -176,7 +179,7 @@ impl OtherTrains {
     /// The train from the other direction. May run on any thread.
     pub fn assemble(c: &Course, kit: &Surfaces) -> Train {
         let run = calls(c.stations.iter().rev().map(|s| s.stop.clone()), "일반");
-        let destination = c.stations[0].stop.name.clone();
+        let destination = if c.closed_circuit() { "순환".into() } else { c.stations[0].stop.name.clone() };
         assemble(kit, Labels { id: "other".into(), line: c.line.clone(), destination, service: "34".into(), run })
     }
     pub fn new(
@@ -207,6 +210,8 @@ impl OtherTrains {
             met: 0,
             passing: None,
             same: HashMap::new(),
+            ordered: vec![],
+            lap: 0,
             across: None,
             beyond: HashMap::new(),
             guests: HashMap::new(),
@@ -258,8 +263,8 @@ impl OtherTrains {
         }
         // A free run keeps to the environment clock.
         let clock = sim.service().is_none().then(|| sim.environment_start / 1000. + elapsed);
-        self.traffic.update(c, sim.position, elapsed, clock, signals);
-        self.follow(c, kit, sink, elapsed);
+        self.traffic.update(c, sim.service(), sim.position, elapsed, clock, signals);
+        self.follow(c, sim.service(), kit, sink, elapsed);
         self.meet(sim, clock, kit, sink, eye);
         self.other.update(kit, sink, &self.traffic.other, elapsed);
         if self.passing.is_none() && signals.is_none() {
@@ -407,8 +412,19 @@ impl OtherTrains {
         self.across.as_ref().map_or(vec![], |a| a.doors(c))
     }
     /// The trains ahead and behind on the same road.
-    fn follow(&mut self, c: &Course, kit: &Surfaces, sink: &mut dyn SceneSink, elapsed: f64) {
+    fn follow(&mut self, c: &Course, service: Option<&Service>, kit: &Surfaces, sink: &mut dyn SceneSink, elapsed: f64) {
         let same = std::mem::take(&mut self.traffic.same);
+        // On the next lap of Line 2 they have other places in the timetable.
+        let lap = service.map_or(0, |s| std::ptr::from_ref(s) as usize);
+        if std::mem::replace(&mut self.lap, lap) != lap {
+            for (id, mut consist) in self.same.drain() {
+                self.works.cancel(Stock::Same(id));
+                consist.dispose(kit, sink);
+            }
+            for id in std::mem::take(&mut self.ordered) {
+                self.works.cancel(Stock::Same(id));
+            }
+        }
         let gone: Vec<usize> = self.same.keys().copied().filter(|id| same.iter().all(|s| s.0 != *id)).collect();
         for id in gone {
             self.same.remove(&id).unwrap().dispose(kit, sink);
@@ -416,7 +432,7 @@ impl OtherTrains {
         for (id, shown) in &same {
             let key = Stock::Same(*id);
             if !self.same.contains_key(id) && !self.works.waits_for(key) {
-                self.order(c, *id);
+                self.order(c, service, *id);
             }
             // It is made a while before it comes into sight.
             while !shown.cars.is_empty() && !self.same.contains_key(id) && let Some(made) = self.works.wait() {
@@ -428,18 +444,19 @@ impl OtherTrains {
         }
         self.traffic.same = same;
     }
-    fn order(&mut self, c: &Course, id: usize) {
-        let Some(train) = c.track.service.as_ref().and_then(|s| s.signal_trains.as_ref()?.get(id)) else { return };
+    fn order(&mut self, c: &Course, service: Option<&Service>, id: usize) {
+        let Some(train) = service.and_then(|s| s.signal_trains.as_ref()?.get(id)) else { return };
         let end = train.calls.last().map_or(c.length, |c| c.station);
         let run = calls(c.stations.iter().map(|s| s.stop.clone()), if train.express || train.calls.iter().skip(1).any(|c| c.arr == 0.) { "급행" } else { "일반" });
         let labels = Labels {
             id: format!("same{id}"),
             line: c.line.clone(),
-            destination: c.nearest(end).stop.name.clone(),
+            destination: if train.onward { "순환".into() } else { c.nearest(end).stop.name.clone() },
             service: train.number.clone(),
             run,
         };
         self.works.request(Stock::Same(id), 0, Some(labels));
+        self.ordered.push(id);
     }
     /// Where the cars of the trains on this line stand that can be seen.
     pub fn places(&self) -> impl Iterator<Item = Vector3> {
