@@ -203,6 +203,7 @@ mod tests {
     #[test]
     fn both_keypads_clear_the_document_tray() {
         // 서류대 양 모서리와 종이·글줄의 윗변을 실제 메시에서 찾는다.
+        // 서류대는 눈에서 0.715 m까지다. 그 너머 0.83 m에는 오른쪽 판의 젖힘 스위치가 있다.
         let desk = den(&EUM, RUNNING);
         let edges: Vec<_> = desk
             .body
@@ -210,7 +211,7 @@ mod tests {
             .iter()
             .chain(&desk.text.vertices)
             .map(|v| v.position.map(f64::from))
-            .filter(|&[x, y, z]| (0.19..0.241).contains(&x.abs()) && (2.24..2.35).contains(&y) && (0.65..0.84).contains(&(EYE[2] - z)))
+            .filter(|&[x, y, z]| (0.19..0.241).contains(&x.abs()) && (2.24..2.35).contains(&y) && (0.65..0.72).contains(&(EYE[2] - z)))
             .collect();
         assert!(edges.iter().any(|p| (p[0].abs() - 0.24).abs() < 1e-5));
         for k in [1, 2] {
