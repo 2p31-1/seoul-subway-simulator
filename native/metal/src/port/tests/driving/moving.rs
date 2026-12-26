@@ -171,6 +171,10 @@ fn a_line_six_train_goes_round_the_loop_and_back() {
         // 같은 자리에 같은 쪽을 보고 선다.
         let (a, b) = (sim.course.frame(sim.position), next.sim.course.frame(next.sim.position));
         assert!((a.x - b.x).hypot(a.z - b.z) < 3. && (a.yaw - b.yaw).cos() > 0.99, "{booked}: {} m", (a.x - b.x).hypot(a.z - b.z));
+        // 직접 몰았으면 결과를 보도록 응암에서 끝난다.
+        game.sim.mode = Mode::Drive;
+        let driven = RAILWAY.onward(&pick, &game.sim, look(&game.sim), wishes(), NOW);
+        assert!(driven.is_none(), "{booked}");
         let mut s = next.sim;
         for _ in 0..600 {
             s.step(1.);
