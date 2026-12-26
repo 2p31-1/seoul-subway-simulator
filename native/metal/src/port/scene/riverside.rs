@@ -364,7 +364,11 @@ impl SeoulWater {
         }
         let stage = if stream { stream_level(z) } else { HAN_LEVEL };
         let bed = stage + js::max(if stream { -2.2 } else { -12. }, 0.1 * (d - if stream { 6. } else { 0. }));
-        let y = bed + (h - bed) * smoothstep(32., 64., d);
+        // 중랑천의 둔치는 물가에서 바로 올라선다(사진 56236). 멀리까지 누르면 옆의 길이 땅에서 뜬다.
+        let [near, far] = if stream && !WEB_LOOK { [14., 40.] } else { [32., 64.] };
+        let y = bed + (h - bed) * smoothstep(near, far, d);
+        // 표고가 물길을 읽은 자리에서도 둔치는 물보다 높다.
+        let y = if stream && !WEB_LOOK { js::max(y, js::min(bed, stage + 0.8)) } else { y };
         if !stream && d > 8. { ttukseom_ground(x, z, y, d) } else { y }
     }
 }

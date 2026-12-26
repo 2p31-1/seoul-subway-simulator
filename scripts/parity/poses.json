@@ -4819,6 +4819,8 @@
 {"id": "town-gimnyangjang-sky", "route": "Kk", "dir": 1, "station": "김량장", "offset": 0, "view": "free", "world": [19459, 177, 36328, 19547, 94, 36629], "fov": 55, "tags": ["town", "day"], "note": "김량장역 둘레를 하늘에서 오른쪽"},
 {"id": "town-gimnyangjang-back", "route": "Kk", "dir": 1, "station": "김량장", "offset": 0, "view": "free", "world": [19427, 177, 36626, 19577, 94, 36350], "fov": 55, "tags": ["town", "day"], "note": "김량장역 둘레를 하늘에서 왼쪽"},
 {"id": "town-gimnyangjang-window", "route": "Kk", "dir": 1, "station": "김량장", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "김량장역을 지난 차창"},
-{"id": "town-gimnyangjang-cab", "route": "Kk", "dir": 1, "station": "김량장", "offset": -300, "view": "cab", "tags": ["town", "day"], "note": "김량장역으로 들어가는 운전실"}
+{"id": "town-gimnyangjang-cab", "route": "Kk", "dir": 1, "station": "김량장", "offset": -300, "view": "cab", "tags": ["town", "day"], "note": "김량장역으로 들어가는 운전실"},
+{"id": "town-jungnang-east", "route": "KfG", "dir": 1, "station": "상봉", "view": "free", "offset": 0, "world": [8192, 30.9, -3764, 8085, 21.4, -3560], "fov": 60, "time": "14:00", "tags": ["town", "day"], "note": "중랑천 다리에서 남쪽으로. 동쪽 도로와 둔치의 높이(사진 56236)"},
+{"id": "town-jungnang-dobong", "route": "K1", "dir": 1, "station": "도봉산", "view": "free", "offset": 0, "world": [6420, 60, -13300, 6620, 24, -13620], "fov": 55, "tags": ["town", "day"], "note": "도봉산 동쪽 중랑천의 둔치"}
 ]
 }
