@@ -98,6 +98,7 @@ mod unlike;
 mod verge;
 mod viaduct;
 mod walk_steps;
+mod water_towers;
 #[cfg(test)]
 mod whole_trees;
 mod yanghwa;
@@ -106,6 +107,11 @@ mod yard;
 use sites::listed;
 use loose::{askew, sway};
 use sites::nearest as site;
+/// The top of the paving that the exits around `e` lay, for what `forecourt_kr` puts there.
+pub(super) fn exit_paving(b: &Batch, land: &dyn crate::scene::land::Land, e: &crate::scene::subway_entrances::Entry) -> impl Fn(f64, f64) -> Option<f64> + use<> {
+    let laid = paving::Aprons::around(b, land, e);
+    move |x, z| laid.top(x, z)
+}
 pub(crate) use barred_railing::{barred_parts, barred_railing};
 pub(crate) use braced_railing::braced_railing;
 pub(crate) use brown_railing::brown_railing;
@@ -149,6 +155,7 @@ pub(crate) use under_viaduct::{changdong_island, gojan_railway_park, under_viadu
 pub(crate) use verge::{toe_drain, wall_door, wall_trough};
 pub(crate) use viaduct::{ROUND, arch, junction_bent, pier, round_color, round_pier};
 pub(crate) use walk_steps::walk_steps;
+pub(crate) use water_towers::{WATER_TOWERS, water_towers};
 pub(crate) use yanghwa::{yanghwa_ground, yanghwa_parking};
 // Called from the turnouts of the other lane once both are together.
 #[allow(unused_imports)]

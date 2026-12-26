@@ -3,8 +3,13 @@
 //! floors of Cheonmasan and Chowol, seen through their glass. Colours and the
 //! order of things are read off the photographs named at each piece. Sizes and
 //! distances are estimates, and nothing carries a real name or mark.
+use super::moving_stairs::{Rig, Side, Steps};
+use super::drinks_case::fronts;
+use super::fare_machines::{Cut, rail, size};
 use super::house_parts::Site as House;
 use super::line2_halls::Upper;
+use super::metro_gates::{metro_gate_at, rail_body};
+use super::rail_halls::Ends;
 use super::nine_desk::sign;
 use crate::course::Platform;
 use crate::geom::*;
@@ -209,17 +214,9 @@ fn seats(w: &Wall) {
 fn vending(w: &Wall) {
     for (i, u) in [-0.5, 0.5].into_iter().enumerate() {
         w.block(Mat::PAINT, [u, 0.93, 0.4], [0.95, 1.8, 0.74], if i == 0 { 0xdfe1e0 } else { 0x3f6fae });
-        w.block(Mat::RUBBER, [u, 1.3, 0.776], [0.8, 0.9, 0.012], 0x1b2126);
-        for row in 0..3 {
-            for k in 0..6 {
-                let at = [u + (f64::from(k) - 2.5) * 0.125, 1.02 + f64::from(row) * 0.29, 0.786];
-                w.block(Mat::PAINT, at, [0.07, 0.17, 0.012], CANS[((k * 2 + row * 3) as usize + i) % 6]);
-            }
-        }
-        w.block(Mat::RUBBER, [u - 0.1, 0.36, 0.778], [0.5, 0.2, 0.014], 0x1b1d1f);
+        super::drinks_case::drinks(w.b, w.d + u, w.x + w.s * 0.77, w.s, w.y, 0.95, i);
     }
 }
-const CANS: [u32; 6] = [0xb03b32, 0x2f6e9c, 0xd6b13c, 0x3b8a57, 0xe3e3de, 0x7a4a33];
 
 // ---- Street floors behind glass ----
 
@@ -290,14 +287,8 @@ impl Plan<'_> {
         let end = u + lanes as f64 * PITCH + 1.2;
         let posts = (0..=lanes).map(|i| u + i as f64 * PITCH).chain([end]);
         for (i, x) in posts.enumerate() {
-            self.block(Mat::STEEL, [x - 0.13, x + 0.13], [v - 0.6, v + 0.6], [h, h + 0.96], 0xb4b9ba);
-            for s in [-1., 1.] {
-                self.block(Mat::PAINT, [x - 0.14, x + 0.14], [v + s * 0.4, v + s * 0.62], [h + 0.12, h + 0.99], 0x4a76b8);
-                let (lamp, color) = if (i % 2 == 0) == (s > 0.) { (Mat::LIGHT, 0x35e070) } else { (Mat::RED, 0xffffff) };
-                self.block(lamp, [x - 0.04, x + 0.04], [v + s * 0.622, v + s * 0.632], [h + 0.76, h + 0.84], color);
-                self.rod(Mat::PAINT, [x, v + s * 0.5, h + 0.98], [x, v + s * 0.3, h + 1.3], 0.025, 0x4a76b8);
-            }
-            self.rod(Mat::PAINT, [x, v - 0.3, h + 1.3], [x, v + 0.3, h + 1.3], 0.025, 0x4a76b8);
+            let at = |along: f64, across: f64, up: f64| (self.p)(x + across, v + along, h + up);
+            metro_gate_at(self.b, &at, rail_body(Ends::Steel, false, i > lanes), i > lanes, |s| (i % 2 == 0) == (s > 0.));
         }
         end
     }
@@ -321,13 +312,9 @@ impl Plan<'_> {
     /// A drinks machine that faces the street.
     fn machine(&self, u: f64, v: f64, h: f64, color: u32) {
         self.block(Mat::PAINT, [u - 0.47, u + 0.47], [v, v + 0.74], [h, h + 1.83], color);
-        self.block(Mat::RUBBER, [u - 0.4, u + 0.4], [v + 0.74, v + 0.752], [h + 0.85, h + 1.72], 0x1b2126);
-        for row in 0..3 {
-            for k in 0..6 {
-                let (x, y) = (u + (f64::from(k) - 2.5) * 0.125, h + 0.94 + f64::from(row) * 0.27);
-                self.block(Mat::PAINT, [x - 0.035, x + 0.035], [v + 0.752, v + 0.762], [y, y + 0.17], CANS[(k * 2 + row * 3) as usize % 6]);
-            }
-        }
+        let [window, lower] = fronts(self.b, 1);
+        self.sheet(window, [u, v + 0.745, h + 1.37], [0.86, 0.84], [0., 1.]);
+        self.sheet(lower, [u, v + 0.745, h + 0.5], [0.86, 0.84], [0., 1.]);
     }
 }
 fn blue_board(b: &Batch, name: &str, ko: &str, en: &str) -> Mat {
@@ -432,10 +419,13 @@ pub fn cheonmasan(site: &House) {
         let h = FLOOR + rise * (i + 1.) / steps;
         e.block(Mat::GRANITE, [w, u], [-6.8, -5.45], [h - 0.35, h], 0xa9a7a2);
         for v in [-4.85, -3.75] {
-            e.block(Mat::STEEL, [w, u], [v - 0.42, v + 0.42], [h - 0.35, h - 0.02], 0x3d4143);
+            e.block(Mat::STEEL, [w, u], [v - 0.42, v + 0.42], [h - 0.45, h - 0.25], 0x3d4143);
         }
     }
-    for v in [-6.85, -5.4, -4.3, -3.25] {
+    let climb = |t: f64, q: f64, h: f64| (e.p)(foot - t, q, FLOOR + h);
+    let moving = Steps::over(foot - head, rise, false);
+    Rig { b: e.b, at: &climb }.escalators(&moving, &[-4.82, -3.78], 0.8, &[-5.29, -4.35, -4.25, -3.31], Side::Glass(PANE));
+    for v in [-6.85, -5.42] {
         let edge = |u: f64, h: f64| [u, v, h];
         e.rod(Mat::RUBBER, edge(foot, FLOOR + 0.95), edge(head, FLOOR + rise + 0.95), 0.04, 0x25282a);
         e.rod(Mat::STEEL, edge(foot, FLOOR + 0.12), edge(head, FLOOR + rise + 0.12), 0.05, 0xc2c6c5);
@@ -457,9 +447,10 @@ pub fn cheonmasan(site: &House) {
     e.block(Mat::PAINT, [6.1, 11.9], [-4.8, -4.4], [2.5, 3.1], BLUE);
     let help = blue_board(e.b, "Cheonmasan office", "고객지원실", "Information");
     e.sheet(help, [9., -4.39, 2.8], [3.6, 0.5625], [0., 1.]);
-    for (i, u) in [13.2, 14.15].into_iter().enumerate() {
-        e.block(Mat::PAINT, [u - 0.45, u + 0.45], [back + 0.1, back + 0.8], [FLOOR, 1.95], 0x24406f);
-        e.block(Mat::LIGHT, [u - 0.25, u + 0.25], [back + 0.8, back + 0.81], [1.1, 1.5], if i == 0 { 0x9cc4e8 } else { 0xa8cdb6 });
+    for u in [13.2, 14.15] {
+        e.block(Mat::PAINT, [u - 0.45, u + 0.45], [back + 0.1, back + 0.8], [FLOOR, FLOOR + 1.95], 0x5b5f61);
+        let [wide, tall] = size(Cut::Whole);
+        e.sheet(rail(e.b, Cut::Whole), [u, back + 0.803, FLOOR + 0.98], [wide, tall], [0., 1.]);
     }
     e.machine(15.9, back + 0.1, FLOOR, 0xdfe1e0);
     for u in [6., 9., 12.] {

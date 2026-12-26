@@ -11,7 +11,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::open_station::lay_deck;
-use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
+use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports_on, suspension};
 use crate::scene::geometry::*;
 use crate::scene::props::placing::platform::arex::furnish;
 use crate::scene::way::{gap_at, siding_at};
@@ -71,7 +71,7 @@ pub fn arex_station(site: &Shed, mut stairs: impl FnMut(f64, f64)) {
         "A08" => Some(unseo_height),
         _ => None,
     };
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let Some(roof) = roof else {
             // The beam would cross the flight at the height of a head. There the
             // roads on either side of an island get a portal of their own.

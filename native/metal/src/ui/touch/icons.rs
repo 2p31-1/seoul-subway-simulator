@@ -42,6 +42,8 @@ pub fn paths(name: &str) -> &'static [&'static str] {
         "RotateCcw" => &["M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5"],
         // Not from lucide: the fan a wiper leaves, and its arm.
         "Wiper" => &["M2.5 9.5a14 14 0 0 1 19 0L16 15.5a6 6 0 0 0-8 0z", "M12 20.5L15 7.5", "M12 20.5h.01"],
+        // Not from lucide: somebody who runs.
+        "Runner" => &["M17 4.5a2 2 0 1 1 -4 0a2 2 0 1 1 4 0z", "M6.5 11.5L9 8.5h4.5l2 3H19", "M13 8.7L10.5 14l4 2.5l-1 5", "M10.5 14L8.5 17.5L4 18"],
         _ => &[],
     }
 }

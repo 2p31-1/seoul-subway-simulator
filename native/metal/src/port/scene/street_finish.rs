@@ -121,12 +121,12 @@ pub fn draw_label(c: &Pen, key: &str) {
             c.clear_rect(0., 0., 256., 64.);
             c.set_fill_style(css("#f1f0e5"));
             if kind == "limit" {
-                text(name, 128., 49., 48., 165.);
-                c.set_stroke_style(css("#f1f0e5"));
-                c.set_line_width(2.7);
-                c.begin_path();
-                c.ellipse(128., 32., 111., 28., 0., 0., PI * 2.);
-                c.stroke();
+                // 별표 6의 517: 테두리 없는 숫자. 원은 보호구역과 주거지역에 쓴다.
+                c.save();
+                c.translate(128., 0.);
+                c.scale(3., 1.);
+                text(name, 0., 55., 64., 80.);
+                c.restore();
             } else {
                 text("버스전용", 128., 51., 49., 225.);
             }
@@ -447,12 +447,14 @@ pub struct LampSite<'a> {
     pub overhead: Option<&'a str>,
     /// 길 바깥이 바로 선로라, 바닥의 불빛이 길을 벗어나면 레일 위에 뜬다.
     pub by_rails: bool,
+    /// 바닥의 불빛이 길 바깥으로 나갈 수 있는 곳. 등에서 차도 쪽으로 잰다. 그 밖은 지하 출구의 계단 구멍이다.
+    pub lit_from: f64,
 }
 /// Integrated triangular street-light arm and separate pedestrian-side tray.
 /// https://news.seoul.go.kr/gov/archives/539324
 /// Seoul public design certification 945. Dimensions and siting are estimates.
 pub fn street_lamp(b: &Batch, signs: &StreetSigns, site: &LampSite) {
-    let &LampSite { at, rot, t, edge, outside, width, yaw, road_name, english, at_crossing, speed, express, overhead, by_rails } = site;
+    let &LampSite { at, rot, t, edge, outside, width, yaw, road_name, english, at_crossing, speed, express, overhead, by_rails, lit_from } = site;
     super::props::street_sites::at_lamp(b, site);
     let main = express || width >= 12.;
     let top = at_crossing && width >= 10.;
@@ -488,7 +490,7 @@ pub fn street_lamp(b: &Batch, signs: &StreetSigns, site: &LampSite) {
         arm(0., 4.84, -1.15, 5.07, 0.05);
         tray(-1.22, 5.07, 0.63);
     }
-    let (near, far) = (if by_rails { 0. } else { reach - 5. }, reach + 5.);
+    let (near, far) = (js::max(lit_from, if by_rails { 0. } else { reach - 5. }), reach + 5.);
     lamp_pool(b, point((near + far) / 2., pool_height(express, WEB_LOOK)), rot, far - near, 14.);
     // 도로명판은 앞뒤 양쪽에서 읽는다. 매다는 팔은 판의 위에 둔다.
     let hang = |key: &str, near: f64, y: f64, w: f64, h: f64, thick: f64, both: bool| {

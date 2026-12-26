@@ -2,6 +2,7 @@
 //! Line 9 (photos 36509 and 36497) and the Gimpo Goldline (519, 520, 523, 6718
 //! and 40254). Sizes are read against the wall panels beside them. The places
 //! along the platform are estimates. `s` points from the wall to the platform.
+use super::fire_case::{Coat, fire_case};
 use crate::canvas::{Align, Baseline, Font, css};
 use crate::js;
 use crate::material::Mat;
@@ -53,30 +54,7 @@ pub fn notice(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
 
 /// White hydrant case set in the wall, with its call point and red lamp.
 pub fn hydrant(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
-    let door = print(b, "wall-hydrant", 288., 416., |p, w, h| {
-        p.set_fill_style(css("#e9e8e3"));
-        p.fill_rect(0., 0., w, h);
-        p.set_fill_style(css("#8a8c8c"));
-        for (x, y, u, v) in
-            [(0., 0., w, 3.), (0., h - 3., w, 3.), (0., 0., 3., h), (w - 3., 0., 3., h), (0., 96., w, 3.), (22., 250., 12., 60.)]
-        {
-            p.fill_rect(x, y, u, v);
-        }
-        p.set_fill_style(css("#a5241f"));
-        p.fill_rect(84., 28., 54., 48.);
-        p.set_fill_style(css("#c9c7c0"));
-        p.fill_rect(36., 118., 92., 74.);
-        p.set_fill_style(css("#33373a"));
-        p.set_text_align(Align::Center);
-        p.set_text_baseline(Baseline::Middle);
-        p.set_font(Font::new(station_font(false, "소화전"), 700, 40.));
-        for (i, c) in ["소", "화", "전"].into_iter().enumerate() {
-            p.fill_text(c, 196., 226. + i as f64 * 56., None);
-        }
-    });
-    b.box_(Mat::PAINT, d, x + s * 0.012, f + 0.95, 0.024, 1.3, 0.9, 0xd9d8d3);
-    b.face(door, d, x + s * 0.027, f + 0.95, 0.9, 1.3, s * HALF, WHITE, 0.);
-    b.box_(Mat::RED, d, x + s * 0.05, f + 1.45, 0.06, 0.07, 0.07, 0xc2281f);
+    fire_case(b, d, x, s, f, Coat::White, [0.9, 1.3, 0.3]);
 }
 
 /// Mirror in a thin bright frame, `wide` metres along the wall.

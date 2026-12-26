@@ -572,7 +572,7 @@ pub(super) fn kept(b: &Batch, land: &dyn Land, asked: impl Fn(&str) -> bool) -> 
     };
     for s in squares().filter(|s| asked(s.station)) {
         for e in every_exit().filter(|e| e.station == s.station && e.exit == s.exit) {
-            count(s.station, s.exit, e, s.spots, ground_levels(land, e).is_some());
+            count(s.station, s.exit, e, s.spots, ground_levels(land, e, false).is_some());
         }
     }
     for d in doors().filter(|d| asked(d.station)) {
@@ -624,7 +624,7 @@ pub(super) fn stood(b: &Batch, land: &dyn Land, asked: impl Fn(&str) -> bool) ->
     };
     for s in squares().filter(|s| asked(s.station)) {
         for e in every_exit().filter(|e| e.station == s.station && e.exit == s.exit) {
-            if ground_levels(land, e).is_some() {
+            if ground_levels(land, e, false).is_some() {
                 add(s.station, s.exit, e, s.spots);
             }
         }
@@ -1332,7 +1332,7 @@ mod tests {
             for spot in s.spots {
                 for [u, v] in footprint(spot.0) {
                     let [x, z] = of_spot(e, spot, u, v);
-                    assert!(aprons.top(x, z).is_none(), "{} {} {u} {v}", s.station, s.exit);
+                    assert!(aprons.apron(x, z).is_none(), "{} {} {u} {v}", s.station, s.exit);
                 }
             }
         }

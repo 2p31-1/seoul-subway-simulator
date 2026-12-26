@@ -10,7 +10,7 @@ use super::spread::Spread;
 use crate::course::{Course, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::scene::way::{gap_at, island_width, siding_at};
+use crate::scene::way::{far_siding_at, gap_at, island_width, siding_at};
 use crate::scene::turnout::platform_reach;
 use crate::seoul::network::Legs;
 use crate::seoul::trunk::REFUGE;
@@ -133,13 +133,16 @@ pub const SHARED: &[Shared] = &[
     Shared::new("Kf", "Kc", "회기", "중랑").reach(780., 435.).tapers([30., 60.]),
     // 망우선의 하행은 상봉 앞 305 m의 분기기에서 경춘선 하행에 붙는다(OSM). 거기부터 경춘선의 선로다.
     Shared::new("KfG", "Kf", "상봉", "춘천").beside(mangu_roads).reach(305., 160.).taper(60.),
-    // 중랑을 지나는 급행만 본선을 달리고, 나머지는 승강장이 있는 옆 선로에 선다.
-    Shared::new("Kc", "Kc", "문산", "지평").beside(jungnang_mains).only(PASSING),
-    Shared::new("Kf", "Kf", "청량리", "춘천").beside(jungnang_mains).only(PASSING),
+    // 중랑을 지나는 급행만 본선을 달리고, 나머지는 승강장이 있는 옆 선로에 선다. 망우와 양정도 같다.
+    Shared::new("Kc", "Kc", "문산", "지평").beside(passing_mains).only(PASSING),
+    Shared::new("Kf", "Kf", "청량리", "춘천").beside(passing_mains).only(PASSING),
     Shared::new("Kc", "Kc", "문산", "지평").only(&[REFUGE]),
     Shared::new("Kf", "Kf", "청량리", "춘천").only(&[REFUGE]),
 ];
 const PASSING: &[&str] = &["중랑 통과"];
+/// 중랑을 지나는 경의중앙선 급행이 함께 지나는 망우와 양정. 각역 열차가 대피선에 서므로, 그 옆의 곧은
+/// 본선을 달린다. 망우의 하행은 승강장이 본선에 있어 그대로다.
+pub const PASSED: [&str; 2] = ["K121", "K125"];
 
 /// 표의 열.
 const BACK: usize = 0;
@@ -205,9 +208,10 @@ fn column(c: &Course, d: f64, k: usize) -> Option<f64> {
         _ => along,
     }
 }
-fn jungnang_mains(c: &Course, d: f64) -> [f64; 2] {
-    let x = if c.nearest(d).stop.code == "K119" { siding_at(c, d) } else { 0. };
-    [x, gap_at(c, d) - x]
+fn passing_mains(c: &Course, d: f64) -> [f64; 2] {
+    let code = &*c.nearest(d).stop.code;
+    let mains = code == "K119" || c.line.code == "Kc" && PASSED.contains(&code);
+    if mains { [siding_at(c, d), far_siding_at(c, d)] } else { [0., gap_at(c, d)] }
 }
 
 /// 굴에서 얼마나 떨어졌는가. 굴 안은 0이다.
@@ -320,11 +324,6 @@ fn inner_pair(c: &Course, d: f64) -> Option<[usize; 2]> {
 /// 장면이 역에서 먼 곳까지 그려야 하는 자리인가. 상행은 기준 선형이 답한다.
 pub fn inner_roads(c: &Course, d: f64) -> bool {
     c.line.code == "Kc" && c.track.lane.is_none() && inner_pair(c, d).is_some_and(|k| k.iter().any(|&k| column(c, d, k).is_some_and(|x| x > 0.02)))
-}
-/// 강매 남쪽에서 안쪽 두 선로가 옆 노선의 장면으로 넘어가는 자리까지의 거리. 바닥의 모형이 거기서 바뀐다.
-pub fn from_handover(c: &Course, d: f64) -> f64 {
-    let there = matches!(&*c.line.code, "Kc" | "KcS").then(|| c.stations.iter().find(|s| s.stop.name == "강매")).flatten();
-    there.map_or(f64::INFINITY, |s| js::abs(d - s.d - GANGMAE_END * c.dir))
 }
 /// 그 구간이 시작하고 끝날 수 있는 자리. 가까운 역이 바뀌는 곳과 강매의 남쪽이다.
 pub fn inner_ends(c: &Course) -> Vec<f64> {

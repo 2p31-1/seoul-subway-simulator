@@ -1,4 +1,5 @@
 //! src/scene/hanyang-yard.ts
+use crate::scene::catenary::strung;
 use super::geometry::*;
 use super::way::{gap_at, siding_at};
 use crate::course::{Course, Platform};
@@ -202,6 +203,7 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
             continue;
         }
         let h = c.line.train.wire;
+        let taut = |d: f64| strung(c, d, &axis);
         for y in [h, h + 0.82] {
             b.sweep_with(
                 Mat::STEEL,
@@ -211,11 +213,11 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
                 0x463f38,
                 1.,
                 1.5,
-                Sweep { shift: Some(&axis), ..Default::default() },
+                Sweep { shift: Some(&taut), ..Default::default() },
             );
         }
         for d in js::upto(a + 2., z, 5.) {
-            b.box_(Mat::STEEL, d, axis(d), h + 0.41, 0.027, 0.82, 0.027, 0x554d40);
+            b.box_(Mat::STEEL, d, taut(d), h + 0.41, 0.027, 0.82, 0.027, 0x554d40);
         }
     }
 }

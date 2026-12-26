@@ -3,6 +3,7 @@ use super::arex_parts::{Shed, beam, ends, way_board};
 use super::maglev_body::maglev_body;
 use super::maglev_parking::maglev_parking;
 use super::maglev_terminal::{maglev_terminal, paradise_arch};
+use super::moving_stairs::{Climb, Side};
 use crate::course::{Course, Platform};
 use crate::geom::color;
 use crate::js;
@@ -306,9 +307,6 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64)) {
     maglev_body(s, form);
 }
 
-// Both flights keep the ends of the common 14 m opening, but run straight.
-const TREADS: f64 = 38.;
-const PITCH: f64 = 0.35;
 /// Two escalators side by side fill the opening of 102 to 106: photos 6440,
 /// 6438, 466, 6512 and 44106.
 pub fn maglev_steps(b: &Batch, d: f64, x: f64, f: f64) {
@@ -316,48 +314,34 @@ pub fn maglev_steps(b: &Batch, d: f64, x: f64, f: f64) {
     b.box_(Mat::RUBBER, d + 6.65, x, f - UNDERPASS_DROP - 0.066, 2.14, 0.132, 0.7, 0x313339);
     for k in [-1., 1.] {
         b.box_(Mat::CEMENT, d, x + k * 1.08, f - 3., 0.052, 6., 14., 0xd2d0c8);
-        for i in js::range(0., TREADS) {
-            let at = d - 7. + (i + 0.5) * PITCH;
-            let top = f - (i + 1.) * UNDERPASS_DROP / TREADS;
-            b.box_(Mat::STEEL, at, x + k * 0.54, top - 0.115, 0.98, 0.23, PITCH + 0.002, 0x3a3d40);
-            // Orange lines mark the nosing and both sides of every step.
-            b.box_(Mat::PAINT, at - PITCH / 2. + 0.02, x + k * 0.54, top + 0.003, 0.74, 0.006, 0.03, 0xd0762a);
-            for o in [-0.36, 0.36] {
-                b.box_(Mat::PAINT, at, x + k * 0.54 + o, top + 0.003, 0.03, 0.006, PITCH, 0xd0762a);
+    }
+    // The belts turn back on the platform and in the hall, clear of the pit.
+    let (head, foot) = (6.6, 5.95);
+    let n = 30.;
+    let low = f - UNDERPASS_DROP;
+    b.box_(Mat::STEEL, d - (7. + head) / 2., x, f - 0.05, 2.1, 0.1, 7. - head, 0x4a4d50);
+    let climb = Climb { b, d: d + foot, way: -1., f: low, steps: n, run: (head + foot) / n, rise: UNDERPASS_DROP / n, drift: 0., crest: true };
+    for k in [-1., 1.] {
+        climb.lane(x + k * 0.545, 0.72);
+        for o in [-0.435, 0.435] {
+            climb.side(x + k * 0.545 + o, Side::Glass(0x8fc4b8));
+        }
+        // Orange lines mark the nosing and both sides of every step (#466).
+        for i in js::range(0., n) {
+            let t = climb.run * i;
+            let top = low + climb.rise * (i + 1.) + 0.009;
+            b.box_(Mat::PAINT, d + foot - t - 0.02, x + k * 0.545, top, 0.7, 0.006, 0.03, 0xd0762a);
+            for o in [-0.345, 0.345] {
+                b.box_(Mat::PAINT, d + foot - t - climb.run / 2., x + k * 0.545 + o, top, 0.03, 0.006, climb.run, 0xd0762a);
             }
         }
     }
 }
 
-/// Glass sides, dark hand belts and gate posts of the pair of escalators.
+/// Floor marks and gate posts before the pair of escalators.
 fn balustrades(s: &Shed, m: f64) {
     let &Shed { b, f, st, .. } = s;
     let d = platform_access(&b.course, st);
-    let slope = UNDERPASS_DROP / TREADS / PITCH;
-    let lean = js::atan(slope);
-    let (from, to) = (-6.6, 6.7);
-    let run = to - from;
-    let l = run / js::cos(lean);
-    let mid = d + (from + to) / 2.;
-    // Height above the platform of a line parallel to the steps.
-    let above = |h: f64| f + h - slope * ((from + to) / 2. + 7.);
-    for u in [-0.98, -0.11, 0.11, 0.98] {
-        let x = m + u;
-        let belt = |a: f64, z: f64, y: f64, h: f64| {
-            b.rod(Mat::PAINT, b.coord(d + a, x, f + y), b.coord(d + z, x, f + h), 0.035, 0x1b1e20, 0.075);
-        };
-        belt(-7.5, -7.62, 0.52, 0.72);
-        belt(-7.62, -7.5, 0.72, 0.93);
-        belt(-7.5, from, 0.93, 0.95);
-        belt(from, to, 0.95, 0.95 - run * slope);
-        // The balustrade follows the belt and stays clear of the treads.
-        b.box_(Mat::GLASS, d - 7.05, x, f + 0.6, 0.02, 0.6, 0.9, 0x8fc4b8);
-        b.box_r(Mat::GLASS, mid, x, above(0.8), 0.02, 0.6 * js::cos(lean), l, 0x8fc4b8, 0., lean, 0.);
-    }
-    for (u, w) in [(-0.98, 0.16), (0., 0.34), (0.98, 0.16)] {
-        b.box_r(Mat::STEEL, mid, m + u, above(0.33), w, 0.36 * js::cos(lean), l, 0x55595c, 0., lean, 0.);
-        b.box_(Mat::STEEL, d - 7.05, m + u, f + 0.16, w, 0.32, 0.9, 0x55595c);
-    }
     // Dark landing plate with a red and a blue disc, and a post in one lane.
     b.box_(Mat::STEEL, d - 7.62, m, f + 0.006, 2.1, 0.012, 1.24, 0x4a4d50);
     for (k, colour) in [(-1., 0xc23a3a), (1., 0x2f5fb0)] {

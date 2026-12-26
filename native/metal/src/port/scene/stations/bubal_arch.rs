@@ -7,7 +7,8 @@ use crate::course::Course;
 use crate::geom::{Color, Vector3};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::catenary::supports;
+#[cfg(test)]
+use crate::scene::catenary::supports_on;
 use crate::scene::geometry::{Batch, tint};
 use crate::scene::mountain_tunnel::vault_point;
 use crate::scene::rail_ground::{bank_surface, rail_foot};
@@ -43,9 +44,10 @@ pub fn arch_site(c: &Course) -> Option<Site> {
 /// The same kind of bridge between Bubal and Sejongdaewangneung, seen at 2499-2508 s.
 /// Way 589031156 is the only bridge that fits the seconds of the film between the road
 /// box at 2430 s and the viaduct at 2640 s. It has the height and lean of the first,
-/// which is an estimate. No ties were seen.
+/// which is an estimate. No ties were seen. The way is 94 m long. The ribs pass in about
+/// 3 s of the film like those of the first, so they stand in its middle with the same span.
 fn second_arch(c: &Course) -> Option<Site> {
-    if WEB_LOOK { None } else { site(c, "K418", 3379., 3473.) }
+    if WEB_LOOK { None } else { site(c, "K418", 3426. - SPAN / 2., 3426. + SPAN / 2.) }
 }
 pub fn cut_site(c: &Course) -> Option<Site> {
     site(c, "K412", 199., 245.)
@@ -62,14 +64,18 @@ pub fn rib_at(t: f64) -> [f64; 2] {
 }
 
 /// From the outer track to the masts of `catenary.rs`.
+#[cfg(test)]
 const MAST: f64 = 2.41;
 /// Half of a mast and of its concrete across and along the track, and a height that
 /// neither reaches. The poles on this line are 8.25 m high, for the feeder on their heads.
+#[cfg(test)]
 const PARTS_OF_MAST: [[f64; 3]; 2] = [[0.17, 0.17, 8.5], [0.3, 0.32, 0.6]];
 /// Least room between a rib and a mast.
+#[cfg(test)]
 const AIR: f64 = 0.1;
 
 /// From the ribs of a bridge to the nearest mast.
+#[cfg(test)]
 fn apart(c: &Course, s: Site) -> f64 {
     let span = s.z - s.a;
     // Along the track, above the rail and out from it, on the straight pieces of `arch`.
@@ -88,7 +94,7 @@ fn apart(c: &Course, s: Site) -> f64 {
         }
     }
     let mut best = f64::INFINITY;
-    supports(s.a - 2., s.z + 2., |d, _| {
+    supports_on(c, s.a - 6., s.z + 6., |d, _| {
         for &[at, y, out] in &points {
             for [wide, long, top] in PARTS_OF_MAST {
                 if y > -0.5 && y < top {
@@ -100,21 +106,16 @@ fn apart(c: &Course, s: Site) -> f64 {
     });
     best
 }
-struct Arches([Option<Site>; 2]);
-/// Both bridges, each moved along the track by as little as keeps its ribs off the masts,
-/// which stand at the same distances whatever they pass. The film has a pair of masts
-/// before and after either bridge and none between the ribs (2265 and 2505 s, 60915 and 60937).
-/// Here two or three pairs of the row stand below the ribs.
+/// Both bridges. The film has a pair of masts before and after either bridge and none
+/// between the ribs (2265 and 2505 s, 60915 and 60937).
 pub fn arches(c: &Course) -> [Option<Site>; 2] {
-    c.memo.peek(|| Arches([arch_site(c), second_arch(c)].map(|s| s.map(|s| beside_masts(c, s))))).0
+    [arch_site(c), second_arch(c)]
 }
-fn beside_masts(c: &Course, s: Site) -> Site {
-    if WEB_LOOK {
-        return s;
-    }
-    let moved = |by: f64| Site { a: s.a + by, z: s.z + by };
-    let mut tries = (0..=20).flat_map(|i| [-0.5, 0.5].map(|by| moved(by * i as f64)));
-    tries.find(|s| apart(c, *s) > AIR).unwrap_or(s)
+/// From the feet of the ribs to the masts before and after them, which is an estimate.
+const BEFORE: f64 = 3.;
+/// Where the masts on either side of each bridge stand.
+pub fn masts_around(c: &Course) -> impl Iterator<Item = [f64; 2]> {
+    arches(c).into_iter().flatten().map(|s| [s.a - BEFORE, s.z + BEFORE])
 }
 
 /// Two box ribs leaning towards each other, tied by three beams at the crown.
@@ -354,7 +355,15 @@ pub fn flat_headwall(b: &Batch, a: f64, z: f64) {
 
 /// Banks without the usual wire fence: the whole Gyeonggang Line
 /// (y1SC3C0GhiI) and the Suin Line from Omokcheon to Handaeap (9Ea7jFvnkZQ).
+/// The Gyeongchun Line has none on some thirty frames of its banks (xd6NO3G6Lh8 333-2655 s)
+/// and between Kwangwoon University and Sangbong (DRWXtPhUCZU 180-420 s). Where it runs on the
+/// rails of the Jungang Line, from Cheongnyangni to Mangu, the fence of that line stays.
 pub fn open_shoulder(c: &Course, d: f64) -> bool {
+    if !WEB_LOOK && c.line.code.starts_with("Kf") {
+        let p = c.before(d);
+        let jungang = |code: &str| matches!(code, "K117" | "K118" | "K119" | "K120" | "K121");
+        return !(jungang(&p.stop.code) && c.stations.get(p.index + 1).is_some_and(|s| jungang(&s.stop.code)));
+    }
     if c.line.code != "Kd" {
         return c.line.code == "Kh";
     }
@@ -369,6 +378,7 @@ mod tests {
     use crate::material::Surfaces;
     use crate::scene::catenary::support;
     use crate::scene::rail_ground::rail_decks;
+    use crate::scene::way::track_beside;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
     use std::sync::Arc;
@@ -396,11 +406,10 @@ mod tests {
         }
     }
 
-    /// The ribs keep off the masts up to their heads, as high as `catenary` makes them, and
-    /// neither bridge goes far for it.
+    /// No mast stands between the ribs, and the ribs keep off those before and after them.
     #[test]
-    fn the_ribs_pass_over_the_heads_of_the_masts() {
-        // Only the app moves them.
+    fn no_mast_stands_between_the_ribs() {
+        // Only the app has the wider row of masts.
         if WEB_LOOK {
             return;
         }
@@ -411,14 +420,23 @@ mod tests {
             let start: usize = if dir > 0.0_f64 { 0 } else { data.route("Kh").stops.len() - 1 };
             let (plan, tracks) = departure(&data, "Kh", start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-            for (s, seen) in arches(&c).map(Option::unwrap).into_iter().zip([arch_site(&c), second_arch(&c)].map(Option::unwrap)) {
+            for s in arches(&c).map(Option::unwrap) {
                 let room: f64 = apart(&c, s);
-                println!("{dir:+} {:.1}: {room:.2} m from a mast, moved {:.1} m", s.a, s.a - seen.a);
-                if room <= AIR || (s.a - seen.a).abs() > 10.0_f64 {
-                    wrong.push(format!("{dir:+} {:.1}: {room:.2} m, moved {:.1} m", s.a, s.a - seen.a));
+                let mut row: Vec<f64> = vec![];
+                supports_on(&c, s.a - 300.0_f64, s.z + 300.0_f64, |d, _| row.push(d));
+                println!("{dir:+} {:.1}: {room:.2} m from a mast, row {row:.1?}", s.a);
+                if room <= AIR || row.iter().any(|d| (s.a..s.z).contains(d)) {
+                    wrong.push(format!("{dir:+} {:.1}: {room:.2} m", s.a));
                 }
-                let mut masts: Vec<f64> = vec![];
-                supports(s.a, s.z, |d, _| masts.push(d));
+                // The masts beyond make up for the wide span little by little.
+                for w in row.windows(2) {
+                    let long: f64 = w[1] - w[0];
+                    if !(24.0_f64..62.0_f64).contains(&long) && !(w[0] < s.a && w[1] > s.z) {
+                        wrong.push(format!("{dir:+} {:.1}: a span of {long:.1} m", w[0]));
+                    }
+                }
+                let masts: Vec<f64> = row.into_iter().filter(|d| (s.a - 5.0_f64..s.z + 5.0_f64).contains(d)).collect();
+                assert_eq!(masts.len(), 2, "{dir:+} {:.1}: {masts:.1?}", s.a);
                 for d in masts {
                     let b = Batch::new(&c, &kit, "");
                     let gap: f64 = gap_at(&c, d);
@@ -438,5 +456,34 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+    /// The posts of the wire fence as drawn: none on the banks of the Gyeongchun Line in either
+    /// direction, and still some on the Jungang Line.
+    #[test]
+    fn no_wire_fence_stands_on_the_gyeongchun_banks() {
+        // Only the app leaves them out.
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        for (line, from, to, stands) in [("Kf", "사릉", "금곡", false), ("Kf", "김유정", "남춘천", false), ("Kc", "양평", "원덕", true)] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start: usize = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+                let (a, z) = (js::min(at(from), at(to)), js::max(at(from), at(to)));
+                let mut posts = 0_usize;
+                for d in js::through(js::ceil(a / 60.0_f64) * 60.0_f64, z - 60.0_f64, 60.0_f64) {
+                    let model = track_beside(&c, &kit, d, d + 60.0_f64, None).model;
+                    let steel = model.draws.iter().filter(|r| r.material == Mat::STEEL).flat_map(|r| r.instances.iter());
+                    // They are 2.11 m high and 7 cm wide.
+                    posts += steel.filter(|i| (f64::from(i.columns[1][1]).abs() - 2.11_f64).abs() < 0.001_f64).count();
+                }
+                println!("{line} {dir:+} {from} to {to}: {posts} posts");
+                assert_eq!(posts > 0_usize, stands, "{line} {dir:+} {from} to {to}: {posts} posts");
+            }
+        }
     }
 }

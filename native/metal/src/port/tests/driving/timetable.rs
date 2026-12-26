@@ -110,11 +110,20 @@ fn circular_trains_begin_anywhere_and_line_6_ends_after_its_loop() {
     for dir in [1., -1.] {
         let mut s = board("K2", "강남", dir, 0., |_| true);
         assert_eq!(s.current_platform().stop.name, "강남");
-        finish(&mut s);
+        assert!(s.goes_round(), "{dir}");
+        let calls = s.calls.len();
+        let mut position = s.position;
+        while s.position > position - 1000. && s.elapsed < 20000. {
+            position = s.position;
+            s.step(1.);
+        }
+        assert_eq!((s.current_platform().stop.name.as_str(), s.results.len()), ("강남", calls - 1), "{dir}");
     }
     let s = board("K6", "신내", -1., 0., |_| true);
     assert_eq!(s.destination(), "응암");
-    assert_eq!(s.course.stations[s.calls[s.calls.len() - 2]].stop.name, "새절");
+    // The train goes round the loop as its next run and is back at Eungam.
+    let names: Vec<_> = s.calls.iter().map(|c| s.course.stations[*c].stop.name.as_str()).collect();
+    assert_eq!(names[names.len() - 8..], ["새절", "응암", "역촌", "불광", "독바위", "연신내", "구산", "응암"]);
 }
 
 #[test]

@@ -195,13 +195,30 @@ fn loop_width(c: &Course, s: &Platform, d: f64, up: bool) -> Option<f64> {
 /// 공항철도는 김포공항을 떠나 5호선 송정~마곡의 굴 밑을 두 번 지난다. 5호선 높이는 공표값이다. 위아래
 /// 두 층이던 공항철도의 두 선로가 여기서 같은 높이가 되고, 두 굴이 닿지 않게 레일을 8 m 넘게 낮춘
 /// 추정이다. 김포공항에서 잰 거리와 레일 높이다.
-const UNDER_LINE_5: [f64; 2] = [650., -19.5];
-/// 9호선의 두 층은 공항시장 앞 330 m에서 한 높이가 된다. 거기서부터 두 선로가 한 아치 굴을 지나는 것이
+const UNDER_LINE_5: [f64; 2] = [538., -19.5];
+/// 9호선의 두 층은 공항시장 앞 336 m에서 한 높이가 된다. 거기서부터 두 선로가 한 아치 굴을 지나는 것이
 /// 운전실 영상에 보인다(scene/seoul_tunnel.rs VAULTS). 레일 높이는 아래층에서 비탈 한도 안으로
 /// 올라올 수 있는 만큼인 추정이다.
-const ONE_VAULT: [f64; 2] = [340., -9.];
+const ONE_VAULT: [f64; 2] = [336., -9.65];
+/// 수인분당선은 왕십리의 서울숲 쪽에서 두 선로를 잇는 건널선(OSM 1465570747, 1465570748)과 구내로 가는
+/// 갈림(1465570749), 행당지하보차도(379944883)의 위를 땅 가까이에서 지난 뒤에 굴로 내려간다(405479645,
+/// 역에서 625 m). 내려가기 시작하는 자리(역에서 잰 거리)와 레일 높이는 중랑천 밑까지 `STEEPEST`로 닿게
+/// 정한 추정이다.
+const WANGSIMNI_BRINK: [f64; 2] = [205., 22.1];
+/// 그 비탈의 한도. 본선에 허용되는 가장 급한 기울기가 35‰이고, 이 구간의 실제 값은 찾지 못했다.
+const STEEPEST: f64 = 0.03498;
+/// 보통의 한도보다 급한 비탈을 두는 구간의 두 끝과 그 한도.
+pub fn steep(key: &str, stops: &[(&str, f64)]) -> Option<([f64; 2], f64)> {
+    let at = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    let (a, b) = (at("왕십리").filter(|_| key == "Kd")?, at("서울숲")?);
+    Some(([js::min(a, b), js::max(a, b)], STEEPEST))
+}
 pub fn fit_profile(key: &str, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
     let at = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    if let (Some(from), Some(to)) = (at("왕십리").filter(|_| key == "Kd"), at("서울숲")) {
+        profile.push([from + js::sign(to - from) * WANGSIMNI_BRINK[0], WANGSIMNI_BRINK[1], 0.]);
+        profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
     if let (Some(gimpo), Some(market)) = (at("김포공항").filter(|_| key.starts_with("K9")), at("공항시장")) {
         profile.push([market + js::sign(gimpo - market) * ONE_VAULT[0], ONE_VAULT[1], 0.]);
         profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
@@ -482,7 +499,7 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     if c.line.code.starts_with("K9") && s.siding.as_deref() == Some("flank") {
         let away = js::abs(d - s.d);
         let aside = -nine_loop(&s.stop.code, s);
-        return spacing(c, d) + (island(s.width) + aside) * (1. - smoothstep(66., 290., away)) - aside * spread(s, away - s.half);
+        return spacing(c, d) + (island(s.width) + aside) * (1. - smoothstep(66., 290., away)) - aside * spread(&s.stop.code, s, (d - s.d) * c.dir, away - s.half);
     }
     let far = apart_at(c, d).map_or(own, |(p, out)| {
         let [a, z] = [p.points[0][0], p.points[p.points.len() - 1][0]];
@@ -516,12 +533,20 @@ fn nine_loop(code: &str, stop: &TrackStop) -> f64 {
 /// 갈라진 구간의 가운데는 사평과 삼성중앙에서 역의 가운데보다 10 m 남짓 개화 쪽이다.
 /// 섬을 사이에 두고 9~12 m 벌어지는 역은 자료가 없어 way.rs의 분기기 자리를 쓴다. 12.2 m인
 /// 마곡나루와 동작에서 가장 급한 곳이 반지름 약 270 m다.
-fn loop_ends(stop: &TrackStop) -> [f64; 2] {
-    if stop.siding.as_deref() == Some("outer") { [24., 164.] } else { [10., 90.] }
+///
+/// 사평(승강장 끝에서 7 m와 35 m)과 삼성중앙 앞쪽(31 m)의 지도 분기점은 두 선로가 4 m 벌어지기에
+/// 너무 가까워 따르지 않는다. 삼전은 앞쪽(하행의 진행 방향)만 272 m로 멀다(OSM 650568207).
+/// `side`는 하행의 앞쪽이 +다.
+fn loop_ends(code: &str, stop: &TrackStop, side: f64) -> [f64; 2] {
+    match (code, stop.siding.as_deref()) {
+        (_, Some("outer")) => [24., 164.],
+        ("931", _) if side > 0. => [205., 285.],
+        _ => [10., 90.],
+    }
 }
 /// 승강장 끝에서 `away`만큼 나간 자리에서 각역 선로가 벌어진 몫.
-fn spread(stop: &TrackStop, away: f64) -> f64 {
-    let [from, to] = loop_ends(stop);
+fn spread(code: &str, stop: &TrackStop, side: f64, away: f64) -> f64 {
+    let [from, to] = loop_ends(code, stop, side);
     1. - smoothstep(from, to, away)
 }
 /// 9호선의 곧은 선로는 급행이 달리는 안쪽 두 가닥(송파나루는 바깥)이고, 각역 열차가 승강장
@@ -534,7 +559,8 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
     }
     let near = track.stops.iter().min_by(|a, b| js::abs(a.d - d).total_cmp(&js::abs(b.d - d)));
     let Some(s) = near.filter(|s| s.siding.is_some()) else { return 0. };
-    -nine_loop(&line.stops[s.i].code, s) * spread(s, js::abs(d - s.d) - half(s)) * track.opposite.unwrap_or(1.)
+    let code = &line.stops[s.i].code;
+    -nine_loop(code, s) * spread(code, s, d - s.d, js::abs(d - s.d) - half(s)) * track.opposite.unwrap_or(1.)
 }
 /// 반대쪽 대피선까지의 거리. 자료가 없으면 좌우 대칭인 `own`이다.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
@@ -555,7 +581,7 @@ pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
         }
     }
     if c.line.code.starts_with("K9") && nine_loop(&s.stop.code, s) != 0. {
-        return own + side * (loop_ends(s)[1] - 164.);
+        return own + side * (loop_ends(&s.stop.code, s, side * c.dir)[1] - 164.);
     }
     // 옆 선로가 끝나는 곳에서 장면의 토막도 나뉘어야 난간이 선로를 가로지르지 않는다.
     if let Some(end) = parallel(c, s, s.d + side) {
@@ -573,7 +599,7 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     if c.line.code == "K9" {
         let wide = nine_loop(&s.stop.code, s);
         if wide != 0. {
-            return wide * spread(s, away);
+            return wide * spread(&s.stop.code, s, (d - s.d) * c.dir, away);
         }
     }
     // 한대앞의 상록수 쪽은 네 선로가 약 570 m 나란하다. 역이 그리는 옆 선로는 HANYANG_END까지
@@ -610,7 +636,9 @@ mod tests {
         track.stops.iter_mut().for_each(|s| s.siding = None);
         let track = Arc::new(track);
         let main = Course::new(&local.line, 1., &HashMap::from([("K9".to_string(), [track.clone(), track])]));
+        let mut seen = 0_usize;
         for s in local.stations.iter().filter(|s| nine_loop(&s.stop.code, s) != 0.) {
+            seen += 1;
             let (mut most, mut wide) = (0f64, 0f64);
             for k in -300..=300 {
                 let d = s.d + k as f64;
@@ -629,6 +657,7 @@ mod tests {
             assert!(most < 0.3 && wide > 4., "{}: {most} {wide}", s.stop.name);
             assert!((nine_loop(&s.stop.code, s) - siding(&local, s.d)[0]).abs() < 1e-9);
         }
+        assert!(seen > 0, "각역 선로가 갈라지는 역이 없다");
     }
     /// 대피선은 승강장 끝에서 멀어질수록 본선에 다가가고, 분기기 끝에서 닿는다.
     #[test]

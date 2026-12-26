@@ -1,9 +1,9 @@
 //! src/scene/daebang.ts
-use super::geometry::Batch;
+use super::geometry::{Batch, P, Sweep};
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::seoul::daebang_profile::{NORTH, SOUTH};
 use crate::seoul::map::l1::open_roads;
 
@@ -100,6 +100,20 @@ fn walk(x: f64, z: f64, s: f64) -> Along {
     let ([a, b, _], [u, v, _]) = (MAIN[i - 1], MAIN[i]);
     let l = at[i] - at[i - 1];
     let f = (t - at[i - 1]) / l;
+    if !WEB_LOOK && i > 1 && i < MAIN.len() - 1 {
+        // The points lie 50 m apart on a curve. Round it, or the walls break at every one of them.
+        let turn = |k: usize| [0, 1].map(|n| (MAIN[k + 1][n] - MAIN[k - 1][n]) / 2.);
+        let (m, n) = (turn(i - 1), turn(i));
+        let on = |k: usize| {
+            let (p, q) = (MAIN[i - 1][k], MAIN[i][k]);
+            let (g, h) = (f * f, f * f * f);
+            let place = (2. * h - 3. * g + 1.) * p + (h - 2. * g + f) * m[k] + (3. * g - 2. * h) * q + (h - g) * n[k];
+            (place, 6. * (g - f) * (p - q) + (3. * g - 4. * f + 1.) * m[k] + (3. * g - 2. * f) * n[k])
+        };
+        let ((x, dx), (z, dz)) = (on(0), on(1));
+        let r = js::hypot(&[dx, dz]);
+        return Along { x, z, dx: dx / r, dz: dz / r };
+    }
     Along { x: mix(a, u, f), z: mix(b, v, f), dx: (u - a) / l, dz: (v - b) / l }
 }
 
@@ -132,10 +146,63 @@ pub fn underpass_roof(x: f64, z: f64) -> Option<f64> {
     let s = past(x, z, length);
     (s >= 0. && s <= length && beside(&MAIN, x, z).distance <= HALF + 4.).then_some(ROOF)
 }
+/// 지하도의 천장 판 밑면의 높이와, 어귀 밖에서 거기까지 내려가는 몫. 본선의 위치에서만 있다.
+pub fn under_the_slab(c: &Course, x: f64, z: f64) -> Option<[f64; 2]> {
+    /// 가선이 어귀 앞에서 내려가는 거리. 추정.
+    const EASE: f64 = 30.;
+    if WEB_LOOK || c.track.han.is_none() || !in_the_box(x, z, EASE) || beside(&MAIN, x, z).distance > HALF {
+        return None;
+    }
+    let (length, s) = (length(), past(x, z, length()));
+    Some([ROOF - 0.7, 1. - smoothstep(js::max(-s, s - length), 2., EASE)])
+}
 /// Where the mains are inside the box, or within `reach` metres of one of its mouths.
 pub fn in_the_box(x: f64, z: f64, reach: f64) -> bool {
     let length = length();
     (-reach..=length + reach).contains(&past(x, z, length))
+}
+/// From here on, in metres past the north mouth, the side of the box towards the street is open.
+const OPEN_FROM: f64 = 100.;
+/// The outer wall of the station towards the mains: blocks up to the windows with two teal bands
+/// (41423, 22049, 22050). `x` is the back of a platform on side `s`, `sill` the foot of its windows.
+/// The sizes of the blocks and the height of the lower band are estimates.
+pub fn wall_to_the_mains(b: &Batch, x: f64, s: f64, a: f64, z: f64, sill: f64) {
+    const OUT: f64 = 0.12;
+    const DEEP: f64 = -20.;
+    let mid = (a + z) / 2.;
+    let [out, inside] = [x, 0.].map(|q| b.coord(mid, q, 0.)).map(|p| beside(&MAIN, p.x, p.z).distance);
+    if WEB_LOOK || out >= inside {
+        return;
+    }
+    let q = x + s * OUT;
+    // Down to the ballast of the mains, or to the roof over them.
+    let low = |d: f64| {
+        let p = b.coord(d, q, 0.);
+        let Beside { distance, y, .. } = beside(&MAIN, p.x, p.z);
+        let level = if distance < TROUGH && in_the_box(p.x, p.z, 2.) { ROOF } else { y - 0.9 };
+        js::min(level - b.frame(d).y, sill - 0.5)
+    };
+    let foot = |d: f64, _: f64, y: f64| if y == DEEP { low(d) } else { y };
+    let form = Sweep { height: Some(&foot), ..Sweep::default() };
+    b.sweep_with(Mat::BASE, a, z, &[P(x, sill), P(q, sill), P(q, DEEP)], 0xd9d8d1, 2., 2.4, form);
+    let strip = |h: f64, tall: f64, out: f64, color: u32| {
+        let p = q + s * out;
+        b.sweep(Mat::BASE, a, z, &[P(q, h + tall), P(p, h + tall), P(p, h), P(q, h)], color, 2., 2.4);
+    };
+    let floor = [a, mid, z].map(low).into_iter().fold(f64::NEG_INFINITY, f64::max);
+    for i in js::upto(1., js::max(1., js::floor((sill - floor) / 0.6)), 1.) {
+        strip(sill - i * 0.6, 0.014, 0.004, 0xa9a8a1);
+    }
+    for (h, tall) in [(sill - 0.42, 0.34), (sill - 2.5, 0.26)] {
+        if h > floor {
+            strip(h, tall, 0.03, 0x2b8c88);
+        }
+    }
+    for (i, d) in js::upto(a + 0.6, z, 1.2).enumerate() {
+        let (foot, pier) = (low(d), i % 5 == 4);
+        let (l, w) = if pier { (0.34, 0.05) } else { (0.014, 0.008) };
+        b.box_(Mat::BASE, d, q, (sill - 0.45 + foot) / 2., w, sill - 0.45 - foot, l, if pier { 0xe2e1da } else { 0xa9a8a1 });
+    }
 }
 /// Length of the ramps between retaining walls outside the mouths.
 pub const RAMP: f64 = 46.;
@@ -202,6 +269,15 @@ pub fn daebang_underpass(b: &Batch, a: f64, z: f64) {
             continue;
         }
         for side in [-1., 1.] {
+            // Towards the street the box comes out from under the bank of the four tracks, and stands
+            // on a row of square posts below a thin beam (22049). Their spacing is an estimate.
+            if !WEB_LOOK && side < 0. && s > OPEN_FROM {
+                for at in [s - step / 4., s + step / 4.] {
+                    block(Mat::CEMENT, at, side * (HALF - 0.3), 18.4, ROOF - 1.05, 0.6, 0.6, concrete);
+                }
+                block(Mat::CEMENT, s, side * (HALF - 0.3), ROOF - 1.05, ROOF - 0.7, 0.6, step + 0.1, cap);
+                continue;
+            }
             block(Mat::CEMENT, s, side * (HALF - 0.4), 18.4, ROOF - 0.7, 0.8, step + 0.1, concrete);
         }
         block(Mat::CEMENT, s, 0., ROOF - 0.7, ROOF, 2. * HALF, step + 0.1, concrete);
@@ -212,6 +288,10 @@ pub fn daebang_underpass(b: &Batch, a: f64, z: f64) {
         }
         block(Mat::CEMENT, mouth + out * 0.3, 0., ROOF - 0.7, ROOF + 0.75, 2. * HALF + 1.6, 0.6, 0xa6a399);
         block(Mat::CEMENT, mouth + out * 0.34, 0., ROOF + 0.75, ROOF + 0.93, 2. * HALF + 1.9, 0.8, cap);
+        // The walls of the ramp begin half a metre in front of those of the box and further out.
+        for side in [-1., 1.].into_iter().filter(|_| !WEB_LOOK) {
+            block(Mat::CEMENT, mouth + out * 0.25, side * (HALF - 0.1), 18.4, ROOF - 0.7, 1.44, 1.2, concrete);
+        }
         for side in [-1., 1.] {
             block(Mat::STEEL, mouth + out * 0.3, side * (HALF - 1.), ROOF + 0.93, ROOF + 1.95, 0.06, 0.06, 0x687073);
         }

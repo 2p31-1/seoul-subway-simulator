@@ -195,6 +195,15 @@ fn seat_at(i: usize, j: usize, cars: usize, doors: usize) -> Option<(f64, Seat)>
         None
     }
 }
+/// Both outer triangles at door `j` of car `i` in the underground stations of the
+/// Seohae Line, as `seat_at` has them. At 1-4 both are blue: Sosaeul, Siheung Daeya,
+/// Sinhyeon, Siheung City Hall, Dalmi and Siu (36783, 36778, 36768, 36759, 36743,
+/// 36726). The left one, towards car 2, has the wheelchair (36759, 36778); the other
+/// shows somebody seated (36743). Plain at 4-2 (36774) and in the second car (36736).
+/// No photograph shows the first and last doors of the other cars, so those stay plain.
+fn seohae_seats(i: usize, j: usize) -> Vec<(f64, Seat)> {
+    if (i, j) == (0, 3) { vec![(-1., Seat::Wheelchair), (1., Seat::Elderly)] } else { vec![] }
+}
 /// Osan University was photographed with plain triangles at such a door (4-1).
 /// So was Chowol (1-4), the only one of the Gyeonggang Line. Its other stations
 /// are est.
@@ -474,7 +483,12 @@ pub(crate) fn fit(heads: &[(&Batch, &Platform)], home: &TrainSpec, strip: Strip)
                     if numbers {
                         marks.push((Mark::Number(i, j), p, yaw));
                     }
-                    if let Some((o, kind)) = seat_at(i, j, row.at.len(), train.doors.len()).filter(|_| !plain(&c.line.code, code)) {
+                    let seats = if &*c.line.code == "Ki" && !st.outside {
+                        seohae_seats(i, j)
+                    } else {
+                        seat_at(i, j, row.at.len(), train.doors.len()).filter(|_| !plain(&c.line.code, code)).into_iter().collect()
+                    };
+                    for (o, kind) in seats {
                         let (p, yaw) = row.spot(d + o * row.way * beside, seat, floor + HIGH);
                         marks.push((Mark::Sign(kind), p, yaw));
                     }
@@ -506,6 +520,14 @@ mod tests {
         assert_eq!(at(8, 4), Some((-1., Seat::Elderly)));
         for (car, door) in [(10, 4), (1, 1), (4, 2), (6, 3)] {
             assert_eq!(at(car, door), None);
+        }
+    }
+    #[test]
+    fn only_one_door_of_the_seohae_line_has_seats() {
+        for i in 0..4 {
+            for j in 0..4 {
+                assert_eq!(seohae_seats(i, j).len(), if (i, j) == (0, 3) { 2 } else { 0 }, "{}-{}", i + 1, j + 1);
+            }
         }
     }
     /// The first door of the table is the one nearest the front.

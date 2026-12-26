@@ -68,12 +68,12 @@ pub struct Stretch {
     slabs: HashMap<i64, Vec<u32>>,
 }
 impl Stretch {
-    fn new(model: &Model, c: &Course, from: f64, to: f64) -> Self {
+    pub fn new(model: &Model, c: &Course, from: f64, to: f64) -> Self {
         Self::beside(model, &[], c, from, to)
     }
     /// The same with the blades of the points of the sections before and after it: the section
     /// where a turnout starts lays them whole, also beyond its own end.
-    fn beside(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64) -> Self {
+    pub(super) fn beside(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64) -> Self {
         let frames: Vec<_> = (0..=((to - from) * 2.) as usize + 40).map(|i| c.frame(from - 10. + i as f64 / 2.)).collect();
         let (middle, sign) = (c.frame((from + to) / 2.), c.layout_sign((from + to) / 2.));
         // The opposite road goes farther away in places.
@@ -511,6 +511,10 @@ impl<'a> Ride<'a> {
             for (path, _) in self.paths.iter().filter(|(_, reach)| from >= reach[0] && to <= reach[1]) {
                 let (x, y) = (self.express.axis(self.c, path, from), self.express.axis(self.c, path, to));
                 let Some((x, y)) = x.zip(y).filter(|(x, y)| (x - y).abs() < 0.4) else { continue };
+                // 옆의 둥근 굴에 든 차량은 그리지 않는다.
+                if self.express.walled_off(self.c, (from + to) / 2., (x + y) / 2.) {
+                    continue;
+                }
                 if !lanes.iter().any(|l| (l[0] - x).abs() < 0.02 && (l[1] - y).abs() < 0.02) {
                     lanes.push([x, y]);
                 }

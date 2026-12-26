@@ -154,14 +154,20 @@ pub struct Joint {
     pub home: Matrix4,
     pub motion: Motion,
 }
-impl Joint {
-    pub fn at(&self, amount: f64) -> Matrix4 {
+impl Motion {
+    /// 기준 자세에서 마디 자체의 축을 따라 움직인다. 입력의 범위와 단위는 마디마다 다르다.
+    pub fn at(self, home: Matrix4, amount: f64) -> Matrix4 {
         let mut local = Matrix4::new();
-        match self.motion {
+        match self {
             Motion::Turn([x, y, z], angle) => local.make_rotation_axis(v3(x, y, z), angle * amount),
             Motion::Slide([x, y, z]) => local.make_translation(x * amount, y * amount, z * amount),
         };
-        *Matrix4::new().multiply_matrices(self.home, local)
+        *Matrix4::new().multiply_matrices(home, local)
+    }
+}
+impl Joint {
+    pub fn at(&self, amount: f64) -> Matrix4 {
+        self.motion.at(self.home, amount)
     }
 }
 

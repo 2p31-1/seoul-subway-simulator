@@ -1,7 +1,7 @@
 //! src/scene/dobong.ts
 use super::platform_details::platform_details;
 use super::station_survey::station_survey;
-use super::catenary::{support, supports};
+use super::catenary::{support, supports_on};
 use super::geometry::*;
 use super::open_station::Apron;
 use super::seoul_facades::tree;
@@ -21,7 +21,7 @@ const GLASS: u32 = 0x466066;
 // platform. OSM 382002933, 455955630, 1021365193 and 1021365196.
 // Fixed building axes keep the long workshop straight even though the
 // running line bends away. Heights and doors from 75HL-jZ6Hvk, 02:44–03:09.
-fn workshops(b: &Batch, ground: f64) {
+pub fn workshops(b: &Batch, ground: f64) {
     let shed = |x: f64, z: f64, angle: f64, length: f64, width: f64, h: f64, bays: f64| {
         let dx = -js::sin(angle);
         let dz = -js::cos(angle);
@@ -169,7 +169,7 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         b.box_(Mat::BASE, bay, back - s * 0.004, f + 2.16, 0.012, 0.338, bay_width, JANGAM_STRIP);
         b.face(labels.name_for(false), bay, back - s * 0.022, f + 2.05, 4.32, 2.07, -s * js::PI / 2., WHITE, 0.);
     }
-    jangam_hall(b, st, back, f, ground);
+    jangam_hall(b, st, back, f, ground, false);
     jangam_yard(b, st);
-    supports(a, z, |d, _| support(b, d, &[0.], start, end));
+    supports_on(&b.course, a, z, |d, _| support(b, d, &[0.], start, end));
 }

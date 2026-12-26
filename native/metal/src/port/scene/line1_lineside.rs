@@ -2,6 +2,7 @@
 use super::geometry::{Batch, P, ProfilePoint, Sweep, random};
 use super::guro_junction::guro_beside;
 use super::guro_yard::guro_layout;
+use super::pine::pine;
 use super::seoul_facades::tree;
 use super::stations::neighbour::bush_beside;
 use super::verge::{Barrier, FOLIAGE, Place, VergeLand, barrier, verge_land};
@@ -9,7 +10,7 @@ use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::seoul::line1_lineside::{GROVES, House, LINESIDE, LinesideRow, LowHall, SEEN_AGAIN, SHEDS};
+use crate::seoul::line1_lineside::{GROVES, Grove, House, LINESIDE, LinesideRow, LowHall, PINES, SEEN_AGAIN, SEEN_ON_FILM, SHEDS};
 use crate::seoul::map::l1::open_roads;
 use std::sync::{Arc, Mutex};
 
@@ -29,6 +30,7 @@ fn style(finish: &str) -> &'static str {
         "greenMesh" => "greenMesh",
         "twoTier" => "twoTier",
         "darkRib" => "darkRib",
+        "yellowGreen" => "yellowGreen",
         _ => unreachable!("lineside finish {finish}"),
     }
 }
@@ -146,7 +148,8 @@ fn find(c: &Course, land: Option<&VergeLand>, again: bool) -> Vec<Wall> {
         land.is_some_and(|l| l.water.as_ref().is_some_and(|f| f(x, z)) || l.rail_pier_clear.as_ref().is_some_and(|f| !f(x, z, 0.25)))
     };
     let more: &[LinesideRow] = if again { SEEN_AGAIN } else { &[] };
-    for (seed, &(_, finish, shrubs, xz, bank)) in LINESIDE.iter().chain(more).enumerate() {
+    let film: &[LinesideRow] = if again { SEEN_ON_FILM } else { &[] };
+    for (seed, &(_, finish, shrubs, xz, bank)) in LINESIDE.iter().chain(more).chain(film).enumerate() {
         let xz = if again { before_the_leads(xz) } else { xz };
         let look = seen_again(finish, xz).filter(|_| again).unwrap_or_else(|| style(finish));
         let moved = (look == "louvreCap").then(|| set_back(xz));
@@ -240,6 +243,7 @@ struct Stand {
     z: f64,
     height: f64,
     seed: f64,
+    pine: bool,
 }
 struct Stands(Vec<Stand>);
 /// Trees of the rows, counted along the row so that both directions agree.
@@ -250,7 +254,10 @@ fn line_trees(c: &Course) -> &[Stand] {
             return Stands(list);
         }
         let coarse = coarse_line(c);
-        for (n, &(_, height, gap, xz)) in GROVES.iter().enumerate() {
+        let more: &[Grove] = if WEB_LOOK { &[] } else { PINES };
+        for (n, &(_, height, gap, xz)) in GROVES.iter().chain(more).enumerate() {
+            // The films show pines in the first grove, north of Doksan, and in the added one.
+            let is_pine = !WEB_LOOK && (n == 0 || n >= GROVES.len());
             let rng = random(n as f64 * 6151. + 11.);
             let mut rest = gap * rng.next();
             for leg in xz.windows(4).step_by(2) {
@@ -264,7 +271,7 @@ fn line_trees(c: &Course) -> &[Stand] {
                     let seed = js::floor(rng.next() * 1e9);
                     let height = height * (0.72 + rng.next() * 0.5);
                     if let Some([d, ..]) = locate(c, &coarse, x, z).filter(|p| !c.tunnel(p[0])) {
-                        list.push(Stand { d, x, z, height, seed });
+                        list.push(Stand { d, x, z, height, seed, pine: is_pine });
                     }
                     rest += gap * (0.6 + rng.next() * 0.8);
                 }
@@ -411,7 +418,12 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
                 continue;
             }
             if (land.planting_clear)(t.x, t.z, if low { 0.8 } else { width * 0.4 }) {
-                tree(b, t.x, ground(t.x, t.z) - 0.12, t.z, t.height, &random(t.seed), width, low);
+                let y = ground(t.x, t.z) - 0.12;
+                if t.pine {
+                    pine(b, t.x, y, t.z, t.height, &random(t.seed));
+                } else {
+                    tree(b, t.x, y, t.z, t.height, &random(t.seed), width, low);
+                }
             }
         }
     }
@@ -531,7 +543,8 @@ mod tests {
             let (plan, tracks) = departure(&data, "K1", start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             let mut walls = find(&c, None, true);
-            walls.retain(|w| w.seed >= LINESIDE.len() as f64 || w.style == "louvreCap");
+            let again = LINESIDE.len()..LINESIDE.len() + SEEN_AGAIN.len();
+            walls.retain(|w| again.contains(&(w.seed as usize)) || w.style == "louvreCap");
             // Style and the least length in metres.
             for (style, least) in [("louvreCap", 200.0_f64), ("twoTier", 25.0_f64), ("darkRib", 18.0_f64), ("greenPane", 55.0_f64)] {
                 let of: Vec<&Wall> = walls.iter().filter(|w| w.style == style).collect();

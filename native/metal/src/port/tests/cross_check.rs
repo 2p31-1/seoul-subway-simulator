@@ -473,15 +473,8 @@ fn beside_line(e: &Course, f: f64, x: f64, y: f64, z: f64) -> Option<[f64; 2]> {
     let near = roads(e, f).into_iter().map(|q| [(q - x).abs(), (level(q) - y).abs()]);
     near.min_by(|a, b| (a[0] + a[1]).total_cmp(&(b[0] + b[1])))
 }
-/// 마천지선 상행은 강동 동쪽에서 5호선의 두 선로 아래를 건넌다. 옆 선로에 높이를 따로 줄 수 없어
-/// 두 계통의 장면이 이 350 m에서 0.57 m까지 다르다. 옆 선로의 높이를 넣으면 이 예외를 지운다.
-const GANGDONG: [f64; 2] = [250., 600.];
-const GANGDONG_OFF: f64 = 0.58;
 /// 터널 하나가 레일에서 천장 바깥까지 차지하는 높이(추정).
 const BORE: f64 = 5.;
-fn at_gangdong(c: &Course, d: f64) -> bool {
-    c.stations.iter().filter(|s| s.stop.name == "강동").any(|s| (GANGDONG[0]..=GANGDONG[1]).contains(&((d - s.d) * c.dir)))
-}
 fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
     let c = &list[n].course;
     let shifted = |m: usize| if m == 0 { shift } else { 0. };
@@ -529,16 +522,15 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             // 아래위로 터널 하나 높이 넘게 떨어진 다른 노선은 다른 터널이다(송정~마곡, 미금). 줄기를 함께
             // 쓰는 노선은 같은 선로여야 하므로 센다.
             let trunks = |a: &Course, b: &Course| home(a, d).0.line.code == b.line.code || home(b, f).0.line.code == a.line.code;
-            if kind(&list[n], &list[m]) == "노선 사이" && c.tunnel(d) && e.tunnel(f) && (y - own.y).abs() > BORE && !trunks(c, e) {
+            // 신정지선은 신도림을 나와 2호선의 굴 아래를, 마천지선은 강동을 나와 5호선의 굴 아래를 건넌다.
+            let under = matches!((&*list[n].key, &*list[m].key), ("K2", "K2D") | ("K2D", "K2") | ("K5", "K5M") | ("K5M", "K5"));
+            if (under || kind(&list[n], &list[m]) == "노선 사이") && c.tunnel(d) && e.tunnel(f) && (y - own.y).abs() > BORE && !trunks(c, e) {
                 continue;
             }
             let known = |c: &Course, d: f64| on_map(c, d) || yard::offset(c, 0, d).is_some();
             let mapped = known(c, d) && known(e, f);
-            // 강동의 교차 밖이거나 거기서도 정한 값을 넘으면 줄기를 떠난 뒤라도 센다.
-            let macheon = matches!((&*list[n].key, &*list[m].key), ("K5", "K5M") | ("K5M", "K5"));
-            let crossing = macheon && at_gangdong(c, d);
             let mut note = |what, state, off| {
-                let mapped = mapped || settled(c, e) && !(crossing && off <= GANGDONG_OFF);
+                let mapped = mapped || settled(c, e);
                 out.push(Note { pair: (n, m), what, state, off, at: place(c, d), mapped });
             };
             note("선로", if off < 2.5 { state(off) } else { State::Missing }, off);

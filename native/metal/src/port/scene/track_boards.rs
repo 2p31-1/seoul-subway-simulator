@@ -8,8 +8,11 @@
 //! the board, 1.34 m, and an eye 1.55 m above the floor.
 use super::board_sizes::{hang_board, hold_board};
 use super::geometry::Batch;
+use super::lane_station::hosts_island;
 use super::platform_access::{boarded, served};
 use super::signs::{SignKey, Signs};
+use super::split_side::same_side;
+use super::stations::ansan_line::station_key;
 use super::way::gap_at;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -53,11 +56,20 @@ pub fn board_reach(st: &Platform) -> f64 {
 /// have windows or a wall to carry it: 33411 Geumgok, 33204 Byeollae, 33642
 /// Galmae, 3529 Choji and Cheonmasan. Seoul Station stands it by the fence.
 pub fn board_in_middle(line: &str, code: &str) -> bool {
+    let (line, code) = station_key(line, code);
     ["K1", "K4", "Kc", "Kf"].iter().any(|l| line.starts_with(l)) && !matches!(code, "P127" | "P124" | "P123" | "P129" | "452" | "P313")
 }
 /// Whether the edge is that of the reference course and not of the trains back.
 /// Both edges of an island between a main and a refuge track serve one way.
 pub fn near_edge(c: &Course, st: &Platform, edge: f64) -> bool {
+    if hosts_island(c, st) {
+        // The far face belongs to the trains of another line.
+        return js::abs(edge) < st.edge + 0.5;
+    }
+    if same_side(c, st) {
+        // At Chuncheon the road of platform 3 lies nearer to that of the trains away.
+        return if st.side < 0. { edge < st.edge } else { edge < gap_at(c, st.d) };
+    }
     js::abs(edge) <= js::abs(edge - gap_at(c, st.d))
 }
 fn screen(labels: &Signs, near: bool) -> SignKey {

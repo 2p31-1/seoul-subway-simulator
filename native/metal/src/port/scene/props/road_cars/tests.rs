@@ -63,7 +63,8 @@ fn reference(kind: RoadVehicle) -> (f64, f64, [f64; 5]) {
 #[test]
 fn reference_boxes_match_traffic_clearance() {
     for kind in RoadVehicle::ALL {
-        let (width, half, _) = reference(kind);
+        // The traffic uses the bodies in `street`, where this slot is a short hatchback.
+        let (width, half) = if kind == RoadVehicle::Kia { (0.98, 1.81) } else { (reference(kind).0, reference(kind).1) };
         assert_eq!(road_flow::vehicle_half(kind), half);
         // Exercise the private body width via the actual occupancy boundary.
         let mut grid = road_traffic::VehicleGrid::default();

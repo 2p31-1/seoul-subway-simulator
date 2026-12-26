@@ -286,7 +286,8 @@ pub fn shaft(b: &Batch, id: &str, at: [f64; 3], half: f64, h: f64) {
     }
     match id {
         "309" => winding(b, at, half, h),
-        "311" | "313" => fluted(b, at, half, h),
+        // Baekseok has the flutes of `Clad::Rib` instead.
+        "311" => fluted(b, at, half, h),
         "314" => stepped_foot(b, at, half * 0.8),
         _ => super::k3_north::shaft(b, id, at, half),
     }
@@ -309,8 +310,8 @@ fn winding(b: &Batch, [d, x, y]: [f64; 3], r: f64, h: f64) {
         sheet(b, Mat::BASE, [p(s, low), p(t, low), p(t, high), p(s, high)], 0xb8775c, 1.);
     }
 }
-/// Jeongbalsan and Baekseok: sheets with fine upright grooves over a black foot
-/// (24404, 24407, 31109, 36391, 36399 and 31099, 36366, 36367, 29325).
+/// Jeongbalsan: sheets with fine upright grooves over a black foot
+/// (24404, 24407, 31109, 36391, 36399).
 fn fluted(b: &Batch, [d, x, y]: [f64; 3], r: f64, h: f64) {
     b.pole(Mat::BASE, d, x, y + 0.075, r + 0.016, 0.15, 0x2a2829);
     for i in js::range(0., 24.) {

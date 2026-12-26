@@ -779,6 +779,10 @@ impl Contact {
         let distance = a.distance_to(b);
         let width = js::min(5.8, 1.1 + h * 0.083);
         let count = (distance / 9.).ceil();
+        // 9 m마다 잰 땅을 곧게 이은 그늘은, 그 사이에 파인 선로가 있으면 열차 자리 위에 뜬다. 땅이 그늘에서
+        // 이만큼 벗어나거나 땅에 구멍이 난 칸은 그리지 않는다.
+        const LIFT: f64 = 0.8;
+        let mut last = [0f64; 2];
         for j in 0..=count as usize {
             let x = a.x + distance * j as f64 / count * dx;
             let z = a.y + distance * j as f64 / count * dz;
@@ -791,7 +795,18 @@ impl Contact {
                 self.vertices.push(Vertex::at([x, pavement(land, x, z) + 0.024, z], [0., 0.]));
                 self.rgba.extend([0.012, 0.019, 0.026, alpha]);
             }
-            if j > 0 {
+            let before = last;
+            last = [1, 2].map(|n| self.vertices[k as usize + n].p().y);
+            let on_ground = |n: usize| {
+                let q = width * [0.22, 1.][n];
+                [0., 0.25, 0.5, 0.75, 1.].iter().all(|t| {
+                    let back = distance / count * (1. - t);
+                    let (x, z) = (x - dx * back - dz * q, z - dz * back + dx * q);
+                    let ground = pavement(land, x, z) + 0.024;
+                    !land.hollow(x, z) && js::abs(before[n] + (last[n] - before[n]) * t - ground) < LIFT
+                })
+            };
+            if j > 0 && on_ground(0) && on_ground(1) {
                 for n in [k, k + 1] {
                     self.indices.extend([n - 3, n - 2, n, n, n - 2, n + 1]);
                 }
@@ -1076,13 +1091,13 @@ impl SeoulBlocks {
         } else {
             [0x507c70, 0x767e7a, 0x847c76, 0x648d83][style_seed % 4]
         };
-        // Neighbours paint their roofs years apart: a third in green, most of it
-        // bleached, the rest bare or grey. The shares are estimates.
+        // Neighbours paint their roofs years apart: nearly half in green, some of it
+        // bleached, one in blue, the rest bare or grey (20302, 53053). The shares are estimates.
         let roof = if office || apt || h > 32. {
             roof
         } else {
             const ROOFS: [u32; 12] = [
-                0x5f7a6c, 0x74897b, 0x85948a, 0x6b8073, 0x7c7e7a, 0x8d8a83, 0x9b978e, 0x6f7170, 0x85807a, 0xa19b90, 0x7a6d64, 0x908c86,
+                0x4f9474, 0x5f947a, 0x85a08f, 0x6a9a84, 0x568a6c, 0x5287a2, 0x9b978e, 0x6f7170, 0x85807a, 0xa19b90, 0x7a6d64, 0x908c86,
             ];
             ROOFS[(mix(x, 3571, z, 911) >> 5) as usize % ROOFS.len()]
         };
@@ -1628,7 +1643,25 @@ impl SeoulBlocks {
                 b.block(Mat::BASE, x + c * u - s * v, top + y, z + s * u + c * v, width, height, depth, tone, -angle)
             };
             let (core_w, core_l) = (js::min(6., w * 0.34), js::min(6., l * 0.45));
-            roof_box(0., 0., 1.2, core_w, 2.65, core_l, 0xa4a29c);
+            // The stair of a low house comes up at the back wall in a hut of its own,
+            // plastered like the parapet and painted on top like the roof. Some roofs
+            // have a hatch only (20302, 53053). Sizes and shares are estimates.
+            let low = !WEB_LOOK && !office && !apt && district.is_none() && front.is_none() && h <= 20. && js::max(w, l) <= 26.;
+            if low {
+                let dice = (mix(x, 4241, z, 557) >> 5) as usize;
+                let (wide, deep) = (js::min(3., w * 0.34), js::min(3.6, l * 0.4));
+                // The tanks of a quarter stand along the side walls.
+                let room = js::max(0., w * 0.5 - wide * 0.5 - 2.2);
+                let u = room * [-1., -0.5, 0., 0.5, 1.][dice % 5];
+                let v = deep * 0.5 + 0.35 - l * 0.5;
+                if dice / 5 % 7 != 0 {
+                    b.block(Mat::BASE, x + c * u - s * v, top + 1.2, z + s * u + c * v, wide, 2.4, deep, color, -angle);
+                    b.block(Mat::BASE, x + c * u - s * v, top + 2.46, z + s * u + c * v, wide + 0.24, 0.14, deep + 0.24, roof, -angle);
+                    roof_box(u + wide * 0.18, v + deep * 0.5, 1.03, 0.86, 2.02, 0.12, [0x525c5c, 0x6a4a3a, 0x8d9698][dice / 35 % 3]);
+                }
+            } else {
+                roof_box(0., 0., 1.2, core_w, 2.65, core_l, 0xa4a29c);
+            }
             if district.is_some() && w < 30. {
                 roof_box(0., 0., 2.58, core_w + 0.28, 0.16, core_l + 0.28, roof.get_hex() as u32);
                 roof_box(0., -core_l * 0.5, 1.12, 1.14, 2.25, 0.14, 0x525c5c);

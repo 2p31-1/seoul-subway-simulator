@@ -183,6 +183,8 @@ pub struct Batch {
     pub shafts: RefCell<Vec<[f64; 4]>>,
     /// Lights placed so far, where a floor is going to mirror them.
     pub lamps: RefCell<Option<Vec<Lamp>>>,
+    /// The same in the world with their areas, where they are to light people.
+    pub fittings: RefCell<Option<Vec<[f64; 4]>>>,
     /// Ballast laid so far, to find where two roads share it.
     pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
     /// Trees of solid models, drawn together at the end.
@@ -203,6 +205,11 @@ pub struct Batch {
     /// The train whose signals stand beside this track, and where its course has the track.
     /// `None` where they are those of `course`.
     pub train: Option<(Arc<Course>, Home)>,
+    /// Takes the plain wire fence. Where it is set the rest of this batch is thrown away: only
+    /// the fences of another line are wanted. See `between_lines::drawn_apart`.
+    pub wire: Option<Box<Batch>>,
+    /// Doors for the other trains that call here.
+    pub(super) gates: RefCell<Vec<super::gates::Gates>>,
     _building: crate::material::Building,
 }
 /// The arguments of one `box` call.
@@ -220,6 +227,9 @@ pub struct BoxCall {
     pub rz: f64,
 }
 
+/// Every flat picture placed while a test listens: along, across, height, width, height of the picture and turn.
+#[cfg(test)]
+pub static FACES: std::sync::Mutex<Option<Vec<(Mat, [f64; 6])>>> = std::sync::Mutex::new(None);
 #[allow(clippy::too_many_arguments)]
 impl Batch {
     pub fn new(course: &Arc<Course>, kit: &Arc<Surfaces>, name: &'static str) -> Self {
@@ -242,6 +252,7 @@ impl Batch {
             shafts: RefCell::default(),
             hung: RefCell::default(),
             lamps: RefCell::default(),
+            fittings: RefCell::default(),
             beds: RefCell::default(),
             stands: RefCell::default(),
             streets: None,
@@ -249,7 +260,9 @@ impl Batch {
             section: None,
             forms: RefCell::default(),
             train: None,
+            wire: None,
             displays: vec![],
+            gates: RefCell::default(),
             _building: kit.build(),
         }
     }
@@ -327,6 +340,11 @@ impl Batch {
         draw();
         self.lift.set(None);
         self.frame.set(known);
+    }
+    /// Draw from now on at the height at which `other` draws.
+    pub fn at_height_of(&self, other: &Self) {
+        self.lift.set(other.lift.get());
+        self.frame.set((f64::NAN, Frame::default()));
     }
     /// Whether the draw calls now belong to a road over the player's tunnel.
     pub fn above(&self) -> bool {
@@ -419,6 +437,17 @@ impl Batch {
         }
     }
     fn light(&self, key: Mat, c: Color, lamp: Lamp) {
+        if let Some(list) = &mut *self.fittings.borrow_mut()
+            && (luminous(key, c) || key == super::platform_finish::CANOPY_LAMP)
+            && js::min(lamp.w, lamp.l) >= 0.03
+        {
+            let n = js::ceil(lamp.l / 2.);
+            let x = lamp.x * self.layout_sign(lamp.d);
+            list.extend(js::range(0., n).map(|i| {
+                let p = self.frame(lamp.d + ((i + 0.5) / n - 0.5) * lamp.l);
+                [p.x - p.dz * x, p.y + lamp.y, p.z + p.dx * x, lamp.w * lamp.l / n]
+            }));
+        }
         if let Some(list) = &mut *self.lamps.borrow_mut()
             && luminous(key, c)
         {
@@ -461,7 +490,19 @@ impl Batch {
         self.place(&UNITS.hoop, key, d, x, y, r * 2., h, r * 2., c);
     }
     pub fn face<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64) {
+        #[cfg(test)]
+        if let Some(faces) = &mut *FACES.lock().unwrap() {
+            faces.push((key, [d, x, y, w, h, yaw]));
+        }
         self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
+    }
+    /// What a picture needs beyond its gap of some millimetres to stay before its
+    /// board. From 2^15 m the f32 grid of the places is 3.9 mm, and 7.8 mm from
+    /// 2^16 m, so either may land behind the other, as at Asin, Yongmun, Cheonan,
+    /// Namchuncheon or Dongducheon.
+    pub fn grid_gap(&self, d: f64) -> f64 {
+        let p = self.frame(d);
+        if js::max(js::abs(p.x), js::abs(p.z)) >= 32768. { 0.015 } else { 0. }
     }
     /// Face mounted on an object at `d`, raised along its own normal by `out`.
     /// Offsetting `d` instead sinks the face into its board on the inside of
@@ -515,6 +556,13 @@ impl Batch {
             g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
         });
     }
+    /// A `quad` on a floor, turned face up whichever way round its corners go.
+    /// Floors are drawn from above only.
+    pub fn floor_quad<'a>(&self, key: Mat, [p, q, r, s]: [Vector3; 4], color: impl Into<Shade<'a>>, tile: f64) {
+        let up = (q.z - p.z) * (s.x - p.x) - (q.x - p.x) * (s.z - p.z);
+        let [p, q, r, s] = if up < 0. { [q, p, s, r] } else { [p, q, r, s] };
+        self.quad(key, p, q, r, s, color, tile);
+    }
     /// `quad` with its own place on the picture for every corner, so that a
     /// pattern runs on across neighbouring quads.
     pub fn quad_uv<'a>(&self, key: Mat, corners: [(Vector3, [f64; 2]); 4], color: impl Into<Shade<'a>>) {
@@ -564,7 +612,7 @@ impl Batch {
             return;
         }
         let sign = self.layout_sign((a + b) / 2.);
-        if self.lamps.borrow().is_some() && o.shift.is_none() && o.stretch.is_none() && o.height.is_none() {
+        if (self.lamps.borrow().is_some() || self.fittings.borrow().is_some()) && o.shift.is_none() && o.stretch.is_none() && o.height.is_none() {
             let of = |i: usize| points.iter().map(move |p| p[i]);
             let (l, r, low) = (js::min_of(of(0)), js::max_of(of(0)), js::min_of(of(1)));
             if js::max_of(of(1)) - low < 0.16 {
@@ -590,7 +638,7 @@ impl Batch {
         // Stones and concrete keep their size however wide the sheet grows. Its texture
         // is counted in metres to the side, so that sheets beside each other agree.
         let level = points.iter().all(|p| js::abs(p[1] - points[0][1]) < 0.8);
-        let spread = !crate::material::WEB_LOOK && o.stretch.is_some() && level && (key == super::ballast::BALLAST || key == Mat::STONE || key == Mat::CEMENT);
+        let spread = !crate::material::WEB_LOOK && o.stretch.is_some() && level && (key == super::ballast::BALLAST || key == super::ballast::SHOULDER || key == Mat::STONE || key == Mat::CEMENT);
         let run: Vec<f64> = if spread { points.iter().map(|p| p[0] - points[0][0]).collect() } else { vec![] };
         let rings = parts as usize + 1;
         let mut out = Vec::with_capacity(rings * span);
@@ -667,6 +715,58 @@ impl Batch {
     /// `b.group.add(other.finish().group)`.
     pub fn append(&self, other: Model) {
         self.model.borrow_mut().append(0, other);
+    }
+    /// Whether nothing drawn so far reaches into a space beside the wall `x`:
+    /// `half` metres to both sides of `d`, from `near` to `far` in front of the
+    /// wall on its side `s`, between the heights `low` and `high`.
+    pub fn clear(&self, d: f64, x: f64, s: f64, half: f64, [near, far]: [f64; 2], [low, high]: [f64; 2]) -> bool {
+        let p = self.frame(d);
+        let k = self.layout_sign(d);
+        // Along the wall, out from it and up.
+        let local = |q: Vector3| {
+            let (u, v) = (q.x - p.x, q.z - p.z);
+            [u * p.dx + v * p.dz, ((v * p.dx - u * p.dz) * k - x) * s, q.y - p.y]
+        };
+        let (from, to) = ([-half, near, low], [half, far, high]);
+        let outside = |corners: &[Vector3]| {
+            let mut span = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+            for &c in corners {
+                for (i, v) in local(c).into_iter().enumerate() {
+                    span[0][i] = js::min(span[0][i], v);
+                    span[1][i] = js::max(span[1][i], v);
+                }
+            }
+            (0..3).any(|i| span[1][i] <= from[i] || span[0][i] >= to[i])
+        };
+        let empty = |shape: &Geometry, at: Option<&Instance>| {
+            let point = |v: &Vertex| {
+                let [a, b, c] = v.position;
+                let q = at.map_or([a, b, c], |i| std::array::from_fn(|r| i.columns[0][r] * a + i.columns[1][r] * b + i.columns[2][r] * c + i.columns[3][r]));
+                v3(q[0] as f64, q[1] as f64, q[2] as f64)
+            };
+            // A shape that lies outside as a whole needs no closer look.
+            if at.is_some() && outside(&shape.vertices.iter().map(point).collect::<Vec<_>>()) {
+                return true;
+            }
+            if shape.indices.is_empty() {
+                return shape.vertices.chunks_exact(3).all(|t| outside(&[point(&t[0]), point(&t[1]), point(&t[2])]));
+            }
+            shape.indices.chunks_exact(3).all(|t| outside(&[0, 1, 2].map(|i| point(&shape.vertices[t[i] as usize]))))
+        };
+        // Far instances are left out by their place alone.
+        let close = |i: &Instance| {
+            let [a, b, c] = &i.columns[3];
+            let long = |v: &[f32; 3]| js::hypot(&[v[0] as f64, v[1] as f64, v[2] as f64]);
+            let at = local(v3(*a as f64, *b as f64, *c as f64));
+            js::hypot(&at) - half - far - js::abs(low) - js::abs(high) < 2. * (long(&i.columns[0]) + long(&i.columns[1]) + long(&i.columns[2]))
+        };
+        self.collections.borrow().iter().all(|c| c.instances.iter().filter(|i| close(i)).all(|i| empty(&c.shape, Some(i))))
+            && self.meshes.borrow().iter().all(|(_, g)| empty(g, None))
+            && self.model.borrow().draws.iter().all(|draw| match &draw.shape {
+                Shape::Standard(g) if draw.instances.is_empty() => empty(g, None),
+                Shape::Standard(g) => draw.instances.iter().all(|i| empty(g, Some(i))),
+                Shape::Coach(_) => true,
+            })
     }
     /// Whether anything so far has this material.
     pub fn uses(&self, key: Mat) -> bool {
@@ -804,7 +904,7 @@ impl Batch {
             let mut draw = Draw::instanced(&c.shape, c.material, c.instances);
             draw.receive_shadow = material.lighting == crate::material::Lighting::Standard;
             draw.cast_shadow = draw.receive_shadow && !material.transparent;
-            super::props::road_cars::banded(draw).into_iter().for_each(|d| {
+            super::props::road_cars::street::banded(draw).into_iter().for_each(|d| {
                 out.push(d);
             });
         }
@@ -820,6 +920,7 @@ impl Batch {
         for Forms { center, edge, parts: [full, plain] } in forms {
             for (part, [near, far]) in [(full, [0., edge]), (plain, [edge, f64::INFINITY])] {
                 let mut model = part.finish();
+                super::props::road_cars::street::one_band(&mut model);
                 for draw in &mut model.draws {
                     draw.range = Some(Range { center, near, far, hysteresis: 0. });
                 }

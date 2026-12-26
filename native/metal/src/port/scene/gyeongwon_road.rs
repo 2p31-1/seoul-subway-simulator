@@ -103,6 +103,7 @@ const LINKS: &[Link] = &[
         1.,
         &[
             [2345.5, 4325.2],
+            [2303., 4361.7],
             [2277., 4384.],
             [2232., 4429.],
             [2207., 4462.],
@@ -113,6 +114,7 @@ const LINKS: &[Link] = &[
             [1962., 4879.],
             [1911., 4911.],
             [1867., 4934.],
+            [1848., 4953.],
             [1828., 4973.],
         ],
         false,
@@ -129,6 +131,7 @@ const LINKS: &[Link] = &[
             [2172., 4525.],
             [2211., 4465.],
             [2251., 4418.],
+            [2298., 4372.5],
             [2346., 4326.],
         ],
         false,
@@ -291,6 +294,111 @@ fn portal_strip(r: &Road) -> bool {
     const ENDS: [[f64; 2]; 6] = [[1154., 5090.], [1182., 5093.], [1209., 5096.], [1257., 5096.], [1217., 5091.], [1176., 5086.]];
     r.width == 4. && (r.x >= 1204. && r.x <= 1302. && r.z >= 5184. && r.z <= 5280. || ENDS.contains(&[r.x, r.z]))
 }
+/// Where the two ramps of Banpo Bridge leave their viaducts and where they lie on
+/// the road beside them, as eastings. OSM ends `bridge` at the first (1414486713,
+/// 1029222090 and 1414486734), and the window view Xh5pBU8MKYw shows a wall of
+/// concrete blocks there, some 4.5 m high, at 395 s. The feet are where the lanes
+/// of the map begin to overlap. The west end of 183272645 joins a viaduct.
+const FILLS: [(f64, f64, f64); 3] = [(183272556., 1911., 1848.), (183272556., 2207., 2303.), (183272645., 2211., 2298.)];
+/// How much of the full height a ramp has at this easting.
+fn raised(id: f64, x: f64) -> f64 {
+    // The landed part keeps 2 cm below the road that carries it.
+    FILLS.iter().filter(|f| f.0 == id).map(|(_, top, foot)| js::max(-0.005, js::min(1., (x - foot) / (top - foot)))).fold(1., js::min)
+}
+/// What carries a piece of the ramps of Banpo Bridge.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Bearing {
+    Piers,
+    /// Earth between block walls.
+    Fill,
+    /// The road that it has joined.
+    Road,
+}
+pub fn banpo_ramp(r: &Road) -> Option<Bearing> {
+    if r.salt != 183272556. && r.salt != 183272645. {
+        return None;
+    }
+    let x = (r.x + r.u) / 2.;
+    Some(match raised(r.salt, x) {
+        1. if r.salt == 183272645. && x < 1790. => Bearing::Road,
+        1. => Bearing::Piers,
+        t if t > 0. => Bearing::Fill,
+        _ => Bearing::Road,
+    })
+}
+/// A wall of stained concrete blocks from the ground up to a sloping edge. It faces the
+/// right hand of someone who walks from `a` to `b`.
+fn block_face(b: &Batch, ground: &dyn Fn(f64, f64) -> f64, from: Vector3, to: Vector3) {
+    const COURSE: f64 = 0.5;
+    const JOINT: f64 = 0.035;
+    let key = super::open_concrete::cement(b);
+    let n = js::max(1., js::round(js::hypot(&[to.x - from.x, to.z - from.z]) / 3.));
+    let at = |t: f64| *from.clone().lerp(to, t);
+    for i in js::range(0., n) {
+        let (p, q) = (at(i / n), at((i + 1.) / n));
+        let low = js::min(ground(p.x, p.z), ground(q.x, q.z)) - 0.3;
+        let first = (low / COURSE).floor();
+        for k in js::range(first, (js::max(p.y, q.y) / COURSE).ceil()) {
+            let strip = |lo: f64, hi: f64, shade: u32| {
+                let [a, z] = [p, q].map(|p| js::min(hi, p.y));
+                if js::max(a, z) - lo < 0.005 {
+                    return;
+                }
+                let corner = |p: Vector3, y: f64| Vector3::new(p.x, js::max(lo, y), p.z);
+                b.quad(key, corner(p, lo), corner(q, lo), corner(q, z), corner(p, a), shade, 3.);
+            };
+            let y = k * COURSE;
+            // Every block has its own tone, and water has run down some of the joints.
+            let tone = js::abs(js::sin(p.x * 12.99 + p.z * 78.23 + k * 37.72) * 43758.55) % 1.;
+            let wet = js::abs(js::sin(p.x * 3.17 + p.z * 5.31) * 9151.7) % 1. < 0.22;
+            let grey = (1. - 0.12 * tone) * if wet { 0.92 } else { 1. };
+            let shade = [0xbd, 0xb8, 0xac].into_iter().fold(0, |all, c| all << 8 | (f64::from(c) * grey) as u32);
+            strip(y, y + JOINT, 0x7d786d);
+            strip(y + JOINT, y + COURSE, shade);
+        }
+    }
+}
+/// The edges of a ramp of Banpo Bridge: a kerb with a tube on short posts, and below it the
+/// block walls where the ramp stands on earth.
+pub fn banpo_ramp_edges(b: &Batch, r: &Road, level: [f64; 2], ground: &dyn Fn(f64, f64) -> f64) {
+    let bearing = banpo_ramp(r);
+    if bearing.is_none_or(|kind| kind == Bearing::Road) {
+        return;
+    }
+    let length = r.length();
+    let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+    let at = |t: f64, q: f64, y: f64| Vector3::new(r.x + dx * t - dz * q, level[0] + (level[1] - level[0]) * t / length + y, r.z + dz * t + dx * q);
+    let half = r.width / 2.;
+    for side in [-1., 1.] {
+        // Both pieces of a bend end on the line that halves it.
+        let miter = |turn: f64| side * half * js::tan(turn * 0.01 / 2.);
+        let (lo, hi) = (-miter(r.begin), length + miter(r.end));
+        let line = side * (half - 0.15);
+        b.rod(Mat::CEMENT, at(lo, line, 0.13), at(hi, line, 0.13), 0.3, 0xa7a196, 0.34);
+        b.rod(Mat::STEEL, at(lo, line, 0.78), at(hi, line, 0.78), 0.11, 0xa9aeac, 0.);
+        let n = js::max(1., js::round((hi - lo) / 3.));
+        for i in js::range(0., n) {
+            let t = lo + (hi - lo) * (i + 0.5) / n;
+            b.rod(Mat::STEEL, at(t, line, 0.25), at(t, line, 0.8), 0.1, 0x8d9290, 0.);
+        }
+        if bearing == Some(Bearing::Fill) {
+            let edge = side * (half + 0.02);
+            let ends = [at(lo, edge, -0.04), at(hi, edge, -0.04)];
+            let [from, to] = if side > 0. { ends } else { [ends[1], ends[0]] };
+            block_face(b, ground, from, to);
+        }
+    }
+    // The abutment under the first beam of the viaduct.
+    let first = |x: f64| FILLS.iter().any(|f| f.0 == r.salt && f.1 == x);
+    if bearing == Some(Bearing::Fill) {
+        if first(r.x) {
+            block_face(b, ground, at(-0.02, -half, -0.7), at(-0.02, half, -0.7));
+        }
+        if first(r.u) {
+            block_face(b, ground, at(length + 0.02, half, -0.7), at(length + 0.02, -half, -0.7));
+        }
+    }
+}
 fn add_link(roads: &mut RoadNetwork, link: &Link) {
     let &Link { id, lanes, points, level } = link;
     let width = if lanes == 3. {
@@ -301,7 +409,6 @@ fn add_link(roads: &mut RoadNetwork, link: &Link) {
         4.24
     };
     let bridge = !level;
-    let lift = if bridge { 38. } else { 0. };
     let mut chain = 0.;
     let mut rows: Vec<(Cell, Road)> = vec![];
     for pair in points.windows(2) {
@@ -325,7 +432,7 @@ fn add_link(roads: &mut RoadNetwork, link: &Link) {
                 forward: lanes,
                 salt: id,
                 chain: js::round(chain * 10.),
-                lift: [lift; 2],
+                lift: if bridge { [x, u].map(|x| 38. * raised(id, x)) } else { [0.; 2] },
                 ..Road::default()
             };
             // Extend the parapet on the outside at both ends of each bend.
@@ -548,6 +655,41 @@ pub fn seobinggo_underpass(b: &Batch, a: f64, z: f64) {
             block(Mat::CEMENT, length + 7., s * 5.84, 16.78, 1.67, 5.82, 15.27, 0x9c978d);
             for d in [2., 6., 10.] {
                 block(Mat::LAMP, length + d, s * 3.37, 18.63, 0.12, 0.11, 2.17, 0xe4dcc2);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod banpo_tests {
+    use super::*;
+
+    fn pieces(id: f64) -> Vec<Road> {
+        let mut roads = RoadNetwork::default();
+        for link in LINKS.iter().filter(|l| l.id == id) {
+            add_link(&mut roads, link);
+        }
+        let mut rows: Vec<Road> = roads.cells().flat_map(|cell| roads.cell(cell)).map(|id| roads[id].clone()).collect();
+        rows.sort_by(|a, b| a.chain.total_cmp(&b.chain));
+        rows
+    }
+    /// The ramps come down on earth without a step and cross the railway on piers.
+    #[test]
+    fn the_banpo_ramps_come_down_between_walls() {
+        for (id, fills) in [(183272556., 2), (183272645., 1)] {
+            let rows = pieces(id);
+            assert!(!rows.is_empty());
+            let kinds: Vec<Bearing> = rows.iter().filter_map(banpo_ramp).collect();
+            let runs = kinds.iter().enumerate().filter(|(i, k)| **k == Bearing::Fill && (*i == 0 || kinds[i - 1] != Bearing::Fill)).count();
+            assert_eq!(runs, fills, "{id}: {kinds:?}");
+            for pair in rows.windows(2) {
+                assert!(js::abs(pair[0].lift[1] - pair[1].lift[0]) < 0.01, "{id}: a step at {}", pair[1].x);
+            }
+            for r in &rows {
+                assert!(js::abs(r.lift[1] - r.lift[0]) < 0.6 * r.length(), "{id}: too steep at {}", r.x);
+                if (1950. ..=2150.).contains(&r.x) {
+                    assert!(banpo_ramp(r) == Some(Bearing::Piers) && r.lift == [38.; 2]);
+                }
             }
         }
     }

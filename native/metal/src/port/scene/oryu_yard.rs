@@ -4,7 +4,7 @@ use crate::js;
 use crate::material::{KeyMap, Mat};
 use crate::scene::ballast::ballast;
 use crate::model::Range;
-use crate::scene::catenary::{ORIGIN, SPAN, support, supports};
+use crate::scene::catenary::{from_mast, support, supports_on};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
 use crate::scene::gyeongin_station::gaebong_at;
 use crate::scene::props::{Lod, yard_kr};
@@ -313,7 +313,7 @@ fn mast_place(c: &Course, st: &Platform) -> Option<[f64; 2]> {
         let d = st.d + c.dir * (MAST + o);
         let x = sections.at(d).centre + c.dir * ASIDE;
         // The beam of a portal would run through the pole.
-        let portal = js::abs(d - ORIGIN - js::round((d - ORIGIN) / SPAN) * SPAN) < 2.;
+        let portal = from_mast(c, d) < 2.;
         let near = |d: f64| rails(c, d).into_iter().any(|axis| js::abs(axis - x) < ROOM);
         let free = !portal && js::abs(d - st.d) > platform_reach(c, st, d - st.d) + 6. && ![d - 1., d, d + 1.].into_iter().any(near);
         free.then_some([d, x])
@@ -515,7 +515,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
             junction(b, p.toe, p.heel, &|d| plan.axis(sections, p.main, d), &|d| plan.axis(sections, p.branch, d));
         }
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         if js::abs(d - st.d) <= st.half {
             return;
         }

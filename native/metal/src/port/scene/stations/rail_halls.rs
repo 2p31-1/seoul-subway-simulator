@@ -112,9 +112,8 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
                 cladding: SHEET,
                 belts: &[0.62, 2.1],
                 boss: true,
-                // Bluer than the paint, as `warm` turns them yellow here (n3-sn-f).
-                wall: Some(0xdde9f8),
-                floor: Some(0xb8bccc),
+                // Set by the ratio of the picture n3-sn-f to photograph 25397.
+                floor: Some(0xcdc3b8),
                 inlay: Some(0x3b3b3d),
                 pattern: Some(Pattern::Splints),
                 clear: true,
@@ -153,7 +152,8 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             "P140" => RailHall { cladding: SHEET, screen: true, machines: 4., clear: true, over: Some(Over::Beams), ..NEW },
             // Shared with the Gyeongui-Jungang Line, see below.
             "K117" => RailHall { cladding: SHEET, machines: 4., ..NEW },
-            "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..NEW },
+            // Blue ends (32677, 39921), unlike the steel ones beside it.
+            "K119" => RailHall { ends: Ends::Blue, cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..NEW },
             "K120" => RailHall { cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..NEW },
             _ => NEW,
         });
@@ -169,11 +169,13 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         // 30433, 26876: two rows of thick round columns in beige, white panels.
         "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..PLAIN },
         // Grey panels, steel columns, black strips in the floor (26872, 42005, 40120).
-        "K117" => RailHall { cladding: SHEET, machines: 4., ..PLAIN },
-        // Discs pressed into the ceiling, white panels (28017, 26877).
-        "K120" => RailHall { cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..PLAIN },
-        // Square white tiles (31723, 37828).
-        "K125" => RailHall { cladding: Some(Wall::Square), ..PLAIN },
+        // Steel ends under a blue top (26629, 40119).
+        "K117" => RailHall { ends: Ends::Steel, cladding: SHEET, machines: 4., ..PLAIN },
+        // Discs pressed into the ceiling, white panels (28017), steel gates (26877).
+        "K120" => RailHall { ends: Ends::Steel, cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..PLAIN },
+        // Square white tiles, pale green enamel round the columns and grey paving
+        // (31723, 37828).
+        "K125" => RailHall { cladding: Some(Wall::Square), painted: true, ..PLAIN },
         // 31794, 38015.
         "K127" => RailHall { cladding: STONE, ..PLAIN },
         // 31051, 36215: gates and pale blue panels in the manner of Line 8, on the
@@ -278,40 +280,9 @@ pub fn gate_blue(ends: Ends) -> u32 {
     match ends {
         Ends::Navy => 0x2f3b7c,
         Ends::Sky => 0x6a9fd6,
-        _ => 0x4c5c98,
+        _ => 0x476398,
     }
 }
-/// One housing of the gates, without its arrows: a closed steel body down to
-/// the floor between broad ends, a black window for the flaps in both sides
-/// and one flat bow over the entry (31435, 32054, 31780, 42280, 20205). The
-/// sizes are estimates, taking a metre for the height.
-pub fn gate_housing(b: &Batch, d: f64, x: f64, y: f64, ends: Ends) {
-    let blue = gate_blue(ends);
-    b.box_(Mat::RUBBER, d, x, y + 0.025, 0.22, 0.05, 1.5, 0x24282b);
-    b.box_(Mat::STEEL, d, x, y + 0.5, 0.25, 0.92, 1.26, 0xb6babb);
-    b.box_(Mat::PAINT, d, x, y + 0.975, 0.27, 0.045, 1.58, blue);
-    if matches!(ends, Ends::Rim | Ends::Sky) {
-        b.box_(Mat::PAINT, d, x, y + 0.925, 0.262, 0.06, 1.26, blue);
-    }
-    if ends == Ends::Rim {
-        b.box_(Mat::PAINT, d, x, y + 0.09, 0.262, 0.08, 1.26, blue);
-    }
-    for s in [-1., 1.] {
-        let (key, color) = if ends == Ends::Steel { (Mat::STEEL, 0xc4c8c9) } else { (Mat::PAINT, blue) };
-        b.box_(key, d + s * 0.71, x, y + 0.5, 0.268, 0.94, 0.17, color);
-        b.box_(Mat::RUBBER, d + s * 0.71, x, y + 0.36, 0.27, 0.006, 0.172, 0x2b3140);
-        // Frame and flap, and the card reader on top.
-        b.box_(Mat::STEEL, d + s * 0.27, x, y + 0.67, 0.256, 0.4, 0.36, 0xd0d3d2);
-        b.box_(Mat::RUBBER, d + s * 0.27, x, y + 0.67, 0.262, 0.34, 0.3, 0x1c1f22);
-        b.box_(Mat::RUBBER, d + s * 0.6, x, y + 1.006, 0.19, 0.02, 0.28, 0x20262a);
-    }
-    let bow = [(-0.3, 1.), (-0.24, 1.27), (0.38, 1.27), (0.46, 1.)];
-    for p in bow.windows(2) {
-        let at = |(u, h): (f64, f64)| b.coord(d + u, x, y + h);
-        b.rod(Mat::PAINT, at(p[0]), at(p[1]), 0.018, blue, 0.07);
-    }
-}
-
 /// The stone comes out yellower than the walls on screen. In the photographs of
 /// 129 halls of the national railway blue is 0.97 of red on the floor, on screen
 /// it was 0.87, while walls and ceilings agreed.
@@ -569,8 +540,15 @@ pub fn rail_ribs(b: &Batch, hall: &Hall, top: f64, color: u32) {
         b.sweep(Mat::BASE, a, z, &[P(x - 0.14, top - 0.008), P(x + 0.14, top - 0.008)], color, 1., 3.2);
     }
 }
-/// The lamps of the halls turn stone and enamel about a tenth bluer than the
-/// photographs show them.
+/// The colour of a wall as the hall shows it. Grey and white ones stay as they
+/// are: made warmer, blue was .76 to .88 of red on screen, against .91 to 1.07 in
+/// photographs of Deokso, Ungilsan and Munsan (31435, 31787, 31402). Yellow
+/// ones, as at Goksan, agreed with theirs (42280).
+pub fn wall_shade(color: u32) -> u32 {
+    let (red, blue) = (f64::from(color >> 16 & 0xff), f64::from(color & 0xff));
+    if blue < red * 0.85 { warm(color) } else { color }
+}
+/// A tenth yellower.
 pub fn warm(color: u32) -> u32 {
     let part = |shift: u32, k: f64| (js::min(255., js::round((color >> shift & 255) as f64 * k)) as u32) << shift;
     part(16, 1.05) | part(8, 1.) | part(0, 0.945)

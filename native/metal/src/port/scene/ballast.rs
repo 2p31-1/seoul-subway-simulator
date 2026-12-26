@@ -26,9 +26,8 @@ fn smoothstep(x: f64, min: f64, max: f64) -> f64 {
     let x = (x - min) / (max - min);
     x * x * (3. - 2. * x)
 }
-// Jeongok to Yeoncheon, cab view at 8650 / 8810 / 8970 s in vVKWyFbRGKY.
-// The pale shoulders fade into older stone south of Jeongok. This is a
-// colour estimate, not the surveyed extent of a track renewal.
+// Pale stone around Jeongok and Yeoncheon (28714, 28753). Between the two and
+// where it fades into older stone south of Jeongok is an estimate.
 fn pale_stone(c: &Course, d: f64) -> f64 {
     if c.line.train.code != "K1" || c.stations.is_empty() {
         return 0.;
@@ -319,6 +318,30 @@ pub fn ballast(kit: &Surfaces) -> Mat {
     BALLAST
 }
 
+/// 본선의 어깨와 둑 윗면의 자갈과 그 색. 바탕 그림 `stone`은 붉은 갈색이라, 회색 노반의 양옆에 갈색 띠가
+/// 놓인 것처럼 보였다. 여주역 앞의 사진 60997과 60999에서는 어깨가 노반과 같은 돌이다.
+pub fn shoulder_stone(kit: &Surfaces, before: u32) -> (Mat, u32) {
+    if WEB_LOOK {
+        return (Mat::STONE, before);
+    }
+    if !kit.has(SHOULDER) {
+        kit.set("rail-shoulder", kit.material(ballast(kit)).plain_copy());
+    }
+    (SHOULDER, 0xb9b2a4)
+}
+/// 구내의 바닥과 재질을 나눈다. 굴 어귀를 비우는 곳과 시험이 둑의 흙을 재질로 가려내기 때문이다.
+pub const SHOULDER: Mat = mat("rail-shoulder");
+/// 옆 선로의 둑(`siding_slopes.rs`). 돌은 옆 선로의 노반과 같다.
+pub const SLOPE: Mat = mat("yard-slope");
+pub fn slope_stone(kit: &Surfaces) -> Mat {
+    if !kit.has(SLOPE) {
+        kit.set("yard-slope", gravel().with_program(Program("seoul-yard-ballast"), vec![]));
+    }
+    SLOPE
+}
+/// 비와 눈이 덮는 몫. `weather.rs`의 표와 같은 차례다.
+pub const COVER: [(Mat, bool, f64, [f64; 2]); 2] = [(SHOULDER, true, 0.79, [1., 1.]), (SLOPE, false, 0.8, [1., 1.])];
+
 /// 옆 선로의 노반. 선로를 따라 늘인 상자다. 본선과 같은 자갈 사진을 지도의 미터로 깔아, 돌의
 /// 크기가 본선과 같고 상자가 맞닿는 곳에서 무늬가 끊기지 않는다.
 pub fn yard_stone(kit: &Surfaces) -> Mat {
@@ -540,7 +563,7 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
         Sweep { shift: Some(axis), lum: Some(&|_, _, _| dim), banked: true, uv_origin: origin, ..Sweep::default() },
     );
     if !WEB_LOOK && z > a {
-        let bed = Bed::new(a, z, axis, *tone.clone().multiply_scalar(dim * (1. + 0.08 * pale)), origin);
+        let bed = Bed::new(a, z, axis, &|d| b.frame(d).y, *tone.clone().multiply_scalar(dim * (1. + 0.08 * pale)), origin);
         let before = b.beds.borrow().clone();
         for other in &before {
             bed.show_through(b, other);
@@ -558,21 +581,32 @@ pub(super) struct Bed {
     z: f64,
     /// Offsets of the road, `STEP` metres apart.
     at: Arc<[f64]>,
+    /// Heights of its frame at the same places. A road can pass over another one.
+    level: Arc<[f64]>,
     tone: Color,
     origin: f64,
 }
 const STEP: f64 = 0.5;
+/// Beds further apart in height than this do not touch.
+const APART: f64 = 0.15;
 /// The rails in the shading of the bed, from its axis.
 const RAIL: f64 = 0.751;
 impl Bed {
-    fn new(a: f64, z: f64, axis: Axis, tone: Color, origin: f64) -> Self {
+    fn new(a: f64, z: f64, axis: Axis, level: Axis, tone: Color, origin: f64) -> Self {
         let n = ((z - a) / STEP).ceil() as usize;
-        Self { a, z, at: (0..=n).map(|i| axis(js::min(z, a + i as f64 * STEP))).collect(), tone, origin }
+        let every = |f: Axis| -> Arc<[f64]> { (0..=n).map(|i| f(js::min(z, a + i as f64 * STEP))).collect() };
+        Self { a, z, at: every(axis), level: every(level), tone, origin }
+    }
+    fn between(&self, list: &[f64], d: f64) -> f64 {
+        let t = ((d - self.a) / STEP).clamp(0., (list.len() - 1) as f64);
+        let i = (t as usize).min(list.len().saturating_sub(2));
+        list[i] + (list[i + 1] - list[i]) * (t - i as f64)
     }
     fn offset(&self, d: f64) -> f64 {
-        let t = ((d - self.a) / STEP).clamp(0., (self.at.len() - 1) as f64);
-        let i = (t as usize).min(self.at.len().saturating_sub(2));
-        self.at[i] + (self.at[i + 1] - self.at[i]) * (t - i as f64)
+        self.between(&self.at, d)
+    }
+    fn height(&self, d: f64) -> f64 {
+        self.between(&self.level, d)
     }
     /// The stretches where the ballast of `over` hides the dark stone under
     /// the rail on side `s`, which lies in a shallow trough.
@@ -584,7 +618,7 @@ impl Bed {
             let e = js::min(z, d + STEP);
             let there = |d: f64| {
                 let gap = self.offset(d) - over.offset(d);
-                gap.abs() > 0.1 && surface_height((gap + s * RAIL).abs()) > surface_height(RAIL) - 0.012
+                gap.abs() > 0.1 && js::abs(self.height(d) - over.height(d)) < APART && surface_height((gap + s * RAIL).abs()) > surface_height(RAIL) - 0.012
             };
             if there(d) || there(e) {
                 match out.last_mut() {
@@ -632,7 +666,7 @@ mod tests {
     fn four_rails_have_four_dark_bands() {
         // The offset grows from none to 4 m, as at a turnout.
         let open = |d: f64| 4. * smoothstep(d, 10., 110.);
-        let (main, branch) = (Bed::new(0., 120., &|_| 0., Color::of(0xffffff), 0.), Bed::new(0., 120., &open, Color::of(0xffffff), 0.));
+        let (main, branch) = (Bed::new(0., 120., &|_| 0., &|_| 0., Color::of(0xffffff), 0.), Bed::new(0., 120., &open, &|_| 0., Color::of(0xffffff), 0.));
         let shown = |bed: &Bed, over: &Bed, s: f64, d: f64| {
             let gap = bed.offset(d) - over.offset(d);
             let buried = surface_height((gap + s * RAIL).abs()) > surface_height(RAIL) + 1e-9;
@@ -650,8 +684,10 @@ mod tests {
         // Only the inner rails are ever buried, and nothing is added once the beds part.
         let last = main.hidden(&branch, 1.).last().unwrap()[1];
         assert!(!main.hidden(&branch, 1.).is_empty() && open(last) < 2.6, "{last}");
-        let far = Bed::new(0., 120., &|_| 4., Color::of(0xffffff), 0.);
+        let far = Bed::new(0., 120., &|_| 4., &|_| 0., Color::of(0xffffff), 0.);
         assert!([-1., 1.].iter().all(|s| main.hidden(&far, *s).is_empty() && far.hidden(&main, *s).is_empty()));
+        // A road that crosses overhead buries nothing.
+        let above = Bed::new(0., 120., &open, &|_| 6., Color::of(0xffffff), 0.);
+        assert!([-1., 1.].iter().all(|s| main.hidden(&above, *s).is_empty() && above.hidden(&main, *s).is_empty()));
     }
-
 }

@@ -20,6 +20,7 @@ pub mod fittings_kr;
 pub mod form;
 pub(crate) mod facade_sites;
 pub mod forecourt_cycles;
+pub mod forecourt_kr;
 pub mod forecourt_street;
 pub mod forecourt_transit;
 pub mod platform;
@@ -145,6 +146,7 @@ fn add_changed(b: &Batch, center: Vector3, name: &'static str, change: impl Fn(M
         let detail = Batch::new(&b.course, &b.kit, name);
         build(&detail, lod);
         let mut model = detail.finish();
+        road_cars::street::one_band(&mut model);
         for draw in &mut model.draws {
             draw.material = change(draw.material);
             draw.range = Some(crate::model::Range {

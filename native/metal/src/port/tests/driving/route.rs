@@ -55,8 +55,11 @@ fn run(key: &str, dir: f64) {
     let mut s = board(key, origin, dir, None, Mode::Ride);
     let c = s.course.clone();
     let steepest = if key == "Kb" { 0.055 } else if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
+    // From the bridges at Wangsimni down under the stream. docs/rail-map.md
+    let dive = ["왕십리", "서울숲"].map(|n| c.stations.iter().find(|p| key == "Kd" && p.stop.name == n).map_or(f64::NAN, |p| p.d));
     for d in upto(c.length, 2.) {
-        assert!(c.grade(d).abs() <= steepest, "{key} {dir} {d}");
+        let most = if d >= dive[0].min(dive[1]) && d <= dive[0].max(dive[1]) { 0.035 } else { steepest };
+        assert!(c.grade(d).abs() <= most, "{key} {dir} {d}");
     }
     for zones in c.track.zones.windows(2) {
         let ([a, inside, _], [b, next, _]) = (zones[0], zones[1]);
@@ -80,11 +83,16 @@ fn run(key: &str, dir: f64) {
         "K9X" => assert_eq!(names.len(), 16),
         _ => {}
     }
-    while s.elapsed < 24000. && s.phase != Phase::End {
+    // Line 2 has come to its end when it begins the next lap.
+    let mut round = false;
+    while s.elapsed < 24000. && s.phase != Phase::End && !round {
+        let position = s.position;
         s.step(1.);
         assert_eq!(s.doors * s.speed, 0.);
+        round = s.position < position - 1000.;
     }
-    assert_eq!(s.phase, Phase::End, "{key} {dir} {}", s.current_platform().stop.name);
+    assert_eq!(round, key == "K2", "{key} {dir}");
+    assert!(round || s.phase == Phase::End, "{key} {dir} {}", s.current_platform().stop.name);
     assert_eq!(s.results.len(), s.calls.len() - 1);
     assert!(s.results.iter().all(|r| !r.corrected && r.error.abs() < 0.15), "{key} {dir}");
 }
@@ -487,6 +495,16 @@ fn the_roads_through_yongsan_are_those_the_trains_run_on() {
             // 지도의 선로와, 모형이 실제로 그리는 선로.
             let (road, drawn_road) = (of(&hub), of(&junction(&c).unwrap()));
             assert!(hub.from < hub.yongsan && hub.yongsan < hub.to);
+            let off = |p: &YongsanPoint| {
+                let q = c.frame(hub.yongsan + dir * p.s);
+                (distance(*p, q.x, q.z), p.y - q.y)
+            };
+            let far: Vec<_> = road.points().iter().filter(|p| off(p).0 >= 0.3 || off(p).1.abs() >= 0.005).collect();
+            if let (Some(a), Some(z)) = (far.first(), far.last()) {
+                let most = far.iter().map(|p| off(p).0).fold(0., f64::max);
+                let high = far.iter().map(|p| off(p).1.abs()).fold(0., f64::max);
+                println!("{key} {dir}: {} of {} points from {:.0} to {:.0}, {most:.2} m aside and {high:.3} m in height", far.len(), road.points().len(), a.s, z.s);
+            }
             // 남영 쪽에서는 구내 모형의 끝(-1250 m)까지만 모형이 선로를 놓고, 그 북쪽은 줄기가 남영의 자리에 맞춰 놓는다.
             let drawn = |p: &&YongsanPoint| key != "K1" || p.s >= -1250.;
             // 상행이 차선이면 거리는 기준 선로의 것이라 점의 호 길이와 몇 m 다르다. 점 옆의 자리를 찾는다.

@@ -12,7 +12,7 @@ use super::super::form::{Form, MATTE, Made};
 use super::*;
 use crate::course::{Course, Platform};
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::catenary::{ORIGIN, SPAN};
+use crate::scene::catenary::from_mast;
 use crate::scene::clipped_leaves::NEEDLES;
 use crate::scene::geometry::{P, Sweep};
 use crate::scene::mapped_roads::mapped_levels;
@@ -137,7 +137,7 @@ fn clear(c: &Course, b: &Bush) -> bool {
 /// Clear of the masts, which each direction counts from its own start, of bridges
 /// and of every train.
 pub(super) fn room(c: &Course, d: f64, x: f64, r: f64) -> bool {
-    let mast = |d: f64| js::abs(d - ORIGIN - js::round((d - ORIGIN) / SPAN) * SPAN);
+    let mast = |d: f64| from_mast(c, d);
     mast(d) > r + 0.5
         && mast(c.length - d) > r + 0.5
         && !c.tunnel(d)
@@ -297,7 +297,8 @@ fn gravel(b: &Batch, bare: &[Bush], a: f64, z: f64) {
         js::max(0.01, (right - left) / 2.)
     };
     let along = Sweep { shift: Some(&middle), stretch: Some(&half), ..Sweep::default() };
-    b.sweep_with(Mat::STONE, from, to, &[P(-1., BANK), P(1., BANK)], 0x847e71, 2., 2.5, along);
+    let (stone, tone) = crate::scene::ballast::shoulder_stone(&b.kit, 0x847e71);
+    b.sweep_with(stone, from, to, &[P(-1., BANK), P(1., BANK)], tone, 2., 2.5, along);
 }
 fn plan(c: &Course) -> Plan {
     let mut out = Plan::new();

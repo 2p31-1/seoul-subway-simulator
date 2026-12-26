@@ -194,10 +194,16 @@ impl Surfaces {
         );
         // The platform side of the panes at a covered station. In photographs they
         // are nearly black and hide most of the track. The track side stays clear,
-        // because films from the cab show the platform bright behind them.
-        kit.set(
+        // because films from the cab show the platform bright behind them. Each
+        // sheet is seen from its own side only. Drawn from both, the nearer of the
+        // two would win or lose by the order in which the station is drawn.
+        kit.set_apart(
             "dark-glass",
             Material { color: color(0x20282b), transparent: true, opacity: 0.76, ..standard(0.07, 0.1) },
+        );
+        kit.set_apart(
+            "track-glass",
+            Material { color: color(0x6d787c), transparent: true, opacity: 0.27, ..standard(0.07, 0.1) },
         );
         kit.set("post-enamel", standard(0.24, 0.04));
         kit.set("door-head", standard(0.3, 0.06));
@@ -241,6 +247,11 @@ impl Surfaces {
                 let name = if bump { "bumps-ochre" } else { "ribs-ochre" };
                 kit.set(name, Material { map: texture.clone(), bump_map: texture, bump_scale: 0.04, ..standard(0.42, 0.) });
             }
+        }
+        if !WEB_LOOK {
+            let pale = ["#dbd5c9", "#a39d92", "#7d786f", "#e8e3d9", "#dfdacf"];
+            let texture = Some(Arc::new(canvas_map(256., 256., |c, w, h| tactile_in(c, w, h, false, pale)).repeating()));
+            kit.set("ribs-stone", Material { map: texture.clone(), bump_map: texture, bump_scale: 0.04, ..standard(0.5, 0.) });
         }
         let paving = Some(Arc::new(canvas_map(256., 256., dangsan_floor).repeating()));
         kit.set(
@@ -344,5 +355,15 @@ impl Surfaces {
             });
         }
         Arc::new(kit)
+    }
+}
+/// The panes of a screen door are two sheets which both write depth.
+#[test]
+fn the_sheets_of_a_dark_pane_are_seen_from_one_side() {
+    let kit = Surfaces::open();
+    for key in [Mat::DARK_GLASS, Mat::TRACK_GLASS] {
+        for m in [kit.material(key), kit.vertex_material(key)] {
+            assert_eq!((m.side, m.transparent, m.polish), (crate::material::Side::Front, true, 1.), "{}", m.name);
+        }
     }
 }

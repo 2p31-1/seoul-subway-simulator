@@ -17,6 +17,8 @@ use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
 use super::stations::arex_hall_cheongna::cheongna_site;
+use super::stations::exit_walk::exit_walks;
+use super::stations::guil_house::{guil_house, guil_tile};
 use super::stations::street_lifts::street_lifts;
 use super::stations::line34_town::{has_line34_landmark, line34_landmarks};
 use super::stations::line78_town::{has_landmark, line78_landmarks};
@@ -175,7 +177,7 @@ impl City {
     pub fn covering(&self, x: f64, z: f64) -> f64 {
         let ground = self.land.ground(x, z);
         match self.town.cover(key(x, z), x, z) {
-            Some(rise) if !town::masked(&self.clearance, x, z, ground) => self.town.level(key(x, z), &*self.land, x, z).unwrap_or(ground) + rise,
+            Some(rise) if !town::masked(&self.clearance, x, z, ground) && !self.land.hollow(x, z) => self.town.level(key(x, z), &*self.land, x, z).unwrap_or(ground) + rise,
             _ => f64::NEG_INFINITY,
         }
     }
@@ -191,6 +193,16 @@ impl City {
         b.batch.streets = Some(self.streets(near));
         b
     }
+    /// Whether a record keeps clear of the railway over a floor at `low`.
+    /// Stations have models of their own in place of the boxes of the records.
+    fn stands(&self, row: &SeoulBlock, low: f64) -> bool {
+        let SeoulBlock { x, z, w, l, yaw, .. } = *row;
+        low <= self.land.ground(x, z) && !self.land.on_track(x, z, w, l, yaw * 0.001)
+    }
+    /// The same from afar, so that nothing disappears on the way there.
+    fn stands_afar(&self, row: &SeoulBlock) -> bool {
+        self.stands(row, (self.clearance)(row.x, row.z, row.w + 0.2, row.l + 0.23, row.yaw * 0.001))
+    }
     /// One detailed tile with its shops, stairwells and trees, for a viewer
     /// in the cell `near` of the roads.
     pub fn tile(&self, k: Key, mode: LightMode, near: Cell) -> Model {
@@ -201,7 +213,7 @@ impl City {
             let SeoulBlock { x, z, w, l, yaw, .. } = *row;
             let datum = land.ground(x, z);
             let low = floor(x, z, w + 0.2, l + 0.23, yaw * 0.001);
-            if low <= datum && !land.on_track(x, z, w, l, yaw * 0.001) {
+            if self.stands(row, low) {
                 b.building(&self.footprint(k, i), datum, mode, Some(land), low);
                 b.courtyard(row, land, floor);
             }
@@ -211,9 +223,15 @@ impl City {
         }
         super::stations::plaza::plaza(&b.batch, land, floor, k, self.park);
         subway_entrances(&b.batch, land, k);
-        street_lifts(&b.batch, land, k);
+        let middle = |i: i32| (f64::from(i) + 0.5) * 176.;
+        let (roof, road) = (|x: f64, z: f64| self.roof(x, z), self.streets(street_cell(middle(k.0), middle(k.1))));
+        street_lifts(&b.batch, land, k, &roof, &road);
+        exit_walks(&b.batch, land, k, &roof, &road);
         line78_landmarks(&b.batch, land, k, mode);
         line34_landmarks(&b.batch, land, k, mode);
+        if guil_tile(k) {
+            guil_house(&b.batch, land);
+        }
         if k == (-39, 20) {
             b.dangsan_street(land);
         }
@@ -223,6 +241,9 @@ impl City {
         }
         if k == (47, -21) {
             super::props::placing::jungnang_paths(&b.batch);
+        }
+        if k == super::props::placing::WATER_TOWERS {
+            super::props::placing::water_towers(&b.batch, &|x, z| land.ground(x, z));
         }
         if k == (371, -202) {
             super::props::placing::chuncheon_square(&b.batch);
@@ -286,7 +307,9 @@ impl City {
                     } else if h < 32. && i * i + j * j > 144 {
                         return;
                     }
-                    b.building(&self.footprint(k, n), land.ground(x, z), mode, None, NO);
+                    if self.stands_afar(&rows[n]) {
+                        b.building(&self.footprint(k, n), land.ground(x, z), mode, None, NO);
+                    }
                 };
                 if range > 12 {
                     self.blocks.skyline.get(&k).into_iter().flatten().for_each(|n| place(*n as usize));
@@ -299,7 +322,9 @@ impl City {
                         if row.h < 14. && range > 5 && small || row.h < 32. && i * i + j * j > 144 {
                             continue;
                         }
-                        b.building(row, land.ground(row.x, row.z), mode, None, NO);
+                        if self.stands_afar(row) {
+                            b.building(row, land.ground(row.x, row.z), mode, None, NO);
+                        }
                     }
                 }
             }
@@ -464,7 +489,7 @@ impl Skyline {
         let mut missing: Vec<Key> = need
             .into_iter()
             .filter(|k| self.built.get(k).is_none_or(|b| b.0 != mode) && self.asked.get(k) != Some(&mode))
-            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || has_landmark(*k) || has_line34_landmark(*k) || city.town.has(*k))
+            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || has_landmark(*k) || has_line34_landmark(*k) || guil_tile(*k) || city.town.has(*k))
             .collect();
         missing.sort_by_key(|k| ((k.0 - here.0).abs().max((k.1 - here.1).abs()), *k));
         for k in missing {

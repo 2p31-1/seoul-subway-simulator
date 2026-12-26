@@ -78,7 +78,7 @@ impl Piece {
     pub fn models(&self) -> Vec<&Model> {
         match self {
             Self::Section(s) => vec![&s.model],
-            Self::Station(s) => s.shaft.iter().chain([&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model]).collect(),
+            Self::Station(s) => s.models().collect(),
             Self::Hall(hall) => vec![&hall.0],
             Self::Bridge(m) | Self::Town(cityscape::Piece::Tile(m)) => vec![m],
             Self::Plot(p) => p.solid(),
@@ -120,7 +120,7 @@ impl Workshop {
                 let (a, z) = (i as f64 * super::stream::SECTION, (i + 1) as f64 * super::stream::SECTION);
                 let mut s = track_beside(c, kit, a, z, job.streets());
                 let crossing = (c.line.code == "Kc").then(|| CrossingMotion::new(c, a, z, &mut s.model)).flatten();
-                let tongues = TongueMotion::new(c, a, z, &s.model);
+                let tongues = TongueMotion::of(c, a, z, &s.model);
                 Piece::Section(Section { model: s.model, lamps: s.lamps, crossing, tongues })
             }
             (Key::Station(i), job) => Piece::Station(Box::new(Station::beside(c, kit, &c.stations[i], &self.net, job.streets()))),

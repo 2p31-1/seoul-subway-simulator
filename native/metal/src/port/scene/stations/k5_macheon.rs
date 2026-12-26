@@ -63,7 +63,7 @@ pub(super) fn hall(b: &Batch, id: &str, upper: &Upper) {
 /// track, the place across it and the floor.
 pub(super) fn bench(b: &Batch, id: &str, [d, x, f]: [f64; 3]) -> bool {
     match id {
-        // Grey steel. The back is fixed to the wall and left out here (35298).
+        // Grey steel (35298). The back on the wall is in k5_walls.rs.
         "P553" => {
             for v in [-0.11, 0.11] {
                 b.box_(Mat::STEEL, d, x + v, f + 0.43, 0.2, 0.05, 1.7, 0x9b9891);

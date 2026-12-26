@@ -4,6 +4,7 @@
 //! read off the photographs named at each piece. Where a piece stands and how
 //! large it is are estimates.
 use super::canopies::vendors;
+use super::fare_machines::{Cut, rail, size};
 use super::gate_room::{GateRoom, column, panels};
 use super::landing::{FLOOR, Landing, carve, paving};
 use super::line2_halls::Upper;
@@ -183,10 +184,12 @@ fn front(bridge: &Bridge, labels: &Signs, u: f64, end: f64, y: f64, river: bool)
     let first = end - if river { 0.7 } else { 1.1 };
     for i in 0..3 {
         let q = first - f64::from(i) * 0.92;
-        block(Mat::RUBBER, q, 1.22, [0.86, 1.16, 0.12], 0x1b1d20);
-        block(Mat::LIGHT, q, 1.5, [0.44, 0.3, 0.128], 0xd8d4c4);
-        block(Mat::PAINT, q - 0.18, 1.08, [0.2, 0.14, 0.135], 0xb8322a);
-        block(Mat::PAINT, q + 0.18, 1.08, [0.2, 0.14, 0.135], 0xd9a62c);
+        let [wide, tall] = size(Cut::Hung);
+        block(Mat::PAINT, q, 1.13, [wide, tall, 0.1], 0x1b1d20);
+        print(rail(b, Cut::Hung), q, 1.13, wide - 0.01, tall - 0.01, 0.103);
+        for o in [-1., 1.] {
+            block(Mat::PAINT, q + o * wide / 2., 1.5, [0.03, 0.62, 0.17], 0x17191b);
+        }
     }
     let mid = first - 0.92;
     block(Mat::PAINT, mid, 2.04, [2.72, 0.4, 0.1], 0x24519c);
@@ -225,11 +228,7 @@ pub fn mangu(b: &Batch, st: &Platform, labels: &Signs, [lo, hi]: [f64; 2], hall:
     // (37043), one sells tickets beyond them (37040).
     for d in [st.d + 8.3, gate + 1.1] {
         b.box_(Mat::STEEL, d, left + 0.2, FLOOR + 0.95, 0.4, 1.9, 0.72, 0xb4b9bb);
-        b.box_(Mat::PAINT, d, left + 0.205, FLOOR + 1.8, 0.4, 0.18, 0.7, 0x24519c);
-        b.box_(Mat::RUBBER, d, left + 0.205, FLOOR + 1.4, 0.4, 0.4, 0.5, 0x17191b);
-        b.box_(Mat::LIGHT, d, left + 0.21, FLOOR + 1.42, 0.4, 0.26, 0.38, 0xd9d3cc);
-        b.box_(Mat::PAINT, d + 0.16, left + 0.205, FLOOR + 1.04, 0.4, 0.13, 0.2, 0xb8322a);
-        b.box_(Mat::PAINT, d - 0.16, left + 0.205, FLOOR + 1.04, 0.4, 0.13, 0.2, 0x2c5fa8);
+        b.face(rail(b, Cut::Bare), d, left + 0.403, FLOOR + 0.95, 0.71, 1.88, HALF, WHITE, 0.);
     }
 }
 

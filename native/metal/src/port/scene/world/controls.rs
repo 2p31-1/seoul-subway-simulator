@@ -50,6 +50,9 @@ impl Scene for Stagehand<'_> {
         self.world.move_flight(dt, held);
         self.world.board(self.sink);
     }
+    fn set_flight(&mut self, times: f64) {
+        self.world.view.flight.person.set_flight(times);
+    }
     fn move_cab(&mut self, metres: f64) {
         self.world.move_cab(metres);
     }
@@ -76,6 +79,9 @@ impl Scene for Stagehand<'_> {
     }
     fn put(&mut self, at: [f64; 2]) {
         self.world.put(at);
+    }
+    fn land(&mut self, sim: &Simulation) {
+        self.world.land(sim);
     }
     fn wiper(&mut self, turn: bool) -> Speed {
         self.world.wiper(turn)

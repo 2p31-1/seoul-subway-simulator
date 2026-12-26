@@ -1651,6 +1651,7 @@ mod tests {
                     off.push((part.code, open(&c, d) == 1., far));
                 }
             }
+            assert!(off.iter().any(|p| p.1), "{key}: 역 사이에서 본 자리가 없다");
             for part in off.chunk_by(|a, b| a.0 == b.0) {
                 let most = |clear: bool, i: usize| js::max_of(part.iter().filter(|p| p.1 == clear).map(|p| p.2[i]).chain([0.]));
                 let list = |clear| [0, 1, 2].map(|i| format!("{:.2}", most(clear, i))).join(" ");

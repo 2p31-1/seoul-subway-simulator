@@ -19,6 +19,7 @@ mod coupler;
 mod doors;
 mod gate;
 mod leaves;
+mod lever;
 mod passer;
 mod pump;
 #[cfg(any(test, feature = "web-oracle"))]
@@ -37,6 +38,7 @@ pub(crate) use seoul_port::around::{Bump, Passer};
 use around::Surroundings;
 use coupler::Coupler;
 use leaves::Leaves;
+use lever::Levers;
 use bank::{Bank, Mix, Sample};
 use body::Body;
 use pump::Pump;
@@ -167,7 +169,6 @@ pub(super) struct Mixer {
     whistle: f64,
     last_note: f64,
     last_valve: f64,
-    last_click: f64,
     length: f64,
     axles: [f64; 6],
     /// The bogie of the car in front.
@@ -183,7 +184,12 @@ pub(super) struct Mixer {
     warning: Warning,
     wiper: Blade,
     seat: Seat,
+    levers: Levers,
     coupler: Coupler,
+    /// Where the sound of an accident stood, and what is left of it when the
+    /// train is back on the rails.
+    last: [f32; 2],
+    tail: [f32; 2],
     /// Between the cars, in front and at the back, and how far each is open.
     ends: [(Leaves, f64); 2],
     /// How much faster the motors turn than the train runs, in m/s, and how
@@ -293,7 +299,6 @@ impl Mixer {
             whistle: 0.,
             last_note: 0.,
             last_valve: -10.,
-            last_click: -10.,
             length: train.length,
             // Two wheelsets at each bogie, plus the closest bogie of the
             // following car.
@@ -317,7 +322,10 @@ impl Mixer {
             warning: Warning::new(rate),
             wiper: Blade::new(rate),
             seat: Seat::new(rate),
+            levers: Levers::new(rate),
             coupler: Coupler::new(rate),
+            last: [0.; 2],
+            tail: [0.; 2],
             ends: [(); 2].map(|_| (Leaves::new(rate), 0.)),
             creep: [0., 1.],
         }
@@ -364,11 +372,13 @@ impl Mixer {
     /// The train is back on the rails, some seconds earlier.
     pub(super) fn rewind(&mut self, at: f64) {
         self.derailment = None;
+        self.tail = std::mem::take(&mut self.last);
         self.voices.iter_mut().for_each(Sample::stop);
         (self.goal, self.started) = (None, false);
         (self.time, self.live_time) = (at, at);
         self.buzzer_at = f64::NEG_INFINITY;
-        (self.last_valve, self.last_click) = (-10., -10.);
+        self.last_valve = -10.;
+        self.levers.forget();
         self.level = 0.;
     }
     pub(super) fn frame(&mut self, msg: Frame) {
@@ -460,11 +470,6 @@ impl Mixer {
             self.pump.purge = Some(0.);
         }
         let cab = msg.camera == Camera::Cab;
-        if msg.drive && msg.notch != previous.notch && cab && msg.at - self.last_click > 0.055 {
-            self.last_click = msg.at;
-            let pitch = 0.86 + self.random() * 0.06;
-            self.play("relay", 0.21, pitch, -0.48);
-        }
         if msg.cut_out != previous.cut_out && cab {
             self.play("relay", 0.26, if msg.cut_out { 0.77 } else { 1.12 }, -0.38);
         }
@@ -505,6 +510,7 @@ impl Mixer {
             self.warning.set(around.signal);
             self.wiper.set(around.wiper);
             self.seat.set(around.seated);
+            self.levers.set(around.lever);
             self.coupler.set(around.bump);
             for (door, open) in self.ends.iter_mut().zip(around.ends) {
                 door.1 = open;
@@ -535,6 +541,8 @@ impl Mixer {
                 let region = self
                     .bank
                     .door(opening, self.goal.map_or(1., |goal| goal.rate));
+                // The doors were told otherwise: the warning ends.
+                self.voices.iter_mut().filter(|v| v.door.is_some()).for_each(|v| v.fade(at));
                 let fine = self.bank.fine;
                 let level = if self.body.is_some() { doors::LEVEL } else { 0.68 };
                 let voice = self.quiet();
@@ -970,6 +978,14 @@ impl Mixer {
     /// Mix one block of at most `BLOCK` frames.
     pub(super) fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         self.train(left, right);
+        if self.tail != [0.; 2] {
+            let fall = (-300. / self.rate).exp() as f32;
+            for (left, right) in left.iter_mut().zip(right.iter_mut()) {
+                *left += self.tail[0];
+                *right += self.tail[1];
+                self.tail = self.tail.map(|x| if x.abs() < 1e-5 { 0. } else { x * fall });
+            }
+        }
         let silent = !self.started || self.since_frame > 0.85 || self.goal.is_none_or(|g| g.paused);
         if let Some(place) = &mut self.around {
             place.behind([&mut *left, &mut *right]);
@@ -990,7 +1006,8 @@ impl Mixer {
         if let Some(sound) = &mut self.derailment {
             sound.paused |= paused;
             let seed = &mut self.seed;
-            sound.render(&g, &self.bank, self.ratio, || random(seed), [left, right]);
+            sound.render(&g, &self.bank, self.ratio, || random(seed), [&mut *left, &mut *right]);
+            self.last = [left, right].map(|side| side.last().copied().unwrap_or(0.));
             return;
         }
         let volume = if paused { 0. } else { 1.12 * unit(g.volume) };
@@ -1048,6 +1065,7 @@ impl Mixer {
         self.warning.render([left, right], self.cab);
         self.wiper.render([left, right], self.cab + 0.1 * self.front);
         self.seat.render([left, right]);
+        self.levers.render([left, right], self.cab);
         self.coupler.render([left, right]);
         for (door, open) in &mut self.ends {
             door.render([left, right], *open, 0.6 * (1. - self.outside), 0.);

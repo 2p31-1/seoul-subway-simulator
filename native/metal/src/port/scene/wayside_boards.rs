@@ -317,7 +317,7 @@ pub fn identifier(b: &Batch, sig: &Signal, x: f64, y: f64) {
     }
     b.face(
         key,
-        sig.d - dir * 0.152,
+        sig.d - dir * (0.152 + b.grid_gap(sig.d)),
         x,
         y,
         width,
@@ -369,7 +369,7 @@ fn stone_at(c: &Course, d: f64) -> f64 {
         // A post stands up to 4.2 m from its own distance.
         plan.sites_in(at - 5., at + 5.).iter().filter_map(post).any(|p| p != d && js::abs(p - at) < 0.4)
     };
-    [1.2, -1.2, 1.8, -1.8].map(|o| d + o).into_iter().find(|at| !mast(c, *at) && !taken(*at)).unwrap_or(d + 1.2)
+    [1.2, -1.2, 1.8, -1.8, 2.4, -2.4, 3., -3.].map(|o| d + o).into_iter().find(|at| !mast(c, *at) && !taken(*at)).unwrap_or(d + 1.2)
 }
 pub fn marker(b: &Batch, m: &Marker, x: f64) {
     let d = m.post.unwrap_or(m.d);
@@ -397,9 +397,10 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
         }
     };
     let sign = image(b, m);
+    let gap = b.grid_gap(d);
     if matches!(m.kind, MarkerKind::Speed { .. }) && face.is_none() && !tube && super::props::placing::speed_post(b, d, x) {
         footing(b, d, x, -0.44, 0.32);
-        b.face(sign, d - 0.052, x, y, w, h, 0., PLAIN, 0.);
+        b.face(sign, d - 0.052 - gap, x, y, w, h, 0., PLAIN, 0.);
         return;
     }
     b.box_(Mat::CEMENT, d, x, -0.216, 0.244, 0.446, 0.246, 0x999892);
@@ -408,11 +409,11 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
         b.pole(Mat::STEEL, d, x, (y - h / 2.) * 0.5, 0.036, y - h / 2. + 0.012, 0xacafb2);
         b.box_(Mat::STEEL, d, x, y, w + 0.008, h + 0.008, 0.045, 0x727b80);
         let side = if exit { -1. } else { 1. };
-        b.face(sign, d - side * 0.026, x, y, w, h, if exit { PI } else { 0. }, PLAIN, 0.);
+        b.face(sign, d - side * (0.029 + gap), x, y, w, h, if exit { PI } else { 0. }, PLAIN, 0.);
         if let Some(cant) = cant {
             // Gauge is constant in the simulator, so slack is zero.
             let data = Board::Cant(cant, w / h).key(b);
-            b.face(data, d + side * 0.026, x, y, w, h, if exit { 0. } else { PI }, PLAIN, 0.);
+            b.face(data, d + side * (0.029 + gap), x, y, w, h, if exit { 0. } else { PI }, PLAIN, 0.);
         }
         // Outdoors a stone with the radius marks the point itself, just past the board.
         let at = stone_at(&b.course, d);
@@ -421,7 +422,7 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
             && super::props::placing::curve_post(b, at, x)
         {
             footing(b, at, x, -0.465, 0.24);
-            b.face(Board::Stone(radius).key(b), at - 0.075, x, -0.46 + 0.54, 0.19, 0.34, 0., PLAIN, 0.);
+            b.face(Board::Stone(radius).key(b), at - 0.075 - gap, x, -0.46 + 0.54, 0.19, 0.34, 0., PLAIN, 0.);
         }
         return;
     }
@@ -447,7 +448,7 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
         let (wide, high) = face.map_or((1., 1.), Face::sheet);
         b.box_(Mat::BASE, d - 0.033, x, y, w * wide + 0.01, h * high + 0.01, 0.053, 0x666d72);
     }
-    b.face(sign, d - 0.069, x, y, w, h, 0., PLAIN, 0.);
+    b.face(sign, d - 0.069 - gap, x, y, w, h, 0., PLAIN, 0.);
     if !tube {
         for o in [-1., 1.] {
             b.box_(Mat::STEEL, d + 0.018, x, y + o * h * 0.29, w * 0.78, 0.028, 0.044, 0x777f81);
@@ -475,6 +476,15 @@ mod tests {
                 let plan = WaysidePlan::of(&c);
                 let boards = plan.sites.iter().filter_map(|s| if let WaysideSite::Marker(m) = s { Some(*m) } else { None });
                 let posts: Vec<(f64, bool)> = boards.map(|m| (m.post.unwrap_or(m.d), matches!(m.kind, MarkerKind::Curve { .. }))).collect();
+                // Where to look at the boards that stand far from the origin.
+                let far = posts.iter().filter(|p| p.1 && !c.tunnel(p.0)).filter(|p| {
+                    let at = c.frame(p.0);
+                    js::abs(at.x) > 32768.0_f64 || js::abs(at.z) > 32768.0_f64
+                });
+                for &(d, _) in far.take(3) {
+                    let stop = c.nearest(d);
+                    println!("far curve {line} {dir:+} {} {:+.1}", stop.stop.name, d - stop.d);
+                }
                 for &(d, _) in posts.iter().filter(|p| p.1 && !c.tunnel(p.0)) {
                     let at: f64 = stone_at(&c, d);
                     if at > d + 1.0_f64 && at < d + 1.4_f64 { behind += 1 } else { other += 1 }

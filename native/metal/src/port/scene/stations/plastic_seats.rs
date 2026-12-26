@@ -5,6 +5,7 @@ use crate::js;
 use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, PI, random};
 use crate::scene::stations::ansan_line::station_key;
+use crate::scene::stations::globe_lamp::BALL;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -408,6 +409,48 @@ pub fn octagon_bench(b: &Batch, d: f64, x: f64, f: f64) {
     b.pole(Mat::STEEL, d, x, f + 1.5, 0.035, 1.3, 0xb9bcbd);
 }
 
+/// Gyeongbokgung: a granite rider on horseback on a stepped plinth in the middle
+/// of the island, side on to both tracks (26200, 27195). Its shape follows an old
+/// pottery rider with a cup on the rump of the horse. Sizes and the place along
+/// the platform are estimates.
+pub fn horse_rider(b: &Batch, d: f64, x: f64, f: f64) {
+    const GRANITE: u32 = 0xa9a49a;
+    let lump = |at: f64, y: f64, [w, h, l]: [f64; 3]| b.place(&BALL, Mat::BASE, at, x, f + y, w, h, l, GRANITE);
+    // Ends as [along, across, height] from the middle of the plinth.
+    let limb = |from: [f64; 3], to: [f64; 3], r: f64| {
+        let at = |[along, across, y]: [f64; 3]| b.coord(d + along, x + across, f + y);
+        b.rod(Mat::BASE, at(from), at(to), r, GRANITE, 0.);
+    };
+    b.box_(Mat::BASE, d, x, f + 0.09, 0.84, 0.18, 1.75, 0x8f8b83);
+    b.box_(Mat::BASE, d, x, f + 0.39, 0.62, 0.42, 1.46, GRANITE);
+    for along in [-0.42, 0.42] {
+        for across in [-0.15, 0.15] {
+            limb([along, across, 0.6], [along, across, 1.14], 0.075);
+        }
+    }
+    lump(d, 1.24, [0.52, 0.54, 1.28]);
+    // Neck, head, ears and the tail.
+    limb([0.45, 0., 1.3], [0.72, 0., 1.72], 0.14);
+    lump(d + 0.86, 1.73, [0.25, 0.27, 0.5]);
+    for across in [-0.07, 0.07] {
+        limb([0.74, across, 1.83], [0.72, across, 1.98], 0.03);
+    }
+    limb([-0.6, 0., 1.4], [-0.95, 0., 1.66], 0.07);
+    // The spout at the breast and the cup behind the saddle.
+    limb([0.55, 0., 1.18], [0.98, 0., 1.52], 0.06);
+    limb([-0.42, 0., 1.42], [-0.6, 0., 1.82], 0.1);
+    lump(d - 0.6, 1.83, [0.27, 0.09, 0.27]);
+    // The rider: body, head, pointed cap, legs and arms to the reins.
+    limb([-0.04, 0., 1.44], [-0.02, 0., 1.98], 0.15);
+    lump(d - 0.02, 2.13, [0.25, 0.27, 0.25]);
+    lump(d - 0.02, 2.29, [0.17, 0.2, 0.22]);
+    for side in [-1., 1.] {
+        limb([-0.04, side * 0.14, 1.5], [0.16, side * 0.29, 1.34], 0.08);
+        limb([0.16, side * 0.29, 1.34], [0.12, side * 0.29, 0.98], 0.065);
+        limb([-0.02, side * 0.17, 1.9], [0.34, side * 0.12, 1.6], 0.055);
+    }
+}
+
 /// Stations of lines 3 and 4 whose benches are plain timber slabs without a
 /// back, by colour. Read from the platform photographs.
 pub fn slab_seat(route: &str, id: &str) -> Option<u32> {
@@ -493,12 +536,24 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
         ("K3", "352") => (Frame::Cubes, 0xb4b6b3, 0x7d807e),
         ("K3", "351") => (Frame::Cubes, 0xb7b2a8, 0x837e76),
         ("K3", "350") => (Frame::Cubes, 0xc4bfb4, 0x8b867c),
+        // Bare steel at Gwanghwamun (35109). Then the timber of the Hanam extension:
+        // 18782 and 54099, 42912, 42910, 42908, 7145 and 42907.
+        ("K5" | "K5M", "533") if !WEB_LOOK => (Frame::Loop(2., 0.09), 0xb9bcbd, 0x7d8082),
+        ("K5", "554") if !WEB_LOOK => (Frame::Loop(2., 0.2), 0xa05f38, 0xa5a9ab),
+        ("K5", "555") if !WEB_LOOK => (Frame::Loop(4., 0.2), 0xb98a55, 0xa5a9ab),
+        ("K5", "556") if !WEB_LOOK => (Frame::Loop(4., 0.2), 0x6a3428, 0xa5a9ab),
+        ("K5", "557") if !WEB_LOOK => (Frame::Loop(4., 0.2), 0x8c4a2c, 0xa5a9ab),
+        ("K5", "558") if !WEB_LOOK => (Frame::Loop(4., 0.2), 0x8f4a2e, 0xa5a9ab),
         _ => return None,
     })
 }
 /// Line 2 below the ground, by photograph.
 fn line_two(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
     Some(match station {
+        // 34930, 35125, 34854
+        ("K2", "207" | "224" | "235") => (Frame::Loop(2., 0.18), 0xc6c7c5, 0x8d9296),
+        // 34968, 765
+        ("K2", "217") => (Frame::Loop(2., 0.18), 0xbfc0be, 0xc3c5c2),
         // 35373
         ("K2", "208") => (Frame::Loop(2., 0.22), 0x8d959b, 0x555b61),
         // 18749
@@ -665,6 +720,10 @@ fn wall_seats((route, id): (&str, &str)) -> Option<WallSeat> {
         "414" => WallSeat::Granite,
         _ => return None,
     })
+}
+/// The church pew of the outer stations, in a brown of its own.
+pub fn pew(b: &Batch, d: f64, x: f64, s: f64, f: f64, seat: u32, ends: u32) {
+    framed_seat(b, (Frame::Pew, seat, ends), d, x, s, f);
 }
 pub fn window_seat(station: (&str, &str)) -> bool {
     matches!(wall_seats(station), Some(WallSeat::Window(_)))

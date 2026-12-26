@@ -7,6 +7,7 @@ use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{mat, Mat, WEB_LOOK};
+use crate::scene::gates::Gates;
 use crate::scene::geometry::{random, Batch, HALF, P, PI, WHITE};
 use crate::scene::open_station::station_doors;
 use crate::scene::signs::Signs;
@@ -493,6 +494,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         }
         // On the shared map station.rs has the doors of both outer platforms.
         if i != 1. && g.active != i && !labels.both() {
+            let row = Gates::new(b);
             station_doors(
                 b,
                 labels,
@@ -504,9 +506,10 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 f64::from(0x285187),
                 a,
                 z,
-                None,
+                Some(row.both()),
                 None,
             );
+            row.keep(b, &positions, near, y);
         }
         let island = i == 1.;
         let back = centre + s * width / 2.;
@@ -633,9 +636,16 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             }
             for offset in [-64., 0., 64.] {
                 let d = st.d + offset;
-                b.box_(Mat::PAINT, d, back, y + 2.4, 0.31, 1.17, 7.36, 0xd7ddd8);
-                b.face(labels.exterior, d, back + s * 0.17, y + 2.4, 7.1, 0.88, s * HALF, WHITE, 0.);
-                b.face(labels.name_for(i != g.active), d, back - s * 0.17, y + 2.4, 5.03, 0.94, -s * HALF, WHITE, 0.);
+                // The name hangs from the roof, clear of the posts (27301). No photograph shows
+                // one on the wall.
+                let bay = (z - a) / 34.;
+                let d = a + js::round((d - a) / bay) * bay;
+                let (x, high) = (back - s * 1.05, y + 2.8);
+                b.box_(Mat::STEEL, d, x, high, 0.12, 1.3, 1.62, 0x2f7d62);
+                for k in [-1., 1.] {
+                    b.box_(Mat::STEEL, d + k * 0.5, x, (high + roof) / 2., 0.05, roof - high, 0.05, 0x8c6b4a);
+                    b.face(labels.name_for(i != g.active), d, x + k * 0.066, high, 1.6, 1.2, k * HALF, WHITE, 0.);
+                }
             }
         }
         for j in (0..34).map(f64::from) {

@@ -2,13 +2,14 @@
 use crate::scene::open_concrete;
 use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
-use super::platform_finish::Wall;
+use super::platform_finish::{Doors, TACTILE_TINT, Wall, doorway_marks};
 use super::station_survey::station_survey;
-use super::catenary::{cheongdam_suspension, supports};
+use super::catenary::{cheongdam_suspension, supports_on};
 use super::geometry::*;
 use super::korean_signs::station_font;
 use super::road_network::Road;
 use super::signs::Signs;
+use super::stations::moving_stairs::{self, Rig, Steps};
 use super::stations::jayang_mouths::{Stair, broad_mouth, hood_board};
 use super::ttukseom::{jayang_ramp_rows, ttukseom_road_level};
 use super::verge::verge_land;
@@ -17,7 +18,7 @@ use crate::canvas::{Align, Baseline, Font, Ink, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, Side, mat};
+use crate::material::{Mat, Material, Side, WEB_LOOK, mat};
 use crate::texture::{Filter, Format, Texture, Wrap};
 use std::sync::{Arc, LazyLock};
 
@@ -230,7 +231,14 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
         let reflection = x(edge + 1.36);
         strip(Mat::REFLECTION, -h, h, &[P(reflection - 0.53, f + 0.024), P(reflection + 0.53, f + 0.024)], 0xe5fffa.into(), 1.06, 4.);
         let train = &b.course.line.train;
-        for j in js::range(0., train.count) {
+        if !WEB_LOOK {
+            // Red studs with a dark arrow at both ends and one in the middle (36482, 28567).
+            let doors: Vec<f64> = js::range(0., train.count)
+                .flat_map(|j| train.doors.iter().map(move |door| at(dir * (b.course.half_train - (j + 0.5) * train.length - door))))
+                .collect();
+            doorway_marks(b, &doors, q(x(edge)), side * dir, f, js::max(1.96, train.door_width + 0.44), f + 4.5, Doors::Studs, false, color(TACTILE_TINT), false, None, None, true);
+        }
+        for j in js::range(0., if WEB_LOOK { train.count } else { 0. }) {
             for &door in &train.doors {
                 let t = dir * (b.course.half_train - (j + 0.5) * train.length - door);
                 let base = x(edge + 0.62);
@@ -413,7 +421,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             box_(Mat::BASE, t, 0., 6.197, 6.36, 0.32, 0.56, 0x959794);
         }
     }
-    supports(st.d - h, st.d + h, |d, _| {
+    supports_on(&b.course, st.d - h, st.d + h, |d, _| {
         b.box_(Mat::STEEL, d, gap / 2., 6.419, 7.46, 0.19, 0.29, 0x859695);
         for axis in [0., gap] {
             b.box_(Mat::PAINT, d, axis, 6.593, 0.143, 0.36, 0.149, 0x768780);
@@ -563,7 +571,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             block(Mat::BASE, l + 0.035, 0., level(i + 1.), centre, 0.025, 0.053, 0xd0c9ba);
             if n == 1. {
                 for s in [-1., 1.] {
-                    block(Mat::BASE, run * (i + 0.5) / count, s * 1.867, level(i + 1.) - 0.238, 1.66, 0.478, run / count + 0.04, 0x454847);
+                    block(Mat::BASE, run * (i + 0.5) / count, s * 1.867, level(i + 1.) - 0.5, 1.66, 0.478, run / count + 0.04, 0x454847);
                 }
             }
         }
@@ -616,7 +624,11 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
                     // by two escalators. The balustrades follow a continuous slope.
                     let x = s * 1.04;
                     if k == 0. {
-                        for r in [x, s * 2.49] {
+                        let climb = |t: f64, q: f64, h: f64| at_point(t, q, elevation + h);
+                        let edges = [s * 1.21, s * 2.49];
+                        Rig { b, at: &climb }.escalators(&Steps::over(run, rise, false), &[s * 1.85], 1.14, &edges, moving_stairs::Side::Tint(0x2f6a5c));
+                        {
+                            let r = x;
                             b.quad(
                                 Mat::GLASS,
                                 at_point(0., r, elevation),

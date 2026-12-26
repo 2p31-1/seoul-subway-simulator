@@ -12,7 +12,7 @@ use super::*;
 use crate::course::Course;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
-use crate::scene::catenary::supports;
+use crate::scene::catenary::supports_on;
 use crate::scene::geometry::tint;
 use crate::scene::mountain_tunnel::vault_point;
 use crate::scene::open_concrete::cement;
@@ -140,7 +140,7 @@ fn mouth<'a>(c: &'a Course, face: &'static Face) -> Option<Mouth<'a>> {
     let into = if js::truthy(zone[1]) { 1. } else { -1. };
     let mut out = OUT;
     // Behind a mast that stands in the mouth, as beyond Wondang.
-    supports(zone[0] - 2., zone[0] + 2., |at, _| {
+    supports_on(c, zone[0] - 2., zone[0] + 2., |at, _| {
         let before = (zone[0] - at) * into;
         if before > 0. && before < OUT + MAST {
             out = js::max(0., before - MAST);
@@ -537,8 +537,10 @@ mod tests {
     #[test]
     fn openings_and_trains_stay_free() {
         let (kit, mut wrong): (_, Vec<String>) = (Surfaces::open(), vec![]);
+        let mut fronts = 0_usize;
         for c in LINES.map(|line| courses(line)[0].clone()) {
             for m in mouths(&c) {
+                fronts += 1;
                 // Corners of the plain form cut a little off the curve of the lining.
                 for (part, room) in [("near", 0.06_f64), ("far", 0.15_f64), ("fittings", 0.0_f64)] {
                     let b = Batch::new(&c, &kit, "");
@@ -547,7 +549,12 @@ mod tests {
                         _ => drop(m.build(&b, part == "near")),
                     }
                     let (mut shut, mut close, mut mast) = (0.0_f64, f64::INFINITY, f64::INFINITY);
-                    for corners in triangles(&b.finish().draws) {
+                    let corners = triangles(&b.finish().draws);
+                    // Not every front has fittings.
+                    if corners.is_empty() && part != "fittings" {
+                        wrong.push(format!("{} {part}: nothing drawn", name(&m)));
+                    }
+                    for corners in corners {
                         // Metres along the course, to the side and above the rail.
                         let [p, q, r] = corners.map(|p| {
                             let (d, x) = cross_section(&c, p.x, p.z, m.d);
@@ -566,7 +573,7 @@ mod tests {
                                 }
                                 // Masts in front stand beside the tracks, within the width of the opening.
                                 if y > 0.0_f64 && y < 7.7_f64 && r < m.half {
-                                    supports(d - 2.0_f64, d + 2.0_f64, |at, _| {
+                                    supports_on(&c, d - 2.0_f64, d + 2.0_f64, |at, _| {
                                         if (at - m.d) * m.into < 0.0_f64 {
                                             mast = js::min(mast, js::abs(at - d));
                                         }
@@ -586,7 +593,7 @@ mod tests {
                 }
             }
         }
-        assert!(wrong.is_empty(), "{wrong:#?}");
+        assert!(fronts > 0 && wrong.is_empty(), "{fronts} {wrong:#?}");
     }
 
     /// The grass behind a front ends in the ground or under the earth that lies over the

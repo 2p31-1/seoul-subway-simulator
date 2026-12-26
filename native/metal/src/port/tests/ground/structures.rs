@@ -7,6 +7,7 @@ use super::clearance::{extent, Stretch};
 use super::Runs;
 use seoul_port::course::Course;
 use seoul_port::material::Mat;
+use seoul_port::scene::ballast::SHOULDER;
 use seoul_port::scene::bridges::spans;
 use seoul_port::scene::guro_yard::guro_layout;
 use seoul_port::scene::han::on_han;
@@ -46,7 +47,7 @@ impl Outline {
         let (width, bottom, top) = (self.right - self.left, self.bottom, self.top);
         match material {
             Mat::CEMENT if width > 2. && bottom < -0.5 && top < 0. => Some(Part::Deck),
-            Mat::STONE if bottom < -2. => Some(Part::Bank),
+            Mat::STONE | SHOULDER if bottom < -2. => Some(Part::Bank),
             Mat::CEMENT if width < 0.36 && bottom < -1. && top > -0.5 && top < 0.7 => Some(Part::Screen),
             Mat::STEEL if width < 0.13 && top > 0.25 => Some(Part::Rail),
             _ => None,
@@ -73,7 +74,7 @@ fn outlines(cuts: &[[[f64; 2]; 2]]) -> Vec<Outline> {
 }
 fn parts(track: &Stretch, d: f64) -> Vec<(Part, Outline)> {
     let of = |m: Mat| outlines(&track.across(d, |o| o == m)).into_iter().filter_map(move |o| Some((o.part(m)?, o)));
-    [Mat::CEMENT, Mat::STONE, Mat::STEEL].into_iter().flat_map(of).collect()
+    [Mat::CEMENT, Mat::STONE, SHOULDER, Mat::STEEL].into_iter().flat_map(of).collect()
 }
 /// How far the parts on both sides of a joint miss each other.
 fn offset(before: &[(Part, Outline)], after: &[(Part, Outline)]) -> f64 {

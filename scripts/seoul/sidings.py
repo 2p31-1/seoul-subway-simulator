@@ -15,6 +15,7 @@ import json, math, struct, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 import osmium
+from relaid import GONE, MOVED, jangam
 
 NO_WIRE, UNKNOWN, BRIDGE, TUNNEL = 1, 2, 4, 8
 KINDS = {None: 0, 'siding': 1, 'yard': 2, 'spur': 3, 'crossover': 4}  # << 4
@@ -49,6 +50,7 @@ for o in stream:
         if kind == 'buffer_stop': stops.add(o.id)
         continue
     if kind not in ('rail', 'light_rail', 'subway') or any(k in DEAD and v != 'no' for k, v in o.tags): continue
+    if o.id in GONE | MOVED: continue
     f = flags(o.tags)
     refs = [n.ref for n in o.nodes if n.location.valid()]
     for n in o.nodes:
@@ -56,6 +58,11 @@ for o in stream:
             at[n.ref] = (round((n.lon - 126.978) * 884000), round((37.566 - n.lat) * 1109900))
     for a, b in zip(refs, refs[1:]):
         if at[a] != at[b]: links[a][b] = links[b][a] = f
+
+new = jangam()
+refs = [next((n for n, p in at.items() if p == q), -1 - i) if i in (0, len(new) - 1) else -1 - i for i, q in enumerate(new)]
+at.update(zip(refs, new))
+for a, b in zip(refs, refs[1:]): links[a][b] = links[b][a] = 0
 
 def through(n):
     """A point in the middle of a track."""

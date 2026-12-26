@@ -2,6 +2,8 @@
 //! src/hud.css, as numbers. Lengths are points.
 use super::{
     draw::{Area, Draw, Edge, Label, Type, label, rgb, rgba, up, wrapped},
+    lever::{Fit, Lever},
+    pad::{Form, Pad, Space},
     reading::{Control, Reading},
     trip::{Journey, Mode, Phase, Scene, Talk, Trip, View},
 };
@@ -20,28 +22,36 @@ pub struct Screen {
     pub whole_points: bool,
     /// The system asks for more contrast: dark plates behind the readings.
     pub contrast: bool,
+    pub lever: Fit,
+    /// Size of the buttons to walk and fly, 1 for the usual one.
+    pub pad: f32,
 }
 impl Screen {
     pub fn new(width: f32, height: f32, scale: f32, insets: [f32; 4]) -> Self {
-        Self { width, height, scale, insets, whole_points: false, contrast: false }
+        Self { width, height, scale, insets, whole_points: false, contrast: false, lever: Fit::default(), pad: 1. }
     }
     /// Windows in which the interpreted web interface shows this layout. The
     /// native one has it wherever fingers are the pointers.
     pub fn small(width: f32, height: f32) -> bool {
         width < 900. || height <= 570.
     }
-    fn landscape(&self) -> bool {
+    pub(super) fn landscape(&self) -> bool {
         self.width > self.height
     }
-    fn tablet(&self) -> bool {
+    pub(super) fn tablet(&self) -> bool {
         self.width >= 700. && self.height >= 700.
     }
     /// A phone on its side.
-    fn short(&self) -> bool {
+    pub(super) fn short(&self) -> bool {
         self.landscape() && self.height <= 500.
     }
-    /// Distance of two notches of the lever.
-    pub fn step(&self) -> f32 {
+    /// What nothing comes closer to: the left and the right edge.
+    pub(super) fn sides(&self) -> [f32; 2] {
+        let edge = if self.tablet() { 18. } else { 10. };
+        [self.insets[3].max(edge), self.insets[1].max(edge)]
+    }
+    /// Distance of two notches of the lever at its size 1.
+    pub(super) fn step(&self) -> f32 {
         match () {
             () if self.tablet() => 17.,
             () if self.height <= 380. => 10.5,
@@ -82,6 +92,8 @@ pub enum Fly {
     Down,
     /// Down until it is pressed again.
     Crouch,
+    /// On until it is pressed again or the walk ends.
+    Run,
 }
 /// What lies under a finger. Everything which is not listed is the scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -93,6 +105,8 @@ pub enum Part {
     Lever,
     Handle(Press),
     Fly(Fly),
+    /// Fly faster or slower from now on.
+    Pace(bool),
     ResetCamera,
     Reverser(i32),
     SwitchPower,
@@ -202,6 +216,8 @@ pub struct Pose {
     pub pressed: Option<Part>,
     /// How far that button has given way, 0 to 1.
     pub sink: f32,
+    /// The person runs as long as it goes forward.
+    pub running: bool,
     /// Distance an open sheet is scrolled.
     pub scroll: f32,
     /// How much its scroll bar shows, 0 to 1.
@@ -217,6 +233,8 @@ pub struct Frame {
     pub overflow: f32,
     /// Height of its window.
     pub tall: f32,
+    /// Which form the pad to walk and fly has, and where it is.
+    pub(super) pad: Option<(usize, Pad)>,
 }
 impl Frame {
     pub fn room(&self) -> Room {
@@ -266,6 +284,14 @@ const FAINT: Color = rgba(0xffffff0d);
 const ON: Color = rgb(0x185143);
 const ON_TEXT: Color = rgb(0x87f5ce);
 
+fn handle(control: Control) -> Color {
+    match control {
+        Control::Power => rgba(0x0b7d5ce6),
+        Control::Brake => rgba(0xbd5a18e6),
+        Control::Coast => rgba(0x33404fe0),
+    }
+}
+
 struct Row {
     label: Label,
     color: Color,
@@ -292,14 +318,28 @@ struct Build<'a> {
     right: f32,
     /// Where the room below the next stop and the branches begins.
     free: f32,
+    /// Width of the pad to walk and fly, 0 without one.
+    pad: f32,
+    /// Width of the buttons to jump and climb beside it.
+    jump: f32,
+    /// The upper edge of these.
+    climb: f32,
+    /// The pad with all words, which stays as it is without them: nothing
+    /// moves under a thumb.
+    grown: Option<(usize, Pad)>,
+    /// Passengers have none, but the same room for the rest.
+    lever: Lever,
 }
 
-/// From the lower edge of an upright phone to the top of the lever.
-pub const LEVER: f32 = 56. + 13. * 13. + 82.;
-
 pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, read: &Reading, pose: &Pose) -> Frame {
-    let edge = if screen.tablet() { 18. } else { 10. };
-    let [top, right, bottom, left] = screen.insets;
+    let ([left, right], [top, _, bottom, _]) = (screen.sides(), screen.insets);
+    let pads = !scene.hidden && trip.phase != Phase::Derailed && (scene.view.flying() || scene.view.riding());
+    let grown = if pads && !pose.awake {
+        build(screen, journey, trip, scene, read, &Pose { awake: true, ..pose.clone() }).pad
+    } else {
+        None
+    };
+    let own = if trip.mode == Mode::Drive { screen.lever } else { Fit { size: 1., place: 0. } };
     let mut b = Build {
         screen,
         journey,
@@ -311,9 +351,14 @@ pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, rea
         within: None,
         top: top.max(6.),
         low: bottom.max(8.),
-        left: left.max(edge),
-        right: right.max(edge),
+        left,
+        right,
         free: top.max(6.) + 52.,
+        pad: 0.,
+        jump: 0.,
+        climb: f32::MAX,
+        grown,
+        lever: Lever::new(&Screen { lever: own, ..*screen }, scene.lefty),
     };
     if scene.hidden {
         b.hidden();
@@ -331,6 +376,9 @@ pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, rea
             Some(Sheet::Menu) => b.menu(),
             Some(Sheet::Radio) => b.radio(),
             None => (),
+        }
+        if pose.gripped && trip.mode == Mode::Drive {
+            b.grasp();
         }
     }
     // Also without the instruments and in an accident.
@@ -420,8 +468,9 @@ impl Build<'_> {
         let awake = self.pose.awake;
         // Room between a plate and its text, across and down.
         let (side, lid) = if s.contrast { (8., 4.) } else { (0., 2.) };
-        let x = self.left + side;
-        let most = s.width - self.left - self.right - if s.short() { 120. } else { 52. };
+        let head = self.head();
+        let x = head + side;
+        let most = s.width - head - self.right - if s.short() { 120. } else { 52. };
         let small = if tablet { 14. } else { 12. };
 
         let when = item(r.when, Type::new(small, 600.), if r.guided { rgb(0xb9cfdf) } else { rgb(0xe6eef7) });
@@ -560,14 +609,14 @@ impl Build<'_> {
         // The button is as wide as the line below it.
         let below = self.identity();
         let wide = below.iter().map(|r| r.0.width + r.2).sum::<f32>() + 7. * below.len().saturating_sub(1) as f32;
-        let all = Area::new(self.left, self.top, outer.max(wide.min(most)), height);
+        let all = Area::new(head, self.top, outer.max(wide.min(most)), height);
         if s.contrast {
             self.out.draws.insert(start, Draw::Fill(all, 10., PLATE));
         }
         self.spot(Part::Stops, all, true, "정차역과 현재 위치");
         let y = self.top + height + 2.;
         let tall = below.iter().map(|r| r.0.height).fold(0., f32::max);
-        let mut x = self.left;
+        let mut x = head;
         for (l, color, pad) in below {
             x += pad;
             let (w, top) = (l.width, y + (tall - l.height) / 2.);
@@ -581,11 +630,12 @@ impl Build<'_> {
     fn timetable(&mut self, x: f32, y: f32, tall: f32) {
         let Some(times) = &self.read.times else { return };
         let t = Type::new(12., 600.).line(tall.max(14.4)).tabular();
-        let (plain, strong) = (rgb(0xc9d8e6), rgb(0xeef4fb));
+        // Thin grey letters are lost before a white sky.
+        let (plain, strong) = (rgb(0xdde7f1), rgb(0xeef4fb));
         let part = |(name, value): &(&'static str, String)| {
             let mut list = vec![];
             if !name.is_empty() {
-                list.push((label(name, Type { weight: 400., ..t }), plain));
+                list.push((label(name, Type { weight: 530., ..t }), plain));
             }
             list.push((label(value, t), strong));
             list
@@ -602,7 +652,7 @@ impl Build<'_> {
             for part in line {
                 let wide = part.iter().map(|p| p.0.width + 4.).sum::<f32>() - 4.;
                 if !fresh && x + wide > left + most.min(340.) {
-                    (x, y, fresh) = (left, y + high, true);
+                    (x, y) = (left, y + high);
                 }
                 for (l, color) in part {
                     let w = l.width;
@@ -691,9 +741,9 @@ impl Build<'_> {
     fn left_column(&mut self) {
         let (s, lefty) = (self.screen, self.scene.lefty);
         let mut x0 = self.left;
-        let mut x1 = s.width - self.right - 64.;
+        let mut x1 = s.width - self.right - self.beam() - 4.;
         if lefty {
-            x0 += 72.;
+            x0 += self.beam() + 12.;
             x1 = s.width - self.right;
         }
         let base = s.height - self.low;
@@ -715,13 +765,14 @@ impl Build<'_> {
             return;
         }
         // Clear of the button to jump.
-        let clear = if self.scene.view.person() { 70. } else { 20. };
+        let clear = self.jump + if self.jump > 0. { 18. } else { 20. };
+        let beside = 170_f32.max(self.pad + 12.);
         let (a, b, bottom) = if s.landscape() && lefty {
-            (x0 + clear, x1 - 170., base)
+            (x0 + clear, x1 - beside, base)
         } else if s.tablet() {
             (x0 + 150., x1 - 90., base)
         } else if s.landscape() {
-            (x0 + 170., x1 - clear, base)
+            (x0 + beside, x1 - clear, base)
         } else {
             (x0, x1, y - 6.)
         };
@@ -829,61 +880,83 @@ impl Build<'_> {
                 (Up, _) => ("ChevronsUp", if view == View::Free { "점프" } else { "상승" }),
                 (Down, _) => ("ChevronsDown", "하강"),
                 (Crouch, _) => ("Minus", if glide { "계속 하강" } else { "웅크리기" }),
+                (Run, _) => ("Runner", "뛰기"),
             };
             Some((Part::Fly(m), icon, name))
         };
         let reset = Some((Part::ResetCamera, "RotateCcw", "초기화"));
+        let [slower, faster] = [(false, "Minus", "나는 속도 줄이기"), (true, "Plus", "나는 속도 높이기")].map(|(up, icon, name)| Some((Part::Pace(up), icon, name)));
+        // Three rows, or two where the height is scarce or the buttons get
+        // larger that way.
         // On foot the directions lie under the left thumb, and jumping beside
         // the controller.
-        let cells = match (person, low) {
+        let cells = |low: bool| match (person, low) {
             // A passenger needs four buttons, which hide less in two rows.
             _ if riding => vec![None, move_(Forward), None, move_(Left), move_(Back), move_(Right)],
             (false, false) => vec![move_(Up), move_(Forward), move_(Down), move_(Left), reset, move_(Right), None, move_(Back)],
             (false, true) => vec![move_(Up), move_(Forward), move_(Down), reset, move_(Left), move_(Back), move_(Right)],
-            (true, false) => vec![None, move_(Forward), None, move_(Left), move_(Crouch), move_(Right), None, move_(Back), reset],
-            (true, true) => vec![reset, move_(Forward), move_(Crouch), move_(Left), move_(Back), move_(Right)],
+            (true, false) => vec![move_(Run), move_(Forward), None, move_(Left), move_(Crouch), move_(Right), None, move_(Back), reset],
+            // Another button goes down as well.
+            (true, true) if glide => vec![slower, move_(Forward), faster, move_(Run), move_(Left), move_(Back), move_(Right), reset],
+            (true, true) => vec![move_(Run), move_(Forward), move_(Crouch), reset, move_(Left), move_(Back), move_(Right)],
         };
-        let columns = if low && !person { 4 } else { 3 };
-        let rows = if low || riding { 2 } else { 3 };
-        let mut stats = Vec::new();
-        if glide {
-            let g = self.scene.glide;
-            let t = Type::new(12., 400.).tabular();
-            let whole = |v: f64| super::guide::round(v) as i64;
-            stats = vec![
-                (label(&format!("{} km/h", whole(g.speed * 3.6)), t), WHITE),
-                (label(&format!("지상 {} m", whole(g.height)), t), WHITE),
-            ];
-        }
-        let line = stats.iter().map(|s| s.0.height).fold(0., f32::max);
-        let words = stats.iter().map(|s| s.0.width).sum::<f32>() + 8.;
-        let width = if glide { words.max(columns as f32 * 44.) } else { columns as f32 * 44. };
-        let x = if self.scene.lefty { x1 - width } else { x0 };
-        let pad = bottom - rows as f32 * 44.;
-        let top = if glide { pad - line - 4. } else { pad };
-        if covered {
-            return top;
-        }
-        let mut at = x;
-        for (l, color) in stats {
-            let (w, y) = (l.width, top + (line - l.height) / 2.);
-            self.text(l, at, y, color, true);
-            at += w + 8.;
-        }
-        for (i, cell) in cells.into_iter().enumerate() {
-            let Some((part, icon, name)) = cell else { continue };
-            let at = Area::new(x + (i % columns) as f32 * 44., pad + (i / columns) as f32 * 44., 44., 44.);
-            self.fly(part, icon, name, at, false);
-        }
+        let g = self.scene.glide;
+        let t = Type::new(12., 400.).tabular();
+        let whole = |v: f64| super::guide::round(v) as i64;
+        let (now, chosen) = (whole(g.speed * 3.6), whole(self.scene.pace));
+        let height = label(&format!("지상 {} m", whole(g.height)), t);
+        let line = if glide { height.height + 4. } else { 0. };
+        // The speed which was chosen has a row of its own, or its buttons
+        // are beside forward.
+        const ROW: f32 = 46.;
+        // As wide as the longest ones, so that nothing moves with them.
+        let words = |speed: &str| label(speed, t).width + 8. + label("지상 888 m", t).width;
+        let tall = Form { columns: 3, rows: if riding { 2 } else { 3 }, head: if glide { line + ROW } else { 0. }, words: if glide { words("지금 888 km/h") } else { 0. } };
+        let wide = Form { columns: 4, rows: 2, head: line, words: if glide { words("지금 888/888 km/h") } else { 0. } };
+        let forms: &[Form] = if riding { &[tall] } else if low { &[wide] } else { &[tall, wide] };
         let jumps = match view {
             _ if riding => vec![],
             View::Drone => vec![],
             View::Glide => vec![move_(Down), move_(Up)],
             _ => vec![move_(Up)],
         };
-        let (x, base) = (if self.scene.lefty { x0 } else { x1 - 52. }, self.screen.height - self.low);
-        for (i, (part, icon, name)) in jumps.into_iter().flatten().enumerate() {
-            self.fly(part, icon, name, Area::new(x, base - 52. - i as f32 * 60., 52., 52.), true);
+        let taken: Vec<Area> = self.out.spots.iter().map(|s| s.area).chain(self.out.draws.iter().filter_map(Draw::line)).collect();
+        let space = Space::new(self.screen, [x0, x1], bottom, self.free, self.scene.branches.len(), self.scene.lefty);
+        let (form, place) = match self.grown.take() {
+            Some(same) => same,
+            None => space.fit(self.screen.pad, forms, jumps.len(), &taken),
+        };
+        self.out.pad = Some((form, place.clone()));
+        self.climb = place.alone.last().map_or(f32::MAX, |a| a.y);
+        let (Form { columns, head, .. }, cell) = (forms[form], place.cell);
+        let (x, top, pad) = (place.area.x, place.area.y, place.area.y + head);
+        (self.pad, self.jump) = (place.area.w, place.alone.first().map_or(0., |a| a.w));
+        if covered {
+            return top;
+        }
+        if glide {
+            let own = head > line;
+            let now = label(&if own { format!("지금 {now} km/h") } else { format!("지금 {now}/{chosen} km/h") }, t);
+            let far = x + now.width + 8.;
+            self.text(now, x, top, WHITE, true);
+            self.text(height, far, top, WHITE, true);
+            if own {
+                let row = Area::new(x, top + line, place.area.w.min(200.), 44.);
+                let chosen = label(&format!("{chosen} km/h"), Type::new(15., 700.).tabular());
+                let (dx, dy) = ((row.w - chosen.width) / 2., (row.h - chosen.height) / 2.);
+                self.text(chosen, row.x + dx, row.y + dy, WHITE, true);
+                for ((part, icon, name), x) in [slower, faster].into_iter().flatten().zip([row.x, row.right() - 44.]) {
+                    self.fly(part, icon, name, Area::new(x, row.y, 44., 44.), false);
+                }
+            }
+        }
+        for (i, button) in cells(columns == 4).into_iter().enumerate() {
+            let Some((part, icon, name)) = button else { continue };
+            let at = Area::new(x + (i % columns) as f32 * cell, pad + (i / columns) as f32 * cell, cell, cell);
+            self.fly(part, icon, name, at, false);
+        }
+        for ((part, icon, name), at) in jumps.into_iter().flatten().zip(place.alone) {
+            self.fly(part, icon, name, at, true);
         }
         top
     }
@@ -896,16 +969,22 @@ impl Build<'_> {
         }
         if round {
             let border = self.screen.border(1.5);
-            self.draw(Draw::Fill(at, 26., rgba(0x0d141e52)));
-            self.draw(Draw::Ring(at, 26., border, rgba(0xffffffa6)));
+            self.draw(Draw::Fill(at, at.w / 2., rgba(0x0d141e52)));
+            self.draw(Draw::Ring(at, at.w / 2., border, rgba(0xffffffa6)));
         }
-        let color = if pressed { rgb(0xffce7a) } else { WHITE };
-        self.icon(icon, at.middle(25., 25.), color, Edge::Icon);
+        let on = (part == Part::Fly(Fly::Run)).then_some(self.pose.running);
+        let lit = on == Some(true);
+        if lit {
+            self.draw(Draw::Fill(at.grow(-3., -3.), 12., AMBER));
+        }
+        let color = if lit { ON_AMBER } else if pressed { rgb(0xffce7a) } else { WHITE };
+        let size = (at.w * if round { 0.48 } else { 0.57 }).round();
+        self.icon(icon, at.middle(size, size), color, if lit { Edge::None } else { Edge::Icon });
         if part == Part::ResetCamera {
             self.draw(Draw::Pop);
         }
         self.end(pressed);
-        self.spot(part, at, true, name);
+        self.spot(part, at, true, name).on = on;
     }
 
     /// Messages and the one action the train waits for, in a column which
@@ -1290,25 +1369,16 @@ impl Build<'_> {
     }
 
     fn lever(&mut self) {
-        let (s, r) = (self.screen, self.read);
-        let step = s.step();
-        let rise = match () {
-            () if s.tablet() => 90.,
-            () if s.landscape() => 0.,
-            () => 56.,
-        };
-        let tall = step * 13. + 82.;
-        let x = if self.scene.lefty { self.left - 4. } else { s.width - self.right + 4. - 60. };
-        let y = s.height - self.low - rise - tall;
-        let all = Area::new(x, y, 60., tall);
+        let (s, r, l) = (self.screen, self.read, self.lever);
+        let (all, step, wide) = (l.area, l.step, l.wide);
+        let Area { x, y, w, .. } = all;
+        let [power, neutral, brake, last] = l.parts();
         self.spot(Part::Lever, all, true, "주간제어기");
-        let power = step * 5. - 5.;
-        let brake = step * 8. - 5.;
 
         // Lines of the notches, from a whole pixel.
-        let first = ((y + 17.) * s.grid() + 0.5).floor() / s.grid();
+        let first = (l.at(5.) * s.grid() + 0.5).floor() / s.grid();
         let ticks = (0..14)
-            .map(|i| (Area::new(x + 25., first + step * i as f32, 16., 1.5), rgba(0xffffffd9)))
+            .map(|i| (Area::new(x + 25. * wide, first + step * i as f32, 16. * wide, 1.5), rgba(0xffffffd9)))
             .collect();
         self.draw(Draw::Bars(ticks, Edge::Ticks));
 
@@ -1323,70 +1393,80 @@ impl Build<'_> {
                 b.draw(Draw::Pop);
             }
         };
+        let arrow = 20. * l.knob;
         if arrows {
             off(self, r.power_enabled);
-            self.icon("ChevronUp", Area::new(x + 5., y + 6., 20., 20.), rgb(0x7dffd9), Edge::Icon);
+            self.icon("ChevronUp", Area::new(x + 5. * wide, y + 6., arrow, arrow), rgb(0x7dffd9), Edge::Icon);
             done(self, r.power_enabled);
             off(self, r.lever_enabled);
-            let at = Area::new(x + 5., y + power + 44. + brake - 26., 20., 20.);
+            let at = Area::new(x + 5. * wide, y + power + neutral + brake - 6. - arrow, arrow, arrow);
             self.icon("ChevronDown", at, rgb(0xffb98f), Edge::Icon);
             done(self, r.lever_enabled);
         }
         off(self, r.lever_enabled);
         if r.control != Control::Coast {
-            let l = label("N", Type::new(12., 750.));
-            let top = y + power + (44. - l.height) / 2.;
-            self.text(l, x + 11., top, WHITE, true);
+            let n = label("N", Type::new(12. * l.knob, 750.));
+            let top = y + power + (neutral - n.height) / 2.;
+            self.text(n, x + 11. * wide, top, WHITE, true);
         }
-        let stop = y + power + 44. + brake + 4.;
-        let key = Area::new(x + 13., stop + 9., 40., 26.);
+        let tall = 26. * last / 44.;
+        let key = Area::new(x + 13. * wide, all.bottom() - last + (last - tall) / 2., 40. * wide, tall);
         let dark = rgba(0x3a0e11c4);
         match self.pose.arming {
             Some(p) => {
-                self.draw(Draw::Clip(key, 13.));
-                self.draw(Draw::Fill(Area { w: 40. * p, ..key }, 0., rgb(0xe1352f)));
-                self.draw(Draw::Fill(Area::new(key.x + 40. * p, key.y, 40. * (1. - p), 26.), 0., dark));
+                self.draw(Draw::Clip(key, tall / 2.));
+                self.draw(Draw::Fill(Area { w: key.w * p, ..key }, 0., rgb(0xe1352f)));
+                self.draw(Draw::Fill(Area::new(key.x + key.w * p, key.y, key.w * (1. - p), tall), 0., dark));
                 self.draw(Draw::Pop);
             }
-            None => self.draw(Draw::Fill(key, 13., dark)),
+            None => self.draw(Draw::Fill(key, tall / 2., dark)),
         }
-        self.draw(Draw::Ring(key, 13., s.border(1.5), rgb(0xff8f85)));
+        self.draw(Draw::Ring(key, tall / 2., s.border(1.5), rgb(0xff8f85)));
         let color = if self.pose.arming.is_some() { WHITE } else { rgb(0xffd0cb) };
-        self.centred("비상", Type::new(12., 760.), key, color);
+        self.centred("비상", Type::new(12. * wide.min(tall / 26.), 760.), key, color);
         done(self, r.lever_enabled);
 
-        let size = if s.tablet() { 34. } else { 30. };
-        let knob = Area::new(x + 13., y + 17. + step * (5. - self.pose.knob) - size / 2., 40., size);
+        let size = if s.tablet() { 34. } else { 30. } * l.knob;
+        let knob = Area::new(x + 13. * wide, l.at(self.pose.knob) - size / 2., 40. * wide, size);
         if self.pose.gripped {
             self.draw(Draw::Shadow(knob, 9., [0., 0., 3.], rgba(0xffffff55)));
         } else {
             self.draw(Draw::Shadow(knob, 9., [1., 5., 0.], rgba(0x050a1180)));
         }
-        let back = match r.control {
-            Control::Power => rgba(0x0b7d5ce6),
-            Control::Brake => rgba(0xbd5a18e6),
-            Control::Coast => rgba(0x33404fe0),
-        };
         self.out.knob = Some(self.out.draws.len());
-        self.draw(Draw::Fill(knob, 9., back));
+        self.draw(Draw::Fill(knob, 9., handle(r.control)));
         let border = if self.pose.gripped { WHITE } else { rgba(0xffffffd0) };
         self.draw(Draw::Ring(knob, 9., s.border(1.5), border));
-        self.centred(&r.notch, Type::new(14., 780.).line(14.), knob, WHITE);
+        let letters = 14. * l.knob;
+        self.centred(&r.notch, Type::new(letters, 780.).line(letters), knob, WHITE);
 
         let mut top = y;
         for (press, h, enabled, name) in [
             (Press::Power, power, r.power_enabled, "역행 쪽으로 한 단계"),
-            (Press::Neutral, 44., r.lever_enabled, "노치 N 타행"),
+            (Press::Neutral, neutral, r.lever_enabled, "노치 N 타행"),
             (Press::Brake, brake, r.lever_enabled, "제동 쪽으로 한 단계"),
-            (Press::Emergency, 44., r.lever_enabled, "비상제동 · 길게 누르기"),
+            (Press::Emergency, last, r.lever_enabled, "비상제동 · 길게 누르기"),
         ] {
             if press == Press::Emergency {
-                top += 4.;
+                top = all.bottom() - last;
             }
             let part = if enabled { Part::Handle(press) } else { Part::Lever };
-            self.spot(part, Area::new(x, top, 60., h), enabled, name);
+            self.spot(part, Area::new(x, top, w, h), enabled, name);
             top += h;
         }
+    }
+    /// The notch in large letters beside the hand which has the lever, on the
+    /// side of the scene.
+    fn grasp(&mut self) {
+        let (l, r) = (self.lever, self.read);
+        let size = [76., 48.];
+        let x = if self.scene.lefty { l.area.right() + 8. } else { l.area.x - 8. - size[0] };
+        let y = l.at(self.pose.knob) - size[1] / 2.;
+        let at = Area::new(x, y.clamp(self.top, self.screen.height - self.low - size[1]), size[0], size[1]);
+        self.draw(Draw::Shadow(at, 14., [1., 6., 0.], rgba(0x050a1180)));
+        self.draw(Draw::Fill(at, 14., handle(r.control)));
+        self.draw(Draw::Ring(at, 14., self.screen.border(1.5), rgba(0xffffffd0)));
+        self.centred(&r.notch, Type::new(30., 800.).line(30.).tabular(), at, WHITE);
     }
 
     fn branches(&mut self) {
@@ -1427,19 +1507,39 @@ impl Build<'_> {
         }
         self.free = self.free.max(y + line + 14.);
     }
-    /// Left edge and width of what lies below the next stop. On a short
-    /// screen the pad for flying and the lever of a left hand reach up
-    /// beside it.
+    /// Width of the lever.
+    fn beam(&self) -> f32 {
+        self.lever.area.w
+    }
+    /// Left edge of the next stop, which makes room for a left hand on a
+    /// short screen.
+    fn head(&self) -> f32 {
+        let beside = self.scene.lefty && self.screen.landscape() && self.lever.area.y < self.top + 112.;
+        if beside { self.left + self.beam() + 8. } else { self.left }
+    }
+    /// Left edge and width of what lies below the next stop. The pad for
+    /// flying reaches up beside it on a short screen, and a large lever on
+    /// others, too.
     fn upper(&self) -> (f32, f32) {
         let s = self.screen;
         let short = s.landscape() && s.height <= 500.;
         let pad = short && (self.scene.view.flying() || self.scene.view.riding());
-        let most = if pad { s.width - self.left - self.right - 256. } else { s.width - 90. };
-        let lead = match (short && self.scene.lefty, pad) {
-            (true, _) => 72.,
-            (_, true) => 184.,
+        let rows = if s.landscape() { 1. } else { self.scene.branches.len() as f32 };
+        let high = self.lever.area.y < self.top + 150. + 50. * rows;
+        let lead = match (high && self.scene.lefty, pad) {
+            (true, _) => self.beam() + 12.,
+            (_, true) => 184_f32.max(self.pad + 12.),
             _ => 0.,
         };
+        // The buttons to climb reach up to there as well.
+        let side = if pad && self.climb < self.top + 162. + 50. * self.scene.branches.len().saturating_sub(1) as f32 { self.jump + 8. } else { 0. };
+        let lead = lead + if self.scene.lefty { side } else { 0. };
+        let mut most = s.width - 90. - if high && self.scene.lefty { lead } else { 0. };
+        if pad {
+            most = s.width - self.left - self.right - 196_f32.max(self.pad + 24.) - self.beam() - side;
+        } else if high && !self.scene.lefty {
+            most = most.min(s.width - self.left - self.right - self.beam() - 4.);
+        }
         (self.left + lead, most)
     }
 
@@ -1489,16 +1589,18 @@ impl Build<'_> {
     /// padding and border. Returns the area inside.
     fn sheet(&mut self, kind: Sheet, content: f32) -> Area {
         let s = self.screen;
-        let (beside, tall) = (self.right + 64., content + 18.);
+        let (beside, tall) = (self.right + self.beam() + 4., content + 18.);
         let lefty = self.scene.lefty;
         let area = if kind == Sheet::Menu {
             let room = s.width - self.left - beside;
             let w = if s.short() { 330f32.min(s.width - 190.) } else { 226f32.min(room) };
             let y = self.top + if s.short() { 0. } else { 48. };
+            // A left hand has its lever on the other side.
+            let beside = if !lefty { beside } else { self.right + if s.short() { 52. } else { 0. } };
             Area::new(s.width - beside - w, y, w, tall)
         } else if s.short() {
             let (x0, x1) = if lefty {
-                (self.left + 64., s.width - self.right - 96. - self.third())
+                (self.left + self.beam() + 4., s.width - self.right - 96. - self.third())
             } else {
                 (self.left + 96. + self.third(), s.width - beside)
             };
@@ -1509,7 +1611,7 @@ impl Build<'_> {
             Area::new(if left { x0 } else { x1 - w }, s.height - self.low - tall, w, tall)
         } else {
             let (x0, x1) = if lefty {
-                (self.left + 64., s.width - self.right)
+                (self.left + self.beam() + 4., s.width - self.right)
             } else {
                 (self.left, s.width - beside)
             };

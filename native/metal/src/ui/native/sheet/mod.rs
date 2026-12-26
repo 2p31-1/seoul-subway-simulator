@@ -4,6 +4,7 @@ pub mod diagram;
 mod help;
 mod names;
 mod settings;
+pub mod stations;
 mod timetable;
 
 use crate::{
@@ -52,6 +53,7 @@ pub struct Search<'a> {
 }
 pub enum Sheet<'a> {
     Search(Search<'a>),
+    Stations(stations::Stations<'a>),
     Settings(&'a Settings<'a>),
     Names(NamesSheet<'a>),
     /// Instructions, with those for fingers.
@@ -98,6 +100,7 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
     ui.tree.reopen(panel);
     match sheet {
         Sheet::Search(s) => search(ui, s, space),
+        Sheet::Stations(s) => s.show(ui, space),
         Sheet::Settings(s) => s.show(ui, space),
         Sheet::Names(s) => s.show(ui, space),
         Sheet::Help { touch } => help::show(ui, *touch, small),
@@ -364,4 +367,48 @@ pub fn loading(ui: &mut Ui<Act>, title: &str, note: &str, turn: f32) {
         ui.say(Type::new(12., 400., gray), "취소");
     });
     ui.tree.leave(at);
+}
+
+/// The lever at its real place and in its real size, above everything, while
+/// the player changes it.
+pub fn lever(ui: &mut Ui<Act>, l: &crate::touch::Lever) {
+    let a = l.area;
+    let at = |x: f32, y: f32, w: f32, h: f32| MIDDLE.width(w).height(h).absolute_at([Px(y), Auto, Auto, Px(x)]);
+    let plate = Style { z: 110, ..at(a.x, a.y, a.w, a.h).round(14.).fill(css("#0d141ee6")).line(1., css("#cddff050")) };
+    ui.add(plate, |ui| {
+        let w = l.wide;
+        for notch in -8..=5 {
+            ui.add(at(25. * w, l.at(notch as f32) - a.y, 16. * w, 1.5).fill(css("#ffffffd9")), |_| ());
+        }
+        let word = |size: f32, ink: &str| Type::new(size, 780., css(ink)).line(1.);
+        let knob = 30. * l.knob;
+        let mut plate = |y: f32, h: f32, round: f32, back: &str, edge: &str, t: Type, words: &str| {
+            let style = at(13. * w, y - h / 2., 40. * w, h).round(round).fill(css(back)).line(1.5, css(edge));
+            ui.add(style, |ui| _ = ui.say(t, words));
+        };
+        plate(l.at(0.) - a.y, knob, 9., "#33404f", "#ffffffd0", word(14. * l.knob, "#fff"), "N");
+        let tall = 26. * l.button / 44.;
+        plate(a.h - l.button / 2., tall, tall / 2., "#3a0e11", "#ff8f85", word(12. * w.min(tall / 26.), "#ffd0cb"), "비상");
+    });
+}
+/// The buttons to walk where they are during a trip, at their true size.
+pub fn pad(ui: &mut Ui<Act>, sample: &crate::touch::pad::Sample) {
+    use crate::touch::Fly;
+    for (way, a) in &sample.buttons {
+        let icon = match way {
+            Fly::Forward => icons::CHEVRON_UP,
+            Fly::Back => icons::CHEVRON_DOWN,
+            Fly::Left => icons::CHEVRON_LEFT,
+            Fly::Right => icons::CHEVRON_RIGHT,
+            Fly::Up => icons::CHEVRONS_UP,
+            Fly::Down => icons::CHEVRONS_DOWN,
+            Fly::Crouch => icons::MINUS,
+            Fly::Run => icons::RUNNER,
+        };
+        let round = if *way == Fly::Up { a.w / 2. } else { 12. };
+        let at = MIDDLE.width(a.w - 4.).height(a.h - 4.).absolute_at([Px(a.y + 2.), Auto, Auto, Px(a.x + 2.)]);
+        ui.add(Style { z: 110, ..at.round(round).fill(css("#0d141ee6")).line(1., css("#cddff050")) }, |ui| {
+            ui.icon(icon, (a.w * 0.5).round(), WHITE);
+        });
+    }
 }
