@@ -377,7 +377,8 @@ pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2
         upper: Vector3,
     }
     let c = b.course.clone();
-    let step = 5.;
+    // 약 5 m이고, 한 칸을 나누어떨어뜨린다.
+    let step = span(&b.course) / js::round(span(&b.course) / 5.);
     let point = |b: &Batch, run: &Run, d: f64| {
         // 선로가 끊긴 자리에서는 안쪽의 값을 쓴다.
         let own = axis(js::max(run.ends[0], js::min(run.ends[1], d)));
