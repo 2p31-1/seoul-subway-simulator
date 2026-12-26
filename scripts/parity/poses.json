@@ -7809,6 +7809,8 @@
 {"id": "wire-close-k2-right", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 71, "view": "free", "world": [6437.76, 27.0, 2158.32, 6474.4, 26.7, 2210.4], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 143 m의 지상 곡선, 오른쪽 전주 높이에서 곡선을 따라 봄"},
 {"id": "wire-close-k2-left", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 71, "view": "free", "world": [6443.17, 27.0, 2154.91, 6474.4, 26.7, 2210.4], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 143 m의 지상 곡선, 왼쪽 전주 높이에서 곡선을 따라 봄"},
 {"id": "ride-hoegi-tall-wall", "route": "Kf", "dir": -1, "station": "회기", "offset": 170, "view": "front", "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "회기를 나온 왼쪽의 높은 골판 옹벽(xd6NO3G6Lh8 3135초)"},
-{"id": "ride-hoegi-ivy-cut", "route": "Kf", "dir": -1, "station": "회기", "offset": 330, "view": "front", "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "육교를 지난 왼쪽의 덤불 덮인 비탈(xd6NO3G6Lh8 3144초)"}
+{"id": "ride-hoegi-ivy-cut", "route": "Kf", "dir": -1, "station": "회기", "offset": 330, "view": "front", "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "육교를 지난 왼쪽의 덤불 덮인 비탈(xd6NO3G6Lh8 3144초)"},
+{"id": "ride-mangu-far-walls", "route": "Kf", "dir": -1, "station": "신내", "offset": 1330, "view": "front", "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "망우 앞 오른쪽의 높은 연두 벽과 초록 띠 벽(xd6NO3G6Lh8 2784초)"},
+{"id": "ride-mangu-stain-wall", "route": "Kf", "dir": -1, "station": "신내", "offset": 900, "view": "front", "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "굴을 나온 오른쪽의 비탈과 얼룩진 옹벽(xd6NO3G6Lh8 2751~2763초)"}
 ]
 }

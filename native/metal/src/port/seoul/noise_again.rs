@@ -15,6 +15,15 @@ const BARRED: [(&str, &str); 6] =
 /// These begin where the film shows one tube only (2547-2556 s) or a net (2691 s).
 const OTHERWISE: [(&str, f64); 2] = [("갈매", 0.079), ("신내", 0.039)];
 
+/// The walls between Mangu and the bore as the film has them, 2757-2802 s.
+fn far_wall(style: &'static str) -> &'static str {
+    match style {
+        "meadow" => "greenPier",
+        "pale" => "paleTall",
+        "ribBeige" => "stainWall",
+        _ => style,
+    }
+}
 /// Where the high wall before Hoegi comes down to the low one by the platforms.
 const TALL: f64 = 0.905;
 
@@ -40,6 +49,8 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
             // The table has one low wall from the platforms of Hoegi to the bridge. It is as high
             // as the portals of the masts from 3129 s on.
             ("청량리", "회기") if style == "ribWall" => out.extend([(first, TALL, side, "tallRib"), (TALL, last, side, style)]),
+            // The tables have these two or three metres lower, right behind the masts.
+            ("망우", "신내") => out.push((first, last, side, far_wall(style))),
             pair if style == "pipeRail" && line != "Kc" && BARRED.contains(&pair) && !OTHERWISE.contains(&(from, first)) => {
                 out.push((first, last, side, "barRail"));
             }
@@ -312,6 +323,33 @@ mod tests {
                             );
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /// Between Mangu and the bore the three walls take the places of the tables, on the left of the
+    /// trains to Chuncheon, with room for the masts before them.
+    #[test]
+    fn walls_behind_the_grass_at_mangu() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for (line, dir) in [("Kf", 1.0_f64), ("Kf", -1.0_f64), ("KfG", 1.0_f64), ("KfG", -1.0_f64)] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&data, line, start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let runs = find(&c, &|_, _| &[], true);
+            for (style, long) in [("greenPier", 141.0_f64), ("paleTall", 313.0_f64), ("stainWall", 149.0_f64)] {
+                let here: Vec<_> = runs.iter().filter(|r| r.style == style).collect();
+                assert_eq!(here.len(), 1_usize, "{line} {dir} {style}");
+                let r = here[0];
+                assert!((r.last - r.first - long).abs() < 25.0_f64, "{line} {dir} {style} {}", r.last - r.first);
+                assert!(r.side * dir * c.layout_sign((r.first + r.last) / 2.0_f64) < 0.0_f64, "{line} {dir} {style}");
+                let run = Barrier { first: r.first, last: r.last, side: r.side, style: r.style, a: r.first, z: r.last };
+                for i in 0_i32..=20_i32 {
+                    let d: f64 = r.first + (r.last - r.first) * f64::from(i) / 20.0_f64;
+                    let x: f64 = nearest_face(&c, &run, r.side, d);
+                    assert!((x - outer_axis(&c, d, r.side)) * r.side > 4.0_f64, "{line} {dir} {style} {d}");
+                    assert!(!c.tunnel(d) && rails(&c, d).into_iter().all(|axis| (axis - x).abs() > 2.35_f64), "{line} {dir} {style} {d}");
                 }
             }
         }

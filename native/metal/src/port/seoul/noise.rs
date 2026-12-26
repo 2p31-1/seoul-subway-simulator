@@ -495,6 +495,13 @@ fn build() -> Vec<(&'static str, Section)> {
         // over (xd6NO3G6Lh8 3129-3138 and 3144-3147 s). Heights by the portals of the masts, est.
         ("tallRib", section(&[(3.5, 0xa8a194, Slab), (7., 0x9b958a, Vertical)], 0x86817a, 2., 0., 0.28)),
         ("ivyCut", section(&[(2.4, 0x9c9588, Slab), (6.4, 0xffffff, Creeper)], 0x4d5a3c, 5., 0., 0.28)),
+        // West of the bore between Sinnae and Mangu, behind a strip of grass (xd6NO3G6Lh8 2757-2802 s):
+        // a retaining wall stained below, then pale green sheets, then a green band and panes on
+        // concrete. Heights by the portals of the masts and the horizon, est. The real ones stand
+        // a metre or two farther out, where the map has a lane.
+        ("stainWall", Section { setback: 4.6, ..section(&[(2., 0x9a9488, Slab), (4.1, 0xc6bdab, Slab)], 0xb5ad9d, 6., 0., 0.) }),
+        ("paleTall", Section { setback: 4.6, ..section(&[(6.6, 0xbace9d, Vertical)], 0x5f7f62, 2.5, 0., 0.28) }),
+        ("greenPier", Section { setback: 4.6, ..section(&[(2.4, 0xc9c1b0, Slab), (3.25, 0x57a567, Flat), (4.1, 0x2f9468, Flat), (5., 0xabb8b6, Glass), (5.9, 0xabb8b6, Glass), (6.8, 0xabb8b6, Glass)], 0xb9c0bd, 2.5, 0., 0.) }),
         // Pale sheets a metre high with grey ones among them, outside the tracks north of
         // Sungkyunkwan University (2535, by night). Bays and height by the gauge of the rails.
         ("patchTall", Section { setback: 5.2, ..section(&[(1.1, 0xd8d2c0, Vertical), (2.2, 0xd8d2c0, Vertical), (3.3, 0xd8d2c0, Vertical), (4.4, 0xd8d2c0, Vertical)], 0xa9a59a, 4., 0., 0.) }),
