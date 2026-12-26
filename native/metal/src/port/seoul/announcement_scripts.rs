@@ -162,10 +162,12 @@ impl<'a> Script<'a> {
         }
         if self.down() {
             match (self.line, name) {
-                ('1', "구로") if key == "K1" => return Some(("수원", "Suwon")),
+                ('1', "구로") if key == "K1" && self.korail => return Some(("서동탄, 신창", "Seodongtan or Sinchang")),
+                ('1', "구로") if key == "K1" => return Some(("서동탄, 천안, 광명역", "Seodongtan, Cheonan or Gwangmyeong Station")),
                 ('1', "구로") => return Some(("인천", "Incheon")),
-                ('1', "금천구청") if key == "K1G" => return Some(("수원", "Suwon")),
+                ('1', "금천구청") if key == "K1G" => return Some(("서동탄, 신창", "Seodongtan or Sinchang")),
                 ('1', "금천구청") => return Some(("광명", "Gwangmyeong")),
+                ('1', "병점") if key == "K1D" && self.korail => return Some(("신창", "Sinchang")),
                 ('1', "병점") if key == "K1D" => return Some(("천안", "Cheonan")),
                 ('1', "병점") => return Some(("서동탄", "Seodongtan")),
                 ('5', "강동") if key == "K5M" => return Some(("하남검단산", "Hanam Geomdansan")),
@@ -193,6 +195,7 @@ impl<'a> Script<'a> {
             'o' => return "오늘도 GTX-A를 이용해 주셔서 감사합니다. ".into(),
             'a' => ("승객 여러분, 오늘도 ", Operator::Incheon, " 이용해 주셔서 감사합니다. "),
             'b' => ("오늘도 ", Operator::Incheon, " 이용해 주셔서 감사합니다. "),
+            'm' => ("오늘도 ", Operator::Gimpo, " 이용해 주셔서 감사합니다. "),
             _ => return "".into(),
         };
         format!("{before}{}{after}", with_object(operators::ko(who))).into()
@@ -354,13 +357,13 @@ impl<'a> Script<'a> {
             let (ko, en) = if direct { ("직통", "express") } else { ("일반", "all-stop") };
             return pair(format!("이 열차는 {name}행 {ko}열차입니다."), format!("This train is an {en} train bound for {dest}. Thank you."));
         }
-        let repeat = !brief && (korail || matches!(self.line, '1'..='9' | 'a' | 'b' | 'm' | 'o'));
+        let repeat = !brief && (korail || matches!(self.line, '1'..='9' | 'a' | 'b' | 'm' | 'o') || self.key == "Kg" && name == "정자");
         let mut names = if repeat { format!("{name}, {name}") } else { name.to_string() };
         if self.key == "Kg" && name == "광교" && !brief {
             names += ", 경기대";
         }
         let station = if self.line == 'g' { " Station." } else { "." };
-        let en = if repeat { format!("{dest}, {dest}{station}") } else { format!("{dest}{station}") };
+        let en = if repeat && self.line != 'g' { format!("{dest}, {dest}{station}") } else { format!("{dest}{station}") };
         if self.line == '9' {
             let (grade, kind) = if fast { ("급행", "express") } else { ("일반", "all-stop") };
             return pair(
@@ -377,7 +380,7 @@ impl<'a> Script<'a> {
         }
         // KORAIL says “가는 열차”, the others “행 열차”.
         let ko = if korail { format!("{names} 가는 ") } else { format!("{names}행 ") };
-        let aboard = if self.line == 'g' && name == "신사" { " Please get on the train." } else { "" };
+        let aboard = if self.line == 'g' && matches!(name.as_str(), "신사" | "광교") { " Please get on the train." } else { "" };
         let thanks = if korail || matches!(self.line, '1'..='8' | 'a' | 'b' | 'g') { " Thank you." } else { "" };
         let our = if korail || matches!(self.line, '1'..='8') { "우리" } else { "이" };
         let bound = if matches!(self.line, 'a' | 'b' | 'l' | 'm') { "for" } else { "bound for" };
@@ -413,16 +416,18 @@ impl<'a> Script<'a> {
             "K1" => matches!(name, "회기" | "청량리" | "서울역" | "부평"),
             "K4" => matches!(name, "창동" | "삼각지"),
             "K5" => !matches!(name, "까치산" | "신길" | "여의도" | "을지로4가" | "청구" | "군자" | "올림픽공원"),
-            "K6" => !matches!(name, "불광" | "디지털미디어시티"),
+            "K3" => name == "옥수",
+            "K6" => !matches!(name, "불광" | "디지털미디어시티" | "연신내"),
             "K7" => !matches!(name, "온수" | "대림" | "보라매" | "이수" | "논현" | "도봉산" | "군자" | "노원"),
             "K8" => !matches!(name, "구리" | "잠실" | "석촌"),
-            base => base == "Kl",
+            base => matches!(base, "Kj" | "Kl"),
         }
     }
     fn terminal_door(&self, name: &str) -> bool {
         match self.line {
             _ if self.korail => false,
             '9' => false,
+            'k' => name.starts_with("전대"),
             '8' => !matches!(name, "별내" | "모란"),
             '1'..='4' => matches!(name, "신설동" | "독립문" | "약수" | "압구정" | "도곡"),
             _ => true,
@@ -430,12 +435,14 @@ impl<'a> Script<'a> {
     }
     fn station_name(&self, stop: &Stop) -> (String, String) {
         let (name, en) = (stop.name.as_str(), english_name(&stop.en));
-        let other_operator = self.line == '1' && !self.korail || self.line == '4' && self.korail;
+        let other_operator = self.line == '1' && !self.korail || self.line == '4' && self.korail || self.key == "K2S";
         let alt = if other_operator { None } else { alias(self.base, name) };
         let ko = if matches!(self.line, 'j' | 'p') {
             with_station(name)
-        } else if self.line == '1' && name == "서울역" && self.service() != "서울 급행" {
+        } else if self.korail && self.line == '1' && name == "서울역" && self.service() != "서울 급행" {
             "서울역, 지하 서울역".into()
+        } else if self.line == 'e' && name == "서울역" {
+            "서울, 서울역".into()
         } else {
             format!("{name}, {}", with_station(alt.map_or(name, |a| a.0)))
         };
@@ -517,7 +524,15 @@ impl<'a> Script<'a> {
         let left = sim.course.door_side(&sim.platform(sim.target).track) < 0.;
         let brief = rate >= 2.;
         let branch = self.connection();
-        let lines = stop.transfers.iter().flatten().map(|code| line_name(code, brief));
+        let mut codes: Vec<&String> = stop.transfers.iter().flatten().collect();
+        if name == "김포공항" {
+            codes.sort_by_key(|code| code.as_str() == "Ki");
+        }
+        // Stops where only the last trains of the day end, and Dongmyo.
+        if terminal && matches!((self.base, name), ("K1", "동묘앞") | ("K3", "약수" | "도곡") | ("K5", "군자")) {
+            codes.clear();
+        }
+        let lines = codes.into_iter().map(|code| line_name(code, brief));
         let (mut services, mut english): (Vec<Cow<str>>, Vec<Cow<str>>) = lines.unzip();
         // Intercity trains at KORAIL stations, announced in a sentence of their own.
         let (mut trains, mut trains_en): (Vec<&str>, Vec<&str>) = (vec![], vec![]);
@@ -530,7 +545,9 @@ impl<'a> Script<'a> {
                 trains.push("KTX");
                 trains_en.push("K T X");
             }
-            if matches!(name, "평택" | "천안" | "온양온천" | "안양") || self.line == 'c' && name == "양평" {
+            if matches!(name, "서울역" | "용산" | "영등포" | "청량리" | "수원" | "아산" | "평택" | "천안" | "온양온천" | "안양")
+                || self.line == 'c' && name == "양평"
+            {
                 trains.push("일반열차");
                 trains_en.push("other rail services");
             }
@@ -570,7 +587,9 @@ impl<'a> Script<'a> {
         }
         let route = services.join(", ");
         let early = !korail && !terminal && !route.is_empty() && self.transfer_first(name);
-        let lead: Cow<str> = if early {
+        let lead: Cow<str> = if early && self.base == "K3" {
+            format!("한강버스, {route} 열차를 이용하실 수 있는 ").into()
+        } else if early {
             format!("{route} 열차로 갈아타실 수 있는 ").into()
         } else if !korail && matches!((self.base, name), ("K2", "잠실새내") | ("K5", "여의나루") | ("K7", "자양")) {
             "한강버스를 이용하실 수 있는 ".into()
@@ -581,6 +600,8 @@ impl<'a> Script<'a> {
         // GTX-A names no transfers at a terminus.
         let north = self.line == 'o' && northern(name);
         let gtx = self.line == 'o' && terminal;
+        // Where to change at the end of the airport railroad, if there is time.
+        let floors = self.line == 'e' && terminal && name == "서울역" && !brief;
         if !route.is_empty() && !early && !gtx || change {
             let closed = ["선", "인", "철"].iter().any(|end| route.ends_with(end));
             // After ㄹ it is 로 as well.
@@ -588,28 +609,37 @@ impl<'a> Script<'a> {
             if korail {
                 ko += &format!(" {route}{particle} 갈아타실 고객께서는 이번 역에서 내리시기 바랍니다.");
             } else if nine {
-                let toward = if terminal { "개화 방면 " } else { "" };
-                let local = format!("{toward}9호선 {grade}");
+                let local = format!("9호선 {grade}");
                 ko += &if change && !route.is_empty() {
                     format!(" 계속해서 이번 역에서 {local}를 이용하실 고객과 {route}{particle} 환승하실 고객께서는 열차를 갈아타시기 바랍니다.")
                 } else if change {
-                    format!(" 계속해서 {local}를 이용하실 고객께서는 이번 역에서 열차를 갈아타시기 바랍니다.")
+                    format!(" 계속해서 {grade}를 이용하실 고객께서는 이번 역에서 열차를 갈아타시기 바랍니다.")
                 } else {
                     format!(" {route}{particle} 환승하실 고객께서는 이번 역에서 열차를 갈아타시기 바랍니다.")
                 };
             } else if north {
-                ko += &format!(" {route}{particle} 갈아타실 분은 이번 역에서 하차하시기 바랍니다.");
+                ko += &format!(" {route}{particle} 갈아타실 분은 이번 역에서 하차하시기 바랍니다. 감사합니다.");
             } else if self.line == 'o' {
                 ko += &format!(" {route} 열차를 이용하실 고객께서는 이번 역에서 갈아타시기 바랍니다.");
+            } else if floors {
+                ko += " 1호선, 4호선, GTX-A를 이용하실 고객께서는 지하 3층 환승통로를 이용해 주시고, KTX를 이용하실 고객께서는 지상 2층으로 가시기 바랍니다.";
             } else if self.line == 'e' {
                 let object = if closed { "을" } else { "를" };
                 ko += &format!(" {route}{object} 이용하실 고객께서는 이번 역에서 갈아타시기 바랍니다.");
             } else if self.line == '5' && name == "까치산" {
-                ko += " 양천구청, 신도림 방면은 2호선 지선 열차로 갈아타시기 바랍니다.";
+                ko += " 계속해서 양천구청, 신도림 방면으로 가실 손님은 이번 역에서 2호선 지선 열차로 갈아타시기 바랍니다.";
+            } else if let Some(others) = route.strip_suffix(", GTX-A") {
+                let to = if others.ends_with('선') { "으로" } else { "로" };
+                let toward = direction(self.base, name).map_or("이번 역에서".into(), |d| format!("{d} 방면은"));
+                ko += &format!(" {toward} {others}{to} 갈아타시기 바라며, GTX-A 열차를 이용하실 고객께서도 이번 역에서 열차를 갈아타시기 바랍니다.");
             } else {
-                ko += &match direction(self.base, name) {
-                    Some(direction) => format!(" {direction} 방면은 {route}{particle} 갈아타시기 바랍니다."),
-                    None => format!(" 이번 역에서 {route}{particle} 갈아타시기 바랍니다."),
+                ko += &match (direction(self.base, name), self.line) {
+                    (Some(d), 'a' | 'b') => format!(" {d} 방면으로 가실 승객은 이번 역에서 {route}{particle} 갈아타시기 바랍니다."),
+                    (Some(d), 'g') => format!(" 계속해서 {d} 방면으로 가실 고객께서는 이번 역에서 {route} 열차로 갈아타시기 바랍니다."),
+                    (Some(d), 'k') => format!(" {d} 방향으로 가실 고객께서는 이번 역에서 {route}{particle} 갈아타시기 바랍니다."),
+                    (Some(d), 'n') => format!(" {d} 방면으로 가실 손님은 이번 역에서 {route} 열차로 갈아타시기 바랍니다."),
+                    (Some(d), _) => format!(" {d} 방면은 {route}{particle} 갈아타시기 바랍니다."),
+                    (None, _) => format!(" 이번 역에서 {route}{particle} 갈아타시기 바랍니다."),
                 };
             }
         }
@@ -617,7 +647,9 @@ impl<'a> Script<'a> {
             let fast = *first == "KTX";
             ko += &format!(" {}{}를 이용하실 고객께서는 이번 역에서 내리시기 바랍니다.", if fast { "빠르고 편안한 " } else { "" }, trains.join("와 "));
         }
-        if !english.is_empty() && !gtx {
+        if floors {
+            en += " For transfers to Line 1, Line 4 or GTX-A, please proceed to the third basement floor and follow the transfer passageway. For K T X, please proceed to the second floor above ground.";
+        } else if !english.is_empty() && !gtx {
             en += &format!(" You can transfer to {}.{}", join_english(&english), if north { " Thank you." } else { "" });
         }
         if let Some(first) = trains_en.first() {
@@ -627,17 +659,24 @@ impl<'a> Script<'a> {
             en += &format!(" You can {also}transfer to {fast}{}.", join_english(&list));
         }
         if let Some((toward, english)) = branch {
-            if matches!(self.line, '1' | 'c' | '6') {
-                let extra = match (self.key, name) {
-                    ("K1", "구로") => "서동탄, 신창, ",
-                    ("K1D", "병점") => "신창, ",
-                    _ => "",
-                };
-                ko += &format!(" {extra}{toward} 방면으로 가실 고객께서는 이번 역에서 열차를 갈아타시기 바랍니다.");
-            } else {
-                let others = if name == "성수" { "1호선이나 우이신설선을 이용하실 고객께서는 " } else { "" };
-                ko += &format!(" {others}{toward}행 열차로 갈아타시기 바랍니다.");
-            }
+            ko += &match (self.line, name) {
+                ('1', "금천구청") if toward == "광명" && korail => {
+                    " KTX 광명역으로 가는 셔틀 전동열차는 가까운 역에서 시간표를 확인하신 후 이용하시기 바랍니다.".to_string()
+                }
+                ('1', "금천구청") if toward == "광명" => {
+                    " 고속철도 광명역으로 가실 고객께서는 이번 역에서 열차를 갈아타시기 바랍니다.".to_string()
+                }
+                ('1' | 'c', _) => format!(" {toward} 방면으로 가실 고객께서는 이번 역에서 열차를 갈아타시기 바랍니다."),
+                ('5', _) => format!(" 계속해서 {toward} 방면으로 가실 손님은 이번 역에서 {toward}행 열차로 갈아타시기 바랍니다."),
+                ('6', _) => format!(" 계속해서 {toward} 방면으로 가실 손님은 이번 역에서 갈아타시기 바랍니다."),
+                (_, "성수") if terminal => {
+                    " 1호선이나 우이신설선을 이용하실 고객께서는 이번 역에서 신설동행 열차로 갈아타시기 바랍니다.".to_string()
+                }
+                (_, "성수") => {
+                    " 계속해서 1호선, 우이신설선을 이용하실 고객께서는 이번 역에서 신설동행 열차로 갈아타시기 바랍니다.".to_string()
+                }
+                _ => format!(" {toward} 방면으로 가실 고객께서는 이번 역에서 {toward}행 열차로 갈아타시기 바랍니다."),
+            };
             if name == "성수" {
                 en += " Take the Line number 2 branch to Sinseol-dong for Line number 1 or the Ui–Sinseol Line.";
             } else {
@@ -657,12 +696,20 @@ impl<'a> Script<'a> {
             en += &format!(" The next stop is {}.", english_name(&next.en));
         }
         if self.line == 'k' || korail && self.line == '4' && name == "충무로" {
-            ko += " 내리실 때 승강장과 열차 사이를 조심하십시오.";
+            ko += if korail {
+                " 이 역은 타는 곳과 전동차 사이가 넓습니다. 내리실 때 조심하시기 바랍니다."
+            } else {
+                " 내리실 때에 출입문과 승강장 사이의 간격에 주의하십시오."
+            };
             en += " Please watch your step.";
         }
         if terminal {
             if self.line == 'c' && name == "문산" && self.key != "KcN" {
                 ko += " 임진강행 열차는 운행 시간을 확인해 주십시오.";
+            }
+            if korail && self.line == '1' && name == "동두천" {
+                ko += " 계속해서 연천 방면으로 가실 고객께서는 열차를 갈아타시기 바랍니다. 내리실 때에는 두고 내리는 물건이 없는지 다시 한번 살펴보시기 바랍니다. 안녕히 가십시오.";
+                en += " Please make sure you have all your belongings with you.";
             }
             if self.line == 'd' && name == "고색" && self.down() {
                 ko += " 인천 방면은 이번 역에서 열차를 갈아타십시오.";
@@ -671,9 +718,10 @@ impl<'a> Script<'a> {
             let (bye, bye_en) = match self.line {
                 _ if korail => ("".into(), " Thank you.".into()),
                 _ if north => (
-                    " 내리실 때는 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다.".into(),
+                    " 내리실 때에 소지품을 모두 챙겨서 내리시기 바랍니다.".into(),
                     " Please ensure you take all your belongings with you when you leave the train.".into(),
                 ),
+                'e' if name == "서울역" => (" 안녕히 가십시오.".into(), " Thank you.".into()),
                 line => farewell(line),
             };
             ko += &bye;
@@ -709,6 +757,7 @@ fn farewell(line: char) -> (Cow<'static, str>, Cow<'static, str>) {
             " 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 저희 {name} 이용해 주셔서 고맙습니다. 안녕히 가십시오.",
             with!(" Thank you for using {name}."),
         ),
+        'k' => ("", ""),
         'e' => (" 내리실 때는 두고 내리는 물건이 없는지 다시 한번 살펴보시기 바랍니다. 안녕히 가십시오.", " Thank you."),
         'g' => (" 내리실 때에는 잊으신 물건이 없는지 다시 한번 확인해 주시기 바랍니다. 감사합니다.", " Please remember to bring your belongings with you. Thank you."),
         'l' => (" 내리실 때에는 두고 내리는 물건이 없는지 다시 한번 확인하시기 바랍니다. 오늘도 우리 우이신설선을 이용해 주셔서 고맙습니다. 안녕히 가십시오.", ""),
@@ -791,6 +840,72 @@ fn direction(base: &str, name: &str) -> Option<&'static str> {
         ("K8", "잠실") => "성수, 신도림",
         ("K8", "구리") => "문산, 용문",
         ("K8", "석촌") => "개화, 중앙보훈병원",
+        ("K1", "동대문" | "창동" | "금정") => "진접, 사당, 오이도",
+        ("K1", "동묘앞" | "석계") => "응암, 신내",
+        ("K1", "회룡") => "발곡, 의정부시청, 탑석",
+        ("K1", "도봉산" | "온수" | "가산디지털단지") => "장암, 고속터미널, 석남",
+        ("K1", "노량진") => "개화, 중앙보훈병원",
+        ("K1", "신길") => "방화, 하남검단산, 마천",
+        ("K1", "소사") => "대곡, 원시",
+        ("K1", "주안") => "검단오류, 운연",
+        ("K1", "대방") => "샛강, 관악산",
+        ("K1", "수원") => "인천, 수서, 왕십리, 청량리",
+        ("K2", "신도림") => "천안, 인천, 연천",
+        ("K2", "시청") => "천안, 인천, 소요산",
+        ("K2", "을지로3가") => "대화, 구파발, 오금",
+        ("K2", "을지로4가" | "영등포구청" | "충정로" | "까치산") => "방화, 하남검단산, 마천",
+        ("K2", "신당" | "합정") => "응암, 신내",
+        ("K2", "건대입구" | "대림") => "장암, 고속터미널, 석남",
+        ("K2", "종합운동장") => "개화, 고속터미널, 중앙보훈병원",
+        ("K2", "당산") => "개화, 중앙보훈병원",
+        ("K2", "선릉") => "인천, 수원, 왕십리, 청량리",
+        ("K2", "강남") => "신사, 광교",
+        ("K2", "신림") => "샛강, 관악산",
+        ("K3", "불광") => "독바위, 응암, 신내",
+        ("K3", "을지로3가") => "신촌, 잠실",
+        ("K3", "충무로") => "진접, 사당, 오이도",
+        ("K3", "약수" | "연신내") => "응암, 신내",
+        ("K3", "신사") => "광교",
+        ("K3", "양재") => "신사, 광교",
+        ("K3", "도곡" | "수서") => "수원, 왕십리",
+        ("K3", "가락시장") => "별내, 모란",
+        ("K3", "오금") => "방화, 강동, 마천",
+        ("K4", "노원" | "총신대입구") => "장암, 고속터미널, 석남",
+        ("K4", "성신여대입구") => "북한산우이, 신설동",
+        ("K4", "동대문") => "천안, 인천, 연천",
+        ("K4", "충무로") => "대화, 구파발, 오금",
+        ("K4", "이촌") => "문산, 용산, 왕십리, 용문",
+        ("K4", "동작") => "개화, 중앙보훈병원",
+        ("K4", "한대앞") => "수원이나 왕십리, 인천",
+        ("K5", "여의도" | "올림픽공원") => "개화, 중앙보훈병원",
+        ("K5", "을지로4가") => "성수, 신도림",
+        ("K5", "청구") => "응암, 신내",
+        ("K6", "연신내") => "대화, 오금",
+        ("K7", "군자") => "방화, 하남검단산, 마천",
+        ("K7", "대림") => "성수, 신도림",
+        ("K7", "보라매") => "샛강, 관악산",
+        ("K7", "논현") => "신사나 광교",
+        ("K7", "도봉산") => "인천, 연천",
+        ("K7", "석남") => "검단오류, 주안, 인천대공원, 운연",
+        ("K8", "모란") => "왕십리, 수원",
+        ("Ka", "인천시청") => "주안, 검단오류나 인천대공원, 운연",
+        ("Ka", "부평") => "주안이나 서울",
+        ("Ka", "부평구청") => "석남, 온수나 서울",
+        ("Ka", "계양") | ("Kb", "검암") => "인천국제공항이나 서울",
+        ("Ka", "원인재") => "인천, 수원, 분당",
+        ("Kb", "인천시청") => "송도국제도시, 부평, 계양",
+        ("Kb", "주안") => "서울이나 인천",
+        ("Kb", "석남") => "온수나 서울",
+        ("Kg", "신사") => "교대나 약수",
+        ("Kg", "논현") => "대림이나 군자",
+        ("Kg", "신논현") => "동작이나 석촌",
+        ("Kg", "강남") => "서초나 잠실",
+        ("Kg", "양재") => "고속터미널이나 수서",
+        ("Kg", "판교") => "이매, 여주",
+        ("Kg", "정자") => "오리나 이매",
+        ("Kg", "미금") => "이매, 오리",
+        ("Kk", "기흥") => "수원, 죽전, 왕십리",
+        ("Kn", "대방") => "서울역, 의정부, 수원, 인천",
         ("Kn", "샛강") => "개화, 중앙보훈병원",
         ("Kn", "신림") => "잠실, 신도림",
         ("Kn", "보라매") => "석남, 장암",

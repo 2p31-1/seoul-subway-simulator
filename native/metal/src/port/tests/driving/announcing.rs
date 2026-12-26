@@ -79,6 +79,45 @@ fn particles_and_the_platforms_of_seoul_station_are_right() {
     assert!(said.contains("서울역, 서울역입니다") && !said.contains("지하"), "{said}");
     let below = approach("K1", "남영", -1.);
     assert!(below.contains("서울역, 지하 서울역"), "{below}");
+    // Only on the trains of KORAIL.
+    let metro = line.iter().find(|r| r.number.starts_with('S') && r.key == "K1" && r.dir == -1. && r.calls[0].station > 40.).unwrap();
+    let mut s = booked(metro, &line, 0.);
+    s.target = s.course.stations.iter().position(|p| p.stop.name == "서울역").unwrap();
+    let said = bulletin(Occasion::Approach, &s.state(), 1.).ko;
+    assert!(said.contains("서울역, 서울역") && !said.contains("지하 서울역"), "{said}");
+}
+
+#[test]
+fn transfers_are_told_as_each_operator_does() {
+    let approach = |key: &str, before: &str, dir| bulletin(Occasion::Approach, &start(key, dir, Some(before), Mode::Ride).state(), 1.);
+    let both = |key: &str, name: &str, words: &str| {
+        // Whichever way leads there: the names of the directions are the same.
+        let at = DB.route(key).stops.iter().position(|s| s.name == name).unwrap();
+        let before = &DB.route(key).stops[at - 1].name;
+        let said = approach(key, before, 1.).ko;
+        assert!(said.contains(words), "{key} {name}: {said}");
+    };
+    both("K6", "연신내", "대화, 오금 방면은 3호선으로 갈아타시기 바라며, GTX-A 열차를");
+    both("K5", "까치산", "계속해서 양천구청, 신도림 방면으로 가실 손님은");
+    both("K3", "옥수", "한강버스, 경의중앙선 열차를 이용하실 수 있는 옥수");
+    both("Kb", "주안", "서울이나 인천 방면으로 가실 승객은 이번 역에서 1호선으로");
+    both("Kn", "대방", "방면으로 가실 손님은 이번 역에서 1호선 열차로");
+    // Ordinary trains call there as well as the KTX.
+    let yongsan = approach("K1", "남영", 1.).ko;
+    assert!(yongsan.contains("KTX와 일반열차를 이용하실 고객께서는"), "{yongsan}");
+    let guro = approach("K1", "신도림", 1.).ko;
+    assert!(guro.contains("서동탄, ") && guro.matches("서동탄").count() == 1, "{guro}");
+}
+
+#[test]
+fn the_ends_of_lines_have_their_own_words() {
+    let last = |key: &str, dir| end(start(key, dir, None, Mode::Ride));
+    let airport = [1., -1.].map(|dir| last("Ke", dir)).into_iter().find(|b| b.ko.contains("서울, 서울역")).unwrap();
+    assert!(airport.ko.contains("지하 3층 환승통로") && airport.ko.ends_with("안녕히 가십시오."), "{}", airport.ko);
+    assert!(airport.en.contains("third basement floor") && !airport.en.contains("You can transfer to"), "{}", airport.en);
+    let shuttle = [1., -1.].map(|dir| last("K2S", dir));
+    let seongsu = shuttle.iter().find(|b| b.ko.contains("성수")).unwrap();
+    assert!(seongsu.ko.contains("성수, 성수역") && !seongsu.ko.contains("무신사"), "{}", seongsu.ko);
 }
 
 fn voices(tags: &[&str]) -> Vec<Voice> {
