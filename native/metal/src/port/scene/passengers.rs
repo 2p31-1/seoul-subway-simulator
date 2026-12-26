@@ -39,6 +39,7 @@ pub use wardrobe::Piece;
 use super::boarding::{Alighting, Boarding, Motion, Phase, Pose, Rider, SeatedRider, Walker, platform_lane, terminal_queue};
 use super::concourse::station_hall;
 use super::platform_access::platform_exits;
+use crate::course::Platform;
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::js::{hypot, round};
 use crate::material::Surfaces;
