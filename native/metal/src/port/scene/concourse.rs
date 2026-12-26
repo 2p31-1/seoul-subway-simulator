@@ -1666,7 +1666,10 @@ fn nine_gate(b: &Batch, g: f64, x: f64, y: f64, kind: NineGate, open: impl Fn(f6
     }
     for (i, pair) in line.windows(2).enumerate() {
         let c = if i == 0 || i == 4 { edge } else { lid };
-        b.quad(Mat::BASE, at(pair[0], -1.), at(pair[0], 1.), at(pair[1], 1.), at(pair[1], -1.), c, 1.);
+        // The fronts lean out: a foot under one would find a step there and go up over the housing.
+        // The sides and the top stop a person.
+        let key = if !square && (i == 0 || i == 4) { GATE_ARM } else { Mat::BASE };
+        b.quad(key, at(pair[0], -1.), at(pair[0], 1.), at(pair[1], 1.), at(pair[1], -1.), c, 1.);
     }
     for s in [-1., 1.] {
         let (t, h) = if square { (0.727, 0.66) } else { (0.695, 0.58) };
