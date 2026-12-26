@@ -361,6 +361,15 @@ pub(super) fn drawn_level(c: &Course, d: f64, x: f64) -> Option<f64> {
     let near = drawn_roads(c, d, 0.).into_iter().map(|q| ((q[0] - x).abs(), q[1]));
     near.filter(|q| q.0 < REACH && q.0 < x.abs()).min_by(|a, b| a.0.total_cmp(&b.0)).map(|q| q.1)
 }
+/// Whether the posts for the trains one way stand by the wall that the bore of the branch from
+/// Sindorim shares with that of the loop, closer to the road than any other.
+fn at_party_wall(c: &Course, d: f64, reverse: bool) -> bool {
+    let (down, at, back) = match &c.track.lane {
+        Some(lane) => (&*lane.course, lane.reference(d), !reverse),
+        None => (c, d, reverse),
+    };
+    crate::seoul::map::party(down, at).is_some_and(|(side, _)| (side > 0.) == back)
+}
 pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64, adjacent: bool) -> Option<f64> {
     post_beside(c, d, reverse, margin, height, adjacent, &[])
 }
@@ -419,6 +428,8 @@ pub(super) fn post_beside(c: &Course, d: f64, reverse: bool, margin: f64, height
     }
     let edge = if val {
         1.77
+    } else if at_party_wall(c, d, reverse) {
+        crate::seoul::map::PARTY_WALL - 0.12
     } else if c.tunnel(d) {
         2.36
     } else {
