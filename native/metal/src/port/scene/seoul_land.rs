@@ -58,7 +58,7 @@ use super::underpass::{buried, underpasses};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
-use super::yard_joins::{yard_joins, Join, Piece, YardMap};
+use super::yard_joins::{Join, Piece, YardMap, loose_ends, yard_joins};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
@@ -1356,6 +1356,10 @@ impl SeoulLand {
     }
     // These tracks are scenery only. Player and traffic geometry use the route file.
     fn side_track(&self, row: [f64; 4]) -> Option<SideTrack> {
+        self.placed(row).ok()
+    }
+    /// 지도의 조각을 놓은 모습, 또는 숨긴 까닭.
+    fn placed(&self, row: [f64; 4]) -> Result<SideTrack, &'static str> {
         let c = &*self.course;
         let code = &*c.line.code;
         let overlay = if matches!(code, "K4" | "Kd") {
@@ -1365,35 +1369,38 @@ impl SeoulLand {
         };
         let (row, lead) = match overlay {
             Overlay::Keep => (row, None),
-            Overlay::Remove => return None,
+            Overlay::Remove => return Err("한대앞 구내"),
             Overlay::Lead { row, y, h } => (row, Some((y, h))),
         };
-        let (row, wide) = if code.starts_with("K1") { wide_row(c, beside_island(c, row))? } else { (row, false) };
+        let (row, wide) = if code.starts_with("K1") { wide_row(c, beside_island(c, row)).ok_or("1호선의 넓은 구내")? } else { (row, false) };
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
-        if loose(cx, cz)
-            || gwangmyeong_yard::open(cx, cz, 0.)
-            || yongsan_north_mapped(c, cx, cz)
-            || gyeongwon_mapped(c, cx, cz)
-            || oksu_mapped(c, cx, cz)
-            || neighbour_mapped(c, [x, z, u, v])
-            || parted_mapped(c, [x, z, u, v])
-            || mapped_row(c, cx, cz)
-            || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
-            || oryu_mapped_yard(c, cx, cz)
-            || super::stations::yeoju_yard::yeoju_mapped(c, cx, cz)
-            || guro_right_of_way(c, cx, cz)
-            || super::geumjeong::geumjeong_mapped(c, cx, cz)
-            || super::stations::arex_halls::arex_mapped_siding(c, cx, cz)
-        {
-            return None;
+        let first = code.starts_with("K1");
+        let modelled: [(&'static str, &dyn Fn() -> bool); 14] = [
+            ("외톨이 토막", &|| loose(cx, cz)),
+            ("광명역", &|| gwangmyeong_yard::open(cx, cz, 0.)),
+            ("용산 북쪽", &|| yongsan_north_mapped(c, cx, cz)),
+            ("경원 구내", &|| gyeongwon_mapped(c, cx, cz)),
+            ("옥수", &|| oksu_mapped(c, cx, cz)),
+            ("옆 노선의 역", &|| neighbour_mapped(c, row)),
+            ("갈라진 본선", &|| parted_mapped(c, row)),
+            ("한 지도의 선로", &|| mapped_row(c, cx, cz)),
+            ("영등포", &|| first && yeongdeungpo_mapped(cx, cz)),
+            ("오류동", &|| oryu_mapped_yard(c, cx, cz)),
+            ("여주", &|| super::stations::yeoju_yard::yeoju_mapped(c, cx, cz)),
+            ("구로", &|| guro_right_of_way(c, cx, cz)),
+            ("금정", &|| super::geumjeong::geumjeong_mapped(c, cx, cz)),
+            ("공항철도 역", &|| super::stations::arex_halls::arex_mapped_siding(c, cx, cz)),
+        ];
+        if let Some((name, _)) = modelled.iter().find(|(_, inside)| inside()) {
+            return Err(name);
         }
         if code == "K1" {
             let t = -0.866 * (cx + 9573.) + 0.5 * (cz - 7760.);
             let q = -0.5 * (cx + 9573.) - 0.866 * (cz - 7760.);
             if t >= -300. && t < 390. && q > -6. && q < 31. {
-                return None;
+                return Err("구로 북쪽");
             }
         }
         if code == "K9" {
@@ -1401,7 +1408,7 @@ impl SeoulLand {
             let (dx, dz) = (cx + 16016., cz + 1380.1);
             let (along, across) = (-0.940686 * dx + 0.339278 * dz, -0.339278 * dx - 0.940686 * dz);
             if along > -155. && along < 560. && across > -24. && across < 133. {
-                return None;
+                return Err("개화 기지");
             }
         }
         // The other tracks pass over or under the player's at Daebang and on
@@ -1411,18 +1418,50 @@ impl SeoulLand {
         let apart = other.is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5) && !self.envelope.traces(row);
         // The Gyeongbu Line runs on over the bore of the Seodongtan branch.
         let over = crossed(c, cx, cz);
-        if length < 0.4
-            || lead.is_none() && !apart && !wide && over.is_none() && self.fouls(row)
-        {
-            return None;
+        if length < 0.4 {
+            return Err("너무 짧음");
+        }
+        if lead.is_none() && !apart && !wide && over.is_none() && self.fouls(row) {
+            return Err(if loop_row(c, row) { "대피선 위" } else { "본선에 걸림" });
         }
         let level = |x: f64, z: f64| {
             super::geumjeong::geumjeong_level(c, x, z, oksu_rail_level(c, x, z, self.formation(x, z)))
         };
         let raised = |x: f64, z: f64| crossed(c, x, z).map_or_else(|| level(x, z), |rail| rail - 0.593);
         let (y, h) = lead.unwrap_or_else(|| (raised(x, z), raised(u, v)));
-        let sunk = (y - h).abs() > 0.18 * length || js::min(y, h) < 6. && self.water(cx, cz);
-        (!sunk && !self.on_junction(cx, (y + h) / 2. + 0.593, cz)).then_some(SideTrack { x, z, u, v, y, h })
+        if (y - h).abs() > 0.18 * length {
+            return Err("가파름");
+        }
+        if js::min(y, h) < 6. && self.water(cx, cz) {
+            return Err("물 위");
+        }
+        if self.on_junction(cx, (y + h) / 2. + 0.593, cz) {
+            return Err("용산 갈림");
+        }
+        Ok(SideTrack { x, z, u, v, y, h })
+    }
+    /// 지도에는 이어지는 측선이 한 점에서 끊긴 까닭: 그 점에 닿는 조각을 저마다 숨긴 까닭과, 본선에
+    /// 붙이지 못한 까닭. 조사 도구가 쓴다.
+    pub fn why_cut(&self, x: f64, z: f64, near: f64) -> Vec<&'static str> {
+        let c = &*self.course;
+        let at = |p: f64, q: f64| js::hypot(&[p - x, q - z]) < 1.2;
+        let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+        let shown = |row| self.side_track(row).map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h });
+        let fouls = |row| self.fouls(row);
+        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
+        let mut out = vec![];
+        for cell in (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))) {
+            let rows = self.data.yards.get(&cell).into_iter().flatten().filter(|r| at(r[0], r[1]) || at(r[2], r[3]));
+            out.extend(rows.filter_map(|row| self.placed(*row).err()));
+            let ends = loose_ends(c, &map, cell.0, cell.1, near, &|d| road_axes(c, d, false));
+            out.extend(ends.into_iter().filter(|(p, _)| at(p[0], p[1])).map(|(_, join)| match join {
+                Err(why) => why,
+                Ok(join) if join.points.iter().any(|&[d, x]| on_other_rails(c, d, x)) => "다른 노선의 선로에 올라탐",
+                Ok(_) => "이음을 그림",
+            }));
+        }
+        out.dedup();
+        out
     }
     /// 지도의 조각이 열차가 지나는 자리에 들거나, 장면이 그리는 부본선과 같은 선로인가.
     fn fouls(&self, [x, z, u, v]: [f64; 4]) -> bool {

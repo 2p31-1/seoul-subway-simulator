@@ -105,6 +105,10 @@ fn project(c: &Course, x: f64, z: f64, mut d: f64) -> Spot {
 /// Joins which leave the drawn sidings in one 250 m tile. `roads` gives the
 /// centres of the running roads in a cross section.
 pub fn yard_joins(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Vec<Join> {
+    loose_ends(c, map, i, j, near, roads).into_iter().filter_map(|(_, join)| join.ok()).collect()
+}
+/// 그려진 측선이 지도에서는 이어지는데 멈추는 끝마다, 본선에 붙이는 `Join`이나 붙이지 못한 까닭.
+pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Vec<([f64; 2], Result<Join, &'static str>)> {
     let mut out = vec![];
     for row in map.yards.get(&(i, j)).into_iter().flat_map(|rows| rows.iter().copied()) {
         let mid = project(c, (row[0] + row[2]) / 2., (row[1] + row[3]) / 2., near);
@@ -113,82 +117,97 @@ pub fn yard_joins(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
         }
         let Some(piece) = (map.shown)(row) else { continue };
         for end in [false, true] {
-            let (x, z, level) = if end { (piece.u, piece.v, piece.h) } else { (piece.x, piece.z, piece.y) };
+            let (x, z) = if end { (piece.u, piece.v) } else { (piece.x, piece.z) };
             let others = except(around(map, x, z), row);
-            if others.is_empty() || others.iter().any(|r| (map.shown)(*r).is_some()) {
-                continue;
+            if !others.is_empty() && !others.iter().any(|r| (map.shown)(*r).is_some()) {
+                out.push(([x, z], follow(c, map, row, &piece, end, mid.d, roads)));
             }
-            let start = project(c, x, z, mid.d);
-            if (level + 0.58 - start.y).abs() > 1.6 || modelled(c, start.d) {
-                continue;
-            }
-            let here = roads(start.d);
-            let first = here.iter().copied().fold(here[0], |p, q| if (q - start.x).abs() < (p - start.x).abs() { q } else { p });
-            let side = js::sign(start.x - first);
-            let back = if end { project(c, piece.x, piece.z, mid.d) } else { project(c, piece.u, piece.v, mid.d) };
-            let heading = js::sign(start.d - back.d);
-            // Only a siding outside of every road can be joined at the edge.
-            if side == 0. || heading == 0. || here.iter().any(|q| (q - first) * side > 0.5) {
-                continue;
-            }
-            let outside = |d: f64, x: f64| (x - outermost(roads(d), side)) * side;
-            let mut points = vec![[start.d, start.x]];
-            let (mut from, mut at, mut rise, mut merges, mut done) = (row, [x, z], 0., false, false);
-            for _ in 0..24 {
-                if done {
-                    break;
-                }
-                let [d0, x0] = points[points.len() - 1];
-                let last = d0;
-                let next = except(around(map, at[0], at[1]), from)
-                    .into_iter()
-                    .filter(|r| (map.fouls)(*r))
-                    .map(|r| {
-                        let to = if r[0] == at[0] && r[1] == at[1] { [r[2], r[3]] } else { [r[0], r[1]] };
-                        (r, to, project(c, to[0], to[1], last))
-                    })
-                    .filter(|(_, _, p)| (p.d - last) * heading > 0.5);
-                // At a switch take the leg towards the running road.
-                let off = |p: &Spot| outside(p.d, p.x);
-                let next = next.reduce(|a, b| if off(&b.2) < off(&a.2) { b } else { a });
-                let Some((r, to, p)) = next.filter(|_| !modelled(c, last)) else { break };
-                // Beside a platform the running road itself can swing out to meet it.
-                let steps = ((p.d - d0).abs() / 2.).ceil();
-                let meet = js::through(1., steps, 1.)
-                    .find(|k| outside(d0 + (p.d - d0) * k / steps, x0 + (p.x - x0) * k / steps) < 1.7)
-                    .map(|k| d0 + (p.d - d0) * k / steps);
-                if let Some(meet) = meet {
-                    // The last metre and a half closes at the angle of a turnout.
-                    let blade = meet + 16. * heading;
-                    if modelled(c, blade) {
-                        break;
-                    }
-                    points.push([blade, outermost(roads(blade), side)]);
-                    merges = true;
-                    done = true;
-                } else {
-                    points.push([p.d, p.x]);
-                    let again = except(around(map, to[0], to[1]), r).into_iter().find_map(|q| (map.shown)(q));
-                    if let Some(again) = again {
-                        rise = (if again.x == to[0] && again.z == to[1] { again.y } else { again.h }) + 0.58 - p.y;
-                        done = true;
-                    }
-                }
-                from = r;
-                at = to;
-            }
-            // Two ends of the same stretch find each other. Keep the first.
-            if !done || !merges && heading < 0. {
-                continue;
-            }
-            let lift = level + 0.58 - start.y;
-            if heading < 0. {
-                points.reverse();
-            }
-            out.push(Join { points, rise: if heading < 0. { [rise, lift] } else { [lift, rise] }, side, merges });
         }
     }
     out
+}
+/// 조각의 한쪽 끝에서 지도를 따라, 본선에 붙는 자리나 다시 그려지는 자리까지 간다.
+fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Result<Join, &'static str> {
+    let (x, z, level) = if end { (piece.u, piece.v, piece.h) } else { (piece.x, piece.z, piece.y) };
+    let start = project(c, x, z, near);
+    if (level + 0.58 - start.y).abs() > 1.6 {
+        return Err("본선과 높이가 다름");
+    }
+    if modelled(c, start.d) {
+        return Err("따로 만든 구내");
+    }
+    let here = roads(start.d);
+    let first = here.iter().copied().fold(here[0], |p, q| if (q - start.x).abs() < (p - start.x).abs() { q } else { p });
+    let side = js::sign(start.x - first);
+    let back = if end { project(c, piece.x, piece.z, near) } else { project(c, piece.u, piece.v, near) };
+    let heading = js::sign(start.d - back.d);
+    // Only a siding outside of every road can be joined at the edge.
+    if side == 0. || heading == 0. || here.iter().any(|q| (q - first) * side > 0.5) {
+        return Err("본선 사이");
+    }
+    let outside = |d: f64, x: f64| (x - outermost(roads(d), side)) * side;
+    let mut points = vec![[start.d, start.x]];
+    let (mut from, mut at, mut rise, mut merges, mut done) = (row, [x, z], 0., false, false);
+    for _ in 0..24 {
+        if done {
+            break;
+        }
+        let [d0, x0] = points[points.len() - 1];
+        let last = d0;
+        let next = except(around(map, at[0], at[1]), from)
+            .into_iter()
+            .filter(|r| (map.fouls)(*r))
+            .map(|r| {
+                let to = if r[0] == at[0] && r[1] == at[1] { [r[2], r[3]] } else { [r[0], r[1]] };
+                (r, to, project(c, to[0], to[1], last))
+            })
+            .filter(|(_, _, p)| (p.d - last) * heading > 0.5);
+        // At a switch take the leg towards the running road.
+        let off = |p: &Spot| outside(p.d, p.x);
+        let next = next.reduce(|a, b| if off(&b.2) < off(&a.2) { b } else { a });
+        if modelled(c, last) {
+            return Err("따로 만든 구내에 듦");
+        }
+        let Some((r, to, p)) = next else {
+            return Err(if points.len() == 1 { "다음 조각을 다른 까닭으로 숨김" } else { "따라가다 끊김" });
+        };
+        // Beside a platform the running road itself can swing out to meet it.
+        let steps = ((p.d - d0).abs() / 2.).ceil();
+        let meet = js::through(1., steps, 1.)
+            .find(|k| outside(d0 + (p.d - d0) * k / steps, x0 + (p.x - x0) * k / steps) < 1.7)
+            .map(|k| d0 + (p.d - d0) * k / steps);
+        if let Some(meet) = meet {
+            // The last metre and a half closes at the angle of a turnout.
+            let blade = meet + 16. * heading;
+            if modelled(c, blade) {
+                return Err("따로 만든 구내에 듦");
+            }
+            points.push([blade, outermost(roads(blade), side)]);
+            merges = true;
+            done = true;
+        } else {
+            points.push([p.d, p.x]);
+            let again = except(around(map, to[0], to[1]), r).into_iter().find_map(|q| (map.shown)(q));
+            if let Some(again) = again {
+                rise = (if again.x == to[0] && again.z == to[1] { again.y } else { again.h }) + 0.58 - p.y;
+                done = true;
+            }
+        }
+        from = r;
+        at = to;
+    }
+    if !done {
+        return Err("너무 김");
+    }
+    // Two ends of the same stretch find each other. Keep the first.
+    if !merges && heading < 0. {
+        return Err("반대쪽 끝에서 이음");
+    }
+    let lift = level + 0.58 - start.y;
+    if heading < 0. {
+        points.reverse();
+    }
+    Ok(Join { points, rise: if heading < 0. { [rise, lift] } else { [lift, rise] }, side, merges })
 }
 
 /// Offset of a join at d, on a smooth curve through the mapped points.
