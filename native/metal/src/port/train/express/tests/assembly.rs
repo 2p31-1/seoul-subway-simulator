@@ -158,12 +158,11 @@ fn motions_use_the_home_axes_and_keep_signed_travel() {
     }
 }
 
-#[test]
-fn eum_controls_share_the_running_model_and_clear_both_doors() {
+fn checked_set(kind: IntercityKind, names: &[&str]) -> (Detail, HashSet<usize>) {
     let kit = Surfaces::default();
-    let (set, controls) = make_with_controls(&kit, IntercityKind::Eum).unwrap();
+    let (set, controls) = make_with_controls(&kit, kind).unwrap();
     {
-        let normal = make_detail(&kit, IntercityKind::Eum).unwrap();
+        let normal = make_detail(&kit, kind).unwrap();
         assert!(set.model == normal.model);
         assert_eq!(set.cars.len(), normal.cars.len());
         for (a, b) in set.cars.iter().zip(&normal.cars) {
@@ -174,22 +173,12 @@ fn eum_controls_share_the_running_model_and_clear_both_doors() {
         }
     }
     check_levels(&set);
-    let names = [
-        "brake",
-        "throttle",
-        "reverser",
-        "pressure_main",
-        "pressure_brake",
-        "speed",
-        "wiper_left",
-        "wiper_right",
-    ];
     assert_eq!(controls.len(), 2 * names.len());
     let mut nodes = HashSet::new();
-    for i in [0, 5] {
+    for i in [0, set.cars.len() - 1] {
         let car = &set.cars[i];
         let cab = set.model.draws[car.near[0]].node;
-        for name in names {
+        for &name in names {
             let &(_, _, node, home, motion) = controls.iter().find(|c| c.0 == i && c.1 == name).unwrap();
             assert!(nodes.insert(node));
             assert_eq!(set.model.nodes[node].parent, Some(cab), "{i} {name}");
@@ -202,7 +191,9 @@ fn eum_controls_share_the_running_model_and_clear_both_doors() {
                 assert!(local.elements.iter().all(|v| v.is_finite()));
                 assert_eq!(local.elements[12..15], home.elements[12..15]);
             }
-            check_fixed_cab(&set, i, name, home);
+            if kind == IntercityKind::Eum {
+                check_fixed_cab(&set, i, name, home);
+            }
             let on_axis = |&j: &usize| set.model.draws[j].node == node;
             assert!(car.near.iter().any(on_axis));
             let wiper = name.starts_with("wiper_");
@@ -220,7 +211,33 @@ fn eum_controls_share_the_running_model_and_clear_both_doors() {
             }
         }
     }
+    (set, nodes)
+}
+
+#[test]
+fn eum_controls_share_the_running_model_and_clear_both_doors() {
+    let names = [
+        "brake",
+        "throttle",
+        "reverser",
+        "pressure_main",
+        "pressure_brake",
+        "speed",
+        "wiper_left",
+        "wiper_right",
+    ];
+    let (set, nodes) = checked_set(IntercityKind::Eum, &names);
+    assert_eq!(set.cars.len(), 6);
+    assert!(set.cars.iter().all(|car| car.leaves.is_some()));
+    check_steps(&set, &nodes, 0.34, true);
+}
+
+fn check_steps(set: &Detail, nodes: &HashSet<usize>, travel: f64, toward_center: bool) {
     for car in &set.cars {
+        if car.leaves.is_none() {
+            assert!(car.opened([1., 1.]).next().is_none());
+            continue;
+        }
         for side in 0..2 {
             let active = if car.turned { 1 - side } else { side };
             let mut prev = 0.;
@@ -235,14 +252,14 @@ fn eum_controls_share_the_running_model_and_clear_both_doors() {
                     assert_eq!(leaf, node);
                     assert!(!nodes.contains(&leaf) && !nodes.contains(&step));
                     let z = home.elements[14];
-                    let along = (z - local.elements[14]) * z.signum();
+                    let along = (local.elements[14] - z) * if toward_center { -z.signum() } else { 1. };
                     let out = SIDES[k] * local.elements[12];
                     let extension = SIDES[k] * (floor.elements[12] - set.model.nodes[step].local.elements[12]);
                     if k != active {
                         assert_eq!((along, out, extension), (0., 0., 0.));
                         continue;
                     }
-                    assert!((extension - 0.34 * t).abs() < 1e-9);
+                    assert!((extension - travel * t).abs() < 1e-9);
                     assert!((out - 0.075 * (t / 0.22).min(1.)).abs() < 1e-9);
                     assert!(along >= prev && (t > 0.14 || along.abs() < 1e-9));
                     if t == 1. {
@@ -251,6 +268,114 @@ fn eum_controls_share_the_running_model_and_clear_both_doors() {
                     prev = along;
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn ktx_controls_pantographs_wheels_and_platform_steps() {
+    use rig::Part;
+    let names = [
+        "reverser",
+        "throttle",
+        "brake",
+        "brake_aux",
+        "pressure_main",
+        "pressure_brake",
+        "pressure_pipe",
+        "current",
+        "wiper_left",
+        "wiper_right",
+    ];
+    let (set, nodes) = checked_set(IntercityKind::Ktx, &names);
+    let mut counts = [0; 4];
+    for (i, car) in set.cars.iter().enumerate() {
+        let power = i == 0 || i == 19;
+        assert_eq!(car.leaves.is_none(), power);
+        assert_eq!(car.turned, i >= 10);
+        assert_eq!(!car.driver.is_empty(), i == 0);
+        if !power {
+            let floors = ktx::RIG.rooms[i].floors;
+            let Shape::Coach(body) = &set.model.draws[car.near[0]].shape else {
+                panic!()
+            };
+            for (k, side) in SIDES.into_iter().enumerate() {
+                let (fixed, moving) = (floors[3 + k], floors[5 + k]);
+                let edge = fixed.x[k];
+                assert_eq!(edge, moving.x[1 - k]);
+                assert_eq!(fixed.z, moving.z);
+                assert_eq!(moving.x[k], side * 1.65);
+                let lip = body
+                    .vertices
+                    .iter()
+                    .filter_map(|v| {
+                        let [x, y, z] = v.position.map(f64::from);
+                        let center = (fixed.z[0] + fixed.z[1]) * 0.5;
+                        ((y - fixed.y[0]).abs() < 0.008 && ((z - center).abs() - 0.40).abs() < 1e-5).then_some(side * x)
+                    })
+                    .fold(0., f64::max);
+                assert!((lip - side * edge).abs() < 0.004, "{i} {side} {lip}");
+            }
+        }
+        let mut parent = set.model.draws[car.near[0]].node;
+        for j in car.joints() {
+            match j.part {
+                Part::Wiper | Part::Pantograph => {
+                    assert!(power);
+                    if j.part == Part::Pantograph {
+                        assert_eq!(set.model.nodes[j.node].parent, Some(parent));
+                        assert_eq!(set.model.nodes[j.node].local, j.at(if car.turned { 1. } else { 0. }));
+                        parent = j.node;
+                        counts[0] += 1;
+                    } else {
+                        assert!(nodes.contains(&j.node));
+                        counts[1] += 1;
+                    }
+                    // 각 거리마다 별도 표시 마스크를 쓰되 마디와 정점 버퍼는 공유한다.
+                    let attached = |list: &[usize]| list.iter().copied().find(|&k| set.model.draws[k].node == j.node).unwrap();
+                    let a = attached(&car.near);
+                    let b = attached(&car.middle);
+                    assert_ne!(a, b);
+                    let (Shape::Coach(x), Shape::Coach(y)) = (&set.model.draws[a].shape, &set.model.draws[b].shape) else {
+                        panic!()
+                    };
+                    assert!(Arc::ptr_eq(x, y));
+                }
+                Part::Wheels => {
+                    // 차를 돌려 이은 쪽도 선로에 닿는 점은 차량의 진행 방향과 반대로 움직인다.
+                    let axle = set.model.nodes[j.node].parent.unwrap();
+                    let world = *Matrix4::new().multiply_matrices(set.model.world(axle), j.at(0.1));
+                    let contact = *v3(0., -parts::WHEEL, 0.).apply_matrix4(world);
+                    assert!(contact.z > set.model.world(j.node).elements[14]);
+                    counts[2] += 1;
+                }
+                Part::Bogie => counts[3] += 1,
+                Part::Door(_) => assert!(!power),
+            }
+        }
+    }
+    assert_eq!(counts, [6, 4, 46, 23]);
+    check_steps(&set, &nodes, 0.30, false);
+    for i in [0, 19] {
+        let arms: Vec<_> = set.cars[i].joints().iter().filter(|j| j.part == Part::Pantograph).collect();
+        let mut prior = 0.;
+        for k in 0..=40 {
+            let t = f64::from(k) / 40.;
+            let lower = arms[0].at(t);
+            let upper = *Matrix4::new().multiply_matrices(lower, arms[1].at(t));
+            let head = *Matrix4::new().multiply_matrices(upper, arms[2].at(t));
+            let pickup = head.elements[13] + 0.100;
+            assert!((head.elements[5] - 1.).abs() < 1e-9 && pickup > prior && pickup <= 4.600001);
+            if k == 0 || k == 40 {
+                let target = if k == 0 { 4.51365 } else { 4.60 };
+                assert!((pickup - target).abs() < 1e-5);
+            }
+            // 습판 가로축과 바로 아래 본봉의 최소 수직 여유. 단면 반경은 각각 17, 최대 48 mm이다.
+            let t0 = (head.elements[14] - lower.elements[14]) / (upper.elements[14] - lower.elements[14]);
+            assert!((0.0..=1.0).contains(&t0));
+            let height = lower.elements[13] + t0 * (upper.elements[13] - lower.elements[13]);
+            assert!(head.elements[13] + 0.01 - height > 0.017 + 0.048 + 0.005);
+            prior = pickup;
         }
     }
 }
