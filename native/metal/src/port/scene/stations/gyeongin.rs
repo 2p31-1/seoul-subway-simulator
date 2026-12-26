@@ -999,6 +999,7 @@ fn edge(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, look: 
         let (q, sill, head) = (x - s * 0.16, f + 1.4, f + 2.62);
         let (green, dark) = (0xa9c9bf, 0x57534f);
         sweep(Mat::BASE, &[P(x, -1.3), P(x, sill), P(q, sill), P(q, f)], 0xc9c9c3);
+        crate::scene::daebang::wall_to_the_mains(b, x, s, a, z, sill);
         for h in js::upto(0.28, 1.3, 0.28) {
             sweep(Mat::BASE, &[P(q - s * 0.004, f + h), P(q - s * 0.004, f + h + 0.012)], 0x8f8c86);
         }

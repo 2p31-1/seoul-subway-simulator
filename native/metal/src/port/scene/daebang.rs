@@ -1,9 +1,9 @@
 //! src/scene/daebang.ts
-use super::geometry::Batch;
+use super::geometry::{Batch, P, Sweep};
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::seoul::daebang_profile::{NORTH, SOUTH};
 use crate::seoul::map::l1::open_roads;
 
@@ -137,6 +137,49 @@ pub fn in_the_box(x: f64, z: f64, reach: f64) -> bool {
     let length = length();
     (-reach..=length + reach).contains(&past(x, z, length))
 }
+/// From here on, in metres past the north mouth, the side of the box towards the street is open.
+const OPEN_FROM: f64 = 100.;
+/// The outer wall of the station towards the mains: blocks up to the windows with two teal bands
+/// (41423, 22049, 22050). `x` is the back of a platform on side `s`, `sill` the foot of its windows.
+/// The sizes of the blocks and the height of the lower band are estimates.
+pub fn wall_to_the_mains(b: &Batch, x: f64, s: f64, a: f64, z: f64, sill: f64) {
+    const OUT: f64 = 0.12;
+    const DEEP: f64 = -20.;
+    let mid = (a + z) / 2.;
+    let [out, inside] = [x, 0.].map(|q| b.coord(mid, q, 0.)).map(|p| beside(&MAIN, p.x, p.z).distance);
+    if WEB_LOOK || out >= inside {
+        return;
+    }
+    let q = x + s * OUT;
+    // Down to the ballast of the mains, or to the roof over them.
+    let low = |d: f64| {
+        let p = b.coord(d, q, 0.);
+        let Beside { distance, y, .. } = beside(&MAIN, p.x, p.z);
+        let level = if distance < TROUGH && in_the_box(p.x, p.z, 2.) { ROOF } else { y - 0.9 };
+        js::min(level - b.frame(d).y, sill - 0.5)
+    };
+    let foot = |d: f64, _: f64, y: f64| if y == DEEP { low(d) } else { y };
+    let form = Sweep { height: Some(&foot), ..Sweep::default() };
+    b.sweep_with(Mat::BASE, a, z, &[P(x, sill), P(q, sill), P(q, DEEP)], 0xd9d8d1, 2., 2.4, form);
+    let strip = |h: f64, tall: f64, out: f64, color: u32| {
+        let p = q + s * out;
+        b.sweep(Mat::BASE, a, z, &[P(q, h + tall), P(p, h + tall), P(p, h), P(q, h)], color, 2., 2.4);
+    };
+    let floor = [a, mid, z].map(low).into_iter().fold(f64::NEG_INFINITY, f64::max);
+    for i in js::upto(1., js::max(1., js::floor((sill - floor) / 0.6)), 1.) {
+        strip(sill - i * 0.6, 0.014, 0.004, 0xa9a8a1);
+    }
+    for (h, tall) in [(sill - 0.42, 0.34), (sill - 2.5, 0.26)] {
+        if h > floor {
+            strip(h, tall, 0.03, 0x2b8c88);
+        }
+    }
+    for (i, d) in js::upto(a + 0.6, z, 1.2).enumerate() {
+        let (foot, pier) = (low(d), i % 5 == 4);
+        let (l, w) = if pier { (0.34, 0.05) } else { (0.014, 0.008) };
+        b.box_(Mat::BASE, d, q, (sill - 0.45 + foot) / 2., w, sill - 0.45 - foot, l, if pier { 0xe2e1da } else { 0xa9a8a1 });
+    }
+}
 /// Length of the ramps between retaining walls outside the mouths.
 pub const RAMP: f64 = 46.;
 /// From the middle of the mains to the outside of those walls and of the box.
@@ -202,6 +245,15 @@ pub fn daebang_underpass(b: &Batch, a: f64, z: f64) {
             continue;
         }
         for side in [-1., 1.] {
+            // Towards the street the box comes out from under the bank of the four tracks, and stands
+            // on a row of square posts below a thin beam (22049). Their spacing is an estimate.
+            if !WEB_LOOK && side < 0. && s > OPEN_FROM {
+                for at in [s - step / 4., s + step / 4.] {
+                    block(Mat::CEMENT, at, side * (HALF - 0.3), 18.4, ROOF - 1.05, 0.6, 0.6, concrete);
+                }
+                block(Mat::CEMENT, s, side * (HALF - 0.3), ROOF - 1.05, ROOF - 0.7, 0.6, step + 0.1, cap);
+                continue;
+            }
             block(Mat::CEMENT, s, side * (HALF - 0.4), 18.4, ROOF - 0.7, 0.8, step + 0.1, concrete);
         }
         block(Mat::CEMENT, s, 0., ROOF - 0.7, ROOF, 2. * HALF, step + 0.1, concrete);
