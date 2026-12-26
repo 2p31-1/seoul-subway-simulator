@@ -27,7 +27,9 @@ pub const JANGAM_MOVED: [f64; 2] = [10., 13.1];
 // Commons JangAm-station-building and the October 2026 visit show the hall
 // entrance facing away from Dobongsan, a stair up to a green-glass footbridge
 // and the lift beside the front of the gabled building. Hall size and all heights are estimated.
-pub fn jangam_hall(b: &Batch, st: &Platform, back: f64, f: f64, ground: f64, [along, aside]: [f64; 2]) {
+pub fn jangam_hall(b: &Batch, st: &Platform, back: f64, f: f64, ground: f64, moved: bool) {
+    // The hall stayed where it was when the platform moved.
+    let [along, aside] = if moved { JANGAM_MOVED } else { [0., 0.] };
     let s = b.course.dir;
     let at = |t: f64| st.d + (t + along) * s;
     let part = |key: Mat, t0: f64, t1: f64, x0: f64, x1: f64, y0: f64, y1: f64, color: u32| {
@@ -127,27 +129,30 @@ pub fn jangam_hall(b: &Batch, st: &Platform, back: f64, f: f64, ground: f64, [al
     }
     flight(b, p, plaza, foot, x0, x1, &rise);
     let land = foot - 3.4;
-    let cross = 30.2;
+    // The covered walk to exit 1 passes between this stair and the road (44952, 44979, 44990).
+    let cross = if moved { 23.9 } else { 30.2 };
     gallery(&part, x0, cross, land, foot, deck);
     // Clear the siding, whose centre is 16 to 17 m from the running road here.
-    for x in [x0 + 0.6, 22., cross - 0.6] {
+    for x in [x0 + 0.6, js::min(22., cross - 1.9), cross - 0.6] {
         part(Mat::CEMENT, foot - 2.1, foot - 1.3, x - 0.4, x + 0.4, ground - 0.5, deck - 0.4, 0xb4b3aa);
     }
     // Lift shaft and the stair down to the road beside the gabled building.
-    let lift = cross + 1.35;
-    part(Mat::GLASS, foot - 2.9, foot - 0.2, cross, cross + 2.7, ground, deck + 3.9, GREEN);
-    for x in [cross, cross + 2.7] {
-        for t in [foot - 2.9, foot - 0.2] {
+    // It stands on the side of the building where the walk leaves no room beyond the gallery.
+    let [from, side] = if moved { [foot + 3., cross - 2.8] } else { [foot, cross] };
+    let lift = side + 1.35;
+    part(Mat::GLASS, from - 2.9, from - 0.2, side, side + 2.7, ground, deck + 3.9, GREEN);
+    for x in [side, side + 2.7] {
+        for t in [from - 2.9, from - 0.2] {
             part(Mat::BASE, t - 0.08, t + 0.08, x - 0.08, x + 0.08, ground, deck + 4., RAIL);
         }
     }
     for y in js::upto(ground + 1.7, deck + 4., 1.9) {
-        for t in [foot - 2.9, foot - 0.2] {
-            part(Mat::BASE, t - 0.04, t + 0.04, cross, cross + 2.7, y - 0.05, y + 0.05, RAIL);
+        for t in [from - 2.9, from - 0.2] {
+            part(Mat::BASE, t - 0.04, t + 0.04, side, side + 2.7, y - 0.05, y + 0.05, RAIL);
         }
     }
-    part(Mat::BASE, foot - 3.1, foot, cross - 0.2, cross + 2.9, deck + 3.9, deck + 4.12, 0x8d9694);
-    part(Mat::PAINT, foot - 2.96, foot - 2.89, lift - 0.7, lift + 0.7, ground + 0.1, ground + 2.2, 0x9fa5a5);
+    part(Mat::BASE, from - 3.1, from, side - 0.2, side + 2.9, deck + 3.9, deck + 4.12, 0x8d9694);
+    part(Mat::PAINT, from - 2.96, from - 2.89, lift - 0.7, lift + 0.7, ground + 0.1, ground + 2.2, 0x9fa5a5);
     let end = land - 12.4;
     let down = |t: f64| deck - (deck - ground) * (t - land) / (end - land);
     let l = cross - 3.4;
@@ -157,7 +162,9 @@ pub fn jangam_hall(b: &Batch, st: &Platform, back: f64, f: f64, ground: f64, [al
         b.box_(Mat::CEMENT, at(t), s * ((l + r) / 2. + aside), down(t) - 0.09, r - l - 0.1, 0.18, (land - end) / 40. + 0.03, 0xc3c1b8);
     }
     flight(b, p, land, end, l, r, &down);
-    gabled(b, &part, p, ground, board("1"), at(-38. - 2.4), s * (37. + aside), facing);
+    if !moved {
+        gabled(b, &part, p, ground, board("1"), at(-38. - 2.4), s * 37., facing);
+    }
 }
 
 type Part<'a> = &'a dyn Fn(Mat, f64, f64, f64, f64, f64, f64, u32);

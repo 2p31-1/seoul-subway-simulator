@@ -308,8 +308,8 @@ fn corridor(s: &Site<'_>, c: f64, stair_x: f64) {
     let length = h - w - (c + HALF);
     let bays = (length / 3.04).round().max(2.) as usize;
     let pitch = length / bays as f64;
-    // 옛 육교 기둥을 지난 다음 기지 쪽으로 비스듬히 옮긴다. 벽·지붕·점자선도 같은 칸에서 나눈다.
-    let knee = ((h - w + 40.4) / pitch).ceil().clamp(1., (bays - 1) as f64) * pitch;
+    // 옛 초록 계단이 끝나는 -52.5 m를 지난 다음 승강장 쪽으로 비스듬히 옮긴다. 벽·지붕·점자선도 같은 칸에서 나눈다.
+    let knee = ((h - w + 52.5) / pitch).ceil().clamp(1., (bays - 1) as f64) * pitch;
     let spans = [[0., knee], [knee, length]];
     let p = |u: f64, v: f64, a: f64| {
         let f = (u - knee).max(0.) / (length - knee);

@@ -6,7 +6,7 @@ use super::geometry::*;
 use super::open_station::Apron;
 use super::seoul_facades::tree;
 use super::signs::Signs;
-use super::stations::jangam_hall::{JANGAM_EXIT, JANGAM_HALL_SPAN, JANGAM_MOVED, jangam_hall};
+use super::stations::jangam_hall::{JANGAM_EXIT, JANGAM_HALL_SPAN, jangam_hall};
 use super::stations::jangam_yard::jangam_yard;
 use super::station_plaques::JANGAM_STRIP;
 use super::stations::tiles::tiles;
@@ -21,7 +21,7 @@ const GLASS: u32 = 0x466066;
 // platform. OSM 382002933, 455955630, 1021365193 and 1021365196.
 // Fixed building axes keep the long workshop straight even though the
 // running line bends away. Heights and doors from 75HL-jZ6Hvk, 02:44–03:09.
-fn workshops(b: &Batch, ground: f64) {
+pub fn workshops(b: &Batch, ground: f64) {
     let shed = |x: f64, z: f64, angle: f64, length: f64, width: f64, h: f64, bays: f64| {
         let dx = -js::sin(angle);
         let dz = -js::cos(angle);
@@ -66,35 +66,27 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
     let survey = station_survey(&b.course.line.code, &st.stop.code);
     let c = &*b.course;
     let s = c.dir;
-    // The side of the running road the platform lies on.
-    let w = if apron.left + apron.right > 0. { 1. } else { -1. };
-    // Since October 2026 the platform lies towards the depot. The hall and the trees of the one
-    // before stay where they were, across the road.
-    let moved = w * s < 0.;
-    let [along, aside] = if moved { JANGAM_MOVED } else { [0., 0.] };
-    let old = if moved { st.edge + 3.2 } else { js::abs(if w > 0. { apron.right } else { apron.left }) };
     let a = st.d - st.half;
     let z = st.d + st.half;
     let at = |t: f64| st.d + t * s;
-    let back = if w > 0. { apron.right } else { apron.left };
+    let back = if s > 0. { apron.right } else { apron.left };
     let mid = (apron.left + apron.right) / 2.;
     let ground = c.surface_level(st.d) - c.frame(st.d).y;
     workshops(b, c.surface_level(st.d));
     // The single side platform faces the depot across the one running road.
     // Leave the back of the platform open at the entrance passage.
-    let end = if w > 0. { back + 0.27 } else { 2.55 };
-    let start = if w > 0. { -2.55 } else { back - 0.27 };
+    let end = if s > 0. { back + 0.27 } else { 2.55 };
+    let start = if s > 0. { -2.55 } else { back - 0.27 };
     b.sweep(Mat::CEMENT, a, z, &[P(start, ground - 0.17), P(start, -0.42), P(end, -0.42), P(end, ground - 0.17)], 0x94958e, 2., 3.2);
-    let bay_width = if survey.tile.is_some() && !moved { 7.64 } else { 0. };
-    let fences = if moved { vec![[-st.half, st.half]] } else { vec![[-st.half, JANGAM_HALL_SPAN[0]], [JANGAM_HALL_SPAN[1], st.half]] };
-    for [l, r] in fences {
+    let bay_width = if survey.tile.is_some() { 7.64 } else { 0. };
+    for [l, r] in [[-st.half, JANGAM_HALL_SPAN[0]], [JANGAM_HALL_SPAN[1], st.half]] {
         let u = js::min(at(l), at(r));
         let v = js::max(at(l), at(r));
         // Low white wall under the fence, from the October 2026 visit.
-        let low = [P(back - w * 0.07, f - 0.02), P(back - w * 0.07, f + 0.46), P(back + w * 0.07, f + 0.46), P(back + w * 0.07, f - 0.02)];
+        let low = [P(back - s * 0.07, f - 0.02), P(back - s * 0.07, f + 0.46), P(back + s * 0.07, f + 0.46), P(back + s * 0.07, f - 0.02)];
         b.sweep(Mat::BASE, u, v, &low, 0xd9dad5, 1., 3.2);
         for y in [0.7, 1.2] {
-            b.sweep(Mat::STEEL, u, v, &[P(back, f + y), P(back, f + y + 0.05), P(back - w * 0.048, f + y + 0.05)], STEEL, 1., 3.2);
+            b.sweep(Mat::STEEL, u, v, &[P(back, f + y), P(back, f + y + 0.05), P(back - s * 0.048, f + y + 0.05)], STEEL, 1., 3.2);
         }
         for t in js::through(l, r, 1.83) {
             b.box_(Mat::BASE, at(t), back, f + 0.61, 0.063, 1.22, 0.062, STEEL);
@@ -116,14 +108,14 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         for (l, r) in [(-70., JANGAM_HALL_SPAN[0] - 4.), (JANGAM_HALL_SPAN[1] + 4., 70.)] {
             let mut t = l;
             while t <= r {
-                let p = b.coord(at(t + along), s * (aside + old + 3. + rng.next() * 0.7), ground);
+                let p = b.coord(at(t), back + s * (3. + rng.next() * 0.7), ground);
                 tree(b, p.x, p.y, p.z, 8.2 + rng.next() * 2.2, &rng, 4.4, false);
                 t += 6.2 + rng.next() * 2.6;
             }
         }
     }
-    let near = w * 1.06;
-    let outer = back + w * 0.48;
+    let near = s * 1.06;
+    let outer = back + s * 0.48;
     // Milky panels on white steel. The purlins and rafters were seen in the
     // October 2026 photographs; their spacing is estimated.
     // From above the sheets are a dull grey-brown and hide the platform (#44961).
@@ -143,8 +135,8 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
     }
     for j in js::range_to(-10., 10.) {
         let d = at(j * 8.17);
-        let x = back + w * if j == -2. && bay_width > 0. { 0.09 } else { -0.21 };
-        if j != -3. || moved {
+        let x = back + s * if j == -2. && bay_width > 0. { 0.09 } else { -0.21 };
+        if j != -3. {
             b.box_(Mat::BASE, d, x, (4.6 + f) / 2., 0.164, 4.6 - f, 0.17, CREAM);
             b.rod(Mat::STEEL, b.coord(d, x, 3.61), b.coord(d, mid, 4.51), 0.085, survey.beam.unwrap_or(STEEL), 0.09);
         }
@@ -161,23 +153,23 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
             b.face(labels.platform, d + 0.075, mid, 3.78, 2.32, 0.51, js::PI, WHITE, 0.);
         }
     }
-    if bay_width > 0. {
+    if survey.tile.is_some() {
         let seat = platform_details(&c.line.code, &st.stop.code, 1.).bench.unwrap_or(0xb4552a);
         let bay = at(JANGAM_EXIT[1] + bay_width / 2.);
-        b.box_(Mat::BASE, bay, back + w * 0.09, f + 1.66, 0.18, 3.32, bay_width, 0xdcc9c6);
-        tiles(b, |u, y| b.coord(bay + u * w, back - w * 0.004, y), -bay_width / 2., bay_width / 2., f, f + 3.32);
+        b.box_(Mat::BASE, bay, back + s * 0.09, f + 1.66, 0.18, 3.32, bay_width, 0xdcc9c6);
+        tiles(b, |u, y| b.coord(bay + u * s, back - s * 0.004, y), -bay_width / 2., bay_width / 2., f, f + 3.32);
         for k in [-1., 1.] {
             let d = bay + k * 1.44;
-            b.box_(Mat::PAINT, d, back - w * 0.25, f + 0.45, 0.476, 0.069, 2.74, seat);
-            b.box_(Mat::PAINT, d, back - w * 0.039, f + 0.83, 0.078, 0.16, 2.74, seat);
+            b.box_(Mat::PAINT, d, back - s * 0.25, f + 0.45, 0.476, 0.069, 2.74, seat);
+            b.box_(Mat::PAINT, d, back - s * 0.039, f + 0.83, 0.078, 0.16, 2.74, seat);
             for end in [-1., 1.] {
-                b.box_(Mat::STEEL, d + end * 1.07, back - w * 0.2, f + 0.218, 0.268, 0.436, 0.055, STEEL);
+                b.box_(Mat::STEEL, d + end * 1.07, back - s * 0.2, f + 0.218, 0.268, 0.436, 0.055, STEEL);
             }
         }
-        b.box_(Mat::BASE, bay, back - w * 0.004, f + 2.16, 0.012, 0.338, bay_width, JANGAM_STRIP);
-        b.face(labels.name_for(false), bay, back - w * 0.022, f + 2.05, 4.32, 2.07, -w * js::PI / 2., WHITE, 0.);
+        b.box_(Mat::BASE, bay, back - s * 0.004, f + 2.16, 0.012, 0.338, bay_width, JANGAM_STRIP);
+        b.face(labels.name_for(false), bay, back - s * 0.022, f + 2.05, 4.32, 2.07, -s * js::PI / 2., WHITE, 0.);
     }
-    jangam_hall(b, st, old, f, ground, [along, aside]);
+    jangam_hall(b, st, back, f, ground, false);
     jangam_yard(b, st);
     supports_on(&b.course, a, z, |d, _| support(b, d, &[0.], start, end));
 }
