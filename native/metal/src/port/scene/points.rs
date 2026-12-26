@@ -37,6 +37,17 @@ impl Blade {
     fn span(&self) -> [f64; 2] {
         [js::min(self.tip, self.heel), js::max(self.tip, self.heel)]
     }
+    /// `a`에서 `z`까지의 토막에 드는 조각들. 끝에서 뿌리 쪽으로, 처음과 끝, 두께를 재는 가운데.
+    /// 레일을 비우는 곳과 같아야 하므로 토막의 경계에서 자른다.
+    fn pieces(&self, a: f64, z: f64) -> Vec<[f64; 3]> {
+        let Self { tip, heel, .. } = *self;
+        let steps = ((heel - tip).abs() / STEP).ceil();
+        let at = |i: f64| tip + (heel - tip) * i / steps;
+        js::range(0., steps)
+            .map(|i| [clamp(at(i), a, z), clamp(at(i + 1.), a, z), (at(i) + at(i + 1.)) / 2.])
+            .filter(|[p, q, _]| (p - q).abs() > 0.001)
+            .collect()
+    }
     /// 이 레일이 `x0`에서 `x`만큼 떨어진 레일과 같은 것인가.
     fn is(&self, c: &Course, x: f64, x0: &dyn Fn(f64) -> f64) -> bool {
         let half = rail_centre(c.line.train.gauge);
@@ -54,12 +65,15 @@ pub fn blades(c: &Course, t: &Turnout) -> Option<[Blade; 2]> {
     let blade = |road, side| Blade { road, side, tip, heel: tip + dir * length };
     Some([blade(t.main, sign), blade(t.branch, -sign)])
 }
-struct Blades(Vec<Blade>);
+struct Blades(Vec<(Turnout, [Blade; 2])>);
+/// 움직이는 분기기 모두의 텅레일. 노선마다 한 번만 셈한다.
+fn moving(c: &Course) -> &[(Turnout, [Blade; 2])] {
+    &c.memo.peek(|| Blades(turnouts(c).iter().filter(|t| t.moves).filter_map(|t| Some((*t, blades(c, t)?))).collect())).0
+}
 /// `a`에서 `z`까지의 레일에서 텅레일이 차지하는 곳을 뺀 나머지.
 pub fn between_blades(c: &Course, a: f64, z: f64, x: f64, x0: &dyn Fn(f64) -> f64) -> Vec<[f64; 2]> {
-    let list = c.memo.peek(|| Blades(turnouts(c).iter().filter(|t| t.moves).filter_map(|t| blades(c, t)).flatten().collect()));
     let mut out = vec![[a, z]];
-    for b in &list.0 {
+    for b in moving(c).iter().flat_map(|(_, pair)| pair) {
         let [p, q] = b.span();
         if p < z && q > a && b.is(c, x, x0) {
             out = out.into_iter().flat_map(|[u, v]| [[u, js::min(v, p)], [js::max(u, q), v]]).filter(|[u, v]| v - u > 0.001).collect();
@@ -69,17 +83,13 @@ pub fn between_blades(c: &Course, a: f64, z: f64, x: f64, x0: &dyn Fn(f64) -> f6
 }
 
 /// 두 텅레일을 모두 기본 레일에 붙인 채로 놓는다. `TongueMotion`이 한쪽을 뗀다.
-pub fn lay_blades(b: &Batch, t: &Turnout) {
+/// `a`에서 `z`까지의 몫만 놓는다.
+pub fn lay_blades(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
-    let Some(pair) = blades(c, t) else { return };
     let half = rail_centre(c.line.train.gauge);
-    for blade in pair {
-        let Blade { road, side, tip, heel } = blade;
-        let steps = ((heel - tip).abs() / STEP).ceil();
-        let at = |i: f64| tip + (heel - tip) * i / steps;
-        for i in js::range(0., steps) {
-            let (p, q) = (at(i), at(i + 1.));
-            let mid = (p + q) / 2.;
+    for (t, blade) in moving(c).iter().flat_map(|(t, pair)| pair.iter().map(move |blade| (t, *blade))) {
+        let Blade { road, side, .. } = blade;
+        for [p, q, mid] in blade.pieces(a, z) {
             // 기본 레일에 닿는 쪽을 깎아 끝이 얇다.
             let wide = clamp((t.branch.at(c, mid) - t.main.at(c, mid)).abs(), TIP, HEAD_WIDTH);
             let edge = side * (half - HEAD_WIDTH / 2. + wide / 2.);
@@ -162,13 +172,15 @@ impl TongueMotion {
         let draws = [find(&HEAD)?, find(&WEB)?];
         let mut first = 0;
         let mut tongues = vec![];
-        for t in turnouts(c).iter().filter(|t| t.moves && t.start >= a && t.start < z) {
-            let Some(pair) = blades(c, t) else { continue };
+        for (t, pair) in moving(c).iter().copied() {
+            if pair.iter().all(|blade| blade.pieces(a, z).is_empty()) {
+                continue;
+            }
             let roads = [t.main, t.branch];
             let dir = js::sign(t.end - t.start);
             let point = |road: Road, d: f64| coord(&c.frame(d), road.at(c, d) * c.layout_sign(d), 0.);
             let parts = pair.map(|blade| {
-                let n = ((blade.heel - blade.tip).abs() / STEP).ceil() as usize;
+                let n = blade.pieces(a, z).len();
                 let half = rail_centre(c.line.train.gauge);
                 let rail = |d: f64, out: f64| coord(&c.frame(d), (blade.road.at(c, d) + blade.side * (half - out)) * c.layout_sign(d), 0.);
                 let (heel, tip, open) = (rail(blade.heel, 0.), rail(blade.tip, 0.), rail(blade.tip, THROW));

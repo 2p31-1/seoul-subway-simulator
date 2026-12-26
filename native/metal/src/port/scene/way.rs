@@ -892,7 +892,12 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                     if single {
                         gap_at(c, d)
                     } else {
-                        if korean && four_roads(c, d) { siding_at(c, d) * (if second { -1. } else { 1. }) } else { 0. }
+                        if korean && four_roads(c, d) {
+                            // 두 방향의 분기기는 서로 다른 자리에 있기도 하다.
+                            if siding == 2 || second && siding == 0 { far_siding_at(c, d) - gap_at(c, d) } else { siding_at(c, d) }
+                        } else {
+                            0.
+                        }
                     }
                 }
             };
