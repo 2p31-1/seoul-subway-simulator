@@ -4,6 +4,7 @@ use super::bus_routes::{nearby_bus_stops, BusStop};
 use super::bus_shelter::{bus_berth, shelter, Berth};
 use super::campus::{campus_surface, campus_verge};
 use super::geometry::{random, Batch};
+use super::gyeongwon_road::{banpo_ramp, banpo_ramp_edges, Bearing};
 use super::han_crossings::{dongho_pier, far_bridge_deck};
 use super::oksu_bank::in_gallery;
 use super::oksu_park::{oksu_pier, oksu_ramps};
@@ -391,6 +392,10 @@ impl Builder<'_> {
             pavement.add(&UNIT, ASPHALT, Matrix4::new().compose(middle, turn, size), deck);
         }
         strip_in(pavement, ASPHALT, 0., -base * 0.5, width, base, deck, laps[0], laps[1]);
+        // Earth or another road below a ramp leaves no room for beams and piers.
+        let ramp = banpo_ramp(row);
+        let filled = ramp.is_some_and(|kind| kind != Bearing::Piers);
+        banpo_ramp_edges(pavement, row, [a, b], &|x, z| land.ground(x, z));
         let control = road_features(street, row, a, b);
         let teal = teal_span(row);
         if teal {
@@ -424,7 +429,7 @@ impl Builder<'_> {
                 pavement.block(Mat::CEMENT, pier.x, y, pier.z, width * 0.58, tall, 1.85, 0xa29e95, yaw);
             }
         }
-        if overpass {
+        if overpass && !filled {
             // Jangje-ro at Gyeyang has pale concrete girders, the others steel.
             let (web, flange) = if course.line.code.starts_with("Ke") { (0xb0a795, 0xb9b0a0) } else { (0x4f615b, 0x627770) };
             for q in [-width * 0.35, 0., width * 0.35] {
