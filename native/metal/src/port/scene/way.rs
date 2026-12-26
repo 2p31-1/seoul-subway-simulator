@@ -181,6 +181,13 @@ pub fn siding_at(c: &Course, d: f64) -> f64 {
     }
     trunk_siding(c, d, || fit_siding(c, d, own_siding(c, d)))
 }
+/// From the player's road to the one that lies along the platform of `st`. Not 0 for an
+/// express that goes past with the road of the locals between itself and the platform.
+pub fn platform_road(c: &Course, st: &Platform, d: f64) -> f64 {
+    let own = crate::seoul::map::l1::platform_road(c, d);
+    let toward = st.side * siding_at(c, st.d);
+    if own == 0. && toward > 0. && !super::traffic::island_between(c, st) { siding_at(c, d) } else { own }
+}
 /// Trains back see the inner or refuge roads of the reference course.
 fn down_road(c: &Course, d: f64) -> Option<(&Course, f64)> {
     let lane = c.track.lane.as_ref().filter(|_| crate::seoul::map::has_far(&c.line))?;

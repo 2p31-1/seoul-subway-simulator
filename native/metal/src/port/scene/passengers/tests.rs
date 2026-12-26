@@ -76,6 +76,29 @@ impl Ride {
         self.people.update(&coaches, &motion, self.car, eye, true, unloading);
     }
 }
+/// 급행이 지나는 역에서 승강장 앞에 완행 선로가 있으면, 기다리는 사람은 그 선로 너머에 선다.
+#[test]
+fn people_wait_beyond_the_road_of_the_locals() {
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    for dir in [1., -1.] {
+        let beyond = |key: &str| -> Vec<String> {
+            let count = crate::seoul::network::seoul_network(&db).iter().find(|l| l.code == key).unwrap().stops.len();
+            let (plan, tracks): (Journey, _) = departure(&db, key, if dir > 0. { 0 } else { count - 1 }, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let far = |st: &&crate::course::Platform| {
+                let x = crate::scene::way::platform_road(&c, st, st.d) * st.side;
+                assert!(x == 0. || (3.5..5.).contains(&x), "{key} {dir} {}: {x:.2}", st.stop.name);
+                x != 0.
+            };
+            c.stations.iter().filter(far).map(|st| st.stop.name.clone()).collect()
+        };
+        assert_eq!(beyond("K9"), [""; 0]);
+        let express = beyond("K9X");
+        println!("K9X {dir}: {express:?}");
+        assert!(["샛강", "사평", "송파나루"].iter().all(|n| express.iter().any(|e| e == n)), "{express:?}");
+        assert!(["가양", "여의도", "노량진"].iter().all(|n| express.iter().all(|e| e != n)), "{express:?}");
+    }
+}
 /// In the middle of a line and at its end, nobody is there twice, and those on
 /// foot move without a jump.
 #[test]
