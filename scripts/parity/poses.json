@@ -7497,6 +7497,18 @@
 {"id": "lamps-kfg-stop", "route": "KfG", "station": "P130", "view": "passenger", "pitch": -4, "time": "08:10", "tags": ["people", "lamps"], "note": "역에 선 객실"},
 {"id": "lamps-kfg-run", "route": "KfG", "station": "P130", "view": "passenger", "pitch": -4, "time": "08:10", "offset": 3314, "tags": ["people", "lamps"], "note": "역 사이를 달리는 객실. 얼굴의 밝기가 -stop과 같아야 한다"},
 {"id": "lamps-kos-stop", "route": "KoS", "station": "X110", "view": "passenger", "pitch": -4, "time": "08:10", "tags": ["people", "lamps"], "note": "역에 선 객실"},
-{"id": "lamps-kos-run", "route": "KoS", "station": "X110", "view": "passenger", "pitch": -4, "time": "08:10", "offset": 4906, "tags": ["people", "lamps"], "note": "역 사이를 달리는 객실. 얼굴의 밝기가 -stop과 같아야 한다"}
+{"id": "lamps-kos-run", "route": "KoS", "station": "X110", "view": "passenger", "pitch": -4, "time": "08:10", "offset": 4906, "tags": ["people", "lamps"], "note": "역 사이를 달리는 객실. 얼굴의 밝기가 -stop과 같아야 한다"},
+{"id": "wire-curve-a-cab", "route": "K1", "dir": 1, "station": "남영", "offset": 748, "view": "front", "pitch": 12, "time": "12:00", "tags": ["wire"], "note": "반지름 약 208 m의 지상 곡선에서 받침 사이가 곧은 전차선"},
+{"id": "wire-curve-a-air", "route": "K1", "dir": 1, "station": "남영", "offset": 798, "view": "free", "world": [-791.7, 57, 3713.3, -773.3, 33, 3681.2], "fov": 55, "time": "12:00", "tags": ["wire"], "note": "반지름 약 208 m의 지상 곡선에서 받침 사이가 곧은 전차선, 위에서"},
+{"id": "wire-curve-b-cab", "route": "K1", "dir": 1, "station": "온수", "offset": -30, "view": "front", "pitch": 12, "time": "12:00", "tags": ["wire"], "note": "반지름 약 254 m의 지상 곡선에서 받침 사이가 곧은 전차선"},
+{"id": "wire-curve-b-air", "route": "K1", "dir": 1, "station": "온수", "offset": 20, "view": "free", "world": [-13712.1, 53.8, 8185.3, -13746.9, 29.8, 8198.2], "fov": 55, "time": "12:00", "tags": ["wire"], "note": "반지름 약 254 m의 지상 곡선에서 받침 사이가 곧은 전차선, 위에서"},
+{"id": "wire-curve-c-cab", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 216, "view": "front", "pitch": 12, "time": "12:00", "tags": ["wire"], "note": "반지름 약 143 m의 지상 곡선에서 받침 사이가 곧은 전차선"},
+{"id": "wire-curve-c-air", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 266, "view": "free", "world": [6461.1, 45.4, 2189.3, 6480.8, 21.4, 2220.5], "fov": 55, "time": "12:00", "tags": ["wire"], "note": "반지름 약 143 m의 지상 곡선에서 받침 사이가 곧은 전차선, 위에서"},
+{"id": "wire-curve-d-cab", "route": "Kf", "dir": 1, "station": "상봉", "offset": 4, "view": "front", "pitch": 12, "time": "12:00", "tags": ["wire"], "note": "반지름 약 333 m의 지상 곡선에서 받침 사이가 곧은 전차선"},
+{"id": "wire-curve-d-air", "route": "Kf", "dir": 1, "station": "상봉", "offset": 54, "view": "free", "world": [9630.4, 56.6, -3502.3, 9662.6, 32.6, -3520.5], "fov": 55, "time": "12:00", "tags": ["wire"], "note": "반지름 약 333 m의 지상 곡선에서 받침 사이가 곧은 전차선, 위에서"},
+{"id": "rails-siheung-1", "route": "K1G", "dir": 1, "station": "금천구청", "offset": 365, "view": "front", "pitch": -6, "time": "12:00", "tags": ["rails"], "note": "금천구청 남쪽에서 시흥연결선과 경부 본선이 갈라지는 분기기, 텅레일"},
+{"id": "rails-siheung-2", "route": "K1S", "dir": 1, "station": "금천구청", "offset": 365, "view": "front", "pitch": -6, "time": "12:00", "tags": ["rails"], "note": "금천구청 남쪽에서 시흥연결선과 경부 본선이 갈라지는 분기기, 텅레일"},
+{"id": "rails-siheung-3", "route": "K1G", "dir": 1, "station": "금천구청", "offset": 470, "view": "front", "pitch": -6, "time": "12:00", "tags": ["rails"], "note": "금천구청 남쪽에서 시흥연결선과 경부 본선이 갈라지는 분기기, 크로싱"},
+{"id": "rails-siheung-4", "route": "K1G", "dir": -1, "station": "금천구청", "offset": -530, "view": "front", "pitch": -6, "time": "12:00", "tags": ["rails"], "note": "금천구청 남쪽에서 시흥연결선과 경부 본선이 갈라지는 분기기, 크로싱 쪽에서 본 것"}
 ]
 }
