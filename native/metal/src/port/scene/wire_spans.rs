@@ -148,7 +148,7 @@ mod tests {
     use crate::scene::catenary::{aerial, overhead, second, support, supports_on};
     use crate::scene::geometry::Batch;
     use crate::scene::rigid_ocs::rigid_section;
-    use crate::scene::wire_changes::{LONGEST, change_near, changes, outward};
+    use crate::scene::wire_changes::{LONGEST, change_near, changes, outward, pairs_near};
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure, seoul_network};
     use std::sync::Arc;
@@ -240,17 +240,25 @@ mod tests {
                         }
                     }
                 }
+            }
+            let mouths: Vec<_> = pairs_near(&c, 0., c.length).collect();
+            if !mouths.is_empty() {
+                println!("{} {:+}: 굴 어귀의 두 줄 {}곳", c.line.code, c.dir, mouths.len());
+            }
+            let ends = changes(&c).iter().flat_map(|&m| [(m, m - 2. * s), (m, m + 2. * s)]);
+            for (m, d) in ends.chain(mouths.iter().map(|[m, j]| (*m, m + js::sign(m - j) * 2. * s))) {
+                let st = c.nearest(m);
+                let name = format!("{} {:+} {} {:+.0}", c.line.code, c.dir, st.stop.name, m - st.d);
+                let gap = gap_at(&c, d);
                 let roads = if js::abs(gap) < 0.05 { vec![0.] } else { vec![0., gap] };
-                for d in [m - 2. * s, m + 2. * s] {
-                    let b = Batch::new(&c, &kit, "");
-                    support(&b, d, &roads, js::min(0., gap) - 2.41, js::max(0., gap) + 2.41);
-                    // 받침이 그린 것 가운데 구리 전선은 묶이는 가닥뿐이다.
-                    let copper = Color::of(0x53_433a);
-                    let same = |k: &[f32]| [copper.r, copper.g, copper.b].iter().zip(k).all(|(p, q)| js::abs(p - f64::from(*q)) < 1e-5);
-                    let tails: usize = b.finish().draws.iter().map(|w| w.instances.iter().filter(|i| same(&i.color[..3])).count()).sum();
-                    if tails != roads.len() {
-                        wrong.push(format!("{name}: {:+.0} m 전주에 묶인 가닥 {tails}, 선로 {}", d - m, roads.len()));
-                    }
+                let b = Batch::new(&c, &kit, "");
+                support(&b, d, &roads, js::min(0., gap) - 2.41, js::max(0., gap) + 2.41);
+                // 받침이 그린 것 가운데 구리 전선은 묶이는 가닥뿐이다.
+                let copper = Color::of(0x53_433a);
+                let same = |k: &[f32]| [copper.r, copper.g, copper.b].iter().zip(k).all(|(p, q)| js::abs(p - f64::from(*q)) < 1e-5);
+                let tails: usize = b.finish().draws.iter().map(|w| w.instances.iter().filter(|i| same(&i.color[..3])).count()).sum();
+                if tails != roads.len() {
+                    wrong.push(format!("{name}: {:+.0} m 전주에 묶인 가닥 {tails}, 선로 {}", d - m, roads.len()));
                 }
             }
         }
@@ -273,7 +281,7 @@ mod tests {
             while d < c.length - 60. {
                 let [a, z] = between(&c, d);
                 // 전선이 바뀌는 칸에는 다른 가닥도 있다.
-                let single = change_near(&c, (a + z) / 2., 2.6).is_none();
+                let single = change_near(&c, (a + z) / 2., 2.6).is_none() && pairs_near(&c, a, z).next().is_none();
                 if single && open(&c, a) && open(&c, z) && open(&c, (a + z) / 2.) {
                     spans.push((bow(&c, a, z, &|_| 0.), [a, z]));
                 }

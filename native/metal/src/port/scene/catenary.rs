@@ -15,7 +15,7 @@ use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, 
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
 use super::way::gap_at;
-use super::wire_changes::{APART, ASIDE, LIFT, change_near, held_still, outward, weighted};
+use super::wire_changes::{APART, ASIDE, LIFT, TWIN, change_near, held_still, leaving, outward, pairs_near, tied, weighted};
 use super::wide_yards::mast_between;
 use super::wire_spans::{between, crossing as cut, halved, held_from, piece, point as plan, stagger};
 use crate::course::Course;
@@ -280,14 +280,14 @@ pub fn overhead(c: &Course, d: f64, axis: f64) -> Overhead {
 /// 전선이 바뀌는 곳에서 이제 막 들려 나가거나 아직 내려오지 않은 다른 가닥. 가운데 전주에서 한 칸 안에만 있다.
 /// 가운데 전주에서는 먼저 가닥을 준다.
 pub(super) fn second(c: &Course, d: f64, axis: Axis) -> Option<Overhead> {
-    let m = change_near(c, d, 1.)?;
+    let (m, way, mouth) = leaving(c, d)?;
     let side = outward(c, m, axis(m))?;
-    let way = if d < m { -1. } else { 1. };
     let far = m + way * span(c);
     let inside = |at: f64, k: f64| Run::around(c, at + k * way * 1e-6, axis).at(c, at, axis(at));
     // 가운데에서는 이 칸을 지나온 쪽이 아니라 건너편에서 온 가닥이 이어진다.
     let (near, end) = (inside(m, -1.), inside(far, -1.));
-    let ends = [plan(c, m, near.x), plan(c, far, end.x + side * ASIDE)];
+    let start = near.x + if mouth { side * TWIN } else { 0. };
+    let ends = [plan(c, m, start), plan(c, far, end.x + side * ASIDE)];
     let own = Run::around(c, js::max(js::min(m, far), js::min(js::max(m, far) - 1e-6, d)), axis).at(c, d, axis(d));
     let t = js::max(0., js::min(1., (d - m) / (far - m)));
     let sag = 1.84 * t * (1. - t);
@@ -413,36 +413,58 @@ fn change_wires(b: &Batch, a: f64, z: f64, axis: Axis) {
     let c = b.course.clone();
     let s = span(&c);
     let at = |d: f64, p: &Overhead| (b.coord(d, p.x, p.y + 0.013), b.coord(d, p.x, p.top));
-    let mut m = change_near(&c, (a + z) / 2., (z - a) / 2. / s + 1.);
-    while let Some(middle) = m.filter(|m| *m - s < z) {
-        m = change_near(&c, middle + 1.5 * s, 1.49);
-        for [lo, hi] in [[middle - s, middle], [middle, middle + s]] {
-            let (from, to) = (js::max(a, lo), js::min(z, hi));
-            // 경계의 값은 안쪽에서 잰다.
-            let read = |d: f64| second(&c, js::max(lo + 1e-5, js::min(hi - 1e-5, d)), axis);
-            let mut d = from;
-            while d < to - 1e-6 {
-                let next = js::min(to, lo + 5. * (js::floor((d - lo) / 5. + 1e-6) + 1.));
-                if let (Some(p), Some(q)) = (read(d), read(next)) {
-                    let ((shoe, high), (shoe_to, high_to)) = (at(d, &p), at(next, &q));
-                    b.rod(Mat::BASE, shoe, shoe_to, 0.013, COPPER, 0.026);
-                    b.rod(Mat::BASE, high, high_to, 0.014, MESSENGER, 0.028);
-                    if next < to && next < hi - 0.3 {
-                        b.rod(Mat::BASE, shoe_to, high_to, 0.01, SHADE, 0.02);
-                    }
-                }
-                d = next;
+    let mut cells = vec![];
+    if let Some(m) = change_near(&c, (a + z) / 2., (z - a) / 2. / s + 1.) {
+        cells.extend([(m - s, m, m), (m, m + s, m)]);
+    }
+    for [m, j] in pairs_near(&c, a, z) {
+        cells.push(if m > j { (m, m + s, m) } else { (m - s, m, m) });
+        // 강체까지 나란히 가는 둘째 줄. 만나는 자리에서 한 줄이 된다.
+        let Some(side) = outward(&c, m, axis(m)) else { continue };
+        let (lo, hi) = (js::max(a, js::min(m, j)), js::min(z, js::max(m, j)));
+        let read = |d: f64| {
+            let inside = js::max(lo + 1e-6, js::min(hi - 1e-6, d));
+            let p = Run::around(&c, inside, axis).at(&c, d, axis(inside));
+            at(d, &Overhead { x: p.x + side * TWIN * js::min(1., js::abs(d - j) / 6.), ..p })
+        };
+        let mut d = lo;
+        while d < hi - 1e-6 {
+            let next = js::min(js::min(hi, between(&c, d + 1e-6)[1]), d + 5.);
+            let (p, q) = (read(d), read(next));
+            b.rod(Mat::BASE, p.0, q.0, 0.013, COPPER, 0.026);
+            b.rod(Mat::BASE, p.1, q.1, 0.014, MESSENGER, 0.028);
+            if next < hi {
+                b.rod(Mat::BASE, q.0, q.1, 0.01, SHADE, 0.02);
             }
-            // 두 가닥에 전기가 함께 흐르게 하는 늘어진 전선. 자리는 추정.
-            let jump = if hi == middle { lo + 2.5 } else { hi - 2.5 };
-            if jump >= a && jump < z {
-                if let Some(q) = read(jump) {
-                    let p = Run::around(&c, jump, axis).at(&c, jump, axis(jump));
-                    let ((shoe, high), (shoe_to, high_to)) = (at(jump, &p), at(jump, &q));
-                    let sagging = b.coord(jump, (p.x + q.x) / 2., js::min(p.top, q.top) - 0.22);
-                    for [u, v] in [[high, sagging], [sagging, high_to], [high, shoe], [high_to, shoe_to]] {
-                        b.rod(Mat::BASE, u, v, 0.012, COPPER, 0.024);
-                    }
+            d = next;
+        }
+    }
+    for (lo, hi, middle) in cells {
+        let (from, to) = (js::max(a, lo), js::min(z, hi));
+        // 경계의 값은 안쪽에서 잰다.
+        let read = |d: f64| second(&c, js::max(lo + 1e-5, js::min(hi - 1e-5, d)), axis);
+        let mut d = from;
+        while d < to - 1e-6 {
+            let next = js::min(to, lo + 5. * (js::floor((d - lo) / 5. + 1e-6) + 1.));
+            if let (Some(p), Some(q)) = (read(d), read(next)) {
+                let ((shoe, high), (shoe_to, high_to)) = (at(d, &p), at(next, &q));
+                b.rod(Mat::BASE, shoe, shoe_to, 0.013, COPPER, 0.026);
+                b.rod(Mat::BASE, high, high_to, 0.014, MESSENGER, 0.028);
+                if next < to && next < hi - 0.3 {
+                    b.rod(Mat::BASE, shoe_to, high_to, 0.01, SHADE, 0.02);
+                }
+            }
+            d = next;
+        }
+        // 두 가닥에 전기가 함께 흐르게 하는 늘어진 전선. 자리는 추정.
+        let jump = if hi == middle { lo + 2.5 } else { hi - 2.5 };
+        if jump >= a && jump < z {
+            if let Some(q) = read(jump) {
+                let p = Run::around(&c, jump, axis).at(&c, jump, axis(jump));
+                let ((shoe, high), (shoe_to, high_to)) = (at(jump, &p), at(jump, &q));
+                let sagging = b.coord(jump, (p.x + q.x) / 2., js::min(p.top, q.top) - 0.22);
+                for [u, v] in [[high, sagging], [sagging, high_to], [high, shoe], [high_to, shoe_to]] {
+                    b.rod(Mat::BASE, u, v, 0.012, COPPER, 0.024);
                 }
             }
         }
@@ -468,7 +490,7 @@ fn change_wires(b: &Batch, a: f64, z: f64, axis: Axis) {
 fn anchored(b: &Batch, d: f64, live: &[f64], posts: [f64; 2], beam: Option<f64>) {
     let c = b.course.clone();
     let s = span(&c);
-    let Some(m) = change_near(&c, d, 2.).filter(|m| js::abs(js::abs(d - m) - 2. * s) < 0.02) else { return };
+    let Some(m) = tied(&c, d) else { return };
     let way = js::sign(d - m);
     for &x in live {
         let Some(side) = outward(&c, d, x) else { continue };
@@ -792,8 +814,8 @@ fn feeder_frame(b: &Batch, d: f64, axes: &[f64], chord: f64) {
 }
 /// 다른 가닥이 있으면 그것과, 그것을 드는 팔이 설 자리. 팔은 가닥이 있는 쪽으로 0.8 m 비켜 선다.
 fn twin(c: &Course, d: f64, axis: f64) -> Option<(f64, Overhead)> {
-    let m = change_near(c, d, 1.)?;
-    let at = d + if d > m + 0.01 { -0.8 } else { 0.8 };
+    let (m, way, _) = leaving(c, d)?;
+    let at = d + way * if js::abs(d - m) < 0.01 { 0.8 } else { -0.8 };
     let gap = |e: f64| if js::abs(axis) < 0.05 { axis } else { axis + gap_at(c, e) - gap_at(c, d) };
     second(c, at, &gap).map(|p| (at, p))
 }
