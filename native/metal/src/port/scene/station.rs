@@ -3550,14 +3550,13 @@ impl Core {
                         transfer_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, -delta);
                     }
                 }
-                if round && i % 4. == 2. && !WEB_LOOK {
-                    way_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, delta);
-                }
+                let taken = round && i % 4. == 2. && !WEB_LOOK && way_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, delta);
                 if round && i % 2. == 0. {
                     super::stations::line1_east_sites::roses(b, &st.stop.code, [d, x, f], radius, delta);
                 }
                 let sign_x = x + delta * (radius + 0.025);
-                if self.korea && round && finish.is_some() && radius > 0.4 && self.labels.column.as_ref().is_none_or(|c| c.bend) {
+                if taken {
+                } else if self.korea && round && finish.is_some() && radius > 0.4 && self.labels.column.as_ref().is_none_or(|c| c.bend) {
                     // Large sheets follow the curve of the wide Seoul columns, in
                     // front of the corners of a flat strip up the shaft.
                     let strips = plastic.iter().flat_map(|p| &p.stripe).enumerate();
