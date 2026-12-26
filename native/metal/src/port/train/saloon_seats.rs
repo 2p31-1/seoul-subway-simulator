@@ -145,9 +145,10 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
     let tint = |i: f64| {
         let kind = seat_kind(f, s, mid, i, priority);
         if dx && kind != SeatKind::Maternity {
-            // Three blue seats, then four orange ones, on both sides alike. A short
-            // bank has two and one. https://transphoto.org/photo/1870810/ (set D20)
-            return if i < js::floor(count / 2.) + (if priority { 1. } else { 0. }) { plan.seat } else { plan.priority };
+            // Three blue seats, then four orange ones, on both sides alike
+            // (set D20, https://transphoto.org/photo/1870810/). A short bank is all
+            // orange. https://2427junction.com/61a-7d116.jpg, 61a-7d113.jpg
+            return if !priority && i < js::floor(count / 2.) { plan.seat } else { plan.priority };
         }
         seat_colour(&plan, kind)
     };
@@ -210,10 +211,12 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
             );
             // Cloth lies in the pressed pan. Line 8 has it on the back as well.
             // https://transphoto.org/photo/1871369/ (628) and 1871197 (804)
+            // The priority seats of 6017 and 8017 are violet under a bare back.
+            // https://blog.naver.com/sedongjae33/223847091571, qkrtmdwns0x/223549758890
             let cloth = |from: f64, to: f64, lift: UV| {
                 m.patch(
                     UPHOLSTERY,
-                    if pink { tint(i) } else { rgb(if f.code == "K8" { 0x8f898c } else { 0xa79d9f }) },
+                    if pink { tint(i) } else if priority && f.code != "K7" { rgb(0x5a3f94) } else { rgb(if f.code == "K8" { 0x8f898c } else { 0xa79d9f }) },
                     &(|u: f64, v: f64| {
                         let t = mix(from, to, v);
                         let j = js::min(to - 1., js::floor(t));
@@ -227,7 +230,7 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
                 );
             };
             cloth(4., 12., [0.004, 0.019]);
-            if f.code == "K8" {
+            if f.code == "K8" && !priority {
                 cloth(12., 16., [0.013, 0.002]);
             }
             m.quad(BRUSHED, seat, rib(-1., last), rib(-1., 0.), rib(1., 0.), rib(1., last), None, None, None);
@@ -378,9 +381,6 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
             }
             if dx {
                 m.rod(RAIL, STAINLESS, upright(0.122, 1.06), upright(bend, 1.06), 0.014, 8., 0.014, true);
-            }
-            if rotem {
-                m.tube(GEL, rgb(0xe7c733), &[upright(bend, 1.031), upright(bend - 0.019, 1.284), upright(bend - 0.062, 1.449)], 0.019, 8., false);
             }
             if !ledge {
                 let rail_depth = f.width / 2. - 0.726;

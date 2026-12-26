@@ -630,9 +630,6 @@ pub fn passenger_space(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
         }
         for z in f.doors.iter().copied() {
             let width = f.door_width + 0.077;
-            if f.code == "K5" {
-                m.sheet(VINYL, rgb(0x366bb2), &top_at(b + 0.004), s * 0.656, z - width / 2., s * w, z + width / 2., None);
-            }
             if f.code == "E" {
                 m.sheet(VINYL, rgb(0xdfb338), &top_at(b + 0.004), s * 0.691, z - width / 2., s * w, z + width / 2., None);
             }
@@ -649,7 +646,7 @@ pub fn passenger_space(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
             let a = f.doors[i as usize] + f.door_width / 2. + 0.111;
             let v = f.doors[(i + 1.) as usize] - f.door_width / 2. - 0.111;
             if compact.is_some() {
-                light_rail_bench(m, f, s, (a + v) / 2.);
+                light_rail_bench(m, f, s, (a + v) / 2., f.code == "Kn" && !cab);
             } else {
                 bench(m, f, g, s, a, v);
             }
