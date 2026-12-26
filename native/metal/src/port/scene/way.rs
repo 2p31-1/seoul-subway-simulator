@@ -82,6 +82,7 @@ use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_points, ui_spa
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, far_turnout_end, lone_road, long_yard, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
+use super::loop_bed::loop_bed;
 use super::platform_bed::platform_bed;
 use super::points::between_blades;
 use super::twin_bore::{in_twin_bore, twin_bores};
@@ -1880,6 +1881,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             slab();
             if !own_decks {
                 gap_floor(b, a, z, &left, &right, open_bank, deck || river_span || jungang);
+                if open_bank {
+                    loop_bed(b, a, z);
+                }
             }
         }
     }
