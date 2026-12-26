@@ -16,7 +16,8 @@ pub(super) fn made(full: bool, near: bool) -> &'static Made {
 }
 
 pub fn dress(b: &Batch, p: Vector3, yaw: f64, full: bool) {
-    add_detail(b, p, "bus shelter", |b, lod| made(full, lod == Lod::Near).put(b, p, yaw));
+    // All of it is under the roof.
+    weathered::add_dry(b, p, "bus shelter", |b, lod| made(full, lod == Lod::Near).put(b, p, yaw));
 }
 
 fn build(full: bool, near: bool) -> Made {
@@ -80,7 +81,36 @@ fn build(full: bool, near: bool) -> Made {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::material::WEB_LOOK;
 
+    /// The tube of a stop burns with the street lamps and has its light on the
+    /// floor, over the paving and along the slope of the street.
+    #[test]
+    fn a_stop_lights_its_floor() {
+        use crate::material::mat;
+        use crate::scene::bus_shelter::{Berth, shelter};
+        use crate::scene::street_finish::{LED, street_materials};
+        let stop = crate::scene::bus_routes::nearby_bus_stops(0_f64, 0_f64, 1e5_f64).into_iter().next().unwrap();
+        for (span, sign, tubes) in [(6.64_f64, 1_f64, 1_usize), (1.58, 1., 1), (6.64, -1., 1), (0., 1., 0)] {
+            let b = crate::scene::storefronts::testing::batch();
+            street_materials(&b.kit);
+            let berth = Berth { stop, road: 0, width: 10_f64, sign, t: 0_f64, span };
+            // A road along Z that climbs five in a hundred.
+            let at = |t: f64, q: f64, y: f64| v3(-q, 0.05 * t + y, t);
+            shelter(&b, &|_, _, _, _, _| (), &berth, &at, 0_f64);
+            let draws = b.finish().draws;
+            let of = |key: Mat| draws.iter().filter(|d| d.material == key).flat_map(|d| &d.instances).collect::<Vec<_>>();
+            let (lamps, pools) = (of(LED), of(mat("Street lighting")));
+            let want = if WEB_LOOK { 0_usize } else { tubes };
+            assert_eq!([lamps.len(), pools.len()], [want; 2], "{span} {sign}");
+            for pool in pools {
+                let p = |z: f64| *v3(0_f64, 0_f64, z).apply_matrix4(pool.matrix());
+                let (middle, end) = (p(0_f64), p(0.5_f64));
+                assert!((0.17_f64..0.19_f64).contains(&middle.y) && middle.x * sign < -5_f64, "{middle:?}");
+                assert!(js::abs(end.y - middle.y - 0.05 * (end.z - middle.z)) < 1e-4_f64 && end.z > 2_f64, "{end:?}");
+            }
+        }
+    }
     #[test]
     fn stays_under_the_roof_and_cheap() {
         for full in [false, true] {

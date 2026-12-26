@@ -5,8 +5,10 @@
 //! The mark and the mast stand with p at the centre of their foot on the
 //! ground. The heap has p on the track centre at the height of the rail head,
 //! and nothing of it is ahead (+Z) of p, as with the stops in `trackside_kr`.
-use super::form::{Form, GLOSSY, MATTE, METAL, Made, P};
+use super::form::{Form, GLOSSY, LENS, MATTE, METAL, Made, P};
 use super::*;
+use crate::material::WEB_LOOK;
+use crate::scene::street_finish::AFTER_DARK;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -30,7 +32,7 @@ pub enum Yard {
     /// the height itself and the number of lamps are est.
     RingMast,
     /// Heap of ballast over the ends of the rails with a striped bar above.
-    /// Seen at Yeoju.
+    /// Seen at Yeoju and Incheon.
     BallastStop,
 }
 use Yard::*;
@@ -56,6 +58,13 @@ pub fn mesh(kind: Yard, lod: Lod) -> Arc<Made> {
         .clone()
 }
 
+/// Puts it up. The lamps of the mast burn with the street lamps, est. after the
+/// pair on a mast beside the line at Gangbyeon (#8037).
+pub fn put(b: &Batch, kind: Yard, lod: Lod, p: Vector3, yaw: f64) {
+    let made = mesh(kind, lod);
+    if WEB_LOOK || !AFTER_DARK { made.put(b, p, yaw) } else { made.lit(b, p, yaw, 0xfff1d6) }
+}
+
 const CONCRETE: u32 = 0xa39f96;
 const ZINC: u32 = 0xa4a9aa;
 const BALLAST: u32 = 0xb9b2a4;
@@ -72,7 +81,7 @@ const RING: f64 = 23.6;
 
 fn ring_mast(f: &mut Form, near: bool) {
     f.block(MATTE, CONCRETE, [0., -0.20, 0.], [2. * FOOT, 1.20, 2. * FOOT], if near { 0.03 } else { 0. });
-    f.turned(METAL, ZINC, [0., 0.4, 0.], &[(0.26, 0.), (0.11, RING - 0.1)], if near { 16 } else { 6 });
+    f.turned(METAL, ZINC, [0., 0.4, 0.], &[(0.26, 0.), (0.11, RING - 0.1)], if near { 16 } else { 8 });
     if near {
         f.turned(METAL, 0x92989a, [0., 0.4, 0.], &[(0.40, 0.), (0.40, 0.03)], 16);
         f.turned(METAL, 0x92989a, [0., RING - 0.25, 0.], &[(0.20, 0.), (0.24, 0.10), (0.24, 0.42), (0.12, 0.50)], 14);
@@ -95,7 +104,7 @@ fn ring_mast(f: &mut Form, near: bool) {
                 |[x, y, z]| [x, y - 0.5 * z, z],
                 |f| {
                     f.block(GLOSSY, 0x8d9394, [0., 0.02, 0.02], [0.44, 0.34, 0.36], if near { 0.02 } else { 0. });
-                    f.block(GLOSSY, 0xe4e7e2, [0., 0.02, 0.205], [0.38, 0.28, 0.012], 0.);
+                    f.block(if WEB_LOOK || !AFTER_DARK { GLOSSY } else { LENS }, 0xe4e7e2, [0., 0.02, 0.205], [0.38, 0.28, 0.012], 0.);
                 },
             );
         });
@@ -137,7 +146,7 @@ fn ballast_stop(f: &mut Form, near: bool) {
     const BAR: P = [0., 1.0, -2.];
     const HALF: f64 = 1.35;
     for s in [-1., 1.] {
-        f.rod(METAL, ZINC, [s * 0.9, 0., BAR[2] - 0.055], [s * 0.9, 1.12, BAR[2] - 0.055], 0.03, if near { 10 } else { 4 });
+        f.rod(METAL, ZINC, [s * 0.9, 0., BAR[2] - 0.055], [s * 0.9, 1.12, BAR[2] - 0.055], 0.03, if near { 10 } else { 5 });
     }
     f.block(GLOSSY, 0xe9a21f, BAR, [2. * HALF, 0.30, 0.05], 0.);
     // Black fields lean to the right, as read by the driver.
@@ -170,6 +179,25 @@ mod tests {
             }
         }
         assert_eq!(COSTS.map(|c| c.0), Yard::ALL);
+    }
+    #[test]
+    fn the_lamps_of_a_mast_burn_with_the_street_lamps() {
+        use crate::scene::storefronts::testing::batch;
+        use crate::scene::street_finish::{LED, street_materials};
+        for lod in [Lod::Near, Lod::Mid] {
+            let b = batch();
+            street_materials(&b.kit);
+            put(&b, RingMast, lod, v3(0_f64, 0_f64, 0_f64), 0.3_f64);
+            assert_eq!(b.uses(LED), !WEB_LOOK);
+            assert!(!b.uses(LENS));
+        }
+        // The others have no lamp.
+        for kind in [ClearanceMark, BallastStop] {
+            let b = batch();
+            street_materials(&b.kit);
+            put(&b, kind, Lod::Near, v3(0_f64, 0_f64, 0_f64), 0_f64);
+            assert!(!b.uses(LED));
+        }
     }
     #[test]
     fn sizes_that_the_rules_rely_on() {

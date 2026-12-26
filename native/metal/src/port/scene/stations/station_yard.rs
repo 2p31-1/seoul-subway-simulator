@@ -466,7 +466,7 @@ impl Yard<'_> {
     }
     /// Snack and drink machines with their backs to the wall.
     pub fn vending(&self, t: f64, o: f64, floor: f64) {
-        vending_pair(self.b, self.at(t), self.out(o + 0.45), self.s, floor, true);
+        vending_pair(self.b, self.at(t), self.out(o + 0.45), self.s, floor, true, 1.);
     }
     /// Planted bed inside a low granite border. `seed` changes the shrubs.
     pub fn bed(&self, t0: f64, t1: f64, from: f64, to: f64, seed: f64) {

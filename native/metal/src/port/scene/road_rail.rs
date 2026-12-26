@@ -15,7 +15,7 @@ const STOP: f64 = 8.;
 
 /// OSM에서 열차가 달리는 선로를 같은 높이로 건너는 도로의 점들(railway=level_crossing). 지도의
 /// 도로와 만나는 것만 적었다. 자리는 절대 좌표라 어느 노선, 어느 방향에서도 같다.
-/// 차단기 모형은 아직 없다. 포장은 보통 도로로 그린다.
+/// 차단기 모형은 백마에만 있다(props/placing/crossing_motion.rs). 포장은 보통 도로로 그린다.
 const LEVEL: &[(&str, &[[f64; 2]])] = &[
     ("월롱 통일로", &[[-16681., -24668.], [-16682.2, -24654.7], [-16685., -24702.], [-16681.7, -24628.5]]),
     ("백마 고풍로43번길", &[[-16353., -10526.]]),
@@ -83,13 +83,17 @@ thread_local! {
     /// 어느 모습으로 빌드했든 건널목을 비우거나 비우지 않는다.
     pub(crate) static OPENED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
-/// 선로변의 것이 비켜야 하는 건널목: 자리와 `open_half`. 웹과 견줄 때는 없다.
-pub fn level_openings(c: &Course) -> Vec<[f64; 2]> {
+/// 건널목과 그 앞을 비우는가. 웹과 견줄 때는 아니다.
+pub fn opened() -> bool {
     #[cfg(test)]
     let open = OPENED.get().unwrap_or(!WEB_LOOK);
     #[cfg(not(test))]
     let open = !WEB_LOOK;
-    if open { levels(c).0.iter().map(|l| [l.d, open_half(l.name)]).collect() } else { vec![] }
+    open
+}
+/// 선로변의 것이 비켜야 하는 건널목: 자리와 `open_half`. 웹과 견줄 때는 없다.
+pub fn level_openings(c: &Course) -> Vec<[f64; 2]> {
+    if opened() { levels(c).0.iter().map(|l| [l.d, open_half(l.name)]).collect() } else { vec![] }
 }
 /// `a`에서 `z`까지에서 건널목의 길을 뺀 나머지.
 pub fn beside_levels(c: &Course, a: f64, z: f64) -> Vec<(f64, f64)> {
@@ -99,6 +103,11 @@ pub fn beside_levels(c: &Course, a: f64, z: f64) -> Vec<(f64, f64)> {
         out = out.into_iter().flat_map(cut).collect();
     }
     out
+}
+/// 이 노선이 지나는 건널목의 이름, 지도의 점들, 자리.
+#[cfg(test)]
+pub(super) fn level_sites(c: &Course) -> Vec<(&'static str, &'static [[f64; 2]], f64)> {
+    levels(c).0.iter().map(|l| (l.name, l.nodes, l.d)).collect()
 }
 /// 건널목 위에 놓인 도로의 끝이면 그 도로면의 높이.
 pub fn level_node(c: &Course, x: f64, z: f64) -> Option<f64> {
@@ -229,8 +238,9 @@ mod tests {
     use super::*;
     use crate::material::{Mat, Surfaces};
     use crate::model::Shape;
+    use crate::scene::cut_sides::concrete;
     use crate::scene::gyeongui::footbridge_at;
-    use crate::scene::way::track_section;
+    use crate::scene::way::{outer_axis, track_section};
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
 
@@ -258,6 +268,20 @@ mod tests {
         let wall = points(d, f.x, f.z, true).into_iter().filter(|[s, q, y]| js::abs(*s) < 3. && (5. ..14.).contains(&js::abs(*q)) && *y < 6.2);
         (road, wall.map(|p| p[2]).fold(0., js::max))
     }
+    /// `back` m 앞의 바깥 선로에서 2.4~3.4 m, 레일 위 0.4~4.5 m에 있는 콘크리트의 점. 땅을 받치는 낮은
+    /// 옹벽은 앱에서는 훑어 만들고 웹과 견줄 때는 복제한 상자라 둘 다 본다. 절토의 옹벽은 더 멀다.
+    fn walls_before_baengma(c: &Arc<Course>, back: f64) -> usize {
+        let d = levels(c).0.iter().find(|l| l.nodes == LEVEL[1].1).unwrap().d - c.dir * back;
+        let (f, k, kit) = (c.frame(d), js::floor(d / 60.0_f64), Surfaces::open());
+        let built = [k - 1.0_f64, k, k + 1.0_f64].map(|k| track_section(c, &kit, k * 60.0_f64, (k + 1.0_f64) * 60.0_f64).model);
+        let [left, right] = [-1.0_f64, 1.0_f64].map(|side| outer_axis(c, d, side));
+        let near = |[u, y, v]: &[f64; 3]| {
+            let along = (u - f.x) * f.dx + (v - f.z) * f.dz;
+            let x = ((v - f.z) * f.dx - (u - f.x) * f.dz) * c.layout_sign(d);
+            js::abs(along) < 5.0_f64 && (2.4_f64..3.4_f64).contains(&js::max(left - x, x - right)) && (0.4_f64..4.5_f64).contains(&(y - f.y))
+        };
+        concrete(&built).iter().flatten().filter(|p| near(p)).count()
+    }
     #[test]
     fn nothing_stands_across_the_road_at_baengma() {
         let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
@@ -271,9 +295,14 @@ mod tests {
                 // 비우지 않으면 벽이 길을 막는다. 이 시험이 벽을 볼 수 있다는 뜻이다.
                 OPENED.set(Some(false));
                 assert!(beside_baengma(&c, 260.).0 > 0, "{line} {dir}");
+                // 절토의 옹벽은 건널목의 앞과 위와 뒤, 승강장 앞까지 섰다.
+                const PLACES: [f64; 6] = [900.0_f64, 560.0_f64, 300.0_f64, 100.0_f64, 0.0_f64, -150.0_f64];
+                let shut = PLACES.map(|back| walls_before_baengma(&c, back));
+                assert!(shut.iter().all(|n| *n > 0), "{line} {dir} {shut:?}");
                 OPENED.set(Some(true));
                 let (road, far) = beside_baengma(&c, 800.);
                 assert_eq!(road, 0, "{line} {dir}");
+                assert_eq!(PLACES.map(|back| walls_before_baengma(&c, back)), [0; 6], "{line} {dir}");
                 // 멀리서는 높은 벽이 그대로 서고, 끝은 낮아졌다가 없어진다.
                 assert!(far > 5.5, "{line} {dir} {far}");
                 let [half, low, none, bridge] = [675., 602., 570., 455.].map(|back| beside_baengma(&c, back).1);

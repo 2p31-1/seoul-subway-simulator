@@ -57,6 +57,18 @@ pub static LINESIDE: &[LinesideRow] = &[
     ("cab", "greenMesh", 2., &[5459.3, 40624.6, 5498.3, 40633.8, 5537., 40643.4, 5575.3, 40653.8, 5613.7, 40664.8, 5652.5, 40675.6, 5691.4, 40685.5, 5729.1, 40696.3, 5764.7, 40710.9, 5798.6, 40730.2, 5832.5, 40752.1, 5868.3, 40772.1, 5906.7, 40786.8, 5946.5, 40796.2, 5986.1, 40803.7], 0.),
 ];
 
+/// Walls east of Singil on the side of the main line that the rows above leave out, up
+/// to the first of the green panes there: dark ribs with a grey screen over them (#47535,
+/// 2017), the ribs alone, and the panes themselves. Ends within some 50 m. They stand
+/// 3.3 m from the outermost track, as the first of those panes: the footing of a mast
+/// takes 2.77 m.
+#[rustfmt::skip]
+pub static SEEN_AGAIN: &[LinesideRow] = &[
+    ("photo", "twoTier", 0., &[-5273.7, 5485.1, -5262.5, 5489.6, -5254.4, 5492.9, -5243.7, 5498.2], 0.),
+    ("photo", "darkRib", 0., &[-5243.7, 5498.2, -5233., 5503.5, -5222.2, 5508.9], 0.),
+    ("photo", "greenPane", 0., &[-5222.2, 5508.9, -5213.5, 5513.6, -5203., 5519.4, -5192.5, 5525.2, -5182., 5531., -5174.6, 5535.1, -5159.3, 5544.6], 0.),
+];
+
 /// Source, height, spacing, x and z pairs. Trees along the line as the side
 /// windows show them; the exact places and the species are not mapped.
 pub type Grove = (&'static str, f64, f64, &'static [f64]);

@@ -1,4 +1,5 @@
 //! `src/scene/stations/maglev-girder.ts`.
+use super::maglev_hall::{SHELL_FLOOR, in_shell};
 use super::maglev_switch::maglev_switch;
 use crate::js;
 use crate::material::Mat;
@@ -47,6 +48,14 @@ pub fn maglev_viaduct(b: &Batch, a: f64, z: f64) {
             let Some(site) = rail_pier_site(c, at, axis, &[0.]).filter(|s| s.d >= a && s.d < z) else { continue };
             let (d, posts) = (site.d, site.posts);
             let x = axis(d);
+            // Under a station the piers end below the ticket hall.
+            if in_shell(c, d) {
+                for at in posts {
+                    let foot = js::min(SHELL_FLOOR - 0.6, rail_foot(c, d, x + at, -16., 1.4, 1.4));
+                    b.pole(Mat::COLUMN, d, x + at, (foot + SHELL_FLOOR) / 2., 0.72, SHELL_FLOOR - foot, 0xaeada6);
+                }
+                continue;
+            }
             let reach = if wide { 1. } else { centre(d) + 1. };
             let left = js::min(x - reach, x + posts[0] - 0.8);
             let right = js::max(x + reach, x + posts[posts.len() - 1] + 0.8);
@@ -56,6 +65,7 @@ pub fn maglev_viaduct(b: &Batch, a: f64, z: f64) {
                 let foot = js::min(top - 0.6, rail_foot(c, d, x + at, -16., 1.4, 1.4));
                 b.box_(Mat::CEMENT, d, x + at, top - 0.25, 2.3, 0.5, 1.6, pale);
                 b.pole(Mat::COLUMN, d, x + at, (foot + top) / 2., 0.72, top - foot, 0xaeada6);
+                crate::scene::props::placing::guideway_foot(b, d, x + at);
             }
         }
     }

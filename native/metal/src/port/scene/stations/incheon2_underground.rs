@@ -326,9 +326,17 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         }
         let fire = at(-13.1);
         b.box_(Mat::STEEL, fire, x(width) + s * 0.03, f + 1.05, 0.06, 1.5, 1.15, 0xd8d8d5);
-        b.box_(Mat::RED, fire - dir * 0.24, x(width) + s * 0.064, f + 1.32, 0.012, 0.72, 0.5, tint(0xb02020, 0.7));
+        // A bell over the hose, the red panel of the emergency telephone and
+        // three small windows (#23128, #7260, #7532, #35484). Only the button
+        // of the telephone and the lamp beside the bell shine.
+        let on = x(width) + s * 0.064;
+        b.box_(Mat::PAINT, fire - dir * 0.03, on, f + 1.4, 0.012, 0.74, 0.34, tint(0xb02020, 0.7));
+        b.box_(Mat::STEEL, fire - dir * 0.03, on + s * 0.008, f + 1.44, 0.012, 0.52, 0.22, 0xa9adae);
+        b.box_(Mat::RED, fire - dir * 0.03, on + s * 0.018, f + 1.33, 0.012, 0.03, 0.03, 0xd8323a);
+        b.box_(Mat::PAINT, fire - dir * 0.43, on + s * 0.014, f + 1.42, 0.05, 0.13, 0.11, 0xb3202a);
+        b.box_(Mat::RED, fire - dir * 0.31, on + s * 0.012, f + 1.44, 0.04, 0.045, 0.06, 0xd8323a);
         for h in [0.62, 1.05, 1.48] {
-            b.box_(Mat::GLASS, fire + dir * 0.3, x(width) + s * 0.066, f + h, 0.012, 0.3, 0.38, 0x50565a);
+            b.box_(Mat::GLASS, fire + dir * 0.36, x(width) + s * 0.066, f + h, 0.012, 0.3, 0.3, 0x50565a);
         }
         phone_flag(b, fire - dir * 0.5, x(width), s, f + 2.42, false);
         let vend = at(15.75);

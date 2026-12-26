@@ -164,15 +164,17 @@ pub struct Bay {
     pub v: f64,
 }
 /// What there is room for on the left and the right wall. Walls with windows
-/// and those of halls above the ground stay whole.
+/// and those of halls above the ground stay whole. Below the tracks of Line 3
+/// things stand before the wall, but no shop goes through it to the street.
 pub fn hall_bays(hall: &Hall, plan: Option<&Plan>) -> [Vec<Bay>; 2] {
-    let Some(plan) = plan.filter(|_| hall.windows.is_none() && !hall.doors && !hall.under && hall.high.is_none()) else {
+    let below = hall.under && plan.is_some_and(|p| p.route == "K3");
+    let Some(plan) = plan.filter(|_| hall.windows.is_none() && (below || !hall.doors && !hall.under) && hall.high.is_none()) else {
         return Default::default();
     };
     [&plan.left, &plan.right].into_iter().enumerate().map(|(i, list)| {
         let mut at = hall.gate + FIRST[i];
         let mut bays = vec![];
-        for &stand in list {
+        for &stand in list.iter().filter(|stand| !below || !stand.shop()) {
             let bay = Bay { stand, u: at, v: at + stand.width() };
             if bay.v > hall.z - LAST[i] + 0.01 {
                 break;
@@ -458,6 +460,9 @@ fn stand(b: &Batch, wall: f64, s: f64, y: f64, bay: &Bay) {
     let w = v - u;
     match stand {
         Lockers => {
+            if super::kn_survey::bay_lockers(b, mid, [wall, s, y], w) {
+                return;
+            }
             let doors = print(b, "Hall lockers", 768., 512., 0.86, |p| {
                 rect(p, "#8f969a", 0., 0., 768., 512.);
                 rect(p, "#2f7d5b", 0., 0., 768., 52.);
@@ -689,7 +694,7 @@ mod tests {
     use super::*;
 
     /// Stripes, glass and brick of these halls run along the whole wall.
-    const DRESSED: [&str; 11] = ["K3 324", "K3 325", "K4 408", "K4 422", "K4 424", "K4 425", "K4 426", "K4 427", "K4 429", "K4 435", "K4 438"];
+    const DRESSED: [&str; 10] = ["K3 325", "K4 408", "K4 422", "K4 424", "K4 425", "K4 426", "K4 427", "K4 429", "K4 435", "K4 438"];
 
     #[test]
     fn plans_are_sound() {
