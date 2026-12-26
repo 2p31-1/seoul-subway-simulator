@@ -609,9 +609,14 @@ impl<'a> Ride<'a> {
             // 0.2 m. Those under a flyover cross it at up to 36 degrees.
             let earlier = built.rails(z - 0.22);
             before = built.rails(z - 0.02);
+            // One that begins within those 0.2 m has no place there: the nearest is the rail it leaves.
+            let ends = before.clone();
+            let nearest = |list: &[[f64; 2]], r: &[f64; 2]| {
+                let same = list.iter().filter(|e| (e[1] - r[1]).abs() < 0.02 && (e[0] - r[0]).abs() < 0.2);
+                same.min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())).copied()
+            };
             for r in &mut before {
-                let same = earlier.iter().filter(|e| (e[1] - r[1]).abs() < 0.02 && (e[0] - r[0]).abs() < 0.2);
-                if let Some(e) = same.min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())) {
+                if let Some(e) = nearest(&earlier, r).filter(|e| nearest(&ends, e) == Some(*r)) {
                     r[0] += (r[0] - e[0]) * 0.2;
                 }
             }
