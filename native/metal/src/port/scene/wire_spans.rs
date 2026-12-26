@@ -315,6 +315,8 @@ mod tests {
         let mut wrong = vec![];
         for c in courses() {
             let (mut worst, mut more, mut all) = ([0., 0.], 0, 0);
+            // 한 자리는 가장 큰 값 하나로 적는다: 거리, 선로, 편위.
+            let mut spots: Vec<(f64, usize, f64)> = vec![];
             supports_on(&c, 0., c.length, |d, i| {
                 if open(&c, d) {
                     all += 1;
@@ -332,12 +334,20 @@ mod tests {
                     let roll = c.frame(d).roll * c.layout_sign(d);
                     let off = js::abs((p.x - axis + c.line.train.wire * js::sin(roll)) / js::cos(roll));
                     worst[k] = js::max(worst[k], off);
-                    if off > 0.35 && wrong.len() < 80 {
-                        let s = c.nearest(d);
-                        wrong.push(format!("{} {:+} {} {:+.0} 선로 {k}: {off:.2}", c.line.code, c.dir, s.stop.name, d - s.d));
+                    if off > 0.35 {
+                        match spots.iter_mut().rev().find(|p| p.1 == k && d - p.0 < 30.) {
+                            Some(p) if p.2 < off => *p = (d, k, off),
+                            Some(_) => {}
+                            None => spots.push((d, k, off)),
+                        }
                     }
                 }
             }
+            wrong.extend(spots.iter().map(|&(d, k, off)| {
+                let s = c.nearest(d);
+                let at = [0., gap_at(&c, d)][k];
+                format!("{} {:+} {} {:+.0} 선로 {k}({at:.1} m): {off:.2}", c.line.code, c.dir, s.stop.name, d - s.d)
+            }));
             println!("{} {:+}: 받침 {all}, 더한 것 {more}, 가장 큰 편위 {:.2} {:.2}", c.line.code, c.dir, worst[0], worst[1]);
         }
         assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
