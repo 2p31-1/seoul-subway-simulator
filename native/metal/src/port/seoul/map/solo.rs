@@ -505,18 +505,15 @@ struct Refuge {
     width: f64,
     /// 정차점에서 [대피선이 휘기 시작하는 자리, 분기기]까지. 하행이 떠나온 쪽과 가는 쪽.
     ends: [[f64; 2]; 2],
-    /// 승강장 끝에서 휘기 시작하는 자리까지 가며 더 벌어지는 거리. 떠나온 쪽만.
-    drift: f64,
 }
 const REFUGES: [Refuge; 3] = [
-    // OSM 635106247, 635106243. 구파발 쪽은 171 m에서 본선에 붙는다. 삼송 쪽은 290 m까지
-    // 7.6 m로 벌어지며 나란히 가다가 본선 아래를 지나 기지로 간다. 기지로 내려가는 선로는
-    // 모형에 없어, 거기서 425 m까지 본선에 붙는 것은 지어낸 것이다.
-    Refuge { line: "K3", code: "319", width: 5., ends: [[290., 425.], [113., 171.]], drift: 2.6 },
+    // OSM 635106247, 635106243. 구파발 쪽 171 m에서 갈라져 승강장 끝까지만 본선과 한 높이다. 그
+    // 너머는 `leads`가 잇는다.
+    Refuge { line: "K3", code: "319", width: 5., ends: [[0., 1.], [113., 171.]] },
     // OSM 584256531, 584256538, 1434651156, 1434651159.
-    Refuge { line: "Kh", code: "K415", width: 10.9, ends: [[100., 255.], [100., 250.]], drift: 0. },
+    Refuge { line: "Kh", code: "K415", width: 10.9, ends: [[100., 255.], [100., 250.]] },
     // OSM 584251558, 584251559, 892900375, 892900377.
-    Refuge { line: "Kh", code: "K418", width: 10.8, ends: [[115., 274.], [85., 263.]], drift: 0. },
+    Refuge { line: "Kh", code: "K418", width: 10.8, ends: [[115., 274.], [85., 263.]] },
 ];
 fn refuge(c: &Course, st: &Platform, side: f64) -> Option<(&'static Refuge, bool)> {
     let row = REFUGES.iter().find(|r| r.line == c.line.code && r.code == st.stop.code)?;
@@ -539,9 +536,113 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
         return if js::abs(d - s.d) <= SINDORIM_END + 1e-6 { -OUTER_ROAD } else { 0. };
     }
     let Some((row, ahead)) = refuge(c, s, d - s.d) else { return own };
+    if level_lead(c, s, d) == Some(false) {
+        return 0.;
+    }
     let ([from, to], far) = (row.ends[usize::from(ahead)], js::abs(d - s.d));
-    let drift = if ahead { 0. } else { row.drift * smoothstep(s.half, 261., far) };
-    -(row.width + drift) * (1. - smoothstep(from, to, far))
+    -row.width * (1. - smoothstep(from, to, far))
+}
+/// 지축에서 기지로 가는 두 선로가 본선과 한 높이에 나란한 곳인가. 다른 역에서는 `None`이다.
+pub fn level_lead(c: &Course, st: &Platform, d: f64) -> Option<bool> {
+    let run = (d - st.d) * c.dir;
+    (c.line.shared && c.line.code == "K3" && st.stop.code == "319").then(|| run >= st.half - 1e-6 && run <= 171. + 1e-6)
+}
+/// 지축의 기지선. 하행 바깥의 선로는 두 본선의 밑을 지나고, 상행 바깥의 선로는 그대로 멀어진다. OSM의
+/// 점들(635106247과 635106264, 635106243)이고, 끝점에서 배경의 구내 선로에 잇는다. 승강장 끝부터
+/// 벽 너머로 내려가는 것은 2017년 운전실 영상(-9OR7YaHIpM 90~123초)에서 보았다. 비탈의 값은 추정이다.
+const LEADS: [&[XY]; 2] = [
+    &[[-5665.2, -9102.9], [-5836.5, -9130.4], [-5864.0, -9135.6], [-5881.8, -9141.7], [-5967.9, -9177.5]],
+    &[[-5608.2, -9116.2], [-5899.6, -9167.2], [-5921.2, -9170.6]],
+];
+/// 삼송 쪽으로 여기까지 두 본선이 저마다의 고가에 있다. 같은 영상의 90초이고 자리는 어림이다.
+const DECKS_MEET: f64 = 180.;
+/// 기지선 하나. 거리와 배치 좌표의 점들이고, 앞의 값이 기지 쪽이다.
+pub struct Lead {
+    rows: Vec<[f64; 2]>,
+    /// 땅에 다 내려온 자리.
+    pub low: f64,
+}
+impl Lead {
+    pub fn span(&self) -> [f64; 2] {
+        [self.rows[0][0], self.rows[self.rows.len() - 1][0]]
+    }
+    /// 점들을 매끄럽게 지나는 선. 승강장 쪽 끝에서는 본선과 나란하다.
+    pub fn at(&self, d: f64) -> f64 {
+        let r = &self.rows;
+        let last = r.len() - 1;
+        let i = r.partition_point(|p| p[0] <= d).clamp(1, last);
+        let slope = |i: usize| (r[i][1] - r[i - 1][1]) / (r[i][0] - r[i - 1][0]);
+        let tangent = |i: usize| match i {
+            0 => slope(1),
+            _ if i == last => 0.,
+            _ => (slope(i) + slope(i + 1)) / 2.,
+        };
+        let ([a, x], [z, y]) = (r[i - 1], r[i]);
+        let u = clamp((d - a) / (z - a), 0., 1.);
+        let v = 1. - u;
+        x + (y - x) * u * u * (3. - 2. * u) + (z - a) * u * v * (v * tangent(i - 1) - u * tangent(i))
+    }
+    /// 본선의 높이에서 땅까지 내려온 몫. 두 끝은 30 m씩 둥글게 잇는다.
+    pub fn sunk(&self, d: f64) -> f64 {
+        const EASE: f64 = 30.;
+        let long = self.span()[1] - self.low;
+        let x = clamp(self.span()[1] - d, 0., long);
+        let run = if x < EASE {
+            x * x / (2. * EASE)
+        } else if x > long - EASE {
+            long - EASE - (long - x).powi(2) / (2. * EASE)
+        } else {
+            x - EASE / 2.
+        };
+        run / (long - EASE)
+    }
+}
+struct Leads(Vec<Lead>);
+/// 지축의 두 기지선. 3호선의 기준 선형에만 있다.
+pub fn leads(c: &Course) -> &[Lead] {
+    if !c.line.shared || c.line.code != "K3" || c.track.lane.is_some() {
+        return &[];
+    }
+    let find = || {
+        let Some(st) = c.stations.iter().find(|s| s.stop.code == "319") else { return Leads(vec![]) };
+        let start = st.d + st.half;
+        let place = |p: &XY| {
+            let mut d = st.d;
+            for _ in 0..8 {
+                let q = c.frame(d);
+                d += (p[0] - q.x) * q.dx + (p[1] - q.z) * q.dz;
+            }
+            let q = c.frame(d);
+            [d, ((p[1] - q.z) * q.dx - (p[0] - q.x) * q.dz) * c.layout_sign(d)]
+        };
+        let lead = |i: usize| {
+            let mut rows: Vec<[f64; 2]> = LEADS[i].iter().rev().map(place).collect();
+            let own = siding_at(c, start);
+            rows.push([start, if i == 0 { own } else { gap_at(c, start) - own }]);
+            // 하행 바깥의 선로는 본선 밑에 들기 전에 다 내려와 있다.
+            let low = if i == 0 { st.d - 170. } else { rows[0][0] + 8. };
+            Lead { rows, low }
+        };
+        Leads(vec![lead(0), lead(1)])
+    };
+    &c.memo.peek(find).0
+}
+/// 두 본선이 저마다의 고가에 있는 지축의 삼송 쪽인가.
+pub fn own_decks(c: &Course, d: f64) -> bool {
+    let c = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    decks_meet(c.0).is_some_and(|[from, to]| (from..to).contains(&c.1))
+}
+/// 그 구간의 두 끝. 삼송 쪽 끝에서 상판이 하나로 모인다.
+pub fn decks_meet(c: &Course) -> Option<[f64; 2]> {
+    let st = c.stations.iter().find(|s| s.stop.code == "319").filter(|_| c.line.shared && c.line.code == "K3" && c.track.lane.is_none())?;
+    Some([st.d - DECKS_MEET, st.d - st.half])
+}
+/// 기지선이 상판 밑을 지나 기둥을 세울 수 없는 곳인가. 거기서는 기지선 양옆의 벽이 상판을 받친다(추정).
+pub fn lead_below(c: &Course, d: f64) -> bool {
+    leads(c).first().is_some_and(|lead| {
+        let [from, _] = lead.span();
+        d > from - 12. && d < lead.low && (-5.6..gap_at(c, d) + 5.6).contains(&lead.at(js::max(d, from)))
+    })
 }
 /// 대피선 분기기의 끝.
 pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {

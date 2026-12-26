@@ -72,6 +72,7 @@ pub mod gayang;
 pub mod geometry;
 pub mod geumjeong;
 pub mod gangdong;
+pub mod jichuk;
 mod gimpo_banks;
 mod gimpo_concourse;
 mod gimpo_hall;

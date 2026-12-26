@@ -1962,6 +1962,7 @@ impl Land for SeoulLand {
             && !super::stations::chowol_hall::chowol_ground(x, z, width)
             && !super::stations::plaza::paved(x, z, width)
             && !on_mainline_island(x, z, 0.3 * width)
+            && !super::jichuk::over(&self.course, x, z, 0.3 * width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
             && !super::props::placing::taken(x, z, js::min(width * 0.25, 1.5))

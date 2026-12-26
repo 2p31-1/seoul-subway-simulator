@@ -1,6 +1,7 @@
 //! `src/scene/way.ts`.
 use super::arex_west::{arex_west, arex_west_cuts};
 use super::gangdong::{dark_end, macheon_mouth, third_mouth};
+use super::jichuk;
 use super::bores::{BoreForm, bore_ends, bore_form, ring_wall, slab_track as block_slab};
 use super::ballast::{TrackBeds, ballast, line_one_sleeper, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
@@ -149,6 +150,10 @@ fn split_at(c: &Course, d: f64) -> f64 {
     // So does the third road of Gangdong, in a bore of its own.
     if let Some(end) = crate::seoul::map::outer_end(c, s).or_else(|| crate::seoul::map::third_end(c, s)).filter(|end| (d - s.d) * (end - s.d) >= 0.) {
         return if js::abs(d - s.d) <= js::abs(end - s.d) + 1e-6 { 1. } else { 0. };
+    }
+    // The leads to the depot at Jichuk lie level with the mains on one side of the station only.
+    if let Some(level) = crate::seoul::map::level_lead(c, s, d) {
+        return if level { 1. } else { 0. };
     }
     let next = if d > s.d { c.stations.get(s.index + 1) } else { s.index.checked_sub(1).map(|i| &c.stations[i]) };
     if s.parallel && next.is_some_and(|n| n.parallel && n.siding.is_some()) {
@@ -2923,6 +2928,8 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     }
     third_mouth(b, a, z);
     macheon_mouth(b, a, z);
+    jichuk::leads_down(b, a, z);
+    split.extend(crate::seoul::map::decks_meet(c).into_iter().flatten());
     let nose = crate::seoul::map::nose(c);
     split.extend(nose.into_iter().flatten());
     for (d, gap) in crate::seoul::map::bores_part(c) {
