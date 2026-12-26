@@ -39,7 +39,7 @@ use super::oryu_yard::oryu_mapped_yard;
 use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_junction::{Range, marking_range};
-use super::road_network::{Road, RoadMap, RoadNetwork};
+use super::road_network::{Road, RoadId, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
 use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear};
@@ -910,16 +910,18 @@ fn cells(x: f64, z: f64, reach: f64) -> impl Iterator<Item = (i32, i32)> {
     let range = move |q: f64| ((q - reach) / 250.).floor() as i32..=((q + reach) / 250.).floor() as i32;
     range(x).flat_map(move |i| range(z).map(move |j| (i, j)))
 }
+/// Whether (x, z) lies at least `gap` away from a segment.
+fn off_lane([a, b, u, v]: [f64; 4], x: f64, z: f64, gap: f64) -> bool {
+    let (dx, dz) = (u - a, v - b);
+    let t = ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.);
+    let t = js::max(0., js::min(1., t));
+    let (p, q) = (x - a - dx * t, z - b - dz * t);
+    p * p + q * q >= gap * gap
+}
 /// `railPierClear`: keep support columns out of the roads, and of the
 /// service tracks in the yard overlay.
 pub fn rail_pier_clear(roads: &RoadNetwork, yards: &Yards, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
-    let clear = |[a, b, u, v]: [f64; 4], w: f64| {
-        let (dx, dz) = (u - a, v - b);
-        let t = ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.);
-        let t = js::max(0., js::min(1., t));
-        let (p, q, r) = (x - a - dx * t, z - b - dz * t, w * 0.5 + radius);
-        p * p + q * q >= r * r
-    };
+    let clear = |row: [f64; 4], w: f64| off_lane(row, x, z, w * 0.5 + radius);
     cells(x, z, radius + 50.).all(|cell| {
         roads.cell(cell).map(|id| &roads[id]).all(|r| {
             buried(r) || ignore_paths && r.forward == 0. && r.is_campus() || clear([r.x, r.z, r.u, r.v], r.width)
@@ -1653,7 +1655,13 @@ impl Land for SeoulLand {
             && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
     }
     fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
+        // 지하차도로 적혀 있어도 고가 밑에서 땅 위에 놓인 길에는 기둥을 세우지 않는다(신대방역 밑의 대림로).
+        let flat = |id: RoadId| {
+            let r = &self.roads[id];
+            !buried(r) || self.grade.trenches.contains_key(&id) || off_lane([r.x, r.z, r.u, r.v], x, z, r.width * 0.5 + radius)
+        };
         rail_pier_clear(&self.roads, &self.data.yards, x, z, radius, ignore_paths)
+            && cells(x, z, radius + 50.).all(|cell| self.roads.corrected(cell).all(flat))
     }
     fn roof_at(&self, x: f64, z: f64) -> f64 {
         self.roofs.get().map_or(f64::NEG_INFINITY, |roof| roof(x, z))

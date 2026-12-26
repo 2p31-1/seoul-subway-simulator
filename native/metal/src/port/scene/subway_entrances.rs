@@ -27,6 +27,7 @@ use super::street_finish::{SIDEWALK, street_materials};
 use crate::geom::{Matrix4, Vector3, v3};
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::lines::mix;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -60,6 +61,11 @@ static ENTRANCES: LazyLock<Vec<Entry>> =
     LazyLock::new(|| {
         let mut all: Vec<Entry> = serde_json::from_str(include_str!("../data/subway-entrances.json")).unwrap();
         all.extend(more_entrances());
+        for e in &mut all {
+            if let Some(row) = super::exit_seen::seen(e) {
+                (e.roof, e.wall) = (row.roof.unwrap_or(e.roof), row.wall.unwrap_or(e.wall));
+            }
+        }
         all
     });
 static TILES: LazyLock<HashMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {
@@ -645,7 +651,24 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 ground: &|u, v| ground(u, v + out) - y,
                 ..site
             };
-            front_steps(e, &below, form.steps, skirt);
+            let foot = brink - front_steps(e, &below, form.steps, skirt);
+            // Warning blocks across the way 0.3 m before the lowest step (#4709, #28377),
+            // on the slab in front or on the pavement beyond it.
+            let floor = |u: f64, v: f64| {
+                let t = (brink - v) / js::max(ahead, 0.01);
+                if t > 1. || ahead <= 0. {
+                    return Some(paving(u, v)).filter(|h| h.is_finite()).map(|h| h + 0.028 - y);
+                }
+                let k = (u + w / 2. + left * t) / (w + (left + right) * t);
+                let near = mix(inside[0].y, inside[1].y, k);
+                Some(mix(near, mix(outside[0].y, outside[1].y, k), t) + 0.018 - y)
+            };
+            let half = w / 2. - 0.25;
+            let ends = [(-half, foot - 0.3), (half, foot - 0.3), (half, foot - 0.6), (-half, foot - 0.6)];
+            let corners = ends.map(|(u, v)| floor(u, v).map(|h| point(u, h, v)));
+            if let ([Some(p), Some(q), Some(r), Some(s)], false) = (corners, court) {
+                b.quad(Mat::PAINT, p, q, r, s, 0xf1c046, 1.);
+            }
         } else if ahead > 0. && !court && beside.is_none() {
             let v = front - ahead;
             let end = |u: f64| {
