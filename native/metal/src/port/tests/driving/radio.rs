@@ -190,6 +190,37 @@ fn the_speed_for_the_weather_ends_with_the_weather() {
     assert_eq!(s.radio.as_ref().unwrap().limit(s.position), f64::INFINITY);
 }
 
+/// Less rain brings the higher speed, and only the end of it the release.
+#[test]
+fn control_tells_when_the_weather_no_longer_slows_the_train() {
+    let mut s = trip("Kc", 1., 11., Mode::Ride).unwrap();
+    let rain = |amount: f64| Fall { weather: Weather::Rain, amount };
+    let count = |s: &seoul_port::simulation::Simulation, kind: Kind| {
+        let log = &s.radio.as_ref().unwrap().log;
+        log.iter().filter(|l| l.kind == kind && l.from == From::Control && l.text.contains("서행")).count()
+    };
+    let wait = |s: &mut seoul_port::simulation::Simulation, kind: Kind| {
+        for _ in 0..60 * 1800 {
+            if count(s, kind) > 0 || s.phase == Phase::End {
+                break;
+            }
+            s.step(STEP);
+        }
+        assert_eq!(count(s, kind), 1, "{kind:?} at {:.0} s: {:?}", s.elapsed, s.radio.as_ref().unwrap().rules);
+    };
+    s.set_radio(true, rain(100.));
+    wait(&mut s, Kind::Wind);
+    s.set_radio(true, rain(75.));
+    wait(&mut s, Kind::Rain);
+    assert_eq!(count(&s, Kind::WeatherEnd), 0);
+    s.set_radio(true, rain(20.));
+    wait(&mut s, Kind::WeatherEnd);
+    for _ in 0..60 * 120 {
+        s.step(STEP);
+    }
+    assert_eq!(count(&s, Kind::WeatherEnd), 1);
+}
+
 /// Without electric braking: by hand it takes the switch, by itself nothing.
 #[test]
 fn the_order_to_cut_out_the_electric_brake_is_checked_at_the_next_stop() {

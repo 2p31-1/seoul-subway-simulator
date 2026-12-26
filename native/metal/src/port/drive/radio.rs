@@ -26,6 +26,7 @@ pub enum Kind {
     Snow,
     Wind,
     Ice,
+    WeatherEnd,
     Debris,
     Doors,
     Lost,
@@ -146,6 +147,8 @@ pub struct Radio {
     broken: bool,
 }
 
+/// Orders to go slowly until told otherwise.
+const WEATHER: [Kind; 3] = [Kind::Wind, Kind::Rain, Kind::Snow];
 /// Seconds before control calls again, and how often it does.
 const AGAIN: f64 = 14.;
 const CALLS: u32 = 3;
@@ -202,6 +205,15 @@ impl Radio {
             Kind::Snow => still(Weather::Snow, 3.),
             _ => true,
         });
+    }
+    /// Whether trains go slowly in this weather.
+    fn rough(&self) -> bool {
+        let least = match self.fall.weather {
+            Weather::Rain => 25.,
+            Weather::Snow => 3.,
+            _ => return false,
+        };
+        self.fall.rate() >= least
     }
     /// The order that waits for an answer.
     pub fn open(&self) -> Option<&str> {
@@ -324,7 +336,7 @@ impl Radio {
         // The rules of the weather have no end at which they are scored.
         let over = |(kind, rule): &(Kind, Rule)| match *rule {
             Rule::Slow { from, to, limit } => {
-                let weather = matches!(kind, Kind::Wind | Kind::Rain | Kind::Snow);
+                let weather = WEATHER.contains(kind);
                 !weather && sim.position >= from && sim.position <= to && sim.velocity() > limit + 3.
             }
             _ => false,
@@ -522,6 +534,9 @@ impl Radio {
         let zone = |r: &(Kind, Rule)| matches!(r.0, Kind::SlowZone | Kind::Debris);
         if self.untold(&[Kind::SlowZone, Kind::Debris], Kind::ZoneEnd) && !self.rules.iter().any(zone) && driving {
             return self.order(now, Kind::ZoneEnd, "서행 구간 통과 확인했습니다. 서행 해제합니다.", "서행 해제,", None);
+        }
+        if self.untold(&WEATHER, Kind::WeatherEnd) && !self.rough() && !self.rules.iter().any(|r| WEATHER.contains(&r.0)) {
+            return self.order(now, Kind::WeatherEnd, "기상 호전으로 지상 구간 서행 해제합니다. 제한속도 확인하고 운전하십시오.", "지상 구간 서행 해제,", None);
         }
         if self.untold(&[Kind::PowerOff], Kind::PowerOn) && !self.no_power(now) {
             return self.order(now, Kind::PowerOn, "전차선 급전됐습니다. 전압 확인하고 운전 계속하십시오.", "전차선 전압 정상, 운전 계속,", None);
@@ -740,7 +755,7 @@ impl Simulation {
         radio.rules.retain(|r| !r.0.incident());
         // Nobody has to be told of the end of what is no more. One who has not
         // been called yet still is.
-        for (begins, end) in [(&[Kind::SlowZone, Kind::Debris][..], Kind::ZoneEnd), (&[Kind::PowerOff], Kind::PowerOn)] {
+        for (begins, end) in [(&[Kind::SlowZone, Kind::Debris][..], Kind::ZoneEnd), (&[Kind::PowerOff], Kind::PowerOn), (&WEATHER, Kind::WeatherEnd)] {
             if radio.untold(begins, end) {
                 radio.trip.push(end);
             }
