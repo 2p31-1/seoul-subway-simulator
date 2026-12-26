@@ -471,7 +471,7 @@ fn a_line_six_train_is_called_after_its_loop() {
     }
     assert_eq!((sim.phase, &*sim.current_platform().stop.name), (Phase::End, "응암"));
     let (journey, trip) = (readings::journey(sim), readings::trip(sim, 0.));
-    let read = seoul_ui::touch::reading::read(&journey, &trip, &trip::Scene::default());
+    let read = seoul_ui::touch::reading::read(&journey, &trip, &p.session.ride.as_ref().unwrap().show);
     assert_eq!(read.when, "정차 중");
     // For a driver the trip ends here.
     let driven = trip::Trip { mode: trip::Mode::Drive, ..trip };
