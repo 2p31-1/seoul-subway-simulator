@@ -194,7 +194,7 @@ pub fn gimpo_column(b: &Batch, i: f64, d: f64, x: f64, s: f64, f: f64) {
             }
         }
         // 36892.
-        2 => machines(b, "902", d + 3.75, x + s * 0.42, -s, f, 1.),
+        2 => machines(b, "902", d + 3.75, x + s * 0.42, -s, f),
         // Single blocks of pale stone with a timber seat (26555, 41329).
         _ => {
             for k in 0..4 {
@@ -237,7 +237,7 @@ pub fn gimpo_column(b: &Batch, i: f64, d: f64, x: f64, s: f64, f: f64) {
 pub fn gayang(b: &Batch, middle: f64, x: f64, f: f64) {
     if ours(b) {
         let dir = b.course.dir;
-        machines(b, "907", middle + 52.6 * dir, x - 0.42, 1., f, dir);
+        machines(b, "907", middle + 52.6 * dir, x - 0.42, 1., f);
     }
 }
 

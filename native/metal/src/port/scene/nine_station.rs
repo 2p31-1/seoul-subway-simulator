@@ -1442,14 +1442,14 @@ pub fn nine_station(
         // Machines and the safety zone fill a bay without a map or a name board.
         let bay = b.course.dir;
         if island {
-            machines(b, &st.stop.code, mid - bay * 27., centre - 0.42, 1., f, bay);
+            machines(b, &st.stop.code, mid - bay * 27., centre - 0.42, 1., f);
         } else {
             let (d, wall) = (mid - bay * 28.2, at(width - 0.03));
-            machines(b, &st.stop.code, d, wall, -s, f, bay);
+            machines(b, &st.stop.code, d, wall, -s, f);
             // 39212.
             let zone = !WEB_LOOK && code == 928.;
             if zone || [926., 927., 930.].contains(&code) {
-                safety_zone(b, d, wall, -s, f, code != 927.);
+                safety_zone(b, code, d, wall, -s, f);
             }
         }
         let local = if index == 0 { left } else { right };
