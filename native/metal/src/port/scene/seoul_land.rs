@@ -1861,7 +1861,31 @@ impl SeoulLand {
             // 끝나는 전차선은 멀리 선 전주의 긴 팔에라도 묶는다. 먼 거리는 추정이다.
             let far = [2.8, -2.8, 3.3, -3.3, 3.8, -3.8, 4.4, -4.4, 5., -5., 5.7, -5.7];
             let far = far.into_iter().filter(|_| last);
-            if let Some(q) = [2.32, -2.32, 2., -2.].into_iter().chain(far).find(free) {
+            let at = [2.32, -2.32, 2., -2.].into_iter().chain(far).find(free);
+            // 선로가 빽빽하면 가까운 빈자리의 두 기둥이 빔을 받치고, 전차선은 거기 매인다. 꼴은 추정이다.
+            if at.is_none() && last {
+                let post = |side: f64| js::through(6.4, 16., 0.6).map(|q| side * q).find(free);
+                let posts = [post(-1.), post(1.)];
+                let (from, to) = (posts[0].unwrap_or(-0.6), posts[1].unwrap_or(0.6));
+                if to - from > 1.3 {
+                    let end = if i == 0 { -span / 2. } else { span / 2. };
+                    for q in posts.into_iter().flatten() {
+                        block(Mat::BASE, end, q, 3.6, v3(0.3, 6.9, 0.3), 0x979a95);
+                        block(Mat::CEMENT, end, q, 0.45, v3(0.7, 0.9, 0.7), 0x938f84);
+                    }
+                    for level in [6.72, 7.02] {
+                        block(Mat::BASE, end, (from + to) / 2., level, v3(to - from + 0.3, 0.09, 0.2), 0x999b94);
+                    }
+                    let count = js::ceil((to - from) / 0.8);
+                    for n in 0..=count as i32 {
+                        let q = from + (to - from) * f64::from(n) / count;
+                        block(Mat::BASE, end, q, 6.87, v3(0.06, 0.3, 0.12), 0x999b94);
+                    }
+                    block(Mat::RUBBER, end, 0., 6.38, v3(0.134, 0.6, 0.14), 0x50432f);
+                    block(Mat::STEEL, end, 0., 5.65, v3(0.055, 0.95, 0.055), 0x484542);
+                }
+            }
+            if let Some(q) = at {
                 let (side, end) = (js::sign(q), if i == 0 { -span / 2. } else { span / 2. });
                 let arm = js::max(2.465, js::abs(q) + 0.145);
                 block(Mat::BASE, end, q, 3.44, v3(0.21, 6.52, 0.21), 0x979a95);

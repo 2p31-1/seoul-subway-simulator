@@ -295,6 +295,11 @@ impl Run {
 pub fn overhead(c: &Course, d: f64, axis: f64) -> Overhead {
     Run::around(c, d, &|_| axis).at(c, d, axis)
 }
+/// 나란하지 않은 선로의 위에 걸린 전선들.
+#[cfg(test)]
+pub(super) fn overhead_along(c: &Course, d: f64, axis: Axis) -> Overhead {
+    Run::around(c, d, axis).at(c, d, axis(d))
+}
 /// 전선이 바뀌는 곳에서 이제 막 들려 나가거나 아직 내려오지 않은 다른 가닥. 가운데 전주에서 한 칸 안에만 있다.
 /// 가운데 전주에서는 먼저 가닥을 준다.
 pub(super) fn second(c: &Course, d: f64, axis: Axis) -> Option<Overhead> {
