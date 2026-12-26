@@ -1569,7 +1569,12 @@ mod tests {
                         let (q, x) = (c.place(d, now[i] * sign + chord, 0.), row[i + 2] * sign);
                         js::hypot(&[q.x - row[0] + p.dz * x, q.z - row[1] - p.dx * x])
                     };
-                    off.push((part.code, open(&c, d) == 1., std::array::from_fn(far)));
+                    let far: [f64; 3] = std::array::from_fn(far);
+                    if open(&c, d) == 1. && far.iter().any(|x| *x >= 0.5) {
+                        let st = c.nearest(d);
+                        println!("{key} {} {:+.0} m: {far:.2?}", st.stop.name, d - st.d);
+                    }
+                    off.push((part.code, open(&c, d) == 1., far));
                 }
             }
             for part in off.chunk_by(|a, b| a.0 == b.0) {
@@ -1708,8 +1713,10 @@ mod tests {
             let c = Course::new(&plan.line, dir, &tracks);
             let at = c.stations.iter().find(|s| s.stop.name == "남영").unwrap().d;
             for t in js::through(0., PORTAL + 250., 10.) {
-                let y = c.frame(at - dir * t).y;
-                assert!(js::abs(y - level(t)) < 0.6, "{dir} {t} m: {y:.2} {:.2}", level(t));
+                // 줄기는 본선보다 굽어 같은 거리라도 같은 자리가 아니다. 그 자리에서 잰 줄기의 높이표와 견준다.
+                let p = c.frame(at - dir * t);
+                let there = level(home - along(&trunk, [p.x, p.z], home - t));
+                assert!(js::abs(p.y - there) < 0.6, "{dir} {t} m: {:.2} {there:.2}", p.y);
             }
             let ([x, z], [dx, dz], _) = north_end(&c).unwrap();
             assert!(from_north_end(&c, [x - dx * 10., z - dz * 10., x + dx * 10., z + dz * 10.]).is_none(), "{dir}");

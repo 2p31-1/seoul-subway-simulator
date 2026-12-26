@@ -160,7 +160,8 @@ fn line_1_raises_the_outer_rail_and_keeps_its_published_curve() {
         for (from, to, metres) in [("오류동", "온수", 12.84), ("부천", "중동", 12.96)] {
             let d = (at(&c, from).d + at(&c, to).d) / 2.;
             near(gap_at(&c, d), metres, 0.1, from);
-            near(gap_at(&c, d) - spacing(&c, d), 8.3, 1e-6, from);
+            // 완행과 급행은 저마다 8.3 m의 절반만큼 떨어진다. 간격을 지도에서 재므로 위와 같은 폭으로 견준다.
+            near(gap_at(&c, d) - spacing(&c, d), 8.3, 0.1, from);
         }
     }
 }
@@ -211,7 +212,9 @@ fn guro(runs: &[Arc<Run>], key: &str, type_: &str) -> [Guro; 2] {
         let (station, guil) = (find("구로").unwrap(), find("구일"));
         near(height(station.d), 21.9, 0.001, key);
         for s in [Some(station), guil].into_iter().flatten() {
-            near(s.ground.unwrap() - s.platform_depth.unwrap(), height(s.d), 0.001, key);
+            // 역의 깊이는 기준 선로인 하행 완행의 것이다. 구일에서는 그 선로만 위층에 있다.
+            let deck = if plan.line.stops[s.i].name == "구일" { 26.3 } else { height(s.d) };
+            near(s.ground.unwrap() - s.platform_depth.unwrap(), deck, 0.001, key);
             for sign in [1., -1.] {
                 near(height(s.d + sign * half), height(s.d), 0.001, key);
             }
@@ -459,7 +462,8 @@ fn the_roads_through_yongsan_are_those_the_trains_run_on() {
             for p in road.points().iter().filter(drawn) {
                 let d = hub.yongsan + dir * p.s;
                 let q = c.frame(d);
-                assert!(distance(*p, q.x, q.z) < 0.3 && (p.y - q.y).abs() < 0.005, "{key} {}", p.s);
+                let (off, over) = (distance(*p, q.x, q.z), q.y - p.y);
+                assert!(off < 0.3 && over.abs() < 0.005, "{key} {}: {off:.3} {over:.3}", p.s);
                 assert!(c.grade(d).abs() <= 0.03 && (p.dx * q.dx + p.dz * q.dz) * dir > 0.999, "{key} {}", p.s);
             }
             if key == "Kc" {

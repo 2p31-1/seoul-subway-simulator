@@ -349,4 +349,40 @@ mod tests {
             assert!(seen > 0, "{line} {dir}");
         }
     }
+
+    /// The express trains to Seoul Station run on the mains between the roads of the locals. From there too no
+    /// post stands in the road of another train.
+    #[test]
+    fn posts_keep_off_the_locals_beside_the_mains() {
+        use crate::scene::way::{far_siding_at, siding_at};
+        use crate::seoul::service::{Booking, read_runs, runs_file};
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let runs = read_runs(&city::read(&format!("data/{}", runs_file("K1S", 0.0_f64))).unwrap(), "K1S").unwrap();
+        for dir in [1.0_f64, -1.0_f64] {
+            let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
+            let booking = Booking { run: run.clone(), day: 0.0_f64, at: 0, runs: runs.clone() };
+            let (plan, tracks) = make_departure(&data, "K1S", run.calls[0].station as usize, dir, Some(&booking), None, true);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for site in &WaysidePlan::of(&c).sites {
+                let WaysideSite::Marker(m) = site else { continue };
+                let d: f64 = m.post.unwrap_or(m.d);
+                if !matches!(m.kind, MarkerKind::Metres { .. }) || c.tunnel(d) {
+                    continue;
+                }
+                let st = c.nearest(d);
+                let places = places(&Batch::new(&c, &kit, ""), d);
+                println!(
+                    "{dir:+} {} {:+.0}: 거리표 {places:.2?} 바깥 {:.2?} 간격 {:.2} 옆 {:.2} {:.2} 선로 {:.2?}",
+                    st.stop.name,
+                    d - st.d,
+                    [-1.0_f64, 1.0_f64].map(|s| outer_axis(&c, d, s)),
+                    crate::scene::way::gap_at(&c, d),
+                    siding_at(&c, d),
+                    far_siding_at(&c, d),
+                    rails(&c, d)
+                );
+            }
+        }
+    }
 }

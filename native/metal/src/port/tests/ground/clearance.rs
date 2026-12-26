@@ -911,10 +911,12 @@ fn a_road_overhead_is_not_taken_for_the_road() {
     for i in (at / SECTION).floor() as i64..((at + 2000.) / SECTION).ceil() as i64 {
         let a = i as f64 * SECTION;
         let track = Stretch::new(&track_section(&c, &ride.kit, a, a + SECTION).model, &c, a, a + SECTION);
-        let over = (0..30).map(|i| a + f64::from(i) * SLAB + 0.02).find(|d| {
-            let roads = ride.roads(&track, *d);
-            roads.iter().any(|r| r[0].abs() < 1. && r[1].abs() > LEVEL)
-        });
+        let apart = |d: f64| ride.roads(&track, d).into_iter().filter(|r| r[1].abs() > LEVEL).min_by(|a, b| a[0].abs().total_cmp(&b[0].abs()));
+        let places = || (0..30).map(|i| a + f64::from(i) * SLAB + 0.02).filter_map(|d| Some((d, apart(d)?)));
+        if let Some((d, r)) = places().min_by(|a, b| a.1[0].abs().total_cmp(&b.1[0].abs())) {
+            println!("구로 {:+.0} m: 다른 높이의 선로가 옆 {:.1} m, 위아래 {:.1} m", d - at, r[0], r[1]);
+        }
+        let over = places().find(|p| p.1[0].abs() < 1.).map(|p| p.0);
         let Some(d) = over else { continue };
         println!("구로 {:+.0} m에서 다른 높이의 선로와 엇갈림", d - at);
         ride.out = Found::default();
