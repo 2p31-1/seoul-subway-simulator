@@ -1298,15 +1298,9 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
     let c = &*b.course;
     let code = c.line.code.get(..2).unwrap_or(&c.line.code);
     let id = &*c.nearest(hall.track_d(hall.gate)).stop.code;
-    let metro = metro_gates::body(code, id, turn, lid.is_some());
+    let metro = metro_gates::body(code, id, turn, lid);
     let (nine, suin) = (code == "K9", code == "Kd");
     let arex = if code == "Ke" { bowed_gate::notes(id) } else { None };
-    // Korail has blue ends and caps with a tall blue rail over the entry
-    // (photographs 18870, 31402, 25605, 31435, 23899, 18893, 45176,
-    // 19690). Yadang has the plain steel ones without a rail (33096, 25431), and
-    // some stations of Line 1 have silver ones with arms ("gates" in
-    // concourse.json).
-    let blue = rail_halls::gate_blue(ends);
     let &Hall { y, gate: g, left, right, .. } = hall;
     let pitch = GATE_PITCH;
     let (lanes, [x0, end]) = gate_row(left, right, if code == "Kj" { 4. } else { most });
@@ -1321,16 +1315,6 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             let (lamp, color) = if open(s) { (Mat::LIGHT, 0x35e070) } else { (Mat::RED, 0xffffff) };
             b.box_(lamp, d, x, y + h, 0.075, 0.075, 0.008, color);
         };
-        // Korail shows a yellow-green arrow that points down and across (31593, 35742).
-        let arrow = |d: f64, h: f64, s: f64| {
-            if !open(s) {
-                return signal(d, h, s);
-            }
-            const LIT: u32 = 0xa6e82e;
-            b.box_(Mat::LIGHT, d, x + s * 0.034, y + h, 0.02, 0.09, 0.008, LIT);
-            b.box_(Mat::LIGHT, d, x, y + h - 0.035, 0.088, 0.02, 0.008, LIT);
-            b.rod(Mat::LIGHT, b.coord(d, x + s * 0.026, y + h - 0.027), b.coord(d, x - s * 0.036, y + h + 0.04), 0.01, LIT, 0.);
-        };
         if flap {
             flap_gate(b, g, x, y, line, open);
             continue;
@@ -1343,46 +1327,29 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             metro_gates::metro_gate(b, g, x, y, body, i + 2 >= posts.len(), open);
             continue;
         }
-        let rail = rail || wide && i + 2 >= posts.len();
-        // Navy ones and those without the blue rail keep the common housing.
-        let closed_body = rail && ends != Ends::Navy;
+        // Those of the national railway. Yadang has plain steel ones without a rail
+        // (33096, 25431), and some stations of Line 1 have silver ones with arms
+        // ("gates" in concourse.json).
+        let beside = i + 2 >= posts.len();
+        if rail || wide && beside {
+            metro_gates::metro_gate(b, g, x, y, metro_gates::rail_body(ends, suin, beside), beside, open);
+            continue;
+        }
         if nine {
             nine_gate(b, g, x, y, kind, open);
         }
-        if closed_body {
-            // The Bundang Line and Namyeong have blue ends at the wide gate only (18898, 25515, 18897, 31235).
-            let steel = (suin || ends == Ends::Wide) && i + 2 < posts.len();
-            rail_halls::gate_housing(b, g, x, y, if steel { Ends::Steel } else { ends });
-            for s in [-1., 1.] {
-                b.box_(Mat::RUBBER, g + s * 0.796, x, y + 0.72, 0.15, 0.22, 0.012, 0x15191b);
-                arrow(g + s * 0.804, 0.72, s);
-            }
-        }
         // Rows with arms on Lines 1 to 4.
-        let old = arms && !closed_body && matches!(code, "K1" | "K2" | "K3" | "K4");
+        let old = arms && matches!(code, "K1" | "K2" | "K3" | "K4");
         if old {
             turnstile::turnstile(b, g, x, y, front, i, open);
         }
-        for s in [-1., 1.].into_iter().filter(|_| !nine && !closed_body && !old) {
+        for s in [-1., 1.].into_iter().filter(|_| !nine && !old) {
             b.box_(Mat::STEEL, g + s * 0.46, x, y + 0.49, 0.27, 0.98, 0.32, STEEL);
             b.box_(Mat::RUBBER, g + s * 0.622, x, y + 0.8, 0.15, 0.25, 0.012, 0x15191b);
             signal(g + s * 0.631, 0.81, s);
             b.box_(Mat::STEEL, g + s * 0.36, x, y + 0.12, 0.275, 0.24, 0.5, 0x90979a);
-            if rail && ends == Ends::Navy {
-                b.box_(Mat::PAINT, g + s * 0.47, x, y + 0.49, 0.29, 0.98, 0.32, blue);
-                for o in [-1., 1.] {
-                    b.box_(Mat::PAINT, g + s * 0.45, x + o * 0.147, y + 0.68, 0.008, 0.32, 0.22, 0x9b3433);
-                }
-                b.box_(Mat::RUBBER, g + s * 0.632, x, y + 0.74, 0.17, 0.36, 0.012, 0x15191b);
-                arrow(g + s * 0.641, 0.78, s);
-                // One bow at the side of the housing.
-                let at = |d: f64, h: f64| b.coord(g + s * d, x - 0.09, y + h);
-                for [p, q] in [[(0.58, 0.98), (0.56, 1.26)], [(0.56, 1.26), (0.5, 1.31)], [(0.5, 1.31), (0.08, 1.31)], [(0.08, 1.31), (0.03, 1.26)], [(0.03, 1.26), (0.02, 1.)]] {
-                    b.rod(Mat::PAINT, at(p.0, p.1), at(q.0, q.1), 0.03, blue, 0.);
-                }
-            }
         }
-        if !nine && !closed_body && !old {
+        if !nine && !old {
             b.box_(Mat::STEEL, g, x, y + 0.72, 0.25, 0.42, 0.68, STEEL);
             let (key, color) = lid.map_or((Mat::STEEL, 0xd4d7d6), |lid| (Mat::PAINT, lid));
             b.box_(key, g, x, y + 1., 0.29, 0.055, 1.27, color);
@@ -1402,8 +1369,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             // They stay inside the housing on Line 9.
             for o in [0.17, gap - 0.17].into_iter().filter(|_| !nine) {
                 // Black paddles on Line 1, at the wide gate too (31245, 31185, 30753).
-                let blue = last && !suin && code != "K1" && !matches!(ends, Ends::Steel | Ends::Wide) && (rail || code != "K4");
-                let color = if ends == Ends::Navy { 0x8f3030 } else if blue { 0x3a4f96 } else { 0x31383c };
+                let color = if last && !suin && !matches!(code, "K1" | "K4") { 0x3a4f96 } else { 0x31383c };
                 b.box_(GATE_ARM, g, x + o, y + 0.74, 0.022, 0.44, 0.3, color);
             }
             continue;

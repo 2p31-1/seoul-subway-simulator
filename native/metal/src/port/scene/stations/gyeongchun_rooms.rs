@@ -7,7 +7,8 @@ use super::drinks_case::fronts;
 use super::fare_machines::{Cut, rail, size};
 use super::house_parts::Site as House;
 use super::line2_halls::Upper;
-use super::metro_gates::{Body, metro_gate_at};
+use super::metro_gates::{metro_gate_at, rail_body};
+use super::rail_halls::Ends;
 use super::nine_desk::sign;
 use crate::course::Platform;
 use crate::geom::*;
@@ -286,7 +287,7 @@ impl Plan<'_> {
         let posts = (0..=lanes).map(|i| u + i as f64 * PITCH).chain([end]);
         for (i, x) in posts.enumerate() {
             let at = |along: f64, across: f64, up: f64| (self.p)(x + across, v + along, h + up);
-            metro_gate_at(self.b, &at, Body::Rail, false, |s| (i % 2 == 0) == (s > 0.));
+            metro_gate_at(self.b, &at, rail_body(Ends::Steel, false, i > lanes), i > lanes, |s| (i % 2 == 0) == (s > 0.));
         }
         end
     }

@@ -276,37 +276,6 @@ pub fn gate_blue(ends: Ends) -> u32 {
         _ => 0x476398,
     }
 }
-/// One housing of the gates, without its arrows: a closed steel body down to
-/// the floor between broad ends, a black window for the flaps in both sides
-/// and one flat bow over the entry (31435, 32054, 31780, 42280, 20205). The
-/// sizes are estimates, taking a metre for the height.
-pub fn gate_housing(b: &Batch, d: f64, x: f64, y: f64, ends: Ends) {
-    let blue = gate_blue(ends);
-    b.box_(Mat::RUBBER, d, x, y + 0.025, 0.22, 0.05, 1.5, 0x24282b);
-    b.box_(Mat::STEEL, d, x, y + 0.5, 0.25, 0.92, 1.26, 0xb6babb);
-    b.box_(Mat::PAINT, d, x, y + 0.975, 0.27, 0.045, 1.58, blue);
-    if matches!(ends, Ends::Rim | Ends::Sky) {
-        b.box_(Mat::PAINT, d, x, y + 0.925, 0.262, 0.06, 1.26, blue);
-    }
-    if ends == Ends::Rim {
-        b.box_(Mat::PAINT, d, x, y + 0.09, 0.262, 0.08, 1.26, blue);
-    }
-    for s in [-1., 1.] {
-        let (key, color) = if ends == Ends::Steel { (Mat::STEEL, 0xc4c8c9) } else { (Mat::PAINT, blue) };
-        b.box_(key, d + s * 0.71, x, y + 0.5, 0.268, 0.94, 0.17, color);
-        b.box_(Mat::RUBBER, d + s * 0.71, x, y + 0.36, 0.27, 0.006, 0.172, 0x2b3140);
-        // Frame and flap, and the card reader on top.
-        b.box_(Mat::STEEL, d + s * 0.27, x, y + 0.67, 0.256, 0.4, 0.36, 0xd0d3d2);
-        b.box_(Mat::RUBBER, d + s * 0.27, x, y + 0.67, 0.262, 0.34, 0.3, 0x1c1f22);
-        b.box_(Mat::RUBBER, d + s * 0.6, x, y + 1.006, 0.19, 0.02, 0.28, 0x20262a);
-    }
-    let bow = [(-0.3, 1.), (-0.24, 1.27), (0.38, 1.27), (0.46, 1.)];
-    for p in bow.windows(2) {
-        let at = |(u, h): (f64, f64)| b.coord(d + u, x, y + h);
-        b.rod(Mat::PAINT, at(p[0]), at(p[1]), 0.018, blue, 0.07);
-    }
-}
-
 /// The stone comes out yellower than the walls on screen. In the photographs of
 /// 129 halls of the national railway blue is 0.97 of red on the floor, on screen
 /// it was 0.87, while walls and ceilings agreed.

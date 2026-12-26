@@ -2,7 +2,7 @@
 //! newer lines, each of which has its own.
 //! Sizes are estimates, taking a metre for the height of the front.
 use super::hall_stands::write;
-use super::rail_halls::sign;
+use super::rail_halls::{Ends, gate_blue, sign};
 use crate::canvas::css;
 use crate::geom::Vector3;
 use crate::js::{self, PI};
@@ -16,8 +16,10 @@ pub enum Body {
     Cut,
     /// Two panes of colour between steel strips on the ends, black flaps and a
     /// bow in the same colour: orange with dark sides on Line 6 (27386, 24850),
-    /// olive with pale ones on Line 7 (25907, 25218, 26517).
-    Twin { color: u32, side: u32 },
+    /// olive with pale ones on Line 7 (25907, 25218, 26517). On the national
+    /// railway the head above the panes is of steel (`head`), and the flaps are
+    /// red where the panes are navy (31435, 25605, 31596).
+    Twin { color: u32, side: u32, flap: u32, head: bool },
     /// Slim and rounded, the top olive (41502, 25222) or steel (24994, 18674, 18887).
     Slim { olive: bool },
     /// A head that stands out over a narrow foot, with red flaps (25035, 19380).
@@ -25,9 +27,6 @@ pub enum Body {
     Head { blue: bool },
     /// Wide with cut corners, a pale blue band and rings on the U Line (31117, 44756).
     Banded,
-    /// Blue ends and one flat blue bow on the national railway, see
-    /// `rail_halls::gate_housing`.
-    Rail,
     Trim(Trim),
 }
 /// Slim steel housings of the newest lines.
@@ -43,20 +42,28 @@ pub enum Trim {
     Bronze,
     /// Lit strips on the ends on GTX-A (43332, 20219, 43386).
     Violet,
+    /// Black ends and tops with a yellow edge on Incheon Line 2 (18891, 27396, 19326).
+    Amber,
+    /// A rounded top of colour, on some the ends as well: green or blue tops on
+    /// the Seohae Line (24945, 19330, 28887), blue ones with a bow on the
+    /// national railway (25614, 31512, 31235) and blue all over (32054, 31402, 31780).
+    Topped { top: u32, ends: bool, bow: bool },
 }
 /// Where Line 7 is plain see 25212; which other stations are is not known.
 /// `turn` and `lid` are those of `Paint` and `Shades`.
-pub fn body(code: &str, id: &str, turn: bool, lid: bool) -> Option<Body> {
+pub fn body(code: &str, id: &str, turn: bool, lid: Option<u32>) -> Option<Body> {
     Some(match code {
         "K5" if ("554"..="558").contains(&id) => Body::Slim { olive: false },
         "K8" if id < "810" || id == "821" => Body::Slim { olive: false },
         "K7" if ("751"..="761").contains(&id) => Body::Slim { olive: true },
         "K5" | "K8" => Body::Cut,
         "K7" if id == "720" => Body::Cut,
-        "K7" => Body::Twin { color: 0x5f7a34, side: 0xb4b8b8 },
-        "K6" => Body::Twin { color: 0xd98a35, side: 0x74787a },
+        "K7" => Body::Twin { color: 0x5f7a34, side: 0xb4b8b8, flap: 0x1f2326, head: false },
+        "K6" => Body::Twin { color: 0xd98a35, side: 0x74787a, flap: 0x1f2326, head: false },
         // 28719 at Gyulhyeon.
-        "Ka" if turn || lid || id == "I111" => Body::Head { blue: lid && !turn },
+        "Ka" if turn || lid.is_some() || id == "I111" => Body::Head { blue: lid.is_some() && !turn },
+        "Kb" => Body::Trim(Trim::Amber),
+        "Ki" if let Some(top) = lid => Body::Trim(Trim::Topped { top, ends: false, bow: matches!(id, "S13" | "S15") }),
         "Kj" => Body::Banded,
         "Kg" => Body::Trim(Trim::Red),
         "Kn" => Body::Trim(Trim::Blue),
@@ -65,6 +72,17 @@ pub fn body(code: &str, id: &str, turn: bool, lid: bool) -> Option<Body> {
         "Ko" => Body::Trim(Trim::Violet),
         _ => return None,
     })
+}
+/// Housings of the national railway. `suin` for the Bundang Line, which has blue
+/// ends at the wide gate only (18898, 25515, 18897), as Namyeong has (31235).
+pub fn rail_body(ends: Ends, suin: bool, wide: bool) -> Body {
+    let top = gate_blue(ends);
+    match ends {
+        Ends::Navy => Body::Twin { color: top, side: 0xb4b8b8, flap: 0xa83a3a, head: true },
+        Ends::Blue if !suin => Body::Twin { color: top, side: 0xb4b8b8, flap: 0x1f2326, head: true },
+        Ends::Rim | Ends::Sky => Body::Trim(Trim::Topped { top, ends: true, bow: true }),
+        Ends::Blue | Ends::Steel | Ends::Wide => Body::Trim(Trim::Topped { top, ends: wide, bow: true }),
+    }
 }
 
 const DARK: u32 = 0x15191b;
@@ -172,10 +190,9 @@ pub fn metro_gate_at(b: &Batch, at: Frame, body: Body, wide: bool, open: impl Fn
     let k = Kit { b, at: &turned };
     match body {
         Body::Cut => cut(&k, open),
-        Body::Twin { color, side } => twin(&k, color, side, open),
+        Body::Twin { color, side, flap, head } => twin(&k, [color, side, flap], head, open),
         Body::Slim { olive } => slim(&k, olive, open),
         Body::Head { blue } => head(&k, blue, open),
-        Body::Rail => rail(&k, open),
         Body::Banded => banded(&k, open),
         Body::Trim(trim) => trimmed(&k, trim, wide, open),
     }
@@ -223,13 +240,17 @@ fn cut(k: &Kit, open: impl Fn(f64) -> bool) {
     k.bar(Mat::PAINT, [(-0.345, 1.285), (0.345, 1.285)], 0., 0.05, 0.035, 0x2f6b3f);
 }
 
-fn twin(k: &Kit, color: u32, side: u32, open: impl Fn(f64) -> bool) {
+fn twin(k: &Kit, [color, side, flap]: [u32; 3], head: bool, open: impl Fn(f64) -> bool) {
     const HALF: f64 = 0.16;
     const LINE: [(f64, f64); 7] = [(0.69, 0.05), (0.69, 0.38), (0.735, 0.45), (0.735, 0.48), (0.7, 0.5), (0.7, 0.94), (0.65, 1.)];
     k.block(Mat::RUBBER, [0., 0., 0.025], [0.3, 0.05, 1.4], 0x26292b);
     k.shell(&LINE, HALF, side, 0xb9bdbd);
     for [from, to] in [[-0.145, -0.022], [0.022, 0.145]] {
-        k.ends(&LINE, 0.004, [from, to], color, Mat::PAINT);
+        if head {
+            k.ends(&[LINE[0], LINE[1], LINE[2], LINE[3], LINE[4], (0.7, 0.8)], 0.004, [from, to], color, Mat::PAINT);
+        } else {
+            k.ends(&LINE, 0.004, [from, to], color, Mat::PAINT);
+        }
     }
     for s in [-1., 1.] {
         let left = s;
@@ -240,7 +261,7 @@ fn twin(k: &Kit, color: u32, side: u32, open: impl Fn(f64) -> bool) {
             k.block(Mat::RUBBER, [s * 0.24, o * HALF, 0.52], [0.004, 0.9, 0.006], 0x3a3d3e);
             // The flap behind a steel rim.
             k.block(Mat::STEEL, [s * 0.5, o * HALF, 0.685], [0.012, 0.32, 0.34], 0xc3c7c7);
-            k.block(Mat::RUBBER, [s * 0.505, o * (HALF + 0.006), 0.685], [0.034, 0.27, 0.29], 0x1f2326);
+            k.block(Mat::PAINT, [s * 0.505, o * (HALF + 0.006), 0.685], [0.034, 0.27, 0.29], flap);
             k.block(Mat::PAINT, [s * 0.705, o * 0.084, 0.925], [0.036, 0.026, 0.01], 0x2b3f86);
         }
         k.block(Mat::RUBBER, [s * 0.702, left * 0.084, 0.69], [0.088, 0.24, 0.018], DARK);
@@ -310,23 +331,6 @@ fn head(k: &Kit, blue: bool, open: impl Fn(f64) -> bool) {
     k.bar(Mat::PAINT, [(-0.415, 1.29), (0.415, 1.29)], -0.08, 0.04, 0.04, bow);
 }
 
-fn rail(k: &Kit, open: impl Fn(f64) -> bool) {
-    const BLUE: u32 = 0x476398;
-    k.block(Mat::RUBBER, [0., 0., 0.025], [0.22, 0.05, 1.5], 0x24282b);
-    k.block(Mat::STEEL, [0., 0., 0.5], [0.25, 0.92, 1.26], 0xb6babb);
-    k.block(Mat::PAINT, [0., 0., 0.975], [0.27, 0.045, 1.58], BLUE);
-    for s in [-1., 1.] {
-        k.block(Mat::PAINT, [s * 0.71, 0., 0.5], [0.268, 0.94, 0.17], BLUE);
-        k.block(Mat::RUBBER, [s * 0.71, 0., 0.36], [0.27, 0.006, 0.172], 0x2b3140);
-        k.block(Mat::STEEL, [s * 0.27, 0., 0.67], [0.256, 0.4, 0.36], 0xd0d3d2);
-        k.block(Mat::RUBBER, [s * 0.27, 0., 0.67], [0.262, 0.34, 0.3], 0x1c1f22);
-        k.block(Mat::RUBBER, [s * 0.6, 0., 1.006], [0.19, 0.02, 0.28], 0x20262a);
-        k.block(Mat::RUBBER, [s * 0.796, 0., 0.72], [0.15, 0.22, 0.012], DARK);
-        k.lamp(s, 0.804, 0., 0.72, 0.044, open(s), 0xa6e82e);
-    }
-    k.bow(&[(-0.3, 1.), (-0.24, 1.27), (0.38, 1.27), (0.46, 1.)], 0., 0.07, 0.036, BLUE);
-}
-
 fn banded(k: &Kit, open: impl Fn(f64) -> bool) {
     const HALF: f64 = 0.15;
     const SKY: u32 = 0x5b9ad6;
@@ -369,6 +373,8 @@ fn trimmed(k: &Kit, trim: Trim, wide: bool, open: impl Fn(f64) -> bool) {
         Trim::Lime => &[(0.74, 0.03), (0.8, 0.92), (0.66, 1.), (0.3, 1.03)],
         Trim::Bronze => &[(0.74, 0.04), (0.74, 0.92), (0.62, 0.99), (0.3, 1.02)],
         Trim::Violet => &[(0.74, 0.04), (0.74, 0.9), (0.6, 1.), (0.3, 1.03)],
+        Trim::Amber => &[(0.74, 0.03), (0.74, 0.87), (0.6, 1.)],
+        Trim::Topped { .. } => &[(0.74, 0.04), (0.74, 0.92), (0.6, 0.98), (0.3, 1.)],
     };
     k.block(Mat::RUBBER, [0., 0., 0.02], [0.14, 0.04, 1.42], 0x2a2e30);
     k.shell(line, HALF, 0xa9adad, 0xc3c7c7);
@@ -376,6 +382,8 @@ fn trimmed(k: &Kit, trim: Trim, wide: bool, open: impl Fn(f64) -> bool) {
     let coat = match trim {
         Trim::Red => Some(BLACK),
         Trim::Lime => Some(0x9cbf1f),
+        Trim::Amber => Some(BLACK),
+        Trim::Topped { top, ends: true, .. } => Some(top),
         Trim::Bronze if wide => Some(0x86692f),
         Trim::Violet if wide => Some(0xa04a7e),
         _ => None,
@@ -405,6 +413,16 @@ fn trimmed(k: &Kit, trim: Trim, wide: bool, open: impl Fn(f64) -> bool) {
             k.bar(Mat::PAINT, [(-0.255, 1.262), (0.255, 1.262)], 0., 0.05, 0.03, BOW);
         }
         Trim::Violet => {}
+        Trim::Amber => {
+            cap(0.17, 0.02, 0xd9a51e);
+            cap(0.13, 0.03, BLACK);
+        }
+        Trim::Topped { top, bow, .. } => {
+            cap(0.185, 0.035, top);
+            if bow {
+                k.bow(&[(-0.3, 1.01), (-0.24, 1.28), (0.38, 1.28), (0.46, 1.01)], 0., 0.05, 0.036, top);
+            }
+        }
     }
     for s in [-1., 1.] {
         for o in [-1., 1.] {
@@ -426,16 +444,20 @@ fn trimmed(k: &Kit, trim: Trim, wide: bool, open: impl Fn(f64) -> bool) {
             Trim::Lime => (0.78, 0.796, 0.038),
             Trim::Bronze => (0.68, 0.744, 0.04),
             Trim::Violet => (0.79, 0.744, 0.036),
+            Trim::Amber => (0.76, 0.746, 0.034),
+            Trim::Topped { .. } => (0.68, 0.746, 0.04),
         };
         let tall = if trim == Trim::Bronze { 0.34 } else { r * 3.2 };
         k.block(Mat::RUBBER, [s * face, 0., h + (tall - r * 3.2) / 2.], [r * 2.8, tall, 0.014], DARK);
         k.lamp(s, face + 0.01, 0., h, r, open(s), if trim == Trim::Lime { 0x7fe03a } else { 0x4fe05a });
         match trim {
             Trim::Red => k.block(Mat::RED, [s * 0.786, 0., 0.89], [0.034, 0.034, 0.008], 0xffffff),
-            Trim::Violet if wide => {
+            Trim::Violet | Trim::Topped { ends: true, .. } if wide => {
+                // White pictures on the wide gate.
+                let color = coat.unwrap_or(0xa04a7e);
                 for i in 0..4 {
-                    k.block(Mat::PAINT, [s * 0.746, 0., 0.22 + 0.13 * f64::from(i)], [0.07, 0.075, 0.006], 0xe9dfe6);
-                    k.block(Mat::PAINT, [s * 0.747, 0., 0.22 + 0.13 * f64::from(i)], [0.055, 0.06, 0.008], 0xa04a7e);
+                    k.block(Mat::PAINT, [s * 0.746, 0., 0.1 + 0.125 * f64::from(i)], [0.07, 0.075, 0.006], 0xe9dfe6);
+                    k.block(Mat::PAINT, [s * 0.747, 0., 0.1 + 0.125 * f64::from(i)], [0.055, 0.06, 0.008], color);
                 }
             }
             Trim::Violet => k.block(Mat::LIGHT, [s * 0.742, 0., 0.41], [0.086, 0.56, 0.01], 0xcfe6ee),
@@ -444,7 +466,7 @@ fn trimmed(k: &Kit, trim: Trim, wide: bool, open: impl Fn(f64) -> bool) {
         }
         // Card reader, and the sheet stuck beside it.
         let (from, to) = (line[1], line[2]);
-        let lift = if matches!(trim, Trim::Lime | Trim::Bronze) { 0.052 } else { 0.022 };
+        let lift = if matches!(trim, Trim::Lime | Trim::Bronze | Trim::Topped { .. }) { 0.052 } else { 0.022 };
         let on = |t: f64| (s * (from.0 + (to.0 - from.0) * t), from.1 + (to.1 - from.1) * t + lift);
         match trim {
             Trim::Blue => k.bar(Mat::PAINT, [(s * 0.7, 1.008), (s * 0.55, 1.012)], 0., 0.13, 0.016, 0x3f68b4),
@@ -462,11 +484,13 @@ mod tests {
     use super::*;
     #[test]
     fn every_line_has_its_own_housing() {
-        assert_eq!(body("K5", "532", false, false), Some(Body::Cut));
-        assert_eq!(body("K5", "555", false, false), Some(Body::Slim { olive: false }));
-        assert_eq!(body("K7", "758", false, false), Some(Body::Slim { olive: true }));
-        assert!(matches!(body("K7", "736", false, false), Some(Body::Twin { .. })));
-        assert_eq!(body("Ka", "I119", true, false), Some(Body::Head { blue: false }));
-        assert_eq!(body("K9", "915", false, false), None);
+        assert_eq!(body("K5", "532", false, None), Some(Body::Cut));
+        assert_eq!(body("K5", "555", false, None), Some(Body::Slim { olive: false }));
+        assert_eq!(body("K7", "758", false, None), Some(Body::Slim { olive: true }));
+        assert!(matches!(body("K7", "736", false, None), Some(Body::Twin { .. })));
+        assert_eq!(body("Ka", "I119", true, None), Some(Body::Head { blue: false }));
+        assert_eq!(rail_body(Ends::Blue, true, false), rail_body(Ends::Steel, false, false));
+        assert!(matches!(rail_body(Ends::Navy, false, false), Body::Twin { head: true, .. }));
+        assert_eq!(body("K9", "915", false, None), None);
     }
 }
