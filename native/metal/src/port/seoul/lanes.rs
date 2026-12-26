@@ -47,10 +47,25 @@ impl PartialEq for Facing {
         Arc::ptr_eq(&self.0, &other.0)
     }
 }
-/// 응암순환처럼 한 선로를 한 방향으로만 쓰는 곳.
-fn one_way(c: &Course, d: f64) -> bool {
+/// 응암순환처럼 한 선로를 한 방향으로만 쓰는 곳에서 두 선로가 얼마나 벌어져 있는가. 한 선로면 0,
+/// 고리 밖이면 1이다. 고리의 첫 역(역촌)과 끝 역(구산)에서는 승강장을 온전히 벗어난 뒤에
+/// 벌어진다. 승강장 가운데에서 갈리면 차선이 옆으로 뛰어, 그 차선을 달리는 차체에 맞춘
+/// 승강장 끝이 선로에서 4 m 물러난다. 응암의 앞뒤 300 m는 고리에 드는 열차가 이 차선을
+/// 따르므로(seoul/eungam.rs) 그대로 둔다.
+fn paired(c: &Course, d: f64) -> f64 {
+    const CLEAR: f64 = 60.;
+    const EASE: f64 = 200.;
+    if c.line.code != "K6" {
+        return 1.;
+    }
     let s = c.before(d);
-    c.line.code == "K6" && loop_station(&s.stop.code) && c.stations.get(s.index + 1).is_some_and(|n| loop_station(&n.stop.code))
+    let looped = |s: &&Platform| loop_station(&s.stop.code);
+    let (first, second) = (Some(s).filter(looped), c.stations.get(s.index + 1).filter(looped));
+    if first.is_some() && second.is_some() {
+        return 0.;
+    }
+    let far = [first, second].into_iter().flatten().map(|s| js::abs(d - s.d) - s.half - CLEAR);
+    far.map(|far| smoothstep(0., EASE, far)).fold(1., js::min)
 }
 /// 두 선로의 높이 차에서, 자료의 잔차는 지우고 따로 오르내리는 구간만 남긴다.
 /// 1.2 m 넘게 벌어지는 곳을 찾아 다시 만나는 자리까지 넓힌다.
@@ -257,7 +272,7 @@ fn opposite(course: Arc<Course>) -> Lane {
     let c = &*course;
     let point = |i: usize| {
         let d = c.length - (i as f64 * STEP - MARGIN);
-        let side = if one_way(c, d) { 0. } else { gap_at(c, d) * c.layout_sign(d) };
+        let side = gap_at(c, d) * c.layout_sign(d) * paired(c, d);
         let p = c.place(d, side, c.beside(d));
         [p.x, p.z, p.y, p.yaw + std::f64::consts::PI]
     };
