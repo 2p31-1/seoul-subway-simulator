@@ -3,7 +3,7 @@ use crate::scene::open_concrete;
 use super::ballast::ballast;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::open_station::Apron;
-use super::platform_finish::{OPEN_PAVING, ROOF_DECK};
+use super::platform_finish::{BLOCK_PAVING, OPEN_PAVING, ROOF_DECK};
 use super::seoul_facades::{FOLIAGE, tree};
 use super::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::map::l1::{open_roads, suwon_yard};
@@ -438,7 +438,7 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
                     st,
                     a,
                     z,
-                    Low { wrap: false, from: CHEONAN_LOW[0], to: CHEONAN_LOW[1], hall: None, paving: 0x77706b, green: true, axis: &axis, half: &half },
+                    Low { wrap: false, from: CHEONAN_LOW[0], to: CHEONAN_LOW[1], hall: None, paving: 0x77706b, suwon: false, axis: &axis, half: &half },
                 );
             }
         }
@@ -459,7 +459,7 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
                 let axis = |d: f64| (road(d, n) + road(d, n + 1)) / 2.;
                 let half = |d: f64| js::abs(road(d, n + 1) - road(d, n)) / 2. - RIM;
                 let hall = Some([-161., -57.]);
-                low_platform(b, st, a, z, Low { wrap: false, from: FROM, to: TO, hall, paving: 0x8f8d88, green: false, axis: &axis, half: &half });
+                low_platform(b, st, a, z, Low { wrap: false, from: FROM, to: TO, hall, paving: 0xbfc2b8, suwon: true, axis: &axis, half: &half });
             }
         }
     }
@@ -473,7 +473,8 @@ struct Low<'a> {
     /// Part covered by the station building.
     hall: Option<[f64; 2]>,
     paving: u32,
-    green: bool,
+    /// Arched canopy, block paving and mint posts under the building.
+    suwon: bool,
     axis: &'a dyn Fn(f64) -> f64,
     half: &'a dyn Fn(f64) -> f64,
 }
@@ -507,7 +508,7 @@ fn four_yard(b: &Batch, st: &Platform, plan: &Four, a: f64, z: f64) {
         let half = |d: f64| js::max(0.5, low_half(c, plan, d, axis(d)));
         let [from, to] = low_ends(c, st, plan, away);
         let hall = roofless(&st.stop.code);
-        low_platform(b, st, a, z, Low { wrap: st.stop.code == "P165", from, to, hall, paving: plan.paving, green: true, axis: &axis, half: &half });
+        low_platform(b, st, a, z, Low { wrap: st.stop.code == "P165", from, to, hall, paving: plan.paving, suwon: false, axis: &axis, half: &half });
     }
 }
 /// The middle of a low island. Beyond the high islands, which are drawn straight, it stays in the
@@ -614,9 +615,35 @@ fn shrub_bed(b: &Batch, st: &Platform, a: f64, z: f64) {
         }
     }
 }
+/// The bay of the waiting room on the low islands of Suwon, estimated.
+const ROOM_AT: f64 = 19.;
+/// Glazed waiting room under a grey louvred head (#38385), open at both ends. The size is an
+/// estimate.
+fn waiting_room(b: &Batch, d: f64, x: f64) {
+    let (long, wide, tall) = (6., 2.6, 2.35);
+    let mid = HEIGHT + tall / 2.;
+    b.box_(Mat::BASE, d, x, HEIGHT + tall + 0.3, long + 0.2, 0.6, wide + 0.2, 0x8d979d);
+    for k in js::range(0., 5.) {
+        let y = HEIGHT + tall + 0.08 + k * 0.11;
+        b.box_(Mat::STEEL, d, x, y, long + 0.24, 0.025, wide + 0.24, 0x68727a);
+    }
+    b.box_(Mat::BASE, d, x, HEIGHT + 0.02, long, 0.04, wide, 0xc9ccca);
+    b.box_(Mat::LAMP, d, x, HEIGHT + tall - 0.03, long - 1., 0.04, 0.2, 0xdce8f9);
+    for s in [-1., 1.] {
+        b.box_(Mat::GLASS, d, x + s * wide / 2., mid, long, tall, 0.03, 0x4f9a90);
+        for k in [-1., -1. / 3., 1. / 3., 1.] {
+            b.box_(Mat::STEEL, d + k * long / 2., x + s * wide / 2., mid, 0.07, tall, 0.07, 0xb9c0c0);
+        }
+        for o in [-1., 1.] {
+            // The doorway is the middle of each end.
+            b.box_(Mat::GLASS, d + o * long / 2., x + s * 0.98, mid, 0.03, tall, 0.64, 0x4f9a90);
+            b.box_(Mat::STEEL, d + o * long / 2., x + s * 0.65, mid, 0.07, tall, 0.07, 0xdfe3e2);
+        }
+    }
+}
 fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
     let c = &*b.course;
-    let Low { axis, half, green, .. } = low;
+    let Low { axis, half, suwon, .. } = low;
     let [p, q] = reach(b, st, [a, z], [low.from, low.to]);
     if q - p < 0.05 {
         return;
@@ -627,32 +654,42 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
     let block = [P(-1., -0.6), P(-1., HEIGHT - 0.1), P(1., HEIGHT - 0.1), P(1., -0.6)];
     b.sweep_with(Mat::CEMENT, p, q, &block, 0x9a958b, 0.5, steps, Sweep { shift: Some(axis), stretch: Some(half), ..Sweep::default() });
     let floor = [P(-4.4, HEIGHT - 0.1), P(-4.4, HEIGHT), P(4.4, HEIGHT), P(4.4, HEIGHT - 0.1)];
-    b.sweep_with(OPEN_PAVING, p, q, &floor, low.paving, 2.1, steps, Sweep { shift: Some(axis), stretch: Some(&paved), ..Sweep::default() });
+    let (paving, tile) = if suwon { (BLOCK_PAVING, 1.6) } else { (OPEN_PAVING, 2.1) };
+    b.sweep_with(paving, p, q, &floor, low.paving, tile, steps, Sweep { shift: Some(axis), stretch: Some(&paved), ..Sweep::default() });
     for side in [-1., 1.] {
         let edge = |d: f64| axis(d) + side * half(d);
+        if suwon {
+            // Pale kerb between the edge and the blocks (#26378).
+            let mut kerb = [P(-side * 0.48, HEIGHT + 0.008), P(0., HEIGHT + 0.008)];
+            if side < 0. {
+                kerb.reverse();
+            }
+            b.sweep_with(Mat::CEMENT, p, q, &kerb, 0xc9c2b0, 2., steps, Sweep { shift: Some(&edge), ..Sweep::default() });
+        }
         let line = [P(-side * 0.02 - 0.06, HEIGHT + 0.012), P(-side * 0.02 + 0.06, HEIGHT + 0.012)];
         b.sweep_with(Mat::PAINT, p, q, &line, 0xe2ded2, 1., steps, Sweep { shift: Some(&edge), ..Sweep::default() });
         let studs = [P(-side * 0.95 - 0.15, HEIGHT + 0.014), P(-side * 0.95 + 0.15, HEIGHT + 0.014)];
         b.sweep_with(open_concrete::tactile(b, Mat::BUMPS, true), p, q, &studs, 0xffffff, 0.6, steps, Sweep { shift: Some(&edge), ..Sweep::default() });
     }
-    // Suwon: a pitched roof on square posts, white over a cyan foot as on the
-    // Line 1 island beside it. The others have green wings on green posts
-    // (#20279, #24564). The hall covers the rest.
-    let [mid, rim] = if green { [4.3, 4.72] } else { [4.92, 4.32] };
-    let beam = if green { 0x4d8a62 } else { 0x9aa4a6 };
+    // Green wings on green posts (#20279, #24564). At Suwon the canopy is green as well
+    // (#26378); its arch is that of the Line 1 island beside it (#798) and its height is an
+    // estimate. The hall covers the rest.
+    let [mid, rim] = if suwon { [4.95, 4.4] } else { [4.3, 4.72] };
+    let beam = 0x4d8a62;
+    let height = |k: f64| if suwon { mid + (rim - mid) * k * k } else { mid + (rim - mid) * js::abs(k) };
+    let across: &[f64] = if suwon { &[-1., -0.7, -0.35, 0., 0.35, 0.7, 1.] } else { &[-1., 0., 1.] };
     for [u, v] in clip([p, q], hall) {
         let w = |d: f64| half(d) - 0.25;
         let along = || Sweep { shift: Some(axis), stretch: Some(&w), ..Sweep::default() };
-        let sheet = |h: f64, k: f64| -> [ProfilePoint; 3] { [P3(-1., rim + h, k), P3(0., mid + h, k), P3(1., rim + h, k)] };
-        b.sweep_with(ROOF_DECK, u, v, &sheet(0., 2.2), if green { 0x77705f } else { 0x8d9190 }, 0.8, steps, along());
-        b.sweep_with(open_concrete::roof(b), u, v, &sheet(0.09, 1.), if green { 0x557f67 } else { 0x87a5b3 }, 1., steps, along());
+        let sheet = |h: f64, k: f64| -> Vec<ProfilePoint> { across.iter().map(|x| P3(*x, height(*x) + h, k)).collect() };
+        b.sweep_with(ROOF_DECK, u, v, &sheet(0., 2.2), 0x77705f, 0.8, steps, along());
+        b.sweep_with(open_concrete::roof(b), u, v, &sheet(0.09, 1.), 0x557f67, 1., steps, along());
         for side in [-1., 1.] {
             let edge = |d: f64| axis(d) + side * w(d);
             let tube = |d: f64| axis(d) + side * w(d) * 0.6;
             let fascia = [P(-0.03, rim - 0.14), P(-0.03, rim + 0.18), P(0.03, rim + 0.18), P(0.03, rim - 0.14)];
-            let trim = if green { 0x5d9a70 } else { 0x6f8f9f };
-            b.sweep_with(Mat::PAINT, u, v, &fascia, trim, 1., steps, Sweep { shift: Some(&edge), ..Sweep::default() });
-            let y = if green { mid + (rim - mid) * 0.6 - 0.12 } else { 4.38 };
+            b.sweep_with(Mat::PAINT, u, v, &fascia, 0x5d9a70, 1., steps, Sweep { shift: Some(&edge), ..Sweep::default() });
+            let y = height(0.6) - 0.12;
             let lamp = [P(-0.05, y + 0.04), P(-0.05, y), P(0.05, y), P(0.05, y + 0.04)];
             b.sweep_with(Mat::LAMP, u, v, &lamp, 0xdce8f9, 1., steps, Sweep { shift: Some(&tube), ..Sweep::default() });
         }
@@ -666,33 +703,34 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
         }
         let under = d >= hall[0] && d < hall[1];
         let x = axis(d);
-        let top = if under {
-            6.2
-        } else if green {
-            4.3
+        let top = if under { 6.2 } else { mid };
+        if under && suwon {
+            // Mint posts with a cyan foot (#38384).
+            b.box_(Mat::BASE, d, x, (top + HEIGHT) / 2., 0.52, top - HEIGHT, 0.52, 0xb4d3c4);
+            b.box_(Mat::PAINT, d, x, HEIGHT + 0.55, 0.54, 1.1, 0.54, 0x4fb5c0);
+            b.box_(Mat::RUBBER, d, x, HEIGHT + 0.07, 0.56, 0.14, 0.56, 0x2b2d2e);
         } else {
-            4.8
-        };
-        if green {
             b.box_(Mat::PAINT, d, x, (top + HEIGHT) / 2., 0.3, top - HEIGHT, 0.3, if under { 0xcfcabd } else { 0x5d9378 });
             b.box_(Mat::RUBBER, d, x, HEIGHT + 0.07, 0.34, 0.14, 0.34, 0x2b2d2e);
             // Yellow warning wraps at Pyeongtaek (#28842), without their lettering.
             if low.wrap && i % 2. == 0. {
                 b.box_(Mat::PAINT, d, x, HEIGHT + 1.3, 0.35, 1.9, 0.35, 0xd99b27);
             }
-        } else {
-            b.box_(Mat::BASE, d, x, (top + HEIGHT) / 2., 0.52, top - HEIGHT, 0.52, 0xdfe0dc);
-            b.box_(Mat::PAINT, d, x, HEIGHT + 0.55, 0.54, 1.1, 0.54, 0x4fb5c0);
-            b.box_(Mat::RUBBER, d, x, HEIGHT + 0.07, 0.56, 0.14, 0.56, 0x2b2d2e);
         }
         if under {
             b.box_(Mat::LAMP, d, x + 1.2, 5., 0.15, 0.05, 1.3, 0xdce8f9);
-        } else if green {
+        } else if suwon {
+            let rib = |k: f64| b.coord(d, x + k * (half(d) - 0.3), height(k) - 0.1);
+            for pair in across.windows(2) {
+                b.rod(Mat::PAINT, rib(pair[0]), rib(pair[1]), 0.06, beam, 0.18);
+            }
+        } else {
             for s in [-1., 1.] {
                 b.rod(Mat::PAINT, b.coord(d, x, mid - 0.12), b.coord(d, x + s * (half(d) - 0.35), rim - 0.1), 0.06, beam, 0.18);
             }
-        } else {
-            b.box_(Mat::PAINT, d, x, 4.3, half(d) * 2. - 0.6, 0.16, 0.14, beam);
+        }
+        if suwon && i == ROOM_AT {
+            waiting_room(b, d + c.dir * pitch / 2., x);
         }
         // Tall white louvred cabinet beside a post (#24564).
         if low.wrap && i % 8. == 3. {
@@ -708,6 +746,7 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
             }
         }
         if i % 3. == 1. {
+            let d = if suwon { d + c.dir * 1.8 } else { d };
             b.box_(Mat::BASE, d + c.dir * 3., x, HEIGHT + 0.43, 0.45, 0.07, 1.8, 0x995e32);
             b.box_(Mat::STEEL, d + c.dir * 3., x, HEIGHT + 0.2, 0.3, 0.4, 1.5, 0x3f4344);
         }
