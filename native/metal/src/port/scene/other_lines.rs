@@ -7,7 +7,7 @@ use crate::scene::han::{YARD_ROADS, yard_road};
 use crate::scene::turnout::{far_turnout_end, lone_road, platform_end, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::wayside::road_axes;
-use crate::seoul::map::l1::{gyeongbu_mains, passing_mains};
+use crate::seoul::map::l1::{PORTAL, gyeongbu_mains, passing_mains};
 use crate::seoul::trunk::{keeps_loop, shares, trunk_roads};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -943,6 +943,12 @@ pub const YONGSAN_FAN: f64 = -260.;
 /// 구내(han.rs)는 경의중앙선의 선로를 1호선의 장면에 그리고, 왕십리 구내(gyeongwon_yard.rs)는 수인분당선의 선로를 경의중앙선의 장면에 그린다.
 fn drawn(c: &Course, o: &Course, d: f64) -> bool {
     let (code, other) = (&*c.line.code, &*o.line.code);
+    // 서울 급행은 남영의 북쪽에서 1호선을 떠나 서울역(지상)으로 오른다. 거기서만 굴로 내려가는 1호선이 옆에 있고,
+    // 나머지는 줄기가 그린다.
+    if (code, other) == ("K1S", "K1") {
+        let beyond = |s: &Platform| (-1500. ..-PORTAL).contains(&((d - s.d) * c.dir));
+        return !c.stations.iter().find(|s| s.stop.name == "남영").is_some_and(beyond);
+    }
     let (name, [from, to]) = match (code, other) {
         (k1, "Kc") if k1.starts_with("K1") => ("용산", [-1008., YONGSAN_FAN]),
         ("Kc", "K1") => ("용산", [-1008., YONGSAN_FAN]),

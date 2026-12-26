@@ -197,6 +197,15 @@ impl Guro {
     fn along(&self, u: f64) -> f64 {
         self.course.frame(self.d + self.way * u).y
     }
+    /// The level where this train is abreast of `other` at a distance beyond Guro.
+    fn abreast(&self, other: &Self, u: f64) -> f64 {
+        let p = other.course.frame(other.d + other.way * u);
+        let d = (0..12).fold(self.d + self.way * u, |d, _| {
+            let q = self.course.frame(d);
+            d + (p.x - q.x) * q.dx + (p.z - q.z) * q.dz
+        });
+        self.course.frame(d).y
+    }
 }
 /// Both tracks of a train that is booked on them.
 fn guro(runs: &[Arc<Run>], key: &str, type_: &str) -> [Guro; 2] {
@@ -289,8 +298,9 @@ fn the_flyovers_of_the_gyeongbu_line_clear_the_gyeongin_tracks() {
     near(shuttle[1].along(350.), 26.3, 0.001, "K1G");
     near(shuttle[0].along(447.), 20.5, 0.001, "K1G");
     for u in [0., 120., 350.] {
-        near(shuttle[0].along(1353. + u), main[0].along(1462. + u), 0.001, "K1G");
-        near(shuttle[1].along(1262. + u), main[1].along(1350. + u), 0.001, "K1G");
+        // 셔틀은 한 지도에서 완행 옆을 달려 구로에서 잰 길이가 서로 다르다. 나란한 자리의 높이를 지도의 허용값으로 견준다.
+        near(shuttle[0].along(1353. + u), main[0].abreast(&shuttle[0], 1353. + u), 0.05, "K1G");
+        near(shuttle[1].along(1262. + u), main[1].abreast(&shuttle[1], 1262. + u), 0.05, "K1G");
     }
     near(main[0].along(810.) - shuttle[1].along(731.), 8.8, 0.001, "K1G");
     for t in guro(&runs, "K1S", "서울 급행") {
