@@ -3781,15 +3781,15 @@ impl Core {
                 }
             }
             // On a single row of columns everything stands on one line.
-            let apart = |ahead: f64| !row || !island_seats || SEATS.iter().all(|o| js::abs(d + ahead - st.d - o) > 1.6);
-            let alone = !row || i % 3. != 1. && i % 4. != 2. && apart(2.06);
+            let off_seats = |ahead: f64| !row || !island_seats || SEATS.iter().all(|o| js::abs(d + ahead - st.d - o) > 1.6);
+            let alone = !row || i % 3. != 1. && i % 4. != 2. && off_seats(2.06);
             if !wall_bench && alone && divider.is_none() && i % 5. == 0. && !(plastic.is_some_and(|p| p.octagon) && i % 4. == 1.) && i < count * 2. - 1. && clear(2.06, 0.6, if isle { center + 0.07 } else { self.wall + 0.44 }) {
                 let body = finish.and_then(|p| p.vending).filter(|_| isle).unwrap_or(vending_paint(&self.c.line.code));
                 self.vending(d + 2.06, if isle { center + 0.07 } else { self.wall + 0.44 }, s, body);
                 // The machine of the other side stands beside it on one island, where
                 // the bay has neither a seat nor a map.
                 if second && isle && !paired {
-                    if i % 3. != 1. && i % 4. != 2. && apart(3.3) && clear(3.3, 0.6, center - 0.07) {
+                    if i % 3. != 1. && i % 4. != 2. && off_seats(3.3) && clear(3.3, 0.6, center - 0.07) {
                         self.vending(d + 3.3, center - 0.07, -s, body);
                     }
                 } else if second {

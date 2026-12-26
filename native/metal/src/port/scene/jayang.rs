@@ -236,7 +236,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             let doors: Vec<f64> = js::range(0., train.count)
                 .flat_map(|j| train.doors.iter().map(move |door| at(dir * (b.course.half_train - (j + 0.5) * train.length - door))))
                 .collect();
-            doorway_marks(b, &doors, q(x(edge)), side * dir, f, js::max(1.96, train.door_width + 0.44), f + 4.5, Doors::Studs, false, color(TACTILE_TINT), false, None);
+            doorway_marks(b, &doors, q(x(edge)), side * dir, f, js::max(1.96, train.door_width + 0.44), f + 4.5, Doors::Studs, false, color(TACTILE_TINT), false, None, None, true);
         }
         for j in js::range(0., if WEB_LOOK { train.count } else { 0. }) {
             for &door in &train.doors {
