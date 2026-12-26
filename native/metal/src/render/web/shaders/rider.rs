@@ -11,6 +11,8 @@ const WEAR: usize = BONES * 3 + 8;
 
 /// 객실 등 아래의 자리: 차 안에 있는 정도, 차 가운데에서 옆으로 간 거리, 차 안에서 향한 쪽, 전등의 세기.
 const LAMPS: usize = WEAR + 1;
+/// 밤의 지상 승강장에서 지붕 밑 등이 주는 빛: 등을 향한 방향(길이가 세기)과 이 등이 맡는 몫.
+const GLOW: usize = LAMPS + 1;
 
 const INPUTS: &str = "attribute vec4 riderBones;
 attribute vec3 riderWeights;
@@ -65,14 +67,22 @@ const DIFFUSE: &str = "reflectedLight.directDiffuse += irradiance * diffuseBRDF 
 /// 바깥의 빛이 들어오는 몫을 그대로 따라 사람과 객실의 밝기가 함께 간다. 세기는 의자 천의 `lumen`에 맞춘 어림이다.
 const LAMP: &str = "varying vec3 vRiderCar;
 flat varying vec4 vRiderAcross;
+flat varying vec4 vRiderGlow;
 const vec3 riderTube = vec3( 1.0, 0.962, 0.923 ) * 3.14159 * 0.9;
 vec3 riderUp() {
 \treturn normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 }
 #include <common>";
 /// 역의 등, 전조등, 객실 가운데의 점광은 차체에 막힌다. 해는 그림자 지도가 지붕에서 막는다.
-const TUBES: &str = "reflectedLight.directDiffuse *= 1.0 - vRiderCar.z;
-\treflectedLight.directSpecular *= 1.0 - vRiderCar.z;
+const TUBES: &str = "reflectedLight.directDiffuse *= ( 1.0 - vRiderCar.z ) * ( 1.0 - vRiderGlow.w );
+\treflectedLight.directSpecular *= ( 1.0 - vRiderCar.z ) * ( 1.0 - vRiderGlow.w );
+\tfloat riderShine = length( vRiderGlow.xyz );
+\tif ( riderShine > 0.0 ) {
+\t\tdirectLight.direction = vRiderGlow.xyz / riderShine;
+\t\tdirectLight.color = vec3( 1.0, 0.98, 0.95 ) * ( riderShine * ( 1.0 - vRiderCar.z ) );
+\t\tdirectLight.visible = true;
+\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+\t}
 \tif ( vRiderCar.z > 0.0 ) {
 \t\tfor ( int i = 0; i < 2; i ++ ) {
 \t\t\tvec3 riderWay = vRiderAcross.xyz * ( ( i == 0 ? 0.57 : - 0.57 ) - vRiderCar.x ) + riderUp() * ( 2.105 - vRiderCar.y );
@@ -87,6 +97,8 @@ const TUBES: &str = "reflectedLight.directDiffuse *= 1.0 - vRiderCar.z;
 /// 벽과 천장에서 되튄 빛. 위에서 오므로 아래를 보는 면은 덜 받는다.
 const FILL: &str = "#if defined( RE_IndirectDiffuse )
 \tvec3 riderFill = riderTube * ( 0.486 * vRiderAcross.w * ( 1.0 - 0.29 * smoothstep( 0.0, 0.96, - dot( geometryNormal, riderUp() ) ) ) );
+\t// 바닥과 지붕에서 되튄 몫은 어림이다.
+\tirradiance += 0.5 * length( vRiderGlow.xyz );
 \tirradiance = mix( irradiance, irradiance * 0.3 + riderFill, vRiderCar.z );
 \tiblIrradiance *= 1.0 - 0.7 * vRiderCar.z;
 \tradiance = mix( radiance, radiance * 0.3 + riderFill * RECIPROCAL_PI, vRiderCar.z );
@@ -94,7 +106,7 @@ const FILL: &str = "#if defined( RE_IndirectDiffuse )
 #include <lights_fragment_end>";
 /// 차 밖에서 옷이 새까맣게 뭉개지지 않게 하는 조도의 하한. 승강장과 거리의 모습은 전과 같다.
 const FLOOR: &str = "#if defined( RE_IndirectDiffuse )
-\tirradiance = max( irradiance, vec3( 2.4 * ( 0.75 + 0.25 * dot( geometryNormal, riderUp() ) ) ) * ( 1.0 - vRiderCar.z ) );
+\tirradiance = max( irradiance, vec3( 2.4 * ( 0.75 + 0.25 * dot( geometryNormal, riderUp() ) ) ) * ( 1.0 - vRiderCar.z ) * ( 1.0 - vRiderGlow.w ) );
 #endif
 ";
 /// 사람의 겉은 모두 이것을 거쳐 객실 등을 받는다.
@@ -416,7 +428,7 @@ fn moved(plain: &str, marked: bool, strands: bool) -> String {
     let turn = "\n\tvec3 riderAlong = vec3( dot( riderX.xyz, riderMark.yzw ), dot( riderY.xyz, riderMark.yzw ), dot( riderZ.xyz, riderMark.yzw ) );
 \tvRiderMark.yzw = mat3( modelViewMatrix ) * ( mat3( instanceMatrix ) * riderAlong );";
     let pass = if strands { pass + turn } else { pass };
-    let text = swap(plain, "#include <common>", &format!("{INPUTS}{inputs}varying float vRiderRough;\nvarying vec3 vRiderCar;\nflat varying vec4 vRiderAcross;\n#include <common>"));
+    let text = swap(plain, "#include <common>", &format!("{INPUTS}{inputs}varying float vRiderRough;\nvarying vec3 vRiderCar;\nflat varying vec4 vRiderAcross;\nflat varying vec4 vRiderGlow;\n#include <common>"));
     let text = swap(&text, "#include <color_vertex>", &format!(
         "#include <color_vertex>\n\t{BLEND}\tint riderZone = {} + int( riderBones.w + 0.5 );
 \tvec4 riderPaint = texelFetch( poseTexture, ivec2( riderZone, gl_InstanceID ), 0 );
@@ -426,6 +438,8 @@ fn moved(plain: &str, marked: bool, strands: bool) -> String {
 \tobjectNormal = normalize( vec3( dot( riderX.xyz, objectNormal ), dot( riderY.xyz, objectNormal ), dot( riderZ.xyz, objectNormal ) ) );");
     swap(&text, "#include <begin_vertex>", &format!("{MOVE}\tvec4 riderLamps = texelFetch( poseTexture, ivec2( {LAMPS}, gl_InstanceID ), 0 );
 \tvec2 riderSide = vec2( cos( riderLamps.z ), sin( riderLamps.z ) );
+\tvec4 riderGlow = texelFetch( poseTexture, ivec2( {GLOW}, gl_InstanceID ), 0 );
+\tvRiderGlow = vec4( mat3( viewMatrix ) * riderGlow.xyz, riderGlow.w );
 \tvRiderCar = vec3( riderLamps.y + dot( riderSide, transformed.xz ), transformed.y, riderLamps.x );
 \tvRiderAcross = vec4( mat3( modelViewMatrix ) * ( mat3( instanceMatrix ) * vec3( riderSide.x, 0.0, riderSide.y ) ), riderLamps.w );
 "))

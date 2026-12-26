@@ -28,6 +28,7 @@ use super::stations::door_stickers::door_stickers;
 use super::stations::sinnae::wheelchair_mark;
 use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
+use super::passengers::glow::Fittings;
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::open_concrete::tactile as tactile_paving;
 use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, orange_row, outer_triangles, red_doorways, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
@@ -322,6 +323,9 @@ pub struct Station {
     pub steps: Sliding,
     /// The doors for the trains on the other roads.
     pub rows: Vec<GateRow>,
+    /// What lights the people on the platforms at night.
+    pub fittings: Fittings,
+    lamps: Vec<[f64; 4]>,
     /// Where the player's train calls.
     edge: Edge,
     /// What the doors keep from the ears of those on the platforms.
@@ -597,6 +601,9 @@ impl Station {
             for (c, st) in partners(c, &st.stop.name) {
                 let other = Self::build(c, kit, st, net, None, true);
                 let rows = other.rows.into_iter().flat_map(|r| r.leaves).map(|l| l.model);
+                if let Some(all) = &mut *core.batch.fittings.borrow_mut() {
+                    all.extend(other.lamps);
+                }
                 for model in other.shaft.into_iter().chain([other.model, other.slide_a.model, other.slide_b.model, other.steps.model]).chain(rows) {
                     core.batch.append(model);
                 }
@@ -651,11 +658,15 @@ impl Station {
             let (sign, own) = (c.layout_sign(st.d), rider.layout_sign(stop_at.d));
             faces.iter_mut().for_each(|x| *x = stand.home.beside(rider, stop_at.d, *x * sign) * own);
         }
+        let lamps = batch.fittings.take().unwrap_or_default();
+        let station_floor = c.frame(st.d).y + c.line.train.floor - 0.026;
         Self {
             st: station.clone(),
             labels,
             shaft,
             upstairs,
+            fittings: Fittings::new(&lamps, station_floor),
+            lamps,
             model: batch.finish(),
             slide_a,
             slide_b: Sliding::leaves(slide_b),
@@ -918,6 +929,8 @@ impl Core {
         batch.part = part;
         *batch.boxes.borrow_mut() = Some(vec![]);
         *batch.lamps.borrow_mut() = (!outdoor).then(Vec::new);
+        // A closed hall is as bright by night as by day.
+        *batch.fittings.borrow_mut() = (outdoor && !super::world::lighting::enclosed(c, st)).then(Vec::new);
         let mut core = Self {
             batch,
             slide_a: Batch::new(c, kit, "Screen doors A"),

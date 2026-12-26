@@ -183,6 +183,8 @@ pub struct Batch {
     pub shafts: RefCell<Vec<[f64; 4]>>,
     /// Lights placed so far, where a floor is going to mirror them.
     pub lamps: RefCell<Option<Vec<Lamp>>>,
+    /// The same in the world with their areas, where they are to light people.
+    pub fittings: RefCell<Option<Vec<[f64; 4]>>>,
     /// Ballast laid so far, to find where two roads share it.
     pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
     /// Trees of solid models, drawn together at the end.
@@ -244,6 +246,7 @@ impl Batch {
             shafts: RefCell::default(),
             hung: RefCell::default(),
             lamps: RefCell::default(),
+            fittings: RefCell::default(),
             beds: RefCell::default(),
             stands: RefCell::default(),
             streets: None,
@@ -422,6 +425,17 @@ impl Batch {
         }
     }
     fn light(&self, key: Mat, c: Color, lamp: Lamp) {
+        if let Some(list) = &mut *self.fittings.borrow_mut()
+            && (luminous(key, c) || key == super::platform_finish::CANOPY_LAMP)
+            && js::min(lamp.w, lamp.l) >= 0.03
+        {
+            let n = js::ceil(lamp.l / 2.);
+            let x = lamp.x * self.layout_sign(lamp.d);
+            list.extend(js::range(0., n).map(|i| {
+                let p = self.frame(lamp.d + ((i + 0.5) / n - 0.5) * lamp.l);
+                [p.x - p.dz * x, p.y + lamp.y, p.z + p.dx * x, lamp.w * lamp.l / n]
+            }));
+        }
         if let Some(list) = &mut *self.lamps.borrow_mut()
             && luminous(key, c)
         {
@@ -567,7 +581,7 @@ impl Batch {
             return;
         }
         let sign = self.layout_sign((a + b) / 2.);
-        if self.lamps.borrow().is_some() && o.shift.is_none() && o.stretch.is_none() && o.height.is_none() {
+        if (self.lamps.borrow().is_some() || self.fittings.borrow().is_some()) && o.shift.is_none() && o.stretch.is_none() && o.height.is_none() {
             let of = |i: usize| points.iter().map(move |p| p[i]);
             let (l, r, low) = (js::min_of(of(0)), js::max_of(of(0)), js::min_of(of(1)));
             if js::max_of(of(1)) - low < 0.16 {

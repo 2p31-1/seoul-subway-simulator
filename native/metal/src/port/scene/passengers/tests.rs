@@ -62,7 +62,7 @@ impl Ride {
             })
             .collect();
         let eye = *v3(spec.width / 2. - 0.6, spec.floor + 1.2, 0.3).apply_matrix4(cars[self.car].world);
-        let coaches = Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length, power: 1. };
+        let coaches = Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length, power: 1., fittings: None };
         let doorway = Doorway {
             elapsed: 200. + after,
             stage,
@@ -147,7 +147,7 @@ fn the_lamps_of_the_car_light_all_of_everybody_in_it() {
         Carriage { world, yaw }
     };
     let cars = [world(40., -20., 0.2), world(41., 0., 0.3)];
-    let coaches = Coaches { cars: &cars, doors: &[], width: 2.8, floor: 1.1, length: 19.5, power: 0.4 };
+    let coaches = Coaches { cars: &cars, doors: &[], width: 2.8, floor: 1.1, length: 19.5, power: 0.4, fittings: None };
     let at = |car: usize, x: f64| coaches.lamps(cars[car].to_world(x, 1.1, 3.), 1.);
     for car in 0..2 {
         let sat = at(car, -1.);

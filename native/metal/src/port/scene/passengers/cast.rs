@@ -1,6 +1,7 @@
 //! Hands people to the renderer: one instanced draw for each material, which
 //! shows every piece made of it as finely as its distance asks for, with a row
 //! of bones and colours for each time somebody wears one.
+use super::glow::Glow;
 use super::look::Look;
 use super::portrait::{self, Coat, LAYERS};
 use super::rig::{BONES, ROW, Skeleton, Stance, V3, Zone};
@@ -104,6 +105,8 @@ pub struct Lamps {
     pub yaw: f64,
     /// 0 when the current is off.
     pub power: f64,
+    /// From the fittings over a platform.
+    pub glow: Glow,
 }
 /// People in one space: that of a car, or the world around the eye.
 pub struct Cast {
@@ -173,6 +176,8 @@ impl Cast {
         self.rows.extend(l.paint);
         self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32, l.cloth[1] as u8 as f32, f32::from(l.woven[0] as u8 + 8 * l.woven[1] as u8)]);
         self.rows.push([lamps.inside, lamps.x, lamps.yaw, lamps.power].map(|v| v as f32));
+        let [gx, gy, gz] = lamps.glow.light;
+        self.rows.push([gx, gy, gz, lamps.glow.share].map(|v| v as f32));
         let (y, c) = (sin(yaw), cos(yaw));
         let columns = [[c, 0., -y], [0., 1., 0.], [y, 0., c], at];
         let instance = Instance { columns: columns.map(|c| c.map(|v| v as f32)), color: [1.; 3] };
