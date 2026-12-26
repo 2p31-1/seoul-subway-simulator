@@ -8564,8 +8564,8 @@
 {"id": "stale50-11-k3", "route": "K3", "dir": 1, "station": "경찰병원", "view": "platform", "tags": ["station", "platform"], "note": "경찰병원 승강장"},
 {"id": "stale50-12-k4", "route": "K4", "dir": 1, "station": "정부과천청사", "view": "platform", "tags": ["station", "platform"], "note": "정부과천청사 승강장"},
 {"id": "stale50-13-k5", "route": "K5", "dir": 1, "station": "천호", "view": "platform", "tags": ["station", "platform"], "note": "천호 승강장"},
-{"id": "stale50-14-k5", "route": "K5", "dir": 1, "station": "마천", "view": "platform", "tags": ["station", "platform"], "note": "마천 승강장"},
+{"id": "stale50-14-k5", "route": "K5M", "dir": 1, "station": "마천", "view": "platform", "tags": ["station", "platform"], "note": "마천 승강장"},
 {"id": "stale50-15-k6", "route": "K6", "dir": 1, "station": "동묘앞", "view": "platform", "tags": ["station", "platform"], "note": "동묘앞 승강장"},
-{"id": "stale50-16-kw", "route": "Kw", "dir": 1, "station": "장기", "view": "platform", "tags": ["station", "platform"], "note": "장기 승강장"}
+{"id": "stale50-16-kw", "route": "Km", "dir": 1, "station": "장기", "view": "platform", "tags": ["station", "platform"], "note": "장기 승강장"}
 ]
 }
