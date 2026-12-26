@@ -5,7 +5,7 @@
 use super::*;
 
 /// 이음 1호차 발판. 상단은 의자 다리에, 넓어진 하단은 홈이 있는 발판에 물린다.
-fn footrest(m: &CoachMesh, shell: f64) {
+pub(super) fn footrest(m: &CoachMesh, shell: f64) {
     let section = |w: f64, y: f64, z: f64| [[-w, y, z - 0.012], [-w, y, z + 0.012], [w, y, z + 0.012], [w, y, z - 0.012]];
     let rings = [
         section(0.041, 0.292, 0.184),
@@ -135,7 +135,7 @@ pub(super) fn chair(m: &CoachMesh, stock: &Stock, superior: bool, behind: impl F
 }
 
 /// 팔걸이 앞(-z) 또는 충전함 뒤(+z)를 향한 원형 콘센트.
-fn socket(m: &CoachMesh, [x, y, z]: V, d: f64) {
+pub(super) fn socket(m: &CoachMesh, [x, y, z]: V, d: f64) {
     for (r, h, c) in [(0.021, 0., FRAMES), (0.017, 0.002, BLACK)] {
         let rim: [V; 8] = std::array::from_fn(|i| {
             let a = TAU * i as f64 / 8.;
@@ -229,7 +229,7 @@ fn rack(m: &CoachMesh, car: Coach) {
 }
 
 /// 맑은 자동문. 가운데는 비워 기존 반투명 사각 띠와 건너편 승강대가 보인다.
-fn reflections(glass: &CoachMesh, car: Coach) {
+pub(super) fn reflections(glass: &CoachMesh, car: Coach) {
     let [a, b] = car.room();
     for (z, d) in [(a, 1.), (b, -1.)] {
         if car.cab && d > 0. {

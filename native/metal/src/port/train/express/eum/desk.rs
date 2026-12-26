@@ -1,4 +1,4 @@
-//! 이음 운전대. 앞을 -Z로 본 제어차 안의 좌표이며 반대쪽은 제어차 전체가 돌아간다.
+//! 이음과 청룡의 공통 운전대. 앞을 -Z로 본 제어차 안의 좌표이며 반대쪽은 제어차 전체가 돌아간다.
 //! https://www.hyundaimotorgroup.com/ko/story/CONT0000000000220468
 //! https://www.kr.or.kr/krphoto/view.do?boardID=1&cate2=025&seqNo=2021-003007
 //! 사진에서 압력계와 두 세로판, 서류대 양옆의 손잡이, 오른쪽 주름대가 보인다.
@@ -57,8 +57,7 @@ fn keypad(m: &CoachMesh, k: usize) {
 }
 
 /// 기존 상판의 홈과 주름 덮개는 그대로 쓴다. 역할을 알 수 없는 두 봉은 고정 부품이다.
-pub(super) fn detail(m: &CoachMesh, _text: &CoachMesh, stock: &Stock) {
-    debug_assert!(!stock.dragon);
+pub(super) fn detail(m: &CoachMesh, _text: &CoachMesh, _stock: &Stock) {
     for k in [1, 2] {
         keypad(m, k);
     }
@@ -116,7 +115,7 @@ fn pointer(m: &CoachMesh, f: Finish, c: f64, angle: f64, reach: f64, depth: f64)
 // 제어 마디는 문·대차의 Joint 갱신과 분리한다. 모형 하나를 앞뒤 제어차에 달되
 // 운전실 가까이에서만 보이며 기존 운전실/계기 조명 회로를 그대로 따른다.
 pub(super) fn install(model: &mut Model, car: &mut Car, stock: &Stock, index: usize, node: usize, lights: Lights, controls: &mut Controls) {
-    debug_assert!(!stock.dragon && stock.cars[index].cab);
+    debug_assert!(stock.cars[index].cab);
     let mut mount = |name: &'static str, m: CoachMesh, home: Matrix4, motion: Motion| {
         let hinge = model.node(node, home);
         let parts = Shapes::pack(m, mesh(), mesh());

@@ -202,7 +202,7 @@ fn checked_set(kind: IntercityKind, names: &[&str]) -> (Detail, HashSet<usize>) 
                     assert_eq!(local.elements[12..15], home.elements[12..15]);
                 }
             }
-            if kind == IntercityKind::Eum {
+            if matches!(kind, IntercityKind::Eum | IntercityKind::Cheongryong) {
                 check_fixed_cab(&set, i, name, home);
             }
             let on_axis = |&j: &usize| set.model.draws[j].node == node;
@@ -213,7 +213,7 @@ fn checked_set(kind: IntercityKind, names: &[&str]) -> (Detail, HashSet<usize>) 
             if wiper {
                 let j = car.joints().iter().find(|j| j.node == node).unwrap();
                 assert_eq!((j.part, j.home, j.motion), (rig::Part::Wiper, home, motion));
-                if kind == IntercityKind::Srt {
+                if matches!(kind, IntercityKind::Srt | IntercityKind::Cheongryong) {
                     check_paired_sweep(&set.model, car, j, if name == "wiper_left" { -1. } else { 1. });
                 }
             }
@@ -246,22 +246,113 @@ fn check_paired_sweep(model: &Model, car: &Car, j: &rig::Joint, side: f64) {
     assert_ne!(count, 0);
 }
 
+const EMU_KEYS: [&str; 8] = [
+    "brake",
+    "throttle",
+    "reverser",
+    "pressure_main",
+    "pressure_brake",
+    "speed",
+    "wiper_left",
+    "wiper_right",
+];
+
 #[test]
 fn eum_controls_share_the_running_model_and_clear_both_doors() {
-    let names = [
-        "brake",
-        "throttle",
-        "reverser",
-        "pressure_main",
-        "pressure_brake",
-        "speed",
-        "wiper_left",
-        "wiper_right",
-    ];
-    let (set, nodes) = checked_set(IntercityKind::Eum, &names);
+    let (set, nodes) = checked_set(IntercityKind::Eum, &EMU_KEYS);
     assert_eq!(set.cars.len(), 6);
     assert!(set.cars.iter().all(|car| car.leaves.is_some()));
     check_steps(&set, &nodes, 0.34, 0.97, true);
+}
+
+#[test]
+fn cheongryong_both_cabs_and_collectors_follow_their_own_car() {
+    use rig::Part;
+    let (set, nodes) = checked_set(IntercityKind::Cheongryong, &EMU_KEYS);
+    assert_eq!(set.cars.len(), 8);
+    check_steps(&set, &nodes, 0.34, 0.97, true);
+    for (i, car) in set.cars.iter().enumerate() {
+        assert!(car.leaves.is_some());
+        assert_eq!(car.turned, i >= 4);
+        assert_eq!(!car.driver.is_empty(), i == 0);
+        let count = |part| car.joints().iter().filter(|j| j.part == part).count();
+        assert_eq!((count(Part::Bogie), count(Part::Wheels)), (2, 4));
+        assert_eq!(count(Part::Wiper), if i == 0 || i == 7 { 2 } else { 0 });
+        let pickup = i == 1 || i == 6;
+        assert_eq!(count(Part::Pantograph), if pickup { 3 } else { 0 });
+        for j in car.joints() {
+            match j.part {
+                Part::Wheels => wheel_contact(&set.model, j, 0.43),
+                Part::Pantograph | Part::Wiper => shared_joint(&set, car, j.node),
+                _ => {}
+            }
+        }
+        if pickup {
+            // 2호차는 전개, 반대쪽을 향하는 7호차는 접은 자세로 출발한다.
+            let initial = if i == 1 { 1. } else { 0. };
+            let mut arm = Model {
+                nodes: set.model.nodes.clone(),
+                ..Model::default()
+            };
+            let mut top = 0.;
+            for k in 0..=40 {
+                let t = f64::from(k) / 40.;
+                let mut y = 0.;
+                for j in car.joints().iter().filter(|j| j.part == Part::Pantograph) {
+                    assert_eq!(set.model.nodes[j.node].local, j.at(initial));
+                    arm.nodes[j.node].local = j.at(t);
+                    y = arm.world(j.node).elements[13] + 0.093;
+                }
+                assert!((4.3..4.65).contains(&y) && y >= top - 1e-8, "{i} {k} {top} {y}");
+                top = y;
+            }
+            assert!((top - 4.60).abs() < 0.05);
+        }
+    }
+}
+
+#[test]
+fn cheongryong_lights_do_not_cross_between_desk_cab_and_saloon() {
+    use cheongryong::LONG;
+    // 앞뒤 제어차의 전조등·후미등은 같은 모형을 쓰며 실제 점등 방향은 재질이 정한다.
+    // 세 번의 점등 순서를 여섯 회로마다 다르게 해 선이 바뀌어도 잡는다.
+    for k in 0..3 {
+        let kit = Surfaces::default();
+        furnish(&kit);
+        let lights = eum::Lights {
+            front: k == 0,
+            tail: k == 1,
+            cab: k == 2,
+            desk: k != 2,
+            saloon: k != 0,
+            board: k != 1,
+        };
+        let (set, _) = eum::build(&kit, &LONG, lights);
+        assert_eq!(kit.material(LONG.labels).emissive_intensity > 0., lights.board);
+        assert_eq!(kit.material(LONG.desk).emissive_intensity > 0., lights.desk);
+        for i in [0, 7] {
+            let mut lit = [false; 5];
+            assert_eq!(set.model.draws[set.cars[i].near[0]].material, BODY[usize::from(i == 7)]);
+            for &index in &set.cars[i].near {
+                let draw = &set.model.draws[index];
+                let panel = draw.instances.is_empty() && draw.shape.bounding_box().max.z < 0.;
+                let Shape::Coach(g) = &draw.shape else { panic!() };
+                for v in &g.vertices {
+                    let channel = match v.finish[3] {
+                        2 => 0,
+                        3 => 1,
+                        24 => 2,
+                        1 if panel && v.finish[2] < 10 => 2,
+                        1 if panel => 3,
+                        1 | 30 => 4,
+                        _ => continue,
+                    };
+                    lit[channel] |= v.finish[2] > 0;
+                }
+            }
+            assert_eq!(lit, [lights.front, lights.tail, lights.cab, lights.desk, lights.saloon], "{i}");
+        }
+    }
 }
 
 fn check_steps(set: &Detail, nodes: &HashSet<usize>, travel: f64, slide: f64, toward_center: bool) {

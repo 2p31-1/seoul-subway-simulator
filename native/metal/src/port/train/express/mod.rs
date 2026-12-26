@@ -274,7 +274,7 @@ pub type Control = (usize, &'static str, usize, Matrix4, rig::Motion);
 
 /// 조작부가 분리된 편성만 만든다. 보통의 `make_detail`과 첫 자세가 같다.
 /// 역전기·청춘의 토글 스위치·무궁화호의 `effort`는 -1..1, 나머지는 0..1이다.
-/// 속도계는 눈금의 비율로, 이음의 1은 400 km/h다.
+/// 속도계는 눈금의 비율로, 이음과 청룡의 1은 400 km/h다.
 /// 무궁화호는 0번 기관차에 두 운전실이 있다. 뒤쪽 조작부 이름에는 `rear_`가 붙는다.
 /// 와이퍼 스위치와 별개로 날은 `Car::joints`에서만 구동한다.
 /// 그 외 차종도 와이퍼는 `Car::joints`와 같은 마디이므로 두 번 움직이지 않는다.
@@ -299,6 +299,10 @@ pub fn make_with_controls(kit: &Surfaces, kind: IntercityKind) -> Option<(Detail
         IntercityKind::Eum => {
             furnish(kit);
             Some(eum::make_with_controls(kit))
+        }
+        IntercityKind::Cheongryong => {
+            furnish(kit);
+            Some(cheongryong::make_with_controls(kit))
         }
         _ => None,
     }
