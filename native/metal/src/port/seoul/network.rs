@@ -1881,6 +1881,7 @@ mod tests {
             ("Kc", &[("K322", "1", "4"), ("K321", "2", neunggok)]),
             ("KcS", &[("K321", "2", neunggok)]),
             ("Ki", &[("S11", "2", "3")]),
+            ("Ke", &[("A01", "2", "2"), ("A03", "1", "2"), ("A072", "1", "2")]),
         ] {
             let (plan, tracks) = departure(&db, key, 0, 1., None, None);
             for &(code, forward, reverse) in checks {

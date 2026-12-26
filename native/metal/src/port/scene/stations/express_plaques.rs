@@ -92,49 +92,75 @@ fn honeycomb(w: f64, h: f64, r: f64, paint: impl Fn(f64, f64)) {
         }
     }
 }
-#[allow(clippy::too_many_arguments)]
-fn trunks(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink, n: usize, seed: f64, bend: f64) {
-    let rng = random(seed);
-    for i in 0..n {
-        let x = w * (i as f64 + 0.5) / n as f64 + rng.next() * 30. - 15.;
-        p.set_stroke_style(if i % 3 == 1 { light } else { tone });
-        let width = 7. + rng.next() * 11.;
-        p.set_line_width(width);
-        p.begin_path();
-        p.move_to(x, h);
-        let (a, b, c) = (rng.next(), rng.next(), rng.next());
-        p.bezier_curve_to(x + bend * (a - 0.5), h * 0.66, x + bend * (b - 0.5), h * 0.33, x + bend * (c - 0.5) * 0.6, 0.);
-        p.stroke();
-        if i % 2 == 1 {
-            continue;
-        }
-        p.set_line_width(width * 0.55);
-        p.begin_path();
-        p.move_to(x, h * (0.3 + rng.next() * 0.3));
-        p.quadratic_curve_to(x + bend * 0.2, h * 0.2, x + bend * (0.2 + rng.next() * 0.2), 0.);
-        p.stroke();
-    }
-}
-/// Few broad trunks which fork upwards, pale ones over darker ones.
-fn forks(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
-    let rng = random(1010.);
-    let sway = || (rng.next() - 0.5) * 46.;
-    let turn = || if rng.next() < 0.5 { -1. } else { 1. };
-    let trunks = [(0.07, 12., tone), (0.27, 13., tone), (0.45, 16., tone), (0.93, 14., tone), (0.18, 10., light), (0.62, 30., light), (0.8, 22., light)];
-    for (q, wide, ink) in trunks {
-        let x = q * w;
+/// Long stems that sway and cross, dark over pale, and a rose drawn in turning
+/// bows in the lower half (19406, 19078).
+fn briars(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
+    // A stem: foot, two handles and head, in shares of the sheet, and its width.
+    let stem = |q: [f64; 8], wide: f64, ink: Ink| {
         p.set_stroke_style(ink);
         p.set_line_width(wide);
         p.begin_path();
-        p.move_to(x, h);
-        p.bezier_curve_to(x + sway(), h * 0.7, x + sway(), h * 0.45, x + sway() * 0.6, h * 0.3);
-        p.line_to(x + sway(), 0.);
+        p.move_to(q[0] * w, q[1] * h);
+        p.bezier_curve_to(q[2] * w, q[3] * h, q[4] * w, q[5] * h, q[6] * w, q[7] * h);
         p.stroke();
-        p.set_line_width(wide * 0.55);
+    };
+    stem([0.02, 0.92, 0.3, 0.72, 0.26, 0.56, 0.12, 0.3], 15., light);
+    stem([0.94, 0.98, 0.62, 0.8, 0.46, 0.64, 0.3, 0.55], 24., light);
+    stem([0.72, 1., 0.84, 0.82, 0.96, 0.7, 1.02, 0.55], 18., light);
+    stem([0.3, 0., 0.04, 0.14, 0.16, 0.3, 0.02, 0.44], 12., light);
+    stem([0.58, 0.42, 0.78, 0.28, 0.7, 0.14, 0.9, 0.], 13., light);
+    // The rose: each bow starts where the last one ended, a little further in.
+    let (cx, cy) = (0.63 * w, 0.75 * h);
+    let at = |i: f64, r: f64| (cx + r * js::cos(i * PI * 0.4), cy + r * js::sin(i * PI * 0.4));
+    p.set_stroke_style(light);
+    for i in js::range(0., 15.) {
+        let r = 0.3 * w * js::pow(0.86, i);
+        let ((x0, y0), (x1, y1), (u, v)) = (at(i, r), at(i + 1., r * 0.86), at(i + 0.5, r * 1.2));
+        p.set_line_width(9. - i * 0.4);
         p.begin_path();
-        p.move_to(x + sway() * 0.3, h * 0.36);
-        p.quadratic_curve_to(x + turn() * w * 0.06, h * 0.2, x + turn() * w * 0.1, 0.);
+        p.move_to(x0, y0);
+        p.quadratic_curve_to(u, v, x1, y1);
         p.stroke();
+    }
+    // Part of another above the name.
+    for [x, y, r, from] in [[0.66, 0.2, 0.3, 0.2], [0.6, 0.18, 0.2, 2.4], [0.7, 0.16, 0.13, 4.3]] {
+        p.set_line_width(7.);
+        p.begin_path();
+        p.arc(x * w, y * h, r * w, from, from + 2.1);
+        p.stroke();
+    }
+    stem([0.06, 1., 0.3, 0.8, 0.02, 0.66, 0.14, 0.46], 17., tone);
+    stem([0.03, 0.96, 0.18, 0.82, 0.42, 0.68, 0.34, 0.5], 22., tone);
+    stem([0.8, 1., 0.74, 0.82, 0.98, 0.7, 0.86, 0.52], 19., tone);
+    stem([0.22, 0., 0.32, 0.14, 0.14, 0.28, 0.24, 0.46], 17., tone);
+    stem([0.13, 0., 0.08, 0.16, 0.24, 0.26, 0.2, 0.42], 11., tone);
+    stem([0.8, 0., 0.72, 0.14, 0.94, 0.28, 0.86, 0.46], 16., tone);
+}
+/// Crooked pale trunks that fork upwards, thin darker stems between them
+/// (18855).
+fn forks(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
+    let rng = random(1010.);
+    // A bough from its foot to its head, in shares of the sheet, that bends twice.
+    let bough = |[x0, y0, x1, y1]: [f64; 4], wide: f64, sway: f64, ink: Ink| {
+        let (dx, dy) = ((x1 - x0) * w, (y1 - y0) * h);
+        p.set_stroke_style(ink);
+        p.set_line_width(wide);
+        p.begin_path();
+        p.move_to(x0 * w, y0 * h);
+        p.bezier_curve_to(x0 * w + dx * 0.33 + sway, y0 * h + dy * 0.33, x0 * w + dx * 0.66 - sway, y0 * h + dy * 0.66, x1 * w, y1 * h);
+        p.stroke();
+    };
+    for x in [0.06, 0.13, 0.33, 0.52, 0.76, 0.9] {
+        let lean = (rng.next() - 0.5) * 0.08;
+        bough([x, 1., x + lean, 0.], 13. + rng.next() * 8., (rng.next() - 0.5) * 70., tone);
+    }
+    // A trunk in two lengths, a branch from the joint and one higher up.
+    for [foot, joint, wide] in [[0.3, 0.2, 34.], [0.68, 0.66, 58.], [0.84, 0.88, 30.]] {
+        let k = if foot < 0.5 { -1. } else { 1. };
+        bough([foot, 1., joint, 0.55], wide, 45. * k, light);
+        bough([joint, 0.56, joint - 0.05 * k, 0.], wide * 0.75, -50. * k, light);
+        bough([joint, 0.58, joint - 0.24 * k, 0.04], wide * 0.45, 60. * k, light);
+        bough([joint - 0.03 * k, 0.3, joint + 0.13 * k, 0.], wide * 0.3, -30. * k, light);
     }
 }
 /// Leaning purple tiles that widen towards the middle.
@@ -241,24 +267,42 @@ fn slants(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
         p.stroke();
     }
 }
+/// Pale hexagons two across the sheet, two cells wide and three tall, tip to
+/// tip up each column with plain ground between the columns. Fine lines of the
+/// ground cross them: upright, level and both ways aslant (34172, 6791).
 fn petals(p: &Pen, w: f64, h: f64, tone: Ink, _: Ink) {
-    let s = w / 4.;
-    for j in (0..).take_while(|&j| (j as f64) * s < h) {
-        for i in 0..4 {
-            let (x, y) = ((i as f64 + 0.5) * s, (j as f64 + 0.5) * s);
-            p.set_fill_style(if (i + j) % 2 == 1 { tone } else { hex(0xa45f2c) });
-            for k in 0..4 {
-                let t = k as f64 * PI / 2.;
-                p.begin_path();
-                p.move_to(x + 5. * js::cos(t + 0.785), y + 5. * js::sin(t + 0.785));
-                p.line_to(x + s * 0.66 * js::cos(t + 0.42), y + s * 0.66 * js::sin(t + 0.42));
-                p.line_to(x + s * 0.66 * js::cos(t + 1.15), y + s * 0.66 * js::sin(t + 1.15));
-                p.fill();
+    // The side of one cell of the lines, and the tip of the first whole hexagon.
+    let c = w / 5.;
+    let top = 0.6 * c;
+    p.set_fill_style(tone);
+    for j in (-1..).take_while(|&j| top + j as f64 * 3. * c < h) {
+        for x in [c, 4. * c] {
+            let y = top + j as f64 * 3. * c;
+            p.begin_path();
+            p.move_to(x, y);
+            for (u, v) in [(1., 1.), (1., 2.), (0., 3.), (-1., 2.), (-1., 1.)] {
+                p.line_to(x + u * c, y + v * c);
             }
-            p.set_stroke_style(hex(0x8a4c20));
-            p.set_line_width(2.);
-            p.stroke_rect(i as f64 * s, j as f64 * s, s, s);
+            p.close_path();
+            p.fill();
         }
+    }
+    p.set_stroke_style(hex(0xa45f2c));
+    p.set_line_width(3.);
+    let line = |x0: f64, y0: f64, x1: f64, y1: f64| {
+        p.begin_path();
+        p.move_to(x0, y0);
+        p.line_to(x1, y1);
+        p.stroke();
+    };
+    for i in 1..5 {
+        line(i as f64 * c, 0., i as f64 * c, h);
+    }
+    for k in (-6..).take_while(|&k| top + k as f64 * c < h + w) {
+        let y = top + k as f64 * c;
+        line(0., y, w, y);
+        line(0., y, w, y + w);
+        line(0., y, w, y - w);
     }
 }
 fn targets(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
@@ -299,7 +343,7 @@ fn art(code: &str) -> Option<Art> {
         "D09" => art(0x96529a, 0x54285a, 0xbd62ba, 0x55155a, grids),
         "D10" => art(0x477348, 0x3a6040, 0x87a38f, 0x2a4c2e, forks),
         "D11" => art(0x1240d0, 0x6f9df2, 0x2c60ea, 0x111c66, ripples),
-        "D12" => art(0x94699f, 0x704b88, 0xad89b8, 0x3a2144, |p, w, h, tone, light| trunks(p, w, h, tone, light, 8, 1212., 240.)),
+        "D12" => art(0x94699f, 0x452a7e, 0x8f86b6, 0x3a2144, briars),
         "D13" => art(0xb3752c, 0x93601f, 0xc98d45, 0x7f2f20, comb),
         "D14" => art(0x79a06f, 0x5f6b3a, 0x6a8f61, 0x43643f, twists),
         "D15" => art(0x3b7397, 0x5c94b0, 0x33698a, 0x23508a, slants),
