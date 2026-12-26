@@ -4421,6 +4421,8 @@ impl Core {
             let tile = tile_pitch(kind, wall);
             let island = self.on_island();
             let sides = [-1., 1.];
+            let lanes = |s: f64| self.moving_only() || lifts[(s * turn > 0.) as usize] > 0.;
+            let moving: Vec<f64> = sides.into_iter().filter(|s| lanes(*s)).collect();
             stair_walls(
                 b,
                 &StairWalls {
@@ -4428,6 +4430,7 @@ impl Core {
                     lo: axis - span / 2.,
                     hi: axis + span / 2.,
                     sides: if island { &sides } else { std::slice::from_ref(&turn) },
+                    moving: &moving,
                     door: if island { 0. } else { -turn },
                     count: low,
                     f,

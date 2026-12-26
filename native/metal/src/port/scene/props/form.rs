@@ -18,7 +18,10 @@ pub const GLOSSY: Mat = mat("props-glossy");
 pub const METAL: Mat = mat("props-metal");
 /// Lit faces of lamps, seen by day as pale lenses.
 pub const LENS: Mat = mat("props-lens");
+/// Leaves of clipped shrubs. `stained` draws them matte where the kit has no leaves.
+pub const LEAFY: Mat = crate::scene::clipped_leaves::NEEDLES;
 pub const FINISHES: [Mat; 4] = [MATTE, GLOSSY, METAL, LENS];
+const PARTS: [Mat; 5] = [MATTE, GLOSSY, METAL, LENS, LEAFY];
 
 pub fn finishes(kit: &Surfaces) {
     if kit.has(LENS) {
@@ -88,12 +91,12 @@ pub fn soften(vertices: &mut [Vertex], limit: f64, apart: impl Fn(usize) -> u64)
 #[derive(Default)]
 pub struct Form {
     /// Triangles of each finish, without shared vertices.
-    parts: [Vec<Vertex>; 4],
+    parts: [Vec<Vertex>; 5],
 }
 
 impl Form {
     fn part(&mut self, finish: Mat) -> &mut Vec<Vertex> {
-        let i = FINISHES.iter().position(|&m| m == finish).expect("a finish of this module");
+        let i = PARTS.iter().position(|&m| m == finish).expect("a finish of this module");
         &mut self.parts[i]
     }
     pub fn triangle(&mut self, finish: Mat, tint: u32, t: [P; 3]) {
@@ -250,7 +253,7 @@ impl Form {
     pub fn done(self) -> Made {
         let has = Has { normal: true, uv: true, color: true };
         let mut out = vec![];
-        for (finish, mut vertices) in FINISHES.into_iter().zip(self.parts) {
+        for (finish, mut vertices) in PARTS.into_iter().zip(self.parts) {
             if vertices.is_empty() {
                 continue;
             }
@@ -316,7 +319,8 @@ impl Made {
     pub fn stained(&self, b: &Batch, pose: &Matrix4, tint: u32) {
         finishes(&b.kit);
         for (finish, shape) in &self.0 {
-            b.add(shape, *finish, pose, tint);
+            let bare = *finish == LEAFY && !b.kit.has(LEAFY);
+            b.add(shape, if bare { MATTE } else { *finish }, pose, tint);
         }
     }
     /// `tint` multiplies the colours in the mesh.
