@@ -2685,7 +2685,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         extinguisher(b, d, left + 0.2, y);
     }
     if paint.garden.is_none() && !paint.open {
-        hall_walls(b, id, hall, &bare, rail.is_none().then_some(x0), shades.door.unwrap_or(0x6d777c));
+        hall_walls(b, id, hall, &bare, rail.is_none().then_some(x0), shades.door.unwrap_or(0x6d777c), top);
     }
     // Bright steel lines the stairs of Dongdaemun (32807).
     let lining = (digit == b'4' && id == "421").then_some(Mat::STEEL);

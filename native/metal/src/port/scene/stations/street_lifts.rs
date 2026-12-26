@@ -60,6 +60,8 @@ fn look(name: &str) -> Lift {
         "deep" => Lift { glass: 0x1f5450, frame: 0x59625f, base: 0.6, ..own },
         // 42389, 23918.
         "bare" => Lift { glass: 0x4f9f86, frame: 0x7f9a90, base: 0., band: None, ..own },
+        // Lines 5 to 8: 23800, 45873, 29015, 41977, 42662.
+        "white" => Lift { glass: 0x6fae98, frame: 0xaeb4b2, base: 0.45, band: Some(Band::White), ..own },
         // 43139, 45384.
         "clear" => Lift { glass: 0x9aa79c, frame: 0x3c403c, base: 0.5, band: Some(Band::White), ..own },
         // 1393, 44623.

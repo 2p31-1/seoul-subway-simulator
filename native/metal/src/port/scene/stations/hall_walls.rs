@@ -1,14 +1,18 @@
 //! Doors, cupboards and signs on the bare stretches of a ticket hall: grey
 //! steel double doors with a defibrillator beside them and flush cupboards of
 //! brushed steel with yellow warnings (39371, 39372, 36335), and the board
-//! beside the gates about riding without a ticket (32326, 23435). Which stretch
-//! has which is a guess. They only go where nothing else has been drawn.
+//! beside the gates about riding without a ticket (32326, 23435), and one lift
+//! on either side of the gates: a shaft of dark green glass round a steel
+//! portal (32591, 34735, 35567, 34751), on Line 9 a door in the wall (23712).
+//! Which stretch has which is a guess. They only go where nothing else has been
+//! drawn.
 use super::hall_stands::write;
 use crate::canvas::{Gradient, Pen, canvas_map, css};
 use crate::js::{self, PI};
 use crate::material::{Mat, Material, mat};
 use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
+use crate::scene::platform_finish::TACTILE_TINT;
 use std::sync::Arc;
 
 fn rect(p: &Pen, color: &str, x: f64, y: f64, w: f64, h: f64) {
@@ -196,9 +200,104 @@ fn defibrillator(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
     b.face(sign, d, x + s * 0.019, f + 1.7, 0.25, 0.19, s * HALF, WHITE, 0.);
 }
 
+/// Two steel leaves with a narrow pane in each.
+fn leaves(p: &Pen) {
+    let (w, h) = (256., 528.);
+    let sheen = Gradient::linear(0., 0., w, 0.)
+        .stop(0., css("#8f9696"))
+        .stop(0.24, css("#c3c8c7"))
+        .stop(0.5, css("#9aa1a0"))
+        .stop(0.52, css("#a8aeae"))
+        .stop(0.8, css("#ced2d0"))
+        .stop(1., css("#989e9e"));
+    p.set_fill_style(sheen);
+    p.fill_rect(0., 0., w, h);
+    for x in [30., 146.] {
+        rect(p, "#6b7272", x - 4., 56., 88., 372.);
+        rect(p, "#2c3b39", x, 60., 80., 364.);
+        // The lit car behind.
+        rect(p, "#7f918c", x + 8., 60., 64., 250.);
+        rect(p, "#c9d3cd", x + 8., 60., 64., 26.);
+        rect(p, "#e8ebe8", x + 26., 128., 28., 28.);
+        rect(p, "#50605c", x, 296., 80., 8.);
+        rect(p, "#e4c42c", x + 24., 440., 32., 44.);
+    }
+    rect(p, "#3b4040", w / 2. - 2., 0., 4., h);
+}
+/// Lift at the wall at `d`, its shaft `deep` before it and up to the ceiling at
+/// `high`. A shallow one is a door in the wall.
+pub fn lift(b: &Batch, d: f64, x: f64, s: f64, f: f64, [deep, high]: [f64; 2]) {
+    const STEEL: u32 = 0xb9bebe;
+    let nine = deep < 0.1;
+    // The reader's right.
+    let r = s * b.layout_sign(d);
+    let out = x + s * deep;
+    let front = sheet(b, "Hall lift doors", [256., 528.], [0.34, 0.45], leaves);
+    if nine {
+        let head = sheet(b, "Hall lift head", [512., 128.], [0.5, 0.], |p| {
+            rect(p, "#41454f", 0., 0., 512., 128.);
+            write(p, "B1", 96., 62., 66., 130., "#d8b83c");
+            // People in a box under two arrows.
+            rect(p, "#e6e8ea", 398., 46., 66., 62.);
+            rect(p, "#41454f", 404., 52., 54., 50.);
+            for i in 0..3 {
+                let x = 416. + 15. * f64::from(i);
+                disc(p, "#e6e8ea", x, 64., 5.);
+                rect(p, "#e6e8ea", x - 5., 71., 10., 25.);
+            }
+            for (x, up) in [(418., 1.), (444., -1.)] {
+                p.set_fill_style(css("#e6e8ea"));
+                p.begin_path();
+                p.move_to(x - 10., 28. + 8. * up);
+                p.line_to(x + 10., 28. + 8. * up);
+                p.line_to(x, 28. - 8. * up);
+                p.fill();
+            }
+        });
+        b.face(head, d, out + s * 0.012, f + 2.42, 1.56, 0.39, s * HALF, WHITE, 0.);
+        b.box_(Mat::PAINT, d, out - s * 0.02, f + 2.42, 0.06, 0.39, 1.56, 0x41454f);
+    } else {
+        // Two posts to a side with green panes between them and the portal.
+        b.box_(Mat::PAINT, d, x + s * (deep / 2. - 0.02), f + high / 2., deep - 0.04, high, 2.16, 0x213834);
+        for o in [-1., 1.] {
+            b.box_(Mat::GLASS, d + o * 0.87, out, f + high / 2., 0.02, high - 0.1, 0.4, 0x3f8a78);
+            b.box_(Mat::GLASS, d + o * 1.09, x + s * deep / 2., f + high / 2., deep - 0.06, high - 0.1, 0.02, 0x3f8a78);
+            b.box_(Mat::STEEL, d + o * 1.09, out, f + high / 2., 0.06, high, 0.06, STEEL);
+            b.box_(Mat::STEEL, d + o * 0.87, out + s * 0.004, f + 0.06, 0.05, 0.12, 0.42, STEEL);
+        }
+        b.box_(Mat::STEEL, d, out - s * 0.02, f + (high + 2.34) / 2., 0.05, high - 2.34, 1.36, STEEL);
+        let band = sheet(b, "Hall lift band", [1024., 128.], [0.45, 0.], |p| {
+            rect(p, "#1f62b8", 0., 0., 1024., 128.);
+            write(p, "엘리베이터", 440., 66., 74., 420., "#ffffff");
+            write(p, "Elevator", 780., 70., 42., 210., "#ffffff");
+        });
+        if high > 2.68 {
+            b.face(band, d, out + s * 0.036, f + 2.52, 2.24, 0.28, s * HALF, WHITE, 0.);
+        }
+    }
+    // Jambs, a head that shows the floor, and the leaves a little behind.
+    for o in [-1., 1.] {
+        b.box_(Mat::STEEL, d + o * 0.6, out - s * 0.01, f + 1.11, 0.1, 2.22, 0.14, STEEL);
+    }
+    b.box_(Mat::STEEL, d, out - s * 0.01, f + 2.2, 0.1, 0.2, 1.34, STEEL);
+    b.box_(Mat::RUBBER, d, out + s * 0.043, f + 2.2, 0.006, 0.1, 0.34, 0x15181a);
+    b.box_(Mat::LAMP, d, out + s * 0.047, f + 2.2, 0.004, 0.055, 0.07, 0xe4562a);
+    b.face(front, d, out - s * 0.01, f + 1.05, 1.06, 2.1, s * HALF, WHITE, 0.);
+    b.box_(Mat::STEEL, d, out + s * 0.03, f + 0.006, 0.09, 0.012, 1.06, 0x8f9595);
+    // Buttons on the right, and the studs that lead a hand to them.
+    let call = d + r * if nine { 0.92 } else { 0.87 };
+    b.box_(Mat::STEEL, call, out + s * 0.018, f + 1.12, 0.03, 0.46, 0.13, 0xd0d4d3);
+    b.box_(Mat::RUBBER, call, out + s * 0.035, f + 1.27, 0.004, 0.09, 0.08, 0x15181a);
+    for (h, tone) in [(1.12, 0xe8c23a), (1.02, 0xe8c23a)] {
+        b.box_(Mat::PAINT, call, out + s * 0.036, f + h, 0.008, 0.045, 0.045, tone);
+    }
+    let [near, far] = [0.3, 0.6].map(|q| out + s * q);
+    b.sweep(Mat::BUMPS, call - 0.3, call + 0.3, &[P(js::min(near, far), f + 0.012), P(js::max(near, far), f + 0.012)], TACTILE_TINT, 0.3, 3.2);
+}
+
 /// What the hall leaves free: `bare` as in `line2_halls::Upper`, `gates` the
-/// left end of the row, `color` that of the doors.
-pub fn hall_walls(b: &Batch, id: &str, hall: &Hall, bare: &dyn Fn(f64, f64, usize) -> bool, gates: Option<f64>, color: u32) {
+/// left end of the row, `color` that of the doors, `top` the ceiling.
+pub fn hall_walls(b: &Batch, id: &str, hall: &Hall, bare: &dyn Fn(f64, f64, usize) -> bool, gates: Option<f64>, color: u32, top: f64) {
     let &Hall { y, a, z, gate, left, right, .. } = hall;
     if let Some(end) = gates {
         let x = end - 0.68;
@@ -234,6 +333,21 @@ pub fn hall_walls(b: &Batch, id: &str, hall: &Hall, bare: &dyn Fn(f64, f64, usiz
         let (x, s) = walls[side];
         if tall { cupboard(b, d, x, s, y) } else { lids(b, d, x, s, y) }
     };
+    // One lift from the street and one to the trains.
+    let nine = b.course.line.code.starts_with("K9");
+    let half = if nine { 1.05 } else { 1.2 };
+    let own = usize::from(odd);
+    let runs = [
+        [(1, gate + 2.2, z - 6.8), (0, gate + 13.4, z - 1.6)],
+        [(own, gate - 2.4, a + 1.2), (1 - own, gate - 2.4, a + 1.2)],
+    ];
+    for run in runs {
+        let spot = run.into_iter().filter(|&(_, from, to)| (to - from) * (from - gate) > 0.);
+        if let Some((side, d)) = spot.into_iter().find_map(|(side, from, to)| Some((side, seek(side, from, to, half)?))) {
+            let (x, s) = walls[side];
+            lift(b, d, x, s, y, [if nine { 0.05 } else { 0.42 }, js::min(top - y, 3.)]);
+        }
+    }
     // Outside the gates past the network map: the door with its neighbours, or
     // as much of that as there is room for.
     let (from, to) = (gate + 13.4, z - 1.6);

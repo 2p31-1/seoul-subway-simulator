@@ -73,6 +73,7 @@ use super::stations::stone_core;
 use super::stations::hall_fittings::{metro_stairs, platform_fittings, stair_curtain, stair_stone, transfer_sheets};
 use super::stations::line56_rooms::{way_board, way_sheets};
 use super::stations::hall_stands::plain_halls;
+use super::stations::hall_walls::lift;
 use super::stations::neighbour::{shared_aprons, yongsan_jungang, yongsan_jungang_aprons};
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
 use super::stations::stair_sides::stair_sides;
@@ -525,6 +526,7 @@ impl Station {
             core.furniture();
             core.canopy();
             core.ends();
+            core.wall_lifts();
         }
         let platforms: Vec<_> = core.aprons.borrow().iter().map(|p| [p.left, p.right]).collect();
         super::props::placing::platform::at_uprights(&core.batch, stop, platform_access(c, st), &platforms);
@@ -4706,6 +4708,41 @@ impl Core {
                         0.,
                     );
                 }
+            }
+        }
+    }
+    /// A lift at the wall of each side platform below the ground, where the
+    /// things that stand there leave room (21113, 18678, 7249, 6753). Its place
+    /// is a guess.
+    fn wall_lifts(&self) {
+        let (b, st, f) = (&self.batch, &self.st, self.floor);
+        let line = &*self.c.line.code;
+        let form = self.form;
+        if WEB_LOOK || self.outdoor || self.isle || self.side > 0. || form.is_some_and(|p| p.tilt) || platform_lift(line, &st.stop.code).is_some() {
+            return;
+        }
+        let high = form.filter(|p| p.ceiling == Some(Ceiling::Flat)).map_or(self.y - f, |p| p.height);
+        let walls = [(self.wall, 1.), (self.far_wall, -1.)];
+        for &(wall, s) in &walls[..if self.stacked || self.mixed { 1 } else { 2 }] {
+            let aprons = self.aprons.borrow();
+            let Some(broad) = aprons.iter().find(|p| p.left - 0.6 < wall && wall < p.right + 0.6).map(|p| p.right - p.left) else { continue };
+            let nine = line.starts_with("K9");
+            let deep = if nine { 0.05 } else { js::min(1.5, broad - 3.6) };
+            if !nine && deep < 0.4 || !(2.4..6.).contains(&high) {
+                continue;
+            }
+            let runs = wall_runs(form.as_ref(), self.a, self.z, st.d, wall, s, Some(self.c.dir));
+            let room = |d: f64| {
+                let run = runs.iter().find(|run| d - 1.4 >= run.a && d + 1.4 <= run.z)?;
+                let free = [0.3, -0.9, 0.9, -0.3].into_iter().all(|o| b.clear(d + o, run.x, s, 0.32, [0.02, deep + 0.9], [f + 0.2, f + 2.35]));
+                free.then_some((d, run.x))
+            };
+            // Away from the stairs in the middle, first the way the platform's
+            // own train runs.
+            let far = js::min(14., js::floor((st.half - 24.) / 2.4));
+            let spot = js::upto(0., far, 1.).flat_map(|i| [s, -s].map(|way| st.d + way * (18. + i * 2.4))).find_map(room);
+            if let Some((d, x)) = spot {
+                lift(b, d, x, s, f, [deep, js::min(high, 3.4)]);
             }
         }
     }
