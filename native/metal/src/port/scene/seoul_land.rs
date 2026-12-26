@@ -200,7 +200,8 @@ impl Heights {
         out.cut_rivers(c, &water);
         // 금정과 용산에서는 낮게 달리는 옆 노선도 같은 땅을 판다. 노선마다 따로 깎고 낮은 쪽을 두어,
         // 어느 노선에서 보아도 땅이 같다.
-        let dug = dug(c);
+        let mut dug = dug(c);
+        dug.extend(level_with_line_one(c));
         let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
         let before = out.cut.clone();
         out.cut_railway(c, past_ends(c, 128.));
@@ -969,6 +970,29 @@ impl Surface for Ground {
             (u + v - 1.) * node(a + HILL_GRID, b + HILL_GRID) + (1. - v) * right + (1. - u) * bottom
         }
     }
+}
+
+/// 1호선의 세 계통은 역 앞에서 같은 땅을 본다(tests/ground/one_ground.rs). 서동탄 계통은 의정부에서 선로가 끝나
+/// 그 북쪽을 파지 않으므로 경원선의 선로로도 파고, 광운대에서는 서쪽의 가운데 선로에 서서 더 파므로 다른 두
+/// 계통도 그 선로로 판다.
+fn level_with_line_one(c: &Course) -> Option<(Arc<Course>, [f64; 2])> {
+    let c = c.track.lane.as_ref().map_or(c, |lane| &*lane.course);
+    let other = |c: &Course, code: &str| -> Option<Arc<Course>> { c.track.others.as_ref()?.courses().iter().find(|o| *o.line.code == *code).cloned() };
+    let (o, name, [from, to]) = match &*c.line.code {
+        _ if !c.line.shared => return None,
+        "K1D" => {
+            let mut trunks = c.track.trunks.iter().flat_map(|on| &on.course.track.trunks);
+            (trunks.find(|on| on.course.line.code == "K1")?.course.clone(), "의정부", [-600., 200.])
+        }
+        "K1S" => (other(c, "K1D")?, "광운대", [-400., 400.]),
+        "K1" => {
+            let south = c.track.fork.as_ref()?.courses().iter().find(|o| o.line.code == "K1S")?;
+            (other(south, "K1D")?, "광운대", [-400., 400.])
+        }
+        _ => return None,
+    };
+    let d = o.stations.iter().find(|s| s.stop.name == name)?.d;
+    Some((o, [d + from, d + to]))
 }
 
 /// The 250 m cells around a point.

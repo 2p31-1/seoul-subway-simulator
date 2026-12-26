@@ -1096,7 +1096,9 @@ fn main_levels(c: &Course, d: f64) -> Option<Pair> {
     let (seoul, namyeong) = (at("133")?, at("134")?);
     if d < namyeong {
         let level = c.frame(namyeong).y;
-        return Some([elevation(&[[seoul, SEOUL_LEVEL, 0.], [namyeong - LEVEL_NORTH, level, 0.], [namyeong, level, 0.]], d); 2]);
+        // 서울역의 승강장은 평평하다. 서울 급행의 높이표(network.rs)와 같은 반길이를 둔다.
+        let flat = c.half_train + 9.;
+        return Some([elevation(&[[seoul, SEOUL_LEVEL, flat], [namyeong - LEVEL_NORTH, level, 0.], [namyeong, level, 0.]], d); 2]);
     }
     let from = noryangjin + 460.;
     if d <= from || d >= singil {
@@ -1395,7 +1397,10 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
         // 0으로 끝나는 표는 단선에 닿는 분기기에서 끝나므로 다른 값과 섞지 않는다.
         let end = |value: f64, far: f64| if value == 0. { f64::from(u8::from(far >= 0.)) } else { smoothstep(0., 40., far) };
         let inside = end(table[0][1], t - from) * end(table[table.len() - 1][1], to - t);
-        return mix(out, along_table(table, t), inside);
+        let near = mix(out, along_table(table, t), inside);
+        // 세류에서 병점으로 들 때는 네 선로의 자료(line1-spread.txt)가 역까지 있다. 승강장을 벗어나면 그 값으로 옮긴다.
+        let measured = st.stop.code == "P157" && t < 0. && four(c, d).is_some();
+        return if measured { mix(near, out, open(c, d)) } else { near };
     }
     // 본선의 두 선로는 4~6 m로 나란하다. 표는 완행의 것이다.
     let past = past_guro(c, d);
