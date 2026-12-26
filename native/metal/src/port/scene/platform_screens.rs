@@ -959,17 +959,19 @@ impl PlatformScreen {
     /// Two rows of green and red dots without a picture (31347, 18833).
     fn ever(&self, p: &Pen, d: &BoardDisplay) {
         rect(p, 0., 0., 1280., 360., hex(0x17191b), 0.);
-        if d.dest.is_empty() {
+        if !d.here && !d.arriving && (d.marker.is_none() || d.minutes > 3.) {
             // Between trains (18833, 18842, 18845).
             let green = hex(0x9bd32a);
             text(p, "Trains arrive every", 640., 110., 120., green, 1160.);
-            text(p, "6", 330., 255., 120., hex(0xe8324a), 100.);
-            text(p, "minutes.", 700., 255., 120., green, 600.);
+            text(p, "6", 135., 255., 120., hex(0xe8324a), 100.);
+            text(p, "minutes.", 410., 255., 120., green, 600.);
             return;
         }
         let en = d.page % 2. == 1.;
         text(p, if en { "This train" } else { "이번열차" }, 330., 110., 130., hex(0x9bd32a), 560.);
-        text(p, &d.dest, 700., 255., 130., hex(0xe8324a), 1080.);
+        // The name alone (31347).
+        let dest = d.dest.strip_suffix("행").or_else(|| d.dest.strip_prefix("For ")).unwrap_or(&d.dest);
+        text(p, dest, 700., 255., 130., hex(0xe8324a), 1080.);
     }
     // Line 1, Sinseol-dong (0apTCWFVgrY). The 10 → 1 panel uses the
     // game's occupied-seat model, shared with the passengers and Line 9.
