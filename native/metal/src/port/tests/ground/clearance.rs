@@ -894,23 +894,30 @@ fn neither_earth_nor_other_tracks_block_the_road() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-// 다른 높이로 넘어가는 선로를 제 선로와 잇지 않는지 본다. 구로 +762 m에서는 고가 선로가
-// 광명셔틀 위를 비스듬히 지난다. 둘을 이으면 제 선로의 침목이 앞을 막은 것으로 나온다.
+// 다른 높이로 넘어가는 선로를 제 선로와 잇지 않는지 본다. 구로와 가산디지털단지 사이에서는 고가 선로가
+// 광명셔틀 위를 비스듬히 지난다. 둘을 이으면 제 선로의 침목이 앞을 막은 것으로 나온다. 어디서 건너는지는
+// 선형에 따라 달라지므로 찾아서 본다.
 #[test]
 fn a_road_overhead_is_not_taken_for_the_road() {
     let (c, _) = land("K1G", 1.);
     let mut ride = Ride::new(&c);
-    let at = c.stations.iter().find(|s| s.stop.name == "구로").unwrap().d + 762.;
-    let a = (at / SECTION).floor() * SECTION;
-    let track = Stretch::new(&track_section(&c, &ride.kit, a, a + SECTION).model, &c, a, a + SECTION);
-    let levels: Vec<_> = (0..30).map(|i| (i, ride.roads(&track, a + f64::from(i) * SLAB + 0.02))).collect();
-    let near = |r: &&[f64; 2]| r[0].abs() < 1.;
-    for (i, roads) in &levels {
-        println!("{:.0}: {:.2?}", a + f64::from(*i) * SLAB, roads.iter().filter(near).collect::<Vec<_>>());
+    let at = c.stations.iter().find(|s| s.stop.name == "구로").unwrap().d;
+    let mut crossed = vec![];
+    for i in (at / SECTION).floor() as i64..((at + 2000.) / SECTION).ceil() as i64 {
+        let a = i as f64 * SECTION;
+        let track = Stretch::new(&track_section(&c, &ride.kit, a, a + SECTION).model, &c, a, a + SECTION);
+        let over = (0..30).map(|i| a + f64::from(i) * SLAB + 0.02).find(|d| {
+            let roads = ride.roads(&track, *d);
+            roads.iter().any(|r| r[0].abs() < 1. && r[1].abs() > LEVEL)
+        });
+        let Some(d) = over else { continue };
+        println!("구로 {:+.0} m에서 다른 높이의 선로와 엇갈림", d - at);
+        ride.out = Found::default();
+        ride.hits(&track, &track, a, a + SECTION);
+        crossed.push((d - at, ride.out.hit));
     }
-    assert!(levels.iter().any(|(_, roads)| roads.iter().filter(near).any(|r| r[1].abs() > LEVEL)));
-    ride.hits(&track, &track, a, a + SECTION);
-    assert_eq!(ride.out.hit, 0.);
+    assert!(!crossed.is_empty(), "광명셔틀의 위나 밑을 지나는 선로가 없음");
+    assert!(crossed.iter().all(|c| c.1 == 0.), "{crossed:?}");
 }
 
 /// 비어 있어야 통과하는 계통. 선로를 한 지도로 옮긴 계통은 여기에 더한다.

@@ -6593,6 +6593,8 @@
 {"id": "map-k1d-guro9-stop", "route": "K1D", "dir": 1, "station": "구로", "offset": 0, "view": "front", "train": "K403", "time": "12:00", "tags": ["map"], "note": "구로 9번에서 떠나는 서동탄 열차"},
 {"id": "map-namyeong-bridge-d", "route": "K1", "dir": 1, "station": "남영", "offset": -300, "view": "front", "time": "12:00", "tags": ["map"], "note": "남영 북쪽의 철교, 하행"},
 {"id": "map-namyeong-bridge-u", "route": "K1", "dir": -1, "station": "남영", "offset": -20, "view": "front", "time": "12:00", "tags": ["map"], "note": "남영 북쪽의 철교, 상행"},
+{"id": "map-k1s-namyeong-u", "route": "K1S", "dir": -1, "station": "남영", "offset": 60, "view": "front", "time": "12:00", "tags": ["map"], "note": "K1S 상행이 남영을 떠날 때 1번 출구의 앞면이 선로로 솟는지"},
+{"id": "map-k1s-namyeong-front", "route": "K1S", "dir": -1, "station": "남영", "offset": 60, "view": "free", "world": [-560, 34, 2690, -590, 22, 2703], "fov": 60, "time": "12:00", "tags": ["map"], "note": "같은 자리의 1번 출구 앞면과 철교, 동쪽 위에서"},
 {"id": "map-namyeong-bridge-air", "route": "K1", "dir": 1, "station": "남영", "offset": -140, "view": "free", "world": [-559.6, 85, 2645.6, -604.6, 24, 2690.6], "fov": 50, "time": "12:00", "tags": ["map"], "note": "남영 북쪽의 철교 위 여섯 선로"},
 {"id": "map-k1s-fast-gasan", "route": "K1S", "dir": 1, "station": "가산디지털단지", "offset": -560, "view": "front", "time": "12:00", "tags": ["map"], "note": "급행 선로가 이어지는지 보는 자리"},
 {"id": "map-k1s-fast-myeonghak", "route": "K1S", "dir": 1, "station": "명학", "offset": 140, "view": "front", "time": "12:00", "tags": ["map"], "note": "급행 선로가 이어지는지 보는 자리"},
