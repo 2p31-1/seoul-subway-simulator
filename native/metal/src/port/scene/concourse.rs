@@ -32,6 +32,7 @@ use super::stations::metro_kit::extinguisher;
 use super::stations::nine_late;
 use super::stations::nine_sheet;
 use super::stations::rail_halls::{self, Ends, rail_hall};
+use super::stations::bowed_gate;
 use super::stations::turnstile::{self, Front};
 use super::stations::slat_tile::{slat_shaft, slats};
 use super::stations::plastic_seats::{STONE_RADIUS, stone_shaft};
@@ -1192,17 +1193,6 @@ impl NineGate {
 fn plain_shaft(id: &str) -> bool {
     matches!(id, "A01" | "A02" | "A03" | "A04" | "A11")
 }
-/// Cards on top of its gates and bands on their ends: blue at 43714 and 27342,
-/// yellow cards at 24863, 25111 and 33103, white ones at 27389, 24154.
-fn arex_gate(id: &str) -> Option<(u32, Option<u32>)> {
-    Some(match id {
-        "A01" | "A03" | "A09" => (0xe8d33a, None),
-        "A02" => (0xe9ecec, None),
-        "A04" => (0xe9ecec, Some(0xe9ecec)),
-        "A042" | "A05" | "A11" => (0x2f66b4, Some(0x2f5fae)),
-        _ => return None,
-    })
-}
 /// One housing. `open` tells which end shows the green arrow.
 fn nine_gate(b: &Batch, g: f64, x: f64, y: f64, kind: NineGate, open: impl Fn(f64) -> bool) {
     // Brushed steel, matched on screen to the mid grey of the photographs.
@@ -1315,7 +1305,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
     let (azure, capped, violet) = (code == "Kj", code == "Kn", code == "Ko");
     let red = matches!(code, "K5" | "K8") && !plain;
     let (nine, suin) = (code == "K9", code == "Kd");
-    let arex = if code == "Ke" { arex_gate(&c.nearest(hall.track_d(hall.gate)).stop.code) } else { None };
+    let arex = if code == "Ke" { bowed_gate::notes(&c.nearest(hall.track_d(hall.gate)).stop.code) } else { None };
     const SHELL: u32 = 0xd98a35;
     // Korail has blue ends and caps with a tall blue rail over the entry
     // (photographs 18870, 31402, 25605, 31435, 23899, 18893, 45176,
@@ -1350,6 +1340,10 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
         };
         if flap {
             flap_gate(b, g, x, y, line, open);
+            continue;
+        }
+        if let Some(notes) = arex {
+            bowed_gate::bowed_gate(b, g, x, y, notes, [i > 0, !end], open);
             continue;
         }
         let rail = rail || wide && i + 2 >= posts.len();
@@ -1451,21 +1445,6 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
                 b.box_(Mat::PAINT, g + s * 0.6, x, y + 0.68, 0.285, 0.34, 0.07, 0xa8322c);
                 b.rod(Mat::RUBBER, b.coord(g + s * 0.52, x - 0.1, y + 1.02), b.coord(g + s * 0.3, x - 0.1, y + 1.3), 0.024, 0x2a2d2f, 0.);
             }
-            if let Some((card, band)) = arex {
-                // A long steel body, a card held up over the entry and a band below the arrow.
-                b.box_(Mat::PAINT, g + s * 0.5, x, y + 1.15, 0.22, 0.14, 0.012, card);
-                b.box_(Mat::STEEL, g + s * 0.5, x, y + 1.05, 0.03, 0.1, 0.012, 0x8d9294);
-                if let Some(band) = band {
-                    b.box_(Mat::PAINT, g + s * 0.6, x, y + 0.4, 0.15, 0.5, 0.05, band);
-                }
-                for o in [-1., 1.] {
-                    for v in [0.45, 0.72] {
-                        for u in [0.1, 0.28] {
-                            b.box_(Mat::RUBBER, g + s * u, x + o * 0.137, y + v, 0.006, 0.035, 0.1, 0x24282b);
-                        }
-                    }
-                }
-            }
             if red {
                 for o in [-1., 1.] {
                     b.box_(Mat::PAINT, g + s * 0.42, x + o * 0.139, y + 0.72, 0.008, 0.2, 0.26, 0x8f2f2c);
@@ -1485,9 +1464,6 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             b.box_(Mat::STEEL, g, x, y + 0.72, 0.25, 0.42, 0.68, STEEL);
             let (key, color) = lid.map_or((Mat::STEEL, 0xd4d7d6), |lid| (Mat::PAINT, lid));
             b.box_(key, g, x, y + 1., 0.29, 0.055, 1.27, color);
-            if arex.is_some() {
-                b.box_(Mat::STEEL, g, x, y + 0.5, 0.27, 0.94, 0.66, STEEL);
-            }
             // Lines 3 and 4: one closed housing down to the floor (26324, 32817, 23365).
             if matches!(code, "K3" | "K4") {
                 b.box_(Mat::STEEL, g, x, y + 0.49, 0.272, 0.96, 1.18, STEEL);

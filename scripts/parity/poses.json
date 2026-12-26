@@ -4980,6 +4980,10 @@
 {"id": "hallfloor-sogang", "route": "Kc", "dir": 1, "station": "서강대", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 검은 석판: 사진 26762, 28011"},
 {"id": "hallfloor-jonggak", "route": "K1", "dir": 1, "station": "종각", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 30113"},
 {"id": "hallfloor-jegi", "route": "K1", "dir": 1, "station": "제기동", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 흐린 돌"},
+{"id": "bowgate-hongdae", "route": "Ke", "dir": 1, "station": "홍대입구", "view": "free", "spot": [15, 1.5, 7.9], "yaw": 160, "pitch": -4, "fov": 60, "tags": ["hallwall"], "note": "공항철도 개찰구: 사진 24863"},
+{"id": "bowgate-gongdeok", "route": "Ke", "dir": 1, "station": "공덕", "view": "free", "spot": [15, 1.5, 7.9], "yaw": 160, "pitch": -4, "fov": 60, "tags": ["hallwall"], "note": "공항철도 개찰구: 사진 24154"},
+{"id": "bowgate-dmc", "route": "Ke", "dir": 1, "station": "디지털미디어시티", "view": "free", "spot": [15, 1.5, 7.9], "yaw": 160, "pitch": -4, "fov": 60, "tags": ["hallwall"], "note": "공항철도 개찰구: 사진 27389"},
+{"id": "bowgate-magongnaru", "route": "Ke", "dir": 1, "station": "마곡나루", "view": "free", "spot": [15, 1.5, 7.9], "yaw": 160, "pitch": -4, "fov": 60, "tags": ["hallwall"], "note": "공항철도 개찰구: 사진 43714"},
 {"id": "hallfloor-gunja", "route": "K7", "dir": 1, "station": "군자", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤"}
 ]
 }
