@@ -68,6 +68,7 @@ pub fn exit_two(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         d,
         q: wall,
         s: side,
+        turned: false,
         rail: foot.y,
         half: Cell::new(0.),
         front: Cell::new(0.),
