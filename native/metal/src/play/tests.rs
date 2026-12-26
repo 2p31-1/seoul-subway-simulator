@@ -1432,10 +1432,12 @@ fn subtitles_move_up_without_covering_anything() {
         (852., 393., true),
         (820., 1180., true),
     ];
-    for (width, height, touch) in sizes {
+    let sizes = sizes.into_iter().flat_map(|(w, h, touch)| if touch { vec![80., 140., 220.] } else { vec![140.] }.into_iter().map(move |lever| (w, h, touch, lever)));
+    for (width, height, touch, lever) in sizes {
         let mut p = Player::new(width, height);
         p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
         p.session.ui.prefs.radio = false;
+        p.session.ui.prefs.lever_size = lever;
         p.frame();
         p.click("직접 운전");
         p.run(6.);
@@ -1454,7 +1456,7 @@ fn subtitles_move_up_without_covering_anything() {
                     e.rect != own && x < own[0] + own[2] && own[0] < x + w && y < own[1] + own[3] && own[1] < y + h
                 };
                 let covered: Vec<String> = all.iter().filter(covers).map(|e| e.label.clone()).collect();
-                let name = format!("{width}x{height} {lift} {caption}");
+                let name = format!("{width}x{height} {lift} {lever} {caption}");
                 assert!(own[1] >= 0. && own[1] <= last, "{name}: {own:?}");
                 if touch || height == 400. {
                     assert!(covered.is_empty(), "{name}: {covered:?}");

@@ -271,6 +271,8 @@ pub struct Interface {
     toast: Option<(String, f64)>,
     /// Until when an example shows the height of subtitles.
     sample: f64,
+    /// The same for the lever while its size changes.
+    lever_sample: f64,
     /// The list for the control room is open in a large window, with the
     /// reports or without.
     talk: Option<bool>,
@@ -389,6 +391,7 @@ impl Interface {
             rest: None,
             toast: None,
             sample: 0.,
+            lever_sample: 0.,
             talk: None,
             clicks: (f64::NEG_INFINITY, 0, 0.),
             shift: false,
@@ -839,6 +842,7 @@ impl Interface {
         if let Some(small) = &mut self.small {
             match view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_none()) {
                 Some(v) => {
+                    small.hud.fit(self.prefs.lever());
                     small.hud.update(v.journey, v.trip, v.scene, now);
                     self.requests.extend(std::mem::take(&mut small.hud.commands).into_iter().map(Request::Touch));
                     small.trip = Some(v.trip.clone());
@@ -884,7 +888,7 @@ impl Interface {
         if self.space.touch {
             ui.tree.grid = 1.;
         }
-        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets, message: 0., mute_radio: true, sample: false, talk: None };
+        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets, message: 0., mute_radio: true, sample: false, talk: None, lever: None };
         let mut tree = desk::build(ui, self.window, &show).0.tree;
         tree.place(width, height);
         self.painter.prepare(&tree, f64::from(scale), [self.surface.width as i32, self.surface.height as i32]);
@@ -929,6 +933,13 @@ impl Interface {
         Some((&mut s.hud, s.trip.as_ref()?))
     }
 
+    /// Where the lever for a finger is, or would be in a trip.
+    fn lever(&self) -> Option<touch::Lever> {
+        let Window { width, height, scale } = self.window;
+        let screen = touch::Screen { lever: self.prefs.lever(), ..touch::Screen::new(width, height, scale, self.space.insets) };
+        self.space.touch.then(|| touch::Lever::new(&screen, self.prefs.lefty))
+    }
+
     /// Returns whether the map needs another picture.
     fn measure_map(&mut self) -> bool {
         let Some((area, controls)) = start::map_place(&self.tree) else { return false };
@@ -968,6 +979,7 @@ impl Interface {
             tree.nodes.last().map_or(0., |n| n.area()[1] + n.area()[3])
         });
 
+        let lever = self.lever();
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
         if self.space.touch {
             ui.tree.grid = 1.;
@@ -976,7 +988,7 @@ impl Interface {
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample, talk: self.talk };
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample, talk: self.talk, lever: lever.map(|l| l.area) };
                 let (next, list, said) = desk::build(ui, self.window, &show);
                 (ui, center, spoken) = (next, list.filter(|_| show.scroll.is_none()), said);
             }
@@ -1049,7 +1061,11 @@ impl Interface {
                         fall: self.prefs.falls().then(|| (self.prefs.bar(Bar::Fall), (self.falling)(&self.prefs.weather, self.prefs.fall))),
                         radio: self.prefs.loud(),
                         lift: self.prefs.caption_lift,
-                        touch: self.space.touch,
+                        lever: lever.map(|l| {
+                            let size = self.prefs.lever_size;
+                            let words = if l.cut { format!("{size}% · 화면에 맞춤") } else { format!("{size}%") };
+                            ([self.prefs.bar(Bar::Lever), self.prefs.bar(Bar::LeverPlace)], words)
+                        }),
                     };
                     Sheet::Settings(&settings)
                 }
@@ -1118,6 +1134,9 @@ impl Interface {
         }
         if let Some(bar) = bar {
             ui.add(bar, |_| ());
+        }
+        if let Some(l) = lever.filter(|_| self.now < self.lever_sample && self.open.is_some()) {
+            sheet::lever(&mut ui, &l);
         }
         let mut tree = ui.tree;
         self.hands.tint(&mut tree);
@@ -1754,8 +1773,10 @@ impl Interface {
     fn slide_to(&mut self, bar: Bar, percent: f32) {
         if self.prefs.slide(bar, percent) {
             self.requests.push(Request::Prefs);
-            if bar == Bar::Captions {
-                self.sample = self.now + 2500.;
+            match bar {
+                Bar::Captions => self.sample = self.now + 2500.,
+                Bar::Lever | Bar::LeverPlace => self.lever_sample = self.now + 2500.,
+                _ => (),
             }
         }
     }
@@ -2336,6 +2357,12 @@ impl Interface {
             Act::Done if matches!(self.open, Some(Open::Names(_))) => {
                 self.requests.push(Request::Names(Ask::Close));
                 self.settings();
+            }
+            Act::PlainLever => {
+                if self.prefs.plain_lever() {
+                    self.requests.push(Request::Prefs);
+                }
+                self.lever_sample = self.now + 2500.;
             }
             Act::CloseSheet | Act::Done => self.shut(),
             Act::Names => self.show_names(),
