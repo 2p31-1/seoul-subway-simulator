@@ -79,6 +79,9 @@ impl Land for Raised<'_> {
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.land.paving(x, z)
     }
+    fn hollow(&self, x: f64, z: f64) -> bool {
+        self.land.hollow(x, z)
+    }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.land.pavement_edges(area)
     }

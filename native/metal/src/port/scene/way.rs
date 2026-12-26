@@ -1386,14 +1386,25 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
         );
     }
 }
-/// The floor of a cutting between the slabs of two roads that part. The terrain is open from
-/// one retaining wall to the other, so nothing else closes it.
-fn cutting_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
+/// The floor between the slabs of two roads that part. In a cutting the terrain is open from
+/// one retaining wall to the other, so nothing else closes it. On a bank the grass would show
+/// in a ditch between the roads; there it ends at the platforms and where the levels differ.
+fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
     // The slabs reach this far in from their roads, and the floor a little under them.
     const SLAB: f64 = 2.52;
     let c = &*b.course;
     let apart = |d: f64| right(d) - left(d) - 2. * SLAB;
-    if [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8) || js::max(apart(a), apart(z)) < 0.02 {
+    let cut = [a, z].iter().all(|d| c.surface_level(*d) - c.frame(*d).y >= 0.8);
+    let (mut a, mut z) = (a, z);
+    if !cut {
+        let st = c.nearest((a + z) / 2.);
+        let [from, to] = [-1., 1.].map(|side| platform_end(c, st, side));
+        if a < from { z = js::min(z, from) } else { a = js::max(a, to) }
+        if z - a < 0.1 || js::max(js::abs(c.beside(a)), js::abs(c.beside(z))) > 0.3 {
+            return;
+        }
+    }
+    if js::max(apart(a), apart(z)) < 0.02 {
         return;
     }
     let centre = |d: f64| (left(d) + right(d)) / 2.;
@@ -1741,8 +1752,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             b.raised(grounded, slab);
         } else {
             slab();
-            if !own_decks {
-                cutting_floor(b, a, z, &left, &right);
+            if !own_decks && !deck && !river_span && !jungang {
+                gap_floor(b, a, z, &left, &right);
             }
         }
     }

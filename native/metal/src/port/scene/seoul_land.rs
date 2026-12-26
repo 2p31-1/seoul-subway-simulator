@@ -1651,6 +1651,9 @@ impl Land for SeoulLand {
     fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
         self.dug.contains(&[e.x.to_bits(), e.z.to_bits()])
     }
+    fn hollow(&self, x: f64, z: f64) -> bool {
+        self.open(x, z)
+    }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.edges(area)
     }
