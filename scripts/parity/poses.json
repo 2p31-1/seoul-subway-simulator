@@ -8330,6 +8330,11 @@
 {"id":"sa-kg-d13-extinguisher","route":"Kg","dir":1,"station":"미금","view":"free","spot":[-10,-5,2.75],"yaw":-40,"pitch":-14,"fov":70,"time":"12:00","headlight":false,"tags":["free","station","platform"],"note":"셈한 값, 그려 보지 않음. 5 m 뒤 벽의 분리함과 소화기"},
 {"id":"sa-kg-d07-column","route":"Kg","dir":1,"station":"강남","view":"free","spot":[-10,-3,2.75],"yaw":0,"pitch":0,"fov":70,"time":"12:00","headlight":false,"tags":["free","station","platform"],"note":"셈한 값, 그려 보지 않음. 흰 둥근 기둥"},
 {"id":"sa-kg-d08-column","route":"Kg","dir":1,"station":"양재","view":"free","spot":[-10,-3,2.75],"yaw":0,"pitch":0,"fov":70,"time":"12:00","headlight":false,"tags":["free","station","platform"],"note":"셈한 값, 그려 보지 않음. 흰 둥근 기둥"},
-{"id":"sa-kg-d18-ceiling","route":"Kg","dir":1,"station":"광교중앙","view":"free","spot":[-10,-3,2.75],"yaw":0,"pitch":22,"fov":70,"time":"12:00","headlight":false,"tags":["free","station","platform"],"note":"셈한 값, 그려 보지 않음. 문 쪽 천장의 등"}
+{"id":"sa-kg-d18-ceiling","route":"Kg","dir":1,"station":"광교중앙","view":"free","spot":[-10,-3,2.75],"yaw":0,"pitch":22,"fov":70,"time":"12:00","headlight":false,"tags":["free","station","platform"],"note":"셈한 값, 그려 보지 않음. 문 쪽 천장의 등"},
+{"id": "guil-house-road", "route": "K1", "station": "구일", "view": "free", "world": [-9410, 16, 7737, -9460, 20, 7737], "fov": 70, "time": "12:00", "tags": ["station", "exterior"], "note": "구일 역사의 도로 쪽: 사진 19472"},
+{"id": "guil-house-river", "route": "K1", "station": "구일", "view": "free", "world": [-9540, 13, 7748, -9478, 20, 7738], "fov": 70, "time": "12:00", "tags": ["station", "exterior"], "note": "구일 역사의 강 쪽 기둥: 사진 25641"},
+{"id": "guil-house-porch", "route": "K1", "station": "구일", "view": "free", "world": [-9466, 15.5, 7797, -9468, 20, 7760], "fov": 66, "time": "12:00", "tags": ["station", "exterior"], "note": "구일 1번 출구의 현관: 사진 27346, 27056"},
+{"id": "guil-house-top", "route": "K1", "station": "구일", "view": "free", "world": [-9420, 60, 7800, -9480, 20, 7720], "fov": 60, "time": "12:00", "tags": ["station", "exterior"], "note": "구일 역사와 승강장의 자리"},
+{"id": "guil-house-sign", "route": "K1", "station": "구일", "view": "free", "world": [-9438, 22, 7729, -9460, 28, 7735], "fov": 50, "time": "12:00", "tags": ["station", "exterior"], "note": "옥상 간판: 사진 19472"}
 ]
 }

@@ -28,10 +28,10 @@ fn stop_limit(b: &Batch, d: f64, x: f64) {
     b.box_(Mat::PAINT, d - 0.067, x, 2., 0.246, 0.05, 0.002, 0x101218);
 }
 
-fn plate(p: &Pen, w: f64, h: f64, cars: f64) {
-    p.set_fill_style(hex(0xfffef5));
+fn plate(p: &Pen, w: f64, h: f64, cars: f64, lit: bool) {
+    p.set_fill_style(hex(if lit { 0xff4a26 } else { 0xfffef5 }));
     p.fill_rect(0., 0., w, h);
-    p.set_fill_style(hex(0xc1161c));
+    p.set_fill_style(hex(if lit { 0xfff1e4 } else { 0xc1161c }));
     p.set_text_align(Align::Center);
     p.set_text_baseline(Baseline::Middle);
     p.set_font(Font::new(LATIN, 800, 91.));
@@ -39,13 +39,18 @@ fn plate(p: &Pen, w: f64, h: f64, cars: f64) {
 }
 // KORAIL centre-of-track car count plate, between the existing two
 // illuminated stopping lines (table 8-14, 선로 중앙 설치용).
-fn car_count(b: &Batch, d: f64) {
+// A `lit` plate glows red over its whole face. Its figures cannot be read in the videos.
+fn car_count(b: &Batch, d: f64, lit: bool) {
     let n = b.course.line.train.count;
-    let name = format!("terminal-cars-{}", js::string(n));
+    let name = format!("terminal-cars-{}{}", if lit { "lit-" } else { "" }, js::string(n));
     let key = mat(&name);
     if !b.kit.has(key) {
-        let texture = canvas_map(512., 96., |p, w, h| plate(p, w, h, n));
-        super::painted::painted(&b.kit, &name, texture, 0.83);
+        let texture = canvas_map(512., 96., |p, w, h| plate(p, w, h, n, lit));
+        if lit {
+            b.kit.sign(&name, &std::sync::Arc::new(texture), 1.1);
+        } else {
+            super::painted::painted(&b.kit, &name, texture, 0.83);
+        }
     }
     b.own_sign(key);
     for x in [-0.37, 0.37] {
@@ -57,8 +62,13 @@ fn car_count(b: &Batch, d: f64) {
 
 /// Intermediate stations whose plate shows in cab videos: Daegok (8403), Imae
 /// (60788) and Gonjiam (60845, 1.01 m wide by the rails). The others are unknown.
-fn plate_between_rails(line: &str, code: &str) -> bool {
-    matches!((line, code), ("K3", "314") | ("Kh", "K411" | "K415"))
+/// Tells whether it is lit: red at Daegok and Imae, plain white in the sun at Gonjiam.
+fn plate_between_rails(line: &str, code: &str) -> Option<bool> {
+    match (line, code) {
+        ("K3", "314") | ("Kh", "K411") => Some(true),
+        ("Kh", "K415") => Some(false),
+        _ => None,
+    }
 }
 
 // Seoul Line 7 signalling design (CODIL CIGCSP510255 §5.1). The platform
@@ -83,10 +93,11 @@ fn platform_loop(b: &Batch, d: f64) {
 pub fn terminal_markers(b: &Batch, a: f64, z: f64) {
     let c = &b.course;
     let owns = |d: f64| a <= d && d < z;
-    for st in c.stations.iter().filter(|st| plate_between_rails(&c.line.code, &st.stop.code)) {
+    for st in &c.stations {
+        let Some(lit) = plate_between_rails(&c.line.code, &st.stop.code) else { continue };
         let tip = c.shift(st.d, c.half_train);
         if owns(tip) {
-            car_count(b, tip);
+            car_count(b, tip, lit);
         }
     }
     let Some(system) = terminal_system(c) else { return };
@@ -97,7 +108,7 @@ pub fn terminal_markers(b: &Batch, a: f64, z: f64) {
     }
     if system == Signal::Ats {
         if owns(front) {
-            car_count(b, front);
+            car_count(b, front, false);
         }
         let d = limit - 20.;
         if owns(d) {

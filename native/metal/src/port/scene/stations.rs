@@ -60,6 +60,8 @@ pub mod line34_squares;
 pub mod line2_adverts;
 pub mod line2_benches;
 pub mod line2_town;
+pub mod guil_house;
+pub mod roof_sign;
 pub mod line78_town;
 pub mod line34_props;
 pub mod loop_rail;
