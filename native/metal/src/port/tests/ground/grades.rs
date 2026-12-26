@@ -36,7 +36,13 @@ fn roads_near_the_line_join_without_steps_and_stay_on_the_land() {
                 most = most.max(slope);
                 steep += usize::from(slope > 0.19 + 1e-6);
                 // 옹벽 사이로 내려가는 지하차도는 underpasses.rs가 본다.
-                buried += usize::from(!land.grade.trenches.contains_key(&id) && (g.a + g.b) / 2. < land.ground((r.x + r.u) / 2., (r.z + r.v) / 2.));
+                let below = land.ground((r.x + r.u) / 2., (r.z + r.v) / 2.) - (g.a + g.b) / 2.;
+                let sunk = !land.grade.trenches.contains_key(&id) && below > 0.;
+                buried += usize::from(sunk);
+                if sunk || slope > 0.19 + 1e-6 {
+                    let name = r.name.as_deref().unwrap_or("-");
+                    println!("  {name} ({:.0}, {:.0})-({:.0}, {:.0}) 폭 {} 다리 {} 기울기 {:.1}% 땅보다 {below:.2} m 낮음", r.x, r.z, r.u, r.v, r.width, r.bridge, slope * 100.);
+                }
                 for (x, z, y) in [(r.x, r.z, g.a), (r.u, r.v, g.b)] {
                     let level = nodes.entry([x.to_bits(), z.to_bits()]).or_insert([y, y]);
                     *level = [level[0].min(y), level[1].max(y)];

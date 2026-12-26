@@ -85,26 +85,15 @@ pub fn gtx(code: &str) -> Option<Fit> {
                 ..SOUTH
             }
         }
-        // Dongtan: broad grey columns before the wall, with upright stripes in green,
-        // pink or blue by section, and grey stone behind them.
+        // Dongtan: no wall behind the platform but gates, broad columns and the lower floor
+        // beside the high speed trains. dongtan.rs draws them.
         "X111" => Fit {
-            median: MEDIAN,
+            lower: true,
             floor: 0xb7b5b0,
             wall: 0xbdb5ac,
             ceiling: 0xc6c5c2,
             row: true,
-            lights: &[(1.45, Lamp::Spot, 4.8), (2.1, Lamp::Cross, 4.8), (3.3, Lamp::Cross, 4.8), (4.5, Lamp::Cross, 4.8)],
-            columns: Some(Columns {
-                r: 0.92,
-                pitch: 9.6,
-                u: 4.35,
-                color: 0x9d948c,
-                base: 0x8d8b87,
-                style: Shaft::Rings,
-                bare: true,
-                slats: Some((1.95, 0.95, &[0x9dc05a, 0xc78fb0, 0x8fa9c4])),
-                ..COLUMNS
-            }),
+            lights: &[(1.45, Lamp::Spot, 4.8), (2.1, Lamp::Cross, 4.8), (3.3, Lamp::Cross, 4.8)],
             ..SOUTH
         },
         _ => return None,

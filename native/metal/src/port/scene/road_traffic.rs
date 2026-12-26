@@ -74,6 +74,8 @@ pub struct TrafficLane {
     pub spacing: f64,
     pub phase: f64,
     pub bus: bool,
+    /// 이보다 높은 차는 들어오지 못한다(m).
+    pub height: f64,
     /// Counted from the kerb.
     pub lane: f64,
     pub crossing: Option<Crossing>,
@@ -129,6 +131,7 @@ pub fn lanes(span: &RoadSpan) -> Vec<TrafficLane> {
                 phase: ((salt * 17. + 31. * i + 73. * sign) % 127.) / 127. * spacing,
                 lane: i,
                 bus: i == 0. && !freeway && width >= 7.,
+                height: f64::INFINITY,
                 crossing: None,
                 stop: None,
                 rail: None,
@@ -235,7 +238,9 @@ fn body(kind: RoadVehicle) -> &'static Body {
     match kind {
         RoadVehicle::Sedan => &SALOON,
         RoadVehicle::Suv => &Body { lamp: [0.65, 0.62, -2.39, 0.46, 0.095], ..SALOON },
-        RoadVehicle::Taxi => &Body { paint: &[0xf17522], ..SALOON },
+        // 2021년부터 법인도 흰색, 은색, 꽃담황토색에서 고른다. 요즘 사진에는 흰색이 가장 많다.
+        // https://news.seoul.go.kr/traffic/archives/504753
+        RoadVehicle::Taxi => &Body { paint: &[0xeceeea, 0xeceeea, 0xc7cbcd, 0xf17522], ..SALOON },
         RoadVehicle::Blue | RoadVehicle::Green => &Body { width: 1.42, paint: &PALETTE, lamp: [1.08, 0.89, -5.466, 0.13, 0.49] },
         RoadVehicle::Kia => &Body { width: 1.06, paint: &PALETTE, lamp: [0.705, 0.727, -2.465, 0.31, 0.055] },
         RoadVehicle::Truck => &Body { width: 1.01, paint: &TRUCKS, lamp: [0.63, 0.603, -2.593, 0.26, 0.105] },

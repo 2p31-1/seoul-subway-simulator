@@ -3,7 +3,7 @@ use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
-use crate::scene::catenary::{aerial, support, supports};
+use crate::scene::catenary::{aerial, support, supports, supports_on};
 use crate::scene::geometry::*;
 use crate::scene::rail_ground::{PierSite, rail_abutment, rail_crosshead, rail_foot, rail_pier_site};
 use crate::scene::turnout::rail_centre;
@@ -304,7 +304,7 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
             }
         }
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let mut rails = vec![0., gap_at(c, d)];
         rails.extend(susaek_rails(c, d));
         support(b, d, &rails, js::min_of(rails.iter().copied()) - 2.54, js::max_of(rails.iter().copied()) + 2.54);

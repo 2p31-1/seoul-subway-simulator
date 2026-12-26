@@ -172,8 +172,8 @@ impl Rivers {
         (Self { sections, water: water.clone(), taken: None }, model)
     }
     /// Whether the plane of each section shows at a distance.
-    pub fn visible(&self, d: f64) -> impl Iterator<Item = bool> + '_ {
-        self.sections.iter().map(move |s| s.level != HAN_LEVEL && s.a < d + 2160. && s.b > d - 2160.)
+    pub fn visible<'a>(&'a self, c: &'a Course, d: f64) -> impl Iterator<Item = bool> + 'a {
+        self.sections.iter().map(move |s| s.level != HAN_LEVEL && c.within([s.a, s.b], d, 2160.))
     }
     /// `phase` and `tint` of the shader.
     pub fn light(&self, kit: &Surfaces, time: f64, mode: LightMode, weather: Weather) {

@@ -9,7 +9,8 @@ use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::track_boards::hang_track_boards;
-use crate::scene::catenary::{support, supports};
+use crate::scene::catenary::{support, supports_on};
+use crate::scene::gates::Gates;
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Bench, station_doors};
 use crate::scene::platform_finish::OPEN_PAVING;
@@ -151,7 +152,7 @@ fn lay_track(b: &Batch, a: f64, z: f64, rails: Rails) {
     let mut edges = [x(-4.), x(25.)];
     edges.sort_by(f64::total_cmp);
     b.sweep(Mat::STONE, lo, hi, &[P3(edges[0], -0.53, 0.61), P3(edges[1], -0.53, 0.61)], 0xafa99c, 1.7, 3.2);
-    supports(lo, hi, |d, _| {
+    supports_on(&b.course, lo, hi, |d, _| {
         let u = (d - zero) * dir;
         if u > OFFSET + CLEARANCE {
             return;
@@ -464,7 +465,11 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         // Silver gates and blue trim, youtube.com/watch?v=204wq0NDGyU.
         // Track 3 is a stabling road. Its gates stay closed.
         positions.sort_by(f64::total_cmp);
-        station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY as f64, a, z, active.then_some(leaves), None);
+        let row = (!active).then(|| Gates::new(b));
+        station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY as f64, a, z, Some(row.as_ref().map_or(leaves, Gates::both)), None);
+        if let Some(row) = row {
+            row.keep(b, &positions, edge, f);
+        }
         let strip = edge + s * 0.73;
         b.sweep(open_concrete::tactile(b, Mat::BUMPS, true), a, z, &[P(strip - 0.147, f + 0.015), P(strip + 0.147, f + 0.015)], 0xffffff, 0.295, 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(edge + s * 0.35 - 0.021, f + 0.009), P(edge + s * 0.35 + 0.021, f + 0.009)], 0xf4d97c, 1., 3.2);

@@ -10,7 +10,7 @@
 //! KNOWN에 적힌 만큼까지만 모든 계통에서 봐준다.
 //! seam, span, bearing은 structures.rs에 있다.
 use super::structures::Structures;
-use super::{land, lines, Runs, FILES};
+use super::{land, lines, Runs, FILES, db};
 use seoul_port::course::{Course, Platform};
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{mat, Mat, Surfaces};
@@ -68,7 +68,7 @@ pub struct Stretch {
     slabs: HashMap<i64, Vec<u32>>,
 }
 impl Stretch {
-    fn new(model: &Model, c: &Course, from: f64, to: f64) -> Self {
+    pub fn new(model: &Model, c: &Course, from: f64, to: f64) -> Self {
         Self::beside(model, &[], c, from, to)
     }
     /// The same with the blades of the points of the sections before and after it: the section
@@ -570,9 +570,14 @@ impl<'a> Ride<'a> {
             // 0.2 m. Those under a flyover cross it at up to 36 degrees.
             let earlier = built.rails(z - 0.22);
             before = built.rails(z - 0.02);
+            // One that begins within those 0.2 m has no place there: the nearest is the rail it leaves.
+            let ends = before.clone();
+            let nearest = |list: &[[f64; 2]], r: &[f64; 2]| {
+                let same = list.iter().filter(|e| (e[1] - r[1]).abs() < 0.02 && (e[0] - r[0]).abs() < 0.2);
+                same.min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())).copied()
+            };
             for r in &mut before {
-                let same = earlier.iter().filter(|e| (e[1] - r[1]).abs() < 0.02 && (e[0] - r[0]).abs() < 0.2);
-                if let Some(e) = same.min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())) {
+                if let Some(e) = nearest(&earlier, r).filter(|e| nearest(&ends, e) == Some(*r)) {
                     r[0] += (r[0] - e[0]) * 0.2;
                 }
             }
@@ -827,7 +832,7 @@ fn neither_earth_nor_other_tracks_block_the_road() {
     // 자료의 자리는 FILES를 처음 열 때 정해진다.
     let chosen = lines(&["K4"]);
     let (_, hills, power) = Grounds::load_files().unwrap();
-    let (blocks, net) = (Blocks::load().unwrap(), Arc::new(seoul_network(&FILES.db)));
+    let (blocks, net) = (Blocks::load().unwrap(), Arc::new(seoul_network(&db())));
     for (key, dir) in chosen.into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]) {
         let (c, ground) = land(&key, dir);
         let mut ride = Ride::new(&c);

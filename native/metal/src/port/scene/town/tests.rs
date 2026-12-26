@@ -94,8 +94,8 @@ fn files_are_whole() {
                 for h in &tile.homes {
                     assert_eq!(((h.row.x / 176.).floor() as i32, (h.row.z / 176.).floor() as i32), k);
                     // The towers of 49 storeys at Gwangmyeong are 145 m on the map.
-                    // The narrowest are five sheds of 2.45 to 2.55 m.
-                    assert!(h.row.floors >= 1. && h.row.h < 146. && h.row.w.min(h.row.l) >= 2.4, "{h:?}");
+                    // An outline of 3.2 m may shrink to 74 % beside a road.
+                    assert!(h.row.floors >= 1. && h.row.h < 146. && h.row.w.min(h.row.l) >= 2.3, "{h:?}");
                 }
             }
         }

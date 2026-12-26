@@ -83,6 +83,8 @@ pub struct Dispatch {
     circle: f64,
     indices: Vec<f64>,
     stamp: Option<f64>,
+    /// Which journey the calls are of.
+    plan: usize,
 }
 impl Dispatch {
     /// `network` is the line of the same code in the network, whose stations
@@ -106,14 +108,7 @@ impl Dispatch {
                 _ => i as f64,
             })
             .collect();
-        let name = |at: &usize| sim.platform(*at).stop.name.clone();
-        let calls = sim.service().map_or(vec![], |service| {
-            let call = |at: &usize| {
-                let row = &service.times[&sim.platform(*at).i];
-                DisplayCall { name: name(at), arrival: row.arr, departure: row.dep }
-            };
-            sim.calls.iter().map(call).collect()
-        });
+        let (calls, itinerary) = Self::calls(sim);
         Self {
             circle: if round { stations.len() as f64 } else { 0. },
             data: CabDisplay {
@@ -126,7 +121,7 @@ impl Dispatch {
                 now: 0.,
                 ato: false,
                 call_index: None,
-                itinerary: sim.calls.iter().map(name).collect(),
+                itinerary,
                 marker_dir: plan.dir,
                 stopped: false,
                 delay_seconds: None,
@@ -136,7 +131,19 @@ impl Dispatch {
             runs: [sim.service().and_then(|s| s.runs.clone()), None],
             indices,
             stamp: None,
+            plan: std::ptr::from_ref(plan) as usize,
         }
+    }
+    fn calls(sim: &DriveState) -> (Vec<DisplayCall>, Vec<String>) {
+        let name = |at: &usize| sim.platform(*at).stop.name.clone();
+        let calls = sim.service().map_or(vec![], |service| {
+            let call = |at: &usize| {
+                let row = &service.times[&sim.platform(*at).i];
+                DisplayCall { name: name(at), arrival: row.arr, departure: row.dep }
+            };
+            sim.calls.iter().map(call).collect()
+        });
+        (calls, sim.calls.iter().map(name).collect())
     }
     /// Free driving can cross 03:00 or jump to another day via the
     /// environment clock while paused, so it needs the timetables of both
@@ -149,6 +156,15 @@ impl Dispatch {
         sim.service().is_none_or(|s| s.runs.is_none())
     }
     pub fn update(&mut self, sim: &DriveState) -> &CabDisplay {
+        // Around Line 2 the train goes on with another run and number.
+        let plan = std::ptr::from_ref(sim.plan) as usize;
+        if std::mem::replace(&mut self.plan, plan) != plan {
+            (self.data.calls, self.data.itinerary) = Self::calls(sim);
+            if let Some(train) = &sim.plan.train {
+                self.data.number.clone_from(&train.number);
+            }
+            self.stamp = None;
+        }
         let d = &mut self.data;
         let a = sim.course.before(sim.position);
         let b = &sim.course.stations[a.index + 1];

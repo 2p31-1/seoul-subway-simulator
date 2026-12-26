@@ -150,7 +150,7 @@ fn banded_mast(c: &crate::course::Course, d: f64, axis: f64, post: f64) -> bool 
     let Some(st) = c.stations.iter().find(|s| s.stop.code == "K418") else { return false };
     let off = d - (st.d - c.dir * BUBAL);
     // Half a span to either side: one mast of the row.
-    (-15. ..15.).contains(&off)
+    js::abs(off) <= crate::scene::catenary::span(c) / 2.
 }
 /// The banded plate on the one mast where it was seen from the train. It looks
 /// at the trains towards Yeoju, and hangs on the side of their road.
@@ -220,7 +220,7 @@ mod tests {
     use super::*;
     use crate::course::Course;
     use crate::material::Surfaces;
-    use crate::scene::catenary::{ORIGIN, SPAN};
+    use crate::scene::catenary::{ORIGIN, span};
     use crate::scene::props::mast_kr;
     use crate::scene::rail_signals::places::{mast, rails, sites};
     use crate::scene::way::gap_at;
@@ -283,11 +283,11 @@ mod tests {
                         }
                     }
                 }
-                d += SPAN;
+                d += span(&c);
             }
             let [(d, axis, post)] = found[..] else { panic!("{dir} {found:?}") };
             println!("{dir} {:.1} m from Bubal, mast {post:.2}, road {axis:.2}", (d - st.d) * dir);
-            assert!(((st.d - d) * dir - BUBAL).abs() <= SPAN / 2.);
+            assert!(((st.d - d) * dir - BUBAL).abs() <= span(&c) / 2.);
             let b = Batch::new(&c, &Surfaces::open(), "");
             banded_plate(&b, d, axis, post);
             assert!(!b.finish().draws.is_empty());

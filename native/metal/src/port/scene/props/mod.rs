@@ -20,6 +20,7 @@ pub mod fittings_kr;
 pub mod form;
 pub(crate) mod facade_sites;
 pub mod forecourt_cycles;
+pub mod forecourt_kr;
 pub mod forecourt_street;
 pub mod forecourt_transit;
 pub mod platform;

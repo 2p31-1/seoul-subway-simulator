@@ -3,11 +3,12 @@ use super::board::{BoardInput, FarBoard, StationBoard};
 use super::board_sizes::hang_board;
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
 use super::lane_station::{calls, expresses, facing, guests, on_map, same_head};
-use super::other_lines::{apart, partners};
+use super::other_lines::{THIRD_HALL, apart, partners, third_ends, third_platform};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
-use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
+use super::gayang::{gayang_aprons, gayang_doors, gayang_station};
 use super::yeongdeungpo::yeongdeungpo_faces;
-use super::geometry::{OnStreet, random, slide, slide_along, tint, track_ways, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
+use super::gates::{Edge, Gates, Row as GateRow, Sliding, stroke};
+use super::geometry::{OnStreet, random, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::daebang_platforms::daebang_aprons;
 use super::geumjeong::geumjeong_aprons;
 use super::gimpo_transfer::gimpo_transfer;
@@ -27,6 +28,7 @@ use super::stations::door_stickers::door_stickers;
 use super::stations::sinnae::wheelchair_mark;
 use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
+use super::passengers::glow::Fittings;
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::open_concrete::tactile as tactile_paving;
 use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, orange_row, outer_triangles, red_doorways, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
@@ -107,15 +109,16 @@ use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
+use crate::seoul::map::{PARTY_WALL, outer_end};
 use crate::around::Screens;
 use crate::texture::Texture;
 use crate::canvas::canvas_map;
 use crate::course::{Course, Platform};
-use crate::geom::{Color, color};
+use crate::geom::{Color, Vector3, color};
 use crate::js;
 use crate::lines::{clamp, Network};
 use crate::material::{mat, Mat, Surfaces, WEB_LOOK};
-use crate::model::{Instance, Model};
+use crate::model::Model;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::Arc;
 
@@ -241,6 +244,8 @@ struct Core {
     stacked: bool,
     /// One track and one platform against its own wall, as on the Eungam loop.
     single: bool,
+    /// Platform 3 of Sindorim, beside the room of the loop.
+    third: bool,
     elevated: bool,
     outdoor: bool,
     gangnam: bool,
@@ -257,7 +262,6 @@ struct Core {
     seed: f64,
     /// Seoul has fixed strips over the doors and wider column signs.
     korea: bool,
-    passing: RefCell<Option<Passing>>,
     /// The course and the station of a train on the lane beside `c`.
     rider: Option<(Arc<Course>, Platform)>,
     /// That train runs on the opposite road.
@@ -305,45 +309,6 @@ impl Fitted {
     }
 }
 
-/// Parts that move along the platform as the doors open.
-pub struct Sliding {
-    pub model: Model,
-    moved: f64,
-    /// For the door leaves, the way along the track at each flat print.
-    along: Vec<Vec<[f64; 2]>>,
-}
-impl Sliding {
-    fn new(b: Batch) -> Self {
-        Self {
-            model: b.finish(),
-            moved: 0.,
-            along: vec![],
-        }
-    }
-    /// The panes and prints of a leaf stand square to its boxes. They have to
-    /// go along the track with them, not towards the train.
-    fn leaves(b: Batch) -> Self {
-        let mut new = Self::new(b);
-        new.along = track_ways(&new.model);
-        new
-    }
-    fn slide(&mut self, distance: f64) {
-        // The draws of one batch have moved by the same distance.
-        let from = self.moved;
-        for (i, draw) in self.model.draws.iter_mut().enumerate() {
-            let mut moved = from;
-            match self.along.get(i).filter(|ways| !ways.is_empty()) {
-                Some(ways) => slide_along(&mut draw.instances, ways, &mut moved, distance),
-                None => slide(&mut draw.instances, &mut moved, distance),
-            };
-            self.moved = moved;
-        }
-    }
-    /// The instances of each draw, for the renderer after `update`.
-    pub fn instances(&self) -> impl Iterator<Item = (usize, &[Instance])> {
-        self.model.draws.iter().enumerate().map(|(i, d)| (i, &*d.instances))
-    }
-}
 /// A finished station. `new` may run on a worker thread.
 pub struct Station {
     pub st: Platform,
@@ -353,13 +318,19 @@ pub struct Station {
     pub shaft: Option<Model>,
     /// The ticket hall, for somebody on foot nearby.
     pub upstairs: Option<Arc<Upstairs>>,
-    /// Draw in this order: the leaves of `passing`, `shaft`, `model`,
+    /// Draw in this order: the leaves of `rows`, `shaft`, `model`,
     /// `slide_a`, `slide_b`, `steps`.
     pub model: Model,
     pub slide_a: Sliding,
     pub slide_b: Sliding,
     pub steps: Sliding,
-    pub passing: Option<Passing>,
+    /// The doors for the trains on the other roads.
+    pub rows: Vec<GateRow>,
+    /// What lights the people on the platforms at night.
+    pub fittings: Fittings,
+    lamps: Vec<[f64; 4]>,
+    /// Where the player's train calls.
+    edge: Edge,
     /// What the doors keep from the ears of those on the platforms.
     pub screens: Screens,
     board: StationBoard,
@@ -375,8 +346,8 @@ pub struct Station {
 pub struct Moved {
     /// `slide_a`, `slide_b` and `steps`.
     pub doors: bool,
-    /// The leaves of `passing`.
-    pub passing: bool,
+    /// Any of `rows`.
+    pub rows: bool,
 }
 /// Plates that slide out below the doors where a bend leaves a wide gap.
 struct GapFiller {
@@ -615,8 +586,9 @@ impl Station {
         let unpainted: Vec<_> = if core.gayang { core.sheets.extract_if(.., |s| !kit.has(s.key)).collect() } else { vec![] };
         {
             let parts = [&core.batch, &core.slide_a, &core.slide_b, &core.steps];
+            let gates = core.batch.gates.borrow();
             let across = core.others.iter().map(|h| &h.batch).chain(core.callers.iter().map(|h| &h.batch));
-            paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(across).collect::<Vec<_>>());
+            paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(across).chain(gates.iter().flat_map(|g| &g.leaves)).collect::<Vec<_>>());
         }
         if let Some(head) = head {
             core.batch.append(head.finish());
@@ -631,7 +603,11 @@ impl Station {
         if !part {
             for (c, st) in partners(c, &st.stop.name) {
                 let other = Self::build(c, kit, st, net, None, true);
-                for model in other.shaft.into_iter().chain([other.model, other.slide_a.model, other.slide_b.model, other.steps.model]) {
+                let rows = other.rows.into_iter().flat_map(|r| r.leaves).map(|l| l.model);
+                if let Some(all) = &mut *core.batch.fittings.borrow_mut() {
+                    all.extend(other.lamps);
+                }
+                for model in other.shaft.into_iter().chain([other.model, other.slide_a.model, other.slide_b.model, other.steps.model]).chain(rows) {
                     core.batch.append(model);
                 }
                 core.labels.keep(&other.labels);
@@ -663,7 +639,6 @@ impl Station {
             slide_b,
             steps,
             labels,
-            passing,
             screened,
             edge,
             gap,
@@ -672,6 +647,13 @@ impl Station {
         } = core;
         let mut faces = screened.into_inner();
         let slide_a = Sliding::leaves(slide_a);
+        let rows = batch.gates.take().into_iter().filter_map(GateRow::new).collect();
+        // Beside an express that goes past, the doors are those of the local trains on their road.
+        let own = Edge::new((0..front.line.train.count as usize).flat_map(|i| {
+            let centre = front.car(stop_front.d, i as f64);
+            let edge = front.door_side(stop_front) * stop_front.edge;
+            front.line.train.doors_of(i).map(move |dz| front.place(front.shift(centre, -dz), edge, 0.)).collect::<Vec<_>>()
+        }).map(|p| Vector3 { x: p.x, y: p.y, z: p.z }));
         if faces.is_empty() && !slide_a.model.draws.is_empty() {
             // The two terminals with platforms of their own.
             faces = vec![side * edge, gap - side * edge];
@@ -680,16 +662,21 @@ impl Station {
             let (sign, own) = (c.layout_sign(st.d), rider.layout_sign(stop_at.d));
             faces.iter_mut().for_each(|x| *x = stand.home.beside(rider, stop_at.d, *x * sign) * own);
         }
+        let lamps = batch.fittings.take().unwrap_or_default();
+        let station_floor = c.frame(st.d).y + c.line.train.floor - 0.026;
         Self {
             st: station.clone(),
             labels,
             shaft,
             upstairs,
+            fittings: Fittings::new(&lamps, station_floor),
+            lamps,
             model: batch.finish(),
             slide_a,
             slide_b: Sliding::leaves(slide_b),
             steps: Sliding::new(steps),
-            passing: passing.into_inner(),
+            rows,
+            edge: own,
             screens: Screens::new(rider, station, faces),
             board: StationBoard::new(rider, station, korail),
             far_board,
@@ -717,12 +704,30 @@ impl Station {
         }
         new.into_iter().map(|(led, screen, shown)| (led, move || canvas_map(1280., 360., |p, _, _| screen.draw(p, &shown)))).collect()
     }
+    /// Everything there is to draw but the hall.
+    pub fn models(&self) -> impl Iterator<Item = &Model> {
+        let rows = self.rows.iter().flat_map(|r| &r.leaves);
+        let slides = [&self.slide_a, &self.slide_b, &self.steps];
+        self.shaft.iter().chain([&self.model]).chain(slides.into_iter().chain(rows).map(|s| &s.model))
+    }
+    /// The edges where doors open.
+    pub fn edges(&self) -> impl Iterator<Item = &Edge> {
+        let own = (!self.slide_a.model.draws.is_empty()).then_some(&self.edge);
+        own.into_iter().chain(self.rows.iter().map(|r| &r.edge))
+    }
+    /// `open`: the doors of the player's train, if it stands here. `trains`:
+    /// where the others open theirs, as in `Traffic::doors`, and how far.
     /// Call `labels.update_guide` for the stopping guide.
-    pub fn update(&mut self, open: f64, elapsed: f64) -> Moved {
-        let passing = self.passing.as_mut().is_some_and(|p| update_gayang(p, elapsed));
+    pub fn update(&mut self, open: f64, trains: &[([f64; 3], f64)]) -> Moved {
+        let stroke = stroke(self.door_width);
+        let mut rows = false;
+        for row in &mut self.rows {
+            rows |= row.update(row.edge.open(trains), stroke);
+        }
+        let open = js::max(open, self.edge.open(trains));
         let doors = js::abs(open - self.open) >= 0.0001;
         if doors {
-            let distance = open * js::max(0.93, self.door_width * 0.5 + 0.17);
+            let distance = open * stroke;
             self.slide_a.slide(-distance);
             self.slide_b.slide(distance);
             self.steps.slide(js::min(open * 4., 1.) * 0.49);
@@ -734,7 +739,7 @@ impl Station {
             }
             self.open = open;
         }
-        Moved { doors, passing }
+        Moved { doors, rows }
     }
 }
 impl Core {
@@ -900,6 +905,12 @@ impl Core {
             wall = if st.side > 0. { -2.48 } else { -edge };
             far_wall = if st.side > 0. { edge } else { 2.48 };
         }
+        // The room of the loop begins where platform 3 of Sindorim ends, with no
+        // wall between them.
+        let third = single && third_platform(c, name);
+        if third {
+            far_wall = -THIRD_HALL;
+        }
         if let Some(plan) = &looped {
             wall = plan.wall;
             far_wall = plan.far_wall;
@@ -928,6 +939,8 @@ impl Core {
         batch.part = part;
         *batch.boxes.borrow_mut() = Some(vec![]);
         *batch.lamps.borrow_mut() = (!outdoor).then(Vec::new);
+        // A closed hall is as bright by night as by day.
+        *batch.fittings.borrow_mut() = (outdoor && !super::world::lighting::enclosed(c, st)).then(Vec::new);
         let mut core = Self {
             batch,
             slide_a: Batch::new(c, kit, "Screen doors A"),
@@ -967,6 +980,7 @@ impl Core {
             shibuya,
             stacked,
             single,
+            third,
             elevated,
             outdoor,
             gangnam: code == "K2" && stop == "222",
@@ -982,7 +996,6 @@ impl Core {
             metal: ["H", "M", "Z", "E", "N", "I"].contains(&code),
             seed: seat(c, st) * 23. + code.as_bytes()[0] as f64 * 31.,
             korea: code.starts_with('K'),
-            passing: RefCell::default(),
             rider: None,
             turned: false,
             others: vec![],
@@ -1019,7 +1032,9 @@ impl Core {
     fn plan_hall(&self) -> Option<Arc<concourse::Hall>> {
         let (c, st) = (&*self.c, &self.st);
         self.finish?;
-        let (floor, y, wall, far_wall) = (self.floor, self.y, self.wall, self.far_wall);
+        let (floor, y, wall) = (self.floor, self.y, self.wall);
+        // The hall over platform 3 reaches across its road.
+        let far_wall = if self.third { 2.45 } else { self.far_wall };
         let code = &*c.line.code;
         if ui_atrium(c, st) {
             return Some(keep_hall(c, st, plan_atrium(st, floor, y, wall, far_wall)));
@@ -1716,9 +1731,11 @@ impl Core {
         } else if &*st.stop.name != "능곡" || !self.c.line.shared {
             let wells = if self.outdoor { stair_wells(&self.c, st) } else { self.pit_wells() };
             let mids = well_centres(&self.c, st, &self.aprons.borrow());
-            pierce(a, z, wall, far_wall, &wells, &mids, |u, v, l, r| {
-                b.sweep(Mat::BED, u, v, &[P(l, -0.41), P(r, -0.41)], 0x4f4e4c, 2.8, 3.2);
-            });
+            for [a, z, wall, far_wall] in self.halls() {
+                pierce(a, z, wall, far_wall, &wells, &mids, |u, v, l, r| {
+                    b.sweep(Mat::BED, u, v, &[P(l, -0.41), P(r, -0.41)], 0x4f4e4c, 2.8, 3.2);
+                });
+            }
         }
         if self.outdoor || self.gayang {
             return;
@@ -1766,6 +1783,14 @@ impl Core {
             }
             form_between(b, form, a, z, st.d, twice, y);
         }
+        let third = third_ends(&self.c, st);
+        if let (Some(_), Some(form)) = (third, platform_form("K2D", &st.stop.code)) {
+            // Between platform 3 of Sindorim and the loop stands a row of piers with
+            // round name plates. That it goes on past the platform is an estimate.
+            let end = outer_end(&self.c, st).unwrap_or(if self.c.dir > 0. { z } else { a });
+            let [from, to] = if self.c.dir > 0. { [a, end] } else { [end, z] };
+            form_piers(b, &form, from, to, st.d, siding_at(&self.c, st.d), y, &st.stop);
+        }
         let metro = side < 0. && self.finish.is_some() && matches!(self.c.line.code.as_bytes(), [b'K', b'1'..=b'4' | b'l', ..]);
         // The wall of a station can step forward past the stairs.
         let second = second_phase(&self.c.line.code, &st.stop.code);
@@ -1773,6 +1798,19 @@ impl Core {
         // The wall across the third road has no platform and keeps its line.
         let mut runs = if self.isle { vec![WallRun { x: wall, s: 1., a, z }] } else { sides(wall, 1.) };
         runs.extend(sides(far_wall, -1.));
+        if let halls @ [_, _] = &self.halls()[..] {
+            // Past the end of the outer roads the walls stand beside the running ones.
+            runs = halls.iter().flat_map(|&[a, z, l, r]| [WallRun { x: l, s: 1., a, z }, WallRun { x: r, s: -1., a, z }]).collect();
+        }
+        if self.third {
+            runs.retain(|run| run.s > 0.);
+        }
+        if let Some([from, to]) = third {
+            // Its own model has the wall behind platform 3.
+            let left = |run: WallRun| if run.s > 0. && run.x == wall { vec![[run.a, js::min(run.z, from)], [js::max(run.a, to), run.z]] } else { vec![[run.a, run.z]] };
+            let cut = |run: WallRun| left(run).into_iter().filter(|[a, z]| z - a > 0.01).map(move |[a, z]| WallRun { a, z, ..run });
+            runs = runs.into_iter().flat_map(cut).collect();
+        }
         for s in [1., -1.] {
             let open = ui_opening(&self.c, st, s);
             if self.finish.is_some() {
@@ -2303,7 +2341,8 @@ impl Core {
                 positions.extend(t.doors_of(i as usize).map(|dz| c.shift(centre, -dz)));
             }
             js::sort_by(&mut positions, |a, b| a - b);
-            let leaves = Arc::ptr_eq(&self.slide_a.course, c).then_some([&self.slide_a, &self.slide_b]);
+            let row = (!Arc::ptr_eq(&self.slide_a.course, c)).then(|| Gates::new(b));
+            let leaves = Some(row.as_ref().map_or([&self.slide_a, &self.slide_b], Gates::both));
             let (edge, s) = (st.side * st.edge, st.side);
             let ends = [-1., 1.].map(|side| platform_end(c, st, side));
             station_doors(b, &labels, &positions, edge, s, f, width, self.palette[1] as f64, ends[0], ends[1], leaves, None);
@@ -2316,6 +2355,10 @@ impl Core {
             };
             let patch = self.finish.is_some_and(|p| p.patch);
             doorway_marks(b, &positions, edge, s, f, width, self.y, marks, true, color(TACTILE_TINT), patch, None, self.slabs(), self.outdoor);
+            if let Some(mut row) = row {
+                row.edge = Edge::new(positions.iter().map(|d| b.coord(*d, edge, f)));
+                self.batch.gates.borrow_mut().push(row);
+            }
         }
     }
     fn platform_doors(&self) {
@@ -2418,8 +2461,7 @@ impl Core {
         let (side, edge) = (self.side, self.edge);
         let doors_of = |x: f64| if x > gap / 2. && !beside.is_empty() { &beside } else { &positions };
         let strip = self.palette[1];
-        let pattern = |edge_x: f64, s: f64, animated: bool| {
-            let animated = b.far.map_or(animated, |face| face.is(edge_x, s));
+        let draw = |edge_x: f64, s: f64, animated: bool, leaves: Option<[&Batch; 2]>| {
             let positions = doors_of(edge_x);
             // Trains turn back from one edge at Jipyeong. The other has a railing.
             if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" && !self.c.line.shared {
@@ -2448,14 +2490,11 @@ impl Core {
             } else {
                 (positions, start, end)
             };
-            let leaves = animated.then_some([&self.slide_a, &self.slide_b]);
             if self.gayang {
                 for (a, z, doors) in &extensions {
-                    gayang_doors(b, &self.labels, doors, edge_x, s, f, width, *a, *z, None, true);
+                    gayang_doors(b, &self.labels, doors, edge_x, s, f, width, *a, *z, None);
                 }
-                if let Some(passing) = gayang_doors(b, &self.labels, positions, edge_x, s, f, width, start, end, leaves, false) {
-                    self.passing.replace(Some(passing));
-                }
+                gayang_doors(b, &self.labels, positions, edge_x, s, f, width, start, end, leaves);
                 return;
             }
             let x = edge_x + s * 0.17;
@@ -2637,13 +2676,7 @@ impl Core {
                 panel(cursor, d - width * 0.5);
                 cursor = d + width * 0.5;
                 for o in [-1., 1.] {
-                    let leaf = if !animated {
-                        b
-                    } else if o < 0. {
-                        &self.slide_a
-                    } else {
-                        &self.slide_b
-                    };
+                    let leaf = leaves.map_or(b, |l| if o < 0. { l[0] } else { l[1] });
                     let center = d + o * width * 0.25;
                     let xx = x + s * 0.086;
                     let span = width * 0.5 - 0.017;
@@ -2707,6 +2740,14 @@ impl Core {
                 }
             }
             panel(cursor, self.z - 0.36);
+        };
+        let pattern = |edge_x: f64, s: f64, animated: bool| {
+            if b.far.map_or(animated, |face| face.is(edge_x, s)) {
+                return draw(edge_x, s, true, Some([&self.slide_a, &self.slide_b]));
+            }
+            let gates = Gates::new(b);
+            draw(edge_x, s, false, Some(gates.both()));
+            gates.keep(b, doors_of(edge_x), edge_x, f);
         };
         if st.stop.code == "139" && self.c.line.code.starts_with("K1") {
             if self.labels.both() {
@@ -4294,13 +4335,13 @@ impl Core {
         if self.finish.is_some_and(|p| p.stools) && self.side < 0. {
             return steel_stools(b, d, x, f);
         }
+        if super::stations::line2_rest::bench(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
+            return;
+        }
         if let Some((finish, seats)) = self.finish.as_ref().filter(|_| self.side < 0. && !self.outdoor).and_then(|p| Some((p, p.seats?))) {
             let back = (if x > self.platform_axis { -1. } else { 1. }) * self.c.dir < 0.;
             let seats = finish.seats_back.filter(|_| back).unwrap_or(seats);
             return bucket_seats(b, d, x, s, f, seats, finish.ledge, finish.ledge_top);
-        }
-        if super::stations::line2_rest::bench(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
-            return;
         }
         if wall_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
             return;
@@ -4420,6 +4461,9 @@ impl Core {
         let &Core {
             batch: ref b, floor: f, ..
         } = self;
+        if super::stations::line2_rest::machine(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
+            return;
+        }
         let front = x - s * 0.384;
         b.box_(Mat::PAINT, d, x, f + 0.939, 0.73, 1.86, 1.15, body);
         b.box_(Mat::RUBBER, d, x, f + 0.091, 0.736, 0.16, 1.17, 0x292f34);
@@ -4489,6 +4533,9 @@ impl Core {
             };
             let roof_max = if open && st.siding.is_none() {
                 js::min(far_wall, gap + 4.6)
+            } else if self.third {
+                // Up to the roof of the loop.
+                far_wall - 0.24
             } else {
                 far_wall + 0.24
             };
@@ -4975,7 +5022,31 @@ impl Core {
             }
         }
     }
+    /// The room of the station as [from, to, wall, far wall]. At Sindorim it is
+    /// narrower where the two outer roads have left it.
+    fn halls(&self) -> Vec<[f64; 4]> {
+        let &Core { a, z, wall, far_wall, gap, .. } = self;
+        let Some(end) = outer_end(&self.c, &self.st) else { return vec![[a, z, wall, far_wall]] };
+        let (wide, narrow) = ([wall, far_wall], [-PARTY_WALL, gap + 2.48]);
+        let ([l, r], [m, n]) = if self.c.dir > 0. { (wide, narrow) } else { (narrow, wide) };
+        vec![[a, end, l, r], [end, z, m, n]]
+    }
+    /// The wall across the outer roads, with a mouth for each. An estimate: no
+    /// photograph shows it.
+    fn outer_mouths(&self) {
+        let Some(end) = outer_end(&self.c, &self.st) else { return };
+        let (b, top, low) = (&self.batch, self.y + 0.2, 4.95);
+        for (outer, inner, s) in [(self.wall, -PARTY_WALL, 1.), (self.far_wall, self.gap + 2.48, -1.)] {
+            let d = end + self.c.dir * 0.15;
+            b.box_(Mat::CEMENT, d, (outer + inner) / 2., (top + low) / 2., js::abs(outer - inner), top - low, 0.3, 0x8f8c84);
+            for x in [outer + s * 0.175, inner - s * 0.125] {
+                let width = if x == outer + s * 0.175 { 0.35 } else { 0.25 };
+                b.box_(Mat::CEMENT, d, x, (low - 0.42) / 2., width, low + 0.42, 0.3, 0x8f8c84);
+            }
+        }
+    }
     fn ends(&self) {
+        self.outer_mouths();
         let &Core {
             batch: ref b,
             a,
@@ -4997,12 +5068,18 @@ impl Core {
                 let at = hall.track_d(d);
                 at > hall.a - 0.5 && at < hall.z + hall.mouth_run() + 0.5
             });
-            gate_of_tunnel(b, d, hall.map(|hall| hall.y - 0.05), self.turned);
+            // The road of platform 3 goes on through the room of the loop.
+            if !self.third {
+                gate_of_tunnel(b, d, hall.map(|hall| hall.y - 0.05), self.turned);
+            }
             let dir = if d == z { -1. } else { 1. };
             let end_width = if side > 0. { gap - edge * 2. } else { -wall - edge };
             let center = if side > 0. { gap / 2. } else { (wall - edge) / 2. };
             if self.gayang {
                 continue;
+            }
+            if self.third {
+                b.box_(Mat::CEMENT, d, center, (floor - 0.41) / 2., end_width, floor + 0.41, 0.28, 0xa4a8a7);
             }
             // fitout.rs has a door of its own at the plain end of the Gimpo Goldline,
             // but not on the island of Gurae.
@@ -5018,8 +5095,9 @@ impl Core {
                 b.box_(Mat::LIGHT, d + dir * 0.24, x, floor + 2.34, 0.5, 0.23, 0.041, 0x45bd8b);
             };
             // Loops run past outside the platform of an express. Close off the
-            // platforms only.
-            if !self.elevated && (siding_at(c, st.d) < 0. || self.mixed || st.siding.as_deref() == Some("middle") || self.looped.is_some()) {
+            // platforms only. So are the high-speed roads between those of Dongtan.
+            let split = super::split_side::split_side(&c.line.code, &st.stop.code).is_some();
+            if !self.elevated && (siding_at(c, st.d) < 0. || self.mixed || split || st.siding.as_deref() == Some("middle") || self.looped.is_some()) {
                 for (i, p) in self.aprons.borrow().iter().enumerate() {
                     let (middle, width) = ((p.left + p.right) / 2., p.right - p.left);
                     if i == 0 {

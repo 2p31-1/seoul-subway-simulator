@@ -7,7 +7,7 @@ use crate::course::Course;
 use crate::geom::{Color, Vector3};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::catenary::supports;
+use crate::scene::catenary::supports_on;
 use crate::scene::geometry::{Batch, tint};
 use crate::scene::mountain_tunnel::vault_point;
 use crate::scene::rail_ground::{bank_surface, rail_foot};
@@ -88,7 +88,7 @@ fn apart(c: &Course, s: Site) -> f64 {
         }
     }
     let mut best = f64::INFINITY;
-    supports(s.a - 2., s.z + 2., |d, _| {
+    supports_on(c, s.a - 2., s.z + 2., |d, _| {
         for &[at, y, out] in &points {
             for [wide, long, top] in PARTS_OF_MAST {
                 if y > -0.5 && y < top {
@@ -418,7 +418,7 @@ mod tests {
                     wrong.push(format!("{dir:+} {:.1}: {room:.2} m, moved {:.1} m", s.a, s.a - seen.a));
                 }
                 let mut masts: Vec<f64> = vec![];
-                supports(s.a, s.z, |d, _| masts.push(d));
+                supports_on(&c, s.a, s.z, |d, _| masts.push(d));
                 for d in masts {
                     let b = Batch::new(&c, &kit, "");
                     let gap: f64 = gap_at(&c, d);

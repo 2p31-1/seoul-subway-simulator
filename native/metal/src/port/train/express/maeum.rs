@@ -5,7 +5,8 @@ use super::parts::*;
 use super::rig::{self, Cab, CarPlan, Floor, Joint, Motion, Part, Room, Screen, Signal, Spec, guess, source};
 use super::{BODY, Car, Detail, Draw, Euler, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, mat, posed, v3};
 use crate::js;
-use crate::train::geometry::{CoachMesh, Finish, SIDES, V, flat_at, mix, side_at, top_at};
+use crate::train::geometry::{CoachMesh, Finish, SIDES, V, flat_at, linear, mix, side_at, top_at};
+use crate::train::intercity::{cross, minus, normalize};
 use crate::train::util::rgb;
 
 const KORAIL: &str = "https://info.korail.com/info/contents.do?key=2732";
@@ -927,9 +928,8 @@ fn side(m: &CoachMesh, g: &CoachMesh, i: usize, s: f64, range: Range, lights: Li
         }
     }
     // 승강대 밑의 두 발판이 들어가는 치마판과 바깥 개폐 단추.
-    m.box_(PAINT, NAVY, [s * 1.483, 0.73, z], [0.17, 0.461, 1.329]);
-    m.box_(IRON, SEAL, [s * 1.564, 0.721, z], [0.021, 0.389, 0.999]);
     if near {
+        step_case(m, s, z);
         let p = z + z.signum() * 0.733;
         m.box_(PAINT, NAVY, at(0.013)(p, 1.603), [0.033, 0.183, 0.237]);
         m.box_(COATED, rgb(0xb7192c), at(0.031)(p - 0.05 * s, 1.616), [0.013, 0.096, 0.094]);
@@ -945,6 +945,97 @@ fn side(m: &CoachMesh, g: &CoachMesh, i: usize, s: f64, range: Range, lights: Li
                 true,
             );
         }
+    } else {
+        m.box_(PAINT, NAVY, [s * 1.483, 0.73, z], [0.17, 0.461, 1.329]);
+        m.box_(IRON, SEAL, [s * 1.564, 0.721, z], [0.021, 0.389, 0.999]);
+    }
+}
+
+// 높이, 수납 깊이, 돌출 이동량. 두 단의 독립적인 홈과 슬라이드가 같은 치수를 쓴다.
+const STEPS: [(f64, f64, f64); 2] = [(0.825, 0.363, 0.304), (0.597, 0.59, 0.531)];
+const STEP_SLOT: f64 = 0.476;
+const STEP_CLEAR: f64 = 0.038;
+const STEP_WIDTH: f64 = 0.913;
+fn step_case(m: &CoachMesh, s: f64, z: f64) {
+    // 출입구의 바깥쪽을 향해 긴 단부, 대차 쪽은 비스듬한 모서리. 발판 앞을 막는 면은 두지 않는다.
+    let d = z.signum();
+    let at = |x: f64, h, u: f64| [s * x, h, z + d * u];
+    let upper = STEPS[0].0;
+    let lower = STEPS[1].0;
+    for (a, b) in [
+        (0.502, lower - STEP_CLEAR),
+        (lower + STEP_CLEAR, upper - STEP_CLEAR),
+        (upper + STEP_CLEAR, 0.951),
+    ] {
+        m.box_(PAINT, NAVY, at(1.485, (a + b) * 0.5, 0.), [0.176, b - a, 2. * STEP_SLOT]);
+    }
+    for t in SIDES {
+        let edge = STEP_SLOT * t;
+        let foot = if t < 0. { -0.559 } else { 0.907 };
+        let top = if t < 0. { -0.888 } else { 1.024 };
+        let flank = |x| [at(x, 0.502, edge), at(x, 0.502, foot), at(x, 0.951, top), at(x, 0.951, edge)];
+        let (mut a, mut b) = (flank(1.573), flank(1.397));
+        if s * d * t > 0. {
+            a.reverse();
+            b.reverse();
+        }
+        m.quad(PAINT, NAVY, a[0], a[1], a[2], a[3], None, None, None);
+        m.quad(IRON, FRAME, b[3], b[2], b[1], b[0], None, None, None);
+        m.loft(PAINT, NAVY, &b, &a, true);
+    }
+    for (h, _, _) in STEPS {
+        m.box_(RUBBERY, SEAL, at(1.575, h + STEP_CLEAR + 0.005, 0.), [0.008, 0.01, 0.98]);
+        for t in SIDES {
+            m.rod(
+                STEEL,
+                ALLOY,
+                at(1.571, h, t * 0.498),
+                at(1.581, h, t * 0.498),
+                0.009,
+                6.,
+                0.009,
+                true,
+            );
+        }
+    }
+    m.box_(RUBBERY, SEAL, at(1.578, 1.052, 0.), [0.012, 0.039, 0.903]);
+}
+
+fn tread(m: &CoachMesh, s: f64, level: usize) {
+    let depth = STEPS[level].1;
+    let edge = 0.5 * depth;
+    m.box_(STEEL, ALLOY, [0., 0., 0.], [depth, 0.044, STEP_WIDTH]);
+    // 같은 출입구를 밖에서 볼 때 상단과 하단의 빗금 방향이 반대다. 비스듬히 찍힌 사진에서 길이와 피치를 추정.
+    let band = if level == 0 { 0.157 } else { 0.226 };
+    m.box_(
+        RUBBERY,
+        rgb(0x767675),
+        [s * (edge - 0.012 - 0.5 * band), 0.022, 0.],
+        [band, 0.003, 0.897],
+    );
+    for j in -3..=3 {
+        let at = |u: f64, v: f64| {
+            let offset = if level == 0 { 0.5 - u } else { u - 0.5 };
+            [
+                s * (edge - 0.013 - u * (band - 0.002)),
+                0.024,
+                s * (j as f64 * 0.118 + 0.104 * offset + v),
+            ]
+        };
+        m.quad(
+            COATED,
+            rgb(0xefb44b),
+            at(0., -0.029),
+            at(1., -0.029),
+            at(1., 0.029),
+            at(0., 0.029),
+            None,
+            None,
+            None,
+        );
+    }
+    if level == 1 {
+        m.box_(RUBBERY, FRAME, [s * (edge - 0.006), 0.015, 0.], [0.011, 0.019, 0.91]);
     }
 }
 
@@ -1448,6 +1539,51 @@ fn axle(near: bool) -> Shapes {
     Shapes::pack(m, mesh(), mesh())
 }
 
+// 차축 상자를 기준으로 본 세로 댐퍼와 가로 링크 끝의 투영 거리비 약 0.67.
+// 양 끝의 지지 구조는 대칭으로 추정했다. 차체 고정 부품이나 차륜 회전 마디에 섞지 않는다.
+const DAMPER_Z: f64 = 0.794;
+const LINK_Z: f64 = 0.574;
+fn suspension(m: &CoachMesh, s: f64) {
+    let silver = rgb(0xada99e);
+    let line = |z| [s * 1.307, 0.472, z];
+    m.rod(STEEL, silver, line(-LINK_Z), line(0.127), 0.061, 10., 0.061, false);
+    m.rod(IRON, OIL, line(0.121), line(0.134), 0.064, 10., 0.064, true);
+    m.rod(STEEL, ALLOY, line(0.132), line(LINK_Z), 0.052, 10., 0.052, false);
+    for d in SIDES {
+        let at = |x, y, z| [s * x, y, d * z];
+        // 외측 가로 링크의 양단을 수직 핀과 갈래쇠로 고정한다.
+        let pin = |h| at(1.307, h, LINK_Z);
+        m.rod(IRON, FRAME, pin(0.402), pin(0.541), 0.072, 10., 0.072, true);
+        for y in [0.389, 0.554] {
+            m.box_(IRON, FRAME, at(1.243, y, LINK_Z), [0.273, 0.032, 0.139]);
+            m.rod(STEEL, ALLOY, pin(y - 0.024), pin(y + 0.024), 0.034, 6., 0.034, true);
+        }
+        m.box_(IRON, FRAME, at(1.161, 0.488, LINK_Z), [0.083, 0.229, 0.122]);
+        // 세로 댐퍼의 하부 받침, 양쪽 볼트, 상부 캡과 고무 부싱.
+        let axis = |y| at(1.313, y, DAMPER_Z);
+        m.box_(IRON, FRAME, at(1.174, 0.629, DAMPER_Z), [0.11, 0.562, 0.156]);
+        for (y, w) in [(0.35, 0.213), (0.915, 0.174)] {
+            m.box_(STEEL, ALLOY, at(1.263, y, DAMPER_Z), [0.295, 0.031, w]);
+            for t in SIDES {
+                let bolt = |h| at(1.322, h, DAMPER_Z + 0.34 * w * t);
+                m.rod(STEEL, FRAME, bolt(y - 0.021), bolt(y + 0.025), 0.017, 6., 0.017, true);
+            }
+        }
+        for (y0, y1, r, paint) in [
+            (0.364, 0.401, 0.047, OIL),
+            (0.399, 0.562, 0.044, ALLOY),
+            (0.557, 0.848, 0.055, silver),
+            (0.844, 0.87, 0.059, FRAME),
+            (0.868, 0.902, 0.04, OIL),
+        ] {
+            m.rod(IRON, paint, axis(y0), axis(y1), r, 9., r, true);
+        }
+        m.box_(IRON, OIL, at(1.182, 0.719, 0.98), [0.131, 0.339, 0.112]);
+        m.box_(STEEL, ALLOY, at(1.25, 0.784, 0.98), [0.011, 0.194, 0.086]);
+        m.box_(COATED, rgb(0xc06047), at(1.256, 0.792, 0.98), [0.003, 0.043, 0.08]);
+    }
+}
+
 fn truck(motor: bool, near: bool) -> Shapes {
     let m = mesh();
     m.box_(IRON, OIL, [0., 0.634, 0.], [2.044, 0.236, 0.547]);
@@ -1460,26 +1596,7 @@ fn truck(motor: bool, near: bool) -> Shapes {
         for (h, r) in [(0.735, 0.232), (0.781, 0.249), (0.83, 0.231), (0.879, 0.253)] {
             m.rod(RUBBERY, OIL, [center, h, 0.], [center, h + 0.054, 0.], r, 16., r, true);
         }
-        m.rod(
-            STEEL,
-            rgb(0x67635f),
-            [s * 1.201, 0.467, -0.782],
-            [s * 1.201, 0.467, 0.457],
-            0.062,
-            9.,
-            0.064,
-            true,
-        );
-        m.rod(
-            STEEL,
-            ALLOY,
-            [s * 1.201, 0.467, 0.454],
-            [s * 1.201, 0.467, 0.831],
-            0.032,
-            8.,
-            0.035,
-            true,
-        );
+        suspension(&m, s);
         if motor {
             m.rod(
                 IRON,
@@ -1515,9 +1632,6 @@ fn truck(motor: bool, near: bool) -> Shapes {
             for y in [0.601, 0.898] {
                 m.rod(IRON, FRAME, [center, y, z], [center, y + 0.039, z], 0.153, 13., 0.156, true);
             }
-            let damper = |k: f64| [s * 1.198, 0.413 + 0.47 * k, z - d * (0.291 + 0.284 * k)];
-            m.rod(IRON, FRAME, damper(0.), damper(0.593), 0.049, 8., 0.047, true);
-            m.rod(STEEL, ALLOY, damper(0.59), damper(1.), 0.027, 8., 0.028, true);
             m.box_(IRON, rgb(0x605e59), [s * 0.893, 0.461, z + 0.418 * d], [0.173, 0.306, 0.125]);
             m.tube(
                 RUBBERY,
@@ -1526,8 +1640,8 @@ fn truck(motor: bool, near: bool) -> Shapes {
                     v(1.241),
                     [s * 1.316, 0.332, z],
                     [s * 1.273, 0.224, z - 0.229 * d],
-                    [s * 1.252, 0.284, z - 0.593 * d],
-                    [s * 1.227, 0.536, z - 0.693 * d],
+                    [s * 1.203, 0.284, z - 0.593 * d],
+                    [s * 1.158, 0.484, z - 0.693 * d],
                 ],
                 0.012,
                 6.,
@@ -1632,19 +1746,11 @@ const BLADE: [V; 4] = [
 ];
 fn mechanism(model: &mut Model, car: &mut Car, node: usize, i: usize) {
     for (slot, s) in SIDES.into_iter().enumerate() {
-        for (y, depth, travel) in [(0.825, 0.363, 0.304), (0.597, 0.59, 0.531)] {
+        for (level, (y, depth, travel)) in STEPS.into_iter().enumerate() {
             let pivot = pose([s * (HALF - depth * 0.5), y, door(i)], 0.);
             let child = joint(model, car, node, Part::Door(slot), pivot, Motion::Slide([s * travel, 0., 0.]), 0.);
             let m = mesh();
-            m.box_(STEEL, ALLOY, [0., 0., 0.], [depth, 0.044, 0.913]);
-            for k in 0..4 {
-                m.box_(
-                    RUBBERY,
-                    FRAME,
-                    [s * (depth * 0.5 - 0.02 - 0.019 * k as f64), 0.023, 0.],
-                    [0.009, 0.004, 0.882],
-                );
-            }
+            tread(&m, s, level);
             let step = Shapes::pack(m, mesh(), mesh());
             attach(model, &mut car.near, &step, child, car.turned, false);
         }
@@ -2770,6 +2876,191 @@ fn seated(i: usize, j: usize, s: f64, k: usize) -> bool {
     // 1호차 14B는 비우고 바로 뒤 15A는 전동 휠체어 결박 공간으로 둔다.
     pair(i, j, s) && !(i == 0 && j == 13 && s < 0. && k == 0)
 }
+
+// 바닥 높이, 반폭, 천 앞면, 뒷판. 좌판 중심에서 승객이 보는 쪽을 +로 한다.
+// 옆모습의 들어간 목과 앞으로 다시 나오는 머리 받침은 일반실 사진의 비례로 추정.
+const PAD: [[f64; 4]; 10] = [
+    [0.342, 0.228, -0.102, -0.215],
+    [0.520, 0.239, -0.139, -0.273],
+    [0.695, 0.229, -0.190, -0.326],
+    [0.820, 0.210, -0.234, -0.364],
+    [0.929, 0.210, -0.261, -0.393],
+    [0.999, 0.232, -0.260, -0.414],
+    [1.078, 0.242, -0.268, -0.427],
+    [1.143, 0.235, -0.302, -0.424],
+    [1.180, 0.219, -0.333, -0.412],
+    [1.193, 0.192, -0.359, -0.398],
+];
+const CLOTH: f64 = rgb(0x5a5863);
+const CAP_HALF: f64 = 0.114;
+
+fn pad_at(h: f64, face: usize) -> f64 {
+    let k = PAD.partition_point(|r| r[0] < h).clamp(1, PAD.len() - 1);
+    let (lo, hi) = (PAD[k - 1], PAD[k]);
+    mix(lo[face], hi[face], (h - lo[0]) / (hi[0] - lo[0]))
+}
+
+fn chair_back(m: &CoachMesh, x: f64, z: f64, f: f64, handle: Option<f64>) {
+    let p = |u, h, d| [x + f * u, FLOOR + h, z + f * d];
+    let rings = PAD.map(|[h, w, a, b]| {
+        let mid = mix(a, b, 0.45);
+        let bevel = (0.3 * (a - b)).min(0.017);
+        [
+            p(-w, h, mid),
+            p(0.014 - w, h, a - 0.008),
+            p(0.036 - w, h, a),
+            p(w - 0.036, h, a),
+            p(w - 0.014, h, a - 0.008),
+            p(w, h, mid),
+            p(w - 0.006, h, b + bevel),
+            p(w - 0.025, h, b),
+            p(0.025 - w, h, b),
+            p(0.006 - w, h, b + bevel),
+        ]
+    });
+    // 폭 방향 이음과 위아래 단면이 같은 정점을 쓰도록 한다.
+    let n = rings[0].len();
+    let last = rings.len() - 1;
+    let mut faces = Vec::with_capacity(6 * (n * last + n - 2));
+    let mut corners = Vec::with_capacity(n * (rings.len() + 2));
+    let fabric = linear(CLOTH);
+    let casing = linear(rgb(0x98999d));
+    for (i, ring) in rings.iter().enumerate() {
+        for j in 0..n {
+            let k = (j + 1) % n;
+            let across = minus(ring[k], ring[(j + n - 1) % n]);
+            let along = minus(rings[(i + 1).min(last)][j], rings[i.saturating_sub(1)][j]);
+            corners.push([ring[j], normalize(cross(across, along)), if j < 6 { fabric } else { casing }]);
+            if i < last {
+                let a = (i * n + j) as u32;
+                let b = (i * n + k) as u32;
+                let stride = n as u32;
+                faces.extend([a, b, b + stride, a, b + stride, a + stride]);
+            }
+        }
+    }
+    for (i, y) in [(last, 1.), (0, -1.)] {
+        let start = corners.len() as u32;
+        corners.extend(rings[i].map(|at| [at, [0., y, 0.], fabric]));
+        for j in 1..n as u32 - 1 {
+            let a = start + j;
+            faces.extend(if i == 0 { [start, a + 1, a] } else { [start, a, a + 1] });
+        }
+    }
+    m.moulded(indoor(0.44), corners.into_iter(), &faces);
+    // 흰 덮개는 앞에 길고, 꼭대기를 지나 뒤쪽 외피에 조금만 걸친다.
+    let hem = |y, d| [p(-CAP_HALF, y, d), p(CAP_HALF, y, d)];
+    let mut fold = Vec::with_capacity(11);
+    let mut edge = |h: f64, d: f64, dy: f64, dz: f64| fold.push((hem(h, d), hem(h + dy, d + dz)));
+    edge(0.965, pad_at(0.965, 2), 0., 0.003);
+    for &[h, _, a, _] in &PAD[5..] {
+        edge(h, a, 0., 0.003);
+    }
+    let [h, _, a, b] = PAD[last];
+    edge(h, a, 0.003, 0.);
+    edge(h, b, 0.003, 0.);
+    edge(h, b, 0., -0.003);
+    edge(PAD[last - 1][0], PAD[last - 1][3], 0., -0.003);
+    edge(1.162, pad_at(1.162, 3), 0., -0.003);
+    for pair in fold.windows(2) {
+        let ((lo, outer), (hi, next)) = (pair[0], pair[1]);
+        m.loft(indoor(0.58), rgb(0xeeeae6), &outer, &next, false);
+        if lo == hi {
+            // 꼭짓점을 돌 때 안쪽은 제자리다. 옆단의 넓이가 0인 삼각형을 만들지 않는다.
+            m.tri(TRIM, LIP, lo[0], outer[0], next[0]);
+            m.tri(TRIM, LIP, outer[1], lo[1], next[1]);
+        } else {
+            m.loft(TRIM, LIP, &[lo[0], outer[0]], &[hi[0], next[0]], false);
+            m.loft(TRIM, LIP, &[outer[1], lo[1]], &[next[1], hi[1]], false);
+        }
+    }
+    m.loft(TRIM, LIP, &fold[0].0, &fold[0].1, false);
+    let (lo, outer) = fold.last().unwrap();
+    m.loft(TRIM, LIP, outer, lo, false);
+    if let Some(side) = handle {
+        let grip = |dx: f64, h| p(f * side * 0.164 + dx, h, -0.375);
+        m.tube(
+            TRIM,
+            SEAL,
+            &[
+                grip(-0.022, 1.17),
+                grip(-0.02, 1.213),
+                grip(0., 1.223),
+                grip(0.02, 1.213),
+                grip(0.022, 1.17),
+            ],
+            0.012,
+            6.,
+            false,
+        );
+    }
+    // 바탕의 작은 황회색·적갈색 점은 앞면을 따라간다.
+    let weave = |u: f64, h| p(u, h, pad_at(h, 2) + 0.0012);
+    for j in 0..8 {
+        let h = 0.493 + j as f64 * 0.061;
+        for k in -3..=3 {
+            let u = k as f64 * 0.05;
+            let color = if (j + k) % 3 == 0 { 0x9a6666 } else { 0xb8ad91 };
+            m.sheet(TRIM, rgb(color), &weave, u - 0.005, h, u + 0.005, h + 0.005, None);
+        }
+    }
+    // 뒷판을 따라 붙는 오목한 사각 홈과 접힌 식탁. 아래·위 모서리도 등판의 기울기를 따른다.
+    for (lo, hi, half, delta, color, raised) in [
+        (0.495, 0.735, 0.182, 0.008, FRAME, true),
+        (0.787, 1.127, 0.163, 0.001, rgb(0x484c56), false),
+        (0.81, 1.037, 0.149, 0.007, rgb(0x737680), true),
+        (0.82, 0.839, 0.108, 0.008, OIL, false),
+    ] {
+        let back = |h, d| [p(half, h, pad_at(h, 3) - d), p(-half, h, pad_at(h, 3) - d)];
+        for pair in PAD.windows(2) {
+            let a = pair[0][0].max(lo);
+            let b = pair[1][0].min(hi);
+            if a < b {
+                let (u, v) = (back(a, delta), back(b, delta));
+                m.loft(TRIM, color, &u, &v, false);
+                if raised {
+                    let (base, top) = (back(a, 0.), back(b, 0.));
+                    m.loft(TRIM, FRAME, &[base[0], u[0]], &[top[0], v[0]], false);
+                    m.loft(TRIM, FRAME, &[u[1], base[1]], &[v[1], top[1]], false);
+                }
+            }
+        }
+        if raised {
+            m.loft(TRIM, FRAME, &back(lo, 0.), &back(lo, delta), false);
+            m.loft(TRIM, FRAME, &back(hi, delta), &back(hi, 0.), false);
+        }
+    }
+}
+
+fn reading_lamps(m: &CoachMesh, s: f64, z: f64) {
+    // 선반 밑에 나란한 두 등. 각 소켓 옆의 작은 누름단추는 켜진 테두리만 녹색이다.
+    let rim = |[x, y, z]: V, r: f64| -> [V; 8] {
+        std::array::from_fn(|j| {
+            let a = j as f64 * js::PI / 4.;
+            [x - r * a.sin(), y, z + r * a.cos()]
+        })
+    };
+    let disk = |finish, color, points: &[V; 8]| {
+        for i in 1..points.len() - 1 {
+            m.tri(finish, color, points[0], points[i], points[i + 1]);
+        }
+    };
+    for t in SIDES {
+        let x = s * (1.113 + t * 0.063);
+        m.box_(TRIM, ALLOY, [x, 2.849, z], [0.124, 0.035, 0.097]);
+        let lamp = |y| [x - s * 0.022, y, z];
+        let lens = rim(lamp(2.802), 0.022);
+        let bezel = rim(lamp(2.813), 0.031);
+        m.loft(TRIM, FRAME, &rim(lamp(2.832), 0.036), &bezel, true);
+        m.loft(indoor(0.939), LIP, &bezel, &lens, true);
+        disk(indoor(0.939), LIP, &lens);
+        let button = |y| [x + s * 0.034, y, z + s * 0.017];
+        let key = rim(button(2.824), 0.01);
+        m.loft(indoor(0.97), rgb(0x64c894), &rim(button(2.832), 0.014), &key, true);
+        disk(TRIM, FRAME, &key);
+    }
+}
+
 fn saloon(m: &CoachMesh, i: usize, s: f64) {
     let f = if SPEC.cars[i].turned { 1. } else { -1. };
     let mut people = 0;
@@ -2783,20 +3074,13 @@ fn saloon(m: &CoachMesh, i: usize, s: f64) {
                 continue;
             }
             let x = s * offset;
-            seat(m, [x, FLOOR, z], f, rgb(0x525363), 0.516);
-            let at = |u: f64, h: f64| [x + u, FLOOR + h, z - f * (0.17 + (h - 0.4) * 0.27 - 0.069)];
-            // 두 줄의 아주 작은 직조 무늬, 머리 덮개 옆의 손잡이.
-            for a in 0..5 {
-                for b in 0..5 {
-                    let u = a as f64 * 0.075 - 0.153;
-                    let h = b as f64 * 0.065 + 0.66;
-                    m.sheet(TRIM, rgb(0x929297), &at, u, h, u + 0.013, h + 0.008, None);
-                }
-            }
-            if k == 0 {
-                let p = at(-s * 0.204, 1.186);
-                m.rod(TRIM, SEAL, p, [p[0], p[1] + 0.04, p[2]], 0.034, 8., 0.023, true);
-            }
+            seat_cushion(m, [x, FLOOR, z], f, CLOTH, 0.516);
+            chair_back(m, x, z, f, (k == 0).then_some(-s));
+            m.box_(indoor(0.32), rgb(0x73787a), [x, FLOOR + 0.17, z], [0.07, 0.34, 0.32]);
+            let arm = x + if k == 0 { -s * 0.253 } else { s * 0.253 };
+            m.box_(TRIM, ALLOY, [arm, FLOOR + 0.62, z + f * 0.024], [0.05, 0.047, 0.403]);
+            m.box_(TRIM, CLOTH, [arm, FLOOR + 0.644, z + f * 0.028], [0.038, 0.005, 0.385]);
+            m.box_(TRIM, ALLOY, [arm, FLOOR + 0.485, z - f * 0.08], [0.037, 0.235, 0.107]);
             if people < 4 && (j * 7 + i * 3 + k * 2 + (s > 0.) as usize) % 13 == 0 {
                 let coat = [0x373e58, 0x753e38, 0x335252, 0x968780][(j + i) % 4];
                 passenger(m, [x, FLOOR + 0.018, z], f, rgb(coat), rgb(0x281e1b));
@@ -2804,7 +3088,10 @@ fn saloon(m: &CoachMesh, i: usize, s: f64) {
             }
         }
         let p = |v: f64, h: f64, d: f64| [s * 0.875 + v, FLOOR + h, z + f * d];
-        m.box_(TRIM, rgb(0x9b9d9f), p(0., 0.557, 0.164), [0.076, 0.209, 0.101]);
+        m.box_(TRIM, FRAME, p(0., 0.534, -0.113), [0.096, 0.228, 0.123]);
+        m.box_(TRIM, rgb(0x9b9d9f), p(0., 0.556, 0.164), [0.076, 0.176, 0.101]);
+        m.box_(TRIM, ALLOY, p(0., 0.659, 0.01), [0.076, 0.033, 0.401]);
+        m.box_(TRIM, CLOTH, p(0., 0.676, 0.012), [0.065, 0.006, 0.381]);
         for d in SIDES {
             m.box_(indoor(1.), rgb(0x7cdf82), p(0.016 * d, 0.618, 0.217), [0.021, 0.006, 0.008]);
             let y = 0.534 + 0.031 * d;
@@ -2813,11 +3100,7 @@ fn saloon(m: &CoachMesh, i: usize, s: f64) {
                 m.box_(TRIM, LIP, p(a * 0.011, y, 0.221), [0.004, 0.004, 0.004]);
             }
         }
-        m.box_(STEEL, ALLOY, [s * 1.113, 2.827, z], [0.233, 0.04, 0.129]);
-        for d in SIDES {
-            let x = s * 1.105 + d * 0.056;
-            m.rod(indoor(0.939), LIP, [x, 2.794, z], [x, 2.812, z], 0.029, 7., 0.033, true);
-        }
+        reading_lamps(m, s, z);
     }
 }
 
@@ -3120,6 +3403,124 @@ mod tests {
     fn ray_hits(g: &crate::model::CoachGeometry, eye: V, dir: V) -> bool {
         first_hit(g, eye, dir).is_some()
     }
+
+    #[test]
+    fn sliding_treads_have_open_slots_and_opposite_markings() {
+        for s in SIDES {
+            for z in [door(0), door(1), door(2)] {
+                let m = mesh();
+                step_case(&m, s, z);
+                let cover = m.take().body;
+                let blocked = |y, w: f64| ray_hits(&cover, [s * 1.61, y, z + w], [-s, 0., 0.]);
+                assert!(blocked(0.71, 0.));
+                for (level, (y, depth, travel)) in STEPS.into_iter().enumerate() {
+                    assert!(blocked(y, -0.49) && blocked(y, 0.49));
+                    let m = mesh();
+                    tread(&m, s, level);
+                    let tray = m.take().body;
+                    for v in &tray.vertices {
+                        let [x, h, w] = v.position.map(f64::from);
+                        assert!(STEP_CLEAR - h.abs() > 0.013 && STEP_SLOT - w.abs() > 0.019);
+                        // 가동 방향이 x 하나이므로 끝점뿐 아니라 이동 구간 전체에서 통과한다.
+                        assert!(!blocked(y + h, w));
+                        let tip = HALF - depth / 2. + s * x;
+                        assert!(tip <= HALF + 1e-6 && tip + travel > HALF - 0.06);
+                    }
+                    let mut bands = 0;
+                    for q in tray.vertices.chunks_exact(4) {
+                        if q[0].color[0] < 200 || q[0].color[2] > 30 {
+                            continue;
+                        }
+                        assert!(q.iter().all(|v| v.normal[1] > 32000));
+                        let slope = s * f64::from(q[1].position[2] - q[0].position[2]);
+                        assert!((slope - if level == 0 { -0.104 } else { 0.104 }).abs() < 1e-6);
+                        bands += 1;
+                    }
+                    assert_eq!(bands, 7);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dampers_attach_to_the_outer_frame() {
+        for s in SIDES {
+            let m = mesh();
+            suspension(&m, s);
+            let parts = m.take().body;
+            assert!(parts.vertices.iter().all(|v| {
+                let [x, y, z] = v.position.map(f64::from);
+                s * x < 1.42 && y > 0.32 && y < 0.945 && z.abs() < AXLES * 0.5 - 0.156
+            }));
+            let outer = |h, z| {
+                let k = first_hit(&parts, [s * HALF, h, z], [-s, 0., 0.]).unwrap();
+                s * f64::from(parts.vertices[k].position[0])
+            };
+            for d in SIDES {
+                for h in [0.382, 0.45, 0.71, 0.858, 0.88] {
+                    assert!(outer(h, d * DAMPER_Z) > 1.25);
+                }
+                for u in [0., 0.25, 0.5, 0.75, 1.] {
+                    assert!(outer(0.472, u * d * LINK_Z) > 1.24);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn seat_profile_and_task_lamps_face_the_passenger() {
+        for f in SIDES {
+            let m = mesh();
+            let z = f * 8.78;
+            chair_back(&m, 1.143, z, f, Some(-1.));
+            let seat = m.take().body;
+            let mut cover = 0;
+            for v in &seat.vertices {
+                let [x, y, w] = v.position.map(f64::from);
+                let (u, h, d) = ((x - 1.143).abs(), y - FLOOR, f * (w - z));
+                assert!(u < 0.25 && d > -PITCH + 0.31 && h < 1.24);
+                if v.finish[2] == 19 {
+                    assert!((u - CAP_HALF).abs() < 1e-6);
+                    if h < 1.194 {
+                        let gap = (d - pad_at(h, 2)).max(pad_at(h, 3) - d);
+                        assert!((gap - 0.003).abs() < 2e-6);
+                    } else {
+                        assert!((h - 1.196).abs() < 1e-6);
+                    }
+                    cover += 1;
+                }
+            }
+            assert!(cover >= 40);
+            for face in seat.indices.chunks_exact(3) {
+                let [a, b, c] = [0, 1, 2].map(|j| seat.vertices[face[j] as usize].position.map(f64::from));
+                let area = cross(minus(b, a), minus(c, a));
+                let dot = face
+                    .iter()
+                    .map(|&i| {
+                        let n = seat.vertices[i as usize].normal;
+                        (0..3).map(|k| area[k] * f64::from(n[k])).sum::<f64>()
+                    })
+                    .sum::<f64>();
+                assert!(dot > 0., "등판 삼각형 {face:?}");
+            }
+            for on in [true, false] {
+                let m = mesh();
+                supply(&m, on);
+                reading_lamps(&m, f, z);
+                let lights = m.take().body;
+                for t in SIDES {
+                    let x = f * (1.113 + 0.063 * t);
+                    for (dx, dz, glow) in [(-0.022, 0., 30), (0.046, 0.019, 31)] {
+                        let k = first_hit(&lights, [x + f * dx, 2.7, z + f * dz], [0., 1., 0.]).unwrap();
+                        let v = &lights.vertices[k];
+                        assert!(v.normal[1] < 0);
+                        assert_eq!(v.finish[2], if on { glow } else { 0 });
+                    }
+                }
+            }
+        }
+    }
+
     fn check_driver_view(detail: &Detail) {
         let car = &detail.cars[0];
         let body = |material: Mat| {

@@ -28,7 +28,7 @@ pub mod line_five_seats {
     pub const ORDINARY: f64 = rgb(0xb67bc2);
     pub const PREGNANT: f64 = rgb(0xe491ba);
     pub const ACCESSIBLE: f64 = rgb(0x90c6da);
-    pub const PRIORITY: f64 = rgb(0xe5bf62);
+    pub const PRIORITY: f64 = rgb(0x90c6da);
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place {

@@ -105,8 +105,15 @@ pub struct Journey {
     /// Number and kind of the train of the timetable.
     #[serde(default)]
     pub train: Option<String>,
+    /// "내선순환", of a train that goes round and round.
+    #[serde(default)]
+    pub round: Option<String>,
 }
 impl Journey {
+    /// Where the train goes, as passengers say it.
+    pub fn bound(&self) -> String {
+        self.round.clone().unwrap_or_else(|| format!("{}행", self.stations[self.last()].name))
+    }
     pub fn last(&self) -> usize {
         self.calls.last().copied().unwrap_or(0)
     }

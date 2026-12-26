@@ -1,7 +1,7 @@
 //! 한 선로를 두 노선이 조금 어긋난 자리에 두 번 그리는 곳을 찾는다. 옆 노선의 선로가 이 열차의
 //! 선로나 다른 옆 선로에서 0.05~1.5 m 떨어진 채로 이어지는 길이를 4 m마다 잰다. 진짜 분기기는 그 사이를
 //! 40 m 안에 지나간다.
-use super::FILES;
+use super::{FILES, db};
 use seoul_port::course::Course;
 use seoul_port::scene::guro_junction::guro_beside;
 use seoul_port::scene::other_lines;
@@ -28,6 +28,19 @@ const CROSSINGS: &[([&str; 2], &str, [f64; 2])] = &[
     (["K1S", "K1G"], "영등포", [660., 720.]),
     (["K1D", "K1G"], "영등포", [660., 720.]),
 ];
+/// 18번보다 완만한 분기기 가운데 지도에 있는 것: 두 노선, 역, 가운데까지의 거리. 고속 분기기 F26은
+/// 반지름이 2,500 m라 0.05 m에서 1.5 m까지 71 m가 걸린다(셈한 값). 여기 있어도 벌어지기만 해야 한다.
+const GENTLE: &[([&str; 2], &str, [f64; 2])] = &[
+    // 시흥연결선(OSM 310013695, 310013693)이 경부 본선(625513371, 625513372)에서 갈라진다. 지도의 벌어짐이
+    // F26에 맞지만 분기기의 번호가 적힌 자료는 찾지 못했다.
+    (["K1S", "K1G"], "금천구청", [430., 480.]),
+    (["K1D", "K1G"], "금천구청", [430., 480.]),
+];
+const GENTLE_LENGTH: f64 = 80.;
+/// 한쪽으로 갈수록 벌어지기만 하는가. 나란히 어긋난 두 선로는 그렇지 않다.
+fn parts(row: &[f64]) -> bool {
+    row.is_sorted_by(|p, q| p.abs() < q.abs()) || row.is_sorted_by(|p, q| p.abs() > q.abs())
+}
 /// 두 선로가 1.5 m 안에 있는 동안 한쪽에서 다른 쪽으로 넘어가는가.
 fn crosses(row: &[f64]) -> bool {
     let (a, z) = (row[0], row[row.len() - 1]);
@@ -38,7 +51,7 @@ fn crosses(row: &[f64]) -> bool {
 fn neighbouring_lines_do_not_draw_a_track_twice() {
     let mut found = vec![];
     for line in FILES.net.iter().filter(|l| l.shared) {
-        let (plan, tracks) = departure(&FILES.db, &line.code, 0, 1., None, None);
+        let (plan, tracks) = departure(&db(), &line.code, 0, 1., None, None);
         let c = Course::new(&plan.line, 1., &tracks);
         let roads: Vec<_> = other_lines::other_roads(&c).collect();
         let mut look = |name: String, pair: [&str; 2], [a, z]: [f64; 2], off: &dyn Fn(f64) -> f64| {
@@ -51,10 +64,10 @@ fn neighbouring_lines_do_not_draw_a_track_twice() {
                 let list: String = list.iter().map(|x| format!(" {x:.2}")).collect();
                 found.push(format!("{} {} {:+.0} m, 길이 {:.0} m, {name} {most:.2} m까지 {what}:{list}", line.code, s.stop.name, from - s.d, end - from));
             };
-            let known = |end: f64, count: usize| {
+            let known = |list: &[([&str; 2], &str, [f64; 2])], end: f64, count: usize| {
                 let middle = end - count as f64 * STEP / 2.;
                 let s = c.nearest(middle);
-                CROSSINGS.iter().any(|(lines, stop, [from, to])| {
+                list.iter().any(|(lines, stop, [from, to])| {
                     lines.iter().all(|k| pair.contains(k)) && s.stop.name == *stop && (*from..=*to).contains(&(middle - s.d))
                 })
             };
@@ -66,7 +79,7 @@ fn neighbouring_lines_do_not_draw_a_track_twice() {
                 } else if !near.is_empty() {
                     let list = std::mem::take(&mut near);
                     // 더 길게 붙어 있으면 건너는 것이 아니라 한 선로를 함께 쓰는 것이다.
-                    if list.len() as f64 * STEP <= 2. * TURNOUT && crosses(&list) && !known(d, list.len()) {
+                    if list.len() as f64 * STEP <= 2. * TURNOUT && crosses(&list) && !known(CROSSINGS, d, list.len()) {
                         tell(d, &list, "다가가 건너감");
                     }
                 }
@@ -74,7 +87,13 @@ fn neighbouring_lines_do_not_draw_a_track_twice() {
                     row.push(off);
                 } else if !row.is_empty() {
                     let list = std::mem::take(&mut row);
-                    let most = if crosses(&list) && known(d, list.len()) { 2. * TURNOUT } else { TURNOUT };
+                    let most = if crosses(&list) && known(CROSSINGS, d, list.len()) {
+                        2. * TURNOUT
+                    } else if parts(&list) && known(GENTLE, d, list.len()) {
+                        GENTLE_LENGTH
+                    } else {
+                        TURNOUT
+                    };
                     if list.len() as f64 * STEP > most {
                         tell(d, &list, "어긋남");
                     }
@@ -115,7 +134,7 @@ fn neighbouring_lines_do_not_draw_a_track_twice() {
 fn single_track_is_one_road_for_both_directions() {
     let mut wrong = 0;
     for line in FILES.net.iter().filter(|l| l.shared) {
-        let (plan, tracks) = departure(&FILES.db, &line.code, 0, 1., None, None);
+        let (plan, tracks) = departure(&db(), &line.code, 0, 1., None, None);
         let c = Course::new(&plan.line, 1., &tracks);
         let single = c.track.sections.iter().flatten().filter_map(|s| s.single);
         for [a, z] in single {
@@ -146,7 +165,7 @@ fn neighbouring_tracks_do_not_stop_short() {
     const FAR: f64 = 40.;
     let mut found = vec![];
     for line in FILES.net.iter().filter(|l| l.shared) {
-        let (plan, tracks) = departure(&FILES.db, &line.code, 0, 1., None, None);
+        let (plan, tracks) = departure(&db(), &line.code, 0, 1., None, None);
         let c = Arc::new(Course::new(&plan.line, 1., &tracks));
         let roads: Vec<_> = other_lines::other_roads(&c).collect();
         let at = |i: usize, d: f64| [other_lines::axis(&c, i, d), other_lines::rise(&c, i, d)];

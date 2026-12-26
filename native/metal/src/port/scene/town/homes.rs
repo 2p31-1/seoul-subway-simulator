@@ -55,13 +55,14 @@ pub fn finish(b: &Batch, home: &Home, ground: f64, land: &dyn Land) {
             attached(b, home, ground, land);
             // A stairwell hut, a tank and the odd tin shelter on the flat roof.
             if w > 5. && l > 5. && !(w > 7. && l > 6.) {
-                part(Mat::BASE, 0., l * 0.22, top + 1.15, [js::min(2.7, w * 0.5), 2.3, js::min(3.2, l * 0.4)], 0xb3aca0);
+                let deep = js::min(3.2, l * 0.4);
+                part(Mat::BASE, 0., deep * 0.5 + 0.35 - l * 0.5, top + 1.15, [js::min(2.7, w * 0.5), 2.3, deep], 0xb3aca0);
             }
             if rng.next() < 0.55 {
                 tank(b, row, top, &rng);
             }
             if l > 8. && rng.next() < 0.24 {
-                let (u, v, tone) = (w * 0.24, -l * 0.3, pick(&[0x4b7f94, 0x5c8f72, 0xa9aba6]));
+                let (u, v, tone) = (w * 0.24, l * 0.3, pick(&[0x4b7f94, 0x5c8f72, 0xa9aba6]));
                 let (a, d) = (w * 0.42, js::min(4.2, l * 0.32));
                 part(Mat::BASE, u, v, top + 2.28, [a, 0.09, d], tone);
                 for (i, j) in [(-0.46, -0.46), (0.46, -0.46), (-0.46, 0.46), (0.46, 0.46)] {

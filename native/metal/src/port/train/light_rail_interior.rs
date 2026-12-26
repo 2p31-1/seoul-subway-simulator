@@ -118,8 +118,8 @@ pub fn front_seats(m: &CoachMesh, f: &TrainSpec) {
     let door = f.doors[0] - f.door_width / 2. - 0.16;
     for s in SIDES {
         match &*f.code {
-            "Kl" => bench_row(m, f, s, door - 0.675, 3., rgb(0x86a45c), false),
-            "Km" => bench_row(m, f, s, door - 1.04, 5., light_rail_profile("Km").unwrap().seat, false),
+            "Kl" => bench_row(m, f, s, door - 0.675, 3., rgb(0x86a45c), Pink::None),
+            "Km" => bench_row(m, f, s, door - 1.04, 5., light_rail_profile("Km").unwrap().seat, Pink::None),
             "Kp" => {
                 let seat = light_rail_profile("Kp").unwrap().seat;
                 let pt = |d: f64, y: f64, z: f64| [s * (f.width / 2. - d), f.floor + y, z];
@@ -227,7 +227,10 @@ pub fn wheel_seats(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, s: f64) {
 
 // Reference carriages: https://2427junction.com/61a-8y110.jpg,
 // 8u109.jpg, 8ui07.jpg, 8gp13.jpg, 8sl08.jpg and 8i111.jpg.
-pub fn light_rail_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64) {
+///
+/// `both` is for the middle car of the Sillim line, where either end of the row
+/// is for expectant mothers (SL209, 61a-8sl08.jpg). The end cars have one seat a row.
+pub fn light_rail_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, both: bool) {
     let LightRail { seat, count, .. } = light_rail_profile(&f.code).unwrap();
     let pt = |d: f64, y: f64, z: f64| [s * (f.width / 2. - d), f.floor + y, z];
     let val = f.code == "Kj";
@@ -248,11 +251,19 @@ pub fn light_rail_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64) {
         }
         return;
     }
-    bench_row(m, f, s, mid, count, seat, !mag);
+    bench_row(m, f, s, mid, count, seat, if mag { Pink::None } else if both { Pink::Both } else { Pink::One });
+}
+
+/// Which ends of a row are seats for expectant mothers.
+#[derive(Clone, Copy, PartialEq)]
+enum Pink {
+    None,
+    One,
+    Both,
 }
 
 /// A row of seats along the side, with its panels, rails and poles.
-fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f64, maternity: bool) {
+fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f64, maternity: Pink) {
     let LightRail { pitch, .. } = light_rail_profile(&f.code).unwrap();
     let pt = |d: f64, y: f64, z: f64| [s * (f.width / 2. - d), f.floor + y, z];
     let val = f.code == "Kj";
@@ -280,7 +291,11 @@ fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f
         } else if val {
             shell_seat(m, f, s, GEL, seat, pitch, z);
         } else {
-            let pink = maternity && k == (if s == 1. { 0. } else { count - 1. });
+            let pink = match maternity {
+                Pink::None => false,
+                Pink::One => k == (if s == 1. { 0. } else { count - 1. }),
+                Pink::Both => k == 0. || k == count - 1.,
+            };
             for pad in [PAN, BACK] {
                 m.upholstered_pad(pad, if pink { rgb(0xcb4f82) } else { seat }, s, f.width / 2., f.floor, z - pitch / 2., z + pitch / 2.);
             }

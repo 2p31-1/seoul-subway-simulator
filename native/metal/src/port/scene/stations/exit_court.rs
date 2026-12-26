@@ -18,13 +18,13 @@ const RAMP: f64 = 1.6;
 const BESIDE: f64 = 3.6;
 const STREET: f64 = 8.;
 const AHEAD: f64 = 6.2;
-/// The exits of the Seohae Line stand on broad walks along the streets (4449, 4445,
+/// Most exits of the Seohae Line stand on broad walks along the streets (4449, 4445,
 /// 29460, 29455, 23835), those of Seonbu on a paved square among lawns (19343,
 /// 27269, 27270, 27271). The streets of the map are narrower than the real ones and
 /// leave them on bare ground, 5 to 20 m away. Station, exit, the side of the local
 /// u that the street is on, and how far the kerb is from the middle of the exit.
 /// No street of the map is near Seonbu: there the size of the square is an estimate.
-const WALKS: [(&str, &str, f64, f64); 26] = [
+const WALKS: [(&str, &str, f64, f64); 29] = [
     ("소새울", "1", -1., 13.),
     ("소새울", "2", 1., 4.),
     ("소새울", "3", -1., 14.),
@@ -48,9 +48,13 @@ const WALKS: [(&str, &str, f64, f64); 26] = [
     ("선부", "4", 1., 12.),
     ("선부", "5", 1., 12.),
     ("초지", "3", 1., 14.),
-    ("초지", "4", 1., 13.),
+    ("초지", "4", -1., 13.),
     ("시우", "3", -1., 9.),
     ("시우", "4", 1., 8.),
+    // On the walk of Yeouidaebang-ro 20-gil (23839, 23840, 24797, 24799).
+    ("보라매공원", "1", -1., 5.3),
+    ("보라매공원", "2", 1., 12.4),
+    ("녹천", "1", -1., 2.7),
 ];
 /// How far such a walk goes on past the forecourt, along the street, est.
 const ALONG: f64 = 4.;

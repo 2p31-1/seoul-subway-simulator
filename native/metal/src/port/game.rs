@@ -20,6 +20,9 @@ use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+/// Seconds the doors stay open where a passenger has gone straight to, on a
+/// trip without a timetable.
+const STAY: f64 = 20.;
 /// Presses of a flight which count one by one.
 const COUNTED: [FlightKey; 3] = [FlightKey::Up, FlightKey::Forward, FlightKey::Crouch];
 
@@ -39,6 +42,8 @@ pub trait Scene {
     fn release_mouse(&mut self);
     fn track_mouse(&mut self, dt: f64, enabled: bool);
     fn move_flight(&mut self, dt: f64, held: Controls);
+    /// How many times as fast as usual a person flies.
+    fn set_flight(&mut self, _times: f64) {}
     fn move_cab(&mut self, metres: f64);
     fn turn_head(&mut self, left: f64, up: f64);
     fn zoom(&mut self, amount: f64);
@@ -62,6 +67,9 @@ pub trait Scene {
         None
     }
     fn put(&mut self, _at: [f64; 2]) {}
+    /// Set a person down on the platform where the train stands, after
+    /// `switch_to` the view of one.
+    fn land(&mut self, _sim: &Simulation) {}
     /// The wiper switch, after turning it one position on if `turn`.
     fn wiper(&mut self, _turn: bool) -> Speed {
         Speed::Off
@@ -402,6 +410,8 @@ pub struct Game {
     kept: f64,
     /// What a trip that is gone on with looks at first.
     look: Option<Look>,
+    /// This trip was gone to from another station, not taken up again.
+    moved: bool,
 }
 fn time_key(p: &Preferences) -> (String, Option<LightMode>) {
     (p.time.clone(), p.light)
@@ -449,13 +459,41 @@ impl Game {
             after: 0.,
             kept: 0.,
             look: None,
+            moved: false,
         })
+    }
+    /// Take the place of a trip whose passenger goes straight to the station
+    /// where this one begins. `later` is how many seconds later it is here.
+    pub fn take_over(&mut self, previous: &Simulation, later: f64, look: Look) {
+        self.sim.environment_start = previous.environment_start + (previous.elapsed + later) * 1000.;
+        if self.sim.plan.service.is_none() {
+            // Time to look about before the doors close.
+            self.sim.dwell = STAY;
+        }
+        if let (Some(rails), Some(old)) = (&mut self.sim.adhesion, &previous.adhesion) {
+            rails.fallen = old.fallen;
+        }
+        // They go by the clock.
+        (self.sim.signals, self.sim.radio) = (None, None);
+        self.sim.set_signals(self.preferences.trains);
+        self.sim.set_radio(self.preferences.radio, self.preferences.falling());
+        self.sim.set_incidents(self.preferences.incidents);
+        let view = match look.view {
+            // A walker, or somebody in the air, comes down on the platform.
+            View::Glide => View::Free,
+            View::Side | View::Top | View::Scene => View::Passenger,
+            view => view,
+        };
+        (self.look, self.moved) = (Some(Look { view, ..look }), true);
+    }
+    /// What the player looks at.
+    pub fn look(&self, scene: &impl Scene) -> Look {
+        Look { view: scene.mode(), car: scene.car(), sitting: scene.sitting(), at: scene.whereabouts() }
     }
     /// Begin where the saved trip was cut short, standing still. `clock` tells
     /// which time of day is set, as in the saved trip.
     pub fn resume_from(&mut self, saved: &Saved, clock: &str, wall: f64) -> Result<(), Unfit> {
         self.sim.resume(saved, clock, &self.preferences, wall)?;
-        self.sim.adhesion = None;
         self.sim.set_fall(self.preferences.falling());
         (self.sim.signals, self.sim.radio) = (None, None);
         self.sim.set_signals(self.preferences.trains);
@@ -473,9 +511,21 @@ impl Game {
         self.sim.results = previous.results.clone();
         self.sim.distance_travelled = previous.distance_travelled;
         self.sim.environment_start = previous.environment_start;
-        self.sim.elapsed = previous.elapsed;
+        (self.sim.elapsed, self.sim.begun) = (previous.elapsed, previous.elapsed);
         self.sim.continue_at_station(previous);
-        (self.sim.adhesion, self.sim.flats) = (previous.adhesion.clone(), previous.flats);
+        // The roofs and the cars are those of the new line.
+        if let (Some(rails), Some(old)) = (&mut self.sim.adhesion, &previous.adhesion) {
+            rails.fallen = old.fallen;
+        }
+        self.sim.flats = previous.flats;
+        // They were made for a trip that begins now.
+        (self.sim.signals, self.sim.radio) = (None, None);
+        self.sim.set_signals(self.preferences.trains);
+        self.sim.set_radio(self.preferences.radio, self.preferences.falling());
+        if let (Some(radio), Some(old)) = (&mut self.sim.radio, &previous.radio) {
+            radio.marks = old.marks;
+        }
+        self.sim.set_incidents(self.preferences.incidents);
     }
     pub fn begin(&mut self, scene: &mut impl Scene, now: f64) {
         self.stage = Stage::On;
@@ -491,6 +541,12 @@ impl Game {
             }
             self.show_view(scene);
         }
+        if self.moved {
+            if look.view == View::Free {
+                scene.land(&self.sim);
+            }
+            return self.keep(scene);
+        }
         self.pause(scene, false);
         scene.render(&self.sim, &self.preferences, now, 0.);
     }
@@ -500,7 +556,7 @@ impl Game {
             return;
         }
         self.kept = self.last;
-        self.effects.push(Effect::Keep(Look { view: scene.mode(), car: scene.car(), sitting: scene.sitting(), at: scene.whereabouts() }, None));
+        self.effects.push(Effect::Keep(self.look(scene), None));
     }
     /// What to do since the last call.
     pub fn effects(&mut self) -> std::vec::Drain<'_, Effect> {
@@ -648,7 +704,15 @@ impl Game {
             // Nothing to go back to so soon after the departure.
             return self.effects.push(Effect::Restart(self.sim.mode, self.sim.plan.clone()));
         };
+        // The settings may have changed since the derailment.
+        let start = self.sim.environment_start;
         self.sim = to;
+        self.sim.announce_again();
+        if self.sim.environment_start != start && self.sim.plan.service.is_none() {
+            // The intercity trains go by this clock.
+            self.sim.signals = None;
+        }
+        (self.sim.environment_start, self.sim.driver_assist) = (start, self.preferences.assist);
         self.sim.set_fall(self.preferences.falling());
         self.sim.set_signals(self.preferences.trains);
         self.sim.set_radio(self.preferences.radio, self.preferences.falling());
@@ -724,6 +788,7 @@ impl Game {
     /// People take off and land by themselves, which changes the view.
     fn move_flight(&mut self, scene: &mut impl Scene, dt: f64, held: Controls) {
         let mode = scene.mode();
+        scene.set_flight(self.preferences.flight);
         scene.move_flight(dt, held);
         if scene.mode() != mode {
             self.effects.push(Effect::View { mode: scene.mode(), car: scene.car(), sitting: false });
@@ -1314,6 +1379,10 @@ impl Game {
                 self.time_key = time;
                 let booked = self.sim.plan.service.as_ref().map(|s| s.start);
                 self.sim.environment_start = environmental_start(&self.preferences, self.sim.elapsed, wall, booked);
+                if booked.is_none() {
+                    // The intercity trains go by this clock.
+                    self.sim.signals = None;
+                }
             }
             scene.update_settings();
             if self.stage != Stage::Loading {

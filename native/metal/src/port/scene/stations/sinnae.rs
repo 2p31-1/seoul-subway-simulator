@@ -2,7 +2,7 @@
 use crate::course::Platform;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::catenary::supports;
+use crate::scene::catenary::supports_on;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{OPEN_PAVING, PAVING_PITCH};
@@ -216,7 +216,7 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
     // The contact wire hangs straight from the slab inside the hall.
     let wire = b.course.line.train.wire;
     if wire != 0. {
-        supports(a + 2., z - 2., |d, _| {
+        supports_on(&b.course, a + 2., z - 2., |d, _| {
             b.box_(Mat::STEEL, d, 0., (wire + 0.24 + roof) / 2., 0.07, roof - wire - 0.24, 0.07, 0x7e8283);
             b.pole(Mat::BASE, d, 0., wire + 0.42, 0.07, 0.26, 0x9a5b41);
         });

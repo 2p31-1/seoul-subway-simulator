@@ -49,8 +49,8 @@ pub struct Road {
     pub name: Option<Arc<str>>,
     pub english: Option<Arc<str>>,
     pub kind: RoadKind,
-    /// 차로를 고치며 옮긴 도로가 지도에 있던 두 끝.
-    pub mapped: Option<Box<[f64; 4]>>,
+    /// 차로를 고치며 옮긴 도로가 지도에 있던 두 끝과 폭.
+    pub mapped: Option<Box<([f64; 4], f64)>>,
 }
 /// What the overlays of a line or campus know about their own roads.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -74,7 +74,14 @@ impl Road {
     }
     /// 지도 자료에 적힌 두 끝. 다른 표가 이 좌표로 도로를 찾는다.
     pub fn map_ends(&self) -> [f64; 4] {
-        self.mapped.as_deref().copied().unwrap_or([self.x, self.z, self.u, self.v])
+        self.mapped.as_deref().map_or([self.x, self.z, self.u, self.v], |(ends, _)| *ends)
+    }
+    /// 차로를 고치며 옆으로 물러난 연석의 가장 먼 거리.
+    pub fn drawn_in(&self) -> f64 {
+        self.mapped.as_deref().map_or(0., |([x, z, u, v], width)| {
+            let moved = js::max(js::hypot(&[self.x - x, self.z - z]), js::hypot(&[self.u - u, self.v - v]));
+            moved + js::max(0., (width - self.width) / 2.)
+        })
     }
     pub fn is_campus(&self) -> bool {
         matches!(self.kind, RoadKind::Campus { .. })

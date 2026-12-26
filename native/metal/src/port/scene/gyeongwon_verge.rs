@@ -105,7 +105,7 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K112", start: -416., end: -270., side: -1., ..STRIP },
     Verge { code: "K112", start: -681., end: -577., side: 1., offset: Some(WORK_FENCE), wall: Some(Wall::Screen), ..STRIP },
     Verge { code: "K112", start: -577., end: -552., side: 1., offset: Some(WORK_FENCE), wall: Some(Wall::Mesh), ..STRIP },
-    // Dry-laid stone revetment behind the grass past the church (59661).
+    // Dry-laid stones in two heaps behind the grass past the church (59661).
     Verge { code: "K112", start: -550., end: -484., side: 1., offset: Some(12.4), stones: true, ..STRIP },
     Verge { code: "K112", start: -481., end: -454., side: 1., offset: Some(WORK_FENCE), ..STRIP },
     Verge { code: "K112", start: -337., end: -112., side: 1., offset: Some(35.8), wall: Some(Wall::Blue), ..STRIP },
@@ -209,6 +209,12 @@ fn bank_top(o: f64) -> f64 {
     -1.
 }
 
+/// Share of the full height `u` metres along the stones of 59661: a heap with a steep near
+/// end that has slumped at the far one, a gap, and a lower one. Lengths are estimates.
+fn stone_heaps(u: f64) -> f64 {
+    let heap = |a: f64, z: f64, near: f64, far: f64| js::max(0., js::min_of([1., (u - a) / near, (z - u) / far]));
+    js::max(heap(5., 37., 0.9, 9.), 0.8 * heap(41., 64., 5., 2.))
+}
 fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
     let c = &b.course;
     let s = c.dir;
@@ -425,18 +431,16 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         }
     }
     if strip.stones {
-        // Seven courses, each set back a little, slumped halfway along. Loose
-        // blocks stand proud of a dark core.
-        let top = |d: f64| {
-            let u = along(d) - strip.start;
-            js::min_of([1., u / 3., (strip.end - strip.start - u) / 3.]) * (1. - 0.42 * js::exp(-js::pow((u - 37.) / 4.5, 2.)))
-        };
+        // Ten courses, each set back a little. Loose blocks stand proud of a dark core.
+        const COURSES: usize = 10;
+        const COURSE: f64 = 0.231;
+        let top = |d: f64| stone_heaps(along(d) - strip.start);
         let slump = |d: f64, _: f64, h: f64| -0.75 + (h + 0.75) * js::max(0.03, top(d));
         let form = || Sweep { shift: Some(&anchor), uv_origin: st.d, back: b.back(), height: Some(&slump), ..Sweep::default() };
-        for i in 0..7 {
+        for i in 0..COURSES {
             let k = i as f64;
-            let (o, y) = (sign * k * 0.11, -0.75 + k * 0.33);
-            let mut course = [P(o, y), P(o, y + 0.31), P(o + sign * 0.13, y + 0.33)];
+            let (o, y) = (sign * k * 0.077, -0.75 + k * COURSE);
+            let mut course = [P(o, y), P(o, y + COURSE - 0.02), P(o + sign * 0.1, y + COURSE)];
             if sign <= 0. {
                 course.reverse();
             }
@@ -444,17 +448,17 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         }
         let last = js::max(along(lo), along(hi));
         let blocks = js::range(js::floor(js::min(along(lo), along(hi)) / 0.86), f64::INFINITY).take_while(|n| n * 0.86 < last);
-        for (n, i) in blocks.flat_map(|n| (0..7).map(move |i| (n, i as f64))) {
-            let rng = random(js::imul((n * 7. + i) as i32, js::to_int32(2654435761.)) as f64);
+        for (n, i) in blocks.flat_map(|n| (0..COURSES).map(move |i| (n, i as f64))) {
+            let rng = random(js::imul((n * COURSES as f64 + i) as i32, js::to_int32(2654435761.)) as f64);
             let d = st.d + s * (n + i % 2. * 0.5) * 0.86;
             let k = js::max(0.03, top(d));
-            if d < lo || d >= hi || rng.next() < 0.05 {
+            if d < lo || d >= hi || k < 0.12 || rng.next() < 0.05 {
                 continue;
             }
             let grey = 0xa4 + js::floor(rng.next() * 52.) as u32;
-            let x = anchor(d) + sign * (i * 0.11 + 0.06 - rng.next() * 0.09);
-            let (y, long) = (-0.75 + (i + 0.5) * 0.33 * k, 0.68 + rng.next() * 0.16);
-            b.box_(cement(b), d, x, y, 0.26, 0.27 * k, long, grey << 16 | (grey + 1) << 8 | (grey - 5));
+            let x = anchor(d) + sign * (i * 0.077 + 0.06 - rng.next() * if k < 0.9 { 0.2 } else { 0.07 });
+            let (y, long) = (-0.75 + (i + 0.5) * COURSE * k, 0.62 + rng.next() * 0.2);
+            b.box_(cement(b), d, x, y, 0.26, (COURSE - 0.045) * k, long, grey << 16 | (grey + 1) << 8 | (grey - 5));
         }
         leaves(b);
         b.sweep_with(CREEPER, lo, hi, &profile(&[[0.72, 1.52], [3.6, 1.7], [4.4, -1.2]]), 0xb9c69a, 3., 4., form());
@@ -522,7 +526,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             }
             if rng.next() < 0.3 {
                 let out = if rng.next() < 0.6 { 1.6 + rng.next() * 1.6 } else { -0.5 };
-                let y = if rng.next() < 0.6 { 1.4 } else { -0.6 };
+                let y = if rng.next() < 0.6 { -0.6 + 2. * stone_heaps(along(d) - strip.start) } else { -0.6 };
                 bush(d, anchor(d) + sign * out, y, 0.9 + rng.next() * 1.1, 1.7 + rng.next() * 1.3);
             }
             // Broad crowns over the wall, in front of the flats.

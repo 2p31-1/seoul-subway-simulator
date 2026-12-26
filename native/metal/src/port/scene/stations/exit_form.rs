@@ -4,6 +4,7 @@ use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, WEB_LOOK, mat};
+use crate::scene::exit_seen::{kit, seen};
 use crate::scene::exit_shape::listed;
 use crate::scene::stations::lean_exits::lean;
 use crate::scene::geometry::Batch;
@@ -37,7 +38,7 @@ struct Lists<'a> {
     flare: HashSet<&'a str>,
     beak: HashMap<&'a str, Hand>,
     #[serde(rename = "poleSide")]
-    pole_side: HashMap<&'a str, Hand>,
+    pole_side: HashMap<&'a str, Stand>,
     bow: HashSet<&'a str>,
     barrel: HashSet<&'a str>,
     shell: HashSet<&'a str>,
@@ -57,6 +58,15 @@ static LISTS: LazyLock<Lists<'static>> =
 enum Hand {
     Left,
     Right,
+}
+/// Where the sign pillar stands, as one walks in: beside the mouth, or behind
+/// the far end of the stairs.
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stand {
+    Left,
+    Right,
+    Back,
 }
 
 /// Sign pillar beside an exit. The dark kits of Line 9 and of Incheon stand on
@@ -149,7 +159,8 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
     let id = &*format!("{}/{}", e.station, e.exit);
     let lists = &*LISTS;
     let paint = |c: &&str| u32::from_str_radix(&c[1..], 16).unwrap();
-    ExitForm {
+    let row = seen(e);
+    let mut form = ExitForm {
         steps: lists.steps.get(id).copied().unwrap_or_else(|| super::seohae_exits::steps(id)),
         pole: if lists.teal.contains(id) {
             Some(Totem::Teal)
@@ -177,7 +188,25 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
         head: lists.head.get(id).copied(),
         mouth: lists.mouth.get(id).copied().or_else(|| super::seohae_exits::mouth(id)),
         glaze: lists.glaze.get(id).map(|c| Glaze { roof: paint(&c[0]), side: c.get(1).map(paint) }),
+    };
+    let Some(row) = row else { return form };
+    form.steps = row.steps.unwrap_or(form.steps);
+    form.mouth = row.mouth.or(form.mouth);
+    form.stone = row.stone.unwrap_or(form.stone);
+    form.iron = row.iron.unwrap_or(form.iron);
+    form.city = row.city.unwrap_or(form.city);
+    if let Some(pole) = row.pole {
+        form.pole = pole.totem();
     }
+    // A roof that was read again replaces the one listed before.
+    if row.kit.is_some() || row.roof.is_some() {
+        let roof = kit(e, "form").unwrap_or("");
+        (form.slope, form.bow) = (roof == "slope" || roof == "bow", roof == "bow");
+        (form.cap, form.pier, form.flare) = (roof == "cap", roof == "pier", roof == "flare");
+        (form.truss, form.gable, form.fan, form.barrel, form.shell, form.visor, form.round) = Default::default();
+        (form.head, form.glaze) = (None, None);
+    }
+    form
 }
 /// `block(mat, u, h, v, width, height, depth, color)`
 pub type Block<'a> = &'a dyn Fn(Mat, f64, f64, f64, f64, f64, f64, u32);
@@ -203,7 +232,8 @@ pub const RISER: f64 = 0.155;
 /// Granite landing in front of the mouth and the steps up to it. The number of
 /// risers is counted on photographs, their size and the landing are estimates.
 /// Where the pavement falls away in front, more of them lead down to it.
-pub fn front_steps(e: &Entrance, s: &Site, steps: f64, skirt: f64) {
+/// Returns how far the lowest step reaches out from the mouth.
+pub fn front_steps(e: &Entrance, s: &Site, steps: f64, skirt: f64) -> f64 {
     let front = -e.length / 2.;
     let [left, right, ahead, _] = e.apron;
     let room = ahead - 0.15;
@@ -235,6 +265,7 @@ pub fn front_steps(e: &Entrance, s: &Site, steps: f64, skirt: f64) {
         (s.block)(Mat::BASE, 0., top - 0.012, front - reach + 0.012, w, 0.03, 0.03, 0xd0cdc6);
     }
     (s.block)(Mat::PAINT, 0., 0.012, front - landing * 0.45, e.width - 0.5, 0.024, 0.3, 0xf1c046);
+    landing + tread * js::max(0., steps - 1.)
 }
 
 #[derive(Clone, Copy)]
@@ -984,11 +1015,14 @@ b.kit.sign(name, &Arc::new(map), 0.92);
 b.own_sign(key);
 (s.block)(key, u + side * long / 2., 2.65, front + 0.3, long - 0.1, 0.44, 0.1, 0xffffff);
 }
-/// Free-standing exit pillar with a yellow head beside the mouth. False
-/// where the map leaves no room for it.
+fn pole_side(e: &Entrance) -> Option<Stand> {
+    let listed = || LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)).copied();
+    let right = || (super::kw_gimpo::pole_right(e) || super::seohae_exits::pole_right(e)).then_some(Stand::Right);
+    seen(e).and_then(|row| row.side).or_else(listed).or_else(right)
+}
 /// Side of the local u where the pillar of a new exit stands.
 pub fn lean_side(e: &Entrance) -> f64 {
-    if LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)) == Some(&Hand::Right) { -1. } else { 1. }
+    if pole_side(e) == Some(Stand::Right) { -1. } else { 1. }
 }
 /// Distance from the mouth to the edge of the lowest step.
 pub fn steps_reach(e: &Entrance, steps: f64) -> f64 {
@@ -999,40 +1033,48 @@ pub fn steps_reach(e: &Entrance, steps: f64) -> f64 {
     let tread = js::min(0.32, js::max(0.12, (room - 0.35) / js::max(1., steps - 1.)));
     js::max(0.35, js::min(1.1, room - tread * (steps - 1.))) + tread * (steps - 1.)
 }
-/// The middle of the sign pillar beside an exit, in its `u` and `v`.
+/// The middle of the sign pillar beside an exit, in its `u` and `v`. None where
+/// the map leaves no room for it.
 pub fn pole_place(e: &Entrance) -> Option<[f64; 2]> {
     // 43686, 43698, 43704.
     if super::ka_survey::own(e) {
         return None;
     }
-    let [left, right, ahead, _] = e.apron;
-    let front = -e.length / 2.;
-    let mut v = front + 0.45;
-    // Someone who walks in has the local +u on the left.
-    let other = left >= 0.95 && (super::kw_gimpo::pole_right(e) || super::seohae_exits::pole_right(e) || LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)) == Some(&Hand::Right));
-    let u = if right >= 0.95 && !other {
-        e.width / 2. + 0.55
-    } else if left >= 0.95 {
-        -e.width / 2. - 0.55
-    } else if ahead >= 1.6 {
-        v = front - js::min(ahead - 0.4, 2.8);
-        (e.width / 2. - 0.24) * if super::kw_gimpo::pole_right(e) { -1. } else { 1. }
-    } else {
-        return None;
-    };
-    // On the newest extensions it stands clear of the canopy, by the foot of the
-    // steps on the side of the road (44419, 44411, 29288, 18675, 29297).
-    let (u, v) = if lean(e).is_some() {
-        let side = lean_side(e);
-        let room = if side > 0. { right } else { left };
-        (side * (e.width / 2. + js::max(0.32, js::min(room - 0.3, 1.2))), front - js::max(0.6, js::min(ahead - 0.5, 2.5)))
-    } else {
-        (u, v)
-    };
-    // The pillar of the glass dome stands outside, by its front steps.
-    let place = if listed("dome", e) { [-4.5, front - 3.2] } else { [u, v] };
+    let place = pole_room(e)?;
     Some(super::k6_west::pole_spot(e).or_else(|| super::kn_survey::pole_spot(e)).unwrap_or(place))
 }
+fn pole_room(e: &Entrance) -> Option<[f64; 2]> {
+    let front = -e.length / 2.;
+    // The pillar of the glass dome stands outside, by its front steps.
+    if listed("dome", e) {
+        return Some([-4.5, front - 3.2]);
+    }
+    // Someone who walks in has the local +u on the left.
+    let [right, left, ahead, rear] = e.apron;
+    // On the newest extensions it stands clear of the canopy, by the foot of the
+    // steps on the side of the road (44419, 44411, 29288, 18675, 29297).
+    if lean(e).is_some() && (js::max(left, right) >= 0.95 || ahead >= 1.6) {
+        let side = lean_side(e);
+        let room = if side > 0. { left } else { right };
+        return Some([side * (e.width / 2. + js::max(0.32, js::min(room - 0.3, 1.2))), front - js::max(0.6, js::min(ahead - 0.5, 2.5))]);
+    }
+    let side = pole_side(e);
+    if side == Some(Stand::Back) && rear >= 0.8 {
+        return Some([0., e.length / 2. + 0.5]);
+    }
+    let beside = |side: f64, room: f64| (room >= 0.95).then_some([side * (e.width / 2. + 0.55), front + 0.45]);
+    // Where a wall or the kerb is too near, photographs show it some metres
+    // ahead of the corner on that side (20787, 28551). The distance is an estimate.
+    let before = |side: f64| (ahead >= 1.6).then(|| [side * (e.width / 2. - 0.24), front - js::min(ahead - 0.4, 2.8)]);
+    let read = match side {
+        Some(Stand::Left) => beside(1., left).or_else(|| before(1.)),
+        Some(Stand::Right) => beside(-1., right).or_else(|| before(-1.)),
+        _ => None,
+    };
+    read.or_else(|| beside(1., left)).or_else(|| beside(-1., right)).or_else(|| before(1.))
+}
+/// Free-standing exit pillar with a yellow head beside the mouth. False
+/// where the map leaves no room for it.
 pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> bool {
     let Some([u, v]) = pole_place(e) else { return false };
     let black = !matches!(pole, Totem::Teal | Totem::Blue);

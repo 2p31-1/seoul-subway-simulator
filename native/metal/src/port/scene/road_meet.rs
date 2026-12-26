@@ -18,8 +18,7 @@ const ACROSS: f64 = 0.38;
 pub const ZEBRA: f64 = 1.99;
 /// 교차로 가장자리에서 횡단보도 한가운데까지.
 const WALK: f64 = 3.;
-/// 횡단보도 한가운데에서 정지선 한가운데까지. 정지선은 횡단보도에서 2~5 m 앞에 긋는다
-/// (도로교통법 시행규칙 별표 6의 530). 여기서는 2.5 m를 띄운다.
+/// 횡단보도 한가운데에서 정지선 한가운데까지. 그 사이는 2.5 m를 띄운다.
 pub const LINE: f64 = ZEBRA + 2.5 + LINE_WIDTH / 2.;
 /// 정지선의 폭. 30~60 cm로 긋는다.
 pub const LINE_WIDTH: f64 = 0.45;
@@ -381,6 +380,52 @@ impl Meets {
         }
         Meeting { junctions, stops }
     }
+    /// 나뉜 도로의 왼쪽 가장자리에서 마주 보는 차도까지의 거리와 그 가장자리의 높이. `s`는 따라간 거리,
+    /// `lean`은 토막의 끝을 이웃 토막과 맞추려고 옆으로 1 m 갈 때마다 앞으로 미는 거리다. 두 차도 가운데
+    /// 한쪽만 답을 얻으므로 그 사이를 두 번 채우지 않는다.
+    pub fn median(&self, way: u32, s: f64, lean: f64) -> Option<(f64, f64)> {
+        let r = &self.ways[way as usize];
+        let (gap, y, i) = self.facing(way, s, lean)?;
+        let o = &self.ways[i as usize];
+        ((r.salt, r.x, r.z) < (o.salt, o.x, o.z)).then_some((gap, y))
+    }
+    /// 마주 보는 차도가 이 토막을 따라 `most` 안에 나란히 있는가. 지도에 갈라진 도로라고 적히지 않은 곳도 있다.
+    pub fn parted(&self, way: u32, most: f64) -> bool {
+        let length = self.ways[way as usize].length;
+        [0.2, 0.5, 0.8].iter().filter(|k| self.facing(way, length * **k, 0.).is_some_and(|f| f.0 < most)).count() > 1
+    }
+    /// 왼쪽 가장자리에서 마주 보는 차도까지의 거리, 그 높이와 토막.
+    fn facing(&self, way: u32, s: f64, lean: f64) -> Option<(f64, f64, u32)> {
+        let r = &self.ways[way as usize];
+        if r.back > 0. || r.bridge || r.freeway {
+            return None;
+        }
+        let half = r.width / 2.;
+        let from = r.at(s - half * lean, -half);
+        let toward = [r.dz - r.dx * lean, -r.dx - r.dz * lean];
+        let mut best: Option<(f64, f64, u32)> = None;
+        for i in self.around(way) {
+            let o = &self.ways[i as usize];
+            if !o.main || o.back > 0. || o.bridge || o.freeway || r.dx * o.dx + r.dz * o.dz > -0.9 {
+                continue;
+            }
+            let [t, q] = o.local(from);
+            let gap = (-o.width / 2. - q) / (toward[1] * o.dx - toward[0] * o.dz);
+            let t = t + (toward[0] * o.dx + toward[1] * o.dz) * gap;
+            if gap > 0. && (-0.5..=o.length + 0.5).contains(&t) && best.is_none_or(|b| gap < b.0) {
+                best = Some((gap, o.level(t.clamp(0., o.length)), i));
+            }
+        }
+        best.filter(|b| (r.level(s) - b.1).abs() < 0.6)
+    }
+    /// 이 토막 말고 `at`을 덮는 포장 가운데 가장 낮은 높이. `y`에서 1 m 넘게 떨어진 길은 다른 층이다.
+    pub fn beside(&self, way: u32, at: [f64; 2], y: f64) -> Option<f64> {
+        let over = self.around(way).filter(|i| *i != way).map(|i| &self.ways[i as usize]).filter_map(|o| {
+            let [s, q] = o.local(at);
+            ((-0.3..=o.length + 0.3).contains(&s) && q.abs() < o.width / 2.).then(|| o.level(s))
+        });
+        over.filter(|v| (v - y).abs() < 1.).min_by(f64::total_cmp)
+    }
     /// `meeting(way).junctions[n]`에서 왼쪽과 오른쪽으로 뻗는 가장 넓은 길.
     pub fn sides(&self, way: u32, n: usize) -> [Option<u32>; 2] {
         let r = &self.ways[way as usize];
@@ -465,17 +510,17 @@ pub(crate) mod tests {
         };
         Meets::of(rows.iter().enumerate().map(way).collect())
     }
-    /// 끝점이 어긋난 양방향 도로 둘이 만나는 네거리. 두 토막씩 한 길이다.
+    /// 끝점이 어긋난 양방향 도로 둘이 만나는 네거리. 두 토막씩 한 길이고, 차는 오른쪽으로 다닌다.
     pub fn divided() -> Meets {
         meets(&[
-            [-40., -4., 1., -4., 7., 2., 0.],
-            [1., -4., 40., -4., 7., 2., 0.],
-            [40., 4., 2., 4., 7., 2., 0.],
-            [2., 4., -40., 4., 7., 2., 0.],
-            [6., -40., 6., 3., 10.35, 3., 0.],
-            [6., 3., 6., 40., 10.35, 3., 0.],
-            [-6., 40., -6., -2., 10.35, 3., 0.],
-            [-6., -2., -6., -40., 10.35, 3., 0.],
+            [40., -4., -1., -4., 7., 2., 0.],
+            [-1., -4., -40., -4., 7., 2., 0.],
+            [-40., 4., -2., 4., 7., 2., 0.],
+            [-2., 4., 40., 4., 7., 2., 0.],
+            [-6., -40., -6., 3., 10.35, 3., 0.],
+            [-6., 3., -6., 40., 10.35, 3., 0.],
+            [6., 40., 6., -2., 10.35, 3., 0.],
+            [6., -2., 6., -40., 10.35, 3., 0.],
         ])
     }
 
@@ -491,9 +536,29 @@ pub(crate) mod tests {
         }
     }
     #[test]
+    fn one_carriageway_answers_for_the_median() {
+        let m = divided();
+        // 남북으로 난 두 차도의 가운데는 12 m, 폭은 10.35 m다.
+        let seen: Vec<(u32, f64)> = (4..8).filter_map(|i| Some((i, m.median(i, 10., 0.)?.0))).collect();
+        assert!(!seen.is_empty() && seen.iter().all(|(i, gap)| (*i < 6) == (seen[0].0 < 6) && (gap - 1.65).abs() < 0.01), "{seen:?}");
+        // 두 차도가 모두 안쪽을 분리대로 본다.
+        assert!((4..8).all(|i| m.parted(i, 11.) && !m.parted(i, 1.)));
+        // 양방향 도로에는 가운데 띠가 없다.
+        let two_way = meets(&[[-40., 0., 40., 0., 14., 2., 2.], [40., 20., -40., 20., 14., 2., 2.]]);
+        assert!(two_way.median(0, 10., 0.).is_none() && two_way.median(1, 10., 0.).is_none());
+    }
+    #[test]
+    fn the_lowest_neighbour_is_found_beyond_the_end() {
+        let mut m = meets(&[[-40., 0., 0., 0., 7., 1., 1.], [0., 0., 40., 0., 7., 1., 1.]]);
+        // 고갯마루: 두 길이 모두 이음매에서 내려간다.
+        (m.ways[0].a, m.ways[1].b) = (-2., -4.);
+        assert!((m.beside(0, [2., 0.], 0.).unwrap() + 0.2).abs() < 1e-9);
+        assert!(m.beside(0, [2., 5.], 0.).is_none() && m.beside(0, [2., 0.], 3.).is_none());
+    }
+    #[test]
     fn the_inside_of_a_junction_is_bare() {
         let m = divided();
-        // 서쪽에서 오는 길: 건너는 두 차도의 바깥 가장자리 x=-11.2부터 11.2까지.
+        // 동쪽에서 오는 길: 건너는 두 차도의 바깥 가장자리 x=-11.2부터 11.2까지.
         let j = m.meeting(0).junctions[0];
         assert!((j.low - 28.8).abs() < 0.1 && (j.high - 51.2).abs() < 0.1, "{j:?}");
         // 연석도 다른 차도가 덮는 곳에서 끊긴다.
