@@ -25,7 +25,7 @@ use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, Signa
 use super::yard_joins::{join_axes, joins_beside};
 use super::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use super::yongsan_north_yard::yongsan_north_axes;
-use crate::seoul::map::l1::{calling_road, open_roads, shuttle_axes};
+use crate::seoul::map::l1::{calling_road, open_roads, shuttle_axes, trunk_pair};
 use crate::course::Course;
 use crate::geom::{color, rgb, v3, CircleGeometry, Color, CylinderGeometry, Geometry, Vector3};
 use crate::js;
@@ -270,6 +270,15 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
     if joins {
         out.extend(join_axes(c, d));
         out.extend(spur_axes(c, d));
+        // Trains on the mains, the express roads and the link of Yeongdeungpo pass the two roads
+        // of the locals, which are neither their own pair nor in `open_roads`.
+        if c.line.shared && c.line.code.starts_with("K1") {
+            for [x, up] in trunk_pair(c, d) {
+                if js::abs(up) < 4. && out.iter().all(|axis| (axis - x).abs() > 0.5) {
+                    out.push(x);
+                }
+            }
+        }
     }
     out
 }

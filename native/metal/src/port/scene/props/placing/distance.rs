@@ -350,8 +350,8 @@ mod tests {
         }
     }
 
-    /// The express trains to Seoul Station run on the mains between the roads of the locals. From there too no
-    /// post stands in the road of another train.
+    /// The express trains to Seoul Station run on the mains between the roads of the locals, and the Gwangmyeong
+    /// shuttle on the link of Yeongdeungpo beside them. From there too no post stands in the road of another train.
     #[test]
     fn posts_keep_off_the_locals_beside_the_mains() {
         use crate::scene::way::{far_siding_at, siding_at};
@@ -361,10 +361,14 @@ mod tests {
         let runs = read_runs(&city::read(&format!("data/{}", runs_file("K1S", 0.0_f64))).unwrap(), "K1S").unwrap();
         let mut wrong: Vec<String> = vec![];
         let yards: Vec<[f64; 4]> = crate::seoul::pack::yards().values().flat_map(|r| r.iter().copied()).collect();
-        for dir in [1.0_f64, -1.0_f64] {
-            let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
-            let booking = Booking { run: run.clone(), day: 0.0_f64, at: 0, runs: runs.clone() };
-            let (plan, tracks) = make_departure(&data, "K1S", run.calls[0].station as usize, dir, Some(&booking), None, true);
+        for (line, dir) in [("K1S", 1.0_f64), ("K1S", -1.0_f64), ("K1G", 1.0_f64), ("K1G", -1.0_f64)] {
+            let booking = (line == "K1S").then(|| {
+                let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
+                Booking { run: run.clone(), day: 0.0_f64, at: 0, runs: runs.clone() }
+            });
+            let first = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+            let start = booking.as_ref().map_or(first, |b| b.run.calls[0].station as usize);
+            let (plan, tracks) = make_departure(&data, line, start, dir, booking.as_ref(), None, true);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             for site in &WaysidePlan::of(&c).sites {
                 let WaysideSite::Marker(m) = site else { continue };
@@ -390,13 +394,13 @@ mod tests {
                         (off < 1.8_f64).then_some(off)
                     });
                     if let Some(off) = cross.reduce(f64::min) {
-                        println!("측선 {dir:+} {d:.0} {} {:+.0} {:?}: 표지 {x:.2}, 측선까지 {off:.2}, 바깥 {:.2?}, 간격 {:.2}, 줄기 {roads:.2?}, 붙은 선로 {:.2?}, 아는 선로 {:.2?}",
+                        println!("측선 {line} {dir:+} {d:.0} {} {:+.0} {:?}: 표지 {x:.2}, 측선까지 {off:.2}, 바깥 {:.2?}, 간격 {:.2}, 줄기 {roads:.2?}, 붙은 선로 {:.2?}, 아는 선로 {:.2?}",
                             st.stop.name, d - st.d, m.kind, [-1.0_f64, 1.0_f64].map(|s| outer_axis(&c, d, s)), crate::scene::way::gap_at(&c, d), crate::scene::yard_joins::joins_beside(&c, d), rails(&c, d));
                     }
                 }
                 if near < 1.8_f64 {
                     wrong.push(format!(
-                        "{dir:+} {} {:+.0} {:?}: 표지 {places:.2?} 열차의 선로 {roads:.2?} 바깥 {:.2?} 옆 {:.2} {:.2} 아는 선로 {:.2?}",
+                        "{line} {dir:+} {} {:+.0} {:?}: 표지 {places:.2?} 열차의 선로 {roads:.2?} 바깥 {:.2?} 옆 {:.2} {:.2} 아는 선로 {:.2?}",
                         st.stop.name,
                         d - st.d,
                         m.kind,
