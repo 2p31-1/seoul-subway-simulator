@@ -5,6 +5,7 @@
 //! The shapes are estimates of ordinary clothes, without brands or uniforms.
 use super::figure::{Figure, Grip, Part, Point, Sample, VENT, share_of};
 use super::hand;
+use super::hats;
 use super::load::{self, LOADS};
 use super::portrait::{self, Fit};
 use super::tailored;
@@ -29,6 +30,8 @@ pub enum Piece {
     /// The first is for plain heads, the others for one of `portrait` each.
     Mask(usize),
     Glasses(usize),
+    /// Each for one head of `portrait`: see `hats`.
+    Hat(usize),
     Top(usize),
     Bottom(usize),
     Bag(usize),
@@ -45,6 +48,7 @@ pub const MASKS: usize = 1 + super::faces::HEADS;
 pub const GLASSES: usize = FITTED + 2 * super::faces::HEADS;
 /// Glasses from here on are fitted to a head of `portrait`, two for each.
 pub const FITTED: usize = 2;
+pub const HATS: usize = hats::HATS.len();
 pub const TOPS: usize = 10;
 pub const BOTTOMS: usize = 6;
 /// Those that were fitted from scanned patterns rather than built here.
@@ -75,7 +79,7 @@ pub fn is_pack(bag: usize) -> bool {
 /// How many pieces there are, and the place of each in a list.
 pub const PIECES: usize = CLOTHES + HANDS;
 /// Those before the hands, which are more than coloured.
-pub const CLOTHES: usize = FACES + HAIR + MASKS + GLASSES + TOPS + BOTTOMS + BAGS + LOADS + 2;
+pub const CLOTHES: usize = FACES + HAIR + MASKS + GLASSES + HATS + TOPS + BOTTOMS + BAGS + LOADS + 2;
 /// From as near as can be to as far as people are seen: see `Cast`.
 pub const LODS: usize = 9;
 
@@ -87,6 +91,7 @@ impl Piece {
             (HAIR, if let Self::Hair(i) = self { Some(i) } else { None }),
             (MASKS, if let Self::Mask(i) = self { Some(i) } else { None }),
             (GLASSES, if let Self::Glasses(i) = self { Some(i) } else { None }),
+            (HATS, if let Self::Hat(i) = self { Some(i) } else { None }),
             (TOPS, if let Self::Top(i) = self { Some(i) } else { None }),
             (BOTTOMS, if let Self::Bottom(i) = self { Some(i) } else { None }),
             (BAGS, if let Self::Bag(i) = self { Some(i) } else { None }),
@@ -108,6 +113,7 @@ impl Piece {
             .chain((0..HAIR).map(Self::Hair))
             .chain((0..MASKS).map(Self::Mask))
             .chain((0..GLASSES).map(Self::Glasses))
+            .chain((0..HATS).map(Self::Hat))
             .chain((0..TOPS).map(Self::Top))
             .chain((0..BOTTOMS).map(Self::Bottom))
             .chain((0..BAGS).map(Self::Bag))
@@ -131,6 +137,7 @@ impl Piece {
                     Self::Mask(0) => mask(&mut parts),
                     Self::Mask(i) => fitted_mask(&mut parts, &Fit::new(i - 1)),
                     Self::Glasses(i) => glasses(&mut parts, i),
+                    Self::Hat(i) => hats::build(&mut parts, i),
                     Self::Top(i) => top(&mut parts, i),
                     Self::Bottom(i) => bottom(&mut parts, i),
                     Self::Bag(SLUMPED) => slumped(&mut parts),
@@ -1715,13 +1722,13 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
         webbing(parts, &line, 0.028, room, 0.002, 0.9);
     } else {
         parts.next(Zone::Bag, Grip::Bone(rig::PELVIS));
-        pack(parts, [0.262, 0.800, -0.040], [0.052, 0.30, 0.165], 0.40, 1., 0.008);
+        hanging(parts);
         parts.next(Zone::Bag, Grip::Trunk);
         // Both handles lie on the shoulder together and part before and behind
         // the arm.
         let over = [[126., 1.325], [110., 1.380], [90., 1.406], [70., 1.380], [54., 1.325]];
         webbing(parts, &over, 0.030, room, 0.002, 0.9);
-        for (end, z) in [(over[0], -0.085), (over[4], 0.040)] {
+        for (end, z) in [(over[0], HUNG[2] - HELD), (over[4], HUNG[2] + HELD)] {
             let (top, out) = outside(room, end[0].to_radians(), end[1]);
             let top = rig::add(top, rig::scale(out, 0.006 + 0.07 * (room - 1.02)));
             let line = [[0.262, 1.075, z], [0.246, 1.200, z + 0.45 * (top[2] - z)], top];
@@ -1738,6 +1745,68 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
             });
         }
     }
+}
+
+/// Where the foot of the shopper hangs beside a standing body.
+const HUNG: Point = [0.262, 0.800, -0.0225];
+/// Its handles are sewn on so far from its middle.
+const HELD: f64 = 0.0625;
+/// The shopper on a shoulder: two sheets of cloth held up at the handles.
+/// Between and beside these the mouth sinks, and folds run down from them.
+fn hanging(parts: &mut Figure) {
+    const HIGH: f64 = 0.298;
+    // How high, half its breadth and half its depth.
+    const SHAPE: [[f64; 3]; 9] = [
+        [0.000, 0.118, 0.026],
+        [0.006, 0.146, 0.043],
+        [0.036, 0.158, 0.053],
+        [0.090, 0.161, 0.052],
+        [0.150, 0.160, 0.045],
+        [0.210, 0.159, 0.033],
+        [0.255, 0.160, 0.020],
+        [0.285, 0.161, 0.011],
+        [HIGH, 0.161, 0.007],
+    ];
+    let last = (SHAPE.len() - 1) as f64;
+    let ridge = |v: f64| pow(1. - sin(v).abs(), 2.6);
+    let skin = |t: f64, a: f64, out: f64| -> Sample {
+        let [y, w, d] = along(&SHAPE, t);
+        let (u, v) = (sin(a), cos(a));
+        let square = |c: f64, k: f64| c.signum() * pow(c.abs(), k);
+        let z = w * square(v, 0.55);
+        let h = y / HIGH;
+        // The mouth between the handles, and its corners.
+        let beside = ((z.abs() - HELD) / 0.10).max(0.);
+        let sag = pow(h, 2.) * (0.011 * pow(cos((z / HELD).clamp(-1., 1.) * PI / 2.), 1.4) + 0.030 * pow(beside, 1.2));
+        let mut deep = 0.;
+        for s in [-1., 1.] {
+            let (across, down) = (z - s * HELD, HIGH + 0.012 - y);
+            let far = (across * across + down * down).sqrt();
+            // The two sheets do not fold alike.
+            let turn = atan2(across, down) * 2.6 + 0.8 * s + 1.1 * square(u, 0.2) + 1.4 * far / 0.3;
+            deep += ridge(turn) * exp(-far / 0.17) * ease(far / 0.035);
+        }
+        // What is in it pushes the cloth out below and gathers it at the foot.
+        let full = 0.006 * sin(17. * z + 1.3 * u + 0.6) * sin(PI * h.min(1.)) + 0.004 * ridge(26. * h + 9. * z * u) * ease((0.35 - h) / 0.3);
+        let fold = (full - 0.013 * deep) * ease(h / 0.10) * ease((1.03 - h) / 0.12) + out;
+        let hem = 1. - 0.28 * exp(-pow((h - 0.90) / 0.012, 2.));
+        let shade = (0.98 - 0.34 * deep.min(1.)) * (0.76 + 0.24 * ease(h / 0.25)) * hem;
+        [HUNG[0] + d * square(u, 0.7) + fold * square(u, 0.5), HUNG[1] + y - sag, HUNG[2] + z, shade]
+    };
+    const ROWS: usize = 42;
+    const COLS: usize = 72;
+    parts.surface(WHITE, ROWS, COLS, true, |r, n| {
+        let a = TAU * n as f64 / COLS as f64;
+        match r {
+            0 => [HUNG[0], HUNG[1], HUNG[2], 0.6],
+            // The hem is turned in, and it is dark inside.
+            _ if r == ROWS - 1 => {
+                let [x, y, z, _] = skin(last, a, -0.004);
+                [x, y - 0.014, z, 0.2]
+            }
+            _ => skin(last * (r - 1) as f64 / (ROWS - 3) as f64, a, 0.),
+        }
+    });
 }
 
 /// The shopper on a lap.

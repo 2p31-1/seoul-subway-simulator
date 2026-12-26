@@ -3,6 +3,7 @@
 //! picture of its own; `rider.rs` of the renderer shades them.
 use super::cast::{CLOSE, SHADOW};
 use super::faces;
+use super::hats;
 use super::light;
 use super::figure::{Grip, share_of};
 use super::wardrobe::LODS;
@@ -43,6 +44,8 @@ pub struct Head {
     pub woman: bool,
     pub senior: bool,
     pub sheets: Vec<Sheet>,
+    /// Its hair is pressed down under this one of `hats`.
+    pub hat: Option<usize>,
 }
 /// The middle of the skull. The scalp is pushed towards it, so that it stays
 /// this deep under the hair and does not come through where both are drawn
@@ -78,11 +81,19 @@ pub(super) fn light_on(g: &Geometry) -> Vec<u8> {
     open.collect()
 }
 
+/// A head as it is before its light is known.
+pub(super) fn raw(i: usize) -> Head {
+    let mut head = faces::head(hats::bare(i));
+    head.tuck();
+    if let Some(hat) = i.checked_sub(faces::BARE) {
+        head.cover(hat);
+    }
+    head
+}
 pub fn heads() -> &'static [Head] {
     static HEADS: LazyLock<Vec<Head>> = LazyLock::new(|| {
         let make = |i| {
-            let mut head = faces::head(i);
-            head.tuck();
+            let mut head = raw(i);
             head.mark(light::head(i));
             head
         };
@@ -357,6 +368,9 @@ impl Head {
         let skin = Around::new(get(Layer::Skin));
         let hair = Around::new(get(Layer::Hair));
         let eyes: Vec<V3> = get(Layer::Eyes).map_or(vec![], |g| g.vertices.iter().map(|v| point(v.position)).collect());
+        let hat = self.hat.map(|i| Around::new([&hats::mesh(i)]));
+        // Under a peak or a brim there is less light.
+        let shade = |on: V3, n: V3| hat.as_ref().map_or(1., |h| 0.25 + 0.75 * h.open(on, n, 0.09));
         let mut out = vec![];
         for s in &self.sheets {
             // Out of the surface a little, so it does not meet itself.
@@ -391,7 +405,7 @@ impl Head {
                             let covered = if above < 0.9 { covered.max(crown) } else { covered };
                             let brow = rig::ease((p[2] - 0.05) / 0.02) * (1. - crown);
                             let under = ((SINK - above) / SINK).clamp(0., 1.) * mix(1., covered, brow);
-                            [open * (0.50 + 0.50 * hood), wet, ear, covered, under]
+                            [open * (0.50 + 0.50 * hood) * shade(on, n), wet, ear, covered, under]
                         })
                         .collect();
                     // The colour of the hair must not run out over the skin
@@ -404,14 +418,15 @@ impl Head {
                 }
                 Layer::Eyes => out.par_extend(vertices.par_iter().map(|v| {
                     let (_, n, on) = place(v);
-                    light::byte(skin.open(on, n, 0.012))
+                    light::byte(skin.open(on, n, 0.012) * shade(on, n))
                 })),
                 Layer::Lashes | Layer::Brows => {}
                 // Both sides of a lock are seen, the open one counts.
                 Layer::Hair => out.par_extend(vertices.par_iter().map(|v| {
                     let (p, ..) = place(v);
                     let away = unit(sub(p, [0., 1.56, 0.]));
-                    light::byte(0.22 + 0.78 * hair.open(add(p, scale(away, 1e-3)), away, 0.03))
+                    let own = 0.22 + 0.78 * hair.open(add(p, scale(away, 1e-3)), away, 0.03);
+                    light::byte(own * shade(add(p, scale(away, 1e-3)), away))
                 })),
             }
         }
