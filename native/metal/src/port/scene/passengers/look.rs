@@ -17,12 +17,14 @@ const OUTER: [u32; 18] = [
 const INNER: [u32; 9] = [0xe9e8e4, 0xb9c8da, 0x2b2c31, 0xd9cfbd, 0x8d9096, 0xf0efec, 0x3c4a63, 0x8794a3, 0x6d7a6c];
 const BOTTOM: [u32; 11] =
     [0x1b1c20, 0x2c3850, 0x3b3c41, 0x4d6484, 0x24262b, 0x8f8168, 0x222c44, 0x6b7f9c, 0x5a5a5c, 0x34302c, 0xb7ab94];
-const LEATHER: [u32; 5] = [0x1a1817, 0x2a1d17, 0x4a2f20, 0x201f22, 0x5b4030];
+/// Mostly black: of the few pairs told apart in photographs of carriages, about one in four was brown.
+const LEATHER: [u32; 7] = [0x1a1817, 0x201f22, 0x2a1d17, 0x161618, 0x4a2f20, 0x1f1c1b, 0x232326];
 const TRAINER: [u32; 6] = [0xdedcd6, 0x2a2b2f, 0x9a9da3, 0xe8e6e1, 0x3d465c, 0xb9b2a4];
 const BAG: [u32; 9] = [0x1b1c1f, 0x2b3142, 0x6a4a34, 0x4b4e54, 0xb59f82, 0x3d4438, 0x232326, 0x8b3f3d, 0xd2cabb];
+const SHOPPER: [u32; 9] = [0xd8d3c6, 0x1b1c1f, 0xcfc5b0, 0x6b2f35, 0x2b3142, 0xd8d3c6, 0x232326, 0xb59f82, 0x4b4e54];
 const SKIN: [u32; 9] = [0xd8b69d, 0xd3b197, 0xdab9a1, 0xcfab91, 0xd6b49b, 0xcca88d, 0xd9b8a0, 0xd4b299, 0xc9a48a];
 const HAIRS: [u32; 7] = [0x1d1a19, 0x211d1b, 0x1b1918, 0x25201e, 0x1f1c1b, 0x2f2622, 0x1c1a1a];
-const GREY: [u32; 4] = [0x8d8b89, 0xb9b7b3, 0x5e5a58, 0x3c3634];
+const GREY: [u32; 4] = [0x8d8b89, 0xa8a6a1, 0x5e5a58, 0x3c3634];
 
 /// What the hands and the mind are on when there is nothing else to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +59,8 @@ pub enum Pattern {
     /// Down a shirt.
     Pinstripes,
     Gingham,
+    /// Printed on what some women wear, mostly the older ones.
+    Flowers,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
@@ -127,8 +131,8 @@ pub fn look(who: u32, senior: bool) -> Look {
         (false, false) => [0, 10, 2, 11, 3, 6][turn(6, 1)],
     };
     let top = turn(10, 7);
-    let bottom = if woman && !senior && pick(100) < 24 { 4 } else { [1, 0, 3, 2, 5][turn(5, 2)] };
-    let trainer = matches!(bottom, 1 | 2);
+    let bottom = if woman && !senior && pick(100) < 24 { 4 } else { [1, 1, 0, 3, 3, 2, 5][turn(7, 2)] };
+    let trainer = matches!(bottom, 1..=3);
     let bag = match pick(100) {
         0..32 => None,
         32..60 => Some([0, 1, 2][turn(3, 1)]),
@@ -136,9 +140,9 @@ pub fn look(who: u32, senior: bool) -> Look {
         _ if woman => Some(4),
         _ => Some(0),
     };
-    let (hem, padded) = hem(top);
+    let (hem, room) = hem(top);
     let bag = if pupil { Some(1) } else { bag };
-    let bag = bag.map(|b| if padded { b + PADDED } else { b });
+    let bag = bag.map(|b| b + room * PADDED);
 
     let spread = |r: f64| (r - 0.5) * 2.;
     let wide = || spread((next.next() + next.next() + next.next()) / 3.) * 1.7;
@@ -177,15 +181,24 @@ pub fn look(who: u32, senior: bool) -> Look {
     dye(Zone::Hair, hairs, 0.70, 0.12);
     // Quilted nylon shines a little, wool does not.
     let sheen = if matches!(top, 3 | 8 | 9) { 0.62 } else { 1. };
-    let outer = OUTER[turn(18, 7)];
+    // Padding is mostly black: about eleven of fourteen in the one winter photograph where they
+    // can be told apart. The rest of the shares follows from the list.
+    let night = Dice::new(who as u64 ^ 0x6d1c_40e7 << 32);
+    let outer = if matches!(top, 3 | 8 | 9) && night.pick(100) < 60 { [0x17181b, 0x1c1d22, 0x20242e][night.pick(3)] } else { OUTER[turn(18, 7)] };
     dye(Zone::Outer, outer, sheen, 0.16);
     dye(Zone::Inner, INNER[turn(9, 4)], 1., 0.08);
     // Nobody goes in white from head to foot.
     let pale = |hex: u32| (hex >> 8 & 255) > 0x90;
     let trousers = BOTTOM[turn(11, 5)];
     dye(Zone::Bottom, if pale(outer) && pale(trousers) { BOTTOM[pick(3)] } else { trousers }, 1., 0.14);
-    dye(Zone::Shoes, if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(5, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
-    dye(Zone::Bag, BAG[turn(9, 2)], 0.72, 0.12);
+    dye(Zone::Shoes, if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(7, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
+    // A bag that is not dark is not of the colour of the coat it is held against.
+    let near = |a: u32, b: u32| [16, 8, 0].iter().map(|s| (a >> s & 255).abs_diff(b >> s & 255)).max().unwrap() < 0x34;
+    let dark = |hex: u32| (hex >> 8 & 255) < 0x38;
+    // Shoppers are mostly of plain canvas.
+    let own = if bag.is_some_and(|b| b % PADDED == PADDED - 1) { SHOPPER } else { BAG }[turn(9, 2)];
+    let own = if near(own, outer) && !dark(own) { BAG[if dark(outer) { 4 } else { [0, 1, 6][i % 3] }] } else { own };
+    dye(Zone::Bag, own, 0.72, 0.12);
     // Long hair does not go with a hood on the back.
     let own: Vec<usize> = (0..heads().len()).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior) && !(top == HOOD && heads()[*h].long())).collect();
     let portrait = (!own.is_empty()).then(|| own[turn(own.len(), 1)]);
@@ -207,8 +220,12 @@ pub fn look(who: u32, senior: bool) -> Look {
     // first throw is never that of anybody else.
     next.next();
     let phase = Dice::new(who as u64 ^ 0x51ab_72e3 << 32).next();
+    // Dice of their own, so that everybody else stays as they are. The shares are a guess.
+    let print = Dice::new(who as u64 ^ 0x2f6e_2b1d << 32).pick(100);
+    let printed = woman && matches!(top, 2 | 3 | 5 | 7) && print < if senior { 30 } else { 11 };
     // Most winter clothes are plain.
     let top = match cloth[0] {
+        _ if printed => Pattern::Flowers,
         Fabric::Knit if pick(100) < 24 => Pattern::Stripes,
         Fabric::Wool if pick(100) < 12 => Pattern::Glen,
         _ => Pattern::Plain,

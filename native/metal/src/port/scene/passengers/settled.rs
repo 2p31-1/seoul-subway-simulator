@@ -118,8 +118,8 @@ fn level(p: Piece) -> usize {
     match p {
         Piece::Face(_) | Piece::Hair(_) | Piece::Mask(_) => 4,
         Piece::Hands(_) | Piece::Phone(_) => 5,
-        Piece::Top(_) => 6,
-        _ => 7,
+        Piece::Top(_) => 7,
+        _ => 8,
     }
 }
 fn freeze(l: &Look, stance: &Stance) -> Settled {
@@ -145,6 +145,8 @@ fn freeze(l: &Look, stance: &Stance) -> Settled {
                 let k = 1. - 0.15 * smooth(l.hem - 0.012, l.hem + 0.03, rest[1]) - 0.13 * smooth(l.hem + 0.02, l.hem + 0.09, rest[1]);
                 rest[0] *= k;
                 rest[2] *= k;
+                let lying = 1. - f64::from(rows[if rest[0] > 0. { 46 } else { 58 }][1]).clamp(0., 1.);
+                rest[1] += 0.040 * lying * (1. - smooth(0.14, 0.42, rest[1]));
             }
             // The collar is coarser than the neck in it, which would show through.
             if zone == Zone::Skin as usize && matches!(p, Piece::Face(_)) {

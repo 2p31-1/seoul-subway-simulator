@@ -62,7 +62,7 @@ impl Ride {
             })
             .collect();
         let eye = *v3(spec.width / 2. - 0.6, spec.floor + 1.2, 0.3).apply_matrix4(cars[self.car].world);
-        let coaches = Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length, power: 1. };
+        let coaches = Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length, power: 1., fittings: None };
         let doorway = Doorway {
             elapsed: 200. + after,
             stage,
@@ -170,7 +170,7 @@ fn the_lamps_of_the_car_light_all_of_everybody_in_it() {
         Carriage { world, yaw }
     };
     let cars = [world(40., -20., 0.2), world(41., 0., 0.3)];
-    let coaches = Coaches { cars: &cars, doors: &[], width: 2.8, floor: 1.1, length: 19.5, power: 0.4 };
+    let coaches = Coaches { cars: &cars, doors: &[], width: 2.8, floor: 1.1, length: 19.5, power: 0.4, fittings: None };
     let at = |car: usize, x: f64| coaches.lamps(cars[car].to_world(x, 1.1, 3.), 1.);
     for car in 0..2 {
         let sat = at(car, -1.);
@@ -263,7 +263,7 @@ fn the_renderer_follows_the_crowd() {
     let mut cast = Cast::new(true);
     cast.sync(&mut screen);
     assert!(screen.models.is_empty());
-    let shown = |s: &Screen| s.models.iter().flatten().map(|m| m[0].1).sum::<usize>();
+    let shown = |s: &Screen| s.models.iter().flatten().filter(|m| !m[0].0.poses.is_empty()).map(|m| m[0].1).sum::<usize>();
     // Across every distance.
     let far = |who: u32| 0.6 * 1.08f64.powi(who as i32);
     // One, then many of them: the draws make room.
@@ -284,7 +284,7 @@ fn the_renderer_follows_the_crowd() {
         assert_eq!(shown(&screen), cast.worn().len() + layers);
         // Each instance is part of its draw exactly once, but where hair is
         // too far away for its soft edges, and nobody far casts a shadow.
-        for (id, m) in screen.models.iter().enumerate().filter_map(|(id, m)| Some((id, m.as_ref()?))) {
+        for (id, m) in screen.models.iter().enumerate().filter_map(|(id, m)| Some((id, m.as_ref()?))).filter(|(_, m)| !m[0].0.poses.is_empty()) {
             for (k, (d, count)) in m.iter().enumerate().filter(|(_, (_, count))| *count > 0) {
                 let Shape::Standard(shape) = &d.shape else { unreachable!() };
                 for (thrown, parts) in screen.parts[&(id as u64, k)].iter().enumerate() {
@@ -298,7 +298,8 @@ fn the_renderer_follows_the_crowd() {
             }
         }
         for (d, count) in screen.models.iter().flatten().flatten() {
-            assert!(*count <= d.instances.len() && d.poses.len() == d.instances.len() * rig::ROW);
+            // The shade on the floor has no bones.
+            assert!(*count <= d.instances.len() && (d.poses.is_empty() || d.poses.len() == d.instances.len() * rig::ROW));
         }
     }
     cast.dispose(&mut screen);
