@@ -5169,8 +5169,10 @@ impl Core {
             if self.flank.get() || self.stacked || self.single || !(2.6..6.).contains(&high) {
                 return;
             }
+            // 가운데나 바깥에 선로가 더 있으면 섬은 그 선로까지다.
+            let isle = matches!(st.siding.as_deref(), Some("outer" | "middle" | "beside" | "inner"));
             let room = |d: f64| {
-                let x = gap_at(&self.c, d) / 2.;
+                let x = if isle { siding_at(&self.c, d) } else { gap_at(&self.c, d) } / 2.;
                 let wide = x - self.edge > half + 2.;
                 let free = |o: f64| b.clear(d + o, x, 1., 0.4, [-half - 0.25, half + 0.25], [f + 0.2, f + js::min(high - 0.4, 2.9)]);
                 (wide && [0., -0.8, 0.8, -1.6, 1.4, -2.3].into_iter().all(free)).then_some((d, x))
