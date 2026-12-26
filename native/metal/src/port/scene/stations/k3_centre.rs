@@ -15,6 +15,7 @@ use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::{Wall, finish_materials};
+use crate::scene::station_plaques::text;
 use crate::scene::subway_entrances::Entrance;
 use std::sync::Arc;
 
@@ -135,6 +136,10 @@ pub fn shaft(b: &Batch, id: &str, [d, x, y]: [f64; 3], r: f64) {
 /// Called by k3_north.rs for halls without windows and doors on the lines `K3`.
 pub fn hall(b: &Batch, id: &str, upper: &Upper, room: &Room) {
     match id {
+        "327" => {
+            immortal_gate(b, upper, room);
+            relief(b, upper, room);
+        }
         "328" => {
             boards(b, upper);
             pillar(b, upper, room);
@@ -142,6 +147,112 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper, room: &Room) {
         "331" => wooden_bench(b, upper, room),
         "332" => black_seats(b, upper, room),
         _ => super::k3_south::hall(b, id, upper, room),
+    }
+}
+/// Gyeongbokgung: the gate of long life, a copy in pale stone of the one in the
+/// palace garden, on the floor of the ticket hall (27292, 27401). Its place in
+/// the hall is an estimate.
+fn immortal_gate(b: &Batch, upper: &Upper, room: &Room) {
+    const STONE_PALE: u32 = 0xc3c0b7;
+    const HALF_WIDE: f64 = 1.3;
+    let &Room { left, right, gate, z, y, lane, .. } = room;
+    let clear = |d: f64, x: f64| {
+        x - HALF_WIDE > left + 1.
+            && x + HALF_WIDE < right - 0.6
+            && d < z - 3.
+            && upper.posts.iter().all(|&[p, q, r, _]| [-1., 0., 1.].iter().all(|&s: &f64| js::hypot(&[p - d, q - x - s * 0.98]) > r + 0.45))
+    };
+    let places = [11.5, 9., 13.5].into_iter().flat_map(|u| [-2.4, 2.4, -3.4, 3.4].map(|v| [gate + u, lane + v]));
+    let Some([d, x]) = places.into_iter().find(|&[d, x]| clear(d, x)) else { return };
+    for s in [-1., 1.] {
+        b.box_(Mat::BASE, d, x + s * 0.98, y + 0.16, 0.56, 0.32, 0.52, 0xa5a299);
+        b.box_(Mat::BASE, d, x + s * 0.98, y + 1.22, 0.34, 1.8, 0.28, STONE_PALE);
+        // A small block in each corner below the lintel.
+        b.box_(Mat::BASE, d, x + s * 0.76, y + 2.07, 0.1, 0.1, 0.28, STONE_PALE);
+        b.face(Mat::SHADOW, d, x + s * 0.98, y + 0.016, 0.8, 0.8, 0., WHITE, -HALF);
+    }
+    b.box_(Mat::BASE, d, x, y + 2.33, 2.3, 0.42, 0.28, STONE_PALE);
+    let key = print(b, "Gyeongbokgung gate name", 256., 72., 0.62, gate_name);
+    for (side, yaw) in [(-1., 0.), (1., PI)] {
+        b.face(key, d + side * 0.158, x, y + 2.33, 1.05, 0.3, yaw, WHITE, 0.);
+    }
+}
+fn gate_name(p: &Pen) {
+    p.set_fill_style(hex(0xc3c0b7));
+    p.fill_rect(0., 0., 256., 72.);
+    text(p, "不老門", 128., 38., 50., 236., hex(0x34322e), 700, false);
+}
+/// Gyeongbokgung: a long relief of riders and walkers in pale stone on a dark
+/// foot (26357, 39482). The figures are our own; which wall it is on is an
+/// estimate.
+fn relief(b: &Batch, upper: &Upper, room: &Room) {
+    const LONG: f64 = 4.8;
+    let &Room { left, gate, y, .. } = room;
+    let (d, half) = (gate - 10., LONG / 2. + 0.08);
+    if d - half < upper.hall.a + 0.4 || !(upper.bare)(d, half, 0) {
+        return;
+    }
+    b.box_(Mat::BASE, d, left + 0.06, y + 0.2, 0.1, 0.4, half * 2., 0x77756e);
+    b.box_(Mat::BASE, d, left + 0.05, y + 1.47, 0.08, 2.14, half * 2., 0xbdbab1);
+    let key = print(b, "Gyeongbokgung relief", 1024., 440., 0.62, procession);
+    b.face(key, d, left + 0.095, y + 1.47, LONG, 2.06, HALF, WHITE, 0.);
+}
+/// Each figure twice: its shade below and to the right, then the lit stone.
+fn procession(p: &Pen) {
+    let (w, h) = (1024., 440.);
+    p.set_fill_style(hex(0xb4b1a8));
+    p.fill_rect(0., 0., w, h);
+    let rng = random(3270.);
+    for _ in 0..2600 {
+        p.set_fill_style(hex(if rng.next() < 0.5 { 0xa29f96 } else { 0xc3c0b7 }));
+        p.fill_rect(rng.next() * w, rng.next() * h, 3., 3.);
+    }
+    let disc = |x: f64, y: f64, rx: f64, ry: f64| {
+        p.save();
+        p.translate(x, y);
+        p.scale(rx, ry);
+        p.begin_path();
+        p.arc(0., 0., 1., 0., PI * 2.);
+        p.fill();
+        p.restore();
+    };
+    let line = |wide: f64, from: [f64; 2], to: [f64; 2]| {
+        p.set_line_width(wide);
+        p.begin_path();
+        p.move_to(from[0], from[1]);
+        p.line_to(to[0], to[1]);
+        p.stroke();
+    };
+    for (shift, color) in [(7., 0x77746c), (0., 0xd4d1c8)] {
+        p.set_fill_style(hex(color));
+        p.set_stroke_style(hex(color));
+        for i in 0..7 {
+            let x = 80. + f64::from(i) * 144. + shift;
+            let base = h - 40. + shift;
+            if i % 3 == 2 {
+                // A walker with a banner.
+                line(22., [x - 8., base - 90.], [x - 22., base]);
+                line(22., [x + 8., base - 90.], [x + 20., base]);
+                disc(x, base - 140., 30., 62.);
+                disc(x + 2., base - 222., 20., 22.);
+                line(9., [x + 36., base - 20.], [x + 44., base - 330.]);
+                disc(x + 72., base - 305., 30., 20.);
+                continue;
+            }
+            // A horse in step and its rider.
+            let step = if i % 2 == 0 { 16. } else { -12. };
+            for (leg, stride) in [(-44., step), (-20., -step), (26., step), (48., -step)] {
+                line(14., [x + leg, base - 100.], [x + leg + stride, base - js::max(0., -stride)]);
+            }
+            disc(x, base - 118., 68., 36.);
+            line(32., [x + 46., base - 130.], [x + 72., base - 190.]);
+            disc(x + 84., base - 196., 28., 16.);
+            line(12., [x - 62., base - 128.], [x - 88., base - 70.]);
+            disc(x - 4., base - 190., 24., 46.);
+            disc(x, base - 252., 19., 21.);
+            line(13., [x - 4., base - 210.], [x + 44., base - 170.]);
+            line(16., [x - 8., base - 160.], [x + 18., base - 96.]);
+        }
     }
 }
 /// Anguk: dark boards at uneven heights over a line of light along the pale wall
@@ -389,6 +500,8 @@ mod tests {
         stones(&Pen::new(1024., 1024.), 1024.);
         glow(&Pen::new(64., 512.), 64., 512.);
         lines_of_text(&Pen::new(256., 160.));
+        gate_name(&Pen::new(256., 72.));
+        procession(&Pen::new(1024., 440.));
     }
     #[test]
     fn the_roof_clears_the_doors() {
