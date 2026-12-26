@@ -22,6 +22,7 @@ use std::sync::{Arc, LazyLock};
 const TEAL: u32 = 0x408388;
 const WINDOW_BLUE: u32 = 0x476673;
 const SILVER: u32 = 0xb8b9af;
+const PIPE: u32 = 0xa19c90;
 const FASCIA: u32 = 0x51a7be;
 const PILLAR: u32 = 0x9cc8b0;
 const FOOT: u32 = 0x31bda7;
@@ -460,7 +461,10 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
                 box_(Mat::PAINT, a + j, wall + s * 0.119, 3.961, 0.069, 0.652, 0.049, 0x8fabb5);
             }
             for y in [hall_floor - 0.94, hall_floor + 0.632, hall_floor + 2.48, -1.63, 0.48, 3.64, 4.29] {
-                skin(Mat::STEEL, y, 0.34, 0.126, SILVER);
+                // Round pipes stand off the panels (#23811, #24673).
+                let (r, x) = (0.15, wall + s * 0.2);
+                let ring: Vec<_> = (0..=10).map(|i| f64::from(i) * PI / 5.).map(|t| P(x + r * js::cos(t), y + r * js::sin(t))).collect();
+                strip(Mat::STEEL, a, z, &ring, PIPE.into(), 1., 7.);
             }
             let n = js::ceil(l / 1.79);
             for j in js::range(0., n) {

@@ -2654,6 +2654,9 @@ impl KoreanSigns {
         if let Some(band) = strip.and_then(|strip| strip.band) {
             return self.slate_header(p, band, side, prev, next);
         }
+        if !WEB_LOOK && self.flush == Some(Lintel::Grey) {
+            return self.grey_header(p, side, prev, next);
+        }
         let stripe = if among(&self.line.code, "5678") { 0. } else { 117. };
         let tone = if self.jayang { hex(0x697623) } else { self.color };
         // Names are printed straight onto the lintel, which carries its own stripe.
@@ -2705,6 +2708,38 @@ impl KoreanSigns {
         }
         if next.is_some() {
             self.horizontal(p, if side > 0. { 536. } else { 231. }, y, side, 29., hue);
+        }
+    }
+    /// White names on the bare grey heads of Lines 7 and 8: the number stands
+    /// beside the name, the reading on a dark plate and a small yellow arrow
+    /// points to the next stop (347, 52961, 20174).
+    fn grey_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+        let plate = |x: f64, y: f64, w: f64, h: f64| {
+            p.set_fill_style(hex(0x42484c));
+            p.fill_rect(x - w / 2., y - h / 2., w, h);
+        };
+        let name = &self.s.name;
+        let wide = js::min(js::length(name) as f64 * 44., 236.);
+        self.label(p, name, 384., 30., 46., wide, WHITE, 700);
+        self.label(p, &self.s.code, 384. + wide / 2. + 24., 40., 21., 44., WHITE, 500);
+        self.label(p, english(&self.s), 384., 69., 23., 250., WHITE, 500);
+        plate(384., 102., 210., 26.);
+        self.label(p, self.extra, 384., 103., 18., 200., WHITE, 500);
+        for (o, stop) in [(-side, prev), (side, next)] {
+            let Some(stop) = stop else { continue };
+            let x = 384. + o * 275.;
+            self.label(p, &stop.name, x, 56., 25., 140., WHITE, 700);
+            self.label(p, english(stop), x, 79., 13., 140., WHITE, 500);
+            plate(x, 101., 132., 19.);
+            self.label(p, station_reading(stop), x, 102., 12., 124., WHITE, 500);
+        }
+        if next.is_some() {
+            p.save();
+            p.translate(384. + side * 184., 56.);
+            p.scale(side, 1.);
+            p.set_fill_style(hex(0xe3a92e));
+            p.fill_path(&Outline::svg("M-8 -10L9 0L-8 10Z"));
+            p.restore();
         }
     }
     fn rail_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {

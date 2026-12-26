@@ -2,6 +2,7 @@
 use super::turnout::platform_reach;
 use crate::course::Course;
 use crate::js;
+use crate::material::WEB_LOOK;
 
 // SR 도시철도 시스템 일반 §7.2.1.2.1
 // (https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=188) distinguishes
@@ -125,6 +126,11 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
     // barrier. Cap arms and the larger junction portal are interpolated.
     if line == "Ke" && open && !c.track.water.iter().flatten().any(|&[a, z]| a <= d && d <= z) {
         return Airport;
+    }
+    // Namwirye, the open stretch of Line 8: laced masts and beams with square
+    // feeder frames on top (photographs 43440, 43472 and 7935).
+    if !WEB_LOOK && line == "K8" && open {
+        return Lattice;
     }
     // Elevated Line 2 and Seoul Metro Line 3, gPu-4oOsXZc 80 s and
     // -9OR7YaHIpM 82 s. A shallow lattice span above the pair.

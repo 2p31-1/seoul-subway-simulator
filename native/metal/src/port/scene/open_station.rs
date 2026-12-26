@@ -27,7 +27,7 @@ use super::platform_access::{below_concourse, boarded, level_gates, pierce, serv
 use super::rail_ground::rail_foot;
 use super::signs::{SignKey, Signs};
 use super::sindorim::sindorim_station;
-use super::platform_finish::{self, DoorFinish, Wall, door_finish, orange_pads, railway_open, unlit_by_day};
+use super::platform_finish::{self, DoorFinish, Lintel, Wall, door_finish, lintel, orange_pads, railway_open, unlit_by_day};
 use super::platform_details::platform_details;
 use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
@@ -474,6 +474,7 @@ pub fn station_doors(
         3.2,
     );
     // A separate plate keeps the lit face of the lintel flat.
+    let ribbed = !WEB_LOOK && lintel(&c.line.code, &st.stop.code) == Some(Lintel::Grey);
     let flush = maker.filter(|_| labels.flush_header || nine || gold || airport);
     if let Some(maker) = flush {
         b.sweep(Mat::DOOR_HEAD, a, z, &[P3(x + s * 0.1225, top, 1.25), P3(x + s * 0.1225, top + 0.65, 1.25)], maker.head, 1., 3.2);
@@ -487,7 +488,16 @@ pub fn station_doors(
         if print {
             // Lines 5 to 8 run the line colour above the names.
             let h = if matches!(c.line.code.as_bytes(), [b'K', b'5'..=b'8', ..]) { 0.5 } else { 0.068 };
-            if strip.is_none_or(|p| p.stripe) {
+            if ribbed {
+                // The grey heads of Lines 7 and 8 have no coloured line. A ribbed
+                // strip of bare metal runs along their foot (347, 52961, 20174).
+                b.sweep(Mat::PAINT, a, z, &[P(q, top + 0.004), P(q, top + 0.138)], 0x7f8588, 1., 3.2);
+                for i in 0..7 {
+                    let y = top + 0.006 + 0.019 * f64::from(i);
+                    let out = q + v * 0.006;
+                    b.sweep(Mat::STEEL, a, z, &[P3(out, y, 1.1), P3(out, y + 0.012, 1.25)], 0xd3d7d8, 1., 3.2);
+                }
+            } else if strip.is_none_or(|p| p.stripe) {
                 b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + if gold { 0.052 } else { 0.031 })], trim, 1., 3.2);
             }
             b.sweep(Mat::BASE, a, z, &[P(q, top + 0.56), P(q, top + 0.566)], 0x9a9ea2, 1., 3.2);

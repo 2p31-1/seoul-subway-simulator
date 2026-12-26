@@ -2836,7 +2836,8 @@ impl Core {
         let ginza = st.stop.code == "G09";
         let kyobashi = st.stop.code == "G10";
         let tochomae = st.stop.code == "E28";
-        let stone = finish.is_some_and(|p| p.clad == Clad::Stone || p.clad == Clad::Marble && p.posts == Posts::All);
+        // Eight-sided, unless the survey says the post is square (Gasan, #28511).
+        let stone = finish.is_some_and(|p| p.clad == Clad::Stone && self.survey.round != Some(false) || p.clad == Clad::Marble && p.posts == Posts::All);
         let foot = finish.is_some_and(|p| p.posts == Posts::Foot);
         let default_round = !stone && !foot && self.survey.round.or(finish.and_then(|p| p.round)).unwrap_or(["여의도", "강남", "동작", "성수"].contains(&&*st.stop.name)
             || (!ginza && !kyobashi && (self.luxury || self.c.line.code == "E" || theme == 1.)));
@@ -3086,10 +3087,21 @@ impl Core {
                     None => own.unwrap_or(paint),
                 };
                 let clad = if detail.forest == Some(true) { None } else { finish.map(|p| p.clad) };
-                let red = super::stations::k6_east::joints(&self.c.line.code, &st.stop.code);
-                let seams = red.is_some() || finish.is_some_and(|p| p.seams);
-                let (joint, joint_tone, joint_wide) = red.map_or((Mat::STEEL, 0x77767a, 0.01), |c| (Mat::PAINT, c, 0.02));
+                let sheet = super::stations::k6_east::joints(&self.c.line.code, &st.stop.code);
+                let seams = sheet.is_some() || finish.is_some_and(|p| p.seams);
+                // Enamelled drums of Line 8 in five courses, with pale strips at
+                // Bokjeong (#18800) and dark joints at Garak Market (#24768).
+                let drum8 = seams && self.c.line.code == "K8";
+                let red = drum8 && st.stop.code == "820";
+                let (joint, joint_tone, joint_wide) = match sheet {
+                    Some(tone) => (Mat::PAINT, tone, 0.02),
+                    None if red => (Mat::STEEL, 0xc9bfb6, 0.018),
+                    None if drum8 => (Mat::STEEL, 0x45431f, 0.018),
+                    None => (Mat::STEEL, 0x77767a, 0.01),
+                };
                 let wide = finish.map_or(TILE_WIDTH, |p| p.tile_width);
+                // Kkachiul has upright tiles with pale joints (#28249, #18790).
+                let pale = !WEB_LOOK && self.c.line.code == "K7" && st.stop.code == "751";
                 let spiral = plastic.and_then(|p| p.spiral).filter(|_| round);
                 let shaft = match clad {
                     _ if spiral.is_some() => spiral.unwrap().material(),
@@ -3101,7 +3113,7 @@ impl Core {
                     Some(Clad::Bond) => mat("post-bond"),
                     Some(Clad::Steel) => Mat::STEEL,
                     _ if self.luxury => Mat::STEEL,
-                    Some(_) if seams => Mat::PAINT,
+                    Some(_) if seams && !drum8 => Mat::PAINT,
                     Some(Clad::Panel) if !WEB_LOOK => mat("post-enamel"),
                     _ => Mat::BASE,
                 };
@@ -3125,7 +3137,7 @@ impl Core {
                         }
                     }
                 } else if spiral.is_none() && (clad == Some(Clad::Tile) || clad == Some(Clad::Small) && !round) {
-                    let tile = mat(if round { "post-tile" } else { "post-tile-flat" });
+                    let tile = mat(if pale { "post-tile-pale" } else if round { "post-tile" } else { "post-tile-flat" });
                     let skin = if matches!(self.c.line.code.get(..2), Some("K5" | "K6")) { tint(post, POST_LIGHT) } else { color(post) };
                     b.place(&tile_shaft(radius, length, round, wide), tile, d, x, f + length / 2., radius * 2., length, radius * 2., skin);
                 } else if st.stop.code == "124" && self.c.line.code.starts_with("K1") {
@@ -3257,9 +3269,10 @@ impl Core {
                         }
                         // Enamelled panels meet at open joints. Tiles run to the ceiling.
                         if !matches!(clad, Clad::Tile | Clad::Small | Clad::Brick | Clad::Marble) {
-                            let n = if seams { 3. } else { 4. };
-                            for j in js::range(if red.is_some() { 2. } else { 1. }, n) {
-                                pole(f + length * j / n, if red.is_some() { 0.02 } else { 0.012 }, 0.003, joint, joint_tone);
+                            let n = if drum8 { 5. } else if seams { 3. } else { 4. };
+                            let deep = if sheet.is_some() { 0.02 } else if drum8 { 0.018 } else { 0.012 };
+                            for j in js::range(if sheet.is_some() { 2. } else { 1. }, n) {
+                                pole(f + length * j / n, deep, 0.003, joint, joint_tone);
                             }
                         }
                         if seams && round {
@@ -3270,7 +3283,7 @@ impl Core {
                             }
                         }
                         let plain = self.form.and_then(|form| form.band_from).unwrap_or(0.);
-                        if let Some(band) = detail.band.or(self.survey.band).filter(|_| !by_down && js::abs(d - st.d) > plain) {
+                        if let Some(band) = detail.band.or(self.survey.band).filter(|_| !by_down && js::abs(d - st.d) > plain && !(red && !gate && i % 2. == 1.)) {
                             // Green for Line 7 at Gunja (#18460, #24659).
                             let band = if !WEB_LOOK && st.stop.code == "544" { 0x3f5a3c } else { band };
                             // The band of Chungjeongno sits between the darker courses (#25780).
@@ -3663,14 +3676,15 @@ impl Core {
         if let Some(body) = finish.and_then(|p| p.vending).filter(|_| !isle) {
             for (w, q) in [(self.wall, 1.), (self.far_wall, -1.)] {
                 let runs = wall_runs(self.form.as_ref(), self.a, self.z, st.d, w, q, Some(self.c.dir));
-                let at = |near| {
-                    let d = st.d + self.locker_bay(near);
+                let at = |o: f64| {
+                    let d = st.d + o;
                     (d, runs.iter().find(|run| d >= run.a && d < run.z).unwrap().x)
                 };
-                let (d, x) = at(-35.4);
+                let machine = self.locker_bay(-35.4);
+                let (d, x) = at(machine);
                 self.vending(d, x + q * 0.42, -q, body);
-                // Bottle bank with a glazed door, as at the Moran end of Sanseong.
-                let (bank, wall) = at(-49.6);
+                // Bottle bank with a glazed door. At Sanseong a bench stands between the two.
+                let (bank, wall) = at(machine - 4.7);
                 let c = wall + q * 0.35;
                 b.box_(Mat::PAINT, bank, c, f + 0.98, 0.62, 1.96, 1.05, 0x6d7264);
                 b.box_(Mat::GLASS, bank, c + q * 0.316, f + 1.12, 0.012, 1.42, 0.86, 0x9fb0ad);

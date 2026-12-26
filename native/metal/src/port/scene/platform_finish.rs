@@ -1507,6 +1507,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("ceiling-board"),
     mat("post-tile"),
     mat("post-tile-flat"),
+    mat("post-tile-pale"),
     mat("post-small"),
     mat("post-brick"),
     mat("post-brick-flat"),
@@ -1727,6 +1728,7 @@ pub fn finish_materials(kit: &Surfaces) {
         let mut upright = tiles(8, 2, 4., "#4d4b47", true);
         upright.repeat = v2(6., 12.);
         joined("post-bond", upright);
+        joined("post-tile-pale", jointed(4, 2, [4., 3.], "#efece4", false));
         let post = Some(Arc::new(post));
         for name in ["post-tile", "post-tile-flat"] {
             kit.set(name, Material { map: post.clone(), roughness: 0.31, metalness: 0.02, ..Material::standard() });
