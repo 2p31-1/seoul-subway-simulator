@@ -43,8 +43,8 @@ use std::sync::{Arc, LazyLock};
 
 /// 선로 중심에서 길의 난간까지 비워 둘 거리(m). 차체의 반 너비 1.6 m에 흔들림과 곡선의 몫을 더한 추정이다.
 const TRAIN_ROOM: f64 = 1.95;
-/// 두 차도 사이가 이보다 넓으면 분리대가 아니라 땅으로 본다(m).
-const MEDIAN: f64 = 11.;
+/// 두 차도 사이가 이보다 넓으면 분리대가 아니라 땅으로 본다(m). 중앙 정류장 둘레에서는 11 m쯤까지 벌어진다.
+const MEDIAN: f64 = 14.;
 /// 같은 높이로 옆을 지나는 자기 노선의 선로 중심까지 옆으로 잰 거리.
 fn rail_room(c: &Course, p: &Vector3) -> Option<f64> {
     let d = project(c, p.x, p.z)?;
@@ -717,6 +717,12 @@ impl Builder<'_> {
             junction_sign(sides, &road_destination(named(way).map_or(road_name, |n| n.0), p.x, p.z, yaw))
         };
         let block = |p: Vector3, w: f64, h: f64, d: f64, color: u32| street.block(Mat::BASE, p.x, p.y, p.z, w, h, d, color, yaw);
+        // 두 차도 사이에 출구가 있으면 사람이 다니는 곳이라 보도를 남긴다.
+        let island = |w: u32| {
+            let p = at(length / 2., -width / 2. - 3., 0.);
+            meets.parted(w, MEDIAN) && !at_entrance(p.x, p.z, length / 2. + 4.)
+        };
+        let divided = divided || back == 0. && way.is_some_and(island);
         for sign in [1., -1.] {
             let edge = sign * width * 0.5;
             let side = footway(width);

@@ -386,6 +386,18 @@ impl Meets {
     /// 한쪽만 답을 얻으므로 그 사이를 두 번 채우지 않는다.
     pub fn median(&self, way: u32, s: f64, lean: f64) -> Option<(f64, f64)> {
         let r = &self.ways[way as usize];
+        let (gap, y, i) = self.facing(way, s, lean)?;
+        let o = &self.ways[i as usize];
+        ((r.salt, r.x, r.z) < (o.salt, o.x, o.z)).then_some((gap, y))
+    }
+    /// 마주 보는 차도가 이 토막을 따라 `most` 안에 나란히 있는가. 지도에 갈라진 도로라고 적히지 않은 곳도 있다.
+    pub fn parted(&self, way: u32, most: f64) -> bool {
+        let length = self.ways[way as usize].length;
+        [0.2, 0.5, 0.8].iter().filter(|k| self.facing(way, length * **k, 0.).is_some_and(|f| f.0 < most)).count() > 1
+    }
+    /// 왼쪽 가장자리에서 마주 보는 차도까지의 거리, 그 높이와 토막.
+    fn facing(&self, way: u32, s: f64, lean: f64) -> Option<(f64, f64, u32)> {
+        let r = &self.ways[way as usize];
         if r.back > 0. || r.bridge || r.freeway {
             return None;
         }
@@ -405,9 +417,7 @@ impl Meets {
                 best = Some((gap, o.level(t.clamp(0., o.length)), i));
             }
         }
-        let (gap, y, i) = best?;
-        let o = &self.ways[i as usize];
-        ((r.salt, r.x, r.z) < (o.salt, o.x, o.z) && (r.level(s) - y).abs() < 0.6).then_some((gap, y))
+        best.filter(|b| (r.level(s) - b.1).abs() < 0.6)
     }
     /// 이 토막 말고 `at`을 덮는 포장 가운데 가장 낮은 높이. `y`에서 1 m 넘게 떨어진 길은 다른 층이다.
     pub fn beside(&self, way: u32, at: [f64; 2], y: f64) -> Option<f64> {
@@ -532,6 +542,8 @@ pub(crate) mod tests {
         // 남북으로 난 두 차도의 가운데는 12 m, 폭은 10.35 m다.
         let seen: Vec<(u32, f64)> = (4..8).filter_map(|i| Some((i, m.median(i, 10., 0.)?.0))).collect();
         assert!(!seen.is_empty() && seen.iter().all(|(i, gap)| (*i < 6) == (seen[0].0 < 6) && (gap - 1.65).abs() < 0.01), "{seen:?}");
+        // 두 차도가 모두 안쪽을 분리대로 본다.
+        assert!((4..8).all(|i| m.parted(i, 11.) && !m.parted(i, 1.)));
         // 양방향 도로에는 가운데 띠가 없다.
         let two_way = meets(&[[-40., 0., 40., 0., 14., 2., 2.], [40., 20., -40., 20., 14., 2., 2.]]);
         assert!(two_way.median(0, 10., 0.).is_none() && two_way.median(1, 10., 0.).is_none());
