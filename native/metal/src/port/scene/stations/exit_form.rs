@@ -638,8 +638,20 @@ pub fn front_visor(e: &Entrance, s: &Site) {
 }
 
 const FACE: [&str; 3] = ["Seoul", "Malgun Gothic", "sans-serif"];
+/// Whether the plate about the facilities hangs on the left post.
+fn has_plate(form: &ExitForm) -> bool {
+    matches!(form.pole, Some(Totem::Teal | Totem::Black))
+}
 /// Engraved granite posts on both sides of a stair.
 pub fn stone_posts(b: &Batch, e: &Entrance, s: &Site) {
+    engraved_posts(b, e, s, true);
+}
+/// The same with the plate of `facility_plate`. The post under it has no
+/// letters: 1128, 20856 and 1127 show them on the right one only.
+pub fn plated_posts(b: &Batch, e: &Entrance, s: &Site, form: &ExitForm) {
+    engraved_posts(b, e, s, !has_plate(form));
+}
+fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, both: bool) {
     let key = mat("Seoul exit stone");
     if !b.kit.has(key) {
         let map = canvas_map(64., 192., |c, w, h| {
@@ -660,7 +672,9 @@ pub fn stone_posts(b: &Batch, e: &Entrance, s: &Site) {
         let v = -e.length / 2. + 0.2;
         (s.block)(Mat::BASE, u, 0.72, v, 0.4, 1.44, 0.46, 0xb3b0a9);
         (s.block)(Mat::BASE, u, 1.47, v, 0.31, 0.07, 0.36, 0xa9a69f);
-        (s.block)(key, u, 0.83, v - 0.235, 0.33, 1., 0.012, 0xffffff);
+        if side < 0. || both {
+            (s.block)(key, u, 0.83, v - 0.235, 0.33, 1., 0.012, 0xffffff);
+        }
     }
 }
 
@@ -668,7 +682,7 @@ pub fn stone_posts(b: &Batch, e: &Entrance, s: &Site) {
 /// the left post of the mouth: 1128, 20856, 1127 and 28352. At one exit of five
 /// it hangs on the right (20767).
 pub fn facility_plate(b: &Batch, e: &Entrance, s: &Site, form: &ExitForm) {
-    if !matches!(form.pole, Some(Totem::Teal | Totem::Black)) {
+    if !has_plate(form) {
         return;
     }
     let key = mat("Seoul exit facilities");

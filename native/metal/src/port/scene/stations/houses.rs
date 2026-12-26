@@ -19,7 +19,6 @@ use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::exit_numbers;
 use crate::scene::geometry::Batch;
-use crate::scene::split_side::idle_face;
 use crate::scene::signs::Signs;
 use crate::scene::turnout::bridge_house;
 use crate::scene::verge::{VergeLand, verge_land};
@@ -195,9 +194,7 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     // clear of the outer one, and of the refuge track where one runs outside
     // the island platform.
     let refuge = st.siding.as_deref() == Some("inner") && row.back > 0.;
-    // At Mangu the platform for Seoul lies there, against its own wall.
-    let wall = idle_face(c, st).map_or(0., |_| st.edge + 5.8 - 2.2);
-    let track = if refuge { -js::min(0., siding_at(c, d)) } else { wall };
+    let track = if refuge { -js::min(0., siding_at(c, d)) } else { 0. };
     let push = js::max(0., row.back + track + 2.6 - if s > 0. { mapped - gap } else { -mapped });
     let turn = c.layout_sign(d) * s;
     let along = [p.dx * c.dir, p.dz * c.dir];

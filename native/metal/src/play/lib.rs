@@ -676,7 +676,7 @@ impl Session {
         let Some(scene) = scene else { return };
         match act {
             Act::Pace(faster) => self.pace(faster),
-            Act::Report(kind) => self.orders.push(Order::Report(kind, self.facts())),
+            Act::Tell(kind) => self.orders.push(Order::Report(kind, self.facts())),
             Act::Stations => self.offer(None),
             Act::Halt(i) => self.offer(Some(i.into())),
             Act::Talk => self.ui.talk(),
