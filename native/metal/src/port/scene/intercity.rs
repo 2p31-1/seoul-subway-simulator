@@ -71,12 +71,14 @@ fn chuncheon(c: &Course) -> Option<f64> {
 /// has a pair and a tunnel of its own, 15 to 45 m apart (OSM 1106264478, 1106264479, 1262631295
 /// and 1262631296, which end at 330060684 and 588474657).
 const SUSEO_JOIN: f64 = 4450.;
-/// The tunnel the GTX-A shares with the high speed trains from Suseo. Their platforms at Dongtan
-/// are on roads of their own, which are not modelled, so they keep 700 m away from it (a guess).
+const SUSEO_CLEAR: f64 = 700.;
+/// The tunnel the GTX-A shares with the high speed trains from Suseo. Those that call at Dongtan come
+/// in to the platforms there (stations/dongtan.rs) and go on for as far as the rails reach. The others
+/// keep 700 m away from it (a guess).
 fn suseo(c: &Course) -> Option<Corridor> {
     let at = |name: &str| Some(c.stations.iter().find(|s| s.stop.name == name)?.d * c.dir);
     let (a, b) = (at("수서").filter(|_| c.line.code == "KoS")?, at("동탄")?);
-    Some(Corridor { west: a.min(b) + SUSEO_JOIN, east: a.max(b) - 700. })
+    Some(Corridor { west: a.min(b) + SUSEO_JOIN, east: a.max(b) - SUSEO_CLEAR })
 }
 
 /// The lateral positions of the roads intercity trains run on.
@@ -85,17 +87,28 @@ pub struct Roads {
     jungang: Option<Corridor>,
     chuncheon: Option<f64>,
     suseo: Option<Corridor>,
+    /// Where Dongtan is on that way.
+    dongtan: Option<f64>,
     /// Between the mains and platforms 7 and 8 of Cheongnyangni, west of the corridor.
     yard: Option<Yard>,
 }
 impl Roads {
     pub fn new(c: &Course) -> Self {
-        Self { jungang: jungang(c), chuncheon: chuncheon(c), suseo: suseo(c), yard: Yard::new(c) }
+        Self { jungang: jungang(c), chuncheon: chuncheon(c), suseo: suseo(c), dongtan: suseo(c).map(|road| (road.east + SUSEO_CLEAR) * c.dir), yard: Yard::new(c) }
     }
-    /// From where to where along the player's way trains of a kind share the mains.
-    pub fn corridor(&self, c: &Course, kind: IntercityKind) -> Option<(f64, f64)> {
-        let road = self.jungang.or(self.suseo)?;
-        let east = if kind == IntercityKind::Cheongchun { self.chuncheon? } else { road.east };
+    /// Whether a train calls at the high speed platforms of Dongtan.
+    pub fn calls_at_dongtan(&self, path: &Path) -> bool {
+        self.dongtan.is_some_and(|d| path.calls.iter().any(|q| !q.pass && (q.at - d).abs() < 1.))
+    }
+    /// The part of the shared tunnel on which a train is seen.
+    fn tunnel(&self, path: &Path) -> Option<Corridor> {
+        let more = if self.calls_at_dongtan(path) { SUSEO_CLEAR + ends::PAST } else { 0. };
+        self.suseo.map(|road| Corridor { east: road.east + more, ..road })
+    }
+    /// From where to where along the player's way a train shares the mains.
+    pub fn corridor(&self, c: &Course, path: &Path) -> Option<(f64, f64)> {
+        let road = self.jungang.or(self.tunnel(path))?;
+        let east = if path.kind == IntercityKind::Cheongchun { self.chuncheon? } else { road.east };
         let (a, b) = (road.west * c.dir, east * c.dir);
         // The sidings beyond a terminus are not part of the course, whose rails go on there.
         Some((js::max(-ends::PAST, js::min(a, b)), js::min(c.length + ends::PAST, js::max(a, b))))
@@ -118,7 +131,7 @@ impl Roads {
             let main = if back { gap_at(c, d) - x } else { x };
             return within.then(|| ends::axis(c, d, down, main).unwrap_or(main));
         }
-        if let Some(road) = self.suseo {
+        if let Some(road) = self.tunnel(path) {
             // Two tracks for all trains. At the stations these keep to the straight road in the middle.
             let at = d * c.dir;
             let within = at >= road.west && at <= road.east;
@@ -229,6 +242,10 @@ impl Roads {
     fn platform_side(&self, c: &Course, path: &Path, at: f64) -> Option<f64> {
         if let Some(side) = self.jungang.and_then(|_| ends::platform_side(c, at, path.forward * c.dir > 0.)) {
             return Some(side);
+        }
+        if let Some(d) = self.dongtan {
+            // The platforms there lie outside the two roads, on the left of the trains on either.
+            return ((at - d).abs() < 1. && self.calls_at_dongtan(path)).then(|| -c.layout_sign(at));
         }
         if path.kind == IntercityKind::Cheongchun {
             // Both platforms of a station look alike from a train on their track.
@@ -662,4 +679,32 @@ mod tests {
         }
     }
 
+    /// Trains that call at Dongtan come in beside the platforms there and open the doors
+    /// towards them. The others are not seen in the station.
+    #[test]
+    fn only_trains_that_call_come_in_to_dongtan() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = crate::seoul::network::Database::read(&std::fs::read(file).unwrap()).unwrap();
+        for c in db.trunk("KoS") {
+            let roads = Roads::new(&c);
+            let at = c.stations.iter().find(|s| s.stop.name == "동탄").unwrap().d;
+            let (mut called, mut passed) = (0, 0);
+            for path in intercity_paths(&c, &ROWS, None) {
+                assert!(roads.axis(&c, &path, at - c.dir * 710.).is_some());
+                if !roads.calls_at_dongtan(&path) {
+                    passed += 1;
+                    assert!([-200., 0., 200.].iter().all(|o| roads.axis(&c, &path, at + o).is_none()));
+                    continue;
+                }
+                called += 1;
+                // The rails of the platform for this direction, 13.7 m from those of the GTX.
+                let x = roads.axis(&c, &path, at).unwrap();
+                let own = if path.forward > 0. { x } else { gap_at(&c, at) - x };
+                assert!((own - 13.7).abs() < 0.01, "{own}");
+                assert_eq!(roads.platform_side(&c, &path, at), Some(-c.layout_sign(at)));
+                assert_eq!(roads.platform_side(&c, &path, at - c.dir * 300.), None);
+            }
+            assert!(called > 50 && passed > 20, "{called} {passed}");
+        }
+    }
 }

@@ -94,11 +94,12 @@ impl Guests {
         let roads = Roads::new(c);
         let paths: Vec<(usize, Path)> =
             intercity_paths(c, &ROWS, gwangmyeong(c)).into_iter().enumerate().filter(|(_, p)| p.forward > 0.).collect();
-        let reach: Vec<(f64, f64)> = paths.iter().map(|(_, p)| roads.corridor(c, p.kind)).collect::<Option<_>>()?;
+        let reach: Vec<(f64, f64)> = paths.iter().map(|(_, p)| roads.corridor(c, p)).collect::<Option<_>>()?;
         let from = reach.iter().map(|r| r.0).min_by(f64::total_cmp)?;
         let to = reach.iter().map(|r| r.1).max_by(f64::total_cmp)?;
-        // Those to Chuncheon run on the whole of it.
-        let first = &paths.iter().find(|p| p.1.kind == IntercityKind::Cheongchun).or(paths.first())?.1;
+        // Those to Chuncheon run on the whole of it, and so do those that call at Dongtan.
+        let whole = |p: &&(usize, Path)| p.1.kind == IntercityKind::Cheongchun || roads.calls_at_dongtan(&p.1);
+        let first = &paths.iter().find(whole).or(paths.first())?.1;
         let shared: Vec<bool> = (0..=(c.length / STEP) as usize)
             .map(|i| i as f64 * STEP)
             .map(|d| d >= from && d <= to && roads.axis(c, first, d).is_some_and(|x| x.abs() < ABREAST))
@@ -117,7 +118,8 @@ impl Guests {
         for l in &mut loops {
             l[2] = c.nearest((l[0] + l[1]) / 2.).d;
         }
-        let own: Vec<f64> = c.stations.iter().filter(|s| c.line.shared && intercity_ends::own_road(&s.stop.code)).map(|s| s.d).collect();
+        let own = |code: &str| intercity_ends::own_road(code) || c.line.code == "KoS" && code == "X111";
+        let own: Vec<f64> = c.stations.iter().filter(|s| c.line.shared && own(&s.stop.code)).map(|s| s.d).collect();
         let refuges = c.stations.iter().filter(|s| s.siding.as_deref() == Some("inner") && s.d > from && s.d < to && !own.contains(&s.d));
         let refuges = refuges.map(|s| [turnout_end(c, s, -1.), turnout_end(c, s, 1.), s.d]).collect();
         let plan = Plan { paths, reach, from, to, shared, loops, refuges, own, last: c.length, day: service.and_then(|s| s.day), wall: service.is_none().then_some(wall) };

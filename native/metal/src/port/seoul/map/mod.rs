@@ -114,7 +114,7 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
     match line.code.as_str() {
         _ if !line.shared => 0.,
         "K9" | "Ke" => south::aside(line, track, half, d),
-        "KoS" => solo::aside(track, half, d),
+        "KoS" => solo::aside(line, track, half, d),
         _ => 0.,
     }
 }

@@ -17,6 +17,7 @@ pub mod chowol_viaduct;
 pub mod dark_slabs;
 pub mod direction_boards;
 pub mod dongincheon;
+pub mod dongtan;
 pub mod folded_ceiling;
 pub mod gonjiam;
 pub mod gate_fence;

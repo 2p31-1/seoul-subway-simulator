@@ -3,7 +3,7 @@ use super::Shared;
 use super::roads::{self, Road};
 use crate::course::{Course, Platform, Track, TrackStop, elevation};
 use crate::js;
-use crate::lines::{mix, smoothstep};
+use crate::lines::{Line, mix, smoothstep};
 use crate::scene::bridges::spans;
 use crate::scene::turnout::platform_reach;
 use crate::scene::way::{gap_at, siding_at};
@@ -93,15 +93,20 @@ pub fn to_dongtan(leg: &mut Vec<XY>) {
 /// 100 m에 걸쳐 4.15 m를 옮기면 가장 급한 곳이 1:16, 반지름 약 400 m로 15번 분기기에 가깝다.
 /// 분기기의 번호와 자리는 추정이다. OSM의 분기기는 역마다 달라 성남에서 앞뒤 376 m와 1160 m,
 /// 구성에서 463 m와 152 m이고, 두 선로는 13~20 m 떨어져 있다. 모형의 역 상자는 그보다 좁고 짧다.
-const PASSING: f64 = 4.15;
-const PASSING_LEAD: [f64; 2] = [64., 164.];
-fn passing(siding: Option<&str>, away: f64) -> f64 {
-    if siding == Some("through") { PASSING * (1. - smoothstep(PASSING_LEAD[0], PASSING_LEAD[1], away)) } else { 0. }
+///
+/// 동탄은 두 선로 사이에 승강장이 있어(scene/stations/dongtan.rs) 13.7 m를 비킨다. OSM의 승강장 옆
+/// 거리와 맞춘 추정이다. 100·√(13.7/4.15) = 182 m에 걸쳐 옮겨 가장 급한 곳의 반지름이 다른 역과 같다.
+fn passing_plan(code: &str) -> (f64, [f64; 2]) {
+    if code == "X111" { (13.7, [64., 246.]) } else { (4.15, [64., 164.]) }
+}
+fn passing(code: &str, siding: Option<&str>, away: f64) -> f64 {
+    let (width, [from, to]) = passing_plan(code);
+    if siding == Some("through") { width * (1. - smoothstep(from, to, away)) } else { 0. }
 }
 /// GTX가 곧은 본선에서 승강장 쪽으로 비켜 가는 거리.
-pub fn aside(track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
+pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
     let near = track.stops.iter().min_by(|a, b| js::abs(a.d - d).total_cmp(&js::abs(b.d - d)));
-    near.map_or(0., |s| -passing(s.siding.as_deref(), js::abs(d - s.d) - half(s)) * track.opposite.unwrap_or(1.))
+    near.map_or(0., |s| -passing(&line.stops[s.i].code, s.siding.as_deref(), js::abs(d - s.d) - half(s)) * track.opposite.unwrap_or(1.))
 }
 /// 줄기 위를 달리는 구간. 한 줄에 하나.
 pub const SHARED: &[Shared] = &[
@@ -221,7 +226,7 @@ fn macheon_side(c: &Course, st: &Platform, side: f64) -> bool {
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     let s = c.nearest(d);
     if c.line.code == "KoS" {
-        return passing(s.siding.as_deref(), js::abs(d - s.d) - s.half);
+        return passing(&s.stop.code, s.siding.as_deref(), js::abs(d - s.d) - s.half);
     }
     if macheon_side(c, s, d - s.d) {
         let far = js::abs(d - s.d);
@@ -235,7 +240,7 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
 /// 대피선 분기기의 끝.
 pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
     if c.line.code == "KoS" {
-        return st.d + side * (st.half + PASSING_LEAD[1]);
+        return st.d + side * (st.half + passing_plan(&st.stop.code).1[1]);
     }
     if macheon_side(c, st, side) {
         return st.d + side * MACHEON[1];
@@ -266,7 +271,7 @@ mod tests {
             };
             for s in c.stations.iter().filter(|s| s.siding.is_some()) {
                 for side in [-1., 1.] {
-                    let toe = s.d + side * (s.half + PASSING_LEAD[1] - 30.);
+                    let toe = s.d + side * (s.half + passing_plan(&s.stop.code).1[1] - 30.);
                     if !(100. ..c.length + 300.).contains(&toe) {
                         continue;
                     }
