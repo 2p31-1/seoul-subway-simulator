@@ -1,6 +1,6 @@
 //! src/scene/yard-joins.ts
 use super::ballast::ballast;
-use super::catenary::{aerial, strung};
+use super::catenary::{aerial_down, strung};
 use super::geometry::{Batch, Sweep, P};
 use super::guro_yard::guro_layout;
 use super::han::han_layout;
@@ -528,9 +528,15 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         // 측선에 이어지는 끝에서는 전선도 거기서 끝나, 측선의 전선이 시작하는 가운데로 온다.
         let own = |d: f64| if join.meets[0] && d < first - 1e-6 || join.meets[1] && d > last + 1e-6 { f64::NAN } else { x(d) };
         if js::max_of(join.rise.iter().map(|r| r.abs())) <= 0.4 {
-            aerial(b, from, to, &own);
+            aerial_down(b, from, to, &own, [join.meets[0].then_some(first), join.meets[1].then_some(last)]);
         } else {
             let taut = |d: f64| strung(&c, d, &own);
+            // 레일을 따라 오르내리다가 측선 앞 30 m에서 그 전선의 높이로 내려온다. 길이는 추정이다.
+            let near = |d: f64| {
+                let [p, q] = [(join.meets[0], d - first), (join.meets[1], last - d)].map(|(meets, away)| if meets { 1. - away / 30. } else { 0. });
+                js::max(0., js::max(p, q))
+            };
+            let height = |d: f64, x: f64, y: f64| height(d, x, y) - 0.593 * near(d);
             for y in [5.19, 5.98] {
                 b.sweep_with(Mat::STEEL, from, to, &[P(-0.02, y), P(0.02, y)], 0x443d34, 1., 3., Sweep { shift: Some(&taut), height: Some(&height), ..Sweep::default() });
             }

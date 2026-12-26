@@ -351,6 +351,12 @@ fn deck_over(c: &Course, d: f64, axis: f64, level: f64) -> Option<[f64; 2]> {
 // Break at every dropper, even when streaming splits a span over multiple
 // batches. Never approximate the endpoints using a section's midpoint.
 pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
+    aerial_down(b, a, z, axis, [None; 2]);
+}
+/// 측선의 접촉선과 조가선이 레일에서 떨어진 높이. seoul_land.rs의 `sidetrack`이 거는 자리다.
+pub const SIDING_WIRES: [f64; 2] = [5.19 - 0.593, 5.98 - 0.593];
+/// `aerial`과 같고, `meets`에서 측선의 전선에 닿도록 그 앞의 받침부터 곧게 내려온다.
+pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2]) {
     struct Point {
         p: Overhead,
         shoe: Vector3,
@@ -363,6 +369,14 @@ pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
         // 선로가 끊긴 자리에서는 안쪽의 값을 쓴다.
         let own = axis(js::max(run.ends[0], js::min(run.ends[1], d)));
         let mut p = run.at(&c, d, own);
+        for (i, end) in meets.into_iter().enumerate() {
+            let [from, to] = run.ends;
+            if to - from > 0.01 && end.is_some_and(|end| js::abs(end - run.ends[i]) < 0.01) {
+                let w = js::max(0., js::min(1., if i == 0 { (to - d) / (to - from) } else { (d - from) / (to - from) }));
+                let [wire, upper] = SIDING_WIRES;
+                (p.y, p.top) = (mix(p.y, js::min(p.y, wire - 0.013), w), mix(p.top, js::min(p.top, upper), w));
+            }
+        }
         let level = b.coord(d, own, 0.).y - c.frame(d).y;
         if let Some([low, w]) = deck_over(&c, d, own, level) {
             // Under a low deck the messenger and the feeder come down close above the running wire.
