@@ -170,6 +170,9 @@ pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     Some(Panel {
         bands,
         enamel: true,
+        // KORAIL sets its capsules 1.7 to 1.9 m over the floor, by the eye of the
+        // photographer at 312, 311, 438 and 442 (18750, 5799, 7336, 26485).
+        at: if strip { 2.49 } else { 2.85 },
         ..Panel::new(if wide { 4.16 } else { 2.08 }, 0.52, w, 256., paint)
     })
 }
