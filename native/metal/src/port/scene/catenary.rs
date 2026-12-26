@@ -17,7 +17,7 @@ use super::turnout::platform_reach;
 use super::way::gap_at;
 use super::wire_changes::{APART, ASIDE, LIFT, TWIN, change_near, held_still, leaving, outward, pairs_near, tied, weighted};
 use super::wide_yards::mast_between;
-use super::wire_spans::{between, crossing as cut, halved, held_from, met, piece, point as plan, stagger, trunk};
+use super::wire_spans::{between, crossing as cut, halved, held_from, met, piece, point as plan, post, stagger, trunk};
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -58,10 +58,11 @@ pub fn supports(a: f64, z: f64, mut visit: impl FnMut(f64, f64)) {
 /// 이 노선의 간격으로 선 전주들. 간격에 견주어 급한 곡선에서는 칸의 가운데에도 선다.
 pub fn supports_on(c: &Course, a: f64, z: f64, mut visit: impl FnMut(f64, f64)) {
     let span = span(c);
-    let mut i = js::floor((a - ORIGIN) / span);
-    while i * span + ORIGIN < z {
+    // 옮겨 세운 전주는 제 격자의 자리와 몇 미터 다르다.
+    let mut i = js::floor((a - ORIGIN) / span) - 1.;
+    while (i - 1.) * span + ORIGIN < z {
         for (part, stands) in [(0., true), (0.5, halved(c, i))] {
-            let d = (i + part) * span + ORIGIN;
+            let d = if part == 0. { post(c, i) } else { (i + part) * span + ORIGIN };
             if stands && d >= a && d < z {
                 visit(d, i + part);
             }
@@ -295,6 +296,17 @@ impl Run {
 pub fn overhead(c: &Course, d: f64, axis: f64) -> Overhead {
     Run::around(c, d, &|_| axis).at(c, d, axis)
 }
+/// 제 꼴로 전선을 그리는 구내에서, 받침 사이를 곧게 지나는 전선이 `d`에서 놓이는 옆 거리.
+pub fn strung(c: &Course, d: f64, axis: Axis) -> f64 {
+    let own = axis(d);
+    let x = if own.is_finite() { Run::around(c, d, axis).at(c, d, own).x } else { own };
+    if js::abs(x - own) < 1. { x } else { own }
+}
+/// 나란하지 않은 선로의 위에 걸린 전선들.
+#[cfg(test)]
+pub(super) fn overhead_along(c: &Course, d: f64, axis: Axis) -> Overhead {
+    Run::around(c, d, axis).at(c, d, axis(d))
+}
 /// 전선이 바뀌는 곳에서 이제 막 들려 나가거나 아직 내려오지 않은 다른 가닥. 가운데 전주에서 한 칸 안에만 있다.
 /// 가운데 전주에서는 먼저 가닥을 준다.
 pub(super) fn second(c: &Course, d: f64, axis: Axis) -> Option<Overhead> {
@@ -340,6 +352,12 @@ fn deck_over(c: &Course, d: f64, axis: f64, level: f64) -> Option<[f64; 2]> {
 // Break at every dropper, even when streaming splits a span over multiple
 // batches. Never approximate the endpoints using a section's midpoint.
 pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
+    aerial_down(b, a, z, axis, [None; 2]);
+}
+/// 측선의 접촉선과 조가선이 레일에서 떨어진 높이. seoul_land.rs의 `sidetrack`이 거는 자리다.
+pub const SIDING_WIRES: [f64; 2] = [5.19 - 0.593, 5.98 - 0.593];
+/// `aerial`과 같고, `meets`에서 측선의 전선에 닿도록 그 앞의 받침부터 곧게 내려온다.
+pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2]) {
     struct Point {
         p: Overhead,
         shoe: Vector3,
@@ -352,6 +370,14 @@ pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
         // 선로가 끊긴 자리에서는 안쪽의 값을 쓴다.
         let own = axis(js::max(run.ends[0], js::min(run.ends[1], d)));
         let mut p = run.at(&c, d, own);
+        for (i, end) in meets.into_iter().enumerate() {
+            let [from, to] = run.ends;
+            if to - from > 0.01 && end.is_some_and(|end| js::abs(end - run.ends[i]) < 0.01) {
+                let w = js::max(0., js::min(1., if i == 0 { (to - d) / (to - from) } else { (d - from) / (to - from) }));
+                let [wire, upper] = SIDING_WIRES;
+                (p.y, p.top) = (mix(p.y, js::min(p.y, wire - 0.013), w), mix(p.top, js::min(p.top, upper), w));
+            }
+        }
         let level = b.coord(d, own, 0.).y - c.frame(d).y;
         if let Some([low, w]) = deck_over(&c, d, own, level) {
             // Under a low deck the messenger and the feeder come down close above the running wire.

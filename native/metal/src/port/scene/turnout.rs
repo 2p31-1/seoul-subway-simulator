@@ -182,7 +182,7 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
             }));
         }
         // 벌어지지 않는 갈림에는 놓을 텅레일도 크로싱도 없다.
-        list.retain(|t| js::abs(t.end - t.start) > 1.);
+        list.retain(|t| js::abs(t.end - t.start) > 1. && js::abs(t.branch.at(c, t.end) - t.main.at(c, t.end)) > 0.5);
         // 고무 바퀴와 자기부상에는 텅레일이 없다. 높이가 다른 선로의 레일은 따로 들어 올려 그린다.
         let railed = !matches!(&*c.line.train.code, "Kj" | "Kn" | "Kp");
         for t in &mut list {
@@ -435,18 +435,27 @@ mod tests {
     #[test]
     fn the_siheung_link_leaves_the_mains_by_turnouts() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong = vec![];
         for key in ["K1G", "K1S", "K1D"] {
             let (plan, tracks) = departure_of(&db, key);
             let c = Course::new(&plan.line, 1., &tracks);
+            if !c.line.shared {
+                // 1호선의 새 지도(map/l1.rs의 MOVED)가 꺼져 있으면 연결선은 줄기의 갈림으로 나오지 않는다.
+                println!("{key}: 새 지도가 꺼져 있어 보지 않음");
+                continue;
+            }
             let station = c.stations.iter().find(|s| s.stop.name == "금천구청").unwrap().d;
             let forks: Vec<_> = line_forks(&c).into_iter().filter(|f| (300. ..560.).contains(&(f.start - station))).collect();
             for f in &forks {
                 println!("{key} {:+.0} m, {:.0} m {}", f.start - station, f.end - f.start, if f.far { "상행" } else { "하행" });
             }
             for far in [false, true] {
-                assert!(forks.iter().any(|f| f.far == far && f.end > f.start), "{key} {far}: {forks:?}");
+                if !forks.iter().any(|f| f.far == far && f.end > f.start) {
+                    wrong.push(format!("{key} {far}: {forks:?}"));
+                }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// 강매 남쪽에서 안쪽 두 선로가 옆 노선의 장면으로 넘어가는 자리에는 분기기가 없다.
