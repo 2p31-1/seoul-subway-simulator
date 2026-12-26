@@ -737,6 +737,8 @@ pub fn access(
         // White wall panels fill the flank. The steel stringer is a narrow band.
         for (low, high) in [(-FOOT, top), (start, finish)] {
             let slope = |t: f64| f + (hall - f) * (t - low) / (high - low);
+            // The lower edge of the stringer: every joint runs up to it.
+            let edge = |t: f64| (sill - f) * (t - low) / (high - low);
             let stop = if bay { low + (high - low) * (roof - f) / (hall - f) } else { high };
             b.quad(Mat::PAINT, p(low, u, f), p(stop, u, f), p(stop, u, if bay { roof } else { hall }), p(low, u, f + 0.01), face, 1.);
             if bay {
@@ -762,14 +764,14 @@ pub fn access(
                 continue;
             }
             for h in js::upto(0.86, sill - f, 0.9) {
-                let t = low + (high - low) * (h + 0.34) / (hall - f);
+                let t = low + (high - low) * h / (sill - f);
                 if !bay || f + h + 0.34 < roof {
                     joint(t, stop, f + h, f + h + deep);
                 }
             }
             for q in js::upto(1.8, js::abs(high - low), 1.8) {
                 let t = high - js::sign(high - low) * q;
-                let k = slope(t) - 0.34 - f;
+                let k = edge(t) + 0.05;
                 if k > 0.2 && (!bay || slope(t) < roof) {
                     joint(t - 0.007, t + 0.007, f, f + k);
                 }
