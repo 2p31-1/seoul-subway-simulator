@@ -36,7 +36,6 @@ use self::player::Player;
 use self::stream::{SECTION, Stream, urgent};
 use self::stroll::PACE;
 use self::trains::OtherTrains;
-use crate::scene::passengers::others::Sight;
 use self::view::{Mode, View};
 use self::work::{Job, Key, Piece, Queue, Rank, Section, Workshop};
 use super::adaptive::ResolutionPolicy;
@@ -444,6 +443,23 @@ impl RailWorld {
         self.stream.refresh();
         self.player.set_car(&self.kit, sink, self.view.listener_car());
         true
+    }
+    /// Set a person down on the platform where the train stands, beside its
+    /// first cars or farther back, wherever there is room.
+    pub fn land(&mut self, sim: &Simulation) {
+        let c = &*self.course;
+        let st = sim.current_platform();
+        let (side, floor) = (c.door_side(st), self.player.body.floor);
+        let ahead = st.d + (c.half_train - 14.).min(st.half - 4.).max(0.);
+        let row = |i: u32| ahead - f64::from(i) * 0.7;
+        let spots: Vec<Vector3> = (0..).map(row).take_while(|d| *d > st.d - st.half + 4.)
+            .flat_map(|d| [1.6, 1.2, 2.2].map(|far| c.place(d, side * (st.edge + far), floor)))
+            .map(|p| v3(p.x, p.y, p.z))
+            .collect();
+        if !spots.is_empty() {
+            self.view.flight.step_out(spots, ahead, c.frame(ahead).yaw + side * 0.5, -0.06);
+            self.stream.refresh();
+        }
     }
     /// The way of the eye between the two floors. `now` is in ms.
     fn cross(&mut self, now: f64) {
@@ -1031,7 +1047,7 @@ impl RailWorld {
             self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref(), self.view.eye.position);
         }
         let eye = &self.view.eye;
-        let sight = Sight { eye: eye.position, fov: eye.fov, now: sim.elapsed, enabled: prefs.passengers && sim.derailment.is_none() };
+        let sight = super::passengers::others::Sight { eye: eye.position, fov: eye.fov, now: sim.elapsed, enabled: prefs.passengers && sim.derailment.is_none() };
         self.others.board(sink, c, state::clock(sim), &sight);
         self.open_screens(sim, sink);
         self.lighting.oncoming(self.others.traffic.light);

@@ -23,7 +23,7 @@ use seoul_port::{
         environment::{Preferences, Weather},
         service::{self, Runs},
     },
-    session::{Pick, Railway},
+    session::{Pick, Railway, Station},
     simulation::{
         EventName, Mode, Simulation,
         saved::{self, Look, Saved, Unfit, when},
@@ -375,6 +375,26 @@ impl Session {
             self.ui.toast("이 역에서는 출발할 수 없습니다.", 3100.);
             return;
         };
+        self.open(game, pick, None);
+    }
+    /// The stations a passenger can go straight to, in the order of travel.
+    /// Empty while driving.
+    pub fn stations(&self) -> Vec<Station> {
+        self.ride.as_ref().map_or(vec![], |r| self.railway.stations(&r.pick, &r.game.sim))
+    }
+    /// Go straight to the station with this `Station::index`. A walker comes
+    /// down on its platform, a passenger is in the train that stands there.
+    pub fn go_to<S: Scene>(&mut self, scene: &S, index: usize) {
+        let Some(ride) = &self.ride else { return };
+        let (look, preferences) = (ride.game.look(scene), convert::preferences(&self.ui.prefs));
+        let Some((pick, game)) = self.railway.go_to(&ride.pick, &ride.game.sim, index, look, preferences, self.wall) else {
+            self.ui.toast("이 역으로 이동할 수 없습니다.", 3100.);
+            return;
+        };
+        self.select(&pick.key, pick.index, pick.dir);
+        if let Some(train) = &pick.booking {
+            self.book(train);
+        }
         self.open(game, pick, None);
     }
     fn open(&mut self, game: Game, pick: Pick, saved: Option<Box<Simulation>>) {

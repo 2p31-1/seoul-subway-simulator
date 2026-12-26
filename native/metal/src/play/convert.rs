@@ -172,6 +172,7 @@ pub fn preferences(p: &Prefs) -> Preferences {
         debug: p.debug,
         captions: p.captions,
         wipers: p.wipers,
+        flight: 1.,
     }
 }
 /// Rain or snow of 0 to 100 in words.

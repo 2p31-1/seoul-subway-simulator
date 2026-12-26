@@ -276,3 +276,24 @@ fn nothing_moves_until_the_surroundings_are_there() {
     w.run(1. / 60., &[Forward, Up, Fast]);
     assert_eq!(w.at().y, 9. + EYES);
 }
+
+/// 나는 속도를 바꿔도 걷는 속도는 그대로이고, 가장 빠를 때에도 벽을 뚫지 않는다.
+#[test]
+fn a_flight_is_as_fast_as_it_is_set_and_stops_at_a_wall() {
+    use seoul_port::scene::person::{FASTEST, SLOWEST};
+    for (times, pace) in [(SLOWEST, 4.3), (1., 10.9), (FASTEST, 130.8), (99., 130.8), (f64::NAN, 10.9)] {
+        let mut w = Walk::above([0., 9., 0.], &[]);
+        w.person.set_flight(times);
+        w.run(2., &[Forward]);
+        near(w.person.speed(), pace, pace * 0.01);
+    }
+    let mut w = Walk::on([0.; 3], &[]);
+    w.person.set_flight(FASTEST);
+    w.run(1., &[Forward]);
+    near(w.person.speed(), 4.3, 0.05);
+    // A wall as thin as a pane, 60 m ahead.
+    let mut w = Walk::above([0., 2., 0.], &[[-80., 80., 0., 30., -60.1, -60.]]);
+    w.person.set_flight(FASTEST);
+    w.run(3., &[Forward, Fast]);
+    assert!(w.at().z > -60. && w.at().z < -59., "{}", w.at().z);
+}

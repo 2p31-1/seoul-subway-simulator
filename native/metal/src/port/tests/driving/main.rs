@@ -14,6 +14,7 @@ mod guide;
 mod junctions;
 mod keys;
 mod lamps;
+mod moving;
 mod overtaking;
 mod passing;
 mod points;
