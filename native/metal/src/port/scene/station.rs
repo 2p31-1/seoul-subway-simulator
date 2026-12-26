@@ -1562,6 +1562,10 @@ impl Core {
                 if (geumjeong || detail.forest == Some(true) || look.is_some() || self.nine || self.fit.is_some()) && fence == s {
                     continue;
                 }
+                // No line along the wall there (2278, 6972, 6946, 6957).
+                if !WEB_LOOK && self.c.line.code == "Kn" {
+                    continue;
+                }
                 let x = if s < 0. { left + 0.3 } else { right - 0.3 };
                 // The line along the wall breaks off at a hall or an opening.
                 let beside_hall = hall.as_ref().filter(|h| js::abs(x - h.wall) < 0.4).map(|h| [h.from, h.to]);
@@ -1629,15 +1633,17 @@ impl Core {
                     }
                 }
                 let strip = x - s * 0.042;
-                b.sweep(
-                    Mat::BASE,
-                    a,
-                    z,
-                    &[P(strip - 0.034, f + 0.005), P(strip + 0.034, f + 0.005)],
-                    0xe3e1d6,
-                    1.,
-                    3.2,
-                );
+                if WEB_LOOK || self.c.line.code != "Kn" {
+                    b.sweep(
+                        Mat::BASE,
+                        a,
+                        z,
+                        &[P(strip - 0.034, f + 0.005), P(strip + 0.034, f + 0.005)],
+                        0xe3e1d6,
+                        1.,
+                        3.2,
+                    );
+                }
                 b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.01, 0.72), P(x + s * 0.01, 0.77)], 0xb3bcc5, 1., 3.2);
                 let shine = if university { (right - left) / 2. - 1.08 } else { 2.48 };
                 let gleam = |start: f64, end: f64, reach: f64| {
@@ -2028,7 +2034,9 @@ impl Core {
             } else if forest {
                 vec![(f + 0.054, 0.108, 0x626161)]
             } else if let Some(plaque) = plaque {
-                [&[(f + 0.06, 0.12, 0x2a2829)][..], &plaque.bands].concat()
+                // Low grey stone on the Sillim Line (41281, 2278, 6972, 6946).
+                let foot = if !WEB_LOOK && self.c.line.code == "Kn" { 0x9a9893 } else { 0x2a2829 };
+                [&[(f + 0.06, 0.12, foot)][..], &plaque.bands].concat()
             } else if ginza {
                 vec![(0.89, 0.2, dark), (3.91, 0.255, trim), (3.73, 0.052, 0x908a7c)]
             } else if kyobashi {
@@ -4891,6 +4899,14 @@ impl Core {
             let doors = js::min(js::abs(x - s * e), js::abs(x - gap + s * e)) < 1.2;
             let strip = (survey.edge_strip == Some(true) && doors).then_some(Lights::Line);
             let lighting = strip.or(detail.lights).or(survey.lights).filter(|_| hall.is_none_or(|hall| hall.open.is_none()));
+            if !WEB_LOOK && self.c.line.code == "Kn" {
+                // Single long panels, flush with the ceiling (2278, 6972, 23988, 6957, 6946).
+                for d in js::upto(first_lamp, z - 1.16, 2.8).filter(|&d| !well_at(d, x)) {
+                    let (w, l) = if lighting == Some(Lights::Line) { (0.3, 1.2) } else { (1.2, 0.3) };
+                    b.box_(Mat::LAMP, d, x, y - 0.012, w, 0.034, l, 0xe8f0ff);
+                }
+                continue;
+            }
             let track = if x > self.platform_axis { gap } else { 0. };
             if detail.forest == Some(true) && js::abs(x - track) < e + 1.2 {
                 for d in js::upto(first_lamp, z - 1.16, 2.8) {
@@ -5093,6 +5109,8 @@ impl Core {
                     // Drawn there.
                 } else if guide.is_none() && !exit && super::stations::kcw_seoul::boarding(b, &st.stop.code, near == (self.c.dir > 0.), [d, x, h], y, s) {
                     // Drawn there.
+                } else if !WEB_LOOK && guide.is_none() && !exit && super::stations::kx_sillim::boarding(b, st, near, [d, x, h], y) {
+                    // Drawn there.
                 } else if !WEB_LOOK && guide.is_none() && way_board(b, st, [d, x, h], y, s) {
                     // Drawn there.
                 } else {
@@ -5255,9 +5273,15 @@ impl Core {
             // but not on the island of Gurae.
             let own_door =
                 !WEB_LOOK && c.line.code == "Km" && side < 0. && self.fit.as_ref().is_some_and(|fit| (fit.stairs * c.dir > 0.) == (d == a));
+            let sillim = !WEB_LOOK && c.line.code == "Kn";
             let door = |x: f64| {
                 if own_door {
                     return;
+                }
+                if sillim {
+                    // A dark glass door beside the screens (2278, 41281, 6972, 41910).
+                    let at = if side > 0. { x } else if x > gap / 2. { gap + edge + 0.85 } else { -edge - 0.85 };
+                    return super::stations::kx_sillim::end_door(b, [d, at, floor], dir);
                 }
                 b.box_(Mat::RUBBER, d + dir * 0.142, x, floor + 1.04, 1.22, 2.15, 0.047, 0x393e3d);
                 b.box_(Mat::PAINT, d + dir * 0.193, x, floor + 1.04, 1.093, 2.06, 0.069, 0x787e7e);
@@ -5289,7 +5313,7 @@ impl Core {
                     end_width,
                     y - floor + 0.25,
                     0.28,
-                    0xa4a8a7,
+                    if sillim { 0xe6e5e0 } else { 0xa4a8a7 },
                 );
                 // The far platform has its door as well once both directions share it.
                 let far = (side < 0. && !self.stacked && self.labels.both()).then_some(gap - center);
@@ -5297,7 +5321,17 @@ impl Core {
                     door(x);
                 }
                 if side < 0. && !self.stacked {
-                    b.box_(Mat::CEMENT, d, gap - center, (y + floor) / 2., end_width, y - floor, 0.22, 0x878580);
+                    b.box_(Mat::CEMENT, d, gap - center, (y + floor) / 2., end_width, y - floor, 0.22, if sillim { 0xe6e5e0 } else { 0x878580 });
+                }
+                if sillim {
+                    // White panels like those of the side walls, with a grey foot.
+                    for (x, thick) in [(center, 0.28)].into_iter().chain((side < 0. && !self.stacked).then_some((gap - center, 0.22))) {
+                        let face = d + dir * (thick / 2. + 0.004);
+                        b.box_(Mat::BASE, face, x, floor + 0.06, end_width, 0.12, 0.008, 0x9a9893);
+                        for h in js::upto(0.75, y - floor - 0.1, 0.75) {
+                            b.box_(Mat::BASE, face, x, floor + h, end_width, 0.012, 0.008, 0x6a6b6d);
+                        }
+                    }
                 }
             } else if !self.outdoor {
                 b.box_(Mat::STEEL, d, center, floor + 0.65, end_width, 1.22, 0.1, 0x76777b);

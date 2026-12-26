@@ -501,6 +501,7 @@ pub fn station_doors(
     let purple = c.line.code == "K4" && st.stop.code == "421";
     // Dongmyo (#27896) has lilac strips beside its doors.
     let lilac = maker.is_some() && c.line.code.starts_with("K1") && st.stop.code == "127";
+    let sillim = !WEB_LOOK && c.line.code == "Kn";
     let jamb = if lilac { 0x7560ab } else if purple { 0x7a66ad } else if orange { 0xeb923a } else if gtx { gtx_pink } else if uline { 0xe6e6e2 } else { metal };
     let xx = x - s * 0.12;
     b.sweep(
@@ -561,7 +562,7 @@ pub fn station_doors(
         }
         if orange {
             b.sweep(Mat::PAINT, a, z, &[P(q, top), P(q, top + 0.064)], jamb, 1., 3.2);
-        } else if strip.is_none() && !bare_head && !maker.is_some_and(|m| m.plain) && (WEB_LOOK || !uline) {
+        } else if strip.is_none() && !bare_head && !maker.is_some_and(|m| m.plain) && (WEB_LOOK || !uline) && !sillim {
             let (low, high) = match maker.and_then(|m| m.strip) {
                 Some(strip) => (0.004, strip),
                 None => (0.068, if gtx { 0.16 } else if gold { 0.125 } else { 0.099 }),
@@ -731,7 +732,8 @@ pub fn station_doors(
             let mapped = labels.network_map.filter(|_| {
                 let long = j == 0. && l > 1.2;
                 bays.set(bays.get() + i32::from(long));
-                long && bays.get() % 4 == 2
+                // Beside nearly every door on the Sillim Line, in turn with that of the line itself (6959, 6965).
+                long && bays.get() % if c.line.code == "Kn" { 2 } else { 4 } == if c.line.code == "Kn" { 0 } else { 2 }
             });
             // A network map in every fourth bay: photos 26551, 30195 and 5925, and 30575 on the Goldline.
             if let Some(map) = mapped {
@@ -753,7 +755,7 @@ pub fn station_doors(
                 if l > 0.9 {
                     b.box_(Mat::PAINT, d, pane, f + 1.02, 0.034, 0.018, 0.52, 0xeccfce);
                 }
-            } else if panes.is_none() && !labels.korail && j == 0. && l > 0.7 {
+            } else if panes.is_none() && !labels.korail && j == 0. && l > 0.7 && !sillim {
                 b.face(labels.operator, d, pane + s * 0.021, f + 1.31, 0.407, 0.11, s * HALF, WHITE, 0.);
             }
         }
@@ -993,6 +995,8 @@ pub fn station_doors(
                 // EverLine prints the door number on the grey band itself.
                 if kk {
                     leaf.box_(Mat::PAINT, d + o * 0.24, px, f + 1.036, 0.037, 0.034, 0.1, 0xdfe3e2);
+                } else if sillim {
+                    super::stations::kx_sillim::leaf_name(leaf, st, [mid, px, f], s);
                 } else {
                     leaf.box_(Mat::PAINT, d + o * 0.128, px, f + 1.36, 0.04, 0.143, 0.098, 0xf0f0f0);
                     leaf.box_(Mat::PAINT, d + o * 0.128, px, f + 1.344, 0.042, 0.051, 0.076, 0x2760a1);
@@ -1002,7 +1006,7 @@ pub fn station_doors(
             // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines,
             // nor on the Ansan Line from Sanbon to Oido (#6583, #24865, #18773, #295, #18774).
             let ansan = station_key(&c.line.code, id).0 == "K4" && ("444"..="456").contains(&station_key(&c.line.code, id).1);
-            let plain = bundang || ansan || orange_pads(&c.line.code, id) || uline && !WEB_LOOK || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
+            let plain = bundang || ansan || orange_pads(&c.line.code, id) || uline && !WEB_LOOK || sillim || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
             if panes.is_none() && look.is_none() && !metro && !older && !later && !dangsan && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
                 b.box_(Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + 0.017, 0.61, 0.01, 0.066, trim);
             }
@@ -1035,7 +1039,11 @@ pub fn station_doors(
         if let Some(map) = labels.head_map.filter(|_| uline && i % 4 == 1) {
             b.face(map, d, x + s * 0.132, top + 0.35, 3.4, 0.5, s * HALF, WHITE, 0.);
         }
-        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || i % 2 == 0 || kk && !WEB_LOOK)) {
+        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || i % 2 == 0 || kk && !WEB_LOOK || sillim)) {
+            if sillim {
+                // The red lamp under the display (5466, 5636, 6959).
+                b.box_(Mat::LIGHT, d, x + s * 0.136, top + 0.1, 0.02, 0.035, 0.3, 0xb3202a);
+            }
             b.face(header, d, x + s * if flush.is_some() { 0.134 } else { 0.132 }, top + 0.33, 2.22, 0.37, s * HALF, WHITE, 0.);
         }
         // A pair of screens set into the head of the later phases, one door in

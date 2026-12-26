@@ -11,9 +11,13 @@ use super::k1n_survey::{Room, Spot};
 use super::k7_survey::both;
 use super::line2_halls::{Side, Upper};
 use crate::canvas::{Pen, css};
+use crate::course::Platform;
 use crate::js::{self, PI};
+use crate::lines::Stop;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::concourse::{rect, write};
+use crate::scene::concourse::{arrow, rect, write};
+use crate::scene::korean_signs::read_board;
+use crate::scene::way::gap_at;
 use crate::scene::exit_shape::{panes, prism};
 use crate::scene::geometry::*;
 use crate::scene::subway_entrances::Entrance;
@@ -123,6 +127,91 @@ pub fn platform(b: &Batch, id: &str, side: &Side) {
     }
     if let Some(d) = best.filter(|_| has_cases(id)) {
         cases(&spot(d));
+    }
+}
+/// Charcoal board over the platform. The arrow and the badge are on the side of the
+/// track, the nearer name next to them (41910, 4575, 6972). False on other lines.
+pub fn boarding(b: &Batch, st: &Platform, near: bool, [d, x, h]: [f64; 3], roof: f64) -> bool {
+    if !ours(b) {
+        return false;
+    }
+    let c = &b.course;
+    let stops = &c.line.stops;
+    let up = (c.dir > 0.) == near;
+    let Some(at) = stops.iter().position(|s| s.code == st.stop.code) else { return false };
+    let ahead: Vec<&Stop> = if up { stops[at + 1..].iter().collect() } else { stops[..at].iter().rev().collect() };
+    let (Some(first), Some(last)) = (ahead.first(), ahead.last()) else { return false };
+    let mut names: Vec<&Stop> = read_board(&c.line.code, &st.stop.code, up)
+        .into_iter()
+        .flatten()
+        .filter_map(|name| ahead.iter().find(|s| s.name == *name).copied())
+        .collect();
+    if names.is_empty() {
+        names.push(first);
+        if first.code != last.code {
+            names.push(last);
+        }
+    }
+    let track = if near { 0. } else { gap_at(c, st.d) };
+    let right = (track - x) * b.layout_sign(d) > 0.;
+    b.box_(Mat::RUBBER, d, x, h, 2.54, 0.46, 0.14, 0x2b2e31);
+    for (yaw, right) in [(0., right), (PI, !right)] {
+        let key = print(b, &format!("Sillim way {} {up} {right}", st.stop.code), 1280., 220., 1.05, |p| {
+            rect(p, "#34363b", 0., 0., 1280., 220.);
+            let at = |x: f64| if right { 1280. - x } else { x };
+            arrow(p, at(96.), 110., 74., if right { PI / 2. } else { -PI / 2. }, "#ffffff");
+            p.set_fill_style(css("#3558c8"));
+            p.begin_path();
+            p.arc(at(266.), 110., 78., 0., PI * 2.);
+            p.fill();
+            write(p, "신림선", at(266.), 112., 50., 140., "#ffffff", 700);
+            let step = 880. / names.len() as f64;
+            for (i, stop) in names.iter().enumerate() {
+                let x = at(376. + step * (i as f64 + 0.5));
+                write(p, &stop.name, x, 84., 76., step - 34., "#ffffff", 700);
+                write(p, &stop.en, x, 160., 36., step - 30., "#ffffff", 500);
+            }
+        });
+        b.plate(key, d, x, h, 2.46, 0.42, yaw, 0.076, WHITE);
+    }
+    for off in [-0.76, 0.76] {
+        b.box_(Mat::STEEL, d, x + off, (roof + h) / 2., 0.035, roof - h, 0.035, 0x2f3236);
+    }
+    true
+}
+/// White lozenge with the name on each leaf of the screens (5636, 5466, 41281, 23988).
+/// It came some time after May 2022 (6959, 6965).
+pub fn leaf_name(leaf: &Batch, st: &Platform, [d, x, f]: [f64; 3], s: f64) {
+    let key = print(leaf, &format!("Sillim leaf {}", st.stop.code), 480., 150., 0.95, |p| {
+        // The corners show the dark glass.
+        rect(p, "#3d474b", 0., 0., 480., 150.);
+        let round = |p: &Pen, color: &str, r: f64| {
+            rect(p, color, 75., 75. - r, 330., 2. * r);
+            for x in [75., 405.] {
+                p.set_fill_style(css(color));
+                p.begin_path();
+                p.arc(x, 75., r, 0., PI * 2.);
+                p.fill();
+            }
+        };
+        round(p, "#7f93c8", 74.);
+        round(p, "#f4f5f4", 68.);
+        p.set_fill_style(css("#3558c8"));
+        p.begin_path();
+        p.arc(78., 75., 54., 0., PI * 2.);
+        p.fill();
+        write(p, &st.stop.code, 78., 77., 34., 96., "#ffffff", 600);
+        write(p, &st.stop.name, 280., 62., 60., 270., "#26282b", 700);
+        write(p, &st.stop.en, 280., 116., 24., 260., "#26282b", 500);
+    });
+    leaf.face(key, d, x + s * 0.021, f + 1.5, 0.48, 0.15, s * HALF, WHITE, 0.);
+}
+/// Glass door in a pale frame at the end of a platform, beside the screens.
+pub fn end_door(b: &Batch, [d, x, f]: [f64; 3], dir: f64) {
+    b.box_(Mat::PAINT, d + dir * 0.15, x, f + 1.09, 1.16, 2.18, 0.05, 0xe4e5e1);
+    b.box_(Mat::PAINT, d + dir * 0.18, x, f + 1.06, 1., 2.02, 0.03, 0x1b2023);
+    for (o, color) in [(-0.16, 0xb5262c), (0.14, 0x1f9a58)] {
+        b.box_(Mat::PAINT, d + dir * 0.198, x + o, f + 1.62, 0.17, 0.17, 0.008, color);
     }
 }
 /// Pictures were found at these stations (2169, 38477 for S403 and S407). The

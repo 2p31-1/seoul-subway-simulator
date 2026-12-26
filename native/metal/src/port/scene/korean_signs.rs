@@ -90,7 +90,7 @@ fn english(s: &Stop) -> &str {
 /// direction of a line: `up` follows the order of its stops. The nearest name
 /// comes first, also where the board has its arrow at the right and runs the
 /// other way. Danggogae on two boards of the Ansan section is Buramsan now.
-fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&'static str]> {
+pub(super) fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&'static str]> {
     let line = if line.starts_with("K5") { "K5" } else { line };
     let names: &'static [&'static str] = match (line, code, up) {
         // 4508.
@@ -182,6 +182,8 @@ fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&'static str
         // 4574, 4457, 38495, 38487, 6140, 38480.
         ("Kn", "S402" | "S404" | "S405" | "S406" | "S407", true) => &["신림", "관악산(서울대)"],
         // 4573.
+        // 41910.
+        ("Kn", "S404", false) => &["대방", "샛강"],
         ("Kn", "S403", true) => &["보라매", "관악산(서울대)"],
         // 4572, 2277.
         ("Kn", "S408", true) => &["서원", "관악산(서울대)"],
@@ -2836,6 +2838,55 @@ impl KoreanSigns {
             self.horizontal(p, 384. + side * head.arrow, 54., side, 30., INK);
         }
     }
+    /// Printed on the pale head itself, round a small display over the door: the last
+    /// stop in grey, this one and the next, always to the right whichever way the train
+    /// runs (5636, 5466, 6959, 6965, 23988; 41910 the other way). The picture on the
+    /// display is an estimate.
+    fn sillim_header(&self, p: &Pen, prev: Option<&Stop>, next: Option<&Stop>) {
+        p.set_fill_style(hex(0xf0f1ee));
+        p.fill_rect(0., 0., 768., 128.);
+        p.set_fill_style(hex(0x15181c));
+        p.fill_rect(309., 14., 150., 98.);
+        p.set_fill_style(hex(0x3f8fd0));
+        p.fill_rect(313., 18., 40., 20.);
+        p.set_fill_style(hex(0xdfe6ee));
+        p.fill_rect(313., 40., 40., 50.);
+        let at = |stop: &Stop| self.line.stops.iter().position(|s| s.code == stop.code);
+        let end = match (at(&self.s), next.and_then(at)) {
+            (Some(i), Some(j)) if j > i => self.line.stops.last(),
+            (Some(_), Some(_)) => self.line.stops.first(),
+            _ => None,
+        };
+        if let Some(end) = end {
+            self.label(p, &format!("{} 방면", end.name), 406., 48., 21., 98., YELLOW, 700);
+            self.label(p, &format!("For {}", english(end)), 406., 78., 14., 98., WHITE, 500);
+        }
+        let place = |stop: &Stop, x: f64, w: f64, size: f64, ink: Ink, tint: Ink| {
+            self.badge(p, x, 48., size * 0.42, &stop.code, tint, WHITE);
+            let mid = x + size * 0.42 + 8. + w / 2.;
+            self.label(p, &stop.name, mid, 46., size, w, ink, 700);
+            self.label(p, english(stop), mid, 46. + size * 0.82, size * 0.5, w, ink, 500);
+            self.label(p, readings(&stop.name).unwrap_or_default(), mid, 46. + size * 1.35, size * 0.36, w, ink, 500);
+        };
+        let wedge = |x: f64, ink: Ink| {
+            p.set_fill_style(ink);
+            p.begin_path();
+            p.move_to(x - 6., 46.);
+            p.line_to(x + 7., 56.);
+            p.line_to(x - 6., 66.);
+            p.fill();
+        };
+        let faded = hex(0xa9acad);
+        if let Some(prev) = prev {
+            place(prev, 104., 150., 25., faded, hex(0x8f98b4));
+            wedge(292., faded);
+        }
+        place(&self.s, 484., 116., 36., INK, self.color);
+        if let Some(next) = next {
+            wedge(630., self.color);
+            place(next, 654., 92., 25., INK, self.color);
+        }
+    }
     pub fn header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         if matches!(&*self.line.code, "Ka" | "Ki") && !self.outside || self.line.code == "Kb" || super::stations::ki_south::stripe(&self.line.code, &self.s.code).is_some() {
             return self.incheon_header(p, side, prev, next);
@@ -2848,6 +2899,9 @@ impl KoreanSigns {
         }
         if self.line.code == "Kg" || self.line.code.starts_with("Ko") {
             return self.printed_header(p, side, prev, next);
+        }
+        if self.line.code == "Kn" && !WEB_LOOK {
+            return self.sillim_header(p, prev, next);
         }
         if self.maglev {
             p.set_fill_style(hex(0xb9bfc4));

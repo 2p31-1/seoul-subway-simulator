@@ -2628,7 +2628,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             }
         }
         for [p, q] in whole_wall(&bays[i], a, z) {
-            b.sweep(Mat::BASE, p, q, &[P(x + s * 0.012, y), P(x + s * 0.012, y + 0.13)], 0x2a2829, 1., 3.2);
+            b.sweep(Mat::BASE, p, q, &[P(x + s * 0.012, y), P(x + s * 0.012, y + 0.13)], foot_color(b), 1., 3.2);
         }
         if !paint.bare {
             let stripe = [P(x + s * 0.012, top - 0.4), P(x + s * 0.012, top - 0.28)];
@@ -2711,7 +2711,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             from = v;
         }
         sheets.draw(key, a, from, l, y, top, wall, pitch);
-        sheets.draw(Mat::BASE, a + 0.012, side, l, y, y + 0.13, 0x2a2829, 1.);
+        sheets.draw(Mat::BASE, a + 0.012, side, l, y, y + 0.13, foot_color(b), 1.);
         if r > l {
             sheets.draw(key, a, l, r, y + DOOR_HEAD, top, wall, pitch);
             for x in [l, r] {
@@ -2726,7 +2726,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for x in mouths.into_iter().chain([right + MOUTH_WIDTH / 2.]) {
         let l = x - MOUTH_WIDTH / 2.;
         sheets.draw(key, z, from, l, y, top, wall, pitch);
-        sheets.draw(Mat::BASE, z - 0.012, from, l, y, y + 0.13, 0x2a2829, 1.);
+        sheets.draw(Mat::BASE, z - 0.012, from, l, y, y + 0.13, foot_color(b), 1.);
         if let Some(dado) = shades.dado.filter(|_| l - from > 0.01) {
             sheets.draw(dado_key, z - 0.008, from, l, y + 0.13, y + dado_top, dado, dado_pitch);
         }
@@ -3645,6 +3645,10 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
         }
     }
 }
+/// Foot of the walls: low grey stone on the Sillim Line (45348, 32044, 23718, 45290).
+fn foot_color(b: &Batch) -> u32 {
+    if !WEB_LOOK && b.course.line.code == "Kn" { 0x9a9893 } else { 0x2a2829 }
+}
 /// Walls of the storey above, from `top` to `high`, and the beam at its floor.
 #[allow(clippy::too_many_arguments)]
 fn storey(b: &Batch, hall: &Hall, gallery: Option<Gallery>, loft: f64, top: f64, high: f64, beam: Option<u32>, wall: Color, key: Mat, pitch: f64) {
@@ -3865,7 +3869,7 @@ fn columns(
                     nine_column(b, id, d, x, y, r, h, round && !faced);
                 }
                 let smooth = nine && id == "935" || plain_shaft(id) || !WEB_LOOK && b.course.line.code.starts_with("K3") && matches!(id, "311" | "313");
-                if !smooth && shades.foot.is_none() && !eight && !faced && dress.finish.clad == Clad::Panel && dress.round {
+                if !smooth && shades.foot.is_none() && !eight && !faced && dress.finish.clad == Clad::Panel && (dress.round || round && !WEB_LOOK && b.course.line.code == "Kn") {
                     // Tens of kilometres out, places hold to some four
                     // millimetres, and a thinner joint sank into the shaft.
                     let proud = if rail_hall(&b.course.line.code, id).is_some() { 0.01 } else { 0.004 };
@@ -3994,7 +3998,8 @@ fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall, lining: Option<Mat>, l
             let d = z + 0.75 + i * 0.3;
             // Grey stone in the photographs of Lines 3 and 4 (46204, 32674, 24619). The
             // scanned granite is dark brown.
-            let (stone, tone) = if lit { (Mat::CEMENT, if i % 2. == 0. { 0xaeaca6 } else { 0xa6a49e }) } else { (Mat::GRANITE, 0xb9b6b0) };
+            // On the Sillim Line as well (45355, 45348).
+            let (stone, tone) = if lit || !WEB_LOOK && b.course.line.code == "Kn" { (Mat::CEMENT, if i % 2. == 0. { 0xaeaca6 } else { 0xa6a49e }) } else { (Mat::GRANITE, 0xb9b6b0) };
             b.box_(stone, d, x, y + (i + 0.5) * RISER, MOUTH_WIDTH, RISER, 0.3, tone);
             b.box_(
                 Mat::STEEL,
