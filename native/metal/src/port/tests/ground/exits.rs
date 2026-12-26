@@ -282,11 +282,19 @@ fn the_paving_round_every_exit_is_one_floor() {
     const JUMP: f64 = 0.15;
     let mut seen = HashSet::new();
     let (mut holes, mut edges, mut sunk) = (vec![], vec![], vec![]);
-    for key in lines(&["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "Kc", "Ki"]) {
-        let (c, land) = land(&key, 1.);
+    // 갈라진 노선까지 모두. 한 출구는 처음 만난 노선에서 한 번만 잰다.
+    let every: Vec<String> = super::FILES.net.iter().map(|l| l.code.to_string()).collect();
+    for key in lines(&every.iter().map(String::as_str).collect::<Vec<_>>()) {
+        // 땅을 짓는 데 오래 걸리므로 새로 잴 출구가 있는 노선만 짓는다.
+        let (plan, tracks) = seoul_port::seoul::network::departure(&super::db(), &key, 0, 1., None, None);
+        let c = Arc::new(seoul_port::course::Course::new(&plan.line, 1., &tracks));
+        let near = |e: &Entry| c.stations.iter().any(|s| { let p = c.frame(s.d); (p.x - e.x).hypot(p.z - e.z) < 260. });
+        if !entrances().any(|e| !e.above && !seen.contains(&(e.x.to_bits(), e.z.to_bits())) && near(e)) {
+            continue;
+        }
+        let (_, land) = land(&key, 1.);
         let kit = Surfaces::open();
         load_seoul_trees(&kit);
-        let near = |e: &Entry| c.stations.iter().any(|s| { let p = c.frame(s.d); (p.x - e.x).hypot(p.z - e.z) < 260. });
         let mut tiles: HashMap<(i32, i32), Vec<&Entry>> = HashMap::new();
         for e in entrances().filter(|e| near(e) && !e.above) {
             if seoul_port::scene::subway_entrances::opens(&*land, &c.line.code, e) && seen.insert((e.x.to_bits(), e.z.to_bits())) {
@@ -385,7 +393,8 @@ fn the_paving_round_every_exit_is_one_floor() {
         println!("{what} {}곳", list.len());
         list.iter().for_each(|f| println!("  {f}"));
     }
-    println!("출구 {}곳", seen.len());
+    let all = entrances().filter(|e| !e.above).count();
+    println!("땅의 출구 {all}곳 가운데 {}곳을 잼(나머지는 역이 따로 짓거나 어느 노선의 역에서도 260 m보다 멂)", seen.len());
     assert!(!seen.is_empty());
     assert!(holes.is_empty() && edges.is_empty() && sunk.is_empty(), "구멍 {}, 턱 {}, 묻힌 점자블록 {}", holes.len(), edges.len(), sunk.len());
 }
