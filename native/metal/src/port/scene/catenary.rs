@@ -2,6 +2,7 @@
 use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{blue_headed, mast_fittings, mast_plates, plate_side, warned}};
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
+use super::daebang::under_the_slab;
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
 use super::geometry::Batch;
 use super::gyeongwon_yard::spur_beside;
@@ -230,6 +231,12 @@ pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
             // Under a low deck the messenger and the feeder come down close above the running wire.
             let under = |y: f64, room: f64| mix(y, js::min(y, js::max(p.y + room, low - 0.28 + room)), w);
             (p.top, p.height) = (under(p.top, 0.2), under(p.height, 0.28));
+        }
+        // 대방의 지하도에서는 두 선 모두 천장 판 밑으로 지난다.
+        let rail = b.coord(d, axis(d), 0.);
+        if let Some([low, w]) = under_the_slab(&c, rail.x, rail.z).map(|[y, w]| [y - rail.y, w]).filter(|r| (5. ..8.).contains(&r[0])) {
+            let under = |y: f64, below: f64| mix(y, js::min(y, js::max(p.y + 0.28 - below, low - 0.1 - below)), w);
+            (p.top, p.height) = (under(p.top, 0.08), under(p.height, 0.));
         }
         Point {
             p,

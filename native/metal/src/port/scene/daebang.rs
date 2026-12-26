@@ -100,6 +100,20 @@ fn walk(x: f64, z: f64, s: f64) -> Along {
     let ([a, b, _], [u, v, _]) = (MAIN[i - 1], MAIN[i]);
     let l = at[i] - at[i - 1];
     let f = (t - at[i - 1]) / l;
+    if !WEB_LOOK && i > 1 && i < MAIN.len() - 1 {
+        // The points lie 50 m apart on a curve. Round it, or the walls break at every one of them.
+        let turn = |k: usize| [0, 1].map(|n| (MAIN[k + 1][n] - MAIN[k - 1][n]) / 2.);
+        let (m, n) = (turn(i - 1), turn(i));
+        let on = |k: usize| {
+            let (p, q) = (MAIN[i - 1][k], MAIN[i][k]);
+            let (g, h) = (f * f, f * f * f);
+            let place = (2. * h - 3. * g + 1.) * p + (h - 2. * g + f) * m[k] + (3. * g - 2. * h) * q + (h - g) * n[k];
+            (place, 6. * (g - f) * (p - q) + (3. * g - 4. * f + 1.) * m[k] + (3. * g - 2. * f) * n[k])
+        };
+        let ((x, dx), (z, dz)) = (on(0), on(1));
+        let r = js::hypot(&[dx, dz]);
+        return Along { x, z, dx: dx / r, dz: dz / r };
+    }
     Along { x: mix(a, u, f), z: mix(b, v, f), dx: (u - a) / l, dz: (v - b) / l }
 }
 
@@ -131,6 +145,16 @@ pub fn underpass_roof(x: f64, z: f64) -> Option<f64> {
     let length = length();
     let s = past(x, z, length);
     (s >= 0. && s <= length && beside(&MAIN, x, z).distance <= HALF + 4.).then_some(ROOF)
+}
+/// 지하도의 천장 판 밑면의 높이와, 어귀 밖에서 거기까지 내려가는 몫. 본선의 위치에서만 있다.
+pub fn under_the_slab(c: &Course, x: f64, z: f64) -> Option<[f64; 2]> {
+    /// 가선이 어귀 앞에서 내려가는 거리. 추정.
+    const EASE: f64 = 30.;
+    if WEB_LOOK || c.track.han.is_none() || !in_the_box(x, z, EASE) || beside(&MAIN, x, z).distance > HALF {
+        return None;
+    }
+    let (length, s) = (length(), past(x, z, length()));
+    Some([ROOF - 0.7, 1. - smoothstep(js::max(-s, s - length), 2., EASE)])
 }
 /// Where the mains are inside the box, or within `reach` metres of one of its mouths.
 pub fn in_the_box(x: f64, z: f64, reach: f64) -> bool {
