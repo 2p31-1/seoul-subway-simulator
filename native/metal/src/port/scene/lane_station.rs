@@ -17,7 +17,7 @@ use std::sync::Arc;
 const APART: [&str; 3] = ["902", "A05", "P144-1"];
 /// Models with every road and platform at its real place, whichever of them the
 /// train uses.
-const WHOLE: [&str; 10] = ["119", "122", "135", "136", "139", "140", "141", "142", "161", "P157"];
+const WHOLE: [&str; 11] = ["P140", "119", "122", "135", "136", "139", "140", "141", "142", "161", "P157"];
 
 /// The lane a train runs on at a station. Trains bound for the Eungam loop
 /// follow one as far as Eungam.
@@ -278,6 +278,8 @@ fn every_stop_indicator_lights_up() {
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             for st in c.stations.iter().filter(|st| !st.absent && st.siding.is_none()) {
                 let kit = Arc::new(Surfaces::open());
+                // The city sets this one. Incheon has trees of its own.
+                kit.set("Seoul foliage", crate::material::Material::standard());
                 let mut s = super::station::Station::new(&c, &kit, st, &net);
                 let Some(key_of) = s.labels.indicator else { continue };
                 seen.fetch_add(1, Ordering::Relaxed);

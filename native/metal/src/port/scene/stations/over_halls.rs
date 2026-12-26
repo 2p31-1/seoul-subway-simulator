@@ -1,4 +1,5 @@
 //! src/scene/stations/over-halls.ts
+use super::roof_tops::flat_top;
 use crate::course::{Course, Platform};
 use crate::geom::{Vector3, color};
 use crate::js;
@@ -37,7 +38,7 @@ pub fn hall_look(c: &Course, st: &Platform) -> Option<HallLook> {
         "K324" => HallLook { wall: 0xe4e6e3, glass: 0x35897c, trim: 0xf0f1ef, frame: None, vault: None, gable: None },
         "K323" => HallLook { wall: 0xd8d2c2, glass: 0x7d9f74, trim: 0xe3dece, frame: Some(0xb09a55), vault: None, gable: None },
         "K321" => HallLook { wall: 0xc4c8cc, glass: 0x5d7f92, trim: 0xdadddf, frame: None, vault: None, gable: None },
-        "K317" => HallLook { wall: 0xd6cfc6, glass: 0x5c9486, trim: 0xe3ddd4, frame: None, vault: Some(0x8fc3cc), gable: None },
+        "K317" => HallLook { wall: 0xd6cfc6, glass: 0x5c9486, trim: 0xe3ddd4, frame: None, vault: Some(0x6db4d3), gable: None },
         "K122" => HallLook { wall: 0xdcdcd3, glass: 0x4c6f72, trim: 0xe6e6de, frame: None, vault: None, gable: Some(0x8d7c6d) },
         "K124" => HallLook { wall: 0xd9d4c4, glass: 0x47777f, trim: 0xe6e2d6, frame: None, vault: None, gable: None },
         // Surisan, exits 1 and 3 (44222, 44229, 44241): white panels and green glass.
@@ -264,6 +265,8 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                 b.box_(Mat::BASE, d + m * (bay / 2. - 0.4), face + s * 3., ground + 1.6, 0.4, 3.6, 0.4, look.trim);
             }
         }
+        let d = st.d + dir * (from + to) / 2.;
+        flat_top(b, d, mid, top + 0.33, deep + 0.5, js::abs(to - from), -s, &[]);
         // Gable windows at both ends.
         for e in [from, to] {
             let d = st.d + dir * e;

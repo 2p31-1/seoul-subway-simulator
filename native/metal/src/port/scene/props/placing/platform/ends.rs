@@ -339,8 +339,15 @@ pub(crate) fn room_bottle(b: &Batch, stop: &str, d: f64, x: f64, floor: f64) {
     if bare() || stop != "K112" {
         return;
     }
-    let p = b.coord(d + 2.25 * b.course.dir, x - 0.7 * b.course.dir, floor);
-    placed("bottle", d + 2.25 * b.course.dir, x - 0.7 * b.course.dir);
+    bottle(b, d + 2.25 * b.course.dir, x - 0.7 * b.course.dir, floor);
+}
+/// A red extinguisher that stands on the floor.
+pub(crate) fn bottle(b: &Batch, d: f64, x: f64, floor: f64) {
+    if bare() {
+        return;
+    }
+    let p = b.coord(d, x, floor);
+    placed("bottle", d, x);
     let yaw = b.frame(d).yaw + if b.course.dir > 0. { 0. } else { js::PI };
     add_detail(b, p, "Platform extinguisher", |b, lod| {
         kit::model(b, p, yaw, 0, lod, Kind::Extinguisher);
