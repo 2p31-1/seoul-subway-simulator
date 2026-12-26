@@ -15,7 +15,7 @@ pub mod l1;
 mod loops;
 pub mod roads;
 mod solo;
-pub use solo::{leaves_trunk, part_ends, third_end};
+pub use solo::{LAID_FROM_GANGDONG, leaves_trunk, part_ends, third_end};
 mod south;
 mod spread;
 pub mod through;
@@ -143,6 +143,7 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
     east::fit_profile(key, dir, stops, profile);
     south::fit_profile(key, stops, profile);
     l1::fit_profile(key, dir, stops, profile);
+    solo::fit_profile(key, dir, stops, profile);
 }
 /// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
@@ -230,6 +231,11 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     }
     if key == "Kf" {
         east::from_cheongnyangni(forward, back);
+    }
+    if key == "K5M"
+        && let Some(i) = names.windows(2).position(|w| w == ["강동", "둔촌동"])
+    {
+        solo::from_gangdong(&mut forward[i]);
     }
     if key == "Kd" && names.first() == Some(&"청량리") {
         east::suin_from_cheongnyangni(forward, back);

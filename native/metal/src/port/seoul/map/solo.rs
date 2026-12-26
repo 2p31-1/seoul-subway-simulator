@@ -142,6 +142,20 @@ fn past_sindorim(c: &Course, d: f64) -> f64 {
     let st = c.stations.iter().find(|s| s.stop.name == "신도림").expect("no Sindorim");
     (d - st.d) * c.dir
 }
+/// 강동에서 마천지선의 하행이 5호선에서 갈라지는 선로. 240 m까지 5호선의 선로이고 420 m에서 OSM의 선(641231870)에
+/// 잇는다. OSM은 263 m의 점 하나에서 5.6도를 꺾어 놓아, 두 노선을 따로 고르면 그 앞에서 1.5 m가 벌어진다.
+const FROM_GANGDONG: [XY; 12] = [
+    [13851.16, 3430.46], [13869.77, 3438.20], [13888.48, 3445.80], [13907.15, 3453.32], [13925.65, 3461.05], [13943.93, 3469.13],
+    [13961.92, 3477.72], [13979.59, 3486.94], [13996.87, 3496.95], [14013.71, 3507.89], [14029.89, 3519.66], [14045.39, 3532.30],
+];
+/// 그 점열을 놓은 구간. 정차점에서 잰 거리이고, 점 그대로 지난다.
+pub const LAID_FROM_GANGDONG: [f64; 2] = [200., 419.];
+pub fn from_gangdong(leg: &mut Vec<XY>) {
+    let end = FROM_GANGDONG[11];
+    // 435 m부터는 OSM의 점이다.
+    let rest = leg.iter().position(|p| p[1] > end[1]).expect("a leg to Dunchon-dong");
+    leg.splice(1..rest, FROM_GANGDONG);
+}
 /// 신정지선은 승강장을 지나 2호선의 두 선로 아래를 건너간다. OSM에서는 100~270 m 사이에서
 /// 두 선로와 5 m 안쪽으로 붙어 가며 건넌다. 옮겨 가는 모양은 추정이다.
 fn sinjeong(c: &Course, d: f64) -> [f64; 2] {
@@ -170,9 +184,12 @@ const FALL: f64 = 0.4;
 const DIVE: f64 = 104.;
 /// 하행이 5호선에서 갈라지는 거리(OSM 263 m의 바로 앞).
 const PART: f64 = 240.;
-/// 마천지선의 하행에서 상행까지. OSM에서 잰 값을 고르게 이었다. 처음 값은 앱의 승강장 옆 간격이고, OSM의
-/// 11 m는 섬식 승강장이 들어가지 않아 쓰지 않는다.
-const APART: [[f64; 2]; 8] = [[DIVE, 15.53], [200., 20.3], [325., 25.8], [450., 22.2], [550., 20.4], [650., 15.8], [830., 10.8], [950., 10.4]];
+/// 두 굴이 둔촌동 앞에서 한 상자로 모이는 거리. 둔촌동은 두 선로가 3.86 m로 나란한 역이라, 두 둥근 굴이 서로
+/// 닿기 전인 여기(간격 약 7 m)에서 모은다. 자리는 추정이다.
+const MERGE: f64 = 890.;
+/// 마천지선의 하행에서 상행까지. OSM에서 잰 값을 고르게 이었다. 처음 값은 앱의 승강장 옆 간격(5호선의 3.86 m와
+/// 셋째 선로까지 12.23 m)이고, OSM의 11 m는 섬식 승강장이 들어가지 않아 쓰지 않는다.
+const APART: [[f64; 2]; 8] = [[DIVE, 16.09], [200., 20.3], [325., 25.8], [450., 22.2], [550., 20.4], [650., 15.8], [830., 10.8], [950., 10.4]];
 fn apart(run: f64) -> f64 {
     let n = APART.len();
     let i = APART.partition_point(|p| p[0] <= run).clamp(1, n - 1);
@@ -185,7 +202,8 @@ fn apart(run: f64) -> f64 {
 /// 상행이 하행보다 얼마나 낮은가. 5호선을 건너는 동안 굴 하나만큼 아래에 있고, 둔촌동 앞에서 같은 높이로
 /// 돌아온다. 비탈은 3.5 % 안이다. OSM은 아래에 있다는 것만 적고, 깊이는 추정이다.
 fn under(run: f64) -> f64 {
-    if run <= DIVE || run >= 950. { 0. } else { elevation(&[[0., 0., DIVE], [366., -6., 22.], [950., 0., 0.]], run) }
+    const LEVEL: f64 = MERGE - 10.;
+    if run <= DIVE || run >= LEVEL { 0. } else { elevation(&[[0., 0., DIVE], [368., -6.25, 18.], [LEVEL, 0., 0.]], run) }
 }
 fn macheon_level(c: &Course, d: f64) -> Option<[f64; 2]> {
     let s = c.nearest(d);
@@ -198,10 +216,9 @@ fn past_gangdong(c: &Course, d: f64) -> Option<f64> {
     let st = c.stations.iter().find(|s| s.stop.code == "548").filter(|_| c.line.code == "K5M" && c.line.shared)?;
     Some((d - st.d) * c.dir)
 }
-/// 두 굴이 둔촌동 앞에서 한 상자로 모이는 거리. 추정이다.
-fn dunchon(c: &Course) -> f64 {
-    let s = c.stations.iter().find(|s| s.stop.name == "둔촌동");
-    s.and_then(|s| Some(past_gangdong(c, s.d)? - s.half - 40.)).unwrap_or(0.)
+/// 두 굴이 모이는 거리. 둔촌동까지 가지 않는 운행에는 없다.
+fn merge(c: &Course) -> f64 {
+    if c.stations.iter().any(|s| s.stop.name == "둔촌동") { MERGE } else { 0. }
 }
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
@@ -210,7 +227,7 @@ pub fn fit_rise(c: &Course, d: f64) -> f64 {
 /// 두 선로가 저마다의 굴로 가는 곳. 상행은 강동의 셋째 선로가 끝나는 자리부터, 하행은 5호선에서 갈라진 뒤부터다.
 pub fn own_bores(c: &Course, d: f64) -> bool {
     let from = if c.track.lane.is_some() { DIVE } else { PART };
-    past_gangdong(c, d).is_some_and(|run| run >= from && run < dunchon(c))
+    past_gangdong(c, d).is_some_and(|run| run >= from && run < merge(c))
 }
 /// 상행만 제 굴에 있고 하행은 아직 5호선의 상자에 있는 곳인가. 줄기의 모양을 따르지 않는다.
 pub fn leaves_trunk(c: &Course, d: f64) -> bool {
@@ -218,9 +235,9 @@ pub fn leaves_trunk(c: &Course, d: f64) -> bool {
 }
 /// 한 상자가 굴로 갈라지는 거리와, 그 벽에 보이는 옆 굴까지의 거리. 하행은 5호선의 상자에서 나온다.
 pub fn bores_part(c: &Course) -> Vec<(f64, f64)> {
-    let Some(from) = past_gangdong(c, 0.).filter(|_| dunchon(c) > PART) else { return vec![] };
+    let Some(from) = past_gangdong(c, 0.).filter(|_| merge(c) > PART) else { return vec![] };
     let at = |run: f64| (run - from) * c.dir;
-    let mut out = vec![(at(dunchon(c)), gap_at(c, at(dunchon(c))))];
+    let mut out = vec![(at(merge(c)), gap_at(c, at(merge(c))))];
     if let Some((trunk, d, _)) = crate::seoul::trunk::beside_view(c, at(PART)).filter(|_| c.track.lane.is_none()) {
         out.push((at(PART), gap_at(trunk, d)));
     }
@@ -259,11 +276,11 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         "Kb" if !c.tunnel(d) => at_least(3.5, mapped),
         // 둔촌동의 승강장 옆 간격에 이른다.
         "K5M" => match past_gangdong(c, d).filter(|run| *run > DIVE) {
-            Some(run) if run < dunchon(c) + 40. => {
-                let hall = c.stations.iter().find(|s| s.stop.name == "둔촌동").expect("no Dunchon-dong");
-                mix(apart(run), gap_at(c, hall.d), smoothstep(830., 950., run))
-            }
-            _ => mapped,
+            Some(run) => match c.stations.iter().find(|s| s.stop.name == "둔촌동") {
+                Some(hall) if (d - hall.d) * c.dir < -hall.half => mix(apart(run), gap_at(c, hall.d), smoothstep(830., 950., run)),
+                _ => mapped,
+            },
+            None => mapped,
         },
         _ => mapped,
     }
@@ -375,6 +392,14 @@ mod tests {
         let at = |c: &Course| c.stations.iter().find(|s| s.stop.name == "강동").unwrap().d;
         let (d5, d) = (at(&five), at(&down));
         let road = |run: f64| down.place(d + run, gap_at(&down, d + run) * down.layout_sign(d + run), down.beside(d + run));
+        // 승강장 옆의 셋째 선로에서 제 굴로 옆으로 건너뛰지 않는다.
+        let jump = gap_at(&down, d + DIVE + 0.01) - gap_at(&down, d + DIVE - 0.01);
+        assert!(jump.abs() < 0.02, "{jump}");
+        // 둥근 굴(반지름 약 3 m) 둘은 한 상자로 모일 때까지 겹치지 않고, 모일 때는 한 높이다.
+        for run in (PART as i32..MERGE as i32).map(f64::from) {
+            assert!(gap_at(&down, d + run) > 6.4, "{run}: {}", gap_at(&down, d + run));
+        }
+        assert_eq!(under(MERGE), 0.);
         let (mut crossed, mut before) = (0, [f64::NAN; 2]);
         for run in (0..1100).map(f64::from) {
             let (p, q, next) = (road(run), down.frame(d + run), road(run + 1.));

@@ -235,6 +235,10 @@ fn past_toes(c: &Course, d: f64) -> bool {
 /// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
 pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
+    // 줄기를 떠나며 바로 제 굴에 드는 선로 옆에는 줄기의 선로가 없다.
+    if w < 1. && crate::seoul::map::own_bores(c, d) {
+        return own();
+    }
     let [x, up] = on.roads(d);
     let (trunk, at) = (&on.course, on.at(d));
     // 줄기를 떠나 자기 분기기까지 지나면, 줄기의 본선은 이 노선의 대피선이 아니라 옆 노선의 선로다.
