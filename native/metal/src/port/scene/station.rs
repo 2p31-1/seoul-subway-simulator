@@ -4421,7 +4421,7 @@ impl Core {
                 b.box_(Mat::PAINT, d, x + o * 0.152, f + 0.432, 0.143, 0.06, 1.86, wood);
             }
             let wall = if self.mixed { x > gap_at(&self.c, self.st.d) } else { self.side < 0. || self.single };
-            if wall && !self.outdoor && !super::stations::k6_east::backless(&self.c.line.code, &self.st.stop.code) {
+            if wall && !self.outdoor && !super::stations::k6_east::backless(&self.c.line.code, &self.st.stop.code) && !super::stations::k5_walls::backless(&self.c.line.code, &self.st.stop.code) {
                 b.box_(Mat::PAINT, d, x + s * 0.44, f + 0.8, 0.04, 0.15, 1.86, wood);
             }
             for o in [-0.62, 0.62] {

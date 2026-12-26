@@ -199,6 +199,12 @@ fn relief(b: &Batch, side: &Side) {
 pub fn ribbed_shaft(route: &str, id: &str) -> bool {
     !WEB_LOOK && route.starts_with("K5") && matches!(id, "532" | "534" | "537")
 }
+/// Wooden benches without a back rail on the wall: 26172 and 41007 (Yeouido), 816
+/// and 35116 (Aeogae), 915, 26406 and 35375 (Wangsimni), 35303 and 52972
+/// (Olympic Park).
+pub fn backless(route: &str, id: &str) -> bool {
+    !WEB_LOOK && route.starts_with("K5") && matches!(id, "526" | "530" | "540" | "P550")
+}
 /// Seats against the wall. `from` is the distance past the middle of the
 /// platform, `at` the place along the track, across it and the floor, and `s`
 /// points to the wall. False where another seat is still to be drawn.

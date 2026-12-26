@@ -116,8 +116,8 @@ const NINE: Link = Link("9", "#a49163", "개화 · 중앙보훈병원", "Gaehwa 
 const SEVEN: Link = Link("7", "#6d7a34", "장암 · 석남", "Jangam · Seongnam");
 /// Photographs 5405 (Yeouido), 18777 (Gimpo Airport), 20136 (Yeongdeungpo-gu
 /// Office), 28649 (Jongno 3-ga), 24635 (Gunja), 24310 (Gongdeok) and 5592
-/// (Taereung), 4198 and 24297 (Gongdeok), 29703, 29704 and 31656 (Chungjeongno). The exits at 523 and 534 follow the exit list of the station.
-const SHEETS: [Sheet; 9] = [
+/// (Taereung). The exits at 523 and 534 follow the exit list of the station.
+const SHEETS: [Sheet; 7] = [
     Sheet { route: "K5", id: "526", ground: "#1b1c20", links: &[NINE], exits: None },
     Sheet {
         route: "K5",
@@ -139,6 +139,12 @@ const SHEETS: [Sheet; 9] = [
         links: &[Link("1", "#23408c", "서울역 · 청량리", "Seoul Station · Cheongnyangni"), Link("3", "#e07a2c", "대화 · 오금", "Daehwa · Ogeum")],
         exits: Some("나가는 곳"),
     },
+    Sheet { route: "K5", id: "544", ground: "#2a2c30", links: &[SEVEN], exits: None },
+    Sheet { route: "K6", id: "626", ground: "#33343a", links: &[Link("5", "#6a3f96", "김포공항 · 하남검단산", "Gimpo Airport · Hanam Geomdansan")], exits: None },
+    Sheet { route: "K6", id: "645", ground: "#33343a", links: &[SEVEN], exits: Some("나가는 곳") },
+];
+/// Read later: 4198 and 24297 (Gongdeok), 29703, 29704 and 31656 (Chungjeongno).
+const MORE_SHEETS: [Sheet; 2] = [
     Sheet {
         route: "K5",
         id: "529",
@@ -151,9 +157,6 @@ const SHEETS: [Sheet; 9] = [
         exits: Some("나가는 곳"),
     },
     Sheet { route: "K5", id: "531", ground: "#1b1c20", links: &[Link("2", "#3a9a4a", "시청 · 홍대입구", "City Hall · Hongik Univ.")], exits: Some("나가는 곳") },
-    Sheet { route: "K5", id: "544", ground: "#2a2c30", links: &[SEVEN], exits: None },
-    Sheet { route: "K6", id: "626", ground: "#33343a", links: &[Link("5", "#6a3f96", "김포공항 · 하남검단산", "Gimpo Airport · Hanam Geomdansan")], exits: None },
-    Sheet { route: "K6", id: "645", ground: "#33343a", links: &[SEVEN], exits: Some("나가는 곳") },
 ];
 fn rect(p: &Pen, color: &str, x: f64, y: f64, w: f64, h: f64) {
     p.set_fill_style(css(color));
@@ -209,7 +212,7 @@ fn paint(p: &Pen, sheet: &Sheet) {
 #[allow(clippy::too_many_arguments)]
 pub fn way_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, radius: f64, front: f64) {
     let route = if route == "K5M" { "K5" } else { route };
-    let Some(sheet) = SHEETS.iter().find(|s| (s.route, s.id) == (route, id)) else { return };
+    let Some(sheet) = SHEETS.iter().chain(&MORE_SHEETS).find(|s| (s.route, s.id) == (route, id)) else { return };
     let name = format!("Column way {route} {id}");
     let key = mat(&name);
     if !b.kit.has(key) {
