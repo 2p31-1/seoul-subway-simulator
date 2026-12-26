@@ -176,11 +176,11 @@ impl<'a> Walk<'a> {
         let most = if floor.flights.is_empty() { CUT } else { CUT / 2. };
         let cuts = |a: f64, b: f64| cuts(a, b, most);
         let [u0, u1, v0, v1] = floor.bounds();
-        let vs = through(join([cuts(front - deep, front), cuts(front, back), cuts(back, back + BEHIND)]), [v0, v1]);
+        let vs = through(join([cuts(front - deep, front), cuts(front, back), cuts(back, back + BEHIND)]), &floor.seam(v0, v1));
         let beside = [-1., 1.].map(|o| side(&vs.iter().map(|v| way([o * half, *v], [o, 0.])).collect::<Vec<_>>(), BESIDE));
         let wide = |ways: &[Reach]| ways.iter().map(|w| w.far).fold(BESIDE, js::max);
         let [left, right] = [wide(&beside[0]), wide(&beside[1])];
-        let us = through(join([cuts(-half - left, -half), cuts(-half, half), cuts(half, half + right)]), [u0, u1]);
+        let us = through(join([cuts(-half - left, -half), cuts(-half, half), cuts(half, half + right)]), &floor.seam(u0, u1));
         let before = side(&us.iter().map(|u| way([*u, front], [0., -1.])).collect::<Vec<_>>(), BEFORE);
         let behind = side(&us.iter().map(|u| way([*u, back], [0., 1.])).collect::<Vec<_>>(), BEHIND);
         // Whether a corner lies inside the walk, by the edges it is measured from.
@@ -285,10 +285,12 @@ impl<'a> Walk<'a> {
 fn closed(line: &str, land: &dyn Land, [x, z]: [f64; 2]) -> bool {
     land.water(x, z) || land.on_track(x, z, 1., 1., 0.) || plaza::paved(x, z, 0.) || square_ground(x, z, 0.) || lot_ground(line, x, z)
 }
-/// The cuts with two more of them, if they lie between the ends.
-fn through(mut all: Vec<f64>, more: [f64; 2]) -> Vec<f64> {
+/// The cuts with those of the apron instead of their own as far as it reaches. The ends stay.
+fn through(mut all: Vec<f64>, seam: &[f64]) -> Vec<f64> {
     let (first, last) = (all[0], all[all.len() - 1]);
-    all.extend(more.into_iter().filter(|x| *x > first && *x < last));
+    let (a, b) = (seam[0], seam[seam.len() - 1]);
+    all.retain(|x| *x == first || *x == last || *x < a || *x > b);
+    all.extend(seam.iter().copied().filter(|x| *x > first && *x < last));
     all.sort_by(f64::total_cmp);
     join([all, vec![], vec![]])
 }
@@ -379,5 +381,10 @@ mod tests {
         let all = join([cuts(-5., -1.5, CUT), cuts(-1.5, 1.5, CUT), cuts(1.5, 9., CUT)]);
         assert!(all.contains(&-1.5) && all.contains(&1.5) && all[0] == -5. && all[all.len() - 1] == 9.);
         assert!(all.windows(2).all(|w| w[1] > w[0] && w[1] - w[0] < 1.31));
+        // Along the apron the walk has its cuts and no others.
+        let seam = [-3., -1., 1., 3.];
+        let met = through(all.clone(), &seam);
+        assert!(met[0] == -5. && met[met.len() - 1] == 9. && met.windows(2).all(|w| w[1] > w[0]));
+        assert_eq!(met.iter().copied().filter(|x| (-3. ..=3.).contains(x)).collect::<Vec<_>>(), seam);
     }
 }
