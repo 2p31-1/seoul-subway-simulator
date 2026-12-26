@@ -439,6 +439,9 @@ const WANG_STAIRS: [f64; 2] = [6.19, 24.33];
 /// building it fills: along the line and across it.
 const WANG_FLOOR: f64 = 7.62;
 const WANG_WELL: [f64; 2] = [-1.75, 7.82];
+/// Half the opening in the slab. Its edge lies 3 cm behind the lining of the
+/// stairs, or the two would flicker through each other.
+const WANG_OPEN: f64 = 1.26;
 const WANG_ROOM: [f64; 2] = [-8., 30.];
 const WANG_SIDES: [f64; 2] = [-1.2, 31.8];
 const WANG_LID: f64 = 11.8;
@@ -476,7 +479,7 @@ fn wangsimni_hall(c: &Course, st: &Platform) -> Arc<Hall> {
 }
 /// Strips from `l` to `r` beside the openings over the stairs of Wangsimni.
 fn wang_strips(stairs: &[f64], l: f64, r: f64) -> Vec<[f64; 2]> {
-    strips(&stairs.iter().map(|q| [q - 1.23, q + 1.23]).collect::<Vec<_>>(), l, r)
+    strips(&stairs.iter().map(|q| [q - WANG_OPEN, q + WANG_OPEN]).collect::<Vec<_>>(), l, r)
 }
 /// What is left from `l` to `r` beside the openings, which are in order.
 fn strips(holes: &[[f64; 2]], l: f64, r: f64) -> Vec<[f64; 2]> {
@@ -564,6 +567,7 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
     for [along, across] in wang_around(&rooms, [-131., 153.], [-28.6, 42.6]) {
         slab(along, across, 8.285);
     }
+    let [m, n] = [m - 0.03, n + 0.03];
     slab([u, m], [l - 0.3, r + 0.3], WANG_FLOOR - 0.02);
     slab([n, v], [l - 0.3, r + 0.3], WANG_FLOOR - 0.02);
     for strip in wang_strips(stairs, l - 0.3, r + 0.3) {
@@ -574,7 +578,7 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         // The beams stop at the openings of the stairs.
         let mut open = vec![];
         if u > m - 0.3 && u < n + 0.3 {
-            open.extend(stairs.iter().map(|q| [q - 1.23, q + 1.23]));
+            open.extend(stairs.iter().map(|q| [q - WANG_OPEN, q + WANG_OPEN]));
         }
         // The deck of the Bundang line has its own opening.
         if rooms.len() > 1 && u > WANG_ASCENT[0] && u < WANG_ASCENT[1] {
