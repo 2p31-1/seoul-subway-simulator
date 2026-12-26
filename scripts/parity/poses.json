@@ -8688,6 +8688,20 @@
 {"id": "sdr-saloon-u130", "route": "K2D", "dir": -1, "station": "신도림", "offset": -130, "view": "passenger", "yaw": 0, "time": "12:00", "tags": ["map", "sdr-saloon"], "note": "운전대의 객실 화면에 검은 판이 보이던 자리의 객실"},
 {"id": "hall-k2s-seongsu-d", "route": "K2S", "dir": 1, "station": "성수", "view": "free", "spot": [10, 2, -3.2], "yaw": 0, "tags": ["map"], "note": "성수지선 하행의 승강장 아래 대합실, 계단 끝에서"},
 {"id": "hall-k2s-seongsu-u", "route": "K2S", "dir": -1, "station": "성수", "view": "free", "spot": [10, 2, -3.2], "yaw": 0, "tags": ["map"], "note": "성수지선 상행의 승강장 아래 대합실, 계단 끝에서"},
-{"id": "hall-k2s-seongsu-back", "route": "K2S", "dir": 1, "station": "성수", "view": "free", "spot": [30, 2, -3.2], "yaw": 180, "tags": ["map"], "note": "성수지선 하행의 대합실, 끝에서 계단 쪽"}
+{"id": "hall-k2s-seongsu-back", "route": "K2S", "dir": 1, "station": "성수", "view": "free", "spot": [30, 2, -3.2], "yaw": 180, "tags": ["map"], "note": "성수지선 하행의 대합실, 끝에서 계단 쪽"},
+{"id": "loop-eungam-front", "route": "K6", "dir": 1, "station": "응암", "offset": -60, "view": "front", "tags": ["front", "tunnel", "station"], "note": "응암 승강장이 선로에 닿는지"},
+{"id": "loop-eungam-doors", "route": "K6", "dir": 1, "station": "응암", "view": "platform", "doors": true, "tags": ["station", "platform"], "note": "응암 문이 열리는 승강장"},
+{"id": "loop-yeokchon-front", "route": "K6", "dir": 1, "station": "역촌", "offset": -60, "view": "front", "tags": ["front", "tunnel", "station"], "note": "역촌 승강장이 선로에 닿는지"},
+{"id": "loop-yeokchon-doors", "route": "K6", "dir": 1, "station": "역촌", "view": "platform", "doors": true, "tags": ["station", "platform"], "note": "역촌 문이 열리는 승강장"},
+{"id": "loop-bulgwang-front", "route": "K6", "dir": 1, "station": "불광", "offset": -60, "view": "front", "tags": ["front", "tunnel", "station"], "note": "불광 승강장이 선로에 닿는지"},
+{"id": "loop-bulgwang-doors", "route": "K6", "dir": 1, "station": "불광", "view": "platform", "doors": true, "tags": ["station", "platform"], "note": "불광 문이 열리는 승강장"},
+{"id": "loop-dokbawi-front", "route": "K6", "dir": 1, "station": "독바위", "offset": -60, "view": "front", "tags": ["front", "tunnel", "station"], "note": "독바위 승강장이 선로에 닿는지"},
+{"id": "loop-dokbawi-doors", "route": "K6", "dir": 1, "station": "독바위", "view": "platform", "doors": true, "tags": ["station", "platform"], "note": "독바위 문이 열리는 승강장"},
+{"id": "loop-yeonsinnae-front", "route": "K6", "dir": 1, "station": "연신내", "offset": -60, "view": "front", "tags": ["front", "tunnel", "station"], "note": "연신내 승강장이 선로에 닿는지"},
+{"id": "loop-yeonsinnae-doors", "route": "K6", "dir": 1, "station": "연신내", "view": "platform", "doors": true, "tags": ["station", "platform"], "note": "연신내 문이 열리는 승강장"},
+{"id": "loop-gusan-front", "route": "K6", "dir": 1, "station": "구산", "offset": -60, "view": "front", "tags": ["front", "tunnel", "station"], "note": "구산 승강장이 선로에 닿는지"},
+{"id": "loop-gusan-doors", "route": "K6", "dir": 1, "station": "구산", "view": "platform", "doors": true, "tags": ["station", "platform"], "note": "구산 문이 열리는 승강장"},
+{"id": "loop-yeokchon-front-u", "route": "K6", "dir": -1, "station": "역촌", "offset": -60, "view": "front", "tags": ["front", "tunnel", "station"], "note": "신내발 열차에서 본 역촌"},
+{"id": "loop-gusan-front-u", "route": "K6", "dir": -1, "station": "구산", "offset": -60, "view": "front", "tags": ["front", "tunnel", "station"], "note": "신내발 열차에서 본 구산"}
 ]
 }
