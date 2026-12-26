@@ -7,6 +7,7 @@
 //! ground between the two is paved in straight lines. How far the walk runs on
 //! past the exit, and which ones have a hedge, are estimates.
 use super::design_plaza::design_ground;
+use super::exit_court::{court_ground, walk};
 use super::exit_floor::ExitFloor;
 use super::exit_form::{exit_form, steps_reach};
 use super::line34_squares::square_ground;
@@ -220,7 +221,12 @@ impl<'a> Walk<'a> {
                     let [x, z] = floor.at(us[i], vs[j]);
                     roof(x, z) == f64::NEG_INFINITY
                 });
-                if !floor.within(cu, cv) && clear {
+                // `exit_court` paves the whole way to the street at some exits.
+                let court = floor.apron.court && walk(e).is_some() && {
+                    let [x, z] = floor.at(cu, cv);
+                    court_ground(x, z, 0.)
+                };
+                if !floor.within(cu, cv) && clear && !court {
                     drawn.push(corners.map(|c| [us[c[0]], tops[n(c)], vs[c[1]]]));
                 }
             }
@@ -253,7 +259,12 @@ impl<'a> Walk<'a> {
         // Away from the street the walk ends at a kerb, with a hedge behind some.
         let rng = random(js::abs(e.x * 7. + e.z * 13.) + 5.);
         let green = rng.next() < 0.45;
+        let open = walk(e).filter(|_| floor.apron.court).map(|w| w[0]);
         for (o, i) in [(-1., 0), (1., us.len() - 2)] {
+            // There the pavement goes on to the street, and the studs with it.
+            if open == Some(o) {
+                continue;
+            }
             let ways = &beside[usize::from(o > 0.)];
             let edge = if o < 0. { us[0] } else { us[us.len() - 1] };
             for j in 0..vs.len() - 1 {
