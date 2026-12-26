@@ -7,9 +7,11 @@ db=json.load(open('native/assets/data/seoul.json'))
 base={(math.floor(x/250),math.floor(z/250)) for r in db.values() for leg in r['forward'] for x,z in leg}
 tiles={(a+i,b+j) for a,b in base for i in range(-2,3) for j in range(-2,3)}
 rows=defaultdict(list)
+# 다리는 노선의 모형이 놓지만, 남영 철교의 네 번째 본선만은 배경 선로가 이어야 한다.
+BRIDGES={380059556}
 stream=osmium.FileProcessor(sys.argv[1],osmium.osm.NODE|osmium.osm.WAY).with_locations()
 for w in stream.with_filter(osmium.filter.EntityFilter(osmium.osm.WAY)).with_filter(osmium.filter.TagFilter(('railway','rail'),('railway','light_rail'),('railway','subway'))):
-    if w.tags.get('tunnel') or w.tags.get('location')=='underground' or w.tags.get('bridge'):continue
+    if w.tags.get('tunnel') or w.tags.get('location')=='underground' or w.tags.get('bridge') and w.id not in BRIDGES:continue
     pts=[complex((n.lon-126.978)*88400,(37.566-n.lat)*110990) for n in w.nodes if n.location.valid()]
     for a,b in zip(pts,pts[1:]):
         if abs(b-a)<.1:continue
