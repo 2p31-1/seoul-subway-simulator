@@ -2,6 +2,7 @@
 //!
 //! Which intercity trains are near, and where their cars stand. The models
 //! belong to the renderer, which keeps one per `Train::id`.
+use super::cheongnyangni_yard::Yard;
 use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::wide_yards::suwon_main;
@@ -72,10 +73,12 @@ pub struct Roads {
     jungang: Option<Corridor>,
     chuncheon: Option<f64>,
     suseo: Option<Corridor>,
+    /// Between the mains and platforms 7 and 8 of Cheongnyangni, west of the corridor.
+    yard: Option<Yard>,
 }
 impl Roads {
     pub fn new(c: &Course) -> Self {
-        Self { jungang: jungang(c), chuncheon: chuncheon(c), suseo: suseo(c) }
+        Self { jungang: jungang(c), chuncheon: chuncheon(c), suseo: suseo(c), yard: Yard::new(c) }
     }
     /// From where to where along the player's way trains of a kind share the mains.
     pub fn corridor(&self, c: &Course, kind: IntercityKind) -> Option<(f64, f64)> {
@@ -142,6 +145,9 @@ impl Roads {
         let siding = station.siding.as_deref();
         if let Some(road) = self.jungang {
             let at = d * c.dir;
+            if at < road.west && let Some(yard) = self.yard_of(c, path) {
+                return yard.axis(c, d, down, if path.forward > 0. { 0. } else { gap_at(c, d) });
+            }
             if at > road.east && c.line.code.starts_with("Kf") {
                 return None;
             }
@@ -198,6 +204,10 @@ impl Roads {
         (js::min_of([own.abs(), (gap - own).abs(), (own - other).abs()]) >= 3.6).then_some(own)
     }
 
+    /// The way through Cheongnyangni, for a train that calls there.
+    fn yard_of(&self, c: &Course, path: &Path) -> Option<Yard> {
+        self.yard.filter(|yard| path.kind != IntercityKind::Cheongchun && path.calls.iter().any(|q| !q.pass && yard.at_stop(c, q.at)))
+    }
     /// Which side the platform is on, 1 for the right of the formation. The
     /// low islands at Yeongdeungpo, Gwangmyeong, Suwon and further south lie
     /// outside the two main roads, so it is the side away from the other one.
@@ -205,6 +215,10 @@ impl Roads {
         if path.kind == IntercityKind::Cheongchun {
             // Both platforms of a station look alike from a train on their track.
             return Some(js::sign(c.door_side(&c.nearest(at).track)));
+        }
+        if self.yard_of(c, path).is_some_and(|yard| yard.at_stop(c, at)) {
+            // The island lies between the two roads, on the left of the trains on either.
+            return Some(-1.);
         }
         let back = Path { calls: vec![], forward: -path.forward, ..path.clone() };
         let away = self.axis(c, path, at)? - self.axis(c, &back, at)?;
@@ -366,11 +380,15 @@ impl IntercityTraffic {
             if self.occupied.iter().any(|p| p.forward == forward && (p.center - at).abs() < p.half + half + 20.) {
                 continue;
             }
-            let whole = self.roads.jungang.is_some_and(|road| at * c.dir + half >= road.west && at * c.dir - half <= road.east);
+            let mainline = self.roads.yard_of(c, path);
+            let west = |road: Corridor| mainline.map_or(road.west, |y| y.west);
+            let whole = self.roads.jungang.is_some_and(|road| at * c.dir + half >= west(road) && at * c.dir - half <= road.east);
+            // They come and go behind the platforms too, on the way to Seoul.
+            let back = if mainline.is_some_and(|y| at * c.dir < y.stop) { 340. } else { 90. };
             let tunnel = self.roads.suseo.is_some();
             let whole = whole || tunnel || kind == IntercityKind::Cheongchun;
             if whole
-                && (at < position - c.half_train - if tunnel { half } else { 90. }
+                && (at < position - c.half_train - if tunnel { half } else { back }
                     || at > position + if tunnel { 850. } else { c.half_train + 600. }
                     || held.is_none() && !self.roads.clear_formation(c, path, at, half, position, opposing))
             {
