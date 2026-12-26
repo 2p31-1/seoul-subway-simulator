@@ -6830,6 +6830,13 @@
 {"id": "cny-throat-back", "route": "Kc", "dir": 1, "station": "청량리", "offset": 0, "tags": ["map"], "view": "free", "world": [6560, 75, -2190, 6450, 22, -2020], "fov": 55, "note": "회기 쪽에서 본 청량리 구내의 갈림"},
 {"id": "cny-throat-kf", "route": "Kf", "dir": 1, "station": "청량리", "offset": 0, "tags": ["map"], "view": "free", "world": [6300, 75, -1790, 6420, 22, -1960], "fov": 55, "note": "경춘선 장면의 청량리 구내"},
 {"id": "map-k1-cny-mouth-kc", "route": "Kc", "dir": 1, "station": "청량리", "offset": 0, "tags": ["map"], "view": "free", "world": [6300, 75, -1790, 6420, 22, -1960], "fov": 55, "note": "청량리와 회기 사이 1호선 굴 어귀를 위에서, 경의중앙선 장면"},
-{"id": "map-k1-cny-mouth-k1", "route": "K1", "dir": 1, "station": "회기", "offset": 0, "tags": ["map"], "view": "free", "world": [6300, 75, -1790, 6420, 22, -1960], "fov": 55, "note": "청량리와 회기 사이 1호선 굴 어귀를 위에서, 1호선 장면"}
+{"id": "map-k1-cny-mouth-k1", "route": "K1", "dir": 1, "station": "회기", "offset": 0, "tags": ["map"], "view": "free", "world": [6300, 75, -1790, 6420, 22, -1960], "fov": 55, "note": "청량리와 회기 사이 1호선 굴 어귀를 위에서, 1호선 장면"},
+{"id": "map-namyeong-ramp-1030-u", "route": "K1", "dir": -1, "station": "남영", "offset": 1030, "view": "front", "time": "12:00", "tags": ["map"], "note": "남영 북쪽 1030 m의 굴로 내려가는 비탈, 상행"},
+{"id": "map-namyeong-ramp-1100-u", "route": "K1", "dir": -1, "station": "남영", "offset": 1100, "view": "front", "time": "12:00", "tags": ["map"], "note": "남영 북쪽 1100 m의 굴로 내려가는 비탈, 상행"},
+{"id": "map-namyeong-ramp-1190-u", "route": "K1", "dir": -1, "station": "남영", "offset": 1190, "view": "front", "time": "12:00", "tags": ["map"], "note": "남영 북쪽 1190 m의 굴로 내려가는 비탈, 상행"},
+{"id": "map-namyeong-ramp-1300-u", "route": "K1", "dir": -1, "station": "남영", "offset": 1300, "view": "front", "time": "12:00", "tags": ["map"], "note": "남영 북쪽 1300 m의 굴로 내려가는 비탈, 상행"},
+{"id": "map-namyeong-ramp-1190-d", "route": "K1", "dir": 1, "station": "남영", "offset": -1190, "view": "front", "time": "12:00", "tags": ["map"], "note": "굴에서 남영으로 올라오는 비탈, 하행"},
+{"id": "map-namyeong-relief-d", "route": "K1", "dir": 1, "station": "남영", "offset": -60, "view": "free", "time": "12:00", "tags": ["map"], "note": "남영 승강장 옆 네 줄의 본선", "world": [-590, 34, 2770, -606, 25, 2700], "fov": 70},
+{"id": "map-namyeong-relief-south", "route": "K1", "dir": 1, "station": "남영", "offset": 300, "view": "free", "time": "12:00", "tags": ["map"], "note": "남영 남쪽에서 본선 사이의 선로가 용산 구내로 드는 곳", "world": [-585, 60, 2960, -600, 24, 3060], "fov": 60}
 ]
 }

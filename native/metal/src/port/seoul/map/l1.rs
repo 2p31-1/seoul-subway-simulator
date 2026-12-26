@@ -508,10 +508,12 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
         }
         return;
     }
-    // 완행도 건넘선이 이어지는 데까지는 본선과 같은 높이다. 거기서 굴의 입구(PORTAL)로 내려간다. 비탈은 추정.
+    // 완행도 건넘선이 이어지는 데까지는 본선과 같은 높이다. 거기서 1,406 m의 굴 어귀(OSM)까지 고르게 내려간다. 남영을
+    // 떠나는 상행의 영상(p3wff0ANmMo)에서 111초(1,030 m쯤)의 왼쪽은 풀이고 120초(1,190 m쯤)에야 벽이 선다. 거리는
+    // 건넘선과 굴 어귀 사이를 고르게 나눈 추정이고, 높이도 거기에 맞춘 추정이다.
     if let Some((_, at)) = stops.iter().find(|s| s.0 == "남영") {
         if let Some(level) = profile.iter().find(|p| p[0] == *at).map(|p| p[1]) {
-            profile.extend([(LEVEL_NORTH, 0.), (LEVEL_NORTH + 125., 2.9)].map(|(t, down)| [at - dir * t, level - down, 0.]));
+            profile.extend([(LEVEL_NORTH, 0.), (1030., 1.9), (1190., 4.2)].map(|(t, down)| [at - dir * t, level - down, 0.]));
             profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
         }
     }
@@ -1716,7 +1718,11 @@ mod tests {
             for t in js::through(0., LEVEL_NORTH, 5.) {
                 assert!(js::abs(y(t) - y(0.)) < 0.05, "{} {} {t} m: {:.2} {:.2}", c.line.code, c.dir, y(t), y(0.));
             }
-            assert!(y(PORTAL) < y(0.) - 2.5 && js::through(PORTAL, 1500., 10.).into_iter().all(|t| y(t + 10.) < y(t)), "{} {}: {:.2}", c.line.code, c.dir, y(PORTAL));
+            let levels: Vec<String> = js::through(800., 1720., 40.).map(|t| format!("{t}: {:.2}", y(t) - y(0.))).collect();
+            println!("{} {} {levels:?}", c.line.code, c.dir);
+            let steepest = js::through(LEVEL_NORTH, 1600., 20.).map(|t| (y(t) - y(t + 20.)) / 20.).fold(0., f64::max);
+            assert!(y(1030.) > y(0.) - 2.2 && y(1190.) < y(0.) - 3.5 && steepest < 0.025, "{} {}: {steepest:.4} {levels:?}", c.line.code, c.dir);
+            assert!(js::through(PORTAL, 1500., 10.).into_iter().all(|t| y(t + 10.) < y(t)), "{} {}: {levels:?}", c.line.code, c.dir);
         }
     }
     /// 회기의 높이표는 1호선에만 걸린다. 경의중앙선과 경춘선은 굴로 내려가지 않는다.
