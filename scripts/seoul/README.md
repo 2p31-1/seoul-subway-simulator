@@ -45,7 +45,7 @@ node scripts/seoul/surface-levels.mjs
 node scripts/seoul/cut-roads.mjs
 ```
 
-`surface-levels.mjs`는 역 사이에서 옹벽 위 땅의 높이를 64 m 고도 격자로 잡아 `native/metal/src/port/data/surface-levels.json`에 씁니다. `cut-roads.mjs`는 옹벽 안쪽까지 들어온 나란한 도로를 찾아 줄인 폭과 옮긴 중심선을 `native/metal/src/port/data/cut-roads.json`에 씁니다.
+`surface-levels.mjs`는 역 사이에서 옹벽 위 땅의 높이를 64 m 고도 격자로 잡아 `native/metal/src/port/data/surface-levels.json`에 씁니다. `cut-roads.mjs`는 옹벽 안쪽까지 들어온 나란한 도로를 찾아 줄인 폭과 옮긴 중심선을 `native/metal/src/port/data/cut-roads.json`에 씁니다. 인천 2호선(`Kb`)의 줄은 앱의 땅과 선로에서 같은 규칙으로 잰 값이라, 이 스크립트를 다시 돌리면 사라집니다.
 
 좌표는 동쪽을 x, 남쪽을 z로 둔 지역 평면입니다. x는 (경도 − 126.978) × 88400, z는 (37.566 − 위도) × 110990입니다. 지형 타일 한 변은 4096 m이고 높이 표본 간격은 64 m입니다. 위성 영상은 RGB 가시광 합성본을 384 × 384로 재표본화하고 가장자리에 한 픽셀씩 덧붙입니다. `satellite.py`는 영상 처리 후 ESA WorldCover 2021의 10 m 분류도를 읽습니다. 각 16 m 셀에서 아홉 지점을 표본화해 수면, 수목, 농지, 풀과 관목, 기타 중 가장 많은 분류를 저장합니다. 이 단계만 반복할 때는 `python scripts/seoul/satellite.py cover`를 실행합니다. 위성·고도 원본 일부는 `.cache`에 캐시합니다.
 
