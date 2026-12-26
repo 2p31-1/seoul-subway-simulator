@@ -521,6 +521,14 @@ mod tests {
                     assert_eq!(train.cars.len(), 8);
                     assert_eq!(train.opened().is_some_and(|o| o.1 > 0.), train.doors != [0.; 2]);
                     if train.doors != [0.; 2] {
+                        // 승강장이 편성의 왼쪽이면 왼쪽 문만, 오른쪽이면 오른쪽 문만 열린다.
+                        let edge = train.edge.unwrap();
+                        let far = |car: &CarPose| (car.position[0] - edge[0]).hypot(car.position[2] - edge[2]);
+                        let car = train.cars.iter().min_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
+                        let ([x, y, z], [_, turn, _]) = (car.position, car.rotation);
+                        let home = *crate::geom::Matrix4::new().make_rotation_y(turn).set_position(x, y, z).invert();
+                        let x = crate::geom::v3(edge[0], edge[1], edge[2]).apply_matrix4(home).x;
+                        assert!((1. ..2.2).contains(&x.abs()) && (x < 0.) == (train.doors[0] > 0.) && (x > 0.) == (train.doors[1] > 0.), "{x} {:?}", train.doors);
                         opened.insert(train.id);
                     }
                 }
@@ -529,6 +537,54 @@ mod tests {
             let due = due(&traffic, |t| intercity_clock(&state(&c, &plan, t, gapyeong)), gapyeong);
             assert!(due.len() >= 15 && due.is_subset(&times(&traffic, &seen)), "{} {}", due.len(), seen.len());
             assert!(due.is_subset(&times(&traffic, &opened)), "{} {}", due.len(), opened.len());
+        }
+    }
+
+    /// 간선열차 차종마다, 왼쪽을 열면 그려지는 문짝 가운데 차의 왼쪽 것만 움직이고 오른쪽도 그런지 꼭짓점으로 잰다.
+    #[test]
+    fn the_leaves_of_every_intercity_train_open_on_the_side_asked_for() {
+        use crate::model::Shape;
+        let kit = crate::material::Surfaces::open();
+        for kind in [
+            IntercityKind::Ktx, IntercityKind::Mugunghwa, IntercityKind::Itx, IntercityKind::Sancheon, IntercityKind::Srt,
+            IntercityKind::Cheongchun, IntercityKind::Maeum, IntercityKind::Eum, IntercityKind::Cheongryong,
+        ] {
+            let detail = crate::train::express::make_detail(&kit, kind).unwrap();
+            let mut moved = [0; 2];
+            for (i, car) in detail.cars.iter().enumerate() {
+                let shut: Vec<_> = car.opened([0.; 2]).collect();
+                for side in [0, 1] {
+                    let open = if side == 0 { [1., 0.] } else { [0., 1.] };
+                    for ((node, local), (_, before)) in car.opened(open).zip(&shut) {
+                        if local.elements == before.elements {
+                            continue;
+                        }
+                        // 문짝에서 차의 마디까지 올라간다.
+                        let (mut at, mut up) = (local, detail.model.nodes[node].parent);
+                        while let Some(n) = up.filter(|n| *n != i + 1) {
+                            at = *crate::geom::Matrix4::new().multiply_matrices(detail.model.nodes[n].local, at);
+                            up = detail.model.nodes[n].parent;
+                        }
+                        assert_eq!(up, Some(i + 1), "{kind:?} {i}");
+                        let (mut sum, mut count) = (0., 0.);
+                        for draw in detail.model.draws.iter().filter(|d| d.node == node) {
+                            let Shape::Coach(g) = &draw.shape else { continue };
+                            for v in &g.vertices {
+                                let [x, y, z] = v.position.map(f64::from);
+                                sum += crate::geom::v3(x, y, z).apply_matrix4(at).x;
+                                count += 1.;
+                            }
+                        }
+                        if count > 0. {
+                            let x = sum / count;
+                            assert!(if side == 0 { x < -0.8 } else { x > 0.8 }, "{kind:?} {i}호차: {side}쪽을 열었는데 {x:.2} m의 문짝이 움직임");
+                            moved[side] += 1;
+                        }
+                    }
+                }
+            }
+            println!("{kind:?}: 움직인 문짝 {moved:?}");
+            assert!(moved[0] > 0 && moved[1] > 0, "{kind:?} {moved:?}");
         }
     }
 
