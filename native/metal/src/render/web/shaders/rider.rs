@@ -313,10 +313,10 @@ vec2 riderCloth( vec2 p ) {
 \t\tfloat worn = riderCloud( wide * vec2( 14.0, 7.0 ) ) - 0.5;
 \t\treturn vec2( 0.00016 * rib * riderSeen( a ), 1.0 + 0.28 * ( rib - 0.5 ) * riderSeen( a ) + 0.22 * slub * riderSeen( vec2( p.x * 700.0, p.y * 45.0 ) ) + 0.24 * worn );
 \t}
-\tif ( vRiderFabric == 4 ) {
+\tif ( vRiderFabric == 4 || vRiderFabric > 6 ) {
 \t\t// 나일론: 얇은 천이 잘게 우는 주름.
 \t\tvec2 a = p * vec2( 88.0, 26.0 ) + vRiderSelf;
-\t\treturn vec2( 0.0011 * riderCloud( a + 1.6 * riderCloud( p * 30.0 ) ), 1.0 );
+\t\treturn vec2( ( vRiderFabric == 4 ? 0.0011 : 0.0005 ) * riderCloud( a + 1.6 * riderCloud( p * 30.0 ) ), 1.0 );
 \t}
 \tif ( vRiderFabric == 5 ) {
 \t\t// 면: 가로세로로 엮은 올.
@@ -431,7 +431,7 @@ vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \tfloat side = abs( p.x );
 \tfloat fine = vRiderFabric == 1 || vRiderFabric == 2 ? 0.95 : 1.15;
 \t// 누빈 옷은 솜이 받쳐 접히지 않는다. 솔기 사이의 부푼 모양은 모델에 있다.
-\tfloat soft = vRiderFabric == 1 ? 1.5 : vRiderFabric == 2 ? 1.6 : vRiderFabric == 4 ? 0.4 : 1.15;
+\tfloat soft = vRiderFabric == 1 ? 1.5 : vRiderFabric == 2 ? 1.6 : vRiderFabric == 4 ? 0.4 : vRiderFabric > 6 ? 0.12 : 1.15;
 \tif ( part == 7 ) {
 \t\t// 짐이 든 가방: 아래로 처지며 가로로 접히고, 모서리에서 비스듬히 당긴다.
 \t\tfloat sag = riderCrease( vec2( p.x * 7.0 + p.z * 8.0, p.y * 19.0 ) + vRiderSelf );
@@ -458,7 +458,7 @@ vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \t\treturn vec2( soft * ( 0.0042 * a * ( knee + 0.9 * ankle ) + 0.0042 * b * lap + 0.0062 * c * pull + 0.0056 * wind * smoothed + 0.0026 * fall ) - 0.0007 * seam, seam );
 \t}
 \t// 팔의 가운뎃줄은 어깨에서 손목까지 바깥으로 벌어진다.
-\tfloat sleeve = smoothstep( - 0.007, 0.007, side - 0.106 - 0.2124 * ( 1.355 - p.y ) );
+\tfloat sleeve = mix( smoothstep( 0.4, 0.6, vRiderBent ), smoothstep( - 0.007, 0.007, side - 0.106 - 0.2124 * ( 1.355 - p.y ) ), smoothstep( 1.20, 1.25, p.y ) );
 \tvec2 arm = vec2( 0.0 );
 \t{
 \t\tfloat elbow = exp( - pow2( ( p.y - 1.08 ) / 0.075 ) );
@@ -479,6 +479,30 @@ vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \tfloat seam = riderSeam( p.z + 0.004, 0.0010 ) * step( 0.6, abs( n.x ) ) * step( p.y, 1.22 );
 \tseam = max( seam, riderSeam( p.z + 0.016, 0.0010 ) * step( 0.5, n.y ) * step( 1.36, p.y ) );
 \treturn mix( vec2( soft * ( 0.0048 * a * waist + 0.0050 * b * pit + 0.0034 * fall ) - 0.0007 * seam, seam ), arm, sleeve );
+}
+// 누빈 옷의 박음선(m, 솔기). 칸의 높이와 자리는 `wardrobe.rs`의 `puff`와 같다. 실이 천을 당겨 박음선을 따라 골이 파이고,
+// 골에서 위아래로 잔주름이 난다. 모델이 판판한 어깨 위쪽은 부푼 모양까지 여기서 낸다. 깊이는 어림이다.
+vec2 riderQuilt( vec3 p ) {
+\tfloat tall = vRiderFabric == 7 ? 0.060 : 0.070;
+\tfloat side = abs( p.x );
+\t// 소매는 어깨 끝에서 겨드랑이로 도는 솔기에서 시작한다.
+\tfloat armhole = side - 0.106 - 0.2124 * ( 1.355 - p.y ) - 0.052 * smoothstep( 1.235, 1.320, p.y );
+\tfloat sleeve = p.y > 1.240 ? step( 0.0, armhole ) : step( 0.5, vRiderBent );
+\tfloat row = mix( p.y - 1.300, 1.013 * ( 0.978 * ( 1.355 - p.y ) + 0.208 * ( side - 0.160 ) ), sleeve ) / tall;
+\t// 목깃에는 박음선이 없다.
+\tfloat sewn = 1.0 - smoothstep( 1.405, 1.415, p.y ) * ( 1.0 - sleeve );
+\tfloat t = fract( row );
+\tfloat away = min( t, 1.0 - t ) * tall;
+\tfloat w = max( fwidth( p.y ), 1e-6 );
+\tfloat flatter = mix( smoothstep( 1.300, 1.330, p.y ), 1.0 - smoothstep( 0.0, 0.055, row * tall ), sleeve );
+\tfloat roll = 0.0052 * flatter * sqrt( max( sin( 3.14159 * t ), 0.0 ) );
+\tvec2 round = vec2( riderPanel( p ).x * 105.0, floor( row + 0.5 ) * 7.3 + away * 26.0 ) + vRiderSelf;
+\tfloat pucker = riderCloud( round ) * exp( - away / 0.011 ) * riderSeen( round );
+\tfloat thread = ( 1.0 - smoothstep( 0.0009, 0.0009 + w, away ) ) * min( 1.0, 0.0018 / w );
+\tfloat set = smoothstep( 1.225, 1.250, p.y );
+\tfloat shut = set * exp( - abs( armhole ) / 0.006 );
+\tthread = max( thread * sewn, set * riderSeam( armhole, 0.0011 ) );
+\treturn vec2( sewn * mix( roll + 0.0021 * pucker - 0.0016 * exp( - away / 0.0035 ), 0.0, shut ) - 0.0012 * shut, thread );
 }
 float riderHeight;
 ";
@@ -503,6 +527,7 @@ const WEAVE: &str = "\t// 천의 앞뒤와 옆 가운데 가까운 쪽에서 본
 \t\tdiffuseColor.rgb = mix( diffuseColor.rgb, riderYarn, riderPattern( riderFlat ) );
 \t}
 \tvec2 riderFolds = vRiderFabric > 0 ? riderDrape( vRiderRest, normalize( vRiderOut ), vRiderPart ) : vec2( 0.0 );
+\tif ( vRiderFabric > 6 && vRiderPart == 3 ) riderFolds = vec2( 0.0042 + 0.4 * riderFolds.x, 0.0 ) + riderQuilt( vRiderRest );
 \t// 면이 바뀌는 모서리에서는 올의 높이가 끊기므로 그 앞에서 눕힌다.
 \triderCloths.x *= smoothstep( 0.0, 0.22, abs( abs( vRiderOut.x ) - abs( vRiderOut.z ) ) / max( length( vRiderOut.xz ), 1e-4 ) );
 \triderHeight = riderCloths.x + riderFolds.x;
@@ -538,6 +563,14 @@ fn moved(plain: &str, marked: bool, strands: bool) -> String {
 \tvRiderPart = riderPart;
 \t// 제 쪽 허벅지가 누운 정도: 서면 0, 앉으면 1. 뼈 15와 19가 허벅지다.
 \tvRiderBent = 1.0 - clamp( mix( texelFetch( poseTexture, ivec2( 58, gl_InstanceID ), 0 ).y, texelFetch( poseTexture, ivec2( 46, gl_InstanceID ), 0 ).y, smoothstep( - 0.02, 0.02, position.x ) ), 0.0, 1.0 );
+\t// 윗옷에서는 팔뼈에 붙은 무게다. 옆구리와 소매의 안쪽은 자리가 겹쳐 높이와 너비로는 가를 수 없다.
+\tif ( riderPart == 3 ) {
+\t\tvRiderBent = 0.0;
+\t\tfor ( int i = 0; i < 3; i ++ ) {
+\t\t\tint riderArm = int( riderBones[ i ] + 0.5 );
+\t\t\tif ( riderArm > 5 && riderArm < 15 && riderArm != 10 ) vRiderBent += riderWeights[ i ];
+\t\t}
+\t}
 \tint riderWoven = int( riderWear.w + 0.5 );
 \tvRiderPattern = riderPart == 3 ? riderWoven % 8 : riderPart == 4 ? riderWoven / 8 : 0;
 \t// 같은 옷도 사람마다 다른 자리가 접힌다.

@@ -48,6 +48,9 @@ pub enum Fabric {
     Denim,
     Nylon,
     Cotton,
+    /// Nylon quilted in rolls of 6 cm, and of 7 cm. 6 is that of bags.
+    Down = 7,
+    LongDown,
 }
 /// What is woven into the cloth, by the numbers in `rider.rs` as well.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,6 +237,8 @@ pub fn look(who: u32, senior: bool) -> Look {
             0 | 1 | 4 => Fabric::Wool,
             5 | 7 => Fabric::Knit,
             2 | 6 => Fabric::Cotton,
+            3 => Fabric::Down,
+            9 => Fabric::LongDown,
             _ => Fabric::Nylon,
         },
         match bottom {

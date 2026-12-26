@@ -691,12 +691,12 @@ const TRUNK: [[f64; 5]; 14] = [
     [1.440, 0.069, 0.062, -0.013, 0.70],
 ];
 
-/// How far a quilted roll stands out, 0 at its seams. The seams wander, and
-/// the down has slipped so that no two rolls are filled alike.
+/// How far a quilted roll stands out, 0 at its seams. The seams are sewn
+/// straight, and `rider.rs` of the renderer draws the thread in the same
+/// places. The down has slipped a little, so no two rolls are filled alike.
 fn puff(row: f64, a: f64, id: f64) -> f64 {
-    let row = row + 0.085 * sin(row * 2.3 + id) + 0.055 * sin(a * 2. + row * 1.1 + id * 1.9);
     let (n, t) = (row.floor(), row - row.floor());
-    let fill = 0.80 + 0.20 * sin(n * 2.4 + id + 1.3 * sin(a + n)) + 0.10 * sin(a * 5. + n * 4.1);
+    let fill = 0.90 + 0.06 * sin(n * 2.4 + id + 1.3 * sin(a + n)) + 0.05 * sin(a * 5. + n * 4.1);
     // Fullest below the middle, where the down has settled.
     sin(PI * pow(t, 0.86)).max(0.).sqrt() * fill
 }
@@ -729,7 +729,7 @@ fn cloth(c: &Cut, id: f64, y: f64, a: f64, out: f64) -> Sample {
         let zip = 0.25 + 0.75 * ease((sin(a * 0.5).abs() - 0.02) / 0.10);
         // The yoke over the shoulders lies flat, for the sleeves are set in it.
         let yoke = ease((y - YOKE) / 0.03);
-        fold = 0.35 * fold * (1. - yoke) + 0.018 * puff((y - YOKE) / c.quilt, a, id) * zip * (1. - 0.92 * yoke) - 0.006 * (1. - yoke);
+        fold = 0.15 * fold * (1. - yoke) + 0.018 * puff((y - YOKE) / c.quilt, a, id) * zip * (1. - 0.92 * yoke) - 0.006 * (1. - yoke);
     }
     let shade = k * (1. + 16. * fold.clamp(-0.02, 0.012)) * (1. - 0.20 * u * u * ease((1.36 - y) / 0.1));
     let body = 1. + fold / 0.14;
@@ -1128,7 +1128,7 @@ fn sleeve(parts: &mut Figure, c: &Cut, id: f64, side: usize) {
             + 0.0026 * cuff * sin(at * 190. + id * 2. + out)
             + 0.0018 * sin(a * 3. + at * 13. + id);
         if c.quilt > 0. {
-            fold = 0.4 * fold + 0.011 * puff(at * 0.53 / c.quilt, a, id + side as f64) * ease(at / 0.1) - 0.003;
+            fold = 0.2 * fold + 0.011 * puff(at * 0.53 / c.quilt, a, id + side as f64) * ease(at / 0.1) - 0.003;
         }
         let (p, across) = arm_line(side, at);
         let on = |radius: f64| rig::add(p, rig::add(rig::scale(across, radius * out * s), [0., 0., radius * 1.04 * front]));
