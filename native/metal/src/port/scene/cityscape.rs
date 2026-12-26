@@ -203,7 +203,8 @@ impl City {
         }
         super::stations::plaza::plaza(&b.batch, land, floor, k, self.park);
         subway_entrances(&b.batch, land, k);
-        street_lifts(&b.batch, land, k);
+        let middle = |i: i32| (f64::from(i) + 0.5) * 176.;
+        street_lifts(&b.batch, land, k, &|x, z| self.roof(x, z), &self.streets(street_cell(middle(k.0), middle(k.1))));
         line78_landmarks(&b.batch, land, k, mode);
         line34_landmarks(&b.batch, land, k, mode);
         if k == (-39, 20) {
