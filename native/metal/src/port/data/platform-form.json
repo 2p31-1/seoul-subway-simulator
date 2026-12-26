@@ -100,6 +100,7 @@
  {"route":"K8","ids":["812"],"course":"#85807a","stud":"#2b2a2b","girder":"#e9e4d6"},
  {"route":"K7","ids":["721"],"cross":"#8e9093","crossPitch":2.8,"crossWidth":0.45,"pier":"#b7baa8"},
  {"route":"K7","ids":["738"],"cross":"#8d8a86"},
+ {"route":"K7","ids":["741"],"cross":"#a19c94","crossPitch":2.4,"crossWidth":0.4},
  {"route":"K7","ids":["742"],"course":"#8f949a"},
  {"route":"K7","ids":["746"],"stud":"#2f2d2e"},
  {"route":"K7","ids":["750"],"cross":"#a58f74"},
