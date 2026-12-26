@@ -15,6 +15,7 @@ use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, 
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
 use super::way::gap_at;
+use super::wire_changes::{APART, ASIDE, LIFT, change_near, held_still, outward, weighted};
 use super::wide_yards::mast_between;
 use super::wire_spans::{between, crossing as cut, halved, held_from, piece, point as plan, stagger};
 use crate::course::Course;
@@ -217,7 +218,11 @@ impl Run {
         let wire = [0, 1].map(|i| {
             let (at, x) = (ends[i], axes[i]);
             // 강체와 만나거나 선로가 끊긴 자리에서는 가운데로 온다.
-            let off = if at == held[i] { stagger(c, at, x) * run_in(c, at) } else { 0. };
+            let mut off = if at == held[i] { stagger(c, at, x) * run_in(c, at) } else { 0. };
+            // 전선이 바뀌는 전주에서 앞 칸의 끝은 먼저 가닥, 뒤 칸의 처음은 다음 가닥이다.
+            if let Some(side) = change_near(c, at, 0.).and_then(|m| outward(c, m, x)) {
+                off += side * if i == 1 { APART } else { -APART };
+            }
             let roll = c.frame(at).roll * c.layout_sign(at);
             plan(c, at, x - h * js::sin(roll) + off * js::cos(roll))
         });
@@ -267,6 +272,24 @@ impl Run {
 /// 궤도와 나란한 `axis`의 위에 걸린 전선들.
 pub fn overhead(c: &Course, d: f64, axis: f64) -> Overhead {
     Run::around(c, d, &|_| axis).at(c, d, axis)
+}
+/// 전선이 바뀌는 곳에서 이제 막 들려 나가거나 아직 내려오지 않은 다른 가닥. 가운데 전주에서 한 칸 안에만 있다.
+/// 가운데 전주에서는 먼저 가닥을 준다.
+pub(super) fn second(c: &Course, d: f64, axis: Axis) -> Option<Overhead> {
+    let m = change_near(c, d, 1.)?;
+    let side = outward(c, m, axis(m))?;
+    let way = if d < m { -1. } else { 1. };
+    let far = m + way * span(c);
+    let inside = |at: f64, k: f64| Run::around(c, at + k * way * 1e-6, axis).at(c, at, axis(at));
+    // 가운데에서는 이 칸을 지나온 쪽이 아니라 건너편에서 온 가닥이 이어진다.
+    let (near, end) = (inside(m, -1.), inside(far, -1.));
+    let ends = [plan(c, m, near.x), plan(c, far, end.x + side * ASIDE)];
+    let own = Run::around(c, js::max(js::min(m, far), js::min(js::max(m, far) - 1e-6, d)), axis).at(c, d, axis(d));
+    let t = js::max(0., js::min(1., (d - m) / (far - m)));
+    let sag = 1.84 * t * (1. - t);
+    let y = own.y + LIFT * t;
+    // 조가선은 덜 든다. 브래킷의 위 관에 닿지 않게.
+    Some(Overhead { x: cut(c, d, ends), y, top: y + 1.08 - 0.12 * t - sag, paired: false, ..own })
 }
 /// 받침이 전선을 당기는 쪽. 곡선에서는 바깥쪽이고, 곧은 길에서는 편위를 둔 쪽이다.
 fn pulled(c: &Course, d: f64, p: &Overhead) -> f64 {
@@ -379,6 +402,144 @@ pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
         }
         from = to;
     }
+    change_wires(b, a, z, axis);
+}
+/// 나란히 가는 칸의 다른 가닥, 두 가닥을 잇는 전선, 흐름방지의 비스듬한 줄.
+fn change_wires(b: &Batch, a: f64, z: f64, axis: Axis) {
+    let c = b.course.clone();
+    let s = span(&c);
+    let at = |d: f64, p: &Overhead| (b.coord(d, p.x, p.y + 0.013), b.coord(d, p.x, p.top));
+    let mut m = change_near(&c, (a + z) / 2., (z - a) / 2. / s + 1.);
+    while let Some(middle) = m.filter(|m| *m - s < z) {
+        m = change_near(&c, middle + 1.5 * s, 1.49);
+        for [lo, hi] in [[middle - s, middle], [middle, middle + s]] {
+            let (from, to) = (js::max(a, lo), js::min(z, hi));
+            // 경계의 값은 안쪽에서 잰다.
+            let read = |d: f64| second(&c, js::max(lo + 1e-5, js::min(hi - 1e-5, d)), axis);
+            let mut d = from;
+            while d < to - 1e-6 {
+                let next = js::min(to, lo + 5. * (js::floor((d - lo) / 5. + 1e-6) + 1.));
+                if let (Some(p), Some(q)) = (read(d), read(next)) {
+                    let ((shoe, high), (shoe_to, high_to)) = (at(d, &p), at(next, &q));
+                    b.rod(Mat::BASE, shoe, shoe_to, 0.013, COPPER, 0.026);
+                    b.rod(Mat::BASE, high, high_to, 0.014, MESSENGER, 0.028);
+                    if next < to && next < hi - 0.3 {
+                        b.rod(Mat::BASE, shoe_to, high_to, 0.01, SHADE, 0.02);
+                    }
+                }
+                d = next;
+            }
+            // 두 가닥에 전기가 함께 흐르게 하는 늘어진 전선. 자리는 추정.
+            let jump = if hi == middle { lo + 2.5 } else { hi - 2.5 };
+            if jump >= a && jump < z {
+                if let Some(q) = read(jump) {
+                    let p = Run::around(&c, jump, axis).at(&c, jump, axis(jump));
+                    let ((shoe, high), (shoe_to, high_to)) = (at(jump, &p), at(jump, &q));
+                    let sagging = b.coord(jump, (p.x + q.x) / 2., js::min(p.top, q.top) - 0.22);
+                    for [u, v] in [[high, sagging], [sagging, high_to], [high, shoe], [high_to, shoe_to]] {
+                        b.rod(Mat::BASE, u, v, 0.012, COPPER, 0.024);
+                    }
+                }
+            }
+        }
+    }
+    let list = held_still(&c);
+    for &d in &list[list.partition_point(|d| *d < a)..] {
+        if d >= z {
+            break;
+        }
+        if outward(&c, d, axis(d)).is_none() {
+            continue;
+        }
+        // 받침의 조가선에서 앞뒤의 전차선으로 내린 줄. 길이는 추정.
+        let read = |e: f64, k: f64| at(e, &Run::around(&c, e + k, axis).at(&c, e, axis(e)));
+        let high = read(d, 1e-6).1;
+        for k in [-1., 1.] {
+            b.rod(Mat::BASE, high, read(d + k * 4.2, 0.).0, 0.009, MESSENGER, 0.018);
+        }
+    }
+}
+/// 들려 나온 가닥이 전주에 묶이는 마지막 칸. 나머지 두 칸은 `aerial`이 그린다.
+/// 장력장치의 크기와 높이, 당김줄의 자리는 추정이다.
+fn anchored(b: &Batch, d: f64, live: &[f64], posts: [f64; 2], beam: Option<f64>) {
+    let c = b.course.clone();
+    let s = span(&c);
+    let Some(m) = change_near(&c, d, 2.).filter(|m| js::abs(js::abs(d - m) - 2. * s) < 0.02) else { return };
+    let way = js::sign(d - m);
+    for &x in live {
+        let Some(side) = outward(&c, d, x) else { continue };
+        let near = d - way * s;
+        let gap = |e: f64| if js::abs(x) < 0.05 { 0. } else { gap_at(&c, e) };
+        let Some(p) = second(&c, near - way * 1e-6, &gap) else { continue };
+        // 가까운 바깥 전주에, 사이에 다른 선로가 있으면 빔에 묶는다.
+        let post = posts.into_iter().find(|q| (q - x) * side > 1.5 && (q - x) * side < 4.6);
+        let (end, level) = match (post, beam) {
+            (Some(q), _) => (q, p.y + 0.62),
+            (None, Some(level)) => (x + side * 1.35, level - 0.1),
+            (None, None) => continue,
+        };
+        // 묶이는 줄을 따라 끝에서 잰 자리.
+        let along = |back: f64| b.coord(d - way * back, end + (p.x - end) * back / s, level + (p.y + 0.5 - level) * back / s);
+        let yoke = along(3.4);
+        b.rod(Mat::BASE, b.coord(near, p.x, p.y + 0.013), yoke, 0.013, COPPER, 0.026);
+        b.rod(Mat::BASE, b.coord(near, p.x, p.top), yoke, 0.014, MESSENGER, 0.028);
+        b.rod(Mat::BASE, yoke, along(3.1), 0.05, SHADE, 0.1);
+        b.rod(Mat::BASE, along(3.1), along(2.5), 0.052, 0x5a4a40, 0.104);
+        for i in 0..5 {
+            let at = 2.56 + f64::from(i) * 0.12;
+            b.rod(Mat::BASE, along(at), along(at + 0.03), 0.085, 0x5a4a40, 0.17);
+        }
+        let fixed = post.is_none();
+        if fixed || !weighted(&c, d) {
+            // 원통 속의 스프링이 당긴다.
+            b.rod(Mat::BASE, along(2.5), along(1.9), 0.014, SHADE, 0.028);
+            b.rod(Mat::STEEL, along(1.9), along(0.5), 0.1, 0x55595a, 0.2);
+            b.rod(Mat::BASE, along(0.5), along(0.), 0.024, SHADE, 0.048);
+        } else {
+            let hub = 0.58;
+            let wheel = b.coord(d - way * hub, end, level);
+            b.rod(Mat::BASE, along(2.5), along(hub + 0.02), 0.012, SHADE, 0.024);
+            // 전주 옆의 살 있는 바퀴와 그 받침.
+            wheel_at(b, d - way * hub, end, level, 0.33);
+            b.rod(Mat::BASE, wheel, b.coord(d, end, level + 0.06), 0.03, ZINC, 0.06);
+            b.rod(Mat::BASE, wheel, b.coord(d, end, level - 0.5), 0.022, ZINC, 0.044);
+            let hang = d - way * (hub - 0.18);
+            // 추는 둥근 판을 겹친 것이고 안내봉을 따라 오르내린다.
+            b.rod(Mat::BASE, b.coord(hang, end, level), b.coord(hang, end, 2.95), 0.009, SHADE, 0.018);
+            for i in 0..10 {
+                b.pole(Mat::CEMENT, hang, end, 1.62 + f64::from(i) * 0.135, 0.155, 0.12, 0x8f918c);
+            }
+            for q in [-0.2, 0.2] {
+                b.rod(Mat::BASE, b.coord(hang, end + q, 0.75), b.coord(hang, end + q, 4.3), 0.014, ZINC, 0.028);
+            }
+            for y in [0.8, 4.28] {
+                b.box_(Mat::BASE, d - way * (hub - 0.18) / 2., end, y, 0.46, 0.05, hub, SHADE);
+            }
+        }
+        b.box_(Mat::BASE, d, end, level, 0.42, 0.13, 0.42, SHADE);
+        // 뒤에서 당기는 줄. 땅이 곁에 있을 때만 내린다.
+        let ground = c.surface_level(d) - c.frame(d).y;
+        if !fixed && ground > -1.6 && ground < 1. {
+            let foot = d + way * 4.6;
+            let base = js::min(ground, -0.3);
+            b.rod(Mat::BASE, b.coord(d, end, level), b.coord(foot, end, base), 0.012, ZINC, 0.024);
+            b.box_(Mat::CEMENT, foot, end, base - 0.12, 0.5, 0.5, 0.5, 0xa4a098);
+        }
+    }
+}
+/// 선로를 따라 선 바퀴. 테와 살 여섯.
+fn wheel_at(b: &Batch, d: f64, x: f64, y: f64, r: f64) {
+    let rim = |i: i32, r: f64| {
+        let angle = js::PI * f64::from(i) / 8.;
+        b.coord(d + r * js::cos(angle), x, y + r * js::sin(angle))
+    };
+    for i in 0..16 {
+        b.rod(Mat::STEEL, rim(i, r), rim(i + 1, r), 0.03, 0x8d9493, 0.06);
+    }
+    for i in 0..3 {
+        b.rod(Mat::STEEL, rim(i * 16 / 3, r), rim(i * 16 / 3 + 8, r), 0.018, 0x8d9493, 0.036);
+    }
+    b.rod(Mat::STEEL, b.coord(d, x - 0.09, y), b.coord(d, x + 0.09, y), 0.06, SHADE, 0.12);
 }
 
 struct Shapes {
@@ -591,6 +752,17 @@ fn double_cantilever(b: &Batch, d: f64, left: f64, right: f64, level: f64) {
         if p.height < level {
             underslung_feeder(b, d, &p, level);
         }
+        if let Some((at, q)) = twin(&b.course, d, p.axis) {
+            // 내린 기둥에서 비켜 선 둘째 팔 한 벌.
+            for h in [lower, upper] {
+                b.box_(Mat::BASE, (d + at) / 2., root, h, 0.09, 0.1, js::abs(at - d) + 0.2, SHADE);
+            }
+            tube(b, at, root, lower, q.x, q.top, 0.033, ZINC);
+            tube(b, at, root, upper, q.x, q.top, 0.027, ZINC);
+            let arm = q.x - sign * 0.7;
+            let y = lower + (q.top - lower) * (arm - root) / (q.x - root);
+            clip(b, at, &q, arm, y);
+        }
     }
     for y in [lower, upper] {
         b.box_(Mat::BASE, d, mid, y, 0.26, 0.116, 0.177, SHADE);
@@ -614,8 +786,28 @@ fn feeder_frame(b: &Batch, d: f64, axes: &[f64], chord: f64) {
         b.box_(Mat::BASE, d, feed, height, 0.091, 0.068, 0.13, ZINC);
     }
 }
+/// 다른 가닥이 있으면 그것과, 그것을 드는 팔이 설 자리. 팔은 가닥이 있는 쪽으로 0.8 m 비켜 선다.
+fn twin(c: &Course, d: f64, axis: f64) -> Option<(f64, Overhead)> {
+    let m = change_near(c, d, 1.)?;
+    let at = d + if d > m + 0.01 { -0.8 } else { 0.8 };
+    let gap = |e: f64| if js::abs(axis) < 0.05 { axis } else { axis + gap_at(c, e) - gap_at(c, d) };
+    second(c, at, &gap).map(|p| (at, p))
+}
 pub fn suspension(b: &Batch, d: f64, axis: f64, s: f64, top: f64, edge: Option<f64>) {
+    if let Some((at, q)) = twin(&b.course, d, axis) {
+        // 빔에서 앞으로 뻗은 두 가로대가 둘째 팔을 든다.
+        for x in [q.x + s * 1.05, q.x + s * 1.8] {
+            b.box_(Mat::BASE, (d + at) / 2., x, top, 0.12, 0.1, js::abs(at - d) + 0.3, SHADE);
+        }
+        hang(b, at, &q, s, top, None);
+    }
     let p = overhead(&b.course, d, axis);
+    hang(b, d, &p, s, top, edge);
+    if p.height < top {
+        underslung_feeder(b, d, &p, top);
+    }
+}
+fn hang(b: &Batch, d: f64, p: &Overhead, s: f64, top: f64, edge: Option<f64>) {
     let arm = p.x + s * 1.05;
     let reach = edge.map_or(0.75, |edge| js::min(0.75, (edge - arm) * s - 0.105));
     let stay = arm + s * reach;
@@ -632,10 +824,11 @@ pub fn suspension(b: &Batch, d: f64, axis: f64, s: f64, top: f64, edge: Option<f
     for x in [arm, stay] {
         b.box_(Mat::BASE, d, x, top, 0.205, 0.1, 0.467, SHADE);
     }
-    register(b, d, &p, arm, p.y + 0.34);
-    if p.height < top {
-        underslung_feeder(b, d, &p, top);
-    }
+    hold(b, d, p, arm, p.y + 0.34);
+}
+/// 다른 가닥은 `overhead`가 아는 전선이 아니므로 당기는 쪽을 묻지 않고 팔이 있는 쪽에서 문다.
+fn hold(b: &Batch, d: f64, p: &Overhead, arm: f64, height: f64) {
+    if twin(&b.course, d, p.axis).is_some() { clip(b, d, p, arm, height) } else { register(b, d, p, arm, height) }
 }
 fn underslung_feeder(b: &Batch, d: f64, p: &Overhead, top: f64) {
     tube(b, d, p.feed, top, p.feed, p.height, 0.022, SHADE);
@@ -701,7 +894,22 @@ fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: b
     for y in [lower, upper] {
         b.box_(Mat::BASE, d, post - s * 0.134, y, 0.188, 0.13, 0.108, SHADE);
     }
-    register(b, d, &p, arm, arm_height);
+    hold(b, d, &p, arm, arm_height);
+    if let Some((at, q)) = twin(&b.course, d, axis) {
+        // 전주에 붙인 세로 틀에서 나란히 나온 둘째 팔.
+        let (upper, end) = (q.top + 0.055, q.x - 0.18 * s);
+        for y in [lower, upper] {
+            b.box_(Mat::BASE, (d + at) / 2., post - s * 0.2, y, 0.09, 0.1, js::abs(at - d) + 0.3, SHADE);
+        }
+        let (root, dx, dy) = (post - s * 0.2, end - post + s * 0.2, upper - lower);
+        tube(b, at, root, lower, end, upper, 0.038, BRIGHT);
+        tube(b, at, root, upper, end, upper, 0.027, ZINC);
+        tube(b, at, q.x, upper, q.x, q.top, 0.027, SHADE);
+        insulator(b, at, root + dx * 0.205, lower + dy * 0.205, 0.414, -js::atan2(dx, dy), tint);
+        insulator(b, at, root + dx * 0.205, upper, 0.407, s * js::PI / 2., tint);
+        let arm = q.x + s * 1.02;
+        clip(b, at, &q, arm, lower + dy * (arm - root) / dx);
+    }
     // The upper feeder is fastened to the pole cap, independent of the
     // cantilever. On single track the second wire sits on a shorter arm.
     tube(b, d, post + s * 0.137, high - 0.065, p.feed - 0.12 * s, high - 0.065, 0.034, ZINC);
@@ -1012,6 +1220,7 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     }
     if live.len() == 1 && c.track.sections.is_some() && shared_route(&c, d, 0.) {
         bracket(b, d, live[0], if c.dir == 1. { left } else { right }, kind, true);
+        anchored(b, d, &live, [left, right], None);
         return;
     }
     if kind == SupportType::HanBank {
@@ -1041,9 +1250,11 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     {
         bracket(b, d, live[0], left, kind, false);
         bracket(b, d, live[1], right, kind, false);
+        anchored(b, d, &live, [left, right], None);
         return;
     }
     portal(b, d, &live, left, right, kind, open, deck);
+    anchored(b, d, &live, [left, right], Some(6.36));
 }
 
 /// Airport Railroad: one round beam in flanged lengths between round posts

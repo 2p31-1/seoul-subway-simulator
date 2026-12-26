@@ -43,7 +43,7 @@ pub(super) fn crossing(c: &Course, d: f64, [p, q]: [[f64; 2]; 2]) -> f64 {
 }
 
 /// 두 거리를 잇는 곧은 선에서 선로가 가장 멀리 벗어나는 길이.
-fn bow(c: &Course, a: f64, z: f64, axis: Axis) -> f64 {
+pub(super) fn bow(c: &Course, a: f64, z: f64, axis: Axis) -> f64 {
     let ends = [point(c, a, axis(a)), point(c, z, axis(z))];
     let off = [0.25, 0.5, 0.75].map(|t| a + (z - a) * t).map(|d| js::abs(crossing(c, d, ends) - axis(d)));
     js::max_of(off)
@@ -145,9 +145,10 @@ mod tests {
     use crate::geom::Color;
     use crate::material::Surfaces;
     use crate::model::Shape;
-    use crate::scene::catenary::{aerial, overhead, supports_on};
+    use crate::scene::catenary::{aerial, overhead, second, support, supports_on};
     use crate::scene::geometry::Batch;
     use crate::scene::rigid_ocs::rigid_section;
+    use crate::scene::wire_changes::{LONGEST, change_near, changes, outward};
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure, seoul_network};
     use std::sync::Arc;
@@ -206,6 +207,58 @@ mod tests {
         assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
     }
 
+    /// 전선이 바뀌는 자리의 표를 적고, 두 가닥이 습판 안에 있는지와 들려 나간 가닥의 끝이 모두 전주나 빔에 묶이는지 본다.
+    #[test]
+    fn every_wire_ends_on_a_support() {
+        let kit = Surfaces::open();
+        let (mut wrong, mut count) = (vec![], 0);
+        for c in courses() {
+            let s = crate::scene::catenary::span(&c);
+            let mut last = 0.;
+            for &m in changes(&c) {
+                let st = c.nearest(m);
+                let name = format!("{} {:+} {} {:+.0}", c.line.code, c.dir, st.stop.name, m - st.d);
+                // 앞 자리에서 이곳까지 굴이나 강체가 없으면 한 가닥이다.
+                let whole = (0..((m - last) / 10.) as usize).all(|i| open(&c, last + i as f64 * 10.));
+                let note = if whole && m - last > LONGEST { ", 한도보다 긺" } else { "" };
+                println!("{name} m, 앞에서 {:.0} m{note}", m - last);
+                last = m;
+                count += 1;
+                let gap = gap_at(&c, m);
+                for axis in if js::abs(gap) < 0.05 { vec![0.] } else { vec![0., gap] } {
+                    if outward(&c, m, axis).is_none() {
+                        wrong.push(format!("{name}: 바깥쪽을 모름"));
+                        continue;
+                    }
+                    let road = |d: f64| if axis == 0. { 0. } else { gap_at(&c, d) };
+                    // 내려와 있는 동안의 두 가닥.
+                    for e in [m - 0.05 * s, m + 0.05 * s] {
+                        let q = second(&c, e, &road).unwrap();
+                        let off = [q.x, overhead(&c, e, road(e)).x].map(|x| js::abs(x - road(e) + c.line.train.wire * js::sin(c.frame(e).roll * c.layout_sign(e))));
+                        if js::max(off[0], off[1]) > 0.35 {
+                            wrong.push(format!("{name}: 편위 {off:.2?}"));
+                        }
+                    }
+                }
+                let roads = if js::abs(gap) < 0.05 { vec![0.] } else { vec![0., gap] };
+                for d in [m - 2. * s, m + 2. * s] {
+                    let b = Batch::new(&c, &kit, "");
+                    support(&b, d, &roads, js::min(0., gap) - 2.41, js::max(0., gap) + 2.41);
+                    // 받침이 그린 것 가운데 구리 전선은 묶이는 가닥뿐이다.
+                    let copper = Color::of(0x53_433a);
+                    let same = |k: &[f32]| [copper.r, copper.g, copper.b].iter().zip(k).all(|(p, q)| js::abs(p - f64::from(*q)) < 1e-5);
+                    let tails: usize = b.finish().draws.iter().map(|w| w.instances.iter().filter(|i| same(&i.color[..3])).count()).sum();
+                    if tails != roads.len() {
+                        wrong.push(format!("{name}: {:+.0} m 전주에 묶인 가닥 {tails}, 선로 {}", d - m, roads.len()));
+                    }
+                }
+            }
+        }
+        println!("{count}곳");
+        assert!(count > 40, "{count}");
+        assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
+    }
+
     /// 그려진 전선을 잰다. 묶음이 경간 가운데에서 갈려도 받침 사이의 토막들은 한 직선에 있고, 받침에서 이어진다.
     #[test]
     fn the_drawn_wire_is_straight_between_supports() {
@@ -219,7 +272,9 @@ mod tests {
             let mut d = 60.;
             while d < c.length - 60. {
                 let [a, z] = between(&c, d);
-                if open(&c, a) && open(&c, z) && open(&c, (a + z) / 2.) {
+                // 전선이 바뀌는 칸에는 다른 가닥도 있다.
+                let single = change_near(&c, (a + z) / 2., 2.6).is_none();
+                if single && open(&c, a) && open(&c, z) && open(&c, (a + z) / 2.) {
                     spans.push((bow(&c, a, z, &|_| 0.), [a, z]));
                 }
                 d = z + 0.1;
