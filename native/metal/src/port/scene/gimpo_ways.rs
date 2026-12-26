@@ -193,7 +193,8 @@ pub fn stair(w: &Way, foot: f64, [north, south]: [f64; 2], base: f64, rise: f64,
     let mut noses = vec![[foot, base]];
     for (i, depth) in treads.iter().enumerate() {
         let y = base + (i as f64 + 1.) * riser;
-        p.block(Mat::GRANITE, [east - depth, east], mid, wide, [y - 0.4, y], 0xc9c6bf);
+        // The granite of the other stairs is brown, this one pale.
+        p.block(Mat::BASE, [east - depth, east], mid, wide, [y - 0.4, y], 0xc9c6bf);
         p.block(Mat::RUBBER, [east - 0.06, east - 0.02], mid, wide - 0.05, [y, y + 0.004], 0x55585a);
         if *depth > 1. {
             noses.push([east, y]);
@@ -393,7 +394,8 @@ pub fn line_five(w: &Way, five: &Five) {
             w.beam(Mat::PAINT, face(a), face(z), 0.03, [RISE + 0.18, RISE + 2.3], 0x9dbcb9);
             w.beam(Mat::STEEL, face(a), face(z), 0.04, [RISE, RISE + 0.18], 0x9a9ea0);
         }
-        // Behind the closed doors it is dark.
+        // Behind the closed doors it is dark, and nothing of the floors below shows.
+        w.sheet(Mat::RUBBER, [inward(a, 0.), inward(z, 0.), inward(z, -0.8), inward(a, -0.8)], RISE - 0.06, 0x0b0d0f, 1.);
         w.beam(Mat::RUBBER, inward(a, -0.75), inward(z, -0.75), 0.06, y, 0x0b0d0f);
         // White box over the doors.
         w.beam(Mat::PAINT, inward(a, 0.), inward(z, 0.), 0.34, [RISE + 2.2, RISE + 2.78], 0xeef0ee);

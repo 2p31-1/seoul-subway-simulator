@@ -73,6 +73,8 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64) {
     if row.is_empty() {
         return;
     }
+    // On the islands people walk behind them.
+    let free = !WEB_LOOK && matches!(code, "902" | "907" | "925");
     // Facing the wall, the right hand points along the track or against it.
     let right = s * b.layout_sign(d);
     let mut u = -row.iter().fold(0., |t, &k| t + width(k) + 0.06) / 2.;
@@ -110,6 +112,9 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64) {
             on(Mat::LIGHT, 0., 1.36, w - 0.1, 0.14, 0x8fc3e4, -0.11);
             on(Mat::LIGHT, 0., 0.62, 0.26, 0.74, 0x9fd0ea, -0.114);
             on(Mat::LIGHT, 0., 1.03, 0.12, 0.12, 0x3f8fc8, -0.114);
+            if free {
+                back(b, q, wall + s * 0.04, w, s, f);
+            }
             continue;
         }
         let dark = kind != Drinks;
@@ -117,7 +122,7 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64) {
         b.box_(Mat::RUBBER, q, x, f + 0.03, deep - 0.06, 0.06, w - 0.06, 0x17181a);
         if !WEB_LOOK {
             sides(b, [q, x], [deep, w], s, f, dark);
-            if code == "902" {
+            if free {
                 back(b, q, wall + s * 0.04, w, s, f);
             }
         }
