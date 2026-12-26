@@ -196,6 +196,9 @@ pub struct BoxCall {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Every flat picture placed while a test listens: along, across, height, width, height of the picture and turn.
+#[cfg(test)]
+pub static FACES: std::sync::Mutex<Option<Vec<(Mat, [f64; 6])>>> = std::sync::Mutex::new(None);
 impl Batch {
     pub fn new(course: &Arc<Course>, kit: &Arc<Surfaces>, name: &'static str) -> Self {
         Self {
@@ -422,6 +425,10 @@ impl Batch {
         self.place(&UNITS.hoop, key, d, x, y, r * 2., h, r * 2., c);
     }
     pub fn face<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64) {
+        #[cfg(test)]
+        if let Some(faces) = &mut *FACES.lock().unwrap() {
+            faces.push((key, [d, x, y, w, h, yaw]));
+        }
         self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
     }
     /// Face mounted on an object at `d`, raised along its own normal by `out`.
