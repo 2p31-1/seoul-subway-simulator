@@ -395,8 +395,8 @@ pub fn has_entrance(tile: Tile) -> bool {
     TILES.contains_key(&tile)
 }
 
-/// Paving stones like those of the street, dull unless it rains.
-fn pave(b: &Batch, [p, q, r, s]: [Vector3; 4]) {
+/// Paving stones like those of the street, dull unless it rains. `tone` is that of the pavement there.
+fn pave(b: &Batch, tone: u32, [p, q, r, s]: [Vector3; 4]) {
     if plain_halls() {
         return b.quad(Mat::TILE, p, q, r, s, 0xbfbcb6, 1.2);
     }
@@ -411,7 +411,7 @@ fn pave(b: &Batch, [p, q, r, s]: [Vector3; 4]) {
             std::mem::swap(&mut x, &mut z);
         }
         let m = *Matrix4::new().make_basis(x, v3(0., 1., 0.), z).set_position(a.x, a.y, a.z);
-        b.add(&TRIANGLE, SIDEWALK, &m, 0xffffff);
+        b.add(&TRIANGLE, SIDEWALK, &m, tone);
     }
 }
 
@@ -565,6 +565,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let joins = !(court || raised.is_some() || plain_halls());
         let (to_street, beside) = if joins { joined(land, e, high, y) } else { (None, None) };
         let middle = front - LANDING / 2.;
+        // 보도의 블록이 회색이 아닌 역에서는 출구의 둘레도 같은 색이다.
+        let tone = super::props::placing::paving(point(0., 0., front)).blocks;
         let ahead = to_street.map_or(ahead, |m| m[0]);
         // The edge of the landing, or of the entrance itself.
         let brink = if beside.is_some() { front - LANDING } else { front };
@@ -600,7 +602,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let run = if flight > 0. { js::max(d, flight * TREAD) } else { js::max(d, ramp) };
             let start = out - side * run;
             block(Mat::BASE, 0., -skirt / 2., middle, w, skirt, LANDING, 0x999991);
-            pave(b, [point(-w / 2., 0.008, front), point(w / 2., 0.008, front), point(w / 2., 0.008, brink), point(-w / 2., 0.008, brink)]);
+            pave(b, tone, [point(-w / 2., 0.008, front), point(w / 2., 0.008, front), point(w / 2., 0.008, brink), point(-w / 2., 0.008, brink)]);
             // The guide blocks turn with the way out, on to those of the pavement.
             let strip = |from: [f64; 3], to: [f64; 3], across: [f64; 2]| {
                 let at = |p: [f64; 3], k: f64| point(p[0] + across[0] * k, p[1], p[2] + across[1] * k);
@@ -611,7 +613,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 let flat = out - side * flight * TREAD;
                 let foot = [front, brink].map(|v| [point(edge, 0.008, v), point(flat, 0.008, v)]);
                 if (flat - edge) * side > 0.05 {
-                    pave(b, [foot[0][0], foot[0][1], foot[1][1], foot[1][0]]);
+                    pave(b, tone, [foot[0][0], foot[0][1], foot[1][1], foot[1][0]]);
                     hem(foot[0][0], foot[0][1]);
                     hem(foot[1][0], foot[1][1]);
                 }
@@ -632,7 +634,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 }
             } else {
                 let [near, far] = [front, brink].map(|v| [point(start, 0.008, v), point(out, level(v), v)]);
-                pave(b, [near[0], near[1], far[1], far[0]]);
+                pave(b, tone, [near[0], near[1], far[1], far[0]]);
                 hem(near[0], near[1]);
                 hem(far[0], far[1]);
                 if start * side > 0.15 {
@@ -654,7 +656,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 continue;
             }
             let j = (i + 1) % 4;
-            pave(b, [inside[i], inside[j], outside[j], outside[i]]);
+            pave(b, tone, [inside[i], inside[j], outside[j], outside[i]]);
             if to_street.is_some() {
                 hem(outside[i], outside[j]);
             }
