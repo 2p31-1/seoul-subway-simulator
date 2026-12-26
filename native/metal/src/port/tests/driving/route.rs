@@ -158,7 +158,11 @@ fn line_1_raises_the_outer_rail_and_keeps_its_published_curve() {
         assert!(height(sharpest) * dir > 0.1);
         // 두 방향의 측량 선형을 구간 전체에서 잰 가운데 값이다. 여기서는 한 점을 재므로 지도의 점만큼 어긋난다.
         for (from, to, metres) in [("오류동", "온수", 12.84), ("부천", "중동", 12.96)] {
-            let d = (at(&c, from).d + at(&c, to).d) / 2.;
+            // 지도의 간격은 자리마다 달라, 승강장을 벗어난 구간에서 간격이 가운데 값인 자리를 잰다.
+            let (a, b) = (at(&c, from).d, at(&c, to).d);
+            let mut places: Vec<f64> = upto((b - a).abs() - 600., 10.).map(|u| a.min(b) + 300. + u).collect();
+            places.sort_by(|x, y| gap_at(&c, *x).total_cmp(&gap_at(&c, *y)));
+            let d = places[places.len() / 2];
             near(gap_at(&c, d), metres, 0.1, from);
             // 완행과 급행은 저마다 8.3 m의 절반만큼 떨어진다. 간격을 지도에서 재므로 위와 같은 폭으로 견준다.
             near(gap_at(&c, d) - spacing(&c, d), 8.3, 0.1, from);
@@ -460,7 +464,11 @@ fn the_roads_through_yongsan_are_those_the_trains_run_on() {
             // 남영 쪽에서는 구내 모형의 끝(-1250 m)까지만 모형이 선로를 놓고, 그 북쪽은 줄기가 남영의 자리에 맞춰 놓는다.
             let drawn = |p: &&YongsanPoint| key != "K1" || p.s >= -1250.;
             for p in road.points().iter().filter(drawn) {
-                let d = hub.yongsan + dir * p.s;
+                // 상행이 차선이면 거리는 기준 선로의 것이라 점의 호 길이와 몇 m 다르다. 점 옆의 자리를 찾는다.
+                let d = (0..4).fold(hub.yongsan + dir * p.s, |d, _| {
+                    let q = c.frame(d);
+                    d + (p.x - q.x) * q.dx + (p.z - q.z) * q.dz
+                });
                 let q = c.frame(d);
                 let (off, over) = (distance(*p, q.x, q.z), q.y - p.y);
                 assert!(off < 0.3 && over.abs() < 0.005, "{key} {}: {off:.3} {over:.3}", p.s);
