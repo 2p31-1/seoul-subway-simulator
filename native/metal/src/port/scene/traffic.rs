@@ -463,7 +463,7 @@ fn crossed(c: &Course, p: f64, swapped: bool) -> bool {
 /// Whether the platform of a station is between the main and the loop. Trains on
 /// the two open their doors toward each other.
 /// Two roads side by side with the platform beyond both open them the same way.
-fn island_between(c: &Course, st: &Platform) -> bool {
+pub(crate) fn island_between(c: &Course, st: &Platform) -> bool {
     st.side * siding_at(c, st.d) > ISLAND
 }
 /// Between the middles of two roads with room for a platform: two half trains and 3 m.
