@@ -1,5 +1,6 @@
 //! `src/scene/way.ts`.
 use super::arex_west::{arex_west, arex_west_cuts};
+use super::byeollae_bore;
 use super::bores::{BoreForm, bore_ends, bore_form, ring_wall, slab_track as block_slab};
 use super::ballast::{TrackBeds, ballast, line_one_sleeper, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
@@ -438,7 +439,7 @@ pub fn is_tube(c: &Course, d: f64) -> bool {
             return loop_station(&s.stop.code) || c.stations.get(s.index + 1).is_some_and(|s| loop_station(&s.stop.code));
         }
         let n = number(&c.before(d).stop.code);
-        return n >= 405. && n <= 408. || n >= 554. && n <= 558. || n >= 804. && n <= 809.;
+        return n >= 405. && n <= 408. || n >= 554. && n <= 558.;
     }
     return ["E", "Z", "N", "F", "Y", "I"].contains(&c.line.code.as_str())
         || c.line.code != "G" && js::floor(c.before(d).d / 1000.) % 4. == 2.;
@@ -737,7 +738,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
     let bridge = ground && (deck || c.line.code == "T" && on_truss(c, (a + z) / 2.));
     let stone = ground && c.line.code != "G" && !bridge && t.code != "Kk";
     let width = 1.82;
-    let slab = !ground && block_slab(c);
+    let slab = !ground && (block_slab(c) || byeollae_bore::slab(c, (a + z) / 2.));
     let pat =
         |d: f64, _: f64, _: f64| if covered { 0.44 } else { if ground { 1. } else { 0.54 + 0.12 * js::pow(js::cos(d * 0.83), 2.) } };
     if bridge {
@@ -2496,6 +2497,8 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             }
         }
     }
+    split.extend(byeollae_bore::cuts(c));
+    byeollae_bore::fronts(b, a, z);
     for (d, into) in ui_mouths(c) {
         split.push(d);
         if d >= a && d < z {
@@ -2803,7 +2806,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         } else if !in_platform {
             if underground {
                 tunnel(b, start, end, tube);
-                if !tube && slab_line(c) && in_twin_bore(c, mid) {
+                if !tube && (slab_line(c) && in_twin_bore(c, mid) || byeollae_bore::vaulted(c, mid) && !byeollae_bore::walled(c, mid)) {
                     centre_walk(b, start, end, 0.62);
                 }
                 if !covered && c.line.code.starts_with("K") && !mountain_section(c, mid) {

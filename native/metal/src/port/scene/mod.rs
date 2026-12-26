@@ -18,6 +18,7 @@ pub mod buffer_stop_model;
 pub mod building_clearance;
 pub mod bus_routes;
 pub mod bus_shelter;
+pub mod byeollae_bore;
 pub mod campus;
 pub mod catenary;
 pub mod catenary_types;

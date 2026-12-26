@@ -4925,6 +4925,20 @@
 {"id": "l78-crag-garden", "route": "K7", "dir": 1, "station": "도봉산", "offset": 0, "view": "free", "world": [6300, 42, -13650, 3500, 400, -14480], "fov": 50, "time": "10:00", "note": "창포원에서 본 선인봉, 사진 21055와 21689", "tags": ["l78", "l78u"]},
 {"id": "l78-crag-near", "route": "K7", "dir": 1, "station": "도봉산", "offset": 0, "view": "free", "world": [6300, 60, -13650, 3500, 470, -14480], "fov": 18, "time": "10:00", "note": "선인봉을 당겨 본 것", "tags": ["l78", "l78u"]},
 {"id": "l78-crag-north", "route": "K7", "dir": 1, "station": "도봉산", "offset": 0, "view": "free", "world": [6350, 95, -13350, 4200, 260, -15400], "fov": 60, "time": "10:00", "note": "높은 데서 본 도봉산역과 능선, 사진 21728", "tags": ["l78", "l78u"]},
-{"id": "l78-crag-insu", "route": "K7", "dir": 1, "station": "도봉산", "offset": 0, "view": "free", "world": [4200, 70, -9000, 200, 560, -10400], "fov": 28, "time": "10:00", "note": "인수봉과 백운대", "tags": ["l78", "l78u"]}
+{"id": "l78-crag-insu", "route": "K7", "dir": 1, "station": "도봉산", "offset": 0, "view": "free", "world": [4200, 70, -9000, 200, 560, -10400], "fov": 28, "time": "10:00", "note": "인수봉과 백운대", "tags": ["l78", "l78u"]},
+{"id": "l78-bore-804", "route": "K8", "dir": 1, "station": "804", "offset": 60, "view": "front", "time": "12:00", "note": "별내 끝의 기둥과 아치 굴 어귀, 영상 3~6초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-vault", "route": "K8", "dir": 1, "station": "804", "offset": 1000, "view": "front", "time": "12:00", "note": "두 선로 아치 하나, 영상 21~33초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-805", "route": "K8", "dir": 1, "station": "805", "offset": -60, "view": "front", "time": "12:00", "note": "다산 승강장과 선로 사이 기둥, 영상 57초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-805-out", "route": "K8", "dir": 1, "station": "805", "offset": 60, "view": "front", "time": "12:00", "note": "다산 끝, 영상 66~72초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-807", "route": "K8", "dir": 1, "station": "807", "offset": 60, "view": "front", "time": "12:00", "note": "구리 끝, 영상 144~153초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-808", "route": "K8", "dir": 1, "station": "808", "offset": 60, "view": "front", "time": "12:00", "note": "장자호수공원 끝, 영상 198~204초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-river-in", "route": "K8", "dir": 1, "station": "808", "offset": 1000, "view": "front", "time": "12:00", "note": "가운데 벽이 시작되는 자리, 영상 225초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-river", "route": "K8", "dir": 1, "station": "808", "offset": 1500, "view": "front", "time": "12:00", "note": "한강 밑의 가운데 벽, 영상 231~240초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-river-out", "route": "K8", "dir": 1, "station": "808", "offset": 2200, "view": "front", "time": "12:00", "note": "벽이 끝나는 자리, 영상 246초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-809", "route": "K8", "dir": 1, "station": "809", "offset": 60, "view": "front", "time": "12:00", "note": "암사역사공원 끝, 영상 273~285초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-open", "route": "K8", "dir": 1, "station": "809", "offset": 830, "view": "front", "time": "12:00", "note": "기둥 없는 구간, 영상 306~309초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-old", "route": "K8", "dir": 1, "station": "809", "offset": 1000, "view": "front", "time": "12:00", "note": "침목이 다시 나오는 옛 선로, 영상 312~318초", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-vault-u", "route": "K8", "dir": -1, "station": "805", "offset": -1000, "view": "front", "time": "12:00", "note": "같은 아치를 상행에서", "tags": ["l78", "l78v"]},
+{"id": "l78-bore-river-u", "route": "K8", "dir": -1, "station": "808", "offset": -1500, "view": "front", "time": "12:00", "note": "한강 밑을 상행에서", "tags": ["l78", "l78v"]}
 ]
 }
