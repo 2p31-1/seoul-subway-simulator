@@ -110,9 +110,9 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
                 cladding: SHEET,
                 belts: &[0.62, 2.1],
                 boss: true,
-                // Bluer than the paint, as `warm` turns them yellow here (n3-sn-f).
-                wall: Some(0xdde9f8),
-                floor: Some(0xb8bccc),
+                // Set by the ratio of the picture n3-sn-f to photograph 25397.
+                wall: Some(0xe6ebe6),
+                floor: Some(0xcdc3b8),
                 inlay: Some(0x3b3b3d),
                 pattern: Some(Pattern::Splints),
                 clear: true,

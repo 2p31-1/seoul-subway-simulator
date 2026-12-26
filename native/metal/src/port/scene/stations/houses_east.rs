@@ -192,21 +192,21 @@ pub fn chuncheon(s: &Site, labels: &Signs) {
     }
     for k in js::range(far, n) {
         let ([u, v], [w, x]) = (bow(k, 0.), bow(k + 1., 0.));
-        s.quad(if k % 3. != 0. { 0x3f8a8b } else { 0x57a09d }, &[[u, v, 3.6], [w, x, 3.6], [w, x, 5.], [u, v, 5.]]);
+        s.quad(if k % 3. != 0. { 0x3a7873 } else { 0x4a8a84 }, &[[u, v, 3.6], [w, x, 3.6], [w, x, 5.], [u, v, 5.]]);
         let ([u, v], [w, x]) = (bow(k, 0.06), bow(k + 1., 0.3));
         s.rod([u, v, -0.4], [u, v, 5.], 0.05, 0xc9d6d4);
         for y in [2.5, 5.] {
             s.rod([bow(k, 0.3)[0], bow(k, 0.3)[1], y], [w, x, y], 0.09, 0xe2e6e3);
         }
     }
-    s.box_(Mat::PAINT, half, -0.6, 5.8, 0.1, 3.2, 12.8, 0x3f8a8b);
+    s.box_(Mat::PAINT, half, -0.6, 5.8, 0.1, 3.2, 12.8, 0x3a7873);
     for v in [-2.2, -0.6, 1.] {
         s.box_(Mat::STEEL, half + 0.04, v, 5.8, 0.12, 0.09, 12.8, 0xe3e8e8);
     }
     for y in [2.5, 5., 7.3, 9.7, 12.2] {
         s.box_(Mat::STEEL, half + 0.04, -0.6, y, 0.12, 3.2, 0.09, 0xe3e8e8);
     }
-    band(&|k| if k % 3. != 0. { 0x3f8a8b } else { 0x57a09d }, 5., 12.2, 0., 0.);
+    band(&|k| if k % 3. != 0. { 0x3a7873 } else { 0x4a8a84 }, 5., 12.2, 0., 0.);
     band(&|_| 0xd4d6d2, 12.2, 12.2, 0., 0.6);
     for j in js::range(0., 4.) {
         band(&|_| WHITE, 12.2 + 0.42 * j, 12.45 + 0.42 * j, 0.6, 0.6);
@@ -234,12 +234,12 @@ pub fn chuncheon(s: &Site, labels: &Signs) {
     // back over the upper floor (25617, 25618).
     let rear = -42.;
     let [low, high] = [15.4, 20.6];
-    for (y, color) in [(0., 0x3f9a78), (-0.35, 0xe4e6e2)] {
+    for (y, color) in [(0., 0x2f6b58), (-0.35, 0xe4e6e2)] {
         s.quad(color, &[[axis, rear, high + y], [axis, 8., high + y], [axis - 10.5, 8., low + y], [axis - 10.5, rear, low + y]]);
         s.quad(color, &[[axis, rear, high + y], [axis, 8., high + y], [axis + 10.5, 8., low + y], [axis + 10.5, rear, low + y]]);
     }
     for o in [-1., 1.] {
-        s.rod([axis, 8., high - 0.15], [axis + o * 10.5, 8., low - 0.15], 0.3, 0x3f9a78);
+        s.rod([axis, 8., high - 0.15], [axis + o * 10.5, 8., low - 0.15], 0.3, 0x2f6b58);
         s.box_(Mat::BASE, axis + o * 4.4, 6.6, 16.2, 0.6, 0.6, 3.6, WHITE);
         s.box_(Mat::BASE, axis + o * 4.4, -24., 16.2, 0.6, 0.6, 3.6, WHITE);
     }
