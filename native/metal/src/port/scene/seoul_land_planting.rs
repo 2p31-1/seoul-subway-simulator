@@ -16,6 +16,7 @@ use super::stations::exit_court::court_ground;
 use super::stations::exit_walk::walk_ground;
 use super::stations::design_plaza::design_ground;
 use super::stations::line34_squares::square_ground;
+use super::stations::guil_house::guil_ground;
 use super::stations::line78_town::landmark_ground;
 use super::stations::lot::lot_ground;
 use super::ttukseom::ttukseom_paved;
@@ -66,6 +67,7 @@ impl Planting<'_> {
             || court_ground(x, z, width)
             || walk_ground(x, z, width)
             || landmark_ground(x, z, width)
+            || guil_ground(x, z, width)
             || design_ground(x, z, width)
             || square_ground(x, z, width)
         {

@@ -8386,6 +8386,11 @@
 {"id":"ka-exit-gyesan6","route":"Ka","station":"계산","view":"free","dir":1,"world":[-22002.67,37.6,2509.61,-22014.53,36.9,2507.22],"fov":60,"prefs":{"cars":false},"tags":["station","exits"],"note":"6번 출구의 표지 기둥. 예전 사진 18536은 하늘색. 셈한 값, 그려 보지 않음"},
 {"id":"ka-exit-incityhall3","route":"Ka","station":"인천시청","view":"free","dir":1,"world":[-24311.4,34.6,12113.15,-24323.24,33.9,12110.7],"fov":60,"prefs":{"cars":false},"tags":["station","exits"],"note":"3번 출구의 표지 기둥. 예전 사진 23895는 하늘색. 셈한 값, 그려 보지 않음"},
 {"id":"ka-exit-terminal1","route":"Ka","station":"인천터미널","view":"free","dir":1,"world":[-24579.84,13.6,13731.8,-24582.74,12.9,13743.54],"fov":60,"prefs":{"cars":false},"tags":["station","exits"],"note":"1번 출구의 표지 기둥. 추정. 셈한 값, 그려 보지 않음"},
-{"id":"ka-exit-dongchun1","route":"Ka","station":"동춘","view":"free","dir":1,"world":[-26238.21,8.6,17824.54,-26246.77,7.9,17833.08],"fov":60,"prefs":{"cars":false},"tags":["station","exits"],"note":"1번 출구의 표지 기둥. 추정. 셈한 값, 그려 보지 않음"}
+{"id":"ka-exit-dongchun1","route":"Ka","station":"동춘","view":"free","dir":1,"world":[-26238.21,8.6,17824.54,-26246.77,7.9,17833.08],"fov":60,"prefs":{"cars":false},"tags":["station","exits"],"note":"1번 출구의 표지 기둥. 추정. 셈한 값, 그려 보지 않음"},
+{"id": "guil-house-road", "route": "K1", "station": "구일", "view": "free", "world": [-9410, 16, 7737, -9460, 20, 7737], "fov": 70, "time": "12:00", "tags": ["station", "exterior"], "note": "구일 역사의 도로 쪽: 사진 19472"},
+{"id": "guil-house-river", "route": "K1", "station": "구일", "view": "free", "world": [-9540, 13, 7748, -9478, 20, 7738], "fov": 70, "time": "12:00", "tags": ["station", "exterior"], "note": "구일 역사의 강 쪽 기둥: 사진 25641"},
+{"id": "guil-house-porch", "route": "K1", "station": "구일", "view": "free", "world": [-9466, 15.5, 7797, -9468, 20, 7760], "fov": 66, "time": "12:00", "tags": ["station", "exterior"], "note": "구일 1번 출구의 현관: 사진 27346, 27056"},
+{"id": "guil-house-top", "route": "K1", "station": "구일", "view": "free", "world": [-9420, 60, 7800, -9480, 20, 7720], "fov": 60, "time": "12:00", "tags": ["station", "exterior"], "note": "구일 역사와 승강장의 자리"},
+{"id": "guil-house-sign", "route": "K1", "station": "구일", "view": "free", "world": [-9438, 22, 7729, -9460, 28, 7735], "fov": 50, "time": "12:00", "tags": ["station", "exterior"], "note": "옥상 간판: 사진 19472"}
 ]
 }
