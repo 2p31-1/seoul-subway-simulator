@@ -2887,6 +2887,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         beside_pairs(b, start, end);
         draw_mapped(b, start, end);
         super::props::placing::clipped_shrubs(b, start, end);
+        if !underground {
+            pair_fill(b, start, end);
+        }
         let shared_bed = !underground && !in_platform && !crate::seoul::map::climbs(c, mid) && (c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf"));
         if shared_bed && st.layout.as_deref() == Some("island") && st.siding.is_none() {
             loop_fill(b, start, end);
@@ -3058,6 +3061,28 @@ pub fn gate_of_tunnel(b: &Batch, d: f64, under: Option<f64>, turned: bool) {
     }
 }
 
+/// 1호선 지상 구간에서 나란한 두 선로의 자갈 사이를 자갈로 채운다. 틈으로 구내에서는 어두운 바닥판이, 구내
+/// 밖에서는 밝은 바닥판이 드러나 승강장 끝에서 배수로가 열린 것처럼 보였다.
+fn pair_fill(b: &Batch, a: f64, z: f64) {
+    // 자갈의 어깨가 바닥판 밑으로 들어가는 자리보다 안쪽부터 채운다. 바닥판은 -0.35 m에 있다.
+    const INNER: f64 = 1.6;
+    const LEVEL: f64 = -0.335;
+    let c = &*b.course;
+    let mid = (a + z) / 2.;
+    let apart = |d: f64| js::abs(gap_at(c, d));
+    // 섬식 승강장이 들어서거나 다른 선로가 끼어드는 넓이에서는 저마다의 바닥이 있다.
+    let close = [a, mid, z].into_iter().all(|d| apart(d) > 2. * INNER + 0.1 && apart(d) < 7. && js::abs(c.beside(d)) < 0.05);
+    let twin = &*c.line.code == "K1" && c.nearest(mid).layout.as_deref() == Some("twin");
+    let own = crate::seoul::map::own_decks(c, mid) || crate::seoul::map::climbs(c, mid) || crate::seoul::map::dives(c, mid);
+    let deck = rail_decks(c).iter().any(|s| z > s.a && a < s.z) || c.track.water.iter().flatten().any(|&[u, v]| z > u && a < v);
+    if crate::material::WEB_LOOK || !c.line.code.starts_with("K1") || !close || twin || own || deck {
+        return;
+    }
+    let centre = |d: f64| gap_at(c, d) / 2.;
+    let half = |d: f64| apart(d) / 2. - INNER;
+    let fill = Sweep { shift: Some(&centre), stretch: Some(&half), ..Sweep::default() };
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-1., LEVEL), P(1., LEVEL)], 0xb9b2a4, 1.48, 2., fill);
+}
 // All six Han River tracks use the same chainage, so decks, signals,
 // contact wires and the ballast transitions meet at both abutments.
 /// Beyond the platform ends the loops close on the mains over one level bed,
