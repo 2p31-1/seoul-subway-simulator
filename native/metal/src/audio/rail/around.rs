@@ -3,6 +3,7 @@
 //! people of the station is synthesised; the levels are estimates, see
 //! docs/seoul-audio.md.
 use super::bank::{Bank, Mix, Sample};
+use super::gate::Gates;
 use super::passer::Neighbour;
 use super::screen::Screen;
 use super::space::{Room, Space};
@@ -78,6 +79,7 @@ pub(super) struct Surroundings {
     passers: [Neighbour; 3],
     /// Before the player's own train.
     screen: Screen,
+    gates: Gates,
 }
 
 impl Surroundings {
@@ -109,10 +111,12 @@ impl Surroundings {
             time: 0.,
             passers: [7919, 15_013, 40_127].map(|seed| Neighbour::new(rate, code, key, contact, seed)),
             screen: Screen::new(rate),
+            gates: Gates::new(rate),
         }
     }
 
     pub fn set(&mut self, goal: Around) {
+        self.gates.set(goal.gate, self.goal.gate);
         self.goal = goal;
     }
 
@@ -126,8 +130,9 @@ impl Surroundings {
         self.now[8]
     }
 
-    /// `cab`: how much the listener sits behind the windscreen.
-    pub fn render(&mut self, [left, right]: [&mut [f32]; 2], bank: &Bank, silent: bool, [speed, cab]: [f64; 2]) {
+    /// `cab`: how much the listener sits behind the windscreen. `pace`: how
+    /// fast the simulation runs.
+    pub fn render(&mut self, [left, right]: [&mut [f32]; 2], bank: &Bank, silent: bool, [speed, cab, pace]: [f64; 3]) {
         let n = left.len();
         let dt = n as f64 / self.rate;
         let g = self.goal;
@@ -141,7 +146,7 @@ impl Surroundings {
         }
         let [volume, away, rain, roof, sky, hall, walls, wind, _] = self.now;
         let walking = g.pace > 0.3;
-        let heard = rain + sky + hall + wind > 1e-4 || walking || self.since < 0.5;
+        let heard = rain + sky + hall + wind > 1e-4 || walking || self.since < 0.5 || self.gates.heard();
         let trains = self.passers.iter().zip(&g.passers).any(|(p, goal)| p.heard(goal.as_ref()));
         if volume < 1e-5 || !(heard || trains) {
             return;
@@ -248,6 +253,7 @@ impl Surroundings {
                 passer.render([&mut *l, &mut *r], bank, goal.as_ref(), away);
             }
         }
+        self.gates.render([&mut *l, &mut *r], if silent { 0. } else { pace });
         let room = Room { tunnel: 0.75 * walls, platform: hall, outside: 1., opening: 0. };
         self.space.process([&mut *l, &mut *r], &room, volume);
         for (out, x) in left.iter_mut().zip(l).chain(right.iter_mut().zip(r)) {

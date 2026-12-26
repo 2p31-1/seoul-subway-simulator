@@ -29,6 +29,8 @@ pub struct Walk {
     pub ground: f64,
     /// The hip joints above the body, as high as the legs allow.
     pub hips: f64,
+    /// How much of a stair this is, from 0 to 1.
+    pub stair: f64,
 }
 
 /// Mean step of somebody of this build at metres per second.
@@ -114,6 +116,7 @@ pub fn walk(build: &Build, beats: f64, marks: &Marks, path: &dyn Fn(f64) -> Spot
     };
     let flat = if stair < 1. { evened::<2, 9>(u, FLAT, &height) } else { 0. };
     let steep = if stair > 0. { evened::<5, 21>(u, STAIR, &height) } else { 0. };
+    out.stair = ease(stair);
     out.hips = flat + (steep - flat) * ease(stair) - out.body.at[1];
     out
 }
@@ -203,7 +206,7 @@ fn moment(build: &Build, beats: f64, marks: &Marks, path: &dyn Fn(f64) -> Spot) 
     let under = |k: f64| 0.5 * (path(mark(k - 1.)).at[1] + path(mark(k)).at[1]);
     let (a, b) = (under(beat - 1.), under(beat));
     let ground = a + (b - a) * part - body.at[1];
-    Walk { body, feet, swing: swing.clamp(-1., 1.), weight: odd * sin(PI * part) * pace, pace, ground, hips: 0. }
+    Walk { body, feet, swing: swing.clamp(-1., 1.), weight: odd * sin(PI * part) * pace, pace, ground, hips: 0., stair: 0. }
 }
 
 /// How somebody carries the arms while walking.
@@ -300,6 +303,7 @@ pub fn striding(build: &Build, w: &Walk, c: &Carriage) -> Stance {
         hands: [arm(1.), arm(-1.)],
         fingers: super::hand::Fingers::Loose,
         shrug: 0.,
+        load: None,
     }
 }
 

@@ -160,7 +160,8 @@ fn an_order_has_its_panel_and_its_button() {
     trip.radio = Some(Radio { text: text.into(), driver: false, since: 1., open: true, count: 1, score: None });
     for (width, height, small) in [(1440., 900., false), (700., 480., false), (393., 852., true), (320., 568., true), (568., 320., true)] {
         for caption in ["", "이번 역은 종로3가, 종로3가역입니다."] {
-            for (branches, message) in [(0, 0.), (2, 0.), (0, 130.)] {
+            for (branches, message, lefty) in [(0, 0., false), (2, 0., false), (2, 0., true), (0, 130., false)] {
+                scene.lefty = lefty;
                 scene.caption = caption.into();
                 scene.branches = vec!["구로 분기 · 신창행".into(); branches];
                 let window = Window { width, height, scale: 2. };
@@ -174,7 +175,12 @@ fn an_order_has_its_panel_and_its_button() {
                 let ([x, y, w, h], tall) = find("여기는 관제").unwrap();
                 assert!(x >= 0. && x + w <= width && y + h <= height, "{name}: {x} {y} {w} {h}");
                 assert!((h - tall - 16.).abs() < 3., "{name}: 글이 판을 넘친다 {h} {tall}");
-                assert!((x + w / 2. - width / 2.).abs() < 1., "{name}: 가운데가 아니다");
+                if small && height == 568. && branches > 0 {
+                    // No room above the lever, which is 60 wide and 6 from the edge.
+                    assert!(if lefty { x >= 66. } else { x + w <= width - 66. }, "{name}: 주간제어기를 덮는다 {x} {w}");
+                } else {
+                    assert!((x + w / 2. - width / 2.).abs() < 1., "{name}: 가운데가 아니다");
+                }
                 assert!(y >= message, "{name}: 알림에 가린다");
                 if !caption.is_empty() {
                     let ([_, top, _, high], _) = find(caption).unwrap();
@@ -273,12 +279,16 @@ fn the_list_for_the_control_room_fits() {
 fn subtitles_go_below_every_line_they_would_cover() {
     let words = [100., 62., 300., 34.];
     let lines = [[10., 58., 180., 14.], [10., 75., 180., 14.], [10., 92., 180., 14.]];
-    assert_eq!(shift(words, &lines, 0., 6.), 50.);
-    assert_eq!(shift(words, &lines, 1., 6.), 50.);
+    assert_eq!(shift(words, &lines, 0., 6., 100.), 50.);
+    assert_eq!(shift(words, &lines, 1., 6., 100.), 50.);
     // The end of a line at the edge counts, one further away does not.
-    assert_eq!(shift(words, &[[10., 75., 60., 14.]], 0., 6.), 0.);
+    assert_eq!(shift(words, &[[10., 75., 60., 14.]], 0., 6., 100.), 0.);
     // Under a sheet they stay, and half way up there is nothing in between.
-    assert_eq!(shift(words, &[[0., 0., 500., 400.]], 1., 6.), 0.);
-    assert_eq!(shift(words, &[[10., 0., 180., 16.]], 0.5, 6.), -20.);
-    assert_eq!(shift(words, &[], 1., 6.), -56.);
+    assert_eq!(shift(words, &[[0., 0., 500., 400.]], 1., 6., 100.), 0.);
+    assert_eq!(shift(words, &[[10., 0., 180., 16.]], 0.5, 6., 100.), -20.);
+    assert_eq!(shift(words, &[], 1., 6., 100.), -56.);
+    // Rows of branches on a small phone reach further down.
+    let rows = [[10., 70., 200., 44.], [10., 120., 200., 44.]];
+    assert_eq!(shift(words, &rows, 0., 6., 100.), 58.);
+    assert_eq!(shift(words, &rows, 0., 6., 200.), 108.);
 }

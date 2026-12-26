@@ -184,6 +184,9 @@ pub fn dive_ends(c: &Course) -> Option<[f64; 4]> {
 pub fn inner_roads(c: &Course, d: f64) -> bool {
     c.line.shared && east::inner_roads(c, d)
 }
+pub fn inner_toes(c: &Course) -> Vec<f64> {
+    if c.line.shared { east::inner_toes(c) } else { vec![] }
+}
 pub fn inner_ends(c: &Course) -> Vec<f64> {
     if c.line.shared { east::inner_ends(c) } else { vec![] }
 }

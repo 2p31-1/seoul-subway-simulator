@@ -321,7 +321,10 @@ impl Surfaces {
                 ..standard(0.82, 0.14)
             },
         );
-        kit.edit(Mat::RAIL_WEB, true, |m| m.program = Some(Program("oxidised-rail")));
+        // 이어 그린 레일뿐 아니라 조각으로 놓는 텅레일도 같은 녹빛이어야 한다.
+        for vertex in [false, true] {
+            kit.edit(Mat::RAIL_WEB, vertex, |m| m.program = Some(Program("oxidised-rail")));
+        }
         kit.set("column", standard(0.83, 0.));
         cast_finish(&kit, Mat::SEOUL_PIER);
         cast_finish(&kit, Mat::CAST_PANEL);

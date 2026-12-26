@@ -42,7 +42,7 @@ use super::road_junction::{Range, marking_range};
 use super::road_network::{Road, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
-use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear};
+use super::sidetrack_support::{Feed, SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear, yard_feed};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
@@ -1529,16 +1529,31 @@ impl SeoulLand {
                 }
             }
         }
-        // Contact wire and headspan. The two ends of every span share
-        // the adjacent track elevation, even on sloped or curved sections.
-        block(Mat::STEEL, 0., 0., 5.19, v3(0.044, 0.044, span + 0.05), 0x443d34);
-        block(Mat::STEEL, 0., 0., 5.98, v3(0.039, 0.042, span + 0.05), 0x3a3734);
-        let droppers = (span / 5.).ceil();
-        for n in 0..droppers as i32 {
-            let t = ((n as f64 + 0.5) / droppers - 0.5) * span;
-            block(Mat::STEEL, t, 0., 5.58, v3(0.028, 0.79, 0.028), 0x46443f);
+        let feed = yard_feed(cx, cz);
+        let wired = feed == Feed::Wire;
+        if wired {
+            // Contact wire and headspan. The two ends of every span share
+            // the adjacent track elevation, even on sloped or curved sections.
+            block(Mat::STEEL, 0., 0., 5.19, v3(0.044, 0.044, span + 0.05), 0x443d34);
+            block(Mat::STEEL, 0., 0., 5.98, v3(0.039, 0.042, span + 0.05), 0x3a3734);
+            let droppers = (span / 5.).ceil();
+            for n in 0..droppers as i32 {
+                let t = ((n as f64 + 0.5) / droppers - 0.5) * span;
+                block(Mat::STEEL, t, 0., 5.58, v3(0.028, 0.79, 0.028), 0x46443f);
+            }
         }
-        if span > 6. && !under_portals(cx, cz) {
+        // Conductor rail under a pale cover on short stands. It ends where
+        // another road crosses. Side, height and sizes are estimates.
+        let open = |t: f64| sidetrack_clear(&self.data.yards, cx + dir.x * t + normal.x * 1.4, cz + dir.z * t + normal.z * 1.4, 1.3);
+        if feed == Feed::Rail && [-span / 2., 0., span / 2.].into_iter().all(open) {
+            block(Mat::STEEL, 0., 1.4, 0.62, v3(0.08, 0.09, span + 0.04), 0x7d7468);
+            block(Mat::BASE, 0., 1.4, 0.71, v3(0.19, 0.09, span + 0.04), 0xd9d9d4);
+            let stands = (span / 4.).ceil();
+            for n in 0..stands as i32 {
+                block(Mat::BASE, ((n as f64 + 0.5) / stands - 0.5) * span, 1.4, 0.44, v3(0.12, 0.3, 0.12), 0x8f8a80);
+            }
+        }
+        if wired && span > 6. && !under_portals(cx, cz) {
             // Try either shoulder, then the narrower gap in a parallel yard.
             let free = |q: &f64| {
                 let (px, pz) = (x + normal.x * q, z + normal.z * q);
@@ -1564,13 +1579,15 @@ impl SeoulLand {
             }
         }
         for s in [-1., 1.] {
-            block(Mat::STEEL, 0., s * 0.751, 0.513, v3(0.088, 0.141, span + 0.04), 0x714b39);
-            block(Mat::STEEL, 0., s * 0.751, 0.584, v3(0.069, 0.018, span + 0.04), 0xb5aa98);
+            // 본선의 레일과 같은 재질과 색이다.
+            block(Mat::RAIL_WEB, 0., s * 0.751, 0.513, v3(0.088, 0.141, span + 0.04), 0x724c36);
+            block(Mat::CHROME, 0., s * 0.751, 0.584, v3(0.069, 0.018, span + 0.04), 0xd7c9b5);
         }
         let count = (span / 0.71).ceil();
         for n in 0..count as i32 {
             let t = ((n as f64 + 0.5) / count - 0.5) * span;
-            block(Mat::SLEEPER, t, 0., 0.39, v3(2.34, 0.13, 0.22), 0x817669);
+            // 0.17 m보다 높아야 셰이더가 콘크리트 침목으로 보고 레일 옆의 녹과 때를 입힌다. 윗면은 0.455 m다.
+            block(Mat::SLEEPER, t, 0., 0.365, v3(2.47, 0.18, 0.26), 0x8c857a);
         }
     }
     // Decks and approach streets must change detail on the same 250 m

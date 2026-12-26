@@ -128,6 +128,10 @@ pub fn notch_label(n: i32) -> String {
 pub fn smooth(t: f64) -> f64 {
     0.5 - 0.5 * js::cos(clamp(t, 0., 1.) * js::PI)
 }
+/// The doors of the platform shut after those of the train (0.7 to 2.5 s later
+/// in recordings) and must be shut before it is locked: when they start, after
+/// the order to close, and how long they take.
+pub const SCREEN_DOORS: [f64; 2] = [2.18, 1.4];
 pub const ARRIVAL_WINDOW: f64 = 1.25;
 /// Urban rail rules require a reduced speed when backing up (도시철도운전규칙
 /// 제49조) without a number. Operators' rules give 25 km/h on ATS lines.
@@ -485,6 +489,11 @@ impl Simulation {
             self.course.suggested(self.position),
             (js::min(1.32, 2. * self.grip_to(self.target_platform().d)) * js::max(0., self.remaining())).sqrt() * 3.6,
         )
+    }
+    /// How far the screen doors of the platform are open.
+    pub fn screen_doors(&self) -> f64 {
+        let [from, way] = SCREEN_DOORS;
+        if self.phase == Phase::Closing { 1. - smooth((self.stage - from) / way) } else { self.doors }
     }
     /// How far the doors are open on each side.
     pub fn left(&self) -> f64 {

@@ -26,6 +26,8 @@ pub enum Ends {
     Blue,
     /// Brushed steel under a blue top, on the Gyeongchun Line (25614, 31512).
     Steel,
+    /// Steel under a blue top, blue at the wide gate only (31235).
+    Wide,
     /// A blue rim all round the steel (32931, 32939, 31402).
     Rim,
     /// Pale blue ends and rims (31780, 42280).
@@ -320,7 +322,7 @@ const YELLOW: &str = "#f3b61f";
 const INK: &str = "#1c2024";
 const STEEL: u32 = 0xc3c8c9;
 
-fn sign(b: &Batch, name: &str, w: f64, h: f64, draw: &dyn Fn(&Pen)) -> Mat {
+pub(super) fn sign(b: &Batch, name: &str, w: f64, h: f64, draw: &dyn Fn(&Pen)) -> Mat {
     let key = mat(name);
     if !b.kit.has(key) {
         b.kit.sign(name, &Arc::new(canvas_map(w, h, |p, _, _| draw(p))), 1.05);
@@ -648,14 +650,14 @@ pub fn rail_wide_gate(b: &Batch, hall: &Hall, x1: f64, prints: &RailPrints) {
     let &Hall { y, gate, .. } = hall;
     for (s, yaw) in [(1., PI), (-1., 0.)] {
         b.box_(Mat::PAINT, gate + s * 0.77, x1 - 1.36 + 0.21, y + 0.5, 0.15, 0.94, 0.05, 0x2857a8);
-        b.face(prints.plate, gate + s * 0.798, x1 - 1.36 + 0.21, y + 0.62, 0.14, 0.56, yaw, WHITE, 0.);
+        b.face(prints.plate, gate + s * 0.81, x1 - 1.36 + 0.21, y + 0.62, 0.14, 0.56, yaw, WHITE, 0.);
     }
 }
 /// The case of notices with a bench under it, on the right wall.
 pub fn rail_notices(b: &Batch, hall: &Hall, prints: &RailPrints, d: f64) {
     let &Hall { y, right, .. } = hall;
     b.box_(Mat::PAINT, d, right - 0.04, y + 1.72, 0.08, 1.26, 3.7, 0x3c434b);
-    b.face(prints.notices, d, right - 0.084, y + 1.72, 3.6, 1.2, -HALF, WHITE, 0.);
+    b.face(prints.notices, d, right - 0.098, y + 1.72, 3.6, 1.2, -HALF, WHITE, 0.);
     for s in [-1., 1.] {
         b.box_(Mat::PAINT, d, right - 0.3 + s * 0.1, y + 0.43, 0.17, 0.045, 2.1, 0x8a5a34);
         b.box_(Mat::STEEL, d + s * 0.76, right - 0.3, y + 0.2, 0.36, 0.4, 0.06, 0x8f9597);
@@ -666,7 +668,7 @@ pub fn rail_tickets(b: &Batch, hall: &Hall, prints: &RailPrints, from: f64, to: 
     let &Hall { y, left, .. } = hall;
     let w = js::max(1.9, to - from);
     b.box_(Mat::PAINT, (from + to) / 2., left + 0.38, y + 2.09, 0.72, 0.3, w + 0.06, 0x2857a8);
-    b.face(prints.tickets, (from + to) / 2., left + 0.744, y + 2.09, js::min(w, 2.2), js::min(w, 2.2) / 8., HALF, WHITE, 0.);
+    b.face(prints.tickets, (from + to) / 2., left + 0.758, y + 2.09, js::min(w, 2.2), js::min(w, 2.2) / 8., HALF, WHITE, 0.);
 }
 /// A runner beside the tactile path, from the gates to the exits.
 pub fn rail_runner(b: &Batch, hall: &Hall, lane: f64, color: u32) {
