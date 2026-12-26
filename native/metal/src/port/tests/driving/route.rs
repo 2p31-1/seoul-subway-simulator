@@ -54,8 +54,13 @@ fn run(key: &str, dir: f64) {
     let mut s = board(key, origin, dir, None, Mode::Ride);
     let c = s.course.clone();
     let steepest = if key == "Kb" { 0.055 } else if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
+    // Between Wangsimni and Seoul Forest the Bundang line comes down from the crossovers and an
+    // underpass to a bore under Jungnangcheon. It has the steepest grade that a line for electric
+    // trains may have. The true one is not known, see docs/rail-map.md.
+    let brink = (key == "Kd").then(|| ["왕십리", "서울숲"].map(|name| c.stations.iter().find(|p| p.stop.name == name).unwrap().d));
     for d in upto(c.length, 2.) {
-        assert!(c.grade(d).abs() <= steepest, "{key} {dir} {d}");
+        let ramp = brink.is_some_and(|[a, z]| d > a.min(z) && d < a.max(z));
+        assert!(c.grade(d).abs() <= if ramp { 0.035 } else { steepest }, "{key} {dir} {d}");
     }
     for zones in c.track.zones.windows(2) {
         let ([a, inside, _], [b, next, _]) = (zones[0], zones[1]);
