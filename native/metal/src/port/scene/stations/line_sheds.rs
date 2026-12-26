@@ -10,7 +10,7 @@ use super::hall_stands::plain_halls;
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{ROOF_DECK, Wall as Finish};
@@ -106,6 +106,8 @@ pub struct Shed {
     /// Sill and head of a second row of windows above that band.
     pub upper: Option<[f64; 2]>,
     pub wall: Option<Wall>,
+    /// The wall above and between the windows is of folded sheet on rails.
+    pub folded: bool,
     /// Glass waiting room against the wall: frame and name panel.
     pub booth: Option<(u32, u32)>,
     /// End walls beside the track mouth.
@@ -135,6 +137,7 @@ const PLAIN: Shed = Shed {
     band: None,
     upper: None,
     wall: None,
+    folded: false,
     booth: None,
     end: None,
 };
@@ -593,6 +596,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         full: false,
                         marks: Marks::None,
                     }),
+                    folded: true,
                     ..PLAIN
                 }
             }
@@ -724,7 +728,14 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                 let lay = |from: f64, to: f64| {
                     let top = [P(x(u), y), P(x(v), h)];
                     b.sweep(open_concrete::sheet(b, &top), from, to, &top, shed.outside, 1., 3.2);
-                    b.sweep(Mat::BASE, from, to, &[P(x(u), y - COVER), P(x(v), h - COVER)], deck, 1., 3.2);
+                    // Folded sheet, its ribs running down the slope across the purlins (26236,
+                    // 24868, 3444, 20118). Buramsan alone has boards.
+                    let under = [P(x(u), y - COVER), P(x(v), h - COVER)];
+                    if WEB_LOOK || shed.boards.is_some() {
+                        b.sweep(Mat::BASE, from, to, &under, deck, 1., 3.2);
+                    } else {
+                        b.sweep(ROOF_DECK, from, to, &under, deck, 0.8, 3.2);
+                    }
                 };
                 if skin == Skin::Amber {
                     for i in js::range(0., n) {
@@ -903,7 +914,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             b.sweep(Mat::PAINT, a, z, &[P(x(r - 0.14), 3.93), P(x(r - 0.14), 4.22)], band, 1., 3.2);
         }
         if let Some(w) = &shed.wall {
-            wall(b, w, shed.upper, x, r, a, z, f, eave, n);
+            wall(b, w, shed.upper, shed.folded, x, r, a, z, f, eave, n);
         }
         if let Some(end) = shed.end {
             let inner = r - (aprons.first().map_or(5.3, |p| js::abs(p.right - p.left)));
@@ -991,7 +1002,7 @@ pub fn shed_under_deck(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
     let pitch = (z - a) / n;
     if let Some(w) = &shed.wall {
         for k in [-1., 1.] {
-            wall(b, w, None, |u| c + k * u, r, a, z, f, soffit, n);
+            wall(b, w, None, shed.folded, |u| c + k * u, r, a, z, f, soffit, n);
         }
     }
     for p in aprons {
@@ -1004,7 +1015,7 @@ pub fn shed_under_deck(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
     }
 }
 #[allow(clippy::too_many_arguments)]
-fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: f64, eave: f64, n: f64) {
+fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, folded: bool, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: f64, eave: f64, n: f64) {
     // The skin stands proud of the platform slab behind it.
     let face = x(r - 0.12);
     let out = x(r + 0.045);
@@ -1062,6 +1073,15 @@ fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r:
         }
     } else {
         panels(w.head, eave);
+        if folded && !WEB_LOOK {
+            let q = face + (face - out) * 0.05;
+            b.sweep(ROOF_DECK, a, z, &[P(q, eave), P(q, w.head)], w.panel, 0.8, 3.2);
+            // Rails about a metre apart (26236, 46503).
+            for t in [1. / 3., 2. / 3.] {
+                let (y, near) = (w.head + (eave - w.head) * t, face + (face - out) * 0.3);
+                b.sweep(Mat::PAINT, a, z, &[P(q, y - 0.04), P(near, y - 0.04), P(near, y + 0.04), P(q, y + 0.04)], w.frame, 1., 3.2);
+            }
+        }
     }
     b.sweep(Mat::GLASS, a, z, &[P(out, w.sill), P(out, w.head)], 0xb8d0dc, 1., 3.2);
     for y in [w.sill, w.head] {
@@ -1084,6 +1104,10 @@ fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r:
                 b.sweep(tiles.material(), d - pitch / 2., d + pitch / 2., &blank, w.panel, tiles.pitch(), 3.2);
             } else {
                 b.box_(Mat::BASE, d, (face + out) / 2., (w.sill + w.head) / 2., 0.14, w.head - w.sill - 0.09, pitch, w.panel);
+                if folded && !WEB_LOOK {
+                    let q = (face + out) / 2. + js::sign(face - out) * 0.075;
+                    b.sweep(ROOF_DECK, d - pitch / 2., d + pitch / 2., &[P(q, w.head - 0.045), P(q, w.sill + 0.045)], w.panel, 0.8, 3.2);
+                }
             }
             continue;
         }
@@ -1099,6 +1123,9 @@ fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r:
         }
     }
     // Panel joints above and below the windows.
+    if folded && !WEB_LOOK {
+        return;
+    }
     for y in [(w.head + upper.map_or(eave, |u| u[0])) / 2., (f + w.sill) / 2.] {
         b.sweep(Mat::STEEL, a, z, &[P(face + (face - out) * 0.03, y), P(face + (face - out) * 0.03, y + 0.018)], 0x9b9f9d, 1., 3.2);
     }
@@ -1120,7 +1147,7 @@ pub fn butterfly_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, ceiling
         let x = |u: f64| center + k * u;
         let y = |u: f64| VALLEY + RISE * u / half;
         b.sweep(open_concrete::roof(b), a, z, &[P(x(0.), y(0.) + 0.12), P(x(half), y(half) + 0.12)], 0x737c7a, 1., 3.2);
-        b.sweep(Mat::BASE, a, z, &[P(x(0.), y(0.) + 0.08), P(x(half), y(half) + 0.08)], paint(ceiling, UNDERSIDE), 1., 3.2);
+        b.sweep(ROOF_DECK, a, z, &[P(x(0.), y(0.) + 0.08), P(x(half), y(half) + 0.08)], paint(ceiling, UNDERSIDE), 0.8, 3.2);
         b.sweep(
             Mat::PAINT,
             a,
@@ -1298,7 +1325,7 @@ pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, c
     for k in [-1., 1.] {
         let x = |u: f64| center + k * u;
         b.sweep(open_concrete::roof(b), a, z, &[P(x(light), at(light) + 0.05), P(x(half), at(half) + 0.05)], 0x7b8280, 1., 3.2);
-        b.sweep(Mat::BASE, a, z, &[P(x(light), at(light)), P(x(half), at(half))], paint(ceiling, UNDERSIDE), 1., 3.2);
+        b.sweep(ROOF_DECK, a, z, &[P(x(light), at(light)), P(x(half), at(half))], paint(ceiling, UNDERSIDE), 0.8, 3.2);
         b.sweep(SKYLIGHT, a, z, &[P(x(0.), at(0.) + 0.12), P(x(light), at(light) + 0.06)], sheet(0xe9d38f), 1., 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(x(half), y + 0.12), P(x(half), y + 0.56), P(x(half - 0.09), y + 0.56)], fascia, 1., 3.2);
         for j in (1..=3).map(f64::from) {
