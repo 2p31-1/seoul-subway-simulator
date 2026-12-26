@@ -6758,6 +6758,11 @@
 {"id": "map-k1-dobongsan-382-l", "route": "K1", "dir": 1, "station": "도봉산", "offset": -440, "view": "front", "yaw": -35, "time": "12:00", "tags": ["map"], "note": "옆의 7호선 선로가 끊겨 보이는지"},
 {"id": "map-kfg-sangbong-1899-l", "route": "KfG", "dir": 1, "station": "상봉", "offset": -1960, "view": "front", "yaw": -35, "time": "12:00", "tags": ["map"], "note": "옆의 1호선 선로가 끊겨 보이는지"},
 {"id": "map-k1-dobongsan-382-r", "route": "K1", "dir": 1, "station": "도봉산", "offset": -440, "view": "front", "yaw": 35, "time": "12:00", "tags": ["map"], "note": "옆의 7호선 선로가 끊겨 보이는지"},
-{"id": "map-kfg-sangbong-1899-r", "route": "KfG", "dir": 1, "station": "상봉", "offset": -1960, "view": "front", "yaw": 35, "time": "12:00", "tags": ["map"], "note": "옆의 1호선 선로가 끊겨 보이는지"}
+{"id": "map-kfg-sangbong-1899-r", "route": "KfG", "dir": 1, "station": "상봉", "offset": -1960, "view": "front", "yaw": 35, "time": "12:00", "tags": ["map"], "note": "옆의 1호선 선로가 끊겨 보이는지"},
+{"route":"Kc","dir":1,"station":"K319","offset":100,"view":"front","yaw":0,"pitch":0,"time":"12:00","date":"2026-06-10","weather":"clear","speed":0,"notch":0,"doors":false,"headlight":true,"foglight":false,"elapsed":3,"id":"strip46-gangmae-bar","note":"강매 하행: 선로를 가로지르는 검은 막대가 없어야 함"},
+{"route":"Kc","dir":1,"station":"K319","offset":60,"view":"front","yaw":0,"pitch":0,"time":"12:00","date":"2026-06-10","weather":"clear","speed":0,"notch":0,"doors":false,"headlight":true,"foglight":false,"elapsed":3,"id":"strip46-gangmae-before","note":"같은 자리 40 m 앞"},
+{"route":"Kc","dir":1,"station":"K321","offset":300,"view":"front","yaw":0,"pitch":0,"time":"12:00","date":"2026-06-10","weather":"clear","speed":0,"notch":0,"doors":false,"headlight":true,"foglight":false,"elapsed":3,"id":"strip46-neunggok-hole","note":"능곡 하행: 선로 오른쪽 바닥이 막혀야 함"},
+{"route":"Kc","dir":1,"station":"K321","offset":290,"view":"front","yaw":0,"pitch":0,"time":"12:00","date":"2026-06-10","weather":"clear","speed":0,"notch":0,"doors":false,"headlight":true,"foglight":false,"elapsed":3,"id":"strip46-neunggok-near","note":"같은 자리 10 m 앞"},
+{"route":"Kc","dir":1,"station":"K321","offset":600,"view":"front","yaw":0,"pitch":0,"time":"12:00","date":"2026-06-10","weather":"clear","speed":0,"notch":0,"doors":false,"headlight":true,"foglight":false,"elapsed":3,"id":"strip46-neunggok-dive","note":"서해선이 내려가는 곳은 그대로 뚫려 있어야 함"}
 ]
 }
