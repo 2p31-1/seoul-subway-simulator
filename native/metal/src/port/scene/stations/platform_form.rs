@@ -403,6 +403,9 @@ pub struct Form {
     /// Smooth panels left beside the slats of a side platform, at the wall and at
     /// the doors.
     pub grille_rim: Option<[f64; 2]>,
+    /// Lamps that belong to the curve of a cove or vault: round ones along the cove
+    /// of Wangsimni, bows across the vault of Cheonggu.
+    pub curve_lamps: bool,
     /// Dark square around the head of each column.
     pub collar: Option<u32>,
     /// Dark course beside the columns, along each row of doors.
@@ -637,6 +640,7 @@ impl Default for Form {
             grille: None,
             grille_at: None,
             grille_rim: None,
+            curve_lamps: false,
             collar: None,
             edging: None,
             reach: None,
@@ -1066,6 +1070,10 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
         forms.entry(("K6", "628")).or_default().vents = Some(Vents::Holes);
         forms.entry(("K6", "636")).or_default().vents = Some(Vents::Square);
         forms.entry(("K5", "P555")).or_default().crossed = true;
+        // 915, 26406 and 28008, 41223 and 41226.
+        for id in ["537", "540"] {
+            forms.entry(("K5", id)).or_default().curve_lamps = true;
+        }
         forms.entry(("K5", "544")).or_default().duct = true;
         // Pale guiding slabs beside the columns of Sangil-dong (#28495).
         let sangil = forms.entry(("K5", "553")).or_default();
@@ -2988,6 +2996,13 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 plane(&points, panel);
                 seams(&points, form.rib.unwrap_or(1.4));
             }
+            if form.curve_lamps && !centre {
+                let at = arc(turn + (PI / 2. - turn) * 0.62, 1.);
+                lamps(2., &|d| {
+                    b.pole(Mat::STEEL, d, at[0], at[1], 0.1, 0.05, 0xd5d8cf);
+                    b.pole(Mat::LAMP, d, at[0], at[1] - 0.028, 0.08, 0.012, 0xfff6e2);
+                });
+            }
             // Joints along the curve where its panels are nearly square.
             if form.squares {
                 for i in [2, 5, 8] {
@@ -3163,6 +3178,18 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         let rise = h + 0.044 + top * js::sqrt(js::max(0., 1. - u * u));
                         along(x, &[P(x - 0.012, rise), P(x + 0.012, rise)]);
                     }
+                }
+                if form.curve_lamps && vault {
+                    // Bows of tubes across the vault with round lamps between them.
+                    let bow: Vec<_> = points[4..=12].iter().map(|p| P(p[0], p[1] - 0.02)).collect();
+                    lamps(5.6, &|d| {
+                        if !in_well(d, mid, 0.7) {
+                            b.sweep(Mat::LAMP, d - 0.07, d + 0.07, &bow, COOL, 1., 3.2);
+                        }
+                        for p in [points[5], points[8], points[11]] {
+                            b.pole(Mat::LAMP, d + 2.8, p[0], p[1] - 0.03, 0.09, 0.03, COOL);
+                        }
+                    });
                 }
                 if vault {
                     lamps(2.8, &|d| {

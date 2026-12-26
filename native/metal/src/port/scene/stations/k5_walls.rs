@@ -111,6 +111,30 @@ pub fn platform(b: &Batch, id: &str, side: &Side) {
         _ => {}
     }
 }
+/// Called at each pair of columns of an island, at its middle. `count` is the
+/// number of the pair at the middle of the platform.
+pub fn island(b: &Batch, id: &str, [i, count]: [f64; 2], at: [f64; 3]) {
+    if WEB_LOOK || !b.course.line.code.starts_with("K5") || id != "534" {
+        return;
+    }
+    // Machines, seats and maps stand after other columns than these.
+    let free = |i: &f64| i % 3. != 1. && i % 5. != 0. && i % 4. != 2.;
+    if js::range(5., 11.).map(|k| count + k).find(free) == Some(i) {
+        lit_tower(b, at);
+    }
+}
+/// Black case with a bright screen on both faces between the columns of Jongno
+/// 3-ga (29422, 41386, 47010). How many there are is not known. The screen shows
+/// plain fields of colour.
+fn lit_tower(b: &Batch, [d, x, f]: [f64; 3]) {
+    b.box_(Mat::PAINT, d, x, f + 1.17, 1., 2.26, 0.3, 0x15161a);
+    b.box_(Mat::RUBBER, d, x, f + 0.02, 1.04, 0.04, 0.34, 0x2a2b2e);
+    for s in [-1., 1.] {
+        for (h, tall, color) in [(1.72, 0.7, 0xc9dcea), (1.18, 0.38, 0x9cc3da), (0.79, 0.4, 0x4a7fa6)] {
+            b.box_(Mat::STRIP, d + s * 0.152, x, f + h, 0.84, tall, 0.006, color);
+        }
+    }
+}
 fn foot_stone(b: &Batch, side: &Side, color: u32) {
     let (p, q) = (side.x + side.sign * 0.02, side.x + side.sign * 0.32);
     let y = side.floor + 0.005;

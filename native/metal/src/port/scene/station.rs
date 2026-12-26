@@ -3456,7 +3456,12 @@ impl Core {
                             }
                         }
                         if finish.is_some_and(|p| p.capital) {
-                            column_head(b, d, x, y, radius, detail.post_color.or(self.survey.post_color).unwrap_or(paint));
+                            // Under the low ceiling beside the gable of Jongno 3-ga (28964, 41384, 47010).
+                            let (top, flare) = match self.form.as_ref().filter(|_| st.stop.code == "534") {
+                                Some(form) => (js::min(y, f + form.height), 0.32),
+                                None => (y, 0.24),
+                            };
+                            column_head(b, d, x, top, radius, flare, detail.post_color.or(self.survey.post_color).unwrap_or(paint));
                         // A low ceiling hides the collar.
                         } else if self.form.as_ref().is_none_or(|p| p.ceiling.is_none() || f + p.height > y - 0.2) {
                             pole(y - 0.05, 0.1, 0.02, Mat::STEEL, 0x9a9c9d);
@@ -3622,6 +3627,9 @@ impl Core {
                 super::stations::line1_jongno_sites::island(b, &st.stop.code, [i, count], [d, center, f]);
                 super::stations::line1_rest::island(b, &st.stop.code, [i, count], [d, center, f]);
                 super::stations::k7_survey::island(b, &st.stop.code, [d, center, f]);
+            }
+            if isle {
+                super::stations::k5_walls::island(b, &st.stop.code, [i, count], [d, center, f]);
             }
             // Nothing stands in the way to the foot of the stairs.
             let clear = |ahead: f64, half: f64, x: f64| {

@@ -234,5 +234,6 @@
  {"route":"K8","ids":["820"],"row":1},
 {"route":"K5","ids":["539","542","546","547","549","550","551"],"wall":"course"},
 {"route":"K5M","ids":["P549","P551","P553"],"wall":"upright"},
-{"route":"K5M","ids":["P551"],"floor":"square"}
+{"route":"K5M","ids":["P551"],"floor":"square"},
+{"route":"K5","ids":["534"],"capital":true}
 ]
