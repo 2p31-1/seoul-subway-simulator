@@ -18,6 +18,19 @@ fn the_gtx_runs_as_often_as_published() {
     }
 }
 
+#[test]
+fn the_light_railways_run_as_often_as_published() {
+    // 신림선은 이 밖에 보라매병원에서 관악산으로 나오는 열차가 평일 10편, 휴일 6편 있다.
+    for (key, trains) in [("Kn", [[182, 192], [150, 156]]), ("Kl", [[258, 258], [212, 212]])] {
+        let last = line(key).stops.len() - 1;
+        for day in 0..2 {
+            for (index, dir, n) in [(0, 1., trains[day][0]), (last, -1., trains[day][1])] {
+                assert_eq!(departures(&runs(key, day as f64), key, index, dir, day as f64).len(), n, "{key} {dir} {day}");
+            }
+        }
+    }
+}
+
 /// 수서와 동탄 사이를 한 번 가는 동안 만나는 열차. 시각표에서 센 것과 화면에 나온 것이 같아야 한다.
 #[test]
 fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {

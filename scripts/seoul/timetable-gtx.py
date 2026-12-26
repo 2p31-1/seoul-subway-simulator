@@ -12,14 +12,15 @@ agree but one, Guseong 06:07 for Suseo, which lies between 06:09 at Dongtan and 
 and is read as 06:16. The 60 and 141 trains a day each way are those of
 https://news.jkn.co.kr/post/1195965 (2026-12-25).
 
-The tables make no difference between weekdays and holidays, so both files are the same. GX numbers,
-seconds, standing times and the times at Unjeongjungang and at the last stations are estimates.
+Train numbers, seconds, standing times and the times at Unjeongjungang and at the last stations come
+from a timetable of 2025-04-13 with every train. It has the same trains on weekdays and holidays, and
+its other times agree with the tables above but for three trains: 63 leaves Suseo at 15:33 there, 65
+at 15:47 and 60 leaves Dongtan at 14:45.
 """
 import gzip
 import json
 from pathlib import Path
 
-DWELL = 30
 SUSEO = """
 05 45
 06 04 13 21 44
@@ -109,13 +110,13 @@ KINTEX = """
 23 04 19 34 49
 00 04 22 42
 """
-# Table, minutes before it at which the train leaves its first station, route, direction, stations in
-# order and minutes from one to the next. The last station is reached half a minute before the minute.
+# Table, minutes before it at which the train leaves its first station, route, direction, number of the
+# first train, stations in order, and arrival and departure at each after the first in seconds.
 ROUTES = [
-    (SUSEO, 0, 'KoS', 1, [0, 1, 2, 3], [7, 7, 7]),
-    (DONGTAN, 0, 'KoS', -1, [3, 2, 1, 0], [7, 7, 7]),
-    (KINTEX, 5, 'Ko', 1, [0, 1, 2, 3, 4], [5, 5, 7, 6]),
-    (SEOUL, 0, 'Ko', -1, [4, 3, 2, 1, 0], [6, 6, 5, 5]),
+    (SUSEO, 0, 'KoS', 1, 1, [0, 1, 2, 3], [(375, 420), (840, 870), (1260, 0)]),
+    (DONGTAN, 0, 'KoS', -1, 2, [3, 2, 1, 0], [(390, 420), (840, 885), (1260, 0)]),
+    (KINTEX, 4, 'Ko', 1, 1001, [0, 1, 2, 3, 4], [(240, 270), (540, 570), (930, 960), (1290, 0)]),
+    (SEOUL, 0, 'Ko', -1, 1002, [4, 3, 2, 1, 0], [(330, 360), (720, 750), (1020, 1050), (1290, 0)]),
 ]
 
 
@@ -128,18 +129,15 @@ def departures(table):
 
 
 runs = []
-for table, before, key, direction, stations, minutes in ROUTES:
+for table, before, key, direction, number, stations, times_at in ROUTES:
     times = list(departures(table))
     assert times == sorted(set(times)) and len(times) == (60 if key == 'KoS' else 141)
     for n, first in enumerate(times):
         at = first - before * 60
         calls = [[stations[0], 0, at]]
-        for station, run in zip(stations[1:], minutes, strict=True):
-            at += run * 60
-            calls.append([station, at - DWELL, at])
-        calls[-1][2] = 0
-        number = 2 * n + (1 if direction > 0 else 2) + (500 if key == 'KoS' else 0)
-        runs.append([f'GX{number:03}', '일반·추정', key, direction, calls])
+        for station, (arrive, leave) in zip(stations[1:], times_at, strict=True):
+            calls.append([station, at + arrive, leave and at + leave])
+        runs.append([f'X{number + 2 * n}', '일반', key, direction, calls])
 runs.sort(key=lambda run: (run[4][0][2], run[0]))
 data = json.dumps(runs, ensure_ascii=False, separators=(',', ':')).encode()
 for day in (0, 1):

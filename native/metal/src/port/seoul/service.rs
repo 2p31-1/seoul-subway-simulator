@@ -99,7 +99,7 @@ pub fn corridor(key: &str) -> &str {
 pub fn available(key: &str) -> bool {
     key.strip_prefix('K')
         .and_then(|k| k.bytes().next())
-        .is_some_and(|b| matches!(b, b'1'..=b'9' | b'a'..=b'i' | b'o'))
+        .is_some_and(|b| matches!(b, b'1'..=b'9' | b'a'..=b'i' | b'l' | b'n' | b'o'))
         && key != "KcD"
 }
 
