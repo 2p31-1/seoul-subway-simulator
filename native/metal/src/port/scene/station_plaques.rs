@@ -589,9 +589,47 @@ fn wing(route: &str, st: &Platform) -> Panel {
         };
         (tone, strip, None)
     });
-    // Beotigogae to Bomun print the far arrow and no numbers beside the
-    // neighbours (2600, 2777, 3627, 3812, 3828, 25008, 41214).
-    let early = !WEB_LOOK && matches!(&*stop.code, "632" | "633" | "634" | "635" | "636" | "637" | "638");
+    // Line 6 prints the far arrow and no numbers beside the neighbours. Listed
+    // here are the stops where a photograph of the wall shows it (319, 320,
+    // 551, 886, 887, 2599, 2600, 2628, 2777, 3627, 3812, 3828, 3832, 3857,
+    // 3869, 3870, 3872, 3900, 3901, 3903, 3991, 4011, 4021, 4032, 4042, 5858,
+    // 23576, 24663, 25008, 25398, 26494, 41214). Hapjeong and the newer print
+    // of Taereung keep the numbers (4116, 2872).
+    let early = !WEB_LOOK
+        && matches!(
+            &*stop.code,
+            "610"
+                | "611"
+                | "612"
+                | "613"
+                | "615"
+                | "616"
+                | "617"
+                | "619"
+                | "620"
+                | "621"
+                | "623"
+                | "624"
+                | "626"
+                | "629"
+                | "630"
+                | "631"
+                | "632"
+                | "633"
+                | "634"
+                | "635"
+                | "636"
+                | "637"
+                | "638"
+                | "639"
+                | "640"
+                | "641"
+                | "642"
+                | "643"
+                | "644"
+                | "646"
+                | "647"
+        );
     let old = wall.as_ref().map_or(early || stop.code == "614" || stop.code == "618", |w| w.old);
     let swept = if let Some(wall) = &wall {
         wall.swept
