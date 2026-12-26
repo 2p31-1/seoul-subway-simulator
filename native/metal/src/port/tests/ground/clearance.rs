@@ -527,37 +527,39 @@ impl<'a> Ride<'a> {
         let built = self.built(a, z);
         [d - 3., d + 3.].iter().all(|d| self.roads(&built, *d).iter().any(|r| (r[0] - x).abs() < 0.8))
     }
-    /// 제 선로만 `a`에서 `z`까지 본다. 두 레일 가운데 하나가 없는 가장 긴 길이와 그 끝을 돌려준다. 들어온 깊이는
-    /// `own_hit`에 남는다. `track`이 건너뛰는 구내에서도 레일을 센다.
-    fn own_road(&mut self, a: f64, z: f64) -> [f64; 2] {
+    /// 제 선로만 `wanted`인 토막에서 본다. 두 레일 가운데 하나가 1 m 넘게 없는 자리마다 그 길이와 끝을 돌려준다. 들어온
+    /// 깊이는 `own_hit`에 남는다. `track`이 건너뛰는 구내에서도 레일을 센다.
+    fn own_road(&mut self, wanted: &[bool], [from, to]: [f64; 2]) -> Vec<[f64; 2]> {
         let (c, kit) = (self.c, self.kit.clone());
-        let last = (c.length / SECTION).ceil() as usize - 1;
-        let model = |i: usize| track_section(c, &kit, i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION)).model;
-        let (first, end) = ((a / SECTION) as usize, ((z / SECTION) as usize).min(last));
-        let (mut before, mut now) = (first.checked_sub(1).map(model), model(first));
-        let (mut missing, mut longest) = ([0f64; 2], [0f64; 2]);
-        for i in first..=end {
-            let next = (i < last).then(|| model(i + 1));
+        let mut built: HashMap<usize, Model> = HashMap::new();
+        let (mut missing, mut found) = ([0f64; 2], vec![]);
+        for i in (0..wanted.len()).filter(|i| wanted[*i]) {
+            let (first, last) = (i.saturating_sub(1), (i + 1).min(wanted.len() - 1));
+            built.retain(|k, _| (first..=last).contains(k));
+            for k in first..=last {
+                let end = c.length.min((k + 1) as f64 * SECTION);
+                built.entry(k).or_insert_with(|| track_section(c, &kit, k as f64 * SECTION, end).model);
+            }
             let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
-            let around: Vec<&Model> = before.iter().chain(&next).collect();
-            let built = Stretch::beside(&now, &around, c, a, z);
-            self.hits(&built, &built, a, z);
+            let around: Vec<&Model> = (first..=last).filter(|k| *k != i).map(|k| &built[&k]).collect();
+            let here = Stretch::beside(&built[&i], &around, c, a, z);
+            self.hits(&here, &here, a, z);
+            let ends = i == last || !wanted[i + 1];
             for d in (0..).map(|j| a + 0.25 + f64::from(j) * 0.5).take_while(|d| *d < z) {
-                let heads = built.across(d, |m| m == Mat::CHROME);
+                let heads = here.across(d, |m| m == Mat::CHROME);
                 for (side, missing) in [-1., 1.].iter().zip(&mut missing) {
                     let x = side * self.gauge / 2.;
                     let there = heads.iter().any(|[l, r]| l[0] - 0.05 < x && r[0] + 0.05 > x && l[1].max(r[1]).abs() < CANT);
-                    *missing = if there { 0. } else { *missing + 0.5 };
-                    if *missing > longest[0] {
-                        longest = [*missing, d];
+                    let absent = !there && d >= from && d <= to;
+                    *missing += if absent { 0.5 } else { 0. };
+                    if *missing > 0. && (!absent || ends && d + 0.5 >= z) {
+                        found.extend((*missing > 1.).then_some([*missing, d]));
+                        *missing = 0.;
                     }
                 }
             }
-            before = Some(now);
-            let Some(next) = next else { break };
-            now = next;
         }
-        longest
+        found
     }
     fn track(&mut self) {
         let c = self.c;
@@ -983,6 +985,14 @@ macro_rules! each_line {
                 super::measure(stringify!($key));
             })*
         }
+        /// 기본 열차가 아닌 열차들의 제 선로.
+        #[allow(non_snake_case)]
+        mod kinds {
+            $(#[test]
+            fn $key() {
+                super::measure_kinds(stringify!($key));
+            })*
+        }
         const MEASURED: &[&str] = &[$(stringify!($key)),*];
     };
 }
@@ -1001,51 +1011,108 @@ fn every_line_is_measured() {
     assert!(HELD.iter().all(|key| MEASURED.contains(key)));
 }
 
-/// `measure`는 계통마다 기본 열차 하나만 잰다. 1호선에서는 종별과 서는 역에 따라 다른 선로를 달리므로, 노량진 남쪽의
-/// 배치가 갈리는 영등포부터 구로 남쪽까지를 종별마다 한 열차씩 잰다.
-#[test]
-fn every_kind_of_train_of_line_one_has_a_road() {
-    use seoul_port::seoul::map::l1::{road_kind, south_turn};
+/// 이미 잰 열차의 길. 같은 쪽으로 같은 자리를 달리면 다시 재지 않는다.
+#[derive(Default)]
+struct Ways(HashMap<(i64, i64), Vec<[f64; 5]>>);
+impl Ways {
+    fn cell(x: f64, z: f64) -> (i64, i64) {
+        ((x / 2.).floor() as i64, (z / 2.).floor() as i64)
+    }
+    fn add(&mut self, c: &Course, a: f64, z: f64) {
+        for d in (0..).map(|i| a + f64::from(i)).take_while(|d| *d <= z) {
+            let p = c.frame(d);
+            self.0.entry(Self::cell(p.x, p.z)).or_default().push([p.x, p.y, p.z, p.dx, p.dz]);
+        }
+    }
+    fn holds(&self, c: &Course, d: f64) -> bool {
+        let p = c.frame(d);
+        let (i, j) = Self::cell(p.x, p.z);
+        let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|k| self.0.get(&k)).flatten();
+        near.into_iter().any(|[x, y, z, dx, dz]| {
+            let (u, v) = (p.x - x, p.z - z);
+            (u * dx + v * dz).abs() < 0.6 && (v * dx - u * dz).abs() < 0.03 && (p.y - y).abs() < 0.05 && p.dx * dx + p.dz * dz > 0.
+        })
+    }
+}
+/// `measure`는 계통마다 기본 열차 하나만 재고, 구내에서는 끊긴 레일을 세지 않는다. 종별, 떠나고 끝나는 역, 지나는 역과
+/// 기다리는 역에 따라 다른 선로를 달리는 열차가 있으므로, 시각표에서 그런 열차를 하나씩 골라 아직 재지 않은 자리마다
+/// 밑에 레일이 있고 지나는 자리가 비었는지 본다.
+fn measure_kinds(key: &str) {
     use seoul_port::seoul::network::departure;
-    use seoul_port::seoul::service::{Booking, read_runs, runs_file};
+    use seoul_port::seoul::service::{Booking, corridor, local, read_runs, runs_file};
     // 분기기의 결선부에서 레일 한쪽이 비는 길이보다 길면 끊긴 것이다. 추정.
     const FROG: f64 = 4.;
-    let mut seen = HashSet::new();
+    let mut ways = Ways::default();
     let mut bad = vec![];
-    for (key, day) in ["K1", "K1S", "K1D"].into_iter().flat_map(|key| [(key, 0.), (key, 1.)]) {
-        let runs = read_runs(&seoul_port::seoul::city::read(&format!("data/{}", runs_file(key, day))).unwrap(), key).unwrap();
-        let stops = &FILES.db.route(key).stops;
-        let names: Vec<&str> = stops.iter().map(|s| s.name.as_str()).collect();
-        for run in runs.iter().filter(|r| r.key == key) {
-            let kind = south_turn(key, &names, run).or(road_kind(key, &names, run));
-            let through = ["영등포", "구로"].iter().any(|name| run.calls.iter().any(|c| names.get(c.station as usize) == Some(name)));
-            if !through || !seen.insert((key, run.dir > 0., run.type_.to_string(), kind)) {
-                continue;
-            }
-            let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
-            let (plan, tracks) = departure(&FILES.db, key, run.calls[0].station as usize, run.dir, Some(&booking), None);
-            let c = Arc::new(Course::new(&plan.line, run.dir, &tracks));
-            if !c.line.shared {
-                continue;
-            }
-            let near: Vec<f64> = c.stations.iter().filter(|s| matches!(&*s.stop.name, "영등포" | "구로")).map(|s| s.d).collect();
-            let _land = land_of(&c);
-            let mut ride = Ride::new(&c);
-            let [a, z] = ride.reach;
-            let a = a.max(near.iter().copied().fold(f64::INFINITY, f64::min) - 1500.);
-            let z = z.min(near.iter().copied().fold(f64::NEG_INFINITY, f64::max) + 1500.);
-            let [missing, at] = ride.own_road(a, z);
+    let mut look = |name: &str, c: Course, by_measure: bool, called: Option<[f64; 2]>| {
+        let c = Arc::new(c);
+        let mut ride = Ride::new(&c);
+        if ride.special {
+            return;
+        }
+        let [a, z] = called.map_or(ride.reach, |[a, z]| [ride.reach[0].max(a - c.half_train), ride.reach[1].min(z + c.half_train)]);
+        let fresh = |i: usize| {
+            let from = i as f64 * SECTION;
+            let mut at = (0..12).map(|j| from + f64::from(j) * 5. + 2.5).filter(|d| *d > a && *d < z);
+            at.any(|d| !(by_measure && !ride.junction(d)) && !ways.holds(&c, d))
+        };
+        let wanted: Vec<bool> = (0..(c.length / SECTION).ceil() as usize).map(fresh).collect();
+        ways.add(&c, a, z);
+        let count = wanted.iter().filter(|w| **w).count();
+        if count == 0 {
+            return;
+        }
+        let _land = land_of(&c);
+        let missing = ride.own_road(&wanted, [a, z]);
+        let _ = writeln!(std::io::stderr(), "{key} {name}: {count}토막, 들어온 깊이 {:.2} m, 레일 없는 자리 {}곳", ride.own_hit, missing.len());
+        if ride.own_hit > OWN {
+            ride.runs.list(name, &c, SLAB);
+            bad.push(format!("{key} {name}: 제 선로에 {:.2} m 들어옴", ride.own_hit));
+        }
+        for [long, at] in missing {
             let s = c.nearest(at);
-            let name = format!("{key} {} {} {:?} {}", run.dir, run.type_, kind, run.number);
-            let row = format!("{name}: 들어온 깊이 {:.2} m, 레일 없는 길이 {missing:.1} m ({} {:+.0} m까지)", ride.own_hit, s.stop.name, at - s.d);
-            let _ = writeln!(std::io::stderr(), "{row}");
-            ride.runs.list(&name, &c, SLAB);
-            if ride.own_hit > OWN || missing > FROG {
+            let row = format!("{key} {name}: {} {:+.0} m까지 {long:.1} m에 레일이 없음", s.stop.name, at - s.d);
+            let _ = writeln!(std::io::stderr(), "  {row}");
+            if long > FROG {
                 bad.push(row);
             }
         }
+    };
+    let last = FILES.net.iter().find(|l| l.code == key).unwrap().stops.len() - 1;
+    for dir in [1., -1.] {
+        let start = if dir > 0. || key == "K2" { 0 } else { last };
+        let (plan, tracks) = departure(&FILES.db, key, start, dir, None, None);
+        look(&format!("{dir} 기본"), Course::new(&plan.line, dir, &tracks), true, None);
     }
-    assert!(bad.is_empty(), "{bad:#?}");
+    let mut seen = HashSet::new();
+    for day in [0., 1.] {
+        let Ok(file) = seoul_port::seoul::city::read(&format!("data/{}", runs_file(key, day))) else {
+            println!("{key}: 시각표 없음");
+            continue;
+        };
+        let runs = read_runs(&file, key).unwrap();
+        for run in runs.iter().filter(|r| r.key == corridor(key) && !(key == "K9X" && local(r)) && r.calls.len() > 1) {
+            let ends = [&run.calls[0], &run.calls[run.calls.len() - 1]].map(|c| c.station as i64);
+            let inner = &run.calls[1..run.calls.len() - 1];
+            let passed: Vec<i64> = inner.iter().filter(|c| c.arr == 0.).map(|c| c.station as i64).collect();
+            let waits = |c: &&seoul_port::seoul::service::Call| c.pass_at.is_some_and(|t| t != 0.) || c.arr > 0. && c.dep - c.arr >= 120.;
+            let waits: Vec<i64> = inner.iter().filter(waits).map(|c| c.station as i64).collect();
+            if !seen.insert((run.dir > 0., run.type_.clone(), ends, passed, waits)) {
+                continue;
+            }
+            let shift = i64::from(key == "K9X");
+            let Ok(index) = usize::try_from(ends[0] - shift) else { continue };
+            let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
+            let (plan, tracks) = departure(&FILES.db, key, index, run.dir, Some(&booking), None);
+            let c = Course::new(&plan.line, run.dir, &tracks);
+            // 순환선은 어디서나 돈다. 그 밖에서는 첫 역과 끝 역 사이만 달린다.
+            let at = |i: i64| c.stations.iter().find(|s| s.track.i as i64 == i - shift).map(|s| s.d);
+            let called = if key == "K2" { None } else { at(ends[0]).zip(at(ends[1])).map(|(p, q)| [p.min(q), p.max(q)]) };
+            look(&format!("{} {} {}", run.dir, run.type_, run.number), c, false, called);
+        }
+    }
+    println!("{key}: 다른 운행 {}가지", seen.len());
+    assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
 }
 
 // 일부러 넣은 상자를 직선과 가장 굽은 자리에서 잡는지 본다. 한 뼘 밖의 상자는 놓아둔다.
