@@ -4921,6 +4921,10 @@
 {"id": "l78-bridge-side", "route": "K7", "dir": 1, "station": "728", "offset": 300, "view": "free", "world": [7560, 17, 4190, 7702, 20, 4224], "fov": 60, "time": "12:00", "note": "강에서 본 교각", "tags": ["l78", "l78t"]},
 {"id": "l78-bridge-side-night", "route": "K7", "dir": 1, "station": "728", "offset": 300, "view": "free", "world": [7560, 17, 4190, 7702, 20, 4224], "fov": 60, "time": "21:00", "note": "강에서 본 교각의 밤 조명", "tags": ["l78", "l78t"]},
 {"id": "l78-bridge-air", "route": "K7", "dir": 1, "station": "728", "offset": 300, "view": "free", "world": [7440, 75, 4080, 7690, 15, 4270], "fov": 55, "time": "12:00", "note": "하늘에서 본 다리 전체", "tags": ["l78", "l78t"]},
-{"id": "l78-bridge-bank", "route": "K7", "dir": 1, "station": "728", "offset": 300, "view": "free", "world": [7718, 9, 4042, 7756, 14, 4072], "fov": 65, "time": "12:00", "note": "강변 산책로의 이음 기둥", "tags": ["l78", "l78t"]}
+{"id": "l78-bridge-bank", "route": "K7", "dir": 1, "station": "728", "offset": 300, "view": "free", "world": [7718, 9, 4042, 7756, 14, 4072], "fov": 65, "time": "12:00", "note": "강변 산책로의 이음 기둥", "tags": ["l78", "l78t"]},
+{"id": "l78-crag-garden", "route": "K7", "dir": 1, "station": "도봉산", "offset": 0, "view": "free", "world": [6300, 42, -13650, 3500, 400, -14480], "fov": 50, "time": "10:00", "note": "창포원에서 본 선인봉, 사진 21055와 21689", "tags": ["l78", "l78u"]},
+{"id": "l78-crag-near", "route": "K7", "dir": 1, "station": "도봉산", "offset": 0, "view": "free", "world": [6300, 60, -13650, 3500, 470, -14480], "fov": 18, "time": "10:00", "note": "선인봉을 당겨 본 것", "tags": ["l78", "l78u"]},
+{"id": "l78-crag-north", "route": "K7", "dir": 1, "station": "도봉산", "offset": 0, "view": "free", "world": [6350, 95, -13350, 4200, 260, -15400], "fov": 60, "time": "10:00", "note": "높은 데서 본 도봉산역과 능선, 사진 21728", "tags": ["l78", "l78u"]},
+{"id": "l78-crag-insu", "route": "K7", "dir": 1, "station": "도봉산", "offset": 0, "view": "free", "world": [4200, 70, -9000, 200, 560, -10400], "fov": 28, "time": "10:00", "note": "인수봉과 백운대", "tags": ["l78", "l78u"]}
 ]
 }

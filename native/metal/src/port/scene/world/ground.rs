@@ -18,6 +18,7 @@ use crate::scene::land::{Cell, Land};
 use crate::scene::materials::LightMode;
 use crate::scene::dumugae::dumugae;
 use crate::scene::cheonggye::cheonggye_banks;
+use crate::scene::crags;
 use crate::scene::oksu_park::oksu_park;
 use crate::scene::stations::iris_garden::iris_garden;
 use crate::scene::powerlines;
@@ -58,6 +59,8 @@ pub enum Plot {
     Spans,
     /// 4 km of the hills beyond the terrain.
     Far(Cell),
+    /// The bare rock of one mountain.
+    Crags(u8),
     /// Distant roads, yards or track, as `LAYERS`.
     Layer(u8),
     /// The poles or, if true, towers of 250 m.
@@ -202,6 +205,7 @@ impl Grounds {
             (Plot::Layer(i), Order::Layer(strips)) => BuiltPlot::Model(self.layer(i, &strips)),
             (Plot::Terrain(cell), _) => BuiltPlot::Model(self.terrain(cell)),
             (Plot::Far(cell), _) => BuiltPlot::Model(self.far(cell)),
+            (Plot::Crags(i), _) => BuiltPlot::Model(self.crags(i)),
             (Plot::Power(k, high), _) => {
                 let land = &*self.land;
                 let site = powerlines::Site { course: &land.course, kit: &self.kit, land, clearance: &land.envelope };
@@ -301,6 +305,13 @@ impl Grounds {
         out.push(Draw { node, ..Draw::new(self.far_land().tile((i, j)).bound(), FAR) });
         out
     }
+    fn crags(&self, i: u8) -> Model {
+        let mut out = Model::default();
+        let [x, z] = crags::origin(i);
+        let node = out.node(0, *Matrix4::new().make_translation(x, 0., z));
+        out.push(Draw { node, ..Draw::new(crags::build(i, &*self.land), FAR) });
+        out
+    }
     fn far_land(&self) -> FarLand<'_, SeoulLand> {
         let land = &*self.land;
         FarLand {
@@ -398,6 +409,7 @@ pub struct GroundStream {
     terrain: HashMap<Cell, Shown>,
     streets: HashMap<Cell, Street>,
     far: HashMap<Cell, Shown>,
+    crags: HashMap<u8, Shown>,
     layers: [Option<Shown>; LAYERS as usize],
     power: HashMap<(i64, bool), Shown>,
     spans: Option<Shown>,
@@ -425,6 +437,7 @@ impl GroundStream {
             terrain: HashMap::new(),
             streets: HashMap::new(),
             far: HashMap::new(),
+            crags: HashMap::new(),
             layers: Default::default(),
             power: HashMap::new(),
             spans: None,
@@ -470,6 +483,7 @@ impl GroundStream {
         let gone = match plot {
             Plot::Terrain(cell) => self.terrain.remove(&cell),
             Plot::Far(cell) => self.far.remove(&cell),
+            Plot::Crags(i) => self.crags.remove(&i),
             Plot::Power(k, high) => self.power.remove(&(k, high)),
             Plot::Spans => self.spans.take(),
             Plot::Layer(i) => self.layers[i as usize].take(),
@@ -555,12 +569,12 @@ impl GroundStream {
             if visible {
                 // A hill stays until the detailed tile in its place has arrived.
                 let near = |k: Cell| self.terrain.contains_key(&k) || self.wanted.contains(&Plot::Terrain(k)) && !self.far.contains_key(&k);
-                let keep: Vec<Plot> = grounds.far_land().wanted(x, z, near).into_iter().map(Plot::Far).collect();
-                self.retain(&keep, |p| matches!(p, Plot::Far(_)), Rank::Distant, work, sink);
+                let keep: Vec<Plot> = grounds.far_land().wanted(x, z, near).into_iter().map(Plot::Far).chain(crags::near(x, z).map(Plot::Crags)).collect();
+                self.retain(&keep, |p| matches!(p, Plot::Far(_) | Plot::Crags(_)), Rank::Distant, work, sink);
             }
             if self.far_shown != visible {
                 self.far_shown = visible;
-                self.far.values().for_each(|m| sink.set_node_visible(m.id, 0, visible));
+                self.far.values().chain(self.crags.values()).for_each(|m| sink.set_node_visible(m.id, 0, visible));
             }
         }
 
@@ -712,6 +726,10 @@ impl GroundStream {
                 sink.set_node_visible(id, 0, self.far_shown && !self.terrain.contains_key(&cell));
                 self.far.insert(cell, shown)
             }
+            Plot::Crags(i) => {
+                sink.set_node_visible(id, 0, self.far_shown);
+                self.crags.insert(i, shown)
+            }
             Plot::Power(k, high) => {
                 sink.set_node_visible(id, 0, self.power_last.is_some_and(|l| l.1));
                 self.power.insert((k, high), shown)
@@ -737,7 +755,7 @@ impl GroundStream {
             [s.street, s.fields, s.pavement, s.fixtures].into_iter().for_each(|m| m.remove(&kit, sink));
         }
         let single = self.layers.iter_mut().filter_map(Option::take).chain(self.spans.take());
-        let tiles = self.terrain.drain().map(|t| t.1).chain(self.far.drain().map(|t| t.1));
+        let tiles = self.terrain.drain().map(|t| t.1).chain(self.far.drain().map(|t| t.1)).chain(self.crags.drain().map(|t| t.1));
         for m in single.chain(tiles).chain(self.power.drain().map(|t| t.1)) {
             m.remove(&kit, sink);
         }

@@ -28,6 +28,7 @@ pub mod cityscape;
 pub mod clearance;
 pub mod concourse;
 pub mod concrete_weathering;
+pub mod crags;
 pub mod cut_roads;
 pub mod dangsan;
 pub mod dangsan_concourse;
