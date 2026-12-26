@@ -9,7 +9,7 @@ use crate::scene::geometry::{Batch, Sweep, HALF, P, PI, WHITE as NO_TINT};
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::ballast::ballast;
 use crate::scene::gwangmyeong_shell as shell;
-use crate::scene::gwangmyeong_yard::{CENTRE, MOUTHS, PLACES, WIDTH, WIRE, axis, headwall, sides, terminal};
+use crate::scene::gwangmyeong_yard::{CENTRE, MESSENGER, MOUTHS, PLACES, WIDTH, WIRE, axis, headwall, sides, terminal, zigzag};
 use crate::scene::signs::Signs;
 use crate::scene::turnout::rail_centre;
 use std::sync::Arc;
@@ -123,32 +123,48 @@ pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
     // Twin cantilevers spring from the island edges and the centre barriers.
     let shuttle = |x: f64| x == tracks[0] || x == tracks[7];
     let height = |x: f64| if shuttle(x) { b.course.line.train.wire } else { WIRE };
+    // 고속선의 전선은 기둥마다 좌우로 비켜 걸리고 그 사이를 곧게 지난다. 홀의 두 끝에서는 터널의
+    // 전선과 가운데에서 만난다. 셔틀의 전선은 본선의 것을 그대로 잇는다.
+    let west = if tracks[0] < tracks[7] { 1. } else { -1. };
+    let held = |x: f64, j: f64| if shuttle(x) { x } else { x + west * zigzag(j) };
     for x in tracks {
         let h = height(x);
         // The outer commuter roads meet the banked approach wire at both
         // ends. The six intercity roads retain their higher contact line.
-        b.sweep_with(
-            Mat::STEEL,
-            start,
-            end,
-            &[P(-0.013, h + 0.021), P(0., h), P(0.013, h + 0.021)],
-            0x564c45,
-            1.,
-            2.,
-            Sweep { shift: Some(&|_| x), banked: shuttle(x), ..Default::default() },
-        );
-        b.sweep(Mat::STEEL, start, end, &[P(x - 0.013, 6.18), P(x, 6.201), P(x + 0.013, 6.18)], 0x564c45, 1., 3.2);
-        for j in (-37..=37).map(f64::from) {
-            let d = center + j * 6.;
-            let roll = if shuttle(x) { b.frame(d).roll * b.course.layout_sign(d) } else { 0. };
-            b.rod(
+        let mut nodes: Vec<[f64; 2]> = (-7..=7).map(|j| [center + j as f64 * 30., held(x, j as f64)]).collect();
+        nodes.insert(0, [start, x]);
+        nodes.push([end, x]);
+        for w in nodes.windows(2) {
+            let [[p, u], [q, v]] = [w[0], w[1]];
+            let off = |d: f64| mix(u, v, (d - p) / (q - p));
+            // 조가선은 기둥에서 가장 높고, 고속선에서는 어귀를 지나며 터널의 높이로 내려간다.
+            let low = if shuttle(x) { 0. } else { 6.19 - h - MESSENGER };
+            let ends = [p, q].map(|d| if d == start || d == end { low } else { 0. });
+            let sag = |d: f64| 4. * (d - p) * (q - d) / (30. * 30.) * 0.32 + mix(ends[0], ends[1], (d - p) / (q - p));
+            b.sweep_with(
                 Mat::STEEL,
-                b.coord(d, x - h * js::sin(roll), h * js::cos(roll) + 0.011),
-                b.coord(d, x, 6.19),
-                0.007,
-                0x575854,
-                0.,
+                p,
+                q,
+                &[P(-0.013, h + 0.021), P(0., h), P(0.013, h + 0.021)],
+                0x564c45,
+                1.,
+                2.,
+                Sweep { shift: Some(&off), banked: shuttle(x), ..Default::default() },
             );
+            let high = |d: f64, _: f64, y: f64| y - sag(d);
+            let upper = Sweep { shift: Some(&off), height: Some(&high), ..Default::default() };
+            b.sweep_with(Mat::STEEL, p, q, &[P(-0.013, 6.18), P(0., 6.201), P(0.013, 6.18)], 0x564c45, 1., 3.2, upper);
+            for d in js::upto(p + if p == start { 6.5 } else { 0. }, q, 6.) {
+                let (x, roll) = (off(d), if shuttle(x) { b.frame(d).roll * b.course.layout_sign(d) } else { 0. });
+                b.rod(
+                    Mat::STEEL,
+                    b.coord(d, x - h * js::sin(roll), h * js::cos(roll) + 0.011),
+                    b.coord(d, x, 6.19 - sag(d)),
+                    0.007,
+                    0x575854,
+                    0.,
+                );
+            }
         }
     }
     for i in js::upto(0., 8., 2.) {
@@ -168,9 +184,9 @@ pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
             let d = center + j * 30.;
             b.pole(Mat::BASE, d, q, 3.25, 0.105, 6.94, 0x919495);
             for a in [x, y] {
+                let (h, a) = (height(a), held(a, j));
                 b.rod(Mat::STEEL, b.coord(d, q, 6.48), b.coord(d, a, 6.48), 0.054, 0x858483, 0.095);
-                let h = height(a);
-                let roll = if shuttle(a) { b.frame(d).roll * b.course.layout_sign(d) } else { 0. };
+                let roll = if a == tracks[0] || a == tracks[7] { b.frame(d).roll * b.course.layout_sign(d) } else { 0. };
                 b.rod(
                     Mat::STEEL,
                     b.coord(d, q, 5.9),

@@ -68,6 +68,7 @@ pub mod farmland;
 pub mod fields;
 pub mod flight;
 pub mod gaehwa;
+pub mod gaehwa_wires;
 pub mod gates;
 pub mod gayang;
 pub mod geometry;

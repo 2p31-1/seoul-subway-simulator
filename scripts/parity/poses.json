@@ -8285,6 +8285,11 @@
 {"id":"way56-647-hall","route":"K6","station":"봉화산","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"봉화산 대합실의 벽. 한강진 자세를 옮긴 값, 그려 보지 않음"},
 {"id":"deep-618-wall-r","route":"K6","station":"디지털미디어시티","dir":-1,"view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"디지털미디어시티 승강장, 반대 방향의 벽 띠. 다른 자세의 값, 그려 보지 않음"},
 {"id":"deep-617-wall","route":"K6","station":"증산","view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"증산 승강장 벽의 역명판. 다른 자세의 값, 그려 보지 않음"},
-{"id":"deep-636-hall","route":"K6","station":"동묘앞","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"동묘앞 대합실의 액자 벽. 화랑대 자세의 값, 그려 보지 않음"}
+{"id":"deep-636-hall","route":"K6","station":"동묘앞","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"동묘앞 대합실의 액자 벽. 화랑대 자세의 값, 그려 보지 않음"},
+{"id": "wire-yard-gaehwa-over", "route": "K9", "dir": 1, "station": "개화", "offset": 180, "view": "free", "world": [-16409.5, 22, -1232.9, -16544, 17, -1253], "fov": 60, "time": "11:00", "tags": ["rails"], "note": "개화 기지의 갈라지는 곳, 전차선이 받침 사이에 곧은지"},
+{"id": "wire-yard-gaehwa-under", "route": "K9", "dir": 1, "station": "개화", "offset": 60, "view": "free", "world": [-16332, 15.5, -1284, -16434, 18, -1271.8], "fov": 60, "time": "11:00", "tags": ["rails"], "note": "개화 유치선 사이에서 올려다본 전차선과 문형 전주"},
+{"id": "wire-yard-gaehwa-loop", "route": "K9", "dir": 1, "station": "개화", "offset": 0, "view": "free", "world": [-15960, 24, -1410, -15925, 17, -1470], "fov": 65, "time": "11:00", "tags": ["rails"], "note": "검수고를 도는 고리의 급한 곡선"},
+{"id": "wire-gm-hall", "route": "K1G", "dir": 1, "station": "광명", "offset": 0, "view": "free", "world": [-8233.1, 10.4, 16583.7, -8300.8, 12, 16739.6], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "광명역 가운데 두 선로 사이에서 본 전차선과 남쪽 어귀"},
+{"id": "wire-gm-tunnel", "route": "K1G", "dir": 1, "station": "광명", "offset": -330, "view": "cab", "time": "12:00", "tags": ["rails"], "note": "광명 북쪽 터널의 전차선 받침"}
 ]
 }

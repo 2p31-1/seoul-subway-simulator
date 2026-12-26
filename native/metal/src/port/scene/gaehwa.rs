@@ -2,9 +2,10 @@
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
-use crate::lines::smoothstep;
+use crate::lines::{mix, smoothstep};
 use crate::material::{mat, Mat, Material, Program, WEB_LOOK};
 use crate::scene::ballast::ballast;
+use crate::scene::gaehwa_wires::{Point, Yard};
 use crate::scene::geometry::{random, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Bench;
 use crate::scene::pine::pine;
@@ -47,7 +48,6 @@ pub fn gaehwa_yard(x: f64, z: f64) -> Option<f64> {
     ((-156. ..65.).contains(&t) && (-72. ..-19.).contains(&q)).then(|| level(t) - 0.664)
 }
 
-type Point = [f64; 2];
 const UP: Vector3 = v3(0., 1., 0.);
 // The same box geometry carries 3 m and 300 m slabs. Use world metres
 // for the surface grain and normal rather than one UV repeat per box.
@@ -449,7 +449,7 @@ fn block(b: &Batch, material: Mat, t: f64, q: f64, h: f64, w: f64, y: f64, l: f6
 // the storage ladder as a headshunt. The first 41 m follow the running
 // road in way.ts. The far side of the depot remains simplified.
 const SHED_TRACKS: [f64; 11] = [62., 70.7, 76.7, 82.7, 90.5, 96.9, 102.8, 112., 116.1, 121., 126.4];
-const HEADSHUNT: [[f64; 2]; 20] = [
+pub const HEADSHUNT: [[f64; 2]; 20] = [
     [374.1, 3.1],
     [399.2, 8.6],
     [416.5, 15.2],
@@ -484,7 +484,7 @@ const SIDINGS: [&[[f64; 2]]; 8] = [
     &[[334., 37.9], [395., 47.2], [419., 52.9], [529., 79.7]],
 ];
 /// The order of the web: the loop, headshunt, joint and sidings, then the rest.
-fn fan() -> Vec<&'static [Point]> {
+pub fn fan() -> Vec<&'static [Point]> {
     const FIRST: [&[Point]; 3] = [
         &[
             [-120., 116.],
@@ -549,14 +549,20 @@ fn fan() -> Vec<&'static [Point]> {
     ];
     FIRST.into_iter().chain(SIDINGS).chain(REST.iter().copied()).collect()
 }
+/// 전선이 지나는 자리. 선로는 바뀌지 않으므로 한 번만 정한다.
+static YARD: LazyLock<Yard> = LazyLock::new(|| {
+    let rows = fan();
+    let lead = rows.iter().position(|r| *r == &HEADSHUNT[..]).expect("the headshunt");
+    Yard::new(rows, lead)
+});
 fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
     let grey = 0x888e8b;
     // Offset and lift of the roads at each mast.
-    let mut anchors: Vec<(f64, Vec<(f64, f64)>)> = vec![];
+    let mut anchors: Vec<(f64, Vec<(f64, f64)>)> = YARD.supports.iter().map(|&t| (t, vec![])).collect();
     // The two game directions have different grades. The lead meets the
     // yard at 374.1 and regains the yard grade before OSM 420058747 joins it.
     let dip = |t: f64| entry * (1. - smoothstep(HEADSHUNT[0][0], HEADSHUNT[5][0], t));
-    for &row in rows {
+    for (n, &row) in rows.iter().enumerate() {
         let main = row == &HEADSHUNT[..];
         let near = row[0][1] < 50. || row[0][0] < 0.;
         for i in js::range(1., row.len() as f64) {
@@ -583,25 +589,33 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
                 let p = (j + 0.5) / count;
                 strip(b, Mat::SLEEPER, side(p, -1.15, -0.222), side(p, 1.15, -0.222), 0.23, 0.137, 0x928d83, 0.);
             }
-            // Messenger and contact wire with suspension droppers.
-            for h in [4.6, 5.58] {
-                slab(Mat::STEEL, 0., h, 0.032, 0.034, 0x4e4a45);
-            }
-            let drops = js::ceil(d / 6.);
+        }
+        // Messenger and contact wire with suspension droppers, straight from support to support.
+        let nodes = YARD.nodes(n, 0);
+        for w in nodes.windows(2) {
+            let [[t, x], [u, z]] = [w[0], w[1]];
+            let long = js::hypot(&[u - t, z - x]);
+            let (lift, drop) = (|a: f64| if main { mix(dip(t), dip(u), a) } else { 0. }, 0.42 * js::pow(long / 35., 2.));
+            let wire = |a: f64, y: f64| point(mix(t, u, a), mix(x, z, a), y + lift(a));
+            // The messenger alone sags. The contact wire hangs level from the droppers.
+            let messenger = |a: f64| wire(a, 5.58 - 4. * a * (1. - a) * drop);
+            let drops = js::ceil(long / 6.);
+            strip(b, Mat::STEEL, wire(0., 4.6), wire(1., 4.6), 0.032, 0.034, 0x4e4a45, 0.);
             for j in js::range(0., drops) {
-                let p = (j + 0.5) / drops;
-                b.rod(Mat::BASE, side(p, 0., 4.6), side(p, 0., 5.58), 0.015, grey, 0.);
-            }
-            for t0 in js::upto(js::ceil((t - 14.) / 35.) * 35. + 14., u, 35.) {
-                let q = x + (z - x) * (t0 - t) / (u - t);
-                let at = anchors.iter().position(|a| a.0 == t0).unwrap_or_else(|| {
-                    anchors.push((t0, vec![]));
-                    anchors.len() - 1
-                });
-                let axes = &mut anchors[at].1;
-                if !axes.iter().any(|a| js::abs(a.0 - q) < 1.3) {
-                    axes.push((q, rise((t0 - t) / (u - t))));
+                let [a, z] = [j / drops, (j + 1.) / drops];
+                strip(b, Mat::STEEL, messenger(a), messenger(z), 0.032, 0.034, 0x4e4a45, 0.);
+                if j > 0. {
+                    b.rod(Mat::BASE, wire(a, 4.6), messenger(a), 0.015, grey, 0.);
                 }
+            }
+        }
+        for (t, axes) in &mut anchors {
+            if !YARD.holds(n, *t) {
+                continue;
+            }
+            let Some(q) = YARD.wire(n, *t, 0) else { continue };
+            if !axes.iter().any(|a| js::abs(a.0 - q) < 1.3) {
+                axes.push((q, if main { dip(*t) } else { 0. }));
             }
         }
         if SIDINGS.contains(&row) || main {
@@ -629,7 +643,7 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
             }
         }
     }
-    for (t, mut list) in anchors {
+    for (t, mut list) in anchors.into_iter().filter(|a| !a.1.is_empty()) {
         js::sort_by(&mut list, |a, b| a.0 - b.0);
         let mut left = 0.;
         for i in js::range(0., list.len() as f64) {
