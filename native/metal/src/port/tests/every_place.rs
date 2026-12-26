@@ -606,7 +606,9 @@ fn walk_halls(db: &Arc<Database>, net: &Arc<Network>, key: &str, dir: f64, wante
             let p = spot(&hall, c, stand.at);
             let person = &world.view.flight.person;
             let off = (person.eye.x - p.x).hypot(person.eye.z - p.z).max((person.feet - p.y).abs());
-            let near = around(&world, &stage, (p.x, p.z), 0.25);
+            // 그 자리에 선 승객 자신은 막는 것이 아니다.
+            let mut near = around(&world, &stage, (p.x, p.z), 0.25);
+            near.retain(|name| !name.starts_with("riders"));
             println!("{name} 자리 {i} {:?}: {} → {}, 밀림 {off:.2} m{}", stand.deed, local(stand.at), local(stand.to), if near.is_empty() { String::new() } else { format!(", 닿음 {}", near.join(", ")) });
             if off > 0.2 || !near.is_empty() {
                 failed.push(format!("{name} 자리 {i} {:?} {}", stand.deed, local(stand.at)));
