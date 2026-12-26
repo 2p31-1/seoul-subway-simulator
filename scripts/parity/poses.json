@@ -4955,6 +4955,15 @@
 {"id": "fire-gyodae", "route": "K2", "dir": 1, "station": "교대", "view": "free", "spot": [-14, 2.6, 2.75], "yaw": 42, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "강철 소화전함: 사진 26249, 33621"},
 {"id": "fire-hwagye", "route": "Kl", "dir": 1, "station": "화계", "view": "free", "spot": [-2, 2.4, 2.75], "yaw": 40, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "흰 소화전함: 사진 965"},
 {"id": "tower-gwacheon", "route": "K4", "dir": 1, "station": "과천", "view": "free", "world": [1733.85, 50.77, 14715.78, 1742.35, 51.07, 14716.00], "fov": 62, "tags": ["street", "lift"], "note": "초록 유리 승강기 탑: 사진 23517"},
-{"id": "band-sapyeong", "route": "K9", "dir": 1, "station": "사평", "view": "free", "spot": [22, 1, 8.25], "yaw": 0, "pitch": 0, "fov": 66, "tags": ["station"], "note": "기둥의 출구 띠: 사진 23477, 32342"}
+{"id": "band-sapyeong", "route": "K9", "dir": 1, "station": "사평", "view": "free", "spot": [22, 1, 8.25], "yaw": 0, "pitch": 0, "fov": 66, "tags": ["station"], "note": "기둥의 출구 띠: 사진 23477, 32342"},
+{"id": "hallwall-samseong", "route": "K2", "dir": 1, "station": "삼성", "view": "free", "spot": [23, 0, 7.9], "yaw": 318, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "대합실 벽의 철문과 점검함: 사진 39371, 39372, 36335"},
+{"id": "hallwall-yaksu", "route": "K6", "dir": 1, "station": "약수", "view": "free", "spot": [23, 0, 7.9], "yaw": 318, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "대합실 벽의 철문과 점검함: 사진 39371, 39372, 36335"},
+{"id": "hallwall-banghwa", "route": "K5", "dir": 1, "station": "방화", "view": "free", "spot": [23, 0, 7.9], "yaw": 318, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "대합실 벽의 철문과 점검함: 사진 39371, 39372, 36335"},
+{"id": "hallwall-ilsan", "route": "K3", "dir": 1, "station": "주엽", "view": "free", "spot": [23, 0, 7.9], "yaw": 318, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "대합실 벽의 철문과 점검함: 사진 39371, 39372, 36335"},
+{"id": "hallwall-byeollae", "route": "K4", "dir": 1, "station": "408", "view": "free", "spot": [23, 0, 7.9], "yaw": 318, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "대합실 벽의 철문과 점검함: 사진 39371, 39372, 36335"},
+{"id": "hallwall-sapyeong", "route": "K9", "dir": 1, "station": "사평", "view": "free", "spot": [23, 0, 7.9], "yaw": 318, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "대합실 벽의 철문과 점검함: 사진 39371, 39372, 36335"},
+{"id": "hallstand-samseong", "route": "K2", "dir": 1, "station": "삼성", "view": "free", "spot": [22, 0, 7.9], "yaw": 190, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "개찰구 옆 세움 간판: 사진 32326, 23435"},
+{"id": "hallstand-banghwa", "route": "K5", "dir": 1, "station": "방화", "view": "free", "spot": [22, 0, 7.9], "yaw": 190, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "개찰구 옆 세움 간판: 사진 32326, 23435"},
+{"id": "hallstand-yaksu", "route": "K6", "dir": 1, "station": "약수", "view": "free", "spot": [22, 0, 7.9], "yaw": 190, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "개찰구 옆 세움 간판: 사진 32326, 23435"}
 ]
 }

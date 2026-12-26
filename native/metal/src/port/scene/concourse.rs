@@ -27,6 +27,7 @@ use super::stations::floor_hue;
 use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::fare_machines;
 use super::stations::fire_case::{Coat, fire_case};
+use super::stations::hall_walls::hall_walls;
 use super::stations::metro_kit::extinguisher;
 use super::stations::nine_late;
 use super::stations::nine_sheet;
@@ -186,7 +187,7 @@ impl Hall {
         holes
     }
     /// The openings in the floor along the hall.
-    fn wells(&self) -> impl Iterator<Item = [f64; 2]> {
+    pub(super) fn wells(&self) -> impl Iterator<Item = [f64; 2]> {
         [self.well].into_iter().chain(self.moving).chain(self.rear)
     }
     /// Where the flights that lead up into it start.
@@ -2807,6 +2808,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for d in [if paint.garden.is_some() { gate + 15.2 } else { gate + 7.6 }, gate - 6.6].into_iter().filter(|&d| fits(d, 0.1) && bare(d, 0.1, 0)) {
         extinguisher(b, d, left + 0.2, y);
     }
+    if paint.garden.is_none() && !paint.open {
+        hall_walls(b, id, hall, &bare, rail.is_none().then_some(x0), shades.door.unwrap_or(0x6d777c));
+    }
     // Bright steel lines the stairs of Dongdaemun (32807).
     let lining = (digit == b'4' && id == "421").then_some(Mat::STEEL);
     exits(b, hall, wall, facing, lining, matches!(digit, b'3' | b'4'));
@@ -3597,6 +3601,28 @@ mod tests {
             assert_eq!(around(d + 60., 1., -4.4), 0., "beyond its end");
             let exit = around(d + 48.5, 1., -4.4);
             assert!(exit > 0. && exit < 1., "{exit}");
+        }
+    }
+    #[test]
+    fn a_wall_is_clear_where_nothing_was_drawn() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+        let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K3", 5, 1., None, None);
+        let c = Course::new(&plan.line, plan.dir, &tracks);
+        let d = c.stations[3].d;
+        let kit = Arc::new(Surfaces::default());
+        let b = Batch::new(&c, &kit, "test");
+        let clear = |at: f64, s: f64| b.clear(at, 5. * -s, s, 0.6, [0.012, 0.8], [0.2, 2.3]);
+        for s in [-1., 1.] {
+            // The wall itself and a line painted on it leave it free.
+            b.sweep(Mat::BASE, d - 20., d + 20., &[P(5. * -s, 0.), P(5. * -s, 3.)], 0xffffff, 1., 3.2);
+            b.sweep(Mat::BASE, d - 20., d + 20., &[P(-5. * s + s * 0.007, 1.), P(-5. * s + s * 0.007, 1.2)], 0xffffff, 1., 3.2);
+            assert!(clear(d, s));
+            b.face(Mat::BASE, d + 1., -5. * s + s * 0.02, 1.5, 1., 1., s * HALF, WHITE, 0.);
+            b.sweep(Mat::BASE, d - 9., d - 3., &[P(-5. * s + s * 0.03, 1.), P(-5. * s + s * 0.03, 2.)], 0xffffff, 1., 3.2);
+            assert!(!clear(d, s), "a poster");
+            assert!(!clear(d - 5., s), "a panel longer than the space");
+            assert!(clear(d - 1.5, s) && clear(d + 3., s));
         }
     }
 

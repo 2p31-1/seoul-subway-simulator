@@ -130,6 +130,7 @@ pub mod hall_garden;
 pub mod hall_fittings;
 pub mod drinks_case;
 pub mod hall_stands;
+pub mod hall_walls;
 pub mod incheon1_guide;
 pub mod incheon2_guide;
 pub mod incheon_screens;
