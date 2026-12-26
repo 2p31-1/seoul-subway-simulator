@@ -250,14 +250,14 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
             Sweep { shift: Some(axis), lum: Some(&|d, _, _| shade(d)), ..Default::default() },
         );
         for d in js::upto(js::ceil(u / 0.65) * 0.65, v, 0.65) {
-            let color = if shade(d) < 0.7 { 0x69655f } else { 0x958e85 };
+            let color = if shade(d) < 0.7 { 0x69655f } else { 0x8c857a };
             for [p, q] in exposed([-1.235, 1.235], &beside(d)) {
-                b.box_(Mat::SLEEPER, d, axis(d) + (p + q) / 2., -0.212, q - p, 0.124, 0.248, color);
+                b.box_(Mat::SLEEPER, d, axis(d) + (p + q) / 2., -0.24, q - p, 0.18, 0.26, color);
             }
         }
         for q in [-g, g] {
             b.sweep_with(
-                Mat::GRIME,
+                Mat::RAIL_WEB,
                 u,
                 v,
                 &[
@@ -268,7 +268,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
                     P(q + 0.013, -0.112),
                     P(q + 0.065, -0.15),
                 ],
-                0x734d39,
+                0x724c36,
                 1.,
                 2.,
                 Sweep { shift: Some(axis), ..Default::default() },
@@ -278,7 +278,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
                 u,
                 v,
                 &[P(q - 0.0335, -0.028), P(q - 0.032, 0.), P(q + 0.032, 0.), P(q + 0.0335, -0.028)],
-                0xc9c9bd,
+                0xd7c9b5,
                 1.,
                 2.,
                 Sweep { shift: Some(axis), lum: Some(&|d, _, _| shade(d)), ..Default::default() },

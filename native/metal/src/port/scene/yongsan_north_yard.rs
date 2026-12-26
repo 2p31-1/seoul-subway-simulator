@@ -434,22 +434,22 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
             continue;
         }
         b.sweep_with(
-            Mat::STONE,
+            ballast(&b.kit),
             left,
             right,
             &[P(-2.1, -1.98), P(-1.99, -0.53), P(-1.36, -0.274), P(1.36, -0.274), P(1.99, -0.53), P(2.1, -1.98)],
-            0x988f83,
+            0xb6ada1,
             1.7,
-            3.,
+            2.,
             Sweep { shift: Some(&axis), ..Default::default() },
         );
         for q in [-0.751, 0.751] {
             b.sweep_with(
-                Mat::STEEL,
+                Mat::RAIL_WEB,
                 left,
                 right,
                 &[P(q - 0.07, -0.15), P(q - 0.035, -0.03), P(q + 0.035, -0.03), P(q + 0.07, -0.15)],
-                0x855239,
+                0x724c36,
                 1.,
                 2.5,
                 Sweep { shift: Some(&axis), ..Default::default() },
@@ -459,7 +459,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
                 left,
                 right,
                 &[P(q - 0.034, -0.03), P(q - 0.034, 0.), P(q + 0.034, 0.), P(q + 0.034, -0.03)],
-                0xb7b2a4,
+                0xd7c9b5,
                 1.,
                 2.5,
                 Sweep { shift: Some(&axis), ..Default::default() },
@@ -487,7 +487,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
             if joins(s) {
                 continue;
             }
-            b.box_(Mat::BASE, d, x, -0.212, 2.4, 0.124, 0.243, 0x968b79);
+            b.box_(Mat::SLEEPER, d, x, -0.24, 2.47, 0.18, 0.26, 0x8c857a);
         }
     }
 }

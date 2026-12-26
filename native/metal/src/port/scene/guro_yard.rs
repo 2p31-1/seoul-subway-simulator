@@ -437,7 +437,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
                     P(x + 0.015, -0.108),
                     P(x + 0.069, -0.152),
                 ],
-                0x724e3d,
+                0x724c36,
                 0.91,
                 2.,
                 Sweep { shift: Some(&axis), ..Default::default() },
@@ -447,7 +447,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
                 a,
                 z,
                 &[P(x - 0.0335, -0.023), P(x - 0.031, 0.), P(x + 0.031, 0.), P(x + 0.0335, -0.023)],
-                0xd2c8bb,
+                0xd7c9b5,
                 1.,
                 2.,
                 Sweep { shift: Some(&axis), ..Default::default() },
@@ -468,7 +468,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
             if overlap > 2.41 {
                 continue;
             }
-            b.box_(Mat::SLEEPER, d, x - js::sign(nearest) * overlap * 0.5, -0.213, 2.45 - overlap, 0.122, 0.238, 0x93887c);
+            b.box_(Mat::SLEEPER, d, x - js::sign(nearest) * overlap * 0.5, -0.242, 2.45 - overlap, 0.18, 0.26, 0x8c857a);
         }
         aerial(b, a, z, &axis);
         drawn.push(i);

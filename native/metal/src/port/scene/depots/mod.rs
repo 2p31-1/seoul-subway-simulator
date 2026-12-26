@@ -1,14 +1,18 @@
-//! The sheds of the depots beside the lines and the trains at rest there.
+//! The sheds and fences of the depots beside the lines and the trains at rest
+//! there.
 pub mod car;
+pub mod fence;
 pub mod hall;
 
+use super::derailment::Embankment;
 use super::geometry::Batch;
 use super::land::{Cell, Surface};
 use super::seoul_land::SeoulLand;
+use super::wayside::cross_section;
 use crate::geom::{Geometry, Matrix4, Vector3, v3};
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::model::{Draw, Instance, Range};
-use car::{DETAILS, Detail, Kind, Livery, car};
+use car::{DETAILS, Detail, Kind, Livery, car, glow};
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -63,6 +67,11 @@ pub fn share(minute: f64) -> f64 {
     u + (v - u) * (minute - a) / (b - a)
 }
 
+/// The next sets to leave in the early morning have their lamps on.
+fn lit(rank: f64, minute: f64) -> bool {
+    (265. ..400.).contains(&minute) && rank > share(minute) - 0.15
+}
+
 /// Shared by every depot for as long as the program runs.
 fn shape(code: &'static str, kind: Kind, detail: Detail) -> Arc<Geometry> {
     type Shapes = HashMap<(&'static str, Kind, Detail), Arc<Geometry>>;
@@ -72,20 +81,48 @@ fn shape(code: &'static str, kind: Kind, detail: Detail) -> Arc<Geometry> {
     SHAPES.lock().unwrap().entry((code, kind, detail)).or_insert_with(|| Arc::new(car(&Livery::of(code), kind, detail))).clone()
 }
 
+/// Of the lamps behind the windows.
+const LIGHT: [f32; 3] = [0.86, 0.84, 0.74];
 const SIZE: f64 = 250.;
 /// Cars this close to each other change their detail together.
 const GROUP: f64 = 125.;
 /// Metres from the middle of a group to the next detail.
 const REACH: [f64; 2] = [170., 480.];
 
+/// Where the line passes a point: metres along it, if it is close enough for
+/// the slope of its embankment to reach there.
+fn beside(land: &SeoulLand, p: Vector3) -> Option<f64> {
+    if land.envelope.adjacent(p.x, p.z).distance > 33. {
+        return None;
+    }
+    let c = &land.course;
+    let away = |d: &f64| {
+        let q = c.frame(*d);
+        (q.x - p.x).hypot(q.z - p.z)
+    };
+    let near = (-9..=(c.length / 20.) as i32 + 9).map(|i| f64::from(i) * 20.).min_by(|a, b| away(a).total_cmp(&away(b)))?;
+    Some(cross_section(c, p.x, p.z, near).0)
+}
+
 /// The rails under the ends of every car. None where the track is not drawn,
-/// or where the land rises over it, as at the foot of an embankment.
+/// or where the land or the embankment of the line rises over it.
 fn standing(land: &SeoulLand, set: &Set) -> Option<Vec<Vector3>> {
     let rails: Vec<_> = set.ends.iter().map(|&[x, z]| land.siding_level(x, z).map(|y| v3(x, y, z))).collect::<Option<_>>()?;
+    let line = rails.iter().find_map(|p| beside(land, *p));
+    let c = &land.course;
     let clear = rails.windows(2).all(|p| {
         (0..=4).all(|k| {
             let at = *p[0].clone().lerp(p[1], k as f64 / 4.);
-            land.surface.ground(at.x, at.z) <= at.y - 0.05
+            // Over the whole width, down to the sleepers: a slope may bury
+            // one rail and leave the other.
+            let [dx, dz] = [p[1].x - p[0].x, p[1].z - p[0].z];
+            let [dx, dz] = [dx / dx.hypot(dz), dz / dx.hypot(dz)];
+            let bank = line.map(|d| cross_section(c, at.x, at.z, d).0).filter(|d| !c.tunnel(*d)).map(|d| Embankment::new(c, d));
+            [-1.3, 0., 1.3].iter().all(|q| {
+                let (x, z) = (at.x - dz * q, at.z + dx * q);
+                let slope = bank.as_ref().map_or(f64::NEG_INFINITY, |b| b.top(x, at.y, z));
+                land.surface.ground(x, z).max(slope) <= at.y - 0.2
+            })
         })
     });
     clear.then_some(rails)
@@ -96,6 +133,7 @@ pub fn stabled(b: &Batch, land: &SeoulLand, (i, j): Cell, minute: f64) {
     let cell = |[x, z]: [f64; 2]| ((x / SIZE).floor() as i32, (z / SIZE).floor() as i32);
     let share = share(minute);
     let mut groups: BTreeMap<((i32, i32), &'static str, u8), Vec<Instance>> = BTreeMap::new();
+    let mut lamps: BTreeMap<((i32, i32), &'static str, u8, bool), Vec<Instance>> = BTreeMap::new();
     for set in SETS.iter().filter(|s| s.rank < share) {
         let middles = set.ends.windows(2).map(|p| [(p[0][0] + p[1][0]) / 2., (p[0][1] + p[1][1]) / 2.]);
         if !middles.clone().any(|p| cell(p) == (i, j)) {
@@ -114,13 +152,24 @@ pub fn stabled(b: &Batch, land: &SeoulLand, (i, j): Cell, minute: f64) {
             // The first car leads backwards along the list.
             let (tail, head) = if n == 0 { (rails[1], rails[0]) } else { (rails[n], rails[n + 1]) };
             let part = ((at[0] / GROUP).floor() as i32, (at[1] / GROUP).floor() as i32);
-            groups.entry((part, set.code, kind as u8)).or_default().push(placed(tail, head));
+            let place = placed(tail, head);
+            if lit(set.rank, minute) {
+                let lamp = Instance { color: LIGHT, ..place.clone() };
+                lamps.entry((part, set.code, kind as u8, n == 0)).or_default().push(lamp);
+            }
+            groups.entry((part, set.code, kind as u8)).or_default().push(place);
         }
     }
-    for (((u, v), code, kind), instances) in groups {
-        let kind = [Kind::Cab, Kind::Single, Kind::Coach, Kind::Motor][kind as usize];
-        let height = instances[0].columns[3][1] as f64;
-        let center = v3((u as f64 + 0.5) * GROUP, height, (v as f64 + 0.5) * GROUP);
+    const KINDS: [Kind; 4] = [Kind::Cab, Kind::Single, Kind::Coach, Kind::Motor];
+    let middle = |(u, v): (i32, i32), i: &Instance| v3((u as f64 + 0.5) * GROUP, i.columns[3][1] as f64, (v as f64 + 0.5) * GROUP);
+    for ((part, code, kind, lead), instances) in lamps {
+        let center = middle(part, &instances[0]);
+        let windows = glow(&Livery::of(code), KINDS[kind as usize], lead);
+        b.push_within(Draw::instanced(&windows.into(), Mat::LAMP, instances), Range { center, near: 0., far: 900., hysteresis: 0. });
+    }
+    for ((part, code, kind), instances) in groups {
+        let kind = KINDS[kind as usize];
+        let center = middle(part, &instances[0]);
         for (n, detail) in DETAILS.into_iter().enumerate() {
             let mut draw = Draw::instanced(&shape(code, kind, detail), STABLED, instances.clone());
             draw.receive_shadow = true;
@@ -200,6 +249,45 @@ mod tests {
             }
         }
     }
+    /// Sets of every depot that stay away on the real ground of its line:
+    /// where the track is not drawn, and where the land lies over the rails.
+    const AWAY: [[usize; 2]; DEPOTS.len()] = [[0; 2]; DEPOTS.len()];
+    #[test]
+    fn few_sets_stay_away_from_the_real_ground() {
+        use crate::scene::clearance::Clearance;
+        use crate::scene::seoul_land::LandData;
+        use crate::seoul::network::{Database, departure};
+        let data = LandData::load().unwrap();
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut away = [[0; 2]; DEPOTS.len()];
+        let mut notes = String::new();
+        for (n, (.., fleets)) in DEPOTS.iter().enumerate() {
+            let (plan, tracks) = departure(&db, &fleets[0].0[..2], 0, 1., None, None);
+            let c = Arc::new(crate::course::Course::new(&plan.line, plan.dir, &tracks));
+            let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+            for set in SETS.iter().filter(|s| home(s) == n) {
+                if set.code == "Km" {
+                    let p = set.ends.iter().map(|&[x, z]| v3(x, land.siding_level(x, z).unwrap_or(f64::NAN), z));
+                    for p in p {
+                        let near = land.envelope.adjacent(p.x, p.z);
+                        notes += &format!("{:.0} {:.0} rail {:.2} land {:.2} line {:.1} m at {:.2}", p.x, p.z, p.y, land.surface.ground(p.x, p.z), near.distance, near.height);
+                        if let Some(d) = beside(&land, p) {
+                            let (d, q) = cross_section(&c, p.x, p.z, d);
+                            let b = Embankment::new(&c, d);
+                            notes += &format!(" d {d:.0} of {:.0} q {q:.1} tunnel {} deck {} bank {:.2}", c.length, c.tunnel(d), crate::scene::derailment::elevated(&c, d), b.top(p.x, p.y, p.z));
+                        }
+                        notes += &format!(" stands {}\n", standing(&land, set).is_some());
+                    }
+                }
+                if set.ends.iter().any(|&[x, z]| land.siding_level(x, z).is_none()) {
+                    away[n][0] += 1;
+                } else if standing(&land, set).is_none() {
+                    away[n][1] += 1;
+                }
+            }
+        }
+        assert_eq!(away, AWAY, "\n{notes}");
+    }
     #[test]
     fn cars_keep_their_pitch_and_stay_clear_of_each_other() {
         let cars: Vec<_> = SETS
@@ -236,6 +324,8 @@ mod tests {
     fn more_trains_rest_at_night() {
         assert_eq!(share(120.), 1.);
         assert!(share(480.) < share(780.) && share(780.) < share(1439.));
+        let out = |m: f64| SETS.iter().filter(|s| s.rank < share(m) && lit(s.rank, m)).count();
+        assert!(out(120.) == 0 && out(720.) == 0 && out(310.) > 20 && out(310.) < SETS.len() / 4);
         assert!((share(1439.99) - share(0.)).abs() < 1e-3);
         for m in 0..1440 {
             assert!((0. ..=1.).contains(&share(m as f64)));
