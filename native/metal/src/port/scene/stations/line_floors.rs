@@ -37,7 +37,26 @@ pub struct Pattern {
     joint: Option<[f64; 2]>,
     /// Rings of paler stone, one beside the other along the platform.
     rings: Option<Rings>,
+    /// Single stones laid corner on.
+    diamonds: Option<Diamonds>,
 }
+/// Lanes are counted from the one nearest the edge and rows along the track,
+/// both in diagonals of one stone.
+struct Diamonds {
+    /// Distance of the first lane from the edge.
+    u: f64,
+    diagonal: f64,
+    color: u32,
+    cells: &'static [(u8, u8)],
+}
+/// Express Bus Terminal: one line of dark stones that steps to and fro across
+/// the walkway, turning twice each way in eight rows.
+const MEANDER: [(u8, u8); 22] = [
+    (0, 7), (0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5),
+    (1, 5), (2, 5), (2, 4), (2, 3), (3, 3), (4, 3),
+    (4, 4), (4, 5), (4, 6), (4, 7), (4, 0),
+    (3, 0), (2, 0), (2, 7), (1, 7),
+];
 /// Distance of the middle from the edge, outer radius, width and colour.
 struct Rings {
     u: f64,
@@ -158,8 +177,13 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ]),
         // Bulgwang: bars of darker stone in two staggered rows.
         ("K3", "322") => (2.4, vec![strip(1.2, 3., 0., 1.2, 0x767470),strip(3., 5.7, 1.2, 2.4, 0x767470)]),
-        // Express Bus Terminal: loose dark stones along the walkway.
-        ("K3", "339") => (3.2, vec![strip(1.6, 2., 0., 0.4, 0x5d5d61),strip(2.4, 2.8, 0.8, 1.2, 0x5d5d61),strip(2., 2.4, 1.6, 2., 0x5d5d61),strip(3.2, 3.6, 2.4, 2.8, 0x5d5d61)]),
+        // Express Bus Terminal: dark stones laid corner on, in a stepped line
+        // (26368, 26380, 27579). Read from 27579, the stone is about 0.42 m
+        // across. That size and the distance from the edge are estimates.
+        ("K3", "339") => {
+            let diamonds = Diamonds { u: 1.5, diagonal: 0.6, color: 0x4a4b4f, cells: &MEANDER };
+            return Some(Pattern { period: 4.8, diamonds: Some(diamonds), ..Pattern::default() });
+        }
         ("K3", "335") => (4.8, chequer(0x86857f)),
         // Yangjae: stepped patches between the edge and the walkway.
         ("K3", "342") => (4.8, vec![strip(1.2, 1.8, 0., 1.6, 0x8f867b),strip(1.8, 2.4, 0.8, 2.4, 0x8f867b),strip(2.4, 3., 1.6, 3.2, 0x8f867b)]),
@@ -346,6 +370,21 @@ pub fn lay_floor(
                     }
                     let at = |t: f64, q: f64| b.coord(base + r + js::cos(t) * q, x + js::sin(t) * q, h);
                     b.quad(PAVING, at(s, r), at(e, r), at(e, r - w), at(s, r - w), color, 1.6);
+                }
+            }
+        }
+        if let Some(Diamonds { u, diagonal, color, cells }) = pattern.diamonds {
+            let half = diagonal / 2.;
+            for &(lane, row) in cells {
+                let d = base + half + f64::from(row) * diagonal;
+                let q = u + f64::from(lane) * diagonal;
+                // A stone belongs to the section that holds its middle.
+                if d < a || d >= z || q + half > if wall == 0. { (right - left) / 2. } else { right - left - 0.12 } {
+                    continue;
+                }
+                for x in [(wall >= 0.).then_some(left + q), (wall <= 0.).then_some(right - q)].into_iter().flatten() {
+                    let [p, r, s, t] = [(half, 0.), (0., half), (-half, 0.), (0., -half)].map(|(dd, dx)| b.coord(d + dd, x + dx, h));
+                    b.quad(PAVING, p, r, s, t, color, 1.6);
                 }
             }
         }
