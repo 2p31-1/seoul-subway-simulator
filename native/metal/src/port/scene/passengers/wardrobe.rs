@@ -1257,60 +1257,32 @@ fn bottom(parts: &mut Figure, id: usize) {
             let heel = if skirt { 0. } else { 0.017 * ease((0.135 - y) / 0.05) * (-v).max(0.) };
             [mid[0] + w * u, y, z + w * 1.06 * v - heel, k * (1. + 18. * fold) * (1. - 0.10 * (0.5 - 0.5 * u * s)) * if r == 0 { 0.4 } else { 1. }]
         });
-        if trainer {
-            sneaker(parts, side);
-            continue;
-        }
-        // Shape the vamp down towards the toe, with a flat outsole.
-        let welt = [0.031, 0.047, 0.129, 0.050, 0.94];
-        let footwear = |parts: &mut Figure, color: u32, rings: &[[f64; 5]]| {
-            parts
-                .surface(color, rings.len(), 20, true, |r, n| {
-                    let [h, w, d, offset, k] = rings[r];
-                    let e = TAU * n as f64 / 20.;
-                    let v = cos(e);
-                    // Broad at the ball, narrow at the heel, a curve inwards.
-                    let broad = 1. + 0.16 * v - 0.10 * v * v;
-                    [w * sin(e) * broad - s * 0.007 * v * v, h, offset + d * v, k * (1. - 0.10 * v * v)]
-                })
-                .rotate_y(s * 0.09)
-                .translate(c[0], 0., 0.);
-        };
-        parts.next(Zone::Fixed, Grip::Leg(side));
-        footwear(
-            parts,
-            0x26241f,
-            &[[0.002, 0.002, 0.004, 0.050, 0.33], [0.002, 0.044, 0.124, 0.050, 0.46], [0.012, 0.047, 0.130, 0.050, 0.82], welt],
-        );
-        parts.next(Zone::Shoes, Grip::Leg(side));
-        footwear(
-            parts,
-            WHITE,
-            &[
-                welt,
-                [0.050, 0.046, 0.124, 0.048, 0.80],
-                [0.068, 0.043, 0.106, 0.034, 1.],
-                [0.084, 0.041, 0.080, 0.012, 0.92],
-                [0.100, 0.040, 0.058, -0.004, 0.86],
-                [0.118, 0.039, 0.052, -0.006, 0.74],
-                [0.118, 0.026, 0.034, -0.006, 0.30],
-            ],
-        );
+        shoe(parts, side, if trainer { Shoe::Sneaker } else if skirt { Shoe::Loafer } else { Shoe::Laced });
     }
 }
 
-/// A sneaker: a thick sole that rises at the toe, and an upper with a cap over
-/// the toes, a panel for the laces and one round the heel.
-fn sneaker(parts: &mut Figure, side: usize) {
+#[derive(Clone, Copy, PartialEq)]
+enum Shoe {
+    Sneaker,
+    /// Of leather, with a heel and a thin sole.
+    Laced,
+    Loafer,
+}
+/// A sole that rises at the toe, and an upper with a cap over the toes, a panel
+/// for the laces and one round the heel.
+fn shoe(parts: &mut Figure, side: usize, kind: Shoe) {
+    let leather = kind != Shoe::Sneaker;
     let s = if side == 0 { 1. } else { -1. };
     let ankle = rig::REST[leg(side, rig::FOOT)][0];
     // Seen from above, `v` from the heel -1 to the toe 1. Broad at the ball
     // and curved inwards.
-    const BLUNT: f64 = 2.5;
+    let blunt = if leather { 2.15 } else { 2.5 };
     let broad = |v: f64| 0.98 + 0.10 * v - 0.10 * v * v;
-    let half = |v: f64| pow((1. - pow(v.abs(), BLUNT)).max(0.), 1. / BLUNT) * broad(v);
+    let half = |v: f64| pow((1. - pow(v.abs(), blunt)).max(0.), 1. / blunt) * broad(v);
     let bend = |v: f64| -s * 0.008 * v * v;
     let spring = |v: f64| 0.009 * ease((v - 0.45) / 0.55);
+    // Between the heel and the ball a leather sole does not touch the ground.
+    let arch = |v: f64, h: f64| if leather && h < 0.008 { 0.013 * ease((v + 0.42) / 0.03) * ease((0.22 - v) / 0.30) } else { 0. };
     let set = |p: Part| {
         p.rotate_y(s * 0.09).translate(ankle, 0., 0.);
     };
@@ -1319,18 +1291,24 @@ fn sneaker(parts: &mut Figure, side: usize) {
     let sole = |parts: &mut Figure, color: u32, rings: &[[f64; 4]]| {
         set(parts.surface(color, rings.len(), 36, true, |r, n| {
             let ([h, w, d, k], e) = (rings[r], TAU * n as f64 / 36.);
-            let square = |x: f64| x.signum() * pow(x.abs(), 2. / BLUNT);
+            let square = |x: f64| x.signum() * pow(x.abs(), 2. / blunt);
             let v = square(cos(e));
-            [w * square(sin(e)) * broad(v) + bend(v), h + spring(v) * (1. - 0.5 * ease((h - 0.004) / 0.02)), 0.050 + d * v, k]
+            [w * square(sin(e)) * broad(v) + bend(v), h + spring(v) * (1. - 0.5 * ease((h - 0.004) / 0.02)) + arch(v, h), 0.050 + d * v, k]
         }));
     };
-    sole(parts, 0x4b4843, &[[0.001, 0.004, 0.010, 0.6], [0.001, 0.045, 0.126, 0.7], [0.006, 0.0475, 0.1305, 1.]]);
-    sole(parts, 0xd9d6cd, &[[0.006, 0.0475, 0.1305, 0.72], [0.012, 0.0495, 0.1335, 0.95], [0.024, 0.0490, 0.1330, 1.], [0.0285, 0.0470, 0.1300, 0.98], [0.0285, 0.0440, 0.1260, 0.55]]);
+    if leather {
+        sole(parts, 0x1d1b19, &[[0.001, 0.004, 0.010, 0.6], [0.001, 0.043, 0.127, 0.7], [0.007, 0.0445, 0.1290, 0.9], [0.021, 0.0450, 0.1300, 1.], [0.0215, 0.0480, 0.1330, 1.2], [0.0265, 0.0480, 0.1330, 1.5], [0.0270, 0.0440, 0.1260, 0.6]]);
+    } else {
+        sole(parts, 0x4b4843, &[[0.001, 0.004, 0.010, 0.6], [0.001, 0.045, 0.126, 0.7], [0.006, 0.0475, 0.1305, 1.]]);
+        sole(parts, 0xd9d6cd, &[[0.006, 0.0475, 0.1305, 0.72], [0.012, 0.0495, 0.1335, 0.95], [0.024, 0.0490, 0.1330, 1.], [0.0285, 0.0470, 0.1300, 0.98], [0.0285, 0.0440, 0.1260, 0.55]]);
+    }
     // Round the foot at `v`, `a` from its outer side 0 over the top to PI.
-    const TOP: [[f64; 2]; 9] = [[-1., 0.070], [-0.75, 0.088], [-0.35, 0.104], [-0.05, 0.103], [0.20, 0.088], [0.45, 0.071], [0.70, 0.060], [0.90, 0.053], [1., 0.047]];
+    const TRAINER: [[f64; 2]; 9] = [[-1., 0.070], [-0.75, 0.088], [-0.35, 0.104], [-0.05, 0.103], [0.20, 0.088], [0.45, 0.071], [0.70, 0.060], [0.90, 0.053], [1., 0.047]];
+    const DRESS: [[f64; 2]; 9] = [[-1., 0.068], [-0.75, 0.086], [-0.35, 0.100], [-0.05, 0.096], [0.20, 0.080], [0.45, 0.062], [0.70, 0.052], [0.90, 0.046], [1., 0.040]];
+    let top = if leather { DRESS } else { TRAINER };
     let high = |v: f64| {
-        let i = TOP.windows(2).position(|w| v < w[1][0]).unwrap_or(TOP.len() - 2);
-        along(&TOP, i as f64 + (v - TOP[i][0]) / (TOP[i + 1][0] - TOP[i][0]))[1]
+        let i = top.windows(2).position(|w| v < w[1][0]).unwrap_or(top.len() - 2);
+        along(&top, i as f64 + (v - top[i][0]) / (top[i + 1][0] - top[i][0]))[1]
     };
     let upper = |v: f64, a: f64, lift: f64| -> Point {
         let low = 0.026 + 0.5 * spring(v);
@@ -1356,20 +1334,38 @@ fn sneaker(parts: &mut Figure, side: usize) {
     let whole = |_: f64| [0., PI];
     panel(parts, [30, 21], [-1., 1.], &whole, 0., 1.);
     // Over the toes, and up the sides behind them.
-    panel(parts, [12, 21], [0.66, 1.], &whole, 0.0016, 0.86);
-    panel(parts, [12, 21], [-1., -0.52], &whole, 0.0016, 0.84);
+    let lift = if leather { 0.0009 } else { 0.0016 };
+    if kind == Shoe::Loafer {
+        // A raised seam round the toes, and a strap over the instep.
+        panel(parts, [18, 15], [0.08, 0.80], &|v| {
+            let in_ = 0.62 + 0.55 * ease((v - 0.42) / 0.38);
+            [in_, PI - in_]
+        }, 0.0016, 1.);
+        panel(parts, [6, 21], [0.02, 0.21], &|_| [0.10, PI - 0.10], 0.0034, 0.92);
+        panel(parts, [12, 21], [-1., -0.52], &whole, lift, 0.90);
+        return;
+    }
+    // Over the toes, and up the sides behind them.
+    panel(parts, [12, 21], [if leather { 0.56 } else { 0.66 }, 1.], &whole, lift, if leather { 0.97 } else { 0.86 });
+    panel(parts, [12, 21], [-1., -0.52], &whole, lift, if leather { 0.92 } else { 0.84 });
     for near in [true, false] {
         let turn = move |a: [f64; 2]| if near { a } else { [PI - a[1], PI - a[0]] };
+        if leather {
+            // The quarters are open over the tongue and meet at its foot.
+            panel(parts, [14, 9], [-0.50, 0.30], &|v| turn([0.16 + 0.55 * ease((v + 0.05) / 0.35), 1.30]), 0.0014, 0.95);
+            continue;
+        }
         // Beside the laces, and a band low on the flank.
         panel(parts, [14, 5], [-0.12, 0.56], &|v| turn([0.98 + 0.10 * v, 1.27]), 0.0018, 0.80);
         panel(parts, [14, 6], [-0.56, 0.68], &|v| turn([0., 0.20 + 0.16 * v * v]), 0.0014, 0.88);
     }
     parts.next(Zone::Fixed, Grip::Leg(side));
-    for i in 0..6 {
-        let v = mix(0.50, -0.06, i as f64 / 5.);
-        // Flat laces, each lying over the tongue.
-        set(parts.surface(0xe4e1d8, 4, 7, false, |r, n| {
-            let along_it = [-0.022, -0.016, 0.016, 0.022][r];
+    let (laces, first, half_wide, color) = if leather { (4, 0.24, 0.011, 0x191817) } else { (6, 0.50, 0.022, 0xe4e1d8) };
+    for i in 0..laces {
+        let v = mix(first, -0.06, i as f64 / (laces - 1) as f64);
+        // Each lies over the tongue.
+        set(parts.surface(color, 4, 7, false, |r, n| {
+            let along_it = [-1., -0.73, 0.73, 1.][r] * half_wide;
             let a = mix(1.12, PI - 1.12, n as f64 / 6.);
             let [x, y, z] = upper(v + along_it, a, if r == 0 || r == 3 { 0.0012 } else { 0.0038 });
             [x, y, z, if r == 0 || r == 3 { 0.6 } else { 1. }]
@@ -1401,13 +1397,16 @@ fn swollen(at: Point, [w, h, d]: [f64; 3], round: f64, slack: f64, lean: impl Fn
         let ridge = |v: f64| pow(1. - sin(v).abs(), 2.5);
         let edge = |v: f64| v.signum() * pow(v.abs(), round);
         // Fuller below, drawn in at the top.
-        let q = pow((1. - pow((2. * t - 1.).abs(), 5.)).max(0.), 0.36) * (1. - 0.12 * t);
+        // What is half empty narrows more and creases deeper.
+        let limp = ease((slack - 0.010) / 0.020);
+        let q = pow((1. - pow((2. * t - 1.).abs(), 5.)).max(0.), 0.36) * (1. - (0.12 + 0.12 * limp) * t);
         let sag = 1. + 0.012 * sin(a * 5. + t * 9.);
         // It settles on its foot in creases and is pulled down from above.
         let low = ease((0.55 - t) / 0.4);
         let fold = 0.0065 * low * ridge(t * 16. + 0.9 * sin(a * 2. + w * 40.) + 0.5 * sin(a * 5.))
             + 0.0050 * (1. - 0.6 * low) * ridge(a * 1.5 + t * 3.2 + 0.7 * sin(t * 7. + h * 20.) + 0.4)
             - 0.0030;
+        let fold = fold * (1. + 0.9 * limp);
         let hollow = slack * exp(-pow((t - 0.66) / 0.20, 2.)) * pow(cos(a).abs(), 1.5);
         let out = |half: f64, dir: f64| (half * sag - hollow * dir.abs()) * edge(dir) + fold * dir;
         [
@@ -1522,10 +1521,12 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
     parts.next(Zone::Bag, Grip::Bone(rig::CHEST));
     if id < BACKPACKS {
         let ([w, h, d], round) = [([0.150, 0.43, 0.085], 0.55), ([0.155, 0.45, 0.075], 0.32), ([0.135, 0.40, 0.060], 0.42)][id];
+        // On a lap it is half empty: lower, wider at its foot and not as deep.
+        let [w, h, d] = if straps { [w, h, d] } else { [w * 1.03, h * 0.87, d * 0.90] };
         // Pressed into the cloth a little, and up along the back to the shoulders.
         let z = outside(room, PI, 1.22).0[2] + 0.008 - d;
         let lean = |y: f64| if straps { (outside(room, PI, y.clamp(1.22, 1.40)).0[2] - outside(room, PI, 1.22).0[2]).max(0.) } else { 0. };
-        let slack = if straps { 0.006 } else { 0.020 };
+        let slack = if straps { 0.006 } else { 0.032 };
         leaning(parts, [0., 0.985, z], [w, h, d], round, 1., slack, lean);
         // A front pocket and one for a bottle on each side.
         let pocket = ([0., 1.010, z - d * 0.86], [w * 0.80, h * 0.48, 0.030]);
@@ -1547,12 +1548,14 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
             parts.limb(0x2a2a2d, [x, y - 0.4 * long, z - 0.007], [x, y - long, z - 0.006], 0.0030, 0.0026);
         }
         parts.next(Zone::Bag, if straps { Grip::Trunk } else { Grip::Bone(rig::CHEST) });
-        let loop_ = [[-0.030, 1.405, 0.6], [-0.022, 1.445, 0.5], [0.022, 1.445, 0.5], [0.030, 1.405, 0.6]].map(|[x, y, k]| [x, y, z + d * k + lean(1.40)]);
+        // It stands on a full bag and falls over on a limp one.
+        let (foot, high) = if straps { (1.405, 0.040) } else { (0.985 + h * 0.955, 0.024) };
+        let loop_ = [[-0.030, 0., 0.6], [-0.022, 1., 0.5], [0.022, 1., 0.5], [0.030, 0., 0.6]].map(|[x, up, k]| [x, foot + high * up, z + d * (k + if straps { 0. } else { 0.5 * up }) + lean(1.40)]);
         strap(parts, &loop_, 0.016, |_| [0., 0., 1.], 0.8);
         for s in [-1., 1.].into_iter().filter(|_| !straps) {
             // Off the shoulders they lie under it and hang over the thighs.
             let line = [[0.055, 0.90, 0.], [0.115, 0.90, 0.], [w - 0.022, 0.78, 0.004], [w - 0.006, 0.58, 0.010], [w - 0.010, 0.38, 0.008], [w - 0.040, 0.18, 0.], [0.070, 0.10, 0.]];
-            let line = line.map(|[x, t, low]| [s * x, 0.985 + h * t, z + d * 0.80 + low]);
+            let line = line.map(|[x, t, low]| [s * x * (1. - 0.24 * t), 0.985 + h * t, z + d * 0.80 + low]);
             let along_it = |t: f64| {
                 let t = t * (line.len() - 1) as f64;
                 rig::sub(along(&line, (t + 0.1).min(line.len() as f64 - 1.)), along(&line, (t - 0.1).max(0.)))
