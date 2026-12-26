@@ -4527,13 +4527,20 @@ pub(super) fn catenary_beside(
             // Carry the portal over a neighbouring track that would graze its
             // mast, as with refuge track No. 3 outside the platform at Sangbong.
             let foot = span(&roads);
+            // A road at a level of its own has its own wires. The beam ends short of it.
+            const LEVEL: f64 = 0.4;
+            const SHORT: f64 = 2.4;
+            let mut apart = vec![];
             for road in neighbour_roads(c, d - 0.1, d + 0.1) {
                 let x = road.axis(c, d);
                 if foot.iter().any(|q| js::abs(q - x) < 2.4) {
-                    roads.push(x);
+                    if js::abs(road.rise(c, d)) > LEVEL { apart.push(x) } else { roads.push(x) }
                 }
             }
-            let [min, max] = span(&roads);
+            let [mut min, mut max] = span(&roads);
+            for x in apart {
+                if x > (min + max) / 2. { max = js::min(max, x - SHORT) } else { min = js::max(min, x + SHORT) }
+            }
             let slab = suin_slab(c, st, d);
             let vault = if deck_hall(c, st) {
                 deck_soffit(c, st)
