@@ -508,11 +508,12 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
         }
         return;
     }
-    // 완행도 건넘선과 셋째 선로가 이어지는 데까지는 본선과 같은 높이다. 거기서부터 서울역(지하)까지 고르게 내려간다. 운전실
-    // 영상(p3wff0ANmMo)에서 1,000 m 언저리의 왼쪽은 아직 풀밭이고, 옹벽은 1,190 m쯤에서 보인다. 거리와 비탈은 추정.
+    // 완행도 건넘선과 셋째 선로가 이어지는 데까지는 본선과 같은 높이다. 거기서 1,406 m의 굴 어귀(OSM)까지 고르게
+    // 내려간다. 남영을 떠나는 상행의 영상(p3wff0ANmMo)에서 111초(1,030 m쯤)의 왼쪽은 풀이고 120초(1,190 m쯤)에야 벽이
+    // 선다. 거리는 건넘선과 굴 어귀 사이를 고르게 나눈 추정이고, 높이도 거기에 맞춘 추정이다.
     if let Some((_, at)) = stops.iter().find(|s| s.0 == "남영") {
         if let Some(level) = profile.iter().find(|p| p[0] == *at).map(|p| p[1]) {
-            profile.push([at - dir * LEVEL_NORTH, level, 0.]);
+            profile.extend([(LEVEL_NORTH, 0.), (1190., 4.2)].map(|(t, down)| [at - dir * t, level - down, 0.]));
             profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
         }
     }
@@ -916,6 +917,34 @@ fn third_road(row: [f64; 4]) -> bool {
         })
     };
     on([row[0], row[1]]) && on([row[2], row[3]])
+}
+/// 남영을 지나는 경부 본선의 하행과 상행 사이를 나란히 달리는 배경 선로의 한 칸(OSM 428893917, 380059565). 두 본선과
+/// 4 m쯤 떨어져 있어 본선의 여유 안이지만 실제로 있는 선로다(사진 19243). 본선으로 갈라져 드는 칸은 해당하지 않는다.
+pub fn between_mains(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
+    const STEP: f64 = 5.;
+    // 열차 둘이 스치지 않는 간격.
+    const APART: f64 = 3.4;
+    /// 자리와 방향, 거기서 옆으로 잰 두 본선.
+    struct Mains(Vec<[f64; 6]>);
+    if !c.line.shared || !matches!(c.line.code.as_str(), "K1" | "K1S" | "K1D") {
+        return false;
+    }
+    let make = || {
+        let row = |t: &Course, d: f64| {
+            let (p, [a, b]) = (t.frame(d), north_mains(t, d)?.map(|x| x * t.layout_sign(d)));
+            Some([p.x, p.z, p.dx, p.dz, js::min(a, b), js::max(a, b)])
+        };
+        let ends = trunk_of(c).and_then(|t| Some((t, north_ends(t)?)));
+        Mains(ends.map_or(vec![], |(t, [a, b])| js::through(a + 1., b - 1., STEP).filter_map(|d| row(t, d)).collect()))
+    };
+    let mains = &c.memo.peek(make).0;
+    let inside = |x: f64, z: f64| {
+        mains.iter().any(|[p, q, dx, dz, low, high]| {
+            let (along, across) = ((x - p) * dx + (z - q) * dz, (z - q) * dx - (x - p) * dz);
+            js::abs(along) <= STEP / 2. + 0.1 && across > low + APART && across < high - APART
+        })
+    };
+    [0., 0.5, 1.].into_iter().all(|t| inside(x + (u - x) * t, z + (v - z) * t))
 }
 /// 구로의 갈림을 지나 하행 완행이 고가에서 내려오는 동안 그 옆 아래를 달리는 경부 본선.
 /// 가산디지털단지부터는 네 선로가 같은 높이라 대피선으로 그린다.
@@ -1705,7 +1734,11 @@ mod tests {
             for t in js::through(0., LEVEL_NORTH, 5.) {
                 assert!(js::abs(y(t) - y(0.)) < 0.05, "{} {} {t} m: {:.2} {:.2}", c.line.code, c.dir, y(t), y(0.));
             }
-            assert!(y(1200.) < y(0.) - 2.5 && js::through(LEVEL_NORTH + 10., 1500., 10.).into_iter().all(|t| y(t + 10.) < y(t)), "{} {}: {:.2}", c.line.code, c.dir, y(1200.));
+            let levels: Vec<String> = js::through(800., 1720., 40.).map(|t| format!("{t}: {:.2}", y(t) - y(0.))).collect();
+            println!("{} {} {levels:?}", c.line.code, c.dir);
+            let steepest = js::through(LEVEL_NORTH, 1600., 20.).map(|t| (y(t) - y(t + 20.)) / 20.).fold(0., f64::max);
+            assert!(y(1030.) > y(0.) - 2.2 && y(1190.) < y(0.) - 3.5 && steepest < 0.025, "{} {}: {steepest:.4} {levels:?}", c.line.code, c.dir);
+            assert!(js::through(LEVEL_NORTH + 10., 1500., 10.).into_iter().all(|t| y(t + 10.) < y(t)), "{} {}: {levels:?}", c.line.code, c.dir);
         }
     }
     /// 회기의 높이표는 1호선에만 걸린다. 경의중앙선과 경춘선은 굴로 내려가지 않는다.
