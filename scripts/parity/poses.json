@@ -7807,6 +7807,8 @@
 {"id": "wire-close-a-right", "route": "K1", "dir": 1, "station": "남영", "offset": 603, "view": "free", "world": [-808.21, 37.1, 3748.46, -779.3, 38.3, 3691.6], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 208 m의 지상 곡선, 오른쪽 전주 높이에서 곡선을 따라 봄"},
 {"id": "wire-close-a-left", "route": "K1", "dir": 1, "station": "남영", "offset": 603, "view": "free", "world": [-813.77, 37.1, 3745.28, -779.3, 38.3, 3691.6], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 208 m의 지상 곡선, 왼쪽 전주 높이에서 곡선을 따라 봄"},
 {"id": "wire-close-k2-right", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 71, "view": "free", "world": [6437.76, 27.0, 2158.32, 6474.4, 26.7, 2210.4], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 143 m의 지상 곡선, 오른쪽 전주 높이에서 곡선을 따라 봄"},
-{"id": "wire-close-k2-left", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 71, "view": "free", "world": [6443.17, 27.0, 2154.91, 6474.4, 26.7, 2210.4], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 143 m의 지상 곡선, 왼쪽 전주 높이에서 곡선을 따라 봄"}
+{"id": "wire-close-k2-left", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 71, "view": "free", "world": [6443.17, 27.0, 2154.91, 6474.4, 26.7, 2210.4], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 143 m의 지상 곡선, 왼쪽 전주 높이에서 곡선을 따라 봄"},
+{"id": "ride-gangchon-bridge", "route": "Kf", "dir": -1, "station": "김유정", "offset": 7050, "view": "front", "time": "12:00", "tags": ["front", "ride"], "note": "굴을 나온 강촌 다리의 물결 난간과 그 앞의 투명벽 (영상 xd6NO3G6Lh8 567초)"},
+{"id": "ride-gangchon-gap", "route": "Kf", "dir": -1, "station": "김유정", "offset": 3700, "view": "front", "time": "12:00", "tags": ["front", "ride"], "note": "두 굴 사이 다리의 초록 갓 투명벽과 흰 난간 (영상 xd6NO3G6Lh8 492초)"}
 ]
 }

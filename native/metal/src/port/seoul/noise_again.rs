@@ -34,6 +34,17 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
             ("회기", "중랑") if style == "pipeRail" && side == 0. => {
                 out.extend([(first, last, 1., "crossRail"), (first, last, -1., "parapet")]);
             }
+            // The bridge beyond Gangchon: arcs up to the bore on both sides, with glass on green
+            // boards nearer to the platforms (567 and 570 s). The ends are estimates.
+            ("강촌", "김유정") if style == "mintGlass" => {
+                out.extend([(first, 0.0325, -1., style), (0.0325, 0.065, -1., "waveRail")]);
+                out.extend([(first, 0.0465, 1., style), (0.0465, 0.065, 1., "waveRail")]);
+            }
+            // Between the first two bores: a green cap over glass on both sides (492 s), then the
+            // pale balustrade on the left alone (495 s). Where they meet is an estimate.
+            ("강촌", "김유정") if style == "balustrade" => {
+                out.extend([(first, 0.49, -1., style), (0.49, last, -1., "capGlass"), (0.494, last, 1., "capGlass")]);
+            }
             pair if style == "pipeRail" && line != "Kc" && BARRED.contains(&pair) && !OTHERWISE.contains(&(from, first)) => {
                 out.push((first, last, side, "barRail"));
             }
@@ -267,6 +278,42 @@ mod tests {
         for pair in long.chunks(2) {
             assert!(pair[0].iter().zip(&pair[1]).all(|(p, q)| (p - q).abs() < 60.), "{pair:?}");
         }
+    }
+
+    /// What the film shows on the left and on the right of a train to Chuncheon at a share of
+    /// the way between two stations. Both directions find it on the same sides.
+    #[test]
+    fn walls_change_where_the_film_shows_it() {
+        const SEEN: [(&str, &str, f64, [&str; 2]); 4] = [
+            ("강촌", "김유정", 0.025, ["mintGlass", "mintGlass"]),
+            ("강촌", "김유정", 0.056, ["waveRail", "waveRail"]),
+            ("강촌", "김유정", 0.485, ["balustrade", ""]),
+            ("강촌", "김유정", 0.502, ["capGlass", "capGlass"]),
+        ];
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for (line, dir) in ["Kf", "KfG"].into_iter().flat_map(|line| [(line, 1.0_f64), (line, -1.0_f64)]) {
+            let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&data, line, start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let runs = find(&c, &|_, _| &[], true);
+            let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            for (from, to, share, sides) in SEEN {
+                let d: f64 = at(from) + (at(to) - at(from)) * share;
+                for (side, want) in [-1.0_f64, 1.0_f64].into_iter().zip(sides) {
+                    let here: f64 = side * dir * c.layout_sign(d);
+                    let there = runs.iter().filter(|r| r.first < d && r.last > d && (r.side == 0.0_f64 || r.side == here));
+                    let found: Vec<&str> = there.map(|r| r.style).collect();
+                    if found != Vec::from_iter(Some(want).filter(|w| !w.is_empty())) {
+                        wrong.push(format!("{line} {dir} {from} {share} {side}: {found:?}, not {want}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// High walls that the film shows: on the same side for both directions, as long on
