@@ -30,6 +30,7 @@ pub(crate) use pole::{board, dress, jacket};
 pub(crate) use shop::{Wall, front};
 pub(crate) use surface::{drain, guide, lids, warn};
 pub(crate) use track::{curve_post, point_machine, shoulder, siding_stop, speed_post};
+pub(crate) use yard::heap_stop;
 
 /// A station whose surroundings are dressed. The numbers are estimates from
 /// photographs of its streets (props.md), 1 being the common amount.
