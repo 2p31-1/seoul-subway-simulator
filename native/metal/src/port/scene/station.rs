@@ -73,7 +73,7 @@ use super::stations::line2_finish::{door_lining, elevated, finish as line_two_fi
 use super::stations::line_floors::{floor_pattern, lay_floor};
 use super::stations::idle_edge::{door_rails, idle_edge, idle_outer, middle_pair};
 use super::stations::plastic_seats::{
-    octagon_bench, outer_seat, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
+    horse_rider, octagon_bench, outer_seat, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
 };
 use super::stations::stone_core;
 use super::stations::hall_fittings::{metro_stairs, platform_fittings, stair_curtain, stair_stone, transfer_sheets};
@@ -3510,6 +3510,11 @@ impl Core {
                     }
                     if plastic.octagon && x == column && i % 4. == 1. && (d < stairs - 4. || d > stairs + 13.) {
                         octagon_bench(b, d + 3.1, center, f);
+                    }
+                    // One stone rider past the stairs, between two benches.
+                    if plastic.octagon && x == column && i % 4. == 3. && (stairs + 14. ..stairs + 38.8).contains(&d) {
+                        horse_rider(b, d + 3.1, center, f);
+                        self.posts.borrow_mut().push([d + 3.1, center, 0.9]);
                     }
                     // Leave the way to the stairs free on both sides.
                     let clear = i % 4. == if x == line { 1. } else { 3. } && (d < stairs - 3. || d > stairs + 12.);
