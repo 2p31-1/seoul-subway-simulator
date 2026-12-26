@@ -5,6 +5,7 @@
 //! 붙은 선로가 끝나는 곳이다(z 1091~1515, 동쪽은 4번 선로 옆까지). 기둥과 엇갈린 버팀대는 사진 19680, 26709,
 //! 남쪽의 초록 밑면 지붕은 19185, 18612에서 보고 만들었다. 승강장의 높이는 낮은
 //! 승강장의 0.55 m이고, 기둥 사이, 계단의 자리와 수, 역사의 높이는 추정이다.
+mod ktx;
 use super::nine_desk::sign;
 use super::seoul_hall;
 use crate::canvas::{Align, Baseline, Font, Pen, css};
@@ -378,7 +379,7 @@ impl Draw<'_> {
     }
 }
 
-fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2], blocks: bool) {
+fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2], blocks: bool, tone: u32) {
     let ([l, r], [m, n]) = (i.edges(p), i.edges(q));
     let (f, g) = (d.floor(i, p), d.floor(i, q));
     // 가장자리에서 안쪽으로 `t`만큼, 바닥에서 `h`만큼.
@@ -390,7 +391,7 @@ fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2], blocks: bool) {
     if blocks {
         lay(BLOCK_PAVING, west(0.5, 0.), east(0.5, 0.), 0xd8d6d0, 1.6);
     } else {
-        lay(OPEN_PAVING, west(0.5, 0.), east(0.5, 0.), 0x8b8d8c, 2.1);
+        lay(OPEN_PAVING, west(0.5, 0.), east(0.5, 0.), tone, 2.1);
     }
     lay(Mat::CEMENT, west(0., 0.), west(0.5, 0.), 0xb3b0a8, 2.);
     lay(Mat::CEMENT, east(0.5, 0.), east(0., 0.), 0xb3b0a8, 2.);
@@ -821,6 +822,7 @@ fn island(
 ) {
     let under = |z: f64| base.is_some() && i.covered(z);
     let vaulted = matches!(name.1, "Yangpyeong" | "Yongmun");
+    let high_speed = name.1 == "Sangbong";
     let roofed = |z: f64| !vaulted || z > i.ends()[0] + BARE && z < i.ends()[1] - BARE;
     let soffit = |z: f64| base.map_or(0., |base| base(z) + SOFFIT);
     // 달리는 선로와 겹치는 토막은 그리지 않는다.
@@ -840,13 +842,15 @@ fn island(
         if !d.mine(i.middle(m), m) {
             continue;
         }
-        slab(d, i, [p, q], vaulted);
+        slab(d, i, [p, q], vaulted, if high_speed { 0xb4b5b3 } else { 0x8b8d8c });
         if vaulted {
             let [a, z] = i.ends();
             let (p, q) = (js::max(p, a + BARE), js::min(q, z - BARE));
             if q > p {
                 vaults(d, i, [p, q]);
             }
+        } else if high_speed {
+            ktx::canopy(d, i, [p, q]);
         } else if !under(m) {
             canopy(d, i, [p, q]);
         }
@@ -886,6 +890,21 @@ fn island(
         }
         return;
     }
+    if high_speed {
+        ktx::railings(d, i, &stands);
+        ktx::cars(d, i);
+        let v = ktx::room_at(i);
+        if stands(v) && d.mine(i.middle(v), v) {
+            ktx::room(d, i, v);
+        }
+        // 기둥 사이에는 가는 보가 둘씩 있다.
+        for k in js::range(0., js::floor((z - a - 4.) / 4.) + 1.) {
+            let v = a + 2. + 4. * k;
+            if stands(v) && d.mine(i.middle(v), v) {
+                ktx::rib(d, i, v, k % 3. == 0.);
+            }
+        }
+    }
     for k in js::range(0., js::floor((z - a - 4.) / PITCH) + 1.) {
         let v = a + 2. + k * PITCH;
         // 역사의 벽 바로 밑에서는 비켜 선다.
@@ -900,7 +919,7 @@ fn island(
         };
         if under(v) {
             hall_post(d, i, v, top)
-        } else {
+        } else if !high_speed {
             canopy_post(d, i, v)
         }
         let next = v + PITCH;
