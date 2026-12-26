@@ -976,7 +976,7 @@ fn the_tab_key_goes_on_behind_the_desk() {
 /// So is a sheet, which gives the keyboard back to no button of a trip.
 #[test]
 fn the_tab_key_begins_anew_after_a_sheet() {
-    for (shift, next) in [(false, "정차역과 현재 위치"), (true, "전체 화면")] {
+    for (shift, next) in [(false, "정차역과 현재 위치"), (true, "개선 요청")] {
         let mut p = Player::new(1440., 1300.);
         let line = p.session.network().iter().find(|l| l.code == "K4").unwrap();
         let index = line.stops.iter().position(|s| s.name == "이촌").unwrap();

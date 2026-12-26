@@ -185,7 +185,7 @@ impl Desk<'_, '_> {
             tools = self.ui.tree.enter(ROW.gaps(8.).margin(5., 0., 0., 0.).fixed());
         }
         for kind in Kind::ALL {
-            let act = Act::Report(kind);
+            let act = Act::Tell(kind);
             let back = css("#29313f").mix(css("#374457"), self.ui.over(act));
             let style = Style { grow: 1., basis: Px(0.), ..MIDDLE.height(36.).gaps(6.).pad(sides(0., 4.)).round(10.).line(1., css("#a5b8d038")).fill(back) };
             self.ui.control(act, true, style, |ui| {
