@@ -16,12 +16,12 @@ use super::sangbong_house::sangbong_house;
 use super::viaduct_house::viaduct_house;
 use crate::course::Platform;
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::exit_numbers;
 use crate::scene::geometry::Batch;
 use crate::scene::signs::Signs;
 use crate::scene::turnout::bridge_house;
-use crate::scene::verge::verge_land;
+use crate::scene::verge::{VergeLand, verge_land};
 use crate::scene::way::{gap_at, siding_at};
 use crate::scene::wayside::cross_section;
 use std::cell::{Cell, RefCell};
@@ -162,6 +162,20 @@ pub fn house_site(line: &str, x: f64, z: f64) -> bool {
     ground_site(line, x, z) || !rows.is_empty() && (REPLACED.contains(&[x, z]) || rows.iter().any(|h| h.x == x && h.z == z))
 }
 
+/// How much farther out Munsan has to stand to clear the mapped side track behind it, which
+/// the trains to Imjingang see beside its rear wall. That wall is 57 m long.
+fn off_the_yard(row: &House, land: Option<&VergeLand>, [x, z]: [f64; 2], along: [f64; 2], out: [f64; 2]) -> f64 {
+    let Some(yard) = land.and_then(|l| l.yard.as_ref()).filter(|_| !WEB_LOOK && row.code == "K335") else { return 0. };
+    let blocked = |push: f64| {
+        js::through(-30., 28., 2.).any(|u| {
+            // The bed counts up to 2.6 m from the middle of the track. Leave a walkway.
+            let v = push - row.back - 0.9;
+            yard(x + along[0] * u + out[0] * v, z + along[1] * u + out[1] * v)
+        })
+    };
+    js::through(0., 9., 0.25).find(|&push| !blocked(push)).unwrap_or(0.)
+}
+
 pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let c = &b.course;
     super::street_poles::street_poles(b, st);
@@ -182,12 +196,13 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let refuge = st.siding.as_deref() == Some("inner") && row.back > 0.;
     let track = if refuge { -js::min(0., siding_at(c, d)) } else { 0. };
     let push = js::max(0., row.back + track + 2.6 - if s > 0. { mapped - gap } else { -mapped });
-    let q = mapped + s * push;
     let turn = c.layout_sign(d) * s;
     let along = [p.dx * c.dir, p.dz * c.dir];
     let land = verge_land(c);
     let ground = land.as_ref().and_then(|l| l.ground.as_ref());
     let out = [-p.dz * turn, p.dx * turn];
+    let push = push + off_the_yard(row, land.as_deref(), [x + out[0] * push, z + out[1] * push], along, out);
+    let q = mapped + s * push;
     let exits = exit_numbers(c, st);
     let site = Site {
         b,
