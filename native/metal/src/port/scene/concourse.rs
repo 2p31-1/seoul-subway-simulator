@@ -26,6 +26,7 @@ use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_cl
 use super::stations::floor_hue;
 use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::fare_machines;
+use super::stations::fire_case::{Coat, fire_case};
 use super::stations::nine_late;
 use super::stations::rail_halls::{self, Ends, rail_hall};
 use super::stations::turnstile::{self, Front};
@@ -2794,8 +2795,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if !metro {
         b.face(print.office, door, right - 0.1, y + 2.36, 1.5, 0.34, -HALF, WHITE, 0.);
     }
-    b.box_(Mat::PAINT, door - 1.9, right - 0.09, y + 0.75, 0.18, 1.3, 0.72, 0xc9cccb);
-    b.box_(Mat::RED, door - 1.9, right - 0.19, y + 1.52, 0.05, 0.11, 0.11, 0xffffff);
+    fire_case(b, door - 1.9, right - 0.02, -1., y, Coat::Steel, [0.8, 1.42, 0.18]);
     for d in [if paint.garden.is_some() { gate + 15.2 } else { gate + 7.6 }, gate - 6.6].into_iter().filter(|&d| fits(d, 0.1) && bare(d, 0.1, 0)) {
         b.pole(Mat::PAINT, d, left + 0.2, y + 0.3, 0.085, 0.5, 0xb0231c);
     }

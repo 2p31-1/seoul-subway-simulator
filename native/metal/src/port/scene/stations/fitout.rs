@@ -10,6 +10,7 @@ use super::migeum_wall::migeum_wave;
 use super::seohyeon_wall::seohyeon_bay;
 use super::smoke_glass::smoke_glass;
 use super::suseo_wall::suseo_bay;
+use super::fire_case::{Coat, fire_case};
 use super::wall_calls::{hydrant, notice, telephone};
 use super::shinbundang::shinbundang;
 use crate::course::{Course, Platform};
@@ -2644,7 +2645,7 @@ impl Room<'_> {
                 b.box_(Mat::LIGHT, d, x + s * 0.05, f + 1.2, 0.08, 1.5, 1.1, 0xaeb6ba);
                 b.box_(Mat::STEEL, d, x + s * 0.03, f + 1.2, 0.05, 1.62, 1.22, 0x4b4f53);
             } else {
-                b.box_(Mat::STEEL, d - 0.5, x + s * 0.03, f + 0.95, 0.05, 1.2, 0.8, 0xb9bcbd);
+                fire_case(b, d - 0.5, x, s, f, Coat::Steel, [0.8, 1.3, 0.3]);
                 b.box_(Mat::STEEL, d + 0.5, x + s * 0.03, f + 0.95, 0.05, 1.2, 0.8, 0xb9bcbd);
                 // Emergency telephone sign: a white handset on a red plate.
                 b.box_(Mat::PAINT, d + 1.2, x + s * 0.02, f + 2., 0.03, 0.28, 0.28, 0xb5332c);
