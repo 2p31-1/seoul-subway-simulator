@@ -1919,7 +1919,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if !super::props::placing::shoulder(b, a, z, side, x0) && super::props::placing::ducted(c) {
                 let q = side * 2.69;
                 // It ends where a lower road beside the bank leaves no shoulder for it.
-                for (u, v) in carried(c, a, z, side, x0, 2.69 + 0.22, -0.42) {
+                // Nor does it run along a side track of the map, as beside the loop of Yamok.
+                let dry = |(u, v)| off_sidings(c, u, v, &|d| x0(d) + q);
+                for (u, v) in carried(c, a, z, side, x0, 2.69 + 0.22, -0.42).into_iter().flat_map(dry) {
                     if super::props::placing::pale_kerb(b, u, v, side, x0) {
                         continue;
                     }
@@ -2459,7 +2461,7 @@ fn off_sidings(c: &Course, a: f64, z: f64, x: Axis) -> Vec<(f64, f64)> {
     let n = js::ceil((z - a) / 2.);
     let on = |d: f64| {
         let p = c.place(d, x(d) * c.layout_sign(d), 0.);
-        yard(p.x, p.z)
+        yard(p.x, p.z) || super::off_tracks::on_siding(c, d, x(d))
     };
     let mut out: Vec<(f64, f64)> = vec![];
     for i in js::range(0., n) {
