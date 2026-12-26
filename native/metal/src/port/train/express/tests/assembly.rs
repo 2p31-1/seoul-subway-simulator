@@ -229,10 +229,10 @@ fn eum_controls_share_the_running_model_and_clear_both_doors() {
     let (set, nodes) = checked_set(IntercityKind::Eum, &names);
     assert_eq!(set.cars.len(), 6);
     assert!(set.cars.iter().all(|car| car.leaves.is_some()));
-    check_steps(&set, &nodes, 0.34, true);
+    check_steps(&set, &nodes, 0.34, 0.97, true);
 }
 
-fn check_steps(set: &Detail, nodes: &HashSet<usize>, travel: f64, toward_center: bool) {
+fn check_steps(set: &Detail, nodes: &HashSet<usize>, travel: f64, slide: f64, toward_center: bool) {
     for car in &set.cars {
         if car.leaves.is_none() {
             assert!(car.opened([1., 1.]).next().is_none());
@@ -263,13 +263,33 @@ fn check_steps(set: &Detail, nodes: &HashSet<usize>, travel: f64, toward_center:
                     assert!((out - 0.075 * (t / 0.22).min(1.)).abs() < 1e-9);
                     assert!(along >= prev && (t > 0.14 || along.abs() < 1e-9));
                     if t == 1. {
-                        assert!((along - 0.97).abs() < 1e-9);
+                        assert!((along - slide).abs() < 1e-9);
                     }
                     prev = along;
                 }
             }
         }
     }
+}
+
+// 거리마다 표시 마스크만 바뀌고 움직이는 마디와 정점 버퍼는 공유해야 한다.
+fn shared_joint(set: &Detail, car: &Car, node: usize) {
+    let attached = |list: &[usize]| list.iter().copied().find(|&k| set.model.draws[k].node == node).unwrap();
+    let a = attached(&car.near);
+    let b = attached(&car.middle);
+    assert_ne!(a, b);
+    let (Shape::Coach(x), Shape::Coach(y)) = (&set.model.draws[a].shape, &set.model.draws[b].shape) else {
+        panic!()
+    };
+    assert!(Arc::ptr_eq(x, y));
+}
+
+// 차를 돌려 이은 쪽도 선로에 닿는 점은 차량의 진행 방향과 반대로 움직인다.
+fn wheel_contact(model: &Model, joint: &rig::Joint, radius: f64) {
+    let bogie = model.nodes[joint.node].parent.unwrap();
+    let world = *Matrix4::new().multiply_matrices(model.world(bogie), joint.at(0.1));
+    let contact = *v3(0., -radius, 0.).apply_matrix4(world);
+    assert!(contact.z > model.world(joint.node).elements[14]);
 }
 
 #[test]
@@ -331,22 +351,10 @@ fn ktx_controls_pantographs_wheels_and_platform_steps() {
                         assert!(nodes.contains(&j.node));
                         counts[1] += 1;
                     }
-                    // 각 거리마다 별도 표시 마스크를 쓰되 마디와 정점 버퍼는 공유한다.
-                    let attached = |list: &[usize]| list.iter().copied().find(|&k| set.model.draws[k].node == j.node).unwrap();
-                    let a = attached(&car.near);
-                    let b = attached(&car.middle);
-                    assert_ne!(a, b);
-                    let (Shape::Coach(x), Shape::Coach(y)) = (&set.model.draws[a].shape, &set.model.draws[b].shape) else {
-                        panic!()
-                    };
-                    assert!(Arc::ptr_eq(x, y));
+                    shared_joint(&set, car, j.node);
                 }
                 Part::Wheels => {
-                    // 차를 돌려 이은 쪽도 선로에 닿는 점은 차량의 진행 방향과 반대로 움직인다.
-                    let axle = set.model.nodes[j.node].parent.unwrap();
-                    let world = *Matrix4::new().multiply_matrices(set.model.world(axle), j.at(0.1));
-                    let contact = *v3(0., -parts::WHEEL, 0.).apply_matrix4(world);
-                    assert!(contact.z > set.model.world(j.node).elements[14]);
+                    wheel_contact(&set.model, j, parts::WHEEL);
                     counts[2] += 1;
                 }
                 Part::Bogie => counts[3] += 1,
@@ -355,7 +363,7 @@ fn ktx_controls_pantographs_wheels_and_platform_steps() {
         }
     }
     assert_eq!(counts, [6, 4, 46, 23]);
-    check_steps(&set, &nodes, 0.30, false);
+    check_steps(&set, &nodes, 0.30, 0.97, false);
     for i in [0, 19] {
         let arms: Vec<_> = set.cars[i].joints().iter().filter(|j| j.part == Part::Pantograph).collect();
         let mut prior = 0.;
@@ -378,4 +386,163 @@ fn ktx_controls_pantographs_wheels_and_platform_steps() {
             prior = pickup;
         }
     }
+}
+
+#[test]
+fn sancheon_controls_axles_and_retracting_treads() {
+    let names = [
+        "reverser",
+        "throttle",
+        "brake",
+        "pressure_main",
+        "pressure_brake",
+        "current",
+        "speed",
+        "wiper_left",
+    ];
+    let (set, nodes) = checked_set(IntercityKind::Sancheon, &names);
+    check_sancheon(&set, &nodes, IntercityKind::Sancheon, 1);
+}
+
+fn check_sancheon(set: &Detail, nodes: &HashSet<usize>, kind: IntercityKind, wipers: usize) {
+    use rig::Part;
+    let rig = rig(kind).unwrap();
+    let far = make_far(&Surfaces::default(), kind).unwrap();
+    assert_eq!(set.cars.len(), 10);
+    check_steps(set, nodes, 0.30, 1.20, false);
+    let mut bogies = Vec::new();
+    let mut front = 0.0_f64;
+    for (i, car) in set.cars.iter().enumerate() {
+        let power = matches!(i, 0 | 9);
+        assert_eq!(car.turned, matches!(i, 1..=4 | 9));
+        assert_eq!(car.leaves.is_none(), power);
+        assert_eq!(!car.driver.is_empty(), i == 0);
+        let length = match i {
+            0 | 9 => 22.70,
+            1 | 8 => 21.70,
+            _ => 18.70,
+        };
+        let mut arms = Vec::new();
+        let mut parent = set.model.draws[car.near[0]].node;
+        let (mut blades, mut wheels, mut trucks) = (0, 0, 0);
+        for j in car.joints() {
+            match j.part {
+                Part::Wiper => {
+                    assert!(power && nodes.contains(&j.node));
+                    shared_joint(set, car, j.node);
+                    blades += 1;
+                }
+                Part::Pantograph => {
+                    assert!(power);
+                    assert_eq!(set.model.nodes[j.node].parent, Some(parent));
+                    assert_eq!(set.model.nodes[j.node].local, j.at(1.));
+                    shared_joint(set, car, j.node);
+                    parent = j.node;
+                    arms.push(j);
+                }
+                Part::Bogie => {
+                    bogies.push(front + length * 0.5 + set.model.world(j.node).elements[14]);
+                    trucks += 1;
+                }
+                Part::Wheels => {
+                    wheel_contact(&set.model, j, 0.46);
+                    wheels += 1;
+                }
+                Part::Door(k) => {
+                    assert!(!power);
+                    let side = SIDES[k];
+                    let floor = rig.rooms[i].floors[4 + k];
+                    let edge = floor.x[k];
+                    assert_eq!(edge, side * 1.40);
+                    let open = j.at(1.).elements;
+                    let z = (floor.z[0] + floor.z[1]) * 0.5;
+                    assert!((open[14] - z).abs() < 1e-6 && open[12].abs() < 1e-6);
+                    // 고정 디딤판 윗면과 보행 영역의 끝을 맞추고 아래 발판과 겹치는 폭을 잰다.
+                    let Shape::Coach(body) = &set.model.draws[car.near[0]].shape else {
+                        panic!()
+                    };
+                    assert!(body.vertices.iter().any(|v| {
+                        let [x, y, d] = v.position.map(f64::from);
+                        (x - edge).abs() < 0.002 && (y - floor.y[0]).abs() < 0.005 && (d - floor.z[0]).abs() < 1e-5
+                    }));
+                    let step = car.near.iter().map(|&n| &set.model.draws[n]).find(|d| d.node == j.node).unwrap();
+                    let bounds = step.shape.bounding_box();
+                    let inner = side * if k == 0 { bounds.max.x } else { bounds.min.x };
+                    let outer = side * if k == 0 { bounds.min.x } else { bounds.max.x };
+                    assert!((0.015..=0.025).contains(&(edge * side - inner)));
+                    assert!((outer - 1.66).abs() < 0.003);
+                }
+            }
+        }
+        assert_eq!(
+            (trucks, wheels),
+            match i {
+                0 | 1 | 8 | 9 => (2, 4),
+                4 => (0, 0),
+                _ => (1, 2),
+            }
+        );
+        assert_eq!(blades, if power { wipers } else { 0 });
+        if !power {
+            let z = (rig.rooms[i].floors[4].z[0] + rig.rooms[i].floors[4].z[1]) * 0.5;
+            // 발판이 드나드는 공간을 외피와 아래 기기함에서 모두 비워야 한다.
+            // 수납 때의 안쪽 끝은 1.08 m, 양쪽 고정판과의 여유는 10 mm다.
+            let Shape::Coach(body) = &set.model.draws[car.near[0]].shape else {
+                panic!()
+            };
+            for tri in body.indices.chunks_exact(3) {
+                let [a, b, c] = [0_usize, 1, 2].map(|k| &body.vertices[tri[k] as usize]);
+                let outside = |axis: usize, lo: f64, hi: f64| {
+                    let values = [a, b, c].map(|v| f64::from(v.position[axis]));
+                    values.iter().all(|&v| v <= lo) || values.iter().all(|&v| v >= hi)
+                };
+                if !outside(1, 0.486, 0.520) && !outside(2, z - 0.47, z + 0.47) {
+                    assert!(outside(0, 1.079, 1.662) && outside(0, -1.662, -1.079), "{i}: 발판 출입구 {tri:?}");
+                }
+            }
+            // 4호차 아래는 5호차가 지지한다. 중·원경도 같은 관절을 두 번 만들지 않는다.
+            let outer = far
+                .draws
+                .iter()
+                .find(|d| d.node == i + 1 || far.nodes[d.node].parent == Some(i + 1))
+                .unwrap();
+            for draw in [outer, &set.model.draws[car.middle[0]]] {
+                let Shape::Coach(coach) = &draw.shape else { panic!() };
+                let wheel = coach.vertices.iter().any(|v| v.position[1] < 0.1);
+                assert_eq!(wheel, i != 4);
+                let start = coach
+                    .vertices
+                    .iter()
+                    .filter(|v| v.finish[3] == 90)
+                    .map(|v| f64::from(v.position[2]))
+                    .fold(f64::INFINITY, f64::min);
+                assert!(start.is_finite() && start > z + 0.59, "{i}: 창띠가 문을 가림");
+            }
+        }
+        if power {
+            assert_eq!(arms.len(), 3);
+            let mut prior = 0.;
+            for k in 0..=40 {
+                let t = f64::from(k) / 40.;
+                let low = arms[0].at(t);
+                let knee = *Matrix4::new().multiply_matrices(low, arms[1].at(t));
+                let head = *Matrix4::new().multiply_matrices(knee, arms[2].at(t));
+                let height = head.elements[13] + 0.100;
+                assert!((head.elements[5] - 1.).abs() < 1e-9 && height > prior);
+                let at = (head.elements[14] - low.elements[14]) / (knee.elements[14] - low.elements[14]);
+                assert!((0.0..=1.0).contains(&at));
+                let arm = low.elements[13] + at * (knee.elements[13] - low.elements[13]);
+                assert!(head.elements[13] - arm > 0.017 + 0.046 + 0.005);
+                prior = height;
+            }
+            assert!((prior - 4.60).abs() < 1e-6);
+        }
+        front += length;
+    }
+    // 차를 뒤집어 이은 4·5호차 사이(100.50 m)에도 관절 대차가 하나만 있어야 한다.
+    assert!((front - 201.).abs() < 1e-9);
+    let centers = [6., 20., 25.62, 44.40, 63.10, 81.80, 100.50, 119.20, 137.90, 156.60, 175.38, 181., 195.];
+    bogies.sort_by(f64::total_cmp);
+    assert_eq!(bogies.len(), centers.len());
+    assert!(bogies.iter().zip(centers).all(|(&a, b)| (a - b).abs() < 1e-6));
 }

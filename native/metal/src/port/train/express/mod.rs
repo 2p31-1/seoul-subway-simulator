@@ -258,11 +258,15 @@ pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
 pub type Control = (usize, &'static str, usize, Matrix4, rig::Motion);
 
 /// 조작부가 분리된 편성만 만든다. 보통의 `make_detail`과 첫 자세가 같다.
-/// 역전기는 -1..1, 나머지는 0..1이다. 이음의 속도계는 400 km/h가 1이다.
+/// 역전기는 -1..1, 나머지는 0..1이다. 속도계는 눈금의 비율로, 이음의 1은 400 km/h다.
 /// 와이퍼는 `Car::joints`와 같은 마디이므로 두 번 움직이지 않는다.
 pub fn make_with_controls(kit: &Surfaces, kind: IntercityKind) -> Option<(Detail, Vec<Control>)> {
     match kind {
         IntercityKind::Ktx => Some(make_lit_with_controls(kit, Circuits::RUNNING)),
+        IntercityKind::Sancheon => {
+            furnish(kit);
+            Some(sancheon::make_with_controls(kit))
+        }
         IntercityKind::Eum => {
             furnish(kit);
             Some(eum::make_with_controls(kit))
