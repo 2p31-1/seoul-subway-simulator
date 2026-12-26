@@ -633,21 +633,21 @@ const ROOM_AT: f64 = 19.;
 fn waiting_room(b: &Batch, d: f64, x: f64) {
     let (long, wide, tall) = (6., 2.6, 2.35);
     let mid = HEIGHT + tall / 2.;
-    b.box_(Mat::BASE, d, x, HEIGHT + tall + 0.3, long + 0.2, 0.6, wide + 0.2, 0x66707a);
+    b.box_(Mat::BASE, d, x, HEIGHT + tall + 0.3, wide + 0.2, 0.6, long + 0.2, 0x66707a);
     for k in js::range(0., 5.) {
         let y = HEIGHT + tall + 0.08 + k * 0.11;
-        b.box_(Mat::STEEL, d, x, y, long + 0.24, 0.025, wide + 0.24, 0x4a535c);
+        b.box_(Mat::STEEL, d, x, y, wide + 0.24, 0.025, long + 0.24, 0x4a535c);
     }
-    b.box_(Mat::BASE, d, x, HEIGHT + 0.02, long, 0.04, wide, 0xc9ccca);
-    b.box_(Mat::LAMP, d, x, HEIGHT + tall - 0.03, long - 1., 0.04, 0.2, 0xdce8f9);
+    b.box_(Mat::BASE, d, x, HEIGHT + 0.02, wide, 0.04, long, 0xc9ccca);
+    b.box_(Mat::LAMP, d, x, HEIGHT + tall - 0.03, 0.2, 0.04, long - 1., 0xdce8f9);
     for s in [-1., 1.] {
-        b.box_(Mat::GLASS, d, x + s * wide / 2., mid, long, tall, 0.03, 0x4f9a90);
+        b.box_(Mat::GLASS, d, x + s * wide / 2., mid, 0.03, tall, long, 0x4f9a90);
         for k in [-1., -1. / 3., 1. / 3., 1.] {
             b.box_(Mat::STEEL, d + k * long / 2., x + s * wide / 2., mid, 0.07, tall, 0.07, 0xb9c0c0);
         }
         for o in [-1., 1.] {
             // The doorway is the middle of each end.
-            b.box_(Mat::GLASS, d + o * long / 2., x + s * 0.98, mid, 0.03, tall, 0.64, 0x4f9a90);
+            b.box_(Mat::GLASS, d + o * long / 2., x + s * 0.98, mid, 0.64, tall, 0.03, 0x4f9a90);
             b.box_(Mat::STEEL, d + o * long / 2., x + s * 0.65, mid, 0.07, tall, 0.07, 0xdfe3e2);
         }
     }
@@ -655,7 +655,7 @@ fn waiting_room(b: &Batch, d: f64, x: f64) {
 fn railing(b: &Batch, d: f64, x: f64) {
     let (long, tall) = (2.5, 1.1);
     for y in [0.16, 0.95, tall] {
-        b.box_(Mat::STEEL, d, x, HEIGHT + y, long, 0.045, 0.045, 0xb4b7b6);
+        b.box_(Mat::STEEL, d, x, HEIGHT + y, 0.045, 0.045, long, 0xb4b7b6);
     }
     for o in [-1., 1.] {
         b.box_(Mat::STEEL, d + o * long / 2., x, HEIGHT + tall / 2., 0.06, tall, 0.06, 0xb4b7b6);
@@ -669,9 +669,9 @@ fn railing(b: &Batch, d: f64, x: f64) {
 fn way_sign(b: &Batch, d: f64, x: f64, s: f64, number: usize) {
     let (wide, tall, y) = (2.6, 0.42, HEIGHT + 2.8);
     let q = x + s * 1.75;
-    b.box_(Mat::BASE, d, q, y, 0.14, tall + 0.04, wide + 0.04, 0xb9bdbd);
+    b.box_(Mat::BASE, d, q, y, wide + 0.04, tall + 0.04, 0.14, 0xb9bdbd);
     for o in [-0.9, 0.9] {
-        b.rod(Mat::STEEL, b.coord(d, q + o, y + tall / 2.), b.coord(d, q + o, 4.6), 0.018, 0x4c4f52, 0.);
+        b.rod(Mat::STEEL, b.coord(d, q + o, y + tall / 2.), b.coord(d, q + o, 4.3), 0.018, 0x4c4f52, 0.);
     }
     // Someone looking up the line has the larger offset on the right.
     for (ahead, yaw) in [(-1., 0.), (1., PI)] {
@@ -682,7 +682,7 @@ fn way_sign(b: &Batch, d: f64, x: f64, s: f64, number: usize) {
             b.kit.sign(&name, &Arc::new(canvas_map(1040., 168., |g, w, h| paint_way(g, w, h, number, right))), 0.92);
         }
         b.own_sign(key);
-        b.face(key, d + ahead * 0.075, q, y, wide, tall, yaw, WHITE, 0.);
+        b.face(key, d + ahead * (0.075 + b.grid_gap(d)), q, y, wide, tall, yaw, WHITE, 0.);
     }
 }
 fn paint_way(g: &Pen, w: f64, h: f64, number: usize, right: bool) {
@@ -741,13 +741,14 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
         let studs = [P(-side * 0.95 - 0.15, HEIGHT + 0.014), P(-side * 0.95 + 0.15, HEIGHT + 0.014)];
         b.sweep_with(open_concrete::tactile(b, Mat::BUMPS, true), p, q, &studs, 0xffffff, 0.6, steps, Sweep { shift: Some(&edge), ..Sweep::default() });
     }
-    // Green wings on green posts (#20279, #24564). Suwon and Pyeongtaek have arched canopies on
-    // curved green ribs (#26378, #798; #25519, #37434), whose height is an estimate. The hall
+    // Green wings on green posts (#20279, #24564). Suwon and Pyeongtaek have wings on curved green
+    // ribs, lowest over the posts (#26378, #798; #25519, #37434), whose height is an estimate. The hall
     // covers the rest.
     let [trim, top] = low.arched.unwrap_or([0x5d9a70, 0x557f67]);
-    let [mid, rim] = if arched { [4.95, 4.4] } else { [4.3, 4.72] };
+    let [mid, rim] = if arched { [4.1, 4.72] } else { [4.3, 4.72] };
     let beam = 0x4d8a62;
-    let height = |k: f64| if arched { mid + (rim - mid) * k * k } else { mid + (rim - mid) * js::abs(k) };
+    // The ribs of the arched ones leave the row of posts low and flatten towards the eaves.
+    let height = |k: f64| if arched { mid + (rim - mid) * (1. - (1. - js::abs(k)) * (1. - js::abs(k))) } else { mid + (rim - mid) * js::abs(k) };
     let across: &[f64] = if arched { &[-1., -0.7, -0.35, 0., 0.35, 0.7, 1.] } else { &[-1., 0., 1.] };
     for [u, v] in clip([p, q], hall) {
         let w = |d: f64| half(d) - 0.25;

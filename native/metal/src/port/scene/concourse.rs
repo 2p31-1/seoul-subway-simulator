@@ -1120,8 +1120,11 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
 /// More of what sets the halls of Line 5 apart, by photograph.
 fn line_five(paint: &mut Paints, id: &str) {
     // The walls have no violet line under the ceiling: 40903 and 41021, 41033 and
-    // 41066, 24297, 29704, 30067 and 38784, 41379, 32833, 28368, 34937.
-    if matches!(id, "526" | "527" | "529" | "531" | "532" | "534" | "535" | "536" | "538") {
+    // 41066, 24297, 29704, 30067 and 38784, 41379, 32833, 28368, 34937. In the west 38138,
+    // 36886, 29842, 38118, 38097, 38089, 39408, 39400, 39386, 31829, 41074 and 30075.
+    if matches!(id, "511" | "512" | "513" | "514" | "516" | "517" | "519" | "520" | "521" | "522" | "524" | "528")
+        || matches!(id, "526" | "527" | "529" | "531" | "532" | "534" | "535" | "536" | "538")
+    {
         paint.bare = true;
     }
     match id {

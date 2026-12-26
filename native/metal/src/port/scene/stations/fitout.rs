@@ -2247,7 +2247,8 @@ impl Room<'_> {
             3.2,
         );
         // The board hangs before the first step, or it would be in the way of heads.
-        self.hang(along(-0.35), lane(1.6), labels.exit, 2.2, 0.4);
+        let exit = super::kx_gtx::exits(b, &self.st.stop.code).unwrap_or(labels.exit);
+        self.hang(along(-0.35), lane(1.6), exit, 2.2, 0.4);
         // Cladding below the flight, following the slope of the steps.
         let (foot, peak) = (steps * run, steps * rise);
         let (skin, glow, pitch) = if fit.grain { (WALL_GRAIN, GRAIN_LIGHT, GRAIN_PITCH) } else { (Mat::PAINT, 1., 1.) };
@@ -2413,6 +2414,14 @@ impl Room<'_> {
             }
             for d in self.marks(26., 7.) {
                 self.hang(self.before_stairs(d, inner, 2.36), at(w * 0.42), guide, 2.3, 0.46);
+            }
+            let hung: Vec<f64> = self.marks(26., -6.).into_iter().chain(self.marks(26., 7.)).collect();
+            for (from, inward) in [(self.a, 1.), (self.z, -1.)] {
+                // Clear of the screens and of the boards to the trains.
+                let d = [6., 8.5, 11.].map(|o| from + inward * o).into_iter().find(|d| hung.iter().all(|q| js::abs(q - d) > 2.));
+                if let Some(d) = d {
+                    super::kx_gtx::refuge(self.b, &self.st.stop.code, [d, at(w * 0.55), self.f, self.roof], s);
+                }
             }
             if fit.pairs.is_some() || fit.lower {
                 return;
@@ -2742,6 +2751,7 @@ impl Room<'_> {
                 }
                 b.face(labels.name_for(s < 0.), d, x + s * 0.066, level, w, h, s * HALF, WHITE, 0.);
             }
+            super::kx_gtx::name_doors(b, &self.st.stop.code, [self.mid, d, x, f], s, crate::scene::props::placing::platform::under::Way::Down.here(b, self.st, x));
             if let Some(brick) = fit.arches {
                 let p = |t: f64, k: f64| b.coord(d - js::cos(t * PI) * (2.35 + k), x + s * 0.03, f + 1.5 + js::sin(t * PI) * (1.02 + k));
                 for i in js::range(0., 12.) {

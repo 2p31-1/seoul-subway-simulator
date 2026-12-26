@@ -143,7 +143,8 @@ const SHEETS: [Sheet; 7] = [
     Sheet { route: "K6", id: "626", ground: "#33343a", links: &[Link("5", "#6a3f96", "김포공항 · 하남검단산", "Gimpo Airport · Hanam Geomdansan")], exits: None },
     Sheet { route: "K6", id: "645", ground: "#33343a", links: &[SEVEN], exits: Some("나가는 곳") },
 ];
-/// Read later: 4198 and 24297 (Gongdeok), 29703, 29704 and 31656 (Chungjeongno).
+/// Read later: 4198 (Gongdeok), 28601 (Chungjeongno). The way of Line 2 is that of the
+/// wall of the same station (53966).
 const MORE_SHEETS: [Sheet; 2] = [
     Sheet {
         route: "K5",
@@ -154,9 +155,9 @@ const MORE_SHEETS: [Sheet; 2] = [
             Link("공항", "#2f86c0", "서울역 · 인천국제공항", "Seoul Station · Incheon Airport"),
             Link("경의", "#4f9f86", "문산 · 용문", "Munsan · Yongmun"),
         ],
-        exits: Some("나가는 곳"),
+        exits: None,
     },
-    Sheet { route: "K5", id: "531", ground: "#1b1c20", links: &[Link("2", "#3a9a4a", "시청 · 홍대입구", "City Hall · Hongik Univ.")], exits: Some("나가는 곳") },
+    Sheet { route: "K5", id: "531", ground: "#1b1c20", links: &[Link("2", "#3a9a4a", "시청 · 합정", "City Hall · Hapjeong")], exits: Some("나가는 곳") },
 ];
 fn rect(p: &Pen, color: &str, x: f64, y: f64, w: f64, h: f64) {
     p.set_fill_style(css(color));

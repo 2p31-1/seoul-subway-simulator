@@ -151,6 +151,23 @@ pub fn platform(side: &Side, id: &str) {
         // Lit panel of three maps (956, 2270, 6742, 50319). The lift takes the place of
         // the other one.
         wall_maps(b, at(3.75), x(width), s, f);
+        // Words on the yellow strips from the floor to the ceiling (6744, 6740).
+        // The arrow turns to the stairs beyond the strip.
+        let words = |right: bool| print(b, &format!("Choji way out strip {right}"), 144., 480., 0.95, |p| {
+            rect(p, "#e0a51c", 0., 0., 144., 480.);
+            arrow(p, 72., 70., 50., if right { PI / 4. } else { -PI / 4. }, DARK);
+            for (i, n) in ["2", "3", "4"].into_iter().enumerate() {
+                let x = 28. + i as f64 * 44.;
+                rect(p, DARK, x - 19., 156., 38., 42.);
+                write(p, n, x, 178., 34., 32., "#e0a51c", 700);
+            }
+            write(p, "나가는 곳", 72., 262., 34., 130., DARK, 700);
+            write(p, "Way out", 72., 304., 24., 120., DARK, 500);
+        });
+        for t in [-10.94, 10.94] {
+            let right = (at(t) - at(0.)) * s * b.layout_sign(at(t)) > 0.;
+            b.face(words(right), at(t), x(width) + s * 0.024, f + 1.85, 0.34, 1.133, s * HALF, WHITE, 0.);
+        }
         // The board of the lift is blue (50321, 50322).
         let key = print(b, "Choji lift board", 640., 128., 0.95, |p| {
             rect(p, BLUE, 0., 0., 640., 128.);
@@ -165,6 +182,32 @@ pub fn platform(side: &Side, id: &str) {
             write(p, "Elevator", 386., 101., 32., 440., "#ffffff", 500);
         });
         b.face(key, at(-5.05), x(width) + s * 2., f + 2.86, 1.5, 0.3, s * HALF, WHITE, 0.);
+    }
+}
+
+/// White sheets with green arrows on the floor of Choji, where people wait in four
+/// lines (1255 towards Wonsi, 956 towards Ilsan). They lie between the row of studs
+/// and the ribbed slabs. One on either side of a door and the sizes are estimates.
+/// `s` points from the track into the platform.
+pub fn queue_marks(b: &Batch, id: &str, doors: &[f64], edge: f64, s: f64, f: f64) {
+    const GREEN: &str = "#5aa02c";
+    if !ours(b) || id != "S26" {
+        return;
+    }
+    let key = print(b, "Choji four lines", 440., 400., 0.95, |p| {
+        rect(p, GREEN, 0., 0., 440., 400.);
+        write(p, "네 줄", 220., 34., 46., 200., "#ffffff", 700);
+        for x in [12., 226.] {
+            rect(p, "#eef0ea", x, 66., 202., 322.);
+            for y in [152., 304.] {
+                arrow(p, x + 101., y, 58., 0., "#3c6b22");
+            }
+        }
+    });
+    for &d in doors {
+        for o in [-1.3, 1.3] {
+            b.face(key, d + o, edge + s * 1.18, f + 0.02, 0.86, 0.782, s * HALF, WHITE, -PI / 2.);
+        }
     }
 }
 
