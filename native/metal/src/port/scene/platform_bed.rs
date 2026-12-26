@@ -40,7 +40,7 @@ fn open_pairs(c: &Course, a: f64, z: f64, others: &[Neighbour]) -> Vec<[usize; 2
             let ([l, low], [x, high]) = (r[p[0]], r[p[1]]);
             let gap = x - l;
             let island = || {
-                let middle = c.place(d, (l + x) / 2., 0.);
+                let middle = c.place(d, (l + x) / 2. * c.layout_sign(d), 0.);
                 gap < LOW_ISLAND && beside_low_island(middle.x, middle.z, BEYOND)
             };
             gap > 2. * UNDER && (gap < WIDEST || island()) && js::abs(high - low) < 0.3
