@@ -445,8 +445,8 @@ fn ends(b: &Batch, st: &Platform, look: &Elevated, span: [f64; 2], s: f64, x: &d
         let rafter = || {
             b.rod(Mat::PAINT, b.coord(d, x(-OVER), eave - 0.32), b.coord(d, x(9.3), RIDGE - 0.12), 0.13, 0x8d9792, 0.22);
         };
+        // Over the low room and the glazed door at Daerim the end is open to the sky (#8033, #8034).
         if closed {
-            cladding();
             rafter();
             continue;
         }
@@ -603,6 +603,31 @@ mod tests {
     use crate::seoul::network::{Database, departure, seoul_network};
     use std::sync::Arc;
 
+    /// The sheeting above the windows closes every end but the one with the low room at Daerim.
+    #[test]
+    fn no_sheeting_hangs_over_the_room_at_daerim() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let kit = Surfaces::open();
+        for (code, want) in [("232", 4), ("233", 3)] {
+            for dir in [1_f64, -1_f64] {
+                let start = if dir > 0. { 0 } else { db.route("K2").stops.len() - 1 };
+                let (plan, tracks) = departure(&db, "K2", start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let st = c.stations.iter().find(|s| s.stop.code == code && !s.absent).unwrap();
+                drop(drawn());
+                drop(Station::new(&c, &kit, st, &net));
+                let Drawn { c, st, boxes, .. } = drawn().unwrap();
+                let over = c.line.train.floor + 2.;
+                let ends = boxes.iter().filter(|b| js::abs(js::abs(b.d - st.d) - st.half) < 0.01);
+                let sheets = ends.filter(|b| b.key == Mat::BASE && b.l == 0.1 && b.w > 3. && b.y - b.h / 2. > over).count();
+                assert_eq!(sheets, want, "{code} {dir:+}");
+            }
+        }
+    }
     /// What a train of either direction sees in the sheds stands at one place on
     /// the ground: name boards, hydrants, machines and the sashes that slide.
     #[test]

@@ -458,19 +458,19 @@ mod tests {
         [faces, long_boxes(&models)].map(|all| all.into_iter().map(on_road).sum())
     }
     /// Every level crossing but Baengma, which has a test of its own (`road_rail.rs`) and only
-    /// shows here that the boxes are seen, and the three streets and the yard road between
+    /// shows here that the walls are seen, and the three streets and the yard road between
     /// Yongsan and Hannam.
     #[test]
     fn nothing_stands_across_the_road_at_the_other_crossings() {
         let kit = Surfaces::open();
-        let (mut wrong, mut seen, mut boxes, mut looked) = (vec![], 0_usize, 0_usize, 0_usize);
+        let (mut wrong, mut seen, mut before, mut looked) = (vec![], 0_usize, 0_usize, 0_usize);
         for line in listed() {
             for c in [1., -1.].into_iter().flat_map(|dir| courses(line, dir)) {
                 for (name, nodes, d) in level_sites(&c) {
                     let ways = ways(&c, nodes);
                     if name.starts_with("백마") {
                         OPENED.set(Some(false));
-                        boxes += across(&c, &kit, d, &ways)[1];
+                        before += across(&c, &kit, d, &ways).iter().sum::<usize>();
                         OPENED.set(None);
                         continue;
                     }
@@ -498,7 +498,7 @@ mod tests {
             }
         }
         // Without the openings the fences do cross the roads, so the test can see them.
-        assert!(looked > 12 && seen > 0 && boxes > 0, "{looked} {seen} {boxes}");
+        assert!(looked > 12 && seen > 0 && before > 0, "{looked} {seen} {before}");
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 

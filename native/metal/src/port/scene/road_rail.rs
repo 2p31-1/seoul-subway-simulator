@@ -220,9 +220,9 @@ mod tests {
     use super::*;
     use crate::material::{Mat, Surfaces};
     use crate::model::Shape;
-    use crate::scene::cut_sides::long_boxes;
+    use crate::scene::cut_sides::concrete;
     use crate::scene::gyeongui::footbridge_at;
-    use crate::scene::way::track_section;
+    use crate::scene::way::{outer_axis, track_section};
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
 
@@ -250,18 +250,19 @@ mod tests {
         let wall = points(d, f.x, f.z, true).into_iter().filter(|[s, q, y]| js::abs(*s) < 3. && (5. ..14.).contains(&js::abs(*q)) && *y < 6.2);
         (road, wall.map(|p| p[2]).fold(0., js::max))
     }
-    /// `back` m 앞의 선로 옆 2.4~12 m에서 레일 위 0.4~3.5 m에 있는, 상자로 놓인 긴 콘크리트의 점.
-    /// 절토의 옹벽처럼 훑어 만든 것이 아니라 복제한 상자라 `beside_baengma`는 보지 못한다.
-    fn boxes_before_baengma(c: &Arc<Course>, back: f64) -> usize {
+    /// `back` m 앞의 바깥 선로에서 2.4~3.4 m, 레일 위 0.4~4.5 m에 있는 콘크리트의 점. 땅을 받치는 낮은
+    /// 옹벽은 앱에서는 훑어 만들고 웹과 견줄 때는 복제한 상자라 둘 다 본다. 절토의 옹벽은 더 멀다.
+    fn walls_before_baengma(c: &Arc<Course>, back: f64) -> usize {
         let d = levels(c).0.iter().find(|l| l.nodes == LEVEL[1].1).unwrap().d - c.dir * back;
         let (f, k, kit) = (c.frame(d), js::floor(d / 60.0_f64), Surfaces::open());
         let built = [k - 1.0_f64, k, k + 1.0_f64].map(|k| track_section(c, &kit, k * 60.0_f64, (k + 1.0_f64) * 60.0_f64).model);
-        let points = long_boxes(&built).into_iter().flatten();
-        let local = points.map(|[u, y, v]| [(u - f.x) * f.dx + (v - f.z) * f.dz, (v - f.z) * f.dx - (u - f.x) * f.dz, y - f.y]);
-        let near = |[s, q, y]: &[f64; 3]| {
-            js::abs(*s) < 5.0_f64 && (2.4_f64..12.0_f64).contains(&js::abs(*q)) && (0.4_f64..3.5_f64).contains(y)
+        let [left, right] = [-1.0_f64, 1.0_f64].map(|side| outer_axis(c, d, side));
+        let near = |[u, y, v]: &[f64; 3]| {
+            let along = (u - f.x) * f.dx + (v - f.z) * f.dz;
+            let x = ((v - f.z) * f.dx - (u - f.x) * f.dz) * c.layout_sign(d);
+            js::abs(along) < 5.0_f64 && (2.4_f64..3.4_f64).contains(&js::max(left - x, x - right)) && (0.4_f64..4.5_f64).contains(&(y - f.y))
         };
-        local.filter(near).count()
+        concrete(&built).iter().flatten().filter(|p| near(p)).count()
     }
     #[test]
     fn nothing_stands_across_the_road_at_baengma() {
@@ -278,12 +279,12 @@ mod tests {
                 assert!(beside_baengma(&c, 260.).0 > 0, "{line} {dir}");
                 // 절토의 옹벽은 건널목의 앞과 위와 뒤, 승강장 앞까지 섰다.
                 const PLACES: [f64; 6] = [900.0_f64, 560.0_f64, 300.0_f64, 100.0_f64, 0.0_f64, -150.0_f64];
-                let shut = PLACES.map(|back| boxes_before_baengma(&c, back));
+                let shut = PLACES.map(|back| walls_before_baengma(&c, back));
                 assert!(shut.iter().all(|n| *n > 0), "{line} {dir} {shut:?}");
                 OPENED.set(Some(true));
                 let (road, far) = beside_baengma(&c, 800.);
                 assert_eq!(road, 0, "{line} {dir}");
-                assert_eq!(PLACES.map(|back| boxes_before_baengma(&c, back)), [0; 6], "{line} {dir}");
+                assert_eq!(PLACES.map(|back| walls_before_baengma(&c, back)), [0; 6], "{line} {dir}");
                 // 멀리서는 높은 벽이 그대로 서고, 끝은 낮아졌다가 없어진다.
                 assert!(far > 5.5, "{line} {dir} {far}");
                 let [half, low, none, bridge] = [675., 602., 570., 455.].map(|back| beside_baengma(&c, back).1);

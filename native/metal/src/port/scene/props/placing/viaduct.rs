@@ -58,8 +58,10 @@ fn seen(c: &Course, d: f64) -> Option<[u32; 2]> {
     let (p, q) = (p.stop.code.parse::<u32>().ok()?, q.stop.code.parse::<u32>().ok()?);
     list.iter().copied().find(|s| *s == [p, q] || *s == [q, p])
 }
+/// The piers next to Seongsu, between its platforms and the junction, are square and bare
+/// (#10657-10660).
 fn round(c: &Course, d: f64) -> bool {
-    seen(c, d).is_some_and(|s| s == [210, 211] || SEEN_4.contains(&s))
+    seen(c, d).is_some_and(|s| SEEN_4.contains(&s) || s == [210, 211] && &*c.nearest(d).stop.code == "210")
 }
 /// Whether the column at `d` is round.
 pub(crate) fn round_pier(c: &Course, d: f64) -> bool {
@@ -419,7 +421,10 @@ pub(super) mod tests {
     #[test]
     fn only_the_stretches_that_were_seen_change() {
         for c in courses("K2") {
-            assert!(round(&c, between(&c, ["210", "211"])));
+            let at = |code: &str| c.stations.iter().find(|s| &*s.stop.code == code).unwrap().d;
+            for (share, want) in [(0.2, true), (0.45, true), (0.55, false), (0.85, false)] {
+                assert_eq!(round(&c, at("210") + (at("211") - at("210")) * share), want, "{share}");
+            }
             for codes in [["211", "212"], ["212", "213"], ["236", "237"]] {
                 let d = between(&c, codes);
                 assert!(seen(&c, d).is_some() && !round(&c, d));
@@ -435,6 +440,38 @@ pub(super) mod tests {
         }
         for c in ["K2S", "K7"].into_iter().flat_map(courses) {
             assert!(js::range(0., c.length / 500.).all(|i| seen(&c, i * 500.).is_none()));
+        }
+    }
+    /// What the viaduct lays: round columns past Ttukseom and square ones before Seongsu.
+    #[test]
+    fn the_piers_beside_seongsu_are_square() {
+        use crate::model::Shape;
+        use crate::scene::rail_ground::rail_viaduct;
+        use crate::scene::way::gap_at;
+        if WEB_LOOK {
+            return;
+        }
+        for c in courses("K2") {
+            let at = |code: &str| c.stations.iter().find(|s| &*s.stop.code == code).unwrap().d;
+            for (from, to, round) in [("210", "211", true), ("211", "210", false)] {
+                let way = js::sign(at(to) - at(from));
+                let (mut columns, mut wrong) = (0, 0);
+                for i in 0..9 {
+                    let [p, q] = [i, i + 1].map(|i| at(from) + way * (110. + 30. * f64::from(i)));
+                    set_verge_land(&c, flat(c.frame(p).y - 12., 9.));
+                    let b = Batch::new(&c, &Surfaces::open(), "viaduct");
+                    rail_viaduct(&b, js::min(p, q), js::max(p, q), &|_| 0., &|d| gap_at(&c, d), false, None);
+                    for draw in b.finish().draws.iter().filter(|d| d.material == Mat::COLUMN) {
+                        let Shape::Standard(g) = &draw.shape else { continue };
+                        columns += draw.instances.len();
+                        // A box has four corners to each of its six faces.
+                        if (g.vertices.len() > 24) != round {
+                            wrong += draw.instances.len();
+                        }
+                    }
+                }
+                assert!(columns >= 5 && wrong == 0, "{from} {:+}: {wrong} of {columns}", c.dir);
+            }
         }
     }
     /// The paint keeps its height over a pavement around the column.

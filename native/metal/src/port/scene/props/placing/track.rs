@@ -9,20 +9,14 @@ use crate::course::Course;
 use crate::geom::Matrix4;
 use crate::material::WEB_LOOK;
 use crate::model::Range;
-use crate::scene::cut_sides::own_sides;
-use crate::scene::gwangun_verge::gwangun_cover;
+use crate::scene::ground_walls;
 use crate::scene::lane_station::drawn_reach;
-use crate::scene::other_lines::line_beside;
 use crate::scene::rail_ground::{Axis, rail_decks, shoulder_level};
 use crate::scene::rail_signals::places::mast;
-use crate::scene::sindap_bank::banked;
 use crate::scene::verge::{Barrier, barriers, nearest_face};
-use crate::scene::stations::neighbour::{neighbour_roads, road_beside};
-use crate::scene::stations::pungsan::stone_cut;
-use crate::scene::stations::sindun::{open_fields, walled_cut};
+use crate::scene::stations::neighbour::neighbour_roads;
 use crate::scene::wayside::road_axes;
 use crate::scene::way::beds;
-use crate::scene::yard_joins::join_openings;
 use crate::seoul::trunk::on_trunk;
 use crate::scene::wayside_plan::{BeaconKind, SignalRole, WaysidePlan, WaysideSite};
 
@@ -71,22 +65,12 @@ pub(crate) fn cut_wall(c: &Course, d: f64, x: f64) -> bool {
     let half = TROUGH / 2. + PIECE;
     [-half, -half / 2., 0., half / 2., half].iter().any(|o| {
         let d = d + o;
-        if c.surface_level(d) - c.frame(d).y <= -0.8
-            || c.line.code.starts_with("K1") && c.nearest(d).stop.code == "139"
-            || walled_cut(c, d).is_some()
-            || open_fields(c, d)
-            || stone_cut(c, d).is_some()
-            || own_sides(c, d).is_some()
-        {
+        if c.line.code.starts_with("K1") && c.nearest(d).stop.code == "139" || ground_walls::rise(c, d) <= -0.8 {
             return false;
         }
-        beds(c, d).into_iter().flat_map(|[l, r]| [(-1., l - WALL[0]), (1., r + WALL[0])]).any(|(side, wall)| {
+        beds(c, d).into_iter().enumerate().flat_map(|(bed, [l, r])| [(bed, -1., l - WALL[0]), (bed, 1., r + WALL[0])]).any(|(bed, side, wall)| {
             js::abs(wall - x) < WALL[1] + DEPTH
-                && join_openings(c, d, d + 0.01, side).is_empty()
-                && !gwangun_cover(c, d, side)
-                && !banked(c, d, side)
-                && !line_beside(c, d, wall)
-                && road_beside(c, d, wall).is_none()
+                && if WEB_LOOK { ground_walls::holds(c, d, side, wall) } else { ground_walls::stands(c, d, bed, side) }
         })
     })
 }

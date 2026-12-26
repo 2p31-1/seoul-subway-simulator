@@ -35,9 +35,9 @@ const SLOPE: (&str, [f64; 2], f64) = ("P127", [-330., -210.], -1.);
 /// From the outermost track to its posts, a little way up the slope.
 const UP: f64 = 6.;
 
-/// The part of that fence between `a` and `z` on one side.
+/// The part of that fence between `a` and `z` on one side, or a part without any fence.
 pub(crate) fn slope_fence(c: &Course, a: f64, z: f64, side: f64) -> Option<[f64; 2]> {
-    if WEB_LOOK { None } else { on_slope(c, a, z, side) }
+    if WEB_LOOK { None } else { on_slope(c, a, z, side).or_else(|| crate::scene::between_lines::bare(c, a, z, side)) }
 }
 fn on_slope(c: &Course, a: f64, z: f64, side: f64) -> Option<[f64; 2]> {
     let (code, [from, to], left) = SLOPE;
@@ -92,6 +92,7 @@ pub(crate) fn cut_fence(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
         }
     }
     if !WEB_LOOK {
+        crate::scene::cut_ends::wire_posts(b, a, z, side, x0);
         draw_slope(b, a, z, side, x0);
     }
 }

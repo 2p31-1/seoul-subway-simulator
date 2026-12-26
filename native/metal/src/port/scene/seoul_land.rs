@@ -47,7 +47,7 @@ use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform,
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
-use super::cut_sides::{Sides, own_sides};
+use super::cut_sides::{Sides, land_rise, own_sides};
 use super::stations::pungsan::stone_cut;
 use super::rail_ground::rail_decks;
 use super::sindap_bank::bank_reach;
@@ -101,7 +101,7 @@ fn portals(c: &Course) -> Vec<f64> {
 const SKY: f64 = 100.;
 /// Height over the rails of the walls beside an open cut.
 pub fn cut_rise(c: &Course, d: f64) -> f64 {
-    namwirye_wall(c, d).unwrap_or_else(|| c.surface_level(d) - c.frame(d).y)
+    namwirye_wall(c, d).unwrap_or_else(|| land_rise(c, d))
 }
 /// 땅을 저마다 비우는 선로들. 노반을 따로 갖는 두 선로(`way::beds`)는 그 선로의 좌우 자리이고,
 /// 한 노반에 놓인 선로는 함께 비운다.

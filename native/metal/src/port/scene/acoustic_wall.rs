@@ -363,6 +363,58 @@ fn mix(color: u32, k: f64) -> u32 {
     [16, 8, 0].into_iter().fold(0, |v, n| v | (js::min(255., js::round(f64::from(color >> n & 255) * k)) as u32) << n)
 }
 
+/// Height of bay `i` of `n`: the last two of a free end come down to three and two quarters.
+fn stepped(i: f64, n: f64, step: [bool; 2], [sill, top]: [f64; 2]) -> f64 {
+    if n < 7. || i < 0. || i >= n {
+        return if i < 0. || i >= n { sill } else { top };
+    }
+    let near = js::min(if step[0] { i } else { n }, if step[1] { n - 1. - i } else { n });
+    if near < 2. { sill + (top - sill) * (near + 2.) / 4. } else { top }
+}
+/// The number of bays of a reach and the length of one.
+fn bays_in(look: &Look, reach: &Reach) -> (f64, f64) {
+    let n = js::max(1., js::round((reach.last - reach.first) / look.bay));
+    (n, (reach.last - reach.first) / n)
+}
+/// The rows of whole bays that start within `[a, z)` and have no opening in them, and where a
+/// row stops at one. A bay is drawn in one piece, also past `z`.
+pub(super) fn whole_bays(look: &Look, reach: &Reach, [a, z]: [f64; 2], open: &dyn Fn(f64) -> bool) -> Vec<([f64; 2], Option<f64>)> {
+    let (n, bay) = bays_in(look, reach);
+    let first = |i: f64| reach.first + i * bay;
+    let steps = js::ceil(bay);
+    let opens = |i: f64| i < n && js::through(0., steps, 1.).any(|k| open(first(i) + bay * k / steps));
+    let own = |i: f64| first(i) >= a && first(i) < z;
+    let near = js::range(js::max(0., js::floor((a - reach.first) / bay) - 1.), js::min(n, js::ceil((z - reach.first) / bay) + 1.));
+    let shut: Vec<f64> = near.filter(|i| own(*i) && opens(*i)).collect();
+    let last = js::floor((z - reach.first) / bay) + 1.;
+    if shut.is_empty() && ![last - 1., last].into_iter().any(opens) {
+        return vec![([a, z], None)];
+    }
+    let mut out: Vec<([f64; 2], Option<f64>)> = vec![];
+    for i in js::range(js::max(0., js::floor((a - reach.first) / bay) - 1.), js::min(n, last + 1.)) {
+        if !own(i) || shut.contains(&i) {
+            continue;
+        }
+        let stop = opens(i + 1.).then(|| first(i) + bay);
+        match out.last_mut() {
+            Some((row, None)) => *row = [row[0], first(i) + bay / 2.],
+            _ => out.push(([first(i), first(i) + bay / 2.], None)),
+        }
+        if let Some(row) = out.last_mut() {
+            row.1 = stop;
+        }
+    }
+    out
+}
+/// The post at the far end of the last bay before an opening.
+pub(super) fn end_post(b: &Batch, look: &Look, reach: &Reach, d: f64, s: f64, axis: &dyn Fn(f64) -> f64, lift: &dyn Fn(f64) -> f64) {
+    let (n, bay) = bays_in(look, reach);
+    let top = look.bands[look.bands.len() - 1].0;
+    let sill = look.bands.iter().take_while(|p| matches!(p.2, Cast | Ashlar)).last().map_or(look.foot, |p| p.0);
+    let cap = stepped(js::round((d - reach.first) / bay) - 1., n, reach.step, [sill, top]);
+    two_forms(b, [d - 0.1, d], |b, plain| post(b, look, d, s, axis(d), lift(d), sill, cap, plain));
+}
+
 /// Draws the bays of a reach that start within `[a, z)`. The track lies
 /// on the `-s` side of `axis`; `lift` raises the wall above the rail. From far off it is plain.
 pub fn acoustic_wall(b: &Batch, look: &Look, reach: Reach, ends: [f64; 2], s: f64, axis: &dyn Fn(f64) -> f64, lift: &dyn Fn(f64) -> f64) {
@@ -399,13 +451,7 @@ pub(super) fn bays_of(
     let sill = look.bands.iter().take_while(|p| solid(p.2)).last().map_or(look.foot, |p| p.0);
     let height = |d: f64, _: f64, y: f64| y + lift(d);
     // The last two bays of a free end come down to three and two quarters.
-    let limit = |i: f64| {
-        if n < 7. || i < 0. || i >= n {
-            return if i < 0. || i >= n { sill } else { top };
-        }
-        let near = js::min(if step[0] { i } else { n }, if step[1] { n - 1. - i } else { n });
-        if near < 2. { sill + (top - sill) * (near + 2.) / 4. } else { top }
-    };
+    let limit = |i: f64| stepped(i, n, step, [sill, top]);
     for i in js::range(js::max(0., js::floor((a - first) / bay) - 1.), n) {
         let from = first + i * bay;
         if from < a || from >= z {

@@ -13,7 +13,8 @@ use crate::scene::lane_station::drawn_reach;
 use crate::scene::rail_ground::rail_decks;
 use crate::scene::rail_signals::places::rails;
 use crate::scene::turnout::Axis;
-use crate::scene::verge::barriers;
+use crate::scene::verge::{barriers, scrub};
+use crate::scene::way::outer_axis;
 use crate::scene::wayside_plan::{WaysidePlan, WaysideSite};
 
 /// From the middle of a length of the trough to either case, est.
@@ -128,6 +129,28 @@ fn scrub_sites(c: &Course, side: f64, outer: Axis) -> Vec<f64> {
         }
     }
     out
+}
+/// `false` lets the grass of the shoulder grow through the pair again.
+const MOWN: bool = true;
+/// The middle of every pair in the scrub: along the course and to the right of it.
+struct Pairs(Vec<[f64; 2]>);
+/// Whether a clump of grass of this `width` with its root at `x` would come through the pair.
+pub(crate) fn grass_in_cases(c: &Course, d: f64, x: f64, width: f64) -> bool {
+    /// The blades end this part of the width away from the root (`blades` in `verge.rs`).
+    const BLADES: f64 = 0.7;
+    if WEB_LOOK || !MOWN || !SCRUB.iter().any(|row| c.line.code == row.0) {
+        return false;
+    }
+    let pairs = c.memo.peek(|| {
+        let beside = |side: f64| {
+            let outer = |d: f64| outer_axis(c, d, side);
+            let sites = scrub_sites(c, side, &outer).into_iter().filter(|d| scrub(c, *d, side));
+            sites.map(|d| [d, outer(d) + side * LINE]).collect::<Vec<_>>()
+        };
+        Pairs([-1., 1.].into_iter().flat_map(beside).collect())
+    });
+    let reach = width * BLADES;
+    pairs.0.iter().any(|[at, line]| js::abs(d - at) < HALF[0] + reach && js::abs(x - line) < HALF[1] + reach)
 }
 /// Whether the trains, platforms, bridges, masts, signals, boards and fences
 /// leave room for the pair.
@@ -426,6 +449,51 @@ mod tests {
         assert!(hits.is_empty(), "in the pair at {middle:.1}, {x:.2}: {hits:?}");
         for m in &put(&c, &kit, [middle, x, 0.5_f64]) {
             assert!(pieces(m).iter().any(inside), "a thing in the pair is not seen");
+        }
+    }
+
+    /// No blade of grass comes through the pair, for the trains of both directions. Where the
+    /// blades do not reach it the grass grows as before.
+    #[test]
+    fn no_grass_grows_through_the_pair() {
+        use crate::scene::geometry::random;
+        use crate::scene::verge::grass_clump;
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { DATA.route("Kc").stops.len() - 1 };
+            let (plan, tracks) = departure(&DATA, "Kc", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let mut found: Vec<[f64; 2]> = vec![];
+            for side in [-1.0_f64, 1.0_f64] {
+                let sites = scrub_sites(&c, side, &|d| outer_axis(&c, d, side)).into_iter().filter(|d| scrub(&c, *d, side));
+                found.extend(sites.map(|d| [d, side]));
+            }
+            assert_eq!(found.len(), 1, "{dir}: {found:?}");
+            let [middle, side] = found[0];
+            let x: f64 = outer_axis(&c, middle, side) + side * LINE;
+            let kit = Surfaces::open();
+            let (mut grown, mut left_out) = (0_usize, 0_usize);
+            for i in -30_i32..=30_i32 {
+                for (off, height) in [(0.13_f64, 0.15_f64), (0.3_f64, 0.4_f64), (0.85_f64, 0.7_f64), (-0.7_f64, 0.2_f64)] {
+                    let d: f64 = middle + f64::from(i) * 0.1_f64;
+                    let b = Batch::new(&c, &kit, "");
+                    grass_clump(&b, d, x + side * off, -0.5_f64, height, &random(f64::from(i) * 71.0_f64 + 5.0_f64));
+                    let model = b.finish();
+                    let tufts = pieces(&model);
+                    if tufts.is_empty() {
+                        left_out += 1;
+                        continue;
+                    }
+                    grown += 1;
+                    let blades = tufts.iter().flat_map(|p| &p.points).map(|p| local(&c, middle, [p.x, p.y, p.z]));
+                    let hit = blades.filter(|p| (p[0] - middle).abs() < HALF[0] && (p[1] - x).abs() < HALF[1]).count();
+                    assert_eq!(hit, 0, "{dir}: grass {off} aside at {:+.1} m", d - middle);
+                }
+            }
+            println!("{dir:+}: {grown} clumps beside the pair, {left_out} left out");
+            assert!(grown > 60 && left_out > 40, "{dir}: {grown} {left_out}");
         }
     }
 

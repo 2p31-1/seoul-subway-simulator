@@ -1,18 +1,20 @@
 //! `src/scene/verge.ts`.
-use super::acoustic_wall::{Reach, acoustic_wall, look_of, sheets_of};
+use super::acoustic_wall::{Look, Reach, acoustic_wall, end_post, look_of, sheets_of, whole_bays};
 use super::yard_joins::Join;
 use super::concrete_weathering::weather_absorber;
+use super::cut_ends::cut_ends;
 use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::hapjeong_hood::hapjeong_hood;
 use super::open_concrete::cement;
+use super::off_tracks::on_siding;
 use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::gyeongwon_yard::gyeongwon_extra;
-use super::props::placing::{POSTS, THIN, off_bush, thinned, two_forms};
+use super::props::placing::{POSTS, THIN, grass_in_cases, off_bush, thinned, two_forms};
 use super::rail_ground::{AIR, rail_decks, shoulder_level};
 use super::seoul_facades::tree;
 use super::stations::bank_scrub::cut_at;
-use super::stations::neighbour::{beside_neighbours, neighbour_roads, on_neighbour};
+use super::stations::neighbour::{neighbour_roads, on_neighbour, open_parts};
 use super::turnout::Axis;
 use super::wall_wear::{Bays, PLINTH, dirt, laid};
 use super::way::{gap_at, outer_axis};
@@ -452,7 +454,7 @@ fn waves(b: &Batch, from: f64, long: f64, axis: &dyn Fn(f64) -> f64) {
     }
 }
 /// Fences on a kerb below the ballast top, open to what grows behind them.
-fn open_fence(style: &str) -> bool {
+pub(super) fn open_fence(style: &str) -> bool {
     matches!(
         style,
         "lowFence" | "farFence" | "postFence" | "paleNet" | "bars" | "ivyFence" | "ivyBank" | "twinRail" | "whiteRail" | "pipeRail" | "waveRail" | "balustrade" | "barRail" | "crossRail"
@@ -599,8 +601,9 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         None => foot_line(c, style, d, side, axis(d), offset),
     };
     // A wall is open where the road of another line on the shared map passes through it.
-    if place.is_none() && c.line.shared {
-        let parts = beside_neighbours(c, a, z, x);
+    let cut = place.is_none() && c.line.shared;
+    if cut {
+        let parts = open_parts(c, [run.first, run.last], a, z, x);
         if parts.iter().map(|(u, v)| v - u).sum::<f64>() < z - a - 0.01 {
             for (a, z) in parts {
                 barrier(b, &Barrier { a, z, ..*run }, side, axis, None);
@@ -608,6 +611,8 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             return;
         }
     }
+    // Where it stops for a side track it gets a post, and its hollow is closed.
+    let ends = if cut { cut_ends(c, [run.first, run.last], [a, z], &x) } else { vec![] };
     let lift = |d: f64| match &place {
         Some(p) => (p.lift)(d),
         None if mounted => mounted_lift(c, d, sill),
@@ -617,6 +622,16 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     // Concrete of the wall itself. The web counts it from the start of the track.
     let own = Sweep { shift: Some(&x), uv_origin: if WEB_LOOK { 0. } else { origin }, back, ..Sweep::default() };
     let free = || Reach { first: run.first, last: run.last, step: place.as_ref().map_or_else(|| free_ends(c, run, side), |p| p.free) };
+    let sheets = |look: &Look, rise: &dyn Fn(f64) -> f64| {
+        for (row, stop) in whole_bays(look, &free(), [a, z], &|d| cut && on_siding(c, d, x(d))) {
+            acoustic_wall(b, look, free(), row, side, &x, rise);
+            if let Some(d) = stop {
+                #[cfg(test)]
+                super::cut_ends::note("wall", d, x(d));
+                end_post(b, look, &free(), d, side, &x, rise);
+            }
+        }
+    };
     // Barriers surveyed bay by bay. Their heights are read above the rail.
     if let Some(look) = look_of(style) {
         if let Some(Place { deep, free, .. }) = &place {
@@ -643,7 +658,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         if place.is_none() {
             super::wall_feet::ledge(b, [a, z], side, offset, look.foot, &x);
         }
-        return acoustic_wall(b, look, free(), [a, z], side, &x, &|_| 0.);
+        return sheets(look, &|_| 0.);
     }
     let height = |d: f64, _: f64, y: f64| y + lift(d);
     // As many bays as between the posts.
@@ -697,7 +712,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             laid(b, &bays, [a, z], cement(b), &kerb, tone, 2.6, PLINTH, &lift, &even, line, false);
         }
         // Close its hollow where the wall stops.
-        for (end, at) in [(run.first, a <= run.first), (run.last, z >= run.last)] {
+        for (end, at) in [(run.first, a <= run.first), (run.last, z >= run.last)].into_iter().chain(ends.iter().map(|d| (*d, true))) {
             if at {
                 b.box_(Mat::CEMENT, end, x(end), (base + foot) / 2. + lift(end), 0.35, foot - base, 0.05, tone);
             }
@@ -715,7 +730,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         return;
     }
     if let Some(look) = sheets_of(style) {
-        return acoustic_wall(b, look, free(), [a, z], side, &x, &lift);
+        return sheets(look, &lift);
     }
     // Align panel joints to the wall, not the 60 m streaming boundaries.
     let joints = |pitch: f64, draw: &dyn Fn(f64)| {
@@ -867,8 +882,14 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     if !ribs.is_empty() && railing {
         thinned(b, [a, z], &x, THIN, |b| bars(b, false));
     }
+    // Not where a post of the wall itself stands at the end already.
+    let span = (run.last - run.first) / js::ceil((run.last - run.first) / pitch);
+    let near = |d: f64| js::abs((d - run.first) / span - js::round((d - run.first) / span)) * span < 0.3;
+    let alone: Vec<f64> = ends.iter().copied().filter(|d| !near(*d)).collect();
+    #[cfg(test)]
+    ends.iter().for_each(|d| super::cut_ends::note("wall", *d, x(*d)));
     let posts = |b: &Batch, plain: bool| {
-        joints(pitch, &|d| {
+        let stand = |d: f64| {
             if *cast {
                 return b.box_(Mat::BASE, d, x(d), 1.18, 0.316, 1.87, 0.029, 0x767778);
             }
@@ -900,7 +921,11 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
                 let head = if WEB_LOOK { Mat::STEEL } else { Mat::BASE };
                 b.box_r(head, d, x(d) - side * bend / 2., (knee + top) / 2. + rise, wide, height, deep, post, 0., 0., lean);
             }
-        })
+        };
+        joints(pitch, &stand);
+        for &d in &alone {
+            stand(d);
+        }
     };
     if railing {
         return thinned(b, [a, z], &x, POSTS, |b| posts(b, false));
@@ -969,7 +994,7 @@ pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random)
     let width = 0.2 + height * 0.81;
     let shade = tint(if rng.next() < 0.21 { 0xad9054 } else { 0x73813b }, 0.62 + 0.49 * rng.next());
     let turn = rng.next() * 6.;
-    if super::off_road::grows_in_road(&b.course, d, x, y) {
+    if super::off_road::grows_in_road(&b.course, d, x, y) || grass_in_cases(&b.course, d, x, width) {
         return;
     }
     // Nothing grows where the roads of other lines on the shared map converge.

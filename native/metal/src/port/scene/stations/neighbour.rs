@@ -4,6 +4,7 @@ use crate::js;
 use crate::lines::{Line, smoothstep};
 use crate::material::Mat;
 use crate::scene::byeongjeom_dive::way;
+use crate::scene::cut_ends::without_stubs;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::off_tracks::on_siding;
 use crate::scene::open_concrete;
@@ -464,6 +465,10 @@ pub fn mains_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
 }
 /// Stretches of a trackside fence that stay clear of the neighbouring tracks.
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
+    open_parts(c, [0., c.length], a, z, x)
+}
+/// The same for a wall that begins and ends at `within`.
+pub fn open_parts(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     let mut roads = neighbour_roads(c, a, z);
     // Not the roads in a bore below or on a deck above.
     let mid = (a + z) / 2.;
@@ -491,7 +496,7 @@ pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> 
             _ => out.push((u, v)),
         }
     }
-    out
+    without_stubs(c, within, [a, z], out, &x)
 }
 /// Every platform under the building over the tracks, with those of the other line
 /// where the two share it.

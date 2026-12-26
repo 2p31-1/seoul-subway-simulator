@@ -15,7 +15,7 @@ use super::guro_yard::{guro_layout, guro_limits, guro_yard};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
-use super::cut_sides::own_sides;
+use super::ground_walls::{self, clear_of, close_fence};
 use super::gyeongui::{cutting_end, gyeongui_footbridge};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
 use super::gyeongwon_yard::{gyeongwon_extra, spur_beside};
@@ -50,14 +50,14 @@ use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, gol
 use super::stations::everline_yard::{depot_openings, service_walk};
 use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, mate_roads, other_roads, rise};
 use super::sunk_beside::{slab_beside, risen_way, sunk, sunk_way};
-use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, road_beside, yongsan_jungang};
+use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
 use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_PALES, JAMSIL_RAIL, pickets};
-use super::gwangun_verge::{gwangun_cover, gwangun_verge};
+use super::gwangun_verge::gwangun_verge;
 use super::gyeongchun_spans::gyeongchun_spans;
 use super::onyang_hood::{draw_onyang_hood, onyang_support};
-use super::sindap_bank::{banked, draw_sindap_bank};
+use super::sindap_bank::draw_sindap_bank;
 use super::yongdap_bank::draw_yongdap_bank;
 use super::sindorim_hood::draw_sindorim_hood;
 use super::stations::bank_scrub::bank_scrub;
@@ -72,8 +72,6 @@ use super::heungseon_wood::heungseon_wood;
 use super::jayang_hood::{draw_jayang_hood, hood_support};
 use super::uline_depot::{depot_ends, on_depot_yard, uline_depot};
 use super::uline_towers::uline_towers;
-use super::stations::pungsan::stone_cut;
-use super::stations::sindun::{open_fields, walled_cut};
 use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_points, ui_spacing};
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
@@ -1631,8 +1629,12 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         }
     }
     let banks = js::max(1., js::ceil((z - a) / 4.));
-    // From, to, side and whether it is ribbed.
-    let mut walls: Vec<(f64, f64, f64, bool)> = vec![];
+    // From, to, bed and side, and whether it is ribbed.
+    let mut walls: Vec<(f64, f64, (usize, f64), bool)> = vec![];
+    let mut wall = |u: f64, v: f64, at: (usize, f64), ribbed: bool| match walls.iter_mut().rfind(|w| w.2 == at) {
+        Some(last) if last.3 == ribbed && js::abs(last.1 - u) < 0.01 => last.1 = v,
+        _ => walls.push((u, v, at, ribbed)),
+    };
     // Pale walls on the Gyeonggang Line (y1SC3C0GhiI 1821 s).
     let cast = if c.line.code == "Kh" { Color::of(0xced6db) } else { *PALE_CEMENT };
     for n in js::range(0., banks) {
@@ -1647,14 +1649,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if !join_openings(c, d, d + 0.01, s).is_empty() {
                 continue;
             }
-            // The main line comes down to Yeongdeungpo in the open.
-            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() && !open_fields(c, d) && stone_cut(c, d).is_none() && own_sides(c, d).is_none() && !gwangun_cover(c, d, s) && !banked(c, d, s) && !line_beside(c, d, x) && road_beside(c, d, x).is_none() {
+            // The main line comes down to Yeongdeungpo in the open. The app draws the walls below.
+            if crate::material::WEB_LOOK && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && ground_walls::holds(c, d, s, x) {
                 if ilsan {
-                    let ribbed = upper < RIB_TOP && ribbed_at(c, d);
-                    match walls.iter_mut().rfind(|w| w.2 == s) {
-                        Some(last) if last.3 == ribbed && js::abs(last.1 - start) < 0.01 => last.1 = end,
-                        _ => walls.push((start, end, s, ribbed)),
-                    }
+                    wall(start, end, (0, s), upper < RIB_TOP && ribbed_at(c, d));
                 } else {
                     // Line 2 cuttings south of Dangsan and Sindorim are plain, pale concrete.
                     let bare = plain_trough(c, d);
@@ -1675,15 +1673,53 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
         }
     }
+    let apart_beds = crate::seoul::map::own_decks(c, mid);
+    if !crate::material::WEB_LOOK {
+        for (bed, s) in [(0, -1.), (0, 1.), (1, -1.), (1, 1.)].into_iter().filter(|w| w.0 == 0 || apart_beds) {
+            for (u, v) in ground_walls::pieces(c, a, z, bed, s) {
+                let d = (u + v) / 2.;
+                wall(u, v, (bed, s), ilsan && ground_walls::rise(c, d) < RIB_TOP && ribbed_at(c, d));
+            }
+        }
+    }
     // The coping follows the slope of the ground instead of stepping with it.
-    for (u, v, s, ribbed) in walls {
-        let shift = |d: f64| if s < 0. { left(d) - 2.83 } else { right(d) + 2.83 };
-        let over = |d: f64, _: f64, h: f64| if h < 0. { h } else { h + js::max(-0.79, c.surface_level(d) - c.frame(d).y) };
+    for (u, v, (bed, s), ribbed) in walls {
+        let shift = |d: f64| ground_walls::foot(c, inside(d), bed, apart_beds, s);
+        let over = |d: f64, _: f64, h: f64| if h < 0. { h } else { h + js::max(-0.79, ground_walls::rise(c, d)) };
         let strip = |key: Mat, half: f64, low: f64, high: f64, tone: Color| {
             let line = [P(-half, low), P(-half, high), P(half, high), P(half, low)];
             b.sweep_with(key, u, v, &line, tone, 2., 4., Sweep { shift: Some(&shift), height: Some(&over), ..Sweep::default() });
+            // A sweep is open at both ends. What closes it lies just inside of its faces.
+            for d in if crate::material::WEB_LOOK { vec![] } else { vec![u + 0.01, v - 0.01] } {
+                let (low, high) = (over(d, 0., low), over(d, 0., high));
+                b.box_(key, d, shift(d), (low + high) / 2., 2. * half - 0.004, high - low - 0.004, 0.02, tone);
+            }
         };
-        strip(Mat::CEMENT, 0.19, -1.6, 0., CUTTING_WALL);
+        // Up to the coping, which begins a little over the ground.
+        let crest = if crate::material::WEB_LOOK { 0. } else { 0.06 };
+        if !ilsan {
+            // Line 2 cuttings south of Dangsan and Sindorim are plain, pale concrete.
+            let bare = plain_trough(c, (u + v) / 2.);
+            let plain = c.line.code == "K2" || bare;
+            strip(Mat::CEMENT, 0.19, -1.6, crest, if plain { PALE_CUT } else { cast });
+            strip(if plain { Mat::CEMENT } else { Mat::COLUMN }, 0.23, crest, 0.84, color(if plain { 0xb4aea2 } else { 0xc3beb2 }));
+            if !bare {
+                strip(Mat::STEEL, 0.22, 0.845, 0.935, color(0x52565a));
+            }
+            // Smooth pale concrete at Sillim, with a joint between the pours.
+            interval(
+                u,
+                v,
+                ground_walls::PIECE,
+                &mut |d, _| {
+                    let top = over(d, 0., 0.);
+                    b.box_(Mat::COLUMN, d, shift(d) - s * 0.192, (top - 1.6) / 2., 0.012, top + 1.6, 0.045, 0x8f897d);
+                },
+                0.,
+            );
+            continue;
+        }
+        strip(Mat::CEMENT, 0.19, -1.6, crest, CUTTING_WALL);
         if ribbed {
             // Low parapet at the mouth of the cutting: a pale rib every 1.6 m on a
             // darker wall, with a pipe rail along the top.
@@ -1821,7 +1857,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             };
             // Its posts go down to 1.575 m below the rail.
             let founded = |(u, v)| carried(c, u, v, side, x0, FENCE + 0.035, -1.575);
-            for (a1, z1) in fenced.into_iter().flat_map(beside).filter(|(u, v)| v > u).flat_map(|(u, v)| beside_levels(c, u, v)).flat_map(clear).flat_map(founded) {
+            for (a1, z1) in fenced.into_iter().flat_map(beside).filter(|(u, v)| v > u).flat_map(|(u, v)| beside_levels(c, u, v)).flat_map(clear).flat_map(founded).flat_map(|(u, v)| clear_of(c, u, v, side, x0)) {
+                close_fence(b, a1, z1, side, x0);
                 interval(a1, z1, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + side * FENCE, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
                 for y in [-0.44, 0.03, 0.48] {
                     let x = side * FENCE;

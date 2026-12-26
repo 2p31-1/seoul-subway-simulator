@@ -49,7 +49,14 @@ const WEST: [Point; 11] = [
 /// Edges of the paths and the hedge to the right of those lines. The river is
 /// on the right of the eastern one and on the left of the western one.
 const RED: [f64; 2] = [10.2, 13.8];
-const HEDGE: [f64; 2] = [7.2, 9.4];
+const HEDGE: [f64; 2] = [7.2, 8.8];
+/// Taller bushes in the middle of the hedge, one every so many metres: how far to the right,
+/// their least height and what is added to it, and their width. The film shows the hedge up
+/// to the edge of the expressway (#56236), which lies some metres over the paths here and hid
+/// the low ones. Estimates.
+const TALL: f64 = 8.2;
+const EVERY: f64 = 2.2;
+const BUSH: [f64; 3] = [2.7, 0.8, 2.4];
 const OCHRE: [f64; 2] = [-19.4, -17.2];
 const DARK: [f64; 2] = [-17.2, -14.2];
 const TREES: f64 = -21.4;
@@ -119,6 +126,14 @@ fn paths(b: &Batch) {
                 lot.shrubs(&bed, 1.5, 1.3, 0x7f9a5c, &random(56236. + i));
             }
         }
+        for i in js::range(0., js::floor(east.length() / EVERY)) {
+            let p = east.at((i + 0.5) * EVERY, TALL);
+            let [least, more, wide] = BUSH;
+            if b.kit.has(FOLIAGE) && free(p, 1.) {
+                let rng = random(56227. + i);
+                tree(b, p[0], ground(p[0], p[1]), p[1], least + rng.next() * more, &rng, wide, false);
+            }
+        }
         for i in js::range(0., js::floor(west.length() / 9.)) {
             let p = west.at(4. + i * 9. + rng.next() * 2., TREES - rng.next());
             let (h, w) = (6. + rng.next() * 2.5, 4.6 + rng.next() * 1.4);
@@ -152,6 +167,7 @@ mod tests {
     use super::super::viaduct::tests::{courses, flat};
     use super::*;
     use crate::material::Surfaces;
+    use crate::scene::seoul_facades::load_seoul_trees;
     use crate::scene::stations::lot::lot_ground;
     use crate::scene::verge::set_verge_land;
 
@@ -195,6 +211,44 @@ mod tests {
         assert!(list.len() >= 90 && list.len() == posts(1).len(), "{}", list.len());
         for [x, z] in list {
             assert!(covered(x, z) && beside(&EAST, x, z).is_some_and(|q| q > RED[1] + 0.2), "{x} {z}");
+        }
+    }
+    /// The hedge has bushes that reach over the edge of the road, without a gap, and none of
+    /// it hangs over the carriageway or the red path.
+    #[test]
+    fn the_hedge_rises_between_the_road_and_the_path() {
+        let plants = |dir: usize| -> Vec<([f64; 2], f64, f64)> {
+            let c = &courses("KfG")[dir];
+            set_verge_land(c, flat(16., 9.));
+            let kit = Surfaces::open();
+            load_seoul_trees(&kit);
+            let b = Batch::new(c, &kit, "jungnang");
+            paths(&b);
+            let draws = b.finish().draws;
+            let leaves = draws.iter().filter(|d| d.material == FOLIAGE).flat_map(|d| &d.instances);
+            let all = leaves.map(|i| {
+                let [u, up, v, at] = i.columns.map(|c| c.map(f64::from));
+                // The cards are one unit wide and high.
+                ([at[0], at[2]], js::max(js::hypot(&u), js::hypot(&v)) / 2., js::hypot(&up))
+            });
+            let mut out: Vec<_> = all.filter(|(p, ..)| beside(&EAST, p[0], p[1]).is_some_and(|q| q > 0.)).collect();
+            out.sort_by(|p, q| p.partial_cmp(q).unwrap());
+            out
+        };
+        let list = plants(0);
+        assert!(list == plants(1));
+        let mut tall = vec![];
+        for (p, reach, high) in list {
+            let q = beside(&EAST, p[0], p[1]).unwrap();
+            assert!(q - reach > 5. && q + reach < RED[0], "{p:?} {q} {reach}");
+            if high > 2.6 {
+                tall.push(p);
+            }
+        }
+        assert!(tall.len() > 180, "{}", tall.len());
+        for p in &tall {
+            let near = tall.iter().filter(|q| js::hypot(&[p[0] - q[0], p[1] - q[1]]) < EVERY + 0.6).count();
+            assert!(near > 1, "{p:?} stands alone");
         }
     }
     #[test]

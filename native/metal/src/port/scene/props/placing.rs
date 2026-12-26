@@ -123,7 +123,7 @@ pub(crate) use forecourt::{LowRoof, low_roofs, square, street_doors, taken};
 pub(crate) use guideway::guideway_things;
 pub(crate) use jungnang::{jungnang_ground, jungnang_paths};
 pub(crate) use kerb::{along, crossing, on_crossing};
-pub(crate) use lineside::{crossing_head, crossing_signs, scrub_cases};
+pub(crate) use lineside::{crossing_head, crossing_signs, grass_in_cases, scrub_cases};
 pub(crate) use local::kerb_room;
 pub(crate) use mast::mast_fittings;
 pub(crate) use mast_plate::{blue_headed, mast_plates, plate_side, warned};
