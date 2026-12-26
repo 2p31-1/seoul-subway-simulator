@@ -20,7 +20,7 @@ pub fn eye_of(line: &str, stop: &str) -> Option<Eye> {
         ("K8", "804" | "807") => Eye::Dome(0.34),
         ("K7", "736") => Eye::Dome(0.),
         // Hongik University, airport railway: #971.
-        ("Ke", "A03") => Eye::Dome(0.42),
+        ("Ke", "A03") => Eye::Dome(0.34),
         ("K4", "427") | ("Kd", "K214" | "K217") => Eye::Case,
         _ => return None,
     })
