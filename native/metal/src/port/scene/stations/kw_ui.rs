@@ -328,6 +328,8 @@ fn monitors(b: &Batch, id: &str, upper: &Upper) {
 fn canopy<'a>(e: &Entrance<'a>) -> Option<&'a str> {
     Some(match (e.station, e.exit) {
         ("북한산우이", "1" | "2") | ("가오리", "2") | ("삼양" | "삼양사거리" | "북한산보국문" | "정릉", "1") => e.exit,
+        // Of the same kind as exit 1 (45900, 45901, 45902).
+        ("삼양", "2") => e.exit,
         // The map has one exit without a number. This kind stands over exit 1 (45968, 45969).
         ("솔샘", "") => "1",
         _ => return None,
@@ -393,7 +395,7 @@ fn portal(b: &Batch, e: &Entrance, s: &Site, number: &str) {
         }
         // Plans and rules on both piers.
         block(Mat::PAINT, x, 1.6, front + 0.184, 0.27, 0.46, 0.012, 0x2b2d30);
-        block(Mat::PAINT, x, 1.6, front + 0.176, 0.23, 0.38, 0.006, if side > 0. { 0xe3e4de } else { 0xd9cf7a });
+        block(Mat::PAINT, x, 1.6, front + 0.176, 0.23, 0.38, 0.006, if side > 0. { 0xe3e4de } else if (e.station, number) == ("삼양", "2") { 0xc9d3dc } else { 0xd9cf7a });
         panes(b, s, side * edge, front + 0.85, back, &|_| FLAT - 0.02, 0x9da2a3);
     }
     // Low granite walls hold the landing (19062, 30638, 45969).
@@ -519,8 +521,34 @@ fn house(b: &Batch, e: &Entrance, s: &Site) {
     for h in js::upto(from + 1.1, TOP - 0.5, 1.1) {
         block(Mat::BASE, 0., h, mid, 2. * half + 0.012, 0.014, long + 0.012, 0xa3a29f);
     }
+    // Solbat Park (exit 2) is of glass from the corner on the left of the doors. A strip of
+    // louvres and a blank wall follow on the front (26655, 24784, 30628).
+    let glazed = e.station == "솔밭공원";
+    if glazed {
+        const PANE: u32 = 0x94a9ab;
+        const BAR: u32 = 0x5b6063;
+        let [u0, u1] = [-0.2 * half, half];
+        let end = front + long * 0.66;
+        let (mu, mv) = ((u0 + u1) / 2., (front + end) / 2.);
+        block(Mat::PAINT, mu, from + high / 2., front - 0.012, u1 - u0, high - 0.1, 0.02, PANE);
+        block(Mat::PAINT, half + 0.012, from + high / 2., mv, 0.02, high - 0.1, end - front, PANE);
+        for t in [0., 0.14, 0.21, 0.37, 0.58, 0.65, 0.81, 1.] {
+            let h = from + 0.05 + t * (high - 0.1);
+            block(Mat::PAINT, mu, h, front - 0.03, u1 - u0 + 0.05, 0.05, 0.05, BAR);
+            block(Mat::PAINT, half + 0.03, h, mv, 0.05, 0.05, end - front, BAR);
+        }
+        for i in js::range_to(0., 6.) {
+            block(Mat::PAINT, u0 + (u1 - u0) * i / 6., from + high / 2., front - 0.03, 0.05, high - 0.1, 0.05, BAR);
+            block(Mat::PAINT, half + 0.03, from + high / 2., front + (end - front) * i / 6., 0.05, high - 0.1, 0.05, BAR);
+        }
+        let (u, w) = (-0.3 * half, 0.2 * half);
+        block(Mat::PAINT, u, from + high / 2., front - 0.01, w, high - 0.1, 0.03, 0x85888a);
+        for h in js::upto(from + 0.15, TOP - 0.15, 0.24) {
+            block(Mat::PAINT, u, h, front - 0.03, w - 0.04, 0.05, 0.03, 0xa9acad);
+        }
+    }
     // Louvres from top to bottom (26656, 30631).
-    for side in [-1., 1.] {
+    for side in [-1., 1.].into_iter().filter(|_| !glazed) {
         block(Mat::PAINT, side * (half + 0.01), from + high / 2., mid + long * 0.12, 0.03, high - 0.1, 1.2, 0x85888a);
         for h in js::upto(from + 0.15, TOP - 0.15, 0.24) {
             block(Mat::PAINT, side * (half + 0.03), h, mid + long * 0.12, 0.03, 0.05, 1.16, 0xa9acad);
@@ -534,7 +562,9 @@ fn house(b: &Batch, e: &Entrance, s: &Site) {
         rect(p, "#4b4643", 0., 0., 720., 96.);
         rect(p, "#a3c62f", 24., 26., 44., 44.);
         write(p, e.station, 250., 50., 50., 330., "#f6f5ee", 700);
-        write(p, e.en, 560., 52., 24., 290., "#f6f5ee", 700);
+        write(p, e.en, 540., 52., 24., 230., "#f6f5ee", 700);
+        // Its number at the far end (24784, 30628, and 20270, 30631 at 4.19).
+        write(p, "2", 690., 52., 46., 40., "#f0bd16", 700);
     });
     block(Mat::PAINT, 0., 2.52, front - 0.04, 2. * door, 0.44, 0.16, 0x4b4643);
     let wide = js::min(2. * door - 0.1, 2.9);

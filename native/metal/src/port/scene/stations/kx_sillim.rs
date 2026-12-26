@@ -11,9 +11,13 @@ use super::k1n_survey::{Room, Spot};
 use super::k7_survey::both;
 use super::line2_halls::{Side, Upper};
 use crate::canvas::{Pen, css};
+use crate::course::Platform;
 use crate::js::{self, PI};
+use crate::lines::Stop;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::concourse::{rect, write};
+use crate::scene::concourse::{arrow, rect, write};
+use crate::scene::korean_signs::read_board;
+use crate::scene::way::gap_at;
 use crate::scene::exit_shape::{panes, prism};
 use crate::scene::geometry::*;
 use crate::scene::subway_entrances::Entrance;
@@ -123,6 +127,184 @@ pub fn platform(b: &Batch, id: &str, side: &Side) {
     }
     if let Some(d) = best.filter(|_| has_cases(id)) {
         cases(&spot(d));
+    }
+}
+/// Names with the addition in brackets, as printed on the boards (5047, 23988, 5314, 6943).
+pub fn full_name(stop: &Stop) -> String {
+    match &*stop.name {
+        "대방" => "대방(성애병원)".into(),
+        "보라매병원" => "보라매병원(전문건설회관)".into(),
+        "관악산" => "관악산(서울대)".into(),
+        name => name.into(),
+    }
+}
+fn full_english(stop: &Stop) -> String {
+    if &*stop.name == "관악산" { "Gwanaksan(Seoul National Univ.)".into() } else { stop.en.to_string() }
+}
+/// Diagram of the line itself: on the Ui-Sinseol Line with a green head, green stops on a grey line
+/// and slanting names (1057, 34099, 32), on the Sillim Line low, with this station in red
+/// (28803, 20191). Some boards of the Sillim Line are higher and have a dark head (6974).
+fn line_map(b: &Batch, here: &str) -> Mat {
+    let line = &b.course.line;
+    let ui = line.code == "Kl";
+    let [w, h] = if ui { [768., 516.] } else { [1024., 360.] };
+    let stops = line.stops.clone();
+    let here = here.to_string();
+    print(b, &if ui { "Ui line map".to_string() } else { format!("Sillim line map {here}") }, w, h, 1., move |p| {
+        rect(p, "#f5f5f2", 0., 0., w, h);
+        let (tone, dot, y, size) = if ui { ("#8f9396", "#a3c62f", 330., 24.) } else { ("#3a3f55", "#7f93c8", 262., 30.) };
+        if ui {
+            rect(p, "#a3c62f", 0., 0., w, 84.);
+            write(p, "우이신설선 노선도", 210., 36., 38., 360., "#26282b", 700);
+            write(p, "Ui-Sinseol Line", 210., 68., 18., 360., "#26282b", 500);
+        }
+        let (left, right) = (50., 150.);
+        let step = (w - left - right) / (stops.len() as f64 - 1.);
+        rect(p, tone, left, y - 5., w - left - right, 10.);
+        for (i, stop) in stops.iter().enumerate() {
+            let x = left + step * i as f64;
+            let red = !ui && stop.code == here;
+            p.set_fill_style(css(if red { "#c03a40" } else { dot }));
+            p.begin_path();
+            p.arc(x, y, 12., 0., PI * 2.);
+            p.fill();
+            let ink = if red { "#c03a40" } else { "#26282b" };
+            p.save();
+            p.translate(x + 4., y - 20.);
+            p.rotate(-PI / 4.);
+            let wide = stop.name.chars().count() as f64 * size;
+            write(p, &stop.name, wide / 2., 0., size, wide, ink, 700);
+            write(p, &stop.en, wide / 2., size * 0.8, size * 0.42, wide, ink, 500);
+            p.restore();
+        }
+    })
+}
+/// Maps on the fixed panes. On the Ui-Sinseol Line one hangs at the top of the pane on the right
+/// of each door, that of the network and that of the line in turn (7193, 3127, 26643, 408). On the
+/// Sillim Line both are between two doors, the line on the left (28803, 29982), at Boramae Park and
+/// Sillim on the right (6946, 20191, 28577). Bays without any are seen as well (29500), so every
+/// second one has them. `right` says whether `d` grows to the right for someone facing the doors.
+#[allow(clippy::too_many_arguments)]
+pub fn window_map(b: &Batch, st: &Platform, network: Option<Mat>, [d, x, f]: [f64; 3], s: f64, l: f64, right: bool, doors: &[f64], width: f64) {
+    let after = doors.iter().position(|door| js::abs(d - l / 2. - door - width / 2.) < 0.05);
+    let before = doors.iter().position(|door| js::abs(d + l / 2. - door + width / 2.) < 0.05);
+    // The door on the left of this pane, and the one on its right.
+    let (left, other) = if right { (after, before) } else { (before, after) };
+    let hang = |key: Mat, h: f64, w: f64, tall: f64| b.face(key, d, x, h, w, tall, s * HALF, WHITE, 0.);
+    if b.course.line.code == "Kl" {
+        let Some(door) = left else { return };
+        let w = js::min(1.1, l - 0.2);
+        hang(network.filter(|_| door % 2 == 0).unwrap_or_else(|| line_map(b, "")), f + 1.81, w, w * 0.672);
+        return;
+    }
+    // Bays count from the lower end, and those at the ends of the platform have no map.
+    let bay = doors.iter().filter(|door| **door < d).count();
+    if bay % 2 == 0 || bay == doors.len() || left.is_some() == other.is_some() {
+        return;
+    }
+    if left.is_some() != matches!(&*st.stop.code, "S405" | "S408") {
+        let w = js::min(1.15, l - 0.3);
+        hang(line_map(b, &st.stop.code), f + 1.62, w, w * 0.3516);
+    } else if let Some(map) = network {
+        let w = js::min(1.2, l - 0.3);
+        hang(map, f + 1.62, w, w * 0.75);
+    }
+}
+/// Charcoal board over the platform. The arrow and the badge are on the side of the
+/// track, the nearer name next to them (41910, 4575, 6972). False on other lines.
+pub fn boarding(b: &Batch, st: &Platform, near: bool, [d, x, h]: [f64; 3], roof: f64) -> bool {
+    if !ours(b) {
+        return false;
+    }
+    let c = &b.course;
+    let stops = &c.line.stops;
+    let up = (c.dir > 0.) == near;
+    let Some(at) = stops.iter().position(|s| s.code == st.stop.code) else { return false };
+    let ahead: Vec<&Stop> = if up { stops[at + 1..].iter().collect() } else { stops[..at].iter().rev().collect() };
+    let mut names: Vec<&Stop> = read_board(&c.line.code, &st.stop.code, up)
+        .into_iter()
+        .flatten()
+        .filter_map(|name| ahead.iter().find(|s| name.split('(').next() == Some(&*s.name)).copied())
+        .collect();
+    if let (true, Some(first), Some(last)) = (names.is_empty(), ahead.first(), ahead.last()) {
+        names.push(first);
+        if first.code != last.code {
+            names.push(last);
+        }
+    }
+    let track = if near { 0. } else { gap_at(c, st.d) };
+    let right = (track - x) * b.layout_sign(d) > 0.;
+    b.box_(Mat::RUBBER, d, x, h, 2.54, 0.46, 0.14, 0x2b2e31);
+    for (yaw, right) in [(0., right), (PI, !right)] {
+        let key = print(b, &format!("Sillim way {} {up} {right}", st.stop.code), 1280., 220., 1.05, |p| {
+            rect(p, "#34363b", 0., 0., 1280., 220.);
+            // Beyond the last stop (41282).
+            if names.is_empty() {
+                write(p, "종착역", 640., 84., 66., 400., "#ffffff", 700);
+                write(p, "Last Station", 640., 158., 38., 400., "#ffffff", 500);
+                return;
+            }
+            let at = |x: f64| if right { 1280. - x } else { x };
+            arrow(p, at(96.), 110., 74., if right { PI / 2. } else { -PI / 2. }, "#ffffff");
+            p.set_fill_style(css("#3558c8"));
+            p.begin_path();
+            p.arc(at(250.), 110., 74., 0., PI * 2.);
+            p.fill();
+            write(p, "신림선", at(250.), 112., 48., 132., "#ffffff", 700);
+            // The names follow the badge closely (41910, 4574, 6943).
+            let mut from = 352.;
+            for stop in &names {
+                // Only the last stop has its addition here (4575, 41279, 104).
+                let name = if &*stop.name == "관악산" { full_name(stop) } else { stop.name.to_string() };
+                let en = full_english(stop);
+                let wide = js::max(name.chars().count() as f64 * 50., en.chars().count() as f64 * 15.5);
+                write(p, &name, at(from + wide / 2.), 86., 56., wide, "#ffffff", 700);
+                write(p, &en, at(from + wide / 2.), 158., 30., wide, "#ffffff", 500);
+                from += wide + 36.;
+            }
+        });
+        b.plate(key, d, x, h, 2.46, 0.42, yaw, 0.076, WHITE);
+    }
+    for off in [-0.76, 0.76] {
+        b.box_(Mat::STEEL, d, x + off, (roof + h) / 2., 0.035, roof - h, 0.035, 0x2f3236);
+    }
+    true
+}
+/// White lozenge with the name on each leaf of the screens (5636, 5466, 41281, 23988).
+/// It came some time after May 2022 (6959, 6965).
+pub fn leaf_name(leaf: &Batch, st: &Platform, [d, x, f]: [f64; 3], s: f64) {
+    let key = print(leaf, &format!("Sillim leaf {}", st.stop.code), 480., 150., 0.95, |p| {
+        // The corners show the dark glass.
+        rect(p, "#3d474b", 0., 0., 480., 150.);
+        let round = |p: &Pen, color: &str, r: f64| {
+            rect(p, color, 75., 75. - r, 330., 2. * r);
+            for x in [75., 405.] {
+                p.set_fill_style(css(color));
+                p.begin_path();
+                p.arc(x, 75., r, 0., PI * 2.);
+                p.fill();
+            }
+        };
+        round(p, "#7f93c8", 74.);
+        round(p, "#f4f5f4", 68.);
+        p.set_fill_style(css("#3558c8"));
+        p.begin_path();
+        p.arc(78., 75., 54., 0., PI * 2.);
+        p.fill();
+        write(p, &st.stop.code, 78., 77., 34., 96., "#ffffff", 600);
+        write(p, &if st.stop.code == "S402" { full_name(&st.stop) } else { st.stop.name.to_string() }, 280., 62., 60., 270., "#26282b", 700);
+        write(p, &st.stop.en, 280., 116., 24., 260., "#26282b", 500);
+    });
+    leaf.face(key, d, x + s * 0.021, f + 1.75, 0.68, 0.2125, s * HALF, WHITE, 0.);
+}
+/// Glass door in a pale frame at the end of a platform, beside the screens.
+pub fn end_door(b: &Batch, [d, x, f]: [f64; 3], dir: f64) {
+    b.box_(Mat::PAINT, d + dir * 0.15, x, f + 1.09, 1.16, 2.18, 0.05, 0xe4e5e1);
+    b.box_(Mat::PAINT, d + dir * 0.18, x, f + 1.06, 1., 2.02, 0.03, 0x1b2023);
+    // Red on the left for someone in front of it, at either end (41281, 41282).
+    let left = dir * b.layout_sign(d);
+    for (o, color) in [(0.15, 0xb5262c), (-0.15, 0x1f9a58)] {
+        b.box_(Mat::PAINT, d + dir * 0.198, x + left * o, f + 1.75, 0.17, 0.17, 0.008, color);
     }
 }
 /// Pictures were found at these stations (2169, 38477 for S403 and S407). The

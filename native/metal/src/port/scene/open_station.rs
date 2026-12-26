@@ -501,6 +501,7 @@ pub fn station_doors(
     let purple = c.line.code == "K4" && st.stop.code == "421";
     // Dongmyo (#27896) has lilac strips beside its doors.
     let lilac = maker.is_some() && c.line.code.starts_with("K1") && st.stop.code == "127";
+    let sillim = !WEB_LOOK && c.line.code == "Kn";
     let jamb = if lilac { 0x7560ab } else if purple { 0x7a66ad } else if orange { 0xeb923a } else if gtx { gtx_pink } else if uline { 0xe6e6e2 } else { metal };
     let xx = x - s * 0.12;
     b.sweep(
@@ -561,7 +562,7 @@ pub fn station_doors(
         }
         if orange {
             b.sweep(Mat::PAINT, a, z, &[P(q, top), P(q, top + 0.064)], jamb, 1., 3.2);
-        } else if strip.is_none() && !bare_head && !maker.is_some_and(|m| m.plain) && (WEB_LOOK || !uline) {
+        } else if strip.is_none() && !bare_head && !maker.is_some_and(|m| m.plain) && (WEB_LOOK || !uline) && !sillim {
             let (low, high) = match maker.and_then(|m| m.strip) {
                 Some(strip) => (0.004, strip),
                 None => (0.068, if gtx { 0.16 } else if gold { 0.125 } else { 0.099 }),
@@ -579,7 +580,7 @@ pub fn station_doors(
         // Names on the heads of Korail stand below both seams (#3882, #7409, #660),
         // so do those of Seohae and Incheon (#513, #29140).
         let railway = labels.korail && maker.is_none() || printed.is_some();
-        for h in if railway { [0.51, 0.57] } else { [0.32, 0.55] } {
+        for h in if railway { [0.51, 0.57] } else if sillim { [0.13, 0.6] } else { [0.32, 0.55] } {
             b.sweep(Mat::BASE, a, z, &[P(q, top + h), P(q, top + h + 0.009)], 0x787e85, 1., 3.2);
         }
     }
@@ -728,7 +729,11 @@ pub fn station_doors(
             if teal.is_some() && l > 0.9 {
                 goldline::exit_bar(b, d, pane + s * 0.024, s, f);
             }
-            let mapped = labels.network_map.filter(|_| {
+            if !WEB_LOOK && matches!(&*c.line.code, "Kl" | "Kn") && l > 1. {
+                let right = s * b.layout_sign(d) > 0.;
+                super::stations::kx_sillim::window_map(b, st, labels.network_map, [d, pane + s * 0.022, f], s, l, right, positions, width);
+            }
+            let mapped = labels.network_map.filter(|_| WEB_LOOK || !matches!(&*c.line.code, "Kl" | "Kn")).filter(|_| {
                 let long = j == 0. && l > 1.2;
                 bays.set(bays.get() + i32::from(long));
                 long && bays.get() % 4 == 2
@@ -753,7 +758,7 @@ pub fn station_doors(
                 if l > 0.9 {
                     b.box_(Mat::PAINT, d, pane, f + 1.02, 0.034, 0.018, 0.52, 0xeccfce);
                 }
-            } else if panes.is_none() && !labels.korail && j == 0. && l > 0.7 {
+            } else if panes.is_none() && !labels.korail && j == 0. && l > 0.7 && !sillim {
                 b.face(labels.operator, d, pane + s * 0.021, f + 1.31, 0.407, 0.11, s * HALF, WHITE, 0.);
             }
         }
@@ -948,9 +953,9 @@ pub fn station_doors(
                         Mat::PAINT,
                         mid,
                         px,
-                        f + 1.036,
+                        f + if sillim { 1.33 } else { 1.036 },
                         0.033,
-                        if kk { 0.09 } else if red { 0.085 } else { 0.058 },
+                        if kk || sillim { 0.09 } else if red { 0.085 } else { 0.058 },
                         span - 0.106,
                         if kh && !bundang {
                             0xc03526
@@ -993,6 +998,8 @@ pub fn station_doors(
                 // EverLine prints the door number on the grey band itself.
                 if kk {
                     leaf.box_(Mat::PAINT, d + o * 0.24, px, f + 1.036, 0.037, 0.034, 0.1, 0xdfe3e2);
+                } else if sillim {
+                    super::stations::kx_sillim::leaf_name(leaf, st, [mid, px, f], s);
                 } else {
                     leaf.box_(Mat::PAINT, d + o * 0.128, px, f + 1.36, 0.04, 0.143, 0.098, 0xf0f0f0);
                     leaf.box_(Mat::PAINT, d + o * 0.128, px, f + 1.344, 0.042, 0.051, 0.076, 0x2760a1);
@@ -1004,7 +1011,7 @@ pub fn station_doors(
             // Choji has the sheets of `queue_marks` in their place (1255, 956).
             let sheets = !WEB_LOOK && &*c.line.code == "Ki" && id == "S26";
             let ansan = station_key(&c.line.code, id).0 == "K4" && ("444"..="456").contains(&station_key(&c.line.code, id).1);
-            let plain = bundang || ansan || sheets || orange_pads(&c.line.code, id) || uline && !WEB_LOOK || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
+            let plain = bundang || ansan || sheets || orange_pads(&c.line.code, id) || uline && !WEB_LOOK || sillim || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
             if panes.is_none() && look.is_none() && !metro && !older && !later && !dangsan && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
                 b.box_(Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + 0.017, 0.61, 0.01, 0.066, trim);
             }
@@ -1037,8 +1044,12 @@ pub fn station_doors(
         if let Some(map) = labels.head_map.filter(|_| uline && i % 4 == 1) {
             b.face(map, d, x + s * 0.132, top + 0.35, 3.4, 0.5, s * HALF, WHITE, 0.);
         }
-        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || i % 2 == 0 || kk && !WEB_LOOK)) {
-            b.face(header, d, x + s * if flush.is_some() { 0.134 } else { 0.132 }, top + 0.33, 2.22, 0.37, s * HALF, WHITE, 0.);
+        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || i % 2 == 0 || kk && !WEB_LOOK || sillim)) {
+            if sillim {
+                // The red lamp under the display (5466, 5636, 6959).
+                b.box_(Mat::LIGHT, d, x + s * 0.136, top + 0.1, 0.02, 0.035, 0.3, 0xb3202a);
+            }
+            b.face(header, d, x + s * if flush.is_some() { 0.134 } else { 0.132 }, top + 0.33, if sillim { 3.33 } else { 2.22 }, 0.37, s * HALF, WHITE, 0.);
         }
         // A pair of screens set into the head of the later phases, one door in
         // four: photos 33257, 31168, 33792 and 33773. The spacing is estimated.
@@ -1161,7 +1172,18 @@ pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f
         stone.unwrap_or(panel)
     };
     let dado = [P(o, -1.42), P(o, sill), P(q, sill), P(q, f)];
-    if style == "square" || stone.is_some() {
+    let uline = style == "uline" && !WEB_LOOK;
+    if uline {
+        // Dark within (34633, 33251), pale as the storey below outside (25065, 44740, 46009, 43852).
+        b.sweep(Mat::BASE, a, z, &dado[..3], 0xd3d7db, 1., 3.2);
+        b.sweep(Mat::BASE, a, z, &dado[2..], apron, 1., 3.2);
+        // At City Hall and the Northern Office panels close the end by the way out (25063, 24780).
+        if matches!(&*st.stop.code, "U114" | "U120") {
+            let long = (z - a) * 0.2;
+            let d = if super::stations::uline_ways::way_out(&b.course, st) > 0. { z - long / 2. } else { a + long / 2. };
+            b.box_(Mat::BASE, d, x, (sill + head) / 2., 0.08, head - sill, long, 0xd3d7db);
+        }
+    } else if style == "square" || stone.is_some() {
         let tile = Wall::Square.pitch();
         let uv_origin = js::round(st.d / tile) * tile;
         b.sweep_with(Wall::Square.material(), a, z, &dado, apron, tile, 3.2, Sweep { uv_origin, ..Sweep::default() });
@@ -1204,7 +1226,8 @@ pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f
     }
     if style == "uline" {
         rail(f + 1.17, 0.068);
-        for i in 0..5 {
+        // Each side has one V, which `uline::storey` stands on the frame below (25065, 46009).
+        for i in 0..if uline { 0 } else { 5 } {
             let d = a + (z - a) * (i as f64 + 0.5) / 5.;
             let v = x + s * 0.14;
             for k in [-1., 1.] {

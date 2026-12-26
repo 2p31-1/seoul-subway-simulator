@@ -1404,7 +1404,9 @@ fn line_board(stop: &Stop, tall: bool, sillim: bool) -> Panel {
             text(p, &station.en, at, y + en.0, en.1, en.2, shade, 500, false);
         }
     };
-    Panel { edge: Some(if sillim { 0xd4d5d3 } else { 0x2c7a34 }), ..Panel::new(w / 768., h / 768., w, h, paint) }
+    // The Sillim Line prints the name on the wall panel itself (6939, 7574, 6956, 6946).
+    let edge = if sillim { WEB_LOOK.then_some(0xd4d5d3) } else { Some(0x2c7a34) };
+    Panel { edge, ..Panel::new(w / 768., h / 768., w, h, paint) }
 }
 /// Coloured part of a pill board, on the side the train does not head for.
 struct Pill {

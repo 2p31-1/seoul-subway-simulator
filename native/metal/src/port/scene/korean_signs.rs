@@ -90,7 +90,7 @@ fn english(s: &Stop) -> &str {
 /// direction of a line: `up` follows the order of its stops. The nearest name
 /// comes first, also where the board has its arrow at the right and runs the
 /// other way. Danggogae on two boards of the Ansan section is Buramsan now.
-fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&'static str]> {
+pub(super) fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&'static str]> {
     let line = if line.starts_with("K5") { "K5" } else { line };
     let names: &'static [&'static str] = match (line, code, up) {
         // 4508.
@@ -182,6 +182,12 @@ fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&'static str
         // 4574, 4457, 38495, 38487, 6140, 38480.
         ("Kn", "S402" | "S404" | "S405" | "S406" | "S407", true) => &["신림", "관악산(서울대)"],
         // 4573.
+        // 41910.
+        ("Kn", "S404", false) => &["대방", "샛강"],
+        // 6943.
+        ("Kn", "S409", true) => &["관악산(서울대)"],
+        // 107, 45356, 108 and 6936. At Sillim only the hall says so (23542).
+        ("Kn", "S406" | "S407" | "S408", false) => &["보라매", "샛강"],
         ("Kn", "S403", true) => &["보라매", "관악산(서울대)"],
         // 4572, 2277.
         ("Kn", "S408", true) => &["서원", "관악산(서울대)"],
@@ -2836,6 +2842,75 @@ impl KoreanSigns {
             self.horizontal(p, 384. + side * head.arrow, 54., side, 30., INK);
         }
     }
+    /// Printed on the pale head itself, round a small display over the door: the last
+    /// stop in grey, this one and the next, to the right whichever way the train runs
+    /// (5636, 5466, 6959, 6965, 23988). At Sillim they run to the left on both sides
+    /// (5045, 6929). The picture on the display is an estimate.
+    fn sillim_header(&self, p: &Pen, prev: Option<&Stop>, next: Option<&Stop>) {
+        let island = self.s.code == "S408";
+        p.set_fill_style(hex(0xf0f1ee));
+        p.fill_rect(0., 0., 1152., 128.);
+        p.set_fill_style(hex(0x15181c));
+        p.fill_rect(481., 10., 190., 107.);
+        p.set_fill_style(hex(0x3f8fd0));
+        p.fill_rect(486., 15., 50., 22.);
+        p.set_fill_style(hex(0xdfe6ee));
+        p.fill_rect(486., 39., 50., 56.);
+        let at = |stop: &Stop| self.line.stops.iter().position(|s| s.code == stop.code);
+        let end = match (at(&self.s), next.and_then(at)) {
+            (Some(i), Some(j)) if j > i => self.line.stops.last(),
+            (Some(_), Some(_)) => self.line.stops.first(),
+            _ => None,
+        };
+        if let Some(end) = end {
+            self.label(p, &format!("{} 방면", end.name), 603., 48., 25., 126., YELLOW, 700);
+            self.label(p, &format!("For {}", english(end)), 603., 82., 16., 126., WHITE, 500);
+        }
+        let (navy, faded) = (hex(0x2c3a80), hex(0xa9acad));
+        // Badge and names from `x` on, or up to it. Gives the other edge. What is in brackets
+        // is smaller (6974, 5047).
+        let place = |stop: &Stop, x: f64, back: bool, size: f64, ink: Ink, tint: Ink| {
+            let full = super::stations::kx_sillim::full_name(stop);
+            let (name, more) = full.split_at(full.find('(').unwrap_or(full.len()));
+            let main = name.chars().count() as f64 * size * 0.96;
+            let rest = more.chars().count() as f64 * size * 0.36;
+            let wide = js::max(main + rest, js::min(170., js::length(english(stop)) as f64 * size * 0.26));
+            let r = size * 0.42;
+            let whole = 2. * r + 8. + wide;
+            let left = if back { x - whole } else { x };
+            self.badge(p, left + r, 48., r, &stop.code, tint, WHITE);
+            let from = left + 2. * r + 8.;
+            let start = from + (wide - main - rest) / 2.;
+            self.label(p, name, start + main / 2., 46., size, main, ink, 700);
+            if !more.is_empty() {
+                self.label(p, more, start + main + rest / 2., 50., size * 0.55, rest, ink, 600);
+            }
+            let mid = from + wide / 2.;
+            self.label(p, english(stop), mid, 46. + size * 0.82, size * 0.5, wide, ink, 500);
+            self.label(p, readings(&stop.name).unwrap_or_default(), mid, 46. + size * 1.35, size * 0.36, wide, ink, 500);
+            if back { left } else { left + whole }
+        };
+        let way = if island { -1. } else { 1. };
+        let wedge = |x: f64, ink: Ink| {
+            p.set_fill_style(ink);
+            p.begin_path();
+            p.move_to(x - 6. * way, 46.);
+            p.line_to(x + 7. * way, 56.);
+            p.line_to(x - 6. * way, 66.);
+            p.fill();
+        };
+        // This station and the next lie on one side of the display, the last on the other.
+        let (near, far) = if island { (469., 683.) } else { (683., 469.) };
+        let edge = place(&self.s, near, island, 36., INK, navy);
+        if let Some(next) = next {
+            wedge(edge + way * 15., navy);
+            place(next, edge + way * 30., island, 23., INK, navy);
+        }
+        if let Some(prev) = prev {
+            wedge(far - way * 8., faded);
+            place(prev, far - way * 26., !island, 23., faded, hex(0x8f98b4));
+        }
+    }
     pub fn header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         if matches!(&*self.line.code, "Ka" | "Ki") && !self.outside || self.line.code == "Kb" || super::stations::ki_south::stripe(&self.line.code, &self.s.code).is_some() {
             return self.incheon_header(p, side, prev, next);
@@ -2848,6 +2923,9 @@ impl KoreanSigns {
         }
         if self.line.code == "Kg" || self.line.code.starts_with("Ko") {
             return self.printed_header(p, side, prev, next);
+        }
+        if self.line.code == "Kn" && !WEB_LOOK {
+            return self.sillim_header(p, prev, next);
         }
         if self.maglev {
             p.set_fill_style(hex(0xb9bfc4));
