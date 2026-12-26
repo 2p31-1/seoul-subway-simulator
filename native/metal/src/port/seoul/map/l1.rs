@@ -95,6 +95,23 @@ pub fn south_turn(key: &str, stops: &[&str], run: &Run) -> Option<&'static str> 
         _ => None,
     }
 }
+/// 구로에서 떠나거나 끝나는 경부선 열차의 `Course`이면 그 승강장의 선로(guro_yard.rs의 번호).
+pub fn turns_at_guro(c: &Course) -> Option<usize> {
+    if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
+        return None;
+    }
+    // 자리마다 묻는 값이라 한 번만 찾는다.
+    struct Turn(Option<usize>);
+    let find = || {
+        let guro = c.track.stops.iter().find(|s| c.line.stops[s.i].code == "141");
+        Turn(match guro.and_then(|s| s.platform.as_deref()) {
+            Some("5") => Some(4),
+            Some("9") => Some(8),
+            _ => None,
+        })
+    };
+    c.memo.peek(find).0
+}
 /// 달리는 선로를 정하는 종별. 같은 종별에서도 서는 역에 따라 선로가 다르다.
 pub fn road_kind(key: &str, stops: &[&str], run: &Run) -> Option<&'static str> {
     let calls = |name: &str| run.calls.iter().any(|c| js::truthy(c.arr) && stops.get(c.station as usize) == Some(&name));
@@ -436,7 +453,7 @@ pub fn climbs(c: &Course, d: f64) -> bool {
 /// 구로 남쪽의 갈림을 지난 뒤의 광명셔틀 상행인가. 하행이 신창행 고가 옆과 비탈을 달리는 동안에도 두 방향은
 /// 하행에서 지은 같은 장면을 본다.
 pub fn past_the_fork(c: &Course, d: f64) -> bool {
-    let Some(lane) = c.track.lane.as_ref().filter(|_| c.line.code == "K1G" && c.line.shared) else { return false };
+    let Some(lane) = c.track.lane.as_ref().filter(|_| c.line.shared && (c.line.code == "K1G" || turns_at_guro(c).is_some())) else { return false };
     let (c, d) = (&*lane.course, lane.reference(d));
     // 구내 모형이 끝나는 곳을 품은 조각부터.
     past_guro(c, d) >= FORK - 60. && gasan(c).is_some_and(|at| d < at)
