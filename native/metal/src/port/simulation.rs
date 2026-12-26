@@ -449,6 +449,13 @@ impl Simulation {
     pub fn service_time(&self) -> f64 {
         self.plan.service.as_ref().map_or(0., |s| s.start) + self.elapsed
     }
+    /// A train of the timetable that is here later than it should be.
+    pub fn start_at(&mut self, time: f64) {
+        let mut plan = (*self.plan).clone();
+        plan.set_start(time);
+        self.plan = plan.into();
+        self.dwell = js::max(5., self.departure_time().unwrap_or(0.) - self.service_time() - CLOSING);
+    }
     pub fn departure_time(&self) -> Option<f64> {
         Some(self.plan.service.as_ref()?.times.get(&self.current_platform().i)?.dep)
     }

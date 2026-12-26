@@ -133,6 +133,18 @@ fn lap(booking: &Booking) -> Lap {
     let next = (calls.len() > CIRCLE && left + 1 < run.calls.len()).then(|| Booking { run: run.clone(), at: left, day: booking.day, runs: booking.runs.clone() });
     Lap { calls, next, renamed: Some((join, run.number.clone())) }
 }
+/// Where a run from Sinnae ends in the timetable, at Eungam, the train goes on
+/// round the one-way loop. On the way there its stations are counted down.
+pub const EUNGAM: usize = 6;
+fn loop_run(booking: &Booking) -> Option<Lap> {
+    let run = &booking.run;
+    let ends = run.key == "K6" && run.dir < 0. && run.calls.last()?.station == EUNGAM as f64;
+    let next = booking.follower().filter(|_| ends)?;
+    let round: Vec<Call> = next.calls.iter().take(EUNGAM + 1).map(|c| Call { station: EUNGAM as f64 - c.station, ..c.clone() }).collect();
+    let calls = run.calls[booking.at..].to_vec();
+    let join = calls.len() - 1;
+    Some(Lap { calls: joined(calls, &round), next: None, renamed: Some((join, next.number.clone())) })
+}
 /// A train on Line 2 with all the runs it takes over one after the other.
 struct Round {
     dir: f64,
@@ -368,7 +380,7 @@ pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) 
     let key = plan.line.code.clone();
     let shift = if key == "K9X" { 1 } else { 0 };
     let circle = key == "K2";
-    let around = if circle { lap(booking) } else { Lap { calls: run.calls[*at..].to_vec(), next: None, renamed: None } };
+    let around = if circle { lap(booking) } else { loop_run(booking).unwrap_or_else(|| Lap { calls: run.calls[*at..].to_vec(), next: None, renamed: None }) };
     let raw = &around.calls;
     let mut times = BTreeMap::new();
     let mut pass_times = BTreeMap::new();
@@ -429,7 +441,8 @@ pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) 
     for other in runs.iter().filter(|_| !circle) {
         let calls = &other.calls;
         let reverse = other.dir != dir;
-        if other.number == *number || calls.last().unwrap().arr < t || calls[0].dep > until {
+        let own = other.number == *number || around.renamed.as_ref().is_some_and(|r| r.1 == other.number);
+        if own || calls.last().unwrap().arr < t || calls[0].dep > until {
             continue;
         }
         let result = place_calls(other, &key, dir, track);
