@@ -1,8 +1,8 @@
 # 8호선 별내~암사의 굴
 
-2024년에 연 구간이다. [시운전 전면 영상](https://www.youtube.com/watch?v=NNj2ehp9ba8)을 3초 간격으로 읽었다. 앱은 이 구간을 원형 단선 굴 두 개로 그리고 있었으나, 영상에서는 거의 전부가 두 선로를 함께 담은 아치 하나다. 코드는 `native/metal/src/port/scene/byeollae_bore.rs`에 있다.
+2024년에 연 구간이다. [시운전 전면 영상](https://www.youtube.com/watch?v=NNj2ehp9ba8)으로 확인했다(3초 간격으로 읽음). 영상의 화면은 저장소와 앱에 넣지 않았다. 앱은 이 구간을 원형 단선 굴 두 개로 그리고 있었으나, 영상에서는 거의 전부가 두 선로를 함께 담은 아치 하나다. 코드는 `native/metal/src/port/scene/byeollae_bore.rs`에 있다.
 
-| 구간 | 단면 | 영상의 시각 |
+| 구간 | 단면 | 영상으로 확인(시각) |
 | --- | --- | --- |
 | 별내 → 다산 | 별내 끝의 기둥 줄, 곧 아치 | [3초](https://www.youtube.com/watch?v=NNj2ehp9ba8&t=3s), [54초](https://www.youtube.com/watch?v=NNj2ehp9ba8&t=54s) |
 | 다산 → 동구릉 → 구리 → 장자호수공원 | 아치. 역 앞뒤에만 짧은 상자와 기둥 | [75초](https://www.youtube.com/watch?v=NNj2ehp9ba8&t=75s), [123초](https://www.youtube.com/watch?v=NNj2ehp9ba8&t=123s), [156초](https://www.youtube.com/watch?v=NNj2ehp9ba8&t=156s) |
