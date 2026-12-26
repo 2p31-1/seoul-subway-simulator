@@ -54,8 +54,11 @@ fn run(key: &str, dir: f64) {
     let mut s = board(key, origin, dir, None, Mode::Ride);
     let c = s.course.clone();
     let steepest = if key == "Kb" { 0.055 } else if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
+    // From the bridges at Wangsimni down under the stream. docs/rail-map.md
+    let dive = ["왕십리", "서울숲"].map(|n| c.stations.iter().find(|p| key == "Kd" && p.stop.name == n).map_or(f64::NAN, |p| p.d));
     for d in upto(c.length, 2.) {
-        assert!(c.grade(d).abs() <= steepest, "{key} {dir} {d}");
+        let most = if d >= dive[0].min(dive[1]) && d <= dive[0].max(dive[1]) { 0.035 } else { steepest };
+        assert!(c.grade(d).abs() <= most, "{key} {dir} {d}");
     }
     for zones in c.track.zones.windows(2) {
         let ([a, inside, _], [b, next, _]) = (zones[0], zones[1]);
