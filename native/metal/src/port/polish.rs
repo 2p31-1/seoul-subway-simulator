@@ -51,6 +51,7 @@ const TABLE: [(&str, f64); 49] = [
     ("post-marble", 0.76),
     ("post-stone", 0.45),
     ("post-reed", 0.4),
+    ("post-rib", 0.3),
     ("post-clay", 0.3),
     ("post-enamel", 0.45),
     ("locker", 0.4),

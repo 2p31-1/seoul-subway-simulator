@@ -27,7 +27,7 @@ use super::stations::sinnae::wheelchair_mark;
 use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
-use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, red_doorways, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
+use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, red_doorways, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, panel_joints, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
 use super::stations;
 use super::nine_signs::SignKey;
 use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
@@ -3071,6 +3071,7 @@ impl Core {
                     Some(Clad::Marble) => mat("post-marble"),
                     Some(Clad::Stone) => mat("post-stone"),
                     Some(Clad::Reed) => mat("post-reed"),
+                    Some(Clad::Rib) => mat("post-rib"),
                     Some(Clad::Bond) => mat("post-bond"),
                     Some(Clad::Steel) => Mat::STEEL,
                     _ if self.luxury => Mat::STEEL,
@@ -3220,19 +3221,22 @@ impl Core {
                                     b.box_(Mat::STEEL, d + u * radius, x + v * radius, f + length / 2., 0.09, length, 0.09, 0xb4b6b7);
                                 }
                             }
-                            // The sheets round a post meet at upright seams (Sadang, Hongik University).
-                            if !WEB_LOOK && round && !seams && clad == Clad::Panel {
-                                for (o, q) in [(0.707, 0.707), (0.707, -0.707), (-0.707, 0.707), (-0.707, -0.707)] {
-                                    let r = radius - 0.001;
-                                    b.box_(Mat::STEEL, d + o * r, x + q * r, f + length / 2., 0.012, length, 0.012, 0x8b8a8c);
-                                }
+                        }
+                        let sheets = panel_joints(&self.c.line.code, &st.stop.code);
+                        // The sheets round a post meet at upright seams (Sadang, Hongik University).
+                        let sheeted = !WEB_LOOK && round && !seams && clad == Clad::Panel;
+                        if sheeted && spiral.is_none() {
+                            for k in 0..sheets.files {
+                                let turn = (k as f64 + 0.5) / sheets.files as f64 * 2. * PI;
+                                let r = radius - 0.001;
+                                b.box_(Mat::STEEL, d + js::cos(turn) * r, x + js::sin(turn) * r, f + length / 2., 0.012, length, 0.012, sheets.tone);
                             }
                         }
                         // Enamelled panels meet at open joints. Tiles run to the ceiling.
-                        if !matches!(clad, Clad::Tile | Clad::Small | Clad::Brick | Clad::Marble) {
-                            let n = if seams { 3. } else { 4. };
+                        if !matches!(clad, Clad::Tile | Clad::Small | Clad::Brick | Clad::Marble | Clad::Rib) {
+                            let (n, tone) = if seams { (3., 0x77767a) } else if sheeted { (sheets.courses, sheets.tone) } else { (4., 0x77767a) };
                             for j in js::range(1., n) {
-                                pole(f + length * j / n, 0.012, 0.006, Mat::STEEL, 0x77767a);
+                                pole(f + length * j / n, 0.012, 0.006, Mat::STEEL, tone);
                             }
                         }
                         if seams && round {

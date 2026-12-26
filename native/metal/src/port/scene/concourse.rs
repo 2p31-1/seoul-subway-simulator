@@ -3188,6 +3188,7 @@ fn columns(
         }
         // Narrow tiles on end: Bulgwang (41556) and Nambu Bus Terminal (25356).
         Clad::Bond if paint.shell.is_some() && round => mat("post-bond"),
+        Clad::Rib if round => mat("post-rib"),
         // Glossy sheets as on the platforms, not plaster (#26324, #28368, #29413,
         // #30096, #38366).
         Clad::Panel if !WEB_LOOK => mat("post-enamel"),
@@ -3282,7 +3283,7 @@ fn columns(
                         part(Mat::BASE, y + at, 0.012, 0.003, 0x6f6963);
                     }
                 }
-                let faced = matches!(shell, Clad::Tile | Clad::Slat | Clad::Bond);
+                let faced = matches!(shell, Clad::Tile | Clad::Slat | Clad::Bond | Clad::Rib);
                 // The curved panels of Line 9 stand on a slim metal foot.
                 if let Some(foot) = shades.foot.filter(|_| far.is_none()) {
                     // Large panels over a metal foot, with open joints between them.
