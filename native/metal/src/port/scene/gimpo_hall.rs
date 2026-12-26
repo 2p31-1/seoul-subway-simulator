@@ -1,13 +1,13 @@
 //! Around the platforms of Gimpo Airport: the way to Line 5 at the west end of
-//! B3, the ticket hall over the platforms, and the boards that point there.
+//! B3 and the boards that point there and to the hall over the platforms.
 //!
 //! Plan A-102 has gates at the west end of B3 and behind them a hall that ends
 //! at two escalators and a stair up to Line 5: see gimpo_ways.rs. The hall on B2
-//! does not follow plan A-101 yet. It is only as large as the escalators that
-//! arrive there need, and what is behind its ends is not modelled: the Gimpo
-//! Goldline and the Seohae Line are pointed at, not reached.
+//! is in gimpo_concourse.rs. The Gimpo Goldline and the Seohae Line are pointed
+//! at, not reached.
 use super::geometry::*;
-use super::gimpo_banks::{BANKS, HALF_WELL, LEVEL, Place, between};
+use super::gimpo_banks::{BANKS, LEVEL, Place};
+use super::gimpo_concourse::over_the_platforms;
 use super::gimpo_transfer::gimpo_layout;
 use super::gimpo_ways::{NECK, RISE, WEST};
 use super::platform_finish::{PAVING, PAVING_PITCH};
@@ -26,10 +26,6 @@ pub const PASSAGE: f64 = 7.2;
 /// Height of its ceiling. An estimate from the gates in photograph 31365.
 pub const CEILING: f64 = 3.4;
 const GATES: f64 = -86.5;
-/// The ticket hall on B2.
-const HALL: [f64; 2] = [-52., 42.];
-const HALL_HALF: f64 = 8.9;
-const HALL_CEILING: f64 = 3.;
 
 const FIVE: (&str, &str) = ("5", "#8a55b5");
 const NINE: (&str, &str) = ("9", "#b49a5e");
@@ -278,7 +274,7 @@ pub fn passage(p: &Place, st: &Platform, labels: &Signs) {
     super::gimpo_ways::west(p, st, labels);
 }
 /// 1 for an eye in the hall between the platform of B3 and the stairs to Line
-/// 5, 0 elsewhere. The lamps there light it like any hall.
+/// 5 or in the one over the platforms, 0 elsewhere. The lamps there light it like any hall.
 pub fn within_passage(c: &Course, st: &Platform, eye: Vector3) -> f64 {
     if st.layout.as_deref() != Some("stacked") || !matches!(&*st.stop.code, "902" | "A05") {
         return 0.;
@@ -288,13 +284,14 @@ pub fn within_passage(c: &Course, st: &Platform, eye: Vector3) -> f64 {
     let ahead = if own.upper { 1. } else { -1. };
     let east = (u * p.dx + v * p.dz) * ahead;
     let up = eye.y - p.y + if own.upper { 0. } else { -LEVEL };
-    if up < 0. || up > RISE + 4. || (v * p.dx - u * p.dz).abs() > 40. {
+    let above = over_the_platforms(east, up);
+    if up < 0. || up > RISE + 4. && above == 0. || (v * p.dx - u * p.dz).abs() > 40. {
         return 0.;
     }
-    smoothstep(WEST - 1., WEST, east) * (1. - smoothstep(-st.half - 6., -st.half + 6., east))
+    js::max(above, smoothstep(WEST - 1., WEST, east) * (1. - smoothstep(-st.half - 6., -st.half + 6., east)))
 }
 /// A closed steel shutter where the model ends.
-fn end_wall(p: &Place, east: f64, s: f64, u: f64, w: f64, [low, high]: [f64; 2]) {
+pub fn end_wall(p: &Place, east: f64, s: f64, u: f64, w: f64, [low, high]: [f64; 2]) {
     let at = |a: f64, z: f64| if s > 0. { [east + a, east + z] } else { [east - z, east - a] };
     p.block(Mat::BASE, at(-0.2, 0.), u, w, [low, high], 0xdfe1e0);
     p.block(Mat::STEEL, at(0., 0.03), u, w * 0.8, [low, low + 2.4], 0x9da2a4);
@@ -311,27 +308,5 @@ pub fn shutter(p: &Place, run: [f64; 2], u: f64, s: f64, [low, high]: [f64; 2]) 
     p.block(Mat::STEEL, door, u - s * 0.015, 0.03, [low, low + 2.4], 0x9da2a4);
     for k in js::range(1., 16.) {
         p.block(Mat::STEEL, door, u - s * 0.037, 0.015, [low + k * 0.15, low + k * 0.15 + 0.02], 0x7c8183);
-    }
-}
-
-/// The ticket hall on B2, where the escalators from B3 arrive.
-pub fn ticket_hall(p: &Place) {
-    let f = p.floor + LEVEL;
-    let holes: Vec<_> = BANKS.iter().filter_map(|b| b.hatch()).collect();
-    for side in [-1., 1.] {
-        p.strip(PAVING, HALL, p.mid + side * HALF_WELL, p.mid + side * HALL_HALF, f, 0xc3c2bd, PAVING_PITCH);
-        wall(p, HALL, side * HALL_HALF, side, [LEVEL, LEVEL + HALL_CEILING]);
-    }
-    for part in between(HALL[0], HALL[1], &holes) {
-        p.strip(PAVING, part, p.mid - HALF_WELL, p.mid + HALF_WELL, f, 0x868683, PAVING_PITCH);
-    }
-    let top = LEVEL + HALL_CEILING;
-    p.strip(Mat::LIGHT, HALL, p.mid - HALL_HALF, p.mid + HALL_HALF, p.floor + top, 0xb9bbb8, 1.8);
-    lamps(p, HALL, &[-6.6, -2.2, 2.2, 6.6], top);
-    columns(p, [HALL[0] + 3., HALL[1] - 3.], [LEVEL, top]);
-    end_wall(p, HALL[0], 1., 0., 2. * HALL_HALF, [LEVEL, top]);
-    end_wall(p, HALL[1], -1., 0., 2. * HALL_HALF, [LEVEL, top]);
-    for [head, _] in holes {
-        hang(p, head - 3.6, 0., LEVEL + 2.55, top, Some(Board::Hall), Some(Board::Hall));
     }
 }
