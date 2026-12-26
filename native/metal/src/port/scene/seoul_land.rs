@@ -121,9 +121,11 @@ fn opening(c: &Course, d: f64, own: Option<f64>) -> (f64, f64) {
     if own.is_some() {
         return (0., 6.4 / 2.83);
     }
-    let (left, right) = (outer_axis(c, d, -1.) - bank_reach(c, d, -1.), outer_axis(c, d, 1.) + bank_reach(c, d, 1.));
-    // 인천 2호선은 벽의 바깥 면까지 비운다. 가운데까지만 비우면 굽은 곳에서 벽 앞에 흙이 남는다.
-    let wall = if namwirye_wall(c, d).is_some() { 3.72 } else if slab_line(c) { 3.02 } else { 2.83 };
+    let [low, high] = [-1., 1.].map(|side| bank_reach(c, d, side));
+    let (left, right) = (outer_axis(c, d, -1.) - low, outer_axis(c, d, 1.) + high);
+    // 벽의 바깥 면(3.02 m)까지 비운다. 가운데까지만 비우면 굽은 곳에서 벽 앞에 흙이 남고, 그것을 낮추느라
+    // 벽 뒤의 땅까지 꺼진다. 신답의 둔덕은 벽의 가운데에서 이어지므로 거기까지다.
+    let wall = if namwirye_wall(c, d).is_some() { 3.72 } else if low + high > 0. { 2.83 } else { 3.02 };
     ((left + right) / 2., 6.4 / ((right - left) / 2. + wall))
 }
 
