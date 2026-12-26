@@ -4974,6 +4974,9 @@ impl Core {
                 Some(track) => (track + js::abs(x), 1., false),
                 None => (if paired { full } else { gap } - x, -s, false),
             });
+            // One board for both ways over the middle of the island at Cheonggu.
+            let clear = 2. * (gap / 2. - e - 2.5) - 1.5;
+            let wide = s > 0. && !exit && !paired && guide.is_none() && self.on_island() && !well_at(d, gap / 2.) && super::stations::k5_walls::both_ways(b, st, [d, gap / 2., h], y, clear);
             for (x, s, near) in [(x, s, true)].into_iter().chain(far) {
                 let key = if exit { self.labels.exit } else { self.labels.boarding(near) };
                 let width = if exit { 2.08 } else { 2.54 };
@@ -4987,7 +4990,7 @@ impl Core {
                     for off in [-0.95, 0.95] {
                         b.box_(Mat::STEEL, d, x + off, (y + h + 0.2) / 2., 0.022, y - h - 0.2, 0.022, 0x2f3236);
                     }
-                } else if guide.is_none() && super::stations::k5_survey::boarding(b, st, [d, x, h], y, s, if near { self.c.dir } else { -self.c.dir }, j) {
+                } else if wide || guide.is_none() && super::stations::k5_survey::boarding(b, st, [d, x, h], y, s, if near { self.c.dir } else { -self.c.dir }, j) {
                     // Drawn there.
                 } else if guide.is_none() && !exit && super::stations::kcw_seoul::boarding(b, &st.stop.code, near == (self.c.dir > 0.), [d, x, h], y, s) {
                     // Drawn there.

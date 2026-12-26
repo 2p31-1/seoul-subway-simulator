@@ -144,6 +144,9 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         ("K8", "813") => &[(Phone(RED, YELLOW), ANY), (Bottle, ANY)],
         // Right of a name board (27549).
         ("K8", "814") => &[(under_cooler::COOLER, ANY)],
+        // A cooler and the drinks past the end of a bench (36668, 18781). The beige
+        // snack machine after them is left out: the bay has no room for it.
+        ("K5" | "K5M", "548") => &[(Tower, ANY), (DRINKS, NEXT)],
         // Beside a name board (4209, 2709), and at the end of a bench (4209, 25583).
         ("K8", "816") => &[(Phone(RED, YELLOW), ANY), (Bottle, -38.95)],
         // Right of a name board (5508), a bottle beside one (917, 41522), the machine
@@ -253,6 +256,7 @@ pub(super) const ROWS: &[(&str, &str, &[&str])] = &[
     ("K7", "745", &["under phone"]),
     ("K7", "746", &["under bottle"]),
     ("K7", "758", &["under case", "under phone"]),
+    ("K5", "548", &["under tower", "under drinks"]),
     ("K8", "813", &["under phone", "under bottle"]),
     ("K8", "814", &["under cooler"]),
     ("K8", "816", &["under phone", "under bottle"]),

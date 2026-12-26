@@ -2,15 +2,17 @@
 //! stations have. What they are and their colours are read off the photographs
 //! named at each of them. Sizes and places are estimates.
 use super::line2_halls::Side;
-use crate::canvas::{Pen, hex};
+use crate::canvas::{Pen, canvas_map, hex};
+use crate::course::Platform;
 use crate::js;
 use crate::lines::Stop;
-use crate::material::{Mat, WEB_LOOK};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::same;
 use crate::scene::platform_finish::{PAVING, PAVING_PITCH};
 use crate::scene::sign_readings::readings;
 use crate::scene::station_plaques::{INK, Panel, WHITE, arrow, pill, text};
+use std::sync::Arc;
 
 /// Middle of the framed boards above the rails, about 1.8 m over the floor
 /// (813, 7145, 7147, 42908, 52974).
@@ -134,6 +136,60 @@ fn lit_tower(b: &Batch, [d, x, f]: [f64; 3]) {
             b.box_(Mat::STRIP, d + s * 0.152, x, f + h, 0.84, tall, 0.006, color);
         }
     }
+}
+/// Dark board across the middle of the island of Cheonggu, with the stops of both
+/// ways and an arrow to either side (41223). `clear` is the width between the
+/// columns. False where the station has none. The other black boards of the
+/// station (41221, 41224) are not drawn.
+pub fn both_ways(b: &Batch, st: &Platform, [d, x, h]: [f64; 3], ceiling: f64, clear: f64) -> bool {
+    const SIZE: [f64; 2] = [1600., 128.];
+    const EAST: [(&str, &str); 5] =
+        [("하남검단산", "Hanam Geomdansan"), ("마천", "Macheon"), ("천호", "Cheonho"), ("군자", "Gunja"), ("왕십리", "Wangsimni")];
+    const WEST: [(&str, &str); 5] =
+        [("을지로4가", "Euljiro 4(sa)-ga"), ("여의도", "Yeouido"), ("신길", "Singil"), ("김포공항", "Gimpo Int'l Airport"), ("방화", "Banghwa")];
+    if WEB_LOOK || !b.course.line.code.starts_with("K5") || st.stop.code != "537" || clear < 2.4 {
+        return false;
+    }
+    // Trains keep to the right, so the way east is on the left when looking west.
+    let print = |east_left: bool| {
+        let name = format!("Cheonggu both ways {}", if east_left { "west" } else { "east" });
+        let key = mat(&name);
+        if !b.kit.has(key) {
+            let picture = canvas_map(SIZE[0], SIZE[1], |p, _, _| {
+                p.set_fill_style(hex(0x2b2b2f));
+                p.fill_rect(0., 0., SIZE[0], SIZE[1]);
+                pill(p, 762., 26., 76., 76., 38., hex(0x7b3f9d));
+                text(p, "5", 800., 66., 58., 60., WHITE, 700, false);
+                for (names, s) in [(if east_left { EAST } else { WEST }, -1.), (if east_left { WEST } else { EAST }, 1.)] {
+                    arrow(p, 800. + s * 735., 64., s, 70., WHITE);
+                    // The last stop of each way is next to its arrow. The other face,
+                    // which no photograph shows, is taken to be the same.
+                    let outward = (names == WEST) == (s > 0.);
+                    for i in 0..5 {
+                        let (ko, en) = names[if outward { i } else { 4 - i }];
+                        let u = if s < 0. { 170. } else { 910. } + 130. * i as f64;
+                        text(p, ko, u, 48., 38., 122., WHITE, 600, false);
+                        text(p, en, u, 90., 20., 122., WHITE, 500, false);
+                    }
+                }
+            });
+            b.kit.sign(&name, &Arc::new(picture), 0.95);
+        }
+        b.own_sign(key);
+        key
+    };
+    let wide = js::min(clear, 4.6);
+    let high = wide * SIZE[1] / SIZE[0];
+    b.box_(Mat::RUBBER, d, x, h, wide + 0.06, high + 0.06, 0.12, 0x25282b);
+    // This train is on the left of the near face where the platform is on its right.
+    let left = b.layout_sign(d) > 0.;
+    let east = b.course.dir > 0.;
+    b.plate(print(left == east), d, x, h, wide, high, 0., 0.066, 0xffffff);
+    b.plate(print(left != east), d, x, h, wide, high, PI, 0.066, 0xffffff);
+    for off in [-0.42, 0., 0.42] {
+        b.box_(Mat::STEEL, d, x + off * wide, (ceiling + h + high / 2.) / 2., 0.035, ceiling - h - high / 2., 0.035, 0x232528);
+    }
+    true
 }
 fn foot_stone(b: &Batch, side: &Side, color: u32) {
     let (p, q) = (side.x + side.sign * 0.02, side.x + side.sign * 0.32);
