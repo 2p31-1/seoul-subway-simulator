@@ -429,22 +429,27 @@ pub fn hang_deep(b: &Batch, d: f64, x: Lateral, roof: f64, [u, w, h, k]: [f64; 4
 /// Dark cover over the track box. It leaves out the shafts that rise above
 /// the banks of stairs, or the lit hall over them would be shut off.
 pub fn lid(b: &Batch, [a, z]: [f64; 2], [left, right]: [f64; 2], h: f64, banks: &[f64], shafts: &[[f64; 2]], color: u32) {
+    let wells: Vec<_> = banks.iter().map(|d| [d - SHAFT, d + SHAFT]).collect();
+    lid_around(b, [a, z], [left, right], h, &wells, shafts, color);
+}
+/// The same where each opening is given by its two ends.
+pub fn lid_around(b: &Batch, [a, z]: [f64; 2], [left, right]: [f64; 2], h: f64, wells: &[[f64; 2]], shafts: &[[f64; 2]], color: u32) {
     let sheet = |from: f64, to: f64, l: f64, r: f64| b.sweep(Mat::CEMENT, from, to, &[P(l, h), P(r, h)], color, 2., 3.2);
     let mut from = a;
-    let mut banks = banks.to_vec();
-    banks.sort_by(f64::total_cmp);
-    for d in banks {
-        if d - SHAFT > from {
-            sheet(from, d - SHAFT, left, right);
+    let mut wells = wells.to_vec();
+    wells.sort_by(|p, q| p[0].total_cmp(&q[0]));
+    for [start, stop] in wells {
+        if start > from {
+            sheet(from, start, left, right);
         }
         let mut edge = left;
         for &[lo, hi] in shafts.iter().chain([&[right, right]]) {
             if lo > edge + 0.01 {
-                sheet(d - SHAFT, d + SHAFT, edge, lo);
+                sheet(start, stop, edge, lo);
             }
             edge = hi;
         }
-        from = d + SHAFT;
+        from = stop;
     }
     if z > from {
         sheet(from, z, left, right);
@@ -652,6 +657,9 @@ pub struct Access {
     /// The opening above ends here, where the ticket hall takes over
     /// (concourse.rs), or else at `upper`.
     pub cut: f64,
+    /// How much sooner the opening starts over the foot of the stairs, where
+    /// the ceiling hangs too low for a head on the treads.
+    pub early: f64,
     /// Free width beside the stairs.
     pub lane: f64,
     /// One escalator climbs beside the stairs, along the wall.
@@ -666,7 +674,7 @@ pub struct Access {
 impl Access {
     pub const fn new(cut: f64) -> Self {
         let joints = Joints { first: 0.86, row: 0.9, pitch: 1.8, shaft: 0.75 };
-        Self { open: false, unlit: false, cut, lane: AISLE, mixed: false, garden: false, tone: 0x4f8f7b, flank: None, joints }
+        Self { open: false, unlit: false, cut, early: 0., lane: AISLE, mixed: false, garden: false, tone: 0x4f8f7b, flank: None, joints }
     }
 }
 
@@ -692,7 +700,7 @@ pub fn access(
     white: Color,
     kind: &Access,
 ) {
-    let &Access { open, unlit, cut, lane, mixed, garden, tone, flank, joints } = kind;
+    let &Access { open, unlit, cut, early, lane, mixed, garden, tone, flank, joints } = kind;
     let at = |t: f64| line.at(t);
     let lo = lane + 0.12;
     let hi = width - 0.12;
@@ -861,7 +869,7 @@ pub fn access(
     }
     // The opening through the ceiling and the lit hall above it.
     let lit = tint(0xdddcd8, 0.8);
-    let (d, e) = line.run(-SHAFT, SHAFT);
+    let (d, e) = line.run(-SHAFT - early, SHAFT);
     // Its walls are lit from above, out of reach of the platform lights.
     b.sweep(Mat::LIGHT, d, e, &[P3(x(lane), roof, 0.62), P3(x(lane), cut, 0.8)], lit, 2., 3.2);
     b.sweep(Mat::LIGHT, d, e, &[P3(x(width), roof, 0.66), P3(x(width), cut, 0.84)], lit, 2., 3.2);
@@ -874,10 +882,10 @@ pub fn access(
             b.sweep(Mat::BASE, d, e, &[P(x(u), h), P(x(u), h + 0.016)], JOINT, 1., 3.2);
         }
     }
-    for k in [-1., 1.] {
+    for (k, end) in [(-1., SHAFT + early), (1., SHAFT)] {
         let mid = x((lane + width) / 2.);
-        b.box_(Mat::PAINT, at(k * SHAFT), mid, (roof + cut) / 2., width - lane, cut - roof, 0.05, well);
-        b.box_(Mat::STEEL, at(k * (SHAFT + 0.03)), mid, roof + 0.02, width - lane, 0.05, 0.03, 0x8e9092);
+        b.box_(Mat::PAINT, at(k * end), mid, (roof + cut) / 2., width - lane, cut - roof, 0.05, well);
+        b.box_(Mat::STEEL, at(k * (end + 0.03)), mid, roof + 0.02, width - lane, 0.05, 0.03, 0x8e9092);
     }
 }
 /// Whether glass is green rather than colourless.

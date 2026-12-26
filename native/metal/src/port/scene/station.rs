@@ -52,7 +52,7 @@ use super::stations::incheon1_underground::{INCHEON1_BANK, incheon1_interior, in
 use super::stations::incheon1_islands::{BLOCK, shut_screens};
 use super::stations::platform_form::air_outlet;
 use super::props::placing::platform::under_island::Stands;
-use super::stations::wonjong::WONJONG_WELL;
+use super::stations::wonjong::{WONJONG_EARLY, WONJONG_WELL};
 use super::stations::incheon2_underground::{AISLE, bank_flight, incheon2_hall, incheon2_interior, incheon2_underground};
 use super::stations::seohae_underground::{SEOHAE_BANK, seohae_interior, seohae_lane, seohae_underground};
 use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, info_stand, info_stand_stop, plum_fascia, relief_case, twin_bench, twin_bench_color, twin_bench_on, vending_paint, wall_shop};
@@ -1139,6 +1139,7 @@ impl Core {
             };
             let stairs: Vec<_> = axes.into_iter().map(|x| bank_flight(st.d + bank, x, wide)).collect();
             let (_, from, moving) = stairs[0];
+            let from = if paired { from - WONJONG_EARLY } else { from };
             (stairs.into_iter().map(|s| s.0).collect(), Some(Bank { from, moving }))
         } else {
             // The opening takes in the escalators beside the stairs.
