@@ -4821,6 +4821,21 @@
 {"id": "town-gimnyangjang-window", "route": "Kk", "dir": 1, "station": "김량장", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "김량장역을 지난 차창"},
 {"id": "town-gimnyangjang-cab", "route": "Kk", "dir": 1, "station": "김량장", "offset": -300, "view": "cab", "tags": ["town", "day"], "note": "김량장역으로 들어가는 운전실"},
 {"id": "town-jungnang-east", "route": "KfG", "dir": 1, "station": "상봉", "view": "free", "offset": 0, "world": [8192, 30.9, -3764, 8085, 21.4, -3560], "fov": 60, "time": "14:00", "tags": ["town", "day"], "note": "중랑천 다리에서 남쪽으로. 동쪽 도로와 둔치의 높이(사진 56236)"},
-{"id": "town-jungnang-dobong", "route": "K1", "dir": 1, "station": "도봉산", "view": "free", "offset": 0, "world": [6420, 60, -13300, 6620, 24, -13620], "fov": 55, "tags": ["town", "day"], "note": "도봉산 동쪽 중랑천의 둔치"}
+{"id": "town-jungnang-dobong", "route": "K1", "dir": 1, "station": "도봉산", "view": "free", "offset": 0, "world": [6420, 60, -13300, 6620, 24, -13620], "fov": 55, "tags": ["town", "day"], "note": "도봉산 동쪽 중랑천의 둔치"},
+{"id": "town-seobinggo-sky", "route": "Kc", "dir": 1, "station": "서빙고", "offset": 0, "view": "free", "world": [839, 96, 5004, 974, 13, 5287], "fov": 55, "tags": ["town", "day"], "note": "서빙고역 둘레를 하늘에서 오른쪽"},
+{"id": "town-seobinggo-back", "route": "Kc", "dir": 1, "station": "서빙고", "offset": 0, "view": "free", "world": [854, 96, 5303, 960, 13, 5008], "fov": 55, "tags": ["town", "day"], "note": "서빙고역 둘레를 하늘에서 왼쪽"},
+{"id": "town-seobinggo-window", "route": "Kc", "dir": 1, "station": "서빙고", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "서빙고역을 지난 차창"},
+{"id": "town-eungbong-sky", "route": "Kc", "dir": 1, "station": "응봉", "offset": 0, "view": "free", "world": [4839, 92, 1748, 5150, 9, 1784], "fov": 55, "tags": ["town", "day"], "note": "응봉역 둘레를 하늘에서 오른쪽"},
+{"id": "town-eungbong-back", "route": "Kc", "dir": 1, "station": "응봉", "offset": 0, "view": "free", "world": [5101, 92, 1894, 4905, 9, 1648], "fov": 55, "tags": ["town", "day"], "note": "응봉역 둘레를 하늘에서 왼쪽"},
+{"id": "town-eungbong-window", "route": "Kc", "dir": 1, "station": "응봉", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "응봉역을 지난 차창"},
+{"id": "town-hoegi-sky", "route": "Kc", "dir": 1, "station": "회기", "offset": 0, "view": "free", "world": [6922, 104, -2707, 7183, 21, -2534], "fov": 55, "tags": ["town", "day"], "note": "회기역 둘레를 하늘에서 오른쪽"},
+{"id": "town-hoegi-back", "route": "Kc", "dir": 1, "station": "회기", "offset": 0, "view": "free", "world": [7089, 104, -2458, 7027, 21, -2766], "fov": 55, "tags": ["town", "day"], "note": "회기역 둘레를 하늘에서 왼쪽"},
+{"id": "town-hoegi-window", "route": "Kc", "dir": 1, "station": "회기", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "회기역을 지난 차창"},
+{"id": "town-jungnang-sky", "route": "Kc", "dir": 1, "station": "중랑", "offset": 0, "view": "free", "world": [8584, 102, -3350, 8778, 18, -3103], "fov": 55, "tags": ["town", "day"], "note": "중랑역 둘레를 하늘에서 오른쪽"},
+{"id": "town-jungnang-back", "route": "Kc", "dir": 1, "station": "중랑", "offset": 0, "view": "free", "world": [8665, 102, -3061, 8702, 18, -3372], "fov": 55, "tags": ["town", "day"], "note": "중랑역 둘레를 하늘에서 왼쪽"},
+{"id": "town-jungnang-window", "route": "Kc", "dir": 1, "station": "중랑", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "중랑역을 지난 차창"},
+{"id": "town-mangu-sky", "route": "Kc", "dir": 1, "station": "망우", "offset": 0, "view": "free", "world": [9990, 110, -3809, 10224, 28, -3600], "fov": 55, "tags": ["town", "day"], "note": "망우역 둘레를 하늘에서 오른쪽"},
+{"id": "town-mangu-back", "route": "Kc", "dir": 1, "station": "망우", "offset": 0, "view": "free", "world": [10120, 110, -3539, 10102, 28, -3852], "fov": 55, "tags": ["town", "day"], "note": "망우역 둘레를 하늘에서 왼쪽"},
+{"id": "town-mangu-window", "route": "Kc", "dir": 1, "station": "망우", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "망우역을 지난 차창"}
 ]
 }
