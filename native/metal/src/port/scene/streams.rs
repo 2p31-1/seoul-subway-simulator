@@ -325,7 +325,7 @@ impl Streams {
             let bound = |k: usize| near.iter().flatten().fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], p| [js::min(a, p[k]), js::max(b, p[k])]);
             let (x, z) = (bound(0), bound(1));
             let source = std::mem::take(&mut geometry.indices);
-            let mut rest = vec![];
+            let mut rest: Vec<u32> = vec![];
             for t in source.as_chunks::<3>().0 {
                 let at = |k: usize, o: f64| t.map(|i| o + f64::from(geometry.vertices[i as usize].position[k]));
                 let apart = |v: [f64; 3], [a, b]: [f64; 2]| v.iter().all(|v| *v <= a) || v.iter().all(|v| *v >= b);
@@ -635,7 +635,7 @@ mod tests {
             }
             assert!(lids > 0 && wet.is_empty(), "{code}: {wet:#?}");
             let (mut seen, mut bad) = (0, vec![]);
-            for (key, spots) in spots.iter().filter(|(k, _)| data.raster.contains_key(k)) {
+            for (key, spots) in spots.iter().filter(|(k, _)| data.raster.contains_key(*k)) {
                 let mesh = land.surface.mesh(*key);
                 let [ox, oz] = [key.0, key.1].map(|k| (f64::from(k) + 0.5) * 4096.);
                 let near: Vec<[Vector3; 3]> = mesh.indices.as_chunks::<3>().0.iter().map(|t| t.map(|i| mesh.vertices[i as usize].p())).collect();
