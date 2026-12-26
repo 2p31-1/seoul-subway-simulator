@@ -90,8 +90,35 @@ impl Railway {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::{Action, Scene};
+    use crate::scene::person::Controls;
+    use crate::scene::world::view::Mode as View;
 
-    
+    /// A trip has no need of a scene here.
+    struct Nowhere;
+    #[rustfmt::skip]
+    impl Scene for Nowhere {
+        fn mode(&self) -> View { View::Cab }
+        fn car(&self) -> usize { 0 }
+        fn sitting(&self) -> bool { false }
+        fn switch_to(&mut self, _: &Simulation, _: View) {}
+        fn reset(&mut self, _: &Simulation) {}
+        fn passenger_choice(&mut self, _: &Simulation, _: usize, _: bool) {}
+        fn focus_dispatch(&mut self, _: &Simulation) {}
+        fn follow_mouse(&mut self, _: f64, _: f64) {}
+        fn release_mouse(&mut self) {}
+        fn track_mouse(&mut self, _: f64, _: bool) {}
+        fn move_flight(&mut self, _: f64, _: Controls) {}
+        fn move_cab(&mut self, _: f64) {}
+        fn turn_head(&mut self, _: f64, _: f64) {}
+        fn zoom(&mut self, _: f64) {}
+        fn walk(&mut self, _: f64, _: f64) {}
+        fn render(&mut self, _: &Simulation, _: &Preferences, _: f64, _: f64) {}
+        fn check_contact(&mut self, _: &mut Simulation) {}
+        fn crash(&mut self, _: &mut Simulation) {}
+        fn restore(&mut self) {}
+        fn update_settings(&mut self) {}
+    }
 
     fn pick(railway: &Railway, key: &str, station: &str, dir: Dir) -> Pick {
         let index = railway.line(key).unwrap().stops.iter().position(|s| s.name == station).unwrap();
