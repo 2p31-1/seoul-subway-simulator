@@ -11,7 +11,9 @@ use super::geometry::*;
 use super::korean_signs::{is_korail, station_font};
 use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft, floor_finish};
 use super::signs::{Sheet, Signs};
+use super::stations::gate_fence;
 use super::stations::globe_lamp::globe;
+use super::stations::hall_decks;
 use super::stations::hall_garden::{Garden, hall_garden};
 use super::stations::hall_fittings::{Overhead, hall_fittings};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
@@ -25,6 +27,7 @@ use super::stations::floor_hue;
 use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::nine_late;
 use super::stations::rail_halls::{self, Ends, rail_hall};
+use super::stations::turnstile::{self, Front};
 use super::stations::slat_tile::{slat_shaft, slats};
 use super::stations::plastic_seats::{STONE_RADIUS, stone_shaft};
 use super::stations::own_halls::{Post, own_ceiling, own_hall};
@@ -1248,6 +1251,8 @@ struct Lane {
     /// Three arms instead of flaps.
     arms: bool,
     line: u32,
+    /// Fronts of the turnstiles.
+    front: Front,
     /// Lit flaps between slim housings.
     flap: bool,
     /// Only the wide gate has the blue rail.
@@ -1268,6 +1273,8 @@ struct Lane {
     pane: u32,
     /// Red ends under a dark bent rail on Incheon Line 1.
     turn: bool,
+    /// Railings of upright bars and an emergency gate instead of panes.
+    bars: bool,
 }
 const GATE_PITCH: f64 = 0.92;
 const GATE_WIDE: f64 = 1.36;
@@ -1290,7 +1297,7 @@ pub(super) fn gate_span(c: &Course, st: &Platform, hall: &Hall) -> [f64; 2] {
 /// Fare gates, 1.25 m long. Old lines turn three arms, newer ones have
 /// flaps that stand open. Nobody has to pay, so arms do not block the way.
 /// Returns the ends of the row across the hall.
-fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, rail, ends, most, lid, pane, turn }: Lane) -> [f64; 2] {
+fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, kind, rail, ends, most, lid, pane, turn, bars }: Lane) -> [f64; 2] {
     const STEEL: u32 = 0xb4b9ba;
     // Line 6 has orange end panels with a grab rail that rises from them
     // (photographs 27386, 24850), lines 5 and 7 red panels on plain steel (23435, 25212).
@@ -1347,15 +1354,20 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, ra
             nine_gate(b, g, x, y, kind, open);
         }
         if closed_body {
-            // The Bundang Line has blue ends at the wide gate only (18898, 25515, 18897).
-            let steel = suin && i + 2 < posts.len();
+            // The Bundang Line and Namyeong have blue ends at the wide gate only (18898, 25515, 18897, 31235).
+            let steel = (suin || ends == Ends::Wide) && i + 2 < posts.len();
             rail_halls::gate_housing(b, g, x, y, if steel { Ends::Steel } else { ends });
             for s in [-1., 1.] {
                 b.box_(Mat::RUBBER, g + s * 0.796, x, y + 0.72, 0.15, 0.22, 0.012, 0x15191b);
                 arrow(g + s * 0.804, 0.72, s);
             }
         }
-        for s in [-1., 1.].into_iter().filter(|_| !nine && !closed_body) {
+        // Rows with arms on Lines 1 to 4.
+        let old = arms && !turn && !closed_body && matches!(code, "K1" | "K2" | "K3" | "K4");
+        if old {
+            turnstile::turnstile(b, g, x, y, front, i, open);
+        }
+        for s in [-1., 1.].into_iter().filter(|_| !nine && !closed_body && !old) {
             b.box_(Mat::STEEL, g + s * 0.46, x, y + 0.49, 0.27, 0.98, 0.32, STEEL);
             b.box_(Mat::RUBBER, g + s * 0.622, x, y + 0.8, 0.15, 0.25, 0.012, 0x15191b);
             signal(g + s * 0.631, 0.81, s);
@@ -1464,7 +1476,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, ra
         if orange {
             b.box_(Mat::PAINT, g, x - 0.1, y + 1.33, 0.05, 0.035, 1.02, SHELL);
         }
-        if !nine && !closed_body {
+        if !nine && !closed_body && !old {
             b.box_(Mat::STEEL, g, x, y + 0.72, 0.25, 0.42, 0.68, STEEL);
             let (key, color) = lid.map_or((Mat::STEEL, 0xd4d7d6), |lid| (Mat::PAINT, lid));
             b.box_(key, g, x, y + 1., 0.29, 0.055, 1.27, color);
@@ -1493,7 +1505,8 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, ra
             // Low flaps folded back against the housings.
             // They stay inside the housing on Line 9.
             for o in [0.17, gap - 0.17].into_iter().filter(|_| !nine) {
-                let blue = last && !gold && !suin && ends != Ends::Steel && (rail || code != "K4");
+                // Black paddles on Line 1, at the wide gate too (31245, 31185, 30753).
+                let blue = last && !gold && !suin && code != "K1" && !matches!(ends, Ends::Steel | Ends::Wide) && (rail || code != "K4");
                 let color = if ends == Ends::Navy { 0x8f3030 } else if blue { 0x3a4f96 } else { 0x31383c };
                 b.box_(GATE_ARM, g, x + o, y + 0.74, 0.022, 0.44, 0.3, color);
             }
@@ -1503,6 +1516,24 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, flap, wide, closed, kind, ra
         for (dx, dy, dz) in [(0.52, 0.02, 0.), (0.2, -0.36, -0.26), (0.16, -0.3, 0.3)] {
             b.rod(GATE_ARM, hub, b.coord(g + 0.05 + dz, x + 0.15 + dx, y + 0.78 + dy), 0.02, line, 0.);
         }
+    }
+    if bars {
+        let near = [posts[0] - 0.17, posts[posts.len() - 1] + 0.17];
+        let sides = [[near[1], if closed { right - 0.06 } else { right - 3.62 }], [left + 0.06, near[0]]];
+        // Only one emergency gate, by the wide one where there is room.
+        let mut swing = false;
+        for (span, near) in sides.into_iter().zip([near[1], near[0]]) {
+            let (at, rest) = if swing { (None, span) } else { gate_fence::split(span, near) };
+            if let Some(at) = at {
+                gate_fence::swing(b, g, at, y);
+                swing = true;
+            }
+            gate_fence::railing(b, g, rest, y);
+        }
+        if !closed {
+            gate_fence::railing(b, g, [right - 0.72, right - 0.06], y);
+        }
+        return [x0, x0 + total];
     }
     // Bent tube barriers with glass close the rest of the line.
     let fence = |u: f64, v: f64| {
@@ -1576,6 +1607,7 @@ pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2]
     let [x0, x1] = gates(b, &hall, Lane {
         arms: !blue,
         line: 0xc3c8c9,
+        front: Front::Label,
         flap: false,
         wide: false,
         closed: true,
@@ -1586,6 +1618,7 @@ pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2]
         lid: None,
         pane: 0xa9d3cd,
         turn: false,
+        bars: false,
     });
     let print = hall_signs(b, st, &Shades::default(), out < 0.);
     let middle = (x0 + x1) / 2.;
@@ -1593,7 +1626,7 @@ pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2]
     for (side, key, w, h) in [(out, print.gates, 6.4, 0.4), (-out, print.out, 4.6, 0.43)] {
         let d = gate + side * 1.1;
         b.box_(Mat::RUBBER, d, middle, y + 2.42, w + 0.06, h + 0.06, 0.12, 0x24282b);
-        b.face(key, d + side * 0.064, middle, y + 2.42, w, h, if side > 0. { PI } else { 0. }, WHITE, 0.);
+        b.face(key, d + side * 0.078, middle, y + 2.42, w, h, if side > 0. { PI } else { 0. }, WHITE, 0.);
         for o in [-0.42, 0.42] {
             b.box_(Mat::STEEL, d, middle + o * w, y + 2.72, 0.035, 0.18, 0.035, 0x7f888b);
         }
@@ -2106,10 +2139,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         line: match paint.gates {
             _ if paint.turn => 0xa8322c,
             Some(Gates::Bars) => 0xc3c8c9,
+            _ if code.starts_with("K1") => turnstile::ARMS,
             _ => dress.line,
         },
+        front: turnstile::front_of(id, korail),
         flap: paint.gates == Some(Gates::Flap),
-        wide: korail && paint.gates == Some(Gates::Bars),
+        wide: korail && matches!(paint.gates, Some(Gates::Bars | Gates::Arms)),
         closed: paint.open && shades.counter.is_none(),
         kind: NineGate::of(id),
         rail: paint.gates.map_or(korail, |g| g == Gates::Blue),
@@ -2118,6 +2153,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         lid: shades.lid,
         pane: shades.rail.unwrap_or(0xa9d3cd),
         turn: paint.turn,
+        // Guri has panes of glass (31051).
+        bars: korail && matches!(code.get(..2), Some("K1" | "Kc" | "Kf")) && id != "K123",
     });
     let lane = x1 - 0.68;
     if let Some(Open { reach, middle, .. }) = open {
@@ -2323,7 +2360,14 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     };
     // The barrel needs earth above it, and leaves the columns alone.
     let vaulted = js::min(paint.arch.unwrap_or(0.), hall.spare().unwrap_or(9.) - 0.3);
-    let arch = (tall == 0. && vaulted > 0.6).then(|| [left + off + girth + 0.35, right - off - girth - 0.35]);
+    let canopy = hall_decks::canopy(code, id).filter(|_| tall == 0.);
+    let arch = (tall == 0. && (vaulted > 0.6 || canopy.is_some())).then(|| [left + off + girth + 0.35, right - off - girth - 0.35]);
+    let nave = [canopy.map_or_else(|| hall.loft(), |c| c.from(a, gate)), z - 2.4];
+    // The hangers of the boards go on to the slats.
+    let roof = |d: f64, x: f64| match (canopy, arch) {
+        (Some(c), Some(span)) if d > nave[0] && d < nave[1] => roof(d, x) + c.over(span, x),
+        _ => roof(d, x),
+    };
     // Suspended panels, cross tubes in rows.
     let rim = shades.ceiling.unwrap_or_else(|| hall_ceiling(code, dress.ceiling));
     let lid = pale(rim);
@@ -2345,6 +2389,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         u_line_floor(b, hall, shades.inlay.unwrap_or(0x77756f));
     }
     let slats = if tall == 0. { slat_hall(code, id) } else { None };
+    let deck = hall_decks::deck(code, id).filter(|_| tall == 0.);
     // Hoops and the disc hang below a whole ceiling.
     let recess = matches!(paint.crown, Some(Crown::Louver | Crown::Halo | Crown::Well | Crown::Eye));
     match &crown {
@@ -2372,12 +2417,22 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         }
         _ if arch.is_some() => {
             let [l, r] = arch.unwrap();
-            let (u, v) = (hall.loft(), z - 2.4);
+            let [u, v] = nave;
             panels(a, u, left, right, top);
             panels(v, z, left, right, top);
             panels(u, v, left, l, top);
             panels(u, v, r, right, top);
-            barrel(b, [u, v], [l, r], top, vaulted, lid);
+            match canopy {
+                Some(canopy) => canopy.draw(b, nave, [l, r], top, lid, 2.2 * roof_light),
+                None => barrel(b, nave, [l, r], top, vaulted, lid),
+            }
+        }
+        _ if deck.is_some() => {
+            hall_decks::fields(deck.unwrap(), &room, &|[u, v], [l, r], tint, boss| {
+                let (key, pitch) = if boss { (CEILING_BOSS, hall_decks::PANEL) } else { (CEILING, CEILING_PITCH) };
+                b.sweep_with(key, u, v, &[P(l, top), P(r, top)], pale(tint), pitch, 1.5, Sweep { lum: Some(&bright), uv_origin: a, ..Sweep::default() });
+            });
+            hall_decks::below(b, deck.unwrap(), &room);
         }
         _ if !paint.fields.is_empty() && tall == 0. && rise == 0. => {
             for &(from, to, tone) in paint.fields {
@@ -2427,6 +2482,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         Some(Box::new(|_, _| true))
     } else if let Some(vault) = ribbed {
         Some(Box::new(move |d, x| vault.covers(d, x, 0.75)))
+    } else if let Some(deck) = deck {
+        Some(Box::new(hall_decks::dark(deck, &room)))
     } else if over == Some(Roof::Spread) {
         Some(Box::new(move |d, x| !line1_roofs::clear_of_beams(gate, [left + off, right - off], BAY, d, x)))
     } else {
@@ -2476,7 +2533,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             if above_coves(code, id, x, left, right) || dark.as_ref().is_some_and(|dark| dark(d, x)) || flush.as_ref().is_some_and(|flush| in_uline_oval(flush, d, x)) {
                 continue;
             }
-            if arch.is_some_and(|[l, r]| d > hall.loft() - 0.4 && d < z - 2. && x > l - 0.7 && x < r + 0.7) {
+            if arch.is_some_and(|[l, r]| d > nave[0] - 0.4 && d < z - 2. && x > l - 0.7 && x < r + 0.7) {
                 continue;
             }
             // Swept, as a box would drop a shadow on the floor below.
@@ -2532,14 +2589,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if !paint.open {
         booth(b, hall, shades.booth.unwrap_or(0x8f7e70), print.booth);
     }
-    // Suspended signs over the gates. Each side reads its own.
+    // Suspended signs over the gates. Each side reads its own. A few millimetres
+    // between face and case are lost far from the origin, so leave 18.
     let hang = |d: f64, x: f64, h: f64, w: f64, high: f64, front: Option<Mat>, rear: Option<Mat>| {
         b.box_(Mat::RUBBER, d, x, h, w + 0.06, high + 0.06, 0.12, 0x24282b);
         if let Some(front) = front {
-            b.face(front, d - 0.064, x, h, w, high, 0., WHITE, 0.);
+            b.face(front, d - 0.078, x, h, w, high, 0., WHITE, 0.);
         }
         if let Some(rear) = rear {
-            b.face(rear, d + 0.064, x, h, w, high, PI, WHITE, 0.);
+            b.face(rear, d + 0.078, x, h, w, high, PI, WHITE, 0.);
         }
         for o in [-0.42, 0.42] {
             let up = roof(d, x + o * w);
@@ -2574,10 +2632,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let ways: Vec<f64> = if open.is_some() { vec![centre] } else { flights.iter().map(|f| f.x).collect() };
     for x in ways {
         hang(w1 + 0.5, x, y + 2.45, 3.2, 0.3, Some(print.out), None);
-        b.face(print.tracks, w1 + 0.566, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
+        b.face(print.tracks, w1 + 0.578, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
         if let Some([r0, _]) = rear {
             hang(r0 - 0.5, x, y + 2.45, 3.2, 0.3, None, Some(print.out));
-            b.face(print.tracks, r0 - 0.566, x, y + 2.45, 3.2, 0.2, 0., WHITE, 0.);
+            b.face(print.tracks, r0 - 0.578, x, y + 2.45, 3.2, 0.2, 0., WHITE, 0.);
         }
     }
     for x in mouths {
@@ -2590,7 +2648,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         if z - gate > 13.5 && right - left > 9. {
             let x = js::max(left + 2.6, js::min(right - 2.6, lane - 0.6));
             hang(at, x, y + 2.42, wide, wide * 96. / 1024., Some(print.out), None);
-            b.face(print.tracks, at + 0.066, x, y + 2.42, wide, wide / 16., PI, WHITE, 0.);
+            b.face(print.tracks, at + 0.078, x, y + 2.42, wide, wide / 16., PI, WHITE, 0.);
         }
         let whole = !vault && !own && !nine && over.is_none() && slats.is_none() && arch.is_none() && flush.is_none() && !paint.coffer && rise == 0.;
         let flat = |d: f64, x: f64| whole && d < sky - 0.4 && crown.as_ref().is_none_or(|(_, oval)| !in_oval(oval, d, x, 0.7));
@@ -2603,7 +2661,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let head = y + 2.44 + 0.36 * k;
         let wide = face_width(&b.course, st, 2.38 * k);
         b.box_(Mat::RUBBER, gate + 1.2, centre, y + 2.44, wide + 0.08 * k, 0.75 * k, 0.17, 0x131719);
-        b.face(labels.led, gate + 1.29, centre, y + 2.44, wide, 0.67 * k, PI, WHITE, 0.);
+        b.face(labels.led, gate + 1.303, centre, y + 2.44, wide, 0.67 * k, PI, WHITE, 0.);
         for o in [-0.3, 0.3] {
             let up = ribbed.and_then(|v| v.over(gate + 1.2, centre + o * wide)).unwrap_or(top);
             b.box_(Mat::STEEL, gate + 1.2, centre + o * wide, (head + up) / 2., 0.035, up - head, 0.035, 0x7f888b);
@@ -2650,7 +2708,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         }
         let x = if s > 0. { left } else { right };
         b.box_(Mat::STEEL, d, x + s * 0.03, y + 1.55, 0.06, h + 0.1, w + 0.1, 0x5e666b);
-        b.face(key, d, x + s * 0.066, y + 1.55, w, h, s * HALF, WHITE, 0.);
+        b.face(key, d, x + s * 0.078, y + 1.55, w, h, s * HALF, WHITE, 0.);
     };
     if hall.windows.is_none() && paint.garden != Some(Garden::Basin) {
         board(gate + 9.6, 1., labels.map, 4.4, 1.1);

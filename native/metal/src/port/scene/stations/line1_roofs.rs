@@ -194,7 +194,8 @@ const BEAM: [f64; 2] = [0.34, 0.45];
 /// Heads that spread along and across, and the beams between them. The lamps
 /// keep `clear_of_beams`.
 pub fn spread_heads(b: &Batch, &Room { left, right, a, z, y, top, .. }: &Room, posts: &[Post]) {
-    const TONE: u32 = 0xa9adae;
+    // Bright brushed plates in 29399 and 31235. Metal would mirror the dark floor.
+    const TONE: u32 = 0xb9bdbe;
     let [deep, half] = BEAM;
     let low = top - deep;
     let mut rows: Vec<f64> = vec![];
@@ -208,13 +209,13 @@ pub fn spread_heads(b: &Batch, &Room { left, right, a, z, y, top, .. }: &Room, p
         }
     }
     for x in rows {
-        b.sweep(Mat::STEEL, a, z, &[P(x - half, top), P(x - half, low), P(x + half, low), P(x + half, top)], TONE, 1., 3.2);
+        b.sweep(Mat::PAINT, a, z, &[P(x - half, top), P(x - half, low), P(x + half, low), P(x + half, top)], TONE, 1., 3.2);
     }
     for d in lines {
         // A hair higher, so that the soffits do not fight where they cross.
-        b.sweep(Mat::STEEL, d - half, d + half, &[P(left, low + 0.004), P(right, low + 0.004)], TONE, 1., 3.2);
+        b.sweep(Mat::PAINT, d - half, d + half, &[P(left, low + 0.004), P(right, low + 0.004)], TONE, 1., 3.2);
         for e in [d - half, d + half] {
-            b.quad(Mat::STEEL, b.coord(e, left, low), b.coord(e, left, top), b.coord(e, right, top), b.coord(e, right, low), TONE, 1.);
+            b.quad(Mat::PAINT, b.coord(e, left, low), b.coord(e, left, top), b.coord(e, right, top), b.coord(e, right, low), TONE, 1.);
         }
     }
     for &[d, x, r, _] in posts {
@@ -223,10 +224,10 @@ pub fn spread_heads(b: &Batch, &Room { left, right, a, z, y, top, .. }: &Room, p
         for along in [false, true] {
             let at = |s: f64, side: f64, h: f64| if along { b.coord(d + s, x + side, h) } else { b.coord(d + side, x + s, h) };
             for s in [-1., 1.] {
-                b.quad(Mat::STEEL, at(s * q, -q, foot), at(s * q, q, foot), at(s * out, q, low), at(s * out, -q, low), 0x9da1a3, 1.);
+                b.quad(Mat::PAINT, at(s * q, -q, foot), at(s * q, q, foot), at(s * out, q, low), at(s * out, -q, low), 0xafb3b4, 1.);
             }
             for side in [-q, q] {
-                b.quad(Mat::STEEL, at(-q, side, foot), at(q, side, foot), at(out, side, low), at(-out, side, low), 0xb1b5b6, 1.);
+                b.quad(Mat::PAINT, at(-q, side, foot), at(q, side, foot), at(out, side, low), at(-out, side, low), 0xc0c4c5, 1.);
             }
         }
         // Joints of the plates on the shaft.
