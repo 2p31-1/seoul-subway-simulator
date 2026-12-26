@@ -5,7 +5,10 @@ use seoul_port::seoul::service::{Booking, departures};
 use seoul_port::simulation::{EventName, Mode, Phase, Simulation};
 use std::collections::BTreeMap;
 
-const LAST: f64 = 43.;
+/// 시각표에서 성수의 번호.
+fn seongsu() -> f64 {
+    stop("K2", "성수") as f64
+}
 
 /// `station`에서 `from` 뒤 처음 떠나, 이어 달리기가 `laps`번 넘게 이어지는 열차.
 fn train(station: &str, dir: f64, day: f64, from: f64, laps: usize) -> Booking {
@@ -19,8 +22,21 @@ fn train(station: &str, dir: f64, day: f64, from: f64, laps: usize) -> Booking {
 fn aboard(station: &str, dir: f64, booking: Option<&Booking>, mode: Mode) -> Simulation {
     let mut s = board("K2", stop("K2", station), dir, booking, mode);
     s.auto_doors = true;
-    s.ato = mode == Mode::Drive;
     s
+}
+/// 기관사가 하는 일: 떠날 시각에 문을 닫고 자동운전을 누른다.
+fn dispatch(s: &mut Simulation) {
+    if s.mode != Mode::Drive {
+        return;
+    }
+    let call = s.plan.service.as_ref().and_then(|x| x.times.get(&s.course.stations[s.current].i));
+    let due = call.map_or(s.stage > 20., |c| s.service_time() >= c.dep - 8.);
+    if s.phase == Phase::Open && s.stage > 5. && due {
+        s.use_door();
+    }
+    if s.can_dispatch() {
+        s.operate_ato();
+    }
 }
 fn number(s: &Simulation) -> String {
     s.plan.train.as_ref().map_or(String::new(), |t| t.number.clone())
@@ -38,11 +54,11 @@ fn every_run_is_taken_over_by_at_most_one_train() {
             let after = all.iter().find(|r| r.number == *next).unwrap_or_else(|| panic!("{day}: {next}가 없음"));
             let (end, start) = (run.calls.last().unwrap(), &after.calls[0]);
             assert_eq!(run.dir, after.dir, "{} → {next}", run.number);
-            assert_eq!(end.station % LAST, start.station % LAST, "{} → {next}", run.number);
+            assert_eq!((end.station, start.station), (seongsu(), seongsu()), "{} → {next}", run.number);
             assert!((0. ..=180.).contains(&(start.dep - end.arr)), "{} → {next}: {} s", run.number, start.dep - end.arr);
         }
         assert_eq!(taken.len(), linked, "{day}");
-        let last = |r: &&seoul_port::seoul::service::Run| r.next.is_none() && r.calls.last().unwrap().station % LAST == 0.;
+        let last = |r: &&seoul_port::seoul::service::Run| r.next.is_none() && r.calls.last().unwrap().station == seongsu();
         assert_eq!(all.iter().filter(last).count(), ending, "{day}: 정말 성수에서 끝나는 열차");
     }
 }
@@ -69,6 +85,7 @@ fn the_train_goes_round_and_round() {
         for _ in 0..19000 {
             let (position, time, clock, distance) = (s.position, s.elapsed, s.service_time(), s.distance_travelled);
             let before = s.course.frame(position);
+            dispatch(&mut s);
             s.step(1.);
             assert_ne!(s.phase, Phase::End, "{name}: {}에서 끝남", s.current_platform().stop.name);
             assert!(s.derailment.is_none(), "{name}");
@@ -110,17 +127,40 @@ fn the_train_goes_round_and_round() {
     }
 }
 
+/// 강남에서 직접 운전해 한 바퀴를 돌고, 넘는 앞뒤의 두 구간은 손으로 몬다.
+#[test]
+fn a_driver_brings_the_train_round_by_hand() {
+    use crate::saved::{Hand, play};
+    for (dir, booked) in [(1., true), (-1., true), (1., false)] {
+        let booking = booked.then(|| train("강남", dir, 0., 9. * 3600., 1));
+        let mut s = aboard("강남", dir, booking.as_ref(), Mode::Drive);
+        for _ in 0..9000 {
+            if s.target == s.last && s.phase == Phase::Closed {
+                break;
+            }
+            dispatch(&mut s);
+            s.step(1.);
+        }
+        assert!(s.target == s.last && s.phase == Phase::Closed, "{dir} {booked}: {} {:?}", s.current, s.phase);
+        let end = s.elapsed + 900.;
+        while s.elapsed < end && !(s.current == 1 && s.stopped()) {
+            play(Hand::Drive, &mut s);
+            s.step(1. / 20.);
+            assert!(s.phase != Phase::End && s.derailment.is_none(), "{dir} {booked}: {:?}", s.phase);
+        }
+        assert!(s.current == 1 && s.stopped(), "{dir} {booked}: {} {:?} {}", s.current, s.phase, s.position);
+        assert!(s.goes_round() && !s.ato, "{dir} {booked}");
+    }
+}
+
 /// 다음 운행이 없는 열차는 성수에서 끝난다.
 #[test]
 fn a_train_that_ends_at_seongsu_still_ends_there() {
     for (dir, day) in [(1., 0.), (-1., 0.), (1., 1.), (-1., 1.)] {
-        let all = departures(&runs("K2", day), "K2", stop("K2", if dir > 0. { "한양대" } else { "건대입구" }), dir, day);
-        let ends = |b: &&Booking| b.run.next.is_none() && b.run.calls.last().unwrap().station % LAST == 0. && b.at + 2 < b.run.calls.len();
-        let Some(b) = all.iter().find(ends) else {
-            println!("{dir} {day}: 성수에서 끝나는 열차가 없음");
-            continue;
-        };
-        let mut s = aboard(if dir > 0. { "한양대" } else { "건대입구" }, dir, Some(b), Mode::Ride);
+        let all = departures(&runs("K2", day), "K2", stop("K2", if dir > 0. { "한양대" } else { "구의" }), dir, day);
+        let ends = |b: &&Booking| b.run.next.is_none() && b.run.calls.last().unwrap().station == seongsu() && b.at + 2 < b.run.calls.len();
+        let b = all.iter().find(ends).unwrap_or_else(|| panic!("{dir} {day}: 성수에서 끝나는 열차가 없음"));
+        let mut s = aboard(if dir > 0. { "한양대" } else { "구의" }, dir, Some(b), Mode::Ride);
         assert!(!s.goes_round() && s.plan.bound() == "성수", "{}: {}", b.run.number, s.plan.bound());
         for _ in 0..9000 {
             if s.phase == Phase::End {

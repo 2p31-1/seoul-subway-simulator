@@ -79,11 +79,16 @@ fn run(key: &str, dir: f64) {
         "K9X" => assert_eq!(names.len(), 16),
         _ => {}
     }
-    while s.elapsed < 24000. && s.phase != Phase::End {
+    // Line 2 has come to its end when it begins the next lap.
+    let mut round = false;
+    while s.elapsed < 24000. && s.phase != Phase::End && !round {
+        let position = s.position;
         s.step(1.);
         assert_eq!(s.doors * s.speed, 0.);
+        round = s.position < position - 1000.;
     }
-    assert_eq!(s.phase, Phase::End, "{key} {dir} {}", s.current_platform().stop.name);
+    assert_eq!(round, key == "K2", "{key} {dir}");
+    assert!(round || s.phase == Phase::End, "{key} {dir} {}", s.current_platform().stop.name);
     assert_eq!(s.results.len(), s.calls.len() - 1);
     assert!(s.results.iter().all(|r| !r.corrected && r.error.abs() < 0.15), "{key} {dir}");
 }

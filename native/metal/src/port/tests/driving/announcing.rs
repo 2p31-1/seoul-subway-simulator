@@ -37,8 +37,12 @@ fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
             *seen.entry(name).or_insert(0) += 1;
             chosen.push((name, run));
         }
-        let told = |&(name, run): &(&'static str, &Arc<Run>)| {
-            let said = end(booked(run, &day_runs, day));
+        let told = |&(_, run): &(&'static str, &Arc<Run>)| {
+            let trip = booked(run, &day_runs, day);
+            // One that begins at Sindorim and ends there after a lap takes over
+            // another run at Seongsu.
+            let name = trip.course.stations[trip.last].stop.name.clone();
+            let said = end(trip);
             let last = said.ko.contains("종착역인");
             assert_eq!(last, said.ko.contains("안녕히 가십시오"), "{}", said.ko);
             assert_eq!(last, said.en.contains("last station"), "{}", said.en);
