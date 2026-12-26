@@ -480,24 +480,55 @@ fn heads_stand_at_the_rails_of_their_road_around_guil() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Whether a post whose foot stands `foot` above the rails of the course is in the way of the
+/// `road`, [to the side, above]. Only a road more than `STOREY` over or under the foot is that
+/// of another storey of the viaduct.
+fn fouls(road: [f64; 2], x: f64, foot: f64, room: f64) -> bool {
+    const STOREY: f64 = 5.5;
+    (road[1] - foot).abs() <= STOREY && (road[0] - x).abs() < room
+}
+
 /// The fork south of Guro and Guil lay roads that `rails` does not have.
 #[test]
 fn heads_stand_clear_of_the_roads_of_guro_and_guil() {
+    use crate::scene::wayside::all_drawn_roads;
     let (mut wrong, mut seen) = (vec![], 0);
     for c in all().filter(|c| c.line.code.starts_with("K1")) {
-        let plan = mains(c).into_iter().map(|(h, x)| (h.d, x, plan_head::SLIM));
-        let more = sites(c, 0., c.length).into_iter().map(|s| (s.d, s.x, half(&s)));
-        for (d, x, half) in plan.chain(more) {
-            for road in drawn_beside(c, d) {
+        // The metro heads of `mains` hang on the rails of the course.
+        let foot = |h: &Signal| plan_head::place(c, h, false).map_or(0., |at| plan_head::site(c, h, at, 3, plan_head::MAIN).base);
+        let plan = mains(c).into_iter().map(|(h, x)| (h.d, x, if plan_head::applies(c, &h) { foot(&h) } else { 0. }, plan_head::SLIM));
+        let more = sites(c, 0., c.length).into_iter().map(|s| (s.d, s.x, s.base, half(&s)));
+        for (d, x, foot, half) in plan.chain(more) {
+            for road in all_drawn_roads(c, d) {
                 seen += 1;
-                if (road - x).abs() < c.line.train.width / 2. + half {
-                    wrong.push(format!("{} {:+} {d:.1}: post at {x:.2}, road at {road:.2}", c.line.code, c.dir));
+                if fouls(road, x, foot, c.line.train.width / 2. + half) {
+                    wrong.push(format!("{} {:+} {d:.1}: post at {x:.2}, road at {:.2}", c.line.code, c.dir, road[0]));
                 }
             }
         }
     }
     assert!(seen > 0);
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A post set close beside a road of its own storey is caught; only another storey is let be.
+#[test]
+fn a_post_beside_a_road_of_guil_on_its_own_storey_is_caught() {
+    use crate::scene::wayside::all_drawn_roads;
+    let mut seen = 0;
+    for c in all().filter(|c| c.line.code.starts_with("K1")) {
+        let room = c.line.train.width / 2. + plan_head::SLIM;
+        for d in (0..c.length as usize).step_by(100).map(|d| d as f64) {
+            for road in all_drawn_roads(c, d) {
+                seen += 1;
+                let (x, y) = (road[0] + 1.2, road[1]);
+                assert!(fouls(road, x, y, room));
+                assert!(fouls(road, x, y - 5.4, room) && fouls(road, x, y + 5.4, room));
+                assert!(!fouls(road, x, y - 5.6, room) && !fouls(road, x, y + 8.75, room));
+            }
+        }
+    }
+    assert!(seen > 0, "no road of the fork was met");
 }
 
 /// Those roads move a post, but take no head away: neither one of the plan nor the second

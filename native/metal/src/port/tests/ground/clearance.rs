@@ -73,7 +73,7 @@ impl Stretch {
     }
     /// The same with the blades of the points of the sections before and after it: the section
     /// where a turnout starts lays them whole, also beyond its own end.
-    fn beside(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64) -> Self {
+    pub(super) fn beside(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64) -> Self {
         let frames: Vec<_> = (0..=((to - from) * 2.) as usize + 40).map(|i| c.frame(from - 10. + i as f64 / 2.)).collect();
         let (middle, sign) = (c.frame((from + to) / 2.), c.layout_sign((from + to) / 2.));
         // The opposite road goes farther away in places.
