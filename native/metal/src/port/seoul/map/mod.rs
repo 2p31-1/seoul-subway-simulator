@@ -17,6 +17,7 @@ pub mod roads;
 mod solo;
 mod south;
 mod spread;
+pub mod through;
 
 /// 광명셔틀과 8호선.
 const MOVED: &[&str] = &[
@@ -112,7 +113,7 @@ pub fn set_back(line: &Line, i: usize) -> f64 {
 pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
     match line.code.as_str() {
         _ if !line.shared => 0.,
-        "K9" => south::aside(line, track, half, d),
+        "K9" | "Ke" => south::aside(line, track, half, d),
         "KoS" => solo::aside(track, half, d),
         _ => 0.,
     }
@@ -183,6 +184,13 @@ pub fn dive_ends(c: &Course) -> Option<[f64; 4]> {
 pub fn inner_roads(c: &Course, d: f64) -> bool {
     c.line.shared && east::inner_roads(c, d)
 }
+pub fn inner_toes(c: &Course) -> Vec<f64> {
+    if c.line.shared { east::inner_toes(c) } else { vec![] }
+}
+/// 바닥의 모형이 바뀌는 자리까지의 거리. 없으면 무한대다.
+pub fn from_handover(c: &Course, d: f64) -> f64 {
+    if c.line.shared { east::from_handover(c, d) } else { f64::INFINITY }
+}
 pub fn inner_ends(c: &Course) -> Vec<f64> {
     if c.line.shared { east::inner_ends(c) } else { vec![] }
 }
@@ -224,6 +232,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
         solo::to_dongtan(forward.last_mut().expect("no legs"));
     }
     roads::over(rows, key, names, forward, back);
+    if key == "Kc" || key == "Ki" {
+        through::over(names, forward, back);
+    }
     if key == "K1S" || key == "K1D" {
         l1::to_seoksu(names, forward);
     }

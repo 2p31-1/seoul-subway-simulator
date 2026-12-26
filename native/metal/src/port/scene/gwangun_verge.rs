@@ -1,13 +1,15 @@
 //! src/scene/gwangun-verge.ts
 use super::geometry::*;
+use super::ground_walls::ONE_WALL;
 use super::sangbong_villas::sangbong_villas;
 use super::seoul_facades::tree;
 use super::verge::{FOLIAGE, VergeLand, acoustic_panel, verge_land};
+use super::stations::neighbour::bush_beside;
 use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
 use crate::lines::clamp;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 
 // East side of the Gwangun University–Sangbong link, from the window view
 // DRWXtPhUCZU 00:30–03:30. Metres run from Gwangun University and are read
@@ -16,6 +18,12 @@ const SHRUBS: [[f64; 2]; 4] = [[86., 515.], [665., 708.], [1296., 1400.], [1545.
 const PINES: [[f64; 2]; 3] = [[390., 515.], [1545., 2107.], [2445., 2635.]];
 /// Just short of the stream bridge, whose yellow rail follows it in the view.
 const HUT: f64 = 985.;
+/// Middle of the house. It stands between the two mains of the Gyeongwon Line, 4.4 and
+/// 19 m from the east track (OSM 425371609 and 425371598).
+const HOUSE: f64 = 9.9;
+/// The web has the screens 2.42 m from the track, before the low wall of a cutting. Here they
+/// stand this much farther out, and what belongs to their face goes with them.
+const BACK: f64 = if WEB_LOOK || !ONE_WALL { 0. } else { 3.16 - 2.42 };
 /// Louvres on the green sheds (04:09 in the video).
 const VENTS: [f64; 4] = [2321., 2323.4, 2328.6, 2331.];
 /// Teal roof over the Gyeongwon road beside the line, with a screen along its
@@ -81,7 +89,9 @@ fn shed(b: &Batch, from: f64, near: f64, far: f64, side: f64) {
         let (x, ended) = across(c, d, &SIDING);
         (!ended).then(|| (x - edge(d)) * side)
     };
-    let front = |d: f64| edge(d) + side * siding(d).map_or(3., |x| clamp(x / 2., 2., 3.));
+    // Towards Sangbong the covered road itself comes within 4.1 m.
+    let beside = |d: f64| js::min(siding(d).unwrap_or(f64::INFINITY), (across(c, d, &COVERED).0 - edge(d)) * side);
+    let front = |d: f64| edge(d) + side * clamp(beside(d) / 2., 2., 3.);
     let back = |d: f64| across(c, d, &COVERED).0 + side * 2.5;
     // Profiles read from the front posts at 0 to the back wall at `DEEP`.
     const DEEP: f64 = 10.;
@@ -90,7 +100,7 @@ fn shed(b: &Batch, from: f64, near: f64, far: f64, side: f64) {
     let strip = |key: Mat, points: &[[f64; 2]], color: u32, tile: f64| {
         let mut p: Vec<ProfilePoint> = points.iter().map(|&[x, y]| P(x, y)).collect();
         for _ in 0..2 {
-            let line = Sweep { shift: Some(&front), stretch: Some(&wide), uv_origin: from, height: Some(&height), ..Sweep::default() };
+            let line = Sweep { shift: Some(&front), stretch: Some(&wide), uv_origin: from, back: b.back(), height: Some(&height), ..Sweep::default() };
             b.sweep_with(key, a, z, &p, color, tile, 4., line);
             p.reverse();
         }
@@ -145,6 +155,7 @@ pub fn gwangun_verge(b: &Batch, a: f64, z: f64) {
     let plant = |u: f64, offset: f64, height: f64, width: f64, rng: &Random, low: bool| {
         let (d, x) = place(u, offset);
         let p = b.coord(d, x, if low { -0.5 } else { -0.9 });
+        let Some(width) = (if low { bush_beside(c, d, x, width) } else { Some(width) }) else { return };
         // Tracks beside the line keep their clearance (window at 454 m).
         if land.and_then(|l| l.yard.as_ref()).is_some_and(|at| at(p.x, p.z)) {
             return;
@@ -172,13 +183,13 @@ pub fn gwangun_verge(b: &Batch, a: f64, z: f64) {
                 // The panels past Seokgye stand closer, so the crowns are slender there.
                 for &k in if wild { &[0., 0.55, 1.1][..] } else { &[0., 0.85] } {
                     if rng.next() < 0.93 {
-                        let offset = if wild { 2.24 + rng.next() * 0.06 } else { 2.62 + rng.next() * 0.12 };
+                        let offset = if wild { 2.24 + BACK + rng.next() * 0.06 } else { 2.62 + rng.next() * 0.12 };
                         let height = least + rng.next() * spread;
                         plant(u + k, offset, height, if wild { 0.78 + rng.next() * 0.2 } else { 1.25 + rng.next() * 0.4 }, &rng, true);
                     }
                 }
                 if rng.next() < tall {
-                    let offset = if wild { 2.32 } else { 2.95 + rng.next() * 0.15 };
+                    let offset = if wild { 2.32 + BACK } else { 2.95 + rng.next() * 0.15 };
                     let height = 2.9 + rng.next() * 1.3;
                     plant(u, offset, height, if wild { 1.05 } else { 2. + rng.next() * 0.8 }, &rng, true);
                 }
@@ -201,18 +212,18 @@ pub fn gwangun_verge(b: &Batch, a: f64, z: f64) {
     }
     for u in VENTS {
         if near <= u && far > u {
-            let (d, x) = place(u, 2.33);
+            let (d, x) = place(u, 2.33 + BACK);
             b.box_(Mat::STEEL, d, x, 1.72, 0.16, 0.62, 0.95, 0x2a7c6e);
             for i in js::range(0., 5.) {
-                b.box_(Mat::STEEL, d, place(u, 2.24).1, 1.5 + i * 0.11, 0.05, 0.05, 0.85, 0x1d5c51);
+                b.box_(Mat::STEEL, d, place(u, 2.24 + BACK).1, 1.5 + i * 0.11, 0.05, 0.05, 0.85, 0x1d5c51);
             }
         }
     }
     if near <= HUT && far > HUT {
         equipment(b, &place);
         if green {
-            for (u, offset, h) in [(-9., 12.5, 8.4), (-12.5, 13.5, 7.6), (-16., 12.2, 8.9)] {
-                plant(HUT + u, offset, h, h * 0.62, &random(HUT + u * 7.), false);
+            for (u, offset, h) in [(-9., 11.9, 8.4), (-12.5, 12.4, 7.6), (-16., 11.7, 8.9)] {
+                plant(HUT + u, offset, h, h * 0.5, &random(HUT + u * 7.), false);
             }
         }
     }
@@ -224,7 +235,7 @@ fn ground(land: Option<&VergeLand>, x: f64, z: f64) -> Option<f64> {
 /// Pale green switchgear house beside the line, with cabinets and a wire
 /// fence before it (01:06 of the running time above).
 fn equipment(b: &Batch, place: Place) {
-    let (d, x) = place(HUT, 6.9);
+    let (d, x) = place(HUT, HOUSE);
     // Level with the ballast in the window view, on a deep footing.
     let base = -0.5;
     let dir = b.course.dir;
@@ -255,17 +266,17 @@ fn equipment(b: &Batch, place: Place) {
         (7.4, 2.1, 1.4, 0x57564c),
         (8.9, 1.5, 0.9, 0x9da09a),
     ] {
-        let (d, x) = place(HUT + u, 4.5);
+        let (d, x) = place(HUT + u, HOUSE - 2.4);
         b.box_(Mat::CEMENT, d, x, base + 0.02, 0.8, 0.24, w + 0.16, 0xa3a199);
         b.box_(Mat::STEEL, d, x, base + h / 2. + 0.12, 0.62, h, w, color);
         b.box_(Mat::STEEL, d, x, base + h + 0.15, 0.7, 0.07, w + 0.08, color);
     }
     let wire = 0x5fbf5a;
     for i in js::range_to(0., 5.) {
-        let (d, x) = place(HUT - 1.8 + i * 1.5, 5.05);
+        let (d, x) = place(HUT - 1.8 + i * 1.5, HOUSE - 1.85);
         b.box_(Mat::PAINT, d, x, base + 0.95, 0.05, 1.95, 0.05, wire);
     }
-    let (d, x) = place(HUT + 1.95, 5.05);
+    let (d, x) = place(HUT + 1.95, HOUSE - 1.85);
     for y in js::upto(0.2, 1.9, 0.24) {
         b.box_(Mat::PAINT, d, x, base + y, 0.02, 0.02, 7.5, wire);
     }

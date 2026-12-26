@@ -77,6 +77,8 @@ struct Spur {
     /// 정차 지점에서 하행 쪽으로의 거리, 하행 선로에서 오른쪽으로의 거리,
     /// 선로 중심에서 축대 왼쪽 끝까지의 거리. 축대가 없으면 0이다.
     points: &'static [[f64; 3]],
+    /// 서쪽 끝에서 이 노선의 상행에 분기기로 붙는다. 표는 만나는 자리를 지나서까지 적는다.
+    joins: Option<&'static str>,
 }
 /// 축대의 오른쪽 폭.
 pub const SHOULDER: f64 = 2.6;
@@ -87,9 +89,11 @@ const SPURS: &[Spur] = &[Spur {
     line: "Kc",
     station: "상봉",
     points: &[
-        [-52., -12.53, 0.],
-        [-40., -12.72, 0.],
-        [-30., -12.76, 0.],
+        [-64., -12.85, 0.],
+        [-54., -12.8, 0.],
+        [-44., -12.76, 0.],
+        [-34., -12.71, 0.],
+        [-24., -12.65, 0.],
         [-15., -12.6, 0.],
         [0., -12.3, 0.],
         [30., -12.1, 0.],
@@ -106,6 +110,7 @@ const SPURS: &[Spur] = &[Spur {
         [300., -16.6, SHOULDER],
         [350., -16.3, SHOULDER],
     ],
+    joins: Some("Kf"),
 }, Spur {
     // 용산의 이촌 쪽에서 하행에서 갈라져 막힌 끝까지 가는 유치선(OSM 507937916, 405664843). 축대의
     // 폭은 추정이다.
@@ -124,6 +129,7 @@ const SPURS: &[Spur] = &[Spur {
         [465., -5.3, SHOULDER],
         [488., -5.6, SHOULDER],
     ],
+    joins: None,
 }];
 impl Spur {
     /// 매끄럽게 이은 좌우 거리와 축대의 폭.
@@ -334,8 +340,9 @@ pub fn along(c: &Course) -> &[Along] {
         // 금정의 남쪽에서는 4호선이 고가로 1호선 위를 비스듬히 넘어간다.
         let over = together(c, &p.line.code, &q.line.code);
         let least = if over { 0.67 } else { ALONG };
-        // 왕십리 남쪽에서 수인분당선은 두 노선이 나란한 채로 굴에 든다.
-        let exact = over || [&p.line.code, &q.line.code].iter().any(|k| **k == "Kd");
+        // 왕십리 남쪽의 수인분당선, 능곡 남쪽의 서해선, 가좌 남쪽의 경의중앙선은 두 노선이 나란한 채로 굴에 든다.
+        let pair = [&*p.line.code, &*q.line.code];
+        let exact = over || pair.iter().any(|k| matches!(*k, "Kd" | "Ki")) || pair.contains(&"Kc") && pair.contains(&"KcS");
         let other = |u: f64| {
             let f = p.frame(u);
             let d = foot(q, &grid, f.x, f.z)?;
@@ -453,6 +460,12 @@ pub fn rise_of(c: &Course, line: &str, d: f64) -> Option<f64> {
     let h = home(c);
     let theirs = |i: usize| of(h)[i].1.as_ref().is_some_and(|o| *o.code == *line);
     other_roads(c).find(|(i, [from, to])| theirs(*i) && (from..=to).contains(&&d)).map(|(i, _)| rise(c, i, d))
+}
+/// 옆을 달리는 `line`의 `code` 역에서 그 하행 레일의 높이. 장면에 그 노선이 없으면 None이다.
+pub fn stop_level(c: &Course, line: &str, code: &str) -> Option<f64> {
+    let o = home(c).track.others.as_ref()?.courses().iter().find(|o| o.line.code == line)?;
+    let d = o.stations.iter().find(|s| s.stop.code == code)?.d;
+    Some(o.frame(d).y)
 }
 /// 이 선로를 `d`에서 그 노선이 스스로 그리는가.
 pub fn self_drawn(c: &Course, i: usize, d: f64) -> bool {
@@ -765,15 +778,78 @@ pub fn blocks(c: &Course, d: f64, x: f64, level: f64) -> bool {
     own.into_iter().chain(others).any(|(road, up)| up < level - 3. && js::abs(road - x) < CLEAR)
 }
 /// 선로 중심에서 기둥 중심까지의 가장 짧은 거리. 차량 한계 1.9 m에 기둥의 반 폭과 여유를 더했다.
-const CLEAR: f64 = 3.4;
+pub const CLEAR: f64 = 3.4;
+/// 옆 선로의 서쪽 끝이 다른 노선의 상행에 붙는 분기기. 두 선로는 거의 곧게 엇갈리므로, 엇갈리는
+/// 자리 앞뒤를 상행에 접하는 호로 바꾸고 텅레일에서 끝낸다.
+struct Blade {
+    /// 텅레일의 자리. `o`의 거리다.
+    tip: f64,
+    /// 거기서 `STEP`마다 잰 상행의 좌우 거리.
+    road: Vec<f64>,
+}
+impl Blade {
+    /// 12번 분기기의 반지름과, 상봉에서 두 선로가 엇갈리는 기울기. 번수는 지도의 각에서 어림한 추정이다.
+    const CURVE: f64 = 350.;
+    const SLOPE: f64 = 0.08;
+    const LONG: f64 = Self::CURVE * Self::SLOPE;
+    fn find(c: &Course, o: &Course, line: &str, spur: &Spur, stop: f64) -> Option<Self> {
+        let h = home(c);
+        let main: &Course = if h.line.code == line { h } else { h.track.others.as_ref()?.courses().iter().find(|k| k.line.code == line)? };
+        let grid = grid(main);
+        // `o`에서 `x`만큼 옆인 점이 상행에서 오른쪽으로 얼마나 떨어졌는가.
+        let off = |u: f64, x: f64| {
+            let p = o.place(u, x * o.layout_sign(u), 0.);
+            let d = foot(main, &grid, p.x, p.z)?;
+            let q = main.frame(d);
+            Some(((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * main.layout_sign(d) - gap_at(main, d))
+        };
+        let apart = |u: f64| off(u, spur.at(u - stop)[0]);
+        let (mut a, mut z) = (stop + spur.points[0][0], stop);
+        if apart(a)? >= 0. || apart(z)? <= 0. {
+            return None;
+        }
+        for _ in 0..20 {
+            let mid = (a + z) / 2.;
+            if apart(mid)? < 0. { a = mid } else { z = mid }
+        }
+        let tip = a - Self::LONG / 2.;
+        let place = |i: usize| {
+            let u = tip + i as f64 * STEP;
+            let x = spur.at(u - stop)[0];
+            Some(x - off(u, x)?)
+        };
+        let road = (0..=(Self::LONG / STEP) as usize + 1).map(place).collect::<Option<Vec<f64>>>()?;
+        Some(Self { tip, road })
+    }
+    /// `u`에서의 좌우 거리. `x`는 표의 값이다. 텅레일의 앞에는 선로가 없다.
+    fn offset(&self, u: f64, x: f64) -> Option<f64> {
+        let v = u - self.tip;
+        if v < 0. {
+            return None;
+        }
+        if v >= Self::LONG {
+            return Some(x);
+        }
+        let i = (v / STEP) as usize;
+        let road = mix(self.road[i], self.road[i + 1], v / STEP - i as f64);
+        let arc = road + v * v / 2. / Self::CURVE;
+        // 상행이 조금 굽어 호의 끝이 표와 몇 cm 다르므로, 끝의 3분의 1에서 표로 옮긴다.
+        Some(mix(arc, x, crate::lines::smoothstep(Self::LONG * 0.67, Self::LONG, v)))
+    }
+}
 /// `o`의 표에 적힌 옆 선로 가운데 `c`의 장면에 보이는 구간.
 fn spurs(c: &Course, o: &Course) -> Vec<Road> {
     let rows = SPURS.iter().filter(|spur| spur.line == o.line.code);
     let stops = rows.filter_map(|spur| Some((spur, o.stations.iter().find(|s| s.stop.name == spur.station)?.d)));
     let draw = |(spur, stop): (&Spur, f64)| {
         let ends = [spur.points[0][0], spur.points[spur.points.len() - 1][0]].map(|t| stop + t);
+        let blade = spur.joins.and_then(|line| Blade::find(c, o, line, spur, stop));
         let side = |u: f64| {
             let [x, bank] = spur.at(u - stop);
+            let x = match &blade {
+                Some(blade) => blade.offset(u, x)?,
+                None => x,
+            };
             Some([x, 0., bank])
         };
         trace(c, o, &grid(c), ends, &side, &|_| true)
@@ -785,8 +861,14 @@ type Side<'a> = &'a dyn Fn(f64) -> Option<[f64; 3]>;
 /// `o`의 옆을 `side`만큼 떨어져 달리는 선로를 `c`의 거리로 옮긴다.
 fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], side: Side, keep: &dyn Fn(&Point) -> bool) -> Vec<Road> {
     let far = reach(c, o);
-    // 약 48도까지.
-    let (least, jump) = if crossing(c, o) || parting(c, &c.line.code, &o.line.code) { (0.67, 5.) } else { (ALONG, 2.) };
+    // 약 48도까지. 망우를 지나 굴로 드는 경춘선에서 경의중앙선은 어귀 앞에서 20도 넘게 벌어진다.
+    let mangu = matches!((&*c.line.code, &*o.line.code), ("Kf" | "KfG", "Kc"));
+    // 도봉산 남쪽의 7호선과 석계 북쪽의 망우선은 1호선에서 28~38 m 떨어진 데서 벌써 20도 넘게 꺾인다. 거기서 끊지
+    // 않고 배경에 맡기는 거리까지 그린다.
+    let one = |c: &Course| c.line.code.starts_with("K1");
+    let bends = |c: &Course| matches!(&*c.line.code, "K7" | "KfG");
+    let wide = c.line.shared && (mangu || one(c) && bends(o) || bends(c) && one(o));
+    let (least, jump) = if wide || crossing(c, o) || parting(c, &c.line.code, &o.line.code) { (0.67, 5.) } else { (ALONG, 2.) };
     let heading = |u: f64| {
         let at = |u: f64| side(u).filter(|_| crossing(c, o)).map(|[x, ..]| o.place(u, x, 0.));
         let (p, q) = (at(u - 1.)?, at(u + 1.)?);

@@ -45,7 +45,7 @@ fn car_count(b: &Batch, d: f64) {
     let key = mat(&name);
     if !b.kit.has(key) {
         let texture = canvas_map(512., 96., |p, w, h| plate(p, w, h, n));
-        b.kit.sign(&name, &Arc::new(texture), 0.83);
+        super::painted::painted(&b.kit, &name, texture, 0.83);
     }
     b.own_sign(key);
     for x in [-0.37, 0.37] {

@@ -1,10 +1,11 @@
 //! `src/scene/rail-ground.ts`.
 use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::incheon2_track::slab_line;
 use super::stations::bridge_hall::under_hall_reach;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
-use super::stations::neighbour::{Neighbour, neighbour_roads};
+use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
@@ -14,12 +15,14 @@ use super::seoul_facades::tree;
 pub use super::turnout::Axis;
 use super::turnout::platform_access;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
+use super::way::outer_axis;
 use crate::course::{Course, Platform};
 use crate::js;
+use super::underpass::Bore;
 use super::way::gap_at;
 use crate::seoul::map::l1::open_roads;
 use crate::lines::smoothstep;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::texture::{Filter, Format, Texture};
 use std::sync::{Arc, LazyLock};
 
@@ -286,7 +289,7 @@ fn anchors(line: &str) -> &'static [[f64; 4]] {
 
 // Project the abutments onto the chosen local or express road. Opposite
 // platform stopping points can differ by more than an entire train length.
-fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
+pub fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
     let path = &c.track.path;
     let mut best = 45. * 45.;
     let mut at = None;
@@ -413,8 +416,30 @@ fn decks_of(c: &Course) -> Vec<Deck> {
             }
         }
     }
+    end_at_ground(c, &mut result);
     super::rail_bridges::add_road_bridges(c, &mut result, |x, z| project(c, x, z));
     result
+}
+/// 지도의 다리는 굴 어귀에서 바로 시작하기도 한다. 실제로는 어귀에서 레일이 둘레의 땅 위로
+/// 나올 때까지 옹벽 사이를 지난다(인천 2호선 D0nF5q4J4-s 249, 738, 1014초). 영상으로 확인한
+/// 노선에서만 옮긴다. 오목천처럼 어귀 앞이 둑과 다리인 곳도 있다.
+fn end_at_ground(c: &Course, decks: &mut [Deck]) {
+    const NEAR: f64 = 60.;
+    const REACH: f64 = 300.;
+    if !slab_line(c) {
+        return;
+    }
+    let mouths: Vec<f64> = c.track.zones.windows(2).filter(|z| z[0][1] != z[1][1]).map(|z| z[1][0]).collect();
+    let out = |end: f64, inward: f64| {
+        if !mouths.iter().any(|m| js::abs(m - end) < NEAR) {
+            return end;
+        }
+        let steps = js::range(0., REACH / 2.).map(|i| end + inward * i * 2.);
+        { steps }.find(|&d| !walled(c, d)).unwrap_or(end)
+    };
+    for deck in decks {
+        (deck.a, deck.z) = (out(deck.a, 1.), out(deck.z, -1.));
+    }
 }
 
 /// `railFoot(c, d, x, fallback, width, length)`; both sizes are 0 by default.
@@ -504,7 +529,8 @@ static BANK: LazyLock<Material> = LazyLock::new(|| {
 pub fn bank_surface(b: &Batch) -> Mat {
     if !b.kit.has(RAIL_BANK) {
         b.kit.set("rail-bank", super::season::grass(BANK.clone()));
-        if !crate::material::WEB_LOOK {
+        if !WEB_LOOK {
+            // The copy with vertex colours leaves the shader out.
             b.kit.edit(RAIL_BANK, true, |m| *m = super::season::grass(m.clone()));
         }
     }
@@ -598,6 +624,46 @@ fn on_bore<'a>(c: &'a Course, a: f64, z: f64, axis: Axis<'a>) -> impl Fn(f64) ->
         own.into_iter().chain(others).fold(f64::NEG_INFINITY, f64::max)
     }
 }
+/// The streets that pass under the bank beside a section, each in a box of its own. The slope is folded
+/// in front of them: grass used to hang over the mouth of the Jeungsan underpass and through its bore.
+struct Streets<'a> {
+    c: &'a Course,
+    bores: Vec<Bore>,
+}
+impl<'a> Streets<'a> {
+    fn new(c: &'a Course, a: f64, z: f64) -> Self {
+        let p = c.frame((a + z) / 2.);
+        let land = verge_land(c);
+        let bores = land.as_ref().and_then(|l| l.bores.as_ref()).map_or(vec![], |near| near(p.x, p.z, (z - a) / 2. + 60.));
+        Self { c, bores }
+    }
+    /// Sweeps go in short steps there, or a slope would reach into the bore between two of them.
+    fn step(&self) -> f64 {
+        if self.bores.is_empty() { 2.5 } else { 0.7 }
+    }
+    fn at(&self, d: f64, x: f64) -> (f64, f64) {
+        let (p, r) = (self.c.frame(d), x * self.c.layout_sign(d));
+        (p.x - p.dz * r, p.z + p.dx * r)
+    }
+    /// How far a slope that starts at `x` may spread (0..1) if it is `reach` wide.
+    fn spread(&self, d: f64, x: f64, side: f64, reach: f64) -> f64 {
+        const GAP: f64 = 0.5;
+        let mut room = f64::INFINITY;
+        for bore in &self.bores {
+            for out in js::upto(0., 24., 4.) {
+                let (u, v) = self.at(d, x + side * out);
+                room = js::min(room, out + 2. * js::max(0., bore.near(u, v).0 - GAP));
+            }
+        }
+        js::max(0.005, js::min(1., room / reach))
+    }
+    /// The lowest level of the folded slope: it ends on the roof of the bore.
+    fn least(&self, d: f64, x: f64) -> f64 {
+        let ((u, v), y) = (self.at(d, x), self.c.frame(d).y);
+        let over = self.bores.iter().map(|b| b.near(u, v)).filter(|(gap, _)| *gap < 0.);
+        over.map(|(_, roof)| js::min(-0.5, roof.map_or(-0.5, |top| top - y))).fold(f64::NEG_INFINITY, js::max)
+    }
+}
 /// The profile of one side: mirrored and reversed for side -1.
 pub fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
     let mut points: Vec<ProfilePoint> = profile.iter().map(|[x, y, k]| [side * x, *y, *k]).collect();
@@ -605,6 +671,70 @@ pub fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
         points.reverse();
     }
     points
+}
+
+/// The gravel shoulder of `suburban_bank`, from the outermost track.
+static SHOULDER: [ProfilePoint; 5] = [P3(1.72, -0.31, 0.55), P(2.53, -0.44), P(3.06, -0.48), P3(4.8, -1.64, 0.56), P3(5.9, -3.32, 0.52)];
+/// The same from its upper edge, for `before_low_roads`.
+static GRAVEL: [ProfilePoint; 5] = [P(0., -0.31), P(0.81, -0.44), P(1.34, -0.48), P(3.08, -1.64), P(4.18, -3.32)];
+/// Lowest level of that shoulder between `a` and `z`, `x` metres outside of the
+/// outermost track. It is narrower above a neighbouring road that lies lower.
+/// Not for the wall past Hannam, which carries nothing on its shoulder.
+pub(crate) fn shoulder_level(c: &Course, a: f64, z: f64, side: f64, outer: Axis, x: f64) -> f64 {
+    let top = SHOULDER[0][0];
+    let edge = |d: f64| outer(d) + side * top;
+    let clear = before_low_roads(c, a, z, side, &edge, &GRAVEL, -0.6);
+    let level = |d: f64| {
+        let x = top + (x - top) / clear(d);
+        SHOULDER.windows(2).find(|p| x <= p[1][0]).map_or(f64::NEG_INFINITY, |p| p[0][1] + (p[1][1] - p[0][1]) * (x - p[0][0]) / (p[1][0] - p[0][0]))
+    };
+    js::through(a, z, 1.).map(level).fold(f64::INFINITY, js::min)
+}
+/// More air than this under a thing on the shoulder shows.
+pub(crate) const AIR: f64 = 0.08;
+/// The parts of `a`..`z` where that shoulder reaches under something that runs
+/// along the track with its outer edge at `x` and its foot at `foot`.
+pub(crate) fn carried(c: &Course, a: f64, z: f64, side: f64, outer: Axis, x: f64, foot: f64) -> Vec<(f64, f64)> {
+    // The shoulder is drawn in pieces of about this length.
+    const PIECE: f64 = 2.5;
+    let lies = |u: f64, v: f64| shoulder_level(c, u - 0.5, v + 0.5, side, outer, x) > foot - AIR;
+    if lies(a, z) {
+        return vec![(a, z)];
+    }
+    let n = js::ceil((z - a) / PIECE);
+    let mut out: Vec<(f64, f64)> = vec![];
+    for i in js::range(0., n) {
+        let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
+        if !lies(u, v) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if u - last.1 < 0.01 => last.1 = v,
+            _ => out.push((u, v)),
+        }
+    }
+    out
+}
+/// Ground under the outer edge of a post at `x`, `half` its width, below the
+/// rail: the shoulder, or the bed of the lower road that leaves no room for it.
+/// None between the tracks, on a bridge and in a tunnel.
+pub(crate) fn ground_beside(c: &Course, d: f64, x: f64, half: f64) -> Option<f64> {
+    /// From the rail down to the stones of a road.
+    const BED: f64 = 0.5;
+    /// How far off a road is looked for.
+    const REACH: f64 = 7.;
+    if c.tunnel(d) || rail_decks(c).iter().any(|s| d > s.a - 3. && d < s.z + 3.) {
+        return None;
+    }
+    let side = [-1., 1.].into_iter().find(|s| (x - outer_axis(c, d, *s)) * s > 0.)?;
+    let outer = |d: f64| outer_axis(c, d, side);
+    let bank = shoulder_level(c, d - 0.1, d + 0.1, side, &outer, js::abs(x - outer(d)) + half);
+    let others = neighbour_roads(c, d - 0.1, d + 0.1).into_iter().map(|r| [r.axis(c, d), r.rise(c, d)]);
+    let beds = others
+        .chain(open_roads(c, d).into_iter().flatten())
+        .filter(|[axis, up]| (0. ..REACH).contains(&((axis - x) * side)) && (-9.5..-0.6).contains(up))
+        .map(|[_, up]| up - BED);
+    Some(beds.fold(bank, js::max)).filter(|y| y.is_finite())
 }
 
 // Preserve the gravel shoulder and its shrubs. Below them continue with
@@ -632,10 +762,12 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
             js::max(0.004, js::min(smoothstep(275., 410., (d - st.d) * c.dir), (space - 1.72) / 11.68))
         }
     });
-    let gravel = [P(0., -0.31), P(0.81, -0.44), P(1.34, -0.48), P(3.08, -1.64), P(4.18, -3.32)];
     let edge = |d: f64| outer(d) + side * 1.72;
-    let clear = before_low_roads(c, a, z, side, &edge, &gravel, -0.6);
-    let narrow = squeeze.is_none() && [a, mid, z].iter().any(|d| clear(*d) < 1.);
+    let streets = Streets::new(c, a, z);
+    let step = streets.step();
+    let low = before_low_roads(c, a, z, side, &edge, &GRAVEL, -0.6);
+    let clear = |d: f64| js::min(low(d), streets.spread(d, edge(d), side, 4.18));
+    let narrow = squeeze.is_none() && ([a, mid, z].iter().any(|d| clear(*d) < 1.) || !streets.bores.is_empty());
     let spread = if narrow { Some(&clear as Axis) } else { squeeze.as_ref().map(|f| f as Axis) };
     if wall.is_some() {
         let curb = |d: f64| outer(d) + side * 1.94;
@@ -664,19 +796,18 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         Some(spread) => outer(d) + side * 1.72 * (1. - spread(d)),
         None => outer(d),
     };
-    let shoulder = [P3(1.72, -0.31, 0.55), P(2.53, -0.44), P(3.06, -0.48), P3(4.8, -1.64, 0.56), P3(5.9, -3.32, 0.52)];
     // On the Gyeongui-Jungang and Gyeongchun lines grass and scrub begin at
     // the edge of the path beside the ballast (60723, 60636, 60701).
     let green = c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf");
     let least = on_bore(c, a, z, &edge);
-    let down_to = |d: f64, _: f64, y: f64| js::max(y, least(d));
+    let down_to = |d: f64, _: f64, y: f64| js::max(y, js::max(least(d), streets.least(d, shift(d) + side * 1.72)));
     let edge = Sweep { shift: Some(&shift), stretch: spread, height: Some(&down_to), ..Sweep::default() };
-    let gravel = if green { &shoulder[..3] } else { &shoulder[..] };
-    b.sweep_with(Mat::STONE, a, z, &sided(side, gravel), 0x988b75, 2.15, 2.5, edge);
+    let gravel = if green { &SHOULDER[..3] } else { &SHOULDER[..] };
+    b.sweep_with(Mat::STONE, a, z, &sided(side, gravel), 0x988b75, 2.15, step, edge);
     if green {
         let grass = [P3(3.06, -0.48, 0.9), P3(4.8, -1.64, 0.96), P(5.9, -3.32)];
-        let edge = Sweep { shift: Some(&shift), lum: Some(&light), stretch: spread, ..Sweep::default() };
-        b.sweep_with(bank_surface(b), a, z, &sided(side, &grass), 0xffffff, 23., 2.5, edge);
+        let edge = Sweep { shift: Some(&shift), lum: Some(&light), stretch: spread, height: Some(&down_to), ..Sweep::default() };
+        b.sweep_with(bank_surface(b), a, z, &sided(side, &grass), 0xffffff, 23., step, edge);
     }
     let axis = |d: f64| shift(d) + side * 5.9 * spread.map_or(1., |s| s(d));
     let ends: Vec<f64> = rail_decks(c).iter().flat_map(|p| [p.a, p.z]).filter(|d| *d > a - 23. && *d < z + 23.).collect();
@@ -684,7 +815,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         [P(0., -3.32), P(3.2, -8.2), P(6.5, -11.2), P(7.5, -11.27), P(15., -18.4), P(16., -18.47), P(23., -25.), P3(25., -36., 0.64)];
     let clear = before_low_roads(c, a, z, side, &axis, &profile, -2.);
     let stretch = |d: f64| {
-        let mut f = clear(d);
+        let mut f = js::min(clear(d), streets.spread(d, axis(d), side, 25.));
         for end in &ends {
             f = js::min(f, smoothstep(0., 23., (end - d).abs()));
         }
@@ -692,7 +823,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     };
     let foot = bank_foot(b, &axis, Some(&stretch), 36.);
     let least = on_bore(c, a, z, &axis);
-    let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), least(d));
+    let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), js::max(least(d), streets.least(d, axis(d))));
     b.sweep_with(
         bank_surface(b),
         a,
@@ -700,7 +831,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         &sided(side, &profile),
         0xffffff,
         23.,
-        2.5,
+        step,
         Sweep { shift: Some(&axis), lum: Some(&light), stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() },
     );
     wall.is_some()
@@ -763,6 +894,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
         }
         0.01 + 0.99 * f
     };
+    let streets = Streets::new(c, a, z);
     let hanyang = (c.line.code == "K4" || c.line.code == "Kd") && c.nearest(mid).stop.name == "한대앞";
     for side in [-1., 1.] {
         let level = !retained && grass_edge_at(c, mid);
@@ -805,7 +937,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
         // The near traffic lane starts about 39 m from that axis. A full slope
         // fits on three approaches but the southbound Line 4 throat is wider.
         let stretch = |d: f64| {
-            let taper = |d: f64| js::min(taper(d), clear(d));
+            let taper = |d: f64| js::min(js::min(taper(d), clear(d)), streets.spread(d, axis(d), side, 23.));
             if !(hanyang && side == c.dir) {
                 return taper(d);
             }
@@ -816,7 +948,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
         };
         let foot = bank_foot(b, &axis, Some(&stretch), 30.);
         let least = on_bore(c, a, z, &axis);
-        let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), least(d));
+        let foot = |d: f64, x: f64, y: f64| js::max(foot(d, x, y), js::max(least(d), streets.least(d, axis(d))));
         let profile = if rooms && retained { &profile[..2] } else { &profile[..] };
         b.sweep_with(
             if retained { Mat::CEMENT } else { bank_surface(b) },
@@ -825,7 +957,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
             &sided(side, profile),
             if retained { 0xa6a39b } else { 0xffffff },
             if retained { 2.42 } else { 23. },
-            2.5,
+            streets.step(),
             Sweep {
                 shift: Some(&axis),
                 lum: if retained { None } else { Some(&light) },
@@ -856,6 +988,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
                 // Arguments are evaluated before the call, so the width is
                 // drawn before the tree uses the generator.
                 let width = 1.54 + rng.next();
+                let Some(width) = bush_beside(c, d, x, width) else { continue };
                 tree(b, p.x, p.y, p.z, height, &rng, width, true);
             } else {
                 let height = 0.18 + rng.next() * 0.35;
@@ -880,7 +1013,9 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
         return Some(PierSite { d, posts: nominal.to_vec() });
     };
     let clear = |x: f64, z: f64| {
-        pier_clear(x, z, 1.56) && (c.line.code != "Kc" || x < 3350. || x > 3900. || z < 2500. || z > 3110. || oksu_offset(x, z) < -6.)
+        // 옆 노선의 고가는 그 노선의 선형으로 짓지만 이 장면의 열차가 그 밑을 달린다.
+        let level = c.frame(d).y;
+        !land.as_ref().and_then(|l| l.under.as_ref()).is_some_and(|under| under(x, z, level)) && pier_clear(x, z, 1.56) && (c.line.code != "Kc" || x < 3350. || x > 3900. || z < 2500. || z > 3110. || oksu_offset(x, z) < -6.)
     };
     // The U-Line uses a tighter 23 m pitch. Two neighbours must never
     // exchange places or touch when they approach a crossing from both ends.
@@ -1035,7 +1170,8 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         if d <= 0. || d >= c.length {
             continue;
         }
-        rail_abutment(b, d, centre(d), width(d) + 0.26, gravel);
+        // South of Gangmae the ramp stands between upright walls. Wings for a bank would shut the roads beneath.
+        rail_abutment(b, d, centre(d), width(d) + 0.26, gravel && !crate::seoul::map::climbs(c, d));
     }
     let length = deck.map_or(0., |p| p.z - p.a);
     // A short road underpass rests on its two abutments. Keep the entire
@@ -1068,14 +1204,27 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         let hi = js::min(room, js::max(half, posts[posts.len() - 1] + 1.7));
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
         let ceiling = if under_hall { if suspended && !shed { HALL_BASE } else { -4.90 } } else { -1.53 };
-        let soffit = rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2);
+        // South of Gangmae a wide crosshead spans the two roads of the Seoul Station trains. It lies within
+        // the depth of the deck there, above their roofs and wires. An estimate.
+        let soffit = if platform.is_none() && hi - lo > width(d) + 1. && crate::seoul::map::climbs(c, d) {
+            let (high, deep) = (-0.65, 0.92);
+            b.box_(Mat::CEMENT, d, x + (lo + hi) * 0.5, high - deep / 2., hi - lo, deep, 2.2, 0xbdb9b2);
+            high - deep
+        } else {
+            rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2)
+        };
         let top = soffit + 0.05;
+        if !shed {
+            super::props::placing::pier(b, d, x, &posts, [lo, hi], soffit, platform);
+        }
         for at in posts {
             let bottom = js::min(top - 0.52, rail_foot(c, d, x + at, -16., 2.32, 1.92));
             b.box_(Mat::CEMENT, d, x + at, soffit - 0.09, if at == 0. { 5.4 } else { 3.4 }, 0.38, 2.05, 0xb5b3a8);
             if shed {
                 b.pole(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 1.06, top - bottom, 0xb7b3a9);
                 hazard_band(b, d, x + at);
+            } else if platform.is_none() && super::props::placing::round_pier(c, d) {
+                b.pole(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, super::props::placing::ROUND, top - bottom, super::props::placing::round_color(c));
             } else {
                 b.box_(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 2.32, top - bottom, 1.92, 0xa6a399);
             }

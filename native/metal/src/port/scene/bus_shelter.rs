@@ -2,10 +2,11 @@
 use crate::canvas::{css, Align, Baseline, Font, Pen, Stack};
 use crate::geom::*;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::bus_routes::BusStop;
 use crate::scene::geometry::Batch;
 use crate::scene::road_network::{Road, RoadId};
+use crate::scene::street_finish::{AFTER_DARK, LED, LIT_GROUND, lamp_pool};
 
 const SIGN: Stack = &["Seoul", "Apple SD Gothic Neo", "Noto Sans KR", "sans-serif"];
 // One shared StreetSigns atlas entry per stop. No simulated departure
@@ -201,7 +202,15 @@ pub fn shelter(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) 
     for d in [-seat * 0.4, seat * 0.4] {
         block(d, back - 0.2, 0.216, 0.092, 0.32, 0.432, GRAPHITE, Mat::BASE);
     }
-    block(0., 0.621, 2.478, seat, 0.09, 0.037, 0xfff6cd, Mat::STRIP);
+    // The tube burns with the street lamps and lights the floor (#24171, #32981).
+    let lit = AFTER_DARK && !WEB_LOOK && b.kit.has(LED);
+    block(0., 0.621, 2.478, seat, 0.09, 0.037, 0xfff6cd, if lit { LED } else { Mat::STRIP });
+    if lit && LIT_GROUND {
+        // It lies on the slope of the street, just over the guide tiles. Sizes est.
+        let rise = at(t + 1., 0., 0.).y - at(t, 0., 0.).y;
+        let turn = *Quaternion::default().set_from_euler(Euler::ordered(-js::atan2(rise, 1.), yaw, 0., Order::YXZ));
+        lamp_pool(b, point(0., 1.6, 0.04), turn, 4.6, seat + if full { 5.5 } else { 3. });
+    }
     post(key, point(0., back - 0.05, 2.13), front, seat, 0.424);
     // Props look toward the street, with +X against d.
     crate::scene::props::shelter_kr::dress(b, point(0., 0., 0.), front, full);

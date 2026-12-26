@@ -15,6 +15,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, well_centre};
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::signs::Signs;
+use crate::scene::way::{gap_at, siding_at};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Roof {
@@ -561,16 +562,14 @@ fn darwol(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, lo: 
 /// Namdong Induspark. Frosted glass carries the name above both entrances,
 /// held by five triangular lattice masts.
 fn namdong(b: &Batch, st: &Platform, labels: &Signs, lo: f64, hi: f64) {
-    let half = 27.;
+    let half = NAMDONG_HALF;
     let wall = 0xdcd8cd;
     let d = st.d;
     let dir = b.course.dir;
     for s in [-1., 1.] {
         let p = if s < 0. { lo } else { hi };
-        // Four sidings lie between the platform and exit 1, up to 25 m from the
-        // running line, so that front stands beyond them.
         let beyond = s == -dir;
-        let x = p + s * if beyond { 17.9 } else { 0.9 };
+        let x = p + s * namdong_out(dir, s);
         let foot = rail_foot(&b.course, d, x, -6., 2., 2. * half);
         if foot > -3. {
             continue;
@@ -606,8 +605,24 @@ fn namdong(b: &Batch, st: &Platform, labels: &Signs, lo: f64, hi: f64) {
         // on the right at exit 1 (25257 and 25258).
         gate_board(b, labels.entrance, d - dir * 5., x + s * 1.92, -2.72, 7.2, s);
         letters(b, labels.exterior, d - dir * (half - 9.), x + s * 0.42, 4.6, 1.7, s);
-        pave(b, d - half, d + half, x - s * 2.4, x + s * 18., &BRICK);
+        let [from, to, u, v] = namdong_yard(st, x, s);
+        pave(b, from, to, u, v, &BRICK);
     }
+}
+const NAMDONG_HALF: f64 = 27.;
+/// From the station to the wall. Four sidings lie between the platform and
+/// exit 1, up to 25 m from the running line, so that front stands beyond them.
+fn namdong_out(dir: f64, s: f64) -> f64 {
+    if s == -dir { 17.9 } else { 0.9 }
+}
+fn namdong_yard(st: &Platform, x: f64, s: f64) -> [f64; 4] {
+    [st.d - NAMDONG_HALF, st.d + NAMDONG_HALF, x - s * 2.4, x + s * 18.]
+}
+/// The brick on one side of Namdong Induspark for a place outside the station:
+/// from and to along the line, then across it.
+pub fn namdong_paving(c: &Course, st: &Platform, s: f64) -> [f64; 4] {
+    let reach = js::max(st.edge + st.width.unwrap_or(5.8), 2.36 - siding_at(c, st.d)) + namdong_out(c.dir, s);
+    namdong_yard(st, if s < 0. { -reach } else { gap_at(c, st.d) + reach }, s)
 }
 
 fn mast(b: &Batch, d: f64, x: f64, s: f64) {

@@ -111,7 +111,14 @@ pub fn sorae_front(b: &Batch, st: &Platform, labels: &Signs, x: f64, s: f64, hal
     }
     gate_board(b, labels.entrance, st.d, x + s * (bow(0.) + 2.1), (low + high) / 2., 7.6, s);
     letters(b, labels.exterior, st.d, x + s * (bow(0.) + 0.18), (band + head) / 2., 1.75, s);
-    pave(b, st.d - half, st.d + half, x + s * 0.6, x + s * 22., &BRICK);
+    let [from, to, u, v] = sorae_yard(st, x, s, half);
+    pave(b, from, to, u, v, &BRICK);
+}
+/// Half the length of the front at Soraepogu, where the platforms allow it.
+pub const SORAE_HALF: f64 = 30.;
+/// The brick before the wall at `x`: from and to along the line, then across it.
+pub fn sorae_yard(st: &Platform, x: f64, s: f64, half: f64) -> [f64; 4] {
+    [st.d - half, st.d + half, x + s * 0.6, x + s * 22.]
 }
 /// Wolgot. Pale blue square piers stand in front of dark glazing, one below
 /// each mast, with a blue canopy over the doors.

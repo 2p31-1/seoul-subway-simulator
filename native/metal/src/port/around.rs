@@ -7,12 +7,13 @@ use crate::scene::flight::FlightMode;
 use crate::scene::wayside_plan::Control;
 use crate::scene::world::view::{Mode, View};
 use crate::seoul::environment::Weather;
-use crate::simulation::Simulation;
+use crate::simulation::{self, Phase, Simulation};
+use crate::train::handle_layout::{HandleLayout, handle_layout};
 
 mod handling;
 mod passers;
 mod screens;
-pub use handling::{Bump, Grip, Signal, Wiper};
+pub use handling::{Bump, Desk, Gate, Grip, Lever, Signal, Wiper};
 pub use passers::{Neighbours, Passer};
 pub use screens::Screens;
 
@@ -48,8 +49,11 @@ pub struct Around {
     pub grip: Grip,
     pub signal: Signal,
     pub wiper: Wiper,
+    /// `None` where nobody drives by hand.
+    pub lever: Option<Lever>,
     /// The last one of this trip.
     pub bump: Option<Bump>,
+    pub gate: Option<Gate>,
     /// Other trains. Filled in from `Neighbours`.
     pub passers: [Option<Passer>; 3],
 }
@@ -109,6 +113,28 @@ fn own_wall(sim: &Simulation, view: &View, screens: &Screens) -> f64 {
     screens.wall(0., x, if here { sim.doors } else { 0. })
 }
 
+/// The screen doors in front of the player's train. A note was heard at
+/// Chungjeongno, Sillim, Sinsa and an open station of Line 3, not at every
+/// station of these two lines and nowhere else.
+fn gate(sim: &Simulation, view: &View, screens: &Screens) -> Option<Gate> {
+    let c = &*sim.course;
+    let d = if view.flying() { view.flight.distance } else { view.eye_distance };
+    if sim.phase != Phase::Closing || !screens.beside(d) || c.nearest(d).index != sim.current {
+        return None;
+    }
+    let near = if view.flying() {
+        let away = across(c, view, screens)? - screens.faces().first()?;
+        1. / (1. + away.abs() / 4.)
+    } else {
+        match view.mode {
+            Mode::Cab => 0.1,
+            Mode::Passenger => 0.35,
+            _ => 0.6,
+        }
+    };
+    Some(Gate { since: sim.stage, note: matches!(&*c.line.code, "K2" | "K3"), near })
+}
+
 /// Of the wheels heard in this car.
 fn grip(sim: &Simulation, car: usize) -> Grip {
     let Some(rails) = &sim.adhesion else { return Grip { flat: sim.flats, ..Grip::default() } };
@@ -119,6 +145,18 @@ fn grip(sim: &Simulation, car: usize) -> Grip {
         wheels: cars.get(car).map_or(0., |w| w.creep),
         flat: sim.flats,
     }
+}
+fn lever(sim: &Simulation) -> Option<Lever> {
+    let line = &sim.course.line;
+    let desk = match handle_layout(&line.code, Some(&line.train.number)) {
+        HandleLayout::Twin => Desk::Twin,
+        HandleLayout::Single if line.code.starts_with("K5") => Desk::Hollow,
+        HandleLayout::Single => Desk::Single,
+    };
+    let driven = sim.mode == simulation::Mode::Drive && sim.derailment.is_none();
+    // The equipment drives by commands, and the handle stays at N meanwhile.
+    let notch = if sim.ato { 0 } else { sim.notch };
+    driven.then_some(Lever { desk, notch, reverser: sim.reverser as i32 })
 }
 fn signal(sim: &Simulation) -> Signal {
     let Some(cab) = sim.signals.as_ref().map(|s| &s.cab) else { return Signal::default() };
@@ -141,6 +179,8 @@ pub fn around(sim: &Simulation, view: &View, fall: Fall, volume: f64, screens: O
         snow: on(Weather::Snow),
         grip: grip(sim, view.listener_car()),
         signal: signal(sim),
+        gate: screens.and_then(|s| gate(sim, view, s)),
+        lever: lever(sim),
         bump: sim.bumped.map(|(at, speed)| Bump { at, speed, cars: view.listener_car() }),
         ..Around::default()
     };
@@ -195,7 +235,6 @@ mod tests {
     use crate::drive::fall::USUAL;
     use crate::lines::Journey;
     use crate::seoul::network::{Database, departure};
-    use crate::simulation;
     use std::sync::Arc;
 
     const RAIN: Fall = Fall { weather: Weather::Rain, amount: USUAL };
@@ -209,11 +248,29 @@ mod tests {
     }
 
     #[test]
+    fn the_handles_are_told_while_somebody_drives() {
+        let (mut sim, view) = ride("K5");
+        let told = |sim: &Simulation| around(sim, &view, Fall::default(), 0.7, None).lever;
+        assert_eq!(told(&sim), None);
+        sim.mode = simulation::Mode::Drive;
+        // Also at the platform with open doors.
+        sim.notch = -7;
+        assert_eq!(told(&sim), Some(Lever { desk: Desk::Hollow, notch: -7, reverser: 1 }));
+        sim.ato = true;
+        assert_eq!(told(&sim).unwrap().notch, 0);
+        let (mut sim, view) = ride("Kd");
+        sim.mode = simulation::Mode::Drive;
+        let desk = around(&sim, &view, Fall::default(), 0.7, None).lever.unwrap().desk;
+        let twin = handle_layout("Kd", Some(&sim.course.line.train.number)) == HandleLayout::Twin;
+        assert_eq!(desk == Desk::Twin, twin);
+    }
+
+    #[test]
     fn only_speed_codes_are_told_by_a_chime() {
         use crate::scene::wayside_plan::control_at;
         let told = |line, a, b| coded(control_at(line, a, b));
         assert!(told("K3", "320", "321") && told("K7", "720", "721"));
-        assert!(!told("Kc", "K120", "K121") && !told("K1", "140", "141") && !told("K2", "220", "221") && !told("Kn", "1", "2"));
+        assert!(!told("Kc", "K120", "K121") && !told("Kd", "K209", "K210") && told("Kd", "K210", "K211") && !told("K1", "140", "141") && !told("K2", "220", "221") && !told("Kn", "1", "2"));
     }
 
     #[test]

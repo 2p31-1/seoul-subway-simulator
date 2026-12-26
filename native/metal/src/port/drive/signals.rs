@@ -5,7 +5,10 @@
 //! itself: it keeps to the signals, calls at its stations and leaves late when
 //! it must. The order of the trains is that of the timetable, station by
 //! station, so nobody waits for a train that waits for them.
+use super::effort::{INVERTER, Response, stops_within};
 use super::guests::{Body, Guests};
+#[path = "points.rs"]
+pub mod points;
 #[path = "report.rs"]
 mod report;
 pub use report::Neighbour;
@@ -17,6 +20,9 @@ use crate::seoul::service::{Call, Service, counterpart, rapid};
 use std::sync::Arc;
 
 const TICK: f64 = 0.25;
+/// Seconds before a train starts at which its doors begin to close, and some to
+/// spare. A train that is held keeps them open that long before it goes. Estimate.
+const CLOSES: f64 = 6.;
 /// The row of the player's own train.
 pub const ME: usize = 0;
 
@@ -39,6 +45,12 @@ struct Row {
     last: usize,
     calls: Vec<Call>,
 }
+impl Row {
+    /// The first station from `from` on where it calls.
+    fn next_stop(&self, from: usize) -> usize {
+        (from..=self.last).find(|&i| self.times[i].is_some_and(|x| x.stop)).unwrap_or(self.last)
+    }
+}
 #[derive(Clone, Copy, Debug)]
 struct Head {
     d: f64,
@@ -47,6 +59,8 @@ struct Head {
     control: Control,
     /// The way in to the platform where the trip ends. The road behind it is shut.
     end: bool,
+    /// The starting signal of a station, with lamps beside the track.
+    starting: bool,
 }
 /// Who runs beside the locals on a pair of tracks of their own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +138,8 @@ pub enum Cause {
     Passes,
     GuestPasses,
     Fault,
+    /// The points beyond the station are still being moved.
+    Points,
 }
 /// The signals of this train.
 #[derive(Clone, Debug)]
@@ -165,6 +181,7 @@ pub struct Signals {
     fault: Option<(usize, bool)>,
     /// Intercity trains on the same road.
     guests: Option<Guests>,
+    points: points::Points,
 }
 
 /// km/h. 코레일 운전취급규정 제44~47조, KIEE 67-1 (2018) table 1.
@@ -302,7 +319,8 @@ impl Plan {
             .filter_map(|s| match s {
                 WaysideSite::Signal(h) if !h.reverse => {
                     let end = h.role == SignalRole::Home && h.station == last;
-                    Some(Head { d: h.d, post: h.d, control: h.control, end })
+                    let lamps = matches!(h.control, Control::Ats | Control::MetroAts | Control::Mixed | Control::Atp);
+                    Some(Head { d: h.d, post: h.d, control: h.control, end, starting: lamps && h.role == SignalRole::Departure })
                 }
                 _ => None,
             })
@@ -387,7 +405,9 @@ impl Plan {
             Control::Cbtc => rear - 60.,
             // Two signals at stop behind a train.
             Control::MetroAts | Control::Mixed => self.heads[i.saturating_sub(1)].d - 8.,
-            // The way a train may slide past the signal is an estimate.
+            // The way a train may slide past the signal is an estimate. A train
+            // that stands at a platform is some 60 m past the home signal.
+            Control::Ats | Control::Atp => self.head(rear - 50.).map_or(rear - 50., |i| self.heads[i].d - 8.),
             _ => self.head(rear - 100.).map_or(rear - 100., |i| self.heads[i].d - 8.),
         }
     }
@@ -421,7 +441,7 @@ impl Signals {
         for (r, row) in plan.rows.iter().enumerate().skip(1) {
             let mut o = Other { state: State::Waiting, at: plan.d[row.first], station: row.first, ..me };
             if let Some(t) = counterpart(&row.calls, time, false) {
-                let station = if t.dwell > 0. { plan.section(t.at) } else { (plan.section(t.at) + 1).min(row.last) };
+                let station = if t.dwell > 0. { plan.section(t.at) } else { row.next_stop(plan.section(t.at) + 1) };
                 o = Other {
                     state: if t.dwell > 0. { State::Standing } else { State::Running },
                     at: t.at,
@@ -455,7 +475,7 @@ impl Signals {
             head: None,
             special_to: 0.,
         };
-        let mut out = Self { plan: Arc::new(plan), others, clock: (time / TICK).floor() * TICK, cab, fault: None, guests };
+        let mut out = Self { plan: Arc::new(plan), others, clock: (time / TICK).floor() * TICK, cab, fault: None, guests, points: Default::default() };
         out.part();
         out.cab.head = out.plan.head(at + out.plan.half);
         Some(out)
@@ -480,7 +500,7 @@ impl Signals {
                         self.others[r].state = State::Waiting;
                         self.others[r].station = self.plan.rows[r].first;
                     } else {
-                        let station = (self.plan.section(at) + 1).min(self.plan.rows[r].last);
+                        let station = self.plan.rows[r].next_stop(self.plan.section(at) + 1);
                         self.others[r] = Other { state: State::Running, at, was: at, v: 0., station, ..t };
                     }
                     moved = true;
@@ -609,8 +629,14 @@ impl Signals {
         }
         let guest = self.guests.as_ref().filter(|g| g.rear(me).is_some_and(|d| d - me.at - me.half <= 0.)).map(|g| g.speed(me));
         guest.or_else(|| {
-            let near = |t: &&Other| t.at > me.at && t.at - me.at <= 2. * me.half && matches!(t.state, State::Running | State::Standing);
-            self.others.iter().skip(1).filter(near).map(|t| t.v).next()
+            // Not one beside it on another road.
+            let near = |r: &usize| {
+                let t = &self.others[*r];
+                let on = matches!(t.state, State::Running | State::Standing) && !self.aside(*r) && self.plan.meets(ME, *r, me.at);
+                on && t.at > me.at && t.at - me.at <= 2. * me.half
+            };
+            let nearest = (1..self.others.len()).filter(near).min_by(|a, b| self.others[*a].at.total_cmp(&self.others[*b].at));
+            nearest.map(|r| self.others[r].v)
         })
     }
     /// Let an intercity train stand with its rear at a place on the shared
@@ -652,9 +678,19 @@ impl Signals {
                     guests.step(c, self.clock, TICK, &bodies, waits, |rear| self.plan.block(rear));
                 }
             }
+            self.turn_points(c);
         }
         let front = at + self.plan.half;
-        let (end, cause, who) = self.way(ME);
+        let (mut end, mut cause, mut who) = self.way(ME);
+        // The signal before points that are being moved waits for them.
+        if let Some(toe) = self.turning(c, front, end) {
+            let post = self.plan.head(toe).map(|i| self.plan.heads[i].d - 8.).filter(|p| *p > front);
+            // At a platform without a signal before the points the train waits where it stands.
+            let stop = post.or_else(|| (v == 0. && self.near(at).is_some()).then_some(js::min(toe, front + 22.)));
+            if let Some(stop) = stop.filter(|p| *p < end) {
+                (end, cause, who) = (stop, Cause::Points, None);
+            }
+        }
         (self.cab.free, self.cab.cause, self.cab.who) = (end - front, cause, who);
         self.cab.gap = self.gap(ME);
     }
@@ -662,7 +698,7 @@ impl Signals {
     pub fn look(&mut self, c: &Course, time: f64, at: f64, v: f64) {
         self.step(c, time, at, v);
         self.cab.head = None;
-        self.guard(0., 0, 1., true);
+        self.guard(0., 0, 1., true, &INVERTER);
     }
     fn drive(&mut self, c: &Course, r: usize) {
         let now = self.clock;
@@ -688,9 +724,14 @@ impl Signals {
                     if now - t.since > 35. {
                         t.state = State::Done;
                     }
-                } else if now >= t.leave && self.free_to(r) > t.at + plan.half + 30. && !self.shut(r) {
-                    t.state = State::Running;
-                    t.station = (t.station + 1..=row.last).find(|&i| row.times[i].is_some_and(|x| x.stop)).unwrap_or(row.last);
+                } else if t.leave - now < CLOSES {
+                    if self.kept(t.at, self.free_to(r)) || self.shut(r) {
+                        // The doors stay open until the signal clears.
+                        t.leave = now + CLOSES;
+                    } else if now >= t.leave {
+                        t.state = State::Running;
+                        t.station = row.next_stop(t.station + 1);
+                    }
                 }
             }
             State::Running => {
@@ -720,9 +761,10 @@ impl Signals {
     }
 
     /// The speed in m/s at which a careful driver goes here.
-    pub(crate) fn advice(&self, v: f64, brake: f64) -> f64 {
+    /// `on` metres further, where the brake begins to work.
+    pub(crate) fn advice(&self, v: f64, brake: f64, on: f64) -> f64 {
         let brake = js::min(0.55, brake);
-        let mut out = (2. * brake * js::max(0., self.cab.free - 3.)).sqrt();
+        let mut out = (2. * brake * js::max(0., self.cab.free - 3. - on)).sqrt();
         if self.cab.free < 3.5 {
             return 0.;
         }
@@ -732,18 +774,26 @@ impl Signals {
             let from = self.plan.head(front).map_or(0, |i| i + 1);
             for (i, h) in self.plan.heads.iter().enumerate().skip(from) {
                 let ahead = h.d - front;
-                if ahead > v * v / (2. * brake) + 60. {
+                if ahead > v * v / (2. * brake) + 60. + on {
                     break;
                 }
                 let limit = js::max(0., self.speed_at(i) - 2.) / 3.6;
-                out = js::min(out, js::sqrt(limit * limit + 2. * brake * js::max(0., ahead - 5.)));
+                out = js::min(out, js::sqrt(limit * limit + 2. * brake * js::max(0., ahead - 5. - on)));
             }
         }
         out
     }
     /// Whether the way out of the station is shut.
     pub fn held(&self) -> bool {
-        self.cab.free < 30.
+        let at = self.others[ME].at;
+        self.kept(at, at + self.plan.half + self.cab.free)
+    }
+    /// Whether a train at `at` that may go as far as `end` must stay at the platform.
+    /// The starting signal may stand far beyond the stop. It holds the train all the same.
+    fn kept(&self, at: f64, end: f64) -> bool {
+        let front = at + self.plan.half;
+        let next = || self.plan.heads.get(self.plan.head(front).map_or(0, |i| i + 1));
+        end < front + 30. || self.near(at).is_some() && next().is_some_and(|h| h.starting && end <= h.d + 1.)
     }
     /// Whether the signals stand beside the track here.
     pub fn lamps(&self) -> bool {
@@ -754,7 +804,16 @@ impl Signals {
     }
     /// Speed at a signal ahead of this train, in km/h.
     fn speed_at(&self, i: usize) -> f64 {
-        let most = if self.plan.heads[i].end && self.plan.heads[i].control != Control::Atp { Y } else { f64::INFINITY };
+        // The home signal of the last station is at caution and the one before it prepares for that.
+        let ends = |i: usize| self.plan.heads.get(i).is_some_and(|h| h.end && h.control != Control::Atp);
+        let metro = matches!(self.plan.heads[i].control, Control::MetroAts | Control::Mixed);
+        let most = if ends(i) {
+            Y
+        } else if !metro && ends(i + 1) {
+            YG
+        } else {
+            f64::INFINITY
+        };
         js::min(most, self.aspect(i))
     }
     fn aspect(&self, i: usize) -> f64 {
@@ -777,7 +836,13 @@ impl Signals {
     /// nothing to do with trains of this road.
     pub fn shown_at(&self, d: f64) -> Option<f64> {
         let i = self.plan.heads.iter().position(|h| (h.post - d).abs() < 0.01)?;
-        let ahead = self.plan.heads[i].d >= self.others[ME].at + self.plan.half;
+        let front = self.others[ME].at + self.plan.half;
+        let ahead = self.plan.heads[i].d >= front;
+        // Beyond the first signal at stop the lamps are those of the trains there.
+        let stop = self.plan.heads.partition_point(|h| h.d < front + self.cab.free - 1.);
+        if i > stop && self.fault.is_none_or(|f| f.0 != i) {
+            return None;
+        }
         ahead.then(|| if self.fault.is_some_and(|f| f.0 == i) { 0. } else { self.speed_at(i) })
     }
     /// Emergency braking has ended and the driver has confirmed it.
@@ -850,13 +915,14 @@ impl Signals {
     }
     /// The signal out of order works again.
     pub fn mend(&mut self) {
-        if self.fault.take().is_some() {
+        // Special running past another signal goes on.
+        if self.fault.take().is_some_and(|f| f.1) {
             self.cab.special = false;
         }
     }
     /// The equipment in the cab, for a train in the hands of the driver.
     /// `brake` is the emergency braking to count on.
-    pub(crate) fn guard(&mut self, dt: f64, notch: i32, brake: f64, auto: bool) -> Hold {
+    pub(crate) fn guard(&mut self, dt: f64, notch: i32, brake: f64, auto: bool, train: &Response) -> Hold {
         let me = self.others[ME];
         let (front, v) = (me.at + self.plan.half, me.v);
         let head = self.plan.head(front);
@@ -893,7 +959,7 @@ impl Signals {
                 }
                 _ => self.cab.free,
             };
-            let speed = (2. * brake * js::max(0., end)).sqrt() * 3.6;
+            let speed = stops_within(end, brake, train.late(brake)) * 3.6;
             self.cab.limit = match self.cab.control {
                 Control::Atc | Control::Ato => {
                     let code = CODES.iter().rev().find(|c| **c <= speed).copied().unwrap_or(CODES[0]);
@@ -918,7 +984,7 @@ impl Signals {
         }
         let limit = if self.cab.special { SPECIAL } else { self.cab.limit };
         // Beside the track only the signals tell of a train ahead.
-        let close = !self.wayside() && v * v / (2. * js::min(1., brake)) + 10. > self.cab.gap && v > 0.;
+        let close = !self.wayside() && v * v / (2. * js::min(1., brake)) + v * train.late_emergency() + 10. > self.cab.gap && v > 0.;
         // At walking pace the driver goes by sight.
         if !self.cab.special && (red || close) {
             self.cab.passed += u32::from(red);
@@ -977,6 +1043,10 @@ impl Signals {
     pub fn heads(&self) -> impl Iterator<Item = f64> + '_ {
         self.plan.heads.iter().map(|h| h.post)
     }
+    /// Whether a train of the timetable is to pass the player at a station.
+    pub fn lets_pass(&self, station: usize) -> bool {
+        self.plan.passed(ME, station)
+    }
     /// Whether the player lets another train pass.
     pub fn waits(&self) -> bool {
         self.aside(ME)
@@ -1033,5 +1103,18 @@ impl Signals {
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rapid_under_way_makes_for_a_station_where_it_calls() {
+        let time = |stop: bool| Some(Time { arr: 0., dep: 0., stop });
+        let times = vec![None, time(true), time(false), time(true), None];
+        let row = Row { id: 0, express: true, limited: false, times, first: 1, last: 3, calls: vec![] };
+        assert_eq!([0, 1, 2, 3, 4].map(|i| row.next_stop(i)), [1, 1, 3, 3, 3]);
     }
 }

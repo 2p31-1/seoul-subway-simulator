@@ -10,6 +10,7 @@ mod faces;
 mod figure;
 mod gait;
 mod ground;
+pub mod glow;
 mod hall;
 mod hand;
 mod laps;
@@ -29,7 +30,7 @@ mod thin;
 mod trip;
 mod wardrobe;
 pub use act::{seated, standing, step, strolling};
-pub use cast::Cast;
+pub use cast::{Cast, Lamps};
 #[cfg(test)]
 pub use commuter::commuter;
 pub use gait::{Marks, Spot, walk};
@@ -40,8 +41,9 @@ pub use wardrobe::Piece;
 use super::boarding::{Alighting, Boarding, Motion, Phase, Pose, Rider, SeatedRider, Walker, platform_lane, terminal_queue};
 use super::concourse::station_hall;
 use super::platform_access::platform_exits;
+use crate::course::Platform;
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
-use crate::js::round;
+use crate::js::{hypot, round};
 use crate::material::Surfaces;
 use crate::model::{ModelId, SceneSink};
 use crate::seoul::map::l1::platform_road;
@@ -128,8 +130,39 @@ pub struct Coaches<'a> {
     pub width: f64,
     pub floor: f64,
     pub length: f64,
+    /// How bright the lamps are, 0 to 1.
+    pub power: f64,
+    /// Over the platform, and how far they are switched on.
+    pub fittings: Option<(&'a glow::Fittings, f64)>,
 }
 impl Coaches<'_> {
+    /// How the lamps of the cars fall on somebody `at` a place in the world,
+    /// facing `yaw`. Whoever steps out leaves their light within the doorway.
+    fn lamps(&self, at: V3, yaw: f64) -> Lamps {
+        /// From the inner face of the doors to where nothing of it is left.
+        const DOORWAY: [f64; 2] = [0.30, 0.25];
+        let half = self.width / 2.;
+        self.cars
+            .iter()
+            .find_map(|car| {
+                let o = car.world.elements;
+                let gap = rig::sub(at, [o[12], o[13], o[14]]);
+                // Near enough for a car on a curve or a slope.
+                let on = |k: usize| (0..3).map(|i| gap[i] * o[4 * k + i]).sum::<f64>();
+                let [x, y, z] = [on(0), on(1), on(2)];
+                if z.abs() > self.length / 2. || (y - self.floor).abs() > 0.6 || x.abs() > half + DOORWAY[1] {
+                    return None;
+                }
+                let inside = 1. - ((x.abs() - half + DOORWAY[0]) / (DOORWAY[0] + DOORWAY[1])).clamp(0., 1.);
+                Some(Lamps { inside, x, yaw: yaw - car.yaw, power: self.power, ..Lamps::default() })
+            })
+            .unwrap_or_default()
+    }
+    /// The same with the light of the fittings over the platform.
+    fn light(&self, at: V3, yaw: f64) -> Lamps {
+        let glow = self.fittings.map_or(glow::Glow::default(), |(f, lit)| f.on(at, lit));
+        Lamps { glow, ..self.lamps(at, yaw) }
+    }
     /// The middle of a door in the space of its carriage.
     fn door(&self, coach: usize, k: usize) -> f64 {
         door_of(self.doors, is_turned(coach, self.cars.len()), k)
@@ -224,6 +257,8 @@ struct Moment {
     car: usize,
     movement: i64,
     enabled: bool,
+    power: f64,
+    lit: f64,
     eye: [f64; 3],
 }
 
@@ -287,6 +322,7 @@ impl Default for Passengers {
 /// Everything needed to put somebody on foot in the scene.
 struct Street<'a> {
     cast: &'a mut Cast,
+    coaches: &'a Coaches<'a>,
     trips: &'a mut HashMap<u32, (Trip, bool)>,
     eye: V3,
     /// Nobody walks through the player in the car.
@@ -301,7 +337,7 @@ impl Street<'_> {
         }
         let far = rig::length(rig::add(gap, [0., 1., 0.]));
         let base = self.cast.base().elements;
-        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false);
+        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false, self.coaches.light(at, yaw));
     }
     fn trip(&mut self, who: u32, make: impl FnOnce() -> Trip) -> &Trip {
         let entry = self.trips.entry(who).or_insert_with(|| (make(), true));
@@ -411,7 +447,7 @@ impl Passengers {
         let within = |p: &Vector3| p.x.abs() < t.width / 2. && p.z.abs() < t.length / 2.;
         let car = if within(&local_to(car)) { car } else { (0..t.cars.len()).min_by(|&a, &b| gap(a).total_cmp(&gap(b))).unwrap_or(car) };
         self.car = car;
-        let moment = Moment { now, car, movement, enabled, eye: [eye.x, eye.y, eye.z] };
+        let moment = Moment { now, car, movement, enabled, power: t.power, lit: t.fittings.map_or(0., |f| f.1), eye: [eye.x, eye.y, eye.z] };
         if self.last == Some(moment) {
             return;
         }
@@ -469,7 +505,7 @@ impl Passengers {
             let gap = rig::sub(at, eye);
             if !inside || !own || (gap[0] * gap[0] + gap[2] * gap[2]).sqrt() > clear {
                 let (l, s, lap) = pose();
-                aboard.add(&l, &s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap);
+                aboard.add(&l, &s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap, Lamps { inside: 1., x: at[0], yaw, power: t.power, ..Lamps::default() });
             }
         };
         let crowd = std::cell::RefCell::new(&mut self.crowd);
@@ -504,6 +540,7 @@ impl Passengers {
         };
         let mut street = Street {
             cast: &mut self.afoot,
+            coaches: t,
             trips: &mut self.trips,
             eye: [eye.x, eye.y, eye.z],
             inside,
@@ -683,7 +720,7 @@ impl Passengers {
             let mut far = |n: &Neighbour, at: V3, yaw: f64, l: &Look, s: &Stance, lap: bool| {
                 let v = *v3(at[0], at[1], at[2]).apply_matrix4(n.across);
                 let off = v3(v.x, v.y + 1., v.z).distance_to(local);
-                beyond.add(l, s, [v.x, v.y, v.z], yaw + n.yaw, off, lap);
+                beyond.add(l, s, [v.x, v.y, v.z], yaw + n.yaw, off, lap, Lamps { inside: 1., x: at[0], yaw, power: t.power, ..Lamps::default() });
             };
             for (seating, seated) in &self.seats[near_by.len()..] {
                 if self.unloading.iter().any(|u| u.0 == seating.car) {
@@ -756,11 +793,19 @@ impl Passengers {
             true
         });
         // Nobody else is in the same place there.
-        match station_hall(c, st).filter(|_| near) {
+        // The hall is that of the station round the eye: whoever has got off
+        // is still there when the train has left.
+        let off = |s: &Platform| {
+            let mid = c.place(s.d, 0., 0.);
+            hypot(&[eye.x - mid.x, eye.z - mid.z])
+        };
+        let here = if inside { st } else { c.stations.iter().min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(st) };
+        match station_hall(c, here).filter(|_| !here.absent && off(here) < here.half + 90.) {
             Some(hall) => {
                 let mut passer = |nth: u32| crowd.borrow_mut().passer(nth);
                 let seed = crowd.borrow().seed();
-                self.gathering.update(c, st, &hall, &access, eye, now, load, seed, &mut passer, &mut |l, s| {
+                let exits = if here.index == st.index { access.clone() } else { platform_exits(c, here) };
+                self.gathering.update(c, here, &hall, &exits, eye, now, load, seed, &mut passer, &mut |l, s| {
                     street.put(l, &s.stance, s.at, s.yaw, 0.35);
                 });
             }

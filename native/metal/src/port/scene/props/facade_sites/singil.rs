@@ -4,7 +4,7 @@
 //! The walk confirms the order and side of the road. Coordinates and
 //! dimensions are estimates, checked against the local OSM road axes and
 //! the Overture building outlines in the town survey, not surveyed doors.
-use super::{Batch, Frame, Lod, Mat, Vector3, add_detail, cable, drum, masonry, unplaced};
+use super::{Batch, Frame, Lod, Mat, Vector3, add_open, cable, drum, masonry, unplaced};
 use crate::geom::{CylinderGeometry, Geometry, v3};
 use crate::js;
 use crate::scene::verge::{VergeLand, verge_land};
@@ -164,7 +164,7 @@ pub(super) fn at_support(b: &Batch, p: Vector3) {
     for &site in work {
         let Some(foot) = site.base(b, &land) else { continue };
         let yaw = site.frame(b, 0.).yaw;
-        add_detail(b, foot, "Singil alley boundary", |b, lod| {
+        add_open(b, foot, "Singil alley boundary", |b, lod| {
             site.build(&Frame::new(b, foot, yaw), lod);
         });
     }
@@ -326,11 +326,13 @@ mod tests {
             planting_clear: Box::new(|_, _, _| true),
             ground: Some(Box::new(|_, _| 3.125)),
             rail_pier_clear: None,
+            under: None,
             water: None,
             roof_at: Some(Box::new(|_, _| f64::NEG_INFINITY)),
             street: None,
             yard: None,
             joins: None,
+            bores: None,
         }
     }
 

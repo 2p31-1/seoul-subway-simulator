@@ -9,12 +9,13 @@
 //! Which way each flight runs follows the steps and exits of OpenStreetMap and
 //! the side of the photographs on which the station stands.
 use crate::js::{self, PI};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::WHITE;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::stations::arex_hall_parts::{bar, bar_in, ground, mass as block, panel};
 use crate::scene::stations::arex_parts::{Shed, across, along, turn_of};
 use crate::scene::stations::maglev_ground::exit_court;
+use crate::scene::subway_entrances::Entrance;
 
 const PALE: u32 = 0xe3e4e0;
 const TRIM: u32 = 0xc4c8c8;
@@ -258,4 +259,63 @@ pub fn maglev_exit(s: &Shed, way: &Way, under: f64, sign: SignKey) {
     }
     mass(s, Mat::BASE, t, q, roof + 0.12, 2.8, 0.5, 2.8, 0xd3d8da);
     mass(s, Mat::STEEL, t - 1.27, q, low + 1.05, 1.2, 2.1, 0.06, 0xaeb6ba);
+}
+
+/// Where people go in and out: before the stone steps of one porch at each
+/// stop, x, z and the way up. The front edge of the entrance is that of the
+/// porch, its middle lies `LANE` from the inner side of the steps. Worked out
+/// from the plans in maglev_body.rs. The porches are those of 44116
+/// (Long Term Parking), 44082 (Government Complex), 43801 (Paradise City, exit
+/// 1), 43237 (Water Park) and 44044 (Yongyu).
+const DOORS: [(&str, [f64; 3]); 5] = [
+    ("장기주차장", [-46207.88, 13544.15, -2.5318]),
+    ("합동청사", [-45935.92, 13927.99, -2.4966]),
+    ("파라다이스시티", [-45828.44, 14256.51, 0.6175]),
+    ("워터파크", [-48086.77, 15202.85, -0.8836]),
+    ("용유", [-48983.4, 15690.05, -0.9495]),
+];
+const LANE: f64 = 1.78;
+/// Whether an entrance is a porch of this file and not a canopy of its own.
+pub fn porch(e: &Entrance) -> bool {
+    !WEB_LOOK && DOORS.iter().any(|(station, _)| *station == e.station)
+}
+/// The map has no exits here. The made-up ones stood on the grass beside the
+/// stations.
+pub fn settle(all: &mut [Entrance<'static>]) {
+    if WEB_LOOK {
+        return;
+    }
+    for e in all.iter_mut() {
+        if let Some((_, [x, z, yaw])) = DOORS.iter().find(|(station, _)| *station == e.station) {
+            (e.x, e.z, e.yaw) = (*x, *z, *yaw);
+        }
+    }
+}
+/// How far an entrance reaches to the side the escalators are on, from its middle.
+pub fn outer(e: &Entrance) -> f64 {
+    match e.station {
+        _ if !porch(e) => e.width / 2.,
+        "파라다이스시티" => 6.45 - LANE,
+        _ => 5.2 - LANE,
+    }
+}
+/// Whether something of this radius stands on the paving round a porch.
+/// `u` and `v` are measured from the middle of the entrance.
+pub fn on_court(e: &Entrance, u: f64, v: f64, radius: f64) -> bool {
+    porch(e) && u > -2.2 - radius && u < outer(e) + 2.7 + radius && v > -e.length / 2. - 5. - radius && v < e.length / 2. + 6. + radius
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::subway_entrances::entrances;
+
+    #[test]
+    fn every_porch_is_one_entrance() {
+        for (station, [x, z, _]) in DOORS.iter().filter(|_| !WEB_LOOK) {
+            let mine: Vec<_> = entrances().filter(|e| e.station == *station).collect();
+            assert!(mine.len() == 1 && (mine[0].x, mine[0].z) == (*x, *z), "{station}");
+            assert!(porch(mine[0]) && mine[0].above, "{station}");
+        }
+    }
 }

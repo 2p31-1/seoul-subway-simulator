@@ -4,6 +4,7 @@ use super::super::geometry::Batch;
 use super::super::materials::LightMode;
 use super::super::seoul_facades::SeoulBlock;
 use super::arex_town::arex_block;
+use super::hongdae_mall::hongdae_block;
 use super::line2_town::{line2_block, line2_size};
 use super::line34_giants::giant_size;
 use super::line34_town::line34_block;
@@ -16,7 +17,7 @@ use crate::js;
 fn lookup(row: &SeoulBlock) -> Option<Block> {
     // Only the app has those of Lines 5 and 6.
     if !crate::material::WEB_LOOK
-        && let Some(block) = line56_block(row.x, row.z)
+        && let Some(block) = line56_block(row.x, row.z).or_else(|| hongdae_block(row.x, row.z))
     {
         return Some(block);
     }

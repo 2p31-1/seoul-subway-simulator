@@ -2,6 +2,7 @@
 //! streets keep to the high side of the land, so their pavements can lie a
 //! metre above it. Without this a bank of earth stands between the two.
 use super::data::{Cover, Plot, Thing};
+use super::ground::{Point, taxi_bay, within};
 use crate::js;
 use crate::scene::land::{Cell, Land, SideTrack, Surface};
 
@@ -40,6 +41,14 @@ impl<'a> Raised<'a> {
     pub fn any(&self) -> bool {
         !self.edges.is_empty()
     }
+}
+/// The ground of the squares and taxi bays of this tile at a place on one of them.
+/// None beside them, where the land itself is the ground.
+pub fn level(land: &dyn Land, plot: &Plot, at: Point) -> Option<f64> {
+    let lifted = |(cover, _, rings): &(Cover, u8, Vec<Vec<Point>>)| {
+        (*cover == Cover::Plaza || *cover == Cover::Parking && taxi_bay(plot, &rings[0])) && within(rings, at)
+    };
+    plot.covers.iter().any(lifted).then(|| Raised::new(land, plot).ground(at[0], at[1]))
 }
 impl Surface for Raised<'_> {
     fn ground(&self, x: f64, z: f64) -> f64 {
@@ -122,6 +131,17 @@ mod tests {
             let step = raised.ground(20., z) - raised.ground(20., z + 0.05);
             assert!((-1e-9..=0.05 * SLOPE + 1e-9).contains(&step), "{z}: {step}");
         }
+    }
+    /// Things on a square stand on the ground it is drawn on.
+    #[test]
+    fn the_level_of_a_square_is_the_one_it_is_drawn_at() {
+        let hill = Hill(vec![SideTrack { x: 0., z: 0., u: 40., v: 0., y: 11., h: 10.6 }]);
+        let raised = Raised::new(&hill, &plot());
+        for [x, z] in [[1., 1.], [20., 3.], [39., 8.], [20., 30.]] {
+            assert_eq!(level(&hill, &plot(), [x, z]), Some(raised.ground(x, z)), "{x} {z}");
+        }
+        assert!(level(&hill, &plot(), [1., 1.]).unwrap() > 10.5);
+        assert_eq!(level(&hill, &plot(), [20., -1.]), None);
     }
     #[test]
     fn high_and_low_pavements_leave_the_square_alone() {

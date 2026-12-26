@@ -26,6 +26,8 @@ pub struct CabState<'a> {
     pub speed: f64,
     pub limit: f64,
     pub notch: f64,
+    /// Whether the motors draw power, some time after the handle asks for it.
+    pub drawing: bool,
     pub left: f64,
     pub right: f64,
     pub stopped: bool,
@@ -34,6 +36,7 @@ pub struct CabState<'a> {
     pub ato: bool,
     pub brakes: Option<&'a BrakeBlend>,
     pub changeover: Option<&'a ChangeoverState>,
+    pub signal: Option<&'static str>,
 }
 const WHITE: Ink = css("#f2f5f5");
 const BLACK: Ink = css("#0b0c10");
@@ -218,12 +221,12 @@ fn cylinder(s: &CabState, i: usize) -> Text {
 fn signalling(s: &CabState) -> &'static str {
     match s.changeover {
         Some(c) => c.signal.name(),
-        None => match s.train.code.as_str() {
+        None => s.signal.unwrap_or(match s.train.code.as_str() {
             "K2" => "ATP",
             "K1" | "Kc" | "Kd" | "Kf" | "Kh" => "ATS",
             "Ki" => "ATP",
             _ => "ATC",
-        },
+        }),
     }
 }
 fn clock(s: &CabState) -> String {
@@ -243,7 +246,7 @@ fn any_open(s: &CabState) -> bool {
 }
 /// A motor car which draws or returns power.
 fn live(s: &CabState, i: usize) -> bool {
-    !unpowered(s) && (s.notch > 0. || regen(s, i) > 0.)
+    !unpowered(s) && (s.drawing || regen(s, i) > 0.)
 }
 
 #[derive(Clone, Copy)]
