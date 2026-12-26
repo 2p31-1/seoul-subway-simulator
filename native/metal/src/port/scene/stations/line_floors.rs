@@ -104,6 +104,19 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // Geumho: dark bars across the walkway.
         ("K3", "334") => (1.6, vec![strip(1.6, 3.4, 0., 0.8, 0x8b8a84)]),
         ("K3", "323") => (4.8, chequer(0x9b9b99)),
+        // Yeongdeungpo-gu Office: slate and ochre patches among small olive tiles
+        // (5520, 5974, 38073). Their order is an estimate.
+        ("K5" | "K5M", "523") if !plain_halls() => {
+            let slate = [[1.6, 2.4, 0., 1.2], [3.2, 4., 3.6, 4.8], [1.2, 2., 7.2, 8.4], [4., 4.8, 9.6, 10.8]].map(|p| (p, 0x6f7480));
+            let ochre = [[2.8, 3.2, 1.2, 1.8], [1.6, 2., 4.8, 5.4], [3.6, 4., 6.6, 7.2], [2.4, 2.8, 10.2, 10.8]].map(|p| (p, 0xb08a5c));
+            (12., slate.into_iter().chain(ochre).map(|([l, r, a, z], color)| strip(l, r, a, z, color)).collect())
+        }
+        // Gwangnaru: single brown and grey tiles among the beige ones (918, 21378, 29666).
+        ("K5" | "K5M", "546") if !plain_halls() => {
+            let brown = [(1.5, 0.), (3.3, 1.8), (2.1, 5.1), (3.9, 7.5)].map(|p| (p, 0x7d6a62));
+            let grey = [(2.7, 0.9), (1.8, 3.3), (3., 6.3), (1.5, 8.4)].map(|p| (p, 0x8f8d88));
+            (9.6, brown.into_iter().chain(grey).map(|((u, d), color)| strip(u, u + 0.3, d, d + 0.3, color)).collect())
+        }
         // Jongno 3-ga: a dark strip outside each row of columns.
         ("K3", "329") => (0., vec![strip(1.4, 1.75, 0., 0., 0x6a6a6c)]),
         // Dogok: pale stones along the middle of grey ones (804, 24966).

@@ -206,6 +206,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     if WEB_LOOK || !b.course.line.code.starts_with("K5") || upper.hall.windows.is_some() || upper.hall.doors {
         return;
     }
+    super::k5_rooms::hall(b, id, upper);
     match id {
         "510" => {
             // 31858, 38148, 41930, 41931 and the door 41930.
@@ -220,8 +221,8 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
         _ => super::k5_west::hall(b, id, upper),
     }
 }
-/// Band of salmon tiles round the hall, `low` to `high` above the floor.
-fn belt(b: &Batch, upper: &Upper, [low, high]: [f64; 2], color: u32) {
+/// Band of tiles round the hall, `low` to `high` above the floor.
+pub(super) fn belt(b: &Batch, upper: &Upper, [low, high]: [f64; 2], color: u32) {
     let hall = upper.hall;
     let y = hall.y;
     for (x, s) in [(hall.left, 1.), (hall.right, -1.)] {

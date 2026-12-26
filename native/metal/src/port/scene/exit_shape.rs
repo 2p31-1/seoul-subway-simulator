@@ -1,6 +1,8 @@
 //! src/scene/exit-shape.ts
 use super::exit_seen::{kit, seen};
 use super::geometry::Batch;
+use super::korean_signs::station_font;
+use super::stations::hall_fittings::print;
 use super::stations::exit_form::{Glaze, Site, TINTED, Totem, exit_form};
 use super::stations::lean_exits::{Lean, lean};
 use super::stations::line2_mouths::own_hood;
@@ -10,9 +12,10 @@ use super::stations::seohae_exits;
 use super::stations::pipe_gate::{pipe_board, pipe_exit, pipes};
 use super::stations::suin_exit::{PANEL, RIM, TOP, glass_board, panel, panel_board, panel_gate, suin};
 use super::subway_entrances::Entrance;
+use crate::canvas::{Align, Baseline, Font, css};
 use crate::geom::*;
 use crate::js::{self, PI};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -211,6 +214,27 @@ pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
         _ => return glass_board(e),
     })
 }
+/// Ribbed black sheet with the number in orange on one pier of Misa: 23655 (exit
+/// 1) and 42773 (exit 9), 18566 (exit 2). Its side is read at the first two.
+fn number_pillar(b: &Batch, e: &Entrance, s: &Site) {
+    let front = -e.length / 2. + 0.06;
+    let side = if e.exit == "9" { -1. } else { 1. };
+    let u = side * (e.width / 2. - 0.26);
+    (s.block)(Mat::PAINT, u, 1.35, front, 0.6, 2.7, 0.06, 0x3a3a3e);
+    for i in 0..6 {
+        (s.block)(Mat::PAINT, u + (f64::from(i) - 2.5) * 0.1, 1.35, front - 0.036, 0.03, 2.7, 0.014, 0x2a2a2d);
+    }
+    let key = print(b, &format!("Misa exit {}", e.exit), 128., 192., 0.95, |p| {
+        p.set_fill_style(css("#3a3a3e"));
+        p.fill_rect(0., 0., 128., 192.);
+        p.set_fill_style(css("#f0a020"));
+        p.set_font(Font::new(station_font(false, e.exit), 700, 190.));
+        p.set_text_align(Align::Center);
+        p.set_text_baseline(Baseline::Middle);
+        p.fill_text(e.exit, 64., 100., 120.);
+    });
+    (s.block)(key, u, 2.1, front - 0.05, 0.46, 0.69, 0.016, 0xffffff);
+}
 /// Two broad piers carry the front of a thin wedge that runs out over the
 /// pavement. Tall panes close both sides.
 pub fn portal(b: &Batch, e: &Entrance, s: &Site) {
@@ -222,7 +246,12 @@ pub fn portal(b: &Batch, e: &Entrance, s: &Site) {
     let edge = w / 2. - 0.13;
     let front = -l / 2.;
     let back = l / 2.;
-    let over = front - nose(e, 0.8);
+    // The roof of Hanam Pungsan runs out far over the way in (18567, 42770).
+    let long = !WEB_LOOK && e.station == "하남풍산" && e.exit == "1";
+    let over = front - nose(e, if long { 2.5 } else { 0.8 });
+    if !WEB_LOOK && e.station == "미사" && matches!(e.exit, "1" | "2" | "9") {
+        number_pillar(b, e, s);
+    }
     for side in [-1., 1.] {
         block(
             if suin(e) { Mat::PAINT } else { Mat::BASE },

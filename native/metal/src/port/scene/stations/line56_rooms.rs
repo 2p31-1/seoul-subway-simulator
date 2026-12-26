@@ -143,6 +143,21 @@ const SHEETS: [Sheet; 7] = [
     Sheet { route: "K6", id: "626", ground: "#33343a", links: &[Link("5", "#6a3f96", "김포공항 · 하남검단산", "Gimpo Airport · Hanam Geomdansan")], exits: None },
     Sheet { route: "K6", id: "645", ground: "#33343a", links: &[SEVEN], exits: Some("나가는 곳") },
 ];
+/// Read later: 4198 and 24297 (Gongdeok), 29703, 29704 and 31656 (Chungjeongno).
+const MORE_SHEETS: [Sheet; 2] = [
+    Sheet {
+        route: "K5",
+        id: "529",
+        ground: "#1b1c20",
+        links: &[
+            Link("6", "#b5632c", "응암 · 신내", "Eungam · Sinnae"),
+            Link("공항", "#2f86c0", "서울역 · 인천국제공항", "Seoul Station · Incheon Airport"),
+            Link("경의", "#4f9f86", "문산 · 용문", "Munsan · Yongmun"),
+        ],
+        exits: Some("나가는 곳"),
+    },
+    Sheet { route: "K5", id: "531", ground: "#1b1c20", links: &[Link("2", "#3a9a4a", "시청 · 홍대입구", "City Hall · Hongik Univ.")], exits: Some("나가는 곳") },
+];
 fn rect(p: &Pen, color: &str, x: f64, y: f64, w: f64, h: f64) {
     p.set_fill_style(css(color));
     p.fill_rect(x, y, w, h);
@@ -197,7 +212,7 @@ fn paint(p: &Pen, sheet: &Sheet) {
 #[allow(clippy::too_many_arguments)]
 pub fn way_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, radius: f64, front: f64) {
     let route = if route == "K5M" { "K5" } else { route };
-    let Some(sheet) = SHEETS.iter().find(|s| (s.route, s.id) == (route, id)) else { return };
+    let Some(sheet) = SHEETS.iter().chain(&MORE_SHEETS).find(|s| (s.route, s.id) == (route, id)) else { return };
     let name = format!("Column way {route} {id}");
     let key = mat(&name);
     if !b.kit.has(key) {

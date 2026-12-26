@@ -606,9 +606,9 @@ pub fn through_rail(b: &Batch, doors: &[f64], start: f64, end: f64, edge: f64, s
     }
 }
 
-/// Square column head, flared from the shaft to a flat slab at `top`.
-pub fn column_head(b: &Batch, d: f64, x: f64, top: f64, r: f64, color: u32) {
-    let (low, high) = (r + 0.03, r + 0.24);
+/// Square column head, flared by `flare` from the shaft to a flat slab at `top`.
+pub fn column_head(b: &Batch, d: f64, x: f64, top: f64, r: f64, flare: f64, color: u32) {
+    let (low, high) = (r + 0.03, r + flare);
     let (y, h) = (top - 0.46, top - 0.13);
     let at = |k: usize, s: f64, v: f64| b.coord(d + [1., 1., -1., -1.][k % 4] * s, x + [-1., 1., 1., -1.][k % 4] * s, v);
     for k in 0..4 {
