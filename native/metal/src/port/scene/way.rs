@@ -23,6 +23,7 @@ use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, 
 use super::hanyang_yard::hanyang_side;
 use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
+use super::bank_floor::one_bed;
 use super::jungang::jungang_viaduct;
 use super::mapped_roads::{draw_mapped, in_trough, mapped_axes, mapped_bearer, mapped_cuts, mapped_edges, mapped_gap, mapped_points, on_map};
 use super::mountain_tunnel::{hill_bore, mountain_lining, mountain_portal, mountain_section};
@@ -1408,14 +1409,17 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
 }
 /// The floor of a cutting between the slabs of two roads that part. The terrain is open from
 /// one retaining wall to the other, so nothing else closes it.
-fn cutting_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
+fn cutting_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool) {
     // The slabs reach this far in from their roads, and the floor a little under them.
     const SLAB: f64 = 2.52;
     let c = &*b.course;
     let apart = |d: f64| right(d) - left(d) - 2. * SLAB;
-    if [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8) || js::max(apart(a), apart(z)) < 0.02 {
+    let shallow = [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8);
+    if js::max(apart(a), apart(z)) < 0.02 || shallow && !(open_bank && one_bed(c, a, z, left, right)) {
         return;
     }
+    // 둑에서는 loop_fill의 자갈(-0.42)과 풀(-0.4) 밑에 깐다.
+    let top = if shallow { -0.43 } else { -0.39 };
     let centre = |d: f64| (left(d) + right(d)) / 2.;
     let half = |d: f64| js::max(0.02, apart(d)) / 2. + 0.15;
     // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
@@ -1423,7 +1427,7 @@ fn cutting_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
     // `x` is that of the profile, before it is moved and stretched.
     let rise = |d: f64, x: f64, y: f64| y + c.beside(d) * (0.5 + 0.5 * x / own);
     let form = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / own), height: Some(&rise), ..Sweep::default() };
-    b.sweep_with(ballast(&b.kit), a, z, &[P(-own, -0.39), P(own, -0.39)], 0xb9b2a4, 1.48, 2., form);
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-own, top), P(own, top)], 0xb9b2a4, 1.48, 2., form);
 }
 /// The ground that carries the tracks of Line 1 between the two cuttings of
 /// Line 4 north of Geumjeong. The terrain is open from one cutting to the other.
@@ -1798,7 +1802,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         } else {
             slab();
             if !own_decks {
-                cutting_floor(b, a, z, &left, &right);
+                cutting_floor(b, a, z, &left, &right, open_bank);
             }
         }
     }
