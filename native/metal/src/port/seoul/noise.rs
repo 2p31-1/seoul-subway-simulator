@@ -490,6 +490,18 @@ fn build() -> Vec<(&'static str, Section)> {
         // The same ribs on a retaining wall beyond the siding between Cheongnyangni and
         // Hoegi (xd6NO3G6Lh8 3156, 3174 s). Height and distance are judged by eye.
         ("cutRib", Section { setback: 7.6, ..section(&[(3.9, 0xa8a194, Slab), (5.9, 0x9b958a, Vertical)], 0x86817a, 2., 0., 0.28) }),
+        // Between Hoegi and the first road bridge towards Cheongnyangni: the same ribs on a high
+        // stained wall right beside the track, and past the bridge a low wall under a bank grown
+        // over (xd6NO3G6Lh8 3129-3138 and 3144-3147 s). Heights by the portals of the masts, est.
+        ("tallRib", section(&[(3.5, 0xa8a194, Slab), (7., 0x9b958a, Vertical)], 0x86817a, 2., 0., 0.28)),
+        ("ivyCut", section(&[(2.4, 0x9c9588, Slab), (6.4, 0xffffff, Creeper)], 0x4d5a3c, 5., 0., 0.28)),
+        // West of the bore between Sinnae and Mangu, behind a strip of grass (xd6NO3G6Lh8 2757-2802 s):
+        // a retaining wall stained below, then pale green sheets, then a green band and panes on
+        // concrete. Heights by the portals of the masts and the horizon, est. The real ones stand
+        // a metre or two farther out, where the map has a lane.
+        ("stainWall", Section { setback: 4.6, ..section(&[(2., 0x9a9488, Slab), (4.1, 0xc6bdab, Slab)], 0xb5ad9d, 6., 0., 0.) }),
+        ("paleTall", Section { setback: 4.6, ..section(&[(6.6, 0xbace9d, Vertical)], 0x5f7f62, 2.5, 0., 0.28) }),
+        ("greenPier", Section { setback: 4.6, ..section(&[(2.4, 0xc9c1b0, Slab), (3.25, 0x57a567, Flat), (4.1, 0x2f9468, Flat), (5., 0xabb8b6, Glass), (5.9, 0xabb8b6, Glass), (6.8, 0xabb8b6, Glass)], 0xb9c0bd, 2.5, 0., 0.) }),
         // Pale sheets a metre high with grey ones among them, outside the tracks north of
         // Sungkyunkwan University (2535, by night). Bays and height by the gauge of the rails.
         ("patchTall", Section { setback: 5.2, ..section(&[(1.1, 0xd8d2c0, Vertical), (2.2, 0xd8d2c0, Vertical), (3.3, 0xd8d2c0, Vertical), (4.4, 0xd8d2c0, Vertical)], 0xa9a59a, 4., 0., 0.) }),
@@ -502,8 +514,10 @@ fn build() -> Vec<(&'static str, Section)> {
         // (8NF0WlOcXkQ 2430-2439 s, gPu-4oOsXZc 3522-3525 s). Heights are estimates.
         ("darkPanel", section(&[(0.9, 0x9d978b, Slab), (4.2, 0x5a5754, Vertical)], 0xc4c1ba, 2., 0., -0.4)),
         // Grey sheets on pale concrete at the edge of the yard west of Mangu (xd6NO3G6Lh8
-        // 2862-2871 s). The height follows from its distance on the map.
-        ("yardFence", section(&[(1.2, 0xcbbfa8, Slab), (2.6, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
+        // 2862-2871 s), and turquoise boards under a white railing before them (2850-2856 s). All of
+        // the sheets lie above the eye of the driver. The rest of their height is an estimate.
+        ("yardFence", section(&[(2.7, 0xcbbfa8, Slab), (5.4, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
+        ("yardMint", section(&[(2.4, 0xcbbfa8, Slab), (4.4, 0x4fb9a0, Flat), (5.6, 0xdfe2de, Rails)], 0xdfe2de, 2., 0., 0.)),
         ("ribBeige", section(&[(2., 0xcabba3, Vertical), (2.55, 0xcabba3, Vertical)], 0x8d857a, 2., 0.28, 0.28)),
         // Sindorim towards Daebang, left side (vVKWyFbRGKY 3300-3610 s): blue
         // sheets under pale ones, a coped concrete wall, a low green fence with a
@@ -553,6 +567,23 @@ fn build() -> Vec<(&'static str, Section)> {
         // 24542). The top by the height of a train, the foot and the distance est. The real foot
         // slopes back.
         ("slopeSheets", Section { setback: 4.4, ..section(&[(3.4, 0x8f877b, Slab), (5.7, 0xb6b7b4, Vertical)], 0x7d8080, 3., 0., 0.) }),
+        // Retaining wall past Yongsan behind a strip of grass, with a wire fence on top: creeper
+        // over all of it, over its lower half, or none (Xh5pBU8MKYw 95 s). Sizes by the eye of
+        // the camera, est.
+        ("patchIvy", Section { setback: 5.8, ..section(&[(5.2, 0xffffff, Creeper), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
+        ("patchHalf", Section { setback: 5.8, ..section(&[(2.9, 0xffffff, Creeper), (5.2, 0xa9a698, Slab), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
+        ("patchBare", Section { setback: 5.8, ..section(&[(5.2, 0xa9a698, Slab), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
+        // Beyond the road beside the line at Ichon: pale ribs under a brown band west of the
+        // platforms (Xh5pBU8MKYw 140-150 s), white boards in two tiers east of them (220 s).
+        // Distance and heights are estimates.
+        ("roadScreen", Section { setback: 13.5, ..section(&[(3.9, 0xccd6cb, Vertical), (5.2, 0x8f866f, Smoke)], 0x8a8f86, 2.5, 0., 0.) }),
+        ("roadWhite", Section { setback: 13.5, ..section(&[(2.9, 0xdfe2dd, Vertical), (5.6, 0xdfe2dd, Vertical)], 0x8a8f90, 2.5, 0., 0.) }),
+        // Plain stained wall under the riverside road before Hannam, behind some 5 m of grass
+        // (Xh5pBU8MKYw 450, 455 s). Height by the cars on it, est.
+        ("roadHold", Section { setback: 7.4, ..section(&[(3.6, 0x8f8b84, Slab)], 0x7f7b74, 10., 0., 0.) }),
+        // Boards painted in level bands of teal, green, blue and white, where the creeper ends
+        // (235 s). Heights are estimates.
+        ("paintBands", Section { setback: 7.2, ..section(&[(1.3, 0x7cb8ae, Flat), (2.2, 0x68ae8c, Flat), (3.2, 0x6f98cc, Flat), (4.4, 0xd5dedd, Flat)], 0x9aa19f, 2.5, 0., 0.) }),
         ("mintPanes", section(&[(0.95, 0x9cc7b4, Flat), (2.05, 0x8fcdb8, Glass), (3.1, 0x8fcdb8, Glass)], 0x9fb9ae, 2., 0., 0.28)),
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),
