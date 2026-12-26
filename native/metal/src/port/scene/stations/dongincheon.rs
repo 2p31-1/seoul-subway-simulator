@@ -119,6 +119,12 @@ pub fn draw_dongincheon(b: &Batch, st: &Platform, name: Option<Mat>) {
     }
     // The store: a tall rear block, the lower front with an orange corner, and
     // the glazed entrance under a lens-shaped roof.
+    // 건물의 앞면은 하행 완행에서 3 m쯤 떨어져 있다(OSM의 윤곽을 1 m로 반올림한 자료에서 잼). 네 선로의 가운데에서 잰
+    // 자리로는 1.8 m까지 붙어 열차에 닿으므로, 건물 전체를 그만큼 물린다. 3.2 m는 추정이다.
+    let back = js::max(0., gap_at(c, d(105.)) / 2. + 3.2 - 14.2);
+    let at = |u: f64, x: f64| at(u, x - back);
+    let p = |u: f64, x: f64, y: f64| b.coord(d(u), at(u, x), y);
+    let block = |key: Mat, u: f64, x: f64, y: f64, l: f64, w: f64, h: f64, color: u32| b.box_(key, d(u), at(u, x), y, w, h, l, color);
     let cream = 0xe0c48c;
     let orange = 0xcf9250;
     let grey = 0xb9bab6;
