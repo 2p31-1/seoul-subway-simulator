@@ -75,6 +75,9 @@ pub struct Pose {
     /// `elapsed` seconds after it arrived, or came past.
     train: Option<String>,
     holiday: bool,
+    /// Boarded at this station of Line 2 and come round to it: "before" at the
+    /// end of the lap, "after" at the start of the next one.
+    lap: Option<String>,
     prefs: Choices,
     /// Settings changed after the scene has been drawn.
     pub then: Option<Change>,
@@ -158,6 +161,7 @@ impl Default for Pose {
             service: None,
             train: None,
             holiday: false,
+            lap: None,
             prefs: Choices::default(),
             then: None,
             derail: None,
@@ -323,6 +327,9 @@ impl Posed {
     /// The trip begins at a platform, so a place before one needs an
     /// earlier station. `resolve` of js/host/index.js.
     fn origin(pose: &Pose, stops: usize, at: usize, open: impl Fn(usize) -> bool) -> Option<usize> {
+        if pose.lap.is_some() {
+            return Some(at);
+        }
         let ring = pose.route == "K2";
         let edge = if pose.dir == 1. { stops - 1 } else { 0 };
         if pose.offset >= -1.25 && !ring && at != edge {
@@ -415,6 +422,7 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
     let course = s.course.clone();
     let c = &*course;
     let start = c.stations[s.current].d - 0.1;
+    let start = if p.lap.as_deref() == Some("before") { c.length - 0.1 } else { start };
     let marker = c.stations.iter().find(|v| v.stop.code == *code && v.d >= start);
     let marker = marker.or_else(|| c.stations.iter().find(|v| v.stop.name == *name)).ok_or("노선에 없는 역")?;
     s.position = (marker.d + p.offset).max(0.).min(c.length);
@@ -628,5 +636,7 @@ mod tests {
         // The last stop of the ring is the first one again.
         assert_eq!(from(&pose("K2", 1., 0.), 0), Some(8));
         assert_eq!(from(&pose("K2", -1., 0.), 8), Some(0));
+        let lap = Pose { lap: Some("before".into()), ..pose("K2", 1., 0.) };
+        assert_eq!(from(&lap, 5), Some(5));
     }
 }
