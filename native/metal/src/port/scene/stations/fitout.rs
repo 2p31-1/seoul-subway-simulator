@@ -2417,6 +2417,21 @@ impl Room<'_> {
             if fit.pairs.is_some() || fit.lower {
                 return;
             }
+            // Sinnonhyeon and the Suji-gu Office have them on both sides of each
+            // name panel instead (2238, 35523).
+            if super::kn_survey::seats_by_names(self.b, &self.st.stop.code) {
+                for name in self.marks(16., 8. * self.dir) {
+                    for o in [-1.6, 1.6] {
+                        let d = name + o;
+                        // The steel bin of the Suji-gu Office keeps its place, see under_c.rs.
+                        let taken = &*self.st.stop.code == "D15" && js::abs(d - mid + 38.4) < 1.3;
+                        if !taken && !self.in_well(d, 1.2) {
+                            self.stool(d, x - s * 0.36);
+                        }
+                    }
+                }
+                return;
+            }
             for d in self.marks(13., 3.) {
                 if !self.in_well(d, 2.5) {
                     if fit.cubes {
