@@ -160,6 +160,32 @@ fn squares(b: &Batch, r: &Room, tall: f64) {
         }
     }
 }
+/// Dark walls with a row of blue screens on both sides of the way to the gates
+/// of Noksapyeong, white panels below and above (27515, 26815). Sizes are
+/// estimates and the screens show nothing but blue.
+fn screen_walls(b: &Batch, r: &Room) {
+    let (u, v) = (r.gate + 0.9, js::min(r.gate + 7.2, r.z - 0.6));
+    if v - u < 2. || r.top - r.y < 2.6 {
+        return;
+    }
+    let (mid, long) = ((u + v) / 2., v - u);
+    let head = js::min(r.top - 0.05, r.y + 2.9);
+    let count = js::floor(long / 1.02);
+    let pitch = long / count;
+    for (x, s) in [(r.left, 1.), (r.right, -1.)] {
+        b.box_(Mat::PAINT, mid, x + s * 0.03, r.y + 1.75, 0.03, 1.3, long, 0x14161a);
+        b.box_(Mat::PAINT, mid, x + s * 0.035, r.y + 0.59, 0.03, 1.02, long, 0xd9dbda);
+        if head > r.y + 2.45 {
+            b.box_(Mat::PAINT, mid, x + s * 0.035, (r.y + 2.4 + head) / 2., 0.03, head - r.y - 2.4, long, 0xd9dbda);
+        }
+        for i in js::range(0., count) {
+            let d = u + (i + 0.5) * pitch;
+            b.box_(Mat::LIGHT, d, x + s * 0.048, r.y + 1.55, 0.008, 0.58, pitch - 0.05, 0x2a55d8);
+            // Joints of the panels below.
+            b.box_(Mat::PAINT, u + i * pitch, x + s * 0.052, r.y + 0.59, 0.004, 1.02, 0.014, 0x77787a);
+        }
+    }
+}
 /// Large green relief map in a grey frame on the flank of the stairs of
 /// Noksapyeong, facing the platform (27450, 27492). `face` is the flank, `out`
 /// points from it to the platform, `mid` and `half` are the middle and half the
@@ -194,7 +220,12 @@ pub fn stair_map(b: &Batch, station: (&str, &str), [face, out]: [f64; 2], [mid, 
 pub fn line56_hall(b: &Batch, station: (&str, &str), room: &Room, tall: f64) {
     match station {
         ("K5", "512") => tangrams(b, room),
-        ("K6", "629") if tall > 1.5 => squares(b, room, tall),
+        ("K6", "629") => {
+            if tall > 1.5 {
+                squares(b, room, tall);
+            }
+            screen_walls(b, room);
+        }
         _ => {}
     }
 }

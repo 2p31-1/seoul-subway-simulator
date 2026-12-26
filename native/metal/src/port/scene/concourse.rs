@@ -3210,7 +3210,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let runs = [0, 1].map(|i| whole_wall(&bays[i], a, hall.windows.map_or(z, |w| w[i][0])));
         super::stations::seohae_halls::seohae_hall(b, id, &room, &posts, &runs);
     }
-    if hall.windows.is_none() && !art && !sillim && rail.is_none() {
+    // Noksapyeong has screens and art on these walls instead of advertisements.
+    let screens = !WEB_LOOK && code.starts_with("K6") && id == "629";
+    if hall.windows.is_none() && !art && !sillim && rail.is_none() && !screens {
         for i in 0..labels.ads.len() {
             let ad = labels.ads[(i + turn) % labels.ads.len()];
             let d = gate + 5.6 + i as f64 * 2.1;
