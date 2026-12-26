@@ -220,11 +220,13 @@ pub fn bundang(code: &str) -> Option<Fit> {
         }
         "K226" => Fit { red: true, pads: false, guide: true, median: Some(SLAB),
             tile: Some(Wall::Brick),
-            wall: 0x9c5f4b,
-            arches: Some(0x8a4c3a),
+            // Dark brick, a third as bright as the floor, and cream tiles at the stairs (#562).
+            wall: 0x6a4845,
+            core: Some(0xc4c1ae),
+            arches: Some(0x5f3c38),
             bands: &[CORNICE],
             floor: 0xc9c6be,
-            inlay: Some((Inlay::Checker, 0x77777a)),
+            inlay: Some((Inlay::Checker, 0x5f6665)),
             lights: &[(2.4, Lamp::Along, 1.8), (-1.2, Lamp::Along, 3.6)],
             ..BASE
         },

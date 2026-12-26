@@ -1300,6 +1300,7 @@
 {"id": "stairside-imhak", "route": "Ka", "dir": 1, "station": "임학", "view": "free", "spot": [-48, 3.0, 2.75], "yaw": 8, "pitch": 3, "tags": ["free", "station", "stairside"], "note": "에스컬레이터 옆 타일이 비스듬히 잘리는 모양"},
 {"id": "stairside-imhak-side", "route": "Ka", "dir": 1, "station": "임학", "view": "free", "spot": [-34, 2.4, 2.75], "yaw": 50, "tags": ["free", "station", "stairside"], "note": "계단 옆 타일"},
 {"id": "floorbar-yangjaecitizen", "route": "Kg", "dir": 1, "station": "양재시민의숲", "view": "free", "spot": [-20, -5.2, 2.75], "yaw": 0, "pitch": -8, "tags": ["free", "station", "floorbar"], "note": "기둥 옆 바닥 막대(#994)"},
+{"id": "floorbar-yatap", "route": "Kd", "dir": 1, "station": "야탑", "view": "free", "spot": [-30, -4.4, 2.75], "yaw": 6, "pitch": -4, "tags": ["free", "station", "floorbar"], "note": "어두운 벽돌, 크림 타일 계단 옆, 벽을 따라 이어진 네모 무늬(#562)"},
 {"id": "floorbar-migeum", "route": "Kg", "dir": 1, "station": "미금", "view": "free", "spot": [-24, -4.4, 2.75], "yaw": 6, "pitch": -8, "tags": ["free", "station", "floorbar"], "note": "기둥 없는 곳의 바닥 막대(#961)"},
 {"id": "stairside-choji", "route": "Ki", "dir": 1, "station": "초지", "view": "free", "spot": [-30, -4.4, 2.75], "yaw": 6, "tags": ["free", "station", "stairside"], "note": "계단 옆판(#3351)"},
 {"id": "stairhall-cheongnyangni-kd-hall", "route": "Kd", "dir": 1, "station": "청량리", "view": "free", "spot": [24, 2, 9.32], "yaw": 180, "pitch": 0, "tags": ["free", "station", "stairhall"], "note": "선상 대합실"},

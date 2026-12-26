@@ -1959,19 +1959,23 @@ impl Room<'_> {
                 return;
             }
             Inlay::Checker => {
-                // Chequered field of small slabs along the wall, broken at intervals.
-                for d in self.marks(6., 0.) {
-                    for i in 0..9 {
-                        for j in 0..3 {
-                            if (i + j) % 2 == 0 {
-                                continue;
-                            }
-                            let (l, u) = (d - 1.8 + f64::from(i) * 0.4, to - 0.75 - f64::from(j) * 0.4);
-                            if self.in_well(l, 0.3) || u < from {
-                                continue;
-                            }
-                            let p = |o: f64, k: f64| b.coord(l + o * 0.2, at(u + k * 0.2), f + 0.008);
-                            b.quad(stone, p(-1., -1.), p(1., -1.), p(1., 1.), p(-1., 1.), color, 1.);
+                // Two columns of small slabs in turn all along the wall, and at
+                // intervals a field of three by four inside the doors (#562, #30458).
+                // How far apart the fields lie is an estimate.
+                const SLAB: f64 = 0.4;
+                let square = |l: f64, u: f64| {
+                    if !self.in_well(l, 0.7) {
+                        let p = |o: f64, k: f64| b.coord(l + o * SLAB / 2., at(u + k * SLAB / 2.), f + 0.008);
+                        b.quad(stone, p(-1., -1.), p(1., -1.), p(1., 1.), p(-1., 1.), color, 1.);
+                    }
+                };
+                for (i, d) in numbered(SLAB) {
+                    square(d, to - 0.1 - i % 2. * SLAB);
+                }
+                for d in self.marks(12., 3.) {
+                    for i in 0..4 {
+                        for j in (0..3).filter(|j| (i + j) % 2 == 0) {
+                            square(d + (f64::from(i) - 1.5) * SLAB, from + 0.3 + f64::from(j) * SLAB);
                         }
                     }
                 }
