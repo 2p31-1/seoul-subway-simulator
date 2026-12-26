@@ -19,6 +19,7 @@ use super::cut_roads::cut_roads;
 use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
 use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
 use super::stations::houses::house_site;
+use super::stations::mainline_islands::{mainline_islands, on_mainline_island};
 use super::stations::station_front::front_site;
 use super::han_crossings::far_bridge_deck;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
@@ -66,7 +67,7 @@ use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
 use crate::lines::{mix, smoothstep};
-use crate::material::{KeyMap, Mat, Material, Program, Surfaces, mat};
+use crate::material::{KeyMap, Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::Model;
 use crate::seoul::city::{read, unzip};
 use crate::seoul::cover::Cover;
@@ -1489,6 +1490,10 @@ impl SeoulLand {
         super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z));
         let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
         yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
+        if !WEB_LOOK {
+            let rail = |x: f64, z: f64| self.siding_level(x, z).unwrap_or_else(|| self.formation(x, z) + 0.593);
+            mainline_islands(b, cell, &rail, &clear);
+        }
     }
     /// 배경 선로 한 칸을 밑이 땅인 토막과 다른 선로의 위를 건너는 토막으로 나눈다. 토막은 칸의 길이에 대한
     /// 몫이고, 건너는 토막에는 받침이 내려갈 수 있는 가장 낮은 높이가 붙는다. 땅속 깊이 지나는 선로는 세지 않는다.
@@ -1575,6 +1580,7 @@ impl SeoulLand {
                     && !on_island(&self.course, px, pz)
                     && !on_suwon_island(&self.course, px, pz)
                     && !under_flyover(&self.course, px, pz)
+                    && (WEB_LOOK || !on_mainline_island(px, pz, 0.3))
             };
             if let Some(q) = [2.32, -2.32, 2., -2.].into_iter().find(free) {
                 let (side, end) = (js::sign(q), -span / 2.);
@@ -1670,6 +1676,7 @@ impl Land for SeoulLand {
             && !in_ramp(&self.course, x, z, 0.3 * width)
             && !super::stations::chowol_hall::chowol_ground(x, z, width)
             && !super::stations::plaza::paved(x, z, width)
+            && !on_mainline_island(x, z, 0.3 * width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
             && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)

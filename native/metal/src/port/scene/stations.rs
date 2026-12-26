@@ -75,6 +75,7 @@ pub mod nine_exits;
 pub mod nine_machines;
 pub mod osan_centre;
 pub mod jije_front;
+pub mod mainline_islands;
 pub mod mangwolsa_front;
 pub mod daebang_hall;
 pub mod gwangundae_front;
