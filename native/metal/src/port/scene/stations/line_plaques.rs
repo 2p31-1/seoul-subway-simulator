@@ -3,7 +3,6 @@ use crate::canvas::{Ink, Outline, Pen, hex};
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::lines::{Line, Stop};
-use crate::operators::{self, Operator, Slot};
 use crate::scene::korean_signs::same;
 use crate::scene::sign_readings::reading;
 use crate::scene::stations::column_sheet::pier_sheet;
