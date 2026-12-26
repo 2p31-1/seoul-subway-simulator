@@ -3831,7 +3831,9 @@ fn columns(
                 } else if shell == Clad::Tile && !eight {
                     // The tiles keep their size on every column.
                     let q = if round { r } else { r * 0.8 };
-                    let tile = mat(if round { "post-tile" } else { "post-tile-flat" });
+                    let staves = round && super::platform_finish::staves(&b.course.line.code, id);
+                    let tile = mat(if staves { "post-stave" } else if round { "post-tile" } else { "post-tile-flat" });
+                    let post = if staves { 0xffffff } else { post };
                     let wide = r * if round { 2. } else { 1.6 };
                     b.place(&tile_shaft(q, h, round, TILE_WIDTH), tile, d, x, y + h / 2., wide, h, wide, post);
                 } else {

@@ -710,6 +710,42 @@ pub fn platform_finish(route: &str, id: &str, side: f64, dir: f64) -> Option<Fin
     })
 }
 
+/// Columns of narrow red bricks on end with courses of granite between them.
+/// Their sheet carries its own colours. Seoul Grand Park (38690, 24672).
+pub fn staves(route: &str, id: &str) -> bool {
+    !WEB_LOOK && route.starts_with("K4") && id == "437"
+}
+/// One repeat of those columns: sixteen bricks of 0.067 by 0.17 m side by side, two
+/// courses of them and one of granite 0.11 m high, 0.45 m in all. The lowest granite
+/// lies 0.42 m above the floor. Measured against the girth of the shaft.
+const STAVE_RISE: f64 = 0.45;
+fn stave(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#5b534d"));
+    c.fill_rect(0., 0., w, h);
+    let up = |y: f64| h * (1. - y / STAVE_RISE);
+    let rng = random(437.);
+    let clay = ["#b07a67", "#a56f5d", "#b9836f", "#aa7462", "#9f6a59", "#c39480", "#b27d6a"].map(css);
+    let file = w / 16.;
+    for low in [0.025, 0.195] {
+        for i in 0..16 {
+            c.set_fill_style(clay[(rng.next() * 7.) as usize]);
+            c.fill_rect(i as f64 * file + file * 0.03, up(low + 0.17) + 1.6, file * 0.94, h * 0.17 / STAVE_RISE - 3.2);
+        }
+    }
+    // The granite runs on over the edge of the sheet.
+    for (low, high) in [(0.365, 0.45), (0., 0.025)] {
+        for i in 0..4 {
+            c.set_fill_style(css("#c8c5be"));
+            c.fill_rect(i as f64 * w / 4. + 1.4, up(high), w / 4. - 2.8, up(low) - up(high));
+        }
+        let grain = ["#8f8c8890", "#f0eeea90", "#6f6c6980"].map(css);
+        for n in 0..(9000. * (high - low) / 0.11) as usize {
+            c.set_fill_style(grain[n % 3]);
+            let (x, y) = (rng.next() * w, up(low + rng.next() * (high - low)));
+            c.fill_rect(x, y, 2.4, 1.8);
+        }
+    }
+}
 /// Usual width of the tiles round a column. They are three times as tall as wide:
 /// 28531, 28601, 27504, 28424, 28019 and 20136 (Line 5), 18785, 20151 and 20149
 /// (Line 6), 25404 and 25405 (Line 7), 24600, 28446 and 27944 (Line 3).
@@ -1625,6 +1661,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("post-tile"),
     mat("post-tile-flat"),
     mat("post-tile-pale"),
+    mat("post-stave"),
     mat("post-small"),
     mat("post-brick"),
     mat("post-brick-flat"),
@@ -1873,6 +1910,10 @@ pub fn finish_materials(kit: &Surfaces) {
         let mut upright = tiles(8, 2, 4., "#4d4b47", true);
         upright.repeat = v2(6., 12.);
         joined("post-bond", upright);
+        let mut staves = canvas_map(1024., 432., stave).repeating();
+        // `tile_shaft` counts four files and 0.8 m to a repeat.
+        staves.repeat = v2(0.25, 0.8 / STAVE_RISE);
+        set("post-stave", staves, 0.5, 0.02);
         joined("post-tile-pale", jointed(4, 2, [4., 3.], "#efece4", false));
         let post = Some(Arc::new(post));
         for name in ["post-tile", "post-tile-flat"] {

@@ -3388,8 +3388,9 @@ impl Core {
                         }
                     }
                 } else if spiral.is_none() && (clad == Some(Clad::Tile) || clad == Some(Clad::Small) && !round) {
-                    let tile = mat(if pale { "post-tile-pale" } else if round { "post-tile" } else { "post-tile-flat" });
-                    let skin = if matches!(self.c.line.code.get(..2), Some("K5" | "K6")) { tint(post, POST_LIGHT) } else { color(post) };
+                    let staves = round && platform_finish::staves(&self.c.line.code, &st.stop.code);
+                    let tile = mat(if staves { "post-stave" } else if pale { "post-tile-pale" } else if round { "post-tile" } else { "post-tile-flat" });
+                    let skin = if staves { color(0xffffff) } else if matches!(self.c.line.code.get(..2), Some("K5" | "K6")) { tint(post, POST_LIGHT) } else { color(post) };
                     b.place(&tile_shaft(radius, length, round, wide), tile, d, x, f + length / 2., radius * 2., length, radius * 2., skin);
                 } else if st.stop.code == "124" && self.c.line.code.starts_with("K1") {
                     // Speckled stone at Cheongnyangni (#20100, #2461), in four courses.
