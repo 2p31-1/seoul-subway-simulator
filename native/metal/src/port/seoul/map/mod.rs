@@ -30,8 +30,11 @@ const MOVED: &[&str] = &[
 /// 9·5번 앞에, 다른 열차보다 63 m 남쪽에 선다. 뻗는 거리는 그 정차점에서 잰다.
 const SHUTTLE: &[Shared] = &[
     Shared::new("K1G", "K1", "영등포", "구로").beside(l1::shuttle).reach(160., l1::YARD - SHUTTLE_STOP),
-    Shared::new("K1G", "K1S", "구로", "금천구청").beside(l1::shuttle_south).levels(l1::shuttle_levels).reach(5., GATE).taper(6.),
+    Shared::new("K1G", "K1S", "구로", "금천구청").beside(l1::shuttle_south).levels(l1::shuttle_levels).reach(5., GATE + PARTING).taper(6.),
 ];
+/// 지도의 선로가 시작되는 `GATE`에서 건넘선이 갈라지는 곳까지(m). 셔틀을 따로 다듬은 선은 갈라지기 앞에서 반대쪽으로
+/// 6 cm 불룩하므로, 두 선이 다시 만나는 여기까지 완행 선로를 그대로 달린다.
+const PARTING: f64 = 11.;
 /// 광명셔틀이 구로에서 다른 열차보다 남쪽에 서는 거리(m).
 pub const SHUTTLE_STOP: f64 = 63.;
 /// 상행과 하행이 한 기준 선형의 차선으로 달리는 계통.
