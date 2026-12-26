@@ -296,7 +296,7 @@ fn lines_of_text(p: &Pen) {
     p.set_fill_style(hex(0x6f6c66));
     p.fill_rect(156., 40., 82., 96.);
 }
-/// Anguk: a long stone relief of carriages high on the wall behind the lit
+/// Anguk: a long stone relief of wheels, roofs and clouds high on the wall behind the lit
 /// pillar (28986, 29556, 34836). The figures are our own, the place and the
 /// size are estimates.
 fn frieze(b: &Batch, upper: &Upper, room: &Room) {
@@ -308,17 +308,23 @@ fn frieze(b: &Batch, upper: &Upper, room: &Room) {
     }
     let h = y + 2.22 + tall / 2.;
     b.box_(Mat::BASE, d, left + 0.03, h, 0.05, tall + 0.04, half * 2. + 0.06, 0x8c8980);
-    let key = print(b, "Anguk frieze", 1024., 144., 0.62, carriages);
+    let key = print(b, "Anguk frieze", 1024., 144., 0.62, carved);
     b.face(key, d, left + 0.062, h, half * 2., tall, HALF, WHITE, 0.);
 }
-/// Wheels, shafts and walkers, each first as a shade and then as lit stone.
-fn carriages(p: &Pen) {
-    p.set_fill_style(hex(0xaeaa9f));
+/// A wheel at each end, tiled roofs, clouds and a beast holding a ring, each
+/// first as a shade and then as lit stone.
+fn carved(p: &Pen) {
+    p.set_fill_style(hex(0xb9b4a7));
     p.fill_rect(0., 0., 1024., 144.);
     let ring = |x: f64, y: f64, r: f64| {
         p.begin_path();
         p.arc(x, y, r, 0., PI * 2.);
         p.stroke();
+    };
+    let disc = |x: f64, y: f64, r: f64| {
+        p.begin_path();
+        p.arc(x, y, r, 0., PI * 2.);
+        p.fill();
     };
     let line = |from: [f64; 2], to: [f64; 2]| {
         p.begin_path();
@@ -326,30 +332,59 @@ fn carriages(p: &Pen) {
         p.line_to(to[0], to[1]);
         p.stroke();
     };
-    for (shift, color) in [(4., 0x77736a), (0., 0xd2cec2)] {
+    for (shift, color) in [(4., 0x7c776c), (0., 0xd6d2c6)] {
         p.set_fill_style(hex(color));
         p.set_stroke_style(hex(color));
-        p.set_line_width(7.);
-        for i in 0..4 {
-            let x = 70. + f64::from(i) * 256. + shift;
-            let y = 92. + shift;
-            ring(x, y, 40.);
-            ring(x, y, 9.);
+        p.set_line_width(5.);
+        // Bands of mist along the top and the foot.
+        for i in 0..14 {
+            let x = f64::from(i) * 74. + shift;
+            let low = f64::from(i % 3) * 5.;
+            line([x, 24. + low + shift], [x + 52., 20. + low + shift]);
+            line([x + 20., 128. - low + shift], [x + 78., 124. - low + shift]);
+        }
+        for x in [62., 962.] {
+            let (x, y) = (x + shift, 72. + shift);
+            ring(x, y, 42.);
+            ring(x, y, 31.);
+            disc(x, y, 9.);
             for k in 0..4 {
                 let t = f64::from(k) * PI / 4.;
-                line([x - js::cos(t) * 40., y - js::sin(t) * 40.], [x + js::cos(t) * 40., y + js::sin(t) * 40.]);
-            }
-            line([x, y - 40.], [x + 110., y - 62.]);
-            for walker in [112., 152.] {
-                let u = x + walker;
-                p.begin_path();
-                p.arc(u, y - 44., 11., 0., PI * 2.);
-                p.fill();
-                p.fill_rect(u - 10., y - 32., 20., 36.);
-                line([u - 4., y], [u - 14., y + 36.]);
-                line([u + 4., y], [u + 14., y + 36.]);
+                line([x - js::cos(t) * 31., y - js::sin(t) * 31.], [x + js::cos(t) * 31., y + js::sin(t) * 31.]);
             }
         }
+        for (x, y) in [(170., 82.), (260., 64.), (360., 86.), (700., 78.), (790., 58.), (870., 88.)] {
+            let (x, y) = (x + shift, y + shift);
+            // A roof with turned-up eaves and its tiles.
+            line([x - 52., y], [x - 30., y + 8.]);
+            line([x - 30., y + 8.], [x + 30., y + 8.]);
+            line([x + 30., y + 8.], [x + 52., y]);
+            line([x - 40., y + 6.], [x - 14., y - 24.]);
+            line([x - 14., y - 24.], [x + 14., y - 24.]);
+            line([x + 14., y - 24.], [x + 40., y + 6.]);
+            for k in -2..=2 {
+                let u = f64::from(k) * 11.;
+                line([x + u * 0.5, y - 21.], [x + u, y + 6.]);
+            }
+        }
+        for x in [130., 215., 315., 405., 610., 655., 745., 835., 905.] {
+            let (x, y) = (x + shift, 108. + shift);
+            ring(x, y, 12.);
+            ring(x + 17., y + 4., 9.);
+            disc(x, y, 4.);
+        }
+        // The beast face, its mane and the ring in its mouth.
+        let (x, y) = (555. + shift, 66. + shift);
+        ring(x, y - 4., 52.);
+        for k in 0..12 {
+            let t = f64::from(k) * PI / 6.;
+            ring(x + js::cos(t) * 42., y - 4. + js::sin(t) * 42., 10.);
+        }
+        disc(x, y, 24.);
+        for u in [-19., 19.] {
+            disc(x + u, y - 20., 10.);
+        }
+        ring(x, y + 40., 24.);
     }
 }
 /// Side of one picture of the blue tiles in metres.
@@ -632,7 +667,7 @@ mod tests {
         stones(&Pen::new(1024., 1024.), 1024.);
         glow(&Pen::new(64., 512.), 64., 512.);
         lines_of_text(&Pen::new(256., 160.));
-        carriages(&Pen::new(1024., 144.));
+        carved(&Pen::new(1024., 144.));
         small_blue(&Pen::new(384., 384.), 384.);
         gate_name(&Pen::new(256., 72.));
         procession(&Pen::new(1024., 440.));
