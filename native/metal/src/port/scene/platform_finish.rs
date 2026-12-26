@@ -146,6 +146,10 @@ pub const CEILING_BOARD: Mat = mat("ceiling-board");
 /// Pressed panels with one shallow round boss each.
 pub const CEILING_BOSS: Mat = mat("ceiling-boss");
 pub const BOSS_PITCH: f64 = 0.75;
+/// Soft-cornered panels between sunken grooves (Banghwa 808, 4549, 5661). The
+/// side is estimated against the columns beside them.
+pub const CEILING_CUSHION: Mat = mat("ceiling-cushion");
+pub const CUSHION_PITCH: f64 = 0.94;
 /// Mirror image of one ceiling tube in polished stone.
 pub const GLINT: Mat = mat("glint");
 /// Lamplight on the tiled columns of lines 5 and 6. Against the floor they
@@ -1526,6 +1530,27 @@ fn boss(c: &Pen, w: f64, h: f64) {
     }
 }
 
+/// One square panel with soft corners. The groove around it is darkest in the
+/// middle and catches light on the far lip.
+fn cushion(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#aaa49d"));
+    c.fill_rect(0., 0., w, h);
+    for (inset, tone) in [(1.5, "#67625d"), (4.5, "#f6f5f3"), (7., "#e9e7e4")] {
+        let r = 30. - inset;
+        c.set_fill_style(css(tone));
+        c.begin_path();
+        for (x, y, turn) in [(w, h, 0.), (0., h, 0.5), (0., 0., 1.), (w, 0., 1.5)] {
+            let (x, y) = ((x - w / 2.).signum() * (w / 2. - inset - r) + w / 2., (y - h / 2.).signum() * (h / 2. - inset - r) + h / 2.);
+            for k in 0..=8 {
+                let t = js::PI * (turn + f64::from(k) / 16.);
+                let (x, y) = (x + r * js::cos(t), y + r * js::sin(t));
+                if turn == 0. && k == 0 { c.move_to(x, y) } else { c.line_to(x, y) }
+            }
+        }
+        c.fill();
+    }
+}
+
 /// Materials set by `finish_materials`. `Surfaces::material` calls it when
 /// one of them is asked for first.
 pub const FINISH_KEYS: &[Mat] = &[
@@ -1592,6 +1617,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("glint"),
     mat("gate-arm"),
     mat("ceiling-boss"),
+    mat("ceiling-cushion"),
     mat("wave-tile"),
     mat("cable-tray"),
     mat("caution-plate"),
@@ -1683,6 +1709,7 @@ pub fn finish_materials(kit: &Surfaces) {
         });
         set("ceiling-board", boards.repeating(), 0.34, 0.08);
         set("ceiling-boss", canvas_map(128., 128., boss).repeating(), 0.42, 0.);
+        set("ceiling-cushion", canvas_map(256., 256., cushion).repeating(), 0.5, 0.);
         let stone = Some(Arc::new(canvas_map(STONES, STONES, paving).repeating()));
         kit.set("paving", Material { map: stone.clone(), roughness: 0.33, ..Material::standard() });
         // Mirror-polished granite of Shinbundang, Bundang and GTX-A. It throws

@@ -6,7 +6,7 @@ use crate::lines::Stop;
 use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
-use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_PITCH, PAVING, PAVING_PITCH, Wall, ceiling_glow};
+use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_CUSHION, CEILING_PITCH, CUSHION_PITCH, PAVING, PAVING_PITCH, Wall, ceiling_glow};
 use crate::scene::station_survey::Lights;
 use crate::scene::stations::ceiling_cameras::eye_of;
 use crate::scene::stations::ceiling_props::{Aisle, ceiling_props};
@@ -424,6 +424,8 @@ pub struct Form {
     pub boards: bool,
     /// A flat ceiling of pressed panels, each with a round boss.
     pub bosses: bool,
+    /// A flat ceiling of square panels with soft corners.
+    pub cushions: bool,
     /// Coloured trough with lamps in the ceiling along the rear wall.
     pub trough: Option<u32>,
     /// Light that a bright floor returns to a flat ceiling, as a factor.
@@ -653,6 +655,7 @@ impl Default for Form {
             slats: None,
             boards: false,
             bosses: false,
+            cushions: false,
             trough: None,
             bright: None,
             patches: None,
@@ -820,6 +823,7 @@ struct Row<'a> {
     slats: Option<&'a str>,
     boards: Option<bool>,
     bosses: Option<bool>,
+    cushions: Option<bool>,
     trough: Option<&'a str>,
     bright: Option<f64>,
     patches: Option<[&'a str; 2]>,
@@ -988,6 +992,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.slats = hex(r.slats).or(p.slats);
             p.boards = r.boards.unwrap_or(p.boards);
             p.bosses = r.bosses.unwrap_or(p.bosses);
+            p.cushions = r.cushions.unwrap_or(p.cushions);
             p.trough = hex(r.trough).or(p.trough);
             p.bright = r.bright.or(p.bright);
             p.patches = r.patches.map(|p| p.map(|c| hex(Some(c)).unwrap())).or(p.patches);
@@ -1860,8 +1865,12 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
             if p.len() < 2 {
                 return;
             }
-            if key == CEILING_BOARD || key == CEILING_BOSS {
-                let pitch = if key == CEILING_BOSS { BOSS_PITCH } else { CEILING_PITCH };
+            if key == CEILING_BOARD || key == CEILING_BOSS || key == CEILING_CUSHION {
+                let pitch = match key {
+                    CEILING_BOSS => BOSS_PITCH,
+                    CEILING_CUSHION => CUSHION_PITCH,
+                    _ => CEILING_PITCH,
+                };
                 b.sweep_with(key, u, v, p, color, pitch, 4.2, from_station(r.d, pitch));
             } else {
                 let pitch = match key {
@@ -2308,6 +2317,8 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         }
                     }
                 }
+            } else if form.cushions && !WEB_LOOK {
+                lay(&p, panel, CEILING_CUSHION);
             } else if form.boards || form.bosses {
                 lay(&p, panel, if form.boards { CEILING_BOARD } else { CEILING_BOSS });
             } else if let Some(width) = form.slots {
