@@ -1241,6 +1241,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else {
             turned(!(left_doors || island || gyeongin_fast && !down))
         };
+        // 광운대의 K1D와 병점의 K1S 급행은 하행 승강장 선로 오른쪽의 셋째 선로(2번)를 달려, 문이 왼쪽의 섬으로
+        // 열린다.
+        let express = matches!(kind, Some("급행" | "서울 급행" | "경원 급행" | SOUTH_TURN_FAST));
+        if on && down && (key == "K1D" && name == "광운대" || key == "K1S" && name == "병점" && express) {
+            stop.side = -1.;
+        }
         stop.layout = Some(
             if jangam || sinnae || kkachisan || shared_edge || uncheon || jipyeong || turnback || looped {
                 "stacked"
