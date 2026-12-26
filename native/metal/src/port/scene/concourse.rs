@@ -9,7 +9,7 @@ use super::board_sizes::face_width;
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::geometry::*;
 use super::korean_signs::{is_korail, station_font};
-use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft, floor_finish};
+use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft};
 use super::signs::{Sheet, Signs};
 use super::stations::gate_fence;
 use super::stations::globe_lamp::globe;
@@ -1957,8 +1957,10 @@ fn hall_shine(code: &str, id: &str) -> f64 {
     if let Some(own) = floor_hue::hall(code, id) {
         return own.shine;
     }
-    let metro = matches!(code.as_bytes(), [b'K', b'1'..=b'8', ..]);
-    if plain_halls() || !metro || floor_finish(code, id, false) == GLOSS_PAVING { 3. } else { 1. }
+    if plain_halls() {
+        return 3.;
+    }
+    floor_hue::hall_stone(code, id, paint(code, id).is_some_and(|p| p.tiled)).1
 }
 /// What a worker needs to build the hall of a finished station.
 pub struct Upstairs {
@@ -2083,8 +2085,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         _ if paint.marbled => (dado_key, dado_pitch),
         _ if let Some(fans) = line2_halls::fans(b, id) => (fans, FANS_PITCH),
         Some(own) => (own.stone, GRAIN_PITCH),
-        None if paint.tiled => (PAVING, PAVING_PITCH),
-        None => (GLOSS_PAVING, 2.4),
+        None if WEB_LOOK && paint.tiled => (PAVING, PAVING_PITCH),
+        None => (floor_hue::hall_stone(code, id, paint.tiled).0, if paint.tiled { PAVING_PITCH } else { 2.4 }),
     };
     let [ground_light, roof_light] = grain.map_or([1.; 2], |g| [g.ground, g.roof]);
     let holes = hall.holes();

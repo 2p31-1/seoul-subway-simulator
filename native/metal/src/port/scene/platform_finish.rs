@@ -104,6 +104,9 @@ pub const PAVING: Mat = mat("paving");
 pub const OPEN_PAVING: Mat = mat("paving-open");
 /// The same stone polished like a mirror.
 pub const GLOSS_PAVING: Mat = mat("paving-gloss");
+/// The same stone worn by many feet, and as rough as fired tiles. For ticket halls.
+pub const SOFT_PAVING: Mat = mat("paving-soft");
+pub const MATT_PAVING: Mat = mat("paving-matt");
 /// Speckled granite without joints. The walls draw their own slabs.
 pub const WALL_GRAIN: Mat = mat("wall-grain");
 pub const ROOF_DECK: Mat = mat("roof-deck");
@@ -1507,6 +1510,8 @@ fn boss(c: &Pen, w: f64, h: f64) {
 pub const FINISH_KEYS: &[Mat] = &[
     mat("paving"),
     mat("paving-gloss"),
+    mat("paving-soft"),
+    mat("paving-matt"),
     mat("paving-open"),
     mat("paving-grain"),
     mat("paving-plank"),
@@ -1654,6 +1659,9 @@ pub fn finish_materials(kit: &Surfaces) {
             "paving-gloss",
             Material { map: stone.clone(), color: color(0xdcdbd9), roughness: 0.09, metalness: 0.05, ..Material::standard() },
         );
+        for (name, roughness) in [("paving-soft", 0.5), ("paving-matt", 0.72)] {
+            kit.set(name, Material { map: stone.clone(), color: color(0xdcdbd9), roughness, ..Material::standard() });
+        }
         // Open platforms are walked on in the rain. The same stone has lost its polish.
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         if !WEB_LOOK {

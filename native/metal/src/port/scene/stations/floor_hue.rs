@@ -2,7 +2,7 @@
 use crate::geom::color;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, ProfilePoint, Sweep};
-use crate::scene::platform_finish::{GRAIN_PAVING, PLANK_PAVING};
+use crate::scene::platform_finish::{GLOSS_PAVING, GRAIN_PAVING, MATT_PAVING, PLANK_PAVING, SOFT_PAVING, floor_finish};
 
 /// Sweeps with a colour moved towards red and away from blue.
 pub struct Hued<'a> {
@@ -51,6 +51,42 @@ pub fn hall(line: &str, id: &str) -> Option<HallHue> {
         // The lamps are but a pale haze on the slate there (19277, 25715).
         "935" => Some(HallHue { stone: PLANK_PAVING, ground: 1.1, shine: 1., ..granite }),
         _ => Some(granite),
+    }
+}
+/// The stone of the other halls and how clearly it shows the lamps, see
+/// `mirror_lamp`. `tiled` where fired tiles are laid.
+///
+/// Lines 3 to 6 were judged hall by hall on photographs. Most have worn stone in
+/// which the tubes are pale smears and the columns do not show (30074, 29412,
+/// 30272, 23435, 26811, 31099). Tiles and rough slabs only turn paler far
+/// off (29808, 30416, 30383, 32474, 42791). Few throw back the lamps as
+/// spots: Wonheung (24956), Garak Market (24606), Police Hospital (32076), Ogeum
+/// (32609), Onam (32446), Singiloncheon (42781), Gimpo Airport (29516) and Godeok
+/// (26064). That Lines 2, 7 and 8 and the city part of Line 1 have worn stone too
+/// is an estimate. The airport railway has dull slate in town (24154, 24863).
+pub fn hall_stone(line: &str, id: &str, tiled: bool) -> (Mat, f64) {
+    const CRISP: [&str; 8] = ["317", "350", "351", "352", "406", "454", "512", "552"];
+    const DULL: [&str; 36] = [
+        "318", "319", "324", "325", "326", "327", "328", "329", "330", "332", "336", "338", "340", "341", "342", "344", "345", "410", "413", "414", "416", "417", "424",
+        "427", "429", "430", "446", "447", "448", "450", "513", "521", "523", "540", "639", "646",
+    ];
+    let digit = line.as_bytes().get(1).copied().unwrap_or(b'0');
+    let city = match digit {
+        b'2'..=b'8' => true,
+        b'1' => id.parse::<u32>().is_ok_and(|n| (124..=133).contains(&n)),
+        _ => false,
+    };
+    if WEB_LOOK {
+        return (GLOSS_PAVING, if matches!(digit, b'1'..=b'8') && floor_finish(line, id, false) != GLOSS_PAVING { 1. } else { 3. });
+    }
+    if tiled || city && DULL.contains(&id) || matches!((line, id), ("Ke", "A01" | "A02" | "A03" | "A04")) {
+        (MATT_PAVING, 0.)
+    } else if city && !CRISP.contains(&id) && floor_finish(line, id, false) != GLOSS_PAVING {
+        (SOFT_PAVING, 1.)
+    } else if digit == b'1' && floor_finish(line, id, false) != GLOSS_PAVING {
+        (GLOSS_PAVING, 1.)
+    } else {
+        (GLOSS_PAVING, 3.)
     }
 }
 /// How clearly the platforms of two lines show the lamps, see

@@ -4969,6 +4969,14 @@
 {"id": "hallnote-ganseok-in", "route": "Ka", "dir": 1, "station": "간석오거리", "view": "free", "spot": [30, 0, 7.9], "yaw": 180, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "기둥의 출구 안내와 안내문: 사진 29093, 18891"},
 {"id": "hallnote-gangdong-out", "route": "K5", "dir": 1, "station": "강동", "view": "free", "spot": [17, 0, 7.9], "yaw": 0, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "기둥의 출구 안내와 안내문: 사진 29093, 18891"},
 {"id": "hallnote-gangdong-in", "route": "K5", "dir": 1, "station": "강동", "view": "free", "spot": [30, 0, 7.9], "yaw": 180, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "기둥의 출구 안내와 안내문: 사진 29093, 18891"},
-{"id": "hallnote-gupabal", "route": "K3", "dir": 1, "station": "구파발", "view": "free", "spot": [17, 0, 7.9], "yaw": 0, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "기둥의 출구 안내와 안내문: 사진 29093, 18891"}
+{"id": "hallnote-gupabal", "route": "K3", "dir": 1, "station": "구파발", "view": "free", "spot": [17, 0, 7.9], "yaw": 0, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "기둥의 출구 안내와 안내문: 사진 29093, 18891"},
+{"id": "hallfloor-mapo", "route": "K5", "dir": 1, "station": "마포", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 30074"},
+{"id": "hallfloor-singil", "route": "K5", "dir": 1, "station": "신길", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 29808"},
+{"id": "hallfloor-wonheung", "route": "K3", "dir": 1, "station": "원흥", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 24956"},
+{"id": "hallfloor-baekseok", "route": "K3", "dir": 1, "station": "백석", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 31099"},
+{"id": "hallfloor-jungang", "route": "K4", "dir": 1, "station": "중앙", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 42791"},
+{"id": "hallfloor-gongdeok", "route": "Ke", "dir": 1, "station": "공덕", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 24154"},
+{"id": "hallfloor-hongdae", "route": "Ke", "dir": 1, "station": "홍대입구", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 24863"},
+{"id": "hallfloor-gunja", "route": "K7", "dir": 1, "station": "군자", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤"}
 ]
 }
