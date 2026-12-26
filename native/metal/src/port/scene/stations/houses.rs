@@ -49,7 +49,8 @@ struct House {
     weave: Option<u32>,
     /// Colour of the square on both sides of a middle walk, 11 m from its axis.
     flank: Option<u32>,
-    /// Whether a name pole stands on the square.
+    /// Whether a name pole stands on the square. Wide photographs show none at
+    /// Goksan (42272, 42273), Pungsan (27758) and Mangu (19111, 26727).
     pole: bool,
     draw: fn(&Site, &Signs),
 }
@@ -60,7 +61,7 @@ const fn house(code: &'static str, x: f64, z: f64, court: f64, draw: fn(&Site, &
 const SANGBONG: House = House { back: 8.4, pole: false, ..house("K120", 9525., -3409., 0., sangbong_house) };
 static GYEONGCHUN: [House; 16] = [
     SANGBONG,
-    House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
+    House { back: 11.4, front: 17., pole: false, ..house("K121", 10205., -3722., 30., mangu) },
     // 지도 윤곽(11077, -5175)의 서쪽 끝. 6호선 대합실이 동쪽에 붙는다.
     House { tone: 0xa5705f, ..house("P122", 11056., -5183., 15., sinnae) },
     House { back: 8.4, ..house("P124", 13217., -8489., 21., byeollae) },
@@ -80,7 +81,7 @@ static GYEONGCHUN: [House; 16] = [
 ];
 static JUNGANG: [House; 31] = [
     SANGBONG,
-    House { back: 12., front: 17., ..house("K121", 10205., -3722., 30., mangu) },
+    House { back: 12., front: 17., pole: false, ..house("K121", 10205., -3722., 30., mangu) },
     House { back: 8., front: 8.5, tone: 0x9d9a93, ..house("K125", 19123., -4220., 27., yangjeong) },
     House { front: 7., tone: 0xa9685e, ..house("K126", 20392., -2283., 12., deokso) },
     House { flank: Some(0x9c5a4c), ..house("K128", 23553., 2176., 18., paldang) },
@@ -98,9 +99,9 @@ static JUNGANG: [House; 31] = [
     House { tone: 0x4c4642, weave: Some(0xc9b48c), ..house("K319", -11722., -5211., 21., gangmae) },
     House { back: 8., ..house("K320", -12729., -5153., 12., haengsin) },
     House { back: 8., tone: 0xb0796a, ..house("K321", -13863., -5906., 18., neunggok) },
-    House { back: 7., ..house("K323", -15599., -8838., 15., goksan) },
+    House { back: 7., pole: false, ..house("K323", -15599., -8838., 15., goksan) },
     House { back: 7., tone: 0xa9685e, weave: Some(0x8f9a8c), ..house("K324", -16244., -10237., 27., baengma) },
-    House { back: 9., tone: 0xb98468, ..house("K325", -16967., -11783., 24., pungsan) },
+    House { back: 9., tone: 0xb98468, pole: false, ..house("K325", -16967., -11783., 24., pungsan) },
     House { back: 7.6, ..house("K326", -18450., -12861., 18., ilsan) },
     House { back: 6., ..house("K327", -19156., -14210., 9., tanhyeon) },
     House { back: 8.4, front: 12., ..house("K328", -19157., -16308., 18., yadang) },
