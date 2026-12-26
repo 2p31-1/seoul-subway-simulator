@@ -62,6 +62,7 @@ use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
+use crate::seoul::map::l1::from_north_end;
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
@@ -1351,6 +1352,9 @@ impl SeoulLand {
             Overlay::Lead { row, y, h } => (row, Some((y, h))),
         };
         let (row, wide) = if code.starts_with("K1") { wide_row(c, beside_island(c, row))? } else { (row, false) };
+        // 남영 북쪽에서 끝나는 경부 본선을 이어받는 칸.
+        let next = if code.starts_with("K1") { from_north_end(c, row) } else { None };
+        let row = next.unwrap_or(row);
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
@@ -1394,7 +1398,7 @@ impl SeoulLand {
         // The Gyeongbu Line runs on over the bore of the Seodongtan branch.
         let over = crossed(c, cx, cz);
         if length < 0.4
-            || lead.is_none() && !apart && !wide && over.is_none() && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
+            || next.is_none() && lead.is_none() && !apart && !wide && over.is_none() && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
         {
             return None;
         }
