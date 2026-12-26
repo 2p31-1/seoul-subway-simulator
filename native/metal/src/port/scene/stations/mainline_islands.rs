@@ -258,6 +258,18 @@ pub fn on_mainline_island(x: f64, z: f64, room: f64) -> bool {
         x > l - room && x < r + room
     })
 }
+/// 양평과 용문의 낮은 섬이 놓인 두 선로 사이인가. 섬은 승강장보다 짧아, 두 끝 너머도 `beyond`까지는 같은 틈이다.
+/// 이 섬들에는 밑으로 내려가는 계단이 없다.
+pub fn beside_low_island(x: f64, z: f64, beyond: f64) -> bool {
+    YANGPYEONG.iter().chain(&YONGMUN).any(|i| {
+        let ([a, b], [u, v]) = (i.from, i.way);
+        let (dx, dz) = (x - a, z - b);
+        let (s, x) = (dx * u + dz * v, dx * v - dz * u);
+        let [a, q] = i.ends();
+        let [l, r] = i.edges(s);
+        s > a - beyond && s < q + beyond && x > l && x < r
+    })
+}
 /// 계단이 올라가는 구멍: 두 끝의 z. 머리 위가 2.3 m보다 낮아지는 곳부터 위의 바닥까지.
 fn well([foot, way]: [f64; 2]) -> [f64; 2] {
     let rise = DECK - FLOOR;
