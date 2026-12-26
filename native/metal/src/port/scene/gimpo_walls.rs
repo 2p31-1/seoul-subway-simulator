@@ -248,6 +248,21 @@ pub fn concourse(w: &Way, [north, south]: [f64; 2], ramp: &dyn Fn(f64) -> f64, s
         wall.hydrant(east);
     }
     wall.board(-36.);
+    // The tall yellow case of photograph 43634, and the post of 24834 beside the aisle.
+    let yellow = printed(w, "gimpo-yellow-ad", [512., 1024.], 1.3, |p, wide, high| {
+        p.set_fill_style(css("#f3e23a"));
+        p.fill_rect(0., 0., wide, high);
+        p.set_fill_style(css("#fbf6cf"));
+        p.begin_path();
+        p.arc(wide / 2., 430., 190., 0., js::PI * 2.);
+        p.fill();
+        words(p, "봄", [wide / 2., 440.], 230., 300., Align::Center, "#2f6a35");
+        words(p, "김포 들꽃 축제", [wide / 2., 150.], 62., 460., Align::Center, "#33402a");
+        words(p, "걸어서 만나는 봄날", [wide / 2., 760.], 44., 460., Align::Center, "#33402a");
+    });
+    w.0.block(Mat::STEEL, [-15.62, -14.28], w.from_mid(south - 0.06), 0.12, [UP + 0.2, UP + 2.8], 0x8d9396);
+    picture(w, yellow, [-14.95, south - 0.126], [0., -1.], UP + 1.5, [1.22, 2.44]);
+    post(w, [-13., 2.5]);
     for u in [-3., 10.6, 18.2] {
         exit(w, [-66., u], UP + 3.3, UP + 4.2);
     }
@@ -266,6 +281,30 @@ pub fn concourse(w: &Way, [north, south]: [f64; 2], ramp: &dyn Fn(f64) -> f64, s
             on(east, sides[1], -1.).notice(east);
         }
         exit(w, [east, (sides[0] + sides[1]) / 2.], ramp(east) + 2.6, ramp(east) + 3.1);
+    }
+}
+
+/// A white post that points to the lines, read from both ends of the hall.
+fn post(w: &Way, [east, u]: [f64; 2]) {
+    w.0.block(Mat::PAINT, [east - 0.13, east + 0.13], w.from_mid(u), 0.62, [UP + 0.08, UP + 2.15], 0xe9e6e1);
+    w.0.block(Mat::RUBBER, [east - 0.15, east + 0.15], w.from_mid(u), 0.66, [UP, UP + 0.08], 0x2b2e31);
+    let art = printed(w, "gimpo-hall-post", [360., 1200.], 0.85, |p, wide, high| {
+        p.set_fill_style(css("#efece7"));
+        p.fill_rect(0., 0., wide, high);
+        p.set_fill_style(css("#23262b"));
+        p.fill_rect(0., 0., wide, 130.);
+        words(p, "갈아타는 곳", [wide / 2., 66.], 56., 320., Align::Center, "#ffffff");
+        for (i, (text, color)) in [("9호선", "#a5814f"), ("공항철도", "#1b8fd6"), ("5호선", "#8a55b5")].into_iter().enumerate() {
+            let y = 200. + i as f64 * 290.;
+            p.set_fill_style(css(color));
+            p.fill_rect(30., y, 300., 96.);
+            words(p, text, [wide / 2., y + 50.], 58., 270., Align::Center, "#ffffff");
+            // Down the steps for the first two, along the hall for the third.
+            words(p, ["타는 곳 아래층", "타는 곳 아래층", "서쪽 끝 경사로"][i], [wide / 2., y + 160.], 40., 310., Align::Center, "#2b2d30");
+        }
+    });
+    for o in [-1., 1.] {
+        picture(w, art, [east + o * 0.134, u], [o, 0.], UP + 1.14, [0.58, 1.93]);
     }
 }
 
