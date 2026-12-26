@@ -141,6 +141,35 @@ fn refuge_header(c: &Course, st: &Platform, labels: &Signs, refuge: [SignKey; 2]
     }
 }
 
+/// Doors of Korail with a broad rail across the glass at waist height, a black strip
+/// under the upper pane and a yellow warning at the foot. Read off photographs of each
+/// station. Line 1 has whole panes at the stops listed (#542, #783, #785, #5563, #789,
+/// #790, #471, #243, #4828, #63, #4827, #274, #27779, #4825, #4331, #4824, #4823, #4820,
+/// #244, #2199, #752, #280, #424, #798, #800, #2200) and divided ones at 40 others. The
+/// stops of Line 1 without a clear photograph follow the majority, which is an estimate.
+fn divided_panes(route: &str, id: &str) -> bool {
+    let (route, id) = station_key(route, id);
+    let number = |id: &str| id.trim_start_matches('K').parse::<u32>().unwrap_or(0);
+    if route.starts_with("K1") {
+        return !matches!(
+            id,
+            "111" | "113" | "115" | "120" | "121" | "122" | "134" | "143" | "144" | "145" | "146" | "147" | "148" | "149" | "150" | "151" | "152" | "155" | "160"
+                | "P142" | "P143" | "P146" | "P149" | "P155" | "P157" | "P165"
+        );
+    }
+    match route {
+        // Daegok (#28611, #46566). The stops below ground and Wondang have whole panes.
+        "K3" => id == "314",
+        // Sanbon to Oido (#6583, #30010, #24738, #7409, #18773, #295, #3007, #24628).
+        "K4" => (444..=456).contains(&number(id)),
+        // Gosaek to Songdo (#370, #42802, #372, #373, #6023, #6024, #30127, #29122, #30122).
+        "Kd" => (246..=267).contains(&number(id)),
+        // Pangyo (#6030, #18829). Imae and the open stations have whole panes (#665, #680).
+        "Kh" => id == "K409",
+        _ => false,
+    }
+}
+
 /// Advertising frame on the platform side of the fixed panes. Many of them
 /// stand empty and only show the white back light.
 fn ad_frame(b: &Batch, d: f64, x: f64, s: f64, f: f64, w: f64, print: Option<Mat>) {
@@ -228,7 +257,9 @@ pub fn station_doors(
     // Gaebong to Incheon a dull red band crosses the glass (#4413, #4329,
     // #4821, #4820, #277); Songnae has none (#30890).
     let line1 = c.line.code.starts_with("K1") && labels.korail;
-    let red = line1 && st.stop.code.parse::<u32>().is_ok_and(|n| matches!(n, 143..=149 | 151..=161));
+    let red = line1 && st.stop.code.parse::<u32>().is_ok_and(|n| matches!(n, 143..=149 | 151..=161))
+        // The same band north of Seoul and on the Gyeongbu branch (#783, #785, #5563, #543, #752, #280, #798, #2200).
+        || line1 && matches!(&*st.stop.code, "113" | "115" | "120" | "P142" | "P143" | "P146" | "P155" | "P165");
     let hongdae = b.course.line.code.starts_with("Kc") && ("K311"..="K315").contains(&&*st.stop.code);
     // The back of Yongsan platform 3 is Gyeongui–Jungang platform 2.
     // Keep the mint stripe and omit the Line 1 next-station strip here.
@@ -269,7 +300,8 @@ pub fn station_doors(
     // Yongsan, Wangsimni, Jungnang and Sangbong show no clear photograph.
     let split = jungang
         && matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..])
-        && !matches!(&*st.stop.code, "K110" | "K116" | "K118" | "K119" | "K120" | "K315" | "K316" | "K328");
+        && !matches!(&*st.stop.code, "K110" | "K116" | "K118" | "K119" | "K120" | "K315" | "K316" | "K328")
+        || labels.korail && divided_panes(&c.line.code, &st.stop.code);
     // Whole panes with a red band on the emergency exits only. Yadang opened
     // later than its neighbours and has them too (30743).
     let whole = hongdae || c.line.code == "Kc" && st.stop.code == "K328";
@@ -674,7 +706,7 @@ pub fn station_doors(
                 if l > 0.9 {
                     b.box_(Mat::PAINT, d, pane, f + 1.02, 0.034, 0.018, 0.52, 0xeccfce);
                 }
-            } else if panes.is_none() && j == 0. && l > 0.7 {
+            } else if panes.is_none() && !labels.korail && j == 0. && l > 0.7 {
                 b.face(labels.operator, d, pane + s * 0.021, f + 1.31, 0.407, 0.11, s * HALF, WHITE, 0.);
             }
         }
@@ -870,6 +902,9 @@ pub fn station_doors(
                             0x4d5253
                         } else if airport {
                             0xb5463e
+                        } else if bundang && !kh {
+                            // A pale strip with the door number (#30119, #25260).
+                            0xc4c6c5
                         } else if bundang {
                             0xb13a3c
                         } else if red {
@@ -880,6 +915,11 @@ pub fn station_doors(
                             maker.and_then(|m| m.bar).unwrap_or(0xbfe1c8)
                         },
                     );
+                }
+                // The name of the operator in blue on each leaf, without a ground
+                // (#4829, #4827, #2200, #274, #785, #20628, #2059).
+                if let Some(word) = labels.glass_word {
+                    leaf.face(word, d + o * 0.36, px + s * 0.019, f + if red { 1.2 } else { 0.86 }, 0.36, 0.1, s * HALF, WHITE, 0.);
                 }
                 // Dark band with the gap warning at the foot, on the airport railway
                 // (#39347, #36893, #36555, #40372, #6411).

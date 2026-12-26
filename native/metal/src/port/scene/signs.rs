@@ -240,6 +240,8 @@ pub struct Signs {
     pub refuge_headers: Option<[SignKey; 2]>,
     /// Line diagram over the doors of the U Line.
     pub head_map: Option<SignKey>,
+    /// Name of the operator in blue on the door leaves, without a ground.
+    pub glass_word: Option<SignKey>,
     /// Four boards on the surface platforms of the Gyeonggang line.
     pub wayfinding: Option<[SignKey; 4]>,
     /// Screens over the doors of the later phases of Line 9.
@@ -1143,7 +1145,7 @@ impl Maker<'_> {
             "name" | "reverse" | "name-inner" | "reverse-inner" => window || art.line.code == "K2" && code == "237",
             _ => false,
         };
-        let clear = art.ko.flush.is_some() && (id.starts_with("header") || id.starts_with("farHeader"))
+        let clear = id == "glass-word" || art.ko.flush.is_some() && (id.starts_with("header") || id.starts_with("farHeader"))
             || plain_head(&art.line.code, art.st.outside) && (id.ends_with("header") || id.ends_with("Header"));
         let key = mat(&name);
         let alpha_test = if cut { 0.48 } else { 0. };
@@ -1412,6 +1414,9 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         None => m.make("header", header_size, PLAIN, |a, p| a.header(p, a.prev.as_ref(), a.next.as_ref())),
     };
     let uline = route.starts_with("Kj") && code.starts_with('U');
+    let glass_word = m.make_if(korail && (route.starts_with("K1") || route.starts_with("K4")), "glass-word", (360, 100), PLAIN, |_, p| {
+        operators::word(p, Operator::Rail, Slot::Word, [8., 6., 344., 88.], hex(0x2a86cc));
+    });
     let head_map = m.make_if(uline, "head-map", (1024, 150), PLAIN, Art::head_map);
     let far_header = match nine {
         Some(n) => n.far_header,
@@ -1615,6 +1620,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         far_header,
         refuge_headers,
         head_map,
+        glass_word,
         wayfinding,
         nine_screen: nine.and_then(|n| n.screen),
         nine_far_screen: nine.and_then(|n| n.far_screen),
@@ -1718,6 +1724,7 @@ impl Signs {
             far_header: key("sign-farHeader"),
             refuge_headers: None,
             head_map: Some(key("sign-headMap")),
+            glass_word: None,
             wayfinding: Some([0, 1, 2, 3].map(|i| key(&format!("sign-wayfinding{i}")))),
             nine_screen: None,
             nine_far_screen: None,
