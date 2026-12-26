@@ -1,4 +1,5 @@
-//! Wheels that slip on wet rail, and what the signal equipment says in the cab.
+//! Wheels that slip on wet rail, what the signal equipment says in the cab,
+//! and the handles there.
 
 /// Creep is the speed of the rims over that of the train, in m/s: spinning
 /// above 0, sliding below.
@@ -22,6 +23,26 @@ pub struct Signal {
     pub shown: bool,
 }
 
+/// How the handles of a cab are built, as far as one hears it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Desk {
+    /// One for power and brake.
+    Single,
+    /// The same on Line 5, which sounds hollow.
+    Hollow,
+    /// The master controller on the left and the brake on the right.
+    Twin,
+}
+/// Where the handles stand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lever {
+    pub desk: Desk,
+    /// Power above 0, brake below, -9 for the emergency brake.
+    pub notch: i32,
+    /// 1 forward, 0 neutral, -1 reverse.
+    pub reverser: i32,
+}
+
 /// The couplers met those of a train ahead, too slowly for an accident.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Bump {
@@ -31,6 +52,17 @@ pub struct Bump {
     pub speed: f64,
     /// Between the front and the listener.
     pub cars: usize,
+}
+
+/// The screen doors beside the listener, while the train is being shut.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Gate {
+    /// Seconds since the doors were told to close.
+    pub since: f64,
+    /// They sound a note before they move and a reed when they have met.
+    pub note: bool,
+    /// 1 on the platform beside them, less in the train.
+    pub near: f64,
 }
 
 /// The wipers of the windscreen.

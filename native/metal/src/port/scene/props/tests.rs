@@ -389,11 +389,11 @@ fn station_monitors() {
         keys.dedup();
         assert_eq!(keys.len(), count, "{stop}");
         let before: Vec<_> = keys.iter().map(|&k| pixels(&kit, k)).collect();
-        assert!(station.update(1., 1.).doors);
+        assert!(station.update(1., &[]).doors);
         for (k, closed) in keys.iter().zip(&before) {
             assert!(pixels(&kit, *k) != *closed);
         }
-        assert!(station.update(0., 2.).doors);
+        assert!(station.update(0., &[]).doors);
         for (k, closed) in keys.iter().zip(&before) {
             assert!(pixels(&kit, *k) == *closed);
         }

@@ -7,12 +7,20 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use super::beacons::Clearings;
 use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use super::gwangmyeong::gwangmyeong_layout;
+use super::home_signals;
+use super::lane_station::drawn_reach;
+use super::line_signs::{COASTING, FOREWARNED};
+use super::rail_signals::places::table::starting;
 use super::turnout::{platform_end, platform_reach, rail_centre};
+use super::way::common;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::mix;
+use crate::material::WEB_LOOK;
+use crate::seoul::trunk::beside_view;
 use crate::seoul::changeover::{CHANGEOVER_WARNING, Power, Signal as SignalSystem, changeover_sections};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,12 +65,16 @@ pub struct Signal {
     /// End of this block and end of its next block, in travel coordinates.
     pub end: f64,
     pub following: f64,
+    /// End of the block after that.
+    pub beyond: f64,
     pub single: Option<[f64; 2]>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PowerAction {
     Warning,
     Coast,
+    /// Where the section without power begins. The web has no board there.
+    Section,
     Resume,
 }
 impl PowerAction {
@@ -70,6 +82,7 @@ impl PowerAction {
         match self {
             PowerAction::Warning => "warning",
             PowerAction::Coast => "coast",
+            PowerAction::Section => "section",
             PowerAction::Resume => "resume",
         }
     }
@@ -173,8 +186,9 @@ pub fn control_at(line: &str, previous: &str, next: &str) -> Control {
         }
         // Suin services share the Ansan corridor between Hanyang Univ.
         // and Oido. Use the Suin equipment west of the Suwon interface.
+        // To Cheongnyangni the trains run on the rails of the Jungang Line.
         "Kd" => {
-            if js::min(tail(previous), tail(next)) >= 245. {
+            if js::min(tail(previous), tail(next)) >= 245. || on_jungang(line, previous, next) {
                 Control::Ats
             } else {
                 Control::Atc
@@ -190,9 +204,25 @@ pub fn control_at(line: &str, previous: &str, next: &str) -> Control {
         _ => Control::Ato,
     }
 }
-/// Lines with the equipment of both ATS and ATP beside the track.
-fn both_systems(line: &str) -> bool {
-    matches!(line.get(..2).unwrap_or(line), "Kc" | "Kf" | "Kh")
+/// What the cab monitor calls the equipment at `d`. None where the name depends on the train.
+pub fn signal_name(c: &Course, d: f64) -> Option<&'static str> {
+    let s = c.before(d);
+    let t = c.stations.get(s.index + 1)?;
+    match control_at(&c.line.code, &s.stop.code, &t.stop.code) {
+        Control::Ats | Control::MetroAts => Some("ATS"),
+        Control::Atc => Some("ATC"),
+        Control::Atp => Some("ATP"),
+        _ => None,
+    }
+}
+/// The trains of the Suin–Bundang Line between Wangsimni and Cheongnyangni.
+fn on_jungang(line: &str, previous: &str, next: &str) -> bool {
+    line.starts_with("Kd") && [previous, next].iter().all(|code| matches!(*code, "K209" | "K210"))
+}
+/// Track with the equipment of both ATS and ATP beside it.
+fn both_systems(c: &Course, s: &Platform, t: &Platform) -> bool {
+    let line = c.line.code.as_str();
+    matches!(line.get(..2).unwrap_or(line), "Kc" | "Kf" | "Kh") || on_jungang(line, &s.stop.code, &t.stop.code)
 }
 fn trackside(control: Control) -> bool {
     matches!(control, Control::Ats | Control::MetroAts | Control::Mixed | Control::Atp)
@@ -211,11 +241,14 @@ fn gradients(c: &Course, out: &mut Vec<WaysideSite>) {
         let start = a + r + ease / 2.;
         let gradient = js::round(c.grade(start + (run - ease) / 2.) * 10000.) / 10.;
         if gradient.abs() >= 0.5 {
+            // Between the stations the boards of both ways stand at the change of grade itself.
+            let from = if !WEB_LOOK && r == 0. { a } else { start };
+            let more = if WEB_LOOK { 0. } else { [r, s].iter().filter(|level| **level == 0.).count() as f64 * ease / 2. };
             out.push(board(
-                start,
+                from,
                 MarkerKind::Grade {
                     gradient,
-                    length: js::round(run - ease),
+                    length: js::round(run - ease + more),
                 },
             ));
         }
@@ -308,14 +341,35 @@ fn distances(s: &Platform, t: &Platform, c: &Course, out: &mut Vec<WaysideSite>)
     }
 }
 
+/// The course that has the masts at `d`, the distance there, and -1 where it runs against
+/// this one. The same as in `rail_signals::places::mast`.
+fn masts_of(c: &Course, d: f64) -> (&Course, f64, f64) {
+    if let Some(lane) = &c.track.lane {
+        let (line, at, way) = masts_of(&lane.course, lane.reference(d));
+        return (line, at, -way);
+    }
+    match beside_view(c, d) {
+        Some((trunk, at, _)) => masts_of(trunk, at),
+        None => (c, d, 1.),
+    }
+}
 /// Keep a clear metre around each mounting point, including cabinets on
 /// the tunnel walkway and the concrete bases of the overhead line masts.
+///
+/// On the shared map the masts are those of the course that lays the track, so that
+/// the trains of every line and of both directions have their signals at one place. Where
+/// the two roads have levels of their own a train back lays its road itself, with masts
+/// counted from its own start. There the posts keep off both rows.
 fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f64 {
+    let (line, there, way) = if c.line.shared { masts_of(c, d) } else { (c, d, 1.) };
+    // One section of the scenery to either side.
+    let apart = c.line.shared && !common(line, there - 60., there + 60.);
     for offset in [0., 1.4, -1.4, 2.8, -2.8, 4.2, -4.2] {
-        let at = d + offset;
-        let tunnel = c.tunnel(at);
-        let grid = if tunnel { at / 24. } else { (at - ORIGIN) / MAST_SPAN };
-        if (grid - js::round(grid)).abs() * (if tunnel { 24. } else { MAST_SPAN }) < 1.2 {
+        let at = d + way * offset;
+        let mounted = there + offset;
+        let tunnel = line.tunnel(mounted);
+        let grid = mounted / 24.;
+        if if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { in_row(mounted) || apart && in_row(line.length - mounted) } {
             continue;
         }
         let key = js::round(at) as i64;
@@ -329,12 +383,18 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
     }
     d
 }
+/// Whether a row of masts is close to `d` on the grid of a course that has its own.
+fn in_row(d: f64) -> bool {
+    let grid = (d - ORIGIN) / MAST_SPAN;
+    (grid - js::round(grid)).abs() * MAST_SPAN < 1.2
+}
+/// The end of the platform there, which can be that of a line with longer trains.
 fn signal_boundary(c: &Course, s: &Platform, side: f64) -> f64 {
     if c.line.code == "K1G" && s.stop.name == "광명" {
         let hall = gwangmyeong_layout(s.d, c.dir);
         return if side < 0. { hall.start } else { hall.end };
     }
-    platform_end(c, s, side)
+    s.d + side * drawn_reach(c, s, side)
 }
 fn station_pair(
     c: &Course,
@@ -342,6 +402,7 @@ fn station_pair(
     t: &Platform,
     reverse: bool,
     control: Control,
+    clearings: &Clearings,
     out: &mut Vec<WaysideSite>,
     heads: &mut Vec<Signal>,
 ) {
@@ -352,12 +413,22 @@ fn station_pair(
         .as_ref()
         .and_then(|all| all.get(s.index.min(t.index)))
         .and_then(|r| r.single);
-    let start = signal_boundary(c, s, dir) + dir * 26.;
+    let seen = starting(c, s, dir).map(|u| s.d + dir * u);
+    // Beside the track the signals keep to the turnouts of the railway.
+    let guards = matches!(control, Control::Ats | Control::Atp);
+    let usual = signal_boundary(c, s, dir) + dir * 26.;
+    let start = match seen {
+        Some(at) => at,
+        None if guards => home_signals::starting(c, s, reverse, usual),
+        None => usual,
+    };
     let end = signal_boundary(c, t, -dir) - dir * 58.;
     // The single roads of Lines 6 and 7 run through to the buffer stop, the
     // one between Munsan and Imjingang through Uncheon.
     let last = single.filter(|_| !matches!(&*c.line.code, "K6" | "K7")).map(|pair| pair[if reverse { 0 } else { 1 }]);
-    let approach = last.filter(|last| (last - end) * dir < 0.).map_or(end, |last| last - dir * 54.);
+    // A single road that ends just beyond the station behind is not one of this station.
+    let approach = last.filter(|last| (last - end) * dir < 0. && js::abs(last - end) < js::abs(last - start)).map_or(end, |last| last - dir * 54.);
+    let approach = if guards { home_signals::home(c, s, t, reverse, approach) } else { approach };
     let span = (approach - start) * dir;
     if span < 32. {
         return;
@@ -365,7 +436,7 @@ fn station_pair(
     let colour = trackside(control);
     let distance = match control {
         Control::MetroAts | Control::Mixed => 177.,
-        Control::Ats if both_systems(&c.line.code) => 660.,
+        Control::Ats if both_systems(c, s, t) => 660.,
         Control::Ats => 480.,
         Control::Atp => 660.,
         Control::Cbtc => 320.,
@@ -408,17 +479,21 @@ fn station_pair(
             single: if i == 0. { single } else { None },
             end: d,
             following: d,
+            beyond: d,
         });
-        let mut beacon = |kind, d| out.push(WaysideSite::Beacon(Beacon { d, kind, reverse }));
-        if control == Control::Atp || both_systems(&c.line.code) {
+        // The beacons of one group move together out of the turnouts.
+        let mut beacons = |kind, before: &[f64]| {
+            let at: Vec<f64> = before.iter().map(|u| d - dir * u).collect();
+            let shift = clearings.shift(reverse, &at, Some(d));
+            out.extend(at.iter().map(|at| WaysideSite::Beacon(Beacon { d: at + shift, kind, reverse })));
+        };
+        if control == Control::Atp || both_systems(c, s, t) {
             // Two beacons per group in the rail centreline.
-            for delta in [6., 9.] {
-                beacon(BeaconKind::Balise, d - dir * delta);
-            }
+            beacons(BeaconKind::Balise, &[6., 9.]);
         }
         match control {
-            Control::Ats | Control::MetroAts | Control::Mixed => beacon(BeaconKind::Ats, d - dir * 20.),
-            Control::Cbtc if i != count => beacon(BeaconKind::Tag, d - dir * 7.),
+            Control::Ats | Control::MetroAts | Control::Mixed => beacons(BeaconKind::Ats, &[20.]),
+            Control::Cbtc if i != count => beacons(BeaconKind::Tag, &[7.]),
             _ => {}
         }
         i += 1.;
@@ -426,8 +501,9 @@ fn station_pair(
     if matches!(control, Control::Ato | Control::Mixed | Control::Cbtc) {
         let front = t.d + dir * c.half_train;
         for delta in [112., 56., 22., 5.] {
+            let d = front - dir * delta;
             out.push(WaysideSite::Beacon(Beacon {
-                d: front - dir * delta,
+                d: d + clearings.shift(reverse, &[d], None),
                 kind: BeaconKind::Stop,
                 reverse,
             }));
@@ -472,6 +548,16 @@ fn build(c: &Course) -> Vec<WaysideSite> {
             ));
         }
         if let Some(to) = section.power {
+            let (warning, coast) = if WEB_LOOK { (warning, entry) } else { (entry - FOREWARNED, entry - COASTING) };
+            if !WEB_LOOK {
+                out.push(board(
+                    entry,
+                    MarkerKind::Power {
+                        action: PowerAction::Section,
+                        to,
+                    },
+                ));
+            }
             out.push(board(
                 warning,
                 MarkerKind::Power {
@@ -480,7 +566,7 @@ fn build(c: &Course) -> Vec<WaysideSite> {
                 },
             ));
             out.push(board(
-                entry,
+                coast,
                 MarkerKind::Power {
                     action: PowerAction::Coast,
                     to,
@@ -495,11 +581,12 @@ fn build(c: &Course) -> Vec<WaysideSite> {
             ));
         }
     }
+    let clearings = Clearings::new(c);
     for pair in c.stations.windows(2) {
         let (s, t) = (&pair[0], &pair[1]);
         let control = control_at(&c.line.code, &s.stop.code, &t.stop.code);
-        station_pair(c, s, t, false, control, &mut out, &mut forward);
-        station_pair(c, t, s, true, control, &mut out, &mut back);
+        station_pair(c, s, t, false, control, &clearings, &mut out, &mut forward);
+        station_pair(c, t, s, true, control, &clearings, &mut out, &mut back);
         distances(s, t, c, &mut out);
     }
     // A terminal must still show a stop signal beyond its buffer end.
@@ -520,6 +607,7 @@ fn build(c: &Course) -> Vec<WaysideSite> {
                 station: terminal.index,
                 end: d,
                 following: d,
+                beyond: d,
                 single: None,
             });
         }
@@ -528,6 +616,7 @@ fn build(c: &Course) -> Vec<WaysideSite> {
             let beyond = if heads[i].reverse { -180. } else { c.length + 180. };
             heads[i].end = heads.get(i + 1).map_or(beyond, |h| h.d);
             heads[i].following = heads.get(i + 2).map_or(beyond, |h| h.d);
+            heads[i].beyond = heads.get(i + 3).map_or(beyond, |h| h.d);
             out.push(WaysideSite::Signal(heads[i]));
         }
     }
@@ -566,4 +655,120 @@ fn build(c: &Course) -> Vec<WaysideSite> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// On the shared map a signal is at one place for the trains of both lines over the same
+    /// rails and for both directions, and it keeps off the masts of the course that has them.
+    #[test]
+    fn signals_have_one_place_on_the_shared_map() {
+        use crate::scene::rail_signals::places::mast;
+        use crate::seoul::network::{Database, make_departure};
+        use crate::seoul::trunk::Home;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (mut wrong, mut count): (Vec<String>, usize) = (vec![], 0);
+        for (line, from, to) in [("K1S", "연천", "구로"), ("K1D", "의정부", "병점"), ("Kd", "한대앞", "오이도")] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0.0_f64 { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = make_departure(&db, line, start, dir, None, None, true);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let place = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+                let (a, z): (f64, f64) = (place(from).min(place(to)), place(from).max(place(to)));
+                for site in WaysidePlan::of(&c).sites_in(a, z) {
+                    let WaysideSite::Signal(h) = site else { continue };
+                    let home = Home::of(&c, h.d, h.d, |_, _, _| true);
+                    if h.role == SignalRole::Circuit || Arc::ptr_eq(&home.course, &c) {
+                        continue;
+                    }
+                    count += 1;
+                    let at: f64 = home.reference(h.d);
+                    let near = |s: &WaysideSite| match s {
+                        WaysideSite::Signal(o) if o.reverse == (h.reverse != home.mirrored()) => Some((o.d - at).abs()),
+                        _ => None,
+                    };
+                    let off: f64 = WaysidePlan::of(&home.course).sites.iter().filter_map(near).fold(f64::INFINITY, f64::min);
+                    if off > 1.0_f64 {
+                        wrong.push(format!("{line} {dir:+} {:.1} {:?}: {off:.1} m from that of {}", h.d, h.role, home.course.line.code));
+                    }
+                    if !c.tunnel(h.d) && mast(&c, h.d) {
+                        wrong.push(format!("{line} {dir:+} {:.1}: in a mast", h.d));
+                    }
+                }
+            }
+        }
+        println!("{count} signals");
+        assert!(count > 100 && wrong.is_empty(), "{count} {wrong:#?}");
+    }
+
+    /// Where the two roads have levels of their own, a train back lays its road itself, with
+    /// masts on a grid of its own. Signals keep off the masts of the course that lays the road.
+    #[test]
+    fn signals_keep_off_the_masts_of_the_road_that_is_laid() {
+        use crate::scene::way::common;
+        use crate::seoul::network::{Database, departure, seoul_network};
+        use crate::seoul::trunk::Home;
+        // The scenery is built in sections of this length.
+        const SECTION: f64 = 60.;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (mut wrong, mut count, mut own): (Vec<String>, usize, usize) = (vec![], 0, 0);
+        for line in seoul_network(&db).iter().filter(|l| crate::seoul::map::on(&l.code)) {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start: usize = if dir > 0.0_f64 || line.code == "K2" { 0 } else { line.stops.len() - 1 };
+                let (plan, tracks) = departure(&db, &line.code, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                for site in &WaysidePlan::of(&c).sites {
+                    let WaysideSite::Signal(h) = site else { continue };
+                    let st = c.nearest(h.d);
+                    let hidden = (st.d - h.d).abs() < drawn_reach(&c, st, h.d - st.d) + 1.2_f64;
+                    if h.role == SignalRole::Circuit || hidden || c.tunnel(h.d) {
+                        continue;
+                    }
+                    let a: f64 = js::floor(h.d / SECTION) * SECTION;
+                    let home = Home::of(&c, a, a + SECTION, common);
+                    let at: f64 = home.reference(h.d);
+                    if home.course.tunnel(at) {
+                        continue;
+                    }
+                    count += 1;
+                    own += usize::from(c.track.lane.is_some() && Arc::ptr_eq(&home.course, &c));
+                    let grid: f64 = (at - ORIGIN) / MAST_SPAN;
+                    let off: f64 = (grid - js::round(grid)).abs() * MAST_SPAN;
+                    if off < 1.199_f64 {
+                        wrong.push(format!("{} {dir:+} {:.1} {:?}: {off:.2} m from a mast of {home:?}", line.code, h.d, h.role));
+                    }
+                }
+            }
+        }
+        println!("{count} signals, {own} beside a road that a train back lays itself");
+        assert!(count > 0 && wrong.is_empty(), "{count} {wrong:#?}");
+    }
+
+    /// The same asked everywhere, also for a line that does not ride the shared map yet, on the
+    /// course that owns its masts: the place found is clear of the rows of both directions.
+    #[test]
+    fn posts_keep_off_the_masts_of_both_roads() {
+        use crate::seoul::network::{Database, make_departure};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut count: usize = 0;
+        for line in ["K1S", "K4"] {
+            let (plan, tracks) = make_departure(&db, line, 0, 1.0_f64, None, None, true);
+            let c = Course::new(&plan.line, 1.0_f64, &tracks);
+            for i in 0..c.length as usize {
+                let d: f64 = i as f64;
+                if c.beside(d) == 0.0_f64 || c.tunnel(d) || !std::ptr::eq(masts_of(&c, d).0, &c) {
+                    continue;
+                }
+                let at: f64 = clear_post(&c, d, None);
+                if c.tunnel(at) || common(&c, at, at) {
+                    continue;
+                }
+                count += 1;
+                assert!(!in_row(at) && !in_row(c.length - at), "{line} {d}: {at}");
+            }
+        }
+        assert!(count > 0);
+    }
 }

@@ -6,6 +6,7 @@ use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::wide_yards::suwon_main;
 use super::han::han_layout;
+use super::traffic::beside;
 use super::yongsan_north_yard::yongsan_north_pairs;
 use crate::seoul::map::l1::{open_roads, seen};
 use super::way::{far_siding_at, gap_at, siding_at};
@@ -267,6 +268,15 @@ pub struct Train {
     pub cars: Vec<CarPose>,
     /// How far the doors on the left and right of the formation are open, 0 to 1.
     pub doors: [f64; 2],
+    /// While they are open, the middle of that side of the train.
+    pub edge: Option<[f64; 3]>,
+}
+impl Train {
+    /// Where it stands with open doors, and how far those are open. Screen
+    /// doors move with them where the platform has any.
+    pub fn opened(&self) -> Option<([f64; 3], f64)> {
+        Some((self.edge?, self.doors[0].max(self.doors[1])))
+    }
 }
 /// The leaves start after the brakes are set and are shut before the train leaves.
 fn opening([since, left]: [f64; 2]) -> f64 {
@@ -325,13 +335,13 @@ impl IntercityTraffic {
         &self.paths
     }
     /// Takes the poses gathered for a train.
-    fn place(&mut self, id: TrainId, kind: IntercityKind, doors: [f64; 2]) {
+    fn place(&mut self, id: TrainId, kind: IntercityKind, doors: [f64; 2], edge: Option<[f64; 3]>) {
         self.active.push(id);
         let i = self.trains.iter().position(|t| t.id == id).unwrap_or_else(|| {
-            self.trains.push(Train { id, kind, cars: Vec::with_capacity(kind.lengths().len()), doors });
+            self.trains.push(Train { id, kind, cars: Vec::with_capacity(kind.lengths().len()), doors, edge });
             self.trains.len() - 1
         });
-        self.trains[i].doors = doors;
+        (self.trains[i].doors, self.trains[i].edge) = (doors, edge);
         std::mem::swap(&mut self.trains[i].cars, &mut self.poses);
     }
     /// `opposing` holds x and z of every visible car of the opposing subway train.
@@ -417,11 +427,16 @@ impl IntercityTraffic {
             let open = standing(&path.calls, path.days, clock).map_or(0., opening);
             let side = if open > 0. { self.roads.platform_side(c, path, at) } else { None };
             let doors = side.map_or([0.; 2], |side| if side > 0. { [0., open] } else { [open, 0.] });
-            self.place(TrainId::Road(index), kind, doors);
+            let edge = side.zip(self.roads.axis(c, path, at)).map(|(side, x)| {
+                let p = c.place(at, x * c.layout_sign(at), self.roads.level(c, at));
+                // The right of a train the other way is the left of the course.
+                super::traffic::beside(c, at, [p.x, p.y, p.z], side * forward)
+            });
+            self.place(TrainId::Road(index), kind, doors, edge);
             self.occupied.push(Occupied { center: at, half, forward });
         }
         if let Some(id) = self.flyover(sim, clock) {
-            self.place(id, IntercityKind::Eum, [0.; 2]);
+            self.place(id, IntercityKind::Eum, [0.; 2], None);
         }
         let active = &self.active;
         self.trains.retain(|t| active.contains(&t.id));
@@ -504,7 +519,16 @@ mod tests {
                 for train in traffic.trains().iter().filter(|t| t.kind == IntercityKind::Cheongchun) {
                     seen.insert(train.id);
                     assert_eq!(train.cars.len(), 8);
+                    assert_eq!(train.opened().is_some_and(|o| o.1 > 0.), train.doors != [0.; 2]);
                     if train.doors != [0.; 2] {
+                        // 승강장이 편성의 왼쪽이면 왼쪽 문만, 오른쪽이면 오른쪽 문만 열린다.
+                        let edge = train.edge.unwrap();
+                        let far = |car: &CarPose| (car.position[0] - edge[0]).hypot(car.position[2] - edge[2]);
+                        let car = train.cars.iter().min_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
+                        let ([x, y, z], [_, turn, _]) = (car.position, car.rotation);
+                        let home = *crate::geom::Matrix4::new().make_rotation_y(turn).set_position(x, y, z).invert();
+                        let x = crate::geom::v3(edge[0], edge[1], edge[2]).apply_matrix4(home).x;
+                        assert!((1. ..2.2).contains(&x.abs()) && (x < 0.) == (train.doors[0] > 0.) && (x > 0.) == (train.doors[1] > 0.), "{x} {:?}", train.doors);
                         opened.insert(train.id);
                     }
                 }
@@ -513,6 +537,55 @@ mod tests {
             let due = due(&traffic, |t| intercity_clock(&state(&c, &plan, t, gapyeong)), gapyeong);
             assert!(due.len() >= 15 && due.is_subset(&times(&traffic, &seen)), "{} {}", due.len(), seen.len());
             assert!(due.is_subset(&times(&traffic, &opened)), "{} {}", due.len(), opened.len());
+        }
+    }
+
+    /// 간선열차 차종마다, 왼쪽을 열면 그려지는 문짝 가운데 차의 왼쪽 것만 움직이고 오른쪽도 그런지 꼭짓점으로 잰다.
+    #[test]
+    fn the_leaves_of_every_intercity_train_open_on_the_side_asked_for() {
+        use crate::model::Shape;
+        use crate::train::intercity::IntercityKind;
+        let kit = crate::material::Surfaces::open();
+        for kind in [
+            IntercityKind::Ktx, IntercityKind::Mugunghwa, IntercityKind::Itx, IntercityKind::Sancheon, IntercityKind::Srt,
+            IntercityKind::Cheongchun, IntercityKind::Maeum, IntercityKind::Eum, IntercityKind::Cheongryong,
+        ] {
+            let detail = crate::train::express::make_detail(&kit, kind).unwrap();
+            let mut moved = [0; 2];
+            for (i, car) in detail.cars.iter().enumerate() {
+                let shut: Vec<_> = car.opened([0.; 2]).collect();
+                for side in [0, 1] {
+                    let open = if side == 0 { [1., 0.] } else { [0., 1.] };
+                    for ((node, local), (_, before)) in car.opened(open).zip(&shut) {
+                        if local.elements == before.elements {
+                            continue;
+                        }
+                        // 문짝에서 차의 마디까지 올라간다.
+                        let (mut at, mut up) = (local, detail.model.nodes[node].parent);
+                        while let Some(n) = up.filter(|n| *n != i + 1) {
+                            at = *crate::geom::Matrix4::new().multiply_matrices(detail.model.nodes[n].local, at);
+                            up = detail.model.nodes[n].parent;
+                        }
+                        assert_eq!(up, Some(i + 1), "{kind:?} {i}");
+                        let (mut sum, mut count) = (0., 0.);
+                        for draw in detail.model.draws.iter().filter(|d| d.node == node) {
+                            let Shape::Coach(g) = &draw.shape else { continue };
+                            for v in &g.vertices {
+                                let [x, y, z] = v.position.map(f64::from);
+                                sum += crate::geom::v3(x, y, z).apply_matrix4(at).x;
+                                count += 1.;
+                            }
+                        }
+                        if count > 0. {
+                            let x = sum / count;
+                            assert!(if side == 0 { x < -0.8 } else { x > 0.8 }, "{kind:?} {i}호차: {side}쪽을 열었는데 {x:.2} m의 문짝이 움직임");
+                            moved[side] += 1;
+                        }
+                    }
+                }
+            }
+            println!("{kind:?}: 움직인 문짝 {moved:?}");
+            assert!(moved[0] > 0 && moved[1] > 0, "{kind:?} {moved:?}");
         }
     }
 

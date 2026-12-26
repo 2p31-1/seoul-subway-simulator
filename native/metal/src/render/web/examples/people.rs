@@ -4,6 +4,7 @@
 //!
 //! 장면은 `이름=종류:수,수...`이고 끝에 `@초`를 붙이면 그만큼 운행을 돌린 뒤 찍는다. 초는 앞 장면보다 늦어야 한다.
 //! - `seat:오른쪽,위[,화각]`: 앉은 자리에서 본다. 각도는 도.
+//! - `ride:거리,오른쪽,위[,화각]`: 열차를 역에서 그만큼 지난 곳에 놓고 앉은 자리에서 본다.
 //! - `rail:d,x,h,d,x,h[,화각]`: 역 가운데에서 잰 선로 거리, 문이 열리는 쪽으로 간 거리, 레일 위 높이로 눈과 볼 곳.
 //! - `eye:x,y,z,x,y,z[,화각]`: 월드 좌표의 눈과 볼 곳. 앱의 `--eye`, `--look-at`과 같다. 앱에서 타고 내리는 사람을 보려면 `--doors --elapsed 0 --frames <초×60>`도 준다. 자리는 같지만 나오는 사람은 다를 수 있다.
 //! - `row:번호,수,노인(0|1),돌린 각도,거리,높이[,화각]`: 승강장에 여러 사람을 나란히 세워 앞에서 본다. 높이는 바닥에서 잰다.
@@ -20,7 +21,7 @@ use seoul_port::{
     },
     seoul::environment::Preferences,
     session::{Pick, Railway},
-    simulation::Mode,
+    simulation::{Mode, Phase},
 };
 use seoul_render::{frame::Frame, scene::Renderer, tool::save, warm};
 use std::path::Path;
@@ -54,6 +55,12 @@ fn main() -> Result<(), String> {
         let at: f64 = at.parse().map_err(|_| bad())?;
         while game.sim.elapsed < at {
             game.sim.step(1. / 60.);
+        }
+        if let ("ride", [far, ..]) = (kind, &n[..]) {
+            game.sim.position = game.sim.current_platform().d + far;
+            if *far != 0. {
+                (game.sim.phase, game.sim.doors) = (Phase::Driving, 0.);
+            }
         }
         let place = |d: f64, x: f64, h: f64| {
             let (c, st) = (&game.sim.course, game.sim.current_platform());
@@ -91,13 +98,19 @@ fn main() -> Result<(), String> {
                 l.habit = Habit::Idle;
                 let at = place(-4., 3.0 + (i as f64 - middle) * 0.56, floor);
                 let pose = standing(&l, at.x + i as f64, 0.);
-                row.add(&l, &pose, [at.x - base[12], at.y, at.z - base[14]], yaw + turn.to_radians(), far, false);
+                row.add(&l, &pose, [at.x - base[12], at.y, at.z - base[14]], yaw + turn.to_radians(), far, false, Default::default());
             }
             row.sync(renderer);
             row.place(renderer);
         };
         match (kind, &n[..]) {
             ("seat", [turn, tilt, fov @ ..]) => {
+                if world.view.flying() {
+                    world.switch_to(&game.sim, View::Passenger, &mut renderer);
+                }
+                world.stand(&game.sim, None, turn.to_radians(), tilt.to_radians(), fov.first().copied());
+            }
+            ("ride", [_, turn, tilt, fov @ ..]) => {
                 if world.view.flying() {
                     world.switch_to(&game.sim, View::Passenger, &mut renderer);
                 }

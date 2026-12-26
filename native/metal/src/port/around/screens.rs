@@ -110,6 +110,16 @@ mod tests {
             assert!((shut - (1. - kind)).abs() < 1e-9, "{key} {name} {shut}");
             assert!((heard(edge + st.side, 1.).wall - 0.61 * shut).abs() < 1e-9);
             assert_eq!(heard(edge - 0.3 * st.side, 0.).wall, 0.);
+            // Those doors shut after the train and before it is locked. The
+            // viewer is still on their track side, 0.3 m away.
+            let gate = |sim: &Simulation| around(sim, &view, Fall::default(), 0.7, Some(&screens)).gate;
+            assert!(gate(&sim).is_none());
+            (sim.phase, sim.stage, sim.doors) = (simulation::Phase::Closing, 2.3, 0.4);
+            assert!(sim.screen_doors() > 0.95);
+            let near = gate(&sim).expect("beside the doors");
+            assert!(near.near > 0.9 && near.note == matches!(key, "K2" | "K3"), "{key} {near:?}");
+            sim.stage = 3.59;
+            assert!(sim.screen_doors() < 1e-3);
             // Riding along there is nothing in the way.
             view.mode = Mode::Cab;
             view.eye_distance = st.d;

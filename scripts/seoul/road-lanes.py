@@ -1,0 +1,315 @@
+"""한쪽으로만 달리는 도로의 차로 수와 자리를 바로잡는 표를 만든다.
+
+python3 scripts/seoul/road-lanes.py <links.pickle> <osm.json> [x0 z0 x1 z1]
+
+roads.py는 차로 수가 적히지 않은 일방 도로에 왕복 도로의 값을 주었고, OSM에 왕복 합계가 적힌 곳도 한 방향의
+값으로 썼다. 넓어진 만큼 상하행을 벌려 놓아 자리도 밀렸다. 방향별 차로 수는 국토교통부 표준노드링크
+(MOCT_LINK, LANES)에서 얻고, 자리는 OSM의 가운데 선으로 되돌린 뒤 새 폭으로 다시 벌린다.
+상하행이 갈라진 토막이 있는 줄기만, 줄이는 것만 하고, 화살표가 적힌 차로보다 적게 줄이지 않는다. 코드에서 손으로 맞춘 줄기는 빼고, 코드나
+선로 옆 도로의 표에 좌표가 적힌 끝점과 한강 다리는 움직이지 않는다.
+
+links.pickle은 [(id, 차로, 등급, 형태, 이름, [(x, z), ...]), ...], osm.json은 {"ways": [[id, tags, [[x, z], ...]], ...]}이고
+좌표는 roads.py와 같다. 네 수를 주면 그 네모 안에 가운데가 있는 줄기만 고친다.
+"""
+from collections import Counter, defaultdict
+import gzip
+import json
+import math
+from pathlib import Path
+import pickle
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA = ROOT/'native/assets/data'
+PORT = ROOT/'native/metal/src/port/data'
+SCENE = ROOT/'native/metal/src/port/scene'
+links = pickle.loads(Path(sys.argv[1]).read_bytes())
+ways = json.loads(Path(sys.argv[2]).read_text())['ways']
+area = [float(v) for v in sys.argv[3:7]]
+
+
+class Road:
+    def __init__(self, r):
+        self.key = r[:4]
+        self.x, self.z, self.u, self.v, self.width, self.bridge, self.forward, self.back, self.freeway = r[:9]
+        r = r + [0]*30
+        self.salt, self.chain = r[9:11]
+        self.turns, self.bus = r[20:22]
+        self.name = r[22] or ''
+        self.divided = bool(r[24])
+        self.begin, self.end = r[12:14]
+        self.length = math.hypot(self.u - self.x, self.v - self.z)
+        self.dx, self.dz = (self.u - self.x)/self.length, (self.v - self.z)/self.length
+
+    def middle(self):
+        return (self.x + self.u)/2, (self.z + self.v)/2
+
+
+# 소금은 다른 길끼리도 겹치므로 끝과 시작이 맞닿은 토막만 한 줄기로 본다.
+def one_way(r):
+    return len(r) > 9 and r[6] and not r[7] and not r[8] and r[4] >= 5 and math.dist(r[:2], r[2:4]) >= .5
+
+
+def nodes_of(line):
+    return [tuple(r.key[:2]) for r in line] + [tuple(line[-1].key[2:])]
+
+
+rows_of_map = [r for rows in json.loads(gzip.open(DATA/'seoul-streets.bin').read())[0].values() for r in rows]
+roads = [Road(r) for r in rows_of_map if one_way(r)]
+begins = {(r.salt, r.x, r.z): r for r in roads}
+stops = {(r.salt, r.u, r.v) for r in roads}
+chains, seen = [], set()
+for r in sorted(roads, key=lambda r: ((r.salt, r.x, r.z) in stops, r.chain)):
+    line = []
+    while r and id(r) not in seen:
+        seen.add(id(r))
+        line.append(r)
+        r = begins.get((r.salt, r.u, r.v))
+    if line:
+        chains.append(line)
+
+by_hand = set()
+for path in SCENE.rglob('*.rs'):
+    for row in path.read_text().splitlines():
+        if 'salt' in row or 'GALLERY' in row:
+            by_hand.update(int(v) for v in re.findall(r'\b(\d{2,4})\b', row))
+survey = (SCENE/'road_survey.rs').read_text()
+by_hand.update(int(v) for v in re.findall(r'^\s+(\d{3,4}) => \(', survey, re.M))
+by_hand.update(int(v) for v in re.findall(r'(?:chain|id) == (\d{3,4})\.', (SCENE/'gyeongwon_road.rs').read_text()))
+
+# 코드에 좌표로 적힌 끝점은 그 자리에 있어야 한다.
+fixed = set()
+number = r'(-?\d+(?:\.\d+)?)\.?'
+for path in SCENE.rglob('*.rs'):
+    text = path.read_text()
+    for pair in re.findall(number + r', ' + number, text) + re.findall(r'[xu] == ' + number + r' && r?\.?[zv] == ' + number, text):
+        fixed.add(tuple(float(v) for v in pair))
+for file in ('cut-roads.json', 'yard-roads.json'):
+    rows = json.loads((PORT/file).read_text())
+    for row in rows if isinstance(rows, list) else [r for v in rows.values() for r in v]:
+        fixed |= {tuple(row[:2]), tuple(row[2:4])}
+spans = re.findall(r'crossing\("[^"]+", \d+, \[([^]]+)\], \[([^]]+)\], (\d+)\.', (SCENE/'han_crossings.rs').read_text())
+spans = [([float(v) for v in a.split(',')[:2]], [float(v) for v in b.split(',')[:2]], float(w)) for a, b, w in spans]
+
+
+def over_the_river(r):
+    if not r.bridge:
+        return False
+    x, z = r.middle()
+    for (a, b), (c, d), w in spans:
+        n = math.hypot(c - a, d - b)
+        dx, dz = (c - a)/n, (d - b)/n
+        if -10 < (x - a)*dx + (z - b)*dz < n + 10 and abs((z - b)*dx - (x - a)*dz) < w/2 + 45:
+            return True
+    return False
+
+
+
+def parts(lines, size):
+    """[(점들, 덧붙일 것)]을 칸으로 나눈다."""
+    out = defaultdict(list)
+    for line, extra in lines:
+        for a, b in zip(line, line[1:]):
+            n = math.dist(a, b)
+            if n < .3:
+                continue
+            d = (b[0] - a[0])/n, (b[1] - a[1])/n
+            cells = {(math.floor((a[0] + d[0]*t)/size), math.floor((a[1] + d[1]*t)/size)) for t in [min(n, k*size/2) for k in range(int(n//(size/2)) + 2)]}
+            for cell in cells:
+                out[cell].append((a, n, d, extra))
+    return out
+
+
+def beside(grid, size, p, h, sign, low, high, slack):
+    """`p` 옆의 토막과 `h`의 오른쪽으로 잰 거리. `sign`이 -1이면 마주 오는 것."""
+    i, j = math.floor(p[0]/size), math.floor(p[1]/size)
+    done = set()
+    for a, n, d, extra in (e for k in (-1, 0, 1) for m in (-1, 0, 1) for e in grid.get((i + k, j + m), ())):
+        if (a, d) in done or (d[0]*h[0] + d[1]*h[1])*sign < .93:
+            continue
+        done.add((a, d))
+        t = (p[0] - a[0])*d[0] + (p[1] - a[1])*d[1]
+        if -4 < t < n + 4:
+            q = (a[1] + d[1]*t - p[1])*h[0] - (a[0] + d[0]*t - p[0])*h[1]
+            if low <= q <= high:
+                yield q, extra
+
+
+nodes = parts([([tuple(p) for p in l[5]], (l[1], l[4])) for l in links if l[1] > 0], 50)
+kinds = {'primary', 'secondary', 'tertiary', 'trunk', 'residential', 'unclassified'}
+single = []
+for _, tags, line in ways:
+    if tags.get('highway') in kinds and tags.get('oneway') in ('yes', 'true', '1', '-1') and len(line) > 1:
+        line = [tuple(p) for p in line]
+        lanes = tags.get('lanes', '')
+        single.append((line[::-1] if tags['oneway'] == '-1' else line, (int(lanes) if lanes.isdigit() else 0, tags.get('name', ''))))
+mapped = parts(single, 25)
+
+
+def nearest(found, name, ease=0):
+    """이름이 같은 것을 앞세워 가장 가까운 것."""
+    best = None
+    for q, (lanes, other) in found:
+        if name and other and other != name and not ease:
+            continue
+        score = abs(q) - (ease if name and other == name else 0)
+        if ease and other != name and abs(q) > 9:
+            continue
+        if best is None or score < best[0]:
+            best = score, q, lanes, other == name
+    return best and best[1:]
+
+
+def width(lanes):
+    return max(7, round(lanes*3.25 + .6))
+
+
+def turning(mask):
+    n = 0
+    while mask:
+        mask //= 8
+        n += 1
+    return n
+
+
+# 가운데에 버스전용차로가 있는 구간: 이름, 네모. 링크의 차로 수는 버스차로를 합한 것이다. 통일로 무악재는 방향마다
+# 일반 차로 둘과 파란 선의 버스차로 하나다. https://commons.wikimedia.org/wiki/File:Muakjae_and_Ansan.jpg
+MIDDLE_BUS = [('통일로', (-3300, -2800, -1600, -700))]
+
+
+def bus_lane(r, name, n):
+    x, z = r.middle()
+    return 2 if n > 2 and any(name == m and a < x < c and b < z < d for m, (a, b, c, d) in MIDDLE_BUS) else r.bus
+
+
+table, count, length, planned = {}, Counter(), Counter(), []
+for line in chains:
+    if any(int(r.salt) in by_hand for r in line):
+        length['손으로 맞춘 줄기'] += sum(r.length for r in line)
+        continue
+    if not any(r.divided for r in line):
+        continue
+    held = [over_the_river(r) for r in line]
+    name = next((r.name for r in line if r.name), '')
+    votes = [nearest(beside(nodes, 50, r.middle(), (r.dx, r.dz), 1, -22, 22, 2), name, 12) for r in line]
+    lanes, moves = [], []
+    for n, r in enumerate(line):
+        poll = Counter()
+        for vote, o in list(zip(votes, line))[max(0, n - 6):n + 7]:
+            away = abs(o.chain - r.chain)
+            if vote and away < 2000:
+                poll[vote[1]] += o.length*(3 if vote[2] else 1)/(1 + away/800)
+        own = nearest(beside(mapped, 25, r.middle(), (r.dx, r.dz), 1, -9, 1.5, 2), name)
+        want = max(max(poll, key=poll.get), turning(int(r.turns))) if poll else r.forward
+        # OSM에 적힌 값이 하나만 많으면 버스 차로나 넓어진 어귀로 보고 둔다.
+        if own and own[1] == r.forward and r.forward - want <= 1:
+            want = r.forward
+        # 둘 많으면 가운데 값. 종로는 OSM이 옛 4차로, 링크는 버스차로를 뺀 2차로인데 실제로는 버스차로까지 셋이다.
+        # https://news.seoul.go.kr/traffic/archives/34157
+        elif own and own[1] == r.forward and r.forward - want == 2 and r.forward <= 6:
+            want += 1
+        lanes.append(r.forward if held[n] else min(r.forward, want))
+        moves.append(own)
+        inside = not area or area[0] < r.middle()[0] < area[2] and area[1] < r.middle()[1] < area[3]
+        length['링크 없음' if not poll else '줄임' if lanes[-1] < r.forward else '그대로'] += r.length*inside
+    if lanes == [r.forward for r in line]:
+        continue
+    if area and not any(area[0] < r.middle()[0] < area[2] and area[1] < r.middle()[1] < area[3] for r in line):
+        continue
+    shift = []
+    for r, n, own in zip(line, lanes, moves):
+        if own is None:
+            shift.append(None)
+            continue
+        if n == r.forward:
+            shift.append(0.)
+            continue
+        q, w = own[0], width(n)
+        x, z = r.middle()
+        base = x - r.dz*q, z + r.dx*q
+        twin = nearest(beside(mapped, 25, base, (r.dx, r.dz), -1, -40, -1, 2), name)
+        shift.append(q + (min(w*.4, max(0, (w + .65 + twin[0])/2)) if twin else 0))
+    known = [i for i, d in enumerate(shift) if d is not None]
+    shift = [shift[min(known, key=lambda k: abs(k - i))] if known else 0. for i in range(len(line))]
+    shift = [sum(shift[max(0, i - 1):i + 2])/len(shift[max(0, i - 1):i + 2]) for i in range(len(line))]
+    want = []
+    for i in range(len(line) + 1):
+        a, b = line[max(0, i - 1)], line[min(len(line) - 1, i)]
+        d = (shift[max(0, i - 1)] + shift[min(len(line) - 1, i)])/2
+        across = -(a.dz + b.dz), a.dx + b.dx
+        n = math.hypot(*across) or 1
+        still = nodes_of(line)[i] in fixed or held[max(0, i - 1)] or held[min(len(line) - 1, i)]
+        want.append((0., 0.) if still else (across[0]/n*d, across[1]/n*d))
+    planned.append((line, lanes, want, name))
+
+# 고치지 않는 길과 나눠 쓰는 끝점은 그대로 두고, 고치는 길끼리 나눠 쓰는 끝점은 함께 옮긴다.
+uses, moves = Counter(), defaultdict(list)
+for r in rows_of_map:
+    uses.update({tuple(r[:2]), tuple(r[2:4])})
+for line, _, want, _ in planned:
+    for i, (p, d) in enumerate(zip(nodes_of(line), want)):
+        moves[p].append((d, 1 + (0 < i < len(line))))
+joint = {}
+for p, all_of in moves.items():
+    if p in fixed or uses[p] > sum(n for _, n in all_of):
+        joint[p] = 0., 0.
+    elif len(all_of) > 1:
+        joint[p] = tuple(sum(d[k] for d, _ in all_of)/len(all_of) for k in (0, 1))
+for line, lanes, want, name in planned:
+    at = [0.]
+    for r in line:
+        at.append(at[-1] + r.length)
+    pulls = [(at[i], [joint[p][k] - want[i][k] for k in (0, 1)]) for i, p in enumerate(nodes_of(line)) if p in joint]
+    points = []
+    for i, p in enumerate(nodes_of(line)):
+        d = joint.get(p)
+        if d is None:
+            # 가까운 이음매가 물러난 만큼을 6%의 기울기로 나눠 진다.
+            back = max(([v*max(0, 1 - abs(at[i] - s)*.06/max(.01, math.hypot(*e))) for v in e] for s, e in pulls), key=lambda e: math.hypot(*e), default=(0, 0))
+            d = want[i][0] + back[0], want[i][1] + back[1]
+        points.append((round(p[0] + d[0], 1), round(p[1] + d[1], 1)))
+    for r, p, q in zip(line, points, points[1:]):
+        n = math.dist(p, q)
+        if n < .4 or ((q[0] - p[0])*r.dx + (q[1] - p[1])*r.dz)/n < .8:
+            count['뒤집힐 뻔한 줄기'] += 1
+            points = nodes_of(line)
+            break
+    # 이음매의 꺾임은 두 토막의 방향으로 다시 잰다.
+    bends = []
+    for a, b, c, r, o in zip(points, points[1:], points[2:], line, line[1:]):
+        h = math.atan2(c[1] - b[1], c[0] - b[0]) - math.atan2(b[1] - a[1], b[0] - a[0])
+        bends.append(max(-127, min(127, round(math.remainder(h, math.tau)*100))) if o.begin or r.end else 0)
+    far = line[0].chain/10
+    for i, (r, n, p, q) in enumerate(zip(line, lanes, points, points[1:])):
+        if n < r.forward or math.dist(p, r.key[:2]) + math.dist(q, r.key[2:]) > .05:
+            table[tuple(r.key)] = (*p, *q, width(n) if n < r.forward else r.width, n, round(far*10), bends[i - 1] if i else r.begin, bends[i] if i < len(bends) else r.end, bus_lane(r, name, n))
+        far += math.dist(p, q)
+# 지하차도는 이어지는 도로를 따라간다.
+ends = {}
+for key, row in table.items():
+    ends[key[:2]] = (row[:2], row[4], row[5])
+    ends[key[2:]] = (row[2:4], row[4], row[5])
+under = defaultdict(list)
+for row, _ in json.loads((PORT/'road-underpasses.json').read_text()):
+    under[row[11]].append(row)
+for rows in under.values():
+    a, b = (ends.get(tuple(p)) for p in (rows[0][:2], rows[-1][2:4]))
+    if not a and not b or rows[0][10]:
+        continue
+    points = [r[:2] for r in rows] + [rows[-1][2:4]]
+    run = [0]
+    for p, q in zip(points, points[1:]):
+        run.append(run[-1] + math.dist(p, q))
+    move = [[e[0][k] - p[k] if e else 0 for k in (0, 1)] for e, p in ((a, points[0]), (b, points[-1]))]
+    placed = [[round(p[k] + move[0][k] + (move[1][k] - move[0][k])*t/run[-1], 1) for k in (0, 1)] for p, t in zip(points, run)]
+    n = min(int(rows[0][9]), *(e[2] for e in (a, b) if e))
+    for r, p, q in zip(rows, placed, placed[1:]):
+        table[tuple(r[:4])] = (*p, *q, min(r[8], width(n)), n, *r[12:15], 0)
+    count['지하차도'] += 1
+
+rows = [[round(v*10) for v in (*key, *row[:4])] + [round(v) for v in row[4:]] for key, row in sorted(table.items())]
+(PORT/'road-lanes.bin').write_bytes(gzip.compress(json.dumps(rows, separators=(',', ':')).encode(), mtime=0))
+print({k: f'{v/1000:.0f} km' for k, v in length.items()}, dict(count), len(rows), '토막')
+moved = sorted(math.dist(k[:2], v[:2]) for k, v in table.items())
+print('움직임 중앙, 90%, 최대', [round(moved[int((len(moved) - 1)*q)], 1) for q in (.5, .9, 1)] if moved else None)

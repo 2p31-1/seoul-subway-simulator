@@ -8,7 +8,9 @@ use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::geometry::{Random, random};
 use crate::scene::gyeongwon_station::park_car;
+use crate::scene::open_concrete;
 use crate::scene::pine::pine;
+use crate::scene::props::weathered::sky;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::{FOLIAGE, tree};
 use std::sync::{Arc, LazyLock};
@@ -21,6 +23,8 @@ enum Thing {
     Pine(f64, f64, f64),
     /// A zelkova or another round crown in a square bed.
     Tree(f64, f64, f64),
+    /// A small tree in a wooden tub that widens upwards.
+    Tub(f64, f64, f64),
     /// Clipped shrubs from one place to another.
     Hedge([f64; 2], [f64; 2]),
     /// A curved roof over bicycles: centre, length in metres and its panes.
@@ -65,6 +69,22 @@ fn things(code: &str) -> &'static [Thing] {
         "K138" => &[Tree(0.6, 0.6, 7.), Bench(0.6, 0.85), Tree(-0.9, 0.35, 8.), Cars(0.85, 0.2, 3)],
         // 28540, 27021, 27022
         "K316" => &[Tree(-0.75, 0.55, 6.), Tree(0.4, 0.6, 5.5), Tree(0.85, 0.3, 6.), Tree(-0.4, 0.8, 5.5), Bollards(-0.95, 0.95), Hedge([-0.95, 0.72], [-0.8, 0.72])],
+        // Tubs on the square (1360, 34394), a shelter of dark posts in the grove
+        // along the street (38567) and a green roof over bicycles (34394).
+        "K317" => &[
+            Tub(-0.12, 0.2, 5.5),
+            Tub(0.14, 0.3, 4.5),
+            Tub(0.42, 0.18, 3.),
+            Pergola(-0.5, 0.66, 0x4a3026),
+            Tree(-0.9, 0.5, 7.),
+            Tree(-0.9, 0.78, 7.5),
+            Tree(-0.24, 0.72, 6.5),
+            Tree(-0.7, 0.9, 7.),
+            Tree(-0.1, 0.92, 7.),
+            Bikes(0.6, 0.62, 15., TEAL),
+            Tree(0.3, 0.9, 6.5),
+            Tree(0.92, 0.88, 7.),
+        ],
         // 53679, 30985
         "K318" => &[Bikes(-0.72, 0.18, 9., TEAL), Bikes(0.72, 0.18, 9., TEAL), Pine(-0.93, 0.45, 8.), Pine(0.93, 0.45, 8.5), Pine(0.93, 0.72, 7.5)],
         // 38549
@@ -76,7 +96,7 @@ fn things(code: &str) -> &'static [Thing] {
         // 24270, 31318
         "K324" => &[Tree(-0.9, 0.25, 8.), Tree(-0.9, 0.6, 7.5), Tree(0.9, 0.25, 8.), Tree(0.9, 0.6, 7.5), Hedge([0.75, 0.15], [0.75, 0.7]), Bench(-0.7, 0.35), Bench(-0.7, 0.55)],
         // 34289, 31324, 46861
-        "K325" => &[Tree(-0.6, 0.45, 6.5), Tree(0.45, 0.5, 6.), Tree(0.85, 0.3, 6.5), Tree(-0.85, 0.2, 6.), Bikes(0.7, 0.12, 9., CLEAR), Bench(0.6, 0.72)],
+        "K325" => &[Tree(-0.6, 0.45, 6.5), Tree(0.45, 0.5, 6.), Tree(0.85, 0.3, 6.5), Tree(-0.85, 0.2, 6.), Bikes(0.7, 0.12, 9., CLEAR), Bench(0.6, 0.72), Pergola(0.2, 0.82, 0xe4e7e7)],
         // 24717, 46879
         "K326" => &[Pine(0.8, 0.2, 9.), Hedge([0.5, 0.2], [0.95, 0.2]), Pine(-0.9, 0.3, 8.)],
         // 34516, 20631
@@ -130,13 +150,35 @@ impl Square<'_> {
         let p = self.site.at([u, v, 0.]);
         !self.site.b.on_street(p.x, p.z, clear)
     }
+    /// For what stands under the sky. Rain and snow leave the plain finishes alone, which
+    /// `Site::box_` keeps for what is below a roof.
     fn box_(&self, key: Mat, u: f64, v: f64, y: f64, along: f64, deep: f64, high: f64, color: u32) {
+        let [flat, steel] = sky(self.site.b);
+        let key = match key {
+            Mat::BASE => flat,
+            Mat::STEEL => steel,
+            Mat::GRANITE => open_concrete::granite(self.site.b),
+            _ => key,
+        };
         self.site.box_(key, u, v, y, along, deep, high, color);
+    }
+    fn bollard(&self, u: f64, v: f64, y: f64) {
+        self.box_(Mat::GRANITE, u, v, y + 0.3, 0.3, 0.3, 0.72, 0x9a9890);
     }
     /// A grass bed inside a granite kerb.
     fn bed(&self, u: f64, v: f64, y: f64, wide: f64) {
         self.box_(Mat::GRANITE, u, v, y + 0.02, wide, wide, 0.32, 0xa7a6a0);
         self.box_(crate::scene::season::turf(self.site.b, Mat::BASE), u, v, y + 0.19, wide - 0.3, wide - 0.3, 0.04, 0x5d6b3c);
+    }
+    fn tub(&self, u: f64, v: f64, y: f64) {
+        const WOOD: u32 = 0x74402c;
+        self.box_(Mat::BASE, u, v, y + 0.05, 0.8, 0.8, 0.12, 0x3f2a22);
+        for i in js::range(0., 5.) {
+            let wide = 0.96 + i * 0.075;
+            self.box_(Mat::BASE, u, v, y + 0.19 + i * 0.15, wide, wide, 0.145, WOOD);
+        }
+        self.box_(Mat::BASE, u, v, y + 0.9, 1.38, 1.38, 0.1, 0x633423);
+        self.box_(Mat::BASE, u, v, y + 0.955, 1.16, 1.16, 0.02, 0x4a3b2c);
     }
     fn bench(&self, u: f64, v: f64, y: f64) {
         for k in [-1., 0., 1.] {
@@ -199,17 +241,17 @@ impl Square<'_> {
     }
     fn pavilion(&self, u: f64, v: f64, y: f64, roof: u32) {
         let s = self.site;
-        self.box_(Mat::GRANITE, u, v, y + 0.1, 4., 4., 0.3, 0xaaa79f);
+        s.box_(Mat::GRANITE, u, v, y + 0.1, 4., 4., 0.3, 0xaaa79f);
         for (a, b) in [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)] {
-            self.box_(Mat::BASE, u + a * 1.55, v + b * 1.55, y + 1.5, 0.2, 0.2, 2.6, 0x6d4531);
+            s.box_(Mat::BASE, u + a * 1.55, v + b * 1.55, y + 1.5, 0.2, 0.2, 2.6, 0x6d4531);
         }
         for o in [-1.55, 1.55] {
-            self.box_(Mat::BASE, u, v + o, y + 2.7, 3.4, 0.14, 0.2, 0x6d4531);
-            self.box_(Mat::BASE, u + o, v, y + 2.7, 0.14, 3.4, 0.2, 0x6d4531);
+            s.box_(Mat::BASE, u, v + o, y + 2.7, 3.4, 0.14, 0.2, 0x6d4531);
+            s.box_(Mat::BASE, u + o, v, y + 2.7, 0.14, 3.4, 0.2, 0x6d4531);
         }
-        self.box_(Mat::BASE, u, v - 1.4, y + 0.66, 2.9, 0.4, 0.06, 0x8a5b38);
+        s.box_(Mat::BASE, u, v - 1.4, y + 0.66, 2.9, 0.4, 0.06, 0x8a5b38);
         for o in [-1.4, 1.4] {
-            self.box_(Mat::BASE, u + o, v, y + 0.66, 0.4, 2.9, 0.06, 0x8a5b38);
+            s.box_(Mat::BASE, u + o, v, y + 0.66, 0.4, 2.9, 0.06, 0x8a5b38);
         }
         // Eaves turned up at the corners under a steep crown.
         let (low, top) = (y + 2.72, [u, v, y + 4.35]);
@@ -279,6 +321,17 @@ pub fn forecourt(site: &Site, half: f64, front: f64, deep: f64, land: &dyn Fn(f6
                     tree(b, p.x, p.y, p.z, h, &square.rng, h * 0.8, false);
                 }
             }
+            Tub(x, y, h) => {
+                let (u, v) = place(x, y);
+                if square.free(u, v, 1.) {
+                    let base = land(u, v);
+                    square.tub(u, v, base);
+                    if green {
+                        let p = site.at([u, v, base + 0.94]);
+                        tree(b, p.x, p.y, p.z, h, &square.rng, h * 0.6, false);
+                    }
+                }
+            }
             Hedge([x, y], [p, q]) => {
                 if green {
                     let ((u, v), (s, t)) = (place(x, y), place(p, q));
@@ -317,7 +370,7 @@ pub fn forecourt(site: &Site, half: f64, front: f64, deep: f64, land: &dyn Fn(f6
                 for i in js::range_to(0., n) {
                     let u = from + (to - from) * i / n;
                     if square.free(u, v, 0.4) {
-                        square.box_(Mat::GRANITE, u, v, land(u, v) + 0.3, 0.3, 0.3, 0.72, 0x9a9890);
+                        square.bollard(u, v, land(u, v));
                     }
                 }
             }
@@ -337,5 +390,67 @@ pub fn forecourt(site: &Site, half: f64, front: f64, deep: f64, land: &dyn Fn(f6
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lines::Stop;
+    use crate::material::WEB_LOOK;
+    use crate::model::Draw;
+    use crate::scene::storefronts::testing::batch;
+    use crate::scene::weather::WeatherEffects;
+    use std::cell::Cell;
+
+    /// Heights of what `build` puts up out of boxes, and whether the snow lies on it.
+    fn snowed(build: impl Fn(&Square)) -> Vec<(f64, bool)> {
+        let b = batch();
+        open_concrete::load(&b.kit);
+        let site = Site {
+            b: &b,
+            stop: &Stop::default(),
+            exits: &[],
+            x: 0.0_f64,
+            z: 0.0_f64,
+            base: 0.0_f64,
+            along: [1.0_f64, 0.0_f64],
+            out: [0.0_f64, 1.0_f64],
+            yaw: 0.0_f64,
+            d: 0.0_f64,
+            q: 0.0_f64,
+            s: 1.0_f64,
+            rail: 0.0_f64,
+            half: Cell::new(0.0_f64),
+            front: Cell::new(0.0_f64),
+            blocks: std::cell::RefCell::default(),
+            slopes: std::cell::RefCell::default(),
+        };
+        build(&Square { site: &site, land: &|_, _| 0.0_f64, rng: random(1.0_f64) });
+        let kit = b.kit.clone();
+        WeatherEffects { ground: [0.0_f64, 1.0_f64], ..WeatherEffects::default() }.cover_ground(&kit, std::iter::empty(), None);
+        let white = |d: &Draw| kit.material(d.material).weather.is_some();
+        let draws = b.finish().draws;
+        let boxes = draws.iter().filter(|d| [Mat::BASE, Mat::STEEL, Mat::GRANITE].contains(&d.material) || white(d));
+        boxes.flat_map(|d| d.instances.iter().map(move |i| (i.matrix().elements[13], white(d)))).collect()
+    }
+
+    /// The web has no cover on these, so the default run only sees that nothing changes there.
+    #[test]
+    fn snow_lies_on_the_benches_of_a_square_and_not_in_its_pavilion() {
+        let bench = snowed(|s| s.bench(0.0_f64, 0.0_f64, 0.0_f64));
+        let pergola = snowed(|s| s.pergola(0.0_f64, 0.0_f64, 0.0_f64, 0x6a5444));
+        assert_eq!((bench.len(), pergola.len()), (5_usize, 35_usize));
+        assert!(bench.iter().chain(&pergola).all(|(_, white)| *white != WEB_LOOK), "{bench:?} {pergola:?}");
+        // The stones: a bollard, and the kerb of a bed, which is lower than its grass.
+        let bollard = snowed(|s| s.bollard(0.0_f64, 0.0_f64, 0.0_f64));
+        assert!(bollard.len() == 1_usize && bollard[0].1 != WEB_LOOK, "{bollard:?}");
+        let bed = snowed(|s| s.bed(0.0_f64, 0.0_f64, 0.0_f64, 2.0_f64));
+        let kerb: Vec<_> = bed.iter().filter(|(y, _)| *y < 0.1_f64).collect();
+        assert!(kerb.len() == 1_usize && kerb[0].1 != WEB_LOOK, "{bed:?}");
+        // All but the knob on the crown is below the roof, the floor of stone too.
+        let pavilion = snowed(|s| s.pavilion(0.0_f64, 0.0_f64, 0.0_f64, TILES));
+        assert_eq!(pavilion.len(), 13_usize);
+        assert!(pavilion.iter().all(|(y, white)| *white == (!WEB_LOOK && *y > 4.0_f64)), "{pavilion:?}");
     }
 }

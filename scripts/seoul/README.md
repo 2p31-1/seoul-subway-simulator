@@ -25,6 +25,7 @@ python scripts/seoul/buildings.py .cache/korea.osm.pbf
 python scripts/seoul/roads.py .cache/korea.osm.pbf
 python scripts/seoul/campus.py .cache/korea.osm.pbf
 python scripts/seoul/road-features.py .cache/korea.osm.pbf
+python scripts/seoul/road-lanes.py .cache/links.pickle .cache/osm-roads.json
 python scripts/seoul/shopfronts.py .cache/korea.osm.pbf .cache/sbiz-20260930.zip
 python scripts/seoul/powerlines.py .cache/korea.osm.pbf
 python scripts/seoul/yards.py .cache/korea.osm.pbf
@@ -50,6 +51,8 @@ node scripts/seoul/cut-roads.mjs
 좌표는 동쪽을 x, 남쪽을 z로 둔 지역 평면입니다. x는 (경도 − 126.978) × 88400, z는 (37.566 − 위도) × 110990입니다. 지형 타일 한 변은 4096 m이고 높이 표본 간격은 64 m입니다. 위성 영상은 RGB 가시광 합성본을 384 × 384로 재표본화하고 가장자리에 한 픽셀씩 덧붙입니다. `satellite.py`는 영상 처리 후 ESA WorldCover 2021의 10 m 분류도를 읽습니다. 각 16 m 셀에서 아홉 지점을 표본화해 수면, 수목, 농지, 풀과 관목, 기타 중 가장 많은 분류를 저장합니다. 이 단계만 반복할 때는 `python scripts/seoul/satellite.py cover`를 실행합니다. 위성·고도 원본 일부는 `.cache`에 캐시합니다.
 
 열차 시각은 영업일 자정 기준 초 단위입니다. 다음 날 03시 전 시각은 24시간을 더합니다. 열차가 여러 계통의 공통 구간을 다닐 때는 각 계통에 연결하므로 결과 파일 행 수의 합이 원본 운행 수보다 클 수 있습니다. 정차 시간이 46초 이상인 일반 열차의 정차 중 같은 방향 급행이 지나가거나 먼저 출발하면 대피 후보로 표시합니다. 근거 시각이 없는 대피선 사용 여부는 확정하지 않습니다.
+
+`road-lanes.py`는 갈라진 도로의 차로 수를 국토교통부 표준노드링크로, 자리를 OSM으로 바로잡아 `native/metal/src/port/data/road-lanes.bin`에 씁니다. `seoul-streets.bin`은 바꾸지 않고 앱이 도로를 풀 때 덧씌웁니다. 두 입력의 모양은 스크립트 첫머리에 있습니다.
 
 `roads.py`로 도로명과 횡단보도, 도로 선형을 생성한 뒤 `powerlines.py`로 OSM 송전선과 가로변 전주 추정 위치를 계산합니다. 두 파일을 갱신할 때는 같은 지역 추출본을 사용합니다.
 
@@ -82,6 +85,8 @@ npm run test:browser
 2~8호선 운전실은 정차 시마다 열차 위치 화면의 역, 종이 시각표에 표시되는 행의 역명과 도착 시각을 대조합니다. `positions`는 그때 읽은 주변 열차 마커 수의 합계입니다. 동일한 열차를 여러 시점에 확인할 수 있으며 외부 실시간 운행 정보와 대조한 값은 아닙니다.
 
 제공된 2022년 4월 1일자 2호선 휴일 엑셀의 `휴일_내선` 시트에는 물리적으로 소화하기 어려운 30초짜리 역간 운행이 있습니다. 예를 들어 S2118의 서초 출발과 방배 도착(BG32~BG33), S2052의 뚝섬 출발과 성수 도착(AA90~AA91)입니다. [서울교통공사 2026년 9월 역별 열차시각표](https://www.data.go.kr/data/15098251/fileData.do)의 토·일요일 자료에도 두 구간 모두 30초로 기록되어 있습니다. 원본 시각을 유지하므로 자동 운전 중에도 지연이 생깁니다.
+
+5호선 평일의 두 편은 원본 시각을 고칩니다. S5694는 강동에서, S5153은 강일과 미사에서 도착과 출발이 같은 시각이라 문을 열 시간이 없습니다. `timetable.py`의 `ESTIMATED`가 S5694의 강동 출발을 20초 늦추고, S5153은 강일 출발부터 하남검단산 도착까지를 30초에서 1분 늦춥니다. **이 시각은 공개된 값이 아니라 앞뒤 열차의 역간 시간과 정차 시간으로 어림한 시각입니다.** 원본의 시각이 표에 적은 것과 다르면 고치지 않고 알립니다.
 
 ### 신분당선
 

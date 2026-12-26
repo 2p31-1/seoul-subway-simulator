@@ -1,5 +1,6 @@
 //! src/scene/stations/arex.ts
 use super::arex_cheongna::{cheongna_bars, cheongna_roof};
+use super::arex_fences::outer_fences;
 use super::arex_geomam::{geomam_height, geomam_roof};
 use super::arex_gyeyang::{gyeyang_height, gyeyang_roof};
 use super::arex_halls::hall;
@@ -12,6 +13,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::open_station::lay_deck;
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::geometry::*;
+use crate::scene::props::placing::platform::arex::furnish;
 use crate::scene::way::{gap_at, siding_at};
 
 /// The five surface stations of the airport railway have their own sheds.
@@ -50,6 +52,8 @@ pub fn arex_station(site: &Shed, mut stairs: impl FnMut(f64, f64)) {
         "A071" => aprons.iter().for_each(|p| cheongna_roof(s, p, hole)),
         _ => aprons.iter().for_each(|p| yeongjong_roof(s, p, hole)),
     }
+    let platforms: Vec<_> = aprons.iter().map(|p| [p.left, p.right, p.fence]).collect();
+    furnish(b, st, [a, z], &platforms, s.f);
     let top = match code {
         "A07" => 4.8,
         "A071" | "A072" => 5.4,
@@ -59,6 +63,7 @@ pub fn arex_station(site: &Shed, mut stairs: impl FnMut(f64, f64)) {
         stairs((p.left + p.right) / 2., top);
     }
     hall(s, lo, hi);
+    outer_fences(b, st, [lo, hi], [a, z]);
     // Underside of the arched roofs above a rail, for the wire supports.
     let roof: Option<fn(&Shed, f64) -> f64> = match code {
         "A06" => Some(gyeyang_height),

@@ -137,7 +137,8 @@ impl Desk {
         let mut order = None;
         // A new log, or the trip went back.
         if count < self.seen {
-            self.seen = 0;
+            // What is left was heard before.
+            self.seen = count;
             order = self.clear();
         }
         (self.paused, self.rate, self.level) = (how.paused, how.rate, how.level);
@@ -617,6 +618,16 @@ mod tests {
         // The trip went back. The order is not said before its repetition.
         cab.run(4., &[], HOW);
         cab.run(4., &more[..2], HOW);
+        assert_eq!(cab.began.iter().filter(|b| b.1).count(), 3);
+    }
+
+    #[test]
+    fn a_trip_that_went_back_does_not_repeat_what_was_heard() {
+        let mut cab = Cab::new("K1");
+        let log = [(false, "관제입니다"), (true, "알겠습니다"), (false, "출발하십시오")];
+        cab.run(12., &log, HOW);
+        assert_eq!(cab.began.iter().filter(|b| b.1).count(), 3);
+        cab.run(4., &log[..2], HOW);
         assert_eq!(cab.began.iter().filter(|b| b.1).count(), 3);
     }
 

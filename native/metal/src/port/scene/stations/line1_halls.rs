@@ -37,14 +37,16 @@ pub fn charcoal_boards(line: &str, id: &str) -> bool {
 pub fn slat_hall(line: &str, id: &str) -> Option<SlatHall> {
     if line1(line) { fit(id) } else { None }
 }
-/// Ends of the gates at the stations above the ground. Photographs show no blue
-/// ends on the steel ones, only the cap and the rail.
+/// Ends of the gates at the stations above the ground. Steel ones have only a
+/// blue cap and rail. Next to most rows of them stands a wide gate with blue
+/// ends (31239, 31245, 31249, 30753, 31488, 31185, 31235, 31881, 30976).
 pub fn gate_ends(line: &str, id: &str) -> Ends {
     match id {
         _ if !line1(line) => Ends::Blue,
-        "100-3" | "100-2" | "100-1" | "101" | "106" | "112" | "113" | "116" | "118" | "147" | "157" | "159" => Ends::Steel,
+        "111" | "112" | "113" | "157" | "159" | "161" => Ends::Steel,
         "P173" => Ends::Rim,
-        "160" | "P155" | "P156" | "P157" | "P158" | "P159" | "P160" | "P161" | "P163" | "P164" | "P166" | "P167" => Ends::Navy,
+        "100-3" | "100-2" | "100-1" | "116" | "118" | "134" | "147" | "P153" | "P168" => Ends::Wide,
+        "160" | "P151" | "P155" | "P156" | "P157" | "P158" | "P159" | "P160" | "P161" | "P162" | "P163" | "P164" | "P166" | "P167" => Ends::Navy,
         _ => Ends::Blue,
     }
 }
@@ -76,6 +78,21 @@ pub fn end_windows(line: &str, id: &str, hall: &Hall) -> Vec<[f64; 2]> {
         }
         from = r;
     }
+    out
+}
+/// Parts of a course on that wall between `l` and `r` that leave the windows
+/// free, each as its ends across and its heights above the floor.
+pub fn beside_windows(panes: &[[f64; 2]], [l, r]: [f64; 2], [low, high]: [f64; 2]) -> Vec<[[f64; 2]; 2]> {
+    let mut out = vec![];
+    let mut from = l;
+    for &[u, v] in panes.iter().filter(|p| p[0] >= l && p[1] <= r) {
+        out.push([[from, u], [low, high]]);
+        out.push([[u, v], [low, js::min(high, SILL)]]);
+        out.push([[u, v], [js::max(low, DOOR_HEAD), high]]);
+        from = v;
+    }
+    out.push([[from, r], [low, high]]);
+    out.retain(|[_, h]| h[1] - h[0] > 0.005);
     out
 }
 /// Glass and frame of one of them. The opening goes through to the outside.

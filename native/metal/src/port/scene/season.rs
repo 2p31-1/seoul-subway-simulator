@@ -58,8 +58,10 @@ pub fn turf(b: &Batch, base: Mat) -> Mat {
 
 /// Give the leaves and the ground the season where they have another.
 pub fn dress(kit: &Surfaces, skins: impl Iterator<Item = Mat>, now: Season) {
+    super::clipped_leaves::dress(kit, now);
     let plain = skins.chain([FOLIAGE, LEAVES, NEEDLES]).chain(PLANTS).chain(TURF.map(|t| t.1)).map(|key| (key, false));
-    for (key, copy) in plain.chain([mat("creeper"), mat("rail-bank")].into_iter().chain(TURF.map(|t| t.1)).map(|key| (key, true))) {
+    let swept = [mat("creeper"), mat("Gyeongwon ivy"), mat("rail-bank")];
+    for (key, copy) in plain.chain(swept.into_iter().chain(TURF.map(|t| t.1)).map(|key| (key, true))) {
         if !kit.has(key) {
             continue;
         }

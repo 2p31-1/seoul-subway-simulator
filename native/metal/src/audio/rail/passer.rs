@@ -29,6 +29,8 @@ pub(super) struct Neighbour {
     wall: [[f64; 2]; 2],
     screen: Screen,
     leaves: Leaves,
+    /// The screen doors before it.
+    gates: Leaves,
     noise: [f64; 2],
     motor: f64,
     phases: [f64; 4],
@@ -55,6 +57,7 @@ impl Neighbour {
             wall: [[0.; 2]; 2],
             screen: Screen::new(rate),
             leaves: Leaves::new(rate),
+            gates: Leaves::new(rate),
             noise: [0.; 2],
             motor: 0.,
             phases: [0.; 4],
@@ -142,6 +145,8 @@ impl Neighbour {
 
         self.leaves.render([&mut *l, &mut *r], self.now.doors, level, pan);
         self.screen.pass([&mut *l, &mut *r], screened);
+        // They move with it and stand on this side of their glass.
+        self.gates.render([&mut *l, &mut *r], self.now.doors, 0.6 * level * screened, pan);
 
         // A coach keeps out what is high, twice over.
         let cut = 1. - (-TAU * (800. + 11_000. * self.away) / self.rate).exp();

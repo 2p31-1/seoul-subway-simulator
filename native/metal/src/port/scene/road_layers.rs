@@ -23,7 +23,7 @@ fn key(ends: [f64; 4]) -> [i64; 4] {
 }
 /// 밑에 놓인 다리의 수.
 pub fn storeys(r: &Road) -> f64 {
-    if r.bridge { table().get(&key([r.x, r.z, r.u, r.v])).copied().unwrap_or(0.) } else { 0. }
+    if r.bridge { table().get(&key(r.map_ends())).copied().unwrap_or(0.) } else { 0. }
 }
 
 fn paved(r: &Road) -> bool {

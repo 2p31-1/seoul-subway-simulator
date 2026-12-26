@@ -10,6 +10,22 @@ use crate::seoul::city::read;
 use crate::seoul::network::{Database, departure, seoul_network};
 use std::sync::LazyLock;
 
+/// The shelters at exit 4 of Ichon and exit 1 of Seoksu, and a place between
+/// the yards beside each.
+#[test]
+fn covers_have_the_height_they_are_drawn_with() {
+    let town = Town::open();
+    for (k, [x, z], rise) in [
+        ((-3, 27), [-418.4, 4870.1], Some(0.1)),
+        ((-3, 27), [-412.1, 4856.7], Some(0.05)),
+        ((-3, 27), [-407.6, 4867.1], None),
+        ((-38, 83), [-6643.1, 14622.4], Some(0.05)),
+        ((-38, 83), [-6644.2, 14615.1], None),
+    ] {
+        assert_eq!(town.cover(k, x, z), rise, "{x} {z}");
+    }
+}
+
 type Point = [f64; 2];
 struct Home {
     row: SeoulBlock,

@@ -2,7 +2,7 @@
 use crate::canvas::{Gradient, Pen, canvas_map, css, hex};
 use crate::geom::{color, rgb, v2};
 use crate::js;
-use crate::material::{Blending, Mat, Material, Param, Program, Surfaces, WEB_LOOK};
+use crate::material::{Blending, Mat, Material, Param, Program, Surfaces, WEB_LOOK, mat};
 use crate::scene::concrete_weathering::cast_finish;
 use crate::scene::geometry::random;
 use crate::texture::Texture;
@@ -234,6 +234,8 @@ impl Surfaces {
             let name = if bump { "bumps" } else { "ribs" };
             kit.set(name, Material { map: texture.clone(), bump_map: texture, bump_scale: 0.04, ..standard(0.49, 0.) });
             if !WEB_LOOK {
+                let open = if bump { "bumps-open" } else { "ribs-open" };
+                kit.set(open, kit.material(mat(name)).plain_copy());
                 let pale = ["#dfb06c", "#a98350", "#77552c", "#f0c684", "#ecbf7a"];
                 let texture = Some(Arc::new(canvas_map(256., 256., |c, w, h| tactile_in(c, w, h, bump, pale)).repeating()));
                 let name = if bump { "bumps-ochre" } else { "ribs-ochre" };
@@ -321,7 +323,10 @@ impl Surfaces {
                 ..standard(0.82, 0.14)
             },
         );
-        kit.edit(Mat::RAIL_WEB, true, |m| m.program = Some(Program("oxidised-rail")));
+        // 이어 그린 레일뿐 아니라 조각으로 놓는 텅레일도 같은 녹빛이어야 한다.
+        for vertex in [false, true] {
+            kit.edit(Mat::RAIL_WEB, vertex, |m| m.program = Some(Program("oxidised-rail")));
+        }
         kit.set("column", standard(0.83, 0.));
         cast_finish(&kit, Mat::SEOUL_PIER);
         cast_finish(&kit, Mat::CAST_PANEL);
