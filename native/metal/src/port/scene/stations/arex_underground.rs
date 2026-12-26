@@ -92,6 +92,8 @@ pub fn arex_underground(code: &str) -> Option<Fit> {
             form: Some(Form::Round),
             lining: Some(0x84878c),
             row: true,
+            // No guide line along the platform (#972, #6408).
+            pads: true,
             lights: &[(1.75, Lamp::Spot, 2.4), (2.7, Lamp::Panel, 4.8)],
             wells: Some(16.),
             ..FIT
