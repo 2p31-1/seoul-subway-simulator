@@ -584,8 +584,9 @@ pub fn dug(c: &Course) -> Vec<(Arc<Course>, [f64; 2])> {
 /// 구로를 지난 경인선은 경부선의 밑으로 내려간다. 경부선과 셔틀의 장면에서도 그만큼 땅이 파여 있어야, 역 앞의
 /// 건물이 어느 열차에서 보아도 같은 높이에 선다.
 fn low_at_guro(c: &Course) -> Option<(Arc<Course>, [f64; 2])> {
-    /// 승강장의 끝에서 내려가기 시작하는 자리와, 경부선이 옆으로 벗어난 자리.
-    const LOW: [f64; 2] = [145., 1300.];
+    /// 두 노선의 땅이 갈리기 시작하는 역의 북쪽과, 경부선이 옆으로 벗어난 자리. 승강장 북쪽 끝의 옆에서도
+    /// 땅이 0.8 m 달랐다. 북쪽으로 파는 거리는 땅의 격자(64 m)와 파는 너비(130 m)보다 넉넉히 둔 추정이다.
+    const LOW: [f64; 2] = [-400., 1300.];
     fn trunk(c: &Course) -> Option<&Arc<Course>> {
         let mut own = c.track.trunks.iter().map(|on| &on.course);
         own.clone().find(|o| o.line.code == "K1").or_else(|| own.find_map(|o| trunk(o)))
