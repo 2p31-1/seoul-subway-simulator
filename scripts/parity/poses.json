@@ -2592,6 +2592,7 @@
 {"id": "l2r-ss-w", "route": "K2", "station": "성수", "view": "free", "dir": 1, "spot": [-150, 25, 42], "yaw": -9, "pitch": -16, "tags": ["station"], "note": "성수 지붕, 사진 1434처럼 끝에서 내려다봄"},
 {"id": "l2r-ss-e", "route": "K2", "station": "성수", "view": "free", "dir": -1, "spot": [-150, 25, 42], "yaw": -9, "pitch": -16, "tags": ["station"], "note": "성수 지붕, 반대쪽 끝"},
 {"id": "l2r-ss-branch", "route": "K2S", "station": "성수", "view": "free", "dir": 1, "spot": [-210, 25, 42], "yaw": -9, "pitch": -16, "tags": ["station"], "note": "성수지선 장면의 성수 지붕"},
+{"id": "l2-kks-bore", "route": "K2D", "station": "까치산", "view": "cab", "dir": 1, "offset": -260, "speed": 0, "tags": ["cab", "tunnel"], "note": "신정네거리~까치산 단선 굴의 벽 이음"},
 {"id": "l2r-ss-in", "route": "K2", "station": "성수", "view": "free", "dir": 1, "spot": [-20, -3.4, 2.75], "yaw": -8, "pitch": 14, "tags": ["station", "platform"], "note": "성수 승강장에서 올려다본 지붕"},
 {"id": "l2w-cj-c", "route": "K2", "station": "충정로", "view": "free", "dir": 1, "spot": [-45, -3.6, 2.75], "yaw": -30, "pitch": 0, "tags": ["tunnel", "station", "platform"], "note": "충정로 승강장 기둥 띠와 의자"},
 {"id": "gallery-300-window", "route": "Kc", "dir": 1, "station": "한남", "offset": 300, "speed": 0, "yaw": -65, "tags": ["cab", "roads", "gallery"], "note": "한남 +300 m 북쪽 차창: 2층 도로"},

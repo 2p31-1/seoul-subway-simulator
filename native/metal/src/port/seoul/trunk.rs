@@ -206,7 +206,8 @@ pub fn trunk_roads(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, [f64; 2])> 
 pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     let [down, up] = on.roads(d);
-    let gap = if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |at| on.roads_at(at)[1]) };
+    // 두 방향이 한 선로로 달리면 줄기에서 멀어지는 동안에도 사이가 없다.
+    let gap = if down == up { 0. } else if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |at| on.roads_at(at)[1]) };
     if w == 1. {
         return gap;
     }
