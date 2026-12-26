@@ -396,7 +396,7 @@ pub fn has_entrance(tile: Tile) -> bool {
 }
 
 /// Paving stones like those of the street, dull unless it rains. `tone` is that of the pavement there.
-fn pave(b: &Batch, tone: u32, [p, q, r, s]: [Vector3; 4]) {
+pub(super) fn pave(b: &Batch, tone: u32, [p, q, r, s]: [Vector3; 4]) {
     if plain_halls() {
         return b.quad(Mat::TILE, p, q, r, s, 0xbfbcb6, 1.2);
     }
