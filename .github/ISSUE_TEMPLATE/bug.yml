@@ -1,0 +1,50 @@
+name: 문제 신고 (Bug report)
+description: 앱이 멈추거나 잘못 움직일 때 · Something does not work
+title: "문제 신고: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        올린 글과 파일은 누구에게나 보입니다. 앱에서 열었다면 아래쪽 칸은 이미 채워져 있습니다.
+        Everything you post here is public. English is fine.
+  - type: textarea
+    id: what
+    attributes:
+      label: 무엇이 문제인가요? (What went wrong?)
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: 어떻게 하면 다시 나타나나요? (How can it be reproduced?)
+      description: 모르면 비워 두세요. (Optional)
+  - type: upload
+    id: files
+    attributes:
+      label: 화면 그림이나 영상 (Screenshots or video)
+      description: 그림은 10 MB까지입니다. 큰 영상은 위 칸에 링크로 적어 주세요. (Images up to 10 MB. Link to larger videos.)
+    validations:
+      required: false
+      accept: ".png,.jpg,.jpeg,.gif,.webp,.mp4,.mov,.webm,.zip"
+  - type: input
+    id: place
+    attributes:
+      label: 노선과 역 (Line and station)
+      placeholder: 3호선 · 오금행 · 옥수 → 압구정 · 운전실 · 08:14
+  - type: input
+    id: app
+    attributes:
+      label: 앱 버전 (App version)
+      description: 설정에서 디버그 모드를 켜면 화면에 나옵니다. (Shown in debug mode)
+      placeholder: "0.1.0 (48)"
+  - type: input
+    id: device
+    attributes:
+      label: 기기와 운영 체제 (Device and system)
+      placeholder: iPhone 17 Pro · iOS 26
+  - type: input
+    id: sound
+    attributes:
+      label: 소리 상태 (Sound)
+      description: 앱이 채웁니다. 소리 문제가 아니면 지워도 됩니다. (Filled in by the app)
