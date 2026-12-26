@@ -570,11 +570,19 @@ fn the_floors_of_gimpo_airport_are_joined() {
     let open = lanes.filter(|&u| walk(&[[-80., u, 0.], [-93., u, 0.]]) == 2).collect::<Vec<_>>();
     println!("개찰구를 지난 자리 {open:.1?}");
     assert!(!open.is_empty(), "개찰구가 모두 막혔다");
-    for u in [2.5, 4.75, 6.35].map(|o| mid + o) {
-        let mut path = vec![[-100., mid, 0.], [-134., u, 0.], [-157.5, u, 6.9], [-164., mid + 4., 6.9]];
-        assert_eq!(walk(&path), path.len(), "5호선 쪽으로 오르기, {u}");
+    // 둘째 개찰구도 어느 한 칸으로는 지나간다.
+    let open = (0..=22).map(|i| 12.7 + f64::from(i) * 0.2).filter(|&u| walk(&[[-115., 14.8, 0.], [-117., u, 0.], [-123., u, 0.]]) == 3).collect::<Vec<_>>();
+    println!("둘째 개찰구를 지난 자리 {open:.1?}");
+    assert!(!open.is_empty(), "둘째 개찰구가 모두 막혔다");
+    // 오르고, 디딤판에서 뒤로 돌아 5호선 승강장까지. 입에는 가운데 기둥의 양쪽으로 문이 둘 있다.
+    for (u, door) in [(13.2, 5.), (15.1, 9.), (16.9, 5.)] {
+        let mut path = vec![
+            [-124., 14.8, 0.], [-137., u, 0.], [-162.8, u, 10.7], [-167., 13., 10.7], [-167., 8.4, 10.7], [-148., 8.4, 10.7], [-141., door, 10.7],
+            [-134.5, door, 10.7], [-133., -4., 10.7], [-139., -18., 10.7],
+        ];
+        assert_eq!(walk(&path), path.len(), "5호선 승강장으로, {u}");
         path.reverse();
-        assert_eq!(walk(&path), path.len(), "5호선 쪽에서 내려오기, {u}");
+        assert_eq!(walk(&path), path.len(), "5호선 승강장에서, {u}");
     }
 }
 

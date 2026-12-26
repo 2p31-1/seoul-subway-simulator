@@ -71,6 +71,7 @@ pub mod geometry;
 pub mod geumjeong;
 mod gimpo_banks;
 mod gimpo_hall;
+mod gimpo_ways;
 pub mod gimpo_trains;
 pub mod gimpo_transfer;
 pub mod arex_road;
