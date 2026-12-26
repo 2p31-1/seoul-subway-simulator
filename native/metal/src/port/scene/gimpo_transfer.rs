@@ -3,15 +3,18 @@ use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::course::Platform;
 use crate::geom::Color;
 use crate::js;
-use crate::material::{Mat, WEB_LOOK, mat};
+use crate::material::{Mat, mat};
 use crate::scene::gates::Gates;
 use crate::scene::geometry::*;
+use crate::scene::gimpo_banks::{BANKS, HALF_WELL, LEVEL, Place, banks, between};
+use crate::scene::gimpo_hall::{CEILING, PASSAGE, guides, passage, ticket_hall};
 use crate::scene::open_station::station_doors;
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
 use crate::scene::stations::arex_parts::door_studs;
 use crate::scene::station_survey::station_survey;
+use crate::train::fleet::get_train_spec;
 use std::sync::Arc;
 
 // Seoul Metro 9, Gimpo Airport plans A-102/A-103 and section A-111.
@@ -22,7 +25,9 @@ use std::sync::Arc;
 // The doors face the same island in both basements. The unused platform
 // and siding north of Line 9 exist only on B3. Lift and escalator centres
 // are read off the column grid (X11 is the station centre, 7.5 m a bay).
-// The remaining fixtures are schematic.
+// The remaining fixtures are schematic. Both basements are drawn, since the
+// escalators between them can be walked: see gimpo_banks.rs. The trains of the
+// other road and of the other floor are in gimpo_trains.rs.
 const SPAN: f64 = 21.25;
 const SPARE: f64 = -11.35;
 
@@ -40,17 +45,28 @@ pub struct GimpoLayout {
     pub nine_track: f64,
     pub airport_track: f64,
     pub siding: Option<f64>,
+    /// 1 where the distances run to the east.
+    pub ahead: f64,
 }
 impl GimpoLayout {
     pub fn x(&self, u: f64) -> f64 {
         self.side * (if self.nine { u } else { SPAN - u })
+    }
+    /// Side of the island, seen from the road at `u`.
+    pub fn island(&self, u: f64) -> f64 {
+        js::sign(self.x(SPAN / 2.) - self.x(u))
+    }
+    /// The other basement, from the same train.
+    pub fn other(&self) -> Self {
+        let upper = !self.upper;
+        Self { upper, siding: upper.then(|| self.x(SPARE)), ..*self }
     }
 }
 pub fn gimpo_layout(st: &Platform, dir: f64) -> GimpoLayout {
     let nine = st.stop.code == "902";
     let upper = if nine { dir > 0. } else { dir < 0. };
     let x = |u: f64| st.side * (if nine { u } else { SPAN - u });
-    GimpoLayout { upper, nine, side: st.side, nine_track: x(0.), airport_track: x(SPAN), siding: upper.then(|| x(SPARE)) }
+    GimpoLayout { upper, nine, side: st.side, nine_track: x(0.), airport_track: x(SPAN), siding: upper.then(|| x(SPARE)), ahead: if upper { 1. } else { -1. } }
 }
 
 fn draw_direction(ctx: &Pen, w: f64, h: f64, upper: bool, nine: bool) {
@@ -196,17 +212,32 @@ fn level_sign(b: &Batch, upper: bool, nine: bool) -> Mat {
     key
 }
 
+/// How far the tunnel of another line is drawn beyond the platforms.
+pub const STUB: f64 = 45.;
+
 pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: [&Batch; 2], steps: &Batch) {
+    let own = gimpo_layout(st, b.course.dir);
+    floor(b, st, labels, f, own, Some((leaves, steps)));
+    // What the station asks of its boxes and lamps is about the floor of the train.
+    let (boxes, lamps) = (b.boxes.take(), b.lamps.take());
+    let lift: Lift = if own.upper { (BESIDE, |_, _, _| -LEVEL) } else { (BESIDE, |_, _, _| LEVEL) };
+    b.raised(lift, || floor(b, st, labels, f, own.other(), None));
+    b.boxes.replace(boxes);
+    b.lamps.replace(lamps);
+}
+
+/// One basement. `doors`: the leaves for the train of the player, on its own floor.
+fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, doors: Option<([&Batch; 2], &Batch)>) {
     let c = &b.course;
     let t = &c.line.train;
-    let layout = gimpo_layout(st, c.dir);
-    let GimpoLayout { upper, nine, nine_track, airport_track, siding, .. } = layout;
+    let GimpoLayout { upper, nine, nine_track, airport_track, siding, ahead, .. } = layout;
+    let player = doors.is_some();
     let x = |u: f64| layout.x(u);
     let a = st.d - st.half;
     let z = st.d + st.half;
     let e = st.edge;
     let mid = SPAN / 2.;
-    let at = |east: f64| st.d + east * (if upper { 1. } else { -1. });
+    let at = |east: f64| st.d + east * ahead;
     let roof = 5.82;
     // Eastbound B3 in the Line 9 photo, Incheon Airport-bound B4 in the
     // AREX photo. Keep the same island finish from either train.
@@ -216,16 +247,28 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     let ceiling = f + (if upper { 4.27 } else { 3.16 });
     let left = if upper { SPARE - 2.51 } else { -2.55 };
     let right = SPAN + 2.55;
-    let escalators: Vec<f64> = [-34., 26., 55.5].into_iter().filter(|t: &f64| t.abs() + 8. <= st.half).collect();
+    let place = Place { b, middle: st.d, ahead, x: &x, mid, floor: f };
+    // Openings in the floor and in the ceiling.
+    let wells: Vec<_> = BANKS.iter().filter_map(|k| k.well()).collect();
+    let hatches: Vec<_> = BANKS.iter().filter_map(|k| k.hatch()).collect();
+    let (below, above) = if upper { (wells, hatches) } else { (vec![], wells) };
+    let taken: Vec<_> = BANKS.iter().filter_map(|k| k.taken(upper)).collect();
+    let ends = [-st.half, st.half];
     let strip = |material: Mat, u: f64, v: f64, y: f64, color: u32| {
         b.sweep(material, a, z, &[P(x(u), y), P(x(v), y)], color, 1.67, 1.8);
     };
     let soffit = |u: f64, v: f64, color: Color| b.sweep(Mat::LIGHT, a, z, &[P(x(u), ceiling), P(x(v), ceiling)], color, 1.67, 1.8);
-    strip(Mat::BED, left, right, -0.425, 0x585450);
-    strip(Mat::LINER, left, right, roof, 0x959596);
+    let (inner, outer) = (mid - HALF_WELL, mid + HALF_WELL);
+    for (key, y, color, holes) in [(Mat::BED, -0.425, 0x585450, &below), (Mat::LINER, roof, 0x959596, &above)] {
+        strip(key, left, inner, y, color);
+        strip(key, outer, right, y, color);
+        for part in between(ends[0], ends[1], holes) {
+            place.strip(key, part, inner, outer, y, color, 1.67);
+        }
+    }
     // The player's rail and contact wire come from trackSection.
     for q in [Some(nine_track), Some(airport_track), siding].into_iter().flatten() {
-        if q == 0. {
+        if player && q == 0. {
             continue;
         }
         b.sweep(Mat::CEMENT, a, z, &[P(q - 1.45, -0.42), P(q - 1.26, -0.23), P(q + 1.26, -0.23), P(q + 1.45, -0.42)], 0x676561, 1., 3.2);
@@ -279,7 +322,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
                 let w = if nine { 2.18 } else { 3.85 };
                 let h = if nine { 1.09 } else { 0.82 };
                 b.box_(Mat::STEEL, d, x(u) + face * 0.055, 2.47, 0.108, h + 0.076, w + 0.074, 0x333839);
-                b.face(labels.name_for(false), d, x(u) + face * 0.114, 2.47, w, h, face * HALF, 0xffffff, 0.);
+                b.face(labels.name_for(!player), d, x(u) + face * 0.114, 2.47, w, h, face * HALF, 0xffffff, 0.);
             } else if i % 2. != 0. && !labels.ads.is_empty() {
                 b.face(
                     labels.ads[(i.abs() % labels.ads.len() as f64) as usize],
@@ -302,21 +345,19 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         b.sweep(PAVING, a, z, &around, color, PAVING_PITCH, 1.3);
     };
     // Dark polished stone between the rows of columns (photos 227 and 4160).
-    let floor = |u: f64, v: f64, start: f64, end: f64| b.sweep(PAVING, start, end, &[P(x(u), f), P(x(v), f)], 0x858a8d, PAVING_PITCH, 1.3);
-    deck(e, mid - 3.68, survey.floor.unwrap_or(0xe2dfd4));
+        deck(e, mid - 3.68, survey.floor.unwrap_or(0xe2dfd4));
     deck(mid + 3.68, SPAN - e, arex.floor.or(survey.floor).unwrap_or(0xe2dfd4));
-    for s in [-1., 1.] {
-        floor(mid + s * 2.15, mid + s * 3.68, a, z);
+    // Dark polished stone between the rows of columns (photos 227 and 4160).
+    for part in between(ends[0], ends[1], &below) {
+        place.strip(PAVING, part, inner, outer, f, 0x858a8d, PAVING_PITCH);
     }
-    let mut start = a;
-    if upper {
-        for &centre in &escalators {
-            floor(mid - 2.15, mid + 2.15, start, at(centre) - 6.94);
-            start = at(centre) + 6.94;
-        }
+    let pale = tint(survey.ceiling.unwrap_or(0xe0ded5), 0.62);
+    soffit(e, inner, pale);
+    soffit(outer, SPAN - e, pale);
+    for part in between(ends[0], ends[1], &above) {
+        let [a, z] = place.span(part);
+        b.sweep(Mat::LIGHT, a, z, &[P(x(inner), ceiling), P(x(outer), ceiling)], pale, 1.67, 1.8);
     }
-    floor(mid - 2.15, mid + 2.15, start, z);
-    soffit(e, SPAN - e, tint(survey.ceiling.unwrap_or(0xe0ded5), 0.62));
     if upper {
         deck(SPARE + e, -e, 0xb2b0ab);
         soffit(SPARE + e, -e, tint(0xc8c8c1, 0.5));
@@ -334,7 +375,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             b.box_(Mat::STRIP, d, x(SPARE / 2. + 1.38), ceiling - 0.07, 0.14, 0.084, 3.65, 0xe0e3db);
             if nine {
                 b.box_(Mat::STEEL, d, x(-e - 0.23), f + 1.56, 0.1, 0.93, 1.87, 0x262e36);
-                b.face(labels.name_for(false), d, x(-e - 0.16), f + 1.56, 1.76, 0.88, -js::sign(x(-e)) * HALF, 0xffffff, 0.);
+                b.face(labels.name_for(!player), d, x(-e - 0.16), f + 1.56, 1.76, 0.88, -js::sign(x(-e)) * HALF, 0xffffff, 0.);
             }
         }
     }
@@ -345,6 +386,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     let gates = |car: usize| -> Vec<f64> {
         if through { vec![-7.08, -2.36, 2.36, 7.08] } else { t.doors_of(car).collect() }
     };
+    let other_train = get_train_spec(if nine { "Ke" } else { "K9" }, None);
     for i in js::range(0., t.count) {
         let centre = c.car(st.d, i);
         let body = Some(c.coach(centre));
@@ -354,6 +396,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             if through {
                 continue;
             }
+            let Some((_, steps)) = doors else { continue };
             let sill = c.body_edge(centre, dz, st.side, body);
             if e - sill > 0.112 {
                 steps.box_r(
@@ -373,6 +416,12 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         }
     }
     positions.sort_by(f64::total_cmp);
+    // The doors across the island are where the cars of the other line stop.
+    let across = |centre: f64, car: usize| -> Vec<f64> { other_train.doors_of(car).map(|dz| centre - dz).collect() };
+    let half = other_train.count * other_train.length / 2.;
+    let mut across_all: Vec<f64> =
+        (0..other_train.count as usize).flat_map(|i| across(st.d + half - (i as f64 + 0.5) * other_train.length, i)).collect();
+    across_all.sort_by(f64::total_cmp);
     let width = js::max(1.96, t.door_width + 0.44);
     for local in [true, false] {
         let edge = x(if local { e } else { SPAN - e });
@@ -389,13 +438,15 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             boards.operator = key;
         }
         // Eight-car gate banks, but only the six occupied cars open.
-        let reserve = st.half >= 81. && t.count == 6.;
+        let own = local == nine;
+        let positions = if own { &positions } else { &across_all };
+        let reserve = st.half >= 81. && (if own { t.count } else { other_train.count }) == 6.;
         let split = if reserve { 60. } else { st.half };
-        let row = (through || local != nine).then(|| Gates::new(b));
+        let row = (through || !player || !own).then(|| Gates::new(b));
         station_doors(
             b,
             &boards,
-            &positions,
+            positions,
             edge,
             s,
             f,
@@ -403,15 +454,15 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             line as f64,
             st.d - split,
             st.d + split,
-            Some(row.as_ref().map_or(leaves, Gates::both)),
+            row.as_ref().map(Gates::both).or(doors.map(|d| d.0)),
             None,
         );
         if let Some(row) = row {
-            row.keep(b, &positions, edge, f);
+            row.keep(b, positions, edge, f);
         }
         if reserve {
             for o in [-1., 1.] {
-                let mut unused: Vec<f64> = gates(1).into_iter().map(|dz| st.d + o * 70. - dz).collect();
+                let mut unused: Vec<f64> = if own { gates(1).into_iter().map(|dz| st.d + o * 70. - dz).collect() } else { across(st.d + o * 70., 1) };
                 unused.sort_by(f64::total_cmp);
                 station_doors(
                     b,
@@ -462,7 +513,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             );
         }
         b.sweep(Mat::RIBS, a, z, &[P(edge + s * 2.95, f + 0.01), P(edge + s * 3.23, f + 0.01)], 0xedd188, 0.3, 3.2);
-        for &d in &positions {
+        for &d in positions {
             door_studs(b, d, &|u| edge + s * u, f, false, 0xffd048);
             if local && upper {
                 for i in js::range(0., 4.) {
@@ -501,6 +552,10 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             }
             let rows: &[f64] = if upper { &[1.62, 3.63, 5.86] } else { &[5.86] };
             for &offset in rows {
+                // The row over the stone gives way to the escalators.
+                if offset > 5. && above.iter().any(|h| i * 7.5 > h[0] - 2.7 && i * 7.5 < h[1] + 2.7) {
+                    continue;
+                }
                 b.box_(Mat::LIGHT, d, edge + s * offset, ceiling - 0.061, 0.37, 0.115, 4.92, GREY);
                 b.box_(Mat::STRIP, d, edge + s * offset, ceiling - 0.131, 0.27, 0.035, 4.75, 0xfff8e8);
             }
@@ -529,7 +584,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     let limit = js::floor((st.half - 4.) / 7.5);
     for i in js::range(-limit, limit + 1.) {
         let east = i * 7.5;
-        if js::abs(east + 56.25) < 4. || escalators.iter().any(|&c| js::abs(c - east) < 8.) {
+        if js::abs(east + 56.25) < 4. || taken.iter().any(|t| east > t[0] - 2. && east < t[1] + 2.) {
             continue;
         }
         for o in [-1., 1.] {
@@ -550,53 +605,11 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             b.box_(Mat::RUBBER, at(east + 0.68), x(14.96), f + 0.579, 0.193, 0.052, 0.087, 0x342f2b);
         }
     }
-    // Paired escalators in the middle, between the two rows of columns.
-    for &centre in &escalators {
-        let d = at(centre);
-        if upper {
-            b.box_(Mat::RUBBER, d, x(mid), -0.38, 4.31, 0.023, 13.9, 0x25292d);
-        } else {
-            // Pale casing under the two flights.
-            let (run, rise, way) = (6.1, ceiling - f, js::sign(at(1.) - at(0.)));
-            let slope = way * js::atan(rise / run);
-            let length = js::hypot(&[run, rise]);
-            b.box_r(Mat::PAINT, at(centre - 6.6 + run / 2.), x(mid), f + rise / 2. - 0.13, 4.1, 0.08, length, 0xc6c9ca, 0., slope, 0.);
-            if !WEB_LOOK {
-                // The low end below the casing is walled in, up to where people
-                // can walk under it. How far is an estimate.
-                let far = run * 2.15 / rise;
-                let p = |u: f64, o: f64, h: f64| b.coord(at(centre - 6.6 + u), x(mid + o * 2.05), f + h);
-                let top = far * rise / run - 0.14;
-                for o in [-1., 1.] {
-                    b.quad(Mat::PAINT, p(0.3, o, 0.), p(far, o, 0.), p(far, o, top), p(0.3, o, 0.02), 0xb9bcbd, 1.);
-                    b.quad(Mat::BASE, p(0.5, o * 1.003, 0.), p(far, o * 1.003, 0.), p(far, o * 1.003, 0.12), p(0.5, o * 1.003, 0.1), 0x35383a, 1.);
-                }
-                b.quad(Mat::PAINT, p(far, -1., 0.), p(far, 1., 0.), p(far, 1., top), p(far, -1., top), 0xc2c5c6, 1.);
-                b.quad(Mat::BASE, p(far + 0.01, -1., 0.), p(far + 0.01, 1., 0.), p(far + 0.01, 1., 0.12), p(far + 0.01, -1., 0.12), 0x35383a, 1.);
-            }
-        }
-        for i in js::range(0., 42.) {
-            let y = f + (if upper { -1. } else { 1. }) * i * 0.164;
-            if y < -0.29 || y > ceiling {
-                break;
-            }
-            for o in [-1., 1.] {
-                b.box_(Mat::STEEL, at(centre - 6.7 + i * 0.323), x(mid + o), y + 0.043, 1.84, 0.18, 0.327, 0x61676a);
-            }
-        }
-        for u in [mid - 2., mid, mid + 2.] {
-            let d1 = at(centre - 6.93);
-            let d2 = at(centre + (if upper { 6.93 } else { -0.5 }));
-            let y0 = f + 0.96;
-            let y1 = if upper { y0 } else { ceiling };
-            if !upper {
-                b.rod(Mat::STEEL, b.coord(d1, x(u), y0 - 0.45), b.coord(d2, x(u), y1 - 0.45), 0.08, 0x9eb7b9, 0.12);
-            }
-            b.rod(Mat::RUBBER, b.coord(d1, x(u), y0), b.coord(d2, x(u), y1), 0.057, 0x222426, 0.);
-            if upper {
-                b.box_(Mat::STEEL, d, x(u), f + 0.48, 0.125, 0.96, 13.9, 0xa8aaaa);
-            }
-        }
+    banks(&place, upper, ceiling);
+    guides(&place, upper, ceiling);
+    if upper {
+        passage(&place, st, labels);
+        ticket_hall(&place);
     }
     let lift = at(-56.25);
     b.box_(Mat::STEEL, lift, x(mid), 0.5 * (f + ceiling), 5.23, ceiling - f, 4.97, GREY);
@@ -606,10 +619,20 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             b.box_(Mat::BASE, lift + k * 0.47, x(mid + o * 2.67), f + 1.11, 0.045, 2.19, 0.92, 0xbcbfbf);
         }
     }
-    // Portal walls close off the passenger spaces, leaving the two live
-    // running roads unobstructed through both ends of the station.
-    for d in [a, z] {
-        b.box_(Mat::CEMENT, d, x(mid), roof / 2., SPAN - 2. * e, roof, 0.25, 0xb1afab);
+    // Portal walls close off the passenger spaces, leaving the live running
+    // roads unobstructed through both ends of the station.
+    for east in ends {
+        let d = at(east);
+        if upper && east < 0. {
+            // Open to the gates and the way to Line 5.
+            for o in [-1., 1.] {
+                let (from, to) = (PASSAGE, mid - e);
+                b.box_(Mat::CEMENT, d, x(mid + o * (from + to) / 2.), roof / 2., to - from, roof, 0.25, 0xb1afab);
+            }
+            b.box_(Mat::BASE, d, x(mid), (f + CEILING + roof) / 2., 2. * PASSAGE, roof - f - CEILING, 0.25, 0xc4c7c6);
+        } else {
+            b.box_(Mat::CEMENT, d, x(mid), roof / 2., SPAN - 2. * e, roof, 0.25, 0xb1afab);
+        }
         for u in [left - 0.3, right + 0.3] {
             b.box_(Mat::CEMENT, d, x(u), 2.77, 1.55, 6.55, 0.25, 0x8d8c89);
         }
@@ -619,9 +642,26 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         let roads: &[f64] = if upper { &[0., SPAN, SPARE] } else { &[0., SPAN] };
         for &u in roads {
             b.box_(Mat::CEMENT, d, x(u), 5.42, 4.64, 0.8, 0.25, 0x797b78);
-            if x(u) != 0. {
+            if player && x(u) == 0. {
+                continue;
+            }
+            if u == SPARE {
                 b.box_(Mat::RUBBER, d, x(u), 2.3, e * 2., 5.45, 0.18, 0x0f1316);
+            } else {
+                stub(&place, east, x(u));
             }
         }
     }
+}
+/// The mouth of a tunnel out of which the trains of another road come. The
+/// line itself is not drawn, so it ends in the dark.
+fn stub(p: &Place, east: f64, x: f64) {
+    let (b, side) = (p.b, js::sign(east));
+    let [a, z] = p.span(if side > 0. { [east, east + STUB] } else { [east - STUB, east] });
+    let wall = [P(x - 2.05, -0.42), P(x - 2.05, 5.02), P(x + 2.05, 5.02), P(x + 2.05, -0.42), P(x - 2.05, -0.42)];
+    b.sweep(Mat::CEMENT, a, z, &wall, 0x54565a, 1., 3.2);
+    for o in [-0.751, 0.751] {
+        b.sweep(Mat::STEEL, a, z, &[P(x + o - 0.034, -0.16), P(x + o - 0.034, 0.), P(x + o + 0.034, 0.), P(x + o + 0.034, -0.16)], 0x7d6453, 1., 3.2);
+    }
+    b.box_(Mat::RUBBER, p.at(east + side * STUB), x, 2.3, 4.2, 5.5, 0.18, 0x08090b);
 }

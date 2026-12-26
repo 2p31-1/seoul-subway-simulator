@@ -65,6 +65,7 @@ use super::seoul_land::SeoulLand;
 use super::signal_traffic::Estimates;
 use super::station::Station;
 use super::town::Town;
+use super::gimpo_trains::Across;
 use super::traffic::free_timetable;
 use super::street_finish::{SignSheet, street_lighting, street_materials};
 use super::street_walkers::Parade;
@@ -256,13 +257,14 @@ impl RailWorld {
         // None of these waits for another. The trains make materials in no
         // fixed order there, so they get their places when they are shown.
         kit.order_by_draws(true);
-        let (own, other, dispatch, blocks, ground, timetable) = std::thread::scope(|s| {
+        let (own, other, dispatch, blocks, ground, timetable, across) = std::thread::scope(|s| {
             let own = s.spawn(|| Player::assemble(c, &kit, sim, net));
             let other = s.spawn(|| OtherTrains::assemble(c, &kit));
             let metro = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]);
             let dispatch = s.spawn(move || metro.then(|| dispatch(sim, net)));
             let blocks = s.spawn(Blocks::load);
             let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
+            let across = s.spawn(|| Across::open(c, net, |f| read(&format!("data/{f}")).ok()));
             let envelope = s.spawn(|| Arc::new(Clearance::new(&map)));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
@@ -270,7 +272,7 @@ impl RailWorld {
             let ground = Grounds::load_files().map(|(data, hills, power)| {
                 (SeoulLand::new(&map, &data, &done(envelope)), data, hills, power)
             });
-            (done(own), done(other), done(dispatch), done(blocks), ground, done(timetable))
+            (done(own), done(other), done(dispatch), done(blocks), ground, done(timetable), done(across))
         });
         kit.order_by_draws(false);
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
@@ -355,6 +357,7 @@ impl RailWorld {
             course,
             kit,
         };
+        out.others.across = across;
         out.switch_to(sim, mode, sink);
         Ok(out)
     }
@@ -880,6 +883,7 @@ impl RailWorld {
     fn open_screens(&mut self, sim: &Simulation, sink: &mut dyn SceneSink) {
         let mut trains = self.others.traffic.doors();
         trains.extend(self.others.guests().iter().filter_map(|t| t.opened()));
+        trains.extend(self.others.across_doors(&self.course));
         for (&i, stop) in &mut self.stations {
             let s = &mut stop.station;
             let moved = s.update(if i == sim.current { sim.screen_doors() } else { 0. }, &trains);
