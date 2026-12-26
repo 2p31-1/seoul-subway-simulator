@@ -413,7 +413,10 @@ impl Traffic {
         self.distance = (at - d).abs();
         let nearest = c.nearest(at);
         let turned = crossed(c, at, swapped) && island_between(c, nearest);
-        let side = c.door_side(nearest) * if turned { -1. } else { 1. };
+        let side = match far_side(c, nearest, inner) {
+            Some(side) => side * c.layout_sign(nearest.d),
+            None => c.door_side(nearest) * if turned { -1. } else { 1. },
+        };
         let door = clamp((dwell - 1.).min(since - 1.) / 1.9, 0., 1.);
         // It faces the other way.
         self.other.edge = (door > 0.).then(|| beside(c, at, ortho(at), -side));
@@ -459,6 +462,23 @@ fn swapped(c: &Course, service: &Service) -> Vec<bool> {
 /// player who waits on the loop has the other loop across, not the main.
 fn crossed(c: &Course, p: f64, swapped: bool) -> bool {
     refuge(c, p).is_some() || swapped && c.nearest(p).siding.is_some()
+}
+/// On which side of itself an opposing train of Line 1 has its platform, where that does not
+/// mirror the player's: `side` of the stops that seoul/network.rs and gyeongin_platforms.rs make.
+/// `inner` is whether it runs on the express pair.
+fn far_side(c: &Course, st: &Platform, inner: bool) -> Option<f64> {
+    if !c.line.code.starts_with("K1") {
+        return None;
+    }
+    let down = c.dir < 0.;
+    match &*st.stop.name {
+        // The island is on the right of the trains down, and those up have a platform on their left.
+        "광운대" | "외대앞" => Some(if down { 1. } else { -1. }),
+        "신도림" => Some(if inner || down { 1. } else { -1. }),
+        // Two islands, each between the two roads of one direction.
+        _ if c.line.code == "K1" && st.parallel && matches!(st.siding.as_deref(), Some("inner" | "outer")) && st.layout.as_deref() == Some("twin") => Some(if inner { -1. } else { 1. }),
+        _ => None,
+    }
 }
 /// Whether the platform of a station is between the main and the loop. Trains on
 /// the two open their doors toward each other.
