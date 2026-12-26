@@ -989,7 +989,7 @@ impl Interface {
     fn measure_map(&mut self) -> bool {
         let Some((area, controls)) = start::map_place(&self.tree) else { return false };
         self.place = area;
-        self.map.resize(f64::from(area[2]), f64::from(area[3]), f64::from(self.window.scale), f64::from(self.tree.grid), &controls)
+        self.map.resize(&self.catalog, f64::from(area[2]), f64::from(area[3]), f64::from(self.window.scale), f64::from(self.tree.grid), &controls)
     }
     fn build(&mut self, clock: f64, view: Option<&View>) {
         let Window { width, height, scale } = self.window;

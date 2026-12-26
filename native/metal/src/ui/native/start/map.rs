@@ -185,6 +185,8 @@ pub struct Map {
     player: Option<[f64; 2]>,
     /// Controls over the map: left, top, right, bottom.
     controls: Vec<Box4>,
+    /// Nobody moved it since it was opened.
+    fresh: bool,
     hits: Vec<Hit>,
     painter: Painter,
     base: Option<Base>,
@@ -225,6 +227,8 @@ fn margin(side: f64) -> f64 {
 /// Between letters, like the text around the map. Chromium hands it to the
 /// canvas in pixels of the screen.
 const SPACING: f64 = -0.35;
+/// What the first map shows in the middle, in metres.
+const OVERVIEW: [f64; 2] = [900., 2850.];
 impl Map {
     /// `ground` is data/seoul-map.json.
     pub fn new(catalog: &Catalog, ground: &[Vec<Vec<[f64; 2]>>], pick: Pick) -> Self {
@@ -236,7 +240,8 @@ impl Map {
             path
         };
         Self {
-            center: [900., 2850.],
+            center: OVERVIEW,
+            fresh: true,
             zoom: 0.049,
             size: [0.; 2],
             ratio: 1.,
@@ -274,7 +279,7 @@ impl Map {
     /// Size in points. Pictures have at most two pixels per point.
     /// Returns whether anything is new.
     /// `grid` is that of the layout tree.
-    pub fn resize(&mut self, width: f64, height: f64, scale: f64, grid: f64, controls: &[Box4]) -> bool {
+    pub fn resize(&mut self, catalog: &Catalog, width: f64, height: f64, scale: f64, grid: f64, controls: &[Box4]) -> bool {
         let ratio = scale.min(2.);
         // Whole points, like the size which a browser reports.
         let (width, height) = (width.round(), height.round());
@@ -289,13 +294,27 @@ impl Map {
             self.grid = grid;
             self.controls = controls.to_vec();
             self.image = None;
+            if self.fresh {
+                self.open(catalog);
+            }
         }
         new
+    }
+    /// The first look: the middle of the city, or the chosen station where a
+    /// small map would hide it.
+    fn open(&mut self, catalog: &Catalog) {
+        let stop = &catalog.routes[self.pick.route].stops[self.pick.stop];
+        let at = |i: usize, v: f64| (v - OVERVIEW[i]) * self.zoom + self.size[i] / 2.;
+        let (x, y, around) = (at(0, stop.x), at(1, stop.y), 24.);
+        let [w, h] = self.size;
+        let inside = x > around && x < w - around && y > around && y < h - around;
+        let hidden = |b: &Box4| x + around > b[0] && x - around < b[2] && y + around > b[1] && y - around < b[3];
+        self.center = if inside && !self.controls.iter().any(hidden) { OVERVIEW } else { [stop.x, stop.y] };
     }
     /// Keep the point under the pointer where it is. Call `settle` when the
     /// gesture is over.
     pub fn scale_at(&mut self, factor: f64, x: f64, y: f64) {
-        self.moving = true;
+        (self.moving, self.fresh) = (true, false);
         let next = (self.zoom * factor).clamp(0.002, 0.38);
         let shift = 1. / self.zoom - 1. / next;
         self.center[0] += (x - self.size[0] / 2.) * shift;
@@ -314,14 +333,14 @@ impl Map {
         }
     }
     pub fn pan(&mut self, dx: f64, dy: f64) {
-        self.moving = true;
+        (self.moving, self.fresh) = (true, false);
         self.center[0] -= dx / self.zoom;
         self.center[1] -= dy / self.zoom;
         self.image = None;
     }
     /// Look at a place, in metres, with pixels per metre.
     pub fn look(&mut self, center: [f64; 2], zoom: f64) {
-        (self.center, self.zoom) = (center, zoom);
+        (self.center, self.zoom, self.fresh) = (center, zoom, false);
         self.image = None;
     }
     /// Show the whole route.
@@ -333,11 +352,12 @@ impl Map {
         }
         let (w, h) = (b[2] - b[0], b[3] - b[1]);
         self.center = [b[0] + w / 2., b[1] + h / 2.];
+        self.fresh = false;
         self.zoom = (self.size[0] * 0.8 / w).min(self.size[1] * 0.72 / h).min(0.18);
         self.image = None;
     }
     pub fn select(&mut self, catalog: &Catalog, pick: Pick, recenter: bool, player: Option<[f64; 2]>) {
-        (self.pick, self.player) = (pick, player);
+        (self.pick, self.player, self.fresh) = (pick, player, false);
         if recenter {
             let s = &catalog.routes[pick.route].stops[pick.stop];
             self.center = player.unwrap_or([s.x, s.y]);

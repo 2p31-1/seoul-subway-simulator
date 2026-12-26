@@ -44,11 +44,11 @@ fn ground_from_the_other_thread() {
         for map in [&mut hurried, &mut patient] {
             match step {
                 // The second window is on another display.
-                0 => _ = map.resize(400., 300., 1., 1., &[]),
+                0 => _ = map.resize(&catalog, 400., 300., 1., 1., &[]),
                 1 => (0..30).for_each(|_| map.pan(-9., 4.)),
                 2 => map.scale_at(1.7, 90., 40.),
-                3 => _ = map.resize(460., 333., 1., 1., &[]),
-                4 => _ = map.resize(460., 333., 2., 1., &[]),
+                3 => _ = map.resize(&catalog, 460., 333., 1., 1., &[]),
+                4 => _ = map.resize(&catalog, 460., 333., 2., 1., &[]),
                 _ => map.select(&catalog, Pick { route: 1, stop: 12, way: 1 }, true, None),
             }
             map.image(&catalog);
@@ -73,13 +73,13 @@ fn ground_from_the_other_thread() {
 fn dragging_shows_no_edge() {
     let (catalog, mut map) = little_map();
     map.patient = true;
-    map.resize(300., 200., 1., 1., &[]);
+    map.resize(&catalog, 300., 200., 1., 1., &[]);
     map.look([17000., 2000.], 0.05);
     for _ in 0..40 {
         map.pan(13., 0.);
         let dragged = pixels(&map.image(&catalog).unwrap().0);
         let (_, mut fresh) = little_map();
-        fresh.resize(300., 200., 1., 1., &[]);
+        fresh.resize(&catalog, 300., 200., 1., 1., &[]);
         fresh.look(map.center(), 0.05);
         assert_eq!(empty(&dragged), empty(&pixels(&fresh.image(&catalog).unwrap().0)));
     }
@@ -101,4 +101,30 @@ fn names_keep_clear_of_other_markers() {
     assert_eq!(find(&[], &all, false), None);
     assert_eq!(find(&[[100., 90., 130., 100.]], &all, true), Some(places[1]));
     assert_eq!(place(&places, 40., [140., 200.], &[], &[], false), Some(places[1]));
+}
+
+/// The first look keeps to the city as long as the chosen station can be seen,
+/// and stays where a finger leaves it.
+#[test]
+fn the_first_map_shows_the_chosen_station() {
+    let (catalog, mut map) = little_map();
+    let stop = &catalog.routes[0].stops[9];
+    let (stop, zoom) = ([stop.x, stop.y], map.zoom());
+    let middle = map.center();
+    // Just inside of a wide window.
+    let wide = ((stop[0] - middle[0]).abs() * zoom + 30.) * 2.;
+    map.resize(&catalog, wide, 600., 1., 1., &[]);
+    assert_eq!(map.center(), middle);
+    // Below a control, and in a window which is too small.
+    let [x, y] = [0, 1].map(|i| (stop[i] - middle[i]) * zoom + [wide, 600.][i] / 2.);
+    map.resize(&catalog, wide, 600., 1., 1., &[[x - 100., y - 60., x + 20., y - 20.]]);
+    assert_eq!(map.center(), stop);
+    map.resize(&catalog, 320., 148., 1., 1., &[]);
+    assert_eq!(map.center(), stop);
+    map.resize(&catalog, wide, 600., 1., 1., &[]);
+    assert_eq!(map.center(), middle);
+    map.pan(30., 0.);
+    let left = map.center();
+    map.resize(&catalog, 320., 148., 1., 1., &[]);
+    assert_eq!(map.center(), left);
 }
