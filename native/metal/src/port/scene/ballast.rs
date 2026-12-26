@@ -1,4 +1,5 @@
 //! `src/scene/ballast.ts`.
+use super::guro_junction::own_bed;
 use super::geometry::{Batch, P3, PI, ProfilePoint, Sweep, WHITE, random, tint};
 use super::turnout::{Axis, rail_centre};
 use crate::course::{Course, Frame};
@@ -388,7 +389,7 @@ const SPARSE: [usize; 3] = [9, 5, 3];
 // A sparse layer of angular fragments breaks the straight edge of the
 // textured shoulder. All fragments in a streamed batch share one mesh.
 pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) {
-    let pale = bed_surface(b, a, z, axis, dim);
+    let pale = bed_surface(b, a, z, axis, dim, if player { own_bed(&b.course, a, z) } else { None });
     let detail = b.course.line.train.gauge > 0.;
     if !player && !detail || a == z {
         return;
@@ -425,7 +426,7 @@ impl<'a, R> TrackBeds<'a, R> {
     /// out of all the roads.
     pub fn lay(&self, axis: Axis, one: impl Fn(&R) -> f64) {
         let Self { batch: b, a, z, dim, roads, .. } = *self;
-        let pale = bed_surface(b, a, z, axis, dim);
+        let pale = bed_surface(b, a, z, axis, dim, None);
         if b.course.line.train.gauge <= 0. || a == z {
             return;
         }
@@ -511,7 +512,7 @@ impl Road {
 /// 본선 노반의 색. 자갈 사진에 곱한다.
 pub const BED_TONE: u32 = 0xa99f92;
 /// The swept bed under one road. Returns how pale its stone is.
-fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64) -> f64 {
+fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f64; 2]>) -> f64 {
     let origin = (a / WEATHER_PERIOD).floor() * WEATHER_PERIOD;
     let pale = pale_stone(&b.course, (a + z) / 2.);
     // The Gyeongin four-track section (vVKWyFbRGKY, 2155–2405 s) has a
@@ -522,6 +523,12 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64) -> f64 {
     } else {
         BED_PROFILE
     };
+    let profile = reach.map_or(profile, |[left, right]| {
+        profile.map(|[x, y, k]| {
+            let end = js::max(-left, js::min(right, x));
+            if end == x { [x, y, k] } else { [end, surface_height(end.abs()), k] }
+        })
+    });
     b.sweep_with(
         track_stone(&b.kit),
         a,
