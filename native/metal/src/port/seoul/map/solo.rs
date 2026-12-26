@@ -475,11 +475,13 @@ pub fn third_end(c: &Course, st: &Platform) -> Option<f64> {
 ///   1167초가 4.27 m, 1770초가 4.31 m다.
 /// - 의정부선: OSM은 2.2~7.3 m이고 가운데 값이 4.0 m다. BxtZRlTuhHQ 339~1239초에 역 안까지 고르다. 레일이 없는
 ///   고무차륜이라 영상에서 재지 못해 OSM의 가운데 값을 쓴다(추정).
+/// - 경강선: 지상에서 OSM은 1.4~9 m로 흔들린다. y1SC3C0GhiI 828~2300초의 지상 구간에서 역 안까지 고르고, 궤간으로 재면
+///   1434초가 3.97 m, 1797초가 4.11 m, 신둔도예촌의 승강장 사이인 1698초가 3.97 m다.
 pub fn steady_gap(c: &Course) -> Option<(f64, bool)> {
     match c.line.code.as_str() {
         "Kb" => Some((4.3, false)),
         "Kk" => Some((4.3, true)),
-        "Kj" | "KjD" => Some((4., true)),
+        "Kj" | "KjD" | "Kh" => Some((4., true)),
         _ => None,
     }
 }
@@ -727,12 +729,12 @@ mod tests {
             assert!(open > 4000, "{open}");
         }
     }
-    /// 용인선과 의정부선의 두 선로는 상대식 승강장 사이에서도 한 간격이다. 섬식 승강장과 단선, 굴의 둘레는 뺀다.
+    /// 용인선, 의정부선, 경강선의 두 선로는 상대식 승강장 사이에서도 한 간격이다. 섬식 승강장과 단선, 굴의 둘레는 뺀다.
     #[test]
-    fn the_light_lines_keep_one_spacing() {
+    fn the_even_lines_keep_one_spacing() {
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
         let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
-        for (key, want) in [("Kk", 4.3), ("Kj", 4.)] {
+        for (key, want) in [("Kk", 4.3), ("Kj", 4.), ("Kh", 4.)] {
             for c in db.trunk(key) {
                 let mut seen = 0;
                 let island = |d: f64| {
@@ -748,7 +750,7 @@ mod tests {
                     let gap = gap_at(&c, d);
                     assert!((gap - want).abs() < 0.02, "{key} {} {d}: {gap}", c.nearest(d).stop.name);
                 }
-                assert!(seen as f64 > c.length / 2., "{key}: {seen}");
+                assert!(seen as f64 > c.length * if key == "Kh" { 0.2 } else { 0.5 }, "{key}: {seen}");
             }
         }
     }

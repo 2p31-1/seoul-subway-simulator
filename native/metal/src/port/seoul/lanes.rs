@@ -183,9 +183,6 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
             if open_island(s) && !south {
                 return Some((s.d, s.half + 10., gap_at(c, s.d)));
             }
-            if let Some((gap, true)) = steady {
-                return Some((s.d, s.half + 10., gap));
-            }
             let mut own: Vec<f64> = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half).filter_map(|i| mapped[i]).collect();
             own.sort_by(f64::total_cmp);
             // 종점에서는 상행 자료가 승강장에 닿기 전에 끝나기도 한다. 가장 가까운 값을 쓴다.
@@ -195,7 +192,8 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
             };
             // 경강선의 승강장은 열차보다 길다. 그 끝까지 간격이 같아야 가장자리가 곧다.
             let reach = if c.line.code == "Kh" { js::max(platform_reach(c, s, -1.), platform_reach(c, s, 1.)) } else { s.half };
-            own.get(own.len() / 2).copied().or_else(beyond).map(|x| (s.d, reach + 10., clamp(x, limits[0], limits[1])))
+            let even = steady.filter(|s| s.1).map(|s| s.0);
+            even.or_else(|| own.get(own.len() / 2).copied()).or_else(beyond).map(|x| (s.d, reach + 10., clamp(x, limits[0], limits[1])))
         })
         .collect();
     // 아직 쓸 수 없는 자리까지의 거리를 앞뒤로 훑어 잰다.
