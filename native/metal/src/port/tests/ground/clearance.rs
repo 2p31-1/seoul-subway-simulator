@@ -66,6 +66,9 @@ pub struct Piece {
 pub struct Stretch {
     from: f64,
     pub pieces: Vec<Piece>,
+    /// Dark screens over the mouths of bores where a road goes out of sight. They may stand across the
+    /// roads beside, but not across the one the train runs on.
+    screens: Vec<Piece>,
     slabs: HashMap<i64, Vec<u32>>,
 }
 impl Stretch {
@@ -92,7 +95,7 @@ impl Stretch {
             let along = d - (from - 10. + i / 2.);
             [d, ((z - p.z) * p.dx - (x - p.x) * p.dz) * sign, y - p.y - along * c.grade(d)]
         };
-        let mut pieces = vec![];
+        let (mut pieces, mut screens) = (vec![], vec![]);
         let blade = |d: &&Draw| matches!(d.material, Mat::CHROME | Mat::RAIL_WEB) && !d.instances.is_empty();
         let blades = around.iter().flat_map(|m| m.draws.iter().filter(blade).map(|d| (*m, d)));
         for (model, draw) in model.draws.iter().map(|d| (model, d)).chain(blades) {
@@ -109,9 +112,6 @@ impl Stretch {
                 draw.instances.iter().map(|i| (*Matrix4::new().multiply_matrices(world, i.matrix()), mouth(i.color))).collect()
             };
             for (m, dark) in places {
-                if dark {
-                    continue;
-                }
                 let near = geometry.vertices.iter().map(|v| {
                     let mut p = v.p();
                     p.apply_matrix4(m);
@@ -125,7 +125,8 @@ impl Stretch {
                 };
                 for t in corners.as_chunks::<3>().0 {
                     if let [Some(a), Some(b), Some(c)] = t.map(|i| points[i]) {
-                        pieces.push(Piece { at: [a, b, c], material: draw.material });
+                        let list = if dark { &mut screens } else { &mut pieces };
+                        list.push(Piece { at: [a, b, c], material: draw.material });
                     }
                 }
             }
@@ -137,7 +138,7 @@ impl Stretch {
                 slabs.entry(k).or_default().push(i as u32);
             }
         }
-        Self { from, pieces, slabs }
+        Self { from, pieces, screens, slabs }
     }
     fn slab(&self, d: f64) -> impl Iterator<Item = &Piece> {
         let k = ((d - self.from) / SLAB).floor() as i64;
@@ -391,7 +392,8 @@ impl<'a> Ride<'a> {
     fn sweep(&self, things: &Stretch, from: f64, w: f64, p: [f64; 2], q: [f64; 2]) -> Vec<(Mat, f64, [f64; 3])> {
         let to = from + SLAB;
         let mut found = vec![];
-        for piece in things.slab((from + to) / 2.) {
+        let own = p[0].abs() < 0.05 && p[1].abs() < CANT;
+        for piece in things.slab((from + to) / 2.).chain(things.screens.iter().filter(|_| own)) {
             let [d, x, y] = [0, 1, 2].map(|k| extent(&piece.at, k));
             let (l, r) = (p[0].min(q[0]) - w, p[0].max(q[0]) + w);
             if d.1 < from || d.0 > to || x.1 < l || x.0 > r || y.1 < LOW + p[1].min(q[1]) || y.0 > HIGH + p[1].max(q[1]) {
