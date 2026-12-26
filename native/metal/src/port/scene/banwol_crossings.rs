@@ -61,7 +61,7 @@ fn viaduct(c: &Course, b: &Batch, d: f64, mid: f64) {
     }
 }
 fn footbridge(c: &Course, b: &Batch, d: f64, mid: f64) {
-    const UNDER: f64 = 6.5;
+    const UNDER: f64 = 7.2;
     const HALF: f64 = 10.5;
     const WIDE: f64 = 2.4;
     const STEPS: i32 = 12;
