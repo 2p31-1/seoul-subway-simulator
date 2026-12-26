@@ -3,6 +3,8 @@ use super::arex_parts::{Shed, door_studs};
 use super::arex_terminal::{terminal_hall, under_vault};
 use super::arex_underground::arex_underground;
 use super::bundang::bundang;
+use super::ceiling_cameras::eye_of;
+use super::ceiling_props::{Aisle, ceiling_props};
 use super::goldline::{door_marks, goldline, purifier};
 use super::gtx::gtx;
 use super::gyeonggang::gyeonggang;
@@ -430,7 +432,11 @@ fn reread(route: &str, id: &str, mut fit: Fit) -> Fit {
         part(16, k[0]) | part(8, k[1]) | part(0, k[2])
     };
     match (route, id) {
-        ("Km", _) => fit.wall = scale(fit.wall, [0.84, 0.825, 0.8]),
+        ("Km", _) => {
+            fit.wall = scale(fit.wall, [0.84, 0.825, 0.8]);
+            // Thin and grey, not black: 519, 520 and 524.
+            fit.joint = fit.joint.or(Some(0x74726c));
+        }
         ("Ke", "A01") => fit.ceiling = 0x747573,
         ("Ke", "A02") => fit.ceiling = 0x838583,
         ("Ke", "A03") => fit.ceiling = 0x72716e,
@@ -1288,6 +1294,9 @@ impl Room<'_> {
         }
         self.crossings(at, 1.05, width - 0.03);
         self.fittings(at, width);
+        if (self.gold_line || self.arex_line) && !WEB_LOOK {
+            self.overhead([edge, x], s, &points);
+        }
         if let Some((timber, long)) = fit.timber {
             for &[q, e, _] in flights {
                 let (lo, hi) = (js::min(q - e * long, q + e * 1.3), js::max(q - e * long, q + e * 1.3));
@@ -1351,6 +1360,54 @@ impl Room<'_> {
         }
         b.box_(Mat::PAINT, q + end * 0.04, at(width * 0.56), f + 1.06, 1.02, 2.12, 0.05, tint(0xbcc2c2, 1.14));
         b.box_(Mat::LIGHT, q + end * 0.06, at(width * 0.56), f + 2.34, 0.36, 0.17, 0.05, 0x42a874);
+    }
+
+    /// Louvres, loudspeakers, detectors and cameras: 405, 519 to 524 and 6400 on
+    /// the Goldline, 971 on the airport railway. How far apart is an estimate.
+    fn overhead(&self, [edge, back]: [f64; 2], s: f64, points: &[ProfilePoint]) {
+        let &Self { b, st, fit, a, z, mid, roof, gold_line, .. } = self;
+        let width = js::abs(back - edge);
+        let level = |x: f64| {
+            let u = (x - edge) * s;
+            points.windows(2).find(|p| u >= p[0][0] && u <= p[1][0]).map_or(roof, |p| {
+                let long = p[1][0] - p[0][0];
+                p[0][1] + (p[1][1] - p[0][1]) * if long > 0. { (u - p[0][0]) / long } else { 0. }
+            })
+        };
+        // Lamps this near the doors are not drawn.
+        let lamps: Vec<f64> = fit
+            .lights
+            .iter()
+            .filter(|&&(row, kind, _)| !(kind == Lamp::Spot && (0. ..1.7).contains(&row)))
+            .map(|&(row, ..)| edge + s * if row < 0. { width + row } else { row })
+            .collect();
+        // Slats, battens and the curve of a vault have nothing hanging from them.
+        let bare = match fit.form {
+            Some(Form::Slats) => [1.1, 3.],
+            Some(Form::Battens) => [width * 0.5, width],
+            Some(Form::Vault) => [1.95, width - 1.2],
+            _ => [0., 0.],
+        };
+        let post = fit.columns.as_ref().map_or(99., |c| c.u);
+        let aisle = Aisle {
+            a,
+            z,
+            centre: mid,
+            edge,
+            back,
+            s: -s,
+            rim: 1.05,
+            post,
+            lamps: &lamps,
+            pitch: 0.1,
+            vented: !gold_line,
+            spots: false,
+            eye: eye_of(&b.course.line.code, &st.stop.code),
+        };
+        ceiling_props(b, &aisle, level, |d, x, m| {
+            let u = (x - edge) * s;
+            u < 1.05 + m || u > width - m || u > bare[0] - m && u < bare[1] + m || self.in_tall(d, m + 0.2) || u > width - 2.75 - m && self.in_well(d, 1.4 + m)
+        });
     }
 
     /// Panelled room in front of the flight, open to the slab of the hall, with
