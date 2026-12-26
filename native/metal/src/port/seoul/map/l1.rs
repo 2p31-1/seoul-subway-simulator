@@ -476,12 +476,18 @@ const BESIDE_GYEONGBU: [(f64, f64); 3] = [(400., 24.8), (590., 24.62), (760., 25
 /// 405403207)까지는 1호선도 경의중앙선과 같은 높이이고, 거기서부터 굴로 내려간다.
 const BESIDE_GYEONGWON: [(f64, f64); 6] = [(200., 28.15), (300., 27.68), (400., 27.22), (500., 26.76), (600., 26.3), (702.7, 25.82)];
 pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
-    if let Some((_, stop)) = stops.iter().find(|s| s.0 == "회기") {
+    // 경의중앙선과 경춘선도 회기를 지나지만 갈라진 뒤에 내려가지 않는다.
+    if let Some((_, stop)) = stops.iter().find(|s| s.0 == "회기").filter(|_| key.starts_with("K1")) {
         profile.extend(BESIDE_GYEONGWON.map(|(t, y)| [stop + dir * t, y, 0.]));
         profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
     }
-    // 지하의 역을 지나지 않는 서울 급행. 줄기를 떠난 뒤에도 `main_levels`와 같은 비탈로 서울역에 오른다.
-    let mains = key == "K1S" && !stops.iter().any(|s| s.0 == "시청");
+    // 서울역(지상)에서 떠나는 서울 급행. 줄기를 떠난 뒤에도 `main_levels`와 같은 비탈로 서울역에 오른다. 정차역 목록은
+    // 어느 열차나 같으므로 서울역의 높이로 가린다.
+    let level = |name: &str| {
+        let at = stops.iter().find(|s| s.0 == name)?.1;
+        profile.iter().find(|p| p[0] == at).map(|p| p[1])
+    };
+    let mains = key == "K1S" && level("서울역").zip(level("남영")).is_some_and(|(seoul, namyeong)| seoul > namyeong);
     if let Some((_, at)) = stops.iter().find(|s| s.0 == "남영").filter(|_| mains) {
         if let Some(level) = profile.iter().find(|p| p[0] == *at).map(|p| p[1]) {
             profile.push([at - dir * LEVEL_NORTH, level, 0.]);
@@ -824,7 +830,7 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     const ASIDE: f64 = 10.;
     struct End(Option<([f64; 2], [f64; 2], f64)>);
     let find = || {
-        let end = north_end(c).filter(|_| c.stations.iter().any(|s| s.stop.name == "시청"));
+        let end = north_end(c).filter(|_| c.track.han.as_ref().is_none_or(|h| h.road != "main"));
         End(end.and_then(|(p, dir, _)| {
             let trunk = trunk_of(c)?;
             let [.., [a, _], [b, _]] = open_roads(trunk, north_ends(trunk)?[0] + 1.)?;
@@ -1635,6 +1641,49 @@ mod tests {
                 assert!(js::abs(y(t) - y(0.)) < 0.05, "{} {} {t} m: {:.2} {:.2}", c.line.code, c.dir, y(t), y(0.));
             }
             assert!(y(PORTAL) < y(0.) - 2.5 && js::through(PORTAL, 1500., 10.).into_iter().all(|t| y(t + 10.) < y(t)), "{} {}: {:.2}", c.line.code, c.dir, y(PORTAL));
+        }
+    }
+    /// 회기의 높이표는 1호선에만 걸린다. 경의중앙선과 경춘선은 굴로 내려가지 않는다.
+    #[test]
+    fn the_levels_of_hoegi_are_only_for_the_line() {
+        let own = vec![[1000., 28.6, 80.], [2700., 26.9, 80.]];
+        for dir in [1., -1.] {
+            let fit = |key: &str| {
+                let mut profile = own.clone();
+                fit_profile(key, dir, &[("회기", if dir > 0. { 1000. } else { 2700. })], &mut profile);
+                profile
+            };
+            for key in ["Kc", "KcN", "KcS", "Kf", "KfG"] {
+                assert_eq!(fit(key), own, "{key} {dir}");
+            }
+            for key in ["K1", "K1S", "K1D"] {
+                assert_eq!(fit(key).len(), own.len() + BESIDE_GYEONGWON.len(), "{key} {dir}");
+            }
+        }
+    }
+    /// 서울 급행은 남영 북쪽에서 줄기를 떠난 뒤에도 줄기가 그리던 본선의 높이로 서울역에 오르고, 이어받는 배경 선로를
+    /// 제 앞에서 다시 자르지 않는다. 완행의 비탈로 내려가면 4 m 가까이 낮다.
+    #[test]
+    fn the_seoul_express_keeps_the_level_of_the_mains() {
+        use crate::seoul::network::make_departure;
+        use crate::seoul::service::{Booking, read_runs, runs_file};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [trunk, _] = db.trunk("K1");
+        let home = trunk.stations.iter().find(|s| s.stop.name == "남영").unwrap().d;
+        let level = |t: f64| main_levels(&trunk, home - t).unwrap()[0];
+        let runs = read_runs(&crate::seoul::city::read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
+        for dir in [1., -1.] {
+            let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
+            let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+            let (plan, tracks) = make_departure(&db, "K1S", run.calls[0].station as usize, dir, Some(&booking), None, true);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let at = c.stations.iter().find(|s| s.stop.name == "남영").unwrap().d;
+            for t in js::through(0., PORTAL + 250., 10.) {
+                let y = c.frame(at - dir * t).y;
+                assert!(js::abs(y - level(t)) < 0.6, "{dir} {t} m: {y:.2} {:.2}", level(t));
+            }
+            let ([x, z], [dx, dz], _) = north_end(&c).unwrap();
+            assert!(from_north_end(&c, [x - dx * 10., z - dz * 10., x + dx * 10., z + dz * 10.]).is_none(), "{dir}");
         }
     }
     /// 영등포에 서는 서울역행 급행은 5번에, 구로에서 떠나고 끝나는 경부선 열차는 9번과 5번에 선다. 번호가 아니라 레일의
