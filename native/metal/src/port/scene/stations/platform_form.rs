@@ -11,6 +11,7 @@ use crate::scene::station_survey::Lights;
 use crate::scene::stations::ceiling_props::{Aisle, ceiling_props};
 use crate::scene::stations::folded_ceiling::folded_ceiling;
 use crate::scene::stations::line56_rooms::{Barrel, cove_color, door_cove, duct, duct_names, holed_tile};
+use crate::scene::stations::moving_stairs::{BRUSHED, Climb, Side};
 use crate::scene::stations::pier_signs::pier_plates;
 use crate::scene::stations::ribbed_wall::ribbed_wall;
 use crate::scene::stations::stair_bay::{Bay, stair_bay};
@@ -3278,31 +3279,24 @@ pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64,
 }
 
 /// Usual balustrades of an escalator.
-pub const GREEN_SIDE: u32 = 0x4f8f72;
+pub const GREEN_SIDE: Side = Side::Tint(0x4f8f72);
 /// Lane of one escalator with its balustrades.
 pub const LIFT_WIDTH: f64 = 1.3;
 /// A stopped escalator on the slope of the stairs beside it. The treads are
 /// narrower than a flight of stairs, which keeps passengers on the stairs.
-pub fn escalator(b: &Batch, d: f64, x: f64, f: f64, count: usize, side: u32) {
-    let (run, rise, count) = (0.292, 0.157, count as f64);
-    let length = js::hypot(&[run, rise]) * count;
-    let angle = js::atan(rise / run);
-    let mid = d + count * run / 2.;
-    let h = f + count * rise / 2.;
-    for j in js::upto(0., count, 1.) {
+pub fn escalator(b: &Batch, d: f64, x: f64, f: f64, count: usize, side: Side) {
+    let (run, rise, steps) = (0.292, 0.157, count as f64);
+    for j in js::upto(0., steps, 1.) {
         let top = f + (j + 1.) * rise;
         b.box_(Mat::RUBBER, d + j * run, x, top - 0.2, 0.94, 0.4, run + 0.002, 0x2b2d30);
-        b.box_(Mat::STEEL, d + j * run - 0.135, x, top, 0.94, 0.012, 0.03, 0x6b6e70);
     }
+    let climb = Climb { b, d: d - run / 2., way: 1., f, steps, run, rise, drift: 0., crest: false };
+    climb.treads(x, 0.94);
+    climb.plate(x, 0.98);
     for o in [-1., 1.] {
-        let q = x + o * (LIFT_WIDTH / 2. - 0.09);
-        b.box_r(Mat::STEEL, mid, q, h - 0.02, 0.14, 0.42, length, 0x8d9294, 0., angle, 0.);
-        b.box_r(Mat::PAINT, mid, q, h + 0.5, 0.05, 0.66, length, side, 0., angle, 0.);
-        b.box_r(Mat::RUBBER, mid, q, h + 0.87, 0.1, 0.07, length, 0x1d2223, 0., angle, 0.);
-        b.box_(Mat::STEEL, d - 0.45, q, f + 0.42, 0.13, 0.84, 0.62, 0x8d9294);
-        b.box_(Mat::RUBBER, d - 0.45, q, f + 0.88, 0.11, 0.08, 0.7, 0x1d2223);
+        climb.side(x + o * (LIFT_WIDTH / 2. - 0.09), side);
     }
-    b.box_(Mat::STEEL, d - 0.55, x, f + 0.012, 1.06, 0.024, 0.8, 0x8a8b8a);
+    climb.notice(x + LIFT_WIDTH / 2. - 0.09);
 }
 /// What closes the sides of a flight in place of the tiled shaft.
 #[allow(clippy::too_many_arguments)]
@@ -3316,7 +3310,7 @@ pub fn flight_sides(b: &Batch, kind: Flight, d: f64, x: f64, f: f64, count: usiz
     if matches!(kind, Flight::Lift | Flight::Pair) {
         let (broad, lanes) = if kind == Flight::Pair { (LIFT_WIDTH * 2. - 0.1, &[-0.5, 0.5][..]) } else { (1.2, &[0.][..]) };
         for o in lanes {
-            escalator(b, d, x + o * LIFT_WIDTH, f, count, 0xb3bab9);
+            escalator(b, d, x + o * LIFT_WIDTH, f, count, BRUSHED);
         }
         // The truss is boxed in down to the floor.
         b.box_r(Mat::STEEL, mid, x, h - 0.5, broad, 0.5, length, 0xa9acac, 0., angle, 0.);

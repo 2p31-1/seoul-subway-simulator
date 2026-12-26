@@ -4936,6 +4936,15 @@
 {"id": "postgrid-bokjeong", "route": "K8", "dir": 1, "station": "복정", "view": "free", "spot": [-28.5, 3.9, 2.75], "yaw": 8, "pitch": 2, "tags": ["postgrid"], "note": "밝은 줄눈 5단: 사진 18800, 28768"},
 {"id": "postgrid-garak", "route": "K8", "dir": 1, "station": "가락시장", "view": "free", "spot": [-28.5, 3.9, 2.75], "yaw": 14, "pitch": 2, "tags": ["postgrid"], "note": "6단: 사진 24768, 41522"},
 {"id": "postgrid-cheonho", "route": "K8", "dir": 1, "station": "천호", "view": "free", "spot": [-28.5, 3.9, 2.75], "yaw": 14, "pitch": 2, "tags": ["postgrid"], "note": "밝은 줄눈 5단: 사진 24682"},
-{"id": "postgrid-noksapyeong", "route": "K6", "dir": 1, "station": "녹사평", "view": "free", "spot": [-28.5, 3.9, 2.75], "yaw": 14, "pitch": 2, "tags": ["postgrid"], "note": "골이 진 짙은 기둥: 사진 26816"}
+{"id": "postgrid-noksapyeong", "route": "K6", "dir": 1, "station": "녹사평", "view": "free", "spot": [-28.5, 3.9, 2.75], "yaw": 14, "pitch": 2, "tags": ["postgrid"], "note": "골이 진 짙은 기둥: 사진 26816"},
+{"id": "esc-siheungdaeya", "route": "Ki", "dir": 1, "station": "S18", "view": "free", "spot": [-32, 4.4, 2.75], "yaw": 0, "pitch": 4, "tags": ["escalator"], "note": "계단 옆 초록 유리 에스컬레이터: 사진 19295"},
+{"id": "esc-dongnimmun", "route": "K3", "dir": 1, "station": "326", "view": "free", "spot": [-20, 4.4, 2.75], "yaw": 0, "pitch": 4, "tags": ["escalator"], "note": "계단과 나란한 에스컬레이터: 사진 23465"},
+{"id": "esc-dongdaemun", "route": "K4", "dir": 1, "station": "421", "view": "free", "spot": [-20, 4.4, 2.75], "yaw": 0, "pitch": 4, "tags": ["escalator"], "note": "계단과 나란한 에스컬레이터: 사진 20123"},
+{"id": "esc-kangnam", "route": "Kk", "dir": 1, "station": "Y111", "view": "free", "spot": [-14, 5.2, 2.75], "yaw": 0, "pitch": 6, "tags": ["escalator"], "note": "계단 옆 유리 에스컬레이터"},
+{"id": "esc-namwirye", "route": "K8", "dir": 1, "station": "남위례", "view": "free", "spot": [-15, 5.2, 2.75], "yaw": 0, "pitch": 6, "tags": ["escalator"], "note": "유리 에스컬레이터 둘"},
+{"id": "esc-cheongnyangni", "route": "Kc", "dir": 1, "station": "K117", "view": "free", "spot": [-6, 6.6, 2.75], "yaw": 8, "pitch": 6, "tags": ["escalator"], "note": "강철 옆판 에스컬레이터 둘: 사진 42003"},
+{"id": "esc-goksan", "route": "Kc", "dir": 1, "station": "K323", "view": "free", "spot": [-14, 6.4, 2.75], "yaw": 0, "pitch": 6, "tags": ["escalator"], "note": "강철 옆판 에스컬레이터 둘: 사진 5774"},
+{"id": "esc-unjeong", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [-14, 6.4, 2.75], "yaw": 0, "pitch": 6, "tags": ["escalator"], "note": "초록 유리 에스컬레이터 둘: 사진 20626"},
+{"id": "esc-magongnaru", "route": "K9", "dir": 1, "station": "905", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["escalator"], "note": "에스컬레이터 둘과 앞 기둥: 사진 26005"}
 ]
 }

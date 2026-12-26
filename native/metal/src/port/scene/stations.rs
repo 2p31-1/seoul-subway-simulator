@@ -64,6 +64,7 @@ pub mod maglev_ring;
 pub mod maglev_switch;
 pub mod metro_kit;
 pub mod migeum_wall;
+pub mod moving_stairs;
 pub mod nine_ceiling;
 pub mod nine_desk;
 pub mod nine_late;

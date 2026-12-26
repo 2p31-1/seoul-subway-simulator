@@ -85,6 +85,7 @@ use super::stations::platform_form::{
     AGED_YELLOW, GREEN_SIDE, edge_ceiling, escalator, flight_sides, form_between, form_ceiling, form_dado, form_floor, form_materials, form_outer, form_piers, form_spine, form_step,
     grille_materials, platform_form, wall_runs, Form, Openings, Room, Spine, SpineBoard, WallRun, Ceiling, Flight as FlightKind, Lifts, LIFT_WIDTH,
 };
+use super::stations::moving_stairs::BRUSHED;
 use super::stations::gyeongin::{loop_rail, passing_rail};
 use super::stations::platform_backs::passing_rails;
 use super::stations::ceiling_props::exit_lamp;
@@ -3890,7 +3891,7 @@ impl Core {
         if open || beside {
             for (lifts, o) in lifts.into_iter().zip([-1., 1.]) {
                 for k in js::range(0., lifts) {
-                    escalator(b, d, x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH), f, count as usize, if beside { 0xb3bab9 } else { GREEN_SIDE });
+                    escalator(b, d, x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH), f, count as usize, if beside { BRUSHED } else { GREEN_SIDE });
                 }
             }
         }

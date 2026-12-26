@@ -31,6 +31,7 @@ use super::platform_finish::{self, DoorFinish, Wall, door_finish, orange_pads, r
 use super::platform_details::platform_details;
 use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
+use super::stations::moving_stairs::{BRUSHED, Climb};
 use super::stations::escalators::{escalator_pair, escalators};
 use super::stations::stair_house::stair_house;
 use super::stations::roof_tops::{Top, flat_top};
@@ -3466,30 +3467,26 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             b.box_(Mat::BASE, at(t), stair(t), h - 0.245, 3.55, 0.49, 0.438, 0xa6a6a2);
             b.box_(Mat::STEEL, at(t + 0.206), stair(t), h - 0.013, 3.55, 0.028, 0.036, 0xcdcfc9);
             b.box_(Mat::RUBBER, at(t), escalator(t), h - 0.19, 1.13, 0.38, 0.428, 0x363739);
-            b.box_(Mat::STEEL, at(t + 0.192), escalator(t), h, 1.1, 0.026, 0.039, 0x83837f);
+        }
+        let climb = Climb {
+            b,
+            d: at(foot),
+            way: -dir,
+            f: 0.59,
+            steps: 43.,
+            run: (foot - top) / 43.,
+            rise: (8.18 - 0.59) / 43.,
+            drift: (escalator(top) - escalator(foot)) / (foot - top),
+            crest: false,
+        };
+        climb.treads(escalator(foot), 1.1);
+        climb.plate(escalator(foot), 1.12);
+        for k in [-1., 1.] {
+            climb.side(escalator(foot) + k * 0.64, BRUSHED);
         }
         for k in [-1., 1.] {
             let lo = stair(foot) + k * 1.76;
             let hi = stair(top) + k * 1.76;
-            let x = escalator(foot) + k * 0.64;
-            let y = escalator(top) + k * 0.64;
-            b.rod(
-                Mat::STEEL,
-                b.coord(at(foot), x, 0.86),
-                b.coord(at(top), y, 8.45),
-                0.58,
-                0x8f9495,
-                0.144,
-            );
-            b.rod(
-                Mat::RUBBER,
-                b.coord(at(foot), x, 1.56),
-                b.coord(at(top), y, 9.15),
-                0.067,
-                0x1c2023,
-                0.,
-            );
-            b.pole(Mat::STEEL, at(foot), x, 1.07, 0.079, 0.98, 0xa0a6a7);
             for h in [-0.41, 0.35, 0.94] {
                 let start = b.coord(at(foot), lo, 0.59 + h);
                 let end = b.coord(at(top), hi, 8.18 + h);

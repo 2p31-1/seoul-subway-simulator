@@ -5,6 +5,7 @@
 //! doors and vehicle in the photographs, in metres.
 use super::cross_beam::cross_beam;
 use super::everline_access::{access as exitway, accesses, end_stairs, footbridge, footbridges, name_pylon, plaza_steps};
+use super::moving_stairs::{Climb, Side};
 use super::forecourt::{BLOCK, Pavement, SLAB, pave, street};
 use crate::course::{Course, Platform};
 use crate::geom::*;
@@ -953,26 +954,14 @@ fn escalator(b: &Batch, foot: f64, x: f64, f: f64) {
     for i in js::range(0., n) {
         let h = f + (top - f) * (i + 1.) / n;
         b.box_(Mat::RUBBER, foot + run * (i + 0.5) / n, x, h - 0.16, 0.84, 0.32, run / n + 0.006, 0x3b3e40);
-        b.box_(Mat::PAINT, foot + run * (i + 0.04) / n, x, h + 0.003, 0.84, 0.012, 0.03, 0xd9b23a);
     }
+    let climb = Climb { b, d: foot, way: 1., f, steps: n, run: run / n, rise: (top - f) / n, drift: 0., crest: false };
+    climb.treads(x, 0.84);
+    climb.plate(x, 0.9);
     for s in [-1., 1.] {
-        let q = x + s * 0.52;
-        b.rod(Mat::STEEL, b.coord(foot - 0.3, q, f + 0.02), b.coord(foot + run, q, top + 0.02), 0.3, 0xa9adae, 0.1);
-        // Glass balustrade under the moving handrail, level at the newel.
-        b.quad(
-            Mat::GLASS,
-            b.coord(foot, q, f + 0.2),
-            b.coord(foot + run, q, top + 0.2),
-            b.coord(foot + run, q, top + 0.92),
-            b.coord(foot, q, f + 0.92),
-            0x7fa9a4,
-            1.,
-        );
-        b.rod(Mat::RUBBER, b.coord(foot - 0.1, q, f + 0.96), b.coord(foot + run, q, top + 0.96), 0.045, 0x1c2023, 0.);
-        b.pipe(Mat::RUBBER, foot - 1.05, foot - 0.1, q, f + 0.96, 0.045, 0x1c2023);
-        b.box_(Mat::STEEL, foot - 0.55, q, f + 0.47, 0.1, 0.92, 1., 0xa9adae);
+        climb.side(x + s * 0.52, Side::Glass(0x7fa9a4));
     }
-    b.box_(Mat::STEEL, foot - 0.7, x, f + 0.012, 0.94, 0.024, 1.3, 0x8f9394);
+    climb.post(x + 0.52, true);
 }
 
 // Down to the same landing as underpass_steps. The well has its own cheek
@@ -983,30 +972,20 @@ fn descending(b: &Batch, from: f64, x: f64, f: f64, s: f64) {
     let run = UNDERPASS_DROP / js::tan(PI / 6.);
     let n = js::round(UNDERPASS_DROP / 0.2);
     let end = foot + run;
-    b.box_(Mat::STEEL, from + 0.5, x, f + 0.012, 0.9, 0.024, 1.06, 0x8f9394);
     for i in js::range(0., n) {
         let h = f - UNDERPASS_DROP * (i + 1.) / n;
         b.box_(Mat::RUBBER, foot + run * (i + 0.5) / n, x, h - 0.16, 0.84, 0.32, run / n + 0.006, 0x3b3e40);
-        b.box_(Mat::PAINT, foot + run * (i + 0.96) / n, x, h + 0.003, 0.84, 0.012, 0.03, 0xd9b23a);
     }
     b.box_(Mat::RUBBER, (end + from + 14.) / 2., x, low - 0.03, 1.18, 0.06, from + 14. - end, 0x313339);
     b.box_(Mat::CEMENT, from + 7., x + s * 0.6, f - 3., 0.052, 6., 14., 0xa9adab);
     b.box_(Mat::CEMENT, from + 13.97, x, f - 3., 1.2, 6., 0.05, 0xa9adab);
+    // Seen from the foot it climbs towards the platform.
+    let climb = Climb { b, d: end, way: -1., f: low, steps: n, run: run / n, rise: UNDERPASS_DROP / n, drift: 0., crest: true };
+    climb.treads(x, 0.84);
+    climb.plate(x, 0.9);
     for k in [-1., 1.] {
         let q = x + k * 0.5;
-        b.rod(Mat::STEEL, b.coord(foot - 0.3, q, f), b.coord(end, q, low), 0.3, 0xa9adae, 0.1);
-        b.quad(
-            Mat::GLASS,
-            b.coord(foot, q, f + 0.2),
-            b.coord(end, q, low + 0.2),
-            b.coord(end, q, low + 0.92),
-            b.coord(foot, q, f + 0.92),
-            0x7fa9a4,
-            1.,
-        );
-        b.rod(Mat::RUBBER, b.coord(foot - 0.1, q, f + 0.96), b.coord(end, q, low + 0.96), 0.045, 0x1c2023, 0.);
-        b.pipe(Mat::RUBBER, from - 0.35, foot - 0.1, q, f + 0.96, 0.045, 0x1c2023);
-        b.box_(Mat::STEEL, from + 0.3, q, f + 0.47, 0.1, 0.92, 1.2, 0xa9adae);
+        climb.side(q, Side::Glass(0x7fa9a4));
         // Post with an upright notice at the head of the belt.
         b.box_(Mat::STEEL, from - 0.75, q, f + 0.55, 0.15, 1.1, 0.1, 0xb9bcba);
         b.box_(Mat::PAINT, from - 0.803, q, f + 0.62, 0.11, 0.78, 0.012, 0xeceeea);
