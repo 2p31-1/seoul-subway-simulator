@@ -6,6 +6,7 @@ use super::guro_yard::guro_layout;
 use super::han::han_layout;
 use super::mapped_roads::on_map;
 use super::rail_ground::bank_foot;
+use super::siding_map::{span_of, spans};
 use super::turnout::rail_centre;
 use super::verge::verge_land;
 use super::wayside::road_axes;
@@ -13,7 +14,7 @@ use super::yongsan_north_yard::yongsan_north_axes;
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use super::land::Yards;
 use super::other_lines::along_within;
 use crate::seoul::map::l1::open_roads;
@@ -35,6 +36,8 @@ pub struct Join {
     pub rise: [f64; 2],
     pub side: f64,
     pub merges: bool,
+    /// 다리 위에 놓이는 구간들.
+    pub decks: Vec<[f64; 2]>,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Piece {
@@ -52,6 +55,13 @@ pub struct YardMap<'a> {
     pub shown: &'a dyn Fn(Row) -> Option<Piece>,
     /// Left out because of the player's own clearance, not for a model.
     pub fouls: &'a dyn Fn(Row) -> bool,
+}
+impl YardMap<'_> {
+    /// 한 칸의 지도 조각. 지도의 토막에 빠져 있는 짧은 다리도 잇는다.
+    fn rows(&self, cell: (i32, i32)) -> impl Iterator<Item = Row> {
+        let spans = if WEB_LOOK { &[][..] } else { spans(cell) };
+        self.yards.get(&cell).into_iter().flat_map(|rows| rows.iter().copied()).chain(spans.iter().map(|s| s.row))
+    }
 }
 
 // Yards with a model of their own bring all their roads together.
@@ -75,8 +85,7 @@ fn around(map: &YardMap, x: f64, z: f64) -> Vec<Row> {
     let mut out = vec![];
     for i in cells(x) {
         for j in cells(z) {
-            let rows = map.yards.get(&(i, j)).into_iter().flat_map(|rows| rows.iter());
-            out.extend(rows.filter(|r| r[0] == x && r[1] == z || r[2] == x && r[3] == z));
+            out.extend(map.rows((i, j)).filter(|r| r[0] == x && r[1] == z || r[2] == x && r[3] == z));
         }
     }
     out
@@ -110,7 +119,7 @@ pub fn yard_joins(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
 /// 그려진 측선이 지도에서는 이어지는데 멈추는 끝마다, 본선에 붙이는 `Join`이나 붙이지 못한 까닭.
 pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Vec<([f64; 2], Result<Join, &'static str>)> {
     let mut out = vec![];
-    for row in map.yards.get(&(i, j)).into_iter().flat_map(|rows| rows.iter().copied()) {
+    for row in map.rows((i, j)) {
         let mid = project(c, (row[0] + row[2]) / 2., (row[1] + row[3]) / 2., near);
         if mid.d < 0. || mid.d > c.length || js::min_of(roads(mid.d).into_iter().map(|x| (x - mid.x).abs())) > 17. {
             continue;
@@ -146,7 +155,7 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f
         return Err("본선 사이");
     }
     let outside = |d: f64, x: f64| (x - outermost(roads(d), side)) * side;
-    let mut points = vec![[start.d, start.x]];
+    let (mut points, mut decks) = (vec![[start.d, start.x]], vec![]);
     let (mut from, mut at, mut rise, mut merges, mut done) = (row, [x, z], 0., false, false);
     for _ in 0..24 {
         if done {
@@ -171,6 +180,9 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f
         let Some((r, to, p)) = next else {
             return Err(if points.len() == 1 { "다음 조각을 다른 까닭으로 숨김" } else { "따라가다 끊김" });
         };
+        if !WEB_LOOK && span_of(r).is_some() {
+            decks.push([js::min(d0, p.d), js::max(d0, p.d)]);
+        }
         // Beside a platform the running road itself can swing out to meet it.
         let steps = ((p.d - d0).abs() / 2.).ceil();
         let meet = js::through(1., steps, 1.)
@@ -207,7 +219,7 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f
     if heading < 0. {
         points.reverse();
     }
-    Ok(Join { points, rise: if heading < 0. { [rise, lift] } else { [lift, rise] }, side, merges })
+    Ok(Join { points, rise: if heading < 0. { [rise, lift] } else { [lift, rise] }, side, merges, decks })
 }
 
 /// Offset of a join at d, on a smooth curve through the mapped points.
@@ -406,6 +418,14 @@ pub fn join_openings(c: &Course, a: f64, z: f64, side: f64) -> Vec<[f64; 2]> {
     joins.iter().filter(|j| j.side == side).map(span).map(|[p, q]| [js::max(a, p - 2.), js::min(z, q + 2.)]).collect()
 }
 
+/// 이음의 한 구간을 땅 위와 다리 위로 나눈다.
+fn beds(decks: &[[f64; 2]], from: f64, to: f64) -> Vec<([f64; 2], bool)> {
+    let mut cuts = vec![from, to];
+    cuts.extend(decks.iter().flatten().filter(|d| **d > from && **d < to));
+    cuts.sort_by(f64::total_cmp);
+    let pieces = cuts.windows(2).filter(|w| w[1] - w[0] > 0.01);
+    pieces.map(|w| ([w[0], w[1]], decks.iter().any(|[a, z]| (*a..=*z).contains(&((w[0] + w[1]) / 2.))))).collect()
+}
 pub fn draw_joins(b: &Batch, a: f64, z: f64) {
     let c = b.course.clone();
     for join in joins_between(&c, a, z) {
@@ -430,16 +450,20 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             let half = |d: f64| js::max(0.02, (outer(d) - inner(d)).abs() / 2.);
             let foot = bank_foot(b, &centre, Some(&half), 3.32);
             let level = |d: f64, x: f64, y: f64| if y == -3.32 { foot(d, x, y) } else { y + drop(d, x) };
-            b.sweep_with(
-                Mat::STONE,
-                from,
-                to,
-                &[P(-1., -3.32), P(-1., -0.53), P(1., -0.53), P(1., -3.32)],
-                0x8b8069,
-                1.54,
-                1.6,
-                Sweep { shift: Some(&centre), stretch: Some(&half), height: Some(&level), ..Sweep::default() },
-            );
+            for ([from, to], deck) in beds(&join.decks, from, to) {
+                // 다리 위에서는 밑의 길을 막지 않게 바닥판만 놓는다. 두께는 추정이다.
+                let low = if deck { -1.1 } else { -3.32 };
+                b.sweep_with(
+                    if deck { Mat::CEMENT } else { Mat::STONE },
+                    from,
+                    to,
+                    &[P(-1., low), P(-1., -0.53), P(1., -0.53), P(1., low)],
+                    if deck { 0x99968c } else { 0x8b8069 },
+                    1.54,
+                    1.6,
+                    Sweep { shift: Some(&centre), stretch: Some(&half), height: Some(&level), ..Sweep::default() },
+                );
+            }
         };
         bed(&inner, &edge, &|d, _| if falls { rise(d) } else { 0. });
         if falls && js::max_of(join.rise.iter().map(|r| r.abs())) > 0.05 {

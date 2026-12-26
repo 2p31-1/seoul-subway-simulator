@@ -58,6 +58,7 @@ use super::underpass::{buried, underpasses};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
+use super::siding_map::Span;
 use super::yard_joins::{Join, Piece, YardMap, loose_ends, yard_joins};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
@@ -73,7 +74,7 @@ use crate::seoul::city::{read, unzip};
 use crate::seoul::cover::Cover;
 use crate::seoul::pack;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 const SIZE: f64 = 4096.;
 
@@ -1127,6 +1128,9 @@ fn not_in_photos(x: f64, z: f64) -> bool {
     (36800. ..37560.).contains(&x) && (5440. ..5670.).contains(&z) && GUKSU.windows(2).any(beside)
 }
 
+/// 다리의 무리마다, 다리들의 양 끝 높이.
+#[derive(Default)]
+struct BridgeLevels(Mutex<HashMap<usize, Arc<Vec<Option<[f64; 2]>>>>>);
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
         let c = &**course;
@@ -1468,7 +1472,7 @@ impl SeoulLand {
     pub fn why_cut(&self, c: &Course, x: f64, z: f64, near: f64) -> Vec<&'static str> {
         let at = |p: f64, q: f64| js::hypot(&[p - x, q - z]) < 1.2;
         let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
-        let shown = |row| self.side_track(row).map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h });
+        let shown = |row| self.piece(row);
         let fouls = |row| self.fouls(row);
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
         let mut out = vec![];
@@ -1493,7 +1497,7 @@ impl SeoulLand {
     }
     /// Sidings of one tile that run on into the player's formation.
     pub fn joins(&self, c: &Course, (i, j): Cell, near: f64) -> Vec<Join> {
-        let shown = |row| self.side_track(row).map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h });
+        let shown = |row| self.piece(row);
         let fouls = |row| self.fouls(row);
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
         let mut out = yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false));
@@ -1582,48 +1586,43 @@ impl SeoulLand {
     /// 옆 선로가 짧은 다리로 건너는 자리. 지도의 토막에는 다리가 없어 선로가 다리 앞뒤에서 끊긴다.
     /// 양 끝의 선로를 이 장면이 그릴 때만 그 높이를 이어 놓는다.
     pub fn siding_bridges(&self, cell: Cell) -> Vec<SideTrack> {
-        let mut out = vec![];
         if WEB_LOOK {
-            return out;
+            return vec![];
         }
+        super::siding_map::spans(cell).iter().filter_map(|span| self.siding_bridge(span)).collect()
+    }
+    fn siding_bridge(&self, span: &Span) -> Option<SideTrack> {
+        let group = super::siding_map::bridges(span.group);
         // 다리 끝이 이 장면의 본선에 붙기도 한다.
         let ground = |[x, z]: [f64; 2]| {
             let main = || Some(self.envelope.adjacent(x, z)).filter(|p| p.distance < 2.3).map(|p| p.height);
             self.siding_level(x, z).or_else(main)
         };
-        let (mut last_group, mut levels) = (std::ptr::null::<super::siding_map::Bridges>(), vec![]);
-        for (group, way) in super::siding_map::bridges(cell) {
-            if !std::ptr::eq(last_group, group) {
-                last_group = group;
-                levels = group.levels(ground);
-            }
-            let line = group.line(way);
-            let Some([first, last]) = levels[way] else { continue };
-            let long: f64 = line.windows(2).map(|w| js::hypot(&[w[1][0] - w[0][0], w[1][1] - w[0][1]])).sum();
-            if long < 0.4 || js::abs(last - first) > 0.4 + 0.03 * long {
-                continue;
-            }
-            let level = |s: f64| first + (last - first) * s / long - 0.593;
-            let mut s = 0.;
-            for w in line.windows(2) {
-                let ([x, z], [u, v]) = (w[0], w[1]);
-                let length = js::hypot(&[u - x, v - z]);
-                let n = js::ceil(length / 18.);
-                for k in 0..n as i32 {
-                    let (p, q) = (k as f64 / n, (k as f64 + 1.) / n);
-                    let row = [mix(x, u, p), mix(z, v, p), mix(x, u, q), mix(z, v, q)];
-                    let near = self.envelope.adjacent((row[0] + row[2]) / 2., (row[1] + row[3]) / 2.);
-                    let beside = near.distance > 20. || js::abs(near.height - level(s) - 0.593) < 5.;
-                    let taken = beside && self.fouls(row) || neighbour_mapped(&self.course, row) || parted_mapped(&self.course, row);
-                    if length > 0.1 && !taken {
-                        let [x, z, u, v] = row;
-                        out.push(SideTrack { x, z, u, v, y: level(s + p * length), h: level(s + q * length) });
-                    }
-                }
-                s += length;
-            }
+        let seen = self.course.memo.peek(BridgeLevels::default);
+        let known = seen.0.lock().unwrap().get(&span.group).cloned();
+        let levels = known.unwrap_or_else(|| {
+            let levels = Arc::new(group.levels(ground));
+            seen.0.lock().unwrap().insert(span.group, levels.clone());
+            levels
+        });
+        let [first, last] = levels[span.way]?;
+        let long: f64 = group.line(span.way).windows(2).map(|w| js::hypot(&[w[1][0] - w[0][0], w[1][1] - w[0][1]])).sum();
+        if long < 0.4 || js::abs(last - first) > 0.4 + 0.03 * long {
+            return None;
         }
-        out
+        let [y, h] = span.part.map(|t| mix(first, last, t) - 0.593);
+        let row = span.row;
+        let [x, z, u, v] = row;
+        let near = self.envelope.adjacent((x + u) / 2., (z + v) / 2.);
+        let beside = near.distance > 20. || js::abs(near.height - y - 0.593) < 5.;
+        let taken = beside && self.fouls(row) || neighbour_mapped(&self.course, row) || parted_mapped(&self.course, row);
+        (js::hypot(&[u - x, v - z]) > 0.1 && !taken).then_some(SideTrack { x, z, u, v, y, h })
+    }
+    /// 지도의 조각이나 다리의 토막이 그려진 모습.
+    fn piece(&self, row: [f64; 4]) -> Option<Piece> {
+        let span = if WEB_LOOK { None } else { super::siding_map::span_of(row) };
+        let track = span.map_or_else(|| self.side_track(row), |span| self.siding_bridge(span));
+        track.map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h })
     }
     /// `bridge`: 밑을 채우지 않고 바닥판과 양옆의 보로 받친다.
     fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack, bridge: bool) {

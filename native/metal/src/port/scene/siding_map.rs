@@ -30,12 +30,23 @@ pub struct Bridges {
     /// 양 끝 마디의 번호와 선로의 점들.
     ways: Vec<([usize; 2], Vec<P2>)>,
 }
+/// 다리를 `SPAN` 이하로 자른 토막. 이웃한 토막은 끝점의 값이 똑같다.
+#[derive(Clone, Copy, Debug)]
+pub struct Span {
+    pub row: [f64; 4],
+    /// 다리의 무리와 그 안의 번호.
+    pub group: usize,
+    pub way: usize,
+    /// 다리의 길이에서 두 끝이 놓인 몫.
+    pub part: [f64; 2],
+}
+const SPAN: f64 = 18.;
 #[derive(Default)]
 struct SidingMap {
     ends: HashMap<Cell, Vec<End>>,
     bridges: Vec<Bridges>,
-    /// 칸마다 가운데가 그 안에 있는 다리: 무리와 그 안의 번호.
-    decks: HashMap<Cell, Vec<(usize, usize)>>,
+    /// 칸마다 가운데가 그 안에 있는 다리의 토막.
+    spans: HashMap<Cell, Vec<Span>>,
     /// 전철화하지 않은 선로의 토막, 20 m 칸으로 나눈 것.
     bare: HashMap<Cell, Vec<[f64; 4]>>,
 }
@@ -116,14 +127,35 @@ static MAP: LazyLock<SidingMap> = LazyLock::new(|| {
     }
     out.bridges = grouped(decks);
     for (g, group) in out.bridges.iter().enumerate() {
-        for (w, (_, line)) in group.ways.iter().enumerate() {
-            out.decks.entry(cell(line[(line.len() - 1) / 2], 250.)).or_default().push((g, w));
+        for w in 0..group.ways.len() {
+            for (row, part) in cut(group.line(w)) {
+                let middle = [(row[0] + row[2]) / 2., (row[1] + row[3]) / 2.];
+                out.spans.entry(cell(middle, 250.)).or_default().push(Span { row, group: g, way: w, part });
+            }
         }
     }
     out
 });
 fn long(line: &[P2]) -> f64 {
     line.windows(2).map(|w| far(w[0], w[1])).sum()
+}
+/// 다리의 토막들과, 저마다의 두 끝이 놓인 몫.
+fn cut(line: &[P2]) -> Vec<([f64; 4], [f64; 2])> {
+    let (whole, mut s, mut out) = (long(line), 0., vec![]);
+    for w in line.windows(2) {
+        let ([x, z], [u, v]) = (w[0], w[1]);
+        let length = far(w[0], w[1]);
+        let n = js::ceil(length / SPAN);
+        // 마디의 값은 지도의 것 그대로여야 이어진 토막을 찾는다.
+        let at = |k: f64| if k == n { [u, v] } else { [x + (u - x) * k / n, z + (v - z) * k / n] };
+        for k in 0..n as i32 {
+            let (k, m) = (k as f64, k as f64 + 1.);
+            let ([a, b], [c, d]) = (at(k), at(m));
+            out.push(([a, b, c, d], [(s + length * k / n) / whole, (s + length * m / n) / whole]));
+        }
+        s += length;
+    }
+    out
 }
 /// 끝점을 함께 쓰는 다리끼리 묶는다.
 fn grouped(decks: Vec<([[i32; 2]; 2], Vec<P2>)>) -> Vec<Bridges> {
@@ -201,9 +233,16 @@ impl Bridges {
 pub fn ends(at: Cell) -> &'static [End] {
     MAP.ends.get(&at).map_or(&[], |v| v)
 }
-/// 가운데가 250 m 칸 안에 있는 짧은 다리들: 이어진 무리와 그 안의 번호.
-pub fn bridges(at: Cell) -> impl Iterator<Item = (&'static Bridges, usize)> {
-    MAP.decks.get(&at).into_iter().flatten().map(|&(g, w)| (&MAP.bridges[g], w))
+/// 가운데가 250 m 칸 안에 있는, 짧은 다리의 토막들.
+pub fn spans(at: Cell) -> &'static [Span] {
+    MAP.spans.get(&at).map_or(&[], |v| v)
+}
+pub fn bridges(group: usize) -> &'static Bridges {
+    &MAP.bridges[group]
+}
+/// 이 조각이 다리의 토막이면 그것.
+pub fn span_of(row: [f64; 4]) -> Option<&'static Span> {
+    spans(cell([(row[0] + row[2]) / 2., (row[1] + row[3]) / 2.], 250.)).iter().find(|s| s.row == row)
 }
 /// 지도에 전철화하지 않았다고 적힌 선로 위인가.
 pub fn unwired(x: f64, z: f64) -> bool {
@@ -235,11 +274,21 @@ mod tests {
         assert_eq!(levels[find(switch, north)], None);
         assert_eq!(groups[1].levels(ground), [None]);
     }
+    /// 다리의 토막은 빈틈 없이 이어지고 지도의 마디에서 정확히 만난다.
+    #[test]
+    fn spans_of_a_bridge_share_their_ends() {
+        let line = [[0.1, 0.3], [40.7, 0.9], [47.3, 9.1]];
+        let spans = cut(&line);
+        assert_eq!(spans.len(), 4);
+        assert!(spans.windows(2).all(|s| s[0].0[2..] == s[1].0[..2] && s[0].1[1] == s[1].1[0]));
+        assert_eq!((&spans[0].0[..2], &spans[2].0[2..], &spans[3].0[2..]), (&line[0][..], &line[1][..], &line[2][..]));
+        assert!(spans[0].1[0] == 0. && (spans[3].1[1] - 1.).abs() < 1e-12);
+    }
     #[test]
     fn the_map_has_its_ends_bridges_and_bare_tracks() {
         let ends: Vec<_> = MAP.ends.values().flatten().collect();
         let marked = ends.iter().filter(|e| e.stop).count();
-        println!("막힌 끝 {}곳(차막이 {marked}), 다리 {}개, 분기기로 이어진 무리 {}개", ends.len(), MAP.decks.values().map(Vec::len).sum::<usize>(), MAP.bridges.iter().filter(|g| g.ways.len() > 1).count());
+        println!("막힌 끝 {}곳(차막이 {marked}), 다리 {}개, 분기기로 이어진 무리 {}개", ends.len(), MAP.bridges.iter().map(|g| g.ways.len()).sum::<usize>(), MAP.bridges.iter().filter(|g| g.ways.len() > 1).count());
         assert!(marked > 850 && ends.len() > marked + 300);
         // 용산 북서쪽 유치선의 끝(OSM 380059548).
         assert!(ends.iter().any(|e| e.stop && far(e.at, [-855.2, 3582.1]) < 0.5 && e.inward[1] > 0.9));
