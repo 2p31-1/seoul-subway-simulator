@@ -298,16 +298,20 @@ pub fn twin_bench_color(route: &str, id: &str) -> Option<u32> {
 }
 /// Hangnyeoul: red slatted benches back to back, one between the columns.
 pub fn twin_bench(b: &Batch, d: f64, x: f64, f: f64, color: u32) {
+    twin_bench_on(b, d, x, f, color, color, 0x2b2c2e);
+}
+/// The same bench with its own colours for the uprights and the legs.
+pub fn twin_bench_on(b: &Batch, d: f64, x: f64, f: f64, color: u32, upright: u32, leg: u32) {
     let long = 1.9;
     for q in [-1., 1.] {
         for o in [0.09, 0.21, 0.33, 0.45] {
             b.box_(Mat::PAINT, d, x + q * o, f + 0.42, 0.1, 0.05, long, color);
         }
         b.box_(Mat::PAINT, d, x + q * 0.055, f + 0.76, 0.045, 0.16, long - 0.12, color);
-        b.box_(Mat::PAINT, d + q * 0.66, x, f + 0.58, 0.06, 0.42, 0.09, color);
-        b.box_(Mat::STEEL, d + q * 0.7, x, f + 0.37, 0.94, 0.06, 0.07, 0x2b2c2e);
+        b.box_(Mat::PAINT, d + q * 0.66, x, f + 0.58, 0.06, 0.42, 0.09, upright);
+        b.box_(Mat::STEEL, d + q * 0.7, x, f + 0.37, 0.94, 0.06, 0.07, leg);
         for o in [-0.36, 0.36] {
-            b.box_(Mat::STEEL, d + q * 0.7, x + o, f + 0.18, 0.09, 0.36, 0.07, 0x2b2c2e);
+            b.box_(Mat::STEEL, d + q * 0.7, x + o, f + 0.18, 0.09, 0.36, 0.07, leg);
         }
     }
     b.face(Mat::SHADOW, d, x, f + 0.03, 1.9, long + 0.7, 0., WHITE, -HALF);

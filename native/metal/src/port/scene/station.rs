@@ -55,7 +55,7 @@ use super::props::placing::platform::under_island::Stands;
 use super::stations::wonjong::WONJONG_WELL;
 use super::stations::incheon2_underground::{AISLE, bank_flight, incheon2_hall, incheon2_interior, incheon2_underground};
 use super::stations::seohae_underground::{SEOHAE_BANK, seohae_interior, seohae_lane, seohae_underground};
-use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, info_stand, info_stand_stop, plum_fascia, relief_case, twin_bench, twin_bench_color, vending_paint, wall_shop};
+use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, info_stand, info_stand_stop, plum_fascia, relief_case, twin_bench, twin_bench_color, twin_bench_on, vending_paint, wall_shop};
 use super::stations::platform_furniture::platform_shop;
 use super::stations::platform_lift::{lift_shaft, platform_lift};
 use super::stations::lean_wall::{LEAN_DEPTH, LeanWall, lean_wall};
@@ -2957,11 +2957,12 @@ impl Core {
                 }
             }
         }
-        // Daechi: wooden benches back to back on the middle of the island (35253, 47135).
+        // Daechi: wooden benches back to back on the middle of the island, on bright
+        // metal legs (35253, 47135).
         if island_seats && !WEB_LOOK && self.c.line.code == "K3" && st.stop.code == "345" {
             for off in SEATS {
                 if js::abs(off) + 2. < st.half {
-                    twin_bench(b, st.d + off, column, f, 0x9a6238);
+                    twin_bench_on(b, st.d + off, column, f, 0x9a6238, 0xaeb2b4, 0xaeb2b4);
                 }
             }
         } else if island_seats {
