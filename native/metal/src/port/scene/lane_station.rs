@@ -135,8 +135,10 @@ impl Stand {
         let beside = if road == 0. { alike_down(&there, &st) } else { there.siding.is_some() || passes };
         // The trains back may have another road there than those of the trunk.
         let third = back && road == 0. && lone_road(&there) == Some(2) && there.siding != st.siding;
+        // An express back that goes past Mangu, where only its own way has a loop.
+        let past = back && road == 0. && self.st.siding.as_deref() == Some("bypass");
         let same = beside || WHOLE.contains(&&*st.stop.code);
-        (same && !st.absent && !there.absent).then_some(Self { home, st: there, aside: aside || road != 0. || third, guest: true })
+        (same && !st.absent && !there.absent).then_some(Self { home, st: there, aside: aside || road != 0. || third || past, guest: true })
     }
     /// Whether the model is on the lane of the pair this course belongs to.
     fn on_lane(&self) -> Option<bool> {

@@ -10,7 +10,7 @@ use super::spread::Spread;
 use crate::course::{Course, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::scene::way::{gap_at, island_width, siding_at};
+use crate::scene::way::{far_siding_at, gap_at, island_width, siding_at};
 use crate::scene::turnout::platform_reach;
 use crate::seoul::network::Legs;
 use crate::seoul::trunk::REFUGE;
@@ -133,13 +133,16 @@ pub const SHARED: &[Shared] = &[
     Shared::new("Kf", "Kc", "회기", "중랑").reach(780., 435.).tapers([30., 60.]),
     // 망우선의 하행은 상봉 앞 305 m의 분기기에서 경춘선 하행에 붙는다(OSM). 거기부터 경춘선의 선로다.
     Shared::new("KfG", "Kf", "상봉", "춘천").beside(mangu_roads).reach(305., 160.).taper(60.),
-    // 중랑을 지나는 급행만 본선을 달리고, 나머지는 승강장이 있는 옆 선로에 선다.
-    Shared::new("Kc", "Kc", "문산", "지평").beside(jungnang_mains).only(PASSING),
-    Shared::new("Kf", "Kf", "청량리", "춘천").beside(jungnang_mains).only(PASSING),
+    // 중랑을 지나는 급행만 본선을 달리고, 나머지는 승강장이 있는 옆 선로에 선다. 망우와 양정도 같다.
+    Shared::new("Kc", "Kc", "문산", "지평").beside(passing_mains).only(PASSING),
+    Shared::new("Kf", "Kf", "청량리", "춘천").beside(passing_mains).only(PASSING),
     Shared::new("Kc", "Kc", "문산", "지평").only(&[REFUGE]),
     Shared::new("Kf", "Kf", "청량리", "춘천").only(&[REFUGE]),
 ];
 const PASSING: &[&str] = &["중랑 통과"];
+/// 중랑을 지나는 경의중앙선 급행이 함께 지나는 망우와 양정. 각역 열차가 대피선에 서므로, 그 옆의 곧은
+/// 본선을 달린다. 망우의 하행은 승강장이 본선에 있어 그대로다.
+pub const PASSED: [&str; 2] = ["K121", "K125"];
 
 /// 표의 열.
 const BACK: usize = 0;
@@ -205,9 +208,10 @@ fn column(c: &Course, d: f64, k: usize) -> Option<f64> {
         _ => along,
     }
 }
-fn jungnang_mains(c: &Course, d: f64) -> [f64; 2] {
-    let x = if c.nearest(d).stop.code == "K119" { siding_at(c, d) } else { 0. };
-    [x, gap_at(c, d) - x]
+fn passing_mains(c: &Course, d: f64) -> [f64; 2] {
+    let code = &*c.nearest(d).stop.code;
+    let mains = code == "K119" || c.line.code == "Kc" && PASSED.contains(&code);
+    if mains { [siding_at(c, d), far_siding_at(c, d)] } else { [0., gap_at(c, d)] }
 }
 
 /// 굴에서 얼마나 떨어졌는가. 굴 안은 0이다.
