@@ -385,6 +385,28 @@ mod tests {
     }
 
     /// 수서~동탄의 역에서 고속열차의 두 본선은 분기기에서 꺾이지 않고 GTX만 갈라진다.
+    /// 지도에서 한 점으로 꺾인 네 곳(연신내에서 951, 1415, 3421, 4011 m)을 GTX가 완만하게 돈다.
+    #[test]
+    fn the_gtx_turns_gently_where_the_map_has_a_corner() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        for c in db.trunk("Ko") {
+            for w in c.stations.windows(2) {
+                let (a, b) = (w[0].d + 120., w[1].d - 120.);
+                let radius = |d: f64| 1. / js::max(1e-6, js::abs(c.curvature(d)));
+                let sharp = (0..((b - a) / 2.) as usize).map(|i| a + 2. * i as f64).min_by(|p, q| radius(*p).total_cmp(&radius(*q))).unwrap();
+                println!("{} {} - {}: R{:.0} at {:.0} m", c.dir, w[0].stop.name, w[1].stop.name, radius(sharp), sharp - w[0].d);
+                assert!(radius(sharp) > 450., "{} {}: R{:.0} at {:.0} m", c.dir, w[0].stop.name, radius(sharp), sharp - w[0].d);
+            }
+            if c.dir == 1. {
+                let from = c.stations.iter().find(|s| s.stop.name == "연신내").unwrap().d;
+                for at in [951., 1415., 3421., 4011.] {
+                    let least = (-60..=60).map(|i| js::abs(c.curvature(from + at + 2. * f64::from(i)))).fold(0., js::max);
+                    assert!(1. / least > 750., "R{:.0} at {at}", 1. / least);
+                }
+            }
+        }
+    }
     #[test]
     fn the_high_speed_roads_run_straight_past_the_gtx() {
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");

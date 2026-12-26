@@ -398,7 +398,11 @@ pub fn ease_rail_curves(
         z[i] += r.dz;
     }
     // Assumed design minima: the oldest downtown bends, later metros, light rail.
+    // The map of the GTX turns 12 to 15 degrees at single points between straights of 400 to 700 m,
+    // which no train at 180 km/h could follow. 900 m is the least for 150 km/h on a slab
+    // (철도의 건설기준에 관한 규정 제6조); how it was really built was not found.
     let radius = match line.code.as_bytes().get(1) {
+        _ if line.code == "Ko" => 900.,
         Some(b'1' | b'2') => 140.,
         Some(b'b' | b'j' | b'k' | b'l' | b'm' | b'n' | b'p') => 60.,
         _ => 180.,
