@@ -20,6 +20,7 @@ use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::hall_places::{facing, hall_places, spot};
 use seoul_port::scene::land::{Land, Surface};
 use seoul_port::scene::passages::Arrival;
+use seoul_port::scene::passengers::gate_lines;
 use seoul_port::scene::person::Controls;
 use seoul_port::scene::platform_access::{PlatformExit, platform_exits};
 use seoul_port::scene::clearance::Clearance;
@@ -367,6 +368,8 @@ struct Walk {
     /// 걸은 줄. 가운데가 0이고, 옆줄은 너비의 몇 배만큼 비켰는지다.
     lane: f64,
     goal: f64,
+    /// 거리로 나가기 전에 앞을 막고 서 있던 것. 나간 뒤에는 찾을 수 없다.
+    by: String,
 }
 impl Walk {
     fn good(&self) -> bool {
@@ -404,7 +407,7 @@ fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &
                 draw(world, stage, sim, &noon(), now, 0.);
             };
             arrive(world, start);
-            let mut walk = Walk { way, left: f64::INFINITY, passed: false, walled: false, lane, goal: q.y };
+            let mut walk = Walk { way, left: f64::INFINITY, passed: false, walled: false, lane, goal: q.y, by: String::new() };
             for _ in 0..30 * 40 {
                 let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
                 walk.left = walk.left.min((eye.x - q.x).hypot(eye.z - q.z).max((feet - q.y).abs()));
@@ -421,6 +424,13 @@ fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &
                     arrive(world, at);
                     world.step_flight(sim, 1. / 30., Controls::default());
                     walk.walled = world.view.flight.person.walled(yaw);
+                    if walk.walled {
+                        let found = [0.3, 0.6, 0.9].iter().flat_map(|t| around(world, stage, (at.x - yaw.sin() * t, at.z - yaw.cos() * t), 0.3));
+                        let mut found: Vec<_> = found.collect();
+                        found.sort();
+                        found.dedup();
+                        walk.by = found.join(", ");
+                    }
                     stood = Some((lane, at));
                     break;
                 }
@@ -479,7 +489,7 @@ fn every_stair_can_be_walked() {
                     println!("{key} {dir} {} 계단 {i} {way}: {how}{lane}", st.stop.name);
                     if !walk.good() {
                         blocked(world, c, st.d, walk.goal);
-                        println!("    막은 것: {}", blockers(world, stage));
+                        println!("    막은 것: {}{}", walk.by, blockers(world, stage));
                         failed.push(format!("{key} {dir} {} 계단 {i} {way} {left:.1} m", st.stop.name));
                     }
                 });
@@ -569,10 +579,12 @@ fn walk_halls(db: &Arc<Database>, net: &Arc<Network>, key: &str, dir: f64, wante
             draw(world, stage, &sim, &noon(), &mut now, 0.);
             draw(world, stage, &sim, &noon(), &mut now, 0.);
         };
-        for (i, way) in places.ways.iter().enumerate() {
-            println!("{name} 길 {i}: {}", way.line.iter().map(|&p| local(p)).collect::<Vec<_>>().join(" "));
-            let back: Vec<_> = way.line.iter().rev().copied().collect();
-            for (how, line) in [("나감", &way.line), ("들어옴", &back)] {
+        // 길마다, 그리고 승객이 지나는 개찰구 칸마다.
+        let lines: Vec<Vec<_>> = places.ways.iter().map(|way| way.line.clone()).chain(gate_lines(c, st, &hall).into_iter().map(Vec::from)).collect();
+        for (i, line) in lines.iter().enumerate() {
+            println!("{name} 길 {i}: {}", line.iter().map(|&p| local(p)).collect::<Vec<_>>().join(" "));
+            let back: Vec<_> = line.iter().rev().copied().collect();
+            for (how, line) in [("나감", line), ("들어옴", &back)] {
                 arrive(&mut world, &mut stage, line[0], line[1]);
                 for leg in line.windows(2) {
                     let q = spot(&hall, c, leg[1]);

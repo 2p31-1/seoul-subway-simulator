@@ -31,8 +31,9 @@ impl Desk<'_, '_> {
     }
 
     /// `show.bare`: the buttons are those of `touch`, which has its own one to
-    /// answer and its branches below the next stop. Returns the column.
-    pub(super) fn subtitles(&mut self, show: &Show) -> Option<usize> {
+    /// answer and its branches below the next stop. Returns the column and
+    /// whether it begins below these.
+    pub(super) fn subtitles(&mut self, show: &Show) -> Option<(usize, bool)> {
         let (small, insets, message) = (show.bare, show.insets, show.message);
         let call = orders::call(self.t, self.s.rate);
         // Also without the words the driver has to answer.
@@ -49,20 +50,36 @@ impl Desk<'_, '_> {
         let t = Type::new(size, 400., PAPER).line(1.5);
         // In a low window the panel to drive with reaches up beside them.
         let beside = if self.w.flat() && !small { 2. * (self.w.console().0 + self.w.pad() + 6.) } else { 0. };
+        // On a short upright phone there is no room between the branches and
+        // the lever, only beside the lever.
+        let rows = insets[0].max(6.) + 120. + 50. * self.s.branches.len() as f32;
+        let lever = height - insets[2].max(8.) - crate::touch::frame::LEVER;
+        let narrow = small && height >= width && width < 700. && !self.s.branches.is_empty() && self.t.mode == Mode::Drive && rows + 120. > lever;
+        // With the doors open their button is 190 above the edge. If both do
+        // not fit there, the driver sees what has to be answered.
+        let caption = if narrow && call.is_some() && rows + 200. > height - insets[2] - 190. { "" } else { caption };
+        let [left, right] = match (narrow, self.s.lefty) {
+            (false, _) => [0.; 2],
+            (true, true) => [insets[3].max(10.) + 66., insets[1]],
+            (true, false) => [insets[3], insets[1].max(10.) + 66.],
+        };
+        let widest = if narrow { width - left - right - 16. } else { 0.78 * width };
         let style = Style {
             size: [Length::MaxContent, Auto],
-            max: [Px((0.78 * width).min(40. * size).min(width - beside)), Auto],
+            max: [Px(widest.min(40. * size).min(width - beside)), Auto],
             text_align: Align::Center,
             wrap: Wrap::WordsAnywhere,
             ..PANEL.pad(sides(8., 14.)).text(t)
         };
         let mut top = (0.15 * height).clamp(98., 132.);
         let low = width > height && height <= 500.;
+        let mut below = false;
         if call.is_some() && small {
             // A low screen has room above the branches, a high one below them.
             if low {
                 top = insets[0].max(6.) + 56.;
             } else if !self.s.branches.is_empty() {
+                below = true;
                 let tablet = width.min(height) >= 600.;
                 top = top.max(insets[0].max(6.) + if tablet { 128. } else { 112. } + 50. * self.s.branches.len() as f32 + 8.);
             }
@@ -72,7 +89,7 @@ impl Desk<'_, '_> {
         }
         let z = if show.sample { 105 } else { 0 };
         let column = Style { align: Align::Center, z, ..COLUMN.gaps(6.) };
-        let at = self.ui.tree.enter(column.absolute_at([Px(top), Px(0.), Auto, Px(0.)]));
+        let at = self.ui.tree.enter(column.absolute_at([Px(top), Px(right), Auto, Px(left)]));
         if !caption.is_empty() {
             self.ui.text(style, caption);
         }
@@ -91,6 +108,6 @@ impl Desk<'_, '_> {
             });
         }
         self.ui.tree.leave(at);
-        Some(at)
+        Some((at, below))
     }
 }

@@ -294,6 +294,9 @@ struct Build<'a> {
     free: f32,
 }
 
+/// From the lower edge of an upright phone to the top of the lever.
+pub const LEVER: f32 = 56. + 13. * 13. + 82.;
+
 pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, read: &Reading, pose: &Pose) -> Frame {
     let edge = if screen.tablet() { 18. } else { 10. };
     let [top, right, bottom, left] = screen.insets;
