@@ -2476,12 +2476,14 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let lit = |d: f64, _: f64, _: f64| ground_light * (1.02 + 0.1 * js::cos((d - gate) * PI / 1.5));
     let inner = inner_floor(code, id);
     let lay = |u: f64, v: f64, l: f64, r: f64, h: f64| {
-        let shine = Sweep { lum: Some(&lit), ..Sweep::default() };
+        // Counted from the wall, or the joints would jump beside the openings of the stairs.
+        let u_start = if WEB_LOOK { 0. } else { l - left };
+        let shine = Sweep { lum: Some(&lit), u_start, ..Sweep::default() };
         match inner.filter(|_| u < gate) {
             None => b.sweep_with(stone, u, v, &[P(l, h), P(r, h)], slab, slabs, 3.2, shine),
             Some(inner) => {
                 let change = js::min(v, gate);
-                b.sweep_with(stone, u, change, &[P(l, h), P(r, h)], inner, slabs, 3.2, Sweep { lum: Some(&lit), ..Sweep::default() });
+                b.sweep_with(stone, u, change, &[P(l, h), P(r, h)], inner, slabs, 3.2, Sweep { lum: Some(&lit), u_start, ..Sweep::default() });
                 b.sweep_with(stone, change, v, &[P(l, h), P(r, h)], slab, slabs, 3.2, shine);
             }
         }
@@ -2791,7 +2793,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let lid = pale(rim);
     let bright = |d: f64, _: f64, _: f64| roof_light * (2.2 + 0.12 * js::cos((d - gate) * PI / 1.5));
     let sheet = |u: f64, v: f64, l: f64, r: f64, h: f64, lid: Color| {
-        let glow = Sweep { lum: Some(&bright), ..Sweep::default() };
+        // Pieces beside an opening keep the joints of the whole ceiling.
+        let glow = Sweep { lum: Some(&bright), u_start: if WEB_LOOK { 0. } else { l - left }, ..Sweep::default() };
         let boss = paint.boss || rail.is_some_and(|r| r.boss) || super::stations::k4_ansan::dished(code, id);
         let (deck, pitch) = if boss { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
         b.sweep_with(deck, u, v, &[P(l, h), P(r, h)], lid, pitch, 1.5, glow);
@@ -3335,7 +3338,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
 fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landing: f64, own: bool) {
     let &Hall { y, a, z, gate, left, right, .. } = hall;
     let color = paint.shades.inlay.unwrap_or(0x77756f);
-    let band = |u: f64, v: f64, l: f64, r: f64| b.sweep(stone, u, v, &[P(l, y + 0.004), P(r, y + 0.004)], color, slabs, 3.2);
+    let band = |u: f64, v: f64, l: f64, r: f64| b.sweep_with(stone, u, v, &[P(l, y + 0.004), P(r, y + 0.004)], color, slabs, 3.2, Sweep { u_start: if WEB_LOOK { 0. } else { l - left }, ..Sweep::default() });
     let l0 = left + 0.42;
     let r0 = right - 0.42;
     let borderless = matches!(
