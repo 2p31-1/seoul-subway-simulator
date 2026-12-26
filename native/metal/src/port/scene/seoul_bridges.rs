@@ -289,6 +289,12 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
         );
         // The northern cap cantilevers back to the abutment, without
         // putting a column in Ttukseom-ro beneath it.
+        // The two red-brown plate girders that carry the track deck, seen
+        // from the river banks (Commons "동호대교 20180823 155644.jpg" and
+        // "압구정동 동호대교 밑 20190728 122623.jpg"). Depth is an estimate.
+        for x in [0., edge] {
+            member(Mat::PAINT, x, -2.31, 0.52, 1.2, 0x8c4232);
+        }
         let extension = at(21.9);
         let mut places = vec![extension];
         places.extend(DONGHO_PIERS.map(at));
