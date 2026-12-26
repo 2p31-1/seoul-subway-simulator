@@ -215,7 +215,7 @@ def make(w,fi,fj):
             if r is None or min(r[2:4])<8 or max(r[2:4])>150: continue
             for grow in (1,.9,.8,.7):
                 r_=[r[0],r[1],r[2]*grow,r[3]*grow,r[4]]; ring_=None if ring is None else np.asarray(ring)*grow; q=poly(r_,ring_); s=cells(q)
-                if s is not None and s[2].any() and not (hard|taken)[s[0],s[1]][s[2]].any(): put(r_,ring_,3,4 if q.area>500 else 2,'hall',q); stat['school']=stat.get('school',0)+1; break
+                if s is not None and s[2].any() and not (hard|taken)[s[0],s[1]][s[2]].any(): put(r_,ring_,3,4 if q.area>500 else 2,'villa',q); stat['school']=stat.get('school',0)+1; break
     # ---- 3-2. 집 사이에 남은 자리: 위성에서는 건물인데 윤곽이 없는 곳. 큰 것부터 작은 집을 넣는다
     room=G&~soft&~nd.binary_dilation(taken,iterations=1); deep=nd.distance_transform_edt(room); zz,xx=np.nonzero(deep[::2,::2]>=2.9); zz*=2; xx*=2
     order=np.argsort(-np.minimum(deep[zz,xx],7)+((xx*73856093^zz*19349663)&1023)/1023,kind='stable'); full=~room
@@ -232,7 +232,7 @@ def make(w,fi,fj):
             if full[s[0],s[1]][s[2]].any(): continue
             put(r,None,3,0,None,q); s=cells(q,1.); full[s[0],s[1]]|=s[2]; stat['fill']=stat.get('fill',0)+1; break
     # ---- 4. 갈래와 층수(추정)
-    dense=nd.uniform_filter((R_old|taken).astype(np.float32),121)
+    R_study=grid(study); dense=nd.uniform_filter((R_old|taken).astype(np.float32),121)
     wide=[(g,q) for g,q in zip(sl,sw) if q>=4.8]; wt=geo.STRtree([g for g,_ in wide]) if wide else None
     for o,q in zip(out,fp):
         x,z,wd,l=o['r'][:4]; iz,ix=min(n-1,max(0,int(z-z0))),min(n-1,max(0,int(x-x0))); a=wd*l; rng=hashed(x,z,7); road=0
@@ -250,6 +250,7 @@ def make(w,fi,fj):
             elif a<78: g='house'
             elif a>900: g='works'
             else: g='villa'
+        if R_study[iz,ix] and g in('works','shop','flats'): g='villa'; o['floors']=o['floors'] or (4 if a>500 else 2)      # 교사와 체육관
         if not o['floors']:
             o['guess']=True
             o['floors']=dict(green=1,shed=1,farm=1).get(g) or (rng.choice((1,1,2)) if g=='works' else rng.choice((1,1,2,2,2)) if g=='house' else (rng.choice((3,4,4,5,5)) if a>125 else rng.choice((2,3,3,4))) if g=='villa' else rng.choice((5,5,5,12,15)) if g=='flats' else min(9,max(2,rng.choice((2,3,3,4,4,5))+(1 if road>=16 else 0)+(1 if a>220 else 0)-(1 if a<95 else 0))))
