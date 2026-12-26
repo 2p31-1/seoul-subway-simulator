@@ -267,24 +267,42 @@ fn slants(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
         p.stroke();
     }
 }
+/// Pale hexagons two across the sheet, two cells wide and three tall, tip to
+/// tip up each column with plain ground between the columns. Fine lines of the
+/// ground cross them: upright, level and both ways aslant (34172, 6791).
 fn petals(p: &Pen, w: f64, h: f64, tone: Ink, _: Ink) {
-    let s = w / 4.;
-    for j in (0..).take_while(|&j| (j as f64) * s < h) {
-        for i in 0..4 {
-            let (x, y) = ((i as f64 + 0.5) * s, (j as f64 + 0.5) * s);
-            p.set_fill_style(if (i + j) % 2 == 1 { tone } else { hex(0xa45f2c) });
-            for k in 0..4 {
-                let t = k as f64 * PI / 2.;
-                p.begin_path();
-                p.move_to(x + 5. * js::cos(t + 0.785), y + 5. * js::sin(t + 0.785));
-                p.line_to(x + s * 0.66 * js::cos(t + 0.42), y + s * 0.66 * js::sin(t + 0.42));
-                p.line_to(x + s * 0.66 * js::cos(t + 1.15), y + s * 0.66 * js::sin(t + 1.15));
-                p.fill();
+    // The side of one cell of the lines, and the tip of the first whole hexagon.
+    let c = w / 5.;
+    let top = 0.6 * c;
+    p.set_fill_style(tone);
+    for j in (-1..).take_while(|&j| top + j as f64 * 3. * c < h) {
+        for x in [c, 4. * c] {
+            let y = top + j as f64 * 3. * c;
+            p.begin_path();
+            p.move_to(x, y);
+            for (u, v) in [(1., 1.), (1., 2.), (0., 3.), (-1., 2.), (-1., 1.)] {
+                p.line_to(x + u * c, y + v * c);
             }
-            p.set_stroke_style(hex(0x8a4c20));
-            p.set_line_width(2.);
-            p.stroke_rect(i as f64 * s, j as f64 * s, s, s);
+            p.close_path();
+            p.fill();
         }
+    }
+    p.set_stroke_style(hex(0xa45f2c));
+    p.set_line_width(3.);
+    let line = |x0: f64, y0: f64, x1: f64, y1: f64| {
+        p.begin_path();
+        p.move_to(x0, y0);
+        p.line_to(x1, y1);
+        p.stroke();
+    };
+    for i in 1..5 {
+        line(i as f64 * c, 0., i as f64 * c, h);
+    }
+    for k in (-6..).take_while(|&k| top + k as f64 * c < h + w) {
+        let y = top + k as f64 * c;
+        line(0., y, w, y);
+        line(0., y, w, y + w);
+        line(0., y, w, y - w);
     }
 }
 fn targets(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
