@@ -238,11 +238,16 @@ pub struct RailAudio {
 
 /// The leaves start to move so long after the doors are told to close.
 const LEAVES: f64 = 1.48;
-/// Length of the chime until the voice, on trains which have one.
-const CHIME: f64 = 2.5;
-/// Trains which play a chime before that voice. Recorded on Line 9 only.
-pub fn has_door_chime(code: &str) -> bool {
-    !matches!(code.as_bytes().get(1), Some(b'1'..=b'8' | b'c' | b'd' | b'f' | b'h' | b'i'))
+/// Seconds from the chime before the voice of the closing doors until that
+/// voice, on trains which have one. Lines 9, both of Incheon and Yongin are
+/// measured; Uijeongbu, Sillim, GTX-A and the maglev are assumed.
+pub fn door_chime(code: &str) -> Option<f64> {
+    match code.as_bytes().get(1)? {
+        b'9' | b'j' | b'n' | b'o' | b'p' => Some(2.5),
+        b'a' | b'b' => Some(1.9),
+        b'k' => Some(2.4),
+        _ => None,
+    }
 }
 
 impl RailAudio {
@@ -265,13 +270,13 @@ impl RailAudio {
         let text = bulletin(Occasion::Close, &state, hearing.rate);
         let voice = spoken_seconds(&text) + 0.35 - LEAVES;
         // A short stop has no time for the chime.
-        let chime = has_door_chime(&sim.plan.line.code) && left > voice + 0.6 * CHIME;
-        if left <= voice + if chime { CHIME } else { 0. } {
-            let lead = if chime { js::max(0., left - voice) } else { 0. };
+        let chime = door_chime(&sim.plan.line.code).filter(|length| left > voice + 0.6 * length);
+        if left <= voice + chime.unwrap_or(0.) {
+            let lead = chime.map_or(0., |_| js::max(0., left - voice));
             self.announced = Some(sim.elapsed);
             self.pa.say_after(lead, Occasion::Close, &state, hearing.volume, hearing.rate, now);
             self.announce();
-            if chime {
+            if chime.is_some() {
                 self.commands.push(Command::Chime(sim.elapsed));
             }
         }
@@ -406,7 +411,7 @@ mod tests {
         };
         let voice = |lang: &str| Voice { id: lang.into(), name: lang.into(), lang: lang.into(), local: true, default: true };
         // The first stop lasts five seconds, which is too short for a chime.
-        for (key, early, stop) in [("K2", true, 5.), ("K5", true, 5.), ("K9", true, 5.), ("K9", true, 9.), ("K2", false, 5.)] {
+        for (key, early, stop) in [("K2", true, 5.), ("K5", true, 5.), ("K9", true, 5.), ("K9", true, 9.), ("Ka", true, 9.), ("K2", false, 5.)] {
             let (plan, tracks): (Journey, _) = departure(&db, key, 6, 1., None, None);
             let course = Arc::new(Course::new(&plan.line, 1., &tracks));
             let mut sim = Simulation::new(course, Arc::new(plan), Mode::Ride).unwrap();
@@ -443,7 +448,7 @@ mod tests {
             assert_eq!(said.len(), 1, "{key}");
             let lead = close - said[0];
             assert!(if early { (0.8..4.).contains(&lead) } else { lead.abs() < 0.05 }, "{key} {lead}");
-            assert_eq!(chimes.len(), (key == "K9" && stop > 5.) as usize, "{key} {stop}");
+            assert_eq!(chimes.len(), (matches!(key, "K9" | "Ka") && stop > 5.) as usize, "{key} {stop}");
             assert!(chimes.iter().all(|at| (1.4..2.6).contains(&(said[0] - at))));
         }
     }
