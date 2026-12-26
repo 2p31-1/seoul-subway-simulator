@@ -84,9 +84,12 @@ pub(super) fn lay(b: &Batch, a: f64, z: f64, others: &[Neighbour], [i, j]: [usiz
     let form = Sweep { shift: Some(&centre), stretch: Some(&stretch), height: Some(&rise), ..Sweep::default() };
     b.sweep_with(ballast(&b.kit), a, z, &[P(-own, top), P(own, top)], 0xb9b2a4, 1.48, 2., form);
 }
-/// 지상역의 선로가 자갈 위에 놓이는 노선인가. 콘크리트 슬래브에 레일을 붙인 노선은 아니다.
-pub fn gravelled(c: &Course) -> bool {
-    !WEB_LOOK && ["K1", "Kc", "Kd", "Kf", "Kh"].iter().any(|k| c.line.code.starts_with(k)) && !slab_line(c)
+/// 지상역의 선로가 자갈 위에 놓이는가. 공항철도는 영종 사진 6800·6802·6710, 안산선은 신길온천
+/// 사진 3007에서 보았고 같은 노선의 다른 역은 추정이다. 콘크리트 슬래브에 레일을 붙인 노선은 아니다.
+pub fn gravelled(c: &Course, code: &str) -> bool {
+    let rail = ["K1", "Kc", "Kd", "Ke", "Kf", "Kh"].iter().any(|k| c.line.code.starts_with(k));
+    let ansan = c.line.code == "K4" && ("443"..="456").contains(&code);
+    !WEB_LOOK && (rail || ansan) && !slab_line(c)
 }
 
 #[cfg(test)]

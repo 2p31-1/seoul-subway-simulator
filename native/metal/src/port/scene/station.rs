@@ -1781,7 +1781,7 @@ impl Core {
             // On the ground the gravel of the tracks runs on between them; a dark grimy sheet lay
             // over it, seen from the footbridges and past the ends of the low islands.
             let (key, tone, tile) =
-                if self.outdoor && gravelled(&self.c) { (ballast(&b.kit), 0xb9b2a4, 1.48) } else { (Mat::BED, 0x4f4e4c, 2.8) };
+                if self.outdoor && gravelled(&self.c, &st.stop.code) { (ballast(&b.kit), 0xb9b2a4, 1.48) } else { (Mat::BED, 0x4f4e4c, 2.8) };
             for [a, z, wall, far_wall] in self.halls() {
                 pierce(a, z, wall + js::min(0., beyond), far_wall + js::max(0., beyond), &wells, &mids, |u, v, l, r| {
                     b.sweep(key, u, v, &[P(l, -0.41), P(r, -0.41)], tone, tile, 3.2);
