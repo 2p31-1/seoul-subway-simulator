@@ -36,6 +36,7 @@ use self::player::Player;
 use self::stream::{SECTION, Stream, urgent};
 use self::stroll::PACE;
 use self::trains::OtherTrains;
+use crate::scene::passengers::others::Sight;
 use self::view::{Mode, View};
 use self::work::{Job, Key, Piece, Queue, Rank, Section, Workshop};
 use super::adaptive::ResolutionPolicy;
@@ -1029,6 +1030,9 @@ impl RailWorld {
         if sim.derailment.is_none() {
             self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref(), self.view.eye.position);
         }
+        let eye = &self.view.eye;
+        let sight = Sight { eye: eye.position, fov: eye.fov, now: sim.elapsed, enabled: prefs.passengers && sim.derailment.is_none() };
+        self.others.board(sink, c, state::clock(sim), &sight);
         self.open_screens(sim, sink);
         self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
