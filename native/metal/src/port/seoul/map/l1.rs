@@ -891,6 +891,34 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     let [[a, b], [e, f]] = out;
     Some([a, b, e, f])
 }
+/// 남영을 지나는 경부 본선의 하행과 상행 사이를 나란히 달리는 배경 선로의 한 칸(OSM 428893917, 380059565). 두 본선과
+/// 4 m쯤 떨어져 있어 본선의 여유 안이지만 실제로 있는 선로다(사진 19243). 본선으로 갈라져 드는 칸은 해당하지 않는다.
+pub fn between_mains(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
+    const STEP: f64 = 5.;
+    // 열차 둘이 스치지 않는 간격.
+    const APART: f64 = 3.4;
+    /// 자리와 방향, 거기서 옆으로 잰 두 본선.
+    struct Mains(Vec<[f64; 6]>);
+    if !c.line.shared || !matches!(c.line.code.as_str(), "K1" | "K1S" | "K1D") {
+        return false;
+    }
+    let make = || {
+        let row = |t: &Course, d: f64| {
+            let (p, [a, b]) = (t.frame(d), north_mains(t, d)?.map(|x| x * t.layout_sign(d)));
+            Some([p.x, p.z, p.dx, p.dz, js::min(a, b), js::max(a, b)])
+        };
+        let ends = trunk_of(c).and_then(|t| Some((t, north_ends(t)?)));
+        Mains(ends.map_or(vec![], |(t, [a, b])| js::through(a + 1., b - 1., STEP).filter_map(|d| row(t, d)).collect()))
+    };
+    let mains = &c.memo.peek(make).0;
+    let inside = |x: f64, z: f64| {
+        mains.iter().any(|[p, q, dx, dz, low, high]| {
+            let (along, across) = ((x - p) * dx + (z - q) * dz, (z - q) * dx - (x - p) * dz);
+            js::abs(along) <= STEP / 2. + 0.1 && across > low + APART && across < high - APART
+        })
+    };
+    [0., 0.5, 1.].into_iter().all(|t| inside(x + (u - x) * t, z + (v - z) * t))
+}
 /// 구로의 갈림을 지나 하행 완행이 고가에서 내려오는 동안 그 옆 아래를 달리는 경부 본선.
 /// 가산디지털단지부터는 네 선로가 같은 높이라 대피선으로 그린다.
 fn south_mains(c: &Course, d: f64) -> Option<Pair> {

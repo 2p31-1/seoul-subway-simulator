@@ -67,7 +67,7 @@ use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
-use crate::seoul::map::l1::from_north_end;
+use crate::seoul::map::l1::{between_mains, from_north_end};
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
@@ -1547,7 +1547,7 @@ impl SeoulLand {
         }
         // 넓은 구내의 본선도 장면이 부본선으로 그리는 자리에서는 한 번 더 놓지 않는다.
         let taken = || if wide { loop_row(c, row) } else { self.fouls(row) };
-        if next.is_none() && lead.is_none() && !apart && over.is_none() && taken() {
+        if next.is_none() && lead.is_none() && !apart && over.is_none() && taken() && !between_mains(c, row) {
             return Err(if loop_row(c, row) { "대피선 위" } else { "본선에 걸림" });
         }
         let level = |x: f64, z: f64| {
