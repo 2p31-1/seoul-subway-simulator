@@ -70,6 +70,8 @@ pub const SHARED: &[Shared] = &[
     // 구로에서 떠나거나 끝나는 경부선 열차는 광명셔틀과 같은 9번과 5번에 서고, 셔틀의 선로로 완행 선로에 드나든다.
     Shared::new("K1D", "K1", "용산", "구로").beside(turning).only(&[SOUTH_TURN]).reach(EXPRESS_THROAT, YARD),
     Shared::new("K1D", "K1S", "구로", "병점").beside(turned_dongtan).levels(turned_dongtan_levels).only(&[SOUTH_TURN]).reach(5., SPLIT).tapers([6., 40.]),
+    // 가지에 들어선 뒤에는 각역 열차의 선형이다. 저마다 다듬으면 떠난 역이 달라 굽은 곳에서 8 cm까지 어긋난다.
+    Shared::new("K1D", "K1D", "서동탄", "서동탄").only(&["일반·급행선", SOUTH_TURN]).reach(SPUR, 160.).tapers([40., TAPER]),
     Shared::new("K1S", "K1", "용산", "구로").beside(turning).only(&[SOUTH_TURN, SOUTH_TURN_FAST]).reach(EXPRESS_THROAT, YARD),
     Shared::new("K1S", "K1S", "구로", "신창").beside(shuttle_south).levels(shuttle_levels).only(&[SOUTH_TURN]).reach(5., 160.).tapers([6., TAPER]),
     Shared::new("K1S", "K1S", "구로", "신창").beside(turned_rapid).levels(shuttle_levels).only(&[SOUTH_TURN_FAST]).reach(5., 160.).tapers([6., TAPER]),
@@ -407,6 +409,8 @@ const SEODONGTAN: [[f64; 3]; 7] = [
     [205., 0., 32.], [240., -1.6, 27.1], [280., -4.1, 22.2], [320., -4.7, 20.5], [360., -5.4, 20.9], [400., -5.2, 24.], [440., -5.3, 27.7],
 ];
 const SPLIT: f64 = 400.;
+/// 서동탄에서 북쪽으로 잰 가지의 길이. 병점에서 500 m쯤까지다.
+const SPUR: f64 = 1700.;
 /// 거기부터 서동탄 하행에서 잰 상행까지의 거리(OSM 476268644, 476268643). 상행은 경부선의 서쪽으로
 /// 나가 다섯 선로를 가로지른 뒤 하행 옆으로 온다. 0점은 병점이고, 끝에서는 표준 간격에 이어진다.
 const SEODONGTAN_UP: [Pair; 17] = [

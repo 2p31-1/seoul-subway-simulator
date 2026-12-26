@@ -40,6 +40,9 @@ impl std::fmt::Debug for Others {
 const STEP: f64 = 4.;
 /// 이보다 먼 선로는 지도의 배경에 맡긴다.
 const REACH: f64 = 46.;
+/// 용산의 남쪽에서 경의중앙선은 1호선 구내의 동쪽 끝을 달려, 경부 본선이 하행에서 45~61 m 떨어져 있다(OSM). 상행
+/// 열차에서는 그보다 4 m 가까이 보이므로 구내의 선로는 여기까지 그린다.
+const YARD_REACH: f64 = 80.;
 /// 경의중앙선과 경춘선은 상봉과 망우 사이에서 92 m까지 벌어졌다가 다시 나란해진다.
 /// 경춘선이 3 m 높아 배경의 선로와는 이어지지 않으므로 끝까지 그린다. 광운대로 가는
 /// 선로도 상봉 서쪽에서 80 m까지 벌어진다. 금정의 남쪽에서 4호선 상행은 하행에서 35 m 떨어져 있어
@@ -784,7 +787,8 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     let main = |k: usize| move |u: f64| gyeongbu_mains(o, u).filter(|_| c.line.code == "K4").map(|m| [m[k] * o.layout_sign(u), 0., 0.]);
     let mains = [main(0), main(1)];
     let sides = [&down as Side, &up, &near, &far, &mains[0], &mains[1]];
-    let mut out: Vec<Road> = sides.into_iter().chain(yards.iter().map(|y| y as Side)).flat_map(|side| trace(c, o, &grid, [-LEAD, o.length + LEAD], side, &keep)).collect();
+    let all = sides.into_iter().map(|side| (side, reach(c, o))).chain(yards.iter().map(|y| (y as Side, YARD_REACH)));
+    let mut out: Vec<Road> = all.flat_map(|(side, far)| trace(c, o, &grid, [-LEAD, o.length + LEAD], far, side, &keep)).collect();
     out.iter_mut().for_each(|road| doubled(c, &mut road.0));
     out.retain(|road| road.0.len() > 1);
     if crossing(c, o) {
@@ -834,7 +838,7 @@ pub fn mate_roads(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
         let o = c.track.others.as_ref()?.courses().iter().find(|o| o.line.code == line)?;
         let at = o.stations.iter().find(|s| s.stop.name == name)?.d;
         let grid = grid(c);
-        let road = |side: Side| trace(c, o, &grid, [at - 700., at + 700.], side, &|_| true);
+        let road = |side: Side| trace(c, o, &grid, [at - 700., at + 700.], reach(c, o), side, &|_| true);
         Some([road(&|_| Some([0.; 3])), road(&|u| Some([gap_at(o, u) * o.layout_sign(u), o.beside(u), 0.]))])
     };
     let roads = c.memo.peek(|| Pair(build())).0.as_ref()?;
@@ -923,15 +927,14 @@ fn spurs(c: &Course, o: &Course) -> Vec<Road> {
             };
             Some([x, 0., bank])
         };
-        trace(c, o, &grid(c), ends, &side, &|_| true)
+        trace(c, o, &grid(c), ends, reach(c, o), &side, &|_| true)
     };
     stops.flat_map(draw).collect()
 }
 /// `o`의 한 거리에서 선로의 좌우 거리와 높이, 축대의 폭.
 type Side<'a> = &'a dyn Fn(f64) -> Option<[f64; 3]>;
-/// `o`의 옆을 `side`만큼 떨어져 달리는 선로를 `c`의 거리로 옮긴다.
-fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], side: Side, keep: &dyn Fn(&Point) -> bool) -> Vec<Road> {
-    let far = reach(c, o);
+/// `o`의 옆을 `side`만큼 떨어져 달리는 선로를 `c`의 거리로 옮긴다. `far`보다 먼 곳은 뺀다.
+fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], far: f64, side: Side, keep: &dyn Fn(&Point) -> bool) -> Vec<Road> {
     // 약 48도까지. 망우를 지나 굴로 드는 경춘선에서 경의중앙선은 어귀 앞에서 20도 넘게 벌어진다.
     let mangu = matches!((&*c.line.code, &*o.line.code), ("Kf" | "KfG", "Kc"));
     // 도봉산 남쪽의 7호선과 석계 북쪽의 망우선은 1호선에서 28~38 m 떨어진 데서 벌써 20도 넘게 꺾인다. 거기서 끊지
@@ -1016,7 +1019,7 @@ fn drawn(c: &Course, o: &Course, d: f64) -> bool {
 /// `c`의 선로에서 이만큼 안이면 같은 선로로 본다. 1호선 옆에서 광명셔틀이 비스듬히 갈라질 때, 새 선로가
 /// 시작되기 전까지 열차가 옛 레일에서 벗어나는 거리이기도 하다.
 fn same_road(c: &Course) -> f64 {
-    if c.line.code == "K1" { 0.03 } else { SAME }
+    if matches!(&*c.line.code, "K1" | "K1S" | "K1D") { 0.03 } else { SAME }
 }
 fn own(c: &Course, d: f64, x: f64, up: f64) -> bool {
     let (gap, siding) = (gap_at(c, d), siding_at(c, d));
