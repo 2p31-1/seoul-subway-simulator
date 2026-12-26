@@ -417,6 +417,7 @@ pub fn gayang_station(
             b.sweep(Mat::BASE, a, z, &[P(q - 0.004, f + 0.01), P(q + 0.004, f + 0.01)], 0xacaca4, 1., 3.2);
         }
         let t = &b.course.line.train;
+        let mut crossings = vec![];
         for car in car_centres(&b.course, st) {
             for &dz in &t.doors {
                 let d = car - dz;
@@ -425,6 +426,7 @@ pub fn gayang_station(
                 }
                 // A single crossing per car keeps the guidance path out of lifts.
                 if dz == t.doors[1] && js::abs(d - st.d) > 5. && js::abs((d - st.d) * b.course.dir - 29.) > 6. {
+                    crossings.push((d - st.d) * b.course.dir);
                     b.box_r(Mat::RIBS, d, x, f + 0.015, 0.301, 0.013, right - left - 1.55, 0xffffff, HALF, 0., 0.);
                 }
             }
@@ -443,7 +445,7 @@ pub fn gayang_station(
                 b.box_(Mat::GLASS, end - dir * 0.117, q, f + 1.51, 0.584, 0.49, 0.043, GLASS);
             }
         }
-        super::stations::k9_survey::gayang(b, st.d, x, f);
+        super::stations::k9_survey::gayang(b, st.d, x, f, &crossings);
         // Pairs of plain steel boxes between the columns.
         for u in [-22., 38.] {
             let d = st.d + u * b.course.dir;
