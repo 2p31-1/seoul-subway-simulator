@@ -13,13 +13,15 @@ pub struct Hued<'a> {
 /// The cool light from above turned the stone bluer than the walls. On
 /// photographs both have one hue on Line 9 (494, 734, 7379, 39123), and the
 /// granite of the Goldline is a warm beige (404, 520, 522, 523). The slate of
-/// the airport railway has no blue in it (24980, 24642).
+/// the airport railway has no blue in it (24980, 24642), nor has the stone of the GTX (121,
+/// 123, 416, 28403).
 pub fn hued<'a>(b: &'a Batch, line: &str, nine: bool, fit: bool) -> Hued<'a> {
     let [red, blue] = match line {
         _ if WEB_LOOK => [1., 1.],
         _ if nine => [1.03, 0.9],
         "Km" if fit => [1.13, 0.9],
         "Ke" if fit => [1.02, 0.87],
+        _ if fit && line.starts_with("Ko") => [1.02, 0.92],
         _ => [1., 1.],
     };
     Hued { b, red, blue }

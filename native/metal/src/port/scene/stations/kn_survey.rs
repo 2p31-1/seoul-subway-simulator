@@ -439,7 +439,7 @@ pub fn seams(b: &Batch, id: &str, [d, x, f]: [f64; 3], r: f64, h: f64) {
     let p = |t: f64, y: f64| b.coord(d + js::sin(t) * q, x + js::cos(t) * q, y);
     for t in [HALF, -HALF] {
         let c = [p(t - half, f + 0.14), p(t + half, f + 0.14), p(t + half, f + h), p(t - half, f + h)];
-        b.quad(Mat::BASE, c[0], c[1], c[2], c[3], tint(0x6c7073, 1.), 1.);
+        b.quad(Mat::BASE, c[0], c[1], c[2], c[3], tint(if WEB_LOOK { 0x6c7073 } else { 0x9b9da0 }, 1.), 1.);
     }
 }
 

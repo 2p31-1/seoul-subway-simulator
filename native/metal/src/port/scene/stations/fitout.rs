@@ -2529,7 +2529,7 @@ impl Room<'_> {
 
     /// Concrete or steel column with a dark plinth and the station plate.
     fn column(&self, columns: &Columns, d: f64, x: f64, i: f64, face: f64, near: bool) {
-        let &Self { b, st, labels, f, roof, .. } = self;
+        let &Self { b, st, fit, labels, f, roof, .. } = self;
         let &Columns { r, base, style, bare, square, ring, seat, .. } = columns;
         let h = if self.hall { 2.95 } else { roof - f };
         if self.hall {
@@ -2622,8 +2622,20 @@ impl Room<'_> {
                 b.quad(Mat::PAINT, p(t - half, f + 0.14), p(t + half, f + 0.14), p(t + half, f + h), p(t - half, f + h), tint(color, 1.38), 1.);
             }
         } else if style == Shaft::Rings {
-            for k in [0.9, 1.8, 2.7] {
-                b.pole(Mat::BASE, d, x, f + k, r + 0.004, 0.012, 0x6c7073);
+            if !WEB_LOOK && b.course.line.code == "Kg" {
+                // Five courses as high as those of the wall over a steel foot, under a thin
+                // rim (407, 960, 994, 1002, 581).
+                let mut k = fit.skirt + fit.panel[1];
+                while k < h - 0.2 {
+                    b.pole(Mat::BASE, d, x, f + k, r + 0.004, 0.01, 0x9b9da0);
+                    k += fit.panel[1];
+                }
+                b.pole(Mat::STEEL, d, x, f + 0.06, r + 0.016, 0.12, 0xc4c7ca);
+                b.pole(Mat::PAINT, d, x, f + h - 0.012, r + 0.02, 0.024, 0xb4b6b8);
+            } else {
+                for k in [0.9, 1.8, 2.7] {
+                    b.pole(Mat::BASE, d, x, f + k, r + 0.004, 0.012, 0x6c7073);
+                }
             }
             super::kn_survey::seams(b, &st.stop.code, [d, x, f], r, h);
         } else if style == Shaft::Clay {

@@ -1,4 +1,5 @@
 //! src/scene/stations/shinbundang.ts
+use crate::material::WEB_LOOK;
 use super::fitout::{Between, COLUMNS, Columns, FIT, Fit, Inlay, Lamp, Median, Shaft};
 
 // Shinbundang platforms below ground. docs/seoul-shinbundang-platforms.md
@@ -20,7 +21,8 @@ const BASE: Fit = Fit {
     pad: 0xe9cdf0,
     wall: 0xe9e9e6,
     panel: [1.2, 0.62],
-    joint: Some(0x85868a),
+    // Hardly darker than the enamel south of Jeongja (584, 586, 3592), grey before it (3854, 2883).
+    joint: Some(if WEB_LOOK { 0x85868a } else { 0xe4e5e6 }),
     skirt: 0.16,
     roof: 3.24,
     ceiling: 0xe2e3e2,
@@ -33,7 +35,7 @@ const BASE: Fit = Fit {
     ..FIT
 };
 /// Bare concrete closes the space above the doors (cab video, 276 to 1119 s).
-const EARLY: Fit = Fit { inlay: Some((Inlay::Long, 0x5b5c5e)), shell: Some(0x8a877f), bench: Some([0xd9d5ca, 0xc6c3ba]), ..BASE };
+const EARLY: Fit = Fit { joint: Some(if WEB_LOOK { 0x85868a } else { 0xbfc0c2 }), inlay: Some((Inlay::Long, 0x5b5c5e)), shell: Some(0x8a877f), bench: Some([0xd9d5ca, 0xc6c3ba]), ..BASE };
 const SOUTHERN: Fit = Fit { inlay: Some((Inlay::Long, 0x6b6c6d)), lights: SPLIT, ..BASE };
 const THICK: Columns = Columns { r: 0.64, pitch: 9.6, color: 0xe6e6e3, u: 3.3, base: 0x9a9b9b, style: Shaft::Rings, bare: true, ..COLUMNS };
 pub fn shinbundang(code: &str) -> Option<Fit> {
