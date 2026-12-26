@@ -173,6 +173,22 @@ def turning(mask):
     return n
 
 
+def level(line, lanes, held):
+    """60 m 안에서 줄었다 돌아오는 차로 수를 편다. 하나 늘었다 줄거나 화살표가 적힌 곳은 교차로 어귀로 보고 둔다."""
+    i = 0
+    while i < len(lanes):
+        j = i
+        while j < len(lanes) and lanes[j] == lanes[i]:
+            j += 1
+        if i and j < len(lanes) and lanes[i - 1] == lanes[j] and sum(r.length for r in line[i:j]) < 60 and not any(held[i:j]):
+            n = lanes[j]
+            if lanes[i] < n or lanes[i] > n + 1:
+                for k in range(i, j):
+                    lanes[k] = min(line[k].forward, max(n, turning(int(line[k].turns))))
+                count['편 차로 수'] += 1
+        i = j
+
+
 # 가운데에 버스전용차로가 있는 구간: 이름, 네모. 링크의 차로 수는 버스차로를 합한 것이다. 통일로 무악재는 방향마다
 # 일반 차로 둘과 파란 선의 버스차로 하나다. https://commons.wikimedia.org/wiki/File:Muakjae_and_Ansan.jpg
 MIDDLE_BUS = [('통일로', (-3300, -2800, -1600, -700))]
@@ -183,12 +199,14 @@ def bus_lane(r, name, n):
     return 2 if n > 2 and any(name == m and a < x < c and b < z < d for m, (a, b, c, d) in MIDDLE_BUS) else r.bus
 
 
-table, count, length, planned = {}, Counter(), Counter(), []
+table, count, length, planned, drafts = {}, Counter(), Counter(), [], []
 for line in chains:
     if any(int(r.salt) in by_hand for r in line):
         length['손으로 맞춘 줄기'] += sum(r.length for r in line)
         continue
     if not any(r.divided for r in line):
+        continue
+    if area and not any(area[0] < r.middle()[0] < area[2] and area[1] < r.middle()[1] < area[3] for r in line):
         continue
     held = [over_the_river(r) for r in line]
     name = next((r.name for r in line if r.name), '')
@@ -213,23 +231,47 @@ for line in chains:
         moves.append(own)
         inside = not area or area[0] < r.middle()[0] < area[2] and area[1] < r.middle()[1] < area[3]
         length['링크 없음' if not poll else '줄임' if lanes[-1] < r.forward else '그대로'] += r.length*inside
+    level(line, lanes, held)
     if lanes == [r.forward for r in line]:
         continue
-    if area and not any(area[0] < r.middle()[0] < area[2] and area[1] < r.middle()[1] < area[3] for r in line):
-        continue
+    drafts.append((line, held, name, lanes, moves))
+
+# 마주 오는 차도의 새 폭과 자리를 알아야 둘 사이를 벌릴 수 있어, 차로 수를 모두 정한 뒤에 옮긴다.
+fresh = {id(r): n for line, _, _, lanes, _ in drafts for r, n in zip(line, lanes)}
+facing = parts([([tuple(r.key[:2]), tuple(r.key[2:])], r) for r in roads], 25)
+
+
+def oncoming(p, h, line):
+    """`p`의 왼쪽에서 마주 오는 가장 가까운 차도와 그 거리."""
+    found = [(q, o) for q, o in beside(facing, 25, p, h, -1, -45, -1, 0) if o.salt != line[0].salt]
+    return max(found, key=lambda f: f[0], default=None)
+
+
+for line, held, name, lanes, moves in drafts:
     shift = []
     for r, n, own in zip(line, lanes, moves):
-        if own is None:
-            shift.append(None)
-            continue
+        # 차로가 그대로인 토막은 OSM에서 못 찾아도 옆 토막의 옮김을 베끼지 않는다.
         if n == r.forward:
             shift.append(0.)
+            continue
+        if own is None:
+            shift.append(None)
             continue
         q, w = own[0], width(n)
         x, z = r.middle()
         base = x - r.dz*q, z + r.dx*q
         twin = nearest(beside(mapped, 25, base, (r.dx, r.dz), -1, -40, -1, 2), name)
-        shift.append(q + (min(w*.4, max(0, (w + .65 + twin[0])/2)) if twin else 0))
+        push = min(w*.4, max(0, (w + .65 + twin[0])/2)) if twin else 0
+        other = oncoming(base, (r.dx, r.dz), line)
+        if other:
+            gap, o = other
+            m = fresh.get(id(o), o.forward)
+            if m == o.forward:
+                # 맞은편이 제자리에 남으면 벌리는 몫을 이쪽이 다 진다. 지도에 있던 자리보다 멀어지지는 않는다.
+                push = max(push, min((w + o.width)/2 + .65 + gap, -q))
+            elif twin:
+                push = max(push, min(w*.4, ((w + width(m))/2 + .65 + twin[0])/2))
+        shift.append(q + push)
     known = [i for i, d in enumerate(shift) if d is not None]
     shift = [shift[min(known, key=lambda k: abs(k - i))] if known else 0. for i in range(len(line))]
     shift = [sum(shift[max(0, i - 1):i + 2])/len(shift[max(0, i - 1):i + 2]) for i in range(len(line))]
@@ -389,6 +431,43 @@ for r in rows_of_map:
             continue
         table[key] = (*points[0], *points[1], 0, 0, 0, 0, 0, 0)
         count['이은 옆길'] += 1
+
+# 함께 좁아진 갈래의 끝도 큰길의 새 가장자리까지 잇는다.
+for line in chains:
+    for r, i in ((line[0], 0), (line[-1], 2)):
+        key, p = tuple(r.key), tuple(r.key[i:i + 2])
+        row = table.get(key)
+        if uses[p] > 1 or p in fixed or r.bridge or not (row and row[4]):
+            continue
+        close = [c for c in grid[int(p[0]//50), int(p[1]//50)] if len(c[2]) < 10 or c[2][9] != r.salt]
+        if not any(off(*c[0], *p)[0] == 0 for c in close):
+            continue
+        ends = [row[:2], row[2:4]]
+        gap, foot, w = min(off(*c[1], *ends[i//2]) for c in close)
+        if gap <= .3:
+            continue
+        a = ends[i//2]
+        k = 1 - max(0, w/2 - .8)/math.dist(a, foot)
+        ends[i//2] = tuple(round(a[m] + (foot[m] - a[m])*k, 1) for m in (0, 1))
+        n = math.dist(*ends)
+        if n < .5 or ((ends[1][0] - ends[0][0])*r.dx + (ends[1][1] - ends[0][1])*r.dz)/n < .8:
+            count['꺾여서 못 이은 갈래'] += 1
+            continue
+        # 이 토막이 돌아간 만큼 이웃과의 꺾임도 고친다.
+        turn = round(math.remainder(math.atan2(ends[1][1] - ends[0][1], ends[1][0] - ends[0][0]) - math.atan2(row[3] - row[1], row[2] - row[0]), math.tau)*100)
+        begin, end = row[7:9]
+        if len(line) > 1:
+            near = line[1] if i == 0 else line[-2]
+            if i == 0:
+                end = max(-127, min(127, end - turn))
+            else:
+                begin = max(-127, min(127, begin + turn))
+            if tuple(near.key) in table:
+                o = list(table[tuple(near.key)])
+                o[7 if i == 0 else 8] = end if i == 0 else begin
+                table[tuple(near.key)] = tuple(o)
+        table[key] = (*ends[0], *ends[1], *row[4:7], begin, end, row[9])
+        count['이은 갈래'] += 1
 
 rows = [[round(v*10) for v in (*key, *row[:4])] + [round(v) for v in row[4:]] for key, row in sorted(table.items())]
 (PORT/'road-lanes.bin').write_bytes(gzip.compress(json.dumps(rows, separators=(',', ':')).encode(), mtime=0))

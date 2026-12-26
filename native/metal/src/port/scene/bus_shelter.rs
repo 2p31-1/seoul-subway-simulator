@@ -66,7 +66,7 @@ pub fn bus_berth<'a>(stop: &'static BusStop, roads: impl IntoIterator<Item = (Ro
         return None;
     }
     let mut best = None;
-    let mut score = 5.5;
+    let mut score = f64::INFINITY;
     for (id, road) in roads {
         let Road { x, z, u, v, width, .. } = *road;
         if width < 6. || road.bridge || road.freeway {
@@ -95,7 +95,8 @@ pub fn bus_berth<'a>(stop: &'static BusStop, roads: impl IntoIterator<Item = (Ro
             continue;
         }
         let error = js::abs(js::abs(q) - width / 2. - 1.);
-        if error >= score {
+        // 정류장은 잰 자리이고 좁힌 차도의 연석은 셈한 자리라, 연석이 물러난 만큼은 더 멀어도 그 길의 것이다.
+        if error >= js::min(score, 5.5 + road.drawn_in()) {
             continue;
         }
         // Seoul Standard Design Manual (2010), pp. 28–31 and 36–37.

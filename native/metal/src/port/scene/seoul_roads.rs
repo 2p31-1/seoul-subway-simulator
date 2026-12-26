@@ -136,7 +136,7 @@ pub fn road_stops(roads: &RoadNetwork, cell: Cell) -> HashMap<RoadId, Vec<Berth>
         if width < 6. || bridge || freeway {
             continue;
         }
-        let radius = js::hypot(&[(u - x) * 0.5, (v - z) * 0.5, width * 0.5 + 7.]);
+        let radius = js::hypot(&[(u - x) * 0.5, (v - z) * 0.5, width * 0.5 + 7. + roads[id].drawn_in()]);
         for stop in nearby_bus_stops((x + u) * 0.5, (z + v) * 0.5, radius) {
             let berth = matches.entry(stop).or_insert_with(|| {
                 let tiles = |v: f64| ((v - 50.) / 250.).floor() as i32..=((v + 50.) / 250.).floor() as i32;

@@ -46,7 +46,7 @@ pub fn relane(road: &mut Road) {
     if !side && (!road.chained || road.back > 0. || road.freeway) {
         return;
     }
-    let before = road.length();
+    let (before, width) = (road.length(), road.width);
     [road.x, road.z, road.u, road.v] = fix.ends.map(|v| f64::from(v) / 10.);
     if !side {
         (road.width, road.forward, road.chain) = (fix.width.into(), fix.forward.into(), fix.chain.into());
@@ -56,7 +56,7 @@ pub fn relane(road: &mut Road) {
     if road.centre > 0. {
         road.centre = js::max(0., road.centre + js::round((road.length() - before) * 10.));
     }
-    road.mapped = Some(Box::new(ends));
+    road.mapped = Some(Box::new((ends, width)));
 }
 
 #[cfg(test)]
@@ -86,7 +86,7 @@ mod tests {
                 continue;
             }
             assert!(r.width <= old.width && r.forward <= old.forward && r.forward >= 1., "{r:?} {old:?}");
-            assert!(r.length() > 0.39 && js::hypot(&[r.x - old.x, r.z - old.z]) < 10., "{r:?} {old:?}");
+            assert!(r.length() > 0.39 && js::hypot(&[r.x - old.x, r.z - old.z]) < 12., "{r:?} {old:?}");
             let along = (r.u - r.x) * (old.u - old.x) + (r.v - r.z) * (old.v - old.z);
             assert!(along > 0.7 * r.length() * old.length(), "{r:?} {old:?}");
         }
@@ -94,5 +94,40 @@ mod tests {
         assert!(found <= TABLE.len() && found + 400 > TABLE.len(), "{found} {}", TABLE.len());
         let torn: Vec<_> = ends.iter().filter(|(_, to)| to.len() > 1).collect();
         assert!(torn.is_empty(), "{} {:?}", torn.len(), &torn[..torn.len().min(5)]);
+    }
+    /// 차도를 좁혀도 정류장은 그 길에 남는다.
+    #[test]
+    fn stops_keep_their_streets() {
+        use super::super::{bus_routes::nearby_bus_stops, bus_shelter::bus_berth};
+        let raw = MAP.raw();
+        let (mut kept, mut lost) = (0, vec![]);
+        for stop in nearby_bus_stops(0., 0., 1e6) {
+            let tiles = |v: f64| ((v - 50.) / 250.).floor() as i32..=((v + 50.) / 250.).floor() as i32;
+            let near: Vec<RoadId> = tiles(stop.x).flat_map(|i| tiles(stop.z).map(move |j| (i, j))).flat_map(|c| MAP.range(c)).collect();
+            if bus_berth(stop, near.iter().map(|id| (*id, &raw[*id as usize]))).is_none() {
+                continue;
+            }
+            match bus_berth(stop, near.iter().map(|id| (*id, &MAP[*id]))) {
+                Some(_) => kept += 1,
+                None => lost.push(&stop.name),
+            }
+        }
+        assert!(kept > 600 && lost.len() < 8, "{kept} {lost:?}");
+    }
+    /// 차로 수가 그대로인 길은 좁아진 이웃과 이어지는 데서만 옮긴다.
+    #[test]
+    fn streets_that_keep_their_lanes_stay_in_place() {
+        let raw = MAP.raw();
+        let mut moved = vec![];
+        for id in 0..MAP.len() as RoadId {
+            let (r, old) = (&MAP[id], &raw[id as usize]);
+            let far = js::max(js::hypot(&[r.x - old.x, r.z - old.z]), js::hypot(&[r.u - old.u, r.v - old.v]));
+            if r.mapped.is_some() && r.back == 0. && r.width == old.width && r.width >= 7. && far > 1.5 {
+                moved.push((r.length(), far, r.x, r.z));
+            }
+        }
+        let length: f64 = moved.iter().map(|m| m.0).sum();
+        moved.sort_by(|a, b| b.1.total_cmp(&a.1));
+        assert!(length < 1800., "{length} {:?}", &moved[..5]);
     }
 }
