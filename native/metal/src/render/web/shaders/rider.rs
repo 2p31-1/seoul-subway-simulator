@@ -345,10 +345,11 @@ vec2 riderCloth( vec2 p ) {
 }
 // 어깨 끝에서 겨드랑이로 도는 솔기까지의 거리(m)와 소매인지. 옆구리와 소매의 안쪽은 자리가 겹쳐 팔뼈의 무게로 가른다.
 float riderArmhole( vec3 p ) {
-\treturn abs( p.x ) - 0.106 - 0.2124 * ( 1.355 - p.y ) - 0.052 * smoothstep( 1.235, 1.320, p.y );
+\treturn abs( p.x ) - 0.106 - 0.2124 * ( 1.355 - p.y ) - mix( 0.044, 0.052, smoothstep( 1.235, 1.320, p.y ) );
 }
 float riderSleeved( vec3 p ) {
-\treturn p.y > 1.240 ? step( 0.0, riderArmhole( p ) ) : step( 0.5, vRiderBent );
+\t// 겨드랑이에서 한쪽 재는 법에서 다른 쪽으로 서서히 옮긴다. 한 높이에서 바꾸면 줄무늬가 찢긴 것처럼 끊긴다.
+\treturn step( 0.0, mix( 0.06 * ( vRiderBent - 0.78 ), riderArmhole( p ), smoothstep( 1.150, 1.230, p.y ) ) );
 }
 // 어깨에서 손목으로 간 거리(m). 손목이 0.53이다.
 float riderDown( vec3 p ) {
@@ -489,7 +490,7 @@ vec2 riderFleece( vec3 p, vec3 n, vec2 arm, float sleeve ) {
 \tbody.y = front * max( riderSeam( bag, 0.0012 ), 0.6 * riderSeam( bag + 0.007, 0.0006 ) ) * step( - 0.02, bag );
 \tvec2 cloth = mix( body, arm * vec2( 1.0, 0.0 ) + vec2( 0.0030 * fall, 0.0 ), sleeve );
 \tcloth.x = cloth.x * 0.85 - 0.0050 + 0.0034 * gather * ( 1.0 - inside );
-\tcloth.y = max( cloth.y, smoothstep( 1.225, 1.250, p.y ) * riderSeam( riderArmhole( p ), 0.0012 ) );
+\tcloth.y = max( cloth.y, smoothstep( 1.250, 1.275, p.y ) * riderSeam( riderArmhole( p ), 0.0012 ) );
 \tcloth.y = max( cloth.y, riderSeam( edge, 0.0010 ) );
 \treturn mix( cloth, vec2( 0.0028 + ribs.x, cloth.y ), ribs.y );
 }
@@ -547,7 +548,7 @@ vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \tfloat seam = riderSeam( p.z + 0.004, 0.0010 ) * step( 0.6, abs( n.x ) ) * step( p.y, 1.22 );
 \tseam = max( seam, riderSeam( p.z + 0.016, 0.0010 ) * step( 0.5, n.y ) * step( 1.36, p.y ) );
 \t// 소매를 단 솔기.
-\tfloat set = smoothstep( 1.225, 1.250, p.y ) * riderSeam( riderArmhole( p ), 0.0010 );
+\tfloat set = smoothstep( 1.250, 1.275, p.y ) * riderSeam( riderArmhole( p ), 0.0010 );
 \tif ( vRiderFabric == 9 ) return riderFleece( p, n, arm, sleeve );
 \tvec2 cloth = mix( vec2( soft * ( 0.0048 * a * waist + 0.0050 * b * pit + 0.0034 * fall ) - 0.0007 * seam, seam ), arm, sleeve );
 \tcloth = mix( cloth, vec2( cloth.x - 0.0008, 1.0 ), 0.8 * set );
