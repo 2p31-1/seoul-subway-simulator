@@ -1634,7 +1634,7 @@ pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2]
     let d = gate + out * 1.2;
     let wide = face_width(&b.course, st, 1.73);
     b.box_(Mat::RUBBER, d, middle, y + 2.44, wide + 0.06, 0.55, 0.17, 0x131719);
-    b.face(labels.led, d + out * 0.09, middle, y + 2.44, wide, 0.49, if out > 0. { PI } else { 0. }, WHITE, 0.);
+    b.face(labels.led, d + out * 0.103, middle, y + 2.44, wide, 0.49, if out > 0. { PI } else { 0. }, WHITE, 0.);
     x1 - 0.68
 }
 /// Round glass booth beside the gates. Those of Seoul Metro have a brown base,

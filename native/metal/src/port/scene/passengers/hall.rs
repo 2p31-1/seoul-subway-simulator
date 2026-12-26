@@ -8,6 +8,7 @@ use super::act;
 use super::gait::{Marks, Route, Spot, Walk, walk};
 use super::look::{Dice, Habit, Look};
 use super::rig::{Stance, V3, add, ease, heading, length, mix, scale, sub};
+use super::wardrobe::is_pack;
 use crate::course::{Course, Platform};
 use crate::geom::Vector3;
 use crate::scene::boarding::platform_lane;
@@ -379,6 +380,8 @@ impl Gathering {
         let key = (st.index, hall.climb());
         if self.key != Some(key) {
             self.clear();
+            // Others than in the halls before it.
+            self.met = st.index as u32 * 131;
             self.key = Some(key);
             self.floor = Floor::new(c, st, hall, exits);
         }
@@ -406,6 +409,10 @@ impl Gathering {
                     let mut look = person(self.met);
                     self.met += 1;
                     if s.deed != Deed::Wait {
+                        // The load changes hands, to where a bag on the shoulder hangs.
+                        if look.habit == Habit::Watching && look.bag.is_some_and(|b| !is_pack(b)) {
+                            look.load = None;
+                        }
                         look.habit = Habit::Idle;
                     }
                     self.standing.push((i, look));

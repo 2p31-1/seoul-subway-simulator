@@ -165,7 +165,7 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
         if s.hidden { desk.shown_again() } else { desk.instruments() }
     }
     if t.fault.is_none() && !s.hidden {
-        words = desk.subtitles(show).map(|column| Words { column, above: std::mem::take(&mut desk.above), most: lowest(window, show) });
+        words = desk.subtitles(show).map(|(column, below)| Words { column, above: std::mem::take(&mut desk.above), most: lowest(window, show, below) });
     }
     // Also without the instruments and in an accident.
     if !show.bare && !s.debug.is_empty() {
@@ -196,9 +196,10 @@ pub fn raise(tree: &mut Tree<Act>, words: &Words, share: f32, others: &[[f32; 4]
 }
 /// How far down subtitles go at most, so that they stay above a sheet. In the
 /// lowest window it is 93 to below the branches. An upright phone has these in
-/// rows of 50, one below the other.
-fn lowest(window: Window, show: &Show) -> f32 {
-    let rows = if show.bare && window.height >= window.width { show.scene.branches.len() } else { 0 };
+/// rows of 50, one below the other. What begins `below` them stays above the
+/// button for the doors.
+fn lowest(window: Window, show: &Show, below: bool) -> f32 {
+    let rows = if !below && show.bare && window.height >= window.width { show.scene.branches.len() } else { 0 };
     100. + 50. * rows as f32
 }
 /// How far subtitles at `area` move down, or up if negative.

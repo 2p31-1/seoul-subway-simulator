@@ -31,8 +31,9 @@ impl Desk<'_, '_> {
     }
 
     /// `show.bare`: the buttons are those of `touch`, which has its own one to
-    /// answer and its branches below the next stop. Returns the column.
-    pub(super) fn subtitles(&mut self, show: &Show) -> Option<usize> {
+    /// answer and its branches below the next stop. Returns the column and
+    /// whether it begins below these.
+    pub(super) fn subtitles(&mut self, show: &Show) -> Option<(usize, bool)> {
         let (small, insets, message) = (show.bare, show.insets, show.message);
         let call = orders::call(self.t, self.s.rate);
         // Also without the words the driver has to answer.
@@ -54,6 +55,9 @@ impl Desk<'_, '_> {
         let rows = insets[0].max(6.) + 120. + 50. * self.s.branches.len() as f32;
         let lever = height - insets[2].max(8.) - crate::touch::frame::LEVER;
         let narrow = small && height >= width && width < 700. && !self.s.branches.is_empty() && self.t.mode == Mode::Drive && rows + 120. > lever;
+        // With the doors open their button is 190 above the edge. If both do
+        // not fit there, the driver sees what has to be answered.
+        let caption = if narrow && call.is_some() && rows + 200. > height - insets[2] - 190. { "" } else { caption };
         let [left, right] = match (narrow, self.s.lefty) {
             (false, _) => [0.; 2],
             (true, true) => [insets[3].max(10.) + 66., insets[1]],
@@ -69,11 +73,13 @@ impl Desk<'_, '_> {
         };
         let mut top = (0.15 * height).clamp(98., 132.);
         let low = width > height && height <= 500.;
+        let mut below = false;
         if call.is_some() && small {
             // A low screen has room above the branches, a high one below them.
             if low {
                 top = insets[0].max(6.) + 56.;
             } else if !self.s.branches.is_empty() {
+                below = true;
                 let tablet = width.min(height) >= 600.;
                 top = top.max(insets[0].max(6.) + if tablet { 128. } else { 112. } + 50. * self.s.branches.len() as f32 + 8.);
             }
@@ -102,6 +108,6 @@ impl Desk<'_, '_> {
             });
         }
         self.ui.tree.leave(at);
-        Some(at)
+        Some((at, below))
     }
 }

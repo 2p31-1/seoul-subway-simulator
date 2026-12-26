@@ -290,6 +290,32 @@ mod tests {
         OPENED.set(None);
     }
 
+    /// 벽이 건널목 앞에서 끝나도 풍산과 백마 사이의 육교는 한 번만 서 있다.
+    #[test]
+    fn the_footbridge_before_baengma_stands_once() {
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for line in ["Kc", "KcS"] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let d = footbridge_at(&c).unwrap();
+                let f = c.frame(d);
+                let kit = Surfaces::open();
+                let k = js::floor(d / 60.);
+                let built = [k - 1., k, k + 1.].map(|k| track_section(&c, &kit, k * 60., (k + 1.) * 60.).model);
+                let boxes = built.iter().flat_map(|m| &m.draws).filter(|d| d.material == Mat::CEMENT).flat_map(|d| &d.instances);
+                // 다리판은 선로를 19 m 가로지르고 레일에서 7.57 m 위에 있다.
+                let decks = boxes.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| {
+                    let [u, y, v] = [m[3][0] - f.x, m[3][1] - f.y, m[3][2] - f.z];
+                    let long = m[..3].iter().any(|v| js::abs(js::hypot(&[v[0], v[1], v[2]]) - 19.) < 0.1);
+                    long && js::abs(y - 7.57) < 0.3 && js::hypot(&[u, v]) < 6.
+                });
+                assert_eq!(decks.count(), 1, "{line} {dir}");
+            }
+        }
+    }
+
     #[test]
     fn a_train_closes_the_crossing_from_either_side() {
         // 200 m 앞에서 다가오는 네 칸, 지나간 네 칸.

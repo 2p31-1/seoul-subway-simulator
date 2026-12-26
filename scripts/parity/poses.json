@@ -2638,6 +2638,7 @@
 {"id": "l9-median-913-d", "route": "K9", "station": "당산", "dir": 1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "당산 승강장 옆 두 선로 사이의 기둥"},
 {"id": "l9-median-915-d", "route": "K9", "station": "여의도", "dir": 1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "여의도 승강장 옆 두 선로 사이의 기둥"},
 {"id": "l9-median-916-d", "route": "K9", "station": "샛강", "dir": 1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "샛강 승강장 옆 두 선로 사이의 기둥"},
+{"id": "l9-median-916-x", "route": "K9X", "station": "샛강", "dir": 1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "급행이 샛강의 통과선에서 보는 기둥"},
 {"id": "l9-median-916-u", "route": "K9", "station": "샛강", "dir": -1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "샛강 승강장 옆 두 선로 사이의 기둥"},
 {"id": "l9-median-919-d", "route": "K9", "station": "흑석", "dir": 1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "흑석 승강장 옆 두 선로 사이의 기둥"},
 {"id": "l9-median-920-d", "route": "K9", "station": "동작", "dir": 1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "동작 승강장 옆 두 선로 사이의 기둥"},
@@ -2646,6 +2647,7 @@
 {"id": "l9-median-926-d", "route": "K9", "station": "언주", "dir": 1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "언주 승강장 옆 두 선로 사이의 기둥"},
 {"id": "l9-median-927-d", "route": "K9", "station": "선정릉", "dir": 1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "선정릉 승강장 옆 두 선로 사이의 기둥"},
 {"id": "l9-median-928-d", "route": "K9", "station": "삼성중앙", "dir": 1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "삼성중앙 승강장 옆 두 선로 사이의 기둥"},
+{"id": "l9-median-928-x", "route": "K9X", "station": "삼성중앙", "dir": -1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "급행이 삼성중앙의 통과선에서 보는 기둥"},
 {"id": "l9-median-929-d", "route": "K9", "station": "봉은사", "dir": 1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "봉은사 승강장 옆 두 선로 사이의 기둥"},
 {"id": "l9-median-929-u", "route": "K9", "station": "봉은사", "dir": -1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "봉은사 승강장 옆 두 선로 사이의 기둥"},
 {"id": "l9-median-930-d", "route": "K9", "station": "종합운동장", "dir": 1, "offset": -100, "view": "front", "tags": ["front", "station", "photo-finish"], "note": "종합운동장 승강장 옆 두 선로 사이의 기둥"},
@@ -4932,6 +4934,12 @@
 {"id": "plate-beomgye", "route": "K4", "dir": 1, "station": "범계", "view": "free", "spot": [-30, -2.6, 2.75], "yaw": -30, "pitch": 0, "fov": 70, "time": "12:00", "tags": ["board", "nameplate"], "note": "벽 역명판의 높이: 사진 26485, 33694"},
 {"id": "plate-rail-gonjiam", "route": "Kh", "dir": 1, "station": "곤지암", "view": "free", "spot": [31, 0, 2.6], "yaw": 0, "pitch": -10, "fov": 60, "time": "12:00", "tags": ["board"], "note": "선로 가운데 정차 판: 영상 화면 60845"},
 {"id": "plate-rail-imae", "route": "Kh", "dir": 1, "station": "이매", "view": "free", "spot": [31, 0, 2.6], "yaw": 0, "pitch": -10, "fov": 60, "time": "12:00", "tags": ["board"], "note": "선로 가운데 정차 판: 영상 화면 60788"},
-{"id": "plate-rail-daegok", "route": "K3", "dir": 1, "station": "대곡", "view": "free", "spot": [90, 0, 2.6], "yaw": 0, "pitch": -10, "fov": 60, "time": "12:00", "tags": ["board"], "note": "선로 가운데 정차 판: 영상 화면 8403"}
+{"id": "plate-rail-daegok", "route": "K3", "dir": 1, "station": "대곡", "view": "free", "spot": [90, 0, 2.6], "yaw": 0, "pitch": -10, "fov": 60, "time": "12:00", "tags": ["board"], "note": "선로 가운데 정차 판: 영상 화면 8403"},
+{"id": "review46-footbridge", "route": "Kc", "dir": 1, "station": "백마", "offset": -930, "view": "cab", "tags": ["cab", "day", "review46"], "note": "풍산과 백마 사이의 육교, 건널목 약 530 m 앞"},
+{"id": "review46-footbridge-u", "route": "Kc", "dir": -1, "station": "백마", "offset": 780, "view": "cab", "tags": ["cab", "day", "review46"], "note": "같은 육교, 상행"},
+{"id": "review46-garden", "route": "Kc", "dir": 1, "station": "청량리", "view": "free", "headlight": false, "world": [6142.2, 52, -1466.7, 6177.4, 36, -1484.6], "fov": 60, "tags": ["free", "review46"], "note": "청량리 정원의 남쪽 끝 화단"},
+{"id": "review46-steps", "route": "Kc", "dir": 1, "station": "청량리", "view": "free", "headlight": false, "world": [6105.8, 50, -1614.4, 6120.5, 36, -1577.8], "fov": 60, "tags": ["free", "review46"], "note": "청량리 서쪽 큰 계단의 맨 윗단과 승강기 통로"},
+{"id": "review46-yongmun-a", "route": "Kc", "dir": 1, "station": "용문", "view": "free", "headlight": false, "world": [54529.2, 90, 9289.0, 54540.6, 70, 9307.7], "fov": 60, "tags": ["free", "review46"], "note": "용문역 날개의 기와지붕, 선로 쪽"},
+{"id": "review46-yongmun-b", "route": "Kc", "dir": 1, "station": "용문", "view": "free", "headlight": false, "world": [54486.0, 90, 9315.6, 54497.4, 70, 9334.3], "fov": 60, "tags": ["free", "review46"], "note": "용문역 다른 날개의 기와지붕, 선로 쪽"}
 ]
 }

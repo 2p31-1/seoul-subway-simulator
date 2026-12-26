@@ -578,11 +578,20 @@ impl Heights {
         let at = |name: &str| o.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
         let (Some(from), Some(to)) = (at("회기"), at("청량리")) else { return };
         let portals = portals(o);
+        let before: HashMap<_, _> = self.nodes.iter().map(|(at, n)| (*at, n.range)).collect();
         for d in upto(from + 200., to - 60., 24.) {
             if o.tunnel(d) {
                 self.tunnel_clearance(o, d, &portals, &|_| true);
             } else {
                 self.cut_clearance(o, d, &portals, &|_| true);
+            }
+        }
+        // The bore behind the mouth is not built in the scene of these lines, so the ground over it stays
+        // whole. The mask leaves alone what lies this far above its level.
+        const DEEP: f64 = 100.;
+        for (at, node) in &mut self.nodes {
+            if (0. ..SKY).contains(&node.inside) && before.get(at) != Some(&node.range) {
+                node.y -= DEEP;
             }
         }
     }

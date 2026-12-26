@@ -182,7 +182,9 @@ fn an_order_has_its_panel_and_its_button() {
                     assert!((x + w / 2. - width / 2.).abs() < 1., "{name}: 가운데가 아니다");
                 }
                 assert!(y >= message, "{name}: 알림에 가린다");
-                if !caption.is_empty() {
+                if small && height == 568. && branches > 0 {
+                    assert!(caption.is_empty() || find(caption).is_none(), "{name}: 둘을 놓을 자리가 없다");
+                } else if !caption.is_empty() {
                     let ([_, top, _, high], _) = find(caption).unwrap();
                     assert!(top + high <= y, "{name}: 안내방송과 겹친다");
                 }
