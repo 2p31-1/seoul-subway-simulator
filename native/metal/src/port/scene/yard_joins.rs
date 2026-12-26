@@ -8,7 +8,7 @@ use super::mapped_roads::on_map;
 use super::rail_ground::bank_foot;
 use super::siding_map::{span_of, spans};
 use super::sidetrack_support::wire_fed;
-use super::turnout::rail_centre;
+use super::turnout::{junction, rail_centre};
 use super::verge::verge_land;
 use super::wayside::road_axes;
 use super::yongsan_north_yard::yongsan_north_axes;
@@ -453,6 +453,19 @@ fn beds(decks: &[[f64; 2]], from: f64, to: f64) -> Vec<([f64; 2], bool)> {
     let pieces = cuts.windows(2).filter(|w| w[1] - w[0] > 0.01);
     pieces.map(|w| ([w[0], w[1]], decks.iter().any(|[a, z]| (*a..=*z).contains(&((w[0] + w[1]) / 2.))))).collect()
 }
+/// 침목의 반길이.
+const TIE: f64 = 1.235;
+/// 본선에 붙는 끝의 분기기: 갈라지기 시작하는 자리와, 크로싱을 지나 벌어진 자리. `road`는 본선의 자리다.
+fn switch_of(join: &Join, road: &dyn Fn(f64) -> f64) -> Option<[f64; 2]> {
+    if !join.merges {
+        return None;
+    }
+    let [first, last] = span(join);
+    let (toe, dir) = if join.meets[1] { (first, 1.) } else { (last, -1.) };
+    let apart = |d: &f64| (join_offset(join, *d) - road(*d)) * join.side > 1.7;
+    let heel = js::through(1., js::min(60., last - first), 0.5).map(|u| toe + dir * u).find(apart)?;
+    Some([toe, heel])
+}
 pub fn draw_joins(b: &Batch, a: f64, z: f64) {
     let c = b.course.clone();
     for join in joins_between(&c, a, z) {
@@ -517,11 +530,22 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             let d = i * 0.625;
             i += 1.;
             let q = x(d);
-            if (q - road(d)).abs() < 1.3 {
+            let off = (q - road(d)) * join.side;
+            if off < 2. * TIE && join.merges && !WEB_LOOK {
+                // 분기기에서는 본선의 침목이 옆 선로의 바깥 레일 밑까지 길다.
+                if off > 0.12 {
+                    b.box_(Mat::SLEEPER, d, road(d) + join.side * (TIE + off / 2.), -0.2445 + rise(d), off, 0.18, 0.26, 0x8c857a);
+                }
+                continue;
+            }
+            if off.abs() < 1.3 {
                 continue;
             }
             let yaw = js::atan((x(d + 0.3) - x(d - 0.3)) / 0.6);
             b.box_r(Mat::SLEEPER, d, q, -0.2445 + rise(d), 2.47, 0.18, 0.26, 0x8c857a, -yaw, 0., 0.);
+        }
+        if let Some([toe, heel]) = switch_of(&join, &road).filter(|[toe, _]| !WEB_LOOK && (a..z).contains(toe)) {
+            junction(b, toe, heel, &road, &x);
         }
         if !join.wired {
             continue;
@@ -541,6 +565,29 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             for y in [5.19, 5.98] {
                 b.sweep_with(Mat::STEEL, from, to, &[P(-0.02, y), P(0.02, y)], 0x443d34, 1., 3., Sweep { shift: Some(&taut), height: Some(&height), ..Sweep::default() });
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 본선에 붙는 끝에서 갈라지기 시작하고, 두 레일이 엇갈리는 1.43 m를 지나서 끝난다.
+    #[test]
+    fn a_joining_siding_has_its_switch_at_the_running_road() {
+        for (points, meets, toe) in [
+            (vec![[0., -6.], [30., -3.], [46., 0.]], [true, false], 46.),
+            (vec![[10., 4.3], [26., 6.], [60., 9.]], [false, true], 10.),
+        ] {
+            let road = if toe == 46. { 0. } else { 4.3 };
+            let side = if toe == 46. { -1. } else { 1. };
+            let mut join = Join { points, rise: [0., 0.], side, merges: true, meets, wired: false, decks: vec![] };
+            let [start, end] = switch_of(&join, &|_| road).unwrap();
+            assert_eq!(start, toe);
+            assert!((join_offset(&join, end) - road).abs() > 1.5 && (end - start).abs() < 30., "{start} {end}");
+            join.merges = false;
+            assert!(switch_of(&join, &|_| road).is_none());
         }
     }
 }
