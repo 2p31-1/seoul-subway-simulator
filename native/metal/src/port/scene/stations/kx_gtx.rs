@@ -104,6 +104,28 @@ pub fn wall_board(b: &Batch, id: &str, [d, x, f]: [f64; 3], s: f64) -> bool {
     true
 }
 
+/// Steel doors in the wall under the name boards of Seongnam: one below the right
+/// end towards Dongtan (2884), one below either end towards Suseo (6893). Sizes
+/// and places are read off by the length of the board. A door that a bench would
+/// hide is left out: `mid` is the middle of the platform, from which the benches
+/// are set out (`marks` in fitout.rs).
+pub fn name_doors(b: &Batch, id: &str, [mid, d, x, f]: [f64; 4], s: f64, down: bool) {
+    if !ours(b) || id != "X109" {
+        return;
+    }
+    let at = Spot { b, y: f, face: if s > 0. { Left } else { Right }, at: d, line: x };
+    let doors: &[f64] = if down { &[-1.56, 0.93] } else { &[1.52] };
+    for &u in doors {
+        let from_bench = (at.place(u, 0.)[0] - mid - 3.).rem_euclid(13.);
+        if from_bench.min(13. - from_bench) < 1.4 {
+            continue;
+        }
+        at.block(Mat::RUBBER, [u, 0.74, 0.], [0.66, 1.1, 0.012], 0x6b6e70);
+        at.block(Mat::STEEL, [u, 0.74, 0.012], [0.62, 1.06, 0.014], 0xb4b3ae);
+        at.block(Mat::RUBBER, [u - 0.24, 0.74, 0.026], [0.03, 0.14, 0.01], 0x3a3d40);
+    }
+}
+
 /// Two clear bags in a frame of black wire beside a bench (2900, 6287, 43319,
 /// 7500, 2915, 123).
 pub fn bins(b: &Batch, id: &str, [d, x, f]: [f64; 3], s: f64) {
