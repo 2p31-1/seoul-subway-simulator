@@ -764,7 +764,7 @@ mod tests {
                     continue;
                 }
                 count += 1;
-                assert!(!in_row(at) && !in_row(c.length - at), "{line} {d}: {at}");
+                assert!(!in_row(&c, at) && !in_row(&c, c.length - at), "{line} {d}: {at}");
             }
         }
         assert!(count > 0);
