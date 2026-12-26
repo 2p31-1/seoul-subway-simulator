@@ -1,7 +1,8 @@
 //! When the train has to be where, for the driver. docs/driving-timing.md
 use crate::course::Course;
 use crate::js;
-use crate::simulation::{Phase, Simulation};
+use crate::seoul::dynamics::Ratings;
+use crate::simulation::{FAST, Phase, Simulation};
 
 /// Seconds from the button until the train can start: the doors, the buzzer
 /// and a breath.
@@ -30,15 +31,16 @@ pub struct Timing {
     pub estimated: bool,
 }
 
-/// Seconds at the usual speeds from the start of the course, every 10 m.
-struct Pace(Vec<f64>);
+/// Seconds at the usual speeds from the start of the course, every 10 m, and
+/// the train if it is long in getting up to speed.
+struct Pace(Vec<f64>, Option<Ratings>);
 impl Pace {
     fn new(c: &Course) -> Self {
         let mut out = vec![0.];
         for i in 1..=(c.length / 10.).ceil() as usize {
             out.push(out[i - 1] + 10. / (c.suggested(i as f64 * 10.) / 3.6).max(4.));
         }
-        Self(out)
+        Self(out, Some(c.line.drive).filter(|_| c.line.max > FAST))
     }
     fn at(&self, d: f64) -> f64 {
         let t = (d / 10.).clamp(0., (self.0.len() - 1) as f64);
@@ -49,13 +51,15 @@ impl Pace {
     fn ride(&self, from: f64, to: f64, d: f64) -> f64 {
         let whole = self.at(to) - self.at(from);
         let v = ((to - from) / whole).min((PULL * (to - from)).sqrt());
-        let lost = v / (2. * PULL);
+        // In a mean over the way up to that speed.
+        let pull = self.1.map_or(PULL, |train| js::min(PULL, v / (2. * train.climb(0., v))));
+        let lost = v / (2. * pull);
         let (gone, left) = ((d - from).max(0.), (to - d).max(0.));
         let near = v * v / (2. * PULL);
         if left < near {
-            whole + 2. * lost - (2. * left / PULL).sqrt()
-        } else if gone < near {
-            (2. * gone / PULL).sqrt()
+            whole + lost + v / (2. * PULL) - (2. * left / PULL).sqrt()
+        } else if gone < v * v / (2. * pull) {
+            (2. * gone / pull).sqrt()
         } else {
             self.at(d) - self.at(from) + lost
         }

@@ -232,14 +232,14 @@ pub struct Simulation {
 /// Seconds lost to curves and lower line speeds, plus re-acceleration, by
 /// every 10 m. This keeps long non-stop runs from coasting early and
 /// arriving late after a series of slow approaches.
-fn schedule_loss(course: &Course, max: f64) -> Vec<f64> {
+fn schedule_loss(course: &Course) -> Vec<f64> {
     let mut times = vec![0.; (course.length / 10.).ceil() as usize + 1];
-    let cruise = max / 3.6;
+    let (train, cruise) = (&course.line.drive, course.line.max / 3.6);
     let mut speed = cruise;
     for i in 1..times.len() {
         speed = js::min(
             course.suggested((i * 10) as f64) / 3.6,
-            (speed * speed + 12. * js::min(1., 11. / speed)).sqrt(),
+            (speed * speed + 14.4 * train.traction(speed)).sqrt(),
         );
         times[i] = times[i - 1] + 10. / speed - 10. / cruise;
     }
@@ -251,11 +251,13 @@ fn loss_at(times: &[f64], d: f64) -> f64 {
     if i >= 0. { times.get(i as usize).copied().unwrap_or(f64::NAN) } else { f64::NAN }
 }
 
-/// The emergency brake in m/s², as in `rail_core::acceleration`.
-const EMERGENCY: f64 = 1.31;
+/// km/h. Lines faster than this need a minute or two to get up to speed.
+pub(crate) const FAST: f64 = 130.;
 /// Seconds by which automatic driving looks further ahead along the advisory
 /// speeds, for it follows a falling speed with a delay.
 const EARLY: f64 = 0.6;
+/// Seconds before its time at which a coasting train means to stand.
+const EARLY_IN: f64 = 5.;
 
 impl Simulation {
     pub fn new(course: Arc<Course>, plan: Arc<Journey>, mode: Mode) -> Result<Self, AtTerminal> {
@@ -317,7 +319,7 @@ impl Simulation {
             reference_age: 0.,
             buffer: if seoul && ends_there { buffer_stop(&course) } else { None },
             terminal: if ends_there { terminal_system(&course) } else { None },
-            schedule_loss: plan.service.is_some().then(|| schedule_loss(&course, plan.line.max)),
+            schedule_loss: plan.service.is_some().then(|| schedule_loss(&course)),
             announcer: false,
             leg_time: 0.,
             maximum: 0.,
@@ -401,7 +403,7 @@ impl Simulation {
     fn on_rail(&mut self, rolling: f64, dt: f64) {
         let Some(rails) = &mut self.adhesion else { return };
         let effort = self.accel - rolling;
-        let service = self.course.line.brake / 3.6;
+        let service = self.course.line.drive.service();
         let [held, dragged] = rails.hold(&self.course, self.position, self.speed, effort, service, self.effort.rapid(), dt);
         self.accel = held + rolling;
         self.flats += dragged;
@@ -491,7 +493,7 @@ impl Simulation {
         clamp((self.position - from) / js::or(self.target_platform().d - from, 1.), 0., 1.)
     }
     pub fn braking_distance(&self) -> f64 {
-        let brake = js::min(self.course.line.brake / 3.6, self.grip_to(self.target_platform().d));
+        let brake = js::min(self.course.line.drive.service(), self.grip_to(self.target_platform().d));
         self.speed * self.speed / (2. * brake) + self.speed * self.effort.kind.late(brake)
     }
     /// km/h
@@ -504,6 +506,20 @@ impl Simulation {
             self.course.suggested(self.position + way),
             (js::min(1.32, 2. * self.grip_to(self.target_platform().d)) * js::max(0., self.remaining() - way)).sqrt() * 3.6,
         )
+    }
+    /// Seconds to the stop `dist` metres ahead without power from now on.
+    fn coasts_in(&self, dist: f64) -> f64 {
+        let (course, train) = (&self.course, &self.course.line.drive);
+        let (mut v, mut x, mut t) = (self.speed, 0., 0.);
+        while v * v / 1.33 < dist - x {
+            let at = self.position + x;
+            v = js::min(v + train.rolling(v, course.grade(at)), course.suggested(at) / 3.6);
+            if v < 8. {
+                return f64::INFINITY;
+            }
+            (x, t) = (x + v, t + 1.);
+        }
+        t + v / 0.665
     }
     /// How far the screen doors of the platform are open.
     pub fn screen_doors(&self) -> f64 {
@@ -526,7 +542,7 @@ impl Simulation {
     }
     /// The share of the tractive effort which the motors give just now.
     pub fn powering(&self) -> f64 {
-        clamp(self.effort.force() / dynamics::traction(self.speed, self.course.line.accel), 0., 1.)
+        clamp(self.effort.force() / self.course.line.drive.traction(self.speed), 0., 1.)
     }
     pub fn traction_ready(&self) -> bool {
         if self.phase == Phase::Closed && self.notch > 0 {
@@ -566,9 +582,9 @@ impl Simulation {
     pub fn update_brakes(&mut self, dt: f64) {
         // The gauges show what has come of the handle, not where it stands.
         let emergency = self.effort.rapid();
-        let (force, service) = (js::max(0., -self.effort.force()), self.course.line.brake / 3.6);
+        let (force, service) = (js::max(0., -self.effort.force()), self.course.line.drive.service());
         // Beyond the service brake up to 440 kPa instead of 360.
-        let beyond = clamp((force - service) / (EMERGENCY - service), 0., 1.) * 80. / 360.;
+        let beyond = clamp((force - service) / (self.course.line.drive.rapid() - service), 0., 1.) * 80. / 360.;
         let demand = js::min(1., force / service) + beyond;
         let (velocity, supplied) = (self.velocity(), !self.traction_blocked());
         if let Some(brakes) = &mut self.brakes {
@@ -578,21 +594,21 @@ impl Simulation {
 
     /// What holds the train at a platform, or in other phases without driving.
     fn hold_still(&mut self, dt: f64) {
-        let service = self.course.line.brake / 3.6;
+        let service = self.course.line.drive.service();
         let emergency = self.notch == -9;
-        let force = if emergency { EMERGENCY } else { service * clamp(js::max(0.28, -self.notch as f64 / 8.), 0., 1.) };
-        let power = dynamics::traction(0., self.course.line.accel);
+        let force = if emergency { self.course.line.drive.rapid() } else { service * clamp(js::max(0.28, -self.notch as f64 / 8.), 0., 1.) };
+        let power = self.course.line.drive.traction(0.);
         self.effort.ask(-force, power, emergency);
         self.effort.step(power, dt);
     }
     /// As if the handle had been where it is for a while, as in a picture.
     pub fn settle(&mut self) {
         let line = &self.course.line;
-        let power = dynamics::traction(self.speed, line.accel);
-        let service = line.brake / 3.6;
+        let power = line.drive.traction(self.speed);
+        let service = line.drive.service();
         let force = match self.notch {
             _ if self.stopped() => -service * clamp(js::max(0.28, -self.notch as f64 / 8.), 0., 1.),
-            -9 => -EMERGENCY,
+            -9 => -line.drive.rapid(),
             n if n > 0 => power * n as f64 / 5.,
             n => service * n as f64 / 8.,
         };
@@ -1009,7 +1025,7 @@ impl Simulation {
     fn reverse_step(&mut self, dt: f64, a: f64, rolling: f64) {
         let v = self.speed;
         let room = js::max(0., self.position - self.reverse_boundary);
-        let power = dynamics::traction(v, self.course.line.accel);
+        let power = self.course.line.drive.traction(v);
         self.effort.ask(a - rolling, power, self.notch == -9);
         self.accel = self.effort.step(power, dt) + rolling;
         self.on_rail(rolling, dt);
@@ -1164,22 +1180,22 @@ impl Simulation {
         let grade = course.grade(self.position);
         let reversing = self.reverser == Reverser::Reverse;
         let signed_grade = if reversing { -grade } else { grade };
-        let mut a = dynamics::acceleration(v, signed_grade, line.accel, line.brake, self.notch);
+        let mut a = line.drive.acceleration(v, signed_grade, self.notch);
         if reversing {
-            return self.reverse_step(dt, a, dynamics::rolling(v, signed_grade));
+            return self.reverse_step(dt, a, line.drive.rolling(v, signed_grade));
         }
-        let power = dynamics::traction(v, line.accel);
-        let service = line.brake / 3.6;
-        let drag = dynamics::resistance(v);
-        let rolling = dynamics::rolling(v, signed_grade);
+        let power = line.drive.traction(v);
+        let service = line.drive.service();
+        let drag = line.drive.resistance(v);
+        let rolling = line.drive.rolling(v, signed_grade);
         let target_stop = &course.stations[self.target];
         let dist = target_stop.d - self.position;
         let grip = self.grip_to(target_stop.d);
         // An order given now works only after a while. Whatever drives by
         // itself looks at where the train will be then.
         let helped = auto || self.driver_assist || self.terminal_brake || self.terminal.is_some();
-        let soon = if helped { self.effort.ahead(v, signed_grade, line.accel) } else { Ahead { speed: v, way: 0., force: self.effort.force() } };
-        let settled = self.effort.settles(&soon, signed_grade);
+        let soon = if helped { self.effort.ahead(v, signed_grade, &line.drive) } else { Ahead { speed: v, way: 0., force: self.effort.force() } };
+        let settled = self.effort.settles(&soon, signed_grade, &line.drive);
         // The brake reaches a usual rate only on the way.
         let build = |rate: f64| soon.speed * self.effort.build(soon.force, js::min(soon.force, -rate)) / 2.;
         let far = dist - soon.way - build(js::min(0.6, grip));
@@ -1208,7 +1224,13 @@ impl Simulation {
         } else {
             0.
         };
-        let target = if seconds > 0. {
+        // The fast lines run up at full power and coast when that is enough.
+        let coasting = auto && line.max > FAST && {
+            let left = self.arrival_time().unwrap_or(0.) - self.service_time() - EARLY_IN;
+            let idle = self.effort.asked(power) <= 0.;
+            left > 0. && self.coasts_in(dist) <= left + if idle { 4. } else { 0. }
+        };
+        let target = if seconds > 0. && line.max <= FAST {
             js::min(maximum, js::max(3.5, dist / seconds))
         } else if self.following && auto && dist > v * v / 1.24 + 30. {
             clamp(maximum + self.follow_error / 17., js::min(4.4, maximum), maximum)
@@ -1255,6 +1277,9 @@ impl Simulation {
                 let change = command - was;
                 command = if change.abs() < 0.05 { was } else { was + change * js::min(1., dt / 0.5) };
             }
+            if coasting && !brake {
+                command = js::min(command, rolling);
+            }
             if auto || a > command && (brake || settled >= target - 0.12) {
                 a = clamp(command, -1.29, power);
                 self.auto_braking = a < -0.05;
@@ -1300,13 +1325,13 @@ impl Simulation {
                 self.auto_braking = true;
             }
             Hold::Emergency => {
-                a = js::min(a, -1.36);
+                a = js::min(a, -line.drive.rapid());
                 self.auto_braking = true;
             }
         }
         // Emergency braking for a missed stop, followed by an explicit re-spot.
         if dist < -ARRIVAL_WINDOW {
-            a = -1.36;
+            a = -line.drive.rapid();
             if seoul && !auto {
                 self.auto_braking = true;
             } else {

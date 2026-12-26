@@ -1,5 +1,6 @@
 //! src/lines.ts
 use crate::js;
+use crate::seoul::dynamics::Ratings;
 use crate::seoul::service::Service;
 use crate::train::fleet::TrainSpec;
 use std::sync::Arc;
@@ -31,8 +32,7 @@ pub struct Line {
     pub ink: String,
     pub operator: String,
     pub max: f64,
-    pub accel: f64,
-    pub brake: f64,
+    pub drive: Ratings,
     pub train: TrainSpec,
     pub model: String,
     pub home: usize,
