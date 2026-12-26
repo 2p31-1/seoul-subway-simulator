@@ -1,8 +1,8 @@
 //! 전철의 선로에서 떨어져 있어, 달리는 노선과 상관없이 지도의 자리에 서는 간선 승강장.
 //!
-//! 서울역 지상의 섬 여섯(3번~14번). 섬의 두 끝과 번호는 OSM 승강장에서, 옆 가장자리는
+//! 서울역 지상의 섬 일곱(1번~14번). 섬의 두 끝과 번호는 OSM 승강장에서, 옆 가장자리는
 //! 앱이 그리는 옆 선로(seoul-yards)에서 1.7 m로 잡았다. 역사가 덮는 범위는 `covered`가
-//! 붙은 선로가 끝나는 곳이다(z 1091~1515). 기둥과 엇갈린 버팀대는 사진 19680, 26709,
+//! 붙은 선로가 끝나는 곳이다(z 1091~1515, 동쪽은 4번 선로 옆까지). 기둥과 엇갈린 버팀대는 사진 19680, 26709,
 //! 남쪽의 초록 밑면 지붕은 19185, 18612에서 보고 만들었다. 승강장의 높이는 낮은
 //! 승강장의 0.55 m이고, 기둥 사이, 계단의 자리와 수, 역사의 높이는 추정이다.
 use super::nine_desk::sign;
@@ -25,7 +25,7 @@ struct Island {
     rows: &'static [[f64; 3]],
 }
 #[rustfmt::skip]
-static SEOUL: [Island; 6] = [
+static SEOUL: [Island; 7] = [
     // OSM 458500951
     Island { roads: [4, 3], from: [0., 0.], way: [0., 1.], rows: &[
         [1294.9, -594.05, -583.50], [1319.1, -593.92, -583.32], [1343.3, -593.80, -582.10], [1367.5, -593.68, -582.00], [1391.7, -593.50, -581.93],
@@ -71,6 +71,11 @@ static SEOUL: [Island; 6] = [
         [1351.4, -693.63, -686.33], [1376.2, -693.49, -685.87], [1401.1, -693.40, -685.30], [1426.0, -693.40, -684.74], [1450.9, -693.30, -684.28],
         [1475.8, -693.23, -683.72], [1500.7, -693.19, -683.16], [1525.6, -693.10, -682.68], [1550.4, -693.00, -682.46], [1575.3, -692.98, -682.22],
         [1600.2, -692.48, -682.05], [1625.1, -691.65, -681.89],
+    ] },
+    // OSM 458512502, 1106310338: 1호선 급행의 높은 승강장
+    Island { roads: [2, 1], from: [0., 0.], way: [0., 1.], rows: &[
+        [1346.0, -571.23, -564.15], [1369.9, -570.93, -563.93], [1393.8, -570.56, -563.68], [1417.8, -570.27, -563.48], [1441.7, -569.93, -563.28],
+        [1465.6, -569.60, -563.03], [1489.6, -569.21, -562.83], [1513.5, -568.92, -562.56], [1537.4, -568.52, -562.30],
     ] },
 ];
 #[rustfmt::skip]
@@ -132,12 +137,22 @@ static SITES: [(&str, &str, &[Island]); 5] = [
 ];
 /// 레일 위의 높이.
 const FLOOR: f64 = 0.55;
+/// 1호선 급행이 서는 서울역 1번과 2번의 높이.
+const HIGH: f64 = 1.1;
 /// 가장자리에서 선로 가운데까지.
 const RIM: f64 = 1.7;
 /// 역사가 덮는 범위: 북쪽 끝, 남쪽 끝.
 const HALL: [f64; 2] = [1091., 1515.];
-/// 역사의 옆면. 구역사가 끝나는 1180 m까지는 동쪽이 좁다.
-const SIDES: [[f64; 4]; 2] = [[1091., 1180., -707., -589.], [1180., 1515., -706., -572.]];
+/// 역사의 옆면: 북쪽 끝, 남쪽 끝, 서쪽, 동쪽. 동쪽은 구역사와 광장을 비키고, 덮인 선로가 끝나는
+/// 곳에서 다시 좁아진다. 1번과 2번은 역사 밖이다.
+const SIDES: [[f64; 4]; 3] = [
+    [1091., 1250., -707., -589.],
+    [1250., 1345., -706., -553.],
+    [1345., 1515., -706., -578.],
+];
+fn side(z: f64) -> [f64; 4] {
+    SIDES.into_iter().find(|s| z < s[1]).unwrap_or(SIDES[2])
+}
 /// 역사 밑면과 바닥, 지붕의 높이(레일 위).
 const SOFFIT: f64 = 7.2;
 const DECK: f64 = 8.3;
@@ -151,6 +166,13 @@ const STAIR_WIDTH: f64 = 3.2;
 const PITCH: f64 = 12.;
 
 impl Island {
+    fn height(&self) -> f64 {
+        if self.roads == [2, 1] { HIGH } else { FLOOR }
+    }
+    /// 역사 밑인가.
+    fn covered(&self, z: f64) -> bool {
+        z > HALL[0] && z < HALL[1] && self.middle(z) < side(z)[3]
+    }
     fn ends(&self) -> [f64; 2] {
         [self.rows[0][0], self.rows[self.rows.len() - 1][0]]
     }
@@ -292,7 +314,7 @@ impl Draw<'_> {
             let p = self.at(x, 0., z);
             (self.rail)(p.x, p.z)
         };
-        js::max(rail(l - RIM), rail(r + RIM)) + FLOOR
+        js::max(rail(l - RIM), rail(r + RIM)) + i.height()
     }
 }
 
@@ -601,7 +623,7 @@ fn stair(d: &Draw, i: &Island, [foot, way]: [f64; 2], base: f64) {
 fn hall(d: &Draw, base: &dyn Fn(f64) -> f64) {
     let mut cuts: Vec<f64> = js::range_to(0., 21.)
         .map(|k| mix(HALL[0], HALL[1], k / 21.))
-        .chain([1180.])
+        .chain([SIDES[0][1], SIDES[1][1]])
         .chain(STAIRS.into_iter().flat_map(well))
         .collect();
     cuts.sort_by(f64::total_cmp);
@@ -609,7 +631,7 @@ fn hall(d: &Draw, base: &dyn Fn(f64) -> f64) {
     for w in cuts.windows(2) {
         let (p, q) = (w[0], w[1]);
         let m = (p + q) / 2.;
-        let [_, _, west, east] = SIDES[usize::from(m > SIDES[0][1])];
+        let [_, _, west, east] = side(m);
         let mut strips = vec![west];
         if STAIRS.into_iter().map(well).any(|[a, z]| m > a && m < z) {
             let stair = STAIRS
@@ -675,11 +697,13 @@ fn hall(d: &Draw, base: &dyn Fn(f64) -> f64) {
             );
         }
     }
-    // 세 끝벽: 북쪽, 남쪽, 그리고 넓어지는 곳의 북쪽 면.
+    // 끝벽: 북쪽, 남쪽, 그리고 넓어지고 좁아지는 두 곳.
+    let [north, wide, south] = SIDES;
     for (z, west, east) in [
-        (HALL[0], SIDES[0][2], SIDES[0][3]),
-        (HALL[1], SIDES[1][2], SIDES[1][3]),
-        (SIDES[0][1], SIDES[0][3], SIDES[1][3]),
+        (HALL[0], north[2], north[3]),
+        (HALL[1], south[2], south[3]),
+        (wide[0], north[3], wide[3]),
+        (wide[1], south[3], wide[3]),
     ] {
         let x = (west + east) / 2.;
         if d.mine(x, z) {
@@ -687,8 +711,27 @@ fn hall(d: &Draw, base: &dyn Fn(f64) -> f64) {
             d.block(
                 Mat::BASE,
                 [x, y + (SOFFIT + ROOF) / 2., z],
-                [east - west, ROOF - SOFFIT, 0.4],
+                [js::abs(east - west), ROOF - SOFFIT, 0.4],
                 0xc6cac9,
+            );
+        }
+    }
+    // 광장 쪽의 유리벽. 선로가 시작하는 곳 앞까지 땅에 닿는다.
+    let (a, z) = (wide[0], wide[1] - 17.);
+    let (x, m) = (wide[3] - 0.2, (a + z) / 2.);
+    if d.mine(x, m) {
+        d.block(
+            Mat::DARK_GLASS,
+            [x, base(m) + SOFFIT / 2. - 0.6, m],
+            [0.12, SOFFIT + 1.2, z - a],
+            0x31474c,
+        );
+        for k in js::range_to(0., 13.) {
+            d.block(
+                Mat::PAINT,
+                [x + 0.1, base(m) + SOFFIT / 2. - 0.6, mix(a, z, k / 13.)],
+                [0.16, SOFFIT + 1.2, 0.12],
+                0xdfe2e2,
             );
         }
     }
@@ -698,7 +741,11 @@ fn has_stair(i: &Island, [foot, way]: [f64; 2]) -> bool {
     let [a, z] = i.ends();
     let (p, q) = (foot - way * 3., foot + way * (RUN + 3.));
     let wide = |z: f64| i.edges(z)[1] - i.edges(z)[0];
-    js::min(p, q) > a && js::max(p, q) < z && js::min(wide(p), wide(q)) > STAIR_WIDTH + 2.6
+    i.covered(p)
+        && i.covered(q)
+        && js::min(p, q) > a
+        && js::max(p, q) < z
+        && js::min(wide(p), wide(q)) > STAIR_WIDTH + 2.6
 }
 
 /// 250 m 칸 하나에 드는 것. `rail`은 그 자리의 레일 높이이고, `clear`는 달리는 노선의 선로가
@@ -768,7 +815,7 @@ fn island(
     base: Option<&dyn Fn(f64) -> f64>,
     clear: &dyn Fn(f64, f64) -> bool,
 ) {
-    let under = |z: f64| base.is_some() && z > HALL[0] && z < HALL[1];
+    let under = |z: f64| base.is_some() && i.covered(z);
     let soffit = |z: f64| base.map_or(0., |base| base(z) + SOFFIT);
     // 달리는 선로와 겹치는 토막은 그리지 않는다.
     let open = |p: f64, q: f64| {
@@ -945,7 +992,12 @@ mod tests {
                 }
             }
             let stairs = STAIRS.into_iter().filter(|s| has_stair(i, *s)).count();
-            assert!(stairs > 0, "{:?}에 계단이 없다", i.roads);
+            // 1번과 2번은 역사 밖이라 계단의 자리를 아직 모른다.
+            assert!(
+                stairs > 0 || i.roads == [2, 1],
+                "{:?}에 계단이 없다",
+                i.roads
+            );
         }
     }
 }
