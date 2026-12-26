@@ -26,6 +26,7 @@ use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
 use super::campus::TRIANGLE;
 use super::street_finish::{SIDEWALK, street_materials};
 use crate::geom::{Matrix4, Vector3, v3};
+use crate::lines::mix;
 use crate::js;
 use crate::material::{Mat, mat};
 use serde::Deserialize;
