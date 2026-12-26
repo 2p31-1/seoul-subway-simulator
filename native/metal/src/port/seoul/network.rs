@@ -1325,9 +1325,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if key == "K1" {
         fit_gyeongin_profile(line, &mut stops, &mut profile);
     }
+    let named: Vec<(&str, f64)> = labels.iter().map(|s| s.name.as_str()).zip(distances.iter().copied()).collect();
     if on {
-        super::map::fit_profile(key, dir, &labels.iter().map(|s| s.name.as_str()).zip(distances.iter().copied()).collect::<Vec<_>>(), &mut profile);
+        super::map::fit_profile(key, dir, &named, &mut profile);
     }
+    let steep = super::map::steep(key, &named).filter(|_| on);
     let ground = fit_surface_profile(line, &mut stops, &mut profile);
     let rails = fit_roads(key, dir, &path, &mut profile, &mut zones);
     // Bound the slope of the eased curve, excluding both flat platform halves.
@@ -1336,6 +1338,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     let cap = if main_line || key == "K4" { 0.02998 } else { 0.03498 };
     let bound = |a: [f64; 3], b: &mut [f64; 3]| {
         let run = (b[0] - a[0]).abs() - b[2] - a[2];
+        let within = |[from, to]: [f64; 2]| [a[0], b[0]].iter().all(|d| (from..=to).contains(d));
+        let cap = steep.filter(|s| within(s.0)).map_or(cap, |s| s.1);
         let rise = cap * (run - (run * 0.145).min(70.));
         b[1] = b[1].min(a[1] + rise);
     };

@@ -1652,7 +1652,7 @@ impl Land for SeoulLand {
         self.dug.contains(&[e.x.to_bits(), e.z.to_bits()])
     }
     fn hollow(&self, x: f64, z: f64) -> bool {
-        self.open(x, z)
+        self.surface.open(x, z)
     }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.edges(area)

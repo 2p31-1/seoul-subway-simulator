@@ -200,8 +200,25 @@ const UNDER_LINE_5: [f64; 2] = [650., -19.5];
 /// 운전실 영상에 보인다(scene/seoul_tunnel.rs VAULTS). 레일 높이는 아래층에서 비탈 한도 안으로
 /// 올라올 수 있는 만큼인 추정이다.
 const ONE_VAULT: [f64; 2] = [340., -9.];
+/// 수인분당선은 왕십리의 서울숲 쪽에서 두 선로를 잇는 건널선(OSM 1465570747, 1465570748)과 구내로 가는
+/// 갈림(1465570749), 행당지하보차도(379944883)의 위를 땅 가까이에서 지난 뒤에 굴로 내려간다(405479645,
+/// 역에서 625 m). 내려가기 시작하는 자리(역에서 잰 거리)와 레일 높이는 중랑천 밑까지 `STEEPEST`로 닿게
+/// 정한 추정이다.
+const WANGSIMNI_BRINK: [f64; 2] = [205., 22.1];
+/// 그 비탈의 한도. 본선에 허용되는 가장 급한 기울기가 35‰이고, 이 구간의 실제 값은 찾지 못했다.
+const STEEPEST: f64 = 0.03498;
+/// 보통의 한도보다 급한 비탈을 두는 구간의 두 끝과 그 한도.
+pub fn steep(key: &str, stops: &[(&str, f64)]) -> Option<([f64; 2], f64)> {
+    let at = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    let (a, b) = (at("왕십리").filter(|_| key == "Kd")?, at("서울숲")?);
+    Some(([js::min(a, b), js::max(a, b)], STEEPEST))
+}
 pub fn fit_profile(key: &str, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
     let at = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    if let (Some(from), Some(to)) = (at("왕십리").filter(|_| key == "Kd"), at("서울숲")) {
+        profile.push([from + js::sign(to - from) * WANGSIMNI_BRINK[0], WANGSIMNI_BRINK[1], 0.]);
+        profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
     if let (Some(gimpo), Some(market)) = (at("김포공항").filter(|_| key.starts_with("K9")), at("공항시장")) {
         profile.push([market + js::sign(gimpo - market) * ONE_VAULT[0], ONE_VAULT[1], 0.]);
         profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
