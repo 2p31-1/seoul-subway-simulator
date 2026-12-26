@@ -413,6 +413,54 @@ fn going_back_before_an_accident_does_not_click() {
     assert!(worst.0 > 0.01 && worst.1 < 0.02 * worst.0, "{worst:?}");
 }
 
+/// The handle goes from N to P4 and back in single steps, then to the emergency
+/// brake at once. With AUDIO_WAV_DIR=dir it also keeps what is heard.
+#[test]
+fn the_handle_is_heard_over_the_train() {
+    use rail::{Around, Camera, Frame};
+    use seoul_port::around::{Desk, Lever};
+    let play = |name: &str, camera, speed: f64, desk: Option<Desk>| {
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K4", number: "", length: 20. });
+        let (mut left, mut right, mut out) = ([0.; 128], [0.; 128], Vec::new());
+        for i in 0..8 * HZ / 128 {
+            let at = (i * 128) as f64 / f64::from(RATE);
+            if i % 6 == 0 {
+                let step = ((at - 3.) / 0.4).floor() as i32;
+                let notch = if at < 3. { 0 } else if at < 6.4 { 4 - (step - 3).abs().min(4) } else { -9 };
+                let lever = desk.map(|desk| Lever { desk, notch, reverser: 1 });
+                mixer.around(Around { volume: 0.74, lever, ..Default::default() });
+                mixer.frame(Frame { at, position: 1000. + speed * at, volume: 0.74, camera, speed, ..Default::default() });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(&left);
+        }
+        if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+            let both: Vec<f32> = out.iter().flat_map(|x| [*x, *x]).collect();
+            std::fs::write(std::path::Path::new(&dir).join(format!("lever-{name}.wav")), sound::wav(&both)).unwrap();
+        }
+        out
+    };
+    let part = |x: &[f32], from: f64, long: f64| {
+        let at = |t: f64| (t * f64::from(RATE)) as usize;
+        x[at(from)..at(from + long)].to_vec()
+    };
+    for speed in [0., 14.] {
+        let bare = play(&format!("none-{speed}"), Camera::Cab, speed, None);
+        for desk in [Desk::Single, Desk::Hollow, Desk::Twin] {
+            let heard = play(&format!("{desk:?}-{speed}"), Camera::Cab, speed, Some(desk));
+            let added: Vec<f32> = heard.iter().zip(&bare).map(|(a, b)| a - b).collect();
+            let [step, stop, train] = [part(&added, 3.8, 0.125), part(&added, 6.9, 0.125), part(&bare, 3.8, 0.125)].map(|x| loudness(&x));
+            let peak = heard.iter().fold(0_f32, |a, x| a.max(x.abs()));
+            println!("{desk:?} at {speed} m/s: step {step:.1}, emergency {stop:.1}, train {train:.1} dB(A), peak {peak:.2}");
+            assert!(part(&added, 1., 1.9).iter().all(|x| *x == 0.));
+            assert!(step > train - 8., "{step} {train}");
+            assert!(peak < 1.);
+        }
+    }
+    let [bare, heard] = [None, Some(Desk::Single)].map(|desk| play("saloon", Camera::Passenger, 0., desk));
+    assert!(heard.iter().zip(&bare).all(|(a, b)| (a - b).abs() < 0.03));
+}
+
 /// Someone sits down after two seconds and gets up after four, on a train
 /// which stands. One of its neighbours opens its doors and shuts them.
 #[test]

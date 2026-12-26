@@ -19,6 +19,7 @@ mod coupler;
 mod doors;
 mod gate;
 mod leaves;
+mod lever;
 mod passer;
 mod pump;
 #[cfg(any(test, feature = "web-oracle"))]
@@ -37,6 +38,7 @@ pub(crate) use seoul_port::around::{Bump, Passer};
 use around::Surroundings;
 use coupler::Coupler;
 use leaves::Leaves;
+use lever::Levers;
 use bank::{Bank, Mix, Sample};
 use body::Body;
 use pump::Pump;
@@ -167,7 +169,6 @@ pub(super) struct Mixer {
     whistle: f64,
     last_note: f64,
     last_valve: f64,
-    last_click: f64,
     length: f64,
     axles: [f64; 6],
     /// The bogie of the car in front.
@@ -183,6 +184,7 @@ pub(super) struct Mixer {
     warning: Warning,
     wiper: Blade,
     seat: Seat,
+    levers: Levers,
     coupler: Coupler,
     /// Where the sound of an accident stood, and what is left of it when the
     /// train is back on the rails.
@@ -297,7 +299,6 @@ impl Mixer {
             whistle: 0.,
             last_note: 0.,
             last_valve: -10.,
-            last_click: -10.,
             length: train.length,
             // Two wheelsets at each bogie, plus the closest bogie of the
             // following car.
@@ -321,6 +322,7 @@ impl Mixer {
             warning: Warning::new(rate),
             wiper: Blade::new(rate),
             seat: Seat::new(rate),
+            levers: Levers::new(rate),
             coupler: Coupler::new(rate),
             last: [0.; 2],
             tail: [0.; 2],
@@ -375,7 +377,8 @@ impl Mixer {
         (self.goal, self.started) = (None, false);
         (self.time, self.live_time) = (at, at);
         self.buzzer_at = f64::NEG_INFINITY;
-        (self.last_valve, self.last_click) = (-10., -10.);
+        self.last_valve = -10.;
+        self.levers.forget();
         self.level = 0.;
     }
     pub(super) fn frame(&mut self, msg: Frame) {
@@ -467,11 +470,6 @@ impl Mixer {
             self.pump.purge = Some(0.);
         }
         let cab = msg.camera == Camera::Cab;
-        if msg.drive && msg.notch != previous.notch && cab && msg.at - self.last_click > 0.055 {
-            self.last_click = msg.at;
-            let pitch = 0.86 + self.random() * 0.06;
-            self.play("relay", 0.21, pitch, -0.48);
-        }
         if msg.cut_out != previous.cut_out && cab {
             self.play("relay", 0.26, if msg.cut_out { 0.77 } else { 1.12 }, -0.38);
         }
@@ -512,6 +510,7 @@ impl Mixer {
             self.warning.set(around.signal);
             self.wiper.set(around.wiper);
             self.seat.set(around.seated);
+            self.levers.set(around.lever);
             self.coupler.set(around.bump);
             for (door, open) in self.ends.iter_mut().zip(around.ends) {
                 door.1 = open;
@@ -1066,6 +1065,7 @@ impl Mixer {
         self.warning.render([left, right], self.cab);
         self.wiper.render([left, right], self.cab + 0.1 * self.front);
         self.seat.render([left, right]);
+        self.levers.render([left, right], self.cab);
         self.coupler.render([left, right]);
         for (door, open) in &mut self.ends {
             door.render([left, right], *open, 0.6 * (1. - self.outside), 0.);
