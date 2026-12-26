@@ -7788,6 +7788,13 @@
 {"id": "town-jungnang-window", "route": "Kc", "dir": 1, "station": "중랑", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "중랑역을 지난 차창"},
 {"id": "town-mangu-sky", "route": "Kc", "dir": 1, "station": "망우", "offset": 0, "view": "free", "world": [9990, 110, -3809, 10224, 28, -3600], "fov": 55, "tags": ["town", "day"], "note": "망우역 둘레를 하늘에서 오른쪽"},
 {"id": "town-mangu-back", "route": "Kc", "dir": 1, "station": "망우", "offset": 0, "view": "free", "world": [10120, 110, -3539, 10102, 28, -3852], "fov": 55, "tags": ["town", "day"], "note": "망우역 둘레를 하늘에서 왼쪽"},
-{"id": "town-mangu-window", "route": "Kc", "dir": 1, "station": "망우", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "망우역을 지난 차창"}
+{"id": "town-mangu-window", "route": "Kc", "dir": 1, "station": "망우", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "망우역을 지난 차창"},
+{"id": "curve-sindun", "route": "Kh", "dir": 1, "station": "신둔도예촌", "offset": -262, "view": "front", "pitch": -5, "time": "12:00", "tags": ["board"], "note": "먼 곳의 곡선표, 14 m 앞"},
+{"id": "curve-icheon", "route": "Kh", "dir": 1, "station": "이천", "offset": 1008, "view": "front", "pitch": -5, "time": "12:00", "tags": ["board"], "note": "먼 곳의 곡선표, 14 m 앞"},
+{"id": "curve-sinwon", "route": "Kc", "dir": 1, "station": "신원", "offset": -938, "view": "front", "pitch": -5, "time": "12:00", "tags": ["board"], "note": "먼 곳의 곡선표, 14 m 앞"},
+{"id": "curve-daeseongni", "route": "Kf", "dir": 1, "station": "대성리", "offset": -604, "view": "front", "pitch": -5, "time": "12:00", "tags": ["board"], "note": "먼 곳의 곡선표, 14 m 앞"},
+{"id": "curve-omokcheon", "route": "Kd", "dir": 1, "station": "오목천", "offset": 2209, "view": "front", "pitch": -5, "time": "12:00", "tags": ["board"], "note": "먼 곳의 곡선표, 14 m 앞"},
+{"id": "plate-munsan", "route": "KcS", "dir": 1, "station": "문산", "view": "free", "spot": [-19, -1.9, 2.75], "yaw": -44, "pitch": 9, "fov": 60, "time": "12:00", "tags": ["board", "nameplate"], "note": "매단 역명판: 사진 2880", "prefs": {"passengers": false}},
+{"id": "plate-incheon", "route": "K1", "dir": 1, "station": "인천", "view": "free", "spot": [3.5, 1.9, 2.75], "yaw": 44, "pitch": 12, "fov": 60, "time": "12:00", "tags": ["board", "nameplate"], "note": "매단 역명판: 사진 3542", "prefs": {"passengers": false}}
 ]
 }

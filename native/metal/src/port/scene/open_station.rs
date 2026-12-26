@@ -2609,9 +2609,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else if mounted {
                     f + 2.1
                 } else if suspended {
-                    // The tall boards hang lower, or the girders hide their first row (25324, 33450).
-                    let under = if high > 1. && labels.korail { 2.1 } else { 2.28 };
-                    js::min(h - 0.85, f + under + high / 2.)
+                    js::min(h - 0.85, f + 2.28 + high / 2.)
                 } else {
                     f + 1.64
                 };
