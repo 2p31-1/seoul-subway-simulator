@@ -7,7 +7,7 @@ use super::han::han_layout;
 use super::gyeongchun_spans::gyeongchun_bridge;
 use super::jungang::jungang_bridge;
 use super::road_network::{Edit, Road, RoadKind, RoadNetwork};
-use super::stations::line2_rails::{JAMSIL_OUTER, pickets};
+use super::stations::line2_rails::{JAMSIL_OUTER, Pickets, pickets};
 use super::street_finish::{LED, after_dark};
 use super::way::gap_at;
 use crate::course::{Course, Frame, HanCrossing};
@@ -29,6 +29,18 @@ impl Anchor {
     }
 }
 const DECK_TOP: f64 = 0.645;
+/// The orange railing between the railway and each carriageway of Dongho,
+/// on the spans without a truss: Commons "Line 3 Oksu Station Outside.JPG"
+/// (north end) and "Donghodaegyo 1.jpg" (south approach). It stands on the
+/// low wall of the track deck. Height and pitch are estimates from the two.
+pub const DONGHO_RAIL: Pickets = Pickets { from: 0.82, to: 2.05, pitch: 0.2, width: 0.05, color: 0xe27e33, post: 2.4, tip: 0. };
+/// Course distances of the two ends of the Dongho truss.
+pub fn dongho_truss_reach(c: &Course) -> Option<[f64; 2]> {
+    let span = spans(c).iter().copied().next().filter(|_| c.line.code == "K3")?;
+    // The distances of `DONGHO_PIERS` count from 20 m north of the span.
+    let (a, z) = (DONGHO_PIERS[5] - 20., DONGHO_PIERS[11] - 20.);
+    Some(if c.dir > 0. { [span.a + a, span.a + z] } else { [span.b - z, span.b - a] })
+}
 // OSM node coordinates in seoul-streets.bin, north and south. Locate the
 // shared end of the retained approach, not the nearest point on a curve.
 // At Dongjak the eastern road continues north from a different OSM way.
@@ -209,6 +221,10 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
                 member(Mat::CEMENT, centre + side * width / 2., y + 0.37, 0.42, 0.86, 0xc0bfb5);
             }
             if dongho {
+                // The concrete barrier between the carriageway and the truss
+                // (Commons "Dongho Bridge, Seoul (14864091874).jpg" and
+                // "Donghodaegyo 1.jpg").
+                member(Mat::CEMENT, centre - side * (width / 2. - 0.2), y + 0.37, 0.36, 0.86, 0xc0bfb5);
                 member(Mat::PAINT, centre + side * width / 2., y - 0.95, 0.26, 1.43, blue);
                 member(strip, centre + side * (width / 2. + 0.15), y - 0.63, 0.086, 0.33, tone(strip, 0x497dff, 0x335abb));
             }
