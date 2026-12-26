@@ -184,6 +184,10 @@ pub(super) struct Mixer {
     wiper: Blade,
     seat: Seat,
     coupler: Coupler,
+    /// Where the sound of an accident stood, and what is left of it when the
+    /// train is back on the rails.
+    last: [f32; 2],
+    tail: [f32; 2],
     /// Between the cars, in front and at the back, and how far each is open.
     ends: [(Leaves, f64); 2],
     /// How much faster the motors turn than the train runs, in m/s, and how
@@ -318,6 +322,8 @@ impl Mixer {
             wiper: Blade::new(rate),
             seat: Seat::new(rate),
             coupler: Coupler::new(rate),
+            last: [0.; 2],
+            tail: [0.; 2],
             ends: [(); 2].map(|_| (Leaves::new(rate), 0.)),
             creep: [0., 1.],
         }
@@ -364,6 +370,7 @@ impl Mixer {
     /// The train is back on the rails, some seconds earlier.
     pub(super) fn rewind(&mut self, at: f64) {
         self.derailment = None;
+        self.tail = std::mem::take(&mut self.last);
         self.voices.iter_mut().for_each(Sample::stop);
         (self.goal, self.started) = (None, false);
         (self.time, self.live_time) = (at, at);
@@ -535,6 +542,8 @@ impl Mixer {
                 let region = self
                     .bank
                     .door(opening, self.goal.map_or(1., |goal| goal.rate));
+                // The doors were told otherwise: the warning ends.
+                self.voices.iter_mut().filter(|v| v.door.is_some()).for_each(|v| v.fade(at));
                 let fine = self.bank.fine;
                 let level = if self.body.is_some() { doors::LEVEL } else { 0.68 };
                 let voice = self.quiet();
@@ -970,6 +979,14 @@ impl Mixer {
     /// Mix one block of at most `BLOCK` frames.
     pub(super) fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         self.train(left, right);
+        if self.tail != [0.; 2] {
+            let fall = (-300. / self.rate).exp() as f32;
+            for (left, right) in left.iter_mut().zip(right.iter_mut()) {
+                *left += self.tail[0];
+                *right += self.tail[1];
+                self.tail = self.tail.map(|x| if x.abs() < 1e-5 { 0. } else { x * fall });
+            }
+        }
         let silent = !self.started || self.since_frame > 0.85 || self.goal.is_none_or(|g| g.paused);
         if let Some(place) = &mut self.around {
             place.behind([&mut *left, &mut *right]);
@@ -990,7 +1007,8 @@ impl Mixer {
         if let Some(sound) = &mut self.derailment {
             sound.paused |= paused;
             let seed = &mut self.seed;
-            sound.render(&g, &self.bank, self.ratio, || random(seed), [left, right]);
+            sound.render(&g, &self.bank, self.ratio, || random(seed), [&mut *left, &mut *right]);
+            self.last = [left, right].map(|side| side.last().copied().unwrap_or(0.));
             return;
         }
         let volume = if paused { 0. } else { 1.12 * unit(g.volume) };
