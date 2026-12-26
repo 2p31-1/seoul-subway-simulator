@@ -224,7 +224,8 @@ pub fn u_line_roof(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, e
             }
         }
     }
-    for s in [-1., 1.] {
+    // Hoeryong has no eaves: its walls go up to a level top (41813, 41808).
+    for s in [-1., 1.].into_iter().filter(|_| !hoeryong) {
         let x = mid + s * half;
         let y = top(x);
         b.sweep(
@@ -388,7 +389,15 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
                     b.box_(Mat::PAINT, at, above + s * 0.04, y, 0.06, 0.1, 3.5, AMBER);
                 }
             }
-            let bands = [([a + 1.2, z - 1.2], -4.1, 1.15, q), (upper, 1.9, 1.25, above)];
+            // Plain panels below the louvres as far as the corner (41808).
+            let lower = if stream {
+                [a + 1.2, z - 1.2]
+            } else if far > 0. {
+                [a + 6., z - 1.2]
+            } else {
+                [a + 1.2, z - 6.]
+            };
+            let bands = [(lower, -4.1, 1.15, q), (upper, 1.9, 1.25, above)];
             for ([from, to], y, h, q) in bands.into_iter().take(if stream { 2 } else { 1 }) {
                 b.box_(Mat::PAINT, (from + to) / 2., q + s * 0.01, y, 0.03, h, to - from, 0x3d5a68);
                 let n = js::ceil((to - from) / 1.6);
@@ -450,7 +459,7 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
             b.rod(
                 Mat::PAINT,
                 b.coord(v, out + s * 0.1, top - 0.1),
-                b.coord(v + k * if WEB_LOOK || inset { 2.6 } else { 3.7 }, x + s * 0.55, 4.5),
+                b.coord(v + k * if WEB_LOOK { 2.6 } else if inset { 3.4 } else { 3.7 }, x + s * 0.55, 4.5),
                 0.16,
                 TEAL,
                 0.,
@@ -475,6 +484,15 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
             b.quad(Mat::PAINT, e, f, g, h, ends, 1.);
         } else {
             b.quad(Mat::PAINT, h, g, f, e, ends, 1.);
+        }
+        // Windows across the end at Hoeryong towards Tapseok (41807, 41808).
+        if !WEB_LOOK && st.stop.code == "U111" && s == c.dir {
+            let wide = hi - lo - 0.6;
+            b.box_(Mat::PAINT, d + s * 0.02, (lo + hi) / 2., -4.1, wide, 1.15, 0.03, 0x3d5a68);
+            let n = js::ceil(wide / 1.6);
+            for i in js::range_to(0., n) {
+                b.box_(Mat::STEEL, d + s * 0.03, lo + 0.3 + wide * i / n, -4.1, 0.06, 1.15, 0.05, 0xb9bfc2);
+            }
         }
     }
     b.sweep(
