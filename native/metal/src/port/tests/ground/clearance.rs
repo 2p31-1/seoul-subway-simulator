@@ -44,7 +44,7 @@ use seoul_port::seoul::seongsu::{seongsu_cell, yard_cell};
 use seoul_port::seoul::track_spacing::shared_route;
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 const SECTION: f64 = 60.;
 /// The train's space is looked through in slices this long.
@@ -801,6 +801,9 @@ impl Ride<'_> {
         let spans = spans(c);
         for i in 0..(c.length / SECTION).ceil() as usize {
             let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+            if z < self.reach[0] || a > self.reach[1] {
+                continue;
+            }
             for d in (0..).map(|j| a + f64::from(j) * SLAB).take_while(|d| *d < z) {
                 if d < self.reach[0] || d > self.reach[1] {
                     continue;
@@ -886,45 +889,114 @@ impl Ride<'_> {
     }
 }
 
+/// 이 열차가 `within` 안에서 만나는 땅과 둘레의 것들. 앱(world.rs)의 RailWorld::open과 같은 차례로 짓는다.
+fn beside_the_road(key: &str, c: &Arc<Course>, ground: Arc<SeoulLand>, within: Option<[f64; 2]>) -> Option<String> {
+    let (_, hills, power) = Grounds::load_files().unwrap();
+    let (blocks, net) = (Blocks::load().unwrap(), Arc::new(seoul_network(&db())));
+    let mut ride = Ride::new(c);
+    if let Some(span) = within {
+        ride.reach = span;
+    }
+    street_materials(&ride.kit);
+    let grounds = Grounds::new(&ground, &ride.kit, hills, power);
+    let (floor, sky) = (grounds.clearance(), grounds.clone());
+    let city = City::new(
+        c.map(),
+        ride.kit.clone(),
+        ground.clone(),
+        Box::new(move |x, z, w, l, yaw| floor(x, z, w, l, yaw)),
+        ground.roads.clone(),
+        blocks,
+        Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower)),
+        park,
+    );
+    let city = Arc::new(city.with_town(Town::open()));
+    let roofs = Arc::downgrade(&city);
+    ground.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
+    let shop = Workshop { course: c.clone(), kit: ride.kit.clone(), net, grounds, city };
+    ride.land = Some(ground);
+    let out = ride.surroundings(&shop);
+    let _ = writeln!(std::io::stderr(), "{key} {} beside: {out:.2?}", c.dir);
+    ride.runs.list(key, c, SLAB);
+    let hit = [out.earth, out.tracks, out.streets, out.bridges, out.halls, out.houses].iter().any(|v| *v > 0.);
+    hit.then(|| format!("{key} {}: {out:.2?}", c.dir))
+}
+
 // 4호선 금정 앞에서는 경부선의 둑이 굴을 가로막고 땅이 레일을 덮었는데, 선로 토막과 역만 재는 시험은
 // 0을 내었다. `PLACES`에 적은 계통을 본다.
 #[test]
 fn neither_earth_nor_other_tracks_block_the_road() {
     let mut failed = vec![];
     // 자료의 자리는 FILES를 처음 열 때 정해진다.
-    let chosen = lines(&["K4"]);
-    let (_, hills, power) = Grounds::load_files().unwrap();
-    let (blocks, net) = (Blocks::load().unwrap(), Arc::new(seoul_network(&db())));
-    for (key, dir) in chosen.into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]) {
+    for (key, dir) in lines(&["K4"]).into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]) {
         let (c, ground) = land(&key, dir);
-        let mut ride = Ride::new(&c);
-        street_materials(&ride.kit);
-        let grounds = Grounds::new(&ground, &ride.kit, hills.clone(), power.clone());
-        // world.rs의 RailWorld::open과 같은 차례로 짓는다.
-        let (floor, sky) = (grounds.clearance(), grounds.clone());
-        let city = City::new(
-            c.map(),
-            ride.kit.clone(),
-            ground.clone(),
-            Box::new(move |x, z, w, l, yaw| floor(x, z, w, l, yaw)),
-            ground.roads.clone(),
-            blocks.clone(),
-            Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower)),
-            park,
-        );
-        let city = Arc::new(city.with_town(Town::open()));
-        let roofs = Arc::downgrade(&city);
-        ground.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
-        let shop = Workshop { course: c.clone(), kit: ride.kit.clone(), net: net.clone(), grounds, city };
-        ride.land = Some(ground);
-        let out = ride.surroundings(&shop);
-        let _ = writeln!(std::io::stderr(), "{key} {dir} beside: {out:.2?}");
-        ride.runs.list(&key, &c, SLAB);
-        if [out.earth, out.tracks, out.streets, out.bridges, out.halls, out.houses].iter().any(|v| *v > 0.) {
-            failed.push(format!("{key} {dir}: {out:.2?}"));
-        }
+        failed.extend(beside_the_road(&key, &c, ground, None));
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 서울 급행의 두 방향. 기본 열차로 재는 시험에는 이 선로가 없다.
+fn seoul_expresses() -> Vec<Arc<Course>> {
+    use seoul_port::seoul::network::departure;
+    use seoul_port::seoul::service::{Booking, read_runs, runs_file};
+    LazyLock::force(&FILES);
+    let runs = read_runs(&seoul_port::seoul::city::read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
+    let course = |dir: f64| {
+        let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
+        let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+        let (plan, tracks) = departure(&db(), "K1S", run.calls[0].station as usize, dir, Some(&booking), None);
+        Arc::new(Course::new(&plan.line, dir, &tracks))
+    };
+    [1., -1.].map(course).to_vec()
+}
+/// 선로가 끝나는 데(서울역)에서 남영을 지난 데까지.
+fn from_the_bay(c: &Course) -> [f64; 2] {
+    let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+    let (seoul, namyeong) = (at("서울역") - c.dir * (c.half_train + 4.), at("남영") + c.dir * 150.);
+    [seoul.min(namyeong), seoul.max(namyeong)]
+}
+
+// 서울 급행의 정차점을 지상 승강장으로 옮겼을 때, 옛 거리로 적힌 표 때문에 땅이 레일을 덮었다.
+#[test]
+fn nothing_covers_the_express_between_seoul_and_namyeong() {
+    let mut failed = vec![];
+    for c in seoul_expresses() {
+        failed.extend(beside_the_road("K1S 서울 급행", &c, land_of(&c), Some(from_the_bay(&c))));
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 같은 자리를 다른 노선의 장면에서 본다. 거기서 배경 선로가 놓인 높이보다 땅이 높으면 안 된다.
+#[test]
+fn no_scene_covers_the_road_of_the_express_north_of_namyeong() {
+    let express = seoul_expresses().remove(0);
+    let own = land_of(&express);
+    let [a, z] = from_the_bay(&express);
+    let mut rows = vec![];
+    for (key, dir) in ["K1", "K1S", "K1D", "KcS", "Ke", "K4"].into_iter().flat_map(|key| [(key, 1.), (key, -1.)]) {
+        let (_, ground) = land(key, dir);
+        let (mut worst, mut apart) = ((0f64, 0.), (0f64, 0.));
+        for d in (0..).map(|i| a + f64::from(i) * 5.).take_while(|d| *d < z) {
+            let p = express.frame(d);
+            let rail = ground.siding_level(p.x, p.z).unwrap_or(p.y);
+            for q in [-1.4, -0.75, 0., 0.75, 1.4] {
+                let (x, z) = (p.x - p.dz * q, p.z + p.dx * q);
+                let level = ground.surface.ground(x, z);
+                if !ground.surface.open(x, z) && level - rail > worst.0 {
+                    worst = (level - rail, p.z);
+                }
+                let off = (level - own.surface.ground(x, z)).abs();
+                if off > apart.0 {
+                    apart = (off, p.z);
+                }
+            }
+        }
+        println!("{key} {dir}: 레일 위로 {:.2} m(z {:.0}), 급행 장면의 땅과 {:.2} m 다름(z {:.0})", worst.0, worst.1, apart.0, apart.1);
+        if worst.0 > 0. {
+            rows.push(format!("{key} {dir}: {:.2} m, z {:.0}", worst.0, worst.1));
+        }
+    }
+    assert!(rows.is_empty(), "{rows:#?}");
 }
 
 // 다른 높이로 넘어가는 선로를 제 선로와 잇지 않는지 본다. 구로와 가산디지털단지 사이에서는 고가 선로가

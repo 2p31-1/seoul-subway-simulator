@@ -111,6 +111,7 @@ use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{between_islands, platform_access, platform_end};
 use super::way::{self, gate_of_tunnel, proportions};
+use crate::seoul::map::l1::at_seoul_bay;
 use crate::seoul::map::{PARTY_WALL, outer_end};
 use crate::around::Screens;
 use crate::texture::Texture;
@@ -927,7 +928,7 @@ impl Core {
             wall = if st.side > 0. { -2.48 } else { -edge };
             far_wall = if st.side > 0. { edge } else { 2.48 };
         }
-        if matches!((code, stop), ("Kf", "K117") | ("Kd", "K209")) {
+        if matches!((code, stop), ("Kf", "K117") | ("Kd", "K209")) || at_seoul_bay(c, st) {
             let edge = far_face(c, st).map_or(st.edge + st.width.unwrap(), |face| js::abs(face.x));
             wall = if st.side > 0. { -2.48 } else { -edge };
             far_wall = if st.side > 0. { edge } else { 2.48 };
@@ -1731,8 +1732,8 @@ impl Core {
             } else {
                 apron(wall, -e, Some(-1.));
             }
-        } else if matches!((&*self.c.line.code, &*st.stop.code), ("Kf", "K117") | ("Kd", "K209")) {
-            // Trains of the other line stand at the far face.
+        } else if matches!((&*self.c.line.code, &*st.stop.code), ("Kf", "K117") | ("Kd", "K209")) || at_seoul_bay(&self.c, st) {
+            // Trains of the other line stand at the far face, or those of the main line at Seoul.
             if side > 0. {
                 apron(e, far_wall, Some(0.));
             } else {

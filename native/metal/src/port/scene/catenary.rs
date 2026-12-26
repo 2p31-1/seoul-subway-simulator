@@ -463,6 +463,22 @@ pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2
     }
     change_wires(b, a, z, axis);
 }
+/// 선로가 끝나는 `d`에서 전선들을 그 너머의 전주에 묶는다. 전주의 자리와 꼴은 추정이다.
+pub fn dead_end(b: &Batch, d: f64, dir: f64) {
+    let c = b.course.clone();
+    if !js::truthy(c.line.train.wire) {
+        return;
+    }
+    let p = overhead(&c, d - dir * 0.01, 0.);
+    let (post, foot, head) = (d + dir * 4.5, -0.6, p.top + 0.3);
+    b.place(&SHAPES.steel_pole, Mat::BASE, post, 0., (head + foot) / 2., 0.32, head - foot, 0.32, 0xb6bdbe);
+    for (x, y, hold, r, color) in [(p.x, p.y + 0.013, p.y, 0.013, COPPER), (p.x, p.top, p.top, 0.014, MESSENGER), (p.feed, p.height, head - 0.1, 0.017, 0x474740)] {
+        let at = |t: f64| b.coord(mix(d, post - dir * 0.16, t), mix(x, 0., t), mix(y, hold, t));
+        b.rod(Mat::BASE, at(0.), at(1.), r, color, r * 2.);
+        // 전주 앞의 애자.
+        b.rod(Mat::BASE, at(0.8), at(0.9), 0.05, 0x614632, 0.1);
+    }
+}
 /// 나란히 가는 칸의 다른 가닥, 두 가닥을 잇는 전선, 흐름방지의 비스듬한 줄.
 fn change_wires(b: &Batch, a: f64, z: f64, axis: Axis) {
     let c = b.course.clone();

@@ -1031,7 +1031,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     (_, true) => 0.73,
                     (_, false) => 0.27,
                 };
-                zones.push([d + gap * ratio, flag(end), limit(end)]);
+                // 서울 급행의 선로는 승강장의 북쪽 끝에서 끝나고, 그 너머의 헛선로는 굴로 친다(map/l1.rs).
+                let bay = on && seoul_express && between("시청", "서울역");
+                let back = super::map::l1::BAY_BACK;
+                let at = if !bay { d + gap * ratio } else if down { distances[j + 1] - back } else { d + back };
+                zones.push([at, flag(end), limit(end)]);
             }
         }
         let gwangmyeong = key == "K1G" && code == "P144-1";
@@ -1341,6 +1345,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             if on { 4.2 } else { 3.2 }
         } else if jipyeong {
             5.7
+        } else if seoul_bay {
+            // 섬은 6.2~7.1 m이고 남쪽으로 좁아진다(OSM 458512502).
+            6.1
         } else if turnback {
             // Between the two roads, 12.5 m apart (map/east.rs).
             9.2

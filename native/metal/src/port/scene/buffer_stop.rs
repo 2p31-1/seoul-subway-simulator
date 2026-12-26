@@ -1,6 +1,7 @@
 //! `src/scene/buffer-stop.ts`.
 use crate::course::Course;
 use crate::js;
+use crate::seoul::map::l1::bay_end;
 
 // Distances from each stop_position to the end of its own running road,
 // projected from OSM. The figures describe the simplified game alignment.
@@ -29,6 +30,9 @@ pub struct BufferSite {
 pub fn buffer_site(c: &Course) -> Option<BufferSite> {
     if let Some(hit) = buffer_stop(c) {
         return Some(BufferSite { face: hit + c.half_train, dir: 1. });
+    }
+    if let Some([face, dir]) = bay_end(c) {
+        return Some(BufferSite { face, dir });
     }
     let first = c.stations.first();
     if c.line.code == "K9" && c.dir == 1. {

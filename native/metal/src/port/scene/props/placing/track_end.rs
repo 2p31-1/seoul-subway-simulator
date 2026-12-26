@@ -17,6 +17,12 @@ use crate::scene::geometry::{P, Sweep, WHITE};
 /// it and the mapped tracks 4.35 m. Above either bar is a board with four
 /// black wedges on a post of its own.
 const YEOJU: [[f64; 4]; 2] = [[58069.3, 31509.4, -0.988, -0.155], [58070.6, 31505.2, -0.988, -0.154]];
+/// 서울역(지상) 1번과 2번 승강장 쪽에서 북쪽으로 끝나는 선로 여섯(OSM의 선로 끝과 되돌아가는 방향). 그 서쪽의
+/// 선로들은 북쪽으로 이어진다. 끝의 실제 꼴은 보지 못했다. 다른 끝에서 본 자갈 무더기로 추정한다.
+const SEOUL: [[f64; 4]; 6] = [
+    [-580.4, 1334.2, 0.0032, 1.], [-576.5, 1333.7, 0.0065, 1.], [-573., 1333.9, 0.0124, 0.9999],
+    [-562.6, 1331.6, 0.01, 0.9999], [-558.8, 1331.5, 0.0138, 0.9999], [-554.6, 1330.2, 0.0187, 0.9998],
+];
 /// How far the rails run on under the stones, est. As at Incheon, where they
 /// are drawn 2.26 m past the face.
 const UNDER: f64 = 2.3;
@@ -24,7 +30,7 @@ const UNDER: f64 = 2.3;
 /// The heaps in one 250 m cell of the map. `level` is the rail level of the
 /// drawn side track; where none is drawn there is no heap.
 pub(crate) fn track_ends(b: &Batch, (i, j): (i32, i32), level: impl Fn(f64, f64) -> Option<f64>) {
-    for [x, z, u, v] in YEOJU {
+    for [x, z, u, v] in YEOJU.into_iter().chain(SEOUL) {
         let (x, z) = (x + u * UNDER, z + v * UNDER);
         if ((x / 250.).floor() as i32, (z / 250.).floor() as i32) != (i, j) {
             continue;

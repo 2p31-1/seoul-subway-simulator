@@ -19,7 +19,7 @@ use super::cut_roads::cut_roads;
 use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
 use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
 use super::stations::houses::house_site;
-use super::stations::mainline_islands::{at_mainline_face, mainline_islands, on_mainline_island};
+use super::stations::mainline_islands::{at_mainline_face, mainline_islands, on_express_island, on_mainline_island};
 use super::stations::station_front::front_site;
 use super::han_crossings::far_bridge_deck;
 use super::streams::Streams;
@@ -72,7 +72,7 @@ use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
-use crate::seoul::map::l1::{PORTAL, between_mains, from_north_end};
+use crate::seoul::map::l1::{PORTAL, between_mains, from_north_end, past_bay, seoul_bay};
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
@@ -363,7 +363,7 @@ impl Heights {
         let guarded = if slab_line(c) { SILL } else { 3. };
         let mut nearest: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
         for d in upto(start, to, 24.).filter(|d| *d >= from) {
-            if c.closed_circuit() && (d < 0. || d > c.length) || c.tunnel(d) && !walled(d) {
+            if c.closed_circuit() && (d < 0. || d > c.length) || c.tunnel(d) && !walled(d) || past_bay(c, d) {
                 continue;
             }
             let p = c.frame(d);
@@ -381,7 +381,7 @@ impl Heights {
             // A DEM triangle crossing the track behind a tunnel mouth can
             // hide the rails. Continue the terrain cut through the visible
             // portal throat, until the tunnel itself occludes the surface.
-            if c.closed_circuit() && (d < 0. || d > c.length) {
+            if c.closed_circuit() && (d < 0. || d > c.length) || past_bay(c, d) {
                 continue;
             }
             let tunnel = c.tunnel(d);
@@ -482,7 +482,7 @@ impl Heights {
         let node = |x: f64| js::round(x / 64.) as i32;
         // 격자점마다 가장 가까운 선로 자리.
         let mut foot: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
-        for d in upto(0., c.length, 8.).filter(|d| from_mouth(*d) < REACH) {
+        for d in upto(0., c.length, 8.).filter(|d| from_mouth(*d) < REACH && !past_bay(c, *d)) {
             let p = c.frame(d);
             let (i, j) = (node(p.x), node(p.z));
             for u in i - 2..=i + 2 {
@@ -735,7 +735,7 @@ impl Heights {
         let portals = portals(c);
         let mut nodes: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
         let Proportions { roof, tube_r, cy, .. } = proportions(c);
-        let beds = upto(0., to, 16.).filter(|d| *d >= from).flat_map(|d| lone_beds(c, d).into_iter().map(move |own| (d, own)));
+        let beds = upto(0., to, 16.).filter(|d| *d >= from && !past_bay(c, *d)).flat_map(|d| lone_beds(c, d).into_iter().map(move |own| (d, own)));
         for (d, own) in beds {
             let (p, tunnel) = (on_bed(c, d, own), c.tunnel(d));
             let side = if tunnel && own.is_none() { 1.93 * c.layout_sign(d) } else { 0. };
@@ -1794,7 +1794,9 @@ impl SeoulLand {
         if !WEB_LOOK {
             let rail = |x: f64, z: f64| self.siding_level(x, z).unwrap_or_else(|| self.formation(x, z) + 0.593);
             // 승강장의 가장자리는 선로에서 1.7 m라, 짓지 않는 것은 선로가 섬 안을 지나는 곳뿐이다.
-            let clear = |x: f64, z: f64| !self.envelope.on_track(x, z, 1.95);
+            // 서울 급행의 장면에서는 1번과 2번의 섬을 급행의 역이 그린다.
+            let own = seoul_bay(&self.course).is_some();
+            let clear = |x: f64, z: f64| !self.envelope.on_track(x, z, 1.95) && !(own && on_express_island(x, z));
             mainline_islands(b, cell, &rail, &clear);
         }
     }

@@ -634,8 +634,7 @@ fn merge_at(c: &Course) -> Option<[f64; 6]> {
 const NAMYEONG_Z: f64 = 2825.;
 /// 서울역(지상)에서 떠나는 서울 급행의 하행 선형인가. 두 방향이 승강장 선로 하나를 쓴다.
 pub fn from_seoul(c: &Course) -> bool {
-    let bay = |s: &Platform| s.stop.code == "133" && s.layout.as_deref() == Some("stacked");
-    c.line.shared && c.line.code == "K1S" && c.dir > 0. && c.stations.iter().any(bay)
+    c.dir > 0. && seoul_bay(c).is_some()
 }
 /// 하행 본선에서 그 상행까지의 거리. `open`은 두 본선의 간격이고, 건넘선의 남쪽에서는 None이다.
 fn merged(c: &Course, d: f64, open: f64) -> Option<f64> {
@@ -672,8 +671,31 @@ const BAY: [[f64; 3]; 45] = [
     [1814.1, -603.3, -603.29], [1826.6, -603.5, -603.49], [1839., -603.6, -603.563], [1852.8, -603.5, -603.518], [1866.5, -603.4, -603.417],
     [1883.1, -603.3, -603.306], [1899.7, -603.2, -603.2], [1916.3, -603.1, -603.04], [1932.9, -602.8, -602.859], [1951.8, -602.8, -602.801],
 ];
-/// 1·2번 섬의 가운데(OSM). 급행이 서는 자리다.
-const BAY_STOP: f64 = 1433.;
+/// 1·2번 섬의 가운데(OSM). 급행이 서는 자리로 본 것은 추정이다.
+const BAY_STOP: f64 = 1441.7;
+/// 끝의 자갈 무더기가 시작하는 z. 레일은 그 밑으로 2.3 m 더 들어가 OSM의 선로 끝(1333.9)에서 끝난다.
+const BAY_END: f64 = 1336.2;
+/// 끝 너머의 헛선로를 굴로 치는 자리까지 정차점에서의 거리. 역사 밑이라 땅과 건물을 헛선로가 깎지 않는다.
+pub const BAY_BACK: f64 = BAY_STOP - 1305.;
+/// 서울 급행이 드나드는 서울역(지상)의 승강장. 두 방향이 선로 하나를 쓴다.
+pub fn seoul_bay(c: &Course) -> Option<&Platform> {
+    c.stations.iter().find(|s| at_seoul_bay(c, s))
+}
+pub fn at_seoul_bay(c: &Course, s: &Platform) -> bool {
+    c.line.shared && c.line.code == "K1S" && s.stop.code == "133" && s.layout.as_deref() == Some("stacked")
+}
+/// 급행의 선로가 끝난 자리와 시청 사이의 헛선로인가. 그려지지 않으므로 땅을 깎거나 덮지 않는다.
+pub fn past_bay(c: &Course, d: f64) -> bool {
+    let Some(s) = seoul_bay(c) else { return false };
+    let back = (s.d - d) * c.dir;
+    let before = c.stations.iter().map(|o| (s.d - o.d) * c.dir).filter(|t| *t > 1.).fold(f64::INFINITY, js::min);
+    back > BAY_STOP - BAY[0][0] + 12. && back < before
+}
+/// 그 선로의 북쪽 끝과, 거기서 선로 밖을 향한 방향.
+pub fn bay_end(c: &Course) -> Option<[f64; 2]> {
+    let out = -c.dir;
+    seoul_bay(c).map(|s| [s.d + out * (BAY_STOP - BAY_END), out])
+}
 /// 그 선로가 `z`에서 지나는 x. 표의 밖은 끝의 기울기로 곧게 늘인다.
 pub fn toward_seoul(z: f64) -> f64 {
     let last = BAY.len() - 1;
@@ -2004,6 +2026,41 @@ mod tests {
             let ([x, z], [dx, dz], _) = north_end(&c).unwrap();
             assert!(from_north_end(&c, [x - dx * 10., z - dz * 10., x + dx * 10., z + dz * 10.]).is_none(), "{dir}");
         }
+    }
+    /// 서울 급행의 선로는 서울역(지상)의 승강장 끝에서 끝난다. 상행 열차의 앞머리는 그 앞에 서고, 레일의 끝은 OSM의 선로
+    /// 끝이다. 헛선로는 거기서부터 굴로 치고, 절연구간은 없다.
+    #[test]
+    fn the_seoul_express_ends_at_the_platform() {
+        use crate::scene::buffer_stop::buffer_site;
+        use crate::seoul::network::make_departure;
+        use crate::seoul::service::{Booking, read_runs, runs_file};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let runs = read_runs(&crate::seoul::city::read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
+        for dir in [1., -1.] {
+            let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
+            let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+            let (plan, tracks) = make_departure(&db, "K1S", run.calls[0].station as usize, dir, Some(&booking), None, true);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let st = seoul_bay(&c).unwrap();
+            let site = buffer_site(&c).unwrap();
+            assert_eq!(site.dir, -dir);
+            let stop = c.frame(st.d);
+            assert!(js::abs(stop.z - BAY_STOP) < 1., "{dir}: {:.1}", stop.z);
+            let end = c.frame(site.face + site.dir * 2.3);
+            assert!(js::hypot(&[end.x - BAY[0][1], end.z - BAY[0][0]]) < 1., "{dir}: {:.1} {:.1}", end.x, end.z);
+            // 앞머리와 자갈 사이.
+            let room = (site.face - st.d) * site.dir - c.half_train;
+            assert!(room > 2., "{dir}: {room:.1}");
+            assert!(!c.tunnel(site.face) && !c.tunnel(st.d) && c.tunnel(st.d + site.dir * (BAY_BACK + 5.)));
+            assert!(crate::seoul::changeover::changeover_sections(&c).is_empty());
+            // 승강장부터 남영 쪽으로 옹벽과 높은 땅이 없다. 땅이 레일을 덮던 자리다.
+            for t in js::through(-90., 800., 10.) {
+                let rise = crate::scene::cut_sides::land_rise(&c, st.d + dir * t);
+                assert!(rise <= -0.8, "{dir} {t} m: {rise:.2}");
+            }
+        }
+        // 지하의 1호선에는 없다.
+        assert!(db.trunk("K1S").iter().all(|c| bay_end(c).is_none()));
     }
     /// 영등포에 서는 서울역행 급행은 5번에, 구로에서 떠나고 끝나는 경부선 열차는 9번과 5번에 선다. 번호가 아니라 레일의
     /// 자리로 본다. 서는 선로로 드나드는 길에 꺾임이나 턱이 없는지도 본다.

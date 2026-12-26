@@ -7,6 +7,7 @@ use super::road_rail::{level_openings, opened};
 use super::verge::low_land;
 use crate::course::Course;
 use crate::js;
+use crate::seoul::map::l1::{BAY_BACK, seoul_bay};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Sides {
@@ -84,10 +85,18 @@ fn spans(c: &Course) -> &Spans {
         Spans(crossings.chain(rows).collect(), low)
     })
 }
+/// 1호선의 서울역에서 남영까지.
+const UNDERGROUND: f64 = 1700.;
 fn span(c: &Course, r: &Row) -> Option<(f64, f64, Sides)> {
     let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
     let (from, to) = (at(r.from)?, at(r.to)?);
-    let [a, z] = r.metres.map(|m| from + js::sign(to - from) * js::min(m, js::abs(to - from)));
+    // 표의 거리는 1호선의 지하 서울역에서 쟀다. 서울 급행은 그보다 남쪽의 지상 승강장에서 떠나고, 1호선이 아직 굴에 있는
+    // 곳도 지상의 구내를 지난다. 선로의 북쪽 끝까지 트였다.
+    let metres = match seoul_bay(c).filter(|s| s.stop.name == r.from) {
+        Some(_) => [-BAY_BACK, r.metres[1] - (UNDERGROUND - js::abs(to - from))],
+        None => r.metres,
+    };
+    let [a, z] = metres.map(|m| from + js::sign(to - from) * js::min(m, js::abs(to - from)));
     Some((js::min(a, z), js::max(a, z), r.sides))
 }
 /// What stands beside the track at `d` in place of those walls. None where they may stand,
