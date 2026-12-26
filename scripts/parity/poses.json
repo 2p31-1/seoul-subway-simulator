@@ -7807,6 +7807,14 @@
 {"id": "wire-close-a-right", "route": "K1", "dir": 1, "station": "남영", "offset": 603, "view": "free", "world": [-808.21, 37.1, 3748.46, -779.3, 38.3, 3691.6], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 208 m의 지상 곡선, 오른쪽 전주 높이에서 곡선을 따라 봄"},
 {"id": "wire-close-a-left", "route": "K1", "dir": 1, "station": "남영", "offset": 603, "view": "free", "world": [-813.77, 37.1, 3745.28, -779.3, 38.3, 3691.6], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 208 m의 지상 곡선, 왼쪽 전주 높이에서 곡선을 따라 봄"},
 {"id": "wire-close-k2-right", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 71, "view": "free", "world": [6437.76, 27.0, 2158.32, 6474.4, 26.7, 2210.4], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 143 m의 지상 곡선, 오른쪽 전주 높이에서 곡선을 따라 봄"},
-{"id": "wire-close-k2-left", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 71, "view": "free", "world": [6443.17, 27.0, 2154.91, 6474.4, 26.7, 2210.4], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 143 m의 지상 곡선, 왼쪽 전주 높이에서 곡선을 따라 봄"}
+{"id": "wire-close-k2-left", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 71, "view": "free", "world": [6443.17, 27.0, 2154.91, 6474.4, 26.7, 2210.4], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 143 m의 지상 곡선, 왼쪽 전주 높이에서 곡선을 따라 봄"},
+{"id": "korail-suwon-low", "route": "K1S", "dir": 1, "station": "수원", "view": "free", "spot": [-20, 22.2, 2.1], "yaw": 8, "pitch": 3, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "수원 4·5번 승강장의 초록 지붕과 대합실: 사진 26378, 38385"},
+{"id": "korail-suwon-low-hall", "route": "K1S", "dir": 1, "station": "수원", "view": "free", "spot": [-70, 22.4, 2.1], "yaw": 4, "pitch": 4, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "수원 역사 밑 기둥: 사진 38384"},
+{"id": "korail-suwon-low-over", "route": "K1S", "dir": 1, "station": "수원", "view": "free", "spot": [-40, 12, 14], "yaw": 35, "pitch": -14, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "수원 낮은 섬 둘을 위에서"},
+{"id": "korail-suwon-low-up", "route": "K1S", "dir": -1, "station": "수원", "view": "free", "spot": [-20, 42, 2.1], "yaw": 0, "pitch": 3, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "상행에서 본 수원 낮은 섬"},
+{"id": "korail-ydp-low", "route": "K1", "dir": 1, "station": "영등포", "view": "free", "spot": [82, -57.5, 2.1], "yaw": 4, "pitch": 3, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "영등포 8·9번 승강장: 사진 29867, 29868"},
+{"id": "korail-ydp-low-s", "route": "K1S", "dir": 1, "station": "영등포", "view": "free", "spot": [82, -57.5, 2.1], "yaw": 4, "pitch": 3, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "같은 자리, 경부선 1호선에서"},
+{"id": "korail-ydp-low-back", "route": "K1", "dir": 1, "station": "영등포", "view": "free", "spot": [150, -54.5, 2.1], "yaw": 180, "pitch": 6, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "영등포 8·9번을 거꾸로 봄: 사진 29869, 31878"},
+{"id": "korail-ydp-low-over", "route": "K1", "dir": 1, "station": "영등포", "view": "free", "spot": [60, -46, 13], "yaw": -8, "pitch": -12, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "영등포 6~9번을 위에서"}
 ]
 }
