@@ -182,7 +182,9 @@ impl Passages {
                 let ahead = |m: f64| (x + u * m, level(on + m) + 0.1, z + v * m);
                 // Some stairs go on for a few steps. The street may lie as high.
                 let high = if on > run && (feet - land.ground(x, z)).abs() > 1. { 3.6 } else { 1.6 };
-                if above < -0.9 || above > high {
+                // Down on the ground past the open end of a level way (Gaehwa).
+                let out = r.steps == 0. && on > run && above < -0.6 && above > -3.;
+                if !out && (above < -0.9 || above > high) {
                     continue;
                 }
                 let shut = if on + 0.7 < run {
@@ -193,7 +195,7 @@ impl Passages {
                     on <= run + 0.5 && [0.4, 0.7].map(ahead).into_iter().all(|(x, y, z)| who.brink(around, x, y, z))
                 };
                 // Time to look around the hall before its wall lets one out.
-                if !shut && stuck < if on > run - 1. { 0.8 } else { 0.25 } {
+                if !out && !shut && stuck < if on > run - 1. { 0.8 } else { 0.25 } {
                     continue;
                 }
                 let last = self.last.filter(|e| e.station == st.stop.name);
