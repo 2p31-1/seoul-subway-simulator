@@ -513,6 +513,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if key == "K2" {
         centre_loop(&mut path, &mut distances, &mut markers);
     }
+    if on && key == "K7" && labels[if down { 0 } else { labels.len() - 1 }].code == "709" {
+        super::map::jangam::extend(&mut path, down);
+    }
     if key == "K1G"
         && let Some(sindorim) = find("140")
         && sindorim > 0
@@ -1261,9 +1264,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             turned(!down && !inner_pair)
         } else if ydp {
             if key == "K1G" { dir } else { -1. }
-        } else if jangam || uncheon {
+        } else if uncheon || jangam && !on {
             dir
-        } else if sinnae || kkachisan || shared_edge || jipyeong || turnback {
+        } else if jangam || sinnae || kkachisan || shared_edge || jipyeong || turnback {
             -dir
         } else {
             turned(!(left_doors || island || gyeongin_fast && !down))
@@ -1292,7 +1295,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else if river.is_some() && name == "한남" {
             4.1
         } else if jangam {
-            3.2
+            // The platform of 2026 is wider. Estimated from the height of its gates (6832, 6833).
+            if on { 4.2 } else { 3.2 }
         } else if jipyeong {
             5.7
         } else if turnback {

@@ -10,6 +10,7 @@ use crate::js;
 use crate::scene::turnout::{far_turnout_end, turnout_end};
 use std::sync::LazyLock;
 pub mod east;
+pub mod jangam;
 pub mod jungnang;
 pub mod l1;
 mod loops;
@@ -236,6 +237,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     }
     if key == "Kd" && names.first() == Some(&"청량리") {
         east::suin_from_cheongnyangni(forward, back);
+    }
+    if key == "K7" && names.first() == Some(&"장암") {
+        jangam::lay(forward, back);
     }
     if key == "KoS" {
         solo::to_dongtan(forward.last_mut().expect("no legs"));

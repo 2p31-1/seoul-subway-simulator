@@ -494,9 +494,12 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 level(st.d + 0.55, hall - dir * 1.38, st.d + 0.55, hall + dir * 2.45, 0.77);
             }
             ("K7", "709") => {
-                let hall = st.d - dir * 23.6;
-                let back = if dir > 0. { aprons[0].right } else { aprons[0].left };
-                level(hall, back - dir * 0.7, hall, dir * 28.95, 3.2);
+                // Under the hall of the old platform, across the road from the one in use.
+                let moved = st.side * dir < 0.;
+                let [along, aside] = if moved { super::stations::jangam_hall::JANGAM_MOVED } else { [0., 0.] };
+                let hall = st.d + dir * (along - 23.6);
+                let near = if moved { aside + 2.55 } else { js::abs(if dir > 0. { aprons[0].right } else { aprons[0].left }) - 0.7 };
+                level(hall, dir * near, hall, dir * (28.95 + aside), 3.2);
             }
             // The gates of Terminal 1 stand on the island, at the end of the line
             // (20090, 43822, 52908). The way leads between two of them.
