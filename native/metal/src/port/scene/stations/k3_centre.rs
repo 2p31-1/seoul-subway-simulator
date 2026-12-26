@@ -182,10 +182,11 @@ fn immortal_gate(b: &Batch, upper: &Upper, room: &Room) {
 fn gate_name(p: &Pen) {
     p.set_fill_style(hex(0xc3c0b7));
     p.fill_rect(0., 0., 256., 72.);
-    text(p, "不老門", 128., 38., 50., 236., hex(0x34322e), 700, false);
+    // Read from the right, as carved.
+    text(p, "門老不", 128., 38., 50., 236., hex(0x34322e), 700, false);
 }
-/// Gyeongbokgung: a long relief of riders and walkers in pale stone on a dark
-/// foot (26357, 39482). The figures are our own; which wall it is on is an
+/// Gyeongbokgung: a long relief of riders and walkers in pale stone on a pale
+/// foot with a black skirting (26357, 39482). The figures are our own; which wall it is on is an
 /// estimate.
 fn relief(b: &Batch, upper: &Upper, room: &Room) {
     const LONG: f64 = 4.8;
@@ -194,10 +195,11 @@ fn relief(b: &Batch, upper: &Upper, room: &Room) {
     if d - half < upper.hall.a + 0.4 || !(upper.bare)(d, half, 0) {
         return;
     }
-    b.box_(Mat::BASE, d, left + 0.06, y + 0.2, 0.1, 0.4, half * 2., 0x77756e);
-    b.box_(Mat::BASE, d, left + 0.05, y + 1.47, 0.08, 2.14, half * 2., 0xbdbab1);
+    b.box_(Mat::BASE, d, left + 0.065, y + 0.04, 0.11, 0.08, half * 2., 0x252523);
+    b.box_(Mat::BASE, d, left + 0.06, y + 0.39, 0.1, 0.62, half * 2., 0xaaa79f);
+    b.box_(Mat::BASE, d, left + 0.05, y + 1.62, 0.08, 1.84, half * 2., 0xbdbab1);
     let key = print(b, "Gyeongbokgung relief", 1024., 440., 0.62, procession);
-    b.face(key, d, left + 0.095, y + 1.47, LONG, 2.06, HALF, WHITE, 0.);
+    b.face(key, d, left + 0.095, y + 1.62, LONG, 1.76, HALF, WHITE, 0.);
 }
 /// Each figure twice: its shade below and to the right, then the lit stone.
 fn procession(p: &Pen) {
