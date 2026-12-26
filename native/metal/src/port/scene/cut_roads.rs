@@ -13,31 +13,32 @@ static NARROWED: LazyLock<HashMap<String, Vec<[f64; 9]>>> =
 static BESIDE_YARDS: LazyLock<Vec<[f64; 10]>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/yard-roads.json")).expect("yard roads"));
 
-/// Tongil-ro over the railway north of Wollong: the ends on the map, the ends in the model, width, lanes,
-/// whether it is a bridge, and the lift at both ends in dm. The map calls one carriageway a bridge
-/// (OSM 233362812) and lets the other, 9 m beside it, cross at the level of the rails (524380685). Both go
-/// over here, side by side; that, the widths and the lifts are estimates. No photograph shows the place.
-const TONGIL: [([f64; 4], [f64; 4], f64, bool, [f64; 2]); 14] = [
-    ([-16682., -24790., -16688., -24760.5], [-16682., -24790., -16688., -24760.5], 14., false, [0., 8.]),
-    ([-16688., -24760.5, -16688., -24727.1], [-16688., -24760.5, -16688., -24727.1], 14., false, [8., 27.]),
-    ([-16688., -24727.1, -16685., -24702.], [-16688., -24727.1, -16687., -24702.], 10., false, [27., 38.]),
-    ([-16685., -24702., -16681., -24668.], [-16687., -24702., -16682.5, -24668.], 10., true, [38., 38.]),
-    ([-16681., -24668., -16682.2, -24654.7], [-16682.5, -24668., -16682.2, -24654.7], 10., true, [38., 38.]),
-    ([-16682.2, -24654.7, -16681.7, -24628.5], [-16682.2, -24654.7, -16681.7, -24628.5], 14., false, [38., 24.]),
-    ([-16681.7, -24628.5, -16678.7, -24602.5], [-16681.7, -24628.5, -16678.7, -24602.5], 17., false, [24., 9.]),
-    ([-16678.7, -24602.5, -16676.5, -24576.8], [-16678.7, -24602.5, -16676.5, -24576.8], 17., false, [9., 0.]),
-    ([-16663.4, -24621.4, -16667.8, -24649.2], [-16663.4, -24621.4, -16667.8, -24649.2], 14., false, [16., 38.]),
-    ([-16667.8, -24649.2, -16673., -24674.], [-16667.8, -24649.2, -16673., -24674.], 10., true, [38., 38.]),
-    ([-16673., -24674., -16676., -24699.], [-16673., -24674., -16676., -24699.], 10., true, [38., 38.]),
-    ([-16676., -24699., -16675., -24726.8], [-16676., -24699., -16675., -24726.8], 10., true, [38., 38.]),
-    ([-16675., -24726.8, -16670., -24760.4], [-16675., -24726.8, -16670., -24760.4], 14., false, [38., 11.]),
-    ([-16670., -24760.4, -16664., -24789.], [-16670., -24760.4, -16664., -24789.], 14., false, [11., 0.]),
+/// Tongil-ro over the railway north of Wollong: the ends of each piece after `relane`, whether it is a bridge,
+/// and the lift at both ends in dm. The map calls one carriageway a bridge (OSM 233362812) and lets the other,
+/// 8 m beside it, cross at the level of the rails (524380685). Both go over here, side by side, with the two
+/// lanes each has in the node and link data; that both do, and the lifts, are estimates. No photograph shows
+/// the place.
+const TONGIL: [([f64; 4], bool, [f64; 2]); 14] = [
+    ([-16678.3, -24789.1, -16684.7, -24760.2], false, [0., 8.]),
+    ([-16684.7, -24760.2, -16688., -24727.1], false, [8., 27.]),
+    ([-16688., -24727.1, -16685., -24702.], false, [27., 38.]),
+    ([-16685., -24702., -16681., -24668.], true, [38., 38.]),
+    ([-16681., -24668., -16682.2, -24654.7], true, [38., 38.]),
+    ([-16682.2, -24654.7, -16681.7, -24628.5], false, [38., 24.]),
+    ([-16681.7, -24628.5, -16678.7, -24602.5], false, [24., 9.]),
+    ([-16678.7, -24602.5, -16676.5, -24576.8], false, [9., 0.]),
+    // Beside the track already, where a street on the ground would be left out.
+    ([-16663.4, -24621.4, -16667.8, -24649.2], true, [16., 38.]),
+    ([-16667.8, -24649.2, -16673., -24674.], true, [38., 38.]),
+    ([-16673., -24674., -16677., -24699.], true, [38., 38.]),
+    ([-16677., -24699., -16675., -24726.8], true, [38., 38.]),
+    ([-16675., -24726.8, -16670., -24760.4], false, [38., 11.]),
+    ([-16670., -24760.4, -16667.8, -24790.], false, [11., 0.]),
 ];
 
 pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
-    for (ends, [x, z, u, v], width, bridge, lift) in TONGIL {
-        let forward = js::round(width / 3.4);
-        change(roads, ends, |row| Edit::Replace(Box::new(Road { x, z, u, v, width, forward, bridge, lift, ..row.clone() })));
+    for (ends, bridge, lift) in TONGIL {
+        change(roads, ends, |row| Edit::Replace(Box::new(Road { bridge, lift, ..row.clone() })));
     }
     for &[x, z, u, v, x1, z1, u1, v1, width] in NARROWED.get(&*c.line.code).into_iter().flatten() {
         change(roads, [x, z, u, v], |row| {
@@ -71,23 +72,29 @@ fn change(roads: &mut RoadNetwork, [x, z, u, v]: [f64; 4], with: impl Fn(&Road) 
 mod tests {
     use super::*;
 
-    /// Each half of Tongil-ro runs on without a step or a gap, and the two do not lie on each other.
+    /// Each half of Tongil-ro is on the map as listed, runs on without a step or a gap, and keeps off the other.
     #[test]
     fn both_halves_of_tongil_ro_go_over_the_railway() {
-        let halves = [&TONGIL[..8], &TONGIL[8..]];
-        for half in halves {
+        use super::super::road_network::tests::MAP;
+        let (west, east) = TONGIL.split_at(8);
+        let width = |[x, z, u, v]: [f64; 4]| {
+            let cell = (((x + u) / 500.).floor() as i32, ((z + v) / 500.).floor() as i32);
+            let id = MAP.range(cell).find(|id| [MAP[*id].x, MAP[*id].z, MAP[*id].u, MAP[*id].v] == [x, z, u, v]);
+            MAP[id.unwrap_or_else(|| panic!("no road at {x}, {z}"))].width
+        };
+        for half in [west, east] {
             for pair in half.windows(2) {
-                assert_eq!(pair[0].1[2..], pair[1].1[..2]);
-                assert_eq!(pair[0].4[1], pair[1].4[0]);
+                assert_eq!(pair[0].0[2..], pair[1].0[..2]);
+                assert_eq!(pair[0].2[1], pair[1].2[0]);
             }
-            assert!(half.iter().any(|r| r.3));
+            assert!(half.iter().any(|r| r.1));
         }
-        for (_, a, wide, bridge, _) in &TONGIL[..8] {
+        for (a, ..) in west {
             let z = (a[1] + a[3]) / 2.;
-            let Some((_, b, other, ..)) = TONGIL[8..].iter().find(|(_, b, ..)| (js::min(b[1], b[3])..js::max(b[1], b[3])).contains(&z)) else { continue };
+            let Some((b, ..)) = east.iter().find(|(b, ..)| (js::min(b[1], b[3])..js::max(b[1], b[3])).contains(&z)) else { continue };
             let x = b[0] + (b[2] - b[0]) * (z - b[1]) / (b[3] - b[1]);
             let apart = js::abs(x - (a[0] + a[2]) / 2.);
-            assert!(apart > (wide + other) / 2. - if *bridge { 0.2 } else { 2.1 }, "{a:?}: {apart}");
+            assert!(apart > (width(*a) + width(*b)) / 2., "{a:?}: {apart}");
         }
     }
 }

@@ -34,3 +34,25 @@ fn roads_before_a_station_lie_on_the_square() {
     }
     assert!(failed.is_empty(), "{failed:?}");
 }
+
+/// 월롱 북쪽에서 통일로의 두 차도가 선로 위를 끊기지 않고 지난다. 열차 자리에 걸린 토막은 그려지지 않는다.
+#[test]
+fn tongil_ro_is_whole_over_the_railway() {
+    let (_, land) = land("Kc", 1.);
+    let cells = (-68..=-66).flat_map(|i| (-100..=-98).map(move |j| (i, j)));
+    let mut failed = vec![];
+    let mut seen = 0;
+    for id in cells.flat_map(|cell| land.roads.corrected(cell)) {
+        let r = &land.roads[id];
+        if ![801, 5537].contains(&(r.salt as i64)) || !(-24790. ..=-24576.).contains(&((r.z + r.v) / 2.)) {
+            continue;
+        }
+        seen += 1;
+        let g = land.grade.profile(id);
+        println!("({}, {})-({}, {}) 폭 {} 다리 {} 높이 {:.2} {:.2} 천장 {:.2}", r.x, r.z, r.u, r.v, r.width, r.bridge, g.a, g.b, g.roof);
+        if g.blocked() {
+            failed.push([r.x, r.z, r.u, r.v]);
+        }
+    }
+    assert!(seen >= 14 && failed.is_empty(), "{seen} {failed:?}");
+}

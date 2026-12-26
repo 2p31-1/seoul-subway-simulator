@@ -1332,7 +1332,7 @@ mod tests {
             for spot in s.spots {
                 for [u, v] in footprint(spot.0) {
                     let [x, z] = of_spot(e, spot, u, v);
-                    assert!(aprons.top(x, z).is_none(), "{} {} {u} {v}", s.station, s.exit);
+                    assert!(aprons.apron(x, z).is_none(), "{} {} {u} {v}", s.station, s.exit);
                 }
             }
         }

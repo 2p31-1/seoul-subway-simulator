@@ -1826,7 +1826,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             flap_gate(b, g, x, y, line, open);
             continue;
         }
-        if gold && !WEB_LOOK {
+        if code == "Km" && !WEB_LOOK {
             super::stations::gurae_gates::housing(b, g, x, y, i, posts.len());
             continue;
         }

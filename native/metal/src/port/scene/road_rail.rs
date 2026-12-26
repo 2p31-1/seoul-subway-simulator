@@ -43,8 +43,11 @@ const APPROACH: &[(&str, [f64; 2])] = &[
     ("문산 통일로 남행", [-16715.8, -32968.]),
     ("문산 통일로 남행", [-16723.9, -33020.]),
 ];
-/// 레일 머리에서 도로면까지.
+/// 레일 머리에서 도로면까지. 포장을 건널목이 스스로 까는 곳.
 const HEAD: f64 = -0.02;
+/// 보통 도로가 건너는 곳. 길은 토막마다 곧고 겹친 끝은 1 cm쯤 솟을 수 있어, 2 cm로는 문산에서 레일이
+/// 3 m쯤 덮였다. 추정.
+const PAVED: f64 = -0.04;
 
 /// 비스듬한 건널목은 길을 따라 길다. 건널목에서 이만큼 안의 도로 끝이 선로 자리에 들면 레일 높이에 맞춘다.
 const SPREAD: f64 = 60.;
@@ -80,10 +83,10 @@ fn levels(c: &Course) -> Arc<Levels> {
             let p = c.frame(d);
             let gap = gap_at(c, d) * 0.5;
             let q = gap * c.layout_sign(d);
-            [p.x - p.dz * q, p.z + p.dx * q, p.y + HEAD, js::abs(gap) + 4.4]
+            [p.x - p.dz * q, p.z + p.dx * q, p.y + PAVED, js::abs(gap) + 4.4]
         };
         let around = |d: f64| js::upto(js::max(0., d - SPREAD), js::min(c.length, d + SPREAD), 1.).map(bed).collect();
-        Levels(near.map(|((name, nodes), (_, d))| Level { name, nodes, d, y: c.frame(d).y + HEAD, bed: around(d) }).collect())
+        Levels(near.map(|((name, nodes), (_, d))| Level { name, nodes, d, y: c.frame(d).y + PAVED, bed: around(d) }).collect())
     })
 }
 /// 길 가운데에서 울타리와 벽을 비울 거리, 추정. 선로와 거의 나란히 건너는 길은 넓게 비운다.
@@ -199,7 +202,7 @@ pub fn rail_crossing(c: &Course, r: &Road) -> Option<RailCrossing> {
             let across = js::max(0.25, js::sqrt(1. - along * along));
             let stop = js::min(52., (gap_at(c, l.d).abs() * 0.5 + 6.5 + r.width * 0.5 * along) / across);
             let close = aside < 6. && at > -stop && at < length + stop;
-            close.then_some(RailCrossing { site: sites.0.len() + i, at, stop, level: [y + HEAD; 2] })
+            close.then_some(RailCrossing { site: sites.0.len() + i, at, stop, level: [y + PAVED; 2] })
         })
     })
 }
@@ -382,8 +385,8 @@ mod tests {
                         let bed = l.bed.iter().min_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
                         // 차도의 반폭과 레일까지.
                         if far(bed) < 4.3 {
-                            let over = from + (to - from) * t / length - bed[2] + HEAD;
-                            assert!((-0.06..-0.004).contains(&over), "{dir} {} {t} {over}", l.name);
+                            let over = from + (to - from) * t / length - bed[2] + PAVED;
+                            assert!((-0.08..-0.024).contains(&over), "{dir} {} {t} {over}", l.name);
                             seen += 1;
                         }
                     }
