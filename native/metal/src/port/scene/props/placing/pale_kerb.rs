@@ -53,7 +53,9 @@ pub(crate) fn pale_kerb(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bo
 #[cfg(test)]
 pub(crate) fn strip_at(c: &Course, d: f64, side: f64) -> Option<(f64, [f64; 2])> {
     let outer = |d: f64| crate::scene::way::outer_axis(c, d, side);
-    seen(c, d, side, &outer).then(|| (outer(d) + side * LINE, [FOOT, TOP]))
+    let x = outer(d) + side * LINE;
+    // `way.rs` ends it at a side track of the map.
+    (seen(c, d, side, &outer) && !crate::scene::off_tracks::on_siding(c, d, x)).then_some((x, [FOOT, TOP]))
 }
 pub(super) fn lay(b: &Batch, a: f64, z: f64, line: Axis) {
     let ring = [P(-HALF, FOOT), P(-HALF, TOP), P(HALF, TOP), P(HALF, FOOT)];
