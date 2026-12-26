@@ -36,15 +36,21 @@ const OVAL: [f64; 2] = [1.7, 3.1];
 /// The totems stand this far from the middle, and are this long.
 const TOTEM: [f64; 2] = [6.2, 1.5];
 const PANEL: f64 = 0.6;
+/// The loop at either end of the raised ceiling: from the end of the island to
+/// its tip, and how long the bend is.
+const LOOP: [f64; 2] = [2.4, 1.9];
 
 impl Island<'_> {
-    /// Half the width of the raised ceiling at its lower edge.
+    /// Half the width of the raised ceiling at its lower edge. It ends in a
+    /// round loop over the gates (43557, 43559).
     pub fn wave(&self, d: f64) -> f64 {
-        self.half * (0.4 + 0.13 * js::cos((d - self.mid) * PI / 9.3))
+        let past = js::abs(d - self.mid) - (self.ends[1] - self.mid - LOOP[0] - LOOP[1]);
+        let round = js::max(0., 1. - js::max(0., past / LOOP[1]).powi(2)).sqrt();
+        self.half * (0.4 + 0.13 * js::cos((d - self.mid) * PI / 9.3)) * round
     }
     /// Half the flat part of the raised ceiling.
-    fn flat(&self, d: f64) -> f64 {
-        self.wave(d) - 0.5
+    pub fn flat(&self, d: f64) -> f64 {
+        js::max(0., self.wave(d) - 0.5)
     }
     pub fn ceiling(&self) {
         self.joints();
@@ -60,7 +66,9 @@ impl Island<'_> {
         let first = mid + js::ceil((a - mid) / PANEL) * PANEL;
         for d in js::upto(first, z - 0.01, PANEL) {
             let (inner, outer) = (self.wave(d) + 0.01, half - lip);
-            b.box_(Mat::BASE, d, centre, high, self.flat(d) * 2., 0.006, 0.012, ink);
+            if self.flat(d) > 0.05 {
+                b.box_(Mat::BASE, d, centre, high, self.flat(d) * 2., 0.006, 0.012, ink);
+            }
             for s in [-1., 1.] {
                 b.box_(Mat::BASE, d, centre + s * (inner + outer) / 2., roof, outer - inner, 0.006, 0.012, ink);
             }
@@ -79,7 +87,7 @@ impl Island<'_> {
                 b.box_(Mat::STRIP, d, centre + s * (half - 1.55), roof - 0.01, 0.88, 0.014, 0.28, 0xfafcfa);
             }
             for d in [4.5, 7.5, 10.5, 13.5].map(|k| mid + s * k) {
-                if d > a + 0.5 && d < z - 0.5 {
+                if self.flat(d) > 0.4 {
                     b.box_(Mat::STRIP, d, centre, high - 0.01, js::min(1.3, self.flat(d) * 2. - 0.1), 0.014, 0.13, 0xfafcfa);
                 }
             }
@@ -108,18 +116,19 @@ impl Island<'_> {
     fn small(&self) {
         let &Self { b, ends: [a, z], mid, centre, half, roof, high, .. } = self;
         let on = |d: f64| d > a + 0.6 && d < z - 0.6;
+        let raised = |d: f64| self.flat(d) > 0.8;
         for e in [-1., 1.] {
-            for d in [6., 12.].map(|k| mid + e * k).into_iter().filter(|&d| on(d)) {
+            for d in [6., 12.].map(|k| mid + e * k).into_iter().filter(|&d| raised(d)) {
                 for s in [-1., 1.] {
                     outlet(b, d, centre + s * (self.flat(d) - 0.38), high, 0.3);
                 }
             }
             for (k, x) in [(4.95, 0.3), (9., -0.3)] {
-                if on(mid + e * k) {
+                if raised(mid + e * k) {
                     detector(b, mid + e * k, centre + e * x, high);
                 }
             }
-            if on(mid + e * 9.9) {
+            if raised(mid + e * 9.9) {
                 hang(b, Eye::Dome(0.), [mid + e * 9.9, centre + e * 0.35], high, e);
             }
             for s in [-1., 1.] {
@@ -139,12 +148,6 @@ impl Island<'_> {
             }
         }
     }
-    /// The upright over the glazed screen, which closes the raised part.
-    pub fn close(&self, d: f64) {
-        let &Self { b, centre, roof, high, wall, .. } = self;
-        b.box_(Mat::PAINT, d, centre, (roof + high) / 2., self.wave(d) * 2. + 0.1, high - roof + 0.02, 0.08, tint(wall, 1.32));
-    }
-
     /// The outer end of a totem, towards the gates at `e`: telephone, signs that
     /// stand out to both sides, and an extinguisher on the floor.
     pub fn call(&self, e: f64) {

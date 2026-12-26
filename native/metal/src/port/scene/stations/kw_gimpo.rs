@@ -162,7 +162,8 @@ pub fn gurae(b: &Batch, gate: f64, e: f64, centre: f64, width: f64, floor: f64) 
     }
     let side = |s: f64, d: f64| Spot { b, y: floor, face: if s < 0. { Left } else { Right }, at: d, line: centre + s * (width / 2. - 0.3) };
     fares(&side(-e, gate - e * 1.5));
-    if e > 0. {
+    // The same end of the station from either train.
+    if e * b.course.dir > 0. {
         ticket(&side(-e, gate + e * 1.25));
         refund(&side(-e, gate + e * 2.2));
     }
