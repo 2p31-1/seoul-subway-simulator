@@ -208,9 +208,10 @@ pub fn east_yard(c: &Course) -> Option<Junction> {
     let sign = if branch { -c.dir } else { c.dir };
     let s = seongsu(c, branch, c.dir, "212");
     let centre = s.d + sign * west(c, s.d, s.d);
-    // On the outbound shuttle the measured road ends at the west platform
-    // marker. Replace its extrapolated tail from the back of the train.
-    let start = 5. * js::round((if branch && c.dir == 1. { s.d - 45. } else { centre + sign * 110. }) / 5.);
+    // The measured road of a shuttle that stops at the west marker ends there.
+    // Replace its extrapolated tail from the end of the train nearer the yard.
+    let tail = branch && marker(c) > 0.;
+    let start = 5. * js::round((if tail { s.d - c.dir * 45. } else { centre + sign * 110. }) / 5.);
     let first = (start - centre) * sign;
     // Ways 909585304/305 stop at nodes 5906079882/3 (498 m east).
     // Leave at least 2 m of slab for the frame behind each buffer.
@@ -229,7 +230,7 @@ pub fn east_yard(c: &Course) -> Option<Junction> {
             // vertices before the lateral crossovers, leaving room for both cars.
             let factor = smoothstep(145., 200., u);
             let pitch = mix(ISLAND_PITCH, 4.05, factor);
-            let blend = if branch && c.dir == -1. {
+            let blend = if branch && !tail {
                 smoothstep(145., 195., u)
             } else {
                 smoothstep(first, if branch { 90. } else { 158. }, u)
@@ -326,4 +327,39 @@ pub fn seongsu_axes(c: &Course, d: f64) -> Vec<f64> {
         }
     }
     out
+}
+
+/// On the shared map the shuttles of either direction see the yard in one place.
+#[test]
+fn the_yard_east_of_seongsu_is_one_for_both_directions() {
+    use crate::seoul::network::{Database, departure, seoul_network};
+    if !crate::seoul::map::on("K2S") {
+        return println!("성수지선은 아직 한 지도로 옮기지 않음");
+    }
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let line = seoul_network(&db).iter().find(|line| &*line.code == "K2S").expect("no such line").clone();
+    let yards = [1., -1.].map(|dir| {
+        let start = if dir > 0. { 0 } else { line.stops.len() - 1 };
+        let (plan, tracks) = departure(&db, "K2S", start, dir, None, None);
+        east_yard(&Course::new(&plan.line, dir, &tracks)).expect("no yard")
+    });
+    // The rows start at a multiple of 5 m of each course, so measure to the line between two rows.
+    let mut worst = (0., 0, 0);
+    for k in 0..4 {
+        for (i, row) in yards[0].rows.iter().enumerate().take(yards[0].yard.as_ref().unwrap().buffers).skip(2) {
+            let p = row[k];
+            let away = yards[1].rows.windows(2).map(|w| {
+                let (a, b) = (w[0][k], w[1][k]);
+                let (x, z) = (b[0] - a[0], b[2] - a[2]);
+                let t = (((p[0] - a[0]) * x + (p[2] - a[2]) * z) / (x * x + z * z)).clamp(0., 1.);
+                js::hypot(&[a[0] + x * t - p[0], mix(a[1], b[1], t) - p[1], a[2] + z * t - p[2]])
+            });
+            let away = away.fold(f64::INFINITY, js::min);
+            if away > worst.0 {
+                worst = (away, k, i);
+            }
+        }
+    }
+    println!("{worst:?}");
+    assert!(worst.0 < 0.3, "{worst:?}");
 }
