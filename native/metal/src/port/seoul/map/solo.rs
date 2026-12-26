@@ -609,7 +609,8 @@ mod tests {
             let q = five.place(at, -w * five.layout_sign(at), 0.);
             assert!((p.x - q.x).hypot(p.z - q.z) < 0.03 && (p.y - q.y).abs() < 0.03, "{run}: {p:?} {q:?}");
             let grown = leaving_by(&five, at + 1.) - w;
-            assert!((0. ..0.25).contains(&grown), "{run}: {grown}");
+            // 두 점열을 따로 다듬어 처음 몇 m에서는 몇 mm 오갈 수 있다.
+            assert!((-0.01..0.25).contains(&grown), "{run}: {grown}");
         }
         let (mut crossed, mut before) = (0, [f64::NAN; 2]);
         for run in (0..1100).map(f64::from) {
