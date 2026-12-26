@@ -63,6 +63,10 @@ pub(super) fn station_reading(s: &Stop) -> &'static str {
     if let Some(strip) = strip_reading(&s.code) {
         return strip;
     }
+    // The third line carries the second name too (990, 34054).
+    if s.code == "G106" {
+        return "沙隅(金浦市厅)   サウ(キンポ市庁)";
+    }
     // Some AREX stops share the same characters across the two columns.
     let value = readings(&s.name).unwrap_or_default();
     let mut parts = value.split_whitespace();
@@ -83,6 +87,7 @@ fn english(s: &Stop) -> &str {
         "동대문역사문화공원" => "Dongdaemun History & Culture Park",
         "홍대입구" => "Hongik Univ.",
         "인천공항2터미널" => "Incheon Int'l Airport Terminal 2",
+        "사우" if s.code == "G106" => "Sau(Gimpo City Hall)",
         _ => &s.en,
     }
 }
@@ -297,13 +302,16 @@ fn way_back(code: &str) -> Option<&'static [(&'static str, &'static str)]> {
         // 4575.
         "S401" => &[("대방", "Daebang"), ("관악산(서울대)", "Gwanaksan(Seoul National Univ.)")],
         // 4463.
-        "G109" => &[("양촌", "Yangchon"), ("사우", "Sau"), ("고촌", "Gochon")],
+        "G109" => &[("양촌", "Yangchon"), ("사우(김포시청)", "Sau(Gimpo City Hall)"), ("고촌", "Gochon")],
         _ => return None,
     };
     Some(names)
 }
 fn short_name(s: &Stop) -> String {
-    if js::length(&s.name) == 2 {
+    // The signs of the Goldline carry the second name (#990, #5255, #34052).
+    if s.code == "G106" {
+        "사우(김포시청)".into()
+    } else if js::length(&s.name) == 2 {
         spread(&s.name, "  ")
     } else {
         s.name.clone()
@@ -1495,7 +1503,7 @@ impl KoreanSigns {
     fn gold_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         // The words stand on the white door head itself, over its golden line.
         let tone = hex(0xa98a2c);
-        let long = js::length(&self.s.name) > 3;
+        let long = js::length(&self.s.name) > 3 || self.s.code == "G106";
         self.badge(p, if long { 262. } else { 306. }, 38., 21., &self.s.code, tone, WHITE);
         self.label(p, &self.spaced, if long { 378. } else { 392. }, 38., 40., 190., INK, 700);
         self.label(p, english(&self.s), 384., 78., 20., 250., INK, 500);
@@ -2178,7 +2186,8 @@ impl KoreanSigns {
             }
             for (i, stop) in coming.iter().enumerate().filter(|_| back.is_none()) {
                 let x = shift + if coming.len() > 1 { 640. + i as f64 * 230. } else { 760. };
-                self.label(p, &stop.name, x, 98., 58., 210., WHITE, 700);
+                let ko = if stop.code == "G106" { short_name(stop) } else { stop.name.clone() };
+                self.label(p, &ko, x, 98., 58., 210., WHITE, 700);
                 self.label(p, english(stop), x, 166., 26., 210., WHITE, 500);
             }
             let name = operators::ko(Operator::Gimpo);
