@@ -7,6 +7,7 @@ use super::drinks_case::fronts;
 use super::fare_machines::{Cut, rail, size};
 use super::house_parts::Site as House;
 use super::line2_halls::Upper;
+use super::metro_gates::{Body, metro_gate_at};
 use super::nine_desk::sign;
 use crate::course::Platform;
 use crate::geom::*;
@@ -284,14 +285,8 @@ impl Plan<'_> {
         let end = u + lanes as f64 * PITCH + 1.2;
         let posts = (0..=lanes).map(|i| u + i as f64 * PITCH).chain([end]);
         for (i, x) in posts.enumerate() {
-            self.block(Mat::STEEL, [x - 0.13, x + 0.13], [v - 0.6, v + 0.6], [h, h + 0.96], 0xb4b9ba);
-            for s in [-1., 1.] {
-                self.block(Mat::PAINT, [x - 0.14, x + 0.14], [v + s * 0.4, v + s * 0.62], [h + 0.12, h + 0.99], 0x4a76b8);
-                let (lamp, color) = if (i % 2 == 0) == (s > 0.) { (Mat::LIGHT, 0x35e070) } else { (Mat::RED, 0xffffff) };
-                self.block(lamp, [x - 0.04, x + 0.04], [v + s * 0.622, v + s * 0.632], [h + 0.76, h + 0.84], color);
-                self.rod(Mat::PAINT, [x, v + s * 0.5, h + 0.98], [x, v + s * 0.3, h + 1.3], 0.025, 0x4a76b8);
-            }
-            self.rod(Mat::PAINT, [x, v - 0.3, h + 1.3], [x, v + 0.3, h + 1.3], 0.025, 0x4a76b8);
+            let at = |along: f64, across: f64, up: f64| (self.p)(x + across, v + along, h + up);
+            metro_gate_at(self.b, &at, Body::Rail, false, |s| (i % 2 == 0) == (s > 0.));
         }
         end
     }

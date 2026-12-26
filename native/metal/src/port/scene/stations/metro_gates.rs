@@ -1,4 +1,5 @@
-//! Fare gates with flaps of Seoul Metro's Lines 5 to 8 and Incheon Line 1.
+//! Fare gates with flaps of Seoul Metro's Lines 5 to 8, Incheon Line 1 and the
+//! newer lines, each of which has its own.
 //! Sizes are estimates, taking a metre for the height of the front.
 use super::hall_stands::write;
 use super::rail_halls::sign;
@@ -22,6 +23,26 @@ pub enum Body {
     /// A head that stands out over a narrow foot, with red flaps (25035, 19380).
     /// Round Songdo everything but the flaps is blue (18890, 20214).
     Head { blue: bool },
+    /// Wide with cut corners, a pale blue band and rings on the U Line (31117, 44756).
+    Banded,
+    /// Blue ends and one flat blue bow on the national railway, see
+    /// `rail_halls::gate_housing`.
+    Rail,
+    Trim(Trim),
+}
+/// Slim steel housings of the newest lines.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Trim {
+    /// Black ends with red edges on the Shinbundang Line (41850).
+    Red,
+    /// Blue tops on the Sillim Line (32020, 41276, 23719).
+    Blue,
+    /// Lime ends under a black top on the Ui Line (23931, 32956).
+    Lime,
+    /// Black tops with a bronze bow on the Gimpo Goldline (32860, 43659).
+    Bronze,
+    /// Lit strips on the ends on GTX-A (43332, 20219, 43386).
+    Violet,
 }
 /// Where Line 7 is plain see 25212; which other stations are is not known.
 /// `turn` and `lid` are those of `Paint` and `Shades`.
@@ -36,21 +57,27 @@ pub fn body(code: &str, id: &str, turn: bool, lid: bool) -> Option<Body> {
         "K6" => Body::Twin { color: 0xd98a35, side: 0x74787a },
         // 28719 at Gyulhyeon.
         "Ka" if turn || lid || id == "I111" => Body::Head { blue: lid && !turn },
+        "Kj" => Body::Banded,
+        "Kg" => Body::Trim(Trim::Red),
+        "Kn" => Body::Trim(Trim::Blue),
+        "Kl" => Body::Trim(Trim::Lime),
+        "Km" => Body::Trim(Trim::Bronze),
+        "Ko" => Body::Trim(Trim::Violet),
         _ => return None,
     })
 }
 
 const DARK: u32 = 0x15191b;
+/// Place in the world of `u` along the way through, `o` across and `h` over the
+/// floor, all from the foot of the housing.
+type Frame<'a> = &'a dyn Fn(f64, f64, f64) -> Vector3;
 struct Kit<'a> {
     b: &'a Batch,
-    d: f64,
-    x: f64,
-    y: f64,
+    at: Frame<'a>,
 }
 impl Kit<'_> {
-    /// `u` along the line, `o` across and `h` over the floor.
     fn at(&self, u: f64, o: f64, h: f64) -> Vector3 {
-        self.b.coord(self.d + u, self.x + o, self.y + h)
+        (self.at)(u, o, h)
     }
     /// A pane that looks away from `heart`.
     fn pane(&self, key: Mat, heart: Vector3, mut p: [Vector3; 4], color: u32) {
@@ -62,7 +89,13 @@ impl Kit<'_> {
         self.b.quad(key, p[0], p[1], p[2], p[3], color, 1.);
     }
     fn block(&self, key: Mat, [u, o, h]: [f64; 3], [w, tall, l]: [f64; 3], color: u32) {
-        self.b.box_(key, self.d + u, self.x + o, self.y + h, w, tall, l, color);
+        let heart = self.at(u, o, h);
+        let c = |i: f64, j: f64, k: f64| self.at(u + i * l / 2., o + j * w / 2., h + k * tall / 2.);
+        for s in [-1., 1.] {
+            self.pane(key, heart, [c(s, -1., -1.), c(s, 1., -1.), c(s, 1., 1.), c(s, -1., 1.)], color);
+            self.pane(key, heart, [c(-1., s, -1.), c(1., s, -1.), c(1., s, 1.), c(-1., s, 1.)], color);
+            self.pane(key, heart, [c(-1., -1., s), c(1., -1., s), c(1., 1., s), c(-1., 1., s)], color);
+        }
     }
     /// The ends and the top of a housing between two places across, `lift`
     /// proud of it. `line` holds half the length at each height, upwards.
@@ -123,14 +156,28 @@ impl Kit<'_> {
     }
 }
 
-/// One housing. `open` tells which end shows the arrow.
-pub fn metro_gate(b: &Batch, d: f64, x: f64, y: f64, body: Body, open: impl Fn(f64) -> bool) {
-    let k = Kit { b, d, x, y };
+/// One housing. `wide` marks both beside the wide lane, `open` tells which end
+/// shows the arrow.
+pub fn metro_gate(b: &Batch, d: f64, x: f64, y: f64, body: Body, wide: bool, open: impl Fn(f64) -> bool) {
+    metro_gate_at(b, &|u, o, h| b.coord(d + u, x + o, y + h), body, wide, open);
+}
+/// The same in any frame, such as that of a hall that lies across the tracks.
+pub fn metro_gate_at(b: &Batch, at: Frame, body: Body, wide: bool, open: impl Fn(f64) -> bool) {
+    // Prints and arrows need `o` on the right of someone who walks towards `u`.
+    let foot = at(0., 0., 0.);
+    let mut right = at(1., 0., 0.) - foot;
+    right.cross(at(0., 0., 1.) - foot);
+    let hand = if right.dot(at(0., 1., 0.) - foot) < 0. { -1. } else { 1. };
+    let turned = |u: f64, o: f64, h: f64| at(u, o * hand, h);
+    let k = Kit { b, at: &turned };
     match body {
         Body::Cut => cut(&k, open),
         Body::Twin { color, side } => twin(&k, color, side, open),
         Body::Slim { olive } => slim(&k, olive, open),
         Body::Head { blue } => head(&k, blue, open),
+        Body::Rail => rail(&k, open),
+        Body::Banded => banded(&k, open),
+        Body::Trim(trim) => trimmed(&k, trim, wide, open),
     }
 }
 
@@ -169,7 +216,9 @@ fn cut(k: &Kit, open: impl Fn(f64) -> bool) {
         k.bar(Mat::RUBBER, [(s * 0.68, 0.982), (s * 0.5, 1.034)], 0., 0.17, 0.028, 0x27395e);
         k.bar(Mat::PAINT, [(s * 0.46, 1.02), (s * 0.33, 1.28)], 0., 0.045, 0.035, 0x9ba1a1);
         k.block(Mat::PAINT, [s * 0.462, 0., 1.13], [0.1, 0.13, 0.006], 0xe9ebe8);
-        k.b.face(note, k.d + s * 0.468, k.x, k.y + 1.13, 0.096, 0.125, if s > 0. { PI } else { 0. }, WHITE, 0.);
+        // The left hand of the reader lies at `s`.
+        let q = |e: f64, v: f64| (k.at(s * 0.468, -s * e * 0.048, 1.13 + (v - 0.5) * 0.125), [(e + 1.) / 2., v]);
+        k.b.quad_uv(note, [q(-1., 0.), q(1., 0.), q(1., 1.), q(-1., 1.)], WHITE);
     }
     k.bar(Mat::PAINT, [(-0.345, 1.285), (0.345, 1.285)], 0., 0.05, 0.035, 0x2f6b3f);
 }
@@ -259,6 +308,153 @@ fn head(k: &Kit, blue: bool, open: impl Fn(f64) -> bool) {
         k.bar(Mat::PAINT, [(s * 0.5, 0.97), (s * 0.4, 1.28)], -0.08, 0.04, 0.045, bow);
     }
     k.bar(Mat::PAINT, [(-0.415, 1.29), (0.415, 1.29)], -0.08, 0.04, 0.04, bow);
+}
+
+fn rail(k: &Kit, open: impl Fn(f64) -> bool) {
+    const BLUE: u32 = 0x476398;
+    k.block(Mat::RUBBER, [0., 0., 0.025], [0.22, 0.05, 1.5], 0x24282b);
+    k.block(Mat::STEEL, [0., 0., 0.5], [0.25, 0.92, 1.26], 0xb6babb);
+    k.block(Mat::PAINT, [0., 0., 0.975], [0.27, 0.045, 1.58], BLUE);
+    for s in [-1., 1.] {
+        k.block(Mat::PAINT, [s * 0.71, 0., 0.5], [0.268, 0.94, 0.17], BLUE);
+        k.block(Mat::RUBBER, [s * 0.71, 0., 0.36], [0.27, 0.006, 0.172], 0x2b3140);
+        k.block(Mat::STEEL, [s * 0.27, 0., 0.67], [0.256, 0.4, 0.36], 0xd0d3d2);
+        k.block(Mat::RUBBER, [s * 0.27, 0., 0.67], [0.262, 0.34, 0.3], 0x1c1f22);
+        k.block(Mat::RUBBER, [s * 0.6, 0., 1.006], [0.19, 0.02, 0.28], 0x20262a);
+        k.block(Mat::RUBBER, [s * 0.796, 0., 0.72], [0.15, 0.22, 0.012], DARK);
+        k.lamp(s, 0.804, 0., 0.72, 0.044, open(s), 0xa6e82e);
+    }
+    k.bow(&[(-0.3, 1.), (-0.24, 1.27), (0.38, 1.27), (0.46, 1.)], 0., 0.07, 0.036, BLUE);
+}
+
+fn banded(k: &Kit, open: impl Fn(f64) -> bool) {
+    const HALF: f64 = 0.15;
+    const SKY: u32 = 0x5b9ad6;
+    k.block(Mat::RUBBER, [0., 0., 0.015], [0.27, 0.03, 1.18], 0x33373a);
+    k.shell(&[(0.6, 0.02), (0.72, 0.3), (0.72, 0.84), (0.62, 0.97), (0.36, 1.05)], HALF, 0xa29f9a, 0xb9b9b6);
+    for o in [-1., 1.] {
+        k.block(Mat::PAINT, [0., o * HALF, 0.8], [0.008, 0.07, 1.444], SKY);
+    }
+    for s in [-1., 1.] {
+        k.block(Mat::PAINT, [s * 0.72, 0., 0.8], [HALF * 2. + 0.008, 0.07, 0.008], SKY);
+        for o in [-1., 1.] {
+            // A ring round the flap, rounded by a second piece.
+            k.block(Mat::PAINT, [s * 0.42, o * HALF, 0.59], [0.01, 0.29, 0.3], SKY);
+            k.block(Mat::PAINT, [s * 0.42, o * HALF, 0.59], [0.009, 0.35, 0.22], SKY);
+            k.block(Mat::RUBBER, [s * 0.42, o * HALF, 0.59], [0.018, 0.17, 0.15], 0x1d2124);
+            k.block(Mat::RUBBER, [s * 0.42, o * HALF, 0.59], [0.017, 0.21, 0.1], 0x1d2124);
+        }
+        k.block(Mat::PAINT, [s * 0.72, 0., 0.5], [0.15, 0.26, 0.006], 0xd9dad6);
+        k.block(Mat::RUBBER, [s * 0.722, 0., 0.5], [0.1, 0.13, 0.01], DARK);
+        k.lamp(s, 0.73, 0., 0.5, 0.036, open(s), 0xc6e01e);
+        // Reader and a printed sheet on the slope.
+        k.bar(Mat::PAINT, [(s * 0.6, 0.982), (s * 0.4, 1.043)], s * 0.05, 0.13, 0.012, 0xe9ebe8);
+        k.bar(Mat::PAINT, [(s * 0.57, 0.9935), (s * 0.5, 1.0145)], s * 0.05, 0.1, 0.012, 0x3f7fc8);
+    }
+}
+
+/// The dark panel in a side, with stepped corners.
+fn panel(k: &Kit, u: f64, o: f64, h: f64, [tall, long]: [f64; 2]) {
+    k.block(Mat::RUBBER, [u, o, h], [0.012, tall - 0.05, long], 0x1d2124);
+    k.block(Mat::RUBBER, [u, o, h], [0.011, tall, long - 0.06], 0x1d2124);
+}
+
+fn trimmed(k: &Kit, trim: Trim, wide: bool, open: impl Fn(f64) -> bool) {
+    const HALF: f64 = 0.082;
+    const BLACK: u32 = 0x1d1f22;
+    let line: &[(f64, f64)] = match trim {
+        Trim::Red => &[(0.78, 0.03), (0.78, 0.92), (0.7, 1.01), (0.4, 1.05)],
+        Trim::Blue => &[(0.74, 0.04), (0.74, 0.95), (0.7, 1.)],
+        // The ends lean out.
+        Trim::Lime => &[(0.74, 0.03), (0.8, 0.92), (0.66, 1.), (0.3, 1.03)],
+        Trim::Bronze => &[(0.74, 0.04), (0.74, 0.92), (0.62, 0.99), (0.3, 1.02)],
+        Trim::Violet => &[(0.74, 0.04), (0.74, 0.9), (0.6, 1.), (0.3, 1.03)],
+    };
+    k.block(Mat::RUBBER, [0., 0., 0.02], [0.14, 0.04, 1.42], 0x2a2e30);
+    k.shell(line, HALF, 0xa9adad, 0xc3c7c7);
+    // What covers the ends from side to side.
+    let coat = match trim {
+        Trim::Red => Some(BLACK),
+        Trim::Lime => Some(0x9cbf1f),
+        Trim::Bronze if wide => Some(0x86692f),
+        Trim::Violet if wide => Some(0xa04a7e),
+        _ => None,
+    };
+    if let Some(color) = coat {
+        k.ends(&line[..2], 0.004, [-HALF - 0.002, HALF + 0.002], color, Mat::PAINT);
+    }
+    // Tops.
+    let cap = |wide: f64, tall: f64, color: u32| {
+        let turned = line[1..].iter().map(|&(u, h)| (u + 0.012, h + tall / 2.));
+        let points: Vec<_> = turned.clone().map(|(u, h)| (-u, h)).chain(turned.rev()).collect();
+        k.bow(&points, 0., wide, tall, color);
+    };
+    match trim {
+        Trim::Red => cap(0.17, 0.02, BLACK),
+        Trim::Blue => {
+            k.bow(&[(-0.52, 1.01), (-0.43, 1.05), (0.43, 1.05), (0.52, 1.01)], 0., 0.135, 0.05, 0x3f68b4);
+            k.block(Mat::RUBBER, [0., 0., 1.077], [0.05, 0.004, 0.8], 0x26304a);
+        }
+        Trim::Lime => cap(0.2, 0.05, BLACK),
+        Trim::Bronze => {
+            cap(0.185, 0.035, BLACK);
+            const BOW: u32 = 0x86692f;
+            for s in [-1., 1.] {
+                k.bar(Mat::PAINT, [(s * 0.24, 1.03), (s * 0.24, 1.25)], 0., 0.05, 0.03, BOW);
+            }
+            k.bar(Mat::PAINT, [(-0.255, 1.262), (0.255, 1.262)], 0., 0.05, 0.03, BOW);
+        }
+        Trim::Violet => {}
+    }
+    for s in [-1., 1.] {
+        for o in [-1., 1.] {
+            let size = if trim == Trim::Red { [0.2, 0.19] } else { [0.26, 0.27] };
+            panel(k, s * 0.4, o * HALF, if trim == Trim::Red { 0.6 } else { 0.68 }, size);
+            if trim == Trim::Lime {
+                k.block(Mat::PAINT, [s * 0.4, o * HALF, 0.68], [0.016, 0.12, 0.05], 0x9cbf1f);
+            }
+            if trim == Trim::Red {
+                k.block(Mat::PAINT, [s * 0.4, o * HALF, 0.6], [0.016, 0.07, 0.07], 0xe4e6e4);
+                k.block(Mat::RUBBER, [s * 0.762, o * HALF, 0.475], [0.006, 0.89, 0.042], BLACK);
+                k.block(Mat::PAINT, [s * 0.785, o * 0.056, 0.38], [0.012, 0.62, 0.006], 0xc22a33);
+            }
+        }
+        // Height of the lit window and the end's place there.
+        let (h, face, r) = match trim {
+            Trim::Red => (0.8, 0.786, 0.034),
+            Trim::Blue => (0.62, 0.742, 0.046),
+            Trim::Lime => (0.78, 0.796, 0.038),
+            Trim::Bronze => (0.68, 0.744, 0.04),
+            Trim::Violet => (0.79, 0.744, 0.036),
+        };
+        let tall = if trim == Trim::Bronze { 0.34 } else { r * 3.2 };
+        k.block(Mat::RUBBER, [s * face, 0., h + (tall - r * 3.2) / 2.], [r * 2.8, tall, 0.014], DARK);
+        k.lamp(s, face + 0.01, 0., h, r, open(s), if trim == Trim::Lime { 0x7fe03a } else { 0x4fe05a });
+        match trim {
+            Trim::Red => k.block(Mat::RED, [s * 0.786, 0., 0.89], [0.034, 0.034, 0.008], 0xffffff),
+            Trim::Violet if wide => {
+                for i in 0..4 {
+                    k.block(Mat::PAINT, [s * 0.746, 0., 0.22 + 0.13 * f64::from(i)], [0.07, 0.075, 0.006], 0xe9dfe6);
+                    k.block(Mat::PAINT, [s * 0.747, 0., 0.22 + 0.13 * f64::from(i)], [0.055, 0.06, 0.008], 0xa04a7e);
+                }
+            }
+            Trim::Violet => k.block(Mat::LIGHT, [s * 0.742, 0., 0.41], [0.086, 0.56, 0.01], 0xcfe6ee),
+            Trim::Bronze => k.block(Mat::LIGHT, [s * 0.75, 0., 0.83], [0.08, 0.014, 0.01], 0xe6eef0),
+            _ => {}
+        }
+        // Card reader, and the sheet stuck beside it.
+        let (from, to) = (line[1], line[2]);
+        let lift = if matches!(trim, Trim::Lime | Trim::Bronze) { 0.052 } else { 0.022 };
+        let on = |t: f64| (s * (from.0 + (to.0 - from.0) * t), from.1 + (to.1 - from.1) * t + lift);
+        match trim {
+            Trim::Blue => k.bar(Mat::PAINT, [(s * 0.7, 1.008), (s * 0.55, 1.012)], 0., 0.13, 0.016, 0x3f68b4),
+            Trim::Red | Trim::Lime => {
+                k.bar(Mat::PAINT, [on(0.1), on(0.42)], 0., 0.1, 0.014, 0xe2cf2a);
+                k.bar(Mat::RUBBER, [on(0.5), on(0.95)], 0., 0.11, 0.014, 0x2f4a78);
+            }
+            _ => k.bar(Mat::RUBBER, [on(0.15), on(0.9)], 0., 0.12, 0.016, 0x2f3c58),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -1299,8 +1299,6 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
     let code = c.line.code.get(..2).unwrap_or(&c.line.code);
     let id = &*c.nearest(hall.track_d(hall.gate)).stop.code;
     let metro = metro_gates::body(code, id, turn, lid.is_some());
-    let (lime, dark, gold) = (code == "Kl", code == "Kg", code == "Km");
-    let (azure, capped, violet) = (code == "Kj", code == "Kn", code == "Ko");
     let (nine, suin) = (code == "K9", code == "Kd");
     let arex = if code == "Ke" { bowed_gate::notes(id) } else { None };
     // Korail has blue ends and caps with a tall blue rail over the entry
@@ -1309,10 +1307,9 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
     // some stations of Line 1 have silver ones with arms ("gates" in
     // concourse.json).
     let blue = rail_halls::gate_blue(ends);
-    const BRONZE: u32 = 0x7a6236;
     let &Hall { y, gate: g, left, right, .. } = hall;
     let pitch = GATE_PITCH;
-    let (lanes, [x0, end]) = gate_row(left, right, if azure { 4. } else { most });
+    let (lanes, [x0, end]) = gate_row(left, right, if code == "Kj" { 4. } else { most });
     let total = end - x0;
     let mut posts: Vec<f64> = js::range(0., lanes + 1.).map(|i| x0 + i * pitch).collect();
     posts.push(x0 + total);
@@ -1343,7 +1340,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             continue;
         }
         if let Some(body) = metro {
-            metro_gates::metro_gate(b, g, x, y, body, open);
+            metro_gates::metro_gate(b, g, x, y, body, i + 2 >= posts.len(), open);
             continue;
         }
         let rail = rail || wide && i + 2 >= posts.len();
@@ -1371,47 +1368,6 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             b.box_(Mat::RUBBER, g + s * 0.622, x, y + 0.8, 0.15, 0.25, 0.012, 0x15191b);
             signal(g + s * 0.631, 0.81, s);
             b.box_(Mat::STEEL, g + s * 0.36, x, y + 0.12, 0.275, 0.24, 0.5, 0x90979a);
-            // Lime end panels under dark rounded tops on the Ui line (23931, 32956).
-            // A pale blue band and a rounded blue panel on the U Line (31117, 44756).
-            if azure {
-                b.box_(Mat::PAINT, g + s * 0.36, x, y + 0.93, 0.285, 0.06, 0.55, 0x5b9ad6);
-                b.box_(Mat::PAINT, g + s * 0.34, x, y + 0.68, 0.262, 0.3, 0.26, 0x4f8fd0);
-            }
-            if lime {
-                b.box_(Mat::PAINT, g + s * 0.6, x, y + 0.5, 0.05, 0.98, 0.325, 0xa3c62f);
-                b.box_(Mat::RUBBER, g + s * 0.42, x, y + 1.01, 0.4, 0.06, 0.3, 0x2a2d2f);
-            }
-            // Bronze ends on the wide gate and a bronze handle over every housing of
-            // the Gimpo Goldline, 32860 and 43659.
-            if gold {
-                if i + 2 >= posts.len() {
-                    b.box_(Mat::PAINT, g + s * 0.6, x, y + 0.34, 0.33, 0.62, 0.06, 0x86692f);
-                }
-                b.rod(Mat::PAINT, b.coord(g + s * 0.42, x, y + 1.), b.coord(g + s * 0.34, x, y + 1.24), 0.022, BRONZE, 0.);
-            }
-            // Black ends with red edges and a black top on steel sides with a black
-            // panel on the Shinbundang line (41850, 25887, 19386).
-            if dark {
-                b.box_(Mat::RUBBER, g + s * 0.7, x, y + 0.5, 0.28, 1., 0.13, 0x1d1f22);
-                b.box_(Mat::RUBBER, g + s * 0.3, x, y + 1.01, 0.3, 0.05, 0.62, 0x1d1f22);
-                for o in [-1., 1.] {
-                    b.box_(Mat::PAINT, g + s * 0.766, x + o * 0.128, y + 0.5, 0.014, 0.94, 0.006, 0xc22a33);
-                }
-                signal(g + s * 0.77, 0.84, s);
-            }
-            // Steel with blue tops and a dark panel for the arrow on the Sillim line (32020, 41276, 23719).
-            if capped {
-                b.box_(Mat::PAINT, g + s * 0.5, x, y + 1.01, 0.33, 0.06, 0.24, 0x3f68b4);
-                b.box_(Mat::RUBBER, g + s * 0.6, x, y + 0.7, 0.275, 0.2, 0.012, 0x15191b);
-                let (lamp, color) = if open(s) { (Mat::LIGHT, 0x35e070) } else { (Mat::RED, 0xffffff) };
-                b.box_(lamp, g + s * 0.609, x, y + 0.7, 0.11, 0.11, 0.008, color);
-            }
-            // Lit white strips on the ends, and purple ones at the wide gate, on GTX-A (43332, 20219, 43386).
-            if violet {
-                let (key, h, tall, color) =
-                    if i + 2 >= posts.len() { (Mat::PAINT, 0.5, 0.96, 0x7c2f63) } else { (Mat::LIGHT, 0.42, 0.5, 0xe6f1f4) };
-                b.box_(key, g + s * 0.6, x, y + h, 0.29, tall, 0.014, color);
-            }
             if rail && ends == Ends::Navy {
                 b.box_(Mat::PAINT, g + s * 0.47, x, y + 0.49, 0.29, 0.98, 0.32, blue);
                 for o in [-1., 1.] {
@@ -1426,9 +1382,6 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
                 }
             }
         }
-        if gold {
-            b.box_(Mat::PAINT, g, x, y + 1.24, 0.05, 0.04, 0.72, BRONZE);
-        }
         if !nine && !closed_body && !old {
             b.box_(Mat::STEEL, g, x, y + 0.72, 0.25, 0.42, 0.68, STEEL);
             let (key, color) = lid.map_or((Mat::STEEL, 0xd4d7d6), |lid| (Mat::PAINT, lid));
@@ -1436,13 +1389,6 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             // Lines 3 and 4: one closed housing down to the floor (26324, 32817, 23365).
             if matches!(code, "K3" | "K4") {
                 b.box_(Mat::STEEL, g, x, y + 0.49, 0.272, 0.96, 1.18, STEEL);
-            }
-            if dark {
-                // One long housing with a black panel on either side.
-                b.box_(Mat::STEEL, g, x, y + 0.5, 0.272, 0.98, 1.2, STEEL);
-                for s in [-1., 1.] {
-                    b.box_(Mat::RUBBER, g + s * 0.34, x, y + 0.62, 0.284, 0.3, 0.26, 0x24282b);
-                }
             }
             b.box_(Mat::RUBBER, g + 0.3, x, y + 1.031, 0.2, 0.012, 0.3, 0x20262a);
         }
@@ -1456,7 +1402,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             // They stay inside the housing on Line 9.
             for o in [0.17, gap - 0.17].into_iter().filter(|_| !nine) {
                 // Black paddles on Line 1, at the wide gate too (31245, 31185, 30753).
-                let blue = last && !gold && !suin && code != "K1" && !matches!(ends, Ends::Steel | Ends::Wide) && (rail || code != "K4");
+                let blue = last && !suin && code != "K1" && !matches!(ends, Ends::Steel | Ends::Wide) && (rail || code != "K4");
                 let color = if ends == Ends::Navy { 0x8f3030 } else if blue { 0x3a4f96 } else { 0x31383c };
                 b.box_(GATE_ARM, g, x + o, y + 0.74, 0.022, 0.44, 0.3, color);
             }

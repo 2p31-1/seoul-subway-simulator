@@ -11,6 +11,7 @@ use super::seohyeon_wall::seohyeon_bay;
 use super::smoke_glass::smoke_glass;
 use super::suseo_wall::suseo_bay;
 use super::fire_case::{Coat, fire_case};
+use super::metro_gates::{Body, Trim, metro_gate};
 use super::wall_calls::{hydrant, notice, telephone};
 use super::shinbundang::shinbundang;
 use crate::course::{Course, Platform};
@@ -3055,9 +3056,7 @@ impl Room<'_> {
             let span = width - 2.7;
             for i in (0..5).map(f64::from) {
                 let x = centre + (i - 2.) * span / 5.;
-                b.box_(Mat::STEEL, g, x, f + 0.5, 0.2, 1., 1.3, 0xb7bbbd);
-                b.box_(Mat::RUBBER, g, x, f + 1.02, 0.21, 0.05, 1.32, 0x26292c);
-                b.box_(Mat::LIGHT, g - e * 0.67, x, f + 0.82, 0.1, 0.1, 0.02, if i % 2. != 0. { 0x3fae66 } else { 0xc64336 });
+                metro_gate(b, g, x, f, Body::Trim(Trim::Bronze), false, |s| (i % 2. != 0.) == (s != e));
                 let lane = span / 5. - 0.5;
                 if i == 2. && !WEB_LOOK {
                     // The flaps of the lane people walk through are drawn in.
