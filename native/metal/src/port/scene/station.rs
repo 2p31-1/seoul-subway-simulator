@@ -638,10 +638,11 @@ impl Station {
         let mut faces = screened.into_inner();
         let slide_a = Sliding::leaves(slide_a);
         let rows = batch.gates.take().into_iter().filter_map(GateRow::new).collect();
-        let own = Edge::new((0..rider.line.train.count as usize).flat_map(|i| {
-            let centre = rider.car(station.d, i as f64);
-            let edge = rider.door_side(station) * station.edge;
-            rider.line.train.doors_of(i).map(move |dz| rider.place(rider.shift(centre, -dz), edge, 0.)).collect::<Vec<_>>()
+        // Beside an express that goes past, the doors are those of the local trains on their road.
+        let own = Edge::new((0..front.line.train.count as usize).flat_map(|i| {
+            let centre = front.car(stop_front.d, i as f64);
+            let edge = front.door_side(stop_front) * stop_front.edge;
+            front.line.train.doors_of(i).map(move |dz| front.place(front.shift(centre, -dz), edge, 0.)).collect::<Vec<_>>()
         }).map(|p| Vector3 { x: p.x, y: p.y, z: p.z }));
         if faces.is_empty() && !slide_a.model.draws.is_empty() {
             // The two terminals with platforms of their own.
