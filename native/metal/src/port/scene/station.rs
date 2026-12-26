@@ -3549,7 +3549,11 @@ impl Core {
                     super::stations::line1_east_sites::roses(b, &st.stop.code, [d, x, f], radius, delta);
                 }
                 let sign_x = x + delta * (radius + 0.025);
-                if self.korea && round && finish.is_some() && radius > 0.4 && self.labels.column.as_ref().is_none_or(|c| c.bend) {
+                // At Bulgwang every other column has the blade to Line 3 where the
+                // name sheet would be (824).
+                let blade = !WEB_LOOK && round && i % 2. == 0. && self.c.line.code == "K6" && st.stop.code == "612";
+                if blade {
+                } else if self.korea && round && finish.is_some() && radius > 0.4 && self.labels.column.as_ref().is_none_or(|c| c.bend) {
                     // Large sheets follow the curve of the wide Seoul columns, in
                     // front of the corners of a flat strip up the shaft.
                     let strips = plastic.iter().flat_map(|p| &p.stripe).enumerate();

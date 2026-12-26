@@ -204,7 +204,7 @@ pub fn transfer_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: 
 }
 /// The columns of Bulgwang on Line 6 carry the way to Line 3: a pale board with
 /// an orange head and the stops of both ways on one face (24764), and a narrow
-/// black blade on the other (824). The names of the stops are left as ticks.
+/// black blade towards the track (824). The names of the stops are left as ticks.
 /// Which columns carry them is an estimate.
 fn bulgwang_sheets(b: &Batch, d: f64, x: f64, floor: f64, radius: f64, front: f64) {
     const ORANGE: &str = "#e0662c";
@@ -245,25 +245,26 @@ fn bulgwang_sheets(b: &Batch, d: f64, x: f64, floor: f64, radius: f64, front: f6
             p.set_fill_style(css(color));
             p.set_text_align(Align::Center);
             p.set_text_baseline(Baseline::Middle);
-            p.fill_text(t, 64., y, 116.);
+            p.fill_text(t, if t == "3" { 40. } else { 64. }, y, 116.);
         };
         rect(p, "#1b1d21", 0., 0., 128., 512.);
         stroke(p, "#ffffff", 8., &[[92., 40.], [36., 40.]]);
         stroke(p, "#ffffff", 8., &[[54., 22.], [36., 40.], [54., 58.]]);
-        for (i, t) in ["갈", "아", "타", "는", "곳"].iter().enumerate() {
-            text(t, 100. + 46. * i as f64, 40., "#ffffff");
-        }
-        p.set_fill_style(css(ORANGE));
+        text("갈아타는 곳", 96., 22., "#ffffff");
+        text("Transfer to", 126., 20., "#ffffff");
+        p.set_fill_style(css("#c43c40"));
         p.begin_path();
-        p.arc(64., 372., 34., 0., PI * 2.);
+        p.arc(40., 182., 24., 0., PI * 2.);
         p.fill();
-        text("3", 374., 46., "#ffffff");
-        text("Transfer", 446., 28., "#ffffff");
+        text("3", 184., 34., "#ffffff");
+        rect(p, "#8d9298", 14., 254., 100., 3.);
+        text("갈아타는 곳", 376., 22., "#ffffff");
+        text("Transfer to", 406., 20., "#ffffff");
     });
-    // The blade stands off the face turned the other way.
-    let at = d + radius + 0.02;
-    b.box_(Mat::RUBBER, at, x, floor + 1.08, 0.31, 1.27, 0.03, 0x1b1d21);
-    b.face(blade, at + 0.017, x, floor + 1.08, 0.3, 1.25, PI, WHITE, 0.);
+    // The blade is on the side towards the track (824).
+    let out = x + front * (radius + 0.015);
+    b.box_(Mat::RUBBER, d, out, floor + 1.08, 0.03, 1.27, 0.31, 0x1b1d21);
+    b.face(blade, d, out + front * 0.017, floor + 1.08, 0.3, 1.25, front * HALF, WHITE, 0.);
 }
 
 /// The same things along a platform below the ground: plates in the floor

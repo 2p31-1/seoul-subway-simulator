@@ -198,7 +198,7 @@ fn paint(p: &Pen, sheet: &Sheet) {
 pub fn way_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, radius: f64, front: f64) {
     let route = if route == "K5M" { "K5" } else { route };
     if (route, id) == ("K6", "628") {
-        return transfer_band(b, d, x, floor, radius, front);
+        return transfer_band(b, d, x, floor, radius);
     }
     let Some(sheet) = SHEETS.iter().find(|s| (s.route, s.id) == (route, id)) else { return };
     let name = format!("Column way {route} {id}");
@@ -214,11 +214,11 @@ pub fn way_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, 
         b.wrap(key, d, x, floor + 0.32 + tall / 2., r, tall, yaw, WHITE);
     }
 }
-/// Light blue band with the way to Line 4 round the columns of Samgakji, above
-/// the name sheets (25976; 5986 and 30964 show it still there). The arrow is
+/// Light blue band with the way to Line 4 all the way round the columns of
+/// Samgakji, above the name sheets (25976, 5986, 30964). The arrow is
 /// left out, as which way it points on each column is not known. Sizes are
 /// estimates.
-fn transfer_band(b: &Batch, d: f64, x: f64, floor: f64, radius: f64, front: f64) {
+fn transfer_band(b: &Batch, d: f64, x: f64, floor: f64, radius: f64) {
     const NAME: &str = "Column band K6 628";
     let key = mat(NAME);
     if !b.kit.has(key) {
@@ -230,8 +230,9 @@ fn transfer_band(b: &Batch, d: f64, x: f64, floor: f64, radius: f64, front: f64)
         b.kit.sign(NAME, &Arc::new(picture), 0.9);
     }
     b.own_sign(key);
-    for yaw in [-front * 0.16, PI + front * 0.16] {
-        b.wrap(key, d, x, floor + 2.3, radius + 0.012, 0.24, yaw, WHITE);
+    // Four arcs close the ring. Two stand a little further out where they lap.
+    for (yaw, out) in [(0., 0.012), (PI, 0.012), (HALF, 0.0135), (-HALF, 0.0135)] {
+        b.wrap(key, d, x, floor + 2.3, radius + out, 0.24, yaw, WHITE);
     }
 }
 /// How the boards over a side platform look.
