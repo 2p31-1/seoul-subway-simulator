@@ -198,6 +198,56 @@ pub fn metro_gate_at(b: &Batch, at: Frame, body: Body, wide: bool, open: impl Fn
     }
 }
 
+/// Whether signals for the lanes hang below the boards, and whether they are
+/// one dark strip. Cases of their own on Lines 5 and 7 (26361, 23489, 25218, 26517), gone
+/// by now at other stations (23435, 25212). The strip was seen at three stations
+/// of Incheon Line 1 (25035, 19380, 18890) and is taken to be in all with these gates.
+pub fn lane_lights(code: &str, id: &str, turn: bool, lid: Option<u32>) -> Option<bool> {
+    match code {
+        "K5" if matches!(id, "526" | "546") => Some(false),
+        "K7" if matches!(id, "729" | "734") => Some(false),
+        "Ka" => matches!(body(code, id, turn, lid), Some(Body::Head { .. })).then_some(true),
+        _ => None,
+    }
+}
+/// Hangs them at `d`, seen from the side `s`, with their middle at the height
+/// `y` under a board whose lower edge is at `under`. `lanes` holds the middle of each lane and
+/// whether it may be entered from this side.
+pub fn hang_lights(b: &Batch, d: f64, s: f64, [y, under]: [f64; 2], lanes: &[(f64, bool)], strip: bool) {
+    // `coord` turns `x` where the line runs on the other hand. `o` is on the right either way.
+    let place = |x: f64| x * b.layout_sign(d);
+    let at = |u: f64, o: f64, h: f64| b.coord(d + u, place(o), y + h);
+    let k = Kit { b, at: &at };
+    let [Some(first), Some(last)] = [lanes.first(), lanes.last()].map(|l| l.map(|l| l.0)) else {
+        return;
+    };
+    if strip {
+        k.block(Mat::RUBBER, [0., place((first + last) / 2.), 0.], [js::abs(last - first) + 1., 0.2, 0.1], 0x23272a);
+    }
+    for &(x, open) in lanes {
+        let o = place(x);
+        for e in [-0.24, 0.24] {
+            k.block(Mat::STEEL, [0., o + e, (0.09 + under - y) / 2.], [0.02, js::max(0.01, under - y - 0.09), 0.02], 0x7f888b);
+        }
+        if !strip {
+            k.block(Mat::PAINT, [0., o, 0.], [0.66, 0.24, 0.12], 0x9a9f9f);
+            k.block(Mat::RUBBER, [s * 0.058, o, 0.], [0.46, 0.17, 0.012], DARK);
+            k.lamp(s, 0.067, o, 0., 0.062, open, 0xc6e01e);
+        } else if open {
+            // Straight on, with two short strokes below the head.
+            const GREEN: u32 = 0x35d060;
+            let at = |e: f64, h: f64| k.at(s * 0.054, o + e, h);
+            for e in [-1., 1.] {
+                b.rod(Mat::LIGHT, at(0., 0.07), at(e * 0.05, 0.02), 0.009, GREEN, 0.);
+                b.rod(Mat::LIGHT, at(e * 0.022, -0.03), at(e * 0.05, -0.065), 0.008, GREEN, 0.);
+            }
+            k.block(Mat::LIGHT, [s * 0.054, o, 0.01], [0.016, 0.09, 0.006], GREEN);
+        } else {
+            k.lamp(s, 0.054, o, 0., 0.06, false, 0);
+        }
+    }
+}
+
 fn cut(k: &Kit, open: impl Fn(f64) -> bool) {
     const HALF: f64 = 0.135;
     k.block(Mat::RUBBER, [0., 0., 0.015], [0.24, 0.03, 1.1], 0x33373a);

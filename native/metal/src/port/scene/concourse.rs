@@ -2494,6 +2494,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     } else {
         hang(gate + 1.1, centre, y + 2.42, span, span / 16., None, Some(print.gates));
         hang(gate - 1.1, centre, y + 2.42, span * 0.72, span * 0.72 * 96. / 1024., Some(print.out), flush.is_some().then_some(print.tracks));
+        if let Some(strip) = metro_gates::lane_lights(code.get(..2).unwrap_or(code), id, paint.turn, shades.lid) {
+            let n = js::round((x1 - x0 - GATE_WIDE) / GATE_PITCH);
+            for (s, under) in [(1., 2.42 - span / 32.), (-1., 2.42 - span * 0.72 * 48. / 1024.)] {
+                let lanes: Vec<(f64, bool)> = js::range(0., n + 1.)
+                    .map(|i| if i == n { (x1 - GATE_WIDE / 2., true) } else { (x0 + (i + 0.5) * GATE_PITCH, (i % 3. == 0.) == (s < 0.)) })
+                    .collect();
+                metro_gates::hang_lights(b, gate + s * 1.1, s, [y + under - 0.17, y + under], &lanes, strip);
+            }
+        }
     }
     let ways: Vec<f64> = if open.is_some() { vec![centre] } else { flights.iter().map(|f| f.x).collect() };
     for x in ways {
