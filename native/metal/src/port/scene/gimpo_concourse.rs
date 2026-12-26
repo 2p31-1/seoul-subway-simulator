@@ -12,12 +12,14 @@
 //! not modelled. The escalators and the stair down to the unused platform of B3
 //! are covered.
 use super::geometry::*;
-use super::gimpo_banks::{BANKS, HALF_WELL, LANES, Place, UP, between, escalators};
+use super::gimpo_banks::{BANKS, HALF_WELL, LANES, LEVEL, Place, UP, between, escalators};
 use super::gimpo_hall::{Board, end_wall, hang, hang_sized};
+use super::gimpo_transfer::gimpo_layout;
 use super::gimpo_ways::{EAST_SIDE, RISE, SOFFIT, STONE, TOP, Way, line_five, stair};
 use super::platform_finish::{PAVING, PAVING_PITCH};
 use super::signs::Signs;
-use crate::course::Platform;
+use crate::course::{Course, Platform};
+use crate::geom::{Vector3, v3};
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
@@ -39,7 +41,7 @@ const TONGUE: [f64; 2] = [3.15, 17.9];
 const STAIRS: [[f64; 2]; 2] = [[3.15, 5.4], [15.65, 17.9]];
 const FOOT: f64 = -25.6;
 const START: f64 = -26.5;
-/// Where what is drawn of B1 ends.
+/// Where what is drawn of B1 ends. Who walks on there comes out in the street.
 const B1_END: f64 = -66.;
 const ROWS: [f64; 3] = [-5.75, 6.04, 15.06];
 const PALE: u32 = 0xb9b7b0;
@@ -78,6 +80,32 @@ pub fn concourse(p: &Place, st: &Platform, labels: &Signs) {
     boards(&w);
     ramp(&w);
     line_five(&w, &EAST_SIDE);
+}
+
+/// Where the exits to the street are: on B1 outside the gates, from there to
+/// the shutters, past the south side of the lifts. The model ends at them, so they stand for the ways on.
+/// Returns the place before the gates and the one to stand at, with its distance along the track.
+pub fn way_out(c: &Course, st: &Platform) -> Option<([Vector3; 2], f64)> {
+    if st.layout.as_deref() != Some("stacked") || !matches!(&*st.stop.code, "902" | "A05") {
+        return None;
+    }
+    let own = gimpo_layout(st, c.dir);
+    let up = c.line.train.floor - 0.026 + B1 + if own.upper { 0. } else { LEVEL };
+    let d = |east: f64| st.d + east * own.ahead;
+    let at = |east: f64| {
+        let p = c.place(d(east), own.x(17.9) * c.layout_sign(d(east)), up);
+        v3(p.x, p.y, p.z)
+    };
+    Some(([at(B1_END + 10.), at(B1_END + 4.)], d(B1_END + 4.)))
+}
+/// Whether someone at `x`, `z` walks against the shutters. `wish` is where they are heading.
+pub fn at_the_shutters([inner, stand]: [Vector3; 2], [x, feet, z]: [f64; 3], wish: (f64, f64)) -> bool {
+    let (dx, dz) = (stand.x - inner.x, stand.z - inner.z);
+    let run = js::hypot(&[dx, dz]);
+    let (u, v) = (dx / run, dz / run);
+    let on = (x - stand.x) * u + (z - stand.z) * v;
+    let off = (x - stand.x) * v - (z - stand.z) * u;
+    on > 3. && on < 5. && off.abs() < SIDES[1] - SIDES[0] && (feet - stand.y).abs() < 1. && wish.0 * u + wish.1 * v > 0.5
 }
 
 /// Pale granite with a dark band across it at every other row of columns.
