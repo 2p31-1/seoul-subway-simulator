@@ -11,6 +11,9 @@ use crate::scene::sign_readings::reading;
 use crate::scene::station_plaques::{INK, Panel, WHITE, spread, text};
 
 const YELLOW: Ink = hex(0xf0b323);
+/// Bare aluminium round the boards of Line 1 and the Suin–Bundang line (485, 535,
+/// 3170, 33586, 3585).
+pub const RIM: u32 = 0xb4b8ba;
 
 /// The number of a station stands in an open ring or in a disc.
 #[derive(Clone, Copy)]
@@ -129,6 +132,12 @@ pub fn blue_board(line: &Line, stop: &Stop) -> Option<Panel> {
     let ruled = route == "K1" && matches!(&*stop.code, "101" | "109" | "139" | "141" | "P153" | "P155" | "P162" | "P169");
     // The number follows the name at Sindorim and Darwol (33892, 2691).
     let after = matches!((route, &*stop.code), ("K1", "140") | ("Kd", "K259"));
+    let rim = match route {
+        "K1" | "Kd" => RIM,
+        // Black on the Gyeonggang line (669, 674, 7501).
+        "Kh" => 0x23262b,
+        _ => 0x53637a,
+    };
     let ground = hex(match route {
         "Kc" | "Kf" => 0x1a55ad,
         "K1" => 0x1b4f9c,
@@ -252,7 +261,7 @@ pub fn blue_board(line: &Line, stop: &Stop) -> Option<Panel> {
             operators::word(p, Operator::Rail, Slot::WordOnDark, [396., 250., 168., 44.], WHITE);
         }
     };
-    Some(Panel { edge: Some(0x53637a), ..Panel::new(2.4, 0.8, 960., 320., paint) })
+    Some(Panel { edge: Some(rim), ..Panel::new(2.4, 0.8, 960., 320., paint) })
 }
 
 /// The older boards that name both neighbours under a rule. Namyeong and Guil

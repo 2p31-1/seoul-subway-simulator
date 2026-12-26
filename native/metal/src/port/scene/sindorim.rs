@@ -407,7 +407,7 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, near: &dyn Fn(f64) -> bool, f: f6
             shop_at(b, &st.stop.code, m, x, f);
         }
         if t % 18. == 0. {
-            b.box_(Mat::BASE, m, x, f + 2.68, 0.12, 0.876, 2.51, STEEL);
+            b.box_(Mat::STEEL, m, x, f + 2.68, 0.12, 0.876, 2.51, super::stations::korail_boards::RIM);
             for o in [-1., 1.] {
                 b.box_(Mat::STEEL, m + o * 0.9, x, 4.13, 0.05, 1.32, 0.05, METAL);
                 b.face(labels.name_for(o == st.side), m, x + o * 0.066, f + 2.68, 2.4, 0.8, o * HALF, WHITE, 0.);

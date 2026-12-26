@@ -2513,7 +2513,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     let name = labels.name_for(fence != st.side);
                     b.face(name, mid, q - fence * 0.035, y, board.width, board.height, -fence * HALF, WHITE, 0.);
                 } else {
-                    b.box_(Mat::STEEL, mid, x, y, 0.136, high + 0.076, wide + 0.11, 0x4a5055);
+                    let rim = hung.filter(|_| !old).and_then(|p| p.edge).unwrap_or(0x4a5055);
+                    b.box_(Mat::STEEL, mid, x, y, 0.136, high + 0.076, wide + 0.11, rim);
                     for o in [-1., 1.] {
                         if !mounted {
                             b.box_(Mat::STEEL, mid + o * wide * 0.373, x, (y + bar) / 2., 0.063, js::abs(bar - y), 0.063, 0x888d92);

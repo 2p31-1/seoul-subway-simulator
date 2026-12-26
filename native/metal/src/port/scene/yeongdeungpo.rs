@@ -850,7 +850,7 @@ pub fn yeongdeungpo_station(
 /// The name between two tracks. A face names the way of the trains behind it, and
 /// `near` tells whether they go that of the player.
 fn hang_names(b: &Batch, st: &Platform, labels: &Signs, [d, q]: [f64; 2], [y, ceiling]: [f64; 2], near: impl Fn(f64) -> bool) {
-    b.box_(Mat::STEEL, d, q, y, 0.136, 0.876, 2.51, 0x4a5055);
+    b.box_(Mat::STEEL, d, q, y, 0.136, 0.876, 2.51, super::stations::korail_boards::RIM);
     for s in [-1., 1.] {
         b.box_(Mat::STEEL, d + s * 0.9, q, (y + ceiling) / 2., 0.05, ceiling - y, 0.05, 0x888d92);
         let far = !near(s);
