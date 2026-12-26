@@ -146,8 +146,19 @@ fn line_1_raises_the_outer_rail_and_keeps_its_published_curve() {
         let height = |d: f64| (c.line.train.gauge + 0.067) * c.frame(d).roll.sin();
         for d in upto(c.length - 29., 2.) {
             let d = d + 14.;
-            let turn = c.frame(d + 14.).yaw - c.frame(d - 14.).yaw;
-            assert!(turn * height(d) >= -1e-9, "{dir} {d}");
+            // 두 선로의 높이가 같은 곳에서는 상행도 기준 선형의 방위각과 기울기를 따른다. 높이가 다르면 상행의 레일은 제
+            // 굽이대로 기우므로 레일이 놓인 자리에서 잰 방위각과 견준다.
+            let laid = |d: f64| {
+                let (p, q) = (c.frame(d - 6.), c.frame(d + 6.));
+                (p.x - q.x).atan2(p.z - q.z)
+            };
+            let turn = if c.beside(d) == 0. {
+                c.frame(d + 14.).yaw - c.frame(d - 14.).yaw
+            } else {
+                let turn = laid(d + 14.) - laid(d - 14.);
+                turn.sin().atan2(turn.cos())
+            };
+            assert!(turn * height(d) >= -1e-9, "{dir} {d}: {turn:.5} {:.4}", height(d));
         }
         // The bend at Gwanghwamun has a radius of 140 m.
         let (a, b) = (at(&c, "종각").d, at(&c, "시청").d);
