@@ -49,11 +49,13 @@ impl Surface for Raised<'_> {
             let (dx, dz) = (e.u - e.x, e.v - e.z);
             let t = (((x - e.x) * dx + (z - e.z) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
             let away = js::hypot(&[x - e.x - dx * t, z - e.z - dz * t]);
-            let level = e.y + (e.h - e.y) * t - RISE - away * SLOPE;
+            let drop = drop[0] + (drop[1] - drop[0]) * t;
+            // Land that falls faster than the ramp takes the square down with it.
+            let level = js::min(e.y + (e.h - e.y) * t, ground + drop) - RISE - away * SLOPE;
             if level <= top {
                 return top;
             }
-            let part = ((DROP[1] - drop[0] - (drop[1] - drop[0]) * t) / (DROP[1] - DROP[0])).clamp(0., 1.);
+            let part = ((DROP[1] - drop) / (DROP[1] - DROP[0])).clamp(0., 1.);
             js::max(top, ground + (level - ground) * part)
         })
     }
@@ -125,6 +127,29 @@ mod tests {
             let z = i as f64 * 0.05;
             let step = raised.ground(20., z) - raised.ground(20., z + 0.05);
             assert!((-1e-9..=0.05 * SLOPE + 1e-9).contains(&step), "{z}: {step}");
+        }
+    }
+    /// Land that falls away from the pavement at one in five.
+    struct Bank;
+    impl Surface for Bank {
+        fn ground(&self, _: f64, z: f64) -> f64 {
+            10. - z * 0.2
+        }
+    }
+    impl Land for Bank {
+        fn pavement_edges(&self, _: [f64; 4]) -> Vec<SideTrack> {
+            vec![SideTrack { x: 0., z: 0., u: 40., v: 0., y: 10.5, h: 10.5 }]
+        }
+    }
+    #[test]
+    fn a_square_below_a_steep_street_is_not_lifted_off_the_land() {
+        let raised = Raised::new(&Bank, &plot());
+        assert!((raised.ground(20., 0.) + RISE - 10.5).abs() < 1e-9);
+        for i in 0..400 {
+            let z = i as f64 * 0.1;
+            let lift = raised.ground(20., z) - Bank.ground(20., z);
+            assert!((-1e-9..=0.5 - RISE + 1e-9).contains(&lift), "{z}: {lift}");
+            assert!(z < 4.5 || lift < 1e-9, "{z}: {lift}");
         }
     }
     #[test]
