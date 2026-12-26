@@ -57,6 +57,8 @@ pub enum Pattern {
     /// Down a shirt.
     Pinstripes,
     Gingham,
+    /// Printed on what some women wear, mostly the older ones.
+    Flowers,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
@@ -212,8 +214,12 @@ pub fn look(who: u32, senior: bool) -> Look {
     // first throw is never that of anybody else.
     next.next();
     let phase = Dice::new(who as u64 ^ 0x51ab_72e3 << 32).next();
+    // Dice of their own, so that everybody else stays as they are. The shares are a guess.
+    let print = Dice::new(who as u64 ^ 0x2f6e_2b1d << 32).pick(100);
+    let printed = woman && matches!(top, 2 | 3 | 5 | 7) && print < if senior { 30 } else { 11 };
     // Most winter clothes are plain.
     let top = match cloth[0] {
+        _ if printed => Pattern::Flowers,
         Fabric::Knit if pick(100) < 24 => Pattern::Stripes,
         Fabric::Wool if pick(100) < 12 => Pattern::Glen,
         _ => Pattern::Plain,

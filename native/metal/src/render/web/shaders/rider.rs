@@ -284,6 +284,52 @@ float riderPattern( vec2 p ) {
 \tif ( vRiderPattern == 4 ) return 0.42 * ( riderBand( p.x / 0.024, 0.44 ) + riderBand( p.y / 0.024, 0.44 ) );
 \treturn 0.0;
 }
+// 날염한 꽃무늬의 색과 덮는 정도. 송이는 군데군데 뭉치고 그 사이는 바탕이 드러난다. 크기와 색은 사람마다
+// 고르며 어림이다. 송이가 화면의 몇 칸보다 작아지면 고른 색으로 섞는다.
+vec4 riderFlowers( vec2 p ) {
+\tfloat kind = fract( vRiderSelf.x * 0.37 );
+\tvec3 bloom = kind < 0.35 ? vec3( 0.46, 0.11, 0.15 ) : kind < 0.60 ? vec3( 0.50, 0.27, 0.23 ) : kind < 0.80 ? vec3( 0.50, 0.44, 0.34 ) : vec3( 0.19, 0.17, 0.33 );
+\tfloat scale = mix( 0.024, 0.062, fract( vRiderSelf.y * 0.53 ) );
+\tp = p / scale + vRiderSelf;
+\t// 앞과 옆의 투영이 바뀌는 선에서 튀지 않게 자리의 변화로 잰다.
+\tvec3 span = fwidth( vRiderRest ) / scale;
+\tfloat w = clamp( max( span.x, max( span.y, span.z ) ), 1e-4, 1.0 );
+\tvec2 cell = floor( p );
+\t// 물감이 번진 듯 가장자리가 고르지 않다.
+\tvec2 loose = p + 0.13 * vec2( riderCloud( p * 5.0 ), riderCloud( p * 5.0 + 19.0 ) ) - 0.065;
+\tvec4 ink = vec4( 0.0 );
+\tfloat top = 0.0;
+\tfor ( int k = 0; k < 9; k ++ ) {
+\t\tvec2 i = cell + vec2( float( k % 3 ) - 1.0, float( k / 3 ) - 1.0 );
+\t\tvec3 dice = vec3( riderDot( i ), riderDot( i + 31.7 ), riderDot( i + 77.1 ) );
+\t\tvec2 d = loose - i - 0.5 - 0.70 * ( dice.xy - 0.5 );
+\t\tfloat crowd = smoothstep( 0.34, 0.60, riderCloud( i * 0.45 + 5.0 ) );
+\t\tfloat size = mix( 0.11, 0.62, dice.z * crowd );
+\t\tfloat turn = 6.2832 * fract( 7.0 * ( dice.x + dice.y ) );
+\t\tfloat soft = w / size + 0.05;
+\t\t// 잎은 송이 밑에서 두 쪽으로 나오고 길이가 다르다.
+\t\tvec2 e = mat2( cos( turn ), sin( turn ), - sin( turn ), cos( turn ) ) * d;
+\t\tfloat reach = e.x > 0.0 ? 1.0 : 0.65;
+\t\tvec2 leaf = vec2( abs( e.x ) - 1.10 * size * reach, e.y - 0.45 * e.x );
+\t\tfloat blade = 1.0 - smoothstep( 1.0 - soft, 1.0 + soft, length( leaf / ( vec2( 0.70 * reach, 0.24 ) * size ) ) );
+\t\tvec3 green = mix( vec3( 0.045, 0.075, 0.045 ), vec3( 0.15, 0.17, 0.10 ), dice.y ) * ( 0.75 + 0.5 * step( 0.0, leaf.y ) );
+\t\tink = mix( ink, vec4( green, 1.0 ), blade * ( 1.0 - top ) );
+\t\t// 겹꽃: 바깥 꽃잎 위에 어긋난 안쪽 꽃잎이 있고, 겹친 밑은 어둡다.
+\t\tfloat r = length( d ) / size;
+\t\tfloat about = atan( d.y, d.x + 1e-5 ) + turn;
+\t\tfloat edge = 0.80 + 0.20 * sqrt( abs( cos( 2.5 * about ) ) );
+\t\tfloat within = 0.50 + 0.12 * sqrt( abs( cos( 1.5 * about + 1.1 ) ) );
+\t\tfloat inside = 1.0 - smoothstep( edge - soft, edge + soft, r );
+\t\tfloat second = 1.0 - smoothstep( within - soft, within + soft, r );
+\t\tfloat pale = mix( 0.75 + 0.45 * smoothstep( within, edge, r ), 0.62 + 0.62 * smoothstep( 0.05, within, r ), second );
+\t\tpale *= 0.80 + 0.40 * riderCloud( d * 9.0 / size + i );
+\t\tvec3 hue = mix( bloom, vec3( 0.56, 0.47, 0.40 ), 0.55 * dice.x * dice.x ) * pale;
+\t\tink = mix( ink, vec4( hue, 1.0 ), inside );
+\t\ttop = max( top, inside );
+\t}
+\tink.a *= 0.92;
+\treturn mix( ink, vec4( bloom * 0.70 + vec3( 0.02, 0.035, 0.015 ), 0.36 ), smoothstep( 0.12, 0.45, w ) );
+}
 // 솔기 하나. 화면의 한 칸보다 가늘면 그만큼 옅다.
 float riderSeam( float at, float width ) {
 \tfloat w = max( fwidth( at ), 1e-6 );
@@ -373,7 +419,10 @@ const WEAVE: &str = "\t// 천의 앞뒤와 옆 가운데 가까운 쪽에서 본
 \t\tfloat riderThread = max( riderSeam( vRiderRest.z + 0.0025, 0.0005 ), riderSeam( vRiderRest.z + 0.0085, 0.0005 ) ) * step( 0.35, abs( riderN.x ) );
 \t\tdiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.24, 0.09 ), 0.28 * riderThread );
 \t}
-\tif ( vRiderPattern > 0 ) {
+\tif ( vRiderPattern == 5 ) {
+\t\tvec4 riderPrint = riderFlowers( riderFlat );
+\t\tdiffuseColor.rgb = mix( diffuseColor.rgb, riderPrint.rgb, riderPrint.a );
+\t} else if ( vRiderPattern > 0 ) {
 \t\t// 짙은 천에는 밝은 실, 밝은 천에는 짙은 실.
 \t\tvec3 riderYarn = mix( vec3( 0.50, 0.47, 0.41 ), vec3( 0.035, 0.042, 0.065 ), smoothstep( 0.12, 0.30, dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) ) );
 \t\tdiffuseColor.rgb = mix( diffuseColor.rgb, riderYarn, riderPattern( riderFlat ) );
