@@ -89,6 +89,23 @@ pub fn hall_stone(line: &str, id: &str, tiled: bool) -> (Mat, f64) {
         (GLOSS_PAVING, 3.)
     }
 }
+/// Colour of the ribbed slabs where the way through a hall is of stone and not
+/// yellow: white in most (29830, 27884, 29412, 30074, 30376, 30393, 30400, 30409,
+/// 30413, 31425, 32117, 42177), grey (29817, 23433) or pink (30398, 29823). The
+/// studs at the stairs and the exits are yellow there too (30376).
+pub fn stone_way(line: &str, id: &str) -> Option<u32> {
+    if WEB_LOOK || !matches!(line.as_bytes().get(1), Some(b'3'..=b'6')) {
+        return None;
+    }
+    match id {
+        "514" | "517" | "518" | "520" | "522" | "526" | "527" | "528" | "533" | "545" | "547" | "549" | "550" | "551" | "552" | "553" | "P550" | "P555" => Some(0xffffff),
+        "328" | "435" | "436" => Some(0xf2efe8),
+        "511" | "524" | "525" | "532" | "329" => Some(0xcfc8c2),
+        "530" | "546" | "543" => Some(0xe4d3c0),
+        "523" | "P549" | "P554" | "450" => Some(0xe3c8bb),
+        _ => None,
+    }
+}
 /// How clearly the platforms of two lines show the lamps, see
 /// `mirror_lamp`. The slate of the airport railway is matt at Seoul Station, Gongdeok and Hongik Univ. (24980,
 /// 26714, 25801, 29383, 36555) and shows only a few faint spots at

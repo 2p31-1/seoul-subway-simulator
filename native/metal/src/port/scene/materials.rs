@@ -240,6 +240,11 @@ impl Surfaces {
                 kit.set(name, Material { map: texture.clone(), bump_map: texture, bump_scale: 0.04, ..standard(0.42, 0.) });
             }
         }
+        if !WEB_LOOK {
+            let pale = ["#dbd5c9", "#a39d92", "#7d786f", "#e8e3d9", "#dfdacf"];
+            let texture = Some(Arc::new(canvas_map(256., 256., |c, w, h| tactile_in(c, w, h, false, pale)).repeating()));
+            kit.set("ribs-stone", Material { map: texture.clone(), bump_map: texture, bump_scale: 0.04, ..standard(0.5, 0.) });
+        }
         let paving = Some(Arc::new(canvas_map(256., 256., dangsan_floor).repeating()));
         kit.set(
             "dangsan-skylight",
