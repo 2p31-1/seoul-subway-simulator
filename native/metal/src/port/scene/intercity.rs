@@ -6,6 +6,7 @@ use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::wide_yards::suwon_main;
 use super::han::han_layout;
+use super::traffic::beside;
 use super::yongsan_north_yard::yongsan_north_pairs;
 use crate::seoul::map::l1::{open_roads, seen};
 use super::way::{far_siding_at, gap_at, siding_at};
@@ -267,6 +268,15 @@ pub struct Train {
     pub cars: Vec<CarPose>,
     /// How far the doors on the left and right of the formation are open, 0 to 1.
     pub doors: [f64; 2],
+    /// While they are open, the middle of that side of the train.
+    pub edge: Option<[f64; 3]>,
+}
+impl Train {
+    /// Where it stands with open doors, and how far those are open. Screen
+    /// doors move with them where the platform has any.
+    pub fn opened(&self) -> Option<([f64; 3], f64)> {
+        Some((self.edge?, self.doors[0].max(self.doors[1])))
+    }
 }
 /// The leaves start after the brakes are set and are shut before the train leaves.
 fn opening([since, left]: [f64; 2]) -> f64 {
@@ -325,13 +335,13 @@ impl IntercityTraffic {
         &self.paths
     }
     /// Takes the poses gathered for a train.
-    fn place(&mut self, id: TrainId, kind: IntercityKind, doors: [f64; 2]) {
+    fn place(&mut self, id: TrainId, kind: IntercityKind, doors: [f64; 2], edge: Option<[f64; 3]>) {
         self.active.push(id);
         let i = self.trains.iter().position(|t| t.id == id).unwrap_or_else(|| {
-            self.trains.push(Train { id, kind, cars: Vec::with_capacity(kind.lengths().len()), doors });
+            self.trains.push(Train { id, kind, cars: Vec::with_capacity(kind.lengths().len()), doors, edge });
             self.trains.len() - 1
         });
-        self.trains[i].doors = doors;
+        (self.trains[i].doors, self.trains[i].edge) = (doors, edge);
         std::mem::swap(&mut self.trains[i].cars, &mut self.poses);
     }
     /// `opposing` holds x and z of every visible car of the opposing subway train.
@@ -417,11 +427,16 @@ impl IntercityTraffic {
             let open = standing(&path.calls, path.days, clock).map_or(0., opening);
             let side = if open > 0. { self.roads.platform_side(c, path, at) } else { None };
             let doors = side.map_or([0.; 2], |side| if side > 0. { [0., open] } else { [open, 0.] });
-            self.place(TrainId::Road(index), kind, doors);
+            let edge = side.zip(self.roads.axis(c, path, at)).map(|(side, x)| {
+                let p = c.place(at, x * c.layout_sign(at), self.roads.level(c, at));
+                // The right of a train the other way is the left of the course.
+                beside(c, at, [p.x, p.y, p.z], side * forward)
+            });
+            self.place(TrainId::Road(index), kind, doors, edge);
             self.occupied.push(Occupied { center: at, half, forward });
         }
         if let Some(id) = self.flyover(sim, clock) {
-            self.place(id, IntercityKind::Eum, [0.; 2]);
+            self.place(id, IntercityKind::Eum, [0.; 2], None);
         }
         let active = &self.active;
         self.trains.retain(|t| active.contains(&t.id));
@@ -504,6 +519,7 @@ mod tests {
                 for train in traffic.trains().iter().filter(|t| t.kind == IntercityKind::Cheongchun) {
                     seen.insert(train.id);
                     assert_eq!(train.cars.len(), 8);
+                    assert_eq!(train.opened().is_some_and(|o| o.1 > 0.), train.doors != [0.; 2]);
                     if train.doors != [0.; 2] {
                         opened.insert(train.id);
                     }

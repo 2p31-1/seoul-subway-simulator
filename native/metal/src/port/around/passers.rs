@@ -265,7 +265,7 @@ mod tests {
             // One stands beside the listener and opens its doors.
             let at = view.eye.position;
             let pose = intercity::CarPose { car: 0, position: [at.x + 4., at.y, at.z], rotation: [0.; 3] };
-            let guest = intercity::Train { id: intercity::TrainId::Road(0), kind: crate::seoul::intercity_schedule::IntercityKind::Ktx, cars: vec![pose], doors: [0., 0.4] };
+            let guest = intercity::Train { id: intercity::TrainId::Road(0), kind: crate::seoul::intercity_schedule::IntercityKind::Ktx, cars: vec![pose], doors: [0., 0.4], edge: None };
             let all = neighbours.hear(&c, &view, &traffic, &[guest], sim.elapsed + 0.05, None);
             assert!(all[2].is_some_and(|p| p.doors == 0.4) && all[..2].iter().flatten().all(|p| p.doors == 0.));
         }

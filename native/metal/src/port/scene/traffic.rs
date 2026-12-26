@@ -57,7 +57,7 @@ impl Shown {
     }
 }
 /// Beside the middle of a train at `at`, where its side is. `side` as in `Course::place`.
-fn beside(c: &Course, d: f64, at: [f64; 3], side: f64) -> [f64; 3] {
+pub(crate) fn beside(c: &Course, d: f64, at: [f64; 3], side: f64) -> [f64; 3] {
     let (p, q) = (c.place(d, 0., 0.), c.place(d, 1., 0.));
     [at[0] + (q.x - p.x) * side * SILL, at[1], at[2] + (q.z - p.z) * side * SILL]
 }

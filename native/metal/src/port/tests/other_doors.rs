@@ -3,6 +3,7 @@
 use seoul_port::course::Course;
 use seoul_port::material::{Material, Surfaces};
 use seoul_port::scene::gates::REACH;
+use seoul_port::scene::intercity::IntercityTraffic;
 use seoul_port::scene::station::Station;
 use seoul_port::scene::traffic::Traffic;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
@@ -121,4 +122,51 @@ fn screen_doors_open_for_every_train_that_stops() {
     println!("본 자리 {}곳, 안전문이 없는 자리 {}곳\n{}", count.load(Ordering::Relaxed), bare.len(), bare.join("\n"));
     assert!(count.load(Ordering::Relaxed) > 100);
     assert!(wrong.is_empty(), "{}곳\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// ITX-청춘이 문을 열고 선 자리에 안전문이 있으면 그 문도 열린다.
+#[test]
+fn screen_doors_open_for_the_itx_cheongchun() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
+    seoul_port::seoul::city::set_source_dir(root);
+    let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let kit = Surfaces::open();
+    kit.set("Seoul foliage", Material::standard());
+    let line = net.iter().find(|l| l.code == "Kf").unwrap();
+    let (mut stood, mut wrong) = (0, vec![]);
+    for dir in [1., -1.] {
+        let from = if dir == 1. { 0 } else { line.stops.len() - 1 };
+        let (plan, tracks) = departure(&db, "Kf", from, dir, None, None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let mut s = Simulation::new(c.clone(), Arc::new(plan), Mode::Drive).unwrap();
+        for name in ["가평", "평내호평", "청평"] {
+            let st = c.stations.iter().find(|p| p.stop.name == name).unwrap();
+            let mut station = Station::new(&c, &kit, st, &net);
+            let mut traffic = IntercityTraffic::new(&c).unwrap();
+            s.position = st.d;
+            let mut far = 0f64;
+            for t in (0..86400).step_by(10) {
+                s.elapsed = f64::from(t);
+                traffic.update(&s.state(), &[], None);
+                for (p, open) in traffic.trains().iter().filter_map(|t| t.opened()) {
+                    stood += 1;
+                    let faces = station.edges().filter_map(|e| e.away(p)).fold(f64::INFINITY, f64::min);
+                    far = if faces.is_finite() { far.max(faces) } else { far };
+                    if faces < REACH && open > 0.5 {
+                        let moved = station.update(0., &[(p, open)]);
+                        if !moved.rows && !moved.doors {
+                            wrong.push(format!("{name} {dir:+}: 문짝이 움직이지 않음"));
+                        }
+                        station.update(0., &[]);
+                    } else if (REACH..3.).contains(&faces) {
+                        wrong.push(format!("{name} {dir:+}: 안전문 줄에서 {faces:.2} m 떨어져 섬"));
+                    }
+                }
+            }
+            println!("{name} {dir:+}: 줄까지 {far:.2} m, 줄 {}곳", station.edges().count());
+        }
+    }
+    wrong.dedup();
+    assert!(stood > 50 && wrong.is_empty(), "{stood}번\n{}", wrong.join("\n"));
 }

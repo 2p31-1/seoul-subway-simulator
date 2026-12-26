@@ -869,7 +869,8 @@ impl RailWorld {
     }
     /// The screen doors move with the doors of the trains that stand at them.
     fn open_screens(&mut self, sim: &Simulation, sink: &mut dyn SceneSink) {
-        let trains = self.others.traffic.doors();
+        let mut trains = self.others.traffic.doors();
+        trains.extend(self.others.guests().iter().filter_map(|t| t.opened()));
         for (&i, stop) in &mut self.stations {
             let s = &mut stop.station;
             let moved = s.update(if i == sim.current { sim.doors } else { 0. }, &trains);
