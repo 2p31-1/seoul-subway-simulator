@@ -78,8 +78,11 @@ fn gap(a: &[f64], b: &[f64]) -> f64 {
 /// many metres out of place. `scale` is the size of the picture. The shares
 /// are guesses that hold up side by side with the whole mesh.
 fn differs(a: &Look, b: &Look, wide: f64, scale: f64) -> f64 {
+    // A share of the wrong bone moves cloth as far as it is from the joint,
+    // when that bends, however short the stretch is.
+    let bent = 0.02 * gap(&a.bones, &b.bones);
     let shade = 0.25 * gap(&unit(a.normal), &unit(b.normal)) + 0.35 * gap(&a.colour, &b.colour) + 0.15 * gap(&a.mark, &b.mark) + 0.15 * gap(&a.bones, &b.bones);
-    shade * wide + 0.6 * scale * gap(&a.uv, &b.uv)
+    shade * wide + bent + 0.6 * scale * gap(&a.uv, &b.uv)
 }
 /// Shares of the corners in the point of a triangle next to `at`.
 fn within([a, b, c]: [V3; 3], at: V3) -> (f64, [f64; 3]) {

@@ -118,8 +118,8 @@ fn level(p: Piece) -> usize {
     match p {
         Piece::Face(_) | Piece::Hair(_) | Piece::Mask(_) => 4,
         Piece::Hands(_) | Piece::Phone(_) => 5,
-        Piece::Top(_) => 6,
-        _ => 7,
+        Piece::Top(_) => 7,
+        _ => 8,
     }
 }
 fn freeze(l: &Look, stance: &Stance) -> Settled {

@@ -45,6 +45,29 @@ const MOVE: &str = "#include <begin_vertex>
 \t\triderRest.xz *= mix( 1.0, min( 1.0, 1.0 / max( riderLoose, 0.001 ) ), smoothstep( riderFrom, riderHem - 0.005, position.y ) );
 \t}
 \ttransformed = vec3( dot( riderX, riderRest ), dot( riderY, riderRest ), dot( riderZ, riderRest ) );
+\t// 두 뼈를 섞으면 굽힌 무릎과 팔꿈치의 바깥쪽이 관절로 끌려 들어가 모서리가 잘린다. 끌려간 만큼 되민다.
+\t// 뼈 16과 20은 정강이, 7과 12는 아래팔이다. 번호와 관절의 자리는 `rig.rs`의 것이다.
+\tint riderHinge = 0;
+\tfor ( int i = 0; i < 3; i ++ ) {
+\t\tint riderBone = int( riderBones[ i ] + 0.5 );
+\t\tif ( riderBone == 16 || riderBone == 20 || riderBone == 7 || riderBone == 12 ) riderHinge = riderBone;
+\t}
+\tvec4 riderJoint = riderHinge > 14 ? vec4( 0.092, 0.491, 0.012, 1.0 ) : vec4( 0.2178, 1.083, -0.010, 1.0 );
+\tif ( riderHinge == 20 || riderHinge == 12 ) riderJoint.x = - riderJoint.x;
+\tif ( riderHinge > 0 && abs( position.y - riderJoint.y ) < 0.12 ) {
+\t\tint riderLow = riderHinge * 3;
+\t\tvec3 riderOver = vec3( texelFetch( poseTexture, ivec2( riderLow - 3, gl_InstanceID ), 0 ).y, texelFetch( poseTexture, ivec2( riderLow - 2, gl_InstanceID ), 0 ).y, texelFetch( poseTexture, ivec2( riderLow - 1, gl_InstanceID ), 0 ).y );
+\t\tvec3 riderUnder = vec3( texelFetch( poseTexture, ivec2( riderLow, gl_InstanceID ), 0 ).y, texelFetch( poseTexture, ivec2( riderLow + 1, gl_InstanceID ), 0 ).y, texelFetch( poseTexture, ivec2( riderLow + 2, gl_InstanceID ), 0 ).y );
+\t\tfloat riderPinch = clamp( 2.0 * length( vec3( riderX.y, riderY.y, riderZ.y ) ) / ( length( riderOver ) + length( riderUnder ) ), 0.6, 1.0 );
+\t\tvec3 riderAxis = vec3( dot( riderX, riderJoint ), dot( riderY, riderJoint ), dot( riderZ, riderJoint ) );
+\t\tvec3 riderAway = transformed - riderAxis;
+\t\tvec3 riderBend = riderUnder - riderOver;
+\t\t// 굽는 축을 따라서는 줄지 않았다.
+\t\tvec3 riderPin = cross( riderOver, riderUnder );
+\t\triderAway -= riderPin * dot( riderAway, riderPin ) / max( dot( riderPin, riderPin ), 1e-6 );
+\t\tfloat riderFore = dot( riderAway, riderBend ) / max( length( riderAway ) * length( riderBend ), 1e-6 );
+\t\ttransformed += riderAway * 0.6 * ( 1.0 / riderPinch - 1.0 ) * smoothstep( - 0.1, 0.9, riderFore );
+\t}
 ";
 
 /// 한 번만 나오는 자리를 바꾼다. 원문이 달라지면 조용히 지나가지 않고 멈춘다.

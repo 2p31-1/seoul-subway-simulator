@@ -1273,11 +1273,18 @@ fn bottom(parts: &mut Figure, id: usize) {
         // The waist of a skirt is no wider than the hips in it.
         let hip = if skirt { 0.80 } else { 1. };
         let line = [[low, hem, 0.80], [0.13, hem * 0.99, 0.92], [0.27, calf, 0.95], [0.40, mix(calf, knee, 0.75), 0.95], [0.49, knee, 0.98], [0.60, mix(knee, thigh, 0.40), 0.97], [0.74, mix(knee, thigh, 0.86), 0.96], [0.86, thigh * hip, 0.82], [0.92, thigh * hip * 0.92, 0.62]];
-        let rows = 38;
-        parts.surface(if skirt { STOCKINGS } else { WHITE }, rows, 18, true, |r, n| {
-            let t = (r as f64 - 1.).max(0.) / (rows - 2) as f64;
-            let [y, radius, k] = along(&line, t * 8.);
-            let e = TAU * n as f64 / 18.;
+        // Many rows where it folds over the shoe and where the knee bends.
+        const TIGHT: [usize; 8] = [8, 6, 6, 9, 10, 5, 4, 2];
+        const ROUND: usize = 24;
+        let rows = TIGHT.iter().sum::<usize>() + 2;
+        parts.surface(if skirt { STOCKINGS } else { WHITE }, rows, ROUND, true, |r, n| {
+            let (mut left, mut t) = (r.max(1) - 1, 0.);
+            for many in TIGHT {
+                t += left.min(many) as f64 / many as f64;
+                left -= left.min(many);
+            }
+            let [y, radius, k] = along(&line, t);
+            let e = TAU * n as f64 / ROUND as f64;
             let (u, v) = (sin(e), cos(e));
             let mid = if y > b[1] { rig::mix(b, a, (y - b[1]) / (a[1] - b[1])) } else { rig::mix(c, b, (y - c[1]) / (b[1] - c[1])) };
             // The calf sits behind the bone and the knee before it.
