@@ -22,6 +22,8 @@ const BOTTOM: [u32; 11] =
 /// Mostly black: of the few pairs told apart in photographs of carriages, about one in four was brown.
 const LEATHER: [u32; 7] = [0x1a1817, 0x201f22, 0x2a1d17, 0x161618, 0x4a2f20, 0x1f1c1b, 0x232326];
 const TRAINER: [u32; 6] = [0xdedcd6, 0x2a2b2f, 0x9a9da3, 0xe8e6e1, 0x3d465c, 0xb9b2a4];
+/// Of running shoes and the lighter ones for walks.
+const RUNNER: [u32; 7] = [0x4b4f57, 0x1d1e21, 0x9b3f3c, 0x2f5a86, 0x6c7178, 0xb45f5a, 0x4d5d4a];
 const BAG: [u32; 9] = [0x1b1c1f, 0x2b3142, 0x6a4a34, 0x4b4e54, 0xb59f82, 0x3d4438, 0x232326, 0x8b3f3d, 0xd2cabb];
 const SHOPPER: [u32; 9] = [0xd8d3c6, 0x1b1c1f, 0xcfc5b0, 0x6b2f35, 0x2b3142, 0xd8d3c6, 0x232326, 0xb59f82, 0x4b4e54];
 const SKIN: [u32; 9] = [0xd8b69d, 0xd3b197, 0xdab9a1, 0xcfab91, 0xd6b49b, 0xcca88d, 0xd9b8a0, 0xd4b299, 0xc9a48a];
@@ -191,7 +193,11 @@ pub fn look(who: u32, senior: bool) -> Look {
         paint[zone as usize] = [c.r * k * (1. + warm), c.g * k, c.b * k * (1. - warm), rough].map(|v| v as f32);
     };
     dye(Zone::Skin, SKIN[turn(9, 4)], 0.62, 0.06);
-    let hairs = if senior { GREY[turn(4, 1)] } else { HAIRS[turn(7, 3)] };
+    // Many of the old dye their hair: nobody on the benches of the photographs in light clothes is
+    // white. How many is a guess.
+    let own = Dice::new(who as u64 ^ 0x3be5_7a19 << 32);
+    let dyed = own.pick(100) < if woman { 60 } else { 35 };
+    let hairs = if senior && !dyed { GREY[turn(4, 1)] } else { HAIRS[turn(7, 3)] };
     dye(Zone::Hair, hairs, 0.70, 0.12);
     // Quilted nylon shines a little, wool does not.
     let sheen = if matches!(top, 3 | 8 | 9) { 0.62 } else { 1. };
@@ -205,7 +211,7 @@ pub fn look(who: u32, senior: bool) -> Look {
     let pale = |hex: u32| (hex >> 8 & 255) > 0x90;
     let trousers = BOTTOM[turn(11, 5)];
     dye(Zone::Bottom, if pale(outer) && pale(trousers) { BOTTOM[pick(3)] } else { trousers }, 1., 0.14);
-    dye(Zone::Shoes, if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(7, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
+    dye(Zone::Shoes, if trainer && own.pick(100) < if senior { 60 } else { 32 } { RUNNER[own.pick(7)] } else if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(7, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
     // A bag that is not dark is not of the colour of the coat it is held against.
     let near = |a: u32, b: u32| [16, 8, 0].iter().map(|s| (a >> s & 255).abs_diff(b >> s & 255)).max().unwrap() < 0x34;
     let dark = |hex: u32| (hex >> 8 & 255) < 0x38;
